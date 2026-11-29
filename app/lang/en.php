@@ -431,4 +431,13 @@ return [
     'كل القيم في النطاق الطبيعي.' => 'All values are within the normal range.',
     'المتوسط ≈ %s' => 'avg ≈ %s',
     'اليوم باختصار' => 'Today in short',
+    'عندك %s بند محتاج متابعة النهاردة.' => 'You have %s items to handle today.',
+    'مفيش حاجة عاجلة — يوم هادي 👌' => 'Nothing urgent — a calm day 👌',
+    'مفيش ميتينجات اليوم.' => 'No meetings today.',
+    'متابعات ومهام متأخرة' => 'Overdue follow-ups & tasks',
+    'كل المتابعات في وقتها 👌' => 'All follow-ups are on time 👌',
+    'صفقات واقفة' => 'Stalled deals',
+    'مفيش صفقات واقفة — كله ماشي.' => 'No stalled deals — all moving.',
+    'ساكتة من %s يوم' => 'quiet for %s d',
+    'كل القيم طبيعية.' => 'All values look normal.',
 ];

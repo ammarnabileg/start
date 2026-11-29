@@ -455,7 +455,7 @@ function crm_brief_summary(int $wid, int $uid, array $B): string
     if (($B['count'] ?? 0) < 1 || !function_exists('ai_connection') || !ai_connection()) return '';
     $lang = function_exists('lang') ? lang() : 'ar';
     $day = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
-    $key = 'crm_brief_sum_' . $wid . '_' . $uid . '_' . $lang;
+    $key = 'crm_brief_sum2_' . $wid . '_' . $uid . '_' . $lang;
     $cached = json_decode((string)setting($key, ''), true);
     if (is_array($cached) && ($cached['day'] ?? '') === $day && isset($cached['txt'])) return (string)$cached['txt'];
 
@@ -470,8 +470,8 @@ function crm_brief_summary(int $wid, int $uid, array $B): string
         'unusual_value_deals' => count($B['anomaly']),
     ];
     $sys = $lang === 'en'
-        ? "You are a sharp, no-nonsense sales manager giving your rep a 1-2 sentence heads-up to start the day. Be direct and specific: name the single most important thing to do first, and the one number that matters. Plain English, like a real person talks. Ban filler and AI clichés (no \"in today's fast-paced world\", no \"let's dive in\", no em dashes, no \"it's not just X, it's Y\"). No greeting, no sign-off, just the heads-up. Max 2 short sentences."
-        : "إنت مدير مبيعات شاطر وواقعي، بتدي المندوب جملة أو اتنين قصيرين يبدأ بيهم يومه. كن مباشر ومحدد: قول أهم حاجة يعملها الأول، والرقم الوحيد اللي يفرق. كلام طبيعي زي ما حد بيتكلم، بالعامية المصرية الخفيفة. امنع الحشو وكليشيهات الذكاء الاصطناعي (مفيش \"في عالمنا السريع\"، مفيش \"خليني أوضح\"، مفيش شرطات طويلة). من غير سلام ولا ختام، الخلاصة بس. حد أقصى جملتين قصيرتين.";
+        ? "You are a sharp, no-nonsense sales manager giving your rep a 1-2 sentence heads-up to start the day, based ONLY on the JSON data provided. Be direct and specific: the single most important thing to do first and the one number that matters. Use ONLY names that appear in the data; never invent or guess a name, and do NOT address the rep by name at all (just start with the action). Plain English like a real person talks. Ban filler and AI clichés (no \"in today's fast-paced world\", no \"let's dive in\", no em dashes, no \"it's not just X, it's Y\"). No greeting, no sign-off. Max 2 short sentences."
+        : "إنت مدير مبيعات شاطر وواقعي، بتدي المندوب جملة أو اتنين قصيرين يبدأ بيهم يومه، بناءً على بيانات الـ JSON دي **بس**. كن مباشر ومحدد: أهم حاجة يعملها الأول والرقم الوحيد اللي يفرق. استخدم **الأسماء اللي في البيانات بس**؛ ممنوع تخترع أو تخمّن أي اسم، وممنوع تنادي المندوب باسمه خالص (ابدأ بالإجراء على طول). كلام طبيعي بالعامية المصرية الخفيفة. امنع الحشو وكليشيهات الذكاء (مفيش \"في عالمنا السريع\"، مفيش \"خليني أوضح\"، مفيش شرطات طويلة). من غير سلام ولا ختام. حد أقصى جملتين قصيرتين.";
     try {
         $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => json_encode($data, JSON_UNESCAPED_UNICODE)]], 160, 'assistant');
         $txt = trim((string)($r['text'] ?? '')); if (function_exists('ai_strip_dashes')) $txt = ai_strip_dashes($txt);
