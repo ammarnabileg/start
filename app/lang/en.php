@@ -430,4 +430,5 @@ return [
     'صفقات بقيمة غير معتادة' => 'Deals with unusual value',
     'كل القيم في النطاق الطبيعي.' => 'All values are within the normal range.',
     'المتوسط ≈ %s' => 'avg ≈ %s',
+    'اليوم باختصار' => 'Today in short',
 ];

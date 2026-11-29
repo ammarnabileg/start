@@ -6,6 +6,7 @@ $me = (int)(current_user()['id'] ?? 0);
 $scopeAll = is_ws_owner() && (($_GET['scope'] ?? 'me') !== 'me');
 $uid = $scopeAll ? 0 : $me;
 $B = crm_brief_data($wid, $uid);
+$sum = function_exists('crm_brief_summary') ? crm_brief_summary($wid, $uid, $B) : '';
 
 $cur = function ($v) { return number_format((float)$v) . ' ' . (lang() === 'en' ? '' : 'ر.س'); };
 $leadUrl = function ($id) { return url('prospects', ['lead' => (int)$id]); };
@@ -13,7 +14,7 @@ $stageLabel = function ($s) { $st = function_exists('crm_stages') ? crm_stages()
 $fname = trim((string)(current_user()['name'] ?? ''));
 $fname = preg_split('/\s+/u', $fname)[0] ?? '';
 
-render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $cur, $leadUrl, $stageLabel, $fname, $scopeAll) {
+render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $sum, $cur, $leadUrl, $stageLabel, $fname, $scopeAll) {
     $card = function ($icon, $title, $color, $rows, $empty) {
         $h = '<section class="card p-4"><div class="flex items-center gap-2 mb-3"><span class="w-9 h-9 rounded-xl grid place-items-center text-lg" style="background:' . $color . '22">' . $icon . '</span>'
             . '<b class="text-ink-900">' . e($title) . '</b><span class="badge ms-auto">' . count($rows) . '</span></div>';
@@ -33,6 +34,15 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $cu
     <?php endif; ?>
   </div>
 
+  <?php if ($sum !== ''): ?>
+  <div class="card p-4 mb-4" style="background:linear-gradient(120deg,#eff6ff,#ecfeff);border-color:#dbeafe">
+    <div class="flex items-start gap-3">
+      <span class="text-2xl leading-none">🧠</span>
+      <div><div class="text-xs font-bold text-brand-700 mb-1"><?= e(t('اليوم باختصار')) ?></div>
+        <div class="text-[15px] text-ink-800 leading-relaxed" dir="auto"><?= e($sum) ?></div></div>
+    </div>
+  </div>
+  <?php endif; ?>
   <div class="grid lg:grid-cols-2 gap-4 items-start">
     <?php
     // ميتينجات اليوم

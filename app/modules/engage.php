@@ -446,6 +446,41 @@ function crm_brief_data(int $wid, int $uid = 0): array
         'count' => count($stuck) + count($overdue) + count($tasks) + count($anomaly) + count($meetings)];
 }
 
+/**
+ * "اليوم باختصار": جملة أو اتنين بصوت مدير مبيعات حاد (بشري، بلا حشو) تلخّص أهم حاجة اليوم.
+ * يُولَّد مرة واحدة في اليوم لكل (شركة/مستخدم/لغة) ويُخزَّن (توفير تكلفة). يرجّع '' لو مفيش ذكاء أو مفيش داتا.
+ */
+function crm_brief_summary(int $wid, int $uid, array $B): string
+{
+    if (($B['count'] ?? 0) < 1 || !function_exists('ai_connection') || !ai_connection()) return '';
+    $lang = function_exists('lang') ? lang() : 'ar';
+    $day = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
+    $key = 'crm_brief_sum_' . $wid . '_' . $uid . '_' . $lang;
+    $cached = json_decode((string)setting($key, ''), true);
+    if (is_array($cached) && ($cached['day'] ?? '') === $day && isset($cached['txt'])) return (string)$cached['txt'];
+
+    $pick = function (array $rows, $cb, int $n = 3) { return array_slice(array_map($cb, $rows), 0, $n); };
+    $data = [
+        'meetings_today' => count($B['meetings']),
+        'first_meetings' => $pick($B['meetings'], function ($m) { return ['who' => $m['lead'] ?: '—', 'at' => fmt_date($m['start_at'], 'h:i A'), 'note' => mb_substr((string)($m['next_note'] ?? ''), 0, 60)]; }),
+        'overdue_followups' => count($B['overdue']),
+        'overdue_tasks' => count($B['tasks']),
+        'stalled_deals' => count($B['stuck']),
+        'longest_stalled' => $pick($B['stuck'], function ($l) { return ['who' => $l['name'], 'idle_days' => (int)$l['idle_days']]; }, 2),
+        'unusual_value_deals' => count($B['anomaly']),
+    ];
+    $sys = $lang === 'en'
+        ? "You are a sharp, no-nonsense sales manager giving your rep a 1-2 sentence heads-up to start the day. Be direct and specific: name the single most important thing to do first, and the one number that matters. Plain English, like a real person talks. Ban filler and AI clichés (no \"in today's fast-paced world\", no \"let's dive in\", no em dashes, no \"it's not just X, it's Y\"). No greeting, no sign-off, just the heads-up. Max 2 short sentences."
+        : "إنت مدير مبيعات شاطر وواقعي، بتدي المندوب جملة أو اتنين قصيرين يبدأ بيهم يومه. كن مباشر ومحدد: قول أهم حاجة يعملها الأول، والرقم الوحيد اللي يفرق. كلام طبيعي زي ما حد بيتكلم، بالعامية المصرية الخفيفة. امنع الحشو وكليشيهات الذكاء الاصطناعي (مفيش \"في عالمنا السريع\"، مفيش \"خليني أوضح\"، مفيش شرطات طويلة). من غير سلام ولا ختام، الخلاصة بس. حد أقصى جملتين قصيرتين.";
+    try {
+        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => json_encode($data, JSON_UNESCAPED_UNICODE)]], 160, 'assistant');
+        $txt = trim((string)($r['text'] ?? '')); if (function_exists('ai_strip_dashes')) $txt = ai_strip_dashes($txt);
+        $txt = mb_substr($txt, 0, 400);
+        if ($txt !== '') save_setting($key, json_encode(['day' => $day, 'txt' => $txt], JSON_UNESCAPED_UNICODE));
+        return $txt;
+    } catch (Throwable $e) { return ''; }
+}
+
 /* ---------- #88 منشن @ في ملاحظات العميل ---------- */
 function crm_mentions(string $body, int $leadId): int
 {
