@@ -36,6 +36,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'from_
     $J(['ok' => true, 'text' => $text, 'image' => $img, 'lib' => $lib]);
 }
 // اسحب منشورًا من مخزون المحتوى (المنشورات الجاهزة) داخل المحرّر
+// رفع مباشر للفيديو (وأي ملف كبير) على تخزين خدمة النشر، من غير ما يعدّي على سيرفرنا (يتخطّى حد رفع PHP)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'presign') {
+    header('Content-Type: application/json; charset=utf-8');
+    $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
+    if (!can('posts.create')) $J(['ok' => false, 'error' => t('مالكش صلاحية.')]);
+    $z = zernio_or_null($e2); if (!$z) $J(['ok' => false, 'error' => t('خدمة النشر غير متصلة.')]);
+    $fn = mb_substr(preg_replace('/[\r\n]+/', '', (string)($_POST['filename'] ?? 'video.mp4')), 0, 180) ?: 'video.mp4';
+    $mime = (string)($_POST['mime'] ?? 'application/octet-stream'); if (!preg_match('~^[\w.+-]+/[\w.+-]+$~', $mime)) $mime = 'application/octet-stream';
+    $size = max(0, (int)($_POST['size'] ?? 0));
+    try {
+        $r = $z->request('POST', '/v1/media/presign', [], ['filename' => $fn, 'contentType' => $mime, 'size' => $size]);
+        if (empty($r['uploadUrl']) || empty($r['publicUrl'])) $J(['ok' => false, 'error' => t('خدمة النشر لم ترجع رابط رفع.')]);
+        $J(['ok' => true, 'uploadUrl' => $r['uploadUrl'], 'publicUrl' => $r['publicUrl'], 'mime' => $mime]);
+    } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_list') {
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
@@ -379,7 +394,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             $kind = media_kind((string)$mr['mime']); if (!in_array($kind, ['image', 'video'], true) && $mr['mime'] !== 'application/pdf') continue;
             try { $media[] = ['type' => $kind === 'doc' ? 'document' : $kind, 'url' => media_public_url($z, (int)ws('id'), $mid, 'post', mb_substr((string)$old['content'], 0, 80))]; } catch (Throwable $ex) { $errors[] = $ex->getMessage(); }
         }
-        if ($editId !== '') { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? ''))) $keep[] = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); } $media = array_merge($keep, $media); }
+        // ميديا جاهزة (روابط https): منشور معدّل (الموجود) أو فيديو مرفوع مباشرة على التخزين للمنشور الجديد
+        { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? ''))) $keep[] = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); } if ($keep) $media = array_merge($keep, $media); }
         if ($old['content'] === '' && !$media) $errors[] = t('اكتب نص المنشور أو ارفع صورة/فيديو.');
         // منصات مابتقبلش منشور من غير صورة/فيديو: كانت بتتبعت وتفشل عند المنصة (وتظهر في «فشل»)
         if ($old['mode'] !== 'draft') {
@@ -1129,7 +1145,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       'tooLong' => t('أطول من المسموح بـ %s حرف'), 'tags' => t('%s هاشتاج'), 'emoji' => t('إيموجي'), 'hashtag' => t('هاشتاج'), 'line' => t('سطر جديد'), 'tools' => t('الأدوات'), 'aiMenu' => t('الذكاء الاصطناعي'),
       'searchAcc' => t('ابحث في الحسابات...'), 'remove' => t('حذف'), 'drop' => t('اسحب الصور أو الفيديو هنا، أو اضغط للاختيار'), 'dropPage' => t('أفلت الملفات هنا لإضافتها إلى المنشور'), 'dropSub' => t('تقدر كمان تلصق صورة في خانة النص (Ctrl+V)'), 'dropUp' => t('رفع من جهازك'), 'dropLib' => t('مكتبة الوسائط'), 'dropLibSub' => t('اختر منها، أو أفلت ملفًا هنا ليُحفظ فيها'),
       'xMax' => t('X بيقبل 4 صور بس'), 'needVideo' => t('تيك توك ويوتيوب محتاجين فيديو'), 'igMedia' => t('إنستجرام محتاج صورة أو فيديو'),
-      'vidBig' => t('الفيديو «%s» أكبر من حد الرفع على السيرفر (%s ميجا). صغّره أو اقصّه، أو ارفعه مباشرة على المنصة.', '%NAME%', (function_exists('media_max_bytes') ? (string)max(1, (int)floor(media_max_bytes() / 1048576)) : '8')),
+      'composeUrl' => url('compose'), 'vidUploading' => t('جارٍ رفع الفيديو…'), 'vidDone' => t('اترفع ✓'), 'vidFail' => t('فشل رفع الفيديو'),
       'preview' => t('معاينة'), 'pickAcc' => t('اختار حساب عشان تشوف المعاينة'), 'more' => t('المزيد'), 'emptyText' => t('اكتب نص المنشور أو ضيف صورة'), 'like' => t('إعجاب'), 'repost' => t('إعادة نشر'), 'send' => t('إرسال'), 'now' => t('الآن'), 'kStory' => t('ستوري'), 'kReel' => t('ريلز'), 'needMedia' => t('الستوري والريلز محتاجين صورة أو فيديو'), 'kNo' => t('%s مابيدعمش النوع ده، هيتنشر منشور عادي'), 'comment' => t('تعليق'), 'share' => t('مشاركة'), 'customText' => t('الحساب ده بيستخدم نص خاص بيه'),
       'modes' => ['now' => t('هيتنشر دلوقتي'), 'draft' => t('هيتحفظ كمسودة'), 'queue' => t('أقرب ميعاد فاضي في الطابور'), 'schedule' => t('مجدول')],
       'past' => t('الميعاد ده فات'), 'inMin' => t('بعد %s دقيقة'), 'inHr' => t('بعد %s ساعة'), 'inDay' => t('بعد %s يوم'),

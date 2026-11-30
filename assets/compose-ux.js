@@ -108,16 +108,63 @@
     if (ps.indexOf('instagram') > -1 && !files.length) msgs.push(P.igMedia);
     w.textContent = msgs.join(' · ');
   }
-  // يرفض الفيديو الأكبر من حد الرفع الحقيقي على السيرفر فورًا برسالة واضحة (بدل ما يقعد يحمّل ويفشل)
-  function dropBig(add) {
-    var max = (window.MEDIA && window.MEDIA.max) || 0; if (!max) return add;
-    var ok = []; add.forEach(function (f) {
-      if (/^video\//i.test(f.type || '') && f.size > max) { if (window.fxToast) fxToast((P.vidBig || '').replace('%NAME%', f.name), 'error'); }
-      else ok.push(f);
-    }); return ok;
+  /* الفيديو بيترفع مباشرة على تخزين خدمة النشر (زرنيو) من غير ما يعدّي على سيرفرنا — يتخطّى حد رفع PHP.
+     الصور تفضل في المسار العادي (صغيرة/بتتصغّر). intake() بتفصل الاتنين. */
+  function remoteBox() {
+    var b = document.getElementById('cpRemoteMedia');
+    if (!b) { b = document.createElement('div'); b.id = 'cpRemoteMedia'; b.className = 'flex flex-wrap gap-2 mt-2'; var mp = $('#mediaPreview'); if (mp && mp.parentNode) mp.parentNode.insertBefore(b, mp.nextSibling); else form.appendChild(b); }
+    return b;
+  }
+  function csrf() { var i = form.querySelector('[name=_csrf]'); return i ? i.value : ''; }
+  function uploadVideo(file) {
+    var box = remoteBox();
+    var card = document.createElement('div');
+    card.className = 'relative w-28 rounded-xl border border-ink-200 bg-ink-50 p-2 text-[11px]';
+    card.innerHTML = '<div class="truncate font-medium text-ink-700">' + esc(file.name) + '</div>'
+      + '<div class="text-ink-400">' + (file.size / 1048576).toFixed(1) + ' MB</div>'
+      + '<div class="h-1.5 rounded-full bg-ink-200 mt-1 overflow-hidden"><span class="block h-full bg-brand-600" style="width:0"></span></div>'
+      + '<div class="mt-1 text-ink-500 cp-rst">' + esc((P.vidUploading || 'جارٍ الرفع…')) + '</div>'
+      + '<button type="button" class="absolute -top-1.5 -end-1.5 w-5 h-5 rounded-full bg-white border border-ink-200 text-xs">×</button>';
+    box.appendChild(card);
+    var bar = card.querySelector('span'), st = card.querySelector('.cp-rst'), xhr = null;
+    card.querySelector('button').onclick = function () { if (xhr) try { xhr.abort(); } catch (e) {} card.remove(); if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); };
+    // 1) رابط رفع موقّع من سيرفرنا (طلب صغير)
+    var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'presign'); fd.append('filename', file.name); fd.append('mime', file.type || 'video/mp4'); fd.append('size', file.size);
+    fetch(P.composeUrl || (location.pathname + location.search), { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) throw new Error((d && d.error) || 'presign');
+        // 2) رفع الفيديو مباشرة على التخزين (يتخطّى سيرفرنا)
+        return new Promise(function (resolve, reject) {
+          xhr = new XMLHttpRequest(); xhr.open('PUT', d.uploadUrl, true);
+          xhr.setRequestHeader('Content-Type', d.mime || file.type || 'video/mp4');
+          xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) { var p = Math.round(ev.loaded / ev.total * 100); bar.style.width = p + '%'; st.textContent = p + '%'; } };
+          xhr.onload = function () { (xhr.status >= 200 && xhr.status < 300) ? resolve(d.publicUrl) : reject(new Error('PUT ' + xhr.status)); };
+          xhr.onerror = function () { reject(new Error('network')); };
+          xhr.send(file);
+        });
+      })
+      .then(function (publicUrl) {
+        // 3) نسجّله كميديا جاهزة (keep_media) — السيرفر ياخد الرابط بس
+        var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'keep_media[]';
+        inp.value = JSON.stringify({ type: 'video', url: publicUrl });
+        card.appendChild(inp);
+        bar.style.width = '100%'; bar.className = 'block h-full bg-emerald-500';
+        st.textContent = '✓ ' + (P.vidDone || 'اترفع');
+        if (window.cpAiSync) window.cpAiSync();
+        content.dispatchEvent(new Event('input', { bubbles: true })); // يعيد تقييم تفعيل زر النشر وتحذيرات الميديا
+        if (window.cpSaveDraft) setTimeout(window.cpSaveDraft, 0);
+      })
+      .catch(function (err) { st.textContent = '✕ ' + (P.vidFail || 'فشل الرفع'); st.className = 'mt-1 text-rose-600 cp-rst'; bar.className = 'block h-full bg-rose-500'; });
+  }
+  // تفصل الإضافات: الفيديو → رفع مباشر، الصور → المسار العادي. وترجّع الصور بس.
+  function intake(add) {
+    var imgs = [];
+    add.forEach(function (f) { if (/^video\//i.test(f.type || '')) uploadVideo(f); else imgs.push(f); });
+    return imgs;
   }
   if (mi) {
-    mi.addEventListener('change', function () { var add = dropBig([].slice.call(mi.files)); if (!add.length) return; setFiles(files.concat(add.filter(function (f) { return !files.some(function (o) { return o.name === f.name && o.size === f.size; }); }))); }); // الاختيار يضيف على اللي اتسحب قبل كده
+    mi.addEventListener('change', function () { var add = intake([].slice.call(mi.files)); if (!add.length) return; setFiles(files.concat(add.filter(function (f) { return !files.some(function (o) { return o.name === f.name && o.size === f.size; }); }))); }); // الاختيار يضيف على اللي اتسحب قبل كده
     var lab = mi.closest('label'); mi.classList.add('hidden');
     // المستطيل نصين: يمين رفع من الجهاز، شمال مكتبة الوسائط. الإفلات شغال على الاتنين
     var dz = document.createElement('div'); dz.className = 'cp-dz mt-1 grid grid-cols-2 rounded-2xl border-2 border-dashed border-ink-300 bg-ink-50 transition hover:border-brand-400';
@@ -148,7 +195,7 @@
     document.addEventListener('dragover', function (e) { if (!isFiles(e) || inModal(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
     document.addEventListener('dragleave', function (e) { if (!isFiles(e)) return; if (--depth <= 0 || !e.relatedTarget) hide(); });
     document.addEventListener('drop', function (e) { if (!isFiles(e) || inModal(e)) { hide(); return; } e.preventDefault(); hide();
-      var add = dropBig([].slice.call(e.dataTransfer.files).filter(function (f) { return /^(image|video)\//.test(f.type) || f.type === 'application/pdf'; }));
+      var add = intake([].slice.call(e.dataTransfer.files).filter(function (f) { return /^(image|video)\//.test(f.type) || f.type === 'application/pdf'; }));
       [hu, hl].forEach(function (x) { x.classList.remove('bg-brand-100'); });
       if (add.length && e.target.closest && e.target.closest('[data-dz=lib]')) { toLibrary(add); return; }
       if (add.length) { setFiles(files.concat(add)); var mz = $('#mediaPreview'); if (mz && mz.scrollIntoView) mz.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
