@@ -108,8 +108,16 @@
     if (ps.indexOf('instagram') > -1 && !files.length) msgs.push(P.igMedia);
     w.textContent = msgs.join(' · ');
   }
+  // يرفض الفيديو الأكبر من حد الرفع الحقيقي على السيرفر فورًا برسالة واضحة (بدل ما يقعد يحمّل ويفشل)
+  function dropBig(add) {
+    var max = (window.MEDIA && window.MEDIA.max) || 0; if (!max) return add;
+    var ok = []; add.forEach(function (f) {
+      if (/^video\//i.test(f.type || '') && f.size > max) { if (window.fxToast) fxToast((P.vidBig || '').replace('%NAME%', f.name), 'error'); }
+      else ok.push(f);
+    }); return ok;
+  }
   if (mi) {
-    mi.addEventListener('change', function () { var add = [].slice.call(mi.files); if (!add.length) return; setFiles(files.concat(add.filter(function (f) { return !files.some(function (o) { return o.name === f.name && o.size === f.size; }); }))); }); // الاختيار يضيف على اللي اتسحب قبل كده
+    mi.addEventListener('change', function () { var add = dropBig([].slice.call(mi.files)); if (!add.length) return; setFiles(files.concat(add.filter(function (f) { return !files.some(function (o) { return o.name === f.name && o.size === f.size; }); }))); }); // الاختيار يضيف على اللي اتسحب قبل كده
     var lab = mi.closest('label'); mi.classList.add('hidden');
     // المستطيل نصين: يمين رفع من الجهاز، شمال مكتبة الوسائط. الإفلات شغال على الاتنين
     var dz = document.createElement('div'); dz.className = 'cp-dz mt-1 grid grid-cols-2 rounded-2xl border-2 border-dashed border-ink-300 bg-ink-50 transition hover:border-brand-400';
@@ -140,7 +148,7 @@
     document.addEventListener('dragover', function (e) { if (!isFiles(e) || inModal(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
     document.addEventListener('dragleave', function (e) { if (!isFiles(e)) return; if (--depth <= 0 || !e.relatedTarget) hide(); });
     document.addEventListener('drop', function (e) { if (!isFiles(e) || inModal(e)) { hide(); return; } e.preventDefault(); hide();
-      var add = [].slice.call(e.dataTransfer.files).filter(function (f) { return /^(image|video)\//.test(f.type) || f.type === 'application/pdf'; });
+      var add = dropBig([].slice.call(e.dataTransfer.files).filter(function (f) { return /^(image|video)\//.test(f.type) || f.type === 'application/pdf'; }));
       [hu, hl].forEach(function (x) { x.classList.remove('bg-brand-100'); });
       if (add.length && e.target.closest && e.target.closest('[data-dz=lib]')) { toLibrary(add); return; }
       if (add.length) { setFiles(files.concat(add)); var mz = $('#mediaPreview'); if (mz && mz.scrollIntoView) mz.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
