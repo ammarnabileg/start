@@ -126,36 +126,57 @@
       + '<div class="mt-1 text-ink-500 cp-rst">' + esc((P.vidUploading || 'جارٍ الرفع…')) + '</div>'
       + '<button type="button" class="absolute -top-1.5 -end-1.5 w-5 h-5 rounded-full bg-white border border-ink-200 text-xs">×</button>';
     box.appendChild(card);
-    var bar = card.querySelector('span'), st = card.querySelector('.cp-rst'), xhr = null;
-    card.querySelector('button').onclick = function () { if (xhr) try { xhr.abort(); } catch (e) {} card.remove(); if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); };
-    // 1) رابط رفع موقّع من سيرفرنا (طلب صغير)
+    var bar = card.querySelector('span'), st = card.querySelector('.cp-rst'), xhr = null, aborted = false;
+    card.querySelector('button').onclick = function () { aborted = true; if (xhr) try { xhr.abort(); } catch (e) {} card.remove(); if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); };
+    var cUrl = P.composeUrl || (location.pathname + location.search);
+    function setProg(p) { bar.style.width = p + '%'; st.textContent = p + '%'; }
+    function onDone(publicUrl) {
+      var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'keep_media[]';
+      inp.value = JSON.stringify({ type: 'video', url: publicUrl }); card.appendChild(inp);
+      bar.style.width = '100%'; bar.className = 'block h-full bg-emerald-500'; st.textContent = '✓ ' + (P.vidDone || 'اترفع');
+      if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); if (window.cpSaveDraft) setTimeout(window.cpSaveDraft, 0);
+    }
+    function onFail() { if (aborted) return; st.textContent = '✕ ' + (P.vidFail || 'فشل الرفع'); st.className = 'mt-1 text-rose-600 cp-rst'; bar.className = 'block h-full bg-rose-500'; }
+    // المسار (ب): رفع مجزّأ عبر سيرفرنا (كل قطعة أصغر من حد PHP). يُستخدم لو الرفع المباشر فشل (CORS مثلاً).
+    function chunked() {
+      if (aborted) return; st.textContent = P.vidUploading || 'جارٍ الرفع…';
+      var CS = 2 * 1024 * 1024, total = Math.max(1, Math.ceil(file.size / CS));
+      var id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-z0-9]/gi, '');
+      function send(i) {
+        if (aborted) return;
+        var blob = file.slice(i * CS, Math.min(file.size, (i + 1) * CS));
+        var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'chunk'); fd.append('uploadId', id);
+        fd.append('index', i); fd.append('total', total); fd.append('filename', file.name); fd.append('mime', file.type || 'video/mp4');
+        fd.append('chunk', blob, 'c');
+        fetch(cUrl, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (!d || !d.ok) throw new Error((d && d.error) || 'chunk');
+            setProg(Math.round((i + 1) / total * 100));
+            if (d.done && d.publicUrl) return onDone(d.publicUrl);
+            send(i + 1);
+          })
+          .catch(onFail);
+      }
+      send(0);
+    }
+    // المسار (أ): رفع مباشر على التخزين. يفشل → ننتقل للمجزّأ تلقائيًا.
     var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'presign'); fd.append('filename', file.name); fd.append('mime', file.type || 'video/mp4'); fd.append('size', file.size);
-    fetch(P.composeUrl || (location.pathname + location.search), { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+    fetch(cUrl, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d || !d.ok) throw new Error((d && d.error) || 'presign');
-        // 2) رفع الفيديو مباشرة على التخزين (يتخطّى سيرفرنا)
         return new Promise(function (resolve, reject) {
           xhr = new XMLHttpRequest(); xhr.open('PUT', d.uploadUrl, true);
           xhr.setRequestHeader('Content-Type', d.mime || file.type || 'video/mp4');
-          xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) { var p = Math.round(ev.loaded / ev.total * 100); bar.style.width = p + '%'; st.textContent = p + '%'; } };
+          xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) setProg(Math.round(ev.loaded / ev.total * 100)); };
           xhr.onload = function () { (xhr.status >= 200 && xhr.status < 300) ? resolve(d.publicUrl) : reject(new Error('PUT ' + xhr.status)); };
           xhr.onerror = function () { reject(new Error('network')); };
           xhr.send(file);
         });
       })
-      .then(function (publicUrl) {
-        // 3) نسجّله كميديا جاهزة (keep_media) — السيرفر ياخد الرابط بس
-        var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'keep_media[]';
-        inp.value = JSON.stringify({ type: 'video', url: publicUrl });
-        card.appendChild(inp);
-        bar.style.width = '100%'; bar.className = 'block h-full bg-emerald-500';
-        st.textContent = '✓ ' + (P.vidDone || 'اترفع');
-        if (window.cpAiSync) window.cpAiSync();
-        content.dispatchEvent(new Event('input', { bubbles: true })); // يعيد تقييم تفعيل زر النشر وتحذيرات الميديا
-        if (window.cpSaveDraft) setTimeout(window.cpSaveDraft, 0);
-      })
-      .catch(function (err) { st.textContent = '✕ ' + (P.vidFail || 'فشل الرفع'); st.className = 'mt-1 text-rose-600 cp-rst'; bar.className = 'block h-full bg-rose-500'; });
+      .then(onDone)
+      .catch(function () { chunked(); }); // الرفع المباشر فشل → المجزّأ
   }
   // تفصل الإضافات: الفيديو → رفع مباشر، الصور → المسار العادي. وترجّع الصور بس.
   function intake(add) {

@@ -51,6 +51,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'presi
         $J(['ok' => true, 'uploadUrl' => $r['uploadUrl'], 'publicUrl' => $r['publicUrl'], 'mime' => $mime]);
     } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
 }
+// رفع مجزّأ (fallback): كل قطعة أقل من حد PHP، السيرفر يجمّعها ثم يرفع الملف الكامل على زرنيو
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk') {
+    header('Content-Type: application/json; charset=utf-8');
+    $J = function ($a, $code = 200) { http_response_code($code); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
+    if (!can('posts.create')) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
+    $uid = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_POST['uploadId'] ?? '')); if (strlen($uid) < 8 || strlen($uid) > 48) $J(['ok' => false, 'error' => 'bad id'], 422);
+    $idx = max(0, (int)($_POST['index'] ?? 0)); $total = max(1, min(400, (int)($_POST['total'] ?? 1)));
+    $dir = (defined('ROOT_DIR') ? ROOT_DIR : dirname(__DIR__, 2)) . '/uploads/cache'; @is_dir($dir) || @mkdir($dir, 0775, true);
+    $tmp = $dir . '/chunk_' . (int)ws('id') . '_' . $uid . '.part';
+    // تنظيف الملفات المؤقتة القديمة (> ساعتين)
+    foreach (glob($dir . '/chunk_*.part') ?: [] as $old) { if (@filemtime($old) < time() - 7200) @unlink($old); }
+    if ($idx === 0) @unlink($tmp); // بداية جديدة
+    if (empty($_FILES['chunk']['tmp_name']) || !is_uploaded_file($_FILES['chunk']['tmp_name'])) $J(['ok' => false, 'error' => t('لم تصل القطعة.')], 400);
+    if ((@filesize($tmp) ?: 0) + (int)$_FILES['chunk']['size'] > 1024 * 1024 * 1024) { @unlink($tmp); $J(['ok' => false, 'error' => t('الملف أكبر من الحد (1 جيجا).')], 413); }
+    $in = fopen($_FILES['chunk']['tmp_name'], 'rb'); $out = fopen($tmp, 'ab');
+    if ($in && $out) { while (!feof($in)) { $b = fread($in, 1 << 20); if ($b === false) break; fwrite($out, $b); } }
+    if ($in) fclose($in); if ($out) fclose($out);
+    if ($idx + 1 < $total) $J(['ok' => true, 'done' => false]); // لسه فيه قطع
+    // آخر قطعة: ارفع الملف الكامل على زرنيو
+    $z = zernio_or_null($e3); if (!$z) { @unlink($tmp); $J(['ok' => false, 'error' => t('خدمة النشر غير متصلة.')], 400); }
+    $fn = mb_substr(preg_replace('/[\r\n\/]+/', '', (string)($_POST['filename'] ?? 'video.mp4')), 0, 180) ?: 'video.mp4';
+    $mime = (string)($_POST['mime'] ?? 'video/mp4'); if (!preg_match('~^[\w.+-]+/[\w.+-]+$~', $mime)) $mime = 'video/mp4';
+    try { @set_time_limit(600); $url = $z->uploadFile($tmp, $fn, $mime); @unlink($tmp); $J(['ok' => true, 'done' => true, 'publicUrl' => $url]); }
+    catch (Throwable $ex) { @unlink($tmp); $J(['ok' => false, 'error' => $ex->getMessage()], 500); }
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_list') {
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
