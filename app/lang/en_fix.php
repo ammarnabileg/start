@@ -368,4 +368,5 @@ return [
     'الأغلى أولًا' => 'Most expensive first',
     'المهام التي يعمل عليها' => 'The tasks it works on',
     'تخطَّ إلى المحتوى' => 'Skip to content',
+    'الإعدادات ← Connectors ← Add custom MCP server. ChatGPT يوفّر «OAuth or no authentication» فقط (مفيش خانة Bearer)، فحُطّ التوكن في الرابط: في خانة Server URL الصق الرابط أعلاه وأضِف في آخره «&token=التوكن»، وسيب Authentication على «No authentication».' => 'Settings → Connectors → Add custom MCP server. ChatGPT only offers "OAuth or no authentication" (no Bearer field), so put the token in the URL: in Server URL paste the URL above and append "&token=YOUR_TOKEN" to it, and leave Authentication on "No authentication".',
 ];

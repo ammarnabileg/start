@@ -74,7 +74,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <p class="text-[11px] text-ink-400 mb-3"><?= e(t('القاعدة واحدة في كل التطبيقات: الصق الرابط أعلاه، وأضِف ترويسة مصادقة: Authorization بقيمة «Bearer» ثم مسافة ثم التوكن. التطبيقات التي تدعم MCP عبر رابط (Streamable HTTP):')) ?></p>
         <div class="divide-y divide-ink-100 text-sm">
           <?php foreach ([
-            ['ChatGPT', t('الإعدادات ← Connectors ← أضف موصّلًا (MCP)، الصق الرابط، وفي المصادقة: Bearer ثم التوكن.')],
+            ['ChatGPT', t('الإعدادات ← Connectors ← Add custom MCP server. ChatGPT يوفّر «OAuth or no authentication» فقط (مفيش خانة Bearer)، فحُطّ التوكن في الرابط: في خانة Server URL الصق الرابط أعلاه وأضِف في آخره «&token=التوكن»، وسيب Authentication على «No authentication».')],
             ['Claude', t('الإعدادات ← Connectors ← Add custom connector، الصق الرابط، والتوكن بصيغة Bearer.')],
             [t('Claude Code (الطرفية)'), t('نفّذ: claude mcp add --transport http watad «الرابط» --header "Authorization: Bearer «التوكن»".')],
             ['Cursor', t('Settings ← MCP ← Add new server، النوع HTTP، الصق الرابط وأضِف ترويسة Authorization: Bearer «التوكن».')],
