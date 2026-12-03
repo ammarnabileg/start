@@ -188,7 +188,7 @@ $cats = ['social' => t('السوشيال ميديا'), 'ai' => t('الذكاء �
 render(t('التكاملات'), 'connectors', function () use ($registry, $details, $cats) {
     $all = [];
     foreach ($registry as $key => $def) $all[$key] = connections($key, null, true);
-    // نعدّ المزودات اللي عندها اتصال فعّال (مش متوقف) فقط — بدل ما نعدّ أي اتصال حتى لو موقوف
+    // نعدّ المزودات اللي عندها اتصال فعّال (مش متوقف) فقط - بدل ما نعدّ أي اتصال حتى لو موقوف
     $connectedCount = count(array_filter($all, function ($conns) { foreach ((array)$conns as $c) if (empty($c['settings']['disabled'])) return true; return false; }));
     $aiConns = ai_connections();
     $aiMode = ai_mode();
@@ -332,8 +332,8 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                   </select></label>
                 <?php $mp = ai_model_price($curM); ?>
                 <div class="mt-2 grid grid-cols-3 gap-2 text-center">
-                  <div class="rounded-xl bg-ink-50 border border-ink-200 px-2 py-2"><div class="text-[11px] text-ink-500"><?= e(t('المدخلات / مليون')) ?></div><div class="text-sm font-medium text-ink-900" dir="ltr"><?= $mp ? '$' . e(rtrim(rtrim(number_format($mp['in'], 3), '0'), '.')) : '—' ?></div></div>
-                  <div class="rounded-xl bg-ink-50 border border-ink-200 px-2 py-2"><div class="text-[11px] text-ink-500"><?= e(t('المخرجات / مليون')) ?></div><div class="text-sm font-medium text-ink-900" dir="ltr"><?= $mp ? '$' . e(rtrim(rtrim(number_format($mp['out'], 3), '0'), '.')) : '—' ?></div></div>
+                  <div class="rounded-xl bg-ink-50 border border-ink-200 px-2 py-2"><div class="text-[11px] text-ink-500"><?= e(t('المدخلات / مليون')) ?></div><div class="text-sm font-medium text-ink-900" dir="ltr"><?= $mp ? '$' . e(rtrim(rtrim(number_format($mp['in'], 3), '0'), '.')) : '-' ?></div></div>
+                  <div class="rounded-xl bg-ink-50 border border-ink-200 px-2 py-2"><div class="text-[11px] text-ink-500"><?= e(t('المخرجات / مليون')) ?></div><div class="text-sm font-medium text-ink-900" dir="ltr"><?= $mp ? '$' . e(rtrim(rtrim(number_format($mp['out'], 3), '0'), '.')) : '-' ?></div></div>
                   <div class="rounded-xl bg-brand-50 border border-brand-200 px-2 py-2"><div class="text-[11px] text-brand-700"><?= e(t('السؤال الواحد')) ?></div><div class="text-sm font-semibold text-brand-700" dir="ltr">≈ <?= e(ai_fmt_cost(ai_question_cost($mp))) ?></div></div>
                 </div>
                 <p class="text-xs text-ink-400 mt-1.5"><?= e(t('مرتبة من الأرخص بالأسعار الرسمية. السؤال الواحد محسوب على 3000 توكن داخلة و800 خارجة.')) ?></p>
@@ -359,7 +359,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                 <span class="label"><?= e(t('موديل توليد الصور')) ?></span>
                 <?php if ($imL): ?>
                 <select name="img_model" class="input mt-2" onchange="this.form.requestSubmit()" dir="ltr">
-                  <option value=""><?= e(t('تلقائي')) ?><?= $imCur === '' && $imAuto !== '' ? ' — ' . e($imAuto) : '' ?></option>
+                  <option value=""><?= e(t('تلقائي')) ?><?= $imCur === '' && $imAuto !== '' ? ' - ' . e($imAuto) : '' ?></option>
                   <?php foreach ($imL as $im): ?><option value="<?= e($im['id']) ?>" <?= $imCur === $im['id'] ? 'selected' : '' ?>><?= e($im['name'] . ' (' . $im['id'] . ')' . (isset($im['usd']) && $im['usd'] !== null ? ' · ≈ $' . rtrim(rtrim(number_format($im['usd'], 3), '0'), '.') . ' ' . t('للصورة') : '') . ($im['img_in'] ? '' : ' · ' . t('بدون صور مرجعية'))) ?></option><?php endforeach; ?>
                 </select>
                 <p class="text-xs text-ink-500 mt-1"><?= e(t('يُستخدم في تصميم الصور واستوديو المحتوى والمصمم. لو OpenAI مربوط، يُستخدم OpenAI أولًا.')) ?></p>
@@ -372,7 +372,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                 <?php if ($vL): ?>
                 <select name="vid_model" class="input mt-2" onchange="this.form.requestSubmit()" dir="ltr">
                   <option value=""><?= e($hasHf ? t('Higgsfield (الافتراضي)') : t('تلقائي')) ?></option>
-                  <?php foreach ($vL as $vm): ?><option value="<?= e($vm['id']) ?>" <?= $vCur === $vm['id'] ? 'selected' : '' ?>><?= e($vm['name'] . ' (' . $vm['id'] . ')' . (isset($vm['usd_s']) && $vm['usd_s'] !== null ? ' · ≈ $' . rtrim(rtrim(number_format($vm['usd_s'], 3), '0'), '.') . t('/ثانية') . ' (' . t('8 ثوانٍ ≈ $%s', rtrim(rtrim(number_format($vm['usd_s'] * 8, 2), '0'), '.')) . ')' : '') . ($vm['durations'] ? ' · ' . min($vm['durations']) . '–' . max($vm['durations']) . 's' : '')) ?></option><?php endforeach; ?>
+                  <?php foreach ($vL as $vm): ?><option value="<?= e($vm['id']) ?>" <?= $vCur === $vm['id'] ? 'selected' : '' ?>><?= e($vm['name'] . ' (' . $vm['id'] . ')' . (isset($vm['usd_s']) && $vm['usd_s'] !== null ? ' · ≈ $' . rtrim(rtrim(number_format($vm['usd_s'], 3), '0'), '.') . t('/ثانية') . ' (' . t('8 ثوانٍ ≈ $%s', rtrim(rtrim(number_format($vm['usd_s'] * 8, 2), '0'), '.')) . ')' : '') . ($vm['durations'] ? ' · ' . min($vm['durations']) . '-' . max($vm['durations']) . 's' : '')) ?></option><?php endforeach; ?>
                 </select>
                 <?php $vSel = null; foreach ($vL as $vm) if ($vm['id'] === ($vCur !== '' ? $vCur : (function_exists('vid_or_model') ? vid_or_model($c) : ''))) $vSel = $vm; $vRes = (string)setting('vid_or_res_' . (int)ws('id'), ''); ?>
                 <?php if ($vSel && !empty($vSel['res'])): ?>

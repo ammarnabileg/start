@@ -136,13 +136,13 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     }
     gmb_location_picker($options, $loc, 'gmb_reviews', true, ['stars' => $keep['stars'], 'replied' => $replied]);
     foreach ($failed as $fa): ?>
-      <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4"><?= e(t('تعذر جلب تقييمات حساب: %s', ($fa['accountUsername'] ?? $fa['accountId'] ?? '') . (isset($fa['error']) ? ' — ' . (is_string($fa['error']) ? $fa['error'] : '') : ''))) ?></div>
+      <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4"><?= e(t('تعذر جلب تقييمات حساب: %s', ($fa['accountUsername'] ?? $fa['accountId'] ?? '') . (isset($fa['error']) ? ' - ' . (is_string($fa['error']) ? $fa['error'] : '') : ''))) ?></div>
     <?php endforeach;
     $total = max(1, array_sum($dist));
     ?>
     <div class="grid md:grid-cols-3 gap-4 mb-4">
       <div class="card p-5 flex items-center gap-4">
-        <div class="text-4xl font-bold text-ink-900"><?= $summary['avg'] !== null ? e(number_format((float)$summary['avg'], 1)) : '—' ?></div>
+        <div class="text-4xl font-bold text-ink-900"><?= $summary['avg'] !== null ? e(number_format((float)$summary['avg'], 1)) : '-' ?></div>
         <div>
           <?= gmb_stars((int)round((float)$summary['avg']), 'w-5 h-5') ?>
           <p class="text-xs text-ink-500 mt-1"><?= e(t('%s تقييم إجمالي', (int)$summary['total'])) ?></p>
@@ -266,7 +266,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     <script>window.RVX = <?= json_encode(['csrf' => csrf_token(), 'url' => url('gmb_reviews'), 'ws' => (int)ws('id'), 'canAi' => can('ai.use') && function_exists('ai_connection') && (bool)ai_connection(), 'country' => ws_country(), 's' => [
       'search' => t('ابحث في التقييمات...'), 'all' => t('الكل'), 'unreplied' => t('محتاج رد'), 'negative' => t('سلبية (1-2★)'), 'positive' => t('إيجابية (4-5★)'), 'photos' => t('فيها صور'), 'empty' => t('مفيش تقييمات مطابقة'),
       'replyRate' => t('نسبة الرد'), 'needReply' => t('محتاج رد'), 'oldest' => t('أقدم تقييم من غير رد: %s'), 'themes' => t('حلّل التقييمات بالذكاء الاصطناعي'), 'drafts' => t('اكتب مسودات ردود لكل اللي من غير رد'), 'working' => t('بيحلل...'), 'writing' => t('بيكتب المسودات...'),
-      'praise' => t('العملاء بيحبوا'), 'complaints' => t('العملاء بيشتكوا من'), 'actions' => t('إجراءات مقترحة'), 'times' => t('%s تقييم'), 'draftsDone' => t('اتكتبت %s مسودة. راجع كل رد ودوس "رد" عليه — مفيش حاجة اتبعتت.'), 'aiErr' => t('ما قدرناش نكمل'),
+      'praise' => t('العملاء بيحبوا'), 'complaints' => t('العملاء بيشتكوا من'), 'actions' => t('إجراءات مقترحة'), 'times' => t('%s تقييم'), 'draftsDone' => t('اتكتبت %s مسودة. راجع كل رد ودوس "رد" عليه - مفيش حاجة اتبعتت.'), 'aiErr' => t('ما قدرناش نكمل'),
       'tpl' => t('ردود جاهزة'), 'tplSave' => t('احفظ النص ده كرد جاهز'), 'tplSaved' => t('اتحفظ الرد الجاهز'), 'tplNone' => t('مفيش ردود جاهزة لسه. اكتب رد واحفظه من هنا.'), 'tplDel' => t('امسح'), 'tplName' => t('{name} = اسم العميل'), 'nameTok' => t('(الاسم)'),
       'nextUn' => t('التالي من غير رد ↓'), 'keys' => t('j/k تنقل · r رد · n التالي من غير رد · / بحث'), 'draft' => t('مسودة ✦'),
       'defaults' => [5 => t('شكرًا يا {name} على كلامك الجميل! سعداء إن التجربة عجبتك، ومستنيينك تاني قريب.'), 3 => t('شكرًا يا {name} على رأيك. يهمنا نعرف إيه اللي كان ممكن يخلي تجربتك أحسن، ابعتلنا رسالة خاصة.'), 1 => t('آسفين جدًا يا {name} على التجربة دي. ده مش المستوى اللي بنقدمه، ياريت تتواصل معانا في رسالة خاصة عشان نحل المشكلة.')]]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>

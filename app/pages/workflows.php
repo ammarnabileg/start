@@ -362,7 +362,7 @@ render(t('الردود التلقائية'), 'workflows', function () use ($z, $
     <style>@keyframes wfIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}</style>
     <script>window.WFX = <?= json_encode(['commentPlats' => ['instagram', 'facebook'], 'st' => ['active' => t('شغال'), 'paused' => t('متوقف'), 'draft' => t('مسودة')], 'run' => t('تشغيل'), 'stop' => t('إيقاف'),
       'on' => t('الـ Workflow اشتغل.'), 'off' => t('الـ Workflow اتوقف.'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'kwN' => t('%s كلمة · أي رسالة فيها واحدة منهم تشغّله'), 'kwAny' => t('فاضي = أي رسالة تشغّله'),
-      'match' => t('هيشتغل ✓ — اتطابقت مع: %s'), 'nomatch' => t('مش هيشتغل — مفيش كلمة مطابقة'), 'any' => t('هيشتغل ✓ — أي رسالة بتشغّله'), 'sampleIn' => t('أهلاً، عاوز أعرف التفاصيل'), 'sampleName' => t('أحمد'), 'emptyOut' => t('(اكتب الرسالة)'),
+      'match' => t('هيشتغل ✓ - اتطابقت مع: %s'), 'nomatch' => t('مش هيشتغل - مفيش كلمة مطابقة'), 'any' => t('هيشتغل ✓ - أي رسالة بتشغّله'), 'sampleIn' => t('أهلاً، عاوز أعرف التفاصيل'), 'sampleName' => t('أحمد'), 'emptyOut' => t('(اكتب الرسالة)'),
       'needName' => t('الاسم والرسالة مطلوبين.'), 'noComment' => t('التشغيل بالتعليقات متاح لإنستجرام وفيسبوك بس.'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج من غير حفظ؟'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => [['j k', t('الـ Workflow التالي / السابق')], ['n', t('Workflow جديد')], ['/', t('البحث')], ['t', t('تشغيل / إيقاف')], ['Ctrl S', t('حفظ')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/workflows.js?v=<?= e(APP_VERSION) ?>"></script>

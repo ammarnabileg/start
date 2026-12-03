@@ -324,7 +324,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
                     <summary class="text-xs text-ink-500 cursor-pointer"><?= e(t('حسابات موقوفة أو مش متاحة (%s)', count($off))) ?></summary>
                     <ul class="mt-2 text-xs text-ink-600 space-y-1">
                       <?php foreach ($off as $a): ?>
-                        <li><span class="font-medium"><?= e($a['name'] ?? $a['id']) ?></span> <span dir="ltr">(<?= e($a['id']) ?>)</span> — <?= e($a['unusableReason'] ?? t('غير متاح')) ?></li>
+                        <li><span class="font-medium"><?= e($a['name'] ?? $a['id']) ?></span> <span dir="ltr">(<?= e($a['id']) ?>)</span> - <?= e($a['unusableReason'] ?? t('غير متاح')) ?></li>
                       <?php endforeach; ?>
                     </ul>
                   </details>
@@ -355,7 +355,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
             <select name="acc" class="input !mt-0 !h-9 !py-0 !w-auto max-w-[14rem] text-xs" onchange="this.form.submit()">
               <option value=""><?= e(t('كل الحسابات')) ?></option>
               <?php foreach ($adAccounts as $row) foreach ($row['accounts'] as $a): if (!ads_account_usable($a) && $adAcc !== (string)$a['id']) continue; ?>
-                <option value="<?= e($a['id']) ?>" <?= $adAcc === (string)$a['id'] ? 'selected' : '' ?>><?= e(($a['name'] ?? $a['id']) . ' — ' . ads_platform_label($row['conn']['platform'] ?? '')) ?></option>
+                <option value="<?= e($a['id']) ?>" <?= $adAcc === (string)$a['id'] ? 'selected' : '' ?>><?= e(($a['name'] ?? $a['id']) . ' - ' . ads_platform_label($row['conn']['platform'] ?? '')) ?></option>
               <?php endforeach; ?>
             </select>
           </form>
@@ -377,7 +377,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
         $stc = ['' => 0, 'active' => 0, 'paused' => 0, 'pending_review' => 0, 'rejected' => 0]; foreach ($campaigns as $c) { $stc['']++; $k = (string)($c['status'] ?? ''); if (isset($stc[$k])) $stc[$k]++; } ?>
       <div class="grid grid-cols-2 lg:grid-cols-5 gap-3" id="ads-kpi">
         <div class="card p-4"><div class="text-xs text-ink-500 flex items-center gap-1.5"><?= ui_icon('money', 'w-4 h-4 text-brand-600') ?><?= e(t('الإنفاق')) ?></div>
-          <div class="ads-num text-2xl font-bold text-ink-900 mt-1 tabular-nums" dir="ltr"><?= e($mainCur !== '' ? ads_money($byCur[$mainCur]['spend'], $mainCur) : '—') ?></div>
+          <div class="ads-num text-2xl font-bold text-ink-900 mt-1 tabular-nums" dir="ltr"><?= e($mainCur !== '' ? ads_money($byCur[$mainCur]['spend'], $mainCur) : '-') ?></div>
           <?php if (count($byCur) > 1): ?><div class="text-[11px] text-ink-500 mt-0.5" dir="ltr"><?= e(implode(' · ', array_map(function ($c) use ($byCur) { return ads_money($byCur[$c]['spend'], $c ?: null); }, array_slice(array_keys($byCur), 1)))) ?></div><?php endif; ?></div>
         <?php foreach ([[t('مرات الظهور'), ads_num($sum['impressions']), 'eye'], [t('النقرات'), ads_num($sum['clicks']), 'pointer'], [t('النتائج'), ads_num($sum['results']), 'target'], [t('نسبة النقر'), number_format($ctr, 2) . '%', 'chart']] as [$l, $v, $ic]): ?>
           <div class="card p-4"><div class="text-xs text-ink-500 flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4 text-brand-600') ?><?= e($l) ?></div><div class="ads-num text-2xl font-bold text-ink-900 mt-1 tabular-nums"><?= e($v) ?></div></div>
@@ -495,7 +495,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
         </div>
         <?php foreach ($totals as $cur => $tt): ?>
           <div class="grid grid-cols-[auto_repeat(4,minmax(0,1fr))] items-center border-b border-ink-100 last:border-0">
-            <span class="px-4 py-3"><span class="rounded-md bg-brand-50 text-brand-700 text-xs font-semibold px-2 py-1" dir="ltr"><?= e($cur ?: '—') ?></span></span>
+            <span class="px-4 py-3"><span class="rounded-md bg-brand-50 text-brand-700 text-xs font-semibold px-2 py-1" dir="ltr"><?= e($cur ?: '-') ?></span></span>
             <?php foreach ([ads_money($tt['spend'], $cur ?: null), ads_num($tt['impressions']), ads_num($tt['clicks']), ads_num($tt['results'])] as $i => $v): ?>
               <span class="ads-num px-4 py-3 tabular-nums <?= $i === 0 ? 'text-xl font-bold text-ink-900' : 'text-lg font-semibold text-ink-800' ?>"><?= e($v) ?></span>
             <?php endforeach; ?>

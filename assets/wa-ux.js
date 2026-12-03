@@ -77,7 +77,7 @@
 
   /* ---------- الملخص ---------- */
   function summary() {
-    var a = audience(), o = sel.options[sel.selectedIndex], nm = (form.elements['name'] || {}).value || '—';
+    var a = audience(), o = sel.options[sel.selectedIndex], nm = (form.elements['name'] || {}).value || '-';
     var to = a.exact ? W.exact.replace('%s', a.n) : (a.all ? W.allSubs.replace('%s', a.n + (a.more ? '+' : '')) : W.approx.replace('%s', a.n + (a.more ? '+' : '')));
     $('#wa-sum').innerHTML = '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumName) + '</span><b class="text-ink-900 truncate">' + esc(nm) + '</b></div>'
       + '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumTpl) + '</span><b class="text-ink-900 truncate" dir="ltr">' + esc(o && o.value ? o.value.split('|')[0] : W.noTpl) + '</b></div>'

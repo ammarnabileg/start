@@ -7,7 +7,7 @@ $me = current_user();
 $logDecision = function (int $wid, string $action, ?string $old, ?string $new, string $reason = '') use ($pdo, $me) {
     $pdo->prepare("INSERT INTO ws_approvals (workspace_id, admin_id, action, old_state, new_state, reason) VALUES (?, ?, ?, ?, ?, ?)")
         ->execute([$wid, $me['id'], $action, $old, $new, mb_substr($reason, 0, 400)]);
-    log_activity('admin.ws_' . $action, '#' . $wid . ($reason !== '' ? ' — ' . $reason : ''));
+    log_activity('admin.ws_' . $action, '#' . $wid . ($reason !== '' ? ' - ' . $reason : ''));
 };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

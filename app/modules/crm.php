@@ -28,7 +28,7 @@ function crm_sources(): array
 
 function crm_sizes(): array
 {
-    return ['1,10' => '1–10', '11,50' => '11–50', '51,200' => '51–200', '201,500' => '201–500', '501,1000' => '501–1000', '1001,5000' => '1001–5000', '5001,1000000' => '5000+'];
+    return ['1,10' => '1-10', '11,50' => '11-50', '51,200' => '51-200', '201,500' => '201-500', '501,1000' => '501-1000', '1001,5000' => '1001-5000', '5001,1000000' => '5000+'];
 }
 
 /** أولوية صناع القرار في البحث عن الأشخاص */
@@ -74,7 +74,7 @@ function crm_api(string $path, array $body, ?string $key = null, string $method 
     $msg = is_array($j) ? (string)($j['error'] ?? $j['message'] ?? '') : mb_substr((string)$raw, 0, 200);
     if ($code === 401) throw new CrmException(t('مفتاح Apollo غلط أو اتلغى.'));
     if ($code === 403 || ($code >= 400 && preg_match('/free plan|not accessible|API_INACCESSIBLE|upgrade your plan/i', $msg))) {
-        // الخطة مش بتسمح (زي الخطة المجانية) — غير إن المفتاح غلط
+        // الخطة مش بتسمح (زي الخطة المجانية) - غير إن المفتاح غلط
         if (preg_match('/plan|upgrade|INACCESSIBLE|not accessible/i', $msg)) throw new CrmPlanException(t('العملية دي مش متاحة في خطة Apollo بتاعتك (%s).', $path));
         throw new CrmException(t('مفتاح Apollo مش مسموحله بالعملية دي. اعمل Master Key من إعدادات Apollo. (%s)', $msg));
     }
@@ -240,7 +240,7 @@ function crm_reveal(array $co, string $pid, array $prefs): array
     if (stripos($email, 'email_not_unlocked') !== false) $email = '';
     $lead = crm_lead_upsert([
         'source' => 'reveal', 'ext_id' => $pid, 'company_id' => (int)$co['id'], 'company' => $co['name'],
-        'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))) ?: '—',
+        'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))) ?: '-',
         'title' => (string)($p['title'] ?? ''), 'email' => $email, 'phone' => $phone,
         'phone_pending' => $phone === '' ? 1 : 0, 'linkedin' => (string)($p['linkedin_url'] ?? ''),
         'country' => (string)($p['country'] ?? $co['country'] ?? ''), 'owner_id' => $uid ?: null, 'respect_owner' => 1,
@@ -433,7 +433,7 @@ function crm_goals(string $ym): array
 }
 function fmt_minutes(?int $m): string
 {
-    if ($m === null) return '—';
+    if ($m === null) return '-';
     if ($m < 60) return t('%s دقيقة', $m);
     if ($m < 1440) return t('%s ساعة', round($m / 60, 1));
     return t('%s يوم', round($m / 1440, 1));
@@ -497,7 +497,7 @@ function crm_call_outcomes(): array
 }
 
 /* ---------- ذكاء العملاء بالحسابات (من غير AI ومن غير كريديت) ---------- */
-/** تقييم 0–100 وأسبابه: بيانات تواصل + أهمية الوظيفة + المصدر + التفاعل + المرحلة − البرود */
+/** تقييم 0-100 وأسبابه: بيانات تواصل + أهمية الوظيفة + المصدر + التفاعل + المرحلة − البرود */
 function crm_score(array $l, int $acts = 0, int $now = 0): array
 {
     $now = $now ?: time(); $s = 0; $why = [];
@@ -1085,7 +1085,7 @@ function crm_lead_upsert(array $d): array
     $uid = (int)(current_user()['id'] ?? 0);
     db()->prepare('INSERT INTO crm_leads (workspace_id, source, ext_id, company_id, company, name, title, email, phone, phone_pending, linkedin, country, owner_id, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([
-        $wid, $src, $ext ?: null, $f['company_id'], $f['company'], mb_substr(trim((string)($d['name'] ?? '')), 0, 255) ?: '—',
+        $wid, $src, $ext ?: null, $f['company_id'], $f['company'], mb_substr(trim((string)($d['name'] ?? '')), 0, 255) ?: '-',
         $f['title'], $f['email'], $f['phone'], (int)($d['phone_pending'] ?? 0), $f['linkedin'], $f['country'], $owner, $uid ?: null,
     ]);
     $nid = (int)db()->lastInsertId();
@@ -1117,7 +1117,7 @@ function crm_from_social(array $d): array
     $url = mb_substr(trim((string)($d['url'] ?? '')), 0, 500);
     if ($url !== '' && empty($l['src_url'])) db()->prepare('UPDATE crm_leads SET src_url = ? WHERE id = ?')->execute([$url, (int)$l['id']]);
     $txt = trim((string)($d['text'] ?? ''));
-    if ($txt !== '') crm_act_add((int)$l['id'], 'note', '“' . mb_substr($txt, 0, 600) . '”' . (!empty($d['where']) ? ' — ' . $d['where'] : ''));
+    if ($txt !== '') crm_act_add((int)$l['id'], 'note', '“' . mb_substr($txt, 0, 600) . '”' . (!empty($d['where']) ? ' - ' . $d['where'] : ''));
     if ($txt !== '' && function_exists('coupon_detect') && ($cp = coupon_detect($txt)) !== '') coupon_attach((int)$l['id'], $cp);
     if ($txt !== '' && function_exists('cap_link_code_in') && ($lc = cap_link_code_in($txt)) !== '') db()->prepare('UPDATE crm_leads SET link_code = COALESCE(link_code, ?) WHERE id = ?')->execute([$lc, (int)$l['id']]);
     return crm_lead((int)$l['id']) + ['merged' => !empty($l['merged'])];
@@ -1337,7 +1337,7 @@ function crm_ad_lead_map(array $l): array
     $form = (string)($l['formName'] ?? $l['formId'] ?? '');
     return [
         'source' => 'ads', 'ext_id' => mb_substr('ad:' . (string)($l['id'] ?? $l['leadId'] ?? ''), 0, 64),
-        'name' => $name !== '' ? $name : ($email ?: $phone ?: '—'), 'email' => $email, 'phone' => $phone,
+        'name' => $name !== '' ? $name : ($email ?: $phone ?: '-'), 'email' => $email, 'phone' => $phone,
         'company' => $pick(['company_name', 'company', 'الشركة']), 'title' => $pick(['job_title', 'title']), 'country' => $pick(['country']),
         'note' => trim(($form !== '' ? t('من فورم: %s', $form) . "\n" : '') . implode("\n", $extra)),
         'created_at' => !empty($l['createdTime']) && strtotime((string)$l['createdTime']) ? date('Y-m-d H:i:s', strtotime((string)$l['createdTime'])) : null,
@@ -1585,7 +1585,7 @@ function crm_ar_norm(string $s): string
     return strtr($s, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ؤ' => 'و', 'ئ' => 'ي']);
 }
 
-/* ---------- Apollo: نتائج السلاسل ترجع للعملاء (ردود، فتح، نقر، ارتداد، إلغاء اشتراك) — بدون كريديت ---------- */
+/* ---------- Apollo: نتائج السلاسل ترجع للعملاء (ردود، فتح، نقر، ارتداد، إلغاء اشتراك) - بدون كريديت ---------- */
 function crm_reply_classes(): array
 {
     return ['willing_to_meet' => t('مستعد للاجتماع'), 'follow_up_question' => t('سؤال متابعة'), 'person_referral' => t('أحالنا لشخص آخر'), 'out_of_office' => t('خارج المكتب'),
@@ -1650,7 +1650,7 @@ function crm_seq_sync(bool $force = false): array
     return $out;
 }
 
-/* ---------- Apollo: إشارات الشراء لشركة العميل (وظائف مفتوحة + أخبار) — بطلب من المستخدم، تُحفظ 7 أيام ---------- */
+/* ---------- Apollo: إشارات الشراء لشركة العميل (وظائف مفتوحة + أخبار) - بطلب من المستخدم، تُحفظ 7 أيام ---------- */
 function crm_lead_domain(array $l): string
 {
     $free = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com', 'icloud.com', 'aol.com', 'msn.com', 'proton.me', 'protonmail.com', 'yandex.com', 'mail.ru', 'gmx.com', 'me.com'];

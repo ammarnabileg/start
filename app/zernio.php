@@ -167,7 +167,7 @@ class Zernio
     }
 
     /**
-     * فحص عدة منشورات في نفس الوقت (POST متوازي) بدل واحد ورا التاني — فوقت الدفعة = أبطأ طلب بس.
+     * فحص عدة منشورات في نفس الوقت (POST متوازي) بدل واحد ورا التاني - فوقت الدفعة = أبطأ طلب بس.
      * بيرجّع مصفوفة بنفس ترتيب الإدخال؛ كل عنصر = رد Zernio، أو ['__error' => رسالة] لو فشل.
      * اللي يضرب 429/5xx بيتعاد مرة واحدة بعد ثانية.
      */
@@ -228,7 +228,7 @@ class Zernio
         }
     }
 
-    /** Zernio بطيء: بعد أول قراءة تتأخر، باقي الصفحة (والصفحات التانية لمدة دقيقة) ماتستناش — بيرجع الكاش القديم أو رسالة واضحة */
+    /** Zernio بطيء: بعد أول قراءة تتأخر، باقي الصفحة (والصفحات التانية لمدة دقيقة) ماتستناش - بيرجع الكاش القديم أو رسالة واضحة */
     private static $slow = false;
     private static function slowFlag(): string { return sys_get_temp_dir() . '/zernio_slow_' . md5(self::base()); }
     private static function isSlow(): bool { if (self::$slow) return true; $f = self::slowFlag(); return is_file($f) && @filemtime($f) > time() - 60; }
@@ -299,7 +299,7 @@ class Zernio
         if ($status === 403 && is_string($msg) && stripos($msg, 'queue') !== false) {
             return t('مش ممكن إضافة المنشور للطابور: الشركة لسه مالهاش مواعيد طابور محددة، أو الحساب مش مصرّح له. حدّد مواعيد الطابور الأول من صفحة «مواعيد الطابور»، أو اختر «جدولة» لوقت محدد.');
         }
-        // Meta: رقم واتساب مربوط بس مش متسجل على Cloud API — مش هيبعت أي حاجة لحد ما يتسجل
+        // Meta: رقم واتساب مربوط بس مش متسجل على Cloud API - مش هيبعت أي حاجة لحد ما يتسجل
         if (is_string($msg) && strpos($msg, '133010') !== false) {
             return t('رقم الواتساب ده مش متسجل عند Meta للإرسال، فمش هيبعت أي رسالة (نص أو صورة). سجّله من صفحة بروفايل واتساب ← "تسجيل الرقم للإرسال" بكود PIN من 6 أرقام.');
         }
@@ -384,7 +384,7 @@ class Zernio
         fclose($fh);
         if ($status < 200 || $status >= 300) {
             if ($err !== '') error_log('Zernio upload: ' . $status . ' ' . $err);
-            throw new ZernioException(t('فشل رفع الملف إلى خدمة النشر (%s). حاول مرة أخرى.', $status ?: '—'));
+            throw new ZernioException(t('فشل رفع الملف إلى خدمة النشر (%s). حاول مرة أخرى.', $status ?: '-'));
         }
         return $r['publicUrl'];
     }

@@ -181,7 +181,7 @@ function cmp_disc_query(): string
     $k = function_exists('kb_get') ? kb_get((int)ws('id')) : []; $ind = trim((string)($k['company']['industry'] ?? '')); if ($ind === '') return '';
     $city = function_exists('cx') ? (string)cx('city') : ''; return trim((cmp_disc_mode() === 'web' ? t('شركات') . ' ' : '') . $ind . ($city !== '' ? ' ' . $city : ''));
 }
-/** طريقة الاكتشاف: web = بحث جوجل (للشركات B2B، الافتراضي) — maps = خرائط جوجل (للمحلات والفروع) */
+/** طريقة الاكتشاف: web = بحث جوجل (للشركات B2B، الافتراضي) - maps = خرائط جوجل (للمحلات والفروع) */
 function cmp_disc_mode(): string { $m = (string)setting('cmp_disc_mode_' . (int)ws('id'), 'web'); return in_array($m, ['web', 'maps'], true) ? $m : 'web'; }
 /** مواقع مش شركات (أدلة، سوشيال، إعلانات مبوبة): مانعتبرهاش منافسين */
 function cmp_disc_skip_host(string $h): bool
@@ -213,7 +213,7 @@ function cmp_disc_collect(): void
         foreach ($items as $page) foreach ((array)($page['organicResults'] ?? []) as $x) {
             $u = (string)($x['url'] ?? ''); $h = preg_replace('/^www\./', '', strtolower((string)parse_url($u, PHP_URL_HOST))); if ($h === '' || isset($seenH[$h]) || cmp_disc_skip_host($h)) continue;
             $reg = function_exists('cw_regdomain') ? cw_regdomain($h) : $h; if (isset($known[$h]) || isset($known[$reg]) || ($mine && $reg === $mine)) continue; $seenH[$h] = 1;
-            $t = trim(preg_split('/\s+[-|–—:]\s+/u', (string)($x['title'] ?? ''))[0] ?? ''); if ($t === '') $t = $h;
+            $t = trim(preg_split('/\s+[-|--:]\s+/u', (string)($x['title'] ?? ''))[0] ?? ''); if ($t === '') $t = $h;
             if (isset($known[cg_norm($t)])) continue;
             $out[] = ['name' => mb_substr($t, 0, 120), 'rating' => null, 'reviews' => null, 'web' => (string)(parse_url($u, PHP_URL_SCHEME) ?: 'https') . '://' . (string)parse_url($u, PHP_URL_HOST), 'maps' => '', 'address' => mb_substr(trim((string)($x['description'] ?? '')), 0, 160)];
         }

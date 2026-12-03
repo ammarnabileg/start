@@ -18,7 +18,7 @@ log_activity('reports.view', $per['from'] . ' ' . $per['to']);
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e($R['ws'] . ' – ' . t('تقرير الأداء')) ?></title>
+<title><?= e($R['ws'] . ' - ' . t('تقرير الأداء')) ?></title>
 <style>
   :root { --bg: #e2e8f0; --bar: #ffffff; --bar-text: #0f172a; --bar-border: #cbd5e1; }
   html.dark { --bg: #0a1020; --bar: #101a33; --bar-text: #f2f5fb; --bar-border: #2b3a5e; }

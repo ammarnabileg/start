@@ -1,4 +1,4 @@
-/* الحملات — الذكاء الاصطناعي: (39) ملخص الفترة، (40) إعادة توزيع الميزانية بموافقة على كل نقلة،
+/* الحملات - الذكاء الاصطناعي: (39) ملخص الفترة، (40) إعادة توزيع الميزانية بموافقة على كل نقلة،
    (41) شرح المصطلحات بأرقامك (من غير ذكاء اصطناعي: حساب ثابت) */
 (function () {
   var Z = window.ADS2, C = window.ADX2; if (!Z || !C) return; var S = C.s, D = Z.D, esc = Z.esc, fmt = Z.fmt, money = Z.money, num = Z.num;
@@ -7,7 +7,7 @@
   // ---- (41) شرح المصطلحات على رؤوس الأعمدة
   var G = S.gl || {}, gI = 0, gC = 0, gR = 0; D.forEach(function (d) { gI += d.v[1]; gC += d.v[2]; gR += d.v[5]; });
   var cpcTxt = Object.keys(Z.avg).filter(Boolean).map(function (c) { return c + ' ' + money(Z.avg[c].cpc, c); }).join('، ');
-  var tips = { 7: fmt(G.ctr, (gI ? (gC / gI * 100).toFixed(2) : 0) + '%'), 8: fmt(G.cpc, '', cpcTxt || '—'), 5: G.imp, 9: fmt(G.res, num(gR)) };
+  var tips = { 7: fmt(G.ctr, (gI ? (gC / gI * 100).toFixed(2) : 0) + '%'), 8: fmt(G.cpc, '', cpcTxt || '-'), 5: G.imp, 9: fmt(G.res, num(gR)) };
   var heads = $$('#ads-table thead th');
   heads.forEach(function (th, i) {
     var tip = tips[i] || (th.textContent.indexOf(S.cpm) >= 0 ? G.cpm : th.textContent.indexOf(S.cpr) >= 0 ? G.cpr : null); if (!tip) return;

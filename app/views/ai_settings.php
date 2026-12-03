@@ -323,7 +323,7 @@ function ai_settings_render(string $tab): void
                 </tr>
               </thead>
               <tbody id="mdl-body">
-                <?php foreach ($catalog as $row): $mine = $picks[$row['key']] ?? []; $fmt = function ($v) { return $v === null ? '—' : '$' . rtrim(rtrim(number_format($v, 3), '0'), '.'); }; ?>
+                <?php foreach ($catalog as $row): $mine = $picks[$row['key']] ?? []; $fmt = function ($v) { return $v === null ? '-' : '$' . rtrim(rtrim(number_format($v, 3), '0'), '.'); }; ?>
                 <tr class="mdl-row border-t border-ink-100 hover:bg-ink-50/70 transition <?= $mine ? 'bg-brand-50/40' : '' ?>" data-p="<?= e($row['provider']) ?>" data-free="<?= $row['free'] ? 1 : 0 ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-q="<?= e(strtolower($row['model'] . ' ' . $row['name'])) ?>" data-cost="<?= (float)$row['cost'] ?>" data-name="<?= e(strtolower($row['name'])) ?>" data-prov="<?= e($registry[$row['provider']]['name']) ?>" data-in="<?= e($fmt($row['in'])) ?>" data-out="<?= e($fmt($row['out'])) ?>" data-qcost="<?= e(ai_fmt_cost($row['cost'])) ?>">
                   <td class="px-4 py-2.5"><button type="button" class="mdl-info font-medium text-ink-900 text-start hover:text-brand-700 hover:underline" dir="ltr" style="text-align:start"><?= e($row['name']) ?></button><?php if ($row['name'] !== $row['model']): ?><div class="text-[11px] text-ink-400" dir="ltr" style="text-align:start"><?= e($row['model']) ?></div><?php endif; ?></td>
                   <td class="px-3 py-2.5"><div class="flex items-center gap-1.5 whitespace-nowrap"><?= connector_logo($registry[$row['provider']], 'w-5 h-5 text-[9px] !rounded-md') ?><span class="text-xs text-ink-600"><?= e($registry[$row['provider']]['name']) ?></span></div></td>
@@ -411,8 +411,8 @@ function ai_settings_render(string $tab): void
             var inf = e.target.closest('.mdl-info'); if (!inf) return; var tr = inf.closest('tr');
             document.getElementById('mdld-name').textContent = inf.textContent;
             document.getElementById('mdld-prov').textContent = tr.dataset.prov || '';
-            document.getElementById('mdld-in').textContent = tr.dataset.in || '—';
-            document.getElementById('mdld-out').textContent = tr.dataset.out || '—';
+            document.getElementById('mdld-in').textContent = tr.dataset.in || '-';
+            document.getElementById('mdld-out').textContent = tr.dataset.out || '-';
             document.getElementById('mdld-q').textContent = tr.dataset.qcost || '';
             var picks = [].slice.call(tr.querySelectorAll('.mdl-pick')); var disabled = picks.length && picks[0].disabled;
             document.getElementById('mdld-hint').classList.toggle('hidden', !disabled);

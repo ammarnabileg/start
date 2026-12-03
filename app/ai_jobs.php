@@ -89,7 +89,7 @@ function ai_smart_alerts(int $wid): int
     if (setting($key, '') === gmdate('Y-m-d') || !ai_connection()) return 0;
     save_setting($key, gmdate('Y-m-d'));
     $sys = 'You monitor social media metrics for a business. From the DATA, find real anomalies only (drops or spikes over ~30% vs the recent average, accounts needing reconnection, many unread messages). '
-        . 'Return ONLY JSON: {"alerts":[{"title":"short title","detail":"one sentence with numbers","level":"warning|info"}]} — empty array if nothing unusual. Write in ' . (setting('default_lang', 'en') === 'ar' ? 'Arabic' : 'English') . '. Never invent numbers.';
+        . 'Return ONLY JSON: {"alerts":[{"title":"short title","detail":"one sentence with numbers","level":"warning|info"}]} - empty array if nothing unusual. Write in ' . (setting('default_lang', 'en') === 'ar' ? 'Arabic' : 'English') . '. Never invent numbers.';
     try { $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "DATA:\n" . assistant_context(true)]], 700, 'analyze'); } catch (Throwable $e) { save_setting($key, ''); throw $e; } // الفشل مايلغيش تنبيهات اليوم
     $json = $r['text'];
     if (preg_match('/\{.*\}/s', $json, $m)) $json = $m[0];
@@ -320,7 +320,7 @@ function ai_platform_on(array $c, string $platform): bool
 }
 function ai_sign(array $c, string $text): string
 {
-    return $c['sig'] !== '' && $text !== '' ? $text . "\n— " . $c['sig'] : $text;
+    return $c['sig'] !== '' && $text !== '' ? $text . "\n- " . $c['sig'] : $text;
 }
 /** رسالة اتسابت من غير رد: بنسجّل السبب عشان يبان في تبويب الرد الذكي بدل ما الرسالة تضيع بصمت */
 /** $why = النص الأصلي (بيتترجم وقت العرض بلغة اللي بيقرا، مش وقت الحفظ: الإشعار الفوري مالوش لغة) */
@@ -468,7 +468,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
             if ($text === '') { $done[$id] = $h; $done['t:' . $id] = md5($m) . '|' . time(); if ($d['action'] === 'handoff') ai_agent_log_add($wid, ['kind' => 'msg', 'who' => $who, 'platform' => $plat, 'in' => mb_substr($m, 0, 300), 'out' => '', 'handoff' => true, 'reason' => (string)$d['reason'], 'link' => url('inbox', ['c' => $id, 'a' => $acc])]); continue; }
             if ($cfg['mode'] === 'send' && empty($d['guard'])) { $z->sendMessage($id, $acc, $text); ai_sent_mark($wid, $text, 'c:' . $id); log_activity('ai.auto_reply', $id); }
             else $drafts[$id] = ['text' => $text, 't' => time(), 'handoff' => $d['action'] === 'handoff', 'reason' => !empty($d['guard']) ? '⚠ ' . $d['guard'] : $d['reason'], 'guard' => !empty($d['guard']) ? 1 : 0, 'acc' => $acc, 'who' => $who, 'platform' => $plat, 'in' => mb_substr($m, 0, 400)];
-            if (!empty($d['guard']) && $cfg['mode'] === 'send') kb_handoff_email($wid, $who, $plat, $m, '⚠ ' . $d['guard'] . ' — ' . t('الرد محفوظ كمسودة بانتظار مراجعتك'), base_url() . '/' . url('assistant', ['tab' => 'agent']));
+            if (!empty($d['guard']) && $cfg['mode'] === 'send') kb_handoff_email($wid, $who, $plat, $m, '⚠ ' . $d['guard'] . ' - ' . t('الرد محفوظ كمسودة بانتظار مراجعتك'), base_url() . '/' . url('assistant', ['tab' => 'agent']));
             ai_agent_log_add($wid, ['kind' => 'msg', 'who' => $who, 'platform' => $plat, 'in' => mb_substr($m, 0, 300), 'out' => mb_substr($text, 0, 400), 'handoff' => $d['action'] === 'handoff', 'draft' => $cfg['mode'] !== 'send' || !empty($d['guard']), 'reason' => (string)$d['reason'], 'link' => url('inbox', ['c' => $id, 'a' => $acc])]);
             $done[$id] = $h; $done['t:' . $id] = md5($m) . '|' . time(); $n++;
         } catch (Throwable $e) {

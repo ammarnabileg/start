@@ -1,5 +1,5 @@
 <?php
-/* مخزون المحتوى: المنشورات المعتمدة من خطط المحتوى — أرفق صورة، انسخ البرومبتات، جدول فردي أو جماعي، طابور، أو نشر الآن */
+/* مخزون المحتوى: المنشورات المعتمدة من خطط المحتوى - أرفق صورة، انسخ البرومبتات، جدول فردي أو جماعي، طابور، أو نشر الآن */
 $wid = (int)ws('id');
 $J = function (array $d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); };
 $zerr = null; $z = zernio_or_null($zerr);
@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     try {
         $ids = array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true));
-        if ($a === 'media') { // يضيف ملف (أو يشيل واحد) — لحد 10 لكل منشور عشان الكاروسيل
+        if ($a === 'media') { // يضيف ملف (أو يشيل واحد) - لحد 10 لكل منشور عشان الكاروسيل
             $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
             $ms = $it['media_ids'];
             if (isset($_POST['remove'])) $ms = array_values(array_diff($ms, [(int)$_POST['remove']]));

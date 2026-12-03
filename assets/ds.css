@@ -1,8 +1,8 @@
 /*
- * ds.css — طبقة نظام التصميم (Design System) الإضافية.
+ * ds.css - طبقة نظام التصميم (Design System) الإضافية.
  * تُحمّل بعد app.css (مخرجات Tailwind المُجمّعة اللي مش بتتبني من جديد هنا).
  * كلها مبنية على متغيرات الألوان الموجودة (--ink-*, --brand-* ...) وبأسماء ds- / ذات نطاق
- * عشان ماتصادمش مع أي كلاس قايم — إضافة آمنة بدون أي تغيير على الصفحات الحالية.
+ * عشان ماتصادمش مع أي كلاس قايم - إضافة آمنة بدون أي تغيير على الصفحات الحالية.
  * بتوفّر العناصر اللي المنصة محتاجاها كنظام موحّد: حالات التحميل والفراغ والخطأ،
  * مؤشرات الحالة، وتحسينات الوصول (focus/حركة مخفّفة).
  */
@@ -151,7 +151,7 @@ html.dark .dz-ailang.on { background: rgb(var(--ink-200)); }
 .cb-acc-lbl { cursor: pointer; transition: background .12s, border-color .12s, color .12s; }
 .cb-acc-lbl:hover { background: rgb(var(--ink-50)); }
 .cb-acc-lbl:has(input:checked) { background: rgb(var(--brand-50)); border-color: rgb(var(--brand-300)); color: rgb(var(--brand-800)); font-weight: 600; }
-/* ---------- 6g) تطوير لوحة المنافس (slide-over) — توسعة وتخطيط أفضل ---------- */
+/* ---------- 6g) تطوير لوحة المنافس (slide-over) - توسعة وتخطيط أفضل ---------- */
 /* كانت مزنوقة على 560px؛ نوسّعها ونخلّي المحتوى يتنفّس */
 .cx-sh aside { width: min(960px, 96vw) !important; }
 .cx-sh header { padding: 1.25rem 1.5rem .7rem !important; }
@@ -217,7 +217,7 @@ html.dark .cb-dlg { background: rgb(var(--surface)); border-color: rgb(var(--ink
   background: rgb(var(--brand-500)); animation: ds-indet 1.1s ease-in-out infinite; }
 @keyframes ds-indet { 0% { inset-inline-start: -40%; } 100% { inset-inline-start: 100%; } }
 
-/* أدوات تخطيط مفقودة من بناء Tailwind — يحتاجها محرّر التصميم المدمج (شاشة منقسمة) */
+/* أدوات تخطيط مفقودة من بناء Tailwind - يحتاجها محرّر التصميم المدمج (شاشة منقسمة) */
 .order-1 { order: 1; }
 .order-2 { order: 2; }
 @media (min-width: 640px) {

@@ -232,7 +232,7 @@ function ai_kb(int $wid, string $query = ''): string
     return kb_compile($wid, $query);
 }
 
-/** لغة النص الغالبة: Arabic / English / '' (مش واضح) — بالحروف، من غير موديل */
+/** لغة النص الغالبة: Arabic / English / '' (مش واضح) - بالحروف، من غير موديل */
 function ai_text_lang(string $t): string
 {
     $t = preg_replace('~https?://\S+|#\S+|@\S+~u', ' ', $t);
@@ -250,7 +250,7 @@ function ai_humanize_rules(): string
         . "- No staged openers or run-ups: 'Let's dive in', 'Here's the thing', 'Honestly?', 'في عالم اليوم', 'هل تعلم؟', 'دعنا نستكشف'. Start with the point.\n"
         . "- No deep-sounding sayings ('at its core', 'the real question', 'في جوهره', 'الحقيقة أن') and no arguing with objections nobody raised.\n"
         . "- Do not force lists of three. Use as many items as the facts have. Vary sentence openings and length.\n"
-        . "- Do not use em dashes (—) or en dashes (–) as connectors; use a period, comma, colon or parentheses.\n"
+        . "- Do not use em dashes (-) or en dashes (-) as connectors; use a period, comma, colon or parentheses.\n"
         . "- No inflated or sales words: pivotal, crucial, robust, seamless, elevate, unlock, testament, landscape, vibrant, nestled, breathtaking, 'رحلة', 'شغف', 'استثنائي', 'لا مثيل له', 'نقلة نوعية', 'يأخذك إلى آفاق'. Say what the thing is and what it does.\n"
         . "- No significance padding ('marks a pivotal moment', 'reflects a broader trend', 'the future looks bright', 'يمثل علامة فارقة'). End on the last concrete fact.\n"
         . "- Prefer simple verbs (is, has / هو، لديه) over 'serves as', 'boasts', 'يُعد بمثابة', 'يتميز بكونه'.\n"
@@ -273,7 +273,7 @@ function ai_strip_dashes(string $t): string
 
 function ai_with_style(array $messages, string $task): array
 {
-    // جهة الاستدعاء تتولّى حقن أسلوب الكتابة بنفسها (مثل خطة المحتوى عبر cpl_rules) — نتجنّب الحقن المزدوج
+    // جهة الاستدعاء تتولّى حقن أسلوب الكتابة بنفسها (مثل خطة المحتوى عبر cpl_rules) - نتجنّب الحقن المزدوج
     if (!empty($GLOBALS['ai_no_humanize_style'])) return $messages;
     if (!in_array($task, ['assistant', 'compose', 'reply', 'reply_fast', 'analyze', 'ads_copy', 'ads_builder', 'ads_advisor', 'reviews'], true)) return $messages;
     if (setting('ai_humanize_' . (int)ws('id'), '1') !== '1') return $messages;
@@ -295,7 +295,7 @@ function ai_with_kb(array $messages, string $task): array
     if ($lean && ($p = mb_strrpos($query, "Customer's latest")) !== false) $query = (string)preg_replace('/^[^\n]*\n/u', '', mb_substr($query, $p));
     $kb = $lean && isset($GLOBALS['__kb_override']) ? (string)$GLOBALS['__kb_override'] : ($lean ? kb_compile((int)ws('id'), mb_substr($query, 0, 600), true) : ai_kb((int)ws('id'), mb_substr($query, 0, 2000)));
     $note = ai_country_note();
-    if ($kb !== '') $note .= "\n\nCOMPANY KNOWLEDGE BASE — follow it strictly. Use ONLY these facts for prices, services, hours, addresses, policies and offers; never invent any. Respect TONE, NEVER SAY and ANTI-HYPE rules in everything you write. If something isn't covered, say you'll check and get back.\n\n" . $kb;
+    if ($kb !== '') $note .= "\n\nCOMPANY KNOWLEDGE BASE - follow it strictly. Use ONLY these facts for prices, services, hours, addresses, policies and offers; never invent any. Respect TONE, NEVER SAY and ANTI-HYPE rules in everything you write. If something isn't covered, say you'll check and get back.\n\n" . $kb;
     if (($messages[0]['role'] ?? '') === 'system') $messages[0]['content'] .= "\n\n" . $note;
     else array_unshift($messages, ['role' => 'system', 'content' => $note]);
     return $messages;

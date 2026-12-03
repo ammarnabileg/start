@@ -24,7 +24,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
   <div class="mb-5 flex flex-wrap items-center gap-3">
     <div>
       <h1 class="text-2xl font-bold text-ink-900"><?= e(t('صباح الخير%s 👋', $fname ? '، ' . $fname : '')) ?></h1>
-      <p class="text-ink-500 text-sm mt-1"><?= e($B['count'] ? t('عندك %s بند محتاج متابعة النهاردة.', $B['count']) : t('مفيش حاجة عاجلة — يوم هادي 👌')) ?></p>
+      <p class="text-ink-500 text-sm mt-1"><?= e($B['count'] ? t('عندك %s بند محتاج متابعة النهاردة.', $B['count']) : t('مفيش حاجة عاجلة - يوم هادي 👌')) ?></p>
     </div>
     <?php if (is_ws_owner()): ?>
     <div class="ms-auto flex rounded-xl border border-ink-200 overflow-hidden text-sm">
@@ -67,7 +67,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
     foreach ($B['stuck'] as $l) $rows[] = '<a href="' . e($leadUrl($l['id'])) . '" class="py-2.5 flex items-center gap-3 hover:bg-ink-50 -mx-1 px-1 rounded-lg">'
         . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($l['name']) . '</b><span class="text-xs text-ink-500">' . e($stageLabel($l['stage'])) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</span></div>'
         . '<span class="text-xs font-semibold text-ink-400 shrink-0">' . e(t('ساكتة من %s يوم', (int)$l['idle_days'])) . '</span></a>';
-    echo $card('🧊', t('صفقات واقفة'), '#0891b2', $rows, t('مفيش صفقات واقفة — كله ماشي.'));
+    echo $card('🧊', t('صفقات واقفة'), '#0891b2', $rows, t('مفيش صفقات واقفة - كله ماشي.'));
 
     // قيم شاذة
     $rows = [];

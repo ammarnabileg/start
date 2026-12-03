@@ -19,7 +19,7 @@
   function fieldsOf(form) { return [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["]'), function (el) { return el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'hidden'; }); }
   function stat(form) {
     if (form.dataset.type === 'rows') { var n = [].filter.call(form.querySelectorAll('.kb-row'), function (r) { return [].some.call(r.querySelectorAll('[data-col]'), function (x) { return x.value.trim(); }); }).length; return { done: n, total: null }; }
-    // أي قسم تاني: نعدّ الحقول الظاهرة فعلًا (نص/اختيار)، والاختيارات بنفس الاسم تُحسب حقلًا واحدًا — عدّاد حقيقي لكل الأنواع
+    // أي قسم تاني: نعدّ الحقول الظاهرة فعلًا (نص/اختيار)، والاختيارات بنفس الاسم تُحسب حقلًا واحدًا - عدّاد حقيقي لكل الأنواع
     var els = [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["],select[name^="d["]'), function (el) { return el.type !== 'hidden' && !el.disabled; });
     var groups = {}, order = [];
     els.forEach(function (el) {

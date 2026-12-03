@@ -101,7 +101,7 @@ function run_migrations(PDO $pdo): array
 /**
  * تحديث تلقائي بعد النشر: لما رقم نسخة الكود يختلف عن المخزّن في قاعدة البيانات
  * (يعني اترفعت نسخة جديدة)، نطبّق تحديثات قاعدة البيانات المعلّقة ونحدّث الرقم
- * من غير أي تدخّل يدوي — عشان الموقع يفضل شغّال بعد كل نشر تلقائي.
+ * من غير أي تدخّل يدوي - عشان الموقع يفضل شغّال بعد كل نشر تلقائي.
  * شبكة أمان: لو أي حاجة وقعت، نرجّع false والراوتر يحوّل لصفحة setup.php عشان
  * يتدخّل المدير ويشوف الخطأ، فمفيش حاجة بتتكسر في صمت.
  * قفل GET_LOCK بيضمن إن طلب واحد بس هو اللي يشغّل التحديث والباقي يستنى لحظات.
@@ -210,7 +210,7 @@ function check_csrf(): void
     $sent = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if (!is_string($sent) || !hash_equals(csrf_token(), $sent)) {
         http_response_code(419);
-        $msg = t('انتهت صلاحية الجلسة (لم يُحفظ شيء). ارجع للصفحة السابقة، وحدّثها، ثم أعد المحاولة — ما كتبته يبقى غالبًا في الصفحة السابقة.');
+        $msg = t('انتهت صلاحية الجلسة (لم يُحفظ شيء). ارجع للصفحة السابقة، وحدّثها، ثم أعد المحاولة - ما كتبته يبقى غالبًا في الصفحة السابقة.');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN']) || !empty($_SERVER['HTTP_X_WS_ID'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg, 'expired' => true], JSON_UNESCAPED_UNICODE)); }
         header('Content-Type: text/html; charset=utf-8');
         exit('<!doctype html><html dir="' . (function_exists('is_rtl') && is_rtl() ? 'rtl' : 'ltr') . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419</title><div style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:28px;border:1px solid #e2e8f0;border-radius:18px;text-align:center"><p style="font-size:2rem;margin:0">⏳</p><p style="color:#0f172a;line-height:1.7">' . e($msg) . '</p><button onclick="history.back()" style="background:#2563eb;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:1rem;cursor:pointer">' . e(t('رجوع')) . '</button></div></html>');
@@ -307,7 +307,7 @@ function user_workspaces(bool $fresh = false): array
             return $list = [];
         }
         // بنرجّع كل شركات المستخدم (حتى الموقوفة/المنتظرة) ما عدا المحذوفة، والبوابة في الراوتر
-        // هي اللي بتقرر الوصول الفعلي عبر ws_access_state — عشان المستخدم يشوف صفحة حالة واضحة بدل اختفاء الشركة.
+        // هي اللي بتقرر الوصول الفعلي عبر ws_access_state - عشان المستخدم يشوف صفحة حالة واضحة بدل اختفاء الشركة.
         $st = db()->prepare("SELECT w.*, wu.role AS my_role FROM workspaces w
             JOIN workspace_users wu ON wu.workspace_id = w.id
             WHERE wu.user_id = ? AND wu.status = 'active' AND COALESCE(w.status, 'active') <> 'deleted' ORDER BY w.name");
@@ -377,7 +377,7 @@ function ws_access_state(array $w): array
     if (!$override) {
         if ($end !== '' && $end < date('Y-m-d')) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
         if (in_array($sub, ['canceled', 'expired'], true)) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
-        if ($sub === 'pending_payment') return $mk('pending_payment', t('طلب شركتك معتمد — في انتظار تأكيد الدفع لتفعيل الخدمات.'));
+        if ($sub === 'pending_payment') return $mk('pending_payment', t('طلب شركتك معتمد - في انتظار تأكيد الدفع لتفعيل الخدمات.'));
         // past_due = مهلة سماح: الوصول متاح مع تنبيه (مش حجب)
     }
     return ['ok' => true, 'reason' => 'active', 'label' => ''];
@@ -517,7 +517,7 @@ function site_timezone(): string
 function fmt_date(?string $iso, string $format = 'Y-m-d h:i A'): string
 {
     if (!$iso) {
-        return '—';
+        return '-';
     }
     try {
         $d = new DateTime($iso);

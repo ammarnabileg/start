@@ -172,7 +172,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           <label class="label"><?= e(t('حساب الإعلانات')) ?></label>
           <select name="t" class="input" onchange="this.form.submit()">
             <?php foreach ($targets as $t): $val = $t['conn']['_id'] . '|' . $t['acc']['id']; ?>
-              <option value="<?= e($val) ?>" <?= $val === $sel ? 'selected' : '' ?>><?= e(($t['acc']['name'] ?? $t['acc']['id']) . ' — ' . ads_platform_label($t['conn']['platform'] ?? '')) ?></option>
+              <option value="<?= e($val) ?>" <?= $val === $sel ? 'selected' : '' ?>><?= e(($t['acc']['name'] ?? $t['acc']['id']) . ' - ' . ads_platform_label($t['conn']['platform'] ?? '')) ?></option>
             <?php endforeach; ?>
           </select>
         </div>
@@ -210,7 +210,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         <?php if (can('ads.spend')): ?>
         <form method="post" id="px-newform" class="hidden mt-3 flex flex-wrap items-end gap-2" data-confirm="<?= e(t('البيكسل لا يمكن حذفه بعد إنشائه على أي منصة. تريد المتابعة؟')) ?>">
           <?= csrf_field() ?><input type="hidden" name="action" value="pixel_create"><input type="hidden" name="t" value="<?= e($sel) ?>">
-          <div class="flex-1 min-w-[12rem]"><label class="label"><?= e(t('اسم البيكسل')) ?></label><input name="pixel_name" class="input" required minlength="3" maxlength="100" value="<?= e(ws('name') . ' — ' . t('الموقع')) ?>"></div>
+          <div class="flex-1 min-w-[12rem]"><label class="label"><?= e(t('اسم البيكسل')) ?></label><input name="pixel_name" class="input" required minlength="3" maxlength="100" value="<?= e(ws('name') . ' - ' . t('الموقع')) ?>"></div>
           <button class="btn-primary"><?= e(t('إنشاء')) ?></button>
           <p class="basis-full text-[11px] text-amber-700"><?= e(t('تنبيه: البيكسل لا يُحذف بعد إنشائه (قيد من المنصات نفسها). لو مش هتستخدمه، شيل كوده من موقعك.')) ?></p>
         </form>
@@ -326,7 +326,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         'ladT' => t('سلّم الجماهير'), 'ladD' => t('ابدأ بالناس اللي عرفوك، اعمل منهم مشابه، وبعدين وسّع.'), 'tWarm' => t('دافي'), 'tWarmD' => t('تفاعلوا أو زاروا أو عملاء'), 'tLook' => t('مشابه'), 'tLookD' => t('ناس شبه الدافيين'), 'tBroad' => t('واسع'), 'tBroadD' => t('استهداف محفوظ واهتمامات'),
         'nHave' => t('%s جمهور'), 'none' => t('لسه مفيش'), 'nWarm' => t('أول خطوة: اعمل جمهور من الناس اللي اتفاعلوا معاك آخر 90 يوم.'), 'nLook' => t('الخطوة الجاية: اعمل جمهور مشابه 1% من «%s» عشان توصل لناس جديدة شبههم.'), 'nScale' => t('عندك دافي ومشابه. الواسع بيتعمل بالاهتمامات جوه منشئ الحملات: اعمل مجموعة لكل درجة عشان تقارن.'),
         'doIt' => t('جهّزهولي'), 'toBuilder' => t('افتح منشئ الحملات'), 'warmName' => t('متفاعلين آخر 90 يوم'), 'dN' => t('%s يوم'), 'precise' => t('أدق'), 'wide' => t('أوسع'),
-        'rTip1' => t('1–2%: أقرب ناس لجمهورك، الأفضل للمبيعات.'), 'rTip2' => t('3–5%: توازن بين الدقة والحجم.'), 'rTip3' => t('6–10%: وصول أكبر بدقة أقل، مناسب للانتشار.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        'rTip1' => t('1-2%: أقرب ناس لجمهورك، الأفضل للمبيعات.'), 'rTip2' => t('3-5%: توازن بين الدقة والحجم.'), 'rTip3' => t('6-10%: وصول أكبر بدقة أقل، مناسب للانتشار.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
       <script src="assets/ad-aud-ui.js?v=<?= e(APP_VERSION) ?>"></script>
       <?php endif; ?>
       <?php endif; ?>

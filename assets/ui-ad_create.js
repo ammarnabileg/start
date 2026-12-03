@@ -41,7 +41,7 @@
 
   function draw() {
     var tSel = el.target, opt = tSel && tSel.options[tSel.selectedIndex], parts = (val('target') || '').split('|'), cur = parts[2] || '';
-    var accName = opt ? opt.textContent.split('·')[0].trim() : '—', mode = val('mode');
+    var accName = opt ? opt.textContent.split('·')[0].trim() : '-', mode = val('mode');
     // المعاينة
     var head = '<div class="flex items-center gap-2 mb-2"><div class="w-9 h-9 rounded-full bg-brand-100 grid place-items-center text-brand-700 font-bold">' + esc(accName.charAt(0)) + '</div><div><div class="text-sm font-semibold text-ink-900">' + esc(accName) + '</div><div class="text-[11px] text-ink-500">' + esc(X.sponsored) + '</div></div></div>';
     var foot = '<div class="flex justify-around border-t border-ink-100 mt-2 pt-2 text-xs text-ink-500"><span>' + esc(X.like) + '</span><span>' + esc(X.comment) + '</span><span>' + esc(X.share) + '</span></div>';
@@ -84,7 +84,7 @@
     var cs = (val('countries') || '').split(/[\s,]+/).filter(Boolean).map(function (c) { c = c.toUpperCase(); return (X.flags[c] || '') + ' ' + (X.cNames[c] || c); }).join('، ');
     var act = val('launch') === 'active';
     document.getElementById('adcSum').innerHTML = '<div><span class="text-ink-500">' + esc(X.acc) + ':</span> ' + esc(accName) + '</div>'
-      + '<div><span class="text-ink-500">' + esc(X.audience) + ':</span> ' + esc(cs || '—') + ' · ' + esc(fmt(X.age, val('age_min') || 18, val('age_max') || 65)) + '</div>'
+      + '<div><span class="text-ink-500">' + esc(X.audience) + ':</span> ' + esc(cs || '-') + ' · ' + esc(fmt(X.age, val('age_min') || 18, val('age_max') || 65)) + '</div>'
       + '<div class="mt-2 rounded-lg px-3 py-2 text-xs font-semibold ' + (act ? 'bg-amber-50 text-amber-800' : 'bg-ink-50 text-ink-700') + '">' + esc(act ? X.launchActive : X.launchPaused) + '</div>';
   }
   var t; form.addEventListener('input', function () { clearTimeout(t); t = setTimeout(draw, 120); }); form.addEventListener('change', draw); draw();
@@ -207,7 +207,7 @@
     var ps = document.getElementById('adcProd');
     if (ps) ps.addEventListener('change', function () {
       var p = prods[+ps.value]; if (!p) return;
-      focus.value = [p.name, p.details, p.problem && ('المشكلة: ' + p.problem), p.audience && ('الجمهور: ' + p.audience), p.pod && ('الاختلاف: ' + p.pod)].filter(Boolean).join(' — ').slice(0, 300);
+      focus.value = [p.name, p.details, p.problem && ('المشكلة: ' + p.problem), p.audience && ('الجمهور: ' + p.audience), p.pod && ('الاختلاف: ' + p.pod)].filter(Boolean).join(' - ').slice(0, 300);
       if (el.link && !el.link.value && X.site) el.link.value = X.site;
       if (el.name && !el.name.value) el.name.value = p.name;
       redraw();

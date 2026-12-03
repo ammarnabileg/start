@@ -143,7 +143,7 @@ return [
     'رد علني قصير، مع الإرسال المباشر فقط، للتعليقات الأحدث من 3 أيام' => 'A short public reply, with direct sending only, for comments newer than 3 days',
     'من آخر رد يدوي على نفس المحادثة أو المنشور' => 'From the last manual reply on the same conversation or post',
     '«السلام عليكم» و«شكرًا» تُرد برسالة جاهزة، والإيموجي وحده لا يُرد عليه' => '"Hello" and "Thank you" get a ready-made reply, and an emoji on its own gets no reply',
-    'رسالة الترحيب (اختياري) — مثلًا: أهلًا بك في [اسم الشركة]! كيف نخدمك؟' => 'Welcome message (optional). For example: Welcome to [company name]! How can we help you?',
+    'رسالة الترحيب (اختياري) - مثلًا: أهلًا بك في [اسم الشركة]! كيف نخدمك؟' => 'Welcome message (optional). For example: Welcome to [company name]! How can we help you?',
     'لو السؤال يطابق سؤالًا في قاعدة المعرفة، تُرسل الإجابة المعتمدة كما هي' => 'If the question matches one in the knowledge base, the approved answer is sent as is',
     'اكتب رسالة كما سيكتبها العميل، وشاهد كيف سيرد الرد الذكي من قاعدة المعرفة. لن يُرسل شيء.' => 'Write a message the way a customer would, and see how smart reply would respond from the knowledge base. Nothing will be sent.',
     'مثلًا: كم سعر الباقة؟ وأين توصلون؟' => 'For example: How much is the package? And where do you deliver?',

@@ -11,7 +11,7 @@
   /* ---------- النظرة العامة ---------- */
   var ov = document.getElementById('cap-ov');
   if (ov) { var src = U.src.slice().sort(function (a, b) { return b.a - a.a; }), A = src.reduce(function (s, x) { return s + x.a; }, 0), B = src.reduce(function (s, x) { return s + x.b; }, 0), mx = Math.max.apply(null, src.map(function (x) { return x.a; }).concat([1]));
-    var d = B ? Math.round((A - B) / B * 100) : null, conv = U.waClicks ? Math.round(U.waLeads / U.waClicks * 100) + '%' : '—';
+    var d = B ? Math.round((A - B) / B * 100) : null, conv = U.waClicks ? Math.round(U.waLeads / U.waClicks * 100) + '%' : '-';
     var k = function (v, l, sub, c, i) { return '<div class="cap-k" style="--c:' + c + '"><span>' + ic(i, 'w-4 h-4') + '</span><b>' + esc(v) + '</b><small>' + esc(l) + '</small>' + (sub ? '<em>' + sub + '</em>' : '') + '</div>'; };
     ov.innerHTML = '<section class="cap-ov"><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
       k(num(A), T.new, d == null ? '' : '<i class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '%</i> ' + esc(f(T.vs, '')).trim(), '#2563eb', 'users') +

@@ -136,7 +136,7 @@ function mcp_tools(): array
         ['name' => 'list_content_bank', 'description' => 'List the posts in the content bank. These are approved AI posts that are ready to schedule or publish.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
         ['name' => 'get_company_brief', 'description' => 'Get the company summary the platform keeps up to date and uses for every AI post. It covers the services, the audience, and the brand voice.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'list_content_plans', 'description' => 'List the AI content plans in this workspace, with the status of each plan and how many of its posts are ready.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
-        ['name' => 'create_content_plan', 'description' => 'Start a new AI content plan. The platform writes a full plan from the company knowledge base (KB): topics, captions, and image and video prompts, and generates the images (and videos when video=true) into the content bank for review. It publishes nothing. Tips: call get_company_brief first so you know the company; if the user wants a specific visual style, ASK them for a reference image, add it via the media library, and pass its id in reference_media_ids. Large counts cost real money and take time — suggest batches.', 'inputSchema' => ['type' => 'object', 'required' => ['goal'], 'properties' => [
+        ['name' => 'create_content_plan', 'description' => 'Start a new AI content plan. The platform writes a full plan from the company knowledge base (KB): topics, captions, and image and video prompts, and generates the images (and videos when video=true) into the content bank for review. It publishes nothing. Tips: call get_company_brief first so you know the company; if the user wants a specific visual style, ASK them for a reference image, add it via the media library, and pass its id in reference_media_ids. Large counts cost real money and take time - suggest batches.', 'inputSchema' => ['type' => 'object', 'required' => ['goal'], 'properties' => [
             'goal' => ['type' => 'string', 'description' => 'What the campaign should achieve'],
             'count' => ['type' => 'integer', 'description' => 'Number of posts (default 12)'],
             'language' => ['type' => 'string', 'enum' => ['ar', 'en', 'ar_en', 'en_ar'], 'description' => 'Content language (default ar)'],
@@ -175,14 +175,14 @@ function mcp_tools(): array
             'to' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
         ]]],
         ['name' => 'ad_performance', 'description' => 'Review paid ad campaigns performance over a window and get what to improve. Returns per-campaign spend, impressions, clicks, CTR, results and state, totals per currency, and an actionable issues list (rejected, spend with no results, weak CTR, pending review). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['days' => ['type' => 'string', 'enum' => ['7', '30', '90'], 'description' => 'Window in days (default 7)']]]],
-        ['name' => 'schedule_content_bank', 'description' => 'Schedule many ready content-bank items across accounts in one call — turning a generated batch into a live campaign. Pick "queue" to drop them into each account\'s posting queue, or "schedule" to spread them over days (per_day) starting start_date. Needs a token with publish permission. Run create_content_plan first and wait until items are ready (list_content_bank).', 'inputSchema' => ['type' => 'object', 'required' => ['account_ids'], 'properties' => [
+        ['name' => 'schedule_content_bank', 'description' => 'Schedule many ready content-bank items across accounts in one call - turning a generated batch into a live campaign. Pick "queue" to drop them into each account\'s posting queue, or "schedule" to spread them over days (per_day) starting start_date. Needs a token with publish permission. Run create_content_plan first and wait until items are ready (list_content_bank).', 'inputSchema' => ['type' => 'object', 'required' => ['account_ids'], 'properties' => [
             'account_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Target account ids (from list_social_accounts)'],
             'when' => ['type' => 'string', 'enum' => ['queue', 'schedule'], 'description' => 'queue (default) or schedule'],
             'per_day' => ['type' => 'integer', 'description' => 'For schedule: posts per day (default 2)'],
             'start_date' => ['type' => 'string', 'description' => 'For schedule: YYYY-MM-DD (default tomorrow)'],
             'limit' => ['type' => 'integer', 'description' => 'Max items to schedule (default 50)'],
         ]]],
-        ['name' => 'create_ad_campaign', 'description' => 'Build a full paid ad campaign DRAFT from a brief: the platform writes the strategy, ad sets with targeting, and ad copy, using the company knowledge base for context. It saves a draft only and spends nothing. Before calling, call get_company_brief to understand the company, and ASK the user for anything missing — the service/product, the daily budget, the target markets, and (if they want a specific look) a reference image. After it returns, the user reviews it in the panel and generates images/video; launching it (real spend) is a separate launch_ad_campaign call with an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['brief'], 'properties' => [
+        ['name' => 'create_ad_campaign', 'description' => 'Build a full paid ad campaign DRAFT from a brief: the platform writes the strategy, ad sets with targeting, and ad copy, using the company knowledge base for context. It saves a draft only and spends nothing. Before calling, call get_company_brief to understand the company, and ASK the user for anything missing - the service/product, the daily budget, the target markets, and (if they want a specific look) a reference image. After it returns, the user reviews it in the panel and generates images/video; launching it (real spend) is a separate launch_ad_campaign call with an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['brief'], 'properties' => [
             'brief' => ['type' => 'string', 'description' => 'What to advertise and the objective'],
             'product' => ['type' => 'string', 'description' => 'The service or product name'],
             'budget' => ['type' => 'string', 'description' => 'Daily budget amount (ask the user)'],
@@ -239,7 +239,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $pid = (int)($args['plan_id'] ?? 0); $plan = cpl_plan($pid); if (!$plan) return $err('Plan not found.');
             $media = in_array($args['media'] ?? 'image', ['image', 'video', 'both'], true) ? (string)$args['media'] : 'image';
             $q = db()->prepare('SELECT id FROM cp_items WHERE plan_id = ? AND linkedin IS NOT NULL'); $q->execute([$pid]); $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-            if (!$ids) return $err('No ready posts yet — wait until the plan status is "review".');
+            if (!$ids) return $err('No ready posts yet - wait until the plan status is "review".');
             try { $n = 0; if ($media === 'image' || $media === 'both') $n += cpl_jobs_add($pid, $ids, 'image'); if ($media === 'video' || $media === 'both') $n += cpl_jobs_add($pid, $ids, 'video'); return $text('Queued ' . $n . ' media job(s) for ' . count($ids) . ' post(s). They generate in the background; check list_content_plans.'); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'schedule_post':
@@ -306,11 +306,11 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $top = [];
             foreach (array_slice($R['cur']['top'] ?? [], 0, 5) as $pst) { $an = (array)($pst['analytics'] ?? []); $top[] = ['text' => mb_substr(preg_replace('/\s+/u', ' ', (string)($pst['content'] ?? '')), 0, 90), 'platform' => (string)($pst['platform'] ?? ''), 'impressions' => (int)($an['impressions'] ?? 0), 'engagement' => round(an_engagement($an))]; }
             $sugg = [];
-            if (($ct['impressions'] ?? 0) < ($pt['impressions'] ?? 0) * 0.9) $sugg[] = 'الوصول نزل عن الفترة السابقة (' . $chg($ct['impressions'], $pt['impressions']) . ') — جرّب أوقات نشر مختلفة ومحتوى بصري أقوى.';
-            if (($ct['rate'] ?? 0) < 1) $sugg[] = 'معدل التفاعل منخفض (' . number_format((float)($ct['rate'] ?? 0), 2) . '%) — ركّز على هوك أول سطر ودعوة واضحة للتفاعل.';
-            if ((int)($ct['postCount'] ?? 0) < 8) $sugg[] = 'عدد المنشورات قليل (' . (int)($ct['postCount'] ?? 0) . ') — زوّد وتيرة النشر للثبات.';
-            if (($R['cur']['fol']['gain'] ?? 0) <= 0) $sugg[] = 'المتابعون مش بيزيدوا — جرّب محتوى قابل للمشاركة وتعاونات.';
-            if (!$sugg) $sugg[] = 'الأداء مستقر — واصل نفس الإيقاع وراقب أفضل المنشورات وكرّر نمطها.';
+            if (($ct['impressions'] ?? 0) < ($pt['impressions'] ?? 0) * 0.9) $sugg[] = 'الوصول نزل عن الفترة السابقة (' . $chg($ct['impressions'], $pt['impressions']) . ') - جرّب أوقات نشر مختلفة ومحتوى بصري أقوى.';
+            if (($ct['rate'] ?? 0) < 1) $sugg[] = 'معدل التفاعل منخفض (' . number_format((float)($ct['rate'] ?? 0), 2) . '%) - ركّز على هوك أول سطر ودعوة واضحة للتفاعل.';
+            if ((int)($ct['postCount'] ?? 0) < 8) $sugg[] = 'عدد المنشورات قليل (' . (int)($ct['postCount'] ?? 0) . ') - زوّد وتيرة النشر للثبات.';
+            if (($R['cur']['fol']['gain'] ?? 0) <= 0) $sugg[] = 'المتابعون مش بيزيدوا - جرّب محتوى قابل للمشاركة وتعاونات.';
+            if (!$sugg) $sugg[] = 'الأداء مستقر - واصل نفس الإيقاع وراقب أفضل المنشورات وكرّر نمطها.';
             return $text([
                 'period' => ['from' => $per['from'], 'to' => $per['to']],
                 'impressions' => (int)($ct['impressions'] ?? 0), 'impressions_change' => $chg($ct['impressions'], $pt['impressions']),
@@ -337,11 +337,11 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 $tI += (int)($m['impressions'] ?? 0); $tC += (int)($m['clicks'] ?? 0); }
             $avgCtr = $tI ? $tC / $tI * 100 : 0; $issues = [];
             foreach ($camps as $c) { $m = (array)($c['metrics'] ?? []); $n = (string)($c['campaignName'] ?? ''); $st = (string)($c['status'] ?? '');
-                if ($st === 'rejected') $issues[] = "«$n» مرفوضة من المنصة — عدّل وأعد الإرسال.";
-                elseif ((float)($m['spend'] ?? 0) > 0 && !ads_results($m)) $issues[] = "«$n» صرفت من غير نتائج — راجع الاستهداف والعرض.";
-                elseif ((int)($m['impressions'] ?? 0) >= 1000 && $avgCtr && (float)($m['ctr'] ?? 0) < $avgCtr * 0.6) $issues[] = "«$n» نسبة ضغط ضعيفة (" . number_format((float)($m['ctr'] ?? 0), 2) . "%) — جرّب كرييتف/هوك جديد.";
+                if ($st === 'rejected') $issues[] = "«$n» مرفوضة من المنصة - عدّل وأعد الإرسال.";
+                elseif ((float)($m['spend'] ?? 0) > 0 && !ads_results($m)) $issues[] = "«$n» صرفت من غير نتائج - راجع الاستهداف والعرض.";
+                elseif ((int)($m['impressions'] ?? 0) >= 1000 && $avgCtr && (float)($m['ctr'] ?? 0) < $avgCtr * 0.6) $issues[] = "«$n» نسبة ضغط ضعيفة (" . number_format((float)($m['ctr'] ?? 0), 2) . "%) - جرّب كرييتف/هوك جديد.";
                 elseif ($st === 'pending_review') $issues[] = "«$n» تحت المراجعة لسه."; }
-            if (!$issues) $issues[] = 'كل الحملات تمام — فكّر تزوّد ميزانية الأفضل أداءً.';
+            if (!$issues) $issues[] = 'كل الحملات تمام - فكّر تزوّد ميزانية الأفضل أداءً.';
             return $text(['window_days' => (int)$days, 'totals_by_currency' => $tot, 'avg_ctr' => round($avgCtr, 2), 'campaigns' => $rows, 'what_to_improve' => $issues]);
 
         case 'schedule_content_bank':
@@ -370,7 +370,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $cid = (int)($args['campaign_id'] ?? 0);
             $cap = (float)($args['max_daily_budget'] ?? 0);
             if (!$cid) return $err('campaign_id is required (from list_ad_campaigns).');
-            if ($cap <= 0) return $err('max_daily_budget is required — ASK the user for the highest daily budget they allow before launching, then pass it here.');
+            if ($cap <= 0) return $err('max_daily_budget is required - ASK the user for the highest daily budget they allow before launching, then pass it here.');
             $build = ab_get((int)ws('id'), $cid);
             if (!$build) return $err('Ad campaign not found.');
             $d = (array)($build['data'] ?? []);

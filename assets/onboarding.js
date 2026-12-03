@@ -1,7 +1,7 @@
 /* ===========================================================================
- * وضع التعلّم (Interactive Learning Tour) — AIPush / Watad
+ * وضع التعلّم (Interactive Learning Tour) - AIPush / Watad
  * جولة تفاعلية احترافية بشركة ديمو مليانة بيانات. كل التعديلات في localStorage
- * (الكاش) فقط — لا تمسّ أي بيانات حقيقية. يتخطّى في أي وقت ويُستأنف.
+ * (الكاش) فقط - لا تمسّ أي بيانات حقيقية. يتخطّى في أي وقت ويُستأنف.
  * ===========================================================================*/
 (function () {
   'use strict';
@@ -19,14 +19,14 @@
   function ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
 
   /* ---------------------------------------------------------------------------
-   * بيانات شركة الديمو — ضخمة ومليانة أرقام وتفاصيل
+   * بيانات شركة الديمو - ضخمة ومليانة أرقام وتفاصيل
    * -------------------------------------------------------------------------*/
   function seed() {
     return {
       profile: {
         name: T('وتد للحلول التقنية', 'Watad Technology Solutions'),
         country: 'SA', activity: T('الأمن السيبراني والتحول الرقمي', 'Cybersecurity & Digital Transformation'),
-        founded: 2013, employees: 180, hq: T('الرياض — المنطقة الوسطى', 'Riyadh — Central Region'),
+        founded: 2013, employees: 180, hq: T('الرياض - المنطقة الوسطى', 'Riyadh - Central Region'),
         branches: 4, clients: 312, nps: 71,
         tagline: T('شريكك الموثوق في الأمن السيبراني والأتمتة الصناعية', 'Your trusted partner in cybersecurity & industrial automation'),
         about: T('شركة سعودية متخصّصة في الأمن السيبراني (IT/OT)، الأتمتة الصناعية، البنية التحتية، والذكاء الاصطناعي للمنشآت الكبرى في الطاقة والصناعة والقطاع الحكومي.',
@@ -53,9 +53,9 @@
         { k: 'youtube', name: 'YouTube', on: false, followers: 0, growth: 0 }
       ],
       tenders: [
-        { t: T('توريد وتركيب جدران حماية — أرامكو', 'Firewall supply & install — Aramco'), v: 2400000, days: 9, fit: 95 },
-        { t: T('مركز عمليات أمنية — وزارة الطاقة', 'SOC build — Ministry of Energy'), v: 5800000, days: 21, fit: 88 },
-        { t: T('تحديث SCADA — سابك', 'SCADA upgrade — SABIC'), v: 3100000, days: 14, fit: 82 }
+        { t: T('توريد وتركيب جدران حماية - أرامكو', 'Firewall supply & install - Aramco'), v: 2400000, days: 9, fit: 95 },
+        { t: T('مركز عمليات أمنية - وزارة الطاقة', 'SOC build - Ministry of Energy'), v: 5800000, days: 21, fit: 88 },
+        { t: T('تحديث SCADA - سابك', 'SCADA upgrade - SABIC'), v: 3100000, days: 14, fit: 82 }
       ],
       competitors: [
         { name: 'SecureNet KSA', followers: 61000, posts30: 24, eng: 3.8, rank: 2 },
@@ -72,7 +72,7 @@
         { day: T('الخميس', 'Thu'), items: 2 }, { day: T('الجمعة', 'Fri'), items: 0 }, { day: T('السبت', 'Sat'), items: 1 }, { day: T('الأحد', 'Sun'), items: 2 }
       ],
       ads: [
-        { name: T('حملة OT Security — الربع الرابع', 'OT Security — Q4'), spend: 42000, impr: 1240000, clicks: 18400, leads: 310, roas: 4.2 },
+        { name: T('حملة OT Security - الربع الرابع', 'OT Security - Q4'), spend: 42000, impr: 1240000, clicks: 18400, leads: 310, roas: 4.2 },
         { name: T('إعادة استهداف SOC', 'SOC Retargeting'), spend: 18500, impr: 540000, clicks: 9200, leads: 142, roas: 5.8 },
         { name: T('توعية NGFW', 'NGFW Awareness'), spend: 27000, impr: 980000, clicks: 12600, leads: 96, roas: 2.4 }
       ],
@@ -110,7 +110,7 @@
           + '<div class="onb-field"><label>' + T('نشاط الشركة', 'Business activity') + '</label>'
           + '<input data-act="setactivity" class="onb-input" value="' + esc(d.profile.activity) + '"></div>'
           + '</div>'
-          + '<div class="onb-note">' + T('غيّر الدولة والنشاط فوق — الجولة كلها هتتبنى عليهم. (كله في الكاش)', 'Change the country and activity above — the whole tour builds on them. (cached locally)') + '</div>';
+          + '<div class="onb-note">' + T('غيّر الدولة والنشاط فوق - الجولة كلها هتتبنى عليهم. (كله في الكاش)', 'Change the country and activity above - the whole tour builds on them. (cached locally)') + '</div>';
       }
     },
     {
@@ -135,8 +135,8 @@
     },
     {
       key: 'integrations', icon: '🔌', title: T('التكاملات', 'Integrations'),
-      intro: T('اربط قنواتك ومصادرك. من هنا توصّل حسابات التواصل، الواتساب، والبريد. جرّب توصّل أو تفصل قناة — شوف المتابعين والنمو.',
-        'Connect your channels and sources: social accounts, WhatsApp and email. Try connecting or disconnecting a channel — see followers and growth.'),
+      intro: T('اربط قنواتك ومصادرك. من هنا توصّل حسابات التواصل، الواتساب، والبريد. جرّب توصّل أو تفصل قناة - شوف المتابعين والنمو.',
+        'Connect your channels and sources: social accounts, WhatsApp and email. Try connecting or disconnecting a channel - see followers and growth.'),
       render: function (d) {
         return '<div class="onb-grid2">' + d.channels.map(function (c, i) {
           return '<div class="onb-ch ' + (c.on ? 'on' : '') + '"><div class="onb-ch-top"><b>' + esc(c.name) + '</b>'
@@ -148,7 +148,7 @@
     {
       key: 'pages', icon: '🧭', title: T('الصفحات المرتبطة', 'Linked pages'),
       intro: T('الفرص والسوق: المناقصات، الشركات المستهدفة، العملاء، والمنافسون. النظام يرصد كل ده تلقائيًا. شوف المناقصات اللي تناسبك ومقارنة المنافسين.',
-        'Market & opportunities: tenders, target companies, customers and competitors — tracked automatically. See matching tenders and a competitor comparison.'),
+        'Market & opportunities: tenders, target companies, customers and competitors - tracked automatically. See matching tenders and a competitor comparison.'),
       render: function (d) {
         var tr = d.tenders.map(function (t) { return '<tr><td>' + esc(t.t) + '</td><td>' + money(t.v) + '</td><td><span class="onb-badge">' + T('يُغلق خلال', 'closes in') + ' ' + t.days + T(' يوم', 'd') + '</span></td><td>' + bar(t.fit) + '</td></tr>'; }).join('');
         var cr = d.competitors.slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (c) {
@@ -177,12 +177,12 @@
     },
     {
       key: 'publish', icon: '📅', title: T('النشر والجدولة', 'Publishing & scheduling'),
-      intro: T('اعتمد المحتوى وجدوله. التقويم يوزّع المنشورات على القنوات في أفضل الأوقات. شوف الطابور الأسبوعي — جرّب تضيف منشور ليوم.',
-        'Approve and schedule content. The calendar spreads posts across channels at the best times. See the weekly queue — try adding a post to a day.'),
+      intro: T('اعتمد المحتوى وجدوله. التقويم يوزّع المنشورات على القنوات في أفضل الأوقات. شوف الطابور الأسبوعي - جرّب تضيف منشور ليوم.',
+        'Approve and schedule content. The calendar spreads posts across channels at the best times. See the weekly queue - try adding a post to a day.'),
       render: function (d) {
         return '<div class="onb-card"><div class="onb-card-h"><b>' + T('الطابور الأسبوعي', 'Weekly queue') + '</b><span class="onb-badge">' + num(d.queue.reduce(function (s, q) { return s + q.items; }, 0)) + ' ' + T('مجدول', 'scheduled') + '</span></div>'
           + '<div class="onb-week">' + d.queue.map(function (q, i) {
-            return '<div class="onb-day"><div class="onb-day-n">' + esc(q.day) + '</div><div class="onb-day-dots">' + (q.items ? Array.apply(null, { length: q.items }).map(function () { return '<span class="onb-dot"></span>'; }).join('') : '<span class="onb-muted">—</span>') + '</div><button class="onb-day-add" data-act="qadd" data-i="' + i + '">+</button></div>';
+            return '<div class="onb-day"><div class="onb-day-n">' + esc(q.day) + '</div><div class="onb-day-dots">' + (q.items ? Array.apply(null, { length: q.items }).map(function () { return '<span class="onb-dot"></span>'; }).join('') : '<span class="onb-muted">-</span>') + '</div><button class="onb-day-add" data-act="qadd" data-i="' + i + '">+</button></div>';
           }).join('') + '</div></div>'
           + '<div class="onb-card"><div class="onb-card-h"><b>' + T('توجيه النص تلقائيًا', 'Automatic copy routing') + '</b></div>'
           + '<div class="onb-route"><div class="onb-route-r"><span class="onb-chip">LinkedIn · ' + T('منصات طويلة', 'long-form') + '</span> ← ' + T('النص الطويل', 'Long copy') + '</div>'
@@ -198,7 +198,7 @@
         var rows = d.ads.map(function (a) {
           return '<tr><td>' + esc(a.name) + '</td><td>' + money(a.spend) + '</td><td>' + num(a.impr) + '</td><td>' + num(a.clicks) + '</td><td>' + num(a.leads) + '</td><td><b class="' + (a.roas >= 4 ? 'onb-up' : a.roas < 3 ? 'onb-down' : '') + '">' + a.roas + 'x</b></td></tr>';
         }).join('');
-        return '<div class="onb-kpis onb-kpis-row">' + kpi('💰', money(total.spend), T('إجمالي الإنفاق', 'Total spend')) + kpi('🎯', num(total.leads), T('عملاء محتملون', 'Leads')) + kpi('📈', (total.leads ? money(total.spend / total.leads) : '—'), T('تكلفة العميل', 'Cost / lead')) + '</div>'
+        return '<div class="onb-kpis onb-kpis-row">' + kpi('💰', money(total.spend), T('إجمالي الإنفاق', 'Total spend')) + kpi('🎯', num(total.leads), T('عملاء محتملون', 'Leads')) + kpi('📈', (total.leads ? money(total.spend / total.leads) : '-'), T('تكلفة العميل', 'Cost / lead')) + '</div>'
           + '<div class="onb-card"><div class="onb-card-h"><b>' + T('الحملات', 'Campaigns') + '</b></div>'
           + '<table class="onb-table"><thead><tr><th>' + T('الحملة', 'Campaign') + '</th><th>' + T('إنفاق', 'Spend') + '</th><th>' + T('ظهور', 'Impr.') + '</th><th>' + T('نقرات', 'Clicks') + '</th><th>' + T('عملاء', 'Leads') + '</th><th>ROAS</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       }
@@ -216,8 +216,8 @@
     },
     {
       key: 'mcp', icon: '🤖', title: T('ربط MCP', 'MCP Connection'),
-      intro: T('اربط ChatGPT أو Claude بلوحتك مباشرة عبر MCP — فيشغّلوا النظام نيابةً عنك بالأوامر: "اكتب خطة محتوى"، "جدول المنشورات"، "اعرض التحليلات". دي قوة احترافية.',
-        'Connect ChatGPT or Claude straight to your panel via MCP — so they can run the system for you by command: "write a content plan", "schedule the posts", "show analytics". A pro-level capability.'),
+      intro: T('اربط ChatGPT أو Claude بلوحتك مباشرة عبر MCP - فيشغّلوا النظام نيابةً عنك بالأوامر: "اكتب خطة محتوى"، "جدول المنشورات"، "اعرض التحليلات". دي قوة احترافية.',
+        'Connect ChatGPT or Claude straight to your panel via MCP - so they can run the system for you by command: "write a content plan", "schedule the posts", "show analytics". A pro-level capability.'),
       render: function (d) {
         return '<div class="onb-card"><div class="onb-card-h"><b>' + T('نقطة اتصال MCP', 'MCP endpoint') + '</b><span class="onb-badge green">' + T('نشط', 'Active') + '</span></div>'
           + '<div class="onb-code" dir="ltr">https://shohad.com/mcp</div>'
@@ -314,7 +314,7 @@
     var ideas = [
       T('٣ أخطاء تترك شبكة OT مكشوفة', '3 mistakes that leave OT exposed'),
       T('كم يكلّفك توقّف إنتاج لساعة؟', 'What does one hour of downtime cost you?'),
-      T('NGFW مش رفاهية — هو خط الدفاع الأول', 'NGFW isn\'t a luxury — it\'s your first line'),
+      T('NGFW مش رفاهية - هو خط الدفاع الأول', 'NGFW isn\'t a luxury - it\'s your first line'),
       T('كيف يكشف الـ SOC الاختراق في دقائق', 'How a SOC catches a breach in minutes')
     ];
     setTimeout(function () {

@@ -186,9 +186,9 @@
           if (ow >= W0 * 0.95 && oh >= H0 * 0.6) { // صورة أو خلفية بعرض اللوحة: بتغطي المقاس الجديد كله
             var f = Math.max(W / ow, H / oh); o.scaleX = sx * f; o.scaleY = sy * f; o.left = (W - ow * f) / 2; o.top = (H - oh * f) / 2; return; }
           var cx = o.left - W0 / 2, cy = o.top - H0 / 2; o.left = W / 2 + cx * s; o.top = H / 2 + cy * s; o.scaleX = sx * s; o.scaleY = sy * s; }); // الباقي بنفس النسبة حوالين النص
-        var j = window.dzSmart ? window.dzSmart({ w: W0, h: H0, name: base + ' — ' + L.sizes[sz], c: src.c }, W, H) : JSON.stringify({ w: W, h: H, name: base + ' — ' + L.sizes[sz], c: c }); // ترتيب ذكي لو متاح
+        var j = window.dzSmart ? window.dzSmart({ w: W0, h: H0, name: base + ' - ' + L.sizes[sz], c: src.c }, W, H) : JSON.stringify({ w: W, h: H, name: base + ' - ' + L.sizes[sz], c: c }); // ترتيب ذكي لو متاح
         var fin = function (ok) { done++; if (ok) good++; if (done === sizes.length) { busy(b, false); X.toast(good === done ? L.resizeDone.replace('%s', good) : (good + ' / ' + done), good === done ? undefined : 'error'); PRO.mine(); } };
-        post({ action: 'dsave', id: 0, name: base + ' — ' + L.sizes[sz], w: W, h: H, pages: 1, data: JSON.stringify({ v: 2, pages: [j] }), thumb: '' }).then(function (r) { fin(!!(r && r.ok)); }).catch(function () { fin(false); }); });
+        post({ action: 'dsave', id: 0, name: base + ' - ' + L.sizes[sz], w: W, h: H, pages: 1, data: JSON.stringify({ v: 2, pages: [j] }), thumb: '' }).then(function (r) { fin(!!(r && r.ok)); }).catch(function () { fin(false); }); });
     }
   };
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-cmd]'); if (b && MORE[b.dataset.cmd]) { e.stopImmediatePropagation(); MORE[b.dataset.cmd](); } }, true);

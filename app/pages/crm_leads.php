@@ -292,7 +292,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($owner !== ((int)$l['owner_id'] ?: null) && $owner) {
             $hn = mb_substr(trim((string)($_POST['handoff'] ?? '')), 0, 500); $toName = (string)(array_column($members, 'name', 'id')[$owner] ?? '');
             crm_act_add((int)$l['id'], 'note', '🤝 ' . t('اتسلّم لـ %s', $toName) . ($hn !== '' ? ': ' . $hn : ''));
-            if ($owner !== $uid) crm_notify($owner, (int)$l['id'], 'handoff', t('%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), (string)$l['name']) . ($hn !== '' ? ' — ' . $hn : ''));
+            if ($owner !== $uid) crm_notify($owner, (int)$l['id'], 'handoff', t('%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), (string)$l['name']) . ($hn !== '' ? ' - ' . $hn : ''));
         }
         if ($s !== $l['stage']) crm_act_add((int)$l['id'], 'stage', ($stages[$l['stage']] ?? $l['stage']) . (is_rtl() ? ' ← ' : ' → ') . $stages[$s]);
         if ($s === 'lost' && $l['stage'] !== 'lost') crm_set_lost_reason((int)$l['id'], (string)($_POST['lost_reason'] ?? ''));

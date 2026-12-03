@@ -94,7 +94,7 @@ function ai_country_note(): string
     return 'BUSINESS COUNTRY: ' . $c['en'] . ' (' . $c['ar'] . '). Currency: ' . $c['cur'] . ' (' . $c['cur_ar'] . '). Phone format: ' . preg_replace('/^(\+\d{1,3}).*/', '$1', $c['phone']) . '…'
         . '. Weekend: ' . implode('/', $c['weekend']) . '. Main city example: ' . $c['city_en'] . '.'
         . ($c['dialect_en'] !== '' ? ' Local Arabic dialect: ' . $c['dialect_en'] . '.' : '')
-        . ' Every example, city, district, currency, payment method, holiday, cultural reference and slang you produce must fit ' . $c['en'] . ' specifically — never use examples from another country (e.g. do not mention another Gulf country\'s cities or currency) unless the business data itself does.';
+        . ' Every example, city, district, currency, payment method, holiday, cultural reference and slang you produce must fit ' . $c['en'] . ' specifically - never use examples from another country (e.g. do not mention another Gulf country\'s cities or currency) unless the business data itself does.';
 }
 
 /** اسم الدولة من الكود (من قائمة الدول، وإلا من Intl لو متاح) */

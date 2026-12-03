@@ -96,7 +96,7 @@
         var match = (cur.rows || []).filter(function (c) { return (c[key] || '').trim() === (r[key] || '').trim(); })[0];
         var kind = !match ? 'new' : (JSON.stringify(match) === JSON.stringify(Object.assign({}, match, r)) ? 'same' : 'chg'); if (kind !== 'same') changes++;
         var main = form.dataset.section === 'pos_offers' ? '<b class="text-ink-900">' + esc(r.offer) + '</b>' + tag(kind) + ['audience', 'problem', 'frame', 'pod', 'rtb'].map(function (c) { return r[c] ? '<div class="text-ink-600 mt-0.5"><span class="text-ink-400">' + esc((K.cols || {})[c] || c) + ':</span> ' + esc(r[c]) + '</div>' : ''; }).join('') : form.dataset.section === 'faq' ? '<b class="text-ink-900">' + esc(r.q) + '</b>' + tag(kind) + '<div class="text-ink-600 mt-0.5">' + esc(r.a) + '</div>'
-          : '<b class="text-ink-900">' + esc(r.name) + '</b>' + (r.price ? ' <span class="text-brand-700">— ' + esc(r.price) + '</span>' : '') + tag(kind) + (r.details ? '<div class="text-ink-600 mt-0.5">' + esc(r.details) + '</div>' : '');
+          : '<b class="text-ink-900">' + esc(r.name) + '</b>' + (r.price ? ' <span class="text-brand-700">- ' + esc(r.price) + '</span>' : '') + tag(kind) + (r.details ? '<div class="text-ink-600 mt-0.5">' + esc(r.details) + '</div>' : '');
         return '<label class="flex items-start gap-2.5 rounded-xl border border-ink-200 bg-white px-3 py-2 cursor-pointer hover:border-brand-300"><input type="checkbox" class="kb-pick mt-1" data-i="' + i + '" checked><span class="flex-1 text-sm">' + main + '</span></label>';
       }).join('');
       // اللي موجود ومش في الاقتراح بيفضل (مابنمسحش حاجة المستخدم كاتبها)
@@ -481,7 +481,7 @@
       out.querySelector('.kb-act').textContent = hand ? K.handoff : K.reply;
       out.querySelector('.kb-conf').textContent = K.conf + ': ' + Math.round((d.confidence || 0) * 100) + '%';
       out.querySelector('.kb-reason').textContent = d.reason ? K.reason + ': ' + d.reason : '';
-      out.querySelector('.kb-reply').textContent = d.reply || '—';
+      out.querySelector('.kb-reply').textContent = d.reply || '-';
       out.querySelector('.kb-meta').textContent = (d.model || '') + (d.cost != null ? ' · $' + (+d.cost).toFixed(5) : '');
     }).catch(function () { out.textContent = K.err; }).finally(function () { run.disabled = false; });
   });

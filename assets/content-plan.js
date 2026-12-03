@@ -206,7 +206,7 @@
       toast(T.uploading, 'info');
       return post({ action: 'ref' }, fs).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); refs = refs.concat(j.items); paintRefs(); saveDraft(); toast(T.uploaded); }); }).catch(function () { toast(T.err, 'error'); });
     });
-    // نماذج مرجعية جاهزة: اختيار محلي فقط — تُقرأ من القرص وقت التوليد، ولا تُضاف لمكتبة الوسائط
+    // نماذج مرجعية جاهزة: اختيار محلي فقط - تُقرأ من القرص وقت التوليد، ولا تُضاف لمكتبة الوسائط
     function syncPresets() {
       $$('.cp-ref-preset', W).forEach(function (b) {
         var on = refs.some(function (r) { return r.preset && String(r.k) === String(b.dataset.k); });
@@ -395,7 +395,7 @@
     if (!ready) return h + '<div class="h-16 rounded-xl bg-ink-50 animate-pulse"></div></article>';
     if ((it.qc || []).length) h += '<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><b>' + esc(T.qc) + '</b> ' + it.qc.map(esc).join(' · ') + '</div>';
     h += '<div class="grid lg:grid-cols-2 gap-3">' + block(T.li, it.linkedin, 'linkedin', it) + block(T.x, it.x, 'x', it)
-      + block(T.img + (it.headline ? ' — «' + it.headline + '»' : ''), it.image_prompt, 'image_prompt', it, true) + block(T.vid, it.video_prompt, 'video_prompt', it, true) + '</div>';
+      + block(T.img + (it.headline ? ' - «' + it.headline + '»' : ''), it.image_prompt, 'image_prompt', it, true) + block(T.vid, it.video_prompt, 'video_prompt', it, true) + '</div>';
     if ((it.carousel || []).length) h += '<details class="mt-3 rounded-xl border border-ink-200 p-3"><summary class="cursor-pointer text-xs font-bold text-ink-500 flex items-center gap-2"><span>' + esc(T.car) + '</span>' + (['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="text-xs font-semibold text-brand-700 hover:underline ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="mt-2 grid sm:grid-cols-5 gap-2">'
       + it.carousel.map(function (s, i) { return '<li class="rounded-lg bg-ink-50 p-2 text-sm"><div class="text-[11px] text-ink-400">' + (i + 1) + ' · ' + esc(s.role) + '</div><b class="block">' + esc(s.title) + '</b><div class="text-xs text-ink-600">' + esc(s.body) + '</div><div class="text-[11px] text-ink-400 mt-1" dir="ltr">' + esc(s.visual) + (s.layout ? '<br><i>' + esc(s.layout) + '</i>' : '') + '</div></li>'; }).join('') + '</ol></details>';
     h += mediaHtml(it);
@@ -433,13 +433,13 @@
   function itemText(i) { var t = i.topic || {}; return ((i.headline || '') + ' ' + (i.linkedin || '') + ' ' + (i.x || '') + ' ' + (t.title || '') + ' ' + (t.angle || '') + ' ' + (t.service || '') + ' ' + (t.audience || '')).toLowerCase(); }
   function topicCard(it) { var t = it.topic || {};
     return '<article class="card p-4" data-id="' + it.id + '"><div class="flex items-start gap-2"><span class="w-7 h-7 rounded-full bg-brand-50 text-brand-700 grid place-items-center text-xs font-bold shrink-0">' + it.seq + '</span>'
-      + '<div class="min-w-0 flex-1"><b class="text-ink-900 break-words">' + esc(t.title || '—') + '</b>'
+      + '<div class="min-w-0 flex-1"><b class="text-ink-900 break-words">' + esc(t.title || '-') + '</b>'
       + (t.angle ? '<p class="text-sm text-ink-600 mt-0.5 break-words">' + esc(t.angle) + '</p>' : '')
       + '<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]">' + [t.service, t.audience, t.objective, t.category].filter(Boolean).map(function (x) { return '<span class="rounded-full bg-ink-50 border border-ink-200 px-2 py-0.5 text-ink-600">' + esc(x) + '</span>'; }).join('') + '</div></div>'
       + '<button type="button" data-deltopic class="btn-ghost !py-1 !px-2 text-rose-600 shrink-0" title="' + esc(T.rejectTopic || 'رفض الفكرة') + '">🗑</button></div></article>';
   }
   function paint() {
-    if (P.status === 'topics') { list.className = 'space-y-2 pb-28'; var ts = items.slice().sort(function (a, b) { return a.seq - b.seq; }); list.innerHTML = '<div class="rounded-xl bg-brand-50 border border-brand-200 p-3 text-sm text-brand-800 mb-2">' + esc(T.topicsHint || 'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده — سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).') + '</div>' + ts.map(topicCard).join(''); bar.classList.add('hidden'); fl.classList.add('hidden'); return; }
+    if (P.status === 'topics') { list.className = 'space-y-2 pb-28'; var ts = items.slice().sort(function (a, b) { return a.seq - b.seq; }); list.innerHTML = '<div class="rounded-xl bg-brand-50 border border-brand-200 p-3 text-sm text-brand-800 mb-2">' + esc(T.topicsHint || 'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).') + '</div>' + ts.map(topicCard).join(''); bar.classList.add('hidden'); fl.classList.add('hidden'); return; }
     var vis = items.filter(function (i) { return !filter || (filter === 'qc' ? (i.qc || []).length : i.status === filter); });
     if (query) { var qq = query.toLowerCase(); vis = vis.filter(function (i) { return itemText(i).indexOf(qq) >= 0; }); }
     list.className = (view === 'grid' ? 'grid sm:grid-cols-2 xl:grid-cols-3 gap-3 pb-28 items-start' : 'space-y-3 pb-28');
@@ -613,7 +613,7 @@
   }
   function cancelCrop() { if (!cropState) return; fc.getObjects().forEach(function (x) { if (x.dzCropRect) fc.remove(x); }); cropState = null; cropBar(false); fc.requestRenderAll(); }
   var MIN_READ = 30; // أصغر حجم خط مقروء (في فضاء 1080)
-  // يحسب الإطار الفعلي لعنصر (بعد المقياس) — زاوية 0 في محررنا
+  // يحسب الإطار الفعلي لعنصر (بعد المقياس) - زاوية 0 في محررنا
   function fcBBox(o) { var w = (o.width || 0) * (o.scaleX || 1), h = (o.height || 0) * (o.scaleY || 1); var l = o.left || 0, t = o.top || 0; if (o.originX === 'center') l -= w / 2; if (o.originY === 'center') t -= h / 2; return { l: l, t: t, r: l + w, b: t + h, w: w, h: h }; }
   // يعيد ملاءمة كل النصوص داخل حدود الصورة؛ يرجّع { severe:[], warn:[] }
   function fcFitAll() { if (!fc) return { severe: [], warn: [] }; var mg = FW * 0.04, severe = [], warn = [];
@@ -677,7 +677,7 @@
       // الكتابة المباشرة على العربي بتتكسر في Fabric، فالدبل-كليك على النص يودّي لخانة الكتابة الجانبية
       fc.on('mouse:dblclick', function (e) { var t = e && e.target; if (t && t.type === 'textbox') { fc.setActiveObject(t); fcTxtSync(); var inp = $('#dz-txt'); if (inp) { inp.disabled = false; try { inp.focus(); inp.select(); } catch (x) {} } } }); }
     fc.clear(); fc.setBackgroundImage(null, fc.renderAll.bind(fc)); fcFit();
-    // لو في مستند تصميم محفوظ (تعديل يدوي سابق) نفتحه كما هو بكل طبقاته بدل ما نعيد البناء — عشان ما «يرجعش»
+    // لو في مستند تصميم محفوظ (تعديل يدوي سابق) نفتحه كما هو بكل طبقاته بدل ما نعيد البناء - عشان ما «يرجعش»
     if (it.has_doc) { post({ action: 'getdoc', id: id }).then(function (j) { if (j && j.ok && j.doc) { fc.loadFromJSON(j.doc, function () { fcFit(); tNormalize(); fcEnsureFonts().then(function () { fcRefreshText(); tNormalize(); fc.requestRenderAll(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fcRefreshText(); fc.requestRenderAll(); }); fc.requestRenderAll(); tAfterLoad(); }); } else tBuildFresh(it); }).catch(function () { tBuildFresh(it); }); return; }
     tBuildFresh(it);
   }
@@ -699,14 +699,14 @@
     var rawId = (it.media_raw || [])[0] || (it.media_ids || [])[0];
     if (rawId) fabric.Image.fromURL(murl(rawId), function (im) { if (!im || !im.width) return; var k = Math.max(FW / im.width, FH / im.height); im.set({ scaleX: k, scaleY: k, originX: 'center', originY: 'center', left: FW / 2, top: FH / 2, dzHero: true, selectable: false, evented: false }); fc.add(im); im.sendToBack(); fc.requestRenderAll(); });
     if (!isAi) {
-      // تدرّج داكن من الأسفل — مقفول
+      // تدرّج داكن من الأسفل - مقفول
       var scrim = new fabric.Rect({ left: 0, top: FH * 0.40, width: FW, height: FH * 0.60, selectable: false, evented: false, dzBg: true });
       scrim.set('fill', new fabric.Gradient({ type: 'linear', coords: { x1: 0, y1: 0, x2: 0, y2: FH * 0.60 }, colorStops: [{ offset: 0, color: 'rgba(6,10,18,0)' }, { offset: 0.55, color: 'rgba(6,10,18,0.55)' }, { offset: 1, color: 'rgba(6,10,18,0.92)' }] }));
       fc.add(scrim);
       var head0 = String(it.headline || '').replace(/[«»]/g, '').replace(/\s+/g, ' ').trim() || 'عنوان';
       var bw = FW * 0.86, bl = FW * 0.07;
       var fs = head0.split(' ').length >= 4 ? 0.075 : 0.088;
-      // العنوان — تحريك المكان فقط
+      // العنوان - تحريك المكان فقط
       var tb = new fabric.Textbox(head0, { left: bl, top: FH * 0.72, width: bw, fontSize: Math.round(FW * fs), fill: '#ffffff', fontWeight: '900', fontFamily: 'Cairo', textAlign: 'right', direction: 'rtl', splitByGrapheme: false });
       tb.set(MOVE_ONLY); tb.dzHead = true; tb.dzBw = bw; tb.dzSrc = head0; tb.dzBl = bl;
       if (P && P.txt_effect && P.txt_effect !== 'none') fcApplyFx(tb, P.txt_effect); // التأثير المختار وقت الإنشاء يُطبّق تلقائيًا
@@ -714,7 +714,7 @@
       fcEnsureFonts().then(function () { fcRefreshText(); layoutHead(tb); fc.requestRenderAll(); });
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fcRefreshText(); layoutHead(tb); fc.requestRenderAll(); });
     }
-    // اللوجو — تحريك المكان فقط (في كل الأوضاع، فهو عنصرنا نحن)
+    // اللوجو - تحريك المكان فقط (في كل الأوضاع، فهو عنصرنا نحن)
     if (P && P.logo) fabric.Image.fromURL(P.logo, function (lg) { if (!lg || !lg.width) return; var k = (FW * 0.20) / lg.width; lg.set({ scaleX: k, scaleY: k, left: FW * 0.74, top: FH * 0.035, dzLogo: true }); lg.set(MOVE_ONLY); fc.add(lg); fc.requestRenderAll(); });
     tAfterLoad();
   }
@@ -771,7 +771,7 @@
       if (k === 'arrowleft') { o.set('left', (o.left || 0) - step); moved = true; } else if (k === 'arrowright') { o.set('left', (o.left || 0) + step); moved = true; }
       else if (k === 'arrowup') { o.set('top', (o.top || 0) - step); moved = true; } else if (k === 'arrowdown') { o.set('top', (o.top || 0) + step); moved = true; }
       if (moved) { e.preventDefault(); o.setCoords(); fc.requestRenderAll(); histSnapSoon(); } });
-    var vsel2 = $('#dz-vers'); if (vsel2) vsel2.addEventListener('change', function () { var i = this.value; if (i === '') return; var id = +tMod.dataset.id; post({ action: 'docver', id: id, i: i }).then(function (j) { if (j && j.ok && j.doc) { histApply(j.doc); setTimeout(histSnap, 500); toast(T.verLoaded || 'تم تحميل النسخة — احفظ لاعتمادها', 'info'); } }).catch(function () { toast(T.offline, 'error'); }); this.value = ''; });
+    var vsel2 = $('#dz-vers'); if (vsel2) vsel2.addEventListener('change', function () { var i = this.value; if (i === '') return; var id = +tMod.dataset.id; post({ action: 'docver', id: id, i: i }).then(function (j) { if (j && j.ok && j.doc) { histApply(j.doc); setTimeout(histSnap, 500); toast(T.verLoaded || 'تم تحميل النسخة - احفظ لاعتمادها', 'info'); } }).catch(function () { toast(T.offline, 'error'); }); this.value = ''; });
     var dc = $('#dz-color'); if (dc) dc.addEventListener('input', function () { var o = fcActive(); if (o && o.set) { o.set('fill', this.value); fc.requestRenderAll(); } });
     var dsz = $('#dz-size'); if (dsz) dsz.addEventListener('input', function () { var o = fcActive(); if (o && o.set && o.type === 'textbox') { o.set('fontSize', +this.value); if (o.initDimensions) o.initDimensions(); fc.requestRenderAll(); var lbl = $('#dz-size-v'); if (lbl) lbl.textContent = this.value; } });
     var dfs = $('#dz-font-sel'); if (dfs) dfs.addEventListener('change', function () { var o = fcActive(); if (o && o.set && o.type === 'textbox') { o.set('fontFamily', this.value); if (o.initDimensions) o.initDimensions(); fc.requestRenderAll(); if (document.fonts && document.fonts.load) document.fonts.load('700 64px ' + this.value).then(fcRefreshText).catch(function () {}); histSnapSoon(); } });
@@ -808,7 +808,7 @@
       });
     });
   }
-  // ====== لوحة التكلفة (P1.4) — من بيانات ai_usage الحقيقية ======
+  // ====== لوحة التكلفة (P1.4) - من بيانات ai_usage الحقيقية ======
   var costBtn = $('#cp-cost-btn'), costMod = $('#cp-cost');
   function costClose() { if (costMod) costMod.classList.add('hidden'); }
   if (costBtn && costMod) {
@@ -817,7 +817,7 @@
       post({ action: 'cost' }).then(function (j) {
         if (!j.ok || !j.cost) { if (body) body.textContent = T.err; return; }
         var c = j.cost; if (!c.has_data) { if (body) body.innerHTML = '<p class="text-ink-500">' + esc(T.costNone || 'لا توجد بيانات تكلفة لهذه الحملة بعد.') + '</p>'; return; }
-        var usd = function (n) { return n == null ? '—' : '$' + Number(n).toFixed(3); };
+        var usd = function (n) { return n == null ? '-' : '$' + Number(n).toFixed(3); };
         var rows = (c.by || []).map(function (r) { return '<tr class="border-t border-ink-100"><td class="py-1">' + esc(r.task) + '</td><td class="py-1 text-ink-400">' + esc(r.provider) + '</td><td class="py-1 text-center">' + r.n + '</td><td class="py-1 text-end tabular-nums">' + usd(r.cost) + '</td></tr>'; }).join('');
         body.innerHTML =
           '<div class="grid grid-cols-2 gap-2 mb-3">'

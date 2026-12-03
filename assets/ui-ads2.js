@@ -96,7 +96,7 @@
     if (s.length < 2 || s.length > 4) { (window.aiToast || alert)(S.cmpMax); return; }
     var metrics = S.cols.map(function (l, i) { return [l, i]; }).concat([[S.costRes, 'cr']]);
     var val = function (d, i) { return i === 'cr' ? (d.v[5] ? d.v[0] / d.v[5] : null) : d.v[i]; };
-    var lowerBetter = { 4: 1, cr: 1 }, show = function (d, i, x) { return x == null ? '—' : (i === 0 || i === 4 || i === 'cr') ? money(x, d.cur) : i === 3 ? num(x) + '%' : num(x); };
+    var lowerBetter = { 4: 1, cr: 1 }, show = function (d, i, x) { return x == null ? '-' : (i === 0 || i === 4 || i === 'cr') ? money(x, d.cur) : i === 3 ? num(x) + '%' : num(x); };
     var sameCur = s.every(function (d) { return d.cur === s[0].cur; });
     var html = '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-ink-500"><th class="text-start p-2">' + esc(S.metric) + '</th>' + s.map(function (d) { return '<th class="text-start p-2 font-semibold text-ink-900">' + esc(d.name) + '<div class="font-normal text-ink-500">' + esc(d.accn) + '</div></th>'; }).join('') + '</tr></thead><tbody class="divide-y divide-ink-100">'
       + metrics.map(function (m) {
@@ -136,7 +136,7 @@
       var extra = '';
       if (d.b) extra += '<div class="rounded-xl border border-ink-200 p-3 flex items-center justify-between gap-3"><span class="text-[11px] text-ink-500">' + esc(S.budget) + '</span><b class="text-ink-900 tabular-nums" dir="ltr">' + esc(money(d.b[0] || 0, cur) + (d.b[1] === 'lifetime' ? ' ' + (S.lifetime || '') : ' / ' + (S.daily || ''))) + '</b></div>';
       if (d.p) {
-        var dv = function (a, b) { a = +a || 0; b = +b || 0; if (!b) return '—'; var p = Math.round((a - b) / b * 100); return (p > 0 ? '+' : '') + p + '%'; };
+        var dv = function (a, b) { a = +a || 0; b = +b || 0; if (!b) return '-'; var p = Math.round((a - b) / b * 100); return (p > 0 ? '+' : '') + p + '%'; };
         extra += '<div class="rounded-xl border border-ink-200 p-3"><div class="text-[11px] text-ink-500 mb-1.5">' + esc(S.vsPrev) + '</div><div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-700" dir="ltr">'
           + '<span>' + esc(S.cols[0]) + ' <b>' + esc(dv(V[0], d.p[0])) + '</b></span>'
           + '<span>' + esc(S.cols[2]) + ' <b>' + esc(dv(V[2], d.p[2])) + '</b></span>'

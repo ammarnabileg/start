@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اكتب اسم الشركة.'));
             redirect(url('workspaces'));
         }
-        // التوقيت من متصفح المستخدم (شركة في الرياض تاخد توقيت الرياض، مش القاهرة الافتراضي) — المنشورات المجدولة بتعتمد عليه
+        // التوقيت من متصفح المستخدم (شركة في الرياض تاخد توقيت الرياض، مش القاهرة الافتراضي) - المنشورات المجدولة بتعتمد عليه
         $tz = (string)($_POST['tz'] ?? ''); if (!in_array($tz, timezone_identifiers_list(), true)) $tz = 'Africa/Cairo';
         $cc = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['country'] ?? '')));
         $meta = [

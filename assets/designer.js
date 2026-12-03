@@ -93,11 +93,11 @@
 
   /* ---------- القوالب الاحترافية: كل قالب بيرجع {size, bg, objs} بألوان الشركة ونصوصها، والمعاينة بتترسم فعلًا ---------- */
   // نصوص قاعدة المعرفة طويلة (فقرات): للعناوين بناخد أول جملة قصيرة بس
-  var SHORT = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); if (!s) return ''; var m = s.split(/[.!?؟؛;\n]| - | – /)[0].trim(); var ci = m.indexOf(':'); if (ci > -1 && ci < 28 && m.length - ci > 8) m = m.slice(ci + 1).trim(); /* «عنوان: قيمة» → القيمة */ if (m.length < 6) m = s; if (m.length > n) { m = m.slice(0, n); var sp = m.lastIndexOf(' '); if (sp > n * 0.5) m = m.slice(0, sp); m += '…'; } return m; };
+  var SHORT = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); if (!s) return ''; var m = s.split(/[.!?؟؛;\n]| - | - /)[0].trim(); var ci = m.indexOf(':'); if (ci > -1 && ci < 28 && m.length - ci > 8) m = m.slice(ci + 1).trim(); /* «عنوان: قيمة» → القيمة */ if (m.length < 6) m = s; if (m.length > n) { m = m.slice(0, n); var sp = m.lastIndexOf(' '); if (sp > n * 0.5) m = m.slice(0, sp); m += '…'; } return m; };
   var K0 = C.kb || {}, K = Object.assign({}, K0, { focus: SHORT(K0.focus, 42), tagline: SHORT(K0.tagline, 80), pod: SHORT(K0.pod, 110), rtb: SHORT(K0.rtb, 140), about: SHORT(K0.about, 140) }), SVS = (K.svcs || []).filter(function (s) { return s.name; }), SV = SVS[0] || {}, SV2 = SVS[1] || SV, CO = K.name || L.company, FAQ = K.faq || [];
   var LTR = function (x) { return x ? '\u2066' + x + '\u2069' : ''; }; // عزل اتجاه الأرقام واليوزر عشان @ وعلامة + يفضلوا في مكانهم
   var WA = LTR(K.whatsapp || K.phone || ''), HANDLE = K.handle ? LTR('@' + K.handle) : '', FOOT = [HANDLE, WA].filter(Boolean).join('   ·   ');
-  var OFFER = K.focus || (SV.name ? SV.name + (SV.price ? ' — ' + SV.price : '') : L.off);
+  var OFFER = K.focus || (SV.name ? SV.name + (SV.price ? ' - ' + SV.price : '') : L.off);
   function ph(x, y, w, h, o) { // مكان صورة: يتبدل بصورة حقيقية ويتقص على نفس الشكل
     var shape = (o && o.circle) ? new fabric.Circle({ radius: w / 2, originX: 'center', originY: 'center' }) : new fabric.Rect({ width: w, height: h, rx: (o && o.rx) || 0, ry: (o && o.rx) || 0, originX: 'center', originY: 'center' });
     shape.set({ fill: new fabric.Gradient({ type: 'linear', coords: { x1: -w / 2, y1: -h / 2, x2: w / 2, y2: h / 2 }, colorStops: [{ offset: 0, color: '#e2e8f0' }, { offset: 1, color: '#cbd5e1' }] }) });

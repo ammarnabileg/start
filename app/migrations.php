@@ -1371,11 +1371,11 @@ return [
     '084_cp_item_doc_hist' => [
         "ALTER TABLE cp_items ADD COLUMN design_doc_hist MEDIUMTEXT NULL",
     ],
-    // مراجع بصرية خاصة بكل منشور (تتجاوز مراجع الخطة عند التوليد) — JSON: {refs:[mediaIds], presets:[1..5], products:[mediaIds]}
+    // مراجع بصرية خاصة بكل منشور (تتجاوز مراجع الخطة عند التوليد) - JSON: {refs:[mediaIds], presets:[1..5], products:[mediaIds]}
     '085_cp_item_refs' => [
         "ALTER TABLE cp_items ADD COLUMN refs TEXT NULL",
     ],
-    // وورك سبيس ديمو مشتركة (عرض فقط) لوضع التعلّم — تُزرع مرة واحدة ولا ترمي أبدًا (آمنة تمامًا)
+    // وورك سبيس ديمو مشتركة (عرض فقط) لوضع التعلّم - تُزرع مرة واحدة ولا ترمي أبدًا (آمنة تمامًا)
     '086_demo_workspace' => [
         function (PDO $pdo) {
             try {
@@ -1401,9 +1401,9 @@ return [
                     'name' => 'وتد للحلول التقنية', 'industry' => 'الأمن السيبراني والأتمتة الصناعية والتحول الرقمي',
                     'tagline' => 'شريكك الموثوق في حماية البنية التحتية الصناعية (IT/OT) للمنشآت الكبرى',
                     'about' => "تأسست وتد عام 2013، وتضم أكثر من 180 موظفًا و4 فروع في المملكة. متخصّصة في الأمن السيبراني للتقنيات التشغيلية (OT)، جدران الحماية من الجيل القادم، مراكز العمليات الأمنية (SOC)، الأتمتة الصناعية (SCADA)، والذكاء الاصطناعي للمنشآت في قطاعات الطاقة والصناعة والقطاع الحكومي. أكثر من 312 عميلًا و معدّل رضا (NPS) يبلغ 71.",
-                    'branches' => "الرياض — المقر الرئيسي\nالدمام — المنطقة الشرقية\nجدة — المنطقة الغربية\nالجبيل — المدينة الصناعية",
+                    'branches' => "الرياض - المقر الرئيسي\nالدمام - المنطقة الشرقية\nجدة - المنطقة الغربية\nالجبيل - المدينة الصناعية",
                     'service_area' => 'جميع مناطق المملكة العربية السعودية، مع تركيز على المنشآت الصناعية الكبرى',
-                    'payment' => 'تحويل بنكي، عقود سنوية، أوامر شراء مؤسسية', 'delivery' => 'تنفيذ وتركيب في الموقع خلال 2–6 أسابيع حسب حجم المشروع',
+                    'payment' => 'تحويل بنكي، عقود سنوية، أوامر شراء مؤسسية', 'delivery' => 'تنفيذ وتركيب في الموقع خلال 2-6 أسابيع حسب حجم المشروع',
                 ]);
                 $kb('services', ['rows' => [
                     ['name' => 'أمن التقنيات التشغيلية (OT Security)', 'price' => '420,000 ر.س', 'details' => 'حماية شبكات SCADA/ICS، عزل الشبكات، مراقبة التهديدات الصناعية والامتثال لضوابط الهيئة الوطنية للأمن السيبراني.'],
@@ -1427,7 +1427,7 @@ return [
                 // منافسون للعرض
                 $comp = $pdo->prepare("INSERT INTO competitors (workspace_id, name, url, note) VALUES (?, ?, ?, ?)");
                 foreach ([
-                    ['SecureNet KSA', 'https://securenet.example.sa', 'منافس مباشر — قوي في IT security، أضعف في OT.'],
+                    ['SecureNet KSA', 'https://securenet.example.sa', 'منافس مباشر - قوي في IT security، أضعف في OT.'],
                     ['CyberGulf', 'https://cybergulf.example', 'ينشر بكثافة لكن تفاعله أقل. يركّز على الحكومي.'],
                     ['Gulf Defense Systems', 'https://gds.example', 'لاعب إقليمي في الأتمتة الصناعية.'],
                 ] as $c) { try { $comp->execute([$wid, $c[0], $c[1], $c[2]]); } catch (Throwable $e) {} }
@@ -1461,7 +1461,7 @@ return [
                 // خطة محتوى + منشورات معتمدة (تظهر في «مخزون المحتوى»)
                 $pdo->prepare("INSERT INTO cp_plans (workspace_id, name, goal, cnt, stage, status, opts)
                     VALUES (?, ?, ?, ?, 'done', 'review', ?)")
-                    ->execute([$wid, 'حملة أمن OT — الربع الرابع', 'الوصول لمدراء الأمن في قطاع الطاقة وحجز عروض OT', 5,
+                    ->execute([$wid, 'حملة أمن OT - الربع الرابع', 'الوصول لمدراء الأمن في قطاع الطاقة وحجز عروض OT', 5,
                         json_encode(['lang' => 'ar', 'dialect' => 'saudi', 'design_mode' => 'ai'], JSON_UNESCAPED_UNICODE)]);
                 $pid = (int)$pdo->lastInsertId();
                 if ($pid > 0) {
@@ -1494,7 +1494,7 @@ return [
                     ['SahmTech', 'https://sahmtech.example', 'أسعار منخفضة، جودة متوسطة.'],
                     ['Falcon Cyber', 'https://falcon.example', 'يركّز على القطاع المالي.'],
                     ['TechGuard Arabia', 'https://techguard.example', 'تغطية إعلامية جيدة.'],
-                    ['OT Shield', 'https://otshield.example', 'منافس متخصص في OT — الأقوى.'],
+                    ['OT Shield', 'https://otshield.example', 'منافس متخصص في OT - الأقوى.'],
                     ['DataHaven', 'https://datahaven.example', 'حلول نسخ احتياطي وتعافي.'],
                 ] as $c) { try { $comp->execute([$wid, $c[0], $c[1], $c[2]]); } catch (Throwable $e) {} }
 
@@ -1509,17 +1509,17 @@ return [
                 $srcs = ['linkedin', 'form', 'manual', 'ad'];
                 for ($i = 0; $i < 22; $i++) {
                     $fn = $firsts[$i % count($firsts)]; $ln = $lasts[$i % count($lasts)];
-                    $co = $companies[$i % count($companies)] . ' — ' . ['الرياض', 'الدمام', 'جدة', 'الجبيل', 'ينبع'][$i % 5];
+                    $co = $companies[$i % count($companies)] . ' - ' . ['الرياض', 'الدمام', 'جدة', 'الجبيل', 'ينبع'][$i % 5];
                     $val = [250000, 420000, 540000, 650000, 900000, 1200000, 1800000, 2400000, 3100000][$i % 9];
                     try { $lead->execute([$wid, $srcs[$i % count($srcs)], $co, "$fn $ln", $titles[$i % count($titles)],
                         'lead' . ($i + 10) . '@example.sa', '+96650' . str_pad((string)(1000000 + $i), 7, '0'),
                         $stages[$i % count($stages)], $val, 'عميل محتمل من قطاع الطاقة/الصناعة.']); } catch (Throwable $e) {}
                 }
 
-                // كامبين محتوى كامل (١٢ منشور) — نصفها معتمد (مخزون المحتوى) والباقي مسودّات (مراجعة)
+                // كامبين محتوى كامل (١٢ منشور) - نصفها معتمد (مخزون المحتوى) والباقي مسودّات (مراجعة)
                 $pdo->prepare("INSERT INTO cp_plans (workspace_id, name, goal, cnt, stage, status, opts)
                     VALUES (?, ?, ?, ?, 'done', 'review', ?)")
-                    ->execute([$wid, 'حملة التوعية الأمنية — ديسمبر', 'بناء وعي صنّاع القرار بمخاطر OT وتوليد عملاء مؤهّلين', 12,
+                    ->execute([$wid, 'حملة التوعية الأمنية - ديسمبر', 'بناء وعي صنّاع القرار بمخاطر OT وتوليد عملاء مؤهّلين', 12,
                         json_encode(['lang' => 'ar', 'dialect' => 'saudi', 'design_mode' => 'ai'], JSON_UNESCAPED_UNICODE)]);
                 $pid = (int)$pdo->lastInsertId();
                 if ($pid > 0) {
@@ -1543,7 +1543,7 @@ return [
                         $seq = $k + 1;
                         $st = $k < 6 ? 'approved' : 'draft'; // نصفها معتمد ونصفها مسودّة
                         $li = $tp[0] . "\n\n" . 'المنشآت الصناعية الكبرى هدف دائم للهجمات السيبرانية. الاستثمار في حماية OT اليوم أرخص بكثير من كلفة توقّف الإنتاج أو تسريب البيانات غدًا. تحدّث معنا عن جاهزية منشأتك.' . "\n#الأمن_السيبراني #OT #SCADA";
-                        $x = $tp[0] . ' — احمِ بنيتك الصناعية قبل فوات الأوان. #أمن_OT';
+                        $x = $tp[0] . ' - احمِ بنيتك الصناعية قبل فوات الأوان. #أمن_OT';
                         try { $it->execute([$pid, $wid, $seq,
                             json_encode(['title' => $tp[0], 'angle' => '', 'service' => 'OT Security', 'audience' => 'CISO', 'objective' => 'awareness'], JSON_UNESCAPED_UNICODE),
                             $li, $x, $tp[1],
@@ -1584,7 +1584,7 @@ return [
                 $seq = 1;
                 foreach ($rows as $r) {
                     $li = $r[0] . "\n\nحماية البنية الصناعية استثمار يوفّر كلفة التوقّف. تحدّث معنا عن جاهزية منشأتك.\n#الأمن_السيبراني #OT";
-                    $x = $r[0] . ' — احمِ بنيتك قبل فوات الأوان. #أمن_OT';
+                    $x = $r[0] . ' - احمِ بنيتك قبل فوات الأوان. #أمن_OT';
                     try { $it->execute([$pid, $wid, $seq++, json_encode(['title' => $r[0], 'service' => 'OT Security', 'audience' => 'CISO', 'objective' => 'awareness'], JSON_UNESCAPED_UNICODE), $li, $x, $r[1], 'A premium full-canvas cybersecurity social design, dark control-room, teal accents, integrated headline. 4:5 1080x1350.', $r[2]]); } catch (Throwable $e) {}
                 }
             } catch (Throwable $e) {}

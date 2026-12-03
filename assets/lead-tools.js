@@ -190,7 +190,7 @@
     var h = '<div class="text-xs font-semibold text-ink-500 mb-2">' + esc(T.fields) + '</div><div class="space-y-2">';
     X.cf.forEach(function (f) {
       var v = cf[f.key] == null ? '' : cf[f.key], k = 'cf.' + f.key, ctl;
-      if (f.type === 'select') ctl = '<select class="input !mt-0 text-sm" data-fv="' + esc(k) + '"><option value="">—</option>' + (f.opts || []).map(function (o) { return '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+      if (f.type === 'select') ctl = '<select class="input !mt-0 text-sm" data-fv="' + esc(k) + '"><option value="">-</option>' + (f.opts || []).map(function (o) { return '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
       else ctl = '<input class="input !mt-0 text-sm" data-fv="' + esc(k) + '" value="' + esc(v) + '" ' + (f.type === 'number' ? 'inputmode="decimal" dir="ltr"' : 'dir="auto"') + ' maxlength="200">';
       h += '<label class="block"><span class="text-[11px] text-ink-500">' + esc(f.label) + '</span>' + ctl + '</label>';
     });

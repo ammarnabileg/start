@@ -135,12 +135,12 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $s
             <span class="mk-av"><?php if ($r['logo']): ?><img src="<?= e($r['logo']) ?>" alt="" class="w-full h-full object-contain bg-white" loading="lazy" onerror="this.replaceWith(document.createTextNode(<?= e(json_encode($ini, JSON_UNESCAPED_UNICODE)) ?>))"><?php else: ?><?= e($ini) ?><?php endif; ?></span>
             <span class="min-w-0"><b class="block text-ink-900 truncate"><?= e($r['name']) ?></b><?php if ($r['domain']): ?><span class="block text-xs text-ink-500 truncate" dir="ltr"><?= e($r['domain']) ?></span><?php endif; ?></span>
           </span>
-          <span class="text-sm text-ink-600 truncate" data-c="ind"><?= e($r['industry'] ?: '—') ?></span>
-          <span class="text-sm text-ink-600 tabular-nums" data-c="emp"><?= $r['employees'] ? number_format((int)$r['employees']) : '—' ?></span>
-          <span class="text-sm text-ink-600 truncate" data-c="loc"><?= e($loc ?: '—') ?></span>
+          <span class="text-sm text-ink-600 truncate" data-c="ind"><?= e($r['industry'] ?: '-') ?></span>
+          <span class="text-sm text-ink-600 tabular-nums" data-c="emp"><?= $r['employees'] ? number_format((int)$r['employees']) : '-' ?></span>
+          <span class="text-sm text-ink-600 truncate" data-c="loc"><?= e($loc ?: '-') ?></span>
           <span class="text-sm flex items-center gap-1.5"><?php if ((int)$r['people_n']): ?><b class="text-ink-900 tabular-nums"><?= (int)$r['people_n'] ?></b>
             <?php if ((int)$r['phones']): ?><span class="text-lime-700" title="<?= e(t('أرقام')) ?>"><?= ui_icon('phone', 'w-3.5 h-3.5') ?></span><?php endif; ?><?php if ((int)$r['emails']): ?><span class="text-brand-600" title="<?= e(t('إيميلات')) ?>"><?= ui_icon('mail', 'w-3.5 h-3.5') ?></span><?php endif; ?>
-            <?php else: ?><span class="text-ink-300">—</span><?php endif; ?></span>
+            <?php else: ?><span class="text-ink-300">-</span><?php endif; ?></span>
           <span class="min-w-0"><span class="mk-pill <?= $stl[$stk][1] ?>"><?= e($stl[$stk][0]) ?></span><?php if ((float)$r['deal_sum'] > 0): ?><span class="block text-[11px] text-ink-500 tabular-nums mt-0.5"><?= number_format((float)$r['deal_sum']) ?></span><?php endif; ?></span>
           <span><span class="mk-pill <?= $pill[$s] ?>"><?= e($src[$s]) ?></span></span>
           <span class="mk-acts"><?php if ($r['domain']): ?><button type="button" class="mk-act" data-enrich title="<?= e(t('كمّل البيانات')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></button><a class="mk-act" href="https://<?= e($r['domain']) ?>" target="_blank" rel="noopener" title="<?= e(t('الموقع')) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a><?php endif; ?>

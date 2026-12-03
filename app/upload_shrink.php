@@ -28,7 +28,7 @@ function upload_shrink_all(): void
         if (!isset($f['tmp_name'])) continue;
         if (is_array($f['tmp_name'])) {
             array_walk_recursive($_FILES[$key]['tmp_name'], function ($tmp, $i) use ($key) {
-                // فقط مصفوفة بمستوى واحد (files[]) — الشائعة في المنصة
+                // فقط مصفوفة بمستوى واحد (files[]) - الشائعة في المنصة
                 if (is_string($tmp) && ($_FILES[$key]['error'][$i] ?? 1) === UPLOAD_ERR_OK && ($n = upload_shrink_file($tmp)) !== null) $_FILES[$key]['size'][$i] = $n;
             });
         } elseif (($f['error'] ?? 1) === UPLOAD_ERR_OK && ($n = upload_shrink_file((string)$f['tmp_name'])) !== null) $_FILES[$key]['size'] = $n;

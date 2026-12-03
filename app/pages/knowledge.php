@@ -239,7 +239,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'fields' => '',
         ][$type];
         // fields: المفتاح = اسم الخانة، والقيمة = وصف اللي المفروض يتكتب (مش نص فاضي، عشان الموديل مايرجّعش النموذج فاضي زي ما هو)
-        if ($type === 'fields') $shape = json_encode(array_map(function ($f) { return '<' . $f[0] . (($f[2] ?? '') !== '' ? ' — ' . mb_substr((string)$f[2], 0, 80) : '') . '>'; }, array_filter($schema[$sec]['fields'], function ($f) { return $f[1] !== 'media'; })), JSON_UNESCAPED_UNICODE) . ' (exactly these keys; replace every <...> with real content written for this company; use an empty string only for a hard fact that is truly unknown)';
+        if ($type === 'fields') $shape = json_encode(array_map(function ($f) { return '<' . $f[0] . (($f[2] ?? '') !== '' ? ' - ' . mb_substr((string)$f[2], 0, 80) : '') . '>'; }, array_filter($schema[$sec]['fields'], function ($f) { return $f[1] !== 'media'; })), JSON_UNESCAPED_UNICODE) . ' (exactly these keys; replace every <...> with real content written for this company; use an empty string only for a hard fact that is truly unknown)';
         $guide = [
             'contact' => 'Contact channels. Copy ONLY exact website, emails, phone/WhatsApp numbers, map links and social links found in the sources (account data included). Never invent or guess any of them; leave the field empty if unknown.',
             'hours' => 'Working hours per day. ONLY times written in the sources; never guess. Leave a day empty if unknown. Use one format: 10:00 - 22:00, or مغلق.',
@@ -251,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'pos_offers' => 'Per-offering positioning. One row per product/service from the SERVICES section and documents (use the exact offering name). For each: the specific target audience of THAT offering, their problem/need, the category it competes in with competitor types, its point of difference, and reasons to believe (only proof found in the sources; otherwise suggest proof to collect, marked as a suggestion). Different offerings usually have different audiences: do not copy the same audience to every row unless it is truly the same.',
             'frame_ref' => 'Positioning step 2 (frame of reference). category = the CATEGORY the customer puts this business in (one line); competitors = competitors or competitor types in that same category, one per line.',
             'pod' => 'Positioning step 3 (point of difference). State the 1-3 most important, customer-relevant differences versus competitors in the same category. Only differences the sources support; mark expert suggestions.',
-            'rtb' => 'Positioning step 4 (reasons to believe). List concrete proof that makes the point of difference credible: facts, numbers, certifications, experience, guarantees, reviews — ONLY those found in the sources; never invent numbers or testimonials. If proof is missing, suggest what proof to collect, marked as a suggestion.',
+            'rtb' => 'Positioning step 4 (reasons to believe). List concrete proof that makes the point of difference credible: facts, numbers, certifications, experience, guarantees, reviews - ONLY those found in the sources; never invent numbers or testimonials. If proof is missing, suggest what proof to collect, marked as a suggestion.',
             'focus' => 'Suggest what to promote now, based on the best-performing posts and the services.',
             'never_say' => 'Suggest things the AI must never say for this kind of business: unlisted prices, delivery promises, competitor talk, medical/legal claims, etc. 5-10 lines.',
             'anti_hype' => 'Choose suitable anti-hype rules and suggest banned hype words in the company language.',
@@ -268,7 +268,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cur = kb_get($wid)[$sec] ?? [];
         $update = ($_POST['mode'] ?? '') === 'update' && kb_filled($cur, $type); // rewrite/fill: من الأول
         if ($update) $guide .= ' UPDATE MODE: the CURRENT CONTENT below was written by the owner. Keep everything that is still correct (do not remove the owner\'s entries unless the sources clearly contradict them), add what is missing from the sources, fix contradictions, and improve clarity. Return the full updated section.';
-        $sys = "You fill one section of a company's knowledge base. You are four experts at once: a senior marketing strategist (positioning, audience, messaging), a professional brand consultant for this industry, a sales psychology expert (buyer motivations, pains and desires, objections and how to handle them, trust triggers, social proof, decision barriers — ethical persuasion only, no manipulation, fake scarcity or pressure), and an expert prompt engineer. Apply the sales-psychology lens wherever relevant: audience pains and desires, objections, the difference that matters to the buyer, the proof that builds trust, FAQ answers that remove doubts, and hand-off moments."
+        $sys = "You fill one section of a company's knowledge base. You are four experts at once: a senior marketing strategist (positioning, audience, messaging), a professional brand consultant for this industry, a sales psychology expert (buyer motivations, pains and desires, objections and how to handle them, trust triggers, social proof, decision barriers - ethical persuasion only, no manipulation, fake scarcity or pressure), and an expert prompt engineer. Apply the sales-psychology lens wherever relevant: audience pains and desires, objections, the difference that matters to the buyer, the proof that builds trust, FAQ answers that remove doubts, and hand-off moments."
             . " This text will be fed back to other AI models as context for replies, posts, ads and strategy, so write it the way an AI uses best: clear, specific, unambiguous and dense."
             . " STYLE: short labelled lines or bullets; one fact per line; concrete nouns and numbers over adjectives; consistent terms (same name for the same thing everywhere); no filler, no slogans, no hype, no repetition of other sections; state rules as direct instructions (\"Do X\" / \"Never Y\") where the section is about behaviour."
             . " Section: \"" . $schema[$sec]['label'] . "\". " . $guide
@@ -330,7 +330,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (count($parts) > $MAXP) { $grp = (int)ceil(count($parts) / $MAXP); $merged = []; for ($pi = 0; $pi < count($parts); $pi += $grp) $merged[] = implode("\n", array_slice($parts, $pi, $grp)); $parts = $merged; }
                 if (count($parts) > 1) {
                     $i = min($step, count($parts) - 1);
-                    [$dd, $r] = $askPart($sys . ' PART MODE: the documents are a long catalogue split into parts. Extract EVERY product, service, package and plan that appears in THIS PART only — do not skip any, do not add items from elsewhere. One row per item with its exact name as written; "details" under 20 words; "price" only if written next to the item in this part. If this part has no products, return {"rows":[]}.',
+                    [$dd, $r] = $askPart($sys . ' PART MODE: the documents are a long catalogue split into parts. Extract EVERY product, service, package and plan that appears in THIS PART only - do not skip any, do not add items from elsewhere. One row per item with its exact name as written; "details" under 20 words; "price" only if written next to the item in this part. If this part has no products, return {"rows":[]}.',
                         "DOCUMENT PART " . ($i + 1) . " of " . count($parts) . ":\n" . $parts[$i]);
                     $stepOut((array)($dd['rows'] ?? []), $i, count($parts), $r, $parts[$i]);
                 }
@@ -343,7 +343,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $total = (int)ceil(count($svc) / $per); $i = min($step, $total - 1); $chunk = array_slice($svc, $i * $per, $per);
                     $names = array_map(function ($x) { return trim((string)$x['name']); }, $chunk);
                     // سياق خفيف: ملخص الشركة + الخدمات دي بس (مش الكتالوج كله في كل طلب)
-                    $ctx = "SOURCES\n" . mb_substr(kb_compile($wid, implode(' ', $names), true), 0, 12000) . "\n\n## THESE OFFERINGS\n" . implode("\n", array_map(function ($x) { return '- ' . trim((string)$x['name']) . (trim((string)($x['price'] ?? '')) !== '' ? ' — ' . trim((string)$x['price']) : '') . (trim((string)($x['details'] ?? '')) !== '' ? ': ' . trim((string)$x['details']) : ''); }, $chunk));
+                    $ctx = "SOURCES\n" . mb_substr(kb_compile($wid, implode(' ', $names), true), 0, 12000) . "\n\n## THESE OFFERINGS\n" . implode("\n", array_map(function ($x) { return '- ' . trim((string)$x['name']) . (trim((string)($x['price'] ?? '')) !== '' ? ' - ' . trim((string)$x['price']) : '') . (trim((string)($x['details'] ?? '')) !== '' ? ': ' . trim((string)$x['details']) : ''); }, $chunk));
                     [$dd, $r] = $askPart($sys . ' ONLY these offerings, exactly one row each, using these exact names in "offer". Every field must be filled with specific content (mark expert suggestions): ' . json_encode($names, JSON_UNESCAPED_UNICODE) . '.', $ctx);
                     $stepOut((array)($dd['rows'] ?? []), $i, $total, $r, $ctx . "\n" . $user);
                 }
@@ -505,7 +505,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
           <label id="kb-drop" class="mt-4 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ink-300 bg-ink-50 px-4 py-8 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-50/40 transition">
             <span class="w-12 h-12 rounded-2xl bg-white border border-ink-200 text-brand-600 flex items-center justify-center"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg></span>
             <b class="text-sm text-ink-900"><?= e(t('اسحب الملفات هنا أو اضغط للاختيار')) ?></b>
-            <span class="text-xs text-ink-500">PDF · Word · Excel · PowerPoint · TXT · CSV · HTML · <?= e(t('صور')) ?> — <?= e(t('أي حجم، حتى 1 جيجا وأكثر — ويُقرأ النص الموجود على الصور')) ?></span>
+            <span class="text-xs text-ink-500">PDF · Word · Excel · PowerPoint · TXT · CSV · HTML · <?= e(t('صور')) ?> - <?= e(t('أي حجم، حتى 1 جيجا وأكثر - ويُقرأ النص الموجود على الصور')) ?></span>
             <input type="file" id="kb-file" class="hidden" multiple accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.html,.htm,.png,.jpg,.jpeg,.webp">
           </label>
           <?php endif; ?>

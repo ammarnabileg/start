@@ -224,7 +224,7 @@ Ahmed Ali,<?= e(cx_phone(false)) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replac
             <td class="p-3 text-xs"><span dir="ltr"><?= e($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? '') ?></span> <?php if (!empty($c['platform'])): ?><span class="text-ink-500"><?= e(platform_label((string)$c['platform'])) ?></span><?php endif; ?></td>
             <td class="p-3"><?= $tagLinks($c['tags'] ?? []) ?></td>
             <td class="p-3"><?php if (!empty($c['isBlocked'])): ?><span class="badge badge-red"><?= e(t('محظور')) ?></span><?php elseif (!empty($c['isSubscribed'])): ?><span class="badge badge-green"><?= e(t('مشترك')) ?></span><?php else: ?><span class="badge"><?= e(t('غير مشترك')) ?></span><?php endif; ?></td>
-            <td class="p-3 text-xs text-ink-500 whitespace-nowrap"><?= $last ? e(fmt_date($last, 'd/m h:i A')) : '—' ?></td>
+            <td class="p-3 text-xs text-ink-500 whitespace-nowrap"><?= $last ? e(fmt_date($last, 'd/m h:i A')) : '-' ?></td>
             <td class="p-3 text-end whitespace-nowrap">
               <a class="link text-xs" href="<?= e(url('contacts', array_filter(['edit' => $c['id'], 'q' => $q, 'tag' => $tag, 'sub' => $sub, 'skip' => $skip ?: null]))) ?>"><?= e(t('تعديل')) ?></a>
               <?php if (can('whatsapp.manage')): ?>

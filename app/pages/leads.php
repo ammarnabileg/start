@@ -183,7 +183,7 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
         <div>
           <label class="label"><?= e(t('الحساب')) ?></label>
           <select name="c" class="input" onchange="this.form.submit()">
-            <?php foreach ($conns as $c): ?><option value="<?= e($c['_id']) ?>" <?= $c['_id'] === $current['_id'] ? 'selected' : '' ?>><?= e(($c['displayName'] ?? '') . ' — ' . ads_platform_label($c['platform'] ?? '')) ?></option><?php endforeach; ?>
+            <?php foreach ($conns as $c): ?><option value="<?= e($c['_id']) ?>" <?= $c['_id'] === $current['_id'] ? 'selected' : '' ?>><?= e(($c['displayName'] ?? '') . ' - ' . ads_platform_label($c['platform'] ?? '')) ?></option><?php endforeach; ?>
           </select>
         </div>
         <?php if ($adAccounts): ?>
@@ -237,12 +237,12 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
             <tr class="ld-arow cursor-pointer hover:bg-ink-50" data-camp="<?= e($cid) ?>">
               <td class="p-3"><?php if ($cid === ''): ?><span class="text-ink-500"><?= e(t('من غير حملة (مجاني)')) ?></span><?php else: ?><b class="text-ink-900"><?= e($c['name'] ?? $cid) ?></b><?php if ($c): ?> <a href="<?= e($campUrl($cid)) ?>" class="link text-xs"><?= e(t('التفاصيل')) ?></a><?php endif; ?><?php endif; ?></td>
               <td class="p-3 text-end tabular-nums font-semibold"><?= (int)$a['leads'] ?></td>
-              <td class="p-3 text-end tabular-nums" dir="ltr" style="text-align:end"><?= $c ? e(ads_money($sp, $cur)) : '—' ?></td>
-              <td class="p-3 text-end tabular-nums font-semibold" dir="ltr" style="text-align:end"><?= $c && $sp > 0 ? e(ads_money($sp / $a['leads'], $cur)) : '—' ?></td>
+              <td class="p-3 text-end tabular-nums" dir="ltr" style="text-align:end"><?= $c ? e(ads_money($sp, $cur)) : '-' ?></td>
+              <td class="p-3 text-end tabular-nums font-semibold" dir="ltr" style="text-align:end"><?= $c && $sp > 0 ? e(ads_money($sp / $a['leads'], $cur)) : '-' ?></td>
               <td class="p-3 text-end tabular-nums"><?= (int)($a['qual'] ?? 0) ?></td>
               <td class="p-3 text-end tabular-nums"><?= (int)($a['won'] ?? 0) ?><?php if (!empty($a['won'])): ?> <span class="text-xs text-ink-500">(<?= round($a['won'] / $a['leads'] * 100) ?>%)</span><?php endif; ?></td>
-              <td class="p-3 text-end tabular-nums" dir="ltr" style="text-align:end"><?= !empty($a['value']) ? e(ads_money($a['value'], $cur ?: null)) : '—' ?></td>
-              <td class="p-3 text-end tabular-nums"><?php if ($roas !== null): ?><span class="rounded px-1.5 py-0.5 font-semibold <?= $roas >= 1 ? 'bg-lime-100 text-lime-800' : 'bg-red-50 text-red-700' ?>" dir="ltr"><?= e(number_format($roas, 1)) ?>×</span><?php else: ?>—<?php endif; ?></td>
+              <td class="p-3 text-end tabular-nums" dir="ltr" style="text-align:end"><?= !empty($a['value']) ? e(ads_money($a['value'], $cur ?: null)) : '-' ?></td>
+              <td class="p-3 text-end tabular-nums"><?php if ($roas !== null): ?><span class="rounded px-1.5 py-0.5 font-semibold <?= $roas >= 1 ? 'bg-lime-100 text-lime-800' : 'bg-red-50 text-red-700' ?>" dir="ltr"><?= e(number_format($roas, 1)) ?>×</span><?php else: ?>-<?php endif; ?></td>
             </tr>
           <?php endforeach; ?>
           </tbody>

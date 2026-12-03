@@ -100,7 +100,7 @@ render(t('حسابي'), 'account', function () use ($me, $recent, $wsCount) {
     </div>
     <script>
     (function () {
-      var T = <?= json_encode(['weak' => t('ضعيفة — زوّد الطول وحط أرقام ورموز'), 'ok' => t('مقبولة'), 'good' => t('كويسة'), 'great' => t('قوية جدًا'), 'match' => t('✓ زي بعض'), 'nomatch' => t('مش زي بعض')], JSON_UNESCAPED_UNICODE) ?>;
+      var T = <?= json_encode(['weak' => t('ضعيفة - زوّد الطول وحط أرقام ورموز'), 'ok' => t('مقبولة'), 'good' => t('كويسة'), 'great' => t('قوية جدًا'), 'match' => t('✓ زي بعض'), 'nomatch' => t('مش زي بعض')], JSON_UNESCAPED_UNICODE) ?>;
       var nm = document.getElementById('ac-name'); nm.addEventListener('input', function () { document.getElementById('ac-av').textContent = (nm.value.trim()[0] || '?').toUpperCase(); });
       document.querySelectorAll('.ac-eye').forEach(function (b) { b.onclick = function () { var i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; }; });
       var n = document.getElementById('ac-new'), n2 = document.getElementById('ac-new2'), bars = document.querySelectorAll('#ac-meter span'), tip = document.getElementById('ac-tip'), mt = document.getElementById('ac-match'), go = document.getElementById('ac-go');

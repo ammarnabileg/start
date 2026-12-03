@@ -38,7 +38,7 @@ if ($fx && $month === $thisMonth) { $hasApi = true; $act = ['values' => $fx['val
 elseif ($hasApi && $month <= $thisMonth && $goals) {
     $act = rp_month_actuals($wid, $month);
 }
-// الشهر اللي قبله: أهدافه ونتيجته — للاقتراحات في الفورم
+// الشهر اللي قبله: أهدافه ونتيجته - للاقتراحات في الفورم
 $prevMonth = date('Y-m', strtotime($month . '-01 -1 month'));
 $prevGoals = rp_goals($wid, $prevMonth);
 
@@ -70,7 +70,7 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
     $elapsed = $daysIn ? $day / $daysIn : 0;
     $prevM = date('Y-m', strtotime($month . '-01 -1 month'));
     $nextM = date('Y-m', strtotime($month . '-01 +1 month'));
-    $fmtVal = function ($k, $v) { return $v === null ? '—' : ($k === 'response' ? t('%s دقيقة', an_num($v)) : an_num($v)); };
+    $fmtVal = function ($k, $v) { return $v === null ? '-' : ($k === 'response' ? t('%s دقيقة', an_num($v)) : an_num($v)); };
     ?>
     <div class="flex flex-wrap items-center gap-2 mb-5">
       <a class="btn-ghost" href="<?= e(url('goals', ['m' => $prevM])) ?>" aria-label="<?= e(t('الشهر اللي قبله')) ?>"><?= is_rtl() ? '→' : '←' ?></a>
@@ -170,7 +170,7 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
             <?php endif; ?>
             <?php foreach ($metrics as $k => $mt): $pg = $prevGoals[$k] ?? null; $nf = function ($v) { return rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.'); }; ?>
               <label class="block"><span class="label"><?= e($mt['label']) ?></span>
-                <input type="number" min="0" step="any" name="target[<?= e($k) ?>]" class="input gl-in" dir="ltr" data-prev="<?= $pg ? e($nf($pg['target'])) : '' ?>" data-lower="<?= $mt['lower'] ? 1 : 0 ?>" value="<?= isset($goals[$k]) ? e($nf($goals[$k]['target'])) : '' ?>" placeholder="—">
+                <input type="number" min="0" step="any" name="target[<?= e($k) ?>]" class="input gl-in" dir="ltr" data-prev="<?= $pg ? e($nf($pg['target'])) : '' ?>" data-lower="<?= $mt['lower'] ? 1 : 0 ?>" value="<?= isset($goals[$k]) ? e($nf($goals[$k]['target'])) : '' ?>" placeholder="-">
                 <?php if ($pg): ?><span class="text-[11px] text-ink-500"><?= e(t('الشهر اللي فات: الهدف %s', $fmtVal($k, (float)$pg['target']))) ?><?= $pg['achieved'] !== null ? ' · ' . e(t('اللي اتعمل %s', $fmtVal($k, (float)$pg['achieved']))) : '' ?></span><?php endif; ?></label>
             <?php endforeach; ?>
             <p class="text-xs text-ink-500"><?= e(t('سيب الخانة فاضية لو مش عايز هدف للمقياس ده.')) ?></p>

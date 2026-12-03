@@ -125,7 +125,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
           <label class="block"><span class="label"><?= e(t('الإيميل')) ?></span><input name="email" type="email" required class="input" dir="ltr"></label>
           <label class="block"><span class="label"><?= e(t('كلمة السر (8 حروف على الأقل)')) ?></span><input name="password" type="password" minlength="8" required class="input" dir="ltr"></label>
           <label class="block"><span class="label"><?= e(t('ضيفه على شركة (اختياري)')) ?></span>
-            <select name="workspace" class="input"><option value="0">—</option><?php foreach ($workspaces as $w): ?><option value="<?= (int)$w['id'] ?>"><?= e($w['name']) ?></option><?php endforeach; ?></select></label>
+            <select name="workspace" class="input"><option value="0">-</option><?php foreach ($workspaces as $w): ?><option value="<?= (int)$w['id'] ?>"><?= e($w['name']) ?></option><?php endforeach; ?></select></label>
           <select name="ws_role" class="input"><option value="editor"><?= e(t('محرر')) ?></option><option value="owner"><?= e(t('صاحب الشركة')) ?></option></select>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="admin" value="1"> <?= e(t('مدير نظام')) ?></label>
           <button class="btn-primary w-full"><?= e(t('إنشاء')) ?></button>
@@ -157,7 +157,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
                 </div>
               </div>
             </td>
-            <td class="px-3 py-3 text-ink-700 text-xs max-w-xs"><?= e($u['ws'] ?: '—') ?></td>
+            <td class="px-3 py-3 text-ink-700 text-xs max-w-xs"><?= e($u['ws'] ?: '-') ?></td>
             <td class="px-3 py-3 text-ink-500 text-xs"><?= e($u['last_login_at'] ? substr((string)$u['last_login_at'], 0, 16) : t('ولا مرة')) ?></td>
             <td class="px-3 py-3"><span class="badge <?= $susp ? 'bg-red-50 text-red-600' : 'badge-green' ?>"><?= e($susp ? t('موقوف') : t('شغال')) ?></span></td>
             <td class="px-5 py-3">

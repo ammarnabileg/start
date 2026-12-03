@@ -153,7 +153,7 @@ function media_public_url(Zernio $z, int $wid, int $id, string $ctx = '', string
     return $u;
 }
 
-/** حذف مؤقت (للسلة) — بيترجع بـ media_restore، وبيتمسح نهائي بعد 30 يوم */
+/** حذف مؤقت (للسلة) - بيترجع بـ media_restore، وبيتمسح نهائي بعد 30 يوم */
 function media_trash(int $wid, array $ids): void { foreach ($ids as $id) db()->prepare('UPDATE media_files SET deleted_at = NOW() WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$wid, (int)$id]); }
 function media_restore(int $wid, array $ids): void { foreach ($ids as $id) db()->prepare('UPDATE media_files SET deleted_at = NULL WHERE workspace_id = ? AND id = ?')->execute([$wid, (int)$id]); }
 function media_purge_old(int $wid): void
@@ -193,7 +193,7 @@ function media_is_file(?array $f): bool
     return $f && ($f['error'] ?? 1) === UPLOAD_ERR_OK && (!empty($f['lib']) ? is_file($f['tmp_name']) : is_uploaded_file((string)$f['tmp_name']));
 }
 
-/** نسخة من أي صورة/فيديو اترفع من أي صفحة في المكتبة (فولدر باسم الصفحة) — من غير ما يوقف لو فشل */
+/** نسخة من أي صورة/فيديو اترفع من أي صفحة في المكتبة (فولدر باسم الصفحة) - من غير ما يوقف لو فشل */
 function media_capture(string $path, string $name, string $folder): void
 {
     try {
@@ -270,7 +270,7 @@ function media_ai_tag(int $wid, int $id, bool $rename): array
 
 
 /**
- * قائمة مكان واحد في المكتبة (بالصفحات، الترتيب والفلترة على السيرفر) — للسرعة مع آلاف الملفات.
+ * قائمة مكان واحد في المكتبة (بالصفحات، الترتيب والفلترة على السيرفر) - للسرعة مع آلاف الملفات.
  * loc: all (جذر المكتبة، أو كل الملفات لو فيه بحث) | folder | recent | star | image | video | doc | trash
  */
 function media_query(int $wid, string $loc, string $folder, string $q, string $sort, int $dir, int $offset, int $limit): array

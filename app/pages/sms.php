@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($z || $gate)) {
         } elseif ($text === '' || mb_strlen($text) > 1530) {
             flash('error', t('اكتب نص الرسالة (أقصى حد 1530 حرف).'));
         } elseif ($from === 'mine') {
-            // من الخط بتاعك عن طريق موبايل أندرويد — مش بيتحسب على الاشتراك
+            // من الخط بتاعك عن طريق موبايل أندرويد - مش بيتحسب على الاشتراك
             if (!$gate) throw new ZernioException(t('اربط رقمك الأول من تبويب "رقمي".'));
             $st = db()->prepare("SELECT COUNT(*) FROM sms_gate_messages WHERE workspace_id = ? AND direction = 'out' AND created_at > DATE_SUB(NOW(), INTERVAL 1 MINUTE)");
             $st->execute([(int)ws('id')]);

@@ -62,7 +62,7 @@
       var pv = document.createElement('div'); pv.className = 'cs-fpv'; ff.new_label.closest('div').after(pv);
       function prev() { var k = sel.value, l = ff.new_label.value.trim(); nbox.style.display = k === 'select' ? '' : 'none'; pv.style.display = l ? '' : 'none';
         var ops = no.value.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean);
-        pv.innerHTML = '<small>' + esc(T.fPrev) + '</small><label><span>' + esc(l) + '</span>' + (k === 'select' ? '<select class="input !mt-0 !py-1 text-sm">' + (ops.length ? ops : ['—']).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>' : '<input class="input !mt-0 !py-1 text-sm" placeholder="' + esc(TY[k][2]) + '"' + (k === 'number' ? ' type="number"' : '') + '>') + '</label>'; }
+        pv.innerHTML = '<small>' + esc(T.fPrev) + '</small><label><span>' + esc(l) + '</span>' + (k === 'select' ? '<select class="input !mt-0 !py-1 text-sm">' + (ops.length ? ops : ['-']).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>' : '<input class="input !mt-0 !py-1 text-sm" placeholder="' + esc(TY[k][2]) + '"' + (k === 'number' ? ' type="number"' : '') + '>') + '</label>'; }
       seg.addEventListener('click', function (e) { var b = e.target.closest('[data-ty]'); if (!b) return; sel.value = b.dataset.ty; $$('[data-ty]', seg).forEach(function (x) { x.classList.toggle('on', x === b); }); prev(); });
       ff.addEventListener('input', prev); prev(); } }
 

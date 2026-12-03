@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && $loc) {
             try { gmb_update_location($z, $o['account'], $o['location'], $body); log_activity($logKey, $o['location']); $ok++; }
             catch (ZernioException $ex) { $fail[] = $o['label'] . ': ' . $ex->getMessage(); }
         }
-        flash('success', $ok > 1 ? t('%s — اتحفظ على %s فروع.', $okMsg, $ok) : $okMsg);
+        flash('success', $ok > 1 ? t('%s - اتحفظ على %s فروع.', $okMsg, $ok) : $okMsg);
         if ($fail) flash('error', t('ما اتحفظش على الفروع دي:') . ' ' . implode(' · ', $fail));
     };
     try {
@@ -361,7 +361,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
             <span class="text-xs text-ink-500 w-full"><?= e(t('التصنيفات')) ?></span>
             <?php if (!empty($cats['primaryCategory'])): ?><span class="rounded-full bg-brand-600 text-white text-xs px-2.5 py-0.5"><?= e($cats['primaryCategory']['displayName'] ?? $cats['primaryCategory']['name'] ?? '') ?></span><?php endif; ?>
             <?php foreach ($cats['additionalCategories'] ?? [] as $c): ?><span class="rounded-full bg-white border border-ink-200 text-xs px-2.5 py-0.5"><?= e($c['displayName'] ?? $c['name'] ?? '') ?></span><?php endforeach; ?>
-            <?php if (!$cats): ?><span class="text-ink-500">—</span><?php endif; ?>
+            <?php if (!$cats): ?><span class="text-ink-500">-</span><?php endif; ?>
           </div>
           <p class="text-[11px] text-ink-500 w-full"><?= e(t('الاسم والتصنيفات بيتعدلوا من Google Business Profile لأنهم محتاجين مراجعة جوجل.')) ?></p>
         </div>
@@ -383,7 +383,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
               </label>
               <span class="gl-times flex items-center gap-1.5">
                 <input type="time" name="from[<?= $day ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e($p ? gmb_time($p['openTime'] ?? '') : '09:00') ?>">
-                <span class="text-ink-400">–</span>
+                <span class="text-ink-400">-</span>
                 <input type="time" name="to[<?= $day ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e($p ? (gmb_time($p['closeTime'] ?? '') === '24:00' ? '00:00' : gmb_time($p['closeTime'] ?? '')) : '17:00') ?>">
               </span>
               <span class="gl-tag text-xs text-ink-500"></span>
@@ -401,7 +401,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       $sp[] = [];
       ?>
       <form method="post" class="card p-6" data-gl="special">
-        <?php $head('special', t('مواعيد خاصة (أجازات ومناسبات)'), t('الأيام اللي مواعيدها مختلفة عن العادي — جوجل بيعرضها للناس بدل المواعيد العادية')); ?>
+        <?php $head('special', t('مواعيد خاصة (أجازات ومناسبات)'), t('الأيام اللي مواعيدها مختلفة عن العادي - جوجل بيعرضها للناس بدل المواعيد العادية')); ?>
         <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="special">
         <div class="space-y-2" id="gl-sp">
           <?php foreach ($sp as $i => $p): ?>
@@ -409,7 +409,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
               <input type="date" name="sp_date[<?= $i ?>]" class="input !mt-0 !w-40 !py-1.5" value="<?= e(gmb_date_str($p['startDate'] ?? null)) ?>"><?php $sd0 = gmb_date_str($p['startDate'] ?? null); $ed0 = gmb_date_str($p['endDate'] ?? null); if ($ed0 !== '' && $ed0 !== $sd0 && empty($p['closeTime']['hours'])) : ?><input type="hidden" name="sp_end[<?= $i ?>]" value="<?= e($ed0) ?>"><span class="text-[11px] text-ink-500"><?= e(t('حتى %s', $ed0)) ?></span><?php endif; ?>
               <label class="cursor-pointer"><input type="checkbox" name="sp_closed[<?= $i ?>]" value="1" class="peer sr-only" <?= !empty($p['closed']) ? 'checked' : '' ?>><span class="inline-block rounded-full border border-ink-200 px-3 py-1 text-xs peer-checked:bg-red-600 peer-checked:border-red-600 peer-checked:text-white transition"><?= e(t('مقفول')) ?></span></label>
               <input type="time" name="sp_from[<?= $i ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e(isset($p['openTime']) ? gmb_time($p['openTime']) : '') ?>">
-              <span class="text-ink-400">–</span>
+              <span class="text-ink-400">-</span>
               <input type="time" name="sp_to[<?= $i ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e(isset($p['closeTime']) ? gmb_time($p['closeTime']) : '') ?>">
               <button type="button" class="gl-sp-del ms-auto w-8 h-8 rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" title="<?= e(t('شيل')) ?>">✕</button>
             </div>
@@ -422,7 +422,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
 
       <?php /* ---------- الخصائص ---------- */ ?>
       <form method="post" class="card p-6" data-gl="attributes">
-        <?php $head('attributes', t('خصائص النشاط'), t('دوس على الخاصية عشان تفعّلها — بتظهر للناس كعلامات على ملفك')); ?>
+        <?php $head('attributes', t('خصائص النشاط'), t('دوس على الخاصية عشان تفعّلها - بتظهر للناس كعلامات على ملفك')); ?>
         <?php $err('attrs'); $err('meta'); ?>
         <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="attributes">
         <?php
@@ -556,10 +556,10 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       'score' => t('اكتمال الملف'), 'scoreHint' => t('الملفات الكاملة بتظهر أكتر في بحث جوجل والخرايط.'), 'left' => t('فاضل %s خطوات'), 'allDone' => t('الملف كامل 👌'),
       'c_phone' => t('رقم تليفون'), 'c_site' => t('موقع إلكتروني'), 'c_desc' => t('وصف 250 حرف على الأقل'), 'c_hours' => t('مواعيد العمل'), 'c_special' => t('مواعيد الأجازات الجاية'), 'c_attrs' => t('3 خصائص على الأقل'), 'c_services' => t('الخدمات'), 'c_actions' => t('رابط حجز أو طلب'), 'c_menu' => t('المنيو'), 'c_verif' => t('التحقق'),
       'openNow' => t('مفتوح دلوقتي'), 'closedNow' => t('مقفول دلوقتي'), 'closesAt' => t('بيقفل %s'), 'opensAt' => t('بيفتح %s'), 'closed' => t('مقفول'), 'h24' => t('24 ساعة'), 'overnight' => t('لحد تاني يوم'),
-      'p_95' => t('9ص–5م أيام الشغل'), 'p_all' => t('كل يوم 12ظ–12ص'), 'p_247' => t('24/7'), 'p_fri' => t('الجمعة أجازة'), 'weekHours' => t('%s ساعة في الأسبوع'),
-      'addRow' => t('+ يوم كمان'), 'past' => t('التاريخ ده عدّى'), 'dup' => t('التاريخ متكرر'), 'chars' => t('%s / 750 حرف'), 'descShort' => t('الوصف قصير — جوجل بيفضّل 250 حرف أو أكتر'), 'descPhone' => t('جوجل بيرفض الوصف اللي فيه أرقام تليفون أو روابط'),
+      'p_95' => t('9ص-5م أيام الشغل'), 'p_all' => t('كل يوم 12ظ-12ص'), 'p_247' => t('24/7'), 'p_fri' => t('الجمعة أجازة'), 'weekHours' => t('%s ساعة في الأسبوع'),
+      'addRow' => t('+ يوم كمان'), 'past' => t('التاريخ ده عدّى'), 'dup' => t('التاريخ متكرر'), 'chars' => t('%s / 750 حرف'), 'descShort' => t('الوصف قصير - جوجل بيفضّل 250 حرف أو أكتر'), 'descPhone' => t('جوجل بيرفض الوصف اللي فيه أرقام تليفون أو روابط'),
       'attrSearch' => t('دوّر في الخصائص...'), 'attrOn' => t('%s من %s مفعّلة'), 'onlyOn' => t('المفعّل بس'),
-      'preview' => t('معاينة الظهور على جوجل'), 'previewNote' => t('تقريبية — شكل جوجل الحقيقي ممكن يختلف.'), 'call' => t('اتصال'), 'site' => t('الموقع'), 'dir' => t('الاتجاهات'),
+      'preview' => t('معاينة الظهور على جوجل'), 'previewNote' => t('تقريبية - شكل جوجل الحقيقي ممكن يختلف.'), 'call' => t('اتصال'), 'site' => t('الموقع'), 'dir' => t('الاتجاهات'),
       'badPrice' => t('السعر لازم يكون رقم'), 'addItem' => t('+ ضيف سطر'), 'del' => t('شيل'), 'items' => t('%s عنصر'),
       'dirtyN' => t('تعديلات مش محفوظة في %s'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'copied' => t('اتنسخ'), 'saveN' => t('حفظ على %s فروع'), 'confirmN' => t('هتستبدل المواعيد في %s فروع تانية غير الفرع ده:'), 'confirmEnd' => t('متأكد؟'),
       'hol' => ws_country() !== 'EG' ? [] : [['12-31', t('ليلة رأس السنة')], ['01-01', t('رأس السنة')], ['01-07', t('عيد الميلاد (شرقي)')], ['04-25', t('تحرير سينا')], ['05-01', t('عيد العمال')], ['07-23', t('ثورة يوليو')], ['10-06', t('6 أكتوبر')]],

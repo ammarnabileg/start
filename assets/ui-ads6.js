@@ -1,5 +1,5 @@
 /* صفحة الحملات: مفتاح تشغيل/إيقاف وتعديل الميزانية من الصف نفسه (من غير تحميل، وبتأكيد قبل الصرف)،
-   توزيع الإنفاق بالضغط عليه يوصلك للحملة، ومقارنة 2–4 حملات جنب بعض */
+   توزيع الإنفاق بالضغط عليه يوصلك للحملة، ومقارنة 2-4 حملات جنب بعض */
 (function () {
   var X = window.ADX6; if (!X) return; var T = X.T, rows = [].slice.call(document.querySelectorAll('tr.ads-row')); if (!rows.length) return;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -12,7 +12,7 @@
   function on(s) { return s === 'active' || s === 'pending_review'; }
   function post(r, d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); fd.append('platform', r.dataset.pf); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); });
     return fetch(X.api + '&id=' + encodeURIComponent(r.dataset.id) + '&pf=' + encodeURIComponent(r.dataset.pf) + '&r=' + encodeURIComponent(X.range), { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (x) { return x.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); }); }
-  function bText(r) { var b = J(r, 'b'); return b ? money(b[0], r.dataset.cur) + (b[1] === 'lifetime' ? ' ' + T.lifetime : T.perDay) : '—'; }
+  function bText(r) { var b = J(r, 'b'); return b ? money(b[0], r.dataset.cur) + (b[1] === 'lifetime' ? ' ' + T.lifetime : T.perDay) : '-'; }
   var SC = { active: '#16a34a', paused: '#d97706', pending_review: '#2563eb', rejected: '#dc2626' };
 
   /* ---------- الصف: مفتاح + ميزانية + قايمة ---------- */
@@ -78,7 +78,7 @@
       '<div class="acp-seg !p-0.5 ms-auto">' + tabs.map(function (x) { return '<button type="button" data-sm="' + x[0] + '" class="' + (x[0] === metric ? 'on' : '') + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>' +
       (list.length ? '<div class="adx-bar">' + top.map(function (x, i) { return '<button type="button" data-go="' + esc(x[0].dataset.id) + '" style="--w:' + (x[1] / tot * 100) + '%;--c:' + COL[i] + '" title="' + esc(x[0].dataset.name + ' · ' + fv(x[1])) + '"></button>'; }).join('') + (rest ? '<span style="--w:' + (rest / tot * 100) + '%;--c:#cbd5e1"></span>' : '') + '</div>' +
       '<div class="adx-leg">' + top.map(function (x, i) { return '<button type="button" data-go="' + esc(x[0].dataset.id) + '"><i style="background:' + COL[i] + '"></i><span class="truncate" dir="auto">' + esc(x[0].dataset.name) + '</span><b>' + Math.round(x[1] / tot * 100) + '%</b></button>'; }).join('') + (rest ? '<span class="text-ink-400"><i style="background:#cbd5e1"></i>' + esc(T.others) + ' <b>' + Math.round(rest / tot * 100) + '%</b></span>' : '') + '</div>'
-        : '<p class="text-xs text-ink-400">—</p>') + '<p class="mt-2 text-[11px] text-ink-400">' + esc(T.shareHint) + (oneCur ? '' : ' · ' + esc(T.mixed)) + '</p>';
+        : '<p class="text-xs text-ink-400">-</p>') + '<p class="mt-2 text-[11px] text-ink-400">' + esc(T.shareHint) + (oneCur ? '' : ' · ' + esc(T.mixed)) + '</p>';
     requestAnimationFrame(function () { requestAnimationFrame(function () { sec.classList.add('go'); }); }); }
   if (host && rows.length > 1) { share();
     sec.addEventListener('click', function (e) { var t = e.target.closest('[data-sm]'); if (t) { metric = +t.dataset.sm; return share(); } var b = e.target.closest('[data-go]'); if (!b) return; var r = rows.filter(function (x) { return x.dataset.id === b.dataset.go; })[0]; if (!r) return;

@@ -201,7 +201,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
       <div class="overflow-x-auto"><table class="w-full text-sm min-w-[560px]"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th class="text-start py-1.5"><?= e(t('المنشور')) ?></th><th><?= e(t('ضغطات')) ?></th><th><?= e(t('عملاء')) ?></th><th><?= e(t('بقوا عملاء')) ?></th><th><?= e(t('تحويل')) ?></th></tr></thead><tbody>
       <?php foreach ($links as $lk): ?><tr class="border-b border-ink-50"><td class="py-2 max-w-[320px]"><div class="truncate text-ink-800" dir="auto"><?= e($lk['label'] ?: $lk['url']) ?></div><div class="text-[11px] text-ink-400 truncate" dir="ltr"><?= e($lk['url']) ?></div></td>
         <td class="text-center font-semibold"><?= (int)$lk['clicks'] ?></td><td class="text-center"><?= (int)$lk['leads'] ?></td><td class="text-center text-lime-700 font-semibold"><?= (int)$lk['won'] ?></td>
-        <td class="text-center text-xs"><?= $lk['clicks'] ? round($lk['leads'] / $lk['clicks'] * 100) . '%' : '—' ?></td></tr><?php endforeach; ?>
+        <td class="text-center text-xs"><?= $lk['clicks'] ? round($lk['leads'] / $lk['clicks'] * 100) . '%' : '-' ?></td></tr><?php endforeach; ?>
       </tbody></table></div></div>
     <?php endif; ?>
 
@@ -220,9 +220,9 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
       <div class="overflow-x-auto"><table class="w-full text-sm min-w-[720px]"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th class="text-start py-1.5"><?= e(t('الحملة')) ?></th><th><?= e(t('الصرف')) ?></th><th><?= e(t('عملاء')) ?></th><th><?= e(t('تكلفة العميل')) ?></th><th><?= e(t('بقوا عملاء')) ?></th><th><?= e(t('تكلفة البيعة')) ?></th><th><?= e(t('المبيعات')) ?></th><th><?= e(t('العائد')) ?></th></tr></thead><tbody>
       <?php foreach ($camp['rows'] as $c): ?><tr class="border-b border-ink-50"><td class="py-2 max-w-[260px]"><span class="inline-flex items-center gap-1.5 min-w-0"><?= platform_icon($c['pf'], 'w-4 h-4') ?><span class="truncate" dir="auto"><?= e($c['name']) ?></span></span></td>
         <td class="text-center tabular-nums"><?= e(number_format($c['spend'], 2)) ?> <span class="text-[10px] text-ink-400"><?= e($c['cur']) ?></span></td><td class="text-center"><?= $c['leads'] ?></td>
-        <td class="text-center tabular-nums"><?= $c['cpl'] !== null ? e(number_format($c['cpl'], 2)) : '—' ?></td><td class="text-center text-lime-700 font-semibold"><?= $c['won'] ?></td>
-        <td class="text-center tabular-nums"><?= $c['cpw'] !== null ? e(number_format($c['cpw'], 2)) : '—' ?></td><td class="text-center tabular-nums"><?= e(number_format($c['value'])) ?></td>
-        <td class="text-center font-bold <?= $c['roi'] === null ? 'text-ink-400' : ($c['roi'] >= 0 ? 'text-lime-700' : 'text-red-600') ?>"><?= $c['roi'] === null ? '—' : (($c['roi'] > 0 ? '+' : '') . round($c['roi']) . '%') ?></td></tr><?php endforeach; ?>
+        <td class="text-center tabular-nums"><?= $c['cpl'] !== null ? e(number_format($c['cpl'], 2)) : '-' ?></td><td class="text-center text-lime-700 font-semibold"><?= $c['won'] ?></td>
+        <td class="text-center tabular-nums"><?= $c['cpw'] !== null ? e(number_format($c['cpw'], 2)) : '-' ?></td><td class="text-center tabular-nums"><?= e(number_format($c['value'])) ?></td>
+        <td class="text-center font-bold <?= $c['roi'] === null ? 'text-ink-400' : ($c['roi'] >= 0 ? 'text-lime-700' : 'text-red-600') ?>"><?= $c['roi'] === null ? '-' : (($c['roi'] > 0 ? '+' : '') . round($c['roi']) . '%') ?></td></tr><?php endforeach; ?>
       </tbody></table></div>
       <p class="text-[11px] text-ink-400 mt-2"><?= e(t('العملاء بيتربطوا بالحملة لما يتسحبوا من فورمز الإعلانات (زرار "اسحب من الإعلانات" في أدوات العملاء). المبيعات من قيمة الصفقة للي بقوا عملاء.')) ?></p></section>
     <?php endif; ?>

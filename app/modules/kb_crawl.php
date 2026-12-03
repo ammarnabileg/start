@@ -52,7 +52,7 @@ function kbc_enqueue(array $c, array $urls): int
     if ($n) db()->prepare('UPDATE kb_crawls SET found = found + ? WHERE id = ?')->execute([$n, (int)$c['id']]);
     return $n;
 }
-/** sitemap.xml (وفهارس الـ sitemap) — حتى 10,000 رابط */
+/** sitemap.xml (وفهارس الـ sitemap) - حتى 10,000 رابط */
 function kbc_sitemaps(string $root, array $sm): array
 {
     $out = []; $queue = $sm ?: [rtrim($root, '/') . '/sitemap.xml', rtrim($root, '/') . '/sitemap_index.xml']; $seen = [];
@@ -207,7 +207,7 @@ function kbc_to_kb(array $c): int
         if (!$rows) break;
         foreach ($rows as $r) {
             $last = (int)$r['id']; $txt = $r['txt'] !== null ? trim((string)@gzuncompress((string)$r['txt'])) : ''; if ($txt === '') continue;
-            $head = trim((string)$r['title']) !== '' ? $r['title'] . ' — ' . $r['url'] : $r['url'];
+            $head = trim((string)$r['title']) !== '' ? $r['title'] . ' - ' . $r['url'] : $r['url'];
             foreach (kb_chunks($txt, 1500) as $ch) { $ins->execute([$wid, $fid, ++$seq, '[' . $head . "]\n" . $ch]); }
             $chars += mb_strlen($txt);
             if (mb_strlen($preview) < 200000) $preview .= ($preview !== '' ? "\n\n" : '') . '[' . $head . "]\n" . mb_substr($txt, 0, 4000);

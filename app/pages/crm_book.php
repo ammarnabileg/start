@@ -1,6 +1,6 @@
 <?php
 /**
- * حجز مواعيد (عام): index.php?p=crm_book&w=ID&t=TOKEN — زي Calendly ببلاش.
+ * حجز مواعيد (عام): index.php?p=crm_book&w=ID&t=TOKEN - زي Calendly ببلاش.
  * العميل بيختار ميعاد فاضي من المواعيد اللي حددتها، وبيدخل الـ Leads ومعاه اجتماع متسجل ومتابعة في ميعاده.
  */
 $wid = (int)($_GET['w'] ?? 0);

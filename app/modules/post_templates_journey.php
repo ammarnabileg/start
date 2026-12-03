@@ -1,15 +1,15 @@
 <?php
 /**
- * قوالب حسب مرحلة العميل (رحلة الشراء) — عربي وإنجليزي لكل قالب.
+ * قوالب حسب مرحلة العميل (رحلة الشراء) - عربي وإنجليزي لكل قالب.
  * كل مرحلة: g = هدفها، وقوالبها: f = الأسلوب، p = أنسب منصة، w = ليه ينجح، b = النص، والإنجليزي في en.
  */
 function post_templates_journey(): array
 {
     return [
-        ['k' => 'awareness', 'ar' => 'الوعي', 'en' => 'Awareness', 'g_ar' => 'أوقف التمرير، وعرّف بنفسك بدون بيع', 'g_en' => 'Stop the scroll and get noticed — no selling yet', 'items' => [
+        ['k' => 'awareness', 'ar' => 'الوعي', 'en' => 'Awareness', 'g_ar' => 'أوقف التمرير، وعرّف بنفسك بدون بيع', 'g_en' => 'Stop the scroll and get noticed - no selling yet', 'items' => [
             ['p' => 'TikTok · Reels', 'f' => 'خطاف صادم', 'w' => 'أول 3 كلمات تقرر هل سيكمل القارئ. ابدأ بحقيقة غير متوقعة.',
              'n' => 'حقيقة لا يعرفها أحد', 'b' => "[رقم مفاجئ]% من [الجمهور] يرتكبون هذا الخطأ دون أن يدركوا 😳\n\n[الخطأ في سطر]\n\nوالسبب ليس ما تظن… [تلميح]\n\nتابعنا، نكشف الحل في المنشور القادم 👀",
-             'en' => ['n' => 'The fact nobody knows', 'f' => 'Shock hook', 'w' => 'The first three words decide everything. Lead with the unexpected.', 'b' => "[Surprising number]% of [audience] make this mistake without realizing 😳\n\n[The mistake in one line]\n\nAnd it’s not what you think… [hint]\n\nFollow us — we reveal the fix next 👀"]],
+             'en' => ['n' => 'The fact nobody knows', 'f' => 'Shock hook', 'w' => 'The first three words decide everything. Lead with the unexpected.', 'b' => "[Surprising number]% of [audience] make this mistake without realizing 😳\n\n[The mistake in one line]\n\nAnd it’s not what you think… [hint]\n\nFollow us - we reveal the fix next 👀"]],
             ['p' => 'Instagram · LinkedIn', 'f' => 'قصة البداية', 'w' => 'الناس تتابع الأشخاص قبل الشركات؛ لماذا بدأت أهم مما تبيع.',
              'n' => 'لماذا بدأنا', 'b' => "قبل [المدة] كنا نعاني من [المشكلة] مثل الجميع.\n\nبحثنا عن حل… فلم نجد ما يكفي.\nفقررنا أن نصنعه بأنفسنا: [اسم العلامة].\n\nهدفنا بسيط: [المهمة في سطر] 💙\nأهلًا بك في رحلتنا.",
              'en' => ['n' => 'Why we started', 'f' => 'Origin story', 'w' => 'People follow people before brands. Your “why” beats your “what”.', 'b' => "[Time] ago we struggled with [problem] like everyone else.\n\nWe looked for a fix… nothing was good enough.\nSo we built it ourselves: [brand].\n\nOur mission is simple: [one line] 💙\nWelcome to the journey."]],
@@ -21,7 +21,7 @@ function post_templates_journey(): array
              'en' => ['n' => 'Behind the scenes', 'f' => 'BTS', 'w' => 'Behind-the-scenes builds familiarity and shows hidden effort.', 'b' => "What you don’t see before [product/service] reaches you 🎬\n\n[Step 1] → [Step 2] → [Step 3]\n\n[Hours] of work so you get [result] in minutes."]],
             ['p' => 'Instagram · Snapchat', 'f' => 'ترند محلي', 'w' => 'اركب الموجة بسرعة، لكن بلغة علامتك.',
              'n' => 'مشاركة في ترند', 'b' => "الكل يتكلم عن [الترند]…\nوهذه نسختنا 😄\n\n[ربط الترند بمنتجك في سطر]\n\n#[وسم الترند]",
-             'en' => ['n' => 'Trend jump-in', 'f' => 'Trendjacking', 'w' => 'Ride the wave fast — in your brand’s voice.', 'b' => "Everyone’s talking about [trend]…\nHere’s our take 😄\n\n[Tie the trend to your product in one line]\n\n#[trend tag]"]],
+             'en' => ['n' => 'Trend jump-in', 'f' => 'Trendjacking', 'w' => 'Ride the wave fast - in your brand’s voice.', 'b' => "Everyone’s talking about [trend]…\nHere’s our take 😄\n\n[Tie the trend to your product in one line]\n\n#[trend tag]"]],
             ['p' => 'X · LinkedIn', 'f' => 'قائمة سريعة', 'w' => 'القوائم القصيرة تُقرأ بالكامل وتُشارك كثيرًا.',
              'n' => '٣ أشياء لم تعرفها', 'b' => "٣ أشياء لا يعرفها أغلب الناس عن [الموضوع] 👇\n\n١. [معلومة]\n٢. [معلومة]\n٣. [معلومة]\n\nأيها فاجأك أكثر؟",
              'en' => ['n' => '3 things you didn’t know', 'f' => 'Quick list', 'w' => 'Short lists get read in full and shared.', 'b' => "3 things most people don’t know about [topic] 👇\n\n1. [Fact]\n2. [Fact]\n3. [Fact]\n\nWhich one surprised you?"]],
@@ -29,7 +29,7 @@ function post_templates_journey(): array
         ['k' => 'interest', 'ar' => 'الاهتمام', 'en' => 'Interest', 'g_ar' => 'علّمه، وابنِ الثقة، وخلّيه يحفظ ويتابع', 'g_en' => 'Teach, build trust, earn the save and the follow', 'items' => [
             ['p' => 'Instagram Carousel', 'f' => 'دليل عملي', 'w' => 'المحتوى الذي يُحفظ يعود للظهور؛ اجعله مرجعًا.',
              'n' => 'دليل خطوة بخطوة', 'b' => "كيف [تحقق نتيجة] في [المدة]؟ 🧭 (احفظه)\n\n1️⃣ [خطوة]\n2️⃣ [خطوة]\n3️⃣ [خطوة]\n4️⃣ [خطوة]\n\nأي خطوة تحتاج شرحًا أكثر؟ 👇",
-             'en' => ['n' => 'Step-by-step guide', 'f' => 'How-to', 'w' => 'Saved content keeps resurfacing — make it a reference.', 'b' => "How to [achieve result] in [time] 🧭 (save this)\n\n1️⃣ [Step]\n2️⃣ [Step]\n3️⃣ [Step]\n4️⃣ [Step]\n\nWhich step should we break down next? 👇"]],
+             'en' => ['n' => 'Step-by-step guide', 'f' => 'How-to', 'w' => 'Saved content keeps resurfacing - make it a reference.', 'b' => "How to [achieve result] in [time] 🧭 (save this)\n\n1️⃣ [Step]\n2️⃣ [Step]\n3️⃣ [Step]\n4️⃣ [Step]\n\nWhich step should we break down next? 👇"]],
             ['p' => 'Reels · TikTok', 'f' => 'خطأ ← تصحيح', 'w' => 'تصحيح الخطأ الشائع يجعلك المرجع فورًا.',
              'n' => 'توقف عن فعل هذا', 'b' => "❌ توقف عن [الخطأ الشائع]\n✅ وافعل هذا بدلًا منه: [البديل]\n\nالفرق؟ [النتيجة]\n\nشاركه مع شخص يحتاجه.",
              'en' => ['n' => 'Stop doing this', 'f' => 'Mistake → fix', 'w' => 'Correcting a common mistake makes you the authority.', 'b' => "❌ Stop [common mistake]\n✅ Do this instead: [alternative]\n\nThe difference? [result]\n\nShare with someone who needs it."]],
@@ -38,7 +38,7 @@ function post_templates_journey(): array
              'en' => ['n' => 'What [N] clients taught us', 'f' => 'Data insight', 'w' => 'Your own data is something no competitor has.', 'b' => "We analyzed [number] [projects/orders/clients] this year. Here’s what we found 📊\n\n• [Finding 1]\n• [Finding 2]\n• [Finding 3]\n\nThe biggest lesson: [takeaway]"]],
             ['p' => 'Instagram · Story', 'f' => 'سؤال وجواب', 'w' => 'أجب عن أسئلة جمهورك الحقيقية؛ هم يخبرونك ماذا ينشرون.',
              'n' => 'سألتمونا', 'b' => "سألتمونا: «[سؤال من متابع]»\n\nالإجابة باختصار:\n[إجابة واضحة]\n\nعندك سؤال آخر؟ اكتبه وسنجيب في المنشور القادم 💬",
-             'en' => ['n' => 'You asked', 'f' => 'Q&A', 'w' => 'Answer real audience questions — they’re telling you what to post.', 'b' => "You asked: “[follower question]”\n\nShort answer:\n[clear answer]\n\nGot another question? Drop it and we’ll answer next 💬"]],
+             'en' => ['n' => 'You asked', 'f' => 'Q&A', 'w' => 'Answer real audience questions - they’re telling you what to post.', 'b' => "You asked: “[follower question]”\n\nShort answer:\n[clear answer]\n\nGot another question? Drop it and we’ll answer next 💬"]],
             ['p' => 'LinkedIn', 'f' => 'قصة خبرة', 'w' => 'القصة التي فيها خطأ واعتراف أكثر مصداقية من قصة نجاح كاملة.',
              'n' => 'خطأ تعلمنا منه', 'b' => "أكبر خطأ ارتكبناه في [المجال]: [الخطأ].\n\nكلفنا [الثمن].\nلكن علّمنا [الدرس].\n\nواليوم نطبّق هذا مع كل عميل: [كيف].",
              'en' => ['n' => 'A mistake we learned from', 'f' => 'Lesson story', 'w' => 'A story with a confessed mistake is more credible than a perfect win.', 'b' => "Our biggest mistake in [field]: [mistake].\n\nIt cost us [price].\nBut it taught us [lesson].\n\nToday we apply it with every client: [how]."]],
@@ -61,27 +61,27 @@ function post_templates_journey(): array
              'en' => ['n' => 'Live test', 'f' => 'Demo', 'w' => 'Let the product speak on camera, no heavy edits.', 'b' => "Real test, no filters 🎥\n\nWe put [product] through [tough test]…\nResult at the end 👀\n\n[link]"]],
             ['p' => 'Instagram Carousel', 'f' => 'أسئلة شائعة', 'w' => 'كل سؤال تجيب عنه مسبقًا يقرّب العميل خطوة.',
              'n' => 'قبل أن تقرر', 'b' => "قبل أن تقرر، هذه إجابات أكثر ٤ أسئلة نسمعها 👇\n\n❓ [سؤال] ← ✔️ [جواب]\n❓ [سؤال] ← ✔️ [جواب]\n❓ [سؤال] ← ✔️ [جواب]\n❓ [سؤال] ← ✔️ [جواب]\n\nبقي سؤال؟ راسلنا.",
-             'en' => ['n' => 'Before you decide', 'f' => 'FAQ', 'w' => 'Every question answered upfront moves them a step closer.', 'b' => "Before you decide — answers to the 4 questions we hear most 👇\n\n❓ [Q] → ✔️ [A]\n❓ [Q] → ✔️ [A]\n❓ [Q] → ✔️ [A]\n❓ [Q] → ✔️ [A]\n\nStill wondering? DM us."]],
+             'en' => ['n' => 'Before you decide', 'f' => 'FAQ', 'w' => 'Every question answered upfront moves them a step closer.', 'b' => "Before you decide - answers to the 4 questions we hear most 👇\n\n❓ [Q] → ✔️ [A]\n❓ [Q] → ✔️ [A]\n❓ [Q] → ✔️ [A]\n❓ [Q] → ✔️ [A]\n\nStill wondering? DM us."]],
             ['p' => 'Google · Instagram', 'f' => 'شهادات متعددة', 'w' => 'ثلاث آراء مختلفة أقوى من رأي واحد مثالي.',
-             'n' => '٣ عملاء، ٣ تجارب', 'b' => "ماذا يقول عملاؤنا؟ ⭐️\n\n«[رأي 1]» — [اسم]\n«[رأي 2]» — [اسم]\n«[رأي 3]» — [اسم]\n\n[التقييم] من [عدد] تقييم.",
-             'en' => ['n' => '3 clients, 3 stories', 'f' => 'Stacked proof', 'w' => 'Three different voices beat one perfect review.', 'b' => "What our clients say ⭐️\n\n“[Review 1]” — [name]\n“[Review 2]” — [name]\n“[Review 3]” — [name]\n\n[Rating] from [number] reviews."]],
+             'n' => '٣ عملاء، ٣ تجارب', 'b' => "ماذا يقول عملاؤنا؟ ⭐️\n\n«[رأي 1]» - [اسم]\n«[رأي 2]» - [اسم]\n«[رأي 3]» - [اسم]\n\n[التقييم] من [عدد] تقييم.",
+             'en' => ['n' => '3 clients, 3 stories', 'f' => 'Stacked proof', 'w' => 'Three different voices beat one perfect review.', 'b' => "What our clients say ⭐️\n\n“[Review 1]” - [name]\n“[Review 2]” - [name]\n“[Review 3]” - [name]\n\n[Rating] from [number] reviews."]],
         ]],
         ['k' => 'conversion', 'ar' => 'القرار والشراء', 'en' => 'Conversion', 'g_ar' => 'عرض واضح، سبب للآن، وخطوة واحدة', 'g_en' => 'A clear offer, a reason to act now, one step', 'items' => [
             ['p' => 'Instagram · Snapchat', 'f' => 'ندرة حقيقية', 'w' => 'الموعد النهائي يحوّل «سأفكر» إلى «الآن».',
-             'n' => 'عرض بموعد نهائي', 'b' => "⏳ ينتهي [اليوم] الساعة [الوقت]\n\n[العرض] — بدلًا من [السعر الأصلي]، الآن [السعر]\n✔️ [ميزة]\n✔️ [ضمان]\n\nاحجز قبل نفاد [الكمية/المقاعد]: [الرابط]",
-             'en' => ['n' => 'Deadline offer', 'f' => 'Real scarcity', 'w' => 'A deadline turns “I’ll think about it” into “now”.', 'b' => "⏳ Ends [day] at [time]\n\n[Offer] — was [old price], now [price]\n✔️ [Benefit]\n✔️ [Guarantee]\n\nGrab it before [stock/seats] run out: [link]"]],
+             'n' => 'عرض بموعد نهائي', 'b' => "⏳ ينتهي [اليوم] الساعة [الوقت]\n\n[العرض] - بدلًا من [السعر الأصلي]، الآن [السعر]\n✔️ [ميزة]\n✔️ [ضمان]\n\nاحجز قبل نفاد [الكمية/المقاعد]: [الرابط]",
+             'en' => ['n' => 'Deadline offer', 'f' => 'Real scarcity', 'w' => 'A deadline turns “I’ll think about it” into “now”.', 'b' => "⏳ Ends [day] at [time]\n\n[Offer] - was [old price], now [price]\n✔️ [Benefit]\n✔️ [Guarantee]\n\nGrab it before [stock/seats] run out: [link]"]],
             ['p' => 'كل المنصات', 'f' => 'عكس المخاطرة', 'w' => 'إزالة الخوف من الخسارة ترفع التحويل أكثر من الخصم.',
              'n' => 'جرّب بلا مخاطرة', 'b' => "جرّب [المنتج/الخدمة] لمدة [المدة]…\nوإذا لم تكن راضيًا تمامًا، نعيد لك مالك كاملًا. دون أسئلة.\n\nلأننا واثقون من [النتيجة] 💯\n\nابدأ الآن: [الرابط]",
              'en' => ['n' => 'Risk-free trial', 'f' => 'Risk reversal', 'w' => 'Removing the fear of loss converts better than a discount.', 'b' => "Try [product/service] for [time]…\nNot completely happy? Full refund. No questions.\n\nBecause we’re that sure about [result] 💯\n\nStart now: [link]"]],
             ['p' => 'Instagram · Facebook', 'f' => 'باقة ذكية', 'w' => 'الباقة الوسطى المميزة توجه القرار وترفع متوسط الطلب.',
-             'n' => 'اختر باقتك', 'b' => "اختر ما يناسبك 👇\n\n🥉 [الأساسية] — [السعر]: [ما تشمله]\n🥈 [الأكثر طلبًا ⭐️] — [السعر]: [ما تشمله]\n🥇 [المتكاملة] — [السعر]: [ما تشمله]\n\nاطلب الآن: [الرابط]",
-             'en' => ['n' => 'Pick your plan', 'f' => 'Smart tiers', 'w' => 'A highlighted middle tier steers the choice and lifts order value.', 'b' => "Choose what fits 👇\n\n🥉 [Basic] — [price]: [includes]\n🥈 [Most popular ⭐️] — [price]: [includes]\n🥇 [Complete] — [price]: [includes]\n\nOrder now: [link]"]],
+             'n' => 'اختر باقتك', 'b' => "اختر ما يناسبك 👇\n\n🥉 [الأساسية] - [السعر]: [ما تشمله]\n🥈 [الأكثر طلبًا ⭐️] - [السعر]: [ما تشمله]\n🥇 [المتكاملة] - [السعر]: [ما تشمله]\n\nاطلب الآن: [الرابط]",
+             'en' => ['n' => 'Pick your plan', 'f' => 'Smart tiers', 'w' => 'A highlighted middle tier steers the choice and lifts order value.', 'b' => "Choose what fits 👇\n\n🥉 [Basic] - [price]: [includes]\n🥈 [Most popular ⭐️] - [price]: [includes]\n🥇 [Complete] - [price]: [includes]\n\nOrder now: [link]"]],
             ['p' => 'Story · WhatsApp', 'f' => 'تذكير لطيف', 'w' => 'التذكير الأخير يجب أن يزيل آخر عائق لا أن يضغط.',
              'n' => 'آخر فرصة', 'b' => "تذكير صغير 🔔\nبقي [عدد] ساعات على [العرض].\n\nإن كان ما يمنعك [عائق شائع]، فلدينا [حله].\n\n[الرابط]",
              'en' => ['n' => 'Last chance', 'f' => 'Gentle nudge', 'w' => 'The final reminder should remove the last obstacle, not pressure.', 'b' => "Quick reminder 🔔\n[Hours] hours left on [offer].\n\nIf [common obstacle] is holding you back, we’ve got [fix].\n\n[link]"]],
             ['p' => 'LinkedIn · X', 'f' => 'دعوة مباشرة', 'w' => 'في B2B، اطلب مكالمة قصيرة لا صفقة.',
-             'n' => 'مكالمة ١٥ دقيقة', 'b' => "إذا كنت تواجه [المشكلة] في [القطاع]،\nأعطنا ١٥ دقيقة وسنخبرك بالضبط كيف [النتيجة] — حتى لو لم تعمل معنا.\n\nاحجز وقتك: [الرابط]",
-             'en' => ['n' => '15-minute call', 'f' => 'Direct ask', 'w' => 'In B2B, ask for a short call, not a deal.', 'b' => "If you’re dealing with [problem] in [industry],\ngive us 15 minutes and we’ll show you exactly how to [result] — even if you never work with us.\n\nBook here: [link]"]],
+             'n' => 'مكالمة ١٥ دقيقة', 'b' => "إذا كنت تواجه [المشكلة] في [القطاع]،\nأعطنا ١٥ دقيقة وسنخبرك بالضبط كيف [النتيجة] - حتى لو لم تعمل معنا.\n\nاحجز وقتك: [الرابط]",
+             'en' => ['n' => '15-minute call', 'f' => 'Direct ask', 'w' => 'In B2B, ask for a short call, not a deal.', 'b' => "If you’re dealing with [problem] in [industry],\ngive us 15 minutes and we’ll show you exactly how to [result] - even if you never work with us.\n\nBook here: [link]"]],
             ['p' => 'Instagram · Snapchat', 'f' => 'هدية مع الطلب', 'w' => 'الهدية الملموسة أكثر إغراءً من نسبة الخصم.',
              'n' => 'هدية لأول طلبات', 'b' => "🎁 لأول [عدد] طلب: [الهدية] مجانًا مع [المنتج]\n\nالعدد الحالي: [عدد] من [عدد]\n\nاطلب الآن: [الرابط]",
              'en' => ['n' => 'Gift with order', 'f' => 'Bonus', 'w' => 'A tangible gift tempts more than a percentage off.', 'b' => "🎁 First [number] orders get [gift] free with [product]\n\nSo far: [x] of [y]\n\nOrder now: [link]"]],
@@ -94,7 +94,7 @@ function post_templates_journey(): array
              'n' => 'استخدمه كالمحترفين', 'b' => "٣ طرق لاستخدام [المنتج] لا يعرفها أغلب العملاء 💡\n\n١. [طريقة]\n٢. [طريقة]\n٣. [طريقة]\n\nأي واحدة ستجربها اليوم؟",
              'en' => ['n' => 'Use it like a pro', 'f' => 'How to use', 'w' => 'Customers who know how to use it don’t return it.', 'b' => "3 ways to use [product] most customers don’t know 💡\n\n1. [Way]\n2. [Way]\n3. [Way]\n\nWhich will you try today?"]],
             ['p' => 'WhatsApp · Instagram', 'f' => 'طلب رأي', 'w' => 'اطلب الرأي حين تكون التجربة طازجة، واجعله سهلًا.',
-             'n' => 'رأيك يهمنا', 'b' => "كيف كانت تجربتك مع [المنتج/الخدمة]؟ 🙏\n\nقيّمنا بنقرة واحدة: [رابط التقييم]\n\nوكل رأي — حتى الملاحظة — يساعدنا نصبح أفضل.",
+             'n' => 'رأيك يهمنا', 'b' => "كيف كانت تجربتك مع [المنتج/الخدمة]؟ 🙏\n\nقيّمنا بنقرة واحدة: [رابط التقييم]\n\nوكل رأي - حتى الملاحظة - يساعدنا نصبح أفضل.",
              'en' => ['n' => 'We value your opinion', 'f' => 'Review request', 'w' => 'Ask while the experience is fresh, and make it one click.', 'b' => "How was your experience with [product/service]? 🙏\n\nRate us in one click: [review link]\n\nEvery bit of feedback helps us get better."]],
             ['p' => 'WhatsApp · Email', 'f' => 'إعادة الطلب', 'w' => 'ذكّره قبل أن ينفد المنتج، لا بعده.',
              'n' => 'حان وقت التجديد', 'b' => "مرحبًا [الاسم] 👋\nغالبًا قارب [المنتج] على النفاد.\n\nأعد طلبك بنقرة واحدة واحصل على [ميزة للعملاء]: [الرابط]",
@@ -108,8 +108,8 @@ function post_templates_journey(): array
              'n' => 'ادعُ صديقًا', 'b' => "اربح أنت وصديقك 🤝\n\nشارك رابطك الخاص:\n🎁 صديقك يحصل على [مكافأة]\n🎁 وأنت تحصل على [مكافأة]\n\nرابطك: [الرابط]",
              'en' => ['n' => 'Invite a friend', 'f' => 'Referral', 'w' => 'A two-sided reward makes recommending easy, not awkward.', 'b' => "You both win 🤝\n\nShare your link:\n🎁 Your friend gets [reward]\n🎁 You get [reward]\n\nYour link: [link]"]],
             ['p' => 'Instagram · TikTok', 'f' => 'محتوى العملاء', 'w' => 'أعد نشر عملائك؛ يفخرون ويعيدون النشر لجمهورهم.',
-             'n' => 'شاركنا صورتك', 'b' => "صوّر لحظتك مع [المنتج] 📸\nواستخدم [#الوسم] — أفضل صورة كل شهر تربح [الجائزة]!\n\nهذه صورة الشهر الماضي من [@الحساب] 💛",
-             'en' => ['n' => 'Share your photo', 'f' => 'UGC', 'w' => 'Repost customers — they feel proud and reshare to their audience.', 'b' => "Snap your moment with [product] 📸\nUse [#tag] — best photo each month wins [prize]!\n\nLast month’s pick by [@account] 💛"]],
+             'n' => 'شاركنا صورتك', 'b' => "صوّر لحظتك مع [المنتج] 📸\nواستخدم [#الوسم] - أفضل صورة كل شهر تربح [الجائزة]!\n\nهذه صورة الشهر الماضي من [@الحساب] 💛",
+             'en' => ['n' => 'Share your photo', 'f' => 'UGC', 'w' => 'Repost customers - they feel proud and reshare to their audience.', 'b' => "Snap your moment with [product] 📸\nUse [#tag] - best photo each month wins [prize]!\n\nLast month’s pick by [@account] 💛"]],
             ['p' => 'LinkedIn · Instagram', 'f' => 'قصة نجاح عميل', 'w' => 'اجعل العميل البطل وأنت المرشد.',
              'n' => 'العميل البطل', 'b' => "تعرّفوا على [اسم العميل] 👏\n\n[وضعه قبل] ← [ما حققه بعد]\n\nبكلماته: «[اقتباس]»\n\nفخورون أننا كنا جزءًا من قصته.",
              'en' => ['n' => 'Customer as hero', 'f' => 'Success spotlight', 'w' => 'Make the customer the hero and you the guide.', 'b' => "Meet [customer] 👏\n\n[Before] → [What they achieved]\n\nIn their words: “[quote]”\n\nProud to be part of the story."]],

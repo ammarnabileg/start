@@ -185,7 +185,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
         <?php for ($i = 0; $i < 3; $i++): $ob = (array)($old['btn'][$i] ?? []); ?>
           <div class="grid sm:grid-cols-3 gap-2 mt-2">
             <select name="btn[<?= $i ?>][type]" class="input !mt-0">
-              <option value=""><?= e(t('— بدون —')) ?></option>
+              <option value=""><?= e(t('- بدون -')) ?></option>
               <?php foreach (['quick_reply' => t('رد سريع'), 'url' => t('رابط'), 'phone_number' => t('اتصال')] as $k => $l): ?>
                 <option value="<?= $k ?>" <?= ($ob['type'] ?? '') === $k ? 'selected' : '' ?>><?= e($l) ?></option>
               <?php endforeach; ?>

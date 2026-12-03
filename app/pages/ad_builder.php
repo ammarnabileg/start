@@ -252,7 +252,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'clone
             $d['adSets'][$si]['targeting']['audienceId'] = ''; $d['adSets'][$si]['targeting']['audienceExclude'] = [];
             foreach ((array)($set['ads'] ?? []) as $ai => $ad) { if (!empty($ad['leadGenFormId'])) $stripped = true; $d['adSets'][$si]['ads'][$ai]['leadGenFormId'] = ''; }
         }
-        $d['campaign']['name'] = mb_substr($src['campaign']['name'] ?: $b['name'], 0, 80) . ' — ' . $d['accName'];
+        $d['campaign']['name'] = mb_substr($src['campaign']['name'] ?: $b['name'], 0, 80) . ' - ' . $d['accName'];
         $nid = ab_create($wid, $d, $d['campaign']['name']);
         $made[] = ['id' => $nid, 'name' => $d['campaign']['name'], 'acc' => $d['accName'], 'cur' => $d['currency'], 'curDiff' => $d['currency'] !== (string)$src['currency'], 'stripped' => $stripped, 'url' => url('ad_builder', ['id' => $nid]), 'budget' => ab_main_budget($d), 'state' => 'draft'];
     }

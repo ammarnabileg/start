@@ -7,7 +7,7 @@
   var RTL = X.isAr(CO + (SV.name || '') + (L.offer || '')) || document.documentElement.dir === 'rtl';
   var SHORT = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); if (s.length <= n) return s; s = s.slice(0, n); var i = s.lastIndexOf(' '); return (i > n * 0.5 ? s.slice(0, i) : s) + '…'; };
   var FIRST = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); var m = s.split(/[.!?؟؛;\n]/)[0].trim(); var c = m.indexOf(':'); if (c > -1 && c < 28 && m.length - c > 8) m = m.slice(c + 1).trim(); return SHORT(m || s, n); };
-  var POINTS = function (n) { var src = [K.rtb, K.pod, K.about].filter(Boolean).join('. '), out = String(src).split(/[.!?؟؛;\n•\-–]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 8; }); if (out.length < n) SVS.forEach(function (s) { if (out.length < n) out.push(s.name); }); return out.slice(0, n).map(function (x) { return SHORT(x, 70); }); };
+  var POINTS = function (n) { var src = [K.rtb, K.pod, K.about].filter(Boolean).join('. '), out = String(src).split(/[.!?؟؛;\n•\--]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 8; }); if (out.length < n) SVS.forEach(function (s) { if (out.length < n) out.push(s.name); }); return out.slice(0, n).map(function (x) { return SHORT(x, 70); }); };
   var CONTACT = WA || HANDLE || '';
   var HEAD = FIRST(X.C.title || K.focus || SV.name || L.h1, 60);
   var SUB = FIRST(K.tagline || K.pod || K.about || '', 120);

@@ -62,7 +62,7 @@ function rp_ws_name(int $wid): string
 /** تاريخ ISO بتوقيت شركة معينة (بيشتغل كمان من غير شركة مفتوحة زي في الـ cron) */
 function rp_fmt(?string $iso, string $tz, string $format = 'd/m/Y'): string
 {
-    if (!$iso) return '—';
+    if (!$iso) return '-';
     try {
         $d = new DateTime($iso);
         $d->setTimezone(new DateTimeZone($tz));
@@ -223,7 +223,7 @@ function rp_ads(int $wid, array $per): ?array
 function rp_pct_badge(float $cur, float $prev, bool $lowerIsBetter = false): string
 {
     $c = an_change($cur, $prev);
-    if ($c === null) return '<span style="color:#64748b">' . e($cur > 0 ? t('جديد') : '—') . '</span>';
+    if ($c === null) return '<span style="color:#64748b">' . e($cur > 0 ? t('جديد') : '-') . '</span>';
     if (abs($c) < 0.05) return '<span style="color:#64748b" dir="ltr">0%</span>';
     $good = $lowerIsBetter ? $c < 0 : $c > 0;
     return '<span style="color:' . ($good ? '#15803d' : '#dc2626') . ';font-weight:600" dir="ltr">' . ($c > 0 ? '▲ +' : '▼ ') . e(number_format($c, abs($c) >= 100 ? 0 : 1)) . '%</span>';
@@ -285,8 +285,8 @@ function rp_render(array $R, bool $email = false): string
         . '<td style="padding-bottom:10px;text-align:' . $al . '"><div style="font-size:22px;font-weight:800">' . e($R['ws']) . '</div>'
         . '<div style="font-size:14px;color:#334155">' . e($title) . '</div></td>'
         . '<td style="padding-bottom:10px;text-align:' . $ar . ';font-size:12px;color:#475569;vertical-align:bottom">'
-        . '<div><bdi dir="ltr">' . e($dmy($per['from']) . ' – ' . $dmy($per['to'])) . '</bdi></div>'
-        . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($dmy($per['pfrom']) . ' – ' . $dmy($per['pto'])) . '</bdi></div>'
+        . '<div><bdi dir="ltr">' . e($dmy($per['from']) . ' - ' . $dmy($per['to'])) . '</bdi></div>'
+        . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($dmy($per['pfrom']) . ' - ' . $dmy($per['pto'])) . '</bdi></div>'
         . (!empty($R['accName']) ? '<div>' . e(t('الحساب: %s', $R['accName'])) . '</div>' : '')
         . '</td></tr></table>';
 
@@ -307,7 +307,7 @@ function rp_render(array $R, bool $email = false): string
     // ملخص الأرقام
     $ct = $cur['totals']; $pt = $prev['totals'];
 
-    // كل الأرقام أصفار والخدمة ردّت من غير خطأ: مفيش نشاط في الفترة دي فعلاً — نقولها صراحة بدل صفحة أصفار تبان معطّلة
+    // كل الأرقام أصفار والخدمة ردّت من غير خطأ: مفيش نشاط في الفترة دي فعلاً - نقولها صراحة بدل صفحة أصفار تبان معطّلة
     $anyData = $ct['impressions'] + $ct['reach'] + $ct['engagement'] + $ct['postCount'] + $cur['fol']['gain'] + $cur['inbox']['received'] + $cur['inbox']['sent'] + count($cur['top']);
     if (!$errMsgs && $anyData <= 0) {
         $o .= '<div style="border:1px solid #fde68a;background:#fffbeb;color:#92400e;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px">'
@@ -413,7 +413,7 @@ function rp_render(array $R, bool $email = false): string
                     [t('الصرف') . ($curr ? ' (' . $curr . ')' : ''), ads_money($tt['spend'], $curr ?: null), $pp['spend'] ? rp_pct_badge($tt['spend'], $pp['spend']) : ''],
                     [t('مرات الظهور'), an_num($tt['impressions']), $pp['impressions'] ? rp_pct_badge($tt['impressions'], $pp['impressions']) : ''],
                     [t('النتايج'), an_num($tt['results']), $pp['results'] ? rp_pct_badge($tt['results'], $pp['results']) : ''],
-                    [t('تكلفة النتيجة'), $cpr !== null ? ads_money($cpr, $curr ?: null) : '—', $cpr !== null && $pcpr ? rp_pct_badge($cpr, $pcpr, true) : ''],
+                    [t('تكلفة النتيجة'), $cpr !== null ? ads_money($cpr, $curr ?: null) : '-', $cpr !== null && $pcpr ? rp_pct_badge($cpr, $pcpr, true) : ''],
                 ];
                 $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>';
                 foreach ($cells as $c) $o .= '<td width="25%" style="' . $card . 'text-align:' . $al . ';vertical-align:top"><div style="font-size:11px;color:#64748b">' . e($c[0]) . '</div><div style="font-size:18px;font-weight:800">' . e($c[1]) . '</div><div style="font-size:11px">' . $c[2] . '</div></td>';
@@ -726,13 +726,13 @@ function rp_alert_text(string $rule, array $d): string
 {
     switch ($rule) {
         case 'ai_anomaly':
-            return (string)($d['title'] ?? '') . ((string)($d['detail'] ?? '') !== '' ? ' — ' . $d['detail'] : '');
+            return (string)($d['title'] ?? '') . ((string)($d['detail'] ?? '') !== '' ? ' - ' . $d['detail'] : '');
         case 'post_above':
             return t('منشور على %s أداؤه أعلى من المتوسط بـ %s%% (%s مرة ظهور): %s', platform_label((string)($d['platform'] ?? '')), (int)($d['pct'] ?? 0), an_num($d['imp'] ?? 0), (string)($d['text'] ?? ''));
         case 'post_below':
             return t('منشور على %s ظهوره أقل من المتوسط بـ %s%% (%s مرة ظهور): %s', platform_label((string)($d['platform'] ?? '')), (int)($d['pct'] ?? 0), an_num($d['imp'] ?? 0), (string)($d['text'] ?? ''));
         case 'post_failed':
-            return t('منشور ماتنشرش: %s', (string)($d['text'] ?? '')) . (($d['err'] ?? '') !== '' ? ' — ' . $d['err'] : '') . (($d['hint'] ?? '') !== '' ? ' 💡 ' . $d['hint'] : '');
+            return t('منشور ماتنشرش: %s', (string)($d['text'] ?? '')) . (($d['err'] ?? '') !== '' ? ' - ' . $d['err'] : '') . (($d['hint'] ?? '') !== '' ? ' 💡 ' . $d['hint'] : '');
         case 'impressions_drop':
             return t('مرات الظهور نزلت %s%% في آخر 7 أيام (%s بدل %s).', (int)($d['pct'] ?? 0), an_num($d['cur'] ?? 0), an_num($d['prev'] ?? 0));
         case 'follower_drop':

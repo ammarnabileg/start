@@ -27,8 +27,8 @@ function kbi_fetch(string $url, int $max = 600000): array
     return ['err' => $err];
 }
 
-/** قراءة صفحة عن طريق Apify (RAG Web Browser) — بيستنى النتيجة (لحد 100 ثانية) */
-/** $render = متصفح حقيقي بيشغّل الجافاسكريبت (للصفحات اللي محتواها بيتبني بعد التحميل) — أبطأ وأغلى، فبيتستخدم عند الحاجة بس */
+/** قراءة صفحة عن طريق Apify (RAG Web Browser) - بيستنى النتيجة (لحد 100 ثانية) */
+/** $render = متصفح حقيقي بيشغّل الجافاسكريبت (للصفحات اللي محتواها بيتبني بعد التحميل) - أبطأ وأغلى، فبيتستخدم عند الحاجة بس */
 function kbi_fetch_apify(string $url, bool $render = false): array
 {
     $tok = (string)(function_exists('tnd_apify_conn') ? (tnd_apify_conn()['credentials']['api_key'] ?? '') : ''); if ($tok === '') return ['err' => 'no key'];
@@ -126,7 +126,7 @@ function kb_import_site(string $url, ?array $given = null): array
             // سعر: "اسم ... 250 ريال" أو "Name - SAR 250"
             // سطر فيه خصم أو عرض مش خدمة بسعر (زي "خصم 10% على الطلبات فوق 200 ريال")
             $isOffer = (bool)preg_match('/(خصم|تخفيض|عرض خاص|مجان|هدية|كوبون|\d+\s?%|٪|\boff\b|discount|\bfree\b|promo)/iu', $ln);
-            if (!$isOffer && mb_strlen($ln) <= 120 && preg_match('/^(.{2,70}?)[\s:\-–|•]+((?:SAR|EGP|AED|USD|KWD|QAR|LE|L\.E|\$|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار)?\s?[\d٠-٩][\d٠-٩,.٬]*\s?(?:SAR|EGP|AED|USD|KWD|QAR|LE|L\.E|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار|\$)?)\s*$/u', $ln, $pm2) && preg_match('/(SAR|EGP|AED|USD|KWD|QAR|\bLE\b|L\.E|\$|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار)/u', $pm2[2])) {
+            if (!$isOffer && mb_strlen($ln) <= 120 && preg_match('/^(.{2,70}?)[\s:\--|•]+((?:SAR|EGP|AED|USD|KWD|QAR|LE|L\.E|\$|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار)?\s?[\d٠-٩][\d٠-٩,.٬]*\s?(?:SAR|EGP|AED|USD|KWD|QAR|LE|L\.E|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار|\$)?)\s*$/u', $ln, $pm2) && preg_match('/(SAR|EGP|AED|USD|KWD|QAR|\bLE\b|L\.E|\$|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار)/u', $pm2[2])) {
                 $nm = trim($pm2[1], " \t-:|•"); if (mb_strlen($nm) >= 2 && !preg_match('/^(total|المجموع|الإجمالي|vat|ضريبة)/iu', $nm)) $svc[mb_strtolower($nm)] = $svc[mb_strtolower($nm)] ?? ['name' => $nm, 'price' => trim($pm2[2]), 'details' => ''];
             }
             // بطاقات أسعار: السعر في سطر لوحده (زي "3,900 LE")، واسم الباقة في سطر فيه كلمة باقة/خطة/Plan قبله بشوية
@@ -139,7 +139,7 @@ function kb_import_site(string $url, ?array $given = null): array
             // عروض وخصومات (لمتابعة المنافسين)
             if (mb_strlen($ln) >= 8 && mb_strlen($ln) <= 160 && preg_match('/(خصم|تخفيض|عرض خاص|عروض|مجان|هدية|كوبون|\d+\s?%|٪|\boff\b|\bsale\b|discount|\bfree\b|promo|offer)/iu', $ln)) $offers[mb_strtolower($ln)] = $ln;
             // مواعيد: "السبت - الخميس: 9 ص - 10 م"
-            if (preg_match('/(السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|saturday|sunday|monday|tuesday|wednesday|thursday|friday|daily|يوميًا|يوميا|طوال الأسبوع)/iu', $ln) && preg_match('/\d{1,2}(?::\d{2})?\s*(?:ص|م|am|pm|AM|PM)?\s*(?:-|–|إلى|الى|to|حتى)\s*\d{1,2}(?::\d{2})?\s*(?:ص|م|am|pm|AM|PM|مساءً|صباحًا)?/u', $ln, $hm) && mb_strlen($ln) < 120) $hoursTxt[] = $ln;
+            if (preg_match('/(السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|saturday|sunday|monday|tuesday|wednesday|thursday|friday|daily|يوميًا|يوميا|طوال الأسبوع)/iu', $ln) && preg_match('/\d{1,2}(?::\d{2})?\s*(?:ص|م|am|pm|AM|PM)?\s*(?:-|-|إلى|الى|to|حتى)\s*\d{1,2}(?::\d{2})?\s*(?:ص|م|am|pm|AM|PM|مساءً|صباحًا)?/u', $ln, $hm) && mb_strlen($ln) < 120) $hoursTxt[] = $ln;
             // أسئلة شائعة: سطر بينتهي بعلامة استفهام والسطر اللي بعده إجابة
             if (preg_match('/[؟?]\s*$/u', $ln) && mb_strlen($ln) > 8 && mb_strlen($ln) < 160 && isset($lines[$i + 1]) && !preg_match('/[؟?]\s*$/u', $lines[$i + 1]) && mb_strlen($lines[$i + 1]) > 10)
                 if (preg_match('/faq|أسئلة|الأسئلة/iu', rawurldecode($pu)) || count($faq) < 1) $faq[mb_strtolower($ln)] = $faq[mb_strtolower($ln)] ?? ['q' => $ln, 'a' => mb_substr($lines[$i + 1], 0, 800)];
@@ -163,7 +163,7 @@ function kb_profile_snips(): array
     $c = (array)($kb['company'] ?? []); $ct = (array)($kb['contact'] ?? []); $h = (array)($kb['hours'] ?? []);
     $days = ['sat' => t('السبت'), 'sun' => t('الأحد'), 'mon' => t('الاثنين'), 'tue' => t('الثلاثاء'), 'wed' => t('الأربعاء'), 'thu' => t('الخميس'), 'fri' => t('الجمعة')];
     $hl = []; $grp = []; foreach ($days as $k => $dn) if (trim((string)($h[$k] ?? '')) !== '') $grp[trim((string)$h[$k])][] = $dn;
-    foreach ($grp as $tm => $ds) $hl[] = (count($ds) > 2 ? $ds[0] . ' – ' . end($ds) : implode('، ', $ds)) . ': ' . $tm;
+    foreach ($grp as $tm => $ds) $hl[] = (count($ds) > 2 ? $ds[0] . ' - ' . end($ds) : implode('، ', $ds)) . ': ' . $tm;
     if ($hl || trim((string)($h['notes'] ?? '')) !== '') $o[] = ['k' => 'hours', 'l' => t('مواعيد العمل'), 't' => t('مواعيدنا:') . "\n" . trim(implode("\n", $hl) . "\n" . trim((string)($h['notes'] ?? '')))];
     if (trim((string)($c['branches'] ?? '')) !== '' || trim((string)($ct['maps'] ?? '')) !== '') $o[] = ['k' => 'place', 'l' => t('عنوان المكان'), 't' => trim(t('عنواننا: %s', trim((string)($c['branches'] ?? ''))) . (trim((string)($ct['maps'] ?? '')) !== '' ? "\n" . trim((string)$ct['maps']) : ''))];
     if (trim((string)($c['delivery'] ?? '')) !== '' || trim((string)($c['service_area'] ?? '')) !== '') $o[] = ['k' => 'delivery', 'l' => t('التوصيل'), 't' => trim(trim((string)($c['delivery'] ?? '')) . (trim((string)($c['service_area'] ?? '')) !== '' ? "\n" . t('بنخدم: %s', trim((string)$c['service_area'])) : ''))];

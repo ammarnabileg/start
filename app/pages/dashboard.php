@@ -74,7 +74,7 @@ if (($_GET['ajax'] ?? '') === 'ads') {
     echo $h; exit;
 }
 
-// فريق الوكلاء: حالة لحظية (أي وكيل شغّال دلوقتي) — طلب خفيف للـ polling
+// فريق الوكلاء: حالة لحظية (أي وكيل شغّال دلوقتي) - طلب خفيف للـ polling
 if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
     header('Content-Type: application/json; charset=utf-8');
     $out = [];
@@ -127,7 +127,7 @@ if ($z && empty($dashHit)) {
 $activity = [];
 try {
     $st = db()->prepare("SELECT a.action, a.details, a.created_at, TIMESTAMPDIFF(SECOND, a.created_at, NOW()) AS ago, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
-        WHERE a.workspace_id = ? AND a.action NOT IN ('login', 'logout', 'settings.update', 'ai.agent_cfg', 'connector.save', 'reports.view', 'kb.save', 'media.upload', 'designer.ai', 'studio.write', 'tenders.kw_add', 'tenders.kw_off') AND a.action NOT LIKE 'admin.%' AND a.action NOT LIKE 'system.%' AND a.action NOT LIKE '%.cfg%' AND a.action NOT LIKE '%.view' ORDER BY a.id DESC LIMIT 60"); // نشاط له معنى بس (منشورات، ردود، عملاء، حملات) — مش حفظ إعدادات
+        WHERE a.workspace_id = ? AND a.action NOT IN ('login', 'logout', 'settings.update', 'ai.agent_cfg', 'connector.save', 'reports.view', 'kb.save', 'media.upload', 'designer.ai', 'studio.write', 'tenders.kw_add', 'tenders.kw_off') AND a.action NOT LIKE 'admin.%' AND a.action NOT LIKE 'system.%' AND a.action NOT LIKE '%.cfg%' AND a.action NOT LIKE '%.view' ORDER BY a.id DESC LIMIT 60"); // نشاط له معنى بس (منشورات، ردود، عملاء، حملات) - مش حفظ إعدادات
     $st->execute([(int)ws('id')]);
     foreach ($st->fetchAll() as $r) {
         $last = count($activity) - 1;
@@ -304,7 +304,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     $alN = (function_exists('alerts_unseen_count') && module_enabled('analytics') && can('analytics.view')) ? alerts_unseen_count($wid0) : 0;
     $J[] = ['📈', t('التنبيهات والأداء'), (string)$alN, t('تنبيه جديد'), $alN === 0, $alN ? t('شوف التنبيهات') : t('افتح التحليلات'), $alN ? url('alerts') : url('analytics')];
     $wk = 0; foreach ((array)($d['scheduled']['posts'] ?? []) as $sp) { $tt = strtotime((string)($sp['scheduledFor'] ?? '')); if ($tt && $tt < time() + 7 * 86400) $wk++; }
-    $J[] = ['✍️', t('المحتوى'), $d['scheduled'] === null ? '—' : (string)$wk, t('منشور في 7 أيام'), $wk >= 3, $wk >= 3 ? t('شوف التقويم') : t('جدول منشورات'), $wk >= 3 ? url('posts', ['view' => 'cal']) : url('compose')];
+    $J[] = ['✍️', t('المحتوى'), $d['scheduled'] === null ? '-' : (string)$wk, t('منشور في 7 أيام'), $wk >= 3, $wk >= 3 ? t('شوف التقويم') : t('جدول منشورات'), $wk >= 3 ? url('posts', ['view' => 'cal']) : url('compose')];
     $crmOn = module_enabled('crm') && can('crm.view'); $newL = $dueL = $wonL = 0;
     if ($crmOn) { try { $q0 = db()->prepare("SELECT SUM(created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)), SUM(next_at IS NOT NULL AND next_at <= CONCAT(CURDATE(), ' 23:59:59') AND stage NOT IN ('won','lost')), SUM(stage = 'won' AND won_at >= ?) FROM crm_leads WHERE workspace_id = ?"); $q0->execute([date('Y-m-01'), $wid0]); [$newL, $dueL, $wonL] = array_map('intval', $q0->fetch(PDO::FETCH_NUM)); } catch (Throwable $x) {} }
     if ($crmOn) {

@@ -76,7 +76,7 @@
       .catch(function (e) {
         if (raf) cancelAnimationFrame(raf);
         // إيقاف من المستخدم: نسيب اللي اتكتب
-        if (e && e.name === 'AbortError') { fill(box, { html: liveMd(text) + '<p class="text-[11px] text-ink-400 mt-1">— ' + (C.stopped || '') + '</p>', text: text, meta: '' }); return; }
+        if (e && e.name === 'AbortError') { fill(box, { html: liveMd(text) + '<p class="text-[11px] text-ink-400 mt-1">- ' + (C.stopped || '') + '</p>', text: text, meta: '' }); return; }
         throw e;
       });
   }

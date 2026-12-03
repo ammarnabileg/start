@@ -63,7 +63,7 @@
   }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function localDT(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
-  // الوقت بتوقيت الشركة (مش توقيت جهاز المستخدم) — السيرفر بيفهم المواعيد بتوقيت الشركة
+  // الوقت بتوقيت الشركة (مش توقيت جهاز المستخدم) - السيرفر بيفهم المواعيد بتوقيت الشركة
   function siteParts(d) {
     try {
       var o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: X.tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).forEach(function (p) { o[p.type] = p.value; });
@@ -123,7 +123,7 @@
     function drawWeek() {
       var days = []; for (var i = 0; i < 7; i++) { var d = new Date(wk); d.setDate(wk.getDate() + i); days.push(d); }
       var end = days[6];
-      $('#cal-title').textContent = days[0].toLocaleDateString(lang, { day: 'numeric', month: 'short' }) + ' – ' + end.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
+      $('#cal-title').textContent = days[0].toLocaleDateString(lang, { day: 'numeric', month: 'short' }) + ' - ' + end.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
       var by = {}; filtered().forEach(function (p) { var sp = siteParts(new Date(p.at)), k = sp.y + '-' + sp.m + '-' + sp.d + '@' + sp.h; (by[k] = by[k] || []).push(p); });
       var today = key(siteNow()), now = siteNow(), rtl = document.documentElement.dir === 'rtl', order = rtl ? days.slice().reverse() : days;
       var h = '<table class="w-full table-fixed text-[11px] border-collapse"><thead class="sticky top-0 z-[2] bg-ink-50"><tr>' + (rtl ? '' : '<th class="w-14"></th>') +
@@ -133,7 +133,7 @@
         h += '<tr class="h-12">' + (rtl ? '' : lbl) + order.map(function (d) {
           var k = key(d) + '@' + hr, items = (by[k] || []).sort(function (a, b) { return new Date(a.at) - new Date(b.at); }), slot = new Date(d); slot.setHours(hr + 1);
           return '<td data-wday="' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '" data-hour="' + hr + '" class="align-top border-t border-s border-ink-100 p-0.5 ' + (slot < now ? 'bg-ink-50/50' : 'hover:bg-brand-50/40') + '">' +
-            items.map(function (p) { return '<a href="' + esc(X.edit.replace('__ID__', encodeURIComponent(p.id))) + '" ' + (p.mv && X.canDel ? 'draggable="true" data-pid="' + esc(p.id) + '" ' : '') + 'class="block truncate rounded px-1 py-0.5 mb-0.5 text-ink-700 bg-white border border-ink-200 hover:border-brand-300' + (p.mv && X.canDel ? ' cursor-grab' : '') + '" title="' + esc(p.txt) + '" dir="auto"><span class="inline-block w-1.5 h-1.5 rounded-full me-1 ' + (dot[p.st] || 'bg-ink-300') + '"></span>' + esc(p.txt || '—') + '</a>'; }).join('') + '</td>';
+            items.map(function (p) { return '<a href="' + esc(X.edit.replace('__ID__', encodeURIComponent(p.id))) + '" ' + (p.mv && X.canDel ? 'draggable="true" data-pid="' + esc(p.id) + '" ' : '') + 'class="block truncate rounded px-1 py-0.5 mb-0.5 text-ink-700 bg-white border border-ink-200 hover:border-brand-300' + (p.mv && X.canDel ? ' cursor-grab' : '') + '" title="' + esc(p.txt) + '" dir="auto"><span class="inline-block w-1.5 h-1.5 rounded-full me-1 ' + (dot[p.st] || 'bg-ink-300') + '"></span>' + esc(p.txt || '-') + '</a>'; }).join('') + '</td>';
         }).join('') + (rtl ? lbl : '') + '</tr>';
       }
       weekBox.innerHTML = h + '</tbody></table>';
@@ -164,11 +164,11 @@
           if (p.mv && X.canDel) { a.draggable = true; a.dataset.pid = p.id; }
           var t = new Date(p.at);
           a.innerHTML = '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (dot[p.st] || 'bg-ink-300') + '"></span><span class="tabular-nums text-ink-400 shrink-0">' + t.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: X.tz }) + '</span><span class="truncate flex-1" dir="auto"></span><span class="flex shrink-0">' + p.pf.slice(0, 2).map(function (x) { return X.icons[x] || ''; }).join('') + '</span>';
-          a.querySelector('.truncate').textContent = p.txt || '—'; a.title = p.txt;
+          a.querySelector('.truncate').textContent = p.txt || '-'; a.title = p.txt;
           cell.appendChild(a);
         });
         if (items.length > 3) { var mo = document.createElement('button'); mo.type = 'button'; mo.className = 'text-[11px] text-brand-700 px-1.5 hover:underline'; mo.textContent = X.more.replace('%s', items.length - 3);
-          mo.onclick = (function (list, c) { return function () { this.remove(); list.slice(3).forEach(function (p) { var a = document.createElement('a'); a.href = X.edit.replace('__ID__', encodeURIComponent(p.id)); a.className = 'flex items-center gap-1 rounded-md px-1.5 py-1 mb-0.5 text-[11px] text-ink-700 bg-ink-50 hover:bg-brand-50'; a.innerHTML = '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (dot[p.st] || 'bg-ink-300') + '"></span><span class="truncate" dir="auto"></span>'; a.querySelector('.truncate').textContent = p.txt || '—'; c.appendChild(a); }); }; })(items, cell);
+          mo.onclick = (function (list, c) { return function () { this.remove(); list.slice(3).forEach(function (p) { var a = document.createElement('a'); a.href = X.edit.replace('__ID__', encodeURIComponent(p.id)); a.className = 'flex items-center gap-1 rounded-md px-1.5 py-1 mb-0.5 text-[11px] text-ink-700 bg-ink-50 hover:bg-brand-50'; a.innerHTML = '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (dot[p.st] || 'bg-ink-300') + '"></span><span class="truncate" dir="auto"></span>'; a.querySelector('.truncate').textContent = p.txt || '-'; c.appendChild(a); }); }; })(items, cell);
           cell.appendChild(mo); }
         if (gapSet[key(d)] && inM && !items.some(function (p) { return p.st === 'scheduled'; })) { var gp = document.createElement('a'); gp.href = X.compose + (X.compose.indexOf('?') < 0 ? '?' : '&') + 'when=' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T19:00'; gp.className = 'mt-1 flex items-center justify-center rounded-md border border-dashed border-amber-300 text-[10px] text-amber-700 py-1 hover:bg-amber-50'; gp.textContent = '＋ ' + ((X.q || {}).gapDay || ''); cell.appendChild(gp); }
         grid.appendChild(cell);
@@ -287,7 +287,7 @@
           plan.push({ id: drafts[plan.length].id, when: when, txt: drafts[plan.length].txt });
         }
         if (!plan.length) return toast(X.q.gNone);
-        if (!(window.fxRe ? fxRe : confirm)(X.q.gQ.replace('%s', plan.length) + '\n\n' + plan.map(function (x) { return x.when.replace('T', ' ') + ' — ' + x.txt.slice(0, 40); }).join('\n'))) return;
+        if (!(window.fxRe ? fxRe : confirm)(X.q.gQ.replace('%s', plan.length) + '\n\n' + plan.map(function (x) { return x.when.replace('T', ' ') + ' - ' + x.txt.slice(0, 40); }).join('\n'))) return;
         var byW = {}; plan.forEach(function (x) { byW[x.id] = x.when; });
         return runSeq(plan.map(function (x) { return x.id; }), 'from_draft', function (id) { return { when: byW[id] }; }, X.q.gDone);
       }
@@ -475,7 +475,7 @@
     }
     function report(d, okMsg) {
       var f = Object.values(d.failed || {}), n = (d.ok || []).length;
-      if (f.length && !n) toast(f[0]); else if (f.length) toast(Q.some.replace('%s', n).replace('%s', f.length) + ' — ' + f[0]); else toast(okMsg.replace('%s', n), true);
+      if (f.length && !n) toast(f[0]); else if (f.length) toast(Q.some.replace('%s', n).replace('%s', f.length) + ' - ' + f[0]); else toast(okMsg.replace('%s', n), true);
       if (n) { toast(Q.reload, true); setTimeout(function () { location.reload(); }, 900); }
     }
     // التاجات بتتحدث في الصفحة من غير تحميل
@@ -488,7 +488,7 @@
       });
     }
     function notesHtml(list) {
-      return (list || []).map(function (n) { var at = n.at ? new Date(n.at.replace(' ', 'T')) : null; return '<div class="rounded-lg bg-white border border-amber-100 px-2.5 py-1.5"><div class="text-sm text-ink-800 whitespace-pre-wrap break-words" dir="auto">' + esc(n.b) + '</div><div class="text-[10px] text-ink-400 mt-0.5">' + esc(n.by || '—') + (at && !isNaN(at) ? ' · ' + esc(at.toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : '') + '</div></div>'; }).join('');
+      return (list || []).map(function (n) { var at = n.at ? new Date(n.at.replace(' ', 'T')) : null; return '<div class="rounded-lg bg-white border border-amber-100 px-2.5 py-1.5"><div class="text-sm text-ink-800 whitespace-pre-wrap break-words" dir="auto">' + esc(n.b) + '</div><div class="text-[10px] text-ink-400 mt-0.5">' + esc(n.by || '-') + (at && !isNaN(at) ? ' · ' + esc(at.toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : '') + '</div></div>'; }).join('');
     }
     function visibleIds() { return $$('.ps-card').filter(function (c) { return c.style.display !== 'none'; }).map(function (c) { return c.dataset.id; }); }
     function open(id) {
@@ -499,13 +499,13 @@
       var pls = (d.pl || []).map(function (p) {
         var stc = p.st === 'published' ? 'bg-lime-100 text-lime-800' : p.st === 'failed' ? 'bg-red-100 text-red-700' : 'bg-ink-100 text-ink-600';
         return '<div class="rounded-xl border border-ink-200 p-3"><div class="flex items-center gap-2"><span class="shrink-0">' + (X.icons[p.pf] || '') + '</span><span class="text-sm font-medium text-ink-900">' + esc((X.plab || {})[p.pf] || p.pf) + '</span><span class="text-xs text-ink-500 truncate">' + esc(p.acc) + '</span>' +
-          '<span class="ms-auto text-[10px] rounded-md px-1.5 py-0.5 ' + stc + '">' + esc((Q.st || {})[p.st] || p.st || '—') + '</span></div>' +
+          '<span class="ms-auto text-[10px] rounded-md px-1.5 py-0.5 ' + stc + '">' + esc((Q.st || {})[p.st] || p.st || '-') + '</span></div>' +
           (p.err ? '<div class="text-xs text-red-700 mt-2 break-words"><b>' + esc(Q.reason) + ':</b> ' + esc(p.err) + (p.hint ? '<div class="mt-1 text-emerald-800">' + uic('bulb', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(p.hint) + '</div>' : '') + '</div>' : '') +
           (p.url ? '<a class="link text-xs mt-1.5 inline-block" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(Q.open) + ' ' + uic('share', 'w-4 h-4 inline-block align-[-3px]') + '</a>' : '') + '</div>';
       }).join('');
       var canRes = X.canDel && (d.st === 'scheduled' || d.st === 'draft');
       body.innerHTML = '<div class="flex flex-wrap items-center gap-2 text-xs"><span class="rounded-md px-1.5 py-0.5 bg-ink-100 text-ink-700 font-medium">' + esc(d.stl) + '</span>' + (when ? '<span class="text-ink-600" dir="auto">' + esc(when.toLocaleString(document.documentElement.lang || undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })) + '</span>' : '') + '</div>' +
-        '<div class="text-sm text-ink-900 whitespace-pre-wrap break-words leading-relaxed" dir="auto">' + (d.txt ? esc(d.txt).replace(/(#[\p{L}\p{N}_]+)/gu, '<span class="text-brand-700">$1</span>') : '<span class="text-ink-400 italic">—</span>') + '</div>' +
+        '<div class="text-sm text-ink-900 whitespace-pre-wrap break-words leading-relaxed" dir="auto">' + (d.txt ? esc(d.txt).replace(/(#[\p{L}\p{N}_]+)/gu, '<span class="text-brand-700">$1</span>') : '<span class="text-ink-400 italic">-</span>') + '</div>' +
         (media ? '<div class="space-y-2">' + media + '</div>' : '') +
         (canRes ? '<details class="rounded-xl border border-ink-200 p-3"><summary class="cursor-pointer text-xs font-semibold text-ink-800">' + uic('pencil', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Q.editT) + '</summary><textarea id="ps-dr-txt" data-ai="improve,shorten,hashtags,cta,translate_en,translate_ar" rows="6" class="input mt-2 text-sm" dir="auto">' + esc(d.txt) + '</textarea><div class="flex justify-end mt-2"><button type="button" id="ps-dr-tsave" class="btn-primary !text-xs">' + esc(Q.save) + '</button></div></details>' : '') +
         (canRes ? '<div class="rounded-xl border border-brand-200 bg-brand-50/50 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + uic('calendar', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Q.resched) + '</div><div class="flex gap-2"><input type="datetime-local" id="ps-dr-when" class="input !mt-0 !h-9 text-sm flex-1" dir="ltr" value="' + (d.sched ? (window.__siteDT ? window.__siteDT(new Date(d.sched)) : local(new Date(d.sched))) : '') + '"><button type="button" id="ps-dr-save" class="btn-primary !text-xs">' + esc(Q.save) + '</button></div></div>' : '') +

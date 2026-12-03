@@ -88,7 +88,7 @@ if ($z && ($_GET['ajax'] ?? '') === 'qslots') {
     exit;
 }
 
-/* إنشاء/فحص مباشر لكل سطر على حسابات معينة (لما يكون فيه عمود accounts) — دفعات صغيرة من الصفحة */
+/* إنشاء/فحص مباشر لكل سطر على حسابات معينة (لما يكون فيه عمود accounts) - دفعات صغيرة من الصفحة */
 if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'direct') {
     header('Content-Type: application/json; charset=utf-8');
     $dry = ($_POST['mode'] ?? 'check') !== 'create';
@@ -192,7 +192,7 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'd
     exit;
 }
 
-/* كتابة منشورات بالذكاء الاصطناعي — بترجع نصوص بس، والمستخدم بيراجعها في الجدول قبل أي رفع */
+/* كتابة منشورات بالذكاء الاصطناعي - بترجع نصوص بس، والمستخدم بيراجعها في الجدول قبل أي رفع */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'gen') {
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use')) { echo json_encode(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE); exit; }
@@ -222,7 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'gen') {
     exit;
 }
 
-/* نص لكل صورة/سطر بالذكاء الاصطناعي (دفعات لحد 20) — بيرجع النصوص بس */
+/* نص لكل صورة/سطر بالذكاء الاصطناعي (دفعات لحد 20) - بيرجع النصوص بس */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'caption') {
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use')) { echo json_encode(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE); exit; }
@@ -285,7 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'caption
     exit;
 }
 
-/* الرفع على دفعات من الصفحة (كل دفعة 500 سطر أو أقل) — بيرجع JSON */
+/* الرفع على دفعات من الصفحة (كل دفعة 500 سطر أو أقل) - بيرجع JSON */
 if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === '1') {
     header('Content-Type: application/json; charset=utf-8');
     $dry = ($_POST['mode'] ?? 'check') !== 'create';
@@ -365,7 +365,7 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST') {
 $result = $_SESSION['bulk_result'] ?? null;
 unset($_SESSION['bulk_result']);
 
-/* البروفايلات والمنصات المربوطة فعلاً (قراءة بس، متخزنة 10 دقايق) — عشان ملف المثال والفحص يبقوا بقيمك الحقيقية */
+/* البروفايلات والمنصات المربوطة فعلاً (قراءة بس، متخزنة 10 دقايق) - عشان ملف المثال والفحص يبقوا بقيمك الحقيقية */
 $profs = [];
 $fxd = getenv('UI_FIXTURES');
 if ($fxd && is_file($fxd . '/bulk.json')) {
@@ -596,7 +596,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">
                     <span><?= e(t('ساعات النشر')) ?></span>
                     <select id="bk-sp-from" class="input !h-8 !py-0 text-xs !w-auto"><?php for ($h = 0; $h < 24; $h++): ?><option value="<?= $h ?>" <?= $h === 9 ? 'selected' : '' ?>><?= sprintf('%02d:00', $h) ?></option><?php endfor; ?></select>
-                    <span>–</span>
+                    <span>-</span>
                     <select id="bk-sp-to" class="input !h-8 !py-0 text-xs !w-auto"><?php for ($h = 1; $h <= 24; $h++): ?><option value="<?= $h ?>" <?= $h === 23 ? 'selected' : '' ?>><?= sprintf('%02d:00', $h % 24) ?></option><?php endfor; ?></select>
                   </div>
                   <div class="bk-best hidden text-[11px] text-violet-700" id="bk-best-txt"></div>
@@ -813,14 +813,14 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
             'rows' => t('%s سطر'), 'ok' => t('%s سليم'), 'bad' => t('%s فيه مشكلة'), 'need' => t('عمود ناقص: %s'), 'req' => t('فاضي'), 'date' => t('الميعاد لازم يكون بالشكل 2026-12-01 10:00'),
             'past' => t('الميعاد ده عدّى'), 'plat' => t('منصة مش معروفة: %s'), 'x' => t('أطول من 280 حرف (X)'), 'url' => t('الرابط لازم يبدأ بـ http'), 'when' => t('محتاج ميعاد أو use_queue أو publish_now أو is_draft'),
             'noacc' => t('مفيش حساب %s مربوط'), 'copied' => t('اتنسخ'), 'max' => t('أكتر من 5000 سطر'), 'pick' => t('اختار ملف أو اكتب سطر واحد على الأقل.'), 'del' => t('شيل'), 'edited' => t('(متعدّل)'),
-            'mapped' => t('فهمنا الأعمدة: %s'), 'unknown' => t('أعمدة مش معروفة — اختار هي إيه أو سيبها تتجاهل:'), 'ignore' => t('تجاهل'), 'merged' => t('دمجنا عمودين التاريخ والوقت في ميعاد واحد'),
+            'mapped' => t('فهمنا الأعمدة: %s'), 'unknown' => t('أعمدة مش معروفة - اختار هي إيه أو سيبها تتجاهل:'), 'ignore' => t('تجاهل'), 'merged' => t('دمجنا عمودين التاريخ والوقت في ميعاد واحد'),
             'fixdates' => t('صلّحنا %s ميعاد لصيغة 2026-12-01 10:00'), 'fixpl' => t('صلّحنا أسماء المنصات في %s سطر'), 'notime' => t('%s ميعاد كان من غير ساعة، حطينا 10:00'),
             'dropped' => t('عمود profiles اتشال، البروفايل بيتحط لوحده'), 'days' => t('توزيع المنشورات على الأيام'), 'queue' => t('%s في الطابور'), 'now' => t('%s فوري'), 'draft' => t('%s مسودة'),
             'plpick' => t('اختار منصة واحدة على الأقل'), 'spstart' => t('اختار ميعاد البداية'), 'applied' => t('اتطبّق على %s سطر'),
             'goCheck' => t('هنفحص %s سطر على %s دفعة'), 'goCreate' => t('هيتعمل منشور لكل سطر سليم (%s سطر على %s دفعة)'), 'confirm' => t('هيتعمل منشور لكل سطر سليم من %s سطر، و%s منهم هيتنشر فوراً. تكمل؟'),
             'batch' => t('دفعة %s من %s'), 'done' => t('خلصنا'), 'stopped' => t('وقفنا عند الدفعة %s: %s'), 'res' => t('نتيجة الفحص'), 'resC' => t('نتيجة الرفع'),
             'retry' => t('Zernio زحمة، بنستنى %s ث ونعيد الدفعة %s من %s…'),
-            'pause' => t('إيقاف مؤقت'), 'resume' => t('استئناف'), 'stop' => t('إيقاف'), 'paused' => t('متوقف مؤقتًا — دوس استئناف للمتابعة'), 'userstop' => t('وقفنا عند الدفعة %s بطلبك.'), 'okN' => t('مقبول'), 'badN' => t('مرفوض'), 'rejected' => t('اترفض'),
+            'pause' => t('إيقاف مؤقت'), 'resume' => t('استئناف'), 'stop' => t('إيقاف'), 'paused' => t('متوقف مؤقتًا - دوس استئناف للمتابعة'), 'userstop' => t('وقفنا عند الدفعة %s بطلبك.'), 'okN' => t('مقبول'), 'badN' => t('مرفوض'), 'rejected' => t('اترفض'),
             'tot' => t('السطور'), 'okL' => t('سليم'), 'badL' => t('فيه مشكلة'), 'probs' => t('المشاكل وإزاي تصلحها'), 'nrows' => t('%s سطر'), 'show' => t('اعرضهم في الجدول'),
             'allok' => t('كل السطور سليمة 🎉 اختار "اعمل المنشورات" ودوس ابدأ.'), 'created' => t('اتعمل %s منشور واتشالوا من الجدول.'), 'opencal' => t('افتح التقويم'),
             'srv' => t('Zernio: %s'),

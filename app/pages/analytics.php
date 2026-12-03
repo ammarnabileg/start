@@ -287,7 +287,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             <?php endforeach; ?>
           </div>
           <details class="relative" id="an-custom" <?= $per['custom'] ? '' : '' ?>>
-            <summary class="tb h-9 px-3 gap-1.5 text-xs cursor-pointer list-none <?= $per['custom'] ? '!border-brand-500 !bg-brand-50 !text-brand-700 font-medium' : '' ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></svg><bdi dir="ltr"><?= e($dmy($per['from']) . ' – ' . $dmy($per['to'])) ?></bdi></summary>
+            <summary class="tb h-9 px-3 gap-1.5 text-xs cursor-pointer list-none <?= $per['custom'] ? '!border-brand-500 !bg-brand-50 !text-brand-700 font-medium' : '' ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></svg><bdi dir="ltr"><?= e($dmy($per['from']) . ' - ' . $dmy($per['to'])) ?></bdi></summary>
             <form method="get" class="absolute z-40 mt-2 w-[min(22rem,90vw)] rounded-2xl border border-ink-200 bg-white shadow-xl p-4 space-y-3">
               <input type="hidden" name="p" value="analytics">
               <input type="hidden" name="tab" value="<?= e($tab) ?>">
@@ -323,7 +323,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php endforeach; ?>
             </div>
           </details>
-          <span class="text-[11px] text-ink-500 ms-auto hidden md:inline"><?= e(t('بنقارن بالفترة اللي قبلها:')) ?> <bdi dir="ltr"><?= e($dmy($per['pfrom']) . ' – ' . $dmy($per['pto'])) ?></bdi></span>
+          <span class="text-[11px] text-ink-500 ms-auto hidden md:inline"><?= e(t('بنقارن بالفترة اللي قبلها:')) ?> <bdi dir="ltr"><?= e($dmy($per['pfrom']) . ' - ' . $dmy($per['pto'])) ?></bdi></span>
           <button type="button" id="an-help" class="tb w-9 h-9 justify-center text-sm font-semibold text-ink-500" title="<?= e(t('اختصارات الكيبورد')) ?> (?)">?</button>
         </div>
       </div>
@@ -468,7 +468,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           if ($ms || $mrs): ?>
         <a href="<?= e($q(['tab' => 'messages'])) ?>" class="card p-4 flex flex-wrap items-center gap-x-6 gap-y-3 hover:border-brand-300 transition">
           <b class="flex items-center gap-2 text-sm text-ink-900"><?= ui_icon('chat', 'w-4 h-4 text-brand-600') ?><?= e(t('الرسائل')) ?></b>
-          <?php foreach ([[t('واردة'), number_format((int)($ms['received'] ?? 0))], [t('مُرسلة'), number_format((int)($ms['sent'] ?? 0))], [t('فشلت'), number_format((int)($ms['failed'] ?? 0))], [t('الرد المعتاد'), !empty($mrs['medianSeconds']) ? an_duration((float)$mrs['medianSeconds']) : '—']] as $k): ?>
+          <?php foreach ([[t('واردة'), number_format((int)($ms['received'] ?? 0))], [t('مُرسلة'), number_format((int)($ms['sent'] ?? 0))], [t('فشلت'), number_format((int)($ms['failed'] ?? 0))], [t('الرد المعتاد'), !empty($mrs['medianSeconds']) ? an_duration((float)$mrs['medianSeconds']) : '-']] as $k): ?>
             <span class="flex flex-col"><small class="text-[11px] text-ink-500"><?= e($k[0]) ?></small><b class="text-lg text-ink-900 tabular-nums"><?= e($k[1]) ?></b></span>
           <?php endforeach; ?>
           <span class="ms-auto text-xs text-brand-700 flex items-center gap-1"><?= e(t('التفاصيل')) ?><?= ui_icon('chevron-left', 'w-3.5 h-3.5') ?></span>
@@ -1148,7 +1148,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   <div class="rounded-xl bg-ink-50 p-4">
                     <p class="text-xs font-semibold text-ink-700 mb-2"><?= e($ml) ?></p>
                     <?php foreach ([[$sideA['name'], $va, 'bg-brand-600'], [$sideB['name'], $vb, 'bg-cyan-500']] as [$nm, $v, $c]): ?>
-                      <div class="mb-2"><div class="flex justify-between gap-2 text-[11px]"><span class="truncate text-ink-600"><?= e($nm) ?></span><b class="tabular-nums text-ink-900" dir="ltr"><?= $v === null ? '—' : ($pct ? e(number_format($v, 2)) . '%' : e(an_num($v))) ?></b></div>
+                      <div class="mb-2"><div class="flex justify-between gap-2 text-[11px]"><span class="truncate text-ink-600"><?= e($nm) ?></span><b class="tabular-nums text-ink-900" dir="ltr"><?= $v === null ? '-' : ($pct ? e(number_format($v, 2)) . '%' : e(an_num($v))) ?></b></div>
                         <?= an_hbar(max(0, (float)$v), $mx, $c) ?></div>
                     <?php endforeach; ?>
                   </div>
@@ -1254,7 +1254,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 usort($b, function ($x, $y) { return ($x['bucket_order'] ?? 0) <=> ($y['bucket_order'] ?? 0); });
                 $bl = function ($s) {
                     $s = (string)$s;
-                    if (preg_match('/^(\d+)-(\d+)([hd])$/', $s, $m)) return $m[3] === 'h' ? t('%s–%s ساعة', $m[1], $m[2]) : t('%s–%s يوم', $m[1], $m[2]);
+                    if (preg_match('/^(\d+)-(\d+)([hd])$/', $s, $m)) return $m[3] === 'h' ? t('%s-%s ساعة', $m[1], $m[2]) : t('%s-%s يوم', $m[1], $m[2]);
                     if (preg_match('/^(\d+)([hd])\+$/', $s, $m)) return $m[2] === 'h' ? t('أكتر من %s ساعة', $m[1]) : t('أكتر من %s يوم', $m[1]);
                     if (preg_match('/^<?\s*(\d+)([hd])$/', $s, $m)) return $m[2] === 'h' ? t('أول %s ساعة', $m[1]) : t('أول %s يوم', $m[1]);
                     return $s;
@@ -1335,7 +1335,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               $h = '<ul class="space-y-2.5">';
               foreach ($stats as $st) {
                   [$n, , $r] = $st[1];
-                  $h .= '<li><div class="flex justify-between gap-2 text-xs mb-0.5"><span class="text-ink-800">' . e($st[0]) . ' <span class="text-ink-400">(' . e(t('%s منشور', $n)) . ')</span></span><span class="tabular-nums font-semibold text-ink-700" dir="ltr">' . ($n ? e(number_format($r, 2)) . '%' : '—') . '</span></div>'
+                  $h .= '<li><div class="flex justify-between gap-2 text-xs mb-0.5"><span class="text-ink-800">' . e($st[0]) . ' <span class="text-ink-400">(' . e(t('%s منشور', $n)) . ')</span></span><span class="tabular-nums font-semibold text-ink-700" dir="ltr">' . ($n ? e(number_format($r, 2)) . '%' : '-') . '</span></div>'
                       . an_hbar($r, $mx ?: 1, $n ? 'bg-brand-500' : 'bg-ink-200') . '</li>';
               }
               return $h . '</ul>';
@@ -1343,7 +1343,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           ?>
           <?php if (!$E['posts'] && $plist):
             $tags = [];
-            $len = [[t('قصير (أقل من 100 حرف)'), []], [t('متوسط (100–500 حرف)'), []], [t('طويل (أكتر من 500 حرف)'), []]];
+            $len = [[t('قصير (أقل من 100 حرف)'), []], [t('متوسط (100-500 حرف)'), []], [t('طويل (أكتر من 500 حرف)'), []]];
             $feat = ['link' => [[], []], 'emoji' => [[], []], 'question' => [[], []]];
             $byDay = []; $sched = ['immediate' => [], 'scheduled' => [], 'external' => []];
             foreach ($plist as $p) {
@@ -1509,7 +1509,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                       <p class="text-[11px] text-ink-500 mt-3">
                         <?= e(t('مقاييس مش متاحة:')) ?>
                         <?php foreach ($row['cur']['unavailableMetrics'] as $u): ?>
-                          <span class="badge ms-1"><?= e($mLabels[$u['metric'] ?? ''] ?? ($u['metric'] ?? '')) ?> — <?= e($reasons[$u['reason'] ?? ''] ?? t('مش متاح')) ?></span>
+                          <span class="badge ms-1"><?= e($mLabels[$u['metric'] ?? ''] ?? ($u['metric'] ?? '')) ?> - <?= e($reasons[$u['reason'] ?? ''] ?? t('مش متاح')) ?></span>
                         <?php endforeach; ?>
                       </p>
                     <?php endif; ?>

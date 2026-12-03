@@ -1,4 +1,4 @@
-/* مكتبة الوسائط — مدير ملفات بشكل الكمبيوتر: شريط أدوات (رجوع/تقدم/لفوق)، مسار، وصول سريع وشجرة فولدرات،
+/* مكتبة الوسائط - مدير ملفات بشكل الكمبيوتر: شريط أدوات (رجوع/تقدم/لفوق)، مسار، وصول سريع وشجرة فولدرات،
  * 3 طرق عرض، تحديد بالسحب، كليك يمين، تسمية جوه الاسم (F2)، اختصارات كيبورد، شريط حالة، لوحة معاينة.
  *   Media.page(el)              صفحة كاملة
  *   mediaPick({accept: 'image'|'video'|'image,video'|'any', multiple, public}) → Promise([{id,name,kind,mime,url,thumb,public,w,h}] | null) */
@@ -527,7 +527,7 @@
       d.querySelector('.ls').onclick = function (e) { var cp = e.target.closest('[data-cp]'), rv = e.target.closest('[data-rv]'); if (cp) (navigator.clipboard ? navigator.clipboard.writeText(cp.dataset.cp) : Promise.reject()).then(function () { toast(S.copied, 'ok'); }).catch(function () {}); if (rv && (window.fxRe ? fxRe : confirm)(S.revokeQ)) post({ action: 'share_revoke', sid: rv.dataset.rv }).then(list); };
       list();
     }
-    // محرر الصور: تدوير/قلب/سطوع/تباين/تشبع/مقاس/جودة — بيحفظ نسخة جديدة
+    // محرر الصور: تدوير/قلب/سطوع/تباين/تشبع/مقاس/جودة - بيحفظ نسخة جديدة
     function editor(f) {
       var d = document.createElement('dialog'); d.className = 'w-[min(980px,97vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-ink-900/50';
       var sl = function (k, l, mn, mx, v, st2) { return '<label class="block"><span class="flex justify-between text-[11px] text-ink-600"><span>' + esc(l) + '</span><span class="v-' + k + '" dir="ltr">' + v + '</span></span><input type="range" data-k="' + k + '" min="' + mn + '" max="' + mx + '" step="' + (st2 || 1) + '" value="' + v + '" class="w-full accent-brand-600"></label>'; };

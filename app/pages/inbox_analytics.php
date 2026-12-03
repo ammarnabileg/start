@@ -142,7 +142,7 @@ $__sec = function () use ($z, $fx, $res, $errs, $days, $from, $to, $plat, $platf
           for ($i = $days - 1; $i >= 0; $i--) {
               $dt = gmdate('Y-m-d', strtotime(substr((string)$to, 0, 10) . ' 12:00:00 UTC') - $i * 86400);
               $rv = (int)($byDate[$dt]['received'] ?? 0); $sv = (int)($byDate[$dt]['sent'] ?? 0);
-              $bars[] = [gmdate('d/m', strtotime($dt)), $rv + $sv, gmdate('d/m', strtotime($dt)) . ' — ' . t('وصل %s · اتبعت %s', $rv, $sv)];
+              $bars[] = [gmdate('d/m', strtotime($dt)), $rv + $sv, gmdate('d/m', strtotime($dt)) . ' - ' . t('وصل %s · اتبعت %s', $rv, $sv)];
           }
           ?>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
@@ -268,7 +268,7 @@ $__sec = function () use ($z, $fx, $res, $errs, $days, $from, $to, $plat, $platf
                     <td class="py-2 px-2 tabular-nums"><?= (int)($a['sent'] ?? 0) ?></td>
                     <td class="py-2 px-2 tabular-nums"><?= (int)($a['conversations'] ?? 0) ?></td>
                     <td class="py-2 px-2 tabular-nums"><?= (int)($a['repliedCount'] ?? 0) ?></td>
-                    <td class="py-2 px-2 whitespace-nowrap"><?= !empty($a['repliedCount']) ? e(an_duration((float)($a['medianResponseSeconds'] ?? 0))) : '—' ?></td>
+                    <td class="py-2 px-2 whitespace-nowrap"><?= !empty($a['repliedCount']) ? e(an_duration((float)($a['medianResponseSeconds'] ?? 0))) : '-' ?></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
@@ -309,7 +309,7 @@ $__sec = function () use ($z, $fx, $res, $errs, $days, $from, $to, $plat, $platf
                 <div class="flex gap-0.5 mb-0.5 items-center">
                   <div class="w-16 shrink-0 text-xs text-ink-600 pe-2" dir="auto"><?= e($dn[$d]) ?></div>
                   <?php foreach ($row as $h => $v): ?>
-                    <div class="flex-1 h-6 rounded-sm <?= $shade($v) ?>" title="<?= e($dn[$d] . ' ' . an_hour_label($h) . ' — ' . t('%s رسالة', $v)) ?>"></div>
+                    <div class="flex-1 h-6 rounded-sm <?= $shade($v) ?>" title="<?= e($dn[$d] . ' ' . an_hour_label($h) . ' - ' . t('%s رسالة', $v)) ?>"></div>
                   <?php endforeach; ?>
                 </div>
               <?php endforeach; ?>

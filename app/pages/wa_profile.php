@@ -128,7 +128,7 @@ render(t('بروفايل واتساب'), 'wa_profile', function () use ($z, $fx,
     $tierIdx = array_search($tier, array_keys($tiers), true);
     $canSend = (string)($ph['health_status']['can_send_message'] ?? '');
     $bv = strtolower((string)($waba['business_verification_status'] ?? ''));
-    $verticals = ['' => t('— بدون تغيير —'), 'AUTO' => 'Automotive', 'BEAUTY' => 'Beauty, Spa & Salon', 'APPAREL' => 'Clothing & Apparel', 'EDU' => 'Education', 'ENTERTAIN' => 'Entertainment', 'EVENT_PLAN' => 'Event Planning', 'FINANCE' => 'Finance & Banking', 'GROCERY' => 'Food & Grocery', 'GOVT' => 'Public Service', 'HOTEL' => 'Hotel & Lodging', 'HEALTH' => 'Medical & Health', 'NONPROFIT' => 'Non-profit', 'PROF_SERVICES' => 'Professional Services', 'RETAIL' => 'Shopping & Retail', 'TRAVEL' => 'Travel & Transportation', 'RESTAURANT' => 'Restaurant', 'OTHER' => 'Other'];
+    $verticals = ['' => t('- بدون تغيير -'), 'AUTO' => 'Automotive', 'BEAUTY' => 'Beauty, Spa & Salon', 'APPAREL' => 'Clothing & Apparel', 'EDU' => 'Education', 'ENTERTAIN' => 'Entertainment', 'EVENT_PLAN' => 'Event Planning', 'FINANCE' => 'Finance & Banking', 'GROCERY' => 'Food & Grocery', 'GOVT' => 'Public Service', 'HOTEL' => 'Hotel & Lodging', 'HEALTH' => 'Medical & Health', 'NONPROFIT' => 'Non-profit', 'PROF_SERVICES' => 'Professional Services', 'RETAIL' => 'Shopping & Retail', 'TRAVEL' => 'Travel & Transportation', 'RESTAURANT' => 'Restaurant', 'OTHER' => 'Other'];
     $name = (string)($ph['verified_name'] ?? ($profile['about'] ?? 'WhatsApp'));
     $w = (array)($profile['websites'] ?? []);
     $row = function (string $label, string $val, string $tone = '') {
@@ -168,12 +168,12 @@ render(t('بروفايل واتساب'), 'wa_profile', function () use ($z, $fx,
 
           <dl class="divide-y divide-ink-100 mt-4 border-t border-ink-100">
             <?php
-            $row(t('حالة الاسم'), (string)($ph['name_status'] ?? '—'), ($ph['name_status'] ?? '') === 'APPROVED' ? 'text-lime-700' : '');
-            $row(t('الحالة'), (string)($ph['status'] ?? '—'));
-            $row(t('السرعة'), (string)($ph['throughput']['level'] ?? '—'));
+            $row(t('حالة الاسم'), (string)($ph['name_status'] ?? '-'), ($ph['name_status'] ?? '') === 'APPROVED' ? 'text-lime-700' : '');
+            $row(t('الحالة'), (string)($ph['status'] ?? '-'));
+            $row(t('السرعة'), (string)($ph['throughput']['level'] ?? '-'));
             if ($waba) {
                 $row(t('حساب البيزنس (WABA)'), (string)($waba['name'] ?? ''));
-                $row(t('توثيق البيزنس'), $bv === 'verified' ? t('موثّق') : ($bv ? t('مش موثّق') : '—'), $bv === 'verified' ? 'text-lime-700' : 'text-amber-700');
+                $row(t('توثيق البيزنس'), $bv === 'verified' ? t('موثّق') : ($bv ? t('مش موثّق') : '-'), $bv === 'verified' ? 'text-lime-700' : 'text-amber-700');
             }
             ?>
           </dl>
@@ -253,14 +253,14 @@ render(t('بروفايل واتساب'), 'wa_profile', function () use ($z, $fx,
             <div class="bg-white rounded-lg p-3 space-y-2 text-[13px]" id="pv-info"></div>
           </div>
         </div>
-        <p class="text-[11px] text-ink-400 mt-3 text-center"><?= e(t('معاينة تقريبية — شكل واتساب الحقيقي ممكن يختلف شوية.')) ?></p>
+        <p class="text-[11px] text-ink-400 mt-3 text-center"><?= e(t('معاينة تقريبية - شكل واتساب الحقيقي ممكن يختلف شوية.')) ?></p>
       </aside>
       <?php endif; ?>
     </div>
     <script>window.WPX = <?= json_encode(['verticals' => $verticals, 'cur' => (string)($profile['vertical'] ?? ''), 'photo' => (string)($profile['profilePictureUrl'] ?? ''), 's' => [
       'score' => t('اكتمال البروفايل'), 'hint' => t('البروفايل الكامل بيخلي العميل يثق ويرد أسرع.'),
       'c_photo' => t('صورة بروفايل'), 'c_about' => t('نبذة'), 'c_desc' => t('وصف أطول من 80 حرف'), 'c_addr' => t('العنوان'), 'c_email' => t('الإيميل'), 'c_web' => t('موقع إلكتروني'), 'c_cat' => t('المجال'),
-      'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'sq' => t('الصورة مش مربعة (%s×%s) — واتساب هيقصها دايرة من النص.'), 'small' => t('الصورة صغيرة (%s×%s) — هتبان مش واضحة.'), 'bad' => t('مش قادرين نفتح الصورة من الرابط ده.'),
+      'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'sq' => t('الصورة مش مربعة (%s×%s) - واتساب هيقصها دايرة من النص.'), 'small' => t('الصورة صغيرة (%s×%s) - هتبان مش واضحة.'), 'bad' => t('مش قادرين نفتح الصورة من الرابط ده.'),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-wa_profile.js?v=<?= e(APP_VERSION) ?>"></script>
     <?php

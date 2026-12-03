@@ -1,7 +1,7 @@
 <?php
 /**
  * رقمي من موبايل أندرويد: تكامل مع تطبيق SMS Gateway for Android المفتوح المصدر (Apache-2.0)
- * https://github.com/capcom6/android-sms-gateway — الموبايل اللي فيه الخط بيبعت ويستقبل الرسايل،
+ * https://github.com/capcom6/android-sms-gateway - الموبايل اللي فيه الخط بيبعت ويستقبل الرسايل،
  * والمنصة بتكلمه عن طريق سحابة التطبيق (api.sms-gate.app) أو سيرفر خاص.
  */
 
@@ -26,7 +26,7 @@ function smsgate_base(array $c): string
     return 'https://api.sms-gate.app/3rdparty/v1';
 }
 
-/** طلب للسيرفر — يرجع JSON متفكوك */
+/** طلب للسيرفر - يرجع JSON متفكوك */
 function smsgate_request(array $c, string $method, string $path, $body = null)
 {
     if (trim((string)($c['user'] ?? '')) === '' || (string)($c['pass'] ?? '') === '') throw new SmsGateException(t('اكتب اسم المستخدم وكلمة السر من التطبيق.'));
@@ -50,7 +50,7 @@ function smsgate_request(array $c, string $method, string $path, $body = null)
     return is_array($j) ? $j : [];
 }
 
-/** يبعت SMS من رقمك — يرجع الـ id بتاع الرسالة عند التطبيق */
+/** يبعت SMS من رقمك - يرجع الـ id بتاع الرسالة عند التطبيق */
 function smsgate_send(array $c, string $to, string $text): array
 {
     $body = ['textMessage' => ['text' => $text], 'phoneNumbers' => [$to], 'withDeliveryReport' => true];

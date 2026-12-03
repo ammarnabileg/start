@@ -339,7 +339,7 @@ function gmb_media_categories(): array
     ];
 }
 
-/** مبدّل الفروع (زرار + قايمة ببحث) — شغال بـ assets/gmb-switch.js */
+/** مبدّل الفروع (زرار + قايمة ببحث) - شغال بـ assets/gmb-switch.js */
 function gmb_switcher(array $options, ?array $loc, string $page): void
 {
     if (count($options) < 2) return;

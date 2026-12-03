@@ -78,7 +78,7 @@ render(t('سجل النشاط'), 'admin_activity', function () use ($rows, $tota
           <tr class="border-b border-ink-100 last:border-0">
             <td class="px-5 py-2.5 text-xs text-ink-500 whitespace-nowrap" dir="ltr" style="text-align:start"><?= e(substr((string)$r['created_at'], 0, 16)) ?></td>
             <td class="px-3 py-2.5"><?= e($r['uname'] ?? t('محذوف')) ?></td>
-            <td class="px-3 py-2.5 text-ink-600"><?= e($r['wname'] ?? '—') ?></td>
+            <td class="px-3 py-2.5 text-ink-600"><?= e($r['wname'] ?? '-') ?></td>
             <td class="px-3 py-2.5"><span class="badge font-mono" dir="ltr"><?= e($r['action']) ?></span></td>
             <td class="px-5 py-2.5 text-ink-500 text-xs max-w-md truncate" title="<?= e((string)$r['details']) ?>"><?= e((string)$r['details']) ?></td>
           </tr>

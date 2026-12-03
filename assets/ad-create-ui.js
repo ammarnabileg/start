@@ -1,4 +1,4 @@
-/* حملة سريعة: شكل حديث فوق نفس الفورم — الحساب والهدف ونوع الإعلان والإطلاق كروت، المنشورات كروت بصرية،
+/* حملة سريعة: شكل حديث فوق نفس الفورم - الحساب والهدف ونوع الإعلان والإطلاق كروت، المنشورات كروت بصرية،
    الميزانية بأزرار +/−، السن بشريط، النوع أزرار. كل اختيار بيغيّر الحقل الأصلي ويطلق change عشان المعاينة والملخص يتحدثوا. */
 (function () {
   var form = document.getElementById('adcForm'), U = window.ADCU; if (!form || !U) return;
@@ -20,7 +20,7 @@
     rs[0].closest('label').before(box); rs.forEach(function (r) { r.closest('label').classList.add('abx-hide'); });
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; var r = rs.filter(function (x) { return x.value === b.dataset.v; })[0]; r.checked = true; box.querySelectorAll('.adq-card').forEach(function (x) { x.classList.toggle('on', x === b); }); fire(r); }); }
   // الحساب
-  cards(form.querySelector('#adcTarget'), { cls: 'acc', label: function (o) { return o.text.replace(/[—–]/g, '').replace(/·\s*[A-Z]{3}\b/, '').trim(); }, sub: function (o) { var c = o.value.split('|')[2]; return c ? U.cur + ' ' + c : ''; } });
+  cards(form.querySelector('#adcTarget'), { cls: 'acc', label: function (o) { return o.text.replace(/[--]/g, '').replace(/·\s*[A-Z]{3}\b/, '').trim(); }, sub: function (o) { var c = o.value.split('|')[2]; return c ? U.cur + ' ' + c : ''; } });
   // الهدف
   var GM = { engagement: ['heart', '#db2777'], traffic: ['pointer', '#2563eb'], awareness: ['eye', '#7c3aed'], reach: ['eye', '#7c3aed'], video_views: ['play', '#ea580c'], video: ['play', '#ea580c'], leads: ['users', '#16a34a'], lead_generation: ['users', '#16a34a'], messages: ['chat', '#0891b2'], conversions: ['target', '#16a34a'], sales: ['wallet', '#16a34a'], app_installs: ['grid', '#64748b'] };
   cards(form.querySelector('select[name=goal]'), { cls: 'goal', map: GM });
@@ -31,7 +31,7 @@
   var ps = form.querySelector('#adcPost'), tg = form.querySelector('#adcTarget');
   if (ps) { var pg = document.createElement('div'); pg.className = 'adq-posts'; ps.closest('div').after(pg); ps.classList.add('abx-hide');
     var paintPosts = function () { var conn = tg ? ((tg.selectedOptions[0] || {}).dataset || {}).conn : '', os = [].filter.call(ps.options, function (o) { return o.value && (!o.dataset.conn || o.dataset.conn === conn); });
-      pg.innerHTML = os.length ? os.map(function (o) { var t = o.text.split(' · '), pf = /insta|انستجرام|إنستغرام|انستغرام/i.test(t[1] || '') ? 'insta' : 'fb'; return '<button type="button" data-v="' + esc(o.value) + '" class="adq-post' + (o.value === ps.value ? ' on' : '') + '"><span class="adq-pf ' + (/insta/.test(pf) ? 'ig' : 'fb') + '">' + (/insta/.test(pf) ? 'IG' : 'f') + '</span><p dir="auto">' + esc(t.slice(2).join(' · ') || '—') + '</p><small>' + esc(t[0] || '') + '</small></button>'; }).join('')
+      pg.innerHTML = os.length ? os.map(function (o) { var t = o.text.split(' · '), pf = /insta|انستجرام|إنستغرام|انستغرام/i.test(t[1] || '') ? 'insta' : 'fb'; return '<button type="button" data-v="' + esc(o.value) + '" class="adq-post' + (o.value === ps.value ? ' on' : '') + '"><span class="adq-pf ' + (/insta/.test(pf) ? 'ig' : 'fb') + '">' + (/insta/.test(pf) ? 'IG' : 'f') + '</span><p dir="auto">' + esc(t.slice(2).join(' · ') || '-') + '</p><small>' + esc(t[0] || '') + '</small></button>'; }).join('')
         : '<p class="text-xs text-ink-400">' + esc(U.noPosts) + '</p>'; };
     pg.addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; ps.value = b.dataset.v; pg.querySelectorAll('.adq-post').forEach(function (x) { x.classList.toggle('on', x === b); }); fire(ps); });
     if (tg) tg.addEventListener('change', paintPosts); paintPosts(); }
@@ -48,10 +48,10 @@
   // السن
   var mn = form.querySelector('input[name=age_min]'), mx = form.querySelector('input[name=age_max]');
   if (mn && mx) { var lo = 18, hi = 65, box = document.createElement('div'); box.className = 'abx-age col-span-full';
-    box.innerHTML = '<div class="flex items-center justify-between mb-1"><span class="label !mb-0">' + esc(U.age) + '</span><b data-al></b></div><div class="abx-rg"><i></i><input type="range" min="18" max="65" data-r="min"><input type="range" min="18" max="65" data-r="max"></div><div class="abx-quick">' + [[18, 24], [25, 34], [35, 44], [45, 65], [18, 65]].map(function (r) { return '<button type="button" data-ag="' + r[0] + '-' + r[1] + '">' + r[0] + '–' + r[1] + '</button>'; }).join('') + '</div>';
+    box.innerHTML = '<div class="flex items-center justify-between mb-1"><span class="label !mb-0">' + esc(U.age) + '</span><b data-al></b></div><div class="abx-rg"><i></i><input type="range" min="18" max="65" data-r="min"><input type="range" min="18" max="65" data-r="max"></div><div class="abx-quick">' + [[18, 24], [25, 34], [35, 44], [45, 65], [18, 65]].map(function (r) { return '<button type="button" data-ag="' + r[0] + '-' + r[1] + '">' + r[0] + '-' + r[1] + '</button>'; }).join('') + '</div>';
     var l1 = mn.closest('div'), l2 = mx.closest('div'); l1.parentNode.insertBefore(box, l1); l1.classList.add('abx-hide'); l2.classList.add('abx-hide');
     var r1 = box.querySelector('[data-r=min]'), r2 = box.querySelector('[data-r=max]');
-    var paint = function () { var a = +mn.value || lo, b = +mx.value || hi; r1.value = a; r2.value = b; box.querySelector('[data-al]').textContent = a + ' – ' + b + (b >= hi ? '+' : ''); var bar = box.querySelector('i'); bar.style.insetInlineStart = (a - lo) / (hi - lo) * 100 + '%'; bar.style.insetInlineEnd = (hi - b) / (hi - lo) * 100 + '%'; };
+    var paint = function () { var a = +mn.value || lo, b = +mx.value || hi; r1.value = a; r2.value = b; box.querySelector('[data-al]').textContent = a + ' - ' + b + (b >= hi ? '+' : ''); var bar = box.querySelector('i'); bar.style.insetInlineStart = (a - lo) / (hi - lo) * 100 + '%'; bar.style.insetInlineEnd = (hi - b) / (hi - lo) * 100 + '%'; };
     var set = function (a, b) { mn.value = a; mx.value = b; fire(mn); fire(mx); paint(); };
     r1.addEventListener('input', function () { set(Math.min(+r1.value, +r2.value - 1), +r2.value); }); r2.addEventListener('input', function () { set(+r1.value, Math.max(+r2.value, +r1.value + 1)); });
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-ag]'); if (b) { var g = b.dataset.ag.split('-'); set(+g[0], +g[1]); } }); paint(); }

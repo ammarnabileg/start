@@ -283,7 +283,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           <p id="tm-none" class="p-6 text-center text-sm text-ink-500" style="display:none"><?= e(t('مفيش أعضاء مطابقين.')) ?></p>
         </div>
 
-        <?php /* مين يقدر يعمل إيه — مقارنة سريعة للأدوار */
+        <?php /* مين يقدر يعمل إيه - مقارنة سريعة للأدوار */
         $matrixRoles = [['owner', t('صاحب الشركة'), all_permissions()], ['editor', t('محرر'), editor_permissions()]];
         foreach (workspace_roles() as $rk => $r) $matrixRoles[] = [$rk, $r['name'], $r['permissions']];
         ?>
@@ -302,7 +302,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                   </tr>
                   <?php foreach ($perms as $pk => $pl): ?>
                     <tr class="tm-perm border-t border-ink-50 text-xs" style="display:none"><td class="ps-9 pe-4 py-1.5 text-ink-600"><?= e($pl) ?></td>
-                      <?php foreach ($matrixRoles as $r): ?><td class="text-center"><?= in_array($pk, $r[2], true) ? '<span class="text-lime-600">✓</span>' : '<span class="text-ink-300">—</span>' ?></td><?php endforeach; ?></tr>
+                      <?php foreach ($matrixRoles as $r): ?><td class="text-center"><?= in_array($pk, $r[2], true) ? '<span class="text-lime-600">✓</span>' : '<span class="text-ink-300">-</span>' ?></td><?php endforeach; ?></tr>
                   <?php endforeach; ?>
                 <?php endforeach; ?>
               </tbody>

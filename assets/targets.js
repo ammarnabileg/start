@@ -25,7 +25,7 @@
     var d = r.dataset; d.name = c.name; d.industry = c.industry; d.ind = (c.industry || '').toLowerCase(); d.cty = (c.country || '').toLowerCase(); d.emp = c.employees || 0; d.loc = c.loc; d.logo = c.logo; d.bare = c.industry ? '0' : '1';
     d.linkedin = c.linkedin; d.phone = c.phone; d.about = c.about;
     d.sub = [c.industry, c.loc, c.employees ? Number(c.employees).toLocaleString() + ' ' + (C.L.emp || '') : ''].filter(Boolean).join(' · ');
-    r.querySelector('[data-c=ind]').textContent = c.industry || '—'; r.querySelector('[data-c=emp]').textContent = c.employees ? Number(c.employees).toLocaleString() : '—'; r.querySelector('[data-c=loc]').textContent = c.loc || '—';
+    r.querySelector('[data-c=ind]').textContent = c.industry || '-'; r.querySelector('[data-c=emp]').textContent = c.employees ? Number(c.employees).toLocaleString() : '-'; r.querySelector('[data-c=loc]').textContent = c.loc || '-';
     r.querySelector('b').textContent = c.name; r.setAttribute('data-s-ind', d.ind); r.setAttribute('data-s-emp', d.emp);
     if (c.logo) r.querySelector('.mk-av').innerHTML = '<img src="' + esc(c.logo) + '" alt="" class="w-full h-full object-contain bg-white">';
     d.q = (c.name + ' ' + (d.domain || '') + ' ' + (c.industry || '') + ' ' + (c.loc || '')).toLowerCase();
@@ -64,7 +64,7 @@
     var sp = ai.querySelector('span'), old = sp.textContent; ai.disabled = true; sp.textContent = L.aiBusy;
     post({ action: 'ai' }).then(function (j) { ai.disabled = false; sp.textContent = old;
       if (!j.ok) return toast(j.error || L.err, 'error');
-      toast(L.aiDone.replace('%s', j.added) + (j.why ? ' — ' + j.why : '')); setTimeout(function () { location.reload(); }, 1200);
+      toast(L.aiDone.replace('%s', j.added) + (j.why ? ' - ' + j.why : '')); setTimeout(function () { location.reload(); }, 1200);
     }).catch(function () { ai.disabled = false; sp.textContent = old; toast(L.err, 'error'); });
   });
 
@@ -106,7 +106,7 @@
     var box = document.getElementById('tg-info'), ab = document.getElementById('tg-about');
     var cells = [[L.iInd, d.industry], [L.iEmp, d.emp > 0 ? Number(d.emp).toLocaleString() : ''], [L.iLoc, d.loc], [L.iPhone, d.phone ? '<a dir="ltr" class="link" href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a>' : '', 1],
       [L.iIn, d.linkedin ? '<a class="link" target="_blank" rel="noopener" href="' + esc(d.linkedin) + '">LinkedIn ↗</a>' : '', 1]];
-    box.innerHTML = cells.map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 truncate">' + (x[1] ? (x[2] ? x[1] : esc(x[1])) : '<span class="text-ink-300">—</span>') + '</dd></div>'; }).join('');
+    box.innerHTML = cells.map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 truncate">' + (x[1] ? (x[2] ? x[1] : esc(x[1])) : '<span class="text-ink-300">-</span>') + '</dd></div>'; }).join('');
     ab.textContent = d.about || ''; ab.classList.toggle('hidden', !d.about);
     document.getElementById('tg-enrich').classList.toggle('hidden', !d.domain);
   }

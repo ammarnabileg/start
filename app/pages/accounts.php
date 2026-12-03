@@ -104,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             try {
                 $z->disconnect((string)$_POST['id']);
             } catch (ZernioException $ex) {
-                // 404 = الحساب مش موجود في خدمة النشر أصلاً، يبقى اتفصل خلاص — نكمل بدل ما نطلّع خطأ
+                // 404 = الحساب مش موجود في خدمة النشر أصلاً، يبقى اتفصل خلاص - نكمل بدل ما نطلّع خطأ
                 if ((int)$ex->status !== 404) throw $ex;
             }
             log_activity('account.disconnect', (string)$_POST['id']);
@@ -165,7 +165,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
 
     <?php if ($bad): $badList = array_values(array_filter($accounts, $isBad)); ?>
       <div class="rounded-2xl border border-red-200 bg-red-50/60 p-4 mb-5">
-        <div class="font-bold text-red-800"><?= e(t('%s حساب وقف — المنشورات والرسايل عليهم مش شغالة', $bad)) ?></div>
+        <div class="font-bold text-red-800"><?= e(t('%s حساب وقف - المنشورات والرسايل عليهم مش شغالة', $bad)) ?></div>
         <p class="text-xs text-red-700 mt-1 mb-3"><?= e(t('ده بيحصل لما تغير كلمة السر أو الصلاحية تخلص. إعادة الربط بتاخد دقيقة ومش بتمسح أي حاجة.')) ?></p>
         <div class="flex flex-wrap gap-2">
           <?php foreach ($badList as $a): $pl = (string)($a['platform'] ?? ''); ?>
@@ -247,7 +247,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
               <?php if (isset($a['followersCount'])): ?><span class="badge"><?= e(t('%s متابع', number_format((int)$a['followersCount']))) ?></span><?php endif; ?>
               <?php if ($multi && !empty($a['_connection'])): ?><span class="badge"><?= e($a['_connection']) ?></span><?php endif; ?>
             </div>
-            <?php if (!$b && $pl === 'linkedin'): ?><p class="mt-3 text-[11px] leading-5 text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5"><?= e(t('لينكدإن لا يسمح بقراءة الرسائل الخاصة لأي تطبيق خارجي. التعليقات تصل فقط إذا كان الحساب المربوط صفحة شركة (وليس بروفايل شخصي)، وقد تتأخر حتى 10–15 دقيقة.')) ?></p><?php endif; ?>
+            <?php if (!$b && $pl === 'linkedin'): ?><p class="mt-3 text-[11px] leading-5 text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5"><?= e(t('لينكدإن لا يسمح بقراءة الرسائل الخاصة لأي تطبيق خارجي. التعليقات تصل فقط إذا كان الحساب المربوط صفحة شركة (وليس بروفايل شخصي)، وقد تتأخر حتى 10-15 دقيقة.')) ?></p><?php endif; ?>
             <div class="flex items-center gap-2 mt-4 pt-4 border-t border-ink-100">
               <?php if (!$b && !in_array($pl, ['whatsapp', 'telegram', 'discord', 'slack', 'google', 'microsoft', 'googleanalytics', 'hubspot'], true)): ?><a class="btn-ghost !py-1.5 text-xs" href="<?= e(url('compose', ['dup_text' => '', 'dup_acc' => $a['_id']])) ?>"><?= e(t('انشر عليه')) ?></a><?php endif; ?>
               <?php if (!$b && in_array($pl, ['facebook', 'instagram', 'whatsapp', 'telegram', 'twitter', 'tiktok', 'googlebusiness'], true)): ?><a class="btn-ghost !py-1.5 text-xs" href="<?= e(url('inbox', ['acct' => $a['_id']])) ?>"><?= e(t('رسايله')) ?></a><?php endif; ?>

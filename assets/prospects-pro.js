@@ -89,7 +89,7 @@
     $('pr-mg-pos').textContent = (pi + 1) + ' / ' + pairs.length;
     var side = function (d, k) { return '<div class="pr-mgc' + (keep === k ? ' keep' : '') + '" data-side="' + k + '"><button type="button" class="pr-mgk" data-keep="' + k + '">' + (keep === k ? '✓ ' : '') + esc(T.keep) + '</button>' +
       FL.map(function (f) { var v = f === 'stage' ? (P.stages[d.stage] || d.stage) : d[f], o = (k === 'a' ? b : a)[f], diff = String(v || '') !== String(o || '');
-        return '<div class="pr-mgf' + (diff ? ' diff' : '') + (take[f] === k || (!take[f] && keep === k) ? ' pick' : '') + '" data-f="' + f + '" data-from="' + k + '"><small>' + esc(T.f[f]) + '</small><span dir="auto">' + esc(v || '—') + '</span></div>'; }).join('') + '</div>'; };
+        return '<div class="pr-mgf' + (diff ? ' diff' : '') + (take[f] === k || (!take[f] && keep === k) ? ' pick' : '') + '" data-f="' + f + '" data-from="' + k + '"><small>' + esc(T.f[f]) + '</small><span dir="auto">' + esc(v || '-') + '</span></div>'; }).join('') + '</div>'; };
     $('pr-mg').innerHTML = '<div class="grid grid-cols-2 gap-3">' + side(a, 'a') + side(b, 'b') + '</div>'; }
   $('pr-mg').addEventListener('click', function (e) { var k = e.target.closest('[data-keep]'); if (k) { keep = k.dataset.keep; take = {}; return mgPaint(); }
     var f = e.target.closest('.pr-mgf.diff'); if (!f) return; take[f.dataset.f] = f.dataset.from;

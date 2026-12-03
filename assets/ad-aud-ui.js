@@ -56,6 +56,6 @@
   }
   // الحساب كروت
   var acc = document.querySelector('form[method=get] select[name=t]'); if (acc && acc.options.length > 1) { var cb = document.createElement('div'); cb.className = 'adq-cards acc';
-    cb.innerHTML = [].map.call(acc.options, function (o) { var p = o.text.split(' — '); return '<button type="button" data-v="' + esc(o.value) + '" class="adq-card' + (o.selected ? ' on' : '') + '"><b>' + esc(p[0]) + '</b><small>' + esc(p[1] || '') + '</small></button>'; }).join('');
+    cb.innerHTML = [].map.call(acc.options, function (o) { var p = o.text.split(' - '); return '<button type="button" data-v="' + esc(o.value) + '" class="adq-card' + (o.selected ? ' on' : '') + '"><b>' + esc(p[0]) + '</b><small>' + esc(p[1] || '') + '</small></button>'; }).join('');
     acc.classList.add('abx-hide'); acc.after(cb); cb.addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b || b.classList.contains('on')) return; acc.value = b.dataset.v; cb.querySelectorAll('.adq-card').forEach(function (x) { x.classList.toggle('on', x === b); }); acc.form.submit(); }); }
 })();

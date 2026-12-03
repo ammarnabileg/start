@@ -21,7 +21,7 @@
       var pct = Math.min(100, 100 * n / lim), bad = n > lim, warn = !bad && pct > 90;
       var b = document.createElement('span'); b.className = 'inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] tabular-nums ' + (bad ? 'border-red-300 bg-red-50 text-red-700' : warn ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-ink-200 bg-white text-ink-600');
       b.innerHTML = (P.icons[p] || '') + '<span>' + n + ' / ' + lim + '</span><span class="w-10 h-1 rounded-full bg-ink-100 overflow-hidden"><span class="block h-full rounded-full ' + (bad ? 'bg-red-500' : warn ? 'bg-amber-500' : 'bg-lime-500') + '" style="width:' + pct + '%"></span></span>';
-      b.title = (P.plat[p] || p) + (bad ? ' — ' + P.tooLong.replace('%s', n - lim) : ''); meter.appendChild(b);
+      b.title = (P.plat[p] || p) + (bad ? ' - ' + P.tooLong.replace('%s', n - lim) : ''); meter.appendChild(b);
     });
     if (cc) { var hint = cc.parentNode; hint.classList.toggle('hidden', sel().length > 0); }
     // عدد الهاشتاجات
@@ -108,7 +108,7 @@
     if (ps.indexOf('instagram') > -1 && !files.length) msgs.push(P.igMedia);
     w.textContent = msgs.join(' · ');
   }
-  /* الفيديو بيترفع مباشرة على تخزين خدمة النشر (زرنيو) من غير ما يعدّي على سيرفرنا — يتخطّى حد رفع PHP.
+  /* الفيديو بيترفع مباشرة على تخزين خدمة النشر (زرنيو) من غير ما يعدّي على سيرفرنا - يتخطّى حد رفع PHP.
      الصور تفضل في المسار العادي (صغيرة/بتتصغّر). intake() بتفصل الاتنين. */
   function remoteBox() {
     var b = document.getElementById('cpRemoteMedia');

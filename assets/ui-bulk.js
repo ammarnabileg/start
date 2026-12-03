@@ -521,7 +521,7 @@
     $('#bk-lib-empty').classList.toggle('hidden', L.items.length > 0);
     libGrid.innerHTML = L.items.map(function (it, i) {
       var k = L.pick.indexOf(it.id), on = k > -1;
-      return '<button type="button" class="bk-li relative aspect-square rounded-xl overflow-hidden border-2 ' + (on ? 'border-sky-500 ring-2 ring-sky-200' : 'border-transparent hover:border-ink-300') + ' bg-ink-100" data-i="' + i + '" title="' + esc(it.name + (it.desc ? ' — ' + it.desc : '')) + '" aria-pressed="' + on + '">' +
+      return '<button type="button" class="bk-li relative aspect-square rounded-xl overflow-hidden border-2 ' + (on ? 'border-sky-500 ring-2 ring-sky-200' : 'border-transparent hover:border-ink-300') + ' bg-ink-100" data-i="' + i + '" title="' + esc(it.name + (it.desc ? ' - ' + it.desc : '')) + '" aria-pressed="' + on + '">' +
         (it.kind === 'image' ? '<img src="' + esc(it.thumb) + '" alt="" loading="lazy" class="w-full h-full object-cover">' : '<span class="absolute inset-0 grid place-items-center text-2xl">' + uic('film', 'w-4 h-4 inline-block align-[-3px]') + '</span>') +
         (on ? '<span class="absolute top-1 start-1 w-6 h-6 rounded-full bg-sky-600 text-white text-[11px] font-bold grid place-items-center">' + (k + 1) + '</span>' : '') +
         '<span class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/60 to-transparent text-white text-[10px] px-1.5 py-1 truncate text-start">' + esc(it.name) + '</span></button>';
@@ -592,7 +592,7 @@
     var parts = [], mi = col('media_urls');
     mediaList(mi > -1 ? r[mi] : '').forEach(function (u) { var m = /^lib:(\d+)$/.exec(u); if (m && lib[m[1]]) parts.push(lib[m[1]].desc || lib[m[1]].name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ')); });
     ['title', 'tags'].forEach(function (k) { var i = col(k); if (i > -1 && r[i]) parts.push(r[i]); });
-    return parts.join(' — ') || '—';
+    return parts.join(' - ') || '-';
   }
   function imgOf(r) {
     var mi = col('media_urls'), out = {};
@@ -642,7 +642,7 @@
     var when = truthy(get('publish_now')) ? S.nowL : truthy(get('use_queue')) ? S.queueL : truthy(get('is_draft')) ? S.draftL : get('schedule_time');
     var ic = function (p) { var d = X.icons[p]; return d ? '<svg viewBox="0 0 24 24" class="w-4 h-4" fill="' + esc(d[0]) + '" aria-hidden="true"><path d="' + esc(d[1]) + '"/></svg>' : ''; };
     var txt = (pls[0] && get('custom_content_' + pls[0])) || get('post_content');
-    $('#bk-pv-body').innerHTML = '<div class="p-4 flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-cyan-500 text-white grid place-items-center font-bold">' + esc((X.brand || '?').charAt(0)) + '</div><div class="min-w-0"><div class="font-semibold text-ink-900 truncate">' + esc(X.brand) + '</div><div class="text-xs text-ink-500" dir="auto">' + esc(when || '—') + '</div></div><div class="ms-auto flex gap-1">' + pls.map(ic).join('') + '</div></div>' +
+    $('#bk-pv-body').innerHTML = '<div class="p-4 flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-cyan-500 text-white grid place-items-center font-bold">' + esc((X.brand || '?').charAt(0)) + '</div><div class="min-w-0"><div class="font-semibold text-ink-900 truncate">' + esc(X.brand) + '</div><div class="text-xs text-ink-500" dir="auto">' + esc(when || '-') + '</div></div><div class="ms-auto flex gap-1">' + pls.map(ic).join('') + '</div></div>' +
       '<div class="px-4 pb-3 text-sm text-ink-900 whitespace-pre-wrap break-words max-h-72 overflow-auto" dir="auto">' + esc(txt).replace(/(#[\p{L}\p{N}_]+)/gu, '<span class="text-brand-700">$1</span>') + '</div>' +
       (media ? (/\.(mp4|mov|webm)(\?|$)/i.test(media) ? '<video src="' + esc(media) + '" class="w-full max-h-72 bg-black" controls></video>' : '<img src="' + esc(media) + '" alt="" class="w-full max-h-72 object-cover bg-ink-100" onerror="this.style.display=\'none\'">') : '');
     $('#bk-pv-n').textContent = f(S.pvof, ri + 1, rows.length);
@@ -677,7 +677,7 @@
       var txt = ci > -1 && rows[gi] ? String(rows[gi][ci] || '').replace(/\s+/g, ' ').trim().slice(0, 70) : '';
       var li = document.createElement('li');
       li.className = 'flex items-start gap-1.5 ' + (ok ? 'text-lime-700' : 'text-red-600');
-      li.innerHTML = '<span class="shrink-0">' + (ok ? '✓' : '✗') + '</span><b class="shrink-0">#' + (gi + 1) + '</b><span class="text-ink-500 truncate flex-1">' + esc(txt) + '</span>' + (ok ? '' : '<span class="shrink-0">— ' + esc(reason) + '</span>');
+      li.innerHTML = '<span class="shrink-0">' + (ok ? '✓' : '✗') + '</span><b class="shrink-0">#' + (gi + 1) + '</b><span class="text-ink-500 truncate flex-1">' + esc(txt) + '</span>' + (ok ? '' : '<span class="shrink-0">- ' + esc(reason) + '</span>');
       feed.insertBefore(li, feed.firstChild);
       while (feed.childNodes.length > 250) feed.removeChild(feed.lastChild);
     }

@@ -49,7 +49,7 @@ function saved_replies(int $wid): array
     return $st->fetchAll();
 }
 
-/** إجراءات الفريق (JSON) — مشتركة بين صفحة الرسائل والتعليقات */
+/** إجراءات الفريق (JSON) - مشتركة بين صفحة الرسائل والتعليقات */
 function team_post(string $act): void
 {
     header('Content-Type: application/json; charset=utf-8');

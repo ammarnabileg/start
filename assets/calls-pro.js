@@ -59,9 +59,9 @@
       '<div class="cq-flow grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 text-center">' +
         '<div class="cq-st min-w-0 rounded-2xl bg-brand-50 text-brand-800 p-2.5"><div class="mx-auto w-9 h-9 grid place-items-center rounded-full bg-white text-brand-600 shadow-sm">' + ic.bld + '</div><div class="text-[11px] mt-1 font-semibold">' + esc(T.stepCo) + '</div><div class="cq-v-from text-[11px] text-brand-700/80 truncate" dir="ltr"></div></div>' +
         '<div class="text-ink-300 cq-arr">' + ic.chev + '</div>' +
-        '<div class="cq-st min-w-0 rounded-2xl bg-lime-50 text-lime-800 p-2.5"><div class="mx-auto w-9 h-9 grid place-items-center rounded-full bg-white text-lime-600 shadow-sm">' + ic.usr + '</div><div class="text-[11px] mt-1 font-semibold">' + esc(T.stepCust) + '</div><div class="cq-v-to text-[11px] text-lime-700/80 truncate" dir="ltr">—</div></div>' +
+        '<div class="cq-st min-w-0 rounded-2xl bg-lime-50 text-lime-800 p-2.5"><div class="mx-auto w-9 h-9 grid place-items-center rounded-full bg-white text-lime-600 shadow-sm">' + ic.usr + '</div><div class="text-[11px] mt-1 font-semibold">' + esc(T.stepCust) + '</div><div class="cq-v-to text-[11px] text-lime-700/80 truncate" dir="ltr">-</div></div>' +
         '<div class="text-ink-300 cq-arr">' + ic.chev + '</div>' +
-        '<div class="cq-st min-w-0 rounded-2xl bg-amber-50 text-amber-800 p-2.5"><div class="mx-auto w-9 h-9 grid place-items-center rounded-full bg-white text-amber-600 shadow-sm">' + ic.mob + '</div><div class="text-[11px] mt-1 font-semibold">' + esc(T.stepYou) + '</div><div class="cq-v-fwd text-[11px] text-amber-700/80 truncate" dir="ltr">—</div></div>' +
+        '<div class="cq-st min-w-0 rounded-2xl bg-amber-50 text-amber-800 p-2.5"><div class="mx-auto w-9 h-9 grid place-items-center rounded-full bg-white text-amber-600 shadow-sm">' + ic.mob + '</div><div class="text-[11px] mt-1 font-semibold">' + esc(T.stepYou) + '</div><div class="cq-v-fwd text-[11px] text-amber-700/80 truncate" dir="ltr">-</div></div>' +
       '</div>' +
       '<p class="text-xs text-ink-500 -mt-2 leading-relaxed">' + esc(T.flowNote) + '</p>' +
       /* من */
@@ -77,7 +77,7 @@
       /* جوالك */
       '<label class="block"><span class="label">' + esc(T.fwd) + '</span><input class="cq-fwd input" dir="ltr" inputmode="tel" placeholder="' + esc(C.phEx) + '"><span class="text-[11px] text-ink-500">' + esc(T.fwdHint) + '</span></label>' +
       /* التكلفة */
-      '<div class="cq-est rounded-2xl border border-ink-200 p-3 text-sm"><div class="flex items-center gap-2"><span class="text-ink-500">' + esc(T.cost) + '</span><b class="cq-pm ms-auto text-ink-900" dir="ltr">—</b></div>' +
+      '<div class="cq-est rounded-2xl border border-ink-200 p-3 text-sm"><div class="flex items-center gap-2"><span class="text-ink-500">' + esc(T.cost) + '</span><b class="cq-pm ms-auto text-ink-900" dir="ltr">-</b></div>' +
         '<div class="flex items-center gap-1.5 mt-2 text-xs"><span class="text-ink-500 me-auto">' + esc(T.ifLasts) + '</span>' + [1, 3, 5, 10].map(function (m, i) { return '<button type="button" data-m="' + m + '" class="cq-mn rounded-full px-2.5 py-1 ' + (i === 1 ? 'bg-ink-900 text-white' : 'bg-ink-100 text-ink-700') + '">' + f(T.min, m) + '</button>'; }).join('') + '</div>' +
         '<div class="cq-tot text-xs text-ink-600 mt-2"></div></div>' +
       /* ترحيب */
@@ -94,19 +94,19 @@
     function valid(v) { return /^\+\d{8,15}$/.test(norm(v)); }
     function paintFrom() { $$('.cq-chip', p).forEach(function (b) { var on = b.dataset.n === from; b.className = 'cq-chip rounded-xl border px-3 py-2 text-sm font-medium transition ' + (on ? 'border-brand-500 bg-brand-50 text-brand-800 ring-4 ring-brand-100' : 'border-ink-200 text-ink-700 hover:border-ink-300'); }); $('.cq-v-from', p).textContent = from; }
     function state() {
-      $('.cq-v-to', p).textContent = norm(inTo.value) || '—'; $('.cq-v-fwd', p).textContent = norm(inFwd.value) || '—';
+      $('.cq-v-to', p).textContent = norm(inTo.value) || '-'; $('.cq-v-fwd', p).textContent = norm(inFwd.value) || '-';
       var r = !valid(inTo.value) ? T.needTo : !valid(inFwd.value) ? T.needFwd : !ok.checked ? T.needOk : '';
       go.disabled = !!r; why.textContent = r;
       $('.cq-tot', p).textContent = perMin != null ? f(T.total, mins, '$' + (perMin * mins).toFixed(2)) : '';
     }
     function est() {
       clearTimeout(estT); $('.cq-pm', p).textContent = '…';
-      if (!valid(inTo.value)) { perMin = null; $('.cq-pm', p).textContent = '—'; state(); return; }
+      if (!valid(inTo.value)) { perMin = null; $('.cq-pm', p).textContent = '-'; state(); return; }
       estT = setTimeout(function () {
         get('ajax=estimate&to=' + encodeURIComponent(norm(inTo.value)) + '&from=' + encodeURIComponent(from)).then(function (j) {
-          if (!j.ok) { perMin = null; $('.cq-pm', p).textContent = '—'; $('.cq-tot', p).textContent = j.error || ''; return; }
+          if (!j.ok) { perMin = null; $('.cq-pm', p).textContent = '-'; $('.cq-tot', p).textContent = j.error || ''; return; }
           perMin = j.perMin; $('.cq-pm', p).textContent = '$' + perMin.toFixed(3) + ' / ' + T.perMin + (j.country ? ' · ' + j.country : ''); state();
-        }).catch(function () { $('.cq-pm', p).textContent = '—'; });
+        }).catch(function () { $('.cq-pm', p).textContent = '-'; });
       }, 450);
     }
     function findLead() {

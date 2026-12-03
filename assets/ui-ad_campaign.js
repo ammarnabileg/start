@@ -1,4 +1,4 @@
-/* تفاصيل الحملة: لوحة تفاعلية — مؤشرات بخطوط صغيرة، رسم بمقاييس، قمع، ملاحظات بأزرار تنفيذ،
+/* تفاصيل الحملة: لوحة تفاعلية - مؤشرات بخطوط صغيرة، رسم بمقاييس، قمع، ملاحظات بأزرار تنفيذ،
    مجموعات وإعلانات بمفاتيح تشغيل/إيقاف وتعديل ميزانية من مكانها (بتأكيد قبل الصرف)، ومعاينة الإعلان على موبايل */
 (function () {
   var A = window.ACP; if (!A) return; var T = A.T;
@@ -55,7 +55,7 @@
   var metric = MT[0] ? MT[0][0] : 'spend', ec = null;
   function chart() { var box = $('acp-chart'); $('acp-mt').innerHTML = MT.map(function (x, i) { return '<button type="button" data-m="' + x[0] + '" class="' + (x[0] === metric ? 'on' : '') + '" title="' + (i + 1) + '">' + esc(x[1]) + '</button>'; }).join('');
     $('acp-kpi').querySelectorAll('[data-metric]').forEach(function (b) { b.classList.toggle('sel', b.dataset.metric === metric); });
-    if (!D.length || !window.echarts) { box.innerHTML = '<p class="text-sm text-ink-400 text-center pt-20">—</p>'; return; }
+    if (!D.length || !window.echarts) { box.innerHTML = '<p class="text-sm text-ink-400 text-center pt-20">-</p>'; return; }
     var mt = MT.filter(function (x) { return x[0] === metric; })[0] || MT[0], v = series(mt[0]), avg = v.reduce(function (a, b) { return a + b; }, 0) / (v.length || 1), tc = dark() ? '#94a3b8' : '#64748b', gc = dark() ? '#1e293b' : '#eef2f7';
     var money1 = /spend|cpc/.test(mt[0]), fm = function (x) { return money1 ? money(x) : mt[0] === 'ctr' ? num(x, 2) + '%' : num(x); };
     ec = ec || echarts.init(box, null, { renderer: 'svg' });
@@ -117,8 +117,8 @@
         '<div class="acp-ads">' + (ads.length ? ads.map(function (a, i) { var c = +a.m.impressions > 0 ? ctr(a.m) : null, tag = ctrs.length > 1 && c != null ? (c === bc ? '<em class="best">★ ' + esc(T.best) + '</em>' : c === wc ? '<em class="worst">' + esc(T.worst) + '</em>' : '') : '';
           return '<div class="acp-ad" data-ad="' + esc(a.id) + '" tabindex="0" style="animation-delay:' + i * 30 + 'ms"><div class="acp-th">' + thumb(a) + (a.video ? '<span class="acp-vid">▶</span>' : '') + tag + '</div><div class="min-w-0 flex-1">' +
             '<div class="flex items-start gap-2"><b class="flex-1 min-w-0 text-sm text-ink-900 truncate" dir="auto">' + esc(a.name) + '</b>' + (a.id ? '<button type="button" class="acp-sw sm" data-sad="' + esc(a.id) + '" role="switch"></button>' : '') + '</div>' +
-            (a.head || a.body ? '<p class="text-xs text-ink-600 line-clamp-2 mt-0.5" dir="auto">' + (a.head ? '<b>' + esc(a.head) + '</b> — ' : '') + esc(a.body) + '</p>' : '') + (a.reject ? '<p class="text-[11px] text-red-600 mt-1 line-clamp-2">⚠ ' + esc(a.reject) + '</p>' : '') +
-            '<div class="acp-amet"><span><small>' + esc(T.spend) + '</small><b>' + money(a.m.spend) + '</b><i style="--w:' + ((+a.m.spend || 0) / mxS * 100).toFixed(0) + '%"></i></span><span><small>' + esc(T.ctr) + '</small><b>' + (c == null ? '—' : num(c, 2) + '%') + '</b><i style="--w:' + (c && bc ? (c / bc * 100).toFixed(0) : 0) + '%;--c:#16a34a"></i></span><span><small>' + esc(T.clicks) + '</small><b>' + num(a.m.clicks) + '</b></span></div></div></div>'; }).join('')
+            (a.head || a.body ? '<p class="text-xs text-ink-600 line-clamp-2 mt-0.5" dir="auto">' + (a.head ? '<b>' + esc(a.head) + '</b> - ' : '') + esc(a.body) + '</p>' : '') + (a.reject ? '<p class="text-[11px] text-red-600 mt-1 line-clamp-2">⚠ ' + esc(a.reject) + '</p>' : '') +
+            '<div class="acp-amet"><span><small>' + esc(T.spend) + '</small><b>' + money(a.m.spend) + '</b><i style="--w:' + ((+a.m.spend || 0) / mxS * 100).toFixed(0) + '%"></i></span><span><small>' + esc(T.ctr) + '</small><b>' + (c == null ? '-' : num(c, 2) + '%') + '</b><i style="--w:' + (c && bc ? (c / bc * 100).toFixed(0) : 0) + '%;--c:#16a34a"></i></span><span><small>' + esc(T.clicks) + '</small><b>' + num(a.m.clicks) + '</b></span></div></div></div>'; }).join('')
           : '<p class="text-xs text-ink-400 p-3">' + esc(T.noAds) + '</p>') + '</div></article>'; }).join('') || '<p class="text-sm text-ink-500 text-center py-8">' + esc(T.noAds) + '</p>';
     $('acp-sets').querySelectorAll('[data-sset]').forEach(function (b) { swPaint(b, A.sets.filter(function (s) { return s.id === b.dataset.sset; })[0].status); });
     $('acp-sets').querySelectorAll('[data-sad]').forEach(function (b) { swPaint(b, findAd(b.dataset.sad).a.status); });
@@ -181,7 +181,7 @@
       '<div class="flex justify-around border-t border-[#e2e8f0] py-2 text-[11px] text-[#64748b]"><span>👍</span><span>💬</span><span>↗</span></div></div></div>' +
       '<div class="p-5 space-y-4"><div class="flex items-start gap-2"><div class="min-w-0 flex-1"><b class="block text-lg text-ink-900" dir="auto">' + esc(a.name) + '</b><span class="text-xs text-ink-500" dir="auto">' + esc(x.s.name) + '</span></div>' + (a.id ? '<button type="button" class="acp-sw" data-pvsw="' + esc(a.id) + '" role="switch"></button>' : '') + '<button type="button" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100" data-x>' + ic('x', 'w-5 h-5') + '</button></div>' +
       (a.reject ? '<div class="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-800"><b>' + esc(T.reject) + ':</b> ' + esc(a.reject) + '</div>' : '') +
-      '<div class="grid grid-cols-2 gap-2">' + [[T.spend, money(a.m.spend)], [T.imp, num(a.m.impressions)], [T.clicks, num(a.m.clicks)], [T.ctr, c == null ? '—' : num(c, 2) + '%'], [T.cpc, cpc(a.m) ? money(cpc(a.m)) : '—'], [T.res, num(res(a.m))]].map(function (k) { return '<div class="rounded-xl bg-ink-50 p-3"><small class="block text-[11px] text-ink-500">' + esc(k[0]) + '</small><b class="text-ink-900 tabular-nums" dir="ltr">' + esc(k[1]) + '</b></div>'; }).join('') + '</div>' +
+      '<div class="grid grid-cols-2 gap-2">' + [[T.spend, money(a.m.spend)], [T.imp, num(a.m.impressions)], [T.clicks, num(a.m.clicks)], [T.ctr, c == null ? '-' : num(c, 2) + '%'], [T.cpc, cpc(a.m) ? money(cpc(a.m)) : '-'], [T.res, num(res(a.m))]].map(function (k) { return '<div class="rounded-xl bg-ink-50 p-3"><small class="block text-[11px] text-ink-500">' + esc(k[0]) + '</small><b class="text-ink-900 tabular-nums" dir="ltr">' + esc(k[1]) + '</b></div>'; }).join('') + '</div>' +
       '<div class="flex flex-wrap gap-2">' + (a.link ? '<a class="btn-ghost !text-sm" target="_blank" rel="noopener" href="' + esc(a.link) + '">' + ic('globe', 'w-4 h-4') + esc(T.open) + '</a>' : '') + (a.post ? '<a class="btn-ghost !text-sm" target="_blank" rel="noopener" href="' + esc(a.post) + '">' + ic('eye', 'w-4 h-4') + esc(T.post) + '</a>' : '') + '</div></div></div>';
     var sw = pv.querySelector('[data-pvsw]'); if (sw) swPaint(sw, a.status); if (!pv.open) pv.showModal(); }
 

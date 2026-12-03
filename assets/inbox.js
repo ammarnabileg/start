@@ -181,7 +181,7 @@
     dockEl.innerHTML = '<div class="flex items-center gap-2 px-4 h-12 border-b border-ink-200"><b class="text-sm text-ink-900 flex-1"></b><button type="button" class="p-1.5 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100" data-dock-x>✕</button></div><div class="max-h-[60vh] overflow-y-auto divide-y divide-ink-100"></div>';
     dockEl.querySelector('b').textContent = X.campaigns;
     var box = dockEl.lastChild;
-    if (!list.length) box.innerHTML = '<p class="p-5 text-sm text-ink-500 text-center">—</p>';
+    if (!list.length) box.innerHTML = '<p class="p-5 text-sm text-ink-500 text-center">-</p>';
     list.forEach(function (c) {
       var pct = c.total ? Math.round((c.sent + c.failed) / c.total * 100) : 0, s = st[c.status] || [c.status, 'bg-ink-100'];
       var row = document.createElement('div'); row.className = 'p-4';

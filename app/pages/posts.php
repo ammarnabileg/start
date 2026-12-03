@@ -11,7 +11,7 @@ function ps_same_time(?string $got, DateTime $want): bool
     if (!$got) return false;
     try { return abs((new DateTime($got))->getTimestamp() - $want->getTimestamp()) < 90; } catch (Throwable $e) { return false; }
 }
-/** سجل تشخيص لمحاولات تغيير الميعاد (آخر 10) — عشان نعرف Zernio بيرد بإيه فعلًا */
+/** سجل تشخيص لمحاولات تغيير الميعاد (آخر 10) - عشان نعرف Zernio بيرد بإيه فعلًا */
 function ps_diag_add(array $d): void
 {
     $k = 'ps_diag_' . (int)ws('id');
@@ -36,7 +36,7 @@ function ps_reschedule(Zernio $z, string $id, DateTime $dt): void
         'time_only' => function () use ($dt) { return ['scheduledFor' => ps_utc($dt)]; },
         'time_local_tz' => function () use ($dt) { $l = clone $dt; $l->setTimezone(new DateTimeZone(site_timezone())); return ['scheduledFor' => $l->format('Y-m-d\TH:i:s'), 'timezone' => site_timezone()]; },
     ];
-    // لو المنشور متربط بطابور، Zernio ممكن يرجّعه لميعاد الطابور — بنفصله عن الطابور في المحاولة الأخيرة
+    // لو المنشور متربط بطابور، Zernio ممكن يرجّعه لميعاد الطابور - بنفصله عن الطابور في المحاولة الأخيرة
     if (!empty($p['queuedFromProfile']) || !empty($p['queueId'])) $tries['unqueue'] = function () use ($dt) { return ['scheduledFor' => ps_utc($dt), 'queuedFromProfile' => null, 'queueId' => null]; };
     foreach ($tries as $name => $mk) {
         $body = $mk(); $t = ['try' => $name, 'sent' => array_intersect_key($body, array_flip(['scheduledFor', 'timezone', 'queuedFromProfile', 'queueId'])) + ['fields' => array_keys($body)]];
@@ -51,7 +51,7 @@ function ps_reschedule(Zernio $z, string $id, DateTime $dt): void
     }
     $diag['ok'] = false; ps_diag_add($diag);
     $got = (string)($diag['tries'] ? (end($diag['tries'])['after']['scheduledFor'] ?? '') : '');
-    $tz = new DateTimeZone(site_timezone()); $now = '—';
+    $tz = new DateTimeZone(site_timezone()); $now = '-';
     if ($got) { try { $g = new DateTime($got); $g->setTimezone($tz); $now = $g->format('Y-m-d H:i'); } catch (Throwable $e) {} }
     $err = ''; foreach ($diag['tries'] as $t) if (!empty($t['error'])) { $err = $t['error']; break; }
     log_activity('post.reschedule_failed', $id);
@@ -165,7 +165,7 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 
     exit;
 }
 
-// #19 Evergreen: منشور ناجح بيتعاد كل X يوم بصياغة مختلفة (بالقواعد، من غير AI) — #20 أوقات ممنوعة للنشر
+// #19 Evergreen: منشور ناجح بيتعاد كل X يوم بصياغة مختلفة (بالقواعد، من غير AI) - #20 أوقات ممنوعة للنشر
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['evergreen', 'blackout', 'goals'], true)) {
     header('Content-Type: application/json; charset=utf-8');
     if (!can('posts.manage')) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], JSON_UNESCAPED_UNICODE));
@@ -476,7 +476,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         <a href="<?= e(url('posts', array_filter(['status' => $k, 'view' => $view === 'cal' ? 'cal' : '', 'q' => $q]))) ?>" role="tab" aria-selected="<?= $on ? 'true' : 'false' ?>"
            class="group flex-1 min-w-[120px] rounded-2xl border px-3.5 py-2.5 transition hover:-translate-y-0.5 hover:shadow-md <?= $on ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-500/15' : ($bad ? 'border-red-200 bg-red-50/70' : 'border-ink-200 bg-white') ?>">
           <span class="flex items-center gap-1.5 text-xs <?= $on ? 'text-brand-700 font-semibold' : 'text-ink-500' ?>"><?= ui_icon($ic, 'w-4 h-4') ?><?= e($lbl) ?></span>
-          <span class="flex items-baseline gap-2 mt-0.5"><b class="text-xl tabular-nums <?= $bad ? 'text-red-600' : $col ?>"><?= $n === null ? '—' : (int)$n ?></b><?php if ($bad && !$on): ?><span class="text-[11px] font-semibold text-red-700"><?= e(t('اعرضها وأصلحها')) ?></span><?php endif; ?></span>
+          <span class="flex items-baseline gap-2 mt-0.5"><b class="text-xl tabular-nums <?= $bad ? 'text-red-600' : $col ?>"><?= $n === null ? '-' : (int)$n ?></b><?php if ($bad && !$on): ?><span class="text-[11px] font-semibold text-red-700"><?= e(t('اعرضها وأصلحها')) ?></span><?php endif; ?></span>
         </a>
       <?php endforeach; ?>
     </div>
@@ -536,7 +536,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
     <?php if ($view === 'list' && (count($accSeen) > 1 || $tagSeen)): ?>
       <div class="flex flex-wrap items-center gap-1.5 mb-4 -mt-2" id="ps-af">
         <?php if (count($accSeen) > 1): foreach ($accSeen as $aid => $n): $ac = $accounts[$aid]; ?>
-          <button type="button" data-acc="<?= e($aid) ?>" class="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-2.5 py-1 text-xs text-ink-600 hover:border-brand-300 transition"><?= platform_icon((string)$ac['plat'], 'w-3.5 h-3.5') ?><?= e($ac['name'] ?: '—') ?> <span class="tabular-nums text-ink-400"><?= $n ?></span></button>
+          <button type="button" data-acc="<?= e($aid) ?>" class="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-2.5 py-1 text-xs text-ink-600 hover:border-brand-300 transition"><?= platform_icon((string)$ac['plat'], 'w-3.5 h-3.5') ?><?= e($ac['name'] ?: '-') ?> <span class="tabular-nums text-ink-400"><?= $n ?></span></button>
         <?php endforeach; endif; ?>
         <?php foreach (array_slice($tagSeen, 0, 15, true) as $tg => $n): ?>
           <button type="button" data-tag="<?= e($tg) ?>" class="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50/50 px-2.5 py-1 text-xs text-violet-700 hover:border-violet-400 transition">#<?= e($tg) ?> <span class="tabular-nums text-violet-400"><?= $n ?></span></button>

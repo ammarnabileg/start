@@ -166,13 +166,13 @@ function ai_team_svg(string $wsName, array $states): string
     $ver = defined('APP_VERSION') ? APP_VERSION : (string)@filemtime($file);
     $ar = function_exists('lang') && lang() === 'ar';
 
-    // ألوان كل وكيل (من تصميم الروبوتات الجديد — تُستخدم في شارة كل قسم)
+    // ألوان كل وكيل (من تصميم الروبوتات الجديد - تُستخدم في شارة كل قسم)
     $colors = [
         'content' => '#B89AFF', 'publishing' => '#6CE8FF', 'ads' => '#AB86FF', 'analytics' => '#63E4F3',
         'tenders' => '#BDA0FF', 'crm' => '#73ECD5', 'automation' => '#63D8FF', 'communications' => '#C9A3FF',
     ];
 
-    // مشهد الوكلاء المتحرّك (الرسمة + طبقة الإشارات SMIL + محرّكها) — نفس تصميم الديمو «multi»،
+    // مشهد الوكلاء المتحرّك (الرسمة + طبقة الإشارات SMIL + محرّكها) - نفس تصميم الديمو «multi»،
     // بنحمّله ونربطه بالحالة الحقيقية، والصورة بتُحمَّل كأصل خارجي.
     $sceneFile = ROOT_DIR . '/assets/ai_team_scene.html';
     if (!is_file($sceneFile)) return '';

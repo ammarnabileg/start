@@ -133,14 +133,14 @@ return [
         'We read every page of the site (up to %s pages) from the sitemap and internal links, with no AI and no credit used. You can close the window; reading continues in the background, and the result is here when you open it again.',
     'نقرأ موقع الشركة كله، حتى 10,000 صفحة، من خريطة الموقع والروابط الداخلية، ونستخرج منها البيانات: من نحن، والتواصل، والخدمات، والأسعار، والأسئلة الشائعة. بدون ذكاء اصطناعي وبدون استهلاك أي رصيد. تراجع وتختار قبل حفظ أي شيء.' =>
         'We read the whole company site, up to 10,000 pages, from the sitemap and internal links, and pull out the data: about, contact, services, prices, and FAQs. No AI and no credit used. You review and choose before anything is saved.',
-    'أي حجم، حتى 1 جيجا وأكثر — ويُقرأ النص الموجود على الصور' => 'Any size, 1 GB and up, and text inside images is read',
+    'أي حجم، حتى 1 جيجا وأكثر - ويُقرأ النص الموجود على الصور' => 'Any size, 1 GB and up, and text inside images is read',
     'اربط مزوّد ذكاء اصطناعي أولًا.' => 'Connect an AI provider first.',
     'لا تملك صلاحية إنشاء المنشورات. اطلبها من مالك الشركة.' => 'You do not have permission to create posts. Ask the workspace owner.',
     'المنشور ده لم يعد مسودة. حدّث الصفحة.' => 'This post is no longer a draft. Refresh the page.',
     "مثال:\nأي سعر غير موجود في قائمة الخدمات\nمواعيد توصيل محددة\nالكلام عن المنافسين\nخصومات غير معلنة" =>
         "e.g.\nAny price not in the services list\nSpecific delivery dates\nTalking about competitors\nUnannounced discounts",
 
-    // dialect examples (content plan) — previously untranslated
+    // dialect examples (content plan) - previously untranslated
     'مثال: نساعد فرق المشتريات على تقليل وقت التوريد دون التضحية بالجودة.' => 'e.g. We help procurement teams cut lead time without giving up quality.',
     'مثال: نساعد فريق المشتريات يختصر وقت التوريد بدون ما يضحّي بالجودة.' => 'e.g. We help the procurement team shorten lead time without giving up quality.',
     'مثال: نساعد فريق المشتريات يختصر وقت التوريد من دون ما يتأثر المستوى.' => 'e.g. We help the procurement team shorten lead time without affecting quality.',

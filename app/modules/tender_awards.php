@@ -1,5 +1,5 @@
 <?php
-/* المنافسات المرساة (اعتماد): مين كسب، بكام، ومين اتقدم — عن طريق أدوات Apify
+/* المنافسات المرساة (اعتماد): مين كسب، بكام، ومين اتقدم - عن طريق أدوات Apify
  * ثم: بيانات التواصل مع الفايز (Google Maps ثم Apollo)، ومطابقة نطاق المنافسة مع خدماتنا من ملف الشركة، وعميل + عرض سعر بضغطة. */
 
 function taw_actors(): array
@@ -93,7 +93,7 @@ function taw_list(string $q = '', int $limit = 300): array
 }
 function taw_get(int $id): ?array { $st = db()->prepare('SELECT * FROM tender_awards WHERE id = ? AND workspace_id = ?'); $st->execute([$id, (int)ws('id')]); return $st->fetch() ?: null; }
 
-/** مطابقة نطاق المنافسة مع خدماتنا (ملف الشركة) بالكلمات المشتركة — من غير ذكاء اصطناعي */
+/** مطابقة نطاق المنافسة مع خدماتنا (ملف الشركة) بالكلمات المشتركة - من غير ذكاء اصطناعي */
 function taw_match(array $a): array
 {
     $kb = function_exists('kb_get') ? kb_get((int)ws('id')) : [];

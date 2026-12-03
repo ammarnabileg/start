@@ -92,7 +92,7 @@
           var pre = ext === 'xlsx' && !shared.length && sharedE && e !== sharedE ? sharedE.getData(new z.TextWriter()).then(parseShared) : Promise.resolve();
           return pre.then(function () { return e.getData(new z.TextWriter()); }).then(function (x) {
             if (ext === 'docx') return xmlText(x, /<\/w:p>/, /<w:t[^>]*>[^<]*<\/w:t>/g);
-            if (ext === 'pptx') return (/notesSlide/.test(e.filename) ? '' : '— ' + num(e.filename) + ' —\n') + xmlText(x, /<\/a:p>/, /<a:t[^>]*>[^<]*<\/a:t>/g);
+            if (ext === 'pptx') return (/notesSlide/.test(e.filename) ? '' : '- ' + num(e.filename) + ' -\n') + xmlText(x, /<\/a:p>/, /<a:t[^>]*>[^<]*<\/a:t>/g);
             if (/sharedStrings/.test(e.filename)) { parseShared(x); return ''; }
             return x.split(/<\/row>/).map(function (row) { return (row.match(/<c\b[^>]*>[\s\S]*?<\/c>/g) || []).map(function (c) {
               var v = (c.match(/<v>([^<]*)<\/v>/) || [])[1], it = (c.match(/<t[^>]*>([^<]*)<\/t>/) || [])[1];

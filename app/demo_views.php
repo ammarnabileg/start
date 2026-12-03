@@ -29,8 +29,8 @@ function dm_bars($arr, $labels = [])
 function dm_note()
 {
     return '<div class="rounded-xl bg-brand-50 border border-brand-200 text-brand-800 text-sm px-4 py-2 mb-4">'
-        . '🎓 ' . e(dm_t('أرقام تجريبية للعرض — في حسابك الحقيقي تظهر بياناتك الفعلية من حساباتك المتصلة.',
-            'Sample demo figures — in your real account these show your actual data from your connected accounts.')) . '</div>';
+        . '🎓 ' . e(dm_t('أرقام تجريبية للعرض - في حسابك الحقيقي تظهر بياناتك الفعلية من حساباتك المتصلة.',
+            'Sample demo figures - in your real account these show your actual data from your connected accounts.')) . '</div>';
 }
 
 /* ============================ التحليلات ============================ */
@@ -149,14 +149,14 @@ function demo_render_ads()
 {
     render(t('الحملات الإعلانية'), 'ads', function () {
         $ads = [
-            [dm_t('حملة OT Security — الربع الرابع', 'OT Security — Q4'), 42000, 1240000, 18400, 310, 4.2],
+            [dm_t('حملة OT Security - الربع الرابع', 'OT Security - Q4'), 42000, 1240000, 18400, 310, 4.2],
             [dm_t('إعادة استهداف SOC', 'SOC Retargeting'), 18500, 540000, 9200, 142, 5.8],
             [dm_t('توعية NGFW', 'NGFW Awareness'), 27000, 980000, 12600, 96, 2.4],
-            [dm_t('توليد عملاء — قطاع الطاقة', 'Lead gen — Energy'), 54000, 1680000, 24100, 418, 4.9],
+            [dm_t('توليد عملاء - قطاع الطاقة', 'Lead gen - Energy'), 54000, 1680000, 24100, 418, 4.9],
             [dm_t('حملة الامتثال (NCA)', 'NCA Compliance'), 16200, 420000, 7100, 88, 3.6],
             [dm_t('إعادة استهداف زوّار الموقع', 'Website retargeting'), 9800, 310000, 6400, 134, 6.4],
             [dm_t('حملة الأتمتة الصناعية (SCADA)', 'Industrial automation (SCADA)'), 33500, 760000, 10200, 71, 2.1],
-            [dm_t('توعية بالعلامة — LinkedIn', 'Brand awareness — LinkedIn'), 21000, 1120000, 15800, 52, 1.8],
+            [dm_t('توعية بالعلامة - LinkedIn', 'Brand awareness - LinkedIn'), 21000, 1120000, 15800, 52, 1.8],
         ];
         $spend = array_sum(array_column($ads, 1)); $leads = array_sum(array_column($ads, 4));
         echo '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">'
@@ -200,9 +200,9 @@ function demo_render_dashboard()
         // أحدث المنشورات
         $posts = [
             [dm_t('من يراقب شبكة الـ SCADA ليلاً؟', 'Who watches your SCADA at night?'), dm_t('منشور', 'Published'), 'green', dm_n(128000)],
-            [dm_t('النسخ الاحتياطي ليس خطة', 'Backup isn\'t a plan'), dm_t('مجدول — غدًا ١٠ص', 'Scheduled — tomorrow 10am'), 'blue', '—'],
+            [dm_t('النسخ الاحتياطي ليس خطة', 'Backup isn\'t a plan'), dm_t('مجدول - غدًا ١٠ص', 'Scheduled - tomorrow 10am'), 'blue', '-'],
             [dm_t('٧٠٪ من الاختراقات تبدأ من الطرف', '70% of breaches start at the edge'), dm_t('منشور', 'Published'), 'green', dm_n(96500)],
-            [dm_t('كم يكلّفك توقّف إنتاج لساعة؟', 'What does one hour of downtime cost?'), dm_t('معتمد', 'Approved'), '', '—'],
+            [dm_t('كم يكلّفك توقّف إنتاج لساعة؟', 'What does one hour of downtime cost?'), dm_t('معتمد', 'Approved'), '', '-'],
         ];
         $pr = '';
         foreach ($posts as $p) $pr .= '<div class="flex items-center gap-2 py-2 border-b border-ink-100 last:border-0"><span class="flex-1 text-sm truncate">' . e($p[0]) . '</span><span class="badge ' . ($p[2] ? 'badge-' . $p[2] : '') . '">' . e($p[1]) . '</span><span class="text-xs text-ink-400 w-16 text-end">' . e($p[3]) . '</span></div>';

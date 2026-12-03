@@ -6,7 +6,7 @@
   var store = { get: function (k, d) { try { var v = localStorage.getItem('ads_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem('ads_' + k, JSON.stringify(v)); } catch (e) {} } };
   var table = $('#ads-table'), tb = table.tBodies[0], headRow = table.tHead.rows[0];
 
-  // ---- (2) درجة الصحة — نسبة الضغط مقارنة بكل الحملات (مش مرتبطة بالعملة)، وتكلفة الضغطة بنفس العملة بس
+  // ---- (2) درجة الصحة - نسبة الضغط مقارنة بكل الحملات (مش مرتبطة بالعملة)، وتكلفة الضغطة بنفس العملة بس
   var gI = 0, gC = 0; D.forEach(function (d) { gI += d.v[1]; gC += d.v[2]; }); var gCtr = gI ? gC / gI * 100 : 0;
   D.forEach(function (d) {
     var a = Z.avg[d.cur], sc, same = D.filter(function (x) { return x.cur === d.cur && x.v[2] > 0; }).length;
@@ -21,7 +21,7 @@
     }
     d.score = sc;
     var cls = sc == null ? 'bg-ink-100 text-ink-500' : sc >= 70 ? 'bg-lime-100 text-lime-800' : sc >= 45 ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700';
-    d.r.children[1].insertAdjacentHTML('beforeend', '<span class="ads-score inline-block mt-1 text-[11px] font-semibold rounded px-1.5 py-0.5 tabular-nums ' + cls + '" title="' + esc(S.scoreTip) + '">' + esc(S.score) + ': ' + (sc == null ? '—' : sc) + '</span>');
+    d.r.children[1].insertAdjacentHTML('beforeend', '<span class="ads-score inline-block mt-1 text-[11px] font-semibold rounded px-1.5 py-0.5 tabular-nums ' + cls + '" title="' + esc(S.scoreTip) + '">' + esc(S.score) + ': ' + (sc == null ? '-' : sc) + '</span>');
   });
 
   // ---- (8) أعمدة محسوبة
@@ -31,7 +31,7 @@
   extra.forEach(function (x, k) {
     var th = document.createElement('th'); th.className = 'text-end p-3 whitespace-nowrap'; th.textContent = x[0]; headRow.insertBefore(th, actTh);
     D.forEach(function (d) { var v = x[1](d), td = document.createElement('td'); td.className = 'p-3 text-end whitespace-nowrap tabular-nums'; td.dir = 'ltr'; td.style.textAlign = 'end';
-      td.textContent = v == null ? '—' : x[2] ? money(v, d.cur) : Math.round(v) + '%'; d['x' + k] = v; d.r.insertBefore(td, d.r.lastElementChild); });
+      td.textContent = v == null ? '-' : x[2] ? money(v, d.cur) : Math.round(v) + '%'; d['x' + k] = v; d.r.insertBefore(td, d.r.lastElementChild); });
   });
 
   // ---- شريط أدوات
@@ -61,7 +61,7 @@
     var k = grp.value; store.set('grp', k);
     if (!k) return;
     var groups = {}, order = [];
-    $$('.ads-row', tb).forEach(function (r) { var d = D.filter(function (x) { return x.r === r; })[0]; var key = k === 'st' ? stLabel(d) : k === 'pf' ? (d.r.children[1].querySelector('.text-xs') || {}).textContent.split('·')[0].trim() : (d.accn || '—'); if (!groups[key]) { groups[key] = []; order.push(key); } groups[key].push(d); });
+    $$('.ads-row', tb).forEach(function (r) { var d = D.filter(function (x) { return x.r === r; })[0]; var key = k === 'st' ? stLabel(d) : k === 'pf' ? (d.r.children[1].querySelector('.text-xs') || {}).textContent.split('·')[0].trim() : (d.accn || '-'); if (!groups[key]) { groups[key] = []; order.push(key); } groups[key].push(d); });
     order.forEach(function (key) {
       var ds = groups[key], tot = {}; ds.forEach(function (d) { tot[d.cur] = (tot[d.cur] || 0) + d.v[0]; });
       var tr = document.createElement('tr'); tr.className = 'ads-grow bg-ink-50/70';
@@ -117,7 +117,7 @@
     go.onclick = function () { Z.postForm(C.bulkUrl, { action: 'stop_all', confirm_text: st.value }); };
   };
 
-  // ---- (18) ميزانية جماعية بالنسبة — زرار في شريط الاختيار
+  // ---- (18) ميزانية جماعية بالنسبة - زرار في شريط الاختيار
   var bulk = $('#ads-bulk');
   new MutationObserver(function () {
     if (!C.canSpend || bulk.classList.contains('hidden') || $('[data-b=bud]', bulk)) return;

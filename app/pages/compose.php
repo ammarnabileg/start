@@ -101,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $lgPal = function_exists('kb_logo_palette') ? kb_logo_palette((int)ws('id')) : []; if ($lgPal) $bColors = implode(', ', $lgPal) . ' (from the company logo)' . ($bColors !== '' ? '; secondary: ' . $bColors : '');
     if ($bStyle !== '' || $bColors !== '') $styles['brand'] = $bStyle !== '' ? $bStyle : 'clean professional brand visual';
     $style = isset($styles[$_POST['style'] ?? '']) ? $_POST['style'] : (isset($styles['brand']) ? 'brand' : 'photo');
-    $brand = "BRAND IDENTITY (from the company's knowledge base, must be followed): company \"" . ws('name') . "\"." . ($bColors !== '' ? " Brand colors: {$bColors} — use them as the dominant palette." : '') . ($bStyle !== '' ? " Brand visual style: {$bStyle}." : '');
+    $brand = "BRAND IDENTITY (from the company's knowledge base, must be followed): company \"" . ws('name') . "\"." . ($bColors !== '' ? " Brand colors: {$bColors} - use them as the dominant palette." : '') . ($bStyle !== '' ? " Brand visual style: {$bStyle}." : '');
     $aspect = in_array($_POST['aspect'] ?? '', ['1:1', '4:5', '9:16', '16:9'], true) ? $_POST['aspect'] : '1:1';
     if ($_POST['action'] === 'poster_prompt') {
         if (!ai_connection()) $J(['ok' => false, 'error' => t('اربط مزوّد ذكاء اصطناعي أولًا.')]);
@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 . "End with a short negative list: avoid blank areas, white borders, distorted hands or faces, extra fingers, garbled text, low resolution, oversaturation, clutter.\n"
                 . "Return ONLY the final prompt (120-200 words), no quotes, no headings, no preamble.";
             $r = ai_chat([['role' => 'system', 'content' => $sysP],
-                ['role' => 'user', 'content' => "POST:\n" . $text . ($idea !== '' ? "\n\nTHE USER'S OWN IDEA FOR THE IMAGE (highest priority — keep their concept, subject and details; translate to English if needed and only enrich it with composition, lighting, camera and quality details):\n" . $idea : '')]], 600, 'compose');
+                ['role' => 'user', 'content' => "POST:\n" . $text . ($idea !== '' ? "\n\nTHE USER'S OWN IDEA FOR THE IMAGE (highest priority - keep their concept, subject and details; translate to English if needed and only enrich it with composition, lighting, camera and quality details):\n" . $idea : '')]], 600, 'compose');
             $J(['ok' => true, 'prompt' => trim((string)$r['text'], " \n\"")]);
         } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
     }
@@ -447,7 +447,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 if ($qs === null) {
                     $errors[] = t('تعذّر قراءة مواعيد الطابور الآن. حاول تاني بعد دقائق، أو اختر «جدولة» لوقت محدد.');
                 } elseif (!$qs) {
-                    $errors[] = t('مفيش مواعيد محددة للطابور لهذه الشركة لسه. حدّد مواعيد النشر الثابتة أول من «مواعيد الطابور»، وبعدين ضيف منشورك للطابور — أو اختر «جدولة» لوقت محدد.');
+                    $errors[] = t('مفيش مواعيد محددة للطابور لهذه الشركة لسه. حدّد مواعيد النشر الثابتة أول من «مواعيد الطابور»، وبعدين ضيف منشورك للطابور - أو اختر «جدولة» لوقت محدد.');
                 } else {
                     $payload['queuedFromProfile'] = $profileId;
                 }
@@ -1134,7 +1134,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           return '<article class="rounded-xl border border-ink-200 p-3 flex flex-col gap-2" data-id="' + i.id + '">'
             + '<div class="flex gap-2">'
             + (m ? '<img src="' + esc(m.thumb || m.url) + '" class="w-14 h-14 rounded-lg object-cover border border-ink-200 shrink-0" alt="">' : '')
-            + '<div class="min-w-0"><b class="block text-sm truncate">' + esc(i.title || '—') + '</b><span class="text-[11px] text-ink-400">' + esc(i.plan || '') + (i.media && i.media.length ? ' · ' + i.media.length + ' <?= e(t('ملف')) ?>' : '') + '</span></div></div>'
+            + '<div class="min-w-0"><b class="block text-sm truncate">' + esc(i.title || '-') + '</b><span class="text-[11px] text-ink-400">' + esc(i.plan || '') + (i.media && i.media.length ? ' · ' + i.media.length + ' <?= e(t('ملف')) ?>' : '') + '</span></div></div>'
             + '<p class="text-xs text-ink-600 line-clamp-3 whitespace-pre-wrap break-words">' + esc((i.linkedin || i.x || '').slice(0, 240)) + '</p>'
             + '<div class="flex flex-wrap gap-1.5 mt-auto pt-1">'
             + '<button type="button" data-pick="linkedin" class="btn-primary !py-1 !px-3 text-xs"><?= e(t('استخدم النص الطويل')) ?></button>'

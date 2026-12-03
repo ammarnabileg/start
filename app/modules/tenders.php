@@ -215,7 +215,7 @@ function tnd_tick(): int
     return count($hit);
 }
 
-/* ---------- مصدر جاهز: Apify (Etimad Tender Radar) — من غير سيرفر ولا متصفح عندنا ---------- */
+/* ---------- مصدر جاهز: Apify (Etimad Tender Radar) - من غير سيرفر ولا متصفح عندنا ---------- */
 
 function tnd_apify_base(): string { return rtrim((string)(getenv('APIFY_BASE') ?: 'https://api.apify.com'), '/'); }
 /** الخدمات المدعومة: الأرخص (بيكفيها الرصيد المجاني 5 دولار/شهر للجديد بس) والأغنى بالبيانات */

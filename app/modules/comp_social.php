@@ -160,7 +160,7 @@ function cs_parse(string $pl, array $items): array
             $posts[] = $post(['id' => (string)$x['id'], 'url' => $x['webVideoUrl'] ?? null, 'type' => 'video', 'caption' => (string)($x['text'] ?? ''), 'thumb' => $x['videoMeta']['coverUrl'] ?? null,
                 'hashtags' => array_map(function ($h) { return is_array($h) ? (string)($h['name'] ?? '') : (string)$h; }, (array)($x['hashtags'] ?? [])), 'mentions' => array_map(function ($h) { return ltrim(is_array($h) ? (string)($h['name'] ?? $h['username'] ?? '') : (string)$h, '@'); }, (array)($x['mentions'] ?? [])),
                 'likes' => cs_n($x['diggCount'] ?? null), 'comments' => cs_n($x['commentCount'] ?? null), 'views' => cs_n($x['playCount'] ?? null), 'shares' => cs_n($x['shareCount'] ?? null), 'paid' => !empty($x['isAd']) || !empty($x['isSponsored']), 'at' => cs_time($x['createTimeISO'] ?? $x['createTime'] ?? null),
-                'music' => trim((string)($x['musicMeta']['musicName'] ?? '') . (empty($x['musicMeta']['musicOriginal']) && !empty($x['musicMeta']['musicAuthor']) ? ' — ' . $x['musicMeta']['musicAuthor'] : '')) ?: null, 'original' => !empty($x['musicMeta']['musicOriginal'])]);
+                'music' => trim((string)($x['musicMeta']['musicName'] ?? '') . (empty($x['musicMeta']['musicOriginal']) && !empty($x['musicMeta']['musicAuthor']) ? ' - ' . $x['musicMeta']['musicAuthor'] : '')) ?: null, 'original' => !empty($x['musicMeta']['musicOriginal'])]);
         }
     } elseif ($pl === 'facebook') {
         $p = (array)($items['apify~facebook-pages-scraper'][0] ?? []);
@@ -315,7 +315,7 @@ function cs_report(int $cid): array
         'paid' => ['n' => count($paid), 'list' => array_slice($paid, 0, 10), 'partners' => array_slice($partners, 0, 10, true)], 'music' => array_slice($music, 0, 10, true), 'cmt' => $cmt];
 }
 
-/** كلمات الشكاوى (عربي/إنجليزي) — مطابقة بسيطة من غير ذكاء */
+/** كلمات الشكاوى (عربي/إنجليزي) - مطابقة بسيطة من غير ذكاء */
 function cs_neg_words(): array
 {
     return ['غالي', 'غالية', 'سيء', 'سيئ', 'سيئة', 'زفت', 'زبالة', 'نصب', 'نصابين', 'حرامي', 'حراميه', 'احتيال', 'متأخر', 'متاخر', 'اتأخر', 'اتاخر', 'تأخير', 'تاخير', 'ما وصل', 'موصلش', 'لم يصل', 'ماوصل', 'وحش', 'رديء', 'ردئ', 'خايس', 'قذر', 'أسوأ', 'اسوأ', 'فاشل', 'ندمان', 'ندمت', 'مقرف', 'محدش رد', 'ما ردو', 'ماحد رد', 'لا يردون', 'مش بيردوا', 'خدمة سيئة', 'تعامل سيء',

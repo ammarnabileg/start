@@ -1,4 +1,4 @@
-/* منشئ الحملات: شكل الفورمات — أيقونة لكل قسم، عدادات حروف حية، ميزانية بأزرار +/−، شريط عمر بمقبضين،
+/* منشئ الحملات: شكل الفورمات - أيقونة لكل قسم، عدادات حروف حية، ميزانية بأزرار +/−، شريط عمر بمقبضين،
    القوايم القصيرة بقت أزرار، صورة مصغرة للرابط، ونص بيكبر لوحده. كل تعديل بيعدي على نفس مسار الحفظ (input/change). */
 (function () {
   var X = window.ABX, A = window.AB, root = document.getElementById('ab-app'); if (!X || !A || !root || !A.ux) return;
@@ -36,10 +36,10 @@
     var mn = ed.querySelector('input[data-p$="targeting.ageMin"]'), mx = ed.querySelector('input[data-p$="targeting.ageMax"]');
     if (mn && mx && !mn.dataset.rg) { mn.dataset.rg = 1; var lo = +mn.min || 13, hi = +mn.max || 65, box = document.createElement('div'); box.className = 'abx-age';
       box.innerHTML = '<div class="flex items-center justify-between mb-1"><span class="label !mb-0">' + esc(U.age) + '</span><b data-al></b></div><div class="abx-rg"><i></i><input type="range" min="' + lo + '" max="' + hi + '" data-r="min"><input type="range" min="' + lo + '" max="' + hi + '" data-r="max"></div>' +
-        '<div class="abx-quick">' + [[18, 24], [25, 34], [35, 44], [45, 65], [18, 65]].map(function (r) { return '<button type="button" data-ag="' + r[0] + '-' + r[1] + '">' + r[0] + '–' + r[1] + (r[1] === 65 ? '+' : '') + '</button>'; }).join('') + '</div>';
+        '<div class="abx-quick">' + [[18, 24], [25, 34], [35, 44], [45, 65], [18, 65]].map(function (r) { return '<button type="button" data-ag="' + r[0] + '-' + r[1] + '">' + r[0] + '-' + r[1] + (r[1] === 65 ? '+' : '') + '</button>'; }).join('') + '</div>';
       var l1 = mn.closest('label'), l2 = mx.closest('label'); box.classList.add('col-span-full'); l1.parentNode.insertBefore(box, l1); l1.classList.add('abx-hide'); l2.classList.add('abx-hide');
       var r1 = box.querySelector('[data-r=min]'), r2 = box.querySelector('[data-r=max]');
-      var paint = function () { var a = +mn.value || lo, b = +mx.value || hi; r1.value = a; r2.value = b; box.querySelector('[data-al]').textContent = a + ' – ' + b + (b >= hi ? '+' : ''); var bar = box.querySelector('i');
+      var paint = function () { var a = +mn.value || lo, b = +mx.value || hi; r1.value = a; r2.value = b; box.querySelector('[data-al]').textContent = a + ' - ' + b + (b >= hi ? '+' : ''); var bar = box.querySelector('i');
         bar.style.insetInlineStart = (a - lo) / (hi - lo) * 100 + '%'; bar.style.insetInlineEnd = (hi - b) / (hi - lo) * 100 + '%'; };
       var set = function (a, b) { mn.value = a; mx.value = b; fire(mn); fire(mx); paint(); };
       r1.addEventListener('input', function () { var a = Math.min(+r1.value, +r2.value - 1); set(a, +r2.value); }); r2.addEventListener('input', function () { var b = Math.max(+r2.value, +r1.value + 1); set(+r1.value, b); });

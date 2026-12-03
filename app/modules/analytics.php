@@ -219,7 +219,7 @@ function an_num($n): string
 
 function an_duration(?float $s): string
 {
-    if ($s === null) return '—';
+    if ($s === null) return '-';
     if ($s < 60) return t('%s ثانية', (int)round($s));
     if ($s < 3600) return t('%s دقيقة', (int)round($s / 60));
     if ($s < 86400) return t('%s ساعة', round($s / 3600, 1));
@@ -312,7 +312,7 @@ function an_delta(float $cur, float $prev, bool $points = false): string
     $title = e(t('مقارنة بالفترة السابقة: %s', an_num($prev)));
     if ($points) {
         $d = $cur - $prev;
-        if (abs($d) < 0.005) return '<span class="text-xs text-ink-500" title="' . $title . '">— 0</span>';
+        if (abs($d) < 0.005) return '<span class="text-xs text-ink-500" title="' . $title . '">- 0</span>';
         $up = $d > 0;
         return '<span class="text-xs font-semibold ' . ($up ? 'text-lime-700' : 'text-red-600') . '" dir="ltr" title="' . $title . '">' . ($up ? '▲ +' : '▼ ') . e(number_format($d, 2)) . ' pp</span>';
     }
@@ -320,9 +320,9 @@ function an_delta(float $cur, float $prev, bool $points = false): string
     if ($c === null) {
         return $cur > 0
             ? '<span class="text-xs font-semibold text-brand-600" title="' . $title . '">' . e(t('جديد')) . '</span>'
-            : '<span class="text-xs text-ink-500" title="' . $title . '">—</span>';
+            : '<span class="text-xs text-ink-500" title="' . $title . '">-</span>';
     }
-    if (abs($c) < 0.05) return '<span class="text-xs text-ink-500" dir="ltr" title="' . $title . '">— 0%</span>';
+    if (abs($c) < 0.05) return '<span class="text-xs text-ink-500" dir="ltr" title="' . $title . '">- 0%</span>';
     $up = $c > 0;
     return '<span class="text-xs font-semibold ' . ($up ? 'text-lime-700' : 'text-red-600') . '" dir="ltr" title="' . $title . '"><span aria-hidden="true">' . ($up ? '▲' : '▼') . '</span> ' . e(($up ? '+' : '') . number_format($c, abs($c) >= 100 ? 0 : 1)) . '%</span>';
 }

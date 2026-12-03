@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../partials/hubx_t.php';
-/** أدوات جمع العملاء (#51 #52 #53 #54 #56 #57 #58 #60) — كلها مجانية ومن غير ذكاء اصطناعي */
+/** أدوات جمع العملاء (#51 #52 #53 #54 #56 #57 #58 #60) - كلها مجانية ومن غير ذكاء اصطناعي */
 $wid = (int)ws('id');
 $mgr = can('crm.manage') || is_ws_owner();
 $J = function (array $d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$l) $J(['error' => t('اكتب رقم أو إيميل على الأقل.')], 422);
         if (empty($l['merged']) && ($plk = (string)($_POST['pl'] ?? '')) !== '' && $plk !== 'sales' && isset(crm_pipelines()[$plk])) db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ?')->execute([$plk, (int)$l['id']]);
         if (!empty($l['locked'])) $J(['ok' => false, 'error' => t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.')]);
-        crm_act_add((int)$l['id'], 'note', '🪪 ' . t('اتضاف من كارت بزنس') . (trim((string)($_POST['event'] ?? '')) !== '' ? ' — ' . mb_substr(trim((string)$_POST['event']), 0, 120) : '') . (trim((string)($_POST['site'] ?? '')) !== '' ? ' · ' . mb_substr(trim((string)$_POST['site']), 0, 200) : ''));
+        crm_act_add((int)$l['id'], 'note', '🪪 ' . t('اتضاف من كارت بزنس') . (trim((string)($_POST['event'] ?? '')) !== '' ? ' - ' . mb_substr(trim((string)$_POST['event']), 0, 120) : '') . (trim((string)($_POST['site'] ?? '')) !== '' ? ' · ' . mb_substr(trim((string)$_POST['site']), 0, 200) : ''));
         $J(['ok' => true, 'id' => (int)$l['id'], 'merged' => !empty($l['merged'])]);
     }
     if ($a === 'sheet_save') {

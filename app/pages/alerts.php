@@ -1,5 +1,5 @@
 <?php
-/** مركز التنبيهات (الجرس): تنبيهات العملاء (CRM) + تنبيهات الأداء وقواعدها — مكان واحد بدل اتنين */
+/** مركز التنبيهات (الجرس): تنبيهات العملاء (CRM) + تنبيهات الأداء وقواعدها - مكان واحد بدل اتنين */
 $wid = (int)ws('id');
 $uid = (int)(current_user()['id'] ?? 0);
 $canManage = can('settings.manage');
@@ -55,7 +55,7 @@ $st->execute([$wid]);
 $alerts = $st->fetchAll();
 $unseen = alerts_unseen_count($wid);
 $lastEval = (int)setting('alerts_eval_' . $wid, 0);
-// كل قاعدة اشتغلت كام مرة آخر 30 يوم وآخر مرة امتى — عشان تظبط الحد
+// كل قاعدة اشتغلت كام مرة آخر 30 يوم وآخر مرة امتى - عشان تظبط الحد
 $stats = [];
 $st = db()->prepare("SELECT rule, COUNT(*) n, MAX(created_at) last_at, SUM(created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) n7 FROM alerts WHERE workspace_id = ? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY) GROUP BY rule");
 $st->execute([$wid]);
@@ -96,7 +96,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $rules, $cat
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
       <div class="rounded-2xl border <?= $unseen ? 'border-red-200 bg-red-50/60' : 'border-ink-200 bg-white' ?> p-4"><div class="text-xs text-ink-500"><?= e(t('مش مقروءة')) ?></div><div id="al-unseen" class="text-2xl font-bold mt-1 <?= $unseen ? 'text-red-600' : 'text-ink-900' ?>"><?= (int)$unseen ?></div></div>
       <div class="rounded-2xl border border-ink-200 bg-white p-4"><div class="text-xs text-ink-500"><?= e(t('آخر 7 أيام')) ?></div><div class="text-2xl font-bold text-ink-900 mt-1"><?= (int)$n7 ?></div></div>
-      <div class="rounded-2xl border border-ink-200 bg-white p-4"><div class="text-xs text-ink-500"><?= e(t('أكتر تنبيه بيتكرر')) ?></div><div class="text-sm font-bold text-ink-900 mt-2 truncate"><?= e($top ? ($catalog[$top]['label'] ?? $top) : '—') ?></div><?php if ($top): ?><div class="text-[11px] text-ink-500"><?= e(t('%s مرة في 30 يوم', (int)$stats[$top]['n'])) ?></div><?php endif; ?></div>
+      <div class="rounded-2xl border border-ink-200 bg-white p-4"><div class="text-xs text-ink-500"><?= e(t('أكتر تنبيه بيتكرر')) ?></div><div class="text-sm font-bold text-ink-900 mt-2 truncate"><?= e($top ? ($catalog[$top]['label'] ?? $top) : '-') ?></div><?php if ($top): ?><div class="text-[11px] text-ink-500"><?= e(t('%s مرة في 30 يوم', (int)$stats[$top]['n'])) ?></div><?php endif; ?></div>
       <div class="rounded-2xl border border-ink-200 bg-white p-4"><div class="text-xs text-ink-500"><?= e(t('قواعد شغالة')) ?></div><div class="text-2xl font-bold text-ink-900 mt-1"><?= $on ?> / <?= count($catalog) ?></div></div>
     </div>
     <div class="grid lg:grid-cols-3 gap-5">
@@ -165,7 +165,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $rules, $cat
                 <span class="text-sm font-semibold text-ink-800 flex-1"><?= e($r['label']) ?></span>
               </label>
               <p class="text-xs text-ink-500 mt-1"><?= e($r['hint']) ?></p>
-              <p class="text-[11px] mt-1 <?= $sx && $sx['n'] > 20 ? 'text-amber-700' : 'text-ink-400' ?>"><?= e($sx ? t('اشتغلت %s مرة في 30 يوم · آخر مرة %s', (int)$sx['n'], fmt_date($sx['last_at'] . 'Z', 'd/m')) . ($sx['n'] > 20 ? ' — ' . t('كتير؟ ارفع الحد') : '') : t('ما اشتغلتش في آخر 30 يوم')) ?></p>
+              <p class="text-[11px] mt-1 <?= $sx && $sx['n'] > 20 ? 'text-amber-700' : 'text-ink-400' ?>"><?= e($sx ? t('اشتغلت %s مرة في 30 يوم · آخر مرة %s', (int)$sx['n'], fmt_date($sx['last_at'] . 'Z', 'd/m')) . ($sx['n'] > 20 ? ' - ' . t('كتير؟ ارفع الحد') : '') : t('ما اشتغلتش في آخر 30 يوم')) ?></p>
               <?php if ($r['unit'] !== ''): ?>
                 <div class="flex items-center gap-2 mt-2">
                   <input type="number" min="0" step="any" name="threshold[<?= e($k) ?>]" value="<?= e(rtrim(rtrim(number_format($cur['threshold'], 2, '.', ''), '0'), '.')) ?>" class="input py-1.5 w-24" dir="ltr" <?= $canManage ? '' : 'disabled' ?> aria-label="<?= e($r['label']) ?>">

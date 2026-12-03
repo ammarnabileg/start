@@ -87,7 +87,7 @@ function ads_account_usable(array $a): bool
     return true;
 }
 
-/** كل حسابات الإعلانات الشغالة (مع الحساب المربوط بتاعها) — للاختيار في الفورمات */
+/** كل حسابات الإعلانات الشغالة (مع الحساب المربوط بتاعها) - للاختيار في الفورمات */
 function ads_usable_accounts(Zernio $z, array $connections, bool $metaOnly = false): array
 {
     $out = [];
@@ -284,7 +284,7 @@ function ads_status_badge(string $s): string
         'cancelled' => [t('ملغية'), 'st-muted'],
         'error' => [t('فيها مشكلة'), 'st-failed'],
     ];
-    $m = $map[strtolower($s)] ?? [$s ?: '—', 'st-muted'];
+    $m = $map[strtolower($s)] ?? [$s ?: '-', 'st-muted'];
     return '<span class="st ' . $m[1] . '">' . e($m[0]) . '</span>';
 }
 
@@ -298,7 +298,7 @@ function ads_results(array $m): float
 function ads_budget_text(?array $b, ?string $cur = null): string
 {
     if (!$b || !isset($b['amount'])) {
-        return '—';
+        return '-';
     }
     return ($b['type'] ?? 'daily') === 'lifetime'
         ? t('%s إجمالي', ads_money($b['amount'], $cur))
@@ -344,7 +344,7 @@ function ads_spend_confirm(string $text): string
         . '<span>' . e($text) . '</span></label>';
 }
 
-/** رسم أعمدة صغير بالـ SVG — $points: [['label'=>..., 'value'=>...], ...] و $fmt بيكتب الرقم */
+/** رسم أعمدة صغير بالـ SVG - $points: [['label'=>..., 'value'=>...], ...] و $fmt بيكتب الرقم */
 function ads_bar_chart(array $points, string $title, callable $fmt): string
 {
     if (!$points) {
@@ -370,7 +370,7 @@ function ads_bar_chart(array $points, string $title, callable $fmt): string
         . '<div class="flex justify-between text-[11px] text-ink-400 mt-1" dir="ltr"><span>' . e($first) . '</span><span>' . e($last) . '</span></div></div>';
 }
 
-/** رابط "روّج المنشور ده" لصفحة حملة جديدة (فيسبوك/انستجرام بس، ولصاحب صلاحية الصرف) — null لو مش متاح */
+/** رابط "روّج المنشور ده" لصفحة حملة جديدة (فيسبوك/انستجرام بس، ولصاحب صلاحية الصرف) - null لو مش متاح */
 function ads_boost_url(string $platform, string $accountId, string $platformPostId): ?string
 {
     if ($platformPostId === '' || !in_array($platform, ['facebook', 'instagram'], true)) return null;

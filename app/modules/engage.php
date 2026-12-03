@@ -1,5 +1,5 @@
 <?php
-/** أدوات التفاعل والفريق (#39 #40 #41 #43 #45 #46 #49) — كلها من غير ذكاء اصطناعي */
+/** أدوات التفاعل والفريق (#39 #40 #41 #43 #45 #46 #49) - كلها من غير ذكاء اصطناعي */
 
 /* ---------- #46 صلاحيات لكل حساب ---------- */
 function acc_perm_map(): array
@@ -143,7 +143,7 @@ function post_goals(): array
 function cap_budgets(array $cfg): array
 {
     $l = array_values(array_filter(array_map('trim', preg_split('/[,،\n]/u', (string)($cfg['budgets'] ?? ''))), 'strlen'));
-    return $l ?: [t('أقل من 5,000'), t('5,000 – 20,000'), t('أكتر من 20,000')];
+    return $l ?: [t('أقل من 5,000'), t('5,000 - 20,000'), t('أكتر من 20,000')];
 }
 function cap_whens(): array
 {
@@ -368,7 +368,7 @@ function crm_daily_digest(): int
         $st = db()->prepare("SELECT title, due_at FROM crm_tasks WHERE workspace_id = ? AND user_id = ? AND done_at IS NULL AND (due_at IS NULL OR due_at <= ?) ORDER BY due_at LIMIT 30");
         $st->execute([$wid, $uid, $end]); $tasks = $st->fetchAll();
         if (!$leads && !$tasks) continue;
-        $li = ''; foreach ($leads as $l) $li .= '<li><a href="' . e(base_url() . '/' . url('prospects', ['lead' => (int)$l['id']])) . '">' . e($l['name']) . '</a>' . ($l['next_note'] ? ' — ' . e($l['next_note']) : '') . ' <small style="color:#64748b">' . e(fmt_date($l['next_at'], 'h:i A')) . '</small></li>';
+        $li = ''; foreach ($leads as $l) $li .= '<li><a href="' . e(base_url() . '/' . url('prospects', ['lead' => (int)$l['id']])) . '">' . e($l['name']) . '</a>' . ($l['next_note'] ? ' - ' . e($l['next_note']) : '') . ' <small style="color:#64748b">' . e(fmt_date($l['next_at'], 'h:i A')) . '</small></li>';
         $ti = ''; foreach ($tasks as $t) $ti .= '<li>' . e($t['title']) . ($t['due_at'] ? ' <small style="color:#64748b">' . e(fmt_date($t['due_at'], 'd/m h:i A')) . '</small>' : '') . '</li>';
         $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('صباح الخير %s، ده شغلك النهارده:', preg_split('/\s+/u', (string)$m['name'])[0] ?? '')) . '</p>'
             . ($li ? '<b>' . e(t('متابعات العملاء (%s)', count($leads))) . '</b><ul>' . $li . '</ul>' : '') . ($ti ? '<b>' . e(t('مهام (%s)', count($tasks))) . '</b><ul>' . $ti . '</ul>' : '')
@@ -423,7 +423,7 @@ function crm_brief_data(int $wid, int $uid = 0): array
     $st->execute([$wid, $nowU]);
     $tasks = $st->fetchAll();
 
-    // 3) صفقات بقيمة شاذة (أكبر من 3× المتوسط أو أقل من ثلثه) — فقط لو عندنا متوسط
+    // 3) صفقات بقيمة شاذة (أكبر من 3× المتوسط أو أقل من ثلثه) - فقط لو عندنا متوسط
     $anomaly = [];
     if ($avg > 0) {
         $hi = $avg * 3; $lo = $avg / 3;
@@ -462,7 +462,7 @@ function crm_brief_summary(int $wid, int $uid, array $B): string
     $pick = function (array $rows, $cb, int $n = 3) { return array_slice(array_map($cb, $rows), 0, $n); };
     $data = [
         'meetings_today' => count($B['meetings']),
-        'first_meetings' => $pick($B['meetings'], function ($m) { return ['who' => $m['lead'] ?: '—', 'at' => fmt_date($m['start_at'], 'h:i A'), 'note' => mb_substr((string)($m['next_note'] ?? ''), 0, 60)]; }),
+        'first_meetings' => $pick($B['meetings'], function ($m) { return ['who' => $m['lead'] ?: '-', 'at' => fmt_date($m['start_at'], 'h:i A'), 'note' => mb_substr((string)($m['next_note'] ?? ''), 0, 60)]; }),
         'overdue_followups' => count($B['overdue']),
         'overdue_tasks' => count($B['tasks']),
         'stalled_deals' => count($B['stuck']),
@@ -548,7 +548,7 @@ function crm_monthly_report(bool $force = false): int
     usort($rows, function ($a, $b) { return $b['value'] <=> $a['value'] ?: $b['won'] <=> $a['won']; });
     $mName = (new DateTime('first day of last month', $tz))->format('m/Y');
     $tr = ''; foreach (array_slice($rows, 0, 10) as $i => $r) $tr .= '<tr><td>' . ($i + 1) . '</td><td>' . e($r['name']) . '</td><td>' . (int)$r['leads'] . '</td><td>' . (int)$r['contacts'] . '</td><td>' . (int)$r['won'] . '</td><td>' . e(number_format($r['value'])) . '</td></tr>';
-    $ctr = ''; foreach (array_slice($cp, 0, 8) as $c) $ctr .= '<tr><td>' . e($c['name']) . '</td><td>' . e(number_format($c['spend'], 2)) . '</td><td>' . $c['leads'] . '</td><td>' . ($c['cpl'] !== null ? e(number_format($c['cpl'], 2)) : '—') . '</td><td>' . ($c['roi'] !== null ? round($c['roi']) . '%' : '—') . '</td></tr>';
+    $ctr = ''; foreach (array_slice($cp, 0, 8) as $c) $ctr .= '<tr><td>' . e($c['name']) . '</td><td>' . e(number_format($c['spend'], 2)) . '</td><td>' . $c['leads'] . '</td><td>' . ($c['cpl'] !== null ? e(number_format($c['cpl'], 2)) : '-') . '</td><td>' . ($c['roi'] !== null ? round($c['roi']) . '%' : '-') . '</td></tr>';
     $th = 'style="text-align:start;padding:6px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600"';
     $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.7;color:#0f172a" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2 style="margin:0 0 8px">' . e(t('تقرير المبيعات لشهر %s', $mName)) . '</h2>'
         . '<p>' . e(t('عملاء جداد: %s · بقوا عملاء: %s · قيمة المبيعات: %s · مرات التواصل: %s', $tot['leads'], $tot['won'], number_format($tot['value']), $tot['contacts'])) . ($cy['avg'] !== null ? '<br>' . e(t('متوسط الدورة: %s يوم من أول تواصل لحد البيع', round($cy['avg'], 1))) : '') . '</p>'
@@ -588,7 +588,7 @@ function crm_bshift_plan(array $rows, ?array $cfg = null): array
             $changes[] = ['id' => $r['id'], 'pf' => $r['pf'], 'name' => $r['name'], 'cur' => $cur, 'from' => $r['budget'], 'to' => $to, 'why' => $r['leads'] === 0 ? t('صرفت %s ومجابتش ولا عميل', number_format($r['spend'], 2)) : t('العائد %s%% ومحدش اشترى', round($r['roi']))]; }
         $wsum = array_sum(array_map(function ($r) { return max(1, $r['roi']); }, $winners));
         foreach ($winners as $r) { $add = min($r['budget'] * $step, $freed * max(1, $r['roi']) / $wsum); if ($add < 0.5) continue;
-            $changes[] = ['id' => $r['id'], 'pf' => $r['pf'], 'name' => $r['name'], 'cur' => $cur, 'from' => $r['budget'], 'to' => round($r['budget'] + $add, 2), 'why' => t('العائد +%s%% و%s بيعة، تكلفة العميل %s', round($r['roi']), $r['won'], $r['cpl'] !== null ? number_format($r['cpl'], 2) : '—')]; }
+            $changes[] = ['id' => $r['id'], 'pf' => $r['pf'], 'name' => $r['name'], 'cur' => $cur, 'from' => $r['budget'], 'to' => round($r['budget'] + $add, 2), 'why' => t('العائد +%s%% و%s بيعة، تكلفة العميل %s', round($r['roi']), $r['won'], $r['cpl'] !== null ? number_format($r['cpl'], 2) : '-')]; }
         // سقف إجمالي الميزانية اليومية (لو محدد): الزيادة بتتقص لحد ما الإجمالي مايعديش السقف
         if ((float)$c['cap'] > 0) {
             $total = array_sum(array_map(function ($r) { return $r['budget']; }, $ok)); foreach ($changes as $ch) if ($ch['cur'] === $cur) $total += $ch['to'] - $ch['from'];

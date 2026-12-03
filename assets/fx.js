@@ -64,7 +64,7 @@
       if (!txt(th) || th.querySelector('input,button,select')) return; th.setAttribute('data-sortable', ''); th.setAttribute('role', 'button'); th.tabIndex = 0;
       var sort = function () {
         var dir = th.dataset.dir === 'asc' ? 'desc' : 'asc'; Array.prototype.forEach.call(ths, function (o) { delete o.dataset.dir; }); th.dataset.dir = dir;
-        var rs = rows(), isNum = rs.every(function (r) { var c = r.cells[ci]; var t = c ? txt(c) : ''; return t === '' || t === '—' || !isNaN(num(t)); });
+        var rs = rows(), isNum = rs.every(function (r) { var c = r.cells[ci]; var t = c ? txt(c) : ''; return t === '' || t === '-' || !isNaN(num(t)); });
         rs.sort(function (a, b) { var x = a.cells[ci] ? txt(a.cells[ci]) : '', y = b.cells[ci] ? txt(b.cells[ci]) : ''; var r = isNum ? ((isNaN(num(x)) ? -Infinity : num(x)) - (isNaN(num(y)) ? -Infinity : num(y))) : x.localeCompare(y, rtl ? 'ar' : 'en', { numeric: true }); return dir === 'asc' ? r : -r; });
         rs.forEach(function (r) { body.appendChild(r); });
       };

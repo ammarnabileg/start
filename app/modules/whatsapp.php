@@ -140,7 +140,7 @@ function wa_category_label(string $c): string
 /** القوالب المقبولة كخيارات <option> فيها عدد المتغيرات ونص البودي (لـ JavaScript) */
 function wa_template_options(array $templates, string $selected = ''): string
 {
-    $html = '<option value="">' . e(t('— اختار قالب —')) . '</option>';
+    $html = '<option value="">' . e(t('- اختار قالب -')) . '</option>';
     foreach ($templates as $tpl) {
         if (strtoupper((string)($tpl['status'] ?? '')) !== 'APPROVED') {
             continue;

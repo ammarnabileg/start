@@ -1,5 +1,5 @@
 <?php
-/* بيانات الهوية (KYC) لأرقام الدول اللي محتاجاها — الفورم بيتبني من مواصفات زيرنيو لكل دولة،
+/* بيانات الهوية (KYC) لأرقام الدول اللي محتاجاها - الفورم بيتبني من مواصفات زيرنيو لكل دولة،
    والملفات بتتبعت مع الطلب مباشرة. مفيش لينكات خارجية غير التحقق بالوش (Onfido) لو الدولة طالباه. */
 $err = null;
 $z = zernio_or_null($err);
@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
         if ($fix) {
             $r = ph_remediate_submit($z, $fix, $body);
             log_activity('phone.kyc_fix', $fix);
-            flash('success', t('التصحيحات اتبعتت للمراجعة. الرقم بيتفعل عادة خلال 1–3 أيام عمل بعد القبول.'));
+            flash('success', t('التصحيحات اتبعتت للمراجعة. الرقم بيتفعل عادة خلال 1-3 أيام عمل بعد القبول.'));
         } else {
             $body += ['profileId' => current_profile_id($z), 'country' => $country, 'quantity' => 1, 'wantsSms' => $wantsSms,
                 'submissionId' => substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string)($_POST['submission'] ?? '')), 0, 64)];
@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             $r = ph_kyc_submit($z, $body);
             log_activity('phone.kyc_submit', $country);
             $st = (string)($r['status'] ?? '');
-            flash('success', $st === 'kyc_already_submitted' ? t('البيانات دي اتبعتت قبل كده ولسه تحت المراجعة.') : t('بيانات الهوية اتبعتت والرقم اتطلب. المراجعة بتاخد عادة 1–3 أيام عمل، وهتلاقي حالته في صفحة الأرقام.'));
+            flash('success', $st === 'kyc_already_submitted' ? t('البيانات دي اتبعتت قبل كده ولسه تحت المراجعة.') : t('بيانات الهوية اتبعتت والرقم اتطلب. المراجعة بتاخد عادة 1-3 أيام عمل، وهتلاقي حالته في صفحة الأرقام.'));
             if (!empty($r['preOrder'])) flash('success', t('الرقم اتطلب مسبقًا وهيتوفر خلال أسابيع.'));
         }
         unset($_SESSION['kyc_old']);
@@ -240,7 +240,7 @@ render($fix ? t('تصحيح بيانات الرقم') : t('بيانات الهو
         <?php if (!$fix && $countryPrice !== null): ?>
           <div class="rounded-xl bg-ink-50 p-3 text-sm flex justify-between"><span class="text-ink-600"><?= e(t('في الشهر')) ?></span><b dir="ltr"><?= e(ph_money_cents($countryPrice)) ?></b></div>
         <?php endif; ?>
-        <?php if ($preorder): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" checked disabled> <?= e(t('اطلبه مسبقًا (هيتوفر خلال 2–4 أسابيع)')) ?></label><?php endif; ?>
+        <?php if ($preorder): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" checked disabled> <?= e(t('اطلبه مسبقًا (هيتوفر خلال 2-4 أسابيع)')) ?></label><?php endif; ?>
         <?php if (!$fix): ?>
           <label class="flex items-start gap-2 text-sm rounded-xl bg-amber-50 border border-amber-200 p-3 text-amber-900 cursor-pointer"><input type="checkbox" name="confirm" value="1" id="kyc-ok" class="mt-1">
             <span><?= e($countryPrice !== null ? t('فاهم إن الرقم هيتحسب عليه %s كل شهر بعد ما يتفعل، والبيانات صحيحة ومطابقة للمستندات.', ph_money_cents($countryPrice)) : t('البيانات صحيحة ومطابقة للمستندات، وفاهم إن الرقم بيتحسب بعد ما يتفعل.')) ?></span></label>

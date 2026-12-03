@@ -8,7 +8,7 @@
 $err = null;
 $z = zernio_or_null($err);
 
-// الذكاء الاصطناعي: نسخ إعلان / اقتراح جمهور — JSON
+// الذكاء الاصطناعي: نسخ إعلان / اقتراح جمهور - JSON
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['ai_copy', 'ai_audience'], true)) {
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use')) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE));
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     exit;
 }
 
-// بحث الاستهداف (اهتمامات/أماكن) — بيرجع JSON للـ JS
+// بحث الاستهداف (اهتمامات/أماكن) - بيرجع JSON للـ JS
 if (isset($_GET['ajax']) && $z) {
     header('Content-Type: application/json; charset=utf-8');
     // كل أبعاد البحث اللي Zernio بيدعمها (كان مسموح geo وinterest بس، فخانة «المسمى الوظيفي» ماكانتش بتلاقي حاجة)
@@ -352,7 +352,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
               </div>
             <?php endif; ?>
             <div class="sm:col-span-2"><dt class="text-ink-500"><?= e(t('بعد الإنشاء')) ?></dt>
-              <dd class="font-medium <?= $f['launch'] === 'active' ? 'text-red-700' : 'text-ink-900' ?>"><?= e($f['launch'] === 'active' ? t('هتشتغل فوراً وتبدأ تصرف') : t('هتتعمل متوقفة — مفيش أي صرف لحد ما تشغلها')) ?></dd></div>
+              <dd class="font-medium <?= $f['launch'] === 'active' ? 'text-red-700' : 'text-ink-900' ?>"><?= e($f['launch'] === 'active' ? t('هتشتغل فوراً وتبدأ تصرف') : t('هتتعمل متوقفة - مفيش أي صرف لحد ما تشغلها')) ?></dd></div>
           </dl>
           <form method="post" class="space-y-3">
             <?= csrf_field() ?><input type="hidden" name="action" value="submit">
@@ -374,7 +374,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
               <label class="label"><?= e(t('حساب الإعلانات')) ?></label>
               <select name="target" class="input" id="adcTarget" required>
                 <?php foreach ($targets as $t): $val = $t['conn']['_id'] . '|' . $t['acc']['id'] . '|' . ($t['acc']['currency'] ?? ''); ?>
-                  <option value="<?= e($val) ?>" data-conn="<?= e($t['conn']['_id']) ?>" data-acc="<?= e($t['acc']['id']) ?>" <?= $v('target') === $val || ($v('boost_acc') !== '' && $v('boost_acc') === (string)$t['conn']['_id']) || ($v('dup_acc') !== '' && ltrim((string)$v('dup_acc'), 'act_') === ltrim((string)$t['acc']['id'], 'act_')) ? 'selected' : '' ?>><?= e(($t['acc']['name'] ?? $t['acc']['id']) . ' · ' . ($t['acc']['currency'] ?? '') . ' — ' . ($t['conn']['displayName'] ?? '')) ?></option>
+                  <option value="<?= e($val) ?>" data-conn="<?= e($t['conn']['_id']) ?>" data-acc="<?= e($t['acc']['id']) ?>" <?= $v('target') === $val || ($v('boost_acc') !== '' && $v('boost_acc') === (string)$t['conn']['_id']) || ($v('dup_acc') !== '' && ltrim((string)$v('dup_acc'), 'act_') === ltrim((string)$t['acc']['id'], 'act_')) ? 'selected' : '' ?>><?= e(($t['acc']['name'] ?? $t['acc']['id']) . ' · ' . ($t['acc']['currency'] ?? '') . ' - ' . ($t['conn']['displayName'] ?? '')) ?></option>
                 <?php endforeach; ?>
               </select>
             </div>
@@ -400,7 +400,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
               <div>
                 <label class="label"><?= e(t('اختار منشور اتنشر من هنا')) ?></label>
                 <select name="post" class="input" id="adcPost">
-                  <option value=""><?= e($posts ? t('— اختار —') : t('مفيش منشورات منشورة على فيسبوك/انستجرام')) ?></option>
+                  <option value=""><?= e($posts ? t('- اختار -') : t('مفيش منشورات منشورة على فيسبوك/انستجرام')) ?></option>
                   <?php foreach ($posts as $p): ?>
                     <option value="<?= e($p['id']) ?>" data-conn="<?= e($p['conn']) ?>" <?= $v('post') === $p['id'] ? 'selected' : '' ?>><?= e(fmt_date($p['date'], 'd/m') . ' · ' . platform_label($p['platform']) . ' · ' . ($p['text'] ?: t('(بدون نص)'))) ?></option>
                   <?php endforeach; ?>
@@ -474,7 +474,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
 
           <section class="card p-5 space-y-3">
             <h2 class="font-bold text-ink-900"><?= e(t('5. بعد الإنشاء')) ?></h2>
-            <label class="flex items-center gap-2 text-sm"><input type="radio" name="launch" value="paused" <?= $v('launch', 'paused') === 'paused' ? 'checked' : '' ?>> <?= e(t('اعملها متوقفة (مُستحسن) — أراجعها وأشغلها بعدين')) ?></label>
+            <label class="flex items-center gap-2 text-sm"><input type="radio" name="launch" value="paused" <?= $v('launch', 'paused') === 'paused' ? 'checked' : '' ?>> <?= e(t('اعملها متوقفة (مُستحسن) - أراجعها وأشغلها بعدين')) ?></label>
             <?php if (can('ads.spend')): ?>
               <label class="flex items-center gap-2 text-sm"><input type="radio" name="launch" value="active" <?= $v('launch') === 'active' ? 'checked' : '' ?>> <?= e(t('شغّلها فوراً (هتبدأ تصرف)')) ?></label>
             <?php endif; ?>
@@ -553,7 +553,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
                   if (d.error || !d.results.length) { var p = document.createElement('div'); p.className = 'p-2 text-sm text-ink-500'; p.textContent = d.error || <?= json_encode(t('مفيش نتايج')) ?>; box.appendChild(p); return; }
                   d.results.forEach(function (r) {
                     var b = document.createElement('button'); b.type = 'button'; b.className = 'block w-full text-start p-2 text-sm hover:bg-ink-50';
-                    b.textContent = r.name + (r.size ? ' · ' + Number(r.size).toLocaleString() : '') + (r.path ? ' — ' + r.path : '');
+                    b.textContent = r.name + (r.size ? ' · ' + Number(r.size).toLocaleString() : '') + (r.path ? ' - ' + r.path : '');
                     b.onclick = function () { if (!list.some(function (x) { return x.id === r.id; })) list.push({ id: r.id, name: r.name }); draw(); box.classList.add('hidden'); inp.value = ''; };
                     box.appendChild(b);
                   });

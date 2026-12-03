@@ -110,7 +110,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     if (count($invites) && !($alertsN + $crmN)) $bellHref = url('workspaces');
     if ($apN) $bellHref = url('approvals');
   ?>
-  <?php if ($curWs && !is_demo_ws() && demo_ws_id() > 0): ?><a href="<?= e(url('demo')) ?>" id="onb-launch" title="<?= e(t('وضع التعلّم — شركة ديمو')) ?>"><span>🎓</span><span class="hidden md:inline"><?= e(t('جرّب على ديمو')) ?></span></a><?php endif; ?>
+  <?php if ($curWs && !is_demo_ws() && demo_ws_id() > 0): ?><a href="<?= e(url('demo')) ?>" id="onb-launch" title="<?= e(t('وضع التعلّم - شركة ديمو')) ?>"><span>🎓</span><span class="hidden md:inline"><?= e(t('جرّب على ديمو')) ?></span></a><?php endif; ?>
   <a href="<?= e($bellHref) ?>" id="tb-bell" data-n="<?= (int)$bellN ?>" class="tb relative w-10 justify-center <?= $bellN ? '!text-ink-900' : '' ?>" title="<?= e(t('التنبيهات')) ?>">
     <?= $icon('M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1') ?>
     <?php if ($bellN): ?><span data-bell-badge data-other="<?= (int)(count($invites) + $crmN + $apN) ?>" class="absolute -top-1.5 -end-1.5 bg-rose-600 text-[#fff] text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center ring-2 ring-white"><?= (int)$bellN ?></span><?php endif; ?>
@@ -187,8 +187,8 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   <?php if (is_demo_ws()): ?>
   <div class="lg:ps-0 sticky top-16 z-40 bg-gradient-to-l from-brand-600 to-cyan-500 text-[#fff]">
     <div class="max-w-6xl mx-auto px-4 sm:px-8 py-2 flex items-center gap-3 text-sm">
-      <span class="font-bold">🎓 <?= e(t('وضع العرض — شركة ديمو')) ?></span>
-      <span class="hidden sm:inline opacity-90"><?= e(t('بيانات تجريبية للتعلّم فقط — التعديل والنشر موقوفان.')) ?></span>
+      <span class="font-bold">🎓 <?= e(t('وضع العرض - شركة ديمو')) ?></span>
+      <span class="hidden sm:inline opacity-90"><?= e(t('بيانات تجريبية للتعلّم فقط - التعديل والنشر موقوفان.')) ?></span>
       <a href="<?= e(url('demo', ['exit' => 1])) ?>" class="ms-auto rounded-lg bg-white/20 hover:bg-white/30 px-3 py-1 font-semibold"><?= e(t('خروج من العرض')) ?> ✕</a>
     </div>
   </div>
@@ -258,7 +258,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
             <?php if ($rel): ?><div class="p-2 <?= $sibs ? 'border-t sm:border-t-0 sm:border-s border-ink-100 bg-ink-50/60' : '' ?>"><div class="px-2 pt-1 pb-2 text-[11px] font-semibold text-ink-400"><?= e(t('الخطوة اللي بعدها')) ?></div>
               <?php foreach ($rel as [$rl, $ru]): ?><a href="<?= e($ru) ?>" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink-700 hover:bg-white hover:text-brand-700"><?= $icon('M5 12h14M13 6l6 6-6 6', 'w-4 h-4 text-ink-400 rtl:-scale-x-100') ?><span class="min-w-0 truncate"><?= e($rl) ?></span></a><?php endforeach; ?></div><?php endif; ?>
           </div>
-          <div class="flex items-center gap-3 border-t border-ink-100 px-4 py-2 text-[11px] text-ink-400"><?php if ($sibs): ?><span>1–<?= min(9, count($sibs)) ?> <?= e(t('للتنقل')) ?></span><span>[ ] <?= e(t('اللي قبلها واللي بعدها')) ?></span><?php endif; ?><span class="ms-auto">Ctrl K <?= e(t('للبحث في كل حاجة')) ?></span></div>
+          <div class="flex items-center gap-3 border-t border-ink-100 px-4 py-2 text-[11px] text-ink-400"><?php if ($sibs): ?><span>1-<?= min(9, count($sibs)) ?> <?= e(t('للتنقل')) ?></span><span>[ ] <?= e(t('اللي قبلها واللي بعدها')) ?></span><?php endif; ?><span class="ms-auto">Ctrl K <?= e(t('للبحث في كل حاجة')) ?></span></div>
         </div>
       <?php else: ?>
         <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900"><?= e($title) ?></h1>

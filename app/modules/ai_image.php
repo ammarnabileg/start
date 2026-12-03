@@ -193,7 +193,7 @@ function img_generate(string $prompt, string $aspect = '1:1', int $n = 1, array 
 }
 
 /**
- * توليد عدة صور بالتوازي على OpenAI (curl_multi) — صورة واحدة لكل عنصر.
+ * توليد عدة صور بالتوازي على OpenAI (curl_multi) - صورة واحدة لكل عنصر.
  * $jobs: [ ['prompt'=>..., 'refs'=>[ملفات]], ... ]
  * بيرجّع مصفوفة بنفس الترتيب: كل عنصر ['names'=>[...]] أو ['error'=>'...'].
  * للاستخدام في توليد خطط المحتوى الكبيرة. يتطلب مزوّد openai.

@@ -16,7 +16,7 @@ render(t('نظام التصميم'), 'styleguide', function () {
 
       <!-- الألوان -->
       <section>
-        <?php $sec(t('الألوان (Tokens)'), t('متغيّرات CSS موحّدة — نفس القيم في الوضع الفاتح والداكن تلقائيًا.')); ?>
+        <?php $sec(t('الألوان (Tokens)'), t('متغيّرات CSS موحّدة - نفس القيم في الوضع الفاتح والداكن تلقائيًا.')); ?>
         <div class="space-y-3">
         <?php foreach ($palettes as $key => $label): ?>
           <div>
@@ -41,7 +41,7 @@ render(t('نظام التصميم'), 'styleguide', function () {
           <div class="text-3xl font-bold text-ink-900"><?= e(t('عنوان كبير · Heading XL')) ?> <span class="text-xs text-ink-400 font-normal">text-3xl / 700</span></div>
           <div class="text-xl font-bold text-ink-900"><?= e(t('عنوان · Heading')) ?> <span class="text-xs text-ink-400 font-normal">text-xl / 700</span></div>
           <div class="text-base font-semibold text-ink-800"><?= e(t('عنوان فرعي · Subtitle')) ?> <span class="text-xs text-ink-400 font-normal">text-base / 600</span></div>
-          <div class="text-sm text-ink-700"><?= e(t('نص أساسي — ده شكل الفقرة العادية في الصفحات.')) ?> <span class="text-xs text-ink-400">text-sm</span></div>
+          <div class="text-sm text-ink-700"><?= e(t('نص أساسي - ده شكل الفقرة العادية في الصفحات.')) ?> <span class="text-xs text-ink-400">text-sm</span></div>
           <div class="text-xs text-ink-500"><?= e(t('نص مساعد ثانوي · Caption')) ?> <span class="text-ink-400">text-xs</span></div>
         </div>
       </section>
@@ -99,7 +99,7 @@ render(t('نظام التصميم'), 'styleguide', function () {
 
       <!-- حالات الفراغ والخطأ والنجاح -->
       <section>
-        <?php $sec(t('حالات: فراغ / خطأ / نجاح'), t('.ds-state موحّدة — دايمًا فيها سبب وخطوة تالية.')); ?>
+        <?php $sec(t('حالات: فراغ / خطأ / نجاح'), t('.ds-state موحّدة - دايمًا فيها سبب وخطوة تالية.')); ?>
         <div class="grid md:grid-cols-3 gap-4">
           <div class="ds-state">
             <span class="ds-state-ico"><?= ui_icon('inbox', 'w-7 h-7') ?></span>

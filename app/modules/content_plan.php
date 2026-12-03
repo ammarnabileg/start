@@ -66,7 +66,7 @@ function cpl_item_row(array $r): array
         ];
     }
     unset($r['refs']);
-    $r['has_doc'] = !empty($r['design_doc']) ? 1 : 0; unset($r['design_doc']); // لا نرسل المستند الكامل في القائمة (ثقيل) — فقط وجوده
+    $r['has_doc'] = !empty($r['design_doc']) ? 1 : 0; unset($r['design_doc']); // لا نرسل المستند الكامل في القائمة (ثقيل) - فقط وجوده
     $hh = json_decode((string)($r['design_doc_hist'] ?? ''), true); $r['n_vers'] = is_array($hh) ? count($hh) : 0; unset($r['design_doc_hist']);
     return $r;
 }
@@ -141,7 +141,7 @@ function cpl_styles(): array
     ];
 }
 
-/** معرّفات صور المنتج اللي رفعها المستخدم (اختياري) — تُرسل لموديل الصور ليظهر المنتج نفسه في التصميم. */
+/** معرّفات صور المنتج اللي رفعها المستخدم (اختياري) - تُرسل لموديل الصور ليظهر المنتج نفسه في التصميم. */
 function cpl_prod_ids(array $p): array { return array_values(array_filter(array_map('intval', (array)(cpl_opts($p)['products'] ?? [])))); }
 
 /** مراجع خاصة بمنشور واحد (تتجاوز مراجع الخطة). ترجّع null لو لا توجد (نستخدم مراجع الخطة). */
@@ -185,14 +185,14 @@ function cpl_ref_images(array $p, int $wid, int $max = 4, ?array $ov = null): ar
         }
     }
     $hint = '';
-    if ($prod) $hint .= "\nThe first {$prod} attached image(s) show the EXACT real PRODUCT the user chose to feature — it MUST appear in the design as the clear hero. Reproduce it faithfully: real shape, colour, packaging, proportions and its real label/logo kept intact and legible. Integrate it naturally into the scene with correct perspective, lighting, shadow and reflections. Do NOT redesign the product, do NOT invent text on it, and do NOT omit it.";
-    if ($style) $hint .= "\nThe " . ($prod ? "remaining {$style}" : (string)$style) . " attached image(s) are STYLE REFERENCES — infer their shared visual system (colour palette, lighting mood, contrast, composition and polish) and apply it. Do not copy any subject, text, person or logo from them.";
+    if ($prod) $hint .= "\nThe first {$prod} attached image(s) show the EXACT real PRODUCT the user chose to feature - it MUST appear in the design as the clear hero. Reproduce it faithfully: real shape, colour, packaging, proportions and its real label/logo kept intact and legible. Integrate it naturally into the scene with correct perspective, lighting, shadow and reflections. Do NOT redesign the product, do NOT invent text on it, and do NOT omit it.";
+    if ($style) $hint .= "\nThe " . ($prod ? "remaining {$style}" : (string)$style) . " attached image(s) are STYLE REFERENCES - infer their shared visual system (colour palette, lighting mood, contrast, composition and polish) and apply it. Do not copy any subject, text, person or logo from them.";
     return [$files, $hint];
 }
 
 /** جودة توليد صور الخطة (high افتراضيًا للتصميمات بمستوى الوكالات؛ يقدر صاحب الخطة يخفّضها لتوفير الكريدت). */
 function cpl_img_quality(array $p): string { $q = (string)(cpl_opts($p)['img_q'] ?? 'high'); return in_array($q, ['low', 'medium', 'high'], true) ? $q : 'high'; }
-/** تكلفة الصورة الواحدة المقدّرة بالدولار — فقط عندما يكون السعر معروفًا (OpenAI). غير ذلك null (لا نخترع أرقامًا). */
+/** تكلفة الصورة الواحدة المقدّرة بالدولار - فقط عندما يكون السعر معروفًا (OpenAI). غير ذلك null (لا نخترع أرقامًا). */
 function cpl_img_unit_cost(array $p): ?float
 {
     if (!function_exists('img_provider') || img_provider() !== 'openai' || !function_exists('img_openai_cost')) return null;
@@ -213,19 +213,19 @@ function cpl_rules(array $p): string
     // خطة المحتوى تحقن أسلوب الكتابة بنفسها حسب خيار الخطة؛ نوقف الحقن العام (ai_with_style) لتجنّب التكرار
     $GLOBALS['ai_no_humanize_style'] = true;
     $GLOBALS['ai_usage_ref'] = 'plan:' . (int)$p['id']; // لنسب تكلفة الذكاء لهذه الحملة
-    $ar = 'Arabic' . ($o['dialect'] !== '' ? ' (' . $o['dialect'] . ' dialect — use this dialect, NOT Modern Standard Arabic)' : ' (clear Modern Standard Arabic unless the KB shows another brand voice)');
+    $ar = 'Arabic' . ($o['dialect'] !== '' ? ' (' . $o['dialect'] . ' dialect - use this dialect, NOT Modern Standard Arabic)' : ' (clear Modern Standard Arabic unless the KB shows another brand voice)');
     $nm = function ($k) use ($o, $ar) { $v = $o[$k] ?? $o['lang']; return [
         'ar' => 'ONLY ' . $ar . ' (no English words except unavoidable technical/brand terms)',
         'en' => 'ONLY English (no Arabic at all)',
-        'both' => 'BILINGUAL — include BOTH: ' . $ar . ' first, then the English version right after (both must appear)',
-        'ar_en' => 'BILINGUAL — include BOTH: ' . $ar . ' as the primary text, then the English version right after it, shorter/secondary (both must appear)',
-        'en_ar' => 'BILINGUAL — include BOTH: English as the primary text, then the ' . $ar . ' version right after it, shorter/secondary (both must appear)',
+        'both' => 'BILINGUAL - include BOTH: ' . $ar . ' first, then the English version right after (both must appear)',
+        'ar_en' => 'BILINGUAL - include BOTH: ' . $ar . ' as the primary text, then the English version right after it, shorter/secondary (both must appear)',
+        'en_ar' => 'BILINGUAL - include BOTH: English as the primary text, then the ' . $ar . ' version right after it, shorter/secondary (both must appear)',
         'none' => 'NO text on the image or slide at all (purely visual; put the message in the caption)'][$v] ?? $ar; };
     $lang = "LinkedIn caption: " . $nm('lang_li') . ". | X post: " . $nm('lang_x') . ". | headline and on-slide/image copy: " . $nm('lang_img') . ". | video voice-over dialogue: " . $nm('lang_vo');
     static $craft = null; if ($craft === null) $craft = (string)@file_get_contents(__DIR__ . '/../prompts/image_craft.md');
     return cpl_master($p) . "\n\n" . $craft
         . "\n\nPLAN SETTINGS\n"
-        . "*** LANGUAGE — MANDATORY, OBEY EXACTLY FOR EVERY FIELD ***\nThe user explicitly chose the languages below. Follow them to the letter. When a field says BILINGUAL you MUST output BOTH languages in that field (never only one). When it says ONLY one language, use just that one. Never silently switch to Arabic-only or English-only.\n- {$lang}.\n- The image-generation prompts and video directions you write (the instructions to the image/video model) are themselves in professional English, but the visible on-image text must follow the headline/on-slide language above.\n"
+        . "*** LANGUAGE - MANDATORY, OBEY EXACTLY FOR EVERY FIELD ***\nThe user explicitly chose the languages below. Follow them to the letter. When a field says BILINGUAL you MUST output BOTH languages in that field (never only one). When it says ONLY one language, use just that one. Never silently switch to Arabic-only or English-only.\n- {$lang}.\n- The image-generation prompts and video directions you write (the instructions to the image/video model) are themselves in professional English, but the visible on-image text must follow the headline/on-slide language above.\n"
         . ($o['dialect'] !== '' ? "- Any Arabic you write uses the {$o['dialect']} dialect (not MSA), including voice-over.\n" : '')
         . ($o['tone'] !== '' ? "- Brand tone: {$o['tone']}\n" : '')
         . ($o['cta'] !== '' ? "- Preferred CTA: {$o['cta']}\n" : '')
@@ -244,14 +244,14 @@ function cpl_brief(array $p): string
     // الذكاء الموسّع: نضيف قاعدة المعرفة كاملة فوق الموجز؛ البسيط يكتفي بالموجز المثبّت
     $full = (function_exists('ai_kb_mode') && ai_kb_mode($wid) === 'extended' && function_exists('kb_compile')) ? trim(kb_compile($wid, '', false)) : '';
     return ($cb !== '' ? "COMPANY BRIEF (think like this company; use ONLY facts/prices/claims found here or in the KB, never invent):\n" . $cb . "\n\n" : "")
-        . ($full !== '' ? "FULL KNOWLEDGE BASE (detailed source — use it for depth, specifics and exact prices):\n" . $full . "\n\n" : "")
+        . ($full !== '' ? "FULL KNOWLEDGE BASE (detailed source - use it for depth, specifics and exact prices):\n" . $full . "\n\n" : "")
         . "Campaign goal (build the strategy around it): " . $p['goal']
         . ($o['about'] !== '' ? "\nAbout the company (context): " . $o['about'] : '')
         . ($o['audience'] !== '' ? "\nTarget audience / decision-makers: " . $o['audience'] : '')
         . ($o['services'] ? "\nFocus services: " . implode('; ', $o['services']) : '')
         . ($pal ? "\nLogo colors (hex): " . implode(', ', $pal) : '')
-        . ((string)$p['visual'] !== '' ? "\nVisual identity extracted from the reference DESIGNS the user supplied — these reference designs ARE the target look: every image_prompt you write MUST follow this identity (its palette, typography feel, composition, full-canvas design language and mood), not a generic or minimalist default:\n" . $p['visual'] : "\nNo reference images were supplied: derive the visual identity from the KB and logo colors.")
-        . (cpl_prod_ids($p) ? "\n\nPRODUCT TO FEATURE: the user attached a real PRODUCT image for this campaign. In EVERY image_prompt you write, make that product the clear HERO of the design — describe it being featured prominently and faithfully (real shape, packaging, label), integrated into the scene. Never write an image_prompt that omits the product or replaces it with an unrelated object; build the creative concept AROUND showcasing this product." : '');
+        . ((string)$p['visual'] !== '' ? "\nVisual identity extracted from the reference DESIGNS the user supplied - these reference designs ARE the target look: every image_prompt you write MUST follow this identity (its palette, typography feel, composition, full-canvas design language and mood), not a generic or minimalist default:\n" . $p['visual'] : "\nNo reference images were supplied: derive the visual identity from the KB and logo colors.")
+        . (cpl_prod_ids($p) ? "\n\nPRODUCT TO FEATURE: the user attached a real PRODUCT image for this campaign. In EVERY image_prompt you write, make that product the clear HERO of the design - describe it being featured prominently and faithfully (real shape, packaging, label), integrated into the scene. Never write an image_prompt that omits the product or replaces it with an unrelated object; build the creative concept AROUND showcasing this product." : '');
 }
 
 /** خطوة واحدة من التوليد. ترجع حالة الخطة بعدها. آمنة لو اتنادت من أكتر من مكان (قفل). */
@@ -365,7 +365,7 @@ function cpl_do_outline(array $p): void
     $ins = db()->prepare('INSERT INTO cp_items (plan_id, workspace_id, seq, topic, status) VALUES (?,?,?,?, "pending")');
     db()->prepare('DELETE FROM cp_items WHERE plan_id = ?')->execute([(int)$p['id']]);
     foreach ($topics as $i => $t) $ins->execute([(int)$p['id'], (int)ws('id'), $i + 1, json_encode(array_map(function ($v) { return is_string($v) ? mb_substr($v, 0, 300) : ''; }, array_intersect_key($t, array_flip(['title', 'angle', 'category', 'service', 'audience', 'objective']))), JSON_UNESCAPED_UNICODE)]);
-    // مسار ذكي: نتوقف لمراجعة الأفكار قبل كتابة النصوص الكاملة — نولّد نصوص المعتمدة فقط (توفير كريدت على المرفوض)
+    // مسار ذكي: نتوقف لمراجعة الأفكار قبل كتابة النصوص الكاملة - نولّد نصوص المعتمدة فقط (توفير كريدت على المرفوض)
     $tf = !empty(cpl_opts($p)['topics_first']);
     db()->prepare('UPDATE cp_plans SET stage = "posts", status = ?, cnt = ? WHERE id = ?')->execute([$tf ? 'topics' : 'generating', count($topics), (int)$p['id']]);
     cpl_log((int)$p['id'], $tf
@@ -414,17 +414,17 @@ function cpl_do_posts(array $p): void
     $fld = [];
     $fld[] = '"linkedin":"130-220 words"';
     $fld[] = '"x":"max 280 characters incl. hashtags"';
-    $fld[] = '"headline":"2-6 word poster headline that is GRAMMATICALLY CORRECT, natural and fluent in the headline language — read it aloud; it must sound like a real professional ad line a native copywriter wrote, never an awkward literal or machine-translated phrasing (e.g. write «راقب شبكتك قبل أن تتوقف» not «راقب الشبكة قبل لا يوقف الخط»). Wrap the SINGLE most important word (one word only, the punchy keyword) in «» guillemets — this word will be coloured as an accent, so pick the word that carries the message"';
+    $fld[] = '"headline":"2-6 word poster headline that is GRAMMATICALLY CORRECT, natural and fluent in the headline language - read it aloud; it must sound like a real professional ad line a native copywriter wrote, never an awkward literal or machine-translated phrasing (e.g. write «راقب شبكتك قبل أن تتوقف» not «راقب الشبكة قبل لا يوقف الخط»). Wrap the SINGLE most important word (one word only, the punchy keyword) in «» guillemets - this word will be coloured as an accent, so pick the word that carries the message"';
     if (($o['design_mode'] ?? 'ai') === 'ai') {
         // وضع الذكاء: الموديل يرسم التصميم كاملًا، فالبرومبت يُكتب كبريف تصميم جرافيك مش كوصف تصوير
-        $fld[] = '"image_prompt":"150-220 words English describing a COMPLETE, FINISHED social-media DESIGN that fills the whole 1080x1350 canvas edge-to-edge (NOT a bare photograph, NOT a photo inside a frame) — a polished creative-agency post a senior designer would build in a design tool. Describe it as a DESIGN: the overall layout and grid; brand-coloured shapes, panels, blocks or geometric accents; how the hero imagery (a real person in a decisive moment, or one striking object/3D element) is integrated full-bleed or as a large composed block; clear typographic hierarchy and WHERE the headline sits as part of the composition; generous spacing; the exact brand palette and accent colour. Give concrete art direction (lighting/mood/materials of the imagery) but frame everything as parts of one designed poster, not a camera shot. Avoid: generic stock-photo look, fake AI faces, distorted hands, holograms, glowing rings/halos, floating icons, clutter, invented logos, watermarks, gibberish text. Output 4:5 1080x1350."';
+        $fld[] = '"image_prompt":"150-220 words English describing a COMPLETE, FINISHED social-media DESIGN that fills the whole 1080x1350 canvas edge-to-edge (NOT a bare photograph, NOT a photo inside a frame) - a polished creative-agency post a senior designer would build in a design tool. Describe it as a DESIGN: the overall layout and grid; brand-coloured shapes, panels, blocks or geometric accents; how the hero imagery (a real person in a decisive moment, or one striking object/3D element) is integrated full-bleed or as a large composed block; clear typographic hierarchy and WHERE the headline sits as part of the composition; generous spacing; the exact brand palette and accent colour. Give concrete art direction (lighting/mood/materials of the imagery) but frame everything as parts of one designed poster, not a camera shot. Avoid: generic stock-photo look, fake AI faces, distorted hands, holograms, glowing rings/halos, floating icons, clutter, invented logos, watermarks, gibberish text. Output 4:5 1080x1350."';
     } else {
-        $fld[] = '"image_prompt":"150-220 words English for a HIGH-END ADVERTISING / CREATIVE-AGENCY poster (think award-winning social campaign, not a plain stock photo). Describe: a single powerful hero subject (a real expressive person in a candid decisive moment, OR one striking hero object / premium 3D element) as the clear focal point; a premium scene with depth in the BRAND\'s own palette and brightness (light, clean, colourful or dark — whatever matches the brand, never forced dark), strong directional key light plus a coloured rim/accent glow in the brand colour, volumetric light, reflections and premium materials; professional composition with the subject offset and deliberate EMPTY NEGATIVE SPACE in the upper area kept calm and darker for the headline to be added later; shallow depth of field, sharp focus on the subject, cinematic colour grade, fine film grain, photoreal and tactile — never flat, generic, bright-and-empty or AI-plastic. State the exact brand accent colour and mood. Output 4:5 1080x1350. End with the avoid list."';
+        $fld[] = '"image_prompt":"150-220 words English for a HIGH-END ADVERTISING / CREATIVE-AGENCY poster (think award-winning social campaign, not a plain stock photo). Describe: a single powerful hero subject (a real expressive person in a candid decisive moment, OR one striking hero object / premium 3D element) as the clear focal point; a premium scene with depth in the BRAND\'s own palette and brightness (light, clean, colourful or dark - whatever matches the brand, never forced dark), strong directional key light plus a coloured rim/accent glow in the brand colour, volumetric light, reflections and premium materials; professional composition with the subject offset and deliberate EMPTY NEGATIVE SPACE in the upper area kept calm and darker for the headline to be added later; shallow depth of field, sharp focus on the subject, cinematic colour grade, fine film grain, photoreal and tactile - never flat, generic, bright-and-empty or AI-plastic. State the exact brand accent colour and mood. Output 4:5 1080x1350. End with the avoid list."';
     }
-    if (!empty($o['video'])) $fld[] = '"video_prompt":"an 8-second vertical 9:16 cinematic video prompt in professional English: ONE clear simple visual idea with smooth natural camera motion and believable real action that shows the post\'s concept. NO on-screen text, NO captions or subtitles, NO titles or headlines, NO UI/dashboard/chart text, NO readable screens, NO logos, NO brand names, NO watermarks, NO call-to-action text and NO end card — any text the video model draws comes out as broken gibberish, so keep every screen and surface abstract and out of focus. Photoreal, realistic humans with correct hands, natural lighting; end on a clean calm frame with empty space"';
+    if (!empty($o['video'])) $fld[] = '"video_prompt":"an 8-second vertical 9:16 cinematic video prompt in professional English: ONE clear simple visual idea with smooth natural camera motion and believable real action that shows the post\'s concept. NO on-screen text, NO captions or subtitles, NO titles or headlines, NO UI/dashboard/chart text, NO readable screens, NO logos, NO brand names, NO watermarks, NO call-to-action text and NO end card - any text the video model draws comes out as broken gibberish, so keep every screen and surface abstract and out of focus. Photoreal, realistic humans with correct hands, natural lighting; end on a clean calm frame with empty space"';
     if (!empty($o['carousel'])) $fld[] = '"carousel":[{"role":"Hook|Problem|Insight|Solution|CTA","title":"on-slide headline","body":"on-slide supporting copy","visual":"visual concept and composition","layout":"layout instructions"}]';
     $schema = 'Return ONLY JSON: {"posts":[{"n":1,' . implode(',', $fld) . '}]} one object per topic with the same n'
-        . (!empty($o['carousel']) ? '; carousel has exactly 5 slides in the order Hook, Problem, Insight, Solution, CTA' : '; do NOT include video_prompt or carousel — they were not requested') . '.';
+        . (!empty($o['carousel']) ? '; carousel has exactly 5 slides in the order Hook, Problem, Insight, Solution, CTA' : '; do NOT include video_prompt or carousel - they were not requested') . '.';
     $sys = "CONTENT_PLAN_JSON\n" . cpl_rules($p) . "\n\nSTEP 2 OF 2: write the complete posts for the topics given, every requested section finished and usable.\n" . $schema
         . ($used ? "\nHeadlines and visual concepts already used in this plan (do not repeat them): " . implode(' | ', array_slice($used, -40)) : '');
     $seqs = array_column($list, 'n'); cpl_log((int)$p['id'], t('كتابة المنشور %s بالأقسام الستة…', implode(' و', $seqs))); $tw = microtime(true);
@@ -469,7 +469,7 @@ function cpl_do_fix(array $p, array $it): void
     if ($left && (int)$it['fix_tries'] + 1 >= 2) cpl_log($id, t('توقفنا عن تصحيح المنشور %s بعد محاولتين؛ راجعه يدويًا (الملاحظات ظاهرة على الكارت).', $it['seq']), 'warn');
 }
 
-/** إعادة توليد حقل واحد فقط (عنوان/LinkedIn/X/برومبت صورة) دون المساس ببقية المنشور — توفير استهلاك. */
+/** إعادة توليد حقل واحد فقط (عنوان/LinkedIn/X/برومبت صورة) دون المساس ببقية المنشور - توفير استهلاك. */
 function cpl_regen_field(int $itemId, string $field): ?array
 {
     $allow = ['headline' => 120, 'linkedin' => 6000, 'x' => 600, 'image_prompt' => 6000];
@@ -477,7 +477,7 @@ function cpl_regen_field(int $itemId, string $field): ?array
     $it = cpl_item($itemId); if (!$it) return null; $p = cpl_plan($it['plan_id']); if (!$p) return null;
     $label = ['headline' => 'the poster headline (2-6 words)', 'linkedin' => 'the LinkedIn caption (130-220 words with hashtags)', 'x' => 'the X/Twitter post (max 280 chars incl. hashtags)', 'image_prompt' => 'the English image prompt (150-220 words)'][$field];
     $ctx = ['topic' => $it['topic'], 'current_headline' => $it['headline'], 'current_linkedin' => $it['linkedin'], 'current_x' => $it['x']];
-    $sys = "CONTENT_FIELD_JSON\n" . cpl_rules($p) . "\n\nRegenerate ONLY {$label} for this post — a fresh, clearly different, better version. Keep it consistent with the topic, audience, language and brand. Do NOT change anything else."
+    $sys = "CONTENT_FIELD_JSON\n" . cpl_rules($p) . "\n\nRegenerate ONLY {$label} for this post - a fresh, clearly different, better version. Keep it consistent with the topic, audience, language and brand. Do NOT change anything else."
         . "\nReturn ONLY JSON: {\"" . $field . "\":\"...\"}.";
     $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nPost context:\n" . json_encode($ctx, JSON_UNESCAPED_UNICODE)]], 1500, 'cp_edit');
     $j = kb_parse_json((string)($r['text'] ?? '')); $v = trim((string)($j[$field] ?? '')); if ($v === '') return null;
@@ -494,14 +494,14 @@ function cpl_qc(array $it, array $o = []): array
 {
     if ($it['linkedin'] === null) return [];
     $w = function ($s) { return count(preg_split('/\s+/u', trim((string)$s), -1, PREG_SPLIT_NO_EMPTY)); }; $q = [];
-    $lw = $w($it['linkedin']); if ($lw < 130 || $lw > 220) $q[] = t('النص الطويل %s كلمة (المطلوب 130–220)', $lw);
+    $lw = $w($it['linkedin']); if ($lw < 130 || $lw > 220) $q[] = t('النص الطويل %s كلمة (المطلوب 130-220)', $lw);
     if (mb_strlen((string)$it['x']) > 280) $q[] = t('النص القصير تجاوز 280 حرفًا'); if (trim((string)$it['x']) === '') $q[] = t('النص القصير فارغ');
     if (!preg_match('/#\S/u', (string)$it['linkedin'])) $q[] = t('النص الطويل بلا هاشتاجات');
-    // فحوص حتمية (بنيوية) فقط — لا نحكم على الجودة الإبداعية بوجود كلمات مثل 35mm أو 4000K أو hex (ذلك لا يُثبت جودة)
+    // فحوص حتمية (بنيوية) فقط - لا نحكم على الجودة الإبداعية بوجود كلمات مثل 35mm أو 4000K أو hex (ذلك لا يُثبت جودة)
     $iw = $w($it['image_prompt']); if ($iw < 90) $q[] = t('برومبت الصورة قصير جدًا (%s كلمة)', $iw);
     $ip = (string)$it['image_prompt'];
     if (preg_match('/\b(place|add|include|put|draw|render|write)\b[^.]{0,40}\b(logo|wordmark|brand name)\b/i', $ip)) $q[] = t('برومبت الصورة يطلب رسم لوجو/اسم (السيستم يضيفه لاحقًا)');
-    $hw = $w($it['headline']); if ($hw < 2 || $hw > 6) $q[] = t('عنوان الصورة %s كلمات (المطلوب 2–6)', $hw);
+    $hw = $w($it['headline']); if ($hw < 2 || $hw > 6) $q[] = t('عنوان الصورة %s كلمات (المطلوب 2-6)', $hw);
     if (($o['video'] ?? true) && $w($it['video_prompt']) < 60) $q[] = t('برومبت الفيديو قصير');
     if (($o['carousel'] ?? true) && count($it['carousel']) !== 5) $q[] = t('الكاروسيل %s شرائح (المطلوب 5)', count($it['carousel']));
     if (preg_match('/\[(?:[^\]]*)(?:placeholder|insert|company name|اسم الشركة|ضع هنا)[^\]]*\]|lorem|XXX/iu', $it['linkedin'] . $it['x'] . $it['image_prompt'])) $q[] = t('فيه نص مؤقت (placeholder)');
@@ -518,7 +518,7 @@ function cpl_tick(int $wid, int $budget = 4): int
     if (isset($GLOBALS['cron_t0'])) { $rem = 560 - (microtime(true) - (float)$GLOBALS['cron_t0']); $cap = max(8, min($cap, $rem)); }
     while (microtime(true) - $t0 < $cap) {
         $did = 0;
-        // مهام الصور/الفيديو — بالتوازي (دفعة صور في نفس الوقت)
+        // مهام الصور/الفيديو - بالتوازي (دفعة صور في نفس الوقت)
         $jq = db()->prepare('SELECT DISTINCT plan_id FROM cp_jobs WHERE workspace_id = ? AND status IN ("queued","running") LIMIT 4'); $jq->execute([$wid]);
         foreach ($jq->fetchAll(PDO::FETCH_COLUMN) as $pid) { $m = function_exists('cpl_jobs_burst') ? cpl_jobs_burst((int)$pid, 5) : (cpl_jobs_tick((int)$pid) ? 1 : 0); if ($m > 0) { $n += $m; $did += $m; } elseif (cpl_jobs_tick((int)$pid)) { $n++; $did++; } if (microtime(true) - $t0 >= $cap) break 2; }
         // خطوات المخطط/النصوص
@@ -634,7 +634,7 @@ function cpl_export_html(array $p, array $items): string
     $cards = '';
     foreach (array_values($items) as $k => $it) {
         $t = $it['topic']; $id = 'p' . (int)$it['seq'];
-        $car = ''; foreach ($it['carousel'] as $n => $sl) $car .= ($n + 1) . '. ' . $sl['role'] . "\n" . 'Copy: ' . $sl['title'] . ($sl['body'] !== '' ? ' — ' . $sl['body'] : '') . "\nVisual: " . $sl['visual'] . (!empty($sl['layout']) ? "\nLayout: " . $sl['layout'] : '') . "\n\n";
+        $car = ''; foreach ($it['carousel'] as $n => $sl) $car .= ($n + 1) . '. ' . $sl['role'] . "\n" . 'Copy: ' . $sl['title'] . ($sl['body'] !== '' ? ' - ' . $sl['body'] : '') . "\nVisual: " . $sl['visual'] . (!empty($sl['layout']) ? "\nLayout: " . $sl['layout'] : '') . "\n\n";
         $topic = trim(($t['title'] ?? '') . "\n" . implode(' · ', array_filter([$t['angle'] ?? '', $t['service'] ?? '', $t['audience'] ?? '', isset($t['category']) ? ($cats[$t['category']] ?? $t['category']) : '', $t['objective'] ?? ''])));
         $cards .= '<details open class="card" id="' . $id . '" data-s="' . $e($t['service'] ?? '') . '" data-c="' . $e($t['category'] ?? '') . '" data-o="' . $e($t['objective'] ?? '') . '">'
             . '<summary><span class="n">' . (int)$it['seq'] . '</span><span class="tt" dir="auto">' . $e($t['title'] ?? '') . '</span><span class="tags">' . $e(implode(' · ', array_filter([$t['service'] ?? '', isset($t['category']) ? ($cats[$t['category']] ?? $t['category']) : '', $t['objective'] ?? '']))) . '</span>'
@@ -878,7 +878,7 @@ function cpl_save_canvas(int $itemId, string $dataUrl, ?string $doc = null): ?ar
     return cpl_item($itemId);
 }
 
-/** يطبّق إعدادات النص (مكان/حجم/نمط/لون — بدون العنوان) على كل صور الخطة ويعيد تركيبها. يرجّع العدد. */
+/** يطبّق إعدادات النص (مكان/حجم/نمط/لون - بدون العنوان) على كل صور الخطة ويعيد تركيبها. يرجّع العدد. */
 function cpl_restamp_text_all(int $planId, array $in): int
 {
     $p = cpl_plan($planId); if (!$p) return 0;
@@ -931,27 +931,27 @@ function cpl_job_prompt(array $p, array $it, array $j): string
     [$car, $cag, $cab] = cpl_accent_rgb($p); $accHex = sprintf('#%02X%02X%02X', $car, $cag, $cab);
     $styleTxt = ''; $st = (string)($o['style'] ?? 'auto'); $styles = cpl_styles();
     if ($st !== 'auto' && !empty($styles[$st][1])) $styleTxt = "\n" . $styles[$st][1];
-    $rules = "\nBRAND IDENTITY FIRST: match THIS brand's own visual identity — its palette, brightness and mood — from the Brand visual DNA and the chosen style below. Do NOT default to a dark, moody or neon look; if the brand is light, clean, colourful or minimal, make the image light/clean/colourful to match it. Only go dark and cinematic when the brand's own identity or the chosen style is dark.\nBRAND ACCENT COLOUR: use {$accHex} as the single signature accent of the whole series — the rim/edge light, the coloured glow and any highlight should be this exact colour, used with restraint over a premium base whose palette and brightness match the brand, so every post feels like one cohesive campaign.\nLOOK & FEEL — HIGH-END CREATIVE-AGENCY POSTER (mandatory): this must look like a premium, award-winning advertising campaign visual, NOT a plain stock photo. One strong hero subject as a clear focal point; confident directional lighting with a coloured rim/accent glow in the brand colour; a rich, premium environment (in the brand's own palette and brightness, not forced dark) with real depth, volumetric light, reflections and tactile premium materials; deliberate composition with the subject offset and the headline area kept calmer and lower-contrast as negative space for the headline; shallow depth of field, professional colour grade, subtle film grain. Make it striking and scroll-stopping. Never flat, empty, generic, cluttered or AI-plastic.\nFULL-BLEED: one complete, edge-to-edge photographic image that fills the entire 1080x1350 frame; do NOT add or leave any solid colour band, gradient bar, letterbox, flat panel, or cropped colour strip, and no borders or margins of flat colour, UNLESS the supplied reference designs clearly use such a band (then match them). Maximum photographic quality: sharp focus, rich detail, correct exposure, natural depth of field, professional colour grading; not flat, not AI-plastic.\nIf the image shows people: make them look like real, candid photographed humans, not AI renders. Add authentic, specific features: natural asymmetric faces, real skin texture with pores and subtle blemishes, flyaway hair, correct hands with five fingers, natural eye catchlights and gaze, believable clothing fit and wrinkles, and lived-in environment detail. No waxy skin, no plastic smoothness, no uncanny symmetry, no extra fingers.\nCRITICAL — NO TEXT AND NO LOGOS ANYWHERE: do NOT render any text, letters, words, headline, caption, numbers, labels, signage copy, logo, brand name, wordmark or watermark ANYWHERE in the image — this includes on clothing, uniforms, hard hats, badges, lanyards, ID cards, device/tablet/monitor screens, machines, equipment, cabinets, packaging, walls, posters, vehicles and any surface. People's uniforms and chest areas must be PLAIN with no company name, no made-up logo and no emblem. Device and monitor screens must show abstract graphics only, never readable text or a logo. The headline and the real company logo are added afterwards by the system, so output a purely visual photograph with NO typography and NO brand marks of any kind. Any text or logo the model invents will be wrong and must not appear.\nLEAVE CLEAN SPACE (VARY IT): keep EITHER the top ~30% OR the bottom ~30% of the frame calmer, simpler and lower-contrast (sky, wall, soft shadow, shallow background — lighter or darker to match the brand) as uncluttered negative space where the headline will be placed later — choose whichever side suits this composition and vary it across the series so the text position is not always the same. Keep the " . cpl_logo_corner($p) . " corner area (about 260x160px) clean for the logo. Keep the main subject and every key element at least 100px (about 9%) inside each edge; nothing touches or is cropped by an edge.";
+    $rules = "\nBRAND IDENTITY FIRST: match THIS brand's own visual identity - its palette, brightness and mood - from the Brand visual DNA and the chosen style below. Do NOT default to a dark, moody or neon look; if the brand is light, clean, colourful or minimal, make the image light/clean/colourful to match it. Only go dark and cinematic when the brand's own identity or the chosen style is dark.\nBRAND ACCENT COLOUR: use {$accHex} as the single signature accent of the whole series - the rim/edge light, the coloured glow and any highlight should be this exact colour, used with restraint over a premium base whose palette and brightness match the brand, so every post feels like one cohesive campaign.\nLOOK & FEEL - HIGH-END CREATIVE-AGENCY POSTER (mandatory): this must look like a premium, award-winning advertising campaign visual, NOT a plain stock photo. One strong hero subject as a clear focal point; confident directional lighting with a coloured rim/accent glow in the brand colour; a rich, premium environment (in the brand's own palette and brightness, not forced dark) with real depth, volumetric light, reflections and tactile premium materials; deliberate composition with the subject offset and the headline area kept calmer and lower-contrast as negative space for the headline; shallow depth of field, professional colour grade, subtle film grain. Make it striking and scroll-stopping. Never flat, empty, generic, cluttered or AI-plastic.\nFULL-BLEED: one complete, edge-to-edge photographic image that fills the entire 1080x1350 frame; do NOT add or leave any solid colour band, gradient bar, letterbox, flat panel, or cropped colour strip, and no borders or margins of flat colour, UNLESS the supplied reference designs clearly use such a band (then match them). Maximum photographic quality: sharp focus, rich detail, correct exposure, natural depth of field, professional colour grading; not flat, not AI-plastic.\nIf the image shows people: make them look like real, candid photographed humans, not AI renders. Add authentic, specific features: natural asymmetric faces, real skin texture with pores and subtle blemishes, flyaway hair, correct hands with five fingers, natural eye catchlights and gaze, believable clothing fit and wrinkles, and lived-in environment detail. No waxy skin, no plastic smoothness, no uncanny symmetry, no extra fingers.\nCRITICAL - NO TEXT AND NO LOGOS ANYWHERE: do NOT render any text, letters, words, headline, caption, numbers, labels, signage copy, logo, brand name, wordmark or watermark ANYWHERE in the image - this includes on clothing, uniforms, hard hats, badges, lanyards, ID cards, device/tablet/monitor screens, machines, equipment, cabinets, packaging, walls, posters, vehicles and any surface. People's uniforms and chest areas must be PLAIN with no company name, no made-up logo and no emblem. Device and monitor screens must show abstract graphics only, never readable text or a logo. The headline and the real company logo are added afterwards by the system, so output a purely visual photograph with NO typography and NO brand marks of any kind. Any text or logo the model invents will be wrong and must not appear.\nLEAVE CLEAN SPACE (VARY IT): keep EITHER the top ~30% OR the bottom ~30% of the frame calmer, simpler and lower-contrast (sky, wall, soft shadow, shallow background - lighter or darker to match the brand) as uncluttered negative space where the headline will be placed later - choose whichever side suits this composition and vary it across the series so the text position is not always the same. Keep the " . cpl_logo_corner($p) . " corner area (about 260x160px) clean for the logo. Keep the main subject and every key element at least 100px (about 9%) inside each edge; nothing touches or is cropped by an edge.";
     if ($j['kind'] === 'image' && (string)($o['design_mode'] ?? 'photo') === 'ai') {
         // نمط (ب): الموديل يولّد التصميم كامل متكامل (نص + أشكال + تخطيط داخل الصورة نفسها)
         $hl = trim((string)($it['headline'] ?? '')); $hl = trim(str_replace(['«', '»'], '', $hl));
         $langImg = ((string)($o['lang_img'] ?? $o['lang'] ?? 'ar') === 'en') ? 'English' : 'Arabic';
         $corner = cpl_logo_corner($p);
         $rulesAI = "\n\n=== PRODUCE A COMPLETE, FINISHED, FULL-CANVAS SOCIAL-MEDIA DESIGN (not a bare photo, not a photo inside a frame) ===\n"
-            . "The ENTIRE 1080x1350 canvas IS the design, edge to edge: a polished, award-winning creative-agency social post built as ONE finished graphic composition that fills the whole frame — exactly like the supplied reference DESIGNS (a fully-designed social post that occupies the full screen), NOT a photograph placed inside a template frame, card, rounded panel or bordered box. If reference designs are attached, match their overall composition, full-bleed layout, type treatment and how they use the whole canvas.\n"
+            . "The ENTIRE 1080x1350 canvas IS the design, edge to edge: a polished, award-winning creative-agency social post built as ONE finished graphic composition that fills the whole frame - exactly like the supplied reference DESIGNS (a fully-designed social post that occupies the full screen), NOT a photograph placed inside a template frame, card, rounded panel or bordered box. If reference designs are attached, match their overall composition, full-bleed layout, type treatment and how they use the whole canvas.\n"
             . "Integrate the hero imagery INTO the design (full-bleed or as a large deliberate block that bleeds to the edges), with brand-coloured shapes/panels/bars, clean typographic hierarchy, generous spacing and a clear grid wrapping around it. No thin photo-in-a-box look, no leftover flat margins. It must read as something a senior designer built in a design tool: cohesive, premium, intentional.\n"
-            . "HEADLINE — render this EXACT {$langImg} text prominently as the main headline, spelled 100% correctly with perfect letterforms and correct letter-joining, in a bold modern typeface, high contrast and easy to read: \"{$hl}\".\n"
-            . ($langImg === 'Arabic' ? "The headline is ARABIC: render fully-connected, correctly-shaped right-to-left Arabic letters — never broken, mirrored, disconnected or Latin-looking glyphs. If you cannot render Arabic perfectly, keep the letters crisp and correct rather than decorative.\n" : "")
-            . "Use {$accHex} as the signature brand accent across shapes, the headline highlight and graphic elements, over a premium base whose palette and brightness MATCH THIS BRAND (do not default to dark — light/clean/colourful if the brand is). Keep the {$corner} corner (about 260x160px) clean and empty for the real logo to be placed afterwards. No other text, no body paragraphs, no fake logos, no watermarks, no gibberish text anywhere — only the single headline above. Photoreal hero imagery, correct human hands and faces, no AI-plastic look.";
+            . "HEADLINE - render this EXACT {$langImg} text prominently as the main headline, spelled 100% correctly with perfect letterforms and correct letter-joining, in a bold modern typeface, high contrast and easy to read: \"{$hl}\".\n"
+            . ($langImg === 'Arabic' ? "The headline is ARABIC: render fully-connected, correctly-shaped right-to-left Arabic letters - never broken, mirrored, disconnected or Latin-looking glyphs. If you cannot render Arabic perfectly, keep the letters crisp and correct rather than decorative.\n" : "")
+            . "Use {$accHex} as the signature brand accent across shapes, the headline highlight and graphic elements, over a premium base whose palette and brightness MATCH THIS BRAND (do not default to dark - light/clean/colourful if the brand is). Keep the {$corner} corner (about 260x160px) clean and empty for the real logo to be placed afterwards. No other text, no body paragraphs, no fake logos, no watermarks, no gibberish text anywhere - only the single headline above. Photoreal hero imagery, correct human hands and faces, no AI-plastic look.";
         return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA: " . mb_substr($vis, 0, 1200) : '') . $styleTxt . $rulesAI;
     }
     if ($j['kind'] === 'image') return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA: " . mb_substr($vis, 0, 1200) : '') . $styleTxt . $rules;
     if ($j['kind'] === 'video') return $it['video_prompt']
-        . "\n\n=== CINEMATIC LOOK — shoot it like a premium ad film ===\n"
+        . "\n\n=== CINEMATIC LOOK - shoot it like a premium ad film ===\n"
         . "ONE strong hero subject; dramatic cinematic lighting with a coloured rim/accent glow in {$accHex}; a moody, rich, premium environment with real depth, volumetric light and reflections; shallow depth of field; slow, deliberate, smooth camera motion (gentle push-in, parallax or orbit); cinematic colour grade and subtle film grain. Striking and scroll-stopping, never flat, bright-and-empty, generic or AI-plastic.\n"
-        . "\n=== HARD VIDEO RULES — OBEY EXACTLY, OVERRIDE ANYTHING ABOVE THAT CONFLICTS ===\n"
-        . "Deliver ONE clear, simple visual idea with smooth, natural, physically believable motion — a single coherent concept, not a busy montage.\n"
-        . "ABSOLUTELY NO TEXT OF ANY KIND anywhere on screen at any moment: no words, letters, numbers, captions, subtitles, titles, headlines, lower-thirds, menus, readable UI, dashboard figures, chart labels, signage, logos, brand names, wordmarks or watermarks — on any surface, screen, monitor, tablet, wall, badge, uniform, hard hat or device. AI video renders text as broken gibberish, so every screen and monitor must show only abstract, out-of-focus coloured graphics with NO readable content.\n"
+        . "\n=== HARD VIDEO RULES - OBEY EXACTLY, OVERRIDE ANYTHING ABOVE THAT CONFLICTS ===\n"
+        . "Deliver ONE clear, simple visual idea with smooth, natural, physically believable motion - a single coherent concept, not a busy montage.\n"
+        . "ABSOLUTELY NO TEXT OF ANY KIND anywhere on screen at any moment: no words, letters, numbers, captions, subtitles, titles, headlines, lower-thirds, menus, readable UI, dashboard figures, chart labels, signage, logos, brand names, wordmarks or watermarks - on any surface, screen, monitor, tablet, wall, badge, uniform, hard hat or device. AI video renders text as broken gibberish, so every screen and monitor must show only abstract, out-of-focus coloured graphics with NO readable content.\n"
         . "Do NOT show any call-to-action, end card, title card, logo reveal, lower-third or caption. If the description above mentions a logo, brand name, headline, CTA, voice-over captions or dashboard readings, render that beat as PURELY visual action with no text and no logo.\n"
         . "End on a clean, calm cinematic frame with empty negative space (for a logo to be added later in editing).\n"
         . "Photoreal and cinematic: natural lighting and colour grading, realistic humans with natural faces and correct hands (five fingers, no extra), believable physics; no morphing, warping, flicker, text artifacts or plastic AI look.";
@@ -1077,7 +1077,7 @@ function cpl_font_file(array $p): string
     return is_file($dir . 'alexandria.ttf') ? $dir . 'alexandria.ttf' : $dir . 'app.ttf';
 }
 
-/** لون الهوية (accent) من ألوان اللوجو، وإلا أخضر تيل افتراضي — يُستخدم في هايلايت العنوان. */
+/** لون الهوية (accent) من ألوان اللوجو، وإلا أخضر تيل افتراضي - يُستخدم في هايلايت العنوان. */
 function cpl_accent_rgb(array $p): array
 {
     // لون تمييز مخصص من إعدادات الخطة له الأولوية
@@ -1106,7 +1106,7 @@ function cpl_round_box($im, int $x1, int $y1, int $x2, int $y2, int $r, int $col
     if ($r > 0) { imagefilledellipse($im, $x1 + $r, $y1 + $r, $r * 2, $r * 2, $col); imagefilledellipse($im, $x2 - $r, $y1 + $r, $r * 2, $r * 2, $col); imagefilledellipse($im, $x1 + $r, $y2 - $r, $r * 2, $r * 2, $col); imagefilledellipse($im, $x2 - $r, $y2 - $r, $r * 2, $r * 2, $col); }
 }
 
-/** يختار أنسب منطقة للعنوان (فوق/تحت) حسب أهدأ وأغمق جزء في الصورة — فالمكان بيتغيّر مع كل صورة. */
+/** يختار أنسب منطقة للعنوان (فوق/تحت) حسب أهدأ وأغمق جزء في الصورة - فالمكان بيتغيّر مع كل صورة. */
 function cpl_text_zone($im, int $W, int $H): string
 {
     $score = function (int $y0, int $y1) use ($im, $W) {
@@ -1255,14 +1255,14 @@ function cpl_draw_hline($im, int $size, string $font, string $line, string $key,
     return [$keyX1, $keyX2, $y];
 }
 
-/** يطبع العنوان على الصورة بنفسنا (عربي سليم مضمون) — محرّك تخطيط يختار مكان النص (فوق/تحت + يمين/شمال/كامل)
+/** يطبع العنوان على الصورة بنفسنا (عربي سليم مضمون) - محرّك تخطيط يختار مكان النص (فوق/تحت + يمين/شمال/كامل)
  *  حسب أهدأ منطقة في كل صورة، وقالبًا احترافيًا مختلفًا لكل منشور (كلمة مفتاحية ملوّنة جوّه السطر). */
 function cpl_stamp_text(array $p, int $mid, string $headline, array $ov = [], bool $preview = false): int
 {
     $headline = trim($headline); if ($headline === '') return $mid;
-    // الكلمة المفتاحية: الموديل بيعلّمها بـ«» — نستخرجها ونشيل العلامات. لو مفيش، ناخد آخر كلمة.
+    // الكلمة المفتاحية: الموديل بيعلّمها بـ«» - نستخرجها ونشيل العلامات. لو مفيش، ناخد آخر كلمة.
     $key = ''; if (preg_match('/«\s*(.+?)\s*»/u', $headline, $kk)) $key = trim($kk[1]);
-    // إزالة فواصل زخرفية يحطها الموديل بين العربي والإنجليزي (| ｜ /) — بتتطبع كشرطة غلط
+    // إزالة فواصل زخرفية يحطها الموديل بين العربي والإنجليزي (| ｜ /) - بتتطبع كشرطة غلط
     $headline = trim(preg_replace(['/\s*[|｜]\s*/u', '/\s+/u'], [' ', ' '], str_replace(['«', '»'], '', $headline)));
     if ($key === '') { $pp = preg_split('/\s+/u', $headline); $lastW = (string)end($pp); if (mb_strlen($lastW) >= 2) $key = $lastW; }
     $wid = (int)ws('id'); $m = media_get($wid, $mid); if (!$m || !function_exists('imagettftext')) return $mid;
@@ -1304,7 +1304,7 @@ function cpl_stamp_text(array $p, int $mid, string $headline, array $ov = [], bo
     }
     imagealphablending($im, true); imagesavealpha($im, true);
 
-    // --- سكريم متدرّج ناعم (smoothstep) بلا حد أفقي حاد — يسيب الصورة «تتنفّس» ---
+    // --- سكريم متدرّج ناعم (smoothstep) بلا حد أفقي حاد - يسيب الصورة «تتنفّس» ---
     $txtTop = $top - (int)round($size * 1.4); $txtBot = $top + $blockH;
     // سطوع منطقة النص: كل ما كانت أفتح، نقوّي السكريم تلقائيًا ليبقى النص الأبيض مقروءًا على أي خلفية
     $by0 = max(0, min($txtTop, $top)); $by1 = min($H - 1, $top + $blockH);
@@ -1424,7 +1424,7 @@ function cpl_render_layout(array $p, int $rawMid, string $headline, array $ov = 
     else { [$ar2, $ag, $ab] = cpl_accent_rgb($p); }
     $accRGB = [$ar2, $ag, $ab]; $lum = 0.299 * $ar2 + 0.587 * $ag + 0.114 * $ab;
     $GLOBALS['cpl_fx'] = (string)($to['txt_effect'] ?? 'none'); $GLOBALS['cpl_fx_acc'] = $accRGB; $GLOBALS['cpl_fx_font'] = (string)($to['font'] ?? 'auto');
-    // خلفية داكنة مشتقة من لون الهوية (نسخة غامقة جدًا) — تحافظ على التناسق
+    // خلفية داكنة مشتقة من لون الهوية (نسخة غامقة جدًا) - تحافظ على التناسق
     $dark = [max(8, (int)round($ar2 * 0.16) + 8), max(10, (int)round($ag * 0.16) + 10), max(14, (int)round($ab * 0.16) + 16)];
     // اختيار القالب
     $lay = (string)($to['layout'] ?? 'auto'); $keys = array_keys(cpl_layouts()); $keys = array_values(array_filter($keys, fn($k) => $k !== 'auto'));
@@ -1484,7 +1484,7 @@ function cpl_render_layout(array $p, int $rawMid, string $headline, array $ov = 
         $pad = $mg; $phW = $W - 2 * $pad; $phH = (int)round($H * 0.56); $phY = $pad;
         // قوس: نرسم الصورة بحواف دائرية كبيرة أعلى
         cpl_place_photo($im, $src, $pad, $phY, $phW, $phH, (int)round($phW * 0.5), 0.0);
-        // الحواف السفلية مش لازم تبقى قوس — نعيد رسم النص تحت
+        // الحواف السفلية مش لازم تبقى قوس - نعيد رسم النص تحت
         $size = (int)round($W * 0.066);
         cpl_draw_title_block($im, $font, $headline, $key, $size, $pad, $W - $pad, $phY + $phH + (int)round($H * 0.05), $align, $white, $acc, $onAcc, $rtl, 3, true);
     }
@@ -1495,7 +1495,7 @@ function cpl_render_layout(array $p, int $rawMid, string $headline, array $ov = 
     @unlink($tmp); return (int)$row['id'];
 }
 
-/** معاينة حيّة: يطبع النص على الصورة الخام بالإعدادات المعطاة ويرجّع data URL مصغّر — بدون حفظ. */
+/** معاينة حيّة: يطبع النص على الصورة الخام بالإعدادات المعطاة ويرجّع data URL مصغّر - بدون حفظ. */
 function cpl_text_preview(int $itemId, array $in): ?string
 {
     $it = cpl_item($itemId); if (!$it) return null;
@@ -1524,7 +1524,7 @@ function cpl_text_preview(int $itemId, array $in): ?string
 function cpl_compose_media(array $p, int $rawMid, string $headline, ?array $lopts = null, array $tov = []): int
 {
     $mode = (string)(($tov['design_mode'] ?? null) ?: cpl_opts($p)['design_mode'] ?? 'photo');
-    if ($mode === 'ai') $mid = $rawMid; // التصميم اتولّد كامل بالذكاء — بلا تركيب نص فوقه
+    if ($mode === 'ai') $mid = $rawMid; // التصميم اتولّد كامل بالذكاء - بلا تركيب نص فوقه
     elseif ($mode === 'layout') $mid = cpl_render_layout($p, $rawMid, $headline, $tov);
     else $mid = cpl_stamp_text($p, $rawMid, $headline, $tov);
     return cpl_stamp_logo($p, $mid, $lopts);
@@ -1537,7 +1537,7 @@ function cpl_jobs_tick(int $planId): bool
     $lk = 'cplj_' . $planId; if (!db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn()) return false;
     try {
         @set_time_limit(330); $p = cpl_plan($planId); if (!$p) return false; $wid = (int)ws('id');
-        // استرداد المهام العالقة: صورة/كاروسيل بقيت "running" أكثر من 8 دقائق (السيرفر مات وسط النداء) — نعيدها للطابور بحد محاولات، وإلا نفشلها (بدل خصم صامت بلا نتيجة)
+        // استرداد المهام العالقة: صورة/كاروسيل بقيت "running" أكثر من 8 دقائق (السيرفر مات وسط النداء) - نعيدها للطابور بحد محاولات، وإلا نفشلها (بدل خصم صامت بلا نتيجة)
         db()->prepare('UPDATE cp_jobs SET status = "queued" WHERE plan_id = ? AND status = "running" AND kind <> "video" AND tries < 2 AND updated_at < (NOW() - INTERVAL 8 MINUTE)')->execute([$planId]);
         db()->prepare('UPDATE cp_jobs SET status = "failed", error = "timed out" WHERE plan_id = ? AND status = "running" AND kind <> "video" AND tries >= 2 AND updated_at < (NOW() - INTERVAL 8 MINUTE)')->execute([$planId]);
         // الفيديوهات الشغالة: متابعة
@@ -1577,7 +1577,7 @@ function cpl_jobs_tick(int $planId): bool
 }
 
 /**
- * نسخة متوازية: بتولّد صور عدة مهام في نفس الوقت (curl_multi) بدل واحدة واحدة — تسريع التوليد الكبير.
+ * نسخة متوازية: بتولّد صور عدة مهام في نفس الوقت (curl_multi) بدل واحدة واحدة - تسريع التوليد الكبير.
  * بترجّع عدد الصور اللي خلصت. الفيديو والكاروسيل-بدون-صور بيرجعوا لـ cpl_jobs_tick.
  */
 function cpl_jobs_burst(int $planId, int $concurrency = 5): int
@@ -1648,7 +1648,7 @@ function cpl_kb_defaults(int $wid): array
     $co = $k['company'] ?? []; $aud = $k['audience'] ?? []; $tone = $k['tone'] ?? [];
     $toneTxt = '';
     if (function_exists('kb_tone_options') && !empty($tone['style'])) $toneTxt = implode('، ', array_intersect_key(kb_tone_options(), array_flip((array)$tone['style'])));
-    if (trim((string)($tone['notes'] ?? '')) !== '') $toneTxt = trim($toneTxt . ($toneTxt ? ' — ' : '') . $tone['notes']);
+    if (trim((string)($tone['notes'] ?? '')) !== '') $toneTxt = trim($toneTxt . ($toneTxt ? ' - ' : '') . $tone['notes']);
     $dialMap = ['egyptian' => 'egyptian', 'gulf' => 'gulf', 'saudi' => 'saudi', 'levantine' => 'levantine', 'msa' => 'msa', 'match' => 'white'];
     $svc = array_values(array_filter(array_map(function ($r) { return trim((string)($r['name'] ?? '')); }, (array)($k['services']['rows'] ?? []))));
     return [
@@ -1714,7 +1714,7 @@ function cpl_brief_pin(int $wid, string $brief): void
     else db()->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, enabled, read_state, chars) VALUES (?, ?, 'text/plain', ?, 'auto_brief', ?, 1, 'done', ?)")->execute([$wid, $name, strlen($brief), $brief, mb_strlen($brief)]);
 }
 
-/** يعيد البناء لو قاعدة المعرفة اتغيرت (يُستدعى من صفحة قاعدة المعرفة) — نداء AI واحد عند التغيير فقط */
+/** يعيد البناء لو قاعدة المعرفة اتغيرت (يُستدعى من صفحة قاعدة المعرفة) - نداء AI واحد عند التغيير فقط */
 function cpl_brief_refresh_if_stale(int $wid): void
 {
     if (setting('cpl_cbrief_hash_' . $wid, '') !== cpl_brief_hash($wid)) { try { cpl_company_brief($wid, true); } catch (Throwable $e) {} }

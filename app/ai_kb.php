@@ -99,7 +99,7 @@ function kb_save(int $wid, string $section, array $data): void
 function kb_filled(array $sec, string $type): bool
 {
     if ($type === 'rows') return !empty(array_filter((array)($sec['rows'] ?? []), function ($r) { return trim(implode('', (array)$r)) !== ''; }));
-    // أي قسم تاني: يُعتبر متعبّي لو فيه أي قيمة (نص أو اختيار) غير فاضية — عشان النقطة الخضرا تظهر صح لكل الأنواع
+    // أي قسم تاني: يُعتبر متعبّي لو فيه أي قيمة (نص أو اختيار) غير فاضية - عشان النقطة الخضرا تظهر صح لكل الأنواع
     foreach ((array)$sec as $v) {
         if (is_scalar($v)) { if (trim((string)$v) !== '') return true; }
         elseif (is_array($v)) { if (trim(implode('', array_map('strval', array_filter($v, 'is_scalar')))) !== '') return true; }
@@ -203,7 +203,7 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     // كتالوج كبير (+1000): مانبعتش القايمة كلها في كل طلب (تكلفة ضخمة)؛ الأقرب للسؤال بس + ملاحظة إن فيه أكتر
     $svcAll = count($rows); $svcCap = $lean ? 40 : 150; $svcNote = '';
     if ($svcAll > $svcCap) { $rows = kb_top($rows, $query, $svcCap, function ($r) { return ($r['name'] ?? '') . ' ' . ($r['details'] ?? ''); }); $svcNote = "\n(The catalogue has {$svcAll} items; only the " . count($rows) . " most relevant are listed. Ask the customer which product/category they need instead of listing everything, and never say an item is unavailable just because it is not listed here.)"; }
-    if ($rows) $out[] = "## SERVICES & PRICES (only these prices are valid)\n" . implode("\n", array_map(function ($r) { return '- ' . trim($r['name']) . (trim((string)($r['price'] ?? '')) !== '' ? ' — ' . trim($r['price']) : '') . (trim((string)($r['details'] ?? '')) !== '' ? ': ' . trim($r['details']) : ''); }, $rows)) . $svcNote;
+    if ($rows) $out[] = "## SERVICES & PRICES (only these prices are valid)\n" . implode("\n", array_map(function ($r) { return '- ' . trim($r['name']) . (trim((string)($r['price'] ?? '')) !== '' ? ' - ' . trim($r['price']) : '') . (trim((string)($r['details'] ?? '')) !== '' ? ': ' . trim($r['details']) : ''); }, $rows)) . $svcNote;
     $faq = array_filter((array)($k['faq']['rows'] ?? []), function ($r) { return trim((string)($r['q'] ?? '')) !== '' && trim((string)($r['a'] ?? '')) !== ''; });
     if ($lean) $faq = kb_top($faq, $query, $in && !in_array('policy', $in, true) ? 3 : 6, function ($r) { return $r['q'] . ' ' . $r['a']; });
     if ($faq) $out[] = "## FAQ (approved answers)\n" . implode("\n", array_map(function ($r) { return 'Q: ' . trim($r['q']) . "\nA: " . trim($r['a']); }, $faq));

@@ -66,12 +66,12 @@ $rotate = [t('عملاء جُدد'), t('منافسات مطابقة'), t('محت
 // تدفّق المحادثة التفاعلية في الهيرو (5 أسئلة + نتيجة = 6 خطوات)
 $heroFlow = [
     ['q' => t('أهلًا بك 👋 إيش نشاط شركتك؟'), 'a' => [t('مقاولات وتوريدات'), t('خدمات'), t('تجارة تجزئة'), t('أخرى')]],
-    ['q' => t('كم حجم فريقك؟'), 'a' => [t('لوحدي'), t('٢–١٠'), t('١١–٥٠'), t('أكثر من ٥٠')]],
+    ['q' => t('كم حجم فريقك؟'), 'a' => [t('لوحدي'), t('٢-١٠'), t('١١-٥٠'), t('أكثر من ٥٠')]],
     ['q' => t('أكبر تحدٍّ عندك الآن؟'), 'a' => [t('إيجاد عملاء'), t('منافسات اعتماد'), t('المحتوى والنشر'), t('الرد على الرسائل')]],
     ['q' => t('على أي قنوات تتواصل مع عملائك؟'), 'a' => [t('واتساب'), t('إنستجرام'), t('مكالمات'), t('كلها')]],
     ['q' => t('تحب نبدأ معك من إيش؟'), 'a' => [t('الفرص والمبيعات'), t('المحتوى والنشر'), t('التواصل والردود'), t('كل شيء')]],
 ];
-$heroDone = t('تمام! جهّزنا لك منصّتك على مقاس شركتك — ابدأ مجانًا وشوفها شغالة على نشاطك.');
+$heroDone = t('تمام! جهّزنا لك منصّتك على مقاس شركتك - ابدأ مجانًا وشوفها شغالة على نشاطك.');
 // مواضع عُقد المخطط الدائري (بيضاوي حول المركز)
 $cx = 300; $cy = 205; $rx = 212; $ry = 150; $diag = [];
 foreach ($groups as $gi => $g) {
@@ -85,7 +85,7 @@ foreach ($groups as $gi => $g) {
 <meta name="description" content="<?= e(t('منصة واحدة للمنافسات والعملاء والمحتوى والنشر والإعلانات والرسائل وواتساب والهاتف والتحليلات.')) ?>">
 <style>
 /* =========================================================
-   محرّك البهجة والحركة — ~50 تقنية (hero داكن جريء + أقسام حيّة)
+   محرّك البهجة والحركة - ~50 تقنية (hero داكن جريء + أقسام حيّة)
    يحترم prefers-reduced-motion بالكامل في آخر الملف
    ========================================================= */
 :root{--b1:#2563eb;--b2:#06b6d4;--b3:#84cc16;--navy:#070b1a;--navy2:#0c1430}
@@ -284,7 +284,7 @@ html{scroll-behavior:smooth}
         <?= e(t('شركتك تكسب')) ?> <span class="rot" data-rotate='<?= e(json_encode($rotate, JSON_UNESCAPED_UNICODE)) ?>'></span><br>
         <span class="shine"><?= e(t('من منصة واحدة فقط')) ?></span>
       </h1>
-      <p class="mt-6 text-lg leading-relaxed max-w-xl" style="color:rgba(226,232,240,.78)"><?= e(t('منافسات اعتماد وترسياتها، والعملاء والصفقات، والمحتوى والنشر على كل المنصات، والإعلانات، وصندوق رسائل موحّد مع واتساب والهاتف، والتحليلات — كلها من ملف شركتك وبفريقك وصلاحياتهم.')) ?></p>
+      <p class="mt-6 text-lg leading-relaxed max-w-xl" style="color:rgba(226,232,240,.78)"><?= e(t('منافسات اعتماد وترسياتها، والعملاء والصفقات، والمحتوى والنشر على كل المنصات، والإعلانات، وصندوق رسائل موحّد مع واتساب والهاتف، والتحليلات - كلها من ملف شركتك وبفريقك وصلاحياتهم.')) ?></p>
       <div class="mt-9 flex flex-wrap gap-3">
         <a href="<?= e(url($canReg ? 'register' : 'login')) ?>" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-base text-white shadow-2xl shadow-brand-900/40" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e($canReg ? t('ابدأ مجانًا') : t('دخول')) ?><?= $ic('M5 12h14M13 6l6 6-6 6', 'w-5 h-5') ?></a>
         <a href="#live" class="mag inline-flex items-center gap-2 rounded-2xl font-semibold px-6 py-3.5 text-base text-white border border-white/20 bg-white/5 backdrop-blur hover:bg-white/10 transition"><?= e(t('شوف المنصة شغالة')) ?></a>
@@ -337,7 +337,7 @@ html{scroll-behavior:smooth}
     <div data-reveal="right">
       <span class="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold px-3 py-1"><span class="w-1.5 h-1.5 rounded-full bg-lime-500 pulse"></span><?= e(t('شغّال الآن')) ?></span>
       <h2 class="mt-5 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('الوكيل الذكي يرد على عميلك… ويحوّله لصفقة')) ?></h2>
-      <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('رسالة على أي قناة تدخل صندوقًا واحدًا، يرد عليها الوكيل من ملف شركتك فقط، ويحوّل للموظف عند الحاجة — وكل محادثة تُسجَّل في ملف العميل.')) ?></p>
+      <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('رسالة على أي قناة تدخل صندوقًا واحدًا، يرد عليها الوكيل من ملف شركتك فقط، ويحوّل للموظف عند الحاجة - وكل محادثة تُسجَّل في ملف العميل.')) ?></p>
       <ul class="mt-6 space-y-3">
         <?php foreach ([[t('رد فوري من ملف شركتك'), t('بلا معلومات مختلقة، وبلغة شركتك.')], [t('تحويل ذكي للموظف'), t('عند الأسئلة الحسّاسة أو طلب عرض سعر.')], [t('تتحوّل لصفقة تلقائيًا'), t('مع إسناد للموظف وتسجيل في ملف العميل.')]] as $b): ?>
           <li class="flex items-start gap-3"><span class="w-7 h-7 rounded-lg bg-lime-100 text-lime-700 grid place-items-center shrink-0 mt-0.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?></span><span><b class="block text-sm font-semibold text-ink-900"><?= e($b[0]) ?></b><span class="block text-sm text-ink-600"><?= e($b[1]) ?></span></span></li>
@@ -401,7 +401,7 @@ html{scroll-behavior:smooth}
     <div data-reveal="right">
       <span class="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold px-3 py-1"><?= e(t('منظومة واحدة')) ?></span>
       <h2 class="mt-5 text-3xl font-extrabold text-ink-900"><?= e(t('ستة أقسام تدور حول مركز واحد: شركتك')) ?></h2>
-      <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('كل قسم يغذّي الباقي من نفس ملف الشركة ونفس البيانات: الفرص تتحوّل لعملاء، والعملاء لمحتوى ونشر، والنشر لرسائل ونتائج — بلا نسخ ولصق بين أدوات متفرقة.')) ?></p>
+      <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('كل قسم يغذّي الباقي من نفس ملف الشركة ونفس البيانات: الفرص تتحوّل لعملاء، والعملاء لمحتوى ونشر، والنشر لرسائل ونتائج - بلا نسخ ولصق بين أدوات متفرقة.')) ?></p>
       <ul class="mt-6 grid sm:grid-cols-2 gap-3">
         <?php foreach ($groups as $g): ?>
           <li class="flex items-center gap-3 text-sm text-ink-700"><span class="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 grid place-items-center shrink-0"><?= $ic($g[0], 'w-4 h-4') ?></span><b class="font-semibold"><?= e($g[1]) ?></b></li>
@@ -434,7 +434,7 @@ html{scroll-behavior:smooth}
 <section class="max-w-6xl mx-auto px-4 py-20">
   <div data-reveal class="text-center max-w-2xl mx-auto">
     <h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('منصّة واحدة تغني عن أدوات كثيرة')) ?></h2>
-    <p class="mt-3 text-ink-600"><?= e(t('بدل اشتراكات متفرّقة لا تتكلّم مع بعضها — كل شيء في مكان واحد، بنفس البيانات والفريق.')) ?></p>
+    <p class="mt-3 text-ink-600"><?= e(t('بدل اشتراكات متفرّقة لا تتكلّم مع بعضها - كل شيء في مكان واحد، بنفس البيانات والفريق.')) ?></p>
   </div>
   <div class="mt-10 flex flex-col lg:flex-row gap-6 items-center">
     <div data-reveal class="flex flex-wrap gap-2.5 justify-center lg:justify-start lg:flex-1">

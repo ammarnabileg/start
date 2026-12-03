@@ -64,7 +64,7 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
     ];
     $skipped = count(array_filter($rows, function ($r) { return $r['skipped']; }));
     ?>
-    <p class="text-sm text-ink-500 mb-4"><?= e(t('آخر 30 يوم:')) ?> <bdi dir="ltr"><?= e(date('d/m/Y', strtotime($from)) . ' – ' . date('d/m/Y', strtotime($to))) ?></bdi> · <?= e(t('%s شركة', count($rows))) ?></p>
+    <p class="text-sm text-ink-500 mb-4"><?= e(t('آخر 30 يوم:')) ?> <bdi dir="ltr"><?= e(date('d/m/Y', strtotime($from)) . ' - ' . date('d/m/Y', strtotime($to))) ?></bdi> · <?= e(t('%s شركة', count($rows))) ?></p>
     <?php if ($skipped): ?>
       <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4"><?= e(t('عشان الصفحة ما تتقلش، بنجيب بيانات أول %s شركة مربوطة بس. %s شركة اتسابت.', $maxApi, $skipped)) ?></div>
     <?php endif; ?>
@@ -92,9 +92,9 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
                 </p>
               </td>
               <?php foreach ($cols as $k => $c): $v = $r[$k]; ?>
-                <td class="py-3 px-3 text-end tabular-nums text-ink-800"><?= $v === null ? '<span class="text-ink-400">—</span>' : e(an_num($v)) ?></td>
+                <td class="py-3 px-3 text-end tabular-nums text-ink-800"><?= $v === null ? '<span class="text-ink-400">-</span>' : e(an_num($v)) ?></td>
               <?php endforeach; ?>
-              <td class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= $r['last_activity'] ? e(fmt_date($r['last_activity'] . 'Z', 'd/m/Y h:i A')) : '—' ?></td>
+              <td class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= $r['last_activity'] ? e(fmt_date($r['last_activity'] . 'Z', 'd/m/Y h:i A')) : '-' ?></td>
             </tr>
           <?php endforeach; ?>
         </tbody>

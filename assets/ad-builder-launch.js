@@ -1,4 +1,4 @@
-/* منشئ الحملات — الفحص على المنصة والإطلاق خطوة بخطوة (كل حاجة بتتعمل متوقفة) */
+/* منشئ الحملات - الفحص على المنصة والإطلاق خطوة بخطوة (كل حاجة بتتعمل متوقفة) */
 (function () {
   var X = window.ABX; if (!X) return; var A = X.A, S = X.S, C = X.C, D = X.D, esc = X.esc, fmt = X.fmt, L = S.launch || {};
   var prog = A.progress || { done: [], errors: {}, inflight: null, ids: {} }, running = false, vres = null;
