@@ -136,7 +136,7 @@
       bar.style.width = '100%'; bar.className = 'block h-full bg-emerald-500'; st.textContent = '✓ ' + (P.vidDone || 'اترفع');
       if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); if (window.cpSaveDraft) setTimeout(window.cpSaveDraft, 0);
     }
-    function onFail() { if (aborted) return; st.textContent = '✕ ' + (P.vidFail || 'فشل الرفع'); st.className = 'mt-1 text-rose-600 cp-rst'; bar.className = 'block h-full bg-rose-500'; }
+    function onFail(msg) { if (aborted) return; st.textContent = '✕ ' + (msg ? String(msg).slice(0, 80) : (P.vidFail || 'فشل الرفع')); st.className = 'mt-1 text-rose-600 cp-rst break-words'; bar.className = 'block h-full bg-rose-500'; }
     // المسار (ب): رفع مجزّأ عبر سيرفرنا (كل قطعة أصغر من حد PHP). يُستخدم لو الرفع المباشر فشل (CORS مثلاً).
     function chunked() {
       if (aborted) return; st.textContent = P.vidUploading || 'جارٍ الرفع…';
@@ -156,7 +156,7 @@
             if (d.done && d.publicUrl) return onDone(d.publicUrl);
             send(i + 1);
           })
-          .catch(onFail);
+          .catch(function (e) { onFail(e && e.message); });
       }
       send(0);
     }
