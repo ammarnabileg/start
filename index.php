@@ -68,9 +68,10 @@ if (!in_array($page, $public, true) && !current_user()) {
     // الجلسة انتهت: نقول له السبب ونرجعه لنفس الصفحة بعد الدخول
     if (!empty($_COOKIE['zin']) && $page !== 'logout') {
         setcookie('zin', '', ['expires' => time() - 3600, 'path' => '/']);
+        // طلب AJAX: نرجّع JSON من غير فلاش (الفلاش كان بيعلق في السيشن ويطفح في التحميل اللي بعده)
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && (stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']))) { http_response_code(401); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.'), 'login' => true], JSON_UNESCAPED_UNICODE)); }
         flash('info', t('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.'));
         if ($_SERVER['REQUEST_METHOD'] === 'GET') $_SESSION['after_login'] = 'index.php?' . http_build_query($_GET);
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && (stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']))) { http_response_code(401); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.'), 'login' => true], JSON_UNESCAPED_UNICODE)); }
     }
     redirect(url('login'));
 }

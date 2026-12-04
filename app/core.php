@@ -504,7 +504,16 @@ function take_flashes(): array
 {
     $f = $_SESSION['flash'] ?? [];
     unset($_SESSION['flash']);
-    return $f;
+    // منع تكرار نفس الرسالة: لو اتضافت أكتر من مرة في نفس الطلب، أو علقت من طلب سابق (مثلاً انتهاء جلسة أثناء رفع)
+    $seen = [];
+    $out = [];
+    foreach ($f as $x) {
+        $k = ($x['type'] ?? '') . '|' . ($x['msg'] ?? '');
+        if (isset($seen[$k])) continue;
+        $seen[$k] = 1;
+        $out[] = $x;
+    }
+    return $out;
 }
 
 function site_timezone(): string

@@ -57,24 +57,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk
     $J = function ($a, $code = 200) { http_response_code($code); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
     if (!can('posts.create')) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
     $uid = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_POST['uploadId'] ?? '')); if (strlen($uid) < 8 || strlen($uid) > 48) $J(['ok' => false, 'error' => 'bad id'], 422);
-    $idx = max(0, (int)($_POST['index'] ?? 0)); $total = max(1, min(400, (int)($_POST['total'] ?? 1)));
+    $idx = max(0, (int)($_POST['index'] ?? 0)); $total = max(1, min(600, (int)($_POST['total'] ?? 1)));
+    if ($idx >= $total) $J(['ok' => false, 'error' => 'bad index'], 422);
     $dir = (defined('ROOT_DIR') ? ROOT_DIR : dirname(__DIR__, 2)) . '/uploads/cache'; @is_dir($dir) || @mkdir($dir, 0775, true);
-    $tmp = $dir . '/chunk_' . (int)ws('id') . '_' . $uid . '.part';
-    // تنظيف الملفات المؤقتة القديمة (> ساعتين)
+    $base = $dir . '/chunk_' . (int)ws('id') . '_' . $uid;
+    $clean = function () use ($base) { foreach (glob($base . '_*.part') ?: [] as $p) @unlink($p); @unlink($base . '.full'); };
+    // تنظيف قطع قديمة (> ساعتين) عبر كل الرفعات
     foreach (glob($dir . '/chunk_*.part') ?: [] as $old) { if (@filemtime($old) < time() - 7200) @unlink($old); }
-    if ($idx === 0) @unlink($tmp); // بداية جديدة
     if (empty($_FILES['chunk']['tmp_name']) || !is_uploaded_file($_FILES['chunk']['tmp_name'])) $J(['ok' => false, 'error' => t('لم تصل القطعة.')], 400);
-    if ((@filesize($tmp) ?: 0) + (int)$_FILES['chunk']['size'] > 1024 * 1024 * 1024) { @unlink($tmp); $J(['ok' => false, 'error' => t('الملف أكبر من الحد (1 جيجا).')], 413); }
-    $in = fopen($_FILES['chunk']['tmp_name'], 'rb'); $out = fopen($tmp, 'ab');
-    if ($in && $out) { while (!feof($in)) { $b = fread($in, 1 << 20); if ($b === false) break; fwrite($out, $b); } }
-    if ($in) fclose($in); if ($out) fclose($out);
+    // كل قطعة في ملف مستقل باسم رقمها: إعادة إرسال نفس الرقم بتستبدل (مفيش تكرار بايتات)، والترتيب مضمون
+    $part = $base . '_' . $idx . '.part';
+    if (!@move_uploaded_file($_FILES['chunk']['tmp_name'], $part)) $J(['ok' => false, 'error' => t('تعذّر حفظ القطعة.')], 500);
+    // حد الحجم الكلي (1 جيجا) على مجموع القطع
+    $sofar = 0; foreach (glob($base . '_*.part') ?: [] as $p) $sofar += (@filesize($p) ?: 0);
+    if ($sofar > 1024 * 1024 * 1024) { $clean(); $J(['ok' => false, 'error' => t('الملف أكبر من الحد (1 جيجا).')], 413); }
     if ($idx + 1 < $total) $J(['ok' => true, 'done' => false]); // لسه فيه قطع
-    // آخر قطعة: ارفع الملف الكامل على زرنيو
-    $z = zernio_or_null($e3); if (!$z) { @unlink($tmp); $J(['ok' => false, 'error' => t('خدمة النشر غير متصلة.')], 400); }
+    // آخر قطعة: تأكد إن كل القطع وصلت، جمّعها بالترتيب، افحص النوع فعليًا، ثم ارفع
+    for ($i = 0; $i < $total; $i++) { if (!is_file($base . '_' . $i . '.part')) { $clean(); $J(['ok' => false, 'error' => t('الرفع غير مكتمل، حاول تاني.')], 422); } }
+    $full = $base . '.full'; @unlink($full); $out = fopen($full, 'wb');
+    if (!$out) { $clean(); $J(['ok' => false, 'error' => t('تعذّر تجميع الملف.')], 500); }
+    for ($i = 0; $i < $total; $i++) { $in = fopen($base . '_' . $i . '.part', 'rb'); if ($in) { stream_copy_to_stream($in, $out); fclose($in); } }
+    fclose($out);
+    // فحص نوع الملف فعليًا على السيرفر (مش بس كلام العميل) - يمنع رفع أي نوع لتخزين النشر
+    $realMime = function_exists('finfo_open') ? (@finfo_file(finfo_open(FILEINFO_MIME_TYPE), $full) ?: '') : '';
+    if ($realMime && !preg_match('~^(video|image)/~', $realMime)) { $clean(); $J(['ok' => false, 'error' => t('نوع الملف غير مدعوم.')], 415); }
+    $z = zernio_or_null($e3); if (!$z) { $clean(); $J(['ok' => false, 'error' => t('خدمة النشر غير متصلة.')], 400); }
     $fn = mb_substr(preg_replace('/[\r\n\/]+/', '', (string)($_POST['filename'] ?? 'video.mp4')), 0, 180) ?: 'video.mp4';
-    $mime = (string)($_POST['mime'] ?? 'video/mp4'); if (!preg_match('~^[\w.+-]+/[\w.+-]+$~', $mime)) $mime = 'video/mp4';
-    try { @set_time_limit(600); $url = $z->uploadFile($tmp, $fn, $mime); @unlink($tmp); $J(['ok' => true, 'done' => true, 'publicUrl' => $url]); }
-    catch (Throwable $ex) { @unlink($tmp); $J(['ok' => false, 'error' => $ex->getMessage()], 500); }
+    $mime = $realMime ?: (string)($_POST['mime'] ?? 'video/mp4'); if (!preg_match('~^[\w.+-]+/[\w.+-]+$~', $mime)) $mime = 'video/mp4';
+    try { @set_time_limit(600); $url = $z->uploadFile($full, $fn, $mime); $clean(); $J(['ok' => true, 'done' => true, 'publicUrl' => $url]); }
+    catch (Throwable $ex) { $clean(); $J(['ok' => false, 'error' => $ex->getMessage()], 500); }
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_list') {
     header('Content-Type: application/json; charset=utf-8');
@@ -366,15 +377,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             if (empty($validation['valid'])) $errors[] = t('خدمة النشر لقت مشاكل في المنشور، راجعها تحت.');
         } catch (ZernioException $ex) {
             $errors[] = $ex->getMessage();
+        } catch (Throwable $ex) {
+            // أي خطأ غير متوقع (شبكة/تحويل) مايوقعش الصفحة؛ نكمّل من غير فحص مسبق
+            error_log('compose pub_validate_post: ' . $ex->getMessage());
+            $errors[] = t('تعذّر فحص المنشور الآن. حاول تاني بعد دقيقة.');
         }
     }
 
     if ($onlyCheck) {
         if (!$errors) flash('success', t('المنشور سليم وجاهز.'));
-        foreach ($errors as $m) flash('error', $m);
+        foreach (array_values(array_unique($errors)) as $m) flash('error', $m);
     } else {
-        // الفحوص الرخيصة قبل رفع الملفات: ميعاد فات أو فاضي، أو A/B مع الموافقة
-        if (!$errors && $old['mode'] === 'schedule') { $pre = DateTime::createFromFormat('Y-m-d\TH:i', (string)$old['when'], new DateTimeZone(site_timezone())); if (!$pre) $errors[] = t('اختار تاريخ ووقت النشر.'); elseif ($pre < new DateTime('now', new DateTimeZone(site_timezone()))) $errors[] = t('وقت النشر لازم يكون في المستقبل.'); }
+        // الفحص الرخيص قبل رفع الملفات: ميعاد فات أو فاضي (يمنع رفع الملفات لو الميعاد غلط).
+        // التحقّق النهائي وبناء scheduledFor بيحصل في فرع الجدولة تحت؛ هنا بس short-circuit من غير ما نضيف الخطأ مرتين.
+        if (!$errors && $old['mode'] === 'schedule') {
+            $pre = DateTime::createFromFormat('Y-m-d\TH:i', (string)$old['when'], new DateTimeZone(site_timezone()));
+            if (!$pre) $errors[] = t('اختار تاريخ ووقت النشر.');
+            elseif ($pre < new DateTime('now', new DateTimeZone(site_timezone()))) $errors[] = t('وقت النشر لازم يكون في المستقبل.');
+        }
         // 0) نسخة A/B مش بتعدّي على الموافقة: نقول بدل ما تضيع
         if (!$errors && trim((string)($_POST['ab_text'] ?? '')) !== '' && !in_array($old['mode'], ['schedule', 'now'], true)) $errors[] = t('اختبار A/B يعمل مع الجدولة أو النشر الآن فقط. غيّر طريقة النشر أو احذف النسخة (ب).');
         if (!$errors && trim((string)($_POST['ab_text'] ?? '')) !== '' && setting('post_approval_' . (int)ws('id'), '0') === '1' && !can('posts.manage') && $old['mode'] !== 'draft') $errors[] = t('اختبار A/B غير متاح للمنشورات التي تحتاج موافقة المدير. احذف النسخة (ب) أو اطلب من المدير النشر.');
@@ -420,7 +440,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             try { $media[] = ['type' => $kind === 'doc' ? 'document' : $kind, 'url' => media_public_url($z, (int)ws('id'), $mid, 'post', mb_substr((string)$old['content'], 0, 80))]; } catch (Throwable $ex) { $errors[] = $ex->getMessage(); }
         }
         // ميديا جاهزة (روابط https): منشور معدّل (الموجود) أو فيديو مرفوع مباشرة على التخزين للمنشور الجديد
-        { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? ''))) $keep[] = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); } if ($keep) $media = array_merge($keep, $media); }
+        { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? '')) && mb_strlen((string)($km['url'] ?? '')) <= 2048) { $k = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); $k['type'] = in_array((string)($k['type'] ?? ''), ['image', 'video', 'document'], true) ? $k['type'] : 'image'; $keep[] = $k; } } if ($keep) $media = array_merge($keep, $media); }
         if ($old['content'] === '' && !$media) $errors[] = t('اكتب نص المنشور أو ارفع صورة/فيديو.');
         // منصات مابتقبلش منشور من غير صورة/فيديو: كانت بتتبعت وتفشل عند المنصة (وتظهر في «فشل»)
         if ($old['mode'] !== 'draft') {
@@ -454,10 +474,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             }
         } else {
             $dt = DateTime::createFromFormat('Y-m-d\TH:i', $old['when'], new DateTimeZone(site_timezone()));
+            // الخطأ اتضاف خلاص في الفحص الرخيص فوق؛ هنا بنبني scheduledFor بس (ومنضيفش الخطأ تاني عشان مايتكررش)
             if (!$dt) {
-                $errors[] = t('اختار تاريخ ووقت النشر.');
+                if (!$errors) $errors[] = t('اختار تاريخ ووقت النشر.');
             } elseif ($dt < new DateTime('now', new DateTimeZone(site_timezone()))) {
-                $errors[] = t('وقت النشر لازم يكون في المستقبل.');
+                if (!$errors) $errors[] = t('وقت النشر لازم يكون في المستقبل.');
             } else {
                 $payload['scheduledFor'] = $dt->format('Y-m-d\TH:i:s');
             }
@@ -510,6 +531,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 flash('success', $old['mode'] === 'now' ? t('تم حفظ التعديلات ونشر المنشور.') : t('تم حفظ التعديلات.'));
                 redirect(url('posts'));
             } catch (ZernioException $ex) { $errors[] = $ex->getMessage(); }
+            catch (Throwable $ex) { error_log('compose update: ' . $ex->getMessage()); $errors[] = t('حصلت مشكلة أثناء حفظ التعديلات. حاول تاني.'); }
         }
         if (!$errors && $editId === '') {
             if ($extraAt) @set_time_limit(60 + 5 * count($extraAt)); // كل تكرار = منشور منفصل
@@ -543,9 +565,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 redirect(url('compose', ['done' => 1]));
             } catch (ZernioException $ex) {
                 $errors[] = $ex->getMessage();
+            } catch (Throwable $ex) {
+                error_log('compose createPost: ' . $ex->getMessage());
+                $errors[] = t('حصلت مشكلة أثناء النشر. راجع إنترنت/حالة الخدمة وحاول تاني.');
             }
         }
-        foreach ($errors as $m) flash('error', $m);
+        // منع تكرار نفس الرسالة قبل العرض (الباگ اللي كان بيظهر الرسالة مرتين)
+        foreach (array_values(array_unique($errors)) as $m) flash('error', $m);
     }
 }
 
