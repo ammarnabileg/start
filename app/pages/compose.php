@@ -534,10 +534,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             catch (Throwable $ex) { error_log('compose update: ' . $ex->getMessage()); $errors[] = t('حصلت مشكلة أثناء حفظ التعديلات. حاول تاني.'); }
         }
         if (!$errors && $editId === '') {
+            // حماية من النشر المكرر: لو نفس الفورم اتبعت قبل كده (refresh بعد نشر ناجح) مننشرش نسخة تانية.
+            // الـ nonce بيتسجّل بعد نجاح النشر بس، فإعادة المحاولة بعد فشل بتشتغل عادي (الصفحة بترجع بـ nonce جديد).
+            $pn = preg_replace('/[^a-f0-9]/', '', (string)($_POST['_pn'] ?? ''));
+            if ($pn !== '' && in_array($pn, (array)($_SESSION['cp_pn'] ?? []), true)) { flash('info', t('المنشور اتبعت خلاص — منعنا نسخة مكررة.')); redirect(url('posts')); }
             if ($extraAt) @set_time_limit(60 + 5 * count($extraAt)); // كل تكرار = منشور منفصل
             try {
                 $r = $z->createPost($payload);
                 $newId = $r['post']['_id'] ?? '';
+                if ($pn !== '') $_SESSION['cp_pn'] = array_slice(array_merge((array)($_SESSION['cp_pn'] ?? []), [$pn]), -20); // اتسجّل بعد النجاح: refresh مش هينشر تاني
                 $made = 1; $extraFail = [];
                 // #27 A/B: نسخة B بنص تاني على نفس الحسابات بعد عدد ساعات، والنتيجة بتظهر في التحليلات
                 $abText = trim((string)($_POST['ab_text'] ?? ''));
@@ -617,7 +622,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       </div>
     <?php endif; ?>
     <form method="post" enctype="multipart/form-data" data-no-ajax class="grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] gap-6 pb-4">
-      <?= csrf_field() ?><?php if ($editId !== ''): ?><input type="hidden" name="edit_id" value="<?= e($editId) ?>"><?php endif; ?>
+      <?= csrf_field() ?><input type="hidden" name="_pn" value="<?= e(bin2hex(random_bytes(8))) ?>"><?php if ($editId !== ''): ?><input type="hidden" name="edit_id" value="<?= e($editId) ?>"><?php endif; ?>
       <div class="space-y-6 min-w-0">
         <?php if ($editId !== ''): ?><div class="rounded-2xl border border-brand-200 bg-brand-50 text-brand-900 px-4 py-3 text-sm flex flex-wrap items-center gap-2"><?= ui_icon('edit', 'w-4 h-4') ?><b><?= e(t('أنت تعدّل منشورًا موجودًا')) ?></b><span class="text-brand-700"><?= e(t('عند الحفظ يُحدَّث المنشور نفسه ولا يُنشأ منشور جديد.')) ?></span><a class="link ms-auto" href="<?= e(url('posts')) ?>"><?= e(t('إلغاء التعديل')) ?></a></div><?php endif; ?>
         <div class="card p-5 space-y-4">
