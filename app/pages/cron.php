@@ -208,6 +208,19 @@ try {
             catch (Throwable $t) { $out[] = 'ws ' . (int)$tw . ': tenders=error'; }
         }
     } catch (Throwable $t) {}
+    // تتبّع تغيّر الوظائف: للشركات اللي مربوطة Apollo ومفعّلة الميزة، مرة في اليوم (بيصرف كريديت فمحسوب بسقف)
+    try {
+        $jcToday = gmdate('Y-m-d');
+        foreach (db()->query("SELECT DISTINCT c.workspace_id FROM connectors c JOIN workspaces w ON w.id = c.workspace_id WHERE c.provider = 'apollo' AND " . ws_access_where('w') . "")->fetchAll(PDO::FETCH_COLUMN) as $jw) {
+            try { $n = (int)ai_as_workspace((int)$jw, function () use ($jcToday) {
+                if (!function_exists('crm_jobchange_tick') || !crm_jobtrack_on()) return 0;
+                if ((string)setting('crm_jobtrack_day_' . (int)ws('id'), '') === $jcToday) return 0; // مرة في اليوم
+                save_setting('crm_jobtrack_day_' . (int)ws('id'), $jcToday);
+                return crm_jobchange_tick();
+            }); if ($n) $out[] = 'ws ' . (int)$jw . ': jobchange+' . $n; }
+            catch (Throwable $t) {}
+        }
+    } catch (Throwable $t) {}
     // متابعة المنافسين: لكل الشركات (حتى اللي مش مربوطة بالنشر)، كل منافس مرة في اليوم
     try {
         foreach (db()->query("SELECT DISTINCT c.workspace_id FROM competitors c JOIN workspaces w ON w.id = c.workspace_id WHERE " . ws_access_where('w') . "")->fetchAll(PDO::FETCH_COLUMN) as $cw) {

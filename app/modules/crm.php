@@ -42,6 +42,37 @@ function crm_has_key(): bool
     return crm_fake() !== null || connector_secret('apollo', 'api_key') !== '';
 }
 
+/**
+ * حالة ربط Apollo بالتفصيل — عشان بدل ما المزايا تختفي في صمت، الصفحة تقول السبب بالظبط.
+ * code: ok | free | broken | disabled | none. ok/free = المفتاح شغّال، الباقي = متوقف.
+ */
+function crm_key_status(): array
+{
+    if (crm_fake() !== null) return ['ok' => true, 'code' => 'ok', 'msg' => ''];
+    $c = connector('apollo'); // أول اتصال نشط (مش disabled)
+    if (!$c) {
+        $all = connections('apollo', null, true); // يشمل المتوقف
+        if ($all) return ['ok' => false, 'code' => 'disabled', 'msg' => t('اتصال Apollo متوقف دلوقتي. فعّله من صفحة التكاملات.')];
+        return ['ok' => false, 'code' => 'none', 'msg' => t('Apollo مش مربوط. اربطه من صفحة التكاملات عشان البحث والكشف يشتغلوا.')];
+    }
+    $key = (string)($c['credentials']['api_key'] ?? '');
+    if ($key === '') return ['ok' => false, 'code' => 'broken', 'msg' => t('المفتاح متسجّل بس مش بيتقري صح (غالبًا محتاج إعادة ربط). افتح التكاملات واعمل Reconnect لـ Apollo.')];
+    if ((string)setting('crm_plan_' . (int)ws('id'), '') === 'free') return ['ok' => true, 'code' => 'free', 'msg' => t('خطة Apollo بتاعتك مجانية: بحث الشركات محدود. للبحث الكامل فعّل Master Key أو رقّي الخطة من apollo.io/pricing.')];
+    return ['ok' => true, 'code' => 'ok', 'msg' => ''];
+}
+
+/** Apollo مربوط (حتى لو المفتاح محتاج إصلاح)؟ بنستخدمها للعرض عشان الصفحة تفضل توصل وتشرح السبب بدل الاختفاء */
+function crm_apollo_connected(): bool { return crm_key_status()['code'] !== 'none'; }
+
+/** بانر توضيحي أعلى صفحات Apollo لما فيه مشكلة (أو خطة محدودة). بيرجّع '' لو كله تمام */
+function crm_key_banner(): string
+{
+    $s = crm_key_status(); if ($s['msg'] === '') return '';
+    $warn = !$s['ok']; $cls = $warn ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-blue-50 border-blue-200 text-blue-900';
+    $link = (can('integrations.manage') || is_ws_owner()) ? ' <a href="' . e(url('connectors')) . '" class="underline font-semibold">' . e(t('التكاملات')) . '</a>' : '';
+    return '<div class="rounded-xl border px-4 py-3 text-sm mb-4 ' . $cls . '" dir="auto">' . ($warn ? '⚠️ ' : 'ℹ️ ') . e($s['msg']) . $link . '</div>';
+}
+
 /** اختبارات بس: بديل لـ Apollo من مجلد الـ fixtures */
 function crm_fake(): ?callable
 {
@@ -312,6 +343,52 @@ function crm_enrich_lead(array $l, array $prefs): array
     db()->prepare('INSERT INTO crm_reveals (workspace_id, user_id, person_ext_id) VALUES (?, ?, ?)')->execute([(int)ws('id'), $uid ?: null, mb_substr((string)($p['id'] ?? 'enrich'), 0, 64)]);
     log_activity('crm.enrich', (string)$l['id']);
     return ['got' => $got, 'pending' => $pending];
+}
+
+/* ---------- تتبّع تغيّر الوظائف (Job-change tracking من Apollo) ---------- */
+/** مقفول افتراضيًا: كل فحص بيصرف كريديت Apollo، فالمالك بيفعّله ويحدد سقف يومي */
+function crm_jobtrack_on(): bool { return (int)setting('crm_jobtrack_' . (int)ws('id'), '0') === 1; }
+function crm_jobtrack_cap(): int { return max(1, min(100, (int)setting('crm_jobtrack_cap_' . (int)ws('id'), '10'))); }
+
+/**
+ * يفحص عملاء ليهم Apollo id (مش يدوي/سوشيال)، يقارن شركتهم الحالية بالمسجّلة،
+ * ويرصد تغيّر الوظيفة (activity + تنبيه + تحديث الشركة/المنصب). بيصرف كريديت لكل فحص.
+ * بيرجّع عدد اللي اتغيّرت. كل عميل بيتفحص مرة كل 30 يوم بحد أقصى crm_jobtrack_cap في اليوم.
+ */
+function crm_jobchange_tick(?int $max = null): int
+{
+    if (!crm_has_key() || !crm_jobtrack_on()) return 0;
+    $wid = (int)ws('id'); $max = $max ?? crm_jobtrack_cap();
+    $st = db()->prepare("SELECT * FROM crm_leads WHERE workspace_id = ? AND stage <> 'lost' AND ext_id IS NOT NULL AND ext_id NOT REGEXP '^(ib|cm|ad|dom):' AND (job_checked_at IS NULL OR job_checked_at < ?) ORDER BY job_checked_at IS NOT NULL, job_checked_at LIMIT ?");
+    $st->bindValue(1, $wid, PDO::PARAM_INT);
+    $st->bindValue(2, date('Y-m-d H:i:s', time() - 30 * 86400));
+    $st->bindValue(3, (int)$max, PDO::PARAM_INT);
+    $st->execute();
+    $changed = 0;
+    foreach ($st->fetchAll() as $l) {
+        try { $p = (array)(crm_api('/people/match', ['id' => $l['ext_id'], 'reveal_personal_emails' => false])['person'] ?? []); }
+        catch (CrmPlanException $e) { break; } // الخطة مش بتسمح بالـ enrichment: وقّف الدفعة من غير ما نحرق محاولات
+        catch (CrmException $e) { db()->prepare('UPDATE crm_leads SET job_checked_at = NOW() WHERE id = ?')->execute([(int)$l['id']]); continue; }
+        $newCo = trim((string)($p['organization']['name'] ?? '')); $newTitle = trim((string)($p['title'] ?? ''));
+        $oldCo = trim((string)$l['company']);
+        $isChange = $newCo !== '' && $oldCo !== '' && mb_strtolower($newCo) !== mb_strtolower($oldCo);
+        $set = ['job_checked_at = NOW()']; $vals = [];
+        if ($isChange) {
+            $set[] = 'job_prev = ?'; $vals[] = mb_substr($oldCo, 0, 255);
+            $set[] = 'company = ?'; $vals[] = mb_substr($newCo, 0, 255);
+            $set[] = 'job_change_at = NOW()';
+            if ($newTitle !== '' && mb_strtolower($newTitle) !== mb_strtolower((string)$l['title'])) { $set[] = 'title = ?'; $vals[] = mb_substr($newTitle, 0, 255); }
+        }
+        $vals[] = (int)$l['id'];
+        db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals);
+        if ($isChange) {
+            crm_act_add((int)$l['id'], 'note', t('🔀 غيّر شركته من «%s» لـ «%s»%s', $oldCo, $newCo, $newTitle !== '' ? t(' — المنصب: %s', $newTitle) : ''));
+            crm_notify(!empty($l['owner_id']) ? (int)$l['owner_id'] : null, (int)$l['id'], 'jobchange', t('🔀 %s غيّر شركته لـ %s — فرصة تتواصل من جديد.', (string)$l['name'], $newCo));
+            log_activity('crm.jobchange', $l['id'] . ' ' . $newCo);
+            $changed++;
+        }
+    }
+    return $changed;
 }
 
 /** Sequences بتاعة Apollo (رسايل إيميل متتابعة). محتاجة Master Key */

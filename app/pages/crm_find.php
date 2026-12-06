@@ -1,6 +1,6 @@
 <?php
 /** إدارة العملاء ← ابحث عن أشخاص: بحث مباشر في قاعدة Apollo بفلاتر، وكشف بالجملة يضيف للـ Leads. بيظهر بس لو Apollo مربوط */
-if (!crm_has_key()) redirect(url(can('crm.manage') ? 'crm' : 'crm_leads'));
+if (!crm_apollo_connected()) redirect(url(can('crm.manage') ? 'crm' : 'crm_leads')); // مش مربوط خالص: رجّعه. مربوط بس المفتاح محتاج إصلاح: الصفحة تفتح وتشرح
 $wid = (int)ws('id');
 $uid = (int)(current_user()['id'] ?? 0);
 $prefs = crm_prefs();
@@ -89,6 +89,7 @@ $icp = $prefs['icp'];
 render(t('ابحث عن أشخاص'), 'crm_find', function () use ($icp, $seniorL, $canReveal, $prefs, $uid) {
     $left = max(0, (int)$prefs['daily_limit'] - crm_reveals_today($uid));
     ?>
+    <?= crm_key_banner() ?>
     <div class="grid lg:grid-cols-[300px,1fr] gap-5">
       <form id="fd-form" class="card p-4 space-y-3 self-start lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
         <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-400"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0"/></svg> <?= e(t('مين؟')) ?></div>

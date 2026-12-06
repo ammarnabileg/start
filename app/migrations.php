@@ -5,6 +5,14 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '082_crm_jobchange' => [
+        // تتبّع تغيّر وظائف العملاء (من Apollo): الشركة السابقة، وقت التغيير، وقت آخر فحص
+        "ALTER TABLE crm_leads
+            ADD COLUMN job_prev VARCHAR(255) NULL,
+            ADD COLUMN job_change_at DATETIME NULL,
+            ADD COLUMN job_checked_at DATETIME NULL,
+            ADD INDEX jc (workspace_id, job_checked_at)",
+    ],
     '081_tender_region' => [
         // منطقة المنافسة (من اعتماد أو مستنبطة من اسم الفرع/الجهة) — لفلتر المنطقة في صفحة المنافسات
         "ALTER TABLE tenders ADD COLUMN region VARCHAR(120) NULL, ADD INDEX rg (region)",

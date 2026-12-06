@@ -8,6 +8,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$mgr) { flash('error', t('مالكش صلاحية.')); redirect(url('crm_settings')); }
     $a = (string)($_POST['action'] ?? ''); $pal = crm_stage_palette();
     if ($a === 'seq_sync') { $r = crm_seq_sync(true); flash($r['error'] ? 'error' : 'success', $r['error'] ?: t('تمت المزامنة: %s حدثًا جديدًا، منها %s ردًا.', $r['events'], $r['replies'])); redirect(url('crm_settings') . '#apollo'); }
+    if ($a === 'jobtrack') {
+        save_setting('crm_jobtrack_' . $wid, !empty($_POST['on']) ? '1' : '0');
+        save_setting('crm_jobtrack_cap_' . $wid, (string)max(1, min(100, (int)($_POST['cap'] ?? 10))));
+        flash('success', t('اتحفظ ✓')); $back('apollo');
+    }
     if ($a === 'stages') {
         $c = crm_stage_cfg(); $c['labels'] = []; $c['colors'] = [];
         // الاسم بيتحفظ بس لو اتغير فعلًا، عشان الاسم الأصلي يفضل يتترجم مع لغة الواجهة
@@ -84,6 +89,18 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
         <p class="text-xs text-ink-500"><?= e(t('كل ساعة نسحب نتائج إيميلات السلاسل إلى ملفات العملاء: الردود، والفتح، والنقر، والارتداد، وطلبات إلغاء الاشتراك. من يرد ويطلب اجتماعًا يصل إشعاره لمسؤوله فورًا، وتُحدَّد متابعته الآن. لا تستهلك أي رصيد.')) ?></p>
         <p class="text-xs mt-2 <?= !empty($ls['error']) ? 'text-red-600' : 'text-ink-600' ?>"><?= empty($ls['at']) ? e(t('لم تتم أي مزامنة بعد.')) : (!empty($ls['error']) ? e($ls['error']) : e(t('آخر مزامنة: %s · %s حدثًا · %s ردًا', fmt_date(date('Y-m-d H:i:s', (int)$ls['at']), 'd/m h:i A'), (int)($ls['events'] ?? 0), (int)($ls['replies'] ?? 0)))) ?></p></div>
       <?php if ($mgr): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="seq_sync"><button class="btn-ghost"><?= e(t('مزامنة الآن')) ?></button></form><?php endif; ?>
+    </div>
+    <div class="mt-4 pt-4 border-t border-ink-100">
+      <h3 class="font-semibold text-ink-900 mb-1 flex items-center gap-1.5"><?= ui_icon('route', 'w-4 h-4') ?><?= e(t('تتبّع تغيّر الوظائف')) ?></h3>
+      <p class="text-xs text-ink-500 mb-3"><?= e(t('مرة في اليوم نفحص عملاءك اللي من Apollo، ولو حد غيّر شركته أو منصبه نحدّث بياناته، نسجّلها في تايم لاين العميل، ونبّه مسؤوله — فرصة تتواصل من جديد.')) ?>
+        <span class="text-amber-700 font-medium"><?= e(t('بيصرف كريديت Apollo: كل فحص = كريديت، فحدد سقف يومي.')) ?></span></p>
+      <?php $jcOn = crm_jobtrack_on(); $jcCap = crm_jobtrack_cap(); $jcDay = (string)setting('crm_jobtrack_day_' . (int)ws('id'), ''); ?>
+      <form method="post" class="flex flex-wrap items-end gap-3"><?= csrf_field() ?><input type="hidden" name="action" value="jobtrack">
+        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="on" value="1" <?= $jcOn ? 'checked' : '' ?> <?= $dis ?>><?= e(t('فعّل التتبّع')) ?></label>
+        <label class="text-xs text-ink-600"><?= e(t('أقصى فحص في اليوم')) ?><input type="number" name="cap" min="1" max="100" value="<?= (int)$jcCap ?>" class="input !mt-1 !py-1 !w-24 text-sm" <?= $dis ?>></label>
+        <?php if ($mgr): ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><?php endif; ?>
+        <?php if ($jcOn): ?><span class="text-[11px] text-ink-400"><?= $jcDay === gmdate('Y-m-d') ? e(t('اتفحص النهارده ✓')) : e(t('هيتفحص في التشغيل اليومي الجاي')) ?></span><?php endif; ?>
+      </form>
     </div>
   </section>
   <?php endif; ?>

@@ -89,7 +89,7 @@ function nav_items(): array
     $out = [];
     foreach ($items as $i) {
         if (!module_enabled($i['module'] ?? null)) continue;
-        if (!empty($i['apollo']) && (!function_exists('crm_has_key') || !crm_has_key())) continue; // مزايا Apollo بتظهر بس لو مربوط
+        if (!empty($i['apollo']) && (!function_exists('crm_apollo_connected') || !crm_apollo_connected())) continue; // مزايا Apollo بتظهر لو مربوط (حتى لو المفتاح محتاج إصلاح، عشان الصفحة تشرح السبب)
         if ($i['key'] === 'admin') { $out[] = $i; continue; }
         // التابات اللي مالوش صلاحية عليها بتختفي، ولو مفضلش حاجة العنصر كله بيختفي
         if (isset($i['tabs'])) {
