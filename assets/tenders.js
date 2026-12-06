@@ -7,9 +7,10 @@
   function post(a, id) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', a); d.append('id', id); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   var dlg = document.getElementById('tnd-dlg'), cur = null;
   // فلاتر متعددة (زي المواقع الكبيرة): النشاط، النوع، الجهة، الموعد — بتتركّب فوق كروت الأرقام والبحث
-  var F = { act: '', typ: '', agc: '', dl: '' };
+  var F = { rg: '', act: '', typ: '', agc: '', dl: '' };
   function facetOk(r) {
     var d = r.dataset;
+    if (F.rg && d.fRg !== F.rg) return false;
     if (F.act && d.fAct !== F.act) return false;
     if (F.typ && d.fTyp !== F.typ) return false;
     if (F.agc && d.fAgc !== F.agc) return false;
@@ -21,12 +22,12 @@
   }
   var mk = MKList(root, { onOpen: open, extra: facetOk });
   var clearBtn = root.querySelector('[data-f-clear]');
-  function syncClear() { var any = F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
+  function syncClear() { var any = F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
   root.querySelectorAll('[data-f]').forEach(function (s) {
     s.addEventListener('change', function () { F[s.dataset.f] = s.value; if (s.value) s.setAttribute('data-on', '1'); else s.removeAttribute('data-on'); syncClear(); mk.apply(); recount(); });
   });
   if (clearBtn) clearBtn.addEventListener('click', function () {
-    F = { act: '', typ: '', agc: '', dl: '' };
+    F = { rg: '', act: '', typ: '', agc: '', dl: '' };
     root.querySelectorAll('[data-f]').forEach(function (s) { s.value = ''; s.removeAttribute('data-on'); });
     syncClear(); mk.apply(); recount();
   });
@@ -60,7 +61,7 @@
     cur = r; var d = jd(r);
     document.getElementById('td-name').textContent = d.name; document.getElementById('td-sub').textContent = [d.agency, d.branch !== d.agency ? d.branch : ''].filter(Boolean).join(' · ');
     document.getElementById('td-hits').innerHTML = d.hits && d.hits.length ? '<span class="text-xs text-ink-500">' + esc(L.matched) + '</span>' + d.hits.map(function (h) { return '<span class="mk-pill bg-amber-50 text-amber-800 border border-amber-200">' + esc(h) + '</span>'; }).join('') : '';
-    document.getElementById('td-meta').innerHTML = [[L.dl, d.deadline + (d.days != null && d.days >= 0 ? ' (' + d.days + ')' : '')], [L.inq, d.inquiry], [L.pub, d.published], [L.act, d.activity], [L.type, d.type], [L.bk, d.booklet], [L.ref, d.ref]]
+    document.getElementById('td-meta').innerHTML = [[L.dl, d.deadline + (d.days != null && d.days >= 0 ? ' (' + d.days + ')' : '')], [L.inq, d.inquiry], [L.pub, d.published], [L.region, d.region], [L.act, d.activity], [L.type, d.type], [L.bk, d.booklet], [L.ref, d.ref]]
       .filter(function (x) { return x[1]; }).map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 break-words" dir="auto">' + esc(x[1]) + '</dd></div>'; }).join('');
     document.getElementById('td-url').href = d.url;
     var lead = document.getElementById('td-lead'); lead.classList.toggle('hidden', !d.lead); if (d.lead) lead.href = d.lead;

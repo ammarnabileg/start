@@ -20,21 +20,69 @@ function tnd_dt($v): ?string
     try { $d = new DateTime($v, new DateTimeZone('Asia/Riyadh')); return $d->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'); } catch (Throwable $e) { return null; }
 }
 
+/**
+ * مناطق السعودية الـ13 + أهم مدن كل منطقة. بنستنبط المنطقة من حقل اعتماد الصريح (لو موجود)
+ * وإلا من اسم الفرع ثم الجهة (اعتماد بيكتب "فرع منطقة الرياض"... أو اسم مدينة). القيم مطبّعة بـ tnd_norm.
+ */
+function tnd_region_map(): array
+{
+    static $m = null; if ($m !== null) return $m;
+    $raw = [
+        'الرياض' => ['الرياض', 'الخرج', 'الدوادمي', 'المجمعة', 'الزلفي', 'وادي الدواسر', 'الافلاج', 'حوطة بني تميم', 'شقراء', 'الغاط', 'عفيف', 'القويعية', 'الدرعية', 'ضرماء', 'حريملاء', 'المزاحمية'],
+        'مكة المكرمة' => ['مكة', 'جدة', 'الطائف', 'القنفذة', 'الليث', 'رابغ', 'خليص', 'الجموم', 'تربة', 'الكامل', 'رنية', 'العرضيات'],
+        'المدينة المنورة' => ['المدينة المنورة', 'المدينة', 'ينبع', 'العلا', 'بدر', 'مهد الذهب', 'خيبر', 'الحناكية', 'العيص'],
+        'القصيم' => ['القصيم', 'بريدة', 'عنيزة', 'الرس', 'البكيرية', 'البدائع', 'رياض الخبراء', 'المذنب', 'عيون الجواء', 'النبهانية', 'الاسياح'],
+        'الشرقية' => ['الشرقية', 'الدمام', 'الخبر', 'الظهران', 'الاحساء', 'الهفوف', 'الجبيل', 'القطيف', 'حفر الباطن', 'الخفجي', 'بقيق', 'راس تنورة', 'النعيرية', 'قرية العليا', 'العديد'],
+        'عسير' => ['عسير', 'ابها', 'خميس مشيط', 'بيشة', 'النماص', 'محايل عسير', 'محايل', 'سراة عبيدة', 'تثليث', 'رجال المع', 'احد رفيدة', 'ظهران الجنوب', 'بلقرن'],
+        'تبوك' => ['تبوك', 'ضباء', 'الوجه', 'حقل', 'تيماء', 'املج'],
+        'حائل' => ['حائل', 'بقعاء', 'الغزالة', 'الشنان', 'موقق'],
+        'الحدود الشمالية' => ['الحدود الشمالية', 'عرعر', 'رفحاء', 'طريف', 'العويقيلة'],
+        'جازان' => ['جازان', 'جيزان', 'صبيا', 'ابو عريش', 'صامطة', 'بيش', 'احد المسارحة', 'الدرب', 'فيفاء', 'الريث', 'ضمد', 'العارضة'],
+        'نجران' => ['نجران', 'شرورة', 'حبونا', 'بدر الجنوب', 'يدمة', 'ثار', 'خباش'],
+        'الباحة' => ['الباحة', 'بلجرشي', 'المندق', 'المخواة', 'قلوة', 'العقيق', 'القرى'],
+        'الجوف' => ['الجوف', 'سكاكا', 'القريات', 'دومة الجندل', 'طبرجل'],
+    ];
+    $m = [];
+    foreach ($raw as $region => $needles) { $m[$region] = []; foreach ($needles as $c) { $k = tnd_norm($c); if ($k !== '') $m[$region][] = $k; } }
+    return $m;
+}
+
+/** استنباط المنطقة من نصوص مرشّحة (حقل اعتماد الصريح، الفرع، الجهة). بيرجّع اسم المنطقة أو null. */
+function tnd_region(array $texts): ?string
+{
+    $map = tnd_region_map();
+    foreach ($texts as $txt) {
+        $h = ' ' . tnd_norm((string)$txt) . ' '; if (trim($h) === '') continue;
+        foreach ($map as $region => $needles) foreach ($needles as $n) if (strpos($h, ' ' . $n) !== false || strpos($h, $n . ' ') !== false) return $region;
+    }
+    return null;
+}
+
+/** المناطق الموجودة فعلًا في المنافسات النشطة، الأكتر الأول (للفلتر) */
+function tnd_regions(int $limit = 20): array
+{
+    try { $st = db()->query("SELECT region r, COUNT(*) n FROM tenders WHERE deadline >= NOW() AND region IS NOT NULL AND region <> '' GROUP BY region ORDER BY n DESC LIMIT " . max(1, $limit));
+        return array_column($st->fetchAll(), 'n', 'r'); } catch (Throwable $e) { return []; }
+}
+
 /** حفظ دفعة منافسات (بالشكل اللي اعتماد بيرجعه). بيرجع ['new' => n, 'updated' => n, 'skipped' => n] */
 function tnd_ingest(string $src, array $items): array
 {
     $pdo = db(); $new = 0; $up = 0; $skip = 0;
     $sel = $pdo->prepare('SELECT id FROM tenders WHERE src = ? AND ext_id = ?');
-    $ins = $pdo->prepare('INSERT INTO tenders (src, ext_id, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $upd = $pdo->prepare('UPDATE tenders SET ref = ?, id_str = ?, name = ?, agency = ?, branch = ?, type = ?, activity = ?, booklet = ?, published_at = COALESCE(?, published_at), inquiry_at = COALESCE(?, inquiry_at), deadline = COALESCE(?, deadline), last_seen = NOW() WHERE id = ?');
+    $ins = $pdo->prepare('INSERT INTO tenders (src, ext_id, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, region) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $upd = $pdo->prepare('UPDATE tenders SET ref = ?, id_str = ?, name = ?, agency = ?, branch = ?, type = ?, activity = ?, booklet = ?, published_at = COALESCE(?, published_at), inquiry_at = COALESCE(?, inquiry_at), deadline = COALESCE(?, deadline), region = COALESCE(?, region), last_seen = NOW() WHERE id = ?');
     foreach ($items as $x) {
         if (!is_array($x)) { $skip++; continue; }
         $ext = (int)($x['tenderId'] ?? 0); $name = trim((string)($x['tenderName'] ?? ''));
         if ($ext <= 0 || $name === '') { $skip++; continue; }
+        $agency = trim((string)($x['agencyName'] ?? '')); $branch = trim((string)($x['branchName'] ?? ''));
+        // منطقة: حقل اعتماد الصريح لو موجود، وإلا من الفرع ثم الجهة
+        $region = tnd_region([$x['regionName'] ?? '', $x['administrativeAreaName'] ?? '', $x['tenderAreaName'] ?? '', $x['branchRegionName'] ?? '', $branch, $agency]);
         $v = [mb_substr((string)($x['referenceNumber'] ?? ''), 0, 40) ?: null, mb_substr((string)($x['tenderIdString'] ?? ''), 0, 80) ?: null, mb_substr($name, 0, 500),
-            mb_substr(trim((string)($x['agencyName'] ?? '')), 0, 255) ?: null, mb_substr(trim((string)($x['branchName'] ?? '')), 0, 255) ?: null, mb_substr(trim((string)($x['tenderTypeName'] ?? '')), 0, 80) ?: null,
+            mb_substr($agency, 0, 255) ?: null, mb_substr($branch, 0, 255) ?: null, mb_substr(trim((string)($x['tenderTypeName'] ?? '')), 0, 80) ?: null,
             mb_substr(trim((string)($x['tenderActivityName'] ?? '')), 0, 255) ?: null, is_numeric($x['condetionalBookletPrice'] ?? null) ? (float)$x['condetionalBookletPrice'] : null,
-            tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt($x['lastOfferPresentationDate'] ?? '')];
+            tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt($x['lastOfferPresentationDate'] ?? ''), $region];
         $sel->execute([$src, $ext]); $id = $sel->fetchColumn();
         if ($id) { $upd->execute(array_merge($v, [(int)$id])); $up++; }
         else { $ins->execute(array_merge([$src, $ext], $v)); $new++; }
