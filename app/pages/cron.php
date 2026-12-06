@@ -191,8 +191,11 @@ try {
         }
         $out[] = $line;
     }
-    // المنافسات الحكومية: سحب اعتماد من Apify (مرة في اليوم على مستوى المنصة)
-    try { $ap = function_exists('tnd_apify_tick') ? tnd_apify_tick() : ''; if ($ap !== '') $out[] = 'tenders_apify: ' . $ap; } catch (Throwable $t) {}
+    // المنافسات الحكومية: سحب اعتماد مباشرةً مجانًا (مرة في اليوم على مستوى المنصة)
+    $tndOk = false;
+    try { $et = function_exists('tnd_etimad_tick') ? tnd_etimad_tick() : ''; if ($et !== '') { $out[] = 'tenders_etimad: ' . $et; if (strpos($et, 'etimad+') === 0) $tndOk = true; } } catch (Throwable $t) {}
+    // Apify fallback: بس لو السحب المباشر مانفعش النهارده (اعتماد اتحجب مثلًا)، وبس لو المالك مربوط Apify
+    if (!$tndOk) { try { $ap = function_exists('tnd_apify_tick') ? tnd_apify_tick() : ''; if ($ap !== '') $out[] = 'tenders_apify: ' . $ap; } catch (Throwable $t) {} }
     // المنافسات والمناقصات: تنبيه بالجديد المطابق لكل شركة عندها معرفة (الكلمات بتيجي من معرفتها)
     try {
         foreach (db()->query("SELECT DISTINCT k.workspace_id FROM kb_sections k JOIN workspaces w ON w.id = k.workspace_id WHERE " . ws_access_where('w') . " AND k.section IN ('company', 'services', 'frame_ref')")->fetchAll(PDO::FETCH_COLUMN) as $tw) {

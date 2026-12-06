@@ -67,11 +67,11 @@ function connector_registry(): array
             },
         ],
         'apify' => [
-            'name' => t('منافسات اعتماد (Apify)'), 'category' => 'sales', 'single' => true, 'owner_only' => true,
+            'name' => t('منافسات اعتماد (Apify) — اختياري'), 'category' => 'sales', 'single' => true, 'owner_only' => true,
             'logo' => 'E', 'color' => '#0E7C3A',
-            'description' => t('بيجيب المنافسات الحكومية النشطة من اعتماد كل يوم لصفحة المنافسات الحكومية.'),
+            'description' => t('مش محتاجه: المنافسات بتتسحب من اعتماد مباشرةً ومجانًا. ده احتياطي بس لو اعتماد حجب سحبنا المباشر.'),
             'docs' => 'https://console.apify.com/settings/integrations',
-            'help' => t('من apify.com: Settings ← API & Integrations ← انسخ المفتاح. الحساب المجاني فيه 5 دولار رصيد كل شهر، وبيكفي الجديد كل يوم بالخدمة الأرخص.'),
+            'help' => t('اختياري. المنافسات بتتسحب مجانًا من غير أي ربط. اربط Apify بس لو لقيت صفحة المنافسات مش بتتحدث (حجب). من apify.com: Settings ← API & Integrations ← انسخ المفتاح.'),
             'fields' => [
                 ['key' => 'api_key', 'label' => 'API Token', 'secret' => true],
                 ['key' => 'actor', 'label' => t('الخدمة'), 'type' => 'select', 'default' => 'publicmoney~etimad-tender-scraper', 'options' => [

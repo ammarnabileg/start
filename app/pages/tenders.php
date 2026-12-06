@@ -37,6 +37,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!tnd_apify_lock()) $J(['ok' => true, 'done' => false]);
         try { $c = tnd_apify_collect(); if ($c !== null) { $q = json_decode((string)setting('tenders_apify_queue', ''), true); if (is_array($q) && $q) { tnd_apify_start((string)setting('tenders_apify_full_done', '') === ''); $J(['ok' => true, 'done' => false, 'res' => $c]); } } $J(['ok' => true, 'done' => $c !== null, 'res' => $c]); } /* باقي الكلمات في الطابور تكمل */ catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
     }
+    if ($a === 'etimad_pull' && is_ws_owner()) {
+        // سحب مباشر مجاني من اعتماد (synchronous). مرة في اليوم للكل، والمدير يقدر يعيده.
+        if (!is_admin() && (string)setting('tenders_etimad_pull_day', '') === gmdate('Y-m-d')) $J(['ok' => false, 'error' => t('تم سحب المناقصات اليوم بالفعل. التحديث التالي غدًا.')], 429);
+        try { @set_time_limit(90); $res = tnd_etimad_pull_now(); save_setting('tenders_etimad_pull_day', gmdate('Y-m-d')); $J(['ok' => true, 'res' => $res]); }
+        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+    }
     // حالة منافسة (حفظ، قدّمت، إخفاء، صفقة) - JSON
     $tid = (int)($_POST['id'] ?? 0);
     $st = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $st->execute([$tid]); $t = $st->fetch();
@@ -157,18 +163,30 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
     </script>
     <?php endif; ?>
 
-    <?php if (!tnd_apify_on() && !$h['active']): ?>
-      <div class="card p-4 mb-4 flex flex-wrap items-center gap-3 text-sm"><?= ui_icon('link', 'w-5 h-5 text-ink-400') ?><span class="flex-1 text-ink-600"><?= e(t('المنافسات بتيجي من اعتماد عن طريق تكامل "منافسات اعتماد (Apify)". لسه مش مربوط.')) ?></span>
-        <?php if (can('integrations.manage')): ?><a href="<?= e(url('connectors')) ?>" class="btn-primary !py-1.5 !text-xs"><?= e(t('فتح التكاملات')) ?></a><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يربطه.')) ?></span><?php endif; ?></div>
+    <?php if (!$h['active']): ?>
+      <div class="card p-4 mb-4 flex flex-wrap items-center gap-3 text-sm"><?= ui_icon('refresh', 'w-5 h-5 text-ink-400') ?><span class="flex-1 text-ink-600"><?= e(t('المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم — مجانًا، من غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.')) ?></span>
+        <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs js-tnd-pull"><span><?= e(t('اسحب الآن')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يسحبها.')) ?></span><?php endif; ?></div>
     <?php endif; ?>
     <script>
-    (function () { var go = function () { var b = document.getElementById('tnd-pull'); if (!b || b.dataset.bound) return; b.dataset.bound = '1'; var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'busy' => t('بنسحب…'), 'done' => t('وصلت %s منافسة جديدة ✓'), 'err' => t('حصلت مشكلة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+    (function () {
+      var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'busy' => t('بنسحب…'), 'pull' => t('اسحب الآن'), 'done' => t('وصلت %s منافسة جديدة ✓'), 'none' => t('مفيش منافسات جديدة دلوقتي.'), 'err' => t('حصلت مشكلة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       function post(a) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', a); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
-      function poll() { post('apify_poll').then(function (j) { if (!j.ok) { b.disabled = false; if (window.fxToast) fxToast(j.error || C.err, 'error'); return; } if (j.done) { if (window.fxToast) fxToast(C.done.replace('%s', (j.res && j.res.new) || 0), 'success'); setTimeout(function () { location.reload(); }, 900); } else setTimeout(poll, 15000); }).catch(function () { setTimeout(poll, 20000); }); }
-      function busy() { b.disabled = true; b.querySelector('span').textContent = C.busy; }
-      if (b.dataset.running) { busy(); poll(); }
-      b.addEventListener('click', function () { busy(); post('apify_pull').then(function (j) { if (!j.ok) { b.disabled = false; if (window.fxToast) fxToast(j.error || C.err, 'error'); return; } setTimeout(poll, 10000); }); });
-    }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else setTimeout(go, 0); })();
+      // سحب مباشر من اعتماد (synchronous): طلب واحد بيرجّع النتيجة
+      function bind(b) {
+        if (!b || b.dataset.bound) return; b.dataset.bound = '1'; var sp = b.querySelector('span') || b;
+        b.addEventListener('click', function () {
+          b.disabled = true; sp.textContent = C.busy;
+          post('etimad_pull').then(function (j) {
+            if (!j.ok) { b.disabled = false; sp.textContent = C.pull; if (window.fxToast) fxToast(j.error || C.err, 'error'); return; }
+            var n = (j.res && j.res.new) || 0;
+            if (window.fxToast) fxToast(n > 0 ? C.done.replace('%s', n) : C.none, 'success');
+            if (n > 0 || (j.res && j.res.updated)) setTimeout(function () { location.reload(); }, 900); else { b.disabled = false; sp.textContent = C.pull; }
+          }).catch(function () { b.disabled = false; sp.textContent = C.pull; if (window.fxToast) fxToast(C.err, 'error'); });
+        });
+      }
+      var go = function () { Array.prototype.forEach.call(document.querySelectorAll('.js-tnd-pull'), bind); };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else setTimeout(go, 0);
+    })();
     </script>
 
     <?php if (!$cfg['words']): ?>
@@ -191,7 +209,7 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
       <?php if ($h['stale'] && $h['age'] !== null): ?><span class="text-xs text-amber-700"><?= e(t('البيانات متأخرة: آخر تحديث %s.', $ago($h['age']))) ?></span><?php endif; ?>
       <span class="ms-auto"></span>
       <?php if ($mgr): ?><button type="button" popovertarget="tnd-cfg" class="btn-ghost"><?= ui_icon('sliders', 'w-4 h-4') ?><?= e(t('كلمات البحث')) ?><?= $cfg['words'] ? ' <span class="rounded-full bg-brand-600 text-[#fff] text-[11px] px-1.5">' . count($cfg['words']) . '</span>' : '' ?></button><?php endif; ?>
-      <?php if (is_ws_owner() && tnd_apify_on()): $arun = (string)setting('tenders_apify_run', '') !== ''; ?><button type="button" id="tnd-pull" class="btn-ghost" <?= $arun ? 'data-running="1"' : '' ?>><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e($arun ? t('بنسحب…') : t('اسحب الآن')) ?></span></button><?php endif; ?>
+      <?php if (is_ws_owner()): ?><button type="button" class="btn-ghost js-tnd-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('اسحب الآن')) ?></span></button><?php endif; ?>
     </div>
 
     <div class="mk-table">

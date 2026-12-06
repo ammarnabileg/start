@@ -358,6 +358,90 @@ function tnd_apify_collect(): ?array
 /** التشغيل الدوري (على مستوى المنصة): يلم التشغيلة اللي خلصت، ويبدأ تشغيلة اليوم مرة واحدة */
 /** قفل واحد لجمع/بدء تشغيلات Apify (الكرون وصفحة المالك مايشتغلوش في نفس الوقت) */
 function tnd_apify_lock(): bool { try { return (int)db()->query("SELECT GET_LOCK('tnd_apify', 0)")->fetchColumn() === 1; } catch (Throwable $e) { return true; } }
+/* ---------- اعتماد مباشر: سحب المنافسات مجانًا من tenders.etimad.sa (من غير Apify ولا متصفح) ----------
+ * الواجهة العامة AllSupplierTendersForVisitorAsync بترجّع JSON لو الطلب جاله User-Agent متصفح حقيقي.
+ * بيغذّي نفس tnd_ingest('etimad', ...) اللي Apify بيغذّيه، فالدمج والفلترة الحالية تشتغل زي ما هي.
+ * ملاحظات مهمة من سلوك اعتماد: الصفحات لازم تتقرا بالترتيب من صفحة 1، وتقف لما الصفحة ترجع أقل من 24 صف. */
+function tnd_etimad_base(): string { return rtrim((string)(getenv('ETIMAD_BASE') ?: 'https://tenders.etimad.sa'), '/'); }
+
+/** طلب لواجهة اعتماد العامة. بيرجّع مصفوفة الصفوف (data)، أو بيرمي استثناء لو اتحجب/فشل. */
+function tnd_etimad_req(array $params): array
+{
+    $url = tnd_etimad_base() . '/Tender/AllSupplierTendersForVisitorAsync?' . http_build_query($params);
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+            'Accept: application/json, text/plain, */*', 'Accept-Language: ar,en;q=0.9',
+            'X-Requested-With: XMLHttpRequest', 'Referer: ' . tnd_etimad_base() . '/Tender/AllTendersForVisitor',
+        ],
+    ]);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+    if ($raw === false) throw new RuntimeException('etimad: ' . $err);
+    if ($code === 400) throw new RuntimeException('etimad: HTTP 400 (paging)'); // قراءة صفحة برّه الترتيب
+    if ($code !== 200) throw new RuntimeException('etimad: HTTP ' . $code);
+    $s = ltrim((string)$raw);
+    if ($s === '' || $s[0] === '<') throw new RuntimeException('etimad: blocked'); // صفحة تحدٍّ (anti-bot) بدل JSON
+    $j = json_decode($s, true);
+    if (!is_array($j)) throw new RuntimeException('etimad: bad json');
+    return is_array($j['data'] ?? null) ? $j['data'] : [];
+}
+
+/** سحب المنافسات في نافذة زمنية، صفحة صفحة بالترتيب. $win: 1=أي وقت 2=يومين 3=أسبوع 4=شهر 5=3 شهور */
+function tnd_etimad_pull_rows(int $win, int $maxPages): array
+{
+    $rows = []; $size = 24;
+    for ($pg = 1; $pg <= $maxPages; $pg++) {
+        $batch = tnd_etimad_req(['PageSize' => $size, 'PageNumber' => $pg, 'PublishDateId' => $win, 'TenderCategory' => 0]);
+        foreach ($batch as $r) if (is_array($r)) $rows[] = $r;
+        if (count($batch) < $size) break; // آخر صفحة
+        usleep(900000); // ~0.9ث بين الصفحات (طلب واحد ورا التاني)
+    }
+    return $rows;
+}
+
+function tnd_etimad_on(): bool { return (string)(getenv('TND_ETIMAD_OFF') ?: '') !== '1'; }
+
+/** تشغيل يومي مجاني من اعتماد مباشرة (على مستوى المنصة). بيرجّع وصف قصير للنتيجة. */
+function tnd_etimad_tick(): string
+{
+    if (!tnd_etimad_on()) return '';
+    $today = gmdate('Y-m-d');
+    if ((string)setting('tenders_etimad_day', '') === $today) return '';
+    if (!tnd_apify_lock()) return 'busy'; // نفس القفل: مايتعارضش مع Apify
+    try {
+        $first = (string)setting('tenders_etimad_full_done', '') === '';
+        $rows = tnd_etimad_pull_rows($first ? 4 : 2, $first ? 60 : 25); // أول مرة: آخر شهر (لحد 1440)، بعدها: آخر يومين
+        $res = tnd_ingest('etimad', $rows);
+        if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+        save_setting('tenders_etimad_day', $today);
+        if ($first && $rows) save_setting('tenders_etimad_full_done', $today);
+        save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'etimad' . ($first ? ' (full)' : '')] + $res + ['note' => '']));
+        return 'etimad+' . $res['new'];
+    } catch (Throwable $e) {
+        save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'etimad', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'error: ' . mb_substr($e->getMessage(), 0, 160)]));
+        return 'error:' . mb_substr($e->getMessage(), 0, 60);
+    } finally {
+        try { db()->query("SELECT RELEASE_LOCK('tnd_apify')"); } catch (Throwable $e) {}
+    }
+}
+
+/** سحب فوري عند الطلب (زرار «اسحب الآن» للمالك) - نافذة اليومين. بيرجّع نتيجة tnd_ingest. */
+function tnd_etimad_pull_now(): array
+{
+    if (!tnd_apify_lock()) throw new RuntimeException(t('فيه سحب شغّال دلوقتي، استنى شوية.'));
+    try {
+        $rows = tnd_etimad_pull_rows(2, 25);
+        $res = tnd_ingest('etimad', $rows);
+        if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+        save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'etimad'] + $res + ['note' => '']));
+        return $res;
+    } finally {
+        try { db()->query("SELECT RELEASE_LOCK('tnd_apify')"); } catch (Throwable $e) {}
+    }
+}
+
 function tnd_apify_tick(): string
 {
     if (!tnd_apify_on()) return '';
