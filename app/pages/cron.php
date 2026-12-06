@@ -191,6 +191,11 @@ try {
         }
         $out[] = $line;
     }
+    // ملء مناطق المنافسات القديمة مرة واحدة (على دفعات، كل تشغيلة كرون لحد ما يخلص)
+    if (function_exists('tnd_region_backfill') && (string)setting('tenders_region_backfill_done', '') === '') {
+        try { $bf = tnd_region_backfill(1000); if ($bf['done']) save_setting('tenders_region_backfill_done', gmdate('c')); if ($bf['scanned']) $out[] = 'tenders_region_backfill: +' . $bf['filled'] . '/' . $bf['scanned'] . ($bf['done'] ? ' done' : ''); }
+        catch (Throwable $t) {}
+    }
     // المنافسات الحكومية: سحب اعتماد مباشرةً مجانًا (مرة في اليوم على مستوى المنصة)
     $tndOk = false;
     try { $et = function_exists('tnd_etimad_tick') ? tnd_etimad_tick() : ''; if ($et !== '') { $out[] = 'tenders_etimad: ' . $et; if (strpos($et, 'etimad+') === 0) $tndOk = true; } } catch (Throwable $t) {}

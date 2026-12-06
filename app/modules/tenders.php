@@ -58,6 +58,27 @@ function tnd_region(array $texts): ?string
     return null;
 }
 
+/**
+ * ملء منطقة المنافسات القديمة (region = NULL) دفعة واحدة، على دفعات صغيرة عشان مايتعلّقش.
+ * بيرجّع ['done' => bool, 'filled' => n, 'scanned' => n]. بيشتغل مرة من الكرون لحد ما يخلص.
+ */
+function tnd_region_backfill(int $batch = 1000): array
+{
+    $pdo = db();
+    try { $rows = $pdo->query("SELECT id, branch, agency FROM tenders WHERE region IS NULL ORDER BY id LIMIT " . max(1, $batch))->fetchAll(); }
+    catch (Throwable $e) { return ['done' => true, 'filled' => 0, 'scanned' => 0]; }
+    if (!$rows) return ['done' => true, 'filled' => 0, 'scanned' => 0];
+    $upd = $pdo->prepare('UPDATE tenders SET region = ? WHERE id = ?');
+    $filled = 0;
+    foreach ($rows as $r) {
+        $region = tnd_region([(string)$r['branch'], (string)$r['agency']]);
+        // نحط '' للي ماتعرفش منطقتها عشان ماتترجعش تاني في الدفعة الجاية (NULL = لسه ماتفحصتش)
+        $upd->execute([$region ?? '', (int)$r['id']]);
+        if ($region !== null) $filled++;
+    }
+    return ['done' => count($rows) < $batch, 'filled' => $filled, 'scanned' => count($rows)];
+}
+
 /** المناطق الموجودة فعلًا في المنافسات النشطة، الأكتر الأول (للفلتر) */
 function tnd_regions(int $limit = 20): array
 {
@@ -484,6 +505,10 @@ function tnd_etimad_pull_now(): array
         $res = tnd_ingest('etimad', $rows);
         if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
         save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'etimad'] + $res + ['note' => '']));
+        // ملء مناطق القديمة لحد ما يخلص (دفعات، بحد أقصى آمن في طلب واحد)
+        if ((string)setting('tenders_region_backfill_done', '') === '') {
+            for ($i = 0; $i < 60; $i++) { $bf = tnd_region_backfill(1000); if ($bf['done']) { save_setting('tenders_region_backfill_done', gmdate('c')); break; } }
+        }
         return $res;
     } finally {
         try { db()->query("SELECT RELEASE_LOCK('tnd_apify')"); } catch (Throwable $e) {}
