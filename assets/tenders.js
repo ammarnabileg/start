@@ -6,7 +6,30 @@
   function jd(r) { try { return JSON.parse(r.dataset.j); } catch (e) { return {}; } }
   function post(a, id) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', a); d.append('id', id); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   var dlg = document.getElementById('tnd-dlg'), cur = null;
-  var mk = MKList(root, { onOpen: open });
+  // فلاتر متعددة (زي المواقع الكبيرة): النشاط، النوع، الجهة، الموعد — بتتركّب فوق كروت الأرقام والبحث
+  var F = { act: '', typ: '', agc: '', dl: '' };
+  function facetOk(r) {
+    var d = r.dataset;
+    if (F.act && d.fAct !== F.act) return false;
+    if (F.typ && d.fTyp !== F.typ) return false;
+    if (F.agc && d.fAgc !== F.agc) return false;
+    if (F.dl) {
+      if (F.dl === 'ended') { if (d.act === '1') return false; }
+      else { if (d.act !== '1') return false; var days = d.days === '' ? null : parseInt(d.days, 10); if (days === null || isNaN(days) || days >= parseInt(F.dl, 10)) return false; }
+    }
+    return true;
+  }
+  var mk = MKList(root, { onOpen: open, extra: facetOk });
+  var clearBtn = root.querySelector('[data-f-clear]');
+  function syncClear() { var any = F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
+  root.querySelectorAll('[data-f]').forEach(function (s) {
+    s.addEventListener('change', function () { F[s.dataset.f] = s.value; if (s.value) s.setAttribute('data-on', '1'); else s.removeAttribute('data-on'); syncClear(); mk.apply(); recount(); });
+  });
+  if (clearBtn) clearBtn.addEventListener('click', function () {
+    F = { act: '', typ: '', agc: '', dl: '' };
+    root.querySelectorAll('[data-f]').forEach(function (s) { s.value = ''; s.removeAttribute('data-on'); });
+    syncClear(); mk.apply(); recount();
+  });
   var first = root.querySelector('[data-mk-stat="match"]'); if (first) { first.classList.remove('mk-on'); first.click(); } // الافتراضي: تناسبك
   // الأرقام فوق بتتحدث مع كل تغيير
   function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0 };

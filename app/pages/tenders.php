@@ -81,7 +81,17 @@ $counts = ['match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
 foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] || strtotime($t['deadline']) > time();
     if ($t['hits'] && !$hid && $act) $counts['match']++; if ($t['hits'] && !$hid && $act && $t['deadline'] && strtotime($t['deadline']) < time() + 3 * 86400) $counts['soon']++;
     if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts['all']++; }
-render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $counts, $mgr) {
+// قيم الفلاتر (فاسِت): النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
+$facets = ['act' => [], 'agc' => [], 'typ' => []];
+foreach ($rows as $t) {
+    $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time());
+    if (!$vis) continue;
+    foreach (['act' => trim((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
+        if ($v !== '') $facets[$k][$v] = ($facets[$k][$v] ?? 0) + 1;
+    }
+}
+foreach ($facets as &$f) { arsort($f); } unset($f);
+render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $counts, $mgr, $facets) {
     $ago = function ($sec) { if ($sec === null) return t('لسه ماوصلش بيانات'); if ($sec < 3600) return t('من %s دقيقة', max(1, intdiv($sec, 60))); if ($sec < 86400) return t('من %s ساعة', intdiv($sec, 3600)); return t('من %s يوم', intdiv($sec, 86400)); };
     $mark = function (string $txt, array $hits) { $hits = array_values(array_filter(array_map('strval', $hits), 'strlen')); if (!$hits) return e($txt); usort($hits, function ($a, $b) { return mb_strlen($b) <=> mb_strlen($a); }); $parts = preg_split('/(' . implode('|', array_map(function ($w) { return preg_quote($w, '/'); }, $hits)) . ')/u', $txt, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$txt]; $o = ''; foreach ($parts as $k => $pc) $o .= $k % 2 ? '<mark class="bg-amber-100 text-ink-900 rounded px-0.5">' . e($pc) . '</mark>' : e($pc); return $o; }; /* التظليل على النص الخام وبعدين escape */
     ?>
@@ -212,6 +222,38 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
       <?php if (is_ws_owner()): ?><button type="button" class="btn-ghost js-tnd-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('اسحب الآن')) ?></span></button><?php endif; ?>
     </div>
 
+    <?php if ($facets['act'] || $facets['agc'] || $facets['typ']): ?>
+    <div class="tnd-facets">
+      <?php $fsel = function (string $id, string $all, array $opts, string $icon) {
+          if (!$opts) return;
+          echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon($icon, 'w-4 h-4') . '</span><select data-f="' . e($id) . '"><option value="">' . e($all) . '</option>';
+          foreach ($opts as $v => $n) echo '<option value="' . e((string)$v) . '">' . e(mb_strimwidth((string)$v, 0, 44, '…')) . ' (' . number_format($n) . ')</option>';
+          echo '</select></label>';
+      };
+      $fsel('act', t('كل النشاطات'), $facets['act'], 'spark');
+      $fsel('typ', t('كل الأنواع'), $facets['typ'], 'file');
+      $fsel('agc', t('كل الجهات'), array_slice($facets['agc'], 0, 60, true), 'id'); ?>
+      <label class="tnd-fac"><span class="tnd-fac-ic"><?= ui_icon('timer', 'w-4 h-4') ?></span><select data-f="dl">
+        <option value=""><?= e(t('أي موعد')) ?></option><option value="3"><?= e(t('تنتهي خلال 3 أيام')) ?></option>
+        <option value="7"><?= e(t('خلال أسبوع')) ?></option><option value="30"><?= e(t('خلال شهر')) ?></option><option value="ended"><?= e(t('منتهية')) ?></option>
+      </select></label>
+      <button type="button" class="tnd-fac-clear hidden" data-f-clear><?= ui_icon('x', 'w-3.5 h-3.5') ?><?= e(t('مسح الفلاتر')) ?></button>
+    </div>
+    <style>
+      .tnd-facets{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .75rem;align-items:center}
+      .tnd-fac{position:relative;display:inline-flex;align-items:center}
+      .tnd-fac-ic{position:absolute;inset-inline-start:.6rem;color:#64748b;pointer-events:none;display:inline-flex}
+      .tnd-fac select{appearance:none;-webkit-appearance:none;height:2.3rem;border:1px solid #e2e8f0;background:#fff;border-radius:11px;padding:0 2rem 0 2.1rem;font-size:.82rem;font-weight:600;color:#334155;max-width:15rem;cursor:pointer;outline:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:left .6rem center}
+      html[dir=rtl] .tnd-fac select{background-position:left .6rem center;padding:0 2.1rem 0 2rem}
+      .tnd-fac select:focus{border-color:#93c5fd;box-shadow:0 0 0 3px rgb(147 197 253/.25)}
+      .tnd-fac select[data-on]{border-color:#2563eb;color:#1d4ed8;background-color:#eff6ff}
+      .tnd-fac-clear{display:inline-flex;align-items:center;gap:.25rem;font-size:.78rem;font-weight:600;color:#be123c;padding:.35rem .6rem;border-radius:9px}
+      .tnd-fac-clear:hover{background:#fff1f2}
+      .dark .tnd-fac select{background-color:#0f172a;border-color:rgb(255 255 255/.12);color:#e2e8f0}
+      .dark .tnd-fac select[data-on]{background-color:rgb(37 99 235/.15);border-color:#3b82f6;color:#93c5fd}
+    </style>
+    <?php endif; ?>
+
     <div class="mk-table">
       <div class="mk-head <?= $cols ?>"><input type="checkbox" data-mk-all aria-label="<?= e(t('تحديد الكل')) ?>">
         <span data-mk-sort="name"><?= e(t('المنافسة')) ?></span><span data-mk-sort="act"><?= e(t('النشاط')) ?></span><span data-mk-sort="dl" data-dir="asc"><?= e(t('آخر موعد')) ?></span>
@@ -226,6 +268,7 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
         <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$t['id'] ?>" data-match="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act ? 1 : 0 ?>" data-soon="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act && $left !== null && $left < 3 * 86400 ? 1 : 0 ?>"
           data-act="<?= $act && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-mark="<?= e((string)$t['mark']) ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['agency'] . ' ' . $t['branch'] . ' ' . $t['activity'] . ' ' . $t['ref'])) ?>"
           data-s-name="<?= e(mb_strtolower($t['name'])) ?>" data-s-act="<?= e(mb_strtolower((string)$t['activity'])) ?>" data-s-dl="<?= e((string)$t['deadline']) ?>" data-s-bk="<?= (float)$t['booklet'] ?>" data-s-type="<?= e((string)$t['type']) ?>"
+          data-f-act="<?= e(trim((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
           data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
           <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>">
           <span class="min-w-0"><span class="flex items-center gap-1.5"><?php if ($isNew): ?><span class="mk-pill bg-brand-600 text-[#fff]"><?= e(t('جديدة')) ?></span><?php endif; ?><span class="mk-pill bg-amber-50 text-amber-800 <?= in_array($t['mark'], ['fav', 'applied'], true) ? '' : 'hidden' ?>" data-mark-pill><?= e($L[$t['mark']] ?? '') ?></span>
