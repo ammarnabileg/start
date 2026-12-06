@@ -53,12 +53,16 @@ function connector_registry(): array
                 ['key' => 'api_key', 'label' => 'API Key', 'secret' => true],
             ],
             'test' => function (array $c): string {
-                // المفتاح الغلط بيرجع 401. لو الخطة مجانية بيرجع رفض للبحث بس، والمفتاح بيتحفظ عادي
+                // المفتاح الغلط بيرجع 401 (يفشل الحفظ). أي رفض تاني (خطة/صلاحية) المفتاح بيتحفظ عادي
+                // عشان المزايا اللي خطته بتسمح بيها تشتغل. بنختبر ببحث الأشخاص (0 كريديت) بدل بحث الشركات.
                 try {
-                    crm_api('/mixed_companies/search', ['page' => 1, 'per_page' => 1], $c['api_key']);
+                    crm_api('/mixed_people/api_search', ['page' => 1, 'per_page' => 1], $c['api_key']);
                     return t('المفتاح شغال');
                 } catch (CrmPlanException $e) {
-                    return t('المفتاح شغال · خطة مجانية: البحث وكشف الأرقام مقفولين، وإضافة الشركات بالدومين شغالة');
+                    return t('المفتاح اتحفظ · بعض المزايا محتاجة Master Key أو ترقية خطة Apollo');
+                } catch (CrmException $e) {
+                    if (preg_match('/غلط|اتلغى|401|invalid|unauthor/i', $e->getMessage())) throw $e;
+                    return t('المفتاح اتحفظ · الاختبار رجّع تنبيه بس المفتاح شغّال');
                 }
             },
         ],

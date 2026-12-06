@@ -73,10 +73,11 @@ function crm_api(string $path, array $body, ?string $key = null, string $method 
     $j = json_decode((string)$raw, true);
     $msg = is_array($j) ? (string)($j['error'] ?? $j['message'] ?? '') : mb_substr((string)$raw, 0, 200);
     if ($code === 401) throw new CrmException(t('مفتاح Apollo غلط أو اتلغى.'));
-    if ($code === 403 || ($code >= 400 && preg_match('/free plan|not accessible|API_INACCESSIBLE|upgrade your plan/i', $msg))) {
-        // الخطة مش بتسمح (زي الخطة المجانية) - غير إن المفتاح غلط
-        if (preg_match('/plan|upgrade|INACCESSIBLE|not accessible/i', $msg)) throw new CrmPlanException(t('العملية دي مش متاحة في خطة Apollo بتاعتك (%s).', $path));
-        throw new CrmException(t('مفتاح Apollo مش مسموحله بالعملية دي. اعمل Master Key من إعدادات Apollo. (%s)', $msg));
+    // 403 = المفتاح سليم لكن الخطة/الصلاحية مش بتسمح بالـ endpoint ده (مش سبب لرفض حفظ المفتاح).
+    // Apollo غيّرت نص الرسالة أكتر من مرة ("not permitted to call this endpoint"، "ENDPOINT_ACCESS_DENIED"،
+    // "only available to paid plans"، "not authorized to access") فبنعتمد على كود 403 نفسه بدل الكلمات.
+    if ($code === 403 || ($code >= 400 && preg_match('/free plan|not accessible|not authorized to access|not permitted|API_INACCESSIBLE|ENDPOINT_ACCESS_DENIED|upgrade your plan|paid plan/i', $msg))) {
+        throw new CrmPlanException(t('العملية دي مش متاحة في خطة/صلاحيات Apollo بتاعتك. جرّب Master Key من إعدادات Apollo أو رقّي الخطة. (%s)', $path));
     }
     if ($code === 429) throw new CrmException(t('Apollo وقّف الطلبات مؤقتًا (كتير أو الكريديت خلص). جرب كمان شوية.'));
     if ($code >= 400) throw new CrmException(t('Apollo رد بخطأ (%s): %s', $code, $msg));
