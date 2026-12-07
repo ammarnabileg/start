@@ -167,8 +167,8 @@ function mcp_tools(): array
             'campaign_id' => ['type' => 'integer', 'description' => 'Ad build id (from list_ad_campaigns)'],
             'max_daily_budget' => ['type' => 'number', 'description' => 'Maximum daily budget the user allows, in the account currency (ask the user)'],
         ]]],
-        ['name' => 'list_media', 'description' => 'List images in the workspace media library, with id and name. Use this to get reference-image ids for create_content_plan. If the user wants a specific visual style, ASK them to add a reference image to the media library first, then pass its id.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
-        ['name' => 'get_media', 'description' => 'Fetch one image from the workspace media library by id and return it inline so it can be viewed. Find ids via list_media or a content plan.', 'inputSchema' => ['type' => 'object', 'required' => ['media_id'], 'properties' => ['media_id' => ['type' => 'integer', 'description' => 'Media library image id']]]],
+        ['name' => 'list_media', 'description' => 'List files in the workspace media library (images, videos, audio, documents), each with id, name, kind, size in bytes, and url. Use image ids as reference images for create_content_plan, or a video id to publish it. Optionally filter by kind.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer'], 'kind' => ['type' => 'string', 'enum' => ['', 'image', 'video', 'audio', 'doc'], 'description' => 'Optional filter: image, video, audio, or doc']]]],
+        ['name' => 'get_media', 'description' => 'Get one media library file by id. Images (up to 8MB) are returned inline so they can be viewed; videos and larger files are returned as metadata with a direct url. Find ids via list_media or a content plan.', 'inputSchema' => ['type' => 'object', 'required' => ['media_id'], 'properties' => ['media_id' => ['type' => 'integer', 'description' => 'Media library file id']]]],
         ['name' => 'analytics_summary', 'description' => 'Review social (organic) performance for a period and get stats plus concrete suggestions on what to improve. Returns impressions, reach, engagement and rate, follower growth, posts published, a messages summary, top posts, and a suggestions list. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
             'period' => ['type' => 'string', 'enum' => ['last_week', 'last_month', 'custom'], 'description' => 'Default last_week'],
             'from' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
@@ -278,21 +278,25 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
         case 'list_media':
             if (!function_exists('media_list')) return $text([]);
             $n = max(1, min(50, (int)($args['limit'] ?? 20)));
+            $kind = in_array($args['kind'] ?? '', ['image', 'video', 'audio', 'doc'], true) ? (string)$args['kind'] : '';
             $out = [];
-            foreach (media_list((int)ws('id'), []) as $m) {
-                if (function_exists('media_kind') && media_kind((string)($m['mime'] ?? '')) !== 'image') continue;
-                $out[] = ['id' => (int)$m['id'], 'name' => (string)($m['name'] ?? $m['original_name'] ?? ''), 'kind' => 'image'];
+            foreach (media_list((int)ws('id'), $kind ? ['kind' => $kind] : []) as $m) {
+                $out[] = ['id' => (int)$m['id'], 'name' => (string)($m['name'] ?? ''), 'kind' => (string)($m['kind'] ?? ''), 'size' => (int)($m['size'] ?? 0), 'url' => (string)($m['public'] ?: $m['url'] ?? '')];
                 if (count($out) >= $n) break;
             }
             return $text($out);
 
         case 'get_media':
-            if (!function_exists('media_get') || !function_exists('media_file_path')) return $err('Media not available.');
+            if (!function_exists('media_get')) return $err('Media not available.');
             $mid = (int)($args['media_id'] ?? 0); $m = media_get((int)ws('id'), $mid); if (!$m) return $err('Media not found.');
-            $mime = (string)($m['mime'] ?? 'image/png'); if (strpos($mime, 'image/') !== 0) return $err('Not an image.');
-            $path = media_file_path((int)ws('id'), $m); if (!is_file($path)) return $err('File missing.');
-            if (filesize($path) > 8 * 1048576) return $err('Image too large to return inline.');
-            return ['content' => [['type' => 'image', 'data' => base64_encode((string)file_get_contents($path)), 'mimeType' => $mime]]];
+            $mime = (string)($m['mime'] ?? '');
+            // صورة صغيرة → inline للعرض؛ فيديو أو ملف كبير → رابط مباشر (base64 مايصلحش لفيديو مئات الميجا)
+            if (strpos($mime, 'image/') === 0 && function_exists('media_file_path')) {
+                $path = media_file_path((int)ws('id'), $m);
+                if (is_file($path) && filesize($path) <= 8 * 1048576) return ['content' => [['type' => 'image', 'data' => base64_encode((string)file_get_contents($path)), 'mimeType' => $mime]]];
+            }
+            $row = media_row($m);
+            return $text(['id' => (int)$row['id'], 'name' => (string)$row['name'], 'kind' => (string)$row['kind'], 'mime' => $mime, 'size' => (int)$row['size'], 'url' => (string)($row['public'] ?: $row['url'])]);
 
         case 'analytics_summary':
             if (!function_exists('rp_build')) return $err('Analytics not available.');
