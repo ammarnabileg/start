@@ -580,6 +580,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
     }
 }
 
+// بعد خطأ تحقّق في منشور جديد: رجّع الوسائط اللي اترفعت بالفعل (keep_media) عشان الفيديو الكبير مايضيعش ويتعاد رفعه
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $done === null && $editId === '') {
+    $km = [];
+    foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $j) {
+        $x = json_decode((string)$j, true);
+        if (is_array($x) && preg_match('~^https://~i', (string)($x['url'] ?? '')) && mb_strlen((string)$x['url']) <= 2048) {
+            $e = array_intersect_key($x, array_flip(['type', 'url', 'altText', 'thumbnail']));
+            $e['type'] = in_array((string)($e['type'] ?? ''), ['image', 'video', 'document'], true) ? $e['type'] : 'image';
+            $km[] = $e;
+        }
+    }
+    if ($km) $editMedia = $km;
+}
+
 if ($editPost) { $own = false; $myIds = []; foreach ($accounts as $a0) $myIds[(string)$a0['_id']] = 1; $pp = is_array($editPost['profileId'] ?? null) ? (string)($editPost['profileId']['_id'] ?? '') : (string)($editPost['profileId'] ?? ''); if ($pp !== '' && $profileId && $pp === (string)$profileId && acc_allowed() === null) $own = true; foreach ((array)($editPost['platforms'] ?? []) as $pl) if (isset($myIds[pub_acc_id($pl['accountId'] ?? '')])) $own = true; if (!$own) { flash('error', t('هذا المنشور لا يخص حساباتك.')); redirect(url('posts')); } }
 render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'), 'compose', function () use ($z, $accounts, $boards, $apiError, $old, $validation, $done, $editId, $editMedia) {
     if (!$z) { no_api_box(); return; }
