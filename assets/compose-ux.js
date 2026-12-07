@@ -95,6 +95,7 @@
   function drawMedia() {
     var mp = $('#mediaPreview'); if (!mp) return; mp.innerHTML = '';
     files.forEach(function (f, i) {
+      if (typeof isVid === 'function' && isVid(f)) return; // الفيديو ليه كارت رفعه الخاص، مايترسمش كتِايل عادي
       var box = document.createElement('div'); box.className = 'relative group w-24 h-24 rounded-xl overflow-hidden border border-ink-200 bg-ink-50';
       var inner = /^image\//.test(f.type) ? '<img src="' + URL.createObjectURL(f) + '" class="w-full h-full object-cover">' : /^video\//.test(f.type) ? '<video src="' + URL.createObjectURL(f) + '" class="w-full h-full object-cover" muted></video><span class="absolute top-1 start-1 rounded bg-ink-900/70 text-[#fff] text-[10px] px-1">▶</span>' : '<div class="p-2 text-[10px] break-all">' + esc(f.name) + '</div>';
       box.innerHTML = inner + '<span class="absolute bottom-0 inset-x-0 bg-ink-900/60 text-[#fff] text-[10px] px-1 py-0.5 tabular-nums">' + (f.size / 1048576).toFixed(1) + ' MB</span><button type="button" class="absolute top-1 end-1 w-6 h-6 rounded-full bg-ink-900/70 text-[#fff] text-xs opacity-0 group-hover:opacity-100 transition" title="' + esc(P.remove) + '">✕</button>';
@@ -178,10 +179,12 @@
       .then(onDone)
       .catch(function () { chunked(); }); // الرفع المباشر فشل → المجزّأ
   }
+  // بعض المتصفحات بترجّع نوع (MIME) فاضي للفيديو، فبنكتشفه بالامتداد كمان عشان مايتصنّفش غلط كصورة
+  function isVid(f) { return /^video\//i.test(f.type || '') || /\.(mp4|mov|m4v|webm|avi|mkv|3gp|3g2|ogv|mpe?g|ts|flv|wmv)$/i.test(f.name || ''); }
   // تفصل الإضافات: الفيديو → رفع مباشر، الصور → المسار العادي. وترجّع الصور بس.
   function intake(add) {
     var imgs = [];
-    add.forEach(function (f) { if (/^video\//i.test(f.type || '')) uploadVideo(f); else imgs.push(f); });
+    add.forEach(function (f) { if (isVid(f)) uploadVideo(f); else imgs.push(f); });
     return imgs;
   }
   if (mi) {
@@ -216,7 +219,7 @@
     document.addEventListener('dragover', function (e) { if (!isFiles(e) || inModal(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
     document.addEventListener('dragleave', function (e) { if (!isFiles(e)) return; if (--depth <= 0 || !e.relatedTarget) hide(); });
     document.addEventListener('drop', function (e) { if (!isFiles(e) || inModal(e)) { hide(); return; } e.preventDefault(); hide();
-      var add = intake([].slice.call(e.dataTransfer.files).filter(function (f) { return /^(image|video)\//.test(f.type) || f.type === 'application/pdf'; }));
+      var add = intake([].slice.call(e.dataTransfer.files).filter(function (f) { return /^(image|video)\//.test(f.type) || f.type === 'application/pdf' || isVid(f); }));
       [hu, hl].forEach(function (x) { x.classList.remove('bg-brand-100'); });
       if (add.length && e.target.closest && e.target.closest('[data-dz=lib]')) { toLibrary(add); return; }
       if (add.length) { setFiles(files.concat(add)); var mz = $('#mediaPreview'); if (mz && mz.scrollIntoView) mz.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
