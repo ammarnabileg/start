@@ -122,6 +122,9 @@
   }
   function csrf() { var i = form.querySelector('[name=_csrf]'); return i ? i.value : ''; }
   function uploadVideo(file) {
+    window.cpVidPending = (window.cpVidPending || 0) + 1; // فيه فيديو بيترفع دلوقتي — نمنع النشر لحد ما يخلص
+    var settled = false;
+    function vSettle() { if (settled) return; settled = true; window.cpVidPending = Math.max(0, (window.cpVidPending || 1) - 1); if (window.cpSyncSend) window.cpSyncSend(); }
     var box = remoteBox();
     var card = document.createElement('div');
     card.className = 'relative w-40 rounded-xl border border-ink-200 bg-white overflow-hidden shadow-sm';
@@ -138,7 +141,7 @@
       + '<button type="button" class="absolute top-1 end-1 w-6 h-6 rounded-full text-xs" style="background:rgba(15,23,42,.7);color:#fff;line-height:1" aria-label="×">×</button>';
     box.appendChild(card);
     var bar = card.querySelector('.cp-vbar'), st = card.querySelector('.cp-rst'), xhr = null, aborted = false, t0 = Date.now();
-    card.querySelector('button').onclick = function () { aborted = true; if (xhr) try { xhr.abort(); } catch (e) {} card.remove(); if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); };
+    card.querySelector('button').onclick = function () { aborted = true; vSettle(); if (xhr) try { xhr.abort(); } catch (e) {} card.remove(); if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); };
     var cUrl = P.composeUrl || (location.pathname + location.search);
     // معاينة: نولّد صورة من الفيديو محليًا (فوري، من غير نت) ونحطها خلفية الكارت
     try {
@@ -155,10 +158,11 @@
     function onDone(publicUrl) {
       var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'keep_media[]';
       inp.value = JSON.stringify({ type: 'video', url: publicUrl }); card.appendChild(inp);
+      vSettle();
       bar.style.width = '100%'; bar.classList.remove('bg-brand-600'); bar.style.background = '#10b981'; st.textContent = '✓ ' + (P.vidDone || 'اترفع');
       if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); if (window.cpSaveDraft) setTimeout(window.cpSaveDraft, 0);
     }
-    function onFail(msg) { if (aborted) return; st.textContent = '✕ ' + (msg ? String(msg).slice(0, 80) : (P.vidFail || 'فشل الرفع')); st.className = 'mt-1 text-rose-600 cp-rst break-words'; bar.style.background = '#f43f5e'; }
+    function onFail(msg) { vSettle(); if (aborted) return; st.textContent = '✕ ' + (msg ? String(msg).slice(0, 80) : (P.vidFail || 'فشل الرفع')); st.className = 'mt-1 text-rose-600 cp-rst break-words'; bar.style.background = '#f43f5e'; }
     // المسار (ب): رفع مجزّأ عبر سيرفرنا، بالتوازي (4 قطع مع بعض) عشان يبقى أسرع بكتير من واحدة ورا التانية.
     // كل قطعة في ملف باسم رقمها، والسيرفر بيجمّع بس لما كل القطع توصل، فالتوازي آمن. القطعة الأخيرة بتتبعت بعد الباقي عشان تشغّل التجميع.
     function chunked() {
@@ -400,9 +404,23 @@
   var LK = 'cp_last_acc_' + (P.ws || '');
   form.addEventListener('submit', function (e) {
     var a = e.submitter, m = $('.mode:checked');
-    if ((!a || a.value !== 'validate') && m && m.value === 'now' && !(window.fxGate ? fxGate(e, P.confirmNow, { danger: false }) : confirm(P.confirmNow))) { e.preventDefault(); return; }
+    var real = !a || a.value !== 'validate'; // "تنفيذ/نشر" مش "افحص بس"
+    // الفيديو لسه بيترفع؟ منمنعش النشر — ده السبب اللي كان بيخلّي المنشور يتبعت من غير ميديا فيطلع خطأ ويحس إنه "بيحمل ومابينشرش"
+    if (real && (window.cpVidPending || 0) > 0 && !(m && m.value === 'draft')) {
+      e.preventDefault();
+      var msg = P.vidWait || 'الفيديو لسه بيترفع — استنى لحد ما يخلص (علامة ✓ خضرا) وبعدين انشر.';
+      if (window.fxToast) fxToast(msg, 'error'); else alert(msg);
+      return;
+    }
+    if (real && m && m.value === 'now' && !(window.fxGate ? fxGate(e, P.confirmNow, { danger: false }) : confirm(P.confirmNow))) { e.preventDefault(); return; }
     if (a && a.value === 'validate') sending = true; // الفحص بيعمل تنقل عادي: مايطلعش تحذير المغادرة
-    if (!a || a.value !== 'validate') { sending = true; clearTimeout(tm); var o2 = draftObj(); if (o2.t.trim() || o2.m.length || o2.nf) { store.set(DK, JSON.stringify(o2)); putFiles(files); } store.set(LK, JSON.stringify(sel().map(function (c) { return c.value; }))); }
+    if (real) {
+      sending = true; clearTimeout(tm); var o2 = draftObj(); if (o2.t.trim() || o2.m.length || o2.nf) { store.set(DK, JSON.stringify(o2)); putFiles(files); } store.set(LK, JSON.stringify(sel().map(function (c) { return c.value; })));
+      // حالة واضحة أثناء النشر بدل سبينر ميت: نقفل الزرار ونعرض "جارٍ النشر…" (مش بنعطّل الحقول عشان متتشالش من الـ POST)
+      var sb = document.getElementById('submitBtn'), gt = document.getElementById('cp-go-t');
+      if (sb) { sb.setAttribute('aria-busy', '1'); sb.style.pointerEvents = 'none'; sb.style.opacity = '.75'; }
+      if (gt) gt.textContent = (m && m.value === 'draft') ? (P.saving || 'بيتحفظ…') : (P.publishing || 'جارٍ النشر… ممكن ياخد لحظات');
+    }
   });
   // الحسابات اللي استخدمتها آخر مرة بتتعلم لوحدها (لو الصفحة فاضية)
   (function () {

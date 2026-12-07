@@ -467,6 +467,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 if ($qs === null) {
                     $errors[] = t('تعذّر قراءة مواعيد الطابور الآن. حاول تاني بعد دقائق، أو اختر «جدولة» لوقت محدد.');
                 } elseif (!$qs) {
+                    $cpNoQueue = true; // نعرض بانر واضح بزرار يوجّه المستخدم لصفحة مواعيد الطابور
                     $errors[] = t('مفيش مواعيد محددة للطابور لهذه الشركة لسه. حدّد مواعيد النشر الثابتة أول من «مواعيد الطابور»، وبعدين ضيف منشورك للطابور - أو اختر «جدولة» لوقت محدد.');
                 } else {
                     $payload['queuedFromProfile'] = $profileId;
@@ -1103,6 +1104,15 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           </div>
           <p class="text-xs text-ink-500"><?= e(t('الطابور: مواعيد ثابتة في الأسبوع، والمنشور بياخد أقرب ميعاد فاضي.')) ?>
             <a class="link" href="<?= e(url('queue')) ?>" data-modal="<?= e(url('queue')) ?>" data-modal-title="<?= e(t('مواعيد الطابور')) ?>"><?= e(t('إدارة المواعيد')) ?></a></p>
+          <?php if (!empty($cpNoQueue)): ?>
+          <div class="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            <p class="font-semibold mb-1"><?= e(t('لسه مفيش مواعيد للطابور')) ?></p>
+            <p class="mb-2 leading-relaxed"><?= e(t('عشان تستخدم الطابور لازم تحدّد مواعيد النشر الثابتة في الأسبوع الأول (مثلاً كل يوم 10 صباحاً و6 مساءً). افتح الصفحة، ضيف المواعيد، وارجع ضيف منشورك.')) ?></p>
+            <a href="<?= e(url('queue')) ?>" data-modal="<?= e(url('queue')) ?>" data-modal-title="<?= e(t('مواعيد الطابور')) ?>" class="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700">
+              <?= ui_icon('calendar', 'w-4 h-4') ?><?= e(t('ظبّط مواعيد الطابور دلوقتي')) ?>
+            </a>
+          </div>
+          <?php endif; ?>
         </div>
 
         <details class="card group" <?= !empty($old['rec']['on']) ? 'open' : '' ?>>
@@ -1216,6 +1226,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       'searchAcc' => t('ابحث في الحسابات...'), 'remove' => t('حذف'), 'drop' => t('اسحب الصور أو الفيديو هنا، أو اضغط للاختيار'), 'dropPage' => t('أفلت الملفات هنا لإضافتها إلى المنشور'), 'dropSub' => t('تقدر كمان تلصق صورة في خانة النص (Ctrl+V)'), 'dropUp' => t('رفع من جهازك'), 'dropLib' => t('مكتبة الوسائط'), 'dropLibSub' => t('اختر منها، أو أفلت ملفًا هنا ليُحفظ فيها'),
       'xMax' => t('X بيقبل 4 صور بس'), 'needVideo' => t('تيك توك ويوتيوب محتاجين فيديو'), 'igMedia' => t('إنستجرام محتاج صورة أو فيديو'),
       'composeUrl' => url('compose'), 'vidUploading' => t('جارٍ رفع الفيديو…'), 'vidDone' => t('اترفع ✓'), 'vidFail' => t('فشل رفع الفيديو'),
+      'vidWait' => t('الفيديو لسه بيترفع — استنى لحد ما يخلص (علامة ✓ خضرا) وبعدين انشر.'), 'publishing' => t('جارٍ النشر… ممكن ياخد لحظات'), 'saving' => t('بيتحفظ…'),
       'preview' => t('معاينة'), 'pickAcc' => t('اختار حساب عشان تشوف المعاينة'), 'more' => t('المزيد'), 'emptyText' => t('اكتب نص المنشور أو ضيف صورة'), 'like' => t('إعجاب'), 'repost' => t('إعادة نشر'), 'send' => t('إرسال'), 'now' => t('الآن'), 'kStory' => t('ستوري'), 'kReel' => t('ريلز'), 'needMedia' => t('الستوري والريلز محتاجين صورة أو فيديو'), 'kNo' => t('%s مابيدعمش النوع ده، هيتنشر منشور عادي'), 'comment' => t('تعليق'), 'share' => t('مشاركة'), 'customText' => t('الحساب ده بيستخدم نص خاص بيه'),
       'modes' => ['now' => t('هيتنشر دلوقتي'), 'draft' => t('هيتحفظ كمسودة'), 'queue' => t('أقرب ميعاد فاضي في الطابور'), 'schedule' => t('مجدول')],
       'past' => t('الميعاد ده فات'), 'inMin' => t('بعد %s دقيقة'), 'inHr' => t('بعد %s ساعة'), 'inDay' => t('بعد %s يوم'),
