@@ -124,46 +124,66 @@
   function uploadVideo(file) {
     var box = remoteBox();
     var card = document.createElement('div');
-    card.className = 'relative w-28 rounded-xl border border-ink-200 bg-ink-50 p-2 text-[11px]';
-    card.innerHTML = '<div class="truncate font-medium text-ink-700">' + esc(file.name) + '</div>'
-      + '<div class="text-ink-400">' + (file.size / 1048576).toFixed(1) + ' MB</div>'
-      + '<div class="h-1.5 rounded-full bg-ink-200 mt-1 overflow-hidden"><span class="block h-full bg-brand-600" style="width:0"></span></div>'
-      + '<div class="mt-1 text-ink-500 cp-rst">' + esc((P.vidUploading || 'جارٍ الرفع…')) + '</div>'
-      + '<button type="button" class="absolute -top-1.5 -end-1.5 w-5 h-5 rounded-full bg-white border border-ink-200 text-xs">×</button>';
+    card.className = 'relative w-40 rounded-xl border border-ink-200 bg-white overflow-hidden shadow-sm';
+    card.innerHTML =
+        '<div class="cp-vthumb relative w-full flex items-center justify-center" style="height:5.5rem;background:#0f172a;background-size:cover;background-position:center">'
+      +   '<svg width="30" height="30" viewBox="0 0 24 24" fill="rgba(255,255,255,.9)"><path d="M8 5v14l11-7z"/></svg>'
+      + '</div>'
+      + '<div class="p-2 text-[11px]">'
+      +   '<div class="truncate font-medium text-ink-800" dir="auto">' + esc(file.name) + '</div>'
+      +   '<div class="text-ink-400 tabular-nums">' + (file.size / 1048576).toFixed(1) + ' MB</div>'
+      +   '<div class="rounded-full bg-ink-200 mt-1.5 overflow-hidden" style="height:6px"><span class="cp-vbar block h-full bg-brand-600" style="width:0;transition:width .2s"></span></div>'
+      +   '<div class="mt-1 text-ink-500 cp-rst tabular-nums break-words">' + esc(P.vidUploading || 'جارٍ الرفع…') + '</div>'
+      + '</div>'
+      + '<button type="button" class="absolute top-1 end-1 w-6 h-6 rounded-full text-xs" style="background:rgba(15,23,42,.7);color:#fff;line-height:1" aria-label="×">×</button>';
     box.appendChild(card);
-    var bar = card.querySelector('span'), st = card.querySelector('.cp-rst'), xhr = null, aborted = false;
+    var bar = card.querySelector('.cp-vbar'), st = card.querySelector('.cp-rst'), xhr = null, aborted = false, t0 = Date.now();
     card.querySelector('button').onclick = function () { aborted = true; if (xhr) try { xhr.abort(); } catch (e) {} card.remove(); if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); };
     var cUrl = P.composeUrl || (location.pathname + location.search);
-    function setProg(p) { bar.style.width = p + '%'; st.textContent = p + '%'; }
+    // معاينة: نولّد صورة من الفيديو محليًا (فوري، من غير نت) ونحطها خلفية الكارت
+    try {
+      var tu = URL.createObjectURL(file), tv = document.createElement('video'); tv.muted = true; tv.preload = 'metadata'; tv.src = tu;
+      tv.addEventListener('loadeddata', function () { try { tv.currentTime = Math.min(0.3, tv.duration || 0.1); } catch (e) {} });
+      tv.addEventListener('seeked', function () { try { var c = document.createElement('canvas'); c.width = tv.videoWidth || 320; c.height = tv.videoHeight || 180; c.getContext('2d').drawImage(tv, 0, 0, c.width, c.height); var th = card.querySelector('.cp-vthumb'); if (th) th.style.backgroundImage = 'url(' + c.toDataURL('image/jpeg', 0.6) + ')'; } catch (e) {} try { URL.revokeObjectURL(tu); } catch (e) {} }, { once: true });
+      tv.addEventListener('error', function () { try { URL.revokeObjectURL(tu); } catch (e) {} });
+    } catch (e) {}
+    function setProg(p, loaded) {
+      bar.style.width = p + '%'; var s = p + '%';
+      if (loaded) { var sec = (Date.now() - t0) / 1000; if (sec > 0.8) s += ' · ' + (loaded / sec / 1048576).toFixed(1) + ' MB/s'; }
+      st.textContent = s;
+    }
     function onDone(publicUrl) {
       var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'keep_media[]';
       inp.value = JSON.stringify({ type: 'video', url: publicUrl }); card.appendChild(inp);
-      bar.style.width = '100%'; bar.className = 'block h-full bg-emerald-500'; st.textContent = '✓ ' + (P.vidDone || 'اترفع');
+      bar.style.width = '100%'; bar.classList.remove('bg-brand-600'); bar.style.background = '#10b981'; st.textContent = '✓ ' + (P.vidDone || 'اترفع');
       if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); if (window.cpSaveDraft) setTimeout(window.cpSaveDraft, 0);
     }
-    function onFail(msg) { if (aborted) return; st.textContent = '✕ ' + (msg ? String(msg).slice(0, 80) : (P.vidFail || 'فشل الرفع')); st.className = 'mt-1 text-rose-600 cp-rst break-words'; bar.className = 'block h-full bg-rose-500'; }
-    // المسار (ب): رفع مجزّأ عبر سيرفرنا (كل قطعة أصغر من حد PHP). يُستخدم لو الرفع المباشر فشل (CORS مثلاً).
+    function onFail(msg) { if (aborted) return; st.textContent = '✕ ' + (msg ? String(msg).slice(0, 80) : (P.vidFail || 'فشل الرفع')); st.className = 'mt-1 text-rose-600 cp-rst break-words'; bar.style.background = '#f43f5e'; }
+    // المسار (ب): رفع مجزّأ عبر سيرفرنا، بالتوازي (4 قطع مع بعض) عشان يبقى أسرع بكتير من واحدة ورا التانية.
+    // كل قطعة في ملف باسم رقمها، والسيرفر بيجمّع بس لما كل القطع توصل، فالتوازي آمن. القطعة الأخيرة بتتبعت بعد الباقي عشان تشغّل التجميع.
     function chunked() {
-      if (aborted) return; st.textContent = P.vidUploading || 'جارٍ الرفع…';
+      if (aborted) return; t0 = Date.now(); st.textContent = P.vidUploading || 'جارٍ الرفع…';
       var CS = 2 * 1024 * 1024, total = Math.max(1, Math.ceil(file.size / CS));
       var id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).replace(/[^a-z0-9]/gi, '');
-      function send(i) {
-        if (aborted) return;
-        var blob = file.slice(i * CS, Math.min(file.size, (i + 1) * CS));
+      var doneN = 0;
+      function one(i) {
         var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'chunk'); fd.append('uploadId', id);
         fd.append('index', i); fd.append('total', total); fd.append('filename', file.name); fd.append('mime', file.type || 'video/mp4');
-        fd.append('chunk', blob, 'c');
-        fetch(cUrl, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+        fd.append('chunk', file.slice(i * CS, Math.min(file.size, (i + 1) * CS)), 'c');
+        return fetch(cUrl, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
           .then(function (r) { return r.json(); })
-          .then(function (d) {
-            if (!d || !d.ok) throw new Error((d && d.error) || 'chunk');
-            setProg(Math.round((i + 1) / total * 100));
-            if (d.done && d.publicUrl) return onDone(d.publicUrl);
-            send(i + 1);
-          })
-          .catch(function (e) { onFail(e && e.message); });
+          .then(function (d) { if (!d || !d.ok) throw new Error((d && d.error) || 'chunk'); doneN++; setProg(Math.round(doneN / total * 100), doneN * CS); return d; });
       }
-      send(0);
+      var last = total - 1;
+      if (last === 0) { one(0).then(function (d) { (d.done && d.publicUrl) ? onDone(d.publicUrl) : onFail('assemble'); }).catch(function (e) { onFail(e && e.message); }); return; }
+      var q = [], CONC = 4, active = 0, failed = false;
+      for (var k = 0; k < last; k++) q.push(k);
+      function pump() {
+        if (aborted || failed) return;
+        if (!q.length && active === 0) { one(last).then(function (d) { (d.done && d.publicUrl) ? onDone(d.publicUrl) : onFail('assemble'); }).catch(function (e) { onFail(e && e.message); }); return; }
+        while (active < CONC && q.length) { active++; one(q.shift()).then(function () { active--; pump(); }).catch(function (e) { if (!failed) { failed = true; onFail(e && e.message); } }); }
+      }
+      pump();
     }
     // المسار (أ): رفع مباشر على التخزين. يفشل → ننتقل للمجزّأ تلقائيًا.
     var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'presign'); fd.append('filename', file.name); fd.append('mime', file.type || 'video/mp4'); fd.append('size', file.size);
@@ -174,7 +194,7 @@
         return new Promise(function (resolve, reject) {
           xhr = new XMLHttpRequest(); xhr.open('PUT', d.uploadUrl, true);
           xhr.setRequestHeader('Content-Type', d.mime || file.type || 'video/mp4');
-          xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) setProg(Math.round(ev.loaded / ev.total * 100)); };
+          xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) setProg(Math.round(ev.loaded / ev.total * 100), ev.loaded); };
           xhr.onload = function () { (xhr.status >= 200 && xhr.status < 300) ? resolve(d.publicUrl) : reject(new Error('PUT ' + xhr.status)); };
           xhr.onerror = function () { reject(new Error('network')); };
           xhr.send(file);
