@@ -91,13 +91,17 @@
 
   /* ---------- 4) الوسائط: سحب وإفلات + حذف + معلومات ---------- */
   var files = [];
-  function setFiles(list) { files = list; if (window.cpSaveDraft && !restoring) setTimeout(window.cpSaveDraft, 0); try { var dt = new DataTransfer(); files.forEach(function (f) { dt.items.add(f); }); mi.files = dt.files; } catch (e) {} drawMedia(); render(); if (window.cpAiSync) window.cpAiSync(); }
+  // كاش روابط المعاينة: رابط واحد لكل ملف يتعاد استخدامه بدل ما نعمل createObjectURL جديد في كل رسم (كان بيسرّب الذاكرة ويتقّل الصفحة)
+  var urlCache = new Map();
+  function ou(f) { var u = urlCache.get(f); if (!u) { u = URL.createObjectURL(f); urlCache.set(f, u); } return u; }
+  function ouClean(keep) { urlCache.forEach(function (u, f) { if (keep.indexOf(f) < 0) { try { URL.revokeObjectURL(u); } catch (e) {} urlCache['delete'](f); } }); }
+  function setFiles(list) { files = list; ouClean(files); if (window.cpSaveDraft && !restoring) setTimeout(window.cpSaveDraft, 0); try { var dt = new DataTransfer(); files.forEach(function (f) { dt.items.add(f); }); mi.files = dt.files; } catch (e) {} drawMedia(); render(); if (window.cpAiSync) window.cpAiSync(); }
   function drawMedia() {
     var mp = $('#mediaPreview'); if (!mp) return; mp.innerHTML = '';
     files.forEach(function (f, i) {
       if (typeof isVid === 'function' && isVid(f)) return; // الفيديو ليه كارت رفعه الخاص، مايترسمش كتِايل عادي
       var box = document.createElement('div'); box.className = 'relative group w-24 h-24 rounded-xl overflow-hidden border border-ink-200 bg-ink-50';
-      var inner = /^image\//.test(f.type) ? '<img src="' + URL.createObjectURL(f) + '" class="w-full h-full object-cover">' : /^video\//.test(f.type) ? '<video src="' + URL.createObjectURL(f) + '" class="w-full h-full object-cover" muted></video><span class="absolute top-1 start-1 rounded bg-ink-900/70 text-[#fff] text-[10px] px-1">▶</span>' : '<div class="p-2 text-[10px] break-all">' + esc(f.name) + '</div>';
+      var inner = /^image\//.test(f.type) ? '<img src="' + ou(f) + '" class="w-full h-full object-cover">' : /^video\//.test(f.type) ? '<video src="' + ou(f) + '" class="w-full h-full object-cover" muted></video><span class="absolute top-1 start-1 rounded bg-ink-900/70 text-[#fff] text-[10px] px-1">▶</span>' : '<div class="p-2 text-[10px] break-all">' + esc(f.name) + '</div>';
       box.innerHTML = inner + '<span class="absolute bottom-0 inset-x-0 bg-ink-900/60 text-[#fff] text-[10px] px-1 py-0.5 tabular-nums">' + (f.size / 1048576).toFixed(1) + ' MB</span><button type="button" class="absolute top-1 end-1 w-6 h-6 rounded-full bg-ink-900/70 text-[#fff] text-xs opacity-0 group-hover:opacity-100 transition" title="' + esc(P.remove) + '">✕</button>';
       box.querySelector('button').onclick = function () { setFiles(files.filter(function (_, k) { return k !== i; })); };
       mp.appendChild(box);
@@ -242,7 +246,7 @@
     s.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.className = 'shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition ' + (c.value === tab ? 'bg-brand-50 ring-2 ring-brand-500/30' : 'hover:bg-ink-100 opacity-60'); b.innerHTML = P.icons[c.dataset.plat] || ''; b.title = c.dataset.name + ' · ' + (P.plat[c.dataset.plat] || ''); b.onclick = function () { tab = c.value; render(); }; tabs.appendChild(b); });
     var c = s.filter(function (x) { return x.value === tab; })[0], p = c.dataset.plat, txt = textFor(c), kind = (($('input[name="cp_kind"]:checked') || {}).value) || 'post';
     var lim = LIM[p], over = lim && Array.from(txt).length > lim, fold = FOLD[p], long = fold && Array.from(txt).length > fold, shown = long ? Array.from(txt).slice(0, fold).join('') + '… ' : txt;
-    var med = files.filter(function (f) { return /^(image|video)\//.test(f.type); }).map(function (f) { return { u: URL.createObjectURL(f), v: /^video/.test(f.type) }; })
+    var med = files.filter(function (f) { return /^(image|video)\//.test(f.type); }).map(function (f) { return { u: ou(f), v: /^video/.test(f.type) }; })
       .concat($$('#libMedia > div').map(function (w) { var m = $('img, video', w); return m ? { u: m.src, v: m.tagName === 'VIDEO' } : null; }).filter(Boolean))
       .concat($$('.hf-img[data-on="1"]').map(function (w) { var m = $('img, video', w); return m ? { u: m.src, v: m.tagName === 'VIDEO' } : null; }).filter(Boolean)).slice(0, 4);
     var nm = esc(c.dataset.name || ''), un = esc(c.dataset.user || c.dataset.name || '');
