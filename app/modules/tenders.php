@@ -79,6 +79,33 @@ function tnd_region_backfill(int $batch = 1000): array
     return ['done' => count($rows) < $batch, 'filled' => $filled, 'scanned' => count($rows)];
 }
 
+/**
+ * إعادة ملء المناطق الشاملة: بتعيد مسح كل الصفوف اللي منطقتها NULL أو '' (مش زي backfill اللي بيسيب '').
+ * بتمشي بمؤشّر id عشان تخلص أكيد. reset=true بتبدأ من الأول (لإعادة المسح الكامل بعد تحسين الخريطة).
+ * بترجّع ['done','filled','scanned','last'].
+ */
+function tnd_region_refill(int $batch = 2000, bool $reset = false): array
+{
+    $pdo = db();
+    if ($reset) { save_setting('tnd_region_refill_cur', '0'); }
+    $cur = (int)setting('tnd_region_refill_cur', '0');
+    try { $rows = $pdo->query('SELECT id, branch, agency, region FROM tenders WHERE id > ' . $cur . ' ORDER BY id LIMIT ' . max(1, $batch))->fetchAll(); }
+    catch (Throwable $e) { return ['done' => true, 'filled' => 0, 'scanned' => 0, 'last' => $cur]; }
+    if (!$rows) return ['done' => true, 'filled' => 0, 'scanned' => 0, 'last' => $cur];
+    $upd = $pdo->prepare('UPDATE tenders SET region = ? WHERE id = ?');
+    $filled = 0; $last = $cur;
+    foreach ($rows as $r) {
+        $last = (int)$r['id'];
+        if ($r['region'] === null || $r['region'] === '') {
+            $rg = tnd_region([(string)$r['branch'], (string)$r['agency']]);
+            if ($rg !== null) { $upd->execute([$rg, (int)$r['id']]); $filled++; }
+            elseif ($r['region'] === null) { $upd->execute(['', (int)$r['id']]); } // علّمها متفحوصة
+        }
+    }
+    save_setting('tnd_region_refill_cur', (string)$last);
+    return ['done' => count($rows) < $batch, 'filled' => $filled, 'scanned' => count($rows), 'last' => $last];
+}
+
 /** المناطق الموجودة فعلًا في المنافسات النشطة، الأكتر الأول (للفلتر) */
 function tnd_regions(int $limit = 20): array
 {

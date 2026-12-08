@@ -240,6 +240,7 @@ function mcp_tools(): array
             'status' => ['type' => 'string', 'enum' => ['watch', 'applied', 'hidden', 'none']],
             'note' => ['type' => 'string'], 'lead_id' => ['type' => 'integer', 'description' => 'Optional lead to link this tender to'],
         ]]],
+        ['name' => 'backfill_tender_regions', 'description' => 'Maintenance: derive and fill the Saudi region for every tender that is missing one (older rows whose region was never computed). Runs a full rescan now and returns how many were filled. Needs a write token. Run this once if list_tenders shows empty regions.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
     ];
 }
 
@@ -546,6 +547,12 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             try { tnd_mark($tid, $map[$sIn], ($note = trim((string)($args['note'] ?? ''))) !== '' ? $note : null, !empty($args['lead_id']) ? (int)$args['lead_id'] : null); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $text('Tender ' . $tid . ' marked: ' . $sIn . '.');
+        case 'backfill_tender_regions':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
+            if (!function_exists('tnd_region_refill')) return $err('Tenders not available.');
+            $filled = 0; $scanned = 0; $reset = true;
+            for ($i = 0; $i < 200; $i++) { $r = tnd_region_refill(2000, $reset); $reset = false; $filled += (int)$r['filled']; $scanned += (int)$r['scanned']; if (!empty($r['done'])) break; }
+            return $text('Scanned ' . $scanned . ' tenders, filled region for ' . $filled . '.');
     }
     return $err('Unknown tool: ' . $name);
 }

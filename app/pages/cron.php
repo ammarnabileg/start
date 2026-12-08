@@ -196,6 +196,11 @@ try {
         try { $bf = tnd_region_backfill(1000); if ($bf['done']) save_setting('tenders_region_backfill_done', gmdate('c')); if ($bf['scanned']) $out[] = 'tenders_region_backfill: +' . $bf['filled'] . '/' . $bf['scanned'] . ($bf['done'] ? ' done' : ''); }
         catch (Throwable $t) {}
     }
+    // إعادة مسح شاملة مرة واحدة: بتصلّح الصفوف اللي اتسابت region='' بالغلط (backfill القديم كان بيسيبها)
+    if (function_exists('tnd_region_refill') && (string)setting('tenders_region_refill_done', '') === '') {
+        try { $rf = tnd_region_refill(2000); if ($rf['done']) save_setting('tenders_region_refill_done', gmdate('c')); if ($rf['scanned']) $out[] = 'tnd_region_refill: +' . $rf['filled'] . '/' . $rf['scanned'] . ($rf['done'] ? ' done' : ''); }
+        catch (Throwable $t) {}
+    }
     // المنافسات الحكومية: سحب اعتماد مباشرةً مجانًا (مرة في اليوم على مستوى المنصة)
     $tndOk = false;
     try { $et = function_exists('tnd_etimad_tick') ? tnd_etimad_tick() : ''; if ($et !== '') { $out[] = 'tenders_etimad: ' . $et; if (strpos($et, 'etimad+') === 0) $tndOk = true; } } catch (Throwable $t) {}
