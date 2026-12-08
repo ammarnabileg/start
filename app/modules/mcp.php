@@ -255,6 +255,21 @@ function mcp_tools(): array
             'about' => ['type' => 'string', 'description' => 'What the company does'], 'tagline' => ['type' => 'string'], 'industry' => ['type' => 'string'], 'audience' => ['type' => 'string', 'description' => 'Who the company sells to'],
         ]]],
         ['name' => 'add_knowledge_note', 'description' => 'Add a free-text note or fact to the knowledge base (e.g. a new service, a policy, a key message). The AI will use it in future content and replies. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['text'], 'properties' => ['title' => ['type' => 'string'], 'text' => ['type' => 'string', 'description' => 'The note content']]]],
+
+        // طبقة الوكيل: مهمة متعددة الخطوات يملكها الوكيل من الطلب للإغلاق
+        ['name' => 'create_task', 'description' => 'Create a multi-step agent task that is owned from request to closure. Give a goal and an ordered steps[] plan; each step is {action, args, note?} where action is any MCP tool name here (e.g. list_conversations, reply_message, crm_move_stage, schedule_post, mark_tender). The task is NOT run yet - call run_task to execute it. Every step runs under this token\'s permission tier and is recorded for audit. Use this instead of calling tools one-by-one when a request needs several steps to finish.', 'inputSchema' => ['type' => 'object', 'required' => ['goal', 'steps'], 'properties' => [
+            'goal' => ['type' => 'string', 'description' => 'What the whole task should achieve'],
+            'autonomous' => ['type' => 'boolean', 'description' => 'Run every step without stopping for approval (default true)'],
+            'steps' => ['type' => 'array', 'description' => 'Ordered plan', 'items' => ['type' => 'object', 'required' => ['action'], 'properties' => [
+                'action' => ['type' => 'string', 'description' => 'An MCP tool name to call'],
+                'args' => ['type' => 'object', 'description' => 'Arguments for that tool'],
+                'note' => ['type' => 'string', 'description' => 'Why this step (shown in the audit)'],
+                'requires_approval' => ['type' => 'boolean', 'description' => 'Only used when autonomous=false']]]],
+        ]]],
+        ['name' => 'run_task', 'description' => 'Execute an agent task to closure: runs its pending steps in order, records each result, advances the state, and closes the task (done) - or stops at the first failing step (failed). Returns the full task state with every step result (the audit trail). Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
+        ['name' => 'get_task', 'description' => 'Get an agent task\'s current status and the full result of every step (audit trail).', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
+        ['name' => 'list_tasks', 'description' => 'List recent agent tasks with their status and step progress.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
+        ['name' => 'cancel_task', 'description' => 'Cancel an open/running agent task so no further steps run. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
     ];
 }
 
@@ -732,8 +747,150 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if ($body === '') return $err('text is required.');
             try { kb_file_store((int)ws('id'), $title, 'text/plain', strlen($body), 'note', mb_substr($body, 0, 40000)); } catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $text('Knowledge note "' . $title . '" added.');
+
+        // ===== طبقة الوكيل: مهمة من الطلب للإغلاق (خطوات + حالة + سجل) =====
+        case 'create_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Creating agent tasks needs a token with "write" permission.');
+            $goal = trim((string)($args['goal'] ?? '')); $steps = $args['steps'] ?? [];
+            if ($goal === '' || !is_array($steps) || !$steps) return $err('goal and a non-empty steps[] are required. Each step = {action, args, note?}. action is any MCP tool name (list_* / crm_* / schedule_post / reply_message / ...).');
+            $clean = []; foreach ($steps as $s) { if (is_array($s) && trim((string)($s['action'] ?? '')) !== '') $clean[] = $s; }
+            if (!$clean) return $err('No valid steps. Each step needs "action" (an MCP tool name) and optional "args".');
+            $auto = array_key_exists('autonomous', $args) ? (bool)$args['autonomous'] : true;
+            $tid = agent_task_create((int)ws('id'), $goal, $clean, $tokenId ?: null, $auto);
+            return $text(['task_id' => $tid, 'status' => 'open', 'steps' => count($clean), 'note' => 'Task created. Call run_task with this task_id to execute it to closure. Every step runs under this token\'s permission tier and is recorded for audit.']);
+        case 'run_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Running agent tasks needs a token with "write" permission.');
+            $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required (from create_task / list_tasks).');
+            $own = db()->prepare("SELECT workspace_id FROM agent_tasks WHERE id=?"); $own->execute([$tid]); $ow = $own->fetchColumn();
+            if ($ow === false || (int)$ow !== (int)ws('id')) return $err('Task not found.');
+            return $text(agent_task_run($tid, $scopes, $tokenId));
+        case 'get_task':
+            $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required.');
+            $own = db()->prepare("SELECT workspace_id FROM agent_tasks WHERE id=?"); $own->execute([$tid]); $ow = $own->fetchColumn();
+            if ($ow === false || (int)$ow !== (int)ws('id')) return $err('Task not found.');
+            return $text(agent_task_state($tid));
+        case 'list_tasks':
+            return $text(agent_task_list((int)ws('id'), (int)($args['limit'] ?? 20)));
+        case 'cancel_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Canceling tasks needs a token with "write" permission.');
+            $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required.');
+            return agent_task_cancel($tid, (int)ws('id')) ? $text('Task canceled.') : $err('Task not found or already closed.');
     }
     return $err('Unknown tool: ' . $name);
+}
+
+/** يستخرج النص وحالة الخطأ من نتيجة mcp_call */
+function mcp_result_text(array $res): array
+{
+    $isErr = !empty($res['isError']); $parts = [];
+    foreach (($res['content'] ?? []) as $c) {
+        if (($c['type'] ?? '') === 'text') $parts[] = (string)($c['text'] ?? '');
+        elseif (($c['type'] ?? '') === 'image') $parts[] = '[image ' . ($c['mimeType'] ?? '') . ']';
+    }
+    return [implode("\n", $parts), $isErr];
+}
+
+/** ينشئ مهمة وكيل بخطواتها */
+function agent_task_create(int $wid, string $goal, array $steps, ?int $tokenId = null, bool $autonomous = true): int
+{
+    $db = db();
+    $db->prepare("INSERT INTO agent_tasks (workspace_id, token_id, goal, status, autonomous) VALUES (?,?,?,'open',?)")
+        ->execute([$wid, $tokenId ?: null, mb_substr($goal, 0, 1000), $autonomous ? 1 : 0]);
+    $taskId = (int)$db->lastInsertId();
+    $ins = $db->prepare("INSERT INTO agent_task_steps (task_id, seq, action, args, note, requires_approval) VALUES (?,?,?,?,?,?)");
+    $seq = 1;
+    foreach ($steps as $stp) {
+        $action = trim((string)($stp['action'] ?? '')); if ($action === '') continue;
+        $a = $stp['args'] ?? []; if (!is_array($a)) $a = [];
+        $ins->execute([$taskId, $seq++, mb_substr($action, 0, 60), json_encode($a, JSON_UNESCAPED_UNICODE), mb_substr((string)($stp['note'] ?? ''), 0, 400), !empty($stp['requires_approval']) ? 1 : 0]);
+    }
+    if (function_exists('log_activity')) log_activity('agent.task.create', 'task ' . $taskId . ': ' . mb_substr($goal, 0, 200));
+    return $taskId;
+}
+
+/** الحالة الكاملة لمهمة + خطواتها (سجل التدقيق) */
+function agent_task_state(int $taskId): array
+{
+    $db = db();
+    $t = $db->prepare("SELECT id, goal, status, autonomous, error, created_at, closed_at FROM agent_tasks WHERE id=?");
+    $t->execute([$taskId]); $task = $t->fetch(PDO::FETCH_ASSOC);
+    if (!$task) return ['error' => 'task not found'];
+    $s = $db->prepare("SELECT seq, action, note, status, is_error, result, started_at, done_at FROM agent_task_steps WHERE task_id=? ORDER BY seq ASC");
+    $s->execute([$taskId]); $steps = [];
+    foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $steps[] = ['seq' => (int)$r['seq'], 'action' => $r['action'], 'note' => $r['note'], 'status' => $r['status'],
+            'is_error' => (int)$r['is_error'] === 1, 'result' => mb_substr((string)$r['result'], 0, 1500)];
+    }
+    return ['task_id' => (int)$task['id'], 'goal' => $task['goal'], 'status' => $task['status'],
+        'autonomous' => (int)$task['autonomous'] === 1, 'error' => $task['error'], 'closed_at' => $task['closed_at'], 'steps' => $steps];
+}
+
+/** قائمة مهام الـ workspace */
+function agent_task_list(int $wid, int $limit = 20): array
+{
+    $db = db();
+    $s = $db->prepare("SELECT t.id, t.goal, t.status, t.created_at,
+        (SELECT COUNT(*) FROM agent_task_steps st WHERE st.task_id=t.id) total,
+        (SELECT COUNT(*) FROM agent_task_steps st WHERE st.task_id=t.id AND st.status='done') done
+        FROM agent_tasks t WHERE t.workspace_id=? ORDER BY t.id DESC LIMIT ?");
+    $s->bindValue(1, $wid, PDO::PARAM_INT); $s->bindValue(2, max(1, min(100, $limit)), PDO::PARAM_INT); $s->execute();
+    $out = [];
+    foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $out[] = ['task_id' => (int)$r['id'], 'goal' => $r['goal'], 'status' => $r['status'], 'steps' => (int)$r['done'] . '/' . (int)$r['total'], 'created_at' => $r['created_at']];
+    return $out;
+}
+
+/** إلغاء مهمة */
+function agent_task_cancel(int $taskId, int $wid): bool
+{
+    $st = db()->prepare("UPDATE agent_tasks SET status='canceled', closed_at=NOW() WHERE id=? AND workspace_id=? AND status IN ('open','running','waiting')");
+    $st->execute([$taskId, $wid]);
+    return $st->rowCount() > 0;
+}
+
+/**
+ * ينفّذ مهمة من الطلب للإغلاق: يمشي الخطوات بالترتيب، كل خطوة تنادي أداة MCP تحت
+ * نفس بوابة الصلاحيات، يسجّل نتيجتها، يحرّك الحالة، ويقفل المهمة. يقف عند أول فشل.
+ */
+function agent_task_run(int $taskId, string $scopes, int $tokenId = 0): array
+{
+    $db = db();
+    $t = $db->prepare("SELECT * FROM agent_tasks WHERE id=?"); $t->execute([$taskId]); $task = $t->fetch(PDO::FETCH_ASSOC);
+    if (!$task) return ['error' => 'task not found'];
+    if (in_array($task['status'], ['done', 'canceled'], true)) return agent_task_state($taskId);
+    $wid = (int)$task['workspace_id'];
+    return ai_as_workspace($wid, function () use ($db, $task, $taskId, $scopes, $tokenId) {
+        $db->prepare("UPDATE agent_tasks SET status='running' WHERE id=?")->execute([$taskId]);
+        $autonomous = (int)$task['autonomous'] === 1;
+        $q = $db->prepare("SELECT * FROM agent_task_steps WHERE task_id=? AND status IN ('pending','approved') ORDER BY seq ASC");
+        $q->execute([$taskId]);
+        $failed = null; $waiting = false; $ran = 0;
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $st) {
+            if (!$autonomous && (int)$st['requires_approval'] === 1 && $st['status'] !== 'approved') {
+                $db->prepare("UPDATE agent_task_steps SET status='waiting' WHERE id=?")->execute([$st['id']]);
+                $waiting = true; break;
+            }
+            $db->prepare("UPDATE agent_task_steps SET status='running', started_at=NOW() WHERE id=?")->execute([$st['id']]);
+            $a = json_decode((string)$st['args'], true); if (!is_array($a)) $a = [];
+            try { $res = mcp_call((string)$st['action'], $a, $scopes, $tokenId); [$txt, $isErr] = mcp_result_text($res); }
+            catch (Throwable $ex) { $txt = $ex->getMessage(); $isErr = true; }
+            $db->prepare("UPDATE agent_task_steps SET status=?, is_error=?, result=?, done_at=NOW() WHERE id=?")
+                ->execute([$isErr ? 'failed' : 'done', $isErr ? 1 : 0, mb_substr($txt, 0, 60000), $st['id']]);
+            $ran++;
+            if ($isErr) { $failed = ['seq' => (int)$st['seq'], 'action' => (string)$st['action'], 'error' => $txt]; break; }
+        }
+        if ($failed) {
+            $db->prepare("UPDATE agent_tasks SET status='failed', error=?, closed_at=NOW() WHERE id=?")
+                ->execute([mb_substr('step ' . $failed['seq'] . ' (' . $failed['action'] . '): ' . $failed['error'], 0, 600), $taskId]);
+        } elseif ($waiting) {
+            $db->prepare("UPDATE agent_tasks SET status='waiting' WHERE id=?")->execute([$taskId]);
+        } else {
+            $rem = $db->prepare("SELECT COUNT(*) FROM agent_task_steps WHERE task_id=? AND status IN ('pending','waiting','running','approved')");
+            $rem->execute([$taskId]);
+            if ((int)$rem->fetchColumn() === 0) $db->prepare("UPDATE agent_tasks SET status='done', closed_at=NOW() WHERE id=?")->execute([$taskId]);
+        }
+        if (function_exists('log_activity')) log_activity('agent.task.run', 'task ' . $taskId . ' ran ' . $ran . ' step(s)');
+        return agent_task_state($taskId);
+    });
 }
 
 /** ينفّذ إجراء admin (صرف إعلانات/حذف) فورًا ويسجّله. */

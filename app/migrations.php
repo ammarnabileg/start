@@ -5,6 +5,41 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    // طبقة الوكيل: مهمة يملكها الوكيل من الطلب للإغلاق (خطوات + حالة + سجل تدقيق)
+    '083_agent_tasks' => [
+        "CREATE TABLE IF NOT EXISTS agent_tasks (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            token_id INT UNSIGNED NULL,
+            goal VARCHAR(1000) NOT NULL DEFAULT '',
+            status ENUM('open','running','waiting','done','failed','canceled') NOT NULL DEFAULT 'open',
+            autonomous TINYINT(1) NOT NULL DEFAULT 1,
+            context MEDIUMTEXT NULL,
+            result MEDIUMTEXT NULL,
+            error VARCHAR(600) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            closed_at DATETIME NULL,
+            KEY ws_status (workspace_id, status),
+            FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS agent_task_steps (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            task_id INT UNSIGNED NOT NULL,
+            seq INT UNSIGNED NOT NULL,
+            action VARCHAR(60) NOT NULL,
+            args MEDIUMTEXT NULL,
+            note VARCHAR(400) NOT NULL DEFAULT '',
+            requires_approval TINYINT(1) NOT NULL DEFAULT 0,
+            status ENUM('pending','running','done','failed','skipped','waiting','approved') NOT NULL DEFAULT 'pending',
+            is_error TINYINT(1) NOT NULL DEFAULT 0,
+            result MEDIUMTEXT NULL,
+            started_at DATETIME NULL,
+            done_at DATETIME NULL,
+            KEY task_seq (task_id, seq),
+            FOREIGN KEY (task_id) REFERENCES agent_tasks(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
     '082_crm_jobchange' => [
         // تتبّع تغيّر وظائف العملاء (من Apollo): الشركة السابقة، وقت التغيير، وقت آخر فحص
         "ALTER TABLE crm_leads
