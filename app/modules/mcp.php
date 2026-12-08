@@ -874,10 +874,21 @@ function agent_json_extract(string $s): ?array
     $s = preg_replace('/\s*```$/', '', $s);
     $d = json_decode($s, true);
     if (is_array($d)) return $d;
-    $i = strpos($s, '{'); $j = strrpos($s, '}');
-    if ($i !== false && $j !== false && $j > $i) {
-        $d = json_decode(substr($s, $i, $j - $i + 1), true);
-        if (is_array($d)) return $d;
+    $start = strpos($s, '{');
+    if ($start === false) return null;
+    // مطابقة أقواس متوازنة من أول { (مع احترام السلاسل النصية) عشان نتجاهل أي زيادة بعدها
+    $depth = 0; $inStr = false; $esc = false; $n = strlen($s);
+    for ($k = $start; $k < $n; $k++) {
+        $ch = $s[$k];
+        if ($inStr) {
+            if ($esc) { $esc = false; }
+            elseif ($ch === '\\') { $esc = true; }
+            elseif ($ch === '"') { $inStr = false; }
+            continue;
+        }
+        if ($ch === '"') { $inStr = true; }
+        elseif ($ch === '{') { $depth++; }
+        elseif ($ch === '}') { $depth--; if ($depth === 0) { $d = json_decode(substr($s, $start, $k - $start + 1), true); return is_array($d) ? $d : null; } }
     }
     return null;
 }
