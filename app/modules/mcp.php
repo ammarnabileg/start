@@ -244,7 +244,7 @@ function mcp_tools(): array
         // Messages & comments
         ['name' => 'list_conversations', 'description' => 'List recent direct-message conversations (inbox) with id, account_id, platform, contact name, last message, time, and unread count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max conversations (1-50, default 20)']]]],
         ['name' => 'read_conversation', 'description' => 'Read the messages of one conversation (who said what, and when). Messages that are images, voice notes, or video include an attachments list of {type, url} - pass an image url to read_attachment to view and analyze it. Read-only. Get conversation_id and account_id from list_conversations.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string']]]],
-        ['name' => 'read_attachment', 'description' => 'Fetch a message attachment by its url (from read_conversation). An image is returned inline so you can see and analyze it; audio/video is returned as metadata with the url (not transcribed). Only social-media inbox attachment urls are allowed. Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['url'], 'properties' => ['url' => ['type' => 'string', 'description' => 'The attachment url from a message']]]],
+        ['name' => 'read_attachment', 'description' => 'Fetch a message image attachment by its url (from read_conversation) so you can analyze it. When the server can download it, the image is returned inline. Instagram/Facebook often block the server from downloading DM media; in that case this returns {fetched:false, url} and you should open that image url yourself to view it. Audio/video is not transcribed - only its url is returned. Only social-media inbox attachment urls are allowed. Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['url'], 'properties' => ['url' => ['type' => 'string', 'description' => 'The attachment url from a message']]]],
         ['name' => 'reply_message', 'description' => 'Send a reply in a DM conversation to a customer. This posts publicly to the customer with no approval step, so needs a token with publish permission. Read the conversation first.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id', 'text'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'text' => ['type' => 'string']]]],
         ['name' => 'list_comments', 'description' => 'List recent public comments on posts that need a reply (not the page\'s own), with comment_id, post_id, account_id, platform, commenter, and text. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max comments (1-50, default 20)']]]],
         ['name' => 'reply_comment', 'description' => 'Post a public reply to a comment. This is visible to everyone, so needs a token with publish permission. Get post_id, account_id, comment_id from list_comments.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id', 'account_id', 'text'], 'properties' => ['post_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'comment_id' => ['type' => 'string', 'description' => 'The comment to reply to (optional; omit to comment on the post)'], 'text' => ['type' => 'string']]]],
@@ -592,23 +592,25 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if (!preg_match('~^https://([a-z0-9.-]+)/~i', $u, $hm)) return $err('Only https attachment urls are allowed.');
             $allowHost = function ($h) { $h = strtolower($h); foreach (['fbcdn.net', 'cdninstagram.com', 'fbsbx.com', 'whatsapp.net', 'akamaihd.net'] as $suf) { if ($h === $suf || substr($h, -strlen($suf) - 1) === '.' . $suf) return true; } return false; };
             if (!$allowHost($hm[1])) return $err('That host is not an allowed social-media CDN. Only message attachment urls from this inbox can be read.');
+            // لو السيرفر معرفش يجيب البايتات (Meta بتحجب IP السيرفر)، نسلّم الرابط للمساعد يجيبه ويحلله بنفسه
+            $handoff = function ($why) use ($u, $text) { return $text(['fetched' => false, 'url' => $u, 'reason' => $why, 'note' => 'The server could not fetch these bytes (Instagram/Facebook block server IPs and expire signed urls). If you can open image urls yourself, fetch this url directly to view and analyze the image. Audio/video is not transcribed here.']); };
             // نتبع إعادة التوجيه يدويًا ونتحقق من كل مضيف (الـ CDN بيعمل 302 لرابط موقّع) - حماية من SSRF
             $raw = false; $code = 0; $ctype = ''; $cur = $u;
             for ($hop = 0; $hop < 4; $hop++) {
                 $ch = curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
                 $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $ctype = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE); $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL); curl_close($ch);
                 if ($code >= 300 && $code < 400 && $loc !== '') {
-                    if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $err('Attachment redirected to a host that is not allowed: ' . (isset($lm[1]) ? $lm[1] : substr($loc, 0, 40)));
+                    if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $handoff('blocked at ' . (isset($lm[1]) ? $lm[1] : 'redirect'));
                     $cur = $loc; continue;
                 }
                 break;
             }
-            if ($raw === false || $code >= 400 || $raw === '') return $err('Could not fetch the attachment (' . ($code ?: 'network') . ').');
-            if (strlen($raw) > 15 * 1048576) return $err('Attachment too large to return inline (' . round(strlen($raw) / 1048576) . 'MB).');
+            if ($raw === false || $code >= 400 || $raw === '') return $handoff('http ' . ($code ?: 'network'));
+            if (strlen($raw) > 15 * 1048576) return $text(['fetched' => false, 'url' => $u, 'reason' => 'too_large', 'size' => strlen($raw), 'note' => 'Attachment is ' . round(strlen($raw) / 1048576) . 'MB, too large to return inline. Fetch the url directly if you can.']);
             $mime = strtok($ctype, ';') ?: 'application/octet-stream';
             if (strpos($mime, 'image/') === 0) return ['content' => [['type' => 'image', 'data' => base64_encode($raw), 'mimeType' => $mime]]];
             // صوت/فيديو/غيره: مفيش تفريغ تلقائي لسه - نرجّع النوع والحجم والرابط عشان المساعد يقرر
-            return $text(['kind' => (strpos($mime, 'audio/') === 0 ? 'audio' : (strpos($mime, 'video/') === 0 ? 'video' : 'file')), 'mime' => $mime, 'size' => strlen($raw), 'url' => $u, 'note' => 'Audio/video is not transcribed here. Images are returned inline for analysis.']);
+            return $text(['fetched' => true, 'kind' => (strpos($mime, 'audio/') === 0 ? 'audio' : (strpos($mime, 'video/') === 0 ? 'video' : 'file')), 'mime' => $mime, 'size' => strlen($raw), 'url' => $u, 'note' => 'Audio/video is not transcribed here. Images are returned inline for analysis.']);
         case 'reply_message':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Replying to customers needs a token with "publish" permission.');
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
