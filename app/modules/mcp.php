@@ -266,6 +266,12 @@ function mcp_tools(): array
                 'note' => ['type' => 'string', 'description' => 'Why this step (shown in the audit)'],
                 'requires_approval' => ['type' => 'boolean', 'description' => 'Only used when autonomous=false']]]],
         ]]],
+        ['name' => 'plan_task', 'description' => 'Plan AND optionally run a multi-step task from a plain-language goal - the agent writes the steps[] itself using its own AI, instead of you writing them. Give a goal (Arabic or English); the agent turns it into an ordered plan of real tool calls, creates the task, and (if run=true) executes it to closure. Returns the task_id, the generated plan, and - when run - the full audit trail. Limitation: the plan is written up-front without seeing each step\'s result, so a step that needs an id from an earlier step (e.g. reply to each conversation from list_conversations) is left with that field empty and a note; use create_task+run_task with explicit args when you already know the ids. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['goal'], 'properties' => [
+            'goal' => ['type' => 'string', 'description' => 'What to achieve, in plain language'],
+            'context' => ['type' => 'string', 'description' => 'Optional extra context/constraints for the planner'],
+            'run' => ['type' => 'boolean', 'description' => 'Execute the plan immediately after creating it (default false - returns the plan for you to review first)'],
+            'autonomous' => ['type' => 'boolean', 'description' => 'Run every step without approval (default true)'],
+        ]]],
         ['name' => 'run_task', 'description' => 'Execute an agent task to closure: runs its pending steps in order, records each result, advances the state, and closes the task (done) - or stops at the first failing step (failed). Returns the full task state with every step result (the audit trail). Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
         ['name' => 'get_task', 'description' => 'Get an agent task\'s current status and the full result of every step (audit trail).', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
         ['name' => 'list_tasks', 'description' => 'List recent agent tasks with their status and step progress.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
@@ -758,6 +764,23 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $auto = array_key_exists('autonomous', $args) ? (bool)$args['autonomous'] : true;
             $tid = agent_task_create((int)ws('id'), $goal, $clean, $tokenId ?: null, $auto);
             return $text(['task_id' => $tid, 'status' => 'open', 'steps' => count($clean), 'note' => 'Task created. Call run_task with this task_id to execute it to closure. Every step runs under this token\'s permission tier and is recorded for audit.']);
+        case 'plan_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Planning agent tasks needs a token with "write" permission.');
+            $goal = trim((string)($args['goal'] ?? '')); if ($goal === '') return $err('goal is required.');
+            $plan = agent_plan($goal, trim((string)($args['context'] ?? '')));
+            if (empty($plan['ok'])) return $err((string)($plan['error'] ?? 'Planner failed.') . (isset($plan['raw']) ? "\nraw: " . $plan['raw'] : ''));
+            $steps = $plan['steps'];
+            if (!$steps) return $text(['planned' => true, 'steps' => [], 'model' => $plan['model'], 'rejected' => $plan['rejected'] ?? [], 'note' => 'The planner produced no runnable steps for this goal with the available tools.']);
+            $auto = array_key_exists('autonomous', $args) ? (bool)$args['autonomous'] : true;
+            $tid = agent_task_create((int)ws('id'), $goal, $steps, $tokenId ?: null, $auto);
+            $run = !empty($args['run']);
+            if ($run) {
+                $state = agent_task_run($tid, $scopes, $tokenId);
+                return $text(['task_id' => $tid, 'planned_by' => $plan['model'], 'ran' => true, 'rejected' => $plan['rejected'] ?? [], 'state' => $state]);
+            }
+            return $text(['task_id' => $tid, 'planned_by' => $plan['model'], 'ran' => false, 'rejected' => $plan['rejected'] ?? [],
+                'plan' => array_map(function ($s) { return ['action' => $s['action'], 'args' => $s['args'], 'note' => $s['note']]; }, $steps),
+                'note' => 'Plan created as task ' . $tid . ' (not run). Review it, then call run_task with this task_id - or call plan_task again with run=true.']);
         case 'run_task':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Running agent tasks needs a token with "write" permission.');
             $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required (from create_task / list_tasks).');
@@ -777,6 +800,86 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return agent_task_cancel($tid, (int)ws('id')) ? $text('Task canceled.') : $err('Task not found or already closed.');
     }
     return $err('Unknown tool: ' . $name);
+}
+
+/** كتالوج الأدوات المتاح للمخطّط (بدون أدوات إدارة المهام نفسها عشان ما يعملش recursion) */
+function agent_tool_catalog(): string
+{
+    $skip = ['create_task', 'run_task', 'get_task', 'list_tasks', 'cancel_task', 'plan_task'];
+    $lines = [];
+    foreach (mcp_tools() as $tool) {
+        $n = (string)($tool['name'] ?? ''); if ($n === '' || in_array($n, $skip, true)) continue;
+        $props = $tool['inputSchema']['properties'] ?? null;
+        $params = [];
+        if (is_array($props)) foreach ($props as $pk => $pv) $params[] = (string)$pk;
+        elseif ($props instanceof stdClass) foreach (get_object_vars($props) as $pk => $pv) $params[] = (string)$pk;
+        $req = (array)($tool['inputSchema']['required'] ?? []);
+        $desc = mb_substr((string)($tool['description'] ?? ''), 0, 240);
+        $pstr = $params ? (' | params: ' . implode(', ', array_map(function ($p) use ($req) { return in_array($p, $req, true) ? $p . '*' : $p; }, $params))) : '';
+        $lines[] = '- ' . $n . ': ' . $desc . $pstr;
+    }
+    return implode("\n", $lines);
+}
+
+/**
+ * المخطّط الداخلي: ياخد هدفًا بالعربي/الإنجليزي ويطلّع خطة steps[] من أدوات MCP الحقيقية
+ * باستخدام الـ AI connection بتاع الـ workspace. بيرجّع ['ok','steps','model','error','raw'].
+ * ملاحظة صادقة: الخطة ثابتة (ما بتشوفش نتيجة كل خطوة قبل اللي بعدها)، فالخطوات اللي
+ * محتاجة id من نتيجة خطوة قبلها بتتساب args ناقصة مع note - ده بيتحلّ في طبقة إعادة التخطيط.
+ */
+function agent_plan(string $goal, string $extra = ''): array
+{
+    if (!function_exists('ai_chat') || !function_exists('ai_connection')) return ['ok' => false, 'error' => 'AI layer not available.'];
+    if (!ai_connection()) return ['ok' => false, 'error' => 'No AI provider is connected. Connect one from the Integrations page.'];
+    $catalog = agent_tool_catalog();
+    $sys = "You are the planning module of an autonomous marketing/CRM agent. "
+        . "Turn the user's goal into an ordered plan of steps, each a call to ONE real tool from the catalog below. "
+        . "Output ONLY a JSON object, no prose, no markdown fences: {\"steps\":[{\"action\":\"tool_name\",\"args\":{...},\"note\":\"why (short)\"}]}.\n"
+        . "RULES:\n"
+        . "1. Use ONLY tool names from the catalog. Never invent a tool. Params marked * are required.\n"
+        . "2. Put read/list steps BEFORE any write/publish step that depends on them.\n"
+        . "3. You are planning blind - you do NOT see a step's result before the next step. If a later step needs an id/value produced by an earlier step (e.g. a conversation_id from list_conversations, a lead_id, a comment_id), you CANNOT fill it. In that case add the read step, then the dependent step with args left empty and a note like \"fill <field> from the previous step\". Do not guess ids.\n"
+        . "4. Prefer the smallest plan that achieves the goal. 1-8 steps.\n"
+        . "5. publish/admin tools (schedule_post, reply_message, reply_comment, publish_content_bank_item, launch_ad_campaign, delete_post, delete_content_plan) take real, visible, often irreversible action - include them only if the goal clearly asks for it.\n"
+        . "6. If the goal cannot be done with these tools, return {\"steps\":[]} and nothing else.\n\n"
+        . "TOOL CATALOG:\n" . $catalog;
+    $user = "GOAL:\n" . mb_substr($goal, 0, 1500) . ($extra !== '' ? ("\n\nCONTEXT:\n" . mb_substr($extra, 0, 1500)) : '');
+    try {
+        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $user]], 1800, 'agent_plan');
+    } catch (Throwable $ex) {
+        return ['ok' => false, 'error' => 'Planner failed: ' . $ex->getMessage()];
+    }
+    $raw = trim((string)($r['text'] ?? ''));
+    $j = agent_json_extract($raw);
+    if (!is_array($j) || !isset($j['steps']) || !is_array($j['steps'])) {
+        return ['ok' => false, 'error' => 'Planner did not return a valid plan.', 'raw' => mb_substr($raw, 0, 600), 'model' => (string)($r['model'] ?? '')];
+    }
+    $valid = array_column(mcp_tools(), 'name');
+    $steps = []; $bad = [];
+    foreach ($j['steps'] as $s) {
+        if (!is_array($s)) continue;
+        $action = trim((string)($s['action'] ?? '')); if ($action === '') continue;
+        if (!in_array($action, $valid, true)) { $bad[] = $action; continue; }
+        $a = $s['args'] ?? []; if (!is_array($a)) $a = [];
+        $steps[] = ['action' => $action, 'args' => $a, 'note' => mb_substr((string)($s['note'] ?? ''), 0, 400)];
+    }
+    return ['ok' => true, 'steps' => $steps, 'model' => (string)($r['model'] ?? ''), 'rejected' => $bad];
+}
+
+/** يستخرج أول كائن JSON من نص الموديل (بيشيل fences وأي كلام حواليه) */
+function agent_json_extract(string $s): ?array
+{
+    $s = trim($s);
+    $s = preg_replace('/^```(?:json)?\s*/i', '', $s);
+    $s = preg_replace('/\s*```$/', '', $s);
+    $d = json_decode($s, true);
+    if (is_array($d)) return $d;
+    $i = strpos($s, '{'); $j = strrpos($s, '}');
+    if ($i !== false && $j !== false && $j > $i) {
+        $d = json_decode(substr($s, $i, $j - $i + 1), true);
+        if (is_array($d)) return $d;
+    }
+    return null;
 }
 
 /** يستخرج النص وحالة الخطأ من نتيجة mcp_call */
