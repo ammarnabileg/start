@@ -125,6 +125,9 @@ foreach (connect_catalog() as $g) { $connectable = array_merge($connectable, arr
 if (isset($_GET['connected'])) {
     flash('success', t('لو كملت خطوات الربط، الحساب هيظهر في القائمة تحت.'));
 }
+// الرجوع من الربط (OAuth): الربط بيحصل على سيرفر النشر مش بـ POST من هنا، فكاش قايمة الحسابات
+// بيفضل قديم والحساب الجديد مبيظهرش إلا بعد ما الكاش يخلص. نجيب طازة مرة واحدة هنا.
+if (isset($_GET['connected']) || isset($_GET['refresh'])) { Zernio::$noCache = true; }
 
 $accounts = [];
 $apiError = null;
