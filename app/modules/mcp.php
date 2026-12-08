@@ -122,6 +122,18 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
         $text = trim((string)($payload['text'] ?? '')); if ($text === '') throw new RuntimeException(t('النص فارغ.'));
         $platforms = array_map(function ($id) { return ['accountId' => (string)$id]; }, $accs);
         $p = ['content' => $text, 'platforms' => $platforms, 'timezone' => site_timezone()];
+        // ميديا من المكتبة: نحوّل كل id لرابط عام يفهمه Zernio (صورة/فيديو/مستند)
+        $mids = array_slice(array_values(array_filter(array_map('intval', (array)($payload['media_ids'] ?? [])))), 0, 10);
+        if ($mids && function_exists('media_get') && function_exists('media_public_url')) {
+            $items = [];
+            foreach ($mids as $mid) {
+                $m = media_get($wid, $mid); if (!$m || !empty($m['deleted_at'])) throw new RuntimeException(t('ملف المكتبة %s مش موجود.', $mid));
+                $kind = function_exists('media_kind') ? media_kind((string)($m['mime'] ?? '')) : 'image';
+                $type = $kind === 'video' ? 'video' : ($kind === 'image' ? 'image' : 'document');
+                $items[] = ['type' => $type, 'url' => media_public_url($z, $wid, $mid, 'mcp_post', mb_substr($text, 0, 80))];
+            }
+            if ($items) $p['mediaItems'] = $items;
+        }
         if ($when === 'now') $p['publishNow'] = true; elseif ($when === 'queue') $p['queuedFromProfile'] = current_profile_id($z); else { $at = (string)($payload['time'] ?? ''); if (!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/', $at)) throw new RuntimeException(t('موعد غير صحيح.')); $p['scheduledFor'] = $at; }
         $z->createPost($p); return t('تم إرسال المنشور (%s).', $when);
     });
@@ -152,6 +164,7 @@ function mcp_tools(): array
             'account_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Target account ids (from list_social_accounts)'],
             'when' => ['type' => 'string', 'enum' => ['now', 'queue', 'schedule'], 'description' => 'now, queue, or schedule (default schedule)'],
             'time' => ['type' => 'string', 'description' => 'For schedule: local time YYYY-MM-DDTHH:MM:SS'],
+            'media_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Optional media library ids (images or videos, from list_media) to attach to the post. Up to 10.'],
         ]]],
         ['name' => 'publish_content_bank_item', 'description' => 'Publish or schedule a ready item from the content bank by its id. This needs a token with publish permission. It runs right away with no approval step, and the platform records it in its activity log.', 'inputSchema' => ['type' => 'object', 'required' => ['item_id', 'account_ids'], 'properties' => [
             'item_id' => ['type' => 'integer', 'description' => 'Content bank item id (from list_content_bank)'],
@@ -247,8 +260,9 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $txt = trim((string)($args['text'] ?? '')); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
             if ($txt === '' || !$accs) return $err('text and account_ids are required.');
             $when = in_array($args['when'] ?? '', ['now', 'queue', 'schedule'], true) ? $args['when'] : 'schedule';
-            $pl = ['text' => $txt, 'accounts' => $accs, 'when' => $when, 'time' => (string)($args['time'] ?? '')];
-            return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when, $pl, $text, $err);
+            $mids = array_values(array_filter(array_map('intval', (array)($args['media_ids'] ?? []))));
+            $pl = ['text' => $txt, 'accounts' => $accs, 'when' => $when, 'time' => (string)($args['time'] ?? ''), 'media_ids' => array_slice($mids, 0, 10)];
+            return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when . ($mids ? ', ' . count($mids) . ' media' : ''), $pl, $text, $err);
         case 'publish_content_bank_item':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Publishing needs a token with "publish" permission.');
             $iid = (int)($args['item_id'] ?? 0); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
