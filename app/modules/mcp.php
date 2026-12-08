@@ -626,7 +626,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if (!function_exists('ai_connection') || !function_exists('ai_base')) return $err('AI layer not available.');
             $conn = ai_connection(); if (!$conn) return $err('No AI provider is connected. Connect OpenAI or Google Gemini from the Integrations page to transcribe audio.');
             $prov = (string)($conn['provider'] ?? ''); $akey = (string)($conn['credentials']['api_key'] ?? '');
-            if (!in_array($prov, ['openai', 'gemini'], true)) return $err('Audio transcription needs OpenAI or Google Gemini. This workspace uses ' . (function_exists('ai_provider_name') ? ai_provider_name($prov) : $prov) . ', which has no audio transcription. Connect OpenAI or Gemini to use this.');
+            if (!in_array($prov, ['openai', 'gemini', 'openrouter'], true)) return $err('Audio transcription needs OpenAI, Gemini or OpenRouter. This workspace uses ' . (function_exists('ai_provider_name') ? ai_provider_name($prov) : $prov) . '.');
             $wid = (int)ws('id');
             if (function_exists('ai_budget') && function_exists('ai_month_spend') && ai_budget($wid) > 0 && ai_month_spend($wid) >= ai_budget($wid)) return $err('This workspace reached its monthly AI spending limit. The owner can raise it on the Integrations page.');
             $u = trim((string)($args['url'] ?? ''));
@@ -664,13 +664,20 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                     $td = json_decode((string)$tr, true) ?: [];
                     if ($st >= 400 || empty($td['text'])) return $err('Transcription failed: ' . (string)($td['error']['message'] ?? ('HTTP ' . $st)));
                     $txtOut = trim((string)$td['text']);
-                } else { // gemini: native generateContent مع صوت inline
+                } elseif ($prov === 'gemini') { // gemini: native generateContent مع صوت inline
                     $usedModel = (string)($conn['settings']['model'] ?? '') ?: 'gemini-2.5-flash';
                     $body = ['contents' => [['parts' => [['inline_data' => ['mime_type' => $amime, 'data' => base64_encode($raw)]], ['text' => $prompt]]]]];
                     $d = ai_req('gemini', 'POST', '/models/' . rawurlencode($usedModel) . ':generateContent', $akey, $body, 180);
                     foreach ((array)($d['candidates'][0]['content']['parts'] ?? []) as $p) { if (isset($p['text'])) $txtOut .= $p['text']; }
                     $txtOut = trim($txtOut);
                     if ($txtOut === '') return $err('Transcription returned empty from Gemini.');
+                } else { // openrouter: موديل بيقبل صوت (Gemini عبر OpenRouter) بمفتاح الـ workspace نفسه
+                    $usedModel = 'google/gemini-2.5-flash';
+                    $fmt = (explode('/', $amime)[1] ?? 'mp3'); if (strpos($fmt, 'mpeg') !== false) $fmt = 'mp3'; if (strpos($fmt, 'mp4') !== false || $fmt === 'aac' || $fmt === 'x-m4a') $fmt = 'm4a';
+                    $msgs = [['role' => 'user', 'content' => [['type' => 'text', 'text' => $prompt], ['type' => 'input_audio', 'input_audio' => ['data' => base64_encode($raw), 'format' => $fmt]]]]];
+                    $d = ai_http('POST', '/chat/completions', $akey, ['model' => $usedModel, 'messages' => $msgs, 'max_tokens' => 4096, 'temperature' => 0], 180);
+                    $txtOut = trim((string)($d['choices'][0]['message']['content'] ?? ''));
+                    if ($txtOut === '') return $err('Transcription returned empty from OpenRouter (the model may not accept this audio format: ' . $amime . ').');
                 }
             } catch (Throwable $ex) { return $err('Transcription failed: ' . $ex->getMessage()); }
             $mins = max(1, (int)ceil(strlen($raw) / (1024 * 24)));
