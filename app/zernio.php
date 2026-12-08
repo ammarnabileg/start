@@ -408,7 +408,6 @@ class Zernio
      * يجيب رابط طازة لمرفق رسالة من v2 (روابط صور IG/FB الموقّعة بتنتهي صلاحيتها).
      * بيرجّع ['url'=>..,'refreshed'=>bool] أو null لو فشل - fail-soft، المنادي يستخدم الرابط المخزّن.
      */
-    public static $lastRefreshDebug = '';
     private static $v2ConvMap = [];
     private static function v2Base(): string { $b = (string)getenv('ZERNIO_V2_BASE'); return $b !== '' ? $b : 'https://api.zernio.com/v2'; }
 
@@ -435,13 +434,12 @@ class Zernio
         $cursor = ''; $found = null;
         for ($page = 0; $page < 3 && $found === null; $page++) {
             $r = $this->v2Get('/conversations', array_filter(['accountId' => $accountId, 'limit' => 100, 'cursor' => $cursor]));
-            if (($r['__status'] ?? 0) < 200 || ($r['__status'] ?? 0) >= 300) { self::$lastRefreshDebug = 'v2 list http ' . ($r['__status'] ?? 0) . ': ' . ($r['__body'] ?? ($r['__err'] ?? '')); return null; }
+            if (($r['__status'] ?? 0) < 200 || ($r['__status'] ?? 0) >= 300) { error_log('Zernio v2 list conversations: http ' . ($r['__status'] ?? 0) . ' ' . ($r['__body'] ?? ($r['__err'] ?? ''))); return null; }
             $items = $r['data'] ?? ($r['conversations'] ?? []);
             foreach ((array)$items as $c) { if (!is_array($c)) continue; if ((string)($c['platformConversationId'] ?? '') === $platformConvId && !empty($c['id'])) { $found = (string)$c['id']; break; } }
             $cursor = (string)($r['pagination']['nextCursor'] ?? ($r['nextCursor'] ?? '')); if ($cursor === '') break;
         }
         self::$v2ConvMap[$ck] = $found ?: '';
-        if ($found === null) self::$lastRefreshDebug = 'v2 conversation not found for platform id';
         return $found;
     }
 
@@ -452,15 +450,14 @@ class Zernio
      */
     public function refreshAttachment(string $conversationId, string $messageId, int $index, string $accountId = ''): ?array
     {
-        self::$lastRefreshDebug = '';
-        if ($conversationId === '' || $messageId === '') { self::$lastRefreshDebug = 'missing ids'; return null; }
+        if ($conversationId === '' || $messageId === '') return null;
         $v2cid = $this->v2ConversationId($conversationId, $accountId);
-        if ($v2cid === null || $v2cid === '') { if (self::$lastRefreshDebug === '') self::$lastRefreshDebug = 'could not resolve v2 conversation id'; return null; }
+        if ($v2cid === null || $v2cid === '') return null;
         $path = '/conversations/' . rawurlencode($v2cid) . '/messages/' . rawurlencode($messageId) . '/attachments/' . $index;
         $r = $this->v2Get($path);
         $status = (int)($r['__status'] ?? 0);
-        if ($status < 200 || $status >= 300) { self::$lastRefreshDebug = 'v2 attach http ' . $status . ': ' . ($r['__body'] ?? ($r['__err'] ?? '')); return null; }
-        if (empty($r['url'])) { self::$lastRefreshDebug = 'v2 attach: no url in body'; return null; }
+        if ($status < 200 || $status >= 300) { error_log('Zernio v2 get-attachment: http ' . $status . ' ' . ($r['__body'] ?? ($r['__err'] ?? ''))); return null; }
+        if (empty($r['url'])) return null;
         return ['url' => (string)$r['url'], 'refreshed' => (bool)($r['refreshed'] ?? false)];
     }
 
