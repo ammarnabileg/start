@@ -207,6 +207,39 @@ function mcp_tools(): array
             'ad_sets' => ['type' => 'integer', 'description' => 'Number of ad sets (1-4, default 2)'],
             'goal_type' => ['type' => 'string', 'description' => 'Campaign objective if known (e.g. traffic, leads)'],
         ]]],
+        // CRM / sales
+        ['name' => 'crm_pipeline', 'description' => 'Show the sales pipeline: every stage with its key, label, and how many leads are in it. Read-only. Use the stage keys here with crm_list_leads and crm_move_stage.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'crm_list_leads', 'description' => 'List CRM leads (companies/people being sold to) with id, company, title, email, phone, stage, next follow-up, and deal value. Filter by stage or a search term. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'stage' => ['type' => 'string', 'description' => 'Optional stage key (from crm_pipeline)'],
+            'q' => ['type' => 'string', 'description' => 'Optional search in company, title, email, phone'],
+            'limit' => ['type' => 'integer', 'description' => 'Max leads (1-100, default 30)'],
+        ]]],
+        ['name' => 'crm_get_lead', 'description' => 'Get one lead by id with its full details and last 20 activities (calls, messages, notes, stage changes). Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id'], 'properties' => ['lead_id' => ['type' => 'integer', 'description' => 'Lead id (from crm_list_leads)']]]],
+        ['name' => 'crm_add_lead', 'description' => 'Add a new lead (or merge into an existing one matched by email/phone). Needs a write token. Provide at least a company, email, or phone.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'company' => ['type' => 'string'], 'title' => ['type' => 'string', 'description' => 'Contact name or job title'],
+            'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'country' => ['type' => 'string'], 'linkedin' => ['type' => 'string'],
+        ]]],
+        ['name' => 'crm_log_activity', 'description' => 'Log an activity on a lead - a call, WhatsApp, email, meeting, or note - and optionally set the next follow-up time. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id', 'kind'], 'properties' => [
+            'lead_id' => ['type' => 'integer'],
+            'kind' => ['type' => 'string', 'enum' => ['call', 'wa', 'email', 'meet', 'note'], 'description' => 'call, wa (WhatsApp), email, meet, or note'],
+            'body' => ['type' => 'string', 'description' => 'What happened'],
+            'next_at' => ['type' => 'string', 'description' => 'Optional next follow-up local time YYYY-MM-DDTHH:MM'],
+        ]]],
+        ['name' => 'crm_move_stage', 'description' => 'Move a lead to a different pipeline stage (e.g. contacted, qualified, proposal, won, lost). Needs a write token. Use crm_pipeline for valid stage keys.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id', 'stage'], 'properties' => ['lead_id' => ['type' => 'integer'], 'stage' => ['type' => 'string', 'description' => 'Stage key from crm_pipeline']]]],
+        // Tenders (Etimad)
+        ['name' => 'list_tender_regions', 'description' => 'List the Saudi regions that have tenders, each with how many. Use a region name with list_tenders. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_tenders', 'description' => 'List government tenders (from Etimad) that match the company profile, with id, name, agency, region, activity, deadline, and whether it is marked. Filter by region or a search term. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'region' => ['type' => 'string', 'description' => 'Optional Saudi region (from list_tender_regions)'],
+            'q' => ['type' => 'string', 'description' => 'Optional search in name, agency, activity'],
+            'include_all' => ['type' => 'boolean', 'description' => 'Include tenders that do not match the company keywords (default false)'],
+            'limit' => ['type' => 'integer', 'description' => 'Max tenders (1-100, default 30)'],
+        ]]],
+        ['name' => 'list_tender_awards', 'description' => 'List awarded tenders (who won, which agency, value in SAR) - useful competitive intel. Optional search term. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'description' => 'Max (1-100, default 30)']]]],
+        ['name' => 'mark_tender', 'description' => 'Mark a tender to follow it: watch (favorite), applied (we submitted), hidden (dismiss), or none (clear). Optionally add a note or link it to a lead. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['tender_id', 'status'], 'properties' => [
+            'tender_id' => ['type' => 'integer', 'description' => 'Tender id (from list_tenders)'],
+            'status' => ['type' => 'string', 'enum' => ['watch', 'applied', 'hidden', 'none']],
+            'note' => ['type' => 'string'], 'lead_id' => ['type' => 'integer', 'description' => 'Optional lead to link this tender to'],
+        ]]],
     ];
 }
 
@@ -439,6 +472,80 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             catch (Throwable $x) { return $err($x->getMessage()); }
             log_activity('ads.builder_ai', 'mcp_create');
             return $text('حملة مسودة اتعملت (id ' . $nid . ') على ' . $platform . ' / ' . (string)($a['name'] ?? '') . ' بـ ' . count($sets ?: $data['adSets']) . ' مجموعة. راجعها في اللوحة وولّد الصور/الفيديو لو حبيت، وبعدين أطلقها بـ launch_ad_campaign (محتاج توكن admin). لو عايز ستايل بصري معيّن للصور، اطلب من المستخدم ريفرانس.');
+
+        // ===== CRM / المبيعات =====
+        case 'crm_pipeline':
+            if (!function_exists('crm_stages')) return $err('CRM not available.');
+            $stages = crm_stages(); $cnt = [];
+            try { $st = db()->prepare('SELECT stage, COUNT(*) n FROM crm_leads WHERE workspace_id = ? GROUP BY stage'); $st->execute([(int)ws('id')]); foreach ($st->fetchAll() as $r) $cnt[(string)$r['stage']] = (int)$r['n']; } catch (Throwable $e) {}
+            $out = []; foreach ($stages as $k => $label) $out[] = ['stage' => (string)$k, 'label' => (string)$label, 'count' => (int)($cnt[$k] ?? 0)];
+            return $text($out);
+        case 'crm_list_leads':
+            if (!function_exists('crm_stages')) return $err('CRM not available.');
+            $n = max(1, min(100, (int)($args['limit'] ?? 30)));
+            $w = ['workspace_id = ?']; $a = [(int)ws('id')];
+            if (!empty($args['stage']) && isset(crm_stages()[(string)$args['stage']])) { $w[] = 'stage = ?'; $a[] = (string)$args['stage']; }
+            if (!empty($args['q'])) { $w[] = '(company LIKE ? OR title LIKE ? OR email LIKE ? OR phone LIKE ?)'; $qq = '%' . addcslashes((string)$args['q'], '%_\\') . '%'; array_push($a, $qq, $qq, $qq, $qq); }
+            $st = db()->prepare('SELECT id, company, title, email, phone, stage, next_at, deal_value FROM crm_leads WHERE ' . implode(' AND ', $w) . ' ORDER BY (next_at IS NULL), next_at, id DESC LIMIT ' . $n); $st->execute($a);
+            return $text(array_map(function ($l) { return ['id' => (int)$l['id'], 'company' => (string)$l['company'], 'title' => (string)$l['title'], 'email' => (string)$l['email'], 'phone' => (string)$l['phone'], 'stage' => (string)$l['stage'], 'next_at' => (string)($l['next_at'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null]; }, $st->fetchAll()));
+        case 'crm_get_lead':
+            if (!function_exists('crm_lead')) return $err('CRM not available.');
+            $l = crm_lead((int)($args['lead_id'] ?? 0)); if (!$l) return $err('Lead not found.');
+            $kinds = function_exists('crm_act_kinds') ? crm_act_kinds() : []; $acts = function_exists('crm_acts') ? array_slice(crm_acts((int)$l['id']), 0, 20) : [];
+            $ao = array_map(function ($x) use ($kinds) { return ['kind' => (string)$x['kind'], 'label' => (string)($kinds[$x['kind']][1] ?? $x['kind']), 'body' => (string)($x['body'] ?? ''), 'at' => (string)($x['created_at'] ?? '')]; }, $acts);
+            return $text(['id' => (int)$l['id'], 'company' => (string)($l['company'] ?? ''), 'title' => (string)($l['title'] ?? ''), 'email' => (string)($l['email'] ?? ''), 'phone' => (string)($l['phone'] ?? ''), 'stage' => (string)($l['stage'] ?? ''), 'country' => (string)($l['country'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null, 'next_at' => (string)($l['next_at'] ?? ''), 'next_note' => (string)($l['next_note'] ?? ''), 'activities' => $ao]);
+        case 'crm_add_lead':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Adding leads needs a token with "write" permission.');
+            if (!function_exists('crm_lead_upsert')) return $err('CRM not available.');
+            $company = trim((string)($args['company'] ?? '')); $email = trim((string)($args['email'] ?? '')); $phone = trim((string)($args['phone'] ?? ''));
+            if ($company === '' && $email === '' && $phone === '') return $err('Provide at least a company, email, or phone.');
+            try { $l = crm_lead_upsert(['company' => $company, 'title' => (string)($args['title'] ?? ''), 'email' => $email, 'phone' => $phone, 'country' => (string)($args['country'] ?? ''), 'linkedin' => (string)($args['linkedin'] ?? '')]); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text(['id' => (int)($l['id'] ?? 0), 'merged' => !empty($l['merged']), 'company' => (string)($l['company'] ?? $company), 'stage' => (string)($l['stage'] ?? 'new')]);
+        case 'crm_log_activity':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Logging activity needs a token with "write" permission.');
+            if (!function_exists('crm_act_add') || !function_exists('crm_lead')) return $err('CRM not available.');
+            $lid = (int)($args['lead_id'] ?? 0); if (!$lid || !crm_lead($lid)) return $err('Lead not found.');
+            $kind = (string)($args['kind'] ?? 'note'); if (!isset(crm_act_kinds()[$kind]) || $kind === 'stage') $kind = 'note';
+            crm_act_add($lid, $kind, (string)($args['body'] ?? ''));
+            if (!empty($args['next_at']) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/', (string)$args['next_at'])) { try { db()->prepare('UPDATE crm_leads SET next_at = ? WHERE id = ? AND workspace_id = ?')->execute([str_replace('T', ' ', (string)$args['next_at']), $lid, (int)ws('id')]); } catch (Throwable $e) {} }
+            return $text('Logged ' . $kind . ' on lead ' . $lid . '.');
+        case 'crm_move_stage':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Moving a lead needs a token with "write" permission.');
+            if (!function_exists('crm_lead') || !function_exists('crm_stages')) return $err('CRM not available.');
+            $lid = (int)($args['lead_id'] ?? 0); if (!$lid || !crm_lead($lid)) return $err('Lead not found.');
+            $stage = (string)($args['stage'] ?? ''); if (!isset(crm_stages()[$stage])) return $err('Unknown stage. Call crm_pipeline for valid stage keys.');
+            try { db()->prepare('UPDATE crm_leads SET stage = ? WHERE id = ? AND workspace_id = ?')->execute([$stage, $lid, (int)ws('id')]); if (function_exists('crm_act_add')) crm_act_add($lid, 'stage', crm_stages()[$stage]); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Lead ' . $lid . ' moved to "' . crm_stages()[$stage] . '".');
+
+        // ===== المنافسات (اعتماد) =====
+        case 'list_tender_regions':
+            return $text(function_exists('tnd_regions') ? tnd_regions(30) : []);
+        case 'list_tenders':
+            if (!function_exists('tnd_list')) return $err('Tenders not available.');
+            $n = max(1, min(100, (int)($args['limit'] ?? 30))); $all = !empty($args['include_all']);
+            $region = trim((string)($args['region'] ?? '')); $q = trim((string)($args['q'] ?? '')); $out = [];
+            foreach (tnd_list($all, 500) as $t) {
+                if ($region !== '' && (string)($t['region'] ?? '') !== $region) continue;
+                if ($q !== '' && mb_stripos(((string)($t['name'] ?? '')) . ' ' . ((string)($t['agency'] ?? '')) . ' ' . ((string)($t['activity'] ?? '')), $q) === false) continue;
+                $out[] = ['id' => (int)$t['id'], 'name' => (string)($t['name'] ?? ''), 'agency' => (string)($t['agency'] ?? ''), 'region' => (string)($t['region'] ?? ''), 'activity' => (string)($t['activity'] ?? ''), 'deadline' => (string)($t['deadline'] ?? ''), 'mark' => (string)($t['mark'] ?? '')];
+                if (count($out) >= $n) break;
+            }
+            return $text($out);
+        case 'list_tender_awards':
+            if (!function_exists('taw_list')) return $err('Tender awards not available.');
+            $n = max(1, min(100, (int)($args['limit'] ?? 30)));
+            return $text(array_map(function ($r) { return ['id' => (int)$r['id'], 'tender' => (string)($r['tender_name'] ?? ''), 'winner' => (string)($r['winner'] ?? ''), 'agency' => (string)($r['agency'] ?? ''), 'value_sar' => (float)($r['award_sar'] ?? 0), 'at' => (string)($r['published_at'] ?? '')]; }, taw_list((string)($args['q'] ?? ''), $n)));
+        case 'mark_tender':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Marking a tender needs a token with "write" permission.');
+            if (!function_exists('tnd_mark')) return $err('Tenders not available.');
+            $tid = (int)($args['tender_id'] ?? 0); if (!$tid) return $err('tender_id is required.');
+            $map = ['watch' => 'fav', 'applied' => 'applied', 'hidden' => 'hidden', 'none' => '']; $sIn = (string)($args['status'] ?? 'watch');
+            if (!isset($map[$sIn])) return $err('status must be one of: watch, applied, hidden, none.');
+            try { tnd_mark($tid, $map[$sIn], ($note = trim((string)($args['note'] ?? ''))) !== '' ? $note : null, !empty($args['lead_id']) ? (int)$args['lead_id'] : null); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Tender ' . $tid . ' marked: ' . $sIn . '.');
     }
     return $err('Unknown tool: ' . $name);
 }
