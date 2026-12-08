@@ -810,12 +810,19 @@ function agent_tool_catalog(): string
     foreach (mcp_tools() as $tool) {
         $n = (string)($tool['name'] ?? ''); if ($n === '' || in_array($n, $skip, true)) continue;
         $props = $tool['inputSchema']['properties'] ?? null;
-        $params = [];
-        if (is_array($props)) foreach ($props as $pk => $pv) $params[] = (string)$pk;
-        elseif ($props instanceof stdClass) foreach (get_object_vars($props) as $pk => $pv) $params[] = (string)$pk;
+        $propArr = is_array($props) ? $props : ($props instanceof stdClass ? get_object_vars($props) : []);
         $req = (array)($tool['inputSchema']['required'] ?? []);
+        $params = [];
+        foreach ($propArr as $pk => $pv) {
+            $label = (string)$pk . (in_array((string)$pk, $req, true) ? '*' : '');
+            if (is_array($pv) && !empty($pv['enum']) && is_array($pv['enum'])) {
+                $vals = array_filter(array_map('strval', $pv['enum']), function ($v) { return $v !== ''; });
+                if ($vals) $label .= '=' . implode('|', $vals);
+            }
+            $params[] = $label;
+        }
         $desc = mb_substr((string)($tool['description'] ?? ''), 0, 240);
-        $pstr = $params ? (' | params: ' . implode(', ', array_map(function ($p) use ($req) { return in_array($p, $req, true) ? $p . '*' : $p; }, $params))) : '';
+        $pstr = $params ? (' | params: ' . implode(', ', $params)) : '';
         $lines[] = '- ' . $n . ': ' . $desc . $pstr;
     }
     return implode("\n", $lines);
