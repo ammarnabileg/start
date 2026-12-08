@@ -421,9 +421,9 @@ class Zernio
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
         $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch);
         if ($raw === false) { self::$lastRefreshDebug = 'curl: ' . $cerr; return null; }
-        if ($status < 200 || $status >= 300) { self::$lastRefreshDebug = 'http ' . $status . ': ' . mb_substr((string)$raw, 0, 160); return null; }
+        if ($status < 200 || $status >= 300) { self::$lastRefreshDebug = 'http ' . $status . ': ' . mb_substr((string)$raw, 0, 500); return null; }
         $d = json_decode((string)$raw, true);
-        if (!is_array($d) || empty($d['url'])) { self::$lastRefreshDebug = 'no url in body: ' . mb_substr((string)$raw, 0, 160); return null; }
+        if (!is_array($d) || empty($d['url'])) { self::$lastRefreshDebug = 'no url in body: ' . mb_substr((string)$raw, 0, 500); return null; }
         return ['url' => (string)$d['url'], 'refreshed' => (bool)($d['refreshed'] ?? false)];
     }
 
