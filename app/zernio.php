@@ -457,7 +457,7 @@ class Zernio
         $v2cid = $this->v2ConversationId($conversationId, $accountId);
         if ($v2cid === null || $v2cid === '') { if (self::$lastRefreshDebug === '') self::$lastRefreshDebug = 'could not resolve v2 conversation id'; return null; }
         $path = '/conversations/' . rawurlencode($v2cid) . '/messages/' . rawurlencode($messageId) . '/attachments/' . $index;
-        $r = $this->v2Get($path, array_filter(['accountId' => $accountId]));
+        $r = $this->v2Get($path);
         $status = (int)($r['__status'] ?? 0);
         if ($status < 200 || $status >= 300) { self::$lastRefreshDebug = 'v2 attach http ' . $status . ': ' . ($r['__body'] ?? ($r['__err'] ?? '')); return null; }
         if (empty($r['url'])) { self::$lastRefreshDebug = 'v2 attach: no url in body'; return null; }
