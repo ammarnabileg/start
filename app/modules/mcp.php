@@ -107,7 +107,7 @@ function mcp_do_publish(int $tokenId, string $type, string $summary, array $payl
 /** ينفّذ الإجراء (نشر/جدولة). بيشتغل جوه سياق الشركة. */
 function mcp_action_execute(int $wid, string $type, array $payload): string
 {
-    return ai_as_workspace($wid, function () use ($type, $payload) {
+    return ai_as_workspace($wid, function () use ($type, $payload, $wid) {
         $z = zernio_or_null($e); if (!$z) throw new RuntimeException(t('اربط مزود النشر أولًا.'));
         $accs = array_values(array_filter(array_map('strval', (array)($payload['accounts'] ?? []))));
         if (!$accs) throw new RuntimeException(t('لم تُحدَّد حسابات للنشر.'));
