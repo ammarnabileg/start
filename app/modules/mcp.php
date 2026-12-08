@@ -245,7 +245,7 @@ function mcp_tools(): array
         ['name' => 'list_conversations', 'description' => 'List recent direct-message conversations (inbox) with id, account_id, platform, contact name, last message, time, and unread count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max conversations (1-50, default 20)']]]],
         ['name' => 'read_conversation', 'description' => 'Read the messages of one conversation (who said what, and when). Messages that are images, voice notes, or video include an attachments list of {type, url} - pass an image url to read_attachment to view and analyze it. Read-only. Get conversation_id and account_id from list_conversations.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string']]]],
         ['name' => 'read_attachment', 'description' => 'Fetch a message image attachment so you can analyze it. Preferred: pass conversation_id + account_id + message_id + index (all from read_conversation) so a fresh, non-expired url is fetched first (Instagram/Facebook signed urls expire). When the server can download the image it is returned inline; when Instagram/Facebook block the server from downloading it, this returns {fetched:false, url} and you should open that image url yourself to view it. For audio use transcribe_audio. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'description' => 'The attachment url from a message (used as-is if the ids are not given)'], 'conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'message_id' => ['type' => 'string', 'description' => 'The message id from read_conversation'], 'index' => ['type' => 'integer', 'description' => 'The attachment index within the message (from read_conversation)']]]],
-        ['name' => 'transcribe_audio', 'description' => 'Transcribe a voice-note / audio message attachment to text using OpenAI (needs OpenAI connected; costs ~$0.003/min, counted in AI usage). Preferred: pass conversation_id + account_id + message_id + index (from read_conversation) to refresh the url first. Returns {transcribed:true, text}. If Instagram/Facebook block the server from downloading the audio, returns {transcribed:false, url, reason} - the audio could not be reached server-side.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'description' => 'The audio attachment url (used as-is if the ids are not given)'], 'conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'message_id' => ['type' => 'string'], 'index' => ['type' => 'integer']]]],
+        ['name' => 'transcribe_audio', 'description' => 'Transcribe a voice-note / audio message attachment to text using the workspace\'s connected AI provider (OpenAI or Google Gemini; costs count in AI usage). Preferred: pass conversation_id + account_id + message_id + index (from read_conversation) to refresh the url first. Returns {transcribed:true, text}. If Instagram/Facebook block the server from downloading the audio, returns {transcribed:false, url, reason} - the audio could not be reached server-side.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'description' => 'The audio attachment url (used as-is if the ids are not given)'], 'conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'message_id' => ['type' => 'string'], 'index' => ['type' => 'integer']]]],
         ['name' => 'reply_message', 'description' => 'Send a reply in a DM conversation to a customer. This posts publicly to the customer with no approval step, so needs a token with publish permission. Read the conversation first.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id', 'text'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'text' => ['type' => 'string']]]],
         ['name' => 'list_comments', 'description' => 'List recent public comments on posts that need a reply (not the page\'s own), with comment_id, post_id, account_id, platform, commenter, and text. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max comments (1-50, default 20)']]]],
         ['name' => 'reply_comment', 'description' => 'Post a public reply to a comment. This is visible to everyone, so needs a token with publish permission. Get post_id, account_id, comment_id from list_comments.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id', 'account_id', 'text'], 'properties' => ['post_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'comment_id' => ['type' => 'string', 'description' => 'The comment to reply to (optional; omit to comment on the post)'], 'text' => ['type' => 'string']]]],
@@ -623,8 +623,10 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $text(['fetched' => true, 'kind' => (strpos($mime, 'audio/') === 0 ? 'audio' : (strpos($mime, 'video/') === 0 ? 'video' : 'file')), 'mime' => $mime, 'size' => strlen($raw), 'url' => $u, 'note' => 'Not an image. For audio use transcribe_audio. Video is not transcribed.']);
         case 'transcribe_audio':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Transcribing audio needs a token with "write" permission (it incurs AI cost).');
-            if (!function_exists('connector') || !function_exists('ai_base')) return $err('AI layer not available.');
-            $oa = connector('openai'); if (!$oa || !empty($oa['settings']['disabled']) || empty($oa['credentials']['api_key'])) return $err('Connect OpenAI first to transcribe audio (from the Integrations page).');
+            if (!function_exists('ai_connection') || !function_exists('ai_base')) return $err('AI layer not available.');
+            $conn = ai_connection(); if (!$conn) return $err('No AI provider is connected. Connect OpenAI or Google Gemini from the Integrations page to transcribe audio.');
+            $prov = (string)($conn['provider'] ?? ''); $akey = (string)($conn['credentials']['api_key'] ?? '');
+            if (!in_array($prov, ['openai', 'gemini'], true)) return $err('Audio transcription needs OpenAI or Google Gemini. This workspace uses ' . (function_exists('ai_provider_name') ? ai_provider_name($prov) : $prov) . ', which has no audio transcription. Connect OpenAI or Gemini to use this.');
             $wid = (int)ws('id');
             if (function_exists('ai_budget') && function_exists('ai_month_spend') && ai_budget($wid) > 0 && ai_month_spend($wid) >= ai_budget($wid)) return $err('This workspace reached its monthly AI spending limit. The owner can raise it on the Integrations page.');
             $u = trim((string)($args['url'] ?? ''));
@@ -647,18 +649,33 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             }
             if ($raw === false || $code >= 400 || $raw === '') return $text(['transcribed' => false, 'url' => $u, 'reason' => 'http ' . ($code ?: 'network'), 'note' => 'The server could not download this audio. Transcription needs the server to download the file.']);
             if (strlen($raw) > 24 * 1048576) return $err('Audio is larger than 24MB; cannot transcribe.');
-            $amime = strtok($ctype, ';') ?: 'audio/mpeg'; $ext = (explode('/', $amime)[1] ?? 'mp3'); if (strpos($ext, 'mp4') !== false) $ext = 'm4a';
-            $tmp = tempnam(sys_get_temp_dir(), 'mcpaud'); file_put_contents($tmp, $raw);
-            $ch = curl_init(ai_base('openai') . '/audio/transcriptions');
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 180,
-                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $oa['credentials']['api_key']],
-                CURLOPT_POSTFIELDS => ['model' => 'gpt-4o-mini-transcribe', 'file' => new CURLFile($tmp, $amime, 'voice.' . $ext)]]);
-            $tr = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); @unlink($tmp);
-            $td = json_decode((string)$tr, true) ?: [];
-            if ($st >= 400 || empty($td['text'])) return $err('Transcription failed: ' . (string)($td['error']['message'] ?? ('HTTP ' . $st)));
+            $amime = strtok($ctype, ';') ?: 'audio/mpeg'; if (strpos($amime, 'audio/') !== 0 && strpos($amime, 'video/') !== 0) $amime = 'audio/mpeg';
+            $prompt = 'Transcribe this audio message verbatim. Keep the original language. Output only the transcript text, nothing else.';
+            $txtOut = ''; $usedModel = '';
+            try {
+                if ($prov === 'openai') {
+                    $usedModel = 'gpt-4o-mini-transcribe'; $ext = (explode('/', $amime)[1] ?? 'mp3'); if (strpos($ext, 'mp4') !== false) $ext = 'm4a';
+                    $tmp = tempnam(sys_get_temp_dir(), 'mcpaud'); file_put_contents($tmp, $raw);
+                    $ch = curl_init(ai_base('openai') . '/audio/transcriptions');
+                    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 180,
+                        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $akey],
+                        CURLOPT_POSTFIELDS => ['model' => $usedModel, 'file' => new CURLFile($tmp, $amime, 'voice.' . $ext)]]);
+                    $tr = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); @unlink($tmp);
+                    $td = json_decode((string)$tr, true) ?: [];
+                    if ($st >= 400 || empty($td['text'])) return $err('Transcription failed: ' . (string)($td['error']['message'] ?? ('HTTP ' . $st)));
+                    $txtOut = trim((string)$td['text']);
+                } else { // gemini: native generateContent مع صوت inline
+                    $usedModel = (string)($conn['settings']['model'] ?? '') ?: 'gemini-2.5-flash';
+                    $body = ['contents' => [['parts' => [['inline_data' => ['mime_type' => $amime, 'data' => base64_encode($raw)]], ['text' => $prompt]]]]];
+                    $d = ai_req('gemini', 'POST', '/models/' . rawurlencode($usedModel) . ':generateContent', $akey, $body, 180);
+                    foreach ((array)($d['candidates'][0]['content']['parts'] ?? []) as $p) { if (isset($p['text'])) $txtOut .= $p['text']; }
+                    $txtOut = trim($txtOut);
+                    if ($txtOut === '') return $err('Transcription returned empty from Gemini.');
+                }
+            } catch (Throwable $ex) { return $err('Transcription failed: ' . $ex->getMessage()); }
             $mins = max(1, (int)ceil(strlen($raw) / (1024 * 24)));
-            try { db()->prepare("INSERT INTO ai_usage (workspace_id, user_id, task, provider, model, cost) VALUES (?, ?, 'transcribe', 'openai', 'gpt-4o-mini-transcribe', ?)")->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, $mins * 0.003]); } catch (Throwable $ex) { }
-            return $text(['transcribed' => true, 'text' => trim((string)$td['text'])]);
+            try { db()->prepare("INSERT INTO ai_usage (workspace_id, user_id, task, provider, model, cost) VALUES (?, ?, 'transcribe', ?, ?, ?)")->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, $prov, $usedModel, $mins * 0.003]); } catch (Throwable $ex) { }
+            return $text(['transcribed' => true, 'text' => $txtOut]);
         case 'reply_message':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Replying to customers needs a token with "publish" permission.');
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
