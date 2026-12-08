@@ -120,7 +120,10 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
         }
         // post: نص حر
         $text = trim((string)($payload['text'] ?? '')); if ($text === '') throw new RuntimeException(t('النص فارغ.'));
-        $platforms = array_map(function ($id) { return ['accountId' => (string)$id]; }, $accs);
+        // Zernio بيطلب platform + accountId لكل حساب. نجيب نوع كل حساب (وده كمان بيتأكد إن الحساب بتاع الشركة)
+        $pmap = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $pmap[(string)$a['_id']] = (string)($a['platform'] ?? '');
+        $platforms = [];
+        foreach ($accs as $id) { $plat = $pmap[(string)$id] ?? ''; if ($plat === '') throw new RuntimeException(t('حساب غير معروف أو مش بتاع الشركة: %s', $id)); $platforms[] = ['platform' => $plat, 'accountId' => (string)$id]; }
         $p = ['content' => $text, 'platforms' => $platforms, 'timezone' => site_timezone()];
         // ميديا من المكتبة: نحوّل كل id لرابط عام يفهمه Zernio (صورة/فيديو/مستند)
         $mids = array_slice(array_values(array_filter(array_map('intval', (array)($payload['media_ids'] ?? [])))), 0, 10);
