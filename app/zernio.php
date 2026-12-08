@@ -409,22 +409,59 @@ class Zernio
      * بيرجّع ['url'=>..,'refreshed'=>bool] أو null لو فشل - fail-soft، المنادي يستخدم الرابط المخزّن.
      */
     public static $lastRefreshDebug = '';
-    public function refreshAttachment(string $conversationId, string $messageId, int $index, string $accountId = ''): ?array
+    private static $v2ConvMap = [];
+    private static function v2Base(): string { $b = (string)getenv('ZERNIO_V2_BASE'); return $b !== '' ? $b : 'https://api.zernio.com/v2'; }
+
+    /** طلب GET بسيط على v2 (دومين وid-space مختلفين عن v1) */
+    private function v2Get(string $path, array $query = []): array
     {
-        self::$lastRefreshDebug = '';
-        if ($conversationId === '' || $messageId === '') { self::$lastRefreshDebug = 'missing ids'; return null; }
-        $base = (string)getenv('ZERNIO_V2_BASE'); if ($base === '') $base = 'https://api.zernio.com/v2';
-        $url = $base . '/conversations/' . rawurlencode($conversationId) . '/messages/' . rawurlencode($messageId) . '/attachments/' . $index;
-        if ($accountId !== '') $url .= '?accountId=' . rawurlencode($accountId);
+        $url = self::v2Base() . $path; $query = array_filter($query, function ($v) { return $v !== null && $v !== ''; });
+        if ($query) $url .= '?' . http_build_query($query);
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 6,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
         $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch);
-        if ($raw === false) { self::$lastRefreshDebug = 'curl: ' . $cerr; return null; }
-        if ($status < 200 || $status >= 300) { self::$lastRefreshDebug = 'http ' . $status . ': ' . mb_substr((string)$raw, 0, 500); return null; }
-        $d = json_decode((string)$raw, true);
-        if (!is_array($d) || empty($d['url'])) { self::$lastRefreshDebug = 'no url in body: ' . mb_substr((string)$raw, 0, 500); return null; }
-        return ['url' => (string)$d['url'], 'refreshed' => (bool)($d['refreshed'] ?? false)];
+        if ($raw === false) return ['__status' => 0, '__err' => $cerr];
+        $d = json_decode((string)$raw, true); if (!is_array($d)) $d = [];
+        $d['__status'] = $status; if ($status >= 400) $d['__body'] = mb_substr((string)$raw, 0, 300);
+        return $d;
+    }
+
+    /** يحوّل رقم الثريد (platformConversationId من v1) لـ id بتاع v2 عن طريق سرد محادثات v2 ومطابقته - fail-soft */
+    public function v2ConversationId(string $platformConvId, string $accountId): ?string
+    {
+        if ($platformConvId === '') return null;
+        $ck = $accountId . '|' . $platformConvId; if (isset(self::$v2ConvMap[$ck])) return self::$v2ConvMap[$ck] ?: null;
+        $cursor = ''; $found = null;
+        for ($page = 0; $page < 3 && $found === null; $page++) {
+            $r = $this->v2Get('/conversations', array_filter(['accountId' => $accountId, 'limit' => 100, 'cursor' => $cursor]));
+            if (($r['__status'] ?? 0) < 200 || ($r['__status'] ?? 0) >= 300) { self::$lastRefreshDebug = 'v2 list http ' . ($r['__status'] ?? 0) . ': ' . ($r['__body'] ?? ($r['__err'] ?? '')); return null; }
+            $items = $r['data'] ?? ($r['conversations'] ?? []);
+            foreach ((array)$items as $c) { if (!is_array($c)) continue; if ((string)($c['platformConversationId'] ?? '') === $platformConvId && !empty($c['id'])) { $found = (string)$c['id']; break; } }
+            $cursor = (string)($r['pagination']['nextCursor'] ?? ($r['nextCursor'] ?? '')); if ($cursor === '') break;
+        }
+        self::$v2ConvMap[$ck] = $found ?: '';
+        if ($found === null) self::$lastRefreshDebug = 'v2 conversation not found for platform id';
+        return $found;
+    }
+
+    /**
+     * يجيب رابط طازة لمرفق رسالة من v2 (روابط صور IG/FB الموقّعة بتنتهي صلاحيتها).
+     * $conversationId هو رقم الثريد من v1؛ بنحوّله لـ id بتاع v2 الأول.
+     * بيرجّع ['url'=>..,'refreshed'=>bool] أو null لو فشل - fail-soft، المنادي يستخدم الرابط المخزّن.
+     */
+    public function refreshAttachment(string $conversationId, string $messageId, int $index, string $accountId = ''): ?array
+    {
+        self::$lastRefreshDebug = '';
+        if ($conversationId === '' || $messageId === '') { self::$lastRefreshDebug = 'missing ids'; return null; }
+        $v2cid = $this->v2ConversationId($conversationId, $accountId);
+        if ($v2cid === null || $v2cid === '') { if (self::$lastRefreshDebug === '') self::$lastRefreshDebug = 'could not resolve v2 conversation id'; return null; }
+        $path = '/conversations/' . rawurlencode($v2cid) . '/messages/' . rawurlencode($messageId) . '/attachments/' . $index;
+        $r = $this->v2Get($path, array_filter(['accountId' => $accountId]));
+        $status = (int)($r['__status'] ?? 0);
+        if ($status < 200 || $status >= 300) { self::$lastRefreshDebug = 'v2 attach http ' . $status . ': ' . ($r['__body'] ?? ($r['__err'] ?? '')); return null; }
+        if (empty($r['url'])) { self::$lastRefreshDebug = 'v2 attach: no url in body'; return null; }
+        return ['url' => (string)$r['url'], 'refreshed' => (bool)($r['refreshed'] ?? false)];
     }
 
     public function sendMessage(string $conversationId, string $accountId, string $text, ?string $attachmentUrl = null, ?string $attachmentType = null): array
