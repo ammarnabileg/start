@@ -404,6 +404,26 @@ class Zernio
         ]);
     }
 
+    /**
+     * يجيب رابط طازة لمرفق رسالة من v2 (روابط صور IG/FB الموقّعة بتنتهي صلاحيتها).
+     * بيرجّع ['url'=>..,'refreshed'=>bool] أو null لو فشل - fail-soft، المنادي يستخدم الرابط المخزّن.
+     */
+    public function refreshAttachment(string $conversationId, string $messageId, int $index, string $accountId = ''): ?array
+    {
+        if ($conversationId === '' || $messageId === '') return null;
+        $base = (string)getenv('ZERNIO_V2_BASE'); if ($base === '') $base = 'https://api.zernio.com/v2';
+        $url = $base . '/conversations/' . rawurlencode($conversationId) . '/messages/' . rawurlencode($messageId) . '/attachments/' . $index;
+        if ($accountId !== '') $url .= '?accountId=' . rawurlencode($accountId);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
+        $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        if ($raw === false || $status < 200 || $status >= 300) return null;
+        $d = json_decode((string)$raw, true);
+        if (!is_array($d) || empty($d['url'])) return null;
+        return ['url' => (string)$d['url'], 'refreshed' => (bool)($d['refreshed'] ?? false)];
+    }
+
     public function sendMessage(string $conversationId, string $accountId, string $text, ?string $attachmentUrl = null, ?string $attachmentType = null): array
     {
         $body = ['accountId' => $accountId, 'message' => $text];
