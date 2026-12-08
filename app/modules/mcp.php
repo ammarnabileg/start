@@ -598,7 +598,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 $ch = curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
                 $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $ctype = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE); $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL); curl_close($ch);
                 if ($code >= 300 && $code < 400 && $loc !== '') {
-                    if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $err('Attachment redirected to a host that is not allowed.');
+                    if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $err('Attachment redirected to a host that is not allowed: ' . (isset($lm[1]) ? $lm[1] : substr($loc, 0, 40)));
                     $cur = $loc; continue;
                 }
                 break;
