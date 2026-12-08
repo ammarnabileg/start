@@ -408,19 +408,22 @@ class Zernio
      * يجيب رابط طازة لمرفق رسالة من v2 (روابط صور IG/FB الموقّعة بتنتهي صلاحيتها).
      * بيرجّع ['url'=>..,'refreshed'=>bool] أو null لو فشل - fail-soft، المنادي يستخدم الرابط المخزّن.
      */
+    public static $lastRefreshDebug = '';
     public function refreshAttachment(string $conversationId, string $messageId, int $index, string $accountId = ''): ?array
     {
-        if ($conversationId === '' || $messageId === '') return null;
+        self::$lastRefreshDebug = '';
+        if ($conversationId === '' || $messageId === '') { self::$lastRefreshDebug = 'missing ids'; return null; }
         $base = (string)getenv('ZERNIO_V2_BASE'); if ($base === '') $base = 'https://api.zernio.com/v2';
         $url = $base . '/conversations/' . rawurlencode($conversationId) . '/messages/' . rawurlencode($messageId) . '/attachments/' . $index;
         if ($accountId !== '') $url .= '?accountId=' . rawurlencode($accountId);
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 6,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
-        $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-        if ($raw === false || $status < 200 || $status >= 300) return null;
+        $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch);
+        if ($raw === false) { self::$lastRefreshDebug = 'curl: ' . $cerr; return null; }
+        if ($status < 200 || $status >= 300) { self::$lastRefreshDebug = 'http ' . $status . ': ' . mb_substr((string)$raw, 0, 160); return null; }
         $d = json_decode((string)$raw, true);
-        if (!is_array($d) || empty($d['url'])) return null;
+        if (!is_array($d) || empty($d['url'])) { self::$lastRefreshDebug = 'no url in body: ' . mb_substr((string)$raw, 0, 160); return null; }
         return ['url' => (string)$d['url'], 'refreshed' => (bool)($d['refreshed'] ?? false)];
     }
 

@@ -597,7 +597,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 $zf = zernio_or_null($e);
                 if ($zf && method_exists($zf, 'refreshAttachment')) { try { $fr = $zf->refreshAttachment($rcid, $rmid, (int)$args['index'], $raid); if ($fr && !empty($fr['url'])) $u = (string)$fr['url']; } catch (Throwable $ex) { /* fail-soft: نكمل بالرابط المخزّن */ } }
             }
-            if ($u === '') return $err('Provide either url, or conversation_id + message_id + index (from read_conversation).');
+            if ($u === '') return $err('Could not get a url. refresh_debug=' . (class_exists('Zernio') ? Zernio::$lastRefreshDebug : 'n/a'));
             if (!preg_match('~^https://([a-z0-9.-]+)/~i', $u, $hm)) return $err('Only https attachment urls are allowed.');
             $allowHost = function ($h) { $h = strtolower($h); foreach (['fbcdn.net', 'cdninstagram.com', 'fbsbx.com', 'whatsapp.net', 'akamaihd.net'] as $suf) { if ($h === $suf || substr($h, -strlen($suf) - 1) === '.' . $suf) return true; } return false; };
             if (!$allowHost($hm[1])) return $err('That host is not an allowed social-media CDN. Only message attachment urls from this inbox can be read.');
