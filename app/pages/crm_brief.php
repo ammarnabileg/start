@@ -16,7 +16,7 @@ $fname = preg_split('/\s+/u', $fname)[0] ?? '';
 
 render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $sum, $cur, $leadUrl, $stageLabel, $fname, $scopeAll) {
     $card = function ($icon, $title, $color, $rows, $empty) {
-        $h = '<section class="card p-4"><div class="flex items-center gap-2 mb-3"><span class="w-9 h-9 rounded-xl grid place-items-center text-lg" style="background:' . $color . '22">' . $icon . '</span>'
+        $h = '<section class="card p-4"><div class="flex items-center gap-2 mb-3">'
             . '<b class="text-ink-900">' . e($title) . '</b><span class="badge ms-auto">' . count($rows) . '</span></div>';
         if (!$rows) return $h . '<div class="text-sm text-ink-400 py-2">' . e($empty) . '</div></section>';
         return $h . '<div class="divide-y divide-ink-100">' . implode('', $rows) . '</div></section>';
@@ -37,7 +37,6 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
   <?php if ($sum !== ''): ?>
   <div class="card p-4 mb-4" style="background:linear-gradient(120deg,#eff6ff,#ecfeff);border-color:#dbeafe">
     <div class="flex items-start gap-3">
-      <span class="text-2xl leading-none">🧠</span>
       <div><div class="text-xs font-bold text-brand-700 mb-1"><?= e(t('اليوم باختصار')) ?></div>
         <div class="text-[15px] text-ink-800 leading-relaxed" dir="auto"><?= e($sum) ?></div></div>
     </div>
@@ -72,7 +71,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
     // قيم شاذة
     $rows = [];
     foreach ($B['anomaly'] as $l) $rows[] = '<a href="' . e($leadUrl($l['id'])) . '" class="py-2.5 flex items-center gap-3 hover:bg-ink-50 -mx-1 px-1 rounded-lg">'
-        . '<span class="text-sm">' . ($l['kind'] === 'high' ? '🔺' : '🔻') . '</span>'
+        . '<span class="w-2 h-2 rounded-full shrink-0 ' . ($l['kind'] === 'high' ? 'bg-emerald-500' : 'bg-amber-500') . '"></span>'
         . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($l['name']) . '</b><span class="text-xs text-ink-500">' . e($stageLabel($l['stage'])) . '</span></div>'
         . '<span class="text-xs font-semibold ' . ($l['kind'] === 'high' ? 'text-emerald-600' : 'text-amber-600') . ' shrink-0" dir="ltr">' . e($cur($l['deal_value'])) . '</span></a>';
     $avgTxt = $B['avg'] > 0 ? t('المتوسط ≈ %s', $cur($B['avg'])) : '';
