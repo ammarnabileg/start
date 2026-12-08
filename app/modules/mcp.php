@@ -241,6 +241,18 @@ function mcp_tools(): array
             'note' => ['type' => 'string'], 'lead_id' => ['type' => 'integer', 'description' => 'Optional lead to link this tender to'],
         ]]],
         ['name' => 'backfill_tender_regions', 'description' => 'Maintenance: derive and fill the Saudi region for every tender that is missing one (older rows whose region was never computed). Runs a full rescan now and returns how many were filled. Needs a write token. Run this once if list_tenders shows empty regions.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        // Messages & comments
+        ['name' => 'list_conversations', 'description' => 'List recent direct-message conversations (inbox) with id, account_id, platform, contact name, last message, time, and unread count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max conversations (1-50, default 20)']]]],
+        ['name' => 'read_conversation', 'description' => 'Read the messages of one conversation (who said what, and when). Read-only. Get conversation_id and account_id from list_conversations.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string']]]],
+        ['name' => 'reply_message', 'description' => 'Send a reply in a DM conversation to a customer. This posts publicly to the customer with no approval step, so needs a token with publish permission. Read the conversation first.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id', 'text'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'text' => ['type' => 'string']]]],
+        ['name' => 'list_comments', 'description' => 'List recent public comments on posts that need a reply (not the page\'s own), with comment_id, post_id, account_id, platform, commenter, and text. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max comments (1-50, default 20)']]]],
+        ['name' => 'reply_comment', 'description' => 'Post a public reply to a comment. This is visible to everyone, so needs a token with publish permission. Get post_id, account_id, comment_id from list_comments.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id', 'account_id', 'text'], 'properties' => ['post_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'comment_id' => ['type' => 'string', 'description' => 'The comment to reply to (optional; omit to comment on the post)'], 'text' => ['type' => 'string']]]],
+        // Knowledge base
+        ['name' => 'get_knowledge', 'description' => 'Get the full compiled company knowledge base the AI uses (services, audience, brand voice, facts). Richer than get_company_brief. Optional query focuses it. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'description' => 'Optional topic to focus the knowledge on']]]],
+        ['name' => 'update_company_info', 'description' => 'Update core company knowledge fields the AI uses for every post: about (what the company does), tagline, industry, audience. Only the fields you pass are changed. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'about' => ['type' => 'string', 'description' => 'What the company does'], 'tagline' => ['type' => 'string'], 'industry' => ['type' => 'string'], 'audience' => ['type' => 'string', 'description' => 'Who the company sells to'],
+        ]]],
+        ['name' => 'add_knowledge_note', 'description' => 'Add a free-text note or fact to the knowledge base (e.g. a new service, a policy, a key message). The AI will use it in future content and replies. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['text'], 'properties' => ['title' => ['type' => 'string'], 'text' => ['type' => 'string', 'description' => 'The note content']]]],
     ];
 }
 
@@ -553,6 +565,70 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $filled = 0; $scanned = 0; $reset = true;
             for ($i = 0; $i < 200; $i++) { $r = tnd_region_refill(2000, $reset); $reset = false; $filled += (int)$r['filled']; $scanned += (int)$r['scanned']; if (!empty($r['done'])) break; }
             return $text('Scanned ' . $scanned . ' tenders, filled region for ' . $filled . '.');
+
+        // ===== الرسائل والتعليقات =====
+        case 'list_conversations':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $n = max(1, min(50, (int)($args['limit'] ?? 20)));
+            try { $cs = $z->conversations(array_filter(['limit' => $n, 'profileId' => zernio_profile(), 'status' => 'active'])); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            $list = $cs['conversations'] ?? ($cs['data'] ?? (is_array($cs) ? $cs : []));
+            $out = []; foreach ((array)$list as $c) { if (!is_array($c)) continue; $out[] = ['id' => (string)($c['id'] ?? ''), 'account_id' => (string)($c['accountId'] ?? ''), 'platform' => (string)($c['platform'] ?? ''), 'contact' => (string)($c['participantName'] ?? ($c['participantUsername'] ?? '')), 'last' => mb_substr((string)($c['lastMessage'] ?? ''), 0, 200), 'at' => (string)($c['lastMessageAt'] ?? ($c['updatedTime'] ?? '')), 'unread' => (int)($c['unreadCount'] ?? 0)]; if (count($out) >= $n) break; }
+            return $text($out);
+        case 'read_conversation':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $cid = (string)($args['conversation_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); if ($cid === '' || $aid === '') return $err('conversation_id and account_id are required (from list_conversations).');
+            try { $m = $z->messages($cid, $aid); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            $out = []; foreach ((array)($m['messages'] ?? []) as $x) { if (!is_array($x)) continue; $fr = $x['from'] ?? null; $who = is_array($fr) ? (!empty($fr['isOwner']) ? 'us' : (string)($fr['name'] ?? 'them')) : (string)($fr ?? ''); $out[] = ['from' => $who, 'text' => mb_substr((string)($x['message'] ?? ($x['text'] ?? '')), 0, 500), 'at' => (string)($x['createdTime'] ?? '')]; }
+            return $text(array_slice($out, -40));
+        case 'reply_message':
+            if (!mcp_scope_allows($scopes, 'publish')) return $err('Replying to customers needs a token with "publish" permission.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $cid = (string)($args['conversation_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); $txt = trim((string)($args['text'] ?? ''));
+            if ($cid === '' || $aid === '' || $txt === '') return $err('conversation_id, account_id, and text are required.');
+            try { $z->sendMessage($cid, $aid, $txt); if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'c:' . $cid); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Reply sent.');
+        case 'list_comments':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $n = max(1, min(50, (int)($args['limit'] ?? 20)));
+            try { $r = $z->commentedPosts(['limit' => 8, 'profileId' => zernio_profile()]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            $out = [];
+            foreach ((array)($r['data'] ?? []) as $p) {
+                $pid = (string)($p['id'] ?? ''); $acc = (string)($p['accountId'] ?? ''); if ($pid === '') continue;
+                try { $cmts = $z->comments($pid, $acc)['comments'] ?? []; } catch (Throwable $e2) { $cmts = []; }
+                $walk = function ($list) use (&$walk, &$out, $pid, $acc, $p) { foreach ((array)$list as $c) { if (!is_array($c)) continue; $fr = $c['from'] ?? null; if (empty($c['from']['isOwner']) && trim((string)($c['message'] ?? '')) !== '') $out[] = ['comment_id' => (string)($c['id'] ?? ''), 'post_id' => $pid, 'account_id' => $acc, 'platform' => (string)($p['platform'] ?? ''), 'from' => is_array($fr) ? (string)($fr['name'] ?? '') : (string)($fr ?? ''), 'text' => mb_substr((string)($c['message'] ?? ''), 0, 300)]; $walk($c['replies'] ?? []); } };
+                $walk($cmts);
+                if (count($out) >= $n) break;
+            }
+            return $text(array_slice($out, 0, $n));
+        case 'reply_comment':
+            if (!mcp_scope_allows($scopes, 'publish')) return $err('Replying to comments needs a token with "publish" permission.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $pid = (string)($args['post_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); $txt = trim((string)($args['text'] ?? '')); $cmid = (string)($args['comment_id'] ?? '');
+            if ($pid === '' || $aid === '' || $txt === '') return $err('post_id, account_id, and text are required (from list_comments).');
+            try { $z->replyComment($pid, $aid, $txt, $cmid !== '' ? $cmid : null); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Comment reply posted.');
+
+        // ===== قاعدة المعرفة =====
+        case 'get_knowledge':
+            if (!function_exists('kb_compile')) return $err('Knowledge base not available.');
+            $k = trim((string)($args['query'] ?? ''));
+            try { $b = kb_compile((int)ws('id'), $k); } catch (Throwable $ex) { $b = ''; }
+            return $text($b !== '' ? $b : 'Knowledge base is empty. Fill it in from the panel first.');
+        case 'update_company_info':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Updating the knowledge base needs a token with "write" permission.');
+            if (!function_exists('kb_get') || !function_exists('kb_save')) return $err('Knowledge base not available.');
+            $wid = (int)ws('id'); $kb = kb_get($wid); $changed = [];
+            $map = ['about' => ['company', 'about'], 'tagline' => ['company', 'tagline'], 'industry' => ['company', 'industry'], 'audience' => ['audience', 'who']];
+            foreach ($map as $arg => [$sec, $fld]) { if (isset($args[$arg]) && trim((string)$args[$arg]) !== '') { $d = (array)($kb[$sec] ?? []); $d[$fld] = mb_substr(trim((string)$args[$arg]), 0, 4000); kb_save($wid, $sec, $d); $kb[$sec] = $d; $changed[] = $arg; } }
+            if (!$changed) return $err('Provide at least one of: about, tagline, industry, audience.');
+            return $text('Updated: ' . implode(', ', $changed) . '.');
+        case 'add_knowledge_note':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Adding knowledge needs a token with "write" permission.');
+            if (!function_exists('kb_file_store')) return $err('Knowledge base not available.');
+            $title = mb_substr(trim((string)($args['title'] ?? 'Note')), 0, 120) ?: 'Note'; $body = trim((string)($args['text'] ?? ''));
+            if ($body === '') return $err('text is required.');
+            try { kb_file_store((int)ws('id'), $title, 'text/plain', strlen($body), 'note', mb_substr($body, 0, 40000)); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Knowledge note "' . $title . '" added.');
     }
     return $err('Unknown tool: ' . $name);
 }
