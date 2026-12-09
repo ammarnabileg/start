@@ -43,3 +43,9 @@
 .cx-aa span{display:flex;flex-direction:column;gap:.15rem}
 .cx-aa b{font-size:.78rem}
 .cx-aa small{color:#64748b;font-size:.68rem;line-height:1.5}
+
+/* أفضل وقت تفاعلًا (تبويب السوشيال) */
+.cs-bt{align-items:flex-start;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;color:#1e40af;display:flex;font-size:.74rem;gap:.4rem;margin:.1rem 0 .55rem;padding:.45rem .6rem}
+.cs-bt b{color:#1e3a8a}
+.cs-bt em{background:#fff;border-radius:6px;color:#1d4ed8;font-style:normal;font-weight:700;padding:0 .3rem}
+.cs-btgap{color:#475569;display:block;margin-top:.2rem}

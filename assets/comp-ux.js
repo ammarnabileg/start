@@ -134,6 +134,10 @@
     if (!r.posts.length) return h + (r.accounts.length ? '<p class="text-sm text-ink-400 mt-3">' + esc(T.sNoPosts) + '</p>' : '');
     // أفضل 10
     if (r.top.length) h += '<section class="cs-sec"><h4>' + esc(T.sTop) + '</h4>' + r.top.map(function (x, i) { return postRow(x, i + 1); }).join('') + '</section>';
+    // أحسن كونتنت: نمط أعلى ثلث تفاعلًا مقابل أدنى ثلث
+    if (r.contentWin) { var cwT = r.contentWin.top, cwL = r.contentWin.low;
+      var cwCol = function (lbl, cls, p) { return '<div class="' + cls + '"><b>' + esc(lbl) + ' <i dir="ltr">' + (p.er) + '%</i></b><span>' + esc(T.sCwType) + ': ' + esc(p.type ? tyName(p.type) : '-') + ' <em>' + p.typePct + '%</em></span><span>' + esc(T.sCwTags) + ': <em dir="ltr">' + p.tags + '</em></span><span>' + esc(T.sCwCap) + ': <em dir="ltr">' + p.cap + '</em></span></div>'; };
+      h += '<section class="cs-sec cmp-ins"><h4>' + esc(T.sCwT) + '</h4><p class="cs-sub">' + esc(T.sCwH) + '</p><div class="cmp-ins-g">' + cwCol(T.sCwTop, 'win', cwT) + cwCol(T.sCwLow, 'weak', cwL) + '</div></section>'; }
     // 13-15: التعامل مع العملاء من التعليقات
     var cm = r.cmt || {}, dur = function (m) { return m == null ? '-' : m < 60 ? f(T.sMin, m) : m < 1440 ? f(Math.round(m / 60) >= 3 && Math.round(m / 60) <= 10 ? T.sHrs : T.sHr, Math.round(m / 60)) : f(T.sDay, Math.round(m / 1440)); };
     var cItem = function (x, extra) { return '<div class="cs-cm">' + plBadge(x.pl) + '<div class="min-w-0 flex-1"><div class="cs-pm"><b dir="auto">' + esc(x.who || '-') + '</b>' + (extra || '') + '<span class="ms-auto">' + esc(x.at) + '</span></div><p dir="auto">' + esc(x.text) + '</p>' + (x.replied ? '<small class="cs-rep">' + esc(T.sReplied) + '</small>' : '<small class="cs-norep">' + esc(T.sNoRep) + '</small>') + '</div></div>'; };
@@ -150,7 +154,16 @@
     // أوقات النشر
     var mx = 0; r.heat.forEach(function (d) { d.forEach(function (v) { if (v > mx) mx = v; }); });
     if (mx) { var best = [], days = T.sDays.split(','); r.heat.forEach(function (d, di) { d.forEach(function (v, hh) { if (v) best.push([v, di, hh]); }); }); best.sort(function (a, b) { return b[0] - a[0]; });
-      h += '<section class="cs-sec"><h4>' + esc(T.sHeat) + '</h4><p class="cs-sub">' + esc(T.sBest) + ': ' + best.slice(0, 3).map(function (b) { return days[b[1]] + ' ' + (b[2] % 12 || 12) + (b[2] < 12 ? T.am : T.pm); }).join('، ') + '</p><div class="cs-heat"><span></span>' + [0, 3, 6, 9, 12, 15, 18, 21].map(function (x) { return '<em style="grid-column:span 3">' + (x % 12 || 12) + (x < 12 ? T.am : T.pm) + '</em>'; }).join('') +
+      h += '<section class="cs-sec"><h4>' + esc(T.sHeat) + '</h4><p class="cs-sub">' + esc(T.sBest) + ': ' + best.slice(0, 3).map(function (b) { return days[b[1]] + ' ' + (b[2] % 12 || 12) + (b[2] < 12 ? T.am : T.pm); }).join('، ') + '</p>';
+      // الذهب: أفضل وقت تفاعلًا (مش أكتر نشر) + الفجوة بينهم
+      var bt = r.bestTimes, bands = T.sBands.split(',');
+      if (bt && bt.n >= 4 && (bt.bestDow != null || bt.bestBand != null)) {
+        var parts = [];
+        if (bt.bestDow != null) parts.push(days[bt.bestDow] + ' <em dir="ltr">' + bt.dow[bt.bestDow].er + '%</em>');
+        if (bt.bestBand != null) parts.push(bands[bt.bestBand] + ' <em dir="ltr">' + bt.band[bt.bestBand].er + '%</em>');
+        h += '<div class="cs-bt">' + ic('trend_up', 'w-4 h-4') + '<span><b>' + esc(T.sBestEng) + ':</b> ' + parts.join(' · ') + (bt.postDow != null && bt.bestDow != null && bt.postDow !== bt.bestDow ? ' <small class="cs-btgap">' + esc(f(T.sBtGap, days[bt.postDow], days[bt.bestDow])) + '</small>' : '') + '</span></div>';
+      }
+      h += '<div class="cs-heat"><span></span>' + [0, 3, 6, 9, 12, 15, 18, 21].map(function (x) { return '<em style="grid-column:span 3">' + (x % 12 || 12) + (x < 12 ? T.am : T.pm) + '</em>'; }).join('') +
         r.heat.map(function (d, di) { return '<span>' + esc(days[di]) + '</span>' + d.map(function (v, hh) { return '<i style="--o:' + (v ? (0.18 + v / mx * 0.82).toFixed(2) : 0) + '" title="' + esc(days[di] + ' ' + hh + ':00 - ' + v) + '"></i>'; }).join(''); }).join('') + '</div></section>'; }
     // هاشتاجات ومنشن
     var chips = function (o, pre) { return Object.keys(o).map(function (k) { return '<span class="cs-chip" dir="auto">' + pre + esc(k) + ' <i>' + o[k] + '</i></span>'; }).join(''); };

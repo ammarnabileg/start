@@ -298,6 +298,29 @@ function cs_report(int $cid): array
     // خريطة أوقات النشر (أيام × ساعات) بتوقيت الشركة، آخر 90 يوم
     $heat = array_fill(0, 7, array_fill(0, 24, 0));
     foreach ($all as $x) if ($x['ts'] && $x['ts'] >= strtotime('-90 days')) { $d = (new DateTime('@' . $x['ts']))->setTimezone($tz); $heat[(int)$d->format('w')][(int)$d->format('G')]++; }
+    // أوقات أفضل تفاعل (مش أكتر نشر): بنوزن بالـ ER مش بعدد المنشورات.
+    // الذهب هنا = الفرق بين «بينشر إمتى» و«تفاعله بييجي إمتى».
+    $perf = array_values(array_filter($all, function ($x) { return $x['er'] !== null && $x['ts'] >= strtotime('-90 days'); }));
+    $bandOf = function ($h) { return $h < 6 ? 0 : ($h < 12 ? 1 : ($h < 18 ? 2 : 3)); }; // ليل، صباح، ظهر، مساء
+    $dow = array_fill(0, 7, ['n' => 0, 's' => 0.0]); $band = array_fill(0, 4, ['n' => 0, 's' => 0.0]); $postDow = array_fill(0, 7, 0);
+    foreach ($all as $x) if ($x['ts'] && $x['ts'] >= strtotime('-90 days')) { $dw = (int)(new DateTime('@' . $x['ts']))->setTimezone($tz)->format('w'); $postDow[$dw]++; }
+    foreach ($perf as $x) { $dt = (new DateTime('@' . $x['ts']))->setTimezone($tz); $dw = (int)$dt->format('w'); $b = $bandOf((int)$dt->format('G'));
+        $dow[$dw]['n']++; $dow[$dw]['s'] += $x['er']; $band[$b]['n']++; $band[$b]['s'] += $x['er']; }
+    $avg = function ($a) { return array_map(function ($x) { return ['n' => $x['n'], 'er' => $x['n'] ? round($x['s'] / $x['n'], 2) : null]; }, $a); };
+    $dowA = $avg($dow); $bandA = $avg($band);
+    $bestOf = function ($arr, $min) { $bi = null; foreach ($arr as $i => $x) if ($x['n'] >= $min && $x['er'] !== null && ($bi === null || $x['er'] > $arr[$bi]['er'])) $bi = $i; return $bi; };
+    $mostPostDow = null; foreach ($postDow as $i => $v) if ($mostPostDow === null || $v > $postDow[$mostPostDow]) $mostPostDow = $v ? $i : $mostPostDow;
+    $bestTimes = ['n' => count($perf), 'dow' => $dowA, 'band' => $bandA, 'bestDow' => $bestOf($dowA, 2), 'bestBand' => $bestOf($bandA, 2), 'postDow' => $mostPostDow];
+    // أحسن كونتنت: مقارنة أعلى ثلث تفاعلًا بأدنى ثلث — إيه اللي بيعمله في الناجح (شكل، طول الكابشن، عدد الهاشتاجات)
+    $we = array_values(array_filter($all, function ($x) { return $x['er'] !== null && $x['ts'] >= strtotime('-90 days'); }));
+    usort($we, function ($a, $b) { return $b['er'] <=> $a['er']; });
+    $contentWin = null;
+    if (count($we) >= 6) {
+        $third = max(2, (int)floor(count($we) / 3));
+        $patt = function ($set) { $ty = []; $tg = 0; $cap = 0; foreach ($set as $x) { $ty[$x['type']] = ($ty[$x['type']] ?? 0) + 1; $tg += count($x['tags']); $cap += mb_strlen($x['caption']); } arsort($ty); $tk = $ty ? array_key_first($ty) : null;
+            return ['n' => count($set), 'type' => $tk, 'typePct' => $tk ? (int)round($ty[$tk] / count($set) * 100) : 0, 'tags' => count($set) ? round($tg / count($set), 1) : 0, 'cap' => count($set) ? (int)round($cap / count($set)) : 0, 'er' => count($set) ? round(array_sum(array_column($set, 'er')) / count($set), 2) : 0]; };
+        $contentWin = ['top' => $patt(array_slice($we, 0, $third)), 'low' => $patt(array_slice($we, -$third))];
+    }
     // نوع المحتوى، الهاشتاجات، المنشن (آخر 90 يوم)
     $mix = []; $tags = []; $ments = [];
     foreach ($all as $x) { if ($x['ts'] && $x['ts'] < strtotime('-90 days')) continue; $mix[$x['type']] = ($mix[$x['type']] ?? 0) + 1;
@@ -311,7 +334,7 @@ function cs_report(int $cid): array
     $music = []; foreach ($posts as $x) if (!empty($x['music']) && $x['posted_at'] && strtotime($x['posted_at']) >= strtotime('-90 days')) $music[$x['music']] = ($music[$x['music']] ?? 0) + 1; arsort($music);
     // 13-15: التعليقات
     $cmt = cs_comment_stats(array_column($acc, 'id'), array_column($acc, 'platform', 'id'));
-    return ['accounts' => $P, 'fast' => $fast, 'total' => $tot, 'top' => $top, 'heat' => $heat, 'mix' => $mix, 'tags' => array_slice($tags, 0, 25, true), 'ments' => array_slice($ments, 0, 20, true),
+    return ['accounts' => $P, 'fast' => $fast, 'total' => $tot, 'top' => $top, 'heat' => $heat, 'bestTimes' => $bestTimes, 'contentWin' => $contentWin, 'mix' => $mix, 'tags' => array_slice($tags, 0, 25, true), 'ments' => array_slice($ments, 0, 20, true),
         'posts' => array_slice($all, 0, 150), 'n90' => array_sum($mix), 'on' => cs_on(),
         'paid' => ['n' => count($paid), 'list' => array_slice($paid, 0, 10), 'partners' => array_slice($partners, 0, 10, true)], 'music' => array_slice($music, 0, 10, true), 'cmt' => $cmt];
 }
