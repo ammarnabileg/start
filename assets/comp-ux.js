@@ -279,6 +279,7 @@
         '<span>' + esc(T.wMobile2) + ' ' + yn(sv.viewport) + '</span><span>Canonical ' + yn(sv.canonical) + '</span><span>Open Graph ' + yn(sv.og) + '</span><span>Twitter ' + yn(sv.tw) + '</span><span>hreflang ' + yn(sv.hreflang) + (sv.hreflang ? ' <small dir="ltr">' + (sv.hreflangs || []).slice(0, 6).join(' ') + '</small>' : '') + '</span>' + (sv.noindex ? '<span class="cw-n">noindex!</span>' : '') + (sv.amp ? '<span>AMP ✓</span>' : '') + '</div>' +
         (sv.schema && sv.schema.length ? '<p class="cs-sub mt-2">' + esc(T.wSchema) + '</p><div class="cs-chips">' + sv.schema.map(function (x) { return '<span class="cs-chip" dir="ltr">' + esc(x) + '</span>'; }).join('') + '</div>' : '') + '</section>'; }
     h += advSeo(r.seoCrawl || {});
+    h += advOffers(r.seoCrawl || {});
     if (r.newPages.length) h += '<section class="cs-sec"><h4>' + esc(T.wNewP) + ' <small>' + r.newPages.length + '</small></h4><p class="cs-sub">' + esc(T.wNewPH) + '</p>' + r.newPages.map(function (p) { return '<a class="cw-pg" href="' + esc(p.url) + '" target="_blank" rel="noopener"><span dir="ltr">' + esc(p.path || p.url) + '</span><small>' + esc(p.at) + '</small></a>'; }).join('') + '</section>';
     else if (r.pagesN) h += '<section class="cs-sec"><h4>' + esc(T.wNewP) + '</h4><p class="text-xs text-ink-400">' + esc(T.wNewPNone) + '</p></section>';
     if (dm) h += '<section class="cs-sec"><h4>' + esc(T.wDom) + '</h4><div class="cw-facts"><span dir="ltr"><b>' + esc(dm.domain) + '</b></span><span>' + esc(T.wCreated) + ': <b>' + esc(dm.created) + '</b></span>' + (dm.expires ? '<span>' + esc(T.wExp) + ': <b>' + esc(dm.expires) + '</b></span>' : '') + (dm.registrar ? '<span>' + esc(T.wReg) + ': <b>' + esc(dm.registrar) + '</b></span>' : '') + '</div></section>';
@@ -320,6 +321,17 @@
     // robots.txt
     var rb = sc.robots;
     if (rb && rb.ok) h += '<p class="cs-sub mt-2 font-semibold">robots.txt</p>' + (rb.has ? '<div class="cw-facts"><span>Disallow: <b dir="ltr">' + (rb.disallow || 0) + '</b></span><span>Sitemaps: <b dir="ltr">' + ((rb.sitemaps || []).length) + '</b></span>' + (rb.delay ? '<span>Crawl-delay: <b dir="ltr">' + rb.delay + '</b></span>' : '') + (rb.blocksAll ? '<span class="cw-n">' + esc(T.wRobotsBlock) + '</span>' : '') + '</div>' : '<p class="text-xs text-amber-600">' + esc(T.wNoRobots) + '</p>');
+    return h + '</section>';
+  }
+  // العروض والخصومات والأسعار المرصودة عبر الموقع كله (من الزحف)
+  function advOffers(sc) {
+    var o = (sc.agg || {}).offers; if (!o || (!(o.disc || []).length && !(o.snips || []).length && !o.priceN)) return '';
+    var h = '<section class="cs-sec"><h4>' + esc(T.wOffT) + '</h4><p class="cs-sub">' + esc(T.wOffH) + '</p>';
+    if (o.maxDisc) h += '<div class="off-max">' + ic('tag', 'w-4 h-4') + '<b>' + esc(f(T.wOffMax, o.maxDisc)) + '</b></div>';
+    if ((o.disc || []).length) h += '<div class="cs-chips mb-2">' + o.disc.map(function (p) { return '<span class="cs-chip off-d" dir="ltr">' + p + '% ' + esc(T.wOffOff) + '</span>'; }).join('') + '</div>';
+    if (o.priceN) h += '<div class="cw-facts"><span>' + esc(T.wOffPrices) + ': <b dir="ltr">' + o.priceN + '</b></span>' + (o.priceMin != null && o.priceMax != null ? '<span>' + esc(T.wOffRange) + ': <b dir="ltr">' + kfmt(o.priceMin) + ' – ' + kfmt(o.priceMax) + '</b></span>' : '') + '</div>';
+    if ((o.snips || []).length) h += '<p class="cs-sub mt-2 font-semibold">' + esc(T.wOffSnips) + '</p>' + o.snips.map(function (s) { return '<a class="off-s" href="' + esc(s.url || '#') + '" target="_blank" rel="noopener"><span dir="auto">' + esc(s.t) + '</span>' + ic('external', 'w-3 h-3') + '</a>'; }).join('');
+    if ((o.prices || []).length) h += '<p class="cs-sub mt-2">' + esc(T.wOffAll) + '</p><div class="cs-chips">' + o.prices.slice(0, 24).map(function (p) { return '<span class="cs-chip" dir="auto">' + esc(p) + '</span>'; }).join('') + '</div>';
     return h + '</section>';
   }
   var seoCrawling = false, seoCrawlMsg = '';

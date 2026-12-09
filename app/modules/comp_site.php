@@ -316,7 +316,25 @@ function cw_page_audit(string $html, string $text, string $url, int $http = 200)
     if ($bytes > 2000000) $add('warn', t('حجم الصفحة كبير (%s ك.ب)', (int)round($bytes / 1024)), 3);
     $score = max(0, min(100, $score));
     return array_merge($seo, ['http' => $http, 'https' => $isHttps, 'bytes' => $bytes, 'mixed' => $mixed, 'charset' => $charset,
-        'pag' => $pag, 'crumb' => $crumb, 'lazy' => (int)$lazy, 'canonSelf' => $canonSelf, 'ratio' => $ratio, 'score' => $score, 'issues' => $iss]);
+        'pag' => $pag, 'crumb' => $crumb, 'lazy' => (int)$lazy, 'canonSelf' => $canonSelf, 'ratio' => $ratio, 'score' => $score, 'issues' => $iss, 'off' => cw_offers($text)]);
+}
+
+/** استخراج العروض والخصومات والأسعار من نص الصفحة (مجاني، بلا ذكاء) */
+function cw_offers(string $text): array
+{
+    // نِسَب الخصم: لازم كلمة خصم/تخفيض/off قريبة من الـ % عشان مانلقطش نسب عشوائية
+    $disc = [];
+    if (preg_match_all('~(?:خصم|تخفيض|وفّر|وفر|حسم|off|discount|save|sale)[^\d%]{0,14}(\d{1,2})\s?%~iu', $text, $m)) foreach ($m[1] as $p) { $p = (int)$p; if ($p >= 5 && $p <= 90) $disc[$p] = 1; }
+    if (preg_match_all('~(\d{1,2})\s?%[^\d]{0,10}(?:خصم|off|discount|حسم)~iu', $text, $m2)) foreach ($m2[1] as $p) { $p = (int)$p; if ($p >= 5 && $p <= 90) $disc[$p] = 1; }
+    // جُمل العروض: مقتطف قصير حوالين كلمة العرض
+    $snips = []; $seen = [];
+    foreach (['عرض خاص', 'عرض محدود', 'عرض اليوم', 'عروض', 'باقة', 'باقات', 'شحن مجاني', 'توصيل مجاني', 'بدلاً من', 'بدلا من', 'اشتر', 'هدية', 'مجانًا', 'مجانا', 'free shipping', 'buy one', 'special offer', 'limited', 'bundle', 'كان الآن', 'وفّر'] as $kw) {
+        if (preg_match('~(.{0,24}' . preg_quote($kw, '~') . '.{0,44})~u', $text, $mm)) { $s = trim(preg_replace('/\s+/u', ' ', $mm[1])); $n = mb_strtolower($s); if ($s !== '' && mb_strlen($s) >= 6 && !isset($seen[$n]) && count($snips) < 4) { $seen[$n] = 1; $snips[] = mb_substr($s, 0, 100); } }
+    }
+    // الأسعار الظاهرة
+    preg_match_all('/(?:(?:SAR|SR|EGP|AED|KWD|QAR|USD|\$|ر\.?\s?س|ريال|جنيه|ج\.?\s?م|درهم|دينار)\s?\d[\d,٬.]*|\d[\d,٬.]*\s?(?:SAR|SR|EGP|AED|KWD|QAR|USD|ر\.?\s?س|ريال|جنيه|ج\.?\s?م|درهم|دينار))/u', $text, $pm);
+    $prices = array_slice(array_values(array_unique(array_map(function ($x) { return trim(preg_replace('/\s+/u', ' ', $x)); }, $pm[0]))), 0, 8);
+    return ['disc' => array_values(array_unique(array_keys($disc))), 'snips' => $snips, 'prices' => $prices];
 }
 
 /** تحليل robots.txt */
@@ -359,6 +377,7 @@ function cw_seo_aggregate(int $cid): array
     $rows = db()->query('SELECT url, http, score, title, descr, aud FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND audited_at IS NOT NULL')->fetchAll();
     $n = count($rows); if (!$n) return ['pages' => 0];
     $scores = []; $titles = []; $descs = []; $words = []; $schemaAll = []; $worst = []; $broken = [];
+    $discAll = []; $offSnips = []; $pricesAll = []; $offPages = 0;
     $cnt = ['noTitle' => 0, 'shortTitle' => 0, 'longTitle' => 0, 'noDesc' => 0, 'noH1' => 0, 'multiH1' => 0, 'thin' => 0, 'noindex' => 0, 'broken' => 0,
         'redirect' => 0, 'noCanon' => 0, 'canonOther' => 0, 'noViewport' => 0, 'noHttps' => 0, 'mixed' => 0, 'lowAlt' => 0, 'noOg' => 0, 'noSchema' => 0, 'noCharset' => 0, 'big' => 0];
     foreach ($rows as $r) {
@@ -383,16 +402,28 @@ function cw_seo_aggregate(int $cid): array
         if (isset($a['imgAltPct']) && $a['imgAltPct'] !== null && (int)($a['imgN'] ?? 0) > 3 && (int)$a['imgAltPct'] < 50) $cnt['lowAlt']++;
         if ((int)($a['bytes'] ?? 0) > 1500000) $cnt['big']++;
         foreach ((array)($a['schema'] ?? []) as $s) $schemaAll[$s] = ($schemaAll[$s] ?? 0) + 1;
+        // العروض والخصومات والأسعار المرصودة على الصفحة
+        $off = (array)($a['off'] ?? []); $hadOff = false;
+        foreach ((array)($off['disc'] ?? []) as $p) { $discAll[(int)$p] = ($discAll[(int)$p] ?? 0) + 1; $hadOff = true; }
+        foreach ((array)($off['snips'] ?? []) as $sn) { $key = mb_strtolower(trim($sn)); if ($key !== '' && !isset($offSnips[$key]) && count($offSnips) < 25) { $offSnips[$key] = ['t' => $sn, 'url' => $r['url']]; $hadOff = true; } }
+        foreach ((array)($off['prices'] ?? []) as $pr) { $pn = comp_price_num((string)$pr); if ($pn !== null && $pn > 0) $pricesAll[$pr] = $pn; }
+        if ($hadOff) $offPages++;
     }
     $dupT = []; foreach ($titles as $t => $c2) if ($c2 > 1) $dupT[] = ['v' => mb_substr($t, 0, 120), 'n' => $c2];
     $dupD = []; foreach ($descs as $d => $c2) if ($c2 > 1) $dupD[] = ['v' => mb_substr($d, 0, 120), 'n' => $c2];
     usort($worst, function ($a, $b) { return $a['score'] <=> $b['score']; });
     usort($dupT, function ($a, $b) { return $b['n'] <=> $a['n']; }); usort($dupD, function ($a, $b) { return $b['n'] <=> $a['n']; });
     arsort($schemaAll);
+    krsort($discAll); // أعلى نسبة خصم الأول
+    $pnums = array_values($pricesAll); sort($pnums);
+    $offers = ['pages' => $offPages, 'disc' => array_slice(array_keys($discAll), 0, 12), 'maxDisc' => $discAll ? max(array_keys($discAll)) : null,
+        'snips' => array_values(array_slice($offSnips, 0, 12)), 'priceN' => count($pricesAll),
+        'priceMin' => $pnums ? $pnums[0] : null, 'priceMax' => $pnums ? end($pnums) : null,
+        'prices' => array_slice(array_keys($pricesAll), 0, 30)];
     return ['pages' => $n, 'ok' => count($scores), 'avg' => $scores ? (int)round(array_sum($scores) / count($scores)) : null,
         'avgWords' => $words ? (int)round(array_sum($words) / count($words)) : null, 'cnt' => $cnt,
         'dupTitle' => array_slice($dupT, 0, 10), 'dupDesc' => array_slice($dupD, 0, 10),
-        'worst' => array_slice($worst, 0, 12), 'broken' => array_slice($broken, 0, 25), 'schema' => array_slice($schemaAll, 0, 12, true)];
+        'worst' => array_slice($worst, 0, 12), 'broken' => array_slice($broken, 0, 25), 'schema' => array_slice($schemaAll, 0, 12, true), 'offers' => $offers];
 }
 
 /** الزحف على دفعات: يدقّق حتى $max صفحة في النداء، ويعيد التقدم */
@@ -420,7 +451,19 @@ function cw_seo_crawl(array $c, int $max = 8): array
         $up->execute([$code, mb_substr((string)$a['title'], 0, 300) ?: null, mb_substr((string)$a['desc'], 0, 390) ?: null, (int)$a['h1n'], (int)$a['words'], (int)$a['score'], !empty($a['noindex']) ? 1 : 0, mb_substr((string)$a['canonical'], 0, 390) ?: null, json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid, md5($u)]);
         $audited++; usleep(120000);
     }
+    $prevAgg = json_decode((string)($row['seo_crawl'] ?? ''), true) ?: [];
     $agg = cw_seo_aggregate($cid);
+    // عروض/خصومات جديدة عبر الموقع كله: اللي ظهرت دلوقتي وماكانتش في آخر زحف → حدث + تنبيه
+    try {
+        $wid = (int)$c['workspace_id']; $prevOff = (array)($prevAgg['offers'] ?? []); $newOff = (array)($agg['offers'] ?? []);
+        if ($prevAgg) { // مش أول زحف
+            $prevD = array_flip(array_map('intval', (array)($prevOff['disc'] ?? [])));
+            $ins = $pdo->prepare('INSERT INTO competitor_events (workspace_id, competitor_id, kind, title, detail) VALUES (?, ?, ?, ?, ?)');
+            foreach ((array)($newOff['disc'] ?? []) as $p) if (!isset($prevD[(int)$p])) $ins->execute([$wid, $cid, 'offer_new', t('خصم %s%% ظهر على موقعه', (int)$p), null]);
+            $prevSn = []; foreach ((array)($prevOff['snips'] ?? []) as $s) $prevSn[mb_strtolower(trim((string)($s['t'] ?? '')))] = 1;
+            $cntNew = 0; foreach ((array)($newOff['snips'] ?? []) as $s) { $k = mb_strtolower(trim((string)($s['t'] ?? ''))); if ($k !== '' && !isset($prevSn[$k]) && $cntNew < 5) { $ins->execute([$wid, $cid, 'offer_new', '', mb_substr((string)$s['t'], 0, 160)]); $cntNew++; } }
+        }
+    } catch (Throwable $e) {}
     $pdo->prepare('UPDATE competitor_site SET seo_crawl = ?, seo_crawl_at = NOW() WHERE competitor_id = ?')->execute([json_encode($agg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid]);
     $remaining = (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND (audited_at IS NULL OR audited_at < NOW() - INTERVAL 7 DAY)')->fetchColumn();
     return ['audited' => $audited, 'remaining' => $remaining, 'more' => ($audited > 0 && $remaining > 0), 'done' => (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND audited_at IS NOT NULL')->fetchColumn()];
