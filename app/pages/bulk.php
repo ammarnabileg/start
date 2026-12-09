@@ -450,8 +450,8 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
     if (!$z && !getenv('UI_FIXTURES')) { no_api_box(); return; }
     $cols = [
         ['post_content', t('نص المنشور.'), true],
-        ['platforms', t('المنصات، مفصولة بـ | لو أكتر من واحدة (مثلاً facebook|instagram).'), true],
-        ['accounts', t('اختياري: حسابات معينة بالاسم أو @اليوزر، مفصولة بـ | أو فاصلة، أو "الكل". لو موجود، المنشور بيروح على الحسابات دي بس.'), false],
+        ['accounts', t('الحسابات اللي المنشور يروح عليها (المنصة بتتاخد من الحساب). اختارها بسهولة من "أدوات سريعة"، أو اكتب الأسماء/@اليوزر مفصولين بـ | أو فاصلة، أو "الكل".'), true],
+        ['platforms', t('اختياري وللتوافق القديم: منصات مفصولة بـ | (facebook|instagram). مش محتاجها لو مختار حسابات.'), false],
         ['schedule_time', t('ميعاد النشر بالشكل 2026-12-01 10:00.'), true],
         ['tz', t('المنطقة الزمنية (مثلاً %s). لو فاضي بياخد منطقة الـ Profile.', cx('tz')), false],
         ['media_urls', t('روابط صور أو فيديو عامة، مفصولة بـ |.'), false],
@@ -565,15 +565,6 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                 <label class="cursor-pointer"><input type="radio" name="bk-scope" value="empty" class="peer sr-only"><span class="inline-block px-2 py-1 rounded-lg border border-ink-200 bg-white peer-checked:bg-ink-900 peer-checked:text-white peer-checked:border-ink-900"><?= e(t('الخانات الفاضية بس')) ?></span></label>
               </div>
               <div class="grid md:grid-cols-2 gap-3 p-3 pt-2">
-                <div class="rounded-xl bg-white border border-ink-200 p-3">
-                  <div class="text-xs font-semibold text-ink-700 mb-2"><?= e(t('المنصات')) ?></div>
-                  <div class="flex flex-wrap gap-1.5" id="bk-pl-pick">
-                    <?php foreach (($allPl ?: ['facebook', 'instagram', 'linkedin', 'twitter', 'tiktok']) as $pl): ?>
-                      <label class="cursor-pointer"><input type="checkbox" value="<?= e($pl) ?>" class="peer sr-only"><span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-ink-200 text-xs text-ink-600 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-700 peer-focus-visible:ring-2 ring-brand-300"><?= $plIcon($pl) ?><?= e($pl) ?></span></label>
-                    <?php endforeach; ?>
-                  </div>
-                  <button type="button" id="bk-pl-apply" class="btn-primary !py-1 text-xs mt-2"><?= e(t('طبّق')) ?></button>
-                </div>
                 <?php $allAcc = []; foreach ($profs as $pp) foreach ((array)($pp['accounts'] ?? []) as $ac) $allAcc[$ac['id']] = $ac; ?>
                 <?php if ($allAcc): ?>
                 <div class="rounded-xl bg-white border border-ink-200 p-3 md:col-span-2 md:order-first">
@@ -589,7 +580,6 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   </div>
                   <div class="flex flex-wrap items-center gap-2 mt-2">
                     <button type="button" id="bk-acc-apply" class="btn-primary !py-1 text-xs"><?= e(t('طبّق')) ?></button>
-                    <button type="button" id="bk-acc-clear" class="btn-ghost !py-1 text-xs"><?= e(t('ارجع للمنصات بس')) ?></button>
                   </div>
                 </div>
                 <?php endif; ?>
@@ -784,22 +774,12 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
       </div>
 
       <aside class="space-y-4 h-fit lg:sticky lg:top-20">
-        <?php if ($profs): ?>
-          <div class="card p-4 space-y-2">
-            <div class="text-sm font-semibold text-ink-900"><?= e(t('المنصات المربوطة')) ?></div>
-            <div class="flex flex-wrap gap-1.5">
-              <?php foreach ($allPl as $pl): ?><button type="button" class="bk-copy inline-flex items-center gap-1 font-mono text-xs rounded-lg bg-white border border-ink-200 px-2 py-1 hover:border-brand-400" data-v="<?= e($pl) ?>"><?= $plIcon($pl) ?><span><?= e($pl) ?></span></button><?php endforeach; ?>
-              <?php if (!$allPl): ?><span class="text-xs text-amber-700"><?= e(t('مفيش حسابات مربوطة')) ?></span><?php endif; ?>
-            </div>
-            <div class="text-[11px] text-ink-400"><?= e(t('دوس على أي منصة عشان تنسخها. لو أكتر من منصة افصل بـ | (مثلاً facebook|instagram).')) ?></div>
-          </div>
-        <?php endif; ?>
         <div class="card p-4 text-sm space-y-2">
           <div class="font-semibold text-ink-900"><?= e(t('هنصلح لوحدنا')) ?></div>
           <ul class="text-xs text-ink-600 space-y-1.5 list-disc ps-4">
             <li><?= e(t('أسماء الأعمدة بالعربي أو الإنجليزي')) ?></li>
             <li><?= e(t('المواعيد زي 1/12/2026 10 م أو تاريخ Excel')) ?></li>
-            <li><?= e(t('المنصات زي فيسبوك، انستجرام، FB، IG')) ?></li>
+            <li><?= e(t('المنشور بيروح على الحسابات اللي تختارها من "أدوات سريعة" - المنصة بتتاخد من الحساب نفسه')) ?></li>
             <li><?= e(t('الملفات الكبيرة بتترفع على دفعات 500 سطر')) ?></li>
             <li><?= e(t('عمود profiles بيتجاهل، والبروفايل بيتحط لوحده')) ?></li>
             <li><?= e(t('أسماء الحسابات في عمود "الحسابات" بتتحول للحسابات الصح')) ?></li>

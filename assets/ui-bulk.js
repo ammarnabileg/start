@@ -207,7 +207,7 @@
   var dupMap = {};
   function check(r) {
     var errs = {}, get = function (n) { var i = col(n); return i < 0 ? '' : String(r[i] || '').trim(); };
-    ['post_content', 'platforms'].forEach(function (n) { if (col(n) >= 0 && !get(n)) errs[n] = S.req; });
+    ['post_content'].forEach(function (n) { if (col(n) >= 0 && !get(n)) errs[n] = S.req; });
     var pls = get('platforms').toLowerCase().split('|').map(function (x) { return x.trim(); }).filter(Boolean);
     if (col('accounts') > -1) {
       var al = accList(get('accounts')), badA = al.filter(function (a) { return !ACC[a]; });
@@ -243,7 +243,8 @@
   function render() {
     if (!head.length) return;
     dupMap = {}; rows.forEach(function (r) { var k = textKey(r); if (k) dupMap[k] = (dupMap[k] || 0) + 1; });
-    var missing = ['post_content', 'platforms'].filter(function (n) { return col(n) < 0; });
+    var missing = ['post_content'].filter(function (n) { return col(n) < 0; });
+    if (col('accounts') < 0 && col('platforms') < 0) missing.push('accounts');
     var okN = 0, badN = 0, srvN = 0, dupN = 0, body = '', vis = visible(), visSet = {};
     vis.forEach(function (i) { visSet[i] = 1; });
     rows.forEach(function (r, ri) {
@@ -384,7 +385,8 @@
     rows.forEach(function (r, i) { if (sc === 'sel' && !sel[i]) return; if (sc === 'empty' && String(r[ci] || '').trim()) return; out.push(i); });
     return out;
   }
-  $('#bk-pl-apply').onclick = function () {
+  var plApplyBtn = $('#bk-pl-apply');
+  if (plApplyBtn) plApplyBtn.onclick = function () {
     var v = $$('#bk-pl-pick input:checked').map(function (x) { return x.value; }); if (!v.length) return alert(S.plpick);
     snap(); var i = ensure('platforms'), t = targets(i); if (!t) return undo.pop();
     t.forEach(function (ri) { rows[ri][i] = v.join('|'); });
@@ -396,11 +398,12 @@
     accApply.onclick = function () {
       var v = $$('#bk-acc-pick input:checked').map(function (x) { return x.value; }); if (!v.length) return alert(S.accPick);
       snap(); var ai = ensure('accounts'), t = targets(ai); if (!t) return undo.pop();
-      var pi = ensure('platforms'), pf = v.map(function (a) { return ACC[a].pf; }).filter(function (x, i, arr) { return arr.indexOf(x) === i; }).join('|');
-      t.forEach(function (ri) { rows[ri][ai] = v.join('|'); rows[ri][pi] = pf; });
+      // المنصة بتتاخد من الحساب نفسه على السيرفر، فمش بنعمل عمود platforms خالص
+      t.forEach(function (ri) { rows[ri][ai] = v.join('|'); });
       notes = notes.filter(function (n) { return n !== S.accMode; }).concat([S.accMode]); dirty = true; renderMap(); render(); flash(this, f(S.applied, t.length));
     };
-    $('#bk-acc-clear').onclick = function () {
+    var accClearBtn = $('#bk-acc-clear');
+    if (accClearBtn) accClearBtn.onclick = function () {
       var ai = col('accounts'); if (ai < 0) return; snap();
       head.splice(ai, 1); rows.forEach(function (r) { r.splice(ai, 1); });
       notes = notes.filter(function (n) { return n !== S.accMode; }).concat([S.accCleared]); dirty = true; renderMap(); render();
