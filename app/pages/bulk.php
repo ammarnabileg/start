@@ -97,12 +97,26 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'd
     $rows = array_slice((array)json_decode((string)($_POST['rows'] ?? '[]'), true), 0, 25);
     $wid = (int)ws('id'); $tz = new DateTimeZone(site_timezone());
     $byId = []; $accErr = null;
-    // إعادة محاولة لجلب الحسابات عند كثرة الطلبات، عشان 429 مؤقت مايوقفش الدفعة كلها
-    for ($att = 0; $att < 3; $att++) {
-        try { $byId = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $byId[(string)$a['_id']] = $a; $accErr = null; break; }
-        catch (ZernioException $ex) { $accErr = $ex; if (($ex->status ?? 0) === 429 && $att < 2) { sleep(1 + $att); continue; } break; }
+    // خريطة حسابات طازة واحدة طوال الرفعة كلها: 429 في نص الرفعة كان بيخلّي جلب الحسابات
+    // يرجّع نسخة قديمة/فاضية من الكاش، فحساب سليم يبان "غير موجود" في كل سطور الدفعة. بنخزّن
+    // أول قائمة سليمة في الـ session ونعيد استخدامها، ولو معرفناش نجيب قائمة سليمة بنعيد الدفعة.
+    $ack = 'bulk_accmap_' . $wid;
+    if (isset($_SESSION[$ack]) && ($_SESSION[$ack]['t'] ?? 0) > time() - 900 && !empty($_SESSION[$ack]['d'])) {
+        $byId = $_SESSION[$ack]['d'];
+    } else {
+        for ($att = 0; $att < 3; $att++) {
+            Zernio::$lastStale = false;
+            try {
+                $m = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $m[(string)$a['_id']] = $a;
+                if ($m && !Zernio::$lastStale) { $byId = $m; $_SESSION[$ack] = ['t' => time(), 'd' => $m]; $accErr = null; break; }
+                $accErr = 'stale'; if ($att < 2) { sleep(1 + $att); continue; } break; // قائمة فاضية/قديمة بسبب الضغط
+            } catch (ZernioException $ex) { $accErr = $ex; if (($ex->status ?? 0) === 429 && $att < 2) { sleep(1 + $att); continue; } break; }
+        }
     }
-    if ($accErr) { echo json_encode(['ok' => false, 'error' => $accErr->getMessage()], JSON_UNESCAPED_UNICODE); exit; }
+    if (!$byId) {
+        $msg = ($accErr instanceof ZernioException) ? $accErr->getMessage() : t('Zernio زحمة دلوقتي، بنستنى شوية ونعيد نفس الدفعة تلقائيًا.');
+        echo json_encode(['ok' => false, 'error' => $msg, 'ratelimited' => true], JSON_UNESCAPED_UNICODE); exit;
+    }
     $pid = null;
     @set_time_limit(30 + 5 * count($rows));
     $res = []; $valid = 0;

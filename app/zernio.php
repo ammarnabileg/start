@@ -43,6 +43,9 @@ class Zernio
     /** تقدر تقفل الكاش لطلب معين (مثلاً زرار "تحديث") */
     public static $noCache = false;
 
+    /** آخر طلب GET اترجّع من نسخة قديمة بسبب 429/5xx (مش بيانات طازة). بيتصفّر مع كل طلب GET مكاش. */
+    public static $lastStale = false;
+
     /** مدة الحفظ المؤقت بالثواني لكل نوع بيانات (القراءة بس) */
     private static function ttl(string $path): int
     {
@@ -97,6 +100,7 @@ class Zernio
 
     public function request(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
+        if ($method === 'GET') self::$lastStale = false;
         $ttl = $method === 'GET' ? self::ttl($path) : 0;
         $cacheFile = null;
         if ($ttl > 0 && ($dir = self::cacheDir())) {
@@ -115,7 +119,7 @@ class Zernio
             // كتر الطلبات أو مشكلة مؤقتة: نرجّع آخر نسخة محفوظة بدل الخطأ
             if ($cacheFile && in_array($ex->status, [429, 500, 502, 503, 504], true) && is_file($cacheFile)) {
                 $stale = json_decode((string)@file_get_contents($cacheFile), true);
-                if (is_array($stale)) return $stale;
+                if (is_array($stale)) { self::$lastStale = true; return $stale; }
             }
             throw $ex;
         }
