@@ -198,6 +198,9 @@ function cmp_disc_start(string $q = '', string $mode = ''): bool
     } else $r = tnd_apify_req('POST', '/v2/acts/' . rawurlencode('compass~crawler-google-places') . '/runs?memory=1024', ['searchStringsArray' => [$q], 'maxCrawledPlacesPerSearch' => 25, 'language' => 'ar', 'maxReviews' => 0, 'maxImages' => 0]);
     if (empty($r['data']['id'])) return false; save_setting('cmp_disc_run_' . (int)ws('id'), json_encode(['id' => (string)$r['data']['id'], 'at' => time(), 'q' => $q, 'mode' => $mode], JSON_UNESCAPED_UNICODE)); return true;
 }
+/** هل Apify يشتغل تلقائيًا في الخلفية؟ افتراضيًا لأ — المستخدم بيشغّله يدويًا من أزرار التحديث.
+ *  القراءة المجانية (المواقع والـ SEO) تفضل تلقائية؛ ده بيحكم بس على مصادر Apify (الإعلانات/الترتيب/السوشيال/الماب). */
+function cmp_apify_auto(?int $wid = null): bool { $wid = $wid ?: (int)ws('id'); return (string)setting('cmp_apify_auto_' . $wid, '0') === '1'; }
 function cmp_disc_pending(): bool { $r = json_decode((string)setting('cmp_disc_run_' . (int)ws('id'), ''), true); return !empty($r['id']) && (int)($r['at'] ?? 0) > time() - 1800; }
 function cmp_disc_collect(): void
 {

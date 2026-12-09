@@ -189,12 +189,21 @@
     if (r.err) h += '<p class="cs-err">' + esc(r.err) + '</p>';
     if (busy) h += '<p class="cs-pend mb-2"><span class="ai-spin"></span>' + esc(T.aBusy) + '</p>';
     var k = r.k;
-    h += '<div class="cs-kp">' + [[k.active, T.aActive, ''], [k.win, T.aWin, T.aWinH], [k.new, T.aNew, T.aNewH], [k.avgDays, T.aAvg, T.aAvgH]].map(function (x) { return '<div><small>' + esc(x[1]) + '</small><b>' + x[0] + '</b>' + (x[2] ? '<i>' + esc(x[2]) + '</i>' : '') + '</div>'; }).join('') + '</div>';
+    h += '<div class="cs-kp">' + [[k.active, T.aActive, ''], [k.win, T.aWin, T.aWinH], [k.weak, T.aWeak, T.aWeakH], [k.new, T.aNew, T.aNewH], [k.avgDays, T.aAvg, T.aAvgH]].map(function (x) { return '<div><small>' + esc(x[1]) + '</small><b>' + x[0] + '</b>' + (x[2] ? '<i>' + esc(x[2]) + '</i>' : '') + '</div>'; }).join('') + '</div>';
     if (!r.checked && !busy) return h + '<p class="text-sm text-ink-400 mt-3">' + esc(T.aNever) + '</p>';
     if (!k.active) return h + '<p class="text-sm text-ink-400 mt-3">' + esc(T.aNone) + '</p>' + stoppedHtml(r);
     if (Object.keys(r.platforms).length) h += '<section class="cs-sec"><h4>' + esc(T.aPl) + '</h4>' + bars(r.platforms, function (p) { return APN[p] || p; }, r.k.active) + '</section>';
     if (Object.keys(r.formats).length > 1 || Object.keys(r.ctas).length) h += '<section class="cs-sec"><h4>' + esc(T.aFmt) + '</h4>' + bars(r.formats, function (x) { return T['f_' + x] || x; }) + (Object.keys(r.ctas).length ? '<p class="cs-sub" style="margin-top:.8rem">' + esc(T.aCtas) + '</p><div class="cs-chips">' + Object.keys(r.ctas).map(function (x) { return '<span class="cs-chip">' + esc(x) + ' <i>' + r.ctas[x] + '</i></span>'; }).join('') + '</div>' : '') + '</section>';
+    // خلاصة: إيه اللي بيميّز الرابح عن الخاسر عنده (شكل + زر إجراء + متوسط العمر)
+    if (r.insight && (r.insight.win.n >= 2 || r.insight.weak.n >= 2)) {
+      var inW = r.insight.win, inK = r.insight.weak, vv = function (x) { return x ? esc((T['f_' + x.v] || x.v)) + ' <em>' + x.pct + '%</em>' : '<span class="text-ink-400">-</span>'; };
+      h += '<section class="cs-sec cmp-ins"><h4>' + esc(T.aInsT) + '</h4><p class="cs-sub">' + esc(T.aInsH) + '</p><div class="cmp-ins-g">' +
+        '<div class="win"><b>🏆 ' + esc(T.aInsWin) + ' <i>' + inW.n + '</i></b><span>' + esc(T.aFmt2) + ': ' + vv(inW.fmt) + '</span><span>' + esc(T.aCta2) + ': ' + vv(inW.cta) + '</span><span>' + esc(T.aAvgD2) + ': <em dir="ltr">' + inW.avgDays + '</em></span></div>' +
+        '<div class="weak"><b>📉 ' + esc(T.aInsWeak) + ' <i>' + inK.n + '</i></b><span>' + esc(T.aFmt2) + ': ' + vv(inK.fmt) + '</span><span>' + esc(T.aCta2) + ': ' + vv(inK.cta) + '</span><span>' + esc(T.aAvgD2) + ': <em dir="ltr">' + inK.avgDays + '</em></span></div>' +
+        '</div></section>';
+    }
     if (r.win.length) h += '<section class="cs-sec"><h4>' + esc(T.aWinT) + ' <small>' + r.win.length + '</small></h4><p class="cs-sub">' + esc(T.aWinD) + '</p>' + '<div class="ca-grid">' + r.win.map(adCard).join('') + '</div></section>';
+    if (r.weak.length) h += '<section class="cs-sec"><h4>' + esc(T.aWeakT) + ' <small>' + r.weak.length + '</small></h4><p class="cs-sub">' + esc(T.aWeakD) + '</p>' + '<div class="ca-grid">' + r.weak.map(adCard).join('') + '</div></section>';
     if (r.new.length) h += '<section class="cs-sec"><h4>' + esc(T.aNewT) + ' <small>' + r.new.length + '</small></h4>' + '<div class="ca-grid">' + r.new.map(adCard).join('') + '</div></section>';
     if (r.landing.length) h += '<section class="cs-sec"><h4>' + esc(T.aLand) + ' <small>' + r.landing.length + '</small></h4>' + r.landing.map(function (l) { return '<div class="ca-lp"><div class="flex items-center gap-2"><a class="link truncate flex-1" dir="ltr" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.url.replace(/^https?:\/\/(www\.)?/, '')) + '</a><span class="ca-n">' + esc(f(T.aLpN, l.n)) + '</span></div>' +
       (l.ok === null ? '<small class="text-ink-400">' + esc(T.aLpWait) + '</small>' : l.ok ? ((l.title || l.h1) ? '<b dir="auto">' + esc(l.h1 || l.title) + '</b>' : '') + (l.descr ? '<p dir="auto">' + esc(l.descr) + '</p>' : '') + (l.prices.length ? '<div class="cs-chips">' + l.prices.map(function (x) { return '<span class="cs-chip" dir="auto">' + esc(x) + '</span>'; }).join('') + '</div>' : '') : '<small class="cs-err">' + esc(T.aLpBad) + '</small>') + '</div>'; }).join('') + '</section>';
@@ -342,6 +351,7 @@
     // 44-45: التنبيهات
     var R = o.rules, row = function (k, label, extra) { return '<label class="cx-rule"><input type="checkbox" data-rk="' + k + '"' + (R[k].on ? ' checked' : '') + '><span>' + label + '</span>' + (extra || '') + '</label>'; }, num = function (k, f2, v, w) { return '<input type="number" class="input cx-rn" data-rk="' + k + '" data-rf="' + f2 + '" value="' + v + '" step="' + (w || 1) + '" min="0">'; };
     h += '<section class="cx-box"><details' + (ovOpen.rules ? ' open' : '') + ' data-rules><summary class="cx-bh"><b>' + esc(T.oRules) + '</b><small class="text-ink-400">' + esc(T.oRulesH) + '</small></summary><div class="cx-rules">' +
+      '<label class="cx-aa"><input type="checkbox" data-apifyauto' + (X.apifyAuto ? ' checked' : '') + '><span><b>' + esc(T.aaT) + '</b><small>' + esc(T.aaH) + '</small></span></label><hr>' +
       row('price_drop', esc(T.rPriceDrop), num('price_drop', 'pct', R.price_drop.pct) + '%') + row('price_up', esc(T.rPriceUp), num('price_up', 'pct', R.price_up.pct) + '%') + row('burst', esc(T.rBurst), num('burst', 'n', R.burst.n) + esc(T.rPerDay)) + row('ads_start', esc(T.rAdsStart)) + row('ad_new', esc(T.rAdNew)) +
       row('rating_drop', esc(T.rRating), num('rating_drop', 'd', R.rating_drop.d, 0.1)) + row('rev_bad', esc(T.rRevBad)) + row('code_new', esc(T.rCode)) + row('offer_new', esc(T.rOffer)) + row('tech_new', esc(T.rTech)) + row('page_new', esc(T.rPage)) + row('down', esc(T.rDown)) +
       '<hr><small class="text-ink-500 font-semibold">B2B</small>' + row('client_new', esc(T.rClient)) + row('project_new', esc(T.rProject)) + row('cert_new', esc(T.rCert)) + row('jobs_up', esc(T.rJobs)) +
@@ -401,5 +411,7 @@
     post(payload).then(function (j) { if (editId) delete fm.dataset.editId; after(j); if (j && j.focus) { var c = root.querySelector('[data-cid="' + String(j.focus).replace('c', '') + '"]'); if (c) { c.classList.add('cx-new'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } })
       .catch(function () { bt.disabled = false; fm.querySelector('.cx-wait').classList.add('hidden'); toast(T.err, 'error'); }); });
   root.addEventListener('toggle', function (e) { if (e.target.matches && e.target.matches('[data-rules]')) ovOpen.rules = e.target.open; }, true);
+  root.addEventListener('change', function (e) { var cb = e.target.closest && e.target.closest('[data-apifyauto]'); if (!cb) return; cb.disabled = true;
+    post({ action: 'apify_auto_set', on: cb.checked ? 1 : 0 }).then(function (j) { cb.disabled = false; if (!j || !j.ok) { cb.checked = !cb.checked; return toast(T.err, 'error'); } X.apifyAuto = j.on; toast(j.on ? T.aaOn : T.aaOff); }).catch(function () { cb.disabled = false; cb.checked = !cb.checked; toast(T.err, 'error'); }); });
   paint(); ovLoad();
 })();

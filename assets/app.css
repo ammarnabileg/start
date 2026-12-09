@@ -25,3 +25,21 @@
 .cw-len{border-radius:6px;font-size:.62rem;font-weight:700;margin-inline-start:.3rem;padding:0 .3rem}
 .cw-len.ok{background:#dcfce7;color:#166534}
 .cw-len.warn{background:#fef3c7;color:#92400e}
+
+/* مقارنة الإعلانات الرابحة ضد الضعيفة (تبويب الإعلانات) */
+.cmp-ins-g{display:grid;gap:.6rem;grid-template-columns:1fr 1fr}
+.cmp-ins-g>div{border-radius:12px;display:flex;flex-direction:column;gap:.3rem;padding:.6rem .7rem}
+.cmp-ins-g .win{background:#ecfdf5;border:1px solid #a7f3d0}
+.cmp-ins-g .weak{background:#fef2f2;border:1px solid #fecaca}
+.cmp-ins-g b{font-size:.82rem}
+.cmp-ins-g b i{background:#fff;border-radius:6px;font-size:.66rem;font-style:normal;margin-inline-start:.25rem;padding:.05rem .35rem}
+.cmp-ins-g span{color:#475569;font-size:.72rem}
+.cmp-ins-g span em{color:#0f172a;font-style:normal;font-weight:700}
+@media(max-width:480px){.cmp-ins-g{grid-template-columns:1fr}}
+
+/* مفتاح تشغيل Apify التلقائي (تبويب المنافسين — التنبيهات) */
+.cx-aa{align-items:flex-start;background:#f8fafc;border:1px solid var(--ink-200,#e2e8f0);border-radius:10px;cursor:pointer;display:flex;gap:.55rem;padding:.55rem .65rem}
+.cx-aa input{margin-top:.15rem;flex:none}
+.cx-aa span{display:flex;flex-direction:column;gap:.15rem}
+.cx-aa b{font-size:.78rem}
+.cx-aa small{color:#64748b;font-size:.68rem;line-height:1.5}

@@ -123,6 +123,7 @@ function cg_tick(int $max = 3): int
 {
     if (!cg_on()) return 0; $n = 0; $touched = [];
     foreach (comp_list() as $c) if (cg_pending((int)$c['id'])) { $touched[(int)$c['id']] = 1; try { if (cg_collect($c)) $n++; } catch (Throwable $e) {} }
+    if (!cmp_apify_auto()) return $n; // بدء قراءات جديدة تلقائيًا موقوف؛ المستخدم بيشغّلها يدويًا
     $k = 0;
     foreach (comp_list() as $c) {
         if ($k >= $max) break; if (isset($touched[(int)$c['id']]) || cg_pending((int)$c['id']) || !cg_links($c)) continue;

@@ -151,6 +151,7 @@ function ca_tick(int $max = 3): int
     if (!function_exists('cs_on') || !cs_on()) return 0;
     $n = 0; $touched = [];
     foreach (comp_list() as $c) if (ca_pending((int)$c['id'])) { $touched[(int)$c['id']] = 1; try { if (ca_collect($c)) $n++; } catch (Throwable $e) {} }
+    if (!cmp_apify_auto()) return $n; // بدء قراءات جديدة تلقائيًا موقوف؛ المستخدم بيشغّلها يدويًا
     $k = 0;
     foreach (comp_list() as $c) {
         if ($k >= $max) break;
@@ -187,8 +188,21 @@ function ca_report(array $c): array
     foreach ($act as $a) { $u = ca_clean_url($a['link']); if ($u === '') continue; $h = md5($u); if (!isset($lp[$h])) { $l = $land[$h] ?? null; $lp[$h] = ['url' => $u, 'n' => 0, 'title' => $l['title'] ?? null, 'h1' => $l['h1'] ?? null, 'descr' => $l['descr'] ?? null, 'prices' => $l && $l['prices'] ? explode(' · ', $l['prices']) : [], 'ok' => $l ? (int)$l['ok'] : null]; } $lp[$h]['n']++; }
     usort($lp, function ($a, $b) { return $b['n'] <=> $a['n']; });
     $started30 = count(array_filter($all, function ($a) { return strtotime(str_replace('/', '-', $a['start'])) >= strtotime('-30 days'); }));
+    // الضعيفة: إعلانات أوقفها بعد مدة قصيرة. المعلن المحترف بيقتل الإعلان الخاسر بسرعة،
+    // فالإعلان اللي اشتغل مدة قصيرة واتوقف = غالبًا ما نجحش. (الجديد اللي لسه شغّال مش ضعيف)
+    $weakMax = 10;
+    $weak = array_values(array_filter($all, function ($a) use ($weakMax) { return !$a['active'] && $a['days'] <= $weakMax; }));
+    usort($weak, function ($a, $b) { return $a['days'] <=> $b['days']; });
+    // مقارنة الناجح ضد الضعيف: إيه اللي بيعمله في الرابح ومش بيعمله في الخاسر (شكل + زر إجراء)
+    $mix = function ($set) {
+        $f = []; $ct = []; foreach ($set as $a) { $f[$a['format']] = ($f[$a['format']] ?? 0) + 1; if ($a['cta'] !== '') $ct[$a['cta']] = ($ct[$a['cta']] ?? 0) + 1; }
+        arsort($f); arsort($ct);
+        $topKey = function ($arr) { if (!$arr) return null; $n = array_sum($arr); $k = array_key_first($arr); return ['v' => $k, 'pct' => (int)round($arr[$k] / $n * 100)]; };
+        return ['n' => count($set), 'fmt' => $topKey($f), 'cta' => $topKey($ct), 'avgDays' => $set ? (int)round(array_sum(array_column($set, 'days')) / count($set)) : 0];
+    };
+    $insight = ['win' => $mix($win), 'weak' => $mix($weak)];
     return ['page' => ca_page($c), 'on' => function_exists('cs_on') && cs_on(), 'pending' => ca_pending($cid), 'err' => (string)setting('ca_err_' . $cid, ''), 'checked' => $c['ads_check'] ? fmt_date($c['ads_check'], 'd/m h:i A') : '',
-        'k' => ['active' => count($act), 'win' => count($win), 'new' => count($new), 'avgDays' => $act ? (int)round(array_sum(array_column($act, 'days')) / count($act)) : 0, 'started30' => $started30, 'stopped' => count($all) - count($act)],
-        'active' => $act, 'win' => array_slice($win, 0, 20), 'new' => $new, 'platforms' => $pl, 'formats' => $fmt, 'ctas' => array_slice($cta, 0, 8, true), 'landing' => array_slice($lp, 0, 15),
+        'k' => ['active' => count($act), 'win' => count($win), 'weak' => count($weak), 'new' => count($new), 'avgDays' => $act ? (int)round(array_sum(array_column($act, 'days')) / count($act)) : 0, 'started30' => $started30, 'stopped' => count($all) - count($act)],
+        'active' => $act, 'win' => array_slice($win, 0, 20), 'weak' => array_slice($weak, 0, 20), 'new' => $new, 'insight' => $insight, 'platforms' => $pl, 'formats' => $fmt, 'ctas' => array_slice($cta, 0, 8, true), 'landing' => array_slice($lp, 0, 15),
         'stopped' => array_slice(array_values(array_filter($all, function ($a) { return !$a['active']; })), 0, 20)];
 }

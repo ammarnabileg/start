@@ -254,6 +254,7 @@ function cs_tick(int $max = 4): int
     $touched = [];
     foreach ($all as $s) if (cs_pending((int)$s['id'])) { $touched[(int)$s['id']] = 1; try { if (cs_collect($s)) $n++; } catch (Throwable $e) {} }
     // اللي اتجمع أو لسه شغال في الدورة دي مايتبدأش تاني (كان بيتقري مرتين ويتحاسب مرتين)
+    if (!cmp_apify_auto()) return $n; // بدء قراءات جديدة تلقائيًا موقوف؛ المستخدم بيشغّلها يدويًا
     $due = array_filter($all, function ($s) use ($touched) { return !isset($touched[(int)$s['id']]) && !cs_pending((int)$s['id']) && (!$s['last_check'] || strtotime($s['last_check']) < time() - 20 * 3600); });
     foreach (array_slice($due, 0, $max) as $s) { try { cs_start($s); } catch (Throwable $e) {} }
     return $n;

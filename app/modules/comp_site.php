@@ -249,6 +249,7 @@ function cw_rank_tick(): void
 {
     $wid = (int)ws('id'); if (!cw_kw($wid)) return;
     if (cw_rank_pending($wid)) { try { cw_rank_collect($wid); } catch (Throwable $e) {} return; }
+    if (!function_exists('cmp_apify_auto') || !cmp_apify_auto($wid)) return; // بدء قراءة ترتيب جديدة تلقائيًا موقوف؛ يدوي من زر الكلمات
     $d = json_decode((string)setting('comp_rank_' . $wid, ''), true) ?: [];
     if (empty($d['at']) || strtotime((string)$d['at']) < time() - 7 * 86400) { try { cw_rank_start($wid); } catch (Throwable $e) {} }
 }
