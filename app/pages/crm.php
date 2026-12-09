@@ -30,9 +30,14 @@ if (($_GET['ajax'] ?? '') === 'company') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     if ($a === 'add') {
-        try { $r = tg_add((string)($_POST['q'] ?? '')); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+        // بيشتغل حتى لو JS وقع: الطلب العادي (مش XHR) بيضيف الشركة ويحوّل عليها بدل ما يرجّع JSON
+        $isXhr = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+        try { $r = tg_add((string)($_POST['q'] ?? '')); }
+        catch (Throwable $e) { if ($isXhr) $J(['ok' => false, 'error' => $e->getMessage()], 400); flash('error', $e->getMessage()); redirect(url('crm')); }
         log_activity('crm.target_add', (string)$_POST['q']);
-        $J(['ok' => true, 'id' => $r['id'], 'dup' => $r['dup']]);
+        if ($isXhr) $J(['ok' => true, 'id' => $r['id'], 'dup' => $r['dup']]);
+        flash($r['dup'] ? 'info' : 'success', $r['dup'] ? t('الشركة دي مضافة قبل كده.') : t('اتضافت الشركة.'));
+        redirect(url('crm', ['open' => $r['id']]));
     }
     if ($a === 'ai') {
         if (!$canManage) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
@@ -115,7 +120,9 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $s
         </div></div>
       <span class="text-xs text-ink-500 tabular-nums"><span data-mk-shown></span></span>
       <span class="ms-auto"></span>
-      <form id="tg-add" class="flex items-center gap-1.5 m-0 w-full sm:w-auto min-w-0" data-no-ajax>
+      <form id="tg-add" method="post" action="<?= e(url('crm')) ?>" class="flex items-center gap-1.5 m-0 w-full sm:w-auto min-w-0" data-no-ajax>
+        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+        <input type="hidden" name="action" value="add">
         <input name="q" class="input !mt-0 !py-2 flex-1 min-w-0 sm:!w-72 sm:flex-none text-sm" dir="auto" autocomplete="off" placeholder="<?= e(t('دومين الشركة أو اسمها')) ?>" title="<?= e(t('دومين الشركة (مثلًا company.com) أو اسمها لو مالهاش موقع')) ?>">
         <button class="btn-ghost shrink-0"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('أضف')) ?></button>
       </form>
