@@ -181,17 +181,34 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'd
     }
     // تجميع النتائج + الإنشاء الفعلي (الفحص فقط مابينشئش)
     // مباعدة 250ms بين الإنشاءات عشان مانخنقش Zernio (كان 60ms وبيضرب حد كثرة الطلبات بسرعة)
-    $res = []; $valid = 0; $rl = 0; $attempted = 0;
+    $res = []; $valid = 0; $rl = 0; $attempted = 0; $skipped = 0;
     if (!$dry) @set_time_limit(60 + 8 * count($meta));
     foreach ($meta as $k => $m) {
         $errs = $m['errs']; $row = $m['row'];
         if (!$errs && $m['sig'] !== null) foreach ($valCache[$m['sig']] as $e) $errs[] = $e;
         if (!$errs && !$dry) {
             $attempted++;
-            try { $c = $zTry(function () use ($z, $m) { usleep(250000); return $z->createPost($m['payload']); }); $row['createdPostId'] = (string)($c['post']['_id'] ?? ''); }
-            catch (ZernioException $ex) { $errs[] = $ex->getMessage(); if (($ex->status ?? 0) === 429) $rl++; }
+            // منع التكرار: نفس (المحتوى + الحسابات + الميعاد) مايتعملش مرتين. INSERT IGNORE = حجز ذرّي؛
+            // لو رجع 0 يبقى اتعمل في محاولة/تشغيل سابق (بعد 429 أو ضغط "ابدأ" تاني) فنتخطاه بدل ما نكرره.
+            $pl = $m['payload'];
+            $accs = array_map(function ($p) { return (string)($p['accountId'] ?? ''); }, (array)($pl['platforms'] ?? [])); sort($accs);
+            $when = $pl['scheduledFor'] ?? ((!empty($pl['publishNow']) ? 'now' : (!empty($pl['isDraft']) ? 'draft' : 'queue')) . ':' . floor(time() / 3600));
+            $dkey = sha1((string)($pl['content'] ?? '') . '|' . implode(',', $accs) . '|' . $when);
+            $claimed = true;
+            try { $cl = db()->prepare("INSERT IGNORE INTO bulk_dedup (workspace_id, dkey) VALUES (?, ?)"); $cl->execute([$wid, $dkey]); $claimed = $cl->rowCount() > 0; }
+            catch (Throwable $e) { $claimed = true; } // لو الجدول لسه مش موجود: نكمّل عادي بدون منع تكرار
+            if (!$claimed) { $row['ok'] = true; $row['skipped'] = true; $skipped++; $valid++; $res[] = $row; continue; }
+            try {
+                usleep(250000);
+                $c = $z->createPost($pl); $row['createdPostId'] = (string)($c['post']['_id'] ?? '');
+                try { db()->prepare("UPDATE bulk_dedup SET post_id = ? WHERE workspace_id = ? AND dkey = ?")->execute([$row['createdPostId'], $wid, $dkey]); } catch (Throwable $e) {}
+            } catch (ZernioException $ex) {
+                // فشل فعلي: نشيل الحجز عشان المحاولة الجاية تقدر تعيد الإنشاء
+                try { db()->prepare("DELETE FROM bulk_dedup WHERE workspace_id = ? AND dkey = ?")->execute([$wid, $dkey]); } catch (Throwable $e) {}
+                $errs[] = $ex->getMessage(); if (($ex->status ?? 0) === 429) $rl++;
+            }
         }
-        $row['ok'] = !$errs; $row['errors'] = $errs; if (!$errs) $valid++;
+        $row['ok'] = !$errs; $row['errors'] = $errs; if (!$errs && empty($row['skipped'])) $valid++;
         $res[] = $row;
     }
     // الدفعة اتخنقت بالكامل (مفيش منشور اتعمل + فيه كثرة طلبات): رجّع ok:false عشان الواجهة تستنى
@@ -450,7 +467,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
     if (!$z && !getenv('UI_FIXTURES')) { no_api_box(); return; }
     $cols = [
         ['post_content', t('نص المنشور.'), true],
-        ['accounts', t('الحسابات اللي المنشور يروح عليها (المنصة بتتاخد من الحساب). اختارها بسهولة من "أدوات سريعة"، أو اكتب الأسماء/@اليوزر مفصولين بـ | أو فاصلة، أو "الكل".'), true],
+        ['accounts', t('الحسابات اللي المنشور يروح عليها (المنصة بتتاخد من الحساب). اختارها من "أدوات سريعة" وبتتحط لوحدها - مش لازم تكتبها بإيدك. أو اكتب الأسماء/@اليوزر مفصولين بـ | أو فاصلة، أو "الكل".'), false],
         ['platforms', t('اختياري وللتوافق القديم: منصات مفصولة بـ | (facebook|instagram). مش محتاجها لو مختار حسابات.'), false],
         ['schedule_time', t('ميعاد النشر بالشكل 2026-12-01 10:00.'), true],
         ['tz', t('المنطقة الزمنية (مثلاً %s). لو فاضي بياخد منطقة الـ Profile.', cx('tz')), false],
@@ -774,18 +791,6 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
       </div>
 
       <aside class="space-y-4 h-fit lg:sticky lg:top-20">
-        <div class="card p-4 text-sm space-y-2">
-          <div class="font-semibold text-ink-900"><?= e(t('هنصلح لوحدنا')) ?></div>
-          <ul class="text-xs text-ink-600 space-y-1.5 list-disc ps-4">
-            <li><?= e(t('أسماء الأعمدة بالعربي أو الإنجليزي')) ?></li>
-            <li><?= e(t('المواعيد زي 1/12/2026 10 م أو تاريخ Excel')) ?></li>
-            <li><?= e(t('المنشور بيروح على الحسابات اللي تختارها من "أدوات سريعة" - المنصة بتتاخد من الحساب نفسه')) ?></li>
-            <li><?= e(t('الملفات الكبيرة بتترفع على دفعات 500 سطر')) ?></li>
-            <li><?= e(t('عمود profiles بيتجاهل، والبروفايل بيتحط لوحده')) ?></li>
-            <li><?= e(t('أسماء الحسابات في عمود "الحسابات" بتتحول للحسابات الصح')) ?></li>
-            <li><?= e(t('مواعيد الطابور بتتحط في الجدول وتقدر تعدّلها')) ?></li>
-          </ul>
-        </div>
         <details class="card p-4">
           <summary class="cursor-pointer font-semibold text-ink-900 text-sm"><?= e(t('دليل الأعمدة')) ?></summary>
           <ul class="space-y-2 text-sm mt-3">

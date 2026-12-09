@@ -5,6 +5,18 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    // منع تكرار الرفع بالجملة: نفس (المحتوى + الحسابات + الميعاد) مايتعملش مرتين حتى لو اتعادت المحاولة/التشغيل
+    '084_bulk_dedup' => [
+        "CREATE TABLE IF NOT EXISTS bulk_dedup (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            dkey CHAR(40) NOT NULL,
+            post_id VARCHAR(64) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY ws_dkey (workspace_id, dkey),
+            FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
     // طبقة الوكيل: مهمة يملكها الوكيل من الطلب للإغلاق (خطوات + حالة + سجل تدقيق)
     '083_agent_tasks' => [
         "CREATE TABLE IF NOT EXISTS agent_tasks (
