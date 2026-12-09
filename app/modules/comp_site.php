@@ -49,15 +49,51 @@ function cw_codes(string $text): array
 }
 
 /** لقطة SEO للرئيسية */
-function cw_seo(string $html, string $text): array
+function cw_seo(string $html, string $text, string $base = ''): array
 {
     $one = function ($re) use ($html) { return preg_match($re, $html, $m) ? mb_substr(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'))), 0, 300) : ''; };
     $meta = function ($n) use ($html) { if (preg_match('~<meta[^>]+(?:name|property)=["\']' . $n . '["\'][^>]*content=["\']([^"\']*)~i', $html, $m) || preg_match('~<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:name|property)=["\']' . $n . '["\']~i', $html, $m)) return mb_substr(trim(html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8')), 0, 400); return ''; };
-    preg_match_all('~<h1[^>]*>(.*?)</h1>~is', $html, $h1); preg_match_all('~<h2[\s>]~i', $html, $h2);
-    preg_match_all('~"@type"\s*:\s*"([A-Za-z]+)"~', $html, $ld); preg_match_all('~hreflang=~i', $html, $hl);
-    return ['title' => $one('~<title[^>]*>(.*?)</title>~is'), 'desc' => $meta('description'), 'h1' => isset($h1[1][0]) ? mb_substr(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($h1[1][0])))), 0, 200) : '', 'h1n' => count($h1[1]), 'h2n' => count($h2[0]),
-        'lang' => preg_match('~<html[^>]+lang=["\']([\w-]+)~i', $html, $l) ? $l[1] : '', 'canonical' => preg_match('~<link[^>]+rel=["\']canonical["\'][^>]+href=["\']([^"\']+)~i', $html, $c) ? $c[1] : '',
-        'og' => $meta('og:title') !== '', 'schema' => array_values(array_unique($ld[1])), 'hreflang' => count($hl[0]), 'noindex' => (bool)preg_match('~<meta[^>]+robots[^>]+noindex~i', $html), 'words' => count(preg_split('/\s+/u', trim($text)) ?: [])];
+    preg_match_all('~<h1[^>]*>(.*?)</h1>~is', $html, $h1); preg_match_all('~<h2[\s>]~i', $html, $h2); preg_match_all('~<h3[\s>]~i', $html, $h3);
+    preg_match_all('~"@type"\s*:\s*"([A-Za-z]+)"~', $html, $ld); preg_match_all('~hreflang=["\']([\w-]+)~i', $html, $hl);
+    // الصور: نسبة اللي ليها alt (مهم للـ SEO وللوصول)
+    preg_match_all('~<img\b[^>]*>~i', $html, $imgs); $imgN = count($imgs[0]);
+    $imgAlt = 0; foreach ($imgs[0] as $tag) if (preg_match('~\balt\s*=\s*["\'][^"\']*\S~i', $tag)) $imgAlt++;
+    // الروابط: داخلية مقابل خارجية
+    $baseHost = $base !== '' ? strtolower((string)parse_url($base, PHP_URL_HOST)) : ($meta('og:url') !== '' ? strtolower((string)parse_url($meta('og:url'), PHP_URL_HOST)) : '');
+    preg_match_all('~<a\b[^>]+href\s*=\s*["\']([^"\'#][^"\']*)~i', $html, $as); $lin = 0; $lex = 0;
+    foreach ($as[1] as $hf) { if (preg_match('~^(mailto:|tel:|javascript:)~i', $hf)) continue; if (preg_match('~^https?://~i', $hf)) { $hh = strtolower((string)parse_url($hf, PHP_URL_HOST)); if ($baseHost && $hh && $hh !== $baseHost && strpos($hh, $baseHost) === false) $lex++; else $lin++; } else $lin++; }
+    $title = $one('~<title[^>]*>(.*?)</title>~is'); $desc = $meta('description');
+    $titleLen = mb_strlen($title); $descLen = mb_strlen($desc);
+    $og = $meta('og:title') !== ''; $ogImg = $meta('og:image') !== ''; $tw = $meta('twitter:card') !== '' || $meta('twitter:title') !== '';
+    $schema = array_values(array_unique($ld[1]));
+    $hreflang = count($hl[0]); $noindex = (bool)preg_match('~<meta[^>]+robots[^>]+noindex~i', $html); $nofollow = (bool)preg_match('~<meta[^>]+robots[^>]+nofollow~i', $html);
+    $viewport = (bool)preg_match('~<meta[^>]+name=["\']viewport["\']~i', $html);
+    $favicon = (bool)preg_match('~<link[^>]+rel=["\'][^"\']*icon~i', $html);
+    $amp = (bool)preg_match('~<link[^>]+rel=["\']amphtml["\']~i', $html) || (bool)preg_match('~<html[^>]+(amp|⚡)[\s=>]~i', $html);
+    $canonical = preg_match('~<link[^>]+rel=["\']canonical["\'][^>]+href=["\']([^"\']+)~i', $html, $c) ? $c[1] : '';
+    $words = count(preg_split('/\s+/u', trim($text)) ?: []);
+    $imgAltPct = $imgN ? (int)round($imgAlt / $imgN * 100) : null;
+    // قائمة المشاكل والفرص (sev: bad = مشكلة واضحة، warn = تحسين مقترح) + حساب الدرجة
+    $iss = []; $score = 100; $add = function ($sev, $m, $pts) use (&$iss, &$score) { $iss[] = ['s' => $sev, 'm' => $m]; $score -= $pts; };
+    if ($noindex) $add('bad', t('الصفحة محجوبة عن جوجل (noindex) — جوجل مش بيفهرسها!'), 30);
+    if ($title === '') $add('bad', t('مفيش عنوان صفحة (title)'), 15); elseif ($titleLen < 15) $add('warn', t('عنوان الصفحة قصير جدًا (%s حرف) — الأفضل 50–60', $titleLen), 5); elseif ($titleLen > 65) $add('warn', t('عنوان الصفحة طويل (%s حرف) — جوجل بيقصّه بعد ~60', $titleLen), 4);
+    if ($desc === '') $add('bad', t('مفيش وصف ميتا (meta description)'), 12); elseif ($descLen < 70) $add('warn', t('وصف الميتا قصير (%s حرف) — الأفضل 120–160', $descLen), 4); elseif ($descLen > 170) $add('warn', t('وصف الميتا طويل (%s حرف) — بيتقصّ في النتائج', $descLen), 3);
+    if (count($h1[1]) === 0) $add('bad', t('مفيش عنوان رئيسي H1 في الصفحة'), 10); elseif (count($h1[1]) > 1) $add('warn', t('أكتر من H1 (%s) — الأفضل واحد بس', count($h1[1])), 4);
+    if (!$viewport) $add('bad', t('مفيش إعداد للموبايل (viewport) — الموقع غالبًا مش متجاوب'), 10);
+    if ($canonical === '') $add('warn', t('مفيش رابط canonical — ممكن يحصل تكرار محتوى'), 4);
+    if (!$schema) $add('warn', t('مفيش بيانات منظمة (Schema) — بيفوّت نتائج غنية في جوجل'), 6);
+    if (!$og) $add('warn', t('مفيش Open Graph — الروابط بتبان وحشة لما تتشارك على السوشيال'), 4);
+    if ($imgN > 3 && $imgAltPct !== null && $imgAltPct < 50) $add('warn', t('%s%% بس من الصور ليها نص بديل (alt)', $imgAltPct), 4);
+    if ($words < 200) $add('warn', t('محتوى نصّي قليل في الرئيسية (%s كلمة)', $words), 5);
+    if ($nofollow) $add('warn', t('روابط الصفحة nofollow — مش بيمرّر قيمة للروابط'), 3);
+    $score = max(0, min(100, $score));
+    return ['title' => $title, 'titleLen' => $titleLen, 'desc' => $desc, 'descLen' => $descLen,
+        'h1' => isset($h1[1][0]) ? mb_substr(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($h1[1][0])))), 0, 200) : '', 'h1n' => count($h1[1]), 'h2n' => count($h2[0]), 'h3n' => count($h3[0]),
+        'lang' => preg_match('~<html[^>]+lang=["\']([\w-]+)~i', $html, $l) ? $l[1] : '', 'canonical' => $canonical,
+        'og' => $og, 'ogImg' => $ogImg, 'tw' => $tw, 'schema' => $schema, 'hreflang' => $hreflang, 'hreflangs' => array_values(array_slice(array_unique($hl[1]), 0, 12)),
+        'noindex' => $noindex, 'nofollow' => $nofollow, 'viewport' => $viewport, 'favicon' => $favicon, 'amp' => $amp, 'words' => $words,
+        'imgN' => $imgN, 'imgAlt' => $imgAlt, 'imgAltPct' => $imgAltPct, 'linksInt' => $lin, 'linksExt' => $lex,
+        'score' => $score, 'issues' => $iss];
 }
 
 /** روابط الـ sitemap (robots.txt ثم الأماكن المعتادة، مع sitemap index) */
@@ -137,7 +173,7 @@ function cw_check(array $c, bool $force = false): int
     if ($ok) {
         $html = (string)$r['body']; $clean = preg_replace('~<(script|style|noscript|svg)[^>]*>.*?</\1>~is', ' ', $html);
         $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-        $tech = cw_tech($html); $pay = cw_pay($clean, $text); $codes = cw_codes($text); $seo = cw_seo($html, $text);
+        $tech = cw_tech($html); $pay = cw_pay($clean, $text); $codes = cw_codes($text); $seo = cw_seo($html, $text, (string)$r['url']);
         if ($had) {
             $ot = json_decode((string)$old['tech'], true) ?: []; foreach (array_diff_key($tech, $ot) as $k => $g) $ev[] = ['tech_new', $k, $g];
             $os = json_decode((string)$old['seo'], true) ?: []; if (($os['title'] ?? '') !== '' && $seo['title'] !== '' && $os['title'] !== $seo['title']) $ev[] = ['seo', t('عنوان الصفحة الرئيسية'), $os['title'] . ' → ' . $seo['title']];
