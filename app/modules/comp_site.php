@@ -280,5 +280,157 @@ function cw_report(array $c): array
         'codes' => json_decode((string)($r['codes'] ?? ''), true) ?: [], 'seo' => json_decode((string)($r['seo'] ?? ''), true) ?: null, 'psi' => json_decode((string)($r['psi'] ?? ''), true) ?: null,
         'domain' => $dom, 'pagesN' => $r['pages_n'] !== null ? (int)$r['pages_n'] : null, 'newPages' => $newPages,
         'up' => ['days' => count($dd), 'ok' => $okN, 'pct' => $dd ? round($okN / count($dd) * 100, 1) : null, 'ms' => $ms ? (int)round(array_sum($ms) / count($ms)) : null, 'series' => array_map(function ($x) { return [$x['day'], (int)$x['ok'], $x['ms'] !== null ? (int)$x['ms'] : null]; }, $dd)],
-        'rank' => $rank + ['host' => $host, 'mine' => $mine, 'kw' => cw_kw($wid), 'on' => function_exists('cs_on') && cs_on()], 'b2b' => function_exists('cb_report') ? cb_report($r) : null];
+        'rank' => $rank + ['host' => $host, 'mine' => $mine, 'kw' => cw_kw($wid), 'on' => function_exists('cs_on') && cs_on()], 'b2b' => function_exists('cb_report') ? cb_report($r) : null,
+        'seoCrawl' => cw_seo_report($c)];
+}
+
+/* ============================================================================
+ * SEO تقني متقدم: زحف كامل للموقع وتدقيق كل صفحة (مجاني، server-side، بلا أدوات خارجية)
+ * ========================================================================== */
+
+/** تدقيق تقني شامل لصفحة واحدة: يبني فوق cw_seo ويضيف إشارات تقنية + مشاكل إضافية */
+function cw_page_audit(string $html, string $text, string $url, int $http = 200): array
+{
+    $seo = cw_seo($html, $text, $url);
+    $isHttps = stripos($url, 'https://') === 0;
+    $bytes = strlen($html);
+    $charset = (bool)preg_match('~<meta[^>]+charset~i', $html);
+    $pag = (bool)preg_match('~<link[^>]+rel=["\'](?:next|prev)["\']~i', $html);
+    $crumb = (bool)preg_match('~BreadcrumbList~', $html);
+    $lazy = preg_match_all('~<img\b[^>]*loading\s*=\s*["\']lazy~i', $html);
+    // محتوى مختلط: موارد http على صفحة https
+    $mixed = 0; if ($isHttps && preg_match_all('~(?:src|href)\s*=\s*["\'](http://[^"\']+)~i', $html, $mm)) $mixed = count(array_unique($mm[1]));
+    // canonical يشاور على نفس الصفحة؟
+    $canon = (string)$seo['canonical']; $canonSelf = null;
+    if ($canon !== '') { $norm = function ($u) { $h = strtolower((string)parse_url($u, PHP_URL_HOST)); $pp = rtrim((string)(parse_url($u, PHP_URL_PATH) ?: '/'), '/') ?: '/'; return preg_replace('/^www\./', '', $h) . $pp; };
+        $canonSelf = $norm($canon) === $norm($url); }
+    $ratio = $bytes ? round(mb_strlen($text) / $bytes * 100, 1) : 0;
+    $iss = (array)$seo['issues']; $score = (int)$seo['score'];
+    $add = function ($sev, $m, $pts) use (&$iss, &$score) { $iss[] = ['s' => $sev, 'm' => $m]; $score -= $pts; };
+    if ($http >= 400 || $http === 0) $add('bad', t('الصفحة مش بتفتح (رد %s)', $http ?: '—'), 40);
+    elseif ($http >= 300) $add('warn', t('الصفحة بتحوّل (redirect %s)', $http), 6);
+    if (!$isHttps) $add('bad', t('الصفحة مش HTTPS'), 15);
+    if ($mixed) $add('warn', t('محتوى مختلط: %s مورد http على صفحة HTTPS', $mixed), 6);
+    if (!$charset) $add('warn', t('مفيش ترميز (charset) محدد'), 3);
+    if ($canon !== '' && $canonSelf === false) $add('warn', t('الـ canonical بيشاور على صفحة تانية'), 4);
+    if ($bytes > 2000000) $add('warn', t('حجم الصفحة كبير (%s ك.ب)', (int)round($bytes / 1024)), 3);
+    $score = max(0, min(100, $score));
+    return array_merge($seo, ['http' => $http, 'https' => $isHttps, 'bytes' => $bytes, 'mixed' => $mixed, 'charset' => $charset,
+        'pag' => $pag, 'crumb' => $crumb, 'lazy' => (int)$lazy, 'canonSelf' => $canonSelf, 'ratio' => $ratio, 'score' => $score, 'issues' => $iss]);
+}
+
+/** تحليل robots.txt */
+function cw_robots(string $home): array
+{
+    $p = parse_url($home); if (empty($p['host'])) return ['ok' => false];
+    $root = ($p['scheme'] ?? 'https') . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
+    $r = safe_fetch($root . '/robots.txt', ['max' => 200000, 'timeout' => 8]);
+    if (!empty($r['err'])) return ['ok' => true, 'has' => false];
+    $body = (string)($r['body'] ?? '');
+    $dis = preg_match_all('~^\s*disallow:\s*(\S+)~im', $body, $m) ? array_values(array_unique($m[1])) : [];
+    $sm = preg_match_all('~^\s*sitemap:\s*(\S+)~im', $body, $m2) ? array_values(array_unique($m2[1])) : [];
+    $blocksAll = (bool)array_filter($dis, function ($d) { return trim($d) === '/'; });
+    $delay = preg_match('~^\s*crawl-delay:\s*(\d+)~im', $body, $cd) ? (int)$cd[1] : null;
+    return ['ok' => true, 'has' => true, 'disallow' => count($dis), 'list' => array_slice($dis, 0, 25), 'sitemaps' => array_slice($sm, 0, 10), 'blocksAll' => $blocksAll, 'delay' => $delay];
+}
+
+/** اكتشاف صفحات من روابط الرئيسية الداخلية (لو مفيش sitemap) */
+function cw_seo_discover(array $c, string $root): int
+{
+    $r = safe_fetch((string)$c['url'], ['max' => 900000, 'timeout' => 10]);
+    if (!empty($r['err'])) return 0;
+    $html = (string)($r['body'] ?? ''); $base = (string)($r['url'] ?? $c['url']);
+    $bhost = strtolower((string)parse_url($base, PHP_URL_HOST));
+    preg_match_all('~<a\b[^>]+href\s*=\s*["\']([^"\']+)~i', $html, $m); $urls = [];
+    foreach ($m[1] as $hf) { $hf = trim($hf); if ($hf === '' || $hf[0] === '#') continue; if (preg_match('~^(mailto:|tel:|javascript:)~i', $hf)) continue;
+        if (preg_match('~^https?://~i', $hf)) { if (strtolower((string)parse_url($hf, PHP_URL_HOST)) !== $bhost) continue; $abs = $hf; }
+        elseif ($hf[0] === '/') $abs = rtrim($root, '/') . $hf; else $abs = rtrim($root, '/') . '/' . $hf;
+        $abs = strtok($abs, '#'); if ($abs === false || $abs === '') continue;
+        if (preg_match('~\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|css|js|ico|woff2?|xml)($|\?)~i', $abs)) continue;
+        $urls[$abs] = 1; if (count($urls) >= 80) break; }
+    $ins = db()->prepare('INSERT IGNORE INTO competitor_pages (competitor_id, url_hash, url) VALUES (?, ?, ?)'); $n = 0;
+    foreach (array_keys($urls) as $u) { $ins->execute([(int)$c['id'], md5($u), mb_substr($u, 0, 700)]); $n++; }
+    return $n;
+}
+
+/** تجميع نتائج التدقيق على مستوى الموقع كله */
+function cw_seo_aggregate(int $cid): array
+{
+    $rows = db()->query('SELECT url, http, score, title, descr, aud FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND audited_at IS NOT NULL')->fetchAll();
+    $n = count($rows); if (!$n) return ['pages' => 0];
+    $scores = []; $titles = []; $descs = []; $words = []; $schemaAll = []; $worst = []; $broken = [];
+    $cnt = ['noTitle' => 0, 'shortTitle' => 0, 'longTitle' => 0, 'noDesc' => 0, 'noH1' => 0, 'multiH1' => 0, 'thin' => 0, 'noindex' => 0, 'broken' => 0,
+        'redirect' => 0, 'noCanon' => 0, 'canonOther' => 0, 'noViewport' => 0, 'noHttps' => 0, 'mixed' => 0, 'lowAlt' => 0, 'noOg' => 0, 'noSchema' => 0, 'noCharset' => 0, 'big' => 0];
+    foreach ($rows as $r) {
+        $a = json_decode((string)$r['aud'], true) ?: []; $http = (int)($r['http'] ?: ($a['http'] ?? 0));
+        if ($http >= 400 || $http === 0) { $cnt['broken']++; $broken[] = ['url' => $r['url'], 'http' => $http]; continue; }
+        if ($http >= 300) $cnt['redirect']++;
+        $sc = $r['score'] !== null ? (int)$r['score'] : null;
+        if ($sc !== null) { $scores[] = $sc; $worst[] = ['url' => $r['url'], 'score' => $sc, 'issues' => array_slice((array)($a['issues'] ?? []), 0, 3)]; }
+        $t = trim((string)$r['title']); $d = trim((string)$r['descr']);
+        if ($t === '') $cnt['noTitle']++; else { $titles[$t] = ($titles[$t] ?? 0) + 1; $tl = (int)($a['titleLen'] ?? mb_strlen($t)); if ($tl < 15) $cnt['shortTitle']++; elseif ($tl > 65) $cnt['longTitle']++; }
+        if ($d === '') $cnt['noDesc']++; else $descs[$d] = ($descs[$d] ?? 0) + 1;
+        $h1n = (int)($a['h1n'] ?? 0); if ($h1n === 0) $cnt['noH1']++; elseif ($h1n > 1) $cnt['multiH1']++;
+        $w = (int)($a['words'] ?? 0); if ($w < 200) $cnt['thin']++; if ($w > 0) $words[] = $w;
+        if (!empty($a['noindex'])) $cnt['noindex']++;
+        if (empty($a['canonical'])) $cnt['noCanon']++; elseif (($a['canonSelf'] ?? null) === false) $cnt['canonOther']++;
+        if (empty($a['viewport'])) $cnt['noViewport']++;
+        if (isset($a['https']) && empty($a['https'])) $cnt['noHttps']++;
+        if (!empty($a['mixed'])) $cnt['mixed']++;
+        if (empty($a['og'])) $cnt['noOg']++;
+        if (empty($a['schema'])) $cnt['noSchema']++;
+        if (isset($a['charset']) && empty($a['charset'])) $cnt['noCharset']++;
+        if (isset($a['imgAltPct']) && $a['imgAltPct'] !== null && (int)($a['imgN'] ?? 0) > 3 && (int)$a['imgAltPct'] < 50) $cnt['lowAlt']++;
+        if ((int)($a['bytes'] ?? 0) > 1500000) $cnt['big']++;
+        foreach ((array)($a['schema'] ?? []) as $s) $schemaAll[$s] = ($schemaAll[$s] ?? 0) + 1;
+    }
+    $dupT = []; foreach ($titles as $t => $c2) if ($c2 > 1) $dupT[] = ['v' => mb_substr($t, 0, 120), 'n' => $c2];
+    $dupD = []; foreach ($descs as $d => $c2) if ($c2 > 1) $dupD[] = ['v' => mb_substr($d, 0, 120), 'n' => $c2];
+    usort($worst, function ($a, $b) { return $a['score'] <=> $b['score']; });
+    usort($dupT, function ($a, $b) { return $b['n'] <=> $a['n']; }); usort($dupD, function ($a, $b) { return $b['n'] <=> $a['n']; });
+    arsort($schemaAll);
+    return ['pages' => $n, 'ok' => count($scores), 'avg' => $scores ? (int)round(array_sum($scores) / count($scores)) : null,
+        'avgWords' => $words ? (int)round(array_sum($words) / count($words)) : null, 'cnt' => $cnt,
+        'dupTitle' => array_slice($dupT, 0, 10), 'dupDesc' => array_slice($dupD, 0, 10),
+        'worst' => array_slice($worst, 0, 12), 'broken' => array_slice($broken, 0, 25), 'schema' => array_slice($schemaAll, 0, 12, true)];
+}
+
+/** الزحف على دفعات: يدقّق حتى $max صفحة في النداء، ويعيد التقدم */
+function cw_seo_crawl(array $c, int $max = 8): array
+{
+    $pdo = db(); $cid = (int)$c['id']; $home = (string)$c['url'];
+    $p = parse_url($home); $root = ($p['scheme'] ?? 'https') . '://' . ($p['host'] ?? '') . (isset($p['port']) ? ':' . $p['port'] : '') . '/';
+    $pdo->prepare('INSERT IGNORE INTO competitor_pages (competitor_id, url_hash, url) VALUES (?, ?, ?)')->execute([$cid, md5($root), mb_substr($root, 0, 700)]);
+    $row = cw_row($cid);
+    if (empty($row['seo_crawl_at'])) { try { $rb = cw_robots($home); $pdo->prepare('UPDATE competitor_site SET robots = ? WHERE competitor_id = ?')->execute([json_encode($rb, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid]); } catch (Throwable $e) {} }
+    $tot = (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid)->fetchColumn();
+    if ($tot <= 1) { try { cw_seo_discover($c, $root); } catch (Throwable $e) {} }
+    $st = $pdo->prepare('SELECT url FROM competitor_pages WHERE competitor_id = ? AND (audited_at IS NULL OR audited_at < NOW() - INTERVAL 7 DAY) ORDER BY audited_at IS NULL DESC, (LENGTH(url) - LENGTH(REPLACE(url, "/", ""))) ASC, first_seen ASC LIMIT ?');
+    $st->bindValue(1, $cid, PDO::PARAM_INT); $st->bindValue(2, (int)$max, PDO::PARAM_INT); $st->execute();
+    $urls = $st->fetchAll(PDO::FETCH_COLUMN); $audited = 0;
+    $up = $pdo->prepare('UPDATE competitor_pages SET http = ?, title = ?, descr = ?, h1n = ?, words = ?, score = ?, noindex = ?, canon = ?, aud = ?, audited_at = NOW() WHERE competitor_id = ? AND url_hash = ?');
+    foreach ($urls as $u) {
+        $r = safe_fetch($u, ['max' => 900000, 'timeout' => 10, 'accept' => '~html~i']);
+        if (!empty($r['err'])) { $code = preg_match('/\((\d{3})\)/', (string)$r['err'], $mm) ? (int)$mm[1] : 0;
+            $up->execute([$code ?: null, null, null, null, null, null, null, null, json_encode(['http' => $code, 'ok' => false], JSON_UNESCAPED_UNICODE), $cid, md5($u)]); $audited++; continue; }
+        $html = (string)($r['body'] ?? ''); $code = (int)($r['code'] ?? 200);
+        $clean = preg_replace('~<(script|style|noscript|svg)[^>]*>.*?</\1>~is', ' ', $html);
+        $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $a = cw_page_audit($html, $text, (string)($r['url'] ?? $u), $code);
+        $up->execute([$code, mb_substr((string)$a['title'], 0, 300) ?: null, mb_substr((string)$a['desc'], 0, 390) ?: null, (int)$a['h1n'], (int)$a['words'], (int)$a['score'], !empty($a['noindex']) ? 1 : 0, mb_substr((string)$a['canonical'], 0, 390) ?: null, json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid, md5($u)]);
+        $audited++; usleep(120000);
+    }
+    $agg = cw_seo_aggregate($cid);
+    $pdo->prepare('UPDATE competitor_site SET seo_crawl = ?, seo_crawl_at = NOW() WHERE competitor_id = ?')->execute([json_encode($agg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid]);
+    $remaining = (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND (audited_at IS NULL OR audited_at < NOW() - INTERVAL 7 DAY)')->fetchColumn();
+    return ['audited' => $audited, 'remaining' => $remaining, 'more' => ($audited > 0 && $remaining > 0), 'done' => (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND audited_at IS NOT NULL')->fetchColumn()];
+}
+
+/** بيانات تبويب الـ SEO المتقدم للعرض */
+function cw_seo_report(array $c): array
+{
+    $r = cw_row((int)$c['id']);
+    return ['agg' => json_decode((string)($r['seo_crawl'] ?? ''), true) ?: null, 'robots' => json_decode((string)($r['robots'] ?? ''), true) ?: null,
+        'at' => !empty($r['seo_crawl_at']) ? fmt_date($r['seo_crawl_at'], 'd/m h:i A') : '',
+        'known' => (int)db()->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . (int)$c['id'])->fetchColumn()];
 }

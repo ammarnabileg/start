@@ -278,6 +278,7 @@
         (sv.imgAltPct != null ? '<span>' + esc(T.wImgAlt) + ': <b>' + sv.imgAltPct + '%</b></span>' : '') + (sv.linksInt || sv.linksExt ? '<span>' + esc(T.wLinks) + ': <b dir="ltr">' + sv.linksInt + '</b>/<b dir="ltr">' + sv.linksExt + '</b></span>' : '') +
         '<span>' + esc(T.wMobile2) + ' ' + yn(sv.viewport) + '</span><span>Canonical ' + yn(sv.canonical) + '</span><span>Open Graph ' + yn(sv.og) + '</span><span>Twitter ' + yn(sv.tw) + '</span><span>hreflang ' + yn(sv.hreflang) + (sv.hreflang ? ' <small dir="ltr">' + (sv.hreflangs || []).slice(0, 6).join(' ') + '</small>' : '') + '</span>' + (sv.noindex ? '<span class="cw-n">noindex!</span>' : '') + (sv.amp ? '<span>AMP ✓</span>' : '') + '</div>' +
         (sv.schema && sv.schema.length ? '<p class="cs-sub mt-2">' + esc(T.wSchema) + '</p><div class="cs-chips">' + sv.schema.map(function (x) { return '<span class="cs-chip" dir="ltr">' + esc(x) + '</span>'; }).join('') + '</div>' : '') + '</section>'; }
+    h += advSeo(r.seoCrawl || {});
     if (r.newPages.length) h += '<section class="cs-sec"><h4>' + esc(T.wNewP) + ' <small>' + r.newPages.length + '</small></h4><p class="cs-sub">' + esc(T.wNewPH) + '</p>' + r.newPages.map(function (p) { return '<a class="cw-pg" href="' + esc(p.url) + '" target="_blank" rel="noopener"><span dir="ltr">' + esc(p.path || p.url) + '</span><small>' + esc(p.at) + '</small></a>'; }).join('') + '</section>';
     else if (r.pagesN) h += '<section class="cs-sec"><h4>' + esc(T.wNewP) + '</h4><p class="text-xs text-ink-400">' + esc(T.wNewPNone) + '</p></section>';
     if (dm) h += '<section class="cs-sec"><h4>' + esc(T.wDom) + '</h4><div class="cw-facts"><span dir="ltr"><b>' + esc(dm.domain) + '</b></span><span>' + esc(T.wCreated) + ': <b>' + esc(dm.created) + '</b></span>' + (dm.expires ? '<span>' + esc(T.wExp) + ': <b>' + esc(dm.expires) + '</b></span>' : '') + (dm.registrar ? '<span>' + esc(T.wReg) + ': <b>' + esc(dm.registrar) + '</b></span>' : '') + '</div></section>';
@@ -290,6 +291,55 @@
     if (rk.pending) h += '<p class="cs-pend mb-2"><span class="ai-spin"></span>' + esc(T.wRankBusy) + '</p>';
     h += '<details class="cs-links"' + (rk.kw.length ? '' : ' open') + '><summary>' + ic('search', 'w-3.5 h-3.5') + esc(T.wKwEdit) + '</summary><p>' + esc(T.wKwH) + '</p><textarea data-wkw rows="4" class="input" dir="auto">' + esc(rk.kw.join('\n')) + '</textarea><button type="button" class="btn-primary !py-1.5 !text-xs" data-wkwsave' + (rk.on ? '' : ' disabled') + '>' + esc(T.wKwSave) + '</button></details></section>';
     return h; }
+  // SEO تقني متقدم: زحف كل صفحات الموقع
+  function advSeo(sc) {
+    var busy = seoCrawling, h = '<section class="cs-sec adv-seo"><h4>' + esc(T.wAdvT) + '</h4><p class="cs-sub">' + esc(T.wAdvH) + '</p>';
+    var ag = sc.agg;
+    h += '<div class="flex items-center gap-2 flex-wrap mb-2">' +
+      '<button type="button" class="btn-primary !py-1.5 !text-xs" data-seocrawl' + (busy ? ' disabled' : '') + '>' + (busy ? '<span class="ai-spin"></span>' + esc(T.wAdvBusy) : ic('search', 'w-3.5 h-3.5') + esc(ag ? T.wAdvAgain : T.wAdvRun)) + '</button>' +
+      (sc.at ? '<small class="text-ink-400">' + esc(T.aChecked) + ' ' + esc(sc.at) + '</small>' : (sc.known ? '<small class="text-ink-400">' + esc(f(T.wAdvKnown, sc.known)) + '</small>' : '')) + '</div>';
+    if (busy) h += '<p class="cs-pend mb-2"><span class="ai-spin"></span>' + esc(seoCrawlMsg || T.wAdvBusy) + '</p>';
+    if (!ag || !ag.pages) return h + (busy ? '' : '<p class="text-xs text-ink-400">' + esc(T.wAdvNone) + '</p>') + '</section>';
+    var avg = ag.avg, scc = avg == null ? 'mid' : (avg >= 80 ? 'good' : avg >= 55 ? 'mid' : 'bad');
+    h += '<div class="cw-score ' + scc + '"><div class="cw-score-n"><b>' + (avg == null ? '-' : avg) + '</b><small>/100</small></div><div class="cw-score-t"><b>' + esc(T.wAdvScore) + '</b><span>' + esc(f(T.wAdvPages, ag.pages)) + '</span></div></div>';
+    // كروت المشاكل على مستوى الموقع
+    var C = ag.cnt || {}, defs = [['broken', T.wiBroken, 'bad'], ['noindex', T.wiNoindex, 'bad'], ['noTitle', T.wiNoTitle, 'bad'], ['noDesc', T.wiNoDesc, 'warn'], ['noH1', T.wiNoH1, 'bad'], ['multiH1', T.wiMultiH1, 'warn'],
+      ['thin', T.wiThin, 'warn'], ['noCanon', T.wiNoCanon, 'warn'], ['canonOther', T.wiCanonOther, 'warn'], ['noViewport', T.wiNoViewport, 'bad'], ['noHttps', T.wiNoHttps, 'bad'], ['mixed', T.wiMixed, 'warn'],
+      ['lowAlt', T.wiLowAlt, 'warn'], ['noOg', T.wiNoOg, 'warn'], ['noSchema', T.wiNoSchema, 'warn'], ['noCharset', T.wiNoCharset, 'warn'], ['longTitle', T.wiLongTitle, 'warn'], ['shortTitle', T.wiShortTitle, 'warn'], ['redirect', T.wiRedirect, 'warn'], ['big', T.wiBig, 'warn']];
+    var cards = defs.filter(function (d) { return (C[d[0]] || 0) > 0; });
+    if (cards.length) h += '<div class="adv-grid">' + cards.map(function (d) { return '<div class="adv-c ' + d[2] + '"><b>' + C[d[0]] + '</b><span>' + esc(d[1]) + '</span></div>'; }).join('') + '</div>';
+    else h += '<p class="cw-iss-ok"><span class="cw-y">✓</span>' + esc(T.wAdvClean) + '</p>';
+    // عناوين مكررة
+    if (ag.dupTitle && ag.dupTitle.length) h += '<p class="cs-sub mt-2 font-semibold">' + esc(T.wDupTitle) + '</p>' + ag.dupTitle.map(function (x) { return '<div class="adv-dup"><span dir="auto">' + esc(x.v) + '</span><i>' + f(T.wDupN, x.n) + '</i></div>'; }).join('');
+    // صفحات مكسورة
+    if (ag.broken && ag.broken.length) h += '<p class="cs-sub mt-2 font-semibold text-rose-600">' + esc(T.wBrokenT) + '</p>' + ag.broken.map(function (x) { return '<div class="adv-brk"><a href="' + esc(x.url) + '" target="_blank" rel="noopener" dir="ltr">' + esc(x.url.replace(/^https?:\/\/(www\.)?/, '')) + '</a><i dir="ltr">' + (x.http || '—') + '</i></div>'; }).join('');
+    // أسوأ الصفحات
+    if (ag.worst && ag.worst.length) h += '<p class="cs-sub mt-2 font-semibold">' + esc(T.wWorst) + '</p>' + ag.worst.map(function (x) { var pc = x.score >= 80 ? 'good' : x.score >= 55 ? 'mid' : 'bad'; return '<div class="adv-pg"><a href="' + esc(x.url) + '" target="_blank" rel="noopener" dir="ltr" class="flex-1 truncate">' + esc((x.url.replace(/^https?:\/\/(www\.)?[^/]+/, '') || '/')) + '</a><span class="adv-sc ' + pc + '">' + x.score + '</span>' + (x.issues && x.issues[0] ? '<small dir="auto">' + esc(x.issues[0].m) + '</small>' : '') + '</div>'; }).join('');
+    // schema على مستوى الموقع
+    if (ag.schema && Object.keys(ag.schema).length) h += '<p class="cs-sub mt-2">' + esc(T.wSchema) + '</p><div class="cs-chips">' + Object.keys(ag.schema).map(function (k) { return '<span class="cs-chip" dir="ltr">' + esc(k) + ' <i>' + ag.schema[k] + '</i></span>'; }).join('') + '</div>';
+    // robots.txt
+    var rb = sc.robots;
+    if (rb && rb.ok) h += '<p class="cs-sub mt-2 font-semibold">robots.txt</p>' + (rb.has ? '<div class="cw-facts"><span>Disallow: <b dir="ltr">' + (rb.disallow || 0) + '</b></span><span>Sitemaps: <b dir="ltr">' + ((rb.sitemaps || []).length) + '</b></span>' + (rb.delay ? '<span>Crawl-delay: <b dir="ltr">' + rb.delay + '</b></span>' : '') + (rb.blocksAll ? '<span class="cw-n">' + esc(T.wRobotsBlock) + '</span>' : '') + '</div>' : '<p class="text-xs text-amber-600">' + esc(T.wNoRobots) + '</p>');
+    return h + '</section>';
+  }
+  var seoCrawling = false, seoCrawlMsg = '';
+  function seoCrawlRun(id) {
+    if (seoCrawling) return; seoCrawling = true; seoCrawlMsg = T.wAdvBusy; sitePaint();
+    var total = 0;
+    function step() {
+      return post({ action: 'seo_crawl', id: id }).then(function (j) {
+        if (!j || !j.ok) { throw new Error((j && j.error) || T.err); }
+        if (j.seo && SITE[id]) SITE[id].seoCrawl = j.seo;
+        var p = j.prog || {}; total += (p.audited || 0);
+        seoCrawlMsg = f(T.wAdvProg, p.done || total, p.remaining || 0);
+        if (openId === id && sTab === 'site') sitePaint();
+        if (p.more && p.audited > 0) return new Promise(function (res) { setTimeout(function () { res(step()); }, 400); });
+        return true;
+      });
+    }
+    step().then(function () { seoCrawling = false; seoCrawlMsg = ''; if (openId === id && sTab === 'site') sitePaint(); toast(T.wAdvDone, true); })
+      .catch(function (err) { seoCrawling = false; seoCrawlMsg = ''; if (openId === id && sTab === 'site') sitePaint(); toast((err && err.message) || T.err, 'error'); });
+  }
   function sitePaint() { var a = root.querySelector('[data-site]'), c = D.comps.filter(function (x) { return x.id === openId; })[0]; if (a && c && SITE[c.id]) a.innerHTML = siteBody(c, SITE[c.id]); }
   function siteLoad(id, action, extra) { return post(Object.assign({ action: action || 'site', id: id }, extra || {})).then(function (j) { if (!j || !j.ok) { toast((j && j.error) || T.err, 'error'); return j; } if (j.r) { Object.keys(SITE).forEach(function (k) { if (SITE[k]) SITE[k].rank = Object.assign({}, SITE[k].rank, { kw: j.r.rank.kw, rows: SITE[k].rank.rows, pending: j.r.rank.pending }); }); SITE[id] = j.r; }
     if (openId === id && sTab === 'site') sitePaint(); clearTimeout(rkT); if (j.r && j.r.rank.pending && openId === id) rkT = setTimeout(function () { siteLoad(id, 'rank_poll'); }, 10000); return j; }); }
@@ -394,6 +444,7 @@
     if ((b = t.closest('[data-gfind]'))) { b.disabled = true; revLoad(openId, 'reviews_find').then(function (j) { if (j && j.ok) toast(T.gFinding); }); return; }
     if ((b = t.closest('[data-gsave]'))) { b.disabled = true; revLoad(openId, 'maps_save', { maps: root.querySelector('[data-gmaps]').value }).then(function (j) { if (j && j.ok) toast(j.bad ? f(T.gBadLinks, j.bad) : T.gStarted, j.bad ? 'error' : 'success'); }); return; }
     if ((b = t.closest('[data-wcheck]'))) { b.disabled = true; b.querySelector('span').textContent = T.checking; siteLoad(openId, 'site_check').then(function () { toast(T.sSaved); }); return; }
+    if (t.closest('[data-seocrawl]')) { seoCrawlRun(openId); return; }
     if ((b = t.closest('[data-wkwsave]'))) { b.disabled = true; var kwv = root.querySelector('[data-wkw]').value; siteLoad(openId, 'kw_save', { kw: kwv }).then(function (j) { b.disabled = false; if (j && j.ok) toast(j.msg || (j.started ? T.wRankStarted : T.sSaved)); }); return; }
     if ((b = t.closest('[data-arefresh]'))) { b.disabled = true; b.querySelector('span').textContent = T.sReading; adsLoad(openId, 'ads_refresh').then(function (j) { if (j && j.ok) toast(T.aStarted); }); return; }
     if (t.closest('[data-amore]')) { adF.more += 20; adsPaint(); return; }

@@ -5,6 +5,23 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    // SEO تقني متقدم: زحف كل صفحات المنافس وتدقيقها (مجاني، على مستوى الموقع لا الرئيسية فقط)
+    '085_seo_crawl' => [
+        "ALTER TABLE competitor_pages ADD COLUMN http SMALLINT UNSIGNED NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN title VARCHAR(320) NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN descr VARCHAR(400) NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN h1n SMALLINT UNSIGNED NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN words MEDIUMINT UNSIGNED NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN score TINYINT UNSIGNED NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN noindex TINYINT(1) NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN canon VARCHAR(400) NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN aud MEDIUMTEXT NULL",
+        "ALTER TABLE competitor_pages ADD COLUMN audited_at DATETIME NULL",
+        "ALTER TABLE competitor_pages ADD INDEX comp_audit (competitor_id, audited_at)",
+        "ALTER TABLE competitor_site ADD COLUMN seo_crawl MEDIUMTEXT NULL",
+        "ALTER TABLE competitor_site ADD COLUMN seo_crawl_at DATETIME NULL",
+        "ALTER TABLE competitor_site ADD COLUMN robots TEXT NULL",
+    ],
     // منع تكرار الرفع بالجملة: نفس (المحتوى + الحسابات + الميعاد) مايتعملش مرتين حتى لو اتعادت المحاولة/التشغيل
     '084_bulk_dedup' => [
         "CREATE TABLE IF NOT EXISTS bulk_dedup (
