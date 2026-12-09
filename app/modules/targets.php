@@ -112,6 +112,53 @@ function tg_ai_suggest(int $page = 1): array
     return ['added' => (int)$new, 'icp' => $icp];
 }
 
+/**
+ * اقتراح شركات مجانًا بدون Apollo: الذكاء الاصطناعي اللي مربوط (OpenRouter/أي مزود) بيطلّع
+ * شركات عملاء حقيقية بدوميناتها في السوق المستهدف، وبتتضاف عبر tg_add (منع التكرار جاهز).
+ * البيانات التفصيلية بتتكمّل بعد كده بالسكرابر المجاني ("افحص الموقع"). بيرجع ['added','why'].
+ */
+function tg_ai_suggest_free(int $n = 10): array
+{
+    if (!function_exists('ai_connection') || !ai_connection()) throw new RuntimeException(t('اقتراح الشركات محتاج مزود ذكاء اصطناعي مربوط من التكاملات.'));
+    $brief = tg_kb_brief();
+    if (mb_strlen($brief) < 60) throw new RuntimeException(t('قاعدة المعرفة ناقصة. كمّل "عن الشركة" و"الخدمات" و"الجمهور المستهدف" الأول.'));
+    $wid = (int)ws('id'); $n = max(3, min(20, $n));
+    // دومينات موجودة بالفعل عشان الـ AI مايكررهاش
+    $have = [];
+    $st = db()->prepare("SELECT domain FROM crm_companies WHERE workspace_id = ? AND domain IS NOT NULL AND domain <> ''"); $st->execute([$wid]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $d) $have[strtolower((string)$d)] = 1;
+    $country = function_exists('cx_name') ? cx_name() : '';
+    $avoid = $have ? ("\nAvoid these already-known domains: " . implode(', ', array_slice(array_keys($have), 0, 40))) : '';
+    $sys = 'TARGET_COMPANIES_JSON. You are a B2B sales researcher. From the company profile below, list REAL, currently-operating companies that are likely CUSTOMERS (buyers) for this company - not competitors'
+        . ($country ? (', focused on the ' . $country . ' market') : '') . '. Each must have a real website. '
+        . 'Return ONLY JSON: {"companies":[{"name":"...","domain":"example.com","why":"short Arabic reason"}]} with ' . $n . ' items. '
+        . 'domain = bare registrable domain only (no https, no www, no path). No duplicates, no made-up domains.' . $avoid;
+    $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $brief]], min(2200, 300 + $n * 120), 'crm');
+    $txt = (string)($r['text'] ?? ''); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
+    $j = json_decode($txt, true);
+    $items = is_array($j) ? (array)($j['companies'] ?? []) : [];
+    if (!$items) throw new RuntimeException(t('الذكاء الاصطناعي مارجّعش شركات واضحة. جرّب تاني أو كمّل قاعدة المعرفة.'));
+    $added = 0; $seen = []; $why = '';
+    foreach ($items as $it) {
+        if (!is_array($it)) continue;
+        $dom = strtolower(trim((string)($it['domain'] ?? '')));
+        $dom = preg_replace('#^(https?://)?(www\.)?#i', '', (string)$dom); $dom = preg_replace('#[/?\#].*$#', '', (string)$dom);
+        if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', (string)$dom)) continue;
+        if (isset($have[$dom]) || isset($seen[$dom])) continue;
+        $seen[$dom] = 1;
+        try {
+            $res = tg_add($dom);
+            if (empty($res['dup'])) {
+                db()->prepare("UPDATE crm_companies SET source = 'ai', name = CASE WHEN (name = domain OR name = '' OR name IS NULL) THEN ? ELSE name END WHERE workspace_id = ? AND id = ?")
+                    ->execute([mb_substr((string)($it['name'] ?? $dom), 0, 255), $wid, (int)$res['id']]);
+                $added++; if ($why === '') $why = mb_substr((string)($it['why'] ?? ''), 0, 240);
+            }
+        } catch (Throwable $e) { /* نتخطى الشركة اللي فيها مشكلة */ }
+    }
+    if ($added) log_activity('ai.targets_free', $added . ' companies');
+    return ['added' => $added, 'why' => $why];
+}
+
 /** كل الشركات المستهدفة مع عدد الأشخاص المعروفين وبياناتهم */
 function tg_list(): array
 {

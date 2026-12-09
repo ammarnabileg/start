@@ -41,8 +41,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'ai') {
         if (!$canManage) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
-        try { $r = tg_ai_suggest(); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
-        $J(['ok' => true, 'added' => $r['added'], 'why' => $r['icp']['why'] ?? '']);
+        // لو Apollo مربوط نستخدمه (بيرجّع شركات + أشخاص)، ومن غيره نقترح مجانًا بالـ AI لوحده
+        $useApollo = function_exists('crm_has_key') && crm_has_key();
+        try { $r = $useApollo ? tg_ai_suggest() : tg_ai_suggest_free(); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+        $J(['ok' => true, 'added' => $r['added'], 'why' => $r['icp']['why'] ?? ($r['why'] ?? '')]);
     }
     if ($a === 'reveal') {
         if (!$canReveal) $J(['ok' => false, 'error' => t('مالكش صلاحية الكشف.')], 403);
@@ -81,7 +83,7 @@ tg_sync_inbound();
 $rows = tg_list();
 $src = tg_sources();
 $counts = array_fill_keys(array_keys($src), 0); foreach ($rows as $r) $counts[$r['source'] ?: 'apollo']++;
-$aiOn = $hasApollo && function_exists('ai_connection') && ai_connection();
+$aiOn = function_exists('ai_connection') && ai_connection(); // الاقتراح بقى بالـ AI لوحده (Apollo اختياري)
 $stl = tg_statuses(); $stw = ['won' => 4, 'warm' => 3, 'talk' => 2, 'new' => 1];
 $nWarm = 0; $nBare = 0; $inds = []; $ctys = [];
 foreach ($rows as $r) { $k = tg_status($r); if ($k === 'warm' || $k === 'won') $nWarm++; if (!$r['industry']) $nBare++; if ($r['industry']) $inds[$r['industry']] = 1; if ($r['country']) $ctys[$r['country']] = 1; }
@@ -190,7 +192,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $s
     <script>window.TG = <?= json_encode(['csrf' => csrf_token(), 'url' => url('crm'), 'apollo' => $hasApollo, 'reveal' => $canReveal, 'connectUrl' => url('connectors'),
         'L' => ['none' => t('لسه مفيش أشخاص من الشركة دي عندك.'), 'noApollo' => t('اربط Apollo من التكاملات عشان تشوف أهم الأشخاص في الشركة.'), 'noDomain' => t('الشركة دي مالهاش دومين، فمش هنقدر نلاقي أشخاصها في Apollo.'),
         'nobody' => t('Apollo مالقاش أشخاص تانيين.'), 'reveal' => t('اكشف البيانات'), 'busy' => t('بنكشف…'), 'added' => t('اتضافت ✓'), 'dup' => t('الشركة دي موجودة بالفعل.'), 'err' => t('حصلت مشكلة.'),
-        'aiBusy' => t('بنحلل قاعدة المعرفة ونجيب شركات…'), 'aiDone' => t('اتضافت %s شركة'), 'aiOff' => t('اقتراح الشركات محتاج Apollo ومزود ذكاء اصطناعي مربوطين من التكاملات.'), 'confirmRm' => t('تشيل الشركة دي من القايمة؟'),
+        'aiBusy' => t('بنحلل قاعدة المعرفة ونجيب شركات…'), 'aiDone' => t('اتضافت %s شركة'), 'aiOff' => t('اقتراح الشركات محتاج مزود ذكاء اصطناعي مربوط من التكاملات.'), 'confirmRm' => t('تشيل الشركة دي من القايمة؟'),
         'confirmRmN' => t('تشيل %s شركة من القايمة؟'), 'open' => t('افتح'), 'hasEmail' => t('فيه إيميل'), 'hasPhone' => t('فيه رقم'), 'enBusy' => t('بنكمّل…'), 'emp' => t('موظف'), 'enDone' => t('اتكمّلت البيانات ✓'), 'enNone' => t('مالقيناش بيانات زيادة للشركة دي.'), 'enN' => t('اتكمّلت بيانات %s شركة'),
         'iInd' => t('المجال'), 'iEmp' => t('الموظفين'), 'iLoc' => t('المكان'), 'iPhone' => t('التليفون'), 'iIn' => t('لينكدإن'), 'pAdded' => t('اتضاف الشخص ✓'), 'pMerged' => t('الشخص ده كان موجود، وكمّلنا بياناته.'),
         'csv' => [t('الشركة'), t('الدومين'), t('المجال'), t('الموظفين'), t('المكان'), t('الأشخاص'), t('الحالة'), t('المصدر')], 'enApollo' => !$hasApollo ? t('من غير Apollo بنجيب الاسم واللوجو والوصف من موقع الشركة بس. اربط Apollo من التكاملات عشان المجال والحجم والمكان.') : '']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
