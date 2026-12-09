@@ -436,6 +436,29 @@
     d.querySelector('.x').onclick = function () { d.close(); }; d.addEventListener('close', function () { d.remove(); }); document.body.appendChild(d); d.showModal();
   }
   var hb = $('#ps-help'); if (hb) hb.onclick = help;
+  var pg = $('#ps-purge'); if (pg) pg.onclick = function () {
+    var P = (X.purge || {}); var mm = $('#ps-more'); if (mm && mm.hidePopover) { try { mm.hidePopover(); } catch (e) {} }
+    var ans = prompt(P.q); if (ans === null) return;
+    if (String(ans).trim() !== P.word) { toast(P.word ? ('✗ ' + P.word) : X.err); return; }
+    var total = 0; var dead = 0;
+    function step() {
+      var fd = new FormData(); fd.append('action', 'purge_scheduled');
+      return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok) { if (j && j.ratelimited) { toast(P.rl); return new Promise(function (res) { setTimeout(function () { res(step()); }, 4000); }); } throw new Error((j && j.error) || X.err); }
+        total += (j.deleted || 0);
+        if (j.deleted) toast(P.run.replace('%s', total));
+        if (j.more) {
+          var wait = j.ratelimited ? 4000 : 350;
+          return new Promise(function (res) { setTimeout(function () { res(step()); }, wait); });
+        }
+        return total;
+      });
+    }
+    step().then(function (n) {
+      toast(n > 0 ? P.done.replace('%s', n) : P.none, true);
+      setTimeout(function () { location.href = X.url + '&status=scheduled'; }, 900);
+    }).catch(function (err) { toast((err && err.message) || X.err); });
+  };
   document.addEventListener('keydown', function (e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'n') location.href = X.compose;

@@ -612,7 +612,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
                     <span><?= e(t('من')) ?></span><input type="datetime-local" id="bk-sp-start" class="input !h-8 !py-0 text-xs !w-auto">
                     <span class="bk-gap"><?= e(t('وكل')) ?></span><input type="number" id="bk-sp-n" min="1" max="720" value="1" class="bk-gap input !h-8 !py-0 text-xs !w-14">
-                    <select id="bk-sp-u" class="bk-gap input !h-8 !py-0 text-xs !w-auto"><option value="d"><?= e(t('يوم')) ?></option><option value="h"><?= e(t('ساعة')) ?></option></select>
+                    <select id="bk-sp-u" class="bk-gap input !h-8 !py-0 text-xs !w-auto"><option value="d"><?= e(t('يوم')) ?></option><option value="h"><?= e(t('ساعة')) ?></option><option value="m"><?= e(t('دقيقة')) ?></option></select>
                   </div>
                   <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">
                     <span><?= e(t('ساعات النشر')) ?></span>

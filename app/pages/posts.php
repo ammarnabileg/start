@@ -336,6 +336,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && in_array($_POST['action'] ?? 
     redirect(url('posts', ['status' => $_GET['status'] ?? '']));
 }
 
+// حذف كل المنشورات المجدولة على دفعات (JSON): بنحذف دفعة صغيرة كل نداء والجافاسكربت بيكرر لحد ما يخلص
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 'purge_scheduled') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!can('posts.manage')) { http_response_code(403); exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE)); }
+    @set_time_limit(120);
+    try {
+        $r = $z->posts(['status' => 'scheduled', 'limit' => 40, 'page' => 1, 'sortBy' => 'scheduled-asc', 'profileId' => zernio_profile()]);
+    } catch (ZernioException $ex) {
+        exit(json_encode(['ok' => false, 'error' => $ex->getMessage(), 'ratelimited' => (($ex->status ?? 0) === 429)], JSON_UNESCAPED_UNICODE));
+    }
+    $list = (array)($r['posts'] ?? []);
+    $total = (int)($r['pagination']['total'] ?? count($list));
+    $deleted = 0; $rl = false; $fail = [];
+    foreach ($list as $p) {
+        $id = (string)($p['_id'] ?? ($p['id'] ?? ''));
+        if (!preg_match('/^[\w-]{1,64}$/', $id)) continue;
+        try {
+            usleep(200000); // مهلة بسيطة عشان ما نضربش حد الـ API
+            $z->deletePost($id);
+            $deleted++;
+            log_activity('post.delete', $id);
+            foreach (['post_tags', 'post_notes', 'post_evergreen'] as $tb) {
+                try { db()->prepare("DELETE FROM $tb WHERE workspace_id = ? AND post_id = ?")->execute([(int)ws('id'), $id]); } catch (Throwable $e) {}
+            }
+        } catch (ZernioException $ex) {
+            if (($ex->status ?? 0) === 429) { $rl = true; break; }
+            $fail[$id] = $ex->getMessage();
+        }
+    }
+    $remaining = max(0, $total - $deleted);
+    // في حاجة لسه؟ لو لسه في الصفحة منشورات ومسحنا منها حاجة (أو اترفضنا بسبب الحد) كمّل
+    $more = (count($list) > 0 && ($deleted > 0 || $rl));
+    exit(json_encode(['ok' => true, 'deleted' => $deleted, 'remaining' => $remaining, 'total' => $total, 'more' => $more, 'ratelimited' => $rl, 'failed' => $fail], JSON_UNESCAPED_UNICODE));
+}
+
 $status = (string)($_GET['status'] ?? '');
 $q = trim((string)($_GET['q'] ?? '')); // نص البحث يُحمَل في الروابط ليبقى بعد التنقل (التطبيق على العميل)
 $validStatus = ['', 'scheduled', 'published', 'draft', 'failed', 'partial'];
@@ -516,6 +551,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         <a href="<?= e(url('queue')) ?>" data-modal="<?= e(url('queue')) ?>" class="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50"><?= ui_icon('clock', 'w-4 h-4 text-ink-500') ?><span><?= e(t('مواعيد الطابور')) ?></span></a>
         <?php if ($view === 'list'): ?><button type="button" id="ps-csv" class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50 text-start"><?= ui_icon('download', 'w-4 h-4 text-ink-500') ?><span><?= e(t('نزّل المنشورات اللي ظاهرة CSV')) ?></span></button><?php endif; ?>
         <div class="my-1 border-t border-ink-100"></div>
+        <?php if (can('posts.manage')): ?><button type="button" id="ps-purge" class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-rose-50 text-start text-rose-600"><?= ui_icon('trash', 'w-4 h-4') ?><span><?= e(t('احذف كل المنشورات المجدولة')) ?></span></button><?php endif; ?>
         <button type="button" id="ps-help" class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50 text-start"><span class="w-4 text-center font-semibold text-ink-500">?</span><span><?= e(t('اختصارات الكيبورد')) ?></span></button>
       </div>
       <?php if (can('posts.create')): ?><a href="<?= e(url('compose')) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('منشور جديد')) ?></a><?php endif; ?>
@@ -808,6 +844,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         'st' => ['published' => t('اتنشر'), 'failed' => t('فشل'), 'scheduled' => t('مجدول'), 'pending' => t('مستني'), 'publishing' => t('بيتنشر')]],
       'past' => t('من %s'), 'future' => t('بعد %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'now' => t('دلوقتي'),
       'del' => t('متأكد إنك عاوز تحذف المنشور ده؟'), 'delN' => t('حذف %s منشور؟ مش هتقدر ترجعهم.'), 'deleted' => t('تم حذف المنشور.'), 'copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
+      'purge' => ['q' => t('هيتمسح كل المنشورات المجدولة نهائيًا ومش هتقدر ترجعهم. اكتب "احذف" عشان تأكد:'), 'word' => t('احذف'), 'run' => t('بنمسح… اتمسح %s لحد دلوقتي'), 'done' => t('اتمسح %s منشور مجدول ✓'), 'none' => t('مفيش منشورات مجدولة تتمسح.'), 'rl' => t('الـ API زحمة شوية، بنكمل تلقائي…')],
       'more' => t('+%s كمان'), 'newHere' => t('منشور جديد في اليوم ده'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => [['n', t('منشور جديد')], ['/', t('البحث')], ['v', t('قائمة / تقويم')], ['← →', t('الشهر السابق / التالي (في التقويم)')], ['j / k', t('المنشور اللي بعده / قبله')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/posts.js?v=<?= e(APP_VERSION) ?>"></script>

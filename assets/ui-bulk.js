@@ -439,7 +439,7 @@
     if (to <= from) to = 24;
     var ok = function (x) { return allowed.indexOf(x.getDay()) > -1 && x.getHours() >= from && x.getHours() < to; };
     var fit = function (x) { for (var g = 0; g < 800 && !ok(x); g++) { if (x.getHours() < from) x.setHours(from, 0, 0, 0); else { x.setDate(x.getDate() + 1); x.setHours(from, 0, 0, 0); } } return x; };
-    while (out.length < count) { fit(t); out.push(new Date(t)); if (unit === 'h') t.setHours(t.getHours() + n); else t.setDate(t.getDate() + n); }
+    while (out.length < count) { fit(t); out.push(new Date(t)); if (unit === 'm') t.setMinutes(t.getMinutes() + n); else if (unit === 'h') t.setHours(t.getHours() + n); else t.setDate(t.getDate() + n); }
     return out;
   }
   $('#bk-sp-apply').onclick = function () {
