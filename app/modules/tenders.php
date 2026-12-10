@@ -1027,14 +1027,14 @@ function tnd_gcc_tick(): string
     return 'gcc+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
 }
 
-/* ---------- ترسيات العقود (gcc contract-awards) — جدول مستقل tender_awards ---------- */
+/* ---------- ترسيات العقود (gcc contract-awards) — جدول مستقل gcc_awards ---------- */
 
 /** يتأكد إن جدول الترسيات موجود (احتياط لو المايجريشن ما جراش بعد). */
 function tnd_awards_ensure(): void
 {
     static $done = false; if ($done) return; $done = true;
     try {
-        db()->exec("CREATE TABLE IF NOT EXISTS tender_awards (
+        db()->exec("CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             src VARCHAR(20) NOT NULL DEFAULT 'gcc',
             ext_id BIGINT UNSIGNED NOT NULL,
@@ -1081,14 +1081,14 @@ function tnd_gcc_awards_parse(string $html): array
     return $rows;
 }
 
-/** حفظ دفعة ترسيات في tender_awards (upsert بالـ src+ext). */
+/** حفظ دفعة ترسيات في gcc_awards (upsert بالـ src+ext). */
 function tnd_awards_ingest(array $items, string $src = 'gcc'): array
 {
     tnd_awards_ensure();
     $pdo = db(); $new = 0; $up = 0; $skip = 0;
-    $sel = $pdo->prepare('SELECT id FROM tender_awards WHERE src = ? AND ext_id = ?');
-    $ins = $pdo->prepare('INSERT INTO tender_awards (src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $upd = $pdo->prepare('UPDATE tender_awards SET country = ?, title = ?, client = ?, winner = ?, sector = ?, value_text = ?, awarded_at = COALESCE(?, awarded_at), published_at = COALESCE(?, published_at), url = ?, last_seen = NOW() WHERE id = ?');
+    $sel = $pdo->prepare('SELECT id FROM gcc_awards WHERE src = ? AND ext_id = ?');
+    $ins = $pdo->prepare('INSERT INTO gcc_awards (src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $upd = $pdo->prepare('UPDATE gcc_awards SET country = ?, title = ?, client = ?, winner = ?, sector = ?, value_text = ?, awarded_at = COALESCE(?, awarded_at), published_at = COALESCE(?, published_at), url = ?, last_seen = NOW() WHERE id = ?');
     foreach ($items as $x) {
         $ext = (int)($x['ext'] ?? 0); $title = trim((string)($x['title'] ?? ''));
         if ($ext <= 0 || $title === '') { $skip++; continue; }
@@ -1147,7 +1147,7 @@ function tnd_awards_list(string $country = '', int $limit = 400): array
 {
     tnd_awards_ensure();
     try {
-        $sql = 'SELECT * FROM tender_awards';
+        $sql = 'SELECT * FROM gcc_awards';
         $args = [];
         if ($country !== '') { $sql .= ' WHERE country = ?'; $args[] = strtoupper($country); }
         $sql .= ' ORDER BY awarded_at IS NULL, awarded_at DESC, id DESC LIMIT ' . max(1, (int)$limit);
@@ -1161,8 +1161,8 @@ function tnd_awards_counts(): array
 {
     tnd_awards_ensure();
     try {
-        $all = (int)db()->query('SELECT COUNT(*) FROM tender_awards')->fetchColumn();
-        $by = db()->query("SELECT country, COUNT(*) n FROM tender_awards WHERE country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
+        $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards')->fetchColumn();
+        $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
         return ['all' => $all, 'by' => array_column($by, 'n', 'country')];
     } catch (Throwable $e) { return ['all' => 0, 'by' => []]; }
 }

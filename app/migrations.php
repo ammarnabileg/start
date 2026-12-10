@@ -1675,8 +1675,8 @@ return [
             } catch (Throwable $e) {}
         },
     ],
-    '090_tender_awards' => [
-        "CREATE TABLE IF NOT EXISTS tender_awards (
+    '091_gcc_awards' => [
+        "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             src VARCHAR(20) NOT NULL DEFAULT 'gcc',
             ext_id BIGINT UNSIGNED NOT NULL,
