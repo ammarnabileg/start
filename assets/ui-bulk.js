@@ -684,6 +684,13 @@
       feed.insertBefore(li, feed.firstChild);
       while (feed.childNodes.length > 250) feed.removeChild(feed.lastChild);
     }
+    // تنويع الصياغة: علامات ترقيم عشوائية في آخر كل منشور عشان المنصات ماتعتبرهوش مكرر
+    var vUsed = {}, vOn = !!(document.getElementById('bk-vary') || {}).checked;
+    function vary(tx) {
+      if (!vOn || !tx) return tx; var P = '.,-/*^()#!~_=+:;', sfx = '';
+      for (var t = 0; t < 50; t++) { sfx = ''; var n = 4 + Math.floor(Math.random() * 6); for (var q = 0; q < n; q++) sfx += P.charAt(Math.floor(Math.random() * P.length)); if (!vUsed[sfx]) break; }
+      vUsed[sfx] = 1; return tx.replace(/\s+$/, '') + '\n\n' + sfx;
+    }
     function next() {
       if (stopped) return finish(f(S.userstop, k));
       if (paused) { $('#bk-prog-t').textContent = S.paused; return; }
@@ -691,7 +698,7 @@
       // #2: متغيرات في النص زي {city} أو {price} بتتبدل بقيمة العمود اللي بنفس الاسم في نفس الصف
       var off = chunks[k], part = rows.slice(off, off + SZ).map(function (r) {
         var vars = {}; head.forEach(function (h, i) { vars[String(h).toLowerCase().trim()] = r[i] == null ? '' : String(r[i]); });
-        return idx.map(function (i) { var h = head[i]; if (h !== 'post_content' && !/^custom_content_/.test(h)) return r[i]; return String(r[i] || '').replace(/\{([^{}\n]{1,40})\}/g, function (m0, k0) { var kk = k0.toLowerCase().trim(); return Object.prototype.hasOwnProperty.call(vars, kk) ? vars[kk] : m0; }); });
+        return idx.map(function (i) { var h = head[i]; if (h !== 'post_content' && !/^custom_content_/.test(h)) return r[i]; var tx = String(r[i] || '').replace(/\{([^{}\n]{1,40})\}/g, function (m0, k0) { var kk = k0.toLowerCase().trim(); return Object.prototype.hasOwnProperty.call(vars, kk) ? vars[kk] : m0; }); return vary(tx); });
       });
       $('#bk-prog-t').textContent = f(S.batch, k + 1, chunks.length); $('#bk-prog-p').textContent = Math.round(k / chunks.length * 100) + '%';
       bar.style.width = Math.round(k / chunks.length * 100) + '%';

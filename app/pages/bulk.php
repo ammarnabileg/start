@@ -667,6 +667,10 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <span class="font-semibold text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg> <?= e(t('اعمل المنشورات')) ?></span>
                   <span class="block text-xs text-ink-500 mt-0.5"><?= e(t('كل سطر سليم هيتجدول أو يتنشر. السطور اللي اتعملت بتتشال من الجدول عشان ماتتكررش.')) ?></span></span></label>
             </div>
+            <label class="flex items-start gap-2.5 rounded-xl border border-ink-200 p-3 cursor-pointer hover:bg-ink-50">
+              <input type="checkbox" id="bk-vary" class="mt-1 w-4 h-4 accent-brand-600">
+              <span><b class="block text-sm text-ink-900"><?= e(t('غيّر صياغة كل منشور')) ?></b>
+                <span class="block text-xs text-ink-500"><?= e(t('بيضيف علامات ترقيم عشوائية في آخر كل منشور (زي .. -/*^)(#!) عشان المنصة ماترفضهوش إنه مكرر.')) ?></span></span></label>
             <div class="flex flex-wrap items-center gap-3">
               <button class="btn-primary" id="bk-go"><?= e(t('ابدأ')) ?></button>
               <span id="bk-go-hint" class="text-xs text-ink-500"></span>
