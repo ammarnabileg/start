@@ -423,6 +423,17 @@
       $('#bk-best-txt').classList.toggle('hidden', spMode !== 'best'); $('#bk-best-txt').textContent = f(S.bestt, bestTxt);
     };
   });
+  var spRnd = false;
+  $$('.bk-rnd').forEach(function (b) { b.onclick = function () { spRnd = b.dataset.r === '1';
+    $$('.bk-rnd').forEach(function (x) { var on = x === b; x.classList.toggle('bg-ink-900', on); x.classList.toggle('text-white', on); x.classList.toggle('text-ink-600', !on); });
+    $$('.bk-rnd-on').forEach(function (x) { x.classList.toggle('hidden', !spRnd); }); spPv(); }; });
+  function spPv() { var pv = $('#bk-sp-pv'); if (!pv) return; if (spMode !== 'gap' || !spStart.value) { pv.textContent = ''; return; }
+    var sl = slotsFrom(new Date(spStart.value), 4);
+    pv.textContent = sl.length ? (X.rtl ? 'مثال: ' : 'e.g. ') + sl.map(function (d) { return d.toLocaleString(loc, { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); }).join(X.rtl ? '  ←  ' : '  →  ') + ' …' : ''; }
+  ['#bk-sp-start', '#bk-sp-n', '#bk-sp-n2', '#bk-sp-u', '#bk-sp-from', '#bk-sp-to'].forEach(function (q) { var el = $(q); if (el) { el.addEventListener('input', spPv); el.addEventListener('change', spPv); } });
+  $$('#bk-sp-days input').forEach(function (x) { x.addEventListener('change', spPv); });
+  $$('.bk-spm').forEach(function (b) { b.addEventListener('click', function () { setTimeout(spPv, 0); }); });
+  setTimeout(spPv, 0);
   function slotsFrom(start, count) {
     var allowed = $$('#bk-sp-days input:checked').map(function (x) { return +x.value; }), out = [], t = new Date(start);
     if (!allowed.length) return out;
@@ -435,11 +446,12 @@
       }
       return out;
     }
-    var n = Math.max(1, +$('#bk-sp-n').value || 1), unit = $('#bk-sp-u').value, from = +$('#bk-sp-from').value, to = +$('#bk-sp-to').value;
+    var n = Math.max(1, +$('#bk-sp-n').value || 1), n2 = Math.max(n, +$('#bk-sp-n2').value || n), unit = $('#bk-sp-u').value, from = +$('#bk-sp-from').value, to = +$('#bk-sp-to').value;
     if (to <= from) to = 24;
     var ok = function (x) { return allowed.indexOf(x.getDay()) > -1 && x.getHours() >= from && x.getHours() < to; };
     var fit = function (x) { for (var g = 0; g < 800 && !ok(x); g++) { if (x.getHours() < from) x.setHours(from, 0, 0, 0); else { x.setDate(x.getDate() + 1); x.setHours(from, 0, 0, 0); } } return x; };
-    while (out.length < count) { fit(t); out.push(new Date(t)); if (unit === 'm') t.setMinutes(t.getMinutes() + n); else if (unit === 'h') t.setHours(t.getHours() + n); else t.setDate(t.getDate() + n); }
+    var mins = { m: 1, h: 60, d: 1440, w: 10080 }[unit] || 1440;
+    while (out.length < count) { fit(t); out.push(new Date(t)); var g = spRnd ? n + Math.random() * (n2 - n) : n; t = new Date(t.getTime() + Math.max(1, Math.round(g * mins)) * 60000); }
     return out;
   }
   $('#bk-sp-apply').onclick = function () {
@@ -467,6 +479,33 @@
     t.forEach(function (ri, k) { rows[ri][i] = fmt(sl[k]); });
     dirty = true; render(); flash(this, f(S.applied, t.length));
   };
+
+  /* ---------- تنويع الصياغة ---------- */
+  (function () {
+    if (!$('#bk-vary-box')) return;
+    function sym() { return $('#bk-v-set').value.replace(/\s+/g, '') || '.-'; }
+    function sfx(used) {
+      var P = sym(), a = Math.max(1, +$('#bk-v-min').value || 4), b = Math.max(a, +$('#bk-v-max').value || a), x = '';
+      for (var t = 0; t < 60; t++) { x = ''; var n = a + Math.floor(Math.random() * (b - a + 1)); for (var q = 0; q < n; q++) x += P.charAt(Math.floor(Math.random() * P.length)); if (!used || !used[x]) break; }
+      if (used) used[x] = 1; return x;
+    }
+    function rx(z) { return z.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'); }
+    function strip(tx) { var c = '[' + rx(sym()) + ']{1,30}'; return String(tx || '').replace(new RegExp('\\s+' + c + '\\s*$'), '').replace(new RegExp('^' + c + ' '), ''); }
+    function add(tx, x) { tx = strip(tx).replace(/\s+$/, ''); var p = $('#bk-v-pos').value; return p === 'start' ? x + ' ' + tx : (p === 'tail' ? tx + ' ' + x : tx + '\n\n' + x); }
+    function pv() {
+      var ci = col('post_content'), ex = ci > -1 && rows[0] ? String(rows[0][ci] || '') : (X.rtl ? 'نص المنشور…' : 'Post text…');
+      ex = strip(ex); if (ex.length > 90) ex = ex.slice(0, 90) + '…'; $('#bk-v-pv').textContent = add(ex, sfx());
+    }
+    ['#bk-v-set', '#bk-v-min', '#bk-v-max', '#bk-v-pos'].forEach(function (q) { $(q).addEventListener('input', pv); $(q).addEventListener('change', pv); });
+    $('#bk-v-shuf').onclick = pv; setTimeout(pv, 0);
+    function run(fn, btn) {
+      var ci = col('post_content'); if (ci < 0) return alert(X.rtl ? 'مفيش عمود نص المنشور.' : 'No post_content column.');
+      snap(); var t = targets(ci); if (!t) return undo.pop(); var used = {};
+      t.forEach(function (ri) { rows[ri][ci] = fn(rows[ri][ci], used); }); dirty = true; render(); flash(btn, f(S.applied, t.length)); pv();
+    }
+    $('#bk-v-apply').onclick = function () { run(function (tx, u) { return tx ? add(tx, sfx(u)) : tx; }, this); };
+    $('#bk-v-undo').onclick = function () { run(function (tx) { return strip(tx); }, this); };
+  })();
 
   /* ---------- الذكاء الاصطناعي ---------- */
   var ai = $('#bk-ai');
@@ -684,13 +723,6 @@
       feed.insertBefore(li, feed.firstChild);
       while (feed.childNodes.length > 250) feed.removeChild(feed.lastChild);
     }
-    // تنويع الصياغة: علامات ترقيم عشوائية في آخر كل منشور عشان المنصات ماتعتبرهوش مكرر
-    var vUsed = {}, vOn = !!(document.getElementById('bk-vary') || {}).checked;
-    function vary(tx) {
-      if (!vOn || !tx) return tx; var P = '.,-/*^()#!~_=+:;', sfx = '';
-      for (var t = 0; t < 50; t++) { sfx = ''; var n = 4 + Math.floor(Math.random() * 6); for (var q = 0; q < n; q++) sfx += P.charAt(Math.floor(Math.random() * P.length)); if (!vUsed[sfx]) break; }
-      vUsed[sfx] = 1; return tx.replace(/\s+$/, '') + '\n\n' + sfx;
-    }
     function next() {
       if (stopped) return finish(f(S.userstop, k));
       if (paused) { $('#bk-prog-t').textContent = S.paused; return; }
@@ -698,7 +730,7 @@
       // #2: متغيرات في النص زي {city} أو {price} بتتبدل بقيمة العمود اللي بنفس الاسم في نفس الصف
       var off = chunks[k], part = rows.slice(off, off + SZ).map(function (r) {
         var vars = {}; head.forEach(function (h, i) { vars[String(h).toLowerCase().trim()] = r[i] == null ? '' : String(r[i]); });
-        return idx.map(function (i) { var h = head[i]; if (h !== 'post_content' && !/^custom_content_/.test(h)) return r[i]; var tx = String(r[i] || '').replace(/\{([^{}\n]{1,40})\}/g, function (m0, k0) { var kk = k0.toLowerCase().trim(); return Object.prototype.hasOwnProperty.call(vars, kk) ? vars[kk] : m0; }); return vary(tx); });
+        return idx.map(function (i) { var h = head[i]; if (h !== 'post_content' && !/^custom_content_/.test(h)) return r[i]; var tx = String(r[i] || '').replace(/\{([^{}\n]{1,40})\}/g, function (m0, k0) { var kk = k0.toLowerCase().trim(); return Object.prototype.hasOwnProperty.call(vars, kk) ? vars[kk] : m0; }); return tx; });
       });
       $('#bk-prog-t').textContent = f(S.batch, k + 1, chunks.length); $('#bk-prog-p').textContent = Math.round(k / chunks.length * 100) + '%';
       bar.style.width = Math.round(k / chunks.length * 100) + '%';

@@ -611,8 +611,19 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
                     <span><?= e(t('من')) ?></span><input type="datetime-local" id="bk-sp-start" class="input !h-8 !py-0 text-xs !w-auto">
-                    <span class="bk-gap"><?= e(t('وكل')) ?></span><input type="number" id="bk-sp-n" min="1" max="720" value="1" class="bk-gap input !h-8 !py-0 text-xs !w-14">
-                    <select id="bk-sp-u" class="bk-gap input !h-8 !py-0 text-xs !w-auto"><option value="d"><?= e(t('يوم')) ?></option><option value="h"><?= e(t('ساعة')) ?></option><option value="m"><?= e(t('دقيقة')) ?></option></select>
+
+                  </div>
+                  <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">
+                    <div class="inline-flex rounded-lg border border-ink-200 p-0.5 text-[11px]" role="group">
+                      <button type="button" class="bk-rnd px-2 py-0.5 rounded-md bg-ink-900 text-white" data-r="0"><?= e(t('كل')) ?></button>
+                      <button type="button" class="bk-rnd px-2 py-0.5 rounded-md text-ink-600" data-r="1">🎲 <?= e(t('عشوائي بين')) ?></button>
+                    </div>
+                    <input type="number" id="bk-sp-n" min="1" max="720" value="1" class="input !h-8 !py-0 text-xs !w-16">
+                    <span class="bk-rnd-on hidden">-</span><input type="number" id="bk-sp-n2" min="1" max="720" value="3" class="bk-rnd-on hidden input !h-8 !py-0 text-xs !w-16">
+                    <select id="bk-sp-u" class="input !h-8 !py-0 text-xs !w-auto"><option value="m"><?= e(t('دقيقة')) ?></option><option value="h"><?= e(t('ساعة')) ?></option><option value="d" selected><?= e(t('يوم')) ?></option><option value="w"><?= e(t('أسبوع')) ?></option></select>
+                    <span class="text-ink-500"><?= e(t('بين كل منشور واللي بعده')) ?></span>
+                  </div>
+                  <div class="bk-gap text-[11px] text-ink-500 rounded-lg bg-ink-50 px-2 py-1.5" id="bk-sp-pv"></div>
                   </div>
                   <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">
                     <span><?= e(t('ساعات النشر')) ?></span>
@@ -631,6 +642,24 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                     <?php foreach ([6, 0, 1, 2, 3, 4, 5] as $dw): ?><label class="cursor-pointer"><input type="checkbox" value="<?= $dw ?>" checked class="peer sr-only"><span class="inline-block px-2 text-center py-1 rounded-md border border-ink-200 text-[11px] text-ink-500 peer-checked:bg-brand-600 peer-checked:text-white peer-checked:border-brand-600"><?= e(is_rtl() ? preg_replace('/^ال/u', '', weekday_name($dw)) : mb_substr(weekday_name($dw), 0, 3)) ?></span></label><?php endforeach; ?>
                   </div>
                   <button type="button" id="bk-sp-apply" class="btn-primary !py-1 text-xs"><?= e(t('طبّق')) ?></button>
+                </div>
+                <div class="rounded-xl bg-white border border-ink-200 p-3 space-y-2" id="bk-vary-box">
+                  <div class="flex flex-wrap items-center gap-2"><div class="text-xs font-semibold text-ink-700"><?= e(t('غيّر صياغة المنشورات')) ?></div>
+                    <span class="text-[11px] text-ink-500"><?= e(t('عشان المنصة ماترفضش المنشورات المتكررة')) ?></span></div>
+                  <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span><?= e(t('الرموز')) ?></span><input id="bk-v-set" class="input !h-8 !py-0 text-xs !w-40 font-mono" dir="ltr" value=".,-/*^()#!~_=+:;">
+                    <span><?= e(t('الطول')) ?></span><input type="number" id="bk-v-min" min="1" max="20" value="4" class="input !h-8 !py-0 text-xs !w-14"><span>-</span><input type="number" id="bk-v-max" min="1" max="30" value="9" class="input !h-8 !py-0 text-xs !w-14">
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span><?= e(t('المكان')) ?></span>
+                    <select id="bk-v-pos" class="input !h-8 !py-0 text-xs !w-auto"><option value="end"><?= e(t('آخر المنشور (سطر لوحده)')) ?></option><option value="tail"><?= e(t('آخر المنشور (نفس السطر)')) ?></option><option value="start"><?= e(t('أول المنشور')) ?></option></select>
+                  </div>
+                  <div class="rounded-lg bg-ink-50 px-2 py-1.5 text-[11px] text-ink-700 whitespace-pre-line" id="bk-v-pv" dir="auto"></div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="bk-v-apply" class="btn-primary !py-1 text-xs"><?= e(t('طبّق')) ?></button>
+                    <button type="button" id="bk-v-shuf" class="btn-ghost !py-1 text-xs">🎲 <?= e(t('مثال تاني')) ?></button>
+                    <button type="button" id="bk-v-undo" class="btn-ghost !py-1 text-xs"><?= e(t('شيل التنويع')) ?></button>
+                  </div>
                 </div>
               </div>
             </details>
@@ -667,10 +696,6 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <span class="font-semibold text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg> <?= e(t('اعمل المنشورات')) ?></span>
                   <span class="block text-xs text-ink-500 mt-0.5"><?= e(t('كل سطر سليم هيتجدول أو يتنشر. السطور اللي اتعملت بتتشال من الجدول عشان ماتتكررش.')) ?></span></span></label>
             </div>
-            <label class="flex items-start gap-2.5 rounded-xl border border-ink-200 p-3 cursor-pointer hover:bg-ink-50">
-              <input type="checkbox" id="bk-vary" class="mt-1 w-4 h-4 accent-brand-600">
-              <span><b class="block text-sm text-ink-900"><?= e(t('غيّر صياغة كل منشور')) ?></b>
-                <span class="block text-xs text-ink-500"><?= e(t('بيضيف علامات ترقيم عشوائية في آخر كل منشور (زي .. -/*^)(#!) عشان المنصة ماترفضهوش إنه مكرر.')) ?></span></span></label>
             <div class="flex flex-wrap items-center gap-3">
               <button class="btn-primary" id="bk-go"><?= e(t('ابدأ')) ?></button>
               <span id="bk-go-hint" class="text-xs text-ink-500"></span>
