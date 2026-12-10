@@ -88,7 +88,8 @@
       });
     });
   })();
-  var first = root.querySelector('[data-mk-stat="match"]'); if (first) { first.classList.remove('mk-on'); first.click(); } // الافتراضي: تناسبك
+  var nm = mk.rows().filter(function (r) { return r.dataset.match === '1'; }).length; // الافتراضي: تناسبك، ولو فاضية: كل النشطة
+  var first = root.querySelector('[data-mk-stat="' + (nm ? 'match' : 'all') + '"]'); if (first) { root.querySelectorAll('[data-mk-stat]').forEach(function (x) { x.classList.remove('mk-on'); }); first.click(); }
   // الأرقام فوق بتتحدث مع كل تغيير
   function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0 };
     mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; });
