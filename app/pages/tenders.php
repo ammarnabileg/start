@@ -6,6 +6,8 @@ $J = function ($a, int $code = 200) { http_response_code($code); header('Content
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
+    if ($a === 'detail') { session_write_close(); @set_time_limit(60);
+        try { $J(['ok' => true, 'd' => tnd_detail((int)($_POST['id'] ?? 0))]); } catch (Throwable $e) { $J(['ok' => false]); } }
     // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، بيسحب كل ساعة بحد أقصى (محمي داخليًا)، ومابيعطّلش العرض
     if ($a === 'autopull') {
         session_write_close(); ignore_user_abort(true); @set_time_limit(600);
@@ -151,6 +153,12 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-side-grp{border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.85rem}
       .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}
+      .t-flag{display:inline-block;width:1.15rem;height:.8rem;border-radius:2px;vertical-align:-1px;box-shadow:0 0 0 1px rgb(15 23 42/.12)}
+      @media(max-width:860px){.tnd-side{gap:.5rem}.tnd-side-grp{padding:0;border:0;background:none}.tnd-side-grp>.tnd-side-t{display:none}
+        .tnd-status{flex-direction:row;overflow-x:auto;gap:.4rem;scrollbar-width:none;padding-bottom:2px}.tnd-status::-webkit-scrollbar{display:none}
+        .tnd-status>*{flex:0 0 auto;white-space:nowrap;border:1px solid var(--tline);border-radius:999px;background:var(--tbg);padding:.35rem .75rem!important}
+        .tnd-facets{display:flex!important;flex-direction:row!important;gap:.4rem;overflow-x:auto;scrollbar-width:none}.tnd-facets::-webkit-scrollbar{display:none}.tnd-facets>*{flex:0 0 auto;max-width:48vw}.tnd-facets select{font-size:.8rem}
+        .tnd-notes{gap:.4rem;margin-bottom:.6rem}.tnd-notes>*{padding:.5rem .7rem!important;font-size:.8rem}}
       .tnd-st{display:flex;align-items:center;gap:.55rem;padding:.5rem .6rem;border-radius:11px;font-size:.84rem;font-weight:600;color:#475569;transition:.12s}
       .dark .tnd-st{color:#cbd5e1}
       .tnd-st:hover{background:#f1f5f9}.dark .tnd-st:hover{background:#1e293b}
@@ -205,7 +213,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .dark .tnd-hbtn-pri{color:#fff}
 
       .tnd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.85rem}
-      .t-card{position:relative;display:flex;flex-direction:column;gap:.55rem;border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.9rem;cursor:pointer;transition:.15s;content-visibility:auto;contain-intrinsic-size:auto 220px}
+      .t-card{position:relative;display:flex;flex-direction:column;gap:.55rem;border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.9rem;cursor:pointer;transition:.15s}
       .t-card:hover{border-color:#bfdbfe;box-shadow:0 10px 30px -14px rgb(15 23 42/.22);transform:translateY(-1px)}
       .t-card.mk-sel{border-color:#2563eb;box-shadow:0 0 0 2px rgb(37 99 235/.2)}
       .t-card.mk-focus{outline:2px solid #93c5fd;outline-offset:2px}
@@ -326,45 +334,49 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
 
     <?php if (is_ws_owner()): ?>
     <div id="tnd-src-dlg" popover class="tnd-srcp">
-      <div class="tnd-srcp-h"><span class="tnd-srcp-ic"><?= ui_icon('globe', 'w-5 h-5') ?></span>
-        <div class="min-w-0"><b><?= e(t('اسحب من أي دولة')) ?></b><small><?= e(t('اختر المصدر، السحب مباشر ومجاني بنفس الطريقة لكل الدول.')) ?></small></div>
+      <div class="tnd-srcp-h"><span class="tnd-srcp-ic"><?= ui_icon('refresh', 'w-5 h-5') ?></span>
+        <div class="min-w-0"><b><?= e(t('تحديث المنافسات')) ?></b><small><?= e(t('حدّث كل المصادر مرة واحدة، أو دولة بعينها.')) ?></small></div>
         <button type="button" class="tnd-srcp-x" popovertarget="tnd-src-dlg" popovertargetaction="hide" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
+      <button type="button" class="tnd-srcp-all js-tnd-refresh"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث الكل')) ?></span></button>
+      <div class="tnd-srcp-sep"><span><?= e(t('أو اختار دولة')) ?></span></div>
       <div class="tnd-srcp-b">
-        <?php // تجميع المصادر الشغّالة حسب الدولة — زرار واحد لكل دولة يسحب من كل مصادرها
-          $shortName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات'), 'uae' => t('الإمارات'), 'qatar' => t('قطر'), 'kuwait' => t('الكويت'), 'oman' => t('عُمان')];
+        <?php
+          $shortName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات'), 'uae' => 'Tenders Arabia', 'qatar' => 'Tenders Arabia', 'kuwait' => 'Tenders Arabia', 'oman' => 'Tenders Arabia'];
           $byCo = []; $multi = [];
           foreach (tnd_sources_on() as $key => $src) {
-            if (!empty($src['multi'])) { $multi[$key] = $src; continue; } // مصادر متعددة الدول: زرار مستقل
+            if (!empty($src['multi'])) { $multi[$key] = $src; continue; }
             $c = strtoupper((string)$src['country']); $byCo[$c][] = $shortName[$key] ?? $src['name'];
           }
           foreach ($byCo as $code => $names): ?>
         <button type="button" class="tnd-src js-tnd-src" data-co="<?= e($code) ?>">
-          <span class="tnd-src-co"><?php $fl = tnd_country_flag($code); echo $fl !== '' ? $fl : e($code); ?></span>
-          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e(tnd_country_name($code)) ?></b><small class="block text-xs text-ink-500"><?= e(implode(' · ', $names)) ?></small></span>
-          <?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?>
+          <?= tnd_flag_svg($code) ?>
+          <b><?= e(tnd_country_name($code, false)) ?></b><small><?= e(implode(' · ', array_unique($names))) ?></small>
         </button>
         <?php endforeach; foreach ($multi as $key => $src): ?>
         <button type="button" class="tnd-src js-tnd-src" data-src="<?= e($key) ?>">
-          <span class="tnd-src-co">🌐</span>
-          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e($src['name']) ?></b><small class="block text-xs text-ink-500"><?= e(t('كل دول الخليج')) ?></small></span>
-          <?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?>
+          <span class="tnd-flag tnd-flag-gl"><?= ui_icon('globe', 'w-6 h-6') ?></span>
+          <b><?= e(t('كل دول الخليج')) ?></b><small><?= e($src['name']) ?></small>
         </button>
         <?php endforeach; ?>
       </div>
     </div>
     <style>
-      .tnd-srcp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(420px,94vw);max-height:85vh;overflow:auto;border:1px solid #e2e8f0;border-radius:18px;background:#fff;padding:1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
+      .tnd-srcp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(520px,94vw);max-height:88vh;overflow:auto;border:1px solid #e2e8f0;border-radius:20px;background:#fff;padding:1.1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
       .tnd-srcp::backdrop{background:rgb(15 23 42/.45)}
-      .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.85rem}
+      .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.9rem}
       .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#eff6ff;color:#1d4ed8;flex:none}
-      .tnd-srcp-h b{display:block;font-size:1.02rem;color:#0f172a;line-height:1.3}.tnd-srcp-h small{display:block;font-size:.76rem;color:#64748b;line-height:1.35}
+      .tnd-srcp-h b{display:block;font-size:1.05rem;color:#0f172a;line-height:1.3}.tnd-srcp-h small{display:block;font-size:.78rem;color:#64748b;line-height:1.4}
       .tnd-srcp-x{margin-inline-start:auto;flex:none;width:1.9rem;height:1.9rem;border-radius:9px;display:grid;place-items:center;color:#64748b}.tnd-srcp-x:hover{background:#f1f5f9}
-      .tnd-srcp-b{display:grid;gap:.5rem}
-      .tnd-src{display:flex;align-items:center;gap:.75rem;width:100%;padding:.7rem .85rem;border:1px solid #e2e8f0;border-radius:13px;background:#fff;text-align:start;transition:.15s}
-      .tnd-src:hover{border-color:#93c5fd;background:#f8fafc}.tnd-src[disabled]{opacity:.55;pointer-events:none}
-      .tnd-src-co{display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:.72rem;letter-spacing:.02em;flex:none}
-      .dark .tnd-srcp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b{color:#f1f5f9}
-      .dark .tnd-src{background:#0b1220;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-src-co,.dark .tnd-srcp-ic{background:rgb(37 99 235/.15);color:#93c5fd}
+      .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:#1d4ed8}
+      .tnd-srcp-sep{display:flex;align-items:center;gap:.6rem;margin:1rem 0 .75rem;font-size:.75rem;color:#94a3b8}.tnd-srcp-sep::before,.tnd-srcp-sep::after{content:"";flex:1;height:1px;background:#e2e8f0}
+      .tnd-srcp-b{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
+      .tnd-src{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem .5rem .75rem;border:1px solid #e2e8f0;border-radius:16px;background:#fff;text-align:center;transition:.15s}
+      .tnd-src:hover{border-color:#93c5fd;background:#f8fafc;transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 99 235/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
+      .tnd-src b{font-size:.9rem;color:#0f172a;line-height:1.2}.tnd-src small{font-size:.68rem;color:#64748b;line-height:1.3}
+      .tnd-flag{width:3rem;height:2rem;border-radius:6px;box-shadow:0 0 0 1px rgb(15 23 42/.12);flex:none;overflow:hidden}
+      .tnd-flag-gl{display:grid;place-items:center;background:#eff6ff;color:#1d4ed8;box-shadow:none}
+      .dark .tnd-srcp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b,.dark .tnd-src b{color:#f1f5f9}
+      .dark .tnd-src{background:#0b1220;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-srcp-ic,.dark .tnd-flag-gl{background:rgb(37 99 235/.15);color:#93c5fd}
     </style>
     <?php endif; ?>
 
@@ -375,7 +387,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       <div class="tnd-notes">
         <?php if (!$h['active']): ?>
           <div class="tnd-note"><?= ui_icon('refresh', 'w-5 h-5') ?><span class="flex-1"><?= e(t('لسه مفيش منافسات محمّلة. بتتحدّث تلقائيًا، وتقدر تضغط تحديث دلوقتي.')) ?></span>
-            <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs js-tnd-refresh"><span><?= e(t('تحديث')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يحدّثها.')) ?></span><?php endif; ?></div>
+            <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs" popovertarget="tnd-src-dlg"><span><?= e(t('تحديث')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يحدّثها.')) ?></span><?php endif; ?></div>
         <?php endif; ?>
         <?php if (!$cfg['words']): ?>
           <div class="tnd-note"><?= ui_icon('id', 'w-5 h-5') ?><span class="flex-1"><?= e(t('معرفة الشركة مفيهاش مجال ولا خدمات لسه، فمش عارفين ندوّر على إيه. كمّل "عن الشركة" و"الخدمات".')) ?></span>
@@ -448,7 +460,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
             <span class="tnd-tools-sp"></span>
             <?php if ($mgr): ?><button type="button" popovertarget="tnd-cfg" class="tnd-hbtn"><?= ui_icon('sliders', 'w-4 h-4') ?><span><?= e(t('كلمات البحث')) ?></span><?= $cfg['words'] ? '<em>' . count($cfg['words']) . '</em>' : '' ?></button><?php endif; ?>
             <span class="tnd-upd" title="<?= e(t('آخر تحديث')) ?>"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span data-tnd-ago><?= e(tnd_pull_age() === null ? t('لسه ماوصلش بيانات') : t('آخر تحديث %s', $ago(tnd_pull_age()))) ?></span></span>
-            <?php if (is_ws_owner()): ?><button type="button" class="tnd-hbtn tnd-hbtn-pri js-tnd-refresh" title="<?= e(t('حدّث كل المصادر الآن')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
+            <?php if (is_ws_owner()): ?><button type="button" class="tnd-hbtn tnd-hbtn-pri" popovertarget="tnd-src-dlg"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
           </div>
 
           <div class="tnd-cards" data-mk-body>
@@ -470,7 +482,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                     <b><?= $d === null ? '·' : (!$act ? e(t('انتهت')) : ($d === 0 ? e(t('النهارده')) : e(t('%s يوم', $d)))) ?></b>
                     <?php if ($dlTxt): ?><small dir="ltr"><?= e($dlTxt) ?></small><?php endif; ?>
                   </span>
-                  <span class="t-co" title="<?= e(tnd_country_name($co, false)) ?>"><?php $fl = tnd_country_flag($co); echo ($fl !== '' ? $fl . ' ' : '') . e($co); ?></span>
+                  <span class="t-co" title="<?= e(tnd_country_name($co, false)) ?>"><?= tnd_flag_svg($co, 't-flag') ?> <?= e($co) ?></span>
                 </div>
                 <h3 class="t-name" dir="auto">
                   <?php if ($isNew): ?><span class="t-tag t-tag-new"><?= e(t('جديدة')) ?></span><?php endif; ?>
@@ -507,12 +519,14 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       </div>
     </div>
 
+    <style>#tnd-dlg{max-height:88vh;overflow:auto}@media(max-width:640px){#tnd-dlg{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:20px 20px 0 0;max-height:90vh}}#td-more h4{font-weight:700;color:#0f172a;margin-top:.4rem}</style>
     <dialog id="tnd-dlg" class="mk-dlg">
       <div class="mk-dlg-head"><span class="mk-av !w-12 !h-12 !bg-lime-50 !text-lime-700"><?= ui_icon('file', 'w-6 h-6') ?></span><div class="flex-1 min-w-0"><b id="td-name" class="block text-lg text-ink-900 leading-snug" dir="auto"></b><span id="td-sub" class="text-sm text-ink-500"></span></div>
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5 space-y-4">
         <div id="td-hits" class="flex flex-wrap gap-1.5"></div>
         <dl id="td-meta" class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm"></dl>
+        <div id="td-more" class="space-y-3 text-sm leading-7 text-ink-800" dir="auto"></div>
         <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-ink-100" id="td-acts">
           <button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="fav"><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('احفظ')) ?></button>
           <button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="applied"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('قدّمت عليها')) ?></button>
@@ -524,7 +538,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
     </dialog>
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'marks' => $L,
         'L' => ['err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
-        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'),
+        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('بنحمّل التفاصيل…'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= e(APP_VERSION) ?>"></script>
     <script src="assets/tenders.js?v=<?= e(APP_VERSION) ?>"></script>

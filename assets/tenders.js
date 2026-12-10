@@ -71,7 +71,7 @@
     fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin', keepalive: true }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.ok && j.new > 0) { toast((L.pDone || '').replace('%s', j.new), 'success'); setTimeout(function () { location.reload(); }, 1200); }
     }).catch(function () {});
-    root.querySelectorAll('.js-tnd-refresh').forEach(function (b) {
+    document.querySelectorAll('.js-tnd-refresh').forEach(function (b) {
       if (b.dataset.bound) return; b.dataset.bound = '1';
       b.addEventListener('click', function () {
         if (b.classList.contains('is-busy')) return; b.classList.add('is-busy');
@@ -79,6 +79,7 @@
         fetch(C.url, { method: 'POST', body: rd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
           b.classList.remove('is-busy');
           if (!j || !j.ok) { toast((j && j.error) || L.err, 'error'); return; }
+          var pd = document.getElementById('tnd-src-dlg'); try { pd && pd.hidePopover(); } catch (e) {}
           if (j.bg) { toast(L.pBg || L.pBusy, 'success'); setTimeout(function () { location.reload(); }, 150000); return; }
           var n = ((j.res && j.res.new) || 0) + ((j.res && j.res.awards_new) || 0);
           toast(n > 0 ? (L.pDone || '').replace('%s', n) : L.pNone, 'success');
@@ -121,7 +122,14 @@
       .filter(function (x) { return x[1]; }).map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 break-words" dir="auto">' + esc(x[1]) + '</dd></div>'; }).join('');
     document.getElementById('td-url').href = d.url;
     var lead = document.getElementById('td-lead'); lead.classList.toggle('hidden', !d.lead); if (d.lead) lead.href = d.lead;
+    var more = document.getElementById('td-more'), rid = d.id; more.innerHTML = '<p class="text-ink-400">' + esc(L.ld) + '</p>';
     paint(); dlg.showModal();
+    post('detail', rid).then(function (j) { if (!cur || jd(cur).id !== rid) return; var x = (j && j.d) || {}, h = '';
+      if (x.facts && x.facts.length) h += '<dl class="grid grid-cols-1 sm:grid-cols-2 gap-2">' + x.facts.map(function (f) { return '<div class="rounded-xl bg-ink-50 px-3 py-2"><dt class="text-[11px] text-ink-500">' + esc(f[0]) + '</dt><dd class="font-medium text-ink-900 break-words">' + esc(f[1]) + '</dd></div>'; }).join('') + '</dl>';
+      (x.story || []).forEach(function (p) { h += p[0] === 'h2' ? '<h4>' + esc(p[1]) + '</h4>' : '<p>' + esc(p[1]) + '</p>'; });
+      if (x.sources && x.sources.length) h += '<p class="text-xs text-ink-500">' + esc(L.srcs) + ': ' + x.sources.map(function (s) { return '<a class="link" target="_blank" rel="noopener" href="' + esc(s[1]) + '">' + esc(s[0]) + '</a>'; }).join('، ') + '</p>';
+      if (x.locked) h += '<p class="text-xs text-ink-500">' + esc(L.locked) + '</p>';
+      more.innerHTML = h; }).catch(function () { more.innerHTML = ''; });
   }
   function paint() { var m = cur ? cur.dataset.mark : ''; document.querySelectorAll('#td-acts [data-a]').forEach(function (b) { b.classList.toggle('!bg-amber-50', b.dataset.a === m); b.classList.toggle('!text-amber-700', b.dataset.a === m); }); }
   document.getElementById('td-acts').addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (!b || !cur) return; b.disabled = true;

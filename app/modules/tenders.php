@@ -1060,6 +1060,39 @@ function tnd_awards_ensure(): void
             INDEX aw (awarded_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     } catch (Throwable $e) { /* موجود أصلاً أو هيتعمل بالمايجريشن */ }
+    try { db()->exec('ALTER TABLE gcc_awards ADD COLUMN detail MEDIUMTEXT NULL'); } catch (Throwable $e) { /* العمود موجود */ }
+}
+
+/** يحلّل صفحة الخبر: الحقائق، نطاق العقد، الخبر الكامل، وأسماء المصادر. */
+function tnd_gcc_award_parse_detail(string $html): array
+{
+    $clean = function ($s) { return trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$s), ENT_QUOTES | ENT_HTML5, 'UTF-8'))); };
+    $d = ['facts' => [], 'scope' => '', 'story' => [], 'sources' => []];
+    if (preg_match('#<dl class="award-facts">(.*?)</dl>#is', $html, $m) && preg_match_all('#<dt>(.*?)</dt>\s*<dd>(.*?)</dd>#is', $m[1], $fs, PREG_SET_ORDER))
+        foreach ($fs as $f) { $k = $clean($f[1]); $v = $clean($f[2]); if ($k !== '' && $v !== '') $d['facts'][] = [$k, $v]; }
+    if (preg_match('#class="award-contract-scope">.*?<p>(.*?)</p>#is', $html, $m)) $d['scope'] = $clean($m[1]);
+    if (preg_match('#<section id="full-story"[^>]*>(.*?)(?:<div class="award-share"|</section>)#is', $html, $m)) {
+        if (preg_match_all('#<p([^>]*)>(.*?)</p>#is', $m[1], $ps, PREG_SET_ORDER)) foreach ($ps as $p) {
+            if (stripos($p[1], 'award-sources') !== false) { if (preg_match_all('#<a[^>]*>(.*?)</a>#is', $p[2], $as)) foreach ($as[1] as $a) { $a = $clean($a); if ($a !== '') $d['sources'][] = $a; } continue; }
+            $t = $clean($p[2]); if ($t !== '') $d['story'][] = $t;
+        }
+    }
+    return $d;
+}
+
+/** ترسية واحدة بالـ id، مع تفاصيل الخبر (بتتجاب من المصدر أول مرة وتتخزّن). */
+function tnd_award_get(int $id, bool $withDetail = true): ?array
+{
+    tnd_awards_ensure();
+    try { $st = db()->prepare('SELECT * FROM gcc_awards WHERE id = ?'); $st->execute([$id]); $r = $st->fetch(); } catch (Throwable $e) { return null; }
+    if (!$r) return null;
+    $det = json_decode((string)($r['detail'] ?? ''), true);
+    if ($withDetail && !is_array($det) && preg_match('#gcctendernews\.com/ar/(article/[a-z0-9\-]+)/#', (string)$r['url'], $m)) {
+        $det = tnd_gcc_award_parse_detail(tnd_gcc_req($m[1]));
+        if ($det['facts'] || $det['story']) { try { db()->prepare('UPDATE gcc_awards SET detail = ? WHERE id = ?')->execute([json_encode($det, JSON_UNESCAPED_UNICODE), $id]); } catch (Throwable $e) {} }
+    }
+    $r['detail_arr'] = is_array($det) ? $det : ['facts' => [], 'scope' => '', 'story' => [], 'sources' => []];
+    return $r;
 }
 
 /** يحلّل صفحة ترسيات العقود لمصفوفة ترسيات. */
@@ -1270,4 +1303,60 @@ function tnd_sources_tick(): array
     // ترسيات العقود (جدول مستقل) تتحدّث يوميًا كمان
     if (function_exists('tnd_awards_tick')) { try { $r = tnd_awards_tick(); if ($r !== '') $out[] = $r; } catch (Throwable $e) { $out[] = 'awards: error'; } }
     return $out;
+}
+
+/** تفاصيل منافسة كاملة من صفحة مصدرها (تتخزن أول مرة). بيرجّع ['facts'=>[[k,v]],'story'=>[[h|p, text]],'sources'=>[[name,url]]]. */
+function tnd_detail(int $id): array
+{
+    $pdo = db();
+    try { $pdo->exec("ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL"); } catch (Throwable $e) {}
+    $st = $pdo->prepare('SELECT * FROM tenders WHERE id=?'); $st->execute([$id]); $t = $st->fetch();
+    if (!$t) return [];
+    if (!empty($t['detail'])) { $d = json_decode((string)$t['detail'], true); if (is_array($d)) return $d; }
+    $url = tnd_url($t); $d = [];
+    $clean = fn($s) => trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$s), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    if (preg_match('#gcctendernews\.com/ar/(opportunities/[a-z0-9\-]+)/#', $url, $m)) {
+        $h = tnd_gcc_req($m[1], 1);
+        if ($h !== '') {
+            $d = ['facts' => [], 'story' => [], 'sources' => []];
+            if (preg_match('#<section class="facts[^"]*"[^>]*>(.*?)</section>#is', $h, $fs) && preg_match_all('#<dt>(.*?)</dt>\s*<dd>(.*?)</dd>#is', $fs[1], $ff, PREG_SET_ORDER))
+                foreach ($ff as $f) { $k = $clean($f[1]); $v = $clean($f[2]); if ($k !== '' && $v !== '' && $k !== 'المصدر') $d['facts'][] = [$k, $v]; }
+            if (preg_match('#id="full-story"[^>]*>(.*?)</div>\s*<section#is', $h, $sm) && preg_match_all('#<(h2|p)[^>]*>(.*?)</\1>#is', $sm[1], $pp, PREG_SET_ORDER))
+                foreach ($pp as $p) { $x = $clean($p[2]); if ($x !== '') $d['story'][] = [strtolower($p[1]), $x]; }
+            if (preg_match('#<section class="sources">(.*?)</section>#is', $h, $so) && preg_match_all('#<a href="(https?://[^"]+)"[^>]*>(.*?)</a>#is', $so[1], $aa, PREG_SET_ORDER))
+                foreach ($aa as $a) $d['sources'][] = [$clean($a[2]), $a[1]];
+        }
+    } elseif (preg_match('#^https://www\.tendersarabia\.com/#', $url)) {
+        $ch = curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15']]);
+        $h = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        if ($code === 200 && $h !== '') {
+            $d = ['facts' => [], 'story' => [], 'sources' => []];
+            $map = ['Notice Type' => 'نوع الإعلان', 'TA Ref. No' => 'الرقم المرجعي', 'Tender Value' => 'قيمة المنافسة', 'Posting Date' => 'تاريخ النشر', 'Deadline' => 'آخر موعد'];
+            if (preg_match('#Other Information</h3>(.*?)Purchaser#is', $h, $oi) && preg_match_all('#<p>(.*?)</p>#is', $oi[1], $pp))
+                foreach ($pp[1] as $p) { $x = $clean($p); if (str_contains($x, ':') && !str_contains($x, 'Login')) { [$k, $v] = array_map('trim', explode(':', $x, 2)); if ($v !== '' && $v !== 'Refer Document') $d['facts'][] = [$map[$k] ?? $k, $v]; } }
+            if (preg_match('#Summary:\s*([^<]+)#', $h, $su)) $d['story'][] = ['p', $clean($su[1])];
+            $d['locked'] = true; // باقي التفاصيل في المصدر محتاجة تسجيل دخول
+        }
+    }
+    if ($d) { try { $pdo->prepare('UPDATE tenders SET detail=? WHERE id=?')->execute([json_encode($d, JSON_UNESCAPED_UNICODE), $id]); } catch (Throwable $e) {} }
+    return $d;
+}
+
+/** علم الدولة SVG (الإيموجي مابيظهرش على ويندوز). */
+function tnd_flag_svg(string $c, string $cls = 'tnd-flag'): string
+{
+    $c = strtoupper($c);
+    $saw = fn(int $n, float $x0, float $x1, string $col) => '<path fill="' . $col . '" d="M' . $x0 . ' 0' . implode('', array_map(fn($i) => 'L' . $x1 . ' ' . round(($i + .5) * 20 / $n, 2) . 'L' . $x0 . ' ' . round(($i + 1) * 20 / $n, 2), range(0, $n - 1))) . 'L30 20L30 0Z"/>';
+    $b = match ($c) {
+        'SA' => '<rect width="30" height="20" fill="#006c35"/><path d="M8 7.5h14M9 9.5h12" stroke="#fff" stroke-width=".9" stroke-linecap="round" stroke-dasharray="1.6 .7"/><path d="M8.5 13.2h12l1.2-.8" stroke="#fff" stroke-width=".8" fill="none" stroke-linecap="round"/>',
+        'AE' => '<rect width="30" height="20" fill="#fff"/><rect width="30" height="6.67" fill="#00732f"/><rect y="13.33" width="30" height="6.67" fill="#000"/><rect width="8" height="20" fill="#ff0000"/>',
+        'BH' => '<rect width="30" height="20" fill="#fff"/>' . $saw(5, 12, 8, '#ce1126'),
+        'QA' => '<rect width="30" height="20" fill="#fff"/>' . $saw(9, 11, 8, '#8a1538'),
+        'KW' => '<rect width="30" height="20" fill="#fff"/><rect width="30" height="6.67" fill="#007a3d"/><rect y="13.33" width="30" height="6.67" fill="#ce1126"/><path d="M0 0L7.5 6.67V13.33L0 20Z" fill="#000"/>',
+        'OM' => '<rect width="30" height="20" fill="#db161b"/><rect x="9" width="21" height="6.67" fill="#fff"/><rect x="9" y="13.33" width="21" height="6.67" fill="#008000"/>',
+        default => '',
+    };
+    if ($b === '') return '<span class="' . e($cls) . ' grid place-items-center text-[10px] font-bold">' . e($c) . '</span>';
+    return '<svg class="' . e($cls) . '" viewBox="0 0 30 20" aria-hidden="true" preserveAspectRatio="xMidYMid slice">' . $b . '</svg>';
 }
