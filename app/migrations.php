@@ -5,6 +5,10 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    // رابط تفاصيل المنافسة من مصدرها الأصلي (البحرين/تنافس لهم روابط خاصة؛ اعتماد يُبنى من id_str/ref)
+    '091_tender_url' => [
+        "ALTER TABLE tenders ADD COLUMN url VARCHAR(500) NULL",
+    ],
     // دولة المنافسة: مصادر خليجية متعددة (اعتماد=SA، مجلس المناقصات البحريني=BH...)، للفلترة حسب الدولة
     '090_tender_country' => [
         "ALTER TABLE tenders ADD COLUMN country CHAR(2) NOT NULL DEFAULT 'SA', ADD INDEX co (country)",

@@ -208,6 +208,7 @@ try {
     if (!$tndOk) { try { $ap = function_exists('tnd_apify_tick') ? tnd_apify_tick() : ''; if ($ap !== '') $out[] = 'tenders_apify: ' . $ap; } catch (Throwable $t) {} }
     // باقي مصادر الخليج المجانية (البحرين…): سحب يومي موحّد بنفس طريقة اعتماد
     if (function_exists('tnd_bahrain_tick')) { try { $bh = tnd_bahrain_tick(); if ($bh !== '') $out[] = 'tenders_bahrain: ' . $bh; } catch (Throwable $t) {} }
+    if (function_exists('tnd_tanafos_tick')) { try { $tf = tnd_tanafos_tick(); if ($tf !== '') $out[] = 'tenders_tanafos: ' . $tf; } catch (Throwable $t) {} }
     // الترسيات المرساة مجانًا: حصّاد من اعتماد مباشرةً — دفعة صغيرة كل تشغيلة، بمؤشّر بيلفّ على المنافسات المقفولة
     if (function_exists('taw_harvest') && function_exists('taw_free_on') && taw_free_on()) {
         try { @set_time_limit(120); $hv = taw_harvest(25); if (($hv['scanned'] ?? 0) > 0) $out[] = 'tenders_awards_free: scan ' . $hv['scanned'] . ' aw ' . ($hv['awarded'] ?? 0) . ' ing ' . ($hv['ingested'] ?? 0) . (!empty($hv['wrapped']) ? ' (wrap)' : ''); }

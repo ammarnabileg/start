@@ -116,7 +116,7 @@ function tnd_regions(int $limit = 20): array
 /** دولة المصدر (ISO-2): اعتماد=السعودية، مجلس المناقصات=البحرين... للفلترة والعرض. */
 function tnd_src_country(string $src): string
 {
-    $m = ['etimad' => 'SA', 'etimad_free' => 'SA', 'bahrain' => 'BH', 'uae' => 'AE', 'qatar' => 'QA', 'kuwait' => 'KW', 'oman' => 'OM'];
+    $m = ['etimad' => 'SA', 'etimad_free' => 'SA', 'tanafos' => 'SA', 'bahrain' => 'BH', 'uae' => 'AE', 'qatar' => 'QA', 'kuwait' => 'KW', 'oman' => 'OM'];
     return $m[$src] ?? 'SA';
 }
 /** أسماء الدول للعرض (عربي). */
@@ -131,8 +131,8 @@ function tnd_ingest(string $src, array $items): array
 {
     $pdo = db(); $new = 0; $up = 0; $skip = 0; $country = tnd_src_country($src);
     $sel = $pdo->prepare('SELECT id FROM tenders WHERE src = ? AND ext_id = ?');
-    $ins = $pdo->prepare('INSERT INTO tenders (src, ext_id, country, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, region) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $upd = $pdo->prepare('UPDATE tenders SET country = ?, ref = ?, id_str = ?, name = ?, agency = ?, branch = ?, type = ?, activity = ?, booklet = ?, published_at = COALESCE(?, published_at), inquiry_at = COALESCE(?, inquiry_at), deadline = COALESCE(?, deadline), region = COALESCE(?, region), last_seen = NOW() WHERE id = ?');
+    $ins = $pdo->prepare('INSERT INTO tenders (src, ext_id, country, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, region, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $upd = $pdo->prepare('UPDATE tenders SET country = ?, ref = ?, id_str = ?, name = ?, agency = ?, branch = ?, type = ?, activity = ?, booklet = ?, published_at = COALESCE(?, published_at), inquiry_at = COALESCE(?, inquiry_at), deadline = COALESCE(?, deadline), region = COALESCE(?, region), url = COALESCE(?, url), last_seen = NOW() WHERE id = ?');
     foreach ($items as $x) {
         if (!is_array($x)) { $skip++; continue; }
         $ext = (int)($x['tenderId'] ?? 0); $name = trim((string)($x['tenderName'] ?? ''));
@@ -143,7 +143,8 @@ function tnd_ingest(string $src, array $items): array
         $v = [mb_substr((string)($x['referenceNumber'] ?? ''), 0, 40) ?: null, mb_substr((string)($x['tenderIdString'] ?? ''), 0, 80) ?: null, mb_substr($name, 0, 500),
             mb_substr($agency, 0, 255) ?: null, mb_substr($branch, 0, 255) ?: null, mb_substr(trim((string)($x['tenderTypeName'] ?? '')), 0, 80) ?: null,
             mb_substr(trim((string)($x['tenderActivityName'] ?? '')), 0, 255) ?: null, is_numeric($x['condetionalBookletPrice'] ?? null) ? (float)$x['condetionalBookletPrice'] : null,
-            tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt($x['lastOfferPresentationDate'] ?? ''), $region];
+            tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt($x['lastOfferPresentationDate'] ?? ''), $region,
+            mb_substr(trim((string)($x['url'] ?? '')), 0, 500) ?: null];
         $sel->execute([$src, $ext]); $id = $sel->fetchColumn();
         if ($id) { $upd->execute(array_merge([$country], $v, [(int)$id])); $up++; }
         else { $ins->execute(array_merge([$src, $ext, $country], $v)); $new++; }
@@ -154,6 +155,8 @@ function tnd_ingest(string $src, array $items): array
 /** رابط المنافسة على اعتماد (صفحة الزوار، من غير تسجيل) */
 function tnd_url(array $t): string
 {
+    // المصادر غير اعتماد بتخزّن رابطها الأصلي؛ واعتماد يُبنى من المعرّف المشفّر أو الرقم المرجعي
+    if (trim((string)($t['url'] ?? '')) !== '') return (string)$t['url'];
     return $t['id_str'] ? 'https://tenders.etimad.sa/Tender/DetailsForVisitor?STenderId=' . rawurlencode((string)$t['id_str']) : 'https://tenders.etimad.sa/Tender/AllTendersForVisitor?TenderRefNo=' . rawurlencode((string)$t['ref']);
 }
 
@@ -680,12 +683,86 @@ function tnd_bahrain_pull_now(): array
     return $res;
 }
 
+/* ---------- تنافس: منصة مشتريات القطاع غير الربحي (السعودية) — API عام مجاني بنفس طريقة اعتماد ---------- */
+function tnd_tanafos_api(): string { return 'https://api.tanafos.sa'; }
+function tnd_tanafos_on(): bool { return (string)(getenv('TND_TANAFOS_OFF') ?: '') !== '1'; }
+
+/** طلب صفحة منافسات عامة من تنافس. بيرجّع مصفوفة عناصر الصفحة (JSON) أو []. */
+function tnd_tanafos_req(int $page, int $size = 50): array
+{
+    $url = tnd_tanafos_api() . '/api/Bid/public-bids-list?pageSize=' . $size . '&pageNumber=' . max(1, $page);
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+            'Accept: application/json, text/plain, */*', 'Referer: https://tanafos.sa/']]);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    if ($code !== 200 || !is_string($raw)) return [];
+    $j = json_decode($raw, true);
+    $list = $j['data'] ?? null;
+    return is_array($list) ? $list : [];
+}
+
+/** يحوّل عنصر تنافس لشكل tnd_ingest. */
+function tnd_tanafos_map(array $x): ?array
+{
+    $id = (int)($x['id'] ?? 0); $name = trim((string)($x['title'] ?? ''));
+    if ($id <= 0 || $name === '') return null;
+    $act = ''; if (!empty($x['bidMainClassificationNames'][0]['name'])) $act = trim((string)$x['bidMainClassificationNames'][0]['name']);
+    $region = ''; if (!empty($x['regionsNames'][0])) $region = trim((string)$x['regionsNames'][0]);
+    return ['tenderId' => $id, 'referenceNumber' => trim((string)($x['ref_Number'] ?? '')), 'tenderName' => $name,
+        'agencyName' => trim((string)($x['entityName'] ?? '')), 'branchName' => '', 'tenderIdString' => '',
+        'tenderTypeName' => trim((string)($x['bidTypeName'] ?? '')), 'tenderActivityName' => $act, 'regionName' => $region,
+        'submitionDate' => '', 'lastEnqueriesDate' => '', 'lastOfferPresentationDate' => (string)($x['lastDateInOffersSubmission'] ?? ''),
+        'url' => 'https://tanafos.sa/competition-details/' . $id];
+}
+
+/** يسحب صفحات تنافس بالترتيب لحد ما تخلص. */
+function tnd_tanafos_pull_rows(int $maxPages = 10): array
+{
+    $rows = [];
+    for ($pg = 1; $pg <= $maxPages; $pg++) {
+        $batch = tnd_tanafos_req($pg, 50);
+        if (!$batch) break;
+        foreach ($batch as $x) { $m = is_array($x) ? tnd_tanafos_map($x) : null; if ($m) $rows[] = $m; }
+        if (count($batch) < 50) break;
+        usleep(700000);
+    }
+    return $rows;
+}
+
+/** تشغيل يومي مجاني من تنافس (على مستوى المنصة). بيرجّع وصف قصير. */
+function tnd_tanafos_tick(): string
+{
+    if (!tnd_tanafos_on()) return '';
+    $today = gmdate('Y-m-d');
+    if ((string)setting('tenders_tanafos_day', '') === $today) return '';
+    $rows = tnd_tanafos_pull_rows((string)setting('tenders_tanafos_full_done', '') === '' ? 10 : 3);
+    if (!$rows) return '';
+    $res = tnd_ingest('tanafos', $rows);
+    save_setting('tenders_tanafos_day', $today);
+    if ((string)setting('tenders_tanafos_full_done', '') === '') save_setting('tenders_tanafos_full_done', gmdate('c'));
+    if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+    return 'tanafos+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
+}
+
+/** سحب فوري من تنافس (من زر السحب). */
+function tnd_tanafos_pull_now(): array
+{
+    $rows = tnd_tanafos_pull_rows(8);
+    $res = tnd_ingest('tanafos', $rows);
+    if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+    save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'tanafos'] + $res + ['note' => '']));
+    return $res;
+}
+
 /* ========== محرّك المصادر الموحّد ==========
  * كل مصدر = مفتاح + دولة + اسم + دالة سحب فوري + دالة تشغيل يومي. طريقة سحب واحدة لكل المصادر. */
 function tnd_sources(): array
 {
     return [
         'etimad'  => ['country' => 'SA', 'name' => t('اعتماد (السعودية)'),           'free' => true,  'pull' => 'tnd_etimad_pull_now',  'tick' => 'tnd_etimad_tick',  'on' => function_exists('tnd_etimad_on') ? tnd_etimad_on() : true],
+        'tanafos' => ['country' => 'SA', 'name' => t('تنافُس — القطاع غير الربحي (السعودية)'), 'free' => true, 'pull' => 'tnd_tanafos_pull_now', 'tick' => 'tnd_tanafos_tick', 'on' => tnd_tanafos_on()],
         'bahrain' => ['country' => 'BH', 'name' => t('مجلس المناقصات (البحرين)'),     'free' => true,  'pull' => 'tnd_bahrain_pull_now', 'tick' => 'tnd_bahrain_tick', 'on' => tnd_bahrain_on()],
     ];
 }
