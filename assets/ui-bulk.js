@@ -704,7 +704,7 @@
   function run(m) {
     var sendHead = head.filter(function (h) { return !ignored[h]; }), idx = head.map(function (h, i) { return ignored[h] ? -1 : i; }).filter(function (i) { return i > -1; });
     var direct = col('accounts') > -1, SZ = direct ? 25 : CHUNK;
-    var chunks = [], RL = /429|rate.?limit|too many|كثرة الطلبات|الطلبات كتير|الطلبات كثيرة/i, retryQ = [], round = 0;
+    var chunks = [], RL = /429|rate.?limit|too many|كثرة الطلبات|الطلبات كتير|الطلبات كثيرة/i, retryQ = [], round = 0, rtry = {}, WAIT = 90;
     function split(list) { var c = []; for (var o = 0; o < list.length; o += SZ) c.push(list.slice(o, o + SZ)); return c; }
     chunks = split(rows.map(function (_, i) { return i; }));
     var agg = { total: 0, valid: 0, invalid: 0, groups: {}, explain: {}, created: [], warnings: {} }, okRows = [];
@@ -759,18 +759,29 @@
         (d.warnings || []).forEach(function (w) { if (!/^rows_exceed_advisory_limit/.test(w)) agg.warnings[w] = 1; });
         (d.results || []).forEach(function (row) {
           var gi = cur[(+row.rowIndex || 1) - 1];
-          if (!row.ok && (row.errors || []).length && (row.errors || []).every(function (er) { return RL.test(er); })) { retryQ.push(gi); agg.total--; agg.invalid--; return; }
+          if (!row.ok && (row.errors || []).length && (row.errors || []).every(function (er) { return RL.test(er); }) && (rtry[gi] = (rtry[gi] || 0) + 1) <= 10) { retryQ.push(gi); agg.total--; agg.invalid--; return; }
           if (row.ok) { okRows.push(gi); if (row.createdPostId) agg.created.push({ row: gi + 1, id: row.createdPostId }); okN++; feedRow(gi, true, ''); return; }
           (row.errors || []).forEach(function (er) { (agg.groups[er] = agg.groups[er] || []).push(gi); });
           srvErr[gi] = (row.errors || []).map(function (er) { return (j.explain[er] || [er])[0]; });
           badN++; feedRow(gi, false, (row.errors && row.errors[0]) ? ((j.explain[row.errors[0]] || [row.errors[0]])[0]) : S.rejected);
         });
         fok.textContent = okN; fbad.textContent = badN;
-        tries = 0; k++; setTimeout(next, 0);
+        tries = 0; k++;
+        // Zernio زحمة: نقف هنا، نستنى دقيقة ونص، ونعيد نفس السطور دي الأول وبعدين نكمّل الباقي بالترتيب
+        if (retryQ.length) {
+          var list = retryQ.slice(); retryQ = []; round++;
+          [].splice.apply(chunks, [k, 0].concat(split(list)));
+          var left = WAIT, tick = function () {
+            if (stopped) return finish(f(S.userstop, k));
+            $('#bk-prog-t').textContent = X.rtl ? 'Zernio زحمة. وقفنا مؤقتًا، هنكمّل بعد ' + left + ' ث (هنعيد ' + list.length + ' منشور الأول)' : 'Zernio is busy. Paused, resuming in ' + left + 's (retrying ' + list.length + ' posts first)';
+            if (left-- <= 0) return next(); setTimeout(tick, 1000);
+          }; tick(); return;
+        }
+        setTimeout(next, 0);
       }).catch(function (err) {
         // خطأ على مستوى الدفعة (غالبًا كثرة طلبات مؤقتة): استنى وأعد نفس الدفعة بدل ما توقف الرفع كله
         if (tries < 8) {
-          tries++; var wait = Math.min(90, 10 * tries);
+          tries++; var wait = WAIT;
           $('#bk-prog-t').textContent = f(S.retry || S.batch, wait, k + 1, chunks.length);
           setTimeout(next, wait * 1000); return;
         }
