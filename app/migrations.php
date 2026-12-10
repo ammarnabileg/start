@@ -5,6 +5,11 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    // دولة المنافسة: مصادر خليجية متعددة (اعتماد=SA، مجلس المناقصات البحريني=BH...)، للفلترة حسب الدولة
+    '090_tender_country' => [
+        "ALTER TABLE tenders ADD COLUMN country CHAR(2) NOT NULL DEFAULT 'SA', ADD INDEX co (country)",
+        "UPDATE tenders SET country = 'SA' WHERE src = 'etimad'",
+    ],
     // SEO تقني متقدم: زحف كل صفحات المنافس وتدقيقها (مجاني، على مستوى الموقع لا الرئيسية فقط)
     '085_seo_crawl' => [
         "ALTER TABLE competitor_pages ADD COLUMN http SMALLINT UNSIGNED NULL",

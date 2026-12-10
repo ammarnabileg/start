@@ -7,9 +7,10 @@
   function post(a, id) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', a); d.append('id', id); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   var dlg = document.getElementById('tnd-dlg'), cur = null;
   // فلاتر متعددة (زي المواقع الكبيرة): النشاط، النوع، الجهة، الموعد — بتتركّب فوق كروت الأرقام والبحث
-  var F = { rg: '', act: '', typ: '', agc: '', dl: '' };
+  var F = { co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
   function facetOk(r) {
     var d = r.dataset;
+    if (F.co && (d.fCo || 'SA') !== F.co) return false;
     if (F.rg && d.fRg !== F.rg) return false;
     if (F.act && d.fAct !== F.act) return false;
     if (F.typ && d.fTyp !== F.typ) return false;
@@ -22,12 +23,12 @@
   }
   var mk = MKList(root, { onOpen: open, extra: facetOk });
   var clearBtn = root.querySelector('[data-f-clear]');
-  function syncClear() { var any = F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
+  function syncClear() { var any = F.co || F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
   root.querySelectorAll('[data-f]').forEach(function (s) {
     s.addEventListener('change', function () { F[s.dataset.f] = s.value; if (s.value) s.setAttribute('data-on', '1'); else s.removeAttribute('data-on'); syncClear(); mk.apply(); recount(); });
   });
   if (clearBtn) clearBtn.addEventListener('click', function () {
-    F = { rg: '', act: '', typ: '', agc: '', dl: '' };
+    F = { co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
     root.querySelectorAll('[data-f]').forEach(function (s) { s.value = ''; s.removeAttribute('data-on'); });
     syncClear(); mk.apply(); recount();
   });

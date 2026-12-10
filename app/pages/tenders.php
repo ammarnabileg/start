@@ -43,6 +43,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try { @set_time_limit(90); $res = tnd_etimad_pull_now(); save_setting('tenders_etimad_pull_day', gmdate('Y-m-d')); $J(['ok' => true, 'res' => $res]); }
         catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
     }
+    if ($a === 'pull' && is_ws_owner() && function_exists('tnd_source_pull_now')) {
+        // سحب مباشر مجاني موحّد: المستخدم بيختار الدولة/المصدر من بوب أب، ونفس طريقة اعتماد لكلهم
+        $src = preg_replace('/[^a-z_]/', '', (string)($_POST['src'] ?? 'etimad')) ?: 'etimad';
+        if (!isset(tnd_sources()[$src])) $J(['ok' => false, 'error' => t('المصدر غير متاح.')], 400);
+        $day = 'tenders_pull_day_' . $src;
+        if (!is_admin() && (string)setting($day, '') === gmdate('Y-m-d')) $J(['ok' => false, 'error' => t('تم سحب هذا المصدر اليوم بالفعل. التحديث التالي غدًا.')], 429);
+        try { @set_time_limit(120); $res = tnd_source_pull_now($src); save_setting($day, gmdate('Y-m-d')); $J(['ok' => true, 'res' => $res]); }
+        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+    }
     // حالة منافسة (حفظ، قدّمت، إخفاء، صفقة) - JSON
     $tid = (int)($_POST['id'] ?? 0);
     $st = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $st->execute([$tid]); $t = $st->fetch();
@@ -82,10 +91,12 @@ foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] |
     if ($t['hits'] && !$hid && $act) $counts['match']++; if ($t['hits'] && !$hid && $act && $t['deadline'] && strtotime($t['deadline']) < time() + 3 * 86400) $counts['soon']++;
     if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts['all']++; }
 // قيم الفلاتر (فاسِت): النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
-$facets = ['rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
+$facets = ['co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
 foreach ($rows as $t) {
     $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time());
     if (!$vis) continue;
+    $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
+    $facets['co'][$co] = ($facets['co'][$co] ?? 0) + 1;
     foreach (['rg' => trim((string)($t['region'] ?? '')), 'act' => trim((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
         if ($v !== '') $facets[$k][$v] = ($facets[$k][$v] ?? 0) + 1;
     }
@@ -177,25 +188,53 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
       <div class="card p-4 mb-4 flex flex-wrap items-center gap-3 text-sm"><?= ui_icon('refresh', 'w-5 h-5 text-ink-400') ?><span class="flex-1 text-ink-600"><?= e(t('المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم — مجانًا، من غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.')) ?></span>
         <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs js-tnd-pull"><span><?= e(t('اسحب الآن')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يسحبها.')) ?></span><?php endif; ?></div>
     <?php endif; ?>
+    <?php if (is_ws_owner()): ?>
+    <dialog id="tnd-src-dlg" class="mk-dlg">
+      <div class="mk-dlg-head"><span class="mk-av !w-12 !h-12 !bg-brand-50 !text-brand-700"><?= ui_icon('globe', 'w-6 h-6') ?></span>
+        <div class="flex-1 min-w-0"><b class="block text-lg text-ink-900 leading-snug"><?= e(t('اسحب من أي دولة')) ?></b><span class="text-sm text-ink-500"><?= e(t('اختر المصدر — السحب مباشر ومجاني بنفس الطريقة لكل الدول.')) ?></span></div>
+        <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+      <div class="p-5 grid gap-2">
+        <?php foreach (tnd_sources_on() as $key => $src): ?>
+        <button type="button" class="tnd-src js-tnd-src" data-src="<?= e($key) ?>">
+          <span class="tnd-src-co"><?= e($src['country']) ?></span>
+          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e($src['name']) ?></b><small class="text-xs text-ink-500"><?= e(tnd_country_name($src['country'])) ?></small></span>
+          <?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?>
+        </button>
+        <?php endforeach; ?>
+      </div>
+    </dialog>
+    <style>
+      .tnd-src{display:flex;align-items:center;gap:.75rem;width:100%;padding:.7rem .85rem;border:1px solid #e2e8f0;border-radius:13px;background:#fff;text-align:start;transition:.15s}
+      .tnd-src:hover{border-color:#93c5fd;background:#f8fafc}.tnd-src[disabled]{opacity:.55;pointer-events:none}
+      .tnd-src-co{display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:.72rem;letter-spacing:.02em}
+      .dark .tnd-src{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-src-co{background:rgb(37 99 235/.15);color:#93c5fd}
+    </style>
+    <?php endif; ?>
     <script>
     (function () {
-      var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'busy' => t('بنسحب…'), 'pull' => t('اسحب الآن'), 'done' => t('وصلت %s منافسة جديدة ✓'), 'none' => t('مفيش منافسات جديدة دلوقتي.'), 'err' => t('حصلت مشكلة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-      function post(a) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', a); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
-      // سحب مباشر من اعتماد (synchronous): طلب واحد بيرجّع النتيجة
-      function bind(b) {
-        if (!b || b.dataset.bound) return; b.dataset.bound = '1'; var sp = b.querySelector('span') || b;
-        b.addEventListener('click', function () {
-          b.disabled = true; sp.textContent = C.busy;
-          post('etimad_pull').then(function (j) {
-            if (!j.ok) { b.disabled = false; sp.textContent = C.pull; if (window.fxToast) fxToast(j.error || C.err, 'error'); return; }
-            var n = (j.res && j.res.new) || 0;
-            if (window.fxToast) fxToast(n > 0 ? C.done.replace('%s', n) : C.none, 'success');
-            if (n > 0 || (j.res && j.res.updated)) setTimeout(function () { location.reload(); }, 900); else { b.disabled = false; sp.textContent = C.pull; }
-          }).catch(function () { b.disabled = false; sp.textContent = C.pull; if (window.fxToast) fxToast(C.err, 'error'); });
+      var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'busy' => t('بنسحب…'), 'done' => t('وصلت %s منافسة جديدة ✓'), 'none' => t('مفيش منافسات جديدة دلوقتي.'), 'err' => t('حصلت مشكلة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var dlg = document.getElementById('tnd-src-dlg');
+      function post(src) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'pull'); d.append('src', src); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+      // زرار "اسحب الآن" يفتح بوب أب اختيار الدولة كل مرة؛ والاختيار بيسحب مباشرةً (synchronous)
+      function openDlg() { if (!dlg) return; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
+      function closeDlg() { if (!dlg) return; if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); }
+      document.querySelectorAll('.js-tnd-pull').forEach(function (b) { if (b.dataset.bound) return; b.dataset.bound = '1'; b.addEventListener('click', function () { openDlg(); }); });
+      if (dlg) {
+        dlg.addEventListener('click', function (e) { if (e.target.closest('[data-close]') || e.target === dlg) closeDlg(); });
+        dlg.querySelectorAll('.js-tnd-src').forEach(function (b) {
+          b.addEventListener('click', function () {
+            if (b.dataset.busy) return; b.dataset.busy = '1'; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = true; });
+            var lbl = b.querySelector('b'), orig = lbl ? lbl.textContent : ''; if (lbl) lbl.textContent = C.busy;
+            post(b.dataset.src).then(function (j) {
+              if (!j.ok) { delete b.dataset.busy; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; if (window.fxToast) fxToast(j.error || C.err, 'error'); return; }
+              var n = (j.res && j.res.new) || 0;
+              if (window.fxToast) fxToast(n > 0 ? C.done.replace('%s', n) : C.none, 'success');
+              if (n > 0 || (j.res && j.res.updated)) { closeDlg(); setTimeout(function () { location.reload(); }, 900); }
+              else { delete b.dataset.busy; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; }
+            }).catch(function () { delete b.dataset.busy; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; if (window.fxToast) fxToast(C.err, 'error'); });
+          });
         });
       }
-      var go = function () { Array.prototype.forEach.call(document.querySelectorAll('.js-tnd-pull'), bind); };
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else setTimeout(go, 0);
     })();
     </script>
 
@@ -222,7 +261,7 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
       <?php if (is_ws_owner()): ?><button type="button" class="btn-ghost js-tnd-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('اسحب الآن')) ?></span></button><?php endif; ?>
     </div>
 
-    <?php if ($facets['rg'] || $facets['act'] || $facets['agc'] || $facets['typ']): ?>
+    <?php if (count($facets['co']) > 1 || $facets['rg'] || $facets['act'] || $facets['agc'] || $facets['typ']): ?>
     <div class="tnd-facets">
       <?php $fsel = function (string $id, string $all, array $opts, string $icon) {
           if (!$opts) return;
@@ -230,6 +269,12 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
           foreach ($opts as $v => $n) echo '<option value="' . e((string)$v) . '">' . e(mb_strimwidth((string)$v, 0, 44, '…')) . ' (' . number_format($n) . ')</option>';
           echo '</select></label>';
       };
+      if (count($facets['co']) > 1) {
+          arsort($facets['co']);
+          echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('globe', 'w-4 h-4') . '</span><select data-f="co"><option value="">' . e(t('كل الدول')) . '</option>';
+          foreach ($facets['co'] as $code => $n) echo '<option value="' . e((string)$code) . '">' . e(tnd_country_name((string)$code)) . ' (' . number_format($n) . ')</option>';
+          echo '</select></label>';
+      }
       $fsel('rg', t('كل المناطق'), $facets['rg'], 'pin');
       $fsel('act', t('كل النشاطات'), $facets['act'], 'spark');
       $fsel('typ', t('كل الأنواع'), $facets['typ'], 'file');
@@ -269,7 +314,7 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
         <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$t['id'] ?>" data-match="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act ? 1 : 0 ?>" data-soon="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act && $left !== null && $left < 3 * 86400 ? 1 : 0 ?>"
           data-act="<?= $act && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-mark="<?= e((string)$t['mark']) ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['agency'] . ' ' . $t['branch'] . ' ' . $t['activity'] . ' ' . $t['ref'])) ?>"
           data-s-name="<?= e(mb_strtolower($t['name'])) ?>" data-s-act="<?= e(mb_strtolower((string)$t['activity'])) ?>" data-s-dl="<?= e((string)$t['deadline']) ?>" data-s-bk="<?= (float)$t['booklet'] ?>" data-s-type="<?= e((string)$t['type']) ?>"
-          data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(trim((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
+          data-f-co="<?= e(strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA') ?>" data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(trim((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
           data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
           <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>">
           <span class="min-w-0"><span class="flex items-center gap-1.5"><?php if ($isNew): ?><span class="mk-pill bg-brand-600 text-[#fff]"><?= e(t('جديدة')) ?></span><?php endif; ?><span class="mk-pill bg-amber-50 text-amber-800 <?= in_array($t['mark'], ['fav', 'applied'], true) ? '' : 'hidden' ?>" data-mark-pill><?= e($L[$t['mark']] ?? '') ?></span>

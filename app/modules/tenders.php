@@ -113,27 +113,40 @@ function tnd_regions(int $limit = 20): array
         return array_column($st->fetchAll(), 'n', 'r'); } catch (Throwable $e) { return []; }
 }
 
+/** دولة المصدر (ISO-2): اعتماد=السعودية، مجلس المناقصات=البحرين... للفلترة والعرض. */
+function tnd_src_country(string $src): string
+{
+    $m = ['etimad' => 'SA', 'etimad_free' => 'SA', 'bahrain' => 'BH', 'uae' => 'AE', 'qatar' => 'QA', 'kuwait' => 'KW', 'oman' => 'OM'];
+    return $m[$src] ?? 'SA';
+}
+/** أسماء الدول للعرض (عربي). */
+function tnd_country_name(string $c): string
+{
+    $m = ['SA' => t('السعودية'), 'BH' => t('البحرين'), 'AE' => t('الإمارات'), 'QA' => t('قطر'), 'KW' => t('الكويت'), 'OM' => t('عُمان')];
+    return $m[$c] ?? $c;
+}
+
 /** حفظ دفعة منافسات (بالشكل اللي اعتماد بيرجعه). بيرجع ['new' => n, 'updated' => n, 'skipped' => n] */
 function tnd_ingest(string $src, array $items): array
 {
-    $pdo = db(); $new = 0; $up = 0; $skip = 0;
+    $pdo = db(); $new = 0; $up = 0; $skip = 0; $country = tnd_src_country($src);
     $sel = $pdo->prepare('SELECT id FROM tenders WHERE src = ? AND ext_id = ?');
-    $ins = $pdo->prepare('INSERT INTO tenders (src, ext_id, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, region) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $upd = $pdo->prepare('UPDATE tenders SET ref = ?, id_str = ?, name = ?, agency = ?, branch = ?, type = ?, activity = ?, booklet = ?, published_at = COALESCE(?, published_at), inquiry_at = COALESCE(?, inquiry_at), deadline = COALESCE(?, deadline), region = COALESCE(?, region), last_seen = NOW() WHERE id = ?');
+    $ins = $pdo->prepare('INSERT INTO tenders (src, ext_id, country, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, region) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $upd = $pdo->prepare('UPDATE tenders SET country = ?, ref = ?, id_str = ?, name = ?, agency = ?, branch = ?, type = ?, activity = ?, booklet = ?, published_at = COALESCE(?, published_at), inquiry_at = COALESCE(?, inquiry_at), deadline = COALESCE(?, deadline), region = COALESCE(?, region), last_seen = NOW() WHERE id = ?');
     foreach ($items as $x) {
         if (!is_array($x)) { $skip++; continue; }
         $ext = (int)($x['tenderId'] ?? 0); $name = trim((string)($x['tenderName'] ?? ''));
         if ($ext <= 0 || $name === '') { $skip++; continue; }
         $agency = trim((string)($x['agencyName'] ?? '')); $branch = trim((string)($x['branchName'] ?? ''));
-        // منطقة: حقل اعتماد الصريح لو موجود، وإلا من الفرع ثم الجهة
-        $region = tnd_region([$x['regionName'] ?? '', $x['administrativeAreaName'] ?? '', $x['tenderAreaName'] ?? '', $x['branchRegionName'] ?? '', $branch, $agency]);
+        // منطقة: حقل اعتماد الصريح لو موجود، وإلا من الفرع ثم الجهة (للسعودية فقط؛ باقي الدول NULL)
+        $region = $country === 'SA' ? tnd_region([$x['regionName'] ?? '', $x['administrativeAreaName'] ?? '', $x['tenderAreaName'] ?? '', $x['branchRegionName'] ?? '', $branch, $agency]) : null;
         $v = [mb_substr((string)($x['referenceNumber'] ?? ''), 0, 40) ?: null, mb_substr((string)($x['tenderIdString'] ?? ''), 0, 80) ?: null, mb_substr($name, 0, 500),
             mb_substr($agency, 0, 255) ?: null, mb_substr($branch, 0, 255) ?: null, mb_substr(trim((string)($x['tenderTypeName'] ?? '')), 0, 80) ?: null,
             mb_substr(trim((string)($x['tenderActivityName'] ?? '')), 0, 255) ?: null, is_numeric($x['condetionalBookletPrice'] ?? null) ? (float)$x['condetionalBookletPrice'] : null,
             tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt($x['lastOfferPresentationDate'] ?? ''), $region];
         $sel->execute([$src, $ext]); $id = $sel->fetchColumn();
-        if ($id) { $upd->execute(array_merge($v, [(int)$id])); $up++; }
-        else { $ins->execute(array_merge([$src, $ext], $v)); $new++; }
+        if ($id) { $upd->execute(array_merge([$country], $v, [(int)$id])); $up++; }
+        else { $ins->execute(array_merge([$src, $ext, $country], $v)); $new++; }
     }
     return ['new' => $new, 'updated' => $up, 'skipped' => $skip];
 }
@@ -556,4 +569,146 @@ function tnd_apify_tick(): string
         tnd_apify_start($full); save_setting('tenders_apify_day', $today);
         return 'started' . ($full ? ' full' : '');
     } catch (Throwable $e) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'apify', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'error: ' . mb_substr($e->getMessage(), 0, 160)])); return 'error'; }
+}
+
+/* ========== البحرين: مجلس المناقصات (tenderboard.gov.bh) - سحب مجاني مباشر ==========
+ * الواجهة العامة GetCurrentPublicTenderByPage بترجّع {"d":"<جدول HTML>"} لطلب POST بـ JSON.
+ * بنفكّ الصفوف (data-index = معرّف، رقم المناقصة + الموضوع + الجهة + المواعيد) ونغذّي نفس tnd_ingest. */
+function tnd_bahrain_base(): string { return rtrim((string)(getenv('BH_TENDER_BASE') ?: 'https://www.tenderboard.gov.bh'), '/'); }
+function tnd_bahrain_on(): bool { return (string)(getenv('TND_BAHRAIN_OFF') ?: '') !== '1'; }
+
+/** تاريخ البحرين ("18, Dec,2025" أو "08 Jan,2026") → Y-m-d H:i:s أو null. */
+function tnd_bh_dt($v): ?string
+{
+    $v = trim(preg_replace('/\s+/', ' ', str_replace(',', ' ', (string)$v)));
+    if ($v === '') return null;
+    try { return (new DateTime($v))->format('Y-m-d H:i:s'); } catch (Throwable $e) { return null; }
+}
+
+/** طلب صفحة من مناقصات البحرين. بيرجّع نص HTML (قيمة d) أو '' لو فشل. */
+function tnd_bahrain_req(int $page): string
+{
+    $body = json_encode(['tenderNumber' => '', 'ministry' => '', 'category' => '', 'tendertype' => '', 'closingDate_filter' => '',
+        'publicTenderOnly' => '', 'prequalificationOnly' => '', 'auctionOnly' => '', 'sortingType' => '', 'listPage' => '',
+        'Page' => (string)$page, 'smeTendersOnly' => '', 'sectionName' => '']);
+    $ch = curl_init(tnd_bahrain_base() . '/Templates/TenderBoardWebService.aspx/GetCurrentPublicTenderByPage');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+            'Content-Type: application/json; charset=utf-8', 'Accept: application/json, text/javascript, */*',
+            'X-Requested-With: XMLHttpRequest', 'Referer: ' . tnd_bahrain_base() . '/Tenders/PublicTenders/']]);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    if ($code !== 200 || !is_string($raw)) return '';
+    $j = json_decode($raw, true);
+    return is_array($j) && isset($j['d']) ? (string)$j['d'] : '';
+}
+
+/** يفكّ جدول البحرين (قيمة d) → صفوف بشكل tnd_ingest. */
+function tnd_bahrain_parse(string $html): array
+{
+    if (trim($html) === '') return [];
+    $doc = new DOMDocument(); libxml_use_internal_errors(true);
+    $doc->loadHTML('<?xml encoding="UTF-8"?><div>' . $html . '</div>'); libxml_clear_errors();
+    $xp = new DOMXPath($doc); $rows = [];
+    foreach ($xp->query('//div[contains(@class,"rows")]') as $row) {
+        $idx = (int)$row->getAttribute('data-index'); if ($idx <= 0) continue;
+        $cells = [];
+        foreach ($xp->query('.//div[contains(@class,"column")]', $row) as $col) {
+            $lbl = $col->getAttribute('data-label'); $cells[$lbl] = $col;
+        }
+        $subjCol = $cells['No./Tender Subject'] ?? null;
+        $ref = ''; $name = ''; $url = '';
+        if ($subjCol) {
+            $a = $subjCol->getElementsByTagName('a')->item(0);
+            if ($a) { $url = $a->getAttribute('href'); $sp = $a->getElementsByTagName('span')->item(0); if ($sp) $ref = trim($sp->textContent); $name = trim(preg_replace('/\s+/u', ' ', $a->textContent)); if ($ref !== '') $name = trim(str_replace($ref, '', $name)); }
+            else $name = trim(preg_replace('/\s+/u', ' ', $subjCol->textContent));
+        }
+        if ($name === '') continue;
+        $txt = function ($k) use ($cells) { return isset($cells[$k]) ? trim(preg_replace('/\s+/u', ' ', $cells[$k]->textContent)) : ''; };
+        if ($url !== '' && $url[0] === '/') $url = tnd_bahrain_base() . $url;
+        $rows[] = ['tenderId' => $idx, 'referenceNumber' => $ref, 'tenderName' => $name, 'agencyName' => $txt('Purchasing Authority'),
+            'tenderTypeName' => $txt('Tender Type'), 'tenderActivityName' => '', 'branchName' => '', 'tenderIdString' => '',
+            'submitionDate' => tnd_bh_dt($txt('Publish Date')), 'lastEnqueriesDate' => tnd_bh_dt($txt('Purchase Before')),
+            'lastOfferPresentationDate' => tnd_bh_dt($txt('Closing Date')), 'url' => $url];
+    }
+    return $rows;
+}
+
+/** يسحب صفحات مناقصات البحرين بالترتيب لحد ما الصفحة ترجع فاضية. */
+function tnd_bahrain_pull_rows(int $maxPages = 10): array
+{
+    $rows = [];
+    for ($pg = 1; $pg <= $maxPages; $pg++) {
+        $batch = tnd_bahrain_parse(tnd_bahrain_req($pg));
+        if (!$batch) break;
+        foreach ($batch as $r) $rows[] = $r;
+        if (count($batch) < 8) break; // صفحة ناقصة = الأخيرة تقريبًا
+        usleep(800000);
+    }
+    return $rows;
+}
+
+/** تشغيل يومي مجاني من البحرين (على مستوى المنصة). بيرجّع وصف قصير. */
+function tnd_bahrain_tick(): string
+{
+    if (!tnd_bahrain_on()) return '';
+    $today = gmdate('Y-m-d');
+    if ((string)setting('tenders_bahrain_day', '') === $today) return '';
+    try {
+        $first = (string)setting('tenders_bahrain_full_done', '') === '';
+        $rows = tnd_bahrain_pull_rows($first ? 15 : 5);
+        if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'bahrain', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return 'bahrain:empty'; }
+        $res = tnd_ingest('bahrain', $rows);
+        if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+        save_setting('tenders_bahrain_day', $today);
+        if ($first) save_setting('tenders_bahrain_full_done', $today);
+        save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'bahrain' . ($first ? ' (full)' : '')] + $res + ['note' => '']));
+        return 'bahrain+' . $res['new'];
+    } catch (Throwable $e) {
+        save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'bahrain', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'error: ' . mb_substr($e->getMessage(), 0, 160)]));
+        return 'error:' . mb_substr($e->getMessage(), 0, 60);
+    }
+}
+
+/** سحب فوري عند الطلب من البحرين (زرار «اسحب الآن»). */
+function tnd_bahrain_pull_now(): array
+{
+    $rows = tnd_bahrain_pull_rows(8);
+    $res = tnd_ingest('bahrain', $rows);
+    if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+    save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'bahrain'] + $res + ['note' => '']));
+    return $res;
+}
+
+/* ========== محرّك المصادر الموحّد ==========
+ * كل مصدر = مفتاح + دولة + اسم + دالة سحب فوري + دالة تشغيل يومي. طريقة سحب واحدة لكل المصادر. */
+function tnd_sources(): array
+{
+    return [
+        'etimad'  => ['country' => 'SA', 'name' => t('اعتماد (السعودية)'),           'free' => true,  'pull' => 'tnd_etimad_pull_now',  'tick' => 'tnd_etimad_tick',  'on' => function_exists('tnd_etimad_on') ? tnd_etimad_on() : true],
+        'bahrain' => ['country' => 'BH', 'name' => t('مجلس المناقصات (البحرين)'),     'free' => true,  'pull' => 'tnd_bahrain_pull_now', 'tick' => 'tnd_bahrain_tick', 'on' => tnd_bahrain_on()],
+    ];
+}
+/** المصادر الشغّالة فقط. */
+function tnd_sources_on(): array { return array_filter(tnd_sources(), function ($s) { return !empty($s['on']); }); }
+
+/** سحب فوري موحّد من مصدر واحد بالمفتاح. بيرجّع نتيجة tnd_ingest أو يرمي استثناء. */
+function tnd_source_pull_now(string $key): array
+{
+    $src = tnd_sources()[$key] ?? null;
+    if (!$src || empty($src['on'])) throw new RuntimeException(t('المصدر غير متاح.'));
+    $fn = $src['pull']; if (!function_exists($fn)) throw new RuntimeException(t('المصدر غير متاح.'));
+    return (array)$fn();
+}
+
+/** تشغيل يومي موحّد لكل المصادر المجانية (من الكرون). بيرجّع سطور وصف. */
+function tnd_sources_tick(): array
+{
+    $out = [];
+    foreach (tnd_sources_on() as $key => $src) {
+        if (empty($src['free'])) continue;
+        $fn = $src['tick']; if (!function_exists($fn)) continue;
+        try { $r = (string)$fn(); if ($r !== '') $out[] = $key . ': ' . $r; } catch (Throwable $e) { $out[] = $key . ': error'; }
+    }
+    return $out;
 }
