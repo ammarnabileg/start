@@ -7,11 +7,20 @@
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
   function post(d) { var fd = new FormData(); fd.append('_csrf', C.csrf); for (var k in d) fd.append(k, d[k]); return fetch(C.url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   var f = $('#aw-f');
-  function cost() { if (!f) return; var o = f.actor.selectedOptions[0]; $('#aw-cost').textContent = T.cost.replace('%s', (+o.dataset.price * +f.max.value).toFixed(2)); }
-  if (f) { f.addEventListener('change', cost); cost();
-    f.addEventListener('submit', function (e) { e.preventDefault(); var b = f.querySelector('button'); b.disabled = true;
-      post({ action: 'search', words: f.words.value, days: f.days.value, max: f.max.value, actor: f.actor.value }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || T.err, 'error'); toast(T.started.replace('%s', j.runs)); $('#aw-status').classList.remove('hidden'); poll(); })
-        .catch(function () { b.disabled = false; toast(T.err, 'error'); }); }); }
+  // الفحص المجاني من اعتماد مباشرةً (متزامن): يمرّ على المنافسات المقفولة ويلتقط الترسية المُعلنة.
+  if (f) {
+    f.addEventListener('submit', function (e) { e.preventDefault(); var b = f.querySelector('button'); var old = b.textContent; b.disabled = true; b.textContent = T.scanning;
+      $('#aw-status').classList.remove('hidden');
+      post({ action: 'search', words: f.words.value, max: f.max.value }).then(function (j) { b.disabled = false; b.textContent = old; $('#aw-status').classList.add('hidden');
+        if (!j.ok) return toast(j.error || T.err, 'error');
+        if (j.new) { toast(T.foundNew.replace('%s', j.new)); setTimeout(function () { location.reload(); }, 800); }
+        else toast(T.noneYet, 'info'); })
+        .catch(function () { b.disabled = false; b.textContent = old; $('#aw-status').classList.add('hidden'); toast(T.err, 'error'); }); });
+  }
+  // اختياري: جلب تاريخي فوري عبر Apify (مدفوع) لو المالك مربوطه
+  var ap = document.getElementById('aw-apify');
+  if (ap && f) ap.addEventListener('click', function (e) { e.preventDefault(); if (!window.confirm(T.apifyConfirm)) return;
+    post({ action: 'apify', words: f.words.value, actor: ap.dataset.actor || '', days: 90, max: 100 }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); toast(T.started.replace('%s', j.runs)); $('#aw-status').classList.remove('hidden'); poll(); }).catch(function () { toast(T.err, 'error'); }); });
   function poll() { post({ action: 'poll' }).then(function (j) { if (!j.ok) return; if (j.error) toast(j.error, 'error'); if (j.running) return setTimeout(poll, 8000); $('#aw-status').classList.add('hidden'); if (j.new) location.reload(); }).catch(function () { setTimeout(poll, 15000); }); }
   if (C.running) poll();
 

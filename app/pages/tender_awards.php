@@ -6,14 +6,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     try {
         if ($a === 'search') {
-            if (!$mgr) $J(['ok' => false, 'error' => t('البحث في الترسيات بيصرف من رصيد Apify، ومتاح لمدير العملاء فقط.')], 403);
-            if (!taw_on()) $J(['ok' => false, 'error' => t('اربط Apify من التكاملات الأول.')]);
+            if (!$mgr) $J(['ok' => false, 'error' => t('البحث في الترسيات متاح لمدير العملاء فقط.')], 403);
+            // مسح مجاني من اعتماد مباشرةً (بدون Apify): بيفحص المنافسات المقفولة المطابقة لكلماتك ويلتقط الترسية.
+            @set_time_limit(120); session_write_close();
+            $words = array_values(array_filter(array_map('trim', preg_split('/[\n,،]+/u', (string)($_POST['words'] ?? '')) ?: [])));
+            $r = taw_scan_ws((int)($_POST['max'] ?? 20), $words);
+            if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]);
+            $J(['ok' => true, 'free' => true] + $r);
+        }
+        if ($a === 'apify') { // اختياري: جلب تاريخي فوري عبر Apify (مدفوع) لو المالك مربوطه وطلبه صراحةً
+            if (!$mgr) $J(['ok' => false, 'error' => t('هذه الميزة لمدير العملاء فقط.')], 403);
+            if (!(function_exists('tnd_apify_on') && tnd_apify_on())) $J(['ok' => false, 'error' => t('اربط Apify من التكاملات الأول لاستخدام الجلب المدفوع.')]);
             if (isset($_POST['actor']) && isset(taw_actors()[$_POST['actor']])) save_setting('taw_actor_' . $wid, (string)$_POST['actor']);
             $words = preg_split('/[\n,،]+/u', (string)($_POST['words'] ?? '')) ?: [];
             $runs = taw_start($words, (int)($_POST['days'] ?? 90), (int)($_POST['max'] ?? 100));
             $J(['ok' => true, 'runs' => count($runs)]);
         }
-        if ($a === 'poll') { session_write_close(); $r = taw_on() ? taw_collect() : ['new' => 0, 'running' => 0, 'error' => '']; $J(['ok' => true] + $r); }
+        if ($a === 'poll') { session_write_close(); $r = (function_exists('tnd_apify_on') && tnd_apify_on()) ? taw_collect() : ['new' => 0, 'running' => 0, 'error' => '']; $J(['ok' => true] + $r); }
         $row = taw_get((int)($_POST['id'] ?? 0)); if (!$row) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
         if ($a === 'detail') $J(['ok' => true, 'match' => taw_match($row), 'bidders' => json_decode((string)$row['bidders'], true) ?: [], 'contact' => json_decode((string)($row['contact'] ?? ''), true) ?: null]);
         if ($a === 'contact') { if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403); session_write_close(); $J(['ok' => true, 'contact' => taw_contact($row)]); }
@@ -24,20 +33,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
 $rows = taw_list($q);
 render(t('المنافسات المرساة'), 'tender_awards', function () use ($rows, $q, $mgr, $wid) {
-    $on = taw_on(); $runs = json_decode((string)setting('taw_runs_' . $wid, '[]'), true) ?: []; $err = (string)setting('taw_err_' . $wid, '');
+    $on = taw_free_on(); $apify = function_exists('tnd_apify_on') && tnd_apify_on(); $runs = $apify ? (json_decode((string)setting('taw_runs_' . $wid, '[]'), true) ?: []) : []; $err = $apify ? (string)setting('taw_err_' . $wid, '') : '';
     $tot = array_sum(array_map(function ($r) { return (float)$r['award_sar']; }, $rows));
     $winners = []; foreach ($rows as $r) $winners[$r['winner']] = ($winners[$r['winner']] ?? 0) + 1; arsort($winners);
     ?>
     <p class="text-sm text-ink-500 mb-4"><?= e(t('مين كسب منافسات اعتماد في مجالك وبكام، ومين اتقدم معاه. كل شركة فايزة عندها مشروع شغال ومحتاجة موردين: هات بيانات التواصل، وطابق خدماتك مع المطلوب، واعمل عرض سعر.')) ?></p>
-    <?php if (!$on): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 mb-4"><?= e(t('الترسيات بتيجي من Apify. اربط حساب Apify من صفحة التكاملات أولًا.')) ?> <a class="link" href="<?= e(url('connectors')) ?>"><?= e(t('التكاملات')) ?></a></div><?php endif; ?>
-    <?php if ($mgr && $on): $acts = taw_actors(); $cur = taw_actor(); ?>
-    <form id="aw-f" class="card p-5 mb-4 grid lg:grid-cols-[2fr_1fr_1fr_1fr_auto] gap-3 items-end">
-      <label class="block"><span class="label"><?= e(t('كلمات المجال (من ملف الشركة، وتقدر تعدّل)')) ?></span><input name="words" class="input" dir="auto" value="<?= e(implode('، ', array_slice(taw_words(), 0, 6))) ?>"></label>
-      <label class="block"><span class="label"><?= e(t('آخر كام يوم')) ?></span><select name="days" class="input"><?php foreach ([30, 90, 180, 365] as $d): ?><option value="<?= $d ?>" <?= $d === 90 ? 'selected' : '' ?>><?= e(t('%s يوم', $d)) ?></option><?php endforeach; ?></select></label>
-      <label class="block"><span class="label"><?= e(t('أقصى عدد (سقف التكلفة)')) ?></span><select name="max" class="input"><?php foreach ([50, 100, 300, 1000] as $m): ?><option value="<?= $m ?>" <?= $m === 100 ? 'selected' : '' ?>><?= $m ?></option><?php endforeach; ?></select></label>
-      <label class="block"><span class="label"><?= e(t('الأداة')) ?></span><select name="actor" class="input"><?php foreach ($acts as $k => $x): ?><option value="<?= e($k) ?>" data-price="<?= $x['price'] ?>" <?= $k === $cur ? 'selected' : '' ?>><?= e('$' . $x['price'] . ' · ' . $x['name']) ?></option><?php endforeach; ?></select></label>
-      <button class="btn-primary"><?= e(t('ابحث في الترسيات')) ?></button>
-      <p id="aw-cost" class="lg:col-span-5 text-xs text-ink-500"></p>
+    <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 mb-4 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-200">
+      <?= e(t('تُجمع الترسيات مجانًا من منصة اعتماد مباشرةً. نتابع المنافسات في مجالك، وبعد أن تُرسى نلتقط الفائز والقيمة والمتقدمين تلقائيًا بدون أي تكلفة. تتراكم القائمة مع الوقت كلما رُسيت منافسات جديدة.')) ?>
+    </div>
+    <?php if ($mgr): ?>
+    <form id="aw-f" class="card p-5 mb-4 grid lg:grid-cols-[2fr_1fr_auto] gap-3 items-end">
+      <label class="block"><span class="label"><?= e(t('كلمات المجال (من ملف الشركة، وتقدر تعدّلها)')) ?></span><input name="words" class="input" dir="auto" value="<?= e(implode('، ', array_slice(taw_words(), 0, 6))) ?>"></label>
+      <label class="block"><span class="label"><?= e(t('أقصى عدد للفحص الآن')) ?></span><select name="max" class="input"><?php foreach ([20, 40, 80] as $m): ?><option value="<?= $m ?>"><?= $m ?></option><?php endforeach; ?></select></label>
+      <button class="btn-primary"><?= e(t('افحص الترسيات مجانًا')) ?></button>
+      <p class="lg:col-span-3 text-xs text-ink-500"><?= e(t('الفحص المجاني يمرّ على المنافسات المقفولة في مجالك ويجلب نتائج الترسية المُعلنة. قد يستغرق دقيقة.')) ?><?php if ($apify): ?> · <a class="link" href="#" id="aw-apify" data-actor="<?= e(taw_actor()) ?>"><?= e(t('جلب تاريخي فوري عبر Apify (مدفوع)')) ?></a><?php endif; ?></p>
     </form>
     <?php endif; ?>
     <div id="aw-status" class="<?= $runs ? '' : 'hidden' ?> rounded-2xl border border-brand-200 bg-brand-50/50 p-3 text-sm text-brand-900 mb-4 flex items-center gap-2"><span class="w-4 h-4 rounded-full border-2 border-brand-600 border-t-transparent animate-spin"></span><span><?= e(t('جارٍ البحث في ترسيات اعتماد… تظهر النتائج هنا تلقائيًا (قد يستغرق بضع دقائق).')) ?></span></div>
@@ -70,7 +79,8 @@ render(t('المنافسات المرساة'), 'tender_awards', function () use 
     <script>window.AW = <?= json_encode(['url' => url('tender_awards'), 'csrf' => csrf_token(), 'mgr' => $mgr, 'running' => (bool)$runs, 't' => [
       'cost' => t('التكلفة القصوى التقريبية: %s دولار (تُحتسب فقط على الترسيات التي تُرجعها الأداة).'), 'bidders' => t('المتقدمون وعروضهم'), 'match' => t('خدماتك المطابقة للمطلوب'), 'noMatch' => t('لا توجد خدمة مطابقة في ملف الشركة. أضف خدماتك وأسعارك في قاعدة المعرفة.'),
       'contact' => t('بيانات التواصل'), 'getContact' => t('اجلب بيانات التواصل (≈ 0.004 دولار)'), 'noContact' => t('لم نجد بيانات تواصل لهذه الشركة.'), 'toLead' => t('أضفها كعميل + عرض سعر'), 'openLead' => t('افتح العميل'), 'quote' => t('عرض السعر'),
-      'etimad' => t('صفحة المنافسة في اعتماد'), 'scope' => t('المطلوب في المنافسة'), 'booklet' => t('كراسة الشروط تُشترى من اعتماد بحساب مورد؛ المطلوب هنا من اسم المنافسة ونشاطها.'), 'winner' => t('الفائز'), 'phone' => t('الهاتف'), 'site' => t('الموقع'), 'addr' => t('العنوان'), 'maps' => t('خرائط جوجل'), 'emp' => t('%s موظف'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'), 'loading' => t('جارٍ التحميل…'), 'started' => t('بدأ البحث (%s تشغيلة).')]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
+      'etimad' => t('صفحة المنافسة في اعتماد'), 'scope' => t('المطلوب في المنافسة'), 'booklet' => t('كراسة الشروط تُشترى من اعتماد بحساب مورد؛ المطلوب هنا من اسم المنافسة ونشاطها.'), 'winner' => t('الفائز'), 'phone' => t('الهاتف'), 'site' => t('الموقع'), 'addr' => t('العنوان'), 'maps' => t('خرائط جوجل'), 'emp' => t('%s موظف'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'), 'loading' => t('جارٍ التحميل…'), 'started' => t('بدأ الجلب المدفوع (%s تشغيلة).'),
+      'scanning' => t('جارٍ الفحص…'), 'foundNew' => t('تم العثور على %s ترسية جديدة.'), 'noneYet' => t('لا توجد ترسيات معلنة في المنافسات المفحوصة بعد. القائمة تتراكم مع الوقت كلما رُسيت منافسات مجالك.'), 'apifyConfirm' => t('الجلب التاريخي عبر Apify مدفوع ويُحتسب من رصيدك. متابعة؟')]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="assets/tender-awards.js?v=<?= e(APP_VERSION) ?>"></script>
     <?php
 });

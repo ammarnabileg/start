@@ -128,6 +128,166 @@ function taw_contact(array $a): array
     db()->prepare('UPDATE tender_awards SET contact = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), (int)$a['id']]);
     return $c;
 }
+/* ========== اعتماد مباشر: حصّاد الترسيات مجانًا (بدون Apify) ==========
+ * اعتماد مابينشرش قائمة ترسيات عامة، لكن صفحة كل منافسة فيها نتيجة الترسية عبر مكوّن عام للزوار:
+ *   GetAwardingTenderGroupsForVisitorViewComponent?tenderIdStr=<ENC>      → مجموعات الترسية (data-id)
+ *   GetAwardingResultsForVisitorViewComponenet?tenderIdStr=<ENC>&groupId  → جدول الفائز/العروض (HTML)
+ * فبنتابع المنافسات وهي مفتوحة (السحّاب المجاني بيخزّنها في جدول tenders)، وبعد ما تقفل بنعيد نفحصها
+ * ونلتقط الترسية بصفر تكلفة. بيتراكم مع الوقت (الترسية بتظهر بعد قفل العروض بأسابيع). */
+
+function taw_free_on(): bool { return !function_exists('tnd_etimad_on') || tnd_etimad_on(); }
+
+/** طلب GET لمكوّن عام في اعتماد (User-Agent متصفح). بيرجّع نص HTML أو '' لو فشل/محجوب. */
+function taw_etimad_get(string $path): string
+{
+    $base = function_exists('tnd_etimad_base') ? tnd_etimad_base() : 'https://tenders.etimad.sa';
+    $ch = curl_init($base . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+            'Accept: text/html, */*', 'Accept-Language: ar,en;q=0.9', 'X-Requested-With: XMLHttpRequest',
+            'Referer: ' . $base . '/Tender/AllTendersForVisitor']]);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return ($code === 200 && is_string($raw)) ? $raw : '';
+}
+
+/** مجموعات الترسية لمنافسة (data-id). فاضي = المكوّن مش متاح/محجوب. */
+function taw_etimad_groups(string $idStr): array
+{
+    $h = taw_etimad_get('/Tender/GetAwardingTenderGroupsForVisitorViewComponent?tenderIdStr=' . rawurlencode($idStr));
+    if ($h === '' || !preg_match_all('/data-id="(\d+)"/', $h, $m)) return [];
+    return array_values(array_unique($m[1]));
+}
+
+/** هل نص النتيجة = "لسه ماترسّتش"؟ (النص بيجي HTML-entity-encoded فلازم نفكّه الأول) */
+function taw_result_empty(string $html): bool
+{
+    $t = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    if (mb_stripos($t, 'لم يتم') !== false || mb_stripos($t, 'لا توجد') !== false || mb_stripos($t, 'لم يُعلن') !== false) return true;
+    return mb_strlen(trim(strip_tags($t))) < 40;
+}
+
+/** يفكّ جدول نتيجة الترسية → ['winner','award','bidders'=>[['s','v','r'],...]] أو null.
+ * بنفكّ الجدول عموميًا (المورد = أطول خلية عربية، القيمة = أكبر رقم في الصف) ونحفظ أول عيّنة خام في
+ * إعداد taw_sample لمعايرة الأعمدة بدقة لاحقًا على بيانات حقيقية. */
+function taw_parse_result(string $html): ?array
+{
+    $t = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    if ((string)setting('taw_sample', '') === '') { try { save_setting('taw_sample', mb_substr($html, 0, 9000)); } catch (Throwable $e) {} }
+    $digits = ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.'];
+    $doc = new DOMDocument(); libxml_use_internal_errors(true);
+    $doc->loadHTML('<?xml encoding="UTF-8"?>' . $t); libxml_clear_errors();
+    $xp = new DOMXPath($doc); $bidders = [];
+    foreach ($xp->query('//tr') as $tr) {
+        $cells = []; foreach ($tr->getElementsByTagName('td') as $td) $cells[] = trim(preg_replace('/\s+/u', ' ', $td->textContent));
+        if (count($cells) < 2) continue;
+        $name = ''; $val = 0.0; $res = '';
+        foreach ($cells as $c) {
+            $cc = strtr($c, $digits);
+            if (preg_match('/\d{3,}/', $cc)) { $n = (float)str_replace(',', '', preg_replace('/[^\d.]/', '', $cc)); if ($n > $val) $val = $n; }
+            if (preg_match('/\p{Arabic}/u', $c) && !preg_match('/^[\d\s.,٠-٩]+$/u', $c) && mb_strlen($c) > mb_strlen($name)) $name = $c;
+            if (preg_match('/(فائز|مرسى|مُرسى|مقبول|الترسية)/u', $c)) $res = $c;
+        }
+        if ($name === '' || mb_strlen($name) < 3) continue;
+        $bidders[] = ['s' => mb_substr($name, 0, 255), 'v' => $val, 'r' => mb_substr($res, 0, 60)];
+    }
+    if (!$bidders) return null;
+    $win = null;
+    foreach ($bidders as $b) if ($b['r'] !== '' && preg_match('/(فائز|مرسى|مُرسى)/u', $b['r'])) { $win = $b; break; }
+    if (!$win) { $wv = array_values(array_filter($bidders, function ($b) { return $b['v'] > 0; })); if ($wv) { usort($wv, function ($a, $b) { return $a['v'] <=> $b['v']; }); $win = $wv[0]; } else $win = $bidders[0]; }
+    return ['winner' => $win['s'], 'award' => $win['v'], 'bidders' => $bidders];
+}
+
+/** يجيب ترسية منافسة اعتماد (كل المجموعات مدمجة). بيرجّع null لو لسه ماترسّتش/محجوب/مفيش بيانات. */
+function taw_etimad_award(string $idStr): ?array
+{
+    if ($idStr === '') return null;
+    $groups = taw_etimad_groups($idStr); if (!$groups) return null;
+    $bidders = []; $winner = ''; $award = 0.0; $got = false;
+    foreach (array_slice($groups, 0, 8) as $gid) {
+        $h = taw_etimad_get('/Tender/GetAwardingResultsForVisitorViewComponenet?tenderIdStr=' . rawurlencode($idStr) . '&groupId=' . rawurlencode($gid));
+        if ($h === '' || taw_result_empty($h)) continue;
+        $p = taw_parse_result($h); if (!$p) continue;
+        $got = true; $bidders = array_merge($bidders, $p['bidders']);
+        if ($winner === '' && $p['winner'] !== '') { $winner = $p['winner']; $award = $p['award']; }
+    }
+    return $got ? ['winner' => $winner, 'award' => $award, 'bidders' => $bidders] : null;
+}
+
+/** يحوّل (صف منافسة من جدولنا + ترسية) إلى شكل taw_ingest ويحفظها للشركة الحالية. بيرجّع عدد الصفوف الجديدة. */
+function taw_ingest_award(array $t, array $award): int
+{
+    $x = [
+        'referenceNumber' => (string)($t['ref'] ?? ''), 'tenderName' => (string)($t['name'] ?? ''),
+        'agencyName' => (string)($t['agency'] ?? ''), 'branchName' => (string)($t['branch'] ?? ''),
+        'tenderActivityName' => (string)($t['activity'] ?? ''), 'tenderTypeName' => (string)($t['type'] ?? ''),
+        'url' => function_exists('tnd_url') ? tnd_url($t) : '', 'publishedAt' => (string)($t['published_at'] ?? ''),
+        'supplier' => (string)$award['winner'], 'awardedValue' => (float)$award['award'],
+        'bidders' => array_map(function ($b) { return ['supplier' => $b['s'], 'offerValue' => $b['v'], 'technicalResult' => $b['r']]; }, (array)$award['bidders']),
+    ];
+    return taw_ingest($x, 'etimad_free', (string)($t['activity'] ?? ''));
+}
+
+/** مسح فوري لترسيات الشركة الحالية: المنافسات المقفولة المطابقة لكلماتها، لحد $max منافسة. بيرجّع ['new','scanned','awarded']. */
+function taw_scan_ws(int $max = 20, array $words = [], array $not = []): array
+{
+    if (!$words) { $cfg = function_exists('tnd_cfg') ? tnd_cfg() : ['words' => [], 'not' => []]; $words = (array)$cfg['words']; $not = (array)$cfg['not']; }
+    $words = array_values(array_filter(array_map(function ($x) { return mb_substr(trim((string)$x), 0, 60); }, $words)));
+    if (!$words) return ['new' => 0, 'scanned' => 0, 'awarded' => 0, 'error' => t('أضف كلمات مجالك أولًا.')];
+    try {
+        $rows = db()->query('SELECT id, id_str, ref, name, agency, branch, activity, type, published_at, deadline FROM tenders
+            WHERE src = ' . db()->quote('etimad') . " AND id_str <> '' AND deadline IS NOT NULL AND deadline < NOW() ORDER BY deadline DESC LIMIT 1500")->fetchAll();
+    } catch (Throwable $e) { return ['new' => 0, 'scanned' => 0, 'awarded' => 0, 'error' => $e->getMessage()]; }
+    $new = 0; $scanned = 0; $awarded = 0;
+    foreach ($rows as $t) {
+        if ($scanned >= $max) break;
+        if (!tnd_hits(['name' => $t['name'], 'activity' => $t['activity']], $words, $not)) continue;
+        $scanned++;
+        $award = taw_etimad_award((string)$t['id_str']);
+        if (!$award || trim((string)$award['winner']) === '') continue;
+        $awarded++;
+        try { $new += taw_ingest_award($t, $award); } catch (Throwable $e) {}
+    }
+    if ($awarded || $new) log_activity('tenders.awards_free', 'scan ' . $scanned . ' aw ' . $awarded . ' new ' . $new);
+    return ['new' => $new, 'scanned' => $scanned, 'awarded' => $awarded];
+}
+
+/** حصّاد مجاني على مستوى المنصة (من الكرون): يمشي بمؤشّر على المنافسات المقفولة، يجيب الترسية مرة واحدة،
+ * ويحفظها لكل شركة كلماتها بتطابق المنافسة. المؤشّر بيلفّ عشان يعيد فحص اللي لسه ماترسّتش. بيرجّع ['scanned','awarded','ingested']. */
+function taw_harvest(int $limit = 30): array
+{
+    $cur = (int)setting('taw_harvest_cur', '0');
+    try {
+        $rows = db()->query('SELECT id, id_str, ref, name, agency, branch, activity, type, published_at, deadline FROM tenders
+            WHERE src = ' . db()->quote('etimad') . " AND id_str <> '' AND deadline IS NOT NULL AND deadline < NOW() AND id > " . $cur . ' ORDER BY id LIMIT ' . max(1, min(100, $limit)))->fetchAll();
+    } catch (Throwable $e) { return ['scanned' => 0, 'awarded' => 0, 'ingested' => 0, 'error' => $e->getMessage()]; }
+    if (!$rows) { save_setting('taw_harvest_cur', '0'); return ['scanned' => 0, 'awarded' => 0, 'ingested' => 0, 'wrapped' => true]; }
+    // كلمات كل شركة نشطة (مرة واحدة)
+    $wsWords = []; $prev = $GLOBALS['__ws_override'] ?? null;
+    try {
+        foreach (db()->query("SELECT * FROM workspaces WHERE COALESCE(status, 'active') = 'active'")->fetchAll() as $w) {
+            $GLOBALS['__ws_override'] = $w; $cfg = function_exists('tnd_cfg') ? tnd_cfg() : ['words' => [], 'not' => []];
+            if (!empty($cfg['words'])) $wsWords[(int)$w['id']] = ['w' => $cfg['words'], 'not' => $cfg['not'], 'ws' => $w];
+        }
+    } catch (Throwable $e) {}
+    if ($prev === null) unset($GLOBALS['__ws_override']); else $GLOBALS['__ws_override'] = $prev;
+    $scanned = 0; $awarded = 0; $ingested = 0; $last = $cur;
+    foreach ($rows as $t) {
+        $last = (int)$t['id']; $scanned++;
+        $award = taw_etimad_award((string)$t['id_str']);
+        if (!$award || trim((string)$award['winner']) === '') continue;
+        $awarded++;
+        foreach ($wsWords as $cfg) {
+            if (!tnd_hits(['name' => $t['name'], 'activity' => $t['activity']], (array)$cfg['w'], (array)$cfg['not'])) continue;
+            $GLOBALS['__ws_override'] = $cfg['ws'];
+            try { $ingested += taw_ingest_award($t, $award); } catch (Throwable $e) {}
+        }
+        if ($prev === null) unset($GLOBALS['__ws_override']); else $GLOBALS['__ws_override'] = $prev;
+    }
+    save_setting('taw_harvest_cur', (string)$last);
+    return ['scanned' => $scanned, 'awarded' => $awarded, 'ingested' => $ingested, 'last' => $last];
+}
+
 /** الشركة الفايزة → عميل في CRM + صفقة بعرض سعر من الخدمات المطابقة */
 function taw_to_lead(array $a): array
 {
