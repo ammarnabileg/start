@@ -156,7 +156,8 @@ function tnd_ingest(string $src, array $items): array
 function tnd_url(array $t): string
 {
     // المصادر غير اعتماد بتخزّن رابطها الأصلي؛ واعتماد يُبنى من المعرّف المشفّر أو الرقم المرجعي
-    if (trim((string)($t['url'] ?? '')) !== '') return (string)$t['url'];
+    // فرصة: المسار الصح /marketplace/ مش /opportunity/ — نصلّح الروابط القديمة المخزّنة وقت العرض
+    if (trim((string)($t['url'] ?? '')) !== '') return str_replace('forsah.sa/opportunity/', 'forsah.sa/marketplace/', (string)$t['url']);
     return $t['id_str'] ? 'https://tenders.etimad.sa/Tender/DetailsForVisitor?STenderId=' . rawurlencode((string)$t['id_str']) : 'https://tenders.etimad.sa/Tender/AllTendersForVisitor?TenderRefNo=' . rawurlencode((string)$t['ref']);
 }
 
@@ -789,7 +790,7 @@ function tnd_forsah_map(array $x): ?array
         'tenderTypeName' => $type, 'tenderActivityName' => $act, 'regionName' => '',
         'submitionDate' => (string)($x['publishDate'] ?? ''), 'lastEnqueriesDate' => '',
         'lastOfferPresentationDate' => (string)($x['dueDate'] ?? $x['closeDate'] ?? ''),
-        'url' => 'https://forsah.sa/opportunity/' . $uuid];
+        'url' => 'https://forsah.sa/marketplace/' . $uuid];
 }
 
 /** يسحب صفحات فرصة بالترتيب. */
