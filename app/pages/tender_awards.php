@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 // اندمجت صفحة الترسيات داخل «المنافسات» (تبويب «المرساة»). أي فتح مباشر يحوّل هناك، والـ POST فوق بيفضل شغّال للـ AJAX.
-redirect(url('tenders', ['view' => 'awarded'] + (($qq = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100)) !== '' ? ['aq' => $qq] : [])));
+redirect(url('tenders')); // صفحة المرساة اتدمجت/اتشالت — أي رابط قديم يروح للمنافسات
 return;
 $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
 $rows = taw_list($q);
