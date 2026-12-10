@@ -531,14 +531,14 @@ function tnd_etimad_tick(): string
 {
     if (!tnd_etimad_on()) return '';
     $today = gmdate('Y-m-d');
-    if ((string)setting('tenders_etimad_day', '') === $today) return '';
+    if (!tnd_pull_due('etimad')) return '';
     if (!tnd_apify_lock()) return 'busy'; // نفس القفل: مايتعارضش مع Apify
     try {
         $first = (string)setting('tenders_etimad_full_done', '') === '';
         $rows = tnd_etimad_pull_rows($first ? 4 : 2, $first ? 60 : 25); // أول مرة: آخر شهر (لحد 1440)، بعدها: آخر يومين
         $res = tnd_ingest('etimad', $rows);
         if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
-        save_setting('tenders_etimad_day', $today);
+        tnd_pull_stamp('etimad');
         if ($first && $rows) save_setting('tenders_etimad_full_done', $today);
         save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'etimad' . ($first ? ' (full)' : '')] + $res + ['note' => '']));
         return 'etimad+' . $res['new'];
@@ -667,14 +667,14 @@ function tnd_bahrain_tick(): string
 {
     if (!tnd_bahrain_on()) return '';
     $today = gmdate('Y-m-d');
-    if ((string)setting('tenders_bahrain_day', '') === $today) return '';
+    if (!tnd_pull_due('bahrain')) return '';
     try {
         $first = (string)setting('tenders_bahrain_full_done', '') === '';
         $rows = tnd_bahrain_pull_rows($first ? 15 : 5);
         if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'bahrain', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return 'bahrain:empty'; }
         $res = tnd_ingest('bahrain', $rows);
         if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
-        save_setting('tenders_bahrain_day', $today);
+        tnd_pull_stamp('bahrain');
         if ($first) save_setting('tenders_bahrain_full_done', $today);
         save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'bahrain' . ($first ? ' (full)' : '')] + $res + ['note' => '']));
         return 'bahrain+' . $res['new'];
@@ -747,11 +747,11 @@ function tnd_tanafos_tick(): string
 {
     if (!tnd_tanafos_on()) return '';
     $today = gmdate('Y-m-d');
-    if ((string)setting('tenders_tanafos_day', '') === $today) return '';
+    if (!tnd_pull_due('tanafos')) return '';
     $rows = tnd_tanafos_pull_rows((string)setting('tenders_tanafos_full_done', '') === '' ? 10 : 3);
     if (!$rows) return '';
     $res = tnd_ingest('tanafos', $rows);
-    save_setting('tenders_tanafos_day', $today);
+    tnd_pull_stamp('tanafos');
     if ((string)setting('tenders_tanafos_full_done', '') === '') save_setting('tenders_tanafos_full_done', gmdate('c'));
     if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
     return 'tanafos+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
@@ -822,11 +822,11 @@ function tnd_forsah_tick(): string
 {
     if (!tnd_forsah_on()) return '';
     $today = gmdate('Y-m-d');
-    if ((string)setting('tenders_forsah_day', '') === $today) return '';
+    if (!tnd_pull_due('forsah')) return '';
     $rows = tnd_forsah_pull_rows((string)setting('tenders_forsah_full_done', '') === '' ? 8 : 3);
     if (!$rows) return '';
     $res = tnd_ingest('forsah', $rows);
-    save_setting('tenders_forsah_day', $today);
+    tnd_pull_stamp('forsah');
     if ((string)setting('tenders_forsah_full_done', '') === '') save_setting('tenders_forsah_full_done', gmdate('c'));
     if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
     return 'forsah+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
@@ -901,12 +901,12 @@ function tnd_ta_run(string $key, bool $tick): string|array
     if ($tick) {
         if (!tnd_ta_on()) return '';
         $today = gmdate('Y-m-d');
-        if ((string)setting('tenders_' . $key . '_day', '') === $today) return '';
+        if (!tnd_pull_due($key)) return '';
         $first = (string)setting('tenders_' . $key . '_full_done', '') === '';
         $rows = tnd_ta_pull_rows($slug, $first ? 6 : 3);
         if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => $key, 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return $key . ':empty'; }
         $res = tnd_ingest($key, $rows);
-        save_setting('tenders_' . $key . '_day', $today);
+        tnd_pull_stamp($key);
         if ($first) save_setting('tenders_' . $key . '_full_done', gmdate('c'));
         if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
         save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => $key . ($first ? ' (full)' : '')] + $res + ['note' => '']));
@@ -1015,12 +1015,12 @@ function tnd_gcc_tick(): string
 {
     if (!tnd_gcc_on()) return '';
     $today = gmdate('Y-m-d');
-    if ((string)setting('tenders_gcc_day', '') === $today) return '';
+    if (!tnd_pull_due('gcc')) return '';
     $first = (string)setting('tenders_gcc_full_done', '') === '';
     $rows = tnd_gcc_pull_rows($first ? 8 : 3);
     if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return 'gcc:empty'; }
     $res = tnd_ingest('gcc', $rows);
-    save_setting('tenders_gcc_day', $today);
+    tnd_pull_stamp('gcc');
     if ($first) save_setting('tenders_gcc_full_done', gmdate('c'));
     if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
     save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc' . ($first ? ' (full)' : '')] + $res + ['note' => '']));
@@ -1122,6 +1122,7 @@ function tnd_awards_pull_now(): array
 {
     $rows = tnd_gcc_awards_pull_rows(4);
     $res = tnd_awards_ingest($rows, 'gcc');
+    tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
     save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc'] + $res));
     return $res;
 }
@@ -1130,13 +1131,12 @@ function tnd_awards_pull_now(): array
 function tnd_awards_tick(): string
 {
     if (!tnd_gcc_on()) return '';
-    $today = gmdate('Y-m-d');
-    if ((string)setting('awards_gcc_day', '') === $today) return '';
+    if (!tnd_pull_due('awards_gcc')) return '';
     $first = (string)setting('awards_gcc_full_done', '') === '';
     $rows = tnd_gcc_awards_pull_rows($first ? 8 : 3);
     if (!$rows) return 'awards:empty';
     $res = tnd_awards_ingest($rows, 'gcc');
-    save_setting('awards_gcc_day', $today);
+    tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
     if ($first) save_setting('awards_gcc_full_done', gmdate('c'));
     save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc' . ($first ? ' (full)' : '')] + $res));
     return 'awards+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
@@ -1167,6 +1167,32 @@ function tnd_awards_counts(): array
     } catch (Throwable $e) { return ['all' => 0, 'by' => []]; }
 }
 
+/* ========== ضبط وقت السحب (نافذة بالساعة بدل اليوم) ========== */
+/** هل حان وقت سحب هذا المصدر؟ النافذة الافتراضية ساعة. */
+function tnd_pull_due(string $key, int $secs = 3600): bool
+{
+    $last = (string)setting('tenders_' . $key . '_at', '');
+    if ($last === '') return true;
+    $ts = strtotime($last . ' UTC');
+    return $ts === false || (time() - $ts) >= $secs;
+}
+/** يسجّل وقت آخر سحب لهذا المصدر + وقت آخر تحديث عام للعرض. */
+function tnd_pull_stamp(string $key, string $display = 'tenders_pulled_at'): void
+{
+    $now = gmdate('Y-m-d H:i:s');
+    save_setting('tenders_' . $key . '_at', $now);
+    save_setting($display, $now);
+}
+/** عمر آخر تحديث بالثواني (لعرض "آخر تحديث منذ…")، أو null لو لسه مفيش. */
+function tnd_pull_age(string $display = 'tenders_pulled_at'): ?int
+{
+    $v = (string)setting($display, '');
+    if ($v === '') { $v = (string)setting('tenders_last_ingest', ''); }
+    if ($v === '') return null;
+    $ts = strtotime($v . ' UTC');
+    return $ts === false ? null : max(0, time() - $ts);
+}
+
 /* ========== محرّك المصادر الموحّد ==========
  * كل مصدر = مفتاح + دولة + اسم + دالة سحب فوري + دالة تشغيل يومي. طريقة سحب واحدة لكل المصادر. */
 function tnd_sources(): array
@@ -1192,7 +1218,25 @@ function tnd_source_pull_now(string $key): array
     $src = tnd_sources()[$key] ?? null;
     if (!$src || empty($src['on'])) throw new RuntimeException(t('المصدر غير متاح.'));
     $fn = $src['pull']; if (!function_exists($fn)) throw new RuntimeException(t('المصدر غير متاح.'));
-    return (array)$fn();
+    $r = (array)$fn();
+    save_setting('tenders_pulled_at', gmdate('Y-m-d H:i:s'));
+    return $r;
+}
+
+/** سحب فوري لكل المصادر الشغّالة دفعة واحدة (زر "تحديث"). بيرجّع إجماليات + أخطاء. */
+function tnd_pull_all_now(): array
+{
+    $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0, 'sources' => 0]; $errs = [];
+    foreach (tnd_sources_on() as $key => $src) {
+        if (empty($src['free'])) continue;
+        try { $res = tnd_source_pull_now($key); $tot['sources']++; foreach (['new', 'updated', 'skipped'] as $k) $tot[$k] += (int)($res[$k] ?? 0); }
+        catch (Throwable $e) { $errs[] = $key . ': ' . mb_substr($e->getMessage(), 0, 120); }
+    }
+    // الترسيات (جدول مستقل)
+    try { if (function_exists('tnd_awards_pull_now')) { $aw = tnd_awards_pull_now(); $tot['awards_new'] = (int)($aw['new'] ?? 0); } } catch (Throwable $e) { $errs[] = 'awards: ' . mb_substr($e->getMessage(), 0, 120); }
+    if ($tot['sources'] > 0 || isset($tot['awards_new'])) save_setting('tenders_pulled_at', gmdate('Y-m-d H:i:s'));
+    $tot['errors'] = $errs;
+    return $tot;
 }
 
 /** تشغيل يومي موحّد لكل المصادر المجانية (من الكرون). بيرجّع سطور وصف. */

@@ -210,6 +210,13 @@ try {
     if (function_exists('tnd_bahrain_tick')) { try { $bh = tnd_bahrain_tick(); if ($bh !== '') $out[] = 'tenders_bahrain: ' . $bh; } catch (Throwable $t) {} }
     if (function_exists('tnd_tanafos_tick')) { try { $tf = tnd_tanafos_tick(); if ($tf !== '') $out[] = 'tenders_tanafos: ' . $tf; } catch (Throwable $t) {} }
     if (function_exists('tnd_forsah_tick')) { try { $fr = tnd_forsah_tick(); if ($fr !== '') $out[] = 'tenders_forsah: ' . $fr; } catch (Throwable $t) {} }
+    // مصادر الخليج (الإمارات/قطر/الكويت/عُمان عبر Tenders Arabia، وكل الخليج عبر GCC Tender News) — سحب كل ساعة
+    foreach (['uae', 'qatar', 'kuwait', 'oman', 'gcc'] as $gk) {
+        $gfn = 'tnd_' . $gk . '_tick'; if (!function_exists($gfn)) continue;
+        try { @set_time_limit(120); $gr = (string)$gfn(); if ($gr !== '') $out[] = 'tenders_' . $gk . ': ' . $gr; } catch (Throwable $t) {}
+    }
+    // ترسيات العقود (جدول مستقل) — سحب كل ساعة
+    if (function_exists('tnd_awards_tick')) { try { @set_time_limit(120); $awr = tnd_awards_tick(); if ($awr !== '') $out[] = $awr; } catch (Throwable $t) {} }
     // الترسيات المرساة مجانًا: حصّاد من اعتماد مباشرةً — دفعة صغيرة كل تشغيلة، بمؤشّر بيلفّ على المنافسات المقفولة
     if (function_exists('taw_harvest') && function_exists('taw_free_on') && taw_free_on()) {
         try { @set_time_limit(120); $hv = taw_harvest(25); if (($hv['scanned'] ?? 0) > 0) $out[] = 'tenders_awards_free: scan ' . $hv['scanned'] . ' aw ' . ($hv['awarded'] ?? 0) . ' ing ' . ($hv['ingested'] ?? 0) . (!empty($hv['wrapped']) ? ' (wrap)' : ''); }

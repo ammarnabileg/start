@@ -6,6 +6,21 @@ $J = function ($a, int $code = 200) { http_response_code($code); header('Content
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
+    // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، بيسحب كل ساعة بحد أقصى (محمي داخليًا)، ومابيعطّلش العرض
+    if ($a === 'autopull') {
+        session_write_close(); ignore_user_abort(true); @set_time_limit(180);
+        $new = 0;
+        try { foreach (tnd_sources_tick() as $line) { if (preg_match('/\+(\d+)\//', $line, $m)) $new += (int)$m[1]; } } catch (Throwable $e) {}
+        $J(['ok' => true, 'new' => $new, 'at' => (string)setting('tenders_pulled_at', '')]);
+    }
+    // تحديث فوري بزر واحد: بيسحب كل المصادر دلوقتي (صاحب الشركة)
+    if ($a === 'refresh_all') {
+        if (!is_ws_owner()) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
+        if (!function_exists('tnd_pull_all_now')) $J(['ok' => false, 'error' => t('غير متاح.')], 400);
+        session_write_close(); ignore_user_abort(true); @set_time_limit(240);
+        try { $res = tnd_pull_all_now(); $J(['ok' => true, 'res' => $res]); }
+        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+    }
     // كلمات البحث: بتيجي من معرفة الشركة، والمستخدم بيقفل أي كلمة أو يضيف كلماته
     if ($a === 'kw_ai') { // كلمات بلغة اعتماد من الذكاء الاصطناعي
         if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
@@ -182,6 +197,10 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-hbtn:hover{border-color:#93c5fd}
       .tnd-hbtn em{font-style:normal;font-size:.66rem;font-weight:800;background:#2563eb;color:#fff;border-radius:99px;padding:0 .4rem}
       .tnd-hbtn-pri{background:#2563eb;border-color:#2563eb;color:#fff}.tnd-hbtn-pri:hover{background:#1d4ed8;border-color:#1d4ed8}
+      .tnd-upd{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--tmut);white-space:nowrap}
+      .tnd-upd svg{color:#94a3b8;flex:none}
+      .js-tnd-refresh.is-busy{opacity:.65;pointer-events:none}.js-tnd-refresh.is-busy svg{animation:tndspin 1s linear infinite}
+      @keyframes tndspin{to{transform:rotate(360deg)}}
       .dark .tnd-hbtn-pri{color:#fff}
 
       .tnd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.85rem}
@@ -354,8 +373,8 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       <!-- التنبيهات -->
       <div class="tnd-notes">
         <?php if (!$h['active']): ?>
-          <div class="tnd-note"><?= ui_icon('refresh', 'w-5 h-5') ?><span class="flex-1"><?= e(t('المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم، مجانًا ومن غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.')) ?></span>
-            <?php if (is_ws_owner()): ?><button type="button" popovertarget="tnd-src-dlg" class="btn-primary !py-1.5 !text-xs js-tnd-pull"><span><?= e(t('اسحب الآن')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يسحبها.')) ?></span><?php endif; ?></div>
+          <div class="tnd-note"><?= ui_icon('refresh', 'w-5 h-5') ?><span class="flex-1"><?= e(t('لسه مفيش منافسات محمّلة. بتتحدّث تلقائيًا، وتقدر تضغط تحديث دلوقتي.')) ?></span>
+            <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs js-tnd-refresh"><span><?= e(t('تحديث')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يحدّثها.')) ?></span><?php endif; ?></div>
         <?php endif; ?>
         <?php if (!$cfg['words']): ?>
           <div class="tnd-note"><?= ui_icon('id', 'w-5 h-5') ?><span class="flex-1"><?= e(t('معرفة الشركة مفيهاش مجال ولا خدمات لسه، فمش عارفين ندوّر على إيه. كمّل "عن الشركة" و"الخدمات".')) ?></span>
@@ -427,7 +446,8 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
             </span>
             <span class="tnd-tools-sp"></span>
             <?php if ($mgr): ?><button type="button" popovertarget="tnd-cfg" class="tnd-hbtn"><?= ui_icon('sliders', 'w-4 h-4') ?><span><?= e(t('كلمات البحث')) ?></span><?= $cfg['words'] ? '<em>' . count($cfg['words']) . '</em>' : '' ?></button><?php endif; ?>
-            <?php if (is_ws_owner()): ?><button type="button" popovertarget="tnd-src-dlg" class="tnd-hbtn tnd-hbtn-pri js-tnd-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('اسحب الآن')) ?></span></button><?php endif; ?>
+            <span class="tnd-upd" title="<?= e(t('آخر تحديث')) ?>"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span data-tnd-ago><?= e(tnd_pull_age() === null ? t('لسه ماوصلش بيانات') : t('آخر تحديث %s', $ago(tnd_pull_age()))) ?></span></span>
+            <?php if (is_ws_owner()): ?><button type="button" class="tnd-hbtn tnd-hbtn-pri js-tnd-refresh" title="<?= e(t('حدّث كل المصادر الآن')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
           </div>
 
           <div class="tnd-cards" data-mk-body>

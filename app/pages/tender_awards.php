@@ -5,9 +5,15 @@ $J = function (array $d, int $c = 200) { http_response_code($c); header('Content
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
+    // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، محمي بالساعة داخليًا
+    if ($a === 'autopull' && function_exists('tnd_awards_tick')) {
+        session_write_close(); ignore_user_abort(true); @set_time_limit(180);
+        $new = 0;
+        try { $r = tnd_awards_tick(); if (preg_match('/\+(\d+)\//', $r, $m)) $new = (int)$m[1]; } catch (Throwable $e) {}
+        $J(['ok' => true, 'new' => $new, 'at' => (string)setting('awards_pulled_at', '')]);
+    }
     if ($a === 'pull' && $mgr && function_exists('tnd_awards_pull_now')) {
-        if (!is_admin() && (string)setting('awards_pull_day', '') === gmdate('Y-m-d')) $J(['ok' => false, 'error' => t('تم تحديث الترسيات اليوم بالفعل. التحديث التالي غدًا.')], 429);
-        try { @set_time_limit(120); $res = tnd_awards_pull_now(); save_setting('awards_pull_day', gmdate('Y-m-d')); $J(['ok' => true, 'res' => $res]); }
+        try { @set_time_limit(120); $res = tnd_awards_pull_now(); $J(['ok' => true, 'res' => $res]); }
         catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
     }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
@@ -20,6 +26,8 @@ $rows = tnd_awards_list($co, 500);
 render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, $co, $counts, $mgr) {
     // أحدث ترسية + إجمالي هذا الشهر
     $month = gmdate('Y-m'); $mNew = 0; foreach ($rows as $r) if (strpos((string)$r['awarded_at'], $month) === 0) $mNew++;
+    $awAge = function_exists('tnd_pull_age') ? tnd_pull_age('awards_pulled_at') : null;
+    $ago = function ($sec) { if ($sec === null) return t('لسه ماوصلش بيانات'); if ($sec < 3600) return t('من %s دقيقة', max(1, intdiv($sec, 60))); if ($sec < 86400) return t('من %s ساعة', intdiv($sec, 3600)); return t('من %s يوم', intdiv($sec, 86400)); };
     ?>
     <style>
       .aw-wrap{display:flex;flex-direction:column;gap:1rem}
@@ -55,11 +63,16 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       .aw-date{font-size:.72rem;color:#94a3b8}
       .aw-src{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;font-weight:600;color:#2563eb}.aw-src:hover{text-decoration:underline}
       .aw-empty{padding:3rem 1rem;text-align:center;color:#94a3b8;font-size:.9rem}
+      .aw-upd{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:#64748b;white-space:nowrap}.aw-upd svg{color:#94a3b8;flex:none}
+      .js-aw-pull[disabled] svg{animation:awspin 1s linear infinite}@keyframes awspin{to{transform:rotate(360deg)}}
     </style>
     <div class="aw-wrap">
       <div class="flex items-start justify-between gap-3 flex-wrap">
-        <p class="aw-intro"><?= e(t('آخر ترسيات العقود في دول الخليج: مين كسب العقد، وبكام، ومع مين. بيانات تُجمع مجانًا وتتحدّث يوميًا — تعرف منها المشاريع اللي رست والشركات الفايزة اللي بقت عملاء محتملين لخدماتك.')) ?></p>
-        <?php if ($mgr): ?><button type="button" class="btn-primary !py-2 js-aw-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('حدّث الآن')) ?></span></button><?php endif; ?>
+        <p class="aw-intro"><?= e(t('آخر ترسيات العقود في دول الخليج: مين كسب العقد، وبكام، ومع مين. بيانات تُجمع مجانًا وتتحدّث تلقائيًا — تعرف منها المشاريع اللي رست والشركات الفايزة اللي بقت عملاء محتملين لخدماتك.')) ?></p>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="aw-upd"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span data-aw-ago><?= e($awAge === null ? t('لسه ماوصلش بيانات') : t('آخر تحديث %s', $ago($awAge))) ?></span></span>
+          <?php if ($mgr): ?><button type="button" class="btn-primary !py-2 js-aw-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
+        </div>
       </div>
 
       <div class="aw-stats">
@@ -106,6 +119,16 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       <?php endif; ?>
     </div>
 
+    <script>
+    (function () {
+      // تحديث تلقائي خلفي عند فتح الصفحة (محمي بالساعة على السيرفر)
+      var u = <?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>, cs = <?= json_encode(csrf_token()) ?>;
+      var d = new FormData(); d.append('_csrf', cs); d.append('action', 'autopull');
+      fetch(u, { method: 'POST', body: d, credentials: 'same-origin', keepalive: true }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.ok && j.new > 0) setTimeout(function () { location.reload(); }, 1200);
+      }).catch(function () {});
+    })();
+    </script>
     <?php if ($mgr): ?>
     <script>
     (function () {

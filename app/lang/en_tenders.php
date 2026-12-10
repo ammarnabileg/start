@@ -127,4 +127,11 @@ return [
     'مجلس المناقصات' => 'Tenders Board',
     'مجلس المناقصات (البحرين)' => 'Tenders Board (Bahrain)',
     'تم سحب مصادر هذه الدولة اليوم بالفعل. التحديث التالي غدًا.' => 'This country\'s sources were already pulled today. Next update tomorrow.',
+    'تحديث' => 'Refresh',
+    'آخر تحديث' => 'Last updated',
+    'آخر تحديث %s' => 'Updated %s',
+    'حدّث كل المصادر الآن' => 'Refresh all sources now',
+    'غير متاح.' => 'Not available.',
+    'اطلب من صاحب الشركة يحدّثها.' => 'Ask the workspace owner to refresh it.',
+    'لسه مفيش منافسات محمّلة. بتتحدّث تلقائيًا، وتقدر تضغط تحديث دلوقتي.' => 'No tenders loaded yet. They refresh automatically — or click Refresh now.',
 ];

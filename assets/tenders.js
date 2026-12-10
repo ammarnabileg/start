@@ -65,6 +65,27 @@
       });
     });
   })();
+  // تحديث تلقائي (خلفي، محمي بالساعة على السيرفر) + زر تحديث واحد لكل المصادر
+  (function () {
+    var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'autopull');
+    fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin', keepalive: true }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok && j.new > 0) { toast((L.pDone || '').replace('%s', j.new), 'success'); setTimeout(function () { location.reload(); }, 1200); }
+    }).catch(function () {});
+    root.querySelectorAll('.js-tnd-refresh').forEach(function (b) {
+      if (b.dataset.bound) return; b.dataset.bound = '1';
+      b.addEventListener('click', function () {
+        if (b.classList.contains('is-busy')) return; b.classList.add('is-busy');
+        var rd = new FormData(); rd.append('_csrf', C.csrf); rd.append('action', 'refresh_all');
+        fetch(C.url, { method: 'POST', body: rd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+          b.classList.remove('is-busy');
+          if (!j || !j.ok) { toast((j && j.error) || L.err, 'error'); return; }
+          var n = ((j.res && j.res.new) || 0) + ((j.res && j.res.awards_new) || 0);
+          toast(n > 0 ? (L.pDone || '').replace('%s', n) : L.pNone, 'success');
+          setTimeout(function () { location.reload(); }, 1000);
+        }).catch(function () { b.classList.remove('is-busy'); toast(L.err, 'error'); });
+      });
+    });
+  })();
   var first = root.querySelector('[data-mk-stat="match"]'); if (first) { first.classList.remove('mk-on'); first.click(); } // الافتراضي: تناسبك
   // الأرقام فوق بتتحدث مع كل تغيير
   function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0 };

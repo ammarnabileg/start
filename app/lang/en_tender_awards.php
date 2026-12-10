@@ -26,4 +26,5 @@ return [
     'تمّ تحديث الترسيات ✓' => 'Awards updated ✓',
     'مفيش ترسيات جديدة دلوقتي.' => 'No new awards right now.',
     'انتهت الجلسة. حدّث الصفحة.' => 'Session expired. Refresh the page.',
+    'آخر ترسيات العقود في دول الخليج: مين كسب العقد، وبكام، ومع مين. بيانات تُجمع مجانًا وتتحدّث تلقائيًا — تعرف منها المشاريع اللي رست والشركات الفايزة اللي بقت عملاء محتملين لخدماتك.' => 'The latest GCC contract awards: who won the contract, for how much, and with whom. Collected free and refreshed automatically — see which projects were awarded and which winning companies are now potential leads for your services.',
 ];
