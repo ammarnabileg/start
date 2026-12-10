@@ -704,7 +704,9 @@
   function run(m) {
     var sendHead = head.filter(function (h) { return !ignored[h]; }), idx = head.map(function (h, i) { return ignored[h] ? -1 : i; }).filter(function (i) { return i > -1; });
     var direct = col('accounts') > -1, SZ = direct ? 25 : CHUNK;
-    var chunks = []; for (var o = 0; o < rows.length; o += SZ) chunks.push(o);
+    var chunks = [], RL = /429|rate.?limit|too many|كثرة الطلبات|الطلبات كتير|الطلبات كثيرة/i, retryQ = [], round = 0;
+    function split(list) { var c = []; for (var o = 0; o < list.length; o += SZ) c.push(list.slice(o, o + SZ)); return c; }
+    chunks = split(rows.map(function (_, i) { return i; }));
     var agg = { total: 0, valid: 0, invalid: 0, groups: {}, explain: {}, created: [], warnings: {} }, okRows = [];
     srvErr = {};
     var go = $('#bk-go'), prog = $('#bk-prog'), bar = $('#bk-prog-bar');
@@ -726,9 +728,21 @@
     function next() {
       if (stopped) return finish(f(S.userstop, k));
       if (paused) { $('#bk-prog-t').textContent = S.paused; return; }
-      if (k >= chunks.length) return finish();
+      if (k >= chunks.length) {
+        // سطور اتأجلت بسبب كثرة الطلبات: نستنى ونعيدها لوحدنا بدل ما تتحسب مرفوضة
+        if (retryQ.length && round < 10) {
+          round++; var wait = Math.min(120, 20 * round), list = retryQ.slice(); retryQ = []; chunks = split(list); k = 0; tries = 0;
+          var left = wait, tick = function () {
+            if (stopped) return finish(f(S.userstop, k));
+            $('#bk-prog-t').textContent = (X.rtl ? 'Zernio زحمة. هنعيد ' + list.length + ' منشور تلقائيًا بعد ' + left + ' ث (محاولة ' + round + ')' : 'Zernio is busy. Retrying ' + list.length + ' posts in ' + left + 's (attempt ' + round + ')');
+            if (left-- <= 0) return next(); setTimeout(tick, 1000);
+          }; tick(); return;
+        }
+        if (retryQ.length) { retryQ.forEach(function (gi) { badN++; agg.invalid++; agg.total++; feedRow(gi, false, S.rejected); }); retryQ = []; fbad.textContent = badN; }
+        return finish();
+      }
       // #2: متغيرات في النص زي {city} أو {price} بتتبدل بقيمة العمود اللي بنفس الاسم في نفس الصف
-      var off = chunks[k], part = rows.slice(off, off + SZ).map(function (r) {
+      var cur = chunks[k], part = cur.map(function (ri) { return rows[ri]; }).map(function (r) {
         var vars = {}; head.forEach(function (h, i) { vars[String(h).toLowerCase().trim()] = r[i] == null ? '' : String(r[i]); });
         return idx.map(function (i) { var h = head[i]; if (h !== 'post_content' && !/^custom_content_/.test(h)) return r[i]; var tx = String(r[i] || '').replace(/\{([^{}\n]{1,40})\}/g, function (m0, k0) { var kk = k0.toLowerCase().trim(); return Object.prototype.hasOwnProperty.call(vars, kk) ? vars[kk] : m0; }); return tx; });
       });
@@ -744,18 +758,19 @@
         agg.total += +d.total || 0; agg.valid += +d.valid || 0; agg.invalid += +d.invalid || 0;
         (d.warnings || []).forEach(function (w) { if (!/^rows_exceed_advisory_limit/.test(w)) agg.warnings[w] = 1; });
         (d.results || []).forEach(function (row) {
-          var gi = off + (+row.rowIndex || 0) - 1;
+          var gi = cur[(+row.rowIndex || 1) - 1];
+          if (!row.ok && (row.errors || []).length && (row.errors || []).every(function (er) { return RL.test(er); })) { retryQ.push(gi); agg.total--; agg.invalid--; return; }
           if (row.ok) { okRows.push(gi); if (row.createdPostId) agg.created.push({ row: gi + 1, id: row.createdPostId }); okN++; feedRow(gi, true, ''); return; }
           (row.errors || []).forEach(function (er) { (agg.groups[er] = agg.groups[er] || []).push(gi); });
           srvErr[gi] = (row.errors || []).map(function (er) { return (j.explain[er] || [er])[0]; });
           badN++; feedRow(gi, false, (row.errors && row.errors[0]) ? ((j.explain[row.errors[0]] || [row.errors[0]])[0]) : S.rejected);
         });
         fok.textContent = okN; fbad.textContent = badN;
-        tries = 0; k++; next();
+        tries = 0; k++; setTimeout(next, 0);
       }).catch(function (err) {
         // خطأ على مستوى الدفعة (غالبًا كثرة طلبات مؤقتة): استنى وأعد نفس الدفعة بدل ما توقف الرفع كله
-        if (tries < 4) {
-          tries++; var wait = 5 * tries;
+        if (tries < 8) {
+          tries++; var wait = Math.min(90, 10 * tries);
           $('#bk-prog-t').textContent = f(S.retry || S.batch, wait, k + 1, chunks.length);
           setTimeout(next, wait * 1000); return;
         }

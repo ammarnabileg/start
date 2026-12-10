@@ -198,6 +198,11 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'd
             try { $cl = db()->prepare("INSERT IGNORE INTO bulk_dedup (workspace_id, dkey) VALUES (?, ?)"); $cl->execute([$wid, $dkey]); $claimed = $cl->rowCount() > 0; }
             catch (Throwable $e) { $claimed = true; } // لو الجدول لسه مش موجود: نكمّل عادي بدون منع تكرار
             if (!$claimed) { $row['ok'] = true; $row['skipped'] = true; $skipped++; $valid++; $res[] = $row; continue; }
+            if ($rl > 0) { // بعد أول 429 مانكملش ضرب في نفس الدفعة: الباقي يرجع للواجهة تعيده بعد شوية
+                try { db()->prepare("DELETE FROM bulk_dedup WHERE workspace_id = ? AND dkey = ?")->execute([$wid, $dkey]); } catch (Throwable $e) {}
+                $errs[] = 'rate limit (429)';
+                $row['ok'] = false; $row['errors'] = $errs; $res[] = $row; continue;
+            }
             try {
                 usleep(250000);
                 $c = $z->createPost($pl); $row['createdPostId'] = (string)($c['post']['_id'] ?? '');
