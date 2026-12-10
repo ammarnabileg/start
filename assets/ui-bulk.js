@@ -817,6 +817,18 @@
         if (!rows.length) clearDraft();
       }
       results(m, agg, createdN, stopMsg);
+      // بعد الفحص (كامل أو متوقف): زرار ينشئ السطور اللي اتقبلت بس، على طول
+      if (m !== 'create' && okRows.length) {
+        var okIdx = okRows.slice(), bx = document.createElement('div');
+        bx.className = 'rounded-xl bg-lime-50 border border-lime-200 p-3 text-sm flex flex-wrap items-center gap-2 mb-3';
+        bx.innerHTML = '<span class="text-lime-800">' + esc(X.rtl ? okIdx.length + ' سطر اتقبلوا في الفحص (لسه ماتعملوش).' : okIdx.length + ' rows passed the check (not created yet).') + '</span><button type="button" class="btn-primary !py-1.5 text-sm ms-auto">' + esc(X.rtl ? 'أنشئ الـ ' + okIdx.length + ' دول دلوقتي' : 'Create these ' + okIdx.length + ' now') + '</button>';
+        bx.querySelector('button').onclick = function () {
+          sel = {}; okIdx.forEach(function (i) { sel[i] = 1; }); curMode = 'create';
+          $$('input[name=mode]').forEach(function (x) { x.checked = x.value === 'create'; });
+          render(); bx.remove(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true }));
+        };
+        resBox.insertBefore(bx, resBox.firstChild);
+      }
       render();
       resBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
