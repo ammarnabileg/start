@@ -204,7 +204,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .dark .tnd-hbtn-pri{color:#fff}
 
       .tnd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.85rem}
-      .t-card{position:relative;display:flex;flex-direction:column;gap:.55rem;border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.9rem;cursor:pointer;transition:.15s}
+      .t-card{position:relative;display:flex;flex-direction:column;gap:.55rem;border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.9rem;cursor:pointer;transition:.15s;content-visibility:auto;contain-intrinsic-size:auto 220px}
       .t-card:hover{border-color:#bfdbfe;box-shadow:0 10px 30px -14px rgb(15 23 42/.22);transform:translateY(-1px)}
       .t-card.mk-sel{border-color:#2563eb;box-shadow:0 0 0 2px rgb(37 99 235/.2)}
       .t-card.mk-focus{outline:2px solid #93c5fd;outline-offset:2px}

@@ -44,7 +44,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       .dark .aw-chip{background:#0b1220;border-color:rgb(255 255 255/.1);color:#cbd5e1}.dark .aw-chip.on{background:rgb(37 99 235/.15);color:#93c5fd}
       .aw-chip em{font-style:normal;font-size:.7rem;background:rgba(0,0,0,.06);border-radius:99px;padding:0 .4rem}
       .aw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:.85rem}
-      .aw-card{display:flex;flex-direction:column;gap:.6rem;border:1px solid #e2e8f0;border-radius:16px;background:#fff;padding:1rem;transition:.15s}
+      .aw-card{display:flex;flex-direction:column;gap:.6rem;border:1px solid #e2e8f0;border-radius:16px;background:#fff;padding:1rem;transition:.15s;content-visibility:auto;contain-intrinsic-size:auto 200px}
       .aw-card:hover{border-color:#bfdbfe;box-shadow:0 10px 30px -14px rgb(15 23 42/.22)}
       .dark .aw-card{background:#0f172a;border-color:rgb(255 255 255/.1)}
       .aw-top{display:flex;align-items:flex-start;gap:.5rem}
