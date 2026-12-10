@@ -1029,6 +1029,33 @@ function tnd_gcc_tick(): string
 
 /* ---------- ترسيات العقود (gcc contract-awards) — جدول مستقل tender_awards ---------- */
 
+/** يتأكد إن جدول الترسيات موجود (احتياط لو المايجريشن ما جراش بعد). */
+function tnd_awards_ensure(): void
+{
+    static $done = false; if ($done) return; $done = true;
+    try {
+        db()->exec("CREATE TABLE IF NOT EXISTS tender_awards (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            src VARCHAR(20) NOT NULL DEFAULT 'gcc',
+            ext_id BIGINT UNSIGNED NOT NULL,
+            country CHAR(2) NOT NULL DEFAULT '',
+            title VARCHAR(600) NOT NULL,
+            client VARCHAR(400) NULL,
+            winner VARCHAR(600) NULL,
+            sector VARCHAR(160) NULL,
+            value_text VARCHAR(300) NULL,
+            awarded_at DATETIME NULL,
+            published_at DATETIME NULL,
+            url VARCHAR(600) NULL,
+            first_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY src_ext (src, ext_id),
+            INDEX co (country),
+            INDEX aw (awarded_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable $e) { /* موجود أصلاً أو هيتعمل بالمايجريشن */ }
+}
+
 /** يحلّل صفحة ترسيات العقود لمصفوفة ترسيات. */
 function tnd_gcc_awards_parse(string $html): array
 {
@@ -1057,6 +1084,7 @@ function tnd_gcc_awards_parse(string $html): array
 /** حفظ دفعة ترسيات في tender_awards (upsert بالـ src+ext). */
 function tnd_awards_ingest(array $items, string $src = 'gcc'): array
 {
+    tnd_awards_ensure();
     $pdo = db(); $new = 0; $up = 0; $skip = 0;
     $sel = $pdo->prepare('SELECT id FROM tender_awards WHERE src = ? AND ext_id = ?');
     $ins = $pdo->prepare('INSERT INTO tender_awards (src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
@@ -1117,17 +1145,21 @@ function tnd_awards_tick(): string
 /** قائمة الترسيات للعرض، اختياريًا مُرشّحة بالدولة. */
 function tnd_awards_list(string $country = '', int $limit = 400): array
 {
-    $sql = 'SELECT * FROM tender_awards';
-    $args = [];
-    if ($country !== '') { $sql .= ' WHERE country = ?'; $args[] = strtoupper($country); }
-    $sql .= ' ORDER BY awarded_at IS NULL, awarded_at DESC, id DESC LIMIT ' . max(1, (int)$limit);
-    $st = db()->prepare($sql); $st->execute($args);
-    return $st->fetchAll();
+    tnd_awards_ensure();
+    try {
+        $sql = 'SELECT * FROM tender_awards';
+        $args = [];
+        if ($country !== '') { $sql .= ' WHERE country = ?'; $args[] = strtoupper($country); }
+        $sql .= ' ORDER BY awarded_at IS NULL, awarded_at DESC, id DESC LIMIT ' . max(1, (int)$limit);
+        $st = db()->prepare($sql); $st->execute($args);
+        return $st->fetchAll();
+    } catch (Throwable $e) { return []; }
 }
 
 /** عدد الترسيات (كلي أو لكل دولة). */
 function tnd_awards_counts(): array
 {
+    tnd_awards_ensure();
     try {
         $all = (int)db()->query('SELECT COUNT(*) FROM tender_awards')->fetchColumn();
         $by = db()->query("SELECT country, COUNT(*) n FROM tender_awards WHERE country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
