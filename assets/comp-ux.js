@@ -1,7 +1,10 @@
 /* المنافسين: أرقام فوق، كروت بمكانك قدام كل منافس، لوحة جانبية لكل منافس (تغييرات/أسعار/عروض)،
    سجل تغييرات متجمّع بالأيام مع فلاتر، ومقارنة أسعار بشريط مكان؛ كل الإجراءات من غير reload */
 (function () {
-  var X = window.CX, root = document.getElementById('cx'); if (!X || !root) return; var T = X.T, D = X.d, K = X.kinds;
+  var docBound = false, curEsc = null;
+  function boot() {
+  // live.js بيبدّل محتوى الصفحة من غير ما يشغّل الملفات الخارجية تاني، فبنعيد الربط على العناصر الجديدة
+  var X = window.CX, root = document.getElementById('cx'); if (!X || !root || root.__cxBound) return; root.__cxBound = 1; var T = X.T, D = X.d, K = X.kinds;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function ic(n, c) { return window.uic ? uic(n, c || 'w-4 h-4') : ''; }
   function f(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.shift(); }); }
@@ -472,7 +475,8 @@
       card.classList.add('pd-out'); post({ action: 'del', id: id }).then(function (j) { if (j && j.ok === false) { card.classList.remove('pd-out'); toast(j.error || T.err, 'error'); return; } after(j); }).catch(function () { card.classList.remove('pd-out'); toast(T.err, 'error'); }); }); return; }
     if (t.closest('[data-stop]')) return; openSheet(id); });
   root.addEventListener('keydown', function (e) { var c = e.target.closest('[data-cid]'); if (c && e.key === 'Enter' && e.target === c) openSheet(+c.dataset.cid); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && openId) closeSheet(); });
+  curEsc = function () { if (openId) closeSheet(); };
+  if (!docBound) { docBound = true; document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && curEsc) curEsc(); }); }
   root.addEventListener('change', function (e) { if (e.target.matches('[data-svnote]')) { post({ action: 'saved_note', sid: e.target.dataset.svnote, note: e.target.value }).then(function () { toast(T.sSaved); }); return; } if (e.target.matches('[data-afp]')) { adF.pl = e.target.value; adF.more = 20; adsPaint(); return; } if (e.target.matches('[data-sfp]')) { socF.pl = e.target.value; socF.more = 30; socPaint(); return; } if (e.target.matches('[data-ssort]')) { socF.sort = e.target.value; socPaint(); return; } if (e.target.matches('[data-fc]')) { flt.cid = e.target.value; paint(); } if (e.target.matches('[data-only]')) { onlyCheap = e.target.checked; paint(); } });
   root.addEventListener('input', function (e) { var t = e.target;
     if (t.matches('[data-aq]')) { adF.q = t.value.trim().toLowerCase(); adsPaint(); var n3 = root.querySelector('[data-aq]'); n3.focus(); n3.setSelectionRange(n3.value.length, n3.value.length); return; }
@@ -490,4 +494,7 @@
   root.addEventListener('change', function (e) { var cb = e.target.closest && e.target.closest('[data-apifyauto]'); if (!cb) return; cb.disabled = true;
     post({ action: 'apify_auto_set', on: cb.checked ? 1 : 0 }).then(function (j) { cb.disabled = false; if (!j || !j.ok) { cb.checked = !cb.checked; return toast(T.err, 'error'); } X.apifyAuto = j.on; toast(j.on ? T.aaOn : T.aaOff); }).catch(function () { cb.disabled = false; cb.checked = !cb.checked; toast(T.err, 'error'); }); });
   paint(); ovLoad();
+  }
+  boot();
+  document.addEventListener('live:swapped', boot);
 })();

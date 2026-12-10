@@ -133,7 +133,7 @@
   /* ---------- الفورمز ---------- */
   root.addEventListener('submit', function (e) {
     var f = e.target;
-    if (e.defaultPrevented || f.hasAttribute('data-no-live')) return; // confirm() اتلغى، أو فورم عايز ريفرش
+    if (e.defaultPrevented || f.hasAttribute('data-no-live') || f.hasAttribute('data-no-ajax')) return; // confirm() اتلغى، أو فورم عايز ريفرش (data-no-ajax = الاسم المستخدم في باقي الصفحات)
     e.preventDefault();
     if (sending) return;
     var method = (f.getAttribute('method') || 'get').toUpperCase();
