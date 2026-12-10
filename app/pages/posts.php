@@ -489,12 +489,13 @@ if ($z && $fixture && is_file($fixture)) {
         foreach (['scheduled', 'failed', 'draft', 'published'] as $k) {
             try { $r = $z->posts(['status' => $k, 'limit' => 1, 'page' => 1, 'profileId' => zernio_profile()]); $counts[$k] = (int)($r['pagination']['total'] ?? count($r['posts'] ?? [])); } catch (ZernioException $ex) { /* اختياري */ }
         }
-        $_SESSION[$ck] = ['t' => time(), 'v' => $ckV, 'd' => $counts];
+        if (empty($z->partial)) $_SESSION[$ck] = ['t' => time(), 'v' => $ckV, 'd' => $counts]; // ناقص = مانخزّنش أرقام غلط 10 دقايق
     }
 }
 
 render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $pageNo, $status, $view, $total, $apiError, $accounts, $counts, $metrics, $tagsMap, $sort, $q) {
     if (!$z) { no_api_box(); return; }
+    if (!empty($z->partial)) echo '<div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 mb-4">' . e(t('Zernio زحمة دلوقتي ومش كل المنشورات رجعت، فالأرقام والتقويم ناقصين مؤقتًا (مش ممسوحين). اعمل تحديث بعد دقيقة.')) . '</div>';
     // رابط العودة من صفحة التعديل يحافظ على حالة القائمة (التبويب/الفرز/الفلاتر/الصفحة)
     $editRet = 'index.php?' . ($_SERVER['QUERY_STRING'] ?? '' ?: 'p=posts');
     $tabs = ['' => t('الكل'), 'scheduled' => t('مجدول'), 'published' => t('تم النشر'), 'draft' => t('مسودات'), 'failed' => t('فشل')];

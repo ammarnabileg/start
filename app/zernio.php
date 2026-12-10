@@ -544,6 +544,7 @@ class ZernioMulti extends Zernio
     private $labels = [];
     private $profiles = [];
     private $accMap = null;
+    public $partial = false; // قراءة مجمّعة رجعت ناقصة اتصال (مثلاً 429 وقت الرفع الجماعي)
 
     public static function forWorkspace(): self
     {
@@ -716,7 +717,9 @@ class ZernioMulti extends Zernio
                 }
                 $results[] = $r;
             } catch (ZernioException $e) {
-                $error = $error ?: $e;
+                // زحمة مؤقتة: نعيد مرة بعد ثانية بدل ما نرجّع نص المنشورات كأن الباقي اتمسح
+                if (($e->status ?? 0) === 429 || ($e->status ?? 0) >= 500) { try { usleep(1200000); $results[] = $c->request('GET', $path, $this->q($id, $query)); continue; } catch (ZernioException $e2) { $e = $e2; } }
+                $error = $error ?: $e; $this->partial = true;
             }
         }
         if (!$results) throw $error ?: new ZernioException(t('غير معروف'));
