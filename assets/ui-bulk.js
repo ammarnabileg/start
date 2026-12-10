@@ -319,7 +319,7 @@
   // المتصفح بيرجّع اختيار الراديو بعد الريفرش من غير حدث change: نقرأ أي نسخة مختارة على "إنشاء"
   function mode() { if (curMode === 'check') { var c = $$('input[name=mode][value=create]').some(function (x) { return x.checked; }); if (c) curMode = 'create'; } return curMode; }
   document.addEventListener('change', function (e) { var r = e.target; if (r && r.name === 'mode' && r.type === 'radio' && r.checked) { curMode = r.value === 'create' ? 'create' : 'check';
-    $$('input[name=mode]').forEach(function (x) { x.checked = x.value === curMode; }); } }, true);
+    $$('input[name=mode]').forEach(function (x) { x.checked = x.value === curMode; }); try { goHint(); } catch (e2) {} } }, true);
 
   /* ---------- مصادر الإدخال ---------- */
   function readFile(fl) { var rd = new FileReader(); rd.onload = function () { load(parse(String(rd.result)), fl.name); }; rd.readAsText(fl, 'utf-8'); }
