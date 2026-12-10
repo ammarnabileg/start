@@ -85,3 +85,31 @@
 .cg-vel svg{color:#94a3b8;flex:none}
 .cg-up{color:#16a34a;font-weight:700}
 .cg-dn{color:#dc2626;font-weight:700}
+
+/* ===== نظام التصميم: طبقة صقل عامة (foundation polish v1) ===== */
+/* تفاعل الأزرار: ضغطة محسوسة + ظل ناعم للأساسي */
+.btn-primary,.btn-ghost,.btn-danger{transition:background-color .15s,border-color .15s,color .15s,box-shadow .2s,transform .08s}
+.btn-primary:active,.btn-danger:active,.btn-ghost:active{transform:translateY(1px)}
+.btn-primary{box-shadow:0 1px 2px rgba(var(--brand-900)/.15)}
+.btn-primary:hover{box-shadow:0 4px 12px rgba(var(--brand-600)/.25)}
+/* حلقة تركيز واضحة للكيبورد (وصولية + شكل احترافي) */
+:where(a,button,[role=button],input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px;border-radius:.5rem}
+/* الكروت: ظل أوضح عند المرور (من غير قفز مزعج) */
+.card{transition:box-shadow .2s ease,border-color .2s ease}
+.card:hover{box-shadow:0 6px 20px rgba(var(--ink-900)/.08)}
+/* حقول الإدخال: حلقة تركيز باللون الأساسي */
+.input:focus,.input:focus-visible{outline:none;border-color:rgb(var(--brand-500));box-shadow:0 0 0 3px rgba(var(--brand-500)/.18)}
+/* شريط تمرير أنيق */
+*{scrollbar-width:thin;scrollbar-color:rgb(var(--ink-300)) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-thumb{background:rgb(var(--ink-300));border:2px solid transparent;background-clip:padding-box;border-radius:9999px}
+*::-webkit-scrollbar-thumb:hover{background:rgb(var(--ink-400));background-clip:padding-box}
+/* تحديد النص بلون الهوية */
+::selection{background:rgb(var(--brand-500)/.22)}
+/* bidi: مساعدات لمنع تداخل العربي/الإنجليزي */
+.dir-auto{unicode-bidi:plaintext}
+.tnum,.tabular-nums{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+/* الأرقام والروابط والإيميلات اللاتينية داخل نص عربي تظل LTR */
+bdi,[dir=ltr]{unicode-bidi:isolate}
+/* انتقالات لطيفة عامة للعناصر التفاعلية */
+a{transition:color .15s ease}
