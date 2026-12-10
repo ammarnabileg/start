@@ -1,89 +1,129 @@
 <?php
-/* المنافسات المرساة: ابحث في ترسيات اعتماد بمجالك ← شوف مين كسب وبكام ومين اتقدم ← بيانات التواصل ← طابق خدماتك ← عميل وعرض سعر */
-$wid = (int)ws('id'); $mgr = can('crm.manage') || is_ws_owner();
+/* ترسيات العقود: أخبار ترسيات العقود في دول الخليج (العميل · الشركة الفائزة · القيمة · تاريخ الترسية) — تُجمع مجانًا من GCC Tender News */
+$mgr = is_ws_owner();
 $J = function (array $d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); };
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
-    try {
-        if ($a === 'search') {
-            if (!$mgr) $J(['ok' => false, 'error' => t('البحث في الترسيات متاح لمدير العملاء فقط.')], 403);
-            // مسح مجاني من اعتماد مباشرةً (بدون Apify): بيفحص المنافسات المقفولة المطابقة لكلماتك ويلتقط الترسية.
-            @set_time_limit(120); session_write_close();
-            $words = array_values(array_filter(array_map('trim', preg_split('/[\n,،]+/u', (string)($_POST['words'] ?? '')) ?: [])));
-            $r = taw_scan_ws((int)($_POST['max'] ?? 20), $words);
-            if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]);
-            $J(['ok' => true, 'free' => true] + $r);
-        }
-        if ($a === 'apify') { // اختياري: جلب تاريخي فوري عبر Apify (مدفوع) لو المالك مربوطه وطلبه صراحةً
-            if (!$mgr) $J(['ok' => false, 'error' => t('هذه الميزة لمدير العملاء فقط.')], 403);
-            if (!(function_exists('tnd_apify_on') && tnd_apify_on())) $J(['ok' => false, 'error' => t('اربط Apify من التكاملات الأول لاستخدام الجلب المدفوع.')]);
-            if (isset($_POST['actor']) && isset(taw_actors()[$_POST['actor']])) save_setting('taw_actor_' . $wid, (string)$_POST['actor']);
-            $words = preg_split('/[\n,،]+/u', (string)($_POST['words'] ?? '')) ?: [];
-            $runs = taw_start($words, (int)($_POST['days'] ?? 90), (int)($_POST['max'] ?? 100));
-            $J(['ok' => true, 'runs' => count($runs)]);
-        }
-        if ($a === 'poll') { session_write_close(); $r = (function_exists('tnd_apify_on') && tnd_apify_on()) ? taw_collect() : ['new' => 0, 'running' => 0, 'error' => '']; $J(['ok' => true] + $r); }
-        $row = taw_get((int)($_POST['id'] ?? 0)); if (!$row) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
-        if ($a === 'detail') $J(['ok' => true, 'match' => taw_match($row), 'bidders' => json_decode((string)$row['bidders'], true) ?: [], 'contact' => json_decode((string)($row['contact'] ?? ''), true) ?: null]);
-        if ($a === 'contact') { if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403); session_write_close(); $J(['ok' => true, 'contact' => taw_contact($row)]); }
-        if ($a === 'lead') { if (!can('crm.view')) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403); $r = taw_to_lead($row); $J(['ok' => true, 'lead' => url('prospects', ['lead' => $r['lead']]), 'quote' => url('crm_doc', ['deal' => $r['deal']])]); }
-    } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+    if ($a === 'pull' && $mgr && function_exists('tnd_awards_pull_now')) {
+        if (!is_admin() && (string)setting('awards_pull_day', '') === gmdate('Y-m-d')) $J(['ok' => false, 'error' => t('تم تحديث الترسيات اليوم بالفعل. التحديث التالي غدًا.')], 429);
+        try { @set_time_limit(120); $res = tnd_awards_pull_now(); save_setting('awards_pull_day', gmdate('Y-m-d')); $J(['ok' => true, 'res' => $res]); }
+        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+    }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
-// اندمجت صفحة الترسيات داخل «المنافسات» (تبويب «المرساة»). أي فتح مباشر يحوّل هناك، والـ POST فوق بيفضل شغّال للـ AJAX.
-redirect(url('tenders')); // صفحة المرساة اتدمجت/اتشالت — أي رابط قديم يروح للمنافسات
-return;
-$q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
-$rows = taw_list($q);
-render(t('المنافسات المرساة'), 'tender_awards', function () use ($rows, $q, $mgr, $wid) {
-    $on = taw_free_on(); $apify = function_exists('tnd_apify_on') && tnd_apify_on(); $runs = $apify ? (json_decode((string)setting('taw_runs_' . $wid, '[]'), true) ?: []) : []; $err = $apify ? (string)setting('taw_err_' . $wid, '') : '';
-    $tot = array_sum(array_map(function ($r) { return (float)$r['award_sar']; }, $rows));
-    $winners = []; foreach ($rows as $r) $winners[$r['winner']] = ($winners[$r['winner']] ?? 0) + 1; arsort($winners);
+
+$co = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_GET['co'] ?? '')));
+$counts = tnd_awards_counts();
+$rows = tnd_awards_list($co, 500);
+
+render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, $co, $counts, $mgr) {
+    // أحدث ترسية + إجمالي هذا الشهر
+    $month = gmdate('Y-m'); $mNew = 0; foreach ($rows as $r) if (strpos((string)$r['awarded_at'], $month) === 0) $mNew++;
     ?>
-    <p class="text-sm text-ink-500 mb-4"><?= e(t('مين كسب منافسات اعتماد في مجالك وبكام، ومين اتقدم معاه. كل شركة فايزة عندها مشروع شغال ومحتاجة موردين: هات بيانات التواصل، وطابق خدماتك مع المطلوب، واعمل عرض سعر.')) ?></p>
-    <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 mb-4 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-200">
-      <?= e(t('تُجمع الترسيات مجانًا من منصة اعتماد مباشرةً. نتابع المنافسات في مجالك، وبعد أن تُرسى نلتقط الفائز والقيمة والمتقدمين تلقائيًا بدون أي تكلفة. تتراكم القائمة مع الوقت كلما رُسيت منافسات جديدة.')) ?>
-    </div>
-    <?php if ($mgr): ?>
-    <form id="aw-f" class="card p-5 mb-4 grid lg:grid-cols-[2fr_1fr_auto] gap-3 items-end">
-      <label class="block"><span class="label"><?= e(t('كلمات المجال (من ملف الشركة، وتقدر تعدّلها)')) ?></span><input name="words" class="input" dir="auto" value="<?= e(implode('، ', array_slice(taw_words(), 0, 6))) ?>"></label>
-      <label class="block"><span class="label"><?= e(t('أقصى عدد للفحص الآن')) ?></span><select name="max" class="input"><?php foreach ([20, 40, 80] as $m): ?><option value="<?= $m ?>"><?= $m ?></option><?php endforeach; ?></select></label>
-      <button class="btn-primary"><?= e(t('افحص الترسيات مجانًا')) ?></button>
-      <p class="lg:col-span-3 text-xs text-ink-500"><?= e(t('الفحص المجاني يمرّ على المنافسات المقفولة في مجالك ويجلب نتائج الترسية المُعلنة. قد يستغرق دقيقة.')) ?><?php if ($apify): ?> · <a class="link" href="#" id="aw-apify" data-actor="<?= e(taw_actor()) ?>"><?= e(t('جلب تاريخي فوري عبر Apify (مدفوع)')) ?></a><?php endif; ?></p>
-    </form>
-    <?php endif; ?>
-    <div id="aw-status" class="<?= $runs ? '' : 'hidden' ?> rounded-2xl border border-brand-200 bg-brand-50/50 p-3 text-sm text-brand-900 mb-4 flex items-center gap-2"><span class="w-4 h-4 rounded-full border-2 border-brand-600 border-t-transparent animate-spin"></span><span><?= e(t('جارٍ البحث في ترسيات اعتماد… تظهر النتائج هنا تلقائيًا (قد يستغرق بضع دقائق).')) ?></span></div>
-    <?php if ($err !== ''): ?><div class="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 mb-4"><?= e($err) ?></div><?php endif; ?>
-    <?php if ($rows): ?>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-      <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('ترسيات')) ?></div><div class="text-2xl font-bold"><?= count($rows) ?></div></div>
-      <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('إجمالي القيم')) ?></div><div class="text-2xl font-bold tabular-nums" dir="ltr"><?= e(number_format($tot)) ?> <span class="text-sm">SAR</span></div></div>
-      <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('شركات فايزة')) ?></div><div class="text-2xl font-bold"><?= count($winners) ?></div></div>
-      <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('الأكثر فوزًا')) ?></div><div class="text-sm font-bold truncate mt-1"><?= e((string)array_key_first($winners)) ?></div><div class="text-xs text-ink-500"><?= e(t('%s منافسة', (int)reset($winners))) ?></div></div>
-    </div>
-    <?php endif; ?>
-    <div class="card overflow-hidden">
-      <form method="get" class="p-3 border-b border-ink-100"><input type="hidden" name="p" value="tender_awards"><input type="search" name="q" value="<?= e($q) ?>" class="input !mt-0 !py-1.5 text-sm" placeholder="<?= e(t('ابحث باسم المنافسة أو الشركة الفايزة أو الجهة…')) ?>"></form>
-      <?php if (!$rows): ?><p class="p-10 text-center text-sm text-ink-500"><?= e(t('لا توجد ترسيات بعد. ابدأ بحثًا بكلمات مجالك.')) ?></p><?php endif; ?>
-      <div id="aw-list">
-      <?php foreach ($rows as $r): ?>
-        <div class="aw-row border-b border-ink-100 last:border-0" data-id="<?= (int)$r['id'] ?>">
-          <button type="button" class="aw-open w-full text-start px-4 py-3 hover:bg-ink-50 flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span class="min-w-0 flex-1"><span class="block font-medium text-ink-900 truncate"><?= e($r['tender_name']) ?></span><span class="block text-xs text-ink-500 truncate"><?= e(implode(' · ', array_filter([$r['agency'], $r['ttype'], $r['published_at'] ? substr((string)$r['published_at'], 0, 10) : '']))) ?></span></span>
-            <span class="text-sm"><span class="text-ink-500 text-xs block"><?= e(t('الفائز')) ?></span><b class="text-ink-900"><?= e($r['winner']) ?></b><?php if ($r['lead_id']): ?> <span class="badge badge-green"><?= e(t('عميل')) ?></span><?php endif; ?></span>
-            <span class="text-sm text-end tabular-nums" dir="ltr"><span class="text-ink-500 text-xs block"><?= e(t('القيمة')) ?></span><b><?= e(number_format((float)$r['award_sar'])) ?></b> SAR</span>
-            <span class="text-xs text-ink-500"><?= e(t('%s متقدم', (int)$r['bidder_count'])) ?></span>
-          </button>
-          <div class="aw-d hidden px-4 pb-4"></div>
-        </div>
-      <?php endforeach; ?>
+    <style>
+      .aw-wrap{display:flex;flex-direction:column;gap:1rem}
+      .aw-intro{font-size:.85rem;color:var(--tmut,#64748b);line-height:1.7;max-width:60ch}
+      .aw-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}
+      @media(max-width:720px){.aw-stats{grid-template-columns:repeat(2,1fr)}}
+      .aw-stat{border:1px solid var(--tline,#e2e8f0);border-radius:14px;background:var(--tbg,#fff);padding:.8rem .9rem}
+      .aw-stat .n{font-size:1.5rem;font-weight:800;color:#0f172a;line-height:1.1}
+      .dark .aw-stat .n{color:#f1f5f9}
+      .aw-stat .l{font-size:.72rem;color:#64748b;margin-top:.15rem}
+      .aw-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+      .aw-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.35rem .7rem;border-radius:999px;border:1px solid #e2e8f0;background:#fff;font-size:.8rem;font-weight:600;color:#475569;cursor:pointer;transition:.12s}
+      .aw-chip:hover{border-color:#93c5fd}.aw-chip.on{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+      .dark .aw-chip{background:#0b1220;border-color:rgb(255 255 255/.1);color:#cbd5e1}.dark .aw-chip.on{background:rgb(37 99 235/.15);color:#93c5fd}
+      .aw-chip em{font-style:normal;font-size:.7rem;background:rgba(0,0,0,.06);border-radius:99px;padding:0 .4rem}
+      .aw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:.85rem}
+      .aw-card{display:flex;flex-direction:column;gap:.6rem;border:1px solid #e2e8f0;border-radius:16px;background:#fff;padding:1rem;transition:.15s}
+      .aw-card:hover{border-color:#bfdbfe;box-shadow:0 10px 30px -14px rgb(15 23 42/.22)}
+      .dark .aw-card{background:#0f172a;border-color:rgb(255 255 255/.1)}
+      .aw-top{display:flex;align-items:flex-start;gap:.5rem}
+      .aw-flag{font-size:1.15rem;line-height:1.4;flex:none}
+      .aw-ttl{font-size:.92rem;font-weight:700;color:#0f172a;line-height:1.5;flex:1}
+      .dark .aw-ttl{color:#f1f5f9}
+      .aw-sec{display:inline-flex;align-items:center;gap:.3rem;font-size:.7rem;color:#64748b;flex:none;white-space:nowrap}
+      .aw-rows{display:flex;flex-direction:column;gap:.35rem;font-size:.8rem}
+      .aw-r{display:flex;gap:.5rem;align-items:baseline}
+      .aw-r .k{color:#94a3b8;font-size:.72rem;flex:none;min-width:5.2rem}
+      .aw-r .v{color:#334155;line-height:1.5}.dark .aw-r .v{color:#cbd5e1}
+      .aw-win{font-weight:700;color:#0f172a}.dark .aw-win{color:#e2e8f0}
+      .aw-val{font-weight:700;color:#047857}.dark .aw-val{color:#6ee7b7}
+      .aw-foot{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.1rem;padding-top:.5rem;border-top:1px dashed #e2e8f0}
+      .dark .aw-foot{border-color:rgb(255 255 255/.1)}
+      .aw-date{font-size:.72rem;color:#94a3b8}
+      .aw-src{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;font-weight:600;color:#2563eb}.aw-src:hover{text-decoration:underline}
+      .aw-empty{padding:3rem 1rem;text-align:center;color:#94a3b8;font-size:.9rem}
+    </style>
+    <div class="aw-wrap">
+      <div class="flex items-start justify-between gap-3 flex-wrap">
+        <p class="aw-intro"><?= e(t('آخر ترسيات العقود في دول الخليج: مين كسب العقد، وبكام، ومع مين. بيانات تُجمع مجانًا وتتحدّث يوميًا — تعرف منها المشاريع اللي رست والشركات الفايزة اللي بقت عملاء محتملين لخدماتك.')) ?></p>
+        <?php if ($mgr): ?><button type="button" class="btn-primary !py-2 js-aw-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('حدّث الآن')) ?></span></button><?php endif; ?>
       </div>
+
+      <div class="aw-stats">
+        <div class="aw-stat"><div class="n"><?= number_format((int)$counts['all']) ?></div><div class="l"><?= e(t('إجمالي الترسيات')) ?></div></div>
+        <div class="aw-stat"><div class="n"><?= number_format($mNew) ?></div><div class="l"><?= e(t('ترسيات هذا الشهر')) ?></div></div>
+        <div class="aw-stat"><div class="n"><?= number_format(count($counts['by'])) ?></div><div class="l"><?= e(t('دول مغطّاة')) ?></div></div>
+        <div class="aw-stat"><div class="n" dir="ltr"><?php $top = $counts['by'] ? array_key_first($counts['by']) : ''; echo $top ? tnd_country_flag($top) . ' ' . number_format((int)reset($counts['by'])) : '—'; ?></div><div class="l"><?= e(t('الأكثر ترسيةً')) ?></div></div>
+      </div>
+
+      <?php if ($counts['by']): ?>
+      <div class="aw-bar">
+        <a href="<?= e(url('tender_awards')) ?>" class="aw-chip <?= $co === '' ? 'on' : '' ?>"><?= e(t('كل الدول')) ?><em><?= number_format((int)$counts['all']) ?></em></a>
+        <?php foreach ($counts['by'] as $code => $n): ?>
+        <a href="<?= e(url('tender_awards', ['co' => $code])) ?>" class="aw-chip <?= $co === $code ? 'on' : '' ?>"><?= tnd_country_flag($code) ?> <?= e(tnd_country_name($code, false)) ?><em><?= number_format((int)$n) ?></em></a>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if (!$rows): ?>
+        <div class="card aw-empty"><?= e($counts['all'] ? t('لا توجد ترسيات في هذه الدولة.') : t('لسه مفيش ترسيات محمّلة. هتظهر خلال ساعات، أو حدّثها دلوقتي لو إنت صاحب الشركة.')) ?></div>
+      <?php else: ?>
+      <div class="aw-grid">
+        <?php foreach ($rows as $r):
+          $fl = tnd_country_flag((string)$r['country']); $url = (string)$r['url'];
+          $aw = $r['awarded_at'] ? fmt_date($r['awarded_at'], 'd/m/Y') : ''; $pub = $r['published_at'] ? fmt_date($r['published_at'], 'd/m/Y') : ''; ?>
+        <article class="aw-card">
+          <div class="aw-top">
+            <?php if ($fl): ?><span class="aw-flag" title="<?= e(tnd_country_name((string)$r['country'], false)) ?>"><?= $fl ?></span><?php endif; ?>
+            <h3 class="aw-ttl" dir="auto"><?= e((string)$r['title']) ?></h3>
+            <?php if ($r['sector']): ?><span class="aw-sec"><?= ui_icon('spark', 'w-3.5 h-3.5') ?><?= e((string)$r['sector']) ?></span><?php endif; ?>
+          </div>
+          <div class="aw-rows">
+            <?php if ($r['client']): ?><div class="aw-r"><span class="k"><?= e(t('العميل')) ?></span><span class="v"><?= e((string)$r['client']) ?></span></div><?php endif; ?>
+            <?php if ($r['winner']): ?><div class="aw-r"><span class="k"><?= e(t('الشركة الفائزة')) ?></span><span class="v aw-win"><?= e((string)$r['winner']) ?></span></div><?php endif; ?>
+            <?php if ($r['value_text']): ?><div class="aw-r"><span class="k"><?= e(t('القيمة')) ?></span><span class="v aw-val"><?= e((string)$r['value_text']) ?></span></div><?php endif; ?>
+          </div>
+          <div class="aw-foot">
+            <span class="aw-date"><?= $aw ? e(t('تاريخ الترسية: %s', $aw)) : ($pub ? e(t('نُشر: %s', $pub)) : '') ?></span>
+            <?php if ($url): ?><a class="aw-src" href="<?= e($url) ?>" target="_blank" rel="noopener"><?= e(t('التفاصيل')) ?><?= ui_icon('link', 'w-3.5 h-3.5') ?></a><?php endif; ?>
+          </div>
+        </article>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
     </div>
-    <script>window.AW = <?= json_encode(['url' => url('tender_awards'), 'csrf' => csrf_token(), 'mgr' => $mgr, 'running' => (bool)$runs, 't' => [
-      'cost' => t('التكلفة القصوى التقريبية: %s دولار (تُحتسب فقط على الترسيات التي تُرجعها الأداة).'), 'bidders' => t('المتقدمون وعروضهم'), 'match' => t('خدماتك المطابقة للمطلوب'), 'noMatch' => t('لا توجد خدمة مطابقة في ملف الشركة. أضف خدماتك وأسعارك في قاعدة المعرفة.'),
-      'contact' => t('بيانات التواصل'), 'getContact' => t('اجلب بيانات التواصل (≈ 0.004 دولار)'), 'noContact' => t('لم نجد بيانات تواصل لهذه الشركة.'), 'toLead' => t('أضفها كعميل + عرض سعر'), 'openLead' => t('افتح العميل'), 'quote' => t('عرض السعر'),
-      'etimad' => t('صفحة المنافسة في اعتماد'), 'scope' => t('المطلوب في المنافسة'), 'booklet' => t('كراسة الشروط تُشترى من اعتماد بحساب مورد؛ المطلوب هنا من اسم المنافسة ونشاطها.'), 'winner' => t('الفائز'), 'phone' => t('الهاتف'), 'site' => t('الموقع'), 'addr' => t('العنوان'), 'maps' => t('خرائط جوجل'), 'emp' => t('%s موظف'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'), 'loading' => t('جارٍ التحميل…'), 'started' => t('بدأ الجلب المدفوع (%s تشغيلة).'),
-      'scanning' => t('جارٍ الفحص…'), 'foundNew' => t('تم العثور على %s ترسية جديدة.'), 'noneYet' => t('لا توجد ترسيات معلنة في المنافسات المفحوصة بعد. القائمة تتراكم مع الوقت كلما رُسيت منافسات مجالك.'), 'apifyConfirm' => t('الجلب التاريخي عبر Apify مدفوع ويُحتسب من رصيدك. متابعة؟')]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
-    <script src="assets/tender-awards.js?v=<?= e(APP_VERSION) ?>"></script>
+
+    <?php if ($mgr): ?>
+    <script>
+    (function () {
+      var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tender_awards'), 'err' => t('حصلت مشكلة.'), 'busy' => t('بنحدّث…'), 'done' => t('تمّ تحديث الترسيات ✓'), 'none' => t('مفيش ترسيات جديدة دلوقتي.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var b = document.querySelector('.js-aw-pull'); if (!b) return;
+      b.addEventListener('click', function () {
+        if (b.dataset.busy) return; b.dataset.busy = '1'; var s = b.querySelector('span'), o = s ? s.textContent : ''; if (s) s.textContent = C.busy; b.disabled = true;
+        var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'pull');
+        fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.ok) { b.disabled = false; delete b.dataset.busy; if (s) s.textContent = o; window.fxToast && fxToast((j && j.error) || C.err, 'error'); return; }
+          var n = (j.res && j.res.new) || 0;
+          window.fxToast && fxToast(n > 0 ? C.done : C.none, 'success');
+          if (n > 0 || (j.res && j.res.updated)) setTimeout(function () { location.reload(); }, 800);
+          else { b.disabled = false; delete b.dataset.busy; if (s) s.textContent = o; }
+        }).catch(function () { b.disabled = false; delete b.dataset.busy; if (s) s.textContent = o; window.fxToast && fxToast(C.err, 'error'); });
+      });
+    })();
+    </script>
+    <?php endif; ?>
     <?php
 });

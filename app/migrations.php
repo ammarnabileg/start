@@ -1675,4 +1675,25 @@ return [
             } catch (Throwable $e) {}
         },
     ],
+    '090_tender_awards' => [
+        "CREATE TABLE IF NOT EXISTS tender_awards (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            src VARCHAR(20) NOT NULL DEFAULT 'gcc',
+            ext_id BIGINT UNSIGNED NOT NULL,
+            country CHAR(2) NOT NULL DEFAULT '',
+            title VARCHAR(600) NOT NULL,
+            client VARCHAR(400) NULL,
+            winner VARCHAR(600) NULL,
+            sector VARCHAR(160) NULL,
+            value_text VARCHAR(300) NULL,
+            awarded_at DATETIME NULL,
+            published_at DATETIME NULL,
+            url VARCHAR(600) NULL,
+            first_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_seen DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY src_ext (src, ext_id),
+            INDEX co (country),
+            INDEX aw (awarded_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];

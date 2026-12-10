@@ -116,7 +116,7 @@ function tnd_regions(int $limit = 20): array
 /** دولة المصدر (ISO-2): اعتماد=السعودية، مجلس المناقصات=البحرين... للفلترة والعرض. */
 function tnd_src_country(string $src): string
 {
-    $m = ['etimad' => 'SA', 'etimad_free' => 'SA', 'tanafos' => 'SA', 'forsah' => 'SA', 'bahrain' => 'BH', 'uae' => 'AE', 'qatar' => 'QA', 'kuwait' => 'KW', 'oman' => 'OM'];
+    $m = ['etimad' => 'SA', 'etimad_free' => 'SA', 'tanafos' => 'SA', 'forsah' => 'SA', 'bahrain' => 'BH', 'uae' => 'AE', 'qatar' => 'QA', 'kuwait' => 'KW', 'oman' => 'OM', 'gcc' => ''];
     return $m[$src] ?? 'SA';
 }
 /** علم الدولة (إيموجي) حسب الكود. */
@@ -137,7 +137,7 @@ function tnd_country_name(string $c, bool $flag = true): string
 /** حفظ دفعة منافسات (بالشكل اللي اعتماد بيرجعه). بيرجع ['new' => n, 'updated' => n, 'skipped' => n] */
 function tnd_ingest(string $src, array $items): array
 {
-    $pdo = db(); $new = 0; $up = 0; $skip = 0; $country = tnd_src_country($src);
+    $pdo = db(); $new = 0; $up = 0; $skip = 0; $srcCountry = tnd_src_country($src);
     $sel = $pdo->prepare('SELECT id FROM tenders WHERE src = ? AND ext_id = ?');
     $ins = $pdo->prepare('INSERT INTO tenders (src, ext_id, country, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, region, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $upd = $pdo->prepare('UPDATE tenders SET country = ?, ref = ?, id_str = ?, name = ?, agency = ?, branch = ?, type = ?, activity = ?, booklet = ?, published_at = COALESCE(?, published_at), inquiry_at = COALESCE(?, inquiry_at), deadline = COALESCE(?, deadline), region = COALESCE(?, region), url = COALESCE(?, url), last_seen = NOW() WHERE id = ?');
@@ -145,6 +145,8 @@ function tnd_ingest(string $src, array $items): array
         if (!is_array($x)) { $skip++; continue; }
         $ext = (int)($x['tenderId'] ?? 0); $name = trim((string)($x['tenderName'] ?? ''));
         if ($ext <= 0 || $name === '') { $skip++; continue; }
+        // دولة لكل عنصر لو المصدر متعدّد الدول (زي gcc)، وإلا دولة المصدر الثابتة
+        $country = strtoupper(trim((string)($x['country'] ?? ''))) ?: $srcCountry;
         $agency = trim((string)($x['agencyName'] ?? '')); $branch = trim((string)($x['branchName'] ?? ''));
         // منطقة: حقل اعتماد الصريح لو موجود، وإلا من الفرع ثم الجهة (للسعودية فقط؛ باقي الدول NULL)
         $region = $country === 'SA' ? tnd_region([$x['regionName'] ?? '', $x['administrativeAreaName'] ?? '', $x['tenderAreaName'] ?? '', $x['branchRegionName'] ?? '', $branch, $agency]) : null;
@@ -926,6 +928,213 @@ function tnd_kuwait_tick(): string { return (string)tnd_ta_run('kuwait', true); 
 function tnd_oman_pull_now(): array { return (array)tnd_ta_run('oman', false); }
 function tnd_oman_tick(): string { return (string)tnd_ta_run('oman', true); }
 
+/* ---------- GCC Tender News: مجمّع عربي لكل الخليج — فرص + ترسيات عقود (صفحات عامة مجانية) ---------- */
+function tnd_gcc_on(): bool { return (string)(getenv('TND_GCC_OFF') ?: '') !== '1'; }
+
+/** كود الدولة من الاسم العربي اللي بيستخدمه الموقع. */
+function tnd_gcc_country(string $ar): string
+{
+    $ar = trim($ar);
+    $m = ['الإمارات' => 'AE', 'الامارات' => 'AE', 'السعودية' => 'SA', 'قطر' => 'QA', 'الكويت' => 'KW', 'عُمان' => 'OM', 'عمان' => 'OM', 'البحرين' => 'BH'];
+    foreach ($m as $k => $v) if (mb_strpos($ar, $k) !== false) return $v;
+    return '';
+}
+
+/** يحوّل تاريخ عربي زي «15 ديسمبر 2026» لصيغة Y-m-d، أو '' لو مش مفهوم. */
+function tnd_gcc_ar_date(string $s): string
+{
+    $M = ['يناير' => 1, 'فبراير' => 2, 'مارس' => 3, 'أبريل' => 4, 'ابريل' => 4, 'مايو' => 5, 'يونيو' => 6, 'يوليو' => 7, 'أغسطس' => 8, 'اغسطس' => 8, 'سبتمبر' => 9, 'أكتوبر' => 10, 'اكتوبر' => 10, 'نوفمبر' => 11, 'ديسمبر' => 12];
+    if (!preg_match('/(\d{1,2})\s+([^\s0-9]+)\s+(\d{4})/u', $s, $m)) return '';
+    $mo = $M[$m[2]] ?? 0; if (!$mo) return '';
+    return sprintf('%04d-%02d-%02d 00:00:00', (int)$m[3], $mo, (int)$m[1]);
+}
+
+/** يطلب صفحة من gcctendernews. الموقع بيعمل 429 للطلبات السريعة، فبنهدّي بين الطلبات. */
+function tnd_gcc_req(string $path, int $page = 1): string
+{
+    $url = 'https://gcctendernews.com/ar/' . trim($path, '/') . '/' . ($page > 1 ? '?page=' . $page : '');
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+            'Accept: text/html,application/xhtml+xml', 'Accept-Language: ar,en;q=0.9']]);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return ($code === 200 && is_string($raw)) ? $raw : '';
+}
+
+/** يحلّل صفحة الفرص لعناصر بشكل tnd_ingest (متعددة الدول عبر مفتاح country). */
+function tnd_gcc_parse_opps(string $html): array
+{
+    if (trim($html) === '') return [];
+    if (!preg_match_all('#<a class="opp" href="(https://gcctendernews\.com/ar/opportunities/[a-z0-9\-]+/)"[^>]*data-group="([^"]*)"[^>]*>(.*?)</a>#is', $html, $cards, PREG_SET_ORDER)) return [];
+    $rows = [];
+    foreach ($cards as $c) {
+        $url = $c[1]; $body = $c[3];
+        if (!preg_match('#/([a-z0-9\-]+)/$#', $url, $sm)) continue;
+        $title = preg_match('#<strong>(.*?)</strong>#is', $body, $t) ? trim(preg_replace('/\s+/u', ' ', strip_tags($t[1]))) : '';
+        if ($title === '') continue;
+        $client = preg_match('#class="client">(.*?)</span>#is', $body, $cl) ? trim(strip_tags($cl[1])) : '';
+        $coAr = preg_match('#cell market"><b>(.*?)</b>#is', $body, $co) ? trim(strip_tags($co[1])) : '';
+        $sector = preg_match('#cell market"><b>.*?</b><span>(.*?)</span>#is', $body, $se) ? trim(strip_tags($se[1])) : '';
+        $pill = preg_match('#class="pill [^"]*">(.*?)</span>#is', $body, $p) ? trim(strip_tags($p[1])) : '';
+        $dlTxt = preg_match('#cell deadline".*?<b>(.*?)</b>#is', $body, $d) ? trim(strip_tags($d[1])) : '';
+        $country = tnd_gcc_country($coAr); if ($country === '') continue;
+        $rows[] = ['tenderId' => (int)sprintf('%u', crc32($sm[1])), 'tenderName' => $title, 'country' => $country,
+            'referenceNumber' => '', 'tenderIdString' => '', 'tenderTypeName' => $pill, 'tenderActivityName' => $sector,
+            'agencyName' => $client, 'branchName' => '', 'regionName' => '', 'submitionDate' => '', 'lastEnqueriesDate' => '',
+            'lastOfferPresentationDate' => tnd_gcc_ar_date($dlTxt), 'url' => $url];
+    }
+    return $rows;
+}
+
+/** يسحب صفحات الفرص من gcc مع تهدئة، إزالة تكرار بالـ ext. */
+function tnd_gcc_pull_rows(int $maxPages = 4): array
+{
+    $rows = []; $seen = [];
+    for ($pg = 1; $pg <= $maxPages; $pg++) {
+        $batch = tnd_gcc_parse_opps(tnd_gcc_req('opportunities', $pg));
+        if (!$batch) break;
+        $fresh = 0;
+        foreach ($batch as $m) { $e = (int)$m['tenderId']; if ($e <= 0 || isset($seen[$e])) continue; $seen[$e] = 1; $rows[] = $m; $fresh++; }
+        if (count($batch) < 10 || $fresh === 0) break;
+        sleep(3); // ضد 429
+    }
+    return $rows;
+}
+
+function tnd_gcc_pull_now(): array
+{
+    $rows = tnd_gcc_pull_rows(4);
+    $res = tnd_ingest('gcc', $rows);
+    if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+    save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc'] + $res + ['note' => '']));
+    return $res;
+}
+
+function tnd_gcc_tick(): string
+{
+    if (!tnd_gcc_on()) return '';
+    $today = gmdate('Y-m-d');
+    if ((string)setting('tenders_gcc_day', '') === $today) return '';
+    $first = (string)setting('tenders_gcc_full_done', '') === '';
+    $rows = tnd_gcc_pull_rows($first ? 8 : 3);
+    if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return 'gcc:empty'; }
+    $res = tnd_ingest('gcc', $rows);
+    save_setting('tenders_gcc_day', $today);
+    if ($first) save_setting('tenders_gcc_full_done', gmdate('c'));
+    if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+    save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc' . ($first ? ' (full)' : '')] + $res + ['note' => '']));
+    return 'gcc+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
+}
+
+/* ---------- ترسيات العقود (gcc contract-awards) — جدول مستقل tender_awards ---------- */
+
+/** يحلّل صفحة ترسيات العقود لمصفوفة ترسيات. */
+function tnd_gcc_awards_parse(string $html): array
+{
+    if (trim($html) === '') return [];
+    if (!preg_match_all('#<article class="award-row"[^>]*>(.*?)</article>#is', $html, $arts)) return [];
+    $rows = [];
+    foreach ($arts[1] as $body) {
+        if (!preg_match('#award-project"[^>]*>\s*<a href="(https://gcctendernews\.com/ar/article/[a-z0-9\-]+/[^"]*)"[^>]*>(.*?)</a>#is', $body, $pm)) continue;
+        $url = html_entity_decode($pm[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $title = trim(preg_replace('/\s+/u', ' ', strip_tags($pm[2])));
+        if ($title === '') continue;
+        if (!preg_match('#/article/([a-z0-9\-]+)/#', $url, $sm)) continue;
+        $pub = preg_match('#award-published">(.*?)</span>#is', $body, $pb) ? trim(strip_tags($pb[1])) : '';
+        // الخلايا بالترتيب: العميل، الشركة الفائزة، الدولة/القطاع، القيمة، تاريخ الترسية
+        preg_match_all('#<div role="cell">\s*(?:<span class="award-mobile-label">.*?</span>)?\s*<span>(.*?)</span>\s*</div>#is', $body, $cells);
+        $cv = array_map(function ($x) { return trim(preg_replace('/\s+/u', ' ', strip_tags($x))); }, $cells[1] ?? []);
+        $client = $cv[0] ?? ''; $winner = $cv[1] ?? ''; $coSec = $cv[2] ?? ''; $value = $cv[3] ?? ''; $awDate = $cv[4] ?? '';
+        $country = tnd_gcc_country($coSec);
+        $sector = ''; if (mb_strpos($coSec, '·') !== false) { $parts = array_map('trim', explode('·', $coSec)); $sector = $parts[1] ?? ''; }
+        $rows[] = ['ext' => (int)sprintf('%u', crc32($sm[1])), 'country' => $country, 'title' => $title, 'client' => $client,
+            'winner' => $winner, 'sector' => $sector, 'value' => $value, 'awarded' => tnd_gcc_ar_date($awDate), 'published' => tnd_gcc_ar_date($pub), 'url' => $url];
+    }
+    return $rows;
+}
+
+/** حفظ دفعة ترسيات في tender_awards (upsert بالـ src+ext). */
+function tnd_awards_ingest(array $items, string $src = 'gcc'): array
+{
+    $pdo = db(); $new = 0; $up = 0; $skip = 0;
+    $sel = $pdo->prepare('SELECT id FROM tender_awards WHERE src = ? AND ext_id = ?');
+    $ins = $pdo->prepare('INSERT INTO tender_awards (src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $upd = $pdo->prepare('UPDATE tender_awards SET country = ?, title = ?, client = ?, winner = ?, sector = ?, value_text = ?, awarded_at = COALESCE(?, awarded_at), published_at = COALESCE(?, published_at), url = ?, last_seen = NOW() WHERE id = ?');
+    foreach ($items as $x) {
+        $ext = (int)($x['ext'] ?? 0); $title = trim((string)($x['title'] ?? ''));
+        if ($ext <= 0 || $title === '') { $skip++; continue; }
+        $v = [mb_substr((string)($x['country'] ?? ''), 0, 2), mb_substr($title, 0, 600), mb_substr((string)($x['client'] ?? ''), 0, 400) ?: null,
+            mb_substr((string)($x['winner'] ?? ''), 0, 600) ?: null, mb_substr((string)($x['sector'] ?? ''), 0, 160) ?: null,
+            mb_substr((string)($x['value'] ?? ''), 0, 300) ?: null, ($x['awarded'] ?? '') ?: null, ($x['published'] ?? '') ?: null,
+            mb_substr((string)($x['url'] ?? ''), 0, 600) ?: null];
+        $sel->execute([$src, $ext]); $id = $sel->fetchColumn();
+        if ($id) { $upd->execute(array_merge($v, [(int)$id])); $up++; } else { $ins->execute(array_merge([$src, $ext], $v)); $new++; }
+    }
+    return ['new' => $new, 'updated' => $up, 'skipped' => $skip];
+}
+
+/** يسحب صفحات الترسيات مع تهدئة. */
+function tnd_gcc_awards_pull_rows(int $maxPages = 4): array
+{
+    $rows = []; $seen = [];
+    for ($pg = 1; $pg <= $maxPages; $pg++) {
+        $batch = tnd_gcc_awards_parse(tnd_gcc_req('contract-awards', $pg));
+        if (!$batch) break;
+        $fresh = 0;
+        foreach ($batch as $m) { $e = (int)$m['ext']; if ($e <= 0 || isset($seen[$e])) continue; $seen[$e] = 1; $rows[] = $m; $fresh++; }
+        if (count($batch) < 10 || $fresh === 0) break;
+        sleep(3);
+    }
+    return $rows;
+}
+
+/** سحب فوري للترسيات (زر صاحب الشركة). */
+function tnd_awards_pull_now(): array
+{
+    $rows = tnd_gcc_awards_pull_rows(4);
+    $res = tnd_awards_ingest($rows, 'gcc');
+    save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc'] + $res));
+    return $res;
+}
+
+/** تشغيل يومي للترسيات (كرون). */
+function tnd_awards_tick(): string
+{
+    if (!tnd_gcc_on()) return '';
+    $today = gmdate('Y-m-d');
+    if ((string)setting('awards_gcc_day', '') === $today) return '';
+    $first = (string)setting('awards_gcc_full_done', '') === '';
+    $rows = tnd_gcc_awards_pull_rows($first ? 8 : 3);
+    if (!$rows) return 'awards:empty';
+    $res = tnd_awards_ingest($rows, 'gcc');
+    save_setting('awards_gcc_day', $today);
+    if ($first) save_setting('awards_gcc_full_done', gmdate('c'));
+    save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc' . ($first ? ' (full)' : '')] + $res));
+    return 'awards+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
+}
+
+/** قائمة الترسيات للعرض، اختياريًا مُرشّحة بالدولة. */
+function tnd_awards_list(string $country = '', int $limit = 400): array
+{
+    $sql = 'SELECT * FROM tender_awards';
+    $args = [];
+    if ($country !== '') { $sql .= ' WHERE country = ?'; $args[] = strtoupper($country); }
+    $sql .= ' ORDER BY awarded_at IS NULL, awarded_at DESC, id DESC LIMIT ' . max(1, (int)$limit);
+    $st = db()->prepare($sql); $st->execute($args);
+    return $st->fetchAll();
+}
+
+/** عدد الترسيات (كلي أو لكل دولة). */
+function tnd_awards_counts(): array
+{
+    try {
+        $all = (int)db()->query('SELECT COUNT(*) FROM tender_awards')->fetchColumn();
+        $by = db()->query("SELECT country, COUNT(*) n FROM tender_awards WHERE country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
+        return ['all' => $all, 'by' => array_column($by, 'n', 'country')];
+    } catch (Throwable $e) { return ['all' => 0, 'by' => []]; }
+}
+
 /* ========== محرّك المصادر الموحّد ==========
  * كل مصدر = مفتاح + دولة + اسم + دالة سحب فوري + دالة تشغيل يومي. طريقة سحب واحدة لكل المصادر. */
 function tnd_sources(): array
@@ -939,6 +1148,7 @@ function tnd_sources(): array
         'qatar'   => ['country' => 'QA', 'name' => t('قطر (Tenders Arabia)'),         'free' => true,  'pull' => 'tnd_qatar_pull_now',  'tick' => 'tnd_qatar_tick',  'on' => tnd_ta_on()],
         'kuwait'  => ['country' => 'KW', 'name' => t('الكويت (Tenders Arabia)'),      'free' => true,  'pull' => 'tnd_kuwait_pull_now', 'tick' => 'tnd_kuwait_tick', 'on' => tnd_ta_on()],
         'oman'    => ['country' => 'OM', 'name' => t('عُمان (Tenders Arabia)'),       'free' => true,  'pull' => 'tnd_oman_pull_now',   'tick' => 'tnd_oman_tick',   'on' => tnd_ta_on()],
+        'gcc'     => ['country' => '',   'name' => t('كل الخليج (GCC Tender News)'),  'free' => true,  'pull' => 'tnd_gcc_pull_now',    'tick' => 'tnd_gcc_tick',    'on' => tnd_gcc_on(), 'multi' => true],
     ];
 }
 /** المصادر الشغّالة فقط. */
@@ -962,5 +1172,7 @@ function tnd_sources_tick(): array
         $fn = $src['tick']; if (!function_exists($fn)) continue;
         try { $r = (string)$fn(); if ($r !== '') $out[] = $key . ': ' . $r; } catch (Throwable $e) { $out[] = $key . ': error'; }
     }
+    // ترسيات العقود (جدول مستقل) تتحدّث يوميًا كمان
+    if (function_exists('tnd_awards_tick')) { try { $r = tnd_awards_tick(); if ($r !== '') $out[] = $r; } catch (Throwable $e) { $out[] = 'awards: error'; } }
     return $out;
 }

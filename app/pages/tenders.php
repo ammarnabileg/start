@@ -257,7 +257,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       <a href="<?= e(url('knowledge')) ?>" class="kwp-kb"><?= e(t('الكلمات التلقائية مأخوذة من معرفة الشركة')) ?> ←</a>
     </div>
     <style>
-      .kwp{position:fixed;inset:0;margin:auto;width:min(460px,94vw);height:max-content;max-height:80vh;overflow-y:auto;border-radius:16px;border:1px solid #e2e8f0;background:#fff;padding:.75rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4);font-size:.8rem}
+      .kwp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(460px,94vw);max-height:85vh;overflow-y:auto;border-radius:16px;border:1px solid #e2e8f0;background:#fff;padding:.75rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4);font-size:.8rem}
       .kwp::backdrop{background:rgb(15 23 42/.45)}
       .kwp-h{display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem}.kwp-h b{font-size:.92rem;color:#0f172a}
       .kwp-n{font-size:.68rem;font-weight:700;background:#eff6ff;color:#1d4ed8;border-radius:99px;padding:0 .45rem}
@@ -312,19 +312,28 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       <div class="tnd-srcp-b">
         <?php // تجميع المصادر الشغّالة حسب الدولة — زرار واحد لكل دولة يسحب من كل مصادرها
           $shortName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات'), 'uae' => t('الإمارات'), 'qatar' => t('قطر'), 'kuwait' => t('الكويت'), 'oman' => t('عُمان')];
-          $byCo = [];
-          foreach (tnd_sources_on() as $key => $src) { $c = strtoupper((string)$src['country']); $byCo[$c][] = $shortName[$key] ?? $src['name']; }
+          $byCo = []; $multi = [];
+          foreach (tnd_sources_on() as $key => $src) {
+            if (!empty($src['multi'])) { $multi[$key] = $src; continue; } // مصادر متعددة الدول: زرار مستقل
+            $c = strtoupper((string)$src['country']); $byCo[$c][] = $shortName[$key] ?? $src['name'];
+          }
           foreach ($byCo as $code => $names): ?>
         <button type="button" class="tnd-src js-tnd-src" data-co="<?= e($code) ?>">
-          <span class="tnd-src-co"><?= e($code) ?></span>
+          <span class="tnd-src-co"><?php $fl = tnd_country_flag($code); echo $fl !== '' ? $fl : e($code); ?></span>
           <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e(tnd_country_name($code)) ?></b><small class="block text-xs text-ink-500"><?= e(implode(' · ', $names)) ?></small></span>
+          <?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?>
+        </button>
+        <?php endforeach; foreach ($multi as $key => $src): ?>
+        <button type="button" class="tnd-src js-tnd-src" data-src="<?= e($key) ?>">
+          <span class="tnd-src-co">🌐</span>
+          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e($src['name']) ?></b><small class="block text-xs text-ink-500"><?= e(t('كل دول الخليج')) ?></small></span>
           <?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?>
         </button>
         <?php endforeach; ?>
       </div>
     </div>
     <style>
-      .tnd-srcp{position:fixed;inset:0;margin:auto;width:min(420px,94vw);max-height:80vh;overflow:auto;border:1px solid #e2e8f0;border-radius:18px;background:#fff;padding:1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
+      .tnd-srcp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(420px,94vw);max-height:85vh;overflow:auto;border:1px solid #e2e8f0;border-radius:18px;background:#fff;padding:1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
       .tnd-srcp::backdrop{background:rgb(15 23 42/.45)}
       .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.85rem}
       .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#eff6ff;color:#1d4ed8;flex:none}
