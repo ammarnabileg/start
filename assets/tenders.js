@@ -1,6 +1,17 @@
 /* المنافسات والمناقصات: قايمة بكروت أرقام، بوب أب التفاصيل، وحفظ/تقديم/صفقة/إخفاء لصف أو لكذا صف */
 (function () {
   var C = window.TND, root = document.getElementById('tnd'); if (!C || !root) return; var L = C.L;
+  // سويتش العرض: نشطة / مرساة — بيبدّل data-view على الجذر ويظهر/يخفي اللوحات (في ملف خارجي عشان يشتغل مع SPA)
+  (function () {
+    var btns = root.querySelectorAll('[data-view-btn]'); if (!btns.length) return;
+    function show(v) {
+      root.setAttribute('data-view', v);
+      btns.forEach(function (b) { b.classList.toggle('on', b.dataset.viewBtn === v); });
+      root.querySelectorAll('[data-view-pane]').forEach(function (p) { p.hidden = p.dataset.viewPane !== v; });
+      root.querySelectorAll('[data-side]').forEach(function (p) { p.hidden = p.dataset.side !== v; });
+    }
+    btns.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.viewBtn); }); });
+  })();
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
   function jd(r) { try { return JSON.parse(r.dataset.j); } catch (e) { return {}; } }
@@ -61,7 +72,7 @@
   function setMark(r, m) {
     var hid = m === 'hidden'; r.dataset.mark = m || '';
     if (hid) { r.dataset.match = '0'; r.dataset.soon = '0'; r.dataset.act = '0'; }
-    r.querySelectorAll('.mk-act[data-a]').forEach(function (b) { b.classList.toggle('on', b.dataset.a === m); });
+    r.querySelectorAll('.t-act[data-a]').forEach(function (b) { b.classList.toggle('on', b.dataset.a === m); });
     var p = r.querySelector('[data-mark-pill]'); if (p) { p.textContent = C.marks[m] || ''; p.classList.toggle('hidden', !(m === 'fav' || m === 'applied')); }
     recount(); mk.apply();
   }
@@ -74,7 +85,7 @@
       return j;
     }).catch(function () { toast(L.err, 'error'); });
   }
-  root.addEventListener('click', function (e) { var b = e.target.closest('.mk-act[data-a]'); if (!b) return; b.disabled = true; act(b.closest('[data-mk-row]'), b.dataset.a).then(function () { b.disabled = false; }); });
+  root.addEventListener('click', function (e) { var b = e.target.closest('.t-act[data-a]'); if (!b) return; b.disabled = true; act(b.closest('[data-mk-row]'), b.dataset.a).then(function () { b.disabled = false; }); });
   root.querySelectorAll('[data-bulk]').forEach(function (b) { b.addEventListener('click', function () {
     var s = mk.selected(), a = b.dataset.bulk; if (!s.length) return;
     Promise.all(s.map(function (r) { return r.dataset.mark === a ? null : act(r, a); })).then(function () { toast(L.done.replace('%s', s.length)); mk.clear(); }); }); });

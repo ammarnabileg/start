@@ -30,6 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
+// اندمجت صفحة الترسيات داخل «المنافسات» (تبويب «المرساة»). أي فتح مباشر يحوّل هناك، والـ POST فوق بيفضل شغّال للـ AJAX.
+redirect(url('tenders', ['view' => 'awarded'] + (($qq = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100)) !== '' ? ['aq' => $qq] : [])));
+return;
 $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
 $rows = taw_list($q);
 render(t('المنافسات المرساة'), 'tender_awards', function () use ($rows, $q, $mgr, $wid) {

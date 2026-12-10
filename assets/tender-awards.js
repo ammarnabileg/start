@@ -31,7 +31,7 @@
     return rows.length ? '<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">' + rows.map(function (r) { return '<dt class="text-ink-500">' + esc(r[0]) + '</dt><dd class="min-w-0 truncate">' + r[1] + '</dd>'; }).join('') + '</dl>' : '<p class="text-sm text-ink-500">' + esc(T.noContact) + '</p>';
   }
   function render(box, row, j) {
-    var name = $('.aw-open .font-medium', row).textContent, link = row.dataset.url || '';
+    var nameEl = $('.aw-open .t-name', row) || $('.aw-open .font-medium', row); var name = nameEl ? nameEl.textContent : '', link = row.dataset.url || '';
     var bid = (j.bidders || []).slice().sort(function (a, b) { return (a.v || 0) - (b.v || 0); });
     box.innerHTML = '<div class="grid lg:grid-cols-3 gap-4 pt-1">'
       + '<section class="rounded-2xl border border-ink-200 p-3"><h4 class="text-xs font-bold text-ink-500 mb-2">' + esc(T.scope) + '</h4><p class="text-sm text-ink-900">' + esc(name) + '</p><p class="text-[11px] text-ink-400 mt-2">' + esc(T.booklet) + '</p>'
