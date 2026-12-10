@@ -119,11 +119,19 @@ function tnd_src_country(string $src): string
     $m = ['etimad' => 'SA', 'etimad_free' => 'SA', 'tanafos' => 'SA', 'forsah' => 'SA', 'bahrain' => 'BH', 'uae' => 'AE', 'qatar' => 'QA', 'kuwait' => 'KW', 'oman' => 'OM'];
     return $m[$src] ?? 'SA';
 }
-/** أسماء الدول للعرض (عربي). */
-function tnd_country_name(string $c): string
+/** علم الدولة (إيموجي) حسب الكود. */
+function tnd_country_flag(string $c): string
+{
+    $m = ['SA' => '🇸🇦', 'BH' => '🇧🇭', 'AE' => '🇦🇪', 'QA' => '🇶🇦', 'KW' => '🇰🇼', 'OM' => '🇴🇲'];
+    return $m[strtoupper($c)] ?? '';
+}
+/** أسماء الدول للعرض (عربي) مع العلم. */
+function tnd_country_name(string $c, bool $flag = true): string
 {
     $m = ['SA' => t('السعودية'), 'BH' => t('البحرين'), 'AE' => t('الإمارات'), 'QA' => t('قطر'), 'KW' => t('الكويت'), 'OM' => t('عُمان')];
-    return $m[$c] ?? $c;
+    $name = $m[$c] ?? $c;
+    $fl = $flag ? tnd_country_flag($c) : '';
+    return $fl !== '' ? $fl . ' ' . $name : $name;
 }
 
 /** حفظ دفعة منافسات (بالشكل اللي اعتماد بيرجعه). بيرجع ['new' => n, 'updated' => n, 'skipped' => n] */
@@ -924,8 +932,8 @@ function tnd_sources(): array
 {
     return [
         'etimad'  => ['country' => 'SA', 'name' => t('اعتماد (السعودية)'),           'free' => true,  'pull' => 'tnd_etimad_pull_now',  'tick' => 'tnd_etimad_tick',  'on' => function_exists('tnd_etimad_on') ? tnd_etimad_on() : true],
-        'tanafos' => ['country' => 'SA', 'name' => t('تنافُس — القطاع غير الربحي (السعودية)'), 'free' => true, 'pull' => 'tnd_tanafos_pull_now', 'tick' => 'tnd_tanafos_tick', 'on' => tnd_tanafos_on()],
-        'forsah'  => ['country' => 'SA', 'name' => t('فُرصة — فرص تجارية (السعودية)'),       'free' => true, 'pull' => 'tnd_forsah_pull_now',  'tick' => 'tnd_forsah_tick',  'on' => tnd_forsah_on()],
+        'tanafos' => ['country' => 'SA', 'name' => t('تنافُس · القطاع غير الربحي (السعودية)'), 'free' => true, 'pull' => 'tnd_tanafos_pull_now', 'tick' => 'tnd_tanafos_tick', 'on' => tnd_tanafos_on()],
+        'forsah'  => ['country' => 'SA', 'name' => t('فُرصة · فرص تجارية (السعودية)'),       'free' => true, 'pull' => 'tnd_forsah_pull_now',  'tick' => 'tnd_forsah_tick',  'on' => tnd_forsah_on()],
         'bahrain' => ['country' => 'BH', 'name' => t('مجلس المناقصات (البحرين)'),     'free' => true,  'pull' => 'tnd_bahrain_pull_now', 'tick' => 'tnd_bahrain_tick', 'on' => tnd_bahrain_on()],
         'uae'     => ['country' => 'AE', 'name' => t('الإمارات (Tenders Arabia)'),    'free' => true,  'pull' => 'tnd_uae_pull_now',    'tick' => 'tnd_uae_tick',    'on' => tnd_ta_on()],
         'qatar'   => ['country' => 'QA', 'name' => t('قطر (Tenders Arabia)'),         'free' => true,  'pull' => 'tnd_qatar_pull_now',  'tick' => 'tnd_qatar_tick',  'on' => tnd_ta_on()],

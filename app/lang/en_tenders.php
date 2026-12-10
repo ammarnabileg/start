@@ -2,6 +2,8 @@
 /** English strings for the Tenders page (app/pages/tenders.php + assets/tenders.js). */
 return [
     'المنافسات' => 'Tenders',
+    'تنافُس · القطاع غير الربحي (السعودية)' => 'Tanafos · Non-profit sector (Saudi Arabia)',
+    'فُرصة · فرص تجارية (السعودية)' => 'Forsah · Commercial opportunities (Saudi Arabia)',
     'السعودية' => 'Saudi Arabia',
     'البحرين' => 'Bahrain',
     'الإمارات' => 'UAE',
@@ -24,7 +26,7 @@ return [
     'اتعمل على %s' => 'Applied to %s',
     'اتعملت صفقة في العملاء ✓' => 'Deal created in Customers ✓',
     'احفظ' => 'Save',
-    'اختر المصدر — السحب مباشر ومجاني بنفس الطريقة لكل الدول.' => 'Choose a source — pulling is direct and free, the same way for every country.',
+    'اختر المصدر، السحب مباشر ومجاني بنفس الطريقة لكل الدول.' => 'Choose a source. Pulling is direct and free, the same way for every country.',
     'اخفي اللي فاضل على آخر موعد فيها أقل من (يوم)' => 'Hide tenders with fewer days left than (days)',
     'اربط مزود ذكاء اصطناعي من التكاملات، وكمّل معرفة الشركة.' => 'Connect an AI provider in Integrations and complete your company knowledge.',
     'استبعاد وأيام' => 'Exclusions & days',
@@ -47,7 +49,7 @@ return [
     'المحفوظة' => 'Saved',
     'المصدر' => 'Source',
     'المصدر غير متاح.' => 'This source is not available.',
-    'المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم — مجانًا، من غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.' => 'Tenders are pulled automatically every day from the Etimad platform — free, with no integration. No data is loaded yet; it will appear within hours, or pull it now.',
+    'المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم، مجانًا ومن غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.' => 'Tenders are pulled automatically every day from the Etimad platform, free and with no integration. No data is loaded yet; it will appear within hours, or pull it now.',
     'المنافسة دي مش موجودة.' => 'This tender no longer exists.',
     'المنطقة' => 'Region',
     'الموعد' => 'Deadline',

@@ -257,7 +257,8 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       <a href="<?= e(url('knowledge')) ?>" class="kwp-kb"><?= e(t('الكلمات التلقائية مأخوذة من معرفة الشركة')) ?> ←</a>
     </div>
     <style>
-      .kwp{position:fixed;inset:auto;margin:0;width:min(460px,94vw);max-height:72vh;overflow-y:auto;border-radius:16px;border:1px solid #e2e8f0;background:#fff;padding:.75rem;box-shadow:0 24px 50px -16px rgb(15 23 42/.35);font-size:.8rem}
+      .kwp{position:fixed;inset:0;margin:auto;width:min(460px,94vw);height:max-content;max-height:80vh;overflow-y:auto;border-radius:16px;border:1px solid #e2e8f0;background:#fff;padding:.75rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4);font-size:.8rem}
+      .kwp::backdrop{background:rgb(15 23 42/.45)}
       .kwp-h{display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem}.kwp-h b{font-size:.92rem;color:#0f172a}
       .kwp-n{font-size:.68rem;font-weight:700;background:#eff6ff;color:#1d4ed8;border-radius:99px;padding:0 .45rem}
       .kwp-ai{margin-inline-start:auto;display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:600;padding:.2rem .5rem;border-radius:99px;background:#f5f3ff;color:#6d28d9}
@@ -290,8 +291,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       var pop = document.getElementById('tnd-cfg'), trig = [].filter.call(document.querySelectorAll('button[popovertarget="tnd-cfg"]:not(.kwp-x)'), function (x) { return x.offsetParent; })[0];
       document.addEventListener('click', function (e) { var t = e.target.closest('button[popovertarget="tnd-cfg"]:not(.kwp-x)'); if (t) trig = t; }, true);
       function keepOpen() { try { var on = document.querySelector('[data-kt].on'); sessionStorage.setItem('kwOpen', JSON.stringify({ t: on ? on.dataset.kt : '', y: window.scrollY })); } catch (e) {} }
-      function place() { if (!pop || !trig) return; var r = trig.getBoundingClientRect(), w = pop.offsetWidth, rtl = document.documentElement.dir === 'rtl';
-        var x = rtl ? r.left : r.right - w; x = Math.max(12, Math.min(x, innerWidth - w - 12)); pop.style.top = (r.bottom + 8) + 'px'; pop.style.left = x + 'px'; pop.style.maxHeight = (innerHeight - r.bottom - 24) + 'px'; }
+      function place() { if (!pop) return; pop.style.top = pop.style.left = pop.style.maxHeight = ''; } // متمركزة نص الشاشة عبر CSS زي باقي البوب أب
       if (pop) { pop.addEventListener('toggle', function (e) { if (e.newState === 'open') place(); }); addEventListener('resize', function () { if (pop.matches(':popover-open')) place(); }); addEventListener('scroll', function () { if (pop.matches(':popover-open')) place(); }, { passive: true }); }
       try { var ko = JSON.parse(sessionStorage.getItem('kwOpen') || 'null'); if (ko && pop) { sessionStorage.removeItem('kwOpen'); window.scrollTo(0, ko.y || 0); pop.showPopover(); if (ko.t) { var tb = document.querySelector('[data-kt="' + ko.t + '"]'); if (tb) tb.click(); } } } catch (e) {}
       // الإضافة والحذف كمان يرجعوا اللوحة مفتوحة
@@ -307,7 +307,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
     <?php if (is_ws_owner()): ?>
     <div id="tnd-src-dlg" popover class="tnd-srcp">
       <div class="tnd-srcp-h"><span class="tnd-srcp-ic"><?= ui_icon('globe', 'w-5 h-5') ?></span>
-        <div class="min-w-0"><b><?= e(t('اسحب من أي دولة')) ?></b><small><?= e(t('اختر المصدر — السحب مباشر ومجاني بنفس الطريقة لكل الدول.')) ?></small></div>
+        <div class="min-w-0"><b><?= e(t('اسحب من أي دولة')) ?></b><small><?= e(t('اختر المصدر، السحب مباشر ومجاني بنفس الطريقة لكل الدول.')) ?></small></div>
         <button type="button" class="tnd-srcp-x" popovertarget="tnd-src-dlg" popovertargetaction="hide" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
       <div class="tnd-srcp-b">
         <?php // تجميع المصادر الشغّالة حسب الدولة — زرار واحد لكل دولة يسحب من كل مصادرها
@@ -345,7 +345,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       <!-- التنبيهات -->
       <div class="tnd-notes">
         <?php if (!$h['active']): ?>
-          <div class="tnd-note"><?= ui_icon('refresh', 'w-5 h-5') ?><span class="flex-1"><?= e(t('المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم — مجانًا، من غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.')) ?></span>
+          <div class="tnd-note"><?= ui_icon('refresh', 'w-5 h-5') ?><span class="flex-1"><?= e(t('المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم، مجانًا ومن غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.')) ?></span>
             <?php if (is_ws_owner()): ?><button type="button" popovertarget="tnd-src-dlg" class="btn-primary !py-1.5 !text-xs js-tnd-pull"><span><?= e(t('اسحب الآن')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يسحبها.')) ?></span><?php endif; ?></div>
         <?php endif; ?>
         <?php if (!$cfg['words']): ?>
@@ -437,10 +437,10 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                 <label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>"></label>
                 <div class="t-card-top">
                   <span class="t-dl <?= $d === null ? 'is-none' : (!$act ? 'is-ended' : ($d < 3 ? 'is-red' : ($d < 7 ? 'is-amber' : 'is-green'))) ?>">
-                    <b><?= $d === null ? '—' : (!$act ? e(t('انتهت')) : ($d === 0 ? e(t('النهارده')) : e(t('%s يوم', $d)))) ?></b>
+                    <b><?= $d === null ? '·' : (!$act ? e(t('انتهت')) : ($d === 0 ? e(t('النهارده')) : e(t('%s يوم', $d)))) ?></b>
                     <?php if ($dlTxt): ?><small dir="ltr"><?= e($dlTxt) ?></small><?php endif; ?>
                   </span>
-                  <span class="t-co" title="<?= e(tnd_country_name($co)) ?>"><?= e($co) ?></span>
+                  <span class="t-co" title="<?= e(tnd_country_name($co, false)) ?>"><?php $fl = tnd_country_flag($co); echo ($fl !== '' ? $fl . ' ' : '') . e($co); ?></span>
                 </div>
                 <h3 class="t-name" dir="auto">
                   <?php if ($isNew): ?><span class="t-tag t-tag-new"><?= e(t('جديدة')) ?></span><?php endif; ?>
