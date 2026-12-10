@@ -33,7 +33,7 @@
     }
     return true;
   }
-  var mk = MKList(root, { onOpen: open, extra: facetOk });
+  var mk = MKList(root, { onOpen: open, extra: facetOk, pageSize: 24 });
   var clearBtn = root.querySelector('[data-f-clear]');
   function syncClear() { var any = F.src || F.co || F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
   root.querySelectorAll('[data-f]').forEach(function (s) {

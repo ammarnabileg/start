@@ -26,10 +26,24 @@ window.MKList = function (root, o) {
       .catch(function () { if (my === seq) { busy = false; root.classList.remove('mk-loading'); } }); }
   if (R && body) { sent = document.createElement('div'); sent.className = 'mk-more'; body.after(sent);
     new IntersectionObserver(function (es) { if (es[0].isIntersecting && !busy && rows.length < total) load(true); }, { rootMargin: '600px' }).observe(sent); }
+  var pg = 0, pgEl = null;
+  function pager(n) {
+    if (!pgEl) { pgEl = document.createElement('nav'); pgEl.className = 'mk-pager'; body.after(pgEl);
+      pgEl.addEventListener('click', function (e) { var b = e.target.closest('[data-pg]'); if (!b) return; pg = +b.dataset.pg; apply('keep'); var top = root.getBoundingClientRect().top + window.scrollY - 80; window.scrollTo({ top: top, behavior: 'smooth' }); }); }
+    var pages = Math.ceil(n / o.pageSize); if (pg >= pages) pg = Math.max(0, pages - 1);
+    if (pages <= 1) { pgEl.innerHTML = ''; return; }
+    var btn = function (i, lbl, dis) { return '<button type="button"' + (dis ? ' disabled' : ' data-pg="' + i + '"') + (i === pg && lbl == null ? ' class="on"' : '') + '>' + (lbl == null ? i + 1 : lbl) + '</button>'; };
+    var h = btn(pg - 1, '‹', pg === 0), last = -1;
+    for (var i = 0; i < pages; i++) { if (i === 0 || i === pages - 1 || Math.abs(i - pg) <= 1) { if (last > -1 && i - last > 1) h += '<span>…</span>'; h += btn(i); last = i; } }
+    pgEl.innerHTML = h + btn(pg + 1, '›', pg >= pages - 1);
+  }
   function apply() {
     if (R) { clearTimeout(tmr); tmr = setTimeout(function () { load(false); }, 220); cur = -1; return; }
-    var v = (q && q.value || '').trim().toLowerCase(), n = 0;
-    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); r.style.display = ok ? '' : 'none'; if (ok) n++; });
+    var v = (q && q.value || '').trim().toLowerCase(), n = 0, PS = o.pageSize || 0, keep = arguments[0] === 'keep';
+    if (!keep) pg = 0;
+    var from = pg * PS, to = from + PS, hit = [];
+    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); r.style.display = ok && (!PS || (n >= from && n < to)) ? '' : 'none'; if (ok) n++; });
+    if (PS) pager(n);
     if (shown) shown.textContent = n === rows.length ? rows.length : n + ' / ' + rows.length;
     if (empty) empty.classList.toggle('hidden', n > 0);
     cur = -1; focus(-1);
@@ -48,7 +62,7 @@ window.MKList = function (root, o) {
     if (R) { apply(); return; }
     rows.sort(function (a, b) { var x = a.getAttribute('data-s-' + k) || '', y = b.getAttribute('data-s-' + k) || ''; var nx = parseFloat(x), ny = parseFloat(y);
       var c = (!isNaN(nx) && !isNaN(ny) && /^-?[\d.]+$/.test(x) && /^-?[\d.]+$/.test(y)) ? nx - ny : x.localeCompare(y, 'ar'); return c * sortDir; });
-    rows.forEach(function (r) { body.appendChild(r); }); }); });
+    rows.forEach(function (r) { body.appendChild(r); }); if (o.pageSize) apply(); }); });
   // تحديد
   function sel() { return rows.filter(function (r) { var c = r.querySelector('[data-mk-check]'); return c && c.checked; }); }
   // "اختار الكل" في وضع السيرفر: يشمل كل اللي ماشيين على الفلتر حتى اللي ماتحمّلوش
