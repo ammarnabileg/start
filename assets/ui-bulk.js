@@ -111,7 +111,8 @@
   function snap() { undo.push(JSON.stringify([head, rows, ignored, srvErr])); if (undo.length > 40) undo.shift(); $('#bk-undo').disabled = false; }
   function doUndo() { if (!undo.length) return; var s = JSON.parse(undo.pop()); head = s[0]; rows = s[1]; ignored = s[2]; srvErr = s[3]; sel = {}; dirty = true; $('#bk-undo').disabled = !undo.length; renderMap(); render(); }
   var DK = 'bk-draft-' + X.ws, saveT = null;
-  function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { if (!rows.length) localStorage.removeItem(DK); else localStorage.setItem(DK, JSON.stringify({ head: head, rows: rows, ignored: ignored, fname: fname, lib: lib, t: Date.now() })); } catch (e) {} }, 400); }
+  var runDone = null;
+  function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { var keep = runDone ? rows.filter(function (_, i) { return !runDone[i]; }) : rows; if (!keep.length) localStorage.removeItem(DK); else localStorage.setItem(DK, JSON.stringify({ head: head, rows: keep, ignored: ignored, fname: fname, lib: lib, t: Date.now() })); } catch (e) {} }, 400); }
   function clearDraft() { try { localStorage.removeItem(DK); } catch (e) {} }
   (function () {
     var d = null; try { d = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
@@ -766,6 +767,9 @@
           badN++; feedRow(gi, false, (row.errors && row.errors[0]) ? ((j.explain[row.errors[0]] || [row.errors[0]])[0]) : S.rejected);
         });
         fok.textContent = okN; fbad.textContent = badN;
+        // اللي اتعمل فعلًا يتشال من المسودة المحفوظة فورًا: لو الصفحة اتعملها ريفرش ماترجعش السطور دي تاني
+        if (m === 'create' && okRows.length) { try { var dn = runDone = runDone || {}; okRows.forEach(function (i) { dn[i] = 1; }); var left = rows.filter(function (_, i) { return !dn[i]; });
+          if (!left.length) localStorage.removeItem(DK); else localStorage.setItem(DK, JSON.stringify({ head: head, rows: left, ignored: ignored, fname: fname, lib: lib, t: Date.now() })); } catch (e) {} }
         tries = 0; k++;
         // Zernio زحمة: نقف هنا، نستنى دقيقة ونص، ونعيد نفس السطور دي الأول وبعدين نكمّل الباقي بالترتيب
         if (retryQ.length) {
@@ -796,7 +800,7 @@
       if (m === 'create' && okRows.length) {
         // السطور اللي اتعملت بتتشال عشان ماتتكررش لو رفعت تاني
         var del = {}; okRows.forEach(function (i) { del[i] = 1; }); createdN = okRows.length;
-        var map = removeRows(del);
+        runDone = null; var map = removeRows(del);
         Object.keys(agg.groups).forEach(function (g) { agg.groups[g] = agg.groups[g].map(function (i) { return map[i]; }).filter(function (i) { return i != null; }); });
         undo = []; $('#bk-undo').disabled = true; dirty = true;
         if (!rows.length) clearDraft();

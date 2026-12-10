@@ -6490,4 +6490,5 @@ If you know someone who needs our services, send them this link. They get {get},
     'أول المنشور' => 'Start',
     'مثال تاني' => 'Another example',
     'شيل التنويع' => 'Remove variation',
+    'إيقاف نهائي' => 'Stop',
 ];

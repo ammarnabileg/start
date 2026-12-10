@@ -710,7 +710,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
               <div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div id="bk-prog-bar" class="h-full bg-gradient-to-l from-brand-600 to-cyan-500 transition-all" style="width:0"></div></div>
               <div class="flex items-center gap-2 mt-2 flex-wrap">
                 <button type="button" id="bk-pause" class="btn-ghost !py-1 text-xs"><?= e(t('إيقاف مؤقت')) ?></button>
-                <button type="button" id="bk-stop" class="btn-ghost !py-1 text-xs !text-red-600"><?= e(t('إيقاف')) ?></button>
+                <button type="button" id="bk-stop" class="btn-ghost !py-1 text-xs !text-red-600"><?= e(t('إيقاف نهائي')) ?></button>
                 <span class="ms-auto text-xs text-ink-500"><b class="text-lime-600" id="bk-fok">0</b> <?= e(t('مقبول')) ?> · <b class="text-red-600" id="bk-fbad">0</b> <?= e(t('مرفوض')) ?></span>
               </div>
               <ul id="bk-feed" class="mt-2 max-h-56 overflow-auto rounded-xl border border-ink-100 bg-ink-50/40 p-2 text-xs space-y-1 hidden" dir="rtl"></ul>
