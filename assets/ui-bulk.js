@@ -712,7 +712,7 @@
     srvErr = {};
     var go = $('#bk-go'), prog = $('#bk-prog'), bar = $('#bk-prog-bar');
     var pauseBtn = $('#bk-pause'), stopBtn = $('#bk-stop'), feed = $('#bk-feed'), fok = $('#bk-fok'), fbad = $('#bk-fbad'), ci = col('post_content');
-    go.disabled = true; prog.classList.remove('hidden'); resBox.innerHTML = ''; step(3);
+    go.disabled = true; $$('input[name=mode]', form).forEach(function (x) { x.disabled = true; }); prog.classList.remove('hidden'); resBox.innerHTML = ''; step(3);
     var k = 0, tries = 0, paused = false, stopped = false, okN = 0, badN = 0, done = false;
     feed.innerHTML = ''; feed.classList.remove('hidden'); fok.textContent = '0'; fbad.textContent = '0';
     pauseBtn.disabled = false; stopBtn.disabled = false; pauseBtn.textContent = S.pause;
@@ -722,7 +722,7 @@
       var txt = ci > -1 && rows[gi] ? String(rows[gi][ci] || '').replace(/\s+/g, ' ').trim().slice(0, 70) : '';
       var li = document.createElement('li');
       li.className = 'flex items-start gap-1.5 ' + (ok ? 'text-lime-700' : 'text-red-600');
-      li.innerHTML = '<span class="shrink-0">' + (ok ? '✓' : '✗') + '</span><b class="shrink-0">#' + (gi + 1) + '</b><span class="text-ink-500 truncate flex-1">' + esc(txt) + '</span>' + (ok ? '' : '<span class="shrink-0">- ' + esc(reason) + '</span>');
+      li.innerHTML = '<span class="shrink-0">' + (ok ? '✓' : '✗') + '</span><b class="shrink-0">#' + (gi + 1) + '</b><span class="text-ink-500 truncate flex-1">' + esc(txt) + '</span>' + (reason ? '<span class="shrink-0 ' + (ok ? 'text-ink-500' : '') + '">- ' + esc(reason) + '</span>' : '');
       feed.insertBefore(li, feed.firstChild);
       while (feed.childNodes.length > 250) feed.removeChild(feed.lastChild);
     }
@@ -747,7 +747,7 @@
         var vars = {}; head.forEach(function (h, i) { vars[String(h).toLowerCase().trim()] = r[i] == null ? '' : String(r[i]); });
         return idx.map(function (i) { var h = head[i]; if (h !== 'post_content' && !/^custom_content_/.test(h)) return r[i]; var tx = String(r[i] || '').replace(/\{([^{}\n]{1,40})\}/g, function (m0, k0) { var kk = k0.toLowerCase().trim(); return Object.prototype.hasOwnProperty.call(vars, kk) ? vars[kk] : m0; }); return tx; });
       });
-      $('#bk-prog-t').textContent = f(S.batch, k + 1, chunks.length); $('#bk-prog-p').textContent = Math.round(k / chunks.length * 100) + '%';
+      $('#bk-prog-t').textContent = (m === 'create' ? (X.rtl ? '[إنشاء] ' : '[Create] ') : (X.rtl ? '[فحص بس] ' : '[Check only] ')) + f(S.batch, k + 1, chunks.length); $('#bk-prog-p').textContent = Math.round(k / chunks.length * 100) + '%';
       bar.style.width = Math.round(k / chunks.length * 100) + '%';
       var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('mode', m); fd.append('fname', fname);
       if (direct) { fd.append('ajax', 'direct'); fd.append('rows', JSON.stringify(part.map(function (r) { var o = {}; sendHead.forEach(function (h, i) { o[h] = r[i]; }); return o; }))); }
@@ -761,7 +761,7 @@
         (d.results || []).forEach(function (row) {
           var gi = cur[(+row.rowIndex || 1) - 1];
           if (!row.ok && (row.errors || []).length && (row.errors || []).every(function (er) { return RL.test(er); }) && (rtry[gi] = (rtry[gi] || 0) + 1) <= 10) { retryQ.push(gi); agg.total--; agg.invalid--; return; }
-          if (row.ok) { okRows.push(gi); if (row.createdPostId) agg.created.push({ row: gi + 1, id: row.createdPostId }); okN++; feedRow(gi, true, ''); return; }
+          if (row.ok) { okRows.push(gi); if (row.createdPostId) agg.created.push({ row: gi + 1, id: row.createdPostId }); okN++; feedRow(gi, true, m !== 'create' ? (X.rtl ? 'سليم (فحص بس، ماتعملش)' : 'valid (check only, not created)') : (row.skipped ? (X.rtl ? 'اتعمل قبل كده، اتخطّيناه' : 'already created earlier, skipped') : (X.rtl ? 'اتعمل ✓' : 'created ✓'))); return; }
           (row.errors || []).forEach(function (er) { (agg.groups[er] = agg.groups[er] || []).push(gi); });
           srvErr[gi] = (row.errors || []).map(function (er) { return (j.explain[er] || [er])[0]; });
           badN++; feedRow(gi, false, (row.errors && row.errors[0]) ? ((j.explain[row.errors[0]] || [row.errors[0]])[0]) : S.rejected);
@@ -795,7 +795,7 @@
     function finish(stopMsg) {
       if (done) return; done = true;
       bar.style.width = '100%'; $('#bk-prog-p').textContent = stopMsg ? '' : '100%'; $('#bk-prog-t').textContent = stopMsg || S.done;
-      go.disabled = false; pauseBtn.disabled = true; stopBtn.disabled = true;
+      go.disabled = false; $$('input[name=mode]', form).forEach(function (x) { x.disabled = false; }); pauseBtn.disabled = true; stopBtn.disabled = true;
       var createdN = 0;
       if (m === 'create' && okRows.length) {
         // السطور اللي اتعملت بتتشال عشان ماتتكررش لو رفعت تاني
