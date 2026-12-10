@@ -230,14 +230,14 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .dark .t-dl.is-red{background:rgb(127 29 29/.3);color:#fca5a5}.dark .t-dl.is-amber{background:rgb(120 53 15/.3);color:#fcd34d}.dark .t-dl.is-green{background:rgb(63 98 18/.3);color:#bef264}.dark .t-dl.is-ended,.dark .t-dl.is-none{background:#1e293b;color:#94a3b8}
       .t-co{margin-inline-start:auto;display:grid;place-items:center;min-width:1.9rem;height:1.5rem;padding:0 .4rem;border-radius:7px;background:#eff6ff;color:#1d4ed8;font-size:.66rem;font-weight:800;letter-spacing:.03em}
       .dark .t-co{background:rgb(37 99 235/.16);color:#93c5fd}
-      .t-name{font-size:.92rem;font-weight:700;color:var(--tink);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+      .t-name{font-size:.92rem;font-weight:700;color:var(--tink);line-height:1.5;overflow-wrap:anywhere}
       .t-tag{display:inline-block;font-size:.62rem;font-weight:800;border-radius:6px;padding:.08rem .35rem;vertical-align:middle;margin-inline-end:.25rem}
       .t-tag-new{background:#2563eb;color:#fff}
       .t-tag-mark{background:#fef3c7;color:#92400e}.dark .t-tag-mark{background:rgb(120 53 15/.35);color:#fcd34d}
       .t-agency{display:flex;align-items:center;gap:.3rem;font-size:.76rem;color:var(--tmut);min-width:0}
       .t-agency svg{flex:none;color:#94a3b8}
       .t-meta{display:flex;flex-wrap:wrap;gap:.35rem}
-      .t-chip{display:inline-flex;align-items:center;gap:.25rem;font-size:.7rem;font-weight:600;color:#475569;background:#f1f5f9;border-radius:7px;padding:.18rem .45rem}
+      .t-chip{display:inline-flex;align-items:flex-start;line-height:1.45;white-space:normal;gap:.25rem;font-size:.7rem;font-weight:600;color:#475569;background:#f1f5f9;border-radius:7px;padding:.18rem .45rem}
       .dark .t-chip{background:#1e293b;color:#cbd5e1}
       .t-card-acts{display:flex;align-items:center;gap:.3rem;margin-top:.15rem;padding-top:.6rem;border-top:1px solid var(--tline)}
       .t-act{display:grid;place-items:center;width:2rem;height:2rem;border-radius:9px;color:#64748b;transition:.12s}
@@ -491,10 +491,10 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                   <span class="t-tag t-tag-mark <?= in_array($t['mark'], ['fav', 'applied'], true) ? '' : 'hidden' ?>" data-mark-pill><?= e($L[$t['mark']] ?? '') ?></span>
                   <?= $mark($t['name'], $t['hits']) ?>
                 </h3>
-                <div class="t-agency"><?= ui_icon('id', 'w-3.5 h-3.5') ?><span class="truncate"><?= e($t['agency'] ?: '-') ?><?= $t['branch'] && $t['branch'] !== $t['agency'] ? ' · ' . e($t['branch']) : '' ?></span></div>
+                <div class="t-agency"><?= ui_icon('id', 'w-3.5 h-3.5') ?><span class="min-w-0" style="overflow-wrap:anywhere"><?= e($t['agency'] ?: '-') ?><?= $t['branch'] && $t['branch'] !== $t['agency'] ? ' · ' . e($t['branch']) : '' ?></span></div>
                 <div class="t-meta">
-                  <?php if (trim((string)$t['activity'])): ?><span class="t-chip"><?= ui_icon('spark', 'w-3 h-3') ?><?= e(mb_strimwidth(trim((string)$t['activity']), 0, 34, '…')) ?></span><?php endif; ?>
-                  <?php if ($t['type']): ?><span class="t-chip"><?= ui_icon('file', 'w-3 h-3') ?><?= e(mb_strimwidth((string)$t['type'], 0, 24, '…')) ?></span><?php endif; ?>
+                  <?php if (trim((string)$t['activity'])): ?><span class="t-chip"><?= ui_icon('spark', 'w-3 h-3') ?><?= e(trim((string)$t['activity'])) ?></span><?php endif; ?>
+                  <?php if ($t['type']): ?><span class="t-chip"><?= ui_icon('file', 'w-3 h-3') ?><?= e((string)$t['type']) ?></span><?php endif; ?>
                   <?php if ($bk !== ''): ?><span class="t-chip"><?= ui_icon('file', 'w-3 h-3') ?><?= e(t('الكراسة')) ?>: <?= e($bk) ?></span><?php endif; ?>
                 </div>
                 <div class="t-card-acts">
