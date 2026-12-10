@@ -248,7 +248,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .t-open:hover{background:#eff6ff}.dark .t-open{color:#93c5fd}.dark .t-open:hover{background:rgb(37 99 235/.15)}
 
       .tnd-empty{display:flex;flex-direction:column;align-items:center;gap:.6rem;padding:3rem 1rem;text-align:center;font-size:.86rem;color:var(--tmut)}
-      .tnd-empty svg{color:#cbd5e1}
+      .tnd-empty svg{color:#cbd5e1}.tnd-empty.hidden{display:none}
 
       .mk-bar{position:fixed;inset-inline:0;bottom:1rem;margin:0 auto;width:max-content;max-width:94vw;display:none;align-items:center;gap:.5rem;padding:.5rem .75rem;border-radius:14px;background:#0f172a;color:#fff;box-shadow:0 20px 40px -12px rgb(15 23 42/.5);z-index:40}
       .mk-bar.mk-bar-on{display:flex}
