@@ -309,7 +309,11 @@
     box.innerHTML = '<div class="rounded-xl border border-ink-200 p-3"><div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink-700 mb-2">' + uic('calendar', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(S.days) + (extra ? '<span class="font-normal text-ink-500 ms-auto">' + esc(extra) + '</span>' : '') + '</div>' +
       (bars ? '<div class="flex items-end gap-1 overflow-x-auto pb-1" dir="ltr">' + bars + '</div>' : '') + '</div>';
   }
-  function mode() { var m = $('input[name=mode]:checked', form); return m ? m.value : 'check'; }
+  // الوضع بيتقري من آخر اختيار فعلي للمستخدم (مش من أول نسخة في الصفحة؛ النافذة ممكن تتحمّل مرتين فوق صفحة المنشورات)
+  var curMode = 'check';
+  function mode() { return curMode; }
+  document.addEventListener('change', function (e) { var r = e.target; if (r && r.name === 'mode' && r.type === 'radio' && r.checked) { curMode = r.value === 'create' ? 'create' : 'check';
+    $$('input[name=mode]').forEach(function (x) { x.checked = x.value === curMode; }); } }, true);
 
   /* ---------- مصادر الإدخال ---------- */
   function readFile(fl) { var rd = new FileReader(); rd.onload = function () { load(parse(String(rd.result)), fl.name); }; rd.readAsText(fl, 'utf-8'); }
