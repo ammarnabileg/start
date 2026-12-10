@@ -12,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($a === 'autopull') {
         session_write_close(); ignore_user_abort(true); @set_time_limit(600);
         $new = 0;
+        try { $cf = tnd_cfg(); tnd_en_fill(array_merge((array)$cf['words'], (array)$cf['not'])); } catch (Throwable $e) {}
         try { foreach (tnd_sources_tick() as $line) { if (preg_match('/\+(\d+)\//', $line, $m)) $new += (int)$m[1]; } } catch (Throwable $e) {}
         $J(['ok' => true, 'new' => $new, 'at' => (string)setting('tenders_pulled_at', '')]);
     }

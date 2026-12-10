@@ -277,6 +277,14 @@ function tnd_hits(array $t, array $words, array $not): array
         foreach ([[tnd_key($w), $hayK], [tnd_norm($w), $hayN]] as [$n, $h]) if ($n !== '' && preg_match('/ (?:[وبفلك]|ال|وال|بال|لل)?' . preg_quote($n, '/') . '/u', $h)) return true;
         return false;
     };
+    // مقابلات إنجليزية (منافسات الخليج المكتوبة بالإنجليزي): بحدود كلمة، وبتقبل الجمع (network → networks)
+    $low = ' ' . strtolower(preg_replace('/[^A-Za-z0-9]+/', ' ', $txt)) . ' '; $em = tnd_en_map();
+    $hasEn = function (string $w) use ($low, $em) {
+        if (preg_match('/[A-Za-z]/', $w)) $ens = [strtolower($w)]; else $ens = $em[tnd_norm($w)] ?? [];
+        foreach ($ens as $e) { $e = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($e))); if ($e !== '' && preg_match('/ ' . preg_quote($e, '/') . '(s|es)? /', $low)) return true; }
+        return false;
+    };
+    $has0 = $has; $has = function (string $w) use ($has0, $hasEn) { return $has0($w) || $hasEn($w); };
     foreach ($not as $w) if ($has($w)) return [];
     $hits = [];
     foreach ($words as $w) if ($has($w)) $hits[] = $w; // من أول الكلمة: "اعلان" تطابق "اعلانات" ومش جوه كلمة تانية
@@ -1359,4 +1367,38 @@ function tnd_flag_svg(string $c, string $cls = 'tnd-flag'): string
     };
     if ($b === '') return '<span class="' . e($cls) . ' grid place-items-center text-[10px] font-bold">' . e($c) . '</span>';
     return '<svg class="' . e($cls) . '" viewBox="0 0 30 20" aria-hidden="true" preserveAspectRatio="xMidYMid slice">' . $b . '</svg>';
+}
+
+/** مقابلات إنجليزية لكلمات البحث (منافسات الخليج وعُمان بالإنجليزي). كاش عام بمفتاح الكلمة الموحّدة. */
+function tnd_en_map(): array
+{
+    static $m = null; if ($m !== null) return $m;
+    $m = json_decode((string)setting('tnd_en_map', ''), true); if (!is_array($m)) $m = [];
+    return $m;
+}
+/** يكمّل الترجمات الناقصة بطلب ذكاء اصطناعي واحد (بيتنده في الخلفية مع التحديث التلقائي). */
+function tnd_en_fill(array $words): int
+{
+    $m = tnd_en_map(); $miss = [];
+    foreach ($words as $w) { $k = tnd_norm($w); if ($k !== '' && !isset($m[$k]) && !preg_match('/[A-Za-z]/', $w)) $miss[$k] = $w; }
+    if (!$miss) return 0;
+    $miss = array_slice($miss, 0, 60, true);
+    try {
+        $r = ai_chat([['role' => 'system', 'content' => 'TENDER_EN_TERMS_JSON. For each Arabic procurement keyword give 1-4 short English equivalents exactly as they appear in GCC tender titles (lowercase, 1-3 words, no generic words like "services", "supply", "project", "works"). Return ONLY JSON object: {"<arabic>":["en1","en2"]}'],
+            ['role' => 'user', 'content' => implode("\n", array_values($miss))]], 1200, 'analyze');
+        $j = kb_parse_json((string)($r['text'] ?? ''));
+    } catch (Throwable $e) { return 0; }
+    if (!is_array($j)) return 0;
+    $stop = array_flip(['services', 'service', 'supply', 'project', 'works', 'work', 'maintenance', 'general', 'management', 'system', 'systems', 'contract']);
+    $n = 0;
+    foreach ($j as $ar => $ens) {
+        $k = tnd_norm((string)$ar); if (!isset($miss[$k])) continue;
+        $out = [];
+        foreach ((array)$ens as $e) { $e = strtolower(trim(preg_replace('/[^A-Za-z0-9 &\-]/', ' ', (string)$e))); $e = trim(preg_replace('/\s+/', ' ', $e)); if (strlen($e) >= 2 && strlen($e) <= 40 && !isset($stop[$e])) $out[] = $e; }
+        $m[$k] = array_values(array_unique(array_slice($out, 0, 4))); $n++;
+    }
+    foreach ($miss as $k => $_) if (!isset($m[$k])) $m[$k] = []; // مانعيدش نسأل على نفس الكلمة
+    if (count($m) > 3000) $m = array_slice($m, -3000, null, true);
+    save_setting('tnd_en_map', json_encode($m, JSON_UNESCAPED_UNICODE));
+    return $n;
 }
