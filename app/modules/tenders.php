@@ -832,6 +832,92 @@ function tnd_forsah_pull_now(): array
     return $res;
 }
 
+/* ---------- Tenders Arabia: مجمّع مناقصات الخليج (الإمارات/قطر/الكويت/عُمان) — صفحات عامة مجانية ---------- */
+function tnd_ta_on(): bool { return (string)(getenv('TND_TA_OFF') ?: '') !== '1'; }
+
+/** يطلب صفحة دولة من tendersarabia. بيرجّع HTML أو ''. */
+function tnd_ta_req(string $slug, int $page = 1): string
+{
+    $url = 'https://www.tendersarabia.com/tenders/' . rawurlencode($slug) . '/' . ($page > 1 ? '?page=' . $page : '');
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+            'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language: en-US,en;q=0.9']]);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    return ($code === 200 && is_string($raw)) ? $raw : '';
+}
+
+/** يحلّل HTML صفحة دولة لعناصر منافسات. المعرّف = آخر 6–12 خانة hex في الرابط. */
+function tnd_ta_parse(string $html, string $slug): array
+{
+    if (trim($html) === '') return [];
+    $q = preg_quote($slug, '#');
+    if (!preg_match_all('#<h3[^>]*clamp-title[^>]*>.*?<a[^>]+href="(https://www\.tendersarabia\.com/tenders/' . $q . '/[a-z0-9\-]+/)"[^>]*>(.*?)</a>#is', $html, $tm, PREG_SET_ORDER)) return [];
+    preg_match_all('#value-text">\s*([^<]*?)\s*</span>\s*<span class="tooltip">\s*Deadline#is', $html, $dm);
+    $rows = [];
+    foreach ($tm as $i => $m) {
+        $url = $m[1];
+        $name = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($m[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $name = trim(preg_replace('/^Opportunity Description\s*:\s*(null\s*:\s*)?/iu', '', $name));
+        if ($name === '' || !preg_match('#-([0-9a-f]{6,12})/$#', $url, $hm)) continue;
+        $dl = isset($dm[1][$i]) ? trim($dm[1][$i]) : '';
+        $rows[] = ['tenderId' => (int)hexdec($hm[1]), 'tenderName' => mb_substr($name, 0, 500), 'referenceNumber' => '', 'tenderIdString' => '',
+            'tenderTypeName' => '', 'tenderActivityName' => '', 'agencyName' => '', 'branchName' => '', 'regionName' => '',
+            'submitionDate' => '', 'lastEnqueriesDate' => '', 'lastOfferPresentationDate' => $dl, 'url' => $url];
+    }
+    return $rows;
+}
+
+/** يسحب صفحات دولة بالترتيب لحد ما تخلص أو ما يبقاش فيه جديد. */
+function tnd_ta_pull_rows(string $slug, int $maxPages = 6): array
+{
+    $rows = []; $seen = [];
+    for ($pg = 1; $pg <= $maxPages; $pg++) {
+        $batch = tnd_ta_parse(tnd_ta_req($slug, $pg), $slug);
+        if (!$batch) break;
+        $fresh = 0;
+        foreach ($batch as $m) { $e = (int)$m['tenderId']; if ($e <= 0 || isset($seen[$e])) continue; $seen[$e] = 1; $rows[] = $m; $fresh++; }
+        if (count($batch) < 10 || $fresh === 0) break;
+        usleep(800000);
+    }
+    return $rows;
+}
+
+/** نواة السحب لمصدر دولة واحد (فوري أو يومي). */
+function tnd_ta_run(string $key, bool $tick): string|array
+{
+    $slug = $key; // مفاتيح المصادر = سلاگ tendersarabia نفسه
+    if ($tick) {
+        if (!tnd_ta_on()) return '';
+        $today = gmdate('Y-m-d');
+        if ((string)setting('tenders_' . $key . '_day', '') === $today) return '';
+        $first = (string)setting('tenders_' . $key . '_full_done', '') === '';
+        $rows = tnd_ta_pull_rows($slug, $first ? 6 : 3);
+        if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => $key, 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return $key . ':empty'; }
+        $res = tnd_ingest($key, $rows);
+        save_setting('tenders_' . $key . '_day', $today);
+        if ($first) save_setting('tenders_' . $key . '_full_done', gmdate('c'));
+        if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+        save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => $key . ($first ? ' (full)' : '')] + $res + ['note' => '']));
+        return $key . '+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
+    }
+    $rows = tnd_ta_pull_rows($slug, 6);
+    $res = tnd_ingest($key, $rows);
+    if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+    save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => $key] + $res + ['note' => '']));
+    return $res;
+}
+
+function tnd_uae_pull_now(): array { return (array)tnd_ta_run('uae', false); }
+function tnd_uae_tick(): string { return (string)tnd_ta_run('uae', true); }
+function tnd_qatar_pull_now(): array { return (array)tnd_ta_run('qatar', false); }
+function tnd_qatar_tick(): string { return (string)tnd_ta_run('qatar', true); }
+function tnd_kuwait_pull_now(): array { return (array)tnd_ta_run('kuwait', false); }
+function tnd_kuwait_tick(): string { return (string)tnd_ta_run('kuwait', true); }
+function tnd_oman_pull_now(): array { return (array)tnd_ta_run('oman', false); }
+function tnd_oman_tick(): string { return (string)tnd_ta_run('oman', true); }
+
 /* ========== محرّك المصادر الموحّد ==========
  * كل مصدر = مفتاح + دولة + اسم + دالة سحب فوري + دالة تشغيل يومي. طريقة سحب واحدة لكل المصادر. */
 function tnd_sources(): array
@@ -841,6 +927,10 @@ function tnd_sources(): array
         'tanafos' => ['country' => 'SA', 'name' => t('تنافُس — القطاع غير الربحي (السعودية)'), 'free' => true, 'pull' => 'tnd_tanafos_pull_now', 'tick' => 'tnd_tanafos_tick', 'on' => tnd_tanafos_on()],
         'forsah'  => ['country' => 'SA', 'name' => t('فُرصة — فرص تجارية (السعودية)'),       'free' => true, 'pull' => 'tnd_forsah_pull_now',  'tick' => 'tnd_forsah_tick',  'on' => tnd_forsah_on()],
         'bahrain' => ['country' => 'BH', 'name' => t('مجلس المناقصات (البحرين)'),     'free' => true,  'pull' => 'tnd_bahrain_pull_now', 'tick' => 'tnd_bahrain_tick', 'on' => tnd_bahrain_on()],
+        'uae'     => ['country' => 'AE', 'name' => t('الإمارات (Tenders Arabia)'),    'free' => true,  'pull' => 'tnd_uae_pull_now',    'tick' => 'tnd_uae_tick',    'on' => tnd_ta_on()],
+        'qatar'   => ['country' => 'QA', 'name' => t('قطر (Tenders Arabia)'),         'free' => true,  'pull' => 'tnd_qatar_pull_now',  'tick' => 'tnd_qatar_tick',  'on' => tnd_ta_on()],
+        'kuwait'  => ['country' => 'KW', 'name' => t('الكويت (Tenders Arabia)'),      'free' => true,  'pull' => 'tnd_kuwait_pull_now', 'tick' => 'tnd_kuwait_tick', 'on' => tnd_ta_on()],
+        'oman'    => ['country' => 'OM', 'name' => t('عُمان (Tenders Arabia)'),       'free' => true,  'pull' => 'tnd_oman_pull_now',   'tick' => 'tnd_oman_tick',   'on' => tnd_ta_on()],
     ];
 }
 /** المصادر الشغّالة فقط. */

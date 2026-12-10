@@ -2,6 +2,16 @@
 /** English strings for the Tenders page (app/pages/tenders.php + assets/tenders.js). */
 return [
     'المنافسات' => 'Tenders',
+    'السعودية' => 'Saudi Arabia',
+    'البحرين' => 'Bahrain',
+    'الإمارات' => 'UAE',
+    'قطر' => 'Qatar',
+    'الكويت' => 'Kuwait',
+    'عُمان' => 'Oman',
+    'الإمارات (Tenders Arabia)' => 'UAE (Tenders Arabia)',
+    'قطر (Tenders Arabia)' => 'Qatar (Tenders Arabia)',
+    'الكويت (Tenders Arabia)' => 'Kuwait (Tenders Arabia)',
+    'عُمان (Tenders Arabia)' => 'Oman (Tenders Arabia)',
     'آخر استفسار' => 'Last inquiry',
     'آخر موعد لتقديم العروض %s' => 'Bid submission deadline %s',
     'آخر موعد للعروض' => 'Bid deadline',

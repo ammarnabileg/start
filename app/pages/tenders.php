@@ -311,7 +311,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         <button type="button" class="tnd-srcp-x" popovertarget="tnd-src-dlg" popovertargetaction="hide" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
       <div class="tnd-srcp-b">
         <?php // تجميع المصادر الشغّالة حسب الدولة — زرار واحد لكل دولة يسحب من كل مصادرها
-          $shortName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات')];
+          $shortName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات'), 'uae' => t('الإمارات'), 'qatar' => t('قطر'), 'kuwait' => t('الكويت'), 'oman' => t('عُمان')];
           $byCo = [];
           foreach (tnd_sources_on() as $key => $src) { $c = strtoupper((string)$src['country']); $byCo[$c][] = $shortName[$key] ?? $src['name']; }
           foreach ($byCo as $code => $names): ?>
@@ -381,7 +381,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                   foreach ($opts as $v => $n) echo '<option value="' . e((string)$v) . '">' . e(mb_strimwidth((string)$v, 0, 40, '…')) . ' (' . number_format($n) . ')</option>';
                   echo '</select></label>';
               };
-              $srcName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)')];
+              $srcName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)')];
               if (count($facets['src']) > 1) {
                   echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('refresh', 'w-4 h-4') . '</span><select data-f="src"><option value="">' . e(t('كل المصادر')) . '</option>';
                   foreach ($facets['src'] as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e($srcName[$sk] ?? ucfirst((string)$sk)) . ' (' . number_format($n) . ')</option>';
