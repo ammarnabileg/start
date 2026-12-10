@@ -79,6 +79,7 @@
         fetch(C.url, { method: 'POST', body: rd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
           b.classList.remove('is-busy');
           if (!j || !j.ok) { toast((j && j.error) || L.err, 'error'); return; }
+          if (j.bg) { toast(L.pBg || L.pBusy, 'success'); setTimeout(function () { location.reload(); }, 150000); return; }
           var n = ((j.res && j.res.new) || 0) + ((j.res && j.res.awards_new) || 0);
           toast(n > 0 ? (L.pDone || '').replace('%s', n) : L.pNone, 'success');
           setTimeout(function () { location.reload(); }, 1000);

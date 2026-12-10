@@ -952,14 +952,20 @@ function tnd_gcc_ar_date(string $s): string
 /** يطلب صفحة من gcctendernews. الموقع بيعمل 429 للطلبات السريعة، فبنهدّي بين الطلبات. */
 function tnd_gcc_req(string $path, int $page = 1): string
 {
-    $url = 'https://gcctendernews.com/ar/' . trim($path, '/') . '/' . ($page > 1 ? '?page=' . $page : '');
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
-        CURLOPT_HTTPHEADER => [
-            'User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
-            'Accept: text/html,application/xhtml+xml', 'Accept-Language: ar,en;q=0.9']]);
-    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-    return ($code === 200 && is_string($raw)) ? $raw : '';
+    $url = 'https://gcctendernews.com/ar/' . trim($path, '/') . '/' . ($page > 1 ? '?pg=' . $page : ''); // الموقع بيستخدم pg (page بيتجاهله ويرجّع الصفحة الأولى)
+    // المصدر وراء Cloudflare وبيرمي 429 لو الطلبات متلاحقة؛ نعيد المحاولة بتهدئة متزايدة
+    for ($try = 0; $try < 3; $try++) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
+            CURLOPT_HTTPHEADER => [
+                'User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+                'Accept: text/html,application/xhtml+xml', 'Accept-Language: ar,en;q=0.9']]);
+        $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        if ($code === 200 && is_string($raw) && $raw !== '') return $raw;
+        if ($code !== 429 && $code !== 503 && $code !== 0) break; // خطأ مش مؤقّت: بلاش نعيد
+        sleep(5 + $try * 5); // 5s ثم 10s
+    }
+    return '';
 }
 
 /** يحلّل صفحة الفرص لعناصر بشكل tnd_ingest (متعددة الدول عبر مفتاح country). */
@@ -990,21 +996,21 @@ function tnd_gcc_parse_opps(string $html): array
 /** يسحب صفحات الفرص من gcc مع تهدئة، إزالة تكرار بالـ ext. */
 function tnd_gcc_pull_rows(int $maxPages = 4): array
 {
-    $rows = []; $seen = [];
+    $rows = []; $seen = []; $gaps = 0;
     for ($pg = 1; $pg <= $maxPages; $pg++) {
+        if ($pg > 1) sleep(4); // ضد 429
         $batch = tnd_gcc_parse_opps(tnd_gcc_req('opportunities', $pg));
-        if (!$batch) break;
-        $fresh = 0;
+        if (!$batch) { if (++$gaps >= 2) break; continue; } // صفحة فاضية/محجوبة: نتخطّاها، ونقف بعد فجوتين
+        $gaps = 0; $fresh = 0;
         foreach ($batch as $m) { $e = (int)$m['tenderId']; if ($e <= 0 || isset($seen[$e])) continue; $seen[$e] = 1; $rows[] = $m; $fresh++; }
-        if (count($batch) < 10 || $fresh === 0) break;
-        sleep(3); // ضد 429
+        if ($fresh === 0) break; // نهاية القايمة (الصفحة كلها مكررة)
     }
     return $rows;
 }
 
 function tnd_gcc_pull_now(): array
 {
-    $rows = tnd_gcc_pull_rows(4);
+    $rows = tnd_gcc_pull_rows(16);
     $res = tnd_ingest('gcc', $rows);
     if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
     save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc'] + $res + ['note' => '']));
@@ -1016,12 +1022,12 @@ function tnd_gcc_tick(): string
     if (!tnd_gcc_on()) return '';
     $today = gmdate('Y-m-d');
     if (!tnd_pull_due('gcc')) return '';
-    $first = (string)setting('tenders_gcc_full_done', '') === '';
-    $rows = tnd_gcc_pull_rows($first ? 8 : 3);
+    $first = (string)setting('tenders_gcc_full_v2', '') === '';
+    $rows = tnd_gcc_pull_rows($first ? 16 : 3);
     if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return 'gcc:empty'; }
     $res = tnd_ingest('gcc', $rows);
     tnd_pull_stamp('gcc');
-    if ($first) save_setting('tenders_gcc_full_done', gmdate('c'));
+    if ($first) save_setting('tenders_gcc_full_v2', gmdate('c'));
     if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
     save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc' . ($first ? ' (full)' : '')] + $res + ['note' => '']));
     return 'gcc+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
@@ -1105,14 +1111,15 @@ function tnd_awards_ingest(array $items, string $src = 'gcc'): array
 /** يسحب صفحات الترسيات مع تهدئة. */
 function tnd_gcc_awards_pull_rows(int $maxPages = 4): array
 {
-    $rows = []; $seen = [];
+    $rows = []; $seen = []; $gaps = 0;
     for ($pg = 1; $pg <= $maxPages; $pg++) {
+        if ($pg > 1) sleep(4);
         $batch = tnd_gcc_awards_parse(tnd_gcc_req('contract-awards', $pg));
-        if (!$batch) break;
+        if (!$batch) { if (++$gaps >= 2) break; continue; } // صفحة فاضلة/محجوبة: نتخطّاها ونكمّل، ونقف بعد فجوتين
+        $gaps = 0;
         $fresh = 0;
         foreach ($batch as $m) { $e = (int)$m['ext']; if ($e <= 0 || isset($seen[$e])) continue; $seen[$e] = 1; $rows[] = $m; $fresh++; }
-        if (count($batch) < 10 || $fresh === 0) break;
-        sleep(3);
+        if ($fresh === 0 || count($batch) < 10) break; // نهاية القايمة: صفحة كلها مكرر أو آخر صفحة ناقصة
     }
     return $rows;
 }
@@ -1120,7 +1127,7 @@ function tnd_gcc_awards_pull_rows(int $maxPages = 4): array
 /** سحب فوري للترسيات (زر صاحب الشركة). */
 function tnd_awards_pull_now(): array
 {
-    $rows = tnd_gcc_awards_pull_rows(4);
+    $rows = tnd_gcc_awards_pull_rows(16);
     $res = tnd_awards_ingest($rows, 'gcc');
     tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
     save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc'] + $res));
@@ -1132,12 +1139,12 @@ function tnd_awards_tick(): string
 {
     if (!tnd_gcc_on()) return '';
     if (!tnd_pull_due('awards_gcc')) return '';
-    $first = (string)setting('awards_gcc_full_done', '') === '';
-    $rows = tnd_gcc_awards_pull_rows($first ? 8 : 3);
+    $first = (string)setting('awards_gcc_full_v2', '') === '';
+    $rows = tnd_gcc_awards_pull_rows($first ? 16 : 3);
     if (!$rows) return 'awards:empty';
     $res = tnd_awards_ingest($rows, 'gcc');
     tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
-    if ($first) save_setting('awards_gcc_full_done', gmdate('c'));
+    if ($first) save_setting('awards_gcc_full_v2', gmdate('c'));
     save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc' . ($first ? ' (full)' : '')] + $res));
     return 'awards+' . $res['new'] . '/' . ($res['new'] + $res['updated'] + $res['skipped']);
 }
@@ -1165,6 +1172,18 @@ function tnd_awards_counts(): array
         $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
         return ['all' => $all, 'by' => array_column($by, 'n', 'country')];
     } catch (Throwable $e) { return ['all' => 0, 'by' => []]; }
+}
+
+/** يرد على المتصفح فورًا ويكمّل الشغل في الخلفية (لو السيرفر PHP-FPM). بيرجّع true لو الرد اتبعت. */
+function tnd_bg_respond(array $payload): bool
+{
+    if (!function_exists('fastcgi_finish_request')) return false;
+    ignore_user_abort(true); @set_time_limit(600);
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    http_response_code(200); header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+    fastcgi_finish_request();
+    return true;
 }
 
 /* ========== ضبط وقت السحب (نافذة بالساعة بدل اليوم) ========== */

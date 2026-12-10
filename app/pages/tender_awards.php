@@ -7,13 +7,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، محمي بالساعة داخليًا
     if ($a === 'autopull' && function_exists('tnd_awards_tick')) {
-        session_write_close(); ignore_user_abort(true); @set_time_limit(180);
+        session_write_close(); ignore_user_abort(true); @set_time_limit(300);
         $new = 0;
         try { $r = tnd_awards_tick(); if (preg_match('/\+(\d+)\//', $r, $m)) $new = (int)$m[1]; } catch (Throwable $e) {}
         $J(['ok' => true, 'new' => $new, 'at' => (string)setting('awards_pulled_at', '')]);
     }
     if ($a === 'pull' && $mgr && function_exists('tnd_awards_pull_now')) {
-        try { @set_time_limit(120); $res = tnd_awards_pull_now(); $J(['ok' => true, 'res' => $res]); }
+        // السحب الكامل بياخد دقيقتين تقريبًا: نرد فورًا ونكمّل في الخلفية لو السيرفر يسمح
+        if (function_exists('tnd_bg_respond') && tnd_bg_respond(['ok' => true, 'bg' => true])) { try { tnd_awards_pull_now(); } catch (Throwable $e) {} exit; }
+        session_write_close(); ignore_user_abort(true);
+        try { @set_time_limit(300); $res = tnd_awards_pull_now(); $J(['ok' => true, 'res' => $res]); }
         catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
     }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
@@ -132,13 +135,14 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
     <?php if ($mgr): ?>
     <script>
     (function () {
-      var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tender_awards'), 'err' => t('حصلت مشكلة.'), 'busy' => t('بنحدّث…'), 'done' => t('تمّ تحديث الترسيات ✓'), 'none' => t('مفيش ترسيات جديدة دلوقتي.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tender_awards'), 'err' => t('حصلت مشكلة.'), 'busy' => t('بنحدّث…'), 'done' => t('تمّ تحديث الترسيات ✓'), 'none' => t('مفيش ترسيات جديدة دلوقتي.'), 'bg' => t('بدأ التحديث، الترسيات هتظهر خلال دقيقتين تقريبًا.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var b = document.querySelector('.js-aw-pull'); if (!b) return;
       b.addEventListener('click', function () {
         if (b.dataset.busy) return; b.dataset.busy = '1'; var s = b.querySelector('span'), o = s ? s.textContent : ''; if (s) s.textContent = C.busy; b.disabled = true;
         var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'pull');
         fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
           if (!j || !j.ok) { b.disabled = false; delete b.dataset.busy; if (s) s.textContent = o; window.fxToast && fxToast((j && j.error) || C.err, 'error'); return; }
+          if (j.bg) { window.fxToast && fxToast(C.bg, 'success'); setTimeout(function () { location.reload(); }, 120000); return; }
           var n = (j.res && j.res.new) || 0;
           window.fxToast && fxToast(n > 0 ? C.done : C.none, 'success');
           if (n > 0 || (j.res && j.res.updated)) setTimeout(function () { location.reload(); }, 800);

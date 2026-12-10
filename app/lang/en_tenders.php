@@ -134,4 +134,6 @@ return [
     'غير متاح.' => 'Not available.',
     'اطلب من صاحب الشركة يحدّثها.' => 'Ask the workspace owner to refresh it.',
     'لسه مفيش منافسات محمّلة. بتتحدّث تلقائيًا، وتقدر تضغط تحديث دلوقتي.' => 'No tenders loaded yet. They refresh automatically — or click Refresh now.',
+    'بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.' => 'Refresh started in the background. New tenders will appear in about two minutes.',
+    'بدأ التحديث، الترسيات هتظهر خلال دقيقتين تقريبًا.' => 'Refresh started. Awards will appear in about two minutes.',
 ];

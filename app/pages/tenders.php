@@ -8,7 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، بيسحب كل ساعة بحد أقصى (محمي داخليًا)، ومابيعطّلش العرض
     if ($a === 'autopull') {
-        session_write_close(); ignore_user_abort(true); @set_time_limit(180);
+        session_write_close(); ignore_user_abort(true); @set_time_limit(600);
         $new = 0;
         try { foreach (tnd_sources_tick() as $line) { if (preg_match('/\+(\d+)\//', $line, $m)) $new += (int)$m[1]; } } catch (Throwable $e) {}
         $J(['ok' => true, 'new' => $new, 'at' => (string)setting('tenders_pulled_at', '')]);
@@ -17,7 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($a === 'refresh_all') {
         if (!is_ws_owner()) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
         if (!function_exists('tnd_pull_all_now')) $J(['ok' => false, 'error' => t('غير متاح.')], 400);
-        session_write_close(); ignore_user_abort(true); @set_time_limit(240);
+        if (function_exists('tnd_bg_respond') && tnd_bg_respond(['ok' => true, 'bg' => true])) { try { tnd_pull_all_now(); } catch (Throwable $e) {} exit; }
+        session_write_close(); ignore_user_abort(true); @set_time_limit(600);
         try { $res = tnd_pull_all_now(); $J(['ok' => true, 'res' => $res]); }
         catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
     }
@@ -524,7 +525,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'marks' => $L,
         'L' => ['err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
         'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'),
-        'pBusy' => t('بنسحب…'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= e(APP_VERSION) ?>"></script>
     <script src="assets/tenders.js?v=<?= e(APP_VERSION) ?>"></script>
     <?php
