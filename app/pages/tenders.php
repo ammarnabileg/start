@@ -186,57 +186,38 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
 
     <?php if (!$h['active']): ?>
       <div class="card p-4 mb-4 flex flex-wrap items-center gap-3 text-sm"><?= ui_icon('refresh', 'w-5 h-5 text-ink-400') ?><span class="flex-1 text-ink-600"><?= e(t('المنافسات بتتسحب من منصة اعتماد تلقائيًا كل يوم — مجانًا، من غير أي ربط. لسه مفيش بيانات محمّلة؛ هتظهر خلال ساعات أو اسحبها دلوقتي.')) ?></span>
-        <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs js-tnd-pull"><span><?= e(t('اسحب الآن')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يسحبها.')) ?></span><?php endif; ?></div>
+        <?php if (is_ws_owner()): ?><button type="button" popovertarget="tnd-src-dlg" class="btn-primary !py-1.5 !text-xs js-tnd-pull"><span><?= e(t('اسحب الآن')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يسحبها.')) ?></span><?php endif; ?></div>
     <?php endif; ?>
     <?php if (is_ws_owner()): ?>
-    <dialog id="tnd-src-dlg" class="mk-dlg">
-      <div class="mk-dlg-head"><span class="mk-av !w-12 !h-12 !bg-brand-50 !text-brand-700"><?= ui_icon('globe', 'w-6 h-6') ?></span>
-        <div class="flex-1 min-w-0"><b class="block text-lg text-ink-900 leading-snug"><?= e(t('اسحب من أي دولة')) ?></b><span class="text-sm text-ink-500"><?= e(t('اختر المصدر — السحب مباشر ومجاني بنفس الطريقة لكل الدول.')) ?></span></div>
-        <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
-      <div class="p-5 grid gap-2">
+    <div id="tnd-src-dlg" popover class="tnd-srcp">
+      <div class="tnd-srcp-h"><span class="tnd-srcp-ic"><?= ui_icon('globe', 'w-5 h-5') ?></span>
+        <div class="min-w-0"><b><?= e(t('اسحب من أي دولة')) ?></b><small><?= e(t('اختر المصدر — السحب مباشر ومجاني بنفس الطريقة لكل الدول.')) ?></small></div>
+        <button type="button" class="tnd-srcp-x" popovertarget="tnd-src-dlg" popovertargetaction="hide" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
+      <div class="tnd-srcp-b">
         <?php foreach (tnd_sources_on() as $key => $src): ?>
         <button type="button" class="tnd-src js-tnd-src" data-src="<?= e($key) ?>">
           <span class="tnd-src-co"><?= e($src['country']) ?></span>
-          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e($src['name']) ?></b><small class="text-xs text-ink-500"><?= e(tnd_country_name($src['country'])) ?></small></span>
+          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e($src['name']) ?></b><small class="block text-xs text-ink-500"><?= e(tnd_country_name($src['country'])) ?></small></span>
           <?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?>
         </button>
         <?php endforeach; ?>
       </div>
-    </dialog>
+    </div>
     <style>
+      .tnd-srcp{position:fixed;inset:0;margin:auto;width:min(420px,94vw);max-height:80vh;overflow:auto;border:1px solid #e2e8f0;border-radius:18px;background:#fff;padding:1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
+      .tnd-srcp::backdrop{background:rgb(15 23 42/.45)}
+      .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.85rem}
+      .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#eff6ff;color:#1d4ed8;flex:none}
+      .tnd-srcp-h b{display:block;font-size:1.02rem;color:#0f172a;line-height:1.3}.tnd-srcp-h small{display:block;font-size:.76rem;color:#64748b;line-height:1.35}
+      .tnd-srcp-x{margin-inline-start:auto;flex:none;width:1.9rem;height:1.9rem;border-radius:9px;display:grid;place-items:center;color:#64748b}.tnd-srcp-x:hover{background:#f1f5f9}
+      .tnd-srcp-b{display:grid;gap:.5rem}
       .tnd-src{display:flex;align-items:center;gap:.75rem;width:100%;padding:.7rem .85rem;border:1px solid #e2e8f0;border-radius:13px;background:#fff;text-align:start;transition:.15s}
       .tnd-src:hover{border-color:#93c5fd;background:#f8fafc}.tnd-src[disabled]{opacity:.55;pointer-events:none}
-      .tnd-src-co{display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:.72rem;letter-spacing:.02em}
-      .dark .tnd-src{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-src-co{background:rgb(37 99 235/.15);color:#93c5fd}
+      .tnd-src-co{display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:.72rem;letter-spacing:.02em;flex:none}
+      .dark .tnd-srcp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b{color:#f1f5f9}
+      .dark .tnd-src{background:#0b1220;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-src-co,.dark .tnd-srcp-ic{background:rgb(37 99 235/.15);color:#93c5fd}
     </style>
     <?php endif; ?>
-    <script>
-    (function () {
-      var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'busy' => t('بنسحب…'), 'done' => t('وصلت %s منافسة جديدة ✓'), 'none' => t('مفيش منافسات جديدة دلوقتي.'), 'err' => t('حصلت مشكلة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-      var dlg = document.getElementById('tnd-src-dlg');
-      function post(src) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'pull'); d.append('src', src); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
-      // زرار "اسحب الآن" يفتح بوب أب اختيار الدولة كل مرة؛ والاختيار بيسحب مباشرةً (synchronous)
-      function openDlg() { if (!dlg) return; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); }
-      function closeDlg() { if (!dlg) return; if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); }
-      document.querySelectorAll('.js-tnd-pull').forEach(function (b) { if (b.dataset.bound) return; b.dataset.bound = '1'; b.addEventListener('click', function () { openDlg(); }); });
-      if (dlg) {
-        dlg.addEventListener('click', function (e) { if (e.target.closest('[data-close]') || e.target === dlg) closeDlg(); });
-        dlg.querySelectorAll('.js-tnd-src').forEach(function (b) {
-          b.addEventListener('click', function () {
-            if (b.dataset.busy) return; b.dataset.busy = '1'; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = true; });
-            var lbl = b.querySelector('b'), orig = lbl ? lbl.textContent : ''; if (lbl) lbl.textContent = C.busy;
-            post(b.dataset.src).then(function (j) {
-              if (!j.ok) { delete b.dataset.busy; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; if (window.fxToast) fxToast(j.error || C.err, 'error'); return; }
-              var n = (j.res && j.res.new) || 0;
-              if (window.fxToast) fxToast(n > 0 ? C.done.replace('%s', n) : C.none, 'success');
-              if (n > 0 || (j.res && j.res.updated)) { closeDlg(); setTimeout(function () { location.reload(); }, 900); }
-              else { delete b.dataset.busy; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; }
-            }).catch(function () { delete b.dataset.busy; dlg.querySelectorAll('.js-tnd-src').forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; if (window.fxToast) fxToast(C.err, 'error'); });
-          });
-        });
-      }
-    })();
-    </script>
 
     <?php if (!$cfg['words']): ?>
       <div class="card p-4 mb-4 flex flex-wrap items-center gap-3 text-sm"><?= ui_icon('id', 'w-5 h-5 text-ink-400') ?><span class="flex-1 text-ink-600"><?= e(t('معرفة الشركة مفيهاش مجال ولا خدمات لسه، فمش عارفين ندوّر على إيه. كمّل "عن الشركة" و"الخدمات".')) ?></span>
@@ -258,7 +239,7 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
       <?php if ($h['stale'] && $h['age'] !== null): ?><span class="text-xs text-amber-700"><?= e(t('البيانات متأخرة: آخر تحديث %s.', $ago($h['age']))) ?></span><?php endif; ?>
       <span class="ms-auto"></span>
       <?php if ($mgr): ?><button type="button" popovertarget="tnd-cfg" class="btn-ghost"><?= ui_icon('sliders', 'w-4 h-4') ?><?= e(t('كلمات البحث')) ?><?= $cfg['words'] ? ' <span class="rounded-full bg-brand-600 text-[#fff] text-[11px] px-1.5">' . count($cfg['words']) . '</span>' : '' ?></button><?php endif; ?>
-      <?php if (is_ws_owner()): ?><button type="button" class="btn-ghost js-tnd-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('اسحب الآن')) ?></span></button><?php endif; ?>
+      <?php if (is_ws_owner()): ?><button type="button" popovertarget="tnd-src-dlg" class="btn-ghost js-tnd-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('اسحب الآن')) ?></span></button><?php endif; ?>
     </div>
 
     <?php if (count($facets['co']) > 1 || $facets['rg'] || $facets['act'] || $facets['agc'] || $facets['typ']): ?>
@@ -364,7 +345,8 @@ render(t('آخر المنافسات'), 'tenders', function () use ($cfg, $h, $ro
     </dialog>
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'marks' => $L,
         'L' => ['err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
-        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'),
+        'pBusy' => t('بنسحب…'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= e(APP_VERSION) ?>"></script>
     <script src="assets/tenders.js?v=<?= e(APP_VERSION) ?>"></script>
     <?php

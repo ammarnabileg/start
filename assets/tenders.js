@@ -32,6 +32,27 @@
     root.querySelectorAll('[data-f]').forEach(function (s) { s.value = ''; s.removeAttribute('data-on'); });
     syncClear(); mk.apply(); recount();
   });
+  // بوب أب السحب: الفتح native عبر popovertarget، وهنا بس تنفيذ السحب المباشر لكل مصدر (بيشتغل مع SPA لأنه في ملف خارجي)
+  (function () {
+    var dlg = document.getElementById('tnd-src-dlg'); if (!dlg) return;
+    function srcPost(src) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'pull'); d.append('src', src); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+    dlg.querySelectorAll('.js-tnd-src').forEach(function (b) {
+      if (b.dataset.bound) return; b.dataset.bound = '1';
+      b.addEventListener('click', function () {
+        if (b.dataset.busy) return; b.dataset.busy = '1';
+        var btns = dlg.querySelectorAll('.js-tnd-src'); btns.forEach(function (x) { x.disabled = true; });
+        var lbl = b.querySelector('b'), orig = lbl ? lbl.textContent : ''; if (lbl) lbl.textContent = L.pBusy;
+        function reset() { delete b.dataset.busy; btns.forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; }
+        srcPost(b.dataset.src).then(function (j) {
+          if (!j || !j.ok) { reset(); toast((j && j.error) || L.err, 'error'); return; }
+          var n = (j.res && j.res.new) || 0;
+          toast(n > 0 ? (L.pDone || '').replace('%s', n) : L.pNone, 'success');
+          if (n > 0 || (j.res && j.res.updated)) { try { dlg.hidePopover(); } catch (e) {} setTimeout(function () { location.reload(); }, 900); }
+          else reset();
+        }).catch(function () { reset(); toast(L.err, 'error'); });
+      });
+    });
+  })();
   var first = root.querySelector('[data-mk-stat="match"]'); if (first) { first.classList.remove('mk-on'); first.click(); } // الافتراضي: تناسبك
   // الأرقام فوق بتتحدث مع كل تغيير
   function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0 };
