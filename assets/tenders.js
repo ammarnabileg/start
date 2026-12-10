@@ -18,9 +18,10 @@
   function post(a, id) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', a); d.append('id', id); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   var dlg = document.getElementById('tnd-dlg'), cur = null;
   // فلاتر متعددة (زي المواقع الكبيرة): النشاط، النوع، الجهة، الموعد — بتتركّب فوق كروت الأرقام والبحث
-  var F = { co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
+  var F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
   function facetOk(r) {
     var d = r.dataset;
+    if (F.src && (d.fSrc || '') !== F.src) return false;
     if (F.co && (d.fCo || 'SA') !== F.co) return false;
     if (F.rg && d.fRg !== F.rg) return false;
     if (F.act && d.fAct !== F.act) return false;
@@ -34,19 +35,19 @@
   }
   var mk = MKList(root, { onOpen: open, extra: facetOk });
   var clearBtn = root.querySelector('[data-f-clear]');
-  function syncClear() { var any = F.co || F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
+  function syncClear() { var any = F.src || F.co || F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
   root.querySelectorAll('[data-f]').forEach(function (s) {
     s.addEventListener('change', function () { F[s.dataset.f] = s.value; if (s.value) s.setAttribute('data-on', '1'); else s.removeAttribute('data-on'); syncClear(); mk.apply(); recount(); });
   });
   if (clearBtn) clearBtn.addEventListener('click', function () {
-    F = { co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
+    F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
     root.querySelectorAll('[data-f]').forEach(function (s) { s.value = ''; s.removeAttribute('data-on'); });
     syncClear(); mk.apply(); recount();
   });
   // بوب أب السحب: الفتح native عبر popovertarget، وهنا بس تنفيذ السحب المباشر لكل مصدر (بيشتغل مع SPA لأنه في ملف خارجي)
   (function () {
     var dlg = document.getElementById('tnd-src-dlg'); if (!dlg) return;
-    function srcPost(src) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'pull'); d.append('src', src); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+    function srcPost(co) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'pull'); d.append('co', co); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
     dlg.querySelectorAll('.js-tnd-src').forEach(function (b) {
       if (b.dataset.bound) return; b.dataset.bound = '1';
       b.addEventListener('click', function () {
@@ -54,7 +55,7 @@
         var btns = dlg.querySelectorAll('.js-tnd-src'); btns.forEach(function (x) { x.disabled = true; });
         var lbl = b.querySelector('b'), orig = lbl ? lbl.textContent : ''; if (lbl) lbl.textContent = L.pBusy;
         function reset() { delete b.dataset.busy; btns.forEach(function (x) { x.disabled = false; }); if (lbl) lbl.textContent = orig; }
-        srcPost(b.dataset.src).then(function (j) {
+        srcPost(b.dataset.co).then(function (j) {
           if (!j || !j.ok) { reset(); toast((j && j.error) || L.err, 'error'); return; }
           var n = (j.res && j.res.new) || 0;
           toast(n > 0 ? (L.pDone || '').replace('%s', n) : L.pNone, 'success');

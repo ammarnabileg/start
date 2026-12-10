@@ -108,4 +108,11 @@ return [
     'وصلت للحد الأقصى.' => 'You have reached the maximum.',
     'وقّفها' => 'Pause it',
     'يتم السحب على الكلمات المفعّلة فقط لتوفير الرصيد. الرقم = عدد المنافسات النشطة المطابقة.' => 'Only active keywords are pulled, to save credit. The number = matching active tenders.',
+    'كل المصادر' => 'All sources',
+    'اعتماد' => 'Etimad',
+    'تنافُس' => 'Tanafos',
+    'فُرصة' => 'Forsah',
+    'مجلس المناقصات' => 'Tenders Board',
+    'مجلس المناقصات (البحرين)' => 'Tenders Board (Bahrain)',
+    'تم سحب مصادر هذه الدولة اليوم بالفعل. التحديث التالي غدًا.' => 'This country\'s sources were already pulled today. Next update tomorrow.',
 ];

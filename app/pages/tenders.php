@@ -44,13 +44,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
     }
     if ($a === 'pull' && is_ws_owner() && function_exists('tnd_source_pull_now')) {
-        // سحب مباشر مجاني موحّد: المستخدم بيختار الدولة/المصدر من بوب أب، ونفس طريقة اعتماد لكلهم
-        $src = preg_replace('/[^a-z_]/', '', (string)($_POST['src'] ?? 'etimad')) ?: 'etimad';
-        if (!isset(tnd_sources()[$src])) $J(['ok' => false, 'error' => t('المصدر غير متاح.')], 400);
-        $day = 'tenders_pull_day_' . $src;
-        if (!is_admin() && (string)setting($day, '') === gmdate('Y-m-d')) $J(['ok' => false, 'error' => t('تم سحب هذا المصدر اليوم بالفعل. التحديث التالي غدًا.')], 429);
-        try { @set_time_limit(120); $res = tnd_source_pull_now($src); save_setting($day, gmdate('Y-m-d')); $J(['ok' => true, 'res' => $res]); }
-        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+        // سحب مباشر مجاني بالدولة: المستخدم بيختار الدولة، وإحنا بنسحب من كل مصادرها الشغّالة بنفس طريقة اعتماد
+        $co = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['co'] ?? $_POST['country'] ?? '')));
+        if ($co === '' && ($s0 = preg_replace('/[^a-z_]/', '', (string)($_POST['src'] ?? ''))) !== '' && isset(tnd_sources()[$s0])) $co = strtoupper((string)tnd_sources()[$s0]['country']); // توافق قديم
+        $srcs = array_filter(tnd_sources_on(), function ($s) use ($co) { return strtoupper((string)$s['country']) === $co; });
+        if (!$srcs) $J(['ok' => false, 'error' => t('المصدر غير متاح.')], 400);
+        @set_time_limit(180);
+        $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0]; $pulled = 0; $errs = [];
+        foreach ($srcs as $key => $s) {
+            $day = 'tenders_pull_day_' . $key;
+            if (!is_admin() && (string)setting($day, '') === gmdate('Y-m-d')) continue; // المصدر ده اتسحب النهاردة
+            try { $res = tnd_source_pull_now($key); save_setting($day, gmdate('Y-m-d')); $pulled++;
+                foreach (['new', 'updated', 'skipped'] as $k) $tot[$k] += (int)($res[$k] ?? 0);
+            } catch (Throwable $e) { $errs[] = $e->getMessage(); }
+        }
+        if ($pulled === 0) $J(['ok' => false, 'error' => $errs ? implode(' · ', $errs) : t('تم سحب مصادر هذه الدولة اليوم بالفعل. التحديث التالي غدًا.')], $errs ? 400 : 429);
+        $J(['ok' => true, 'res' => $tot + ['sources' => $pulled, 'errors' => $errs]]);
     }
     // حالة منافسة (حفظ، قدّمت، إخفاء، صفقة) - JSON
     $tid = (int)($_POST['id'] ?? 0);
@@ -91,10 +100,11 @@ foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] |
     if ($t['hits'] && !$hid && $act) $counts['match']++; if ($t['hits'] && !$hid && $act && $t['deadline'] && strtotime($t['deadline']) < time() + 3 * 86400) $counts['soon']++;
     if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts['all']++; }
 // قيم الفلاتر (فاسِت): الدولة، المنطقة، النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
-$facets = ['co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
+$facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
 foreach ($rows as $t) {
     $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time());
     if (!$vis) continue;
+    $sk = trim((string)($t['src'] ?? '')); if ($sk !== '') $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1;
     $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
     $facets['co'][$co] = ($facets['co'][$co] ?? 0) + 1;
     foreach (['rg' => trim((string)($t['region'] ?? '')), 'act' => trim((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
@@ -300,10 +310,14 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         <div class="min-w-0"><b><?= e(t('اسحب من أي دولة')) ?></b><small><?= e(t('اختر المصدر — السحب مباشر ومجاني بنفس الطريقة لكل الدول.')) ?></small></div>
         <button type="button" class="tnd-srcp-x" popovertarget="tnd-src-dlg" popovertargetaction="hide" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
       <div class="tnd-srcp-b">
-        <?php foreach (tnd_sources_on() as $key => $src): ?>
-        <button type="button" class="tnd-src js-tnd-src" data-src="<?= e($key) ?>">
-          <span class="tnd-src-co"><?= e($src['country']) ?></span>
-          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e($src['name']) ?></b><small class="block text-xs text-ink-500"><?= e(tnd_country_name($src['country'])) ?></small></span>
+        <?php // تجميع المصادر الشغّالة حسب الدولة — زرار واحد لكل دولة يسحب من كل مصادرها
+          $shortName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات')];
+          $byCo = [];
+          foreach (tnd_sources_on() as $key => $src) { $c = strtoupper((string)$src['country']); $byCo[$c][] = $shortName[$key] ?? $src['name']; }
+          foreach ($byCo as $code => $names): ?>
+        <button type="button" class="tnd-src js-tnd-src" data-co="<?= e($code) ?>">
+          <span class="tnd-src-co"><?= e($code) ?></span>
+          <span class="flex-1 text-start"><b class="block text-sm text-ink-900"><?= e(tnd_country_name($code)) ?></b><small class="block text-xs text-ink-500"><?= e(implode(' · ', $names)) ?></small></span>
           <?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?>
         </button>
         <?php endforeach; ?>
@@ -357,7 +371,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
               <?php endforeach; ?>
             </div>
           </div>
-          <?php if (count($facets['co']) > 1 || $facets['rg'] || $facets['act'] || $facets['agc'] || $facets['typ']): ?>
+          <?php if (count($facets['src']) > 1 || count($facets['co']) > 1 || $facets['rg'] || $facets['act'] || $facets['agc'] || $facets['typ']): ?>
           <div class="tnd-side-grp">
             <div class="tnd-side-t"><?= e(t('تصفية')) ?><button type="button" class="tnd-fac-clear hidden" data-f-clear><?= ui_icon('x', 'w-3.5 h-3.5') ?><?= e(t('مسح')) ?></button></div>
             <div class="tnd-facets">
@@ -367,6 +381,12 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                   foreach ($opts as $v => $n) echo '<option value="' . e((string)$v) . '">' . e(mb_strimwidth((string)$v, 0, 40, '…')) . ' (' . number_format($n) . ')</option>';
                   echo '</select></label>';
               };
+              $srcName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)')];
+              if (count($facets['src']) > 1) {
+                  echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('refresh', 'w-4 h-4') . '</span><select data-f="src"><option value="">' . e(t('كل المصادر')) . '</option>';
+                  foreach ($facets['src'] as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e($srcName[$sk] ?? ucfirst((string)$sk)) . ' (' . number_format($n) . ')</option>';
+                  echo '</select></label>';
+              }
               if (count($facets['co']) > 1) {
                   echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('globe', 'w-4 h-4') . '</span><select data-f="co"><option value="">' . e(t('كل الدول')) . '</option>';
                   foreach ($facets['co'] as $code => $n) echo '<option value="' . e((string)$code) . '">' . e(tnd_country_name((string)$code)) . ' (' . number_format($n) . ')</option>';
@@ -412,7 +432,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
               <article class="t-card" data-mk-row data-id="<?= (int)$t['id'] ?>" data-match="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act ? 1 : 0 ?>" data-soon="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act && $left !== null && $left < 3 * 86400 ? 1 : 0 ?>"
                 data-act="<?= $act && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-mark="<?= e((string)$t['mark']) ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['agency'] . ' ' . $t['branch'] . ' ' . $t['activity'] . ' ' . $t['ref'])) ?>"
                 data-s-name="<?= e(mb_strtolower($t['name'])) ?>" data-s-act="<?= e(mb_strtolower((string)$t['activity'])) ?>" data-s-dl="<?= $left === null ? 99999999 : (int)$left ?>" data-s-bk="<?= (float)$t['booklet'] ?>" data-s-type="<?= e((string)$t['type']) ?>"
-                data-f-co="<?= e($co) ?>" data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(trim((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
+                data-f-src="<?= e(trim((string)($t['src'] ?? ''))) ?>" data-f-co="<?= e($co) ?>" data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(trim((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
                 data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
                 <label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>"></label>
                 <div class="t-card-top">
