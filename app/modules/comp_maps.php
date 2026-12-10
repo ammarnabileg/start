@@ -170,7 +170,28 @@ function cg_report(array $c): array
         if ($s && $s <= 2 && count($bad) < 15) $bad[] = ['branch' => (string)$r['title'], 'stars' => $s, 'text' => mb_substr((string)$r['text'], 0, 400), 'who' => (string)$r['author'], 'at' => $r['at'] ? fmt_date($r['at'], 'd/m/Y') : '', 'reply' => (string)$r['reply']];
     }
     sort($mins); arsort($words);
+    $rate = $rev ? (int)round($rep / count($rev) * 100) : null;
+
+    // اتجاه التقييم (مرجّح بعدد المراجعات) وسرعة النمو وأضعف فرع: مؤشرات فرص التفوق عليه
+    $mom = null; $mw = 0; $ms = 0;
+    foreach ($P as $p) if ($p['dRating'] !== null && $p['count']) { $ms += $p['dRating'] * $p['count']; $mw += (int)$p['count']; }
+    if ($mw) $mom = round($ms / $mw, 2);
+    $cut30 = strtotime('-30 days'); $v30 = 0;
+    foreach ($rev as $r) if ($r['at'] && strtotime($r['at']) >= $cut30) $v30++;
+    $negShare = $rev ? (int)round(($dist[1] + $dist[2]) / count($rev) * 100) : 0;
+    $weak = null;
+    foreach ($P as $p) if ($p['rating'] !== null && (int)$p['count'] > 5 && ($weak === null || $p['rating'] < $weak['rating'])) $weak = $p;
+
+    // الإنسايت: أوضح فرصة واحدة (بالأولوية)
+    $insight = '';
+    if ($rate !== null && count($rev) >= 8 && $rate < 50) $insight = t('بطيء في الرد: يرد على %s%% فقط من المراجعات. تميّز بالرد السريع على كل تقييم.', $rate);
+    elseif ($mom !== null && $mom <= -0.1) $insight = t('تقييمه في انخفاض (%s خلال 90 يومًا). عملاؤه غير الراضين فرصة لك الآن.', ($mom > 0 ? '+' : '') . $mom);
+    elseif ($weak && $weak['rating'] < 4.0) $insight = t('أضعف فروعه «%s» بتقييم %s. ركّز منافستك في محيطه.', mb_substr((string)$weak['title'], 0, 40), (string)$weak['rating']);
+    elseif ($negShare >= 25 && count($rev) >= 8) $insight = t('%s%% من مراجعاته سلبية. نقاط ضعفه واضحة في الشكاوى بالأسفل — اجعلها نقاط تميّزك.', $negShare);
+    elseif ($mom !== null && $mom >= 0.2) $insight = t('تقييمه يتحسّن (+%s خلال 90 يومًا). راقب ما الذي يفعله بشكل صحيح.', $mom);
+
     return ['on' => cg_on(), 'links' => cg_links($c), 'pending' => cg_pending($cid), 'err' => (string)setting('cg_err_' . $cid, ''), 'found' => setting('cg_found_' . $cid, null),
         'branches' => $P, 'avg' => $sumN ? round($sumW / $sumN, 2) : null, 'total' => array_sum(array_column($P, 'count')),
-        'rev' => ['n' => count($rev), 'dist' => $dist, 'replied' => $rep, 'rate' => $rev ? (int)round($rep / count($rev) * 100) : null, 'median' => $mins ? (int)round($mins[(int)floor((count($mins) - 1) / 2)]) : null, 'words' => array_slice($words, 0, 12, true), 'bad' => $bad]];
+        'insight' => $insight, 'mom' => $mom, 'v30' => $v30, 'negShare' => $negShare,
+        'rev' => ['n' => count($rev), 'dist' => $dist, 'replied' => $rep, 'rate' => $rate, 'median' => $mins ? (int)round($mins[(int)floor((count($mins) - 1) / 2)]) : null, 'words' => array_slice($words, 0, 12, true), 'bad' => $bad]];
 }
