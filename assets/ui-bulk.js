@@ -311,7 +311,8 @@
   }
   // الوضع بيتقري من آخر اختيار فعلي للمستخدم (مش من أول نسخة في الصفحة؛ النافذة ممكن تتحمّل مرتين فوق صفحة المنشورات)
   var curMode = 'check';
-  function mode() { return curMode; }
+  // المتصفح بيرجّع اختيار الراديو بعد الريفرش من غير حدث change: نقرأ أي نسخة مختارة على "إنشاء"
+  function mode() { if (curMode === 'check') { var c = $$('input[name=mode][value=create]').some(function (x) { return x.checked; }); if (c) curMode = 'create'; } return curMode; }
   document.addEventListener('change', function (e) { var r = e.target; if (r && r.name === 'mode' && r.type === 'radio' && r.checked) { curMode = r.value === 'create' ? 'create' : 'check';
     $$('input[name=mode]').forEach(function (x) { x.checked = x.value === curMode; }); } }, true);
 
