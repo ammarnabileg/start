@@ -68,7 +68,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
     </style>
     <div class="aw-wrap">
       <div class="flex items-start justify-between gap-3 flex-wrap">
-        <p class="aw-intro"><?= e(t('آخر ترسيات العقود في دول الخليج: مين كسب العقد، وبكام، ومع مين. بيانات تُجمع مجانًا وتتحدّث تلقائيًا — تعرف منها المشاريع اللي رست والشركات الفايزة اللي بقت عملاء محتملين لخدماتك.')) ?></p>
+        <p class="aw-intro"><?= e(t('آخر ترسيات العقود في دول الخليج: مين كسب العقد، وبكام، ومع مين.')) ?></p>
         <div class="flex items-center gap-2 flex-wrap">
           <span class="aw-upd"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span data-aw-ago><?= e($awAge === null ? t('لسه ماوصلش بيانات') : t('آخر تحديث %s', $ago($awAge))) ?></span></span>
           <?php if ($mgr): ?><button type="button" class="btn-primary !py-2 js-aw-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
