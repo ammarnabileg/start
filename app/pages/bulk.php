@@ -197,6 +197,8 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'd
             $claimed = true;
             try { $cl = db()->prepare("INSERT IGNORE INTO bulk_dedup (workspace_id, dkey) VALUES (?, ?)"); $cl->execute([$wid, $dkey]); $claimed = $cl->rowCount() > 0; }
             catch (Throwable $e) { $claimed = true; } // لو الجدول لسه مش موجود: نكمّل عادي بدون منع تكرار
+            // حجز يتيم (الطلب مات قبل ما المنشور يتعمل): مفيش post_id وعدّى عليه 3 دقايق → نعيد الحجز ونعمله
+            if (!$claimed) { try { $rc = db()->prepare("UPDATE bulk_dedup SET created_at = NOW() WHERE workspace_id = ? AND dkey = ? AND post_id = '' AND created_at < NOW() - INTERVAL 3 MINUTE"); $rc->execute([$wid, $dkey]); $claimed = $rc->rowCount() > 0; } catch (Throwable $e) {} }
             if (!$claimed) { $row['ok'] = true; $row['skipped'] = true; $skipped++; $valid++; $res[] = $row; continue; }
             if ($rl > 0) { // بعد أول 429 مانكملش ضرب في نفس الدفعة: الباقي يرجع للواجهة تعيده بعد شوية
                 try { db()->prepare("DELETE FROM bulk_dedup WHERE workspace_id = ? AND dkey = ?")->execute([$wid, $dkey]); } catch (Throwable $e) {}
