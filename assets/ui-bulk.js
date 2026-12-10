@@ -792,7 +792,13 @@
             if (left-- <= 0) return next(); setTimeout(tick, 1000);
           }; tick(); return;
         }
-        setTimeout(next, 0);
+        // استراحة 30 ثانية بين كل دفعة والتانية عشان Zernio مايزهقش
+        if (k >= chunks.length) return setTimeout(next, 0);
+        var gap = 30, gtick = function () {
+          if (stopped) return finish(f(S.userstop, k));
+          $('#bk-prog-t').textContent = X.rtl ? 'استراحة بين الدفعات… الدفعة ' + (k + 1) + ' من ' + chunks.length + ' بعد ' + gap + ' ث' : 'Pause between batches… batch ' + (k + 1) + ' of ' + chunks.length + ' in ' + gap + 's';
+          if (gap-- <= 0) return next(); setTimeout(gtick, 1000);
+        }; gtick();
       }).catch(function (err) {
         // خطأ على مستوى الدفعة (غالبًا كثرة طلبات مؤقتة): استنى وأعد نفس الدفعة بدل ما توقف الرفع كله
         if (tries < 8) {
