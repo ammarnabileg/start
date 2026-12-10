@@ -282,11 +282,16 @@
       + (missing.length ? ' · <span class="text-red-600 font-medium">' + esc(f(S.need, missing.join(', '))) + '</span>' : '') + (rows.length > 5000 ? ' · <span class="text-red-600">' + esc(S.max) + '</span>' : '') + (dirty ? ' <span class="text-amber-700">' + esc(S.edited) + '</span>' : '');
     $('#bk-filter [data-f=srv]').classList.toggle('hidden', !srvN);
     var batches = Math.max(1, Math.ceil(rows.length / (col('accounts') > -1 ? 25 : CHUNK)));
-    $('#bk-go-hint').textContent = rows.length ? f(mode() === 'create' ? S.goCreate : S.goCheck, rows.length, batches) : S.empty;
+    goHint();
     $('#bk-go').disabled = !rows.length || missing.length > 0 || rows.length > 5000;
     selBar(); days(); save();
   }
-  function selBar() {
+  function goHint() {
+    var batches;
+    var nSel = Object.keys(sel).filter(function (k) { return sel[k]; }).length, nGo = nSel || rows.length; batches = Math.max(1, Math.ceil(nGo / (col('accounts') > -1 ? 25 : CHUNK)));
+    $('#bk-go-hint').textContent = rows.length ? (nSel ? (X.rtl ? '[المتحدد بس] ' : '[Selected only] ') : '') + f(mode() === 'create' ? S.goCreate : S.goCheck, nGo, batches) : S.empty;
+  }
+  function selBar() { goHint();
     var n = Object.keys(sel).length;
     $('#bk-selbar').classList.toggle('hidden', !n);
     $('#bk-seln').textContent = f(S.sel, n); $('#bk-selc').textContent = n;
@@ -704,7 +709,7 @@
     e.preventDefault();
     if (!rows.length) return alert(S.pick);
     var m = mode();
-    if (m === 'create') { var now = rows.filter(function (r) { return truthy(r[col('publish_now')]); }).length; (window.fxAsk ? fxAsk(f(S.confirm, rows.length, now), { danger: false }) : Promise.resolve(confirm(f(S.confirm, rows.length, now)))).then(function (ok) { if (ok) run(m); }); return; }
+    if (m === 'create') { var nS = Object.keys(sel).filter(function (k) { return sel[k]; }).length, now = rows.filter(function (r, i) { return (!nS || sel[i]) && truthy(r[col('publish_now')]); }).length; (window.fxAsk ? fxAsk(f(S.confirm, nS || rows.length, now), { danger: false }) : Promise.resolve(confirm(f(S.confirm, nS || rows.length, now)))).then(function (ok) { if (ok) run(m); }); return; }
     run(m);
   });
   function run(m) {
@@ -712,7 +717,8 @@
     var direct = col('accounts') > -1, SZ = direct ? 25 : CHUNK;
     var chunks = [], RL = /429|rate.?limit|too many|كثرة الطلبات|الطلبات كتير|الطلبات كثيرة/i, retryQ = [], round = 0, rtry = {}, WAIT = 90;
     function split(list) { var c = []; for (var o = 0; o < list.length; o += SZ) c.push(list.slice(o, o + SZ)); return c; }
-    chunks = split(rows.map(function (_, i) { return i; }));
+    var only = Object.keys(sel).filter(function (k) { return sel[k]; }).map(Number).filter(function (i) { return i < rows.length; }).sort(function (a, b) { return a - b; }); // لو فيه سطور متحددة: نبعتها هي بس
+    chunks = split(only.length ? only : rows.map(function (_, i) { return i; }));
     var agg = { total: 0, valid: 0, invalid: 0, groups: {}, explain: {}, created: [], warnings: {} }, okRows = [];
     srvErr = {};
     var go = $('#bk-go'), prog = $('#bk-prog'), bar = $('#bk-prog-bar');
