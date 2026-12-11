@@ -106,12 +106,15 @@ function ps_cal_scheduled(Zernio $z, int $from, int $to, ?array $fixture = null)
     $in = function ($p) use ($from, $to) { $t = strtotime((string)($p['scheduledFor'] ?? '')); return $t && $t >= $from && $t <= $to; };
     if ($fixture !== null) return array_values(array_filter($fixture, function ($p) use ($in) { return ($p['status'] ?? '') === 'scheduled' && $in($p); }));
     $out = [];
-    for ($pg = 1; $pg <= 30; $pg++) {
+    for ($pg = 1; $pg <= 40; $pg++) {
         $r = $z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => zernio_profile()]);
         $list = (array)($r['posts'] ?? []);
         foreach ($list as $p) if ($in($p)) $out[] = $p;
-        $last = $list ? strtotime((string)(end($list)['scheduledFor'] ?? '')) : 0;
-        if (count($list) < 100 || ($last && $last > $to) || $pg >= (int)($r['pagination']['pages'] ?? $pg)) break;
+        // مع أكتر من اتصال الصفحة بتبقى مدموجة من كذا اتصال، فعدد الصفحات/آخر عنصر بتاع اتصال واحد بس:
+        // نكمّل لحد ما الصفحة تفضى أو كل اللي فيها بعد نهاية الفترة
+        if (!$list) break;
+        $minT = PHP_INT_MAX; foreach ($list as $p) { $t = strtotime((string)($p['scheduledFor'] ?? '')); if ($t && $t < $minT) $minT = $t; }
+        if ($minT > $to) break;
     }
     return $out;
 }
