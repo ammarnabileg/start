@@ -165,7 +165,7 @@ document.querySelectorAll('form.gr-f').forEach(function(f){f.addEventListener('s
     <p class="text-ink-600 text-lg mt-4 max-w-2xl mx-auto">Enter your website. We analyze your business and show you your positioning, ready posts, a 50 point SEO audit, 5 target companies with their decision makers, and open government tenders in your field.</p>
     <?php $form(); ?>
     <?php if ($err): ?><div class="gr-err max-w-[760px] mx-auto"><?= e($err) ?></div><?php endif; ?>
-    <div class="gr-trust"><span>✓ No credit card</span><span>✓ 150 countries</span><span>✓ Arabic, English, French reports</span></div>
+    <div class="gr-trust"><span>✓ Real companies and people</span><span>✓ 150 countries</span><span>✓ Arabic, English, French reports</span></div>
     <div class="gr-num"><div><b>50</b><span>SEO checks</span></div><div><b>5</b><span>target companies</span></div><div><b>5</b><span>open tenders</span></div></div>
   </section>
 
@@ -193,7 +193,6 @@ document.querySelectorAll('form.gr-f').forEach(function(f){f.addEventListener('s
 
   <section class="gr-sec gr-rv gr-faq" style="max-width:760px;margin-inline:auto">
     <h2 class="text-center">Questions</h2>
-    <details><summary>Does it cost anything?</summary><p>No. The report costs nothing and needs no credit card. You only create an account to unlock contact details and the full audit.</p></details>
     <details><summary>Where do the companies and people come from?</summary><p>We match your business against company databases for the country you choose and show the senior people who usually make the buying decision.</p></details>
     <details><summary>Which countries are supported?</summary><p>Target companies work for about 150 countries. Tenders currently cover the Gulf region.</p></details>
     <details><summary>Do you store my website data?</summary><p>We only read your public pages to build the report. Your uploaded profile is used for this report only.</p></details>
