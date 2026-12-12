@@ -290,6 +290,7 @@ html{scroll-behavior:smooth}
         <div class="text-white font-bold mb-2"><?= e(t('خطة نمو مجانية لشركتك في دقيقة')) ?></div>
         <div class="flex flex-col sm:flex-row gap-2">
           <input name="u" required dir="ltr" placeholder="yourcompany.com" class="flex-1 min-w-0 rounded-xl px-4 py-3 text-ink-900 bg-white border-0">
+          <select name="c" required class="rounded-xl px-3 py-3 text-ink-900 bg-white border-0"><?php foreach (['SA' => 'السعودية', 'AE' => 'الإمارات', 'QA' => 'قطر', 'KW' => 'الكويت', 'BH' => 'البحرين', 'OM' => 'عُمان', 'EG' => 'مصر', 'JO' => 'الأردن'] as $k => $v): ?><option value="<?= $k ?>"><?= e(t($v)) ?></option><?php endforeach; ?></select>
           <button class="rounded-xl font-bold px-5 py-3 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('ابدأ مجانًا')) ?></button>
         </div>
         <label class="block mt-2 text-xs" style="color:rgba(226,232,240,.75)"><?= e(t('ملف الشركة (اختياري):')) ?> <input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="text-xs"></label>
