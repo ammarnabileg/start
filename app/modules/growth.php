@@ -26,7 +26,8 @@ function anl_extra(string $u): array
     $soc = []; foreach (['Instagram' => 'instagram.com/', 'Facebook' => 'facebook.com/', 'X' => '(?:twitter|x)\.com/', 'TikTok' => 'tiktok.com/@', 'Snapchat' => 'snapchat.com/add', 'LinkedIn' => 'linkedin.com/(?:company|in)/', 'YouTube' => 'youtube.com/', 'WhatsApp' => '(?:wa\.me|api\.whatsapp\.com)/'] as $n => $re) if (preg_match('#href=["\'][^"\']*' . $re . '#i', $h)) $soc[] = $n;
     $txt = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(preg_replace('#<(script|style)\b.*?</\1>#is', '', $h)), ENT_QUOTES, 'UTF-8'))); $words = $txt === '' ? 0 : count(explode(' ', $txt));
     $links = preg_match_all('#<a\s#i', $h);
-    return ['ms' => $ms, 'kb' => (int)round(strlen($h) / 1024), 'chk' => $chk, 'tech' => $tech, 'ads' => $ads, 'soc' => $soc, 'title' => $title, 'desc' => $desc, 'imgs' => $imgs, 'noalt' => $noalt, 'words' => $words, 'links' => $links, 'lang' => $m1('#<html[^>]+lang=["\']([^"\']+)#i')];
+    $seo = []; try { $seo = seo50($h, $final, $ms, $title, $desc, $txt, $words, $imgs, $noalt); } catch (Throwable $e) {}
+    return ['seo' => $seo, 'ms' => $ms, 'kb' => (int)round(strlen($h) / 1024), 'chk' => $chk, 'tech' => $tech, 'ads' => $ads, 'soc' => $soc, 'title' => $title, 'desc' => $desc, 'imgs' => $imgs, 'noalt' => $noalt, 'words' => $words, 'links' => $links, 'lang' => $m1('#<html[^>]+lang=["\']([^"\']+)#i')];
 }
 
 /** إعدادات الأداة المجانية (من لوحة المالك: إعدادات المنصة) */
@@ -92,4 +93,73 @@ function grow_people(array $body): ?array
     $st['ap'] = (int)($st['ap'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
     try { $r = (array)(crm_api('/mixed_people/api_search', $body + ['person_seniorities' => crm_seniorities(), 'page' => 1], $key)['people'] ?? []); save_setting('grow_apollo_err', ''); return $r; }
     catch (Throwable $e) { save_setting('grow_apollo_err', date('H:i') . ' ' . mb_substr($e->getMessage(), 0, 200)); return null; }
+}
+
+/** 50 فحصًا لتحسين الظهور في محركات البحث: [العنوان، ناجح؟، التفاصيل] */
+function seo50(string $h, string $u, int $ms, string $title, string $desc, string $txt, int $words, int $imgs, int $noalt): array
+{
+    $c = function ($re) use ($h) { return preg_match_all($re, $h); };
+    $has = function ($re) use ($h) { return (bool)preg_match($re, $h); };
+    $meta = function ($n) use ($h) { return preg_match('#<meta[^>]+(?:name|property)=["\']' . preg_quote($n, '#') . '["\'][^>]+content=["\']([^"\']*)#i', $h, $m) ? trim($m[1]) : ''; };
+    $host = (string)parse_url($u, PHP_URL_HOST); $path = (string)parse_url($u, PHP_URL_PATH);
+    $tl = mb_strlen($title); $dl = mb_strlen($desc); $kb = (int)round(strlen($h) / 1024);
+    $h1 = $c('#<h1[\s>]#i'); $h2 = $c('#<h2[\s>]#i'); $h3 = $c('#<h3[\s>]#i');
+    $a = preg_match_all('#<a\b[^>]*href=["\']([^"\'#]+)#i', $h, $am) ? $am[1] : []; $int = 0; $ext = 0;
+    foreach ($a as $l) { $lh = parse_url($l, PHP_URL_HOST); if (!$lh || stripos($lh, preg_replace('/^www\./', '', $host)) !== false) $int++; else $ext++; }
+    $scripts = $c('#<script\b[^>]*\bsrc=#i'); $css = $c('#<link[^>]+stylesheet#i'); $inl = $c('#<script\b(?![^>]*\bsrc=)#i');
+    $lazy = $c('#<img\b[^>]*loading=["\']lazy#i'); $wh = $c('#<img\b[^>]*\bwidth=#i'); $modern = $c('#\.(webp|avif)\b#i');
+    $ratio = $kb > 0 ? round(strlen($txt) / max(1, strlen($h)) * 100) : 0;
+    $r = [
+      ['HTTPS', stripos($u, 'https://') === 0, $u],
+      [t('طول عنوان الصفحة'), $tl >= 10 && $tl <= 65, t('%s حرفًا', $tl)],
+      [t('طول وصف الصفحة'), $dl >= 70 && $dl <= 165, t('%s حرفًا', $dl)],
+      [t('عنوان رئيسي H1 واحد'), $h1 === 1, (string)$h1],
+      [t('عناوين فرعية H2'), $h2 > 0, (string)$h2],
+      [t('عناوين H3'), $h3 > 0, (string)$h3],
+      [t('وسم viewport للجوال'), $has('#name=["\']viewport#i'), ''],
+      [t('لغة الصفحة محددة'), $has('#<html[^>]+lang=#i'), ''],
+      [t('اتجاه الصفحة (dir)'), $has('#<html[^>]+dir=#i'), ''],
+      [t('ترميز UTF-8'), $has('#charset=["\']?utf-8#i'), ''],
+      [t('رابط أساسي canonical'), $has('#rel=["\']canonical#i'), ''],
+      [t('وسم hreflang للغات'), $has('#hreflang=#i'), ''],
+      [t('غير محجوب عن الفهرسة'), !$has('#name=["\']robots["\'][^>]+noindex#i'), ''],
+      ['og:title', $meta('og:title') !== '', ''],
+      ['og:description', $meta('og:description') !== '', ''],
+      ['og:image', $meta('og:image') !== '', ''],
+      ['og:url', $meta('og:url') !== '', ''],
+      ['og:type', $meta('og:type') !== '', ''],
+      ['og:site_name', $meta('og:site_name') !== '', ''],
+      ['twitter:card', $meta('twitter:card') !== '', ''],
+      ['twitter:image', $meta('twitter:image') !== '', ''],
+      [t('بيانات منظمة Schema'), stripos($h, 'application/ld+json') !== false, ''],
+      [t('Schema للمؤسسة'), (bool)preg_match('#"@type"\s*:\s*"(Organization|LocalBusiness|Corporation)#i', $h), ''],
+      [t('Schema للموقع وبحثه'), stripos($h, '"WebSite"') !== false, ''],
+      [t('Schema لمسار التنقل'), stripos($h, 'BreadcrumbList') !== false, ''],
+      [t('أيقونة الموقع'), $has('#rel=["\'][^"\']*icon#i'), ''],
+      [t('أيقونة أجهزة Apple'), $has('#apple-touch-icon#i'), ''],
+      [t('ملف manifest'), $has('#rel=["\']manifest#i'), ''],
+      [t('لون السمة theme-color'), $meta('theme-color') !== '', ''],
+      [t('زمن الاستجابة'), $ms < 1200, $ms . ' ms'],
+      [t('حجم الصفحة'), $kb < 300, $kb . ' KB'],
+      [t('عدد ملفات JavaScript'), $scripts <= 15, (string)$scripts],
+      [t('عدد ملفات CSS'), $css <= 6, (string)$css],
+      [t('سكربتات مضمنة'), $inl <= 12, (string)$inl],
+      [t('الصور عليها نص بديل'), $imgs === 0 || $noalt / max(1, $imgs) < .2, t('%s من %s بلا وصف', $noalt, $imgs)],
+      [t('تحميل كسول للصور'), $imgs === 0 || $lazy > 0, (string)$lazy],
+      [t('أبعاد الصور محددة'), $imgs === 0 || $wh / max(1, $imgs) > .5, ''],
+      [t('صيغ صور حديثة WebP/AVIF'), $modern > 0, ''],
+      [t('حجم المحتوى النصي'), $words >= 300, t('%s كلمة', $words)],
+      [t('نسبة النص إلى الكود'), $ratio >= 10, $ratio . '%'],
+      [t('روابط داخلية'), $int >= 5, (string)$int],
+      [t('روابط خارجية'), $ext > 0, (string)$ext],
+      [t('رابط الصفحة قصير'), strlen($path) <= 60, ''],
+      [t('رابط بلا شرطة سفلية'), strpos($u, '_') === false, ''],
+      [t('بريد أو هاتف ظاهر'), $has('#(mailto:|tel:)#i'), ''],
+      [t('أداة تحليلات مثبتة'), $has('#(gtag\(|googletagmanager|clarity\.ms|plausible)#i'), ''],
+      [t('خطوط مُحمّلة مسبقًا'), $has('#rel=["\']preload#i'), ''],
+      [t('اتصال مسبق preconnect'), $has('#rel=["\']preconnect#i'), ''],
+      [t('لا إطارات iframe كثيرة'), $c('#<iframe#i') <= 3, (string)$c('#<iframe#i')],
+      [t('لا استخدام لوسوم قديمة'), !$has('#<(font|center|marquee)\b#i'), ''],
+    ];
+    return $r;
 }

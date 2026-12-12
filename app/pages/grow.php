@@ -117,9 +117,23 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
 .gr-err{margin-top:1rem;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:12px;padding:.7rem .9rem;font-size:.88rem}
 .gr-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}@media(max-width:560px){.gr-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .gr-k div{border:1px solid #eef2f7;border-radius:12px;padding:.7rem;text-align:center}.gr-k b{display:block;font-size:1.3rem;font-weight:800;color:#2563eb}.gr-k span{font-size:.75rem;color:#64748b}
+.gr-ft{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem .9rem;font-size:.86rem}@media(min-width:640px){.gr-ft{grid-template-columns:repeat(3,minmax(0,1fr))}}.gr-ft span{color:#334155}.dark .gr-ft span{color:#cbd5e1}.gr-ft span::first-letter{color:#16a34a}
+#gr-cv{position:fixed;inset:0;z-index:-1;pointer-events:none}body{position:relative;z-index:0}
+.gr-card{animation:grIn .7s cubic-bezier(.2,.8,.2,1) both}.gr-rv{opacity:0;transform:translateY(24px);transition:opacity .7s,transform .7s cubic-bezier(.2,.8,.2,1);animation:none}.gr-rv.vis{opacity:1;transform:none}
+@keyframes grIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.gr-bar{width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}.vis .gr-bar{width:var(--w)}
+.gr-btn{transition:transform .2s,box-shadow .2s}.gr-btn:hover{transform:translateY(-2px);box-shadow:0 12px 24px -10px #2563eb}
+.gr-co{transition:transform .2s,border-color .2s,background .2s}.gr-co:hover{transform:translateX(-3px)}
+@media(prefers-reduced-motion:reduce){.gr-card,.gr-rv{animation:none;opacity:1;transform:none;transition:none}}
 </style>
 </head>
-<body class="font-sans">
+<body class="font-sans"><canvas id="gr-cv" aria-hidden="true"></canvas>
+<script>(function(){var c=document.getElementById('gr-cv'),x=c.getContext('2d'),P=[],W,H,R=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function sz(){W=c.width=innerWidth;H=c.height=innerHeight;P=[];for(var i=0;i<Math.min(70,W/18);i++)P.push({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.4,vy:(Math.random()-.5)*.4});}
+function f(){x.clearRect(0,0,W,H);var d=document.documentElement.classList.contains('dark');for(var i=0;i<P.length;i++){var p=P[i];p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>W)p.vx*=-1;if(p.y<0||p.y>H)p.vy*=-1;x.fillStyle=d?'rgba(96,165,250,.6)':'rgba(37,99,235,.35)';x.beginPath();x.arc(p.x,p.y,1.8,0,7);x.fill();
+for(var j=i+1;j<P.length;j++){var q=P[j],dd=Math.hypot(p.x-q.x,p.y-q.y);if(dd<130){x.strokeStyle=(d?'rgba(96,165,250,':'rgba(37,99,235,')+(.18*(1-dd/130))+')';x.beginPath();x.moveTo(p.x,p.y);x.lineTo(q.x,q.y);x.stroke();}}}if(!R)requestAnimationFrame(f);}
+addEventListener('resize',sz);sz();f();
+addEventListener('DOMContentLoaded',function(){var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('vis');o.unobserve(e.target);}});},{threshold:.12});document.querySelectorAll('.gr-rv').forEach(function(el){o.observe(el);});});})();</script>
 <div class="gr">
   <div class="flex items-center justify-between"><a href="<?= e(url('home')) ?>" class="font-extrabold text-lg text-ink-900 dark:text-white"><?= e($siteName) ?></a><a href="<?= e(url('login')) ?>" class="text-sm font-semibold text-blue-600"><?= e(t('تسجيل الدخول')) ?></a></div>
 
@@ -167,7 +181,26 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
     <div class="gr-cta"><b class="block text-ink-900 dark:text-white"><?= e(t('المحتوى والصور جاهزة')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا وانشر المنشورين على حساباتك بضغطة واحدة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا مجانيًا')) ?></a></div>
   </div>
 
-  <div class="gr-card" id="targets">
+  <?php $seo = (array)($x['seo'] ?? []); if ($seo): $sok = count(array_filter($seo, function ($z) { return $z[1]; })); ?>
+  <div class="gr-card gr-rv">
+    <div class="flex items-center justify-between gap-3"><h2><?= e(t('50 فحصًا لتحسين ظهورك في جوجل')) ?></h2><b class="text-2xl text-blue-600"><?= $sok ?>/<?= count($seo) ?></b></div>
+    <div class="h-2 rounded-full bg-ink-100 mt-3 overflow-hidden"><div class="h-full bg-blue-600 gr-bar" style="--w:<?= (int)round($sok / count($seo) * 100) ?>%"></div></div>
+    <div class="grid sm:grid-cols-2 gap-x-6 mt-4">
+    <?php foreach ($seo as $i => $z): $bl = $i >= 15; ?>
+      <div class="gr-p<?= $bl ? ' gr-blur' : '' ?>"><span><?= $z[1] ? '<span class="text-green-600">✓</span>' : '<span class="text-red-500">✗</span>' ?> <?= e($z[0]) ?></span><small class="text-ink-500" dir="auto"><?= e((string)$z[2]) ?></small></div>
+    <?php endforeach; ?>
+    </div>
+    <div class="gr-cta mt-4"><b><?= e(t('اطّلع على الفحوصات الـ 35 الباقية وخطة الإصلاح')) ?></b><div class="mt-3"><a class="gr-btn" href="<?= e(url('register')) ?>"><?= e(t('أنشئ حسابًا مجانًا')) ?></a></div></div>
+  </div>
+  <?php endif; ?>
+
+  <div class="gr-card gr-rv">
+    <h2><?= e(t('50 ميزة مجانية تحصل عليها عند التسجيل')) ?></h2>
+    <div class="gr-ft mt-4"><?php foreach (['خطة محتوى شهرية','كتابة منشورات بالذكاء الاصطناعي','تصميم صور المنشورات','جدولة على كل المنصات','تقويم محتوى','نشر جماعي','تحليل المنافسين','تحليل موقعك','50 فحص SEO كامل','خطة إصلاح SEO','تموضع للعلامة','صوت العلامة','قاعدة معرفة للشركة','استيراد ملف الشركة','استيراد الموقع','شركات مستهدفة','أصحاب القرار','إثراء جهات الاتصال','CRM للعملاء','مراحل الصفقات','مهام ومتابعات','منافسات حكومية','تنبيهات المنافسات','تفاصيل المنافسة','مشاركة مع الزملاء','صندوق رسائل موحد','ردود تلقائية','قوالب رسائل','حملات بريد','تقارير أداء','إحصاءات المنشورات','أفضل وقت للنشر','أفكار منشورات رائجة','هاشتاجات مقترحة','ترجمة المحتوى','عربي وإنجليزي','فريق ومستخدمون','صلاحيات','عدة شركات','ربط فيسبوك وإنستجرام','ربط لينكدإن','ربط X','ربط تيك توك','ربط سناب','تكامل Apollo','تصدير البيانات','واجهة عربية','وضع ليلي','تطبيق على الجوال','دعم فني'] as $f): ?><span>✓ <?= e(t($f)) ?></span><?php endforeach; ?></div>
+    <div class="text-center mt-5"><a class="gr-btn" href="<?= e(url('register')) ?>"><?= e(t('ابدأ مجانًا الآن')) ?></a></div>
+  </div>
+
+  <div class="gr-card gr-rv" id="targets">
     <h2><?= e(t('5 شركات مستهدفة لك')) ?></h2>
     <p class="text-sm text-ink-500 mt-1 mb-3"><?= e(t('شركات يُرجّح أن تشتري منك. اختر إحداها لعرض أصحاب القرار فيها.')) ?></p>
     <?php if (empty($G['ag'])): ?><p class="text-sm text-ink-500"><?= e(t('لم نعثر على شركات مناسبة في البحث السريع. سجّل لنبحث لك حسب المجال والمدينة والحجم.')) ?></p><?php endif; ?>
