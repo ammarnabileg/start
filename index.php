@@ -40,6 +40,11 @@ if (setting('app_version') !== APP_VERSION) {
     }
 }
 
+// أي فتح للصفحة من المتصفح بالشكل القديم index.php?p=x ← تحويل دائم للرابط النضيف /x
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate' && preg_match('#^/index\.php\?(.*)$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $um)) {
+    parse_str($um[1], $uq); $pg = (string)($uq['p'] ?? ''); unset($uq['p']);
+    if ($pg === '' || preg_match('/^[a-z0-9_]+$/', $pg)) { header('Location: /' . $pg . ($uq ? '?' . http_build_query($uq) : ''), true, 301); exit; }
+}
 ob_start('clean_links');
 $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
 if (!isset($_GET['p']) && !current_user() && empty($_COOKIE['zin'])) $page = 'home'; // الزائر الجديد يشوف الصفحة الرئيسية

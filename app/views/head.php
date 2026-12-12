@@ -1,3 +1,6 @@
+<script>(function(){function c(u){if(typeof u!=='string')return u;return u.replace(/(^|\/)index\.php\?p=([a-z0-9_]+)&?/i,function(m,a,p){return a+(a?'':'/')+p+'?';}).replace(/\?$/,'').replace(/\?#/,'#');}
+['pushState','replaceState'].forEach(function(k){var o=history[k];history[k]=function(s,t,u){return o.call(history,s,t,u==null?u:c(String(u)));};});
+if(/index\.php\?p=/.test(location.href))history.replaceState(history.state,'',c(location.pathname.replace(/^\//,'')+location.search)+location.hash);})();</script>
 <?php
 /**
  * الـ <head> المشترك: الخط (Alexandria)، الألوان، والمكونات.
