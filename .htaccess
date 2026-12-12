@@ -13,7 +13,10 @@ DirectoryIndex index.php
   # روابط نضيفة: /tenders?x=1 → index.php?p=tenders&x=1 (الروابط القديمة index.php?p= لسه شغالة)
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule ^([a-z_]+)/?$ index.php?p=$1 [QSA,L]
+  RewriteRule ^([a-z_]+)/$ /$1 [R=301,L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^([a-z_]+)$ index.php?p=$1 [QSA,L]
 </IfModule>
 <IfModule mod_setenvif.c>
   SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1

@@ -216,7 +216,7 @@
   document.addEventListener('click', function (e) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
     var a = e.target.closest('a[href]'); if (!a) return; var h = a.getAttribute('href') || '';
-    if (/[?&]p=calls\b/.test(h) && /[?&]dial=1/.test(h)) { e.preventDefault(); var m = h.match(/[?&]to=([^&]+)/), mf = h.match(/[?&]from=([^&]+)/); if (mf) LS.s('cx_from', decodeURIComponent(mf[1])); dialer(m ? decodeURIComponent(m[1]) : ''); return; }
+    if ((/[?&]p=calls\b/.test(h) || /\/calls(\?|$)/.test(h)) && /[?&]dial=1/.test(h)) { e.preventDefault(); var m = h.match(/[?&]to=([^&]+)/), mf = h.match(/[?&]from=([^&]+)/); if (mf) LS.s('cx_from', decodeURIComponent(mf[1])); dialer(m ? decodeURIComponent(m[1]) : ''); return; }
     var row = a.closest('#cl-list .cl-row');
     if (row && /[?&]id=/.test(h) && !/rec=/.test(h)) { e.preventDefault(); detail(row, a.href); }
   });

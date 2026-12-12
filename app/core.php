@@ -486,7 +486,20 @@ function url(string $page, array $params = []): string
     if (is_embed() && !isset($params['embed'])) {
         $params['embed'] = 1; // الروابط جوه النافذة المنبثقة تفضل جواها
     }
-    return 'index.php?' . http_build_query($params);
+    $pg = (string)$params['p']; unset($params['p']);
+    if (!preg_match('/^[a-z_]+$/', $pg)) return 'index.php?' . http_build_query(['p' => $pg] + $params);
+    $q = http_build_query($params);
+    return '/' . $pg . ($q !== '' ? '?' . $q : ''); // روابط نضيفة (القاعدة في .htaccess)
+}
+
+/** يحوّل أي index.php?p=x باقي في الـ HTML/JSON المطبوع لرابط نضيف /x */
+function clean_links(string $s): string
+{
+    if (strpos($s, 'index.php?p=') === false) return $s;
+    $s = preg_replace_callback('#(https?://[A-Za-z0-9.\-:]+)/index\.php\?p=([a-z_]+)(&amp;|&|(?=[^a-z_]))?#', function ($m) { $sep = $m[3] ?? ''; return $m[1] . '/' . $m[2] . ($sep === '&amp;' || $sep === '&' ? '?' : ''); }, $s);
+    return preg_replace_callback('#(?<![\w/.])(?:/)?index\.php\?p=([a-z_]+)(&amp;|&|(?=[^a-z_]))?#', function ($m) {
+        $sep = $m[2] ?? ''; return '/' . $m[1] . ($sep === '&amp;' || $sep === '&' ? '?' : '');
+    }, $s);
 }
 
 function redirect(string $to): void

@@ -38,11 +38,12 @@
   function loading(on) { bar.style.transform = on ? 'scaleX(.7)' : 'scaleX(1)'; if (!on) setTimeout(function () { bar.style.transform = 'scaleX(0)'; }, 250); root.setAttribute('aria-busy', on ? 'true' : 'false'); }
 
   /* ---------- أدوات ---------- */
+  function pgOf(u) { try { var x = new URL(u, location.href); return x.searchParams.get('p') || x.pathname.replace(/^\/+|\/+$/g, '').replace(/^index\.php$/, '') || 'dashboard'; } catch (e) { return ''; } }
   function sameScreen(u) {
     try {
       var a = new URL(u, location.href);
-      var cur = new URLSearchParams(location.search).get('p') || 'dashboard';
-      return a.origin === location.origin && a.pathname === location.pathname && (a.searchParams.get('p') || 'dashboard') === cur;
+      // الصفحة من ?p= أو من المسار النضيف /tenders
+      return a.origin === location.origin && pgOf(a.href) === pgOf(location.href);
     } catch (e) { return false; }
   }
   function atBottom(el) { return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 80; }
