@@ -69,6 +69,7 @@ render(t('إعدادات المنصة'), 'system', function () {
           <div class="rounded-xl bg-ink-50 p-3"><b class="block text-lg"><?= (int)$gs['ai'] ?> / <?= (int)$gc['ai_daily'] ?></b><?= e(t('طلب ذكاء اصطناعي')) ?></div>
           <div class="rounded-xl bg-ink-50 p-3"><b class="block text-lg"><?= (int)$gs['apollo'] ?> / <?= (int)$gc['apollo_daily'] ?></b><?= e(t('بحث Apollo (مجاني)')) ?></div>
         </div>
+        <?php if (($ge = (string)setting('grow_apollo_err', '')) !== ''): ?><div class="rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm p-3"><?= e(t('آخر خطأ من Apollo:')) ?> <?= e($ge) ?></div><?php endif; ?>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="grow_on" value="1" <?= $gc['on'] ? 'checked' : '' ?> class="w-4 h-4"><?= e(t('الأداة شغالة للزوار (ولو مقفولة، الفورم في الرئيسية بيودّي على التسجيل)')) ?></label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="grow_ai" value="1" <?= $gc['ai'] ? 'checked' : '' ?> class="w-4 h-4"><?= e(t('استخدم الذكاء الاصطناعي (نتايج أدق، بتكلفة بسيطة لكل زائر). لو مقفول: نسخة مجانية بقوالب جاهزة.')) ?></label>
         <div class="grid sm:grid-cols-3 gap-3 text-sm">

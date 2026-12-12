@@ -73,7 +73,14 @@ function grow_stats(): array
 /** مفتاح Apollo بتاع المنصة (أول شركة ربطته) */
 function grow_apollo_key(): string
 {
-    try { $wid = (int)db()->query("SELECT workspace_id FROM connectors WHERE provider = 'apollo' ORDER BY id LIMIT 1")->fetchColumn(); return $wid ? (string)(connections('apollo', $wid)[0]['credentials']['api_key'] ?? '') : ''; } catch (Throwable $e) { return ''; }
+    // أي شركة نشطة عندها اتصال Apollo شغّال (مش أول صف بس: ممكن يكون متوقف أو شركته مقفولة)
+    try {
+        $pref = (int)setting('grow_ws', '0');
+        $ids = db()->query("SELECT DISTINCT workspace_id FROM connectors WHERE provider = 'apollo' ORDER BY workspace_id")->fetchAll(PDO::FETCH_COLUMN);
+        if ($pref) array_unshift($ids, $pref);
+        foreach (array_unique(array_map('intval', $ids)) as $wid) foreach (connections('apollo', $wid) as $c) { $k = trim((string)($c['credentials']['api_key'] ?? '')); if ($k !== '') return $k; }
+    } catch (Throwable $e) {}
+    return '';
 }
 
 /** بحث أشخاص في Apollo (مجاني، من غير كشف) بحد يومي من لوحة المالك */
@@ -81,7 +88,8 @@ function grow_people(array $body): ?array
 {
     $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0, 'ai' => 0];
     if ((int)($st['ap'] ?? 0) >= grow_cfg()['apollo_daily']) return null;
-    $key = grow_apollo_key(); if ($key === '') return null;
+    $key = grow_apollo_key(); if ($key === '') { save_setting('grow_apollo_err', date('H:i') . ' ' . t('مفيش مفتاح Apollo شغّال في أي شركة.')); return null; }
     $st['ap'] = (int)($st['ap'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
-    try { return (array)(crm_api('/mixed_people/api_search', $body + ['person_seniorities' => crm_seniorities(), 'page' => 1], $key)['people'] ?? []); } catch (Throwable $e) { return null; }
+    try { $r = (array)(crm_api('/mixed_people/api_search', $body + ['person_seniorities' => crm_seniorities(), 'page' => 1], $key)['people'] ?? []); save_setting('grow_apollo_err', ''); return $r; }
+    catch (Throwable $e) { save_setting('grow_apollo_err', date('H:i') . ' ' . mb_substr($e->getMessage(), 0, 200)); return null; }
 }
