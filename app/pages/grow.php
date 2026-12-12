@@ -55,12 +55,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $cos[] = ['name' => $on, 'domain' => (string)($o['primary_domain'] ?? ''), 'why' => '', 'oid' => (string)($o['id'] ?? $p['organization_id'] ?? '')]; if (count($cos) >= 5) break; }
             }
             // 5 منافسات نشطة في مجاله (داتا عندنا)
-            $tn = []; $seenT = [];
+            $tn = []; $seenT = []; $tnAny = false;
             foreach (array_slice($kw, 0, 10) as $w) { if (mb_strlen($w) < 3) continue;
                 try { $qq = db()->prepare("SELECT id, name, agency, country, deadline FROM tenders WHERE name LIKE ? AND COALESCE(NULLIF(country, ''), 'SA') = ? AND (deadline IS NULL OR deadline > NOW()) ORDER BY first_seen DESC LIMIT 5"); $qq->execute(['%' . $w . '%', $cc]);
                     foreach ($qq->fetchAll() as $t) { if (isset($seenT[$t['id']])) continue; $seenT[$t['id']] = 1; $tn[] = $t; } } catch (Throwable $e) {}
                 if (count($tn) >= 5) break; }
-            $G = ['c' => $cc, 'u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_slice($cos, 0, 5), 'tn' => array_slice($tn, 0, 5), 'ppl' => []];
+            if (count($tn) < 5) { $tnAny = true; foreach (array_slice($kw, 0, 10) as $w) { if (mb_strlen($w) < 3) continue;
+                try { $qq = db()->prepare("SELECT id, name, agency, country, deadline FROM tenders WHERE name LIKE ? AND (deadline IS NULL OR deadline > NOW()) ORDER BY first_seen DESC LIMIT 5"); $qq->execute(['%' . $w . '%']);
+                    foreach ($qq->fetchAll() as $t) { if (isset($seenT[$t['id']])) continue; $seenT[$t['id']] = 1; $tn[] = $t; } } catch (Throwable $e) {}
+                if (count($tn) >= 5) break; } }
+            $G = ['c' => $cc, 'u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_slice($cos, 0, 5), 'tn' => array_slice($tn, 0, 5), 'tn_any' => $tnAny, 'ppl' => []];
             $_SESSION['grow'] = $G;
         }
     }
@@ -168,7 +172,7 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
     <p class="text-sm text-ink-500 mt-1 mb-3"><?= e(t('شركات يُرجّح أن تشتري منك. اختر إحداها لعرض أصحاب القرار فيها.')) ?></p>
     <?php if (empty($G['ag'])): ?><p class="text-sm text-ink-500"><?= e(t('لم نعثر على شركات مناسبة في البحث السريع. سجّل لنبحث لك حسب المجال والمدينة والحجم.')) ?></p><?php endif; ?>
     <?php foreach ($G['ag'] as $i => $a): ?>
-      <div class="gr-cw"><button type="button" class="gr-co w-full text-start" data-i="<?= $i ?>"><span class="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 grid place-items-center font-extrabold"><?= e(mb_strtoupper(mb_substr($a['name'], 0, 1))) ?></span><span class="flex-1 min-w-0"><b dir="auto" class="block"><?= e($a['name']) ?></b><?php if ($a['why'] !== '' || $a['domain'] !== ''): ?><small dir="auto"><?= e($a['why'] !== '' ? $a['why'] : $a['domain']) ?></small><?php endif; ?></span><small class="gr-arr"><?= e(t('أصحاب القرار')) ?> ▾</small></button>
+      <div class="gr-cw"><button type="button" class="gr-co w-full text-start" data-i="<?= $i ?>"><span class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 grid place-items-center font-extrabold overflow-hidden flex-none border border-ink-100"><?php if ($a['domain'] !== ''): ?><img src="https://www.google.com/s2/favicons?domain=<?= e(rawurlencode($a['domain'])) ?>&amp;sz=128" alt="" class="w-full h-full object-contain bg-white p-1" loading="lazy" onerror="this.replaceWith(document.createTextNode(<?= e(json_encode(mb_strtoupper(mb_substr($a['name'], 0, 1)))) ?>))"><?php else: ?><?= e(mb_strtoupper(mb_substr($a['name'], 0, 1))) ?><?php endif; ?></span><span class="flex-1 min-w-0"><b dir="auto" class="block"><?= e($a['name']) ?></b><?php if ($a['why'] !== '' || $a['domain'] !== ''): ?><small dir="auto"><?= e($a['why'] !== '' ? $a['why'] : $a['domain']) ?></small><?php endif; ?></span><small class="gr-arr"><?= e(t('أصحاب القرار')) ?> ▾</small></button>
       <div class="gr-pp hidden" id="gr-pp-<?= $i ?>"></div></div>
     <?php endforeach; ?>
     <script>
@@ -184,7 +188,7 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
   <?php if (!empty($G['tn'])): ?>
   <div class="gr-card">
     <h2><?= e(t('5 منافسات مفتوحة في مجالك')) ?></h2>
-    <p class="text-sm text-ink-500 mt-1 mb-3"><?= e(t('منافسات حكومية مفتوحة الآن يمكنك التقدّم إليها.')) ?></p>
+    <p class="text-sm text-ink-500 mt-1 mb-3"><?= e(!empty($G['tn_any']) ? t('منافسات حكومية مفتوحة في مجالك بدول الخليج، يمكنك التقدّم إليها.') : t('منافسات حكومية مفتوحة الآن يمكنك التقدّم إليها.')) ?></p>
     <?php foreach ($G['tn'] as $t): $dl = $t['deadline'] ? (int)ceil((strtotime((string)$t['deadline']) - time()) / 86400) : null; ?>
       <a class="gr-co" href="/tender?id=<?= (int)$t['id'] ?>" target="_blank"><?= tnd_flag_svg(strtoupper((string)($t['country'] ?: 'SA')), 'tp-flag') ?><span class="flex-1 min-w-0"><b dir="auto" class="block"><?= e($t['name']) ?></b><small dir="auto"><?= e((string)$t['agency']) ?></small></span><?php if ($dl !== null): ?><small><?= e(t('متبقٍّ %s يوم', $dl)) ?></small><?php endif; ?></a>
     <?php endforeach; ?>
