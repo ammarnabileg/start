@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             arsort($freq); $kw = array_slice(array_keys($freq), 0, 12);
             // وضع الذكاء الاصطناعي (لو المالك مشغّله ومافيش حد اتخطّى): بوزيشننج وبوستات وكلمات بحث المنافسات أدق
             $ai = grow_ai('GROWTH_PLAN_JSON. You are a senior B2B marketing strategist for the ' . $cEn . ' market. Read the company website text and profile. Reply ONLY JSON, all text values written in ' . $lgEn . ' (target_companies: exactly 5 real, well-known companies): '
-                . '{"name":"company brand name","positioning":"one sharp positioning statement (max 35 words)","about":"2 sentences about what they do","audience":"who buys from them","usp":["3 short differentiators"],"services":["up to 6 short service names"],"posts":["2 catchy LinkedIn post titles for this company"],"target_companies":[{"name":"real company operating in ' . $cEn . ' that would BUY from them (a customer, not a competitor)","domain":"its real website domain","why":"short Arabic reason"}],"buyer_keywords":["3 short English industry keywords describing their ideal customers"],"tender_keywords":["6 short Arabic words/phrases that appear in Saudi government tender titles for what this company sells"]}',
+                . '{"name":"company brand name","positioning":"one sharp positioning statement (max 35 words)","about":"2 sentences about what they do","audience":"who buys from them","usp":["3 short differentiators"],"services":["up to 6 short service names"],"posts":["2 catchy LinkedIn post titles for this company"],"target_companies":[{"name":"real company operating in ' . $cEn . ' that would BUY from them (a customer, not a competitor)","domain":"its real website domain","why":"short Arabic reason"}],"buyer_keywords":["3 short English industry keywords describing their ideal customers"],"tender_keywords":["8 single Arabic words (always Arabic, even if other fields are not) that appear in Gulf government tender titles for what this company sells, e.g. تدريب, صيانة, برمجيات"]}',
                 "URL: $u\nTitle: " . ($x['title'] ?? '') . "\nDescription: " . ($x['desc'] ?? '') . "\nHeadings: " . implode(' | ', array_slice(array_keys($heads), 0, 25)) . "\nWebsite text: " . mb_substr($text, 0, 3500) . "\nCompany profile: " . mb_substr($prof, 0, 4000), 1100);
             if ($ai && !empty($ai['tender_keywords'])) $kw = array_values(array_unique(array_merge(array_map('strval', (array)$ai['tender_keywords']), $kw)));
             $name = trim((string)($x['title'] ?? '')); $name = trim(preg_split('/\s[\|\-–—:]\s/u', $name)[0] ?? $name) ?: (string)parse_url($u, PHP_URL_HOST);
@@ -55,15 +55,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $cos[] = ['name' => $on, 'domain' => (string)($o['primary_domain'] ?? ''), 'why' => '', 'oid' => (string)($o['id'] ?? $p['organization_id'] ?? '')]; if (count($cos) >= 5) break; }
             }
             // 5 منافسات نشطة في مجاله (داتا عندنا)
-            $tn = []; $seenT = []; $tnAny = false;
-            foreach (array_slice($kw, 0, 10) as $w) { if (mb_strlen($w) < 3) continue;
-                try { $qq = db()->prepare("SELECT id, name, agency, country, deadline FROM tenders WHERE name LIKE ? AND COALESCE(NULLIF(country, ''), 'SA') = ? AND (deadline IS NULL OR deadline > NOW()) ORDER BY first_seen DESC LIMIT 5"); $qq->execute(['%' . $w . '%', $cc]);
-                    foreach ($qq->fetchAll() as $t) { if (isset($seenT[$t['id']])) continue; $seenT[$t['id']] = 1; $tn[] = $t; } } catch (Throwable $e) {}
-                if (count($tn) >= 5) break; }
-            if (count($tn) < 5) { $tnAny = true; foreach (array_slice($kw, 0, 10) as $w) { if (mb_strlen($w) < 3) continue;
-                try { $qq = db()->prepare("SELECT id, name, agency, country, deadline FROM tenders WHERE name LIKE ? AND (deadline IS NULL OR deadline > NOW()) ORDER BY first_seen DESC LIMIT 5"); $qq->execute(['%' . $w . '%']);
-                    foreach ($qq->fetchAll() as $t) { if (isset($seenT[$t['id']])) continue; $seenT[$t['id']] = 1; $tn[] = $t; } } catch (Throwable $e) {}
-                if (count($tn) >= 5) break; } }
+            $tn = []; $tnAny = false;
+            $stop = ['خدمات','حلول','شركة','الشركة','برامج','برنامج','عامة','توريد','تقديم','مشروع','اعمال','أعمال','services','solutions','company'];
+            $tw = []; foreach (array_merge($kw, (array)$svc) as $ph) foreach (preg_split('/[\s,،\/\-]+/u', (string)$ph) as $w) { $w = preg_replace('/^(ال|وال|بال)/u', '', trim($w)); if (mb_strlen($w) >= 4 && !in_array($w, $stop, true)) $tw[$w] = 1; }
+            $tw = array_slice(array_keys($tw), 0, 14);
+            $tq = function ($country) use ($tw) { if (!$tw) return [];
+                $sc = implode(' + ', array_fill(0, count($tw), '(name LIKE ?)')); $args = array_map(function ($w) { return '%' . $w . '%'; }, $tw);
+                $sql = "SELECT id, name, agency, country, deadline, ($sc) AS sc FROM tenders WHERE (" . implode(' OR ', array_fill(0, count($tw), 'name LIKE ?')) . ") AND (deadline IS NULL OR deadline > NOW())" . ($country ? " AND COALESCE(NULLIF(country, ''), 'SA') = ?" : '') . " ORDER BY sc DESC, first_seen DESC LIMIT 5";
+                try { $q = db()->prepare($sql); $q->execute(array_merge($args, $args, $country ? [$country] : [])); return $q->fetchAll(); } catch (Throwable $e) { return []; } };
+            $tn = $tq($cc); if (count($tn) < 5) { $have = array_column($tn, 'id'); foreach ($tq('') as $t) if (!in_array($t['id'], $have)) { $tn[] = $t; $tnAny = true; } }
             $G = ['l' => $lg, 'c' => $cc, 'u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_slice($cos, 0, 5), 'tn' => array_slice($tn, 0, 5), 'tn_any' => $tnAny, 'ppl' => []];
             $_SESSION['grow'] = $G;
         }
