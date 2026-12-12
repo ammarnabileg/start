@@ -3,7 +3,8 @@
  *  5 جهات مستهدفة من داتا المنافسات عندنا، ولما يختار جهة: 5 أشخاص من Apollo (البحث عن الأشخاص مابيخصمش كريديت،
  *  ومابنكشفش إيميل ولا رقم). مفيش ذكاء اصطناعي ولا Apify هنا عشان التكلفة صفر. */
 $siteName = setting('site_name', 'Shohad');
-$G = $_SESSION['grow'] ?? null; $err = '';
+$G = $_SESSION['grow'] ?? null; $err = ''; $GC = grow_cfg();
+if (!$GC['on']) redirect(url('register'));
 $stop = ['the','and','for','with','from','your','our','you','are','that','this','more','about','home','contact','services','service','company','www','http','https','com',
     'في','من','على','إلى','الى','عن','مع','هذا','هذه','التي','الذي','كل','أو','او','ثم','قد','لقد','نحن','لدينا','خدمات','خدماتنا','شركة','الشركة','تواصل','اتصل','الرئيسية','المزيد','عملائنا','أفضل','افضل','جميع','حول','لكم','لك','بها','فيها'];
 
@@ -13,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0];
     $iph = substr(sha1(client_ip()), 0, 12);
     if ($u === '') $err = t('اكتب رابط موقعك.');
-    elseif (!current_user() && ($st['ip'][$iph] ?? 0) >= 5) $err = t('خلصت المحاولات المجانية النهارده. اعمل حساب ببلاش وكمّل.');
+    elseif (!current_user() && ($st['ip'][$iph] ?? 0) >= $GC['ip']) $err = t('خلصت المحاولات المجانية النهارده. اعمل حساب ببلاش وكمّل.');
     else {
         $st['ip'][$iph] = ($st['ip'][$iph] ?? 0) + 1; save_setting('grow_state', json_encode($st));
         $x = []; try { $x = anl_extra($u); } catch (Throwable $e) {}
@@ -34,8 +35,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // أهم الكلمات (تكرار) = مجال الشركة
             $freq = []; foreach (preg_split('/[^\p{L}]+/u', mb_strtolower($all)) as $w) { if (mb_strlen($w) < 4 || in_array($w, $stop, true)) continue; $freq[$w] = ($freq[$w] ?? 0) + 1; }
             arsort($freq); $kw = array_slice(array_keys($freq), 0, 12);
+            // وضع الذكاء الاصطناعي (لو المالك مشغّله ومافيش حد اتخطّى): بوزيشننج وبوستات وكلمات بحث المنافسات أدق
+            $ai = grow_ai('GROWTH_PLAN_JSON. You are a senior B2B marketing strategist for Saudi/Gulf markets. Read the company website text and profile. Reply ONLY JSON in Arabic: '
+                . '{"name":"company brand name","positioning":"one sharp positioning statement (max 35 words)","about":"2 sentences about what they do","audience":"who buys from them","usp":["3 short differentiators"],"services":["up to 6 short service names"],"posts":["2 catchy LinkedIn post titles for this company"],"tender_keywords":["6 short Arabic words/phrases that appear in Saudi government tender titles for what this company sells"]}',
+                "URL: $u\nTitle: " . ($x['title'] ?? '') . "\nDescription: " . ($x['desc'] ?? '') . "\nHeadings: " . implode(' | ', array_slice(array_keys($heads), 0, 25)) . "\nWebsite text: " . mb_substr($text, 0, 3500) . "\nCompany profile: " . mb_substr($prof, 0, 4000), 1100);
+            if ($ai && !empty($ai['tender_keywords'])) $kw = array_values(array_unique(array_merge(array_map('strval', (array)$ai['tender_keywords']), $kw)));
             $name = trim((string)($x['title'] ?? '')); $name = trim(preg_split('/\s[\|\-–—:]\s/u', $name)[0] ?? $name) ?: (string)parse_url($u, PHP_URL_HOST);
-            $svc = array_slice(array_keys($heads), 0, 6);
+            $svc = array_slice(array_keys($heads), 0, 6); if ($ai && !empty($ai['services'])) $svc = array_slice(array_map('strval', (array)$ai['services']), 0, 6); if ($ai && !empty($ai['name'])) $name = (string)$ai['name'];
             // جهات مستهدفة: الجهات اللي طرحت منافسات بنفس كلمات مجاله (داتا عندنا = ببلاش)
             $ag = [];
             foreach (array_slice($kw, 0, 8) as $w) {
@@ -44,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             uasort($ag, function ($a, $b) { return $b['n'] <=> $a['n']; });
             if (count($ag) < 5) { try { foreach (db()->query("SELECT agency, COUNT(*) n, MAX(country) co FROM tenders WHERE agency <> '' AND (deadline IS NULL OR deadline > NOW()) GROUP BY agency ORDER BY n DESC LIMIT 10")->fetchAll() as $a) if (!isset($ag[$a['agency']])) $ag[$a['agency']] = ['name' => $a['agency'], 'n' => (int)$a['n'], 'co' => (string)$a['co'], 'w' => '']; } catch (Throwable $e) {} }
-            $G = ['u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ag' => array_values(array_slice($ag, 0, 5)), 'ppl' => []];
+            $G = ['u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_values(array_slice($ag, 0, 5)), 'ppl' => []];
             $_SESSION['grow'] = $G;
         }
     }
@@ -55,11 +61,13 @@ if ($G && isset($_GET['co']) && isset($G['ag'][(int)$_GET['co']])) {
     if (!isset($G['ppl'][$ci])) {
         $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0];
         $ppl = [];
-        if ((int)($st['ap'] ?? 0) < 400) {
+        if ((int)($st['ap'] ?? 0) < $GC['apollo_daily']) {
             $key = ''; try { $wid = (int)db()->query("SELECT workspace_id FROM connectors WHERE provider = 'apollo' ORDER BY id LIMIT 1")->fetchColumn(); if ($wid) $key = (string)((connections('apollo', $wid)[0]['credentials']['api_key'] ?? '')); } catch (Throwable $e) {}
             if ($key !== '') {
                 $st['ap'] = (int)($st['ap'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
-                try { $j = crm_api('/mixed_people/api_search', ['q_organization_name' => $G['ag'][$ci]['name'], 'person_seniorities' => crm_seniorities(), 'page' => 1, 'per_page' => 5], $key);
+                // Apollo مابيلاقيش الجهات بأساميها العربي: في وضع الذكاء الاصطناعي ناخد الاسم الإنجليزي الرسمي
+                $on = $G['ag'][$ci]['name']; $en = grow_ai('Reply ONLY JSON {"en":"official English name of this organization as on LinkedIn"}', $on, 80); if ($en && !empty($en['en'])) $on = (string)$en['en'];
+                try { $j = crm_api('/mixed_people/api_search', ['q_organization_name' => $on, 'person_seniorities' => crm_seniorities(), 'page' => 1, 'per_page' => 5], $key);
                     foreach ((array)($j['people'] ?? []) as $p) $ppl[] = ['name' => trim(($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => (string)($p['title'] ?? ''), 'org' => (string)($p['organization']['name'] ?? '')];
                 } catch (Throwable $e) {}
             }
@@ -125,14 +133,18 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
     </div><?php endif; ?>
 
     <h3><?= e(t('البوزيشننج المقترح')) ?></h3>
-    <div class="gr-pos" dir="auto"><?= e(t('%s هي الاختيار الأوضح لأي جهة بتدوّر على %s، لأنها بتجمع بين %s و%s بخبرة محلية وتنفيذ سريع ونتايج تقدر تقيسها.', $G['name'], $s1, $s2, (string)($G['kw'][0] ?? t('الجودة')))) ?></div>
+    <?php $A = (array)($G['ai'] ?? []); if (!empty($A['positioning'])): ?><div class="gr-pos" dir="auto"><?= e((string)$A['positioning']) ?></div>
+    <?php if (!empty($A['about'])): ?><p class="text-sm text-ink-700 mt-3" dir="auto"><?= e((string)$A['about']) ?></p><?php endif; ?>
+    <?php if (!empty($A['audience'])): ?><p class="text-sm text-ink-700 mt-2" dir="auto"><b><?= e(t('عملاؤك:')) ?></b> <?= e((string)$A['audience']) ?></p><?php endif; ?>
+    <?php if (!empty($A['usp'])): ?><h3><?= e(t('اللي بيميّزك')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ((array)$A['usp'] as $us): ?><li dir="auto"><?= e((string)$us) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php else: ?><div class="gr-pos" dir="auto"><?= e(t('%s هي الاختيار الأوضح لأي جهة بتدوّر على %s، لأنها بتجمع بين %s و%s بخبرة محلية وتنفيذ سريع ونتايج تقدر تقيسها.', $G['name'], $s1, $s2, (string)($G['kw'][0] ?? t('الجودة')))) ?></div><?php endif; ?>
     <?php if ($G['desc']): ?><p class="text-sm text-ink-600 mt-3" dir="auto"><b><?= e(t('بيقول عن نفسه:')) ?></b> <?= e($G['desc']) ?></p><?php endif; ?>
     <h3><?= e(t('مجالك زي ما شايفينه')) ?></h3>
     <div class="gr-tags"><?php foreach (array_slice($G['kw'], 0, 8) as $k): ?><span><?= e($k) ?></span><?php endforeach; ?></div>
     <?php if ($G['svc']): ?><h3><?= e(t('اللي بتقدّمه')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($G['svc'] as $s): ?><li dir="auto"><?= e($s) ?></li><?php endforeach; ?></ul><?php endif; ?>
 
     <h3><?= e(t('بوستين جاهزين لشركتك')) ?></h3>
-    <?php foreach ([t('ليه الشركات بتختار %s مع %s؟ 3 أسباب محدش بيقولها', $s1, $G['name']), t('أكبر 5 أخطاء في %s وإزاي تتجنبها قبل ما تخسر عميل', $s2)] as $pt): ?>
+    <?php $titles = !empty($A['posts']) ? array_slice(array_map('strval', (array)$A['posts']), 0, 2) : [t('ليه الشركات بتختار %s مع %s؟ 3 أسباب محدش بيقولها', $s1, $G['name']), t('أكبر 5 أخطاء في %s وإزاي تتجنبها قبل ما تخسر عميل', $s2)]; foreach ($titles as $pt): ?>
       <div class="gr-post"><b dir="auto"><?= e($pt) ?></b>
         <p class="gr-blur text-sm leading-7 mt-2" aria-hidden="true"><?= e($fake(260)) ?></p>
         <div class="gr-img gr-blur" aria-hidden="true"></div></div>

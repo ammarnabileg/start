@@ -28,3 +28,44 @@ function anl_extra(string $u): array
     $links = preg_match_all('#<a\s#i', $h);
     return ['ms' => $ms, 'kb' => (int)round(strlen($h) / 1024), 'chk' => $chk, 'tech' => $tech, 'ads' => $ads, 'soc' => $soc, 'title' => $title, 'desc' => $desc, 'imgs' => $imgs, 'noalt' => $noalt, 'words' => $words, 'links' => $links, 'lang' => $m1('#<html[^>]+lang=["\']([^"\']+)#i')];
 }
+
+/** إعدادات الأداة المجانية (من لوحة المالك: إعدادات المنصة) */
+function grow_cfg(): array
+{
+    return ['on' => setting('grow_on', '1') === '1', 'ai' => setting('grow_ai', '0') === '1', 'ai_daily' => max(0, (int)setting('grow_ai_daily', '200')),
+        'ip' => max(1, (int)setting('grow_ip', '5')), 'apollo_daily' => max(0, (int)setting('grow_apollo_daily', '400')), 'ws' => (int)setting('grow_ws', '0')];
+}
+
+/** اتصال الذكاء الاصطناعي اللي الأداة العامة بتصرف منه: بتاع الشركة اللي المالك اختارها */
+function grow_ai_conn(): ?array
+{
+    $wid = grow_cfg()['ws']; if (!$wid) return null;
+    $list = [];
+    foreach (ai_provider_keys() as $p) { $c = connections($p, $wid)[0] ?? null; if ($c && ($c['credentials']['api_key'] ?? '') !== '') { $c['provider'] = $p; $list[] = $c; } }
+    usort($list, function ($a, $b) { return ai_cost_score($a) <=> ai_cost_score($b); });
+    return $list[0] ?? null;
+}
+
+/** طلب ذكاء اصطناعي واحد بحد يومي؛ null لو مقفول أو الحد خلص أو حصل خطأ (والأداة بترجع للنسخة المجانية) */
+function grow_ai(string $sys, string $user, int $max = 900): ?array
+{
+    $cfg = grow_cfg(); if (!$cfg['ai']) return null;
+    $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0, 'ai' => 0];
+    if ((int)($st['ai'] ?? 0) >= $cfg['ai_daily']) return null;
+    $c = grow_ai_conn(); if (!$c) return null;
+    $st['ai'] = (int)($st['ai'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
+    try {
+        $msgs = [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $user]];
+        $r = $c['provider'] === 'openrouter' ? ai_chat_openrouter($c, $msgs, $max) : ai_chat_direct($c, $msgs, $max);
+        $txt = (string)($r['text'] ?? ''); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
+        $j = json_decode($txt, true); return is_array($j) ? $j : null;
+    } catch (Throwable $e) { return null; }
+}
+
+/** إحصائيات اليوم للوحة المالك */
+function grow_stats(): array
+{
+    $st = json_decode((string)setting('grow_state', ''), true);
+    if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) return ['runs' => 0, 'visitors' => 0, 'ai' => 0, 'apollo' => 0];
+    return ['runs' => array_sum((array)($st['ip'] ?? [])), 'visitors' => count((array)($st['ip'] ?? [])), 'ai' => (int)($st['ai'] ?? 0), 'apollo' => (int)($st['ap'] ?? 0)];
+}

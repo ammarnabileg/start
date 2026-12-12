@@ -43,6 +43,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     save_setting('maintenance', isset($_POST['maintenance']) ? '1' : '0');
     save_setting('maintenance_message', mb_substr(trim((string)($_POST['maintenance_message'] ?? '')), 0, 500));
     save_setting('announcement', mb_substr(trim((string)($_POST['announcement'] ?? '')), 0, 1000));
+    save_setting('grow_on', isset($_POST['grow_on']) ? '1' : '0');
+    save_setting('grow_ai', isset($_POST['grow_ai']) ? '1' : '0');
+    save_setting('grow_ai_daily', (string)max(0, min(100000, (int)($_POST['grow_ai_daily'] ?? 200))));
+    save_setting('grow_ip', (string)max(1, min(100, (int)($_POST['grow_ip'] ?? 5))));
+    save_setting('grow_apollo_daily', (string)max(0, min(100000, (int)($_POST['grow_apollo_daily'] ?? 400))));
+    if (isset($_POST['grow_ws_here']) && ($cw = current_workspace())) save_setting('grow_ws', (string)(int)$cw['id']);
     save_setting('announcement_type', ($_POST['announcement_type'] ?? '') === 'warning' ? 'warning' : 'info');
     log_activity('system.update_settings');
     flash('success', t('اتحفظ.'));
@@ -54,6 +60,24 @@ render(t('إعدادات المنصة'), 'system', function () {
     ?>
     <form method="post" enctype="multipart/form-data" class="grid lg:grid-cols-2 gap-5 max-w-5xl">
       <?= csrf_field() ?>
+      <?php $gc = grow_cfg(); $gs = grow_stats(); $gwn = $gc['ws'] ? (string)(db()->query('SELECT name FROM workspaces WHERE id = ' . (int)$gc['ws'])->fetchColumn() ?: '') : ''; ?>
+      <div class="card p-5 space-y-3 lg:col-span-2">
+        <div class="flex items-center justify-between"><h2 class="font-bold text-ink-900"><?= e(t('أداة خطة النمو المجانية للزوار')) ?></h2><a href="/grow" target="_blank" class="link text-sm"><?= e(t('افتحها')) ?> ↗</a></div>
+        <div class="grid sm:grid-cols-4 gap-3 text-center text-sm">
+          <div class="rounded-xl bg-ink-50 p-3"><b class="block text-lg"><?= (int)$gs['runs'] ?></b><?= e(t('تشغيل النهارده')) ?></div>
+          <div class="rounded-xl bg-ink-50 p-3"><b class="block text-lg"><?= (int)$gs['visitors'] ?></b><?= e(t('زائر')) ?></div>
+          <div class="rounded-xl bg-ink-50 p-3"><b class="block text-lg"><?= (int)$gs['ai'] ?> / <?= (int)$gc['ai_daily'] ?></b><?= e(t('طلب ذكاء اصطناعي')) ?></div>
+          <div class="rounded-xl bg-ink-50 p-3"><b class="block text-lg"><?= (int)$gs['apollo'] ?> / <?= (int)$gc['apollo_daily'] ?></b><?= e(t('بحث Apollo (مجاني)')) ?></div>
+        </div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="grow_on" value="1" <?= $gc['on'] ? 'checked' : '' ?> class="w-4 h-4"><?= e(t('الأداة شغالة للزوار (ولو مقفولة، الفورم في الرئيسية بيودّي على التسجيل)')) ?></label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="grow_ai" value="1" <?= $gc['ai'] ? 'checked' : '' ?> class="w-4 h-4"><?= e(t('استخدم الذكاء الاصطناعي (نتايج أدق، بتكلفة بسيطة لكل زائر). لو مقفول: نسخة مجانية بقوالب جاهزة.')) ?></label>
+        <div class="grid sm:grid-cols-3 gap-3 text-sm">
+          <label><?= e(t('حد طلبات الذكاء الاصطناعي في اليوم')) ?><input type="number" min="0" name="grow_ai_daily" value="<?= (int)$gc['ai_daily'] ?>" class="input mt-1"></label>
+          <label><?= e(t('محاولات لكل زائر في اليوم')) ?><input type="number" min="1" name="grow_ip" value="<?= (int)$gc['ip'] ?>" class="input mt-1"></label>
+          <label><?= e(t('حد بحث Apollo في اليوم')) ?><input type="number" min="0" name="grow_apollo_daily" value="<?= (int)$gc['apollo_daily'] ?>" class="input mt-1"></label>
+        </div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="grow_ws_here" value="1" class="w-4 h-4"><?= e(t('اصرف الذكاء الاصطناعي من مزوّد الشركة الحالية')) ?> <span class="text-ink-500">(<?= e($gwn !== '' ? t('دلوقتي: %s', $gwn) : t('مش متحدد — الذكاء الاصطناعي مش هيشتغل')) ?>)</span></label>
+      </div>
       <div class="card p-6 space-y-4">
         <h2 class="font-semibold text-ink-900"><?= e(t('الهوية والافتراضيات')) ?></h2>
         <label class="block"><span class="label"><?= e(t('اسم المنصة')) ?></span>
