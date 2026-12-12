@@ -71,7 +71,10 @@ if ($G && isset($_GET['co']) && isset($G['ag'][(int)$_GET['co']])) {
     if (!isset($G['ppl'][$ci])) {
         $c = $G['ag'][$ci]; $ppl = [];
         $body = $c['oid'] !== '' ? ['organization_ids' => [$c['oid']]] : ($c['domain'] !== '' ? ['q_organization_domains_list' => [$c['domain']]] : ['q_organization_name' => $c['name']]);
-        foreach ((array)grow_people($body + ['per_page' => 5]) as $p) $ppl[] = ['name' => trim(($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => (string)($p['title'] ?? '')];
+        // بالاسم بس: Apollo بيتجاهل الفلتر ده ويرجّع مشاهير عشوائيين، فنبحث بالكلمات ونقبل بس اللي شركته بنفس الاسم
+        $byName = isset($body['q_organization_name']); if ($byName) $body = ['q_keywords' => $c['name']];
+        $norm = function ($x) { return preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower((string)$x)); };
+        foreach ((array)grow_people($body + ['per_page' => $byName ? 25 : 5]) as $p) if (!$byName || ($on = $norm($p['organization']['name'] ?? '')) !== '' && (str_contains($on, $norm($c['name'])) || str_contains($norm($c['name']), $on))) $ppl[] = ['name' => trim(($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => (string)($p['title'] ?? '')];
         $G['ppl'][$ci] = array_slice($ppl, 0, 5); $_SESSION['grow'] = $G;
     }
 }
