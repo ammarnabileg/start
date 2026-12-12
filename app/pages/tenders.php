@@ -534,7 +534,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
           <button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="applied"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('قدّمت عليها')) ?></button>
           <?php if (module_enabled('crm') && can('crm.view')): ?><button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="deal"><?= ui_icon('user_plus', 'w-4 h-4') ?><?= e(t('حوّلها لصفقة في العملاء')) ?></button><?php endif; ?>
           <a id="td-lead" href="#" class="link text-sm hidden"><?= e(t('الصفقة في العملاء')) ?></a>
-          <span class="ms-auto"></span><a id="td-url" href="#" target="_blank" rel="noopener" class="btn-primary !py-1.5 !text-sm"><?= e(t('افتحها في المصدر')) ?> ↗</a>
+          <a id="td-wa" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm"><?= e(t('ابعتها لزميلك')) ?></a><button type="button" id="td-cp" class="btn-ghost !py-1.5 !text-sm"><?= e(t('انسخ الرابط')) ?></button><span class="ms-auto"></span><a id="td-url" href="#" target="_blank" rel="noopener" class="btn-primary !py-1.5 !text-sm"><?= e(t('افتحها في المصدر')) ?> ↗</a>
         </div>
       </div>
     </dialog>

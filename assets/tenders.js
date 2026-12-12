@@ -122,6 +122,8 @@
     document.getElementById('td-meta').innerHTML = [[L.dl, d.deadline + (d.days != null && d.days >= 0 ? ' (' + d.days + ')' : '')], [L.inq, d.inquiry], [L.pub, d.published], [L.region, d.region], [L.act, d.activity], [L.type, d.type], [L.bk, d.booklet], [L.ref, d.ref]]
       .filter(function (x) { return x[1]; }).map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 break-words" dir="auto">' + esc(x[1]) + '</dd></div>'; }).join('');
     document.getElementById('td-url').href = d.url;
+    var pub = location.origin + '/index.php?p=tender&id=' + d.id; document.getElementById('td-wa').href = 'https://wa.me/?text=' + encodeURIComponent(d.name + '\n' + pub);
+    document.getElementById('td-cp').onclick = function () { var b = this; navigator.clipboard && navigator.clipboard.writeText(pub).then(function () { b.textContent = '✓'; }); };
     var lead = document.getElementById('td-lead'); lead.classList.toggle('hidden', !d.lead); if (d.lead) lead.href = d.lead;
     var more = document.getElementById('td-more'), rid = d.id; more.innerHTML = '<p class="text-ink-400">' + esc(L.ld) + '</p>';
     paint(); dlg.showModal();
