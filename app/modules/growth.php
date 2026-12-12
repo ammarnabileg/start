@@ -69,3 +69,19 @@ function grow_stats(): array
     if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) return ['runs' => 0, 'visitors' => 0, 'ai' => 0, 'apollo' => 0];
     return ['runs' => array_sum((array)($st['ip'] ?? [])), 'visitors' => count((array)($st['ip'] ?? [])), 'ai' => (int)($st['ai'] ?? 0), 'apollo' => (int)($st['ap'] ?? 0)];
 }
+
+/** مفتاح Apollo بتاع المنصة (أول شركة ربطته) */
+function grow_apollo_key(): string
+{
+    try { $wid = (int)db()->query("SELECT workspace_id FROM connectors WHERE provider = 'apollo' ORDER BY id LIMIT 1")->fetchColumn(); return $wid ? (string)(connections('apollo', $wid)[0]['credentials']['api_key'] ?? '') : ''; } catch (Throwable $e) { return ''; }
+}
+
+/** بحث أشخاص في Apollo (مجاني، من غير كشف) بحد يومي من لوحة المالك */
+function grow_people(array $body): ?array
+{
+    $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0, 'ai' => 0];
+    if ((int)($st['ap'] ?? 0) >= grow_cfg()['apollo_daily']) return null;
+    $key = grow_apollo_key(); if ($key === '') return null;
+    $st['ap'] = (int)($st['ap'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
+    try { return (array)(crm_api('/mixed_people/api_search', $body + ['person_seniorities' => crm_seniorities(), 'page' => 1], $key)['people'] ?? []); } catch (Throwable $e) { return null; }
+}

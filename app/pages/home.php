@@ -290,10 +290,10 @@ html{scroll-behavior:smooth}
         <div class="text-white font-bold mb-2"><?= e(t('خطة نمو مجانية لشركتك في دقيقة')) ?></div>
         <div class="flex flex-col sm:flex-row gap-2">
           <input name="u" required dir="ltr" placeholder="yourcompany.com" class="flex-1 min-w-0 rounded-xl px-4 py-3 text-ink-900 bg-white border-0">
-          <button class="rounded-xl font-bold px-5 py-3 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('ابدأ ببلاش')) ?></button>
+          <button class="rounded-xl font-bold px-5 py-3 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('ابدأ مجانًا')) ?></button>
         </div>
         <label class="block mt-2 text-xs" style="color:rgba(226,232,240,.75)"><?= e(t('ملف الشركة (اختياري):')) ?> <input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="text-xs"></label>
-        <div class="mt-1 text-[11px]" style="color:rgba(226,232,240,.55)"><?= e(t('بوزيشننج، بوستات جاهزة، 5 جهات مستهدفة وأصحاب القرار فيها')) ?></div>
+        <div class="mt-1 text-[11px]" style="color:rgba(226,232,240,.55)"><?= e(t('تموضع، ومنشورات جاهزة، و5 شركات مستهدفة وأصحاب القرار فيها، و5 منافسات في مجالك')) ?></div>
       </form>
       <div class="mt-5 flex flex-wrap gap-3">
         <a href="<?= e(url($canReg ? 'register' : 'login')) ?>" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-base text-white shadow-2xl shadow-brand-900/40" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e($canReg ? t('ابدأ مجانًا') : t('دخول')) ?><?= $ic('M5 12h14M13 6l6 6-6 6', 'w-5 h-5') ?></a>

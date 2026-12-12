@@ -14,13 +14,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0];
     $iph = substr(sha1(client_ip()), 0, 12);
     if ($u === '') $err = t('اكتب رابط موقعك.');
-    elseif (!current_user() && ($st['ip'][$iph] ?? 0) >= $GC['ip']) $err = t('خلصت المحاولات المجانية النهارده. اعمل حساب ببلاش وكمّل.');
+    elseif (!current_user() && ($st['ip'][$iph] ?? 0) >= $GC['ip']) $err = t('انتهت المحاولات المجانية لهذا اليوم. أنشئ حسابًا مجانيًا للمتابعة.');
     else {
         $st['ip'][$iph] = ($st['ip'][$iph] ?? 0) + 1; save_setting('grow_state', json_encode($st));
         $x = []; try { $x = anl_extra($u); } catch (Throwable $e) {}
         $r = safe_fetch($u, ['max' => 2500000, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36']);
         $html = empty($r['err']) ? (string)$r['body'] : '';
-        if ($html === '' && !$x) { unset($_SESSION['grow']); $G = null; } if ($html === '' && !$x) $err = t('مش قادرين نقرا موقعك. اتأكد من الرابط، أو الموقع رافض الزيارات الآلية.');
+        if ($html === '' && !$x) { unset($_SESSION['grow']); $G = null; } if ($html === '' && !$x) $err = t('تعذّرت قراءة موقعك. تأكد من الرابط، أو أن الموقع لا يرفض الزيارات الآلية.');
         else {
             $heads = []; if (preg_match_all('#<h[1-3][^>]*>(.*?)</h[1-3]>#is', $html, $m)) foreach ($m[1] as $hh) { $hh = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($hh), ENT_QUOTES, 'UTF-8'))); if (mb_strlen($hh) >= 3 && mb_strlen($hh) <= 60 && !preg_match('/[؟?!]|الرئيسي|عملائ|عملاؤ|تواصل|اتصل|من نحن|عن الشركة|المدونة|الأسئلة|احجز|سجّل|سجل|ابدأ|تحميل|الشركاء|شركاؤ|آراء|قالوا|يقول|home|contact|about|blog|faq|login|sign|testimonial|partner|client/iu', $hh)) $heads[$hh] = 1; }
             $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(preg_replace('#<(script|style|nav|footer)\b.*?</\1>#is', '', $html)), ENT_QUOTES, 'UTF-8')));
@@ -36,21 +36,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $freq = []; foreach (preg_split('/[^\p{L}]+/u', mb_strtolower($all)) as $w) { if (mb_strlen($w) < 4 || in_array($w, $stop, true)) continue; $freq[$w] = ($freq[$w] ?? 0) + 1; }
             arsort($freq); $kw = array_slice(array_keys($freq), 0, 12);
             // وضع الذكاء الاصطناعي (لو المالك مشغّله ومافيش حد اتخطّى): بوزيشننج وبوستات وكلمات بحث المنافسات أدق
-            $ai = grow_ai('GROWTH_PLAN_JSON. You are a senior B2B marketing strategist for Saudi/Gulf markets. Read the company website text and profile. Reply ONLY JSON in Arabic: '
-                . '{"name":"company brand name","positioning":"one sharp positioning statement (max 35 words)","about":"2 sentences about what they do","audience":"who buys from them","usp":["3 short differentiators"],"services":["up to 6 short service names"],"posts":["2 catchy LinkedIn post titles for this company"],"tender_keywords":["6 short Arabic words/phrases that appear in Saudi government tender titles for what this company sells"]}',
+            $ai = grow_ai('GROWTH_PLAN_JSON. You are a senior B2B marketing strategist for Saudi/Gulf markets. Read the company website text and profile. Reply ONLY JSON in Modern Standard Arabic (فصحى) (target_companies: exactly 5 real, well-known companies): '
+                . '{"name":"company brand name","positioning":"one sharp positioning statement (max 35 words)","about":"2 sentences about what they do","audience":"who buys from them","usp":["3 short differentiators"],"services":["up to 6 short service names"],"posts":["2 catchy LinkedIn post titles for this company"],"target_companies":[{"name":"real company in Saudi Arabia that would BUY from them (a customer, not a competitor)","domain":"its real website domain","why":"short Arabic reason"}],"buyer_keywords":["3 short English industry keywords describing their ideal customers"],"tender_keywords":["6 short Arabic words/phrases that appear in Saudi government tender titles for what this company sells"]}',
                 "URL: $u\nTitle: " . ($x['title'] ?? '') . "\nDescription: " . ($x['desc'] ?? '') . "\nHeadings: " . implode(' | ', array_slice(array_keys($heads), 0, 25)) . "\nWebsite text: " . mb_substr($text, 0, 3500) . "\nCompany profile: " . mb_substr($prof, 0, 4000), 1100);
             if ($ai && !empty($ai['tender_keywords'])) $kw = array_values(array_unique(array_merge(array_map('strval', (array)$ai['tender_keywords']), $kw)));
             $name = trim((string)($x['title'] ?? '')); $name = trim(preg_split('/\s[\|\-–—:]\s/u', $name)[0] ?? $name) ?: (string)parse_url($u, PHP_URL_HOST);
             $svc = array_slice(array_keys($heads), 0, 6); if ($ai && !empty($ai['services'])) $svc = array_slice(array_map('strval', (array)$ai['services']), 0, 6); if ($ai && !empty($ai['name'])) $name = (string)$ai['name'];
-            // جهات مستهدفة: الجهات اللي طرحت منافسات بنفس كلمات مجاله (داتا عندنا = ببلاش)
-            $ag = [];
-            foreach (array_slice($kw, 0, 8) as $w) {
-                try { $q = db()->prepare("SELECT agency, COUNT(*) n, MAX(country) co FROM tenders WHERE agency <> '' AND agency NOT LIKE '%·%' AND agency NOT LIKE 'فُرصة%' AND name LIKE ? GROUP BY agency ORDER BY n DESC LIMIT 6"); $q->execute(['%' . $w . '%']);
-                    foreach ($q->fetchAll() as $a) { $k = (string)$a['agency']; $ag[$k] = ['name' => $k, 'n' => ($ag[$k]['n'] ?? 0) + (int)$a['n'], 'co' => (string)$a['co'], 'w' => $ag[$k]['w'] ?? $w]; } } catch (Throwable $e) {}
+            // 5 شركات مستهدفة (عملاء محتملين): بالذكاء الاصطناعي = شركات حقيقية بدومين؛ من غيره = Apollo بكلمات المجال في السعودية (مجاني)
+            $cos = [];
+            foreach ((array)($ai['target_companies'] ?? []) as $c) { $d = strtolower(preg_replace('#^(https?://)?(www\.)?|[/?\#].*$#i', '', (string)($c['domain'] ?? ''))); if (!empty($c['name'])) $cos[] = ['name' => (string)$c['name'], 'domain' => preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d) ? $d : '', 'why' => (string)($c['why'] ?? ''), 'oid' => '']; if (count($cos) >= 5) break; }
+            if (count($cos) < 5) {
+                $q = array_slice(array_values(array_filter(array_merge(array_map('strval', (array)($ai['buyer_keywords'] ?? [])), $kw), function ($w) { return preg_match('/^[a-z][a-z \-]{2,}$/i', $w); })), 0, 3);
+                $ppl = $q ? grow_people(['q_keywords' => implode(' ', $q), 'person_locations' => ['Saudi Arabia'], 'per_page' => 60]) : null;
+                $seen = array_flip(array_map(function ($c) { return mb_strtolower($c['name']); }, $cos)); $self = mb_strtolower($name);
+                foreach ((array)$ppl as $p) { $o = (array)($p['organization'] ?? []); $on = trim((string)($o['name'] ?? '')); if ($on === '' || isset($seen[mb_strtolower($on)]) || mb_strtolower($on) === $self) continue; $seen[mb_strtolower($on)] = 1;
+                    $cos[] = ['name' => $on, 'domain' => (string)($o['primary_domain'] ?? ''), 'why' => '', 'oid' => (string)($o['id'] ?? $p['organization_id'] ?? '')]; if (count($cos) >= 5) break; }
             }
-            uasort($ag, function ($a, $b) { return $b['n'] <=> $a['n']; });
-            if (count($ag) < 5) { try { foreach (db()->query("SELECT agency, COUNT(*) n, MAX(country) co FROM tenders WHERE agency <> '' AND agency NOT LIKE '%·%' AND agency NOT LIKE 'فُرصة%' AND (deadline IS NULL OR deadline > NOW()) GROUP BY agency ORDER BY n DESC LIMIT 10")->fetchAll() as $a) if (!isset($ag[$a['agency']])) $ag[$a['agency']] = ['name' => $a['agency'], 'n' => (int)$a['n'], 'co' => (string)$a['co'], 'w' => '']; } catch (Throwable $e) {} }
-            $G = ['u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_values(array_slice($ag, 0, 5)), 'ppl' => []];
+            // 5 منافسات نشطة في مجاله (داتا عندنا)
+            $tn = []; $seenT = [];
+            foreach (array_slice($kw, 0, 10) as $w) { if (mb_strlen($w) < 3) continue;
+                try { $qq = db()->prepare("SELECT id, name, agency, country, deadline FROM tenders WHERE name LIKE ? AND (deadline IS NULL OR deadline > NOW()) ORDER BY first_seen DESC LIMIT 5"); $qq->execute(['%' . $w . '%']);
+                    foreach ($qq->fetchAll() as $t) { if (isset($seenT[$t['id']])) continue; $seenT[$t['id']] = 1; $tn[] = $t; } } catch (Throwable $e) {}
+                if (count($tn) >= 5) break; }
+            $G = ['u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_slice($cos, 0, 5), 'tn' => array_slice($tn, 0, 5), 'ppl' => []];
             $_SESSION['grow'] = $G;
         }
     }
@@ -59,19 +67,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($G && isset($_GET['co']) && isset($G['ag'][(int)$_GET['co']])) {
     $ci = (int)$_GET['co'];
     if (!isset($G['ppl'][$ci])) {
-        $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0];
-        $ppl = [];
-        if ((int)($st['ap'] ?? 0) < $GC['apollo_daily']) {
-            $key = ''; try { $wid = (int)db()->query("SELECT workspace_id FROM connectors WHERE provider = 'apollo' ORDER BY id LIMIT 1")->fetchColumn(); if ($wid) $key = (string)((connections('apollo', $wid)[0]['credentials']['api_key'] ?? '')); } catch (Throwable $e) {}
-            if ($key !== '') {
-                $st['ap'] = (int)($st['ap'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
-                // Apollo مابيلاقيش الجهات بأساميها العربي: في وضع الذكاء الاصطناعي ناخد الاسم الإنجليزي الرسمي
-                $on = $G['ag'][$ci]['name']; $en = grow_ai('Reply ONLY JSON {"en":"official English name of this organization as on LinkedIn"}', $on, 80); if ($en && !empty($en['en'])) $on = (string)$en['en'];
-                try { $j = crm_api('/mixed_people/api_search', ['q_organization_name' => $on, 'person_seniorities' => crm_seniorities(), 'page' => 1, 'per_page' => 5], $key);
-                    foreach ((array)($j['people'] ?? []) as $p) $ppl[] = ['name' => trim(($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => (string)($p['title'] ?? ''), 'org' => (string)($p['organization']['name'] ?? '')];
-                } catch (Throwable $e) {}
-            }
-        }
+        $c = $G['ag'][$ci]; $ppl = [];
+        $body = $c['oid'] !== '' ? ['organization_ids' => [$c['oid']]] : ($c['domain'] !== '' ? ['q_organization_domains_list' => [$c['domain']]] : ['q_organization_name' => $c['name']]);
+        foreach ((array)grow_people($body + ['per_page' => 5]) as $p) $ppl[] = ['name' => trim(($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => (string)($p['title'] ?? '')];
         $G['ppl'][$ci] = array_slice($ppl, 0, 5); $_SESSION['grow'] = $G;
     }
 }
@@ -82,7 +80,7 @@ $fake = function (int $len) { $w = ['المحتوى', 'العملاء', 'الخ�
 <?= html_open() ?>
 <head>
 <?php page_head(t('خطة نمو مجانية لشركتك') . ' · ' . $siteName); ?>
-<meta name="description" content="<?= e(t('حط موقعك وملف شركتك، وخد بوزيشننج ومحتوى وجهات مستهدفة وأصحاب القرار فيها. ببلاش.')) ?>">
+<meta name="description" content="<?= e(t('أدخل موقعك وملف شركتك، واحصل على تموضع ومحتوى وشركات مستهدفة وأصحاب القرار فيها، مجانًا.')) ?>">
 <style>
 body{background:#f6f8fb}.dark body{background:#0b1120}
 .gr{max-width:820px;margin:0 auto;padding:1.25rem 1rem 4rem}
@@ -111,12 +109,12 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
 
   <div class="gr-card">
     <h1><?= e(t('خطة نمو مجانية لشركتك')) ?></h1>
-    <p class="text-ink-500 text-sm mt-1"><?= e(t('حط موقعك وملف شركتك، وخد بوزيشننج ومحتوى وجهات مستهدفة وأصحاب القرار فيها.')) ?></p>
+    <p class="text-ink-500 text-sm mt-1"><?= e(t('أدخل موقعك وملف شركتك، واحصل على تموضع ومحتوى وشركات مستهدفة وأصحاب القرار فيها.')) ?></p>
     <form method="post" action="/grow" enctype="multipart/form-data" class="space-y-3 mt-4">
       <?= csrf_field() ?>
       <input class="gr-in" name="u" value="<?= e((string)($G['u'] ?? '')) ?>" placeholder="yourcompany.com" dir="ltr" required>
       <label class="block text-sm text-ink-600"><?= e(t('ملف الشركة (PDF أو Word أو PowerPoint) — اختياري')) ?><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="block mt-1 text-sm"></label>
-      <button class="gr-btn w-full"><?= e(t('اعمل خطتي ببلاش')) ?></button>
+      <button class="gr-btn w-full"><?= e(t('أنشئ خطتي مجانًا')) ?></button>
     </form>
     <?php if ($err): ?><div class="gr-err"><?= e($err) ?></div><?php endif; ?>
   </div>
@@ -128,43 +126,54 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
     <?php if ($chk): ?><div class="gr-k mt-4">
       <div><b><?= (int)round($ok / max(1, count($chk)) * 100) ?>%</b><span><?= e(t('جاهزية الموقع')) ?></span></div>
       <div><b><?= number_format(((int)($x['ms'] ?? 0)) / 1000, 1) ?>s</b><span><?= e(t('وقت التحميل')) ?></span></div>
-      <div><b><?= count((array)($x['soc'] ?? [])) ?></b><span><?= e(t('منصة سوشيال')) ?></span></div>
+      <div><b><?= count((array)($x['soc'] ?? [])) ?></b><span><?= e(t('منصة تواصل اجتماعي')) ?></span></div>
       <div><b><?= count((array)($x['ads'] ?? [])) ?></b><span><?= e(t('منصة إعلانية')) ?></span></div>
     </div><?php endif; ?>
 
-    <h3><?= e(t('البوزيشننج المقترح')) ?></h3>
+    <h3><?= e(t('التموضع المقترح')) ?></h3>
     <?php $A = (array)($G['ai'] ?? []); if (!empty($A['positioning'])): ?><div class="gr-pos" dir="auto"><?= e((string)$A['positioning']) ?></div>
     <?php if (!empty($A['about'])): ?><p class="text-sm text-ink-700 mt-3" dir="auto"><?= e((string)$A['about']) ?></p><?php endif; ?>
     <?php if (!empty($A['audience'])): ?><p class="text-sm text-ink-700 mt-2" dir="auto"><b><?= e(t('عملاؤك:')) ?></b> <?= e((string)$A['audience']) ?></p><?php endif; ?>
-    <?php if (!empty($A['usp'])): ?><h3><?= e(t('اللي بيميّزك')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ((array)$A['usp'] as $us): ?><li dir="auto"><?= e((string)$us) ?></li><?php endforeach; ?></ul><?php endif; ?>
-    <?php else: ?><div class="gr-pos" dir="auto"><?= e(t('%s هي الاختيار الأوضح لأي جهة بتدوّر على %s، لأنها بتجمع بين %s و%s بخبرة محلية وتنفيذ سريع ونتايج تقدر تقيسها.', $G['name'], $s1, $s2, (string)($G['kw'][0] ?? t('الجودة')))) ?></div><?php endif; ?>
-    <?php if ($G['desc']): ?><p class="text-sm text-ink-600 mt-3" dir="auto"><b><?= e(t('بيقول عن نفسه:')) ?></b> <?= e($G['desc']) ?></p><?php endif; ?>
-    <h3><?= e(t('مجالك زي ما شايفينه')) ?></h3>
+    <?php if (!empty($A['usp'])): ?><h3><?= e(t('ما يميّزك')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ((array)$A['usp'] as $us): ?><li dir="auto"><?= e((string)$us) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php else: ?><div class="gr-pos" dir="auto"><?= e(t('%s هي الخيار الأوضح لكل جهة تبحث عن %s، إذ تجمع بين %s و%s بخبرة محلية وتنفيذ سريع ونتائج قابلة للقياس.', $G['name'], $s1, $s2, (string)($G['kw'][0] ?? t('الجودة')))) ?></div><?php endif; ?>
+    <?php if ($G['desc']): ?><p class="text-sm text-ink-600 mt-3" dir="auto"><b><?= e(t('يقول عن نفسه:')) ?></b> <?= e($G['desc']) ?></p><?php endif; ?>
+    <h3><?= e(t('مجالك كما نراه')) ?></h3>
     <div class="gr-tags"><?php foreach (array_slice($G['kw'], 0, 8) as $k): ?><span><?= e($k) ?></span><?php endforeach; ?></div>
-    <?php if ($G['svc']): ?><h3><?= e(t('اللي بتقدّمه')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($G['svc'] as $s): ?><li dir="auto"><?= e($s) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if ($G['svc']): ?><h3><?= e(t('ما تقدّمه')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($G['svc'] as $s): ?><li dir="auto"><?= e($s) ?></li><?php endforeach; ?></ul><?php endif; ?>
 
-    <h3><?= e(t('بوستين جاهزين لشركتك')) ?></h3>
-    <?php $titles = !empty($A['posts']) ? array_slice(array_map('strval', (array)$A['posts']), 0, 2) : [t('ليه الشركات بتختار %s مع %s؟ 3 أسباب محدش بيقولها', $s1, $G['name']), t('أكبر 5 أخطاء في %s وإزاي تتجنبها قبل ما تخسر عميل', $s2)]; foreach ($titles as $pt): ?>
+    <h3><?= e(t('منشوران جاهزان لشركتك')) ?></h3>
+    <?php $titles = !empty($A['posts']) ? array_slice(array_map('strval', (array)$A['posts']), 0, 2) : [t('لماذا تختار الشركات %s مع %s؟ 3 أسباب لا يذكرها أحد', $s1, $G['name']), t('أبرز 5 أخطاء في %s وكيف تتجنبها قبل أن تخسر عميلًا', $s2)]; foreach ($titles as $pt): ?>
       <div class="gr-post"><b dir="auto"><?= e($pt) ?></b>
         <p class="gr-blur text-sm leading-7 mt-2" aria-hidden="true"><?= e($fake(260)) ?></p>
         <div class="gr-img gr-blur" aria-hidden="true"></div></div>
     <?php endforeach; ?>
-    <div class="gr-cta"><b class="block text-ink-900 dark:text-white"><?= e(t('المحتوى والصور جاهزين')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('اعمل حساب وانزل البوستين على حساباتك بضغطة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('اعمل حساب ببلاش')) ?></a></div>
+    <div class="gr-cta"><b class="block text-ink-900 dark:text-white"><?= e(t('المحتوى والصور جاهزة')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا وانشر المنشورين على حساباتك بضغطة واحدة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا مجانيًا')) ?></a></div>
   </div>
 
   <div class="gr-card" id="targets">
-    <h2><?= e(t('5 جهات مستهدفة ليك')) ?></h2>
-    <p class="text-sm text-ink-500 mt-1 mb-3"><?= e(t('جهات طرحت منافسات في مجالك. اختار واحدة وشوف أصحاب القرار فيها.')) ?></p>
+    <h2><?= e(t('5 شركات مستهدفة لك')) ?></h2>
+    <p class="text-sm text-ink-500 mt-1 mb-3"><?= e(t('شركات يُرجّح أن تشتري منك. اختر إحداها لعرض أصحاب القرار فيها.')) ?></p>
+    <?php if (empty($G['ag'])): ?><p class="text-sm text-ink-500"><?= e(t('لم نعثر على شركات مناسبة في البحث السريع. سجّل لنبحث لك حسب المجال والمدينة والحجم.')) ?></p><?php endif; ?>
     <?php foreach ($G['ag'] as $i => $a): ?>
-      <a class="gr-co <?= (isset($_GET['co']) && (int)$_GET['co'] === $i) ? 'on' : '' ?>" href="/grow?co=<?= $i ?>#targets"><?= tnd_flag_svg((string)($a['co'] ?: 'SA'), 'tp-flag') ?><b dir="auto"><?= e($a['name']) ?></b><small><?= e(t('%s منافسة', $a['n'])) ?></small></a>
+      <a class="gr-co <?= (isset($_GET['co']) && (int)$_GET['co'] === $i) ? 'on' : '' ?>" href="/grow?co=<?= $i ?>#targets"><span class="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 grid place-items-center font-extrabold"><?= e(mb_strtoupper(mb_substr($a['name'], 0, 1))) ?></span><span class="flex-1 min-w-0"><b dir="auto" class="block"><?= e($a['name']) ?></b><?php if ($a['why'] !== '' || $a['domain'] !== ''): ?><small dir="auto"><?= e($a['why'] !== '' ? $a['why'] : $a['domain']) ?></small><?php endif; ?></span><small><?= e(t('أصحاب القرار ←')) ?></small></a>
     <?php endforeach; ?>
     <?php if (isset($_GET['co'], $G['ppl'][(int)$_GET['co']])): $pp = $G['ppl'][(int)$_GET['co']]; ?>
       <h3><?= e(t('أصحاب القرار في %s', $G['ag'][(int)$_GET['co']]['name'])) ?></h3>
-      <?php if (!$pp): ?><p class="text-sm text-ink-500"><?= e(t('مالقيناش أشخاص للجهة دي في البحث المجاني. جرّب جهة تانية، أو سجّل وندوّرلك أعمق.')) ?></p><?php endif; ?>
+      <?php if (!$pp): ?><p class="text-sm text-ink-500"><?= e(t('لم نعثر على أشخاص لهذه الشركة في البحث المجاني. جرّب شركة أخرى، أو سجّل لنبحث لك بعمق أكبر.')) ?></p><?php endif; ?>
       <?php foreach ($pp as $p): ?><div class="gr-p"><span><b dir="auto"><?= e($p['name']) ?></b><br><small class="text-ink-500" dir="auto"><?= e($p['title']) ?></small></span><span class="gr-blur" aria-hidden="true">+966 5x xxx xxxx · name@company.com</span></div><?php endforeach; ?>
-      <div class="gr-cta mt-4"><b class="block text-ink-900 dark:text-white"><?= e(t('الخطوة الجاية: تواصل معاهم')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('اعمل حساب ببلاش، واحفظ الجهات دي، واكشف أرقامهم وإيميلاتهم، وابعتلهم رسالة جاهزة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('اعمل حساب ببلاش')) ?></a></div>
+      <div class="gr-cta mt-4"><b class="block text-ink-900 dark:text-white"><?= e(t('الخطوة التالية: تواصل معهم')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا مجانيًا، واحفظ هذه الشركات، واكشف أرقام أصحاب القرار وبريدهم، وأرسل لهم رسالة جاهزة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا مجانيًا')) ?></a></div>
     <?php endif; ?>
   </div>
+  <?php if (!empty($G['tn'])): ?>
+  <div class="gr-card">
+    <h2><?= e(t('5 منافسات مفتوحة في مجالك')) ?></h2>
+    <p class="text-sm text-ink-500 mt-1 mb-3"><?= e(t('منافسات حكومية مفتوحة الآن يمكنك التقدّم إليها.')) ?></p>
+    <?php foreach ($G['tn'] as $t): $dl = $t['deadline'] ? (int)ceil((strtotime((string)$t['deadline']) - time()) / 86400) : null; ?>
+      <a class="gr-co" href="/tender?id=<?= (int)$t['id'] ?>" target="_blank"><?= tnd_flag_svg(strtoupper((string)($t['country'] ?: 'SA')), 'tp-flag') ?><span class="flex-1 min-w-0"><b dir="auto" class="block"><?= e($t['name']) ?></b><small dir="auto"><?= e((string)$t['agency']) ?></small></span><?php if ($dl !== null): ?><small><?= e(t('متبقٍّ %s يوم', $dl)) ?></small><?php endif; ?></a>
+    <?php endforeach; ?>
+    <div class="gr-cta mt-3"><b class="block text-ink-900 dark:text-white"><?= e(t('تصلك كل منافسة جديدة في مجالك')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا وفعّل التنبيهات، واطّلع على كراسة الشروط ومن فاز بالمنافسات السابقة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا مجانيًا')) ?></a></div>
+  </div>
+  <?php endif; ?>
   <?php endif; ?>
 </div>
 <style>.tp-flag{display:inline-block;width:1.3rem;height:.9rem;border-radius:2px}</style>
