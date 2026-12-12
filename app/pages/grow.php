@@ -3,20 +3,20 @@
  *  5 جهات مستهدفة من داتا المنافسات عندنا، ولما يختار جهة: 5 أشخاص من Apollo (البحث عن الأشخاص مابيخصمش كريديت،
  *  ومابنكشفش إيميل ولا رقم). مفيش ذكاء اصطناعي ولا Apify هنا عشان التكلفة صفر. */
 $siteName = setting('site_name', 'Shohad');
-$CTRY = ['SA' => ['السعودية', 'Saudi Arabia'], 'AE' => ['الإمارات', 'United Arab Emirates'], 'QA' => ['قطر', 'Qatar'], 'KW' => ['الكويت', 'Kuwait'], 'BH' => ['البحرين', 'Bahrain'], 'OM' => ['عُمان', 'Oman'], 'EG' => ['مصر', 'Egypt'], 'JO' => ['الأردن', 'Jordan']];
+$CTRY = grow_countries(); $LANGS = grow_langs();
 $G = $_SESSION['grow'] ?? null; $err = ''; $GC = grow_cfg();
 if (!$GC['on']) redirect(url('register'));
 $stop = ['the','and','for','with','from','your','our','you','are','that','this','more','about','home','contact','services','service','company','www','http','https','com',
     'في','من','على','إلى','الى','عن','مع','هذا','هذه','التي','الذي','كل','أو','او','ثم','قد','لقد','نحن','لدينا','خدمات','خدماتنا','شركة','الشركة','تواصل','اتصل','الرئيسية','المزيد','عملائنا','أفضل','افضل','جميع','حول','لكم','لك','بها','فيها'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $cc = strtoupper((string)($_POST['c'] ?? 'SA')); if (!isset($CTRY[$cc])) $cc = 'SA'; $cEn = $CTRY[$cc][1];
+    $cc = strtoupper((string)($_POST['c'] ?? 'SA')); if (!isset($CTRY[$cc])) $cc = 'SA'; $cEn = $CTRY[$cc]; $lg = (string)($_POST['l'] ?? 'ar'); if (!isset($LANGS[$lg])) $lg = 'ar'; $lgEn = $LANGS[$lg][1];
     $u = trim((string)($_POST['u'] ?? '')); if ($u !== '' && !preg_match('~^https?://~i', $u)) $u = 'https://' . $u;
     // حد بسيط عشان محدش يستخدم السيرفر كأداة سحب: 5 في اليوم لكل زائر
     $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0];
     $iph = substr(sha1(client_ip()), 0, 12);
     if ($u === '') $err = t('اكتب رابط موقعك.');
-    elseif (!current_user() && ($st['ip'][$iph] ?? 0) >= $GC['ip']) $err = t('انتهت المحاولات المجانية لهذا اليوم. أنشئ حسابًا مجانيًا للمتابعة.');
+    elseif (!current_user() && ($st['ip'][$iph] ?? 0) >= $GC['ip']) $err = t('انتهت المحاولات لهذا اليوم. أنشئ حسابًا للمتابعة.');
     else {
         $st['ip'][$iph] = ($st['ip'][$iph] ?? 0) + 1; save_setting('grow_state', json_encode($st));
         $x = []; try { $x = anl_extra($u); } catch (Throwable $e) {}
@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $freq = []; foreach (preg_split('/[^\p{L}]+/u', mb_strtolower($all)) as $w) { if (mb_strlen($w) < 4 || in_array($w, $stop, true)) continue; $freq[$w] = ($freq[$w] ?? 0) + 1; }
             arsort($freq); $kw = array_slice(array_keys($freq), 0, 12);
             // وضع الذكاء الاصطناعي (لو المالك مشغّله ومافيش حد اتخطّى): بوزيشننج وبوستات وكلمات بحث المنافسات أدق
-            $ai = grow_ai('GROWTH_PLAN_JSON. You are a senior B2B marketing strategist for the ' . $cEn . ' market. Read the company website text and profile. Reply ONLY JSON in Modern Standard Arabic (فصحى) (target_companies: exactly 5 real, well-known companies): '
+            $ai = grow_ai('GROWTH_PLAN_JSON. You are a senior B2B marketing strategist for the ' . $cEn . ' market. Read the company website text and profile. Reply ONLY JSON, all text values written in ' . $lgEn . ' (target_companies: exactly 5 real, well-known companies): '
                 . '{"name":"company brand name","positioning":"one sharp positioning statement (max 35 words)","about":"2 sentences about what they do","audience":"who buys from them","usp":["3 short differentiators"],"services":["up to 6 short service names"],"posts":["2 catchy LinkedIn post titles for this company"],"target_companies":[{"name":"real company operating in ' . $cEn . ' that would BUY from them (a customer, not a competitor)","domain":"its real website domain","why":"short Arabic reason"}],"buyer_keywords":["3 short English industry keywords describing their ideal customers"],"tender_keywords":["6 short Arabic words/phrases that appear in Saudi government tender titles for what this company sells"]}',
                 "URL: $u\nTitle: " . ($x['title'] ?? '') . "\nDescription: " . ($x['desc'] ?? '') . "\nHeadings: " . implode(' | ', array_slice(array_keys($heads), 0, 25)) . "\nWebsite text: " . mb_substr($text, 0, 3500) . "\nCompany profile: " . mb_substr($prof, 0, 4000), 1100);
             if ($ai && !empty($ai['tender_keywords'])) $kw = array_values(array_unique(array_merge(array_map('strval', (array)$ai['tender_keywords']), $kw)));
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try { $qq = db()->prepare("SELECT id, name, agency, country, deadline FROM tenders WHERE name LIKE ? AND (deadline IS NULL OR deadline > NOW()) ORDER BY first_seen DESC LIMIT 5"); $qq->execute(['%' . $w . '%']);
                     foreach ($qq->fetchAll() as $t) { if (isset($seenT[$t['id']])) continue; $seenT[$t['id']] = 1; $tn[] = $t; } } catch (Throwable $e) {}
                 if (count($tn) >= 5) break; } }
-            $G = ['c' => $cc, 'u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_slice($cos, 0, 5), 'tn' => array_slice($tn, 0, 5), 'tn_any' => $tnAny, 'ppl' => []];
+            $G = ['l' => $lg, 'c' => $cc, 'u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_slice($cos, 0, 5), 'tn' => array_slice($tn, 0, 5), 'tn_any' => $tnAny, 'ppl' => []];
             $_SESSION['grow'] = $G;
         }
     }
@@ -85,9 +85,9 @@ if ($G && isset($_GET['co']) && isset($G['ag'][(int)$_GET['co']])) {
 $_SESSION['after_login'] = 'index.php?p=crm';
 if ($G && isset($_GET['ajax'], $_GET['co'], $G['ppl'][(int)$_GET['co']])) {
     $pp = $G['ppl'][(int)$_GET['co']];
-    if (!$pp) echo '<p class="text-sm text-ink-500 py-2">' . e(t('لم نعثر على أشخاص لهذه الشركة في البحث المجاني. جرّب شركة أخرى، أو سجّل لنبحث لك بعمق أكبر.')) . '</p>';
+    if (!$pp) echo '<p class="text-sm text-ink-500 py-2">' . e(t('لم نعثر على أشخاص لهذه الشركة في البحث. جرّب شركة أخرى، أو سجّل لنبحث لك بعمق أكبر.')) . '</p>';
     foreach ($pp as $p) echo '<div class="gr-p"><span><b dir="auto">' . e($p['name']) . '</b><br><small class="text-ink-500" dir="auto">' . e($p['title']) . '</small></span><span class="gr-blur" aria-hidden="true">+966 5x xxx xxxx · name@company.com</span></div>';
-    echo '<div class="text-center mt-3"><a class="gr-btn" href="' . e(url('register')) . '">' . e(t('اكشف أرقامهم وبريدهم — أنشئ حسابًا مجانيًا')) . '</a></div>';
+    echo '<div class="text-center mt-3"><a class="gr-btn" href="' . e(url('register')) . '">' . e(t('اكشف أرقامهم وبريدهم — أنشئ حسابًا')) . '</a></div>';
     exit;
 }
 $reg = url('register');
@@ -95,8 +95,8 @@ $fake = function (int $len) { $w = ['المحتوى', 'العملاء', 'الخ�
 ?><!doctype html>
 <?= html_open() ?>
 <head>
-<?php page_head(t('خطة نمو مجانية لشركتك') . ' · ' . $siteName); ?>
-<meta name="description" content="<?= e(t('أدخل موقعك وملف شركتك، واحصل على تموضع ومحتوى وشركات مستهدفة وأصحاب القرار فيها، مجانًا.')) ?>">
+<?php page_head(t('خطة نمو لشركتك') . ' · ' . $siteName); ?>
+<meta name="description" content="<?= e(t('أدخل موقعك وملف شركتك، واحصل على تموضع ومحتوى وشركات مستهدفة وأصحاب القرار فيها.')) ?>">
 <style>
 body{background:#f6f8fb}.dark body{background:#0b1120}
 .gr{max-width:820px;margin:0 auto;padding:1.25rem 1rem 4rem}
@@ -125,7 +125,9 @@ body{background:#f6f8fb}.dark body{background:#0b1120}
 .gr-btn{transition:transform .2s,box-shadow .2s}.gr-btn:hover{transform:translateY(-2px);box-shadow:0 12px 24px -10px #2563eb}
 .gr-co{transition:transform .2s,border-color .2s,background .2s}.gr-co:hover{transform:translateX(-3px)}
 @media(prefers-reduced-motion:reduce){.gr-card,.gr-rv{animation:none;opacity:1;transform:none;transition:none}}
+.gr-fg{display:grid;gap:.7rem}@media(min-width:640px){.gr-fg{grid-template-columns:1fr 1fr}}.gr-fx{display:flex;gap:.8rem;align-items:flex-start;border:1px solid #eef2f7;border-radius:14px;padding:.9rem;transition:transform .2s,box-shadow .2s,border-color .2s}.gr-fx:hover{transform:translateY(-3px);border-color:#93c5fd;box-shadow:0 14px 30px -18px #2563eb}.gr-fx>span{font-size:1.5rem}.gr-fx b{display:block;color:#0f172a}.dark .gr-fx b{color:#f1f5f9}.dark .gr-fx{border-color:rgb(255 255 255/.08)}.gr-fx small{color:#64748b}
 </style>
+<?= grow_picker_css() ?>
 </head>
 <body class="font-sans"><canvas id="gr-cv" aria-hidden="true"></canvas>
 <script>(function(){var c=document.getElementById('gr-cv'),x=c.getContext('2d'),P=[],W,H,R=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -138,14 +140,14 @@ addEventListener('DOMContentLoaded',function(){var o=new IntersectionObserver(fu
   <div class="flex items-center justify-between"><a href="<?= e(url('home')) ?>" class="font-extrabold text-lg text-ink-900 dark:text-white"><?= e($siteName) ?></a><a href="<?= e(url('login')) ?>" class="text-sm font-semibold text-blue-600"><?= e(t('تسجيل الدخول')) ?></a></div>
 
   <div class="gr-card">
-    <h1><?= e(t('خطة نمو مجانية لشركتك')) ?></h1>
+    <h1><?= e(t('خطة نمو لشركتك')) ?></h1>
     <p class="text-ink-500 text-sm mt-1"><?= e(t('أدخل موقعك وملف شركتك، واحصل على تموضع ومحتوى وشركات مستهدفة وأصحاب القرار فيها.')) ?></p>
     <form method="post" action="/grow" enctype="multipart/form-data" class="space-y-3 mt-4">
       <?= csrf_field() ?>
-      <div class="flex gap-2"><input class="gr-in flex-1" name="u" value="<?= e((string)($G['u'] ?? '')) ?>" placeholder="yourcompany.com" dir="ltr" required>
-      <select name="c" class="gr-in !w-40" required><?php foreach ($CTRY as $k => $v): ?><option value="<?= $k ?>" <?= ($G['c'] ?? ($_GET['c'] ?? 'SA')) === $k ? 'selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
+      <div class="flex flex-wrap gap-2"><input class="gr-in flex-1 min-w-[12rem]" name="u" value="<?= e((string)($G['u'] ?? '')) ?>" placeholder="yourcompany.com" dir="ltr" required>
+      <?= grow_country_picker((string)($G['c'] ?? ($_POST['c'] ?? ($_GET['c'] ?? 'SA')))) ?><select name="l" class="gr-in !w-32" title="<?= e(t('لغة التقرير')) ?>"><?php foreach ($LANGS as $k => $v): ?><option value="<?= $k ?>" <?= ($G['l'] ?? ($_POST['l'] ?? 'ar')) === $k ? 'selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
       <label class="block text-sm text-ink-600"><?= e(t('ملف الشركة (PDF أو Word أو PowerPoint) — اختياري')) ?><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="block mt-1 text-sm"></label>
-      <button class="gr-btn w-full"><?= e(t('أنشئ خطتي مجانًا')) ?></button>
+      <button class="gr-btn w-full"><?= e(t('أنشئ خطتي')) ?></button>
     </form>
     <?php if ($err): ?><div class="gr-err"><?= e($err) ?></div><?php endif; ?>
   </div>
@@ -178,7 +180,7 @@ addEventListener('DOMContentLoaded',function(){var o=new IntersectionObserver(fu
         <p class="gr-blur text-sm leading-7 mt-2" aria-hidden="true"><?= e($fake(260)) ?></p>
         <div class="gr-img gr-blur" aria-hidden="true"></div></div>
     <?php endforeach; ?>
-    <div class="gr-cta"><b class="block text-ink-900 dark:text-white"><?= e(t('المحتوى والصور جاهزة')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا وانشر المنشورين على حساباتك بضغطة واحدة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا مجانيًا')) ?></a></div>
+    <div class="gr-cta"><b class="block text-ink-900 dark:text-white"><?= e(t('المحتوى والصور جاهزة')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا وانشر المنشورين على حساباتك بضغطة واحدة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا')) ?></a></div>
   </div>
 
   <?php $seo = (array)($x['seo'] ?? []); if ($seo): $sok = count(array_filter($seo, function ($z) { return $z[1]; })); ?>
@@ -190,14 +192,14 @@ addEventListener('DOMContentLoaded',function(){var o=new IntersectionObserver(fu
       <div class="gr-p<?= $bl ? ' gr-blur' : '' ?>"><span><?= $z[1] ? '<span class="text-green-600">✓</span>' : '<span class="text-red-500">✗</span>' ?> <?= e($z[0]) ?></span><small class="text-ink-500" dir="auto"><?= e((string)$z[2]) ?></small></div>
     <?php endforeach; ?>
     </div>
-    <div class="gr-cta mt-4"><b><?= e(t('اطّلع على الفحوصات الـ 35 الباقية وخطة الإصلاح')) ?></b><div class="mt-3"><a class="gr-btn" href="<?= e(url('register')) ?>"><?= e(t('أنشئ حسابًا مجانًا')) ?></a></div></div>
+    <div class="gr-cta mt-4"><b><?= e(t('اطّلع على الفحوصات الـ 35 الباقية وخطة الإصلاح')) ?></b><div class="mt-3"><a class="gr-btn" href="<?= e(url('register')) ?>"><?= e(t('أنشئ حسابًا')) ?></a></div></div>
   </div>
   <?php endif; ?>
 
   <div class="gr-card gr-rv">
-    <h2><?= e(t('50 ميزة مجانية تحصل عليها عند التسجيل')) ?></h2>
-    <div class="gr-ft mt-4"><?php foreach (['خطة محتوى شهرية','كتابة منشورات بالذكاء الاصطناعي','تصميم صور المنشورات','جدولة على كل المنصات','تقويم محتوى','نشر جماعي','تحليل المنافسين','تحليل موقعك','50 فحص SEO كامل','خطة إصلاح SEO','تموضع للعلامة','صوت العلامة','قاعدة معرفة للشركة','استيراد ملف الشركة','استيراد الموقع','شركات مستهدفة','أصحاب القرار','إثراء جهات الاتصال','CRM للعملاء','مراحل الصفقات','مهام ومتابعات','منافسات حكومية','تنبيهات المنافسات','تفاصيل المنافسة','مشاركة مع الزملاء','صندوق رسائل موحد','ردود تلقائية','قوالب رسائل','حملات بريد','تقارير أداء','إحصاءات المنشورات','أفضل وقت للنشر','أفكار منشورات رائجة','هاشتاجات مقترحة','ترجمة المحتوى','عربي وإنجليزي','فريق ومستخدمون','صلاحيات','عدة شركات','ربط فيسبوك وإنستجرام','ربط لينكدإن','ربط X','ربط تيك توك','ربط سناب','تكامل Apollo','تصدير البيانات','واجهة عربية','وضع ليلي','تطبيق على الجوال','دعم فني'] as $f): ?><span>✓ <?= e(t($f)) ?></span><?php endforeach; ?></div>
-    <div class="text-center mt-5"><a class="gr-btn" href="<?= e(url('register')) ?>"><?= e(t('ابدأ مجانًا الآن')) ?></a></div>
+    <h2><?= e(t('ما تحصل عليه عند التسجيل')) ?></h2>
+    <div class="gr-fg mt-4"><div class="gr-fx"><span>✍️</span><div><b><?= e(t('محتوى شهر كامل بالذكاء الاصطناعي')) ?></b><small><?= e(t('منشورات وتصاميم على هوية شركتك')) ?></small></div></div><div class="gr-fx"><span>📅</span><div><b><?= e(t('جدولة ونشر على كل المنصات')) ?></b><small><?= e(t('منشور واحد أو مئات دفعة واحدة')) ?></small></div></div><div class="gr-fx"><span>🎯</span><div><b><?= e(t('شركات مستهدفة وأصحاب القرار')) ?></b><small><?= e(t('أسماء ومناصب وأرقام وبريد')) ?></small></div></div><div class="gr-fx"><span>🏛️</span><div><b><?= e(t('منافسات حكومية في مجالك')) ?></b><small><?= e(t('تنبيه فور طرح أي منافسة جديدة')) ?></small></div></div><div class="gr-fx"><span>🔍</span><div><b><?= e(t('تحليل المنافسين')) ?></b><small><?= e(t('أسعارهم وعروضهم وأين يعلنون')) ?></small></div></div><div class="gr-fx"><span>📈</span><div><b><?= e(t('تقرير SEO كامل وخطة إصلاح')) ?></b><small><?= e(t('الفحوصات الخمسون بالتفصيل')) ?></small></div></div><div class="gr-fx"><span>💬</span><div><b><?= e(t('صندوق رسائل موحّد وردود تلقائية')) ?></b><small><?= e(t('واتساب وفيسبوك وإنستجرام في مكان واحد')) ?></small></div></div><div class="gr-fx"><span>🤝</span><div><b><?= e(t('CRM لمتابعة الصفقات')) ?></b><small><?= e(t('من أول تواصل حتى الإغلاق')) ?></small></div></div></div>
+    <div class="text-center mt-5"><a class="gr-btn" href="<?= e(url('register')) ?>"><?= e(t('سجّل الآن')) ?></a></div>
   </div>
 
   <div class="gr-card gr-rv" id="targets">
@@ -225,7 +227,7 @@ addEventListener('DOMContentLoaded',function(){var o=new IntersectionObserver(fu
     <?php foreach ($G['tn'] as $t): $dl = $t['deadline'] ? (int)ceil((strtotime((string)$t['deadline']) - time()) / 86400) : null; ?>
       <a class="gr-co" href="/tender?id=<?= (int)$t['id'] ?>" target="_blank"><?= tnd_flag_svg(strtoupper((string)($t['country'] ?: 'SA')), 'tp-flag') ?><span class="flex-1 min-w-0"><b dir="auto" class="block"><?= e($t['name']) ?></b><small dir="auto"><?= e((string)$t['agency']) ?></small></span><?php if ($dl !== null): ?><small><?= e(t('متبقٍّ %s يوم', $dl)) ?></small><?php endif; ?></a>
     <?php endforeach; ?>
-    <div class="gr-cta mt-3"><b class="block text-ink-900 dark:text-white"><?= e(t('تصلك كل منافسة جديدة في مجالك')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا وفعّل التنبيهات، واطّلع على كراسة الشروط ومن فاز بالمنافسات السابقة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا مجانيًا')) ?></a></div>
+    <div class="gr-cta mt-3"><b class="block text-ink-900 dark:text-white"><?= e(t('تصلك كل منافسة جديدة في مجالك')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('أنشئ حسابًا وفعّل التنبيهات، واطّلع على كراسة الشروط ومن فاز بالمنافسات السابقة.')) ?></p><a class="gr-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا')) ?></a></div>
   </div>
   <?php endif; ?>
   <?php endif; ?>

@@ -258,6 +258,7 @@ html{scroll-behavior:smooth}
   html{scroll-behavior:auto}
 }
 </style>
+<?= grow_picker_css() ?>
 </head>
 <body class="bg-white text-ink-800 antialiased overflow-x-hidden">
 <div class="lp-progress" id="lpProg"></div>
@@ -287,10 +288,10 @@ html{scroll-behavior:smooth}
       <p class="mt-6 text-lg leading-relaxed max-w-xl" style="color:rgba(226,232,240,.78)"><?= e(t('منافسات اعتماد وترسياتها، والعملاء والصفقات، والمحتوى والنشر على كل المنصات، والإعلانات، وصندوق رسائل موحّد مع واتساب والهاتف، والتحليلات - كلها من ملف شركتك وبفريقك وصلاحياتهم.')) ?></p>
       <form method="post" action="/grow" enctype="multipart/form-data" class="mt-8 max-w-xl rounded-2xl p-3 sm:p-4" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px)">
         <?= csrf_field() ?>
-        <div class="text-white font-bold mb-2"><?= e(t('خطة نمو مجانية لشركتك في دقيقة')) ?></div>
+        <div class="text-white font-bold mb-2"><?= e(t('خطة نمو لشركتك في دقيقة')) ?></div>
         <div class="flex flex-col sm:flex-row gap-2">
           <input name="u" required dir="ltr" placeholder="yourcompany.com" class="flex-1 min-w-0 rounded-xl px-4 py-3 text-ink-900 bg-white border-0">
-          <select name="c" required class="rounded-xl px-3 py-3 text-ink-900 bg-white border-0"><?php foreach (['SA' => 'السعودية', 'AE' => 'الإمارات', 'QA' => 'قطر', 'KW' => 'الكويت', 'BH' => 'البحرين', 'OM' => 'عُمان', 'EG' => 'مصر', 'JO' => 'الأردن'] as $k => $v): ?><option value="<?= $k ?>"><?= e(t($v)) ?></option><?php endforeach; ?></select>
+          <?= grow_country_picker('SA', 'dark') ?><select name="l" class="rounded-xl px-3 py-3 text-ink-900 bg-white border-0"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= $k ?>"><?= e($v[0]) ?></option><?php endforeach; ?></select>
           <button class="rounded-xl font-bold px-5 py-3 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('ابدأ مجانًا')) ?></button>
         </div>
         <label class="block mt-2 text-xs" style="color:rgba(226,232,240,.75)"><?= e(t('ملف الشركة (اختياري):')) ?> <input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="text-xs"></label>
