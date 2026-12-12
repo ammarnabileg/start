@@ -111,18 +111,18 @@ function seo50(string $h, string $u, int $ms, string $title, string $desc, strin
     $ratio = $kb > 0 ? round(strlen($txt) / max(1, strlen($h)) * 100) : 0;
     $r = [
       ['HTTPS', stripos($u, 'https://') === 0, $u],
-      [t('طول عنوان الصفحة'), $tl >= 10 && $tl <= 65, t('%s حرفًا', $tl)],
-      [t('طول وصف الصفحة'), $dl >= 70 && $dl <= 165, t('%s حرفًا', $dl)],
-      [t('عنوان رئيسي H1 واحد'), $h1 === 1, (string)$h1],
-      [t('عناوين فرعية H2'), $h2 > 0, (string)$h2],
-      [t('عناوين H3'), $h3 > 0, (string)$h3],
-      [t('وسم viewport للجوال'), $has('#name=["\']viewport#i'), ''],
-      [t('لغة الصفحة محددة'), $has('#<html[^>]+lang=#i'), ''],
-      [t('اتجاه الصفحة (dir)'), $has('#<html[^>]+dir=#i'), ''],
-      [t('ترميز UTF-8'), $has('#charset=["\']?utf-8#i'), ''],
-      [t('رابط أساسي canonical'), $has('#rel=["\']canonical#i'), ''],
-      [t('وسم hreflang للغات'), $has('#hreflang=#i'), ''],
-      [t('غير محجوب عن الفهرسة'), !$has('#name=["\']robots["\'][^>]+noindex#i'), ''],
+      ['Title tag length', $tl >= 10 && $tl <= 65, sprintf('%s chars', $tl)],
+      ['Meta description length', $dl >= 70 && $dl <= 165, sprintf('%s chars', $dl)],
+      ['Single H1 heading', $h1 === 1, (string)$h1],
+      ['H2 subheadings', $h2 > 0, (string)$h2],
+      ['H3 headings', $h3 > 0, (string)$h3],
+      ['Mobile viewport tag', $has('#name=["\']viewport#i'), ''],
+      ['Page language set', $has('#<html[^>]+lang=#i'), ''],
+      ['Text direction (dir)', $has('#<html[^>]+dir=#i'), ''],
+      ['UTF-8 encoding', $has('#charset=["\']?utf-8#i'), ''],
+      ['Canonical URL', $has('#rel=["\']canonical#i'), ''],
+      ['hreflang tags', $has('#hreflang=#i'), ''],
+      ['Indexable (no noindex)', !$has('#name=["\']robots["\'][^>]+noindex#i'), ''],
       ['og:title', $meta('og:title') !== '', ''],
       ['og:description', $meta('og:description') !== '', ''],
       ['og:image', $meta('og:image') !== '', ''],
@@ -131,35 +131,35 @@ function seo50(string $h, string $u, int $ms, string $title, string $desc, strin
       ['og:site_name', $meta('og:site_name') !== '', ''],
       ['twitter:card', $meta('twitter:card') !== '', ''],
       ['twitter:image', $meta('twitter:image') !== '', ''],
-      [t('بيانات منظمة Schema'), stripos($h, 'application/ld+json') !== false, ''],
-      [t('Schema للمؤسسة'), (bool)preg_match('#"@type"\s*:\s*"(Organization|LocalBusiness|Corporation)#i', $h), ''],
-      [t('Schema للموقع وبحثه'), stripos($h, '"WebSite"') !== false, ''],
-      [t('Schema لمسار التنقل'), stripos($h, 'BreadcrumbList') !== false, ''],
-      [t('أيقونة الموقع'), $has('#rel=["\'][^"\']*icon#i'), ''],
-      [t('أيقونة أجهزة Apple'), $has('#apple-touch-icon#i'), ''],
-      [t('ملف manifest'), $has('#rel=["\']manifest#i'), ''],
-      [t('لون السمة theme-color'), $meta('theme-color') !== '', ''],
-      [t('زمن الاستجابة'), $ms < 1200, $ms . ' ms'],
-      [t('حجم الصفحة'), $kb < 300, $kb . ' KB'],
-      [t('عدد ملفات JavaScript'), $scripts <= 15, (string)$scripts],
-      [t('عدد ملفات CSS'), $css <= 6, (string)$css],
-      [t('سكربتات مضمنة'), $inl <= 12, (string)$inl],
-      [t('الصور عليها نص بديل'), $imgs === 0 || $noalt / max(1, $imgs) < .2, t('%s من %s بلا وصف', $noalt, $imgs)],
-      [t('تحميل كسول للصور'), $imgs === 0 || $lazy > 0, (string)$lazy],
-      [t('أبعاد الصور محددة'), $imgs === 0 || $wh / max(1, $imgs) > .5, ''],
-      [t('صيغ صور حديثة WebP/AVIF'), $modern > 0, ''],
-      [t('حجم المحتوى النصي'), $words >= 300, t('%s كلمة', $words)],
-      [t('نسبة النص إلى الكود'), $ratio >= 10, $ratio . '%'],
-      [t('روابط داخلية'), $int >= 5, (string)$int],
-      [t('روابط خارجية'), $ext > 0, (string)$ext],
-      [t('رابط الصفحة قصير'), strlen($path) <= 60, ''],
-      [t('رابط بلا شرطة سفلية'), strpos($u, '_') === false, ''],
-      [t('بريد أو هاتف ظاهر'), $has('#(mailto:|tel:)#i'), ''],
-      [t('أداة تحليلات مثبتة'), $has('#(gtag\(|googletagmanager|clarity\.ms|plausible)#i'), ''],
-      [t('خطوط مُحمّلة مسبقًا'), $has('#rel=["\']preload#i'), ''],
-      [t('اتصال مسبق preconnect'), $has('#rel=["\']preconnect#i'), ''],
-      [t('لا إطارات iframe كثيرة'), $c('#<iframe#i') <= 3, (string)$c('#<iframe#i')],
-      [t('لا استخدام لوسوم قديمة'), !$has('#<(font|center|marquee)\b#i'), ''],
+      ['Structured data (Schema)', stripos($h, 'application/ld+json') !== false, ''],
+      ['Organization schema', (bool)preg_match('#"@type"\s*:\s*"(Organization|LocalBusiness|Corporation)#i', $h), ''],
+      ['WebSite schema', stripos($h, '"WebSite"') !== false, ''],
+      ['Breadcrumb schema', stripos($h, 'BreadcrumbList') !== false, ''],
+      ['Favicon', $has('#rel=["\'][^"\']*icon#i'), ''],
+      ['Apple touch icon', $has('#apple-touch-icon#i'), ''],
+      ['Web app manifest', $has('#rel=["\']manifest#i'), ''],
+      ['Theme color', $meta('theme-color') !== '', ''],
+      ['Response time', $ms < 1200, $ms . ' ms'],
+      ['Page weight', $kb < 300, $kb . ' KB'],
+      ['JavaScript files', $scripts <= 15, (string)$scripts],
+      ['CSS files', $css <= 6, (string)$css],
+      ['Inline scripts', $inl <= 12, (string)$inl],
+      ['Image alt text', $imgs === 0 || $noalt / max(1, $imgs) < .2, sprintf('%s of %s missing', $noalt, $imgs)],
+      ['Lazy-loaded images', $imgs === 0 || $lazy > 0, (string)$lazy],
+      ['Image dimensions set', $imgs === 0 || $wh / max(1, $imgs) > .5, ''],
+      ['Modern image formats', $modern > 0, ''],
+      ['Content length', $words >= 300, sprintf('%s words', $words)],
+      ['Text to code ratio', $ratio >= 10, $ratio . '%'],
+      ['Internal links', $int >= 5, (string)$int],
+      ['External links', $ext > 0, (string)$ext],
+      ['Short URL', strlen($path) <= 60, ''],
+      ['No underscores in URL', strpos($u, '_') === false, ''],
+      ['Visible email or phone', $has('#(mailto:|tel:)#i'), ''],
+      ['Analytics installed', $has('#(gtag\(|googletagmanager|clarity\.ms|plausible)#i'), ''],
+      ['Preloaded resources', $has('#rel=["\']preload#i'), ''],
+      ['Preconnect hints', $has('#rel=["\']preconnect#i'), ''],
+      ['Few iframes', $c('#<iframe#i') <= 3, (string)$c('#<iframe#i')],
+      ['No deprecated tags', !$has('#<(font|center|marquee)\b#i'), ''],
     ];
     return $r;
 }
@@ -171,13 +171,13 @@ function grow_countries(): array { return ['SA'=>'Saudi Arabia','AE'=>'United Ar
 function grow_langs(): array { return ['ar' => ['العربية', 'Modern Standard Arabic (فصحى)'], 'en' => ['English', 'English'], 'fr' => ['Français', 'French']]; }
 
 /** منتقي الدولة التفاعلي (بحث + أعلام) */
-function grow_country_picker(string $sel = 'SA', string $theme = 'light'): string
+function grow_country_picker(string $sel = 'SA', string $theme = 'light', string $ph = ''): string
 {
     $all = grow_countries(); if (!isset($all[$sel])) $sel = 'SA';
     $id = 'cp' . substr(md5(uniqid('', true)), 0, 6);
     $items = ''; foreach ($all as $k => $v) $items .= '<li data-c="' . $k . '" data-en="' . e($v) . '"><img src="https://flagcdn.com/w40/' . strtolower($k) . '.png" alt="" loading="lazy"><span>' . e($v) . '</span></li>';
     return '<div class="gcp gcp-' . $theme . '" id="' . $id . '"><input type="hidden" name="c" value="' . $sel . '"><button type="button" class="gcp-b"><img src="https://flagcdn.com/w40/' . strtolower($sel) . '.png" alt=""><span>' . e($all[$sel]) . '</span><i>▾</i></button>'
-        . '<div class="gcp-d"><input type="search" class="gcp-s" placeholder="' . e(t('ابحث عن دولة…')) . '"><ul>' . $items . '</ul></div></div>'
+        . '<div class="gcp-d"><input type="search" class="gcp-s" placeholder="' . e($ph !== '' ? $ph : t('ابحث عن دولة…')) . '"><ul>' . $items . '</ul></div></div>'
         . '<script>(function(){var r=document.getElementById("' . $id . '"),b=r.querySelector(".gcp-b"),d=r.querySelector(".gcp-d"),s=r.querySelector(".gcp-s"),h=r.querySelector("input[name=c]"),N;try{N=new Intl.DisplayNames([document.documentElement.lang||"ar"],{type:"region"});}catch(e){}'
         . 'r.querySelectorAll("li").forEach(function(li){var a=N?N.of(li.dataset.c):"";if(a)li.querySelector("span").textContent=a;li.dataset.q=(a+" "+li.dataset.en+" "+li.dataset.c).toLowerCase();if(li.dataset.c===h.value){li.classList.add("on");b.querySelector("span").textContent=a||li.dataset.en;}'
         . 'li.onclick=function(){h.value=li.dataset.c;b.querySelector("img").src=li.querySelector("img").src;b.querySelector("span").textContent=li.querySelector("span").textContent;r.querySelectorAll("li.on").forEach(function(x){x.classList.remove("on")});li.classList.add("on");r.classList.remove("open");b.classList.add("pop");setTimeout(function(){b.classList.remove("pop")},400);};});'
