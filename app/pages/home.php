@@ -285,7 +285,17 @@ html{scroll-behavior:smooth}
         <span class="shine"><?= e(t('من منصة واحدة فقط')) ?></span>
       </h1>
       <p class="mt-6 text-lg leading-relaxed max-w-xl" style="color:rgba(226,232,240,.78)"><?= e(t('منافسات اعتماد وترسياتها، والعملاء والصفقات، والمحتوى والنشر على كل المنصات، والإعلانات، وصندوق رسائل موحّد مع واتساب والهاتف، والتحليلات - كلها من ملف شركتك وبفريقك وصلاحياتهم.')) ?></p>
-      <div class="mt-9 flex flex-wrap gap-3">
+      <form method="post" action="/grow" enctype="multipart/form-data" class="mt-8 max-w-xl rounded-2xl p-3 sm:p-4" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px)">
+        <?= csrf_field() ?>
+        <div class="text-white font-bold mb-2"><?= e(t('خطة نمو مجانية لشركتك في دقيقة')) ?></div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input name="u" required dir="ltr" placeholder="yourcompany.com" class="flex-1 min-w-0 rounded-xl px-4 py-3 text-ink-900 bg-white border-0">
+          <button class="rounded-xl font-bold px-5 py-3 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('ابدأ ببلاش')) ?></button>
+        </div>
+        <label class="block mt-2 text-xs" style="color:rgba(226,232,240,.75)"><?= e(t('ملف الشركة (اختياري):')) ?> <input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="text-xs"></label>
+        <div class="mt-1 text-[11px]" style="color:rgba(226,232,240,.55)"><?= e(t('بوزيشننج، بوستات جاهزة، 5 جهات مستهدفة وأصحاب القرار فيها')) ?></div>
+      </form>
+      <div class="mt-5 flex flex-wrap gap-3">
         <a href="<?= e(url($canReg ? 'register' : 'login')) ?>" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-base text-white shadow-2xl shadow-brand-900/40" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e($canReg ? t('ابدأ مجانًا') : t('دخول')) ?><?= $ic('M5 12h14M13 6l6 6-6 6', 'w-5 h-5') ?></a>
         <a href="#live" class="mag inline-flex items-center gap-2 rounded-2xl font-semibold px-6 py-3.5 text-base text-white border border-white/20 bg-white/5 backdrop-blur hover:bg-white/10 transition"><?= e(t('شوف المنصة شغالة')) ?></a>
       </div>
