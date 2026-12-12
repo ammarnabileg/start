@@ -77,6 +77,7 @@ render(t('إعدادات المنصة'), 'system', function () {
           <label><?= e(t('حد بحث Apollo في اليوم')) ?><input type="number" min="0" name="grow_apollo_daily" value="<?= (int)$gc['apollo_daily'] ?>" class="input mt-1"></label>
         </div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="grow_ws_here" value="1" class="w-4 h-4"><?= e(t('اصرف الذكاء الاصطناعي من مزوّد الشركة الحالية')) ?> <span class="text-ink-500">(<?= e($gwn !== '' ? t('دلوقتي: %s', $gwn) : t('مش متحدد — الذكاء الاصطناعي مش هيشتغل')) ?>)</span></label>
+        <div class="flex justify-end"><button class="btn-primary"><?= e(t('احفظ')) ?></button></div>
       </div>
       <div class="card p-6 space-y-4">
         <h2 class="font-semibold text-ink-900"><?= e(t('الهوية والافتراضيات')) ?></h2>
