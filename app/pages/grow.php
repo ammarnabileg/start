@@ -20,9 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $x = []; try { $x = anl_extra($u); } catch (Throwable $e) {}
         $r = safe_fetch($u, ['max' => 2500000, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36']);
         $html = empty($r['err']) ? (string)$r['body'] : '';
-        if ($html === '' && !$x) $err = t('مش قادرين نقرا موقعك. اتأكد من الرابط، أو الموقع رافض الزيارات الآلية.');
+        if ($html === '' && !$x) { unset($_SESSION['grow']); $G = null; } if ($html === '' && !$x) $err = t('مش قادرين نقرا موقعك. اتأكد من الرابط، أو الموقع رافض الزيارات الآلية.');
         else {
-            $heads = []; if (preg_match_all('#<h[1-3][^>]*>(.*?)</h[1-3]>#is', $html, $m)) foreach ($m[1] as $hh) { $hh = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($hh), ENT_QUOTES, 'UTF-8'))); if (mb_strlen($hh) >= 3 && mb_strlen($hh) <= 70) $heads[$hh] = 1; }
+            $heads = []; if (preg_match_all('#<h[1-3][^>]*>(.*?)</h[1-3]>#is', $html, $m)) foreach ($m[1] as $hh) { $hh = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($hh), ENT_QUOTES, 'UTF-8'))); if (mb_strlen($hh) >= 3 && mb_strlen($hh) <= 60 && !preg_match('/[؟?!]|الرئيسي|عملائ|عملاؤ|تواصل|اتصل|من نحن|عن الشركة|المدونة|الأسئلة|احجز|سجّل|سجل|ابدأ|تحميل|الشركاء|شركاؤ|آراء|قالوا|يقول|home|contact|about|blog|faq|login|sign|testimonial|partner|client/iu', $hh)) $heads[$hh] = 1; }
             $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(preg_replace('#<(script|style|nav|footer)\b.*?</\1>#is', '', $html)), ENT_QUOTES, 'UTF-8')));
             // ملف الشركة (PDF/Word/PowerPoint/نص): استخراج محلي ببلاش
             $prof = '';
@@ -45,11 +45,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // جهات مستهدفة: الجهات اللي طرحت منافسات بنفس كلمات مجاله (داتا عندنا = ببلاش)
             $ag = [];
             foreach (array_slice($kw, 0, 8) as $w) {
-                try { $q = db()->prepare("SELECT agency, COUNT(*) n, MAX(country) co FROM tenders WHERE agency <> '' AND name LIKE ? GROUP BY agency ORDER BY n DESC LIMIT 6"); $q->execute(['%' . $w . '%']);
+                try { $q = db()->prepare("SELECT agency, COUNT(*) n, MAX(country) co FROM tenders WHERE agency <> '' AND agency NOT LIKE '%·%' AND agency NOT LIKE 'فُرصة%' AND name LIKE ? GROUP BY agency ORDER BY n DESC LIMIT 6"); $q->execute(['%' . $w . '%']);
                     foreach ($q->fetchAll() as $a) { $k = (string)$a['agency']; $ag[$k] = ['name' => $k, 'n' => ($ag[$k]['n'] ?? 0) + (int)$a['n'], 'co' => (string)$a['co'], 'w' => $ag[$k]['w'] ?? $w]; } } catch (Throwable $e) {}
             }
             uasort($ag, function ($a, $b) { return $b['n'] <=> $a['n']; });
-            if (count($ag) < 5) { try { foreach (db()->query("SELECT agency, COUNT(*) n, MAX(country) co FROM tenders WHERE agency <> '' AND (deadline IS NULL OR deadline > NOW()) GROUP BY agency ORDER BY n DESC LIMIT 10")->fetchAll() as $a) if (!isset($ag[$a['agency']])) $ag[$a['agency']] = ['name' => $a['agency'], 'n' => (int)$a['n'], 'co' => (string)$a['co'], 'w' => '']; } catch (Throwable $e) {} }
+            if (count($ag) < 5) { try { foreach (db()->query("SELECT agency, COUNT(*) n, MAX(country) co FROM tenders WHERE agency <> '' AND agency NOT LIKE '%·%' AND agency NOT LIKE 'فُرصة%' AND (deadline IS NULL OR deadline > NOW()) GROUP BY agency ORDER BY n DESC LIMIT 10")->fetchAll() as $a) if (!isset($ag[$a['agency']])) $ag[$a['agency']] = ['name' => $a['agency'], 'n' => (int)$a['n'], 'co' => (string)$a['co'], 'w' => '']; } catch (Throwable $e) {} }
             $G = ['u' => $u, 'name' => $name, 'desc' => (string)($x['desc'] ?? ''), 'kw' => $kw, 'svc' => $svc, 'x' => $x, 'prof' => $prof !== '', 'ai' => $ai ?: null, 'ag' => array_values(array_slice($ag, 0, 5)), 'ppl' => []];
             $_SESSION['grow'] = $G;
         }
