@@ -2,7 +2,6 @@
 /** الإعلانات: حسابات الإعلانات + قائمة الحملات بالأرقام، وإيقاف/تشغيل حملة */
 $err = null;
 $z = zernio_or_null($err);
-// وضع التعلّم: نعرض حملات ديمو مستقلة بدل النداء على حسابات الإعلانات الخارجية
 
 $platform = (string)($_GET['pf'] ?? '');
 if ($platform !== '' && !in_array($platform, ads_campaign_platforms(), true)) $platform = '';

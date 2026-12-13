@@ -1473,7 +1473,6 @@ return [
     '085_cp_item_refs' => [
         "ALTER TABLE cp_items ADD COLUMN refs TEXT NULL",
     ],
-    // وورك سبيس ديمو مشتركة (عرض فقط) لوضع التعلّم - تُزرع مرة واحدة ولا ترمي أبدًا (آمنة تمامًا)
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
