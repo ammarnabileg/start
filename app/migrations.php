@@ -5,6 +5,19 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    // حذف شركة الديمو وكل بياناتها نهائيًا
+    '092_drop_demo' => [
+        function (PDO $pdo) {
+            $wid = (int)$pdo->query("SELECT value FROM settings WHERE name = 'demo_ws_id'")->fetchColumn();
+            if ($wid <= 0) { try { $wid = (int)$pdo->query("SELECT id FROM workspaces WHERE name = '🎓 Demo' LIMIT 1")->fetchColumn(); } catch (Throwable $e) {} }
+            if ($wid > 0) {
+                $tabs = $pdo->query("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'workspace_id'")->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($tabs as $t) { try { $pdo->prepare('DELETE FROM `' . str_replace('`', '', $t) . '` WHERE workspace_id = ?')->execute([$wid]); } catch (Throwable $e) {} }
+                try { $pdo->prepare('DELETE FROM workspaces WHERE id = ?')->execute([$wid]); } catch (Throwable $e) {}
+            }
+            $pdo->exec("DELETE FROM settings WHERE name IN ('demo_ws_id', 'demo_seed_v3')");
+        },
+    ],
     // رابط تفاصيل المنافسة من مصدرها الأصلي (البحرين/تنافس لهم روابط خاصة؛ اعتماد يُبنى من id_str/ref)
     '091_tender_url' => [
         "ALTER TABLE tenders ADD COLUMN url VARCHAR(500) NULL",
@@ -1461,220 +1474,6 @@ return [
         "ALTER TABLE cp_items ADD COLUMN refs TEXT NULL",
     ],
     // وورك سبيس ديمو مشتركة (عرض فقط) لوضع التعلّم - تُزرع مرة واحدة ولا ترمي أبدًا (آمنة تمامًا)
-    '086_demo_workspace' => [
-        function (PDO $pdo) {
-            try {
-                // موجودة بالفعل؟ لا تكرّر
-                $cur = $pdo->query("SELECT value FROM settings WHERE name = 'demo_ws_id'")->fetchColumn();
-                if ($cur) {
-                    $ok = $pdo->prepare("SELECT 1 FROM workspaces WHERE id = ? AND COALESCE(status,'active') <> 'deleted'");
-                    $ok->execute([(int)$cur]); if ($ok->fetchColumn()) return;
-                }
-                $pdo->prepare("INSERT INTO workspaces (name, created_by, timezone, approval_status, sub_status, plan, legacy, admin_override)
-                    VALUES (?, NULL, 'Asia/Riyadh', 'approved', 'active', 'pro', 0, 1)")
-                    ->execute(['🎓 Demo']);
-                $wid = (int)$pdo->lastInsertId();
-                if ($wid <= 0) return;
-                $pdo->prepare("INSERT INTO settings (name, value) VALUES ('demo_ws_id', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute([(string)$wid]);
-                $pdo->prepare("INSERT INTO settings (name, value) VALUES (?, 'SA') ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute(['country_' . $wid]);
-
-                $kb = function (string $section, array $data) use ($pdo, $wid) {
-                    try { $pdo->prepare("INSERT INTO kb_sections (workspace_id, section, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")
-                        ->execute([$wid, $section, json_encode($data, JSON_UNESCAPED_UNICODE)]); } catch (Throwable $e) {}
-                };
-                $kb('company', [
-                    'name' => 'وتد للحلول التقنية', 'industry' => 'الأمن السيبراني والأتمتة الصناعية والتحول الرقمي',
-                    'tagline' => 'شريكك الموثوق في حماية البنية التحتية الصناعية (IT/OT) للمنشآت الكبرى',
-                    'about' => "تأسست وتد عام 2013، وتضم أكثر من 180 موظفًا و4 فروع في المملكة. متخصّصة في الأمن السيبراني للتقنيات التشغيلية (OT)، جدران الحماية من الجيل القادم، مراكز العمليات الأمنية (SOC)، الأتمتة الصناعية (SCADA)، والذكاء الاصطناعي للمنشآت في قطاعات الطاقة والصناعة والقطاع الحكومي. أكثر من 312 عميلًا و معدّل رضا (NPS) يبلغ 71.",
-                    'branches' => "الرياض - المقر الرئيسي\nالدمام - المنطقة الشرقية\nجدة - المنطقة الغربية\nالجبيل - المدينة الصناعية",
-                    'service_area' => 'جميع مناطق المملكة العربية السعودية، مع تركيز على المنشآت الصناعية الكبرى',
-                    'payment' => 'تحويل بنكي، عقود سنوية، أوامر شراء مؤسسية', 'delivery' => 'تنفيذ وتركيب في الموقع خلال 2-6 أسابيع حسب حجم المشروع',
-                ]);
-                $kb('services', ['rows' => [
-                    ['name' => 'أمن التقنيات التشغيلية (OT Security)', 'price' => '420,000 ر.س', 'details' => 'حماية شبكات SCADA/ICS، عزل الشبكات، مراقبة التهديدات الصناعية والامتثال لضوابط الهيئة الوطنية للأمن السيبراني.'],
-                    ['name' => 'جدار الحماية من الجيل القادم (NGFW)', 'price' => '180,000 ر.س', 'details' => 'جدران حماية متقدمة مع فحص عميق للحزم ومنع التسلل لحماية حدود الشبكة.'],
-                    ['name' => 'مركز العمليات الأمنية (SOC)', 'price' => '650,000 ر.س', 'details' => 'مراقبة أمنية على مدار الساعة، كشف واستجابة للحوادث، فريق محلّلين معتمد.'],
-                    ['name' => 'إدارة الأحداث الأمنية (SIEM)', 'price' => '300,000 ر.س', 'details' => 'تجميع وتحليل سجلات الأحداث وربط المؤشرات للكشف المبكر عن الاختراقات.'],
-                    ['name' => 'الأتمتة الصناعية (SCADA)', 'price' => '540,000 ر.س', 'details' => 'تحديث وتأمين أنظمة التحكم الصناعي ورفع كفاءة الإنتاج.'],
-                ]]);
-                $kb('audience', [
-                    'who' => 'مدراء أمن المعلومات (CISO)، مدراء العمليات الصناعية، والرؤساء التنفيذيون للتقنية (CTO) في منشآت الطاقة والصناعة والقطاع الحكومي الكبرى.',
-                    'traits' => 'صناع قرار بميزانيات مؤسسية، يهتمون بالامتثال التنظيمي (NCA) وتقليل مخاطر توقّف الإنتاج، ويشترون عبر مناقصات وعقود طويلة.',
-                    'problem' => 'تهديدات متزايدة على شبكات OT/SCADA، ضغوط الامتثال، وخطر توقّف إنتاج مكلف عند أي اختراق.',
-                    'objections' => 'التكلفة العالية، تعقيد التكامل مع الأنظمة القائمة، والحاجة لإثبات العائد وخفض المخاطر فعليًا.',
-                ]);
-                $kb('tone', ['style' => ['professional', 'expert'], 'dialect' => 'saudi', 'lang_rule' => 'default', 'emoji' => 'light',
-                    'notes' => 'نبرة احترافية واثقة موجّهة لصنّاع القرار، تركّز على المخاطر والعائد بلغة تقنية دقيقة بلا مبالغة.']);
-                $kb('focus', ['text' => 'الترويج لخدمة أمن التقنيات التشغيلية (OT) ومراكز العمليات الأمنية (SOC) لقطاع الطاقة خلال الربع الحالي.']);
-                $kb('pod', ['text' => "فريق متخصّص في أمن OT الصناعي تحديدًا (وليس IT فقط)، مع خبرة محلية في بيئات SCADA للطاقة والبتروكيماويات، ومركز عمليات أمنية يعمل 24/7 بمحلّلين سعوديين معتمدين."]);
-                $kb('rtb', ['text' => "+312 عميلًا مؤسسيًا منذ 2013\nفريق محلّلين معتمد (GICSP, CISSP)\nمركز عمليات أمنية محلي 24/7\nامتثال كامل لضوابط الهيئة الوطنية للأمن السيبراني"]);
-
-                // منافسون للعرض
-                $comp = $pdo->prepare("INSERT INTO competitors (workspace_id, name, url, note) VALUES (?, ?, ?, ?)");
-                foreach ([
-                    ['SecureNet KSA', 'https://securenet.example.sa', 'منافس مباشر - قوي في IT security، أضعف في OT.'],
-                    ['CyberGulf', 'https://cybergulf.example', 'ينشر بكثافة لكن تفاعله أقل. يركّز على الحكومي.'],
-                    ['Gulf Defense Systems', 'https://gds.example', 'لاعب إقليمي في الأتمتة الصناعية.'],
-                ] as $c) { try { $comp->execute([$wid, $c[0], $c[1], $c[2]]); } catch (Throwable $e) {} }
-            } catch (Throwable $e) { /* أبدًا لا نكسر النشر بسبب بيانات الديمو */ }
-        },
-    ],
-    // المرحلة 2 من بيانات الديمو: عملاء (CRM) + محتوى معتمد (مخزون المحتوى). منفصلة لأن 086 اتشغّلت بالفعل.
-    '087_demo_data_2' => [
-        function (PDO $pdo) {
-            try {
-                $wid = (int)($pdo->query("SELECT value FROM settings WHERE name = 'demo_ws_id'")->fetchColumn());
-                if ($wid <= 0) return;
-                // تصحيح اسم وورك سبيس الديمو (كان فيه اسم الشركة الوهمية)
-                try { $pdo->prepare("UPDATE workspaces SET name = '🎓 Demo' WHERE id = ?")->execute([$wid]); } catch (Throwable $e) {}
-                // لا تكرّر لو اتزرعت قبل كده
-                $has = $pdo->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ?"); $has->execute([$wid]);
-                if ((int)$has->fetchColumn() > 0) return;
-
-                // عملاء محتملون (B2B)
-                $lead = $pdo->prepare("INSERT INTO crm_leads (workspace_id, source, company, name, title, email, phone, country, stage, deal_value, note)
-                    VALUES (?, 'manual', ?, ?, ?, ?, ?, 'SA', ?, ?, ?)");
-                foreach ([
-                    ['أرامكو السعودية', 'م. خالد العتيبي', 'مدير أمن المعلومات (CISO)', 'k.otaibi@example.sa', '+966500000001', 'qualified', 2400000, 'مهتم بحل أمن OT لمصفاة الرياض. اجتماع فني الأسبوع القادم.'],
-                    ['سابك', 'أ. نورة القحطاني', 'مدير العمليات الصناعية', 'n.q@example.sa', '+966500000002', 'proposal', 3100000, 'أُرسل عرض تحديث SCADA. بانتظار موافقة اللجنة.'],
-                    ['شركة الكهرباء السعودية', 'م. سعد الدوسري', 'مدير البنية التحتية', 's.d@example.sa', '+966500000003', 'contacted', 1800000, 'تواصل أولي حول SOC. طلب دراسة جدوى.'],
-                    ['موانئ (الهيئة العامة)', 'أ. ريم الشمري', 'CTO', 'r.shamri@example.sa', '+966500000004', 'won', 650000, 'عقد جدار حماية موقّع. بدء التنفيذ.'],
-                    ['معادن', 'م. فهد الحربي', 'رئيس الأمن السيبراني', 'f.h@example.sa', '+966500000005', 'new', 540000, 'عميل جديد من حملة LinkedIn.'],
-                    ['البنك الأهلي', 'أ. لمى العنزي', 'مدير المخاطر التقنية', 'l.anzi@example.sa', '+966500000006', 'qualified', 900000, 'مهتم بـ SIEM. حدّدنا موعد عرض.'],
-                ] as $l) { try { $lead->execute([$wid, $l[0], $l[1], $l[2], $l[3], $l[4], $l[5], $l[6], $l[7]]); } catch (Throwable $e) {} }
-
-                // خطة محتوى + منشورات معتمدة (تظهر في «مخزون المحتوى»)
-                $pdo->prepare("INSERT INTO cp_plans (workspace_id, name, goal, cnt, stage, status, opts)
-                    VALUES (?, ?, ?, ?, 'done', 'review', ?)")
-                    ->execute([$wid, 'حملة أمن OT - الربع الرابع', 'الوصول لمدراء الأمن في قطاع الطاقة وحجز عروض OT', 5,
-                        json_encode(['lang' => 'ar', 'dialect' => 'saudi', 'design_mode' => 'ai'], JSON_UNESCAPED_UNICODE)]);
-                $pid = (int)$pdo->lastInsertId();
-                if ($pid > 0) {
-                    $it = $pdo->prepare("INSERT INTO cp_items (plan_id, workspace_id, seq, topic, linkedin, x, headline, image_prompt, status)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'approved')");
-                    $posts = [
-                        ['من يراقب شبكة الـ SCADA ليلاً؟', 'أغلب اختراقات المنشآت الصناعية تبدأ بعد ساعات العمل، حين لا يراقب أحد. مركز عمليات أمنية (SOC) يعمل 24/7 يكشف الشذوذ في دقائق قبل أن يصل للإنتاج. النتيجة: توقّف أقل، ومخاطر أقل. احجز تقييمًا أمنيًا لبيئة OT لديك.\n#الأمن_السيبراني #OT #SCADA', 'من يراقب الـ SCADA بعد انتهاء الدوام؟ SOC يعمل 24/7 يكشف الاختراق في دقائق. #أمن_OT', 'من يراقب «SCADA»؟'],
-                        ['النسخ الاحتياطي ليس خطة', 'النسخة الاحتياطية تعيد البيانات، لكنها لا توقف الهجوم ولا تمنع توقّف الإنتاج. الخطة الحقيقية: عزل الشبكات، مراقبة مستمرة، واستجابة سريعة. هكذا تتحول من رد الفعل إلى الاستباق. تحدّث معنا عن جاهزية منشأتك.\n#أمن_المعلومات #OT', 'النسخ الاحتياطي يعيد البيانات، لا يوقف الهجوم. الخطة = عزل + مراقبة + استجابة. #أمن_OT', '«النسخ» ليس خطة'],
-                        ['٧٠٪ من الاختراقات تبدأ من الطرف', 'الأجهزة الطرفية هي الباب الخلفي لشبكتك الصناعية. جدار حماية من الجيل القادم (NGFW) يفحص كل اتصال ويمنع التسلل قبل أن يصل للأنظمة الحرجة. ابدأ من حيث يبدأ المهاجم. اطلب عرضًا فنيًا.\n#NGFW #الأمن_السيبراني', '٧٠٪ من الاختراقات تبدأ من الطرف. NGFW يفحص كل اتصال. #أمن_الشبكات', '«٧٠٪» من الطرف'],
-                    ];
-                    $seq = 1;
-                    foreach ($posts as $p) { try { $it->execute([$pid, $wid, $seq++, json_encode(['title' => $p[0], 'angle' => '', 'service' => 'OT Security', 'audience' => 'CISO', 'objective' => 'leads'], JSON_UNESCAPED_UNICODE), $p[1], $p[2], $p[3], 'A premium full-canvas cybersecurity social design, dark control-room scene, brand teal accents, headline integrated top-left. 4:5 1080x1350.']); } catch (Throwable $e) {} }
-                }
-            } catch (Throwable $e) { /* بيانات الديمو لا تكسر النشر أبدًا */ }
-        },
-    ],
-    // المرحلة 3: تعبئة كثيفة (عملاء ومنافسون ومحتوى أكثر) ليحسّها المستخدم وورك سبيس حقيقية مليانة
-    '088_demo_data_3' => [
-        function (PDO $pdo) {
-            try {
-                $wid = (int)($pdo->query("SELECT value FROM settings WHERE name = 'demo_ws_id'")->fetchColumn());
-                if ($wid <= 0) return;
-                if ((int)$pdo->query("SELECT value FROM settings WHERE name = 'demo_seed_v3'")->fetchColumn() === 1) return;
-                $pdo->prepare("INSERT INTO settings (name, value) VALUES ('demo_seed_v3', '1') ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute();
-
-                // منافسون إضافيون
-                $comp = $pdo->prepare("INSERT INTO competitors (workspace_id, name, url, note) VALUES (?, ?, ?, ?)");
-                foreach ([
-                    ['Nexus Security', 'https://nexus.example', 'قوي في SIEM، ضعيف في OT.'],
-                    ['SahmTech', 'https://sahmtech.example', 'أسعار منخفضة، جودة متوسطة.'],
-                    ['Falcon Cyber', 'https://falcon.example', 'يركّز على القطاع المالي.'],
-                    ['TechGuard Arabia', 'https://techguard.example', 'تغطية إعلامية جيدة.'],
-                    ['OT Shield', 'https://otshield.example', 'منافس متخصص في OT - الأقوى.'],
-                    ['DataHaven', 'https://datahaven.example', 'حلول نسخ احتياطي وتعافي.'],
-                ] as $c) { try { $comp->execute([$wid, $c[0], $c[1], $c[2]]); } catch (Throwable $e) {} }
-
-                // عملاء إضافيون (كثير)
-                $lead = $pdo->prepare("INSERT INTO crm_leads (workspace_id, source, company, name, title, email, phone, country, stage, deal_value, note)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'SA', ?, ?, ?)");
-                $firsts = ['محمد', 'عبدالله', 'فيصل', 'سلطان', 'نواف', 'ماجد', 'بندر', 'تركي', 'ياسر', 'وليد', 'نورة', 'ريم', 'لمى', 'سارة', 'هند', 'العنود', 'منى', 'جواهر'];
-                $lasts = ['العتيبي', 'القحطاني', 'الدوسري', 'الحربي', 'الشمري', 'الغامدي', 'الزهراني', 'المطيري', 'السبيعي', 'العنزي'];
-                $titles = ['مدير أمن المعلومات (CISO)', 'مدير العمليات الصناعية', 'الرئيس التنفيذي للتقنية (CTO)', 'رئيس الأمن السيبراني', 'مدير البنية التحتية', 'مدير المخاطر التقنية', 'مهندس أمن أول'];
-                $companies = ['أرامكو', 'سابك', 'معادن', 'شركة الكهرباء', 'موانئ', 'البنك الأهلي', 'stc', 'الراجحي', 'نيوم', 'البحري', 'ساسكو', 'المراعي', 'تداول', 'علم', 'الاتصالات المتكاملة', 'زين', 'موبايلي', 'أكوا باور'];
-                $stages = ['new', 'contacted', 'qualified', 'proposal', 'won'];
-                $srcs = ['linkedin', 'form', 'manual', 'ad'];
-                for ($i = 0; $i < 22; $i++) {
-                    $fn = $firsts[$i % count($firsts)]; $ln = $lasts[$i % count($lasts)];
-                    $co = $companies[$i % count($companies)] . ' - ' . ['الرياض', 'الدمام', 'جدة', 'الجبيل', 'ينبع'][$i % 5];
-                    $val = [250000, 420000, 540000, 650000, 900000, 1200000, 1800000, 2400000, 3100000][$i % 9];
-                    try { $lead->execute([$wid, $srcs[$i % count($srcs)], $co, "$fn $ln", $titles[$i % count($titles)],
-                        'lead' . ($i + 10) . '@example.sa', '+96650' . str_pad((string)(1000000 + $i), 7, '0'),
-                        $stages[$i % count($stages)], $val, 'عميل محتمل من قطاع الطاقة/الصناعة.']); } catch (Throwable $e) {}
-                }
-
-                // كامبين محتوى كامل (١٢ منشور) - نصفها معتمد (مخزون المحتوى) والباقي مسودّات (مراجعة)
-                $pdo->prepare("INSERT INTO cp_plans (workspace_id, name, goal, cnt, stage, status, opts)
-                    VALUES (?, ?, ?, ?, 'done', 'review', ?)")
-                    ->execute([$wid, 'حملة التوعية الأمنية - ديسمبر', 'بناء وعي صنّاع القرار بمخاطر OT وتوليد عملاء مؤهّلين', 12,
-                        json_encode(['lang' => 'ar', 'dialect' => 'saudi', 'design_mode' => 'ai'], JSON_UNESCAPED_UNICODE)]);
-                $pid = (int)$pdo->lastInsertId();
-                if ($pid > 0) {
-                    $it = $pdo->prepare("INSERT INTO cp_items (plan_id, workspace_id, seq, topic, linkedin, x, headline, image_prompt, status)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                    $topics = [
-                        ['كم يكلّفك توقّف إنتاج لساعة؟', '«ساعة» تفرق'],
-                        ['٣ أخطاء تترك شبكة OT مكشوفة', '٣ «أخطاء» قاتلة'],
-                        ['كيف يكشف الـ SOC الاختراق في دقائق', 'يكشف في «دقائق»'],
-                        ['الامتثال لضوابط الهيئة ليس اختياريًا', '«الامتثال» أولًا'],
-                        ['جدار الحماية وحده لا يكفي', '«جدار» واحد لا يكفي'],
-                        ['ماذا يحدث في أول ٦٠ ثانية من الهجوم؟', 'أول «٦٠» ثانية'],
-                        ['قصة نجاح: صفر توقّف خلال ١٨ شهر', '«صفر» توقّف'],
-                        ['لماذا تستهدف الهجمات قطاع الطاقة؟', 'لماذا «الطاقة»؟'],
-                        ['الفرق بين IT security و OT security', 'IT مقابل «OT»'],
-                        ['دليلك لاختيار مزود أمن سيبراني', 'كيف «تختار»؟'],
-                        ['٥ علامات أن شبكتك مخترقة الآن', '٥ «علامات» خطر'],
-                        ['لماذا السرعة في الاستجابة تكسب؟', '«السرعة» تكسب'],
-                    ];
-                    foreach ($topics as $k => $tp) {
-                        $seq = $k + 1;
-                        $st = $k < 6 ? 'approved' : 'draft'; // نصفها معتمد ونصفها مسودّة
-                        $li = $tp[0] . "\n\n" . 'المنشآت الصناعية الكبرى هدف دائم للهجمات السيبرانية. الاستثمار في حماية OT اليوم أرخص بكثير من كلفة توقّف الإنتاج أو تسريب البيانات غدًا. تحدّث معنا عن جاهزية منشأتك.' . "\n#الأمن_السيبراني #OT #SCADA";
-                        $x = $tp[0] . ' - احمِ بنيتك الصناعية قبل فوات الأوان. #أمن_OT';
-                        try { $it->execute([$pid, $wid, $seq,
-                            json_encode(['title' => $tp[0], 'angle' => '', 'service' => 'OT Security', 'audience' => 'CISO', 'objective' => 'awareness'], JSON_UNESCAPED_UNICODE),
-                            $li, $x, $tp[1],
-                            'A premium full-canvas cybersecurity social design, dark industrial control-room, brand teal accents, integrated headline. 4:5 1080x1350.', $st]); } catch (Throwable $e) {}
-                    }
-                }
-            } catch (Throwable $e) { /* الديمو لا يكسر النشر */ }
-        },
-    ],
-    // ضمان وجود محتوى معتمد في الديمو (لو فشل زرع المحتوى في المراحل السابقة لأي سبب)
-    '089_demo_content_ensure' => [
-        function (PDO $pdo) {
-            try {
-                $wid = (int)($pdo->query("SELECT value FROM settings WHERE name = 'demo_ws_id'")->fetchColumn());
-                if ($wid <= 0) return;
-                $ok = $pdo->prepare("SELECT COUNT(*) FROM cp_items WHERE workspace_id = ? AND status = 'approved'");
-                $ok->execute([$wid]);
-                if ((int)$ok->fetchColumn() > 0) return; // المحتوى موجود بالفعل
-
-                $pdo->prepare("INSERT INTO cp_plans (workspace_id, name, goal, cnt, stage, status, opts)
-                    VALUES (?, 'حملة المحتوى التجريبية', 'الوصول لصنّاع القرار في الأمن السيبراني وتوليد عملاء', 9, 'done', 'review', '{\"lang\":\"ar\",\"design_mode\":\"ai\"}')")
-                    ->execute([$wid]);
-                $pid = (int)$pdo->lastInsertId();
-                if ($pid <= 0) return;
-                $it = $pdo->prepare("INSERT INTO cp_items (plan_id, workspace_id, seq, topic, linkedin, x, headline, image_prompt, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $rows = [
-                    ['من يراقب شبكة الـ SCADA ليلاً؟', 'من «SCADA»؟', 'approved'],
-                    ['النسخ الاحتياطي ليس خطة', '«النسخ» ليس خطة', 'approved'],
-                    ['٧٠٪ من الاختراقات تبدأ من الطرف', '«٧٠٪» من الطرف', 'approved'],
-                    ['كم يكلّفك توقّف إنتاج لساعة؟', '«ساعة» تفرق', 'approved'],
-                    ['كيف يكشف الـ SOC الاختراق في دقائق', 'يكشف في «دقائق»', 'approved'],
-                    ['٣ أخطاء تترك شبكة OT مكشوفة', '٣ «أخطاء»', 'approved'],
-                    ['جدار الحماية وحده لا يكفي', '«جدار» لا يكفي', 'draft'],
-                    ['الامتثال لضوابط الهيئة ليس اختياريًا', '«الامتثال» أولًا', 'draft'],
-                    ['٥ علامات أن شبكتك مخترقة الآن', '٥ «علامات»', 'draft'],
-                ];
-                $seq = 1;
-                foreach ($rows as $r) {
-                    $li = $r[0] . "\n\nحماية البنية الصناعية استثمار يوفّر كلفة التوقّف. تحدّث معنا عن جاهزية منشأتك.\n#الأمن_السيبراني #OT";
-                    $x = $r[0] . ' - احمِ بنيتك قبل فوات الأوان. #أمن_OT';
-                    try { $it->execute([$pid, $wid, $seq++, json_encode(['title' => $r[0], 'service' => 'OT Security', 'audience' => 'CISO', 'objective' => 'awareness'], JSON_UNESCAPED_UNICODE), $li, $x, $r[1], 'A premium full-canvas cybersecurity social design, dark control-room, teal accents, integrated headline. 4:5 1080x1350.', $r[2]]); } catch (Throwable $e) {}
-                }
-            } catch (Throwable $e) {}
-        },
-    ],
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
