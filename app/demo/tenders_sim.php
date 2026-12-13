@@ -24,7 +24,8 @@ function demo_tender_words(string $ind): array
 function demo_tenders_ensure(): void
 {
     $pdo = db();
-    $day = gmdate('Y-m-d');
+    $feed = function_exists('tnd_feed_file') ? tnd_feed_file() : ROOT_DIR . '/uploads/feed/tenders.json';
+    $day = gmdate('Y-m-d') . '|' . (is_file($feed) ? filemtime($feed) : 0);
     $cur = (string)$pdo->query("SELECT value FROM settings WHERE name = 'demo_tenders_day'")->fetchColumn();
     if ($cur === $day) return;
     $lk = $pdo->query("SELECT GET_LOCK('demo_tenders', 30)")->fetchColumn();
@@ -32,11 +33,41 @@ function demo_tenders_ensure(): void
         $cur = (string)$pdo->query("SELECT value FROM settings WHERE name = 'demo_tenders_day'")->fetchColumn();
         if ($cur === $day) return;
         if (function_exists('tnd_awards_ensure')) tnd_awards_ensure();
-        demo_tenders_build();
-        demo_awards_build();
-        foreach (['demo_tenders_day' => $day, 'tenders_last_ingest' => gmdate('Y-m-d H:i:s'), 'awards_pulled_at' => gmdate('Y-m-d H:i:s')] as $k => $v)
+        if (!demo_feed_load($feed)) { demo_tenders_build(); demo_awards_build(); }
+        foreach (['demo_tenders_day' => $day, 'tenders_last_ingest' => (is_file($feed) ? gmdate('Y-m-d H:i:s', filemtime($feed)) : gmdate('Y-m-d H:i:s')), 'awards_pulled_at' => gmdate('Y-m-d H:i:s')] as $k => $v)
             $pdo->prepare('INSERT INTO settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)')->execute([$k, $v]);
     } finally { if ($lk) $pdo->query("SELECT RELEASE_LOCK('demo_tenders')"); }
+}
+
+/** منافسات وترسيات حقيقية من نسخة الإنتاج (ملف للقراءة بس). بيانات حكومية منشورة للعامة. */
+function demo_feed_load(string $f): bool
+{
+    if (!is_file($f)) return false;
+    $j = json_decode((string)@file_get_contents($f), true);
+    if (!is_array($j) || empty($j['tenders'])) return false;
+    $pdo = db();
+    try { $pdo->exec("ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL"); } catch (Throwable $e) {}
+    $tc = ['src','ext_id','ref','id_str','name','agency','branch','type','activity','booklet','published_at','inquiry_at','deadline','first_seen','last_seen','region','country','url','detail'];
+    $ac = ['src','ext_id','country','title','client','winner','sector','value_text','awarded_at','published_at','url','detail'];
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        $pdo->exec('DELETE FROM tender_marks'); $pdo->exec('DELETE FROM tenders');
+        foreach (array_chunk($j['tenders'], 300) as $ch) {
+            $vals = []; foreach ($ch as $r) foreach ($tc as $c) $vals[] = $r[$c] ?? null;
+            $pdo->prepare('INSERT IGNORE INTO tenders (' . implode(',', $tc) . ') VALUES ' . implode(',', array_fill(0, count($ch), '(' . rtrim(str_repeat('?,', count($tc)), ',') . ')')))->execute($vals);
+        }
+        if (!empty($j['awards'])) {
+            $pdo->exec('DELETE FROM gcc_awards');
+            foreach (array_chunk($j['awards'], 300) as $ch) {
+                $vals = []; foreach ($ch as $r) foreach ($ac as $c) $vals[] = $r[$c] ?? null;
+                $pdo->prepare('INSERT IGNORE INTO gcc_awards (' . implode(',', $ac) . ') VALUES ' . implode(',', array_fill(0, count($ch), '(' . rtrim(str_repeat('?,', count($ac)), ',') . ')')))->execute($vals);
+            }
+        } else demo_awards_build();
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); return false; }
+    return true;
 }
 
 function demo_tenders_build(): void

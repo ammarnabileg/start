@@ -1314,7 +1314,26 @@ function tnd_sources_tick(): array
     }
     // ترسيات العقود (جدول مستقل) تتحدّث يوميًا كمان
     if (function_exists('tnd_awards_tick')) { try { $r = tnd_awards_tick(); if ($r !== '') $out[] = $r; } catch (Throwable $e) { $out[] = 'awards: error'; } }
+    try { tnd_feed_export(true); } catch (Throwable $e) {}
     return $out;
+}
+
+/** ملف المنافسات الحقيقية (للقراءة بس) اللي الديمو بيعرضه. الديمو ما عندوش أي وصول لقاعدة الإنتاج، ده الجسر الوحيد. */
+function tnd_feed_file(): string { return ROOT_DIR . '/uploads/feed/tenders.json'; }
+function tnd_feed_export(bool $force = false): void
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) return;
+    $f = tnd_feed_file();
+    if (!$force && is_file($f) && filemtime($f) > time() - 1800) return;
+    $pdo = db();
+    try { $pdo->exec("ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL"); } catch (Throwable $e) {}
+    $t = $pdo->query("SELECT src, ext_id, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, first_seen, last_seen, region, country, url, detail FROM tenders WHERE deadline >= NOW() - INTERVAL 7 DAY ORDER BY deadline LIMIT 6000")->fetchAll(PDO::FETCH_ASSOC);
+    $a = [];
+    try { $a = $pdo->query("SELECT src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url, detail FROM gcc_awards ORDER BY COALESCE(awarded_at, published_at) DESC LIMIT 3000")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) {}
+    if (!$t) return; // ما نمسحش آخر نسخة سليمة بملف فاضي
+    @mkdir(dirname($f), 0755, true);
+    $tmp = $f . '.' . getmypid();
+    if (@file_put_contents($tmp, json_encode(['at' => gmdate('Y-m-d H:i:s'), 'tenders' => $t, 'awards' => $a], JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $f);
 }
 
 /** تفاصيل منافسة كاملة من صفحة مصدرها (تتخزن أول مرة). بيرجّع ['facts'=>[[k,v]],'story'=>[[h|p, text]],'sources'=>[[name,url]]]. */
@@ -1325,6 +1344,7 @@ function tnd_detail(int $id): array
     $st = $pdo->prepare('SELECT * FROM tenders WHERE id=?'); $st->execute([$id]); $t = $st->fetch();
     if (!$t) return [];
     if (!empty($t['detail'])) { $d = json_decode((string)$t['detail'], true); if (is_array($d)) return $d; }
+    if (defined('DEMO_MODE') && DEMO_MODE) return []; // الديمو: صفر اتصال خارجي
     $url = tnd_url($t); $d = [];
     $clean = fn($s) => trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$s), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
     if (preg_match('#gcctendernews\.com/ar/(opportunities/[a-z0-9\-]+)/#', $url, $m)) {
