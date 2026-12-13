@@ -34,6 +34,7 @@ function comp_norm(string $s): string { return trim(preg_replace('/\s+/u', ' ', 
 /** نسخة من موقع المنافس: الخدمات بأسعارها، العروض، المواعيد، التليفون */
 function comp_snapshot(string $url): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { $st = db()->prepare('SELECT * FROM competitors WHERE url = ? AND workspace_id = ? LIMIT 1'); $st->execute([$url, (int)ws('id')]); return demo_comp_snapshot($st->fetch() ?: ['id' => abs(crc32($url)) % 100000, 'workspace_id' => (int)ws('id'), 'name' => '']); }
     $r = kb_import_site($url);
     if (!empty($r['err'])) return ['ok' => false, 'err' => (string)$r['err'], 'at' => time()];
     $S = $r['sections'] ?? []; $svc = [];

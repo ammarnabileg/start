@@ -628,7 +628,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             // نتبع إعادة التوجيه يدويًا ونتحقق من كل مضيف (الـ CDN بيعمل 302 لرابط موقّع) - حماية من SSRF
             $raw = false; $code = 0; $ctype = ''; $cur = $u;
             for ($hop = 0; $hop < 4; $hop++) {
-                $ch = curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
+                $ch = net_curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
                 $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $ctype = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE); $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL); curl_close($ch);
                 if ($code >= 300 && $code < 400 && $loc !== '') {
                     if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $handoff('blocked at ' . (isset($lm[1]) ? $lm[1] : 'redirect'));
@@ -663,7 +663,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             // ننزّل الصوت server-side (نفس حائط IP بتاع Meta ممكن يمنعه) - لو مقدرش، نرجّع handoff صادق
             $raw = false; $code = 0; $ctype = ''; $cur = $u;
             for ($hop = 0; $hop < 4; $hop++) {
-                $ch = curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
+                $ch = net_curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
                 $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $ctype = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE); $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL); curl_close($ch);
                 if ($code >= 300 && $code < 400 && $loc !== '') { if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $text(['transcribed' => false, 'url' => $u, 'reason' => 'blocked at ' . (isset($lm[1]) ? $lm[1] : 'redirect'), 'note' => 'The server could not download this audio (Instagram/Facebook block server IPs). Transcription needs the server to download the file, so it is not possible here.']); $cur = $loc; continue; }
                 break;
@@ -677,7 +677,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 if ($prov === 'openai') {
                     $usedModel = 'gpt-4o-mini-transcribe'; $ext = (explode('/', $amime)[1] ?? 'mp3'); if (strpos($ext, 'mp4') !== false) $ext = 'm4a';
                     $tmp = tempnam(sys_get_temp_dir(), 'mcpaud'); file_put_contents($tmp, $raw);
-                    $ch = curl_init(ai_base('openai') . '/audio/transcriptions');
+                    $ch = net_curl_init(ai_base('openai') . '/audio/transcriptions');
                     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 180,
                         CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $akey],
                         CURLOPT_POSTFIELDS => ['model' => $usedModel, 'file' => new CURLFile($tmp, $amime, 'voice.' . $ext)]]);

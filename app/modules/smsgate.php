@@ -30,7 +30,7 @@ function smsgate_base(array $c): string
 function smsgate_request(array $c, string $method, string $path, $body = null)
 {
     if (trim((string)($c['user'] ?? '')) === '' || (string)($c['pass'] ?? '') === '') throw new SmsGateException(t('اكتب اسم المستخدم وكلمة السر من التطبيق.'));
-    $GLOBALS['smsgate_pin'] = null; $ch = curl_init(smsgate_base($c) . $path);
+    $GLOBALS['smsgate_pin'] = null; $ch = net_curl_init(smsgate_base($c) . $path);
     if (!empty($GLOBALS['smsgate_pin'])) curl_setopt_array($ch, [CURLOPT_RESOLVE => $GLOBALS['smsgate_pin'], CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]);
     $h = ['Accept: application/json'];
     if ($body !== null) $h[] = 'Content-Type: application/json';

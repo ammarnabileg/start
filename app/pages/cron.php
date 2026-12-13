@@ -259,7 +259,7 @@ try {
 $depth = (int)($_GET['d'] ?? 0);
 if ($depth < 40 && function_exists('cpl_pending_any') && cpl_pending_any()) {
     $nextUrl = base_url() . '/index.php?p=cron&token=' . rawurlencode($token) . '&d=' . ($depth + 1);
-    $ch = curl_init($nextUrl);
+    $ch = net_curl_init($nextUrl);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 300, CURLOPT_NOSIGNAL => 1, CURLOPT_CONNECTTIMEOUT => 2]);
     @curl_exec($ch); @curl_close($ch); // fire-and-forget؛ ما بنستناش الرد
     $out[] = 'continue d=' . ($depth + 1);

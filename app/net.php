@@ -1,5 +1,21 @@
 <?php
 /**
+ * كل اتصالات الشبكة الخارجية في المنصة بتعدّي من هنا.
+ * في الديمو: ممنوع أي اتصال خارجي — الطلب بيتوجّه لعنوان مقفول محليًا فيفشل فورًا
+ * (حاجز أخير؛ الخدمات نفسها ليها محاكاة في app/demo/sim.php قبل ما توصل هنا).
+ */
+function net_curl_init(?string $url = null)
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) {
+        if (function_exists('demo_net_blocked')) demo_net_blocked((string)$url);
+        // كل الاتصالات بتتحول لمنفذ ميت حتى لو المنادي غيّر الرابط بعدين (CONNECT_TO + PROXY على مستوى الاتصال)
+        $ch = curl_init('http://127.0.0.1:9/demo-network-blocked');
+        curl_setopt_array($ch, [CURLOPT_CONNECT_TO => ['::127.0.0.1:9'], CURLOPT_PROXY => 'http://127.0.0.1:9', CURLOPT_NOPROXY => '', CURLOPT_CONNECTTIMEOUT => 2]);
+        return $ch;
+    }
+    return $url === null ? curl_init() : curl_init($url);
+}
+/**
  * جلب رابط كتبه المستخدم بأمان (ضد SSRF):
  * - http/https بس، وبورتات الويب المعروفة بس.
  * - الدومين بيتحل لعنوان IP مرة واحدة، والعنوان لازم يكون عام (مش شبكة داخلية ولا محجوز)،
@@ -28,7 +44,7 @@ function safe_fetch(string $url, array $o = []): array
         foreach ($ips as $ip) {
             if (!safe_fetch_public_ip($ip) && !($fx && $ip === '127.0.0.1')) return ['err' => t('الرابط ده مش متاح.')];
         }
-        $ch = curl_init($url);
+        $ch = net_curl_init($url);
         $size = 0; $body = ''; $fh = null; $tmp = null;
         if (!empty($o['file'])) { $tmp = tempnam(sys_get_temp_dir(), 'sf'); $fh = fopen($tmp, 'wb'); }
         curl_setopt_array($ch, [

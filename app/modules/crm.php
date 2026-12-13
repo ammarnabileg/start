@@ -77,6 +77,7 @@ function crm_key_banner(): string
 function crm_fake(): ?callable
 {
     static $f = false;
+    if ($f === false && defined('DEMO_MODE') && DEMO_MODE && function_exists('demo_apollo')) $f = 'demo_apollo'; // الديمو: محاكي اصطناعي بدل Apollo
     if ($f === false) {
         $d = getenv('UI_FIXTURES');
         $f = $d && is_file($d . '/crm_fake.php') ? require $d . '/crm_fake.php' : null;
@@ -89,7 +90,7 @@ function crm_api(string $path, array $body, ?string $key = null, string $method 
     if ($fake = crm_fake()) return $fake($path, $body, $method);
     $key = $key ?? connector_secret('apollo', 'api_key');
     if ($key === '') throw new CrmException(t('اربط حساب Apollo.io من التكاملات الأول.'));
-    $ch = curl_init('https://api.apollo.io/api/v1' . $path . ($method === 'GET' && $body ? '?' . http_build_query($body) : ''));
+    $ch = net_curl_init('https://api.apollo.io/api/v1' . $path . ($method === 'GET' && $body ? '?' . http_build_query($body) : ''));
     $opt = [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 8,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json', 'Cache-Control: no-cache', 'x-api-key: ' . $key],

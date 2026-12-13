@@ -141,7 +141,7 @@ function taw_free_on(): bool { return !function_exists('tnd_etimad_on') || tnd_e
 function taw_etimad_get(string $path): string
 {
     $base = function_exists('tnd_etimad_base') ? tnd_etimad_base() : 'https://tenders.etimad.sa';
-    $ch = curl_init($base . $path);
+    $ch = net_curl_init($base . $path);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',

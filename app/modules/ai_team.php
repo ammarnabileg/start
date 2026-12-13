@@ -44,7 +44,7 @@ function ai_team_page_map(): array
 /** مسار ملف «آخر زيارة» لكل وكيل في شركة. */
 function ai_team_seen_file(int $wid): string
 {
-    $dir = ROOT_DIR . '/uploads/cache'; @mkdir($dir, 0750, true);
+    $dir = UPLOADS_DIR . '/cache'; @mkdir($dir, 0750, true);
     return $dir . '/aiteam_seen_' . $wid . '.json';
 }
 

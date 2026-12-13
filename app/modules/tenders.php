@@ -366,7 +366,7 @@ function tnd_apify_conn(): ?array
     return $c;
 }
 function tnd_apify_actor(): string { $a = (string)(tnd_apify_conn()['credentials']['actor'] ?? ''); return isset(tnd_apify_actors()[$a]) ? $a : 'publicmoney~etimad-tender-scraper'; }
-function tnd_apify_on(): bool { return (string)(tnd_apify_conn()['credentials']['api_key'] ?? '') !== ''; }
+function tnd_apify_on(): bool { if (defined('DEMO_MODE') && DEMO_MODE) return true; return (string)(tnd_apify_conn()['credentials']['api_key'] ?? '') !== ''; }
 
 /**
  * حد تشغيلات Apify لكل شركة في الشهر: مفتاح Apify واحد للمنصة كلها، فمن غير حد شركة واحدة ممكن تصرف فاتورة المنصة.
@@ -395,7 +395,7 @@ function tnd_apify_req(string $method, string $path, ?array $body = null, ?strin
     $payload = $body !== null ? json_encode($body, JSON_UNESCAPED_UNICODE) : null;
     $waits = [4, 8, 12]; // لو Apify وصل أقصى عدد تشغيلات متزامنة: نستنى ونعيد (التشغيلات القديمة بتخلص وتفضّي أماكن) بدل الفشل الفوري على الكل
     for ($att = 0; ; $att++) {
-        $ch = curl_init(tnd_apify_base() . $path);
+        $ch = net_curl_init(tnd_apify_base() . $path);
         $h = ['Accept: application/json', 'Authorization: Bearer ' . $tok];
         if ($payload !== null) { $h[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, $payload); }
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $h]);
@@ -431,6 +431,7 @@ function tnd_pull_words(int $max = 80): array
 /** يبدأ تشغيلة. full = كل المنافسات المفتوحة (أول مرة)، وإلا الجديد من آخر يومين */
 function tnd_apify_start(bool $full): string
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return ''; }
     $words = tnd_pull_words(); if (!$words) throw new RuntimeException(t('أضف كلمات بحث أو مجالات أولًا: يتم السحب عليها فقط لتوفير الرصيد.'));
     if (tnd_apify_actor() === 'dottti~etimad-tender-radar') {
         // بيحاسب على المنافسات اللي عدّت الفلتر بس
@@ -499,7 +500,7 @@ function tnd_etimad_base(): string { return rtrim((string)(getenv('ETIMAD_BASE')
 function tnd_etimad_req(array $params): array
 {
     $url = tnd_etimad_base() . '/Tender/AllSupplierTendersForVisitorAsync?' . http_build_query($params);
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_HTTPHEADER => [
@@ -613,7 +614,7 @@ function tnd_bahrain_req(int $page): string
     $body = json_encode(['tenderNumber' => '', 'ministry' => '', 'category' => '', 'tendertype' => '', 'closingDate_filter' => '',
         'publicTenderOnly' => '', 'prequalificationOnly' => '', 'auctionOnly' => '', 'sortingType' => '', 'listPage' => '',
         'Page' => (string)$page, 'smeTendersOnly' => '', 'sectionName' => '']);
-    $ch = curl_init(tnd_bahrain_base() . '/Templates/TenderBoardWebService.aspx/GetCurrentPublicTenderByPage');
+    $ch = net_curl_init(tnd_bahrain_base() . '/Templates/TenderBoardWebService.aspx/GetCurrentPublicTenderByPage');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -710,7 +711,7 @@ function tnd_tanafos_on(): bool { return (string)(getenv('TND_TANAFOS_OFF') ?: '
 function tnd_tanafos_req(int $page, int $size = 50): array
 {
     $url = tnd_tanafos_api() . '/api/Bid/public-bids-list?pageSize=' . $size . '&pageNumber=' . max(1, $page);
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -783,7 +784,7 @@ function tnd_forsah_on(): bool { return (string)(getenv('TND_FORSAH_OFF') ?: '')
 function tnd_forsah_req(int $page, int $size = 50): array
 {
     $url = tnd_forsah_api() . '/api/v1/opportunities?perPage=' . $size . '&page=' . max(1, $page);
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -857,7 +858,7 @@ function tnd_ta_on(): bool { return (string)(getenv('TND_TA_OFF') ?: '') !== '1'
 function tnd_ta_req(string $slug, int $page = 1): string
 {
     $url = 'https://www.tendersarabia.com/tenders/' . rawurlencode($slug) . '/' . ($page > 1 ? '?page=' . $page : '');
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -963,7 +964,7 @@ function tnd_gcc_req(string $path, int $page = 1): string
     $url = 'https://gcctendernews.com/ar/' . trim($path, '/') . '/' . ($page > 1 ? '?pg=' . $page : ''); // الموقع بيستخدم pg (page بيتجاهله ويرجّع الصفحة الأولى)
     // المصدر وراء Cloudflare وبيرمي 429 لو الطلبات متلاحقة؛ نعيد المحاولة بتهدئة متزايدة
     for ($try = 0; $try < 3; $try++) {
-        $ch = curl_init($url);
+        $ch = net_curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
             CURLOPT_HTTPHEADER => [
                 'User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
@@ -1168,6 +1169,7 @@ function tnd_gcc_awards_pull_rows(int $maxPages = 4): array
 /** سحب فوري للترسيات (زر صاحب الشركة). */
 function tnd_awards_pull_now(): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return ['new' => 0]; }
     $rows = tnd_gcc_awards_pull_rows(16);
     $res = tnd_awards_ingest($rows, 'gcc');
     tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
@@ -1286,6 +1288,7 @@ function tnd_source_pull_now(string $key): array
 /** سحب فوري لكل المصادر الشغّالة دفعة واحدة (زر "تحديث"). بيرجّع إجماليات + أخطاء. */
 function tnd_pull_all_now(): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي
     $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0, 'sources' => 0]; $errs = [];
     foreach (tnd_sources_on() as $key => $src) {
         if (empty($src['free'])) continue;
@@ -1302,6 +1305,7 @@ function tnd_pull_all_now(): array
 /** تشغيل يومي موحّد لكل المصادر المجانية (من الكرون). بيرجّع سطور وصف. */
 function tnd_sources_tick(): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي
     $out = [];
     foreach (tnd_sources_on() as $key => $src) {
         if (empty($src['free'])) continue;
@@ -1335,7 +1339,7 @@ function tnd_detail(int $id): array
                 foreach ($aa as $a) $d['sources'][] = [$clean($a[2]), $a[1]];
         }
     } elseif (preg_match('#^https://www\.tendersarabia\.com/#', $url)) {
-        $ch = curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true,
+        $ch = net_curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15']]);
         $h = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
         if ($code === 200 && $h !== '') {

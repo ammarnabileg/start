@@ -137,7 +137,7 @@ function cw_domain(string $host): ?array
 function cw_psi(string $url): ?array
 {
     $q = http_build_query(array_filter(['url' => $url, 'strategy' => 'mobile', 'category' => 'performance', 'key' => (string)setting('psi_key', '')]));
-    $ch = curl_init(rtrim((string)(getenv('PSI_BASE') ?: 'https://www.googleapis.com'), '/') . '/pagespeedonline/v5/runPagespeed?' . $q);
+    $ch = net_curl_init(rtrim((string)(getenv('PSI_BASE') ?: 'https://www.googleapis.com'), '/') . '/pagespeedonline/v5/runPagespeed?' . $q);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
     $j = json_decode($raw, true); if ($code !== 200 || !is_array($j)) return ['err' => $code === 429 ? t('تجاوزنا حد Google PageSpeed المجاني، نحاول لاحقًا.') : 'PSI ' . $code];
@@ -156,6 +156,7 @@ function cw_row(int $cid): array
 /** الفحص اليومي للموقع (بيتنادى بعد قراءة الأسعار) */
 function cw_check(array $c, bool $force = false): int
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) return 0;
     static $psiBudget = 2; // PageSpeed بطيء (لحد دقيقة): أقصى 2 في التشغيلة الواحدة
     $pdo = db(); $cid = (int)$c['id']; $wid = (int)$c['workspace_id']; $old = cw_row($cid); $ev = [];
     $t0 = microtime(true);
@@ -216,6 +217,7 @@ function cw_kw(int $wid): array { $k = json_decode((string)setting('comp_kw_' . 
 function cw_rank_pending(int $wid): bool { $r = json_decode((string)setting('comp_rank_run_' . $wid, ''), true); return !empty($r['id']) && (int)($r['at'] ?? 0) > time() - 1800; }
 function cw_rank_start(int $wid): bool
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) return false;
     $kw = cw_kw($wid); if (!$kw || !function_exists('cs_on') || !cs_on()) return false;
     $cc = strtolower((string)(function_exists('ws_country') ? ws_country($wid) : 'sa')) ?: 'sa';
     $r = tnd_apify_req('POST', '/v2/acts/' . rawurlencode('apify~google-search-scraper') . '/runs?memory=1024', ['queries' => implode("\n", $kw), 'countryCode' => $cc, 'languageCode' => lang() === 'en' ? 'en' : 'ar', 'resultsPerPage' => 30, 'maxPagesPerQuery' => 1, 'mobileResults' => false]);

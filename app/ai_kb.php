@@ -637,7 +637,7 @@ function kb_file_store(int $wid, string $name, string $mime, int $size, string $
 }
 
 /** نسخة الملف الأصلي على السيرفر (عشان إعادة القراءة من غير ما المستخدم يختاره تاني) */
-function kb_orig_dir(int $wid): string { return ROOT_DIR . '/uploads/kb/' . $wid; }
+function kb_orig_dir(int $wid): string { return UPLOADS_DIR . '/kb/' . $wid; }
 function kb_orig(int $wid, int $id): ?string
 {
     foreach ((array)glob(kb_orig_dir($wid) . '/' . $id . '.*') as $f) if (is_file($f) && substr($f, -5) !== '.part') return $f;

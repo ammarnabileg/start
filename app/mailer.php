@@ -62,6 +62,7 @@ function mail_from_address(): string
 /** بيبعت إيميل HTML لمستلم واحد. بيرمي MailException لو فشل. */
 function send_mail(string $to, string $subject, string $html, ?array $config = null, ?int $workspaceId = null): void
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return; } // الديمو: مفيش إيميل بيطلع
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) throw new MailException(t('الإيميل مش صحيح: %s', $to));
     $c = $config ?? smtp_config($workspaceId);
     $from = $c && ($c['from'] ?? '') !== '' ? $c['from'] : mail_from_address();
@@ -87,6 +88,7 @@ function send_mail(string $to, string $subject, string $html, ?array $config = n
 
 function smtp_send(array $c, string $from, string $to, array $headers, string $body, bool $checkOnly = false): void
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) return;
     $remote = ($c['secure'] === 'ssl' ? 'ssl://' : 'tcp://') . $c['host'] . ':' . $c['port'];
     $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'SNI_enabled' => true, 'peer_name' => $c['host']]]);
     $fp = @stream_socket_client($remote, $errno, $errstr, 20, STREAM_CLIENT_CONNECT, $ctx);

@@ -56,11 +56,11 @@ function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1,
         // صور مرجعية (منتج، لوجو، شخص): endpoint التعديل بياخد لحد كام صورة ويبني عليها
         $post = ['model' => $model, 'prompt' => mb_substr($prompt, 0, 30000), 'size' => $size, 'quality' => $q, 'n' => (string)$n];
         foreach ($refs as $i => $f) $post['image[' . $i . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), basename($f));
-        $ch = curl_init(ai_base('openai') . '/images/edits');
+        $ch = net_curl_init(ai_base('openai') . '/images/edits');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']], CURLOPT_POSTFIELDS => $post]);
     } else {
-    $ch = curl_init(ai_base('openai') . '/images/generations');
+    $ch = net_curl_init(ai_base('openai') . '/images/generations');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $c['credentials']['api_key']],
         CURLOPT_POSTFIELDS => json_encode(['model' => $model, 'prompt' => mb_substr($prompt, 0, 30000), 'size' => $size, 'quality' => $q, 'n' => $n], JSON_UNESCAPED_UNICODE)]);
@@ -96,7 +96,7 @@ function img_remove_bg(string $file): string
     $model = img_openai_model(); $q = img_openai_quality(); @set_time_limit(180);
     $post = ['model' => $model, 'prompt' => 'Remove the background completely and make it fully transparent. Keep the main subject exactly as it is: same shape, colors, details, text and proportions. Do not add anything, do not redraw, do not crop the subject.',
         'background' => 'transparent', 'output_format' => 'png', 'quality' => $q, 'size' => 'auto', 'n' => '1', 'image[0]' => new CURLFile($file, (string)(mime_content_type($file) ?: 'image/png'), 'image.png')];
-    $ch = curl_init(ai_base('openai') . '/images/edits');
+    $ch = net_curl_init(ai_base('openai') . '/images/edits');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']], CURLOPT_POSTFIELDS => $post]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch); $j = json_decode($raw, true);
     if ($raw === '' && $cerr !== '') throw new RuntimeException(net_friendly('OpenAI', (string)$cerr));
@@ -119,9 +119,10 @@ function img_or_conn(): ?array
 /** موديلات OpenRouter اللي بتطلّع صور (من قايمة الموديلات، متخزنة 6 ساعات) */
 function img_or_models(array $c): array
 {
-    $file = ROOT_DIR . '/uploads/cache/openrouter_img_models2_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
+    if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-image', 'name' => 'Demo image model (محاكاة)', 'img_in' => true, 'usd' => 0.0]];
+    $file = UPLOADS_DIR . '/cache/openrouter_img_models2_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
     if (is_file($file) && filemtime($file) > time() - 21600) { $j = json_decode((string)file_get_contents($file), true); if (is_array($j) && $j) return $j; }
-    $ch = curl_init(ai_base('openrouter') . '/models');
+    $ch = net_curl_init(ai_base('openrouter') . '/models');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);
     $j = json_decode((string)curl_exec($ch), true); curl_close($ch);
     $out = [];
@@ -152,7 +153,7 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
     @set_time_limit(180);
     $hdr = ['Content-Type: application/json', 'Authorization: Bearer ' . $c['credentials']['api_key'], 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
     if (!$refs) {
-        $ch = curl_init(ai_base('openrouter') . '/images');
+        $ch = net_curl_init(ai_base('openrouter') . '/images');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => $hdr,
             CURLOPT_POSTFIELDS => json_encode(['model' => $model, 'prompt' => mb_substr($prompt, 0, 30000), 'aspect_ratio' => $aspect, 'n' => 1, 'output_format' => 'png'], JSON_UNESCAPED_UNICODE)]);
         $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); $j = json_decode($raw, true); $names = [];
@@ -160,7 +161,7 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
         if ($names) { if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} } return $names; }
         if ($code >= 400 && $code !== 404 && $code !== 405 && isset($j['error']['message'])) throw new RuntimeException('OpenRouter: ' . mb_substr((string)$j['error']['message'], 0, 300));
     }
-    $ch = curl_init(ai_base('openrouter') . '/chat/completions');
+    $ch = net_curl_init(ai_base('openrouter') . '/chat/completions');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $c['credentials']['api_key'], 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')],
         CURLOPT_POSTFIELDS => json_encode(['model' => $model, 'modalities' => ['image', 'text'], 'messages' => [['role' => 'user', 'content' => $parts]], 'image_config' => ['aspect_ratio' => $aspect]], JSON_UNESCAPED_UNICODE)]);
@@ -209,7 +210,7 @@ function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality =
     foreach ($jobs as $i => $job) {
         $prompt = mb_substr((string)($job['prompt'] ?? ''), 0, 30000);
         $refs = array_slice(array_values(array_filter((array)($job['refs'] ?? []), 'is_file')), 0, 4);
-        $ch = curl_init();
+        $ch = net_curl_init();
         if ($refs) {
             $post = ['model' => $model, 'prompt' => $prompt, 'size' => $size, 'quality' => $q, 'n' => '1'];
             foreach ($refs as $k => $f) $post['image[' . $k . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), basename($f));
@@ -247,9 +248,10 @@ function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality =
 
 function vid_or_models(array $c): array
 {
-    $file = ROOT_DIR . '/uploads/cache/openrouter_vid_models3_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
+    if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-video', 'name' => 'Demo video model (محاكاة)', 'durations' => [5, 10], 'ratios' => ['16:9', '9:16', '1:1'], 'usd_s' => 0.0, 'res' => []]];
+    $file = UPLOADS_DIR . '/cache/openrouter_vid_models3_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
     if (is_file($file) && filemtime($file) > time() - 21600) { $j = json_decode((string)file_get_contents($file), true); if (is_array($j) && $j) return $j; }
-    $ch = curl_init(ai_base('openrouter') . '/videos/models');
+    $ch = net_curl_init(ai_base('openrouter') . '/videos/models');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);
     $j = json_decode((string)curl_exec($ch), true); curl_close($ch);
     $out = [];
@@ -276,7 +278,7 @@ function vid_provider(): string
 
 function vid_or_req(array $c, string $method, string $path, ?array $body = null, bool $raw = false)
 {
-    $ch = curl_init(ai_base('openrouter') . $path);
+    $ch = net_curl_init(ai_base('openrouter') . $path);
     $h = ['Authorization: Bearer ' . $c['credentials']['api_key']]; if ($body !== null) { $h[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE)); }
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => $raw ? 170 : 40, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => $h, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3]);
     $out = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);

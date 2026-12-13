@@ -190,6 +190,7 @@ function cmp_disc_skip_host(string $h): bool
 }
 function cmp_disc_start(string $q = '', string $mode = ''): bool
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) return false;
     if (in_array($mode, ['web', 'maps'], true)) save_setting('cmp_disc_mode_' . (int)ws('id'), $mode); $mode = cmp_disc_mode();
     $q = trim($q) ?: cmp_disc_query(); if ($q === '' || !function_exists('cs_on') || !cs_on()) return false;
     if ($mode === 'web') {

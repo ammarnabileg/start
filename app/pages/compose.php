@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk
     $uid = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_POST['uploadId'] ?? '')); if (strlen($uid) < 8 || strlen($uid) > 48) $J(['ok' => false, 'error' => 'bad id'], 422);
     $idx = max(0, (int)($_POST['index'] ?? 0)); $total = max(1, min(600, (int)($_POST['total'] ?? 1)));
     if ($idx >= $total) $J(['ok' => false, 'error' => 'bad index'], 422);
-    $dir = (defined('ROOT_DIR') ? ROOT_DIR : dirname(__DIR__, 2)) . '/uploads/cache'; @is_dir($dir) || @mkdir($dir, 0775, true);
+    $dir = (defined('UPLOADS_DIR') ? UPLOADS_DIR : dirname(__DIR__, 2) . '/uploads') . '/cache'; @is_dir($dir) || @mkdir($dir, 0775, true);
     $base = $dir . '/chunk_' . (int)ws('id') . '_' . $uid;
     $clean = function () use ($base) { foreach (glob($base . '_*.part') ?: [] as $p) @unlink($p); @unlink($base . '.full'); };
     // تنظيف قطع قديمة (> ساعتين) عبر كل الرفعات
