@@ -39,7 +39,7 @@ h1{font-size:clamp(28px,4vw,44px);margin:0 0 10px;letter-spacing:-.02em}
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><strong>AIPush</strong><span><a href="/demo?lang=<?= $ar ? 'en' : 'ar' ?>"><?= $ar ? 'English' : 'العربية' ?></a> · <a href="/index.php?p=register"><?= $ar ? 'إنشاء حساب' : 'Create account' ?></a></span></div>
+  <div class="top"><strong>AIPush</strong><span><a href="/demo?lang=<?= $ar ? 'en' : 'ar' ?>"><?= $ar ? 'English' : 'العربية' ?></a> · <a href="/demo/go-register"><?= $ar ? 'إنشاء حساب' : 'Create account' ?></a></span></div>
   <h1><?= $ar ? 'جرّب AIPush في قطاعك' : 'Experience AIPush in Your Industry' ?></h1>
   <p class="lead"><?= $ar ? 'اختر قطاعًا وادخل إلى المنصة الحقيقية بشركة افتراضية جاهزة: منشورات، حملات، محادثات، عملاء، أتمتة وتقارير. كل تعديلاتك محفوظة مؤقتًا لك وحدك لمدة 24 ساعة، ولا يُرسل أي شيء للخارج.' : 'Pick an industry and step into the real platform with a ready-made sample company: posts, campaigns, conversations, leads, automation and reports. Your changes are private to you for 24 hours, and nothing is ever sent outside.' ?></p>
   <div class="grid">

@@ -80,12 +80,14 @@ function demo_industry(): string
 function demo_route(): void
 {
     demo_db_init();
+    if (setting('demo_off') === '1') demo_unavailable('off');
     header('X-Robots-Tag: noindex, nofollow');
     $entry = $_GET['__demo_entry'] ?? null;
     if ($entry !== null) {
         $ind = (string)$entry;
         if ($ind === '') { require __DIR__ . '/select.php'; exit; }
         if ($ind === 'reset') { demo_reset(); exit; }
+        if ($ind === 'go-register') { demo_track('cta', '', (string)($_SESSION['demo_last'] ?? '')); redirect('/index.php?p=register'); }
         if ($ind === 'exit') { demo_forget_session(); redirect('/demo'); }
         $inds = demo_industries();
         if (!isset($inds[$ind]) || in_array($ind, demo_cfg()['disabled'], true)) redirect('/demo');
@@ -95,7 +97,7 @@ function demo_route(): void
     $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
     if ($page === 'demo_img') { demo_img(); exit; }
     // صفحات ممنوعة في الديمو (إدارة المنصة، الويبهوك، التشغيل الدوري، الدخول والتسجيل الحقيقيين...)
-    $blocked = ['system', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'cron', 'mcp',
+    $blocked = ['system', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'admin_demo', 'styleguide', 'cron', 'mcp',
         'smsgate_hook', 'zernio_hook', 'crm_hook', 'impersonate_stop', 'setup', 'reset', 'forgot', 'invite', 'connect_ai', 'ai_tick'];
     if ($page === 'register') redirect('/index.php?p=register');
     if ($page === 'login' || $page === 'home' || in_array($page, $blocked, true)) redirect(current_user() ? DEMO_BASE . '/index.php?p=dashboard' : '/demo');
@@ -110,8 +112,8 @@ function demo_route(): void
     }
     if (!$s['last_seen'] || strtotime($s['last_seen']) < time() - 60) {
         db()->prepare('UPDATE demo_sessions SET last_seen = NOW() WHERE user_id = ?')->execute([(int)$u['id']]);
-        if ($_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax'])) demo_track('module', $page, $s['industry']);
     }
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && empty($_SERVER['HTTP_X_REQUESTED_WITH'])) demo_track('module', $page, $s['industry']);
     demo_sim_due((int)$s['workspace_id']); // نشر المنشورات المجدولة اللي ميعادها جه (محاكاة)
     if ($page === 'demo_connect') demo_connect();
 }
@@ -204,11 +206,11 @@ function demo_claim(string $ind): int
     if ($w) { $pdo->prepare("UPDATE demo_sessions SET status = 'claimed' WHERE workspace_id = ?")->execute([$w]); $pdo->commit(); demo_track('pool_hit', '', $ind); return $w; }
     $pdo->commit();
     demo_track('pool_miss', '', $ind);
-    return demo_provision($ind);
+    return demo_provision($ind, null, null, 'claimed'); // مباشرة للزائر: ماينفعش زائر تاني يلقطها من المجموعة
 }
 
 /** ينشئ شركة جديدة للقطاع ويزرع بياناتها (status = pool لحد ما زائر يستلمها) */
-function demo_provision(string $ind, ?int $parent = null, ?array $brand = null): int
+function demo_provision(string $ind, ?int $parent = null, ?array $brand = null, string $status = 'pool'): int
 {
     $I = demo_industries()[$ind];
     $B = $brand ?? $I;
@@ -217,9 +219,9 @@ function demo_provision(string $ind, ?int $parent = null, ?array $brand = null):
     $pdo->prepare("INSERT INTO workspaces (name, timezone, status, approval_status, sub_status) VALUES (?, 'Asia/Riyadh', 'active', 'approved', 'active')")
         ->execute([$B['name_ar'] ?? $B['name']]);
     $wid = (int)$pdo->lastInsertId();
-    $pdo->prepare("INSERT INTO demo_sessions (workspace_id, user_id, industry, status, parent_ws, seed_version) VALUES (?, 0, ?, 'pool', ?, ?)")->execute([$wid, $ind, $parent, DEMO_SEED_VERSION]);
+    $pdo->prepare("INSERT INTO demo_sessions (workspace_id, user_id, industry, status, parent_ws, seed_version) VALUES (?, 0, ?, ?, ?, ?)")->execute([$wid, $ind, $status, $parent, DEMO_SEED_VERSION]);
     demo_seed_workspace($wid, $ind, $B);
-    if ($parent === null && !empty($I['clients'])) foreach ($I['clients'] as $cl) demo_provision($ind, $wid, $cl + ['clientOf' => $I['name']]);
+    if ($parent === null && !empty($I['clients'])) foreach ($I['clients'] as $cl) demo_provision($ind, $wid, $cl + ['clientOf' => $I['name']], $status);
     return $wid;
 }
 
@@ -255,7 +257,7 @@ function demo_purge_ws(int $wid): void
 function demo_purge_expired(int $max = 200): int
 {
     $pdo = db(); $n = 0;
-    $st = $pdo->query("SELECT workspace_id FROM demo_sessions WHERE (status IN ('active','claimed') AND expires_at < NOW()) OR (status = 'dead') OR (status = 'pool' AND seed_version <> " . (int)DEMO_SEED_VERSION . ") ORDER BY expires_at LIMIT " . (int)$max);
+    $st = $pdo->query("SELECT workspace_id FROM demo_sessions WHERE (status IN ('active','claimed') AND expires_at < NOW()) OR (status = 'claimed' AND expires_at IS NULL AND created_at < NOW() - INTERVAL 1 HOUR) OR (status = 'dead') OR (status = 'pool' AND seed_version <> " . (int)DEMO_SEED_VERSION . ") ORDER BY expires_at LIMIT " . (int)$max);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $w) { demo_purge_ws((int)$w); $n++; }
     $pdo->exec("DELETE u FROM users u LEFT JOIN workspace_users wu ON wu.user_id = u.id WHERE u.email LIKE 'visitor-%@demo.invalid' AND wu.user_id IS NULL AND u.created_at < NOW() - INTERVAL 1 HOUR");
     return $n;
@@ -307,7 +309,7 @@ function demo_bar(): string
         . '<button type="button" data-demo-copy="' . e(demo_public_url($ind)) . '" class="rounded-lg px-2 py-1 hover:bg-white/70 dark:hover:bg-ink-800">' . e($ar ? 'نسخ الرابط' : 'Copy link') . '</button>'
         . '<button type="button" data-demo-tour class="rounded-lg px-2 py-1 hover:bg-white/70 dark:hover:bg-ink-800">' . e($ar ? 'جولة تعريفية' : 'Guided tour') . '</button>'
         . '<button type="button" data-demo-reset class="rounded-lg px-2 py-1 hover:bg-white/70 dark:hover:bg-ink-800">' . e($ar ? 'إعادة ضبط التجربة' : 'Reset demo') . '</button>'
-        . '<a href="/index.php?p=register" data-demo-cta class="rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-3 py-1 font-semibold">' . e($ar ? 'ابدأ باستخدام AIPush' : 'Get Started') . '</a>'
+        . '<a href="/demo/go-register" data-demo-cta class="rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-3 py-1 font-semibold">' . e($ar ? 'ابدأ باستخدام AIPush' : 'Get Started') . '</a>'
         . '</span></div>'
         . '<form id="demo-reset-form" method="post" action="/demo/reset" class="hidden">' . csrf_field() . '</form></div>'
         . '<script>window.DEMO = ' . json_encode(['ind' => $ind, 'ar' => $ar, 'tour' => demo_tour($ind, $ar), 'confirm' => $ar ? 'سيتم حذف جميع تعديلاتك التجريبية وإرجاع البيانات لحالتها الأصلية. متابعة؟' : 'All your demo changes will be deleted and the data restored to its original state. Continue?', 'copied' => $ar ? 'تم نسخ رابط التجربة' : 'Demo link copied'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>'
