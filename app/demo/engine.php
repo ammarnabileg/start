@@ -36,6 +36,14 @@ function demo_cfg(): array
 function demo_db_init(): void
 {
     static $done = false; if ($done) return; $done = true;
+    // قاعدة ديمو جديدة فاضية: نبني هيكل جداول المنصة من schema.sql (هيكل بس، من غير بيانات) — مفيش أي قراءة من قاعدة الإنتاج
+    try { db()->query('SELECT 1 FROM settings LIMIT 1'); } catch (PDOException $e) {
+        $lk = db()->query("SELECT GET_LOCK('aipdemo_schema', 60)")->fetchColumn();
+        try { db()->query('SELECT 1 FROM settings LIMIT 1'); } catch (PDOException $e2) {
+            foreach (preg_split('/;\s*\n/', (string)file_get_contents(__DIR__ . '/schema.sql')) as $sql) { $sql = trim(preg_replace('/^--.*$/m', '', $sql)); if ($sql !== '') db()->exec($sql); }
+        }
+        db()->query("SELECT RELEASE_LOCK('aipdemo_schema')");
+    }
     if (setting('demo_schema') === '5') return;
     $pdo = db();
     $pdo->exec("CREATE TABLE IF NOT EXISTS demo_sessions (
