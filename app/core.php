@@ -163,6 +163,15 @@ function setting(string $name, $default = null)
         foreach (db()->query("SELECT name, value FROM settings") as $row) {
             $GLOBALS['__settings'][$row['name']] = $row['value'];
         }
+        // الهوية (اسم الموقع + الأيقونة): الإنتاج بيكتبها في ملف مشترك، والديمو بيقراها منه (من غير أي وصول لقاعدة الإنتاج)
+        $bf = ROOT_DIR . '/uploads/branding/brand.json';
+        if (defined('DEMO_MODE') && DEMO_MODE) {
+            $b = is_file($bf) ? json_decode((string)@file_get_contents($bf), true) : null;
+            if (is_array($b)) foreach (['site_name', 'app_icon'] as $k) if (isset($b[$k]) && is_string($b[$k])) $GLOBALS['__settings'][$k] = $b[$k];
+        } else {
+            $j = json_encode(['site_name' => (string)($GLOBALS['__settings']['site_name'] ?? ''), 'app_icon' => (string)($GLOBALS['__settings']['app_icon'] ?? '')], JSON_UNESCAPED_UNICODE);
+            if ((is_file($bf) ? (string)@file_get_contents($bf) : '') !== $j) { @mkdir(dirname($bf), 0755, true); @file_put_contents($bf, $j, LOCK_EX); }
+        }
     }
     return array_key_exists($name, $GLOBALS['__settings']) ? $GLOBALS['__settings'][$name] : $default;
 }
