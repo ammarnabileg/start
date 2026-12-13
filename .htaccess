@@ -17,6 +17,8 @@ DirectoryIndex index.php
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^([a-z_]+)$ index.php?p=$1 [QSA,L]
+  # سكربتات قديمة بتعمل url + '&x=1' ← /crm&x=1 (الباقي بيتقري في index.php من REQUEST_URI)
+  RewriteRule ^([a-z_0-9]+)&.*$ index.php?p=$1 [QSA,L]
 </IfModule>
 <IfModule mod_setenvif.c>
   SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1

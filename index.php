@@ -1,4 +1,6 @@
 <?php
+// /page&a=1&b=2 (سكربتات بتلزق & على الرابط النضيف): نقرا الباراميترات من الرابط الأصلي
+if (preg_match('#^/[a-z0-9_]+&([^?]*)(?:\?(.*))?$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $amp)) { parse_str($amp[1] . (isset($amp[2]) ? '&' . $amp[2] : ''), $ampq); foreach ($ampq as $k => $v) if ($k !== 'p') { $_GET[$k] = $v; $_REQUEST[$k] = $_REQUEST[$k] ?? $v; } }
 require __DIR__ . '/app/core.php';
 require __DIR__ . '/app/zernio.php';
 require __DIR__ . '/app/views/render.php';
