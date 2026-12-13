@@ -41,6 +41,8 @@ function app_config(): array
     static $cfg = null;
     if ($cfg === null) {
         $cfg = is_installed() ? (require CONFIG_FILE) : [];
+        // إعدادات الديمو ممكن تكون في ملف منفصل (config.demo.php، خارج git) بدل ما نلمس config.php بتاع الإنتاج
+        if (defined('DEMO_MODE') && DEMO_MODE && !isset($cfg['demo']) && is_file(ROOT_DIR . '/config.demo.php')) { $d = require ROOT_DIR . '/config.demo.php'; if (is_array($d)) $cfg['demo'] = $d; }
         if (defined('DEMO_MODE') && DEMO_MODE) $cfg = demo_config_from($cfg); // الديمو: قاعدة ومفتاح مستقلين، ومفيش أي إعداد من الإنتاج
     }
     return $cfg;
