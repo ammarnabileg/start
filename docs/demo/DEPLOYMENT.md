@@ -11,7 +11,8 @@
 ```
 php /var/www/vhosts/<domain>/httpdocs/app/demo/cleanup.php
 ```
-5. Kill switch: set `'enabled' => false` (all `/demo` URLs return 503) — production unaffected.
+5. Kill switch: Admin → Demo environment → "Disable demo" (stored in demo DB), or remove `enabled` from config. Production unaffected.
+6. Admin page `?p=admin_demo`: per-industry toggles, TTL, max active, pool size, rebuild templates, end all trials.
 
 ## Rollback
 Remove the `demo` block from config (instant off). Code rollback = revert the merge commit; the demo DB can be dropped independently. No production tables are altered by the demo.
