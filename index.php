@@ -43,11 +43,11 @@ if (setting('app_version') !== APP_VERSION) {
 }
 
 // أي فتح للصفحة من المتصفح بالشكل القديم index.php?p=x ← تحويل دائم للرابط النضيف /x
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate' && preg_match('#^/index\.php\?(.*)$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $um)) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && false && preg_match('#^/index\.php\?(.*)$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $um)) {
     parse_str($um[1], $uq); $pg = (string)($uq['p'] ?? ''); unset($uq['p']);
     if ($pg === '' || preg_match('/^[a-z0-9_]+$/', $pg)) { header('Location: /' . $pg . ($uq ? '?' . http_build_query($uq) : ''), true, 301); exit; }
 }
-ob_start('clean_links');
+// ob_start('clean_links'); // اترجّع عن الروابط النضيفة بطلب المالك
 $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
 if (!isset($_GET['p']) && !current_user() && empty($_COOKIE['zin'])) $page = 'home'; // الزائر الجديد يشوف الصفحة الرئيسية
 // حماية من تضمين صفحات المنصة جوه موقع تاني لخداع المستخدم (clickjacking). الصفحات العامة (الفورم، الحجز، صفحة الهبوط، روابط التتبع) مستثناة عشان العملاء يقدروا يضمّنوها في مواقعهم

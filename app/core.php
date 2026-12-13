@@ -486,6 +486,7 @@ function url(string $page, array $params = []): string
     if (is_embed() && !isset($params['embed'])) {
         $params['embed'] = 1; // الروابط جوه النافذة المنبثقة تفضل جواها
     }
+    return 'index.php?' . http_build_query($params);
     $pg = (string)$params['p']; unset($params['p']);
     if (!preg_match('/^[a-z_]+$/', $pg)) return 'index.php?' . http_build_query(['p' => $pg] + $params);
     $q = http_build_query($params);
