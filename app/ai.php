@@ -14,7 +14,7 @@ const AI_BASE = 'https://openrouter.ai/api/v1';
 function ai_http(string $method, string $path, ?string $key, $body = null, int $timeout = 60): array
 {
     if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']); // مهام طويلة (خطة المحتوى) بتطلب مهلة أطول
-    $ch = curl_init(AI_BASE . $path);
+    $ch = net_curl_init(AI_BASE . $path);
     $headers = ['Accept: application/json', 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
     if ($key) $headers[] = 'Authorization: Bearer ' . $key;
     if ($body !== null) {
@@ -358,7 +358,7 @@ function ai_req(string $p, string $method, string $path, string $key, $body = nu
     if ($p === 'anthropic') { $headers[] = 'x-api-key: ' . $key; $headers[] = 'anthropic-version: 2023-06-01'; }
     elseif ($p === 'gemini') { $headers[] = 'x-goog-api-key: ' . $key; }
     else { $headers[] = 'Authorization: Bearer ' . $key; }
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     if ($body !== null) { $headers[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE)); }
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
     $raw = curl_exec($ch);
@@ -510,6 +510,7 @@ function ai_test_key(string $p, string $key): array
 /** سؤال لمزود مباشر (Anthropic / OpenAI / Gemini) */
 function ai_chat_direct(array $c, array $messages, int $maxTokens): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) return demo_ai_chat($messages, $maxTokens); // الديمو: محاكاة محلية، صفر استهلاك
     $p = $c['provider'];
     $key = $c['credentials']['api_key'];
     $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []);
@@ -588,6 +589,7 @@ function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistan
  */
 function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) return demo_ai_chat($messages, $maxTokens); // الديمو: محاكاة محلية، صفر استهلاك
     $tier = (string)($c['settings']['tier'] ?? 'cheap');
     $vision = ai_has_image($messages);
     $models = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return !$vision || !empty($m['vision']); }), 'id');
@@ -649,7 +651,7 @@ function ai_render(string $md): string
 function ai_stream_request(string $url, array $headers, array $body, callable $onLine, int $timeout = 120): void
 {
     $buf = ''; $raw = ''; $status = 0;
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_HTTPHEADER => array_merge($headers, ['Content-Type: application/json', 'Accept: text/event-stream']),
@@ -681,6 +683,7 @@ function ai_stream_request(string $url, array $headers, array $body, callable $o
 /** رد كلمة كلمة من أي مزود. بيرجع نفس شكل ai_chat: text, model, usage */
 function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { $r = demo_ai_chat($messages, $maxTokens); foreach (preg_split('/(?<=\s)/u', $r['text']) as $piece) $onDelta($piece); return $r; }
     $p = $c['provider'];
     $key = $c['credentials']['api_key'];
     $text = ''; $model = ''; $usage = [];

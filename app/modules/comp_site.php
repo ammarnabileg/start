@@ -137,7 +137,7 @@ function cw_domain(string $host): ?array
 function cw_psi(string $url): ?array
 {
     $q = http_build_query(array_filter(['url' => $url, 'strategy' => 'mobile', 'category' => 'performance', 'key' => (string)setting('psi_key', '')]));
-    $ch = curl_init(rtrim((string)(getenv('PSI_BASE') ?: 'https://www.googleapis.com'), '/') . '/pagespeedonline/v5/runPagespeed?' . $q);
+    $ch = net_curl_init(rtrim((string)(getenv('PSI_BASE') ?: 'https://www.googleapis.com'), '/') . '/pagespeedonline/v5/runPagespeed?' . $q);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
     $j = json_decode($raw, true); if ($code !== 200 || !is_array($j)) return ['err' => $code === 429 ? t('تجاوزنا حد Google PageSpeed المجاني، نحاول لاحقًا.') : 'PSI ' . $code];

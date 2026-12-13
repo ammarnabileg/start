@@ -146,7 +146,7 @@ function ai_call_transcript(Zernio $z, string $id): string
         $ok = empty($r['err']); $tmp = $ok ? $r['file'] : tempnam(sys_get_temp_dir(), 'call');
         if (!$ok || filesize($tmp) > 24 * 1048576) { @unlink($tmp); throw new AiException(t('تعذر تحميل التسجيل، أو حجمه أكبر من 25 ميجا.')); }
         $mime = (string)mime_content_type($tmp) ?: 'audio/mpeg';
-        $ch = curl_init(ai_base('openai') . '/audio/transcriptions');
+        $ch = net_curl_init(ai_base('openai') . '/audio/transcriptions');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 180,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $oa['credentials']['api_key']],
             CURLOPT_POSTFIELDS => ['model' => 'gpt-4o-mini-transcribe', 'file' => new CURLFile($tmp, $mime, 'call.' . (explode('/', $mime)[1] ?? 'mp3'))]]);

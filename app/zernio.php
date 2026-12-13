@@ -100,6 +100,7 @@ class Zernio
 
     public function request(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
+        if (defined('DEMO_MODE') && DEMO_MODE) return DemoZernio::request($method, $path, $query, $body); // الديمو: محاكاة كاملة لخدمة النشر
         if ($method === 'GET') self::$lastStale = false;
         $ttl = $method === 'GET' ? self::ttl($path) : 0;
         $cacheFile = null;
@@ -149,7 +150,7 @@ class Zernio
             $h = sha1($this->key . '|' . $this->cacheGen() . '|' . $path . '?' . http_build_query($q));
             $f = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
             if (is_file($f) && filemtime($f) > time() - $ttl) continue; // جاهز في الكاش
-            $ch = curl_init(self::base() . $path . ($q ? '?' . http_build_query($q) : ''));
+            $ch = net_curl_init(self::base() . $path . ($q ? '?' . http_build_query($q) : ''));
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
                 CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
             curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f];
@@ -190,7 +191,7 @@ class Zernio
         $run = function (array $idx) use ($posts) {
             $mh = curl_multi_init(); $hs = [];
             foreach ($idx as $i) {
-                $ch = curl_init(self::base() . '/v1/tools/validate/post');
+                $ch = net_curl_init(self::base() . '/v1/tools/validate/post');
                 curl_setopt_array($ch, [
                     CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true,
                     CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 10,
@@ -250,7 +251,7 @@ class Zernio
         }
 
         $headers = ['Authorization: Bearer ' . $this->key, 'Accept: application/json'];
-        $ch = curl_init($url);
+        $ch = net_curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CUSTOMREQUEST => $method,
@@ -363,6 +364,11 @@ class Zernio
     /** يرفع ملف من السيرفر لـ Zernio ويرجع الرابط العام */
     public function uploadFile(string $path, string $filename, string $mime): string
     {
+        if (DEMO_MODE) { // ملفات الزائر بتتخزن في مجلد شركته التجريبية بس، ومفيش رفع خارجي
+            $n = bin2hex(random_bytes(8)) . '.' . preg_replace('/[^a-z0-9]/', '', strtolower(pathinfo($filename, PATHINFO_EXTENSION) ?: 'bin'));
+            @copy($path, demo_upload_dir((int)($_SESSION['ws'] ?? 0)) . '/' . $n);
+            return base_url() . '/uploads/demo/w' . (int)($_SESSION['ws'] ?? 0) . '/' . $n;
+        }
         $r = $this->request('POST', '/v1/media/presign', [], [
             'filename' => $filename,
             'contentType' => $mime,
@@ -372,7 +378,7 @@ class Zernio
             throw new ZernioException(t('خدمة النشر لم ترجع رابط رفع للملف.'));
         }
         $fh = fopen($path, 'rb');
-        $ch = curl_init($r['uploadUrl']);
+        $ch = net_curl_init($r['uploadUrl']);
         curl_setopt_array($ch, [
             CURLOPT_PUT => true,
             CURLOPT_INFILE => $fh,
@@ -420,7 +426,7 @@ class Zernio
     {
         $url = self::v2Base() . $path; $query = array_filter($query, function ($v) { return $v !== null && $v !== ''; });
         if ($query) $url .= '?' . http_build_query($query);
-        $ch = curl_init($url);
+        $ch = net_curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 6,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
         $raw = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch);
@@ -646,6 +652,7 @@ class ZernioMulti extends Zernio
 
     public function request(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
+        if (defined('DEMO_MODE') && DEMO_MODE) return DemoZernio::request($method, $path, $query, $body); // الديمو: محاكاة كاملة لخدمة النشر
         if (count($this->clients) === 1) {
             $id = $this->firstId();
             return $this->clients[$id]->request($method, $path, $this->q($id, $query), $body, $multipart);

@@ -261,7 +261,7 @@ function hf_base(): string
 function pexels_request(array $c, string $path, array $q = []): array
 {
     $base = getenv('UI_FIXTURES') && getenv('PEXELS_BASE') ? (string)getenv('PEXELS_BASE') : 'https://api.pexels.com';
-    $ch = curl_init($base . $path . ($q ? '?' . http_build_query($q) : ''));
+    $ch = net_curl_init($base . $path . ($q ? '?' . http_build_query($q) : ''));
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Authorization: ' . $c['api_key'], 'Accept: application/json']]);
     $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
     if ($raw === false) throw new Exception(net_friendly('Pexels', (string)$err));
@@ -274,7 +274,7 @@ function hf_request(array $c, string $method, string $path, ?array $body = null)
 {
     $url = strpos($path, 'https://') === 0 || strpos($path, 'http://') === 0 ? $path : hf_base() . $path;
     if (strpos($url, hf_base() . '/') !== 0) throw new Exception('Invalid Higgsfield URL');
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     $h = ['Accept: application/json', 'Authorization: Key ' . $c['key_id'] . ':' . $c['key_secret']];
     if ($body !== null) { $h[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE)); }
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $h]);

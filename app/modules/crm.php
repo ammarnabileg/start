@@ -89,7 +89,7 @@ function crm_api(string $path, array $body, ?string $key = null, string $method 
     if ($fake = crm_fake()) return $fake($path, $body, $method);
     $key = $key ?? connector_secret('apollo', 'api_key');
     if ($key === '') throw new CrmException(t('اربط حساب Apollo.io من التكاملات الأول.'));
-    $ch = curl_init('https://api.apollo.io/api/v1' . $path . ($method === 'GET' && $body ? '?' . http_build_query($body) : ''));
+    $ch = net_curl_init('https://api.apollo.io/api/v1' . $path . ($method === 'GET' && $body ? '?' . http_build_query($body) : ''));
     $opt = [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 8,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json', 'Cache-Control: no-cache', 'x-api-key: ' . $key],

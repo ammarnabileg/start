@@ -29,7 +29,7 @@ if (isset($_GET['img_proxy'])) {
     $host = strtolower((string)parse_url($u, PHP_URL_HOST));
     $okHost = (bool)preg_match('/(^|\.)(fbcdn\.net|fbsbx\.com|cdninstagram\.com|whatsapp\.net|twimg\.com|licdn\.com|telegram\.org|zernio\.com)$/', $host);
     if (parse_url($u, PHP_URL_SCHEME) !== 'https' || !$okHost || !can('inbox.reply')) { http_response_code(403); exit; }
-    $ch = curl_init($u);
+    $ch = net_curl_init($u);
     $buf = '';
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => false, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
         CURLOPT_WRITEFUNCTION => function ($c, $d) use (&$buf) { $buf .= $d; return strlen($buf) > 8 * 1048576 ? 0 : strlen($d); }]);

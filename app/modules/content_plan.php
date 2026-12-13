@@ -1155,7 +1155,7 @@ function cpl_fx_render(string $text, string $effect, string $accentHex, string $
         'color' => ltrim($accentHex, '#'), 'size' => $size, 'width' => $width, 'height' => $height,
         'rtl' => $rtl, 'align' => $align, 'font' => $fontKey, 'scale' => 2,
     ], JSON_UNESCAPED_UNICODE);
-    $ch = curl_init($url . '/render');
+    $ch = net_curl_init($url . '/render');
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Fx-Token: ' . $tok],
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 5]);

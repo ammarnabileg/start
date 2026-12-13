@@ -35,7 +35,7 @@ function kbi_fetch_apify(string $url, bool $render = false): array
     if (function_exists('apify_charge')) { try { apify_charge(); } catch (Throwable $e) { return ['err' => $e->getMessage()]; } }
     $cc = function_exists('ws_country') ? strtoupper((string)ws_country()) : 'SA';
     $in = ['query' => $url, 'maxResults' => 1, 'outputFormats' => ['html'], 'scrapingTool' => $render ? 'browser-playwright' : 'raw-http', 'requestTimeoutSecs' => 60, 'proxyConfiguration' => ['useApifyProxy' => true, 'apifyProxyGroups' => ['RESIDENTIAL'], 'apifyProxyCountry' => $cc ?: 'SA']];
-    $ch = curl_init(rtrim((string)(getenv('APIFY_BASE') ?: 'https://api.apify.com'), '/') . '/v2/acts/apify~rag-web-browser/run-sync-get-dataset-items?timeout=90&memory=1024');
+    $ch = net_curl_init(rtrim((string)(getenv('APIFY_BASE') ?: 'https://api.apify.com'), '/') . '/v2/acts/apify~rag-web-browser/run-sync-get-dataset-items?timeout=90&memory=1024');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($in), CURLOPT_TIMEOUT => 100, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $tok]]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
     $j = json_decode($raw, true); if ($code >= 400 || !is_array($j)) return ['err' => 'HTTP ' . $code];

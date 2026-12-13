@@ -46,6 +46,7 @@ function decrypt_secret(?string $stored): string
 /** يكتب config.php (بيانات القاعدة + مفتاح التشفير) */
 function write_config(array $config): void
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) return; // الديمو مايكتبش إعدادات الإنتاج أبدًا
     $php = "<?php\n// تم إنشاؤه تلقائياً من صفحة التسطيب. لا تشاركه مع أحد ولا تمسحه.\nreturn " . var_export($config, true) . ";\n";
     $tmp = CONFIG_FILE . '.tmp';
     if (file_put_contents($tmp, $php, LOCK_EX) === false || !rename($tmp, CONFIG_FILE)) {

@@ -1,6 +1,7 @@
 <?php
 // /page&a=1&b=2 (سكربتات بتلزق & على الرابط النضيف): نقرا الباراميترات من الرابط الأصلي
 if (preg_match('#^/[a-z0-9_]+&([^?]*)(?:\?(.*))?$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $amp)) { parse_str($amp[1] . (isset($amp[2]) ? '&' . $amp[2] : ''), $ampq); foreach ($ampq as $k => $v) if ($k !== 'p') { $_GET[$k] = $v; $_REQUEST[$k] = $_REQUEST[$k] ?? $v; } }
+require __DIR__ . '/app/demo/boot.php'; // وضع الديمو (/demo/...) لازم يتحدد قبل أي اتصال بقاعدة البيانات
 require __DIR__ . '/app/core.php';
 require __DIR__ . '/app/zernio.php';
 require __DIR__ . '/app/views/render.php';
@@ -41,6 +42,8 @@ if (setting('app_version') !== APP_VERSION) {
         redirect('setup.php');
     }
 }
+// البيئة التجريبية: قاعدة منفصلة + توجيه خاص (بيقف بأمان لو قاعدة الديمو مش متاحة، ومفيش رجوع للإنتاج أبدًا)
+if (DEMO_MODE) { require __DIR__ . '/app/demo/engine.php'; demo_route(); }
 
 // أي فتح للصفحة من المتصفح بالشكل القديم index.php?p=x ← تحويل دائم للرابط النضيف /x
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && false && preg_match('#^/index\.php\?(.*)$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $um)) {

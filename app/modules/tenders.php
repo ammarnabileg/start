@@ -395,7 +395,7 @@ function tnd_apify_req(string $method, string $path, ?array $body = null, ?strin
     $payload = $body !== null ? json_encode($body, JSON_UNESCAPED_UNICODE) : null;
     $waits = [4, 8, 12]; // لو Apify وصل أقصى عدد تشغيلات متزامنة: نستنى ونعيد (التشغيلات القديمة بتخلص وتفضّي أماكن) بدل الفشل الفوري على الكل
     for ($att = 0; ; $att++) {
-        $ch = curl_init(tnd_apify_base() . $path);
+        $ch = net_curl_init(tnd_apify_base() . $path);
         $h = ['Accept: application/json', 'Authorization: Bearer ' . $tok];
         if ($payload !== null) { $h[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, $payload); }
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $h]);
@@ -499,7 +499,7 @@ function tnd_etimad_base(): string { return rtrim((string)(getenv('ETIMAD_BASE')
 function tnd_etimad_req(array $params): array
 {
     $url = tnd_etimad_base() . '/Tender/AllSupplierTendersForVisitorAsync?' . http_build_query($params);
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_HTTPHEADER => [
@@ -613,7 +613,7 @@ function tnd_bahrain_req(int $page): string
     $body = json_encode(['tenderNumber' => '', 'ministry' => '', 'category' => '', 'tendertype' => '', 'closingDate_filter' => '',
         'publicTenderOnly' => '', 'prequalificationOnly' => '', 'auctionOnly' => '', 'sortingType' => '', 'listPage' => '',
         'Page' => (string)$page, 'smeTendersOnly' => '', 'sectionName' => '']);
-    $ch = curl_init(tnd_bahrain_base() . '/Templates/TenderBoardWebService.aspx/GetCurrentPublicTenderByPage');
+    $ch = net_curl_init(tnd_bahrain_base() . '/Templates/TenderBoardWebService.aspx/GetCurrentPublicTenderByPage');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -710,7 +710,7 @@ function tnd_tanafos_on(): bool { return (string)(getenv('TND_TANAFOS_OFF') ?: '
 function tnd_tanafos_req(int $page, int $size = 50): array
 {
     $url = tnd_tanafos_api() . '/api/Bid/public-bids-list?pageSize=' . $size . '&pageNumber=' . max(1, $page);
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -783,7 +783,7 @@ function tnd_forsah_on(): bool { return (string)(getenv('TND_FORSAH_OFF') ?: '')
 function tnd_forsah_req(int $page, int $size = 50): array
 {
     $url = tnd_forsah_api() . '/api/v1/opportunities?perPage=' . $size . '&page=' . max(1, $page);
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -857,7 +857,7 @@ function tnd_ta_on(): bool { return (string)(getenv('TND_TA_OFF') ?: '') !== '1'
 function tnd_ta_req(string $slug, int $page = 1): string
 {
     $url = 'https://www.tendersarabia.com/tenders/' . rawurlencode($slug) . '/' . ($page > 1 ? '?page=' . $page : '');
-    $ch = curl_init($url);
+    $ch = net_curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
         CURLOPT_HTTPHEADER => [
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
@@ -963,7 +963,7 @@ function tnd_gcc_req(string $path, int $page = 1): string
     $url = 'https://gcctendernews.com/ar/' . trim($path, '/') . '/' . ($page > 1 ? '?pg=' . $page : ''); // الموقع بيستخدم pg (page بيتجاهله ويرجّع الصفحة الأولى)
     // المصدر وراء Cloudflare وبيرمي 429 لو الطلبات متلاحقة؛ نعيد المحاولة بتهدئة متزايدة
     for ($try = 0; $try < 3; $try++) {
-        $ch = curl_init($url);
+        $ch = net_curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
             CURLOPT_HTTPHEADER => [
                 'User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
@@ -1335,7 +1335,7 @@ function tnd_detail(int $id): array
                 foreach ($aa as $a) $d['sources'][] = [$clean($a[2]), $a[1]];
         }
     } elseif (preg_match('#^https://www\.tendersarabia\.com/#', $url)) {
-        $ch = curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true,
+        $ch = net_curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15']]);
         $h = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
         if ($code === 200 && $h !== '') {

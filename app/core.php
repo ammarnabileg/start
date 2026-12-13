@@ -3,6 +3,8 @@
  * الأساسيات: الاتصال بقاعدة البيانات، الجلسة، الحماية، الإعدادات.
  */
 
+if (!defined('DEMO_MODE')) define('DEMO_MODE', false); // بيتحدد في app/demo/boot.php لطلبات /demo بس
+if (!defined('DEMO_BASE')) define('DEMO_BASE', '/demo/app');
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/i18n.php';
 require_once __DIR__ . '/crypto.php';
@@ -37,6 +39,7 @@ function app_config(): array
     static $cfg = null;
     if ($cfg === null) {
         $cfg = is_installed() ? (require CONFIG_FILE) : [];
+        if (defined('DEMO_MODE') && DEMO_MODE) $cfg = demo_config_from($cfg); // الديمو: قاعدة ومفتاح مستقلين، ومفيش أي إعداد من الإنتاج
     }
     return $cfg;
 }
@@ -181,10 +184,12 @@ function start_session(): void
     @ini_set('session.gc_maxlifetime', '28800');
     $sd = rtrim(sys_get_temp_dir(), '/\\') . '/wtd_sess_' . substr(md5(__DIR__), 0, 10);
     if ((is_dir($sd) || @mkdir($sd, 0700, true)) && is_writable($sd)) session_save_path($sd);
-    session_name('ZSESS');
+    $demo = defined('DEMO_MODE') && DEMO_MODE;
+    if ($demo) { $sd2 = $sd . '_demo'; if ((is_dir($sd2) || @mkdir($sd2, 0700, true)) && is_writable($sd2)) session_save_path($sd2); @ini_set('session.gc_maxlifetime', '86400'); }
+    session_name($demo ? 'AIPDEMO' : 'ZSESS'); // جلسة الديمو منفصلة تمامًا عن جلسة الحساب الحقيقي
     session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/',
+        'lifetime' => $demo ? 86400 : 0,
+        'path' => $demo ? '/demo/' : '/',
         'secure' => $secure,
         'httponly' => true,
         'samesite' => 'Lax',
@@ -454,6 +459,7 @@ function base_url(): string
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
     $dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+    if (defined('DEMO_MODE') && DEMO_MODE) $dir = DEMO_BASE;
     return ($https ? 'https' : 'http') . '://' . $host . $dir;
 }
 

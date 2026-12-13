@@ -184,6 +184,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 
 <?php $cpOn = function_exists('ai_connection') && current_workspace() && can('ai.use') && ai_connection() && (ai_feature_on('assistant') || ai_page_insights((string)($GLOBALS['page'] ?? $active))); ?>
 <main class="pt-16 lg:ps-64 min-h-screen transition-[padding] duration-300 <?= $cpOn ? 'lg:pe-14' : '' ?>" id="main" tabindex="-1" style="outline:none">
+<?php if (DEMO_MODE && function_exists('demo_bar')) echo demo_bar(); ?>
   <div class="<?= !empty($fullWidth) ? 'max-w-[1800px] px-4 sm:px-6 py-6' : 'max-w-6xl px-4 sm:px-8 py-8 lg:py-10' ?> mx-auto">
     <?php // الصفحات مترابطة: كل صفحة بتوديك للخطوة اللي قبلها واللي بعدها في الرحلة
       $crmOn2 = $curWs && module_enabled('crm') && can('crm.view'); $R = [];
