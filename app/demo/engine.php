@@ -15,6 +15,10 @@ require_once __DIR__ . '/industries.php';
 require_once __DIR__ . '/zernio_sim.php';
 require_once __DIR__ . '/ai_sim.php';
 require_once __DIR__ . '/seed.php';
+require_once __DIR__ . '/tenders_sim.php';
+require_once __DIR__ . '/apollo_sim.php';
+require_once __DIR__ . '/comp_sim.php';
+require_once __DIR__ . '/extras.php';
 
 /** إعدادات الديمو القابلة للتحكم من لوحة الإدارة (محفوظة في جدول settings الخاص بقاعدة الديمو) */
 function demo_cfg(): array
@@ -22,7 +26,7 @@ function demo_cfg(): array
     return [
         'ttl_hours' => max(1, (int)setting('demo_ttl_hours', '24')),
         'max_active' => max(1, (int)setting('demo_max_active', '500')),
-        'pool_size' => max(0, (int)setting('demo_pool_size', '3')),
+        'pool_size' => max(0, (int)setting('demo_pool_size', '15')),
         'per_ip_hour' => max(1, (int)setting('demo_per_ip_hour', '20')),
         'disabled' => array_filter(explode(',', (string)setting('demo_disabled_industries', ''))),
     ];
@@ -32,7 +36,7 @@ function demo_cfg(): array
 function demo_db_init(): void
 {
     static $done = false; if ($done) return; $done = true;
-    if (setting('demo_schema') === '4') return;
+    if (setting('demo_schema') === '5') return;
     $pdo = db();
     $pdo->exec("CREATE TABLE IF NOT EXISTS demo_sessions (
         workspace_id INT UNSIGNED PRIMARY KEY, user_id INT UNSIGNED NOT NULL, industry VARCHAR(30) NOT NULL,
@@ -53,8 +57,42 @@ function demo_db_init(): void
     $pdo->exec("CREATE TABLE IF NOT EXISTS demo_templates (
         industry VARCHAR(30) PRIMARY KEY, anchor DATE NOT NULL, seed_version INT NOT NULL, built_at DATETIME NOT NULL, ms INT NOT NULL DEFAULT 0
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    save_setting('demo_schema', '4');
+    // السعة: جدول خانات ثابت. حجز الخانة UPDATE ... LIMIT 1 واحد (ذرّي) فمستحيل الحد يتعدّى حتى مع دخول متزامن
+    $pdo->exec("CREATE TABLE IF NOT EXISTS demo_slots (
+        slot INT UNSIGNED PRIMARY KEY, token CHAR(32) NULL, workspace_id INT UNSIGNED NULL, expires_at DATETIME NULL,
+        INDEX t (token), INDEX w (workspace_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // ترحيل: التجارب النشطة الحالية تاخد خانات (عشان الحد يتحسب صح من أول لحظة)
+    $act = $pdo->query("SELECT workspace_id, expires_at FROM demo_sessions WHERE status = 'active' AND parent_ws IS NULL AND expires_at > NOW() AND workspace_id NOT IN (SELECT workspace_id FROM demo_slots WHERE workspace_id IS NOT NULL)")->fetchAll();
+    if ($act) { demo_slots_ensure(max(count($act), (int)(setting('demo_max_active', '500')))); $u = $pdo->prepare('UPDATE demo_slots SET token = ?, workspace_id = ?, expires_at = ? WHERE token IS NULL ORDER BY slot LIMIT 1'); foreach ($act as $r) $u->execute([bin2hex(random_bytes(16)), $r['workspace_id'], $r['expires_at']]); }
+    save_setting('demo_schema', '5');
 }
+
+/** يتأكد إن فيه خانات لحد الحد الأقصى الحالي (لو الحد اتزوّد من الإدارة) */
+function demo_slots_ensure(int $max): void
+{
+    $pdo = db(); $have = (int)$pdo->query('SELECT COALESCE(MAX(slot), 0) FROM demo_slots')->fetchColumn();
+    for ($a = $have + 1; $a <= $max; $a += 500) { $vals = []; for ($i = $a; $i <= min($max, $a + 499); $i++) $vals[] = '(' . $i . ')'; $pdo->exec('INSERT IGNORE INTO demo_slots (slot) VALUES ' . implode(',', $vals)); }
+}
+
+/** يحجز خانة سعة بشكل ذرّي. بيرجّع التوكن أو '' لو مفيش مكان */
+function demo_slot_reserve(int $max): string
+{
+    demo_slots_ensure($max);
+    $tok = bin2hex(random_bytes(16));
+    // خانة فاضية، أو خانة تجربتها انتهت (الزائر بتاعها هيتطلع تلقائيًا لأن تجربته انتهت)
+    $st = db()->prepare('UPDATE demo_slots SET token = ?, workspace_id = NULL, expires_at = NOW() + INTERVAL 10 MINUTE WHERE slot <= ? AND (token IS NULL OR expires_at < NOW()) ORDER BY slot LIMIT 1');
+    // تحت ضغط عالي MariaDB ممكن يرجّع deadlock (1213) بين طلبين بيحجزوا في نفس اللحظة: نعيد المحاولة بدل ما الزائر ياخد خطأ
+    for ($try = 0; ; $try++) {
+        try { $st->execute([$tok, $max]); break; }
+        catch (PDOException $e) { if ($try >= 4 || !in_array((int)($e->errorInfo[1] ?? 0), [1213, 1205], true)) throw $e; usleep(random_int(5000, 40000)); }
+    }
+    return $st->rowCount() === 1 ? $tok : '';
+}
+function demo_slot_bind(string $tok, int $wid): void { db()->prepare('UPDATE demo_slots SET workspace_id = ?, expires_at = (SELECT expires_at FROM demo_sessions WHERE workspace_id = ?) WHERE token = ?')->execute([$wid, $wid, $tok]); }
+function demo_slot_free_token(string $tok): void { db()->prepare('UPDATE demo_slots SET token = NULL, workspace_id = NULL, expires_at = NULL WHERE token = ?')->execute([$tok]); }
+function demo_slot_free_ws(int $wid): void { db()->prepare('UPDATE demo_slots SET token = NULL, workspace_id = NULL, expires_at = NULL WHERE workspace_id = ?')->execute([$wid]); }
+function demo_slots_used(): int { return (int)db()->query('SELECT COUNT(*) FROM demo_slots WHERE token IS NOT NULL AND expires_at > NOW()')->fetchColumn(); }
 
 /** إحصائيات مجمّعة بس (من غير أي محتوى كتبه الزائر) */
 function demo_track(string $kind, string $name = '', string $industry = ''): void
@@ -92,10 +130,21 @@ function demo_route(): void
         $inds = demo_industries();
         if (!isset($inds[$ind]) || in_array($ind, demo_cfg()['disabled'], true)) redirect('/demo');
         demo_start($ind);
+        // بعد ما الرد يوصل للزائر (PHP-FPM بس): نجهّز بديل للشركة اللي اتاخدت من المجموعة، عشان الزائر الجاي مايستناش زرع
+        if (function_exists('fastcgi_finish_request')) register_shutdown_function(function () use ($ind) {
+            session_write_close(); fastcgi_finish_request(); demo_pool_top($ind);
+        });
         redirect(DEMO_BASE . '/index.php?p=dashboard');
     }
     $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
     if ($page === 'demo_img') { demo_img(); exit; }
+    if ($page === 'demo_file') { // ملف رفعه الزائر: من مجلد شركته الحالية بس (مفيش وصول لملفات زائر تاني)
+        $n = basename((string)($_GET['n'] ?? '')); $f = demo_upload_dir((int)($_SESSION['ws'] ?? 0), false) . '/' . $n;
+        if (!preg_match('/^[a-f0-9]{16}\.[a-z0-9]{1,5}$/', $n) || !is_file($f)) { http_response_code(404); exit; }
+        $mime = (string)(mime_content_type($f) ?: 'application/octet-stream');
+        if (!preg_match('#^(image|video)/#', $mime) || $mime === 'image/svg+xml') $mime = 'application/octet-stream';
+        header('Content-Type: ' . $mime); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, max-age=3600'); readfile($f); exit;
+    }
     // صفحات ممنوعة في الديمو (إدارة المنصة، الويبهوك، التشغيل الدوري، الدخول والتسجيل الحقيقيين...)
     $blocked = ['system', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'admin_demo', 'styleguide', 'cron', 'mcp',
         'smsgate_hook', 'zernio_hook', 'crm_hook', 'impersonate_stop', 'setup', 'reset', 'forgot', 'invite', 'connect_ai', 'ai_tick'];
@@ -116,6 +165,7 @@ function demo_route(): void
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && empty($_SERVER['HTTP_X_REQUESTED_WITH'])) demo_track('module', $page, $s['industry']);
     demo_sim_due((int)$s['workspace_id']); // نشر المنشورات المجدولة اللي ميعادها جه (محاكاة)
     if ($page === 'demo_connect') demo_connect();
+    if (in_array($page, ['tenders', 'tender_awards'], true)) { if (is_file(dirname(__DIR__) . '/modules/tenders.php')) require_once dirname(__DIR__) . '/modules/tenders.php'; demo_tenders_ensure(); }
 }
 
 /** ربط حساب سوشيال = محاكاة (مفيش OAuth حقيقي): بيضيف حساب افتراضي لشركة الزائر بس */
@@ -163,23 +213,24 @@ function demo_start(string $ind): void
         if ($w) { $_SESSION['ws'] = $w; $_SESSION['demo_last'] = $ind; demo_track('return', '', $ind); return; }
     }
     $cfg = demo_cfg();
-    $active = (int)db()->query("SELECT COUNT(*) FROM demo_sessions WHERE status = 'active' AND expires_at > NOW()")->fetchColumn();
-    if ($active >= $cfg['max_active']) { demo_purge_expired(20); $active = (int)db()->query("SELECT COUNT(*) FROM demo_sessions WHERE status = 'active' AND expires_at > NOW()")->fetchColumn(); }
-    if ($active >= $cfg['max_active']) demo_unavailable('capacity');
+    $tok = demo_slot_reserve($cfg['max_active']);
+    if ($tok === '') { demo_purge_expired(20); $tok = demo_slot_reserve($cfg['max_active']); }
+    if ($tok === '') { demo_track('capacity_full', '', $ind); demo_unavailable('capacity'); }
     // حد بسيط لكل IP (منع استنزاف الموارد)
     $ipk = 'demo_ip_' . substr(sha1((string)($_SERVER['REMOTE_ADDR'] ?? '') . date('YmdH')), 0, 16);
     $n = (int)($_SESSION[$ipk] ?? 0) + 1; $_SESSION[$ipk] = $n;
     $t0 = microtime(true);
-    $wid = demo_claim($ind);
+    try { $wid = demo_claim($ind); } catch (Throwable $e) { demo_slot_free_token($tok); throw $e; }
     if (!$uid) {
         $email = 'visitor-' . bin2hex(random_bytes(6)) . '@demo.invalid';
         db()->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'editor')")
-            ->execute([demo_industries()[$ind]['persona'] ?? 'Demo Visitor', $email, password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
+            ->execute([demo_industries()[$ind]['persona'] ?? 'Demo Visitor', $email, '!demo-no-login']);
         $uid = (int)db()->lastInsertId();
         session_regenerate_id(true);
         $_SESSION['uid'] = $uid;
     }
     demo_attach($wid, $uid, $ind);
+    demo_slot_bind($tok, $wid);
     $_SESSION['ws'] = $wid; $_SESSION['demo_last'] = $ind;
     demo_track('session', '', $ind); demo_track('provision_ms', (string)min(9999, (int)round((microtime(true) - $t0) * 1000) / 100 * 100), $ind);
 }
@@ -220,12 +271,27 @@ function demo_provision(string $ind, ?int $parent = null, ?array $brand = null, 
         ->execute([$B['name_ar'] ?? $B['name']]);
     $wid = (int)$pdo->lastInsertId();
     $pdo->prepare("INSERT INTO demo_sessions (workspace_id, user_id, industry, status, parent_ws, seed_version) VALUES (?, 0, ?, ?, ?, ?)")->execute([$wid, $ind, $status, $parent, DEMO_SEED_VERSION]);
-    demo_seed_workspace($wid, $ind, $B);
+    // الزرع كله في معاملة واحدة: commit واحد بدل مئات (أسرع بكتير، ولو فشل مايسيبش شركة نص مزروعة)
+    $pdo->beginTransaction();
+    try { demo_seed_workspace($wid, $ind, $B); $pdo->commit(); }
+    catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); demo_purge_ws($wid); throw $e; }
     if ($parent === null && !empty($I['clients'])) foreach ($I['clients'] as $cl) demo_provision($ind, $wid, $cl + ['clientOf' => $I['name']], $status);
     return $wid;
 }
 
 /** يملأ المجموعة الجاهزة لكل قطاع (من التنظيف الدوري) */
+/** يكمّل مجموعة قطاع واحد بشركة واحدة (قفل غير منتظِر: عملية تكميل واحدة لكل قطاع في نفس الوقت) */
+function demo_pool_top(string $ind): void
+{
+    try {
+        $lk = 'aipdemo_top_' . $ind;
+        if ((int)db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn() !== 1) return;
+        $st = db()->prepare("SELECT COUNT(*) FROM demo_sessions WHERE status = 'pool' AND industry = ? AND parent_ws IS NULL AND seed_version = ?"); $st->execute([$ind, DEMO_SEED_VERSION]);
+        if ((int)$st->fetchColumn() < demo_cfg()['pool_size']) demo_provision($ind);
+        db()->query('SELECT RELEASE_LOCK(' . db()->quote($lk) . ')');
+    } catch (Throwable $e) { error_log('[demo] pool top: ' . $e->getMessage()); }
+}
+
 function demo_pool_fill(int $budgetMs = 20000): int
 {
     $t0 = microtime(true); $made = 0; $size = demo_cfg()['pool_size'];
@@ -244,13 +310,17 @@ function demo_purge_ws(int $wid): void
     static $tabs = null;
     if ($tabs === null) $tabs = $pdo->query("SELECT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'workspace_id' AND TABLE_NAME NOT IN ('demo_sessions')")->fetchAll(PDO::FETCH_COLUMN);
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    demo_comp_purge($wid);
     foreach ($tabs as $t) { try { $pdo->prepare('DELETE FROM `' . str_replace('`', '', $t) . '` WHERE workspace_id = ?')->execute([$wid]); } catch (Throwable $e) {} }
     $pdo->prepare('DELETE FROM demo_z WHERE scope = ?')->execute(['w:' . $wid]);
-    $pdo->prepare("DELETE FROM settings WHERE name IN (?, ?)")->execute(['crm_stages_' . $wid, 'ws_settings_' . $wid]);
+    // كل إعدادات الشركة اللي مفتاحها منتهي بـ _<wid> أو فيه _<wid>_ (crm_stages_, tnd_ai_, crm_sig_<wid>_..)
+    $pdo->prepare("DELETE FROM settings WHERE name LIKE ? OR name LIKE ?")->execute(['%\\_' . $wid, '%\\_' . $wid . '\\_%']);
     $pdo->prepare('DELETE FROM workspaces WHERE id = ?')->execute([$wid]);
     $pdo->prepare('DELETE FROM demo_sessions WHERE workspace_id = ?')->execute([$wid]);
+    demo_slot_free_ws($wid);
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
     $dir = demo_upload_dir($wid, false); if (is_dir($dir)) { foreach (glob($dir . '/*') ?: [] as $f) @unlink($f); @rmdir($dir); }
+    foreach (['media', 'kb', 'ai', 'brandfonts'] as $sub) { $d = UPLOADS_DIR . '/' . $sub . '/' . $wid; if (is_dir($d) && strpos(UPLOADS_DIR, '/uploads/demo/') !== false) { foreach (glob($d . '/{,.}*', GLOB_BRACE) ?: [] as $f) if (is_file($f)) @unlink($f); @rmdir($d); } }
 }
 
 /** ينظّف التجارب المنتهية والمستخدمين اللي مالهمش تجارب */
@@ -259,7 +329,7 @@ function demo_purge_expired(int $max = 200): int
     $pdo = db(); $n = 0;
     $st = $pdo->query("SELECT workspace_id FROM demo_sessions WHERE (status IN ('active','claimed') AND expires_at < NOW()) OR (status = 'claimed' AND expires_at IS NULL AND created_at < NOW() - INTERVAL 1 HOUR) OR (status = 'dead') OR (status = 'pool' AND seed_version <> " . (int)DEMO_SEED_VERSION . ") ORDER BY expires_at LIMIT " . (int)$max);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $w) { demo_purge_ws((int)$w); $n++; }
-    $pdo->exec("DELETE u FROM users u LEFT JOIN workspace_users wu ON wu.user_id = u.id WHERE u.email LIKE 'visitor-%@demo.invalid' AND wu.user_id IS NULL AND u.created_at < NOW() - INTERVAL 1 HOUR");
+    $pdo->exec("DELETE u FROM users u LEFT JOIN workspace_users wu ON wu.user_id = u.id WHERE u.email LIKE '%@demo.invalid' AND wu.user_id IS NULL AND u.created_at < NOW() - INTERVAL 1 HOUR");
     return $n;
 }
 
@@ -276,6 +346,7 @@ function demo_reset(): void
     foreach ($ids as $i) db()->prepare("UPDATE demo_sessions SET status = 'dead' WHERE workspace_id = ? AND user_id = ?")->execute([$i, $uid]);
     foreach ($ids as $i) { db()->prepare('DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?')->execute([$i, $uid]); }
     demo_track('reset', '', $s['industry']);
+    demo_slot_free_ws($root); // الخانة بترجع قبل الحجز الجديد (إعادة الضبط مابتاخدش خانة زيادة)
     $_SESSION['ws'] = 0;
     demo_start($s['industry']);
     foreach ($ids as $i) demo_purge_ws($i);

@@ -76,7 +76,7 @@ class Zernio
 
     private static function cacheDir(): ?string
     {
-        $dir = ROOT_DIR . '/uploads/cache';
+        $dir = UPLOADS_DIR . '/cache';
         if (!is_dir($dir) && !@mkdir($dir, 0750, true)) return null;
         return is_writable($dir) ? $dir : null;
     }
@@ -142,6 +142,7 @@ class Zernio
      */
     public function prefetch(array $reqs): void
     {
+        if (defined('DEMO_MODE') && DEMO_MODE) return; // الديمو: الطلبات العادية بتروح للمحاكي مباشرة
         if (self::$noCache || self::isSlow() || !function_exists('curl_multi_init') || !($dir = self::cacheDir())) return;
         $mh = curl_multi_init(); $jobs = [];
         foreach ($reqs as $r) {
@@ -180,7 +181,7 @@ class Zernio
     {
         $n = count($posts);
         if ($n === 0) return [];
-        if ($n === 1 || !function_exists('curl_multi_init')) {
+        if ($n === 1 || !function_exists('curl_multi_init') || (defined('DEMO_MODE') && DEMO_MODE)) {
             $out = [];
             foreach ($posts as $i => $p) {
                 try { $out[$i] = $this->request('POST', '/v1/tools/validate/post', [], $p); }
@@ -367,7 +368,7 @@ class Zernio
         if (DEMO_MODE) { // ملفات الزائر بتتخزن في مجلد شركته التجريبية بس، ومفيش رفع خارجي
             $n = bin2hex(random_bytes(8)) . '.' . preg_replace('/[^a-z0-9]/', '', strtolower(pathinfo($filename, PATHINFO_EXTENSION) ?: 'bin'));
             @copy($path, demo_upload_dir((int)($_SESSION['ws'] ?? 0)) . '/' . $n);
-            return base_url() . '/uploads/demo/w' . (int)($_SESSION['ws'] ?? 0) . '/' . $n;
+            return base_url() . '/index.php?p=demo_file&n=' . $n; // بيتخدم من PHP لصاحب الشركة بس
         }
         $r = $this->request('POST', '/v1/media/presign', [], [
             'filename' => $filename,

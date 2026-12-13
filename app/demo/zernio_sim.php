@@ -127,6 +127,13 @@ class DemoZernio
                 return ['valid' => true, 'errors' => [], 'warnings' => [], 'results' => []];
             case 'queue':
                 if ($id === 'preview') { $o = []; for ($i = 1; $i <= 10; $i++) $o[] = gmdate('Y-m-d\TH:00:00.000\Z', strtotime('+' . $i . ' day 17:00 UTC')); return ['slots' => $o, 'times' => $o]; }
+                if ($id === 'slots') {
+                    $qid = (string)($query['queueId'] ?? $b['queueId'] ?? '');
+                    if ($m === 'GET') return ['queues' => array_values(self::all('queue'))];
+                    if ($m === 'DELETE') { if ($qid !== '') self::del('queue', $qid); return ['success' => true]; }
+                    if ($m === 'PUT' && $qid !== '') { $r = array_merge(self::get('queue', $qid) ?? ['_id' => $qid, 'id' => $qid], array_diff_key($b, ['queueId' => 1, 'profileId' => 1]), ['updatedAt' => self::now()]); self::put('queue', $qid, $r); return ['success' => true, 'queue' => $r]; }
+                    $nid = self::newId(); $r = array_diff_key($b, ['profileId' => 1]) + ['_id' => $nid, 'id' => $nid, 'active' => true, 'createdAt' => self::now()]; self::put('queue', $nid, $r); return ['success' => true, 'queue' => $r];
+                }
                 return self::generic($m, 'queue', null, $query, $b, 'queues');
             case 'webhooks': return ['success' => true, 'webhooks' => []];
             case 'whatsapp':
@@ -136,10 +143,30 @@ class DemoZernio
                 return ['success' => true];
             case 'sms': case 'voice': case 'rcs': case 'branded-calling':
                 if ($m !== 'GET') { demo_sim_log($res); return ['success' => true, 'simulated' => true, 'id' => self::newId(), 'status' => 'queued', 'estimatedCost' => 0]; }
-                return ['data' => [], 'agents' => [], 'identities' => [], 'registrations' => [], 'optOuts' => [], 'estimate' => ['cost' => 0]];
+                return ['data' => [], 'agents' => [], 'identities' => [], 'registrations' => $res === 'sms' && $id === 'registrations' ? array_values(self::all('sms_registrations')) : [], 'optOuts' => [], 'estimate' => ['cost' => 0]];
             case 'phone-numbers':
-                if ($id === 'countries') return ['countries' => [['code' => 'SA', 'name' => 'Saudi Arabia'], ['code' => 'AE', 'name' => 'UAE']]];
-                if ($id === 'available') return ['numbers' => [['phoneNumber' => '+966555000111', 'monthlyCost' => 0], ['phoneNumber' => '+966555000222', 'monthlyCost' => 0]]];
+                if ($id === 'countries') return ['countries' => [
+                    ['code' => 'SA', 'name' => 'Saudi Arabia', 'monthlyCents' => 1500, 'types' => ['mobile', 'local'], 'needsKyc' => false], ['code' => 'AE', 'name' => 'United Arab Emirates', 'monthlyCents' => 1200, 'types' => ['local', 'mobile'], 'needsKyc' => false],
+                    ['code' => 'KW', 'name' => 'Kuwait', 'monthlyCents' => 1800, 'types' => ['mobile'], 'needsKyc' => false], ['code' => 'EG', 'name' => 'Egypt', 'monthlyCents' => 900, 'types' => ['mobile', 'local'], 'needsKyc' => false],
+                    ['code' => 'US', 'name' => 'United States', 'monthlyCents' => 300, 'types' => ['local', 'toll_free'], 'needsKyc' => false], ['code' => 'GB', 'name' => 'United Kingdom', 'monthlyCents' => 500, 'types' => ['local', 'mobile'], 'needsKyc' => false]]];
+                if ($id === 'available') { // أرقام وهمية من نطاقات 555 (مش قابلة للاستخدام الحقيقي)
+                    $cc = ['SA' => ['+96655501', 'الرياض', 1500], 'AE' => ['+97145550', 'دبي', 1200], 'KW' => ['+9655550', 'الكويت', 1800], 'EG' => ['+2010555', 'القاهرة', 900], 'US' => ['+1202555', 'Washington', 300], 'GB' => ['+4420795', 'London', 500]];
+                    $co = strtoupper((string)($query['country'] ?? 'SA')); [$pre, $loc, $cents] = $cc[$co] ?? $cc['SA']; mt_srand(crc32($co . ($query['areaCode'] ?? '') . date('Ymd'))); $out = [];
+                    for ($i = 0; $i < (int)min(20, max(1, (int)($query['limit'] ?? 20))); $i++) $out[] = ['phoneNumber' => $pre . str_pad((string)mt_rand(0, 9999), 4, '0', STR_PAD_LEFT), 'locality' => $loc, 'country' => $co, 'numberType' => (string)($query['numberType'] ?? 'mobile') ?: 'mobile', 'features' => ['sms', 'voice'], 'monthlyCents' => $cents, 'bestEffort' => false];
+                    return ['numbers' => $out, 'data' => $out];
+                }
+                if ($id === 'purchase' && $m === 'POST') { // شراء محاكى: من غير دفع ولا بيانات بطاقة
+                    demo_sim_log('phone_buy');
+                    foreach (self::all('phone_numbers') as $x) if (($x['phoneNumber'] ?? '') === ($b['phoneNumber'] ?? '') && ($x['status'] ?? '') !== 'released') return ['status' => 'already_purchased', 'phoneNumber' => $x];
+                    $nid = self::newId(); $co = (string)($b['country'] ?? 'SA');
+                    $r = ['_id' => $nid, 'id' => $nid, 'phoneNumber' => (string)($b['phoneNumber'] ?? ''), 'country' => $co, 'numberType' => (string)($b['numberType'] ?? 'mobile'), 'status' => 'active',
+                        'monthlyCents' => ['SA' => 1500, 'AE' => 1200, 'KW' => 1800, 'EG' => 900, 'US' => 300, 'GB' => 500][$co] ?? 1000, 'smsCapable' => true, 'smsRequested' => !empty($b['wantsSms']), 'smsSendApproved' => !empty($b['wantsSms']),
+                        'pstnVoiceEnabled' => true, 'hostedByZernio' => true, 'features' => ['sms', 'voice'], 'demo' => true, 'createdAt' => self::now(), 'renewsAt' => gmdate('c', time() + 30 * 86400)];
+                    self::put('phone_numbers', $nid, $r);
+                    return ['status' => 'active', 'simulated' => true, 'phoneNumber' => $r];
+                }
+                if ($m === 'DELETE' && $id) { $r = self::get('phone_numbers', $id); if ($r) { $r['status'] = 'released'; $r['releasedAt'] = self::now(); self::put('phone_numbers', $id, $r); } demo_sim_log('phone_release'); return ['success' => true, 'simulated' => true]; }
+                if ($m === 'GET' && ($id === null || $id === '')) { $rows = array_values(self::all('phone_numbers')); return ['numbers' => $rows, 'data' => $rows]; }
                 if ($id === 'kyc') return ['status' => 'approved'];
                 return self::generic($m, 'phone_numbers', $id, $query, $b, 'phoneNumbers');
             case 'calls': return self::generic($m, 'calls', $id, $query, $b, 'calls');
@@ -272,7 +299,11 @@ class DemoZernio
                 $by[$d] = $x;
             }
             ksort($by);
-            return ['dailyData' => array_values($by)];
+            $pb = []; // توزيع حسب المنصة (زي Zernio)
+            foreach ($pub as $p) { $pl = (string)($p['platform'] ?? ($p['platforms'][0]['platform'] ?? '')); if ($pl === '') continue; $a = (array)($p['analytics'] ?? []);
+                $x = $pb[$pl] ?? ['platform' => $pl, 'postCount' => 0, 'impressions' => 0, 'reach' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'saves' => 0, 'clicks' => 0, 'views' => 0];
+                $x['postCount']++; foreach (['impressions', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'views'] as $k) $x[$k] += (int)($a[$k] ?? 0); $pb[$pl] = $x; }
+            return ['dailyData' => array_values($by), 'platformBreakdown' => array_values($pb)];
         }
         if ($id === 'best-time') {
             $s = []; foreach ($pub as $p) { $t = strtotime(self::postDate($p)) + 3 * 3600; $k = (int)gmdate('w', $t) . '-' . (int)gmdate('G', $t); $s[$k][] = (float)($p['analytics']['engagementRate'] ?? 0); }

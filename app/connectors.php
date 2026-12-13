@@ -292,7 +292,7 @@ function hf_request(array $c, string $method, string $path, ?array $body = null)
 /** مكتبة الصور المولدة للشركة: uploads/ai/{wid}/ */
 function hf_lib_dir(int $wid): string
 {
-    return ROOT_DIR . '/uploads/ai/' . $wid;
+    return UPLOADS_DIR . '/ai/' . $wid;
 }
 
 /** بيحفظ صورة من رابط في مكتبة الشركة ويرجع اسمها، أو null */

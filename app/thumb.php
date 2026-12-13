@@ -28,7 +28,7 @@ function thumb_serve(): void
 {
     $src = (string)($_GET['u'] ?? ''); $w = (int)($_GET['w'] ?? 640); $sig = (string)($_GET['s'] ?? '');
     if (!in_array($w, [320, 640, 960], true) || !preg_match('~^https?://~i', $src) || !hash_equals(thumb_sig($src, $w), $sig)) { http_response_code(403); exit; }
-    $dir = ROOT_DIR . '/uploads/cache/thumbs'; @mkdir($dir, 0750, true);
+    $dir = UPLOADS_DIR . '/cache/thumbs'; @mkdir($dir, 0750, true);
     $f = $dir . '/' . sha1($w . '|' . $src) . '.jpg';
     $send = function (string $file) { header('Content-Type: image/jpeg'); header('Cache-Control: private, max-age=2592000, immutable'); header('Content-Length: ' . filesize($file)); readfile($file); exit; };
     // تنظيف بسيط من وقت للتاني: المصغّرات اللي اتعملت من أكتر من 30 يوم (بتتعمل تاني لو اتطلبت)

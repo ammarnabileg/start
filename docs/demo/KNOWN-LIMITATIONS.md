@@ -1,11 +1,11 @@
 # Known Limitations (honest list)
 
-* Posts per industry capped at ~1,500 published (+50 scheduled/draft/failed) for speed; targets like 4,800 are not met literally. KPIs are scaled so 30-day totals match targets.
-* Default UI language follows the demo DB setting (currently English); Arabic works via the AR toggle.
-* AI simulator fills JSON shapes heuristically; pages expecting strict schemas may show a parse error instead of a result (not verified on every page).
-* Tenders / tender awards, Apollo company search (`crm_find`), phone-number purchase, payments: external calls are blocked, so these pages show their normal empty/“no data yet” state — no simulated data.
-* `crm_capture` loads a static library from cdn.jsdelivr.net (same as production). It is a public JS file, not an API call, and carries no visitor data.
-* Capacity cap (`demo_max_active`) can be overshot slightly under a burst (observed 531 vs cap 500) — the count check and the claim are not one atomic step.
-* Visitors seeded before seed version 3 can show stale ads numbers until reset; new visitors are correct.
-* `competitors.php` line 163 undefined `$wid` warning — pre-existing production bug, not demo-specific.
-* All performance numbers come from PHP's built-in server (8 workers, 4 cores); real Apache/PHP-FPM on Plesk will differ.
+* **No payments module exists in the platform.** There is no billing, subscription or invoice code to simulate. Phone-number purchase in production goes through Zernio's own checkout link; in the demo it activates a fake number directly with no card step. Virtual balance / invoices were not invented because the platform has no such pages.
+* **Competitors: 10–13 per industry, not 10–20.** The platform caps competitors at 15 per company; seeding more would block the visitor's own "add competitor" action.
+* **Performance depends on the pool.** Opening a trial from a ready company: ~0.08 s. Building one on demand: ~0.25 s (single company) to ~2 s (agency, 9 companies). Bursts larger than the pool queue on CPU (see TEST-RESULTS).
+* **Background pool refill after each visitor uses `fastcgi_finish_request` (PHP-FPM only)** — not testable locally (no FPM here). Without FPM the cron refill still works.
+* **Sessions created before slot accounting (schema 5) hold no capacity slot.** Irrelevant for first production deploy (no demo sessions exist yet), noted for completeness.
+* `kb-big.js` / `extract.js` still load zip.js, pdf.js and tesseract from jsdelivr (same as production, only when a visitor uses file import). `crm_capture`'s QR library is now local (`assets/vendor/qrcode-generator-1.4.4.js`, MIT).
+* AI simulator fills JSON shapes heuristically; not every AI action was checked page by page.
+* **Shared production files touched** (needed for isolation, behaviour unchanged outside demo): `app/core.php` (`UPLOADS_DIR`), uploads paths in 11 files, `zernio.php` (demo guard on prefetch/validateBatch/upload), `ai.php` + `modules/ai_image.php` (demo model list), `modules/tenders.php`, `modules/comp_*.php`, `modules/crm.php`, `pages/crm_capture.php` (local QR lib), and a real pre-existing bug fix in `pages/competitors.php:163` (undefined `$wid`).
+* All numbers are from PHP's built-in server; Apache/PHP-FPM on Plesk will differ.

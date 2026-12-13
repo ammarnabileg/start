@@ -19,6 +19,7 @@ function ca_pending(int $cid): bool { $r = json_decode((string)setting('ca_run_'
 /** يبدأ قراءة الإعلانات الشغالة (من غير ما يستنى) */
 function ca_start(array $c): bool
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { demo_comp_fill($c); return false; } // الديمو: بيانات اصطناعية فورًا
     $pg = ca_page($c); if (!$pg || !function_exists('cs_on') || !cs_on()) return false;
     $r = tnd_apify_req('POST', '/v2/acts/' . rawurlencode(ca_actor()) . '/runs?memory=1024', ['startUrls' => [['url' => $pg]], 'resultsLimit' => 150, 'activeStatus' => 'active', 'isDetailsPerAd' => false]);
     if (empty($r['data']['id'])) return false;

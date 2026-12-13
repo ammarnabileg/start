@@ -4,7 +4,7 @@
  * لإضافة قطاع جديد: أضف مفتاح هنا بنفس البنية (راجع docs/demo/INDUSTRY-TEMPLATES.md). المحرك والمولّد عامّين.
  * كل الأسماء والأرقام افتراضية؛ أرقام التواصل بصيغة غير قابلة للاتصال (5550xxxxx).
  */
-const DEMO_SEED_VERSION = 3;
+const DEMO_SEED_VERSION = 9;
 
 function demo_industries(): array
 {
@@ -87,7 +87,7 @@ function demo_industries(): array
         'desc' => 'Professional training and e-learning academy with 212 courses.', 'desc_ar' => 'أكاديمية تدريب مهني وتعليم إلكتروني بـ 212 دورة.',
         'voice_ar' => 'ملهم، احترافي، يركّز على المسار المهني والنتائج القابلة للقياس.',
         'card' => [['تسجيلات جديدة', '1,840'], ['إيراد التسجيل', '1.56M ر.س'], ['نسبة الإكمال', '87%']],
-        'accounts' => [['instagram', 'numo.academy', 248000], ['linkedin', 'numo-academy', 176000], ['x', 'NumoAcademy', 134000], ['youtube', 'NumoAcademy', 82000], ['tiktok', 'numo.academy', 44000], ['facebook', 'NumoAcademy', 0], ['whatsapp', '+966 55 500 0404', 0]],
+        'accounts' => [['instagram', 'numo.academy', 248000], ['linkedin', 'numo-academy', 176000], ['x', 'NumoAcademy', 134000], ['youtube', 'NumoAcademy', 82000], ['tiktok', 'numo.academy', 44000], ['facebook', 'NumoAcademy', 0], ['googlebusiness', 'NumoAcademy HQ', 4800], ['whatsapp', '+966 55 500 0404', 0]],
         'pillars' => ['الدورات', 'قصص النجاح', 'نصائح مهنية', 'ندوات', 'المدربون'],
         'products' => ['دبلوم الذكاء الاصطناعي التطبيقي', 'التسويق الرقمي المتقدم', 'إدارة المشاريع PMP', 'تحليل البيانات', 'القيادة للمدراء الجدد', 'الأمن السيبراني للمبتدئين', 'تصميم تجربة المستخدم'],
         'post_tpl' => ['🎓 التسجيل مفتوح: {p} — يبدأ الأحد القادم، مقاعد محدودة.', 'خريجة {p}: "حصلت على وظيفتي الجديدة بعد شهرين" 👏', 'ندوة مجانية: كيف تبدأ في {p}؟ الأربعاء ٨ مساءً.', '٥ مهارات يطلبها سوق العمل في ٢٠٢٦ 📊', 'خصم التسجيل المبكر ٢٥٪ على {p} حتى نهاية الأسبوع.', 'تعرّف على مدرّب {p} 👋'],
@@ -133,7 +133,7 @@ function demo_industries(): array
         'desc' => 'Enterprise cloud, AI and automation solutions for 340 business clients.', 'desc_ar' => 'حلول سحابية وذكاء اصطناعي وأتمتة لـ 340 عميل مؤسسي.',
         'voice_ar' => 'خبير، مباشر، مبني على الأرقام، يخاطب صنّاع القرار التقني.',
         'card' => [['SQL', '286'], ['صفقات مغلقة', '38'], ['قيمة العقود', '4.56M ر.س']],
-        'accounts' => [['linkedin', 'vertex-cloud', 142000], ['x', 'VertexCloudSA', 78000], ['youtube', 'VertexCloud', 34000], ['instagram', 'vertexcloud', 24000], ['facebook', 'VertexCloud', 8000], ['whatsapp', '+966 55 500 0606', 0]],
+        'accounts' => [['linkedin', 'vertex-cloud', 142000], ['x', 'VertexCloudSA', 78000], ['youtube', 'VertexCloud', 34000], ['instagram', 'vertexcloud', 24000], ['facebook', 'VertexCloud', 8000], ['googlebusiness', 'VertexCloud HQ', 4800], ['whatsapp', '+966 55 500 0606', 0]],
         'pillars' => ['Thought leadership', 'Case studies', 'Product updates', 'Webinars', 'Culture'],
         'products' => ['Vertex AI Platform', 'Cloud Migration Suite', 'Enterprise Automation', 'Data Lakehouse', 'Secure Edge', 'Managed Kubernetes'],
         'post_tpl' => ['🚀 How a retail group cut infrastructure costs by 38% with {p}. Read the case study.', 'Webinar: Scaling AI in regulated industries with {p} — Tuesday 3 PM.', 'كيف تنقل أنظمتك للسحابة بدون توقف؟ ٥ خطوات مع {p}.', 'New in {p}: role-based audit trails and data residency in KSA region.', 'We are hiring: Senior Solutions Architect for {p} 💼', 'Book a 30-minute demo of {p} with our team.'],
@@ -156,7 +156,7 @@ function demo_industries(): array
         'desc' => 'Digital agency managing 32 clients and 148 social accounts.', 'desc_ar' => 'وكالة رقمية تدير 32 عميلًا و148 حسابًا.',
         'voice_ar' => 'إبداعي، منظم، يتكلم بلغة النتائج للعملاء.',
         'card' => [['محتوى منشور', '1,640'], ['موافقات معلّقة', '84'], ['متوسط ROAS', '5.8x']],
-        'accounts' => [['instagram', 'orbit.agency', 64000], ['linkedin', 'orbit-creative', 38000], ['x', 'OrbitAgencySA', 21000], ['tiktok', 'orbit.agency', 12000], ['behance', 'orbitcreative', 0], ['whatsapp', '+966 55 500 0707', 0]],
+        'accounts' => [['instagram', 'orbit.agency', 64000], ['linkedin', 'orbit-creative', 38000], ['x', 'OrbitAgencySA', 21000], ['tiktok', 'orbit.agency', 12000], ['behance', 'orbitcreative', 0], ['googlebusiness', 'OrbitAgency HQ', 4800], ['whatsapp', '+966 55 500 0707', 0]],
         'pillars' => ['أعمالنا', 'نتائج العملاء', 'نصائح تسويق', 'الفريق', 'جوائز'],
         'products' => ['إدارة السوشيال', 'الحملات الإعلانية', 'إنتاج المحتوى', 'الهوية البصرية', 'التقارير الشهرية'],
         'post_tpl' => ['📈 حملة جديدة لأحد عملائنا حققت ROAS ٧٫٢x خلال ٣٠ يومًا.', 'خلف الكواليس: تصوير حملة {p} 🎬', '٤ أخطاء تقتل أداء إعلاناتك على تيك توك.', 'فريق أوربت يكبر 🚀 مرحبًا بالزملاء الجدد.', 'كيف نبني تقويم محتوى شهري لعميل في ٤٨ ساعة؟', 'دراسة حالة: {p} لمتجر إلكتروني.'],

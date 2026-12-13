@@ -8,6 +8,7 @@
 $__demoPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
 define('DEMO_MODE', PHP_SAPI !== 'cli' ? (bool)preg_match('#^/demo(/|$)#', $__demoPath) : getenv('AIPUSH_DEMO_CLI') === '1');
 define('DEMO_BASE', '/demo/app');
+if (DEMO_MODE) { $__dt = dirname(__DIR__, 2) . '/uploads/demo/_tmp'; if (!is_dir($__dt)) @mkdir($__dt, 0750, true); if (is_dir($__dt)) putenv('TMPDIR=' . $__dt); } // ملفات مؤقتة منفصلة
 // في الديمو: قفل كل الاتصالات عبر PHP streams (file_get_contents/fopen لروابط خارجية). cURL متقفل في net_curl_init.
 if (DEMO_MODE) foreach (['http', 'https', 'ftp', 'ftps'] as $__w) if (in_array($__w, stream_get_wrappers(), true)) @stream_wrapper_unregister($__w);
 

@@ -27,6 +27,8 @@ require_once __DIR__ . '/views/ai_settings.php';
 require_once __DIR__ . '/mailer.php';
 
 define('ROOT_DIR', dirname(__DIR__));
+// التخزين: الديمو ليه مجلد منفصل تمامًا (ميديا/كاش/ملفات الشركات) عشان أرقام شركات الديمو ماتتقاطعش مع شركات حقيقية
+if (!defined('UPLOADS_DIR')) define('UPLOADS_DIR', DEMO_MODE ? ROOT_DIR . '/uploads/demo/_store' : ROOT_DIR . '/uploads');
 define('CONFIG_FILE', ROOT_DIR . '/config.php');
 
 function is_installed(): bool

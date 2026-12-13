@@ -112,6 +112,7 @@ function demo_build_template(string $key, array $T): void
     // مجدول قدام + مسودات + فشل (حالات حقيقية للتجربة)
     for ($i = 0; $i < 36; $i++) {
         $t = strtotime(gmdate('Y-m-d', $now + mt_rand(1, 30) * $day) . ' ' . (demo_pick($hours) - 3) . ':00:00 UTC'); $acc = demo_pick($social);
+        if ($i < 8) $t = $i === 0 ? $now + 2 * 3600 : strtotime(gmdate('Y-m-d', $now + $i * $day) . ' ' . (demo_pick($hours) - 3) . ':00:00 UTC'); // أول 8: كل يوم من الأسبوع الجاي فيه منشور مجدول
         $id = 'post_s' . substr(md5($key . 's' . $i), 0, 13);
         $add('posts', $id, ['_id' => $id, 'content' => str_replace(['{p}', '{c}'], [demo_pick($prods), $T['city']], demo_pick($tplPosts)), 'status' => 'scheduled', 'platform' => $acc['platform'], 'scheduledFor' => demo_iso($t), 'createdAt' => demo_iso($now - mt_rand(1, 5) * $day), 'timezone' => 'Asia/Riyadh', 'mediaItems' => [['type' => 'image', 'url' => demo_media_url($T, 900 + $i)]], 'platforms' => [['platform' => $acc['platform'], 'accountId' => $acc['_id'], 'username' => $acc['username'], 'status' => 'scheduled']], 'analytics' => []], $t, 'scheduled');
     }
@@ -164,7 +165,7 @@ function demo_build_template(string $key, array $T): void
             $trend = pow(1 + (float)$K['growth'], -$d / 180); $noise = 0.75 + mt_rand(0, 50) / 100;
             $sp = $spendDay * $share * $noise * (0.7 + 0.3 * $trend) * ($active ? 1 : 0.8);
             $cpm = 18 + mt_rand(0, 140) / 10; $imp = (int)($sp / $cpm * 1000); $clk = (int)($imp * (0.009 + mt_rand(0, 9) / 1000));
-            $conv = $ordersDay * $share * $noise * $trend; $ld = $leadsDay * $share * $noise * $trend;
+            $conv = $ordersDay * $share * $noise * $trend; $ld = $leadsDay * $share * $noise * $trend; if ($roas > 0) $conv = max($conv, 0.2 * $noise); else $ld = max($ld, 0.2 * $noise); // ما فيش حملة بتصرف من غير نتيجة بسبب التقريب
             $pv = $roas > 0 ? $sp * $roas * (0.8 + mt_rand(0, 40) / 100) : 0;
             $nConv = $sr($conv); $nLd = $sr($ld);
             $daily[gmdate('Y-m-d', $now - $d * $day)] = ['spend' => round($sp, 2), 'impressions' => $imp, 'reach' => (int)($imp * .68), 'clicks' => $clk, 'conversions' => $roas > 0 ? $nConv : $nLd, 'purchases' => $roas > 0 ? $nConv : 0, 'leads' => $nLd, 'purchaseValue' => round($pv, 2)];
@@ -175,6 +176,27 @@ function demo_build_template(string $key, array $T): void
 
     // الأتمتة والرسائل
     foreach ($T['workflows'] as $i => $wn) { $id = 'wf_' . substr(md5($key . 'w' . $i), 0, 12); $runs = mt_rand(300, 6000); $add('workflows', $id, ['_id' => $id, 'id' => $id, 'name' => $wn, 'status' => $i < count($T['workflows']) - 1 ? 'active' : 'paused', 'trigger' => ['type' => demo_pick(['new_message', 'comment', 'tag_added', 'form_submitted'])], 'steps' => [['type' => 'message'], ['type' => 'delay'], ['type' => 'condition'], ['type' => 'message']], 'runs' => $runs, 'stats' => ['runs' => $runs, 'completed' => (int)($runs * (0.7 + mt_rand(0, 20) / 100)), 'conversions' => (int)($runs * (0.08 + mt_rand(0, 10) / 100))], 'createdAt' => demo_iso($now - mt_rand(30, 400) * $day)]); }
+    // محادثات SMS على الأرقام التجريبية + طوابير النشر + تسجيلات SMS
+    for ($i = 0; $i < 12; $i++) { $id = 'sms_' . substr(md5($key . 's' . $i), 0, 12); $t = $now - mt_rand(600, 12 * $day); $pair = demo_pick($T['msgs']);
+        $msgs = [['id' => 'm1_' . $id, 'message' => $pair[0], 'direction' => 'incoming', 'createdAt' => demo_iso($t - 1200), 'attachments' => []], ['id' => 'm2_' . $id, 'message' => $pair[1], 'direction' => 'outgoing', 'createdAt' => demo_iso($t), 'attachments' => []]];
+        $add('conversations', $id, ['id' => $id, 'accountId' => 'sms', 'platform' => 'sms', 'participantName' => demo_rand_name(), 'participantUsername' => '+9665550' . str_pad((string)mt_rand(0, 99999), 5, '0', STR_PAD_LEFT), 'participantPicture' => '', 'lastMessage' => $pair[1], 'lastMessageAt' => demo_iso($t), 'updatedTime' => demo_iso($t), 'unreadCount' => 0, 'status' => 'active', '_messages' => $msgs]); }
+    foreach ([['الطابور الرئيسي', true, [[0, '19:00'], [1, '13:00'], [2, '19:00'], [3, '13:00'], [4, '20:30'], [6, '18:00']]], ['عروض نهاية الأسبوع', false, [[4, '17:00'], [5, '21:00']]]] as $i => [$qn, $def, $sl]) {
+        $id = 'q_' . substr(md5($key . 'q' . $i), 0, 12);
+        $add('queue', $id, ['_id' => $id, 'id' => $id, 'name' => $qn, 'isDefault' => $def, 'active' => true, 'timezone' => 'Asia/Riyadh', 'slots' => array_map(function ($x) { return ['dayOfWeek' => $x[0], 'time' => $x[1]]; }, $sl), 'createdAt' => demo_iso($now - 90 * $day)]); }
+    $add('sms_registrations', 'reg_1', ['_id' => 'reg_1', 'id' => 'reg_1', 'type' => 'brand', 'status' => 'approved', 'brandName' => $T['name'], 'createdAt' => demo_iso($now - 60 * $day)]);
+    // أرقام تجريبية (نطاق 555 الوهمي، مش قابلة للاستخدام) + سجل مكالمات
+    $nums = [];
+    foreach ([['SA', 'mobile', '+966555010' . mt_rand(100, 999), 'الرياض', 1500], ['AE', 'local', '+971455501' . mt_rand(10, 99), 'دبي', 1200]] as $i => [$co, $ty, $ph, $loc, $cents]) {
+        $id = 'pn_' . substr(md5($key . 'pn' . $i), 0, 12); $nums[] = $ph;
+        $add('phone_numbers', $id, ['_id' => $id, 'id' => $id, 'phoneNumber' => $ph, 'country' => $co, 'numberType' => $ty, 'locality' => $loc, 'status' => 'active', 'monthlyCents' => $cents,
+            'smsCapable' => true, 'smsRequested' => true, 'smsSendApproved' => true, 'pstnVoiceEnabled' => true, 'voicemailEnabled' => true, 'ivrEnabled' => $i === 0, 'hostedByZernio' => true,
+            'features' => ['sms', 'voice'], 'demo' => true, 'createdAt' => demo_iso($now - mt_rand(60, 300) * $day), 'renewsAt' => demo_iso($now + mt_rand(3, 28) * $day)]);
+    }
+    $cn = ['عميل محتمل', 'أحمد', 'سارة', 'خالد', 'نورة', 'فيصل', 'ريم', 'عبدالله'];
+    for ($i = 0; $i < 60; $i++) { $id = 'call_' . substr(md5($key . 'c' . $i), 0, 12); $out = $i % 3 === 0; $ans = mt_rand(0, 5) > 0; $dur = $ans ? mt_rand(25, 600) : 0; $ext = '+9665550' . str_pad((string)mt_rand(0, 99999), 5, '0', STR_PAD_LEFT);
+        $add('calls', $id, ['_id' => $id, 'id' => $id, 'direction' => $out ? 'outbound' : 'inbound', 'channel' => 'pstn', 'from' => $out ? $nums[0] : $ext, 'to' => $out ? $ext : $nums[$i % 2],
+            'contactName' => $cn[$i % 8], 'status' => $ans ? 'completed' : (mt_rand(0, 1) ? 'no-answer' : 'busy'), 'durationSeconds' => $dur, 'isVoicemail' => !$ans && $i % 4 === 0, 'recordingEnabled' => false, 'recordingUrl' => '',
+            'lastTranscriptSnippet' => $ans ? 'العميل استفسر عن الأسعار والمواعيد المتاحة (نص تجريبي)' : '', 'endReason' => $ans ? 'hangup' : 'no-answer', 'startedAt' => demo_iso($now - $i * 0.4 * $day - mt_rand(0, 30000)), 'createdAt' => demo_iso($now - $i * 0.4 * $day)]); }
     foreach (array_slice($T['workflows'], 0, 3) as $i => $wn) { $id = 'seq_' . substr(md5($key . 'q' . $i), 0, 12); $add('sequences', $id, ['_id' => $id, 'id' => $id, 'name' => 'متابعة: ' . $wn, 'status' => 'active', 'steps' => [['delayHours' => 0, 'message' => 'مرحبًا {{name}}! شكرًا لتواصلك مع ' . $T['name_ar']], ['delayHours' => 24, 'message' => 'هل تحتاج مساعدة إضافية؟'], ['delayHours' => 72, 'message' => 'عرض خاص لك هذا الأسبوع 🎁']], 'enrolledCount' => mt_rand(80, 900), 'createdAt' => demo_iso($now - mt_rand(20, 200) * $day)]); }
     foreach (array_slice($T['campaigns'], 0, 4) as $i => $cn) { $id = 'bc_' . substr(md5($key . 'b' . $i), 0, 12); $tot = mt_rand(400, 5000); $add('broadcasts', $id, ['_id' => $id, 'id' => $id, 'name' => $cn, 'status' => $i ? 'sent' : 'draft', 'message' => str_replace(['{p}', '{c}'], [demo_pick($prods), $T['city']], demo_pick($tplPosts)), 'stats' => ['total' => $tot, 'sent' => $i ? $tot : 0, 'delivered' => $i ? (int)($tot * .96) : 0, 'read' => $i ? (int)($tot * .71) : 0], 'createdAt' => demo_iso($now - mt_rand(3, 90) * $day)]); }
     for ($i = 0; $i < 150; $i++) { $id = 'ct_' . substr(md5($key . 'ct' . $i), 0, 12); $nm = demo_rand_name(); $add('contacts', $id, ['_id' => $id, 'id' => $id, 'name' => $nm, 'phone' => '+96655500' . sprintf('%04d', mt_rand(0, 9999)), 'email' => 'contact' . $i . '@example.com', 'tags' => [demo_pick($T['pillars'])], 'createdAt' => demo_iso($now - mt_rand(1, 500) * $day)]); }
@@ -206,6 +228,7 @@ function demo_seed_workspace(int $wid, string $ind, array $B): void
     // مراحل البيع حسب القطاع
     $S = $T['stages']; $labels = ['new' => $S[0], 'contacted' => $S[1] ?? 'تواصل', 'qualified' => $S[2] ?? 'مهتم', 'proposal' => $S[3] ?? 'عرض', 'won' => end($S)];
     $custom = []; foreach (array_slice($S, 4, max(0, count($S) - 5)) as $i => $l) $custom[] = ['key' => 's' . ($i + 1), 'label' => $l];
+    $pdo->prepare('REPLACE INTO settings (name, value) VALUES (?, ?)')->execute(['tnd_ai_' . $wid, json_encode(demo_tender_words($B['tnd'] ?? $ind) + ['why' => ''], JSON_UNESCAPED_UNICODE)]);
     $pdo->prepare('REPLACE INTO settings (name, value) VALUES (?, ?)')->execute(['crm_stages_' . $wid, json_encode(['labels' => $labels, 'custom' => $custom, 'colors' => []], JSON_UNESCAPED_UNICODE)]);
     $stageKeys = array_merge(['new', 'contacted', 'qualified', 'proposal'], array_column($custom, 'key'), ['won', 'lost']);
     $stageW = []; foreach ($stageKeys as $i => $k) $stageW[$k] = $k === 'won' ? 8 : ($k === 'lost' ? 6 : max(4, 30 - $i * 5));
@@ -250,7 +273,7 @@ function demo_seed_workspace(int $wid, string $ind, array $B): void
         foreach (array_chunk(range(0, max(0, count($v) - 1)), 200) as $ch) { if (!$v) break; $pdo->prepare('INSERT INTO ' . $tbl . ' VALUES ' . implode(',', array_slice($v, $ch[0], count($ch))))->execute(array_slice($a, $ch[0] * $w, count($ch) * $w)); }
     }
     // المنافسين
-    foreach ($T['competitors'] as $c) $pdo->prepare('INSERT INTO competitors (workspace_id, name, url, note, created_at) VALUES (?, ?, ?, ?, NOW())')->execute([$wid, $c[0], 'https://' . $c[1], 'منافس افتراضي للتجربة']);
+    demo_comp_seed($wid, $ind); // 10–16 منافس + 12 شهر تاريخ
     // أهداف الشهر (من نفس مستهدفات القطاع)
     foreach ([0, 1, 2] as $mAgo) { $mo = date('Y-m', strtotime("-$mAgo month")); $f = $mAgo ? 1.0 : 0.62;
         foreach ([['leads', $T['kpi']['leads30']], ['followers', $T['kpi']['followers'] * 0.03], ['reach', $T['kpi']['reach30']]] as [$mt, $tg]) $pdo->prepare('INSERT INTO report_goals (workspace_id, month, metric, target, achieved, updated_at) VALUES (?, ?, ?, ?, ?, NOW())')->execute([$wid, $mo, $mt, round($tg), round($tg * $f * (0.85 + mt_rand(0, 30) / 100))]); }
@@ -261,4 +284,5 @@ function demo_seed_workspace(int $wid, string $ind, array $B): void
         $pl = ['content' => str_replace(['{p}', '{c}'], [demo_pick($T['products']), $T['city']], demo_pick($T['post_tpl'])), 'platforms' => [], 'scheduledFor' => demo_iso($now + mt_rand(1, 10) * $day)];
         $pdo->prepare("INSERT INTO post_approvals (workspace_id, payload, want, status, created_at) VALUES (?, ?, 'schedule', ?, ?)")->execute([$wid, json_encode($pl, JSON_UNESCAPED_UNICODE), $i < 4 ? 'pending' : 'approved', date('Y-m-d H:i:s', $now - mt_rand(1, 5) * $day)]);
     }
+    demo_seed_extras($wid, $ind, $T); // فريق، نشاط، معرفة، وسائط، مخزون محتوى، مواعيد، حملات
 }

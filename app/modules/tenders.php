@@ -366,7 +366,7 @@ function tnd_apify_conn(): ?array
     return $c;
 }
 function tnd_apify_actor(): string { $a = (string)(tnd_apify_conn()['credentials']['actor'] ?? ''); return isset(tnd_apify_actors()[$a]) ? $a : 'publicmoney~etimad-tender-scraper'; }
-function tnd_apify_on(): bool { return (string)(tnd_apify_conn()['credentials']['api_key'] ?? '') !== ''; }
+function tnd_apify_on(): bool { if (defined('DEMO_MODE') && DEMO_MODE) return true; return (string)(tnd_apify_conn()['credentials']['api_key'] ?? '') !== ''; }
 
 /**
  * حد تشغيلات Apify لكل شركة في الشهر: مفتاح Apify واحد للمنصة كلها، فمن غير حد شركة واحدة ممكن تصرف فاتورة المنصة.
@@ -431,6 +431,7 @@ function tnd_pull_words(int $max = 80): array
 /** يبدأ تشغيلة. full = كل المنافسات المفتوحة (أول مرة)، وإلا الجديد من آخر يومين */
 function tnd_apify_start(bool $full): string
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return ''; }
     $words = tnd_pull_words(); if (!$words) throw new RuntimeException(t('أضف كلمات بحث أو مجالات أولًا: يتم السحب عليها فقط لتوفير الرصيد.'));
     if (tnd_apify_actor() === 'dottti~etimad-tender-radar') {
         // بيحاسب على المنافسات اللي عدّت الفلتر بس
@@ -1168,6 +1169,7 @@ function tnd_gcc_awards_pull_rows(int $maxPages = 4): array
 /** سحب فوري للترسيات (زر صاحب الشركة). */
 function tnd_awards_pull_now(): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return ['new' => 0]; }
     $rows = tnd_gcc_awards_pull_rows(16);
     $res = tnd_awards_ingest($rows, 'gcc');
     tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
@@ -1286,6 +1288,7 @@ function tnd_source_pull_now(string $key): array
 /** سحب فوري لكل المصادر الشغّالة دفعة واحدة (زر "تحديث"). بيرجّع إجماليات + أخطاء. */
 function tnd_pull_all_now(): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي
     $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0, 'sources' => 0]; $errs = [];
     foreach (tnd_sources_on() as $key => $src) {
         if (empty($src['free'])) continue;
@@ -1302,6 +1305,7 @@ function tnd_pull_all_now(): array
 /** تشغيل يومي موحّد لكل المصادر المجانية (من الكرون). بيرجّع سطور وصف. */
 function tnd_sources_tick(): array
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي
     $out = [];
     foreach (tnd_sources_on() as $key => $src) {
         if (empty($src['free'])) continue;

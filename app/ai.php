@@ -52,7 +52,8 @@ function ai_key_info(string $key): array
 /** قائمة الموديلات مترتبة من الأرخص للأغلى (المجاني الأول). بتتحفظ 6 ساعات. */
 function ai_ranked_models(): array
 {
-    $file = ROOT_DIR . '/uploads/cache/openrouter_models3.json';
+    if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-text', 'name' => 'Demo model (محاكاة)', 'cost' => 0.0, 'free' => true, 'ctx' => 128000, 'in' => 0, 'out' => 0, 'vision' => true]]; // الديمو: مفيش طلب لـ OpenRouter
+    $file = UPLOADS_DIR . '/cache/openrouter_models3.json';
     if (is_file($file) && filemtime($file) > time() - 21600) {
         $c = json_decode((string)file_get_contents($file), true);
         if (is_array($c) && $c) return $c;
@@ -421,7 +422,7 @@ function ai_price_map(): array
 {
     static $map = null;
     if ($map !== null) return $map;
-    $file = ROOT_DIR . '/uploads/cache/ai_prices.json';
+    $file = UPLOADS_DIR . '/cache/ai_prices.json';
     $old = is_file($file) ? (json_decode((string)file_get_contents($file), true) ?: []) : [];
     if ($old && filemtime($file) > time() - 43200) return $map = $old;
     try {

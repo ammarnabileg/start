@@ -100,6 +100,7 @@ function cs_input(string $actor, array $s): array
 /** يبدأ تشغيلات Apify لحساب (من غير ما يستنى) */
 function cs_start(array $s): bool
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { $dc = comp_get((int)$s['competitor_id']); if ($dc) demo_comp_fill($dc); return false; }
     $pl = cs_platforms()[$s['platform']] ?? null; if (!$pl || !cs_on()) return false;
     $runs = [];
     foreach ($pl['actors'] as $a) { $r = tnd_apify_req('POST', '/v2/acts/' . rawurlencode($a) . '/runs?memory=1024', cs_input($a, $s)); if (!empty($r['data']['id'])) $runs[$a] = (string)$r['data']['id']; }

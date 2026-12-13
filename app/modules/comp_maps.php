@@ -19,6 +19,7 @@ function cg_pending(int $cid): bool { $r = json_decode((string)setting('cg_run_'
 /** يبدأ: read = بيانات الفروع (+ المراجعات كل يومين)، find = البحث عن فروعه بالاسم */
 function cg_start(array $c, string $mode = 'read'): bool
 {
+    if (defined('DEMO_MODE') && DEMO_MODE) { demo_comp_fill($c); return false; }
     if (!cg_on()) return false; $runs = [];
     if ($mode === 'find') {
         $cc = function_exists('ws_country') ? strtoupper((string)ws_country()) : 'SA'; $cn = countries()[$cc]['en'] ?? 'Saudi Arabia';

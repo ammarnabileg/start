@@ -77,6 +77,7 @@ function crm_key_banner(): string
 function crm_fake(): ?callable
 {
     static $f = false;
+    if ($f === false && defined('DEMO_MODE') && DEMO_MODE && function_exists('demo_apollo')) $f = 'demo_apollo'; // الديمو: محاكي اصطناعي بدل Apollo
     if ($f === false) {
         $d = getenv('UI_FIXTURES');
         $f = $d && is_file($d . '/crm_fake.php') ? require $d . '/crm_fake.php' : null;

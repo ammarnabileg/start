@@ -119,7 +119,8 @@ function img_or_conn(): ?array
 /** موديلات OpenRouter اللي بتطلّع صور (من قايمة الموديلات، متخزنة 6 ساعات) */
 function img_or_models(array $c): array
 {
-    $file = ROOT_DIR . '/uploads/cache/openrouter_img_models2_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
+    if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-image', 'name' => 'Demo image model (محاكاة)', 'img_in' => true, 'usd' => 0.0]];
+    $file = UPLOADS_DIR . '/cache/openrouter_img_models2_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
     if (is_file($file) && filemtime($file) > time() - 21600) { $j = json_decode((string)file_get_contents($file), true); if (is_array($j) && $j) return $j; }
     $ch = net_curl_init(ai_base('openrouter') . '/models');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);
@@ -247,7 +248,8 @@ function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality =
 
 function vid_or_models(array $c): array
 {
-    $file = ROOT_DIR . '/uploads/cache/openrouter_vid_models3_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
+    if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-video', 'name' => 'Demo video model (محاكاة)', 'durations' => [5, 10], 'ratios' => ['16:9', '9:16', '1:1'], 'usd_s' => 0.0, 'res' => []]];
+    $file = UPLOADS_DIR . '/cache/openrouter_vid_models3_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
     if (is_file($file) && filemtime($file) > time() - 21600) { $j = json_decode((string)file_get_contents($file), true); if (is_array($j) && $j) return $j; }
     $ch = net_curl_init(ai_base('openrouter') . '/videos/models');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);

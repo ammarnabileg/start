@@ -5,7 +5,7 @@
  * لما ملف يتستخدم في منشور أو إعلان، بيترفع لزيرنيو مرة واحدة ويتحفظ رابطه العام (public_url).
  */
 
-function media_dir(int $wid): string { return ROOT_DIR . '/uploads/media/' . $wid; }
+function media_dir(int $wid): string { return UPLOADS_DIR . '/media/' . $wid; }
 
 /** الأنواع المسموحة (من محتوى الملف، مش الامتداد) */
 function media_types(): array

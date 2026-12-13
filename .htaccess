@@ -12,7 +12,6 @@ DirectoryIndex index.php
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   # البيئة التجريبية (/demo): نفس كود المنصة على قاعدة منفصلة. الملفات الثابتة مشتركة (للقراءة فقط)، وملفات الزوار في uploads/demo بس
   RewriteRule ^demo/app/(assets|dist)/(.+)$ $1/$2 [L]
-  RewriteRule ^demo/app/uploads/demo/(.+)$ uploads/demo/$1 [L]
   RewriteRule ^demo/app/(sw\.js|manifest\.webmanifest|offline\.html)$ $1 [L]
   RewriteRule ^demo/app/(index\.php)?$ index.php [QSA,L]
   RewriteRule ^demo/?$ index.php?__demo_entry= [QSA,L]

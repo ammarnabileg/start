@@ -85,7 +85,7 @@ $d = ['accounts' => null, 'scheduled' => null, 'convs' => null, 'comments' => nu
 $e = [];
 // كاش الرئيسية: كل فتحة للرئيسية كانت بتعمل 5 طلبات لـ Zernio (منها أرقام وتعليقات X وهي الأغلى).
 // بنحفظ بيانات الرئيسية 5 دقايق لكل شركة وصلاحيات، والرسم البياني (14 يوم) 6 ساعات. «تحديث» بيجيبها من جديد.
-$dashDir = ROOT_DIR . '/uploads/cache'; @mkdir($dashDir, 0750, true);
+$dashDir = UPLOADS_DIR . '/cache'; @mkdir($dashDir, 0750, true);
 $dashPerm = implode(',', array_map(function ($k) { return can($k) ? 1 : 0; }, ['accounts.view', 'posts.create', 'posts.view', 'inbox.reply', 'comments.reply', 'analytics.view'])) . (module_enabled('analytics') ? 'a' : '');
 $dashVer = $z && method_exists($z, 'dataVersion') ? (string)$z->dataVersion() : '';
 $dashF = $dashDir . '/dash_' . (int)ws('id') . '_' . md5($dashPerm . '|' . $pid) . '.json';
