@@ -95,6 +95,12 @@ function connector_registry(): array
                 e(t('اسم المستخدم: بريدك كاملًا، مثل')) . ' <code dir="ltr">you@gmail.com</code>',
                 e(t('كلمة المرور: الأحرف الـ16، وليست كلمة مرور حسابك العادية.')),
                 e(t('بريد المُرسل: البريد نفسه، ثم اضغط «اختبار وربط».')),
+            ]], ['title' => t('طريقة الربط بـ Outlook / Hotmail'), 'steps' => [
+                e(t('فعّل التحقق بخطوتين من حساب Microsoft: الأمان ← خيارات الأمان المتقدمة.')) . ' <a href="https://account.microsoft.com/security" target="_blank" rel="noopener" class="underline">account.microsoft.com</a>',
+                e(t('من الصفحة نفسها أنشئ «كلمة مرور تطبيق» وانسخها.')),
+                e(t('خادم SMTP:')) . ' <code dir="ltr">smtp-mail.outlook.com</code> — ' . e(t('المنفذ:')) . ' <code>587</code> — ' . e(t('التشفير:')) . ' TLS (587)',
+                e(t('اسم المستخدم: بريدك كاملًا، مثل')) . ' <code dir="ltr">you@outlook.com</code>' . e(t('، وكلمة المرور: كلمة مرور التطبيق.')),
+                e(t('تنبيه: أوقفت Microsoft تسجيل الدخول بكلمة المرور لبعض حسابات Outlook الشخصية، فإن فشل الاختبار استخدم Gmail أو بريد نطاق شركتك.')),
             ]], ['title' => t('طريقة الربط ببريد على نطاق شركتك (الاستضافة)'), 'steps' => [
                 e(t('أنشئ بريدًا للإرسال من لوحة استضافتك، مثل')) . ' <code dir="ltr">reports@yourcompany.com</code> — ' . e(t('في cPanel: Email Accounts، وفي Plesk: Mail ← Create Email Address.')),
                 e(t('خادم SMTP: غالبًا')) . ' <code dir="ltr">mail.yourcompany.com</code> ' . e(t('(استبدل yourcompany.com بنطاقك). تجده في إعدادات البريد بلوحة الاستضافة: «Connect Devices» أو «Mail Client Configuration».')),

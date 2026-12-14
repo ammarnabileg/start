@@ -63,4 +63,9 @@ return [
     'والمنفذ' => 'port',
     'مع TLS، بعد أن يفعّل مسؤول البريد «SMTP AUTH» لهذا الحساب.' => 'with TLS, after your mail admin enables "SMTP AUTH" for this account.',
     'إن ظهر خطأ اتصال فقد يكون مزوّد الاستضافة يحجب المنفذ؛ اطلب من الدعم الفني بيانات SMTP الصحيحة.' => 'If you get a connection error, your host may block the port; ask their support for the correct SMTP details.',
+    'طريقة الربط بـ Outlook / Hotmail' => 'How to connect Outlook / Hotmail',
+    'فعّل التحقق بخطوتين من حساب Microsoft: الأمان ← خيارات الأمان المتقدمة.' => 'Turn on two-step verification in your Microsoft account: Security → Advanced security options.',
+    'من الصفحة نفسها أنشئ «كلمة مرور تطبيق» وانسخها.' => 'On the same page, create an "App password" and copy it.',
+    '، وكلمة المرور: كلمة مرور التطبيق.' => '; password: the app password.',
+    'تنبيه: أوقفت Microsoft تسجيل الدخول بكلمة المرور لبعض حسابات Outlook الشخصية، فإن فشل الاختبار استخدم Gmail أو بريد نطاق شركتك.' => 'Note: Microsoft has disabled password sign-in for some personal Outlook accounts. If the test fails, use Gmail or your company-domain email.',
 ];
