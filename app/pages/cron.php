@@ -143,6 +143,8 @@ try {
         } catch (Throwable $t) {
             $line .= ' crawl=error';
         }
+        // إصدارات Hugging Face: مسودات منشورات تلقائية عن كل إصدار جديد (كل 3 ساعات لكل شركة فعّلتها)
+        try { $r = ai_as_workspace($wid, function () { return function_exists('hfw_tick') ? hfw_tick() : ['posts' => 0]; }); if (!empty($r['posts'])) $line .= ' hf+' . (int)$r['posts']; } catch (Throwable $t) { $line .= ' hf=error'; }
         // خطط المحتوى: كمّل التوليد لو المستخدم قفل الصفحة (مستقل عن قراءة الموقع)
         try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cpl_tick') ? cpl_tick($wid) : 0; }); if ($n) $line .= ' cplan+' . $n; } catch (Throwable $t) { $line .= ' cplan=error'; }
         // Apollo: ردود وفتح وارتداد إيميلات السلاسل ترجع للعملاء (كل ساعة، بدون كريديت)

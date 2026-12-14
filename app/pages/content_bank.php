@@ -10,6 +10,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     try {
         $ids = array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true));
+        if ($a === 'hfw_save') { $o = hfw_save_orgs((string)($_POST['orgs'] ?? '')); $J(['ok' => true, 'orgs' => $o]); }
+        if ($a === 'hfw_run') { session_write_close(); @set_time_limit(180); $r = hfw_tick(true); if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]); $J(['ok' => true, 'posts' => (int)$r['posts'], 'plan' => (int)setting('hfw_plan_' . $wid, '0')]); }
         if ($a === 'media') { // يضيف ملف (أو يشيل واحد) - لحد 10 لكل منشور عشان الكاروسيل
             $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
             $ms = $it['media_ids'];
@@ -63,6 +65,24 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     ];
     ?>
     <p class="text-sm text-ink-500 mb-4"><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من البرومبت بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?> <a class="link" href="<?= e(url('content_plan')) ?>"><?= e(t('محتوى جديد')) ?></a></p>
+    <?php $hfo = hfw_orgs($wid); $hfp = (int)setting('hfw_plan_' . $wid, '0'); $hfat = (int)setting('hfw_at_' . $wid, '0'); ?>
+    <details class="card mb-4 p-4" id="hfw"<?= $hfo ? '' : ' open' ?>>
+      <summary class="cursor-pointer font-bold text-ink-900 flex items-center gap-2">🤗 <?= e(t('مراقبة إصدارات Hugging Face')) ?><?php if ($hfo): ?><span class="text-xs font-medium text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5"><?= e(t('مفعّلة')) ?></span><?php endif; ?></summary>
+      <p class="text-sm text-ink-500 mt-2"><?= e(t('اكتب اسم حساب شركتك على Hugging Face. كل 3 ساعات نراجع الموديلات والمساحات والبيانات، وأي إصدار جديد يتحول لمسودة منشور لينكدإن بالعربية والإنجليزية بانتظار مراجعتك. لا يُنشر شيء تلقائيًا.')) ?></p>
+      <form class="mt-3 flex flex-wrap gap-2" data-hfw>
+        <input name="orgs" dir="ltr" value="<?= e(implode(', ', $hfo)) ?>" placeholder="Navid-AI" class="flex-1 min-w-[200px] rounded-xl border border-ink-200 bg-white px-3 h-10 text-sm">
+        <button class="btn-primary" data-hfw-save><?= e(t('حفظ')) ?></button>
+        <button type="button" class="btn-ghost" data-hfw-run<?= $hfo ? '' : ' disabled' ?>><?= e(t('شيّك الآن')) ?></button>
+      </form>
+      <p class="text-xs text-ink-500 mt-2"><?= $hfat ? e(t('آخر فحص: %s', fmt_date(date('Y-m-d H:i:s', $hfat), 'd/m h:i A'))) : '' ?><?php if ($hfp): ?> · <a class="link" href="<?= e(url('content_plan', ['plan' => $hfp])) ?>"><?= e(t('راجع المسودات')) ?></a><?php endif; ?></p>
+    </details>
+    <script>(function () { var f = document.querySelector('[data-hfw]'); if (!f) return; var U = <?= json_encode(url('content_bank')) ?>, C = <?= json_encode(csrf_token()) ?>, toast = function (m, k) { (window.aiToast || alert)(m, k); };
+      function go(d) { var b = new FormData(); b.append('_csrf', C); Object.keys(d).forEach(function (k) { b.append(k, d[k]); }); return fetch(U, { method: 'POST', body: b, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+      f.addEventListener('submit', function (e) { e.preventDefault(); go({ action: 'hfw_save', orgs: f.orgs.value }).then(function (j) { if (!j.ok) return toast(j.error || '!', 'error'); f.orgs.value = j.orgs.join(', '); f.querySelector('[data-hfw-run]').disabled = !j.orgs.length; toast(<?= json_encode(t('تم الحفظ ✓')) ?>); }); });
+      f.querySelector('[data-hfw-run]').addEventListener('click', function () { var b = this; b.disabled = true; b.textContent = <?= json_encode(t('جارٍ الفحص والكتابة…')) ?>;
+        go({ action: 'hfw_run' }).then(function (j) { if (!j.ok) { b.disabled = false; b.textContent = <?= json_encode(t('شيّك الآن')) ?>; return toast(j.error || '!', 'error'); }
+          toast(j.posts ? <?= json_encode(t('تمت كتابة %s مسودة جديدة')) ?>.replace('%s', j.posts) : <?= json_encode(t('لا توجد إصدارات جديدة الآن')) ?>); if (j.posts && j.plan) location.href = <?= json_encode(url('content_plan')) ?> + (<?= json_encode(url('content_plan')) ?>.indexOf('?') > -1 ? '&' : '?') + 'plan=' + j.plan; else { b.disabled = false; b.textContent = <?= json_encode(t('شيّك الآن')) ?>; } })
+        .catch(function () { b.disabled = false; b.textContent = <?= json_encode(t('شيّك الآن')) ?>; toast('!', 'error'); }); }); })();</script>
     <?php if ($zerr): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 mb-4"><?= e($zerr) ?></div><?php endif; ?>
     <?php if (!$items): ?><div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('layers', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('المخزون فارغ')) ?></div><div class="ds-state-text"><?= e(t('اكتب خطة محتوى واعتمد منها منشورات، لتجدها هنا جاهزة للنشر والجدولة.')) ?></div><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('content_plan')) ?>"><?= e(t('إنشاء المحتوى')) ?></a></div><?php if (function_exists('is_demo_ws') && is_demo_ws()) { try { $dw = (int)ws('id'); $dp = (int)db()->query('SELECT COUNT(*) FROM cp_plans WHERE workspace_id=' . $dw)->fetchColumn(); $di = (int)db()->query('SELECT COUNT(*) FROM cp_items WHERE workspace_id=' . $dw)->fetchColumn(); $da = (int)db()->query("SELECT COUNT(*) FROM cp_items WHERE workspace_id=$dw AND status='approved'")->fetchColumn(); echo '<div style="font-size:11px;color:#94a3b8;margin-top:10px">diag · ws=' . $dw . ' · plans=' . $dp . ' · items=' . $di . ' · approved=' . $da . '</div>'; } catch (Throwable $e) { echo '<div style="font-size:11px;color:#ef4444">diag err: ' . e($e->getMessage()) . '</div>'; } } ?></div></div>
     <?php else: ?>

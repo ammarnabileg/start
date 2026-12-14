@@ -361,19 +361,28 @@ function crm_daily_digest(): int
     $day = $now->format('Y-m-d'); if (setting('crm_digest_day_' . $wid, '') === $day) return 0;
     $end = (clone $now)->setTime(23, 59, 59)->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
     $n = 0;
+    // منافسات جديدة مطابقة لكلمات الشركة خلال آخر 24 ساعة (تظهر لكل أعضاء الفريق في نفس الإيميل)
+    $tnd = [];
+    if (function_exists('tnd_cfg') && function_exists('tnd_hits')) {
+        try { $cfg = tnd_cfg(); if ($cfg['words']) {
+            $st = db()->prepare('SELECT * FROM tenders WHERE first_seen > ? AND deadline >= ? ORDER BY deadline LIMIT 800'); $st->execute([date('Y-m-d H:i:s', time() - 86400), date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
+            foreach ($st->fetchAll() as $t0) { if (tnd_hits($t0, $cfg['words'], $cfg['not'])) $tnd[] = $t0; if (count($tnd) >= 15) break; }
+        } } catch (Throwable $e) { $tnd = []; }
+    }
+    $tni = ''; foreach ($tnd as $t0) $tni .= '<li><a href="' . e(function_exists('tnd_url') ? tnd_url($t0) : base_url() . '/' . url('tenders')) . '">' . e(mb_substr((string)$t0['name'], 0, 160)) . '</a>' . (!empty($t0['agency']) ? ' - ' . e((string)$t0['agency']) : '') . ' <small style="color:#64748b">' . e(t('آخر موعد %s', fmt_date((string)$t0['deadline'], 'd/m'))) . '</small></li>';
     foreach (crm_members() as $m) {
         $uid = (int)$m['id']; if (empty($m['email'])) continue;
         $st = db()->prepare("SELECT id, name, next_note, next_at FROM crm_leads WHERE workspace_id = ? AND owner_id = ? AND next_at IS NOT NULL AND next_at <= ? AND stage NOT IN ('won','lost') ORDER BY next_at LIMIT 30");
         $st->execute([$wid, $uid, $end]); $leads = $st->fetchAll();
         $st = db()->prepare("SELECT title, due_at FROM crm_tasks WHERE workspace_id = ? AND user_id = ? AND done_at IS NULL AND (due_at IS NULL OR due_at <= ?) ORDER BY due_at LIMIT 30");
         $st->execute([$wid, $uid, $end]); $tasks = $st->fetchAll();
-        if (!$leads && !$tasks) continue;
+        if (!$leads && !$tasks && !$tnd) continue;
         $li = ''; foreach ($leads as $l) $li .= '<li><a href="' . e(base_url() . '/' . url('prospects', ['lead' => (int)$l['id']])) . '">' . e($l['name']) . '</a>' . ($l['next_note'] ? ' - ' . e($l['next_note']) : '') . ' <small style="color:#64748b">' . e(fmt_date($l['next_at'], 'h:i A')) . '</small></li>';
         $ti = ''; foreach ($tasks as $t) $ti .= '<li>' . e($t['title']) . ($t['due_at'] ? ' <small style="color:#64748b">' . e(fmt_date($t['due_at'], 'd/m h:i A')) . '</small>' : '') . '</li>';
         $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('صباح الخير %s، ده شغلك النهارده:', preg_split('/\s+/u', (string)$m['name'])[0] ?? '')) . '</p>'
-            . ($li ? '<b>' . e(t('متابعات العملاء (%s)', count($leads))) . '</b><ul>' . $li . '</ul>' : '') . ($ti ? '<b>' . e(t('مهام (%s)', count($tasks))) . '</b><ul>' . $ti . '</ul>' : '')
+            . ($li ? '<b>' . e(t('متابعات العملاء (%s)', count($leads))) . '</b><ul>' . $li . '</ul>' : '') . ($ti ? '<b>' . e(t('مهام (%s)', count($tasks))) . '</b><ul>' . $ti . '</ul>' : '') . ($tni ? '<b>' . e(t('🏛️ منافسات جديدة تناسبكم (%s)', count($tnd))) . '</b><ul>' . $tni . '</ul><p><a href="' . e(base_url() . '/' . url('tenders')) . '">' . e(t('كل المنافسات المطابقة')) . '</a></p>' : '')
             . '<p><a href="' . e(base_url() . '/' . url('crm_leads') . '#due') . '" style="display:inline-block;background:#2557e0;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none">' . e(t('افتح شغل النهارده')) . '</a></p></div>';
-        try { if (send_mail((string)$m['email'], t('شغلك النهارده: %s متابعة و%s مهمة', count($leads), count($tasks)), $html, null, $wid) !== false) $n++; } catch (Throwable $e) {}
+        try { if (send_mail((string)$m['email'], ($tnd ? t('شغلك النهارده: %s متابعة و%s مهمة و%s منافسة جديدة', count($leads), count($tasks), count($tnd)) : t('شغلك النهارده: %s متابعة و%s مهمة', count($leads), count($tasks))), $html, null, $wid) !== false) $n++; } catch (Throwable $e) {}
     }
     if ($n) save_setting('crm_digest_day_' . $wid, $day); // اليوم يتعلّم بس لو الإيميل وصل لحد
     return $n;
