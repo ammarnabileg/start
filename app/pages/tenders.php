@@ -118,13 +118,13 @@ $rows = tnd_list(true, 3000);
 $seen = array_flip(array_column($rows, 'id'));
 foreach (['fav', 'applied'] as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
 $counts = ['match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
-foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] || strtotime($t['deadline']) > time();
+foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = (!$t['deadline'] || strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS);
     if ($t['hits'] && !$hid && $act) $counts['match']++; if ($t['hits'] && !$hid && $act && $t['deadline'] && strtotime($t['deadline']) < time() + 3 * 86400) $counts['soon']++;
     if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts['all']++; }
 // قيم الفلاتر (فاسِت): الدولة، المنطقة، النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
 $facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
 foreach ($rows as $t) {
-    $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time());
+    $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS);
     if (!$vis) continue;
     $sk = trim((string)($t['src'] ?? '')); if ($sk !== '') $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1;
     $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
@@ -158,6 +158,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}
       .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:#94a3b8}.mk-pager button.on{background:#2563eb;border-color:#2563eb;color:#fff}.mk-pager button[disabled]{opacity:.4}
+      .t-card.t-ev{opacity:.5;filter:grayscale(.6)}.t-card.t-ev:hover{opacity:.85;filter:none}
       .t-flag{display:inline-block;width:1.15rem;height:.8rem;border-radius:2px;vertical-align:-1px;box-shadow:0 0 0 1px rgb(15 23 42/.12)}
       @media(max-width:860px){.tnd-side{gap:.5rem}.tnd-side-grp{padding:0;border:0;background:none}.tnd-side-grp>.tnd-side-t{display:none}
         .tnd-status{flex-direction:row;overflow-x:auto;gap:.4rem;scrollbar-width:none;padding-bottom:2px}.tnd-status::-webkit-scrollbar{display:none}
@@ -470,22 +471,22 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
           </div>
 
           <div class="tnd-cards" data-mk-body>
-            <?php foreach ($rows as $t): $left = $t['deadline'] ? (strtotime($t['deadline']) - time()) : null; $d = $left !== null ? (int)floor($left / 86400) : null; $act = $left === null || $left > 0;
+            <?php foreach ($rows as $t): $left = $t['deadline'] ? (strtotime($t['deadline']) - time()) : null; $d = $left !== null ? (int)floor($left / 86400) : null; $act = $left === null || $left > 0; $ev = !$act && $left > -86400 * TND_EVAL_DAYS;
                 $isNew = strtotime($t['first_seen']) > time() - 86400; $dlTxt = $t['deadline'] ? fmt_date($t['deadline'], fmt_date($t['deadline'], 'H:i') === '00:00' ? 'd/m' : 'd/m h:i A') : '';
                 $bk = $t['booklet'] === null ? '' : ((float)$t['booklet'] > 0 ? number_format((float)$t['booklet']) . ' ' . t('ريال') : t('مجانًا'));
                 $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
                 $j = ['id' => (int)$t['id'], 'name' => $t['name'], 'agency' => (string)$t['agency'], 'branch' => (string)$t['branch'], 'region' => trim((string)($t['region'] ?? '')), 'activity' => trim((string)$t['activity']), 'type' => (string)$t['type'], 'ref' => (string)$t['ref'],
                   'booklet' => $bk, 'deadline' => $dlTxt, 'inquiry' => $t['inquiry_at'] ? fmt_date($t['inquiry_at'], 'd/m/Y') : '', 'published' => $t['published_at'] ? fmt_date($t['published_at'], 'd/m/Y') : '',
                   'url' => tnd_url($t), 'hits' => array_values($t['hits']), 'lead' => !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', 'days' => $d]; ?>
-              <article class="t-card" data-mk-row data-id="<?= (int)$t['id'] ?>" data-match="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act ? 1 : 0 ?>" data-soon="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act && $left !== null && $left < 3 * 86400 ? 1 : 0 ?>"
-                data-act="<?= $act && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-mark="<?= e((string)$t['mark']) ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['agency'] . ' ' . $t['branch'] . ' ' . $t['activity'] . ' ' . $t['ref'])) ?>"
-                data-s-name="<?= e(mb_strtolower($t['name'])) ?>" data-s-act="<?= e(mb_strtolower((string)$t['activity'])) ?>" data-s-dl="<?= $left === null ? 99999999 : (int)$left ?>" data-s-bk="<?= (float)$t['booklet'] ?>" data-s-type="<?= e((string)$t['type']) ?>"
+              <article class="t-card<?= $ev ? ' t-ev' : '' ?>" data-mk-row data-id="<?= (int)$t['id'] ?>" data-match="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act ? 1 : 0 ?>" data-soon="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act && $left !== null && $left < 3 * 86400 ? 1 : 0 ?>"
+                data-act="<?= ($act || $ev) && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-mark="<?= e((string)$t['mark']) ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['agency'] . ' ' . $t['branch'] . ' ' . $t['activity'] . ' ' . $t['ref'])) ?>"
+                data-s-name="<?= e(mb_strtolower($t['name'])) ?>" data-s-act="<?= e(mb_strtolower((string)$t['activity'])) ?>" data-s-dl="<?= $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left) ?>" data-s-bk="<?= (float)$t['booklet'] ?>" data-s-type="<?= e((string)$t['type']) ?>"
                 data-f-src="<?= e(trim((string)($t['src'] ?? ''))) ?>" data-f-co="<?= e($co) ?>" data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(trim((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
                 data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
                 <label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>"></label>
                 <div class="t-card-top">
                   <span class="t-dl <?= $d === null ? 'is-none' : (!$act ? 'is-ended' : ($d < 3 ? 'is-red' : ($d < 7 ? 'is-amber' : 'is-green'))) ?>">
-                    <b><?= $d === null ? '·' : (!$act ? e(t('انتهت')) : ($d === 0 ? e(t('النهارده')) : e(t('%s يوم', $d)))) ?></b>
+                    <b><?= $d === null ? '·' : (!$act ? e($ev ? t('تحت التقييم') : t('انتهت')) : ($d === 0 ? e(t('النهارده')) : e(t('%s يوم', $d)))) ?></b>
                     <?php if ($dlTxt): ?><small dir="ltr"><?= e($dlTxt) ?></small><?php endif; ?>
                   </span>
                   <span class="t-co" title="<?= e(tnd_country_name($co, false)) ?>"><?= tnd_flag_svg($co, 't-flag') ?> <?= e($co) ?></span>

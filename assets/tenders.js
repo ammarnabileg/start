@@ -29,7 +29,7 @@
     if (F.agc && d.fAgc !== F.agc) return false;
     if (F.dl) {
       if (F.dl === 'ended') { if (d.act === '1') return false; }
-      else { if (d.act !== '1') return false; var days = d.days === '' ? null : parseInt(d.days, 10); if (days === null || isNaN(days) || days >= parseInt(F.dl, 10)) return false; }
+      else { if (d.act !== '1') return false; var days = d.days === '' ? null : parseInt(d.days, 10); if (days === null || isNaN(days) || days < 0 || days >= parseInt(F.dl, 10)) return false; }
     }
     return true;
   }
