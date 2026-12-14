@@ -62,4 +62,5 @@ return [
     'بيانات منظمة لجوجل (Schema)' => 'Structured data (Schema)',
     'أيقونة الموقع' => 'Site icon',
     'تقنية' => 'Tech', 'إنشاءات' => 'Construction', 'طاقة' => 'Energy', 'صحة' => 'Health', 'تجارة' => 'Trade', 'زراعة' => 'Agriculture', 'خدمات' => 'Services',
+    'السوق المستهدف' => 'Target market', 'لغة التقرير' => 'Report language', 'ملف الشركة PDF/Word (اختياري، لنتيجة أدق)' => 'Company profile PDF/Word (optional, sharper results)',
 ];

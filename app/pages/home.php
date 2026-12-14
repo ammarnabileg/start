@@ -103,18 +103,18 @@ html{scroll-behavior:smooth}
 .dark .lp-head:not(.shrunk) nav a:hover{color:#fff}
 .dark .lp-head:not(.shrunk) .btn-ghost{color:#fff;border-color:rgba(255,255,255,.25)}
 .dark .lp-head:not(.shrunk) .btn-ghost:hover{background:rgba(255,255,255,.1)}
-.lp-head:not(.shrunk){background:transparent}
+.lp-head:not(.shrunk){background:#f5f9ff}.dark .lp-head:not(.shrunk){background:#0a1430}
 .lp-navlink{position:relative}
 .lp-navlink::after{content:"";position:absolute;inset-inline-start:0;inset-block-end:-4px;height:2px;width:100%;background:linear-gradient(90deg,var(--b1),var(--b2));transform:scaleX(0);transform-origin:inline-start;transition:transform .3s cubic-bezier(.22,1,.36,1)}
 .lp-navlink:hover::after{transform:scaleX(1)}
 
 /* 3) الهيرو الداكن + توهّجات مموّهة + شبكة + حبوب ضوضاء */
 /* الهيرو: فاتح افتراضيًا، وداكن مع .dark */
-.hero{--hfg:#0f172a;--hmute:#475569;position:relative;overflow:hidden;margin-top:-4rem;padding-top:4rem;background:
+.hero{--hfg:#0f172a;--hmute:#475569;position:relative;overflow:hidden;background:
   radial-gradient(55% 55% at 80% 10%,rgba(37,99,235,.14),transparent 60%),
   radial-gradient(50% 50% at 10% 90%,rgba(132,204,22,.12),transparent 60%),
   linear-gradient(180deg,#f5f9ff 0%,#eef4ff 70%,#fff 100%)}
-.dark .hero{--hfg:#fff;--hmute:rgba(226,232,240,.78);background:
+.dark .hero{--hfg:#fff;--hmute:rgba(226,232,240,.78);background:linear-gradient(180deg,#0a1430,transparent 140px),
   radial-gradient(60% 55% at 78% 8%,rgba(37,99,235,.42),transparent 60%),
   radial-gradient(55% 55% at 15% 85%,rgba(6,182,212,.30),transparent 60%),
   radial-gradient(40% 40% at 55% 60%,rgba(132,204,22,.14),transparent 60%),
@@ -262,11 +262,17 @@ html{scroll-behavior:smooth}
 .h-form{background:#fff;border:1px solid #dbe4f0;box-shadow:0 24px 50px -24px rgba(15,23,42,.25)}.dark .h-form{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);box-shadow:none;backdrop-filter:blur(12px)}
 .h-in{background:#f8fafc;border:1px solid #e2e8f0;color:#0f172a;outline:none}.h-in:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
 .dark .h-in{background:#fff!important;color:#0f172a!important;border-color:transparent}
+.h-lbl{display:block;font-size:12px;font-weight:600;color:var(--hmute);margin-bottom:.3rem}
+.h-opts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.h-opts .gcp{min-width:0}.h-opts .gcp-b{height:2.9rem;border-color:#e2e8f0;background:#f8fafc}
+.h-sel{height:2.9rem}
+.dark .h-in,.dark .h-opts .gcp-b{background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.16)!important;color:#f1f5f9!important}
+.dark .h-in::placeholder{color:rgba(226,232,240,.45)}.dark .h-in:focus{border-color:#60a5fa!important;box-shadow:0 0 0 3px rgba(96,165,250,.2)}
+.dark .h-sel option{background:#0f172a;color:#f1f5f9}
 .h-more summary{color:var(--hmute)}.h-file{border:1px dashed #cbd5e1;color:var(--hmute)}.dark .h-file{border-color:rgba(255,255,255,.25)}
 .h-stat{border-radius:16px;padding:12px;background:rgba(255,255,255,.7);border:1px solid #e2e8f0}.dark .h-stat{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
 .h-stat b{display:block;font-size:1.6rem;font-weight:800;color:var(--hfg);line-height:1.1}.h-stat span{font-size:12px;color:var(--hmute)}
 .h-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:2rem;align-items:center}@media(min-width:1024px){.h-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:1rem}}
-.amap-box{height:clamp(380px,46vw,600px);margin-inline:-1rem}.amap-box canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.amap-box{height:clamp(360px,40vw,520px)}.amap-box canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
 @media(max-width:1023px){.amap-box{height:420px}}
 .lp-tab[aria-selected=true]{background:linear-gradient(90deg,var(--b1),var(--b2));color:#fff!important}
 .logos{background:#f8fafc;border-block:1px solid #eef2f7;color:#64748b}.dark .logos{background:var(--navy2);border-color:transparent;color:rgba(226,232,240,.6)}
@@ -317,35 +323,30 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 <section class="hero" id="hero">
   <div class="glow g1" data-parallax="24"></div><div class="glow g2" data-parallax="-18"></div>
   <div class="hero-spot" id="heroSpot"></div>
-  <div class="relative max-w-7xl mx-auto px-4 pt-14 lg:pt-20 pb-20 h-grid">
+  <div class="relative max-w-6xl mx-auto px-4 h-grid" style="padding-block:3rem 5rem">
     <div data-reveal="right" class="min-w-0 relative z-10">
       <?php if ($amN > 0): ?><a href="#hero-map" class="h-pill inline-flex items-center gap-2 rounded-full text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(sprintf(t('%s منافسة مفتوحة الآن في 22 دولة عربية'), number_format($amN))) ?></a><?php endif; ?>
       <h1 class="h-fg mt-5 font-extrabold leading-[1.12]" style="font-size:clamp(2rem,4vw,3.15rem)"><?= e(t('اعرف مين هيشتري منك')) ?><br><span class="h-grad"><?= e(t('قبل ما منافسك يعرف')) ?></span></h1>
       <p class="h-mute mt-5 text-lg leading-relaxed max-w-xl"><?= e(t('اكتب رابط موقعك، وخلال دقيقة نطلعلك مجانًا: المنافسات الحكومية المفتوحة في مجالك، و5 شركات محتمل تشتري منك وأسماء أصحاب القرار فيها، وتموضع شركتك ومنشورات جاهزة.')) ?></p>
-      <form id="start" method="post" action="/grow" enctype="multipart/form-data" class="h-form mt-7 max-w-xl rounded-2xl p-2.5 scroll-mt-24">
-        <?= csrf_field() ?><input type="hidden" name="l" value="<?= $lgDef ?>">
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input name="u" required dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="h-in flex-1 min-w-0 rounded-xl px-4 py-3.5 text-base">
-          <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 text-white whitespace-nowrap" style="background:linear-gradient(90deg,#65a30d,#84cc16)"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
+      <form id="start" method="post" action="/grow" enctype="multipart/form-data" class="h-form mt-7 max-w-xl rounded-2xl p-3 scroll-mt-24">
+        <?= csrf_field() ?>
+        <label class="h-lbl"><?= e(t('رابط موقع شركتك')) ?></label>
+        <input name="u" required dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="h-in w-full rounded-xl px-4 py-3.5 text-base">
+        <div class="h-opts mt-2.5">
+          <div><span class="h-lbl"><?= e(t('السوق المستهدف')) ?></span><?= grow_country_picker('SA', 'light') ?></div>
+          <div><span class="h-lbl"><?= e(t('لغة التقرير')) ?></span><select name="l" class="h-in h-sel w-full rounded-xl px-3"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= $k ?>"<?= $k === $lgDef ? ' selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
         </div>
-        <details class="h-more mt-2 px-1"><summary class="text-xs cursor-pointer select-none"><?= e(t('السوق المستهدف وملف الشركة (اختياري)')) ?></summary>
-          <div class="mt-2 flex flex-wrap items-center gap-2"><?= grow_country_picker('SA', 'light') ?>
-            <label class="h-file text-xs rounded-xl px-3 py-2.5 cursor-pointer"><?= e(t('ارفع ملف الشركة PDF/Word')) ?><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="sr-only" onchange="this.parentNode.firstChild.textContent=this.files[0]?this.files[0].name:''"></label></div>
-        </details>
+        <label class="h-file mt-2.5 flex items-center gap-2 text-sm rounded-xl px-3 py-2.5 cursor-pointer"><?= $ic('M12 16V4M7 9l5-5 5 5M4 20h16', 'w-4 h-4 shrink-0') ?><span class="truncate"><?= e(t('ملف الشركة PDF/Word (اختياري، لنتيجة أدق)')) ?></span><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="sr-only" onchange="if(this.files[0])this.previousElementSibling.textContent=this.files[0].name"></label>
+        <button class="btn-shine mag mt-3 w-full rounded-xl font-bold px-6 py-3.5 text-white text-base" style="background:linear-gradient(90deg,#65a30d,#84cc16)"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
       </form>
-      <div class="h-mute mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4 text-lime-500') ?><?= e(t('بدون تسجيل')) ?></span>
-        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4 text-lime-500') ?><?= e(t('بدون بطاقة ائتمان')) ?></span>
-        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4 text-lime-500') ?><?= e(t('النتيجة في 60 ثانية')) ?></span>
-      </div>
       <div class="mt-8 grid grid-cols-3 gap-3 max-w-md">
         <?php if ($amN > 0): ?><div class="h-stat"><b class="tabular-nums" data-amc="<?= $amN ?>"><?= number_format($amN) ?></b><span><?= e(t('منافسة مفتوحة')) ?></span></div><?php endif; ?>
         <div class="h-stat"><b class="tabular-nums" data-amc="22">22</b><span><?= e(t('دولة عربية')) ?></span></div>
         <div class="h-stat"><b class="tabular-nums" data-amc="70" data-sfx="+">70+</b><span><?= e(t('مصدر رسمي')) ?></span></div>
       </div>
     </div>
-    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
-      <div class="h-mute absolute inset-x-0 bottom-0 text-center text-[11px] pointer-events-none"><?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?></div></div>
+    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" title="<?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?>" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
+      </div>
   </div>
   <div class="hero-fade"></div>
 </section>

@@ -44,7 +44,7 @@
     var r = box.getBoundingClientRect(); if (r.width < 40 || r.height < 40) { bg = null; return; }
     dpr = Math.min(window.devicePixelRatio || 1, 2); W = r.width; H = r.height;
     cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    k = Math.min(W * 0.94 / D.w, H * 0.9 / D.h); ox = (W - D.w * k) / 2; oy = (H - D.h * k) / 2;
+    k = Math.min(W * 0.94 / D.w, (H - 96) / D.h); ox = (W - D.w * k) / 2; oy = 14; // تحت الخريطة مساحة لكارت المنافسة الجديدة
     bg = document.createElement('canvas'); bg.width = W * dpr; bg.height = H * dpr; var o = bg.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0); o.lineJoin = 'round';
     o.fillStyle = 'rgba(' + BLUE + ',' + (dark ? .07 : .1) + ')'; for (var gx = 12; gx < W; gx += 22) for (var gy = 12; gy < H; gy += 22) o.fillRect(gx, gy, 1, 1);
     o.save(); o.translate(ox, oy); o.scale(k, k); o.beginPath();
@@ -92,7 +92,7 @@
     g.lineWidth = on ? 2 : 1.4; g.strokeStyle = 'rgba(' + LIME + ',' + (on ? 1 : .75) + ')'; g.stroke(); g.shadowBlur = 0;
     if (s.p) { var m = r / 17 * .62; g.save(); g.scale(m, m); g.translate(-12, -12); g.lineWidth = 1.8; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = dark ? (on ? '#D8F2A8' : '#B8E36B') : '#4D7C0F'; g.stroke(s.p); g.restore(); }
     g.font = '600 ' + (small ? 11 : 12.5) + 'px ' + FONT; g.textAlign = 'center';
-    g.fillStyle = dark ? 'rgba(232,241,248,' + (on ? 1 : .8) + ')' : 'rgba(15,23,42,' + (on ? 1 : .75) + ')'; g.fillText(s.n, 0, r + 15); g.globalAlpha = 1; g.restore();
+    var lw = g.measureText(s.n).width + 12; g.fillStyle = dark ? 'rgba(5,14,30,.85)' : 'rgba(255,255,255,.9)'; rr(-lw / 2, r + 3, lw, 17, 8); g.fill(); g.fillStyle = dark ? 'rgba(232,241,248,' + (on ? 1 : .8) + ')' : 'rgba(15,23,42,' + (on ? 1 : .75) + ')'; g.fillText(s.n, 0, r + 15); g.globalAlpha = 1; g.restore();
   }
 
   var feedI = 0, live = null;
@@ -138,7 +138,9 @@
     if (live) { var lt = t - live.t0, m = P(live.c.m);
       for (var w = 0; w < 3; w++) { var q = ((lt * .9 + w / 3) % 1); g.strokeStyle = 'rgba(' + LIME + ',' + (.7 * (1 - q)) + ')'; g.lineWidth = 1.5; g.beginPath(); g.arc(m[0], m[1], 4 + q * 34, 0, 7); g.stroke(); }
       g.fillStyle = dark ? '#D8F2A8' : '#65A30D'; g.beginPath(); g.arc(m[0], m[1], 3.2, 0, 7); g.fill();
-      if (!hov || hov !== live.c) { var ca = Math.max(0, Math.min(1, lt / .35, (3.4 - lt) / .4)); card(m[0], m[1] + (1 - Math.min(1, lt / .35)) * 8, live.title, NAMES[live.c.c] || live.c.c, ca, NEW); } }
+      if (!hov || hov !== live.c) { var ca = Math.max(0, Math.min(1, lt / .35, (3.4 - lt) / .4)); var fy = H - 6 + (1 - Math.min(1, lt / .35)) * 8, fx = W / 2; // الكارت ثابت تحت الخريطة عشان مايغطيش القطاعات
+        g.save(); g.globalAlpha = ca * .6; g.strokeStyle = 'rgba(' + LIME + ',.7)'; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(m[0], m[1]); g.quadraticCurveTo((m[0] + fx) / 2, fy - 90, fx, fy - 58); g.stroke(); g.restore();
+        card(fx, fy, live.title, NAMES[live.c.c] || live.c.c, ca, NEW); } }
     if (hov) { var hm = P(hov.m), n = CNT[hov.c] || 0; card(hm[0], hm[1], NAMES[hov.c] || hov.c, n ? n.toLocaleString(DIR === 'rtl' ? 'ar-EG' : 'en-US') + ' ' + UNIT : '', 1, ''); }
   }
 
