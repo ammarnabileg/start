@@ -14,6 +14,8 @@
   function J(a, d) { try { return JSON.parse(cv.getAttribute(a) || '') || d; } catch (e) { return d; } }
   var CNT = J('data-co', {}), FEED = J('data-feed', []), UNIT = cv.getAttribute('data-u') || '', NEW = cv.getAttribute('data-new') || '';
   var NAMES = { SA: 'السعودية', AE: 'الإمارات', KW: 'الكويت', QA: 'قطر', BH: 'البحرين', OM: 'عُمان', YE: 'اليمن', IQ: 'العراق', SY: 'سوريا', JO: 'الأردن', LB: 'لبنان', PS: 'فلسطين', EG: 'مصر', SD: 'السودان', LY: 'ليبيا', TN: 'تونس', DZ: 'الجزائر', MA: 'المغرب', MR: 'موريتانيا', SO: 'الصومال', DJ: 'جيبوتي', KM: 'جزر القمر' };
+  var NM = J('data-names', null); if (NM) NAMES = NM;
+  var DIR = cv.getAttribute('data-dir') || 'rtl', SN = J('data-sect', null);
   function theme() { dark = document.documentElement.classList.contains('dark'); BLUE = dark ? '95,168,224' : '37,99,235'; }
 
   var CO = {};
@@ -33,7 +35,7 @@
     ['تجارة', -7.59, 33.57, [60, 120], 'M2 4h3l2.5 11h11l2-8H6.5M9 20h.01M18 20h.01'],
     ['زراعة', 32.53, 15.5, [420, 560], 'M12 21V10M12 10C12 6 9 4 5 4c0 4 3 6 7 6zM12 14c0-4 3-6 7-6 0 4-3 6-7 6z'],
     ['خدمات', 45.03, 12.8, [800, 640], 'M3 8h18v12H3zM9 8V5h6v3M3 13h18']
-  ].map(function (s) { var p; try { p = new Path2D(s[4]); } catch (e) { p = null; }
+  ].map(function (s, i) { if (SN && SN[i]) s[0] = SN[i]; var p; try { p = new Path2D(s[4]); } catch (e) { p = null; }
     return { n: s[0], a: [Math.round((s[1] + 18) * D.w / 78), Math.round((38 - s[2]) * D.w / 78 * 1.08)], b: s[3], p: p }; });
   function P(q) { return [ox + q[0] * k, oy + q[1] * k]; }
 
@@ -70,12 +72,12 @@
   function card(x, y, l1, l2, a, tag) {
     var small = W < 640, w = small ? 190 : 250, h = l2 ? (small ? 48 : 54) : 32, pad = 10;
     var bx = Math.max(8, Math.min(W - w - 8, x - w / 2)), by = y - h - 18; if (by < 8) by = y + 18;
-    g.save(); g.globalAlpha = a; g.direction = 'rtl'; g.textAlign = 'right';
+    g.save(); g.globalAlpha = a; g.direction = DIR; var R = DIR === 'rtl'; g.textAlign = R ? 'right' : 'left';
     g.shadowColor = dark ? 'rgba(0,0,0,.5)' : 'rgba(15,23,42,.18)'; g.shadowBlur = 18; g.fillStyle = dark ? 'rgba(6,22,40,.92)' : 'rgba(255,255,255,.97)'; rr(bx, by, w, h, 10); g.fill(); g.shadowBlur = 0;
     g.strokeStyle = 'rgba(' + LIME + ',.6)'; g.lineWidth = 1; g.stroke();
     g.strokeStyle = 'rgba(' + LIME + ',.5)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, by < y ? by + h : by); g.stroke();
-    var tx = bx + w - pad;
-    if (tag) { g.font = '700 10px ' + FONT; var tw = g.measureText(tag).width + 12; g.fillStyle = 'rgba(' + LIME + ',.95)'; rr(bx + pad, by + 9, tw, 16, 8); g.fill(); g.fillStyle = '#06210A'; g.textAlign = 'center'; g.fillText(tag, bx + pad + tw / 2, by + 21); g.textAlign = 'right'; }
+    var tx = R ? bx + w - pad : bx + pad;
+    if (tag) { g.font = '700 10px ' + FONT; var tw = g.measureText(tag).width + 12, tg = R ? bx + pad : bx + w - pad - tw; g.fillStyle = 'rgba(' + LIME + ',.95)'; rr(tg, by + 9, tw, 16, 8); g.fill(); g.fillStyle = '#06210A'; g.textAlign = 'center'; g.fillText(tag, tg + tw / 2, by + 21); g.textAlign = R ? 'right' : 'left'; }
     g.font = '700 ' + (small ? 11.5 : 12.5) + 'px ' + FONT; g.fillStyle = dark ? '#EAF6FF' : '#0F172A'; g.fillText(fit(l1, w - pad * 2 - (tag ? 50 : 0)), tx, by + 21);
     if (l2) { g.font = '500 ' + (small ? 10.5 : 11.5) + 'px ' + FONT; g.fillStyle = dark ? 'rgba(210,228,245,.78)' : '#475569'; g.fillText(fit(l2, w - pad * 2), tx, by + 40); }
     g.restore();
@@ -137,7 +139,7 @@
       for (var w = 0; w < 3; w++) { var q = ((lt * .9 + w / 3) % 1); g.strokeStyle = 'rgba(' + LIME + ',' + (.7 * (1 - q)) + ')'; g.lineWidth = 1.5; g.beginPath(); g.arc(m[0], m[1], 4 + q * 34, 0, 7); g.stroke(); }
       g.fillStyle = dark ? '#D8F2A8' : '#65A30D'; g.beginPath(); g.arc(m[0], m[1], 3.2, 0, 7); g.fill();
       if (!hov || hov !== live.c) { var ca = Math.max(0, Math.min(1, lt / .35, (3.4 - lt) / .4)); card(m[0], m[1] + (1 - Math.min(1, lt / .35)) * 8, live.title, NAMES[live.c.c] || live.c.c, ca, NEW); } }
-    if (hov) { var hm = P(hov.m), n = CNT[hov.c] || 0; card(hm[0], hm[1], NAMES[hov.c] || hov.c, n ? n.toLocaleString('ar-EG') + ' ' + UNIT : '', 1, ''); }
+    if (hov) { var hm = P(hov.m), n = CNT[hov.c] || 0; card(hm[0], hm[1], NAMES[hov.c] || hov.c, n ? n.toLocaleString(DIR === 'rtl' ? 'ar-EG' : 'en-US') + ' ' + UNIT : '', 1, ''); }
   }
 
   function at(e) { var r = cv.getBoundingClientRect(); mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; if (calm) draw(performance.now()); }

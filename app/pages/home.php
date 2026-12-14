@@ -230,6 +230,11 @@ html{scroll-behavior:smooth}
 
 /* 18ب) عرض المحادثة الحيّة */
 .chat-wrap{background:radial-gradient(60% 60% at 70% 20%,rgba(37,99,235,.08),transparent),linear-gradient(180deg,#f8fafc,#eef2f7)}
+.dark .chat-wrap{background:radial-gradient(60% 60% at 70% 20%,rgba(37,99,235,.14),transparent),linear-gradient(180deg,#0b1224,#0e1730);border-color:rgba(255,255,255,.06)}
+.dark #chatDemo{background:#0f172a;border-color:rgba(255,255,255,.1)}.dark #chatDemo>div:nth-child(2){background:#0b1222!important}
+.dark .bub-in{background:#1e293b;color:#e2e8f0;border-color:rgba(255,255,255,.08)}
+.cta input[name=u]{background:#fff!important;color:#0f172a!important}
+.lp-head nav a,.lp-head .btn-primary,.lp-head .btn-ghost,.hd-logo{white-space:nowrap}
 .msg{opacity:0;transform:translateY(14px) scale(.98);transition:opacity .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1)}
 .msg.show{opacity:1;transform:none}
 .bub{max-width:82%;border-radius:18px;padding:10px 13px;font-size:14px;line-height:1.6;box-shadow:0 8px 24px -16px rgba(15,23,42,.4)}
@@ -289,7 +294,7 @@ html{scroll-behavior:smooth}
 <header class="lp-head border-b border-transparent">
   <div class="max-w-6xl mx-auto px-4 h-16 flex items-center gap-4">
     <a href="<?= e(url('home')) ?>" class="hd-logo flex items-center gap-2 font-bold text-ink-900"><span class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white grid place-items-center shadow-lg shadow-brand-600/30"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?></a>
-    <nav class="hidden md:flex items-center gap-6 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
+    <nav class="hidden lg:flex items-center gap-5 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
     <div class="ms-auto flex items-center gap-2"><div class="hidden sm:flex gap-2"><?= pref_switch() ?></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost !py-2"><?= e(t('دخول')) ?></a>
       <a href="#start" class="btn-primary btn-shine mag !py-2 hidden sm:inline-flex"><?= e(t('حلّل شركتي مجانًا')) ?></a></div>
@@ -321,7 +326,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
         <?= csrf_field() ?><input type="hidden" name="l" value="<?= $lgDef ?>">
         <div class="flex flex-col sm:flex-row gap-2">
           <input name="u" required dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="h-in flex-1 min-w-0 rounded-xl px-4 py-3.5 text-base">
-          <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 text-white whitespace-nowrap" style="background:linear-gradient(90deg,#65a30d,#84cc16)"><?= e(t('حلّل شركتي مجانًا')) ?> ←</button>
+          <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 text-white whitespace-nowrap" style="background:linear-gradient(90deg,#65a30d,#84cc16)"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
         </div>
         <details class="h-more mt-2 px-1"><summary class="text-xs cursor-pointer select-none"><?= e(t('السوق المستهدف وملف الشركة (اختياري)')) ?></summary>
           <div class="mt-2 flex flex-wrap items-center gap-2"><?= grow_country_picker('SA', 'light') ?>
@@ -339,7 +344,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
         <div class="h-stat"><b class="tabular-nums" data-amc="70" data-sfx="+">70+</b><span><?= e(t('مصدر رسمي')) ?></span></div>
       </div>
     </div>
-    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>"></canvas>
+    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
       <div class="h-mute absolute inset-x-0 bottom-0 text-center text-[11px] pointer-events-none"><?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?></div></div>
   </div>
   <div class="hero-fade"></div>
@@ -348,7 +353,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 <script src="assets/arab-map.js?v=<?= e(APP_VERSION) ?>" defer></script>
 
 <!-- ============ إيه اللي هتاخده مجانًا (القيمة قبل التسجيل) ============ -->
-<section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20">
+<section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20" style="padding-bottom:4.5rem">
   <div data-reveal class="text-center max-w-2xl mx-auto">
     <span class="inline-flex items-center gap-2 rounded-full border border-lime-300 bg-lime-50 text-lime-800 dark:bg-lime-500/10 dark:border-lime-500/30 dark:text-lime-300 text-xs font-semibold px-3 py-1"><?= e(t('تحليل مجاني · بدون تسجيل')) ?></span>
     <h2 class="mt-4 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('في دقيقة واحدة هتعرف عن سوقك أكثر من شهر بحث')) ?></h2>
@@ -537,7 +542,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
     <form method="post" action="/grow" enctype="multipart/form-data" class="relative mt-8 max-w-xl mx-auto flex flex-col sm:flex-row gap-2 rounded-2xl p-2" style="background:rgba(255,255,255,.14)">
       <?= csrf_field() ?><input type="hidden" name="l" value="<?= $lgDef ?>"><input type="hidden" name="c" value="SA">
       <input name="u" required dir="ltr" inputmode="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="flex-1 min-w-0 rounded-xl px-4 py-3.5 text-ink-900 bg-white border-0">
-      <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 whitespace-nowrap" style="background:#fff;color:#1d4ed8"><?= e(t('حلّل شركتي مجانًا')) ?> ←</button>
+      <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 whitespace-nowrap" style="background:#fff;color:#1d4ed8"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
     </form>
     <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="relative mt-5 inline-block text-sm underline underline-offset-4" style="color:rgba(255,255,255,.85)"><?= e(t('أو افتح حسابك مباشرة')) ?></a><?php endif; ?>
   </div>
