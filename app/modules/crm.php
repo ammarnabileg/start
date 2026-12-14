@@ -1756,30 +1756,60 @@ function crm_lead_domain(array $l): string
     if ($h !== '' && !preg_match('/(facebook|instagram|linkedin|tiktok|twitter|x|youtube|google|wa)\.(com|me)$/', $h)) return $h;
     return '';
 }
+// أخبار جوجل (RSS مجاني بلا مفتاح): أحدث الأخبار عن الشركة خلال 6 أشهر
+function crm_gnews(string $q, string $lang = 'ar'): array
+{
+    $hl = $lang === 'ar' ? 'hl=ar&gl=SA&ceid=SA:ar' : 'hl=en-US&gl=US&ceid=US:en';
+    $ch = net_curl_init('https://news.google.com/rss/search?q=' . rawurlencode($q . ' when:180d') . '&' . $hl);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 12, CURLOPT_USERAGENT => 'Mozilla/5.0']);
+    $x = (string)curl_exec($ch); curl_close($ch);
+    if ($x === '' || !($xml = @simplexml_load_string($x))) return [];
+    $out = [];
+    foreach ($xml->channel->item ?? [] as $it) {
+        $t = trim((string)$it->title); $src = trim((string)$it->source);
+        if ($src !== '' && str_ends_with($t, ' - ' . $src)) $t = mb_substr($t, 0, -mb_strlen(' - ' . $src));
+        $out[] = ['title' => mb_substr($t, 0, 200), 'url' => (string)$it->link, 'at' => date('Y-m-d', strtotime((string)$it->pubDate) ?: time()), 'cats' => $src !== '' ? [$src] : [], 'snip' => '', 'src' => 'google'];
+        if (count($out) >= 8) break;
+    }
+    return $out;
+}
+
 function crm_signals(array $l, bool $fetch): array
 {
-    $wid = (int)ws('id'); $dom = crm_lead_domain($l);
-    if ($dom === '') return ['ok' => false, 'error' => t('لا يوجد نطاق شركة لهذا العميل. أضف بريد عمل أو موقع الشركة.')];
-    $k = 'crm_sig_' . $wid . '_' . md5($dom);
+    $wid = (int)ws('id'); $dom = crm_lead_domain($l); $name = trim((string)($l['company'] ?? ''));
+    if ($dom === '' && $name === '') return ['ok' => false, 'error' => t('لا يوجد نطاق شركة لهذا العميل. أضف بريد عمل أو موقع الشركة.')];
+    $k = 'crm_sig_' . $wid . '_' . md5($dom !== '' ? $dom : $name);
     $c = json_decode((string)setting($k, ''), true);
-    if (is_array($c) && ($c['at'] ?? 0) > time() - 7 * 86400) return ['ok' => true, 'domain' => $dom, 'data' => $c];
-    if (!$fetch) return ['ok' => true, 'domain' => $dom, 'data' => null];
-    if (!crm_has_key()) return ['ok' => false, 'error' => t('اربط حساب Apollo.io من التكاملات الأول.')];
-    try {
-        $o = (array)(crm_api('/organizations/enrich', ['domain' => $dom], null, 'GET')['organization'] ?? []);
-        if (empty($o['id'])) return ['ok' => false, 'error' => t('لم نجد هذه الشركة في Apollo (%s).', $dom)];
-        $miss = []; try { $jp = (array)(crm_api('/organizations/' . rawurlencode((string)$o['id']) . '/job_postings', ['per_page' => 10], null, 'GET')['organization_job_postings'] ?? []); } catch (CrmException $e1) { $jp = []; $miss[] = 'jobs'; }
-        $jobs = []; foreach (array_slice($jp, 0, 10) as $j)
-            $jobs[] = ['title' => mb_substr((string)($j['title'] ?? ''), 0, 140), 'url' => preg_match('~^https?://~', (string)($j['url'] ?? '')) ? (string)$j['url'] : '', 'city' => trim((string)($j['city'] ?? '') . ' ' . (string)($j['country'] ?? '')), 'at' => substr((string)($j['posted_at'] ?? $j['last_seen_at'] ?? ''), 0, 10)];
-        try { $na = (array)(crm_api('/news_articles/search?' . http_build_query(['organization_ids' => [(string)$o['id']], 'published_at' => ['min' => date('Y-m-d', time() - 180 * 86400)], 'per_page' => 10]), [])['news_articles'] ?? []); } catch (CrmException $e2) { $na = []; $miss[] = 'news'; }
-        $news = []; foreach (array_slice($na, 0, 10) as $n)
-            $news[] = ['title' => mb_substr((string)($n['title'] ?? ''), 0, 200), 'url' => preg_match('~^https?://~', (string)($n['url'] ?? '')) ? (string)$n['url'] : '', 'at' => substr((string)($n['published_at'] ?? ''), 0, 10), 'cats' => array_slice(array_map('strval', (array)($n['event_categories'] ?? [])), 0, 3), 'snip' => mb_substr((string)($n['snippet'] ?? ''), 0, 240)];
-        $data = ['at' => time(), 'org' => ['name' => (string)($o['name'] ?? ''), 'industry' => (string)($o['industry'] ?? ''), 'emp' => (int)($o['estimated_num_employees'] ?? 0), 'founded' => (int)($o['founded_year'] ?? 0),
-            'funding' => trim((string)($o['latest_funding_stage'] ?? '') . ' ' . (string)($o['total_funding_printed'] ?? '')), 'tech' => array_slice(array_map('strval', (array)($o['technology_names'] ?? [])), 0, 12)], 'jobs' => $jobs, 'news' => $news, 'miss' => $miss];
-        save_setting($k, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        log_activity('crm.signals', $l['id'] . ' ' . $dom);
-        if ($jobs || $news) crm_act_add((int)$l['id'], 'note', '📡 ' . t('إشارات شراء من Apollo: %s وظيفة مفتوحة، %s خبرًا حديثًا', count($jobs), count($news)));
-        return ['ok' => true, 'domain' => $dom, 'data' => $data];
-    } catch (CrmException $ex) { return ['ok' => false, 'error' => $ex->getMessage()]; }
+    if (is_array($c) && ($c['at'] ?? 0) > time() - 7 * 86400 && empty($_POST['fetch'])) return ['ok' => true, 'domain' => $dom ?: $name, 'data' => $c];
+    if (!$fetch) return ['ok' => true, 'domain' => $dom ?: $name, 'data' => null];
+    $org = ['name' => $name, 'industry' => '', 'emp' => 0, 'founded' => 0, 'funding' => '', 'tech' => []]; $jobs = []; $news = []; $miss = [];
+    // 1) Apollo (لو مربوط): بيانات الشركة + الوظائف + الأخبار، وكل جزء يفشل لوحده
+    if ($dom !== '' && crm_has_key()) {
+        try {
+            $o = (array)(crm_api('/organizations/enrich', ['domain' => $dom], null, 'GET')['organization'] ?? []);
+            if (!empty($o['id'])) {
+                $org = ['name' => (string)($o['name'] ?? $name), 'industry' => (string)($o['industry'] ?? ''), 'emp' => (int)($o['estimated_num_employees'] ?? 0), 'founded' => (int)($o['founded_year'] ?? 0),
+                    'funding' => trim((string)($o['latest_funding_stage'] ?? '') . ' ' . (string)($o['total_funding_printed'] ?? '')), 'tech' => array_slice(array_map('strval', (array)($o['technology_names'] ?? [])), 0, 12)];
+                try { foreach (array_slice((array)(crm_api('/organizations/' . rawurlencode((string)$o['id']) . '/job_postings', ['per_page' => 10], null, 'GET')['organization_job_postings'] ?? []), 0, 10) as $j)
+                    $jobs[] = ['title' => mb_substr((string)($j['title'] ?? ''), 0, 140), 'url' => preg_match('~^https?://~', (string)($j['url'] ?? '')) ? (string)$j['url'] : '', 'city' => trim((string)($j['city'] ?? '') . ' ' . (string)($j['country'] ?? '')), 'at' => substr((string)($j['posted_at'] ?? $j['last_seen_at'] ?? ''), 0, 10)];
+                } catch (CrmException $e1) { $miss[] = 'jobs'; }
+                try { foreach (array_slice((array)(crm_api('/news_articles/search?' . http_build_query(['organization_ids' => [(string)$o['id']], 'published_at' => ['min' => date('Y-m-d', time() - 180 * 86400)], 'per_page' => 10]), [])['news_articles'] ?? []), 0, 10) as $n)
+                    $news[] = ['title' => mb_substr((string)($n['title'] ?? ''), 0, 200), 'url' => preg_match('~^https?://~', (string)($n['url'] ?? '')) ? (string)$n['url'] : '', 'at' => substr((string)($n['published_at'] ?? ''), 0, 10), 'cats' => array_slice(array_map('strval', (array)($n['event_categories'] ?? [])), 0, 3), 'snip' => mb_substr((string)($n['snippet'] ?? ''), 0, 240)];
+                } catch (CrmException $e2) { $miss[] = 'news'; }
+            } else $miss[] = 'apollo';
+        } catch (CrmException $ex) { $miss[] = 'apollo'; }
+    }
+    // 2) جوجل نيوز مجانًا: أخبار الشركة + أخبار التوظيف/التوسع
+    $nm = trim(preg_replace('~\s+~u', ' ', preg_replace('~\(.*?\)|\b(ltd|llc|inc|plc|co|corp|company|limited|group)\b\.?|شركة|المحدودة|ذ\.?م\.?م~iu', ' ', $org['name'])), ' ,.-');
+    $q = $nm !== '' ? '"' . $nm . '"' : $dom;
+    $seen = array_flip(array_map(fn($n) => mb_strtolower($n['title']), $news));
+    foreach (array_merge(crm_gnews($q, 'ar'), crm_gnews($q, 'en')) as $n) { $kk = mb_strtolower($n['title']); if (isset($seen[$kk])) continue; $seen[$kk] = 1; $news[] = $n; }
+    foreach (array_merge(crm_gnews($q . ' (توظيف OR وظائف OR توسعة OR عقد)', 'ar'), crm_gnews($q . ' (hiring OR expansion OR contract OR awarded)', 'en')) as $n) { $kk = mb_strtolower($n['title']); if (isset($seen[$kk])) continue; $seen[$kk] = 1; $jobs[] = ['title' => $n['title'], 'url' => $n['url'], 'city' => $n['cats'][0] ?? '', 'at' => $n['at']]; }
+    usort($news, fn($a, $b) => strcmp($b['at'], $a['at'])); $news = array_slice($news, 0, 12); $jobs = array_slice($jobs, 0, 12);
+    $data = ['at' => time(), 'org' => $org, 'jobs' => $jobs, 'news' => $news, 'miss' => $miss];
+    save_setting($k, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    log_activity('crm.signals', $l['id'] . ' ' . ($dom ?: $name));
+    if ($jobs || $news) crm_act_add((int)$l['id'], 'note', '📡 ' . t('إشارات شراء: %s إشارة توسع، %s خبرًا حديثًا', count($jobs), count($news)));
+    return ['ok' => true, 'domain' => $dom ?: $name, 'data' => $data];
 }
 

@@ -132,4 +132,9 @@ return [
     'ماذا حدث؟' => 'What happened?',
     'حدد موعد المتابعة القادمة' => 'Set the next follow-up date',
     'غير متاح في باقة Apollo الحالية.' => 'Not available on your current Apollo plan.',
+    'هل الشركة تتوسع الآن؟ نجلب من Apollo وجوجل أخبارها في آخر 6 أشهر: توظيف، وتمويل، وعقود، وتوسعات. أفضل وقت للتواصل هو وقت التغيير.' => 'Is the company growing right now? We pull its last 6 months of news from Apollo and Google: hiring, funding, contracts and expansion. The best time to reach out is when things change.',
+    'أخبار جوجل مجانية، وApollo (إن كان مربوطًا) يستهلك نحو 3 أرصدة. تُحفظ النتيجة 7 أيام. نكمل؟' => 'Google news is free; Apollo (if connected) uses about 3 credits. Results are kept for 7 days. Continue?',
+    'إشارات توسع وتوظيف' => 'Expansion & hiring signals',
+    '%s إشارة توسع' => '%s expansion signals',
+    'إشارات شراء: %s إشارة توسع، %s خبرًا حديثًا' => 'Buying signals: %s expansion signals, %s recent news',
 ];
