@@ -287,7 +287,12 @@ html{scroll-behavior:smooth}
 .ai-dot{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:rgba(163,230,53,.15);color:#bef264;margin-top:2px}
 .ai-win{border-radius:24px;border:1px solid rgba(255,255,255,.12);background:rgba(15,23,42,.75);backdrop-filter:blur(14px);box-shadow:0 40px 90px -30px rgba(124,58,237,.6)}
 .ai-grid{display:grid;gap:3rem;align-items:center;padding-block:6rem}@media(min-width:1024px){.ai-grid{grid-template-columns:1fr 1fr}}
-.ai-sec ul{margin-top:1.6rem}.ai-sec .btn-shine{margin-top:2.2rem;padding:.9rem 1.8rem}.ai-sec p.text-lg{margin-top:1.2rem}
+.ai-sec ul{margin-top:1.4rem;display:grid;gap:.7rem}
+.ai-sec h2,.dark .ai-sec h2,.ai-sec .ai-li,.dark .ai-sec .ai-li{color:#fff!important}
+.ai-li{display:flex;align-items:flex-start;gap:.7rem;font-size:1rem;line-height:1.6}
+.ai-sec p.text-lg{color:rgba(226,232,240,.8)!important;line-height:1.7!important;font-size:1.05rem!important}
+.ai-ic{width:15px;height:15px;flex-shrink:0}.ai-chip{display:inline-flex;align-items:center;gap:.4rem}
+.ai-grid{padding-block:4.5rem!important}.ai-sec .btn-shine{margin-top:2.2rem;padding:.9rem 1.8rem}.ai-sec p.text-lg{margin-top:1.2rem}
 .ai-bar{background:transparent!important;display:flex;align-items:center;gap:6px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.08);color:rgba(226,232,240,.6);font-size:12px}.ai-bar i{display:block;width:10px;height:10px;border-radius:9999px;background:rgba(255,255,255,.15)}.ai-bar span{margin-inline-start:8px}
 .ai-me{margin-inline-start:auto;max-width:85%;width:fit-content;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;border-radius:16px;padding:10px 14px}
 .ai-bot{max-width:92%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#e2e8f0;border-radius:16px;padding:12px 14px;line-height:1.7}
@@ -401,12 +406,12 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
   <div class="ai-glow"></div>
   <div class="relative max-w-6xl mx-auto px-4 ai-grid">
     <div data-reveal="right">
-      <div class="flex items-center gap-2"><span class="ai-chip">Claude</span><span class="ai-chip">ChatGPT</span><span class="ai-chip ai-on"><i></i><?= e(t('متصل')) ?></span></div>
-      <h2 class="font-extrabold leading-[1.15] text-white" style="margin-top:1.4rem;font-size:clamp(2rem,4.2vw,3.2rem)"><?= e(t('أقوى عقلين في العالم')) ?><br><span class="ai-grad"><?= e(t('يعملان الآن لشركتك')) ?></span></h2>
+      <div class="flex items-center gap-2"><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#D97757" stroke-width="2.2" stroke-linecap="round"><path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M5.3 5.3l4.2 4.2M14.5 14.5l4.2 4.2M18.7 5.3l-4.2 4.2M9.5 14.5l-4.2 4.2"/></g></svg>Claude</span><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#10A37F" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l7.6 4.4v8.8L12 20.8l-7.6-4.4V7.6z"/><path d="M12 3.2v8.8l7.6 4.4M12 12l-7.6 4.4M4.4 7.6L12 12"/></g></svg>ChatGPT</span><span class="ai-chip ai-on"><i></i><?= e(t('متصل')) ?></span></div>
+      <h2 class="font-extrabold leading-[1.15] text-white" style="margin-top:1.2rem;font-size:clamp(1.8rem,3.2vw,2.6rem);line-height:1.25"><?= e(t('أقوى عقلين في العالم')) ?> <span class="ai-grad"><?= e(t('يعملان الآن لشركتك')) ?></span></h2>
       <p class="mt-5 text-lg leading-relaxed" style="color:rgba(226,232,240,.78)"><?= e(t('مساعدك من Claude أو ChatGPT يرى ما تراه: منافساتك، وعملاءك، ومحتواك، ونتائجك. اسأله بلغتك فيجيبك من بيانات شركتك الحقيقية، ثم ينفّذ.')) ?></p>
       <ul class="mt-7 space-y-3">
-        <?php foreach ([t('يحلل كل منافسة مفتوحة ويخبرك أيها تستحق التقديم'), t('يكتب العرض والإيميل والمنشور بأسلوب شركتك'), t('يراجع مسار مبيعاتك ويخبرك من ستخسره إن لم تتصل اليوم'), t('أنت تحدد ما يقرؤه وما ينفّذه، وتوقفه بضغطة')] as $b): ?>
-          <li class="flex items-start gap-3 text-white"><span class="ai-dot"><?= $ic('M20 6L9 17l-5-5', 'w-3.5 h-3.5') ?></span><span><?= e($b) ?></span></li>
+        <?php foreach ([t('يحلل كل منافسة مفتوحة ويخبرك أيها تستحق التقديم'), t('يكتب العرض والإيميل والمنشور بأسلوب شركتك'), t('أنت تحدد ما يقرؤه وما ينفّذه، وتوقفه بضغطة')] as $b): ?>
+          <li class="ai-li"><span class="ai-dot"><?= $ic('M20 6L9 17l-5-5', 'w-3.5 h-3.5') ?></span><span><?= e($b) ?></span></li>
         <?php endforeach; ?>
       </ul>
       <a href="#start" class="btn-shine mag mt-9 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-ink-900" style="background:linear-gradient(90deg,#a3e635,#22d3ee)"><?= e(t('ابدأ بتحليل شركتك مجانًا')) ?></a>
