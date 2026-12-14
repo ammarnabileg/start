@@ -42,4 +42,13 @@ return [
     '(اختياري)' => '(optional)',
     'الإيميلات بتتبعت من SMTP الخاص بالشركة (%s).' => 'Emails are sent through this company\'s SMTP (%s).',
     'استخدم إيميل خاص بالشركة' => 'Use a company email',
+    'طريقة الربط بـ Gmail' => 'How to connect Gmail',
+    'فعّل التحقق بخطوتين من حساب Google: الأمان ← التحقق بخطوتين.' => 'Turn on 2-Step Verification in your Google account: Security → 2-Step Verification.',
+    'أنشئ «كلمة مرور تطبيق» وانسخ الأحرف الـ16.' => 'Create an "App password" and copy the 16 characters.',
+    'خادم SMTP:' => 'SMTP server:',
+    'المنفذ:' => 'Port:',
+    'التشفير:' => 'Encryption:',
+    'اسم المستخدم: بريدك كاملًا، مثل' => 'Username: your full email, e.g.',
+    'كلمة المرور: الأحرف الـ16، وليست كلمة مرور حسابك العادية.' => 'Password: the 16 characters, not your normal account password.',
+    'بريد المُرسل: البريد نفسه، ثم اضغط «اختبار وربط».' => 'Sender email: the same address, then press "Test & connect".',
 ];

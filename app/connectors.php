@@ -88,6 +88,14 @@ function connector_registry(): array
             'docs' => '',
             'help' => t('بيانات الإيميل من الاستضافة (cPanel ← Email Accounts) أو Gmail / Outlook. البرنامج بيجرب الدخول قبل الحفظ.'),
             'color' => '#0F766E',
+            'guide' => ['title' => t('طريقة الربط بـ Gmail'), 'steps' => [
+                e(t('فعّل التحقق بخطوتين من حساب Google: الأمان ← التحقق بخطوتين.')) . ' <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener" class="underline">myaccount.google.com</a>',
+                e(t('أنشئ «كلمة مرور تطبيق» وانسخ الأحرف الـ16.')) . ' <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" class="underline">apppasswords</a>',
+                e(t('خادم SMTP:')) . ' <code dir="ltr">smtp.gmail.com</code> — ' . e(t('المنفذ:')) . ' <code>465</code> — ' . e(t('التشفير:')) . ' SSL (465)',
+                e(t('اسم المستخدم: بريدك كاملًا، مثل')) . ' <code dir="ltr">you@gmail.com</code>',
+                e(t('كلمة المرور: الأحرف الـ16، وليست كلمة مرور حسابك العادية.')),
+                e(t('بريد المُرسل: البريد نفسه، ثم اضغط «اختبار وربط».')),
+            ]],
             'fields' => [
                 ['key' => 'host', 'label' => t('سيرفر SMTP'), 'placeholder' => 'mail.yourdomain.com'],
                 ['key' => 'port', 'label' => t('البورت'), 'placeholder' => '465', 'default' => '465'],

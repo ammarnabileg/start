@@ -431,6 +431,14 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <?php endforeach; ?>
             </div>
             <p class="text-xs text-ink-400"><?= e($def['help']) ?></p>
+            <?php if (!empty($def['guide'])): ?>
+            <details class="cn-guide" style="border:1px solid rgba(148,163,184,.35);border-radius:.75rem;padding:.6rem .8rem;font-size:.8rem;line-height:1.7">
+              <summary style="cursor:pointer;font-weight:600"><?= e($def['guide']['title']) ?></summary>
+              <ol style="list-style:decimal;padding-inline-start:1.2rem;margin-top:.4rem">
+              <?php foreach ($def['guide']['steps'] as $st): ?><li><?= $st ?></li><?php endforeach; ?>
+              </ol>
+            </details>
+            <?php endif; ?>
             <button class="btn-primary w-full"><?= e(t('اختبار وربط')) ?></button>
           </form>
         <?php endif; ?>
