@@ -1768,12 +1768,14 @@ function crm_signals(array $l, bool $fetch): array
     try {
         $o = (array)(crm_api('/organizations/enrich', ['domain' => $dom], null, 'GET')['organization'] ?? []);
         if (empty($o['id'])) return ['ok' => false, 'error' => t('لم نجد هذه الشركة في Apollo (%s).', $dom)];
-        $jobs = []; foreach (array_slice((array)(crm_api('/organizations/' . rawurlencode((string)$o['id']) . '/job_postings', ['per_page' => 10], null, 'GET')['organization_job_postings'] ?? []), 0, 10) as $j)
+        $miss = []; try { $jp = (array)(crm_api('/organizations/' . rawurlencode((string)$o['id']) . '/job_postings', ['per_page' => 10], null, 'GET')['organization_job_postings'] ?? []); } catch (CrmException $e1) { $jp = []; $miss[] = 'jobs'; }
+        $jobs = []; foreach (array_slice($jp, 0, 10) as $j)
             $jobs[] = ['title' => mb_substr((string)($j['title'] ?? ''), 0, 140), 'url' => preg_match('~^https?://~', (string)($j['url'] ?? '')) ? (string)$j['url'] : '', 'city' => trim((string)($j['city'] ?? '') . ' ' . (string)($j['country'] ?? '')), 'at' => substr((string)($j['posted_at'] ?? $j['last_seen_at'] ?? ''), 0, 10)];
-        $news = []; foreach (array_slice((array)(crm_api('/news_articles/search?' . http_build_query(['organization_ids' => [(string)$o['id']], 'published_at' => ['min' => date('Y-m-d', time() - 180 * 86400)], 'per_page' => 10]), [])['news_articles'] ?? []), 0, 10) as $n)
+        try { $na = (array)(crm_api('/news_articles/search?' . http_build_query(['organization_ids' => [(string)$o['id']], 'published_at' => ['min' => date('Y-m-d', time() - 180 * 86400)], 'per_page' => 10]), [])['news_articles'] ?? []); } catch (CrmException $e2) { $na = []; $miss[] = 'news'; }
+        $news = []; foreach (array_slice($na, 0, 10) as $n)
             $news[] = ['title' => mb_substr((string)($n['title'] ?? ''), 0, 200), 'url' => preg_match('~^https?://~', (string)($n['url'] ?? '')) ? (string)$n['url'] : '', 'at' => substr((string)($n['published_at'] ?? ''), 0, 10), 'cats' => array_slice(array_map('strval', (array)($n['event_categories'] ?? [])), 0, 3), 'snip' => mb_substr((string)($n['snippet'] ?? ''), 0, 240)];
         $data = ['at' => time(), 'org' => ['name' => (string)($o['name'] ?? ''), 'industry' => (string)($o['industry'] ?? ''), 'emp' => (int)($o['estimated_num_employees'] ?? 0), 'founded' => (int)($o['founded_year'] ?? 0),
-            'funding' => trim((string)($o['latest_funding_stage'] ?? '') . ' ' . (string)($o['total_funding_printed'] ?? '')), 'tech' => array_slice(array_map('strval', (array)($o['technology_names'] ?? [])), 0, 12)], 'jobs' => $jobs, 'news' => $news];
+            'funding' => trim((string)($o['latest_funding_stage'] ?? '') . ' ' . (string)($o['total_funding_printed'] ?? '')), 'tech' => array_slice(array_map('strval', (array)($o['technology_names'] ?? [])), 0, 12)], 'jobs' => $jobs, 'news' => $news, 'miss' => $miss];
         save_setting($k, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         log_activity('crm.signals', $l['id'] . ' ' . $dom);
         if ($jobs || $news) crm_act_add((int)$l['id'], 'note', '📡 ' . t('إشارات شراء من Apollo: %s وظيفة مفتوحة، %s خبرًا حديثًا', count($jobs), count($news)));

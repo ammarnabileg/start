@@ -131,4 +131,5 @@ return [
     'عنوان المهمة' => 'Task title',
     'ماذا حدث؟' => 'What happened?',
     'حدد موعد المتابعة القادمة' => 'Set the next follow-up date',
+    'غير متاح في باقة Apollo الحالية.' => 'Not available on your current Apollo plan.',
 ];
