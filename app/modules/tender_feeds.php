@@ -91,7 +91,7 @@ function tndf_parse(array $f, string $body, string $base): array
             if (!is_array($n) || empty($n['id'])) continue;
             $title = tndf_txt((string)($n['bid_description'] ?? '')) ?: tndf_txt((string)($n['project_name'] ?? ''));
             if ($title === '') continue;
-            $nt = tndf_txt((string)($n['notice_type'] ?? '')); if ($nt !== '' && stripos($title, $nt) === false) $title = $nt . ': ' . $title;
+            $nt = tndf_txt((string)($n['notice_type'] ?? '')); if (stripos($nt, 'award') !== false) continue; // ترسيات مش منافسات if ($nt !== '' && stripos($title, $nt) === false) $title = $nt . ': ' . $title;
             $dl = !empty($n['submission_deadline_date']) && ($t = strtotime((string)$n['submission_deadline_date'])) ? date('Y-m-d H:i:s', $t) : null;
             $pub = !empty($n['noticedate']) && ($t = strtotime((string)$n['noticedate'])) ? date('Y-m-d H:i:s', $t) : null;
             if ($dl === null && $pub !== null && $pub < date('Y-m-d', time() - 60 * 86400)) continue; // إشعار قديم مالوش موعد
@@ -116,6 +116,23 @@ function tndf_parse(array $f, string $body, string $base): array
         }
         return $items;
     }
+    // بيانات منظّمة (JSON-LD ItemList) لو الصفحة فيها: أدق من قراءة الروابط
+    if (preg_match_all('#<script[^>]+application/ld\+json[^>]*>(.*?)</script>#is', $body, $lds)) {
+        foreach ($lds[1] as $ld) {
+            $j = json_decode(trim($ld), true); if (!is_array($j)) continue;
+            $walk = isset($j['@graph']) ? $j['@graph'] : [$j];
+            foreach ($walk as $g) foreach ((array)($g['itemListElement'] ?? []) as $el) {
+                $it = is_array($el['item'] ?? null) ? $el['item'] : $el;
+                $title = tndf_txt((string)($it['name'] ?? '')); $url = (string)($it['url'] ?? $it['@id'] ?? '');
+                if ($title === '' || $url === '') continue;
+                $dl = !empty($it['validThrough']) && ($t = strtotime((string)$it['validThrough'])) ? date('Y-m-d 23:59:00', $t) : null;
+                $pub = !empty($it['datePublished']) && ($t = strtotime((string)$it['datePublished'])) ? date('Y-m-d H:i:s', $t) : null;
+                $items[] = ['title' => $title, 'url' => tndf_abs($url, $base), 'deadline' => $dl, 'pub' => $pub, 'agency' => tndf_txt((string)($it['provider']['name'] ?? ''))];
+            }
+        }
+        if (count($items) >= 3) return $items;
+        $items = [];
+    }
     // HTML عام: روابط نصها شكل منافسة، والتواريخ في نفس الصف/الكارت
     $min = (int)($f['min'] ?? 20);
     if (!preg_match_all('/<a\b[^>]*?href\s*=\s*["\']([^"\']+)["\'][^>]*>(.*?)<\/a>/isu', $body, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) return [];
@@ -128,8 +145,10 @@ function tndf_parse(array $f, string $body, string $base): array
         $url = tndf_abs($a[1][0], $base); if ($url === '') continue;
         $k = md5($url . '|' . $title); if (isset($seen[$k])) continue; $seen[$k] = 1;
         // السياق: من بداية الصف/الكارت اللي فيه الرابط لحد نهايته (تقريبًا 600 حرف قبل وبعد)
-        $pos = $a[0][1]; $ctx = substr($body, max(0, $pos - 600), 600 + strlen($a[0][0]) + 900);
-        if (preg_match('/<\/(tr|li|article)>/i', $ctx, $e, PREG_OFFSET_CAPTURE, min(strlen($ctx), 600 + strlen($a[0][0])))) $ctx = substr($ctx, 0, $e[0][1]);
+        $pos = $a[0][1];
+        $win = (int)($f['win'] ?? 900); $ctx = substr($body, max(0, $pos - (int)($f['back'] ?? 600)), (int)($f['back'] ?? 600) + strlen($a[0][0]) + $win);
+        if (!empty($f['match']) && preg_match('#href\s*=\s*["\'][^"\']*' . str_replace('#', '\#', (string)$f['match']) . '#i', $ctx, $nx, PREG_OFFSET_CAPTURE, (int)($f['back'] ?? 600) + strlen($a[0][0]))) $ctx = substr($ctx, 0, $nx[0][1]); // لحد المنافسة اللي بعدها
+        if (empty($f['nocut']) && preg_match('/<\/(tr|li|article)>/i', $ctx, $e, PREG_OFFSET_CAPTURE, min(strlen($ctx), 600 + strlen($a[0][0])))) $ctx = substr($ctx, 0, $e[0][1]);
         [$dl, $pub] = tndf_pick(tndf_dates(tndf_txt($ctx)));
         $items[] = ['title' => $title, 'url' => $url, 'deadline' => $dl, 'pub' => $pub];
         if (count($items) >= 300) break;

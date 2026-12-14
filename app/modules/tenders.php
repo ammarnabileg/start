@@ -122,13 +122,13 @@ function tnd_src_country(string $src): string
 /** علم الدولة (إيموجي) حسب الكود. */
 function tnd_country_flag(string $c): string
 {
-    $m = ['SA' => '🇸🇦', 'BH' => '🇧🇭', 'AE' => '🇦🇪', 'QA' => '🇶🇦', 'KW' => '🇰🇼', 'OM' => '🇴🇲'];
+    $m = ['SA' => '🇸🇦', 'BH' => '🇧🇭', 'AE' => '🇦🇪', 'QA' => '🇶🇦', 'KW' => '🇰🇼', 'OM' => '🇴🇲', 'EG' => '🇪🇬', 'JO' => '🇯🇴', 'IQ' => '🇮🇶', 'LB' => '🇱🇧', 'SY' => '🇸🇾', 'PS' => '🇵🇸', 'YE' => '🇾🇪', 'LY' => '🇱🇾', 'TN' => '🇹🇳', 'DZ' => '🇩🇿', 'MA' => '🇲🇦', 'MR' => '🇲🇷', 'SD' => '🇸🇩', 'SO' => '🇸🇴', 'DJ' => '🇩🇯', 'KM' => '🇰🇲'];
     return $m[strtoupper($c)] ?? '';
 }
 /** أسماء الدول للعرض (عربي) مع العلم. */
 function tnd_country_name(string $c, bool $flag = true): string
 {
-    $m = ['SA' => t('السعودية'), 'BH' => t('البحرين'), 'AE' => t('الإمارات'), 'QA' => t('قطر'), 'KW' => t('الكويت'), 'OM' => t('عُمان')];
+    $m = ['SA' => t('السعودية'), 'BH' => t('البحرين'), 'AE' => t('الإمارات'), 'QA' => t('قطر'), 'KW' => t('الكويت'), 'OM' => t('عُمان'), 'EG' => t('مصر'), 'JO' => t('الأردن'), 'IQ' => t('العراق'), 'LB' => t('لبنان'), 'SY' => t('سوريا'), 'PS' => t('فلسطين'), 'YE' => t('اليمن'), 'LY' => t('ليبيا'), 'TN' => t('تونس'), 'DZ' => t('الجزائر'), 'MA' => t('المغرب'), 'MR' => t('موريتانيا'), 'SD' => t('السودان'), 'SO' => t('الصومال'), 'DJ' => t('جيبوتي'), 'KM' => t('جزر القمر')];
     $name = $m[$c] ?? $c;
     $fl = $flag ? tnd_country_flag($c) : '';
     return $fl !== '' ? $fl . ' ' . $name : $name;
@@ -1412,6 +1412,22 @@ function tnd_flag_svg(string $c, string $cls = 'tnd-flag'): string
         'QA' => '<rect width="30" height="20" fill="#fff"/>' . $saw(9, 11, 8, '#8a1538'),
         'KW' => '<rect width="30" height="20" fill="#fff"/><rect width="30" height="6.67" fill="#007a3d"/><rect y="13.33" width="30" height="6.67" fill="#ce1126"/><path d="M0 0L7.5 6.67V13.33L0 20Z" fill="#000"/>',
         'OM' => '<rect width="30" height="20" fill="#db161b"/><rect x="9" width="21" height="6.67" fill="#fff"/><rect x="9" y="13.33" width="21" height="6.67" fill="#008000"/>',
+        'EG' => '<rect width="30" height="6.67" fill="#ce1126"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#000"/><circle cx="15" cy="10" r="1.8" fill="#c09300"/>',
+        'IQ' => '<rect width="30" height="6.67" fill="#ce1126"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#000"/><text x="15" y="12.3" font-size="4" text-anchor="middle" fill="#007a3d">الله أكبر</text>',
+        'SY' => '<rect width="30" height="6.67" fill="#ce1126"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#000"/><circle cx="11" cy="10" r="1.3" fill="#007a3d"/><circle cx="19" cy="10" r="1.3" fill="#007a3d"/>',
+        'YE' => '<rect width="30" height="6.67" fill="#ce1126"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#000"/>',
+        'JO' => '<rect width="30" height="6.67" fill="#000"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#007a3d"/><path d="M0 0L13 10L0 20Z" fill="#ce1126"/>',
+        'PS' => '<rect width="30" height="6.67" fill="#000"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#007a3d"/><path d="M0 0L11 10L0 20Z" fill="#ce1126"/>',
+        'SD' => '<rect width="30" height="6.67" fill="#d21034"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#000"/><path d="M0 0L11 10L0 20Z" fill="#007229"/>',
+        'LY' => '<rect width="30" height="5" fill="#e70013"/><rect y="5" width="30" height="10" fill="#000"/><rect y="15" width="30" height="5" fill="#239e46"/><circle cx="15" cy="10" r="2" fill="#fff"/>',
+        'LB' => '<rect width="30" height="5" fill="#ed1c24"/><rect y="5" width="30" height="10" fill="#fff"/><rect y="15" width="30" height="5" fill="#ed1c24"/><path d="M15 6L18 13H12Z" fill="#00a651"/>',
+        'TN' => '<rect width="30" height="20" fill="#e70013"/><circle cx="15" cy="10" r="4.5" fill="#fff"/><circle cx="15.6" cy="10" r="3" fill="#e70013"/>',
+        'DZ' => '<rect width="15" height="20" fill="#006233"/><rect x="15" width="15" height="20" fill="#fff"/><circle cx="15" cy="10" r="4" fill="#d21034"/><circle cx="16" cy="10" r="3.2" fill="#fff"/>',
+        'MA' => '<rect width="30" height="20" fill="#c1272d"/><path d="M15 5.5L16.3 9.5H20.3L17 12L18.3 16L15 13.5L11.7 16L13 12L9.7 9.5H13.7Z" fill="none" stroke="#006233" stroke-width=".8"/>',
+        'MR' => '<rect width="30" height="20" fill="#00a95c"/><rect width="30" height="3" fill="#d01c1f"/><rect y="17" width="30" height="3" fill="#d01c1f"/><circle cx="15" cy="9" r="4" fill="#ffd700"/><circle cx="15" cy="7.2" r="3.6" fill="#00a95c"/>',
+        'SO' => '<rect width="30" height="20" fill="#4189dd"/><path d="M15 5L16.2 8.7H20.1L17 11L18.1 14.7L15 12.4L11.9 14.7L13 11L9.9 8.7H13.8Z" fill="#fff"/>',
+        'DJ' => '<rect width="30" height="10" fill="#6ab2e7"/><rect y="10" width="30" height="10" fill="#12ad2b"/><path d="M0 0L14 10L0 20Z" fill="#fff"/><circle cx="5" cy="10" r="1.4" fill="#d7141a"/>',
+        'KM' => '<rect width="30" height="5" fill="#ffc61e"/><rect y="5" width="30" height="5" fill="#fff"/><rect y="10" width="30" height="5" fill="#ce1126"/><rect y="15" width="30" height="5" fill="#3a75c4"/><path d="M0 0L13 10L0 20Z" fill="#3d8e33"/>',
         default => '',
     };
     if ($b === '') return '<span class="' . e($cls) . ' grid place-items-center text-[10px] font-bold">' . e($c) . '</span>';
