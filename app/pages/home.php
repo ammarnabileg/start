@@ -331,6 +331,37 @@ html{scroll-behavior:smooth}
   <div class="hero-fade"></div>
 </section>
 
+<!-- ============ خريطة الوطن العربي الحيّة ============ -->
+<?php $amN = 0; try { $amN = (int)db()->query('SELECT COUNT(*) FROM tenders WHERE deadline >= NOW()')->fetchColumn(); } catch (Throwable $e) {} ?>
+<section class="amap-sec" id="arab-map">
+  <div class="amap-box"><canvas id="amap" aria-hidden="true"></canvas></div>
+  <div class="amap-txt max-w-6xl mx-auto px-4">
+    <div class="amap-copy" data-reveal="right">
+      <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 text-white/90 text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(t('22 دولة عربية')) ?></span>
+      <h2 class="mt-5 text-white font-extrabold leading-[1.15]" style="font-size:clamp(1.9rem,4.4vw,3.2rem)"><?= e(t('كل منافسات الوطن العربي')) ?><br><span style="color:#a3e635"><?= e(t('في شاشة واحدة')) ?></span></h2>
+      <p class="mt-5 text-base sm:text-lg leading-relaxed" style="color:rgba(226,232,240,.75)"><?= e(t('بنسحب المنافسات من أكتر من 70 مصدر حكومي ودولي في كل الدول العربية، ونطابقها مع نشاط شركتك، ونبلغك قبل ما الموعد يفوت.')) ?></p>
+      <div class="mt-7 flex flex-wrap gap-6">
+        <?php if ($amN > 0): ?><div><div class="text-3xl font-extrabold text-white tabular-nums"><?= number_format($amN) ?></div><div class="text-xs mt-1" style="color:rgba(226,232,240,.6)"><?= e(t('منافسة مفتوحة الآن')) ?></div></div><?php endif; ?>
+        <div><div class="text-3xl font-extrabold text-white">22</div><div class="text-xs mt-1" style="color:rgba(226,232,240,.6)"><?= e(t('دولة')) ?></div></div>
+        <div><div class="text-3xl font-extrabold text-white">70+</div><div class="text-xs mt-1" style="color:rgba(226,232,240,.6)"><?= e(t('مصدر')) ?></div></div>
+      </div>
+      <a href="<?= e(url($canReg ? 'register' : 'login')) ?>" class="btn-shine mag mt-8 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-white" style="background:linear-gradient(90deg,#65a30d,#84cc16)"><?= e(t('شوف المنافسات اللي تناسبك')) ?></a>
+    </div>
+  </div>
+</section>
+<style>
+.amap-sec{position:relative;overflow:hidden;background:radial-gradient(ellipse 90% 70% at 30% 0%,#0E3A63 0%,#071B33 48%,#04101F 100%);min-height:640px}
+.amap-box{position:absolute;inset:0}
+.amap-box canvas{position:absolute;inset:0;width:100%;height:100%}
+.amap-txt{position:relative;pointer-events:none;min-height:640px;display:flex;align-items:center}
+.amap-copy{max-width:430px;pointer-events:auto;padding-block:64px}
+.amap-copy h2,.amap-copy p{text-shadow:0 2px 14px rgba(4,16,31,.9)}
+@media(min-width:900px){.amap-box{inset-block:0;inset-inline-end:0;inset-inline-start:38%}}
+@media(max-width:899px){.amap-sec{display:flex;flex-direction:column}.amap-txt{order:1;min-height:0}.amap-copy{padding-block:48px 8px}.amap-box{position:relative;order:2;height:400px}}
+</style>
+<script src="assets/arab-map-data.js?v=<?= e(APP_VERSION) ?>" defer></script>
+<script src="assets/arab-map.js?v=<?= e(APP_VERSION) ?>" defer></script>
+
 <!-- شعارات متحركة -->
 <section style="background:var(--navy2)">
   <div class="max-w-6xl mx-auto px-4 py-7 flex items-center gap-4">
