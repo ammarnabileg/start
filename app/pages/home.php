@@ -294,6 +294,7 @@ html{scroll-behavior:smooth}
 .ai-tool{display:inline-flex;align-items:center;gap:6px;margin-inline-end:6px;margin-bottom:4px;font-size:11px;color:#bef264;background:rgba(163,230,53,.1);border-radius:8px;padding:3px 8px}
 .ai-act{font-size:12px;font-weight:700;color:#0f172a;background:#a3e635;border-radius:10px;padding:5px 10px}
 @media (prefers-reduced-motion:reduce){.ai-glow{animation:none}}
+.lp-btn{padding:.95rem 2rem!important;justify-content:center;line-height:1.2;white-space:nowrap}
 /* 19) زر العودة للأعلى */
 .totop{position:fixed;inset-block-end:22px;inset-inline-end:22px;z-index:40;opacity:0;transform:translateY(16px) scale(.9);pointer-events:none;transition:opacity .3s,transform .3s}
 .totop.on{opacity:1;transform:none;pointer-events:auto}
@@ -391,7 +392,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
       </div>
     <?php endforeach; ?>
   </div>
-  <div class="mt-8 text-center"><a href="#start" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('جرّبه على موقعك الآن')) ?></a></div>
+  <div class="mt-8 text-center"><a href="#start" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('جرّبه على موقعك الآن')) ?></a></div>
 </section>
 
 
@@ -408,7 +409,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
           <li class="flex items-start gap-3 text-white"><span class="ai-dot"><?= $ic('M20 6L9 17l-5-5', 'w-3.5 h-3.5') ?></span><span><?= e($b) ?></span></li>
         <?php endforeach; ?>
       </ul>
-      <a href="#start" class="btn-shine mag mt-9 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-ink-900" style="background:linear-gradient(90deg,#a3e635,#22d3ee)"><?= e(t('ابدأ بتحليل شركتك مجانًا')) ?></a>
+      <a href="#start" class="btn-shine mag mt-9 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-ink-900" style="background:linear-gradient(90deg,#a3e635,#22d3ee)"><?= e(t('ابدأ بتحليل شركتك مجانًا')) ?></a>
     </div>
     <div data-reveal="left" class="min-w-0">
       <div class="ai-win">
