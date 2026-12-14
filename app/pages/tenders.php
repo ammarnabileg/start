@@ -145,7 +145,7 @@ foreach ($rows as $t) {
     $sk = trim((string)($t['src'] ?? '')); if ($sk !== '') $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1;
     $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
     $facets['co'][$co] = ($facets['co'][$co] ?? 0) + 1;
-    foreach (['rg' => trim((string)($t['region'] ?? '')), 'act' => trim((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
+    foreach (['rg' => trim((string)($t['region'] ?? '')), 'act' => tnd_act_group((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
         if ($v !== '') $facets[$k][$v] = ($facets[$k][$v] ?? 0) + 1;
     }
 }
@@ -533,7 +533,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
               <article class="t-card<?= $ev ? ' t-ev' : '' ?>" data-mk-row data-id="<?= (int)$t['id'] ?>" data-match="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act ? 1 : 0 ?>" data-soon="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act && $left !== null && $left < 3 * 86400 ? 1 : 0 ?>"
                 data-ev="<?= $ev && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-act="<?= $act && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-mark="<?= e((string)$t['mark']) ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['agency'] . ' ' . $t['branch'] . ' ' . $t['activity'] . ' ' . $t['ref'])) ?>"
                 data-s-name="<?= e(mb_strtolower($t['name'])) ?>" data-s-act="<?= e(mb_strtolower((string)$t['activity'])) ?>" data-s-dl="<?= $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left) ?>" data-s-bk="<?= (float)$t['booklet'] ?>" data-s-type="<?= e((string)$t['type']) ?>"
-                data-f-src="<?= e(trim((string)($t['src'] ?? ''))) ?>" data-f-co="<?= e($co) ?>" data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(trim((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
+                data-f-src="<?= e(trim((string)($t['src'] ?? ''))) ?>" data-f-co="<?= e($co) ?>" data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(tnd_act_group((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
                 data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
                 <label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>"></label>
                 <div class="t-card-top">

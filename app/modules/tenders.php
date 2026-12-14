@@ -178,11 +178,20 @@ function tnd_activities(int $limit = 200): array
         return array_column($st->fetchAll(), 'n', 'a'); } catch (Throwable $e) { return []; }
 }
 
+/** النشاط الرئيسي: اعتماد بيكتب "رئيسي - فرعي" أو "رئيسي (..)-فرعي"، فبنجمّع على الرئيسي عشان مايتكررش */
+function tnd_act_group(string $a): string
+{
+    $a = trim(preg_replace('/\s+/u', ' ', $a));
+    if (preg_match('/^[^()]*\([^)]*\)/u', $a, $m)) return trim($m[0]);
+    $p = preg_split('/\s+-\s*|\s*-\s+/u', $a); return trim((string)$p[0]) ?: $a;
+}
+
 /** كل النشاطات اللي ظهرت في أي منافسة (نشطة أو قديمة): [نشاط => ['act' => النشطة, 'all' => الكل]]، الأكتر نشاطًا الأول */
 function tnd_activity_catalog(int $limit = 600): array
 {
-    try { $st = db()->query("SELECT TRIM(activity) a, SUM(deadline >= NOW()) act, COUNT(*) n FROM tenders WHERE activity IS NOT NULL AND TRIM(activity) <> '' GROUP BY TRIM(activity) ORDER BY act DESC, n DESC LIMIT " . max(1, $limit));
-        $o = []; foreach ($st->fetchAll() as $r) $o[$r['a']] = ['act' => (int)$r['act'], 'all' => (int)$r['n']]; return $o; } catch (Throwable $e) { return []; }
+    try { $st = db()->query("SELECT TRIM(activity) a, SUM(deadline >= NOW()) act, COUNT(*) n FROM tenders WHERE activity IS NOT NULL AND TRIM(activity) <> '' GROUP BY TRIM(activity) ORDER BY act DESC, n DESC LIMIT " . max(1, $limit * 3));
+        $o = []; foreach ($st->fetchAll() as $r) { $g = tnd_act_group((string)$r['a']); $o[$g]['act'] = ($o[$g]['act'] ?? 0) + (int)$r['act']; $o[$g]['all'] = ($o[$g]['all'] ?? 0) + (int)$r['n']; }
+        uasort($o, function ($x, $y) { return [$y['act'], $y['all']] <=> [$x['act'], $x['all']]; }); return $o; } catch (Throwable $e) { return []; }
 }
 
 /**
