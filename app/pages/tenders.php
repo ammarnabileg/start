@@ -32,6 +32,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$r || (!$r['activities'] && !$r['keywords'])) $J(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي من التكاملات، وكمّل معرفة الشركة.')]);
         $J(['ok' => true, 'n' => count($r['activities']) + count($r['keywords']), 'why' => $r['why']]);
     }
+    if ($a === 'kw_bulk') { // تحديد الكل / إلغاء تحديد الكل لقايمة نشاطات
+        if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
+        $c = tnd_cfg(); $on = ($_POST['on'] ?? '') === '1'; $ws = array_slice(array_values(array_filter(array_map(function ($x) { return mb_substr(trim((string)$x), 0, 255); }, (array)json_decode((string)($_POST['ws'] ?? '[]'), true)), 'strlen')), 0, 600);
+        $autoK = array_flip(array_map('tnd_norm', $c['auto']));
+        foreach ($ws as $w) { $k = tnd_norm($w); if ($k === '') continue; $nk = function ($l) use ($k) { return array_values(array_filter($l, function ($x) use ($k) { return tnd_norm($x) !== $k; })); };
+            if ($on) { $c['off'] = $nk($c['off']); if (!isset($autoK[$k]) && !in_array($k, array_map('tnd_norm', $c['add']), true)) { if (count($c['add']) >= 300) break; $c['add'][] = $w; } }
+            else { $c['add'] = $nk($c['add']); if (isset($autoK[$k]) && !in_array($k, array_map('tnd_norm', $c['off']), true)) $c['off'][] = $w; } }
+        tnd_cfg_save($c); log_activity('tenders.kw_bulk', ($on ? '+' : '-') . count($ws));
+        $J(['ok' => true]);
+    }
     if (in_array($a, ['kw_add', 'kw_off', 'kw_on', 'kw_del', 'cfg'], true)) {
         if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
         $c = tnd_cfg(); $w = mb_substr(trim((string)($_POST['w'] ?? '')), 0, 255); $k = tnd_norm($w);
@@ -40,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ws = array_values(array_filter(array_map(function ($x) { return mb_substr(trim($x), 0, 40); }, preg_split('/[,،;\n]+/u', (string)($_POST['w'] ?? ''))), function ($x) { return mb_strlen(tnd_norm($x)) >= 2; }));
             if (!$ws) $J(['ok' => false, 'error' => t('الكلمة قصيرة جدًا.')]);
             foreach ($ws as $w1) { $k1 = tnd_norm($w1);
-                if (count($c['add']) >= 60) $J(['ok' => false, 'error' => t('وصلت للحد الأقصى (60 كلمة).')]);
+                if (count($c['add']) >= 300) $J(['ok' => false, 'error' => t('وصلت للحد الأقصى (300 كلمة).')]);
                 $c['off'] = array_values(array_filter($c['off'], function ($x) use ($k1) { return tnd_norm($x) !== $k1; }));
                 if (!in_array($k1, array_map('tnd_norm', array_merge($c['words'], $c['add'])), true)) $c['add'][] = $w1; }
             $w = implode('، ', $ws);
@@ -272,7 +282,10 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       $offK = array_flip(array_map('tnd_norm', $cfg['off'])); $actK = array_flip(array_map('tnd_norm', (array)$ai['activities']));
       $cnt = tnd_word_counts(array_values(array_unique(array_merge($cfg['auto'], $cfg['add']))));
       $grp = ['act' => [], 'kw' => [], 'mine' => []];
-      foreach ($cfg['auto'] as $w) $grp[isset($actK[tnd_norm($w)]) ? 'act' : 'kw'][] = $w; $grp['mine'] = $cfg['add'];
+      $cat = tnd_activity_catalog(); $catK = array_flip(array_map('tnd_norm', array_keys($cat))); $onK = array_flip(array_map('tnd_norm', $cfg['words']));
+      foreach ($cfg['auto'] as $w) if (!isset($catK[tnd_norm($w)])) $grp[isset($actK[tnd_norm($w)]) ? 'act' : 'kw'][] = $w;
+      foreach ($cfg['add'] as $w) if (!isset($catK[tnd_norm($w)])) $grp['mine'][] = $w; // النشاطات المختارة بتظهر في تبويب النشاطات بس
+      $grp['kw'] = array_merge($grp['kw'], $grp['act']); $grp['act'] = array_keys($cat);
       foreach ($grp as &$g) usort($g, function ($a, $b) use ($cnt, $offK) { return [isset($offK[tnd_norm($a)]), -($cnt[$a] ?? 0)] <=> [isset($offK[tnd_norm($b)]), -($cnt[$b] ?? 0)]; }); unset($g);
       $chip = function ($w, $kind) use ($cnt, $offK) { $off = $kind !== 'mine' && isset($offK[tnd_norm($w)]); $n = (int)($cnt[$w] ?? 0);
         return '<button type="button" data-kw="' . e($w) . '" data-a="' . ($kind === 'mine' ? 'kw_del' : ($off ? 'kw_on' : 'kw_off')) . '" class="kw ' . ($kind === 'mine' ? 'mine' : '') . ($off ? ' off' : '') . (!$off && !$n ? ' zero' : '') . '" title="'
@@ -283,8 +296,19 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         <button type="button" class="kwp-x" popovertarget="tnd-cfg" popovertargetaction="hide"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
       <p class="kwp-note"><?= ui_icon('bulb', 'w-3.5 h-3.5') ?><?= e(t('يتم السحب على الكلمات المفعّلة فقط لتوفير الرصيد. الرقم = عدد المنافسات النشطة المطابقة.')) ?></p>
       <form id="kw-add" class="kwp-add" data-no-ajax><input name="w" maxlength="300" dir="auto" placeholder="<?= e(t('أضف كلمة أو أكتر بفاصلة… مثلًا: صيانة شبكات، كاميرات')) ?>"><button><?= ui_icon('plus', 'w-4 h-4') ?></button></form>
-      <div class="kwp-tabs" role="tablist"><?php $first = true; foreach (['act' => t('نشاطات'), 'kw' => t('كلمات'), 'mine' => t('كلماتك')] as $k => $l): if (!$grp[$k] && $k !== 'mine') continue; ?><button type="button" data-kt="<?= $k ?>" class="<?= $first ? 'on' : '' ?>"><?= e($l) ?><i><?= count($grp[$k]) ?></i></button><?php $first = false; endforeach; ?></div>
-      <?php $first = true; foreach (['act', 'kw', 'mine'] as $k): if (!$grp[$k] && $k !== 'mine') continue;
+      <div class="kwp-tabs" role="tablist"><?php $first = true; foreach (['act' => t('نشاطات'), 'kw' => t('كلمات'), 'mine' => t('كلماتك')] as $k => $l): if (!$grp[$k] && $k !== 'mine' && $k !== 'act') continue; ?><button type="button" data-kt="<?= $k ?>" class="<?= $first ? 'on' : '' ?>"><?= e($l) ?><i><?= count($grp[$k]) ?></i></button><?php $first = false; endforeach; ?></div>
+      <?php $first = true; foreach (['act', 'kw', 'mine'] as $k): if ($k === 'act'): $nOn = 0; foreach ($cat as $a => $_) if (isset($onK[tnd_norm($a)])) $nOn++; ?>
+        <div class="kwp-pane<?= $first ? '' : ' hidden' ?>" data-kp="act">
+          <div class="kwc-bar"><input type="search" data-kwc-q placeholder="<?= e(t('دوّر في %s نشاط…', count($cat))) ?>">
+            <label class="kwc-tg"><input type="checkbox" data-kwc-live checked> <?= e(t('اللي فيها منافسات نشطة بس')) ?></label></div>
+          <div class="kwc-acts"><span><b data-kwc-on><?= $nOn ?></b> <?= e(t('محدد')) ?></span><span class="flex-1"></span>
+            <button type="button" data-kwc-all="1"><?= e(t('تحديد الكل')) ?></button><button type="button" data-kwc-all="0"><?= e(t('إلغاء تحديد الكل')) ?></button></div>
+          <div class="kwc-list" data-kwc-list><?php foreach ($cat as $a => $n): $sel = isset($onK[tnd_norm($a)]); ?>
+            <label class="kwc-it" data-kwc-it data-live="<?= $n['act'] > 0 ? 1 : 0 ?>" data-q="<?= e(mb_strtolower($a)) ?>"><input type="checkbox" value="<?= e($a) ?>"<?= $sel ? ' checked' : '' ?>><span dir="auto"><?= e($a) ?></span><i title="<?= e(t('نشطة / كل المنافسات')) ?>"><?= $n['act'] ?><small>/<?= $n['all'] ?></small></i></label>
+          <?php endforeach; ?><?php if (!$cat): ?><span class="kwp-empty"><?= e(t('لسه مفيش نشاطات.')) ?></span><?php endif; ?></div>
+          <div class="kwc-save hidden" data-kwc-save><span data-kwc-dirty></span><button type="button" data-kwc-apply><?= e(t('حفظ التحديد')) ?></button></div>
+        </div>
+      <?php $first = false; continue; endif; if (!$grp[$k] && $k !== 'mine') continue;
         $live = []; $zero = []; foreach ($grp[$k] as $w) { if ($k !== 'mine' && !(int)($cnt[$w] ?? 0) && !isset($offK[tnd_norm($w)])) $zero[] = $w; else $live[] = $w; } ?>
         <div class="kwp-pane<?= $first ? '' : ' hidden' ?>" data-kp="<?= $k ?>"><div class="kwp-list" data-kw-list><?php foreach ($live as $w) echo $chip($w, $k); ?><?php if (!$grp[$k]): ?><span class="kwp-empty"><?= e(t('لم تُضف كلمات بعد.')) ?></span><?php endif; ?></div>
           <?php if ($zero): ?><details class="kwp-zero"><summary><?= e(t('بلا نتائج حاليًا (%s)', count($zero))) ?></summary><div class="kwp-list" data-kw-list><?php foreach ($zero as $w) echo $chip($w, $k); ?></div></details><?php endif; ?></div>
@@ -317,6 +341,15 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .kwp-kb{display:block;margin-top:.6rem;font-size:.7rem;color:#2563eb}
       .dark .kwp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .kwp-h b{color:#f1f5f9}.dark .kwp-tabs{background:#1e293b}.dark .kwp-tabs button.on{background:#0f172a;color:#93c5fd}
       .dark .kwp-add input,.dark .kwp-cfg textarea,.dark .kwp-cfg input{background:#0b1220;border-color:rgb(255 255 255/.12);color:#e2e8f0}
+    .kwc-bar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.4rem}.kwc-bar input[type=search]{flex:1;min-width:10rem;height:1.9rem;border:1px solid #e2e8f0;border-radius:9px;padding:0 .55rem;font-size:.78rem;outline:none}
+      .kwc-tg{display:flex;align-items:center;gap:.25rem;font-size:.7rem;color:#475569}
+      .kwc-acts{display:flex;align-items:center;gap:.35rem;font-size:.72rem;color:#475569;margin-bottom:.35rem}.kwc-acts button{font-size:.7rem;font-weight:600;padding:.2rem .55rem;border-radius:8px;background:#f1f5f9;color:#1d4ed8}.kwc-acts button:hover{background:#e0e7ff}
+      .kwc-list{max-height:46vh;overflow-y:auto;border:1px solid #eef2f7;border-radius:10px}
+      .kwc-it{display:flex;align-items:center;gap:.45rem;padding:.38rem .55rem;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:.78rem}.kwc-it:hover{background:#f8fafc}.kwc-it span{flex:1}
+      .kwc-it i{font-style:normal;font-size:.68rem;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums}.kwc-it i small{font-weight:500;color:#94a3b8}.kwc-it[data-live="0"] span{color:#94a3b8}
+      .kwc-it input{accent-color:#2563eb;width:.95rem;height:.95rem}
+      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:#eff6ff;font-size:.74rem;color:#1d4ed8}.kwc-save button{background:#2563eb;color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
+      .dark .kwc-list{border-color:rgb(255 255 255/.08)}.dark .kwc-it{border-color:rgb(255 255 255/.05)}.dark .kwc-it:hover{background:#1e293b}.dark .kwc-it i{color:#e2e8f0}.dark .kwc-bar input{background:#0b1220;border-color:rgb(255 255 255/.12);color:#e2e8f0}.dark .kwc-save{background:rgb(37 99 235/.15);color:#93c5fd}
     .kw{display:inline-flex;align-items:center;gap:.2rem;font-size:.7rem;border-radius:9999px;padding:.15rem .5rem;border:1px solid rgb(252 211 77);background:rgb(255 251 235);color:rgb(146 64 14)}.kw.off{border-color:rgb(226 232 240);border-style:dashed;background:#f8fafc;color:rgb(148 163 184)}.kw.off::before{content:'+';font-weight:700;margin-inline-end:.15rem}.kw:not(.off):not(.mine)::before{content:'✓';font-weight:700;margin-inline-end:.1rem;font-size:.65rem}.kw.mine{border-color:rgb(147 197 253);background:rgb(239 246 255);color:rgb(30 64 175)}.kw .kw-n{margin-inline-start:.35rem;border-radius:9999px;background:rgba(255,255,255,.8);padding:0 .35rem;font-size:10px;font-weight:700}.kw.zero{opacity:.55;border-style:dashed}</style>
     <script>
     (function () { var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'err' => t('حصلت مشكلة.'), 'aiBusy' => t('بنختار الكلمات…'),
@@ -339,6 +372,19 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       var ai = document.getElementById('kw-ai'); if (ai) ai.addEventListener('click', function () { ai.disabled = true; ai.querySelector('span').textContent = C.aiBusy; post({ action: 'kw_ai' }); });
       if (C.needAi && !sessionStorage.getItem('tnd_kwai')) { sessionStorage.setItem('tnd_kwai', '1'); var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'kw_ai'); fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) location.reload(); }); }
       var fa = document.getElementById('kw-add'); if (fa) fa.addEventListener('submit', function (e) { e.preventDefault(); var w = fa.w.value.trim(); if (w) post({ action: 'kw_add', w: w }); });
+      // كتالوج النشاطات: دوّر، فلتر، حدد الكل/الغي، وبعدين حفظ واحد
+      (function () { var pane = document.querySelector('[data-kp="act"]'); if (!pane) return; var q = pane.querySelector('[data-kwc-q]'), live = pane.querySelector('[data-kwc-live]'), its = [].slice.call(pane.querySelectorAll('[data-kwc-it]')),
+          save = pane.querySelector('[data-kwc-save]'), dirty = pane.querySelector('[data-kwc-dirty]'), onN = pane.querySelector('[data-kwc-on]'), L = <?= json_encode(['ch' => t('%s تغيير'), 'busy' => t('بنحفظ…')], JSON_UNESCAPED_UNICODE) ?>;
+        its.forEach(function (it) { var c = it.querySelector('input'); c.dataset.was = c.checked ? '1' : '0'; });
+        function vis(it) { var s = (q.value || '').trim().toLowerCase(); return (!live.checked || it.dataset.live === '1') && (!s || it.dataset.q.indexOf(s) >= 0); }
+        function paint() { var ch = 0, on = 0; its.forEach(function (it) { it.style.display = vis(it) ? '' : 'none'; var c = it.querySelector('input'); if (c.checked) on++; if ((c.checked ? '1' : '0') !== c.dataset.was) ch++; });
+          onN.textContent = on; save.classList.toggle('hidden', !ch); dirty.textContent = L.ch.replace('%s', ch); }
+        q.addEventListener('input', paint); live.addEventListener('change', paint); pane.addEventListener('change', function (e) { if (e.target.closest('[data-kwc-it]')) paint(); });
+        pane.querySelectorAll('[data-kwc-all]').forEach(function (b) { b.addEventListener('click', function () { var v = b.dataset.kwcAll === '1'; its.forEach(function (it) { if (it.style.display !== 'none') it.querySelector('input').checked = v; }); paint(); }); });
+        pane.querySelector('[data-kwc-apply]').addEventListener('click', function () { var add = [], rem = []; its.forEach(function (it) { var c = it.querySelector('input'); if ((c.checked ? '1' : '0') === c.dataset.was) return; (c.checked ? add : rem).push(c.value); });
+          this.disabled = true; this.textContent = L.busy; var p = Promise.resolve(); if (add.length) p = p.then(function () { return quiet({ action: 'kw_bulk', on: '1', ws: JSON.stringify(add) }); });
+          if (rem.length) p = p.then(function () { return quiet({ action: 'kw_bulk', on: '0', ws: JSON.stringify(rem) }); }); p.then(function () { keepOpen(); location.reload(); }); });
+        paint(); })();
       var fc = document.getElementById('kw-cfg'); if (fc) fc.addEventListener('submit', function (e) { e.preventDefault(); post({ action: 'cfg', not: fc.not.value, min_days: fc.min_days.value }); });
     })();
     </script>

@@ -178,6 +178,13 @@ function tnd_activities(int $limit = 200): array
         return array_column($st->fetchAll(), 'n', 'a'); } catch (Throwable $e) { return []; }
 }
 
+/** كل النشاطات اللي ظهرت في أي منافسة (نشطة أو قديمة): [نشاط => ['act' => النشطة, 'all' => الكل]]، الأكتر نشاطًا الأول */
+function tnd_activity_catalog(int $limit = 600): array
+{
+    try { $st = db()->query("SELECT TRIM(activity) a, SUM(deadline >= NOW()) act, COUNT(*) n FROM tenders WHERE activity IS NOT NULL AND TRIM(activity) <> '' GROUP BY TRIM(activity) ORDER BY act DESC, n DESC LIMIT " . max(1, $limit));
+        $o = []; foreach ($st->fetchAll() as $r) $o[$r['a']] = ['act' => (int)$r['act'], 'all' => (int)$r['n']]; return $o; } catch (Throwable $e) { return []; }
+}
+
 /**
  * كلمات البحث بلغة اعتماد: الذكاء الاصطناعي بيقرا معرفة الشركة وقايمة نشاطات اعتماد الحقيقية، وبيختار النشاطات اللي تخص الشركة
  * (أسماء موجودة فعلًا بس) وكلمات عربي قصيرة زي ما الجهات بتكتب عناوين المنافسات. بتتحفظ لحد ما المعرفة تتغير.
@@ -249,7 +256,7 @@ function tnd_cfg(): array
 }
 function tnd_cfg_save(array $c): void
 {
-    save_setting('tnd_cfg_' . (int)ws('id'), json_encode(['add' => array_values(array_slice($c['add'], 0, 60)), 'off' => array_values(array_slice($c['off'], 0, 200)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days']))], JSON_UNESCAPED_UNICODE));
+    save_setting('tnd_cfg_' . (int)ws('id'), json_encode(['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days']))], JSON_UNESCAPED_UNICODE));
 }
 
 function tnd_words_clean($raw, int $max = 60): array
