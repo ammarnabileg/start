@@ -44,7 +44,7 @@
     var r = box.getBoundingClientRect(); if (r.width < 40 || r.height < 40) { bg = null; return; }
     dpr = Math.min(window.devicePixelRatio || 1, 2); W = r.width; H = r.height;
     cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    k = Math.min(W * 0.94 / D.w, (H - 96) / D.h); ox = (W - D.w * k) / 2; oy = 14; // تحت الخريطة مساحة لكارت المنافسة الجديدة
+    k = Math.min(W * 0.94 / D.w, (H - 80) / D.h); ox = (W - D.w * k) / 2; oy = 10; // تحت الخريطة مساحة لكارت المنافسة الجديدة
     bg = document.createElement('canvas'); bg.width = W * dpr; bg.height = H * dpr; var o = bg.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0); o.lineJoin = 'round';
     o.fillStyle = 'rgba(' + BLUE + ',' + (dark ? .07 : .1) + ')'; for (var gx = 12; gx < W; gx += 22) for (var gy = 12; gy < H; gy += 22) o.fillRect(gx, gy, 1, 1);
     o.save(); o.translate(ox, oy); o.scale(k, k); o.beginPath();
@@ -69,13 +69,13 @@
 
   function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function fit(s, w) { if (g.measureText(s).width <= w) return s; while (s.length > 4 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; }
-  function card(x, y, l1, l2, a, tag) {
+  function card(x, y, l1, l2, a, tag, nostem) {
     var small = W < 640, w = small ? 190 : 250, h = l2 ? (small ? 48 : 54) : 32, pad = 10;
     var bx = Math.max(8, Math.min(W - w - 8, x - w / 2)), by = y - h - 18; if (by < 8) by = y + 18;
     g.save(); g.globalAlpha = a; g.direction = DIR; var R = DIR === 'rtl'; g.textAlign = R ? 'right' : 'left';
     g.shadowColor = dark ? 'rgba(0,0,0,.5)' : 'rgba(15,23,42,.18)'; g.shadowBlur = 18; g.fillStyle = dark ? 'rgba(6,22,40,.92)' : 'rgba(255,255,255,.97)'; rr(bx, by, w, h, 10); g.fill(); g.shadowBlur = 0;
     g.strokeStyle = 'rgba(' + LIME + ',.6)'; g.lineWidth = 1; g.stroke();
-    g.strokeStyle = 'rgba(' + LIME + ',.5)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, by < y ? by + h : by); g.stroke();
+    if (!nostem) { g.strokeStyle = 'rgba(' + LIME + ',.5)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x, by < y ? by + h : by); g.stroke(); }
     var tx = R ? bx + w - pad : bx + pad;
     if (tag) { g.font = '700 10px ' + FONT; var tw = g.measureText(tag).width + 12, tg = R ? bx + pad : bx + w - pad - tw; g.fillStyle = 'rgba(' + LIME + ',.95)'; rr(tg, by + 9, tw, 16, 8); g.fill(); g.fillStyle = '#06210A'; g.textAlign = 'center'; g.fillText(tag, tg + tw / 2, by + 21); g.textAlign = R ? 'right' : 'left'; }
     g.font = '700 ' + (small ? 11.5 : 12.5) + 'px ' + FONT; g.fillStyle = dark ? '#EAF6FF' : '#0F172A'; g.fillText(fit(l1, w - pad * 2 - (tag ? 50 : 0)), tx, by + 21);
@@ -138,9 +138,9 @@
     if (live) { var lt = t - live.t0, m = P(live.c.m);
       for (var w = 0; w < 3; w++) { var q = ((lt * .9 + w / 3) % 1); g.strokeStyle = 'rgba(' + LIME + ',' + (.7 * (1 - q)) + ')'; g.lineWidth = 1.5; g.beginPath(); g.arc(m[0], m[1], 4 + q * 34, 0, 7); g.stroke(); }
       g.fillStyle = dark ? '#D8F2A8' : '#65A30D'; g.beginPath(); g.arc(m[0], m[1], 3.2, 0, 7); g.fill();
-      if (!hov || hov !== live.c) { var ca = Math.max(0, Math.min(1, lt / .35, (3.4 - lt) / .4)); var fy = H - 6 + (1 - Math.min(1, lt / .35)) * 8, fx = W / 2; // الكارت ثابت تحت الخريطة عشان مايغطيش القطاعات
-        g.save(); g.globalAlpha = ca * .6; g.strokeStyle = 'rgba(' + LIME + ',.7)'; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(m[0], m[1]); g.quadraticCurveTo((m[0] + fx) / 2, fy - 90, fx, fy - 58); g.stroke(); g.restore();
-        card(fx, fy, live.title, NAMES[live.c.c] || live.c.c, ca, NEW); } }
+      if (!hov || hov !== live.c) { var ca = Math.max(0, Math.min(1, lt / .35, (3.4 - lt) / .4)); var fy = Math.min(H - 4, oy + D.h * k + 72) + (1 - Math.min(1, lt / .35)) * 8, fx = Math.max(130, Math.min(W - 130, m[0])); // الكارت ثابت تحت الخريطة عشان مايغطيش القطاعات
+        g.save(); g.globalAlpha = ca * .6; g.strokeStyle = 'rgba(' + LIME + ',.7)'; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(fx, fy - 58); g.stroke(); g.restore();
+        card(fx, fy, live.title, NAMES[live.c.c] || live.c.c, ca, NEW, 1); } }
     if (hov) { var hm = P(hov.m), n = CNT[hov.c] || 0; card(hm[0], hm[1], NAMES[hov.c] || hov.c, n ? n.toLocaleString(DIR === 'rtl' ? 'ar-EG' : 'en-US') + ' ' + UNIT : '', 1, ''); }
   }
 
