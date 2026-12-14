@@ -120,7 +120,7 @@ if (function_exists('tnd_feed_export')) { try { tnd_feed_export(); } catch (Thro
 
 $cfg = tnd_cfg();
 $h = tnd_health();
-$rows = tnd_list(true, 3000);
+$rows = tnd_list(true, 6000);
 $seen = array_flip(array_column($rows, 'id'));
 foreach (['fav', 'applied'] as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
 $counts = ['eval' => 0, 'match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
