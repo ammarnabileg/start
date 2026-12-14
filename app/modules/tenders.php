@@ -1315,6 +1315,7 @@ function tnd_pull_all_now(): array
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي
     $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0, 'sources' => 0]; $errs = [];
+    if (function_exists('tndf_list')) { foreach (tndf_run(tndf_list()) as $fs) if ($fs['n'] > 0) { $tot['sources']++; $tot['new'] += $fs['new']; $tot['updated'] += $fs['n'] - $fs['new']; } }
     foreach (tnd_sources_on() as $key => $src) {
         if (empty($src['free'])) continue;
         try { $res = tnd_source_pull_now($key); $tot['sources']++; foreach (['new', 'updated', 'skipped'] as $k) $tot[$k] += (int)($res[$k] ?? 0); }

@@ -67,9 +67,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $co = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['co'] ?? $_POST['country'] ?? '')));
         if ($co === '' && ($s0 = preg_replace('/[^a-z_]/', '', (string)($_POST['src'] ?? ''))) !== '' && isset(tnd_sources()[$s0])) $co = strtoupper((string)tnd_sources()[$s0]['country']); // توافق قديم
         $srcs = array_filter(tnd_sources_on(), function ($s) use ($co) { return strtoupper((string)$s['country']) === $co; });
-        if (!$srcs) $J(['ok' => false, 'error' => t('المصدر غير متاح.')], 400);
+        $feeds = function_exists('tndf_list') ? array_filter(tndf_list(), fn($f) => strtoupper((string)$f['co']) === $co) : [];
+        if (!$srcs && !$feeds) $J(['ok' => false, 'error' => t('المصدر غير متاح.')], 400);
         @set_time_limit(180);
         $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0]; $pulled = 0; $errs = [];
+        if ($feeds) { foreach (tndf_run($feeds) as $fs) { if ($fs['n'] > 0) { $pulled++; $tot['new'] += $fs['new']; $tot['updated'] += $fs['n'] - $fs['new']; } elseif ($fs['err'] !== '') $errs[] = $fs['err']; } }
         foreach ($srcs as $key => $s) {
             $day = 'tenders_pull_day_' . $key;
             if (!is_admin() && (string)setting($day, '') === gmdate('Y-m-d')) continue; // المصدر ده اتسحب النهاردة
@@ -350,6 +352,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
             if (!empty($src['multi'])) { $multi[$key] = $src; continue; }
             $c = strtoupper((string)$src['country']); $byCo[$c][] = $shortName[$key] ?? $src['name'];
           }
+          if (function_exists('tndf_list')) foreach (tndf_list() as $f) { $c = strtoupper((string)$f['co']); if (strlen($c) === 2) $byCo[$c][] = (string)$f['name']; }
           foreach ($byCo as $code => $names): ?>
         <button type="button" class="tnd-src js-tnd-src" data-co="<?= e($code) ?>">
           <?= tnd_flag_svg($code) ?>
@@ -364,7 +367,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       </div>
     </div>
     <style>
-      .tnd-srcp{position:fixed!important;inset:auto!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;margin:0;width:min(520px,94vw);max-height:88vh;overflow:auto;border:1px solid #e2e8f0;border-radius:20px;background:#fff;padding:1.1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
+      .tnd-srcp{position:fixed!important;inset:auto!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;margin:0;width:min(760px,94vw);max-height:88vh;overflow:auto;border:1px solid #e2e8f0;border-radius:20px;background:#fff;padding:1.1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
       .tnd-srcp::backdrop{background:rgb(15 23 42/.45)}
       .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.9rem}
       .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#eff6ff;color:#1d4ed8;flex:none}
@@ -372,7 +375,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-srcp-x{margin-inline-start:auto;flex:none;width:1.9rem;height:1.9rem;border-radius:9px;display:grid;place-items:center;color:#64748b}.tnd-srcp-x:hover{background:#f1f5f9}
       .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:#1d4ed8}
       .tnd-srcp-sep{display:flex;align-items:center;gap:.6rem;margin:1rem 0 .75rem;font-size:.75rem;color:#94a3b8}.tnd-srcp-sep::before,.tnd-srcp-sep::after{content:"";flex:1;height:1px;background:#e2e8f0}
-      .tnd-srcp-b{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
+      .tnd-srcp-b{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}@media(max-width:640px){.tnd-srcp-b{grid-template-columns:repeat(3,1fr)}}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
       .tnd-src{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem .5rem .75rem;border:1px solid #e2e8f0;border-radius:16px;background:#fff;text-align:center;transition:.15s}
       .tnd-src:hover{border-color:#93c5fd;background:#f8fafc;transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 99 235/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
       .tnd-src b{font-size:.9rem;color:#0f172a;line-height:1.2}.tnd-src small{font-size:.68rem;color:#64748b;line-height:1.3}
