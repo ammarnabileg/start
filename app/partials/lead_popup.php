@@ -93,6 +93,15 @@ function lead_popup(): string
     </dialog>
 
     <script>window.LP = <?= json_encode(['csrf' => csrf_token(), 'importUrl' => url('crm_leads'), 'selfUrl' => url('prospects'), 'leadUrl' => url('crm_leads'), 'stages' => $stages, 'members' => $members, 'L' => lead_popup_L(), 'X' => lead_popup_X()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<style>
+/* فورم المتابعة جوه تفاصيل العميل = نفس فورم الجدول برّه (ملاحظة + ميعاد + حالة + حفظ) */
+.pd-qf input[name=note]{width:100%;height:2.6rem;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:0 .8rem;background:rgb(var(--ink-50,248 250 252));outline:none}
+.pd-qf input[name=note]:focus,.pd-qf .pd-qrow>*:focus{border-color:#93c5fd;background:transparent}
+.pd-qrow{display:flex;gap:.4rem;margin-top:.4rem}
+.pd-qrow input[type=datetime-local],.pd-qrow select{flex:1;min-width:0;height:2.4rem;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:0 .6rem;background:transparent;font-size:.85rem;outline:none;color:inherit}
+.pd-qrow select.won{color:#15803d}.pd-qrow select.lost{color:#b91c1c}
+.pd-qsave{flex:1;justify-content:center;height:2.5rem;border-radius:12px!important;font-weight:700}
+</style>
     <script src="assets/lead-tools.js?v=<?= e(APP_VERSION) ?>" defer></script>
 <?php return ob_get_clean();
 }

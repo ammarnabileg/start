@@ -110,18 +110,16 @@
     else if ((X.plans || []).length) h += '<p class="text-xs text-ink-500 mb-2">' + esc(T.noPlan) + '</p><div class="grid gap-1.5">' + X.plans.map(function (pl) { return '<button type="button" class="pd-plan" data-pstart="' + pl.id + '"><b>' + esc(pl.name) + '</b><span class="flex gap-1">' + pl.steps.map(function (c) { return '<i title="' + esc(X.chans[c] || c) + '">' + ic(CHI[c] || 'dots', 'w-3 h-3') + '</i>'; }).join('') + '</span><em>' + esc(T.start) + ' ←</em></button>'; }).join('') + '</div>';
     else h += '<p class="text-xs text-ink-500">' + esc(T.noPlans) + ' <a class="link" href="' + esc(X.settings) + '">' + ic('chevron-left', 'w-3 h-3 inline') + '</a></p>';
     h += '</section><section class="pd-card !p-4 mt-3"><div class="flex items-center gap-2 mb-2">' + ic('check', 'w-4 h-4 text-lime-600') + '<b class="text-sm text-ink-900">' + esc(T.tasks) + '</b><span class="text-[11px] text-ink-400">' + (tasks.length || '') + '</span></div>' +
-      '<form class="pd-tform" data-tform data-no-ajax><textarea name="note" rows="2" class="pd-unote" dir="auto" placeholder="' + esc(T.noteQ) + '"></textarea>' +
-      '<div class="pd-unext hidden">' + ic('check', 'w-4 h-4') + '<input name="title" dir="auto" placeholder="' + esc(T.taskPh) + '"></div><div class="flex flex-wrap items-center gap-1.5 mt-1.5">' +
-      '<span class="pd-when"><b>' + esc(T.nextL) + '</b>' + [['0', T.today], ['1', T.tomorrow], ['3', T.d3], ['7', T.week], ['', T.noDue]].map(function (x, i) { return '<label class="pd-chipr"><input type="radio" name="due" value="' + x[0] + '"' + (i === 1 ? ' checked' : '') + '><span>' + esc(x[1]) + '</span></label>'; }).join('') + '<button type="button" class="pd-chipr pd-atb" data-atb><span>' + ic('calendar', 'w-3.5 h-3.5') + '</span></button><input type="datetime-local" name="at" class="pd-at hidden" title="' + esc(T.pick) + '"></span>' +
-      (X.manage ? '<select name="user" class="input !mt-0 !py-1 !h-8 text-xs !w-auto">' + Object.keys(X.members).map(function (k) { return '<option value="' + k + '"' + (+k === X.me ? ' selected' : '') + '>' + esc(+k === X.me ? T.me : X.members[k]) + '</option>'; }).join('') + '</select>' : '') +
-      '<button type="button" class="pd-tadd" data-tadd>' + ic('plus', 'w-3.5 h-3.5') + esc(T.addTask) + '</button><button class="btn-primary !py-1 !px-3 !text-xs ms-auto">' + esc(T.saveUpd) + '</button></div></form><ul class="space-y-1.5 mt-3">' +
+      '<form class="pd-tform pd-qf" data-tform data-no-ajax><input name="note" dir="auto" autocomplete="off" placeholder="' + esc(T.xNote || T.noteQ) + '"><div class="pd-qrow"><input type="datetime-local" name="at" title="' + esc(T.nextL) + '"><span data-stslot></span></div>' +
+      '<div class="pd-unext hidden">' + ic('check', 'w-4 h-4') + '<input name="title" dir="auto" placeholder="' + esc(T.taskPh) + '"></div>' +
+      '<div class="flex items-center gap-1.5 mt-1.5"><button type="button" class="pd-tadd" data-tadd>' + ic('plus', 'w-3.5 h-3.5') + esc(T.addTask) + '</button><button class="btn-primary pd-qsave">' + ic('check', 'w-4 h-4') + esc(T.xSave || T.saveUpd) + '</button></div></form><ul class="space-y-1.5 mt-3">' +
       (tasks.length ? tasks.map(function (t) { return '<li class="pd-task cp-pop" data-task="' + t.id + '"><button type="button" class="pd-tick" data-tdone aria-label="✓"></button><div class="min-w-0 flex-1"><span class="block text-sm text-ink-900 break-words" dir="auto">' + esc(t.title) + '</span><small class="' + (t.over ? 'text-red-600 font-semibold' : 'text-ink-500') + '">' + esc([t.due, t.who].filter(Boolean).join(' · ')) + '</small></div></li>'; }).join('') : '<li class="text-xs text-ink-400 py-2">' + esc(T.noTasks) + '</li>') + '</ul></section>';
     // المتابعة أولًا (مثبتة فوق المهام)، والخطة تحت؛ ولو مفيش خطط مابنعرضش كارت فاضي
     var parts = h.split('</section><section class="pd-card !p-4 mt-3">'), planH = parts[0] + '</section>', taskH = '<section class="pd-card !p-4">' + parts[1];
     var L0 = lead(); L0.next = L0.next || (L0.next_at || '').replace('T', ' '); var pin = L0.next && !tasks.some(function (t) { return t.title === L0.next_note; }) ? '<li class="pd-task pd-pin' + (L0.due ? ' over' : '') + '"><button type="button" class="pd-tick" data-nclear aria-label="✓"></button><div class="min-w-0 flex-1"><span class="block text-sm text-ink-900" dir="auto">' + ic('pin', 'w-3.5 h-3.5 inline -mt-0.5 text-brand-600') + ' ' + esc(L0.next_note || T.follow) + '</span><small class="' + (L0.due ? 'text-red-600 font-semibold' : 'text-ink-500') + '">' + esc(L0.next) + '</small></div></li>' : '';
     // حالة العميل جوه نفس الفورم: تختار المرحلة والخطوة الجاية في مكان واحد
     var cs = L0.stage, opts = [].map.call(document.querySelectorAll('#pd-stages [data-stg]'), function (b) { return '<option value="' + b.dataset.stg + '"' + (b.dataset.stg === cs ? ' selected' : '') + '>' + esc(b.textContent) + '</option>'; }).join('');
-    taskH = taskH.replace('data-tform data-no-ajax>', 'data-tform data-no-ajax><label class="pd-stsel"><span>' + ic('layers', 'w-4 h-4') + esc(T.stageL) + '</span><select id="pd-stg-sel" name="stage" class="' + (cs === 'won' ? 'won' : cs === 'lost' ? 'lost' : '') + '">' + opts + '</select></label>');
+    taskH = taskH.replace('<span data-stslot></span>', '<select id="pd-stg-sel" name="stage" title="' + esc(T.stageL) + '" class="' + (cs === 'won' ? 'won' : cs === 'lost' ? 'lost' : '') + '">' + opts + '</select>');
     taskH = taskH.replace('<ul class="space-y-1.5 mt-3">', '<ul class="space-y-1.5 mt-3">' + pin); if (pin) taskH = taskH.replace('<li class="text-xs text-ink-400 py-2">' + esc(T.noTasks) + '</li>', '');
     h = taskH; // خطط المتابعة اتشالت: كارت المهام بس
     p.innerHTML = h;
@@ -185,7 +183,7 @@
   function dtPaint(j) {
     var hp = $('pd-plsel'); if (hp) hp.value = j.pl || hp.value;
     var p = $('pd-p-dt'); if (!p) return;
-    if (!(X.cf && X.cf.length)) { p.classList.add('hidden'); p.innerHTML = ''; return; }
+    p.classList.add('hidden'); p.innerHTML = ''; return; // الحقول المخصّصة اتشالت من تفاصيل العميل
     var cf = j.cf || {};
     var h = '<div class="text-xs font-semibold text-ink-500 mb-2">' + esc(T.fields) + '</div><div class="space-y-2">';
     X.cf.forEach(function (f) {
