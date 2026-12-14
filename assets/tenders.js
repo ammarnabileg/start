@@ -91,12 +91,12 @@
   var nm = mk.rows().filter(function (r) { return r.dataset.match === '1'; }).length; // الافتراضي: تناسبك، ولو فاضية: كل النشطة
   var first = root.querySelector('[data-mk-stat="' + (nm ? 'match' : 'all') + '"]'); if (first) { root.querySelectorAll('[data-mk-stat]').forEach(function (x) { x.classList.remove('mk-on'); }); first.click(); }
   // الأرقام فوق بتتحدث مع كل تغيير
-  function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0 };
-    mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; });
+  function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, eval: 0 };
+    mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.ev === '1') n.eval++; });
     Object.keys(n).forEach(function (k) { var b = root.querySelector('[data-cnt="' + k + '"]'); if (b) b.textContent = n[k].toLocaleString(); }); }
   function setMark(r, m) {
     var hid = m === 'hidden'; r.dataset.mark = m || '';
-    if (hid) { r.dataset.match = '0'; r.dataset.soon = '0'; r.dataset.act = '0'; }
+    if (hid) { r.dataset.match = '0'; r.dataset.soon = '0'; r.dataset.act = '0'; r.dataset.ev = '0'; }
     r.querySelectorAll('.t-act[data-a]').forEach(function (b) { b.classList.toggle('on', b.dataset.a === m); });
     var p = r.querySelector('[data-mark-pill]'); if (p) { p.textContent = C.marks[m] || ''; p.classList.toggle('hidden', !(m === 'fav' || m === 'applied')); }
     recount(); mk.apply();
