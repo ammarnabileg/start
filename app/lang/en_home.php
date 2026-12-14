@@ -129,4 +129,6 @@ return [
     'المحتوى والنشر بموافقة' => 'Content and publishing with approval',
     '10,000 صفحة' => '10,000 pages',
     'عنوان المهمة' => 'Task title',
+    'ماذا حدث؟' => 'What happened?',
+    'حدد موعد المتابعة القادمة' => 'Set the next follow-up date',
 ];

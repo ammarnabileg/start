@@ -113,6 +113,7 @@
   // فورم التحديث جوه الصف: ملاحظة + ميعاد + مرحلة، حفظ واحد (Enter في الملاحظة بيحفظ)
   root.addEventListener('submit', function (ev) { var f = ev.target.closest('.pr-uf'); if (!f) return; ev.preventDefault(); var r = f.closest('[data-mk-row]'), dd = jd(r), note = f.note.value.trim(), at = f.at.value, st = f.stage.value, tks = [].map.call(f.querySelectorAll('.pr-ut input'), function (i) { return i.value.trim(); }).filter(Boolean), jobs = [], btn = f.querySelector('.pr-us') || f.querySelector('button');
     if (!note && !at && !tks.length && st === dd.stage) { f.note.focus(); return toast(QT.xEmpty, 'error'); }
+    if (!at && st !== 'won' && st !== 'lost') { f.at.focus(); try { f.at.showPicker(); } catch (e) {} return toast(QT.xNeedAt, 'error'); }
     if (st !== dd.stage && st === 'lost') { f.stage.value = dd.stage; open(r); setTimeout(function () { var y = document.querySelector('#pd-stages [data-stg="lost"]'); if (y) y.click(); }, 300); }
     else if (st !== dd.stage) jobs.push(bulk([dd.id], 'stage', { stage: st }).then(function (j) { if (j.ok) { upd(r, 'stage', st); r.dataset.stage = st; var p = r.querySelector('[data-stage-pill]'); if (p) p.firstChild.textContent = C.stages[st] || st; } return j; }));
     if (note) jobs.push(post(C.importUrl, { action: 'log', id: dd.id, kind: 'note', body: note }).then(function (j) { if (j.ok) ctxLine(r, 'pencil', note); return j; }));
