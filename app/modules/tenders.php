@@ -1451,3 +1451,4 @@ function tnd_en_fill(array $words): int
     save_setting('tnd_en_map', json_encode($m, JSON_UNESCAPED_UNICODE));
     return $n;
 }
+require_once __DIR__ . '/tender_feeds.php';

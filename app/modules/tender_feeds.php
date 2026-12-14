@@ -85,6 +85,21 @@ function tndf_parse(array $f, string $body, string $base): array
 {
     $items = [];
     $head = substr($body, 0, 3000);
+    if (($f['type'] ?? '') === 'wb') { // واجهة البنك الدولي (JSON)
+        $j = json_decode($body, true); $list = $j['procnotices'] ?? [];
+        foreach ((array)$list as $n) {
+            if (!is_array($n) || empty($n['id'])) continue;
+            $title = tndf_txt((string)($n['bid_description'] ?? '')) ?: tndf_txt((string)($n['project_name'] ?? ''));
+            if ($title === '') continue;
+            $nt = tndf_txt((string)($n['notice_type'] ?? '')); if ($nt !== '' && stripos($title, $nt) === false) $title = $nt . ': ' . $title;
+            $dl = !empty($n['submission_deadline_date']) && ($t = strtotime((string)$n['submission_deadline_date'])) ? date('Y-m-d H:i:s', $t) : null;
+            $pub = !empty($n['noticedate']) && ($t = strtotime((string)$n['noticedate'])) ? date('Y-m-d H:i:s', $t) : null;
+            if ($dl === null && $pub !== null && $pub < date('Y-m-d', time() - 60 * 86400)) continue; // إشعار قديم مالوش موعد
+            $items[] = ['title' => mb_substr($title, 0, 480), 'url' => 'https://projects.worldbank.org/en/projects-operations/procurement-detail/' . rawurlencode((string)$n['id']), 'deadline' => $dl, 'pub' => $pub,
+                'agency' => tndf_txt((string)($n['contact_organization'] ?? $n['project_name'] ?? ''))];
+        }
+        return $items;
+    }
     if (($f['type'] ?? '') === 'rss' || preg_match('/<(rss|feed|rdf:RDF)[\s>]/i', $head)) {
         $x = @simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET);
         if ($x === false) return [];
@@ -137,7 +152,7 @@ function tndf_run(array $feeds): array
                 $items = tndf_parse($f, $body, $final ?: (string)$f['url']);
                 $rows = [];
                 foreach ($items as $it) $rows[] = ['tenderId' => hexdec(substr(md5($key . '|' . $it['url'] . '|' . $it['title']), 0, 15)), 'tenderName' => $it['title'],
-                    'agencyName' => (string)($f['agency'] ?? $f['name']), 'country' => strtoupper((string)$f['co']), 'url' => $it['url'],
+                    'agencyName' => (string)(($it['agency'] ?? '') ?: ($f['agency'] ?? $f['name'])), 'country' => strtoupper((string)$f['co']), 'url' => $it['url'],
                     'submitionDate' => $it['pub'], 'lastOfferPresentationDate' => $it['deadline']];
                 if ($rows) { $r = tnd_ingest($key, $rows); $s['n'] = count($rows); $s['new'] = $r['new']; }
                 else $s['err'] = 'no items';

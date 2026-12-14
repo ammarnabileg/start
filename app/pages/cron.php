@@ -215,6 +215,8 @@ try {
         $gfn = 'tnd_' . $gk . '_tick'; if (!function_exists($gfn)) continue;
         try { @set_time_limit(120); $gr = (string)$gfn(); if ($gr !== '') $out[] = 'tenders_' . $gk . ': ' . $gr; } catch (Throwable $t) {}
     }
+    // المصادر العامة (tender_feeds.json): كل مصدر كل 6 ساعات
+    if (function_exists('tndf_tick')) { try { @set_time_limit(180); $fr2 = tndf_tick(); if ($fr2 !== '') $out[] = $fr2; } catch (Throwable $t) {} }
     // ترسيات العقود (جدول مستقل) — سحب كل ساعة
     if (function_exists('tnd_awards_tick')) { try { @set_time_limit(120); $awr = tnd_awards_tick(); if ($awr !== '') $out[] = $awr; } catch (Throwable $t) {} }
     // الترسيات المرساة مجانًا: حصّاد من اعتماد مباشرةً — دفعة صغيرة كل تشغيلة، بمؤشّر بيلفّ على المنافسات المقفولة
