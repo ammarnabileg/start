@@ -58,7 +58,7 @@ function tg_add(string $in): array
         if ($id = (int)$st->fetchColumn()) return ['id' => $id, 'dup' => true];
         db()->prepare('INSERT INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, logo, linkedin, phone, source, first_batch, last_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'manual\', 0, 0)')
             ->execute([$wid, mb_substr($ext, 0, 64), mb_substr((string)($o['name'] ?? $d), 0, 255), $d, ($o['industry'] ?? '') ?: null, isset($o['estimated_num_employees']) ? (int)$o['estimated_num_employees'] : null,
-                ($o['city'] ?? '') ?: null, ($o['country'] ?? '') ?: null, ($o['logo_url'] ?? '') ?: null, ($o['linkedin_url'] ?? '') ?: null, mb_substr((string)($o['primary_phone']['sanitized_number'] ?? ''), 0, 40) ?: null]);
+                ($o['city'] ?? '') ?: null, ($o['country'] ?? '') ?: null, ($o['logo_url'] ?? '') ?: null, ($o['linkedin_url'] ?? '') ?: null, crm_org_phone($o) ?: null]);
         return ['id' => (int)db()->lastInsertId(), 'dup' => false];
     }
     $name = mb_substr(preg_replace('/\s+/u', ' ', $in), 0, 255);
@@ -296,7 +296,7 @@ function tg_enrich(array $co): array
             if (($co['name'] === $dom || $co['name'] === '' ) && !empty($o['name'])) { $set[] = 'name = ?'; $v[] = mb_substr((string)$o['name'], 0, 255); }
             $fill('industry', $o['industry'] ?? null); $fill('employees', isset($o['estimated_num_employees']) ? (int)$o['estimated_num_employees'] : null);
             $fill('city', $o['city'] ?? null); $fill('country', $o['country'] ?? null); $fill('logo', $o['logo_url'] ?? null); $fill('linkedin', $o['linkedin_url'] ?? null);
-            $fill('phone', mb_substr((string)($o['primary_phone']['sanitized_number'] ?? $o['phone'] ?? ''), 0, 40)); $fill('about', mb_substr(trim((string)($o['short_description'] ?? '')), 0, 500));
+            $fill('phone', crm_org_phone($o)); $fill('about', mb_substr(trim((string)($o['short_description'] ?? '')), 0, 500));
             if (!empty($o['id']) && strpos((string)$co['ext_id'], 'dom:') === 0) { $set[] = 'ext_id = ?'; $v[] = mb_substr((string)$o['id'], 0, 64); }
         }
     }

@@ -29,7 +29,14 @@ foreach ($people as $p) {
     if ($phone) { try { $dq = db()->prepare('SELECT d.id, d.name, l.id AS me FROM crm_leads d JOIN crm_leads l ON l.workspace_id = d.workspace_id AND l.ext_id = ? WHERE d.workspace_id = ? AND d.phone = ? AND d.id <> l.id LIMIT 1'); $dq->execute([mb_substr($p['id'], 0, 64), $wid, $phone]); if ($dup = $dq->fetch()) { db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, kind, body) VALUES (?, ?, \'note\', ?)')->execute([$wid, (int)$dup['me'], t('رقم الهاتف %s مسجّل أيضًا لدى العميل «%s» (#%s). قد يكون مكررًا، راجعه وادمجه.', $phone, (string)$dup['name'], (int)$dup['id'])]); } } catch (Throwable $e) {} }
     $q = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND ext_id = ?');
     $q->execute([$phone ?: null, $wid, mb_substr($p['id'], 0, 64)]);
-    $n += $q->rowCount();
+    $hit = $q->rowCount();
+    if (!$hit && $phone) { // العميل اتسجّل بمعرّف تاني (إيميل/مصدر تاني): نلاقيه من سجل الكشف المعلّق
+        $map = json_decode((string)setting('crm_pend_' . $wid, ''), true); $lid = is_array($map) ? (int)($map[(string)$p['id']] ?? 0) : 0;
+        if ($lid) { $u = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND id = ?'); $u->execute([$phone, $wid, $lid]); $hit = $u->rowCount(); }
+    }
+    if (!$phone) { $z = db()->prepare('UPDATE crm_leads SET phone_pending = 0 WHERE workspace_id = ? AND ext_id = ?'); $z->execute([$wid, mb_substr($p['id'], 0, 64)]); } // Apollo مالقاش رقم: نوقف "جاري"
+    $n += $hit;
 }
+try { $lg = json_decode((string)setting('crm_hook_log_' . $wid, ''), true); $lg = is_array($lg) ? $lg : []; array_unshift($lg, ['at' => gmdate('c'), 'people' => count($people), 'phones' => count(array_filter(array_map('crm_pick_phone', $people))), 'updated' => $n, 'bytes' => strlen($raw)]); save_setting('crm_hook_log_' . $wid, json_encode(array_slice($lg, 0, 30))); } catch (Throwable $e) {}
 echo json_encode(['ok' => true, 'updated' => $n]);
 exit;

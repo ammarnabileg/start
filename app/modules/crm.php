@@ -212,7 +212,7 @@ function crm_refresh(array $prefs): array
             ($o['primary_domain'] ?? '') ?: null, ($o['industry'] ?? '') ?: null,
             isset($o['estimated_num_employees']) ? (int)$o['estimated_num_employees'] : null,
             ($o['city'] ?? '') ?: null, ($o['country'] ?? '') ?: null, ($o['logo_url'] ?? '') ?: null, ($o['linkedin_url'] ?? '') ?: null,
-            mb_substr((string)($o['primary_phone']['sanitized_number'] ?? $o['phone'] ?? ''), 0, 40) ?: null,
+            crm_org_phone($o) ?: null,
             $batch, $batch]);
         $ins->rowCount() === 1 ? $new++ : $old++;
     }
@@ -255,6 +255,21 @@ function crm_reveals_today(int $uid): int
     return (int)$st->fetchColumn();
 }
 
+/** تليفون الشركة من Apollo: الحقل بيختلف حسب الواجهة (بحث/إثراء) */
+function crm_org_phone(array $o): string
+{
+    foreach ([$o['primary_phone']['sanitized_number'] ?? '', $o['primary_phone']['number'] ?? '', $o['sanitized_phone'] ?? '', $o['phone'] ?? ''] as $v) { $v = trim((string)$v); if ($v !== '') return mb_substr($v, 0, 40); }
+    return '';
+}
+
+/** ربط معرّف Apollo بالعميل لحد ما الرقم يوصل على الويبهوك (حتى لو العميل متسجّل بمعرّف تاني) */
+function crm_pend_map(string $pid, int $lid): void
+{
+    if ($pid === '' || !$lid) return; $k = 'crm_pend_' . (int)ws('id');
+    $m = json_decode((string)setting($k, ''), true); $m = is_array($m) ? $m : []; unset($m[$pid]); $m[$pid] = $lid;
+    save_setting($k, json_encode(array_slice($m, -500, null, true)));
+}
+
 function crm_hook_url(array $prefs): string
 {
     return base_url() . '/index.php?' . http_build_query(['p' => 'crm_hook', 'w' => (int)ws('id'), 't' => $prefs['hook_token']]);
@@ -279,6 +294,7 @@ function crm_reveal(array $co, string $pid, array $prefs): array
         'country' => (string)($p['country'] ?? $co['country'] ?? ''), 'owner_id' => $uid ?: null, 'respect_owner' => 1,
     ]);
     if (!empty($lead['locked'])) throw new CrmLockedException(t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.'));
+    if (!empty($lead['id']) && $phone === '') crm_pend_map($pid, (int)$lead['id']);
     if (!empty($lead['id'])) db()->prepare('UPDATE crm_leads SET email_status = ?, enriched_at = NOW() WHERE id = ?')->execute([mb_substr((string)($p['email_status'] ?? ''), 0, 20) ?: null, (int)$lead['id']]);
     log_activity('crm.reveal', $pid . ' ' . $co['name']);
     return $lead;
@@ -336,7 +352,7 @@ function crm_enrich_lead(array $l, array $prefs): array
     foreach ($fill as $k => $v) if ($v !== '' && (string)($l[$k] ?? '') === '') { $set[] = "$k = ?"; $vals[] = mb_substr($v, 0, 255); $got[] = $k; }
     if (empty($l['ext_id']) && !empty($p['id'])) { $set[] = 'ext_id = ?'; $vals[] = mb_substr((string)$p['id'], 0, 64); }
     $pending = empty($l['phone']) && $phone === '' && !empty($b['reveal_phone_number']);
-    if ($pending) $set[] = 'phone_pending = 1';
+    if ($pending) { $set[] = 'phone_pending = 1'; if (!empty($p['id'])) crm_pend_map((string)$p['id'], (int)$l['id']); }
     $set[] = 'enriched_at = NOW()';
     if (!empty($p['email_status'])) { $set[] = 'email_status = ?'; $vals[] = mb_substr((string)$p['email_status'], 0, 20); }
     $vals[] = (int)$l['id']; db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals);
@@ -1624,10 +1640,10 @@ function crm_add_domains(array $domains): array
         $st = db()->prepare('SELECT id FROM crm_companies WHERE workspace_id = ? AND (ext_id = ? OR ext_id = ? OR domain = ?) LIMIT 1');
         $st->execute([$wid, $ext, 'dom:' . $d, $d]);
         if ($st->fetchColumn()) { $dup++; continue; }
-        db()->prepare('INSERT INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, logo, linkedin, first_batch, last_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        db()->prepare('INSERT INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, logo, linkedin, phone, first_batch, last_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$wid, mb_substr($ext, 0, 64), mb_substr((string)($o['name'] ?? $d), 0, 255), $d, ($o['industry'] ?? '') ?: null,
                 isset($o['estimated_num_employees']) ? (int)$o['estimated_num_employees'] : null, ($o['city'] ?? '') ?: null, ($o['country'] ?? '') ?: null,
-                ($o['logo_url'] ?? '') ?: null, ($o['linkedin_url'] ?? '') ?: null, $batch, $batch]);
+                ($o['logo_url'] ?? '') ?: null, ($o['linkedin_url'] ?? '') ?: null, crm_org_phone($o) ?: null, $batch, $batch]);
         $added++;
     }
     if ($added) crm_save_prefs(['batch' => $batch]);
