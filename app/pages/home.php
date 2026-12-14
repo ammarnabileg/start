@@ -327,7 +327,7 @@ html{scroll-behavior:smooth}
     <nav class="hidden lg:flex items-center gap-5 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><a href="#ai" class="lp-navlink hover:text-brand-600">Claude · ChatGPT</a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
     <div class="ms-auto flex items-center gap-2"><div class="hidden sm:flex gap-2"><?= pref_switch() ?></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost !py-2"><?= e(t('دخول')) ?></a>
-      <a href="#start" class="btn-primary btn-shine mag !py-2 hidden sm:inline-flex"><?= e(t('حلّل شركتي مجانًا')) ?></a></div>
+      <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="btn-primary btn-shine mag !py-2 hidden sm:inline-flex"><?= e(t('سجّل الآن')) ?></a><?php endif; ?></div>
   </div>
 </header>
 
