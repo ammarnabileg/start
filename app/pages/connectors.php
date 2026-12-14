@@ -413,7 +413,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                 <button class="btn-ghost"><?= e(t('حفظ')) ?></button>
               </form>
             </details>
-            <?php endforeach; ?>
+            <?php endif; ?>
           </div>
         <?php endforeach; ?>
 
@@ -438,7 +438,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
               <?php foreach ($def['guide']['steps'] as $st): ?><li><?= $st ?></li><?php endforeach; ?>
               </ol>
             </details>
-            <?php endif; ?>
+            <?php endforeach; ?>
             <button class="btn-primary w-full"><?= e(t('اختبار وربط')) ?></button>
           </form>
         <?php endif; ?>
