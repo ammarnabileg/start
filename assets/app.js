@@ -351,7 +351,7 @@ document.addEventListener('click', function (e) {
   // أي popover بيفتحه زرار popovertarget: بيتحط تحت الزرار (حسب اتجاه اللغة).
   // مستمع واحد على الصفحة كلها، عشان يشتغل كمان مع المحتوى اللي بيتبدل في الخلفية (live)
   document.addEventListener('toggle', function (e) {
-    var pp = e.target; if (!pp || !pp.hasAttribute || !pp.hasAttribute('popover') || pp.id === 'pg-sw' || e.newState !== 'open') return;
+    var pp = e.target; if (!pp || !pp.hasAttribute || !pp.hasAttribute('popover') || pp.id === 'pg-sw' || pp.hasAttribute('data-pop-center') || e.newState !== 'open') return;
     var inv = document.querySelector('[popovertarget="' + pp.id + '"]'); if (!inv) return;
     var r = inv.getBoundingClientRect(), w = pp.offsetWidth, h = pp.offsetHeight, rtl = document.documentElement.dir === 'rtl';
     var x = rtl ? r.right - w : r.left; x = Math.max(8, Math.min(window.innerWidth - w - 8, x));

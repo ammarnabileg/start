@@ -336,7 +336,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
     <?php endif; ?>
 
     <?php if (is_ws_owner()): ?>
-    <div id="tnd-src-dlg" popover class="tnd-srcp">
+    <div id="tnd-src-dlg" popover class="tnd-srcp" data-pop-center>
       <div class="tnd-srcp-h"><span class="tnd-srcp-ic"><?= ui_icon('refresh', 'w-5 h-5') ?></span>
         <div class="min-w-0"><b><?= e(t('تحديث المنافسات')) ?></b><small><?= e(t('حدّث كل المصادر مرة واحدة، أو دولة بعينها.')) ?></small></div>
         <button type="button" class="tnd-srcp-x" popovertarget="tnd-src-dlg" popovertargetaction="hide" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
@@ -364,21 +364,19 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       </div>
     </div>
     <style>
-      .tnd-srcp{position:fixed;inset:0 0 0 auto;margin:0;width:min(360px,92vw);height:100dvh;max-height:none;overflow:auto;border:0;border-inline-start:1px solid #e2e8f0;border-radius:0;background:#fff;padding:1.1rem;box-shadow:-20px 0 50px -20px rgb(15 23 42/.35);transform:translateX(100%);transition:transform .22s ease,display .22s allow-discrete,overlay .22s allow-discrete}
-      [dir=rtl] .tnd-srcp{inset:0 auto 0 0;transform:translateX(-100%);box-shadow:20px 0 50px -20px rgb(15 23 42/.35)}
-      .tnd-srcp:popover-open{transform:none}@starting-style{.tnd-srcp:popover-open{transform:translateX(100%)}[dir=rtl] .tnd-srcp:popover-open{transform:translateX(-100%)}}
-      .tnd-srcp::backdrop{background:rgb(15 23 42/.25)}
+      .tnd-srcp{position:fixed!important;inset:auto!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;margin:0;width:min(520px,94vw);max-height:88vh;overflow:auto;border:1px solid #e2e8f0;border-radius:20px;background:#fff;padding:1.1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
+      .tnd-srcp::backdrop{background:rgb(15 23 42/.45)}
       .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.9rem}
       .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#eff6ff;color:#1d4ed8;flex:none}
       .tnd-srcp-h b{display:block;font-size:1.05rem;color:#0f172a;line-height:1.3}.tnd-srcp-h small{display:block;font-size:.78rem;color:#64748b;line-height:1.4}
       .tnd-srcp-x{margin-inline-start:auto;flex:none;width:1.9rem;height:1.9rem;border-radius:9px;display:grid;place-items:center;color:#64748b}.tnd-srcp-x:hover{background:#f1f5f9}
       .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:#1d4ed8}
       .tnd-srcp-sep{display:flex;align-items:center;gap:.6rem;margin:1rem 0 .75rem;font-size:.75rem;color:#94a3b8}.tnd-srcp-sep::before,.tnd-srcp-sep::after{content:"";flex:1;height:1px;background:#e2e8f0}
-      .tnd-srcp-b{display:flex;flex-direction:column;gap:.45rem}
-      .tnd-src{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:.75rem;align-items:center;padding:.6rem .75rem;border:1px solid #e2e8f0;border-radius:12px;background:#fff;text-align:start;transition:.15s}.tnd-src>.tnd-flag,.tnd-src>svg{grid-row:1/3}
-      .tnd-src:hover{border-color:#93c5fd;background:#f8fafc;}.tnd-src[disabled]{opacity:.55;pointer-events:none}
+      .tnd-srcp-b{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
+      .tnd-src{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem .5rem .75rem;border:1px solid #e2e8f0;border-radius:16px;background:#fff;text-align:center;transition:.15s}
+      .tnd-src:hover{border-color:#93c5fd;background:#f8fafc;transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 99 235/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
       .tnd-src b{font-size:.9rem;color:#0f172a;line-height:1.2}.tnd-src small{font-size:.68rem;color:#64748b;line-height:1.3}
-      .tnd-flag{width:2.4rem;height:1.6rem;border-radius:6px;box-shadow:0 0 0 1px rgb(15 23 42/.12);flex:none;overflow:hidden}
+      .tnd-flag{width:3rem;height:2rem;border-radius:6px;box-shadow:0 0 0 1px rgb(15 23 42/.12);flex:none;overflow:hidden}
       .tnd-flag-gl{display:grid;place-items:center;background:#eff6ff;color:#1d4ed8;box-shadow:none}
       .dark .tnd-srcp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b,.dark .tnd-src b{color:#f1f5f9}
       .dark .tnd-src{background:#0b1220;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-srcp-ic,.dark .tnd-flag-gl{background:rgb(37 99 235/.15);color:#93c5fd}
