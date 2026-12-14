@@ -160,7 +160,11 @@ function tndf_parse(array $f, string $body, string $base): array
 function tndf_run(array $feeds): array
 {
     $st = [];
-    foreach (array_chunk($feeds, 10, true) as $chunk) {
+    // دفعات بالتوازي، بس مش أكتر من طلبين لنفس الموقع في الدفعة (عشان HTTP 429)
+    $chunks = []; foreach ($feeds as $k => $f) { $h = (string)parse_url((string)$f['url'], PHP_URL_HOST); $placed = false;
+        foreach ($chunks as &$c) { if (count($c['f']) < 10 && ($c['h'][$h] ?? 0) < 2) { $c['f'][$k] = $f; $c['h'][$h] = ($c['h'][$h] ?? 0) + 1; $placed = true; break; } } unset($c);
+        if (!$placed) $chunks[] = ['f' => [$k => $f], 'h' => [$h => 1]]; }
+    foreach (array_column($chunks, 'f') as $chunk) {
         $res = tndf_fetch($chunk);
         foreach ($chunk as $key => $f) {
             [$code, $body, $final, $err] = $res[$key];
