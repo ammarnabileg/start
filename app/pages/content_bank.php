@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $ids = array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true));
         if ($a === 'hfw_save') { $o = hfw_save_orgs((string)($_POST['orgs'] ?? '')); $J(['ok' => true, 'orgs' => $o]); }
-        if ($a === 'hfw_run') { session_write_close(); @set_time_limit(180); $r = hfw_tick(true); if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]); $J(['ok' => true, 'posts' => (int)$r['posts'], 'plan' => (int)setting('hfw_plan_' . $wid, '0')]); }
+        if ($a === 'hfw_run') { session_write_close(); @set_time_limit(180); $r = hfw_tick(true); if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]); $J(['ok' => true, 'events' => (int)($r['events'] ?? 0), 'posts' => (int)$r['posts'], 'plan' => (int)setting('hfw_plan_' . $wid, '0')]); }
         if ($a === 'media') { // يضيف ملف (أو يشيل واحد) - لحد 10 لكل منشور عشان الكاروسيل
             $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
             $ms = $it['media_ids'];

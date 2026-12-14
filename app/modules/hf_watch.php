@@ -124,14 +124,14 @@ function hfw_tick(bool $force = false): array
     $now = []; foreach ($orgs as $o) $now += hfw_snapshot($o);
     if (!$now) return ['events' => 0, 'posts' => 0, 'error' => t('لم نصل إلى Hugging Face أو الحساب لا يحتوي على مستودعات عامة.')];
     foreach ($now as $k => $r) if (isset($oldAll[$k]['posted'])) $now[$k]['posted'] = $oldAll[$k]['posted'];
-    $ev = hfw_events($oldAll, $now, $first); $posts = 0;
+    $ev = hfw_events($oldAll, $now, $first); $posts = 0; $werr = '';
     if ($ev) {
         $pid = hfw_plan_id();
         $seq = (int)db()->query('SELECT COALESCE(MAX(seq),0) FROM cp_items WHERE plan_id = ' . $pid)->fetchColumn();
         $ins = db()->prepare('INSERT INTO cp_items (plan_id, workspace_id, seq, topic, linkedin, x, headline, status) VALUES (?,?,?,?,?,?,?, "draft")');
         foreach (array_slice($ev, 0, HFW_MAX_POSTS) as $e) {
-            try { $d = hfw_write($e); } catch (Throwable $x) { $d = null; }
-            if (!$d) continue;
+            try { $d = hfw_write($e); } catch (Throwable $x) { $d = null; $werr = $x->getMessage(); }
+            if (!$d) { $werr = $werr ?: t('رد الذكاء الاصطناعي غير صالح.'); continue; }
             $ins->execute([$pid, $wid, ++$seq, json_encode($d['topic'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $d['linkedin'], $d['x'], $d['headline']]);
             $now[$e['r']['kind'] . ':' . $e['r']['id']]['posted'] = time(); $posts++;
         }
@@ -142,6 +142,6 @@ function hfw_tick(bool $force = false): array
             }
         }
     }
-    save_setting('hfw_snap_' . $wid, json_encode($now, JSON_UNESCAPED_SLASHES));
-    return ['events' => count($ev), 'posts' => $posts];
+    if ($posts || !$ev || $werr === '') save_setting('hfw_snap_' . $wid, json_encode($now, JSON_UNESCAPED_SLASHES)); // فشل الكتابة: نعيد المحاولة في الدورة الجاية
+    return ['events' => count($ev), 'posts' => $posts] + (!$posts && !empty($werr) ? ['error' => t('وجدنا %s إصدارًا لكن تعذّرت كتابة المنشور: %s', count($ev), $werr)] : []);
 }
