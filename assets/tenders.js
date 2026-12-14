@@ -1,6 +1,6 @@
 /* المنافسات والمناقصات: قايمة بكروت أرقام، بوب أب التفاصيل، وحفظ/تقديم/صفقة/إخفاء لصف أو لكذا صف */
 (function () {
-  var C = window.TND, root = document.getElementById('tnd'); if (!C || !root) return; var L = C.L;
+  var C = window.TND, root = document.getElementById('tnd'); if (!C || !root || root.dataset.tndInit) return; root.dataset.tndInit = '1'; var L = C.L; // مرة واحدة بس: لو اتشغّل مرتين الضغطة الافتراضية على "تناسبك" بتلغي نفسها
   // سويتش العرض: نشطة / مرساة — بيبدّل data-view على الجذر ويظهر/يخفي اللوحات (في ملف خارجي عشان يشتغل مع SPA)
   (function () {
     var btns = root.querySelectorAll('[data-view-btn]'); if (!btns.length) return;
@@ -89,7 +89,7 @@
     });
   })();
   var nm = mk.rows().filter(function (r) { return r.dataset.match === '1'; }).length; // الافتراضي: تناسبك، ولو فاضية: كل النشطة
-  var first = root.querySelector('[data-mk-stat="' + (nm ? 'match' : 'all') + '"]'); if (first) { root.querySelectorAll('[data-mk-stat]').forEach(function (x) { x.classList.remove('mk-on'); }); first.click(); }
+  var first = root.querySelector('[data-mk-stat="' + (nm ? 'match' : 'all') + '"]'); if (first) { root.querySelectorAll('[data-mk-stat]').forEach(function (x) { x.classList.remove('mk-on'); }); first.click(); } root.classList.add('tnd-ready');
   // الأرقام فوق بتتحدث مع كل تغيير
   function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, eval: 0 };
     mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.ev === '1') n.eval++; });
