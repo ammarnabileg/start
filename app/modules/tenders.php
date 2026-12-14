@@ -544,7 +544,7 @@ function tnd_etimad_tick(): string
     if (!tnd_apify_lock()) return 'busy'; // نفس القفل: مايتعارضش مع Apify
     try {
         $first = (string)setting('tenders_etimad_full_done', '') === '';
-        $rows = tnd_etimad_pull_rows($first ? 4 : 2, $first ? 60 : 25); // أول مرة: آخر شهر (لحد 1440)، بعدها: آخر يومين
+        $rows = tnd_etimad_pull_rows($first ? 4 : 3, $first ? 100 : 40); // أول مرة: آخر شهر (لحد 1440)، بعدها: آخر يومين
         $res = tnd_ingest('etimad', $rows);
         if (($res['new'] + $res['updated']) > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
         tnd_pull_stamp('etimad');
@@ -557,6 +557,31 @@ function tnd_etimad_tick(): string
     } finally {
         try { db()->query("SELECT RELEASE_LOCK('tnd_apify')"); } catch (Throwable $e) {}
     }
+}
+
+/** سحب تعويضي: نافذة كاملة ($win: 5 = آخر 3 شهور) صفحة صفحة بالترتيب، وبيحفظ كل 20 صفحة. بيرجّع ملخص. */
+function tnd_etimad_backfill(int $win = 5, int $maxPages = 400): array
+{
+    if (!tnd_apify_lock()) return ['error' => 'busy'];
+    $tot = ['pages' => 0, 'rows' => 0, 'new' => 0, 'updated' => 0, 'error' => ''];
+    try {
+        $buf = []; $size = 24;
+        for ($pg = 1; $pg <= $maxPages; $pg++) {
+            $batch = [];
+            for ($try = 0; $try < 3; $try++) { try { $batch = tnd_etimad_req(['PageSize' => $size, 'PageNumber' => $pg, 'PublishDateId' => $win, 'TenderCategory' => 0]); break; } catch (Throwable $e) { if ($try === 2) throw $e; sleep(3); } }
+            foreach ($batch as $r) if (is_array($r)) $buf[] = $r;
+            $tot['pages'] = $pg; $tot['rows'] += count($batch);
+            $last = count($batch) < $size;
+            if ($buf && ($last || $pg % 20 === 0)) { $res = tnd_ingest('etimad', $buf); $tot['new'] += $res['new']; $tot['updated'] += $res['updated']; $buf = []; }
+            if ($last) break;
+            usleep(900000);
+        }
+        if ($buf) { $res = tnd_ingest('etimad', $buf); $tot['new'] += $res['new']; $tot['updated'] += $res['updated']; }
+    } catch (Throwable $e) { $tot['error'] = mb_substr($e->getMessage(), 0, 160); }
+    finally { try { db()->query("SELECT RELEASE_LOCK('tnd_apify')"); } catch (Throwable $e) {} }
+    if ($tot['new'] + $tot['updated'] > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
+    save_setting('tenders_etimad_backfill', json_encode(['at' => gmdate('c'), 'win' => $win] + $tot));
+    return $tot;
 }
 
 /** سحب فوري عند الطلب (زرار «اسحب الآن» للمالك) - نافذة اليومين. بيرجّع نتيجة tnd_ingest. */
