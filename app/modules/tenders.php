@@ -241,6 +241,7 @@ function tnd_cfg(): array
 {
     $v = json_decode((string)setting('tnd_cfg_' . (int)ws('id'), ''), true); $v = is_array($v) ? $v : [];
     $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2)];
+    $c['add'] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,،;\n]+/u', implode("\n", array_map('strval', $c['add'])))), 'strlen'))); // كلمات قديمة محفوظة مع فواصل تتقسم
     $off = array_flip(array_map('tnd_norm', $c['off'])); $c['auto'] = tnd_kb_words(); $words = [];
     foreach (array_merge($c['auto'], $c['add']) as $w) { $k = tnd_norm($w); if ($k !== '' && !isset($off[$k])) $words[$k] = $w; }
     $c['words'] = array_values($words);

@@ -34,11 +34,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (in_array($a, ['kw_add', 'kw_off', 'kw_on', 'kw_del', 'cfg'], true)) {
         if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
-        $c = tnd_cfg(); $w = mb_substr(trim((string)($_POST['w'] ?? '')), 0, $a === 'kw_add' ? 40 : 255); $k = tnd_norm($w);
+        $c = tnd_cfg(); $w = mb_substr(trim((string)($_POST['w'] ?? '')), 0, 255); $k = tnd_norm($w);
         $drop = function (array $l) use ($k) { return array_values(array_filter($l, function ($x) use ($k) { return tnd_norm($x) !== $k; })); };
-        if ($a === 'kw_add' && mb_strlen($k) < 2) $J(['ok' => false, 'error' => t('الكلمة قصيرة جدًا.')]);
-        if ($a === 'kw_add' && count($c['add']) >= 60) $J(['ok' => false, 'error' => t('وصلت للحد الأقصى (60 كلمة).')]);
-        if ($a === 'kw_add' && mb_strlen($k) >= 2) { $c['off'] = $drop($c['off']); if (!in_array($k, array_map('tnd_norm', $c['words']), true)) $c['add'][] = $w; }
+        if ($a === 'kw_add') { // أكتر من كلمة مفصولة بفاصلة (, أو ،) أو سطر جديد
+            $ws = array_values(array_filter(array_map(function ($x) { return mb_substr(trim($x), 0, 40); }, preg_split('/[,،;\n]+/u', (string)($_POST['w'] ?? ''))), function ($x) { return mb_strlen(tnd_norm($x)) >= 2; }));
+            if (!$ws) $J(['ok' => false, 'error' => t('الكلمة قصيرة جدًا.')]);
+            foreach ($ws as $w1) { $k1 = tnd_norm($w1);
+                if (count($c['add']) >= 60) $J(['ok' => false, 'error' => t('وصلت للحد الأقصى (60 كلمة).')]);
+                $c['off'] = array_values(array_filter($c['off'], function ($x) use ($k1) { return tnd_norm($x) !== $k1; }));
+                if (!in_array($k1, array_map('tnd_norm', array_merge($c['words'], $c['add'])), true)) $c['add'][] = $w1; }
+            $w = implode('، ', $ws);
+        }
         if ($a === 'kw_off' && $k !== '' && !in_array($k, array_map('tnd_norm', $c['off']), true)) { if (count($c['off']) >= 200) $J(['ok' => false, 'error' => t('وصلت للحد الأقصى.')]); $c['off'][] = $w; }
         if ($a === 'kw_on') $c['off'] = $drop($c['off']);
         if ($a === 'kw_del') $c['add'] = $drop($c['add']);
@@ -276,7 +282,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         <?php if (function_exists('ai_connection') && ai_connection()): ?><button type="button" id="kw-ai" class="kwp-ai" title="<?= e(t('حدّث بلغة اعتماد')) ?>"><?= ui_icon('spark', 'w-3.5 h-3.5') ?><span><?= e(t('اقتراح')) ?></span></button><?php endif; ?>
         <button type="button" class="kwp-x" popovertarget="tnd-cfg" popovertargetaction="hide"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
       <p class="kwp-note"><?= ui_icon('bulb', 'w-3.5 h-3.5') ?><?= e(t('يتم السحب على الكلمات المفعّلة فقط لتوفير الرصيد. الرقم = عدد المنافسات النشطة المطابقة.')) ?></p>
-      <form id="kw-add" class="kwp-add" data-no-ajax><input name="w" maxlength="40" dir="auto" placeholder="<?= e(t('أضف كلمة… مثلًا: صيانة شبكات')) ?>"><button><?= ui_icon('plus', 'w-4 h-4') ?></button></form>
+      <form id="kw-add" class="kwp-add" data-no-ajax><input name="w" maxlength="300" dir="auto" placeholder="<?= e(t('أضف كلمة أو أكتر بفاصلة… مثلًا: صيانة شبكات، كاميرات')) ?>"><button><?= ui_icon('plus', 'w-4 h-4') ?></button></form>
       <div class="kwp-tabs" role="tablist"><?php $first = true; foreach (['act' => t('نشاطات'), 'kw' => t('كلمات'), 'mine' => t('كلماتك')] as $k => $l): if (!$grp[$k] && $k !== 'mine') continue; ?><button type="button" data-kt="<?= $k ?>" class="<?= $first ? 'on' : '' ?>"><?= e($l) ?><i><?= count($grp[$k]) ?></i></button><?php $first = false; endforeach; ?></div>
       <?php $first = true; foreach (['act', 'kw', 'mine'] as $k): if (!$grp[$k] && $k !== 'mine') continue;
         $live = []; $zero = []; foreach ($grp[$k] as $w) { if ($k !== 'mine' && !(int)($cnt[$w] ?? 0) && !isset($offK[tnd_norm($w)])) $zero[] = $w; else $live[] = $w; } ?>
