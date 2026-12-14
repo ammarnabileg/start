@@ -397,5 +397,238 @@
   "name": "World Bank",
   "type": "wb",
   "url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=100&srt=noticedate&order=desc&project_ctry_code=LY&fl=id,bid_description,notice_type,submission_deadline_date,noticedate,project_name,contact_organization"
+ },
+ {
+  "key": "ct_eg",
+  "co": "EG",
+  "name": "EgyptTenders",
+  "url": "https://www.egypttenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_ae",
+  "co": "AE",
+  "name": "UaeTenders",
+  "url": "https://www.uaetenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_om",
+  "co": "OM",
+  "name": "OmanTenders",
+  "url": "https://www.omantenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_jo",
+  "co": "JO",
+  "name": "JordanTenders",
+  "url": "https://www.jordantenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_lb",
+  "co": "LB",
+  "name": "LebanonTenders",
+  "url": "https://www.lebanontenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_sy",
+  "co": "SY",
+  "name": "SyriaTenders",
+  "url": "https://www.syriatenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_ps",
+  "co": "PS",
+  "name": "PalestineTenders",
+  "url": "https://www.palestinetenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_ly",
+  "co": "LY",
+  "name": "LibyaTenders",
+  "url": "https://www.libyatenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_ma",
+  "co": "MA",
+  "name": "MoroccoTenders",
+  "url": "https://www.moroccotenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_mr",
+  "co": "MR",
+  "name": "MauritaniaTenders",
+  "url": "https://www.mauritaniatenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_sd",
+  "co": "SD",
+  "name": "SudanTenders",
+  "url": "https://www.sudantenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_so",
+  "co": "SO",
+  "name": "SomaliaTenders",
+  "url": "https://www.somaliatenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_dj",
+  "co": "DJ",
+  "name": "DjiboutiTenders",
+  "url": "https://www.djiboutitenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "ct_km",
+  "co": "KM",
+  "name": "ComorosTenders",
+  "url": "https://www.comorostenders.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "tc_ae",
+  "co": "AE",
+  "name": "TenderUAE",
+  "url": "https://www.tenderuae.com/",
+  "match": "/tender/[0-9]",
+  "all": 1
+ },
+ {
+  "key": "tc_om",
+  "co": "OM",
+  "name": "TenderOman",
+  "url": "https://www.tenderoman.com/",
+  "match": "/tender/[0-9]",
+  "all": 1
+ },
+ {
+  "key": "tc_iq",
+  "co": "IQ",
+  "name": "TenderIraq",
+  "url": "https://www.tenderiraq.com/",
+  "match": "/tender/[0-9]",
+  "all": 1
+ },
+ {
+  "key": "tc_qa",
+  "co": "QA",
+  "name": "TenderQatar",
+  "url": "https://www.tenderqatar.com/",
+  "match": "/tender/[0-9]",
+  "all": 1
+ },
+ {
+  "key": "undp",
+  "co": "",
+  "cos": [
+   "LB",
+   "IQ",
+   "SY",
+   "LY",
+   "MA",
+   "JO",
+   "TN",
+   "SO",
+   "YE",
+   "KM",
+   "SD",
+   "BH",
+   "DJ",
+   "EG",
+   "SA",
+   "PS",
+   "MR"
+  ],
+  "name": "UNDP",
+  "type": "undp",
+  "url": "https://procurement-notices.undp.org/"
+ },
+ {
+  "key": "ti_kw",
+  "co": "KW",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-kuwait-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_sa",
+  "co": "SA",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-saudi-arabia-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_eg",
+  "co": "EG",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-egypt-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_tn",
+  "co": "TN",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-tunisia-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_mr",
+  "co": "MR",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-mauritania-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_sd",
+  "co": "SD",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-sudan-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_so",
+  "co": "SO",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-somalia-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_dj",
+  "co": "DJ",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-djibouti-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "ti_km",
+  "co": "KM",
+  "name": "TendersInfo",
+  "url": "https://www.tendersinfo.com/global-comoros-tenders.php",
+  "match": "tenders_details/"
+ },
+ {
+  "key": "cs_kw",
+  "co": "KW",
+  "name": "KuwaitTender",
+  "url": "https://www.kuwaittender.com/",
+  "match": "/tender/"
+ },
+ {
+  "key": "cs_bh",
+  "co": "BH",
+  "name": "BahrainTender",
+  "url": "https://www.bahraintender.com/",
+  "match": "/tender/"
  }
 ]
