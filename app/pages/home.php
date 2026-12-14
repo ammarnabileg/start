@@ -193,7 +193,7 @@ html{scroll-behavior:smooth}
 
 /* 13) تبويبات بمؤشّر منزلق */
 .tabs{position:relative}
-.tab-ind{position:absolute;inset-block-start:0;height:100%;border-radius:9999px;background:linear-gradient(90deg,var(--b1),var(--b2));box-shadow:0 10px 24px -8px rgba(37,99,235,.6);transition:transform .4s cubic-bezier(.22,1,.36,1),width .4s cubic-bezier(.22,1,.36,1);z-index:0}
+.tab-ind{display:none!important;position:absolute;inset-block-start:0;height:100%;border-radius:9999px;background:linear-gradient(90deg,var(--b1),var(--b2));box-shadow:0 10px 24px -8px rgba(37,99,235,.6);transition:transform .4s cubic-bezier(.22,1,.36,1),width .4s cubic-bezier(.22,1,.36,1);z-index:0}
 
 /* 14) المخطّط الدائري SVG */
 .diag .spoke{stroke-dashoffset:1;transition:stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1)}
