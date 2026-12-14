@@ -85,6 +85,19 @@ function tndf_parse(array $f, string $body, string $base): array
 {
     $items = [];
     $head = substr($body, 0, 3000);
+    if (($f['type'] ?? '') === 'undp') { // UNDP: صف لكل منافسة، والدولة من كود المكتب (ISO3)
+        $iso = ['SAU' => 'SA', 'ARE' => 'AE', 'KWT' => 'KW', 'QAT' => 'QA', 'BHR' => 'BH', 'OMN' => 'OM', 'EGY' => 'EG', 'JOR' => 'JO', 'IRQ' => 'IQ', 'LBN' => 'LB', 'SYR' => 'SY', 'PSE' => 'PS', 'PAL' => 'PS', 'PAPP' => 'PS',
+            'YEM' => 'YE', 'LBY' => 'LY', 'TUN' => 'TN', 'DZA' => 'DZ', 'MAR' => 'MA', 'MRT' => 'MR', 'SDN' => 'SD', 'SOM' => 'SO', 'DJI' => 'DJ', 'COM' => 'KM'];
+        if (!preg_match_all('#<a href="(view_negotiation\.cfm\?nego_id=\d+)"[^>]*>(.*?)</a>#s', $body, $m, PREG_SET_ORDER)) return [];
+        foreach ($m as $r) {
+            preg_match_all('#<span>(.*?)</span>#s', $r[2], $c); $c = array_map('tndf_txt', $c[1] ?? []);
+            if (count($c) < 5 || !preg_match('#^UNDP-([A-Z]{3,4})#', $c[2], $o) || !isset($iso[$o[1]])) continue;
+            $d = strtotime((preg_match('/\d{1,2}-[A-Za-z]{3}-\d{2}/', $c[4], $dm) ? $dm[0] : '')); $p = strtotime((string)($c[5] ?? ''));
+            $items[] = ['title' => $c[0], 'url' => 'https://procurement-notices.undp.org/' . $r[1], 'deadline' => $d ? date('Y-m-d 23:59:00', $d) : null, 'pub' => $p ? date('Y-m-d H:i:s', $p) : null,
+                'agency' => 'UNDP ' . trim(explode('/', $c[2])[1] ?? ''), 'co' => $iso[$o[1]]];
+        }
+        return $items;
+    }
     if (($f['type'] ?? '') === 'wb') { // واجهة البنك الدولي (JSON)
         $j = json_decode($body, true); $list = $j['procnotices'] ?? [];
         foreach ((array)$list as $n) {
@@ -175,7 +188,7 @@ function tndf_run(array $feeds): array
                 $items = tndf_parse($f, $body, $final ?: (string)$f['url']);
                 $rows = [];
                 foreach ($items as $it) $rows[] = ['tenderId' => hexdec(substr(md5($key . '|' . $it['url'] . '|' . $it['title']), 0, 15)), 'tenderName' => $it['title'],
-                    'agencyName' => (string)(($it['agency'] ?? '') ?: ($f['agency'] ?? $f['name'])), 'country' => strtoupper((string)$f['co']), 'url' => $it['url'],
+                    'agencyName' => (string)(($it['agency'] ?? '') ?: ($f['agency'] ?? $f['name'])), 'country' => strtoupper((string)(($it['co'] ?? '') ?: $f['co'])), 'url' => $it['url'],
                     'submitionDate' => $it['pub'], 'lastOfferPresentationDate' => $it['deadline']];
                 if ($rows) { $r = tnd_ingest($key, $rows); $s['n'] = count($rows); $s['new'] = $r['new']; }
                 else $s['err'] = 'no items';
