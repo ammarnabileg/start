@@ -137,4 +137,8 @@ return [
     'إشارات توسع وتوظيف' => 'Expansion & hiring signals',
     '%s إشارة توسع' => '%s expansion signals',
     'إشارات شراء: %s إشارة توسع، %s خبرًا حديثًا' => 'Buying signals: %s expansion signals, %s recent news',
+    'حفظ النطاق' => "Save domain",
+    'تم حفظ النطاق ✓' => "Domain saved ✓",
+    'أضف نطاق الشركة في الأعلى لنجد أهم أشخاصها في Apollo.' => "Add the company's domain above so we can find its key people in Apollo.",
+    'اكتب نطاقًا صحيحًا مثل company.com' => "Enter a valid domain like company.com",
 ];

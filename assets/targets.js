@@ -111,19 +111,23 @@
     var cells = [[L.iInd, d.industry], [L.iEmp, d.emp > 0 ? Number(d.emp).toLocaleString() : ''], [L.iLoc, d.loc], [L.iPhone, d.phone ? '<a dir="ltr" class="link" href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a>' : '', 1],
       [L.iIn, d.linkedin ? '<a class="link" target="_blank" rel="noopener" href="' + esc(d.linkedin) + '">LinkedIn ↗</a>' : '', 1]];
     box.innerHTML = cells.map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 truncate">' + (x[1] ? (x[2] ? x[1] : esc(x[1])) : '<span class="text-ink-300">-</span>') + '</dd></div>'; }).join('');
+    if (!d.domain) box.insertAdjacentHTML('beforeend', '<form data-tgdom class="col-span-full flex gap-2 items-center rounded-xl border border-dashed border-brand-300 bg-brand-50/40 p-2"><input name="domain" dir="ltr" required placeholder="company.com" class="flex-1 min-w-0 rounded-lg border border-ink-200 bg-white px-3 h-9 text-sm outline-none focus:border-brand-400"><button class="btn-primary !py-1.5 shrink-0">' + esc(L.domSave) + '</button></form>');
     ab.textContent = d.about || ''; ab.classList.toggle('hidden', !d.about);
     document.getElementById('tg-enrich').classList.toggle('hidden', !d.domain);
   }
   document.getElementById('tg-enrich').addEventListener('click', function () { var b = this, r = rowOf(cur), sp = b.querySelector('span'), old = sp.textContent; if (!r) return; b.disabled = true; sp.textContent = L.enBusy;
     enrich(r).then(function (j) { b.disabled = false; sp.textContent = old; enrichMsg(j); if (j.ok) { var d = r.dataset; info(d); document.getElementById('tg-dlg-name').textContent = d.name; document.getElementById('tg-dlg-sub').textContent = d.sub;
       if (d.logo) document.getElementById('tg-dlg-logo').innerHTML = '<img src="' + esc(d.logo) + '" alt="" class="w-full h-full object-contain bg-white">'; mk.apply(); } }); });
+  document.addEventListener('submit', function (e) { var f = e.target.closest('[data-tgdom]'); if (!f) return; e.preventDefault(); var b = f.querySelector('button'); b.disabled = true;
+    post({ action: 'domain', id: cur, domain: f.domain.value }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); var r = rowOf(cur); if (r) r.dataset.domain = j.domain; toast(L.domDone); open(cur);
+      if (r) enrich(r).then(function (k) { if (k.ok && cur == r.dataset.id) open(cur); mk.apply(); }); }).catch(function () { b.disabled = false; toast(L.err, 'error'); }); });
   var pf = document.querySelector('#tg-addp form');
   pf.addEventListener('submit', function (e) { e.preventDefault(); var b = pf.querySelector('button'), o = { action: 'person', id: cur }; ['name', 'title', 'phone', 'email'].forEach(function (k) { o[k] = pf.elements[k].value; }); b.disabled = true;
     post(o).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); toast(j.merged ? L.pMerged : L.pAdded); pf.reset(); document.getElementById('tg-addp').open = false;
       if (known.querySelector('p')) known.innerHTML = ''; var ex = known.querySelector('[data-lid="' + j.person.id + '"]'); if (ex) ex.remove(); known.insertAdjacentHTML('afterbegin', personRow(j.person)); }).catch(function () { b.disabled = false; toast(L.err, 'error'); }); });
   function renderAp(a, append) {
     if (!C.apollo || !a) { ap.innerHTML = '<p class="text-sm text-ink-500">' + esc(L.noApollo) + ' <a class="link" href="' + esc(C.connectUrl) + '">→</a></p>'; more.classList.add('hidden'); return; }
-    if (a.reason === 'nodomain') { ap.innerHTML = '<p class="text-sm text-ink-400">' + esc(L.noDomain) + '</p>'; more.classList.add('hidden'); return; }
+    if (a.reason === 'nodomain') { ap.innerHTML = '<p class="text-sm text-ink-400">' + esc(L.noDomainAdd) + '</p>'; more.classList.add('hidden'); return; }
     if (a.error) { ap.innerHTML = '<p class="text-sm text-red-600">' + esc(a.error) + '</p>'; more.classList.add('hidden'); return; }
     var seen = {}; [].forEach.call(ap.querySelectorAll('[data-pid]'), function (x) { seen[x.dataset.pid] = 1; });
     var h = a.people.filter(function (p) { return !append || !seen[p.id]; }).map(apRow).join('');

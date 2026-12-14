@@ -55,6 +55,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try { $l = crm_reveal($co, $pid, $prefs); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
         $J(['ok' => true, 'person' => $person(crm_lead((int)$l['id']))]);
     }
+    if ($a === 'domain') {
+        $co = $getCo((int)($_POST['id'] ?? 0)); if (!$co) $J(['ok' => false], 404);
+        $d = strtolower(trim((string)($_POST['domain'] ?? ''))); $d = preg_replace('~^[a-z]+://~', '', $d); $d = preg_replace('~^www\.~', '', explode('/', $d)[0]); $d = explode('@', $d); $d = end($d);
+        if (!preg_match('~^[a-z0-9.-]+\.[a-z]{2,}$~', $d)) $J(['ok' => false, 'error' => t('اكتب نطاقًا صحيحًا مثل company.com')], 400);
+        db()->prepare('UPDATE crm_companies SET domain = ? WHERE id = ? AND workspace_id = ?')->execute([$d, (int)$co['id'], $wid]);
+        log_activity('crm.target_domain', $co['id'] . ' ' . $d);
+        $J(['ok' => true, 'domain' => $d]);
+    }
     if ($a === 'enrich') {
         $co = $getCo((int)($_POST['id'] ?? 0)); if (!$co) $J(['ok' => false], 404);
         if (trim((string)$co['domain']) === '') $J(['ok' => false, 'error' => t('الشركة دي مالهاش دومين، ضيفه الأول عشان نكمّل بياناتها.')], 400);
@@ -190,7 +198,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $s
       </div>
     </dialog>
     <script>window.TG = <?= json_encode(['csrf' => csrf_token(), 'url' => url('crm'), 'apollo' => $hasApollo, 'reveal' => $canReveal, 'connectUrl' => url('connectors'),
-        'L' => ['none' => t('لسه مفيش أشخاص من الشركة دي عندك.'), 'noApollo' => t('اربط Apollo من التكاملات عشان تشوف أهم الأشخاص في الشركة.'), 'noDomain' => t('الشركة دي مالهاش دومين، فمش هنقدر نلاقي أشخاصها في Apollo.'),
+        'L' => ['none' => t('لسه مفيش أشخاص من الشركة دي عندك.'), 'noApollo' => t('اربط Apollo من التكاملات عشان تشوف أهم الأشخاص في الشركة.'), 'domSave' => t('حفظ النطاق'), 'domDone' => t('تم حفظ النطاق ✓'), 'noDomainAdd' => t('أضف نطاق الشركة في الأعلى لنجد أهم أشخاصها في Apollo.'), 'noDomain' => t('الشركة دي مالهاش دومين، فمش هنقدر نلاقي أشخاصها في Apollo.'),
         'nobody' => t('Apollo مالقاش أشخاص تانيين.'), 'reveal' => t('اكشف البيانات'), 'busy' => t('بنكشف…'), 'added' => t('اتضافت ✓'), 'dup' => t('الشركة دي موجودة بالفعل.'), 'err' => t('حصلت مشكلة.'),
         'aiBusy' => t('بنحلل قاعدة المعرفة ونجيب شركات…'), 'aiDone' => t('اتضافت %s شركة'), 'aiOff' => t('اقتراح الشركات محتاج مزود ذكاء اصطناعي مربوط من التكاملات.'), 'confirmRm' => t('تشيل الشركة دي من القايمة؟'),
         'confirmRmN' => t('تشيل %s شركة من القايمة؟'), 'open' => t('افتح'), 'hasEmail' => t('فيه إيميل'), 'hasPhone' => t('فيه رقم'), 'enBusy' => t('بنكمّل…'), 'emp' => t('موظف'), 'enDone' => t('اتكمّلت البيانات ✓'), 'enNone' => t('مالقيناش بيانات زيادة للشركة دي.'), 'enN' => t('اتكمّلت بيانات %s شركة'),
