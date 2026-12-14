@@ -46,14 +46,14 @@ $groups = [
         ['M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1', t('التكاملات'), t('Apollo وApify وZernio ومزوّدو الذكاء الاصطناعي، مع حد استهلاك شهري تضعه أنت.')],
     ]],
 ];
-$steps = [[t('عرّفنا بشركتك'), t('ارفع ملفاتك أو أعطنا رابط موقعك؛ نقرأه كله ونبني ملف الشركة دون ذكاء اصطناعي.')], [t('اربط حساباتك'), t('حسابات التواصل وواتساب والإعلانات وApollo، بضغطة لكل منها.')],
-    [t('اعمل من مكان واحد'), t('فرص وعملاء ومحتوى ورسائل في شاشة واحدة، مع تنبيه لكل جديد.')], [t('تابع النتائج'), t('ما الذي جاء بالعملاء، وأي منشور نجح، وأين تذهب الميزانية.')]];
-$faq = [[t('من أين تأتي بيانات المنافسات؟'), t('من منصة اعتماد الحكومية عبر أدوات بيانات متخصصة، وتُحدّث يوميًا.')],
-    [t('هل أحتاج حسابًا في اعتماد؟'), t('لمتابعة المنافسات والترسيات لا. التقديم نفسه وشراء كراسة الشروط يتمان من حسابك في اعتماد.')],
-    [t('هل تستخدمون الذكاء الاصطناعي في كل شيء؟'), t('لا. قراءة موقعك وملفاتك ومطابقة المنافسات تتم دون ذكاء اصطناعي. نستخدمه فقط عند الكتابة والتحليل، وبحد استهلاك تضعه أنت.')],
+$steps = [[t('اكتب رابط موقعك'), t('بدون تسجيل. نقرأ موقعك وملف شركتك لو رفعته.')], [t('خد تقريرك المجاني'), t('منافسات مفتوحة في مجالك، وشركات محتمل تشتري منك، وأصحاب القرار، وتموضع ومنشورات.')],
+    [t('افتح حسابك واشتغل عليه'), t('التقرير بيتحفظ في حسابك: تابع المنافسات، وكلّم أصحاب القرار، وانشر من نفس المكان.')], [t('قِس اللي بيجيب فلوس'), t('أي منافسة كسبتها، وأي منشور جاب عملاء، وفين بتروح الميزانية.')]];
+$faq = [[t('التحليل مجاني فعلًا؟'), t('أيوه. التقرير الأول مجاني بالكامل ومن غير تسجيل ولا بطاقة. بتسجّل بس لو عاوز تحفظه وتشتغل عليه.')],
+    [t('من أين تأتي بيانات المنافسات؟'), t('من منصة اعتماد وأكثر من 70 مصدرًا رسميًا ودوليًا في 22 دولة عربية، وتُحدَّث يوميًا.')],
+    [t('الشركات وأصحاب القرار حقيقيين؟'), t('أيوه، من قواعد بيانات شركات عالمية للسوق اللي تختاره. بنعرض الأسماء والمناصب، والتواصل المباشر من جوه حسابك.')],
+    [t('هل أحتاج حسابًا في اعتماد؟'), t('لمتابعة المنافسات لا. التقديم نفسه وشراء الكراسة يتمان من حسابك في اعتماد.')],
     [t('هل أحتاج كل الخدمات؟'), t('لا. فعّل ما تحتاجه فقط، وتختفي باقي الأقسام من القائمة.')],
-    [t('هل تدعم العربية والإنجليزية؟'), t('نعم، الواجهة كاملة بالعربية الفصحى والإنجليزية، مع وضع فاتح وداكن.')],
-    [t('هل بياناتي آمنة؟'), t('كل شركة لها مساحة منفصلة، والصلاحيات لكل موظف حسب دوره، والمفاتيح محفوظة مشفّرة.')]];
+    [t('هل بياناتي آمنة؟'), t('كل شركة لها مساحة منفصلة، والصلاحيات لكل موظف حسب دوره، والمفاتيح محفوظة مشفّرة. ملفك المرفوع يُستخدم للتقرير فقط.')]];
 $svcCount = array_sum(array_map(function ($g) { return count($g[2]); }, $groups));
 $stats = [
     [count($groups), '', t('أقسام متكاملة')],
@@ -97,23 +97,30 @@ html{scroll-behavior:smooth}
 .lp-head.shrunk{background:rgba(255,255,255,.82);backdrop-filter:blur(14px);box-shadow:0 8px 30px -18px rgba(15,23,42,.35);border-bottom:1px solid rgba(226,232,240,.9)}
 .dark .lp-head.shrunk{background:rgba(10,15,30,.72);border-bottom-color:rgba(255,255,255,.08)}
 /* فوق الهيرو الداكن (قبل التمرير): نصوص فاتحة */
-.lp-head:not(.shrunk){color:#fff}
-.lp-head:not(.shrunk) .hd-logo{color:#fff}
-.lp-head:not(.shrunk) nav a{color:rgba(226,232,240,.82)}
-.lp-head:not(.shrunk) nav a:hover{color:#fff}
-.lp-head:not(.shrunk) .btn-ghost{color:#fff;border-color:rgba(255,255,255,.25)}
-.lp-head:not(.shrunk) .btn-ghost:hover{background:rgba(255,255,255,.1)}
+.dark .lp-head:not(.shrunk){color:#fff}
+.dark .lp-head:not(.shrunk) .hd-logo{color:#fff}
+.dark .lp-head:not(.shrunk) nav a{color:rgba(226,232,240,.82)}
+.dark .lp-head:not(.shrunk) nav a:hover{color:#fff}
+.dark .lp-head:not(.shrunk) .btn-ghost{color:#fff;border-color:rgba(255,255,255,.25)}
+.dark .lp-head:not(.shrunk) .btn-ghost:hover{background:rgba(255,255,255,.1)}
+.lp-head:not(.shrunk){background:transparent}
 .lp-navlink{position:relative}
 .lp-navlink::after{content:"";position:absolute;inset-inline-start:0;inset-block-end:-4px;height:2px;width:100%;background:linear-gradient(90deg,var(--b1),var(--b2));transform:scaleX(0);transform-origin:inline-start;transition:transform .3s cubic-bezier(.22,1,.36,1)}
 .lp-navlink:hover::after{transform:scaleX(1)}
 
 /* 3) الهيرو الداكن + توهّجات مموّهة + شبكة + حبوب ضوضاء */
-.hero{position:relative;overflow:hidden;background:
+/* الهيرو: فاتح افتراضيًا، وداكن مع .dark */
+.hero{--hfg:#0f172a;--hmute:#475569;position:relative;overflow:hidden;margin-top:-4rem;padding-top:4rem;background:
+  radial-gradient(55% 55% at 80% 10%,rgba(37,99,235,.14),transparent 60%),
+  radial-gradient(50% 50% at 10% 90%,rgba(132,204,22,.12),transparent 60%),
+  linear-gradient(180deg,#f5f9ff 0%,#eef4ff 70%,#fff 100%)}
+.dark .hero{--hfg:#fff;--hmute:rgba(226,232,240,.78);background:
   radial-gradient(60% 55% at 78% 8%,rgba(37,99,235,.42),transparent 60%),
   radial-gradient(55% 55% at 15% 85%,rgba(6,182,212,.30),transparent 60%),
   radial-gradient(40% 40% at 55% 60%,rgba(132,204,22,.14),transparent 60%),
   linear-gradient(180deg,var(--navy) 0%,var(--navy2) 70%,#0e1a3f 100%)}
-.hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:radial-gradient(circle at 1px 1px,rgba(148,163,184,.14) 1px,transparent 0);background-size:26px 26px;mask-image:radial-gradient(120% 90% at 50% 10%,#000,transparent 75%)}
+.hero-fade{background:linear-gradient(180deg,transparent,#fff 70%)!important}.dark .hero-fade{background:linear-gradient(180deg,transparent,var(--navy2) 60%)!important}
+.dark .hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:radial-gradient(circle at 1px 1px,rgba(148,163,184,.14) 1px,transparent 0);background-size:26px 26px;mask-image:radial-gradient(120% 90% at 50% 10%,#000,transparent 75%)}
 .hero-fade{position:absolute;inset-inline:0;inset-block-end:-1px;height:120px;background:linear-gradient(180deg,transparent,var(--navy2) 60%);pointer-events:none}
 /* 4) توهّجات طايرة بعمق مختلف (parallax) */
 .glow{position:absolute;border-radius:9999px;filter:blur(80px);pointer-events:none;will-change:transform}
@@ -242,6 +249,22 @@ html{scroll-behavior:smooth}
 .hc-you{justify-content:flex-end}
 .hc-you .bub{background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;border-start-end-radius:6px}
 
+
+.h-fg{color:var(--hfg)}.h-mute{color:var(--hmute)}
+.h-grad{background:linear-gradient(90deg,#2563eb,#0891b2 45%,#65a30d);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dark .h-grad{background-image:linear-gradient(90deg,#60a5fa,#22d3ee 45%,#a3e635)}
+.h-pill{color:#1e3a8a;background:#fff;border:1px solid #dbeafe;box-shadow:0 6px 20px -10px rgba(37,99,235,.4)}.dark .h-pill{color:rgba(255,255,255,.9);background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.15);box-shadow:none}
+.h-form{background:#fff;border:1px solid #dbe4f0;box-shadow:0 24px 50px -24px rgba(15,23,42,.25)}.dark .h-form{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);box-shadow:none;backdrop-filter:blur(12px)}
+.h-in{background:#f8fafc;border:1px solid #e2e8f0;color:#0f172a;outline:none}.h-in:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.dark .h-in{background:#fff!important;color:#0f172a!important;border-color:transparent}
+.h-more summary{color:var(--hmute)}.h-file{border:1px dashed #cbd5e1;color:var(--hmute)}.dark .h-file{border-color:rgba(255,255,255,.25)}
+.h-stat{border-radius:16px;padding:12px;background:rgba(255,255,255,.7);border:1px solid #e2e8f0}.dark .h-stat{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
+.h-stat b{display:block;font-size:1.6rem;font-weight:800;color:var(--hfg);line-height:1.1}.h-stat span{font-size:12px;color:var(--hmute)}
+.h-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:2rem;align-items:center}@media(min-width:1024px){.h-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:1rem}}
+.amap-box{height:clamp(380px,46vw,600px);margin-inline:-1rem}.amap-box canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+@media(max-width:1023px){.amap-box{height:420px}}
+.lp-tab[aria-selected=true]{background:linear-gradient(90deg,var(--b1),var(--b2));color:#fff!important}
+.logos{background:#f8fafc;border-block:1px solid #eef2f7;color:#64748b}.dark .logos{background:var(--navy2);border-color:transparent;color:rgba(226,232,240,.6)}
 /* 19) زر العودة للأعلى */
 .totop{position:fixed;inset-block-end:22px;inset-inline-end:22px;z-index:40;opacity:0;transform:translateY(16px) scale(.9);pointer-events:none;transition:opacity .3s,transform .3s}
 .totop.on{opacity:1;transform:none;pointer-events:auto}
@@ -266,109 +289,94 @@ html{scroll-behavior:smooth}
 <header class="lp-head border-b border-transparent">
   <div class="max-w-6xl mx-auto px-4 h-16 flex items-center gap-4">
     <a href="<?= e(url('home')) ?>" class="hd-logo flex items-center gap-2 font-bold text-ink-900"><span class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white grid place-items-center shadow-lg shadow-brand-600/30"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?></a>
-    <nav class="hidden md:flex items-center gap-6 text-sm text-ink-600 ms-6"><a href="#live" class="lp-navlink hover:text-brand-600"><?= e(t('المنصة')) ?></a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
+    <nav class="hidden md:flex items-center gap-6 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
     <div class="ms-auto flex items-center gap-2"><div class="hidden sm:flex gap-2"><?= pref_switch() ?></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost !py-2"><?= e(t('دخول')) ?></a>
-      <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="btn-primary btn-shine mag !py-2 hidden sm:inline-flex"><?= e(t('ابدأ الآن')) ?></a><?php endif; ?></div>
+      <a href="#start" class="btn-primary btn-shine mag !py-2 hidden sm:inline-flex"><?= e(t('حلّل شركتي مجانًا')) ?></a></div>
   </div>
 </header>
 
-<!-- ============ HERO (داكن جريء) ============ -->
+<!-- ============ HERO = أول خطوة في الفانل: عرض واحد، فورم واحد، والخريطة الحية جنبه ============ -->
+<?php $amN = 0; $amCo = []; $amFeed = [];
+try {
+    $pdo = db();
+    foreach ($pdo->query("SELECT country, COUNT(*) n FROM tenders WHERE deadline >= NOW() AND country <> '' GROUP BY country") as $r) { $amCo[$r['country']] = (int)$r['n']; $amN += (int)$r['n']; }
+    // آخر منافسات مفتوحة حقيقية (عنوان + دولة بس) للكروت اللي بتطلع على الخريطة - بحد 3 لكل دولة
+    foreach ($pdo->query("SELECT country, name FROM tenders WHERE deadline >= NOW() AND country <> '' AND name <> '' ORDER BY id DESC LIMIT 400") as $r) {
+        if (count(array_filter($amFeed, fn($f) => $f[0] === $r['country'])) >= 3) continue;
+        $amFeed[] = [$r['country'], mb_substr(trim(preg_replace('/\s+/u', ' ', $r['name'])), 0, 70)];
+        if (count($amFeed) >= 36) break;
+    }
+} catch (Throwable $e) {}
+$lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 <section class="hero" id="hero">
-  <div class="glow g1" data-parallax="24"></div><div class="glow g2" data-parallax="-18"></div><div class="glow g3" data-parallax="30"></div>
-  <canvas class="lp-net" aria-hidden="true"></canvas>
+  <div class="glow g1" data-parallax="24"></div><div class="glow g2" data-parallax="-18"></div>
   <div class="hero-spot" id="heroSpot"></div>
-  <div class="relative max-w-6xl mx-auto px-4 pt-20 pb-28 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-    <div data-reveal="right" class="min-w-0">
-      <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 text-white/90 text-xs font-semibold px-3 py-1.5 backdrop-blur"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(t('منصة واحدة لكل تسويق ومبيعات شركتك')) ?></span>
-      <h1 class="mt-6 text-white font-extrabold leading-[1.1]" style="font-size:clamp(2.2rem,5.2vw,3.9rem)">
-        <?= e(t('شركتك تكسب')) ?> <span class="rot" data-rotate='<?= e(json_encode($rotate, JSON_UNESCAPED_UNICODE)) ?>'></span><br>
-        <span class="shine"><?= e(t('من منصة واحدة فقط')) ?></span>
-      </h1>
-      <p class="mt-6 text-lg leading-relaxed max-w-xl" style="color:rgba(226,232,240,.78)"><?= e(t('منافسات اعتماد وترسياتها، والعملاء والصفقات، والمحتوى والنشر على كل المنصات، والإعلانات، وصندوق رسائل موحّد مع واتساب والهاتف، والتحليلات - كلها من ملف شركتك وبفريقك وصلاحياتهم.')) ?></p>
-      <form method="post" action="/grow" enctype="multipart/form-data" class="mt-8 max-w-xl rounded-2xl p-3 sm:p-4" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px)">
-        <?= csrf_field() ?>
-        <div class="text-white font-bold mb-2"><?= e(t('خطة نمو لشركتك في دقيقة')) ?></div>
+  <div class="relative max-w-7xl mx-auto px-4 pt-14 lg:pt-20 pb-20 h-grid">
+    <div data-reveal="right" class="min-w-0 relative z-10">
+      <?php if ($amN > 0): ?><a href="#hero-map" class="h-pill inline-flex items-center gap-2 rounded-full text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(sprintf(t('%s منافسة مفتوحة الآن في 22 دولة عربية'), number_format($amN))) ?></a><?php endif; ?>
+      <h1 class="h-fg mt-5 font-extrabold leading-[1.12]" style="font-size:clamp(2rem,4vw,3.15rem)"><?= e(t('اعرف مين هيشتري منك')) ?><br><span class="h-grad"><?= e(t('قبل ما منافسك يعرف')) ?></span></h1>
+      <p class="h-mute mt-5 text-lg leading-relaxed max-w-xl"><?= e(t('اكتب رابط موقعك، وخلال دقيقة نطلعلك مجانًا: المنافسات الحكومية المفتوحة في مجالك، و5 شركات محتمل تشتري منك وأسماء أصحاب القرار فيها، وتموضع شركتك ومنشورات جاهزة.')) ?></p>
+      <form id="start" method="post" action="/grow" enctype="multipart/form-data" class="h-form mt-7 max-w-xl rounded-2xl p-2.5 scroll-mt-24">
+        <?= csrf_field() ?><input type="hidden" name="l" value="<?= $lgDef ?>">
         <div class="flex flex-col sm:flex-row gap-2">
-          <input name="u" required dir="ltr" placeholder="yourcompany.com" class="flex-1 min-w-0 rounded-xl px-4 py-3 text-ink-900 bg-white border-0">
-          <?= grow_country_picker('SA', 'dark') ?><select name="l" class="rounded-xl px-3 py-3 text-ink-900 bg-white border-0"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= $k ?>"><?= e($v[0]) ?></option><?php endforeach; ?></select>
-          <button class="rounded-xl font-bold px-5 py-3 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('ابدأ مجانًا')) ?></button>
+          <input name="u" required dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="h-in flex-1 min-w-0 rounded-xl px-4 py-3.5 text-base">
+          <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 text-white whitespace-nowrap" style="background:linear-gradient(90deg,#65a30d,#84cc16)"><?= e(t('حلّل شركتي مجانًا')) ?> ←</button>
         </div>
-        <label class="block mt-2 text-xs" style="color:rgba(226,232,240,.75)"><?= e(t('ملف الشركة (اختياري):')) ?> <input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="text-xs"></label>
-        <div class="mt-1 text-[11px]" style="color:rgba(226,232,240,.55)"><?= e(t('تموضع، ومنشورات جاهزة، و5 شركات مستهدفة وأصحاب القرار فيها، و5 منافسات في مجالك')) ?></div>
+        <details class="h-more mt-2 px-1"><summary class="text-xs cursor-pointer select-none"><?= e(t('السوق المستهدف وملف الشركة (اختياري)')) ?></summary>
+          <div class="mt-2 flex flex-wrap items-center gap-2"><?= grow_country_picker('SA', 'light') ?>
+            <label class="h-file text-xs rounded-xl px-3 py-2.5 cursor-pointer"><?= e(t('ارفع ملف الشركة PDF/Word')) ?><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="sr-only" onchange="this.parentNode.firstChild.textContent=this.files[0]?this.files[0].name:''"></label></div>
+        </details>
       </form>
-      <div class="mt-5 flex flex-wrap gap-3">
-        <a href="<?= e(url($canReg ? 'register' : 'login')) ?>" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-base text-white shadow-2xl shadow-brand-900/40" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e($canReg ? t('ابدأ مجانًا') : t('دخول')) ?><?= $ic('M5 12h14M13 6l6 6-6 6', 'w-5 h-5') ?></a>
-        <a href="#live" class="mag inline-flex items-center gap-2 rounded-2xl font-semibold px-6 py-3.5 text-base text-white border border-white/20 bg-white/5 backdrop-blur hover:bg-white/10 transition"><?= e(t('شوف المنصة شغالة')) ?></a>
+      <div class="h-mute mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4 text-lime-500') ?><?= e(t('بدون تسجيل')) ?></span>
+        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4 text-lime-500') ?><?= e(t('بدون بطاقة ائتمان')) ?></span>
+        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4 text-lime-500') ?><?= e(t('النتيجة في 60 ثانية')) ?></span>
       </div>
-      <div class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs" style="color:rgba(226,232,240,.6)">
-        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?><?= e(t('عربي وإنجليزي')) ?></span>
-        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?><?= e(t('فاتح وداكن')) ?></span>
-        <span class="inline-flex items-center gap-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?><?= e(t('بيانات كل شركة منفصلة')) ?></span>
+      <div class="mt-8 grid grid-cols-3 gap-3 max-w-md">
+        <?php if ($amN > 0): ?><div class="h-stat"><b class="tabular-nums" data-amc="<?= $amN ?>"><?= number_format($amN) ?></b><span><?= e(t('منافسة مفتوحة')) ?></span></div><?php endif; ?>
+        <div class="h-stat"><b class="tabular-nums" data-amc="22">22</b><span><?= e(t('دولة عربية')) ?></span></div>
+        <div class="h-stat"><b class="tabular-nums" data-amc="70" data-sfx="+">70+</b><span><?= e(t('مصدر رسمي')) ?></span></div>
       </div>
     </div>
-
-    <!-- محادثة الهيرو التفاعلية -->
-    <div data-reveal="left" class="min-w-0">
-      <div class="glass rounded-3xl overflow-hidden" id="heroChat"
-           data-flow='<?= e(json_encode($heroFlow, JSON_UNESCAPED_UNICODE)) ?>'
-           data-done="<?= e($heroDone) ?>"
-           data-cta="<?= e($canReg ? t('ابدأ مجانًا') : t('دخول')) ?>"
-           data-href="<?= e(url($canReg ? 'register' : 'login')) ?>"
-           data-l-you="<?= e(t('أنت')) ?>" data-l-bot="<?= e(t('مساعد وتد')) ?>">
-        <div class="flex items-center gap-3 px-4 py-3 border-b border-white/10">
-          <span class="w-9 h-9 rounded-full grid place-items-center text-white shrink-0" style="background:linear-gradient(135deg,#2563eb,#06b6d4)"><?= $ic('M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7z', 'w-4 h-4') ?></span>
-          <div class="flex-1 min-w-0"><div class="text-sm font-bold text-white"><?= e(t('مساعد وتد')) ?></div><div class="text-[11px] inline-flex items-center gap-1" style="color:rgba(226,232,240,.7)"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(t('متصل الآن')) ?></div></div>
-          <div class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/10 text-white"><span id="hcStep">1</span> <?= e(t('من')) ?> <?= count($heroFlow) + 1 ?></div>
-        </div>
-        <div class="h-1 bg-white/10"><div id="hcBar" class="h-full transition-all duration-500" style="width:16%;background:linear-gradient(90deg,#2563eb,#06b6d4,#84cc16)"></div></div>
-        <div id="hcBody" class="p-4 space-y-3 overflow-y-auto" style="min-height:300px;max-height:360px"></div>
-        <div id="hcChips" class="px-4 pb-4 pt-1 flex flex-wrap gap-2"></div>
-      </div>
-      <p class="mt-3 text-center text-xs" style="color:rgba(226,232,240,.5)"><?= e(t('٦ أسئلة سريعة · بدون تسجيل')) ?></p>
-    </div>
+    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>"></canvas>
+      <div class="h-mute absolute inset-x-0 bottom-0 text-center text-[11px] pointer-events-none"><?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?></div></div>
   </div>
   <div class="hero-fade"></div>
 </section>
-
-<!-- ============ خريطة الوطن العربي الحيّة ============ -->
-<?php $amN = 0; try { $amN = (int)db()->query('SELECT COUNT(*) FROM tenders WHERE deadline >= NOW()')->fetchColumn(); } catch (Throwable $e) {} ?>
-<section class="amap-sec" id="arab-map">
-  <div class="amap-box"><canvas id="amap" aria-hidden="true"></canvas></div>
-  <div class="amap-txt max-w-6xl mx-auto px-4">
-    <div class="amap-copy" data-reveal="right">
-      <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 text-white/90 text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(t('22 دولة عربية')) ?></span>
-      <h2 class="mt-5 text-white font-extrabold leading-[1.15]" style="font-size:clamp(1.9rem,4.4vw,3.2rem)"><?= e(t('كل منافسات الوطن العربي')) ?><br><span style="color:#a3e635"><?= e(t('في شاشة واحدة')) ?></span></h2>
-      <p class="mt-5 text-base sm:text-lg leading-relaxed" style="color:rgba(226,232,240,.75)"><?= e(t('بنسحب المنافسات من أكتر من 70 مصدر حكومي ودولي في كل الدول العربية، ونطابقها مع نشاط شركتك، ونبلغك قبل ما الموعد يفوت.')) ?></p>
-      <div class="mt-7 flex flex-wrap gap-6">
-        <?php if ($amN > 0): ?><div><div class="text-3xl font-extrabold text-white tabular-nums"><?= number_format($amN) ?></div><div class="text-xs mt-1" style="color:rgba(226,232,240,.6)"><?= e(t('منافسة مفتوحة الآن')) ?></div></div><?php endif; ?>
-        <div><div class="text-3xl font-extrabold text-white">22</div><div class="text-xs mt-1" style="color:rgba(226,232,240,.6)"><?= e(t('دولة')) ?></div></div>
-        <div><div class="text-3xl font-extrabold text-white">70+</div><div class="text-xs mt-1" style="color:rgba(226,232,240,.6)"><?= e(t('مصدر')) ?></div></div>
-      </div>
-      <a href="<?= e(url($canReg ? 'register' : 'login')) ?>" class="btn-shine mag mt-8 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-white" style="background:linear-gradient(90deg,#65a30d,#84cc16)"><?= e(t('شوف المنافسات اللي تناسبك')) ?></a>
-    </div>
-  </div>
-</section>
-<style>
-.amap-sec{position:relative;overflow:hidden;background:radial-gradient(ellipse 90% 70% at 30% 0%,#0E3A63 0%,#071B33 48%,#04101F 100%);min-height:640px}
-.amap-box{position:absolute;inset:0}
-.amap-box canvas{position:absolute;inset:0;width:100%;height:100%}
-.amap-txt{position:relative;pointer-events:none;min-height:640px;display:flex;align-items:center}
-.amap-copy{max-width:430px;pointer-events:auto;padding-block:64px}
-.amap-copy h2,.amap-copy p{text-shadow:0 2px 14px rgba(4,16,31,.9)}
-@media(min-width:900px){.amap-box{inset-block:0;inset-inline-end:0;inset-inline-start:38%}}
-@media(max-width:899px){.amap-sec{display:flex;flex-direction:column}.amap-txt{order:1;min-height:0}.amap-copy{padding-block:48px 8px}.amap-box{position:relative;order:2;height:400px}}
-</style>
 <script src="assets/arab-map-data.js?v=<?= e(APP_VERSION) ?>" defer></script>
 <script src="assets/arab-map.js?v=<?= e(APP_VERSION) ?>" defer></script>
 
+<!-- ============ إيه اللي هتاخده مجانًا (القيمة قبل التسجيل) ============ -->
+<section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20">
+  <div data-reveal class="text-center max-w-2xl mx-auto">
+    <span class="inline-flex items-center gap-2 rounded-full border border-lime-300 bg-lime-50 text-lime-800 dark:bg-lime-500/10 dark:border-lime-500/30 dark:text-lime-300 text-xs font-semibold px-3 py-1"><?= e(t('تحليل مجاني · بدون تسجيل')) ?></span>
+    <h2 class="mt-4 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('في دقيقة واحدة هتعرف عن سوقك أكثر من شهر بحث')) ?></h2>
+    <p class="mt-3 text-ink-600"><?= e(t('تقرير مبني على موقعك أنت، مش قالب عام.')) ?></p>
+  </div>
+  <div class="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    <?php foreach ([
+      ['M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', t('منافسات مفتوحة في مجالك'), t('من اعتماد ومن 70+ مصدر عربي ودولي، مع آخر موعد للتقديم.')],
+      ['M4 21V8l8-5 8 5v13M9 21v-6h6v6', t('5 شركات محتمل تشتري منك'), t('شركات حقيقية في السوق اللي تختاره، وسبب احتياجها لخدمتك.')],
+      ['M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', t('أصحاب القرار فيها'), t('أسماء ومناصب اللي بيوقّعوا على الصفقة.')],
+      ['M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z', t('تموضع ومنشورات جاهزة'), t('جملة تموضع حادة، و3 نقاط تميّز، ومنشورين بلغة شركتك.')],
+    ] as $fi => $f): ?>
+      <div data-reveal data-reveal-delay="<?= $fi * 80 ?>" class="card rounded-3xl border border-ink-200 bg-white p-6" data-tilt data-spotlight>
+        <span class="w-12 h-12 rounded-2xl bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300 grid place-items-center"><?= $ic($f[0]) ?></span>
+        <h3 class="mt-4 font-bold text-lg text-ink-900"><?= e($f[1]) ?></h3><p class="mt-2 text-sm text-ink-600 leading-relaxed"><?= e($f[2]) ?></p>
+      </div>
+    <?php endforeach; ?>
+  </div>
+  <div class="mt-8 text-center"><a href="#start" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 text-white" style="background:linear-gradient(90deg,#2563eb,#06b6d4)"><?= e(t('جرّبه على موقعك الآن')) ?></a></div>
+</section>
+
 <!-- شعارات متحركة -->
-<section style="background:var(--navy2)">
+<section class="logos">
   <div class="max-w-6xl mx-auto px-4 py-7 flex items-center gap-4">
-    <span class="shrink-0 font-semibold text-sm" style="color:rgba(226,232,240,.55)"><?= e(t('يعمل مع')) ?></span>
+    <span class="shrink-0 font-semibold text-sm"><?= e(t('يعمل مع')) ?></span>
     <div class="relative flex-1 overflow-hidden" style="-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)">
-      <div class="marq py-1 text-sm" style="color:rgba(226,232,240,.62)">
-        <?php for ($k = 0; $k < 2; $k++): foreach ([t('منصة اعتماد'), 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X', 'YouTube', t('واتساب'), 'Google Business', 'Apollo', 'Meta Ads'] as $s): ?><span class="whitespace-nowrap font-medium transition-colors hover:text-white"><?= e($s) ?></span><?php endforeach; endfor; ?>
+      <div class="marq py-1 text-sm">
+        <?php for ($k = 0; $k < 2; $k++): foreach ([t('منصة اعتماد'), 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X', 'YouTube', t('واتساب'), 'Google Business', 'Apollo', 'Meta Ads'] as $s): ?><span class="whitespace-nowrap font-medium transition-colors hover:text-brand-600"><?= e($s) ?></span><?php endforeach; endfor; ?>
       </div>
     </div>
   </div>
@@ -497,7 +505,7 @@ html{scroll-behavior:smooth}
 <!-- ============ كيف يعمل (خط تقدّم مربوط بالتمرير) ============ -->
 <section id="how" class="bg-ink-50/60 border-y border-ink-100 scroll-mt-20">
   <div class="max-w-6xl mx-auto px-4 py-20">
-    <div data-reveal class="text-center max-w-2xl mx-auto"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كيف يعمل')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('أربع خطوات من التسجيل إلى أول نتيجة.')) ?></p></div>
+    <div data-reveal class="text-center max-w-2xl mx-auto"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كيف يعمل')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('من رابط موقعك لأول فرصة بيع في دقائق.')) ?></p></div>
     <div class="relative mt-14" id="stepsBox">
       <div class="steps-line hidden lg:block"><i id="stepsFill"></i></div>
       <ol class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:pt-8">
@@ -520,13 +528,18 @@ html{scroll-behavior:smooth}
   </div>
 </section>
 
-<!-- ============ CTA ============ -->
+<!-- ============ CTA أخير = نفس الفورم (آخر فرصة في الفانل) ============ -->
 <section class="max-w-6xl mx-auto px-4 pb-20">
-  <div data-reveal class="cta rounded-[2rem] p-10 sm:p-16 text-center relative" id="ctaBox" style="color:#fff">
+  <div data-reveal class="cta rounded-[2rem] p-8 sm:p-14 text-center relative" id="ctaBox" style="color:#fff">
     <div class="absolute inset-0 opacity-20" style="background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.4) 1px,transparent 0);background-size:22px 22px"></div>
-    <h2 class="relative text-3xl sm:text-5xl font-extrabold"><?= e(t('ابدأ اليوم وأدر كل شيء من مكان واحد')) ?></h2>
-    <p class="relative mt-4 max-w-xl mx-auto text-lg" style="color:rgba(255,255,255,.88)"><?= e(t('سجّل، وعرّفنا بشركتك، واربط حساباتك في دقائق.')) ?></p>
-    <a href="<?= e(url($canReg ? 'register' : 'login')) ?>" class="btn-shine mag relative mt-9 inline-flex items-center gap-2 rounded-2xl font-bold px-9 py-4 text-base transition hover:scale-[1.02]" style="background:#fff;color:#1d4ed8"><?= e($canReg ? t('ابدأ الآن مجانًا') : t('دخول')) ?><?= $ic('M5 12h14M13 6l6 6-6 6', 'w-5 h-5') ?></a>
+    <h2 class="relative text-3xl sm:text-5xl font-extrabold"><?= e(t('منافسك بيقدّم على منافسات النهارده')) ?></h2>
+    <p class="relative mt-4 max-w-xl mx-auto text-lg" style="color:rgba(255,255,255,.88)"><?= e(t('اعرف إيه المفتوح في مجالك ومين ممكن يشتري منك، في دقيقة ومجانًا.')) ?></p>
+    <form method="post" action="/grow" enctype="multipart/form-data" class="relative mt-8 max-w-xl mx-auto flex flex-col sm:flex-row gap-2 rounded-2xl p-2" style="background:rgba(255,255,255,.14)">
+      <?= csrf_field() ?><input type="hidden" name="l" value="<?= $lgDef ?>"><input type="hidden" name="c" value="SA">
+      <input name="u" required dir="ltr" inputmode="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="flex-1 min-w-0 rounded-xl px-4 py-3.5 text-ink-900 bg-white border-0">
+      <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 whitespace-nowrap" style="background:#fff;color:#1d4ed8"><?= e(t('حلّل شركتي مجانًا')) ?> ←</button>
+    </form>
+    <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="relative mt-5 inline-block text-sm underline underline-offset-4" style="color:rgba(255,255,255,.85)"><?= e(t('أو افتح حسابك مباشرة')) ?></a><?php endif; ?>
   </div>
 </section>
 

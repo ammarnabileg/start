@@ -6,6 +6,8 @@ $siteName = setting('site_name', 'Shohad');
 $CTRY = grow_countries(); $LANGS = grow_langs();
 $G = $_SESSION['grow'] ?? null; $err = ''; $GC = grow_cfg();
 if (!$GC['on']) redirect(url('register'));
+// الرئيسية هي مدخل الفانل: /grow من غير تقرير ولا خطأ بيرجع لفورم الرئيسية
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !$G && empty($_GET['c'])) redirect(url('home') . '#start');
 $stop = ['the','and','for','with','from','your','our','you','are','that','this','more','about','home','contact','services','service','company','www','http','https','com',
     'في','من','على','إلى','الى','عن','مع','هذا','هذه','التي','الذي','كل','أو','او','ثم','قد','لقد','نحن','لدينا','خدمات','خدماتنا','شركة','الشركة','تواصل','اتصل','الرئيسية','المزيد','عملائنا','أفضل','افضل','جميع','حول','لكم','لك','بها','فيها'];
 
