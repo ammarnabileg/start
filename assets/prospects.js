@@ -111,17 +111,18 @@
     r.after(x); expHist(x.querySelector('[data-xh]'), d.id); x.classList.add('pr-exp1');
     x.addEventListener('click', function (ev) { if (ev.target.closest('[data-xopen]')) open(r); }); }, true);
   // فورم التحديث جوه الصف: ملاحظة + ميعاد + مرحلة، حفظ واحد (Enter في الملاحظة بيحفظ)
-  root.addEventListener('submit', function (ev) { var f = ev.target.closest('.pr-uf'); if (!f) return; ev.preventDefault(); var r = f.closest('[data-mk-row]'), dd = jd(r), note = f.note.value.trim(), at = f.at.value, st = f.stage.value, jobs = [], btn = f.querySelector('button');
-    if (!note && !at && st === dd.stage) { f.note.focus(); return toast(QT.xEmpty, 'error'); }
+  root.addEventListener('submit', function (ev) { var f = ev.target.closest('.pr-uf'); if (!f) return; ev.preventDefault(); var r = f.closest('[data-mk-row]'), dd = jd(r), note = f.note.value.trim(), at = f.at.value, st = f.stage.value, tk = f.task ? f.task.value.trim() : '', jobs = [], btn = f.querySelector('.pr-us') || f.querySelector('button');
+    if (!note && !at && !tk && st === dd.stage) { f.note.focus(); return toast(QT.xEmpty, 'error'); }
     if (st !== dd.stage && st === 'lost') { f.stage.value = dd.stage; open(r); setTimeout(function () { var y = document.querySelector('#pd-stages [data-stg="lost"]'); if (y) y.click(); }, 300); }
     else if (st !== dd.stage) jobs.push(bulk([dd.id], 'stage', { stage: st }).then(function (j) { if (j.ok) { upd(r, 'stage', st); r.dataset.stage = st; var p = r.querySelector('[data-stage-pill]'); if (p) p.firstChild.textContent = C.stages[st] || st; } return j; }));
     if (note) jobs.push(post(C.importUrl, { action: 'log', id: dd.id, kind: 'note', body: note }).then(function (j) { if (j.ok) ctxLine(r, 'pencil', note); return j; }));
     if (at) jobs.push(setNext([dd.id], 'at', { at: at, note: note }).then(function (j) { if (j.ok) rowNext(r, j); return j; }));
+    if (tk) jobs.push(post(C.importUrl, { action: 'task_add', title: tk, due: at, lead: dd.id }));
     if (!jobs.length) return; btn.disabled = true; f.classList.add('busy');
     Promise.all(jobs).then(function (rs) { btn.disabled = false; f.classList.remove('busy'); if (rs.some(function (j) { return !j.ok; })) return toast(L.err, 'error');
-      f.note.value = ''; f.at.value = ''; f.classList.add('done'); setTimeout(function () { r.classList.remove('uf-open'); }, 900); setTimeout(function () { f.classList.remove('done'); }, 1200); r.classList.add('pr-flash'); setTimeout(function () { r.classList.remove('pr-flash'); }, 900); toast(QT.qDone);
+      f.note.value = ''; f.at.value = ''; if (f.task) { f.task.value = ''; f.querySelector('.pr-ut').hidden = true; f.querySelector('[data-utadd]').classList.remove('on'); } f.classList.add('done'); setTimeout(function () { r.classList.remove('uf-open'); }, 900); setTimeout(function () { f.classList.remove('done'); }, 1200); r.classList.add('pr-flash'); setTimeout(function () { r.classList.remove('pr-flash'); }, 900); toast(QT.qDone);
       var x = r.nextElementSibling; if (x && x.classList.contains('pr-exp')) expHist(x.querySelector('[data-xh]'), dd.id); }).catch(function () { btn.disabled = false; f.classList.remove('busy'); toast(L.err, 'error'); }); });
-  root.addEventListener('click', function (ev) { if (ev.target.closest('.pr-uf')) ev.stopPropagation(); }, true);
+  root.addEventListener('click', function (ev) { var ta = ev.target.closest('[data-utadd]'); if (ta) { var w = ta.closest('form').querySelector('.pr-ut'); w.hidden = !w.hidden; ta.classList.toggle('on', !w.hidden); if (!w.hidden) w.querySelector('input').focus(); } if (ev.target.closest('.pr-uf')) ev.stopPropagation(); }, true);
   // الموبايل: الفورم بيظهر لما تدوس "إضافة متابعة"
   root.addEventListener('click', function (ev) { var b = ev.target.closest('[data-qufo]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); var r = b.closest('[data-mk-row]'), on = r.classList.toggle('uf-open'); if (on) { var n = r.querySelector('.pr-uf [name=note]'); if (n) n.focus(); } }, true);
 

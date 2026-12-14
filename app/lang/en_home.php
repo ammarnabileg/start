@@ -128,4 +128,5 @@ return [
     'العملاء والمنافسات فقط' => 'Leads and tenders only',
     'المحتوى والنشر بموافقة' => 'Content and publishing with approval',
     '10,000 صفحة' => '10,000 pages',
+    'عنوان المهمة' => 'Task title',
 ];
