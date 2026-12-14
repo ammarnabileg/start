@@ -1417,6 +1417,29 @@ function tnd_detail(int $id): array
             $d['locked'] = true; // باقي التفاصيل في المصدر محتاجة تسجيل دخول
         }
     }
+    // وصف المنافسة: تنافس (API عام) واعتماد (صفحة الزائر) وأي مصدر تاني (وصف الصفحة)
+    if (!$d) {
+        $get = function (string $u, int $to = 20): string { $ch = net_curl_init($u); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $to, CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36', 'Accept-Language: ar,en;q=0.8']]);
+            $h = (string)curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); return $c === 200 ? $h : ''; };
+        $desc = ''; $facts = [];
+        if (preg_match('#tanafos\.sa/competition-details/(\d+)#', $url, $m)) {
+            $j = json_decode($get(tnd_tanafos_api() . '/api/Bid/public-bid-details/' . $m[1]), true);
+            if (is_array($j)) { $desc = $clean($j['objective'] ?? ''); }
+        } elseif (str_contains($url, 'tenders.etimad.sa/Tender/DetailsForVisitor')) {
+            $h = $get($url, 25);
+            if ($h !== '') { $tx = $clean(preg_replace('#<(script|style)[^>]*>.*?</\1>#is', ' ', $h));
+                if (preg_match('/الغرض من المنافسة (.*?) \.\.\.عرض المزيد\.\.\. (.*?) \.\.\.عرض الأقل/u', $tx, $m)) $desc = trim($m[2]);
+                elseif (preg_match('/الغرض من المنافسة (.{5,1500}?) (?:قيمة وثائق المنافسة|حالة المنافسة)/u', $tx, $m)) $desc = trim($m[1]);
+                foreach (['مدة العقد' => '/مدة العقد (.{1,30}?) (?:هل|نوع|الجهة)/u', 'قيمة وثائق المنافسة' => '/قيمة وثائق المنافسة (.{1,30}?) (?:حالة|مدة)/u'] as $k => $re) if (preg_match($re, $tx, $m)) $facts[] = [$k, trim($m[1])]; }
+        } elseif ($url !== '' && !str_contains($url, 'etimad.sa')) {
+            $h = $get($url, 15);
+            if ($h !== '' && preg_match('#<meta[^>]+(?:name|property)=["\'](?:og:)?description["\'][^>]+content=["\']([^"\']{40,})#i', $h, $m)) $desc = $clean($m[1]);
+        }
+        $desc = trim(preg_replace('/\s+/u', ' ', str_replace(["\r", '&#xD;', '&#xA;'], ' ', html_entity_decode($desc, ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
+        if ($desc !== '' && tnd_norm($desc) === tnd_norm((string)$t['name'])) $desc = '';
+        if ($desc !== '' || $facts) $d = ['facts' => $facts, 'story' => $desc !== '' ? [['h2', 'وصف المنافسة'], ['p', mb_substr($desc, 0, 3000)]] : [], 'sources' => []];
+    }
     if ($d) { try { $pdo->prepare('UPDATE tenders SET detail=? WHERE id=?')->execute([json_encode($d, JSON_UNESCAPED_UNICODE), $id]); } catch (Throwable $e) {} }
     return $d;
 }
