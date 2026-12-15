@@ -39,7 +39,7 @@ $qcFonts = ['Aref Ruqaa' => 'Aref+Ruqaa:wght@400;700', 'Amiri' => 'Amiri:wght@40
   var Q = <?= json_encode(['csrf' => csrf_token(), 'post' => url('media'), 's' => [
       'n' => t('%s بطاقة'), 'up' => t('جارٍ رفع %s من %s…'), 'fail' => t('تعذر رفع بعض الصور: %s'), 'none' => t('لم نجد نصوصًا في الملف.'), 'max' => t('الحد الأقصى 100 بطاقة؛ أخذنا أول 100.'), 'font' => t('تعذر تحميل ملف الخط.'),
   ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-  var $ = function (s) { return document.querySelector(s); }, box = $('#bk-qc'), texts = [], art = null, fam = 'Aref Ruqaa', K = 'qc_prefs_<?= (int)ws('id') ?>';
+  var rt = 0, $ = function (s) { return document.querySelector(s); }, box = $('#bk-qc'), texts = [], art = null, fam = 'Aref Ruqaa', K = 'qc_prefs_<?= (int)ws('id') ?>';
   function f(s) { var a = [].slice.call(arguments, 1), i = 0; return s.replace(/%s/g, function () { return a[i++]; }); }
   function open() { box.classList.remove('hidden'); box.setAttribute('aria-hidden', 'false'); }
   function close() { box.classList.add('hidden'); box.setAttribute('aria-hidden', 'true'); }
@@ -79,9 +79,10 @@ $qcFonts = ['Aref Ruqaa' => 'Aref+Ruqaa:wght@400;700', 'Amiri' => 'Amiri:wght@40
   }
   function render() {
     save();
-    var pv = $('#qc-pv'); pv.innerHTML = '';
+    var pv = $('#qc-pv'), tk = ++rt; pv.innerHTML = '';
     if (!texts.length) { $('#qc-go').disabled = true; return; }
     document.fonts.load('62px "' + fam + '"', 'ضع').catch(function () {}).then(function () {
+      if (tk !== rt) return; pv.innerHTML = '';
       texts.forEach(function (t) { var cv = document.createElement('canvas'); draw(cv, t); pv.appendChild(cv); });
       $('#qc-go').disabled = false;
     });
