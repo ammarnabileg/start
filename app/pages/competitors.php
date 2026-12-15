@@ -109,9 +109,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (cg_on() && cg_links($c)) { try { save_setting('cg_run_' . (int)$c['id'], ''); cg_start($c, 'read'); } catch (Throwable $e) {} }
         $SJ(['ok' => true, 'bad' => $bad, 'r' => cg_report($c)]);
     }
-    if ($a === 'site') $SJ(['ok' => true, 'r' => cw_report($c)]);
-    if ($a === 'site_check') { comp_check($c); $bgRead($c); $SJ(['ok' => true, 'r' => cw_report(comp_get((int)$c['id']))]); }
-    if ($a === 'seo_crawl') { @set_time_limit(120); $GLOBALS['net_quick'] = true; try { $prog = cw_seo_crawl($c, 8); } catch (Throwable $ex) { $SJ(['ok' => false, 'error' => $ex->getMessage()]); } $SJ(['ok' => true, 'prog' => $prog, 'seo' => cw_seo_report($c)]); }
+    if ($a === 'site') $SJ(['ok' => true, 'r' => cw_tr_deep(cw_report($c))]);
+    if ($a === 'site_check') { comp_check($c); $bgRead($c); $SJ(['ok' => true, 'r' => cw_tr_deep(cw_report(comp_get((int)$c['id'])))]); }
+    if ($a === 'seo_crawl') { @set_time_limit(120); $GLOBALS['net_quick'] = true; try { $prog = cw_seo_crawl($c, 8); } catch (Throwable $ex) { $SJ(['ok' => false, 'error' => $ex->getMessage()]); } $SJ(['ok' => true, 'prog' => $prog, 'seo' => cw_tr_deep(cw_seo_report($c))]); }
     if ($a === 'rank_poll') { if (cw_rank_pending($wid)) { try { cw_rank_collect($wid); } catch (Throwable $e) {} } $SJ(['ok' => true, 'r' => cw_report($c)]); }
     if ($a === 'ads') $SJ(['ok' => true, 'r' => ca_report($c)]);
     if ($a === 'ads_refresh') {

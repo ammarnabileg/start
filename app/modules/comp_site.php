@@ -479,3 +479,20 @@ function cw_seo_report(array $c): array
         'at' => !empty($r['seo_crawl_at']) ? fmt_date($r['seo_crawl_at'], 'd/m h:i A') : '',
         'known' => (int)db()->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . (int)$c['id'])->fetchColumn()];
 }
+
+/** رسايل الفحص متخزّنة بلغة وقت الفحص — نترجمها وقت العرض بلغة اللي بيقرا */
+function cw_tr_msg(string $m): string
+{
+    if (lang() === 'ar') return $m;
+    $d = t($m); if ($d !== $m) return $d;
+    static $fmt = null;
+    if ($fmt === null) { preg_match_all("~t\\('([^']*%s[^']*)'~u", (string)file_get_contents(__FILE__), $mm); $fmt = array_unique($mm[1]); }
+    foreach ($fmt as $k) {
+        $re = '~^' . str_replace(['%%', '%s'], ['%', '(.+?)'], preg_quote($k, '~')) . '$~u'; $re = str_replace(preg_quote('%s', '~'), '%s', $re);
+        $re = '~^' . implode('(.+?)', array_map(function ($x) { return preg_quote(str_replace('%%', '%', $x), '~'); }, explode('%s', $k))) . '$~u';
+        if (preg_match($re, $m, $g)) { array_shift($g); return t($k, ...$g); }
+    }
+    return $m;
+}
+function cw_tr_deep($v) { if (is_array($v)) { foreach ($v as $k => $x) $v[$k] = ($k === 'm' && is_string($x)) ? cw_tr_msg($x) : cw_tr_deep($x); } return $v; }
+
