@@ -29,6 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('كلمة السر الجديدة لازم تكون 8 حروف على الأقل.'));
         } elseif ($new !== $new2) {
             flash('error', t('كلمتين السر الجداد مش زي بعض.'));
+        } elseif ($pwe = pwned_password_error($new)) {
+            flash('error', $pwe);
         } elseif (password_verify($new, (string)$pdo->query("SELECT password_hash FROM users WHERE id = " . (int)$me['id'])->fetchColumn())) {
             flash('error', t('كلمة السر الجديدة هي نفس القديمة.'));
         } else {

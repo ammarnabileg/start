@@ -19,6 +19,7 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($old['name'] === '') $errors[] = t('اكتب اسمك.');
     if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL)) $errors[] = t('الإيميل مش صحيح.');
     if (mb_strlen($pass) < 8) $errors[] = t('كلمة السر لازم تكون 8 حروف على الأقل.');
+    elseif ($pwe = pwned_password_error($pass)) $errors[] = $pwe;
     if ($pass !== (string)($_POST['password2'] ?? '')) $errors[] = t('كلمتين السر مش متطابقين.');
     if (!$errors) {
         $st = $pdo->prepare("SELECT 1 FROM users WHERE email = ?");

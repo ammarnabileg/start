@@ -26,6 +26,16 @@ function make_invite(PDO $pdo, int $wid, ?string $email, string $role, int $by, 
     return $token;
 }
 
+// فحص تسريبات إيميلات الفريق (XposedOrNot، مجاني). إيميل واحد في كل طلب عشان حد الخدمة.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'breach') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!can('team.manage')) exit(json_encode(['ok' => false, 'error' => t('غير مسموح.')], JSON_UNESCAPED_UNICODE));
+    $st = $pdo->prepare("SELECT u.email FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND u.id = ? AND wu.status = 'active'");
+    $st->execute([$wid, (int)($_POST['uid'] ?? 0)]); $em = (string)$st->fetchColumn();
+    if ($em === '') exit(json_encode(['ok' => false, 'error' => t('العضو غير موجود.')], JSON_UNESCAPED_UNICODE));
+    $r = xon_email_breaches($em, !empty($_POST['fresh']));
+    exit(json_encode($r['ok'] ? ['ok' => true, 'breaches' => $r['breaches']] : ['ok' => false, 'error' => t('تعذر الوصول إلى خدمة الفحص الآن. حاول لاحقًا.')], JSON_UNESCAPED_UNICODE));
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
     $role = (string)($_POST['role'] ?? 'editor');
@@ -282,6 +292,44 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           <?php endforeach; ?>
           <p id="tm-none" class="p-6 text-center text-sm text-ink-500" style="display:none"><?= e(t('مفيش أعضاء مطابقين.')) ?></p>
         </div>
+
+        <?php if (can('team.manage')): $actM = array_values(array_filter($members, function ($m) { return $m['status'] === 'active'; })); ?>
+        <div class="card overflow-hidden" id="tm-br">
+          <div class="px-5 py-4 border-b border-ink-100 flex flex-wrap items-center gap-2">
+            <div class="me-auto"><b class="text-ink-900"><?= e(t('فحص تسريبات البريد')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('نتحقق هل ظهر بريد أي عضو في تسريبات بيانات معروفة. الفحص مجاني عبر XposedOrNot، ولا نرسل أي كلمات مرور.')) ?></p></div>
+            <button type="button" class="btn-primary !py-1.5 text-sm" id="tm-br-go"><?= e(t('افحص الفريق')) ?></button>
+          </div>
+          <div class="divide-y divide-ink-100">
+            <?php foreach ($actM as $m): ?>
+              <div class="px-5 py-3 flex flex-wrap items-center gap-2 text-sm" data-br="<?= (int)$m['id'] ?>">
+                <span class="font-medium text-ink-900"><?= e($m['name']) ?></span><span class="text-ink-500 text-xs" dir="ltr"><?= e($m['email']) ?></span>
+                <span class="ms-auto text-xs text-ink-500" data-st><?= e(t('لم يُفحص')) ?></span>
+                <div class="w-full hidden text-xs text-ink-600 leading-6" data-list></div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+          <p class="px-5 py-3 text-xs text-ink-500 border-t border-ink-100"><?= e(t('إن ظهر بريد في تسريب: غيّر كلمة مرور هذا الحساب في كل موقع استُخدمت فيه، وفعّل التحقق بخطوتين.')) ?></p>
+        </div>
+        <script>
+        (function () {
+          var go = document.getElementById('tm-br-go'); if (!go) return;
+          var T = <?= json_encode(['csrf' => csrf_token(), 'url' => url('team'), 'wait' => t('جارٍ الفحص…'), 'clean' => t('✓ لم يظهر في أي تسريب'), 'hit' => t('⚠ ظهر في %s تسريب'), 'err' => t('تعذر الفحص')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+          go.onclick = function () {
+            var rows = [].slice.call(document.querySelectorAll('#tm-br [data-br]')), i = 0; go.disabled = true;
+            (function next() {
+              if (i >= rows.length) { go.disabled = false; return; }
+              var r = rows[i++], st = r.querySelector('[data-st]'), li = r.querySelector('[data-list]'); st.textContent = T.wait; st.style.color = '';
+              var fd = new FormData(); fd.append('_csrf', T.csrf); fd.append('action', 'breach'); fd.append('uid', r.dataset.br);
+              fetch(T.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (x) { return x.json(); }).then(function (j) {
+                if (!j.ok) { st.textContent = j.error || T.err; st.style.color = '#b45309'; }
+                else if (!j.breaches.length) { st.textContent = T.clean; st.style.color = '#16a34a'; li.classList.add('hidden'); }
+                else { st.textContent = T.hit.replace('%s', j.breaches.length); st.style.color = '#dc2626'; li.textContent = j.breaches.join(' · '); li.classList.remove('hidden'); }
+              }).catch(function () { st.textContent = T.err; }).then(function () { setTimeout(next, 1100); });
+            })();
+          };
+        })();
+        </script>
+        <?php endif; ?>
 
         <?php /* مين يقدر يعمل إيه - مقارنة سريعة للأدوار */
         $matrixRoles = [['owner', t('صاحب الشركة'), all_permissions()], ['editor', t('محرر'), editor_permissions()]];

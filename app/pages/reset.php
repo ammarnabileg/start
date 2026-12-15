@@ -15,6 +15,7 @@ if ($row && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $p1 = (string)($_POST['password'] ?? ''); $p2 = (string)($_POST['password2'] ?? '');
     if (mb_strlen($p1) < 8) flash('error', t('كلمة السر لازم تكون 8 حروف على الأقل.'));
     elseif ($p1 !== $p2) flash('error', t('كلمتا السر غير متطابقتين.'));
+    elseif ($pwe = pwned_password_error($p1)) flash('error', $pwe);
     else {
         // الاستخدام ذرّي: الرابط بيتحرق قبل تغيير كلمة السر عشان مايتستخدمش مرتين
         $u = $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ? AND used_at IS NULL'); $u->execute([(int)$row['id']]);
