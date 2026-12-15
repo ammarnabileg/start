@@ -159,5 +159,5 @@ return [
     'وجدنا %s إصدارًا لكن تعذّرت كتابة المنشور: %s' => 'Found %s releases but could not write the post: %s',
     'رد الذكاء الاصطناعي غير صالح.' => 'The AI response was not valid.',
     'إشارات الشراء' => 'Buying signals',
-    'أخبار' => 'News',
+    'إشارات' => 'Signals',
 ];
