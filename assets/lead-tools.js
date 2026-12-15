@@ -17,7 +17,7 @@
   function busy(b, on) { if (!b) return; b.disabled = on; b.classList.toggle('pd-busy', on); }
 
   /* ---------- التابات ---------- */
-  var tab = 'ct'; try { tab = localStorage.getItem('pd-tab') || 'ct'; } catch (e) {}
+  var tab = 'dt'; try { tab = localStorage.getItem('pd-tab') || 'dt'; } catch (e) {}
   function ink() { var b = dl.querySelector('#pd-tabs [data-pt].on'), k = dl.querySelector('.pd-tabs-ink'); if (!b || !k || !b.offsetWidth) return; var p = b.parentNode, br = b.getBoundingClientRect(), pr = p.getBoundingClientRect();
     k.style.width = br.width + 'px'; k.style.left = (br.left - pr.left + p.scrollLeft) + 'px'; }
   function setTab(k) { tab = k; try { localStorage.setItem('pd-tab', k); } catch (e) {}

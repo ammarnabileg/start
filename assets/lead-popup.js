@@ -46,7 +46,12 @@
     var info = document.createElement('div'); info.className = 'pd-info'; var meta = document.getElementById('pd-meta'), own = document.getElementById('pd-owner'), tg = document.getElementById('pd-tags');
     if (meta) info.appendChild(meta); if (own) { var w = document.createElement('label'); w.className = 'pd-own'; w.innerHTML = (window.uic ? uic('user', 'w-3.5 h-3.5') : ''); w.appendChild(own); info.appendChild(w); }
     if (tg) { var tw = tg.parentNode; tw.classList.add('pd-tagw'); info.appendChild(tw); }
-    var ct = document.getElementById('pd-contact'); ct.parentNode.insertBefore(info, ct); side.classList.add('hidden'); document.querySelector('#pr-dlg .pd-body').classList.add('pd-one'); })();
+    var ct = document.getElementById('pd-contact'), ac = document.getElementById('pd-addc'), pane = document.getElementById('pd-p-info');
+    side.classList.add('hidden'); var body = document.querySelector('#pr-dlg .pd-body'); body.classList.add('pd-one');
+    if (pane) { // تبويب «البيانات»: القايمة على جنب والمحتوى على الجنب التاني
+      pane.appendChild(info); pane.appendChild(ct); if (ac) pane.appendChild(ac);
+      var tabs = document.getElementById('pd-tabs'); body.insertBefore(tabs, side.nextSibling); body.classList.add('pd-split');
+    } else ct.parentNode.insertBefore(info, ct); })();
   function open(r) {
     cur = r; var d = jd(r);
     var av = $('pd-av'); av.textContent = (d.name || '?').trim().charAt(0).toUpperCase(); av.style.background = grad(d.name || '?');

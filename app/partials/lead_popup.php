@@ -38,6 +38,17 @@ function lead_popup(): string
     $st = db()->prepare("SELECT DISTINCT tags FROM crm_leads WHERE workspace_id = ? AND tags IS NOT NULL AND tags <> '' LIMIT 2000"); $st->execute([(int)ws('id')]);
     $rows = array_map(function ($t) { return ['tags' => $t]; }, $st->fetchAll(PDO::FETCH_COLUMN));
     ob_start(); ?>
+    <style>
+    #pr-dlg .pd-body.pd-split{display:grid;grid-template-columns:200px minmax(0,1fr)}
+    #pr-dlg .pd-split>#pd-tabs{display:flex;flex-direction:column;align-items:stretch;gap:.2rem;padding:.9rem .6rem;border-bottom:0;border-inline-end:1px solid rgb(var(--ink-100));overflow:visible}
+    #pr-dlg .pd-split>#pd-tabs>button{justify-content:flex-start;width:100%;border-radius:.7rem;padding:.6rem .75rem;margin:0}
+    #pr-dlg .pd-split>#pd-tabs>button.on{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
+    #pr-dlg .pd-split>#pd-tabs>button i:not(:empty){margin-inline-start:auto}
+    #pr-dlg .pd-split .pd-tabs-ink{display:none}
+    #pr-dlg #pd-p-info .pd-info{display:grid;gap:.8rem;margin:0}
+    #pr-dlg #pd-p-info #pd-contact{margin-top:.8rem}
+    @media (max-width:700px){#pr-dlg .pd-body.pd-split{grid-template-columns:1fr}#pr-dlg .pd-split>#pd-tabs{flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:1px solid rgb(var(--ink-100));padding:.4rem}#pr-dlg .pd-split>#pd-tabs>button{width:auto;white-space:nowrap}}
+    </style>
     <dialog id="pr-dlg" class="mk-dlg pd-dlg !w-[min(980px,96vw)] !p-0">
       <div id="pd-queue" class="pd-qbar hidden"></div>
       <div class="pd-hero">
@@ -65,8 +76,9 @@ function lead_popup(): string
           <div class="pd-card"><span class="text-xs font-semibold text-ink-500"><?= e(t('التاجات')) ?></span><div class="flex flex-wrap items-center gap-1.5 mt-2"><span id="pd-tags" class="contents"></span><form id="pd-tag-f" class="inline-flex m-0" data-no-ajax><input name="t" list="pd-tagl" autocomplete="off" class="input !mt-0 !py-1 !w-28 text-xs" dir="auto" placeholder="<?= e(t('+ تاج')) ?>"><datalist id="pd-tagl"><?php $allT = []; foreach ($rows as $r) foreach (explode(',', (string)$r['tags']) as $x) { $x = trim($x); if ($x !== '') $allT[$x] = 1; } foreach (array_slice(array_keys($allT), 0, 200) as $x): ?><option value="<?= e($x) ?>"><?php endforeach; ?></datalist></form></div></div>
         </div>
         <div class="flex flex-col min-h-0">
-          <div id="pd-tabs" class="pd-tabs" role="tablist"><?php foreach (['ct' => ['chat', t('التواصل')], 'dl' => ['wallet', t('الصفقات')], 'em' => ['mail', t('البريد')]] + (crm_has_key() ? ['sg' => ['spark', t('إشارات')]] : []) as $k => $v): ?><button type="button" role="tab" data-pt="<?= $k ?>"<?= $k === 'ct' ? ' class="on"' : '' ?>><?= ui_icon($v[0], 'w-4 h-4') ?><span><?= e($v[1]) ?></span><i data-ptn="<?= $k ?>"></i></button><?php endforeach; ?><span class="pd-tabs-ink" aria-hidden="true"></span></div>
-          <div class="p-5 flex flex-col min-h-0 pd-pane overflow-y-auto max-h-[62vh]" data-pane="ct">
+          <div id="pd-tabs" class="pd-tabs" role="tablist"><?php foreach (['dt' => ['user', t('البيانات')], 'ct' => ['chat', t('التواصل')], 'dl' => ['wallet', t('الصفقات')], 'em' => ['mail', t('البريد')]] + (crm_has_key() ? ['sg' => ['spark', t('إشارات')]] : []) as $k => $v): ?><button type="button" role="tab" data-pt="<?= $k ?>"<?= $k === 'dt' ? ' class="on"' : '' ?>><?= ui_icon($v[0], 'w-4 h-4') ?><span><?= e($v[1]) ?></span><i data-ptn="<?= $k ?>"></i></button><?php endforeach; ?><span class="pd-tabs-ink" aria-hidden="true"></span></div>
+          <div class="p-5 pd-pane overflow-y-auto max-h-[62vh]" data-pane="dt" id="pd-p-info"></div>
+          <div class="p-5 flex flex-col min-h-0 pd-pane hidden overflow-y-auto max-h-[62vh]" data-pane="ct">
           <div id="pd-intel"></div>
           <div id="pd-oc" class="pd-oc hidden"></div>
           <div id="pd-logbox" class="hidden">
