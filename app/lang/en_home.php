@@ -293,4 +293,9 @@ return [
   '⚠ بيمنع فهرسة الموقع كله!' => '⚠ Blocks indexing of the whole site!',
   '📉 الأقل تفاعلًا' => '📉 Least engaging',
   '🔥 الأعلى تفاعلًا' => '🔥 Most engaging',
+  'كل إعلاناته الشغالة على ميتا' => 'All their ads on Meta',
+  'ميتا بتمنع سحب إعلانات الشركات أوتوماتيك من غير خدمة مدفوعة، لكن مكتبة الإعلانات نفسها مجانية: افتحها وهتلاقي كل إعلاناته الحالية والقديمة على فيسبوك وإنستجرام.' => 'Meta blocks automatic pulling of business ads without a paid service, but the Ad Library itself is free: open it to see all their current and past ads on Facebook and Instagram.',
+  'افتح إعلاناته في مكتبة ميتا' => 'Open their ads in Meta Ad Library',
+  'جوجل رفض الطلب مؤقتًا (%s) — جرّب بعد شوية.' => 'Google refused the request for now (%s) — try again shortly.',
+  'ماقدرناش نقرا الفروع من الروابط دي.' => "Couldn't read branches from these links.",
 ];

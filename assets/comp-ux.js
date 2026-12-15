@@ -200,7 +200,8 @@
   function bars(o, nameF, den) { var t = den || 0; if (!t) Object.keys(o).forEach(function (k) { t += o[k]; }); return '<div class="cs-mix">' + Object.keys(o).map(function (k) { var pc = Math.round(o[k] / t * 100); return '<div><span>' + esc(nameF(k)) + '</span><i><b style="width:' + pc + '%"></b></i><em><bdi dir="ltr">' + o[k] + '</bdi></em></div>'; }).join('') + '</div>'; }
   function adsBody(c, r) {
     var busy = r.pending, h = '<div class="cs-head"><div>' + (r.checked ? '<small class="text-ink-400">' + esc(T.aChecked) + ' ' + esc(r.checked) + '</small>' : '') + '</div>' + (r.on && r.page ? '<button type="button" class="btn-ghost !py-1 !text-xs" data-arefresh' + (busy ? ' disabled' : '') + '>' + ic('refresh') + '<span>' + esc(busy ? T.sReading : T.aRefresh) + '</span></button>' : '') + '</div>';
-    if (!r.on) return h + '<div class="cs-note">' + esc(T.aNoApify) + '</div>';
+    if (!r.on) { var q = encodeURIComponent((c && c.name) || ''), lib = 'https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&media_type=all&search_type=keyword_unordered&q=' + q;
+      return h + '<div class="cs-sec" style="text-align:center;padding:1.6rem 1rem"><b class="block text-ink-900">' + esc(T.aLibT) + '</b><p class="cs-sub" style="margin:.4rem auto 1rem;max-width:520px">' + esc(T.aLibH) + '</p><a class="btn-primary inline-flex" href="' + lib + '" target="_blank" rel="noopener">' + esc(T.aLibB) + ' ↗</a></div>'; }
     if (!r.page) return h + '<div class="cs-note">' + esc(T.aNoPage) + '</div>';
     if (r.err) h += '<p class="cs-err">' + esc(r.err) + '</p>';
     if (busy) h += '<p class="cs-pend mb-2"><span class="ai-spin"></span>' + esc(T.aBusy) + '</p>';
@@ -368,7 +369,6 @@
   function revBody(c, r) {
     var busy = r.pending, h = '<div class="cs-head"><div>' + (r.branches.length ? '<small class="text-ink-400">' + esc(f(T.gBranches, r.branches.length)) + '</small>' : '') + '</div>' +
       (r.on && r.links.length ? '<button type="button" class="btn-ghost !py-1 !text-xs" data-grefresh' + (busy ? ' disabled' : '') + '>' + ic('refresh') + '<span>' + esc(busy ? T.sReading : T.gRefresh) + '</span></button>' : '') + '</div>';
-    if (!r.on) h += '<div class="cs-note">' + esc(T.gNoApify) + '</div>';
     if (r.err) h += '<p class="cs-err">' + esc(r.err) + '</p>';
     if (busy) h += '<p class="cs-pend mb-2"><span class="ai-spin"></span>' + esc(T.gBusy) + '</p>';
     if (r.found !== null && r.found !== '' && !busy) h += '<p class="cw-hint mb-2">' + esc(+r.found ? f(T.gFound, r.found) : T.gFound0) + '</p>';

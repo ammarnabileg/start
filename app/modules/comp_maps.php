@@ -20,7 +20,7 @@ function cg_pending(int $cid): bool { $r = json_decode((string)setting('cg_run_'
 function cg_start(array $c, string $mode = 'read'): bool
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { demo_comp_fill($c); return false; }
-    if (!cg_on()) return false; $runs = [];
+    if (!cg_on()) return cg_free($c, $mode); $runs = [];
     if ($mode === 'find') {
         $cc = function_exists('ws_country') ? strtoupper((string)ws_country()) : 'SA'; $cn = countries()[$cc]['en'] ?? 'Saudi Arabia';
         $r = tnd_apify_req('POST', '/v2/acts/' . rawurlencode(cg_actor_places()) . '/runs?memory=1024', ['searchStringsArray' => [(string)$c['name']], 'locationQuery' => $cn, 'maxCrawledPlacesPerSearch' => 15, 'language' => 'ar', 'maxReviews' => 0, 'maxImages' => 0]);
@@ -196,3 +196,55 @@ function cg_report(array $c): array
         'insight' => $insight, 'mom' => $mom, 'v30' => $v30, 'negShare' => $negShare,
         'rev' => ['n' => count($rev), 'dist' => $dist, 'replied' => $rep, 'rate' => $rate, 'median' => $mins ? (int)round($mins[(int)floor((count($mins) - 1) / 2)]) : null, 'words' => array_slice($words, 0, 12, true), 'bad' => $bad]];
 }
+
+/* ===== قراءة مجانية مباشرة من خرائط جوجل (من غير Apify): الاسم، التقييم، عدد المراجعات، العنوان، التليفون، التصنيف ===== */
+function cg_free_search(string $q, string $gl = 'sa'): array
+{
+    $pb = '!4m12!1m3!1d200000!2d46.7!3d24.7!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!7i20!10b1!12m8!1m1!18b1!2m3!5m1!6e2!20e3!10b1!16b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m42!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e9!2b1!3e2!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!2b1!4b1!9b0!22m2!1sx!7e81!24m1!2b1';
+    $url = 'https://www.google.com/search?tbm=map&hl=' . (lang() === 'ar' ? 'ar' : 'en') . '&gl=' . rawurlencode(strtolower($gl)) . '&q=' . rawurlencode($q) . '&pb=' . $pb;
+    $ch = net_curl_init($url); if (!$ch) return [];
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36']);
+    $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    if ($code !== 200 || strpos($raw, ")]}'") !== 0) throw new RuntimeException(t('جوجل رفض الطلب مؤقتًا (%s) — جرّب بعد شوية.', $code ?: '?'));
+    $d = json_decode(substr($raw, 4), true); if (!is_array($d)) return [];
+    $g = function ($o, ...$p) { foreach ($p as $i) { if (!is_array($o) || !array_key_exists($i, $o)) return null; $o = $o[$i]; } return $o; };
+    $out = [];
+    foreach ((array)$g($d, 0, 1) as $it) {
+        $e = $g($it, 14); if (!is_array($e) || !$g($e, 11)) continue;
+        $id = (string)($g($e, 10) ?: ''); if ($id === '') continue;
+        $title = (string)$g($e, 11); $addr = (string)($g($e, 39) ?: '');
+        $out[] = ['placeId' => $id, 'title' => $title, 'address' => $addr, 'categoryName' => (string)($g($e, 13, 0) ?: ''),
+            'location' => ['lat' => $g($e, 9, 2), 'lng' => $g($e, 9, 3)], 'totalScore' => $g($e, 4, 7), 'reviewsCount' => $g($e, 4, 8),
+            'phone' => (string)($g($e, 178, 0, 0) ?: ''),
+            'url' => 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($title . ' ' . $addr)];
+    }
+    return $out;
+}
+
+/** نص بحث من رابط الفرع (بيفك الروابط المختصرة) */
+function cg_link_query(string $u): string
+{
+    if (preg_match('~maps\.app\.goo\.gl|goo\.gl/maps~i', $u)) { $ch = net_curl_init($u); if ($ch) { curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 15, CURLOPT_RETURNTRANSFER => true]); curl_exec($ch); $u = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL) ?: $u; curl_close($ch); } }
+    $q = parse_url($u, PHP_URL_QUERY); parse_str((string)$q, $qs);
+    if (!empty($qs['query'])) return (string)$qs['query']; if (!empty($qs['q'])) return (string)$qs['q'];
+    if (preg_match('~/maps/place/([^/@?]+)~', $u, $m)) return str_replace('+', ' ', rawurldecode($m[1]));
+    return '';
+}
+
+function cg_free(array $c, string $mode): bool
+{
+    $cc = function_exists('ws_country') ? strtoupper((string)ws_country()) : 'SA';
+    try {
+        if ($mode === 'find') { $cn = countries()[$cc]['en'] ?? ''; cg_found($c, cg_free_search(trim($c['name'] . ' ' . $cn), $cc)); save_setting('cg_err_' . (int)$c['id'], ''); return false; }
+        $items = []; $seen = [];
+        foreach (array_slice(cg_links($c), 0, 15) as $u) {
+            $q = cg_link_query($u); if ($q === '') continue;
+            $r = cg_free_search($q, $cc); if ($r && !isset($seen[$r[0]['placeId']])) { $seen[$r[0]['placeId']] = 1; $r[0]['url'] = $u; $items[] = $r[0]; }
+            usleep(400000);
+        }
+        if ($items) cg_store_places($c, $items);
+        save_setting('cg_err_' . (int)$c['id'], $items ? '' : t('ماقدرناش نقرا الفروع من الروابط دي.'));
+    } catch (Throwable $e) { save_setting('cg_err_' . (int)$c['id'], $e->getMessage()); }
+    return false;
+}
+
