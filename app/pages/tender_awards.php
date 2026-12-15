@@ -93,6 +93,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       .aw-stat{border:1px solid var(--tline,#e2e8f0);border-radius:14px;background:var(--tbg,#fff);padding:.8rem .9rem}
       .aw-stat .n{font-size:1.5rem;font-weight:800;color:#0f172a;line-height:1.1}
       .dark .aw-stat .n{color:#f1f5f9}
+      .dark .aw-stat{background:#111c33;border-color:#1e2a44}.dark .aw-stat .l{color:#94a3b8}
       .aw-stat .l{font-size:.72rem;color:#64748b;margin-top:.15rem}
       .aw-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
       .aw-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.35rem .7rem;border-radius:999px;border:1px solid #e2e8f0;background:#fff;font-size:.8rem;font-weight:600;color:#475569;cursor:pointer;transition:.12s}
