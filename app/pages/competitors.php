@@ -69,7 +69,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $links = implode("\n", array_slice(array_values(array_filter(array_map('trim', preg_split('/\s+/', (string)($_POST['links'] ?? ''))), function ($x) { return preg_match('~^https?://~i', $x); })), 0, 6));
         db()->prepare('INSERT INTO competitors (workspace_id, name, url, links, note) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $name, mb_substr($u, 0, 500), $links ?: null, mb_substr(trim((string)($_POST['note'] ?? '')), 0, 500) ?: null]);
         $c = comp_get((int)db()->lastInsertId());
-        try { comp_check($c); } catch (Throwable $e) { error_log('comp add check: ' . $e->getMessage()); } $c = comp_get((int)$c['id']); $bg = $bgRead($c);
+        // القراءة الكاملة بتاخد وقت على المواقع الكبيرة وكانت بتوقع الطلب: قراءة سريعة بحد زمني، والباقي في الخلفية
+        register_shutdown_function(function () { $e = error_get_last(); if ($e && in_array($e['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR], true)) { error_log('comp add fatal: ' . $e['message'] . ' @' . $e['file'] . ':' . $e['line']); if (!headers_sent()) { http_response_code(200); header('Content-Type: application/json; charset=utf-8'); } echo json_encode(['ok' => false, 'error' => t('أُضيف المنافس، لكن قراءة موقعه فشلت: %s', mb_substr(basename($e['file']) . ':' . $e['line'] . ' ' . $e['message'], 0, 200))]); } });
+        @set_time_limit(90); $GLOBALS['net_quick'] = true; $t0 = microtime(true);
+        try { comp_check($c); } catch (Throwable $e) { error_log('comp add check: ' . $e->getMessage()); } $c = comp_get((int)$c['id']); $bg = $bgRead($c) || (microtime(true) - $t0 > 40);
         try { cs_sync($c); if (cs_on() && cmp_apify_auto($wid)) { cs_refresh($c); ca_refresh($c); cg_start($c, 'find'); } } catch (Throwable $e) {}
         log_activity('competitor.add', $name);
         if ($bg) flash('success', t('أُضيف %s. موقعه يحتاج قراءة متقدمة، وستكتمل بياناته تلقائيًا خلال دقائق.', $name));
