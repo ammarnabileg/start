@@ -147,7 +147,8 @@ function media_public_url(Zernio $z, int $wid, int $id, string $ctx = '', string
 {
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود'));
     if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref);
-    if (!empty($r['public_url'])) return (string)$r['public_url'];
+    // رابط قديم من غير امتداد مطابق (اترفع قبل تصليح الامتداد): Zernio مش هيعرف إنه فيديو، فنرفعه تاني
+    if (!empty($r['public_url']) && (strpos((string)$r['mime'], 'video/') !== 0 || preg_match('~\.(mp4|mov|webm|m4v|mpeg|avi)(\?|$)~i', (string)$r['public_url']))) return (string)$r['public_url'];
     $u = $z->uploadFile(media_file_path($wid, $r), (string)$r['name'], (string)$r['mime']);
     db()->prepare('UPDATE media_files SET public_url = ? WHERE id = ?')->execute([$u, $id]);
     return $u;
