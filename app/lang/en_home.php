@@ -303,4 +303,7 @@ return [
   'أهم المشاكل' => 'Top issues',
   'حرجة' => 'critical',
   'تحذير' => 'warnings',
+  'الصق رابط صفحة إعلاناته من مكتبة ميتا (فيه view_all_page_id) أو رقم الصفحة.' => 'Paste their Ad Library page link (with view_all_page_id) or the page ID.',
+  'اربط صفحته بالظبط' => 'Pin their exact page',
+  'لو البحث جاب نتايج مش بتاعته: افتح صفحته في مكتبة الإعلانات، اضغط على اسم الصفحة، وانسخ الرابط هنا. بعدها الزرار هيفتح إعلاناته هو بس.' => "If the search shows other advertisers: open their page in the Ad Library, click the page name, and paste the link here. The button will then open only their ads.",
 ];
