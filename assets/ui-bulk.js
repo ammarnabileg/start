@@ -635,6 +635,16 @@
     dirty = true; closeM(libBox); show();
     if (a === 'new') { $('#bk-tools').open = true; $('#bk-tools').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   });
+  window.bkAddCards = function (items, withText) { // بطاقات نصية: كل صورة في منشور
+    if (!items.length) return;
+    if (!head.length) { blank(); fname = 'text-cards.csv'; } else snap();
+    var c1 = ensure('post_content'), c2 = ensure('platforms'), c3 = ensure('media_urls'), pl = defaultPl(), base = rows.length;
+    items.forEach(function (it) { lib[it.id] = { name: it.name || '', desc: '', kind: 'image' }; var r = head.map(function () { return ''; }); r[c1] = withText ? it.text : ''; r[c2] = pl; r[c3] = 'lib:' + it.id; rows.push(r); });
+    sel = {}; for (var k = base; k < rows.length; k++) sel[k] = 1;
+    var sc = $('input[name=bk-scope][value=sel]'); if (sc) sc.checked = true;
+    notes = notes.concat([f(S.libnew, items.length)]);
+    dirty = true; show(); $('#bk-tools').open = true; $('#bk-tools').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   $('#bk-lib-start').onclick = function () { openLib(null); };
   $('#bk-lib-add').onclick = function () { openLib(null); };
 

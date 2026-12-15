@@ -544,6 +544,13 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                 <span class="font-semibold text-ink-900"><?= e(t('من مكتبة الوسائط')) ?></span>
                 <span class="text-xs text-ink-500"><?= e(t('اختار 50 صورة وخد 50 منشور، كل صورة في منشور')) ?></span>
               </button>
+              <?php if (can('posts.create')): ?>
+              <button type="button" id="bk-qc-btn" class="group flex flex-col items-center text-center gap-2 rounded-2xl border-2 border-rose-200 bg-gradient-to-br from-rose-50 to-white hover:border-rose-400 p-5 transition">
+                <span class="w-11 h-11 rounded-xl bg-rose-100 text-rose-700 grid place-items-center text-xl group-hover:scale-110 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 9h8M8 13h8M10 17h4"/></svg></span>
+                <span class="font-semibold text-ink-900"><?= e(t('بطاقات نصية')) ?></span>
+                <span class="text-xs text-ink-500"><?= e(t('ارفع ملف نصوص، وتتحول كل فقرة إلى صورة بخطك ثم تُجدول')) ?></span>
+              </button>
+              <?php endif; ?>
               <button type="button" id="bk-new" class="group flex flex-col items-center text-center gap-2 rounded-2xl border-2 border-ink-200 hover:border-brand-400 hover:bg-brand-50/40 p-5 transition">
                 <span class="w-11 h-11 rounded-xl bg-amber-50 text-amber-700 grid place-items-center text-xl group-hover:scale-110 transition"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></span>
                 <span class="font-semibold text-ink-900"><?= e(t('اكتب هنا')) ?></span>
@@ -870,5 +877,6 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
         ],
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-bulk.js?v=<?= e(APP_VERSION) ?>"></script>
+    <?php if (can('posts.create')): include __DIR__ . '/../partials/quote_cards.php'; endif; ?>
     <?php
 });
