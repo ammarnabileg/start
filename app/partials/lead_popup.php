@@ -15,7 +15,7 @@ function lead_popup_X(): array
     $canManage = can('crm.manage') || is_ws_owner(); $members = []; foreach (crm_members() as $m) $members[(int)$m['id']] = $m['name'];
     return ['api' => url('crm_leads'), 'voice' => url('crm_leads') . '&voice=', 'settings' => url('crm_settings'), 'oc' => crm_call_outcomes(), 'lost' => crm_lost_reasons(), 'dealSt' => crm_deal_statuses(),
         'plans' => [],
-        'chans' => array_map(function ($c) { return $c[1]; }, crm_channels()), 'pipes' => crm_pipelines(), 'cf' => crm_custom_fields(), 'apollo' => crm_has_key() && can('crm.reveal'), 'smtpOk' => function_exists('smtp_config') && (bool)smtp_config((int)ws('id')), 'connUrl' => url('connectors'), 'canConn' => can('integrations.manage') || is_ws_owner(), 'manage' => $canManage, 'members' => $members, 'me' => (int)(current_user()['id'] ?? 0),
+        'chans' => array_map(function ($c) { return $c[1]; }, crm_channels()), 'pipes' => crm_pipelines(), 'cf' => crm_custom_fields(), 'apollo' => crm_has_key() && can('crm.reveal'), 'smtpOk' => function_exists('smtp_config') && (($smc = smtp_config((int)ws('id'))) && ($smc['scope'] ?? '') === 'workspace'), 'connUrl' => url('connectors') . '#smtp', 'lockT' => t('البريد غير مربوط'), 'lockD' => t('اربط بريد شركتك (SMTP) لترسل من هنا باسمك، وتعرف متى فُتحت الرسالة ومتى ضُغط الرابط.'), 'lockD2' => t('اطلب من صاحب الشركة ربط البريد (SMTP) من صفحة التكاملات.'), 'lockB' => t('اربط البريد'), 'canConn' => can('integrations.manage') || is_ws_owner(), 'manage' => $canManage, 'members' => $members, 'me' => (int)(current_user()['id'] ?? 0),
         'T' => ['how' => t('المكالمة كانت عاملة إزاي؟'), 'deals' => t('الصفقات'), 'addDeal' => t('صفقة جديدة'), 'dealName' => t('اسم الصفقة (مثلًا: باقة سنوية)'), 'value' => t('القيمة'), 'closeAt' => t('هتتقفل إمتى؟'), 'add' => t('أضف'), 'noDeals' => t('مفيش صفقات لسه. ضيف أول صفقة وتابع قيمتها هنا.'),
           'total' => t('إجمالي المفتوح والمكسوب'), 'sure' => t('متأكد؟'), 'inDays' => t('بعد %s يوم'), 'late' => t('متأخرة %s يوم'), 'today' => t('النهارده'),
           'plan' => t('خطة المتابعة'), 'noPlan' => t('مفيش خطة شغالة. اختار خطة تمشي بيها خطوة بخطوة:'), 'noPlans' => t('مفيش خطط متعملة. اعمل خطة من الإعدادات.'), 'start' => t('ابدأ'), 'step' => t('خطوة %s من %s'), 'done' => t('نفذتها ✓'), 'skip' => t('تخطّي'), 'stop' => t('وقّف الخطة'), 'sendWa' => t('ابعتها واتساب'), 'dueAt' => t('ميعادها'),
@@ -39,6 +39,15 @@ function lead_popup(): string
     $rows = array_map(function ($t) { return ['tags' => $t]; }, $st->fetchAll(PDO::FETCH_COLUMN));
     ob_start(); ?>
     <style>
+    #pr-dlg .pd-lock{position:relative;min-height:340px;border-radius:1rem;overflow:hidden}
+    #pr-dlg .pd-lock-bg{filter:blur(3px);opacity:.45;pointer-events:none;user-select:none;display:grid;gap:.6rem;padding:.25rem}
+    #pr-dlg .pd-lock-bg i{display:block;height:2.6rem;border-radius:.8rem;background:rgb(var(--ink-100))}#pr-dlg .pd-lock-bg i.t{height:8rem}
+    #pr-dlg .pd-lock-c{position:absolute;inset:0;display:grid;place-items:center;padding:1rem}
+    #pr-dlg .pd-lock-card{max-width:360px;text-align:center;background:rgb(var(--ink-50)/.92);backdrop-filter:blur(6px);border:1px solid rgb(var(--ink-100));border-radius:1.1rem;padding:1.4rem 1.3rem;box-shadow:0 18px 40px -18px rgba(15,23,42,.35)}
+    #pr-dlg .pd-lock-ic{width:3rem;height:3rem;margin:0 auto .7rem;border-radius:999px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#0891b2,#2563eb);box-shadow:0 8px 20px -8px #2563eb}
+    #pr-dlg .pd-lock-card b{display:block;font-size:1rem;color:rgb(var(--ink-900))}
+    #pr-dlg .pd-lock-card p{font-size:.8rem;line-height:1.7;color:rgb(var(--ink-500));margin:.35rem 0 .9rem}
+    #pr-dlg .pd-lock-card a{display:inline-flex;align-items:center;gap:.4rem;background:linear-gradient(135deg,#0891b2,#2563eb);color:#fff;border-radius:.7rem;padding:.55rem 1.1rem;font-size:.85rem;font-weight:600}
     #pr-dlg .pd-colink{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}#pr-dlg .pd-colink:hover{text-decoration-style:solid}
     #pr-dlg .pd-body.pd-split{display:grid;grid-template-columns:200px minmax(0,1fr)}
     #pr-dlg .pd-split>#pd-tabs{display:flex;flex-direction:column;align-items:stretch;gap:.2rem;padding:.9rem .6rem;border-bottom:0;border-inline-end:1px solid rgb(var(--ink-100));overflow:visible}
@@ -47,7 +56,19 @@ function lead_popup(): string
     #pr-dlg .pd-split>#pd-tabs>button i:not(:empty){margin-inline-start:auto}
     #pr-dlg .pd-split .pd-tabs-ink{display:none}
     #pr-dlg #pd-p-info .pd-info{display:grid;gap:.8rem;margin:0}
-    #pr-dlg #pd-p-info #pd-contact{margin-top:.8rem}
+    #pr-dlg #pd-p-info #pd-contact{margin-top:0}
+    #pr-dlg #pd-p-info{display:grid;gap:1rem;align-content:start}
+    #pr-dlg .pd-sec{border:1px solid rgb(var(--ink-100));border-radius:1rem;padding:1rem 1.1rem;background:rgb(var(--ink-50)/.4)}
+    #pr-dlg .pd-sec>h4{display:flex;align-items:center;gap:.45rem;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--ink-500));margin:0 0 .85rem}
+    #pr-dlg .pd-sec>h4 svg{color:rgb(var(--brand-600))}
+    #pr-dlg .pd-sec .pd-meta{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.6rem;margin:0}
+    #pr-dlg .pd-sec .pd-meta>div,#pr-dlg .pd-sec .pd-meta>select{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;background:rgb(var(--ink-0,255 255 255));border:1px solid rgb(var(--ink-100));border-radius:.8rem;padding:.65rem .8rem;margin:0}
+    #pr-dlg .pd-sec .pd-meta dt{display:flex;align-items:center;gap:.35rem;font-size:.7rem;color:rgb(var(--ink-400));font-weight:500}
+    #pr-dlg .pd-sec .pd-meta dd{font-size:.9rem;font-weight:600;color:rgb(var(--ink-900));margin:0}
+    #pr-dlg .pd-sec .pd-info{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+    #pr-dlg .pd-sec .pd-own{display:flex;align-items:center;gap:.5rem}#pr-dlg .pd-sec .pd-own select{width:100%!important;max-width:none!important}
+    #pr-dlg .pd-sec .pd-cts{display:grid;gap:.5rem}
+    @media (max-width:700px){#pr-dlg .pd-sec .pd-info{grid-template-columns:1fr}}
     @media (max-width:700px){#pr-dlg .pd-body.pd-split{grid-template-columns:1fr}#pr-dlg .pd-split>#pd-tabs{flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:1px solid rgb(var(--ink-100));padding:.4rem}#pr-dlg .pd-split>#pd-tabs>button{width:auto;white-space:nowrap}}
     </style>
     <dialog id="pr-dlg" class="mk-dlg pd-dlg !w-[min(980px,96vw)] !p-0">
@@ -73,7 +94,7 @@ function lead_popup(): string
             <input id="pd-next-note" class="input !mt-2 !py-1.5 text-xs" dir="auto" maxlength="255" placeholder="<?= e(t('هتكلمه في إيه؟ (اختياري)')) ?>"></section>
           <?php if ($canManage): ?><section class="pd-card"><label class="flex items-center gap-2 text-sm"><?= ui_icon('user', 'w-4 h-4 text-brand-600') ?><b class="text-ink-900"><?= e(t('المسؤول')) ?></b>
             <select id="pd-owner" class="input !mt-0 !py-1 !h-9 text-sm ms-auto !w-auto max-w-[60%]"><option value="0"><?= e(t('من غير مسؤول')) ?></option><?php foreach ($members as $k => $l): ?><option value="<?= (int)$k ?>"><?= e($l) ?></option><?php endforeach; ?></select></label></section><?php endif; ?>
-          <dl id="pd-meta" class="pd-meta"></dl>
+          <script>window.PD_SEC={ov:<?= json_encode(t('نظرة عامة'), JSON_UNESCAPED_UNICODE) ?>,own:<?= json_encode(t('المسؤول والتصنيف'), JSON_UNESCAPED_UNICODE) ?>,ct:<?= json_encode(t('بيانات التواصل'), JSON_UNESCAPED_UNICODE) ?>};</script><dl id="pd-meta" class="pd-meta"></dl>
           <div class="pd-card"><span class="text-xs font-semibold text-ink-500"><?= e(t('التاجات')) ?></span><div class="flex flex-wrap items-center gap-1.5 mt-2"><span id="pd-tags" class="contents"></span><form id="pd-tag-f" class="inline-flex m-0" data-no-ajax><input name="t" list="pd-tagl" autocomplete="off" class="input !mt-0 !py-1 !w-28 text-xs" dir="auto" placeholder="<?= e(t('+ تاج')) ?>"><datalist id="pd-tagl"><?php $allT = []; foreach ($rows as $r) foreach (explode(',', (string)$r['tags']) as $x) { $x = trim($x); if ($x !== '') $allT[$x] = 1; } foreach (array_slice(array_keys($allT), 0, 200) as $x): ?><option value="<?= e($x) ?>"><?php endforeach; ?></datalist></form></div></div>
         </div>
         <div class="flex flex-col min-h-0">

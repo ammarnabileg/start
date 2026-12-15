@@ -49,7 +49,9 @@
     var ct = document.getElementById('pd-contact'), ac = document.getElementById('pd-addc'), pane = document.getElementById('pd-p-info');
     side.classList.add('hidden'); var body = document.querySelector('#pr-dlg .pd-body'); body.classList.add('pd-one');
     if (pane) { // تبويب «البيانات»: القايمة على جنب والمحتوى على الجنب التاني
-      pane.appendChild(info); pane.appendChild(ct); if (ac) pane.appendChild(ac);
+      var sec = function (t, ico) { var d = document.createElement('section'); d.className = 'pd-sec'; d.innerHTML = '<h4>' + (window.uic ? uic(ico, 'w-4 h-4') : '') + '<span>' + esc(t) + '</span></h4>'; pane.appendChild(d); return d; };
+      var LL = window.PD_SEC || {}; sec(LL.ov || 'Overview', 'layers').appendChild(meta || info);
+      var s2 = sec(LL.own || 'Ownership', 'user'); s2.appendChild(info); var s3 = sec(LL.ct || 'Contact', 'chat'); s3.appendChild(ct); if (ac) s3.appendChild(ac);
       var tabs = document.getElementById('pd-tabs'); body.insertBefore(tabs, side.nextSibling); body.classList.add('pd-split');
     } else ct.parentNode.insertBefore(info, ct); })();
   // المسمى · الشركة: اسم الشركة بيفتح صفحتها (لما تكون موجودة في الشركات المستهدفة)
@@ -67,7 +69,7 @@
     $('pd-name').textContent = d.name || '-'; subSet(d.title, d.company);
     $('pd-src-pill').textContent = d.src || ''; contactPaint(d); $('pd-addc').reset();
     $('pd-stage').value = d.stage; stagesPaint(d.stage); if ($('pd-owner')) $('pd-owner').value = String(d.owner || 0);
-    $('pd-meta').innerHTML = [[L.added, d.added, 'clock'], [L.last, d.last || '-', 'chat'], [L.country, d.country || '-', 'globe'], [L.src, d.src, 'layers']].map(function (x) { return x[1] && x[1] !== '-' ? '<div title="' + esc(x[0]) + '"><dt>' + ic(x[2], 'w-3.5 h-3.5') + '</dt><dd>' + esc(x[1]) + '</dd></div>' : ''; }).join('');
+    $('pd-meta').innerHTML = [[L.added, d.added, 'clock'], [L.last, d.last || '-', 'chat'], [L.country, d.country || '-', 'globe'], [L.src, d.src, 'layers']].map(function (x) { return x[1] && x[1] !== '-' ? '<div title="' + esc(x[0]) + '"><dt>' + ic(x[2], 'w-3.5 h-3.5') + '<span>' + esc(x[0]) + '</span></dt><dd>' + esc(x[1]) + '</dd></div>' : ''; }).join('');
     tags(d.tags); $('pd-open').href = C.leadUrl + '#lead-' + d.id; $('pd-co').classList.add('hidden');
     nextShow(d.next, d.due); $('pd-next-note').value = d.next_note || ''; $('pd-next-at').value = '';
     heatPaint(d); idEdit(false); popsClose(); tf = '';
