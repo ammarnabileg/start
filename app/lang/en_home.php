@@ -158,4 +158,5 @@ return [
     'شغلك النهارده: %s متابعة و%s مهمة و%s منافسة جديدة' => 'Your day: %s follow-ups, %s tasks and %s new tenders',
     'وجدنا %s إصدارًا لكن تعذّرت كتابة المنشور: %s' => 'Found %s releases but could not write the post: %s',
     'رد الذكاء الاصطناعي غير صالح.' => 'The AI response was not valid.',
+    'إشارات الشراء' => 'Buying signals',
 ];
