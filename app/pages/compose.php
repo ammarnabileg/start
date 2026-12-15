@@ -453,7 +453,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
 
         $payload = ['content' => $old['content'], 'platforms' => $platforms, 'timezone' => site_timezone()];
         if ($media) $payload['mediaItems'] = $media;
-        if ($old['mode'] === 'now') {
+        if ($old['mode'] === 'now' && $hasVideo) {
+            // فيديو + «انشر الآن»: Zernio بيعالج الفيديو جوّه نفس الطلب فالصفحة بتعلق لحد الـ timeout.
+            // بنجدوله بعد دقيقة بدل كده: نفس النتيجة، والمعالجة بتحصل في الخلفية زي الطابور.
+            $payload['scheduledFor'] = (new DateTime('now +1 minute', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s');
+        } elseif ($old['mode'] === 'now') {
             $payload['publishNow'] = true;
         } elseif ($old['mode'] === 'draft') {
             $payload['isDraft'] = true;

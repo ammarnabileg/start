@@ -150,7 +150,10 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'd
             $media[] = ['type' => preg_match('/\.(mp4|mov|webm)(\?|$)/i', $u) ? 'video' : 'image', 'url' => $u];
         }
         if ($media) $payload['mediaItems'] = $media;
-        if ($tr('publish_now')) $payload['publishNow'] = true;
+        if ($tr('publish_now')) { // فيديو فوري بيعلّق الطلب عند Zernio: بنجدوله بعد دقيقة (نفس النتيجة، في الخلفية)
+            if (array_filter($media, function ($m) { return $m['type'] === 'video'; })) $payload['scheduledFor'] = (new DateTime('now +1 minute', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s');
+            else $payload['publishNow'] = true;
+        }
         elseif ($tr('is_draft')) $payload['isDraft'] = true;
         elseif ($tr('use_queue')) { $pid = $pid ?? current_profile_id($z); $payload['queuedFromProfile'] = $pid; }
         else {
