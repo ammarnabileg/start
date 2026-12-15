@@ -39,6 +39,7 @@ function lead_popup(): string
     $rows = array_map(function ($t) { return ['tags' => $t]; }, $st->fetchAll(PDO::FETCH_COLUMN));
     ob_start(); ?>
     <style>
+    #pr-dlg .pd-colink{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}#pr-dlg .pd-colink:hover{text-decoration-style:solid}
     #pr-dlg .pd-body.pd-split{display:grid;grid-template-columns:200px minmax(0,1fr)}
     #pr-dlg .pd-split>#pd-tabs{display:flex;flex-direction:column;align-items:stretch;gap:.2rem;padding:.9rem .6rem;border-bottom:0;border-inline-end:1px solid rgb(var(--ink-100));overflow:visible}
     #pr-dlg .pd-split>#pd-tabs>button{justify-content:flex-start;width:100%;border-radius:.7rem;padding:.6rem .75rem;margin:0}

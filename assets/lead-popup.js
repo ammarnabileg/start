@@ -52,10 +52,19 @@
       pane.appendChild(info); pane.appendChild(ct); if (ac) pane.appendChild(ac);
       var tabs = document.getElementById('pd-tabs'); body.insertBefore(tabs, side.nextSibling); body.classList.add('pd-split');
     } else ct.parentNode.insertBefore(info, ct); })();
+  // المسمى · الشركة: اسم الشركة بيفتح صفحتها (لما تكون موجودة في الشركات المستهدفة)
+  function subSet(title, co) {
+    var el = $('pd-sub'); el.textContent = '';
+    if (!title && !co) { el.textContent = L.noTitle; return; }
+    if (title) el.appendChild(document.createTextNode(title + (co ? ' · ' : '')));
+    if (co) { var a = document.createElement('span'); a.className = 'pd-colink'; a.textContent = co; a.setAttribute('role', 'link'); a.tabIndex = 0; el.appendChild(a); }
+  }
+  $('pd-sub').addEventListener('click', function (e) { if (!e.target.closest('.pd-colink')) return; var co = $('pd-co'); if (co && !co.classList.contains('hidden') && co.getAttribute('href') && co.getAttribute('href') !== '#') location.href = co.href; });
+  $('pd-sub').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.closest('.pd-colink')) e.target.click(); });
   function open(r) {
     cur = r; var d = jd(r);
     var av = $('pd-av'); av.textContent = (d.name || '?').trim().charAt(0).toUpperCase(); av.style.background = grad(d.name || '?');
-    $('pd-name').textContent = d.name || '-'; $('pd-sub').textContent = [d.title, d.company].filter(Boolean).join(' · ') || L.noTitle;
+    $('pd-name').textContent = d.name || '-'; subSet(d.title, d.company);
     $('pd-src-pill').textContent = d.src || ''; contactPaint(d); $('pd-addc').reset();
     $('pd-stage').value = d.stage; stagesPaint(d.stage); if ($('pd-owner')) $('pd-owner').value = String(d.owner || 0);
     $('pd-meta').innerHTML = [[L.added, d.added, 'clock'], [L.last, d.last || '-', 'chat'], [L.country, d.country || '-', 'globe'], [L.src, d.src, 'layers']].map(function (x) { return x[1] && x[1] !== '-' ? '<div title="' + esc(x[0]) + '"><dt>' + ic(x[2], 'w-3.5 h-3.5') + '</dt><dd>' + esc(x[1]) + '</dd></div>' : ''; }).join('');
@@ -141,7 +150,7 @@
   $('pd-idf').addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); idEdit(false); } });
   $('pd-idf').addEventListener('submit', function (e) { e.preventDefault(); var f = this, r = cur;
     post(C.selfUrl, { action: 'edit', id: jd(r).id, name: f.name.value, title: f.title.value, company: f.company.value }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error');
-      upd(r, 'name', j.name); upd(r, 'title', j.title); upd(r, 'company', j.company); $('pd-name').textContent = j.name; $('pd-sub').textContent = [j.title, j.company].filter(Boolean).join(' · ') || L.noTitle;
+      upd(r, 'name', j.name); upd(r, 'title', j.title); upd(r, 'company', j.company); $('pd-name').textContent = j.name; subSet(j.title, j.company);
       $('pd-av').textContent = j.name.trim().charAt(0).toUpperCase(); var nb = q(r, 'b'); if (nb) nb.textContent = j.name; idEdit(false); toast(L.saved); }).catch(function () { toast(L.err, 'error'); }); });
   // نسخ الرقم/الإيميل
   dl.addEventListener('click', function (e) { var c = e.target.closest('[data-copy]'); if (!c) return; e.preventDefault(); e.stopPropagation();
