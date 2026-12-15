@@ -48,6 +48,12 @@ function lead_popup(): string
     #pr-dlg .pd-lock-card b{display:block;font-size:1rem;color:rgb(var(--ink-900))}
     #pr-dlg .pd-lock-card p{font-size:.8rem;line-height:1.7;color:rgb(var(--ink-500));margin:.35rem 0 .9rem}
     #pr-dlg .pd-lock-card a{display:inline-flex;align-items:center;gap:.4rem;background:linear-gradient(135deg,#0891b2,#2563eb);color:#fff;border-radius:.7rem;padding:.55rem 1.1rem;font-size:.85rem;font-weight:600}
+    #pr-dlg .pd-qa{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.7rem}
+    #pr-dlg .pd-qa button{display:inline-flex;align-items:center;gap:.35rem;border:1px solid rgb(var(--ink-100));border-radius:999px;padding:.35rem .8rem;font-size:.78rem;font-weight:600;color:rgb(var(--ink-700));background:rgb(var(--ink-50)/.6);transition:.15s}
+    #pr-dlg .pd-qa button:hover{border-color:rgb(var(--brand-300));color:rgb(var(--brand-700));background:rgb(var(--brand-50))}
+    #pr-dlg #pd-p-tk .pd-qf{max-width:none}
+    #pr-dlg #pd-acts .pd-day{padding:.9rem 0 .35rem!important;list-style:none}#pr-dlg #pd-acts .pd-day::before{display:none}
+    #pr-dlg #pd-acts .pd-day span{font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--ink-400));background:rgb(var(--ink-50));border-radius:999px;padding:.2rem .7rem}
     #pr-dlg .pd-colink{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}#pr-dlg .pd-colink:hover{text-decoration-style:solid}
     #pr-dlg .pd-body.pd-split{display:grid;grid-template-columns:200px minmax(0,1fr)}
     #pr-dlg .pd-split>#pd-tabs{display:flex;flex-direction:column;align-items:stretch;gap:.2rem;padding:.9rem .6rem;border-bottom:0;border-inline-end:1px solid rgb(var(--ink-100));overflow:visible}
