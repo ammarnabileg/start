@@ -89,7 +89,7 @@
     post(C.selfUrl, { action: 'contacts', id: jd(r).id, k: k, op: 'add', v: v }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); f.v.value = ''; cApply(r, k, j); toast(L.saved); }).catch(function () { b.disabled = false; toast(L.err, 'error'); }); });
   $('pd-contact').addEventListener('click', function (e) { if (!e.target.closest('[data-caddo]')) return; var af = $('pd-addc'); af.classList.toggle('hidden'); if (!af.classList.contains('hidden')) af.v.focus(); });
   /* الهيدر تفاعلي: الاسم يتعدّل، الحالة والموعد بقايمة صغيرة */
-  (function () { var inf = dl.querySelector('.pd-info'), ct = $('pd-contact'), ad = $('pd-addc'); if (inf && ct) { inf.appendChild(ct); if (ad) inf.appendChild(ad); } })();
+  (function () { var inf = dl.querySelector('.pd-info'), ct = $('pd-contact'), ad = $('pd-addc'); if (inf && ct && !$('pd-p-info')) { inf.appendChild(ct); if (ad) inf.appendChild(ad); } })();
   var hm = document.createElement('div'); hm.className = 'pd-hm hidden'; dl.appendChild(hm);
   function hmClose() { hm.classList.add('hidden'); }
   function hmOpen(anchor, html) { hm.innerHTML = html; hm.classList.remove('hidden'); var r = anchor.getBoundingClientRect(), dr = dl.getBoundingClientRect(); hm.style.top = (r.bottom - dr.top + 6) + 'px'; var x = r.left - dr.left; hm.style.left = Math.max(8, Math.min(x, dr.width - hm.offsetWidth - 8)) + 'px'; }
