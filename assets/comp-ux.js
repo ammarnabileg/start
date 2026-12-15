@@ -256,11 +256,21 @@
     }
     h += '</section>';
     var up = r.up, psi = r.psi && r.psi.score != null ? r.psi : null, dm = r.domain && r.domain.created ? r.domain : null;
-    h += '<div class="cs-kp">' + [
-      [T.wUp, up.pct != null ? '<bdi dir="ltr">' + up.pct + '%</bdi>' : '-', up.days ? f(T.wUpH, up.ok, up.days) : ''], [T.wMs, up.ms != null ? '<bdi dir="ltr">' + (up.ms / 1000).toFixed(1) + 's</bdi>' : '-', T.wMsH],
-      [T.wSpeed, psi ? '<span class="cw-sc ' + (psi.score >= 90 ? 'g' : psi.score >= 50 ? 'o' : 'b') + '">' + psi.score + '</span>' : '-', psi ? T.wMobile : T.wWeekly],
-      [T.wAge, dm ? esc(dm.years ? f(T.wYears, dm.years) : f(T.wMonths, dm.months)) : '-', dm ? f(T.wSince, dm.created) : ''], [T.wPages, r.pagesN != null ? kfmt(r.pagesN) : '-', T.wPagesH]
-    ].map(function (x) { return '<div><small>' + esc(x[0]) + '</small><b>' + x[1] + '</b>' + (x[2] ? '<i>' + esc(x[2]) + '</i>' : '') + '</div>'; }).join('') + '</div>';
+    var ring = function (v, lbl, sub) { var ok = v != null, n = ok ? Math.max(0, Math.min(100, Math.round(v))) : 0, cl = !ok ? 'na' : n >= 80 ? 'good' : n >= 55 ? 'mid' : 'bad', C = 2 * Math.PI * 34;
+      return '<div class="wh-ring ' + cl + '"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" class="bg"/><circle cx="40" cy="40" r="34" class="fg" stroke-dasharray="' + (C * n / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg><b>' + (ok ? n : '–') + '</b><span>' + esc(lbl) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; };
+    var seoV = r.seoCrawl && r.seoCrawl.agg && r.seoCrawl.agg.avg != null ? r.seoCrawl.agg.avg : (r.seo && r.seo.score != null ? r.seo.score : null), vals = [seoV, psi ? psi.score : null, up.pct].filter(function (x) { return x != null; }),
+      hp = vals.length ? Math.round(vals.reduce(function (x, y) { return x + +y; }, 0) / vals.length) : null, hcl = hp == null ? 'na' : hp >= 80 ? 'good' : hp >= 55 ? 'mid' : 'bad';
+    h += '<section class="wh-hero"><div class="wh-main ' + hcl + '"><small>' + esc(T.whHealth) + '</small><b>' + (hp == null ? '–' : hp) + '<i>/100</i></b><span>' + esc(hp == null ? T.whNone : hp >= 80 ? T.wScGood : hp >= 55 ? T.wScMid : T.wScBad) + '</span>' +
+      '<div class="wh-mini">' + [[T.wAge, dm ? (dm.years ? f(T.wYears, dm.years) : f(T.wMonths, dm.months)) : '–'], [T.wPages, r.pagesN != null ? kfmt(r.pagesN) : '–'], [T.wMs, up.ms != null ? (up.ms / 1000).toFixed(1) + 's' : '–']].map(function (x) { return '<div><small>' + esc(x[0]) + '</small><b dir="ltr">' + esc(String(x[1])) + '</b></div>'; }).join('') + '</div></div>' +
+      '<div class="wh-rings">' + ring(seoV, 'SEO', r.seoCrawl && r.seoCrawl.agg && r.seoCrawl.agg.pages ? f(T.wAdvPages, r.seoCrawl.agg.pages) : T.wScore) + ring(psi ? psi.score : null, T.wSpeed, psi ? T.wMobile : T.wWeekly) + ring(up.pct, T.wUp, up.days ? f(T.wUpH, up.ok, up.days) : '') + '</div></section>';
+    // أهم المشاكل مرتّبة بالخطورة
+    var top = []; (r.seo && r.seo.issues || []).forEach(function (x) { top.push({ s: x.s, m: x.m, n: 0 }); });
+    var CC = (r.seoCrawl && r.seoCrawl.agg && r.seoCrawl.agg.cnt) || {}, LBL = { broken: T.wiBroken, noindex: T.wiNoindex, noTitle: T.wiNoTitle, noDesc: T.wiNoDesc, noH1: T.wiNoH1, multiH1: T.wiMultiH1, thin: T.wiThin, noCanon: T.wiNoCanon, noViewport: T.wiNoViewport, noHttps: T.wiNoHttps, mixed: T.wiMixed, lowAlt: T.wiLowAlt, noOg: T.wiNoOg, noSchema: T.wiNoSchema, big: T.wiBig }, BAD = { broken: 1, noindex: 1, noTitle: 1, noH1: 1, noViewport: 1, noHttps: 1 };
+    Object.keys(LBL).forEach(function (k) { if (CC[k] > 0) top.push({ s: BAD[k] ? 'bad' : 'warn', m: LBL[k], n: CC[k] }); });
+    top.sort(function (x, y) { return (x.s === 'bad' ? 0 : 1) - (y.s === 'bad' ? 0 : 1) || y.n - x.n; });
+    if (top.length) { var nb = top.filter(function (x) { return x.s === 'bad'; }).length;
+      h += '<section class="wh-iss"><div class="wh-iss-h"><b>' + esc(T.whTop) + '</b><span class="bad">' + nb + ' ' + esc(T.whCrit) + '</span><span class="warn">' + (top.length - nb) + ' ' + esc(T.whWarn) + '</span></div>' +
+        top.slice(0, 6).map(function (x) { return '<div class="wh-i ' + x.s + '"><i>' + (x.s === 'bad' ? '!' : '•') + '</i><span dir="auto">' + esc(x.m) + '</span>' + (x.n ? '<em>' + x.n + ' ' + esc(T.whPg) + '</em>' : '') + '</div>'; }).join('') + '</section>'; }
     if (up.series.length) h += '<div class="cw-up" title="' + esc(T.wUpBar) + '">' + up.series.map(function (d) { return '<i class="' + (d[1] ? 'ok' : 'bad') + '" title="' + esc(d[0] + (d[1] ? ' ✓ ' + (d[2] ? (d[2] / 1000).toFixed(1) + 's' : '') : ' ✗')) + '"></i>'; }).join('') + '</div>';
     if (psi) { var m = [['LCP', psi.lcp != null ? (psi.lcp / 1000).toFixed(1) + 's' : '-', grade(psi.lcp, 2500, 4000)], ['FCP', psi.fcp != null ? (psi.fcp / 1000).toFixed(1) + 's' : '-', grade(psi.fcp, 1800, 3000)], ['CLS', psi.cls != null ? psi.cls.toFixed(2) : '-', grade(psi.cls, 0.1, 0.25)], ['TBT', psi.tbt != null ? Math.round(psi.tbt) + 'ms' : '-', grade(psi.tbt, 200, 600)]];
       h += '<section class="cs-sec"><h4>' + esc(T.wPsi) + ' <small>' + esc(psi.at || '') + '</small></h4><div class="cw-psi">' + m.map(function (x) { return '<span class="' + x[2] + '"><small>' + x[0] + '</small><b dir="ltr">' + x[1] + '</b></span>'; }).join('') + '</div><p class="cs-sub mt-1">' + esc(T.wPsiH) + '</p></section>'; }

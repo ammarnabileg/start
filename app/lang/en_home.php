@@ -298,4 +298,9 @@ return [
   'افتح إعلاناته في مكتبة ميتا' => 'Open their ads in Meta Ad Library',
   'جوجل رفض الطلب مؤقتًا (%s) — جرّب بعد شوية.' => 'Google refused the request for now (%s) — try again shortly.',
   'ماقدرناش نقرا الفروع من الروابط دي.' => "Couldn't read branches from these links.",
+  'صحة الموقع' => 'Site health',
+  'اضغط «افحص الموقع» لحساب الدرجة' => 'Click “Check site” to calculate the score',
+  'أهم المشاكل' => 'Top issues',
+  'حرجة' => 'critical',
+  'تحذير' => 'warnings',
 ];
