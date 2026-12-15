@@ -29,6 +29,13 @@ function comp_price_num(string $p): ?float
     return (float)str_replace(',', '', $m[0]);
 }
 
+/** خدمة حقيقية: اسم فيه حروف (مش «3,») وسعر أكبر من صفر */
+function comp_svc_ok(string $name, string $price): bool
+{
+    if (preg_match_all('/\p{L}/u', $name) < 3) return false;
+    $v = comp_price_num($price); return $v !== null && $v > 0;
+}
+
 function comp_norm(string $s): string { return trim(preg_replace('/\s+/u', ' ', mb_strtolower(preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $s)))); }
 
 /** نسخة من موقع المنافس: الخدمات بأسعارها، العروض، المواعيد، التليفون */
@@ -38,7 +45,7 @@ function comp_snapshot(string $url): array
     $r = kb_import_site($url);
     if (!empty($r['err'])) return ['ok' => false, 'err' => (string)$r['err'], 'at' => time()];
     $S = $r['sections'] ?? []; $svc = [];
-    foreach ((array)($S['services']['rows'] ?? []) as $row) { $n = trim((string)($row['name'] ?? '')); if ($n === '') continue; $svc[comp_norm($n)] = ['name' => $n, 'price' => trim((string)($row['price'] ?? ''))]; }
+    foreach ((array)($S['services']['rows'] ?? []) as $row) { $n = trim((string)($row['name'] ?? '')); if (!comp_svc_ok($n, (string)($row['price'] ?? ''))) continue; $svc[comp_norm($n)] = ['name' => $n, 'price' => trim((string)($row['price'] ?? ''))]; }
     return ['ok' => true, 'at' => time(), 'title' => (string)($S['company']['name'] ?? ''), 'services' => $svc, 'offers' => array_values((array)($r['offers'] ?? [])),
         'hours' => (string)($S['hours']['notes'] ?? ''), 'phone' => (string)($S['contact']['phone'] ?? ''), 'pages' => count((array)($r['pages'] ?? []))];
 }
