@@ -802,7 +802,7 @@ function crm_my_day(int $uid, bool $manager): array
     $over = count(array_filter($due, function ($l) { return strtotime($l['next_at']) < time(); }));
     $new = (int)$q("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ?$own", [$wid, $start])->fetchColumn();
     $meet = $q("SELECT b.start_at, l.name, l.id FROM crm_bookings b JOIN crm_leads l ON l.id = b.lead_id WHERE b.workspace_id = ? AND b.start_at >= ? AND b.start_at < ?" . ($manager ? '' : ' AND (l.owner_id = ' . $uid . ' OR l.owner_id IS NULL)') . " ORDER BY b.start_at", [$wid, $start, $end])->fetchAll();
-    $top = array_map(function ($l) { return ['id' => (int)$l['id'], 'name' => $l['name'], 'note' => (string)$l['next_note'], 'score' => crm_score($l)[0], 'over' => strtotime($l['next_at']) < time(), 'at' => $l['next_at']]; }, $due);
+    $top = array_map(function ($l) { return ['id' => (int)$l['id'], 'name' => $l['name'], 'note' => crm_note_tr((string)$l['next_note']), 'score' => crm_score($l)[0], 'over' => strtotime($l['next_at']) < time(), 'at' => $l['next_at']]; }, $due);
     usort($top, function ($a, $b) { return ($b['over'] <=> $a['over']) ?: ($b['score'] <=> $a['score']); });
     return ['due' => count($due), 'over' => $over, 'new' => $new, 'meet' => $meet, 'top' => array_slice($top, 0, 5)];
 }
@@ -1657,7 +1657,7 @@ function crm_lead_card(array $r, int $acts = 0): array
     $wa = $r['phone'] ? crm_wa_digits($r['phone']) : '';
     $j = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'title' => (string)$r['title'], 'company' => (string)$r['company'], 'phone' => (string)$r['phone'], 'email' => (string)$r['email'], 'wa' => $wa, 'phones' => array_values(array_filter(array_merge([(string)$r['phone']], json_decode((string)($r['phones'] ?? ''), true) ?: []))), 'emails' => array_values(array_filter(array_merge([(string)$r['email']], json_decode((string)($r['emails'] ?? ''), true) ?: []))),
             'src' => ($src[$r['source']] ?? $r['source']), 'stage' => $r['stage'], 'owner' => (int)$r['owner_id'], 'tags' => (string)$r['tags'], 'country' => crm_country_label((string)$r['country']), 'cc' => crm_country_iso((string)$r['country']),
-            'added' => fmt_date($r['created_at'], 'd/m/Y'), 'last' => $r['last_contact_at'] ? fmt_date($r['last_contact_at'], 'd/m/Y') : '', 'next' => $r['next_at'] ? fmt_date($r['next_at'], 'd/m/Y H:i') : '', 'next_note' => (string)$r['next_note'], 'value' => (float)($r['deal_value'] ?? 0), 'due' => !empty($r['next_at']) && strtotime($r['next_at']) <= strtotime('today 23:59:59') ? 1 : 0];
+            'added' => fmt_date($r['created_at'], 'd/m/Y'), 'last' => $r['last_contact_at'] ? fmt_date($r['last_contact_at'], 'd/m/Y') : '', 'next' => $r['next_at'] ? fmt_date($r['next_at'], 'd/m/Y H:i') : '', 'next_note' => crm_note_tr((string)$r['next_note']), 'value' => (float)($r['deal_value'] ?? 0), 'due' => !empty($r['next_at']) && strtotime($r['next_at']) <= strtotime('today 23:59:59') ? 1 : 0];
     [$j['score'], $j['why']] = crm_score($r, $acts);
     return $j;
 }
@@ -1813,3 +1813,8 @@ function crm_signals(array $l, bool $fetch): array
     return ['ok' => true, 'domain' => $dom ?: $name, 'data' => $data];
 }
 
+// نصوص متخزّنة بالعربي وقت الإنشاء (زي ملاحظة المنافسة) — تتعرض بلغة المستخدم الحالية
+function crm_note_tr($s) {
+    foreach (['آخر موعد لتقديم العروض %s'] as $k) { $p = str_replace('%s', '', $k); if (strpos($s, $p) === 0) return t($k, substr($s, strlen($p))); }
+    return $s;
+}
