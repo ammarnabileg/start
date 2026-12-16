@@ -263,6 +263,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       </div>
     </div>
 
+    <?= function_exists('dash_v2_style') ? dash_v2_style() : '' ?>
     <?php if (function_exists('ai_team_svg')): /* فريق الوكلاء: 8 وكلاء بيشتغلوا لحظيًا مع نشاط كل فانكشن */ ?>
       <div class="mb-6" data-w="aiteam">
         <?= ai_team_svg((string)ws('name'), ai_team_states((int)ws('id'))) ?>
@@ -285,11 +286,11 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       </script>
     <?php endif; ?>
 
-    <?php if (!$z): echo '<div class="mb-6">'; no_api_box(); echo '</div>'; endif; /* الباقي (المتابعات والمهام) يفضل ظاهر */ ?>
+    <?php if (!$z): echo '<div class="mb-6 no-api-wrap">'; no_api_box(); echo '</div>'; endif; /* الباقي (المتابعات والمهام) يفضل ظاهر */ ?>
 
     <?php if ($steps && (!$steps[0][1] || !$steps[1][1])): // بعد ربط النشر وأول حساب «رحلة شركتك» بتكمل نفس الدور ?>
       <!-- قائمة البداية -->
-      <div class="card p-5 mb-6">
+      <div class="card p-5 mb-6" data-dv="setup">
         <div class="flex items-center justify-between gap-3 mb-4">
           <div><b class="text-ink-900"><?= e(t('ابدأ بالخطوات دي')) ?></b>
             <p class="text-xs text-ink-500"><?= e(t('%s من %s خلصوا', $stepsDone, count($steps))) ?></p></div>

@@ -340,3 +340,70 @@ function agent_today_card(int $wid): string
 <?php
     return (string)ob_get_clean();
 }
+
+/**
+ * طبقة تصميم موحّدة لباقي أقسام الرئيسية (نفس لغة «فريقك النهارده»):
+ * كروت أنعم، عناوين أوضح، وبطاقات داخلية بشريط لون لكل عنصر. CSS بس، من غير ما نغيّر منطق الأقسام.
+ */
+function dash_v2_style(): string
+{
+    return <<<'CSS'
+<style>
+/* الألوان اللي بتتوزع على البطاقات الداخلية بالترتيب (نفس ألوان الوكلاء) */
+[data-w=journey] a:nth-child(8n+1),[data-dv=setup] a:nth-child(8n+1),[data-w=kpis]>a:nth-child(4n+1){--ac:#7C3AED}
+[data-w=journey] a:nth-child(8n+2),[data-dv=setup] a:nth-child(8n+2),[data-w=kpis]>a:nth-child(4n+2){--ac:#0891B2}
+[data-w=journey] a:nth-child(8n+3),[data-dv=setup] a:nth-child(8n+3),[data-w=kpis]>a:nth-child(4n+3){--ac:#C026D3}
+[data-w=journey] a:nth-child(8n+4),[data-dv=setup] a:nth-child(8n+4),[data-w=kpis]>a:nth-child(4n+4){--ac:#0F766E}
+[data-w=journey] a:nth-child(8n+5),[data-dv=setup] a:nth-child(8n+5){--ac:#0284C7}
+
+/* الكروت الأساسية */
+[data-w=journey],[data-dv=setup],[data-w=myday],[data-w=brief]>.card,#dash-grid>.card{border-radius:20px!important;box-shadow:0 1px 2px rgba(13,22,48,.04),0 8px 24px -18px rgba(13,22,48,.18)!important}
+[data-w=journey],[data-dv=setup],[data-w=myday]{padding:22px!important}
+[data-w=brief]>.card{padding:22px!important}
+
+/* العناوين */
+[data-w=journey]>div:first-child>b,[data-dv=setup] b.text-ink-900,[data-w=myday]>div:first-child>b,[data-w=brief]>.card>b,#dash-grid>.card>div:first-child>b{font-size:17px!important;font-weight:800!important;color:rgb(var(--ink-900))!important}
+#dash-grid>.card>div:first-child{padding:18px 22px 12px!important}
+[data-w=journey]>div:first-child{margin-bottom:16px!important;flex-wrap:wrap}
+
+/* البطاقات الداخلية بشريط لون (رحلة الشركة + خطوات البداية) */
+[data-w=journey] a,[data-dv=setup] a{position:relative;overflow:hidden;border-radius:16px!important;background:rgb(var(--surface))!important;border-color:rgb(var(--ink-200))!important;padding:14px 16px!important;transition:border-color .2s,box-shadow .2s,transform .15s!important}
+[data-w=journey] a::before,[data-dv=setup] a::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac,#7C3AED);opacity:.25}
+[data-w=journey] a:hover,[data-dv=setup] a:hover{border-color:color-mix(in srgb,var(--ac) 45%,transparent)!important;box-shadow:0 8px 22px -14px var(--ac)!important;transform:translateY(-1px)}
+[data-w=journey] a.ring-2,[data-dv=setup] a:not(.border-lime-200):first-of-type{border-color:color-mix(in srgb,var(--ac) 55%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 14%,transparent)!important}
+[data-w=journey] a.ring-2::before,[data-w=journey] a.border-lime-200::before,[data-dv=setup] a.border-lime-200::before{opacity:1}
+[data-w=journey] a .text-2xl{font-size:26px!important;font-weight:800!important;color:var(--ac)!important}
+[data-w=journey] a .bg-lime-500,[data-dv=setup] a .bg-lime-500{background:var(--ac)!important}
+[data-w=journey] a .text-\[11px\]:last-child{color:rgb(var(--brand-700))!important}
+[data-dv=setup] a .w-6{background:color-mix(in srgb,var(--ac) 14%,transparent)!important;color:var(--ac)!important;font-weight:800}
+[data-dv=setup] a.border-lime-200{color:rgb(var(--ink-600))!important}
+[data-dv=setup] .h-2.rounded-full{height:8px!important}
+[data-dv=setup] .h-2.rounded-full>div{background:linear-gradient(90deg,#7C3AED,#0891B2)!important}
+
+/* الأرقام */
+[data-w=kpis]>a{position:relative;overflow:hidden;border-radius:20px!important;padding:20px 22px!important}
+[data-w=kpis]>a::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac)}
+[data-w=kpis]>a .text-3xl{font-weight:800!important;color:var(--ac)!important}
+
+/* شرائح «النهارده» وأيام الأسبوع */
+[data-w=brief] .flex-wrap>a{border-radius:999px!important;padding:8px 14px!important}
+#dash-week>div{border-radius:14px!important}
+
+/* شغل اليوم (المتابعات) */
+[data-w=myday] .ld-stat{border-radius:999px;background:rgb(var(--ink-50))}
+[data-w=myday] .divide-y>a,[data-w=myday] .grid>div>a{border-radius:10px}
+
+/* كروت الشبكة: صفوف أوضح وخط زمني لنشاط الفريق */
+#dash-grid>.card>.border-t,#dash-grid>.card>a.border-t{padding-inline:22px!important;transition:background .15s}
+#dash-grid>.card>a:hover{background:rgb(var(--ink-50))}
+#dash-grid>[data-w=activity]>div.border-t{position:relative;border-top:0!important;padding-block:10px!important}
+#dash-grid>[data-w=activity]>div.border-t::before{content:"";position:absolute;inset-inline-start:35px;top:44px;bottom:-10px;width:2px;background:rgb(var(--ink-200))}
+#dash-grid>[data-w=activity]>div.border-t:last-of-type::before{display:none}
+#dash-grid>[data-w=activity]>div.border-t>:first-child{position:relative;z-index:1;box-shadow:0 0 0 3px rgb(var(--surface))}
+#dash-grid>.card>p.text-ink-500{padding-inline:22px!important}
+
+/* شريط «لم يتم الربط» */
+.no-api-wrap>*{border-radius:20px!important}
+</style>
+CSS;
+}
