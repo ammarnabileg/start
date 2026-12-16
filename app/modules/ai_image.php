@@ -137,7 +137,7 @@ function img_or_model(array $c): string
     $set = trim((string)setting('img_or_model_' . (int)ws('id'), ''));
     $list = img_or_models($c); $ids = array_column($list, 'id');
     if ($set !== '' && in_array($set, $ids, true)) return $set;
-    foreach (['google/gemini-3.1-flash-image', 'google/gemini-nano-banana-2.1', 'google/gemini-2.5-flash-image', 'openai/gpt-5-image-mini', 'openai/gpt-5-image'] as $pref) if (in_array($pref, $ids, true)) return $pref;
+    foreach (['google/gemini-nano-banana-3', 'google/gemini-3-pro-image', 'openai/gpt-5.4-image-2', 'google/gemini-3-pro-image-preview', 'google/gemini-nano-banana-2.1', 'google/gemini-3.1-flash-image', 'openai/gpt-5-image', 'google/gemini-2.5-flash-image'] as $pref) if (in_array($pref, $ids, true)) return $pref;
     return $ids[0] ?? '';
 }
 
