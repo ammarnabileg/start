@@ -156,6 +156,101 @@ function cpl_item_ref_override(array $it): ?array
     ];
 }
 
+/** يقسّم صورة مرجعية فيها شبكة تصميمات (مثل 3×3) لتصميمات منفصلة بكشف الفواصل.
+ *  يرجّع مسارات ملفات JPEG مؤقتة (أطول ضلع $max). لو مفيش شبكة يرجّع الصورة نفسها مصغّرة. */
+function cpl_ref_tiles(string $f, int $max = 1024): array
+{
+    $one = function () use ($f, $max) { $d = cpl_small_image($f, $max); if ($d === '') return []; $t = tempnam(sys_get_temp_dir(), 'cpt') . '.jpg'; file_put_contents($t, base64_decode(substr($d, strpos($d, ',') + 1))); return [$t]; };
+    if (!is_file($f) || !function_exists('imagecreatefromstring')) return [];
+    $im = @imagecreatefromstring((string)file_get_contents($f)); if (!$im) return [];
+    $W = imagesx($im); $H = imagesy($im);
+    $sw = min($W, 800); $sh = max(1, (int)round($H * $sw / $W)); $sm = imagecreatetruecolor($sw, $sh); imagecopyresampled($sm, $im, 0, 0, 0, 0, $sw, $sh, $W, $H);
+    $lum = []; for ($y = 0; $y < $sh; $y++) for ($x = 0; $x < $sw; $x++) { $c = imagecolorat($sm, $x, $y); $lum[$y][$x] = (int)((($c >> 16) & 255) * .3 + (($c >> 8) & 255) * .59 + ($c & 255) * .11); }
+    imagedestroy($sm);
+    // نشيل الحواف الموحّدة (لقطة شاشة فيها أشرطة سودة/بيضا حوالين الشبكة)
+    $sd = function (array $v) { $m = array_sum($v) / count($v); $q = 0; foreach ($v as $x) $q += ($x - $m) ** 2; return sqrt($q / count($v)); };
+    $colv = function ($x) use ($lum, $sh) { $v = []; for ($y = 0; $y < $sh; $y += 3) $v[] = $lum[$y][$x]; return $v; };
+    $rowv = function ($y) use ($lum, $sw) { $v = []; for ($x = 0; $x < $sw; $x += 3) $v[] = $lum[$y][$x]; return $v; };
+    $l = 0; while ($l < $sw * .2 && $sd($colv($l)) < 5) $l++; $r = $sw - 1; while ($r > $sw * .8 && $sd($colv($r)) < 5) $r--;
+    $t = 0; while ($t < $sh * .2 && $sd($rowv($t)) < 5) $t++; $b = $sh - 1; while ($b > $sh * .8 && $sd($rowv($b)) < 5) $b--;
+    if ($l > 2 || $t > 2 || $r < $sw - 3 || $b < $sh - 3) {
+        $k = $W / $sw; $nx = (int)($l * $k); $ny = (int)($t * $k); $nW = (int)(($r - $l + 1) * $k); $nH = (int)(($b - $t + 1) * $k);
+        $c2 = imagecreatetruecolor($nW, $nH); imagecopy($c2, $im, 0, 0, $nx, $ny, $nW, $nH); imagedestroy($im); $im = $c2; $W = $nW; $H = $nH;
+        $nl = []; for ($y = $t; $y <= $b; $y++) $nl[] = array_slice($lum[$y], $l, $r - $l + 1); $lum = $nl; $sw = $r - $l + 1; $sh = $b - $t + 1;
+    }
+    // نجرب شبكات منتظمة (2..4) في كل اتجاه: عند خط القص الحقيقي فيه قفزة لون على الطول كله (أو فاصل أبيض)
+    $D = function (int $n, int $m, callable $at) { $d = []; for ($i = 1; $i < $n; $i++) { $t = 0; for ($j = 0; $j < $m; $j += 2) $t += abs($at($i, $j) - $at($i - 1, $j)) > 14 ? 1 : 0; $d[$i] = $t / ceil($m / 2); } $d[0] = $d[1]; return $d; };
+    $grid = function (array $d, float $thr = 3) { $n = count($d); $s = $d; sort($s); $med = max(.02, $s[(int)($n / 2)]); $best = 0; $bs = 0;
+        for ($k = 2; $k <= 4; $k++) { $sc = 0; $mn = 1; for ($q = 1; $q < $k; $q++) { $c = (int)round($q * $n / $k); $mx = 0; for ($w = max(1, $c - 4); $w <= min($n - 1, $c + 4); $w++) $mx = max($mx, $d[$w]); $sc += $mx; $mn = min($mn, $mx); } $sc = $sc / ($k - 1) / $med; if ($mn >= .25 && $sc > $thr && $sc > $bs * 1.15) { $bs = $sc; $best = $k; } }
+        $o = []; for ($q = 1; $q < $best; $q++) $o[] = $q / $best; return $o; };
+    $cx = $grid($D($sw, $sh, function ($i, $j) use ($lum) { return $lum[$j][$i]; }));
+    $cy = $grid($D($sh, $sw, function ($i, $j) use ($lum) { return $lum[$i][$j]; }));
+    // الشبكات المنشورة غالبًا متساوية (3×3): لو اتجاه واحد واضح والصورة قريبة من المربع/الطولي، نفترض نفس العدد في التاني
+    $ar = $H / max(1, $W); $eq = function ($n) { $o = []; for ($q = 1; $q < $n; $q++) $o[] = $q / $n; return $o; };
+    if ($cx && !$cy && $ar > .8 && $ar < 1.7) $cy = $eq(count($cx) + 1);
+    if ($cy && !$cx && $ar > .6 && $ar < 1.3) $cx = $eq(count($cy) + 1);
+    if ($cx && $cy && abs(count($cx) - count($cy)) === 1 && $ar > .8 && $ar < 1.7) { $n = max(count($cx), count($cy)) + 1; $cx = $cy = $eq($n); }
+    if (!$cx && !$cy) { imagedestroy($im); return $one(); }
+    $xs = array_merge([0], $cx, [1]); $ys = array_merge([0], $cy, [1]); $out = [];
+    for ($r = 0; $r < count($ys) - 1; $r++) for ($c = 0; $c < count($xs) - 1; $c++) {
+        $x1 = (int)($xs[$c] * $W) + ($c ? 4 : 0); $x2 = (int)($xs[$c + 1] * $W) - ($c < count($xs) - 2 ? 4 : 0);
+        $y1 = (int)($ys[$r] * $H) + ($r ? 4 : 0); $y2 = (int)($ys[$r + 1] * $H) - ($r < count($ys) - 2 ? 4 : 0);
+        $w = $x2 - $x1; $h = $y2 - $y1; if ($w < 120 || $h < 120) continue;
+        $k = min(1, $max / max($w, $h)); $nw = (int)round($w * $k); $nh = (int)round($h * $k);
+        $o = imagecreatetruecolor($nw, $nh); imagecopyresampled($o, $im, 0, 0, $x1, $y1, $nw, $nh, $w, $h);
+        $t = tempnam(sys_get_temp_dir(), 'cpt') . '.jpg'; imagejpeg($o, $t, 88); imagedestroy($o); $out[] = $t;
+        if (count($out) >= 16) break 2;
+    }
+    imagedestroy($im);
+    return count($out) >= 2 ? $out : $one();
+}
+
+/** كل التصميمات المرجعية للخطة (بعد تقسيم الشبكات) كملفات مؤقتة. */
+function cpl_style_tiles(array $p, int $wid, ?array $ov = null, int $max = 1024): array
+{
+    $ids = $ov !== null ? array_values(array_filter(array_map('intval', (array)($ov['refs'] ?? [])))) : (json_decode((string)$p['refs'], true) ?: []);
+    $keys = $ov !== null ? (array)($ov['presets'] ?? []) : (array)(cpl_opts($p)['ref_presets'] ?? []);
+    $out = [];
+    foreach (array_slice($ids, 0, 12) as $rid) { $m = media_get($wid, (int)$rid); if ($m) $out = array_merge($out, cpl_ref_tiles(media_file_path($wid, $m), $max)); }
+    foreach ($keys as $pk) { $pf = dirname(__DIR__, 2) . '/assets/ref-presets/ref' . (int)$pk . '.webp'; if (is_file($pf)) $out = array_merge($out, cpl_ref_tiles($pf, $max)); }
+    return $out;
+}
+
+/** يختار $n عناصر موزّعة بالتساوي (تنوّع بدل أول كام تصميم بس). */
+function cpl_pick_even(array $a, int $n): array
+{
+    $c = count($a); if ($c <= $n) return $a; $o = [];
+    for ($i = 0; $i < $n; $i++) $o[] = $a[(int)floor($i * $c / $n)];
+    return $o;
+}
+
+/** فيه تصميمات مرجعية للستايل في الخطة؟ */
+function cpl_has_style_refs(array $p): bool
+{
+    return (bool)(json_decode((string)$p['refs'], true) ?: []) || (bool)(cpl_opts($p)['ref_presets'] ?? []);
+}
+
+/** اللون المميّز الغالب في التصميمات المرجعية (أكثر لون مشبع تكرارًا). */
+function cpl_ref_accent(array $p): ?array
+{
+    static $cache = [];
+    $k = (string)$p['id']; if (array_key_exists($k, $cache)) return $cache[$k];
+    $wid = (int)ws('id'); $ids = json_decode((string)$p['refs'], true) ?: []; $f = '';
+    if ($ids && ($m = media_get($wid, (int)$ids[0]))) $f = media_file_path($wid, $m);
+    elseif ($pk = (cpl_opts($p)['ref_presets'] ?? [])[0] ?? null) $f = dirname(__DIR__, 2) . '/assets/ref-presets/ref' . (int)$pk . '.webp';
+    if ($f === '' || !is_file($f) || !($im = @imagecreatefromstring((string)file_get_contents($f)))) return $cache[$k] = null;
+    $sm = imagecreatetruecolor(80, 80); imagecopyresampled($sm, $im, 0, 0, 0, 0, 80, 80, imagesx($im), imagesy($im)); imagedestroy($im);
+    $bins = [];
+    for ($y = 0; $y < 80; $y++) for ($x = 0; $x < 80; $x++) {
+        $c = imagecolorat($sm, $x, $y); $r = ($c >> 16) & 255; $g = ($c >> 8) & 255; $b = $c & 255; $mx = max($r, $g, $b); $mn = min($r, $g, $b);
+        if ($mx - $mn < 50 || $mx < 70) continue;
+        $key = ($r >> 5) . '-' . ($g >> 5) . '-' . ($b >> 5); $bins[$key][] = [$r, $g, $b];
+    }
+    imagedestroy($sm); if (!$bins) return $cache[$k] = null;
+    uasort($bins, function ($a, $b) { return count($b) - count($a); }); $top = reset($bins); $n = count($top);
+    return $cache[$k] = [(int)(array_sum(array_column($top, 0)) / $n), (int)(array_sum(array_column($top, 1)) / $n), (int)(array_sum(array_column($top, 2)) / $n)];
+}
+
 /** يحضّر ملفات مرجعية لموديل الصور: صور المنتج أولًا (تُعاد بأمانة) ثم تصميمات الستايل، مع توجيه نصّي مميّز لكل نوع.
  *  يرجّع [$files, $hint]. المتصل مسؤول عن حذف الملفات المؤقتة بعد الاستخدام. */
 function cpl_ref_images(array $p, int $wid, int $max = 4, ?array $ov = null): array
@@ -171,22 +266,14 @@ function cpl_ref_images(array $p, int $wid, int $max = 4, ?array $ov = null): ar
     };
     // عند وجود مراجع خاصة بالمنشور ($ov) تحلّ محل مراجع الخطة بالكامل
     $prodIds = $ov !== null ? array_values(array_filter(array_map('intval', (array)($ov['products'] ?? [])))) : cpl_prod_ids($p);
-    $styleIds = $ov !== null ? array_values(array_filter(array_map('intval', (array)($ov['refs'] ?? [])))) : (json_decode((string)$p['refs'], true) ?: []);
-    $presetKeys = $ov !== null ? (array)($ov['presets'] ?? []) : (array)(cpl_opts($p)['ref_presets'] ?? []);
     foreach ($prodIds as $pid) { if (count($files) >= $max) break; if ($load($pid)) $prod++; }
-    foreach (array_slice($styleIds, 0, $max) as $rid) { if (count($files) >= $max) break; if ($load($rid)) $style++; }
-    // نماذج مرجعية جاهزة: تُقرأ مباشرة من القرص (لا تُخزَّن في مكتبة الوسائط)
-    foreach ($presetKeys as $pk) {
-        if (count($files) >= $max) break;
-        $pf = dirname(__DIR__, 2) . '/assets/ref-presets/ref' . (int)$pk . '.webp';
-        if (is_file($pf) && ($rd = cpl_small_image($pf, 1024))) {
-            $tf = tempnam(sys_get_temp_dir(), 'cpr') . '.jpg';
-            file_put_contents($tf, base64_decode(substr($rd, strpos($rd, ',') + 1))); $files[] = $tf; $style++;
-        }
-    }
+    // التصميمات المرجعية: نقسّم الشبكات (مثل 9 تصميمات في صورة واحدة) ونبعت تصميمات منفصلة بدقة كاملة، موزّعة للتنوّع
+    $tiles = cpl_style_tiles($p, $wid, $ov, 1024); $room = max(0, $max - count($files));
+    $pick = cpl_pick_even($tiles, $room); foreach ($tiles as $t) if (!in_array($t, $pick, true)) @unlink($t);
+    foreach ($pick as $t) { $files[] = $t; $style++; }
     $hint = '';
     if ($prod) $hint .= "\nThe first {$prod} attached image(s) show the EXACT real PRODUCT the user chose to feature - it MUST appear in the design as the clear hero. Reproduce it faithfully: real shape, colour, packaging, proportions and its real label/logo kept intact and legible. Integrate it naturally into the scene with correct perspective, lighting, shadow and reflections. Do NOT redesign the product, do NOT invent text on it, and do NOT omit it.";
-    if ($style) $hint .= "\nThe " . ($prod ? "remaining {$style}" : (string)$style) . " attached image(s) are STYLE REFERENCES - infer their shared visual system (colour palette, lighting mood, contrast, composition and polish) and apply it. Do not copy any subject, text, person or logo from them.";
+    if ($style) $hint .= "\n\n=== REFERENCE DESIGNS - THE TARGET LOOK (HIGHEST PRIORITY, OVERRIDES ANY GENERIC STYLE RULE ABOVE) ===\nThe " . ($prod ? "remaining {$style}" : (string)$style) . " attached image(s) are finished posts from ONE campaign series by the same designer. Your output must look like the NEXT post in that exact series - someone scrolling the feed must believe the same designer made it. Match them closely: the same colour palette and background colour/gradient, the same brightness and contrast, the same kind of hero (e.g. real smiling people photographed in the same way, or a 3D product/object on the same backdrop), the same layout grid and headline position, the same headline typeface style, weight and size, the same headline highlight box/sticker treatment, the same recurring graphic devices (swooshes, curves, sparkles, shapes, badges, footer bar) and the same finish. Keep the same series-wide consistency, but create a NEW scene for THIS post's message. Never copy their exact text, logos, brand names, phone numbers or the same people.";
     return [$files, $hint];
 }
 
@@ -309,17 +396,16 @@ function cpl_cost(int $planId): array
 function cpl_do_visual(array $p): void
 {
     $wid = (int)ws('id'); $parts = [['type' => 'text', 'text' => 'Visual references for the brand campaign.']];
-    foreach (array_slice(json_decode((string)$p['refs'], true) ?: [], 0, 12) as $mid) {
-        $m = media_get($wid, (int)$mid); if (!$m) continue;
-        $u = cpl_small_image(media_file_path($wid, $m)) ?: cpl_small_image(media_thumb_path($wid, $m)); if ($u) $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $u]];
-    }
+    $tiles = cpl_style_tiles($p, $wid, null, 768); // كل تصميم لوحده بدل شبكة مصغّرة
+    foreach (array_slice($tiles, 0, 12) as $t) { $u = cpl_small_image($t, 768); if ($u) $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $u]]; }
+    foreach ($tiles as $t) @unlink($t);
     $lg = function_exists('kb_logo') ? kb_logo($wid) : null; // اللوجو من ملف الشركة: عشان مكانه وألوانه تبقى حقيقية
     if ($lg && ($lu = cpl_small_image(media_file_path($wid, $lg), 512))) { $parts[] = ['type' => 'text', 'text' => 'The last image is the official company logo (not a reference design). Use it for logo colors and recommended logo placement.']; $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $lu]]; }
     $vis = ''; $nImg = count(array_filter($parts, function ($x) { return $x['type'] === 'image_url'; }));
     if (count($parts) > 1) {
         if ((int)$p['fails'] >= 2) { cpl_log((int)$p['id'], t('تخطّينا تحليل الصور بعد محاولتين فاشلتين، ونكمل من ملف الشركة وألوان الشعار.'), 'warn'); db()->prepare('UPDATE cp_plans SET visual = "", stage = "outline", error = ? WHERE id = ?')->execute([t('تعذر تحليل الصور المرجعية؛ أكملنا من ملف الشركة وألوان الشعار.'), (int)$p['id']]); return; }
         cpl_log((int)$p['id'], t('إرسال %s صورة (المرجعية + الشعار) للذكاء الاصطناعي لاستخراج الهوية البصرية…', $nImg)); $tv = microtime(true);
-        $r = ai_chat([['role' => 'system', 'content' => "VISUAL_DNA. Act as a Commercial Art Director. Analyze the reference images to extract the visual identity: colors (hex values), typography (style, weight, case, Arabic/Latin pairing), lighting, composition, logo placement, and advertising style; also photography vs illustration vs 3D, textures, negative space, headline placement and mood. Write a reusable visual DNA in English, 150-250 words, as plain text grouped by those headings. Describe the style only; never copy brand names, text or specific people from the references."], ['role' => 'user', 'content' => $parts]], 900, 'analyze');
+        $r = ai_chat([['role' => 'system', 'content' => "VISUAL_DNA. Act as a Commercial Art Director. Analyze the reference images to extract the visual identity: colors (hex values), typography (style, weight, case, Arabic/Latin pairing), lighting, composition, logo placement, and advertising style; also photography vs illustration vs 3D, textures, negative space, headline placement and mood. The images are separate posts of ONE series. Write a precise, reusable DESIGN RECIPE in English (250-400 words) that another designer could follow to make a new post that looks like part of the same series: exact background colours/gradients (hex), dominant and accent colours (hex), hero type (real people / product 3D / objects) and how they are photographed (framing, expression, wardrobe, lighting), layout grid and where the headline sits, headline typeface style/weight/size and its highlight box or sticker, recurring graphic devices (curves, swooshes, sparkles, badges), footer/contact bar and small elements, logo position, and overall finish. Be concrete and specific, not generic. Never copy brand names, text, phone numbers or specific people."], ['role' => 'user', 'content' => $parts]], 900, 'analyze');
         $vis = trim((string)($r['text'] ?? ''));
     }
     if (isset($tv)) cpl_log((int)$p['id'], t('الهوية البصرية جاهزة في %s ثانية: %s', round(microtime(true) - $tv), mb_substr($vis, 0, 160) . '…'), 'ok');
@@ -943,9 +1029,9 @@ function cpl_job_prompt(array $p, array $it, array $j): string
             . "HEADLINE - render this EXACT {$langImg} text prominently as the main headline, spelled 100% correctly with perfect letterforms and correct letter-joining, in a bold modern typeface, high contrast and easy to read: \"{$hl}\".\n"
             . ($langImg === 'Arabic' ? "The headline is ARABIC: render fully-connected, correctly-shaped right-to-left Arabic letters - never broken, mirrored, disconnected or Latin-looking glyphs. If you cannot render Arabic perfectly, keep the letters crisp and correct rather than decorative.\n" : "")
             . "Use {$accHex} as the signature brand accent across shapes, the headline highlight and graphic elements, over a premium base whose palette and brightness MATCH THIS BRAND (do not default to dark - light/clean/colourful if the brand is). Keep the {$corner} corner (about 260x160px) clean and empty for the real logo to be placed afterwards. No other text, no body paragraphs, no fake logos, no watermarks, no gibberish text anywhere - only the single headline above. Photoreal hero imagery, correct human hands and faces, no AI-plastic look.";
-        return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA: " . mb_substr($vis, 0, 1200) : '') . $styleTxt . $rulesAI;
+        return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA (design recipe of the reference series): " . mb_substr($vis, 0, 2600) : '') . $styleTxt . $rulesAI;
     }
-    if ($j['kind'] === 'image') return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA: " . mb_substr($vis, 0, 1200) : '') . $styleTxt . $rules;
+    if ($j['kind'] === 'image') return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA (design recipe of the reference series): " . mb_substr($vis, 0, 2600) : '') . $styleTxt . $rules;
     if ($j['kind'] === 'video') return $it['video_prompt']
         . "\n\n=== CINEMATIC LOOK - shoot it like a premium ad film ===\n"
         . "ONE strong hero subject; dramatic cinematic lighting with a coloured rim/accent glow in {$accHex}; a moody, rich, premium environment with real depth, volumetric light and reflections; shallow depth of field; slow, deliberate, smooth camera motion (gentle push-in, parallax or orbit); cinematic colour grade and subtle film grain. Striking and scroll-stopping, never flat, bright-and-empty, generic or AI-plastic.\n"
@@ -958,7 +1044,7 @@ function cpl_job_prompt(array $p, array $it, array $j): string
     $s = $it['carousel'][(int)$j['slide']] ?? []; $n = count($it['carousel']);
     return "Carousel slide " . ((int)$j['slide'] + 1) . " of {$n} (" . ($s['role'] ?? '') . ") for a premium social campaign, 4:5 1080x1350, one consistent series across all slides.\n"
         . "Visual concept: " . ($s['visual'] ?? '') . "\nLayout: " . ($s['layout'] ?? '')
-        . ($vis !== '' ? "\n\nBrand visual DNA: " . mb_substr($vis, 0, 1200) : '') . $styleTxt . $rules;
+        . ($vis !== '' ? "\n\nBrand visual DNA (design recipe of the reference series): " . mb_substr($vis, 0, 2600) : '') . $styleTxt . $rules;
 }
 
 /** ركن اللوجو: عربي = أعلى اليمين، إنجليزي = أعلى اليسار */
@@ -1083,6 +1169,8 @@ function cpl_accent_rgb(array $p): array
     // لون تمييز مخصص من إعدادات الخطة له الأولوية
     $custom = (string)(cpl_opts($p)['txt_accent'] ?? '');
     if (preg_match('/^#?([0-9a-fA-F]{6})$/', $custom, $cm)) return [hexdec(substr($cm[1], 0, 2)), hexdec(substr($cm[1], 2, 2)), hexdec(substr($cm[1], 4, 2))];
+    // لو فيه تصميمات مرجعية: لونها هو المرجع (مش لون الشعار) عشان التصميمات تطلع شبهها
+    if (cpl_has_style_refs($p) && ($ra = cpl_ref_accent($p))) return $ra;
     if (function_exists('kb_logo_palette')) {
         try {
             foreach ((array)kb_logo_palette((int)ws('id')) as $hex) {
