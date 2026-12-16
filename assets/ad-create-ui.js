@@ -6,26 +6,26 @@
   function ic(n, c) { return window.uic ? uic(n, c || 'w-5 h-5') : ''; }
   function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
   // الأقسام
-  var SEC = [['target', '#2563eb', U.d1], ['megaphone', '#7c3aed', U.d2], ['wallet', '#16a34a', U.d3], ['users', '#db2777', U.d4], ['play', '#d97706', U.d5]];
+  var SEC = [['target', '#078A4C', U.d1], ['megaphone', '#078A4C', U.d2], ['wallet', '#16a34a', U.d3], ['users', '#db2777', U.d4], ['play', '#d97706', U.d5]];
   [].forEach.call(form.querySelectorAll(':scope > section.card'), function (s, i) { var h = s.querySelector('h2'), m = SEC[i]; if (!h || !m) return; s.classList.add('abx-card'); s.style.setProperty('--c', m[1]);
     var head = document.createElement('div'); head.className = 'flex items-center gap-3'; head.innerHTML = '<span class="abx-ic">' + ic(m[0]) + '</span><div><h2 class="font-bold text-ink-900">' + esc(h.textContent.replace(/^\d+\.\s*/, '')) + '</h2><small class="text-xs text-ink-500">' + esc(m[2]) + '</small></div><span class="adq-n">' + (i + 1) + '</span>'; h.replaceWith(head); });
   // قايمة → كروت
   function cards(sel, opts) { if (!sel) return; var box = document.createElement('div'); box.className = 'adq-cards ' + (opts.cls || '');
     box.innerHTML = [].map.call(sel.options, function (o) { if (!o.value) return ''; var m = (opts.map || {})[o.value] || [];
-      return '<button type="button" data-v="' + esc(o.value) + '" class="adq-card' + (o.value === sel.value ? ' on' : '') + '">' + (m[0] ? '<span class="adq-ci" style="--c:' + (m[1] || '#2563eb') + '">' + ic(m[0]) + '</span>' : '') + '<b>' + esc(opts.label ? opts.label(o) : o.text) + '</b>' + (m[2] || opts.sub ? '<small>' + esc(m[2] || opts.sub(o)) + '</small>' : '') + '</button>'; }).join('');
+      return '<button type="button" data-v="' + esc(o.value) + '" class="adq-card' + (o.value === sel.value ? ' on' : '') + '">' + (m[0] ? '<span class="adq-ci" style="--c:' + (m[1] || '#078A4C') + '">' + ic(m[0]) + '</span>' : '') + '<b>' + esc(opts.label ? opts.label(o) : o.text) + '</b>' + (m[2] || opts.sub ? '<small>' + esc(m[2] || opts.sub(o)) + '</small>' : '') + '</button>'; }).join('');
     sel.classList.add('abx-hide'); sel.after(box);
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; sel.value = b.dataset.v; box.querySelectorAll('.adq-card').forEach(function (x) { x.classList.toggle('on', x === b); }); fire(sel); }); return box; }
   function radios(name, map) { var rs = [].slice.call(form.querySelectorAll('input[name="' + name + '"]')); if (!rs.length) return; var wrap = rs[0].closest('section'), host = rs[0].closest('label').parentNode, box = document.createElement('div'); box.className = 'adq-cards two';
-    box.innerHTML = rs.map(function (r) { var m = map[r.value] || []; return '<button type="button" data-v="' + esc(r.value) + '" class="adq-card big' + (r.checked ? ' on' : '') + (m[3] ? ' ' + m[3] : '') + '"><span class="adq-ci" style="--c:' + (m[1] || '#2563eb') + '">' + ic(m[0] || 'dots') + '</span><b>' + esc(r.closest('label').textContent.trim()) + '</b><small>' + esc(m[2] || '') + '</small></button>'; }).join('');
+    box.innerHTML = rs.map(function (r) { var m = map[r.value] || []; return '<button type="button" data-v="' + esc(r.value) + '" class="adq-card big' + (r.checked ? ' on' : '') + (m[3] ? ' ' + m[3] : '') + '"><span class="adq-ci" style="--c:' + (m[1] || '#078A4C') + '">' + ic(m[0] || 'dots') + '</span><b>' + esc(r.closest('label').textContent.trim()) + '</b><small>' + esc(m[2] || '') + '</small></button>'; }).join('');
     rs[0].closest('label').before(box); rs.forEach(function (r) { r.closest('label').classList.add('abx-hide'); });
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; var r = rs.filter(function (x) { return x.value === b.dataset.v; })[0]; r.checked = true; box.querySelectorAll('.adq-card').forEach(function (x) { x.classList.toggle('on', x === b); }); fire(r); }); }
   // الحساب
   cards(form.querySelector('#adcTarget'), { cls: 'acc', label: function (o) { return o.text.replace(/[--]/g, '').replace(/·\s*[A-Z]{3}\b/, '').trim(); }, sub: function (o) { var c = o.value.split('|')[2]; return c ? U.cur + ' ' + c : ''; } });
   // الهدف
-  var GM = { engagement: ['heart', '#db2777'], traffic: ['pointer', '#2563eb'], awareness: ['eye', '#7c3aed'], reach: ['eye', '#7c3aed'], video_views: ['play', '#ea580c'], video: ['play', '#ea580c'], leads: ['users', '#16a34a'], lead_generation: ['users', '#16a34a'], messages: ['chat', '#0891b2'], conversions: ['target', '#16a34a'], sales: ['wallet', '#16a34a'], app_installs: ['grid', '#64748b'] };
+  var GM = { engagement: ['heart', '#db2777'], traffic: ['pointer', '#078A4C'], awareness: ['eye', '#078A4C'], reach: ['eye', '#078A4C'], video_views: ['play', '#ea580c'], video: ['play', '#ea580c'], leads: ['users', '#16a34a'], lead_generation: ['users', '#16a34a'], messages: ['chat', '#078A4C'], conversions: ['target', '#16a34a'], sales: ['wallet', '#16a34a'], app_installs: ['grid', '#64748b'] };
   cards(form.querySelector('select[name=goal]'), { cls: 'goal', map: GM });
   // نوع الإعلان والإطلاق
-  radios('mode', { boost: ['up', '#2563eb', U.boostD], 'new': ['image', '#7c3aed', U.newD] });
+  radios('mode', { boost: ['up', '#078A4C', U.boostD], 'new': ['image', '#078A4C', U.newD] });
   radios('launch', { paused: ['pause', '#16a34a', U.pausedD], active: ['play', '#dc2626', U.activeD, 'danger'] });
   // المنشورات ككروت
   var ps = form.querySelector('#adcPost'), tg = form.querySelector('#adcTarget');

@@ -23,12 +23,12 @@ $fail = function (int $code, string $msg) use ($isJson) {
 };
 if ($real === '' || $tok === '' || !hash_equals($real, $tok) || setting('crm_form_on_' . $wid, '1') !== '1') $fail(403, 'Form is not available.');
 $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
-$cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#4f46e5', 'qualify' => 0, 'budgets' => ''];
+$cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078A4C', 'qualify' => 0, 'budgets' => ''];
 $mode = ($_GET['m'] ?? '') === 'call' ? 'call' : 'form'; // #58 "اتصل بيا"
 $ref = (string)($_GET['ref'] ?? ''); // #54 إحالة
 $refLead = 0; if ($ref !== '') $refLead = crm_lead_from_token($wid, $ref);
 $budgets = $cfg['qualify'] ? ai_as_workspace($wid, function () use ($cfg) { return cap_budgets($cfg); }) : [];
-$color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#4f46e5';
+$color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $in = $_POST;

@@ -235,7 +235,7 @@
     { n: L.x13, cat: 'offer', size: '1080x1080', b: function () { var W = w(), H = h(); return { bg: '#fef2f2', objs: [R(W * 0.1, H * 0.25, W * 0.8, H * 0.42, '#fff', { rx: 30, ry: 30, stroke: P, strokeWidth: 4, strokeDashArray: [18, 12] }),
       circ(W * 0.1, H * 0.46, W * 0.05, '#fef2f2'), circ(W * 0.9, H * 0.46, W * 0.05, '#fef2f2'), TC(L.coupon, { top: H * 0.31, fontSize: W * 0.045, fill: '#64748b' }), TC('SAVE20', { top: H * 0.39, fontSize: W * 0.12, fill: P, fontWeight: 900, fontFamily: 'Inter' }),
       TC(L.couponSub, { top: H * 0.56, fontSize: W * 0.035, fill: S }), TC(L.offer, { top: H * 0.1, fontSize: W * 0.065, fontWeight: 900, fill: S }), TC(FOOT || CO, { top: H * 0.82, fontSize: W * 0.03, fill: '#64748b' })] }; } },
-    { n: L.x14, cat: 'quote', size: '1080x1080', b: function () { var W = w(), H = h(); return { bg: grad([P, '#7c3aed']), objs: [TC('💛', { top: H * 0.16, fontSize: W * 0.14, fontFamily: 'Inter' }), TC(L.thanks, { top: H * 0.38, fontSize: W * 0.1, fill: '#fff', fontWeight: 900 }),
+    { n: L.x14, cat: 'quote', size: '1080x1080', b: function () { var W = w(), H = h(); return { bg: grad([P, '#078A4C']), objs: [TC('💛', { top: H * 0.16, fontSize: W * 0.14, fontFamily: 'Inter' }), TC(L.thanks, { top: H * 0.38, fontSize: W * 0.1, fill: '#fff', fontWeight: 900 }),
       TC(L.thanksSub, { top: H * 0.55, fontSize: W * 0.042, fill: lt, left: W * 0.12, width: W * 0.76 }), TC(CO + (FOOT ? '\n' + FOOT : ''), { top: H * 0.78, fontSize: W * 0.032, fill: '#fff', fontWeight: 700 })] }; } }
   ];
   function FAQ0() { return (K.faq || []).filter(function (q) { return /توصيل|delivery/i.test(q.q + q.a); })[0] || (K.faq || [])[0]; }

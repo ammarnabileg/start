@@ -35,7 +35,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
   </div>
 
   <?php if ($sum !== ''): ?>
-  <style>.br-sum{background:linear-gradient(120deg,#eff6ff,#ecfeff);border-color:#dbeafe}.dark .br-sum{background:linear-gradient(120deg,rgba(37,99,235,.16),rgba(8,145,178,.12));border-color:rgba(59,130,246,.3)}.dark .br-sum .text-ink-800{color:#e2e8f0}.dark .br-sum .text-brand-700{color:#93c5fd}</style><div class="card p-4 mb-4 br-sum">
+  <style>.br-sum{background:linear-gradient(120deg,#EAFBF2,#ecfeff);border-color:#CFF6E1}.dark .br-sum{background:linear-gradient(120deg,rgba(7,138,76,.16),rgba(8,145,178,.12));border-color:rgba(7,138,76,.3)}.dark .br-sum .text-ink-800{color:#e2e8f0}.dark .br-sum .text-brand-700{color:#A0ECC3}</style><div class="card p-4 mb-4 br-sum">
     <div class="flex items-start gap-3">
       <div><div class="text-xs font-bold text-brand-700 mb-1"><?= e(t('اليوم باختصار')) ?></div>
         <div class="text-[15px] text-ink-800 leading-relaxed" dir="auto"><?= e($sum) ?></div></div>
@@ -49,7 +49,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
     foreach ($B['meetings'] as $m) $rows[] = '<div class="py-2.5 flex items-center gap-3"><span class="text-xs font-bold text-brand-700 w-16" dir="ltr">' . e(fmt_date($m['start_at'], 'h:i A')) . '</span>'
         . '<a href="' . e($leadUrl($m['lead_id'])) . '" class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($m['lead'] ?: t('ميتينج')) . '</b>' . ($m['company'] ? '<span class="text-xs text-ink-500">' . e($m['company']) . '</span>' : '') . '</a>'
         . ($m['next_note'] ? '<span class="text-xs text-ink-400 hidden sm:block max-w-[40%] truncate">' . e($m['next_note']) . '</span>' : '') . '</div>';
-    echo $card('📅', t('ميتينجات النهاردة'), '#2563eb', $rows, t('مفيش ميتينجات اليوم.'));
+    echo $card('📅', t('ميتينجات النهاردة'), '#078A4C', $rows, t('مفيش ميتينجات اليوم.'));
 
     // متابعات متأخرة
     $rows = [];
@@ -66,7 +66,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
     foreach ($B['stuck'] as $l) $rows[] = '<a href="' . e($leadUrl($l['id'])) . '" class="py-2.5 flex items-center gap-3 hover:bg-ink-50 -mx-1 px-1 rounded-lg">'
         . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($l['name']) . '</b><span class="text-xs text-ink-500">' . e($stageLabel($l['stage'])) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</span></div>'
         . '<span class="text-xs font-semibold text-ink-400 shrink-0">' . e(t('ساكتة من %s يوم', (int)$l['idle_days'])) . '</span></a>';
-    echo $card('🧊', t('صفقات واقفة'), '#0891b2', $rows, t('مفيش صفقات واقفة - كله ماشي.'));
+    echo $card('🧊', t('صفقات واقفة'), '#078A4C', $rows, t('مفيش صفقات واقفة - كله ماشي.'));
 
     // قيم شاذة
     $rows = [];
@@ -75,7 +75,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
         . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($l['name']) . '</b><span class="text-xs text-ink-500">' . e($stageLabel($l['stage'])) . '</span></div>'
         . '<span class="text-xs font-semibold ' . ($l['kind'] === 'high' ? 'text-emerald-600' : 'text-amber-600') . ' shrink-0" dir="ltr">' . e($cur($l['deal_value'])) . '</span></a>';
     $avgTxt = $B['avg'] > 0 ? t('المتوسط ≈ %s', $cur($B['avg'])) : '';
-    echo $card('⚖️', t('صفقات بقيمة غير معتادة') . ($avgTxt ? ' · ' . $avgTxt : ''), '#7c3aed', $rows, t('كل القيم طبيعية.'));
+    echo $card('⚖️', t('صفقات بقيمة غير معتادة') . ($avgTxt ? ' · ' . $avgTxt : ''), '#078A4C', $rows, t('كل القيم طبيعية.'));
     ?>
   </div>
 <?php });

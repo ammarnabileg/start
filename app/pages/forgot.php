@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#0f172a" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '">'
                 . '<p>' . e(t('مرحبًا %s،', (string)$u['name'])) . '</p>'
                 . '<p>' . e(t('وصلنا طلب لإعادة تعيين كلمة السر لحسابك. اضغط الزر لاختيار كلمة سر جديدة. الرابط صالح لمدة ساعة ولمرة واحدة.')) . '</p>'
-                . '<p><a href="' . e($link) . '" style="display:inline-block;background:#2557e0;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('إعادة تعيين كلمة السر')) . '</a></p>'
+                . '<p><a href="' . e($link) . '" style="display:inline-block;background:#078A4C;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('إعادة تعيين كلمة السر')) . '</a></p>'
                 . '<p style="color:#64748b;font-size:13px">' . e(t('إن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.')) . '</p></div>';
             $to = (string)$u['email']; $subj = t('إعادة تعيين كلمة السر');
             // الإرسال بعد ما الرد يوصل للمتصفح: زمن الرد واحد سواء الإيميل مسجّل أو لأ

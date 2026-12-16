@@ -34,8 +34,8 @@
     box.style.cssText = 'position:fixed;bottom:24px;' + (ar ? 'left' : 'right') + ':24px;max-width:340px;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;padding:16px;z-index:9998;box-shadow:0 20px 50px rgba(15,23,42,.25);font-size:14px;line-height:1.7';
     box.innerHTML = '<div style="font-size:12px;color:#64748b">' + (i + 1) + ' / ' + n + '</div><div style="font-weight:700;margin:2px 0 6px"></div><div class="d"></div>'
       + '<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end"><button type="button" data-x style="padding:6px 10px;border-radius:10px;border:1px solid #e2e8f0;background:#fff">' + (ar ? 'إنهاء' : 'End') + '</button>'
-      + (s.p === 'register' ? '<a href="/demo/go-register" data-demo-cta style="padding:6px 12px;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none">' + (ar ? 'ابدأ باستخدام AIPush' : 'Get Started') + '</a>'
-        : '<button type="button" data-n style="padding:6px 12px;border-radius:10px;background:#2563eb;color:#fff;border:0">' + (ar ? 'التالي' : 'Next') + '</button>') + '</div>';
+      + (s.p === 'register' ? '<a href="/demo/go-register" data-demo-cta style="padding:6px 12px;border-radius:10px;background:#078A4C;color:#fff;text-decoration:none">' + (ar ? 'ابدأ باستخدام AIPush' : 'Get Started') + '</a>'
+        : '<button type="button" data-n style="padding:6px 12px;border-radius:10px;background:#078A4C;color:#fff;border:0">' + (ar ? 'التالي' : 'Next') + '</button>') + '</div>';
     box.children[1].textContent = s.t; box.children[2].textContent = s.d;
     document.body.appendChild(box);
     box.querySelector('[data-x]').onclick = function () { save(null); box.remove(); };

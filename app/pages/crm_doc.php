@@ -5,8 +5,8 @@ $st = db()->prepare('SELECT d.*, l.name lname, l.company lcompany, l.email lemai
 $st->execute([(int)($_GET['deal'] ?? 0), $wid]); $d = $st->fetch();
 if (!$d || (!can('crm.manage') && (int)$d['lowner'] && (int)$d['lowner'] !== (int)(current_user()['id'] ?? 0))) { http_response_code(404); exit('Not found'); }
 $isInv = ($_GET['t'] ?? '') === 'invoice';
-$mt = function_exists('crm_mail_tpl') ? crm_mail_tpl() : ['color' => '#2557e0', 'logo' => '', 'footer' => ''];
-$col = preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? $mt['color'] : '#2557e0';
+$mt = function_exists('crm_mail_tpl') ? crm_mail_tpl() : ['color' => '#078A4C', 'logo' => '', 'footer' => ''];
+$col = preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? $mt['color'] : '#078A4C';
 $tax = (float)setting('crm_tax_' . $wid, '0');
 $no = ($isInv ? 'INV-' : 'Q-') . date('Y') . '-' . str_pad((string)$d['id'], 4, '0', STR_PAD_LEFT);
 $today = new DateTime('now', new DateTimeZone(site_timezone()));

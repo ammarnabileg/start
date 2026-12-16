@@ -37,7 +37,7 @@ if ($aid > 0) {
         ?>
         <style>
           .awd{max-width:820px;display:flex;flex-direction:column;gap:1rem}
-          .awd-back{display:inline-flex;align-items:center;gap:.3rem;font-size:.82rem;font-weight:600;color:#2563eb;width:max-content}
+          .awd-back{display:inline-flex;align-items:center;gap:.3rem;font-size:.82rem;font-weight:600;color:#078A4C;width:max-content}
           .awd-head{display:flex;gap:.6rem;align-items:flex-start}
           .awd-head h1{font-size:1.25rem;font-weight:800;line-height:1.6;color:#0f172a}.dark .awd-head h1{color:#f1f5f9}
           .awd-meta{display:flex;flex-wrap:wrap;gap:.4rem}
@@ -97,8 +97,8 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       .aw-stat .l{font-size:.72rem;color:#64748b;margin-top:.15rem}
       .aw-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
       .aw-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.35rem .7rem;border-radius:999px;border:1px solid #e2e8f0;background:#fff;font-size:.8rem;font-weight:600;color:#475569;cursor:pointer;transition:.12s}
-      .aw-chip:hover{border-color:#93c5fd}.aw-chip.on{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
-      .dark .aw-chip{background:#0b1220;border-color:rgb(255 255 255/.1);color:#cbd5e1}.dark .aw-chip.on{background:rgb(37 99 235/.15);color:#93c5fd}
+      .aw-chip:hover{border-color:#A0ECC3}.aw-chip.on{background:#EAFBF2;border-color:#bfdbfe;color:#1d4ed8}
+      .dark .aw-chip{background:#0b1220;border-color:rgb(255 255 255/.1);color:#cbd5e1}.dark .aw-chip.on{background:rgb(37 99 235/.15);color:#A0ECC3}
       .aw-chip em{font-style:normal;font-size:.7rem;background:rgba(0,0,0,.06);border-radius:99px;padding:0 .4rem}
       .aw-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 1rem}
       .aw-q{display:flex;align-items:center;gap:.4rem;flex:1 1 240px;min-width:200px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;padding:0 .75rem;height:2.5rem;color:#94a3b8}.aw-q input{flex:1;border:0;outline:0;background:none;font-size:.88rem;color:#0f172a;min-width:0}
@@ -106,7 +106,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       .aw-clr{display:inline-flex;align-items:center;gap:.25rem;height:2.5rem;padding:0 .7rem;border-radius:12px;color:#be123c;font-size:.82rem;font-weight:600}.aw-clr:hover{background:#fff1f2}
       .aw-n{margin-inline-start:auto;font-size:.8rem;color:#64748b}.aw-none{text-align:center;color:#64748b;padding:2.5rem 0}
       .aw-fl{display:inline-block;width:1.3rem;height:.9rem;border-radius:2px;vertical-align:-2px;box-shadow:0 0 0 1px rgb(15 23 42/.12)}
-      .aw-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.aw-pager button,.aw-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid #e2e8f0;background:#fff;font-weight:600;font-size:.85rem}.aw-pager span{border:0;background:none;display:grid;place-items:center;color:#94a3b8}.aw-pager button.on{background:#2563eb;border-color:#2563eb;color:#fff}.aw-pager button[disabled]{opacity:.4}
+      .aw-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.aw-pager button,.aw-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid #e2e8f0;background:#fff;font-weight:600;font-size:.85rem}.aw-pager span{border:0;background:none;display:grid;place-items:center;color:#94a3b8}.aw-pager button.on{background:#078A4C;border-color:#078A4C;color:#fff}.aw-pager button[disabled]{opacity:.4}
       .dark .aw-q,.dark .aw-sel,.dark .aw-pager button{background:#0f172a;border-color:rgb(255 255 255/.1);color:#e2e8f0}.dark .aw-q input{color:#f1f5f9}
       @media(max-width:640px){.aw-tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.aw-q{flex:0 0 70vw}.aw-sel{flex:0 0 auto}}
       .aw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:.85rem}
@@ -127,7 +127,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       .aw-foot{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.1rem;padding-top:.5rem;border-top:1px dashed #e2e8f0}
       .dark .aw-foot{border-color:rgb(255 255 255/.1)}
       .aw-date{font-size:.72rem;color:#94a3b8}
-      .aw-src{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;font-weight:600;color:#2563eb}.aw-src:hover{text-decoration:underline}
+      .aw-src{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;font-weight:600;color:#078A4C}.aw-src:hover{text-decoration:underline}
       .aw-empty{padding:3rem 1rem;text-align:center;color:#94a3b8;font-size:.9rem}
       .aw-upd{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:#64748b;white-space:nowrap}.aw-upd svg{color:#94a3b8;flex:none}
       .js-aw-pull[disabled] svg{animation:awspin 1s linear infinite}@keyframes awspin{to{transform:rotate(360deg)}}

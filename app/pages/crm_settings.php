@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', $n ? t('اتحطت تاجات على %s عميل ✓', $n) : t('اتحفظ ✓')); $back('tags');
     }
     if ($a === 'mailtpl') {
-        save_setting('crm_mail_tpl_' . $wid, json_encode(['on' => !empty($_POST['on']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#4f46e5',
+        save_setting('crm_mail_tpl_' . $wid, json_encode(['on' => !empty($_POST['on']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#078A4C',
             'logo' => preg_match('~^https?://~i', trim((string)($_POST['logo'] ?? ''))) ? mb_substr(trim((string)$_POST['logo']), 0, 500) : '', 'sig' => mb_substr(trim((string)($_POST['sig'] ?? '')), 0, 500), 'footer' => mb_substr(trim((string)($_POST['footer'] ?? '')), 0, 300)], JSON_UNESCAPED_UNICODE));
         flash('success', t('اتحفظ ✓')); $back('mail');
     }
@@ -159,7 +159,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
 
 
   </div>
-  <script>window.CSET = <?= json_encode(['mgr' => $mgr, 'pal' => $pal, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#4f46e5', '#2563eb', '#0891b2', '#059669', '#16a34a', '#ea580c', '#db2777', '#0f172a'],
+  <script>window.CSET = <?= json_encode(['mgr' => $mgr, 'pal' => $pal, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#078A4C', '#078A4C', '#078A4C', '#059669', '#16a34a', '#ea580c', '#db2777', '#0f172a'],
     'T' => ['del' => t('احذف'), 'leads' => t('عدد العملاء'), 'main' => t('الأساسي'), 'text' => t('نص'), 'num' => t('رقم'), 'sel' => t('اختيارات'), 'textEx' => t('اكتب هنا…'), 'optAdd' => t('اختيار + Enter'), 'fPrev' => t('هيظهر في ملف العميل كده:'),
       'if' => t('لو'), 'has' => t('فيها'), 'tag' => t('تاج'), 'addRule' => t('ضيف قاعدة'), 'tryT' => t('جرّب القواعد'), 'tryCo' => t('اسم شركة أو مسمى… مثلًا: مطعم الشام'), 'tryPh' => t('رقم… مثلًا: 9665…'), 'noTag' => t('مفيش تاج هيتحط'),
       'mailBody' => t("أهلًا أحمد،\nده مثال لشكل الإيميل اللي هيوصل لعملائك."), 'unsub' => t('مش عاوز إيميلات تاني'), 'cta' => t('احجز ميعاد'), 'logoUp' => t('ارفع اللوجو أو اختاره من المكتبة'), 'logoCh' => t('غيّر اللوجو'), 'logoRm' => t('شيله')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>

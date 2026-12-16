@@ -4,7 +4,7 @@ $name = trim((string)setting('site_name', '')) ?: t('لوحة النشر');
 $short = mb_substr($name, 0, 14);
 header('Content-Type: application/manifest+json; charset=utf-8');
 header('Cache-Control: public, max-age=3600');
-$theme = '#2557e0';
+$theme = '#078A4C';
 echo json_encode([
     'name' => $name,
     'short_name' => $short,

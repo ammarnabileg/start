@@ -20,7 +20,7 @@
     if (e.target.closest('[data-lp-new]')) { f.reset(); f.old.value = ''; f.classList.remove('hidden'); f.title.focus(); return; }
     if (e.target.closest('[data-lp-cancel]')) { f.classList.add('hidden'); return; }
     var ed = e.target.closest('[data-lp-edit]');
-    if (ed) { var x = JSON.parse(ed.dataset.lpEdit); f.reset(); ['title', 'slug', 'sub', 'body', 'img', 'wa', 'cta', 'color'].forEach(function (k) { if (f[k]) f[k].value = x[k] || (k === 'color' ? '#4f46e5' : ''); }); f.on.checked = !!x.on; f.old.value = x.slug; f.classList.remove('hidden'); f.scrollIntoView({ block: 'center' }); }
+    if (ed) { var x = JSON.parse(ed.dataset.lpEdit); f.reset(); ['title', 'slug', 'sub', 'body', 'img', 'wa', 'cta', 'color'].forEach(function (k) { if (f[k]) f[k].value = x[k] || (k === 'color' ? '#078A4C' : ''); }); f.on.checked = !!x.on; f.old.value = x.slug; f.classList.remove('hidden'); f.scrollIntoView({ block: 'center' }); }
   });
   var wg = $('#wa-go');
   if (wg) wg.onclick = function () {

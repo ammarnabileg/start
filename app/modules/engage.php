@@ -381,7 +381,7 @@ function crm_daily_digest(): int
         $ti = ''; foreach ($tasks as $t) $ti .= '<li>' . e($t['title']) . ($t['due_at'] ? ' <small style="color:#64748b">' . e(fmt_date($t['due_at'], 'd/m h:i A')) . '</small>' : '') . '</li>';
         $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('صباح الخير %s، ده شغلك النهارده:', preg_split('/\s+/u', (string)$m['name'])[0] ?? '')) . '</p>'
             . ($li ? '<b>' . e(t('متابعات العملاء (%s)', count($leads))) . '</b><ul>' . $li . '</ul>' : '') . ($ti ? '<b>' . e(t('مهام (%s)', count($tasks))) . '</b><ul>' . $ti . '</ul>' : '') . ($tni ? '<b>' . e(t('🏛️ منافسات جديدة تناسبكم (%s)', count($tnd))) . '</b><ul>' . $tni . '</ul><p><a href="' . e(base_url() . '/' . url('tenders')) . '">' . e(t('كل المنافسات المطابقة')) . '</a></p>' : '')
-            . '<p><a href="' . e(base_url() . '/' . url('crm_leads') . '#due') . '" style="display:inline-block;background:#2557e0;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none">' . e(t('افتح شغل النهارده')) . '</a></p></div>';
+            . '<p><a href="' . e(base_url() . '/' . url('crm_leads') . '#due') . '" style="display:inline-block;background:#078A4C;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none">' . e(t('افتح شغل النهارده')) . '</a></p></div>';
         try { if (send_mail((string)$m['email'], ($tnd ? t('شغلك النهارده: %s متابعة و%s مهمة و%s منافسة جديدة', count($leads), count($tasks), count($tnd)) : t('شغلك النهارده: %s متابعة و%s مهمة', count($leads), count($tasks))), $html, null, $wid) !== false) $n++; } catch (Throwable $e) {}
     }
     if ($n) save_setting('crm_digest_day_' . $wid, $day); // اليوم يتعلّم بس لو الإيميل وصل لحد

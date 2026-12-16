@@ -13,7 +13,7 @@
   /* ---------- بوب أب العميل ---------- */
   var dl = dlg('pr-dlg'), cur = null;
   function jd(r) { try { return JSON.parse(r.dataset.j); } catch (e) { return {}; } }
-  var GR = [['#2563eb', '#06b6d4'], ['#7c3aed', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#0f766e', '#22d3ee'], ['#be123c', '#f97316']];
+  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#be123c', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
   function stagesPaint(v) { var ss = document.getElementById('pd-stg-sel'); if (ss && ss.value !== v) ss.value = v; var keys = Object.keys(C.stages), at = keys.indexOf(v);
     $$('#pd-stages [data-stg]').forEach(function (b, i) { i = b.dataset.i != null ? +b.dataset.i : i; b.classList.toggle('on', b.dataset.stg === v); b.classList.toggle('done', v !== 'lost' && i < at && b.dataset.stg !== 'lost'); b.classList.toggle('lost', b.dataset.stg === 'lost'); });
@@ -109,7 +109,7 @@
 });
   // المتابعة وسجل التواصل
   var AIC = { call: 'phone', wa: 'chat', email: 'mail', meet: 'users', note: 'pencil', stage: 'refresh' };
-  var KC = { call: '#16a34a', wa: '#22c55e', email: '#2563eb', meet: '#d97706', note: '#64748b', stage: '#7c3aed' };
+  var KC = { call: '#16a34a', wa: '#22c55e', email: '#078A4C', meet: '#d97706', note: '#64748b', stage: '#078A4C' };
   function ago(t) { var m = /(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/.exec(t || ''); if (!m) return t; var d = new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]), s = (Date.now() - d) / 1000;
     return s < 90 ? L.now : s < 3600 ? L.minAgo.replace('%s', Math.round(s / 60)) : s < 86400 ? L.hrAgo.replace('%s', Math.round(s / 3600)) : s < 86400 * 30 ? L.dayAgo.replace('%s', Math.round(s / 86400)) : t; }
   var lastActs = [], tf = '';
@@ -187,7 +187,7 @@
   $('pd-contact').addEventListener('click', function (e) { var a = e.target.closest('a[data-log="wa"]'); if (!a || e.target.closest('[data-copy]')) return; e.preventDefault(); e.stopImmediatePropagation(); waOpen(); }, true);
   $('pd-keys-b').addEventListener('click', function () { var k = $('pd-keys'); k.classList.toggle('hidden'); $('pd-wa').classList.add('hidden'); });
   // احتفال بالصفقة
-  function confetti() { var fx = $('pd-fx'), cs = ['#22c55e', '#2563eb', '#f59e0b', '#ec4899', '#06b6d4', '#a855f7'];
+  function confetti() { var fx = $('pd-fx'), cs = ['#22c55e', '#078A4C', '#f59e0b', '#ec4899', '#0CD273', '#078A4C'];
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (var i = 0; i < 70; i++) { var p = document.createElement('i'); p.className = 'pd-cf'; p.style.left = Math.random() * 100 + '%'; p.style.background = cs[i % cs.length];
       p.style.animationDelay = Math.random() * .4 + 's'; p.style.animationDuration = 1.4 + Math.random() * 1.2 + 's'; p.style.transform = 'rotate(' + Math.random() * 360 + 'deg)'; fx.appendChild(p); }

@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $slug = substr($slug, 0, 40);
         $row = ['slug' => $slug, 'on' => !empty($_POST['on']) ? 1 : 0, 'title' => mb_substr(trim((string)($_POST['title'] ?? '')), 0, 140), 'sub' => mb_substr(trim((string)($_POST['sub'] ?? '')), 0, 240),
             'body' => mb_substr(trim((string)($_POST['body'] ?? '')), 0, 3000), 'img' => preg_match('~^https://~i', trim((string)($_POST['img'] ?? ''))) ? mb_substr(trim((string)$_POST['img']), 0, 600) : '',
-            'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#4f46e5', 'wa' => preg_replace('/\D/', '', (string)($_POST['wa'] ?? '')), 'cta' => mb_substr(trim((string)($_POST['cta'] ?? '')), 0, 60)];
+            'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#078A4C', 'wa' => preg_replace('/\D/', '', (string)($_POST['wa'] ?? '')), 'cta' => mb_substr(trim((string)($_POST['cta'] ?? '')), 0, 60)];
         if ($row['title'] === '') { flash('error', t('اكتب عنوان للصفحة.')); redirect(url('crm_capture') . '#lp'); }
         $all = lp_list(); $old = (string)($_POST['old'] ?? ''); $found = false;
         foreach ($all as $x) if ($x['slug'] === $slug && $x['slug'] !== $old) { flash('error', t('الرابط ده مستخدم. اختار اسم تاني.')); redirect(url('crm_capture') . '#lp'); } // تغيير الرابط لرابط صفحة تانية
@@ -107,16 +107,16 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
     ?>
   <?php $setU = function (string $h) { return url('crm_settings', ['embed' => 1]) . '#' . $h; };
     $tiles = [
-      ['g' => 'cap', 'id' => 'links', 'i' => 'file', 'c' => '#2563eb', 'n' => t('الفورم والحجز'), 'd' => t('الروابط وQR، إعدادات الفورم، أسئلة التأهيل، وصفحة الحجز'), 'm' => setting('crm_book_on_' . $wid, '0') === '1' ? t('الحجز شغال') : t('الحجز مقفول')],
-      ['g' => 'cap', 'id' => 'lp', 'i' => 'file', 'c' => '#0891b2', 'n' => t('صفحات هبوط'), 'd' => t('صفحة لكل حملة من غير موقع'), 'm' => t('%s صفحة', count($lps))],
+      ['g' => 'cap', 'id' => 'links', 'i' => 'file', 'c' => '#078A4C', 'n' => t('الفورم والحجز'), 'd' => t('الروابط وQR، إعدادات الفورم، أسئلة التأهيل، وصفحة الحجز'), 'm' => setting('crm_book_on_' . $wid, '0') === '1' ? t('الحجز شغال') : t('الحجز مقفول')],
+      ['g' => 'cap', 'id' => 'lp', 'i' => 'file', 'c' => '#078A4C', 'n' => t('صفحات هبوط'), 'd' => t('صفحة لكل حملة من غير موقع'), 'm' => t('%s صفحة', count($lps))],
       ['g' => 'cap', 'id' => 'wa', 'i' => 'chat', 'c' => '#16a34a', 'n' => t('واتساب متتبع'), 'd' => t('رابط بيعرف العميل جه منين'), 'm' => t('%s رابط', count($waLinks))],
       ['g' => 'cap', 'x' => 1, 'id' => 'ref', 'i' => 'heart', 'c' => '#db2777', 'n' => t('برنامج الإحالة'), 'd' => t('عملاءك يجيبوا عملاء مقابل مكافأة'), 'm' => t('%s سفير', count($refData['amb']))],
       ['g' => 'cap', 'id' => 'sheet', 'i' => 'grid', 'c' => '#65a30d', 'n' => 'Google Sheets', 'd' => t('كل صف جديد = عميل'), 'm' => !empty($sheet['url']) ? t('متوصل') : t('مش متوصل')],
-      ['g' => 'cap', 'x' => 1, 'id' => 'auto', 'i' => 'spark', 'c' => '#a855f7', 'n' => t('التقاط من الرسائل'), 'd' => t('أي حد يكتب "عاوز/السعر" يتسجّل لوحده'), 'm' => crm_auto_capture_on($wid) ? t('مفعّل') : t('مقفول')],
-      ['g' => 'cap', 'x' => 1, 'id' => 'track', 'i' => 'globe', 'c' => '#0ea5e9', 'n' => t('تتبع الموقع'), 'd' => t('اعرف مين زار صفحة الأسعار'), 'm' => setting('crm_site_url_' . $wid, '') !== '' ? t('متوصل') : t('مش متوصل')],
+      ['g' => 'cap', 'x' => 1, 'id' => 'auto', 'i' => 'spark', 'c' => '#078A4C', 'n' => t('التقاط من الرسائل'), 'd' => t('أي حد يكتب "عاوز/السعر" يتسجّل لوحده'), 'm' => crm_auto_capture_on($wid) ? t('مفعّل') : t('مقفول')],
+      ['g' => 'cap', 'x' => 1, 'id' => 'track', 'i' => 'globe', 'c' => '#0CD273', 'n' => t('تتبع الموقع'), 'd' => t('اعرف مين زار صفحة الأسعار'), 'm' => setting('crm_site_url_' . $wid, '') !== '' ? t('متوصل') : t('مش متوصل')],
       ['g' => 'ads', 'u' => url('leads', ['embed' => 1]), 'id' => 'adforms', 'i' => 'megaphone', 'c' => '#f59e0b', 'n' => t('فورمات الإعلانات'), 'd' => t('فورمات Lead Ads وتنزيلها CSV'), 'm' => ''],
-      ['g' => 'set', 'u' => $setU('stages,pipes'), 'id' => 's-stages', 'i' => 'layers', 'c' => '#2563eb', 'n' => t('المراحل والـ Pipelines'), 'd' => t('مراحل العميل ومسارات البيع'), 'm' => t('%s مرحلة', count(crm_stages())) . ' · ' . count(crm_pipelines()) . ' Pipeline'],
-      ['g' => 'set', 'u' => $setU('fields,tags'), 'id' => 's-fields', 'i' => 'puzzle', 'c' => '#0891b2', 'n' => t('الحقول والتاجات'), 'd' => t('بيانات زيادة لكل عميل وتاجات بتتحط لوحدها'), 'm' => t('%s حقل', count(crm_custom_fields())) . ' · ' . t('%s قاعدة', count(crm_tag_rules()))],
+      ['g' => 'set', 'u' => $setU('stages,pipes'), 'id' => 's-stages', 'i' => 'layers', 'c' => '#078A4C', 'n' => t('المراحل والـ Pipelines'), 'd' => t('مراحل العميل ومسارات البيع'), 'm' => t('%s مرحلة', count(crm_stages())) . ' · ' . count(crm_pipelines()) . ' Pipeline'],
+      ['g' => 'set', 'u' => $setU('fields,tags'), 'id' => 's-fields', 'i' => 'puzzle', 'c' => '#078A4C', 'n' => t('الحقول والتاجات'), 'd' => t('بيانات زيادة لكل عميل وتاجات بتتحط لوحدها'), 'm' => t('%s حقل', count(crm_custom_fields())) . ' · ' . t('%s قاعدة', count(crm_tag_rules()))],
       ['g' => 'set', 'u' => $setU('mail'), 'id' => 's-mail', 'i' => 'mail', 'c' => '#ea580c', 'n' => t('الإيميل'), 'd' => t('الإرسال والتتبع والتذكير اليومي'), 'm' => ''],
       ['g' => 'set', 'x' => 1, 'id' => 'tpl', 'i' => 'chat', 'c' => '#22c55e', 'n' => t('رسائل واتساب الجاهزة'), 'd' => t('القوالب اللي بتظهر في نافذة العميل'), 'm' => t('%s قالب', count(crm_templates()))],
       ['g' => 'set', 'x' => 1, 'id' => 'sla', 'i' => 'clock', 'c' => '#ef4444', 'n' => t('السرعة والتوزيع'), 'd' => t('وقت الرد، توزيع العملاء، واحتمالات الإغلاق'), 'm' => t('%s دقيقة', (int)crm_sla_cfg()['mins'])],
@@ -183,7 +183,7 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
         <label class="text-xs text-ink-600"><?= e(t('رابط الصورة (https)')) ?><input name="img" class="input text-sm" dir="ltr"></label>
         <label class="text-xs text-ink-600"><?= e(t('رقم واتساب بكود الدولة (اختياري)')) ?><input name="wa" class="input text-sm" dir="ltr" placeholder="9665…"></label>
         <label class="text-xs text-ink-600"><?= e(t('نص الزرار')) ?><input name="cta" maxlength="60" class="input text-sm" dir="auto" placeholder="<?= e(t('سجّل اهتمامك')) ?>"></label>
-        <label class="text-xs text-ink-600"><?= e(t('اللون')) ?><input type="color" name="color" value="#4f46e5" class="input !h-10 !p-1"></label>
+        <label class="text-xs text-ink-600"><?= e(t('اللون')) ?><input type="color" name="color" value="#078A4C" class="input !h-10 !p-1"></label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="on" value="1" checked> <?= e(t('الصفحة شغالة')) ?></label>
         <div class="flex gap-2 md:justify-end"><button type="button" class="btn-ghost !py-1.5 !text-xs" data-lp-cancel><?= e(t('إلغاء')) ?></button><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button></div>
       </form></section>

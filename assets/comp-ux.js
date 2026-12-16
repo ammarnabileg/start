@@ -11,9 +11,9 @@
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
   function num(v) { return (+v || 0).toLocaleString('en-US'); }
   function kfmt(v) { if (v == null) return '-'; var a = Math.abs(v), s = v < 0 ? '-' : ''; return s + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e4 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K' : a.toLocaleString('en-US')); }
-  var KC = { price_up: '#dc2626', price_down: '#16a34a', price: '#d97706', offer_new: '#2563eb', offer_gone: '#64748b', svc_new: '#0891b2', svc_gone: '#64748b', hours: '#64748b', down: '#dc2626', up: '#16a34a', soc_bio: '#db2777', soc_name: '#db2777', soc_link: '#db2777', ad_new: '#7c3aed', ad_stop: '#64748b', page_new: '#0891b2', seo: '#0f766e', tech_new: '#4f46e5', code_new: '#ea580c', rating: '#ca8a04', rev_bad: '#dc2626' };
+  var KC = { price_up: '#dc2626', price_down: '#16a34a', price: '#d97706', offer_new: '#078A4C', offer_gone: '#64748b', svc_new: '#078A4C', svc_gone: '#64748b', hours: '#64748b', down: '#dc2626', up: '#16a34a', soc_bio: '#db2777', soc_name: '#db2777', soc_link: '#db2777', ad_new: '#078A4C', ad_stop: '#64748b', page_new: '#078A4C', seo: '#078A4C', tech_new: '#078A4C', code_new: '#ea580c', rating: '#ca8a04', rev_bad: '#dc2626' };
   var KI = { price_up: 'trend_up', price_down: 'trend_down', price: 'tag', offer_new: 'star', offer_gone: 'star', svc_new: 'plus', svc_gone: 'trash', hours: 'clock', down: 'alert', up: 'check', soc_bio: 'pencil', soc_name: 'pencil', soc_link: 'link', ad_new: 'megaphone', ad_stop: 'megaphone', page_new: 'plus', seo: 'search', tech_new: 'sliders', code_new: 'tag', rating: 'star', rev_bad: 'star' };
-  var GR = [['#2563eb', '#06b6d4'], ['#7c3aed', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#0f766e', '#22d3ee'], ['#be123c', '#f97316']];
+  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#be123c', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
   function post(d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); });
     return fetch(X.self, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); }); }
@@ -35,7 +35,7 @@
   function paint() { var cs = D.comps;
     if (!cs.length) { root.innerHTML = '<div class="cx-empty"><span>' + ic('eye', 'w-8 h-8') + '</span><h2>' + esc(T.emptyT) + '</h2><p>' + esc(T.emptyD) + '</p><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.first) + '</button></div>' + '<div class="cx-pop hidden" data-pop>' + addForm() + '</div>'; return; }
     var k = D.k;
-    var h = '<div class="cx-top"><div class="cx-kpis">' + [[k.n, T.kN, '#2563eb', 'eye'], [k.changes, T.kCh, '#7c3aed', 'refresh'], [k.up, T.kUp, '#dc2626', 'trend_up'], [k.down, T.kDown, '#16a34a', 'trend_down'], [k.cheaper, T.kCheap, '#ea580c', 'tag']].filter(function (x, i) { return i < 2 || (k.up + k.down + k.cheaper) > 0; }).map(function (x) {
+    var h = '<div class="cx-top"><div class="cx-kpis">' + [[k.n, T.kN, '#078A4C', 'eye'], [k.changes, T.kCh, '#078A4C', 'refresh'], [k.up, T.kUp, '#dc2626', 'trend_up'], [k.down, T.kDown, '#16a34a', 'trend_down'], [k.cheaper, T.kCheap, '#ea580c', 'tag']].filter(function (x, i) { return i < 2 || (k.up + k.down + k.cheaper) > 0; }).map(function (x) {
       return '<div class="cx-kpi" style="--c:' + x[2] + '"><span>' + ic(x[3]) + '</span><b>' + num(x[0]) + '</b><small>' + esc(x[1]) + '</small></div>'; }).join('') + '</div>' +
       '<span class="text-xs text-ink-400 self-center tabular-nums">' + cs.filter(function (c) { return !c.self; }).length + ' / 15</span><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.add) + '</button></div><div class="cx-pop hidden" data-pop>' + addForm() + '</div>';
     // الكروت
@@ -78,7 +78,7 @@
   function sheetHtml() { return '<div class="cx-sh' + (openId ? ' open' : '') + '" data-sh><div class="cx-shb" data-shx></div><aside>' + (openId ? sheetBody() : '') + '</aside></div>'; }
   function skel(n) { var s = ''; for (var i = 0; i < (n || 3); i++) s += '<div class="ds-skel ds-skel-card" style="height:84px"></div>'; return '<div class="cx-skel">' + s + '</div>'; }
   function sumBody(c, ev, st) {
-    var kp = [[ev.length, T.sumKh, '#7c3aed'], [c.ads || 0, T.sumAds, '#7c3aed'], [c.services.length, T.sumSvc, '#0891b2'], [c.offers.length, T.sumOff, '#2563eb']];
+    var kp = [[ev.length, T.sumKh, '#078A4C'], [c.ads || 0, T.sumAds, '#078A4C'], [c.services.length, T.sumSvc, '#078A4C'], [c.offers.length, T.sumOff, '#078A4C']];
     if (c.rate) kp.push(['★ ' + c.rate.avg, T.sumRate, '#ca8a04']);
     if (c.soc && c.soc.followers) kp.push([kfmt(c.soc.followers), T.sumFol, '#db2777']);
     var tiles = '<div class="cx-sumk">' + kp.map(function (x) { return '<div style="--c:' + x[2] + '"><b>' + (typeof x[0] === 'number' ? num(x[0]) : esc(x[0])) + '</b><small>' + esc(x[1]) + '</small></div>'; }).join('') + '</div>';

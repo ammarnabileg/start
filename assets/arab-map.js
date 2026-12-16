@@ -123,7 +123,7 @@
       g.fillStyle = dark ? 'rgba(244,255,227,.95)' : '#65A30D'; g.shadowColor = 'rgba(' + LIME + ',1)'; g.shadowBlur = 8; g.beginPath(); g.arc(x, y, 1.7, 0, 7); g.fill(); g.shadowBlur = 0; });
     nodes.forEach(function (n) { var v = Math.max(0, Math.min(1, (ease - n.d * .8) * 5)); if (!v) return;
       var tw = calm ? .7 : .45 + .55 * Math.max(0, Math.sin(t * 1.6 + n.ph)), near = mouse ? Math.max(0, 1 - Math.hypot(n.x - mouse.x + sm.x, n.y - mouse.y + sm.y) / 150) : 0;
-      g.fillStyle = (n.lime ? (dark ? 'rgba(184,227,107,' : 'rgba(101,163,13,') : (dark ? 'rgba(159,210,255,' : 'rgba(37,99,235,')) + Math.min(1, tw + near) * v + ')'; g.shadowColor = n.lime ? '#8DC63F' : '#5FA8E0'; g.shadowBlur = 6 + tw * 8;
+      g.fillStyle = (n.lime ? (dark ? 'rgba(184,227,107,' : 'rgba(101,163,13,') : (dark ? 'rgba(159,210,255,' : 'rgba(7,138,76,')) + Math.min(1, tw + near) * v + ')'; g.shadowColor = n.lime ? '#8DC63F' : '#5FA8E0'; g.shadowBlur = 6 + tw * 8;
       g.beginPath(); g.arc(n.x, n.y, (1.8 + tw * 1.6 + near * 2.5) * (v < 1 ? 1 + (1 - v) * 2 : 1), 0, 7); g.fill(); });
     g.shadowBlur = 0;
     if (intro >= 1) {

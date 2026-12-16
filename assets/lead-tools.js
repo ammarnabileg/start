@@ -45,7 +45,7 @@
   function badge(k, n, hot) { var i = dl.querySelector('[data-ptn="' + k + '"]'); if (!i) return; i.textContent = n || ''; i.classList.toggle('hot', !!hot); }
 
   /* ---------- نتيجة المكالمة ---------- */
-  var OCC = { answered: ['#16a34a', 'check'], no_answer: ['#d97706', 'refresh'], busy: ['#d97706', 'pause'], wrong: ['#dc2626', 'x'], later: ['#2563eb', 'clock'] };
+  var OCC = { answered: ['#16a34a', 'check'], no_answer: ['#d97706', 'refresh'], busy: ['#d97706', 'pause'], wrong: ['#dc2626', 'x'], later: ['#078A4C', 'clock'] };
   function ocShow() { var o = $('pd-oc'); setTab('ct');
     o.innerHTML = '<div class="flex items-center gap-2 mb-2"><span class="pd-ring">' + ic('phone', 'w-4 h-4') + '</span><b class="text-sm text-ink-900">' + esc(T.how) + '</b><button type="button" class="ms-auto text-ink-400 hover:text-ink-700" data-oc-x>' + ic('x', 'w-4 h-4') + '</button></div><div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">' +
       Object.keys(X.oc).map(function (k) { var c = OCC[k] || ['#64748b', '•']; return '<button type="button" class="pd-ocb" data-oc="' + k + '" style="--c:' + c[0] + '"><b>' + ic(c[1], 'w-4 h-4') + '</b><span>' + esc(X.oc[k]) + '</span></button>'; }).join('') + '</div>';
@@ -77,7 +77,7 @@
     window.open('https://wa.me/' + d.wa + '?text=' + encodeURIComponent(t), '_blank', 'noopener'); api({ action: 'log', id: d.id, kind: 'wa', body: t }).then(function (j) { if (j.ok) LP.refresh(); }); });
 
   /* ---------- الصفقات ---------- */
-  var SC = { open: '#2563eb', won: '#16a34a', lost: '#dc2626' };
+  var SC = { open: '#078A4C', won: '#16a34a', lost: '#dc2626' };
   function dealsPaint(ds) { var p = $('pd-p-dl'), tot = ds.filter(function (d) { return d.status !== 'lost'; }).reduce(function (a, d) { return a + d.value; }, 0);
     p.innerHTML = '<div class="pd-total"><span>' + esc(T.total) + '</span><b data-v="0">0</b><button type="button" class="btn-primary !py-1.5 !text-xs" data-dadd>' + ic('plus', 'w-4 h-4') + esc(T.addDeal) + '</button></div>' +
       '<form class="pd-dform hidden" data-dform data-no-ajax><input name="title" class="input !mt-0 text-sm" dir="auto" required placeholder="' + esc(T.dealName) + '"><div class="grid grid-cols-2 gap-1.5"><input name="value" class="input !mt-0 text-sm" inputmode="decimal" dir="ltr" placeholder="' + esc(T.value) + '"><input name="close_at" type="date" class="input !mt-0 text-sm" title="' + esc(T.closeAt) + '"></div><button class="btn-primary !py-1.5 !text-xs">' + esc(T.add) + '</button></form>' +

@@ -189,7 +189,7 @@ render(t('المنافسين'), 'competitors', function () use ($payload, $kinds
       'vs' => t('قدامك'), 'today' => t('النهارده'), 'yday' => t('امبارح'), 'open' => t('افتح الموقع'), 'cheaperIn' => t('أرخص منك في %s'), 'pricierIn' => t('أغلى منك في %s'), 'err' => t('حصلت مشكلة. جرّب تاني.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <style>
 .wh-hero{display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:1rem;margin:.6rem 0 1rem}
-.wh-main{border-radius:1.1rem;padding:1.2rem 1.3rem;color:#fff;background:linear-gradient(135deg,#1e3a8a,#0e7490);position:relative;overflow:hidden}
+.wh-main{border-radius:1.1rem;padding:1.2rem 1.3rem;color:#fff;background:linear-gradient(135deg,#1e3a8a,#078A4C);position:relative;overflow:hidden}
 .wh-main.good{background:linear-gradient(135deg,#065f46,#0d9488)}.wh-main.mid{background:linear-gradient(135deg,#92400e,#d97706)}.wh-main.bad{background:linear-gradient(135deg,#9f1239,#e11d48)}
 .wh-main>small{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
 .wh-main>b{display:block;font-size:3rem;font-weight:800;line-height:1.05;margin:.2rem 0}.wh-main>b i{font-size:1rem;font-style:normal;opacity:.7;margin-inline-start:.2rem}

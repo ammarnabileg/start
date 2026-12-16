@@ -48,3 +48,24 @@ table tbody tr:hover{background:rgb(var(--ink-50))}
 /* sidebar active item */
 aside a[aria-current="page"],aside a.active,nav a[aria-current="page"]{background:rgb(var(--brand-50))!important;color:rgb(var(--brand-700))!important;font-weight:600}
 aside a[aria-current="page"] svg,nav a[aria-current="page"] svg{color:rgb(var(--brand-600))}
+
+/* ===== Flat: Tahseen style has no shadows ===== */
+*,*::before,*::after{box-shadow:none!important;text-shadow:none!important}
+.drop-shadow,.drop-shadow-sm,.drop-shadow-md,.drop-shadow-lg,[class*="drop-shadow"]{filter:none!important}
+:focus-visible{box-shadow:var(--th-focus)!important}
+.input:focus{box-shadow:0 0 0 3px rgb(var(--brand-500)/.25)!important}
+.card,.btn-primary:hover{transform:none}
+.backdrop-blur,.backdrop-blur-sm,.backdrop-blur-md{backdrop-filter:none!important}
+
+/* ===== One palette: off-brand hues collapse to brand green ===== */
+[class*="bg-violet-50"],[class*="bg-indigo-50"],[class*="bg-sky-50"],[class*="bg-emerald-50"],.bg-violet-100,.bg-indigo-100,.bg-sky-100,.bg-teal-100,.bg-fuchsia-100,.bg-blue-100,.bg-emerald-100,.from-violet-50,.from-sky-50{background-color:rgb(var(--brand-50))!important;background-image:none!important}
+.bg-violet-500,.bg-fuchsia-500,.bg-teal-500,.bg-emerald-500,.bg-indigo-600,.bg-sky-600{background-color:rgb(var(--brand-600))!important}
+.from-violet-500,.from-fuchsia-600,.to-fuchsia-500,.to-fuchsia-600,.to-pink-500,.to-purple-600,.via-pink-500{--tw-gradient-from:rgb(var(--brand-600))!important;--tw-gradient-to:rgb(var(--brand-600))!important;--tw-gradient-stops:rgb(var(--brand-600)),rgb(var(--brand-600))!important}
+.text-violet-400,.text-violet-600,.text-violet-700,.text-violet-800,.text-indigo-700,.text-indigo-800,.text-fuchsia-700,.text-sky-600,.text-sky-700,.text-sky-800,.text-teal-700,.text-blue-800,.text-emerald-700,.text-emerald-800,.text-emerald-900{color:rgb(var(--brand-700))!important}
+.border-violet-200,.border-sky-200,.border-sky-300,.border-emerald-200,.ring-sky-200{border-color:rgb(var(--brand-200))!important;--tw-ring-color:rgb(var(--brand-200))!important}
+.border-indigo-600,.border-sky-500{border-color:rgb(var(--brand-600))!important}
+html.dark [class*="bg-violet-50"],html.dark [class*="bg-indigo-50"],html.dark [class*="bg-sky-50"],html.dark [class*="bg-emerald-50"],html.dark .bg-violet-100,html.dark .bg-indigo-100,html.dark .bg-sky-100,html.dark .bg-teal-100,html.dark .bg-fuchsia-100,html.dark .bg-blue-100,html.dark .bg-emerald-100{background-color:rgb(var(--brand-50))!important}
+html.dark .text-violet-400,html.dark .text-violet-600,html.dark .text-violet-700,html.dark .text-violet-800,html.dark .text-indigo-700,html.dark .text-sky-700,html.dark .text-emerald-700{color:rgb(var(--brand-600))!important}
+/* light mode: pure white canvas */
+html:not(.dark),html:not(.dark) body,html:not(.dark) #main{background:#fff!important}
+html:not(.dark) header,html:not(.dark) aside{background-color:#fff}

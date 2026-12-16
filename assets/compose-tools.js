@@ -192,7 +192,7 @@
       '<label class="block">' + esc(T.pos) + '<select id="cpt-pos" class="input !py-1 text-xs">' + [['br', T.posBR], ['bl', T.posBL], ['tr', T.posTR], ['tl', T.posTL]].map(function (o) { return '<option value="' + o[0] + '"' + (BR.pos === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>' +
       '<label class="block">' + esc(T.wm) + '<input id="cpt-wm" class="input !py-1 text-xs" dir="auto" value="' + esc(BR.wm || '') + '" placeholder="@yourbrand"></label>' +
       '<label class="block">' + esc(T.size) + '<input type="range" id="cpt-size" min="8" max="30" value="' + (BR.size || 16) + '" class="w-full"></label>' +
-      '<label class="flex items-center gap-2"><input type="checkbox" id="cpt-frame" class="rounded"' + (BR.frame ? ' checked' : '') + '> ' + esc(T.frame) + ' <input type="color" id="cpt-color" value="' + (BR.color || '#4f46e5') + '" class="h-7 w-10 rounded"></label></div>' +
+      '<label class="flex items-center gap-2"><input type="checkbox" id="cpt-frame" class="rounded"' + (BR.frame ? ' checked' : '') + '> ' + esc(T.frame) + ' <input type="color" id="cpt-color" value="' + (BR.color || '#078A4C') + '" class="h-7 w-10 rounded"></label></div>' +
       (BR.logo ? '<div class="mt-2 flex items-center gap-2 text-[11px] text-ink-500"><img src="' + BR.logo + '" class="h-8 rounded bg-white border border-ink-200 p-0.5"> ✓</div>' : '') +
       '<div id="cpt-prev" class="mt-2"></div><button type="button" class="btn-primary !py-1.5 !text-xs w-full mt-2" data-x="brandgo">' + esc(T.apply) + '</button>');
     ['cpt-pos', 'cpt-wm', 'cpt-size', 'cpt-frame', 'cpt-color'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.addEventListener('input', function () { readBR(); saveBR(); brandPreview(); }); el.addEventListener('change', function () { readBR(); saveBR(); brandPreview(); }); } }); brandPreview();
@@ -206,7 +206,7 @@
       img.onload = function () {
         var W = img.width, H = img.height, c = document.createElement('canvas'), x = c.getContext('2d'), pad = BR.frame ? Math.round(Math.min(W, H) * 0.035) : 0;
         c.width = W + pad * 2; c.height = H + pad * 2;
-        if (pad) { x.fillStyle = BR.color || '#4f46e5'; x.fillRect(0, 0, c.width, c.height); }
+        if (pad) { x.fillStyle = BR.color || '#078A4C'; x.fillRect(0, 0, c.width, c.height); }
         x.drawImage(img, pad, pad, W, H);
         var m = Math.round(Math.min(W, H) * 0.03), pos = BR.pos || 'br', sz = (BR.size || 16) / 100;
         function place(w, h) { return { x: pos[1] === 'r' ? c.width - pad - m - w : pad + m, y: pos[0] === 'b' ? c.height - pad - m - h : pad + m }; }

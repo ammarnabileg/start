@@ -11,15 +11,15 @@
   function jd(r) { return LP.jd(r); }
   function vis() { return list.rows().filter(function (r) { return r.style.display !== 'none'; }); }
   function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); return d; }
-  var GR = [['#2563eb', '#06b6d4'], ['#7c3aed', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#0f766e', '#22d3ee'], ['#be123c', '#f97316']];
+  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#be123c', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
   function num(v) { return Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 }); }
 
   /* ---------- لوحة المراحل ---------- */
   var board = $('pr-board'), table = root.querySelector('.mk-table'), view = 'list';
   try { view = localStorage.getItem('pr-view') || 'list'; } catch (e) {}
-  var SCOL = { new: '#64748b', contacted: '#2563eb', qualified: '#7c3aed', proposal: '#d97706', negotiation: '#ea580c', won: '#16a34a', lost: '#dc2626' };
-  function card(r) { var d = jd(r), heat = d.stage === 'won' ? 100 : d.stage === 'lost' ? 0 : +(d.score || 0), hc = heat >= 70 ? '#dc2626' : heat >= 40 ? '#d97706' : '#0284c7'; // ألوان أغمق: النص الأبيض بيتقري (كان 2.1 تباين)
+  var SCOL = { new: '#64748b', contacted: '#078A4C', qualified: '#078A4C', proposal: '#d97706', negotiation: '#ea580c', won: '#16a34a', lost: '#dc2626' };
+  function card(r) { var d = jd(r), heat = d.stage === 'won' ? 100 : d.stage === 'lost' ? 0 : +(d.score || 0), hc = heat >= 70 ? '#dc2626' : heat >= 40 ? '#d97706' : '#078A4C'; // ألوان أغمق: النص الأبيض بيتقري (كان 2.1 تباين)
     return '<article class="pr-card" draggable="true" data-id="' + d.id + '" tabindex="0"><div class="flex items-center gap-2"><span class="pr-av" style="background:' + grad(d.name || '?') + '">' + esc((d.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
       '<div class="min-w-0 flex-1"><b class="block truncate text-sm text-ink-900" dir="auto">' + esc(d.name) + '</b><small class="block truncate text-[11px] text-ink-500" dir="auto">' + esc(d.company || d.title || d.src || '') + '</small></div><span class="pr-heat" style="--c:' + hc + '">' + heat + '</span></div>' +
       '<div class="flex flex-wrap items-center gap-1 mt-2">' + (d.next ? '<span class="pr-tag' + (d.due ? ' due' : '') + '">' + ic('calendar', 'w-3 h-3') + esc(d.next.slice(0, 5)) + '</span>' : '') + (d.value ? '<span class="pr-tag val">' + esc(num(d.value)) + '</span>' : '') +
