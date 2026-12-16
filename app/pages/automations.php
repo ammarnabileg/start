@@ -155,7 +155,7 @@ if ($z) {
         } else {
             $list = ip_automations($z);
             try { $wfs = ip_workflows($z, null); } catch (ZernioException $ex) { $wfs = []; } // الردود على الرسائل الخاصة: نفس القائمة
-            if ($editId !== '') {
+            if ($editId !== '' && !(function_exists('acr_is_id') && acr_is_id($editId))) { // ردود الذكاء الاصطناعي محفوظة عندنا مش في Zernio
                 $r = ip_automation($z, $editId);
                 $current = $r['automation'] ?? null;
                 $logs = $r['logs'] ?? $r['recentLogs'] ?? $current['recentLogs'] ?? [];
