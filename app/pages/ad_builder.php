@@ -315,9 +315,9 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           <p class="text-sm text-ink-500 mt-1"><?= e(t('ابني حملة فيها أكتر من مجموعة إعلانية، وفي كل مجموعة أكتر من إعلان. بيتحفظ لوحده، ومش بيتطلق غير بعد مراجعتك وموافقتك.')) ?></p></div>
         <?php if (!$targets): ?><p class="text-sm text-ink-500 p-5"><?= e(t('مفيش حسابات إعلانات شغالة.')) ?> <a class="link" href="<?= e(url('ads')) ?>"><?= e(t('اربط حساب')) ?></a></p>
         <?php else: ?>
-        <form method="post" id="ab-new" class="p-5 space-y-5">
+        <form method="post" id="ab-new" class="p-5 space-y-5" data-wizard>
           <?= csrf_field() ?><input type="hidden" name="action" value="new">
-          <div><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">1</span><?= e(t('حساب الإعلانات')) ?></b>
+          <div data-wz-step="1"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">1</span><?= e(t('حساب الإعلانات')) ?></b>
             <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
             <?php foreach ($targets as $i => $t): $pf = ab_platform_of((string)($t['conn']['platform'] ?? '')); ?>
               <label class="cp-acc !flex-row !items-center !text-start gap-3"><input type="radio" name="target" class="sr-only" data-pf="<?= e($pf) ?>" <?= $i ? '' : 'checked' ?> required value="<?= e(implode('|', [$t['conn']['_id'], $t['acc']['id'], $t['acc']['currency'] ?? '', $t['conn']['platform'] ?? '', $t['acc']['name'] ?? $t['acc']['id']])) ?>">
@@ -325,13 +325,13 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
                 <span class="min-w-0 flex-1"><b class="block text-sm text-ink-900 truncate"><?= e($t['acc']['name'] ?? $t['acc']['id']) ?></b><span class="text-[11px] text-ink-500"><?= e(ab_platform_label($pf)) ?> · <span dir="ltr"><?= e($t['acc']['currency'] ?? '') ?></span></span></span>
                 <span class="cp-ok !static" aria-hidden="true">✓</span></label>
             <?php endforeach; ?></div></div>
-          <div><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">2</span><?= e(t('هدف الحملة')) ?></b>
+          <div data-wz-step="2"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">2</span><?= e(t('هدف الحملة')) ?></b>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2" id="ab-goals">
             <?php foreach ($gl as $k => [$l, $sub]): ?>
               <label class="cp-mode !items-start !text-start !px-3 !py-3" data-goal="<?= e($k) ?>"><input type="radio" name="goal" value="<?= e($k) ?>" class="sr-only" <?= $k === 'traffic' ? 'checked' : '' ?>>
                 <span class="flex items-center gap-2 text-sm font-semibold"><?= ui_icon($goalIc[$k] ?? 'target', 'w-4 h-4') ?><?= e($l) ?></span><span class="text-[11px] font-normal text-ink-500"><?= e($sub) ?></span></label>
             <?php endforeach; ?></div></div>
-          <div><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">3</span><?= e(t('اسم الحملة')) ?></b>
+          <div data-wz-step="3"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">3</span><?= e(t('اسم الحملة')) ?></b>
             <div class="flex flex-wrap items-center gap-3"><input name="name" class="input !mt-0 flex-1 min-w-[240px]" maxlength="200" placeholder="<?= e(t('مثلاً: عرض نوفمبر')) ?>" aria-label="<?= e(t('اسم الحملة')) ?>">
               <label class="inline-flex items-center gap-2 text-sm text-ink-700 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2.5"><input type="checkbox" name="ai" value="1" class="rounded"> <?= ui_icon('spark', 'w-4 h-4 text-brand-600') ?><?= e(t('ابنيها بالذكاء الاصطناعي من ملف الشركة')) ?></label>
               <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?> ←</button></div></div>
@@ -341,6 +341,48 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
               f.querySelectorAll('[data-goal]').forEach(function (l) { var on = ok.indexOf(l.dataset.goal) > -1; l.hidden = !on; if (!on) l.querySelector('input').checked = false; });
               if (!f.querySelector('[name=goal]:checked')) { var first = f.querySelector('[data-goal]:not([hidden]) input'); if (first) first.checked = true; } }
             f.addEventListener('change', function (e) { if (e.target.name === 'target') sync(); }); sync(); })();</script>
+        <style>
+          #ab-new[data-wizard].wz-on{max-width:880px;margin-inline:auto}
+          .wz-top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+          .wz-dots{display:flex;gap:6px;flex:1}
+          .wz-dots i{flex:1;height:4px;border-radius:99px;background:rgb(var(--ink-200));transition:background .25s}
+          .wz-dots i.on{background:rgb(var(--brand-500))}
+          .wz-cnt{font-size:12px;color:rgb(var(--ink-500));font-weight:600;white-space:nowrap}
+          .wz-on [data-wz-step]{display:none;animation:wzIn .25s ease}
+          .wz-on [data-wz-step].cur{display:block}
+          .wz-on [data-wz-step]>b{font-size:20px!important;margin-bottom:6px!important}
+          .wz-on [data-wz-step]>b .ab-n{display:none}
+          .wz-hint{font-size:13px;color:rgb(var(--ink-500));margin:0 0 16px}
+          .wz-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid rgb(var(--ink-200))}
+          .wz-sum{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+          .wz-sum span{font-size:12px;border:1px solid rgb(var(--ink-200));border-radius:99px;padding:3px 10px;color:rgb(var(--ink-700));cursor:pointer}
+          .wz-sum span b{color:rgb(var(--ink-900))}
+          @keyframes wzIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+        </style>
+        <script>
+        (function () { var f = document.getElementById('ab-new'); if (!f) return; var st = [].slice.call(f.querySelectorAll('[data-wz-step]')); if (st.length < 2) return;
+          var ar = document.documentElement.lang === 'ar', T = ar ? { of: 'الخطوة %1 من %2', next: 'التالي', back: 'رجوع', hints: ['اختر الحساب الذي ستُنفق منه على الإعلانات.', 'ما أهم نتيجة تريدها من الحملة؟ سنضبط كل شيء على أساسها.', 'سمِّ الحملة، ودع الذكاء الاصطناعي يبنيها لك إن أردت.'] }
+                                                                : { of: 'Step %1 of %2', next: 'Next', back: 'Back', hints: ['Choose the ad account that will pay for the ads.', 'What result matters most? Everything is tuned around it.', 'Name the campaign, and let AI build it for you if you like.'] };
+          f.classList.add('wz-on'); var cur = 0;
+          var top = document.createElement('div'); top.className = 'wz-top'; top.innerHTML = '<div class="wz-dots">' + st.map(function () { return '<i></i>'; }).join('') + '</div><span class="wz-cnt"></span>'; f.insertBefore(top, st[0]);
+          var sum = document.createElement('div'); sum.className = 'wz-sum'; f.insertBefore(sum, st[0]);
+          st.forEach(function (s, i) { var h = document.createElement('p'); h.className = 'wz-hint'; h.textContent = T.hints[i] || ''; s.querySelector('b').after(h); });
+          var nav = document.createElement('div'); nav.className = 'wz-nav'; nav.innerHTML = '<button type="button" class="btn-ghost" data-wz-back>→ ' + T.back + '</button><button type="button" class="btn-primary !px-6" data-wz-next>' + T.next + ' ←</button>'; f.appendChild(nav);
+          var back = nav.querySelector('[data-wz-back]'), next = nav.querySelector('[data-wz-next]');
+          function label(i) { var c = st[i].querySelector('input[type=radio]:checked'); if (!c) return ''; var l = c.closest('label'); var b = l && (l.querySelector('b') || l.querySelector('.font-semibold')); return b ? b.textContent.trim() : ''; }
+          function show(i) { cur = Math.max(0, Math.min(st.length - 1, i)); st.forEach(function (s, k) { s.classList.toggle('cur', k === cur); });
+            [].forEach.call(top.querySelectorAll('i'), function (d, k) { d.classList.toggle('on', k <= cur); }); top.querySelector('.wz-cnt').textContent = T.of.replace('%1', cur + 1).replace('%2', st.length);
+            back.style.visibility = cur ? '' : 'hidden'; next.style.display = cur === st.length - 1 ? 'none' : '';
+            sum.innerHTML = ''; for (var k = 0; k < cur; k++) { var t = label(k); if (t) { var sp = document.createElement('span'); sp.dataset.go = k; sp.innerHTML = '✓ <b></b>'; sp.querySelector('b').textContent = t; sum.appendChild(sp); } }
+            var fi = st[cur].querySelector('input[name=name]'); if (fi) setTimeout(function () { fi.focus(); }, 60); }
+          back.addEventListener('click', function () { show(cur - 1); }); next.addEventListener('click', function () { show(cur + 1); });
+          sum.addEventListener('click', function (e) { var s = e.target.closest('[data-go]'); if (s) show(+s.dataset.go); });
+          // اختيار كارت = انتقال تلقائي للخطوة اللي بعدها
+          f.addEventListener('change', function (e) { if (e.target.type !== 'radio') return; var i = st.indexOf(e.target.closest('[data-wz-step]')); if (i === cur && i < st.length - 1) setTimeout(function () { show(i + 1); }, 220); });
+          f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && cur < st.length - 1 && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); show(cur + 1); } });
+          show(st[0].querySelectorAll('input[type=radio]').length === 1 ? 1 : 0);
+        })();
+        </script>
         <?php endif; ?>
       </section>
       <section>
