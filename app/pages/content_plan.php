@@ -44,7 +44,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'step') { session_write_close(); ignore_user_abort(true); /* النت فصل وسط الخطوة: الدفعة تكمل وتتحفظ */ $J(['ok' => true] + cpl_step($pid)); }
         if ($a === 'status') { session_write_close(); $J(['ok' => true] + cpl_status($p)); }
         if ($a === 'cost') { session_write_close(); $J(['ok' => true, 'cost' => cpl_cost($pid)]); }
-        if ($a === 'resume') { cpl_log($pid, t('استئناف يدوي من حيث توقف.')); db()->prepare('UPDATE cp_plans SET status = "generating", fails = 0, error = NULL WHERE id = ? AND status IN ("paused","generating")')->execute([$pid]); $J(['ok' => true]); }
+        if ($a === 'pause') { save_setting('cpl_hold_' . $pid, '1'); cpl_log($pid, t('إيقاف مؤقت. اضغط «استئناف» لتكمل من نفس النقطة.'), 'warn'); $J(['ok' => true] + cpl_status(cpl_plan($pid))); }
+        if ($a === 'skip') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false], 404); $on = !empty($_POST['on']);
+            if ($on && $it['linkedin'] === null) db()->prepare('UPDATE cp_items SET status = "skipped" WHERE id = ?')->execute([$it['id']]);
+            elseif (!$on && $it['status'] === 'skipped') db()->prepare('UPDATE cp_items SET status = "pending" WHERE id = ?')->execute([$it['id']]);
+            db()->prepare('UPDATE cp_jobs SET status = ? WHERE item_id = ? AND status = ?')->execute($on ? ['skipped', $it['id'], 'queued'] : ['queued', $it['id'], 'skipped']);
+            cpl_log($pid, $on ? t('تخطّي المنشور %s.', $it['seq']) : t('إرجاع المنشور %s للطابور.', $it['seq']));
+            $J(['ok' => true] + cpl_status(cpl_plan($pid))); }
+        if ($a === 'resume') { save_setting('cpl_hold_' . $pid, ''); cpl_log($pid, t('استئناف يدوي من حيث توقف.')); db()->prepare('UPDATE cp_plans SET status = "generating", fails = 0, error = NULL WHERE id = ? AND status IN ("paused","generating")')->execute([$pid]); $J(['ok' => true]); }
         // المسار الذكي: ولّد نصوص الأفكار المعتمدة (المتبقية) فقط
         if ($a === 'genposts') { $n = (int)db()->query('SELECT COUNT(*) FROM cp_items WHERE plan_id = ' . $pid . ' AND linkedin IS NULL')->fetchColumn(); if (!$n) $J(['ok' => false, 'error' => t('لا توجد أفكار معتمدة. أضف أفكارًا أولًا.')], 422); db()->prepare('UPDATE cp_plans SET status = "generating", stage = "posts", cnt = ?, fails = 0, error = NULL WHERE id = ? AND status = "topics"')->execute([$n, $pid]); cpl_log($pid, t('بدء كتابة النصوص لـ %s فكرة معتمدة…', $n)); $J(['ok' => true] + cpl_status(cpl_plan($pid))); }
         // رفض فكرة (حذف منشور لم تُكتب نصوصه بعد) - يوفّر كريدت النص والصورة
@@ -101,7 +108,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
     $T = [
         'stVisual' => t('تحليل الصور المرجعية…'), 'stOutline' => t('تخطيط المواضيع…'), 'stPosts' => t('كتابة المنشورات: %s من %s'), 'stHuman' => t('مراجعة الأسلوب: %s من %s'), 'human' => t('مكتوب بالـ Humanizer'), 'stReview' => t('جاهزة للمراجعة'), 'stPaused' => t('توقف التوليد بعد أكثر من محاولة فاشلة.'),
         'stTopics' => t('راجع الأفكار (%s) واحذف ما لا تريده، ثم ولّد النصوص'), 'genPosts' => t('ولّد النصوص للأفكار المعتمدة (%s)'), 'topicsHint' => t('هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).'), 'rejectTopic' => t('رفض الفكرة'),
-        'resume' => t('أكمل من حيث توقف'), 'stop' => t('إيقاف التوليد'), 'stopAsk' => t('إيقاف التوليد الآن؟ المنشورات الجاهزة تبقى محفوظة، وتقدر تكمل لاحقًا.'), 'offline' => t('انقطع الاتصال. سنكمل تلقائيًا عند عودته، وكل ما تم محفوظ.'), 'bg' => t('يمكنك إغلاق الصفحة؛ التوليد يكمل في الخلفية وتجد كل شيء محفوظًا هنا.'),
+        'resume' => t('أكمل من حيث توقف'), 'pause' => t('إيقاف مؤقت'), 'resumeH' => t('استئناف'), 'held' => t('متوقف مؤقتًا'), 'queueT' => t('الخطوات التالية'), 'skip' => t('تخطَّ'), 'unskip' => t('أرجعه'), 'skipped' => t('متخطّى'), 'next' => t('التالي'), 'stop' => t('إيقاف التوليد'), 'stopAsk' => t('إيقاف التوليد الآن؟ المنشورات الجاهزة تبقى محفوظة، وتقدر تكمل لاحقًا.'), 'offline' => t('انقطع الاتصال. سنكمل تلقائيًا عند عودته، وكل ما تم محفوظ.'), 'bg' => t('يمكنك إغلاق الصفحة؛ التوليد يكمل في الخلفية وتجد كل شيء محفوظًا هنا.'),
         'approve' => t('اعتمده'), 'reject' => t('رفض'), 'undo' => t('إرجاع لمسودة'), 'approveSel' => t('اعتمد المحدد (%s)'), 'rejectSel' => t('ارفض المحدد'), 'all' => t('تحديد الكل'), 'regen' => t('أعد كتابته'),
         'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'edit' => t('تعديل'), 'save' => t('حفظ'), 'cancel' => t('إلغاء'), 'saved' => t('تم الحفظ'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'),
         'li' => t('النص الطويل'), 'x' => t('النص القصير'), 'img' => t('برومبت الصورة'), 'vid' => t('برومبت الفيديو'), 'car' => t('كاروسيل (5 شرائح)'), 'head' => t('عنوان الصورة'), 'words' => t('%s كلمة'), 'chars' => t('%s حرف'),
@@ -549,6 +556,6 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
     <?php if (!$plan): ?><script src="assets/extract.js?v=<?= e(APP_VERSION) ?>"></script><?php endif; ?>
     <?php if (!$plan): ?><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Alexandria:wght@400;700&family=Tajawal:wght@400;700&family=Almarai:wght@400;700&family=Changa:wght@400;700&family=El+Messiri:wght@400;700&family=Reem+Kufi:wght@400;700&family=Amiri:wght@400;700&family=Lateef&family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"><?php endif; ?>
     <?php if ($plan): ?><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Alexandria:wght@400;700;800&family=Tajawal:wght@400;700&display=swap" rel="stylesheet"><script src="assets/vendor/fabric-5.3.0.min.js"></script><?php endif; ?>
-    <script src="assets/content-plan.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/content-plan.js?v=<?= e(APP_VERSION) ?>.<?= (int)@filemtime(__DIR__ . "/../../assets/content-plan.js") ?>"></script>
     <?php
 });
