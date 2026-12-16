@@ -20,11 +20,11 @@ $img = preg_match('~^https://~i', (string)($pg['img'] ?? '')) ? $pg['img'] : '';
 <title><?= e($pg['title'] ?? '') ?></title><meta name="description" content="<?= e(mb_substr((string)($pg['sub'] ?? ''), 0, 160)) ?>">
 <meta property="og:title" content="<?= e($pg['title'] ?? '') ?>"><?php if ($img): ?><meta property="og:image" content="<?= e($img) ?>"><?php endif; ?>
 <style>
-:root{--c:<?= e($color) ?>}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#f8fafc;color:#0f172a;line-height:1.6}
-.w{max-width:720px;margin:0 auto;padding:24px 16px 48px}.hero{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(15,23,42,.06)}
-.hero img{width:100%;max-height:380px;object-fit:cover;display:block}.in{padding:24px}h1{margin:0 0 6px;font-size:28px;line-height:1.25}.sub{color:#475569;font-size:17px;margin:0 0 14px}
-.body{white-space:pre-line;color:#334155}.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.btn{display:inline-flex;align-items:center;gap:8px;border-radius:12px;padding:12px 18px;font-weight:700;text-decoration:none;color:#fff;background:var(--c)}
-.btn.wa{background:#16a34a}.form{margin-top:20px;background:#fff;border-radius:20px;box-shadow:0 4px 24px rgba(15,23,42,.06);padding:8px}iframe{width:100%;border:0;min-height:430px}
+:root{--c:<?= e($color) ?>}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F6F8F6;color:#081510;line-height:1.6}
+.w{max-width:720px;margin:0 auto;padding:24px 16px 48px}.hero{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(8,21,16,.06)}
+.hero img{width:100%;max-height:380px;object-fit:cover;display:block}.in{padding:24px}h1{margin:0 0 6px;font-size:28px;line-height:1.25}.sub{color:#424E48;font-size:17px;margin:0 0 14px}
+.body{white-space:pre-line;color:#2C3A33}.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.btn{display:inline-flex;align-items:center;gap:8px;border-radius:12px;padding:12px 18px;font-weight:700;text-decoration:none;color:#fff;background:var(--c)}
+.btn.wa{background:#147A4D}.form{margin-top:20px;background:#fff;border-radius:20px;box-shadow:0 4px 24px rgba(8,21,16,.06);padding:8px}iframe{width:100%;border:0;min-height:430px}
 </style></head><body><div class="w">
 <div class="hero"><?php if ($img): ?><img src="<?= e($img) ?>" alt=""><?php endif; ?><div class="in">
 <h1><?= e($pg['title'] ?? '') ?></h1><?php if (!empty($pg['sub'])): ?><p class="sub"><?= e($pg['sub']) ?></p><?php endif; ?>

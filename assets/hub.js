@@ -8,7 +8,7 @@
   var secs = {}; H.tiles.forEach(function (t) { if (t.g === 'cap') { var s = document.getElementById(t.id); if (s) { secs[t.id] = { el: s, home: s.parentNode, next: s.nextSibling }; s.classList.add('hidden'); } } });
   if (grid) grid.classList.add('hidden');
   var ov = document.getElementById('cap-ov'); if (ov) ov.classList.add('hidden');
-  var tiles = [{ g: '_', id: 'ov', i: 'chart', c: '#0f172a', n: H.T.ov, d: H.T.ovD }].concat(H.tiles), G = Object.assign({ _: '' }, H.G);
+  var tiles = [{ g: '_', id: 'ov', i: 'chart', c: '#081510', n: H.T.ov, d: H.T.ovD }].concat(H.tiles), G = Object.assign({ _: '' }, H.G);
   // الهيكل: قايمة + محتوى
   dr.className = 'hub2-main'; dr.removeAttribute('aria-hidden'); dr.innerHTML = '<header class="hub2-h"><span class="hub-ic"></span><div class="min-w-0"><b></b><small></small></div></header><div class="hub-body"></div>';
   hub.className = 'hub2'; hub.innerHTML = '<nav class="hub2-nav">' + Object.keys(G).map(function (g) { var ts = tiles.filter(function (t) { return t.g === g; }); if (!ts.length) return '';

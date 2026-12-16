@@ -156,15 +156,15 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       <button type="button" id="cp-del" class="btn-ghost !py-1.5 text-red-600"><?= e(t('حذف')) ?></button>
     </div>
 <style>
-#cp-prog{border-radius:20px!important;padding:20px 22px!important;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px -12px rgba(15,23,42,.10)}
+#cp-prog{border-radius:20px!important;padding:20px 22px!important;box-shadow:0 1px 2px rgba(8,21,16,.04),0 8px 24px -12px rgba(8,21,16,.10)}
 #cpx-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
-#cpx-stats .s{background:var(--surface,#fff);border:1px solid rgb(var(--ink-200));border-radius:18px;padding:14px 16px;position:relative;overflow:hidden}
+#cpx-stats .s{background:var(--surface,rgb(var(--surface)));border:1px solid rgb(var(--ink-200));border-radius:18px;padding:14px 16px;position:relative;overflow:hidden}
 #cpx-stats .s:before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac)}
 #cpx-stats b{display:block;font-size:26px;font-weight:800;line-height:1.1;color:var(--ac)}#cpx-stats span{font-size:12.5px;color:rgb(var(--ink-500));font-weight:600}
-#cp-bar{border-radius:16px!important;box-shadow:0 6px 20px -10px rgba(15,23,42,.18)}
+#cp-bar{border-radius:16px!important;box-shadow:0 6px 20px -10px rgba(8,21,16,.18)}
 .cpx-list{display:flex;flex-direction:column;gap:18px}.cpx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:18px;align-items:start}
-.cpx-card{background:var(--surface,#fff);border:1px solid rgb(var(--ink-200));border-radius:22px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 30px -16px rgba(15,23,42,.14);transition:box-shadow .2s,border-color .2s}
-.cpx-card:hover{border-color:rgb(var(--brand-300,147 197 253));box-shadow:0 1px 2px rgba(15,23,42,.05),0 18px 40px -18px rgba(7,138,76,.28)}
+.cpx-card{background:var(--surface,rgb(var(--surface)));border:1px solid rgb(var(--ink-200));border-radius:22px;overflow:hidden;box-shadow:0 1px 2px rgba(8,21,16,.04),0 10px 30px -16px rgba(8,21,16,.14);transition:box-shadow .2s,border-color .2s}
+.cpx-card:hover{border-color:rgb(var(--brand-300,147 197 253));box-shadow:0 1px 2px rgba(8,21,16,.05),0 18px 40px -18px rgba(7,138,76,.28)}
 .cpx-head{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid rgb(var(--ink-100))}
 .cpx-check{margin-top:9px;width:16px;height:16px}
 .cpx-num{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(135deg,rgb(var(--brand-500,59 130 246)),rgb(var(--brand-700,29 78 216)))}
@@ -183,7 +183,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
 .cpx-qc{border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;color:#92400e}.cpx-qc summary{cursor:pointer;font-weight:700}.cpx-qc p{margin:6px 0 0;line-height:1.7}
 .cpx-tabs{display:flex;gap:4px;padding:4px;background:rgb(var(--ink-100));border-radius:12px;margin-bottom:12px;overflow-x:auto}
 .cpx-tab{flex:1;white-space:nowrap;font-size:13px;font-weight:700;padding:8px 12px;border-radius:9px;color:rgb(var(--ink-500));transition:background .15s,color .15s}
-.cpx-tab:hover{color:rgb(var(--ink-800))}.cpx-tab.on{background:var(--surface,#fff);color:rgb(var(--brand-700,29 78 216));box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.cpx-tab:hover{color:rgb(var(--ink-800))}.cpx-tab.on{background:var(--surface,rgb(var(--surface)));color:rgb(var(--brand-700,29 78 216));box-shadow:0 1px 3px rgba(8,21,16,.12)}
 .cpx-pane{display:none}.cpx-pane.on{display:block}
 .cpx-pane section{border:none!important;padding:0!important}.cpx-pane .cp-txt{font-size:14.5px!important;line-height:1.85;color:rgb(var(--ink-800));max-height:340px;overflow:auto}
 .cpx-car{margin-top:12px;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:10px 12px}.cpx-car summary{cursor:pointer;font-size:13px;font-weight:700;color:rgb(var(--ink-600));display:flex;gap:8px}
@@ -191,8 +191,8 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
 .cpx-link{font-size:12px;font-weight:700;color:rgb(var(--brand-700,29 78 216))}
 .cpx-main>.mt-3.rounded-xl{border-radius:14px!important}
 .cpx-foot{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px;background:rgb(var(--ink-50));border-top:1px solid rgb(var(--ink-100))}
-.cpx-btn{font-size:13.5px;font-weight:700;padding:9px 16px;border-radius:12px;background:var(--surface,#fff);border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-700));transition:all .15s}
-.cpx-btn:hover{border-color:rgb(var(--ink-300));color:rgb(var(--ink-900))}.cpx-ok{background:#16a34a;border-color:#16a34a;color:#fff}.cpx-ok:hover{background:#15803d;color:#fff}
+.cpx-btn{font-size:13.5px;font-weight:700;padding:9px 16px;border-radius:12px;background:var(--surface,rgb(var(--surface)));border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-700));transition:all .15s}
+.cpx-btn:hover{border-color:rgb(var(--ink-300));color:rgb(var(--ink-900))}.cpx-ok{background:#147A4D;border-color:#147A4D;color:#fff}.cpx-ok:hover{background:#15803d;color:#fff}
 .cpx-skel{display:grid;gap:8px;padding:18px 20px}.cpx-skel span{height:14px;border-radius:8px;background:rgb(var(--ink-100));animation:pulse 1.4s infinite}.cpx-skel span:nth-child(2){width:80%}.cpx-skel span:nth-child(3){width:55%}
 @media (max-width:760px){.cpx-body{grid-template-columns:1fr}.cpx-prev{max-width:240px}#cpx-stats{grid-template-columns:repeat(2,1fr)}.cpx-grid{grid-template-columns:1fr}}
 </style>
@@ -285,7 +285,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         <button type="button" data-gen="image" class="btn-ghost !py-2"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('توليد صورة')) ?></button>
         <button type="button" data-gen="video" class="btn-ghost !py-2"><?= ui_icon('play', 'w-4 h-4') ?><?= e(t('توليد فيديو')) ?></button>
         <button type="button" data-gen="carousel" class="btn-ghost !py-2"><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('توليد كاروسيل')) ?></button>
-        <button type="button" data-bulk="approved" class="!py-2 px-4 rounded-xl font-semibold text-[#fff] inline-flex items-center gap-1.5" style="background:#16a34a">✓ <?= e(t('إرسال للمخزون')) ?></button>
+        <button type="button" data-bulk="approved" class="!py-2 px-4 rounded-xl font-semibold text-[#fff] inline-flex items-center gap-1.5" style="background:#147A4D">✓ <?= e(t('إرسال للمخزون')) ?></button>
         <button type="button" data-bulk="rejected" class="btn-ghost !py-2 text-red-600"><?= e(t('رفض')) ?></button>
         <button type="button" id="cp-fx" class="px-2 text-ink-400" title="<?= e(t('إلغاء التحديد')) ?>">✕</button>
       </div>
@@ -297,31 +297,31 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       #cp-wiz.cpw{border:0;background:transparent;box-shadow:none;overflow:visible}
       .cpw-steps{display:flex;gap:8px;border:0!important;background:transparent!important;padding:0 0 4px;overflow-x:auto}
       .cpw-steps li{list-style:none}
-      .cpw-steps button{border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:8px 14px;color:#64748b;font-weight:700;transition:.2s}
-      .cpw-steps button span:first-child{width:22px;height:22px;background:#eef2f7!important;border:0!important;color:#64748b}
+      .cpw-steps button{border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));border-radius:999px;padding:8px 14px;color:rgb(var(--ink-500));font-weight:700;transition:.2s}
+      .cpw-steps button span:first-child{width:22px;height:22px;background:rgb(var(--ink-100))!important;border:0!important;color:rgb(var(--ink-500))}
       .cpw-steps button.on{background:linear-gradient(90deg,#078A4C,#0CD273);color:#fff!important;border-color:transparent;box-shadow:0 10px 20px -8px rgba(7,138,76,.55)}
       .cpw-steps button.on span:first-child{background:rgba(255,255,255,.25)!important;color:#fff}
-      .cpw-steps button.done{color:#16a34a!important;border-color:#bbf7d0;background:#f0fdf4}
-      .cpw-steps button.done span:first-child{background:#dcfce7!important;color:#16a34a}
+      .cpw-steps button.done{color:#147A4D!important;border-color:#bbf7d0;background:#f0fdf4}
+      .cpw-steps button.done span:first-child{background:#dcfce7!important;color:#147A4D}
       .cpw-grid{display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start;margin-top:14px}
-      .cpw-main{background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 1px 2px rgba(15,23,42,.03);min-width:0}
+      .cpw-main{background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:20px;box-shadow:0 1px 2px rgba(8,21,16,.03);min-width:0}
       .cpw-grid>*{min-width:0}
       .cpw-side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
-      .cpw-pv{background:#0b1220;border-radius:18px;padding:14px}
-      .cpw-pv-h{font-size:12px;color:#94a3b8;margin-bottom:10px;display:flex;align-items:center;gap:6px}
-      .cpw-pv-h i{width:7px;height:7px;border-radius:999px;background:#84cc16;box-shadow:0 0 0 4px rgba(132,204,22,.25);display:inline-block}
-      .cpw-est{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:12px 14px;font-size:12px;text-align:center;color:#475569}
-      .cpw-prog{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:12px 14px}
-      .cpw-prog-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#64748b;margin-bottom:8px}
+      .cpw-pv{background:rgb(var(--ink-900));border-radius:18px;padding:14px}
+      .cpw-pv-h{font-size:12px;color:rgb(var(--ink-400));margin-bottom:10px;display:flex;align-items:center;gap:6px}
+      .cpw-pv-h i{width:7px;height:7px;border-radius:999px;background:#0CD273;box-shadow:0 0 0 4px rgba(132,204,22,.25);display:inline-block}
+      .cpw-est{background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:16px;padding:12px 14px;font-size:12px;text-align:center;color:rgb(var(--ink-600))}
+      .cpw-prog{background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:16px;padding:12px 14px}
+      .cpw-prog-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:rgb(var(--ink-500));margin-bottom:8px}
       .cpw-prog-top b{color:#078A4C;font-size:13px}
-      .cpw-prog-bar{height:7px;background:#eef2f7;border-radius:999px;overflow:hidden}
+      .cpw-prog-bar{height:7px;background:rgb(var(--ink-100));border-radius:999px;overflow:hidden}
       .cpw-prog-bar i{display:block;height:100%;width:20%;background:linear-gradient(90deg,#078A4C,#0CD273);border-radius:999px;transition:width .45s cubic-bezier(.22,1,.36,1)}
       #cp-wiz .input,#cp-wiz select,#cp-wiz textarea{border-radius:12px}
       #cp-wiz .input:focus,#cp-wiz select:focus,#cp-wiz textarea:focus{outline:none;border-color:#078A4C;box-shadow:0 0 0 3px rgba(7,138,76,.14)}
       #cp-wiz .label{font-weight:700}
       .cpw-main{padding-bottom:24px}
       .cpw-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:4px}
-      .cpw-head-ic{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#EAFBF2,#e0f2fe);color:#078A4C;display:grid;place-items:center;font-size:22px;flex:none;box-shadow:inset 0 0 0 1px rgba(7,138,76,.08)}
+      .cpw-head-ic{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#EAFBF2,#E1FDEF);color:#078A4C;display:grid;place-items:center;font-size:22px;flex:none;box-shadow:inset 0 0 0 1px rgba(7,138,76,.08)}
       .cpw-nav{display:flex;gap:10px}
       .cpw-nav>.btn-primary,.cpw-nav>.btn-ghost{flex:1;justify-content:center;border-radius:14px;padding:12px 10px}
       @media(max-width:860px){.cpw-grid{grid-template-columns:1fr}.cpw-side{position:static}}
@@ -478,7 +478,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         <?php else: ?>
         <p class="text-xs text-ink-500 mb-3"><?= e(t('السيستم يركّب لوجو شركتك الحقيقي على كل صورة وشريحة (الذكاء الاصطناعي لا يرسمه).')) ?></p>
         <div class="flex items-center gap-3 flex-wrap">
-          <div id="cp-lthumb" class="relative w-16 h-20 rounded-lg border border-ink-200 bg-cover bg-center overflow-hidden shrink-0" style="background-color:#0b1f3a;background-image:linear-gradient(135deg,#0b1f3a,#155e75)"><img id="cp-lthumb-logo" src="<?= e(url('media', ['file' => $lgRow['id']])) ?>" alt="" class="absolute object-contain"></div>
+          <div id="cp-lthumb" class="relative w-16 h-20 rounded-lg border border-ink-200 bg-cover bg-center overflow-hidden shrink-0" style="background-color:#0B3A23;background-image:linear-gradient(135deg,#0B3A23,#157545)"><img id="cp-lthumb-logo" src="<?= e(url('media', ['file' => $lgRow['id']])) ?>" alt="" class="absolute object-contain"></div>
           <button type="button" id="cp-logo-open" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('اضبط اللوجو ومكانه')) ?></button>
           <label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="logo_on" checked><?= e(t('ركّب اللوجو على الصور')) ?></label>
         </div>
@@ -490,7 +490,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
             <div class="flex items-center justify-between gap-3 px-5 py-3 border-b border-ink-100 sticky top-0 bg-white z-10"><b class="text-ink-900"><?= e(t('ضبط اللوجو')) ?></b><button type="button" id="cp-logo-done" class="btn-primary !py-1.5"><?= e(t('تم')) ?></button></div>
             <div class="p-5 flex flex-wrap items-start gap-5">
               <div class="space-y-2">
-                <div id="cp-lprev" class="relative w-64 aspect-[4/5] rounded-xl overflow-hidden border border-ink-200 bg-cover bg-center select-none touch-none" style="background-color:#0b1f3a;background-image:linear-gradient(135deg,#0b1f3a,#155e75)">
+                <div id="cp-lprev" class="relative w-64 aspect-[4/5] rounded-xl overflow-hidden border border-ink-200 bg-cover bg-center select-none touch-none" style="background-color:#0B3A23;background-image:linear-gradient(135deg,#0B3A23,#157545)">
                   <div class="absolute inset-[7%] border border-dashed border-[#ffffff55] rounded pointer-events-none"></div>
                   <div id="cp-lplate" class="absolute rounded-lg pointer-events-none"></div>
                   <img id="cp-lprev-logo" src="<?= e(url('media', ['file' => $lgRow['id']])) ?>" alt="" draggable="false" class="absolute object-contain cursor-grab active:cursor-grabbing" title="<?= e(t('اسحب اللوجو لأي مكان، حتى خارج الإطار')) ?>">
@@ -529,7 +529,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
               <?php endforeach; ?>
             </select>
           </div>
-          <div class="rounded-xl border border-ink-200 grid place-items-center px-4 py-4 overflow-hidden" style="background:linear-gradient(135deg,#0b1430,#1d4ed8)">
+          <div class="rounded-xl border border-ink-200 grid place-items-center px-4 py-4 overflow-hidden" style="background:linear-gradient(135deg,#0B301E,#078A4C)">
             <div id="cp-font-prev" class="text-center leading-tight text-white">
               <div class="text-3xl font-extrabold"><?= e(t('عنوان تجريبي')) ?></div>
               <div class="text-base mt-1.5 opacity-90" dir="ltr">Sample Heading</div>

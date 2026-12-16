@@ -168,8 +168,8 @@ function ai_team_svg(string $wsName, array $states): string
 
     // ألوان كل وكيل (من تصميم الروبوتات الجديد - تُستخدم في شارة كل قسم)
     $colors = [
-        'content' => '#B89AFF', 'publishing' => '#6CE8FF', 'ads' => '#AB86FF', 'analytics' => '#63E4F3',
-        'tenders' => '#BDA0FF', 'crm' => '#73ECD5', 'automation' => '#63D8FF', 'communications' => '#C9A3FF',
+        'content' => '#A2F7CC', 'publishing' => '#77F4B6', 'ads' => '#8FF6C2', 'analytics' => '#64F2AB',
+        'tenders' => '#A7F8D0', 'crm' => '#73ECD5', 'automation' => '#6FF3B1', 'communications' => '#AAF8D1',
     ];
 
     // مشهد الوكلاء المتحرّك (الرسمة + طبقة الإشارات SMIL + محرّكها) - نفس تصميم الديمو «multi»،
@@ -211,14 +211,14 @@ function ai_team_svg(string $wsName, array $states): string
 
     $css = <<<CSS
 <style>
-#ai-workforce{--awp:#fff;--awb:#D5E2F0;--awl:#F8FBFF;--awm:#647795;--awink:#152844;direction:ltr;position:relative}
-html.dark #ai-workforce{--awp:#111D34;--awb:#283957;--awl:#12253D;--awm:#91A2C0;--awink:#EEF4FF}
+#ai-workforce{--awp:#fff;--awb:#D5F0E2;--awl:#F9FEFC;--awm:#64957D;--awink:#15442D;direction:ltr;position:relative}
+html.dark #ai-workforce{--awp:#113423;--awb:#285740;--awl:#123D28;--awm:#91C0A8;--awink:#EFFEF6}
 #ai-workforce .aw-frame{border:1px solid var(--awb);border-radius:23px;background:linear-gradient(180deg,var(--awl),transparent 90%);padding:12px 15px 7px;position:relative;overflow:hidden}
-#ai-workforce .aw-visual{position:relative;overflow:hidden;width:100%;padding:9px 0 0;border-radius:18px;background:radial-gradient(ellipse 72% 62% at 50% 44%,rgba(36,70,125,.10),transparent 72%)}
-html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at 50% 44%,rgba(36,70,125,.34),transparent 74%)}
+#ai-workforce .aw-visual{position:relative;overflow:hidden;width:100%;padding:9px 0 0;border-radius:18px;background:radial-gradient(ellipse 72% 62% at 50% 44%,rgba(36,125,81,.10),transparent 72%)}
+html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at 50% 44%,rgba(36,125,81,.34),transparent 74%)}
 #ai-workforce .aw-visual svg{width:100%;height:auto;display:block;pointer-events:none}
 #ai-workforce .aw-tags{position:absolute;inset:0;pointer-events:none;z-index:4}
-#ai-workforce .aw-tag{position:absolute;top:2%;transform:translateX(-50%);pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:5px;font-family:inherit;font-size:11.5px;font-weight:800;color:var(--awm);background:var(--awp);border:1px solid var(--awb);border-radius:999px;padding:4px 10px;white-space:nowrap;box-shadow:0 3px 12px rgba(15,23,42,.14);transition:border-color .25s,box-shadow .25s,color .25s,transform .15s}
+#ai-workforce .aw-tag{position:absolute;top:2%;transform:translateX(-50%);pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:5px;font-family:inherit;font-size:11.5px;font-weight:800;color:var(--awm);background:var(--awp);border:1px solid var(--awb);border-radius:999px;padding:4px 10px;white-space:nowrap;box-shadow:0 3px 12px rgba(8,21,16,.14);transition:border-color .25s,box-shadow .25s,color .25s,transform .15s}
 #ai-workforce .aw-tag:hover{transform:translateX(-50%) translateY(-1px)}
 #ai-workforce .aw-tag .aw-tdot{width:8px;height:8px;border-radius:50%;background:#F59E0B;opacity:1;flex:none;box-shadow:0 0 0 3px rgba(245,158,11,.22);transition:background .25s,box-shadow .25s}
 #ai-workforce .aw-tag b{color:var(--awink);font-weight:800}
@@ -228,7 +228,7 @@ html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at
 #ai-workforce .aw-tag.on .aw-tst{color:var(--accent)}
 @keyframes awBlink{0%,100%{opacity:1}50%{opacity:.35}}
 #ai-workforce .aw-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--awm);font-size:11px;padding:6px 11px 12px;flex-wrap:wrap}
-#ai-workforce .aw-cap .mark{color:#52C5D0;font-weight:750}
+#ai-workforce .aw-cap .mark{color:#52D091;font-weight:750}
 @media(max-width:780px){#ai-workforce .aw-frame{padding:10px 6px}#ai-workforce .aw-visual{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}#ai-workforce .aw-visual::-webkit-scrollbar{display:none}#ai-workforce .aw-visual svg{min-width:900px}#ai-workforce .aw-tags{right:auto;width:900px}#ai-workforce .aw-tag{font-size:10px;padding:3px 8px;gap:4px}#ai-workforce .aw-tag .aw-tst{display:none}}
 </style>
 CSS;

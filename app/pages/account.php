@@ -108,8 +108,8 @@ render(t('حسابي'), 'account', function () use ($me, $recent, $wsCount) {
       var n = document.getElementById('ac-new'), n2 = document.getElementById('ac-new2'), bars = document.querySelectorAll('#ac-meter span'), tip = document.getElementById('ac-tip'), mt = document.getElementById('ac-match'), go = document.getElementById('ac-go');
       function score(p) { var s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++; if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++; if (/^(.)\1+$/.test(p) || /^(1234|password|qwerty)/i.test(p)) s = 0; return Math.min(4, s); }
       function paint() {
-        var p = n.value, s = p ? Math.max(1, score(p)) : 0, col = ['#e5e7eb', '#dc2626', '#d97706', '#65a30d', '#16a34a'][s];
-        bars.forEach(function (b, i) { b.className = 'h-1.5 rounded-full'; b.style.background = i < s ? col : '#eef0f3'; });
+        var p = n.value, s = p ? Math.max(1, score(p)) : 0, col = ['#DDE5E0', '#dc2626', '#d97706', '#147A4D', '#147A4D'][s];
+        bars.forEach(function (b, i) { b.className = 'h-1.5 rounded-full'; b.style.background = i < s ? col : '#EEF3F0'; });
         tip.textContent = p ? [T.weak, T.weak, T.ok, T.good, T.great][s] : '';
         var m = n2.value && n2.value === p; mt.textContent = n2.value ? (m ? T.match : T.nomatch) : ''; mt.className = 'text-[11px] ' + (m ? 'text-lime-700' : 'text-red-600');
         go.disabled = !(p.length >= 8 && m);

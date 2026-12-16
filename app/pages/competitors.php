@@ -189,8 +189,8 @@ render(t('المنافسين'), 'competitors', function () use ($payload, $kinds
       'vs' => t('قدامك'), 'today' => t('النهارده'), 'yday' => t('امبارح'), 'open' => t('افتح الموقع'), 'cheaperIn' => t('أرخص منك في %s'), 'pricierIn' => t('أغلى منك في %s'), 'err' => t('حصلت مشكلة. جرّب تاني.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <style>
 .wh-hero{display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:1rem;margin:.6rem 0 1rem}
-.wh-main{border-radius:1.1rem;padding:1.2rem 1.3rem;color:#fff;background:linear-gradient(135deg,#1e3a8a,#078A4C);position:relative;overflow:hidden}
-.wh-main.good{background:linear-gradient(135deg,#065f46,#0d9488)}.wh-main.mid{background:linear-gradient(135deg,#92400e,#d97706)}.wh-main.bad{background:linear-gradient(135deg,#9f1239,#e11d48)}
+.wh-main{border-radius:1.1rem;padding:1.2rem 1.3rem;color:#fff;background:linear-gradient(135deg,#1E8A54,#078A4C);position:relative;overflow:hidden}
+.wh-main.good{background:linear-gradient(135deg,#065f46,#0D9451)}.wh-main.mid{background:linear-gradient(135deg,#92400e,#d97706)}.wh-main.bad{background:linear-gradient(135deg,#9f1239,#e11d48)}
 .wh-main>small{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
 .wh-main>b{display:block;font-size:3rem;font-weight:800;line-height:1.05;margin:.2rem 0}.wh-main>b i{font-size:1rem;font-style:normal;opacity:.7;margin-inline-start:.2rem}
 .wh-main>span{font-size:.85rem;opacity:.95}
@@ -200,7 +200,7 @@ render(t('المنافسين'), 'competitors', function () use ($payload, $kinds
 .wh-ring{position:relative;border:1px solid rgb(var(--ink-100));border-radius:1.1rem;padding:1rem .6rem;text-align:center;background:rgb(var(--ink-50)/.5)}
 .wh-ring svg{width:92px;height:92px;transform:rotate(-90deg);display:block;margin:0 auto}
 .wh-ring circle{fill:none;stroke-width:7}.wh-ring .bg{stroke:rgb(var(--ink-100))}.wh-ring .fg{stroke-linecap:round;transition:stroke-dasharray .8s}
-.wh-ring.good .fg{stroke:#10b981}.wh-ring.mid .fg{stroke:#f59e0b}.wh-ring.bad .fg{stroke:#ef4444}
+.wh-ring.good .fg{stroke:#0CD273}.wh-ring.mid .fg{stroke:#f59e0b}.wh-ring.bad .fg{stroke:#ef4444}
 .wh-ring>b{position:absolute;top:calc(1rem + 46px);left:50%;transform:translate(-50%,-50%);font-size:1.5rem;font-weight:800;color:rgb(var(--ink-900))}
 .wh-ring>span{display:block;margin-top:.5rem;font-weight:700;font-size:.85rem;color:rgb(var(--ink-800))}.wh-ring>small{display:block;font-size:.7rem;color:rgb(var(--ink-400))}
 .wh-iss{border:1px solid rgb(var(--ink-100));border-radius:1.1rem;padding:1rem 1.1rem;margin-bottom:1rem}
@@ -212,7 +212,7 @@ render(t('المنافسين'), 'competitors', function () use ($payload, $kinds
 .wh-i span{flex:1}.wh-i em{font-style:normal;font-size:.72rem;color:rgb(var(--ink-400))}
 [data-site] .cs-sec{border:1px solid rgb(var(--ink-100));border-radius:1.1rem;padding:1rem 1.1rem;margin-bottom:1rem}
 [data-site] .cs-sec>h4{font-size:.95rem}
-.dark .wh-ring{background:rgba(255,255,255,.02);border-color:#1e2a44}.dark .wh-iss,.dark [data-site] .cs-sec{border-color:#1e2a44}
+.dark .wh-ring{background:rgba(255,255,255,.02);border-color:#1E4431}.dark .wh-iss,.dark [data-site] .cs-sec{border-color:#1E4431}
 @media(max-width:760px){.wh-hero{grid-template-columns:1fr}.wh-rings{grid-template-columns:repeat(3,minmax(0,1fr))}.wh-ring svg{width:70px;height:70px}.wh-ring>b{top:calc(1rem + 35px);font-size:1.15rem}}
 </style>
   <script src="assets/comp-ux.js?v=<?= e(APP_VERSION) ?>"></script>

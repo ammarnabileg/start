@@ -66,10 +66,10 @@
     var sd = document.getElementById('ibx-side'); if (!sd) return;
     sd.classList.remove('hidden'); sd.classList.add('flex');
     if (sideDrawer()) {
-      sd.style.cssText = 'position:fixed;top:0;bottom:0;inset-inline-end:0;z-index:60;width:min(92vw,23rem);max-width:23rem;overflow-y:auto;box-shadow:-12px 0 40px -12px rgba(15,23,42,.35)';
+      sd.style.cssText = 'position:fixed;top:0;bottom:0;inset-inline-end:0;z-index:60;width:min(92vw,23rem);max-width:23rem;overflow-y:auto;box-shadow:-12px 0 40px -12px rgba(8,21,16,.35)';
       if (!document.getElementById('ibx-side-bk')) {
         var bk = document.createElement('div'); bk.id = 'ibx-side-bk';
-        bk.style.cssText = 'position:fixed;inset:0;z-index:55;background:rgba(15,23,42,.4)';
+        bk.style.cssText = 'position:fixed;inset:0;z-index:55;background:rgba(8,21,16,.4)';
         document.body.appendChild(bk);
       }
     }

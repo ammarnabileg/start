@@ -223,8 +223,8 @@ function rp_ads(int $wid, array $per): ?array
 function rp_pct_badge(float $cur, float $prev, bool $lowerIsBetter = false): string
 {
     $c = an_change($cur, $prev);
-    if ($c === null) return '<span style="color:#64748b">' . e($cur > 0 ? t('جديد') : '-') . '</span>';
-    if (abs($c) < 0.05) return '<span style="color:#64748b" dir="ltr">0%</span>';
+    if ($c === null) return '<span style="color:#5C6862">' . e($cur > 0 ? t('جديد') : '-') . '</span>';
+    if (abs($c) < 0.05) return '<span style="color:#5C6862" dir="ltr">0%</span>';
     $good = $lowerIsBetter ? $c < 0 : $c > 0;
     return '<span style="color:' . ($good ? '#15803d' : '#dc2626') . ';font-weight:600" dir="ltr">' . ($c > 0 ? '▲ +' : '▼ ') . e(number_format($c, abs($c) >= 100 ? 0 : 1)) . '%</span>';
 }
@@ -243,7 +243,7 @@ function rp_chart(array $dates, array $vals, bool $email): string
                 . '<div style="background:#078A4C;height:' . max(1, $h) . 'px;line-height:1px;font-size:1px;border-radius:2px 2px 0 0">&nbsp;</div></td>';
         }
         $out .= '</tr></table>';
-        $out .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:10px;color:#64748b" dir="ltr"><tr><td width="50%" style="text-align:left">' . e(date('d/m', strtotime($dates[0]))) . '</td><td width="50%" style="text-align:right">' . e(date('d/m', strtotime($dates[$n - 1]))) . '</td></tr></table>';
+        $out .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:10px;color:#5C6862" dir="ltr"><tr><td width="50%" style="text-align:left">' . e(date('d/m', strtotime($dates[0]))) . '</td><td width="50%" style="text-align:right">' . e(date('d/m', strtotime($dates[$n - 1]))) . '</td></tr></table>';
         return $out;
     }
     $W = 680; $H = 170; $pad = 24;
@@ -251,8 +251,8 @@ function rp_chart(array $dates, array $vals, bool $email): string
     $svg = '<svg viewBox="0 0 ' . $W . ' ' . ($H + 18) . '" width="100%" role="img" aria-label="' . e(t('مرات الظهور يوم بيوم')) . '" style="display:block;direction:ltr;unicode-bidi:isolate">';
     foreach ([0, 0.5, 1] as $g) {
         $y = $H - $g * ($H - 10);
-        $svg .= '<line x1="' . $pad . '" x2="' . $W . '" y1="' . $y . '" y2="' . $y . '" stroke="#e2e8f0" stroke-width="1"/>';
-        $svg .= '<text x="0" y="' . ($y + 3) . '" font-size="9" fill="#64748b">' . e(an_num($max * $g)) . '</text>';
+        $svg .= '<line x1="' . $pad . '" x2="' . $W . '" y1="' . $y . '" y2="' . $y . '" stroke="#DDE5E0" stroke-width="1"/>';
+        $svg .= '<text x="0" y="' . ($y + 3) . '" font-size="9" fill="#5C6862">' . e(an_num($max * $g)) . '</text>';
     }
     foreach ($vals as $i => $v) {
         $h = $v / $max * ($H - 10);
@@ -261,7 +261,7 @@ function rp_chart(array $dates, array $vals, bool $email): string
     }
     $step = max(1, (int)ceil($n / 8));
     for ($i = 0; $i < $n; $i += $step) {
-        $svg .= '<text x="' . round($pad + $i * $bw + $bw / 2, 1) . '" y="' . ($H + 13) . '" font-size="9" fill="#64748b" text-anchor="middle">' . e(date('d/m', strtotime($dates[$i]))) . '</text>';
+        $svg .= '<text x="' . round($pad + $i * $bw + $bw / 2, 1) . '" y="' . ($H + 13) . '" font-size="9" fill="#5C6862" text-anchor="middle">' . e(date('d/m', strtotime($dates[$i]))) . '</text>';
     }
     return $svg . '</svg>';
 }
@@ -275,16 +275,16 @@ function rp_render(array $R, bool $email = false): string
     $cur = $R['cur']; $prev = $R['prev']; $per = $R['per'];
     $dmy = function ($d) { return date('d/m/Y', strtotime($d)); };
     $font = $rtl ? "'Segoe UI',Tahoma,Arial,sans-serif" : "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
-    $card = 'border:1px solid #e2e8f0;border-radius:10px;padding:12px;';
-    $h2 = 'font-size:15px;font-weight:700;color:#0f172a;margin:22px 0 8px;';
-    $o = '<div dir="' . ($rtl ? 'rtl' : 'ltr') . '" style="font-family:' . $font . ';color:#0f172a;font-size:13px;line-height:1.5;text-align:' . $al . '">';
+    $card = 'border:1px solid #DDE5E0;border-radius:10px;padding:12px;';
+    $h2 = 'font-size:15px;font-weight:700;color:#081510;margin:22px 0 8px;';
+    $o = '<div dir="' . ($rtl ? 'rtl' : 'ltr') . '" style="font-family:' . $font . ';color:#081510;font-size:13px;line-height:1.5;text-align:' . $al . '">';
 
     // الرأس: اسم الشركة والفترة بس (من غير شعارات)
     $title = $per['kind'] === 'last_month' ? t('التقرير الشهري') : ($per['kind'] === 'last_week' ? t('التقرير الأسبوعي') : t('تقرير الأداء'));
-    $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid #0f172a;margin-bottom:14px"><tr>'
+    $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid #081510;margin-bottom:14px"><tr>'
         . '<td style="padding-bottom:10px;text-align:' . $al . '"><div style="font-size:22px;font-weight:800">' . e($R['ws']) . '</div>'
-        . '<div style="font-size:14px;color:#334155">' . e($title) . '</div></td>'
-        . '<td style="padding-bottom:10px;text-align:' . $ar . ';font-size:12px;color:#475569;vertical-align:bottom">'
+        . '<div style="font-size:14px;color:#2C3A33">' . e($title) . '</div></td>'
+        . '<td style="padding-bottom:10px;text-align:' . $ar . ';font-size:12px;color:#424E48;vertical-align:bottom">'
         . '<div><bdi dir="ltr">' . e($dmy($per['from']) . ' - ' . $dmy($per['to'])) . '</bdi></div>'
         . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($dmy($per['pfrom']) . ' - ' . $dmy($per['pto'])) . '</bdi></div>'
         . (!empty($R['accName']) ? '<div>' . e(t('الحساب: %s', $R['accName'])) . '</div>' : '')
@@ -326,9 +326,9 @@ function rp_render(array $R, bool $email = false): string
     foreach ($kpis as $i => $k) {
         if ($i === 3) $o .= '</tr><tr>';
         $o .= '<td width="33%" style="' . $card . 'vertical-align:top;text-align:' . $al . '">'
-            . '<div style="font-size:11px;color:#64748b">' . e($k[0]) . '</div>'
-            . ($k[3] ? '<div style="font-size:13px;color:#94a3b8;margin-top:4px">' . e(t('مش متاح')) . '</div>'
-                : '<div style="font-size:22px;font-weight:800" dir="ltr"><bdi>' . e($k[1]) . '</bdi></div><div style="font-size:11px">' . $k[2] . ' <span style="color:#94a3b8">' . e(t('عن الفترة السابقة')) . '</span></div>')
+            . '<div style="font-size:11px;color:#5C6862">' . e($k[0]) . '</div>'
+            . ($k[3] ? '<div style="font-size:13px;color:#8C9992;margin-top:4px">' . e(t('مش متاح')) . '</div>'
+                : '<div style="font-size:22px;font-weight:800" dir="ltr"><bdi>' . e($k[1]) . '</bdi></div><div style="font-size:11px">' . $k[2] . ' <span style="color:#8C9992">' . e(t('عن الفترة السابقة')) . '</span></div>')
             . '</td>';
     }
     $o .= '</tr></table>';
@@ -337,15 +337,15 @@ function rp_render(array $R, bool $email = false): string
     $dates = an_date_list($per['from'], $per['to']);
     $vals = array_map(function ($d) use ($cur) { return (float)($cur['daily'][$d]['impressions'] ?? 0); }, $dates);
     $o .= '<div style="' . $h2 . '">' . e(t('مرات الظهور يوم بيوم')) . '</div><div style="' . $card . '">';
-    $o .= array_sum($vals) > 0 ? rp_chart($dates, $vals, $email) : '<div style="color:#64748b;padding:16px 0;text-align:center">' . e(t('مفيش بيانات في الفترة دي.')) . '</div>';
+    $o .= array_sum($vals) > 0 ? rp_chart($dates, $vals, $email) : '<div style="color:#5C6862;padding:16px 0;text-align:center">' . e(t('مفيش بيانات في الفترة دي.')) . '</div>';
     $o .= '</div>';
 
     // أفضل المنشورات
     $o .= '<div style="' . $h2 . '">' . e(t('أفضل المنشورات')) . '</div>';
     if (!$cur['top']) {
-        $o .= '<div style="' . $card . 'color:#64748b">' . e(!empty($cur['errors']['top']) ? $cur['errors']['top'] : t('مفيش منشورات اتنشرت في الفترة دي.')) . '</div>';
+        $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['top']) ? $cur['errors']['top'] : t('مفيش منشورات اتنشرت في الفترة دي.')) . '</div>';
     } else {
-        $th = 'font-size:11px;color:#64748b;font-weight:600;padding:6px;border-bottom:1px solid #e2e8f0;text-align:';
+        $th = 'font-size:11px;color:#5C6862;font-weight:600;padding:6px;border-bottom:1px solid #DDE5E0;text-align:';
         $o .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr>'
             . '<th style="' . $th . $al . '">' . e(t('المنشور')) . '</th><th style="' . $th . 'center">' . e(t('مرات الظهور')) . '</th><th style="' . $th . 'center">' . e(t('التفاعل')) . '</th><th style="' . $th . 'center">' . e(t('معدل التفاعل')) . '</th></tr>';
         foreach ($cur['top'] as $p) {
@@ -353,9 +353,9 @@ function rp_render(array $R, bool $email = false): string
             $eng = an_engagement($an);
             $text = trim(preg_replace('/\{hashtag\|\\\\?#\|([^}]*)\}/u', '#$1', (string)($p['content'] ?? '')));
             $text = mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 110);
-            $td = 'padding:7px 6px;border-bottom:1px solid #f1f5f9;vertical-align:top;';
+            $td = 'padding:7px 6px;border-bottom:1px solid #F0F4F1;vertical-align:top;';
             $o .= '<tr><td style="' . $td . 'text-align:' . $al . '"><div>' . e($text !== '' ? $text : t('(منشور بدون نص)')) . '</div>'
-                . '<div style="font-size:10px;color:#64748b">' . e(platform_label((string)($p['platform'] ?? ''))) . ' · <bdi dir="ltr">' . e(rp_fmt($p['publishedAt'] ?? null, $R['tz'])) . '</bdi></div></td>'
+                . '<div style="font-size:10px;color:#5C6862">' . e(platform_label((string)($p['platform'] ?? ''))) . ' · <bdi dir="ltr">' . e(rp_fmt($p['publishedAt'] ?? null, $R['tz'])) . '</bdi></div></td>'
                 . '<td style="' . $td . 'text-align:center" dir="ltr">' . e(an_num($an['impressions'] ?? 0)) . '</td>'
                 . '<td style="' . $td . 'text-align:center" dir="ltr">' . e(an_num($eng)) . '</td>'
                 . '<td style="' . $td . 'text-align:center" dir="ltr">' . e(number_format(an_rate($eng, (float)($an['impressions'] ?? 0)), 2)) . '%</td></tr>';
@@ -366,14 +366,14 @@ function rp_render(array $R, bool $email = false): string
     // المتابعين
     $o .= '<div style="' . $h2 . '">' . e(t('المتابعين')) . '</div>';
     if (!$cur['fol']['accounts']) {
-        $o .= '<div style="' . $card . 'color:#64748b">' . e(!empty($cur['errors']['followers']) ? $cur['errors']['followers'] : t('مفيش بيانات متابعين.')) . '</div>';
+        $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['followers']) ? $cur['errors']['followers'] : t('مفيش بيانات متابعين.')) . '</div>';
     } else {
         $o .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">';
         foreach ($cur['fol']['accounts'] as $a) {
             $g = (float)($a['growth'] ?? 0);
-            $o .= '<tr><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:' . $al . '"><b>' . e(rp_acc_name($a)) . '</b> <span style="color:#64748b;font-size:11px">' . e(platform_label((string)($a['platform'] ?? ''))) . '</span></td>'
-                . '<td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:' . $ar . '">' . e(t('%s متابع', an_num($a['currentFollowers'] ?? 0))) . '</td>'
-                . '<td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:' . $ar . ';color:' . ($g > 0 ? '#15803d' : ($g < 0 ? '#dc2626' : '#64748b')) . '" dir="ltr">' . e(($g > 0 ? '+' : '') . an_num($g)) . '</td></tr>';
+            $o .= '<tr><td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $al . '"><b>' . e(rp_acc_name($a)) . '</b> <span style="color:#5C6862;font-size:11px">' . e(platform_label((string)($a['platform'] ?? ''))) . '</span></td>'
+                . '<td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $ar . '">' . e(t('%s متابع', an_num($a['currentFollowers'] ?? 0))) . '</td>'
+                . '<td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $ar . ';color:' . ($g > 0 ? '#15803d' : ($g < 0 ? '#dc2626' : '#5C6862')) . '" dir="ltr">' . e(($g > 0 ? '+' : '') . an_num($g)) . '</td></tr>';
         }
         $o .= '</table>';
     }
@@ -382,7 +382,7 @@ function rp_render(array $R, bool $email = false): string
     if ($R['acc'] === '') {
         $o .= '<div style="' . $h2 . '">' . e(t('ملخص الرسائل')) . '</div>';
         if (!empty($cur['errors']['inbox'])) {
-            $o .= '<div style="' . $card . 'color:#64748b">' . e($cur['errors']['inbox']) . '</div>';
+            $o .= '<div style="' . $card . 'color:#5C6862">' . e($cur['errors']['inbox']) . '</div>';
         } else {
             $ib = $cur['inbox']; $pb = $prev['inbox'];
             $cells = [
@@ -393,7 +393,7 @@ function rp_render(array $R, bool $email = false): string
             ];
             $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>';
             foreach ($cells as $c) {
-                $o .= '<td width="25%" style="' . $card . 'text-align:' . $al . ';vertical-align:top"><div style="font-size:11px;color:#64748b">' . e($c[0]) . '</div><div style="font-size:18px;font-weight:800">' . e($c[1]) . '</div><div style="font-size:11px">' . $c[2] . '</div></td>';
+                $o .= '<td width="25%" style="' . $card . 'text-align:' . $al . ';vertical-align:top"><div style="font-size:11px;color:#5C6862">' . e($c[0]) . '</div><div style="font-size:18px;font-weight:800">' . e($c[1]) . '</div><div style="font-size:11px">' . $c[2] . '</div></td>';
             }
             $o .= '</tr></table>';
         }
@@ -404,7 +404,7 @@ function rp_render(array $R, bool $email = false): string
         $A = $R['ads'];
         $o .= '<div style="' . $h2 . '">' . e(t('الإعلانات الممولة')) . '</div>';
         if (!empty($A['error'])) {
-            $o .= '<div style="' . $card . 'color:#64748b">' . e($A['error']) . '</div>';
+            $o .= '<div style="' . $card . 'color:#5C6862">' . e($A['error']) . '</div>';
         } else {
             foreach ($A['tot'] as $curr => $tt) {
                 $pp = $A['prev'][$curr] ?? ['spend' => 0, 'impressions' => 0, 'clicks' => 0, 'results' => 0];
@@ -416,22 +416,22 @@ function rp_render(array $R, bool $email = false): string
                     [t('تكلفة النتيجة'), $cpr !== null ? ads_money($cpr, $curr ?: null) : '-', $cpr !== null && $pcpr ? rp_pct_badge($cpr, $pcpr, true) : ''],
                 ];
                 $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>';
-                foreach ($cells as $c) $o .= '<td width="25%" style="' . $card . 'text-align:' . $al . ';vertical-align:top"><div style="font-size:11px;color:#64748b">' . e($c[0]) . '</div><div style="font-size:18px;font-weight:800">' . e($c[1]) . '</div><div style="font-size:11px">' . $c[2] . '</div></td>';
+                foreach ($cells as $c) $o .= '<td width="25%" style="' . $card . 'text-align:' . $al . ';vertical-align:top"><div style="font-size:11px;color:#5C6862">' . e($c[0]) . '</div><div style="font-size:18px;font-weight:800">' . e($c[1]) . '</div><div style="font-size:11px">' . $c[2] . '</div></td>';
                 $o .= '</tr></table>';
             }
             if ($A['top']) {
-                $o .= '<table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-top:6px;font-size:12px"><tr style="color:#64748b;font-size:11px">'
+                $o .= '<table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-top:6px;font-size:12px"><tr style="color:#5C6862;font-size:11px">'
                     . '<td style="text-align:' . $al . '">' . e(t('أعلى الحملات صرفًا')) . '</td><td>' . e(t('الصرف')) . '</td><td>' . e(t('النتايج')) . '</td><td>CTR</td></tr>';
                 foreach ($A['top'] as $c) {
                     $m = $c['metrics'] ?? [];
-                    $o .= '<tr style="border-top:1px solid #e2e8f0"><td style="text-align:' . $al . ';font-weight:600">' . e($c['campaignName'] ?? '') . '</td><td dir="ltr">' . e(ads_money($m['spend'] ?? 0, $c['currency'] ?? null)) . '</td><td>' . e(an_num(ads_results($m))) . '</td><td dir="ltr">' . e(number_format((float)($m['ctr'] ?? 0), 2)) . '%</td></tr>';
+                    $o .= '<tr style="border-top:1px solid #DDE5E0"><td style="text-align:' . $al . ';font-weight:600">' . e($c['campaignName'] ?? '') . '</td><td dir="ltr">' . e(ads_money($m['spend'] ?? 0, $c['currency'] ?? null)) . '</td><td>' . e(an_num(ads_results($m))) . '</td><td dir="ltr">' . e(number_format((float)($m['ctr'] ?? 0), 2)) . '%</td></tr>';
                 }
                 $o .= '</table>';
             }
         }
     }
 
-    $o .= '<div style="margin-top:22px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:10px;color:#94a3b8">'
+    $o .= '<div style="margin-top:22px;padding-top:8px;border-top:1px solid #DDE5E0;font-size:10px;color:#8C9992">'
         . e(t('اتعمل في %s · التواريخ بتوقيت %s', rp_fmt($R['generated'], $R['tz'], 'd/m/Y h:i A'), $R['tz'])) . '</div>';
     return $o . '</div>';
 }
@@ -491,7 +491,7 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang)
         $R = rp_build($wid, $per);
         $subject = t('%s: تقرير الأداء %s', $R['ws'], date('d/m', strtotime($per['from'])) . ' - ' . date('d/m/Y', strtotime($per['to'])));
         $html = '<!doctype html><html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>'
-            . '<body style="margin:0;padding:16px;background:#f1f5f9"><div style="max-width:720px;margin:0 auto;background:#ffffff;border-radius:12px;padding:20px">'
+            . '<body style="margin:0;padding:16px;background:#F0F4F1"><div style="max-width:720px;margin:0 auto;background:#ffffff;border-radius:12px;padding:20px">'
             . rp_render($R, true) . '</div></body></html>';
     } finally {
         if ($oldLang === null) unset($_COOKIE['lang']); else $_COOKIE['lang'] = $oldLang;

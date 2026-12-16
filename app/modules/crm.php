@@ -570,14 +570,14 @@ function crm_mail_tpl(): array
 function crm_mail_wrap(string $body, string $unsubUrl): string
 {
     $c = crm_mail_tpl(); $dir = is_rtl() ? 'rtl' : 'ltr';
-    $un = '<a href="' . e($unsubUrl) . '" style="color:#64748b">' . e(t('مش عاوز إيميلات تاني')) . '</a>';
-    if (empty($c['on'])) return '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7" dir="auto">' . $body . '</div><p style="font-family:Tahoma,Arial,sans-serif;font-size:11px;color:#94a3b8;margin-top:24px">' . $un . '</p>';
+    $un = '<a href="' . e($unsubUrl) . '" style="color:#5C6862">' . e(t('مش عاوز إيميلات تاني')) . '</a>';
+    if (empty($c['on'])) return '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7" dir="auto">' . $body . '</div><p style="font-family:Tahoma,Arial,sans-serif;font-size:11px;color:#8C9992;margin-top:24px">' . $un . '</p>';
     $col = preg_match('/^#[0-9a-f]{6}$/i', (string)$c['color']) ? $c['color'] : '#078A4C';
     $logo = preg_match('~^https?://~i', (string)$c['logo']) ? '<img src="' . e($c['logo']) . '" alt="" style="max-height:44px;max-width:180px;display:block">' : '<b style="font-size:18px;color:#fff">' . e((string)(ws('name') ?? '')) . '</b>';
-    return '<div style="background:#f1f5f9;padding:24px 12px" dir="' . $dir . '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif">'
+    return '<div style="background:#F0F4F1;padding:24px 12px" dir="' . $dir . '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif">'
         . '<tr><td style="background:' . $col . ';padding:18px 24px">' . $logo . '</td></tr>'
-        . '<tr><td style="padding:24px;font-size:15px;line-height:1.8;color:#0f172a" dir="auto">' . $body . (trim((string)$c['sig']) !== '' ? '<div style="margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;color:#475569;font-size:14px">' . nl2br(e((string)$c['sig'])) . '</div>' : '') . '</td></tr>'
-        . '<tr><td style="padding:14px 24px;background:#f8fafc;font-size:11px;color:#94a3b8">' . (trim((string)$c['footer']) !== '' ? nl2br(e((string)$c['footer'])) . '<br>' : '') . $un . '</td></tr></table></div>';
+        . '<tr><td style="padding:24px;font-size:15px;line-height:1.8;color:#081510" dir="auto">' . $body . (trim((string)$c['sig']) !== '' ? '<div style="margin-top:20px;padding-top:14px;border-top:1px solid #DDE5E0;color:#424E48;font-size:14px">' . nl2br(e((string)$c['sig'])) . '</div>' : '') . '</td></tr>'
+        . '<tr><td style="padding:14px 24px;background:#F6F8F6;font-size:11px;color:#8C9992">' . (trim((string)$c['footer']) !== '' ? nl2br(e((string)$c['footer'])) . '<br>' : '') . $un . '</td></tr></table></div>';
 }
 function crm_mails(int $leadId): array
 {

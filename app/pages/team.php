@@ -322,7 +322,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
               var fd = new FormData(); fd.append('_csrf', T.csrf); fd.append('action', 'breach'); fd.append('uid', r.dataset.br);
               fetch(T.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (x) { return x.json(); }).then(function (j) {
                 if (!j.ok) { st.textContent = j.error || T.err; st.style.color = '#b45309'; }
-                else if (!j.breaches.length) { st.textContent = T.clean; st.style.color = '#16a34a'; li.classList.add('hidden'); }
+                else if (!j.breaches.length) { st.textContent = T.clean; st.style.color = '#147A4D'; li.classList.add('hidden'); }
                 else { st.textContent = T.hit.replace('%s', j.breaches.length); st.style.color = '#dc2626'; li.textContent = j.breaches.join(' · '); li.classList.remove('hidden'); }
               }).catch(function () { st.textContent = T.err; }).then(function () { setTimeout(next, 1100); });
             })();

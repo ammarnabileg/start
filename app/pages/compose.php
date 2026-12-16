@@ -884,7 +884,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <?php endif; ?>
           <?php if (connector('higgsfield') && ai_feature_on('image')): ?>
           <div class="mt-4 rounded-2xl border border-dashed border-ink-300 p-4" id="hf-box">
-            <div class="flex items-center gap-2 mb-2"><span class="w-6 h-6 rounded-lg bg-[#0B0B0F] text-[#fff] text-xs font-semibold flex items-center justify-center">H</span><b class="text-sm text-ink-900"><?= e(t('توليد صورة بالذكاء الاصطناعي')) ?></b></div>
+            <div class="flex items-center gap-2 mb-2"><span class="w-6 h-6 rounded-lg bg-[#0B0F0D] text-[#fff] text-xs font-semibold flex items-center justify-center">H</span><b class="text-sm text-ink-900"><?= e(t('توليد صورة بالذكاء الاصطناعي')) ?></b></div>
             <div class="flex flex-wrap items-center gap-2 mb-2 text-xs">
 <?php if (ai_feature_on('video')): ?><select id="hf-kind" class="input !mt-0 !w-auto !py-1.5 text-xs"><option value="image"><?= e(t('صورة')) ?></option><option value="video"><?= e(t('فيديو (أغلى)')) ?></option></select><?php endif; ?>
               <select id="hf-aspect" class="input !mt-0 !w-auto !py-1.5 text-xs"><option value=""><?= e(t('المقاس الافتراضي')) ?></option><option value="1:1"><?= e(t('مربع 1:1')) ?></option><option value="4:5"><?= e(t('بوست 4:5')) ?></option><option value="9:16"><?= e(t('ستوري 9:16')) ?></option><option value="16:9"><?= e(t('عرضي 16:9')) ?></option></select>
@@ -1142,7 +1142,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       </div>
 
       <div id="cp-bar" class="lg:col-span-2 sticky bottom-3 z-30">
-        <div class="rounded-2xl border border-ink-200 bg-white/90 backdrop-blur-md shadow-[0_12px_40px_-12px_rgba(15,23,42,.35)] px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div class="rounded-2xl border border-ink-200 bg-white/90 backdrop-blur-md shadow-[0_12px_40px_-12px_rgba(8,21,16,.35)] px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <ol class="hidden sm:flex items-center gap-1.5 text-xs" id="cp-steps" aria-label="<?= e(t('الخطوات')) ?>">
             <li><button type="button" data-go="acc" class="cp-st inline-flex items-center gap-1 rounded-full border px-2.5 py-1"><span class="cp-ic">1</span><?= e(t('الحسابات')) ?></button></li>
             <li><button type="button" data-go="txt" class="cp-st inline-flex items-center gap-1 rounded-full border px-2.5 py-1"><span class="cp-ic">2</span><?= e(t('المحتوى')) ?></button></li>

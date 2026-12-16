@@ -137,7 +137,7 @@
   function paintDesc() {
     var v = desc.value, n = v.length, bar = meter.firstChild;
     bar.style.width = Math.min(100, n / 7.5) + '%';
-    bar.style.background = n >= 250 ? '#16a34a' : n ? '#d97706' : 'transparent';
+    bar.style.background = n >= 250 ? '#147A4D' : n ? '#d97706' : 'transparent';
     var msgs = ['<span class="text-ink-500">' + esc(f(S.chars, n)) + '</span>'];
     if (n && n < 250) msgs.push('<span class="text-amber-700">' + esc(S.descShort) + '</span>');
     if (/https?:\/\/|www\.|\+?\d[\d\s-]{7,}\d/.test(v)) msgs.push('<span class="text-red-600">' + esc(S.descPhone) + '</span>');
@@ -238,7 +238,7 @@
   function refresh() {
     var L = checks(), tot = 0, got = 0, left = 0;
     L.forEach(function (c) { tot += c[3]; if (c[2]) got += c[3]; else left++; });
-    var pct = Math.round(got / tot * 100), col = pct >= 85 ? '#16a34a' : pct >= 60 ? '#d97706' : '#dc2626', C = 2 * Math.PI * 26;
+    var pct = Math.round(got / tot * 100), col = pct >= 85 ? '#147A4D' : pct >= 60 ? '#d97706' : '#dc2626', C = 2 * Math.PI * 26;
     scoreBox.innerHTML = '<div class="flex items-center gap-4 mb-4">'
       + '<svg class="w-16 h-16 shrink-0 -rotate-90" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" fill="none" stroke="currentColor" class="text-ink-100" stroke-width="6"/><circle cx="30" cy="30" r="26" fill="none" stroke="' + col + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct / 100)) + '" style="transition:stroke-dashoffset .6s"/></svg>'
       + '<div class="min-w-0"><div class="text-2xl font-bold text-ink-900 leading-none">' + pct + '%</div><div class="text-sm font-medium text-ink-800 mt-1">' + esc(S.score) + '</div><div class="text-xs text-ink-500">' + esc(left ? f(S.left, left) : S.allDone) + '</div></div></div>'
@@ -255,7 +255,7 @@
       + '<div class="h-16 bg-gradient-to-br from-ink-100 to-ink-200"></div><div class="p-4">'
       + '<div class="text-lg text-ink-900 leading-tight">' + esc(X.title) + '</div>'
       + '<div class="text-xs text-ink-500 mt-0.5 mb-2">' + esc(X.cat) + '</div>'
-      + (st ? '<div class="text-sm mb-3"><b style="color:' + (st.open ? '#16a34a' : '#dc2626') + '">' + esc(st.open ? S.openNow : S.closedNow) + '</b>' + (st.txt ? ' · <span class="text-ink-600">' + esc(st.txt) + '</span>' : '') + '</div>' : '')
+      + (st ? '<div class="text-sm mb-3"><b style="color:' + (st.open ? '#147A4D' : '#dc2626') + '">' + esc(st.open ? S.openNow : S.closedNow) + '</b>' + (st.txt ? ' · <span class="text-ink-600">' + esc(st.txt) + '</span>' : '') + '</div>' : '')
       + '<div class="flex gap-3 mb-3">' + [['dir', 1], ['call', ph], ['site', site]].filter(function (k) { return k[1]; }).map(function (k) {
         return '<span class="flex flex-col items-center gap-1 text-[11px] text-brand-700"><span class="w-9 h-9 rounded-full border border-ink-200 flex items-center justify-center">' + { dir: '➤', call: '☎', site: '🌐' }[k[0]] + '</span>' + esc(S[k[0]]) + '</span>';
       }).join('') + '</div>'

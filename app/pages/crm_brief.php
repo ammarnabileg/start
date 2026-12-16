@@ -35,7 +35,7 @@ render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $su
   </div>
 
   <?php if ($sum !== ''): ?>
-  <style>.br-sum{background:linear-gradient(120deg,#EAFBF2,#ecfeff);border-color:#CFF6E1}.dark .br-sum{background:linear-gradient(120deg,rgba(7,138,76,.16),rgba(8,145,178,.12));border-color:rgba(7,138,76,.3)}.dark .br-sum .text-ink-800{color:#e2e8f0}.dark .br-sum .text-brand-700{color:#A0ECC3}</style><div class="card p-4 mb-4 br-sum">
+  <style>.br-sum{background:linear-gradient(120deg,#EAFBF2,#EDFEF6);border-color:#CFF6E1}.dark .br-sum{background:linear-gradient(120deg,rgba(7,138,76,.16),rgba(14,172,93,.12));border-color:rgba(7,138,76,.3)}.dark .br-sum .text-ink-800{color:#DDE5E0}.dark .br-sum .text-brand-700{color:#A0ECC3}</style><div class="card p-4 mb-4 br-sum">
     <div class="flex items-start gap-3">
       <div><div class="text-xs font-bold text-brand-700 mb-1"><?= e(t('اليوم باختصار')) ?></div>
         <div class="text-[15px] text-ink-800 leading-relaxed" dir="auto"><?= e($sum) ?></div></div>

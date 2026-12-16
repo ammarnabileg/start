@@ -17,7 +17,7 @@
   function counts() { var c = {}; items.forEach(function (i) { c[i.cat] = (c[i.cat] || 0) + 1; }); return c; }
   function paintCov() {
     var c = counts(), keys = Object.keys(targets), done = keys.filter(function (k) { return (c[k] || 0) >= targets[k]; }).length;
-    var pct = Math.round(done / keys.length * 100), col = pct >= 85 ? '#16a34a' : pct >= 50 ? '#d97706' : '#dc2626';
+    var pct = Math.round(done / keys.length * 100), col = pct >= 85 ? '#147A4D' : pct >= 50 ? '#d97706' : '#dc2626';
     $('#gm-cov').innerHTML = '<div class="flex items-center justify-between mb-1"><span class="font-bold text-ink-900">' + esc(S.cov) + '</span><span class="text-sm font-bold" style="color:' + col + '">' + esc(f(S.covDone, done, keys.length)) + '</span></div>'
       + '<p class="text-[11px] text-ink-500 mb-4">' + esc(S.covHint) + '</p><div class="space-y-3">'
       + keys.map(function (k) {

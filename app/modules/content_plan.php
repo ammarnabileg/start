@@ -739,7 +739,7 @@ function cpl_spread(string $start, int $everyH, int $n, int $fromH = 9, int $toH
 function cpl_export_html(array $p, array $items): string
 {
     $e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
-    $pal = function_exists('kb_logo_palette') ? kb_logo_palette((int)ws('id')) : []; $c1 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[0] ?? '')) ? $pal[0] : '#078A4C'; $c2 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[1] ?? '')) ? $pal[1] : '#1f2937';
+    $pal = function_exists('kb_logo_palette') ? kb_logo_palette((int)ws('id')) : []; $c1 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[0] ?? '')) ? $pal[0] : '#078A4C'; $c2 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[1] ?? '')) ? $pal[1] : '#1B2A24';
     $cats = cpl_categories(); $svc = []; $cat = []; $obj = [];
     foreach ($items as $it) { $t = $it['topic']; if (!empty($t['service'])) $svc[$t['service']] = 1; if (!empty($t['category'])) $cat[$t['category']] = 1; if (!empty($t['objective'])) $obj[$t['objective']] = 1; }
     $opt = function (array $a, string $lab) use ($e) { $o = '<option value="">' . $e($lab) . '</option>'; foreach (array_keys($a) as $v) $o .= '<option>' . $e($v) . '</option>'; return $o; };
@@ -759,15 +759,15 @@ function cpl_export_html(array $p, array $items): string
             . '<button type="button" class="all" data-all="' . $id . '" hidden>Copy all</button></details>';
     }
     $title = $e($p['name']);
-    $css = ':root{--b:' . $c1 . ';--d:' . $c2 . '}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#f5f6f8;color:#111827;line-height:1.7}'
+    $css = ':root{--b:' . $c1 . ';--d:' . $c2 . '}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F5F8F6;color:#081510;line-height:1.7}'
         . 'header{background:linear-gradient(135deg,var(--d),var(--b));color:#fff;padding:28px 20px}header h1{margin:0 0 6px;font-size:22px}header p{margin:0;opacity:.9;font-size:14px}main{max-width:1100px;margin:0 auto;padding:16px}'
-        . '.bar{position:sticky;top:0;z-index:5;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-34px 0 16px;box-shadow:0 6px 20px rgba(0,0,0,.06)}'
-        . '.bar input,.bar select{font:inherit;border:1px solid #d1d5db;border-radius:10px;padding:7px 10px;min-width:0;flex:1 1 140px;background:#fff}button{font:inherit;cursor:pointer;border:1px solid #d1d5db;background:#fff;border-radius:10px;padding:6px 12px}'
-        . 'button.pri{background:var(--b);border-color:var(--b);color:#fff}.prog{flex:1 1 100%;height:6px;background:#e5e7eb;border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--b)}'
-        . '.card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;margin:12px 0;padding:0 16px 14px}.card summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 0}'
-        . '.n{background:var(--b);color:#fff;border-radius:8px;min-width:30px;text-align:center;font-weight:700}.tt{font-weight:700;flex:1 1 280px}.tags{color:#6b7280;font-size:12px}.pub{font-size:13px;color:#374151}'
+        . '.bar{position:sticky;top:0;z-index:5;background:#fff;border:1px solid #DDE5E0;border-radius:14px;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-34px 0 16px;box-shadow:0 6px 20px rgba(0,0,0,.06)}'
+        . '.bar input,.bar select{font:inherit;border:1px solid #CCD7D0;border-radius:10px;padding:7px 10px;min-width:0;flex:1 1 140px;background:#fff}button{font:inherit;cursor:pointer;border:1px solid #CCD7D0;background:#fff;border-radius:10px;padding:6px 12px}'
+        . 'button.pri{background:var(--b);border-color:var(--b);color:#fff}.prog{flex:1 1 100%;height:6px;background:#DDE5E0;border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--b)}'
+        . '.card{background:#fff;border:1px solid #DDE5E0;border-radius:16px;margin:12px 0;padding:0 16px 14px}.card summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 0}'
+        . '.n{background:var(--b);color:#fff;border-radius:8px;min-width:30px;text-align:center;font-weight:700}.tt{font-weight:700;flex:1 1 280px}.tags{color:#5C6862;font-size:12px}.pub{font-size:13px;color:#2C3A33}'
         . '.card.done{opacity:.6}section{border-top:1px solid #f0f1f3;padding-top:8px;margin-top:8px}.sh{display:flex;justify-content:space-between;align-items:center}h3{margin:0;font-size:12px;color:var(--b);text-transform:uppercase;letter-spacing:.04em}'
-        . 'pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0 0;font-size:14px}pre[dir=ltr]{text-align:left}.all{margin-top:10px}.dna{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:12px 16px;margin:12px 0}'
+        . 'pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0 0;font-size:14px}pre[dir=ltr]{text-align:left}.all{margin-top:10px}.dna{background:#fff;border:1px solid #DDE5E0;border-radius:16px;padding:12px 16px;margin:12px 0}'
         . '@media(max-width:600px){header h1{font-size:18px}.card{padding:0 12px 12px}}@media print{.bar,.cp,.all,.pub{display:none!important}.card{break-inside:avoid}}';
     $js = <<<'JS'
 (function(){var K='cs_'+document.body.dataset.k,st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}

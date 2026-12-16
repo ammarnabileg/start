@@ -21,11 +21,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([(int)$u['id']]); $pdo->exec('DELETE FROM password_resets WHERE expires_at < (NOW() - INTERVAL 1 DAY)');
             $pdo->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 60 MINUTE))')->execute([(int)$u['id'], hash('sha256', $tok)]);
             $link = site_base() . '/' . url('reset', ['t' => $tok]); // العنوان الموثوق مش Host الطلب
-            $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#0f172a" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '">'
+            $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '">'
                 . '<p>' . e(t('مرحبًا %s،', (string)$u['name'])) . '</p>'
                 . '<p>' . e(t('وصلنا طلب لإعادة تعيين كلمة السر لحسابك. اضغط الزر لاختيار كلمة سر جديدة. الرابط صالح لمدة ساعة ولمرة واحدة.')) . '</p>'
                 . '<p><a href="' . e($link) . '" style="display:inline-block;background:#078A4C;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('إعادة تعيين كلمة السر')) . '</a></p>'
-                . '<p style="color:#64748b;font-size:13px">' . e(t('إن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.')) . '</p></div>';
+                . '<p style="color:#5C6862;font-size:13px">' . e(t('إن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.')) . '</p></div>';
             $to = (string)$u['email']; $subj = t('إعادة تعيين كلمة السر');
             // الإرسال بعد ما الرد يوصل للمتصفح: زمن الرد واحد سواء الإيميل مسجّل أو لأ
             register_shutdown_function(function () use ($to, $subj, $html) { if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); try { send_mail($to, $subj, $html, smtp_platform_config()); } catch (Throwable $e) { error_log('reset mail: ' . $e->getMessage()); } });
