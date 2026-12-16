@@ -179,65 +179,163 @@ function agent_today(int $wid): array
     return $cache[$wid] = ['agents' => $agents, 'lines' => $lines];
 }
 
+/** معلومات عرض كل وكيل: لون، صفحة، وصف قصير لما يكون مفيش شغل */
+function agent_meta(): array
+{
+    return [
+        'content'        => ['#7C3AED', 'content_plan', 'بيكتب المحتوى ويخطط الأسبوع'],
+        'publishing'     => ['#0891B2', 'posts', 'بيجدول وينشر على حساباتك'],
+        'ads'            => ['#9333EA', 'ads', 'بيتابع حملاتك الإعلانية'],
+        'analytics'      => ['#0E7490', 'analytics', 'بيقرا الأرقام ويطلّع التنبيهات'],
+        'tenders'        => ['#6D28D9', 'tenders', 'بيدوّر على المناقصات المناسبة'],
+        'crm'            => ['#0F766E', 'prospects', 'بيجمع العملاء المحتملين'],
+        'automation'     => ['#0284C7', 'automations', 'بيشغّل المهام التلقائية'],
+        'communications' => ['#C026D3', 'inbox', 'بيرد على الرسايل والتعليقات'],
+    ];
+}
+
 /** كارت «فريقك النهارده» للرئيسية */
 function agent_today_card(int $wid): string
 {
     $today = agent_today($wid);
     $names = function_exists('ai_team_overlay_names') ? ai_team_overlay_names() : [];
+    $meta = agent_meta();
     $cfg = agent_cfg($wid);
-    $log = array_values(array_filter(agent_log($wid), function ($r) { return (int)($r['t'] ?? 0) > time() - 7 * 86400; }));
+    $by = [];
+    foreach ($today['lines'] as $l) $by[$l['agent']][] = $l;
+    // السجل: آخر 7 أيام، ومن غير تكرار نفس الرسالة ورا بعض
+    $log = []; $prev = null;
+    foreach (agent_log($wid) as $r) {
+        if ((int)($r['t'] ?? 0) < time() - 7 * 86400) continue;
+        $sig = ($r['text'] ?? '') . '|' . implode(',', (array)($r['args'] ?? []));
+        if ($sig === $prev) continue;
+        $prev = $sig; $log[] = $r;
+        if (count($log) >= 5) break;
+    }
     $days = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')];
     $total = array_sum(array_column($today['lines'], 'n'));
+    $busy = count(array_filter($today['agents']));
+    $canEdit = function_exists('can') && can('posts.create');
     ob_start(); ?>
-<section class="card p-5 mt-4" id="agent-today">
-  <div class="flex items-center justify-between gap-3 flex-wrap">
+<style>
+#agent-today{--at-b:rgb(var(--ink-200));--at-mut:rgb(var(--ink-500));--at-ink:rgb(var(--ink-900));--at-soft:rgb(var(--ink-50));padding:22px;margin-top:16px}
+#agent-today .at-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+#agent-today .at-title{font-size:19px;font-weight:800;color:var(--at-ink)}
+#agent-today .at-sub{font-size:13px;color:var(--at-mut);margin-top:3px}
+#agent-today .at-total{display:flex;align-items:center;gap:12px}
+#agent-today .at-kpi{display:flex;flex-direction:column;align-items:center;min-width:86px;padding:8px 14px;border:1px solid var(--at-b);border-radius:14px;background:var(--at-soft)}
+#agent-today .at-kpi b{font-size:24px;line-height:1.1;font-weight:800;color:var(--at-ink)}
+#agent-today .at-kpi span{font-size:11px;color:var(--at-mut)}
+#agent-today .at-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#agent-today .at-tile{position:relative;display:flex;flex-direction:column;gap:6px;padding:14px 14px 12px;border:1px solid var(--at-b);border-radius:16px;background:rgb(var(--surface));overflow:hidden;transition:border-color .2s,box-shadow .2s,transform .15s}
+#agent-today .at-tile::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac);opacity:.18}
+#agent-today .at-tile.on::before{opacity:1}
+#agent-today .at-tile:hover{border-color:color-mix(in srgb,var(--ac) 45%,transparent);box-shadow:0 8px 22px -14px var(--ac);transform:translateY(-1px)}
+#agent-today .at-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#agent-today .at-name{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--at-ink)}
+#agent-today .at-dot{width:9px;height:9px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 20%,transparent)}
+#agent-today .at-tile:not(.on) .at-dot{background:rgb(var(--ink-300));box-shadow:none}
+#agent-today .at-n{font-size:26px;font-weight:800;line-height:1;color:var(--ac)}
+#agent-today .at-tile:not(.on) .at-n{color:rgb(var(--ink-300))}
+#agent-today .at-lines{display:flex;flex-direction:column;gap:2px;font-size:12px;color:rgb(var(--ink-700))}
+#agent-today .at-desc{font-size:12px;color:var(--at-mut)}
+#agent-today .at-bottom{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-top:14px}
+#agent-today .at-box{border:1px solid var(--at-b);border-radius:16px;padding:16px;background:var(--at-soft)}
+#agent-today .at-box h3{font-size:14px;font-weight:700;color:var(--at-ink);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+#agent-today .at-log{display:flex;flex-direction:column;gap:0}
+#agent-today .at-log li{position:relative;display:flex;gap:10px;padding:0 0 12px;font-size:13px}
+#agent-today .at-log li:last-child{padding-bottom:0}
+#agent-today .at-log li::before{content:"";position:absolute;inset-inline-start:5px;top:14px;bottom:-2px;width:2px;background:var(--at-b)}
+#agent-today .at-log li:last-child::before{display:none}
+#agent-today .at-log .at-ldot{flex:none;width:12px;height:12px;margin-top:3px;border-radius:50%;background:var(--ac);border:2px solid rgb(var(--surface));box-shadow:0 0 0 1px var(--ac)}
+#agent-today .at-log time{display:block;font-size:11px;color:var(--at-mut)}
+#agent-today .at-log a{color:rgb(var(--brand-700));font-weight:500}
+#agent-today .at-log a:hover{text-decoration:underline}
+#agent-today .at-empty{font-size:13px;color:var(--at-mut)}
+#agent-today .at-agent{display:flex;flex-direction:column;gap:12px}
+#agent-today .at-status{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgb(var(--ink-100));color:var(--at-mut)}
+#agent-today .at-status.on{background:color-mix(in srgb,#7C3AED 14%,transparent);color:#7C3AED}
+#agent-today .at-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:rgb(var(--ink-700))}
+#agent-today .at-row select,#agent-today .at-row input[type=number]{border:1px solid var(--at-b);border-radius:10px;padding:5px 10px;font-size:13px}
+#agent-today .at-row input[type=number]{width:70px}
+#agent-today .at-sw{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;color:var(--at-ink)}
+#agent-today .at-sw input{position:absolute;opacity:0;pointer-events:none}
+#agent-today .at-sw i{width:40px;height:22px;border-radius:999px;background:rgb(var(--ink-300));position:relative;transition:background .2s;flex:none}
+#agent-today .at-sw i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:inset-inline-start .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+#agent-today .at-sw input:checked+i{background:#7C3AED}
+#agent-today .at-sw input:checked+i::after{inset-inline-start:21px}
+#agent-today .at-sw input:focus-visible+i{outline:2px solid #7C3AED;outline-offset:2px}
+#agent-today .at-note{font-size:12px;color:var(--at-mut);line-height:1.6}
+#agent-today .at-btns{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:1100px){#agent-today .at-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#agent-today .at-bottom{grid-template-columns:1fr}}
+@media(max-width:520px){#agent-today{padding:16px}#agent-today .at-grid{gap:8px}#agent-today .at-tile{padding:12px}#agent-today .at-n{font-size:22px}}
+</style>
+<section class="card" id="agent-today">
+  <div class="at-head">
     <div>
-      <h2 class="text-lg font-bold"><?= e(t('فريقك النهارده')) ?></h2>
-      <p class="text-sm text-slate-500"><?= e($total ? t('الوكلاء خلصوا %s مهمة النهارده.', $total) : t('لسه مفيش شغل النهارده. أول ما الوكلاء يشتغلوا هتلاقي الأرقام هنا.')) ?></p>
+      <h2 class="at-title"><?= e(t('فريقك النهارده')) ?></h2>
+      <p class="at-sub"><?= e($total ? t('ملخص اللي عمله كل وكيل من بداية اليوم.') : t('لسه مفيش شغل النهارده. أول ما الوكلاء يشتغلوا هتلاقي الأرقام هنا.')) ?></p>
+    </div>
+    <div class="at-total">
+      <div class="at-kpi"><b><?= (int)$total ?></b><span><?= e(t('مهمة النهارده')) ?></span></div>
+      <div class="at-kpi"><b><?= (int)$busy ?>/<?= count($meta) ?></b><span><?= e(t('وكيل اشتغل')) ?></span></div>
     </div>
   </div>
-  <?php if ($today['lines']): ?>
-  <ul class="mt-4 grid gap-2 sm:grid-cols-2">
-    <?php foreach ($today['lines'] as $l): ?>
-    <li class="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2">
-      <span class="text-xs font-bold rounded-full px-2 py-0.5 bg-slate-100 dark:bg-slate-800 shrink-0"><?= e($names[$l['agent']] ?? $l['agent']) ?></span>
-      <span class="text-sm"><?= e(t($l['text'], $l['n'])) ?></span>
-    </li>
+
+  <div class="at-grid">
+    <?php foreach ($meta as $k => [$color, $page, $desc]): $n = (int)($today['agents'][$k] ?? 0); ?>
+    <a class="at-tile<?= $n ? ' on' : '' ?>" style="--ac:<?= e($color) ?>" href="<?= e(url($page)) ?>">
+      <div class="at-top">
+        <span class="at-name"><span class="at-dot"></span><?= e($names[$k] ?? $k) ?></span>
+        <span class="at-n"><?= $n ?></span>
+      </div>
+      <?php if (!empty($by[$k])): ?>
+        <div class="at-lines"><?php foreach ($by[$k] as $l): ?><span><?= e(t($l['text'], $l['n'])) ?></span><?php endforeach; ?></div>
+      <?php else: ?>
+        <div class="at-desc"><?= e(t($desc)) ?></div>
+      <?php endif; ?>
+    </a>
     <?php endforeach; ?>
-  </ul>
-  <?php endif; ?>
-  <?php if ($log): ?>
-  <div class="mt-4">
-    <h3 class="text-sm font-bold text-slate-600 dark:text-slate-300"><?= e(t('آخر حاجات عملها الوكلاء لوحدهم')) ?></h3>
-    <ul class="mt-2 space-y-1.5">
-      <?php foreach (array_slice($log, 0, 5) as $r): ?>
-      <li class="text-sm flex items-start gap-2">
-        <span class="text-slate-400 shrink-0" dir="ltr"><?= e(date('d/m H:i', (int)$r['t'])) ?></span>
-        <?php $txt = t((string)$r['text'], ...array_map('strval', (array)($r['args'] ?? []))); ?>
-        <?php if (!empty($r['link'])): ?><a class="text-brand-600 hover:underline" href="<?= e((string)$r['link']) ?>"><?= e($txt) ?></a><?php else: ?><span><?= e($txt) ?></span><?php endif; ?>
-      </li>
-      <?php endforeach; ?>
-    </ul>
   </div>
-  <?php endif; ?>
-  <?php if (can('posts.create')): ?>
-  <form method="post" class="mt-5 rounded-xl bg-slate-50 dark:bg-slate-800/50 p-4 flex items-center gap-3 flex-wrap text-sm">
-    <?= csrf_field() ?><input type="hidden" name="action" value="agent_content">
-    <label class="flex items-center gap-2 font-semibold">
-      <input type="checkbox" name="content_on" value="1" <?= $cfg['content_on'] ? 'checked' : '' ?>>
-      <?= e(t('وكيل المحتوى: اكتب خطة محتوى كل أسبوع لوحدك')) ?>
-    </label>
-    <label class="flex items-center gap-1"><?= e(t('يوم')) ?>
-      <select name="content_day" class="rounded-lg border-slate-300 dark:bg-slate-900 py-1">
-        <?php foreach ($days as $i => $dn): ?><option value="<?= $i ?>" <?= $cfg['content_day'] === $i ? 'selected' : '' ?>><?= e($dn) ?></option><?php endforeach; ?>
-      </select></label>
-    <label class="flex items-center gap-1"><?= e(t('عدد المنشورات')) ?>
-      <input type="number" name="content_count" min="3" max="14" value="<?= (int)$cfg['content_count'] ?>" class="w-16 rounded-lg border-slate-300 dark:bg-slate-900 py-1"></label>
-    <button class="btn-primary px-3 py-1.5 rounded-lg"><?= e(t('حفظ')) ?></button>
-    <button name="run_now" value="1" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600"><?= e(t('اكتب خطة دلوقتي')) ?></button>
-    <span class="text-xs text-slate-500 basis-full"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></span>
-  </form>
-  <?php endif; ?>
+
+  <div class="at-bottom">
+    <div class="at-box">
+      <h3><?= e(t('آخر حاجات عملها الوكلاء لوحدهم')) ?></h3>
+      <?php if ($log): ?>
+      <ul class="at-log">
+        <?php foreach ($log as $r): $ac = $meta[$r['agent'] ?? '']['0'] ?? '#64748B'; $txt = t((string)$r['text'], ...array_map('strval', (array)($r['args'] ?? []))); ?>
+        <li style="--ac:<?= e($ac) ?>"><span class="at-ldot"></span>
+          <div><?php if (!empty($r['link'])): ?><a href="<?= e((string)$r['link']) ?>"><?= e($txt) ?></a><?php else: ?><span><?= e($txt) ?></span><?php endif; ?>
+          <time dir="ltr"><?= e(date('d/m · H:i', (int)$r['t'])) ?></time></div>
+        </li>
+        <?php endforeach; ?>
+      </ul>
+      <?php else: ?>
+      <p class="at-empty"><?= e(t('لسه الوكلاء معملوش حاجة لوحدهم. شغّل وكيل المحتوى وهيبدأ يكتب لك كل أسبوع.')) ?></p>
+      <?php endif; ?>
+    </div>
+
+    <div class="at-box at-agent">
+      <h3><?= e(t('وكيل المحتوى')) ?> <span class="at-status<?= $cfg['content_on'] ? ' on' : '' ?>"><?= e($cfg['content_on'] ? t('شغّال · كل %s', $days[$cfg['content_day']]) : t('متوقف')) ?></span></h3>
+      <?php if ($canEdit): ?>
+      <form method="post" class="at-agent">
+        <?= csrf_field() ?><input type="hidden" name="action" value="agent_content">
+        <label class="at-sw"><input type="checkbox" name="content_on" value="1" <?= $cfg['content_on'] ? 'checked' : '' ?>><i></i><?= e(t('يكتب خطة محتوى كل أسبوع لوحده')) ?></label>
+        <div class="at-row">
+          <label><?= e(t('يوم')) ?> <select name="content_day"><?php foreach ($days as $i => $dn): ?><option value="<?= $i ?>" <?= $cfg['content_day'] === $i ? 'selected' : '' ?>><?= e($dn) ?></option><?php endforeach; ?></select></label>
+          <label><?= e(t('عدد المنشورات')) ?> <input type="number" name="content_count" min="3" max="14" value="<?= (int)$cfg['content_count'] ?>"></label>
+        </div>
+        <div class="at-btns">
+          <button class="btn-primary"><?= e(t('حفظ')) ?></button>
+          <button name="run_now" value="1" class="btn-ghost"><?= e(t('اكتب خطة دلوقتي')) ?></button>
+        </div>
+        <p class="at-note"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></p>
+      </form>
+      <?php else: ?>
+      <p class="at-note"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></p>
+      <?php endif; ?>
+    </div>
+  </div>
 </section>
 <?php
     return (string)ob_get_clean();
