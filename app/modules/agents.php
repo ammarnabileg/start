@@ -44,9 +44,24 @@ function agent_log_add(int $wid, string $agent, string $text, array $args = [], 
 function agent_content_goal(int $wid): string
 {
     $name = (string)(ws('name') ?? '');
-    return "Weekly social media content for {$name}, written from the company knowledge base. "
-        . 'Mix of: value and tips for the audience, the company services and products, proof (results, reviews, behind the scenes), and engagement posts (questions, polls). '
-        . 'Every post must be specific to this company and its customers, with a clear call to action. Do not invent prices, numbers or offers that are not in the knowledge base.';
+    $head = "Weekly social media content for {$name}. STRICT RULE: every topic and every post must come from the company facts below (its real services, products, sector, audience and proof). "
+        . 'Never write generic topics that do not mention this company\'s actual services or sector (for example generic customer-service or marketing tips). '
+        . 'Mix: the company services and products, value for its real audience in its own sector, proof (projects, results, certifications), and engagement. '
+        . "Do not invent prices, numbers or offers.\n\nCOMPANY FACTS:\n";
+    $kb = function_exists('kb_compile') ? trim(kb_compile($wid, '', true)) : '';
+    if ($kb === '' && function_exists('ai_kb_brief_text')) $kb = trim(ai_kb_brief_text($wid));
+    return $head . mb_substr($kb, 0, 3000 - mb_strlen($head) - 5);
+}
+
+/** خدمات الشركة وجمهورها من قاعدة المعرفة، عشان الخطة تتبني عليهم */
+function agent_content_kb(int $wid): array
+{
+    $k = function_exists('kb_get') ? kb_get($wid) : [];
+    $svc = [];
+    foreach ((array)($k['services']['rows'] ?? []) as $r) { $n = trim((string)($r['name'] ?? '')); if ($n !== '') $svc[] = $n; if (count($svc) >= 20) break; }
+    $aud = trim(implode("\n", array_filter(array_map(function ($v) { return is_string($v) ? trim($v) : ''; }, (array)($k['audience'] ?? [])))));
+    $about = trim(implode("\n", array_filter(array_map(function ($v) { return is_string($v) ? trim($v) : ''; }, (array)($k['company'] ?? [])))));
+    return ['services' => $svc, 'audience' => $aud, 'about' => $about];
 }
 
 /**
@@ -79,6 +94,7 @@ function agent_content_tick(int $wid, bool $force = false): int
     try {
         $pid = cpl_create([
             'goal' => agent_content_goal($wid), 'count' => $c['content_count'],
+            'services' => ($kbx = agent_content_kb($wid))['services'], 'audience' => $kbx['audience'], 'about' => $kbx['about'],
             'name' => t('خطة الأسبوع %s', $now->format('d/m')),
             'lang_li' => $c['content_lang'], 'lang_x' => $c['content_lang'], 'lang_img' => $c['content_lang'], 'lang_vo' => $c['content_lang'],
             'video' => false,
