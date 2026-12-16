@@ -264,7 +264,7 @@ function vid_or_model(array $c): string
 {
     $set = trim((string)setting('vid_or_model_' . (int)ws('id'), '')); $ids = array_column(vid_or_models($c), 'id');
     if ($set !== '' && in_array($set, $ids, true)) return $set;
-    foreach (['google/veo-3.1', 'bytedance/seedance-2.0', 'minimax/hailuo-3', 'alibaba/wan-2.7'] as $pref) if (in_array($pref, $ids, true)) return $pref;
+    foreach (['bytedance/seedance-2.5', 'kwaivgi/kling-v3.0-pro', 'minimax/hailuo-3-max', 'alibaba/wan-3.0-prime', 'runway/gen-4.5', 'google/veo-3.1', 'bytedance/seedance-2.0'] as $pref) if (in_array($pref, $ids, true)) return $pref;
     return $ids[0] ?? '';
 }
 
