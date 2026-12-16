@@ -285,7 +285,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       </script>
     <?php endif; ?>
 
-    <?php if (!$z): no_api_box(); endif; /* الباقي (المتابعات والمهام) يفضل ظاهر */ ?>
+    <?php if (!$z): echo '<div class="mb-6">'; no_api_box(); echo '</div>'; endif; /* الباقي (المتابعات والمهام) يفضل ظاهر */ ?>
 
     <?php if ($steps && (!$steps[0][1] || !$steps[1][1])): // بعد ربط النشر وأول حساب «رحلة شركتك» بتكمل نفس الدور ?>
       <!-- قائمة البداية -->
@@ -415,7 +415,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     </div>
 
     <?php if (module_enabled('crm') && can('crm.view') && function_exists('crm_my_day')): $md = crm_my_day((int)(current_user()['id'] ?? 0), can('crm.manage')); if ($md['due'] || $md['new'] || $md['meet']): ?>
-    <div class="card p-5 mb-4" data-w="myday">
+    <div class="card p-5 mb-6" data-w="myday">
       <div class="flex flex-wrap items-center gap-3 mb-3"><b class="text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg> <?= e(t('شغلك النهارده في العملاء')) ?></b>
         <span class="ld-stat <?= $md['over'] ? '!border-red-200 !bg-red-50 text-red-700' : '' ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2"/></svg> <?= e(t('مستحقين')) ?> <b><?= (int)$md['due'] ?></b><?php if ($md['over']): ?> <span class="text-[11px]">(<?= e(t('%s متأخرين', (int)$md['over'])) ?>)</span><?php endif; ?></span>
         <span class="ld-stat"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.5 3.5L17 8l-3.5 1.5L12 13l-1.5-3.5L7 8l3.5-1.5zM5 15l.8 2.2L8 18l-2.2.8L5 21l-.8-2.2L2 18l2.2-.8zM19 13l.7 1.8 1.8.7-1.8.7L19 18l-.7-1.8-1.8-.7 1.8-.7z"/></svg> <?= e(t('جداد النهارده')) ?> <b><?= (int)$md['new'] ?></b></span>
@@ -431,6 +431,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       </div>
     </div>
     <?php endif; endif; ?>
+    <style>#dash-grid>[data-w=activity]:only-child,#dash-grid>[data-w=activity]:nth-child(3n+1):last-child{grid-column:1/-1}</style>
     <div class="grid lg:grid-cols-3 gap-4" id="dash-grid">
       <!-- مستني رد -->
       <?php if ($d['convs'] !== null): ?>
