@@ -108,7 +108,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
     $T = [
         'stVisual' => t('تحليل الصور المرجعية…'), 'stOutline' => t('تخطيط المواضيع…'), 'stPosts' => t('كتابة المنشورات: %s من %s'), 'stHuman' => t('مراجعة الأسلوب: %s من %s'), 'human' => t('مكتوب بالـ Humanizer'), 'stReview' => t('جاهزة للمراجعة'), 'stPaused' => t('توقف التوليد بعد أكثر من محاولة فاشلة.'),
         'stTopics' => t('راجع الأفكار (%s) واحذف ما لا تريده، ثم ولّد النصوص'), 'genPosts' => t('ولّد النصوص للأفكار المعتمدة (%s)'), 'topicsHint' => t('هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).'), 'rejectTopic' => t('رفض الفكرة'),
-        'resume' => t('أكمل من حيث توقف'), 'pause' => t('إيقاف مؤقت'), 'resumeH' => t('استئناف'), 'held' => t('متوقف مؤقتًا'), 'queueT' => t('الخطوات التالية'), 'skip' => t('تخطَّ'), 'unskip' => t('أرجعه'), 'skipped' => t('متخطّى'), 'next' => t('التالي'), 'stop' => t('إيقاف التوليد'), 'stopAsk' => t('إيقاف التوليد الآن؟ المنشورات الجاهزة تبقى محفوظة، وتقدر تكمل لاحقًا.'), 'offline' => t('انقطع الاتصال. سنكمل تلقائيًا عند عودته، وكل ما تم محفوظ.'), 'bg' => t('يمكنك إغلاق الصفحة؛ التوليد يكمل في الخلفية وتجد كل شيء محفوظًا هنا.'),
+        'resume' => t('أكمل من حيث توقف'), 'pause' => t('إيقاف مؤقت'), 'stTotal' => t('منشورات الخطة'), 'stReady' => t('نصوص جاهزة'), 'stMedia' => t('صور وفيديوهات'), 'stApproved' => t('معتمدة'), 'resumeH' => t('استئناف'), 'held' => t('متوقف مؤقتًا'), 'queueT' => t('الخطوات التالية'), 'skip' => t('تخطَّ'), 'unskip' => t('أرجعه'), 'skipped' => t('متخطّى'), 'next' => t('التالي'), 'stop' => t('إيقاف التوليد'), 'stopAsk' => t('إيقاف التوليد الآن؟ المنشورات الجاهزة تبقى محفوظة، وتقدر تكمل لاحقًا.'), 'offline' => t('انقطع الاتصال. سنكمل تلقائيًا عند عودته، وكل ما تم محفوظ.'), 'bg' => t('يمكنك إغلاق الصفحة؛ التوليد يكمل في الخلفية وتجد كل شيء محفوظًا هنا.'),
         'approve' => t('اعتمده'), 'reject' => t('رفض'), 'undo' => t('إرجاع لمسودة'), 'approveSel' => t('اعتمد المحدد (%s)'), 'rejectSel' => t('ارفض المحدد'), 'all' => t('تحديد الكل'), 'regen' => t('أعد كتابته'),
         'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'edit' => t('تعديل'), 'save' => t('حفظ'), 'cancel' => t('إلغاء'), 'saved' => t('تم الحفظ'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'),
         'li' => t('النص الطويل'), 'x' => t('النص القصير'), 'img' => t('برومبت الصورة'), 'vid' => t('برومبت الفيديو'), 'car' => t('كاروسيل (5 شرائح)'), 'head' => t('عنوان الصورة'), 'words' => t('%s كلمة'), 'chars' => t('%s حرف'),
@@ -155,7 +155,49 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       <a class="btn-ghost !py-1.5" href="<?= e(url('content_plan', ['plan' => $plan['id'], 'export' => 'csv'])) ?>">CSV</a>
       <button type="button" id="cp-del" class="btn-ghost !py-1.5 text-red-600"><?= e(t('حذف')) ?></button>
     </div>
+<style>
+#cp-prog{border-radius:20px!important;padding:20px 22px!important;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px -12px rgba(15,23,42,.10)}
+#cpx-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+#cpx-stats .s{background:var(--surface,#fff);border:1px solid rgb(var(--ink-200));border-radius:18px;padding:14px 16px;position:relative;overflow:hidden}
+#cpx-stats .s:before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac)}
+#cpx-stats b{display:block;font-size:26px;font-weight:800;line-height:1.1;color:var(--ac)}#cpx-stats span{font-size:12.5px;color:rgb(var(--ink-500));font-weight:600}
+#cp-bar{border-radius:16px!important;box-shadow:0 6px 20px -10px rgba(15,23,42,.18)}
+.cpx-list{display:flex;flex-direction:column;gap:18px}.cpx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:18px;align-items:start}
+.cpx-card{background:var(--surface,#fff);border:1px solid rgb(var(--ink-200));border-radius:22px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 30px -16px rgba(15,23,42,.14);transition:box-shadow .2s,border-color .2s}
+.cpx-card:hover{border-color:rgb(var(--brand-300,147 197 253));box-shadow:0 1px 2px rgba(15,23,42,.05),0 18px 40px -18px rgba(37,99,235,.28)}
+.cpx-head{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid rgb(var(--ink-100))}
+.cpx-check{margin-top:9px;width:16px;height:16px}
+.cpx-num{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;background:linear-gradient(135deg,rgb(var(--brand-500,59 130 246)),rgb(var(--brand-700,29 78 216)))}
+.cpx-title{font-size:17px;font-weight:800;color:rgb(var(--ink-900));line-height:1.45;margin:0}
+.cpx-angle{font-size:13px;color:rgb(var(--ink-500));margin:3px 0 0;line-height:1.6}
+.cpx-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cpx-chip{font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;background:rgb(var(--ink-50));border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-600))}
+.cpx-meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.cpx-human{font-size:11px;color:rgb(var(--ink-400))}
+.cpx-status{font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px}
+.cpx-ink{background:rgb(var(--ink-100));color:rgb(var(--ink-700))}.cpx-green{background:#dcfce7;color:#15803d}.cpx-red{background:#fee2e2;color:#b91c1c}.cpx-amber{background:#fef3c7;color:#b45309}
+.cpx-body{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;padding:18px 20px}
+.cpx-grid .cpx-body{grid-template-columns:1fr}.cpx-grid .cpx-prev{max-width:260px;margin-inline:auto}
+.cpx-prev{display:block;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:rgb(var(--ink-100));border:1px solid rgb(var(--ink-200))}
+.cpx-prev img,.cpx-prev video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}.cpx-prev:hover img{transform:scale(1.04)}
+.cpx-ph{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:16px;background:linear-gradient(160deg,rgb(var(--brand-600,37 99 235)),#7c3aed);color:#fff}
+.cpx-ph span{font-size:19px;font-weight:800;line-height:1.35}.cpx-ph small{font-size:11px;opacity:.75}
+.cpx-qc{border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;color:#92400e}.cpx-qc summary{cursor:pointer;font-weight:700}.cpx-qc p{margin:6px 0 0;line-height:1.7}
+.cpx-tabs{display:flex;gap:4px;padding:4px;background:rgb(var(--ink-100));border-radius:12px;margin-bottom:12px;overflow-x:auto}
+.cpx-tab{flex:1;white-space:nowrap;font-size:13px;font-weight:700;padding:8px 12px;border-radius:9px;color:rgb(var(--ink-500));transition:background .15s,color .15s}
+.cpx-tab:hover{color:rgb(var(--ink-800))}.cpx-tab.on{background:var(--surface,#fff);color:rgb(var(--brand-700,29 78 216));box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.cpx-pane{display:none}.cpx-pane.on{display:block}
+.cpx-pane section{border:none!important;padding:0!important}.cpx-pane .cp-txt{font-size:14.5px!important;line-height:1.85;color:rgb(var(--ink-800));max-height:340px;overflow:auto}
+.cpx-car{margin-top:12px;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:10px 12px}.cpx-car summary{cursor:pointer;font-size:13px;font-weight:700;color:rgb(var(--ink-600));display:flex;gap:8px}
+.cpx-slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}.cpx-slides li{background:rgb(var(--ink-50));border-radius:10px;padding:8px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.cpx-link{font-size:12px;font-weight:700;color:rgb(var(--brand-700,29 78 216))}
+.cpx-main>.mt-3.rounded-xl{border-radius:14px!important}
+.cpx-foot{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px;background:rgb(var(--ink-50));border-top:1px solid rgb(var(--ink-100))}
+.cpx-btn{font-size:13.5px;font-weight:700;padding:9px 16px;border-radius:12px;background:var(--surface,#fff);border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-700));transition:all .15s}
+.cpx-btn:hover{border-color:rgb(var(--ink-300));color:rgb(var(--ink-900))}.cpx-ok{background:#16a34a;border-color:#16a34a;color:#fff}.cpx-ok:hover{background:#15803d;color:#fff}
+.cpx-skel{display:grid;gap:8px;padding:18px 20px}.cpx-skel span{height:14px;border-radius:8px;background:rgb(var(--ink-100));animation:pulse 1.4s infinite}.cpx-skel span:nth-child(2){width:80%}.cpx-skel span:nth-child(3){width:55%}
+@media (max-width:760px){.cpx-body{grid-template-columns:1fr}.cpx-prev{max-width:240px}#cpx-stats{grid-template-columns:repeat(2,1fr)}.cpx-grid{grid-template-columns:1fr}}
+</style>
     <div id="cp-prog" class="card p-4 mb-4"></div>
+    <div id="cpx-stats" class="hidden"></div>
     <div id="cp-bar" class="hidden sticky top-2 z-10 card p-2 mb-3 flex flex-wrap items-center gap-2 text-sm">
       <label class="flex items-center gap-1.5 px-2"><input type="checkbox" id="cp-all"><?= e($T['all']) ?></label>
       <select id="cp-f" class="input !mt-0 !py-1 !w-auto text-sm"><option value=""><?= e($T['f_all']) ?></option><?php foreach (['draft', 'approved', 'rejected'] as $s): ?><option value="<?= $s ?>"><?= e($T['s_' . $s]) ?></option><?php endforeach; ?><option value="qc"><?= e(t('يحتاج مراجعة (فحص الجودة)')) ?></option></select>
