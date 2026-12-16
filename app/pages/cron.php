@@ -145,6 +145,8 @@ try {
         }
         // إصدارات Hugging Face: مسودات منشورات تلقائية عن كل إصدار جديد (كل 3 ساعات لكل شركة فعّلتها)
         try { $r = ai_as_workspace($wid, function () { return function_exists('hfw_tick') ? hfw_tick() : ['posts' => 0]; }); if (!empty($r['posts'])) $line .= ' hf+' . (int)$r['posts']; } catch (Throwable $t) { $line .= ' hf=error'; }
+        // وكيل المحتوى: خطة الأسبوع لوحده (لو متفعّل) - بتتولد بعدها في cpl_tick وتستنى الموافقة
+        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('agent_content_tick') ? agent_content_tick($wid) : 0; }); if ($n) $line .= ' agent_content+' . $n; } catch (Throwable $t) { $line .= ' agent_content=error'; }
         // خطط المحتوى: كمّل التوليد لو المستخدم قفل الصفحة (مستقل عن قراءة الموقع)
         try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cpl_tick') ? cpl_tick($wid) : 0; }); if ($n) $line .= ' cplan+' . $n; } catch (Throwable $t) { $line .= ' cplan=error'; }
         // Apollo: ردود وفتح وارتداد إيميلات السلاسل ترجع للعملاء (كل ساعة، بدون كريديت)

@@ -193,15 +193,19 @@ function ai_team_svg(string $wsName, array $states): string
     // مراكز كل محطة فوق الرسمة (مطابقة لمواضع الروبوتات ÷ عرض الرسمة 2048)
     $centers = [152, 400, 648, 903, 1152, 1401, 1653, 1900];
     $order = array_keys($labels);
-    $live = $ar ? 'يعمل' : 'LIVE'; $ready = $ar ? 'جاهز' : 'READY';
+    $live = $ar ? 'يعمل' : 'LIVE'; $ready = $ar ? 'جاهز' : 'READY'; $todayT = $ar ? 'اليوم' : 'TODAY';
+    // عدد الشغل الحقيقي لكل وكيل النهارده (بدل «جاهز» الثابتة)
+    $counts = function_exists('agent_today') && function_exists('ws') ? (agent_today((int)ws('id'))['agents'] ?? []) : [];
     $tags = '';
     foreach ($order as $i => $k) {
         $lab = $labels[$k];
         $on = !empty($states[$k]['active']);
         $left = round($centers[$i] / 2048 * 100, 3);
         $nm = $ar ? $lab[0] : $lab[1];
-        $tags .= '<button class="aw-tag' . ($on ? ' on' : '') . '" data-role="' . $k . '" type="button" aria-pressed="' . ($on ? 'true' : 'false') . '" style="--accent:' . $colors[$k] . ';left:' . $left . '%">'
-            . '<span class="aw-tdot"></span><b>' . e($nm) . '</b><span class="aw-tst">' . e($on ? $live : $ready) . '</span></button>';
+        $cnt = (int)($counts[$k] ?? 0);
+        $idle = $cnt > 0 ? $cnt . ' ' . $todayT : $ready;
+        $tags .= '<button class="aw-tag' . ($on ? ' on' : '') . '" data-role="' . $k . '" data-n="' . $cnt . '" type="button" aria-pressed="' . ($on ? 'true' : 'false') . '" style="--accent:' . $colors[$k] . ';left:' . $left . '%">'
+            . '<span class="aw-tdot"></span><b>' . e($nm) . '</b><span class="aw-tst">' . e($on ? $live : $idle) . '</span></button>';
     }
     $capTxt = $ar ? '٨ وكلاء ذكاء اصطناعي متصلين · الإشارات بتتحرّك لحظيًا مع كل شغل حقيقي على القسم' : '8 connected AI agents · signals move live with real activity';
 
@@ -235,11 +239,11 @@ CSS;
   if(window.__awInit)return; window.__awInit=true;
   var root=document.getElementById('ai-workforce'); if(!root)return;
   var roleKeys=['content','publishing','ads','analytics','tenders','crm','automation','communications'];
-  var LIVE_T='$live', READY_T='$ready';
+  var LIVE_T='$live', READY_T='$ready', TODAY_T='$todayT';
   var tags=[].slice.call(root.querySelectorAll('.aw-tag'));
   var INIT=$initJson; var active=[];
   roleKeys.forEach(function(k){ if(INIT[k]) active.push(k); });
-  function paintTags(){ tags.forEach(function(b){ var on=active.indexOf(b.getAttribute('data-role'))>=0; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on?'true':'false'); var st=b.querySelector('.aw-tst'); if(st) st.textContent=on?LIVE_T:READY_T; }); }
+  function paintTags(){ tags.forEach(function(b){ var on=active.indexOf(b.getAttribute('data-role'))>=0; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on?'true':'false'); var st=b.querySelector('.aw-tst'); var n=+(b.getAttribute('data-n')||0); if(st) st.textContent=on?LIVE_T:(n>0?n+' '+TODAY_T:READY_T); }); }
   function drive(){ var api=window.aiTeamNetwork; if(!api){ setTimeout(drive,160); return; } if(active.length) api.cycleMany(active.slice()); else if(api.stop) api.stop(); }
   function apply(){ paintTags(); drive(); }
   window.AIWorkforceSignals={

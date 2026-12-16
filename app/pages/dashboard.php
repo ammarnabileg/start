@@ -73,6 +73,18 @@ if (($_GET['ajax'] ?? '') === 'ads') {
     echo $h; exit;
 }
 
+// وكيل المحتوى: تشغيل/إيقاف وخطة فورية من كارت «فريقك النهارده»
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'agent_content' && function_exists('agent_cfg_save')) {
+    check_csrf();
+    if (can('posts.create')) {
+        $awid = (int)ws('id');
+        agent_cfg_save($awid, ['content_on' => !empty($_POST['content_on']), 'content_day' => max(0, min(6, (int)($_POST['content_day'] ?? 0))), 'content_count' => max(3, min(14, (int)($_POST['content_count'] ?? 5)))]);
+        log_activity('content.agent_settings');
+        if (!empty($_POST['run_now'])) agent_content_tick($awid, true);
+    }
+    header('Location: index.php?p=dashboard#agent-today'); exit;
+}
+
 // فريق الوكلاء: حالة لحظية (أي وكيل شغّال دلوقتي) - طلب خفيف للـ polling
 if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
     header('Content-Type: application/json; charset=utf-8');
@@ -254,6 +266,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     <?php if (function_exists('ai_team_svg')): /* فريق الوكلاء: 8 وكلاء بيشتغلوا لحظيًا مع نشاط كل فانكشن */ ?>
       <div class="mb-6" data-w="aiteam">
         <?= ai_team_svg((string)ws('name'), ai_team_states((int)ws('id'))) ?>
+        <?= function_exists('agent_today_card') ? agent_today_card((int)ws('id')) : '' ?>
       </div>
       <script>
       (function () {
