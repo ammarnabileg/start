@@ -125,3 +125,5 @@ html.dark .border-amber-200{border-color:rgb(139 90 8/.45)!important}
 html.dark .border-red-200{border-color:rgb(165 46 59/.45)!important}
 html.dark table tbody tr:hover{background:rgb(var(--ink-100))}
 html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
+/* logo & avatars (gradient squares) → solid brand */
+.bg-gradient-to-br.from-brand-600,.bg-gradient-to-tr.from-brand-600,.bg-gradient-to-l.from-brand-600.via-cyan-500,[class*="from-brand-"][class*="to-lime-"],[class*="from-brand-"][class*="to-cyan-"]{background:rgb(12 210 115)!important;color:#081510!important}

@@ -129,7 +129,7 @@ summary:focus-visible,
 /* ---------- 6e) مبدّل لغة ذكاء المصمم ---------- */
 .dz-ailang { color: rgb(var(--ink-500)); transition: background .12s, color .12s; }
 .dz-ailang.on { background: rgb(var(--surface)); color: rgb(var(--brand-700)); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-html.dark .dz-ailang.on { background: rgb(var(--ink-200)); }
+html.dark .dz-ailang.on { background: rgb(var(--ink-700)); }
 
 /* ---------- 6f) كروت مخزون المحتوى: تفاعل وشكل أوضح ---------- */
 .cb-card { transition: box-shadow .16s ease, border-color .16s ease, transform .08s ease; }
@@ -196,7 +196,7 @@ html.dark .dz-ailang.on { background: rgb(var(--ink-200)); }
 
 /* نافذة التعديل المنبثقة */
 .cb-dlg::backdrop { background: rgba(8,21,16,.45); backdrop-filter: blur(2px); }
-html.dark .cb-dlg { background: rgb(var(--surface)); border-color: rgb(var(--ink-200)); }
+html.dark .cb-dlg { background: rgb(var(--surface)); border-color: rgb(var(--ink-700)); }
 
 /* ---------- 7) شريط تحميل خطّي رفيع أعلى عنصر ---------- */
 .ds-bar { position: relative; height: 3px; border-radius: 999px; overflow: hidden; background: rgb(var(--ink-100)); }

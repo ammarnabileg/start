@@ -162,9 +162,9 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .dark #tnd{--tline:rgb(255 255 255/.09);--tbg:#081510;--tmut:#8C9992;--tink:#F0F4F1}
       .tnd-notes{display:flex;flex-direction:column;gap:.6rem;margin-bottom:1rem}.tnd-notes:empty{display:none}
       .tnd-note{display:flex;align-items:center;gap:.65rem;padding:.8rem 1rem;border:1px solid var(--tline);border-radius:14px;background:var(--tbg);font-size:.84rem;color:rgb(var(--ink-600))}
-      .dark .tnd-note{color:rgb(var(--ink-300))}
+      .dark .tnd-note{color:rgb(var(--ink-600))}
       .tnd-note svg{color:rgb(var(--ink-400));flex:none}
-      .tnd-note-warn{border-color:#fde68a;background:#fffbeb;color:#92400e}.dark .tnd-note-warn{background:rgb(120 53 15/.2);border-color:rgb(180 83 9/.4);color:#fcd34d}
+      .tnd-note-warn{border-color:rgb(var(--amber-200));background:rgb(var(--amber-50));color:#92400e}.dark .tnd-note-warn{background:rgb(120 53 15/.2);border-color:rgb(180 83 9/.4);color:#fcd34d}
 
       .tnd-shell{display:grid;grid-template-columns:260px minmax(0,1fr);gap:1.1rem;align-items:start}
       @media(max-width:860px){.tnd-shell{grid-template-columns:1fr}}
@@ -173,7 +173,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-side-grp{border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.85rem}
       .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}
-      .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.mk-pager button.on{background:#078A4C;border-color:#078A4C;color:#fff}.mk-pager button[disabled]{opacity:.4}
+      .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.mk-pager button.on{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.mk-pager button[disabled]{opacity:.4}
       #tnd:not(.tnd-ready) .t-card[data-match="0"],#tnd:not(.tnd-ready) .t-card:nth-of-type(n+25){display:none} /* قبل ما الجافاسكربت يخلص: تناسبك بس */
       .t-card.t-ev{opacity:.5;filter:grayscale(.6)}.t-card.t-ev:hover{opacity:.85;filter:none}
       .t-flag{display:inline-block;width:1.15rem;height:.8rem;border-radius:2px;vertical-align:-1px;box-shadow:0 0 0 1px rgb(15 42 29/.12)}
@@ -183,28 +183,28 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         .tnd-facets{display:flex!important;flex-direction:row!important;gap:.4rem;overflow-x:auto;scrollbar-width:none}.tnd-facets::-webkit-scrollbar{display:none}.tnd-facets>*{flex:0 0 auto;max-width:48vw}.tnd-facets select{font-size:.8rem}
         .tnd-notes{gap:.4rem;margin-bottom:.6rem}.tnd-notes>*{padding:.5rem .7rem!important;font-size:.8rem}}
       .tnd-st{display:flex;align-items:center;gap:.55rem;padding:.5rem .6rem;border-radius:11px;font-size:.84rem;font-weight:600;color:rgb(var(--ink-600));transition:.12s}
-      .dark .tnd-st{color:rgb(var(--ink-300))}
-      .tnd-st:hover{background:rgb(var(--ink-100))}.dark .tnd-st:hover{background:rgb(var(--ink-800))}
+      .dark .tnd-st{color:rgb(var(--ink-600))}
+      .tnd-st:hover{background:rgb(var(--ink-100))}.dark .tnd-st:hover{background:rgb(var(--ink-100))}
       .tnd-st-ic{display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:8px;background:rgb(var(--ink-100));color:rgb(var(--ink-500));flex:none}
-      .dark .tnd-st-ic{background:rgb(var(--ink-800));color:rgb(var(--ink-400))}
+      .dark .tnd-st-ic{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}
       .tnd-st-l{flex:1;text-align:start}
       .tnd-st-n{font-size:.78rem;font-weight:800;color:var(--tink);font-variant-numeric:tabular-nums}
-      .tnd-st.mk-on{background:#EAFBF2}.tnd-st.mk-on .tnd-st-l,.tnd-st.mk-on .tnd-st-n{color:#078A4C}
-      .dark .tnd-st.mk-on{background:rgb(37 235 136/.16)}.dark .tnd-st.mk-on .tnd-st-l,.dark .tnd-st.mk-on .tnd-st-n{color:#A0ECC3}
-      .tnd-st.mk-on .tnd-st-ic{background:#CFF6E1;color:#078A4C}.dark .tnd-st.mk-on .tnd-st-ic{background:rgb(37 235 136/.3);color:#C3FADE}
-      .tnd-st-match.mk-on .tnd-st-ic{background:#EAFDF3;color:#078A4C}
-      .tnd-st-soon.mk-on .tnd-st-ic{background:#fee2e2;color:#b91c1c}
-      .tnd-st-fav.mk-on .tnd-st-ic{background:#fef3c7;color:#b45309}
+      .tnd-st.mk-on{background:rgb(var(--brand-50))}.tnd-st.mk-on .tnd-st-l,.tnd-st.mk-on .tnd-st-n{color:rgb(var(--brand-600))}
+      .dark .tnd-st.mk-on{background:rgb(37 235 136/.16)}.dark .tnd-st.mk-on .tnd-st-l,.dark .tnd-st.mk-on .tnd-st-n{color:rgb(var(--brand-200))}
+      .tnd-st.mk-on .tnd-st-ic{background:rgb(var(--brand-100));color:rgb(var(--brand-600))}.dark .tnd-st.mk-on .tnd-st-ic{background:rgb(37 235 136/.3);color:rgb(var(--brand-100))}
+      .tnd-st-match.mk-on .tnd-st-ic{background:#EAFDF3;color:rgb(var(--brand-600))}
+      .tnd-st-soon.mk-on .tnd-st-ic{background:rgb(var(--red-100));color:#b91c1c}
+      .tnd-st-fav.mk-on .tnd-st-ic{background:rgb(var(--amber-100));color:#b45309}
       .tnd-st-applied.mk-on .tnd-st-ic{background:#ecfccb;color:#4d7c0f}
       .tnd-facets{display:flex;flex-direction:column;gap:.5rem}
       .tnd-fac{position:relative;display:flex;align-items:center}
       .tnd-fac-ic{position:absolute;inset-inline-start:.6rem;color:rgb(var(--ink-400));pointer-events:none;display:inline-flex}
       .tnd-fac select{appearance:none;-webkit-appearance:none;width:100%;height:2.4rem;border:1px solid var(--tline);background:var(--tbg);border-radius:11px;padding:0 2rem 0 2.1rem;font-size:.8rem;font-weight:600;color:rgb(var(--ink-700));cursor:pointer;outline:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:left .6rem center}
       html[dir=rtl] .tnd-fac select{background-position:left .6rem center;padding:0 2.1rem 0 2rem}
-      .dark .tnd-fac select{color:rgb(var(--ink-200))}
-      .tnd-fac select:focus{border-color:#A0ECC3;box-shadow:0 0 0 3px rgb(153 247 200/.25)}
-      .tnd-fac select[data-on]{border-color:#078A4C;color:#078A4C;background-color:#EAFBF2}
-      .dark .tnd-fac select[data-on]{background-color:rgb(37 235 136/.15);border-color:#078A4C;color:#A0ECC3}
+      .dark .tnd-fac select{color:rgb(var(--ink-700))}
+      .tnd-fac select:focus{border-color:rgb(var(--brand-200));box-shadow:0 0 0 3px rgb(153 247 200/.25)}
+      .tnd-fac select[data-on]{border-color:rgb(var(--brand-600));color:rgb(var(--brand-600));background-color:rgb(var(--brand-50))}
+      .dark .tnd-fac select[data-on]{background-color:rgb(37 235 136/.15);border-color:rgb(var(--brand-600));color:rgb(var(--brand-200))}
       .tnd-fac-clear{display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:700;color:#A52E3B}
       .tnd-fac-clear:hover{color:#9f1239}
 
@@ -219,16 +219,16 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-sort{display:inline-flex;align-items:center;gap:.3rem}
       .tnd-sort-l{font-size:.74rem;color:var(--tmut)}
       .tnd-sort-b{font-size:.76rem;font-weight:600;color:rgb(var(--ink-600));padding:.35rem .6rem;border:1px solid var(--tline);border-radius:9px;background:var(--tbg)}
-      .dark .tnd-sort-b{color:rgb(var(--ink-300))}
-      .tnd-sort-b:hover{border-color:#A0ECC3}
-      .tnd-sort-b[data-dir=asc],.tnd-sort-b[data-dir=desc]{border-color:#078A4C;color:#078A4C;background:#EAFBF2}
+      .dark .tnd-sort-b{color:rgb(var(--ink-600))}
+      .tnd-sort-b:hover{border-color:rgb(var(--brand-200))}
+      .tnd-sort-b[data-dir=asc],.tnd-sort-b[data-dir=desc]{border-color:rgb(var(--brand-600));color:rgb(var(--brand-600));background:rgb(var(--brand-50))}
       .tnd-sort-b[data-dir=asc]::after{content:' ↑'}.tnd-sort-b[data-dir=desc]::after{content:' ↓'}
-      .dark .tnd-sort-b[data-dir=asc],.dark .tnd-sort-b[data-dir=desc]{background:rgb(37 235 136/.15);color:#A0ECC3}
+      .dark .tnd-sort-b[data-dir=asc],.dark .tnd-sort-b[data-dir=desc]{background:rgb(37 235 136/.15);color:rgb(var(--brand-200))}
       .tnd-hbtn{display:inline-flex;align-items:center;gap:.35rem;height:2.6rem;padding:0 .85rem;border:1px solid var(--tline);border-radius:12px;background:var(--tbg);font-size:.82rem;font-weight:600;color:rgb(var(--ink-700))}
-      .dark .tnd-hbtn{color:rgb(var(--ink-200))}
-      .tnd-hbtn:hover{border-color:#A0ECC3}
-      .tnd-hbtn em{font-style:normal;font-size:.66rem;font-weight:800;background:#078A4C;color:#fff;border-radius:99px;padding:0 .4rem}
-      .tnd-hbtn-pri{background:#078A4C;border-color:#078A4C;color:#fff}.tnd-hbtn-pri:hover{background:#078A4C;border-color:#078A4C}
+      .dark .tnd-hbtn{color:rgb(var(--ink-700))}
+      .tnd-hbtn:hover{border-color:rgb(var(--brand-200))}
+      .tnd-hbtn em{font-style:normal;font-size:.66rem;font-weight:800;background:rgb(var(--brand-600));color:#fff;border-radius:99px;padding:0 .4rem}
+      .tnd-hbtn-pri{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.tnd-hbtn-pri:hover{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600))}
       .tnd-upd{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--tmut);white-space:nowrap}
       .tnd-upd svg{color:rgb(var(--ink-400));flex:none}
       .js-tnd-refresh.is-busy{opacity:.65;pointer-events:none}.js-tnd-refresh.is-busy svg{animation:tndspin 1s linear infinite}
@@ -237,41 +237,41 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
 
       .tnd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.85rem}
       .t-card{position:relative;display:flex;flex-direction:column;gap:.55rem;border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.9rem;cursor:pointer;transition:.15s}
-      .t-card:hover{border-color:#C3FADE;box-shadow:0 10px 30px -14px rgb(15 42 29/.22);transform:translateY(-1px)}
-      .t-card.mk-sel{border-color:#078A4C;box-shadow:0 0 0 2px rgb(37 235 136/.2)}
+      .t-card:hover{border-color:rgb(var(--brand-100));box-shadow:0 10px 30px -14px rgb(15 42 29/.22);transform:translateY(-1px)}
+      .t-card.mk-sel{border-color:rgb(var(--brand-600));box-shadow:0 0 0 2px rgb(37 235 136/.2)}
       .t-card.mk-focus{outline:2px solid #A0ECC3;outline-offset:2px}
       .t-card-sel{position:absolute;inset-inline-end:.7rem;top:.7rem;opacity:0;transition:.12s;z-index:2}
       .t-card:hover .t-card-sel,.t-card.mk-sel .t-card-sel{opacity:1}
-      .t-card-sel input{width:1.1rem;height:1.1rem;accent-color:#078A4C;cursor:pointer}
+      .t-card-sel input{width:1.1rem;height:1.1rem;accent-color:rgb(var(--brand-600));cursor:pointer}
       .t-card-top{display:flex;align-items:center;gap:.5rem}
       .t-dl{display:inline-flex;flex-direction:column;line-height:1.15;padding:.3rem .6rem;border-radius:10px;font-weight:800}
       .t-dl b{font-size:.84rem}.t-dl small{font-size:.64rem;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
-      .t-dl.is-red{background:#fee2e2;color:#b91c1c}.t-dl.is-amber{background:#fef3c7;color:#b45309}.t-dl.is-green{background:#ecfccb;color:#4d7c0f}
+      .t-dl.is-red{background:rgb(var(--red-100));color:#b91c1c}.t-dl.is-amber{background:rgb(var(--amber-100));color:#b45309}.t-dl.is-green{background:#ecfccb;color:#4d7c0f}
       .t-dl.is-ended,.t-dl.is-none{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}
-      .dark .t-dl.is-red{background:rgb(127 29 29/.3);color:#fca5a5}.dark .t-dl.is-amber{background:rgb(120 53 15/.3);color:#fcd34d}.dark .t-dl.is-green{background:rgb(63 98 18/.3);color:#bef264}.dark .t-dl.is-ended,.dark .t-dl.is-none{background:rgb(var(--ink-800));color:rgb(var(--ink-400))}
-      .t-co{margin-inline-start:auto;display:grid;place-items:center;min-width:1.9rem;height:1.5rem;padding:0 .4rem;border-radius:7px;background:#EAFBF2;color:#078A4C;font-size:.66rem;font-weight:800;letter-spacing:.03em}
-      .dark .t-co{background:rgb(37 235 136/.16);color:#A0ECC3}
+      .dark .t-dl.is-red{background:rgb(127 29 29/.3);color:#fca5a5}.dark .t-dl.is-amber{background:rgb(120 53 15/.3);color:#fcd34d}.dark .t-dl.is-green{background:rgb(63 98 18/.3);color:#bef264}.dark .t-dl.is-ended,.dark .t-dl.is-none{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}
+      .t-co{margin-inline-start:auto;display:grid;place-items:center;min-width:1.9rem;height:1.5rem;padding:0 .4rem;border-radius:7px;background:rgb(var(--brand-50));color:rgb(var(--brand-600));font-size:.66rem;font-weight:800;letter-spacing:.03em}
+      .dark .t-co{background:rgb(37 235 136/.16);color:rgb(var(--brand-200))}
       .t-name{font-size:.92rem;font-weight:700;color:var(--tink);line-height:1.5;overflow-wrap:anywhere}
       .t-tag{display:inline-block;font-size:.62rem;font-weight:800;border-radius:6px;padding:.08rem .35rem;vertical-align:middle;margin-inline-end:.25rem}
-      .t-tag-new{background:#078A4C;color:#fff}
-      .t-tag-mark{background:#fef3c7;color:#92400e}.dark .t-tag-mark{background:rgb(120 53 15/.35);color:#fcd34d}
+      .t-tag-new{background:rgb(var(--brand-600));color:#fff}
+      .t-tag-mark{background:rgb(var(--amber-100));color:#92400e}.dark .t-tag-mark{background:rgb(120 53 15/.35);color:#fcd34d}
       .t-agency{display:flex;align-items:center;gap:.3rem;font-size:.76rem;color:var(--tmut);min-width:0}
       .t-agency svg{flex:none;color:rgb(var(--ink-400))}
       .t-meta{display:flex;flex-wrap:wrap;gap:.35rem}
       .t-chip{display:inline-flex;align-items:flex-start;line-height:1.45;white-space:normal;gap:.25rem;font-size:.7rem;font-weight:600;color:rgb(var(--ink-600));background:rgb(var(--ink-100));border-radius:7px;padding:.18rem .45rem}
-      .dark .t-chip{background:rgb(var(--ink-800));color:rgb(var(--ink-300))}
+      .dark .t-chip{background:rgb(var(--ink-100));color:rgb(var(--ink-600))}
       .t-card-acts{display:flex;align-items:center;gap:.3rem;margin-top:.15rem;padding-top:.6rem;border-top:1px solid var(--tline)}
       .t-act{display:grid;place-items:center;width:2rem;height:2rem;border-radius:9px;color:rgb(var(--ink-500));transition:.12s}
-      .t-act:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}.dark .t-act:hover{background:rgb(var(--ink-800));color:rgb(var(--ink-100))}
-      .t-act.on{background:#fef3c7;color:#b45309}.t-act[data-a=applied].on{background:#ecfccb;color:#4d7c0f}
+      .t-act:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}.dark .t-act:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-800))}
+      .t-act.on{background:rgb(var(--amber-100));color:#b45309}.t-act[data-a=applied].on{background:#ecfccb;color:#4d7c0f}
       .dark .t-act.on{background:rgb(120 53 15/.35);color:#fcd34d}.dark .t-act[data-a=applied].on{background:rgb(63 98 18/.35);color:#bef264}
-      .t-open{display:inline-flex;align-items:center;gap:.25rem;font-size:.74rem;font-weight:700;color:#078A4C;padding:.35rem .5rem;border-radius:8px}
-      .t-open:hover{background:#EAFBF2}.dark .t-open{color:#A0ECC3}.dark .t-open:hover{background:rgb(37 235 136/.15)}
+      .t-open{display:inline-flex;align-items:center;gap:.25rem;font-size:.74rem;font-weight:700;color:rgb(var(--brand-600));padding:.35rem .5rem;border-radius:8px}
+      .t-open:hover{background:rgb(var(--brand-50))}.dark .t-open{color:rgb(var(--brand-200))}.dark .t-open:hover{background:rgb(37 235 136/.15)}
 
       .tnd-empty{display:flex;flex-direction:column;align-items:center;gap:.6rem;padding:3rem 1rem;text-align:center;font-size:.86rem;color:var(--tmut)}
       .tnd-empty svg{color:rgb(var(--ink-300))}.tnd-empty.hidden{display:none}
 
-      .mk-bar{position:fixed;inset-inline:0;bottom:1rem;margin:0 auto;width:max-content;max-width:94vw;display:none;align-items:center;gap:.5rem;padding:.5rem .75rem;border-radius:14px;background:rgb(var(--ink-900));color:#fff;box-shadow:0 20px 40px -12px rgb(15 42 29/.5);z-index:40}
+      .mk-bar{position:fixed;inset-inline:0;bottom:1rem;margin:0 auto;width:max-content;max-width:94vw;display:none;align-items:center;gap:.5rem;padding:.5rem .75rem;border-radius:14px;background:#081510;color:#fff;box-shadow:0 20px 40px -12px rgb(15 42 29/.5);z-index:40}
       .mk-bar.mk-bar-on{display:flex}
       .mk-bar button{display:inline-flex;align-items:center;gap:.25rem;font-size:.8rem;font-weight:600;padding:.35rem .6rem;border-radius:9px;background:rgb(255 255 255/.1)}
       .mk-bar button:hover{background:rgb(255 255 255/.2)}
@@ -325,32 +325,32 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .kwp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(460px,94vw);max-height:85vh;overflow-y:auto;border-radius:16px;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));padding:.75rem;box-shadow:0 30px 60px -20px rgb(15 42 29/.4);font-size:.8rem}
       .kwp::backdrop{background:rgb(15 42 29/.45)}
       .kwp-h{display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem}.kwp-h b{font-size:.92rem;color:rgb(var(--ink-900))}
-      .kwp-n{font-size:.68rem;font-weight:700;background:#EAFBF2;color:#078A4C;border-radius:99px;padding:0 .45rem}
-      .kwp-ai{margin-inline-start:auto;display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:600;padding:.2rem .5rem;border-radius:99px;background:#F4FEF9;color:#078A4C}
+      .kwp-n{font-size:.68rem;font-weight:700;background:rgb(var(--brand-50));color:rgb(var(--brand-600));border-radius:99px;padding:0 .45rem}
+      .kwp-ai{margin-inline-start:auto;display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:600;padding:.2rem .5rem;border-radius:99px;background:#F4FEF9;color:rgb(var(--brand-600))}
       .kwp-x{width:1.7rem;height:1.7rem;border-radius:8px;display:grid;place-items:center;color:rgb(var(--ink-500))}.kwp-x:hover{background:rgb(var(--ink-100))}
       .kwp-note{display:flex;gap:.3rem;align-items:flex-start;font-size:.7rem;color:rgb(var(--ink-500));line-height:1.5;margin-bottom:.5rem}
-      .kwp-add{display:flex;gap:.3rem;margin:0 0 .5rem}.kwp-add input{flex:1;min-width:0;height:2rem;border:1px solid rgb(var(--ink-200));border-radius:10px;padding:0 .6rem;font-size:.8rem;outline:none}.kwp-add input:focus{border-color:#A0ECC3}
-      .kwp-add button{width:2rem;height:2rem;border-radius:10px;display:grid;place-items:center;background:#078A4C;color:#fff}
+      .kwp-add{display:flex;gap:.3rem;margin:0 0 .5rem}.kwp-add input{flex:1;min-width:0;height:2rem;border:1px solid rgb(var(--ink-200));border-radius:10px;padding:0 .6rem;font-size:.8rem;outline:none}.kwp-add input:focus{border-color:rgb(var(--brand-200))}
+      .kwp-add button{width:2rem;height:2rem;border-radius:10px;display:grid;place-items:center;background:rgb(var(--brand-600));color:#fff}
       .kwp-tabs{display:flex;gap:.2rem;padding:.2rem;background:rgb(var(--ink-100));border-radius:10px;margin-bottom:.5rem}
       .kwp-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:.3rem;font-size:.74rem;font-weight:600;color:rgb(var(--ink-500));padding:.3rem;border-radius:8px}
-      .kwp-tabs button.on{background:rgb(var(--surface));color:#078A4C;box-shadow:0 1px 3px rgb(15 42 29/.08)}.kwp-tabs i{font-style:normal;font-size:.65rem;opacity:.7}
+      .kwp-tabs button.on{background:rgb(var(--surface));color:rgb(var(--brand-600));box-shadow:0 1px 3px rgb(15 42 29/.08)}.kwp-tabs i{font-style:normal;font-size:.65rem;opacity:.7}
       .kwp-list{display:flex;flex-wrap:wrap;gap:.3rem}.kwp-empty{font-size:.72rem;color:rgb(var(--ink-400))}
       .kwp-zero,.kwp-more{margin-top:.5rem}.kwp-zero summary,.kwp-more summary{cursor:pointer;font-size:.72rem;color:rgb(var(--ink-500));display:flex;align-items:center;gap:.25rem}
       .kwp-zero .kwp-list{margin-top:.4rem}
       .kwp-cfg{display:flex;flex-direction:column;gap:.4rem;margin-top:.4rem}.kwp-cfg textarea{border:1px solid rgb(var(--ink-200));border-radius:10px;padding:.4rem .6rem;font-size:.78rem}
       .kwp-cfg label{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.72rem;color:rgb(var(--ink-600))}.kwp-cfg input{width:4rem;height:1.8rem;border:1px solid rgb(var(--ink-200));border-radius:8px;text-align:center}
-      .kwp-kb{display:block;margin-top:.6rem;font-size:.7rem;color:#078A4C}
-      .dark .kwp{background:rgb(var(--ink-900));border-color:rgb(255 255 255/.1)}.dark .kwp-h b{color:rgb(var(--ink-100))}.dark .kwp-tabs{background:rgb(var(--ink-800))}.dark .kwp-tabs button.on{background:rgb(var(--ink-900));color:#A0ECC3}
-      .dark .kwp-add input,.dark .kwp-cfg textarea,.dark .kwp-cfg input{background:rgb(var(--ink-900));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-200))}
+      .kwp-kb{display:block;margin-top:.6rem;font-size:.7rem;color:rgb(var(--brand-600))}
+      .dark .kwp{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1)}.dark .kwp-h b{color:rgb(var(--ink-800))}.dark .kwp-tabs{background:rgb(var(--ink-100))}.dark .kwp-tabs button.on{background:rgb(var(--ink-50));color:rgb(var(--brand-200))}
+      .dark .kwp-add input,.dark .kwp-cfg textarea,.dark .kwp-cfg input{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-700))}
     .kwc-bar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.4rem}.kwc-bar input[type=search]{flex:1;min-width:10rem;height:1.9rem;border:1px solid rgb(var(--ink-200));border-radius:9px;padding:0 .55rem;font-size:.78rem;outline:none}
       .kwc-tg{display:flex;align-items:center;gap:.25rem;font-size:.7rem;color:rgb(var(--ink-600))}
-      .kwc-acts{display:flex;align-items:center;gap:.35rem;font-size:.72rem;color:rgb(var(--ink-600));margin-bottom:.35rem}.kwc-acts button{font-size:.7rem;font-weight:600;padding:.2rem .55rem;border-radius:8px;background:rgb(var(--ink-100));color:#078A4C}.kwc-acts button:hover{background:#E2FDF0}
+      .kwc-acts{display:flex;align-items:center;gap:.35rem;font-size:.72rem;color:rgb(var(--ink-600));margin-bottom:.35rem}.kwc-acts button{font-size:.7rem;font-weight:600;padding:.2rem .55rem;border-radius:8px;background:rgb(var(--ink-100));color:rgb(var(--brand-600))}.kwc-acts button:hover{background:#E2FDF0}
       .kwc-list{max-height:46vh;overflow-y:auto;border:1px solid rgb(var(--ink-100));border-radius:10px}
       .kwc-it{display:flex;align-items:center;gap:.45rem;padding:.38rem .55rem;border-bottom:1px solid rgb(var(--ink-100));cursor:pointer;font-size:.78rem}.kwc-it:hover{background:rgb(var(--ink-50))}.kwc-it span{flex:1}
       .kwc-it i{font-style:normal;font-size:.68rem;font-weight:700;color:rgb(var(--ink-900));font-variant-numeric:tabular-nums}.kwc-it i small{font-weight:500;color:rgb(var(--ink-400))}.kwc-it[data-live="0"] span{color:rgb(var(--ink-400))}
-      .kwc-it input{accent-color:#078A4C;width:.95rem;height:.95rem}
-      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:#EAFBF2;font-size:.74rem;color:#078A4C}.kwc-save button{background:#078A4C;color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
-      .dark .kwc-list{border-color:rgb(255 255 255/.08)}.dark .kwc-it{border-color:rgb(255 255 255/.05)}.dark .kwc-it:hover{background:rgb(var(--ink-800))}.dark .kwc-it i{color:rgb(var(--ink-200))}.dark .kwc-bar input{background:rgb(var(--ink-900));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-200))}.dark .kwc-save{background:rgb(37 235 136/.15);color:#A0ECC3}
+      .kwc-it input{accent-color:rgb(var(--brand-600));width:.95rem;height:.95rem}
+      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:rgb(var(--brand-50));font-size:.74rem;color:rgb(var(--brand-600))}.kwc-save button{background:rgb(var(--brand-600));color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
+      .dark .kwc-list{border-color:rgb(255 255 255/.08)}.dark .kwc-it{border-color:rgb(255 255 255/.05)}.dark .kwc-it:hover{background:rgb(var(--ink-100))}.dark .kwc-it i{color:rgb(var(--ink-700))}.dark .kwc-bar input{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-700))}.dark .kwc-save{background:rgb(37 235 136/.15);color:rgb(var(--brand-200))}
     .kw{display:inline-flex;align-items:center;gap:.2rem;font-size:.7rem;border-radius:9999px;padding:.15rem .5rem;border:1px solid rgb(252 211 77);background:rgb(255 251 235);color:rgb(146 64 14)}.kw.off{border-color:rgb(226 240 233);border-style:dashed;background:rgb(var(--ink-50));color:rgb(148 184 166)}.kw.off::before{content:'+';font-weight:700;margin-inline-end:.15rem}.kw:not(.off):not(.mine)::before{content:'✓';font-weight:700;margin-inline-end:.1rem;font-size:.65rem}.kw.mine{border-color:rgb(153 247 200);background:rgb(240 254 247);color:rgb(30 175 103)}.kw .kw-n{margin-inline-start:.35rem;border-radius:9999px;background:rgba(255,255,255,.8);padding:0 .35rem;font-size:10px;font-weight:700}.kw.zero{opacity:.55;border-style:dashed}</style>
     <script>
     (function () { var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'err' => t('حصلت مشكلة.'), 'aiBusy' => t('بنختار الكلمات…'),
@@ -424,19 +424,19 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-srcp{position:fixed!important;inset:auto!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;margin:0;width:min(760px,94vw);max-height:88vh;overflow:auto;border:1px solid rgb(var(--ink-200));border-radius:20px;background:rgb(var(--surface));padding:1.1rem;box-shadow:0 30px 60px -20px rgb(15 42 29/.4)}
       .tnd-srcp::backdrop{background:rgb(15 42 29/.45)}
       .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.9rem}
-      .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#EAFBF2;color:#078A4C;flex:none}
+      .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:rgb(var(--brand-50));color:rgb(var(--brand-600));flex:none}
       .tnd-srcp-h b{display:block;font-size:1.05rem;color:rgb(var(--ink-900));line-height:1.3}.tnd-srcp-h small{display:block;font-size:.78rem;color:rgb(var(--ink-500));line-height:1.4}
       .tnd-srcp-x{margin-inline-start:auto;flex:none;width:1.9rem;height:1.9rem;border-radius:9px;display:grid;place-items:center;color:rgb(var(--ink-500))}.tnd-srcp-x:hover{background:rgb(var(--ink-100))}
-      .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:#078A4C;color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:#078A4C}
+      .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:rgb(var(--brand-600));color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:rgb(var(--brand-600))}
       .tnd-srcp-sep{display:flex;align-items:center;gap:.6rem;margin:1rem 0 .75rem;font-size:.75rem;color:rgb(var(--ink-400))}.tnd-srcp-sep::before,.tnd-srcp-sep::after{content:"";flex:1;height:1px;background:rgb(var(--ink-200))}
       .tnd-srcp-b{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}@media(max-width:640px){.tnd-srcp-b{grid-template-columns:repeat(3,1fr)}}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
       .tnd-src{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem .5rem .75rem;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));text-align:center;transition:.15s}
-      .tnd-src:hover{border-color:#A0ECC3;background:rgb(var(--ink-50));transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 235 136/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
+      .tnd-src:hover{border-color:rgb(var(--brand-200));background:rgb(var(--ink-50));transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 235 136/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
       .tnd-src b{font-size:.9rem;color:rgb(var(--ink-900));line-height:1.2}.tnd-src small{font-size:.68rem;color:rgb(var(--ink-500));line-height:1.3}
       .tnd-flag{width:3rem;height:2rem;border-radius:6px;box-shadow:0 0 0 1px rgb(15 42 29/.12);flex:none;overflow:hidden}
-      .tnd-flag-gl{display:grid;place-items:center;background:#EAFBF2;color:#078A4C;box-shadow:none}
-      .dark .tnd-srcp{background:rgb(var(--ink-900));border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b,.dark .tnd-src b{color:rgb(var(--ink-100))}
-      .dark .tnd-src{background:rgb(var(--ink-900));border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:rgb(var(--ink-800))}.dark .tnd-srcp-ic,.dark .tnd-flag-gl{background:rgb(37 235 136/.15);color:#A0ECC3}
+      .tnd-flag-gl{display:grid;place-items:center;background:rgb(var(--brand-50));color:rgb(var(--brand-600));box-shadow:none}
+      .dark .tnd-srcp{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b,.dark .tnd-src b{color:rgb(var(--ink-800))}
+      .dark .tnd-src{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:rgb(var(--ink-100))}.dark .tnd-srcp-ic,.dark .tnd-flag-gl{background:rgb(37 235 136/.15);color:rgb(var(--brand-200))}
     </style>
     <?php endif; ?>
 
@@ -524,47 +524,50 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
           </div>
 
           <div class="tnd-cards" data-mk-body>
-            <?php foreach ($rows as $t): $left = $t['deadline'] ? (strtotime($t['deadline']) - time()) : null; $d = $left !== null ? (int)floor($left / 86400) : null; $act = $left === null || $left > 0; $ev = !$act && $left > -86400 * TND_EVAL_DAYS;
-                $isNew = strtotime($t['first_seen']) > time() - 86400; $dlTxt = $t['deadline'] ? fmt_date($t['deadline'], fmt_date($t['deadline'], 'H:i') === '00:00' ? 'd/m' : 'd/m h:i A') : '';
+            <?php // حل جذري للسرعة: بدل 6000 كارت HTML، بنبعت بيانات مضغوطة والمتصفح بيرسم الكروت الظاهرة بس
+              $D = []; $flags = [];
+              foreach ($rows as $t) { $left = $t['deadline'] ? (strtotime($t['deadline']) - time()) : null; $d = $left !== null ? (int)floor($left / 86400) : null; $act = $left === null || $left > 0; $ev = !$act && $left > -86400 * TND_EVAL_DAYS;
+                $dlTxt = $t['deadline'] ? fmt_date($t['deadline'], fmt_date($t['deadline'], 'H:i') === '00:00' ? 'd/m' : 'd/m h:i A') : '';
                 $bk = $t['booklet'] === null ? '' : ((float)$t['booklet'] > 0 ? number_format((float)$t['booklet']) . ' ' . t('ريال') : t('مجانًا'));
-                $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
-                $j = ['id' => (int)$t['id'], 'name' => $t['name'], 'agency' => (string)$t['agency'], 'branch' => (string)$t['branch'], 'region' => trim((string)($t['region'] ?? '')), 'activity' => trim((string)$t['activity']), 'type' => (string)$t['type'], 'ref' => (string)$t['ref'],
-                  'booklet' => $bk, 'deadline' => $dlTxt, 'inquiry' => $t['inquiry_at'] ? fmt_date($t['inquiry_at'], 'd/m/Y') : '', 'published' => $t['published_at'] ? fmt_date($t['published_at'], 'd/m/Y') : '',
-                  'url' => tnd_url($t), 'hits' => array_values($t['hits']), 'lead' => !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', 'days' => $d]; ?>
-              <article class="t-card<?= $ev ? ' t-ev' : '' ?>" data-mk-row data-id="<?= (int)$t['id'] ?>" data-match="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act ? 1 : 0 ?>" data-soon="<?= $t['hits'] && $t['mark'] !== 'hidden' && $act && $left !== null && $left < 3 * 86400 ? 1 : 0 ?>"
-                data-ev="<?= $ev && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-act="<?= $act && $t['mark'] !== 'hidden' ? 1 : 0 ?>" data-mark="<?= e((string)$t['mark']) ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['agency'] . ' ' . $t['branch'] . ' ' . $t['activity'] . ' ' . $t['ref'])) ?>"
-                data-s-name="<?= e(mb_strtolower($t['name'])) ?>" data-s-act="<?= e(mb_strtolower((string)$t['activity'])) ?>" data-s-dl="<?= $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left) ?>" data-s-bk="<?= (float)$t['booklet'] ?>" data-s-type="<?= e((string)$t['type']) ?>"
-                data-f-src="<?= e(trim((string)($t['src'] ?? ''))) ?>" data-f-co="<?= e($co) ?>" data-f-rg="<?= e(trim((string)($t['region'] ?? ''))) ?>" data-f-act="<?= e(tnd_act_group((string)$t['activity'])) ?>" data-f-agc="<?= e(trim((string)$t['agency'])) ?>" data-f-typ="<?= e(trim((string)$t['type'])) ?>" data-days="<?= $d === null ? '' : (int)$d ?>"
-                data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
-                <label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>"></label>
-                <div class="t-card-top">
-                  <span class="t-dl <?= $d === null ? 'is-none' : (!$act ? 'is-ended' : ($d < 3 ? 'is-red' : ($d < 7 ? 'is-amber' : 'is-green'))) ?>">
-                    <b><?= $d === null ? '·' : (!$act ? e($ev ? t('تحت التقييم') : t('انتهت')) : ($d === 0 ? e(t('النهارده')) : e(t('%s يوم', $d)))) ?></b>
-                    <?php if ($dlTxt): ?><small dir="ltr"><?= e($dlTxt) ?></small><?php endif; ?>
-                  </span>
-                  <span class="t-co" title="<?= e(tnd_country_name($co, false)) ?>"><?= tnd_flag_svg($co, 't-flag') ?> <?= e($co) ?></span>
-                </div>
-                <h3 class="t-name" dir="auto">
-                  <?php if ($isNew): ?><span class="t-tag t-tag-new"><?= e(t('جديدة')) ?></span><?php endif; ?>
-                  <span class="t-tag t-tag-mark <?= in_array($t['mark'], ['fav', 'applied'], true) ? '' : 'hidden' ?>" data-mark-pill><?= e($L[$t['mark']] ?? '') ?></span>
-                  <?= $mark($t['name'], $t['hits']) ?>
-                </h3>
-                <div class="t-agency"><?= ui_icon('id', 'w-3.5 h-3.5') ?><span class="min-w-0" style="overflow-wrap:anywhere"><?= e($t['agency'] ?: '-') ?><?= $t['branch'] && $t['branch'] !== $t['agency'] ? ' · ' . e($t['branch']) : '' ?></span></div>
-                <div class="t-meta">
-                  <?php if (trim((string)$t['activity'])): ?><span class="t-chip"><?= ui_icon('spark', 'w-3 h-3') ?><?= e(trim((string)$t['activity'])) ?></span><?php endif; ?>
-                  <?php if ($t['type']): ?><span class="t-chip"><?= ui_icon('file', 'w-3 h-3') ?><?= e((string)$t['type']) ?></span><?php endif; ?>
-                  <?php if ($bk !== ''): ?><span class="t-chip"><?= ui_icon('file', 'w-3 h-3') ?><?= e(t('الكراسة')) ?>: <?= e($bk) ?></span><?php endif; ?>
-                </div>
-                <div class="t-card-acts">
-                  <button type="button" class="t-act<?= $t['mark'] === 'fav' ? ' on' : '' ?>" data-a="fav" title="<?= e(t('احفظ')) ?>" data-mk-stop><?= ui_icon('star', 'w-4 h-4') ?></button>
-                  <button type="button" class="t-act<?= $t['mark'] === 'applied' ? ' on' : '' ?>" data-a="applied" title="<?= e(t('قدّمت عليها')) ?>" data-mk-stop><?= ui_icon('check', 'w-4 h-4') ?></button>
-                  <?php if (module_enabled('crm') && can('crm.view')): ?><button type="button" class="t-act" data-a="deal" title="<?= e(t('حوّلها لصفقة في العملاء')) ?>" data-mk-stop><?= ui_icon('user_plus', 'w-4 h-4') ?></button><?php endif; ?>
-                  <button type="button" class="t-act" data-a="hidden" title="<?= e(t('مش مناسبة')) ?>" data-mk-stop><?= ui_icon('x', 'w-4 h-4') ?></button>
-                  <span class="flex-1"></span>
-                  <a class="t-open" href="<?= e(tnd_url($t)) ?>" target="_blank" rel="noopener" title="<?= e(t('افتحها في المصدر')) ?>" data-mk-stop><?= e(t('المصدر')) ?> <?= ui_icon('link', 'w-3.5 h-3.5') ?></a>
-                </div>
-              </article>
-            <?php endforeach; ?>
+                $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA'; if (!isset($flags[$co])) $flags[$co] = [tnd_flag_svg($co, 't-flag'), tnd_country_name($co, false)];
+                $hid = $t['mark'] === 'hidden';
+                $D[] = [(int)$t['id'], (string)$t['name'], (string)$t['agency'], (string)$t['branch'], trim((string)($t['region'] ?? '')), trim((string)$t['activity']), (string)$t['type'], (string)$t['ref'],
+                  $bk, $dlTxt, $t['inquiry_at'] ? fmt_date($t['inquiry_at'], 'd/m/Y') : '', $t['published_at'] ? fmt_date($t['published_at'], 'd/m/Y') : '', tnd_url($t), array_values($t['hits']),
+                  !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', $d, (string)$t['mark'], $act ? 1 : 0, $ev ? 1 : 0, strtotime($t['first_seen']) > time() - 86400 ? 1 : 0,
+                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity'])]; }
+              $crmOk = module_enabled('crm') && can('crm.view');
+              $TC = ['flags' => $flags, 'crm' => $crmOk, 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
+                'L' => ['eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'today' => t('النهارده'), 'days' => t('%s يوم', '%s'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '']]; ?>
+            <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC, 'r' => $D], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
+            <script>
+            (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c, body = document.currentScript.parentNode, frag = document.createDocumentFragment();
+              function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+              function hl(txt, hits) { var h = esc(txt); (hits || []).filter(Boolean).sort(function (a, b) { return b.length - a.length; }).forEach(function (w) { var e = esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); h = h.replace(new RegExp('(' + e + ')', 'gi'), '<mark>$1</mark>'); }); return h; }
+              window.tndFill = function (r) { if (!r._t) return; var t = r._t; r._t = null; var I = C.ic, L = C.L, d = t[15], act = t[17], ev = t[18], m = t[16];
+                r.dataset.j = JSON.stringify({ id: t[0], name: t[1], agency: t[2], branch: t[3], region: t[4], activity: t[5], type: t[6], ref: t[7], booklet: t[8], deadline: t[9], inquiry: t[10], published: t[11], url: t[12], hits: t[13], lead: t[14], days: d });
+                var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), lbl = d === null ? '·' : (!act ? (ev ? L.eval : L.ended) : (d === 0 ? L.today : L.days.replace('%s', d))), f = C.flags[t[23]] || ['', ''];
+                r.innerHTML = '<label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="' + esc(L.sel) + '"></label>'
+                  + '<div class="t-card-top"><span class="t-dl ' + cls + '"><b>' + esc(lbl) + '</b>' + (t[9] ? '<small dir="ltr">' + esc(t[9]) + '</small>' : '') + '</span><span class="t-co" title="' + esc(f[1]) + '">' + f[0] + ' ' + esc(t[23]) + '</span></div>'
+                  + '<h3 class="t-name" dir="auto">' + (t[19] ? '<span class="t-tag t-tag-new">' + esc(L.new) + '</span>' : '') + '<span class="t-tag t-tag-mark ' + (m === 'fav' || m === 'applied' ? '' : 'hidden') + '" data-mark-pill>' + esc(L['m' + m] || '') + '</span>' + hl(t[1], t[13]) + '</h3>'
+                  + '<div class="t-agency">' + I.id + '<span class="min-w-0" style="overflow-wrap:anywhere">' + esc(t[2] || '-') + (t[3] && t[3] !== t[2] ? ' · ' + esc(t[3]) : '') + '</span></div>'
+                  + '<div class="t-meta">' + (t[5] ? '<span class="t-chip">' + I.spark + esc(t[5]) + '</span>' : '') + (t[6] ? '<span class="t-chip">' + I.file + esc(t[6]) + '</span>' : '') + (t[8] ? '<span class="t-chip">' + I.file + esc(L.booklet) + ': ' + esc(t[8]) + '</span>' : '') + '</div>'
+                  + '<div class="t-card-acts"><button type="button" class="t-act' + (m === 'fav' ? ' on' : '') + '" data-a="fav" title="' + esc(L.fav) + '" data-mk-stop>' + I.star + '</button>'
+                  + '<button type="button" class="t-act' + (m === 'applied' ? ' on' : '') + '" data-a="applied" title="' + esc(L.applied) + '" data-mk-stop>' + I.check + '</button>'
+                  + (C.crm ? '<button type="button" class="t-act" data-a="deal" title="' + esc(L.deal) + '" data-mk-stop>' + I.up + '</button>' : '')
+                  + '<button type="button" class="t-act" data-a="hidden" title="' + esc(L.hidden) + '" data-mk-stop>' + I.x + '</button><span class="flex-1"></span>'
+                  + '<a class="t-open" href="' + esc(t[12]) + '" target="_blank" rel="noopener" title="' + esc(L.open) + '" data-mk-stop>' + esc(L.src) + ' ' + I.link + '</a></div>'; };
+              J.r.forEach(function (t) { var a = document.createElement('article'), hid = t[16] === 'hidden', act = t[17], ev = t[18], d = t[15], low = function (x) { return String(x || '').toLowerCase(); };
+                a.className = 't-card' + (ev ? ' t-ev' : ''); a.setAttribute('data-mk-row', ''); var ds = a.dataset;
+                ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.act = act && !hid ? 1 : 0; ds.mark = t[16];
+                ds.q = low(t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + t[5] + ' ' + t[7]); ds.sName = low(t[1]); ds.sAct = low(t[5]); ds.sDl = t[20]; ds.sBk = t[21]; ds.sType = t[6];
+                ds.fSrc = t[22]; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; frag.appendChild(a); });
+              body.appendChild(frag);
+              // ارسم الكارت أول ما يبقى ظاهر (الترقيم 24 في الصفحة)
+              var mo = new MutationObserver(function (ms) { ms.forEach(function (x) { if (x.target._t && x.target.style.display !== 'none') tndFill(x.target); }); });
+              [].forEach.call(body.querySelectorAll('[data-mk-row]'), function (r) { mo.observe(r, { attributes: true, attributeFilter: ['style'] }); });
+              addEventListener('DOMContentLoaded', function () { [].forEach.call(body.querySelectorAll('[data-mk-row]'), function (r) { if (r._t && r.style.display !== 'none' && r.offsetParent) tndFill(r); }); });
+            })();
+            </script>
           </div>
           <p data-mk-empty class="hidden tnd-empty"><?= ui_icon('search', 'w-8 h-8') ?><span><?= e($cfg['words'] ? t('مفيش منافسات هنا. جرّب حالة تانية أو كلمات بحث أكتر.') : t('مفيش حاجة هنا.')) ?></span></p>
 

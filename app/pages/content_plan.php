@@ -173,14 +173,14 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
 .cpx-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cpx-chip{font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;background:rgb(var(--ink-50));border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-600))}
 .cpx-meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}.cpx-human{font-size:11px;color:rgb(var(--ink-400))}
 .cpx-status{font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px}
-.cpx-ink{background:rgb(var(--ink-100));color:rgb(var(--ink-700))}.cpx-green{background:#dcfce7;color:#15803d}.cpx-red{background:#fee2e2;color:#b91c1c}.cpx-amber{background:#fef3c7;color:#b45309}
+.cpx-ink{background:rgb(var(--ink-100));color:rgb(var(--ink-700))}.cpx-green{background:#dcfce7;color:#15803d}.cpx-red{background:rgb(var(--red-100));color:#b91c1c}.cpx-amber{background:rgb(var(--amber-100));color:#b45309}
 .cpx-body{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;padding:18px 20px}
 .cpx-grid .cpx-body{grid-template-columns:1fr}.cpx-grid .cpx-prev{max-width:260px;margin-inline:auto}
 .cpx-prev{display:block;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:rgb(var(--ink-100));border:1px solid rgb(var(--ink-200))}
 .cpx-prev img,.cpx-prev video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}.cpx-prev:hover img{transform:scale(1.04)}
-.cpx-ph{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:16px;background:linear-gradient(160deg,rgb(var(--brand-600,37 99 235)),#078A4C);color:#fff}
+.cpx-ph{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:16px;background:linear-gradient(160deg,rgb(var(--brand-600,37 99 235)),rgb(var(--brand-600)));color:#fff}
 .cpx-ph span{font-size:19px;font-weight:800;line-height:1.35}.cpx-ph small{font-size:11px;opacity:.75}
-.cpx-qc{border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;color:#92400e}.cpx-qc summary{cursor:pointer;font-weight:700}.cpx-qc p{margin:6px 0 0;line-height:1.7}
+.cpx-qc{border:1px solid rgb(var(--amber-200));background:rgb(var(--amber-50));border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;color:#92400e}.cpx-qc summary{cursor:pointer;font-weight:700}.cpx-qc p{margin:6px 0 0;line-height:1.7}
 .cpx-tabs{display:flex;gap:4px;padding:4px;background:rgb(var(--ink-100));border-radius:12px;margin-bottom:12px;overflow-x:auto}
 .cpx-tab{flex:1;white-space:nowrap;font-size:13px;font-weight:700;padding:8px 12px;border-radius:9px;color:rgb(var(--ink-500));transition:background .15s,color .15s}
 .cpx-tab:hover{color:rgb(var(--ink-800))}.cpx-tab.on{background:var(--surface,rgb(var(--surface)));color:rgb(var(--brand-700,29 78 216));box-shadow:0 1px 3px rgba(8,21,16,.12)}
@@ -192,7 +192,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
 .cpx-main>.mt-3.rounded-xl{border-radius:14px!important}
 .cpx-foot{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px;background:rgb(var(--ink-50));border-top:1px solid rgb(var(--ink-100))}
 .cpx-btn{font-size:13.5px;font-weight:700;padding:9px 16px;border-radius:12px;background:var(--surface,rgb(var(--surface)));border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-700));transition:all .15s}
-.cpx-btn:hover{border-color:rgb(var(--ink-300));color:rgb(var(--ink-900))}.cpx-ok{background:#147A4D;border-color:#147A4D;color:#fff}.cpx-ok:hover{background:#15803d;color:#fff}
+.cpx-btn:hover{border-color:rgb(var(--ink-300));color:rgb(var(--ink-900))}.cpx-ok{background:rgb(var(--brand-700));border-color:rgb(var(--brand-700));color:#fff}.cpx-ok:hover{background:#15803d;color:#fff}
 .cpx-skel{display:grid;gap:8px;padding:18px 20px}.cpx-skel span{height:14px;border-radius:8px;background:rgb(var(--ink-100));animation:pulse 1.4s infinite}.cpx-skel span:nth-child(2){width:80%}.cpx-skel span:nth-child(3){width:55%}
 @media (max-width:760px){.cpx-body{grid-template-columns:1fr}.cpx-prev{max-width:240px}#cpx-stats{grid-template-columns:repeat(2,1fr)}.cpx-grid{grid-template-columns:1fr}}
 </style>
@@ -285,7 +285,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         <button type="button" data-gen="image" class="btn-ghost !py-2"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('توليد صورة')) ?></button>
         <button type="button" data-gen="video" class="btn-ghost !py-2"><?= ui_icon('play', 'w-4 h-4') ?><?= e(t('توليد فيديو')) ?></button>
         <button type="button" data-gen="carousel" class="btn-ghost !py-2"><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('توليد كاروسيل')) ?></button>
-        <button type="button" data-bulk="approved" class="!py-2 px-4 rounded-xl font-semibold text-[#fff] inline-flex items-center gap-1.5" style="background:#147A4D">✓ <?= e(t('إرسال للمخزون')) ?></button>
+        <button type="button" data-bulk="approved" class="!py-2 px-4 rounded-xl font-semibold text-[#fff] inline-flex items-center gap-1.5" style="background:rgb(var(--brand-700))">✓ <?= e(t('إرسال للمخزون')) ?></button>
         <button type="button" data-bulk="rejected" class="btn-ghost !py-2 text-red-600"><?= e(t('رفض')) ?></button>
         <button type="button" id="cp-fx" class="px-2 text-ink-400" title="<?= e(t('إلغاء التحديد')) ?>">✕</button>
       </div>
@@ -299,29 +299,29 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       .cpw-steps li{list-style:none}
       .cpw-steps button{border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));border-radius:999px;padding:8px 14px;color:rgb(var(--ink-500));font-weight:700;transition:.2s}
       .cpw-steps button span:first-child{width:22px;height:22px;background:rgb(var(--ink-100))!important;border:0!important;color:rgb(var(--ink-500))}
-      .cpw-steps button.on{background:linear-gradient(90deg,#078A4C,#0CD273);color:#fff!important;border-color:transparent;box-shadow:0 10px 20px -8px rgba(7,138,76,.55)}
+      .cpw-steps button.on{background:linear-gradient(90deg,rgb(var(--brand-600)),rgb(var(--brand-500)));color:#fff!important;border-color:transparent;box-shadow:0 10px 20px -8px rgba(7,138,76,.55)}
       .cpw-steps button.on span:first-child{background:rgba(255,255,255,.25)!important;color:#fff}
-      .cpw-steps button.done{color:#147A4D!important;border-color:#bbf7d0;background:#f0fdf4}
-      .cpw-steps button.done span:first-child{background:#dcfce7!important;color:#147A4D}
+      .cpw-steps button.done{color:rgb(var(--brand-700))!important;border-color:#bbf7d0;background:#f0fdf4}
+      .cpw-steps button.done span:first-child{background:#dcfce7!important;color:rgb(var(--brand-700))}
       .cpw-grid{display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start;margin-top:14px}
       .cpw-main{background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:20px;box-shadow:0 1px 2px rgba(8,21,16,.03);min-width:0}
       .cpw-grid>*{min-width:0}
       .cpw-side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
-      .cpw-pv{background:rgb(var(--ink-900));border-radius:18px;padding:14px}
+      .cpw-pv{background:#081510;border-radius:18px;padding:14px}
       .cpw-pv-h{font-size:12px;color:rgb(var(--ink-400));margin-bottom:10px;display:flex;align-items:center;gap:6px}
-      .cpw-pv-h i{width:7px;height:7px;border-radius:999px;background:#0CD273;box-shadow:0 0 0 4px rgba(132,204,22,.25);display:inline-block}
+      .cpw-pv-h i{width:7px;height:7px;border-radius:999px;background:rgb(var(--brand-500));box-shadow:0 0 0 4px rgba(132,204,22,.25);display:inline-block}
       .cpw-est{background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:16px;padding:12px 14px;font-size:12px;text-align:center;color:rgb(var(--ink-600))}
       .cpw-prog{background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:16px;padding:12px 14px}
       .cpw-prog-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:rgb(var(--ink-500));margin-bottom:8px}
-      .cpw-prog-top b{color:#078A4C;font-size:13px}
+      .cpw-prog-top b{color:rgb(var(--brand-600));font-size:13px}
       .cpw-prog-bar{height:7px;background:rgb(var(--ink-100));border-radius:999px;overflow:hidden}
-      .cpw-prog-bar i{display:block;height:100%;width:20%;background:linear-gradient(90deg,#078A4C,#0CD273);border-radius:999px;transition:width .45s cubic-bezier(.22,1,.36,1)}
+      .cpw-prog-bar i{display:block;height:100%;width:20%;background:linear-gradient(90deg,rgb(var(--brand-600)),rgb(var(--brand-500)));border-radius:999px;transition:width .45s cubic-bezier(.22,1,.36,1)}
       #cp-wiz .input,#cp-wiz select,#cp-wiz textarea{border-radius:12px}
-      #cp-wiz .input:focus,#cp-wiz select:focus,#cp-wiz textarea:focus{outline:none;border-color:#078A4C;box-shadow:0 0 0 3px rgba(7,138,76,.14)}
+      #cp-wiz .input:focus,#cp-wiz select:focus,#cp-wiz textarea:focus{outline:none;border-color:rgb(var(--brand-600));box-shadow:0 0 0 3px rgba(7,138,76,.14)}
       #cp-wiz .label{font-weight:700}
       .cpw-main{padding-bottom:24px}
       .cpw-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:4px}
-      .cpw-head-ic{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#EAFBF2,#E1FDEF);color:#078A4C;display:grid;place-items:center;font-size:22px;flex:none;box-shadow:inset 0 0 0 1px rgba(7,138,76,.08)}
+      .cpw-head-ic{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,rgb(var(--brand-50)),#E1FDEF);color:rgb(var(--brand-600));display:grid;place-items:center;font-size:22px;flex:none;box-shadow:inset 0 0 0 1px rgba(7,138,76,.08)}
       .cpw-nav{display:flex;gap:10px}
       .cpw-nav>.btn-primary,.cpw-nav>.btn-ghost{flex:1;justify-content:center;border-radius:14px;padding:12px 10px}
       @media(max-width:860px){.cpw-grid{grid-template-columns:1fr}.cpw-side{position:static}}
@@ -529,7 +529,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
               <?php endforeach; ?>
             </select>
           </div>
-          <div class="rounded-xl border border-ink-200 grid place-items-center px-4 py-4 overflow-hidden" style="background:linear-gradient(135deg,#0B301E,#078A4C)">
+          <div class="rounded-xl border border-ink-200 grid place-items-center px-4 py-4 overflow-hidden" style="background:linear-gradient(135deg,#0B301E,rgb(var(--brand-600)))">
             <div id="cp-font-prev" class="text-center leading-tight text-white">
               <div class="text-3xl font-extrabold"><?= e(t('عنوان تجريبي')) ?></div>
               <div class="text-base mt-1.5 opacity-90" dir="ltr">Sample Heading</div>
