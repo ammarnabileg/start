@@ -80,7 +80,7 @@
       + '<div class="flex items-end gap-1.5 h-28" dir="ltr">' + days.map(function (x) {
         var t = x.i + x.o + x.m, h = function (v) { return (v / max * 100) + '%'; };
         return '<div data-day="' + x.k + '" class="cl-bar flex-1 h-full flex flex-col justify-end group relative cursor-pointer rounded hover:bg-ink-50" title="' + esc(x.d.toLocaleDateString()) + ' · ' + esc(X['in']) + ' ' + x.i + ' · ' + esc(X.out) + ' ' + x.o + ' · ' + esc(X.miss) + ' ' + x.m + '">'
-          + '<div class="w-full rounded-t-sm" style="height:' + h(x.m) + ';background:#dc2626"></div><div class="w-full" style="height:' + h(x.o) + ';background:#078A4C"></div><div class="w-full rounded-b-sm" style="height:' + h(x.i) + ';background:#147A4D"></div>'
+          + '<div class="w-full rounded-t-sm" style="height:' + h(x.m) + ';background:#dc2626"></div><div class="w-full" style="height:' + h(x.o) + ';background:rgb(var(--brand-600))"></div><div class="w-full rounded-b-sm" style="height:' + h(x.i) + ';background:rgb(var(--brand-700))"></div>'
           + (t ? '' : '<div class="w-full h-0.5 bg-ink-100 rounded"></div>') + '</div>';
       }).join('') + '</div>'
       + '<div class="flex gap-1.5 mt-1 text-[10px] text-ink-400" dir="ltr">' + days.map(function (x, i) { return '<span class="flex-1 text-center">' + (i % 2 ? '' : x.d.getDate()) + '</span>'; }).join('') + '</div>';

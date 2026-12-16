@@ -9,7 +9,7 @@ if ($m && function_exists('ws_closed') && ws_closed((int)$m['workspace_id'])) { 
 if (!empty($_GET['x']) && $_SERVER['REQUEST_METHOD'] !== 'POST' && $m) { // خطوة تأكيد: برامج فحص الإيميل بتفتح كل الروابط لوحدها
     header('Content-Type: text/html; charset=utf-8');
     $yes = 'index.php?' . http_build_query(['p' => 'crm_t', 'k' => $k, 'x' => 1, 'y' => 1]);
-    exit('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><div style="font-family:system-ui,Tahoma,sans-serif;max-width:420px;margin:15vh auto;text-align:center;color:#081510" dir="auto"><p>' . e(t('هل تريد إلغاء الاشتراك في رسائلنا؟')) . '</p><form method="post" action="' . e($yes) . '"><button type="submit" style="display:inline-block;background:#081510;color:#fff;padding:10px 18px;border-radius:10px;border:0;font:inherit;cursor:pointer">' . e(t('نعم، ألغِ الاشتراك')) . '</button></form></div>');
+    exit('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><div style="font-family:system-ui,Tahoma,sans-serif;max-width:420px;margin:15vh auto;text-align:center;color:rgb(var(--ink-900))" dir="auto"><p>' . e(t('هل تريد إلغاء الاشتراك في رسائلنا؟')) . '</p><form method="post" action="' . e($yes) . '"><button type="submit" style="display:inline-block;background:#081510;color:#fff;padding:10px 18px;border-radius:10px;border:0;font:inherit;cursor:pointer">' . e(t('نعم، ألغِ الاشتراك')) . '</button></form></div>');
 }
 if (!empty($_GET['x']) && !$m) { http_response_code(404); exit('<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:2rem">' . e(t('الرابط ده مش صالح. رد على الإيميل واطلب إلغاء الاشتراك.')) . '</p>'); }
 if (!empty($_GET['x'])) {
@@ -18,7 +18,7 @@ if (!empty($_GET['x'])) {
         if ($uq->rowCount()) crm_act_add((int)$m['lead_id'], 'note', '🚫 ' . t('لغى الاشتراك في الإيميلات'));
     });
     header('Content-Type: text/html; charset=utf-8');
-    exit('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div style="font-family:system-ui,Tahoma,sans-serif;max-width:420px;margin:15vh auto;text-align:center;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><div style="font-size:40px">✓</div><p>' . e(t('اتلغى اشتراكك. مش هتوصلك إيميلات تاني مننا.')) . '</p></div>');
+    exit('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div style="font-family:system-ui,Tahoma,sans-serif;max-width:420px;margin:15vh auto;text-align:center;color:rgb(var(--ink-900))" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><div style="font-size:40px">✓</div><p>' . e(t('اتلغى اشتراكك. مش هتوصلك إيميلات تاني مننا.')) . '</p></div>');
 }
 if ($u !== '') {
     if (!preg_match('~^https?://~i', $u)) { http_response_code(400); exit('bad link'); }
