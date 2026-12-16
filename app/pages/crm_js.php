@@ -9,7 +9,7 @@ $c = crm_track_cfg($wid);
 $base = base_url() . '/index.php';
 $form = $base . '?' . http_build_query(['p' => 'lead_form', 'w' => $wid, 't' => $real]);
 $wa = preg_replace('/\D/', '', (string)$c['wa']);
-$color = preg_match('/^#[0-9a-f]{6}$/i', (string)$c['color']) ? $c['color'] : '#4f46e5';
+$color = preg_match('/^#[0-9a-f]{6}$/i', (string)$c['color']) ? $c['color'] : '#078A4C';
 // نصوص الودجت الافتراضية تتبع لغة مساحة العمل (عربي/إنجليزي)
 $wlang = setting('ws_lang_' . $wid, 'ar') === 'en' ? 'en' : 'ar';
 $D = $wlang === 'en'

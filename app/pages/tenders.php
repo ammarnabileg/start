@@ -173,7 +173,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-side-grp{border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.85rem}
       .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}
-      .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:#94a3b8}.mk-pager button.on{background:#2563eb;border-color:#2563eb;color:#fff}.mk-pager button[disabled]{opacity:.4}
+      .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:#94a3b8}.mk-pager button.on{background:#078A4C;border-color:#078A4C;color:#fff}.mk-pager button[disabled]{opacity:.4}
       #tnd:not(.tnd-ready) .t-card[data-match="0"],#tnd:not(.tnd-ready) .t-card:nth-of-type(n+25){display:none} /* قبل ما الجافاسكربت يخلص: تناسبك بس */
       .t-card.t-ev{opacity:.5;filter:grayscale(.6)}.t-card.t-ev:hover{opacity:.85;filter:none}
       .t-flag{display:inline-block;width:1.15rem;height:.8rem;border-radius:2px;vertical-align:-1px;box-shadow:0 0 0 1px rgb(15 23 42/.12)}
@@ -189,10 +189,10 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .dark .tnd-st-ic{background:#1e293b;color:#94a3b8}
       .tnd-st-l{flex:1;text-align:start}
       .tnd-st-n{font-size:.78rem;font-weight:800;color:var(--tink);font-variant-numeric:tabular-nums}
-      .tnd-st.mk-on{background:#eff6ff}.tnd-st.mk-on .tnd-st-l,.tnd-st.mk-on .tnd-st-n{color:#1d4ed8}
-      .dark .tnd-st.mk-on{background:rgb(37 99 235/.16)}.dark .tnd-st.mk-on .tnd-st-l,.dark .tnd-st.mk-on .tnd-st-n{color:#93c5fd}
-      .tnd-st.mk-on .tnd-st-ic{background:#dbeafe;color:#1d4ed8}.dark .tnd-st.mk-on .tnd-st-ic{background:rgb(37 99 235/.3);color:#bfdbfe}
-      .tnd-st-match.mk-on .tnd-st-ic{background:#ede9fe;color:#6d28d9}
+      .tnd-st.mk-on{background:#EAFBF2}.tnd-st.mk-on .tnd-st-l,.tnd-st.mk-on .tnd-st-n{color:#1d4ed8}
+      .dark .tnd-st.mk-on{background:rgb(37 99 235/.16)}.dark .tnd-st.mk-on .tnd-st-l,.dark .tnd-st.mk-on .tnd-st-n{color:#A0ECC3}
+      .tnd-st.mk-on .tnd-st-ic{background:#CFF6E1;color:#1d4ed8}.dark .tnd-st.mk-on .tnd-st-ic{background:rgb(37 99 235/.3);color:#bfdbfe}
+      .tnd-st-match.mk-on .tnd-st-ic{background:#ede9fe;color:#078A4C}
       .tnd-st-soon.mk-on .tnd-st-ic{background:#fee2e2;color:#b91c1c}
       .tnd-st-fav.mk-on .tnd-st-ic{background:#fef3c7;color:#b45309}
       .tnd-st-applied.mk-on .tnd-st-ic{background:#ecfccb;color:#4d7c0f}
@@ -202,9 +202,9 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-fac select{appearance:none;-webkit-appearance:none;width:100%;height:2.4rem;border:1px solid var(--tline);background:var(--tbg);border-radius:11px;padding:0 2rem 0 2.1rem;font-size:.8rem;font-weight:600;color:#334155;cursor:pointer;outline:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:left .6rem center}
       html[dir=rtl] .tnd-fac select{background-position:left .6rem center;padding:0 2.1rem 0 2rem}
       .dark .tnd-fac select{color:#e2e8f0}
-      .tnd-fac select:focus{border-color:#93c5fd;box-shadow:0 0 0 3px rgb(147 197 253/.25)}
-      .tnd-fac select[data-on]{border-color:#2563eb;color:#1d4ed8;background-color:#eff6ff}
-      .dark .tnd-fac select[data-on]{background-color:rgb(37 99 235/.15);border-color:#3b82f6;color:#93c5fd}
+      .tnd-fac select:focus{border-color:#A0ECC3;box-shadow:0 0 0 3px rgb(147 197 253/.25)}
+      .tnd-fac select[data-on]{border-color:#078A4C;color:#1d4ed8;background-color:#EAFBF2}
+      .dark .tnd-fac select[data-on]{background-color:rgb(37 99 235/.15);border-color:#078A4C;color:#A0ECC3}
       .tnd-fac-clear{display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:700;color:#be123c}
       .tnd-fac-clear:hover{color:#9f1239}
 
@@ -220,15 +220,15 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-sort-l{font-size:.74rem;color:var(--tmut)}
       .tnd-sort-b{font-size:.76rem;font-weight:600;color:#475569;padding:.35rem .6rem;border:1px solid var(--tline);border-radius:9px;background:var(--tbg)}
       .dark .tnd-sort-b{color:#cbd5e1}
-      .tnd-sort-b:hover{border-color:#93c5fd}
-      .tnd-sort-b[data-dir=asc],.tnd-sort-b[data-dir=desc]{border-color:#2563eb;color:#1d4ed8;background:#eff6ff}
+      .tnd-sort-b:hover{border-color:#A0ECC3}
+      .tnd-sort-b[data-dir=asc],.tnd-sort-b[data-dir=desc]{border-color:#078A4C;color:#1d4ed8;background:#EAFBF2}
       .tnd-sort-b[data-dir=asc]::after{content:' ↑'}.tnd-sort-b[data-dir=desc]::after{content:' ↓'}
-      .dark .tnd-sort-b[data-dir=asc],.dark .tnd-sort-b[data-dir=desc]{background:rgb(37 99 235/.15);color:#93c5fd}
+      .dark .tnd-sort-b[data-dir=asc],.dark .tnd-sort-b[data-dir=desc]{background:rgb(37 99 235/.15);color:#A0ECC3}
       .tnd-hbtn{display:inline-flex;align-items:center;gap:.35rem;height:2.6rem;padding:0 .85rem;border:1px solid var(--tline);border-radius:12px;background:var(--tbg);font-size:.82rem;font-weight:600;color:#334155}
       .dark .tnd-hbtn{color:#e2e8f0}
-      .tnd-hbtn:hover{border-color:#93c5fd}
-      .tnd-hbtn em{font-style:normal;font-size:.66rem;font-weight:800;background:#2563eb;color:#fff;border-radius:99px;padding:0 .4rem}
-      .tnd-hbtn-pri{background:#2563eb;border-color:#2563eb;color:#fff}.tnd-hbtn-pri:hover{background:#1d4ed8;border-color:#1d4ed8}
+      .tnd-hbtn:hover{border-color:#A0ECC3}
+      .tnd-hbtn em{font-style:normal;font-size:.66rem;font-weight:800;background:#078A4C;color:#fff;border-radius:99px;padding:0 .4rem}
+      .tnd-hbtn-pri{background:#078A4C;border-color:#078A4C;color:#fff}.tnd-hbtn-pri:hover{background:#1d4ed8;border-color:#1d4ed8}
       .tnd-upd{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--tmut);white-space:nowrap}
       .tnd-upd svg{color:#94a3b8;flex:none}
       .js-tnd-refresh.is-busy{opacity:.65;pointer-events:none}.js-tnd-refresh.is-busy svg{animation:tndspin 1s linear infinite}
@@ -238,22 +238,22 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.85rem}
       .t-card{position:relative;display:flex;flex-direction:column;gap:.55rem;border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.9rem;cursor:pointer;transition:.15s}
       .t-card:hover{border-color:#bfdbfe;box-shadow:0 10px 30px -14px rgb(15 23 42/.22);transform:translateY(-1px)}
-      .t-card.mk-sel{border-color:#2563eb;box-shadow:0 0 0 2px rgb(37 99 235/.2)}
-      .t-card.mk-focus{outline:2px solid #93c5fd;outline-offset:2px}
+      .t-card.mk-sel{border-color:#078A4C;box-shadow:0 0 0 2px rgb(37 99 235/.2)}
+      .t-card.mk-focus{outline:2px solid #A0ECC3;outline-offset:2px}
       .t-card-sel{position:absolute;inset-inline-end:.7rem;top:.7rem;opacity:0;transition:.12s;z-index:2}
       .t-card:hover .t-card-sel,.t-card.mk-sel .t-card-sel{opacity:1}
-      .t-card-sel input{width:1.1rem;height:1.1rem;accent-color:#2563eb;cursor:pointer}
+      .t-card-sel input{width:1.1rem;height:1.1rem;accent-color:#078A4C;cursor:pointer}
       .t-card-top{display:flex;align-items:center;gap:.5rem}
       .t-dl{display:inline-flex;flex-direction:column;line-height:1.15;padding:.3rem .6rem;border-radius:10px;font-weight:800}
       .t-dl b{font-size:.84rem}.t-dl small{font-size:.64rem;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
       .t-dl.is-red{background:#fee2e2;color:#b91c1c}.t-dl.is-amber{background:#fef3c7;color:#b45309}.t-dl.is-green{background:#ecfccb;color:#4d7c0f}
       .t-dl.is-ended,.t-dl.is-none{background:#f1f5f9;color:#64748b}
       .dark .t-dl.is-red{background:rgb(127 29 29/.3);color:#fca5a5}.dark .t-dl.is-amber{background:rgb(120 53 15/.3);color:#fcd34d}.dark .t-dl.is-green{background:rgb(63 98 18/.3);color:#bef264}.dark .t-dl.is-ended,.dark .t-dl.is-none{background:#1e293b;color:#94a3b8}
-      .t-co{margin-inline-start:auto;display:grid;place-items:center;min-width:1.9rem;height:1.5rem;padding:0 .4rem;border-radius:7px;background:#eff6ff;color:#1d4ed8;font-size:.66rem;font-weight:800;letter-spacing:.03em}
-      .dark .t-co{background:rgb(37 99 235/.16);color:#93c5fd}
+      .t-co{margin-inline-start:auto;display:grid;place-items:center;min-width:1.9rem;height:1.5rem;padding:0 .4rem;border-radius:7px;background:#EAFBF2;color:#1d4ed8;font-size:.66rem;font-weight:800;letter-spacing:.03em}
+      .dark .t-co{background:rgb(37 99 235/.16);color:#A0ECC3}
       .t-name{font-size:.92rem;font-weight:700;color:var(--tink);line-height:1.5;overflow-wrap:anywhere}
       .t-tag{display:inline-block;font-size:.62rem;font-weight:800;border-radius:6px;padding:.08rem .35rem;vertical-align:middle;margin-inline-end:.25rem}
-      .t-tag-new{background:#2563eb;color:#fff}
+      .t-tag-new{background:#078A4C;color:#fff}
       .t-tag-mark{background:#fef3c7;color:#92400e}.dark .t-tag-mark{background:rgb(120 53 15/.35);color:#fcd34d}
       .t-agency{display:flex;align-items:center;gap:.3rem;font-size:.76rem;color:var(--tmut);min-width:0}
       .t-agency svg{flex:none;color:#94a3b8}
@@ -265,8 +265,8 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .t-act:hover{background:#f1f5f9;color:#0f172a}.dark .t-act:hover{background:#1e293b;color:#f1f5f9}
       .t-act.on{background:#fef3c7;color:#b45309}.t-act[data-a=applied].on{background:#ecfccb;color:#4d7c0f}
       .dark .t-act.on{background:rgb(120 53 15/.35);color:#fcd34d}.dark .t-act[data-a=applied].on{background:rgb(63 98 18/.35);color:#bef264}
-      .t-open{display:inline-flex;align-items:center;gap:.25rem;font-size:.74rem;font-weight:700;color:#2563eb;padding:.35rem .5rem;border-radius:8px}
-      .t-open:hover{background:#eff6ff}.dark .t-open{color:#93c5fd}.dark .t-open:hover{background:rgb(37 99 235/.15)}
+      .t-open{display:inline-flex;align-items:center;gap:.25rem;font-size:.74rem;font-weight:700;color:#078A4C;padding:.35rem .5rem;border-radius:8px}
+      .t-open:hover{background:#EAFBF2}.dark .t-open{color:#A0ECC3}.dark .t-open:hover{background:rgb(37 99 235/.15)}
 
       .tnd-empty{display:flex;flex-direction:column;align-items:center;gap:.6rem;padding:3rem 1rem;text-align:center;font-size:.86rem;color:var(--tmut)}
       .tnd-empty svg{color:#cbd5e1}.tnd-empty.hidden{display:none}
@@ -325,12 +325,12 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .kwp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(460px,94vw);max-height:85vh;overflow-y:auto;border-radius:16px;border:1px solid #e2e8f0;background:#fff;padding:.75rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4);font-size:.8rem}
       .kwp::backdrop{background:rgb(15 23 42/.45)}
       .kwp-h{display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem}.kwp-h b{font-size:.92rem;color:#0f172a}
-      .kwp-n{font-size:.68rem;font-weight:700;background:#eff6ff;color:#1d4ed8;border-radius:99px;padding:0 .45rem}
-      .kwp-ai{margin-inline-start:auto;display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:600;padding:.2rem .5rem;border-radius:99px;background:#f5f3ff;color:#6d28d9}
+      .kwp-n{font-size:.68rem;font-weight:700;background:#EAFBF2;color:#1d4ed8;border-radius:99px;padding:0 .45rem}
+      .kwp-ai{margin-inline-start:auto;display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:600;padding:.2rem .5rem;border-radius:99px;background:#f5f3ff;color:#078A4C}
       .kwp-x{width:1.7rem;height:1.7rem;border-radius:8px;display:grid;place-items:center;color:#64748b}.kwp-x:hover{background:#f1f5f9}
       .kwp-note{display:flex;gap:.3rem;align-items:flex-start;font-size:.7rem;color:#64748b;line-height:1.5;margin-bottom:.5rem}
-      .kwp-add{display:flex;gap:.3rem;margin:0 0 .5rem}.kwp-add input{flex:1;min-width:0;height:2rem;border:1px solid #e2e8f0;border-radius:10px;padding:0 .6rem;font-size:.8rem;outline:none}.kwp-add input:focus{border-color:#93c5fd}
-      .kwp-add button{width:2rem;height:2rem;border-radius:10px;display:grid;place-items:center;background:#2563eb;color:#fff}
+      .kwp-add{display:flex;gap:.3rem;margin:0 0 .5rem}.kwp-add input{flex:1;min-width:0;height:2rem;border:1px solid #e2e8f0;border-radius:10px;padding:0 .6rem;font-size:.8rem;outline:none}.kwp-add input:focus{border-color:#A0ECC3}
+      .kwp-add button{width:2rem;height:2rem;border-radius:10px;display:grid;place-items:center;background:#078A4C;color:#fff}
       .kwp-tabs{display:flex;gap:.2rem;padding:.2rem;background:#f1f5f9;border-radius:10px;margin-bottom:.5rem}
       .kwp-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:.3rem;font-size:.74rem;font-weight:600;color:#64748b;padding:.3rem;border-radius:8px}
       .kwp-tabs button.on{background:#fff;color:#1d4ed8;box-shadow:0 1px 3px rgb(15 23 42/.08)}.kwp-tabs i{font-style:normal;font-size:.65rem;opacity:.7}
@@ -339,8 +339,8 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .kwp-zero .kwp-list{margin-top:.4rem}
       .kwp-cfg{display:flex;flex-direction:column;gap:.4rem;margin-top:.4rem}.kwp-cfg textarea{border:1px solid #e2e8f0;border-radius:10px;padding:.4rem .6rem;font-size:.78rem}
       .kwp-cfg label{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.72rem;color:#475569}.kwp-cfg input{width:4rem;height:1.8rem;border:1px solid #e2e8f0;border-radius:8px;text-align:center}
-      .kwp-kb{display:block;margin-top:.6rem;font-size:.7rem;color:#2563eb}
-      .dark .kwp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .kwp-h b{color:#f1f5f9}.dark .kwp-tabs{background:#1e293b}.dark .kwp-tabs button.on{background:#0f172a;color:#93c5fd}
+      .kwp-kb{display:block;margin-top:.6rem;font-size:.7rem;color:#078A4C}
+      .dark .kwp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .kwp-h b{color:#f1f5f9}.dark .kwp-tabs{background:#1e293b}.dark .kwp-tabs button.on{background:#0f172a;color:#A0ECC3}
       .dark .kwp-add input,.dark .kwp-cfg textarea,.dark .kwp-cfg input{background:#0b1220;border-color:rgb(255 255 255/.12);color:#e2e8f0}
     .kwc-bar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.4rem}.kwc-bar input[type=search]{flex:1;min-width:10rem;height:1.9rem;border:1px solid #e2e8f0;border-radius:9px;padding:0 .55rem;font-size:.78rem;outline:none}
       .kwc-tg{display:flex;align-items:center;gap:.25rem;font-size:.7rem;color:#475569}
@@ -348,9 +348,9 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .kwc-list{max-height:46vh;overflow-y:auto;border:1px solid #eef2f7;border-radius:10px}
       .kwc-it{display:flex;align-items:center;gap:.45rem;padding:.38rem .55rem;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:.78rem}.kwc-it:hover{background:#f8fafc}.kwc-it span{flex:1}
       .kwc-it i{font-style:normal;font-size:.68rem;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums}.kwc-it i small{font-weight:500;color:#94a3b8}.kwc-it[data-live="0"] span{color:#94a3b8}
-      .kwc-it input{accent-color:#2563eb;width:.95rem;height:.95rem}
-      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:#eff6ff;font-size:.74rem;color:#1d4ed8}.kwc-save button{background:#2563eb;color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
-      .dark .kwc-list{border-color:rgb(255 255 255/.08)}.dark .kwc-it{border-color:rgb(255 255 255/.05)}.dark .kwc-it:hover{background:#1e293b}.dark .kwc-it i{color:#e2e8f0}.dark .kwc-bar input{background:#0b1220;border-color:rgb(255 255 255/.12);color:#e2e8f0}.dark .kwc-save{background:rgb(37 99 235/.15);color:#93c5fd}
+      .kwc-it input{accent-color:#078A4C;width:.95rem;height:.95rem}
+      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:#EAFBF2;font-size:.74rem;color:#1d4ed8}.kwc-save button{background:#078A4C;color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
+      .dark .kwc-list{border-color:rgb(255 255 255/.08)}.dark .kwc-it{border-color:rgb(255 255 255/.05)}.dark .kwc-it:hover{background:#1e293b}.dark .kwc-it i{color:#e2e8f0}.dark .kwc-bar input{background:#0b1220;border-color:rgb(255 255 255/.12);color:#e2e8f0}.dark .kwc-save{background:rgb(37 99 235/.15);color:#A0ECC3}
     .kw{display:inline-flex;align-items:center;gap:.2rem;font-size:.7rem;border-radius:9999px;padding:.15rem .5rem;border:1px solid rgb(252 211 77);background:rgb(255 251 235);color:rgb(146 64 14)}.kw.off{border-color:rgb(226 232 240);border-style:dashed;background:#f8fafc;color:rgb(148 163 184)}.kw.off::before{content:'+';font-weight:700;margin-inline-end:.15rem}.kw:not(.off):not(.mine)::before{content:'✓';font-weight:700;margin-inline-end:.1rem;font-size:.65rem}.kw.mine{border-color:rgb(147 197 253);background:rgb(239 246 255);color:rgb(30 64 175)}.kw .kw-n{margin-inline-start:.35rem;border-radius:9999px;background:rgba(255,255,255,.8);padding:0 .35rem;font-size:10px;font-weight:700}.kw.zero{opacity:.55;border-style:dashed}</style>
     <script>
     (function () { var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'err' => t('حصلت مشكلة.'), 'aiBusy' => t('بنختار الكلمات…'),
@@ -424,19 +424,19 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-srcp{position:fixed!important;inset:auto!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;margin:0;width:min(760px,94vw);max-height:88vh;overflow:auto;border:1px solid #e2e8f0;border-radius:20px;background:#fff;padding:1.1rem;box-shadow:0 30px 60px -20px rgb(15 23 42/.4)}
       .tnd-srcp::backdrop{background:rgb(15 23 42/.45)}
       .tnd-srcp-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.9rem}
-      .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#eff6ff;color:#1d4ed8;flex:none}
+      .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:#EAFBF2;color:#1d4ed8;flex:none}
       .tnd-srcp-h b{display:block;font-size:1.05rem;color:#0f172a;line-height:1.3}.tnd-srcp-h small{display:block;font-size:.78rem;color:#64748b;line-height:1.4}
       .tnd-srcp-x{margin-inline-start:auto;flex:none;width:1.9rem;height:1.9rem;border-radius:9px;display:grid;place-items:center;color:#64748b}.tnd-srcp-x:hover{background:#f1f5f9}
-      .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:#1d4ed8}
+      .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:#078A4C;color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:#1d4ed8}
       .tnd-srcp-sep{display:flex;align-items:center;gap:.6rem;margin:1rem 0 .75rem;font-size:.75rem;color:#94a3b8}.tnd-srcp-sep::before,.tnd-srcp-sep::after{content:"";flex:1;height:1px;background:#e2e8f0}
       .tnd-srcp-b{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}@media(max-width:640px){.tnd-srcp-b{grid-template-columns:repeat(3,1fr)}}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
       .tnd-src{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem .5rem .75rem;border:1px solid #e2e8f0;border-radius:16px;background:#fff;text-align:center;transition:.15s}
-      .tnd-src:hover{border-color:#93c5fd;background:#f8fafc;transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 99 235/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
+      .tnd-src:hover{border-color:#A0ECC3;background:#f8fafc;transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 99 235/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
       .tnd-src b{font-size:.9rem;color:#0f172a;line-height:1.2}.tnd-src small{font-size:.68rem;color:#64748b;line-height:1.3}
       .tnd-flag{width:3rem;height:2rem;border-radius:6px;box-shadow:0 0 0 1px rgb(15 23 42/.12);flex:none;overflow:hidden}
-      .tnd-flag-gl{display:grid;place-items:center;background:#eff6ff;color:#1d4ed8;box-shadow:none}
+      .tnd-flag-gl{display:grid;place-items:center;background:#EAFBF2;color:#1d4ed8;box-shadow:none}
       .dark .tnd-srcp{background:#0f172a;border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b,.dark .tnd-src b{color:#f1f5f9}
-      .dark .tnd-src{background:#0b1220;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-srcp-ic,.dark .tnd-flag-gl{background:rgb(37 99 235/.15);color:#93c5fd}
+      .dark .tnd-src{background:#0b1220;border-color:rgb(255 255 255/.1)}.dark .tnd-src:hover{background:#1e293b}.dark .tnd-srcp-ic,.dark .tnd-flag-gl{background:rgb(37 99 235/.15);color:#A0ECC3}
     </style>
     <?php endif; ?>
 

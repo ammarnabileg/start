@@ -739,7 +739,7 @@ function cpl_spread(string $start, int $everyH, int $n, int $fromH = 9, int $toH
 function cpl_export_html(array $p, array $items): string
 {
     $e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
-    $pal = function_exists('kb_logo_palette') ? kb_logo_palette((int)ws('id')) : []; $c1 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[0] ?? '')) ? $pal[0] : '#0f766e'; $c2 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[1] ?? '')) ? $pal[1] : '#1f2937';
+    $pal = function_exists('kb_logo_palette') ? kb_logo_palette((int)ws('id')) : []; $c1 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[0] ?? '')) ? $pal[0] : '#078A4C'; $c2 = preg_match('/^#[0-9a-f]{6}$/i', (string)($pal[1] ?? '')) ? $pal[1] : '#1f2937';
     $cats = cpl_categories(); $svc = []; $cat = []; $obj = [];
     foreach ($items as $it) { $t = $it['topic']; if (!empty($t['service'])) $svc[$t['service']] = 1; if (!empty($t['category'])) $cat[$t['category']] = 1; if (!empty($t['objective'])) $obj[$t['objective']] = 1; }
     $opt = function (array $a, string $lab) use ($e) { $o = '<option value="">' . $e($lab) . '</option>'; foreach (array_keys($a) as $v) $o .= '<option>' . $e($v) . '</option>'; return $o; };

@@ -134,7 +134,7 @@ html.dark .dz-ailang.on { background: rgb(var(--ink-200)); }
 /* ---------- 6f) كروت مخزون المحتوى: تفاعل وشكل أوضح ---------- */
 .cb-card { transition: box-shadow .16s ease, border-color .16s ease, transform .08s ease; }
 .cb-card:hover { box-shadow: 0 8px 24px -10px rgba(13,22,48,.22); border-color: rgb(var(--brand-300)); }
-.cb-card.is-open { border-color: rgb(var(--brand-300)); box-shadow: 0 8px 24px -12px rgba(37,87,224,.25); }
+.cb-card.is-open { border-color: rgb(var(--brand-300)); box-shadow: 0 8px 24px -12px rgba(7,138,76,.25); }
 /* منطقة الفتح: مؤشّر واضح + hover */
 .cb-exp { cursor: pointer; border-radius: 10px; transition: background .12s; }
 .cb-exp:hover { background: rgb(var(--ink-50)); }

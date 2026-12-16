@@ -199,14 +199,14 @@ function agent_today(int $wid): array
 function agent_meta(): array
 {
     return [
-        'content'        => ['#7C3AED', 'content_plan', 'بيكتب المحتوى ويخطط الأسبوع'],
-        'publishing'     => ['#0891B2', 'posts', 'بيجدول وينشر على حساباتك'],
-        'ads'            => ['#9333EA', 'ads', 'بيتابع حملاتك الإعلانية'],
-        'analytics'      => ['#0E7490', 'analytics', 'بيقرا الأرقام ويطلّع التنبيهات'],
-        'tenders'        => ['#6D28D9', 'tenders', 'بيدوّر على المناقصات المناسبة'],
-        'crm'            => ['#0F766E', 'prospects', 'بيجمع العملاء المحتملين'],
-        'automation'     => ['#0284C7', 'automations', 'بيشغّل المهام التلقائية'],
-        'communications' => ['#C026D3', 'inbox', 'بيرد على الرسايل والتعليقات'],
+        'content'        => ['#078A4C', 'content_plan', 'بيكتب المحتوى ويخطط الأسبوع'],
+        'publishing'     => ['#078A4C', 'posts', 'بيجدول وينشر على حساباتك'],
+        'ads'            => ['#078A4C', 'ads', 'بيتابع حملاتك الإعلانية'],
+        'analytics'      => ['#078A4C', 'analytics', 'بيقرا الأرقام ويطلّع التنبيهات'],
+        'tenders'        => ['#078A4C', 'tenders', 'بيدوّر على المناقصات المناسبة'],
+        'crm'            => ['#078A4C', 'prospects', 'بيجمع العملاء المحتملين'],
+        'automation'     => ['#078A4C', 'automations', 'بيشغّل المهام التلقائية'],
+        'communications' => ['#078A4C', 'inbox', 'بيرد على الرسايل والتعليقات'],
     ];
 }
 
@@ -270,7 +270,7 @@ function agent_today_card(int $wid): string
 #agent-today .at-empty{font-size:13px;color:var(--at-mut)}
 #agent-today .at-agent{display:flex;flex-direction:column;gap:12px}
 #agent-today .at-status{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgb(var(--ink-100));color:var(--at-mut)}
-#agent-today .at-status.on{background:color-mix(in srgb,#7C3AED 14%,transparent);color:#7C3AED}
+#agent-today .at-status.on{background:color-mix(in srgb,#078A4C 14%,transparent);color:#078A4C}
 #agent-today .at-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:rgb(var(--ink-700))}
 #agent-today .at-row select,#agent-today .at-row input[type=number]{border:1px solid var(--at-b);border-radius:10px;padding:5px 10px;font-size:13px}
 #agent-today .at-row input[type=number]{width:70px}
@@ -278,9 +278,9 @@ function agent_today_card(int $wid): string
 #agent-today .at-sw input{position:absolute;opacity:0;pointer-events:none}
 #agent-today .at-sw i{width:40px;height:22px;border-radius:999px;background:rgb(var(--ink-300));position:relative;transition:background .2s;flex:none}
 #agent-today .at-sw i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:inset-inline-start .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-#agent-today .at-sw input:checked+i{background:#7C3AED}
+#agent-today .at-sw input:checked+i{background:#078A4C}
 #agent-today .at-sw input:checked+i::after{inset-inline-start:21px}
-#agent-today .at-sw input:focus-visible+i{outline:2px solid #7C3AED;outline-offset:2px}
+#agent-today .at-sw input:focus-visible+i{outline:2px solid #078A4C;outline-offset:2px}
 #agent-today .at-note{font-size:12px;color:var(--at-mut);line-height:1.6}
 #agent-today .at-btns{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:1100px){#agent-today .at-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#agent-today .at-bottom{grid-template-columns:1fr}}
@@ -366,14 +366,14 @@ function dash_v2_style(): string
     return <<<'CSS'
 <style>
 /* الألوان اللي بتتوزع على البطاقات الداخلية بالترتيب (نفس ألوان الوكلاء) */
-[data-w=journey] a:nth-child(8n+1),[data-dv=setup] a:nth-child(8n+1),[data-w=kpis]>a:nth-child(4n+1){--ac:#7C3AED}
-[data-w=journey] a:nth-child(8n+2),[data-dv=setup] a:nth-child(8n+2),[data-w=kpis]>a:nth-child(4n+2){--ac:#0891B2}
-[data-w=journey] a:nth-child(8n+3),[data-dv=setup] a:nth-child(8n+3),[data-w=kpis]>a:nth-child(4n+3){--ac:#C026D3}
-[data-w=journey] a:nth-child(8n+4),[data-dv=setup] a:nth-child(8n+4),[data-w=kpis]>a:nth-child(4n+4){--ac:#0F766E}
-[data-w=journey] a:nth-child(8n+5),[data-dv=setup] a:nth-child(8n+5){--ac:#0284C7}
+[data-w=journey] a:nth-child(8n+1),[data-dv=setup] a:nth-child(8n+1),[data-w=kpis]>a:nth-child(4n+1){--ac:#078A4C}
+[data-w=journey] a:nth-child(8n+2),[data-dv=setup] a:nth-child(8n+2),[data-w=kpis]>a:nth-child(4n+2){--ac:#078A4C}
+[data-w=journey] a:nth-child(8n+3),[data-dv=setup] a:nth-child(8n+3),[data-w=kpis]>a:nth-child(4n+3){--ac:#078A4C}
+[data-w=journey] a:nth-child(8n+4),[data-dv=setup] a:nth-child(8n+4),[data-w=kpis]>a:nth-child(4n+4){--ac:#078A4C}
+[data-w=journey] a:nth-child(8n+5),[data-dv=setup] a:nth-child(8n+5){--ac:#078A4C}
 
 /* الكروت الأساسية */
-[data-w=journey],[data-dv=setup],[data-w=myday],[data-w=brief]>.card,#dash-grid>.card{border-radius:20px!important;box-shadow:0 1px 2px rgba(13,22,48,.04),0 8px 24px -18px rgba(13,22,48,.18)!important}
+[data-w=journey],[data-dv=setup],[data-w=myday],[data-w=brief]>.card,#dash-grid>.card{border-radius:20px!important;box-shadow:none!important}
 [data-w=journey],[data-dv=setup],[data-w=myday]{padding:22px!important}
 [data-w=brief]>.card{padding:22px!important}
 
@@ -384,9 +384,9 @@ function dash_v2_style(): string
 
 /* البطاقات الداخلية بشريط لون (رحلة الشركة + خطوات البداية) */
 [data-w=journey] a,[data-dv=setup] a{position:relative;overflow:hidden;border-radius:16px!important;background:rgb(var(--surface))!important;border-color:rgb(var(--ink-200))!important;padding:14px 16px!important;transition:border-color .2s,box-shadow .2s,transform .15s!important}
-[data-w=journey] a::before,[data-dv=setup] a::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac,#7C3AED);opacity:.25}
-[data-w=journey] a:hover,[data-dv=setup] a:hover{border-color:color-mix(in srgb,var(--ac) 45%,transparent)!important;box-shadow:0 8px 22px -14px var(--ac)!important;transform:translateY(-1px)}
-[data-w=journey] a.ring-2,[data-dv=setup] a:not(.border-lime-200):first-of-type{border-color:color-mix(in srgb,var(--ac) 55%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 14%,transparent)!important}
+[data-w=journey] a::before,[data-dv=setup] a::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac,#078A4C);opacity:.25}
+[data-w=journey] a:hover,[data-dv=setup] a:hover{border-color:color-mix(in srgb,var(--ac) 45%,transparent)!important;box-shadow:none!important;transform:translateY(-1px)}
+[data-w=journey] a.ring-2,[data-dv=setup] a:not(.border-lime-200):first-of-type{border-color:color-mix(in srgb,var(--ac) 55%,transparent)!important;box-shadow:none!important}
 [data-w=journey] a.ring-2::before,[data-w=journey] a.border-lime-200::before,[data-dv=setup] a.border-lime-200::before{opacity:1}
 [data-w=journey] a .text-2xl{font-size:26px!important;font-weight:800!important;color:var(--ac)!important}
 [data-w=journey] a .bg-lime-500,[data-dv=setup] a .bg-lime-500{background:var(--ac)!important}
@@ -394,7 +394,7 @@ function dash_v2_style(): string
 [data-dv=setup] a .w-6{background:color-mix(in srgb,var(--ac) 14%,transparent)!important;color:var(--ac)!important;font-weight:800}
 [data-dv=setup] a.border-lime-200{color:rgb(var(--ink-600))!important}
 [data-dv=setup] .h-2.rounded-full{height:8px!important}
-[data-dv=setup] .h-2.rounded-full>div{background:linear-gradient(90deg,#7C3AED,#0891B2)!important}
+[data-dv=setup] .h-2.rounded-full>div{background:linear-gradient(90deg,#078A4C,#078A4C)!important}
 
 /* الأرقام */
 [data-w=kpis]>a{position:relative;overflow:hidden;border-radius:20px!important;padding:20px 22px!important}

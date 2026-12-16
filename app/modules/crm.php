@@ -565,14 +565,14 @@ function crm_send_email(array $l, string $subject, string $text, string $via = '
 /** #72 قالب HTML للإيميل (لوجو ولون وتوقيع) + #73 رابط إلغاء الاشتراك في كل إيميل */
 function crm_mail_tpl(): array
 {
-    return (json_decode((string)setting('crm_mail_tpl_' . (int)ws('id'), ''), true) ?: []) + ['on' => 0, 'color' => '#4f46e5', 'logo' => '', 'sig' => '', 'footer' => ''];
+    return (json_decode((string)setting('crm_mail_tpl_' . (int)ws('id'), ''), true) ?: []) + ['on' => 0, 'color' => '#078A4C', 'logo' => '', 'sig' => '', 'footer' => ''];
 }
 function crm_mail_wrap(string $body, string $unsubUrl): string
 {
     $c = crm_mail_tpl(); $dir = is_rtl() ? 'rtl' : 'ltr';
     $un = '<a href="' . e($unsubUrl) . '" style="color:#64748b">' . e(t('مش عاوز إيميلات تاني')) . '</a>';
     if (empty($c['on'])) return '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7" dir="auto">' . $body . '</div><p style="font-family:Tahoma,Arial,sans-serif;font-size:11px;color:#94a3b8;margin-top:24px">' . $un . '</p>';
-    $col = preg_match('/^#[0-9a-f]{6}$/i', (string)$c['color']) ? $c['color'] : '#4f46e5';
+    $col = preg_match('/^#[0-9a-f]{6}$/i', (string)$c['color']) ? $c['color'] : '#078A4C';
     $logo = preg_match('~^https?://~i', (string)$c['logo']) ? '<img src="' . e($c['logo']) . '" alt="" style="max-height:44px;max-width:180px;display:block">' : '<b style="font-size:18px;color:#fff">' . e((string)(ws('name') ?? '')) . '</b>';
     return '<div style="background:#f1f5f9;padding:24px 12px" dir="' . $dir . '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif">'
         . '<tr><td style="background:' . $col . ';padding:18px 24px">' . $logo . '</td></tr>'
@@ -935,7 +935,7 @@ function crm_lead_from_token(int $wid, string $tok): int
 function crm_track_cfg(int $wid): array
 {
     $c = json_decode((string)setting('crm_track_cfg_' . $wid, ''), true) ?: [];
-    return $c + ['hot' => 'price, pricing, plans, اسعار, أسعار, الباقات, checkout, cart', 'wa' => '', 'btn' => 1, 'color' => '#4f46e5', 'label' => ''];
+    return $c + ['hot' => 'price, pricing, plans, اسعار, أسعار, الباقات, checkout, cart', 'wa' => '', 'btn' => 1, 'color' => '#078A4C', 'label' => ''];
 }
 /** تسجيل زيارة (مرة لكل صفحة في الساعة). الصفحات "السخنة" (الأسعار…) بتعمل متابعة "كلّمه دلوقتي" */
 function crm_track_visit(int $wid, int $leadId, string $url): void
@@ -1002,7 +1002,7 @@ function crm_lookalike(): array
 function crm_book_cfg(): array
 {
     $c = json_decode((string)setting('crm_book_cfg_' . (int)ws('id'), ''), true) ?: [];
-    return $c + ['title' => '', 'days' => [0, 1, 2, 3, 4], 'from' => '10:00', 'to' => '17:00', 'len' => 30, 'ahead' => 14, 'notice' => 3, 'color' => '#4f46e5'];
+    return $c + ['title' => '', 'days' => [0, 1, 2, 3, 4], 'from' => '10:00', 'to' => '17:00', 'len' => 30, 'ahead' => 14, 'notice' => 3, 'color' => '#078A4C'];
 }
 function crm_book_url(): string { crm_form_url(); $wid = (int)ws('id'); return base_url() . '/index.php?' . http_build_query(['p' => 'crm_book', 'w' => $wid, 't' => (string)setting('crm_form_token_' . $wid, '')]); }
 /** المواعيد الفاضية: [Y-m-d => ['Y-m-d H:i', ...]] بتوقيت الشركة، من غير المحجوز ومن غير اللي قرّب أوي */

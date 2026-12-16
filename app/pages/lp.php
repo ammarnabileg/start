@@ -9,7 +9,7 @@ if (!$pg || $tok === '') { http_response_code(404); exit('<!doctype html><meta c
 // عدّاد زيارات بسيط
 // عداد منفصل وذرّي: الزيارات ماتكتبش فوق تعديلات المدير على الصفحات
 try { db()->prepare("INSERT INTO settings (name, value) VALUES (?, '1') ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + 1")->execute(['lpv_' . $wid . '_' . $slug]); } catch (Throwable $e) {}
-$color = preg_match('/^#[0-9a-f]{6}$/i', (string)($pg['color'] ?? '')) ? $pg['color'] : '#4f46e5';
+$color = preg_match('/^#[0-9a-f]{6}$/i', (string)($pg['color'] ?? '')) ? $pg['color'] : '#078A4C';
 $q = ['p' => 'lead_form', 'w' => $wid, 't' => $tok, 'utm_source' => 'landing', 'utm_campaign' => $slug];
 foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $u) if (!empty($_GET[$u])) $q[$u] = mb_substr((string)$_GET[$u], 0, 60);
 $form = base_url() . '/index.php?' . http_build_query($q);

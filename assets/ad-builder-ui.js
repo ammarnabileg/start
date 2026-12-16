@@ -5,9 +5,9 @@
   var S = X.S, U = A.ux, esc = X.esc, fmt = X.fmt;
   function ic(n, c) { return window.uic ? uic(n, c || 'w-5 h-5') : ''; }
   function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
-  var CARDS = [[S.campaign, 'flag', '#2563eb', U.dCampaign], [S.goal, 'target', '#7c3aed', U.dGoal], [S.budgetBid, 'wallet', '#16a34a', U.dBudget], [S.schedule, 'calendar', '#d97706', U.dSchedule],
-    [S.adset, 'layers', '#2563eb', U.dAdset], [S.locations, 'globe', '#0891b2', U.dLoc], [S.people, 'users', '#db2777', U.dPeople], [S.placementsT, 'grid', '#7c3aed', U.dPlace],
-    [S.ad, 'megaphone', '#2563eb', U.dAd], [S.media, 'image', '#0891b2', U.dMedia], [S.copy, 'type', '#d97706', U.dCopy], [S.ctaT, 'pointer', '#16a34a', U.dCta]];
+  var CARDS = [[S.campaign, 'flag', '#078A4C', U.dCampaign], [S.goal, 'target', '#078A4C', U.dGoal], [S.budgetBid, 'wallet', '#16a34a', U.dBudget], [S.schedule, 'calendar', '#d97706', U.dSchedule],
+    [S.adset, 'layers', '#078A4C', U.dAdset], [S.locations, 'globe', '#078A4C', U.dLoc], [S.people, 'users', '#db2777', U.dPeople], [S.placementsT, 'grid', '#078A4C', U.dPlace],
+    [S.ad, 'megaphone', '#078A4C', U.dAd], [S.media, 'image', '#078A4C', U.dMedia], [S.copy, 'type', '#d97706', U.dCopy], [S.ctaT, 'pointer', '#16a34a', U.dCta]];
   var LIM = { '.body': 125, '.description': 30, '.headline': 40 };
 
   function enhance() { var ed = document.getElementById('ab-editor'); if (!ed) return;

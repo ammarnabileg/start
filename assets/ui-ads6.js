@@ -13,7 +13,7 @@
   function post(r, d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); fd.append('platform', r.dataset.pf); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); });
     return fetch(X.api + '&id=' + encodeURIComponent(r.dataset.id) + '&pf=' + encodeURIComponent(r.dataset.pf) + '&r=' + encodeURIComponent(X.range), { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (x) { return x.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); }); }
   function bText(r) { var b = J(r, 'b'); return b ? money(b[0], r.dataset.cur) + (b[1] === 'lifetime' ? ' ' + T.lifetime : T.perDay) : '-'; }
-  var SC = { active: '#16a34a', paused: '#d97706', pending_review: '#2563eb', rejected: '#dc2626' };
+  var SC = { active: '#16a34a', paused: '#d97706', pending_review: '#078A4C', rejected: '#dc2626' };
 
   /* ---------- الصف: مفتاح + ميزانية + قايمة ---------- */
   function paintRow(r) { var st = r.dataset.st, cell = r.lastElementChild, b = J(r, 'b'), dup = cell.querySelector('a[href*="ad_create"]');
@@ -67,7 +67,7 @@
     if (bd) { e.stopPropagation(); var r = bd.closest('tr'), b = J(r, 'b'); if (!b) return; if (!b[2]) return toast(T.bySets, 'info'); if (!X.spend) return toast(T.ownerOnly, 'error'); budget(r); } }, true);
 
   /* ---------- التوزيع (إنفاق / نقرات / نتائج) ---------- */
-  var host = document.getElementById('ads-st'), COL = ['#2563eb', '#7c3aed', '#0891b2', '#16a34a', '#d97706', '#db2777', '#64748b'], curs = {}; rows.forEach(function (r) { curs[r.dataset.cur] = 1; });
+  var host = document.getElementById('ads-st'), COL = ['#078A4C', '#078A4C', '#078A4C', '#16a34a', '#d97706', '#db2777', '#64748b'], curs = {}; rows.forEach(function (r) { curs[r.dataset.cur] = 1; });
   var oneCur = Object.keys(curs).length === 1, metric = oneCur ? 0 : 2, sec = null;
   function share() { var list = rows.map(function (r) { return [r, (J(r, 'm') || [])[metric] || 0]; }).filter(function (x) { return x[1] > 0; }).sort(function (a, b) { return b[1] - a[1]; }), tot = list.reduce(function (s2, x) { return s2 + x[1]; }, 0);
     if (!sec) { sec = document.createElement('section'); sec.className = 'adx-share'; host.after(sec); }
@@ -92,7 +92,7 @@
   document.addEventListener('change', function (e) { if (e.target.closest('.ads-sel') || e.target.id === 'ads-all' || e.target.closest('thead')) setTimeout(syncCmp, 0); });
   cmpB.addEventListener('click', function () { var ps = picked().slice(0, 4); if (ps.length < 2) return toast(T.pick2, 'error'); var mixed = ps.some(function (r) { return r.dataset.cur !== ps[0].dataset.cur; });
     var M = ps.map(function (r) { var m = J(r, 'm') || [0, 0, 0, 0, 0, 0]; return { r: r, v: { spend: m[0], imp: m[1], clicks: m[2], ctr: m[3], cpc: m[4], res: m[5], cpr: m[5] ? m[0] / m[5] : 0 } }; });
-    var K = [['spend', T.spend, 0, 1], ['imp', T.imp, 1, 0], ['clicks', T.clicks, 1, 0], ['ctr', T.ctr, 1, 0], ['cpc', T.cpc, -1, 1], ['res', T.res, 1, 0], ['cpr', T.cpr, -1, 1]], COL = ['#2563eb', '#7c3aed', '#0891b2', '#d97706'];
+    var K = [['spend', T.spend, 0, 1], ['imp', T.imp, 1, 0], ['clicks', T.clicks, 1, 0], ['ctr', T.ctr, 1, 0], ['cpc', T.cpc, -1, 1], ['res', T.res, 1, 0], ['cpr', T.cpr, -1, 1]], COL = ['#078A4C', '#078A4C', '#078A4C', '#d97706'];
     pop.innerHTML = '<div class="p-5 w-[min(720px,94vw)] space-y-4"><div class="flex items-center gap-2"><b class="text-lg text-ink-900 me-auto">' + esc(T.compareT) + '</b><button type="button" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100" data-x>' + ic('x', 'w-5 h-5') + '</button></div>' +
       '<div class="flex flex-wrap gap-2">' + M.map(function (x, i) { return '<span class="adx-cl"><i style="background:' + COL[i] + '"></i><span dir="auto">' + esc(x.r.dataset.name) + '</span></span>'; }).join('') + '</div>' + (mixed ? '<p class="text-xs text-amber-700">' + esc(T.mixed) + '</p>' : '') +
       '<div class="space-y-3">' + K.map(function (k) { var vals = M.map(function (x) { return x.v[k[0]] || 0; }), mx = Math.max.apply(null, vals) || 1, valid = vals.filter(function (v) { return v > 0; }),

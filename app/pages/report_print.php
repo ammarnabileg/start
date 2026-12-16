@@ -25,7 +25,7 @@ log_activity('reports.view', $per['from'] . ' ' . $per['to']);
   body { margin: 0; background: var(--bg); }
   .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--bar); color: var(--bar-text); border-bottom: 1px solid var(--bar-border); font-family: system-ui, sans-serif; font-size: 14px; }
   .bar a { color: inherit; }
-  .bar button { background: #3b6ff0; color: #fff; border: 0; border-radius: 10px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 14px; }
+  .bar button { background: #078A4C; color: #fff; border: 0; border-radius: 10px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 14px; }
   .bar button.ghost { background: transparent; color: inherit; border: 1px solid var(--bar-border); }
   .bar .secs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; opacity: .85; flex: 1; justify-content: center; }
   .bar .secs label { cursor: pointer; white-space: nowrap; }

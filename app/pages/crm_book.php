@@ -51,7 +51,7 @@ ai_as_workspace($wid, function () use ($wid) {
             }
         }
     }
-    $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#4f46e5';
+    $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
     $loc = is_rtl() ? 'ar' : 'en';
     ?><!doctype html>
 <html lang="<?= e($loc) ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= e($cfg['title'] ?: t('احجز ميعاد')) ?></title>
