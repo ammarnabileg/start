@@ -292,7 +292,8 @@ function cpl_ref_images(array $p, int $wid, int $max = 4, ?array $ov = null): ar
 }
 
 /** جودة توليد صور الخطة (high افتراضيًا للتصميمات بمستوى الوكالات؛ يقدر صاحب الخطة يخفّضها لتوفير الكريدت). */
-function cpl_img_quality(array $p): string { $q = (string)(cpl_opts($p)['img_q'] ?? 'high'); return in_array($q, ['low', 'medium', 'high'], true) ? $q : 'high'; }
+function cpl_img_quality(array $p): string { if ((string)(cpl_opts($p)['design_mode'] ?? '') === 'ai') return 'high'; // العنوان العربي جوه الصورة محتاج أعلى جودة
+    $q = (string)(cpl_opts($p)['img_q'] ?? 'high'); return in_array($q, ['low', 'medium', 'high'], true) ? $q : 'high'; }
 /** تكلفة الصورة الواحدة المقدّرة بالدولار - فقط عندما يكون السعر معروفًا (OpenAI). غير ذلك null (لا نخترع أرقامًا). */
 function cpl_img_unit_cost(array $p): ?float
 {
@@ -514,7 +515,7 @@ function cpl_do_posts(array $p): void
     $fld = [];
     $fld[] = '"linkedin":"130-220 words"';
     $fld[] = '"x":"max 280 characters incl. hashtags"';
-    $fld[] = '"headline":"2-6 word poster headline that is GRAMMATICALLY CORRECT, natural and fluent in the headline language - read it aloud; it must sound like a real professional ad line a native copywriter wrote, never an awkward literal or machine-translated phrasing (e.g. write «راقب شبكتك قبل أن تتوقف» not «راقب الشبكة قبل لا يوقف الخط»). Wrap the SINGLE most important word (one word only, the punchy keyword) in «» guillemets - this word will be coloured as an accent, so pick the word that carries the message"';
+    $fld[] = '"headline":"2-4 word poster headline (at most 4 words, short common words - the image model must render it perfectly) that is GRAMMATICALLY CORRECT, natural and fluent in the headline language - read it aloud; it must sound like a real professional ad line a native copywriter wrote, never an awkward literal or machine-translated phrasing (e.g. write «راقب شبكتك قبل أن تتوقف» not «راقب الشبكة قبل لا يوقف الخط»). Wrap the SINGLE most important word (one word only, the punchy keyword) in «» guillemets - this word will be coloured as an accent, so pick the word that carries the message"';
     if (($o['design_mode'] ?? 'ai') === 'ai') {
         // وضع الذكاء: الموديل يرسم التصميم كاملًا، فالبرومبت يُكتب كبريف تصميم جرافيك مش كوصف تصوير
         $fld[] = '"image_prompt":"150-220 words English describing a COMPLETE, FINISHED social-media DESIGN that fills the whole ' . cpl_dims($p) . ' canvas edge-to-edge (NOT a bare photograph, NOT a photo inside a frame) - a polished creative-agency post a senior designer would build in a design tool. Describe it as a DESIGN: the overall layout and grid; brand-coloured shapes, panels, blocks or geometric accents; how the hero imagery (a real person in a decisive moment, or one striking object/3D element) is integrated full-bleed or as a large composed block; clear typographic hierarchy and WHERE the headline sits as part of the composition; generous spacing; the exact brand palette and accent colour. Give concrete art direction (lighting/mood/materials of the imagery) but frame everything as parts of one designed poster, not a camera shot. Avoid: generic stock-photo look, fake AI faces, distorted hands, holograms, glowing rings/halos, floating icons, clutter, invented logos, watermarks, gibberish text. NEVER describe a logo, brand mark, logo chip, contact/social icons, phone numbers, footer bar, empty pills or badges, sublines or any text other than the single headline: the system adds the real logo afterwards and any extra element comes out empty or as gibberish. Output ' . cpl_dims($p) . '."';
