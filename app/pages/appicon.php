@@ -18,7 +18,7 @@ if (setting('app_icon', '') === '1' && is_file($up) && function_exists('imagecre
 if (!function_exists('imagecreatetruecolor')) { http_response_code(404); exit; }
 $im = imagecreatetruecolor($sz, $sz); imagesavealpha($im, true); imagealphablending($im, false);
 // تدرّج قطري: brand-600 (37,87,224) → cyan-500 (6,182,212) → lime-400 (132,216,31)
-$stops = [[0.0, 37, 87, 224], [0.55, 6, 182, 212], [1.0, 132, 216, 31]];
+$stops = [[0.0, 12, 210, 115], [1.0, 12, 210, 115]];
 $lerp = function ($t) use ($stops) { for ($i = 1; $i < count($stops); $i++) { if ($t <= $stops[$i][0]) { $a = $stops[$i - 1]; $b = $stops[$i]; $f = ($t - $a[0]) / max(0.0001, $b[0] - $a[0]); return [(int)($a[1] + ($b[1] - $a[1]) * $f), (int)($a[2] + ($b[2] - $a[2]) * $f), (int)($a[3] + ($b[3] - $a[3]) * $f)]; } } return [$stops[count($stops) - 1][1], $stops[count($stops) - 1][2], $stops[count($stops) - 1][3]]; };
 for ($y = 0; $y < $sz; $y++) for ($x = 0; $x < $sz; $x++) { $t = ($x + $y) / (2 * ($sz - 1)); [$r, $g, $b] = $lerp($t); imagesetpixel($im, $x, $y, imagecolorallocate($im, $r, $g, $b)); }
 // زوايا مدوّرة (قناع ألفا)

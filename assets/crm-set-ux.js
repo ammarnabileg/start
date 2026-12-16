@@ -95,13 +95,13 @@
   var fm = form('mailtpl');
   if (fm) { var pvBox = fm.nextElementSibling && fm.nextElementSibling.querySelector('.rounded-xl');
     function mail() { if (!pvBox) return; var on = fm.on.checked, col = /^#[0-9a-f]{6}$/i.test(fm.color.value) ? fm.color.value : '#078A4C', lg = fm.logo.value.trim(), sig = fm.sig.value.trim(), ft2 = fm.footer.value.trim();
-      var body = '<div style="font-size:15px;line-height:1.8">' + esc(T.mailBody).replace(/\n/g, '<br>') + '</div>', un = '<a style="color:#94a3b8">' + esc(T.unsub) + '</a>';
-      pvBox.innerHTML = !on ? '<div style="padding:20px;font-family:Tahoma,Arial,sans-serif">' + body + '<p style="font-size:11px;color:#94a3b8;margin-top:24px">' + un + '</p></div>' :
-        '<div style="background:#f1f5f9;padding:20px 12px"><div style="max-width:600px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif;box-shadow:0 8px 24px -12px rgb(0 0 0/.2)">' +
+      var body = '<div style="font-size:15px;line-height:1.8">' + esc(T.mailBody).replace(/\n/g, '<br>') + '</div>', un = '<a style="color:rgb(var(--ink-400))">' + esc(T.unsub) + '</a>';
+      pvBox.innerHTML = !on ? '<div style="padding:20px;font-family:Tahoma,Arial,sans-serif">' + body + '<p style="font-size:11px;color:rgb(var(--ink-400));margin-top:24px">' + un + '</p></div>' :
+        '<div style="background:rgb(var(--ink-100));padding:20px 12px"><div style="max-width:600px;margin:0 auto;background:rgb(var(--surface));border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif;box-shadow:0 8px 24px -12px rgb(0 0 0/.2)">' +
         '<div style="background:' + col + ';padding:18px 24px;transition:background .3s">' + (/^https?:\/\//i.test(lg) ? '<img src="' + esc(lg) + '" alt="" style="max-height:44px;max-width:180px">' : '<b style="font-size:18px;color:#fff">' + esc(C.ws) + '</b>') + '</div>' +
-        '<div style="padding:24px;color:#0f172a">' + body + (sig ? '<div style="margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;color:#475569;font-size:14px">' + esc(sig).replace(/\n/g, '<br>') + '</div>' : '') +
+        '<div style="padding:24px;color:rgb(var(--ink-900))">' + body + (sig ? '<div style="margin-top:20px;padding-top:14px;border-top:1px solid rgb(var(--ink-200));color:rgb(var(--ink-600));font-size:14px">' + esc(sig).replace(/\n/g, '<br>') + '</div>' : '') +
         '<p style="margin-top:18px"><a style="display:inline-block;background:' + col + ';color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;text-decoration:none">' + esc(T.cta) + '</a></p></div>' +
-        '<div style="padding:14px 24px;background:#f8fafc;font-size:11px;color:#94a3b8">' + (ft2 ? esc(ft2) + '<br>' : '') + un + '</div></div></div>'; }
+        '<div style="padding:14px 24px;background:rgb(var(--ink-50));font-size:11px;color:rgb(var(--ink-400))">' + (ft2 ? esc(ft2) + '<br>' : '') + un + '</div></div></div>'; }
     var cl = fm.color; if (cl) { var row = document.createElement('div'); row.className = 'cs-cols'; row.innerHTML = C.brand.map(function (c) { return '<button type="button" style="background:' + c + '" data-mc="' + c + '"' + (RO ? ' disabled' : '') + '></button>'; }).join(''); cl.closest('div').after(row);
       row.addEventListener('click', function (e) { var b = e.target.closest('[data-mc]'); if (!b) return; cl.value = b.dataset.mc; mail(); }); }
     // اللوجو: من مكتبة الوسائط (رفع أو اختيار) بدل ما يلصق رابط

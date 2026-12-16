@@ -11,7 +11,7 @@
   form.parentNode.insertBefore(wrap, form); wrap.appendChild(form);
   var aside = document.createElement('aside'); aside.className = 'lg:sticky lg:top-20 space-y-3';
   aside.innerHTML = '<div class="rounded-[2rem] border-[6px] border-ink-900 bg-ink-900 shadow-2xl overflow-hidden">'
-    + '<div class="flex items-center gap-2 px-4 py-3 bg-[#075e54] text-[#fff]"><span class="w-8 h-8 rounded-full bg-[#fff]/20 flex items-center justify-center text-sm font-semibold"></span><div class="min-w-0"><b class="block text-sm truncate" id="wa-pv-biz"></b><span class="text-[10px] opacity-80">WhatsApp Business</span></div></div>'
+    + '<div class="flex items-center gap-2 px-4 py-3 bg-[#085D33] text-[#fff]"><span class="w-8 h-8 rounded-full bg-[#fff]/20 flex items-center justify-center text-sm font-semibold"></span><div class="min-w-0"><b class="block text-sm truncate" id="wa-pv-biz"></b><span class="text-[10px] opacity-80">WhatsApp Business</span></div></div>'
     + '<div class="min-h-[20rem] p-3 space-y-2" style="background:#e5ddd5;background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1px);background-size:14px 14px" id="wa-pv"></div></div>'
     + '<div class="card p-4 text-sm space-y-2" id="wa-sum"></div>';
   wrap.appendChild(aside);
@@ -72,7 +72,7 @@
     $$('.wa-map-row', form).forEach(function (r) { var k = r.querySelector('input[type=hidden]').value; if (!k) return; map[k] = value(r.querySelector('.wa-field').value, r.querySelector('.wa-custom').value, c); });
     var html = esc(body).replace(/\{\{(\w+)\}\}/g, function (m, k) { var v = map[k]; return v ? '<span class="rounded bg-[#d9fdd3] ring-1 ring-[#25d366]/50 px-0.5">' + esc(v) + '</span>' : '<span class="rounded bg-amber-200 px-0.5">{{' + esc(k) + '}}</span>'; });
     var now = new Date(), tm = now.getHours() + ':' + ('0' + now.getMinutes()).slice(-2);
-    pv.innerHTML = '<div class="max-w-[85%] rounded-lg rounded-tl-none bg-[#fff] shadow-sm px-2.5 py-1.5 text-[13px] text-[#111b21] whitespace-pre-line break-words" dir="auto">' + html + '<span class="block text-end text-[10px] text-[#667781] mt-0.5" dir="ltr">' + tm + '</span></div>';
+    pv.innerHTML = '<div class="max-w-[85%] rounded-lg rounded-tl-none bg-[#fff] shadow-sm px-2.5 py-1.5 text-[13px] text-[#112119] whitespace-pre-line break-words" dir="auto">' + html + '<span class="block text-end text-[10px] text-[#667781] mt-0.5" dir="ltr">' + tm + '</span></div>';
   }
 
   /* ---------- الملخص ---------- */

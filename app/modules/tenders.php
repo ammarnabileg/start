@@ -1469,9 +1469,9 @@ function tnd_flag_svg(string $c, string $cls = 'tnd-flag'): string
         'DZ' => '<rect width="15" height="20" fill="#006233"/><rect x="15" width="15" height="20" fill="#fff"/><circle cx="15" cy="10" r="4" fill="#d21034"/><circle cx="16" cy="10" r="3.2" fill="#fff"/>',
         'MA' => '<rect width="30" height="20" fill="#c1272d"/><path d="M15 5.5L16.3 9.5H20.3L17 12L18.3 16L15 13.5L11.7 16L13 12L9.7 9.5H13.7Z" fill="none" stroke="#006233" stroke-width=".8"/>',
         'MR' => '<rect width="30" height="20" fill="#00a95c"/><rect width="30" height="3" fill="#d01c1f"/><rect y="17" width="30" height="3" fill="#d01c1f"/><circle cx="15" cy="9" r="4" fill="#ffd700"/><circle cx="15" cy="7.2" r="3.6" fill="#00a95c"/>',
-        'SO' => '<rect width="30" height="20" fill="#4189dd"/><path d="M15 5L16.2 8.7H20.1L17 11L18.1 14.7L15 12.4L11.9 14.7L13 11L9.9 8.7H13.8Z" fill="#fff"/>',
-        'DJ' => '<rect width="30" height="10" fill="#6ab2e7"/><rect y="10" width="30" height="10" fill="#12ad2b"/><path d="M0 0L14 10L0 20Z" fill="#fff"/><circle cx="5" cy="10" r="1.4" fill="#d7141a"/>',
-        'KM' => '<rect width="30" height="5" fill="#ffc61e"/><rect y="5" width="30" height="5" fill="#fff"/><rect y="10" width="30" height="5" fill="#ce1126"/><rect y="15" width="30" height="5" fill="#3a75c4"/><path d="M0 0L13 10L0 20Z" fill="#3d8e33"/>',
+        'SO' => '<rect width="30" height="20" fill="#41DD8F"/><path d="M15 5L16.2 8.7H20.1L17 11L18.1 14.7L15 12.4L11.9 14.7L13 11L9.9 8.7H13.8Z" fill="#fff"/>',
+        'DJ' => '<rect width="30" height="10" fill="#6AE7A9"/><rect y="10" width="30" height="10" fill="#12ad2b"/><path d="M0 0L14 10L0 20Z" fill="#fff"/><circle cx="5" cy="10" r="1.4" fill="#d7141a"/>',
+        'KM' => '<rect width="30" height="5" fill="#ffc61e"/><rect y="5" width="30" height="5" fill="#fff"/><rect y="10" width="30" height="5" fill="#ce1126"/><rect y="15" width="30" height="5" fill="#3AC47F"/><path d="M0 0L13 10L0 20Z" fill="#3d8e33"/>',
         default => '',
     };
     if ($b === '') return '<span class="' . e($cls) . ' grid place-items-center text-[10px] font-bold">' . e($c) . '</span>';

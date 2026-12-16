@@ -43,7 +43,7 @@
   }
   function tooltipBox() {
     return { trigger: 'axis', confine: true, backgroundColor: tok('surface'), borderColor: tok('ink-200'), padding: [8, 12],
-      textStyle: { color: tok('ink-800'), fontSize: 12, fontFamily: 'Alexandria, system-ui, sans-serif' }, extraCssText: 'border-radius:10px;box-shadow:0 8px 24px rgba(13,22,48,.12);',
+      textStyle: { color: tok('ink-800'), fontSize: 12, fontFamily: 'Alexandria, system-ui, sans-serif' }, extraCssText: 'border-radius:10px;box-shadow:0 8px 24px rgba(8,21,16,.12);',
       axisPointer: { type: 'line', lineStyle: { color: tok('ink-400') } } };
   }
 

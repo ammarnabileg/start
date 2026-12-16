@@ -231,10 +231,10 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
 
     <!-- كروت الحسابات -->
     <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4" id="accGrid">
-      <?php foreach ($accounts as $a): $b = $isBad($a); $pl = (string)($a['platform'] ?? ''); $name = trim($a['displayName'] ?? $a['username'] ?? ''); $color = platform_icons()[$pl][0] ?? '#64748B'; ?>
+      <?php foreach ($accounts as $a): $b = $isBad($a); $pl = (string)($a['platform'] ?? ''); $name = trim($a['displayName'] ?? $a['username'] ?? ''); $color = platform_icons()[$pl][0] ?? '#5C6862'; ?>
         <div class="card overflow-hidden group transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-ink-900/5 acc-card"
              data-name="<?= e(mb_strtolower($name . ' ' . ($a['username'] ?? ''))) ?>" data-pf="<?= e($pl) ?>" data-st="<?= $b ? 'bad' : 'ok' ?>">
-          <div class="h-1.5" style="background:<?= e($color === '#000000' ? '#475569' : $color) ?>"></div>
+          <div class="h-1.5" style="background:<?= e($color === '#000000' ? '#424E48' : $color) ?>"></div>
           <div class="p-5">
             <div class="flex items-start gap-3">
               <?= avatar_with_platform($a['profilePicture'] ?? null, $name, $pl, 'w-12 h-12') ?>
@@ -293,7 +293,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
         </div>
         <?php $first = true; foreach ($cat as $gk => [$gl, $items]): ?>
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 <?= $first ? '' : 'hidden' ?>" data-panel="<?= e($gk) ?>">
-            <?php foreach ($items as $p => $it): $col = platform_icons()[$p][0] ?? '#64748B'; $needsInput = !empty($it['field']) || $it['mode'] === 'apikey'; $have = (int)($byPlat[$p] ?? 0); ?>
+            <?php foreach ($items as $p => $it): $col = platform_icons()[$p][0] ?? '#5C6862'; $needsInput = !empty($it['field']) || $it['mode'] === 'apikey'; $have = (int)($byPlat[$p] ?? 0); ?>
               <form method="post" data-no-ajax class="conn-it contents" data-q="<?= e(mb_strtolower($p . ' ' . platform_label($p))) ?>" data-have="<?= $have ?>"><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($p) ?>">
                 <?php if ($multi): ?><input type="hidden" name="conn" class="connField" value="<?= (int)$z->connectionIds()[0] ?>"><?php endif; ?>
                 <?php if ($needsInput): ?>

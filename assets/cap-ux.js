@@ -6,7 +6,7 @@
   function ic(n, c) { return window.uic ? uic(n, c || 'w-5 h-5') : ''; }
   function f(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.shift(); }); }
   function num(v) { return (+v || 0).toLocaleString('en-US'); }
-  var COL = { form: '#078A4C', inbox: '#078A4C', comments: '#db2777', ads: '#ea580c', whatsapp: '#16a34a', reveal: '#078A4C', import: '#64748b', manual: '#94a3b8', tender: '#d97706' };
+  var COL = { form: '#078A4C', inbox: '#078A4C', comments: '#078A4C', ads: '#ea580c', whatsapp: '#147A4D', reveal: '#078A4C', import: '#5C6862', manual: '#8C9992', tender: '#d97706' };
 
   /* ---------- النظرة العامة ---------- */
   var ov = document.getElementById('cap-ov');
@@ -15,10 +15,10 @@
     var k = function (v, l, sub, c, i) { return '<div class="cap-k" style="--c:' + c + '"><span>' + ic(i, 'w-4 h-4') + '</span><b>' + esc(v) + '</b><small>' + esc(l) + '</small>' + (sub ? '<em>' + sub + '</em>' : '') + '</div>'; };
     ov.innerHTML = '<section class="cap-ov"><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
       k(num(A), T.new, d == null ? '' : '<i class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '%</i> ' + esc(f(T.vs, '')).trim(), '#078A4C', 'users') +
-      k(num(U.lpViews), T.lp, esc(U.lpN + ' ×'), '#078A4C', 'file') + k(num(U.waClicks), T.wa, esc(f(T.waConv, num(U.waLeads), conv)), '#16a34a', 'chat') + k(num(U.ref), T.ref, '', '#d97706', 'heart') + '</div>' +
+      k(num(U.lpViews), T.lp, esc(U.lpN + ' ×'), '#078A4C', 'file') + k(num(U.waClicks), T.wa, esc(f(T.waConv, num(U.waLeads), conv)), '#147A4D', 'chat') + k(num(U.ref), T.ref, '', '#d97706', 'heart') + '</div>' +
       '<div class="mt-4"><div class="flex items-center gap-2 mb-2"><b class="text-sm text-ink-900">' + esc(T.title) + '</b>' + (src[0] && src[0].a ? '<span class="text-xs text-ink-500">· ' + esc(f(T.best, src[0].l)) + '</span>' : '') + '<a class="link text-xs ms-auto" href="' + esc(U.prospects) + '">' + esc(T.open) + '</a></div>' +
       (A || B ? '<div class="space-y-1.5">' + src.filter(function (x) { return x.a || x.b; }).map(function (x) { var dd = x.b ? Math.round((x.a - x.b) / x.b * 100) : null;
-        return '<div class="cap-src"><span class="truncate">' + esc(x.l) + '</span><span class="cap-bar"><i style="--w:' + (x.a / mx * 100) + '%;--c:' + (COL[x.k] || '#64748b') + '"></i></span><b>' + num(x.a) + '</b><em class="' + (dd == null ? '' : dd >= 0 ? 'up' : 'down') + '">' + (dd == null ? (x.a && B ? esc(T.fresh) : '') : (dd >= 0 ? '▲' : '▼') + Math.abs(dd) + '%') + '</em></div>'; }).join('') + '</div>'
+        return '<div class="cap-src"><span class="truncate">' + esc(x.l) + '</span><span class="cap-bar"><i style="--w:' + (x.a / mx * 100) + '%;--c:' + (COL[x.k] || '#5C6862') + '"></i></span><b>' + num(x.a) + '</b><em class="' + (dd == null ? '' : dd >= 0 ? 'up' : 'down') + '">' + (dd == null ? (x.a && B ? esc(T.fresh) : '') : (dd >= 0 ? '▲' : '▼') + Math.abs(dd) + '%') + '</em></div>'; }).join('') + '</div>'
         : '<p class="text-sm text-ink-500">' + esc(T.none) + '</p>') + '</div>' +
       /* حالة قنوات جمع العملاء: كل أداة وحالتها + رابط مباشر لإعدادها (استغلال المساحة بإجراءات مفيدة) */
       (function () { var H = window.HUB; if (!H || !H.tiles) return '';

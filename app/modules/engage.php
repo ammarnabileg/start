@@ -369,7 +369,7 @@ function crm_daily_digest(): int
             foreach ($st->fetchAll() as $t0) { if (tnd_hits($t0, $cfg['words'], $cfg['not'])) $tnd[] = $t0; if (count($tnd) >= 15) break; }
         } } catch (Throwable $e) { $tnd = []; }
     }
-    $tni = ''; foreach ($tnd as $t0) $tni .= '<li><a href="' . e(function_exists('tnd_url') ? tnd_url($t0) : base_url() . '/' . url('tenders')) . '">' . e(mb_substr((string)$t0['name'], 0, 160)) . '</a>' . (!empty($t0['agency']) ? ' - ' . e((string)$t0['agency']) : '') . ' <small style="color:#64748b">' . e(t('آخر موعد %s', fmt_date((string)$t0['deadline'], 'd/m'))) . '</small></li>';
+    $tni = ''; foreach ($tnd as $t0) $tni .= '<li><a href="' . e(function_exists('tnd_url') ? tnd_url($t0) : base_url() . '/' . url('tenders')) . '">' . e(mb_substr((string)$t0['name'], 0, 160)) . '</a>' . (!empty($t0['agency']) ? ' - ' . e((string)$t0['agency']) : '') . ' <small style="color:#5C6862">' . e(t('آخر موعد %s', fmt_date((string)$t0['deadline'], 'd/m'))) . '</small></li>';
     foreach (crm_members() as $m) {
         $uid = (int)$m['id']; if (empty($m['email'])) continue;
         $st = db()->prepare("SELECT id, name, next_note, next_at FROM crm_leads WHERE workspace_id = ? AND owner_id = ? AND next_at IS NOT NULL AND next_at <= ? AND stage NOT IN ('won','lost') ORDER BY next_at LIMIT 30");
@@ -377,8 +377,8 @@ function crm_daily_digest(): int
         $st = db()->prepare("SELECT title, due_at FROM crm_tasks WHERE workspace_id = ? AND user_id = ? AND done_at IS NULL AND (due_at IS NULL OR due_at <= ?) ORDER BY due_at LIMIT 30");
         $st->execute([$wid, $uid, $end]); $tasks = $st->fetchAll();
         if (!$leads && !$tasks && !$tnd) continue;
-        $li = ''; foreach ($leads as $l) $li .= '<li><a href="' . e(base_url() . '/' . url('prospects', ['lead' => (int)$l['id']])) . '">' . e($l['name']) . '</a>' . ($l['next_note'] ? ' - ' . e($l['next_note']) : '') . ' <small style="color:#64748b">' . e(fmt_date($l['next_at'], 'h:i A')) . '</small></li>';
-        $ti = ''; foreach ($tasks as $t) $ti .= '<li>' . e($t['title']) . ($t['due_at'] ? ' <small style="color:#64748b">' . e(fmt_date($t['due_at'], 'd/m h:i A')) . '</small>' : '') . '</li>';
+        $li = ''; foreach ($leads as $l) $li .= '<li><a href="' . e(base_url() . '/' . url('prospects', ['lead' => (int)$l['id']])) . '">' . e($l['name']) . '</a>' . ($l['next_note'] ? ' - ' . e($l['next_note']) : '') . ' <small style="color:#5C6862">' . e(fmt_date($l['next_at'], 'h:i A')) . '</small></li>';
+        $ti = ''; foreach ($tasks as $t) $ti .= '<li>' . e($t['title']) . ($t['due_at'] ? ' <small style="color:#5C6862">' . e(fmt_date($t['due_at'], 'd/m h:i A')) . '</small>' : '') . '</li>';
         $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('صباح الخير %s، ده شغلك النهارده:', preg_split('/\s+/u', (string)$m['name'])[0] ?? '')) . '</p>'
             . ($li ? '<b>' . e(t('متابعات العملاء (%s)', count($leads))) . '</b><ul>' . $li . '</ul>' : '') . ($ti ? '<b>' . e(t('مهام (%s)', count($tasks))) . '</b><ul>' . $ti . '</ul>' : '') . ($tni ? '<b>' . e(t('🏛️ منافسات جديدة تناسبكم (%s)', count($tnd))) . '</b><ul>' . $tni . '</ul><p><a href="' . e(base_url() . '/' . url('tenders')) . '">' . e(t('كل المنافسات المطابقة')) . '</a></p>' : '')
             . '<p><a href="' . e(base_url() . '/' . url('crm_leads') . '#due') . '" style="display:inline-block;background:#078A4C;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none">' . e(t('افتح شغل النهارده')) . '</a></p></div>';
@@ -558,8 +558,8 @@ function crm_monthly_report(bool $force = false): int
     $mName = (new DateTime('first day of last month', $tz))->format('m/Y');
     $tr = ''; foreach (array_slice($rows, 0, 10) as $i => $r) $tr .= '<tr><td>' . ($i + 1) . '</td><td>' . e($r['name']) . '</td><td>' . (int)$r['leads'] . '</td><td>' . (int)$r['contacts'] . '</td><td>' . (int)$r['won'] . '</td><td>' . e(number_format($r['value'])) . '</td></tr>';
     $ctr = ''; foreach (array_slice($cp, 0, 8) as $c) $ctr .= '<tr><td>' . e($c['name']) . '</td><td>' . e(number_format($c['spend'], 2)) . '</td><td>' . $c['leads'] . '</td><td>' . ($c['cpl'] !== null ? e(number_format($c['cpl'], 2)) : '-') . '</td><td>' . ($c['roi'] !== null ? round($c['roi']) . '%' : '-') . '</td></tr>';
-    $th = 'style="text-align:start;padding:6px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600"';
-    $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.7;color:#0f172a" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2 style="margin:0 0 8px">' . e(t('تقرير المبيعات لشهر %s', $mName)) . '</h2>'
+    $th = 'style="text-align:start;padding:6px;border-bottom:1px solid #DDE5E0;color:#5C6862;font-weight:600"';
+    $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.7;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2 style="margin:0 0 8px">' . e(t('تقرير المبيعات لشهر %s', $mName)) . '</h2>'
         . '<p>' . e(t('عملاء جداد: %s · بقوا عملاء: %s · قيمة المبيعات: %s · مرات التواصل: %s', $tot['leads'], $tot['won'], number_format($tot['value']), $tot['contacts'])) . ($cy['avg'] !== null ? '<br>' . e(t('متوسط الدورة: %s يوم من أول تواصل لحد البيع', round($cy['avg'], 1))) : '') . '</p>'
         . ($tr ? '<h3>' . e(t('الفريق')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>#</th><th ' . $th . '>' . e(t('الموظف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تواصل')) . '</th><th ' . $th . '>' . e(t('بقوا عملاء')) . '</th><th ' . $th . '>' . e(t('القيمة')) . '</th></tr>' . $tr . '</table>' : '')
         . ($ctr ? '<h3>' . e(t('الحملات الإعلانية')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>' . e(t('الحملة')) . '</th><th ' . $th . '>' . e(t('الصرف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تكلفة العميل')) . '</th><th ' . $th . '>' . e(t('العائد')) . '</th></tr>' . $ctr . '</table>' : '')

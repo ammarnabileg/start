@@ -11,7 +11,7 @@ echo json_encode([
     'start_url' => 'index.php?p=dashboard&src=pwa',
     'scope' => './',
     'display' => 'standalone',
-    'background_color' => '#f5f7fb',
+    'background_color' => '#F5FBF8',
     'theme_color' => $theme,
     'dir' => 'auto',
     'lang' => function_exists('is_rtl') && is_rtl() ? 'ar' : 'en',

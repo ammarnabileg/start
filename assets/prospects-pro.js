@@ -11,14 +11,14 @@
   function jd(r) { return LP.jd(r); }
   function vis() { return list.rows().filter(function (r) { return r.style.display !== 'none'; }); }
   function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); return d; }
-  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#be123c', '#f97316']];
+  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#A52E3B', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
   function num(v) { return Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 }); }
 
   /* ---------- لوحة المراحل ---------- */
   var board = $('pr-board'), table = root.querySelector('.mk-table'), view = 'list';
   try { view = localStorage.getItem('pr-view') || 'list'; } catch (e) {}
-  var SCOL = { new: '#64748b', contacted: '#078A4C', qualified: '#078A4C', proposal: '#d97706', negotiation: '#ea580c', won: '#16a34a', lost: '#dc2626' };
+  var SCOL = { new: '#5C6862', contacted: '#078A4C', qualified: '#078A4C', proposal: '#d97706', negotiation: '#ea580c', won: '#147A4D', lost: '#dc2626' };
   function card(r) { var d = jd(r), heat = d.stage === 'won' ? 100 : d.stage === 'lost' ? 0 : +(d.score || 0), hc = heat >= 70 ? '#dc2626' : heat >= 40 ? '#d97706' : '#078A4C'; // ألوان أغمق: النص الأبيض بيتقري (كان 2.1 تباين)
     return '<article class="pr-card" draggable="true" data-id="' + d.id + '" tabindex="0"><div class="flex items-center gap-2"><span class="pr-av" style="background:' + grad(d.name || '?') + '">' + esc((d.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
       '<div class="min-w-0 flex-1"><b class="block truncate text-sm text-ink-900" dir="auto">' + esc(d.name) + '</b><small class="block truncate text-[11px] text-ink-500" dir="auto">' + esc(d.company || d.title || d.src || '') + '</small></div><span class="pr-heat" style="--c:' + hc + '">' + heat + '</span></div>' +
@@ -27,7 +27,7 @@
   function paint() { if (view !== 'board') return; var rows = vis(), by = {}; Object.keys(P.stages).forEach(function (k) { by[k] = []; }); rows.forEach(function (r) { var s = jd(r).stage; (by[s] = by[s] || []).push(r); });
     var sx = board.scrollLeft;
     board.innerHTML = Object.keys(P.stages).map(function (k) { var sum = by[k].reduce(function (a, r) { return a + (+jd(r).value || 0); }, 0);
-      var bs = (C.byStage || {})[k] || null, tn = bs ? bs.n : by[k].length, tv = bs ? bs.v : sum; return '<section class="pr-col" data-col="' + k + '" style="--c:' + (SCOL[k] || '#64748b') + '"><header><i></i><b>' + esc(P.stages[k]) + '</b><span>' + num(tn) + '</span>' + (tv ? '<em>' + esc(num(tv)) + '</em>' : '') + '</header><div class="pr-colb">' +
+      var bs = (C.byStage || {})[k] || null, tn = bs ? bs.n : by[k].length, tv = bs ? bs.v : sum; return '<section class="pr-col" data-col="' + k + '" style="--c:' + (SCOL[k] || '#5C6862') + '"><header><i></i><b>' + esc(P.stages[k]) + '</b><span>' + num(tn) + '</span>' + (tv ? '<em>' + esc(num(tv)) + '</em>' : '') + '</header><div class="pr-colb">' +
         (by[k].length ? by[k].slice(0, 150).map(card).join('') : '<p class="pr-drop">' + esc(T.drop) + '</p>') + '</div></section>'; }).join('');
     if (list.total && list.total() > list.rows().length) board.insertAdjacentHTML('beforeend', '<div class="pr-bmore"><button type="button" class="btn-ghost !text-xs" data-bmore>' + esc(T.more.replace('%s', num(list.total() - list.rows().length))) + '</button></div>');
     board.scrollLeft = sx; }
@@ -66,7 +66,7 @@
 
   /* ---------- عميل جديد ---------- */
   var ad = dlg('pr-add'), af = $('pr-add-f');
-  if (location.hash === '#add') setTimeout(function () { var b = $('pr-add-btn'); if (b) b.click(); }, 0); // رابط "ضيف عميل" من أي مكان
+  if (location.hash === '#AADDC3') setTimeout(function () { var b = $('pr-add-btn'); if (b) b.click(); }, 0); // رابط "ضيف عميل" من أي مكان
   $('pr-add-btn').addEventListener('click', function () { af.reset(); $('pr-add-dup').classList.add('hidden'); ad.showModal(); af.name.focus(); });
   function norm(p) { return String(p || '').replace(/\D/g, '').slice(-9); }
   af.addEventListener('input', function () { var ph = norm(af.phone.value), em = af.email.value.trim().toLowerCase(), hit = null;

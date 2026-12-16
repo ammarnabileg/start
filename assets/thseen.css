@@ -71,3 +71,57 @@ html:not(.dark),html:not(.dark) body,html:not(.dark) #main{background:#fff!impor
 html:not(.dark) header,html:not(.dark) aside{background-color:#fff}
 /* heavy lists: let the browser skip off-screen cards */
 .t-card{content-visibility:auto;contain-intrinsic-size:auto 190px}
+/* slate/gray utilities → Tahseen neutrals */
+.bg-gray-100,.bg-slate-100{background-color:rgb(var(--ink-100))!important}.bg-slate-200{background-color:rgb(var(--ink-200))!important}
+.border-slate-100,.border-slate-200{border-color:rgb(var(--ink-200))!important}.border-slate-300{border-color:rgb(var(--ink-300))!important}
+.text-slate-400{color:rgb(var(--ink-400))!important}.text-slate-500,.text-gray-600,.text-slate-600{color:rgb(var(--ink-500))!important}.text-gray-700{color:rgb(var(--ink-700))!important}
+/* gradient headers/hero blocks: flat */
+[class*="bg-gradient-to-"]:not(img):not(svg){background-image:none!important}
+[class*="bg-gradient-to-"].text-white,[class*="bg-gradient-to-"].text-\[\#fff\]{background-color:rgb(12 210 115)!important;color:#081510!important}
+
+/* ===== Header: solid surface in both modes ===== */
+header.fixed{background-color:rgb(var(--surface))!important;border-color:rgb(var(--ink-200))!important}
+
+/* ===== Popups: dialogs, popovers, dropdown menus ===== */
+dialog,[popover]{background-color:rgb(var(--surface));color:rgb(var(--ink-800));border:1px solid rgb(var(--ink-200))!important;border-radius:var(--th-r-lg)!important}
+dialog::backdrop,[popover]::backdrop{background:rgb(8 21 16/.45)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.dark dialog::backdrop,html.dark [popover]::backdrop{background:rgb(0 0 0/.6)!important}
+dialog h2,dialog h3,[popover] h2,[popover] h3{color:rgb(var(--ink-900))}
+[role="menu"],[role="listbox"],.dropdown-menu{background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:var(--th-r)}
+[role="menuitem"]:hover,[role="option"]:hover,[role="option"][aria-selected="true"]{background:rgb(var(--ink-100))}
+
+/* ===== Forms: every field, not only .input ===== */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=submit]):not([type=button]):not(.sr-only),select,textarea{border-color:rgb(var(--ink-300));color:rgb(var(--ink-900))}
+select,textarea,input[type=text],input[type=email],input[type=number],input[type=search],input[type=password],input[type=url],input[type=tel],input[type=date],input[type=datetime-local],input[type=time]{border-radius:var(--th-r)}
+input::placeholder,textarea::placeholder{color:rgb(var(--ink-400))!important}
+input:focus,select:focus,textarea:focus{border-color:rgb(var(--ink-900))!important;outline:none}
+html.dark input:focus,html.dark select:focus,html.dark textarea:focus{border-color:rgb(var(--brand-500))!important}
+input[type=checkbox],input[type=radio],input[type=range],progress{accent-color:rgb(var(--brand-600))}
+html.dark input[type=date],html.dark input[type=datetime-local],html.dark input[type=time]{color-scheme:dark}
+input:disabled,select:disabled,textarea:disabled{background:rgb(var(--ink-100))!important;color:rgb(var(--ink-400))!important}
+fieldset{border-color:rgb(var(--ink-200));border-radius:var(--th-r-lg)}
+
+/* ===== Tabs & segmented controls ===== */
+[role="tablist"]{border-color:rgb(var(--ink-200))}
+[role="tab"]{color:rgb(var(--ink-500));font-weight:600}
+[role="tab"][aria-selected="true"],[role="tab"].active,[data-tab].on,[data-tab].active,.tab.active,.tab.on{color:rgb(var(--ink-900))!important;border-color:rgb(var(--brand-500))!important}
+.has-\[\:checked\]\:bg-brand-50:has(:checked){background-color:rgb(var(--brand-50))!important}
+.has-\[\:checked\]\:border-brand-400:has(:checked){border-color:rgb(var(--brand-500))!important}
+
+/* ===== Cards of every kind: one radius, one border, flat ===== */
+.card,.rounded-2xl.border,.rounded-xl.border,[class*="-card"]:not(svg){border-color:rgb(var(--ink-200))}
+html.dark .card,html.dark .rounded-2xl.border,html.dark .rounded-xl.border{background-color:rgb(var(--surface))}
+.card:hover{border-color:rgb(var(--ink-300))}
+
+/* ===== Dark mode polish ===== */
+html.dark body,html.dark #main{background:rgb(var(--ink-50))!important}
+html.dark .bg-ink-50{background-color:rgb(var(--ink-50))!important}
+html.dark .btn-ghost{background:transparent;border-color:rgb(var(--ink-300))}
+html.dark .btn-ghost:hover{background:rgb(var(--ink-100))}
+html.dark .bg-amber-50,html.dark [class*="bg-amber-50"]{background-color:rgb(139 90 8/.18)!important}
+html.dark .bg-red-50,html.dark [class*="bg-red-50"]{background-color:rgb(165 46 59/.18)!important}
+html.dark .bg-lime-50,html.dark [class*="bg-lime-50"]{background-color:rgb(var(--brand-50))!important}
+html.dark .border-amber-200{border-color:rgb(139 90 8/.45)!important}
+html.dark .border-red-200{border-color:rgb(165 46 59/.45)!important}
+html.dark table tbody tr:hover{background:rgb(var(--ink-100))}
+html.dark ::selection{background:rgb(var(--brand-300));color:#fff}

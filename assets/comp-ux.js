@@ -11,9 +11,9 @@
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
   function num(v) { return (+v || 0).toLocaleString('en-US'); }
   function kfmt(v) { if (v == null) return '-'; var a = Math.abs(v), s = v < 0 ? '-' : ''; return s + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e4 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K' : a.toLocaleString('en-US')); }
-  var KC = { price_up: '#dc2626', price_down: '#16a34a', price: '#d97706', offer_new: '#078A4C', offer_gone: '#64748b', svc_new: '#078A4C', svc_gone: '#64748b', hours: '#64748b', down: '#dc2626', up: '#16a34a', soc_bio: '#db2777', soc_name: '#db2777', soc_link: '#db2777', ad_new: '#078A4C', ad_stop: '#64748b', page_new: '#078A4C', seo: '#078A4C', tech_new: '#078A4C', code_new: '#ea580c', rating: '#ca8a04', rev_bad: '#dc2626' };
+  var KC = { price_up: '#dc2626', price_down: '#147A4D', price: '#d97706', offer_new: '#078A4C', offer_gone: '#5C6862', svc_new: '#078A4C', svc_gone: '#5C6862', hours: '#5C6862', down: '#dc2626', up: '#147A4D', soc_bio: '#078A4C', soc_name: '#078A4C', soc_link: '#078A4C', ad_new: '#078A4C', ad_stop: '#5C6862', page_new: '#078A4C', seo: '#078A4C', tech_new: '#078A4C', code_new: '#ea580c', rating: '#ca8a04', rev_bad: '#dc2626' };
   var KI = { price_up: 'trend_up', price_down: 'trend_down', price: 'tag', offer_new: 'star', offer_gone: 'star', svc_new: 'plus', svc_gone: 'trash', hours: 'clock', down: 'alert', up: 'check', soc_bio: 'pencil', soc_name: 'pencil', soc_link: 'link', ad_new: 'megaphone', ad_stop: 'megaphone', page_new: 'plus', seo: 'search', tech_new: 'sliders', code_new: 'tag', rating: 'star', rev_bad: 'star' };
-  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#ec4899'], ['#059669', '#84cc16'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#be123c', '#f97316']];
+  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#A52E3B', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
   function post(d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); });
     return fetch(X.self, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); }); }
@@ -22,7 +22,7 @@
 
   /* مكانك قدام كل منافس: كام خدمة هو أرخص/أغلى */
   function stand(cid) { var ch = 0, ex = 0; D.prices.forEach(function (r) { var h = r.them[cid]; if (h && h.d != null) { if (h.d < 0) ch++; else if (h.d > 0) ex++; } }); return { ch: ch, ex: ex }; }
-  function evRow(e, withName) { var c = KC[e.kind] || '#64748b';
+  function evRow(e, withName) { var c = KC[e.kind] || '#5C6862';
     return '<div class="cx-ev" style="--c:' + c + '"><span class="cx-evi">' + ic(KI[e.kind] || 'dots', 'w-3.5 h-3.5') + '</span><div class="min-w-0 flex-1"><div class="text-sm"><b class="cx-k">' + esc(K[e.kind] || e.kind) + '</b> ' + (withName ? '<b class="text-ink-900">' + esc(e.cname) + '</b> · ' : '') + '<span class="text-ink-700">' + esc(e.title) + '</span></div>' + (e.detail ? '<div class="text-xs text-ink-500" dir="auto">' + esc(e.detail) + '</div>' : '') + '</div><small class="text-[11px] text-ink-400 whitespace-nowrap">' + esc(e.date) + '</small></div>'; }
   function dayLabel(d) { var t = new Date(); var p = function (n) { return (n < 10 ? '0' : '') + n; }; var ds = function (x) { return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()); };
     if (d === ds(t)) return T.today; t.setDate(t.getDate() - 1); if (d === ds(t)) return T.yday; return d.split('-').reverse().slice(0, 2).join('/'); }
@@ -35,7 +35,7 @@
   function paint() { var cs = D.comps;
     if (!cs.length) { root.innerHTML = '<div class="cx-empty"><span>' + ic('eye', 'w-8 h-8') + '</span><h2>' + esc(T.emptyT) + '</h2><p>' + esc(T.emptyD) + '</p><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.first) + '</button></div>' + '<div class="cx-pop hidden" data-pop>' + addForm() + '</div>'; return; }
     var k = D.k;
-    var h = '<div class="cx-top"><div class="cx-kpis">' + [[k.n, T.kN, '#078A4C', 'eye'], [k.changes, T.kCh, '#078A4C', 'refresh'], [k.up, T.kUp, '#dc2626', 'trend_up'], [k.down, T.kDown, '#16a34a', 'trend_down'], [k.cheaper, T.kCheap, '#ea580c', 'tag']].filter(function (x, i) { return i < 2 || (k.up + k.down + k.cheaper) > 0; }).map(function (x) {
+    var h = '<div class="cx-top"><div class="cx-kpis">' + [[k.n, T.kN, '#078A4C', 'eye'], [k.changes, T.kCh, '#078A4C', 'refresh'], [k.up, T.kUp, '#dc2626', 'trend_up'], [k.down, T.kDown, '#147A4D', 'trend_down'], [k.cheaper, T.kCheap, '#ea580c', 'tag']].filter(function (x, i) { return i < 2 || (k.up + k.down + k.cheaper) > 0; }).map(function (x) {
       return '<div class="cx-kpi" style="--c:' + x[2] + '"><span>' + ic(x[3]) + '</span><b>' + num(x[0]) + '</b><small>' + esc(x[1]) + '</small></div>'; }).join('') + '</div>' +
       '<span class="text-xs text-ink-400 self-center tabular-nums">' + cs.filter(function (c) { return !c.self; }).length + ' / 15</span><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.add) + '</button></div><div class="cx-pop hidden" data-pop>' + addForm() + '</div>';
     // الكروت
@@ -55,7 +55,7 @@
     var days = []; evs.forEach(function (e) { var g = days[days.length - 1]; if (!g || g.d !== e.day) days.push(g = { d: e.day, l: [] }); g.l.push(e); });
     h += '<div data-ov class="cx-ov">' + (OV ? ovHtml(OV) : '<p class="text-sm text-ink-400 p-3"><span class="ai-spin"></span> ' + esc(T.oLoading) + '</p>') + '</div>';
     h += '<div class="cx-grid"><section class="cx-box"><div class="cx-bh"><b>' + esc(T.feed) + '</b><select data-fc class="cx-sel"><option value="">' + esc(T.allC) + '</option>' + cs.map(function (c) { return '<option value="' + c.id + '"' + (+flt.cid === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
-      (D.events.length ? '<div class="cx-chips"><button type="button" data-fk=""' + (!flt.kind ? ' class="on"' : '') + '>' + esc(T.all) + ' <i>' + D.events.length + '</i></button>' + Object.keys(used).map(function (kk) { return '<button type="button" data-fk="' + kk + '" style="--c:' + (KC[kk] || '#64748b') + '"' + (flt.kind === kk ? ' class="on"' : '') + '>' + esc(K[kk] || kk) + ' <i>' + used[kk] + '</i></button>'; }).join('') + '</div>' : '') +
+      (D.events.length ? '<div class="cx-chips"><button type="button" data-fk=""' + (!flt.kind ? ' class="on"' : '') + '>' + esc(T.all) + ' <i>' + D.events.length + '</i></button>' + Object.keys(used).map(function (kk) { return '<button type="button" data-fk="' + kk + '" style="--c:' + (KC[kk] || '#5C6862') + '"' + (flt.kind === kk ? ' class="on"' : '') + '>' + esc(K[kk] || kk) + ' <i>' + used[kk] + '</i></button>'; }).join('') + '</div>' : '') +
       '<div class="cx-feed">' + (days.length ? days.map(function (g) { return '<div class="cx-day"><span>' + esc(dayLabel(g.d)) + '</span>' + g.l.map(function (e) { return evRow(e, true); }).join('') + '</div>'; }).join('') : '<p class="text-sm text-ink-400 p-2">' + esc(T.feedNone) + '</p>') + '</div></section>';
     var hCmp = h.length, anyMatch = D.prices.some(function (r) { return cs.some(function (c) { var x = r.them[c.id]; return x && x.n != null; }); });
     h += '<section class="cx-box cx-cmp"><div class="cx-bh"><b>' + esc(T.cmp) + '</b>' + (D.prices.length ? '<label class="cx-only"><input type="checkbox" data-only' + (onlyCheap ? ' checked' : '') + '> ' + esc(T.onlyCheap) + '</label>' : '') + '</div><p class="text-xs text-ink-500 mb-3">' + esc(T.cmpD) + '</p>';
@@ -80,7 +80,7 @@
   function sumBody(c, ev, st) {
     var kp = [[ev.length, T.sumKh, '#078A4C'], [c.ads || 0, T.sumAds, '#078A4C'], [c.services.length, T.sumSvc, '#078A4C'], [c.offers.length, T.sumOff, '#078A4C']];
     if (c.rate) kp.push(['★ ' + c.rate.avg, T.sumRate, '#ca8a04']);
-    if (c.soc && c.soc.followers) kp.push([kfmt(c.soc.followers), T.sumFol, '#db2777']);
+    if (c.soc && c.soc.followers) kp.push([kfmt(c.soc.followers), T.sumFol, '#078A4C']);
     var tiles = '<div class="cx-sumk">' + kp.map(function (x) { return '<div style="--c:' + x[2] + '"><b>' + (typeof x[0] === 'number' ? num(x[0]) : esc(x[0])) + '</b><small>' + esc(x[1]) + '</small></div>'; }).join('') + '</div>';
     var stand2 = (st.ch || st.ex) ? '<div class="cx-mini mb-3">' + (st.ch ? '<span class="cheap">' + esc(f(T.cheaperIn, st.ch)) + '</span>' : '') + (st.ex ? '<span class="exp">' + esc(f(T.pricierIn, st.ex)) + '</span>' : '') + '</div>' : '';
     var recent = '<h4 class="cx-sumh">' + esc(T.sumRecent) + '</h4>' + (ev.length ? ev.slice(0, 6).map(function (e) { return evRow(e); }).join('') : '<p class="text-sm text-ink-400">' + esc(T.sumNoData) + '</p>');
@@ -109,10 +109,10 @@
 
   /* ---------- السوشيال ---------- */
   var SOC = {}, socF = { pl: '', sort: 'new', q: '', more: 30 }, pollT = null;
-  var PL = { instagram: ['#e1306c', 'IG'], tiktok: ['#111827', 'TT'], facebook: ['#1877f2', 'FB'], youtube: ['#ff0000', 'YT'] };
+  var PL = { instagram: ['#e1306c', 'IG'], tiktok: ['#081510', 'TT'], facebook: ['#1877f2', 'FB'], youtube: ['#ff0000', 'YT'] };
   var TY = { reel: 'Reels', image: 'tImage', carousel: 'tCarousel', video: 'tVideo', short: 'Shorts', text: 'tText' };
   function tyName(t) { var k = TY[t] || t; return T[k] || k; }
-  function plBadge(pl) { var x = PL[pl] || ['#64748b', pl.slice(0, 2).toUpperCase()]; return '<i class="cs-pl" style="--c:' + x[0] + '">' + x[1] + '</i>'; }
+  function plBadge(pl) { var x = PL[pl] || ['#5C6862', pl.slice(0, 2).toUpperCase()]; return '<i class="cs-pl" style="--c:' + x[0] + '">' + x[1] + '</i>'; }
   function spark(sr) { if (!sr || sr.length < 2) return '<div class="cs-spk none">' + esc(T.sSoon) + '</div>'; var v = sr.map(function (r) { return r[1]; }), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), w = 160, h = 36;
     var pts = v.map(function (y, i) { return (i / (v.length - 1) * w).toFixed(1) + ',' + (hi === lo ? h / 2 : h - 3 - (y - lo) / (hi - lo) * (h - 6)).toFixed(1); }).join(' ');
     return '<svg class="cs-spk" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none"><polyline points="' + pts + '" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'; }
@@ -188,9 +188,9 @@
 
   /* ---------- الإعلانات ---------- */
   var ADS = {}, adF = { pl: '', q: '', more: 20 }, adT = null;
-  var APL = { facebook: ['#1877f2', 'FB'], instagram: ['#e1306c', 'IG'], messenger: ['#0084ff', 'MS'], audience_network: ['#64748b', 'AN'], threads: ['#111827', 'TH'], whatsapp: ['#16a34a', 'WA'] };
+  var APL = { facebook: ['#1877f2', 'FB'], instagram: ['#e1306c', 'IG'], messenger: ['#13EC80', 'MS'], audience_network: ['#5C6862', 'AN'], threads: ['#081510', 'TH'], whatsapp: ['#147A4D', 'WA'] };
   var APN = { facebook: 'Facebook', instagram: 'Instagram', messenger: 'Messenger', audience_network: 'Audience Network', threads: 'Threads', whatsapp: 'WhatsApp' };
-  function apl(p) { var x = APL[p] || ['#64748b', p.slice(0, 2).toUpperCase()]; return '<i class="cs-pl" style="--c:' + x[0] + '" title="' + esc(APN[p] || p) + '">' + x[1] + '</i>'; }
+  function apl(p) { var x = APL[p] || ['#5C6862', p.slice(0, 2).toUpperCase()]; return '<i class="cs-pl" style="--c:' + x[0] + '" title="' + esc(APN[p] || p) + '">' + x[1] + '</i>'; }
   function adCard(a) {
     return '<div class="ca-ad' + (a.active ? '' : ' off') + '">' + starBtn('ad', a.id) + (a.thumb ? '<img src="' + esc(a.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '<span class="ca-noimg">' + ic('megaphone', 'w-5 h-5') + '</span>') +
       '<div class="min-w-0 flex-1"><div class="cs-pm"><span class="ca-days' + (a.days >= 30 ? ' win' : '') + '">' + (a.days >= 30 ? '🏆 ' : '') + esc(f(a.active ? T.aDays : T.aRan, a.days)) + '</span>' + (a.isNew && a.active ? '<span class="ca-new">' + esc(T.aNewB) + '</span>' : '') + '<span class="ca-pls">' + a.platforms.map(apl).join('') + '</span></div>' +

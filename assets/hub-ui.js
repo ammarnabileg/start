@@ -145,7 +145,7 @@
     function msg(a) { return String(C.msg || '').replace(/\{name\}/g, (a.name || '').split(/\s+/)[0]).replace(/\{link\}/g, a.link).replace(/\{give\}/g, C.give || '').replace(/\{get\}/g, C.get || ''); }
     function pct(o) { return o.a ? Math.round(o.w / o.a * 100) : 0; }
     var rev = A.reduce(function (s, a) { return s + a.v; }, 0), p1 = pct(D.all || {}), p2 = pct(D.oth || {});
-    function kpis() { return '<div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">' + [[(D.all || {}).a || 0, L.k1, '#db2777'], [p1 + '%', L.k2, '#16a34a'], [p2 + '%', L.k3, '#64748b'], [Math.round(rev).toLocaleString('en-US'), L.k4, '#d97706']].map(function (k) {
+    function kpis() { return '<div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3">' + [[(D.all || {}).a || 0, L.k1, '#078A4C'], [p1 + '%', L.k2, '#147A4D'], [p2 + '%', L.k3, '#5C6862'], [Math.round(rev).toLocaleString('en-US'), L.k4, '#d97706']].map(function (k) {
       return '<div class="cap-k" style="--c:' + k[2] + '"><b>' + esc(k[0]) + '</b><small>' + esc(k[1]) + '</small></div>'; }).join('') + '</div>' + (p2 && p1 > p2 ? '<p class="hx-note mb-3">' + ic('trend_up') + ' ' + esc(f(L.better, (p1 / p2).toFixed(1))) + '</p>' : ''); }
     function row(a) { var d = due(a);
       return '<div class="hx-amb" data-id="' + a.id + '"><span class="hx-av">' + esc((a.name || '?').charAt(0)) + '</span><div class="min-w-0 flex-1"><b class="truncate block">' + esc(a.name) + '</b><small>' + esc(st[a.stage] || a.stage) + (a.co ? ' · ' + esc(a.co) : '') + '</small>' +

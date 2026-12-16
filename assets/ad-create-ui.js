@@ -6,7 +6,7 @@
   function ic(n, c) { return window.uic ? uic(n, c || 'w-5 h-5') : ''; }
   function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
   // الأقسام
-  var SEC = [['target', '#078A4C', U.d1], ['megaphone', '#078A4C', U.d2], ['wallet', '#16a34a', U.d3], ['users', '#db2777', U.d4], ['play', '#d97706', U.d5]];
+  var SEC = [['target', '#078A4C', U.d1], ['megaphone', '#078A4C', U.d2], ['wallet', '#147A4D', U.d3], ['users', '#078A4C', U.d4], ['play', '#d97706', U.d5]];
   [].forEach.call(form.querySelectorAll(':scope > section.card'), function (s, i) { var h = s.querySelector('h2'), m = SEC[i]; if (!h || !m) return; s.classList.add('abx-card'); s.style.setProperty('--c', m[1]);
     var head = document.createElement('div'); head.className = 'flex items-center gap-3'; head.innerHTML = '<span class="abx-ic">' + ic(m[0]) + '</span><div><h2 class="font-bold text-ink-900">' + esc(h.textContent.replace(/^\d+\.\s*/, '')) + '</h2><small class="text-xs text-ink-500">' + esc(m[2]) + '</small></div><span class="adq-n">' + (i + 1) + '</span>'; h.replaceWith(head); });
   // قايمة → كروت
@@ -22,11 +22,11 @@
   // الحساب
   cards(form.querySelector('#adcTarget'), { cls: 'acc', label: function (o) { return o.text.replace(/[--]/g, '').replace(/·\s*[A-Z]{3}\b/, '').trim(); }, sub: function (o) { var c = o.value.split('|')[2]; return c ? U.cur + ' ' + c : ''; } });
   // الهدف
-  var GM = { engagement: ['heart', '#db2777'], traffic: ['pointer', '#078A4C'], awareness: ['eye', '#078A4C'], reach: ['eye', '#078A4C'], video_views: ['play', '#ea580c'], video: ['play', '#ea580c'], leads: ['users', '#16a34a'], lead_generation: ['users', '#16a34a'], messages: ['chat', '#078A4C'], conversions: ['target', '#16a34a'], sales: ['wallet', '#16a34a'], app_installs: ['grid', '#64748b'] };
+  var GM = { engagement: ['heart', '#078A4C'], traffic: ['pointer', '#078A4C'], awareness: ['eye', '#078A4C'], reach: ['eye', '#078A4C'], video_views: ['play', '#ea580c'], video: ['play', '#ea580c'], leads: ['users', '#147A4D'], lead_generation: ['users', '#147A4D'], messages: ['chat', '#078A4C'], conversions: ['target', '#147A4D'], sales: ['wallet', '#147A4D'], app_installs: ['grid', '#5C6862'] };
   cards(form.querySelector('select[name=goal]'), { cls: 'goal', map: GM });
   // نوع الإعلان والإطلاق
   radios('mode', { boost: ['up', '#078A4C', U.boostD], 'new': ['image', '#078A4C', U.newD] });
-  radios('launch', { paused: ['pause', '#16a34a', U.pausedD], active: ['play', '#dc2626', U.activeD, 'danger'] });
+  radios('launch', { paused: ['pause', '#147A4D', U.pausedD], active: ['play', '#dc2626', U.activeD, 'danger'] });
   // المنشورات ككروت
   var ps = form.querySelector('#adcPost'), tg = form.querySelector('#adcTarget');
   if (ps) { var pg = document.createElement('div'); pg.className = 'adq-posts'; ps.closest('div').after(pg); ps.classList.add('abx-hide');

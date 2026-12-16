@@ -5,15 +5,15 @@
   var S = X.S, U = A.ux, esc = X.esc, fmt = X.fmt;
   function ic(n, c) { return window.uic ? uic(n, c || 'w-5 h-5') : ''; }
   function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
-  var CARDS = [[S.campaign, 'flag', '#078A4C', U.dCampaign], [S.goal, 'target', '#078A4C', U.dGoal], [S.budgetBid, 'wallet', '#16a34a', U.dBudget], [S.schedule, 'calendar', '#d97706', U.dSchedule],
-    [S.adset, 'layers', '#078A4C', U.dAdset], [S.locations, 'globe', '#078A4C', U.dLoc], [S.people, 'users', '#db2777', U.dPeople], [S.placementsT, 'grid', '#078A4C', U.dPlace],
-    [S.ad, 'megaphone', '#078A4C', U.dAd], [S.media, 'image', '#078A4C', U.dMedia], [S.copy, 'type', '#d97706', U.dCopy], [S.ctaT, 'pointer', '#16a34a', U.dCta]];
+  var CARDS = [[S.campaign, 'flag', '#078A4C', U.dCampaign], [S.goal, 'target', '#078A4C', U.dGoal], [S.budgetBid, 'wallet', '#147A4D', U.dBudget], [S.schedule, 'calendar', '#d97706', U.dSchedule],
+    [S.adset, 'layers', '#078A4C', U.dAdset], [S.locations, 'globe', '#078A4C', U.dLoc], [S.people, 'users', '#078A4C', U.dPeople], [S.placementsT, 'grid', '#078A4C', U.dPlace],
+    [S.ad, 'megaphone', '#078A4C', U.dAd], [S.media, 'image', '#078A4C', U.dMedia], [S.copy, 'type', '#d97706', U.dCopy], [S.ctaT, 'pointer', '#147A4D', U.dCta]];
   var LIM = { '.body': 125, '.description': 30, '.headline': 40 };
 
   function enhance() { var ed = document.getElementById('ab-editor'); if (!ed) return;
     // أقسام بأيقونة ولون ووصف
     ed.querySelectorAll(':scope > section.card').forEach(function (sec, i) { if (sec.dataset.ux) return; sec.dataset.ux = 1; var h = sec.querySelector('h3'); if (!h) return;
-      var m = CARDS.filter(function (c) { return c[0] && h.textContent.trim() === c[0]; })[0] || ['', 'dots', '#64748b', ''];
+      var m = CARDS.filter(function (c) { return c[0] && h.textContent.trim() === c[0]; })[0] || ['', 'dots', '#5C6862', ''];
       sec.classList.add('abx-card'); sec.style.setProperty('--c', m[2]); sec.style.animationDelay = i * 50 + 'ms';
       h.insertAdjacentHTML('beforebegin', '<span class="abx-ic">' + ic(m[1]) + '</span>'); if (m[3]) h.insertAdjacentHTML('afterend', '<small class="abx-sub">' + esc(m[3]) + '</small>');
       h.parentNode.classList.add('abx-head'); });
@@ -61,7 +61,7 @@
     var meta = [['concept', P2.concept], ['composition', P2.composition], ['palette', P2.palette], ['overlay', P2.overlay]].filter(function (k) { return a[k[0]]; }).map(function (k) { return '<div class="rounded-xl bg-ink-50 p-3"><dt class="text-[11px] text-ink-500">' + esc(k[1]) + '</dt><dd class="text-ink-900 mt-0.5" dir="auto">' + esc(a[k[0]]) + '</dd></div>'; }).join('');
     var pth = 'adSets.' + s.s + '.ads.' + s.a + '.art.prompt';
     var genBtn = '<button type="button" class="btn-primary !py-1.5 !text-xs abx-gen" data-kind="' + (isVid ? 'video' : isCar ? 'carousel' : 'image') + '">' + ic('spark', 'w-3.5 h-3.5') + esc(isVid ? P2.genVidBtn : isCar ? fmt(P2.genCar, (ad.cards || []).length || 5) : P2.gen) + '</button>';
-    sec.innerHTML = '<div class="flex items-center gap-2 mb-3"><span class="abx-ic" style="--c:#db2777">' + ic('image') + '</span><b class="text-ink-900 me-auto">' + esc(P2.artT) + '</b>' + (ad.angle ? '<span class="text-xs font-semibold text-brand-700">' + esc(ad.angle) + '</span>' : '') + '</div>'
+    sec.innerHTML = '<div class="flex items-center gap-2 mb-3"><span class="abx-ic" style="--c:#078A4C">' + ic('image') + '</span><b class="text-ink-900 me-auto">' + esc(P2.artT) + '</b>' + (ad.angle ? '<span class="text-xs font-semibold text-brand-700">' + esc(ad.angle) + '</span>' : '') + '</div>'
       + (meta ? '<dl class="grid gap-2 sm:grid-cols-2 text-sm mb-3">' + meta + '</dl>' : '')
       + '<label class="block"><span class="text-[11px] text-ink-500">' + esc(P2.promptEdit) + '</span><textarea class="input !mt-1 text-xs font-mono" rows="4" dir="ltr" data-p="' + pth + '">' + esc(a.prompt || '') + '</textarea></label>'
       + '<div class="flex flex-wrap items-center gap-2 mt-2">' + genBtn

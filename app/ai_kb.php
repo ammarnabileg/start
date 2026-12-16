@@ -606,7 +606,7 @@ function kb_handoff_email(int $wid, string $customer, string $channel, string $m
         . '<h2 style="margin:0 0 8px">' . e(t('محادثة محتاجة موظف')) . '</h2>'
         . '<p><b>' . e(t('العميل')) . ':</b> ' . e($customer) . ' · ' . e($channel) . '</p>'
         . '<p><b>' . e(t('السبب')) . ':</b> ' . e($reason) . '</p>'
-        . '<blockquote style="border-inline-start:3px solid #3b6ff0;margin:0;padding:8px 12px;background:#f5f7fb">' . nl2br(e(mb_substr($message, 0, 2000))) . '</blockquote>'
+        . '<blockquote style="border-inline-start:3px solid #3CEF96;margin:0;padding:8px 12px;background:#F5FBF8">' . nl2br(e(mb_substr($message, 0, 2000))) . '</blockquote>'
         . ($link !== '' ? '<p><a href="' . e($link) . '">' . e(t('افتح المحادثة')) . '</a></p>' : '') . '</div>';
     $ok = 0;
     foreach (array_filter(array_map('trim', preg_split('/[,;\s]+/', $to)), function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL); }) as $addr) {

@@ -277,7 +277,7 @@ function agent_today_card(int $wid): string
 #agent-today .at-sw{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;color:var(--at-ink)}
 #agent-today .at-sw input{position:absolute;opacity:0;pointer-events:none}
 #agent-today .at-sw i{width:40px;height:22px;border-radius:999px;background:rgb(var(--ink-300));position:relative;transition:background .2s;flex:none}
-#agent-today .at-sw i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:inset-inline-start .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+#agent-today .at-sw i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:rgb(var(--surface));transition:inset-inline-start .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 #agent-today .at-sw input:checked+i{background:#078A4C}
 #agent-today .at-sw input:checked+i::after{inset-inline-start:21px}
 #agent-today .at-sw input:focus-visible+i{outline:2px solid #078A4C;outline-offset:2px}
@@ -319,7 +319,7 @@ function agent_today_card(int $wid): string
       <h3><?= e(t('آخر حاجات عملها الوكلاء لوحدهم')) ?></h3>
       <?php if ($log): ?>
       <ul class="at-log">
-        <?php foreach ($log as $r): $ac = $meta[$r['agent'] ?? '']['0'] ?? '#64748B'; $txt = t((string)$r['text'], ...array_map('strval', (array)($r['args'] ?? []))); ?>
+        <?php foreach ($log as $r): $ac = $meta[$r['agent'] ?? '']['0'] ?? '#5C6862'; $txt = t((string)$r['text'], ...array_map('strval', (array)($r['args'] ?? []))); ?>
         <li style="--ac:<?= e($ac) ?>"><span class="at-ldot"></span>
           <div><?php if (!empty($r['link'])): ?><a href="<?= e((string)$r['link']) ?>"><?= e($txt) ?></a><?php else: ?><span><?= e($txt) ?></span><?php endif; ?>
           <time dir="ltr"><?= e(date('d/m · H:i', (int)$r['t'])) ?></time></div>

@@ -129,7 +129,7 @@
     var card = document.createElement('div');
     card.className = 'relative w-40 rounded-xl border border-ink-200 bg-white overflow-hidden shadow-sm';
     card.innerHTML =
-        '<div class="cp-vthumb relative w-full flex items-center justify-center" style="height:5.5rem;background:#0f172a;background-size:cover;background-position:center">'
+        '<div class="cp-vthumb relative w-full flex items-center justify-center" style="height:5.5rem;background:#081510;background-size:cover;background-position:center">'
       +   '<svg width="30" height="30" viewBox="0 0 24 24" fill="rgba(255,255,255,.9)"><path d="M8 5v14l11-7z"/></svg>'
       + '</div>'
       + '<div class="p-2 text-[11px]">'
@@ -138,7 +138,7 @@
       +   '<div class="rounded-full bg-ink-200 mt-1.5 overflow-hidden" style="height:6px"><span class="cp-vbar block h-full bg-brand-600" style="width:0;transition:width .2s"></span></div>'
       +   '<div class="mt-1 text-ink-500 cp-rst tabular-nums break-words">' + esc(P.vidUploading || 'جارٍ الرفع…') + '</div>'
       + '</div>'
-      + '<button type="button" class="absolute top-1 end-1 w-6 h-6 rounded-full text-xs" style="background:rgba(15,23,42,.7);color:#fff;line-height:1" aria-label="×">×</button>';
+      + '<button type="button" class="absolute top-1 end-1 w-6 h-6 rounded-full text-xs" style="background:rgba(8,21,16,.7);color:#fff;line-height:1" aria-label="×">×</button>';
     box.appendChild(card);
     var bar = card.querySelector('.cp-vbar'), st = card.querySelector('.cp-rst'), xhr = null, aborted = false, t0 = Date.now();
     card.querySelector('button').onclick = function () { aborted = true; vSettle(); if (xhr) try { xhr.abort(); } catch (e) {} card.remove(); if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -159,7 +159,7 @@
       var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'keep_media[]';
       inp.value = JSON.stringify({ type: 'video', url: publicUrl }); card.appendChild(inp);
       vSettle();
-      bar.style.width = '100%'; bar.classList.remove('bg-brand-600'); bar.style.background = '#10b981'; st.textContent = '✓ ' + (P.vidDone || 'اترفع');
+      bar.style.width = '100%'; bar.classList.remove('bg-brand-600'); bar.style.background = '#0CD273'; st.textContent = '✓ ' + (P.vidDone || 'اترفع');
       if (window.cpAiSync) window.cpAiSync(); content.dispatchEvent(new Event('input', { bubbles: true })); if (window.cpSaveDraft) setTimeout(window.cpSaveDraft, 0);
     }
     function onFail(msg) { vSettle(); if (aborted) return; st.textContent = '✕ ' + (msg ? String(msg).slice(0, 80) : (P.vidFail || 'فشل الرفع')); st.className = 'mt-1 text-rose-600 cp-rst break-words'; bar.style.background = '#f43f5e'; }
@@ -257,7 +257,7 @@
 
   /* ---------- 5) معاينة حية لكل حساب ---------- */
   var right = accBox && accBox.closest('.card'), pv = document.createElement('div'); pv.className = 'card p-0 overflow-hidden'; pv.id = 'cp-pv';
-  pv.innerHTML = '<div class="flex items-center gap-2 px-4 h-11 border-b border-ink-100"><b class="text-sm text-ink-900 flex-1"></b><div class="flex gap-1 overflow-x-auto" id="cp-tabs" style="scrollbar-width:none"></div></div><div class="p-4 bg-gradient-to-b from-ink-50 to-white"><div class="mx-auto max-w-[340px] rounded-[2.2rem] border-[10px] border-[#0b0f19] ring-1 ring-ink-200 bg-ink-100 shadow-2xl overflow-hidden"><div class="h-5 flex justify-center bg-[#0b0f19]"><span class="w-20 h-3.5 rounded-b-xl bg-[#0b0f19]"></span></div><div id="cp-card" class="p-3 max-h-[60vh] overflow-y-auto" style="scrollbar-width:thin"></div></div></div>';
+  pv.innerHTML = '<div class="flex items-center gap-2 px-4 h-11 border-b border-ink-100"><b class="text-sm text-ink-900 flex-1"></b><div class="flex gap-1 overflow-x-auto" id="cp-tabs" style="scrollbar-width:none"></div></div><div class="p-4 bg-gradient-to-b from-ink-50 to-white"><div class="mx-auto max-w-[340px] rounded-[2.2rem] border-[10px] border-[#0B1912] ring-1 ring-ink-200 bg-ink-100 shadow-2xl overflow-hidden"><div class="h-5 flex justify-center bg-[#0B1912]"><span class="w-20 h-3.5 rounded-b-xl bg-[#0B1912]"></span></div><div id="cp-card" class="p-3 max-h-[60vh] overflow-y-auto" style="scrollbar-width:thin"></div></div></div>';
   pv.querySelector('b').textContent = P.preview;
   var rc = $('#cp-right'); if (rc) { pv.className += ' lg:sticky lg:top-4'; rc.appendChild(pv); } else content.closest('.card').after(pv);
   var tab = null;

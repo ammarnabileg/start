@@ -108,8 +108,8 @@ function auth_page(string $title, callable $body): void
       i.addEventListener('input', function () {
         var p = i.value, s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++; if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++;
         if (/^(.)\1+$/.test(p) || /^(1234|password|qwerty)/i.test(p)) s = 0; s = p ? Math.max(1, Math.min(4, s)) : 0;
-        var col = ['#eef0f3', '#dc2626', '#d97706', '#65a30d', '#16a34a'][s];
-        m.querySelectorAll('span').forEach(function (x, k) { x.className = 'h-1 rounded-full'; x.style.background = k < s ? col : '#eef0f3'; });
+        var col = ['#EEF3F0', '#dc2626', '#d97706', '#147A4D', '#147A4D'][s];
+        m.querySelectorAll('span').forEach(function (x, k) { x.className = 'h-1 rounded-full'; x.style.background = k < s ? col : '#EEF3F0'; });
         tx.textContent = p ? [T.weak, T.weak, T.ok, T.good, T.great][s] : '';
       });
     }

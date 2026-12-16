@@ -20,8 +20,8 @@ log_activity('reports.view', $per['from'] . ' ' . $per['to']);
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($R['ws'] . ' - ' . t('تقرير الأداء')) ?></title>
 <style>
-  :root { --bg: #e2e8f0; --bar: #ffffff; --bar-text: #0f172a; --bar-border: #cbd5e1; }
-  html.dark { --bg: #0a1020; --bar: #101a33; --bar-text: #f2f5fb; --bar-border: #2b3a5e; }
+  :root { --bg: #DDE5E0; --bar: #ffffff; --bar-text: #081510; --bar-border: #CCD7D0; }
+  html.dark { --bg: #0A2015; --bar: #103322; --bar-text: #F2FBF6; --bar-border: #2B5E45; }
   body { margin: 0; background: var(--bg); }
   .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--bar); color: var(--bar-text); border-bottom: 1px solid var(--bar-border); font-family: system-ui, sans-serif; font-size: 14px; }
   .bar a { color: inherit; }
@@ -29,9 +29,9 @@ log_activity('reports.view', $per['from'] . ' ' . $per['to']);
   .bar button.ghost { background: transparent; color: inherit; border: 1px solid var(--bar-border); }
   .bar .secs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; opacity: .85; flex: 1; justify-content: center; }
   .bar .secs label { cursor: pointer; white-space: nowrap; }
-  [contenteditable][data-ph]:empty:before { content: attr(data-ph); color: #94a3b8; }
+  [contenteditable][data-ph]:empty:before { content: attr(data-ph); color: #8C9992; }
   @media print { #rp-note [contenteditable]:empty { display: none; } }
-  .sheet { background: #fff; width: 210mm; max-width: 100%; min-height: 297mm; margin: 20px auto; padding: 14mm; box-sizing: border-box; box-shadow: 0 4px 24px rgba(15, 23, 42, .15); }
+  .sheet { background: #fff; width: 210mm; max-width: 100%; min-height: 297mm; margin: 20px auto; padding: 14mm; box-sizing: border-box; box-shadow: 0 4px 24px rgba(8,21,16, .15); }
   @media (max-width: 800px) { .sheet { padding: 16px; margin: 0; min-height: 0; } }
   @page { size: A4; margin: 12mm; }
   @media print {
@@ -76,8 +76,8 @@ log_activity('reports.view', $per['from'] . ' ' . $per['to']);
     function addNote(txt) {
       var box = document.getElementById('rp-note'); if (box) return box;
       box = document.createElement('div'); box.id = 'rp-note';
-      box.innerHTML = '<div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px">' + T.note + '</div><div contenteditable="true" style="min-height:48px;font-size:13px;line-height:1.7;color:#334155;outline:none;white-space:pre-wrap" data-ph="' + T.ph + '"></div>';
-      box.style.cssText = 'border:1px solid #cbd5e1;border-radius:12px;padding:12px 14px;margin:0 0 16px;background:#f8fafc';
+      box.innerHTML = '<div style="font-size:13px;font-weight:700;color:#081510;margin-bottom:6px">' + T.note + '</div><div contenteditable="true" style="min-height:48px;font-size:13px;line-height:1.7;color:#2C3A33;outline:none;white-space:pre-wrap" data-ph="' + T.ph + '"></div>';
+      box.style.cssText = 'border:1px solid #CCD7D0;border-radius:12px;padding:12px 14px;margin:0 0 16px;background:#F6F8F6';
       var first = root.firstElementChild; root.insertBefore(box, first ? first.nextElementSibling : null);
       var ed = box.lastElementChild; ed.textContent = txt || '';
       ed.addEventListener('input', function () { try { localStorage.setItem(nk, ed.innerText); } catch (e) {} });

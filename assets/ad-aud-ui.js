@@ -7,12 +7,12 @@
   function f(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.shift(); }); }
   function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
   function short(n) { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n); }
-  var TI = { meta_engagement: ['heart', '#db2777', 'warm'], engagement: ['heart', '#db2777', 'warm'], website: ['globe', '#078A4C', 'warm'], website_retargeting: ['globe', '#078A4C', 'warm'], customer_list: ['users', '#16a34a', 'warm'], company_list: ['building', '#078A4C', 'warm'], lookalike: ['layers', '#078A4C', 'look'], saved_targeting: ['target', '#d97706', 'broad'] };
+  var TI = { meta_engagement: ['heart', '#078A4C', 'warm'], engagement: ['heart', '#078A4C', 'warm'], website: ['globe', '#078A4C', 'warm'], website_retargeting: ['globe', '#078A4C', 'warm'], customer_list: ['users', '#147A4D', 'warm'], company_list: ['building', '#078A4C', 'warm'], lookalike: ['layers', '#078A4C', 'look'], saved_targeting: ['target', '#d97706', 'broad'] };
   var A = (U.list || []).map(function (a) { return { id: a.id, name: a.name, type: a.type, size: +a.size || 0, status: a.status || '' }; });
   function fit(n) { return n < 1000 ? ['bad', U.fSmall] : n < 20000 ? ['niche', U.fNiche] : n < 2e6 ? ['good', U.fGood] : ['broad', U.fBroad]; }
 
   /* ---------- الصفوف ---------- */
-  rows.forEach(function (r, i) { var a = A[i]; if (!a) return; var t = TI[a.type] || ['dots', '#64748b'], fz = fit(a.size); r.classList.add('aud2');
+  rows.forEach(function (r, i) { var a = A[i]; if (!a) return; var t = TI[a.type] || ['dots', '#5C6862'], fz = fit(a.size); r.classList.add('aud2');
     r.insertAdjacentHTML('afterbegin', '<span class="aud-ic" style="--c:' + t[1] + '">' + ic(t[0]) + '</span>');
     var bar = r.querySelector('.aud-bar'); if (bar) { var pct = a.size > 0 ? Math.min(100, Math.max(4, Math.log10(a.size) / 7.5 * 100)) : 0; bar.dataset.w = pct; bar.style.width = pct + '%'; bar.parentNode.title = f(U.people, a.size.toLocaleString('en-US')); }
     var meta = r.querySelector('.flex-1'); if (meta && a.size) meta.insertAdjacentHTML('beforeend', '<span class="aud-fit ' + fz[0] + '">' + esc(short(a.size)) + ' · ' + esc(fz[1]) + '</span>');
@@ -35,7 +35,7 @@
     var tier = function (k, label, d, list, c) { return '<div class="aud-tier' + (list.length ? ' has' : '') + '" style="--c:' + c + '"><b>' + esc(label) + '</b><small>' + esc(d) + '</small><span>' + (list.length ? esc(f(U.nHave, list.length)) : esc(U.none)) + '</span></div>'; };
     var lad = document.createElement('section'); lad.className = 'aud-lad';
     lad.innerHTML = '<div class="flex flex-wrap items-center gap-2 mb-3"><b class="text-ink-900">' + ic('layers', 'w-4 h-4 inline') + ' ' + esc(U.ladT) + '</b><small class="text-xs text-ink-500">' + esc(U.ladD) + '</small></div><div class="aud-tiers">' +
-      tier('warm', U.tWarm, U.tWarmD, warm, '#db2777') + '<i>←</i>' + tier('look', U.tLook, U.tLookD, look, '#078A4C') + '<i>←</i>' + tier('broad', U.tBroad, U.tBroadD, broad, '#d97706') + '</div>' +
+      tier('warm', U.tWarm, U.tWarmD, warm, '#078A4C') + '<i>←</i>' + tier('look', U.tLook, U.tLookD, look, '#078A4C') + '<i>←</i>' + tier('broad', U.tBroad, U.tBroadD, broad, '#d97706') + '</div>' +
       '<div class="aud-next"><span>💡</span><p>' + esc(next[0]) + '</p>' + (next[1] === 'look' ? '<button type="button" class="btn-primary !py-1.5 !text-xs" data-look="' + esc(next[2]) + '">' + esc(U.doIt) + '</button>' : next[1] === 'warm' ? '<button type="button" class="btn-primary !py-1.5 !text-xs" data-warm>' + esc(U.doIt) + '</button>' : '<a class="btn-ghost !py-1.5 !text-xs" href="' + esc(U.builder) + '">' + esc(U.toBuilder) + '</a>') + '</div>';
     host.before(lad); lad.addEventListener('click', function (e) { if (e.target.closest('[data-warm]')) prefill(U.warmType || (U.isMeta ? 'meta_engagement' : 'website'), { name: U.warmName, days: '90' }); }); }
 

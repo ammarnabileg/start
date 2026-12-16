@@ -23,20 +23,20 @@ $title = ($isInv ? t('فاتورة') : t('عرض سعر')) . ' ' . $no;
 <html lang="<?= is_rtl() ? 'ar' : 'en' ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= e($title) ?></title>
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--c:<?= e($col) ?>}*{box-sizing:border-box}body{margin:0;background:#eef1f6;font-family:Alexandria,Tahoma,Arial,sans-serif;color:#0f172a;font-size:14px}
-.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px;background:#0f172a;color:#e2e8f0;font-size:13px}
-.bar button,.bar a{border:0;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer;background:#1e293b;color:#e2e8f0;text-decoration:none}.bar .p{background:var(--c);color:#fff;font-weight:600}
-.bar input{width:64px;border-radius:8px;border:1px solid #334155;background:#0b1222;color:#fff;padding:6px 8px;font:inherit;text-align:center}
-.sheet{max-width:820px;margin:24px auto;background:#fff;border-radius:16px;box-shadow:0 10px 40px -15px rgba(15,23,42,.3);overflow:hidden}
+:root{--c:<?= e($col) ?>}*{box-sizing:border-box}body{margin:0;background:#EEF6F2;font-family:Alexandria,Tahoma,Arial,sans-serif;color:#081510;font-size:14px}
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px;background:#081510;color:#DDE5E0;font-size:13px}
+.bar button,.bar a{border:0;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer;background:#1B2A24;color:#DDE5E0;text-decoration:none}.bar .p{background:var(--c);color:#fff;font-weight:600}
+.bar input{width:64px;border-radius:8px;border:1px solid #2C3A33;background:#0B2217;color:#fff;padding:6px 8px;font:inherit;text-align:center}
+.sheet{max-width:820px;margin:24px auto;background:#fff;border-radius:16px;box-shadow:0 10px 40px -15px rgba(8,21,16,.3);overflow:hidden}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:28px 32px;border-top:6px solid var(--c)}
-.hd h1{margin:0;font-size:28px;color:var(--c)}.muted{color:#64748b;font-size:12px}.logo{max-height:52px;max-width:180px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:0 32px 18px}.box{background:#f8fafc;border-radius:12px;padding:12px 14px}.box b{display:block;margin-bottom:4px}
-table{width:calc(100% - 64px);margin:0 32px;border-collapse:collapse}th{background:#f1f5f9;color:#475569;font-weight:600;font-size:12px;padding:10px;text-align:start}td{padding:10px;border-bottom:1px solid #eef2f7;vertical-align:top}
+.hd h1{margin:0;font-size:28px;color:var(--c)}.muted{color:#5C6862;font-size:12px}.logo{max-height:52px;max-width:180px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:0 32px 18px}.box{background:#F6F8F6;border-radius:12px;padding:12px 14px}.box b{display:block;margin-bottom:4px}
+table{width:calc(100% - 64px);margin:0 32px;border-collapse:collapse}th{background:#F0F4F1;color:#424E48;font-weight:600;font-size:12px;padding:10px;text-align:start}td{padding:10px;border-bottom:1px solid #F0F4F1;vertical-align:top}
 td[contenteditable],span[contenteditable]{outline:none;border-radius:6px}td[contenteditable]:hover,td[contenteditable]:focus,span[contenteditable]:hover,span[contenteditable]:focus{background:#fffbeb;box-shadow:inset 0 0 0 1px #fcd34d}
-.num{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}.x{border:0;background:none;color:#cbd5e1;cursor:pointer;font-size:16px}.x:hover{color:#dc2626}
-.add{margin:8px 32px 0;border:1px dashed #cbd5e1;background:none;border-radius:10px;padding:6px 12px;color:#475569;cursor:pointer;font:inherit}
+.num{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}.x{border:0;background:none;color:#CCD7D0;cursor:pointer;font-size:16px}.x:hover{color:#dc2626}
+.add{margin:8px 32px 0;border:1px dashed #CCD7D0;background:none;border-radius:10px;padding:6px 12px;color:#424E48;cursor:pointer;font:inherit}
 .tot{margin:18px 32px 0 auto;width:300px;max-width:calc(100% - 64px)}.tot div{display:flex;justify-content:space-between;padding:6px 0}.tot .g{border-top:2px solid var(--c);margin-top:4px;padding-top:10px;font-size:18px;font-weight:700;color:var(--c)}
-.ft{padding:22px 32px 28px;color:#64748b;font-size:12px;white-space:pre-line}
+.ft{padding:22px 32px 28px;color:#5C6862;font-size:12px;white-space:pre-line}
 @media print{body{background:#fff}.bar,.x,.add{display:none!important}.sheet{box-shadow:none;margin:0;border-radius:0;max-width:none}td[contenteditable]:hover,span[contenteditable]:hover{background:none;box-shadow:none}}
 @media (max-width:640px){.two{grid-template-columns:1fr}.hd{flex-direction:column}}
 </style></head><body>
@@ -45,7 +45,7 @@ td[contenteditable],span[contenteditable]{outline:none;border-radius:6px}td[cont
   <label><?= e(t('الضريبة %')) ?> <input id="tax" value="<?= e((string)$tax) ?>" inputmode="decimal"></label>
   <label><?= e(t('العملة')) ?> <input id="cur" value="<?= e($cur) ?>" placeholder="SAR"></label>
   <a href="<?= e(url('crm_doc', ['deal' => (int)$d['id'], 't' => $isInv ? 'quote' : 'invoice'])) ?>"><?= e($isInv ? t('اعرضه كعرض سعر') : t('اعرضه كفاتورة')) ?></a>
-  <span class="muted" style="color:#94a3b8"><?= e(t('اضغط على أي نص في الورقة عشان تعدّله قبل الطباعة.')) ?></span>
+  <span class="muted" style="color:#8C9992"><?= e(t('اضغط على أي نص في الورقة عشان تعدّله قبل الطباعة.')) ?></span>
 </div>
 <div class="sheet">
   <div class="hd">

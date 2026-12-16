@@ -121,8 +121,8 @@ render(t('بروفايل واتساب'), 'wa_profile', function () use ($z, $fx,
     $ph = $info['phone'] ?? [];
     $waba = $info['waba'] ?? [];
     $q = strtoupper((string)($ph['quality_rating'] ?? 'UNKNOWN'));
-    $qMap = ['GREEN' => [t('عالية'), '#16a34a', 3], 'YELLOW' => [t('متوسطة'), '#d97706', 2], 'RED' => [t('ضعيفة'), '#dc2626', 1]];
-    [$qLabel, $qCol, $qLvl] = $qMap[$q] ?? [t('غير معروفة'), '#9ca3af', 0];
+    $qMap = ['GREEN' => [t('عالية'), '#147A4D', 3], 'YELLOW' => [t('متوسطة'), '#d97706', 2], 'RED' => [t('ضعيفة'), '#dc2626', 1]];
+    [$qLabel, $qCol, $qLvl] = $qMap[$q] ?? [t('غير معروفة'), '#8C9992', 0];
     $tiers = ['TIER_250' => '250', 'TIER_1K' => '1,000', 'TIER_10K' => '10,000', 'TIER_100K' => '100,000', 'TIER_UNLIMITED' => '∞'];
     $tier = (string)($ph['messaging_limit_tier'] ?? '');
     $tierIdx = array_search($tier, array_keys($tiers), true);
@@ -149,7 +149,7 @@ render(t('بروفايل واتساب'), 'wa_profile', function () use ($z, $fx,
 
           <div class="mt-5">
             <div class="flex items-center justify-between text-sm mb-2"><span class="text-ink-500"><?= e(t('جودة الرقم')) ?></span><b style="color:<?= $qCol ?>"><?= e($qLabel) ?></b></div>
-            <div class="grid grid-cols-3 gap-1"><?php foreach ([1 => '#dc2626', 2 => '#d97706', 3 => '#16a34a'] as $k => $c): ?><span class="h-2 rounded-full" style="background:<?= $k <= $qLvl ? $c : '#eef0f3' ?>"></span><?php endforeach; ?></div>
+            <div class="grid grid-cols-3 gap-1"><?php foreach ([1 => '#dc2626', 2 => '#d97706', 3 => '#147A4D'] as $k => $c): ?><span class="h-2 rounded-full" style="background:<?= $k <= $qLvl ? $c : '#EEF3F0' ?>"></span><?php endforeach; ?></div>
             <p class="text-[11px] text-ink-500 mt-2"><?= e($q === 'GREEN' ? t('ممتاز. كمّل ابعت رسايل الناس طالباها.') : t('الجودة بتقل لما الناس تبلّك أو تبلغ عن رسايلك. ابعت للي طالبين بس، وخلّي فيه طريقة للإلغاء.')) ?></p>
           </div>
 
@@ -241,14 +241,14 @@ render(t('بروفايل واتساب'), 'wa_profile', function () use ($z, $fx,
       <aside class="lg:sticky lg:top-4">
         <div class="text-xs text-ink-500 mb-2 text-center"><?= e(t('هيظهر للعميل كده')) ?></div>
         <div class="mx-auto w-[280px] rounded-[2.2rem] border-[10px] border-ink-900 bg-white overflow-hidden shadow-xl">
-          <div class="bg-[#f0f2f5] h-6"></div>
+          <div class="bg-[#F0F5F2] h-6"></div>
           <div class="px-4 pb-5 text-center bg-white">
-            <div id="pv-photo" class="w-24 h-24 rounded-full mx-auto -mt-1 bg-[#dfe5e7] overflow-hidden flex items-center justify-center text-3xl font-bold text-white"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></div>
+            <div id="pv-photo" class="w-24 h-24 rounded-full mx-auto -mt-1 bg-[#DFE7E3] overflow-hidden flex items-center justify-center text-3xl font-bold text-white"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></div>
             <div class="mt-3 text-lg font-medium text-ink-900"><?= e($name) ?></div>
             <div class="text-xs text-ink-500" dir="ltr"><?= e($ph['display_phone_number'] ?? '') ?></div>
             <div id="pv-cat" class="text-[11px] text-ink-400 mt-1"></div>
           </div>
-          <div class="bg-[#f0f2f5] p-2 space-y-2 text-start">
+          <div class="bg-[#F0F5F2] p-2 space-y-2 text-start">
             <div class="bg-white rounded-lg p-3"><div id="pv-about" class="text-sm text-ink-900 whitespace-pre-line" dir="auto"></div><div class="text-[10px] text-ink-400 mt-1"><?= e(t('نبذة')) ?></div></div>
             <div class="bg-white rounded-lg p-3 space-y-2 text-[13px]" id="pv-info"></div>
           </div>
