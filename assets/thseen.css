@@ -76,7 +76,8 @@ html:not(.dark) header,html:not(.dark) aside{background-color:#fff}
 .border-slate-100,.border-slate-200{border-color:rgb(var(--ink-200))!important}.border-slate-300{border-color:rgb(var(--ink-300))!important}
 .text-slate-400{color:rgb(var(--ink-400))!important}.text-slate-500,.text-gray-600,.text-slate-600{color:rgb(var(--ink-500))!important}.text-gray-700{color:rgb(var(--ink-700))!important}
 /* gradient headers/hero blocks: flat */
-[class*="bg-gradient-to-"]:not(img):not(svg){background-image:none!important}
+[class*="bg-gradient-to-"]:not(img):not(svg):not([class*="hover:bg-gradient"]){background-image:none!important}
+[class*="hover:bg-gradient"]:hover{background-image:none!important;background-color:rgb(var(--brand-50))!important}
 [class*="bg-gradient-to-"].text-white,[class*="bg-gradient-to-"].text-\[\#fff\]{background-color:rgb(12 210 115)!important;color:#081510!important}
 
 /* ===== Header: solid surface in both modes ===== */
@@ -126,4 +127,4 @@ html.dark .border-red-200{border-color:rgb(165 46 59/.45)!important}
 html.dark table tbody tr:hover{background:rgb(var(--ink-100))}
 html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 /* logo & avatars (gradient squares) → solid brand */
-.bg-gradient-to-br.from-brand-600,.bg-gradient-to-tr.from-brand-600,.bg-gradient-to-l.from-brand-600.via-cyan-500,[class*="from-brand-"][class*="to-lime-"],[class*="from-brand-"][class*="to-cyan-"]{background:rgb(12 210 115)!important;color:#081510!important}
+.bg-gradient-to-br.from-brand-600,.bg-gradient-to-tr.from-brand-600,.bg-gradient-to-l.from-brand-600.via-cyan-500:not([class*="hover:"]){background:rgb(12 210 115)!important;color:#081510!important}
