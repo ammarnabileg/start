@@ -1,0 +1,1152 @@
+[
+{
+"co": "SA",
+"name": "World Bank SA",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Saudi%20Arabia"
+},
+{
+"co": "SA",
+"name": "tendersinfo SA",
+"url": "https://www.tendersinfo.com/global-saudi-arabia-tenders.php"
+},
+{
+"co": "SA",
+"name": "tendersontime SA",
+"url": "https://www.tendersontime.com/saudi-arabia-tenders/"
+},
+{
+"co": "SA",
+"name": "globaltenders SA",
+"url": "https://www.globaltenders.com/government-tenders-saudi-arabia"
+},
+{
+"co": "SA",
+"name": "biddetail SA",
+"url": "https://www.biddetail.com/saudi-arabia-tenders"
+},
+{
+"co": "SA",
+"name": "tendersgo SA",
+"url": "https://www.tendersgo.com/saudi-arabia-tenders"
+},
+{
+"co": "SA",
+"name": "tenderimpulse SA",
+"url": "https://www.tenderimpulse.com/saudi-arabia-tenders"
+},
+{
+"co": "SA",
+"name": "reliefweb jobs SA",
+"url": "https://reliefweb.int/jobs?search=tender%20saudi-arabia"
+},
+{
+"co": "AE",
+"name": "World Bank AE",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=United%20Arab%20Emirates"
+},
+{
+"co": "AE",
+"name": "tendersinfo AE",
+"url": "https://www.tendersinfo.com/global-uae-tenders.php"
+},
+{
+"co": "AE",
+"name": "tendersontime AE",
+"url": "https://www.tendersontime.com/uae-tenders/"
+},
+{
+"co": "AE",
+"name": "globaltenders AE",
+"url": "https://www.globaltenders.com/government-tenders-uae"
+},
+{
+"co": "AE",
+"name": "biddetail AE",
+"url": "https://www.biddetail.com/uae-tenders"
+},
+{
+"co": "AE",
+"name": "tendersgo AE",
+"url": "https://www.tendersgo.com/uae-tenders"
+},
+{
+"co": "AE",
+"name": "tenderimpulse AE",
+"url": "https://www.tenderimpulse.com/uae-tenders"
+},
+{
+"co": "AE",
+"name": "reliefweb jobs AE",
+"url": "https://reliefweb.int/jobs?search=tender%20uae"
+},
+{
+"co": "KW",
+"name": "World Bank KW",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Kuwait"
+},
+{
+"co": "KW",
+"name": "tendersinfo KW",
+"url": "https://www.tendersinfo.com/global-kuwait-tenders.php"
+},
+{
+"co": "KW",
+"name": "tendersontime KW",
+"url": "https://www.tendersontime.com/kuwait-tenders/"
+},
+{
+"co": "KW",
+"name": "globaltenders KW",
+"url": "https://www.globaltenders.com/government-tenders-kuwait"
+},
+{
+"co": "KW",
+"name": "biddetail KW",
+"url": "https://www.biddetail.com/kuwait-tenders"
+},
+{
+"co": "KW",
+"name": "tendersgo KW",
+"url": "https://www.tendersgo.com/kuwait-tenders"
+},
+{
+"co": "KW",
+"name": "tenderimpulse KW",
+"url": "https://www.tenderimpulse.com/kuwait-tenders"
+},
+{
+"co": "KW",
+"name": "reliefweb jobs KW",
+"url": "https://reliefweb.int/jobs?search=tender%20kuwait"
+},
+{
+"co": "QA",
+"name": "World Bank QA",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Qatar"
+},
+{
+"co": "QA",
+"name": "tendersinfo QA",
+"url": "https://www.tendersinfo.com/global-qatar-tenders.php"
+},
+{
+"co": "QA",
+"name": "tendersontime QA",
+"url": "https://www.tendersontime.com/qatar-tenders/"
+},
+{
+"co": "QA",
+"name": "globaltenders QA",
+"url": "https://www.globaltenders.com/government-tenders-qatar"
+},
+{
+"co": "QA",
+"name": "biddetail QA",
+"url": "https://www.biddetail.com/qatar-tenders"
+},
+{
+"co": "QA",
+"name": "tendersgo QA",
+"url": "https://www.tendersgo.com/qatar-tenders"
+},
+{
+"co": "QA",
+"name": "tenderimpulse QA",
+"url": "https://www.tenderimpulse.com/qatar-tenders"
+},
+{
+"co": "QA",
+"name": "reliefweb jobs QA",
+"url": "https://reliefweb.int/jobs?search=tender%20qatar"
+},
+{
+"co": "BH",
+"name": "World Bank BH",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Bahrain"
+},
+{
+"co": "BH",
+"name": "tendersinfo BH",
+"url": "https://www.tendersinfo.com/global-bahrain-tenders.php"
+},
+{
+"co": "BH",
+"name": "tendersontime BH",
+"url": "https://www.tendersontime.com/bahrain-tenders/"
+},
+{
+"co": "BH",
+"name": "globaltenders BH",
+"url": "https://www.globaltenders.com/government-tenders-bahrain"
+},
+{
+"co": "BH",
+"name": "biddetail BH",
+"url": "https://www.biddetail.com/bahrain-tenders"
+},
+{
+"co": "BH",
+"name": "tendersgo BH",
+"url": "https://www.tendersgo.com/bahrain-tenders"
+},
+{
+"co": "BH",
+"name": "tenderimpulse BH",
+"url": "https://www.tenderimpulse.com/bahrain-tenders"
+},
+{
+"co": "BH",
+"name": "reliefweb jobs BH",
+"url": "https://reliefweb.int/jobs?search=tender%20bahrain"
+},
+{
+"co": "OM",
+"name": "World Bank OM",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Oman"
+},
+{
+"co": "OM",
+"name": "tendersinfo OM",
+"url": "https://www.tendersinfo.com/global-oman-tenders.php"
+},
+{
+"co": "OM",
+"name": "tendersontime OM",
+"url": "https://www.tendersontime.com/oman-tenders/"
+},
+{
+"co": "OM",
+"name": "globaltenders OM",
+"url": "https://www.globaltenders.com/government-tenders-oman"
+},
+{
+"co": "OM",
+"name": "biddetail OM",
+"url": "https://www.biddetail.com/oman-tenders"
+},
+{
+"co": "OM",
+"name": "tendersgo OM",
+"url": "https://www.tendersgo.com/oman-tenders"
+},
+{
+"co": "OM",
+"name": "tenderimpulse OM",
+"url": "https://www.tenderimpulse.com/oman-tenders"
+},
+{
+"co": "OM",
+"name": "reliefweb jobs OM",
+"url": "https://reliefweb.int/jobs?search=tender%20oman"
+},
+{
+"co": "EG",
+"name": "World Bank EG",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Egypt%2C%20Arab%20Republic%20of"
+},
+{
+"co": "EG",
+"name": "tendersinfo EG",
+"url": "https://www.tendersinfo.com/global-egypt-tenders.php"
+},
+{
+"co": "EG",
+"name": "tendersontime EG",
+"url": "https://www.tendersontime.com/egypt-tenders/"
+},
+{
+"co": "EG",
+"name": "globaltenders EG",
+"url": "https://www.globaltenders.com/government-tenders-egypt"
+},
+{
+"co": "EG",
+"name": "biddetail EG",
+"url": "https://www.biddetail.com/egypt-tenders"
+},
+{
+"co": "EG",
+"name": "tendersgo EG",
+"url": "https://www.tendersgo.com/egypt-tenders"
+},
+{
+"co": "EG",
+"name": "tenderimpulse EG",
+"url": "https://www.tenderimpulse.com/egypt-tenders"
+},
+{
+"co": "EG",
+"name": "reliefweb jobs EG",
+"url": "https://reliefweb.int/jobs?search=tender%20egypt"
+},
+{
+"co": "JO",
+"name": "World Bank JO",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Jordan"
+},
+{
+"co": "JO",
+"name": "tendersinfo JO",
+"url": "https://www.tendersinfo.com/global-jordan-tenders.php"
+},
+{
+"co": "JO",
+"name": "tendersontime JO",
+"url": "https://www.tendersontime.com/jordan-tenders/"
+},
+{
+"co": "JO",
+"name": "globaltenders JO",
+"url": "https://www.globaltenders.com/government-tenders-jordan"
+},
+{
+"co": "JO",
+"name": "biddetail JO",
+"url": "https://www.biddetail.com/jordan-tenders"
+},
+{
+"co": "JO",
+"name": "tendersgo JO",
+"url": "https://www.tendersgo.com/jordan-tenders"
+},
+{
+"co": "JO",
+"name": "tenderimpulse JO",
+"url": "https://www.tenderimpulse.com/jordan-tenders"
+},
+{
+"co": "JO",
+"name": "reliefweb jobs JO",
+"url": "https://reliefweb.int/jobs?search=tender%20jordan"
+},
+{
+"co": "IQ",
+"name": "World Bank IQ",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Iraq"
+},
+{
+"co": "IQ",
+"name": "tendersinfo IQ",
+"url": "https://www.tendersinfo.com/global-iraq-tenders.php"
+},
+{
+"co": "IQ",
+"name": "tendersontime IQ",
+"url": "https://www.tendersontime.com/iraq-tenders/"
+},
+{
+"co": "IQ",
+"name": "globaltenders IQ",
+"url": "https://www.globaltenders.com/government-tenders-iraq"
+},
+{
+"co": "IQ",
+"name": "biddetail IQ",
+"url": "https://www.biddetail.com/iraq-tenders"
+},
+{
+"co": "IQ",
+"name": "tendersgo IQ",
+"url": "https://www.tendersgo.com/iraq-tenders"
+},
+{
+"co": "IQ",
+"name": "tenderimpulse IQ",
+"url": "https://www.tenderimpulse.com/iraq-tenders"
+},
+{
+"co": "IQ",
+"name": "reliefweb jobs IQ",
+"url": "https://reliefweb.int/jobs?search=tender%20iraq"
+},
+{
+"co": "LB",
+"name": "World Bank LB",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Lebanon"
+},
+{
+"co": "LB",
+"name": "tendersinfo LB",
+"url": "https://www.tendersinfo.com/global-lebanon-tenders.php"
+},
+{
+"co": "LB",
+"name": "tendersontime LB",
+"url": "https://www.tendersontime.com/lebanon-tenders/"
+},
+{
+"co": "LB",
+"name": "globaltenders LB",
+"url": "https://www.globaltenders.com/government-tenders-lebanon"
+},
+{
+"co": "LB",
+"name": "biddetail LB",
+"url": "https://www.biddetail.com/lebanon-tenders"
+},
+{
+"co": "LB",
+"name": "tendersgo LB",
+"url": "https://www.tendersgo.com/lebanon-tenders"
+},
+{
+"co": "LB",
+"name": "tenderimpulse LB",
+"url": "https://www.tenderimpulse.com/lebanon-tenders"
+},
+{
+"co": "LB",
+"name": "reliefweb jobs LB",
+"url": "https://reliefweb.int/jobs?search=tender%20lebanon"
+},
+{
+"co": "SY",
+"name": "World Bank SY",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Syrian%20Arab%20Republic"
+},
+{
+"co": "SY",
+"name": "tendersinfo SY",
+"url": "https://www.tendersinfo.com/global-syria-tenders.php"
+},
+{
+"co": "SY",
+"name": "tendersontime SY",
+"url": "https://www.tendersontime.com/syria-tenders/"
+},
+{
+"co": "SY",
+"name": "globaltenders SY",
+"url": "https://www.globaltenders.com/government-tenders-syria"
+},
+{
+"co": "SY",
+"name": "biddetail SY",
+"url": "https://www.biddetail.com/syria-tenders"
+},
+{
+"co": "SY",
+"name": "tendersgo SY",
+"url": "https://www.tendersgo.com/syria-tenders"
+},
+{
+"co": "SY",
+"name": "tenderimpulse SY",
+"url": "https://www.tenderimpulse.com/syria-tenders"
+},
+{
+"co": "SY",
+"name": "reliefweb jobs SY",
+"url": "https://reliefweb.int/jobs?search=tender%20syria"
+},
+{
+"co": "PS",
+"name": "World Bank PS",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=West%20Bank%20and%20Gaza"
+},
+{
+"co": "PS",
+"name": "tendersinfo PS",
+"url": "https://www.tendersinfo.com/global-palestine-tenders.php"
+},
+{
+"co": "PS",
+"name": "tendersontime PS",
+"url": "https://www.tendersontime.com/palestine-tenders/"
+},
+{
+"co": "PS",
+"name": "globaltenders PS",
+"url": "https://www.globaltenders.com/government-tenders-palestine"
+},
+{
+"co": "PS",
+"name": "biddetail PS",
+"url": "https://www.biddetail.com/palestine-tenders"
+},
+{
+"co": "PS",
+"name": "tendersgo PS",
+"url": "https://www.tendersgo.com/palestine-tenders"
+},
+{
+"co": "PS",
+"name": "tenderimpulse PS",
+"url": "https://www.tenderimpulse.com/palestine-tenders"
+},
+{
+"co": "PS",
+"name": "reliefweb jobs PS",
+"url": "https://reliefweb.int/jobs?search=tender%20palestine"
+},
+{
+"co": "YE",
+"name": "World Bank YE",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Yemen%2C%20Republic%20of"
+},
+{
+"co": "YE",
+"name": "tendersinfo YE",
+"url": "https://www.tendersinfo.com/global-yemen-tenders.php"
+},
+{
+"co": "YE",
+"name": "tendersontime YE",
+"url": "https://www.tendersontime.com/yemen-tenders/"
+},
+{
+"co": "YE",
+"name": "globaltenders YE",
+"url": "https://www.globaltenders.com/government-tenders-yemen"
+},
+{
+"co": "YE",
+"name": "biddetail YE",
+"url": "https://www.biddetail.com/yemen-tenders"
+},
+{
+"co": "YE",
+"name": "tendersgo YE",
+"url": "https://www.tendersgo.com/yemen-tenders"
+},
+{
+"co": "YE",
+"name": "tenderimpulse YE",
+"url": "https://www.tenderimpulse.com/yemen-tenders"
+},
+{
+"co": "YE",
+"name": "reliefweb jobs YE",
+"url": "https://reliefweb.int/jobs?search=tender%20yemen"
+},
+{
+"co": "LY",
+"name": "World Bank LY",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Libya"
+},
+{
+"co": "LY",
+"name": "tendersinfo LY",
+"url": "https://www.tendersinfo.com/global-libya-tenders.php"
+},
+{
+"co": "LY",
+"name": "tendersontime LY",
+"url": "https://www.tendersontime.com/libya-tenders/"
+},
+{
+"co": "LY",
+"name": "globaltenders LY",
+"url": "https://www.globaltenders.com/government-tenders-libya"
+},
+{
+"co": "LY",
+"name": "biddetail LY",
+"url": "https://www.biddetail.com/libya-tenders"
+},
+{
+"co": "LY",
+"name": "tendersgo LY",
+"url": "https://www.tendersgo.com/libya-tenders"
+},
+{
+"co": "LY",
+"name": "tenderimpulse LY",
+"url": "https://www.tenderimpulse.com/libya-tenders"
+},
+{
+"co": "LY",
+"name": "reliefweb jobs LY",
+"url": "https://reliefweb.int/jobs?search=tender%20libya"
+},
+{
+"co": "TN",
+"name": "World Bank TN",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Tunisia"
+},
+{
+"co": "TN",
+"name": "tendersinfo TN",
+"url": "https://www.tendersinfo.com/global-tunisia-tenders.php"
+},
+{
+"co": "TN",
+"name": "tendersontime TN",
+"url": "https://www.tendersontime.com/tunisia-tenders/"
+},
+{
+"co": "TN",
+"name": "globaltenders TN",
+"url": "https://www.globaltenders.com/government-tenders-tunisia"
+},
+{
+"co": "TN",
+"name": "biddetail TN",
+"url": "https://www.biddetail.com/tunisia-tenders"
+},
+{
+"co": "TN",
+"name": "tendersgo TN",
+"url": "https://www.tendersgo.com/tunisia-tenders"
+},
+{
+"co": "TN",
+"name": "tenderimpulse TN",
+"url": "https://www.tenderimpulse.com/tunisia-tenders"
+},
+{
+"co": "TN",
+"name": "reliefweb jobs TN",
+"url": "https://reliefweb.int/jobs?search=tender%20tunisia"
+},
+{
+"co": "DZ",
+"name": "World Bank DZ",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Algeria"
+},
+{
+"co": "DZ",
+"name": "tendersinfo DZ",
+"url": "https://www.tendersinfo.com/global-algeria-tenders.php"
+},
+{
+"co": "DZ",
+"name": "tendersontime DZ",
+"url": "https://www.tendersontime.com/algeria-tenders/"
+},
+{
+"co": "DZ",
+"name": "globaltenders DZ",
+"url": "https://www.globaltenders.com/government-tenders-algeria"
+},
+{
+"co": "DZ",
+"name": "biddetail DZ",
+"url": "https://www.biddetail.com/algeria-tenders"
+},
+{
+"co": "DZ",
+"name": "tendersgo DZ",
+"url": "https://www.tendersgo.com/algeria-tenders"
+},
+{
+"co": "DZ",
+"name": "tenderimpulse DZ",
+"url": "https://www.tenderimpulse.com/algeria-tenders"
+},
+{
+"co": "DZ",
+"name": "reliefweb jobs DZ",
+"url": "https://reliefweb.int/jobs?search=tender%20algeria"
+},
+{
+"co": "MA",
+"name": "World Bank MA",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Morocco"
+},
+{
+"co": "MA",
+"name": "tendersinfo MA",
+"url": "https://www.tendersinfo.com/global-morocco-tenders.php"
+},
+{
+"co": "MA",
+"name": "tendersontime MA",
+"url": "https://www.tendersontime.com/morocco-tenders/"
+},
+{
+"co": "MA",
+"name": "globaltenders MA",
+"url": "https://www.globaltenders.com/government-tenders-morocco"
+},
+{
+"co": "MA",
+"name": "biddetail MA",
+"url": "https://www.biddetail.com/morocco-tenders"
+},
+{
+"co": "MA",
+"name": "tendersgo MA",
+"url": "https://www.tendersgo.com/morocco-tenders"
+},
+{
+"co": "MA",
+"name": "tenderimpulse MA",
+"url": "https://www.tenderimpulse.com/morocco-tenders"
+},
+{
+"co": "MA",
+"name": "reliefweb jobs MA",
+"url": "https://reliefweb.int/jobs?search=tender%20morocco"
+},
+{
+"co": "MR",
+"name": "World Bank MR",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Mauritania"
+},
+{
+"co": "MR",
+"name": "tendersinfo MR",
+"url": "https://www.tendersinfo.com/global-mauritania-tenders.php"
+},
+{
+"co": "MR",
+"name": "tendersontime MR",
+"url": "https://www.tendersontime.com/mauritania-tenders/"
+},
+{
+"co": "MR",
+"name": "globaltenders MR",
+"url": "https://www.globaltenders.com/government-tenders-mauritania"
+},
+{
+"co": "MR",
+"name": "biddetail MR",
+"url": "https://www.biddetail.com/mauritania-tenders"
+},
+{
+"co": "MR",
+"name": "tendersgo MR",
+"url": "https://www.tendersgo.com/mauritania-tenders"
+},
+{
+"co": "MR",
+"name": "tenderimpulse MR",
+"url": "https://www.tenderimpulse.com/mauritania-tenders"
+},
+{
+"co": "MR",
+"name": "reliefweb jobs MR",
+"url": "https://reliefweb.int/jobs?search=tender%20mauritania"
+},
+{
+"co": "SD",
+"name": "World Bank SD",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Sudan"
+},
+{
+"co": "SD",
+"name": "tendersinfo SD",
+"url": "https://www.tendersinfo.com/global-sudan-tenders.php"
+},
+{
+"co": "SD",
+"name": "tendersontime SD",
+"url": "https://www.tendersontime.com/sudan-tenders/"
+},
+{
+"co": "SD",
+"name": "globaltenders SD",
+"url": "https://www.globaltenders.com/government-tenders-sudan"
+},
+{
+"co": "SD",
+"name": "biddetail SD",
+"url": "https://www.biddetail.com/sudan-tenders"
+},
+{
+"co": "SD",
+"name": "tendersgo SD",
+"url": "https://www.tendersgo.com/sudan-tenders"
+},
+{
+"co": "SD",
+"name": "tenderimpulse SD",
+"url": "https://www.tenderimpulse.com/sudan-tenders"
+},
+{
+"co": "SD",
+"name": "reliefweb jobs SD",
+"url": "https://reliefweb.int/jobs?search=tender%20sudan"
+},
+{
+"co": "SO",
+"name": "World Bank SO",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Somalia"
+},
+{
+"co": "SO",
+"name": "tendersinfo SO",
+"url": "https://www.tendersinfo.com/global-somalia-tenders.php"
+},
+{
+"co": "SO",
+"name": "tendersontime SO",
+"url": "https://www.tendersontime.com/somalia-tenders/"
+},
+{
+"co": "SO",
+"name": "globaltenders SO",
+"url": "https://www.globaltenders.com/government-tenders-somalia"
+},
+{
+"co": "SO",
+"name": "biddetail SO",
+"url": "https://www.biddetail.com/somalia-tenders"
+},
+{
+"co": "SO",
+"name": "tendersgo SO",
+"url": "https://www.tendersgo.com/somalia-tenders"
+},
+{
+"co": "SO",
+"name": "tenderimpulse SO",
+"url": "https://www.tenderimpulse.com/somalia-tenders"
+},
+{
+"co": "SO",
+"name": "reliefweb jobs SO",
+"url": "https://reliefweb.int/jobs?search=tender%20somalia"
+},
+{
+"co": "DJ",
+"name": "World Bank DJ",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Djibouti"
+},
+{
+"co": "DJ",
+"name": "tendersinfo DJ",
+"url": "https://www.tendersinfo.com/global-djibouti-tenders.php"
+},
+{
+"co": "DJ",
+"name": "tendersontime DJ",
+"url": "https://www.tendersontime.com/djibouti-tenders/"
+},
+{
+"co": "DJ",
+"name": "globaltenders DJ",
+"url": "https://www.globaltenders.com/government-tenders-djibouti"
+},
+{
+"co": "DJ",
+"name": "biddetail DJ",
+"url": "https://www.biddetail.com/djibouti-tenders"
+},
+{
+"co": "DJ",
+"name": "tendersgo DJ",
+"url": "https://www.tendersgo.com/djibouti-tenders"
+},
+{
+"co": "DJ",
+"name": "tenderimpulse DJ",
+"url": "https://www.tenderimpulse.com/djibouti-tenders"
+},
+{
+"co": "DJ",
+"name": "reliefweb jobs DJ",
+"url": "https://reliefweb.int/jobs?search=tender%20djibouti"
+},
+{
+"co": "KM",
+"name": "World Bank KM",
+"url": "https://search.worldbank.org/api/v2/procnotices?format=json&rows=50&countryshortname_exact=Comoros"
+},
+{
+"co": "KM",
+"name": "tendersinfo KM",
+"url": "https://www.tendersinfo.com/global-comoros-tenders.php"
+},
+{
+"co": "KM",
+"name": "tendersontime KM",
+"url": "https://www.tendersontime.com/comoros-tenders/"
+},
+{
+"co": "KM",
+"name": "globaltenders KM",
+"url": "https://www.globaltenders.com/government-tenders-comoros"
+},
+{
+"co": "KM",
+"name": "biddetail KM",
+"url": "https://www.biddetail.com/comoros-tenders"
+},
+{
+"co": "KM",
+"name": "tendersgo KM",
+"url": "https://www.tendersgo.com/comoros-tenders"
+},
+{
+"co": "KM",
+"name": "tenderimpulse KM",
+"url": "https://www.tenderimpulse.com/comoros-tenders"
+},
+{
+"co": "KM",
+"name": "reliefweb jobs KM",
+"url": "https://reliefweb.int/jobs?search=tender%20comoros"
+},
+{
+"co": "SA",
+"name": "RCJY",
+"url": "https://www.rcjy.gov.sa/en/tenders"
+},
+{
+"co": "SA",
+"name": "NUPCO",
+"url": "https://www.nupco.com/en/tenders/"
+},
+{
+"co": "SA",
+"name": "SEC",
+"url": "https://www.se.com.sa/en/Suppliers"
+},
+{
+"co": "AE",
+"name": "Dubai eSupply",
+"url": "https://esupply.dubai.gov.ae/esop/guest/go/public/opportunity/current"
+},
+{
+"co": "AE",
+"name": "ADGPG",
+"url": "https://www.adgpg.gov.ae/en/For-Suppliers/Public-Tenders"
+},
+{
+"co": "AE",
+"name": "DEWA",
+"url": "https://www.dewa.gov.ae/en/supplier/tenders"
+},
+{
+"co": "AE",
+"name": "RTA",
+"url": "https://www.rta.ae/wps/portal/rta/ae/home/business/tenders"
+},
+{
+"co": "KW",
+"name": "CAPT",
+"url": "https://capt.gov.kw/en/tenders/opening-tenders/"
+},
+{
+"co": "KW",
+"name": "KNPC",
+"url": "https://www.knpc.com/en/business-with-us/tenders"
+},
+{
+"co": "KW",
+"name": "KOC",
+"url": "https://www.kockw.com/sites/EN/Pages/Tenders.aspx"
+},
+{
+"co": "QA",
+"name": "Monaqasat",
+"url": "https://monaqasat.mof.gov.qa/TendersOnlineServices/AvailableMinistriesTenders/1"
+},
+{
+"co": "QA",
+"name": "QatarEnergy",
+"url": "https://www.qatarenergy.qa/en/Tenders/Pages/default.aspx"
+},
+{
+"co": "QA",
+"name": "Ashghal",
+"url": "https://www.ashghal.gov.qa/en/Tenders/Pages/default.aspx"
+},
+{
+"co": "QA",
+"name": "Kahramaa",
+"url": "https://www.km.qa/Tenders/Pages/default.aspx"
+},
+{
+"co": "OM",
+"name": "Esnaad",
+"url": "https://etendering.tenderboard.gov.om/product/publicDash"
+},
+{
+"co": "OM",
+"name": "PDO",
+"url": "https://www.pdo.co.om/en/business/tenders"
+},
+{
+"co": "EG",
+"name": "etenders",
+"url": "https://etenders.gov.eg/Tender/DoSearch"
+},
+{
+"co": "EG",
+"name": "EGPC",
+"url": "https://www.egpc.com.eg"
+},
+{
+"co": "EG",
+"name": "UPA",
+"url": "https://www.upa.gov.eg"
+},
+{
+"co": "JO",
+"name": "JONEPS",
+"url": "https://www.joneps.gov.jo/pt/main.do"
+},
+{
+"co": "JO",
+"name": "GPD",
+"url": "https://www.gpd.gov.jo"
+},
+{
+"co": "JO",
+"name": "GTD",
+"url": "https://www.gtd.gov.jo"
+},
+{
+"co": "JO",
+"name": "Amman",
+"url": "https://www.ammancity.gov.jo/ar/tenders"
+},
+{
+"co": "JO",
+"name": "NEPCO",
+"url": "https://www.nepco.com.jo/ar/tenders_ar.aspx"
+},
+{
+"co": "IQ",
+"name": "MoP",
+"url": "https://mop.gov.iq/tenders"
+},
+{
+"co": "IQ",
+"name": "MoO",
+"url": "https://oil.gov.iq/index.php?name=Pages&op=page&pid=114"
+},
+{
+"co": "IQ",
+"name": "MoE",
+"url": "https://moelc.gov.iq/?page=5"
+},
+{
+"co": "IQ",
+"name": "KRG",
+"url": "https://gov.krd/tenders"
+},
+{
+"co": "LB",
+"name": "PPA",
+"url": "https://ppa.gov.lb/tenders"
+},
+{
+"co": "LB",
+"name": "CDR",
+"url": "https://www.cdr.gov.lb/en/Tenders.aspx"
+},
+{
+"co": "LB",
+"name": "Daleel Madani",
+"url": "https://daleel-madani.org/calls-for-proposal"
+},
+{
+"co": "PS",
+"name": "Shiraa",
+"url": "https://www.shiraa.gov.ps"
+},
+{
+"co": "PS",
+"name": "PECDAR",
+"url": "https://www.pecdar.ps/ar/tenders"
+},
+{
+"co": "PS",
+"name": "UNRWA",
+"url": "https://www.unrwa.org/procurement"
+},
+{
+"co": "PS",
+"name": "Ritaj jobs/tenders",
+"url": "https://www.jobs.ps/tenders"
+},
+{
+"co": "YE",
+"name": "SFD",
+"url": "https://www.sfd-yemen.org/tenders"
+},
+{
+"co": "LY",
+"name": "NOC",
+"url": "https://noc.ly/index.php/en/tenders"
+},
+{
+"co": "TN",
+"name": "TUNEPS",
+"url": "https://www.tuneps.tn/portail/tenders"
+},
+{
+"co": "TN",
+"name": "ONMP",
+"url": "http://www.marchespublics.gov.tn"
+},
+{
+"co": "TN",
+"name": "STEG",
+"url": "https://www.steg.com.tn/fr/appel_offre/"
+},
+{
+"co": "DZ",
+"name": "BOMOP",
+"url": "https://www.bomop.dz"
+},
+{
+"co": "DZ",
+"name": "Sonatrach",
+"url": "https://sonatrach.com/appels-doffres"
+},
+{
+"co": "DZ",
+"name": "Sonelgaz",
+"url": "https://www.sonelgaz.dz/fr/appels-doffres"
+},
+{
+"co": "DZ",
+"name": "marchespublics",
+"url": "https://www.marchespublics.gov.dz"
+},
+{
+"co": "MA",
+"name": "marchespublics",
+"url": "https://www.marchespublics.gov.ma/index.php?page=entreprise.EntrepriseAdvancedSearch&AllCons"
+},
+{
+"co": "MA",
+"name": "ONEE",
+"url": "https://www.one.org.ma/FR/pages/interne.asp?esp=2&id1=7"
+},
+{
+"co": "MA",
+"name": "ADM",
+"url": "https://www.adm.co.ma/appels-doffres"
+},
+{
+"co": "MR",
+"name": "ARMP",
+"url": "https://www.armp.mr"
+},
+{
+"co": "SO",
+"name": "MoF",
+"url": "https://mof.gov.so/procurement"
+},
+{
+"co": "XX",
+"name": "UNDP",
+"url": "https://procurement-notices.undp.org/"
+},
+{
+"co": "XX",
+"name": "IsDB",
+"url": "https://www.isdb.org/project-procurement/tenders"
+},
+{
+"co": "XX",
+"name": "AfDB",
+"url": "https://www.afdb.org/en/projects-and-operations/procurement"
+},
+{
+"co": "XX",
+"name": "EBRD",
+"url": "https://www.ebrd.com/work-with-us/procurement/notices.html"
+},
+{
+"co": "XX",
+"name": "UNGM",
+"url": "https://www.ungm.org/Public/Notice"
+}
+]

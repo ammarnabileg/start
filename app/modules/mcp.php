@@ -1,0 +1,1059 @@
+<?php
+/**
+ * خادم MCP: يخلي المستخدم يربط تطبيق ChatGPT أو Claude بالمنصة ويشغّل الشغل من هناك.
+ * الصفحة p=mcp بتقدّم JSON-RPC (بروتوكول MCP). المصادقة توكن Bearer لكل شركة.
+ * الإصدار الأول: أدوات قراءة + إنشاء خطة محتوى (آمن: مفيش نشر ولا صرف إعلانات ولا حذف).
+ */
+
+/** ينشئ توكن جديد (يرجّع النص الصريح مرة واحدة فقط؛ نخزّن الهاش بس) */
+function mcp_token_create(int $wid, int $uid, string $name, string $scopes = 'read'): string
+{
+    $plain = 'wtd_' . bin2hex(random_bytes(24));
+    db()->prepare('INSERT INTO mcp_tokens (workspace_id, user_id, name, token_hash, scopes) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$wid, $uid ?: null, mb_substr(trim($name), 0, 120) ?: 'MCP', hash('sha256', $plain), in_array($scopes, ['read', 'write', 'publish', 'admin'], true) ? $scopes : 'read']);
+    return $plain;
+}
+
+/** صلاحيات متدرّجة: admin ⊇ publish ⊇ write ⊇ read */
+function mcp_scope_allows(string $have, string $need): bool
+{
+    $rank = ['read' => 1, 'write' => 2, 'publish' => 3, 'admin' => 4];
+    return ($rank[$have] ?? 1) >= ($rank[$need] ?? 9);
+}
+
+/** يحوّل توكن صريح لصفّه، ويحدّث آخر استخدام. null لو غير صالح */
+function mcp_token_resolve(string $plain): ?array
+{
+    $plain = trim($plain); if ($plain === '') return null;
+    $st = db()->prepare('SELECT * FROM mcp_tokens WHERE token_hash = ? LIMIT 1'); $st->execute([hash('sha256', $plain)]);
+    $row = $st->fetch(); if (!$row) return null;
+    if (ws_closed((int)$row['workspace_id'])) return null;
+    try { db()->prepare('UPDATE mcp_tokens SET last_used_at = NOW() WHERE id = ?')->execute([$row['id']]); } catch (Throwable $e) {}
+    return $row;
+}
+
+function mcp_tokens_list(int $wid): array
+{
+    $st = db()->prepare('SELECT id, name, scopes, last_used_at, created_at FROM mcp_tokens WHERE workspace_id = ? ORDER BY id DESC'); $st->execute([$wid]);
+    return $st->fetchAll();
+}
+function mcp_token_delete(int $wid, int $id): void { db()->prepare('DELETE FROM mcp_tokens WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); }
+function mcp_tokens_delete_all(int $wid): int { $st = db()->prepare('DELETE FROM mcp_tokens WHERE workspace_id = ?'); $st->execute([$wid]); return $st->rowCount(); }
+/** تغيير صلاحية توكن قائم (بدون تغيير قيمته). */
+function mcp_token_set_scope(int $wid, int $id, string $scope): bool
+{
+    $scope = in_array($scope, ['read', 'write', 'publish', 'admin'], true) ? $scope : 'read';
+    $st = db()->prepare('UPDATE mcp_tokens SET scopes = ? WHERE id = ? AND workspace_id = ?');
+    $st->execute([$scope, $id, $wid]); return $st->rowCount() > 0;
+}
+/** إعادة توليد قيمة توكن قائم: بترجّع القيمة الجديدة (القديمة بتبطل فورًا)، أو '' لو مش موجود. */
+function mcp_token_regen(int $wid, int $id): string
+{
+    $plain = 'wtd_' . bin2hex(random_bytes(24));
+    $st = db()->prepare('UPDATE mcp_tokens SET token_hash = ?, last_used_at = NULL WHERE id = ? AND workspace_id = ?');
+    $st->execute([hash('sha256', $plain), $id, $wid]);
+    return $st->rowCount() > 0 ? $plain : '';
+}
+
+/** يسجّل إجراء بانتظار موافقة المستخدم من داخل المنصة (لا يُنفَّذ تلقائيًا) */
+function mcp_action_create(int $wid, ?int $tokenId, string $type, string $summary, array $payload): int
+{
+    db()->prepare('INSERT INTO mcp_actions (workspace_id, token_id, type, summary, payload) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$wid, $tokenId ?: null, $type, mb_substr($summary, 0, 400), json_encode($payload, JSON_UNESCAPED_UNICODE)]);
+    return (int)db()->lastInsertId();
+}
+function mcp_actions_pending(int $wid): array
+{
+    $st = db()->prepare("SELECT * FROM mcp_actions WHERE workspace_id = ? AND status = 'pending' ORDER BY id DESC"); $st->execute([$wid]); return $st->fetchAll();
+}
+function mcp_actions_recent(int $wid, int $n = 10): array
+{
+    $st = db()->prepare("SELECT * FROM mcp_actions WHERE workspace_id = ? AND status <> 'pending' ORDER BY id DESC LIMIT " . max(1, min(50, $n))); $st->execute([$wid]); return $st->fetchAll();
+}
+
+/** المستخدم يوافق أو يرفض إجراءً. الموافقة بتنفّذ النشر فعليًا عبر Zernio. */
+function mcp_action_resolve(int $wid, int $id, bool $approve): array
+{
+    $st = db()->prepare("SELECT * FROM mcp_actions WHERE id = ? AND workspace_id = ? AND status = 'pending'"); $st->execute([$id, $wid]);
+    $a = $st->fetch(); if (!$a) return ['ok' => false, 'error' => t('الإجراء غير موجود أو تم حسمه.')];
+    if (!$approve) { db()->prepare("UPDATE mcp_actions SET status = 'rejected', resolved_at = NOW() WHERE id = ?")->execute([$id]); return ['ok' => true, 'status' => 'rejected']; }
+    $payload = json_decode((string)$a['payload'], true) ?: [];
+    try {
+        $res = mcp_action_execute($wid, (string)$a['type'], $payload);
+        db()->prepare("UPDATE mcp_actions SET status = 'done', result = ?, resolved_at = NOW() WHERE id = ?")->execute([mb_substr($res, 0, 600), $id]);
+        return ['ok' => true, 'status' => 'done', 'result' => $res];
+    } catch (Throwable $e) {
+        db()->prepare("UPDATE mcp_actions SET status = 'failed', result = ?, resolved_at = NOW() WHERE id = ?")->execute([mb_substr($e->getMessage(), 0, 600), $id]);
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+/** ينشر فورًا (بصلاحية publish، بدون موافقة) ويسجّل العملية في سجل audit. */
+function mcp_do_publish(int $tokenId, string $type, string $summary, array $payload, callable $text, callable $err): array
+{
+    $wid = (int)ws('id');
+    try {
+        $res = mcp_action_execute($wid, $type, $payload);
+        db()->prepare("INSERT INTO mcp_actions (workspace_id, token_id, type, summary, payload, status, result, resolved_at) VALUES (?, ?, ?, ?, ?, 'done', ?, NOW())")
+            ->execute([$wid, $tokenId ?: null, $type, mb_substr($summary, 0, 400), json_encode($payload, JSON_UNESCAPED_UNICODE), mb_substr($res, 0, 600)]);
+        return $text($res);
+    } catch (Throwable $e) {
+        db()->prepare("INSERT INTO mcp_actions (workspace_id, token_id, type, summary, payload, status, result, resolved_at) VALUES (?, ?, ?, ?, ?, 'failed', ?, NOW())")
+            ->execute([$wid, $tokenId ?: null, $type, mb_substr($summary, 0, 400), json_encode($payload, JSON_UNESCAPED_UNICODE), mb_substr($e->getMessage(), 0, 600)]);
+        return $err($e->getMessage());
+    }
+}
+
+/** ينفّذ الإجراء (نشر/جدولة). بيشتغل جوه سياق الشركة. */
+function mcp_action_execute(int $wid, string $type, array $payload): string
+{
+    return ai_as_workspace($wid, function () use ($type, $payload, $wid) {
+        $z = zernio_or_null($e); if (!$z) throw new RuntimeException(t('اربط مزود النشر أولًا.'));
+        $accs = array_values(array_filter(array_map('strval', (array)($payload['accounts'] ?? []))));
+        if (!$accs) throw new RuntimeException(t('لم تُحدَّد حسابات للنشر.'));
+        $when = in_array($payload['when'] ?? '', ['now', 'queue', 'schedule'], true) ? $payload['when'] : 'schedule';
+        if ($type === 'bank_publish') {
+            $ids = array_values(array_filter(array_map('intval', (array)($payload['item_ids'] ?? []))));
+            if (!$ids || !function_exists('cpl_publish')) throw new RuntimeException(t('عناصر غير صالحة.'));
+            $times = (array)($payload['times'] ?? []); $r = cpl_publish($z, $ids, $accs, $when, array_values($times));
+            $ok = count(array_filter($r, function ($x) { return !empty($x['ok']); })); return t('تم: %s منشور.', $ok);
+        }
+        // post: نص حر
+        $text = trim((string)($payload['text'] ?? '')); if ($text === '') throw new RuntimeException(t('النص فارغ.'));
+        // Zernio بيطلب platform + accountId لكل حساب. نجيب نوع كل حساب (وده كمان بيتأكد إن الحساب بتاع الشركة)
+        $pmap = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $pmap[(string)$a['_id']] = (string)($a['platform'] ?? '');
+        $platforms = [];
+        foreach ($accs as $id) { $plat = $pmap[(string)$id] ?? ''; if ($plat === '') throw new RuntimeException(t('حساب غير معروف أو مش بتاع الشركة: %s', $id)); $platforms[] = ['platform' => $plat, 'accountId' => (string)$id]; }
+        $p = ['content' => $text, 'platforms' => $platforms, 'timezone' => site_timezone()];
+        // ميديا من المكتبة: نحوّل كل id لرابط عام يفهمه Zernio (صورة/فيديو/مستند)
+        $mids = array_slice(array_values(array_filter(array_map('intval', (array)($payload['media_ids'] ?? [])))), 0, 10);
+        if ($mids && function_exists('media_get') && function_exists('media_public_url')) {
+            $items = [];
+            foreach ($mids as $mid) {
+                $m = media_get($wid, $mid); if (!$m || !empty($m['deleted_at'])) throw new RuntimeException(t('ملف المكتبة %s مش موجود.', $mid));
+                $kind = function_exists('media_kind') ? media_kind((string)($m['mime'] ?? '')) : 'image';
+                $type = $kind === 'video' ? 'video' : ($kind === 'image' ? 'image' : 'document');
+                $items[] = ['type' => $type, 'url' => media_public_url($z, $wid, $mid, 'mcp_post', mb_substr($text, 0, 80))];
+            }
+            if ($items) $p['mediaItems'] = $items;
+        }
+        if ($when === 'now') $p['publishNow'] = true; elseif ($when === 'queue') $p['queuedFromProfile'] = current_profile_id($z); else { $at = (string)($payload['time'] ?? ''); if (!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/', $at)) throw new RuntimeException(t('موعد غير صحيح.')); $p['scheduledFor'] = $at; }
+        $z->createPost($p); return t('تم إرسال المنشور (%s).', $when);
+    });
+}
+
+/** تعريفات الأدوات (الشكل اللي MCP بيطلبه) */
+function mcp_tools(): array
+{
+    return [
+        ['name' => 'list_social_accounts', 'description' => 'List the social accounts connected to this workspace, with the platform, name, and id of each one.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_posts', 'description' => 'List recent posts and the status of each one: scheduled, published, draft, or failed.', 'inputSchema' => ['type' => 'object', 'properties' => ['status' => ['type' => 'string', 'enum' => ['', 'scheduled', 'published', 'draft', 'failed'], 'description' => 'Optional status filter'], 'limit' => ['type' => 'integer', 'description' => 'Max posts (1-50)']]]],
+        ['name' => 'list_content_bank', 'description' => 'List the posts in the content bank. These are approved AI posts that are ready to schedule or publish.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
+        ['name' => 'get_company_brief', 'description' => 'Get the company summary the platform keeps up to date and uses for every AI post. It covers the services, the audience, and the brand voice.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_content_plans', 'description' => 'List the AI content plans in this workspace, with the status of each plan and how many of its posts are ready.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
+        ['name' => 'create_content_plan', 'description' => 'Start a new AI content plan. The platform writes a full plan from the company knowledge base (KB): topics, captions, and image and video prompts, and generates the images (and videos when video=true) into the content bank for review. It publishes nothing. Tips: call get_company_brief first so you know the company; if the user wants a specific visual style, ASK them for a reference image, add it via the media library, and pass its id in reference_media_ids. Large counts cost real money and take time - suggest batches.', 'inputSchema' => ['type' => 'object', 'required' => ['goal'], 'properties' => [
+            'goal' => ['type' => 'string', 'description' => 'What the campaign should achieve'],
+            'count' => ['type' => 'integer', 'description' => 'Number of posts (default 12)'],
+            'language' => ['type' => 'string', 'enum' => ['ar', 'en', 'ar_en', 'en_ar'], 'description' => 'Content language (default ar)'],
+            'dialect' => ['type' => 'string', 'description' => 'Arabic dialect or tone, such as "saudi" or "egyptian", or free text'],
+            'audience' => ['type' => 'string', 'description' => 'Target audience (optional)'],
+            'tone' => ['type' => 'string', 'description' => 'Tone of voice (optional)'],
+            'video' => ['type' => 'boolean', 'description' => 'Also generate a video per post (slower, costs more)'],
+            'reference_media_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Reference image ids (from list_media) to match the visual style'],
+        ]]],
+        ['name' => 'generate_plan_media', 'description' => 'Generate the real images (and videos) for every post of a content plan made by create_content_plan. Call it after the plan status is "review" (see list_content_plans). It queues real generation in the background using the workspace image/video provider; results appear on the plan for review and publish nothing. Costs real money; video is much slower. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['plan_id'], 'properties' => ['plan_id' => ['type' => 'integer', 'description' => 'Content plan id'], 'media' => ['type' => 'string', 'enum' => ['image', 'video', 'both'], 'description' => 'What to generate (default image)']]]],
+        ['name' => 'schedule_post', 'description' => 'Publish or schedule a post to the chosen accounts. This needs a token with publish permission. It runs right away with no approval step, and the platform records every post in its activity log.', 'inputSchema' => ['type' => 'object', 'required' => ['text', 'account_ids'], 'properties' => [
+            'text' => ['type' => 'string', 'description' => 'Post text'],
+            'account_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Target account ids (from list_social_accounts)'],
+            'when' => ['type' => 'string', 'enum' => ['now', 'queue', 'schedule'], 'description' => 'now, queue, or schedule (default schedule)'],
+            'time' => ['type' => 'string', 'description' => 'For schedule: local time YYYY-MM-DDTHH:MM:SS'],
+            'media_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Optional media library ids (images or videos, from list_media) to attach to the post. Up to 10.'],
+        ]]],
+        ['name' => 'publish_content_bank_item', 'description' => 'Publish or schedule a ready item from the content bank by its id. This needs a token with publish permission. It runs right away with no approval step, and the platform records it in its activity log.', 'inputSchema' => ['type' => 'object', 'required' => ['item_id', 'account_ids'], 'properties' => [
+            'item_id' => ['type' => 'integer', 'description' => 'Content bank item id (from list_content_bank)'],
+            'account_ids' => ['type' => 'array', 'items' => ['type' => 'string']],
+            'when' => ['type' => 'string', 'enum' => ['now', 'queue', 'schedule']],
+            'time' => ['type' => 'string', 'description' => 'For schedule: local time YYYY-MM-DDTHH:MM:SS'],
+        ]]],
+        ['name' => 'launch_ad_campaign', 'description' => 'Launch a saved ad campaign so it goes live. This spends real money. It needs an admin token. Use list_ad_campaigns to find the id.', 'inputSchema' => ['type' => 'object', 'required' => ['campaign_id'], 'properties' => ['campaign_id' => ['type' => 'integer', 'description' => 'Ad build id']]]],
+        ['name' => 'list_ad_campaigns', 'description' => 'List the ad campaigns saved in this workspace, with the id, name, platform, and state of each one.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'delete_post', 'description' => 'Permanently delete a scheduled or published post by its id. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => ['post_id' => ['type' => 'string']]]],
+        ['name' => 'delete_content_plan', 'description' => 'Permanently delete an AI content plan and its unsent drafts by its id. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['plan_id'], 'properties' => ['plan_id' => ['type' => 'integer']]]],
+        ['name' => 'auto_launch_ad_campaign', 'description' => 'Launch a saved ad campaign automatically, but ONLY if its daily budget is within a cap. This spends real money and needs an admin token. Always ASK the user for the highest daily budget they allow, then pass it as max_daily_budget: if the campaign\'s budget is higher, nothing launches and you are told to adjust. Use list_ad_campaigns to find the id.', 'inputSchema' => ['type' => 'object', 'required' => ['campaign_id', 'max_daily_budget'], 'properties' => [
+            'campaign_id' => ['type' => 'integer', 'description' => 'Ad build id (from list_ad_campaigns)'],
+            'max_daily_budget' => ['type' => 'number', 'description' => 'Maximum daily budget the user allows, in the account currency (ask the user)'],
+        ]]],
+        ['name' => 'list_media', 'description' => 'List files in the workspace media library (images, videos, audio, documents), each with id, name, kind, size in bytes, and url. Use image ids as reference images for create_content_plan, or a video id to publish it. Optionally filter by kind.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer'], 'kind' => ['type' => 'string', 'enum' => ['', 'image', 'video', 'audio', 'doc'], 'description' => 'Optional filter: image, video, audio, or doc']]]],
+        ['name' => 'get_media', 'description' => 'Get one media library file by id. Images (up to 8MB) are returned inline so they can be viewed; videos and larger files are returned as metadata with a direct url. Find ids via list_media or a content plan.', 'inputSchema' => ['type' => 'object', 'required' => ['media_id'], 'properties' => ['media_id' => ['type' => 'integer', 'description' => 'Media library file id']]]],
+        ['name' => 'analytics_summary', 'description' => 'Review social (organic) performance for a period and get stats plus concrete suggestions on what to improve. Returns impressions, reach, engagement and rate, follower growth, posts published, a messages summary, top posts, and a suggestions list. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'period' => ['type' => 'string', 'enum' => ['last_week', 'last_month', 'custom'], 'description' => 'Default last_week'],
+            'from' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
+            'to' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
+        ]]],
+        ['name' => 'ad_performance', 'description' => 'Review paid ad campaigns performance over a window and get what to improve. Returns per-campaign spend, impressions, clicks, CTR, results and state, totals per currency, and an actionable issues list (rejected, spend with no results, weak CTR, pending review). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['days' => ['type' => 'string', 'enum' => ['7', '30', '90'], 'description' => 'Window in days (default 7)']]]],
+        ['name' => 'schedule_content_bank', 'description' => 'Schedule many ready content-bank items across accounts in one call - turning a generated batch into a live campaign. Pick "queue" to drop them into each account\'s posting queue, or "schedule" to spread them over days (per_day) starting start_date. Needs a token with publish permission. Run create_content_plan first and wait until items are ready (list_content_bank).', 'inputSchema' => ['type' => 'object', 'required' => ['account_ids'], 'properties' => [
+            'account_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Target account ids (from list_social_accounts)'],
+            'when' => ['type' => 'string', 'enum' => ['queue', 'schedule'], 'description' => 'queue (default) or schedule'],
+            'per_day' => ['type' => 'integer', 'description' => 'For schedule: posts per day (default 2)'],
+            'start_date' => ['type' => 'string', 'description' => 'For schedule: YYYY-MM-DD (default tomorrow)'],
+            'limit' => ['type' => 'integer', 'description' => 'Max items to schedule (default 50)'],
+        ]]],
+        ['name' => 'create_ad_campaign', 'description' => 'Build a full paid ad campaign DRAFT from a brief: the platform writes the strategy, ad sets with targeting, and ad copy, using the company knowledge base for context. It saves a draft only and spends nothing. Before calling, call get_company_brief to understand the company, and ASK the user for anything missing - the service/product, the daily budget, the target markets, and (if they want a specific look) a reference image. After it returns, the user reviews it in the panel and generates images/video; launching it (real spend) is a separate launch_ad_campaign call with an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['brief'], 'properties' => [
+            'brief' => ['type' => 'string', 'description' => 'What to advertise and the objective'],
+            'product' => ['type' => 'string', 'description' => 'The service or product name'],
+            'budget' => ['type' => 'string', 'description' => 'Daily budget amount (ask the user)'],
+            'markets' => ['type' => 'string', 'description' => 'Target countries/cities (ask the user)'],
+            'platform' => ['type' => 'string', 'description' => 'Preferred platform, e.g. meta or linkedin (optional; uses the first connected ad account otherwise)'],
+            'ad_sets' => ['type' => 'integer', 'description' => 'Number of ad sets (1-4, default 2)'],
+            'goal_type' => ['type' => 'string', 'description' => 'Campaign objective if known (e.g. traffic, leads)'],
+        ]]],
+        // CRM / sales
+        ['name' => 'crm_pipeline', 'description' => 'Show the sales pipeline: every stage with its key, label, and how many leads are in it. Read-only. Use the stage keys here with crm_list_leads and crm_move_stage.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'crm_list_leads', 'description' => 'List CRM leads (companies/people being sold to) with id, company, title, email, phone, stage, next follow-up, and deal value. Filter by stage or a search term. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'stage' => ['type' => 'string', 'description' => 'Optional stage key (from crm_pipeline)'],
+            'q' => ['type' => 'string', 'description' => 'Optional search in company, title, email, phone'],
+            'limit' => ['type' => 'integer', 'description' => 'Max leads (1-100, default 30)'],
+        ]]],
+        ['name' => 'crm_get_lead', 'description' => 'Get one lead by id with its full details and last 20 activities (calls, messages, notes, stage changes). Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id'], 'properties' => ['lead_id' => ['type' => 'integer', 'description' => 'Lead id (from crm_list_leads)']]]],
+        ['name' => 'crm_add_lead', 'description' => 'Add a new lead (or merge into an existing one matched by email/phone). Needs a write token. Provide at least a company, email, or phone.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'company' => ['type' => 'string'], 'title' => ['type' => 'string', 'description' => 'Contact name or job title'],
+            'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'country' => ['type' => 'string'], 'linkedin' => ['type' => 'string'],
+        ]]],
+        ['name' => 'crm_log_activity', 'description' => 'Log an activity on a lead - a call, WhatsApp, email, meeting, or note - and optionally set the next follow-up time. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id', 'kind'], 'properties' => [
+            'lead_id' => ['type' => 'integer'],
+            'kind' => ['type' => 'string', 'enum' => ['call', 'wa', 'email', 'meet', 'note'], 'description' => 'call, wa (WhatsApp), email, meet, or note'],
+            'body' => ['type' => 'string', 'description' => 'What happened'],
+            'next_at' => ['type' => 'string', 'description' => 'Optional next follow-up local time YYYY-MM-DDTHH:MM'],
+        ]]],
+        ['name' => 'crm_move_stage', 'description' => 'Move a lead to a different pipeline stage (e.g. contacted, qualified, proposal, won, lost). Needs a write token. Use crm_pipeline for valid stage keys.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id', 'stage'], 'properties' => ['lead_id' => ['type' => 'integer'], 'stage' => ['type' => 'string', 'description' => 'Stage key from crm_pipeline']]]],
+        // Tenders (Etimad)
+        ['name' => 'list_tender_regions', 'description' => 'List the Saudi regions that have tenders, each with how many. Use a region name with list_tenders. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_tenders', 'description' => 'List government tenders (from Etimad) that match the company profile, with id, name, agency, region, activity, deadline, and whether it is marked. Filter by region or a search term. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'region' => ['type' => 'string', 'description' => 'Optional Saudi region (from list_tender_regions)'],
+            'q' => ['type' => 'string', 'description' => 'Optional search in name, agency, activity'],
+            'include_all' => ['type' => 'boolean', 'description' => 'Include tenders that do not match the company keywords (default false)'],
+            'limit' => ['type' => 'integer', 'description' => 'Max tenders (1-100, default 30)'],
+        ]]],
+        ['name' => 'list_tender_awards', 'description' => 'List awarded tenders (who won, which agency, value in SAR) - useful competitive intel. Optional search term. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'description' => 'Max (1-100, default 30)']]]],
+        ['name' => 'mark_tender', 'description' => 'Mark a tender to follow it: watch (favorite), applied (we submitted), hidden (dismiss), or none (clear). Optionally add a note or link it to a lead. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['tender_id', 'status'], 'properties' => [
+            'tender_id' => ['type' => 'integer', 'description' => 'Tender id (from list_tenders)'],
+            'status' => ['type' => 'string', 'enum' => ['watch', 'applied', 'hidden', 'none']],
+            'note' => ['type' => 'string'], 'lead_id' => ['type' => 'integer', 'description' => 'Optional lead to link this tender to'],
+        ]]],
+        ['name' => 'backfill_tender_regions', 'description' => 'Maintenance: derive and fill the Saudi region for every tender that is missing one (older rows whose region was never computed). Runs a full rescan now and returns how many were filled. Needs a write token. Run this once if list_tenders shows empty regions.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        // Messages & comments
+        ['name' => 'list_conversations', 'description' => 'List recent direct-message conversations (inbox) with id, account_id, platform, contact name, last message, time, and unread count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max conversations (1-50, default 20)']]]],
+        ['name' => 'read_conversation', 'description' => 'Read the messages of one conversation (who said what, and when). Messages that are images, voice notes, or video include an attachments list of {type, url} - pass an image url to read_attachment to view and analyze it. Read-only. Get conversation_id and account_id from list_conversations.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string']]]],
+        ['name' => 'read_attachment', 'description' => 'Fetch a message image attachment so you can analyze it. Preferred: pass conversation_id + account_id + message_id + index (all from read_conversation) so a fresh, non-expired url is fetched first (Instagram/Facebook signed urls expire). When the server can download the image it is returned inline; when Instagram/Facebook block the server from downloading it, this returns {fetched:false, url} and you should open that image url yourself to view it. For audio use transcribe_audio. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'description' => 'The attachment url from a message (used as-is if the ids are not given)'], 'conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'message_id' => ['type' => 'string', 'description' => 'The message id from read_conversation'], 'index' => ['type' => 'integer', 'description' => 'The attachment index within the message (from read_conversation)']]]],
+        ['name' => 'transcribe_audio', 'description' => 'Transcribe a voice-note / audio message attachment to text using the workspace\'s connected AI provider (OpenAI or Google Gemini; costs count in AI usage). Preferred: pass conversation_id + account_id + message_id + index (from read_conversation) to refresh the url first. Returns {transcribed:true, text}. If Instagram/Facebook block the server from downloading the audio, returns {transcribed:false, url, reason} - the audio could not be reached server-side.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'description' => 'The audio attachment url (used as-is if the ids are not given)'], 'conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'message_id' => ['type' => 'string'], 'index' => ['type' => 'integer']]]],
+        ['name' => 'reply_message', 'description' => 'Send a reply in a DM conversation to a customer. This posts publicly to the customer with no approval step, so needs a token with publish permission. Read the conversation first.', 'inputSchema' => ['type' => 'object', 'required' => ['conversation_id', 'account_id', 'text'], 'properties' => ['conversation_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'text' => ['type' => 'string']]]],
+        ['name' => 'list_comments', 'description' => 'List recent public comments on posts that need a reply (not the page\'s own), with comment_id, post_id, account_id, platform, commenter, and text. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max comments (1-50, default 20)']]]],
+        ['name' => 'reply_comment', 'description' => 'Post a public reply to a comment. This is visible to everyone, so needs a token with publish permission. Get post_id, account_id, comment_id from list_comments.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id', 'account_id', 'text'], 'properties' => ['post_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'comment_id' => ['type' => 'string', 'description' => 'The comment to reply to (optional; omit to comment on the post)'], 'text' => ['type' => 'string']]]],
+        // Knowledge base
+        ['name' => 'get_knowledge', 'description' => 'Get the full compiled company knowledge base the AI uses (services, audience, brand voice, facts). Richer than get_company_brief. Optional query focuses it. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'description' => 'Optional topic to focus the knowledge on']]]],
+        ['name' => 'update_company_info', 'description' => 'Update core company knowledge fields the AI uses for every post: about (what the company does), tagline, industry, audience. Only the fields you pass are changed. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'about' => ['type' => 'string', 'description' => 'What the company does'], 'tagline' => ['type' => 'string'], 'industry' => ['type' => 'string'], 'audience' => ['type' => 'string', 'description' => 'Who the company sells to'],
+        ]]],
+        ['name' => 'add_knowledge_note', 'description' => 'Add a free-text note or fact to the knowledge base (e.g. a new service, a policy, a key message). The AI will use it in future content and replies. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['text'], 'properties' => ['title' => ['type' => 'string'], 'text' => ['type' => 'string', 'description' => 'The note content']]]],
+
+        // طبقة الوكيل: مهمة متعددة الخطوات يملكها الوكيل من الطلب للإغلاق
+        ['name' => 'create_task', 'description' => 'Create a multi-step agent task that is owned from request to closure. Give a goal and an ordered steps[] plan; each step is {action, args, note?} where action is any MCP tool name here (e.g. list_conversations, reply_message, crm_move_stage, schedule_post, mark_tender). The task is NOT run yet - call run_task to execute it. Every step runs under this token\'s permission tier and is recorded for audit. Use this instead of calling tools one-by-one when a request needs several steps to finish.', 'inputSchema' => ['type' => 'object', 'required' => ['goal', 'steps'], 'properties' => [
+            'goal' => ['type' => 'string', 'description' => 'What the whole task should achieve'],
+            'autonomous' => ['type' => 'boolean', 'description' => 'Run every step without stopping for approval (default true)'],
+            'steps' => ['type' => 'array', 'description' => 'Ordered plan', 'items' => ['type' => 'object', 'required' => ['action'], 'properties' => [
+                'action' => ['type' => 'string', 'description' => 'An MCP tool name to call'],
+                'args' => ['type' => 'object', 'description' => 'Arguments for that tool'],
+                'note' => ['type' => 'string', 'description' => 'Why this step (shown in the audit)'],
+                'requires_approval' => ['type' => 'boolean', 'description' => 'Only used when autonomous=false']]]],
+        ]]],
+        ['name' => 'plan_task', 'description' => 'Plan AND optionally run a multi-step task from a plain-language goal - the agent writes the steps[] itself using its own AI, instead of you writing them. Give a goal (Arabic or English); the agent turns it into an ordered plan of real tool calls, creates the task, and (if run=true) executes it to closure. Returns the task_id, the generated plan, and - when run - the full audit trail. Limitation: the plan is written up-front without seeing each step\'s result, so a step that needs an id from an earlier step (e.g. reply to each conversation from list_conversations) is left with that field empty and a note; use create_task+run_task with explicit args when you already know the ids. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['goal'], 'properties' => [
+            'goal' => ['type' => 'string', 'description' => 'What to achieve, in plain language'],
+            'context' => ['type' => 'string', 'description' => 'Optional extra context/constraints for the planner'],
+            'run' => ['type' => 'boolean', 'description' => 'Execute the plan immediately after creating it (default false - returns the plan for you to review first)'],
+            'autonomous' => ['type' => 'boolean', 'description' => 'Run every step without approval (default true)'],
+        ]]],
+        ['name' => 'run_task', 'description' => 'Execute an agent task to closure: runs its pending steps in order, records each result, advances the state, and closes the task (done) - or stops at the first failing step (failed). Returns the full task state with every step result (the audit trail). Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
+        ['name' => 'get_task', 'description' => 'Get an agent task\'s current status and the full result of every step (audit trail).', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
+        ['name' => 'list_tasks', 'description' => 'List recent agent tasks with their status and step progress.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
+        ['name' => 'cancel_task', 'description' => 'Cancel an open/running agent task so no further steps run. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['task_id'], 'properties' => ['task_id' => ['type' => 'integer']]]],
+    ];
+}
+
+/** ينفّذ أداة ويرجّع نص النتيجة. بيشتغل جوه سياق الشركة (ai_as_workspace). */
+function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): array
+{
+    $text = function ($s) { return ['content' => [['type' => 'text', 'text' => is_string($s) ? $s : json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)]]]; };
+    $err = function ($s) { return ['content' => [['type' => 'text', 'text' => $s]], 'isError' => true]; };
+    switch ($name) {
+        case 'list_social_accounts':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            try { $out = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $out[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; return $text($out); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+        case 'list_posts':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $q = ['limit' => max(1, min(50, (int)($args['limit'] ?? 20))), 'profileId' => zernio_profile()]; if (!empty($args['status'])) $q['status'] = (string)$args['status'];
+            try { $ps = $z->posts($q)['posts'] ?? []; $out = array_map(function ($p) { return ['id' => (string)($p['_id'] ?? ''), 'status' => (string)($p['status'] ?? ''), 'scheduledFor' => (string)($p['scheduledFor'] ?? ''), 'text' => mb_substr((string)($p['content'] ?? ($p['caption'] ?? '')), 0, 200)]; }, $ps); return $text($out); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+        case 'list_content_bank':
+            if (!function_exists('cpl_items')) return $text([]);
+            $n = max(1, min(100, (int)($args['limit'] ?? 30))); $out = [];
+            foreach (array_slice(cpl_items(0, ['approved']), 0, $n) as $it) $out[] = ['id' => (int)$it['id'], 'title' => (string)(($it['topic'] ?? [])['title'] ?? ''), 'linkedin' => mb_substr((string)$it['linkedin'], 0, 400), 'x' => mb_substr((string)$it['x'], 0, 280), 'media' => count($it['media_ids'] ?? [])];
+            return $text($out);
+        case 'get_company_brief':
+            $wid = (int)ws('id'); $st = db()->prepare("SELECT content FROM kb_files WHERE workspace_id = ? AND method = 'auto_brief' LIMIT 1"); $st->execute([$wid]);
+            $b = (string)$st->fetchColumn(); return $text($b !== '' ? $b : 'No company brief yet. Fill in the knowledge base first.');
+        case 'list_content_plans':
+            if (!function_exists('cpl_plans')) return $text([]);
+            $out = []; foreach (cpl_plans() as $p) { $stt = cpl_status($p); $out[] = ['id' => (int)$p['id'], 'name' => (string)$p['name'], 'status' => (string)$p['status'], 'ready' => (int)($stt['ready'] ?? 0), 'total' => (int)($stt['total'] ?? 0)]; }
+            return $text(array_slice($out, 0, max(1, min(50, (int)($args['limit'] ?? 20)))));
+        case 'create_content_plan':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('This token is read-only. Create a token with "write" permission to start content plans.');
+            if (!function_exists('cpl_create')) return $err('Content planning is not available.');
+            $goal = trim((string)($args['goal'] ?? '')); if ($goal === '') return $err('goal is required.');
+            $lang = in_array($args['language'] ?? '', ['ar', 'en', 'ar_en', 'en_ar'], true) ? $args['language'] : 'ar';
+            $refs = array_values(array_filter(array_map('intval', (array)($args['reference_media_ids'] ?? []))));
+            $in = ['goal' => $goal, 'count' => (int)($args['count'] ?? 12), 'lang_li' => $lang, 'lang_x' => $lang, 'lang_img' => $lang, 'lang_vo' => $lang,
+                'video' => !empty($args['video']), 'refs' => $refs,
+                'audience' => (string)($args['audience'] ?? ''), 'tone' => (string)($args['tone'] ?? '')];
+            if (!empty($args['dialect'])) { $in['dialect'] = (string)$args['dialect']; $in['dialect_k'] = in_array($args['dialect'], ['msa', 'saudi', 'gulf', 'emirati', 'kuwaiti', 'egyptian', 'levantine', 'maghrebi', 'white'], true) ? $args['dialect'] : 'other'; if ($in['dialect_k'] === 'other') $in['dialect_other'] = (string)$args['dialect']; }
+            try { $pid = cpl_create($in); return $text('Content plan started (id ' . $pid . '). The text generates in the background; when its status is "review" call generate_plan_media to create the images/videos. Use list_content_plans to check progress.'); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+        case 'generate_plan_media':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('This token is read-only. Create a token with "write" permission.');
+            if (!function_exists('cpl_jobs_add') || !function_exists('cpl_plan')) return $err('Content planning is not available.');
+            $pid = (int)($args['plan_id'] ?? 0); $plan = cpl_plan($pid); if (!$plan) return $err('Plan not found.');
+            $media = in_array($args['media'] ?? 'image', ['image', 'video', 'both'], true) ? (string)$args['media'] : 'image';
+            $q = db()->prepare('SELECT id FROM cp_items WHERE plan_id = ? AND linkedin IS NOT NULL'); $q->execute([$pid]); $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+            if (!$ids) return $err('No ready posts yet - wait until the plan status is "review".');
+            try { $n = 0; if ($media === 'image' || $media === 'both') $n += cpl_jobs_add($pid, $ids, 'image'); if ($media === 'video' || $media === 'both') $n += cpl_jobs_add($pid, $ids, 'video'); return $text('Queued ' . $n . ' media job(s) for ' . count($ids) . ' post(s). They generate in the background; check list_content_plans.'); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+        case 'schedule_post':
+            if (!mcp_scope_allows($scopes, 'publish')) return $err('Publishing needs a token with "publish" permission (created by the workspace owner in the panel).');
+            $txt = trim((string)($args['text'] ?? '')); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
+            if ($txt === '' || !$accs) return $err('text and account_ids are required.');
+            $when = in_array($args['when'] ?? '', ['now', 'queue', 'schedule'], true) ? $args['when'] : 'schedule';
+            $mids = array_values(array_filter(array_map('intval', (array)($args['media_ids'] ?? []))));
+            $pl = ['text' => $txt, 'accounts' => $accs, 'when' => $when, 'time' => (string)($args['time'] ?? ''), 'media_ids' => array_slice($mids, 0, 10)];
+            return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when . ($mids ? ', ' . count($mids) . ' media' : ''), $pl, $text, $err);
+        case 'publish_content_bank_item':
+            if (!mcp_scope_allows($scopes, 'publish')) return $err('Publishing needs a token with "publish" permission.');
+            $iid = (int)($args['item_id'] ?? 0); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
+            if (!$iid || !$accs) return $err('item_id and account_ids are required.');
+            if (!function_exists('cpl_item') || !($it = cpl_item($iid)) || $it['status'] !== 'approved') return $err('Content bank item not found or not ready.');
+            $when = in_array($args['when'] ?? '', ['now', 'queue', 'schedule'], true) ? $args['when'] : 'schedule';
+            $pl = ['item_ids' => [$iid], 'accounts' => $accs, 'when' => $when, 'times' => array_filter([(string)($args['time'] ?? '')])];
+            return mcp_do_publish($tokenId, 'bank_publish', 'Bank #' . $iid . ' → ' . count($accs) . ' acct(s), ' . $when, $pl, $text, $err);
+        case 'list_ad_campaigns':
+            if (!function_exists('ab_list')) return $text([]);
+            $out = []; foreach (ab_list((int)ws('id')) as $b) $out[] = ['id' => (int)$b['id'], 'name' => (string)($b['data']['campaign']['name'] ?? ($b['name'] ?? '')), 'platform' => (string)($b['data']['platform'] ?? ''), 'state' => (string)$b['state']];
+            return $text($out);
+        case 'launch_ad_campaign':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Launching ad campaigns (real spend) needs an "admin" token.');
+            if (!function_exists('ab_get')) return $err('Ad builder not available.');
+            $cid = (int)($args['campaign_id'] ?? 0); if (!ab_get((int)ws('id'), $cid)) return $err('Ad campaign not found.');
+            return mcp_do_admin($tokenId, 'ad_launch', 'Launch ad build #' . $cid, ['campaign_id' => $cid], $text, $err);
+        case 'delete_post':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting posts needs an "admin" token.');
+            $dp = trim((string)($args['post_id'] ?? '')); if ($dp === '') return $err('post_id is required.');
+            return mcp_do_admin($tokenId, 'delete_post', 'Delete post ' . $dp, ['post_id' => $dp], $text, $err);
+        case 'delete_content_plan':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting content plans needs an "admin" token.');
+            $dpl = (int)($args['plan_id'] ?? 0); if (!$dpl) return $err('plan_id is required.');
+            return mcp_do_admin($tokenId, 'delete_plan', 'Delete content plan #' . $dpl, ['plan_id' => $dpl], $text, $err);
+
+        case 'list_media':
+            if (!function_exists('media_list')) return $text([]);
+            $n = max(1, min(50, (int)($args['limit'] ?? 20)));
+            $kind = in_array($args['kind'] ?? '', ['image', 'video', 'audio', 'doc'], true) ? (string)$args['kind'] : '';
+            $out = [];
+            foreach (media_list((int)ws('id'), $kind ? ['kind' => $kind] : []) as $m) {
+                $out[] = ['id' => (int)$m['id'], 'name' => (string)($m['name'] ?? ''), 'kind' => (string)($m['kind'] ?? ''), 'size' => (int)($m['size'] ?? 0), 'url' => (string)($m['public'] ?: $m['url'] ?? '')];
+                if (count($out) >= $n) break;
+            }
+            return $text($out);
+
+        case 'get_media':
+            if (!function_exists('media_get')) return $err('Media not available.');
+            $mid = (int)($args['media_id'] ?? 0); $m = media_get((int)ws('id'), $mid); if (!$m) return $err('Media not found.');
+            $mime = (string)($m['mime'] ?? '');
+            // صورة صغيرة → inline للعرض؛ فيديو أو ملف كبير → رابط مباشر (base64 مايصلحش لفيديو مئات الميجا)
+            if (strpos($mime, 'image/') === 0 && function_exists('media_file_path')) {
+                $path = media_file_path((int)ws('id'), $m);
+                if (is_file($path) && filesize($path) <= 8 * 1048576) return ['content' => [['type' => 'image', 'data' => base64_encode((string)file_get_contents($path)), 'mimeType' => $mime]]];
+            }
+            $row = media_row($m);
+            return $text(['id' => (int)$row['id'], 'name' => (string)$row['name'], 'kind' => (string)$row['kind'], 'mime' => $mime, 'size' => (int)$row['size'], 'url' => (string)($row['public'] ?: $row['url'])]);
+
+        case 'analytics_summary':
+            if (!function_exists('rp_build')) return $err('Analytics not available.');
+            $wid = (int)ws('id'); $tz = rp_tz($wid);
+            $kind = in_array($args['period'] ?? '', ['last_week', 'last_month', 'custom'], true) ? (string)$args['period'] : 'last_week';
+            $per = rp_period($kind, $tz, (string)($args['from'] ?? ''), (string)($args['to'] ?? ''));
+            try { $R = rp_build($wid, $per, ''); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            if (!empty($R['cur']['errors']['all'])) return $err('No publishing provider connected.');
+            $ct = $R['cur']['totals']; $pt = $R['prev']['totals'];
+            $chg = function ($c, $p) { if ($p <= 0) return $c > 0 ? 'new' : '0%'; return round(($c - $p) / $p * 100) . '%'; };
+            $top = [];
+            foreach (array_slice($R['cur']['top'] ?? [], 0, 5) as $pst) { $an = (array)($pst['analytics'] ?? []); $top[] = ['text' => mb_substr(preg_replace('/\s+/u', ' ', (string)($pst['content'] ?? '')), 0, 90), 'platform' => (string)($pst['platform'] ?? ''), 'impressions' => (int)($an['impressions'] ?? 0), 'engagement' => round(an_engagement($an))]; }
+            $sugg = [];
+            if (($ct['impressions'] ?? 0) < ($pt['impressions'] ?? 0) * 0.9) $sugg[] = 'الوصول نزل عن الفترة السابقة (' . $chg($ct['impressions'], $pt['impressions']) . ') - جرّب أوقات نشر مختلفة ومحتوى بصري أقوى.';
+            if (($ct['rate'] ?? 0) < 1) $sugg[] = 'معدل التفاعل منخفض (' . number_format((float)($ct['rate'] ?? 0), 2) . '%) - ركّز على هوك أول سطر ودعوة واضحة للتفاعل.';
+            if ((int)($ct['postCount'] ?? 0) < 8) $sugg[] = 'عدد المنشورات قليل (' . (int)($ct['postCount'] ?? 0) . ') - زوّد وتيرة النشر للثبات.';
+            if (($R['cur']['fol']['gain'] ?? 0) <= 0) $sugg[] = 'المتابعون مش بيزيدوا - جرّب محتوى قابل للمشاركة وتعاونات.';
+            if (!$sugg) $sugg[] = 'الأداء مستقر - واصل نفس الإيقاع وراقب أفضل المنشورات وكرّر نمطها.';
+            return $text([
+                'period' => ['from' => $per['from'], 'to' => $per['to']],
+                'impressions' => (int)($ct['impressions'] ?? 0), 'impressions_change' => $chg($ct['impressions'], $pt['impressions']),
+                'reach' => (int)($ct['reach'] ?? 0), 'reach_change' => $chg($ct['reach'], $pt['reach']),
+                'engagement' => round(($ct['engagement'] ?? 0)), 'engagement_rate' => round((float)($ct['rate'] ?? 0), 2),
+                'followers_gained' => round(($R['cur']['fol']['gain'] ?? 0)), 'posts_published' => (int)($ct['postCount'] ?? 0),
+                'messages' => ['received' => (int)($R['cur']['inbox']['received'] ?? 0), 'sent' => (int)($R['cur']['inbox']['sent'] ?? 0)],
+                'top_posts' => $top, 'suggestions' => $sugg,
+            ]);
+
+        case 'ad_performance':
+            if (!function_exists('ads_campaigns')) return $err('Ads module not available.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $days = in_array((string)($args['days'] ?? '7'), ['7', '30', '90'], true) ? (string)$args['days'] : '7';
+            [$f, $t] = ads_date_range($days);
+            try { $camps = ads_campaigns($z, ['fromDate' => $f, 'toDate' => $t, 'limit' => 100])['campaigns'] ?? []; }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+            if (!$camps) return $text(['window_days' => (int)$days, 'campaigns' => [], 'note' => 'مفيش حملات شغالة في الفترة دي.']);
+            $rows = []; $tot = []; $tI = 0; $tC = 0;
+            foreach ($camps as $c) { $m = (array)($c['metrics'] ?? []); $cur = (string)($c['currency'] ?? ''); $res = ads_results($m);
+                $rows[] = ['name' => (string)($c['campaignName'] ?? ''), 'platform' => (string)($c['platform'] ?? ''), 'state' => (string)($c['status'] ?? ''), 'currency' => $cur,
+                    'spend' => round((float)($m['spend'] ?? 0), 2), 'impressions' => (int)($m['impressions'] ?? 0), 'clicks' => (int)($m['clicks'] ?? 0), 'ctr' => round((float)($m['ctr'] ?? 0), 2), 'results' => round($res, 1)];
+                $tot[$cur]['spend'] = ($tot[$cur]['spend'] ?? 0) + (float)($m['spend'] ?? 0); $tot[$cur]['results'] = ($tot[$cur]['results'] ?? 0) + $res;
+                $tI += (int)($m['impressions'] ?? 0); $tC += (int)($m['clicks'] ?? 0); }
+            $avgCtr = $tI ? $tC / $tI * 100 : 0; $issues = [];
+            foreach ($camps as $c) { $m = (array)($c['metrics'] ?? []); $n = (string)($c['campaignName'] ?? ''); $st = (string)($c['status'] ?? '');
+                if ($st === 'rejected') $issues[] = "«$n» مرفوضة من المنصة - عدّل وأعد الإرسال.";
+                elseif ((float)($m['spend'] ?? 0) > 0 && !ads_results($m)) $issues[] = "«$n» صرفت من غير نتائج - راجع الاستهداف والعرض.";
+                elseif ((int)($m['impressions'] ?? 0) >= 1000 && $avgCtr && (float)($m['ctr'] ?? 0) < $avgCtr * 0.6) $issues[] = "«$n» نسبة ضغط ضعيفة (" . number_format((float)($m['ctr'] ?? 0), 2) . "%) - جرّب كرييتف/هوك جديد.";
+                elseif ($st === 'pending_review') $issues[] = "«$n» تحت المراجعة لسه."; }
+            if (!$issues) $issues[] = 'كل الحملات تمام - فكّر تزوّد ميزانية الأفضل أداءً.';
+            return $text(['window_days' => (int)$days, 'totals_by_currency' => $tot, 'avg_ctr' => round($avgCtr, 2), 'campaigns' => $rows, 'what_to_improve' => $issues]);
+
+        case 'schedule_content_bank':
+            if (!mcp_scope_allows($scopes, 'publish')) return $err('Scheduling needs a token with "publish" permission.');
+            if (!function_exists('cpl_items') || !function_exists('cpl_publish')) return $err('Content bank not available.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
+            if (!$accs) return $err('account_ids are required (from list_social_accounts).');
+            $when = in_array($args['when'] ?? '', ['queue', 'schedule'], true) ? (string)$args['when'] : 'queue';
+            $ready = cpl_items(0, ['approved']);
+            $ids = array_values(array_map(function ($it) { return (int)$it['id']; }, $ready));
+            $ids = array_slice($ids, 0, max(1, min(100, (int)($args['limit'] ?? 50))));
+            if (!$ids) return $err('مفيش عناصر جاهزة في مخزن المحتوى. ابدأ خطة محتوى الأول بـ create_content_plan واستنى تجهز.');
+            $times = [];
+            if ($when === 'schedule') {
+                $perDay = max(1, min(6, (int)($args['per_day'] ?? 2)));
+                $start = preg_match('/^\d{4}-\d\d-\d\d$/', (string)($args['start_date'] ?? '')) ? (string)$args['start_date'] : gmdate('Y-m-d', time() + 86400);
+                $slots = [10, 14, 18, 20, 12, 16]; $day = 0; $k = 0;
+                foreach ($ids as $_) { $h = $slots[$k % $perDay] ?? 10; $times[] = gmdate('Y-m-d', strtotime($start) + $day * 86400) . sprintf('T%02d:00:00', $h); $k++; if ($k % $perDay === 0) $day++; }
+            }
+            return mcp_do_publish($tokenId, 'bank_publish', 'Bulk schedule ' . count($ids) . ' bank item(s) → ' . count($accs) . ' acct(s), ' . $when, ['item_ids' => $ids, 'accounts' => $accs, 'when' => $when, 'times' => $times], $text, $err);
+
+        case 'auto_launch_ad_campaign':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Launching ad campaigns (real spend) needs an "admin" token.');
+            if (!function_exists('ab_get') || !function_exists('ab_main_budget')) return $err('Ad builder not available.');
+            $cid = (int)($args['campaign_id'] ?? 0);
+            $cap = (float)($args['max_daily_budget'] ?? 0);
+            if (!$cid) return $err('campaign_id is required (from list_ad_campaigns).');
+            if ($cap <= 0) return $err('max_daily_budget is required - ASK the user for the highest daily budget they allow before launching, then pass it here.');
+            $build = ab_get((int)ws('id'), $cid);
+            if (!$build) return $err('Ad campaign not found.');
+            $d = (array)($build['data'] ?? []);
+            $budget = ab_main_budget($d); $curr = (string)($d['currency'] ?? '');
+            if ($budget <= 0) return $err('مفيش ميزانية يومية محددة على الحملة. حدّد الميزانية في اللوحة الأول.');
+            if ($budget > $cap) return $text('مش هطلقها: الميزانية اليومية ' . rtrim(rtrim(number_format($budget, 2), '0'), '.') . ' ' . $curr . ' أكبر من الحد اللي سمحت بيه (' . rtrim(rtrim(number_format($cap, 2), '0'), '.') . ' ' . $curr . '). اطلب من المستخدم يرفع الحد أو يقلّل ميزانية الحملة.');
+            return mcp_do_admin($tokenId, 'ad_launch', 'Auto-launch ad build #' . $cid . ' (budget ' . $budget . ' ≤ cap ' . $cap . ' ' . $curr . ')', ['campaign_id' => $cid], $text, $err);
+
+        case 'create_ad_campaign':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Building ad campaigns needs a token with "write" permission.');
+            if (!function_exists('ads_usable_accounts') || !function_exists('ab_default_data') || !function_exists('ai_chat')) return $err('Ad builder not available.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $brief = trim((string)($args['brief'] ?? $args['goal'] ?? '')); if ($brief === '') return $err('brief is required: what to advertise and the objective. Ask the user for the service, budget, and markets if missing.');
+            try { $targets = ads_usable_accounts($z, ads_connections($z)); } catch (Throwable $x) { $targets = []; }
+            if (!$targets) return $err('مفيش حساب إعلانات مربوط. اربط حساب Meta/LinkedIn Ads من اللوحة أول، وبعدين اطلب مني أبني الحملة.');
+            $pref = strtolower((string)($args['platform'] ?? '')); $pick = $targets[0];
+            if ($pref !== '') foreach ($targets as $tt) { if (strpos(strtolower((string)($tt['conn']['platform'] ?? '')), $pref) !== false) { $pick = $tt; break; } }
+            $c = $pick['conn']; $a = $pick['acc'];
+            $platform = ab_platform_of((string)($c['platform'] ?? ''));
+            $data = ab_default_data($platform, (string)$c['_id'], (string)($a['id'] ?? ''), (string)($a['currency'] ?? ''), (string)($a['name'] ?? ''));
+            $goalIn = (string)($args['goal_type'] ?? ''); $caps = ab_caps($platform);
+            if (in_array($goalIn, $caps['goals'] ?? [], true)) $data['campaign']['goal'] = $goalIn;
+            $data['campaign']['budget']['amount'] = preg_replace('/[^0-9.]/', '', (string)($args['budget'] ?? ''));
+            $product = trim((string)($args['product'] ?? '')); $markets = trim((string)($args['markets'] ?? ''));
+            $data['campaign']['name'] = mb_substr($product !== '' ? $product : $brief, 0, 60) ?: ('حملة ' . date('d/m'));
+            $nSets = max(1, min(4, (int)($args['ad_sets'] ?? 2)));
+            $brand = function_exists('ab_brand_visual') ? ab_brand_visual() : '';
+            $cc = $data['adSets'][0]['targeting']['countries'][0] ?? 'EG';
+            $sys = 'أنت ميديا باير وكوبي رايتر وآرت دايركتور محترف. أخرج خطة حملة كـ JSON فقط بالشكل: {"adSets":[{"name":"اسم المجموعة","targeting":{"countries":["' . $cc . '"],"ageMin":25,"ageMax":45,"gender":"all","interests":[{"name":"اهتمام"}]},"ads":[{"headline":"عنوان قوي","body":"نص إعلاني بيّاع","cta":"LEARN_MORE","format":"image","art":"وصف بصري دقيق للصورة"}]}]}. اكتب ' . $nSets . ' مجموعات باستهداف مختلف، وإعلانين لكل مجموعة. لا تكتب أي شيء خارج JSON.';
+            $user = "الطلب: $brief\nالمنتج/الخدمة: $product\nالأسواق المطلوبة: $markets\nالميزانية اليومية: " . $data['campaign']['budget']['amount'] . ' ' . $data['currency'] . ($brand !== '' ? "\nهوية الشركة: $brand" : '');
+            try { $r = ai_chat([['role' => 'system', 'content' => $sys . ' ' . (function_exists('ai_country_note') ? ai_country_note() : '')], ['role' => 'user', 'content' => $user]], 2400, 'ads_builder'); $j = ab_json((string)$r['text']); }
+            catch (Throwable $x) { $j = null; }
+            $sets = [];
+            foreach ((array)($j['adSets'] ?? []) as $i => $asr) {
+                $set = ab_default_adset($cc, $i + 1);
+                $set['name'] = mb_substr((string)($asr['name'] ?? ('مجموعة ' . ($i + 1))), 0, 80);
+                if (!empty($asr['targeting']) && is_array($asr['targeting'])) { $tg = array_merge($set['targeting'], $asr['targeting']); $set['targeting'] = array_merge($set['targeting'], ab_normalize_targeting($tg)); }
+                $ads = [];
+                foreach ((array)($asr['ads'] ?? []) as $adr) { $ad = ab_default_ad(); $ad['headline'] = mb_substr((string)($adr['headline'] ?? ''), 0, 200); $ad['body'] = mb_substr((string)($adr['body'] ?? ''), 0, 600); $ad['cta'] = (string)($adr['cta'] ?? 'LEARN_MORE'); $ad['format'] = in_array($adr['format'] ?? '', ['image', 'video', 'carousel'], true) ? $adr['format'] : 'image'; if (!empty($adr['art'])) $ad['art'] = ['prompt' => mb_substr((string)$adr['art'], 0, 500)]; $ads[] = $ad; }
+                if ($ads) $set['ads'] = $ads;
+                $sets[] = $set;
+            }
+            if ($sets) $data['adSets'] = $sets;
+            try { $nid = ab_create((int)ws('id'), $data, $data['campaign']['name']); }
+            catch (Throwable $x) { return $err($x->getMessage()); }
+            log_activity('ads.builder_ai', 'mcp_create');
+            return $text('حملة مسودة اتعملت (id ' . $nid . ') على ' . $platform . ' / ' . (string)($a['name'] ?? '') . ' بـ ' . count($sets ?: $data['adSets']) . ' مجموعة. راجعها في اللوحة وولّد الصور/الفيديو لو حبيت، وبعدين أطلقها بـ launch_ad_campaign (محتاج توكن admin). لو عايز ستايل بصري معيّن للصور، اطلب من المستخدم ريفرانس.');
+
+        // ===== CRM / المبيعات =====
+        case 'crm_pipeline':
+            if (!function_exists('crm_stages')) return $err('CRM not available.');
+            $stages = crm_stages(); $cnt = [];
+            try { $st = db()->prepare('SELECT stage, COUNT(*) n FROM crm_leads WHERE workspace_id = ? GROUP BY stage'); $st->execute([(int)ws('id')]); foreach ($st->fetchAll() as $r) $cnt[(string)$r['stage']] = (int)$r['n']; } catch (Throwable $e) {}
+            $out = []; foreach ($stages as $k => $label) $out[] = ['stage' => (string)$k, 'label' => (string)$label, 'count' => (int)($cnt[$k] ?? 0)];
+            return $text($out);
+        case 'crm_list_leads':
+            if (!function_exists('crm_stages')) return $err('CRM not available.');
+            $n = max(1, min(100, (int)($args['limit'] ?? 30)));
+            $w = ['workspace_id = ?']; $a = [(int)ws('id')];
+            if (!empty($args['stage']) && isset(crm_stages()[(string)$args['stage']])) { $w[] = 'stage = ?'; $a[] = (string)$args['stage']; }
+            if (!empty($args['q'])) { $w[] = '(company LIKE ? OR title LIKE ? OR email LIKE ? OR phone LIKE ?)'; $qq = '%' . addcslashes((string)$args['q'], '%_\\') . '%'; array_push($a, $qq, $qq, $qq, $qq); }
+            $st = db()->prepare('SELECT id, company, title, email, phone, stage, next_at, deal_value FROM crm_leads WHERE ' . implode(' AND ', $w) . ' ORDER BY (next_at IS NULL), next_at, id DESC LIMIT ' . $n); $st->execute($a);
+            return $text(array_map(function ($l) { return ['id' => (int)$l['id'], 'company' => (string)$l['company'], 'title' => (string)$l['title'], 'email' => (string)$l['email'], 'phone' => (string)$l['phone'], 'stage' => (string)$l['stage'], 'next_at' => (string)($l['next_at'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null]; }, $st->fetchAll()));
+        case 'crm_get_lead':
+            if (!function_exists('crm_lead')) return $err('CRM not available.');
+            $l = crm_lead((int)($args['lead_id'] ?? 0)); if (!$l) return $err('Lead not found.');
+            $kinds = function_exists('crm_act_kinds') ? crm_act_kinds() : []; $acts = function_exists('crm_acts') ? array_slice(crm_acts((int)$l['id']), 0, 20) : [];
+            $ao = array_map(function ($x) use ($kinds) { return ['kind' => (string)$x['kind'], 'label' => (string)($kinds[$x['kind']][1] ?? $x['kind']), 'body' => (string)($x['body'] ?? ''), 'at' => (string)($x['created_at'] ?? '')]; }, $acts);
+            return $text(['id' => (int)$l['id'], 'company' => (string)($l['company'] ?? ''), 'title' => (string)($l['title'] ?? ''), 'email' => (string)($l['email'] ?? ''), 'phone' => (string)($l['phone'] ?? ''), 'stage' => (string)($l['stage'] ?? ''), 'country' => (string)($l['country'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null, 'next_at' => (string)($l['next_at'] ?? ''), 'next_note' => (string)($l['next_note'] ?? ''), 'activities' => $ao]);
+        case 'crm_add_lead':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Adding leads needs a token with "write" permission.');
+            if (!function_exists('crm_lead_upsert')) return $err('CRM not available.');
+            $company = trim((string)($args['company'] ?? '')); $email = trim((string)($args['email'] ?? '')); $phone = trim((string)($args['phone'] ?? ''));
+            if ($company === '' && $email === '' && $phone === '') return $err('Provide at least a company, email, or phone.');
+            try { $l = crm_lead_upsert(['company' => $company, 'title' => (string)($args['title'] ?? ''), 'email' => $email, 'phone' => $phone, 'country' => (string)($args['country'] ?? ''), 'linkedin' => (string)($args['linkedin'] ?? '')]); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text(['id' => (int)($l['id'] ?? 0), 'merged' => !empty($l['merged']), 'company' => (string)($l['company'] ?? $company), 'stage' => (string)($l['stage'] ?? 'new')]);
+        case 'crm_log_activity':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Logging activity needs a token with "write" permission.');
+            if (!function_exists('crm_act_add') || !function_exists('crm_lead')) return $err('CRM not available.');
+            $lid = (int)($args['lead_id'] ?? 0); if (!$lid || !crm_lead($lid)) return $err('Lead not found.');
+            $kind = (string)($args['kind'] ?? 'note'); if (!isset(crm_act_kinds()[$kind]) || $kind === 'stage') $kind = 'note';
+            crm_act_add($lid, $kind, (string)($args['body'] ?? ''));
+            if (!empty($args['next_at']) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/', (string)$args['next_at'])) { try { db()->prepare('UPDATE crm_leads SET next_at = ? WHERE id = ? AND workspace_id = ?')->execute([str_replace('T', ' ', (string)$args['next_at']), $lid, (int)ws('id')]); } catch (Throwable $e) {} }
+            return $text('Logged ' . $kind . ' on lead ' . $lid . '.');
+        case 'crm_move_stage':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Moving a lead needs a token with "write" permission.');
+            if (!function_exists('crm_lead') || !function_exists('crm_stages')) return $err('CRM not available.');
+            $lid = (int)($args['lead_id'] ?? 0); if (!$lid || !crm_lead($lid)) return $err('Lead not found.');
+            $stage = (string)($args['stage'] ?? ''); if (!isset(crm_stages()[$stage])) return $err('Unknown stage. Call crm_pipeline for valid stage keys.');
+            try { db()->prepare('UPDATE crm_leads SET stage = ? WHERE id = ? AND workspace_id = ?')->execute([$stage, $lid, (int)ws('id')]); if (function_exists('crm_act_add')) crm_act_add($lid, 'stage', crm_stages()[$stage]); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Lead ' . $lid . ' moved to "' . crm_stages()[$stage] . '".');
+
+        // ===== المنافسات (اعتماد) =====
+        case 'list_tender_regions':
+            return $text(function_exists('tnd_regions') ? tnd_regions(30) : []);
+        case 'list_tenders':
+            if (!function_exists('tnd_list')) return $err('Tenders not available.');
+            $n = max(1, min(100, (int)($args['limit'] ?? 30))); $all = !empty($args['include_all']);
+            $region = trim((string)($args['region'] ?? '')); $q = trim((string)($args['q'] ?? '')); $out = [];
+            foreach (tnd_list($all, 500) as $t) {
+                if ($region !== '' && (string)($t['region'] ?? '') !== $region) continue;
+                if ($q !== '' && mb_stripos(((string)($t['name'] ?? '')) . ' ' . ((string)($t['agency'] ?? '')) . ' ' . ((string)($t['activity'] ?? '')), $q) === false) continue;
+                $out[] = ['id' => (int)$t['id'], 'name' => (string)($t['name'] ?? ''), 'agency' => (string)($t['agency'] ?? ''), 'region' => (string)($t['region'] ?? ''), 'activity' => (string)($t['activity'] ?? ''), 'deadline' => (string)($t['deadline'] ?? ''), 'mark' => (string)($t['mark'] ?? '')];
+                if (count($out) >= $n) break;
+            }
+            return $text($out);
+        case 'list_tender_awards':
+            if (!function_exists('taw_list')) return $err('Tender awards not available.');
+            $n = max(1, min(100, (int)($args['limit'] ?? 30)));
+            return $text(array_map(function ($r) { return ['id' => (int)$r['id'], 'tender' => (string)($r['tender_name'] ?? ''), 'winner' => (string)($r['winner'] ?? ''), 'agency' => (string)($r['agency'] ?? ''), 'value_sar' => (float)($r['award_sar'] ?? 0), 'at' => (string)($r['published_at'] ?? '')]; }, taw_list((string)($args['q'] ?? ''), $n)));
+        case 'mark_tender':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Marking a tender needs a token with "write" permission.');
+            if (!function_exists('tnd_mark')) return $err('Tenders not available.');
+            $tid = (int)($args['tender_id'] ?? 0); if (!$tid) return $err('tender_id is required.');
+            $map = ['watch' => 'fav', 'applied' => 'applied', 'hidden' => 'hidden', 'none' => '']; $sIn = (string)($args['status'] ?? 'watch');
+            if (!isset($map[$sIn])) return $err('status must be one of: watch, applied, hidden, none.');
+            try { tnd_mark($tid, $map[$sIn], ($note = trim((string)($args['note'] ?? ''))) !== '' ? $note : null, !empty($args['lead_id']) ? (int)$args['lead_id'] : null); }
+            catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Tender ' . $tid . ' marked: ' . $sIn . '.');
+        case 'backfill_tender_regions':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
+            if (!function_exists('tnd_region_refill')) return $err('Tenders not available.');
+            $filled = 0; $scanned = 0; $reset = true;
+            for ($i = 0; $i < 200; $i++) { $r = tnd_region_refill(2000, $reset); $reset = false; $filled += (int)$r['filled']; $scanned += (int)$r['scanned']; if (!empty($r['done'])) break; }
+            return $text('Scanned ' . $scanned . ' tenders, filled region for ' . $filled . '.');
+
+        // ===== الرسائل والتعليقات =====
+        case 'list_conversations':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $n = max(1, min(50, (int)($args['limit'] ?? 20)));
+            try { $cs = $z->conversations(array_filter(['limit' => $n, 'profileId' => zernio_profile(), 'status' => 'active'])); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            $list = $cs['conversations'] ?? ($cs['data'] ?? (is_array($cs) ? $cs : []));
+            $out = []; foreach ((array)$list as $c) { if (!is_array($c)) continue; $out[] = ['id' => (string)($c['id'] ?? ''), 'account_id' => (string)($c['accountId'] ?? ''), 'platform' => (string)($c['platform'] ?? ''), 'contact' => (string)($c['participantName'] ?? ($c['participantUsername'] ?? '')), 'last' => mb_substr((string)($c['lastMessage'] ?? ''), 0, 200), 'at' => (string)($c['lastMessageAt'] ?? ($c['updatedTime'] ?? '')), 'unread' => (int)($c['unreadCount'] ?? 0)]; if (count($out) >= $n) break; }
+            return $text($out);
+        case 'read_conversation':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $cid = (string)($args['conversation_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); if ($cid === '' || $aid === '') return $err('conversation_id and account_id are required (from list_conversations).');
+            try { $m = $z->messages($cid, $aid); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            $out = []; foreach ((array)($m['messages'] ?? []) as $x) {
+                if (!is_array($x)) continue; $fr = $x['from'] ?? null; $who = is_array($fr) ? (!empty($fr['isOwner']) ? 'us' : (string)($fr['name'] ?? 'them')) : (string)($fr ?? '');
+                $mid = (string)($x['id'] ?? ($x['messageId'] ?? ''));
+                $atts = []; $ix = 0; foreach ((array)($x['attachments'] ?? []) as $att) { $u = $att['url'] ?? ($att['payload']['url'] ?? null); $a = ['type' => (string)($att['type'] ?? 'file'), 'index' => $ix]; if ($mid !== '') $a['message_id'] = $mid; if ($u) $a['url'] = (string)$u; $atts[] = $a; $ix++; }
+                $row = ['from' => $who, 'text' => mb_substr((string)($x['message'] ?? ($x['text'] ?? '')), 0, 500), 'at' => (string)($x['createdTime'] ?? '')];
+                // صور/صوت/فيديو: نادِ read_attachment ومرّر معه conversation_id + account_id + message_id + index عشان يجيب رابط طازة (روابط IG/FB بتنتهي صلاحيتها)
+                if ($atts) $row['attachments'] = $atts;
+                $out[] = $row;
+            }
+            return $text(array_slice($out, -40));
+        case 'read_attachment':
+            $u = trim((string)($args['url'] ?? ''));
+            // لو اتبعت المعرّفات: نجيب رابط طازة من v2 (الروابط المخزّنة بتنتهي صلاحيتها) - fail-soft
+            $rcid = trim((string)($args['conversation_id'] ?? '')); $rmid = trim((string)($args['message_id'] ?? '')); $raid = trim((string)($args['account_id'] ?? ''));
+            if ($rcid !== '' && $rmid !== '' && isset($args['index'])) {
+                $zf = zernio_or_null($e);
+                if ($zf && method_exists($zf, 'refreshAttachment')) { try { $fr = $zf->refreshAttachment($rcid, $rmid, (int)$args['index'], $raid); if ($fr && !empty($fr['url'])) $u = (string)$fr['url']; } catch (Throwable $ex) { /* fail-soft: نكمل بالرابط المخزّن */ } }
+            }
+            if ($u === '') return $err('Provide either url, or conversation_id + account_id + message_id + index (from read_conversation).');
+            if (!preg_match('~^https://([a-z0-9.-]+)/~i', $u, $hm)) return $err('Only https attachment urls are allowed.');
+            $allowHost = function ($h) { $h = strtolower($h); foreach (['fbcdn.net', 'cdninstagram.com', 'fbsbx.com', 'whatsapp.net', 'akamaihd.net'] as $suf) { if ($h === $suf || substr($h, -strlen($suf) - 1) === '.' . $suf) return true; } return false; };
+            if (!$allowHost($hm[1])) return $err('That host is not an allowed social-media CDN. Only message attachment urls from this inbox can be read.');
+            // لو السيرفر معرفش يجيب البايتات (Meta بتحجب IP السيرفر)، نسلّم الرابط للمساعد يجيبه ويحلله بنفسه
+            $handoff = function ($why) use ($u, $text) { return $text(['fetched' => false, 'url' => $u, 'reason' => $why, 'note' => 'The server could not fetch these bytes (Instagram/Facebook block server IPs and expire signed urls). If you can open image urls yourself, fetch this url directly to view and analyze the image. Audio/video is not transcribed here.']); };
+            // نتبع إعادة التوجيه يدويًا ونتحقق من كل مضيف (الـ CDN بيعمل 302 لرابط موقّع) - حماية من SSRF
+            $raw = false; $code = 0; $ctype = ''; $cur = $u;
+            for ($hop = 0; $hop < 4; $hop++) {
+                $ch = net_curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
+                $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $ctype = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE); $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL); curl_close($ch);
+                if ($code >= 300 && $code < 400 && $loc !== '') {
+                    if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $handoff('blocked at ' . (isset($lm[1]) ? $lm[1] : 'redirect'));
+                    $cur = $loc; continue;
+                }
+                break;
+            }
+            if ($raw === false || $code >= 400 || $raw === '') return $handoff('http ' . ($code ?: 'network'));
+            if (strlen($raw) > 15 * 1048576) return $text(['fetched' => false, 'url' => $u, 'reason' => 'too_large', 'size' => strlen($raw), 'note' => 'Attachment is ' . round(strlen($raw) / 1048576) . 'MB, too large to return inline. Fetch the url directly if you can.']);
+            $mime = strtok($ctype, ';') ?: 'application/octet-stream';
+            if (strpos($mime, 'image/') === 0) return ['content' => [['type' => 'image', 'data' => base64_encode($raw), 'mimeType' => $mime]]];
+            // صوت/فيديو/غيره: مش صورة - للصوت استخدم transcribe_audio
+            return $text(['fetched' => true, 'kind' => (strpos($mime, 'audio/') === 0 ? 'audio' : (strpos($mime, 'video/') === 0 ? 'video' : 'file')), 'mime' => $mime, 'size' => strlen($raw), 'url' => $u, 'note' => 'Not an image. For audio use transcribe_audio. Video is not transcribed.']);
+        case 'transcribe_audio':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Transcribing audio needs a token with "write" permission (it incurs AI cost).');
+            if (!function_exists('ai_connection') || !function_exists('ai_base')) return $err('AI layer not available.');
+            $conn = ai_connection(); if (!$conn) return $err('No AI provider is connected. Connect OpenAI or Google Gemini from the Integrations page to transcribe audio.');
+            $prov = (string)($conn['provider'] ?? ''); $akey = (string)($conn['credentials']['api_key'] ?? '');
+            if (!in_array($prov, ['openai', 'gemini', 'openrouter'], true)) return $err('Audio transcription needs OpenAI, Gemini or OpenRouter. This workspace uses ' . (function_exists('ai_provider_name') ? ai_provider_name($prov) : $prov) . '.');
+            $wid = (int)ws('id');
+            if (function_exists('ai_budget') && function_exists('ai_month_spend') && ai_budget($wid) > 0 && ai_month_spend($wid) >= ai_budget($wid)) return $err('This workspace reached its monthly AI spending limit. The owner can raise it on the Integrations page.');
+            $u = trim((string)($args['url'] ?? ''));
+            $rcid = trim((string)($args['conversation_id'] ?? '')); $rmid = trim((string)($args['message_id'] ?? '')); $raid = trim((string)($args['account_id'] ?? ''));
+            if ($rcid !== '' && $rmid !== '' && isset($args['index'])) {
+                $zf = zernio_or_null($e);
+                if ($zf && method_exists($zf, 'refreshAttachment')) { try { $fr = $zf->refreshAttachment($rcid, $rmid, (int)$args['index'], $raid); if ($fr && !empty($fr['url'])) $u = (string)$fr['url']; } catch (Throwable $ex) { } }
+            }
+            if ($u === '') return $err('Provide either url, or conversation_id + account_id + message_id + index (from read_conversation).');
+            if (!preg_match('~^https://([a-z0-9.-]+)/~i', $u, $hm)) return $err('Only https attachment urls are allowed.');
+            $allowHost = function ($h) { $h = strtolower($h); foreach (['fbcdn.net', 'cdninstagram.com', 'fbsbx.com', 'whatsapp.net', 'akamaihd.net'] as $suf) { if ($h === $suf || substr($h, -strlen($suf) - 1) === '.' . $suf) return true; } return false; };
+            if (!$allowHost($hm[1])) return $err('That host is not an allowed social-media CDN.');
+            // ننزّل الصوت server-side (نفس حائط IP بتاع Meta ممكن يمنعه) - لو مقدرش، نرجّع handoff صادق
+            $raw = false; $code = 0; $ctype = ''; $cur = $u;
+            for ($hop = 0; $hop < 4; $hop++) {
+                $ch = net_curl_init($cur); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Referer: https://www.facebook.com/']]);
+                $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $ctype = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE); $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL); curl_close($ch);
+                if ($code >= 300 && $code < 400 && $loc !== '') { if (!preg_match('~^https://([a-z0-9.-]+)/~i', $loc, $lm) || !$allowHost($lm[1])) return $text(['transcribed' => false, 'url' => $u, 'reason' => 'blocked at ' . (isset($lm[1]) ? $lm[1] : 'redirect'), 'note' => 'The server could not download this audio (Instagram/Facebook block server IPs). Transcription needs the server to download the file, so it is not possible here.']); $cur = $loc; continue; }
+                break;
+            }
+            if ($raw === false || $code >= 400 || $raw === '') return $text(['transcribed' => false, 'url' => $u, 'reason' => 'http ' . ($code ?: 'network'), 'note' => 'The server could not download this audio. Transcription needs the server to download the file.']);
+            if (strlen($raw) > 24 * 1048576) return $err('Audio is larger than 24MB; cannot transcribe.');
+            $amime = strtok($ctype, ';') ?: 'audio/mpeg'; if (strpos($amime, 'audio/') !== 0 && strpos($amime, 'video/') !== 0) $amime = 'audio/mpeg';
+            $prompt = 'Transcribe this audio message verbatim. Keep the original language. Output only the transcript text, nothing else.';
+            $txtOut = ''; $usedModel = '';
+            try {
+                if ($prov === 'openai') {
+                    $usedModel = 'gpt-4o-mini-transcribe'; $ext = (explode('/', $amime)[1] ?? 'mp3'); if (strpos($ext, 'mp4') !== false) $ext = 'm4a';
+                    $tmp = tempnam(sys_get_temp_dir(), 'mcpaud'); file_put_contents($tmp, $raw);
+                    $ch = net_curl_init(ai_base('openai') . '/audio/transcriptions');
+                    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 180,
+                        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $akey],
+                        CURLOPT_POSTFIELDS => ['model' => $usedModel, 'file' => new CURLFile($tmp, $amime, 'voice.' . $ext)]]);
+                    $tr = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); @unlink($tmp);
+                    $td = json_decode((string)$tr, true) ?: [];
+                    if ($st >= 400 || empty($td['text'])) return $err('Transcription failed: ' . (string)($td['error']['message'] ?? ('HTTP ' . $st)));
+                    $txtOut = trim((string)$td['text']);
+                } elseif ($prov === 'gemini') { // gemini: native generateContent مع صوت inline
+                    $usedModel = (string)($conn['settings']['model'] ?? '') ?: 'gemini-2.5-flash';
+                    $body = ['contents' => [['parts' => [['inline_data' => ['mime_type' => $amime, 'data' => base64_encode($raw)]], ['text' => $prompt]]]]];
+                    $d = ai_req('gemini', 'POST', '/models/' . rawurlencode($usedModel) . ':generateContent', $akey, $body, 180);
+                    foreach ((array)($d['candidates'][0]['content']['parts'] ?? []) as $p) { if (isset($p['text'])) $txtOut .= $p['text']; }
+                    $txtOut = trim($txtOut);
+                    if ($txtOut === '') return $err('Transcription returned empty from Gemini.');
+                } else { // openrouter: موديل بيقبل صوت (Gemini عبر OpenRouter) بمفتاح الـ workspace نفسه
+                    $usedModel = 'google/gemini-2.5-flash';
+                    $fmt = (explode('/', $amime)[1] ?? 'mp3'); if (strpos($fmt, 'mpeg') !== false) $fmt = 'mp3'; if (strpos($fmt, 'mp4') !== false || $fmt === 'aac' || $fmt === 'x-m4a') $fmt = 'm4a';
+                    $msgs = [['role' => 'user', 'content' => [['type' => 'text', 'text' => $prompt], ['type' => 'input_audio', 'input_audio' => ['data' => base64_encode($raw), 'format' => $fmt]]]]];
+                    $d = ai_http('POST', '/chat/completions', $akey, ['model' => $usedModel, 'messages' => $msgs, 'max_tokens' => 4096, 'temperature' => 0], 180);
+                    $txtOut = trim((string)($d['choices'][0]['message']['content'] ?? ''));
+                    if ($txtOut === '') return $err('Transcription returned empty from OpenRouter (the model may not accept this audio format: ' . $amime . ').');
+                }
+            } catch (Throwable $ex) { return $err('Transcription failed: ' . $ex->getMessage()); }
+            $mins = max(1, (int)ceil(strlen($raw) / (1024 * 24)));
+            try { db()->prepare("INSERT INTO ai_usage (workspace_id, user_id, task, provider, model, cost) VALUES (?, ?, 'transcribe', ?, ?, ?)")->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, $prov, $usedModel, $mins * 0.003]); } catch (Throwable $ex) { }
+            return $text(['transcribed' => true, 'text' => $txtOut]);
+        case 'reply_message':
+            if (!mcp_scope_allows($scopes, 'publish')) return $err('Replying to customers needs a token with "publish" permission.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $cid = (string)($args['conversation_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); $txt = trim((string)($args['text'] ?? ''));
+            if ($cid === '' || $aid === '' || $txt === '') return $err('conversation_id, account_id, and text are required.');
+            try { $z->sendMessage($cid, $aid, $txt); if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'c:' . $cid); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Reply sent.');
+        case 'list_comments':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $n = max(1, min(50, (int)($args['limit'] ?? 20)));
+            try { $r = $z->commentedPosts(['limit' => 8, 'profileId' => zernio_profile()]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            $out = [];
+            foreach ((array)($r['data'] ?? []) as $p) {
+                $pid = (string)($p['id'] ?? ''); $acc = (string)($p['accountId'] ?? ''); if ($pid === '') continue;
+                try { $cmts = $z->comments($pid, $acc)['comments'] ?? []; } catch (Throwable $e2) { $cmts = []; }
+                $walk = function ($list) use (&$walk, &$out, $pid, $acc, $p) { foreach ((array)$list as $c) { if (!is_array($c)) continue; $fr = $c['from'] ?? null; if (empty($c['from']['isOwner']) && trim((string)($c['message'] ?? '')) !== '') $out[] = ['comment_id' => (string)($c['id'] ?? ''), 'post_id' => $pid, 'account_id' => $acc, 'platform' => (string)($p['platform'] ?? ''), 'from' => is_array($fr) ? (string)($fr['name'] ?? '') : (string)($fr ?? ''), 'text' => mb_substr((string)($c['message'] ?? ''), 0, 300)]; $walk($c['replies'] ?? []); } };
+                $walk($cmts);
+                if (count($out) >= $n) break;
+            }
+            return $text(array_slice($out, 0, $n));
+        case 'reply_comment':
+            if (!mcp_scope_allows($scopes, 'publish')) return $err('Replying to comments needs a token with "publish" permission.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            $pid = (string)($args['post_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); $txt = trim((string)($args['text'] ?? '')); $cmid = (string)($args['comment_id'] ?? '');
+            if ($pid === '' || $aid === '' || $txt === '') return $err('post_id, account_id, and text are required (from list_comments).');
+            try { $z->replyComment($pid, $aid, $txt, $cmid !== '' ? $cmid : null); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Comment reply posted.');
+
+        // ===== قاعدة المعرفة =====
+        case 'get_knowledge':
+            if (!function_exists('kb_compile')) return $err('Knowledge base not available.');
+            $k = trim((string)($args['query'] ?? ''));
+            try { $b = kb_compile((int)ws('id'), $k); } catch (Throwable $ex) { $b = ''; }
+            return $text($b !== '' ? $b : 'Knowledge base is empty. Fill it in from the panel first.');
+        case 'update_company_info':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Updating the knowledge base needs a token with "write" permission.');
+            if (!function_exists('kb_get') || !function_exists('kb_save')) return $err('Knowledge base not available.');
+            $wid = (int)ws('id'); $kb = kb_get($wid); $changed = [];
+            $map = ['about' => ['company', 'about'], 'tagline' => ['company', 'tagline'], 'industry' => ['company', 'industry'], 'audience' => ['audience', 'who']];
+            foreach ($map as $arg => [$sec, $fld]) { if (isset($args[$arg]) && trim((string)$args[$arg]) !== '') { $d = (array)($kb[$sec] ?? []); $d[$fld] = mb_substr(trim((string)$args[$arg]), 0, 4000); kb_save($wid, $sec, $d); $kb[$sec] = $d; $changed[] = $arg; } }
+            if (!$changed) return $err('Provide at least one of: about, tagline, industry, audience.');
+            return $text('Updated: ' . implode(', ', $changed) . '.');
+        case 'add_knowledge_note':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Adding knowledge needs a token with "write" permission.');
+            if (!function_exists('kb_file_store')) return $err('Knowledge base not available.');
+            $title = mb_substr(trim((string)($args['title'] ?? 'Note')), 0, 120) ?: 'Note'; $body = trim((string)($args['text'] ?? ''));
+            if ($body === '') return $err('text is required.');
+            try { kb_file_store((int)ws('id'), $title, 'text/plain', strlen($body), 'note', mb_substr($body, 0, 40000)); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $text('Knowledge note "' . $title . '" added.');
+
+        // ===== طبقة الوكيل: مهمة من الطلب للإغلاق (خطوات + حالة + سجل) =====
+        case 'create_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Creating agent tasks needs a token with "write" permission.');
+            $goal = trim((string)($args['goal'] ?? '')); $steps = $args['steps'] ?? [];
+            if ($goal === '' || !is_array($steps) || !$steps) return $err('goal and a non-empty steps[] are required. Each step = {action, args, note?}. action is any MCP tool name (list_* / crm_* / schedule_post / reply_message / ...).');
+            $clean = []; foreach ($steps as $s) { if (is_array($s) && trim((string)($s['action'] ?? '')) !== '') $clean[] = $s; }
+            if (!$clean) return $err('No valid steps. Each step needs "action" (an MCP tool name) and optional "args".');
+            $auto = array_key_exists('autonomous', $args) ? (bool)$args['autonomous'] : true;
+            $tid = agent_task_create((int)ws('id'), $goal, $clean, $tokenId ?: null, $auto);
+            return $text(['task_id' => $tid, 'status' => 'open', 'steps' => count($clean), 'note' => 'Task created. Call run_task with this task_id to execute it to closure. Every step runs under this token\'s permission tier and is recorded for audit.']);
+        case 'plan_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Planning agent tasks needs a token with "write" permission.');
+            $goal = trim((string)($args['goal'] ?? '')); if ($goal === '') return $err('goal is required.');
+            $plan = agent_plan($goal, trim((string)($args['context'] ?? '')));
+            if (empty($plan['ok'])) return $err((string)($plan['error'] ?? 'Planner failed.') . (isset($plan['raw']) ? "\nraw: " . $plan['raw'] : ''));
+            $steps = $plan['steps'];
+            if (!$steps) return $text(['planned' => true, 'steps' => [], 'model' => $plan['model'], 'rejected' => $plan['rejected'] ?? [], 'note' => 'The planner produced no runnable steps for this goal with the available tools.']);
+            $auto = array_key_exists('autonomous', $args) ? (bool)$args['autonomous'] : true;
+            $tid = agent_task_create((int)ws('id'), $goal, $steps, $tokenId ?: null, $auto);
+            $run = !empty($args['run']);
+            if ($run) {
+                $state = agent_task_run($tid, $scopes, $tokenId);
+                return $text(['task_id' => $tid, 'planned_by' => $plan['model'], 'ran' => true, 'rejected' => $plan['rejected'] ?? [], 'state' => $state]);
+            }
+            return $text(['task_id' => $tid, 'planned_by' => $plan['model'], 'ran' => false, 'rejected' => $plan['rejected'] ?? [],
+                'plan' => array_map(function ($s) { return ['action' => $s['action'], 'args' => $s['args'], 'note' => $s['note']]; }, $steps),
+                'note' => 'Plan created as task ' . $tid . ' (not run). Review it, then call run_task with this task_id - or call plan_task again with run=true.']);
+        case 'run_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Running agent tasks needs a token with "write" permission.');
+            $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required (from create_task / list_tasks).');
+            $own = db()->prepare("SELECT workspace_id FROM agent_tasks WHERE id=?"); $own->execute([$tid]); $ow = $own->fetchColumn();
+            if ($ow === false || (int)$ow !== (int)ws('id')) return $err('Task not found.');
+            return $text(agent_task_run($tid, $scopes, $tokenId));
+        case 'get_task':
+            $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required.');
+            $own = db()->prepare("SELECT workspace_id FROM agent_tasks WHERE id=?"); $own->execute([$tid]); $ow = $own->fetchColumn();
+            if ($ow === false || (int)$ow !== (int)ws('id')) return $err('Task not found.');
+            return $text(agent_task_state($tid));
+        case 'list_tasks':
+            return $text(agent_task_list((int)ws('id'), (int)($args['limit'] ?? 20)));
+        case 'cancel_task':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Canceling tasks needs a token with "write" permission.');
+            $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required.');
+            return agent_task_cancel($tid, (int)ws('id')) ? $text('Task canceled.') : $err('Task not found or already closed.');
+    }
+    return $err('Unknown tool: ' . $name);
+}
+
+/** كتالوج الأدوات المتاح للمخطّط (بدون أدوات إدارة المهام نفسها عشان ما يعملش recursion) */
+function agent_tool_catalog(): string
+{
+    $skip = ['create_task', 'run_task', 'get_task', 'list_tasks', 'cancel_task', 'plan_task'];
+    $lines = [];
+    foreach (mcp_tools() as $tool) {
+        $n = (string)($tool['name'] ?? ''); if ($n === '' || in_array($n, $skip, true)) continue;
+        $props = $tool['inputSchema']['properties'] ?? null;
+        $propArr = is_array($props) ? $props : ($props instanceof stdClass ? get_object_vars($props) : []);
+        $req = (array)($tool['inputSchema']['required'] ?? []);
+        $params = [];
+        foreach ($propArr as $pk => $pv) {
+            $label = (string)$pk . (in_array((string)$pk, $req, true) ? '*' : '');
+            if (is_array($pv) && !empty($pv['enum']) && is_array($pv['enum'])) {
+                $vals = array_filter(array_map('strval', $pv['enum']), function ($v) { return $v !== ''; });
+                if ($vals) $label .= '=' . implode('|', $vals);
+            }
+            $params[] = $label;
+        }
+        $desc = mb_substr((string)($tool['description'] ?? ''), 0, 240);
+        $pstr = $params ? (' | params: ' . implode(', ', $params)) : '';
+        $lines[] = '- ' . $n . ': ' . $desc . $pstr;
+    }
+    return implode("\n", $lines);
+}
+
+/**
+ * المخطّط الداخلي: ياخد هدفًا بالعربي/الإنجليزي ويطلّع خطة steps[] من أدوات MCP الحقيقية
+ * باستخدام الـ AI connection بتاع الـ workspace. بيرجّع ['ok','steps','model','error','raw'].
+ * ملاحظة صادقة: الخطة ثابتة (ما بتشوفش نتيجة كل خطوة قبل اللي بعدها)، فالخطوات اللي
+ * محتاجة id من نتيجة خطوة قبلها بتتساب args ناقصة مع note - ده بيتحلّ في طبقة إعادة التخطيط.
+ */
+function agent_plan(string $goal, string $extra = ''): array
+{
+    if (!function_exists('ai_chat') || !function_exists('ai_connection')) return ['ok' => false, 'error' => 'AI layer not available.'];
+    if (!ai_connection()) return ['ok' => false, 'error' => 'No AI provider is connected. Connect one from the Integrations page.'];
+    $catalog = agent_tool_catalog();
+    $sys = "You are the planning module of an autonomous marketing/CRM agent. "
+        . "Turn the user's goal into an ordered plan of steps, each a call to ONE real tool from the catalog below. "
+        . "Output ONLY a JSON object, no prose, no markdown fences: {\"steps\":[{\"action\":\"tool_name\",\"args\":{...},\"note\":\"why (short)\"}]}.\n"
+        . "RULES:\n"
+        . "1. Use ONLY tool names from the catalog. Never invent a tool. Params marked * are required.\n"
+        . "2. Put read/list steps BEFORE any write/publish step that depends on them.\n"
+        . "3. You are planning blind - you do NOT see a step's result before the next step. If a later step needs an id/value produced by an earlier step (e.g. a conversation_id from list_conversations, a lead_id, a comment_id), you CANNOT fill it. In that case add the read step, then the dependent step with args left empty and a note like \"fill <field> from the previous step\". Do not guess ids.\n"
+        . "4. Prefer the smallest plan that achieves the goal. 1-8 steps.\n"
+        . "5. publish/admin tools (schedule_post, reply_message, reply_comment, publish_content_bank_item, launch_ad_campaign, delete_post, delete_content_plan) take real, visible, often irreversible action - include them only if the goal clearly asks for it.\n"
+        . "6. If the goal cannot be done with these tools, return {\"steps\":[]} and nothing else.\n\n"
+        . "TOOL CATALOG:\n" . $catalog;
+    $user = "GOAL:\n" . mb_substr($goal, 0, 1500) . ($extra !== '' ? ("\n\nCONTEXT:\n" . mb_substr($extra, 0, 1500)) : '');
+    try {
+        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $user]], 1800, 'agent_plan');
+    } catch (Throwable $ex) {
+        return ['ok' => false, 'error' => 'Planner failed: ' . $ex->getMessage()];
+    }
+    $raw = trim((string)($r['text'] ?? ''));
+    $j = agent_json_extract($raw);
+    if (!is_array($j) || !isset($j['steps']) || !is_array($j['steps'])) {
+        return ['ok' => false, 'error' => 'Planner did not return a valid plan.', 'raw' => mb_substr($raw, 0, 600), 'model' => (string)($r['model'] ?? '')];
+    }
+    $valid = array_column(mcp_tools(), 'name');
+    $steps = []; $bad = [];
+    foreach ($j['steps'] as $s) {
+        if (!is_array($s)) continue;
+        $action = trim((string)($s['action'] ?? '')); if ($action === '') continue;
+        if (!in_array($action, $valid, true)) { $bad[] = $action; continue; }
+        $a = $s['args'] ?? []; if (!is_array($a)) $a = [];
+        $steps[] = ['action' => $action, 'args' => $a, 'note' => mb_substr((string)($s['note'] ?? ''), 0, 400)];
+    }
+    return ['ok' => true, 'steps' => $steps, 'model' => (string)($r['model'] ?? ''), 'rejected' => $bad];
+}
+
+/** يستخرج أول كائن JSON من نص الموديل (بيشيل fences وأي كلام حواليه) */
+function agent_json_extract(string $s): ?array
+{
+    $s = trim($s);
+    $s = preg_replace('/^```(?:json)?\s*/i', '', $s);
+    $s = preg_replace('/\s*```$/', '', $s);
+    $d = json_decode($s, true);
+    if (is_array($d)) return $d;
+    $start = strpos($s, '{');
+    if ($start === false) return null;
+    // مطابقة أقواس متوازنة من أول { (مع احترام السلاسل النصية) عشان نتجاهل أي زيادة بعدها
+    $depth = 0; $inStr = false; $esc = false; $n = strlen($s);
+    for ($k = $start; $k < $n; $k++) {
+        $ch = $s[$k];
+        if ($inStr) {
+            if ($esc) { $esc = false; }
+            elseif ($ch === '\\') { $esc = true; }
+            elseif ($ch === '"') { $inStr = false; }
+            continue;
+        }
+        if ($ch === '"') { $inStr = true; }
+        elseif ($ch === '{') { $depth++; }
+        elseif ($ch === '}') { $depth--; if ($depth === 0) { $d = json_decode(substr($s, $start, $k - $start + 1), true); return is_array($d) ? $d : null; } }
+    }
+    return null;
+}
+
+/** يستخرج النص وحالة الخطأ من نتيجة mcp_call */
+function mcp_result_text(array $res): array
+{
+    $isErr = !empty($res['isError']); $parts = [];
+    foreach (($res['content'] ?? []) as $c) {
+        if (($c['type'] ?? '') === 'text') $parts[] = (string)($c['text'] ?? '');
+        elseif (($c['type'] ?? '') === 'image') $parts[] = '[image ' . ($c['mimeType'] ?? '') . ']';
+    }
+    return [implode("\n", $parts), $isErr];
+}
+
+/** ينشئ مهمة وكيل بخطواتها */
+function agent_task_create(int $wid, string $goal, array $steps, ?int $tokenId = null, bool $autonomous = true): int
+{
+    $db = db();
+    $db->prepare("INSERT INTO agent_tasks (workspace_id, token_id, goal, status, autonomous) VALUES (?,?,?,'open',?)")
+        ->execute([$wid, $tokenId ?: null, mb_substr($goal, 0, 1000), $autonomous ? 1 : 0]);
+    $taskId = (int)$db->lastInsertId();
+    $ins = $db->prepare("INSERT INTO agent_task_steps (task_id, seq, action, args, note, requires_approval) VALUES (?,?,?,?,?,?)");
+    $seq = 1;
+    foreach ($steps as $stp) {
+        $action = trim((string)($stp['action'] ?? '')); if ($action === '') continue;
+        $a = $stp['args'] ?? []; if (!is_array($a)) $a = [];
+        $ins->execute([$taskId, $seq++, mb_substr($action, 0, 60), json_encode($a, JSON_UNESCAPED_UNICODE), mb_substr((string)($stp['note'] ?? ''), 0, 400), !empty($stp['requires_approval']) ? 1 : 0]);
+    }
+    if (function_exists('log_activity')) log_activity('agent.task.create', 'task ' . $taskId . ': ' . mb_substr($goal, 0, 200));
+    return $taskId;
+}
+
+/** الحالة الكاملة لمهمة + خطواتها (سجل التدقيق) */
+function agent_task_state(int $taskId): array
+{
+    $db = db();
+    $t = $db->prepare("SELECT id, goal, status, autonomous, error, created_at, closed_at FROM agent_tasks WHERE id=?");
+    $t->execute([$taskId]); $task = $t->fetch(PDO::FETCH_ASSOC);
+    if (!$task) return ['error' => 'task not found'];
+    $s = $db->prepare("SELECT seq, action, note, status, is_error, result, started_at, done_at FROM agent_task_steps WHERE task_id=? ORDER BY seq ASC");
+    $s->execute([$taskId]); $steps = [];
+    foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $steps[] = ['seq' => (int)$r['seq'], 'action' => $r['action'], 'note' => $r['note'], 'status' => $r['status'],
+            'is_error' => (int)$r['is_error'] === 1, 'result' => mb_substr((string)$r['result'], 0, 1500)];
+    }
+    return ['task_id' => (int)$task['id'], 'goal' => $task['goal'], 'status' => $task['status'],
+        'autonomous' => (int)$task['autonomous'] === 1, 'error' => $task['error'], 'closed_at' => $task['closed_at'], 'steps' => $steps];
+}
+
+/** قائمة مهام الـ workspace */
+function agent_task_list(int $wid, int $limit = 20): array
+{
+    $db = db();
+    $s = $db->prepare("SELECT t.id, t.goal, t.status, t.created_at,
+        (SELECT COUNT(*) FROM agent_task_steps st WHERE st.task_id=t.id) total,
+        (SELECT COUNT(*) FROM agent_task_steps st WHERE st.task_id=t.id AND st.status='done') done
+        FROM agent_tasks t WHERE t.workspace_id=? ORDER BY t.id DESC LIMIT ?");
+    $s->bindValue(1, $wid, PDO::PARAM_INT); $s->bindValue(2, max(1, min(100, $limit)), PDO::PARAM_INT); $s->execute();
+    $out = [];
+    foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $out[] = ['task_id' => (int)$r['id'], 'goal' => $r['goal'], 'status' => $r['status'], 'steps' => (int)$r['done'] . '/' . (int)$r['total'], 'created_at' => $r['created_at']];
+    return $out;
+}
+
+/** إلغاء مهمة */
+function agent_task_cancel(int $taskId, int $wid): bool
+{
+    $st = db()->prepare("UPDATE agent_tasks SET status='canceled', closed_at=NOW() WHERE id=? AND workspace_id=? AND status IN ('open','running','waiting')");
+    $st->execute([$taskId, $wid]);
+    return $st->rowCount() > 0;
+}
+
+/**
+ * ينفّذ مهمة من الطلب للإغلاق: يمشي الخطوات بالترتيب، كل خطوة تنادي أداة MCP تحت
+ * نفس بوابة الصلاحيات، يسجّل نتيجتها، يحرّك الحالة، ويقفل المهمة. يقف عند أول فشل.
+ */
+function agent_task_run(int $taskId, string $scopes, int $tokenId = 0): array
+{
+    $db = db();
+    $t = $db->prepare("SELECT * FROM agent_tasks WHERE id=?"); $t->execute([$taskId]); $task = $t->fetch(PDO::FETCH_ASSOC);
+    if (!$task) return ['error' => 'task not found'];
+    if (in_array($task['status'], ['done', 'canceled'], true)) return agent_task_state($taskId);
+    $wid = (int)$task['workspace_id'];
+    return ai_as_workspace($wid, function () use ($db, $task, $taskId, $scopes, $tokenId) {
+        $db->prepare("UPDATE agent_tasks SET status='running' WHERE id=?")->execute([$taskId]);
+        $autonomous = (int)$task['autonomous'] === 1;
+        $q = $db->prepare("SELECT * FROM agent_task_steps WHERE task_id=? AND status IN ('pending','approved') ORDER BY seq ASC");
+        $q->execute([$taskId]);
+        $failed = null; $waiting = false; $ran = 0;
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $st) {
+            if (!$autonomous && (int)$st['requires_approval'] === 1 && $st['status'] !== 'approved') {
+                $db->prepare("UPDATE agent_task_steps SET status='waiting' WHERE id=?")->execute([$st['id']]);
+                $waiting = true; break;
+            }
+            $db->prepare("UPDATE agent_task_steps SET status='running', started_at=NOW() WHERE id=?")->execute([$st['id']]);
+            $a = json_decode((string)$st['args'], true); if (!is_array($a)) $a = [];
+            try { $res = mcp_call((string)$st['action'], $a, $scopes, $tokenId); [$txt, $isErr] = mcp_result_text($res); }
+            catch (Throwable $ex) { $txt = $ex->getMessage(); $isErr = true; }
+            $db->prepare("UPDATE agent_task_steps SET status=?, is_error=?, result=?, done_at=NOW() WHERE id=?")
+                ->execute([$isErr ? 'failed' : 'done', $isErr ? 1 : 0, mb_substr($txt, 0, 60000), $st['id']]);
+            $ran++;
+            if ($isErr) { $failed = ['seq' => (int)$st['seq'], 'action' => (string)$st['action'], 'error' => $txt]; break; }
+        }
+        if ($failed) {
+            $db->prepare("UPDATE agent_tasks SET status='failed', error=?, closed_at=NOW() WHERE id=?")
+                ->execute([mb_substr('step ' . $failed['seq'] . ' (' . $failed['action'] . '): ' . $failed['error'], 0, 600), $taskId]);
+        } elseif ($waiting) {
+            $db->prepare("UPDATE agent_tasks SET status='waiting' WHERE id=?")->execute([$taskId]);
+        } else {
+            $rem = $db->prepare("SELECT COUNT(*) FROM agent_task_steps WHERE task_id=? AND status IN ('pending','waiting','running','approved')");
+            $rem->execute([$taskId]);
+            if ((int)$rem->fetchColumn() === 0) $db->prepare("UPDATE agent_tasks SET status='done', closed_at=NOW() WHERE id=?")->execute([$taskId]);
+        }
+        if (function_exists('log_activity')) log_activity('agent.task.run', 'task ' . $taskId . ' ran ' . $ran . ' step(s)');
+        return agent_task_state($taskId);
+    });
+}
+
+/** ينفّذ إجراء admin (صرف إعلانات/حذف) فورًا ويسجّله. */
+function mcp_do_admin(int $tokenId, string $type, string $summary, array $payload, callable $text, callable $err): array
+{
+    $wid = (int)ws('id');
+    try {
+        $res = mcp_admin_execute($wid, $type, $payload);
+        db()->prepare("INSERT INTO mcp_actions (workspace_id, token_id, type, summary, payload, status, result, resolved_at) VALUES (?, ?, ?, ?, ?, 'done', ?, NOW())")
+            ->execute([$wid, $tokenId ?: null, $type, mb_substr($summary, 0, 400), json_encode($payload, JSON_UNESCAPED_UNICODE), mb_substr($res, 0, 600)]);
+        return $text($res);
+    } catch (Throwable $e) {
+        db()->prepare("INSERT INTO mcp_actions (workspace_id, token_id, type, summary, payload, status, result, resolved_at) VALUES (?, ?, ?, ?, ?, 'failed', ?, NOW())")
+            ->execute([$wid, $tokenId ?: null, $type, mb_substr($summary, 0, 400), json_encode($payload, JSON_UNESCAPED_UNICODE), mb_substr($e->getMessage(), 0, 600)]);
+        return $err($e->getMessage());
+    }
+}
+
+function mcp_admin_execute(int $wid, string $type, array $payload): string
+{
+    return ai_as_workspace($wid, function () use ($type, $payload, $wid) {
+        if ($type === 'delete_post') {
+            $z = zernio_or_null($e); if (!$z) throw new RuntimeException(t('اربط مزود النشر أولًا.'));
+            $z->deletePost((string)$payload['post_id']); return t('تم حذف المنشور.');
+        }
+        if ($type === 'delete_plan') {
+            $pid = (int)$payload['plan_id'];
+            $st = db()->prepare('SELECT id FROM cp_plans WHERE id = ? AND workspace_id = ?'); $st->execute([$pid, $wid]); if (!$st->fetchColumn()) throw new RuntimeException(t('الخطة غير موجودة.'));
+            db()->prepare('DELETE FROM cp_items WHERE plan_id = ? AND status IN ("pending","draft","rejected","approved")')->execute([$pid]);
+            $c = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ?'); $c->execute([$pid]);
+            if (!(int)$c->fetchColumn()) db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); else db()->prepare('UPDATE cp_plans SET status = "done" WHERE id = ?')->execute([$pid]);
+            return t('تم حذف خطة المحتوى.');
+        }
+        if ($type === 'ad_launch') {
+            $z = zernio_or_null($e); if (!$z) throw new RuntimeException(t('اربط مزود النشر أولًا.'));
+            $b = ab_get($wid, (int)$payload['campaign_id']); if (!$b) throw new RuntimeException(t('الحملة غير موجودة.'));
+            $d = $b['data']; $plan = ab_plan($d); $pr = $b['progress'] ?: ['done' => [], 'ids' => [], 'log' => []];
+            $done = (array)($pr['done'] ?? []); $ids = (array)($pr['ids'] ?? []); $ran = 0;
+            foreach ($plan as $i => $step) { if (in_array($i, $done, true)) continue; [$ok, $warn, $ids, $raw] = ab_run_step($z, $d, $step, $ids); $done[] = $i; $ran++; }
+            $pr['done'] = $done; $pr['ids'] = $ids; ab_set_progress($wid, (int)$b['id'], count($done) === count($plan) ? 'launched' : 'launching', $pr);
+            return t('تم إطلاق الحملة (%s خطوة).', $ran);
+        }
+        throw new RuntimeException('unknown admin action');
+    });
+}

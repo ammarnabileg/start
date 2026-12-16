@@ -1,0 +1,755 @@
+<?php
+/**
+ * الذكاء الاصطناعي عن طريق OpenRouter.
+ * التوفير: بنبدأ بالموديلات المجانية، ولو مش متاحة نطلع للأرخص فالأرخص،
+ * وصاحب الشركة بيحدد أقصى مستوى مسموح (مجاني بس / رخيص / أي موديل).
+ */
+
+class AiException extends Exception
+{
+}
+
+const AI_BASE = 'https://openrouter.ai/api/v1';
+
+function ai_http(string $method, string $path, ?string $key, $body = null, int $timeout = 60): array
+{
+    if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']); // مهام طويلة (خطة المحتوى) بتطلب مهلة أطول
+    $ch = net_curl_init(AI_BASE . $path);
+    $headers = ['Accept: application/json', 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
+    if ($key) $headers[] = 'Authorization: Bearer ' . $key;
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE));
+    }
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
+    $raw = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) throw new AiException(t('تعذر الاتصال بـ OpenRouter: %s', $err), 0);
+    $data = json_decode($raw, true) ?: [];
+    if ($status >= 400) {
+        $msg = $data['error']['message'] ?? $data['message'] ?? ('HTTP ' . $status);
+        // "User not found" = المفتاح اتمسح أو اتجدد أو الحساب اتقفل: رسالة مفهومة بدل نص OpenRouter
+        if (in_array($status, [401, 403], true) || preg_match('/user not found|invalid api key|no auth credentials|key (is )?(disabled|revoked)/i', (string)(is_string($msg) ? $msg : ''))) {
+            throw new AiException(t('مفتاح OpenRouter غير صالح أو أُلغي (OpenRouter: %s). أنشئ مفتاحًا جديدًا من openrouter.ai/keys وضعه في صفحة التكاملات.', is_string($msg) ? $msg : 'HTTP ' . $status), 401);
+        }
+        throw new AiException(is_string($msg) ? $msg : json_encode($msg), $status);
+    }
+    return $data;
+}
+
+/** معلومات المفتاح والرصيد */
+function ai_key_info(string $key): array
+{
+    try {
+        return ai_http('GET', '/key', $key)['data'] ?? [];
+    } catch (AiException $e) {
+        throw new Exception($e->getCode() === 401 ? t('مفتاح OpenRouter غير صحيح.') : $e->getMessage());
+    }
+}
+
+/** قائمة الموديلات مترتبة من الأرخص للأغلى (المجاني الأول). بتتحفظ 6 ساعات. */
+function ai_ranked_models(): array
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-text', 'name' => 'Demo model (محاكاة)', 'cost' => 0.0, 'free' => true, 'ctx' => 128000, 'in' => 0, 'out' => 0, 'vision' => true]]; // الديمو: مفيش طلب لـ OpenRouter
+    $file = UPLOADS_DIR . '/cache/openrouter_models3.json';
+    if (is_file($file) && filemtime($file) > time() - 21600) {
+        $c = json_decode((string)file_get_contents($file), true);
+        if (is_array($c) && $c) return $c;
+    }
+    $list = ai_http('GET', '/models', null, null, 30)['data'] ?? [];
+    $rank = [];
+    foreach ($list as $m) {
+        $id = (string)($m['id'] ?? '');
+        $in = (float)($m['pricing']['prompt'] ?? 1);
+        $out = (float)($m['pricing']['completion'] ?? 1);
+        $ctx = (int)($m['context_length'] ?? 0);
+        $mods = (array)($m['architecture']['input_modalities'] ?? ['text']);
+        $outMods = (array)($m['architecture']['output_modalities'] ?? ['text']);
+        // لازم يكون موديل نصوص بسياق كفاية للبيانات
+        // لازم يكون موديل محادثة نصوص بس (مش صور ولا صوت) وبسياق كفاية للبيانات
+        if ($id === '' || $ctx < 16000 || array_values($outMods) !== ['text'] || !in_array('text', $mods, true) || $in < 0 || $out < 0) continue;
+        if (preg_match('#(summarize|embed|guard|moderation|rerank|legal)#i', $id) || substr($id, -6) === ':batch') continue;
+        if (strpos($id, 'openrouter/auto') === 0) continue;
+        $cost = $in * 3000 + $out * 800; // تكلفة تقريبية لسؤال عادي (3000 كلمة داخلة، 800 خارجة)
+        $rank[] = ['id' => $id, 'name' => (string)($m['name'] ?? $id), 'cost' => $cost, 'free' => $cost == 0.0, 'ctx' => $ctx, 'in' => round($in * 1e6, 4), 'out' => round($out * 1e6, 4), 'vision' => in_array('image', $mods, true)];
+    }
+    usort($rank, function ($a, $b) {
+        if ($a['cost'] == $b['cost']) return $b['ctx'] <=> $a['ctx'];
+        return $a['cost'] <=> $b['cost'];
+    });
+    @mkdir(dirname($file), 0750, true);
+    @file_put_contents($file, json_encode($rank));
+    return $rank;
+}
+
+/** الموديلات المسموحة حسب المستوى اللي المالك اختاره */
+function ai_allowed_models(string $tier): array
+{
+    $all = ai_ranked_models();
+    $free = array_values(array_filter($all, function ($m) { return $m['free']; }));
+    $paid = array_values(array_filter($all, function ($m) { return !$m['free']; }));
+    if ($tier === 'free') return $free;
+    if ($tier === 'cheap') {
+        // الرخيص = أقل من نص سنت للسؤال
+        return array_merge($free, array_values(array_filter($paid, function ($m) { return $m['cost'] <= 0.005; })));
+    }
+    return array_merge($free, $paid);
+}
+
+/** مزودين الذكاء الاصطناعي اللي البرنامج بيدعمهم */
+function ai_provider_keys(): array
+{
+    return ['openrouter', 'anthropic', 'openai', 'gemini'];
+}
+
+/** مهام الذكاء الاصطناعي في المنصة. كل مهمة ليها موديل خاص لو التشغيل التلقائي مقفول. */
+function ai_tasks(): array
+{
+    return [
+        'assistant' => ['name' => t('المساعد الذكي'), 'desc' => t('الإجابة عن أسئلة الأداء والأرقام من بيانات الشركة.'), 'icon' => 'M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z', 'hint' => t('يحتاج موديلًا قويًا في التحليل'), 'max' => 900],
+        'compose' => ['name' => t('كتابة المنشورات'), 'desc' => t('كتابة منشور من فكرة، أو تحسين نص مكتوب.'), 'icon' => 'M4 20h4L18.5 9.5a2.1 2.1 0 00-4-4L4 16v4z', 'hint' => t('الموديلات السريعة كافية'), 'max' => 600],
+        'cp_plan' => ['name' => t('تخطيط الحملة (أفكار)'), 'desc' => t('توليد أفكار ومواضيع خطة المحتوى قبل كتابة النصوص الكاملة.'), 'icon' => 'M4 6h16M4 12h10M4 18h6', 'hint' => t('موديل متوسط/رخيص يكفي'), 'max' => 4000],
+        'cp_edit' => ['name' => t('تعديل وإصلاح المحتوى'), 'desc' => t('إعادة توليد حقل واحد أو تصحيح منشور في خطة المحتوى.'), 'icon' => 'M4 20h4L18.5 9.5a2.1 2.1 0 00-4-4L4 16v4z', 'hint' => t('موديل سريع/رخيص يكفي'), 'max' => 1500],
+        'analyze' => ['name' => t('التحليل والتلخيص'), 'desc' => t('تلخيص المحادثات، مراجعة المنشورات، شرح الأرقام والتقييمات.'), 'icon' => 'M4 19V5m0 14h16M8 15l3-4 3 2 4-6', 'hint' => t('موديل متوسط يكفي'), 'max' => 700],
+        'classify' => ['name' => t('التصنيف'), 'desc' => t('تصنيف الرسائل والتعليقات، معرفة إحساس العميل ونية الشراء.'), 'icon' => 'M4 6h16M4 12h10M4 18h6', 'hint' => t('الأرخص هو الأنسب لأنه يعمل كثيرًا'), 'max' => 400],
+        'reply_fast' => ['name' => t('الردود البسيطة (الرد الذكي)'), 'desc' => t('الأسئلة القصيرة الواضحة في الرد الذكي. اختر لها موديلًا أرخص، والأسئلة المعقدة تذهب لموديل الردود.'), 'icon' => 'M13 3L4 14h7l-1 7 9-11h-7z', 'hint' => t('الأرخص والأسرع')],
+        'reply' => ['name' => t('اقتراح الردود'), 'desc' => t('اقتراح رد على رسالة أو تعليق من سياق المحادثة.'), 'icon' => 'M4 5h16v10H8l-4 4z', 'hint' => t('الأرخص والأسرع هو الأنسب'), 'max' => 300],
+    ];
+}
+
+/** الموديلات اللي المستخدم علّم عليها لكل مهمة: ['provider|model' => ['assistant', 'reply'], ...] */
+function ai_picks(?int $wid = null): array
+{
+    $wid = $wid ?? (int)ws('id');
+    $v = json_decode((string)setting('ai_picks_' . $wid, ''), true);
+    return is_array($v) ? $v : [];
+}
+
+/**
+ * كل الموديلات المتاحة من كل الاتصالات المفعّلة، حتى لو نفس الموديل متاح من أكتر من مزود.
+ * كل صف: key, provider, model, name, in, out, cost (للسؤال), free
+ */
+function ai_catalog(): array
+{
+    $rows = [];
+    foreach (ai_connections() as $c) {
+        $p = $c['provider'];
+        if ($p === 'openrouter') {
+            try { $list = ai_ranked_models(); } catch (Throwable $e) { $list = []; }
+            foreach ($list as $m) {
+                $rows[] = ['key' => 'openrouter|' . $m['id'], 'provider' => $p, 'model' => $m['id'], 'name' => $m['name'], 'in' => $m['in'] ?? null, 'out' => $m['out'] ?? null, 'cost' => (float)$m['cost'], 'free' => !empty($m['free'])];
+            }
+            continue;
+        }
+        foreach ($c['settings']['models'] ?? [] as $m) {
+            $pr = ai_model_price($m);
+            $cost = ai_question_cost($pr);
+            $rows[] = ['key' => $p . '|' . $m, 'provider' => $p, 'model' => $m, 'name' => $m, 'in' => $pr['in'] ?? null, 'out' => $pr['out'] ?? null, 'cost' => $cost, 'free' => false];
+        }
+    }
+    usort($rows, function ($a, $b) {
+        if (($a['cost'] === null) !== ($b['cost'] === null)) return $a['cost'] === null ? 1 : -1;
+        return $a['cost'] <=> $b['cost'] ?: strcmp($a['key'], $b['key']);
+    });
+    return $rows;
+}
+
+/** الاتصالات اللي المهمة دي هتجربها بالترتيب */
+function ai_task_chain(string $task): array
+{
+    $conns = ai_connections();
+    if (ai_mode() !== 'manual') return $conns;
+    $byP = [];
+    foreach ($conns as $c) $byP[$c['provider']] = $c;
+    $chain = [];
+    foreach (ai_catalog() as $row) {
+        if (!in_array($task, ai_picks()[$row['key']] ?? [], true) || !isset($byP[$row['provider']])) continue;
+        $c = $byP[$row['provider']];
+        if ($row['provider'] === 'openrouter') $c['settings']['or_model'] = $row['model'];
+        else $c['settings']['model'] = $row['model'];
+        $c['pick'] = $row;
+        $chain[] = $c;
+        if (count($chain) >= 6) break;
+    }
+    // مفيش موديل متعلّم عليه للمهمة دي (أو اتشال): نرجع للتلقائي بدل ما المهمة تقف
+    if (!$chain && $task === 'reply_route') return ai_task_chain('reply_fast');
+    if (!$chain && $task === 'reply_fast') return ai_task_chain('reply');
+    return $chain ?: $conns;
+}
+
+/** الرسايل فيها صورة؟ */
+function ai_has_image(array $messages): bool
+{
+    foreach ($messages as $m) if (is_array($m['content'] ?? null)) foreach ($m['content'] as $p) if (($p['type'] ?? '') === 'image_url') return true;
+    return false;
+}
+
+/** حد الاستهلاك الشهري بالدولار (0 = من غير حد) */
+function ai_budget(int $wid): float
+{
+    return max(0, (float)setting('ai_budget_' . $wid, '0'));
+}
+
+/** المصروف الشهر ده بالدولار */
+function ai_month_spend(int $wid): float
+{
+    $st = db()->prepare("SELECT COALESCE(SUM(cost), 0) FROM ai_usage WHERE workspace_id = ? AND created_at >= ?");
+    $st->execute([$wid, gmdate('Y-m-01 00:00:00')]);
+    return (float)$st->fetchColumn();
+}
+
+/** بيسجل الطلب وتكلفته، وبيرجع التكلفة (أو null لو السعر مش معروف) */
+function ai_log_usage(int $wid, string $task, string $provider, string $model, array $u): ?float
+{
+    $in = (int)($u['prompt_tokens'] ?? $u['input_tokens'] ?? 0);
+    $out = (int)($u['completion_tokens'] ?? $u['output_tokens'] ?? 0);
+    $cost = isset($u['cost']) && is_numeric($u['cost']) ? (float)$u['cost'] : null;
+    if ($cost === null) {
+        $price = null;
+        if ($provider === 'openrouter') {
+            try { foreach (ai_ranked_models() as $m) if ($m['id'] === $model || strpos($model, $m['id']) === 0) { $price = ['in' => $m['in'] ?? 0, 'out' => $m['out'] ?? 0]; break; } } catch (Throwable $e) {}
+            if ($price === null && substr($model, -5) === ':free') $price = ['in' => 0, 'out' => 0];
+        } else {
+            $price = ai_model_price($model);
+        }
+        if ($price) $cost = ($price['in'] * $in + $price['out'] * $out) / 1e6;
+        // سعر مش معروف: تقدير محافظ (5$ داخل / 15$ خارج لكل مليون) عشان حد الميزانية الشهري مايتعداش من غير ما يتحسب
+        elseif ($in || $out) $cost = round(($in * 5 + $out * 15) / 1e6, 6);
+    }
+    try {
+        $ref = isset($GLOBALS['ai_usage_ref']) ? mb_substr((string)$GLOBALS['ai_usage_ref'], 0, 40) : null;
+        db()->prepare("INSERT INTO ai_usage (workspace_id, user_id, task, provider, model, tokens_in, tokens_out, cost, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            ->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, mb_substr($task, 0, 40), $provider, mb_substr($model, 0, 160), $in, $out, $cost, $ref]);
+    } catch (Throwable $e) {
+    }
+    return $cost;
+}
+
+/** قاعدة معلومات الشركة: أسعار، مواعيد، سياسات... الذكاء الاصطناعي بيرد منها بس */
+function ai_kb(int $wid, string $query = ''): string
+{
+    return kb_compile($wid, $query);
+}
+
+/** لغة النص الغالبة: Arabic / English / '' (مش واضح) - بالحروف، من غير موديل */
+function ai_text_lang(string $t): string
+{
+    $t = preg_replace('~https?://\S+|#\S+|@\S+~u', ' ', $t);
+    $ar = preg_match_all('/\p{Arabic}/u', $t); $la = preg_match_all('/[A-Za-z]/', $t);
+    if ($ar + $la < 4) return '';
+    return $ar >= $la ? 'Arabic' : ($la >= 2 * $ar ? 'English' : '');
+}
+
+/** قواعد الكتابة البشرية (Humanizer): بتتضاف لكل مهمة بتكتب نص للناس، عشان الكلام مايبانش مكتوب بالذكاء الاصطناعي */
+function ai_humanize_rules(): string
+{
+    return "WRITING STYLE (apply to every piece of prose you write, in any language; never change a required output format, JSON keys or field structure):\n"
+        . "- State points directly. No 'not X but Y' / 'ليس فقط... بل' / 'لا يتعلق الأمر بـ... بل' contrasts unless correcting a belief the reader actually holds.\n"
+        . "- No one-line closers that repeat the point ('That is the real win.', 'وهذا هو الفرق.'), no dramatic fragments, no ALL CAPS emphasis.\n"
+        . "- No staged openers or run-ups: 'Let's dive in', 'Here's the thing', 'Honestly?', 'في عالم اليوم', 'هل تعلم؟', 'دعنا نستكشف'. Start with the point.\n"
+        . "- No deep-sounding sayings ('at its core', 'the real question', 'في جوهره', 'الحقيقة أن') and no arguing with objections nobody raised.\n"
+        . "- Do not force lists of three. Use as many items as the facts have. Vary sentence openings and length.\n"
+        . "- Do not use em dashes (-) or en dashes (-) as connectors; use a period, comma, colon or parentheses.\n"
+        . "- No inflated or sales words: pivotal, crucial, robust, seamless, elevate, unlock, testament, landscape, vibrant, nestled, breathtaking, 'رحلة', 'شغف', 'استثنائي', 'لا مثيل له', 'نقلة نوعية', 'يأخذك إلى آفاق'. Say what the thing is and what it does.\n"
+        . "- No significance padding ('marks a pivotal moment', 'reflects a broader trend', 'the future looks bright', 'يمثل علامة فارقة'). End on the last concrete fact.\n"
+        . "- Prefer simple verbs (is, has / هو، لديه) over 'serves as', 'boasts', 'يُعد بمثابة', 'يتميز بكونه'.\n"
+        . "- No chatbot residue: 'Certainly!', 'Great question!', 'I hope this helps', 'Let me know if...', 'بالتأكيد!', 'سؤال رائع!', 'أتمنى أن يكون مفيدًا', 'لا تتردد في التواصل'.\n"
+        . "- No decorative bold, no emoji on every line, no bold label + colon on every list item. At most one or two emoji in social posts, none in formal text.\n"
+        . "- Never add a fact, number, name, price, date, quote or claim that is not in the provided context. If a detail is missing, write a simpler sentence instead of guessing.\n"
+        . "- Sound like a specific person from this company talking to one customer, not like a template written for everyone.";
+}
+/** مهارة Humanizer كاملة (app/prompts/humanizer.md): بتتبعت كاملة في مراجعة المحتوى، مش ملخص */
+function ai_humanizer_skill(): string { static $s = null; if ($s === null) $s = (string)@file_get_contents(__DIR__ . '/prompts/humanizer.md'); return $s; }
+
+/** تنظيف حتمي بعد الذكاء الاصطناعي: الشرط الطويلة لفواصل (خارج الروابط والكود) */
+function ai_strip_dashes(string $t): string
+{
+    $t = preg_replace('/(\d)\s*[—–]\s*(\d)/u', '$1-$2', $t); // نطاقات أرقام 9–5 تفضل نطاق
+    $t = preg_replace('/\s*[—–]\s*/u', '، ', $t);
+    $t = preg_replace('/ -- /u', '، ', $t);
+    return preg_replace('/(^|\n)، /u', '$1', $t);
+}
+
+function ai_with_style(array $messages, string $task): array
+{
+    // جهة الاستدعاء تتولّى حقن أسلوب الكتابة بنفسها (مثل خطة المحتوى عبر cpl_rules) - نتجنّب الحقن المزدوج
+    if (!empty($GLOBALS['ai_no_humanize_style'])) return $messages;
+    if (!in_array($task, ['assistant', 'compose', 'reply', 'reply_fast', 'analyze', 'ads_copy', 'ads_builder', 'ads_advisor', 'reviews'], true)) return $messages;
+    if (setting('ai_humanize_' . (int)ws('id'), '1') !== '1') return $messages;
+    $r = ai_humanize_rules();
+    foreach ($messages as $i => $m) if (($m['role'] ?? '') === 'system' && is_string($m['content'] ?? null)) { $messages[$i]['content'] .= "\n\n" . $r; return $messages; }
+    array_unshift($messages, ['role' => 'system', 'content' => $r]);
+    return $messages;
+}
+
+function ai_with_kb(array $messages, string $task): array
+{
+    // آخر رسالة من المستخدم = اللي بندور على أجزاء الملفات المناسبة ليها
+    $query = '';
+    for ($i = count($messages) - 1; $i >= 0; $i--) { if (($messages[$i]['role'] ?? '') === 'user') { $c = $messages[$i]['content']; $query = is_array($c) ? (string)($c[0]['text'] ?? '') : (string)$c; break; } }
+    if (!in_array($task, ['assistant', 'compose', 'reply', 'reply_fast', 'analyze', 'classify'], true)) return $messages;
+    if (!empty($GLOBALS['__kb_skip'])) return $messages; // خطوة التوجيه: الخريطة جوه البرومبت بالفعل
+    $lean = $task === 'reply' || $task === 'reply_fast';
+    // في الرد الذكي: البحث بآخر رسالة للعميل بس، مش بالمحادثة كلها (السياق القديم بيجيب أجزاء ملهاش علاقة)
+    if ($lean && ($p = mb_strrpos($query, "Customer's latest")) !== false) $query = (string)preg_replace('/^[^\n]*\n/u', '', mb_substr($query, $p));
+    $kb = $lean && isset($GLOBALS['__kb_override']) ? (string)$GLOBALS['__kb_override'] : ($lean ? kb_compile((int)ws('id'), mb_substr($query, 0, 600), true) : ai_kb((int)ws('id'), mb_substr($query, 0, 2000)));
+    $note = ai_country_note();
+    if ($kb !== '') $note .= "\n\nCOMPANY KNOWLEDGE BASE - follow it strictly. Use ONLY these facts for prices, services, hours, addresses, policies and offers; never invent any. Respect TONE, NEVER SAY and ANTI-HYPE rules in everything you write. If something isn't covered, say you'll check and get back.\n\n" . $kb;
+    if (($messages[0]['role'] ?? '') === 'system') $messages[0]['content'] .= "\n\n" . $note;
+    else array_unshift($messages, ['role' => 'system', 'content' => $note]);
+    return $messages;
+}
+
+/** طريقة اختيار المزود: auto = الأرخص فالأغلى، manual = المزود اللي اختاره المالك بس */
+function ai_mode(?int $wid = null): string
+{
+    $wid = $wid ?? (int)ws('id');
+    return setting('ai_mode_' . $wid, 'auto') === 'manual' ? 'manual' : 'auto';
+}
+
+/** تكلفة سؤال عادي بالدولار للاتصال ده بالموديل المختار. OpenRouter بيبدأ بالمجاني دايمًا = 0. null = مش معروف. */
+function ai_connection_cost(array $c): ?float
+{
+    if (isset($c['pick'])) return $c['pick']['cost'];
+    if ($c['provider'] === 'openrouter') return 0.0;
+    $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []);
+    return ai_question_cost(ai_model_price($model));
+}
+
+/** للترتيب: المعروف سعره بالسعر، والمجهول في الآخر */
+function ai_cost_score(array $c): float
+{
+    $cost = ai_connection_cost($c);
+    return $cost === null ? 1000 + ai_model_rank((string)($c['settings']['model'] ?? '')) : $cost;
+}
+
+/** اتصالات الذكاء الاصطناعي المفعّلة بالترتيب اللي هتتجرب بيه */
+function ai_connections(): array
+{
+    $list = [];
+    foreach (ai_provider_keys() as $p) {
+        $c = connector($p);
+        if ($c && ($c['credentials']['api_key'] ?? '') !== '') { $c['provider'] = $p; $list[] = $c; }
+    }
+    usort($list, function ($a, $b) { return ai_cost_score($a) <=> ai_cost_score($b); });
+    return $list;
+}
+
+function ai_connection(): ?array
+{
+    return ai_connections()[0] ?? null;
+}
+
+/** العنوان الأساسي لكل مزود. AI_MOCK_BASE للاختبار المحلي بس. */
+function ai_base(string $p): string
+{
+    $mock = getenv('AI_MOCK_BASE');
+    if ($mock) return rtrim($mock, '/') . '/' . $p;
+    return ['anthropic' => 'https://api.anthropic.com/v1', 'openai' => 'https://api.openai.com/v1', 'gemini' => 'https://generativelanguage.googleapis.com/v1beta', 'openrouter' => AI_BASE][$p];
+}
+
+/** طلب HTTP لأي مزود */
+function ai_req(string $p, string $method, string $path, string $key, $body = null, int $timeout = 90): array
+{
+    if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']);
+    $headers = ['Accept: application/json'];
+    $url = ai_base($p) . $path;
+    if ($p === 'anthropic') { $headers[] = 'x-api-key: ' . $key; $headers[] = 'anthropic-version: 2023-06-01'; }
+    elseif ($p === 'gemini') { $headers[] = 'x-goog-api-key: ' . $key; }
+    else { $headers[] = 'Authorization: Bearer ' . $key; }
+    $ch = net_curl_init($url);
+    if ($body !== null) { $headers[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE)); }
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
+    $raw = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    $name = ai_provider_name($p);
+    if ($raw === false) throw new AiException(net_friendly((string)$name, (string)$err), 0);
+    $data = json_decode($raw, true) ?: [];
+    if ($status >= 400) {
+        $e = $data['error'] ?? $data;
+        if (isset($e[0])) $e = $e[0]['error'] ?? $e[0];
+        $msg = is_array($e) ? ($e['message'] ?? ('HTTP ' . $status)) : (string)$e;
+        if (in_array($status, [401, 403], true) || stripos((string)$msg, 'api key') !== false && $status === 400) {
+            throw new AiException(t('مفتاح %s غير صحيح أو ليس له صلاحية.', $name), 401);
+        }
+        throw new AiException(is_string($msg) ? $msg : json_encode($msg), $status);
+    }
+    return $data;
+}
+
+function ai_provider_name(string $p): string
+{
+    return ['openrouter' => 'OpenRouter', 'anthropic' => 'Anthropic (Claude)', 'openai' => 'OpenAI', 'gemini' => 'Google Gemini'][$p] ?? $p;
+}
+
+/** الموديلات المتاحة للمفتاح (للنصوص بس)، مترتبة بحيث الأرخص الأول */
+function ai_list_models(string $p, string $key): array
+{
+    $ids = [];
+    if ($p === 'gemini') {
+        foreach (ai_req($p, 'GET', '/models?pageSize=1000', $key)['models'] ?? [] as $m) {
+            if (in_array('generateContent', $m['supportedGenerationMethods'] ?? [], true)) {
+                $id = preg_replace('#^models/#', '', (string)$m['name']);
+                if (strpos($id, 'gemini') === 0 && !preg_match('/image|tts|audio|live|embedding|vision|thinking-exp/i', $id)) $ids[] = $id;
+            }
+        }
+    } else {
+        foreach (ai_req($p, 'GET', '/models' . ($p === 'anthropic' ? '?limit=1000' : ''), $key)['data'] ?? [] as $m) {
+            $id = (string)($m['id'] ?? '');
+            if ($p === 'openai' && (!preg_match('/^(gpt-|o\d|chatgpt)/', $id) || preg_match('/audio|realtime|tts|transcribe|image|search|instruct|embedding|codex|moderation/i', $id))) continue;
+            if ($id !== '') $ids[] = $id;
+        }
+    }
+    $ids = array_values(array_unique($ids));
+    usort($ids, function ($a, $b) {
+        $ca = ai_question_cost(ai_model_price($a)); $cb = ai_question_cost(ai_model_price($b));
+        if ($ca !== null && $cb !== null && $ca != $cb) return $ca <=> $cb;
+        if (($ca === null) !== ($cb === null)) return $ca === null ? 1 : -1; // المعروف سعره الأول
+        return ai_model_rank($a) <=> ai_model_rank($b) ?: strcmp($b, $a);
+    });
+    return array_slice($ids, 0, 60);
+}
+
+/**
+ * الأسعار الحقيقية (دولار لكل مليون توكن) من كتالوج OpenRouter العام، اللي بينشر أسعار كل المزودين.
+ * بتتحفظ 12 ساعة، ولو الكتالوج مش متاح بنستخدم آخر نسخة محفوظة.
+ */
+function ai_price_map(): array
+{
+    static $map = null;
+    if ($map !== null) return $map;
+    $file = UPLOADS_DIR . '/cache/ai_prices.json';
+    $old = is_file($file) ? (json_decode((string)file_get_contents($file), true) ?: []) : [];
+    if ($old && filemtime($file) > time() - 43200) return $map = $old;
+    try {
+        $map = [];
+        foreach (ai_http('GET', '/models', null, null, 20)['data'] ?? [] as $m) {
+            $id = (string)($m['id'] ?? '');
+            if ($id === '' || strpos($id, ':') !== false) continue; // :free و :batch نسخ تانية
+            $in = (float)($m['pricing']['prompt'] ?? -1);
+            $out = (float)($m['pricing']['completion'] ?? -1);
+            if ($in < 0 || $out < 0) continue;
+            $mods = (array)($m['architecture']['input_modalities'] ?? []);
+            $map[ai_price_key($id)] = ['in' => round($in * 1e6, 4), 'out' => round($out * 1e6, 4), 'vision' => in_array('image', $mods, true)];
+        }
+        if ($map) { @mkdir(dirname($file), 0750, true); @file_put_contents($file, json_encode($map)); }
+        else $map = $old;
+    } catch (Throwable $e) {
+        $map = $old;
+    }
+    return $map;
+}
+
+/** توحيد اسم الموديل: anthropic/claude-haiku-5.5 = claude-haiku-5-5 */
+function ai_price_key(string $id): string
+{
+    $id = strtolower($id);
+    $id = preg_replace('#^(anthropic|openai|google|models)/#', '', $id);
+    $id = preg_replace('/-(\d{8}|\d{4}-\d{2}-\d{2})$/', '', $id); // تاريخ الإصدار
+    return str_replace('.', '-', $id);
+}
+
+/** سعر موديل مزود مباشر: ['in' => $, 'out' => $] لكل مليون توكن، أو null لو مش معروف */
+function ai_model_price(string $model): ?array
+{
+    $map = ai_price_map();
+    $k = ai_price_key($model);
+    if (isset($map[$k])) return $map[$k];
+    $k2 = preg_replace('/-(latest|preview(-\d+)?)$/', '', $k);
+    return $map[$k2] ?? null;
+}
+
+/** تكلفة سؤال عادي بالدولار (3000 توكن داخلة و 800 خارجة)، أو null */
+function ai_question_cost(?array $price): ?float
+{
+    return $price ? ($price['in'] * 3000 + $price['out'] * 800) / 1e6 : null;
+}
+
+function ai_fmt_cost(?float $c): string
+{
+    if ($c === null) return t('السعر غير معروف');
+    if ($c == 0.0) return t('مجاني');
+    return '$' . ($c < 0.001 ? rtrim(rtrim(number_format($c, 5), '0'), '.') : number_format($c, 4));
+}
+
+/** ترتيب تقريبي للتكلفة من الاسم (بيتستخدم بس لو السعر الحقيقي مش معروف): الموديلات الصغيرة الأول */
+function ai_model_rank(string $id): int
+{
+    foreach (['flash-lite' => 0, 'nano' => 1, 'haiku' => 1, 'mini' => 2, 'flash' => 2, 'sonnet' => 4, 'pro' => 5, 'opus' => 6] as $k => $r) {
+        if (ai_model_has($id, $k)) return $r;
+    }
+    return 3;
+}
+
+/** الكلمة موجودة كجزء مستقل من اسم الموديل (عشان "gemini" ماتتحسبش "mini") */
+function ai_model_has(string $id, string $word): bool
+{
+    return (bool)preg_match('/(^|[-_.\/])' . preg_quote($word, '/') . '($|[-_.])/i', $id);
+}
+
+/** الموديل الافتراضي: أرخص واحد مناسب (مش nano/lite لأنهم ضعاف في العربي) */
+function ai_default_model(array $models): string
+{
+    foreach (['haiku', 'mini', 'flash'] as $k) {
+        foreach ($models as $m) if (ai_model_has($m, $k) && !ai_model_has($m, 'lite') && !ai_model_has($m, 'nano') && !preg_match('/preview|exp|latest/i', $m)) return $m;
+    }
+    return $models[0] ?? '';
+}
+
+/** يختبر المفتاح ويرجع الموديلات المتاحة */
+function ai_test_key(string $p, string $key): array
+{
+    $models = ai_list_models($p, $key);
+    if (!$models) throw new Exception(t('المفتاح يعمل، لكن لا توجد موديلات نصية متاحة له.'));
+    return $models;
+}
+
+/** سؤال لمزود مباشر (Anthropic / OpenAI / Gemini) */
+function ai_chat_direct(array $c, array $messages, int $maxTokens): array
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) return demo_ai_chat($messages, $maxTokens); // الديمو: محاكاة محلية، صفر استهلاك
+    $p = $c['provider'];
+    $key = $c['credentials']['api_key'];
+    $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []);
+    if ($model === '') throw new AiException(t('اختر موديل لـ %s من صفحة التكاملات.', ai_provider_name($p)));
+    if ($p === 'anthropic') {
+        $system = implode("\n\n", array_column(array_filter($messages, function ($m) { return $m['role'] === 'system'; }), 'content'));
+        $msgs = array_values(array_filter($messages, function ($m) { return $m['role'] !== 'system'; }));
+        // الصور: من صيغة OpenAI لصيغة Anthropic
+        foreach ($msgs as &$mm) {
+            if (!is_array($mm['content'])) continue;
+            $mm['content'] = array_map(function ($part) {
+                if (($part['type'] ?? '') !== 'image_url') return $part;
+                if (preg_match('#^data:(image/[a-z]+);base64,(.+)$#', (string)$part['image_url']['url'], $mt)) return ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mt[1], 'data' => $mt[2]]];
+                return ['type' => 'image', 'source' => ['type' => 'url', 'url' => $part['image_url']['url']]];
+            }, $mm['content']);
+        }
+        unset($mm);
+        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'messages' => $msgs];
+        if ($system !== '') $body['system'] = $system;
+        $r = ai_req($p, 'POST', '/messages', $key, $body);
+        $text = '';
+        foreach ($r['content'] ?? [] as $b) if (($b['type'] ?? '') === 'text') $text .= $b['text'];
+        $u = $r['usage'] ?? [];
+        $u['total_tokens'] = (int)($u['input_tokens'] ?? 0) + (int)($u['output_tokens'] ?? 0);
+        return ['text' => trim($text), 'model' => (string)($r['model'] ?? $model), 'usage' => $u, 'finish' => ($r['stop_reason'] ?? '') === 'max_tokens' ? 'length' : (string)($r['stop_reason'] ?? '')];
+    }
+    // OpenAI، و Gemini من خلال الواجهة المتوافقة مع OpenAI
+    $path = $p === 'gemini' ? '/openai/chat/completions' : '/chat/completions';
+    $body = ['model' => $model, 'messages' => $messages];
+    $body[$p === 'openai' ? 'max_completion_tokens' : 'max_tokens'] = $p === 'openai' && preg_match('/^(o\d|gpt-5)/', $model) ? $maxTokens * 4 : $maxTokens;
+    // Gemini 2.5/3 بيفكر قبل ما يكتب، والتفكير بيتخصم من نفس الحد فالرد بيطلع مقطوع. بنقلل التفكير ونسيب مساحة (الدفع على اللي اتولّد فعلًا مش على الحد)
+    if ($p === 'gemini' && preg_match('/gemini-(2\.5|[3-9])/', $model)) { $body['reasoning_effort'] = preg_match('/flash/', $model) ? 'none' : 'low'; $body['max_tokens'] = $maxTokens + 2048; }
+    $r = ai_req($p, 'POST', $path, $key, $body);
+    return ['text' => trim((string)($r['choices'][0]['message']['content'] ?? '')), 'model' => (string)($r['model'] ?? $model), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
+}
+
+/**
+ * يسأل الذكاء الاصطناعي: بيبدأ بالمزود الأساسي، ولو فشل بيجرب اللي بعده.
+ * بيرجع: text, model, usage, provider
+ */
+function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistant', ?callable $onDelta = null): array
+{
+    $wid = (int)ws('id');
+    $budget = ai_budget($wid);
+    if ($budget > 0 && ai_month_spend($wid) >= $budget) {
+        throw new AiException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر ($%s). صاحب الشركة يقدر يرفعه من صفحة التكاملات.', number_format($budget, 2)));
+    }
+    $messages = ai_with_style(ai_with_kb($messages, $task), $task);
+    $conns = ai_task_chain($task);
+    if (!$conns) throw new AiException(t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).'));
+    $errors = [];
+    foreach ($conns as $c) {
+        try {
+            $sent = false;
+            if ($onDelta) {
+                $r = ai_stream($c, $messages, $maxTokens, function ($d) use ($onDelta, &$sent) { $sent = true; $onDelta($d); });
+            } else {
+                $r = $c['provider'] === 'openrouter' ? ai_chat_openrouter($c, $messages, $maxTokens) : ai_chat_direct($c, $messages, $maxTokens);
+            }
+            if ($r['text'] === '') throw new AiException(t('الموديل رجع رد فاضي.'));
+            $r['provider'] = $c['provider'];
+            $r['cost'] = ai_log_usage($wid, $task, $c['provider'], (string)$r['model'], (array)($r['usage'] ?? []));
+            return $r;
+        } catch (AiException $e) {
+            $errors[] = ai_provider_name($c['provider']) . ': ' . $e->getMessage();
+            // لو الرد بدأ يوصل للمستخدم، مينفعش نكمل بمزود تاني
+            if (!empty($sent)) break;
+        }
+    }
+    throw new AiException(count($errors) === 1 ? $errors[0] : t('كل المزودين فشلوا: %s', implode(' | ', $errors)));
+}
+
+/**
+ * OpenRouter: بيجرب كل مجموعة من 3 موديلات بالترتيب،
+ * ولو المجموعة كلها فشلت بيطلع للمجموعة اللي بعدها.
+ */
+function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) return demo_ai_chat($messages, $maxTokens); // الديمو: محاكاة محلية، صفر استهلاك
+    $tier = (string)($c['settings']['tier'] ?? 'cheap');
+    $vision = ai_has_image($messages);
+    $models = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return !$vision || !empty($m['vision']); }), 'id');
+    if (!$models) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
+    $last = null;
+    foreach (array_slice(array_chunk($models, 3), 0, 6) as $group) {
+        try {
+            $r = ai_http('POST', '/chat/completions', $c['credentials']['api_key'], [
+                'models' => $group,
+                'messages' => $messages,
+                'max_tokens' => $maxTokens + 1024,
+                'temperature' => 0.3,
+                // موديلات التفكير: تفكير قليل ومش بيرجع في الرد، ومساحة إضافية عشان الرد ميتقطعش
+                'reasoning' => ['effort' => 'low', 'exclude' => true],
+            ], 90);
+            $text = trim((string)($r['choices'][0]['message']['content'] ?? ''));
+            if ($text === '') { $last = new AiException(t('الموديل رجع رد فاضي.')); continue; }
+            return ['text' => $text, 'model' => (string)($r['model'] ?? $group[0]), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
+        } catch (AiException $e) {
+            $last = $e;
+            // مفتاح غلط أو رصيد خلص: مفيش فايدة نكمل
+            if (in_array($e->getCode(), [401, 403], true)) break;
+            if ($e->getCode() === 402 && $tier !== 'free') break;
+        }
+    }
+    $code = $last ? $last->getCode() : 0;
+    if ($code === 402) throw new AiException(t('رصيد OpenRouter خلص. اشحن الرصيد أو خلّي المستوى "مجاني بس".'));
+    if ($code === 429) throw new AiException(t('الموديلات المجانية زحمة دلوقتي. جرب بعد دقيقة، أو اسمح بالموديلات الرخيصة.'));
+    if ($code === 401 || $code === 403) throw $last; // رسالة المفتاح نفسها أوضح
+    throw new AiException(t('المساعد مش قادر يرد دلوقتي: %s', $last ? $last->getMessage() : ''));
+}
+
+/** تحويل بسيط وآمن للـ Markdown اللي الموديل بيرجعه */
+function ai_render(string $md): string
+{
+    $h = e($md);
+    $h = preg_replace('/\*\*(.+?)\*\*/u', '<b>$1</b>', $h);
+    $lines = explode("\n", $h);
+    $out = '';
+    $inList = false;
+    foreach ($lines as $l) {
+        if (preg_match('/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/u', $l, $m)) {
+            if (!$inList) { $out .= '<ul class="list-disc ps-5 space-y-1 my-2">'; $inList = true; }
+            $out .= '<li>' . $m[1] . '</li>';
+            continue;
+        }
+        if ($inList) { $out .= '</ul>'; $inList = false; }
+        if (preg_match('/^#{1,4}\s+(.*)$/u', $l, $m)) { $out .= '<p class="font-semibold mt-3">' . $m[1] . '</p>'; continue; }
+        $out .= trim($l) === '' ? '<div class="h-2"></div>' : '<p>' . $l . '</p>';
+    }
+    if ($inList) $out .= '</ul>';
+    return $out;
+}
+
+
+/* ---------- الرد كلمة كلمة (streaming) ---------- */
+
+/** طلب بيستقبل الرد على أجزاء (SSE). $onLine بتتنده لكل سطر "data:" */
+function ai_stream_request(string $url, array $headers, array $body, callable $onLine, int $timeout = 120): void
+{
+    $buf = ''; $raw = ''; $status = 0;
+    $ch = net_curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_HTTPHEADER => array_merge($headers, ['Content-Type: application/json', 'Accept: text/event-stream']),
+        CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$buf, &$raw, &$status, $onLine) {
+            if (!$status) $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            if ($status >= 400) { $raw .= $chunk; return strlen($chunk); }
+            $buf .= $chunk;
+            while (($pos = strpos($buf, "\n")) !== false) {
+                $line = rtrim(substr($buf, 0, $pos), "\r"); $buf = substr($buf, $pos + 1);
+                if (strpos($line, 'data:') === 0) { $d = trim(substr($line, 5)); if ($d !== '' && $d !== '[DONE]') $onLine($d); }
+            }
+            return strlen($chunk);
+        },
+    ]);
+    $ok = curl_exec($ch);
+    $err = curl_error($ch);
+    $status = $status ?: (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($ok === false && $status < 400) throw new AiException($err ?: 'stream failed', 0);
+    if ($status >= 400) {
+        $d = json_decode($raw, true) ?: [];
+        $e = $d['error'] ?? $d; if (isset($e[0])) $e = $e[0]['error'] ?? $e[0];
+        $msg = is_array($e) ? ($e['message'] ?? ('HTTP ' . $status)) : (string)$e;
+        if ($status === 401 || $status === 403) throw new AiException(t('مفتاح %s غير صحيح أو ليس له صلاحية.', ''), $status);
+        throw new AiException(is_string($msg) ? $msg : json_encode($msg), $status);
+    }
+}
+
+/** رد كلمة كلمة من أي مزود. بيرجع نفس شكل ai_chat: text, model, usage */
+function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta): array
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) { $r = demo_ai_chat($messages, $maxTokens); foreach (preg_split('/(?<=\s)/u', $r['text']) as $piece) $onDelta($piece); return $r; }
+    $p = $c['provider'];
+    $key = $c['credentials']['api_key'];
+    $text = ''; $model = ''; $usage = [];
+    if ($p === 'anthropic') {
+        $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []);
+        $system = implode("\n\n", array_column(array_filter($messages, function ($m) { return $m['role'] === 'system'; }), 'content'));
+        $msgs = array_values(array_filter($messages, function ($m) { return $m['role'] !== 'system'; }));
+        foreach ($msgs as &$mm) {
+            if (!is_array($mm['content'])) continue;
+            $mm['content'] = array_map(function ($part) {
+                if (($part['type'] ?? '') !== 'image_url') return $part;
+                if (preg_match('#^data:(image/[a-z]+);base64,(.+)$#', (string)$part['image_url']['url'], $mt)) return ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $mt[1], 'data' => $mt[2]]];
+                return ['type' => 'image', 'source' => ['type' => 'url', 'url' => $part['image_url']['url']]];
+            }, $mm['content']);
+        }
+        unset($mm);
+        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'messages' => $msgs, 'stream' => true];
+        if ($system !== '') $body['system'] = $system;
+        ai_stream_request(ai_base('anthropic') . '/messages', ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], $body, function ($d) use (&$text, &$model, &$usage, $onDelta) {
+            $e = json_decode($d, true); if (!$e) return;
+            $t = $e['type'] ?? '';
+            if ($t === 'message_start') { $model = (string)($e['message']['model'] ?? $model); $usage['input_tokens'] = (int)($e['message']['usage']['input_tokens'] ?? 0); }
+            elseif ($t === 'content_block_delta' && isset($e['delta']['text'])) { $text .= $e['delta']['text']; $onDelta($e['delta']['text']); }
+            elseif ($t === 'message_delta') { $usage['output_tokens'] = (int)($e['usage']['output_tokens'] ?? 0); }
+            elseif ($t === 'error') throw new AiException((string)($e['error']['message'] ?? 'error'));
+        });
+        $usage['total_tokens'] = ($usage['input_tokens'] ?? 0) + ($usage['output_tokens'] ?? 0);
+        if (trim($text) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.'));
+        return ['text' => trim($text), 'model' => $model, 'usage' => $usage];
+    }
+    // OpenAI و Gemini و OpenRouter: نفس شكل OpenAI
+    $parse = function ($d) use (&$text, &$model, &$usage, $onDelta) {
+        $e = json_decode($d, true); if (!$e) return;
+        if (isset($e['error'])) throw new AiException((string)($e['error']['message'] ?? 'error'), (int)($e['error']['code'] ?? 0));
+        if (!empty($e['model'])) $model = (string)$e['model'];
+        if (!empty($e['usage'])) $usage = $e['usage'];
+        $piece = $e['choices'][0]['delta']['content'] ?? '';
+        if (is_string($piece) && $piece !== '') { $text .= $piece; $onDelta($piece); }
+    };
+    if ($p === 'openrouter') {
+        $tier = (string)($c['settings']['tier'] ?? 'cheap');
+        $vision = ai_has_image($messages);
+        $models = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return !$vision || !empty($m['vision']); }), 'id');
+        if (!$models) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
+        $last = null;
+        foreach (array_slice(array_chunk($models, 3), 0, 6) as $group) {
+            try {
+                ai_stream_request(AI_BASE . '/chat/completions', ['Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')],
+                    ['models' => $group, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'stream' => true, 'usage' => ['include' => true], 'reasoning' => ['effort' => 'low', 'exclude' => true]], $parse);
+                if ($text !== '') return ['text' => trim($text), 'model' => $model ?: $group[0], 'usage' => $usage];
+            } catch (AiException $e) {
+                $last = $e;
+                if ($text !== '' || in_array($e->getCode(), [401, 402, 403], true)) throw $e;
+            }
+        }
+        throw $last ?: new AiException(t('الموديل رجع رد فاضي.'));
+    }
+    $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []);
+    $path = $p === 'gemini' ? '/openai/chat/completions' : '/chat/completions';
+    $body = ['model' => $model, 'messages' => $messages, 'stream' => true, 'stream_options' => ['include_usage' => true]];
+    $body[$p === 'openai' ? 'max_completion_tokens' : 'max_tokens'] = $p === 'openai' && preg_match('/^(o\d|gpt-5)/', $model) ? $maxTokens * 4 : $maxTokens;
+    // Gemini 2.5/3 بيفكر الأول والتفكير بيتخصم من الحد: الرد كان بيطلع فاضي (فقاعة فاضية في الشات)
+    if ($p === 'gemini' && preg_match('/gemini-(2\.5|[3-9])/', $model)) { $body['reasoning_effort'] = preg_match('/flash/', $model) ? 'none' : 'low'; $body['max_tokens'] = $maxTokens + 2048; }
+    $auth = $p === 'gemini' ? ['x-goog-api-key: ' . $key, 'Authorization: Bearer ' . $key] : ['Authorization: Bearer ' . $key];
+    ai_stream_request(ai_base($p) . $path, $auth, $body, $parse);
+    if (trim($text) === '') { $r = ai_chat_direct($c, $messages, $maxTokens); if (trim((string)$r['text']) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.')); $onDelta($r['text']); return $r; }
+    return ['text' => trim($text), 'model' => $model, 'usage' => $usage];
+}

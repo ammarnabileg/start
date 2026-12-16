@@ -1,0 +1,274 @@
+<?php
+/**
+ * تشغيل دوري (من غير تسجيل دخول): index.php?p=cron&token=...
+ * بيبعت التقارير المستحقة لكل الشركات ويراجع قواعد التنبيه.
+ */
+header('Content-Type: text/plain; charset=utf-8');
+$token = (string)setting('cron_token', '');
+if (strlen($token) < 32 || !hash_equals($token, (string)($_GET['token'] ?? ''))) {
+    http_response_code(403);
+    exit("forbidden\n");
+}
+@set_time_limit(600); $GLOBALS['cron_t0'] = microtime(true); // ميزانية وقت: الخطوات الطويلة (قراءة المنافسين عبر Apify) تقف قبل ما PHP يقتل التشغيلة في النص
+ignore_user_abort(true);
+
+// منع تشغيلين في نفس الوقت: قفل من قاعدة البيانات (ذرّي، وبيتفك لوحده لو العملية وقعت)
+if ((int)db()->query("SELECT GET_LOCK(CONCAT(DATABASE(), '_cron'), 0)")->fetchColumn() !== 1) {
+    exit("already running\n");
+}
+save_setting('cron_running', (string)time()); // للعرض بس (آخر تشغيل)
+
+$out = [];
+try {
+    // كل الشركات النشطة: شغل الـ CRM (المتابعات، سرعة الرد، الاجتماعات، الإيميلات) مالوش علاقة بـ Zernio
+    // والخطوات اللي محتاجة Zernio (تنبيهات الأداء، الرد الآلي، الحملات، تقارير التحليلات) بتتعدى للي مش رابطه
+    $rows = db()->query("SELECT w.id, w.name, EXISTS (SELECT 1 FROM connectors c WHERE c.workspace_id = w.id AND c.provider = 'zernio') has_z
+        FROM workspaces w WHERE " . ws_access_where('w') . " ORDER BY w.id")->fetchAll();
+    foreach ($rows as $w) {
+        $wid = (int)$w['id']; $hasZ = (bool)$w['has_z'];
+        $line = 'ws ' . $wid . ($hasZ ? '' : ' (no zernio)') . ':';
+        if ($hasZ) try {
+            $line .= ' alerts+' . rp_evaluate_alerts($wid, true);
+        } catch (Throwable $t) {
+            $line .= ' alerts=error';
+        }
+        // الذكاء الاصطناعي في الخلفية (لو صاحب الشركة مفعّله)
+        // تحليل الرسايل بقى يدوي بس (المستخدم بيختار)، عشان مايستهلكش رصيد لوحده
+        foreach ($hasZ ? ['alerts' => 'ai_smart_alerts', 'reply' => 'ai_auto_reply'] : [] as $what => $fn) {
+            if (!ai_auto_enabled($wid, $what) || !ai_feature_on(['classify' => 'classify_btn', 'alerts' => 'alerts_bg', 'reply' => 'auto_reply'][$what], $wid)) continue;
+            try {
+                $line .= ' ai_' . $what . '+' . (int)ai_as_workspace($wid, function () use ($fn, $wid) { return $fn($wid); });
+            } catch (Throwable $t) {
+                $line .= ' ai_' . $what . '=error';
+            }
+        }
+        // ردود تلقائية بالذكاء الاصطناعي (قواعد صفحة «الردود التلقائية»): شغالة لوحدها حتى لو «الرد الذكي» العام مقفول
+        if ($hasZ && function_exists('acr_tick') && function_exists('ai_connection')) try {
+            $k = (int)ai_as_workspace($wid, function () use ($wid) { $z = zernio_or_null(); return ($z && ai_connection() && acr_all($wid)) ? acr_tick($wid, $z) : 0; });
+            if ($k) $line .= ' ai_rules+' . $k;
+        } catch (Throwable $t) { $line .= ' ai_rules=error'; }
+        // leads الإعلانات ← الـ Leads الموحدة (قراءة بس، بيقف عند اللي اتسحب قبل كده)
+        try {
+            $n = (int)ai_as_workspace($wid, function () {
+                if (!module_enabled('crm') || !module_enabled('ads')) return 0;
+                $z = zernio_or_null();
+                return $z ? crm_sync_ads($z, 3)[0] : 0;
+            });
+            if ($n) $line .= ' ad_leads+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' ad_leads=error';
+        }
+        // العملاء المستهدفين: كل اللي اتعاملوا معانا (رسائل، تعليقات، واتساب، إعلانات)، كل ساعتين
+        try {
+            if (strtotime(explode('|', (string)setting('tg_sync_' . $wid, ''))[0] ?: '2000-01-01') < time() - 2 * 3600) {
+                $n = (int)ai_as_workspace($wid, function () { if (!module_enabled('crm') || !function_exists('tg_capture_all')) return 0; $z = zernio_or_null(); return $z ? tg_capture_all($z) : 0; });
+                if ($n) $line .= ' prospects+' . $n;
+            }
+        } catch (Throwable $t) {
+            $line .= ' prospects=error';
+        }
+        // تنبيه بمواعيد المتابعة اللي جت (الجرس + إيميل للمسؤول)
+        try {
+            $n = (int)ai_as_workspace($wid, function () { if (!module_enabled('crm') || !function_exists('crm_followup_tick')) return 0; return array_sum(array_map('count', crm_followup_tick(true))); });
+            if ($n) $line .= ' followups+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' followups=error';
+        }
+        // الشركات المستهدفة: تكميل بيانات الشركات الناقصة (عدد قليل كل مرة)
+        try {
+            $n = (int)ai_as_workspace($wid, function () { if (!module_enabled('crm') || !function_exists('tg_enrich_due')) return 0; tg_sync_inbound(); return tg_enrich_due(8); });
+            if ($n) $line .= ' targets_enriched+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' targets_enrich=error';
+        }
+        // الالتقاط التلقائي للعملاء من الرسائل والتعليقات (مرة كل 6 ساعات، لو مفعّل)
+        try {
+            if (crm_auto_capture_on($wid) && strtotime(explode('|', (string)setting('crm_auto_last_' . $wid, ''))[0] ?: '2000-01-01') < time() - 6 * 3600) {
+                $n = (int)ai_as_workspace($wid, function () {
+                    if (!module_enabled('crm')) return 0;
+                    $z = zernio_or_null();
+                    return $z ? crm_auto_capture($z) : 0;
+                });
+                $line .= ' auto_leads+' . $n;
+            }
+        } catch (Throwable $t) {
+            $line .= ' auto_leads=error';
+        }
+        // #19 Evergreen: المنشورات الناجحة بتتعاد بصياغة جديدة
+        try {
+            $n = (int)ai_as_workspace($wid, function () { $z = zernio_or_null(); return $z && function_exists('ps_evergreen_tick') ? ps_evergreen_tick($z) : 0; });
+            if ($n) $line .= ' evergreen+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' evergreen=error';
+        }
+        // #100 تقرير شهري للمدير (أول يوم في الشهر)
+        try {
+            $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') && function_exists('crm_monthly_report') ? crm_monthly_report() : 0; });
+            if ($n) $line .= ' monthly+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' monthly=error';
+        }
+        // #84 تذكير الصبح بالإيميل لكل موظف
+        try {
+            $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') && function_exists('crm_daily_digest') ? crm_daily_digest() : 0; });
+            if ($n) $line .= ' digest+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' digest=error';
+        }
+        // #60 Google Sheets: الصفوف الجديدة بتبقى Leads
+        try {
+            $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') && function_exists('cap_sheet_tick') ? cap_sheet_tick() : 0; });
+            if ($n) $line .= ' sheet+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' sheet=error';
+        }
+        // #39 إخفاء تلقائي للشتايم والسبام
+        try {
+            $n = (int)ai_as_workspace($wid, function () { $z = zernio_or_null(); return $z && function_exists('cm_autohide_tick') ? cm_autohide_tick($z) : 0; });
+            if ($n) $line .= ' autohide+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' autohide=error';
+        }
+        // #74 تذكير بالاجتماعات المحجوزة
+        try {
+            $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') ? crm_meeting_reminders() : 0; });
+            if ($n) $line .= ' meet_remind+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' meet=error';
+        }
+        // قراءة موقع الشركة في الخلفية (لو المستخدم قفل الصفحة)
+        try {
+            $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('kbc_tick') ? kbc_tick($wid) : 0; });
+            if ($n) $line .= ' crawl+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' crawl=error';
+        }
+        // إصدارات Hugging Face: مسودات منشورات تلقائية عن كل إصدار جديد (كل 3 ساعات لكل شركة فعّلتها)
+        try { $r = ai_as_workspace($wid, function () { return function_exists('hfw_tick') ? hfw_tick() : ['posts' => 0]; }); if (!empty($r['posts'])) $line .= ' hf+' . (int)$r['posts']; } catch (Throwable $t) { $line .= ' hf=error'; }
+        // خطط المحتوى: كمّل التوليد لو المستخدم قفل الصفحة (مستقل عن قراءة الموقع)
+        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cpl_tick') ? cpl_tick($wid) : 0; }); if ($n) $line .= ' cplan+' . $n; } catch (Throwable $t) { $line .= ' cplan=error'; }
+        // Apollo: ردود وفتح وارتداد إيميلات السلاسل ترجع للعملاء (كل ساعة، بدون كريديت)
+        try {
+            $r = ai_as_workspace($wid, function () { return module_enabled('crm') && function_exists('crm_seq_sync') ? crm_seq_sync() : ['events' => 0]; });
+            if (!empty($r['events'])) $line .= ' seq+' . (int)$r['events'];
+        } catch (Throwable $t) {
+            $line .= ' seq=error';
+        }
+        // #69 #70: سرعة الرد على العملاء الجداد
+        try {
+            $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') ? crm_sla_tick() : 0; });
+            if ($n) $line .= ' sla+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' sla=error';
+        }
+        // البحوث المحفوظة في Apollo: الأشخاص الجداد كل يوم (مابيصرفش كريديت)
+        try {
+            $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') ? crm_searches_daily() : 0; });
+            if ($n) $line .= ' apollo_new+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' apollo_saved=error';
+        }
+        // حملات الرسائل: دفعة لكل شركة
+        if ($hasZ) try {
+            $n = (int)ai_as_workspace($wid, function () use ($wid) { return camp_tick($wid, 60); });
+            if ($n) $line .= ' campaigns+' . $n;
+        } catch (Throwable $t) {
+            $line .= ' campaigns=error';
+        }
+        if ($hasZ) try {
+            $s = rp_schedule($wid);
+            $kind = rp_due($s, rp_tz($wid));
+            if ($kind && (int)setting('rp_fail_' . $wid, '0') > time() - 6 * 3600) $kind = null; // فشل كله من قريب: نستنى 6 ساعات قبل إعادة المحاولة
+            if ($kind) {
+                [$emails] = rp_parse_emails((string)$s['recipients']);
+                [$ok, $fail] = rp_send_report($wid, $emails, $kind, (string)$s['lang']);
+                $res = gmdate('Y-m-d H:i') . ' ' . $kind . ' ok=' . $ok . ' fail=' . $fail;
+                rp_mark_sent($wid, $res, $ok > 0); save_setting('rp_fail_' . $wid, $ok > 0 ? '0' : (string)time());
+                $line .= ' report ' . $res;
+            } else {
+                $line .= ' report=not-due';
+            }
+        } catch (Throwable $t) {
+            $line .= ' report=error';
+        }
+        $out[] = $line;
+    }
+    // ملء مناطق المنافسات القديمة مرة واحدة (على دفعات، كل تشغيلة كرون لحد ما يخلص)
+    if (function_exists('tnd_region_backfill') && (string)setting('tenders_region_backfill_done', '') === '') {
+        try { $bf = tnd_region_backfill(1000); if ($bf['done']) save_setting('tenders_region_backfill_done', gmdate('c')); if ($bf['scanned']) $out[] = 'tenders_region_backfill: +' . $bf['filled'] . '/' . $bf['scanned'] . ($bf['done'] ? ' done' : ''); }
+        catch (Throwable $t) {}
+    }
+    // إعادة مسح شاملة مرة واحدة: بتصلّح الصفوف اللي اتسابت region='' بالغلط (backfill القديم كان بيسيبها)
+    if (function_exists('tnd_region_refill') && (string)setting('tenders_region_refill_done', '') === '') {
+        try { $rf = tnd_region_refill(2000); if ($rf['done']) save_setting('tenders_region_refill_done', gmdate('c')); if ($rf['scanned']) $out[] = 'tnd_region_refill: +' . $rf['filled'] . '/' . $rf['scanned'] . ($rf['done'] ? ' done' : ''); }
+        catch (Throwable $t) {}
+    }
+    // المنافسات الحكومية: سحب اعتماد مباشرةً مجانًا (مرة في اليوم على مستوى المنصة)
+    $tndOk = false;
+    try { $et = function_exists('tnd_etimad_tick') ? tnd_etimad_tick() : ''; if ($et !== '') { $out[] = 'tenders_etimad: ' . $et; if (strpos($et, 'etimad+') === 0) $tndOk = true; } } catch (Throwable $t) {}
+    // Apify fallback: بس لو السحب المباشر مانفعش النهارده (اعتماد اتحجب مثلًا)، وبس لو المالك مربوط Apify
+    if (!$tndOk) { try { $ap = function_exists('tnd_apify_tick') ? tnd_apify_tick() : ''; if ($ap !== '') $out[] = 'tenders_apify: ' . $ap; } catch (Throwable $t) {} }
+    // باقي مصادر الخليج المجانية (البحرين…): سحب يومي موحّد بنفس طريقة اعتماد
+    if (function_exists('tnd_bahrain_tick')) { try { $bh = tnd_bahrain_tick(); if ($bh !== '') $out[] = 'tenders_bahrain: ' . $bh; } catch (Throwable $t) {} }
+    if (function_exists('tnd_tanafos_tick')) { try { $tf = tnd_tanafos_tick(); if ($tf !== '') $out[] = 'tenders_tanafos: ' . $tf; } catch (Throwable $t) {} }
+    if (function_exists('tnd_forsah_tick')) { try { $fr = tnd_forsah_tick(); if ($fr !== '') $out[] = 'tenders_forsah: ' . $fr; } catch (Throwable $t) {} }
+    // مصادر الخليج (الإمارات/قطر/الكويت/عُمان عبر Tenders Arabia، وكل الخليج عبر GCC Tender News) — سحب كل ساعة
+    foreach (['uae', 'qatar', 'kuwait', 'oman', 'gcc'] as $gk) {
+        $gfn = 'tnd_' . $gk . '_tick'; if (!function_exists($gfn)) continue;
+        try { @set_time_limit(120); $gr = (string)$gfn(); if ($gr !== '') $out[] = 'tenders_' . $gk . ': ' . $gr; } catch (Throwable $t) {}
+    }
+    // المصادر العامة (tender_feeds.json): كل مصدر كل 6 ساعات
+    if (function_exists('tndf_tick')) { try { @set_time_limit(180); $fr2 = tndf_tick(); if ($fr2 !== '') $out[] = $fr2; } catch (Throwable $t) {} }
+    // ترسيات العقود (جدول مستقل) — سحب كل ساعة
+    if (function_exists('tnd_awards_tick')) { try { @set_time_limit(120); $awr = tnd_awards_tick(); if ($awr !== '') $out[] = $awr; } catch (Throwable $t) {} }
+    // الترسيات المرساة مجانًا: حصّاد من اعتماد مباشرةً — دفعة صغيرة كل تشغيلة، بمؤشّر بيلفّ على المنافسات المقفولة
+    if (function_exists('taw_harvest') && function_exists('taw_free_on') && taw_free_on()) {
+        try { @set_time_limit(120); $hv = taw_harvest(25); if (($hv['scanned'] ?? 0) > 0) $out[] = 'tenders_awards_free: scan ' . $hv['scanned'] . ' aw ' . ($hv['awarded'] ?? 0) . ' ing ' . ($hv['ingested'] ?? 0) . (!empty($hv['wrapped']) ? ' (wrap)' : ''); }
+        catch (Throwable $t) {}
+    }
+    // نسخة للقراءة بس من المنافسات الحقيقية للديمو (كل نص ساعة بالكتير)
+    if (function_exists('tnd_feed_export')) { try { tnd_feed_export(); } catch (Throwable $t) {} }
+    // المنافسات والمناقصات: تنبيه بالجديد المطابق لكل شركة عندها معرفة (الكلمات بتيجي من معرفتها)
+    try {
+        foreach (db()->query("SELECT DISTINCT k.workspace_id FROM kb_sections k JOIN workspaces w ON w.id = k.workspace_id WHERE " . ws_access_where('w') . " AND k.section IN ('company', 'services', 'frame_ref')")->fetchAll(PDO::FETCH_COLUMN) as $tw) {
+            try { $n = (int)ai_as_workspace((int)$tw, function () { return function_exists('tnd_tick') ? tnd_tick() : 0; }); if ($n) $out[] = 'ws ' . (int)$tw . ': tenders+' . $n; }
+            catch (Throwable $t) { $out[] = 'ws ' . (int)$tw . ': tenders=error'; }
+        }
+    } catch (Throwable $t) {}
+    // تتبّع تغيّر الوظائف: للشركات اللي مربوطة Apollo ومفعّلة الميزة، مرة في اليوم (بيصرف كريديت فمحسوب بسقف)
+    try {
+        $jcToday = gmdate('Y-m-d');
+        foreach (db()->query("SELECT DISTINCT c.workspace_id FROM connectors c JOIN workspaces w ON w.id = c.workspace_id WHERE c.provider = 'apollo' AND " . ws_access_where('w') . "")->fetchAll(PDO::FETCH_COLUMN) as $jw) {
+            try { $n = (int)ai_as_workspace((int)$jw, function () use ($jcToday) {
+                if (!function_exists('crm_jobchange_tick') || !crm_jobtrack_on()) return 0;
+                if ((string)setting('crm_jobtrack_day_' . (int)ws('id'), '') === $jcToday) return 0; // مرة في اليوم
+                save_setting('crm_jobtrack_day_' . (int)ws('id'), $jcToday);
+                return crm_jobchange_tick();
+            }); if ($n) $out[] = 'ws ' . (int)$jw . ': jobchange+' . $n; }
+            catch (Throwable $t) {}
+        }
+    } catch (Throwable $t) {}
+    // متابعة المنافسين: لكل الشركات (حتى اللي مش مربوطة بالنشر)، كل منافس مرة في اليوم
+    try {
+        foreach (db()->query("SELECT DISTINCT c.workspace_id FROM competitors c JOIN workspaces w ON w.id = c.workspace_id WHERE " . ws_access_where('w') . "")->fetchAll(PDO::FETCH_COLUMN) as $cw) {
+            try { $n = (int)ai_as_workspace((int)$cw, function () { $k = function_exists('comp_tick') ? comp_tick(10) : 0; if (function_exists('cs_tick')) { try { $k += cs_tick(4); } catch (Throwable $e) {} } if (function_exists('ca_tick')) { try { $k += ca_tick(3); } catch (Throwable $e) {} } if (function_exists('cw_rank_tick')) { try { cw_rank_tick(); } catch (Throwable $e) {} } if (function_exists('cg_tick')) { try { $k += cg_tick(3); } catch (Throwable $e) {} } if (function_exists('cmp_alert_tick')) { try { if (cmp_disc_pending()) cmp_disc_collect(); cmp_alert_tick(); cmp_digest_tick(); } catch (Throwable $e) {} } return $k; }); if ($n) $out[] = 'ws ' . (int)$cw . ': competitors+' . $n; }
+            catch (Throwable $t) { $out[] = 'ws ' . (int)$cw . ': competitors=error'; }
+        }
+    } catch (Throwable $t) {}
+    save_setting('cron_last_run', gmdate('Y-m-d H:i:s'));
+} finally {
+    save_setting('cron_running', '0');
+    try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_cron'))"); } catch (Throwable $e) {}
+}
+// تكملة فورية: لو لسه فيه توليد محتوى شغّال، نشغّل الكرون مرة تانية فورًا بدل انتظار الساعة الجاية
+// (سلسلة محدودة بعمق أقصى عشان ما تجريش للأبد؛ القفل بيمنع تشغيلين في نفس الوقت)
+$depth = (int)($_GET['d'] ?? 0);
+if ($depth < 40 && function_exists('cpl_pending_any') && cpl_pending_any()) {
+    $nextUrl = base_url() . '/index.php?p=cron&token=' . rawurlencode($token) . '&d=' . ($depth + 1);
+    $ch = net_curl_init($nextUrl);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 300, CURLOPT_NOSIGNAL => 1, CURLOPT_CONNECTTIMEOUT => 2]);
+    @curl_exec($ch); @curl_close($ch); // fire-and-forget؛ ما بنستناش الرد
+    $out[] = 'continue d=' . ($depth + 1);
+}
+echo "ok\n" . implode("\n", $out) . "\n";
+exit;
