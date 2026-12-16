@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
-if (function_exists('tnd_feed_export')) { try { tnd_feed_export(); } catch (Throwable $e) {} } // نسخة الديمو من المنافسات الحقيقية (كل نص ساعة بالكتير)
+if (function_exists('tnd_feed_export')) register_shutdown_function(function () { if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); try { tnd_feed_export(); } catch (Throwable $e) {} }); // بعد ما الصفحة توصل للمستخدم، مش قبلها // نسخة الديمو من المنافسات الحقيقية (كل نص ساعة بالكتير)
 
 $cfg = tnd_cfg();
 $h = tnd_health();
