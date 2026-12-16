@@ -43,4 +43,6 @@ return [
     'بيجمع العملاء المحتملين' => 'Collects new leads',
     'بيشغّل المهام التلقائية' => 'Runs your automations',
     'بيرد على الرسايل والتعليقات' => 'Answers messages and comments',
+    'رد بالذكاء الاصطناعي على الرسائل الخاصة' => 'AI replies to direct messages',
+    'وكيل يرد على كل رسالة برد مختلف من ملف شركتك، ويحوّل لك ما يحتاج إنسانًا · واتساب، إنستجرام، فيسبوك، تيليجرام وغيرها' => 'An agent answers every message with a unique reply from your company profile, and hands you what needs a human · WhatsApp, Instagram, Facebook, Telegram and more',
 ];
