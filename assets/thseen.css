@@ -69,3 +69,5 @@ html.dark .text-violet-400,html.dark .text-violet-600,html.dark .text-violet-700
 /* light mode: pure white canvas */
 html:not(.dark),html:not(.dark) body,html:not(.dark) #main{background:#fff!important}
 html:not(.dark) header,html:not(.dark) aside{background-color:#fff}
+/* heavy lists: let the browser skip off-screen cards */
+.t-card{content-visibility:auto;contain-intrinsic-size:auto 190px}
