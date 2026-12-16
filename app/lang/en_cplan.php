@@ -155,6 +155,8 @@ return [
     'توقف التوليد بعد 3 محاولات فاشلة. اضغط «أكمل من حيث توقف».' => 'Generation paused after 3 failed attempts. Press Resume.',
     'تخطّينا تحليل الصور بعد محاولتين فاشلتين، ونكمل من ملف الشركة وألوان الشعار.' => 'Skipped image analysis after two failures; continuing from the company profile and logo colors.',
     'إرسال %s صورة (المرجعية + الشعار) للذكاء الاصطناعي لاستخراج الهوية البصرية…' => 'Sending %s images (references + logo) to the AI to extract the visual identity…',
+    'إيقاف مؤقت' => 'Pause', 'استئناف' => 'Resume', 'متوقف مؤقتًا' => 'Paused', 'الخطوات التالية' => 'Next steps', 'تخطَّ' => 'Skip', 'أرجعه' => 'Restore', 'متخطّى' => 'Skipped', 'التالي' => 'Next',
+    'إيقاف مؤقت. اضغط «استئناف» لتكمل من نفس النقطة.' => 'Paused. Press Resume to continue from the same point.', 'تخطّي المنشور %s.' => 'Skipped post %s.', 'إرجاع المنشور %s للطابور.' => 'Post %s returned to the queue.',
     'قسّمنا الصور المرجعية إلى %s تصميم منفصل، ونرسلها مع الشعار للذكاء الاصطناعي لاستخراج الهوية البصرية…' => 'Split the reference images into %s separate designs; sending them with the logo to the AI to extract the visual identity…',
     'الهوية البصرية جاهزة في %s ثانية: %s' => 'Visual identity ready in %s s: %s',
     'تخطيط %s موضوع بالاستراتيجية من ملف الشركة والهدف… (قد يستغرق دقيقة أو أكثر)' => 'Planning %s topics from the company profile and goal… (may take a minute or more)',

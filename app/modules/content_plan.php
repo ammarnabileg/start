@@ -356,11 +356,23 @@ function cpl_brief(array $p): string
         . (cpl_prod_ids($p) ? "\n\nPRODUCT TO FEATURE: the user attached a real PRODUCT image for this campaign. In EVERY image_prompt you write, make that product the clear HERO of the design - describe it being featured prominently and faithfully (real shape, packaging, label), integrated into the scene. Never write an image_prompt that omits the product or replaces it with an unrelated object; build the creative concept AROUND showcasing this product." : '');
 }
 
+/** إيقاف مؤقت يدوي للخطة (نصوص + صور): المستخدم يوقف في أي لحظة ويكمل بعدين من نفس النقطة */
+function cpl_held(int $pid): bool { return (string)setting('cpl_hold_' . $pid, '') === '1'; }
+
+/** طابور الخطوات الجاية: المنشورات اللي لسه نصوصها متكتبتش (مع اللي اتخطّى) */
+function cpl_queue(int $pid): array
+{
+    $st = db()->prepare('SELECT id, seq, topic, status FROM cp_items WHERE plan_id = ? AND linkedin IS NULL ORDER BY seq'); $st->execute([$pid]); $o = [];
+    foreach ($st->fetchAll() as $r) { $t = json_decode((string)$r['topic'], true) ?: []; $o[] = ['id' => (int)$r['id'], 'seq' => (int)$r['seq'], 'title' => mb_substr((string)($t['title'] ?? ''), 0, 120), 'skipped' => $r['status'] === 'skipped']; }
+    return $o;
+}
+
 /** خطوة واحدة من التوليد. ترجع حالة الخطة بعدها. آمنة لو اتنادت من أكتر من مكان (قفل). */
 function cpl_step(int $id): array
 {
     $p = cpl_plan($id); if (!$p) throw new RuntimeException(t('الخطة غير موجودة.'));
     if ($p['status'] !== 'generating') return cpl_status($p);
+    if (cpl_held($id)) return cpl_status($p);
     $lk = 'cpl_' . $id; $g = db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn();
     if (!$g) return cpl_status($p) + ['busy' => true];
     $done = false;
@@ -389,7 +401,7 @@ function cpl_status(array $p): array
 {
     $st = db()->prepare('SELECT COUNT(*) total, SUM(linkedin IS NOT NULL) ready FROM cp_items WHERE plan_id = ?'); $st->execute([(int)$p['id']]); $c = $st->fetch();
     $h = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ? AND humanized = 1'); $h->execute([(int)$p['id']]);
-    return ['id' => (int)$p['id'], 'status' => $p['status'], 'stage' => $p['stage'], 'count' => (int)$p['cnt'], 'topics' => (int)$c['total'], 'ready' => (int)$c['ready'], 'human' => (int)$h->fetchColumn(), 'hz' => !empty(cpl_opts($p)['humanize']), 'error' => (string)($p['error'] ?? ''), 'log' => json_decode((string)($p['log'] ?? ''), true) ?: []];
+    return ['held' => cpl_held((int)$p['id']), 'queue' => cpl_queue((int)$p['id']), 'id' => (int)$p['id'], 'status' => $p['status'], 'stage' => $p['stage'], 'count' => (int)$p['cnt'], 'topics' => (int)$c['total'], 'ready' => (int)$c['ready'], 'human' => (int)$h->fetchColumn(), 'hz' => !empty(cpl_opts($p)['humanize']), 'error' => (string)($p['error'] ?? ''), 'log' => json_decode((string)($p['log'] ?? ''), true) ?: []];
 }
 
 /** تكلفة الذكاء الفعلية لهذه الحملة من بيانات ai_usage الحقيقية (موسومة بـ plan:ID). لا أرقام مخترعة. */
@@ -505,7 +517,7 @@ function cpl_do_posts(array $p): void
     // اكتب ← فحص الجودة ← تصليح تلقائي للي فيه مشاكل (لحد محاولتين لكل منشور) ← المنشور اللي بعده
     // لو المستخدم قافل فحص الجودة، بنعدّي التصليح التلقائي خالص (بيوفّر استهلاك الكريدت)
     if (cpl_opts($p)['qc'] ?? true) foreach (cpl_items((int)$p['id']) as $it) if ($it['status'] === 'draft' && $it['qc'] && (int)$it['fix_tries'] < 2) { cpl_do_fix($p, $it); return; }
-    $st = db()->prepare('SELECT * FROM cp_items WHERE plan_id = ? AND linkedin IS NULL ORDER BY seq LIMIT ' . CPL_BATCH); $st->execute([(int)$p['id']]);
+    $st = db()->prepare('SELECT * FROM cp_items WHERE plan_id = ? AND linkedin IS NULL AND status <> "skipped" ORDER BY seq LIMIT ' . CPL_BATCH); $st->execute([(int)$p['id']]);
     $rows = $st->fetchAll();
     if (!$rows) { db()->prepare('UPDATE cp_plans SET status = "review", stage = "done" WHERE id = ?')->execute([(int)$p['id']]); cpl_log((int)$p['id'], t('اكتملت الخطة. جاهزة للمراجعة والموافقة.'), 'ok'); return; }
     $list = []; foreach ($rows as $r) { $t = json_decode((string)$r['topic'], true) ?: []; $list[] = ['n' => (int)$r['seq']] + array_intersect_key($t, array_flip(['title', 'angle', 'category', 'service', 'audience', 'objective'])); }
@@ -790,7 +802,7 @@ function cpl_xlsx_cols(): array
         's1' => 'Slide 1 Hook', 's2' => 'Slide 2 Problem', 's3' => 'Slide 3 Insight', 's4' => 'Slide 4 Solution', 's5' => 'Slide 5 CTA'];
 }
 
-function cpl_status_label(string $s): string { return ['pending' => t('قيد الكتابة'), 'draft' => t('مسودة'), 'approved' => t('معتمد'), 'rejected' => t('مرفوض'), 'scheduled' => t('مجدول'), 'queued' => t('في الطابور'), 'published' => t('تم النشر')][$s] ?? $s; }
+function cpl_status_label(string $s): string { return ['pending' => t('قيد الكتابة'), 'draft' => t('مسودة'), 'approved' => t('معتمد'), 'rejected' => t('مرفوض'), 'scheduled' => t('مجدول'), 'queued' => t('في الطابور'), 'published' => t('تم النشر'), 'skipped' => t('متخطّى')][$s] ?? $s; }
 
 /** ملف xlsx حقيقي بدون مكتبات: شيت للمنشورات (من اليمين لليسار، عناوين مثبتة، فلتر، التفاف نص) وشيت للهدف والأسلوب البصري */
 function cpl_export_xlsx(array $p, array $items): string
@@ -1644,6 +1656,7 @@ function cpl_compose_media(array $p, int $rawMid, string $headline, ?array $lopt
 /** تنفيذ مهمة واحدة (أو متابعة فيديو شغال). بيرجع true لو عمل حاجة */
 function cpl_jobs_tick(int $planId): bool
 {
+    if (cpl_held($planId)) return false; // إيقاف مؤقت يدوي
     $GLOBALS['ai_usage_ref'] = 'plan:' . $planId; // نسب تكلفة الصور/الفيديو لهذه الحملة
     $lk = 'cplj_' . $planId; if (!db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn()) return false;
     try {
@@ -1693,6 +1706,7 @@ function cpl_jobs_tick(int $planId): bool
  */
 function cpl_jobs_burst(int $planId, int $concurrency = 5): int
 {
+    if (cpl_held($planId)) return 0; // إيقاف مؤقت يدوي
     $GLOBALS['ai_usage_ref'] = 'plan:' . $planId;
     if (img_provider() !== 'openai' || !function_exists('img_openai_batch')) return cpl_jobs_tick($planId) ? 1 : 0;
     $lk = 'cplj_' . $planId; if (!db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn()) return 0;
