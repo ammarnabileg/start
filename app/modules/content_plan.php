@@ -130,7 +130,7 @@ function cpl_final_rules(array $p, array $j): string
     $ai = $j['kind'] === 'image' && (string)(cpl_opts($p)['design_mode'] ?? 'photo') === 'ai';
     return "\n\n=== FINAL RULES - THESE OVERRIDE EVERYTHING ABOVE, INCLUDING THE REFERENCE DESIGNS ===\n"
         . "- Canvas: " . cpl_dims($p) . ", the design fills it edge to edge.\n"
-        . "- Do NOT draw any logo, brand mark, logo chip/box, wordmark, contact or social-media icons, phone number, website, footer bar, empty pills, empty badges, empty buttons or placeholder shapes. The reference designs have these, but here the real logo is placed afterwards by the system, so leave those areas as clean background.\n"
+        . "- Do NOT draw any logo, brand mark, logo chip/box, wordmark, contact or social-media icons, phone number, website address or URL (no www, no .com), footer bar, empty pills, empty badges, empty buttons or placeholder shapes. The reference designs have these, but here the real logo is placed afterwards by the system, so leave those areas as clean background.\n"
         . ($ai ? "- The ONLY text in the whole image is the single headline given above, rendered once, large and perfectly spelled. No subline, no tagline, no small text, no stickers with words.\n" : "- No text of any kind.\n")
         . "- Premium agency finish: one clear focal point, real photographic people (natural skin, correct hands), crisp detail, clean balanced layout with generous breathing room. Nothing cropped awkwardly at the edges.";
 }
@@ -1036,7 +1036,15 @@ function cpl_job_prompt(array $p, array $it, array $j): string
     if ($j['kind'] === 'image' && (string)($o['design_mode'] ?? 'photo') === 'ai') {
         // نمط (ب): الموديل يولّد التصميم كامل متكامل (نص + أشكال + تخطيط داخل الصورة نفسها)
         $hl = trim((string)($it['headline'] ?? '')); $hl = trim(str_replace(['«', '»'], '', $hl));
-        $langImg = ((string)($o['lang_img'] ?? $o['lang'] ?? 'ar') === 'en') ? 'English' : 'Arabic';
+        // عنوان ثنائي اللغة («Noise Never Sleeps · الضجيج ما ينام»): الصورة تاخد لغة واحدة بس، الخلط بيبوّظ التصميم والحروف
+        $li = (string)($o['lang_img'] ?? $o['lang'] ?? 'ar');
+        $segs = array_values(array_filter(array_map('trim', preg_split('/\s*[·|•\/–—]\s*|\n+/u', $hl)), 'strlen'));
+        if (count($segs) > 1) { $ar = array_values(array_filter($segs, function ($x) { return preg_match('/\p{Arabic}/u', $x); })); $en = array_values(array_filter($segs, function ($x) { return !preg_match('/\p{Arabic}/u', $x); }));
+            $hl = (strpos($li, 'en') === 0 ? ($en[0] ?? $ar[0] ?? $hl) : ($ar[0] ?? $en[0] ?? $hl)); }
+        elseif (preg_match('/\p{Arabic}/u', $hl) && preg_match('/[A-Za-z]{3,}/', $hl)) { // مخلوط من غير فاصل: نشيل الجزء اللي مش بلغة الصورة
+            $hl = strpos($li, 'en') === 0 ? trim(preg_replace('/[\p{Arabic}،]+/u', '', $hl)) : trim(preg_replace('/[A-Za-z][A-Za-z\'’ -]*/', '', $hl)); }
+        $hl = trim(preg_replace('/\s+/u', ' ', $hl));
+        $langImg = (strpos((string)($o['lang_img'] ?? $o['lang'] ?? 'ar'), 'en') === 0) ? 'English' : 'Arabic';
         $corner = cpl_logo_corner($p);
         $rulesAI = "\n\n=== PRODUCE A COMPLETE, FINISHED, FULL-CANVAS SOCIAL-MEDIA DESIGN (not a bare photo, not a photo inside a frame) ===\n"
             . "The ENTIRE " . cpl_dims($p) . " canvas IS the design, edge to edge: a polished, award-winning creative-agency social post built as ONE finished graphic composition that fills the whole frame - exactly like the supplied reference DESIGNS (a fully-designed social post that occupies the full screen), NOT a photograph placed inside a template frame, card, rounded panel or bordered box. If reference designs are attached, match their overall composition, full-bleed layout, type treatment and how they use the whole canvas.\n"
