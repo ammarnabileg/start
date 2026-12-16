@@ -292,7 +292,7 @@
           + '<button type="button" class="cp-skip text-xs font-bold shrink-0 ' + (x.skipped ? 'text-brand-700' : 'text-rose-600') + '" data-id="' + x.id + '" data-on="' + (x.skipped ? 0 : 1) + '">' + esc(x.skipped ? T.unskip : T.skip) + '</button></li>'; }).join('') + '</ol></details>'; }
   function logHtml() { var l = (P.log || []).slice(-60); if (!l.length) return '';
     var c = { ok: 'text-lime-700', err: 'text-red-600', warn: 'text-amber-700', info: 'text-ink-600' };
-    return '<details class="mt-3" open><summary class="cursor-pointer text-xs font-bold text-ink-500">' + esc(T.logT) + ' (' + (P.log || []).length + ')</summary><ol id="cp-log" class="mt-1 max-h-56 overflow-y-auto rounded-xl bg-ink-50 p-2 text-xs space-y-0.5">'
+    return '<details class="mt-3"' + (P.status === 'generating' || P.status === 'paused' ? ' open' : '') + '><summary class="cursor-pointer text-xs font-bold text-ink-500">' + esc(T.logT) + ' (' + (P.log || []).length + ')</summary><ol id="cp-log" class="mt-1 max-h-56 overflow-y-auto rounded-xl bg-ink-50 p-2 text-xs space-y-0.5">'
       + l.map(function (x) { return '<li class="flex gap-2 ' + (c[x.k] || '') + '"><span class="text-ink-400 tabular-nums shrink-0" dir="ltr">' + esc(x.t) + '</span><span class="shrink-0 text-ink-400">[' + esc(x.src === 'bg' ? T.srcBg : T.srcPage) + ']</span><span class="min-w-0 break-words" dir="auto">' + esc(x.m) + '</span></li>'; }).join('') + '</ol></details>'; }
   function scrollLog() { var o = document.getElementById('cp-log'); if (o) o.scrollTop = o.scrollHeight; }
   function loop() {
@@ -399,25 +399,35 @@
   }
   function card(it) {
     var t = it.topic || {}, st = it.status, ready = it.linkedin != null;
-    var badge = st === 'rejected' ? 'badge-red' : st === 'pending' ? 'badge-amber' : st === 'draft' ? '' : 'badge-green';
-    var h = '<article class="cb-card card p-4" data-id="' + it.id + '"><header class="flex flex-wrap items-start gap-2 mb-3">'
-      + (ready && ['draft', 'approved', 'rejected'].indexOf(st) >= 0 ? '<input type="checkbox" class="cp-sel mt-1.5"' + (sel[it.id] ? ' checked' : '') + '>' : '')
-      + '<div class="min-w-0 flex-1"><b class="text-ink-900">' + it.seq + '. ' + esc(t.title || '') + '</b><div class="text-xs text-ink-500">' + esc([t.angle, t.service, t.audience, (T.cats || {})[t.category] || t.category, t.objective].filter(Boolean).join(' · ')) + '</div></div>'
-      + (+it.humanized ? '<span class="text-[11px] text-ink-400" title="Humanizer">✓ ' + esc(T.human) + '</span>' : '') + '<span class="badge ' + badge + '">' + esc(T['s_' + st] || st) + '</span></header>';
-    if (!ready) return h + '<div class="h-16 rounded-xl bg-ink-50 animate-pulse"></div></article>';
-    if ((it.qc || []).length) h += '<div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><b>' + esc(T.qc) + '</b> ' + it.qc.map(esc).join(' · ') + '</div>';
-    h += '<div class="grid lg:grid-cols-2 gap-3">' + block(T.li, it.linkedin, 'linkedin', it) + block(T.x, it.x, 'x', it)
-      + block(T.img + (it.headline ? ' - «' + it.headline + '»' : ''), it.image_prompt, 'image_prompt', it, true) + block(T.vid, it.video_prompt, 'video_prompt', it, true) + '</div>';
-    if ((it.carousel || []).length) h += '<details class="mt-3 rounded-xl border border-ink-200 p-3"><summary class="cursor-pointer text-xs font-bold text-ink-500 flex items-center gap-2"><span>' + esc(T.car) + '</span>' + (['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="text-xs font-semibold text-brand-700 hover:underline ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="mt-2 grid sm:grid-cols-5 gap-2">'
-      + it.carousel.map(function (s, i) { return '<li class="rounded-lg bg-ink-50 p-2 text-sm"><div class="text-[11px] text-ink-400">' + (i + 1) + ' · ' + esc(s.role) + '</div><b class="block">' + esc(s.title) + '</b><div class="text-xs text-ink-600">' + esc(s.body) + '</div><div class="text-[11px] text-ink-400 mt-1" dir="ltr">' + esc(s.visual) + (s.layout ? '<br><i>' + esc(s.layout) + '</i>' : '') + '</div></li>'; }).join('') + '</ol></details>';
-    h += mediaHtml(it);
-    h += '<footer class="flex flex-wrap gap-2 mt-3">';
-    if (st === 'draft' || st === 'rejected') h += '<button type="button" data-st="approved" class="!py-1.5 px-3 rounded-xl font-semibold text-[#fff]" style="background:#16a34a">' + esc(T.toBankOne) + '</button>';
-    if (st === 'draft' || st === 'approved') h += '<button type="button" data-st="rejected" class="btn-ghost !py-1.5">' + esc(T.reject) + '</button>';
-    if (st === 'approved' || st === 'rejected') h += '<button type="button" data-st="draft" class="btn-ghost !py-1.5">' + esc(T.undo) + '</button>';
-    if (['draft', 'rejected', 'approved'].indexOf(st) >= 0) h += '<button type="button" data-regen class="btn-ghost !py-1.5">' + esc(T.regen) + '</button>';
+    var tone = st === 'rejected' ? 'red' : st === 'pending' ? 'amber' : st === 'draft' ? 'ink' : st === 'skipped' ? 'ink' : 'green';
+    var chips = [t.service, (T.cats || {})[t.category] || t.category, t.audience].filter(Boolean).slice(0, 3).map(function (x) { return '<span class="cpx-chip">' + esc(x) + '</span>'; }).join('');
+    var h = '<article class="cb-card cpx-card" data-id="' + it.id + '">'
+      + '<header class="cpx-head">' + (ready && ['draft', 'approved', 'rejected'].indexOf(st) >= 0 ? '<input type="checkbox" class="cp-sel cpx-check"' + (sel[it.id] ? ' checked' : '') + '>' : '')
+      + '<span class="cpx-num">' + it.seq + '</span><div class="min-w-0 flex-1"><h3 class="cpx-title" dir="auto">' + esc(t.title || '') + '</h3>'
+      + (t.angle ? '<p class="cpx-angle" dir="auto">' + esc(t.angle) + '</p>' : '') + (chips ? '<div class="cpx-chips">' + chips + '</div>' : '') + '</div>'
+      + '<div class="cpx-meta">' + (+it.humanized ? '<span class="cpx-human" title="Humanizer">✓ ' + esc(T.human) + '</span>' : '') + '<span class="cpx-status cpx-' + tone + '">' + esc(T['s_' + st] || st) + '</span></div></header>';
+    if (!ready) return h + '<div class="cpx-skel"><span></span><span></span><span></span></div></article>';
+    var tabs = [['linkedin', T.li, it.linkedin, false], ['x', T.x, it.x, false], ['image_prompt', T.img, it.image_prompt, true], ['video_prompt', T.vid, it.video_prompt, true]].filter(function (x) { return x[2] != null && x[2] !== ''; });
+    var cur = (card.tab || {})[it.id] || 'linkedin'; if (!tabs.some(function (x) { return x[0] === cur; })) cur = tabs[0] ? tabs[0][0] : 'linkedin';
+    var media = mediaHtml(it), ms = it.media_ids || [];
+    var prev = ms.length && it.fmt !== 'video' ? '<a href="' + esc(murl(ms[0])) + '" target="_blank" class="cpx-prev"><img src="' + esc(murl(ms[0], 1)) + '" alt=""></a>'
+      : ms.length ? '<div class="cpx-prev"><video src="' + esc(murl(ms[0])) + '" controls preload="metadata" playsinline></video></div>'
+      : '<div class="cpx-prev cpx-ph"><span dir="auto">' + esc(String(it.headline || t.title || '').replace(/[«»]/g, '')) + '</span><small>' + esc(T.img) + '</small></div>';
+    h += '<div class="cpx-body"><aside class="cpx-side">' + prev + '</aside><div class="cpx-main">'
+      + ((it.qc || []).length ? '<details class="cpx-qc"><summary>⚠ ' + esc(T.qc) + ' (' + it.qc.length + ')</summary><p>' + it.qc.map(esc).join(' · ') + '</p></details>' : '')
+      + '<nav class="cpx-tabs">' + tabs.map(function (x) { return '<button type="button" class="cpx-tab' + (x[0] === cur ? ' on' : '') + '" data-cpx-tab="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</nav>'
+      + tabs.map(function (x) { return '<div class="cpx-pane' + (x[0] === cur ? ' on' : '') + '" data-cpx-pane="' + x[0] + '">' + block(x[0] === 'image_prompt' && it.headline ? x[1] + ' - «' + it.headline + '»' : x[1], x[2], x[0], it, x[3]) + '</div>'; }).join('');
+    if ((it.carousel || []).length) h += '<details class="cpx-car"><summary><span>' + esc(T.car) + ' (' + it.carousel.length + ')</span>' + (['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="cpx-link ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="cpx-slides">'
+      + it.carousel.map(function (s, i) { return '<li><small>' + (i + 1) + ' · ' + esc(s.role) + '</small><b>' + esc(s.title) + '</b><span>' + esc(s.body) + '</span></li>'; }).join('') + '</ol></details>';
+    h += media + '</div></div><footer class="cpx-foot">';
+    if (st === 'draft' || st === 'rejected') h += '<button type="button" data-st="approved" class="cpx-btn cpx-ok">✓ ' + esc(T.toBankOne) + '</button>';
+    if (st === 'draft' || st === 'approved') h += '<button type="button" data-st="rejected" class="cpx-btn">' + esc(T.reject) + '</button>';
+    if (st === 'approved' || st === 'rejected') h += '<button type="button" data-st="draft" class="cpx-btn">' + esc(T.undo) + '</button>';
+    if (['draft', 'rejected', 'approved'].indexOf(st) >= 0) h += '<button type="button" data-regen class="cpx-btn">↻ ' + esc(T.regen) + '</button>';
     return h + '</footer></article>';
   }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-cpx-tab]'); if (!b) return; var c = b.closest('.cpx-card'), k = b.dataset.cpxTab; card.tab = card.tab || {}; card.tab[c.dataset.id] = k;
+    c.querySelectorAll('[data-cpx-tab]').forEach(function (x) { x.classList.toggle('on', x === b); }); c.querySelectorAll('[data-cpx-pane]').forEach(function (x) { x.classList.toggle('on', x.dataset.cpxPane === k); }); });
   var jobs = {};
   function murl(id, th) { return C.media + (C.media.indexOf('?') >= 0 ? '&' : '?') + 'file=' + id + (th ? '&thumb=1' : ''); }
   function designerUrl(mid, head) { return 'index.php?p=designer&img=' + encodeURIComponent('index.php?p=media&file=' + mid) + '&title=' + encodeURIComponent(String(head || '').replace(/[«»]/g, '')); }
@@ -454,9 +464,12 @@
     if (P.status === 'topics') { list.className = 'space-y-2 pb-28'; var ts = items.slice().sort(function (a, b) { return a.seq - b.seq; }); list.innerHTML = '<div class="rounded-xl bg-brand-50 border border-brand-200 p-3 text-sm text-brand-800 mb-2">' + esc(T.topicsHint || 'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).') + '</div>' + ts.map(topicCard).join(''); bar.classList.add('hidden'); fl.classList.add('hidden'); return; }
     var vis = items.filter(function (i) { return !filter || (filter === 'qc' ? (i.qc || []).length : i.status === filter); });
     if (query) { var qq = query.toLowerCase(); vis = vis.filter(function (i) { return itemText(i).indexOf(qq) >= 0; }); }
-    list.className = (view === 'grid' ? 'grid sm:grid-cols-2 xl:grid-cols-3 gap-3 pb-28 items-start' : 'space-y-3 pb-28');
+    list.className = (view === 'grid' ? 'cpx-grid pb-28' : 'cpx-list pb-28');
     list.innerHTML = vis.length ? vis.map(card).join('') : (items.length ? '<div class="card"><div class="ds-empty"><div class="ds-empty-ico">' + (window.uic ? uic('inbox', 'w-6 h-6') : '') + '</div>' + esc(query ? (T.noMatch || 'لا نتائج للبحث') : T.emptyHere || '') + '</div></div>' : '');
     var ready = items.filter(function (i) { return i.linkedin != null; }).length; bar.classList.toggle('hidden', !ready);
+    var sx = $('#cpx-stats'); if (sx) { var ap2 = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'published'].indexOf(i.status) >= 0; }).length, md = items.filter(function (i) { return (i.media_ids || []).length; }).length;
+      sx.classList.toggle('hidden', !items.length || P.status === 'topics');
+      sx.innerHTML = [[items.length, T.stTotal || 'منشورات الخطة', '#2563eb'], [ready, T.stReady || 'نصوص جاهزة', '#7c3aed'], [md, T.stMedia || 'صور وفيديوهات', '#0891b2'], [ap2, T.stApproved || 'معتمدة', '#16a34a']].map(function (x) { return '<div class="s" style="--ac:' + x[2] + '"><b>' + x[0] + '</b><span>' + esc(x[1]) + '</span></div>'; }).join(''); }
     var n = Object.keys(sel).length, ap = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'published'].indexOf(i.status) >= 0; }).length;
     fl.classList.toggle('hidden', !n); $('#cp-fn').textContent = fmt(T.fSel, n);
     var tb = $('#cp-tobank'); tb.classList.toggle('hidden', !ap); tb.textContent = fmt(T.nApproved, ap) + ' ←';
