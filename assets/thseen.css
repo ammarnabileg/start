@@ -128,3 +128,9 @@ html.dark table tbody tr:hover{background:rgb(var(--ink-100))}
 html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 /* logo & avatars (gradient squares) → solid brand */
 .bg-gradient-to-br.from-brand-600,.bg-gradient-to-tr.from-brand-600,.bg-gradient-to-l.from-brand-600.via-cyan-500:not([class*="hover:"]){background:rgb(12 210 115)!important;color:#081510!important}
+/* posts "Tools" menu → centered popup, fully visible */
+#ps-more:popover-open{position:fixed!important;inset:0!important;top:0!important;left:0!important;right:0!important;bottom:0!important;margin:auto!important;width:min(640px,94vw)!important;height:fit-content!important;max-height:86vh!important;overflow:auto!important;display:grid!important;grid-template-columns:1fr 1fr;gap:4px;padding:16px!important;transform:none!important}
+#ps-more>div,#ps-more>hr,#ps-more>p{grid-column:1/-1}
+#ps-more>a,#ps-more>button,#ps-more>form{border:1px solid rgb(var(--ink-200));border-radius:12px;min-height:48px}
+#ps-more>form>button{width:100%;min-height:46px}
+@media (max-width:560px){#ps-more:popover-open{grid-template-columns:1fr}}
