@@ -6493,4 +6493,5 @@ If you know someone who needs our services, send them this link. They get {get},
     'شيل التنويع' => 'Remove variation',
     'إيقاف نهائي' => 'Stop',
     'Zernio زحمة دلوقتي ومش كل المنشورات رجعت، فالأرقام والتقويم ناقصين مؤقتًا (مش ممسوحين). اعمل تحديث بعد دقيقة.' => 'Zernio is busy and not all posts came back, so counts and the calendar are temporarily incomplete (nothing was deleted). Refresh in a minute.',
+    'هوية العلامة' => 'Brand', 'التوقيع والتذييل' => 'Signature & footer', 'حاسوب' => 'Desktop', 'جوال' => 'Mobile', 'إلى: أحمد' => 'To: Ahmed', 'الآن' => 'now', 'عرضنا الخاص لك' => 'Our special offer for you',
 ];

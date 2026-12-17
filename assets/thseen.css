@@ -456,3 +456,26 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .st-form>.btn-primary{justify-self:end;min-width:160px}
 .st-flow{flex-wrap:wrap;overflow:visible}.st-step{flex:1 1 130px}.st-step b{white-space:normal;line-height:1.3}
 #stages .st-form~div:empty,#stages>div:empty,.st-form>div:empty{display:none!important}
+
+/* Email template */
+#mail{border-radius:18px!important;padding:22px!important}
+.mt-wrap{gap:20px!important}
+.mt-pro{display:grid!important;gap:14px}.mt-pro>*{margin:0!important}
+.mt-on{padding:14px 16px;border:1px solid rgb(var(--brand-500)/.35);border-radius:14px;background:rgb(var(--brand-500)/.06);font-size:14px}
+.mt-grp{border:1px solid rgb(var(--ink-200));border-radius:14px;padding:14px 16px 16px;display:grid;gap:12px;margin:0;min-width:0}
+.mt-grp legend{padding:0 6px;font-size:12px;font-weight:700;color:rgb(var(--ink-600));text-transform:none}
+.mt-pro>.btn-primary{justify-self:end;min-width:160px;min-height:42px}
+.mt-side{position:sticky;top:20px;display:grid;gap:10px;align-content:start}
+.mt-pvbar{display:flex;align-items:center;justify-content:space-between}
+.mt-pvbar b{font-size:13px;color:rgb(var(--ink-800))}
+.mt-dev{display:inline-flex;padding:3px;border:1px solid rgb(var(--ink-200));border-radius:10px;background:rgb(var(--ink-50))}
+.mt-dev button{padding:4px 12px;border-radius:7px;font-size:12px;color:rgb(var(--ink-600))}
+.mt-dev button.on{background:rgb(var(--surface));color:rgb(var(--ink-900));font-weight:600;outline:1px solid rgb(var(--ink-200))}
+.mt-client{border:1px solid rgb(var(--ink-200));border-radius:16px;overflow:hidden;background:rgb(var(--surface));transition:max-width .25s;max-width:100%;margin-inline:auto;width:100%}
+.mt-side.mob .mt-client{max-width:340px}
+.mt-mhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid rgb(var(--ink-200))}
+.mt-av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgb(var(--brand-500));color:#fff;font-weight:700}
+.mt-mhead div{flex:1;display:grid;line-height:1.3}.mt-mhead b{font-size:13px}.mt-mhead small{font-size:11px;color:rgb(var(--ink-500))}
+.mt-mhead em{font-style:normal;font-size:11px;color:rgb(var(--ink-400))}
+.mt-subj{padding:10px 14px;font-size:15px;font-weight:700;color:rgb(var(--ink-900))}
+.mt-client>.rounded-xl{border:0!important;border-radius:0!important}
