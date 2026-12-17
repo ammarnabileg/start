@@ -139,6 +139,10 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
         $o = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND last_contact_at IS NULL AND stage = 'new' AND created_at < ?"); $o->execute([$wid, date('Y-m-d H:i:s', time() - $mins * 60)]);
         $n = (int)($r['n'] ?? 0); return ['n' => $n, 'pct' => $n ? (int)round(100 * (int)$r['ok'] / $n) : 0, 'avg' => $r['a'] !== null ? (int)round((float)$r['a']) : -1, 'late' => (int)$o->fetchColumn()]; } catch (Throwable $e) { return ['n' => 0, 'pct' => 0, 'avg' => -1, 'late' => 0]; } })(), 'site' => (string)setting('crm_site_url_' . $wid, ''), 'trackJs' => crm_site_script(),
     'book' => crm_book_cfg(), 'bookOn' => setting('crm_book_on_' . $wid, '0') === '1', 'form' => $fcfg, 'formOn' => setting('crm_form_on_' . $wid, '1') === '1', 'links' => ['form' => $formUrl, 'call' => $formUrl, 'book' => $formUrl],
+    'fst' => (function () use ($wid) { $o = ['n30' => 0, 'n7' => 0, 'up' => 0, 'next' => ''];
+        try { $q = db()->prepare("SELECT SUM(created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)), SUM(created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)) FROM crm_leads WHERE workspace_id = ? AND source = 'form'"); $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $o['n30'] = (int)$r[0]; $o['n7'] = (int)$r[1];
+            $q = db()->prepare('SELECT COUNT(*), MIN(start_at) FROM crm_bookings WHERE workspace_id = ? AND start_at >= NOW()'); $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $o['up'] = (int)$r[0]; $o['next'] = (string)($r[1] ?? ''); } catch (Throwable $e) {}
+        return $o; })(),
     'budgets' => cap_budgets($fcfg), 'questions' => cap_questions($fcfg), 'sheet' => !empty($sheet['url']), 'setUrl' => url('crm_settings'), 'ref' => $refData,
     'T' => hubx_t()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script>window.HUB = <?= json_encode(['T' => ['ov' => t('نظرة عامة'), 'ovD' => t('مصادر عملاءك آخر 30 يوم')], 'tiles' => $tiles, 'G' => ['cap' => t('أدوات جمع العملاء'), 'ads' => t('الإعلانات'), 'set' => t('الإعدادات')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
