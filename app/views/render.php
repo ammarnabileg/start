@@ -89,7 +89,7 @@ function auth_page(string $title, callable $body): void
       <?php $body(); ?>
     </div>
   </div>
-<script src="assets/app.js?v=<?= e(APP_VERSION) ?>"></script>
+<script src="assets/app.js?v=<?= asset_v('assets/app.js') ?>"></script>
 <script>
 (function () {
   var T = <?= json_encode(['show' => t('إظهار'), 'hide' => t('إخفاء'), 'caps' => t('الـ Caps Lock شغال'), 'weak' => t('ضعيفة'), 'ok' => t('مقبولة'), 'good' => t('كويسة'), 'great' => t('قوية جدًا')], JSON_UNESCAPED_UNICODE) ?>, REG = <?= $isReg ? 'true' : 'false' ?>;

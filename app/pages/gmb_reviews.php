@@ -270,7 +270,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
       'tpl' => t('ردود جاهزة'), 'tplSave' => t('احفظ النص ده كرد جاهز'), 'tplSaved' => t('اتحفظ الرد الجاهز'), 'tplNone' => t('مفيش ردود جاهزة لسه. اكتب رد واحفظه من هنا.'), 'tplDel' => t('امسح'), 'tplName' => t('{name} = اسم العميل'), 'nameTok' => t('(الاسم)'),
       'nextUn' => t('التالي من غير رد ↓'), 'keys' => t('j/k تنقل · r رد · n التالي من غير رد · / بحث'), 'draft' => t('مسودة ✦'),
       'defaults' => [5 => t('شكرًا يا {name} على كلامك الجميل! سعداء إن التجربة عجبتك، ومستنيينك تاني قريب.'), 3 => t('شكرًا يا {name} على رأيك. يهمنا نعرف إيه اللي كان ممكن يخلي تجربتك أحسن، ابعتلنا رسالة خاصة.'), 1 => t('آسفين جدًا يا {name} على التجربة دي. ده مش المستوى اللي بنقدمه، ياريت تتواصل معانا في رسالة خاصة عشان نحل المشكلة.')]]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-gmb_reviews.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-gmb_reviews.js?v=<?= asset_v('assets/ui-gmb_reviews.js') ?>"></script>
     <script>
       document.querySelectorAll('[data-toggle]').forEach(function (b) {
         b.addEventListener('click', function () { var f = document.getElementById(b.dataset.toggle); f.classList.toggle('hidden'); f.querySelector('textarea').focus(); });

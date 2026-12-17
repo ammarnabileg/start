@@ -879,7 +879,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
             'bestt' => t('هنستخدم أحسن أوقاتك: %s'), 'nofit' => t('مفيش مواعيد كفاية في الأيام والساعات دي لـ %s سطر'), 'pv' => t('معاينة'), 'pvof' => t('%s من %s'), 'nowL' => t('فورًا'), 'queueL' => t('في الطابور'), 'draftL' => t('مسودة'), 'left' => t('فاضل %s سطر محتاجين تصليح'), 'reset' => t('هتمسح الجدول وتبدأ من الأول. متأكد؟'), 'empty' => t('مفيش سطور'),
         ],
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-bulk.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-bulk.js?v=<?= asset_v('assets/ui-bulk.js') ?>"></script>
     <?php if (can('posts.create')): include __DIR__ . '/../partials/quote_cards.php'; endif; ?>
     <?php
 });

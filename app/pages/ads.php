@@ -499,13 +499,13 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
           'imp' => t('الظهور: عدد المرات اللي الإعلان ظهر فيها، حتى لو لنفس الشخص أكتر من مرة.')],
         'kSel' => t('اختيار الصف'), 'kQuick' => t('نظرة سريعة على الحملة')]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script>window.ADX = <?= json_encode(['keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['/', t('البحث في الحملات')], ['n', t('حملة جديدة')], ['a', t('حسابات الإعلانات')], ['?', t('الاختصارات')]], 'create' => url('ad_builder'), 'best' => t('أعلى نسبة ضغط'), 'low' => t('نسبة ضغط ضعيفة')], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/ui-ads.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ui-ads2.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ui-ads3.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ui-ads4.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-ads.js?v=<?= asset_v('assets/ui-ads.js') ?>"></script>
+    <script src="assets/ui-ads2.js?v=<?= asset_v('assets/ui-ads2.js') ?>"></script>
+    <script src="assets/ui-ads3.js?v=<?= asset_v('assets/ui-ads3.js') ?>"></script>
+    <script src="assets/ui-ads4.js?v=<?= asset_v('assets/ui-ads4.js') ?>"></script>
     <script>window.ADX5 = <?= json_encode(['pause' => t('إيقاف الحملة'), 'resume' => t('تشغيل الحملة'), 'ownerOnly' => t('التشغيل لصاحب الشركة بس'), 'budget' => t('الميزانية'), 'daily' => t('يومية'), 'lifetime' => t('إجمالية'), 'save' => t('حفظ'),
       'confirm' => t('أوافق إن ده هيصرف فلوس من حساب الإعلانات'), 'needConf' => t('علّم على خانة الموافقة الأول'), 'busy' => t('بنبعت للمنصة…'), 'done' => t('اتعمل ✓'), 'err' => t('حصلت مشكلة. جرب تاني.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-ads5.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-ads5.js?v=<?= asset_v('assets/ui-ads5.js') ?>"></script>
     <script>window.ADX6 = <?= json_encode(['csrf' => csrf_token(), 'api' => url('ad_campaign'), 'range' => $range, 'spend' => can('ads.spend'), 'T' => ['active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'),
       'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'), 'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'),
       'ownerOnly' => t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'), 'budgetT' => t('تعديل الميزانية'), 'budgetOk' => t('راجعت المبلغ الجديد وموافق إنه ممكن يزوّد الصرف.'),
@@ -514,6 +514,6 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
       'share' => t('توزيع الإنفاق'), 'shareHint' => t('اضغط على أي حملة عشان توصلها في الجدول.'), 'otherCur' => t('+ %s حملة بعملات تانية'), 'others' => t('الباقي'),
       'compare' => t('قارن'), 'compareT' => t('مقارنة الحملات'), 'pick2' => t('اختار من 2 لـ 4 حملات للمقارنة.'), 'winner' => t('الأفضل'),
       'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpr' => t('تكلفة النتيجة'), 'mixed' => t('العملات مختلفة، فالمقارنة بالأرقام مش بالفلوس.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-ads6.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-ads6.js?v=<?= asset_v('assets/ui-ads6.js') ?>"></script>
     <?php
 }, ['full' => true]);

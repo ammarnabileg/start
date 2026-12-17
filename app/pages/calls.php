@@ -243,7 +243,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
           <?php endif; ?>
         </div>
         <script>window.CLX = <?= json_encode(['copied' => t('اتنسخ')], JSON_UNESCAPED_UNICODE) ?>;</script>
-        <script src="assets/ui-calls.js?v=<?= e(APP_VERSION) ?>"></script>
+        <script src="assets/ui-calls.js?v=<?= asset_v('assets/ui-calls.js') ?>"></script>
         <?php
         return;
     }
@@ -404,7 +404,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
     <?php endif; ?>
     <script>window.CLX = <?= json_encode(['copied' => t('اتنسخ'), 'today' => t('النهارده'), 'yday' => t('امبارح'), 'chart' => t('المكالمات في آخر 14 يوم'), 'in' => t('واردة'), 'out' => t('صادرة'), 'miss' => t('فايتة'),
       'ago' => [t('دلوقتي'), t('من %s دقيقة'), t('من %s ساعة'), t('من %s يوم')], 'lang' => lang()], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/ui-calls.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-calls.js?v=<?= asset_v('assets/ui-calls.js') ?>"></script>
     <?php $clpT = ['close' => t('إغلاق'), 'newCall' => t('مكالمة جديدة'), 'howSub' => t('من رقم الشركة إلى العميل، ثم إلى جوالك'), 'stepCo' => t('رقم الشركة'), 'stepCust' => t('العميل'), 'stepYou' => t('جوالك'),
       'flowNote' => t('نتصل بالعميل من رقم الشركة، وعندما يرد يرنّ جوالك فتتحدث معه منه. لا يمر الصوت عبر المتصفح.'), 'from' => t('من الرقم'), 'to' => t('اتصل بـ'), 'toPh' => t('اسم العميل أو رقمه'), 'keypad' => t('لوحة الأرقام'),
       'fwd' => t('حوّلها إلى (جوالك)'), 'fwdHint' => t('سيرنّ هذا الرقم عندما يرد العميل. نحفظه لك للمرة القادمة.'), 'cost' => t('التكلفة'), 'perMin' => t('دقيقة'), 'ifLasts' => t('لو استمرت'), 'min' => t('%s د'), 'total' => t('مكالمة %s دقائق ≈ %s'),
@@ -416,6 +416,6 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       'openLead' => t('افتح ملف العميل'), 'err' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'noPerm' => t('المكالمات لصاحب الشركة فقط لأنها بتكلفة.')];
     $clpVoice = array_map(function ($n) { return ['n' => ph_e164((string)$n['phoneNumber']), 'fwd' => preg_match('/^tel:/', (string)($n['pstnForwardTo'] ?? '')) ? substr((string)$n['pstnForwardTo'], 4) : '']; }, $voice); ?>
     <script>window.CLP = <?= json_encode(['url' => url('calls'), 'csrf' => csrf_token(), 'canCall' => $owner, 'voice' => $clpVoice, 'phEx' => cx_phone(), 't' => $clpT], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
-    <script src="assets/calls-pro.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/calls-pro.js?v=<?= asset_v('assets/calls-pro.js') ?>"></script>
     <?php
 });

@@ -222,6 +222,6 @@ render(t('صور جوجل بيزنس'), 'gmb_media', function () use ($z, $accou
       'confirmDel' => t('حذف الصورة دي من جوجل؟ مفيش رجوع.'), 'deleted' => t('اتحذفت الصورة'), 'leave' => t('فيه صور لسه بتترفع. تخرج؟'), 'cover16' => t('الغلاف أحسن يكون عرضي 16:9'), 'logoSq' => t('اللوجو أحسن يكون مربع'),
       'k' => t('← → تنقل · Del حذف · Esc قفل'),
     ], 'targets' => ['COVER' => 1, 'LOGO' => 1, 'EXTERIOR' => 3, 'INTERIOR' => 3, 'FOOD_AND_DRINK' => 3, 'PRODUCT' => 3, 'TEAMS' => 1, 'AT_WORK' => 2]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-gmb_media.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-gmb_media.js?v=<?= asset_v('assets/ui-gmb_media.js') ?>"></script>
     <?php
 });

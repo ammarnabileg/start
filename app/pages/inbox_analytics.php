@@ -162,7 +162,7 @@ $__sec = function () use ($z, $fx, $res, $errs, $days, $from, $to, $plat, $platf
             ?>
             <div id="ia-chart" class="h-64" data-cfg="<?= e(json_encode(['labels' => $lab, 'rv' => $rv, 'sv' => $sv, 'rl' => t('وصلت'), 'sl' => t('اتبعتت')], JSON_UNESCAPED_UNICODE)) ?>"><?= an_bars($bars, 'bg-cyan-500') ?></div>
             <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
-            <script src="assets/charts.js?v=<?= e(APP_VERSION) ?>"></script>
+            <script src="assets/charts.js?v=<?= asset_v('assets/charts.js') ?>"></script>
             <script>
             (function () {
               var el = document.getElementById('ia-chart'); if (!el || !window.AnCharts) return;

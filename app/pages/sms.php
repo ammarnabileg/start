@@ -283,6 +283,6 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
       'saved' => t('اتحفظ القالب'), 'tplName' => t('اسم القالب؟'), 'del' => t('امسح'), 'many' => t('الرسالة هتتقسم على %s رسايل وكل واحدة بتتحسب.'),
       'confirmPaid' => t('الرسالة هتتبعت فعلاً وهتتحسب. نكمل؟'), 'optMine' => t('تنبيه: الرقم ده لغى الاشتراك (STOP) قبل كده. هيتبعت عادي من خطك.'), 'optPaid' => t('تنبيه: الرقم ده لغى الاشتراك (STOP). زيرنيو هيرفض الرسالة من أرقام الشركة، ابعتها من رقمك لو عاوز توصله.'), 'optConfirm' => t('الرقم ده لغى الاشتراك قبل كده.'), 'confirmMine' => t('الرسالة هتتبعت من خطك. نكمل؟'),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-sms.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-sms.js?v=<?= asset_v('assets/ui-sms.js') ?>"></script>
     <?php
 });

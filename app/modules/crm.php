@@ -10,15 +10,27 @@ class CrmLockedException extends CrmException {} // عميل زميل: نتخط�
 /** العملية مش متاحة في خطة Apollo الحالية (المفتاح سليم) */
 class CrmPlanException extends CrmException {}
 
-function crm_stages(): array
+function crm_stage_defaults(string $l): array
 {
-    // #66 الأسماء بتتغير، والمراحل الزيادة بتتحط قبل "بقى عميل"
-    $base = ['new' => t('جديد'), 'contacted' => t('اتكلمنا معاه'), 'qualified' => t('مهتم'), 'proposal' => t('عرض سعر')];
-    $c = function_exists('crm_stage_cfg') && function_exists('ws') && ws('id') ? crm_stage_cfg() : ['labels' => [], 'custom' => []];
-    foreach ((array)$c['custom'] as $x) if (!empty($x['key'])) $base[$x['key']] = (string)$x['label'];
-    $base += ['won' => t('بقى عميل'), 'lost' => t('مش مناسب')];
-    foreach ((array)$c['labels'] as $k => $v) if (isset($base[$k]) && trim((string)$v) !== '') $base[$k] = mb_substr((string)$v, 0, 40);
-    return $base;
+    return $l === 'en' ? ['new' => 'New', 'contacted' => 'Contacted', 'qualified' => 'Qualified', 'proposal' => 'Proposal', 'won' => 'Won', 'lost' => 'Lost']
+        : ['new' => 'جديد', 'contacted' => 'اتكلمنا معاه', 'qualified' => 'مهتم', 'proposal' => 'عرض سعر', 'won' => 'بقى عميل', 'lost' => 'مش مناسب'];
+}
+/** أسماء المراحل بلغة الواجهة (أو باللغة المطلوبة): لكل مرحلة اسم عربي واسم إنجليزي */
+function crm_stages(?string $l = null): array
+{
+    $l = $l ?? (function_exists('lang') ? lang() : 'ar'); $l = $l === 'en' ? 'en' : 'ar';
+    $ar = crm_stage_defaults('ar'); $en = crm_stage_defaults('en');
+    $c = function_exists('crm_stage_cfg') && function_exists('ws') && ws('id') ? crm_stage_cfg() : ['labels' => [], 'custom' => [], 'en' => []];
+    $order = ['new', 'contacted', 'qualified', 'proposal'];
+    $cust = []; foreach ((array)$c['custom'] as $x) if (!empty($x['key'])) { $order[] = $x['key']; $cust[$x['key']] = $x; }
+    $order[] = 'won'; $order[] = 'lost';
+    $out = [];
+    foreach ($order as $k) {
+        $a = trim((string)($c['labels'][$k] ?? '')) ?: (isset($cust[$k]) ? (string)$cust[$k]['label'] : $ar[$k]);
+        $e = trim((string)($c['en'][$k] ?? '')) ?: (isset($cust[$k]) ? trim((string)($cust[$k]['label_en'] ?? '')) : $en[$k]);
+        $out[$k] = mb_substr($l === 'en' ? ($e !== '' ? $e : $a) : $a, 0, 40);
+    }
+    return $out;
 }
 
 function crm_sources(): array

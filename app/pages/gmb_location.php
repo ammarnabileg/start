@@ -564,6 +564,6 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       'dirtyN' => t('تعديلات مش محفوظة في %s'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'copied' => t('اتنسخ'), 'saveN' => t('حفظ على %s فروع'), 'confirmN' => t('هتستبدل المواعيد في %s فروع تانية غير الفرع ده:'), 'confirmEnd' => t('متأكد؟'),
       'hol' => ws_country() !== 'EG' ? [] : [['12-31', t('ليلة رأس السنة')], ['01-01', t('رأس السنة')], ['01-07', t('عيد الميلاد (شرقي)')], ['04-25', t('تحرير سينا')], ['05-01', t('عيد العمال')], ['07-23', t('ثورة يوليو')], ['10-06', t('6 أكتوبر')]],
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-gmb_location.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-gmb_location.js?v=<?= asset_v('assets/ui-gmb_location.js') ?>"></script>
     <?php
 });

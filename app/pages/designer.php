@@ -402,13 +402,13 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
     paint();
   })();</script>
   <script src="assets/vendor/fabric-5.3.0.min.js" defer></script>
-  <script src="assets/designer.js?v=<?= e(APP_VERSION) ?>" defer></script>
+  <script src="assets/designer.js?v=<?= asset_v('assets/designer.js') ?>" defer></script>
   <script src="assets/vendor/jspdf-4.2.1.umd.min.js" defer></script>
-  <script src="assets/designer-pro.js?v=<?= e(APP_VERSION) ?>" defer></script>
-  <script src="assets/designer-plus.js?v=<?= e(APP_VERSION) ?>" defer></script>
-  <script src="assets/designer-tpl.js?v=<?= e(APP_VERSION) ?>" defer></script>
-  <script src="assets/designer-tools.js?v=<?= e(APP_VERSION) ?>" defer></script>
-  <script src="assets/designer-kit.js?v=<?= e(APP_VERSION) ?>" defer></script>
+  <script src="assets/designer-pro.js?v=<?= asset_v('assets/designer-pro.js') ?>" defer></script>
+  <script src="assets/designer-plus.js?v=<?= asset_v('assets/designer-plus.js') ?>" defer></script>
+  <script src="assets/designer-tpl.js?v=<?= asset_v('assets/designer-tpl.js') ?>" defer></script>
+  <script src="assets/designer-tools.js?v=<?= asset_v('assets/designer-tools.js') ?>" defer></script>
+  <script src="assets/designer-kit.js?v=<?= asset_v('assets/designer-kit.js') ?>" defer></script>
 <?php if ($cpItem): ?>
   <script>/* محرّر مدمج لخطة المحتوى: تحميل اللوجو تلقائيًا + حفظ التصميم على المنشور */
   (function(){

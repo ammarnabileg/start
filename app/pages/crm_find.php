@@ -127,6 +127,6 @@ render(t('ابحث عن أشخاص'), 'crm_find', function () use ($icp, $senior
             'lookNo' => t('محتاجين عميلين على الأقل "بقوا عملاء" أو "مهتمين" عشان نعرف شبههم.'), 'lookWon' => t('الفلاتر اتملت من %s عميل كسبتهم. عدّلها لو حابب ودوس ابحث.'), 'lookWarm' => t('الفلاتر اتملت من %s عميل مهتمين (لسه مفيش عملاء كفاية كسبتهم).'),
             'saved' => t('بحوث محفوظة · بتتعاد كل يوم وتطلّعلك الجداد'), 'newN' => t('%s جديد'), 'noNew' => t('مفيش جداد'), 'askName' => t('اسم للبحث ده؟ (مثلاً: مديرين تسويق في الرياض)'),
             'del' => t('امسح البحث ده؟'), 'run' => t('حدّث'), 'newOnly' => t('الجداد بس من: %s'), 'last' => t('آخر تحديث: %s'), 'load' => t('افتح الفلاتر')]], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/ui-crm_find.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-crm_find.js?v=<?= asset_v('assets/ui-crm_find.js') ?>"></script>
     <?php
 }, ['full' => true]);

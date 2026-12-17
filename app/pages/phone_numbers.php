@@ -384,6 +384,6 @@ render(t('أرقام التليفون'), 'phone_numbers', function () use ($z, $
       <p class="text-xs text-ink-500 mt-6"><?= e(t('الرقم التجريبي لواتساب: %s (للتجربة بس، مش رقمك).', "\u{2066}" . $data['sandbox']['phoneNumber'] . "\u{2069}")) ?></p>
     <?php endif; ?>
     <script>window.PHX = <?= json_encode(['copied' => t('اتنسخ')], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/ui-phone_numbers.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-phone_numbers.js?v=<?= asset_v('assets/ui-phone_numbers.js') ?>"></script>
     <?php
 });

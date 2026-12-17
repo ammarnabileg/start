@@ -239,9 +239,9 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
   <dialog id="qr-dlg" class="p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40"><div class="p-5 text-center space-y-3"><b id="qr-n" class="block text-ink-900"></b><img id="qr-img" class="mx-auto w-64 h-64" alt="QR"><div class="flex gap-2 justify-center"><a id="qr-dl" class="btn-primary !py-1.5 !text-xs" download="qr.png"><?= e(t('تحميل PNG')) ?></a><button type="button" class="btn-ghost !py-1.5 !text-xs" onclick="this.closest('dialog').close()"><?= e(t('إغلاق')) ?></button></div></div></dialog>
   <script>window.CAP = <?= json_encode(['copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'reading' => t('بيقرا الكارت…'), 'none' => t('مالقيناش كلام واضح. جرّب صورة أوضح.'), 'review' => t('راجع البيانات واحفظ'), 'saved' => t('اتضاف ✓'), 'merged' => t('كان موجود، اتحدّث ✓'), 'open' => t('افتح العميل'), 'leads' => url('crm_leads'), 'csrf' => csrf_token()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/vendor/qrcode-generator-1.4.4.js"></script>
-  <script src="assets/extract.js?v=<?= e(APP_VERSION) ?>"></script>
-  <script src="assets/crm-capture.js?v=<?= e(APP_VERSION) ?>"></script>
-  <script src="assets/cap-ux.js?v=<?= e(APP_VERSION) ?>"></script>
-  <script src="assets/hub-ui.js?v=<?= e(APP_VERSION) ?>"></script>
-  <script src="assets/hub.js?v=<?= e(APP_VERSION) ?>"></script>
+  <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
+  <script src="assets/crm-capture.js?v=<?= asset_v('assets/crm-capture.js') ?>"></script>
+  <script src="assets/cap-ux.js?v=<?= asset_v('assets/cap-ux.js') ?>"></script>
+  <script src="assets/hub-ui.js?v=<?= asset_v('assets/hub-ui.js') ?>"></script>
+  <script src="assets/hub.js?v=<?= asset_v('assets/hub.js') ?>"></script>
 <?php });

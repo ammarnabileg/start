@@ -119,6 +119,6 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     <div id="cb-list" class="grid md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
     <?php endif; ?>
     <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
-    <script src="assets/content-bank.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/content-bank.js?v=<?= asset_v('assets/content-bank.js') ?>"></script>
     <?php
 });

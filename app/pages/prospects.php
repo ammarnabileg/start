@@ -449,14 +449,14 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
         'keep' => t('دي اللي هتفضل'), 'merged' => t('اتدمج ✓'), 'mgDone' => t('خلصنا الدمج'), 'dupFound' => t('موجود قبل كده: %s - هيتدمج معاه.'), 'seqLoad' => t('بنجيب الـ Sequences…'), 'noSeq' => t('مفيش Sequences في Apollo.'), 'enriched' => t('اتكشف %s'), 'added' => t('اتضاف ✓'), 'f' => ['name' => t('الاسم'), 'phone' => t('الرقم'), 'email' => t('الإيميل'), 'company' => t('الشركة'), 'title' => t('المسمى'), 'stage' => t('المرحلة'), 'country' => t('الدولة')]]], 'selfUrl' => url('prospects'), 'findUrl' => url('crm_find'), 'leadUrl' => url('crm_leads'), 'syncDue' => $syncDue,
         'xlsLib' => 'assets/vendor/xlsx-0.20.3.full.min.js?v=' . APP_VERSION, 'stages' => $stages, 'members' => $members,
         'L' => lead_popup_L()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/mk-list.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/lead-popup.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/prospects.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/extract.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
+    <script src="assets/lead-popup.js?v=<?= asset_v('assets/lead-popup.js') ?>"></script>
+    <script src="assets/prospects.js?v=<?= asset_v('assets/prospects.js') ?>"></script>
+    <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
     <script>window.PCARD = <?= json_encode(['api' => url('crm_capture'), 'csrf' => csrf_token(), 'self' => url('prospects'), 'T' => ['dropT' => t('اسحب صورة البطاقة هنا'), 'dropD' => t('أو اضغط تصوّرها بالموبايل، أو الصق صورة (Ctrl+V)'), 'reading' => t('بنقرا البطاقة…'), 'none' => t('مالقيناش كلام واضح. جرّب صورة أوضح وفي إضاءة كويسة.'),
       'lines' => t('الكلام اللي اتقرا - اضغط على سطر وبعدين على الخانة اللي يروح لها'), 'pick' => t('اختار الخانة دلوقتي'), 'name' => t('الاسم'), 'phone' => t('الرقم'), 'email' => t('الإيميل'), 'company' => t('الشركة'), 'title' => t('المسمى'), 'site' => t('الموقع'), 'event' => t('اتقابلنا فين؟'), 'eventP' => t('معرض، اجتماع، مناسبة…'),
       'keep' => t('افتكر المكان للبطاقات الجاية'), 'save' => t('احفظ وافتح ملفه'), 'saveNext' => t('احفظ وصوّر اللي بعدها'), 'retake' => t('صورة تانية'), 'dup' => t('موجود قبل كده: %s - هيتحدّث بدل ما يتكرر'), 'need' => t('لازم رقم أو إيميل'), 'saved' => t('اتضاف ✓'), 'merged' => t('كان موجود واتحدّث ✓'), 'count' => t('%s بطاقة النهارده'), 'err' => t('حصلت مشكلة. جرّب تاني.'), 'wa' => t('واتساب'), 'call' => t('اتصال')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/pr-card.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/prospects-pro.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/pr-card.js?v=<?= asset_v('assets/pr-card.js') ?>"></script>
+    <script src="assets/prospects-pro.js?v=<?= asset_v('assets/prospects-pro.js') ?>"></script>
     <?php
 });

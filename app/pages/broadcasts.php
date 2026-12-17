@@ -278,7 +278,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
           'biz' => ws('name'), 'sample' => t('أحمد'), 'searchTpl' => t('ابحث في القوالب...'), 'searchC' => t('ابحث بالاسم أو الرقم...'), 'selAll' => t('تحديد الظاهر'), 'none' => t('مفيش'),
           'approx' => t('حوالي %s شخص هيستلموها'), 'exact' => t('%s شخص هيستلموها'), 'allSubs' => t('كل المشتركين (%s)'), 'noTpl' => t('اختار قالب'), 'pickTpl' => t('اختار قالب عشان تشوف المعاينة'),
           'sumName' => t('الحملة'), 'sumTpl' => t('القالب'), 'sumTo' => t('المستلمين'), 'note' => t('العدد النهائي بيتحسب في الخطوة الجاية قبل الإرسال.'), 'cat' => ['MARKETING' => t('تسويق'), 'UTILITY' => t('خدمي'), 'AUTHENTICATION' => t('تحقق')], 'tplCats' => array_combine(array_map(function ($t) { return ($t['name'] ?? '') . '|' . ($t['language'] ?? ''); }, $templates), array_map(function ($t) { return strtoupper((string)($t['category'] ?? '')); }, $templates)) ?: new stdClass()], JSON_UNESCAPED_UNICODE) ?>;</script>
-        <script src="assets/wa-ux.js?v=<?= e(APP_VERSION) ?>"></script>
+        <script src="assets/wa-ux.js?v=<?= asset_v('assets/wa-ux.js') ?>"></script>
         <?php
         return;
     }

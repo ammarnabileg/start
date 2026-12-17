@@ -367,6 +367,6 @@ function gmb_switcher(array $options, ?array $loc, string $page): void
             </div>
           </div>
         </div>
-    <script src="assets/gmb-switch.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/gmb-switch.js?v=<?= asset_v('assets/gmb-switch.js') ?>"></script>
     <?php
 }

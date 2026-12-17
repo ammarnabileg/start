@@ -215,5 +215,5 @@ render(t('المنافسين'), 'competitors', function () use ($payload, $kinds
 .dark .wh-ring{background:rgba(255,255,255,.02);border-color:#1E4431}.dark .wh-iss,.dark [data-site] .cs-sec{border-color:#1E4431}
 @media(max-width:760px){.wh-hero{grid-template-columns:1fr}.wh-rings{grid-template-columns:repeat(3,minmax(0,1fr))}.wh-ring svg{width:70px;height:70px}.wh-ring>b{top:calc(1rem + 35px);font-size:1.15rem}}
 </style>
-  <script src="assets/comp-ux.js?v=<?= e(APP_VERSION) ?>"></script>
+  <script src="assets/comp-ux.js?v=<?= asset_v('assets/comp-ux.js') ?>"></script>
 <?php });

@@ -690,3 +690,10 @@ function csv_safe(array $row): array
 {
     return array_map(function ($v) { if (!is_string($v) || $v === '' || is_numeric($v)) return $v; return strpos("=+-@\t\r", $v[0]) !== false ? "'" . $v : $v; }, $row);
 }
+
+/** رقم نسخة الملف حسب وقت تعديله، حتى يحمّل المتصفح النسخة الجديدة بعد أي تعديل */
+function asset_v(string $p): string
+{
+    $f = dirname(__DIR__) . '/' . ltrim($p, '/');
+    return (string)(@filemtime($f) ?: APP_VERSION);
+}

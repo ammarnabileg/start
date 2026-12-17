@@ -262,6 +262,6 @@ render(t('بروفايل واتساب'), 'wa_profile', function () use ($z, $fx,
       'c_photo' => t('صورة بروفايل'), 'c_about' => t('نبذة'), 'c_desc' => t('وصف أطول من 80 حرف'), 'c_addr' => t('العنوان'), 'c_email' => t('الإيميل'), 'c_web' => t('موقع إلكتروني'), 'c_cat' => t('المجال'),
       'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'sq' => t('الصورة مش مربعة (%s×%s) - واتساب هيقصها دايرة من النص.'), 'small' => t('الصورة صغيرة (%s×%s) - هتبان مش واضحة.'), 'bad' => t('مش قادرين نفتح الصورة من الرابط ده.'),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-wa_profile.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-wa_profile.js?v=<?= asset_v('assets/ui-wa_profile.js') ?>"></script>
     <?php
 });

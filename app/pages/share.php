@@ -45,7 +45,7 @@ $groups = []; foreach ($files as $r) { $rel = $base !== '' ? ltrim(substr((strin
 <?= html_open() ?>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title><?= e($title . ' · ' . $wsName) ?></title>
-<link rel="stylesheet" href="assets/app.css?v=<?= e(APP_VERSION) ?>">
+<link rel="stylesheet" href="assets/app.css?v=<?= asset_v('assets/app.css') ?>">
 <style>:root{--ink-50:245 247 251;--ink-100:237 241 248;--ink-200:221 227 238;--ink-300:195 205 223;--ink-400:138 151 176;--ink-500:95 109 136;--ink-600:69 82 109;--ink-700:49 61 87;--ink-800:29 40 66;--ink-900:13 22 48;--brand-50:238 244 255;--brand-100:219 231 255;--brand-500:59 111 240;--brand-600:37 87 224;--brand-700:29 69 189;--cyan-600:8 145 178;--surface:255 255 255}</style>
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;600&display=swap" rel="stylesheet">
 </head>

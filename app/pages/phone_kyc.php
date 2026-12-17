@@ -250,6 +250,6 @@ render($fix ? t('تصحيح بيانات الرقم') : t('بيانات الهو
       </aside>
     </form>
     <script>window.KYX = <?= json_encode(['fix' => (bool)$fix, 's' => ['step' => t('%s من %s'), 'pick' => t('اختار ملف أو اسحبه هنا'), 'big' => t('أكبر من 10 ميجا'), 'type' => t('لازم PDF أو صورة'), 'left' => t('ناقص:'), 'confirm' => t('هتبعت البيانات وتطلب الرقم دلوقتي. متأكد؟'), 'confirmFix' => t('هتبعت التصحيحات للمراجعة. متأكد؟'), 'sending' => t('بيتبعت...')]], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/ui-phone_kyc.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-phone_kyc.js?v=<?= asset_v('assets/ui-phone_kyc.js') ?>"></script>
     <?php
 });

@@ -14,10 +14,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', t('اتحفظ ✓')); $back('apollo');
     }
     if ($a === 'stages') {
-        $c = crm_stage_cfg(); $c['labels'] = []; $c['colors'] = [];
-        // الاسم بيتحفظ بس لو اتغير فعلًا، عشان الاسم الأصلي يفضل يتترجم مع لغة الواجهة
-        $defs = ['new' => t('جديد'), 'contacted' => t('اتكلمنا معاه'), 'qualified' => t('مهتم'), 'proposal' => t('عرض سعر'), 'won' => t('بقى عميل'), 'lost' => t('مش مناسب')];
+        $c = crm_stage_cfg(); $c['labels'] = []; $c['colors'] = []; $c['en'] = [];
+        // الاسم بيتحفظ بس لو اتغير فعلًا عن الاسم الافتراضي بنفس اللغة
+        $defs = crm_stage_defaults('ar'); $defsEn = crm_stage_defaults('en');
         foreach ((array)($_POST['label'] ?? []) as $k => $v) { $v = mb_substr(trim((string)$v), 0, 40); if ($v !== '' && ($defs[$k] ?? null) !== $v) $c['labels'][(string)$k] = $v; }
+        foreach ((array)($_POST['label_en'] ?? []) as $k => $v) { $v = mb_substr(trim((string)$v), 0, 40); if ($v !== '' && ($defsEn[$k] ?? null) !== $v) $c['en'][(string)$k] = $v; }
         foreach ((array)($_POST['color'] ?? []) as $k => $v) if (isset($pal[$v])) $c['colors'][(string)$k] = $v;
         $cust = [];
         foreach ((array)$c['custom'] as $x) {
@@ -26,20 +27,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ((int)$st->fetchColumn()) { flash('error', t('المرحلة "%s" فيها عملاء. انقلهم لمرحلة تانية الأول.', $x['label'])); $back('stages'); }
                 continue;
             }
-            $x['label'] = $c['labels'][$x['key']] ?? $x['label']; $x['color'] = $c['colors'][$x['key']] ?? $x['color']; unset($c['labels'][$x['key']]); $cust[] = $x;
+            $x['label'] = $c['labels'][$x['key']] ?? $x['label']; $x['label_en'] = $c['en'][$x['key']] ?? ''; unset($c['en'][$x['key']]); $x['color'] = $c['colors'][$x['key']] ?? $x['color']; unset($c['labels'][$x['key']]); $cust[] = $x;
         }
         $nl = mb_substr(trim((string)($_POST['new_label'] ?? '')), 0, 40);
-        if ($nl !== '' && count($cust) < 4) $cust[] = ['key' => 'c' . substr(bin2hex(random_bytes(3)), 0, 5), 'label' => $nl, 'color' => isset($pal[$_POST['new_color'] ?? '']) ? $_POST['new_color'] : 'teal'];
+        if ($nl !== '' && count($cust) < 4) $cust[] = ['key' => 'c' . substr(bin2hex(random_bytes(3)), 0, 5), 'label' => $nl, 'label_en' => mb_substr(trim((string)($_POST['new_label_en'] ?? '')), 0, 40), 'color' => isset($pal[$_POST['new_color'] ?? '']) ? $_POST['new_color'] : 'teal'];
         $c['custom'] = $cust;
         save_setting('crm_stages_' . $wid, json_encode($c, JSON_UNESCAPED_UNICODE)); log_activity('crm.stages', (string)count($cust));
         flash('success', t('اتحفظ ✓')); $back('stages');
     }
     if ($a === 'pipes') {
-        $o = [];
-        foreach ((array)($_POST['pl'] ?? []) as $k => $v) { $v = mb_substr(trim((string)$v), 0, 40); if ($v === '' && empty($_POST['pdel'][$k])) { $pp = crm_pipelines(); if (isset($pp[(string)$k])) $v = (string)$pp[(string)$k]; } /* الاسم اتمسح بالغلط: يفضل */ if ($v !== '' && empty($_POST['pdel'][$k])) $o[] = ['key' => (string)$k, 'label' => $v]; elseif ($k === 'sales') $o[] = ['key' => 'sales', 'label' => t('المبيعات')]; }
+        $o = []; $pa = crm_pipelines('ar');
+        foreach ((array)($_POST['pl'] ?? []) as $k => $v) {
+            $k = (string)$k; $v = mb_substr(trim((string)$v), 0, 40); $ve = mb_substr(trim((string)($_POST['pl_en'][$k] ?? '')), 0, 40);
+            if (!empty($_POST['pdel'][$k]) && $k !== 'sales') continue;
+            if ($v === '') $v = (string)($pa[$k] ?? ''); // الاسم اتمسح بالغلط: يفضل
+            if ($v === '' && $k !== 'sales') continue;
+            $o[] = ['key' => $k, 'label' => $v, 'label_en' => $ve];
+        }
         foreach ((array)($_POST['pdel'] ?? []) as $k => $_) if ($k !== 'sales') db()->prepare("UPDATE crm_leads SET pipeline = 'sales' WHERE workspace_id = ? AND pipeline = ?")->execute([$wid, (string)$k]);
         $n = mb_substr(trim((string)($_POST['new_pipe'] ?? '')), 0, 40);
-        if ($n !== '' && count($o) < 8) $o[] = ['key' => $slug('', 'p'), 'label' => $n];
+        if ($n !== '' && count($o) < 8) $o[] = ['key' => $slug('', 'p'), 'label' => $n, 'label_en' => mb_substr(trim((string)($_POST['new_pipe_en'] ?? '')), 0, 40)];
         save_setting('crm_pipes_' . $wid, json_encode($o, JSON_UNESCAPED_UNICODE)); flash('success', t('اتحفظ ✓')); $back('pipes');
     }
     if ($a === 'fields') {
@@ -109,22 +116,26 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
       <p class="text-xs text-ink-500 mb-3"><?= e(t('غيّر الأسماء والألوان، وضيف لحد 4 مراحل زيادة (بتتحط قبل "بقى عميل"). "جديد" و"بقى عميل" و"مش مناسب" أساسيين في التقارير فمابيتمسحوش.')) ?></p>
       <?php $tot = max(1, array_sum(array_map('intval', array_intersect_key($cnt ?? [], $stages)))); ?><div class="st-flow"><?php $i = 0; foreach ($stages as $k => $v): $n = (int)($cnt[$k] ?? 0); ?><div class="st-step"><span class="st-dot <?= e($colors[$k]) ?>"><?= ++$i ?></span><b><?= e($v) ?></b><em><?= $n ?></em><i style="--w:<?= (int)round(100 * $n / $tot) ?>%"></i></div><?php endforeach; ?></div>
       <form method="post" class="space-y-1.5 st-form" data-confirm="<?= e(t('سيتم حذف العناصر المحددة نهائيًا. متابعة؟')) ?>" data-confirm-if="[name^=del]:checked,[name^=pdel]:checked,[name^=fdel]:checked"><?= csrf_field() ?><input type="hidden" name="action" value="stages">
+        <?php $stAr = crm_stages('ar'); $stEn = crm_stages('en'); $stDefEn = crm_stage_defaults('en'); ?>
+        <div class="st-langh flex items-center gap-2 text-[11px] text-ink-500 font-medium"><span class="w-24 shrink-0"></span><span class="flex-1">العربية</span><span class="flex-1" dir="ltr" style="text-align:start">English</span><span class="w-[150px]"></span></div>
         <?php foreach ($stages as $k => $v): $isC = in_array($k, $custKeys, true); ?>
           <div class="st-row flex items-center gap-2 text-sm"><span class="st-pill w-24 shrink-0 text-center text-[11px] px-2 py-0.5 rounded-full <?= e($colors[$k]) ?>"><?= e($v) ?></span>
-            <input name="label[<?= e($k) ?>]" value="<?= e($v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" <?= $dis ?>><?= $palSel('color[' . $k . ']', $curColor($k)) ?>
+            <input name="label[<?= e($k) ?>]" value="<?= e($stAr[$k] ?? $v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" lang="ar" placeholder="الاسم بالعربية" <?= $dis ?>><input name="label_en[<?= e($k) ?>]" value="<?= e($stEn[$k] ?? '') ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" lang="en" placeholder="<?= e($stDefEn[$k] ?? 'English name') ?>" <?= $dis ?>><?= $palSel('color[' . $k . ']', $curColor($k)) ?>
             <span class="st-cnt w-10 text-[11px] text-ink-400 text-center"><b><?= (int)($cnt[$k] ?? 0) ?></b> <?= e(t('عميل')) ?></span>
             <?php if ($isC): ?><label class="text-[11px] text-red-600 flex items-center gap-1"><input type="checkbox" name="del[<?= e($k) ?>]" value="1" <?= $dis ?>><?= ui_icon('trash', 'w-3.5 h-3.5') ?> <?= e(t('حذف')) ?></label><?php else: ?><span class="w-6"></span><?php endif; ?></div>
         <?php endforeach; ?>
-        <?php if (count($custKeys) < 4): ?><div class="flex items-center gap-2 pt-2 border-t border-ink-100"><input name="new_label" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" placeholder="<?= e(t('+ مرحلة جديدة (مثلًا: تفاوض)')) ?>" <?= $dis ?>><?= $palSel('new_color', 'teal') ?></div><?php endif; ?>
+        <?php if (count($custKeys) < 4): ?><div class="flex items-center gap-2 pt-2 border-t border-ink-100"><input name="new_label" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" placeholder="+ مرحلة جديدة (مثلًا: تفاوض)" <?= $dis ?>><input name="new_label_en" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" placeholder="+ New stage (e.g. Negotiation)" <?= $dis ?>><?= $palSel('new_color', 'teal') ?></div><?php endif; ?>
         <?php if ($mgr): ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><?php endif; ?></form>
       <p class="text-[11px] text-ink-400 mt-2"><?= e(t('احتمال الإغلاق لكل مرحلة وتوقع الإيراد في نافذة الإعدادات في صفحة العملاء، والنتيجة في تقارير المبيعات.')) ?></p></section>
 
     <section id="pipes" class="<?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 100-4 2 2 0 000 4zM18 9a2 2 0 100-4 2 2 0 000 4zM6 15V9a4 4 0 014-4h6M18 9v6a4 4 0 01-4 4H8"/></svg> <?= e(t('أكتر من Pipeline')) ?></h2>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('افصل المبيعات عن التوظيف أو الشراكات. كل Pipeline ليه قايمته ولوحته في صفحة العملاء، والعميل تقدر تنقله من تفاصيله.')) ?></p>
       <form method="post" class="space-y-1.5 st-form" data-confirm="<?= e(t('سيتم حذف العناصر المحددة نهائيًا. متابعة؟')) ?>" data-confirm-if="[name^=del]:checked,[name^=pdel]:checked,[name^=fdel]:checked"><?= csrf_field() ?><input type="hidden" name="action" value="pipes">
-        <?php foreach (crm_pipelines() as $k => $v): ?><div class="pl-row flex items-center gap-2 text-sm"><input name="pl[<?= e($k) ?>]" value="<?= e($v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" <?= $dis ?>><span class="text-[11px] text-ink-400 w-16 text-center"><?= e(t('%s عميل', (int)($pcnt[$k] ?? 0))) ?></span>
+        <?php $plAr = crm_pipelines('ar'); $plRaw = []; foreach ((json_decode((string)setting('crm_pipes_' . (int)ws('id'), ''), true) ?: []) as $x) if (!empty($x['key'])) $plRaw[$x['key']] = (string)($x['label_en'] ?? ''); ?>
+        <div class="flex items-center gap-2 text-[11px] text-ink-500 font-medium"><span class="flex-1">العربية</span><span class="flex-1" dir="ltr" style="text-align:start">English</span><span class="w-[110px]"></span></div>
+        <?php foreach ($plAr as $k => $v): ?><div class="pl-row flex items-center gap-2 text-sm"><input name="pl[<?= e($k) ?>]" value="<?= e($v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" placeholder="الاسم بالعربية" <?= $dis ?>><input name="pl_en[<?= e($k) ?>]" value="<?= e($plRaw[$k] ?? '') ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" placeholder="<?= e($k === 'sales' ? 'Sales' : 'English name') ?>" <?= $dis ?>><span class="text-[11px] text-ink-400 w-16 text-center"><?= e(t('%s عميل', (int)($pcnt[$k] ?? 0))) ?></span>
           <?php if ($k !== 'sales'): ?><label class="text-[11px] text-red-600 flex items-center gap-1" title="<?= e(t('عملاءه هيرجعوا للمبيعات')) ?>"><input type="checkbox" name="pdel[<?= e($k) ?>]" value="1" <?= $dis ?>><?= ui_icon('trash', 'w-3.5 h-3.5') ?> <?= e(t('حذف')) ?></label><?php else: ?><span class="w-6"></span><?php endif; ?></div><?php endforeach; ?>
-        <input name="new_pipe" maxlength="40" class="input !mt-0 !py-1 text-sm" placeholder="<?= e(t('+ Pipeline جديد (مثلًا: توظيف)')) ?>" <?= $dis ?>>
+        <div class="flex items-center gap-2"><input name="new_pipe" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" placeholder="+ Pipeline جديد (مثلًا: توظيف)" <?= $dis ?>><input name="new_pipe_en" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" placeholder="+ New pipeline (e.g. Hiring)" <?= $dis ?>></div>
         <?php if ($mgr): ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><?php endif; ?></form></section>
 
     <section id="fields" hidden class="hidden <?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 14h6v6h-6zM10 7h4a3 3 0 013 3v4M7 10v4a3 3 0 003 3h4"/></svg> <?= e(t('حقول مخصصة')) ?></h2>
@@ -166,5 +177,5 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
       'if' => t('لو'), 'has' => t('فيها'), 'tag' => t('تاج'), 'addRule' => t('ضيف قاعدة'), 'tryT' => t('جرّب القواعد'), 'tryCo' => t('اسم شركة أو مسمى… مثلًا: مطعم الشام'), 'tryPh' => t('رقم… مثلًا: 9665…'), 'noTag' => t('مفيش تاج هيتحط'),
       'mailBody' => t("أهلًا أحمد،\nده مثال لشكل الإيميل اللي هيوصل لعملائك."), 'unsub' => t('مش عاوز إيميلات تاني'), 'cta' => t('احجز ميعاد'), 'logoUp' => t('ارفع اللوجو أو اختاره من المكتبة'), 'logoCh' => t('غيّر اللوجو'), 'logoRm' => t('شيله')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script>document.addEventListener("click",function(e){var b=e.target.closest("[data-dev]");if(!b)return;var w=b.closest(".mt-side");w.querySelectorAll("[data-dev]").forEach(function(x){x.classList.toggle("on",x===b)});w.classList.toggle("mob",b.dataset.dev==="m");});</script>
-  <script src="assets/crm-set-ux.js?v=<?= e(APP_VERSION) ?>"></script>
+  <script src="assets/crm-set-ux.js?v=<?= asset_v('assets/crm-set-ux.js') ?>"></script>
 <?php });
