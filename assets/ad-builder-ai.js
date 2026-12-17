@@ -15,9 +15,10 @@
   // بحث بُعد استهداف في المنصة (أول نتيجة لكل كلمة) - قراءة بس
   function resolveDim(queries, dim) {
     if (!queries || !queries.length) return Promise.resolve([]);
-    return Promise.all(queries.slice(0, 6).map(function (q) {
+    return Promise.all(queries.slice(0, 8).map(function (q) {
       return fetch(A.geoUrl + '&dim=' + dim + '&q=' + encodeURIComponent(q) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); })
-        .then(function (j) { var x = (j.results || [])[0]; return x ? { id: x.id, name: x.name, size: x.size || null } : null; }).catch(function () { return null; });
+        .then(function (j) { var rs = j.results || [], qn = String(q).toLowerCase().trim(), sc = function (x) { var n = String(x.name || '').toLowerCase(); return (n === qn ? 100 : n.indexOf(qn) === 0 ? 60 : n.indexOf(qn) >= 0 ? 40 : qn.indexOf(n) >= 0 ? 30 : 0) + (x.size ? Math.min(20, Math.log10(+x.size || 1) * 2) : 0) - (x.size && +x.size < 1000 ? 50 : 0); };
+          var x = rs.slice(0, 8).sort(function (a, b) { return sc(b) - sc(a); })[0]; return x && sc(x) > -20 ? { id: x.id, name: x.name, size: x.size || null } : null; }).catch(function () { return null; });
     })).then(function (l) { var seen = {}; return l.filter(function (x) { if (!x || seen[x.id]) return false; seen[x.id] = 1; return true; }); });
   }
   function resolveInterests(queries) { return C.targeting.interests ? resolveDim(queries, 'interest') : Promise.resolve([]); }
@@ -34,6 +35,7 @@
     if (cc.length) { o.countries = cc; o.regions = []; o.cities = []; }
     o.ageMin = clampAge(t.ageMin, 18); o.ageMax = clampAge(t.ageMax, 65); if (o.ageMax < o.ageMin) o.ageMax = 65;
     o.gender = ['all', 'male', 'female'].indexOf(t.gender) >= 0 ? t.gender : 'all'; o.interests = [];
+    if (C.targeting.b2b) { var cs = (t.companySizes || []).map(function (c) { return String(c).toUpperCase(); }).filter(function (c) { return /^[A-I]$/.test(c); }); if (cs.length) o.companySizes = cs; }
     return o;
   }
   function toAd(a) {
@@ -100,7 +102,7 @@
     return '<div class="ai-plan space-y-3 mt-3"><div class="ai-hero"><b>' + esc(c.name || D.campaign.name) + '</b><span>' + esc((S.goals[goal] || [goal])[0]) + ' · ' + esc(c.budgetLevel === 'campaign' && C.cbo ? S.cbo : S.abo) + (daily ? ' · ' + esc(X.money(daily, D.currency)) + '/' + esc(I.day) : '') + '</span>' + (c.why ? '<p>' + esc(c.why) + '</p>' : '') + (c.kpis ? '<p class="ai-kpi">🎯 ' + esc(c.kpis) + '</p>' : '') + '</div>'
       + sets.map(function (s, i) { var t = s.targeting || {}, amt = daily ? Math.round(daily * (+s.budgetShare || 100 / sets.length) / share) : 0;
         return '<div class="ai-set" data-set="' + i + '"><div class="flex flex-wrap items-center gap-2"><span class="ai-n">' + (i + 1) + '</span><b class="text-ink-900">' + esc(s.name || fmt(S.setN, i + 1)) + '</b>' + (s.stage ? '<span class="ai-tag ' + (s.stage === 'warm' ? 'w' : '') + '">' + esc(s.stage === 'warm' ? P2.warm : P2.cold) + '</span>' : '') + (amt ? '<span class="ms-auto text-xs font-bold text-ink-700" dir="ltr">' + esc(X.money(amt, D.currency)) + '/' + esc(I.day) + '</span>' : '') + '</div>'
-          + (s.persona ? '<p class="ai-per">👤 ' + esc(s.persona) + '</p>' : '') + '<p class="text-[11px] text-ink-500 mt-1">' + esc([(t.countries || []).map(function (c2) { return X.flag(c2) + ' ' + X.cname(c2); }).join('، '), (t.ageMin || 18) + '-' + (t.ageMax || 65), t.gender && t.gender !== 'all' ? S['g' + t.gender.charAt(0).toUpperCase() + t.gender.slice(1)] : '', (t.interestQueries || []).join(', ')].filter(Boolean).join(' · ')) + '</p>'
+          + (s.persona ? '<p class="ai-per">👤 ' + esc(s.persona) + '</p>' : '') + (s.targetingWhy ? '<p class="text-[11px] text-brand-700 mt-1">🎯 ' + esc(s.targetingWhy) + '</p>' : '') + '<p class="text-[11px] text-ink-500 mt-1">' + esc([(t.countries || []).map(function (c2) { return X.flag(c2) + ' ' + X.cname(c2); }).join('، '), (t.ageMin || 18) + '-' + (t.ageMax || 65), t.gender && t.gender !== 'all' ? S['g' + t.gender.charAt(0).toUpperCase() + t.gender.slice(1)] : '', (t.interestQueries || []).join(', ')].filter(Boolean).join(' · ')) + '</p>'
           + '<div class="ai-ads mt-2"></div></div>'; }).join('')
       + ((plan.tips || []).length ? '<div class="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-[#2a1d05] dark:text-[#fcd34d]"><b>' + esc(I.tips) + '</b><ul class="list-disc ps-5 mt-1 space-y-0.5">' + plan.tips.slice(0, 6).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<div class="ai-foot"></div></div>'; }
   function adsHtml(ads) { return '<div class="grid gap-2 md:grid-cols-2">' + ads.map(function (a) { var art = a.art || {};
@@ -114,6 +116,7 @@
       if (D.adSets.some(function (s) { return s.ads.some(function (a) { return a.body; }); }) && !(window.fxRe ? fxRe : confirm)(I.replaceQ)) return;
       var btn = this; btn.disabled = true; btn.textContent = I.resolving;
       Promise.all(sets.map(function (s) { return resolveTargeting(s.targeting || {}); })).then(function (tgs) {
+        var used = {}; tgs.forEach(function (tg) { Object.keys(tg || {}).forEach(function (f) { if (f === 'seniorities' || f === 'jobFunctions' || f === 'companySizes') return; var kept = tg[f].filter(function (x) { return !used[f + ':' + x.id]; }); if (kept.length) tg[f] = kept; tg[f].forEach(function (x) { used[f + ':' + x.id] = 1; }); }); });
         if (c.name) D.campaign.name = String(c.name).slice(0, 200); D.campaign.goal = goal;
         D.campaign.budgetLevel = cbo ? 'campaign' : 'adset'; if (cbo && daily) D.campaign.budget = { amount: daily, type: 'daily' };
         var base = D.adSets[0] ? D.adSets[0].targeting : null; D.adSets.splice(0, D.adSets.length);
