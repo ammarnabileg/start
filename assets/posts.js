@@ -157,10 +157,11 @@
         var inM = d.getMonth() === cur.getMonth(), items = (by[key(d)] || []).sort(function (a, b) { return new Date(a.at) - new Date(b.at); }), fut = d >= new Date(new Date().setHours(0, 0, 0, 0));
         var cell = document.createElement('div'); cell.dataset.day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
         cell.className = 'group relative min-h-[7.5rem] border-b border-e border-ink-100 p-1.5 transition ' + (inM ? 'bg-white' : 'bg-ink-50/60') + (fut && inM ? ' hover:bg-brand-50/30' : '');
+        cell.classList.add('cal-day'); if (!inM) cell.classList.add('cal-out'); if (key(d) === today) cell.classList.add('cal-today');
         cell.innerHTML = '<div class="flex items-center justify-between mb-1"><span class="text-xs tabular-nums w-6 h-6 rounded-full flex items-center justify-center ' + (key(d) === today ? 'bg-brand-600 text-[#fff] font-semibold' : inM ? 'text-ink-700' : 'text-ink-300') + '">' + d.getDate() + '</span>' + (fut && inM ? '<a class="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition w-6 h-6 rounded-lg flex items-center justify-center text-brand-600 hover:bg-brand-100" title="' + esc(X.newHere) + '" href="' + X.compose + '&when=' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T10:00">+</a>' : '') + '</div>';
         items.slice(0, 3).forEach(function (p) {
           var a = document.createElement('a'); a.href = X.edit.replace('__ID__', encodeURIComponent(p.id));
-          a.className = 'flex items-center gap-1 rounded-md px-1.5 py-1 mb-0.5 text-[11px] text-ink-700 bg-ink-50 hover:bg-brand-50 hover:text-brand-800 transition' + (p.mv && X.canDel ? ' cursor-grab active:cursor-grabbing' : '');
+          a.className = 'flex items-center gap-1 rounded-md px-1.5 py-1 mb-0.5 text-[11px] text-ink-700 bg-ink-50 hover:bg-brand-50 hover:text-brand-800 transition' + (p.mv && X.canDel ? ' cursor-grab active:cursor-grabbing' : ''); a.classList.add('cal-ev', 'st-' + (p.st || 'draft'));
           if (p.mv && X.canDel) { a.draggable = true; a.dataset.pid = p.id; }
           var t = new Date(p.at);
           a.innerHTML = '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (dot[p.st] || 'bg-ink-300') + '"></span><span class="tabular-nums text-ink-400 shrink-0">' + t.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: X.tz }) + '</span><span class="truncate flex-1" dir="auto"></span><span class="flex shrink-0">' + p.pf.slice(0, 2).map(function (x) { return X.icons[x] || ''; }).join('') + '</span>';
@@ -171,6 +172,7 @@
           mo.onclick = (function (list, c) { return function () { this.remove(); list.slice(3).forEach(function (p) { var a = document.createElement('a'); a.href = X.edit.replace('__ID__', encodeURIComponent(p.id)); a.className = 'flex items-center gap-1 rounded-md px-1.5 py-1 mb-0.5 text-[11px] text-ink-700 bg-ink-50 hover:bg-brand-50'; a.innerHTML = '<span class="w-1.5 h-1.5 rounded-full shrink-0 ' + (dot[p.st] || 'bg-ink-300') + '"></span><span class="truncate" dir="auto"></span>'; a.querySelector('.truncate').textContent = p.txt || '-'; c.appendChild(a); }); }; })(items, cell);
           cell.appendChild(mo); }
         if (gapSet[key(d)] && inM && !items.some(function (p) { return p.st === 'scheduled'; })) { var gp = document.createElement('a'); gp.href = X.compose + (X.compose.indexOf('?') < 0 ? '?' : '&') + 'when=' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T19:00'; gp.className = 'mt-1 flex items-center justify-center rounded-md border border-dashed border-amber-300 text-[10px] text-amber-700 py-1 hover:bg-amber-50'; gp.textContent = '＋ ' + ((X.q || {}).gapDay || ''); cell.appendChild(gp); }
+        if (fut && inM && X.compose) { var ad = document.createElement('a'); ad.className = 'cal-add'; ad.title = '+'; ad.textContent = '+'; ad.href = X.compose + (X.compose.indexOf('?') < 0 ? '?' : '&') + 'when=' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T19:00'; cell.appendChild(ad); }
         grid.appendChild(cell);
       }
     }
