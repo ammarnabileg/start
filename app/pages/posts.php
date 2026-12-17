@@ -29,7 +29,7 @@ function ps_diag_post(array $p): array
 function ps_reschedule(Zernio $z, string $id, DateTime $dt): void
 {
     $p = pub_get_post($z, $id);
-    if (in_array((string)($p['status'] ?? ''), ['published', 'publishing'], true)) throw new ZernioException(t('المنشور اتنشر خلاص، مينفعش تغير ميعاده.'));
+    if (in_array((string)($p['status'] ?? ''), ['published', 'publishing'], true)) throw new ZernioException(t('نُشر المنشور بالفعل، فلا يمكن تغيير موعده.'));
     $diag = ['post' => $id, 'want' => ps_utc($dt), 'before' => ps_diag_post($p), 'tries' => []];
     $tries = [
         'full' => function () use ($p, $dt) { $x = ['content' => (string)($p['content'] ?? ''), 'platforms' => ps_platforms($p), 'timezone' => site_timezone(), 'scheduledFor' => ps_utc($dt)]; if ($m = ps_media($p)) $x['mediaItems'] = $m; return $x; },
@@ -73,7 +73,7 @@ function ps_repost(Zernio $z, string $id, DateTime $dt): string
     $p = pub_get_post($z, $id);
     $copy = ['content' => (string)($p['content'] ?? ''), 'timezone' => site_timezone(), 'scheduledFor' => ps_utc($dt)];
     if ($m = ps_media($p)) $copy['mediaItems'] = $m;
-    $pl = ps_platforms($p); if (!$pl) throw new ZernioException(t('المنشور ده مالوش حسابات.'));
+    $pl = ps_platforms($p); if (!$pl) throw new ZernioException(t('لا حسابات لهذا المنشور.'));
     $copy['platforms'] = $pl;
     $r = $z->createPost($copy);
     return (string)($r['post']['_id'] ?? '');
@@ -210,7 +210,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'week_
         $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "معلومات الشركة:\n" . ($kb ?: '(لا يوجد)') . ($se ? "\nمناسبات قريبة: " . $se : '')]], 1800, 'compose');
         $txt = (string)$r['text']; if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
         $ideas = array_values(array_filter(array_map(function ($x) { return is_array($x) ? ['t' => mb_substr(trim((string)($x['t'] ?? '')), 0, 120), 'b' => mb_substr(trim((string)($x['b'] ?? '')), 0, 1500)] : null; }, (array)(json_decode($txt, true)['ideas'] ?? [])), function ($x) { return $x && $x['b'] !== ''; }));
-        if (!$ideas) throw new RuntimeException(t('الرد مكانش بالشكل المتوقع، جرّب تاني.'));
+        if (!$ideas) throw new RuntimeException(t('لم يكن الرد بالشكل المتوقع، حاول مرة أخرى.'));
         log_activity('ai.week_ideas', count($ideas) . '');
         echo json_encode(['ok' => true, 'ideas' => array_slice($ideas, 0, 7), 'kb' => $kb !== ''], JSON_UNESCAPED_UNICODE);
     } catch (Throwable $ex) { echo json_encode(['ok' => false, 'error' => $ex->getMessage()], JSON_UNESCAPED_UNICODE); }
@@ -260,15 +260,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
             } elseif ($op === 'shift') {
                 $n = max(-365, min(365, (int)($_POST['n'] ?? 1))); $u = ($_POST['unit'] ?? 'd') === 'h' ? 'hour' : 'day';
                 $p = pub_get_post($z, $id);
-                if (empty($p['scheduledFor'])) throw new ZernioException(t('المنشور ده مش مجدول.'));
+                if (empty($p['scheduledFor'])) throw new ZernioException(t('هذا المنشور غير مجدول.'));
                 $dt = new DateTime((string)$p['scheduledFor']); $dt->setTimezone($tz); $dt->modify(($n >= 0 ? '+' : '') . $n . ' ' . $u);
-                if ($dt < new DateTime('now', $tz)) throw new ZernioException(t('الميعاد الجديد هيبقى فات.'));
+                if ($dt < new DateTime('now', $tz)) throw new ZernioException(t('الموعد الجديد سيكون قد مضى.'));
                 ps_reschedule($z, $id, $dt); log_activity('post.shift', $id . ' ' . $n . $u);
             } elseif ($op === 'replace') {
                 $find = (string)($_POST['find'] ?? ''); $repl = (string)($_POST['repl'] ?? '');
-                if (trim($find) === '') throw new ZernioException(t('اكتب الكلمة اللي هتدور عليها.'));
+                if (trim($find) === '') throw new ZernioException(t('اكتب الكلمة التي تبحث عنها.'));
                 $p = pub_get_post($z, $id);
-                if (in_array((string)($p['status'] ?? ''), ['published', 'publishing'], true)) throw new ZernioException(t('المنشور اتنشر خلاص. عدّله من صفحة التعديل على كل منصة.'));
+                if (in_array((string)($p['status'] ?? ''), ['published', 'publishing'], true)) throw new ZernioException(t('نُشر المنشور بالفعل. عدّله من صفحة التعديل على كل منصة.'));
                 $old = (string)($p['content'] ?? ''); $n = 0;
                 $new = str_replace($find, $repl, $old, $n);
                 $pls = ps_platforms($p);
@@ -284,7 +284,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $txt = trim((string)($_POST['content'] ?? ''));
                 if ($txt === '') throw new ZernioException(t('النص مينفعش يكون فاضي.'));
                 $p = pub_get_post($z, $id);
-                if (in_array((string)($p['status'] ?? ''), ['published', 'publishing'], true)) throw new ZernioException(t('المنشور اتنشر خلاص. عدّله من صفحة التعديل على كل منصة.'));
+                if (in_array((string)($p['status'] ?? ''), ['published', 'publishing'], true)) throw new ZernioException(t('نُشر المنشور بالفعل. عدّله من صفحة التعديل على كل منصة.'));
                 $payload = ['content' => mb_substr($txt, 0, 10000), 'platforms' => ps_platforms($p), 'timezone' => site_timezone()];
                 if (!empty($p['scheduledFor'])) { $payload['scheduledFor'] = ps_utc(new DateTime((string)$p['scheduledFor'])); } // نفس الميعاد بالظبط (UTC)
                 if ($m = ps_media($p)) $payload['mediaItems'] = $m;
@@ -303,11 +303,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 ps_duplicate($z, $id); log_activity('post.duplicate', $id);
             } elseif ($op === 'copyshift') { // #22 نسخ الأسبوع: نسخة من المنشور بعد N يوم في نفس الساعة
                 if (!can('posts.create')) throw new ZernioException(t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
-                $p = pub_get_post($z, $id); if (empty($p['scheduledFor'])) throw new ZernioException(t('المنشور ده مش مجدول.'));
+                $p = pub_get_post($z, $id); if (empty($p['scheduledFor'])) throw new ZernioException(t('هذا المنشور غير مجدول.'));
                 $dt = new DateTime((string)$p['scheduledFor']); $dt->setTimezone($tz); $dt->modify('+' . max(1, min(60, (int)($_POST['n'] ?? 7))) . ' day');
                 ps_repost($z, $id, $dt); log_activity('post.copy_week', $id);
             } elseif ($op === 'from_draft') { // #17 املا الفراغات: المسودة تتجدول في ميعاد فاضي (نسخة مجدولة والمسودة تتمسح)
-                if ((string)(pub_get_post($z, $id)['status'] ?? '') !== 'draft') throw new ZernioException(t('المنشور ده لم يعد مسودة. حدّث الصفحة.'));
+                if ((string)(pub_get_post($z, $id)['status'] ?? '') !== 'draft') throw new ZernioException(t('لم يعد هذا المنشور مسودة. حدّث الصفحة.'));
                 $dt = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);
                 if (!$dt || $dt < new DateTime('now', $tz)) throw new ZernioException(t('وقت النشر لازم يكون في المستقبل.'));
                 $nid = ps_repost($z, $id, $dt); if ($nid !== '') { try { $z->deletePost($id); } catch (ZernioException $e) {} }
@@ -498,7 +498,7 @@ if ($z && $fixture && is_file($fixture)) {
 
 render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $pageNo, $status, $view, $total, $apiError, $accounts, $counts, $metrics, $tagsMap, $sort, $q) {
     if (!$z) { no_api_box(); return; }
-    if (!empty($z->partial)) echo '<div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 mb-4">' . e(t('Zernio زحمة دلوقتي ومش كل المنشورات رجعت، فالأرقام والتقويم ناقصين مؤقتًا (مش ممسوحين). اعمل تحديث بعد دقيقة.')) . '</div>';
+    if (!empty($z->partial)) echo '<div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 mb-4">' . e(t('خدمة Zernio مزدحمة الآن ولم تصل كل المنشورات، فالأرقام والتقويم ناقصة مؤقتًا (لم تُحذف). حدّث الصفحة بعد دقيقة.')) . '</div>';
     // رابط العودة من صفحة التعديل يحافظ على حالة القائمة (التبويب/الفرز/الفلاتر/الصفحة)
     $editRet = 'index.php?' . ($_SERVER['QUERY_STRING'] ?? '' ?: 'p=posts');
     $tabs = ['' => t('الكل'), 'scheduled' => t('مجدول'), 'published' => t('تم النشر'), 'draft' => t('مسودات'), 'failed' => t('فشل')];
@@ -510,7 +510,15 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
     <?php // شريط الحالات: العدد + الفلتر في نفس المكان (بدل الكروت والتابات والتنبيه المكرر)
       $stMeta = ['' => [t('الكل'), 'layers', 'text-ink-900'], 'scheduled' => [t('مجدول'), 'calendar', 'text-brand-700'], 'published' => [t('تم النشر'), 'check', 'text-lime-700'], 'draft' => [t('مسودات'), 'file', 'text-ink-700'], 'failed' => [t('فشل'), 'alert', 'text-red-600']];
       $allN = $counts ? array_sum(array_map('intval', $counts)) : null; ?>
-    <div class="flex gap-1.5 mb-3 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="<?= e(t('الحالة')) ?>">
+    <header class="psx-hero">
+      <div class="psx-hi"><?= ui_icon('calendar', 'w-6 h-6') ?></div>
+      <div class="min-w-0"><h1><?= e(t('المنشورات')) ?></h1><p><?= e(t('كل منشوراتك المجدولة والمنشورة والمسودات في مكان واحد، بالقائمة أو بالتقويم.')) ?></p></div>
+      <div class="psx-acts">
+        <a href="<?= e(url('content_plan')) ?>" class="btn-ghost !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a>
+        <a href="<?= e(url('compose')) ?>" class="btn-primary !h-10"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('منشور جديد')) ?></a>
+      </div>
+    </header>
+    <div class="psx-st flex gap-1.5 mb-3 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="<?= e(t('الحالة')) ?>">
       <?php foreach ($stMeta as $k => [$lbl, $ic, $col]): $n = $k === '' ? $allN : ($counts[$k] ?? null); $on = $status === $k; $bad = $k === 'failed' && (int)$n > 0; ?>
         <a href="<?= e(url('posts', array_filter(['status' => $k, 'view' => $view === 'cal' ? 'cal' : '', 'q' => $q]))) ?>" role="tab" aria-selected="<?= $on ? 'true' : 'false' ?>"
            class="group flex-1 min-w-[120px] rounded-2xl border px-3.5 py-2.5 transition hover:-translate-y-0.5 hover:shadow-md <?= $on ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-500/15' : ($bad ? 'border-red-200 bg-red-50/70' : 'border-ink-200 bg-white') ?>">
@@ -534,7 +542,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         <button type="button" data-dens="rows" class="ps-dens h-9 px-2.5 rounded-lg text-xs" title="<?= e(t('مضغوط')) ?>"><?= ui_icon('list', 'w-4 h-4') ?></button>
       </div>
  <select id="ps-sort" class="tb !h-10 px-2 text-xs" aria-label="<?= e(t('ترتيب')) ?>">
-        <option value=""><?= e(t('الترتيب العادي')) ?></option>
+        <option value=""><?= e(t('الترتيب الافتراضي')) ?></option>
         <option value="new"<?= $sort === 'new' ? ' selected' : '' ?>><?= e(t('الأحدث')) ?></option>
         <option value="old"><?= e(t('الأقدم')) ?></option>
         <option value="soon"><?= e(t('موعد النشر: الأقرب أولًا')) ?></option>
@@ -544,7 +552,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         <?php if ($metrics): ?><optgroup label="<?= e(t('الأداء')) ?>"><option value="eng"><?= e(t('الأعلى تفاعل')) ?></option><option value="rate"><?= e(t('أعلى نسبة تفاعل')) ?></option><option value="imp"><?= e(t('الأكثر مشاهدة')) ?></option><option value="likes"><?= e(t('الأكثر إعجابًا')) ?></option><option value="cm"><?= e(t('الأكثر تعليقًا')) ?></option></optgroup><?php endif; ?>
       </select>
  <?php endif; ?>
-      <button type="button" popovertarget="ps-more" class="tb h-10 px-3 gap-1.5 text-xs" title="<?= e(t('أدوات أكتر')) ?>"><?= ui_icon('dots', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('أدوات')) ?></span></button>
+      <button type="button" popovertarget="ps-more" class="tb h-10 px-3 gap-1.5 text-xs" title="<?= e(t('أدوات إضافية')) ?>"><?= ui_icon('dots', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('أدوات')) ?></span></button>
       <div id="ps-more" popover class="m-0 w-64 rounded-2xl border border-ink-200 bg-white p-1.5 shadow-2xl text-sm">
         <a href="<?= e(url('bulk')) ?>" data-modal="<?= e(url('bulk')) ?>" data-modal-reload class="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50"><?= ui_icon('upload', 'w-4 h-4 text-ink-500') ?><span><?= e(t('رفع منشورات من ملف CSV')) ?></span></a>
         <a href="<?= e(url('content_plan')) ?>" class="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50"><?= ui_icon('new', 'w-4 h-4 text-ink-500') ?><span><?= e(t('إنشاء المحتوى')) ?></span></a>
@@ -553,7 +561,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         <a href="<?= e(url('approvals')) ?>" data-modal="<?= e(url('approvals')) ?>" data-modal-title="<?= e(t('الموافقات')) ?>" data-modal-reload class="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50"><?= ui_icon('check', 'w-4 h-4 text-ink-500') ?><span><?= e(t('الموافقات')) ?></span></a>
         <a href="<?= e(url('post_log')) ?>" data-modal="<?= e(url('post_log')) ?>" data-modal-title="<?= e(t('سجل النشر')) ?>" class="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50"><?= ui_icon('clock', 'w-4 h-4 text-ink-500') ?><span><?= e(t('سجل النشر')) ?></span></a>
         <a href="<?= e(url('queue')) ?>" data-modal="<?= e(url('queue')) ?>" class="flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50"><?= ui_icon('clock', 'w-4 h-4 text-ink-500') ?><span><?= e(t('مواعيد الطابور')) ?></span></a>
-        <?php if ($view === 'list'): ?><button type="button" id="ps-csv" class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50 text-start"><?= ui_icon('download', 'w-4 h-4 text-ink-500') ?><span><?= e(t('نزّل المنشورات اللي ظاهرة CSV')) ?></span></button><?php endif; ?>
+        <?php if ($view === 'list'): ?><button type="button" id="ps-csv" class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50 text-start"><?= ui_icon('download', 'w-4 h-4 text-ink-500') ?><span><?= e(t('تنزيل المنشورات الظاهرة بصيغة CSV')) ?></span></button><?php endif; ?>
         <div class="my-1 border-t border-ink-100"></div>
         <?php if (can('posts.manage')): ?><button type="button" id="ps-purge" class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-rose-50 text-start text-rose-600"><?= ui_icon('trash', 'w-4 h-4') ?><span><?= e(t('احذف كل المنشورات المجدولة')) ?></span></button><?php endif; ?>
         <button type="button" id="ps-help" class="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-ink-50 text-start"><span class="w-4 text-center font-semibold text-ink-500">?</span><span><?= e(t('اختصارات الكيبورد')) ?></span></button>
@@ -588,7 +596,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
     <?php if (!$posts): ?>
       <div class="card p-12 text-center">
         <div class="w-16 h-16 mx-auto mb-4 rounded-3xl bg-gradient-to-br from-brand-600/10 to-cyan-500/10 text-brand-600 flex items-center justify-center"><svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></div>
-        <?php $em = ['failed' => [t('مفيش منشورات فشلت 🎉'), t('كل منشوراتك اتنشرت من غير مشاكل.')], 'scheduled' => [t('مفيش منشورات مجدولة'), t('جدول منشور، أو ارفع كمية مرة واحدة من ملف.')], 'draft' => [t('مفيش مسودات'), t('أي منشور تحفظه كمسودة هيظهر هنا.')]][$status] ?? [t('مفيش منشورات هنا.'), '']; ?>
+        <?php $em = ['failed' => [t('لا توجد منشورات فاشلة 🎉'), t('نُشرت كل منشوراتك دون مشكلات.')], 'scheduled' => [t('لا توجد منشورات مجدولة'), t('جدول منشور، أو ارفع كمية مرة واحدة من ملف.')], 'draft' => [t('لا توجد مسودات'), t('أي منشور تحفظه كمسودة هيظهر هنا.')]][$status] ?? [t('لا توجد منشورات هنا.'), '']; ?>
         <p class="font-medium text-ink-900"><?= e($em[0]) ?></p>
         <?php if ($em[1]): ?><p class="text-sm text-ink-500 mt-1"><?= e($em[1]) ?></p><?php endif; ?>
         <div class="flex flex-wrap justify-center gap-2 mt-4">
@@ -619,7 +627,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         <?php endif; ?>
         <?php if (can('posts.create')): ?>
           <span class="h-5 w-px bg-ink-200"></span>
-          <span class="text-xs text-ink-500"><?= e(t('انشرهم تاني من')) ?></span>
+          <span class="text-xs text-ink-500"><?= e(t('انشرها مرة أخرى من')) ?></span>
           <input type="datetime-local" id="ps-rp-at" class="input !mt-0 !h-8 !py-0 text-xs !w-auto" dir="ltr">
           <span class="text-xs text-ink-500"><?= e(t('كل')) ?></span>
           <input type="number" id="ps-rp-gap" value="2" min="0" max="60" class="input !mt-0 !h-8 !py-0 text-xs !w-14">
@@ -709,7 +717,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
                 <a href="<?= e(url('post_edit', ['id' => $p['_id'], 'ret' => $editRet])) ?>" class="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50 font-medium"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg> <?= e(t('تعديل')) ?></a>
                 <?php if (in_array($st, ['failed', 'partial'], true) && can('posts.manage')): ?><button type="button" class="ps-retry rounded-lg px-2 py-1 text-red-700 bg-red-50 hover:bg-red-100 font-medium"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 00-14.9-4M4 4v4h4M4 13a8 8 0 0014.9 4M20 20v-4h-4"/></svg> <?= e(t('أعد المحاولة')) ?></button><?php endif; ?>
                 <?php foreach ($pls as $pl) { $bu = ($pl['status'] ?? '') === 'published' ? ads_boost_url((string)($pl['platform'] ?? ''), (string)(is_array($pl['accountId'] ?? null) ? ($pl['accountId']['_id'] ?? '') : ($pl['accountId'] ?? '')), (string)($pl['platformPostId'] ?? '')) : null; if ($bu) { ?><a href="<?= e($bu) ?>" class="rounded-lg px-2 py-1 text-amber-800 hover:bg-amber-50 font-medium inline-flex items-center gap-1" title="<?= e(t('روّجه كإعلان على %s', platform_label((string)$pl['platform']))) ?>"><?= ui_icon('zap', 'w-3.5 h-3.5') ?><?= e(t('روّج')) ?></a><?php break; } } ?>
-                <a href="<?= e(url('compose', ['dup_text' => mb_substr((string)($p['content'] ?? ''), 0, 4000), 'dup_acc' => implode(',', array_filter($accIds))])) ?>" class="w-8 h-8 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900" title="<?= e(t('منشور جديد بنفس النص والحسابات')) ?>" aria-label="<?= e(t('تكرار')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg></a>
+                <a href="<?= e(url('compose', ['dup_text' => mb_substr((string)($p['content'] ?? ''), 0, 4000), 'dup_acc' => implode(',', array_filter($accIds))])) ?>" class="w-8 h-8 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900" title="<?= e(t('منشور جديد بالنص والحسابات نفسها')) ?>" aria-label="<?= e(t('تكرار')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg></a>
                 <button type="button" class="ps-copy w-8 h-8 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900" title="<?= e(t('نسخ النص')) ?>" aria-label="<?= e(t('نسخ النص')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg></button>
                 <?php if ($st !== 'publishing' && can('posts.manage')): ?><button type="button" class="ps-del ms-auto w-8 h-8 grid place-items-center rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" title="<?= e(t('حذف')) ?>" aria-label="<?= e(t('حذف')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><?php endif; ?>
               </div>
@@ -717,7 +725,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
           </article>
         <?php endforeach; ?>
       </div>
-      <div id="ps-empty" class="hidden card p-8 text-center text-sm text-ink-500"><?= e(t('مفيش نتائج.')) ?></div>
+      <div id="ps-empty" class="hidden card p-8 text-center text-sm text-ink-500"><?= e(t('لا توجد نتائج.')) ?></div>
       <div id="ps-rep" class="fixed inset-0 z-[60] hidden grid place-items-center p-4" aria-hidden="true">
         <div class="absolute inset-0 bg-ink-900/40" data-close></div>
         <div class="relative card p-5 w-full max-w-md space-y-3" role="dialog" aria-modal="true" aria-labelledby="ps-rep-h">
@@ -743,7 +751,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         </div>
       </div>
       <?php if ($pageNo < $pages): ?>
-        <div class="text-center mt-6"><button type="button" id="ps-loadmore" data-next="<?= e(url('posts', array_filter(['status' => $status, 'sort' => $sort, 'n' => $pageNo + 1, 'q' => $q]))) ?>" data-pages="<?= (int)$pages ?>" data-page="<?= (int)$pageNo ?>" class="btn-ghost"><?= e(t('اعرض أكتر')) ?> <span class="text-ink-400 text-xs"><?= e(t('(صفحة %s من %s)', $pageNo + 1, $pages)) ?></span></button></div>
+        <div class="text-center mt-6"><button type="button" id="ps-loadmore" data-next="<?= e(url('posts', array_filter(['status' => $status, 'sort' => $sort, 'n' => $pageNo + 1, 'q' => $q]))) ?>" data-pages="<?= (int)$pages ?>" data-page="<?= (int)$pageNo ?>" class="btn-ghost"><?= e(t('عرض المزيد')) ?> <span class="text-ink-400 text-xs"><?= e(t('(صفحة %s من %s)', $pageNo + 1, $pages)) ?></span></button></div>
       <?php endif; ?>
       <?php if ($pages > 1): ?>
         <div class="ps-pager flex items-center justify-center gap-1 mt-6">
@@ -798,7 +806,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
           <div id="cal-dups-body" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
         </div>
       </div>
-      <p class="text-[11px] text-ink-400 mt-2"><?= e(t('التقويم بيجيب كل المنشورات المجدولة في الفترة اللي قدامك، ولما تقلّب بيجيب الباقي. اضغط على يوم فاضي في المستقبل عشان تعمل منشور فيه.')) ?><?php if (can('posts.manage')): ?> <span class="hidden sm:inline"><?= e(t('اسحب أي منشور مجدول ليوم تاني عشان تغير ميعاده (نفس الساعة).')) ?></span><?php endif; ?></p>
+      <p class="text-[11px] text-ink-400 mt-2"><?= e(t('التقويم بيجيب كل المنشورات المجدولة في الفترة اللي قدامك، ولما تقلّب بيجيب الباقي. اضغط على يوم فاضي في المستقبل عشان تعمل منشور فيه.')) ?><?php if (can('posts.manage')): ?> <span class="hidden sm:inline"><?= e(t('اسحب أي منشور مجدول إلى يوم آخر لتغيير موعده (بالساعة نفسها).')) ?></span><?php endif; ?></p>
     <?php endif; ?>
     <?php endif; ?>
     <?php $diagRows = isset($_GET['diag']) ? (array)json_decode((string)setting('ps_diag_' . (int)ws('id'), '[]'), true) : []; if ($diagRows && can('posts.manage')): // تشخيص للدعم بس (?diag=1) ?>
@@ -820,37 +828,37 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
       'q' => ['canEg' => can('posts.manage'), 'open' => t('افتح على المنصة'), 'edit' => t('تعديل كامل'), 'retry' => t('أعد المحاولة'), 'dup' => t('نسخة كمسودة'), 'del' => t('حذف'), 'resched' => t('غيّر الميعاد'), 'save' => t('احفظ'), 'editT' => t('عدّل النص'), 'moved' => t('اتنقل لـ %s'), 'moving' => t('بننقله…'), 'pastDay' => t('مينفعش تنقله ليوم فات'),
         'csvH' => ['id', 'status', 'time', 'platforms', 'text', 'links', 'errors', 'impressions', 'likes', 'comments', 'shares', 'engagement_rate'],
         'mImp' => t('مرات الظهور'), 'mLikes' => t('إعجاب'), 'mCom' => t('تعليق'), 'mSh' => t('مشاركة'), 'mRate' => t('نسبة التفاعل'), 'perf' => t('الأداء'),
-        'notesL' => t('ملاحظات الفريق'), 'notePh' => t('ملاحظة داخلية للفريق (مش هتتنشر)…'), 'noteAdd' => t('ضيف'), 'canNote' => ps_notes_ok() && can('posts.create'),
-        'repost' => t('انشره تاني'), 'egT' => t('♻️ Evergreen: بيتعاد لوحده بصياغة جديدة'), 'egEvery' => t('كل كام يوم'), 'egOn2' => t('شغّل'), 'egOff' => t('وقّف'), 'egSaved' => t('اتحفظ ✓'), 'repostAt' => t('في ميعاد'), 'reposted' => t('اتعمل %s نسخة مجدولة'), 'rpQ' => t('هيتعمل %s نسخة مجدولة من المنشورات المحددة، أول واحدة %s وكل نسخة بعد %s يوم. تكمل؟'), 'pickT' => t('اختار ميعاد'),
+        'notesL' => t('ملاحظات الفريق'), 'notePh' => t('ملاحظة داخلية للفريق (لن تُنشر)…'), 'noteAdd' => t('ضيف'), 'canNote' => ps_notes_ok() && can('posts.create'),
+        'repost' => t('انشره مرة أخرى'), 'egT' => t('♻️ Evergreen: يُعاد تلقائيًا بصياغة جديدة'), 'egEvery' => t('كل كام يوم'), 'egOn2' => t('شغّل'), 'egOff' => t('وقّف'), 'egSaved' => t('اتحفظ ✓'), 'repostAt' => t('في ميعاد'), 'reposted' => t('اتعمل %s نسخة مجدولة'), 'rpQ' => t('هيتعمل %s نسخة مجدولة من المنشورات المحددة، أول واحدة %s وكل نسخة بعد %s يوم. تكمل؟'), 'pickT' => t('اختار ميعاد'),
         'tagsL' => t('التاجات'), 'tagsPh' => t('مثلاً: رمضان، عروض، فرع الرياض'), 'tagged' => t('اتحط التاج على %s منشور'), 'tagSaved' => t('اتحفظت التاجات'), 'canTag' => function_exists('an_tags_available') && an_tags_available() && can('posts.create'),
-        'loading' => t('بنحمّل…'), 'pageOf' => t('(صفحة %s من %s)'), 'keysExtra' => [['j / k', t('المنشور اللي بعده / قبله')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')]],
+        'loading' => t('بنحمّل…'), 'pageOf' => t('(صفحة %s من %s)'), 'keysExtra' => [['j / k', t('المنشور التالي / السابق')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')]],
         'repInfo' => t('%s من %s منشور محدد فيهم الكلمة (المنشور اللي اتنشر مش هيتغير).'), 'repNone' => t('ولا منشور من المحددين فيه الكلمة دي.'), 'repQ' => t('استبدال في %s منشور؟'), 'replaced' => t('اتعدّل %s منشور'),
         'weekOf' => t('أسبوع %s'), 'calV' => ['month' => t('شهر'), 'week' => t('أسبوع')],
-        'calLoading' => t('بنجيب منشورات الفترة دي…'),
+        'calLoading' => t('جارٍ جلب منشورات هذه الفترة…'),
         'seasons' => function_exists('ps_seasons') ? ps_seasons(date('Y-m-d', strtotime('-40 days')), date('Y-m-d', strtotime('+400 days'))) : [], 'compose' => url('compose'),
 'noKb' => t('الأفكار هتبقى أدق لو ملّيت قاعدة المعرفة (خدماتك وأسعارك وجمهورك).'), 'mkPost' => t('اعمل منشور'), 'ideasT' => t('أفكار الأسبوع'), 'thinking' => t('بنفكّر…'),
         'blackout' => json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) ?: [], 'canManage' => can('posts.manage'), 'bulkUrl' => can('posts.create') ? url('bulk', ['drop' => 1]) : '',
-        'goals' => function_exists('post_goals') ? (object)post_goals() : (object)[], 'gT' => t('أهداف النشر الأسبوعية'), 'gHint' => t('كام منشور في الأسبوع (من السبت للجمعة) لكل حساب. بنعدّ المنشور والمجدول.'), 'gLbl' => t('🎯 الأسبوع ده'), 'gSaved' => t('اتحفظت الأهداف ✓'),
+        'goals' => function_exists('post_goals') ? (object)post_goals() : (object)[], 'gT' => t('أهداف النشر الأسبوعية'), 'gHint' => t('كام منشور في الأسبوع (من السبت للجمعة) لكل حساب. بنعدّ المنشور والمجدول.'), 'gLbl' => t('🎯 هذا الأسبوع'), 'gSaved' => t('اتحفظت الأهداف ✓'),
         'accs' => array_map(function ($a) { return $a['name'] . ($a['plat'] ? ' · ' . $a['plat'] : ''); }, $accounts ?? []),
         'tPause' => t('أجّل فترة'), 'tCopyW' => t('انسخ الأسبوع للجاي'), 'tGaps' => t('املا الفراغات'), 'tBlack' => t('أوقات ممنوعة'), 'tAllAcc' => t('كل الحسابات'),
-        'pFrom' => t('من يوم (YYYY-MM-DD):'), 'pTo' => t('لحد يوم (YYYY-MM-DD):'), 'pDays' => t('أجّلهم كام يوم؟'), 'pDone' => t('اتأجل %s منشور، وفشل %s'), 'pNone' => t('مفيش منشورات مجدولة في الفترة دي.'),
-        'cwQ' => t('هيتعمل نسخة من %s منشور في الأسبوع ده للأسبوع الجاي في نفس المواعيد. تكمل؟'), 'cwDone' => t('اتنسخ %s منشور للأسبوع الجاي ✓'), 'cwNone' => t('مفيش منشورات مجدولة في الأسبوع ده.'),
-        'gNone' => t('مفيش مسودات تتجدول، أو مفيش أيام فاضية في الأسبوعين الجايين.'), 'gQ' => t('هتتجدول %s مسودة في الأيام الفاضية:'), 'gDone' => t('اتجدول %s مسودة ✓'), 'gHour' => (int)(function_exists('best_slots_local') && $z ? ((best_slots_local($z, 1)[0]['hour'] ?? 11)) : 11),
-        'bT' => t('أوقات ممنوعة للنشر'), 'bHint' => t('مثلاً صلاة الجمعة أو بعد نص الليل. صفحة الإنشاء بتنبهك لو اخترت وقت منهم، و"املا الفراغات" بيتجنبها.'), 'bAdd' => t('+ قاعدة'), 'bSaved' => t('اتحفظت ✓'), 'bWarn' => t('الوقت ده من الأوقات الممنوعة للنشر'),
-        'dows' => [t('الأحد'), t('الاتنين'), t('التلات'), t('الأربع'), t('الخميس'), t('الجمعة'), t('السبت')], 'dropT' => t('سيب ملف Excel/CSV هنا عشان يترفع جماعي'), 'egOn' => t('بيتعاد كل %s يوم'),
+        'pFrom' => t('من يوم (YYYY-MM-DD):'), 'pTo' => t('لحد يوم (YYYY-MM-DD):'), 'pDays' => t('أجّلهم كام يوم؟'), 'pDone' => t('اتأجل %s منشور، وفشل %s'), 'pNone' => t('لا توجد منشورات مجدولة في هذه الفترة.'),
+        'cwQ' => t('هيتعمل نسخة من %s منشور في الأسبوع ده للأسبوع الجاي في نفس المواعيد. تكمل؟'), 'cwDone' => t('اتنسخ %s منشور للأسبوع الجاي ✓'), 'cwNone' => t('لا توجد منشورات مجدولة هذا الأسبوع.'),
+        'gNone' => t('مفيش مسودات تتجدول، أو مفيش أيام فاضية في الأسبوعين الجايين.'), 'gQ' => t('هتتجدول %s مسودة في الأيام الفاضية:'), 'gDone' => t('جُدولت %s مسودة ✓'), 'gHour' => (int)(function_exists('best_slots_local') && $z ? ((best_slots_local($z, 1)[0]['hour'] ?? 11)) : 11),
+        'bT' => t('أوقات ممنوعة للنشر'), 'bHint' => t('مثلاً صلاة الجمعة أو بعد نص الليل. صفحة الإنشاء بتنبهك لو اخترت وقت منهم، و"املا الفراغات" بيتجنبها.'), 'bAdd' => t('+ قاعدة'), 'bSaved' => t('اتحفظت ✓'), 'bWarn' => t('هذا الوقت من الأوقات الممنوع فيها النشر'),
+        'dows' => [t('الأحد'), t('الاتنين'), t('التلات'), t('الأربع'), t('الخميس'), t('الجمعة'), t('السبت')], 'dropT' => t('سيب ملف Excel/CSV هنا عشان يترفع جماعي'), 'egOn' => t('يُعاد كل %s يوم'),
         'sPrep' => t('حضّر منشور'), 'sSoon' => t('مواسم جاية'), 'sApprox' => t('التاريخ تقريبي'), 'ideas' => t('أفكار الأسبوع ✦'),
-        'hDup' => t('%s منشور نصّه متكرر (%s مجموعة)'), 'hBusy' => t('%s يوم زحمة (أكتر من %s منشور على نفس الحساب)'), 'hLimit' => t('حد الزحمة لكل حساب في اليوم'), 'hOk' => t('الجدول سليم: مفيش نصوص متكررة ولا أيام زحمة'), 'hShow' => t('اعرضهم'), 'hTitle' => t('صحة الجدول'),
+        'hDup' => t('%s منشور نصّه متكرر (%s مجموعة)'), 'hBusy' => t('%s يوم زحمة (أكتر من %s منشور على نفس الحساب)'), 'hLimit' => t('حد الازدحام لكل حساب في اليوم'), 'hOk' => t('الجدول سليم: لا نصوص مكررة ولا أيام مزدحمة'), 'hShow' => t('اعرضهم'), 'hTitle' => t('صحة الجدول'),
         'gN' => t('%s نسخة'), 'vary' => t('اكتبهم بصياغات مختلفة ✦'), 'fast' => t('صياغات سريعة'), 'fastT' => t('بالقواعد من غير ذكاء اصطناعي ولا كريديت: بنغير الافتتاحية وترتيب السطور والختام'), 'varying' => t('بنكتب…'), 'applyV' => t('طبّق الصياغات'), 'varied' => t('اتغيّرت صياغة %s منشور'), 'canAi' => can('ai.use'), 'busyN' => 6,
         'varyNote' => t('راجع كل صياغة وعدّلها لو عاوز. مفيش حاجة هتتغير غير لما تدوس "طبّق".'), 'vurl' => url('posts'),
         'gaps' => t('%s يوم فاضي في الأسبوعين الجايين'), 'noGaps' => t('كل الأيام الجاية فيها منشورات ✓'), 'gapDay' => t('فاضي'),
         'done' => t('تم ✓'), 'some' => t('%s تم · %s فشل'), 'retried' => t('اتعملت إعادة محاولة. الحالة هتتحدّث بعد شوية.'), 'duped' => t('اتعمل %s نسخة كمسودة.'), 'shifted' => t('اتأجّل %s منشور.'),
         'noSel' => t('حدد منشورات الأول'), 'shiftQ' => t('تأجيل %s منشور بـ %s؟ (المنشورات اللي مش مجدولة هتتجاهل)'), 'retryQ' => t('إعادة محاولة نشر %s منشور؟'), 'whenL' => t('الميعاد'), 'pfL' => t('المنصات'), 'reason' => t('السبب'), 'media' => t('الوسائط'), 'reload' => t('بنحدّث الصفحة…'),
-        'st' => ['published' => t('اتنشر'), 'failed' => t('فشل'), 'scheduled' => t('مجدول'), 'pending' => t('مستني'), 'publishing' => t('بيتنشر')]],
-      'past' => t('من %s'), 'future' => t('بعد %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'now' => t('دلوقتي'),
-      'del' => t('متأكد إنك عاوز تحذف المنشور ده؟'), 'delN' => t('حذف %s منشور؟ مش هتقدر ترجعهم.'), 'deleted' => t('تم حذف المنشور.'), 'copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
-      'purge' => ['q' => t('هيتمسح كل المنشورات المجدولة نهائيًا ومش هتقدر ترجعهم. اكتب "احذف" عشان تأكد:'), 'word' => t('احذف'), 'run' => t('بنمسح… اتمسح %s لحد دلوقتي'), 'done' => t('اتمسح %s منشور مجدول ✓'), 'none' => t('مفيش منشورات مجدولة تتمسح.'), 'rl' => t('الـ API زحمة شوية، بنكمل تلقائي…')],
-      'more' => t('+%s كمان'), 'newHere' => t('منشور جديد في اليوم ده'), 'keysTitle' => t('اختصارات الكيبورد'),
-      'keys' => [['n', t('منشور جديد')], ['/', t('البحث')], ['v', t('قائمة / تقويم')], ['← →', t('الشهر السابق / التالي (في التقويم)')], ['j / k', t('المنشور اللي بعده / قبله')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
+        'st' => ['published' => t('نُشر'), 'failed' => t('فشل'), 'scheduled' => t('مجدول'), 'pending' => t('مستني'), 'publishing' => t('قيد النشر')]],
+      'past' => t('من %s'), 'future' => t('بعد %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'now' => t('الآن'),
+      'del' => t('هل تريد حذف هذا المنشور؟'), 'delN' => t('حذف %s منشور؟ لا يمكن استعادتها.'), 'deleted' => t('تم حذف المنشور.'), 'copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
+      'purge' => ['q' => t('هيتمسح كل المنشورات المجدولة نهائيًا ومش هتقدر ترجعهم. اكتب "احذف" عشان تأكد:'), 'word' => t('احذف'), 'run' => t('بنمسح… اتمسح %s لحد دلوقتي'), 'done' => t('حُذف %s منشور مجدول ✓'), 'none' => t('مفيش منشورات مجدولة تتمسح.'), 'rl' => t('الخدمة مزدحمة قليلًا، نكمل تلقائيًا…')],
+      'more' => t('+%s كمان'), 'newHere' => t('منشور جديد في هذا اليوم'), 'keysTitle' => t('اختصارات الكيبورد'),
+      'keys' => [['n', t('منشور جديد')], ['/', t('البحث')], ['v', t('قائمة / تقويم')], ['← →', t('الشهر السابق / التالي (في التقويم)')], ['j / k', t('المنشور التالي / السابق')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/posts.js?v=<?= asset_v('assets/posts.js') ?>"></script>
     <?php
 }, ['full' => true]);
