@@ -1,17 +1,22 @@
 <?php
+// العنوان القديم ?p=ads يحوّل إلى الصفحة الموحّدة ?p=ad_builder بنفس الفلاتر
+if (($_GET['p'] ?? '') === 'ads' && $_SERVER['REQUEST_METHOD'] !== 'POST' && empty($_GET['ajax'])) { $qq = $_GET; unset($qq['p']); redirect(url('ad_builder', $qq)); }
 /** الإعلانات: حسابات الإعلانات + قائمة الحملات بالأرقام، وإيقاف/تشغيل حملة */
 $err = null;
 $z = zernio_or_null($err);
 
 $platform = (string)($_GET['pf'] ?? '');
 if ($platform !== '' && !in_array($platform, ads_campaign_platforms(), true)) $platform = '';
-$adAcc = (string)($_GET['acc'] ?? '');
+$accRaw = $_GET['acc'] ?? '';
+$accList = array_values(array_unique(array_filter(array_map('trim', is_array($accRaw) ? array_map('strval', $accRaw) : explode(',', (string)$accRaw)), 'strlen')));
+$adAcc = implode(',', $accList);
+$accOne = count($accList) === 1 ? $accList[0] : '';
 $status = (string)($_GET['st'] ?? '');
 if ($status !== '' && !in_array($status, ['active', 'paused', 'pending_review', 'rejected', 'completed', 'error'], true)) $status = '';
 $range = (string)($_GET['r'] ?? '30');
 if (!isset(ads_date_presets()[$range])) $range = '30';
 $pg = max(1, (int)($_GET['pg'] ?? 1));
-$back = url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'pg' => $pg > 1 ? $pg : null]));
+$back = url('ad_builder', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'pg' => $pg > 1 ? $pg : null]));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_advisor') {
     header('Content-Type: application/json; charset=utf-8');
@@ -203,10 +208,11 @@ if ($z) {
             $adAccounts[] = $row;
         }
         $uiFx = null; if (($fxd = getenv('UI_FIXTURES')) && is_file($fxd . '/ads.json')) $uiFx = json_decode((string)file_get_contents($fxd . '/ads.json'), true) ?: null;
-        $r = $uiFx ? ['campaigns' => array_values(array_filter($uiFx['campaigns'] ?? [], function ($c) use ($platform, $adAcc, $status) { return (!$platform || $c['platform'] === $platform) && (!$adAcc || $c['platformAdAccountId'] === $adAcc) && (!$status || $c['status'] === $status); }))] : ads_campaigns($z, [
-            'platform' => $platform ?: null, 'adAccountId' => $adAcc ?: null, 'status' => $status ?: null,
-            'fromDate' => $from, 'toDate' => $to, 'page' => $pg, 'limit' => 25,
+        $r = $uiFx ? ['campaigns' => array_values(array_filter($uiFx['campaigns'] ?? [], function ($c) use ($platform, $adAcc, $status) { return (!$platform || $c['platform'] === $platform) && (!$accList || in_array((string)$c['platformAdAccountId'], $accList, true)) && (!$status || $c['status'] === $status); }))] : ads_campaigns($z, [
+            'platform' => $platform ?: null, 'adAccountId' => $accOne ?: null, 'status' => $status ?: null,
+            'fromDate' => $from, 'toDate' => $to, 'page' => count($accList) > 1 ? 1 : $pg, 'limit' => count($accList) > 1 ? 100 : 25,
         ]);
+        if (!$uiFx && count($accList) > 1) { $r['campaigns'] = array_values(array_filter($r['campaigns'] ?? [], function ($c) use ($accList) { return in_array((string)($c['platformAdAccountId'] ?? ''), $accList, true); })); $r['pagination'] = ['total' => count($r['campaigns'])]; }
         if ($uiFx) $r['pagination'] = ['total' => count($r['campaigns'])];
         $campaigns = $r['campaigns'] ?? [];
         $pagination = $r['pagination'] ?? [];
@@ -217,7 +223,7 @@ if ($z) {
             $pFrom = date('Y-m-d', strtotime($pTo . ' -' . ($len - 1) . ' days'));
             try {
                 $pfx = ($fxd ?? '') && is_file($fxd . '/ads_prev.json') ? json_decode((string)file_get_contents($fxd . '/ads_prev.json'), true) : null;
-                $pr = $uiFx ? ($pfx ?: ['campaigns' => []]) : ads_campaigns($z, array_filter(['platform' => $platform ?: null, 'adAccountId' => $adAcc ?: null, 'fromDate' => $pFrom, 'toDate' => $pTo, 'limit' => 100]));
+                $pr = $uiFx ? ($pfx ?: ['campaigns' => []]) : ads_campaigns($z, array_filter(['platform' => $platform ?: null, 'adAccountId' => $accOne ?: null, 'fromDate' => $pFrom, 'toDate' => $pTo, 'limit' => 100]));
                 foreach ($pr['campaigns'] ?? [] as $pc) $prev[(string)($pc['platformCampaignId'] ?? '')] = $pc['metrics'] ?? [];
             } catch (ZernioException $ex) { /* المقارنة اختيارية */ }
         }
@@ -253,10 +259,10 @@ foreach ($adAccounts as $row) {
     foreach ($row['accounts'] as $a) if (ads_account_usable($a)) $usableCount++;
 }
 
-render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $status, $range, $pg, $spendByAcc, $totals, $usableCount, $from, $to, $prev) {
+render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $pg, $spendByAcc, $totals, $usableCount, $from, $to, $prev) {
     if (!$z) { no_api_box(); return; }
     $q = function (array $over = []) use ($platform, $adAcc, $status, $range) {
-        return url('ads', array_filter($over + ['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range], function ($v) { return $v !== '' && $v !== null; }));
+        return url('ad_builder', array_filter($over + ['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range], function ($v) { return $v !== '' && $v !== null; }));
     };
     ?>
     <div class="space-y-5">
@@ -264,7 +270,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
 
       <div class="flex flex-wrap items-center gap-2">
         <?php // إنشاء حملة: طريقتين جوه صفحة الحملات نفسها (مش تبويبات منفصلة) ?>
-        <a href="<?= e(url('ad_builder')) ?>" class="btn-primary" title="<?= e(t('حملة كاملة، أو ترويج منشور، أو إعلان واحد')) ?>"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a>
+        <a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary" title="<?= e(t('حملة كاملة، أو ترويج منشور، أو إعلان واحد')) ?>"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a>
         <a href="<?= e(url('leads')) ?>" class="btn-ghost ms-auto"><?= e(t('العملاء المحتملين (Leads)')) ?></a>
       </div>
 
@@ -307,7 +313,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
               <?php else: ?>
                 <div class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   <?php foreach ($usable as $a): $id = (string)$a['id']; ?>
-                    <a href="<?= e($q(['acc' => $id, 'pg' => null])) ?>" class="rounded-lg border p-3 hover:bg-ink-50 <?= $adAcc === $id ? 'border-brand-500 bg-brand-50' : 'border-ink-200' ?>">
+                    <a href="<?= e($q(['acc' => $id, 'pg' => null])) ?>" class="rounded-lg border p-3 hover:bg-ink-50 <?= in_array((string)$id, $accList, true) ? 'border-brand-500 bg-brand-50' : 'border-ink-200' ?>">
                       <div class="flex items-center justify-between gap-2">
                         <span class="font-medium text-sm text-ink-900 truncate"><?= e($a['name'] ?? $id) ?></span>
                         <span class="badge badge-green"><?= e(t('شغال')) ?></span>
@@ -348,15 +354,16 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
             <a href="<?= e($q(['pf' => null, 'pg' => null])) ?>" class="h-8 px-3 rounded-lg text-xs flex items-center <?= $platform === '' ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('كل المنصات')) ?></a>
             <?php $connPf = array_values(array_unique(array_filter(array_map(function ($r) { return (string)($r['conn']['platform'] ?? ''); }, $adAccounts)))); foreach (ads_campaign_platforms() as $p): if (!in_array($p, $connPf, true) && $p !== $platform) continue; ?><a href="<?= e($q(['pf' => $p, 'pg' => null])) ?>" class="h-8 px-2.5 rounded-lg text-xs flex items-center gap-1.5 <?= $p === $platform ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= platform_icon($p, 'w-4 h-4') ?><?= e(ads_platform_label($p)) ?></a><?php endforeach; ?>
           </div>
-          <form method="get" class="contents">
-            <input type="hidden" name="p" value="ads"><input type="hidden" name="r" value="<?= e($range) ?>"><?php if ($platform): ?><input type="hidden" name="pf" value="<?= e($platform) ?>"><?php endif; ?><?php if ($status): ?><input type="hidden" name="st" value="<?= e($status) ?>"><?php endif; ?>
-            <select name="acc" class="input !mt-0 !h-9 !py-0 !w-auto max-w-[14rem] text-xs" onchange="this.form.submit()">
-              <option value=""><?= e(t('كل الحسابات')) ?></option>
-              <?php foreach ($adAccounts as $row) foreach ($row['accounts'] as $a): if (!ads_account_usable($a) && $adAcc !== (string)$a['id']) continue; ?>
-                <option value="<?= e($a['id']) ?>" <?= $adAcc === (string)$a['id'] ? 'selected' : '' ?>><?= e(($a['name'] ?? $a['id']) . ' - ' . ads_platform_label($row['conn']['platform'] ?? '')) ?></option>
+          <details class="relative" id="ads-accf">
+            <summary class="input !mt-0 !h-9 !py-0 !w-auto max-w-[16rem] text-xs flex items-center gap-1.5 cursor-pointer list-none"><?= ui_icon('filter', 'w-3.5 h-3.5') ?><span class="truncate"><?= e(!$accList ? t('كل الحسابات') : (count($accList) === 1 ? t('حساب واحد') : t('%s حسابات', count($accList)))) ?></span></summary>
+            <form method="get" class="absolute z-40 mt-1 w-72 rounded-2xl border border-ink-200 bg-white p-3 space-y-1 max-h-80 overflow-y-auto">
+              <input type="hidden" name="p" value="ad_builder"><input type="hidden" name="r" value="<?= e($range) ?>"><?php if ($platform): ?><input type="hidden" name="pf" value="<?= e($platform) ?>"><?php endif; ?><?php if ($status): ?><input type="hidden" name="st" value="<?= e($status) ?>"><?php endif; ?>
+              <?php foreach ($adAccounts as $row) foreach ($row['accounts'] as $a): if (!ads_account_usable($a) && !in_array((string)$a['id'], $accList, true)) continue; ?>
+                <label class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-ink-50 cursor-pointer"><input type="checkbox" name="acc[]" value="<?= e($a['id']) ?>" <?= in_array((string)$a['id'], $accList, true) ? 'checked' : '' ?>><span class="truncate"><?= e(($a['name'] ?? $a['id']) . ' - ' . ads_platform_label($row['conn']['platform'] ?? '')) ?></span></label>
               <?php endforeach; ?>
-            </select>
-          </form>
+              <div class="flex items-center gap-2 pt-2 border-t border-ink-100"><button class="btn-primary !h-8 text-xs"><?= e(t('تطبيق')) ?></button><a class="link text-xs" href="<?= e($q(['acc' => null, 'pg' => null])) ?>"><?= e(t('كل الحسابات')) ?></a></div>
+            </form>
+          </details>
           <div class="tb p-0.5 gap-0.5 overflow-x-auto hidden" style="scrollbar-width:none" aria-hidden="true">
             <?php foreach (['' => t('كل الحالات'), 'active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('تحت المراجعة'), 'rejected' => t('مرفوضة'), 'completed' => t('خلصت'), 'error' => t('فيها مشكلة')] as $k => $v): ?>
               <a href="<?= e($q(['st' => $k ?: null, 'pg' => null])) ?>" class="h-8 px-3 rounded-lg text-xs flex items-center whitespace-nowrap <?= $k === $status ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($v) ?></a>

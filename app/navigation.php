@@ -60,7 +60,7 @@ function nav_items(): array
             // التقويم مش صفحة لوحده: هو طريقة عرض جوه «المنشورات». والموافقات وسجل النشر بيتفتحوا نافذة منبثقة من جوه الصفحة
             'also' => ['post_edit', 'queue', 'bulk', 'calendar', 'approvals', 'post_log']],
         // الإعلانات: بندين رئيسيين من غير قائمة منسدلة. منشئ الحملات والحملة السريعة جوه «الحملات الإعلانية»
-        ['key' => 'ads', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ad_campaign', 'ad_builder', 'ad_create', 'leads']],
+        ['key' => 'ad_builder', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ads', 'ad_campaign', 'ad_create', 'leads']],
         ['key' => 'ad_audiences', 'label' => t('الجماهير'), 'section' => $s3, 'module' => 'ads'],
         ['key' => 'inbox', 'module' => 'inbox', 'label' => t('الرسائل'), 'section' => $s4],
         ['key' => 'comments', 'module' => 'inbox', 'label' => t('التعليقات'), 'section' => $s4],

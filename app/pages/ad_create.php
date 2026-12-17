@@ -1,4 +1,6 @@
 <?php
+// أُلغيت كصفحة مستقلة (مكررة مع منشئ الحملات). يبقى فقط «ترويج منشور» القادم من صفحة المنشورات.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && empty($_GET['boost_post']) && empty($_GET['draft']) && empty($_GET['step'])) redirect(url('ad_builder'));
 /**
  * إنشاء حملة بسيطة على Meta (فيسبوك/انستجرام):
  *  - ترويج منشور موجود (POST /v1/ads/boost)
