@@ -318,7 +318,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           <p class="text-sm text-ink-500 mt-1"><?= e(t('ابني حملة فيها أكتر من مجموعة إعلانية، وفي كل مجموعة أكتر من إعلان. بيتحفظ لوحده، ومش بيتطلق غير بعد مراجعتك وموافقتك.')) ?></p></div>
         <?php if (!$targets): ?><p class="text-sm text-ink-500 p-5"><?= e(t('مفيش حسابات إعلانات شغالة.')) ?> <a class="link" href="<?= e(url('ads')) ?>"><?= e(t('اربط حساب')) ?></a></p>
         <?php else: ?>
-        <form method="post" id="ab-new" class="p-5 space-y-5" data-wizard>
+        <form method="post" id="ab-new" onsubmit="if(this.ai&&this.ai.checked){var o=document.createElement('div');o.className='ab-aiov';o.innerHTML='<div class=ab-aiov-core><span></span><span></span><span></span><b>✦</b></div><p>'+this.dataset.aimsg+'</p><div class=ab-aiov-steps><i>'+this.dataset.ai1+'</i><i>'+this.dataset.ai2+'</i><i>'+this.dataset.ai3+'</i></div>';document.body.appendChild(o);}" data-aimsg="<?= e(t('الذكاء الاصطناعي يقرأ ملف شركتك…')) ?>" data-ai1="<?= e(t('يحلّل الجمهور')) ?>" data-ai2="<?= e(t('يكتب النصوص')) ?>" data-ai3="<?= e(t('يبني الإعلانات')) ?>" class="p-5 space-y-5" data-wizard>
           <?= csrf_field() ?><input type="hidden" name="action" value="new">
           <div data-wz-step="1"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">1</span><?= e(t('حساب الإعلانات')) ?></b>
             <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -336,7 +336,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
             <?php endforeach; ?></div></div>
           <div data-wz-step="3"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">3</span><?= e(t('اسم الحملة')) ?></b>
             <div class="flex flex-wrap items-center gap-3"><input name="name" class="input !mt-0 flex-1 min-w-[240px]" maxlength="200" placeholder="<?= e(t('مثلاً: عرض نوفمبر')) ?>" aria-label="<?= e(t('اسم الحملة')) ?>">
-              <label class="inline-flex items-center gap-2 text-sm text-ink-700 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2.5"><input type="checkbox" name="ai" value="1" class="rounded"> <?= ui_icon('spark', 'w-4 h-4 text-brand-600') ?><?= e(t('ابنيها بالذكاء الاصطناعي من ملف الشركة')) ?></label>
+              <label class="ab-aitg"><input type="checkbox" name="ai" value="1"><span class="ab-aitg-ic"><?= ui_icon('spark', 'w-5 h-5') ?><i></i><i></i><i></i></span><span class="ab-aitg-tx"><b><?= e(t('ابنيها بالذكاء الاصطناعي من ملف الشركة')) ?></b><small><?= e(t('جمهور ونصوص وإعلانات جاهزة في دقيقة')) ?></small></span><span class="ab-aitg-sw"><i></i></span></label>
               <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?> ←</button></div></div>
         </form>
         <script>window.AB_GOALS = <?= json_encode(array_combine(array_map(function ($t) { return ab_platform_of((string)($t['conn']['platform'] ?? '')); }, $targets), array_map(function ($t) { return ab_caps(ab_platform_of((string)($t['conn']['platform'] ?? '')))['goals']; }, $targets))) ?>;
