@@ -139,16 +139,27 @@ if ($list) {
 }
 
 render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $cur, $members) {
-    $cs = countries();
-    if ($invites): ?>
-      <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 mb-6">
-        <h2 class="font-bold text-ink-900 mb-3"><?= e(t('دعوات مستنية ردك')) ?> <span class="ms-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5"><?= count($invites) ?></span></h2>
+    $cs = countries(); $meU = current_user(); $isAdmin = is_admin(); ?>
+    <?php $nOwn = 0; $nMem = 0; foreach ($list as $w0) { if ($w0['my_role'] === 'owner') $nOwn++; $nMem += $members[(int)$w0['id']] ?? 1; } ?>
+    <div class="wsx-hero">
+      <div><h2><?= e(t('شركاتك ومساحات العمل')) ?></h2><p><?= e(t('انتقل بين شركاتك، وتابع فرقها وحالة ربطها، وأنشئ شركة جديدة.')) ?></p></div>
+      <button type="button" class="btn-primary" data-wsx-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e($isAdmin ? t('شركة جديدة') : t('طلب شركة جديدة')) ?></button>
+    </div>
+    <div class="wsx-kpis">
+      <div class="wsx-k"><b><?= count($list) ?></b><span><?= e(t('الشركات')) ?></span></div>
+      <div class="wsx-k"><b><?= $nOwn ?></b><span><?= e(t('تملكها')) ?></span></div>
+      <div class="wsx-k"><b><?= $nMem ?></b><span><?= e(t('أعضاء الفرق')) ?></span></div>
+      <div class="wsx-k <?= $invites ? 'warn' : '' ?>"><b><?= count($invites) ?></b><span><?= e(t('دعوات معلّقة')) ?></span></div>
+    </div>
+    <?php if ($invites): ?>
+      <div class="wsx-inv">
+        <h2 class="font-bold text-ink-900 mb-3"><?= e(t('دعوات بانتظار ردّك')) ?> <span class="ms-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5"><?= count($invites) ?></span></h2>
         <div class="space-y-2">
         <?php foreach ($invites as $inv): ?>
           <div class="flex flex-wrap items-center gap-3 rounded-xl bg-white border border-amber-100 p-3">
             <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white font-bold flex items-center justify-center"><?= e(mb_strtoupper(mb_substr($inv['name'], 0, 1))) ?></span>
             <div class="flex-1 min-w-[200px] text-sm">
-              <b><?= e($inv['invited_by_name'] ?: t('حد')) ?></b> <?= e(t('ضافك على شركة')) ?> <b><?= e($inv['name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'])) ?>
+              <b><?= e($inv['invited_by_name'] ?: t('أحد الأعضاء')) ?></b> <?= e(t('أضافك إلى شركة')) ?> <b><?= e($inv['name']) ?></b> <?= e(t('بصفة')) ?> <?= e(role_label($inv['role'])) ?>
             </div>
             <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="accept"><input type="hidden" name="id" value="<?= (int)$inv['id'] ?>">
               <button class="btn-primary !py-1.5"><?= e(t('موافق')) ?></button></form>
@@ -160,38 +171,39 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $cur, 
       </div>
     <?php endif; ?>
 
-    <div class="grid lg:grid-cols-3 gap-6 items-start">
-      <div class="lg:col-span-2 space-y-4">
-        <?php if (count($list) > 3): ?><input type="search" id="ws-q" class="input !mt-0" placeholder="<?= e(t('دوّر على شركة…')) ?>"><?php endif; ?>
+    <div>
+      <div class="space-y-4">
+        <?php if ($list): ?><div class="wsx-tools"><label class="wsx-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" id="ws-q" placeholder="<?= e(t('ابحث عن شركة…')) ?>"></label>
+          <div class="wsx-seg" id="ws-seg"><button type="button" class="on" data-f=""><?= e(t('الكل')) ?></button><button type="button" data-f="owner"><?= e(t('أملكها')) ?></button><button type="button" data-f="member"><?= e(t('عضو فيها')) ?></button></div></div><?php endif; ?>
         <?php if (!$list): ?>
           <div class="card p-10 text-center">
             <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center text-2xl mb-3">🏢</div>
-            <p class="font-bold text-lg text-ink-900 mb-1"><?= e(t('لسه مالكش شركات')) ?></p>
-            <p class="text-sm text-ink-500"><?= e(t('اعمل شركة جديدة من الفورم، أو اطلب من صاحب شركة يبعتلك لينك دعوة.')) ?></p>
+            <p class="font-bold text-lg text-ink-900 mb-1"><?= e(t('ليست لديك شركات بعد')) ?></p>
+            <p class="text-sm text-ink-500"><?= e(t('أنشئ شركة جديدة، أو اطلب من صاحب شركة أن يرسل إليك رابط دعوة.')) ?></p><button type="button" class="btn-primary mt-4" data-wsx-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('شركة جديدة')) ?></button>
           </div>
         <?php endif; ?>
-        <div class="grid sm:grid-cols-2 gap-4" id="ws-list">
+        <div class="wsx-grid" id="ws-list">
         <?php foreach ($list as $w): $wid = (int)$w['id']; $isCur = $cur && (int)$cur['id'] === $wid; $owner = $w['my_role'] === 'owner';
             $cc = strtoupper((string)setting('country_' . $wid, '')); $flag = isset($cs[$cc]) ? $cs[$cc]['flag'] : '';
             $linked = (bool)connector('zernio', $wid); $n = $members[$wid] ?? 1;
             $gate = ws_access_state($w); $gated = !$gate['ok'];
             $stChip = ['pending_review' => ['bg-amber-100 text-amber-800', t('قيد المراجعة')], 'rejected' => ['bg-red-100 text-red-700', t('مرفوضة')], 'suspended' => ['bg-red-100 text-red-700', t('موقوفة')], 'expired' => ['bg-orange-100 text-orange-800', t('اشتراك منتهي')], 'pending_payment' => ['bg-indigo-100 text-indigo-800', t('بانتظار الدفع')]][$gate['reason']] ?? null; ?>
-          <div class="ws card p-5 flex flex-col <?= $isCur ? 'ring-2 ring-brand-500' : '' ?> <?= $gated ? 'opacity-90' : '' ?>" data-q="<?= e(mb_strtolower($w['name'])) ?>">
+          <div class="ws wsx-card <?= $isCur ? 'cur' : '' ?> <?= $gated ? 'opacity-90' : '' ?>" data-q="<?= e(mb_strtolower($w['name'])) ?>" data-r="<?= $owner ? 'owner' : 'member' ?>">
             <div class="flex items-start gap-3">
-              <span class="relative w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br <?= $gated ? 'from-ink-300 to-ink-400' : 'from-brand-500 to-cyan-500' ?> text-white text-lg font-bold flex items-center justify-center"><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?>
-                <?php if ($flag): ?><span class="absolute -bottom-1 -end-1 text-base leading-none"><?= $flag ?></span><?php endif; ?></span>
+              <span class="relative w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br <?= $gated ? 'from-ink-300 to-ink-400' : 'from-brand-500 to-brand-700' ?> text-white text-lg font-bold flex items-center justify-center"><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?>
+                <?php if ($cc !== '' && function_exists('tnd_flag_svg')): ?><span class="wsx-fl"><?= tnd_flag_svg($cc, 'wsx-fls') ?></span><?php endif; ?></span>
               <div class="min-w-0 flex-1">
                 <div class="font-bold text-ink-900 truncate"><?= e($w['name']) ?></div>
                 <div class="flex flex-wrap gap-1 mt-1 text-[11px]">
                   <?php if ($stChip): ?><span class="rounded-full <?= $stChip[0] ?> px-2 py-0.5"><?= e($stChip[1]) ?></span>
-                  <?php elseif ($isCur): ?><span class="rounded-full bg-brand-600 text-white px-2 py-0.5"><?= e(t('مفتوحة دلوقتي')) ?></span><?php endif; ?>
+                  <?php elseif ($isCur): ?><span class="rounded-full bg-brand-600 text-white px-2 py-0.5"><?= e(t('المفتوحة الآن')) ?></span><?php endif; ?>
                   <span class="rounded-full <?= $owner ? 'bg-amber-50 text-amber-700' : 'bg-ink-100 text-ink-700' ?> px-2 py-0.5"><?= e(role_label($w['my_role'])) ?></span>
                 </div>
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2 mt-4 text-xs">
               <div class="rounded-xl bg-ink-50 px-3 py-2"><div class="text-ink-500"><?= e(t('الفريق')) ?></div><div class="font-bold text-ink-900"><?= e(t('%s عضو', $n)) ?></div></div>
-              <div class="rounded-xl px-3 py-2 <?= $linked ? 'bg-lime-50' : 'bg-red-50' ?>"><div class="text-ink-500"><?= e(t('خدمة النشر')) ?></div><div class="font-bold <?= $linked ? 'text-lime-700' : 'text-red-700' ?>"><?= e($linked ? t('مربوطة') : t('مش مربوطة')) ?></div></div>
+              <div class="rounded-xl px-3 py-2 <?= $linked ? 'bg-lime-50' : 'bg-red-50' ?>"><div class="text-ink-500"><?= e(t('خدمة النشر')) ?></div><div class="font-bold <?= $linked ? 'text-lime-700' : 'text-red-700' ?>"><?= e($linked ? t('مربوطة') : t('غير مربوطة')) ?></div></div>
             </div>
             <div class="flex items-center gap-2 mt-4 pt-4 border-t border-ink-100">
               <?php if ($gated): ?>
@@ -201,17 +213,17 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $cur, 
                   <button class="btn-primary !py-1.5"><?= e(t('افتح')) ?></button></form>
               <?php else: ?>
                 <a class="btn-ghost !py-1.5" href="<?= e(url('settings')) ?>"><?= e(t('الإعدادات')) ?></a>
-                <?php if (!$linked): ?><a class="btn-primary !py-1.5" href="<?= e(url('connectors')) ?>"><?= e(t('اربطها')) ?></a><?php endif; ?>
+                <?php if (!$linked): ?><a class="btn-primary !py-1.5" href="<?= e(url('connectors')) ?>"><?= e(t('اربطها الآن')) ?></a><?php endif; ?>
               <?php endif; ?>
-              <form method="post" class="ms-auto" data-confirm="<?= e(t('تخرج من الشركة دي؟')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="leave"><input type="hidden" name="id" value="<?= $wid ?>">
-                <button class="text-xs text-ink-500 hover:bg-ink-100 rounded-lg px-2.5 py-1.5"><?= e(t('خروج منها')) ?></button></form>
+              <form method="post" class="ms-auto" data-confirm="<?= e(t('هل تريد الخروج من هذه الشركة؟')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="leave"><input type="hidden" name="id" value="<?= $wid ?>">
+                <button class="text-xs text-ink-500 hover:bg-ink-100 rounded-lg px-2.5 py-1.5"><?= e(t('خروج')) ?></button></form>
             </div>
             <?php if ($owner): ?>
             <details class="mt-2 group">
               <summary class="text-xs text-ink-400 hover:text-red-600 cursor-pointer list-none"><?= e(t('حذف الشركة')) ?> ⌄</summary>
               <form method="post" class="ws-del mt-2 rounded-xl bg-red-50 border border-red-200 p-3 space-y-2"><?= csrf_field() ?>
                 <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $wid ?>">
-                <p class="text-xs text-red-800"><?= e(t('بيشيلها من البرنامج لكل الفريق. حساباتها ومنشوراتها في خدمة النشر مش بتتمسح.')) ?></p>
+                <p class="text-xs text-red-800"><?= e(t('ستُحذف الشركة من المنصة لكل الفريق، ولن تُحذف حساباتها ومنشوراتها في خدمة النشر.')) ?></p>
                 <input name="confirm" data-name="<?= e($w['name']) ?>" placeholder="<?= e(t('اكتب: %s', $w['name'])) ?>" class="input !mt-0 !py-1.5 text-sm" autocomplete="off">
                 <button class="w-full rounded-xl bg-red-600 hover:bg-red-700 text-white font-medium py-1.5 disabled:opacity-40 disabled:cursor-not-allowed" disabled><?= e(t('حذف نهائي')) ?></button>
               </form>
@@ -222,11 +234,11 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $cur, 
         </div>
       </div>
 
-      <?php $meU = current_user(); $isAdmin = is_admin(); ?>
-      <form method="post" class="card p-5 space-y-3 lg:sticky lg:top-4">
+      <dialog id="wsx-dlg" class="wsx-dlg"><form method="post" class="p-6 space-y-3">
+        <button type="button" class="wsx-x" data-wsx-close aria-label="<?= e(t('إغلاق')) ?>">✕</button>
         <?= csrf_field() ?><input type="hidden" name="action" value="add"><input type="hidden" name="tz" data-tz><script>document.querySelectorAll('[data-tz]').forEach(function (i) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} });</script>
         <h2 class="font-bold text-ink-900"><?= e($isAdmin ? t('شركة جديدة') : t('طلب شركة جديدة')) ?></h2>
-        <?php if (!$isAdmin): ?><p class="text-xs text-ink-500"><?= e(t('الطلب بيتراجع من إدارة المنصة قبل التفعيل. بنجمع أقل بيانات ممكنة.')) ?></p><?php endif; ?>
+        <?php if (!$isAdmin): ?><p class="text-xs text-ink-500"><?= e(t('تراجع إدارة المنصة الطلب قبل تفعيله، ونجمع أقل قدر ممكن من البيانات.')) ?></p><?php endif; ?>
         <label class="block"><span class="label"><?= e(t('اسم الشركة')) ?></span><input name="name" placeholder="<?= e(t('اسم الشركة')) ?>" required maxlength="120" class="input !mt-0"></label>
         <?php if (!$isAdmin): ?>
         <label class="block"><span class="label"><?= e(t('اسم المسؤول')) ?></span><input name="admin_name" value="<?= e($meU['name'] ?? '') ?>" maxlength="120" class="input !mt-0"></label>
@@ -240,16 +252,23 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $cur, 
         <label class="block"><span class="label"><?= e(t('نوع النشاط')) ?></span><input name="biz_type" maxlength="120" class="input !mt-0" placeholder="<?= e(t('مثال: تجارة تجزئة، عقارات، خدمات…')) ?>"></label>
         <?php endif; ?>
         <button class="btn-primary w-full"><?= e($isAdmin ? t('إنشاء') : t('إرسال الطلب')) ?></button>
-      </form>
+      </form></dialog>
     </div>
     <script>
     (function () {
-      var q = document.getElementById('ws-q');
-      if (q) q.addEventListener('input', function () { var s = q.value.trim().toLowerCase(); document.querySelectorAll('.ws').forEach(function (c) { c.style.display = !s || c.dataset.q.indexOf(s) > -1 ? '' : 'none'; }); });
+      var q = document.getElementById('ws-q'), seg = document.getElementById('ws-seg'), f = '';
+      function run() { var s = q ? q.value.trim().toLowerCase() : ''; document.querySelectorAll('.ws').forEach(function (c) { c.style.display = (!s || c.dataset.q.indexOf(s) > -1) && (!f || c.dataset.r === f) ? '' : 'none'; }); }
+      if (q) q.addEventListener('input', run);
+      if (seg) seg.addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); run(); });
+      var dl = document.getElementById('wsx-dlg');
+      document.querySelectorAll('[data-wsx-new]').forEach(function (b) { b.addEventListener('click', function () { dl.showModal(); var i = dl.querySelector('[name=name]'); i && i.focus(); }); });
+      dl.querySelector('[data-wsx-close]').addEventListener('click', function () { dl.close(); });
+      dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(); });
+      if (!document.querySelector('.ws') && <?= $list ? 'false' : 'true' ?>) {}
       document.querySelectorAll('.ws-del').forEach(function (f) {
         var i = f.querySelector('[name=confirm]'), b = f.querySelector('button');
         i.addEventListener('input', function () { b.disabled = i.value.trim() !== i.dataset.name; });
-        f.addEventListener('submit', function (e) { var q = <?= json_encode(t('حذف نهائي؟ مفيش رجوع.'), JSON_UNESCAPED_UNICODE) ?>; if (b.disabled || !(window.fxGate ? fxGate(e, q, { danger: true }) : confirm(q))) e.preventDefault(); });
+        f.addEventListener('submit', function (e) { var q = <?= json_encode(t('حذف نهائي؟ لا يمكن التراجع عن ذلك.'), JSON_UNESCAPED_UNICODE) ?>; if (b.disabled || !(window.fxGate ? fxGate(e, q, { danger: true }) : confirm(q))) e.preventDefault(); });
       });
     })();
     </script>
