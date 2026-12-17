@@ -638,4 +638,9 @@ return [
     "في المخزون" => "In the bank",
     "مجدول أو في الطابور" => "Scheduled or queued",
     "افحص الآن" => "Check now",
+    "تعذّر إعادة بناء الملخص الآن. حاول مرة أخرى." => "Couldn't rebuild the summary right now. Try again.",
+    "إعادة بناء ملخص الشركة من الصفر؟ سيقرأ الذكاء الاصطناعي قاعدة المعرفة كاملة ويكتب ملخصًا جديدًا يحلّ محل الحالي." => "Rebuild the company summary from scratch? AI will read the whole knowledge base and write a new summary that replaces the current one.",
+    "جارٍ إعادة البناء…" => "Rebuilding…",
+    "يقرأ قاعدة المعرفة كاملة من جديد ويكتب الملخص من الصفر" => "Reads the whole knowledge base again and writes the summary from scratch",
+    "إعادة بناء الملخص من الصفر" => "Rebuild summary from scratch",
 ];
