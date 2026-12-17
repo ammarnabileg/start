@@ -81,7 +81,7 @@
   form.addEventListener('input', function (e) { if (!e.target.closest('#fm-qs')) mark(); });
 
   // حفظ بدون إعادة تحميل + تحديث المعاينة
-  var ifr = document.getElementById('fm-if'), rl = function () { if (ifr) ifr.src = ifr.src.replace(/&t=\d+/, '') + '&t=' + Date.now(); };
+  var ifr = document.getElementById('fm-if'), rl = function () { if (ifr) ifr.src = ifr.src.replace(/&_r=\d+/, '') + '&_r=' + Date.now(); };
   var rb = document.getElementById('fm-rl'); if (rb) rb.onclick = rl;
   form.addEventListener('submit', function (e) {
     e.preventDefault(); sync();
@@ -131,4 +131,46 @@
 (function () { var inp = document.querySelector('.fs-cc input'); if (!inp) return;
   document.querySelectorAll('[data-sc]').forEach(function (b) { b.addEventListener('click', function () { inp.value = b.dataset.sc; inp.dispatchEvent(new Event('input', { bubbles: true })); document.querySelectorAll('[data-sc]').forEach(function (x) { x.classList.toggle('on', x === b); }); }); });
   inp.addEventListener('input', function () { document.querySelectorAll('[data-sc]').forEach(function (x) { x.classList.toggle('on', x.dataset.sc.toLowerCase() === inp.value.toLowerCase()); }); });
+})();
+
+/* الردود: ملخص / فردي / جدول */
+(function () {
+  var D = window.FR, view = document.getElementById('fr-view'); if (!D || !view) return;
+  var L = D.L, R = D.R, Q = D.Q, mode = 'sum', idx = 0, term = '';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var cols = Q.map(function (q) { return q.q; }); R.forEach(function (r) { Object.keys(r.a).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
+  function val(v) { v = String(v == null ? '' : v); var m = v.match(/^(.*) — (https?:\/\/\S+p=forms&file=\S+)$/); return m ? '<a class="fr-file" href="' + esc(m[2]) + '" target="_blank">📎 ' + esc(m[1]) + '</a>' : esc(v); }
+  function rows() { if (!term) return R; var t = term.toLowerCase(); return R.filter(function (r) { return JSON.stringify(r.a).toLowerCase().indexOf(t) > -1 || r.at.indexOf(t) > -1; }); }
+  var CH = { choice: 1, select: 1, bool: 1, multi: 1 };
+  function sum(list) {
+    return '<div class="fr-sum">' + Q.map(function (q) {
+      var got = list.map(function (r) { return r.a[q.q]; }).filter(function (v) { return v != null && String(v).trim() !== ''; });
+      var head = '<div class="fr-qh"><b>' + esc(q.q) + '</b><small>' + got.length + ' ' + esc(L.answers) + '</small></div>';
+      if (CH[q.t]) {
+        var c = {}; got.forEach(function (v) { (q.t === 'multi' ? String(v).split('، ') : [String(v)]).forEach(function (x) { c[x] = (c[x] || 0) + 1; }); });
+        var keys = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }), tot = got.length || 1;
+        return '<div class="fr-card">' + head + keys.map(function (k, i) { var pc = Math.round(c[k] / tot * 100); return '<div class="fr-row' + (i ? '' : ' top') + '"><span class="fr-lb">' + esc(k) + '</span><span class="fr-tr"><i style="width:' + pc + '%"></i></span><span class="fr-pc">' + pc + '% <small>(' + c[k] + ')</small></span></div>'; }).join('') + '</div>';
+      }
+      return '<div class="fr-card">' + head + '<div class="fr-list">' + (got.length ? got.slice(0, 8).map(function (v) { return '<div>' + val(v) + '</div>'; }).join('') : '<div class="fr-mut">' + esc(L.empty) + '</div>') + '</div></div>';
+    }).join('') + '</div>';
+  }
+  function one(list) {
+    if (!list.length) return '<div class="fr-mut fr-pad">' + esc(L.none) + '</div>';
+    if (idx >= list.length) idx = list.length - 1; var r = list[idx];
+    return '<div class="fr-nav"><button type="button" class="fs-btn" data-p="-1"' + (idx ? '' : ' disabled') + '>→ ' + esc(L.prev) + '</button><span><b>' + (idx + 1) + '</b> ' + esc(L.of) + ' ' + list.length + '</span><button type="button" class="fs-btn" data-p="1"' + (idx < list.length - 1 ? '' : ' disabled') + '>' + esc(L.next) + ' ←</button></div>' +
+      '<div class="fr-card fr-one"><div class="fr-meta"><span>🕒 ' + esc(r.at) + '</span>' + (r.lead ? '<a class="fs-btn" href="' + esc(r.lead) + '">' + esc(L.lead) + ' ↗</a>' : '') + '</div>' +
+      cols.map(function (k) { var v = r.a[k]; return '<div class="fr-qa"><small>' + esc(k) + '</small><div>' + (v != null && String(v) !== '' ? val(v) : '<span class="fr-mut">' + esc(L.empty) + '</span>') + '</div></div>'; }).join('') + '</div>';
+  }
+  function tbl(list) {
+    if (!list.length) return '<div class="fr-mut fr-pad">' + esc(L.none) + '</div>';
+    return '<div class="fr-tbl"><table><thead><tr><th>#</th><th>' + esc(L.date) + '</th>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' +
+      list.map(function (r, i) { return '<tr data-i="' + i + '"><td class="fr-mut">' + (list.length - i) + '</td><td class="fr-d">' + esc(r.at) + '</td>' + cols.map(function (c) { return '<td>' + val(r.a[c]) + '</td>'; }).join('') + '<td>' + (r.lead ? '<a href="' + esc(r.lead) + '" class="fr-file">↗</a>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+  function draw() { var l = rows(); view.innerHTML = mode === 'sum' ? sum(l) : mode === 'one' ? one(l) : tbl(l); }
+  document.getElementById('fr-seg').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; mode = b.dataset.v; this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); });
+  document.getElementById('fr-q').addEventListener('input', function () { term = this.value.trim(); idx = 0; draw(); });
+  document.getElementById('fr-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  view.addEventListener('click', function (e) { var b = e.target.closest('[data-p]'); if (b) { idx += +b.dataset.p; draw(); return; } var tr = e.target.closest('tr[data-i]'); if (tr && !e.target.closest('a')) { idx = +tr.dataset.i; mode = 'one'; document.querySelectorAll('#fr-seg button').forEach(function (x) { x.classList.toggle('on', x.dataset.v === 'one'); }); draw(); } });
+  document.addEventListener('keydown', function (e) { if (mode !== 'one' || /input|textarea|select/i.test(e.target.tagName)) return; if (e.key === 'ArrowLeft') { var n = view.querySelector('[data-p="1"]'); if (n && !n.disabled) n.click(); } if (e.key === 'ArrowRight') { var p = view.querySelector('[data-p="-1"]'); if (p && !p.disabled) p.click(); } });
+  draw();
 })();
