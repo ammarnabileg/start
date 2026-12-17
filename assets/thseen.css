@@ -731,3 +731,13 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .wsx-x{position:absolute;top:.9rem;inset-inline-end:.9rem;width:2rem;height:2rem;border-radius:10px;color:rgb(var(--ink-500))}.wsx-x:hover{background:rgb(var(--ink-100))}
 .wsx-dlg form{position:relative}
 @media(max-width:760px){.wsx-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Settings page */
+.stx-wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:1.5rem;align-items:start;max-width:1200px}
+.stx-nav{position:sticky;top:90px;display:flex;flex-direction:column;gap:2px;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));padding:.5rem}
+.stx-nav a{display:flex;align-items:center;gap:.55rem;padding:.6rem .75rem;border-radius:10px;font-size:.86rem;font-weight:600;color:rgb(var(--ink-600))}
+.stx-nav a:hover{background:rgb(var(--ink-50))}.stx-nav a.on{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
+.stx-sec{scroll-margin-top:90px;border-radius:18px!important}
+.stx-sec>h2,.stx-sec>div>h2{font-size:1.05rem}
+.stx-main .st-mod{border-radius:14px}
+@media(max-width:900px){.stx-wrap{grid-template-columns:1fr}.stx-nav{position:static;flex-direction:row;overflow-x:auto}}

@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $w['id'],
     ]);
     log_activity('settings.update');
-    flash('success', t('اتحفظ.'));
+    flash('success', t('تم الحفظ.'));
     redirect(url('settings'));
 }
 
@@ -25,19 +25,24 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
     $cur = site_timezone();
     if (!in_array($cur, $zones, true)) $zones[] = $cur;
     ?>
-    <form method="post" id="st-form" data-fx-reload class="max-w-5xl space-y-6 pb-24">
+    <div class="stx-wrap"><nav class="stx-nav" id="stx-nav">
+      <a href="#stx-id" class="on"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('هوية الشركة')) ?></a>
+      <a href="#stx-geo"><?= ui_icon('globe', 'w-4 h-4') ?><?= e(t('الدولة والتوقيت')) ?></a>
+      <a href="#stx-mod"><?= ui_icon('grid', 'w-4 h-4') ?><?= e(t('الأقسام')) ?></a>
+    </nav>
+    <form method="post" id="st-form" data-fx-reload class="stx-main space-y-5 pb-24">
       <?= csrf_field() ?>
-      <section class="card p-6">
+      <section class="card p-6 stx-sec" id="stx-id">
         <h2 class="font-bold text-ink-900 mb-1"><?= e(t('هوية الشركة')) ?></h2>
-        <p class="text-xs text-ink-500 mb-4"><?= e(t('الاسم بيظهر للفريق في القائمة وفي التقارير.')) ?></p>
+        <p class="text-xs text-ink-500 mb-4"><?= e(t('يظهر الاسم للفريق في القائمة وفي التقارير.')) ?></p>
         <div class="flex items-center gap-4">
-          <span id="st-av" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-500 to-cyan-500 text-white text-xl font-bold flex items-center justify-center shrink-0"><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?></span>
+          <span id="st-av" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white text-xl font-bold flex items-center justify-center shrink-0"><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?></span>
           <label class="block flex-1"><span class="label"><?= e(t('اسم الشركة')) ?></span>
             <input name="ws_name" value="<?= e($w['name']) ?>" required maxlength="120" class="input"></label>
         </div>
       </section>
-      <section class="card p-6">
-        <h2 class="font-bold text-ink-900 mb-4"><?= e(t('الدولة والتوقيت')) ?></h2>
+      <section class="card p-6 stx-sec" id="stx-geo">
+        <h2 class="font-bold text-ink-900 mb-1"><?= e(t('الدولة والتوقيت')) ?></h2><p class="text-xs text-ink-500 mb-4"><?= e(t('تُبنى عليها العملة وصيغة الأرقام والإجازات ولهجة الذكاء الاصطناعي ومواعيد الجدولة.')) ?></p>
       <?php $cur_c = ws_country(); $cs = countries(); ?>
       <div id="cty" class="space-y-3">
         <div class="flex items-end justify-between gap-3">
@@ -49,7 +54,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         <div class="relative" id="cty-dd">
           <button type="button" id="cty-btn" class="input !mt-0 flex items-center gap-3 text-start" aria-haspopup="listbox" aria-expanded="false">
             <span id="cty-bflag" class="text-xl leading-none"><?= $curRow && ws_country_set() ? $curRow['flag'] : '🌐' ?></span>
-            <span id="cty-bname" class="flex-1 truncate font-medium text-ink-900"><?= e($curRow && ws_country_set() ? $nm($curRow) : t('اختار الدولة')) ?></span>
+            <span id="cty-bname" class="flex-1 truncate font-medium text-ink-900"><?= e($curRow && ws_country_set() ? $nm($curRow) : t('اختر الدولة')) ?></span>
             <span id="cty-bcur" class="text-xs text-ink-400" dir="ltr"><?= e($curRow && ws_country_set() ? $curRow['cur'] : '') ?></span>
             <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
           </button>
@@ -67,11 +72,11 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
                   <?php endforeach; ?>
                 </div>
               <?php endforeach; ?>
-              <p id="cty-none" class="p-4 text-center text-sm text-ink-500" style="display:none"><?= e(t('مفيش دولة بالاسم ده.')) ?></p>
+              <p id="cty-none" class="p-4 text-center text-sm text-ink-500" style="display:none"><?= e(t('لا توجد دولة بهذا الاسم.')) ?></p>
             </div>
           </div>
         </div>
-        <div id="cty-prev" class="rounded-2xl bg-gradient-to-br from-brand-50 to-cyan-50 border border-brand-100 p-4 text-sm"></div>
+        <div id="cty-prev" class="rounded-2xl bg-brand-50 border border-brand-100 p-4 text-sm"></div>
       </div>
       <script>
       (function () {
@@ -128,45 +133,53 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
           <select name="timezone" class="input" dir="ltr">
             <?php foreach ($zones as $z): ?><option <?= $z === $cur ? 'selected' : '' ?>><?= e($z) ?></option><?php endforeach; ?>
           </select>
-          <span class="text-xs text-ink-400"><?= e(t('مواعيد الجدولة والتواريخ بتظهر بالتوقيت ده.')) ?></span></label>
+          <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت.')) ?></span></label>
         <div class="rounded-2xl bg-ink-900 text-white px-5 py-3 text-center min-w-[10rem]">
-          <div class="text-[11px] opacity-70"><?= e(t('الساعة دلوقتي عندكم')) ?></div>
+          <div class="text-[11px] opacity-70"><?= e(t('الساعة الآن لديكم')) ?></div>
           <div id="st-clock" class="text-2xl font-bold tabular-nums" dir="ltr">--:--</div>
           <div id="st-date" class="text-[11px] opacity-70"></div>
         </div>
       </div>
       </section>
-      <section class="card p-6">
+      <section class="card p-6 stx-sec" id="stx-mod">
         <div class="flex flex-wrap items-center gap-2 mb-1"><h2 class="font-bold text-ink-900 me-auto"><?= e(t('الأقسام')) ?></h2>
           <span id="st-mn" class="text-xs text-ink-500"></span>
-          <button type="button" id="st-all" class="text-xs link"><?= e(t('شغّل الكل')) ?></button></div>
-        <p class="text-xs text-ink-500 mb-4"><?= e(t('اقفل الأقسام اللي الشركة دي مش بتستخدمها، عشان القائمة تبقى أبسط للفريق. مفيش بيانات بتتمسح.')) ?></p>
+          <button type="button" id="st-all" class="text-xs link"><?= e(t('تفعيل الكل')) ?></button></div>
+        <p class="text-xs text-ink-500 mb-4"><?= e(t('أوقف الأقسام التي لا تستخدمها هذه الشركة لتبقى القائمة أبسط للفريق، ولن تُحذف أي بيانات.')) ?></p>
         <div class="grid sm:grid-cols-2 gap-2">
           <?php foreach (module_catalog() as $mk => $ml): ?>
             <label class="st-mod flex items-center gap-3 rounded-xl border border-ink-200 px-3 py-3 cursor-pointer hover:bg-ink-50 has-[:checked]:border-brand-200 has-[:checked]:bg-brand-50/40 transition">
               <input type="checkbox" name="modules[]" value="<?= e($mk) ?>" <?= module_enabled($mk) ? 'checked' : '' ?> class="peer sr-only">
               <span class="relative w-10 h-6 shrink-0 rounded-full bg-ink-200 peer-checked:bg-brand-600 transition-colors after:content-[''] after:absolute after:top-1 after:start-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:after:start-5"></span>
               <span class="text-sm font-medium text-ink-800 flex-1"><?= e($ml) ?></span>
-              <span class="text-[11px] text-ink-400 peer-checked:hidden"><?= e(t('مقفول')) ?></span>
+              <span class="text-[11px] text-ink-400 peer-checked:hidden"><?= e(t('متوقف')) ?></span>
             </label>
           <?php endforeach; ?>
         </div>
       </section>
       <div id="st-bar" class="fixed bottom-5 inset-x-0 z-50 flex justify-center pointer-events-none transition-all" style="opacity:0;transform:translateY(1rem)">
         <div class="pointer-events-auto flex items-center gap-3 rounded-full bg-ink-900 text-white shadow-2xl ps-5 pe-2 py-2 text-sm">
-          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span><?= e(t('فيه تعديلات مش محفوظة')) ?></span>
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span><?= e(t('توجد تعديلات غير محفوظة')) ?></span>
           <button type="button" id="st-undo" class="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1"><?= e(t('تراجع')) ?></button>
           <button class="rounded-full bg-brand-500 hover:bg-brand-400 px-4 py-1 font-medium"><?= e(t('حفظ')) ?></button>
         </div>
       </div>
       <noscript><button class="btn-primary"><?= e(t('حفظ')) ?></button></noscript>
-    </form>
+    </form></div>
+    <script>
+    (function () {
+      var nav = document.getElementById('stx-nav'), L = [].slice.call(nav.querySelectorAll('a'));
+      L.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); var t = document.querySelector(a.getAttribute('href')); t && window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 90, behavior: 'smooth' }); }); });
+      var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) L.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + x.target.id); }); }); }, { rootMargin: '-30% 0px -60% 0px' });
+      document.querySelectorAll('.stx-sec').forEach(function (s) { io.observe(s); });
+    })();
+    </script>
     <script>
     (function () {
       var f = document.getElementById('st-form'), bar = document.getElementById('st-bar'), init = new FormData(f), sending = false;
       var ser = function (fd) { var a = []; fd.forEach(function (v, k) { if (k !== '_csrf') a.push(k + '=' + v); }); return a.sort().join('&'); };
       var base = ser(init), mn = document.getElementById('st-mn'), mods = f.querySelectorAll('input[name="modules[]"]');
-      var LBL = <?= json_encode(t('%s من %s شغالين'), JSON_UNESCAPED_UNICODE) ?>, LEAVE = <?= json_encode(t('فيه تعديلات مش محفوظة. تخرج؟'), JSON_UNESCAPED_UNICODE) ?>;
+      var LBL = <?= json_encode(t('%s من %s مفعّلة'), JSON_UNESCAPED_UNICODE) ?>, LEAVE = <?= json_encode(t('توجد تعديلات غير محفوظة. هل تريد الخروج؟'), JSON_UNESCAPED_UNICODE) ?>;
       function dirty() { return ser(new FormData(f)) !== base; }
       function paint() {
         var d = dirty(); bar.style.opacity = d ? '1' : '0'; bar.style.transform = d ? 'none' : 'translateY(1rem)'; bar.style.pointerEvents = d ? '' : 'none';
