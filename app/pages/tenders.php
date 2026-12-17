@@ -457,6 +457,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       </div>
 
       <!-- التخطيط: شريط جانبي + المحتوى -->
+      <div class="tnd-kpis" id="tnd-kpis" aria-hidden="true"></div>
       <div class="tnd-shell">
         <!-- ======= الشريط الجانبي ======= -->
         <aside class="tnd-side">
@@ -605,5 +606,11 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= e(APP_VERSION) ?>"></script>
     <script src="assets/tenders.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script>(function(){var box=document.getElementById('tnd-kpis');if(!box)return;var src=[].slice.call(document.querySelectorAll('.tnd-st')).slice(0,4);if(!src.length)return;box.removeAttribute('aria-hidden');src.forEach(function(b){b.classList.add('tnd-st-dup');});
+      box.innerHTML=src.map(function(b,i){var ic=b.querySelector('.tnd-st-ic'),l=b.querySelector('.tnd-st-l'),n=b.querySelector('.tnd-st-n');return '<button type="button" class="tnd-kpi k'+i+'" data-k="'+i+'"><i>'+(ic?ic.innerHTML:'')+'</i><div><b>'+(n?n.textContent:'0')+'</b><span>'+(l?l.textContent:'')+'</span></div></button>';}).join('');
+      var sync=function(){src.forEach(function(b,i){var k=box.children[i];if(!k)return;var n=b.querySelector('.tnd-st-n');k.querySelector('b').textContent=n?n.textContent:'0';k.classList.toggle('on',b.classList.contains('mk-on'));});};
+      box.addEventListener('click',function(e){var k=e.target.closest('[data-k]');if(k){src[+k.dataset.k].click();setTimeout(sync,50);}});
+      var mo=new MutationObserver(sync);src.forEach(function(b){mo.observe(b,{subtree:true,characterData:true,childList:true,attributes:true,attributeFilter:['class']});});sync();})();</script>
+
     <?php
 });

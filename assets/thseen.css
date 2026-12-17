@@ -479,3 +479,29 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .mt-mhead em{font-style:normal;font-size:11px;color:rgb(var(--ink-400))}
 .mt-subj{padding:10px 14px;font-size:15px;font-weight:700;color:rgb(var(--ink-900))}
 .mt-client>.rounded-xl{border:0!important;border-radius:0!important}
+
+/* Tenders: pro layout */
+.tnd-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.tnd-kpis:empty{display:none}
+.tnd-kpi{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));text-align:start;cursor:pointer;transition:border-color .15s,background .15s}
+.tnd-kpi:hover{border-color:rgb(var(--brand-500)/.5)}
+.tnd-kpi.on{border-color:rgb(var(--brand-500));background:rgb(var(--brand-500)/.06)}
+.tnd-kpi i{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgb(var(--brand-500)/.12);color:rgb(var(--brand-600))}
+.tnd-kpi.k1 i{background:rgb(220 38 38/.1);color:rgb(220 38 38)}
+.tnd-kpi div{display:grid;line-height:1.25}.tnd-kpi b{font-size:22px;color:rgb(var(--ink-900));font-variant-numeric:tabular-nums}.tnd-kpi span{font-size:12px;color:rgb(var(--ink-500))}
+@media (max-width:900px){.tnd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tnd-tools{border:1px solid rgb(var(--ink-200));border-radius:16px;padding:8px!important;background:rgb(var(--surface));gap:8px!important;align-items:center}
+.tnd-tools .tnd-search{border:0!important;background:rgb(var(--ink-50))!important;border-radius:11px!important}
+.tnd-upd{font-size:12px;color:rgb(var(--ink-500))}
+.tnd-cards{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))!important;gap:14px!important}
+.t-card{border-radius:18px!important;padding:16px!important;gap:10px!important;border-color:rgb(var(--ink-200))!important;transform:none!important}
+.t-card:hover{border-color:rgb(var(--brand-500)/.55)!important}
+.t-card::before{content:"";position:absolute;inset-inline-start:0;top:16px;bottom:16px;width:3px;border-radius:3px;background:transparent}
+.t-card:has(.t-dl.is-red)::before{background:rgb(220 38 38)}.t-card:has(.t-dl.is-amber)::before{background:rgb(217 119 6)}.t-card:has(.t-dl.is-green)::before{background:rgb(var(--brand-500))}
+.t-name{font-size:15px!important;line-height:1.55!important}
+.t-chip{border-radius:999px!important;padding:3px 10px!important;background:rgb(var(--ink-50))!important;border:1px solid rgb(var(--ink-200))}
+.t-dl{border-radius:10px!important}
+.tnd-side{border-radius:18px!important}
+.tnd-st.tnd-st-dup{display:none!important}
+.t-card .t-act{border:0!important;box-shadow:none!important;background:transparent}
+.t-card .t-act:hover{background:rgb(var(--ink-100))}
