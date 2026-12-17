@@ -416,6 +416,14 @@
         inp.addEventListener('blur', function () { finish(true); });
         return;
       }
+      if (e.target.closest('.kb-rebrief')) {
+        var rb = e.target.closest('.kb-rebrief'); if (!confirm(K.rebriefAsk || 'Rebuild?')) return;
+        var old = rb.innerHTML; rb.disabled = true; rb.innerHTML = '<span class="ai-spin"></span> ' + esc(K.rebriefing || '…');
+        var fd = new FormData(); fd.append('action', 'kb_rebrief');
+        post(fd).then(function (j) { if (j && j.ok) { location.reload(); return; } rb.disabled = false; rb.innerHTML = old; alert((j && j.error) || '!'); })
+          .catch(function () { rb.disabled = false; rb.innerHTML = old; alert('!'); });
+        return;
+      }
       if (e.target.closest('.kb-reread')) {
         var btn = e.target.closest('.kb-reread'); btn.disabled = true;
         reread(row).then(function (ok) {
