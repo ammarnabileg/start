@@ -2,18 +2,19 @@
 /** النماذج: بناء نماذج كاملة (بديل نماذج جوجل) + ردودها */
 $wid = (int)ws('id');
 $mgr = can('crm.manage') || is_ws_owner();
-frm_bootstrap($wid);
+$me = (int)(current_user()['id'] ?? 0);
 $id = (string)($_GET['id'] ?? '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!$mgr) { flash('error', t('ليس لديك صلاحية.')); redirect(url('forms')); }
     $a = (string)($_POST['action'] ?? '');
+    $tgt = $a === 'new' ? null : frm_get($wid, $a === 'save' ? $id : (string)($_POST['id'] ?? ''));
+    if ($a !== 'new' && $a !== 'dup' && (!$tgt || !frm_can_edit($tgt))) { flash('error', t('ليس لديك صلاحية على هذا النموذج.')); redirect(url('forms')); }
     if ($a === 'new') {
-        $f = frm_put($wid, ['title' => t('نموذج بدون عنوان'), 'q' => [['q' => t('سؤال بدون عنوان'), 't' => 'choice', 'o' => [t('الخيار 1')], 'r' => true]]]);
+        $f = frm_put($wid, ['owner' => $me, 'title' => t('نموذج بدون عنوان'), 'q' => [['q' => t('سؤال بدون عنوان'), 't' => 'choice', 'o' => [t('الخيار 1')], 'r' => true]]]);
         log_activity('form.create', $f['id']); redirect(url('forms', ['id' => $f['id']]));
     }
     if ($a === 'dup' && ($src = frm_get($wid, (string)($_POST['id'] ?? '')))) {
-        unset($src['id']); $src['title'] = t('نسخة من %s', $src['title']); $src['created'] = time();
+        unset($src['id']); $src['title'] = t('نسخة من %s', $src['title']); $src['created'] = time(); $src['owner'] = $me;
         $f = frm_put($wid, $src); flash('success', t('تم نسخ النموذج.')); redirect(url('forms', ['id' => $f['id']]));
     }
     if ($a === 'delete' && frm_get($wid, (string)($_POST['id'] ?? ''))) {
@@ -34,6 +35,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $f['company'] = !empty($P['company']) ? 1 : 0;
         $f['message'] = !empty($P['message']) ? 1 : 0;
         $f['book'] = !empty($P['book']) ? 1 : 0;
+        $f['bk_days'] = array_values(array_filter(array_map('intval', (array)($P['bk_days'] ?? [])), function ($d) { return $d >= 0 && $d <= 6; })) ?: [0, 1, 2, 3, 4];
+        foreach (['bk_from' => '10:00', 'bk_to' => '17:00'] as $k => $d) $f[$k] = preg_match('/^\d{2}:\d{2}$/', (string)($P[$k] ?? '')) ? (string)$P[$k] : $d;
+        $f['bk_len'] = max(15, min(240, (int)($P['bk_len'] ?? 30))); $f['bk_ahead'] = max(1, min(60, (int)($P['bk_ahead'] ?? 14))); $f['bk_notice'] = max(0, min(168, (int)($P['bk_notice'] ?? 3)));
+        if ($mgr && isset($P['owner'])) $f['owner'] = (int)$P['owner'];
         $f['limit'] = max(0, min(100000, (int)($P['limit'] ?? 0)));
         $f['close_at'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($P['close_at'] ?? '')) ? (string)$P['close_at'] : '';
         $q = json_decode((string)($P['questions'] ?? '[]'), true);
@@ -60,30 +65,32 @@ $cur = $id !== '' ? frm_get($wid, $id) : null;
 if ($id !== '' && !$cur) { flash('error', t('هذا النموذج غير موجود.')); redirect(url('forms')); }
 $resp = $cur ? frm_responses($wid, $id, 300) : [];
 $counts = []; foreach ($forms as $x) $counts[$x['id']] = frm_count($wid, (string)$x['id']);
-$bookGlobal = setting('crm_book_on_' . $wid, '0') === '1';
+$bookGlobal = true; $names = frm_user_names();
+if ($cur) { $mgr = frm_can_edit($cur); }
 
-render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $counts, $mgr, $wid, $bookGlobal) {
+render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $counts, $mgr, $wid, $bookGlobal, $names, $me) {
     $TYPES = ['text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('رقم'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني')];
     if (!$cur): ?>
   <div class="fm-top">
     <div><h2 class="fm-h"><?= e(t('النماذج')) ?></h2><p class="fm-sub"><?= e(t('أنشئ نماذج بأي أسئلة، وشارك رابطها، واستقبل الردود هنا وفي سجل العملاء.')) ?></p></div>
-    <?php if ($mgr): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary">＋ <?= e(t('نموذج جديد')) ?></button></form><?php endif; ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary">＋ <?= e(t('نموذج جديد')) ?></button></form>
   </div>
   <div class="fm-grid">
-    <?php foreach ($forms as $f): $f = frm_norm($f); $u = frm_url($wid, $f['id']); ?>
+    <?php if (!$forms): ?><div class="fm-blank"><b><?= e(t('لا توجد نماذج بعد')) ?></b><p><?= e(t('ابدأ نموذجًا فارغًا وأضف أسئلتك كما في نماذج جوجل: استبيان، تسجيل فعالية، طلب عرض سعر، حجز موعد، أو أي استخدام آخر.')) ?></p><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary">＋ <?= e(t('نموذج فارغ')) ?></button></form></div><?php endif; ?>
+    <?php foreach ($forms as $f): $f = frm_norm($f); $u = frm_url($wid, $f['id']); $ce = frm_can_edit($f); $on = (string)($names[(int)$f['owner']] ?? ''); ?>
     <div class="fm-card">
       <a class="fm-cover" href="<?= e(url('forms', ['id' => $f['id']])) ?>" style="--fc:<?= e($f['color']) ?>"><b><?= e($f['title']) ?></b><span><?= e(t('%s سؤال', count($f['q']))) ?></span></a>
       <div class="fm-meta">
         <span class="fm-st <?= $f['on'] ? 'on' : '' ?>"><i></i><?= e($f['on'] ? t('يستقبل الردود') : t('متوقف')) ?></span>
         <b class="fm-n"><?= (int)($counts[$f['id']] ?? 0) ?> <small><?= e(t('رد')) ?></small></b>
       </div>
+      <div class="fm-own"><span class="fm-qr" data-qr="<?= e($u) ?>"></span><div><small><?= e(t('المالك')) ?></small><b><?= e($on !== '' ? $on : t('غير محدد')) ?></b><small><?= e(date('Y-m-d', (int)$f['updated'])) ?></small></div></div>
       <div class="fm-acts">
         <a class="btn-ghost !py-1 !text-xs" href="<?= e(url('forms', ['id' => $f['id']])) ?>"><?= e(t('تعديل')) ?></a>
         <button type="button" class="btn-ghost !py-1 !text-xs" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button>
         <a class="btn-ghost !py-1 !text-xs" href="<?= e($u) ?>" target="_blank"><?= e(t('فتح')) ?> ↗</a>
-        <?php if ($mgr): ?>
         <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="dup"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e(t('نسخ')) ?></button></form>
-        <form method="post" data-confirm="<?= e(t('حذف هذا النموذج؟ الردود المحفوظة لن تظهر بعد الحذف.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('حذف')) ?></button></form>
+        <?php if ($ce): ?><form method="post" data-confirm="<?= e(t('حذف هذا النموذج؟ الردود المحفوظة لن تظهر بعد الحذف.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('حذف')) ?></button></form>
         <?php endif; ?>
       </div>
     </div>
@@ -110,6 +117,9 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
 
       <section id="fm-set" class="fm-box">
         <h3><?= e(t('الإعدادات')) ?></h3>
+        <div class="fm-share"><span class="fm-qr fm-qr-lg" data-qr="<?= e($u) ?>"></span><div><b><?= e(t('رابط النموذج وQR')) ?></b><code dir="ltr"><?= e($u) ?></code><div class="fm-shb"><button type="button" class="btn-ghost !py-1 !text-xs" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button><button type="button" class="btn-ghost !py-1 !text-xs" data-qrdl="<?= e($f['title']) ?>"><?= e(t('تنزيل QR')) ?></button></div></div></div>
+        <?php if (can('crm.manage') || is_ws_owner()): ?><label class="fm-f"><span><?= e(t('مالك النموذج')) ?></span><select name="owner" class="input"><option value="0"><?= e(t('غير محدد')) ?></option><?php foreach ($names as $ui => $un): ?><option value="<?= (int)$ui ?>" <?= (int)$f['owner'] === (int)$ui ? 'selected' : '' ?>><?= e($un) ?></option><?php endforeach; ?></select></label>
+        <?php else: ?><p class="fm-sub"><?= e(t('المالك: %s', (string)($names[(int)$f['owner']] ?? t('غير محدد')))) ?></p><?php endif; ?>
         <label class="fm-sw"><input type="checkbox" name="on" value="1" <?= $f['on'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('يستقبل الردود')) ?></b><small><?= e(t('أوقفه لإغلاق النموذج مع رسالة للزائر.')) ?></small></div></label>
         <div class="fm-row">
           <label class="fm-f"><span><?= e(t('بيانات التواصل')) ?></span><select name="contact" class="input"><option value="req" <?= $f['contact'] === 'req' ? 'selected' : '' ?>><?= e(t('مطلوبة (الهاتف أو البريد)')) ?></option><option value="opt" <?= $f['contact'] === 'opt' ? 'selected' : '' ?>><?= e(t('اختيارية')) ?></option><option value="off" <?= $f['contact'] === 'off' ? 'selected' : '' ?>><?= e(t('بدون (نموذج مجهول)')) ?></option></select></label>
@@ -118,7 +128,20 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
         <label class="fm-sw"><input type="checkbox" name="lead" value="1" <?= $f['lead'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('إضافة المُرسِل إلى العملاء')) ?></b><small><?= e(t('يُنشأ عميل جديد (أو يُحدَّث) وتُحفظ إجاباته في سجله.')) ?></small></div></label>
         <label class="fm-sw"><input type="checkbox" name="company" value="1" <?= $f['company'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('خانة اسم الشركة')) ?></b></div></label>
         <label class="fm-sw"><input type="checkbox" name="message" value="1" <?= $f['message'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('خانة رسالة حرة')) ?></b></div></label>
-        <label class="fm-sw"><input type="checkbox" name="book" value="1" <?= $f['book'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('حجز موعد داخل النموذج')) ?></b><small><?= e($bookGlobal ? t('تظهر المواعيد المتاحة من إعدادات الحجز.') : t('الحجز متوقف من إعدادات الحجز في صفحة المصادر.')) ?></small></div></label>
+        <label class="fm-sw"><input type="checkbox" name="book" value="1" id="fm-book" <?= $f['book'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('حجز موعد داخل النموذج')) ?></b><small><?= e(t('تظهر للزائر المواعيد المتاحة حسب الإعدادات التالية، ولا تتعارض مع مواعيد النماذج الأخرى.')) ?></small></div></label>
+        <?php $DN = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')]; ?>
+        <div class="fm-bk" data-bk>
+          <div class="fm-days"><?php foreach ($DN as $di => $dn): ?><label><input type="checkbox" name="bk_days[]" value="<?= $di ?>" <?= in_array($di, array_map('intval', (array)$f['bk_days']), true) ? 'checked' : '' ?>><span><?= e($dn) ?></span></label><?php endforeach; ?></div>
+          <div class="fm-row fm-row3">
+            <label class="fm-f"><span><?= e(t('من')) ?></span><input type="time" name="bk_from" class="input" value="<?= e($f['bk_from']) ?>"></label>
+            <label class="fm-f"><span><?= e(t('إلى')) ?></span><input type="time" name="bk_to" class="input" value="<?= e($f['bk_to']) ?>"></label>
+            <label class="fm-f"><span><?= e(t('مدة الموعد (دقيقة)')) ?></span><select name="bk_len" class="input"><?php foreach ([15, 20, 30, 45, 60, 90, 120] as $m): ?><option <?= (int)$f['bk_len'] === $m ? 'selected' : '' ?>><?= $m ?></option><?php endforeach; ?></select></label>
+          </div>
+          <div class="fm-row">
+            <label class="fm-f"><span><?= e(t('الحجز متاح لعدد أيام قادمة')) ?></span><input type="number" name="bk_ahead" min="1" max="60" class="input" value="<?= (int)$f['bk_ahead'] ?>"></label>
+            <label class="fm-f"><span><?= e(t('أقل مهلة قبل الموعد (ساعات)')) ?></span><input type="number" name="bk_notice" min="0" max="168" class="input" value="<?= (int)$f['bk_notice'] ?>"></label>
+          </div>
+        </div>
         <div class="fm-row">
           <label class="fm-f"><span><?= e(t('أقصى عدد للردود (0 = بلا حد)')) ?></span><input type="number" name="limit" min="0" class="input" value="<?= (int)$f['limit'] ?>"></label>
           <label class="fm-f"><span><?= e(t('آخر موعد لاستقبال الردود')) ?></span><input type="date" name="close_at" class="input" value="<?= e($f['close_at']) ?>"></label>
@@ -144,6 +167,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
   </form>
   <script>window.FM = <?= json_encode(['types' => $TYPES, 'ro' => !$mgr, 'L' => ['q' => t('السؤال'), 'h' => t('وصف السؤال (اختياري)'), 'o' => t('الخيار'), 'addO' => t('إضافة خيار'), 'req' => t('إجابة مطلوبة'), 'up' => t('أعلى'), 'down' => t('أسفل'), 'dup' => t('نسخ'), 'del' => t('حذف'), 'none' => t('لا توجد أسئلة بعد. أضف سؤالك الأول من الأزرار بالأسفل.'), 'saved' => t('تم الحفظ ✓'), 'unsaved' => t('تعديلات غير محفوظة'), 'yes' => t('نعم'), 'no' => t('لا'), 'ans' => t('إجابة المستخدم'), 'untitled' => t('سؤال بدون عنوان')]], JSON_UNESCAPED_UNICODE) ?>;</script>
 <?php endif; ?>
+  <script src="assets/vendor/qrcode-generator-1.4.4.js"></script>
   <script src="assets/forms.js?v=<?= asset_v('assets/forms.js') ?>"></script>
 <?php
 }, ['full' => true]);

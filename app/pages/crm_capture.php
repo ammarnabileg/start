@@ -110,7 +110,7 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
     ?>
   <?php $setU = function (string $h) { return url('crm_settings', ['embed' => 1]) . '#' . $h; };
     $tiles = [
-      ['g' => 'cap', 'id' => 'links', 'i' => 'file', 'c' => '#078A4C', 'n' => t('الفورم والحجز'), 'd' => t('الروابط وQR، إعدادات الفورم، أسئلة التأهيل، وصفحة الحجز'), 'm' => setting('crm_book_on_' . $wid, '0') === '1' ? t('الحجز شغال') : t('الحجز مقفول')],
+      ['g' => 'cap', 'id' => 'links', 'go' => 1, 'u' => url('forms'), 'i' => 'file', 'c' => '#078A4C', 'n' => t('النماذج'), 'd' => t('أنشئ نماذج مستقلة، لكل نموذج رابط وQR وأسئلة وردود'), 'm' => t('%s نموذج', count(frm_all($wid)))],
       ['g' => 'cap', 'id' => 'lp', 'i' => 'file', 'c' => '#078A4C', 'n' => t('صفحات هبوط'), 'd' => t('صفحة لكل حملة من غير موقع'), 'm' => t('%s صفحة', count($lps))],
       ['g' => 'cap', 'id' => 'wa', 'i' => 'chat', 'c' => '#147A4D', 'n' => t('واتساب متتبع'), 'd' => t('رابط بيعرف العميل جه منين'), 'm' => t('%s رابط', count($waLinks))],
       ['g' => 'cap', 'x' => 1, 'id' => 'ref', 'i' => 'heart', 'c' => '#078A4C', 'n' => t('برنامج الإحالة'), 'd' => t('عملاءك يجيبوا عملاء مقابل مكافأة'), 'm' => t('%s سفير', count($refData['amb']))],
@@ -152,7 +152,7 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
     'T' => ['title' => t('مصادر العملاء آخر 30 يوم'), 'new' => t('عميل جديد'), 'vs' => t('%s عن الـ 30 يوم اللي قبلها'), 'lp' => t('زيارة لصفحات الهبوط'), 'wa' => t('ضغطة واتساب'), 'waConv' => t('%s اتحولوا لعملاء (%s)'), 'ref' => t('عميل بالإحالة'),
       'none' => t('لسه مفيش عملاء في آخر 60 يوم. ابدأ بفورم أو رابط واتساب متتبع.'), 'best' => t('أقوى مصدر: %s'), 'all' => t('عرض الكل (%s)'), 'less' => t('عرض أقل'), 'find' => t('ابحث…'), 'open' => t('افتح العملاء'), 'fresh' => t('جديد'), 'channels' => t('قنوات جمع العملاء')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <div class="mb-4 flex flex-wrap gap-1.5 text-xs" id="cap-nav">
-    <?php foreach (['links' => ['link', t('روابط وQR')], 'qualify' => ['target', t('فورم ذكي')], 'lp' => ['file', t('صفحات هبوط')], 'wa' => ['chat', t('واتساب متتبع')], 'ref' => ['users', t('الإحالة')], 'card' => ['id', t('كارت بزنس')], 'sheet' => ['chart', 'Google Sheets']] as $k => [$ic, $v]): ?><a href="#<?= $k ?>" class="chip inline-flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4') ?><?= e($v) ?></a><?php endforeach; ?>
+    <?php foreach (['lp' => ['file', t('صفحات هبوط')], 'wa' => ['chat', t('واتساب متتبع')], 'ref' => ['users', t('الإحالة')], 'card' => ['id', t('كارت بزنس')], 'sheet' => ['chart', 'Google Sheets']] as $k => [$ic, $v]): ?><a href="#<?= $k ?>" class="chip inline-flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4') ?><?= e($v) ?></a><?php endforeach; ?>
   </div>
   <div class="grid xl:grid-cols-2 gap-4">
     <!-- #53 #58 -->
