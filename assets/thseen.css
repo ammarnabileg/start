@@ -374,7 +374,7 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 
 /* Sources & settings: unified pro look for every panel */
 .hub-body{container-type:inline-size}
-.hub-body .hx-card,.hub-body>section>form:not(.hx-pro),.hub-body .hx-pane>form{border:1px solid rgb(var(--ink-200))!important;border-radius:18px!important;padding:20px!important;background:rgb(var(--surface))!important}
+.hub-body .hx-card,.hub-body .hx-pane>form{border:1px solid rgb(var(--ink-200))!important;border-radius:18px!important;padding:20px!important;background:rgb(var(--surface))!important}
 .hub-body .hx-card+.hx-card{margin-top:16px}
 .hub-body .hx-d,.hub-body section>p.text-xs,.hub-body .hx-pane>p{font-size:13px!important;line-height:1.7;color:rgb(var(--ink-500))!important}
 .hub-body .hx-l{font-size:13px;font-weight:600;color:rgb(var(--ink-800))}
@@ -404,3 +404,30 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .hub-body .hx-card form,.hub-body .hx-card .hx-card,.hub-body section>form form,.hub-body .hx-pane form form{border:0!important;padding:0!important;background:transparent!important;border-radius:0!important}
 .hub-body section>form:has(form){border:0!important;padding:0!important}
 .hub-body form .btn-primary.w-full{width:auto!important;min-width:160px;justify-self:end}
+
+/* fixes: sheet nested frame, WhatsApp side preview, email two columns */
+.hub-body section.card>form{border:0!important;padding:0!important;background:transparent!important;border-radius:0!important}
+.hub-body section.card .hx-card{border:0!important;padding:0!important}
+@media (min-width:1280px){
+  .hub-body #wa:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) 320px;column-gap:22px;align-items:start}
+  .hub-body #wa>*{grid-column:1}
+  .hub-body #wa>.hx-wa{grid-column:2;grid-row:1/span 6;position:sticky;top:90px;margin-top:0!important}
+  .hub-body #mail .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:start}
+  .hub-body #mail .grid>div:last-child{position:sticky;top:90px}
+}
+/* Form & booking: one page, no tabs */
+.hub-body .hx-fpage{display:grid;gap:16px;border:0!important;padding:0!important;background:transparent!important}
+.hub-body .hx-fpage>h2,.hub-body .hx-fpage>.hx-tabs{display:none!important}
+.hub-body section.card>.hx-fsec,.hub-body .hx-fsec{border:1px solid rgb(var(--ink-200))!important;border-radius:18px!important;padding:20px!important;background:rgb(var(--surface))!important;display:grid;gap:14px;margin:0!important;scroll-margin-top:90px}
+.hub-body .hx-fsec>b.hx-l:first-of-type{display:none}
+.hub-body .hx-fsec-h{margin-bottom:2px}
+.hub-body .hx-fsec .hx-card{border:0!important;padding:0!important}
+
+#hub-dr{container-type:inline-size}
+@container (min-width:760px){
+  #hub-dr #wa{display:grid!important;grid-template-columns:minmax(0,1fr) 300px;column-gap:22px;align-items:start}
+  #hub-dr #wa>*{grid-column:1}
+  #hub-dr #wa>.hx-wa{grid-column:2;grid-row:1/span 8;margin-top:0!important}
+  #hub-dr #mail .grid{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:start}
+}
+@media (min-width:700px){#mail>.grid,#mail .grid.gap-4{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:start}}
