@@ -952,3 +952,17 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 #cal-week .wk-ev em{display:block;font-style:normal;font-size:10px;font-weight:700;opacity:.75}
 #cal-week .wk-add{position:absolute;inset:3px;display:grid;place-items:center;border-radius:8px;font-weight:800;color:rgb(var(--brand-700));border:1.5px dashed rgb(var(--brand-300));opacity:0;transition:opacity .15s}
 #cal-week td:hover .wk-add{opacity:1}
+
+/* Compose redesign */
+.cpx{gap:1.5rem!important}
+.cpx .card{border-radius:20px!important;border-color:rgb(var(--ink-200))!important;box-shadow:none!important}
+.cpx>div>.card:not(.panel){padding:1.4rem!important}
+.cpx .card>.flex:first-child>b,.cpx .card>b:first-child{font-size:1rem;font-weight:800}
+.cpx .cp-editor{border-radius:16px!important;border-color:rgb(var(--ink-200))!important;transition:border-color .15s,box-shadow .15s}
+.cpx .cp-editor:focus-within{border-color:rgb(var(--brand-400))!important;box-shadow:0 0 0 4px rgb(var(--brand-500)/.1)!important}
+.cpx .cp-editor textarea{font-size:1rem!important;line-height:1.8!important;min-height:180px}
+.cpx .cp-tool{border-radius:999px!important}
+.cpx #cp-kind{border-radius:12px!important}
+.cpx .cp-acc{border-radius:14px!important}
+.cpx details.card>summary{padding:1rem 1.25rem;font-weight:700}
+#cp-bar>*{border-radius:18px!important}
