@@ -122,12 +122,12 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
         <?php else: ?><p class="fm-sub"><?= e(t('المالك: %s', (string)($names[(int)$f['owner']] ?? t('غير محدد')))) ?></p><?php endif; ?>
         <label class="fm-sw"><input type="checkbox" name="on" value="1" <?= $f['on'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('يستقبل الردود')) ?></b><small><?= e(t('أوقفه لإغلاق النموذج مع رسالة للزائر.')) ?></small></div></label>
         <div class="fm-row">
-          <label class="fm-f"><span><?= e(t('بيانات التواصل')) ?></span><select name="contact" class="input"><option value="req" <?= $f['contact'] === 'req' ? 'selected' : '' ?>><?= e(t('مطلوبة (الهاتف أو البريد)')) ?></option><option value="opt" <?= $f['contact'] === 'opt' ? 'selected' : '' ?>><?= e(t('اختيارية')) ?></option><option value="off" <?= $f['contact'] === 'off' ? 'selected' : '' ?>><?= e(t('بدون (نموذج مجهول)')) ?></option></select></label>
+          
           <label class="fm-f"><span><?= e(t('اللون')) ?></span><input type="color" name="color" value="<?= e($f['color']) ?>" class="input fm-color"></label>
         </div>
-        <label class="fm-sw"><input type="checkbox" name="lead" value="1" <?= $f['lead'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('إضافة المُرسِل إلى العملاء')) ?></b><small><?= e(t('يُنشأ عميل جديد (أو يُحدَّث) وتُحفظ إجاباته في سجله.')) ?></small></div></label>
-        <label class="fm-sw"><input type="checkbox" name="company" value="1" <?= $f['company'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('خانة اسم الشركة')) ?></b></div></label>
-        <label class="fm-sw"><input type="checkbox" name="message" value="1" <?= $f['message'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('خانة رسالة حرة')) ?></b></div></label>
+        <label class="fm-sw"><input type="checkbox" name="lead" value="1" <?= $f['lead'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('إضافة المُرسِل إلى العملاء')) ?></b><small><?= e(t('يُنشأ عميل من إجابات أسئلة الاسم والجوال والبريد إن وُجدت في النموذج، وتُحفظ إجاباته في سجله.')) ?></small></div></label>
+        
+        
         <label class="fm-sw"><input type="checkbox" name="book" value="1" id="fm-book" <?= $f['book'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('حجز موعد داخل النموذج')) ?></b><small><?= e(t('تظهر للزائر المواعيد المتاحة حسب الإعدادات التالية، ولا تتعارض مع مواعيد النماذج الأخرى.')) ?></small></div></label>
         <?php $DN = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')]; ?>
         <div class="fm-bk" data-bk>
