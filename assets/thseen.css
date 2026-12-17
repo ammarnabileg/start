@@ -880,3 +880,9 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #cmx #replyForm{border-radius:18px!important;margin:.75rem!important;background:rgb(var(--surface))!important}
 #cmx #replyForm textarea{border:0!important;box-shadow:none!important;resize:none}
 #cm-prog .bg-gradient-to-l{background:rgb(var(--brand-600))!important}
+/* Inbox composer: text area on its own full row, tools below */
+#ibx #ibx-compose{flex-wrap:wrap!important;align-items:center!important;gap:.4rem!important;padding:.6rem!important}
+#ibx #ibx-compose>textarea,#ibx #ibx-compose>:has(textarea){order:-1;flex:1 1 100%!important;width:100%!important;min-width:100%!important;max-width:none!important}
+#ibx #ibx-compose textarea{min-height:76px!important;width:100%!important;font-size:.95rem!important;line-height:1.7!important;padding:.4rem .6rem!important;writing-mode:horizontal-tb}
+#ibx #ibx-compose>.btn-primary{margin-inline-start:auto;border-radius:12px!important;padding:.55rem 1.4rem!important}
+#cmx #replyForm>textarea,#cmx #replyForm :has(>textarea){min-width:0}

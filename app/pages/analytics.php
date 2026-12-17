@@ -1,4 +1,6 @@
 <?php
+// أقسام الصفحة المدمجة تُطلب بالتوازي: نحرّر قفل الجلسة حتى لا تنتظر بعضها
+if (!empty($_GET['solo']) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
 /**
  * مركز التحليلات: نظرة عامة، المنشورات، الجمهور، التوقيت والمحتوى، المنصات.
  * كل تبويب بيجيب بياناته بس لما يتفتح (?tab=)، وكل جزء بيتحمّل لوحده.
@@ -1704,18 +1706,23 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           if (o.src) { if (document.querySelector('script[src="' + o.getAttribute('src') + '"]') && !/analytics-ux/.test(o.src)) return next(); if (/analytics-ux/.test(o.src)) return next(); n.src = o.src; n.onload = n.onerror = next; o.replaceWith(n); }
           else { if (/window\.ANX\s*=/.test(o.textContent)) { o.remove(); return next(); } n.textContent = o.textContent; o.replaceWith(n); next(); } })();
       }
-      function load(sec) {
-        if (!sec.dataset.src || sec.dataset.st) return; sec.dataset.st = '1';
+      function load(sec, cb) {
+        cb = cb || function () {};
+        if (!sec.dataset.src || sec.dataset.st) return cb(); sec.dataset.st = '1';
         fetch(sec.dataset.src + '&solo=1', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
           var d = new DOMParser().parseFromString(h, 'text/html'), m = d.getElementById('an-main'), b = sec.querySelector('.anx-body');
-          if (!m) { b.innerHTML = '<p class="anx-err">' + <?= json_encode(t('تعذّر تحميل هذا القسم.'), JSON_UNESCAPED_UNICODE) ?> + '</p>'; return; }
+          if (!m) { cb(); b.innerHTML = '<p class="anx-err">' + <?= json_encode(t('تعذّر تحميل هذا القسم.'), JSON_UNESCAPED_UNICODE) ?> + '</p>'; return; }
           m.querySelectorAll('[id]').forEach(function (x) { if (x.id !== 'an-main' && document.getElementById(x.id) && !/^an-(dv|ret)/.test(x.id)) { /* keep */ } });
-          b.innerHTML = ''; b.appendChild(document.importNode(m, true)); b.firstChild.removeAttribute('id'); runScripts(b);
-        }).catch(function () { delete sec.dataset.st; });
+          b.innerHTML = ''; b.appendChild(document.importNode(m, true)); b.firstChild.removeAttribute('id'); runScripts(b); cb();
+        }).catch(function () { delete sec.dataset.st; cb(); });
       }
       var secs = [].slice.call(document.querySelectorAll('.anx-sec'));
       var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) load(x.target); }); }, { rootMargin: '800px 0px' });
       secs.forEach(function (s) { io.observe(s); });
+      // تحميل مسبق: بعد اكتمال الصفحة نطلب كل الأقسام (اثنان في كل مرة) قبل أن يصل إليها المستخدم
+      (function pre() { var q = secs.slice(), run = 0;
+        function go() { while (run < 3 && q.length) { var s = q.shift(); if (s.dataset.st) continue; run++; load(s, function () { run--; go(); }); } }
+        if (document.readyState === 'complete') setTimeout(go, 300); else addEventListener('load', function () { setTimeout(go, 300); }); })();
       var all = [document.getElementById('an-s-overview')].concat(secs);
       var spy = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { var k = x.target.id.replace('an-s-', ''); nav.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.dataset.k === k); }); } }); }, { rootMargin: '-35% 0px -60% 0px' });
       all.forEach(function (s) { s && spy.observe(s); });
