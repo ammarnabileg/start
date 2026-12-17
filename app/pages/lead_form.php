@@ -39,8 +39,9 @@ $questions = $cfg['qualify'] ? ai_as_workspace($wid, function () use ($cfg) { re
 $contact = 'req';
 if ($F) { $cfg['title'] = $F['title']; $cfg['thanks'] = $F['thanks']; $cfg['color'] = $F['color']; $cfg['company'] = 0; $cfg['message'] = 0; $cfg['desc'] = $F['desc']; $questions = $F['q']; $contact = 'off'; }
 // النموذج الموحّد: المواعيد تظهر داخله إذا كان الحجز مفعّلًا
-$bookOn = $F ? !empty($F['book']) : (setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call'));
-$bk = $bookOn ? ai_as_workspace($wid, function () use ($F) { $c = $F ? frm_book_cfg($F) + crm_book_cfg() : crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
+$slotQi = null; foreach ($questions as $i => $qq) if (($qq['t'] ?? '') === 'slot') { $slotQi = $i; break; }
+$bookOn = $F ? $slotQi !== null : (setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call'));
+$bk = $bookOn ? ai_as_workspace($wid, function () use ($F, $questions, $slotQi) { $c = ($F && $slotQi !== null) ? frm_slot_cfg($questions[$slotQi], (string)$F['color']) + crm_book_cfg() : crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
 $slots = $bk ? $bk['slots'] : [];
 $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
 
@@ -81,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($t === 'number') { $v = is_numeric($raw) ? (string)(0 + $raw) : ''; }
         elseif ($t === 'date') { $v = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$raw) ? (string)$raw : ''; }
         elseif ($t === 'email') { $v = filter_var(trim((string)$raw), FILTER_VALIDATE_EMAIL) ? trim((string)$raw) : ''; }
+        elseif ($t === 'slot') { $v = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', (string)($in['slot'] ?? '')) ? (string)$in['slot'] : ''; }
         else { $v = mb_substr(trim((string)$raw), 0, $t === 'para' ? 2000 : 300); }
         if ($v !== '') $ans[] = $qq['q'] . ': ' . $v;
         elseif (!empty($qq['r']) && ($in['_mode'] ?? '') !== 'call' && !$isJson) $fail(422, t('أجب عن: %s', $qq['q']));
@@ -169,6 +171,10 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
     <?php if ($t === 'select'): ?><select name="<?= $nm ?>"<?= $rq ?>><option value=""><?= e(t('اختر')) ?></option><?php foreach ($qq['o'] as $o): ?><option><?= e($o) ?></option><?php endforeach; ?></select>
     <?php elseif ($t === 'choice' || $t === 'multi'): ?><div class="lfq-opts"><?php foreach ($qq['o'] as $k => $o): ?><label class="lfq-o"><input type="<?= $t === 'multi' ? 'checkbox' : 'radio' ?>" name="<?= $nm . ($t === 'multi' ? '[]' : '') ?>" value="<?= e($o) ?>"<?= ($t === 'choice' && $k === 0) ? $rq : '' ?>><span><?= e($o) ?></span></label><?php endforeach; ?></div>
     <?php elseif ($t === 'bool'): ?><div class="lfq-opts lfq-row"><label class="lfq-o"><input type="radio" name="<?= $nm ?>" value="yes"<?= $rq ?>><span><?= e(t('نعم')) ?></span></label><label class="lfq-o"><input type="radio" name="<?= $nm ?>" value="no"><span><?= e(t('لا')) ?></span></label></div>
+    <?php elseif ($t === 'slot'): ?><?php if ($bk && $slots): $btz = new DateTimeZone($bk['tz']); ?><div class="bk">
+    <div class="days" id="days"><?php $i = 0; foreach ($slots as $d => $list): $dt = new DateTime($d, $btz); ?><button type="button" class="day<?= $i++ ? '' : ' on' ?>" data-d="<?= e($d) ?>"><?= e(fmt_date_loc($dt, 'D')) ?><small><?= e($dt->format('d/m')) ?></small></button><?php endforeach; ?></div>
+    <?php $i = 0; foreach ($slots as $d => $list): ?><div class="slots" data-for="<?= e($d) ?>" <?= $i++ ? 'hidden' : '' ?>><?php foreach ($list as $k => $sl): ?><label><input type="radio" name="slot" value="<?= e($sl) ?>"<?= (!$k && !empty($qq['r'])) ? ' required' : '' ?>><span><?= e((new DateTime($sl, $btz))->format('h:i A')) ?></span></label><?php endforeach; ?></div><?php endforeach; ?>
+    </div><?php else: ?><div class="lfq-h"><?= e(t('لا توجد مواعيد متاحة حاليًا.')) ?></div><?php endif; ?>
     <?php elseif ($t === 'para'): ?><textarea name="<?= $nm ?>" rows="3" maxlength="2000"<?= $rq ?>></textarea>
     <?php else: ?><input name="<?= $nm ?>" type="<?= $t === 'number' ? 'number' : ($t === 'date' ? 'date' : ($t === 'email' ? 'email' : 'text')) ?>" maxlength="300" dir="auto"<?= $rq ?>>
     <?php endif; ?>
@@ -177,7 +183,7 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
   <?php if (!empty($cfg['company'])): ?><input name="company" maxlength="255" placeholder="<?= e(t('الشركة (اختياري)')) ?>" autocomplete="organization"><?php endif; ?>
   <?php if (!empty($cfg['message'])): ?><textarea name="message" rows="3" maxlength="1500" placeholder="<?= e(t('محتاج إيه؟ (اختياري)')) ?>"></textarea><?php endif; ?>
   <?php endif; ?>
-  <?php if ($bk && $slots): $btz = new DateTimeZone($bk['tz']); ?>
+  <?php if (!$F && $bk && $slots): $btz = new DateTimeZone($bk['tz']); ?>
   <div class="bk"><b>📅 <?= e(t('احجز موعدًا (اختياري)')) ?></b>
     <div class="days" id="days"><?php $i = 0; foreach ($slots as $d => $list): $dt = new DateTime($d, $btz); ?><button type="button" class="day<?= $i++ ? '' : ' on' ?>" data-d="<?= e($d) ?>"><?= e(fmt_date_loc($dt, 'D')) ?><small><?= e($dt->format('d/m')) ?></small></button><?php endforeach; ?></div>
     <?php $i = 0; foreach ($slots as $d => $list): ?><div class="slots" data-for="<?= e($d) ?>" <?= $i++ ? 'hidden' : '' ?>><?php foreach ($list as $sl): ?><label><input type="radio" name="slot" value="<?= e($sl) ?>"><span><?= e((new DateTime($sl, $btz))->format('h:i A')) ?></span></label><?php endforeach; ?></div><?php endforeach; ?>

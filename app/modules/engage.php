@@ -149,7 +149,7 @@ function cap_budgets(array $cfg): array
 /** أنواع أسئلة النموذج (بديل نماذج جوجل) */
 function cap_qtypes(): array
 {
-    return ['text' => 1, 'para' => 1, 'choice' => 1, 'multi' => 1, 'select' => 1, 'bool' => 1, 'number' => 1, 'date' => 1, 'email' => 1];
+    return ['text' => 1, 'para' => 1, 'choice' => 1, 'multi' => 1, 'select' => 1, 'bool' => 1, 'number' => 1, 'date' => 1, 'email' => 1, 'slot' => 1];
 }
 function cap_questions(array $cfg): array
 {
@@ -162,7 +162,11 @@ function cap_questions(array $cfg): array
             if ($q === '') continue;
             if (in_array($t, ['choice', 'multi', 'select'], true) && !$o) continue;
             if (!in_array($t, ['choice', 'multi', 'select'], true)) $o = [];
-            $out[] = ['q' => $q, 't' => $t, 'o' => array_slice($o, 0, 30), 'r' => !array_key_exists('r', (array)$x) || !empty($x['r']), 'h' => mb_substr(trim((string)($x['h'] ?? '')), 0, 300)];
+            $row = ['q' => $q, 't' => $t, 'o' => array_slice($o, 0, 30), 'r' => !array_key_exists('r', (array)$x) || !empty($x['r']), 'h' => mb_substr(trim((string)($x['h'] ?? '')), 0, 300)];
+            if ($t === 'slot') { $b = (array)($x['b'] ?? []); $tm = function ($v, $d) { return preg_match('/^\d{2}:\d{2}$/', (string)$v) ? (string)$v : $d; };
+                $row['b'] = ['d' => array_values(array_unique(array_filter(array_map('intval', (array)($b['d'] ?? [0, 1, 2, 3, 4])), function ($d) { return $d >= 0 && $d <= 6; }))) ?: [0, 1, 2, 3, 4],
+                    'f' => $tm($b['f'] ?? '', '10:00'), 'to' => $tm($b['to'] ?? '', '17:00'), 'len' => max(15, min(240, (int)($b['len'] ?? 30))), 'ah' => max(1, min(60, (int)($b['ah'] ?? 14))), 'nt' => max(0, min(168, (int)($b['nt'] ?? 3)))]; }
+            $out[] = $row;
         }
         return array_slice($out, 0, 40);
     }
