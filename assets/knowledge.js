@@ -175,9 +175,9 @@
     // طلب خطوة واحدة مع إعادة محاولة واحدة لو انقطع الاتصال (مش لو المستخدم أوقف)
     function hit(step) {
       var fd = new FormData(); fd.append('action', 'kb_fill'); fd.append('section', sec); fd.append('mode', mode || 'update'); if (stepped) fd.append('step', step);
-      var go = function () { return fetch('index.php?p=knowledge', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() }, signal: ac ? ac.signal : undefined }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }); };
+      var go = function () { return fetch('index.php?p=knowledge', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() }, signal: ac ? ac.signal : undefined }).then(function (r) { return r.json().catch(function () { throw new Error('http ' + r.status); }).then(function (j) { if (!r.ok && !(j && j.error)) throw new Error('http ' + r.status); if (!r.ok) j.__hard = 1; return j; }); }); };
       var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-      return go().catch(function (e) { if (e && e.name === 'AbortError') throw e; return wait(2500).then(go); }).catch(function (e) { if (e && e.name === 'AbortError') throw e; return wait(6000).then(go); });
+      return go().then(function (j) { return j && j.__hard && j.error && !/timeout|timed out|429|rate|overload|503|502/i.test(j.error) ? j : (j && j.__hard ? wait(2500).then(go) : j); }).catch(function (e) { if (e && e.name === 'AbortError') throw e; return wait(2500).then(go); }).catch(function (e) { if (e && e.name === 'AbortError') throw e; return wait(6000).then(go); });
     }
     // الأجزاء الباقية بتشتغل بالتوازي (٤ في وقت واحد) بدل واحد ورا التاني = أسرع بكتير
     function runParallel(meta0) {
