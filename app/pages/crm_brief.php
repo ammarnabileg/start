@@ -14,68 +14,73 @@ $stageLabel = function ($s) { $st = function_exists('crm_stages') ? crm_stages()
 $fname = trim((string)(current_user()['name'] ?? ''));
 $fname = preg_split('/\s+/u', $fname)[0] ?? '';
 
-render(t('البريفنج اليومي'), 'crm_brief', function () use ($B, $sum, $cur, $leadUrl, $stageLabel, $fname, $scopeAll) {
-    $card = function ($icon, $title, $color, $rows, $empty) {
-        $h = '<section class="card p-4"><div class="flex items-center gap-2 mb-3">'
-            . '<b class="text-ink-900">' . e($title) . '</b><span class="badge ms-auto">' . count($rows) . '</span></div>';
-        if (!$rows) return $h . '<div class="text-sm text-ink-400 py-2">' . e($empty) . '</div></section>';
-        return $h . '<div class="divide-y divide-ink-100">' . implode('', $rows) . '</div></section>';
+// أرقام إضافية للوحة: عملاء جدد اليوم، وردود النماذج اليوم، وقيمة الصفقات المفتوحة
+$xtra = ['new' => 0, 'forms' => 0, 'pipe' => 0.0];
+try {
+    $own = $uid ? ' AND owner_id = ' . (int)$uid : '';
+    $xtra['new'] = (int)db()->query("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = $wid AND DATE(created_at) = CURDATE()" . $own)->fetchColumn();
+    $xtra['pipe'] = (float)db()->query("SELECT COALESCE(SUM(deal_value),0) FROM crm_leads WHERE workspace_id = $wid AND stage NOT IN ('won','lost')" . $own)->fetchColumn();
+    if (function_exists('frm_db')) { frm_db(); $xtra['forms'] = (int)db()->query("SELECT COUNT(*) FROM frm_responses WHERE workspace_id = $wid AND DATE(created_at) = CURDATE()")->fetchColumn(); }
+} catch (Throwable $e) {}
+
+render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $cur, $leadUrl, $stageLabel, $fname, $scopeAll, $xtra) {
+    $hr = (int)date('G'); $greet = $hr < 12 ? t('صباح الخير') : ($hr < 18 ? t('مساء الخير') : t('مساء النور'));
+    $ini = function ($n) { $n = trim((string)$n); return $n === '' ? '?' : mb_strtoupper(mb_substr($n, 0, 1)); };
+    $nO = count($B['overdue']) + count($B['tasks']);
+    $sec = function ($id, $icon, $tone, $title, $sub, $n, $body, $empty) {
+        return '<section id="' . $id . '" class="bf-card"><header><span class="bf-ic ' . $tone . '">' . $icon . '</span><div><b>' . e($title) . '</b><small>' . e($sub) . '</small></div><span class="bf-n ' . $tone . '">' . $n . '</span></header>'
+            . ($n ? '<div class="bf-list">' . $body . '</div>' : '<div class="bf-empty"><span>✓</span>' . e($empty) . '</div>') . '</section>';
     }; ?>
-  <div class="mb-5 flex flex-wrap items-center gap-3">
-    <div>
-      <h1 class="text-2xl font-bold text-ink-900"><?= e(t('صباح الخير%s 👋', $fname ? '، ' . $fname : '')) ?></h1>
-      <p class="text-ink-500 text-sm mt-1"><?= e($B['count'] ? t('عندك %s بند محتاج متابعة النهاردة.', $B['count']) : t('مفيش حاجة عاجلة - يوم هادي 👌')) ?></p>
+  <div class="bf">
+  <div class="bf-hero">
+    <div class="bf-hi">
+      <small><?= e(fmt_date(date('Y-m-d'), 'l، d F Y')) ?></small>
+      <h1><?= e($greet . ($fname ? '، ' . $fname : '')) ?> 👋</h1>
+      <p><?= e($B['count'] ? t('عندك %s بند يحتاج متابعة اليوم. ابدأ بالأهم.', $B['count']) : t('لا شيء عاجل اليوم، يوم هادئ 👌')) ?></p>
     </div>
     <?php if (is_ws_owner()): ?>
-    <div class="ms-auto flex rounded-xl border border-ink-200 overflow-hidden text-sm">
-      <a href="<?= e(url('crm_brief', ['scope' => 'me'])) ?>" class="px-3 py-1.5 <?= !$scopeAll ? 'bg-brand-600 text-[#fff]' : 'text-ink-600' ?>"><?= e(t('عملائي')) ?></a>
-      <a href="<?= e(url('crm_brief', ['scope' => 'all'])) ?>" class="px-3 py-1.5 <?= $scopeAll ? 'bg-brand-600 text-[#fff]' : 'text-ink-600' ?>"><?= e(t('الشركة كلها')) ?></a>
-    </div>
+    <div class="bf-seg"><a href="<?= e(url('crm_brief', ['scope' => 'me'])) ?>" class="<?= !$scopeAll ? 'on' : '' ?>"><?= e(t('عملائي')) ?></a><a href="<?= e(url('crm_brief', ['scope' => 'all'])) ?>" class="<?= $scopeAll ? 'on' : '' ?>"><?= e(t('الشركة كلها')) ?></a></div>
     <?php endif; ?>
   </div>
 
-  <?php if ($sum !== ''): ?>
-  <style>.br-sum{background:linear-gradient(120deg,rgb(var(--brand-50)),#EDFEF6);border-color:rgb(var(--brand-100))}.dark .br-sum{background:linear-gradient(120deg,rgba(7,138,76,.16),rgba(14,172,93,.12));border-color:rgba(7,138,76,.3)}.dark .br-sum .text-ink-800{color:rgb(var(--ink-700))}.dark .br-sum .text-brand-700{color:rgb(var(--brand-200))}</style><div class="card p-4 mb-4 br-sum">
-    <div class="flex items-start gap-3">
-      <div><div class="text-xs font-bold text-brand-700 mb-1"><?= e(t('اليوم باختصار')) ?></div>
-        <div class="text-[15px] text-ink-800 leading-relaxed" dir="auto"><?= e($sum) ?></div></div>
-    </div>
+  <div class="bf-kpis">
+    <a href="#bf-meet" class="bf-k"><span class="bf-ic g">📅</span><div><b><?= count($B['meetings']) ?></b><small><?= e(t('اجتماعات اليوم')) ?></small></div></a>
+    <a href="#bf-late" class="bf-k <?= $nO ? 'warn' : '' ?>"><span class="bf-ic r">⏰</span><div><b><?= $nO ?></b><small><?= e(t('متابعات ومهام متأخرة')) ?></small></div></a>
+    <a href="#bf-stuck" class="bf-k"><span class="bf-ic b">🧊</span><div><b><?= count($B['stuck']) ?></b><small><?= e(t('صفقات متوقفة')) ?></small></div></a>
+    <a href="<?= e(url('prospects')) ?>" class="bf-k"><span class="bf-ic g">✨</span><div><b><?= (int)$xtra['new'] ?></b><small><?= e(t('عملاء جدد اليوم')) ?></small></div></a>
+    <a href="<?= e(url('forms')) ?>" class="bf-k"><span class="bf-ic p">📝</span><div><b><?= (int)$xtra['forms'] ?></b><small><?= e(t('ردود النماذج اليوم')) ?></small></div></a>
+    <div class="bf-k"><span class="bf-ic a">💰</span><div><b dir="ltr"><?= e($cur($xtra['pipe'])) ?></b><small><?= e(t('قيمة الصفقات المفتوحة')) ?></small></div></div>
   </div>
+
+  <?php if ($sum !== ''): ?>
+  <div class="bf-ai"><span class="bf-aii">✦</span><div><b><?= e(t('اليوم باختصار')) ?></b><p dir="auto"><?= e($sum) ?></p></div></div>
   <?php endif; ?>
-  <div class="grid lg:grid-cols-2 gap-4 items-start">
+
+  <div class="bf-grid">
     <?php
-    // ميتينجات اليوم
-    $rows = [];
-    foreach ($B['meetings'] as $m) $rows[] = '<div class="py-2.5 flex items-center gap-3"><span class="text-xs font-bold text-brand-700 w-16" dir="ltr">' . e(fmt_date($m['start_at'], 'h:i A')) . '</span>'
-        . '<a href="' . e($leadUrl($m['lead_id'])) . '" class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($m['lead'] ?: t('ميتينج')) . '</b>' . ($m['company'] ? '<span class="text-xs text-ink-500">' . e($m['company']) . '</span>' : '') . '</a>'
-        . ($m['next_note'] ? '<span class="text-xs text-ink-400 hidden sm:block max-w-[40%] truncate">' . e($m['next_note']) . '</span>' : '') . '</div>';
-    echo $card('📅', t('ميتينجات النهاردة'), '#078A4C', $rows, t('مفيش ميتينجات اليوم.'));
+    // اجتماعات اليوم: خط زمني
+    $now = time(); $rows = '';
+    foreach ($B['meetings'] as $m) { $ts = strtotime((string)$m['start_at']); $st = $ts < $now - 1800 ? 'past' : ($ts <= $now + 3600 ? 'soon' : '');
+        $rows .= '<a href="' . e($leadUrl($m['lead_id'])) . '" class="bf-tl ' . $st . '"><span class="bf-tm" dir="ltr">' . e(fmt_date($m['start_at'], 'h:i A')) . '</span><i></i><div class="bf-tx"><b>' . e($m['lead'] ?: t('اجتماع')) . '</b><small>' . e(trim(($m['company'] ?: '') . ($m['next_note'] ? ' · ' . $m['next_note'] : ''), ' ·')) . '</small></div>' . ($st === 'soon' ? '<span class="bf-tag g">' . e(t('قريبًا')) . '</span>' : '') . '</a>'; }
+    echo $sec('bf-meet', '📅', 'g', t('اجتماعات اليوم'), t('مرتّبة حسب الوقت'), count($B['meetings']), $rows, t('لا توجد اجتماعات اليوم.'));
 
-    // متابعات متأخرة
-    $rows = [];
-    foreach ($B['overdue'] as $l) $rows[] = '<a href="' . e($leadUrl($l['id'])) . '" class="py-2.5 flex items-center gap-3 hover:bg-ink-50 -mx-1 px-1 rounded-lg"><span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>'
-        . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($l['name']) . '</b>' . ($l['next_note'] ? '<span class="text-xs text-ink-500 truncate block">' . e($l['next_note']) . '</span>' : '') . '</div>'
-        . '<span class="text-xs text-rose-600 shrink-0">' . e(fmt_date($l['next_at'], 'd/m')) . '</span></a>';
-    foreach ($B['tasks'] as $tk) $rows[] = '<div class="py-2.5 flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>'
-        . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($tk['title']) . '</b>' . ($tk['lead'] ? '<span class="text-xs text-ink-500">' . e($tk['lead']) . '</span>' : '') . '</div>'
-        . '<span class="text-xs text-amber-600 shrink-0">' . e($tk['due_at'] ? fmt_date($tk['due_at'], 'd/m') : '') . '</span></div>';
-    echo $card('⏰', t('متابعات ومهام متأخرة'), '#dc2626', $rows, t('كل المتابعات في وقتها 👌'));
+    // متأخرة
+    $rows = '';
+    foreach ($B['overdue'] as $l) { $d = max(0, (int)floor(($now - strtotime((string)$l['next_at'])) / 86400));
+        $rows .= '<a href="' . e($leadUrl($l['id'])) . '" class="bf-row"><span class="bf-av r">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b>' . e($l['name']) . '</b><small>' . e($l['next_note'] ?: ($l['company'] ?: t('متابعة'))) . '</small></div><span class="bf-tag r">' . e($d ? t('متأخرة %s يوم', $d) : t('اليوم')) . '</span></a>'; }
+    foreach ($B['tasks'] as $tk) $rows .= '<' . ($tk['lead_id'] ? 'a href="' . e($leadUrl($tk['lead_id'])) . '"' : 'div') . ' class="bf-row"><span class="bf-av a">✓</span><div class="bf-tx"><b>' . e($tk['title']) . '</b><small>' . e($tk['lead'] ?: t('مهمة')) . '</small></div><span class="bf-tag a">' . e($tk['due_at'] ? fmt_date($tk['due_at'], 'd/m') : t('مهمة')) . '</span></' . ($tk['lead_id'] ? 'a' : 'div') . '>';
+    echo $sec('bf-late', '⏰', 'r', t('متابعات ومهام متأخرة'), t('ابدأ بها قبل أي شيء'), $nO, $rows, t('كل المتابعات في وقتها 👌'));
 
-    // صفقات واقفة
-    $rows = [];
-    foreach ($B['stuck'] as $l) $rows[] = '<a href="' . e($leadUrl($l['id'])) . '" class="py-2.5 flex items-center gap-3 hover:bg-ink-50 -mx-1 px-1 rounded-lg">'
-        . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($l['name']) . '</b><span class="text-xs text-ink-500">' . e($stageLabel($l['stage'])) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</span></div>'
-        . '<span class="text-xs font-semibold text-ink-400 shrink-0">' . e(t('ساكتة من %s يوم', (int)$l['idle_days'])) . '</span></a>';
-    echo $card('🧊', t('صفقات واقفة'), '#078A4C', $rows, t('مفيش صفقات واقفة - كله ماشي.'));
+    // متوقفة
+    $rows = ''; $mxI = 1; foreach ($B['stuck'] as $l) $mxI = max($mxI, (int)$l['idle_days']);
+    foreach ($B['stuck'] as $l) $rows .= '<a href="' . e($leadUrl($l['id'])) . '" class="bf-row"><span class="bf-av b">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b>' . e($l['name']) . '</b><small>' . e($stageLabel($l['stage'])) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</small><span class="bf-bar"><i style="width:' . round((int)$l['idle_days'] / $mxI * 100) . '%"></i></span></div><span class="bf-tag b">' . e(t('%s يوم بلا حركة', (int)$l['idle_days'])) . '</span></a>';
+    echo $sec('bf-stuck', '🧊', 'b', t('صفقات متوقفة'), t('لم يحدث فيها تواصل منذ مدة'), count($B['stuck']), $rows, t('لا توجد صفقات متوقفة، كل شيء يتحرك.'));
 
-    // قيم شاذة
-    $rows = [];
-    foreach ($B['anomaly'] as $l) $rows[] = '<a href="' . e($leadUrl($l['id'])) . '" class="py-2.5 flex items-center gap-3 hover:bg-ink-50 -mx-1 px-1 rounded-lg">'
-        . '<span class="w-2 h-2 rounded-full shrink-0 ' . ($l['kind'] === 'high' ? 'bg-emerald-500' : 'bg-amber-500') . '"></span>'
-        . '<div class="flex-1 min-w-0"><b class="text-ink-900 block truncate">' . e($l['name']) . '</b><span class="text-xs text-ink-500">' . e($stageLabel($l['stage'])) . '</span></div>'
-        . '<span class="text-xs font-semibold ' . ($l['kind'] === 'high' ? 'text-emerald-600' : 'text-amber-600') . ' shrink-0" dir="ltr">' . e($cur($l['deal_value'])) . '</span></a>';
-    $avgTxt = $B['avg'] > 0 ? t('المتوسط ≈ %s', $cur($B['avg'])) : '';
-    echo $card('⚖️', t('صفقات بقيمة غير معتادة') . ($avgTxt ? ' · ' . $avgTxt : ''), '#078A4C', $rows, t('كل القيم طبيعية.'));
+    // قيم غير معتادة
+    $rows = '';
+    foreach ($B['anomaly'] as $l) $rows .= '<a href="' . e($leadUrl($l['id'])) . '" class="bf-row"><span class="bf-av ' . ($l['kind'] === 'high' ? 'g' : 'a') . '">' . ($l['kind'] === 'high' ? '↑' : '↓') . '</span><div class="bf-tx"><b>' . e($l['name']) . '</b><small>' . e($stageLabel($l['stage'])) . '</small></div><span class="bf-tag ' . ($l['kind'] === 'high' ? 'g' : 'a') . '" dir="ltr">' . e($cur($l['deal_value'])) . '</span></a>';
+    echo $sec('bf-anom', '⚖️', 'a', t('صفقات بقيمة غير معتادة'), $B['avg'] > 0 ? t('متوسط الصفقات المكسوبة ≈ %s', $cur($B['avg'])) : t('مقارنة بمتوسط صفقاتك'), count($B['anomaly']), $rows, t('كل القيم طبيعية.'));
     ?>
+  </div>
   </div>
 <?php });
