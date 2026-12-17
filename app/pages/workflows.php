@@ -233,7 +233,7 @@ render(t('الردود التلقائية'), 'workflows', function () use ($z, $
                 <div class="grid sm:grid-cols-2 gap-2">
                   <a class="au-kc" href="<?= e(url('automations', ['new' => 1])) ?>"><b><?= e(t('يعلّق شخص على منشور')) ?></b><small><?= e(t('رد عام تحت التعليق و/أو رسالة خاصة · إنستجرام، فيسبوك، لينكدإن، تيك توك، ثريدز، يوتيوب')) ?></small></a>
                   <span class="au-kc on"><b><?= e(t('يرسل شخص رسالة خاصة')) ?></b><small><?= e(t('رد تلقائي في المحادثة · واتساب، إنستجرام، فيسبوك، تيليجرام، X وغيرها (لينكدإن لا يدعم الرسائل)')) ?></small></span>
-                  <a class="au-kc" href="<?= e(url('assistant', ['tab' => 'agent'])) ?>" style="grid-column:1/-1;border-color:rgb(var(--brand-400));background:rgb(var(--brand-50))"><b>✦ <?= e(t('رد بالذكاء الاصطناعي على الرسائل الخاصة')) ?><?php $__on = setting('ai_auto_reply_' . (int)ws('id'), '0') === '1'; ?> <span class="badge <?= $__on ? 'badge-green' : '' ?>" style="margin-inline-start:6px"><?= e($__on ? t('يعمل') : t('متوقف')) ?></span></b><small><?= e(t('وكيل يرد على كل رسالة برد مختلف من ملف شركتك، ويحوّل لك ما يحتاج إنسانًا · واتساب، إنستجرام، فيسبوك، تيليجرام وغيرها')) ?></small></a>
+                  
                 </div>
               </section>
               <section class="space-y-3">
