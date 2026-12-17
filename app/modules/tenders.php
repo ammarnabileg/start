@@ -128,7 +128,7 @@ function tnd_country_flag(string $c): string
 /** أسماء الدول للعرض (عربي) مع العلم. */
 function tnd_country_name(string $c, bool $flag = true): string
 {
-    $m = ['SA' => t('السعودية'), 'BH' => t('البحرين'), 'AE' => t('الإمارات'), 'QA' => t('قطر'), 'KW' => t('الكويت'), 'OM' => t('عُمان'), 'EG' => t('مصر'), 'JO' => t('الأردن'), 'IQ' => t('العراق'), 'LB' => t('لبنان'), 'SY' => t('سوريا'), 'PS' => t('فلسطين'), 'YE' => t('اليمن'), 'LY' => t('ليبيا'), 'TN' => t('تونس'), 'DZ' => t('الجزائر'), 'MA' => t('المغرب'), 'MR' => t('موريتانيا'), 'SD' => t('السودان'), 'SO' => t('الصومال'), 'DJ' => t('جيبوتي'), 'KM' => t('جزر القمر')];
+    $m = ['SA' => t('السعودية'), 'BH' => t('البحرين'), 'AE' => t('الإمارات'), 'QA' => t('قطر'), 'KW' => t('الكويت'), 'OM' => t('عُمان'), 'EG' => t('مصر'), 'JO' => t('الأردن'), 'IQ' => t('العراق'), 'LB' => t('لبنان'), 'SY' => t('سوريا'), 'PS' => t('فلسطين'), 'YE' => t('اليمن'), 'LY' => t('ليبيا'), 'TN' => t('تونس'), 'DZ' => t('الجزائر'), 'MA' => t('المغرب'), 'MR' => t('موريتانيا'), 'SD' => t('السودان'), 'SO' => t('الصومال'), 'DJ' => t('جيبوتي'), 'KM' => t('جزر القمر'), 'US' => t('الولايات المتحدة'), 'GB' => t('المملكة المتحدة'), 'DE' => t('ألمانيا'), 'FR' => t('فرنسا'), 'IT' => t('إيطاليا'), 'ES' => t('إسبانيا'), 'NL' => t('هولندا'), 'BE' => t('بلجيكا'), 'AT' => t('النمسا'), 'CH' => t('سويسرا'), 'SE' => t('السويد'), 'FI' => t('فنلندا'), 'DK' => t('الدنمارك'), 'NO' => t('النرويج'), 'CZ' => t('التشيك'), 'PL' => t('بولندا'), 'IE' => t('أيرلندا'), 'RU' => t('روسيا'), 'TW' => t('تايوان'), 'CN' => t('الصين'), 'JP' => t('اليابان'), 'KR' => t('كوريا الجنوبية'), 'IN' => t('الهند'), 'TR' => t('تركيا'), 'PK' => t('باكستان'), 'SG' => t('سنغافورة'), 'MY' => t('ماليزيا'), 'ID' => t('إندونيسيا'), 'CA' => t('كندا'), 'AU' => t('أستراليا')];
     $name = $m[$c] ?? $c;
     $fl = $flag ? tnd_country_flag($c) : '';
     return $fl !== '' ? $fl . ' ' . $name : $name;
@@ -1473,9 +1473,39 @@ function tnd_flag_svg(string $c, string $cls = 'tnd-flag'): string
         'SO' => '<rect width="30" height="20" fill="#41DD8F"/><path d="M15 5L16.2 8.7H20.1L17 11L18.1 14.7L15 12.4L11.9 14.7L13 11L9.9 8.7H13.8Z" fill="#fff"/>',
         'DJ' => '<rect width="30" height="10" fill="#6AE7A9"/><rect y="10" width="30" height="10" fill="#12ad2b"/><path d="M0 0L14 10L0 20Z" fill="#fff"/><circle cx="5" cy="10" r="1.4" fill="#d7141a"/>',
         'KM' => '<rect width="30" height="5" fill="#ffc61e"/><rect y="5" width="30" height="5" fill="#fff"/><rect y="10" width="30" height="5" fill="#ce1126"/><rect y="15" width="30" height="5" fill="#3AC47F"/><path d="M0 0L13 10L0 20Z" fill="#3d8e33"/>',
+        'DE' => '<rect width="30" height="6.67" fill="#000"/><rect y="6.67" width="30" height="6.67" fill="#dd0000"/><rect y="13.33" width="30" height="6.67" fill="#ffce00"/>',
+        'NL' => '<rect width="30" height="6.67" fill="#ae1c28"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#21468b"/>',
+        'RU' => '<rect width="30" height="6.67" fill="#fff"/><rect y="6.67" width="30" height="6.67" fill="#0039a6"/><rect y="13.33" width="30" height="6.67" fill="#d52b1e"/>',
+        'AT' => '<rect width="30" height="6.67" fill="#ed2939"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#ed2939"/>',
+        'FR' => '<rect width="10" height="20" fill="#002654"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ce1126"/>',
+        'IT' => '<rect width="10" height="20" fill="#009246"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ce2b37"/>',
+        'BE' => '<rect width="10" height="20" fill="#000"/><rect x="10" width="10" height="20" fill="#fdda24"/><rect x="20" width="10" height="20" fill="#ef3340"/>',
+        'IE' => '<rect width="10" height="20" fill="#169b62"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ff883e"/>',
+        'SE' => '<rect width="30" height="20" fill="#006aa7"/><rect x="8" width="4" height="20" fill="#fecc00"/><rect y="8" width="30" height="4" fill="#fecc00"/>',
+        'FI' => '<rect width="30" height="20" fill="#fff"/><rect x="8" width="4" height="20" fill="#003580"/><rect y="8" width="30" height="4" fill="#003580"/>',
+        'DK' => '<rect width="30" height="20" fill="#c8102e"/><rect x="8" width="4" height="20" fill="#fff"/><rect y="8" width="30" height="4" fill="#fff"/>',
+        'NO' => '<rect width="30" height="20" fill="#ba0c2f"/><rect x="8" width="4" height="20" fill="#fff"/><rect y="8" width="30" height="4" fill="#fff"/><rect x="9" width="2" height="20" fill="#00205b"/><rect y="9" width="30" height="2" fill="#00205b"/>',
+        'CZ' => '<rect width="30" height="10" fill="#fff"/><rect y="10" width="30" height="10" fill="#d7141a"/><path d="M0 0L15 10L0 20Z" fill="#11457e"/>',
+        'PL' => '<rect width="30" height="10" fill="#fff"/><rect y="10" width="30" height="10" fill="#dc143c"/>',
+        'TW' => '<rect width="30" height="20" fill="#fe0000"/><rect width="15" height="10" fill="#000095"/><circle cx="7.5" cy="5" r="2.6" fill="#fff"/>',
+        'US' => '<rect y="0.0" width="30" height="1.54" fill="#b22234"/><rect y="3.08" width="30" height="1.54" fill="#b22234"/><rect y="6.16" width="30" height="1.54" fill="#b22234"/><rect y="9.24" width="30" height="1.54" fill="#b22234"/><rect y="12.32" width="30" height="1.54" fill="#b22234"/><rect y="15.4" width="30" height="1.54" fill="#b22234"/><rect y="18.48" width="30" height="1.54" fill="#b22234"/><rect width="13" height="10.8" fill="#3c3b6e"/>',
+        'GB' => '<rect width="30" height="20" fill="#012169"/><path d="M0 0L30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0L30 20M30 0L0 20" stroke="#c8102e" stroke-width="1.5"/><path d="M15 0V20M0 10H30" stroke="#fff" stroke-width="6"/><path d="M15 0V20M0 10H30" stroke="#c8102e" stroke-width="3.5"/>',
+        'CN' => '<rect width="30" height="20" fill="#de2910"/><circle cx="6" cy="6" r="2.6" fill="#ffde00"/>',
+        'JP' => '<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="5.5" fill="#bc002d"/>',
+        'KR' => '<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="4.5" fill="#cd2e3a"/><path d="M10.5 10a4.5 4.5 0 009 0z" fill="#0047a0"/>',
+        'IN' => '<rect width="30" height="6.67" fill="#ff9933"/><rect y="6.67" width="30" height="6.67" fill="#fff"/><rect y="13.33" width="30" height="6.67" fill="#138808"/><circle cx="15" cy="10" r="2" fill="none" stroke="#000080" stroke-width=".6"/>',
+        'TR' => '<rect width="30" height="20" fill="#e30a17"/><circle cx="12" cy="10" r="5" fill="#fff"/><circle cx="13.3" cy="10" r="4" fill="#e30a17"/><circle cx="18.5" cy="10" r="1.6" fill="#fff"/>',
+        'PK' => '<rect width="30" height="20" fill="#01411c"/><rect width="7.5" height="20" fill="#fff"/><circle cx="19" cy="10" r="5" fill="#fff"/><circle cx="20.5" cy="9" r="4.2" fill="#01411c"/>',
+        'CH' => '<rect width="30" height="20" fill="#d52b1e"/><rect x="13" y="4" width="4" height="12" fill="#fff"/><rect x="9" y="8" width="12" height="4" fill="#fff"/>',
+        'ES' => '<rect width="30" height="20" fill="#aa151b"/><rect y="5" width="30" height="10" fill="#f1bf00"/>',
+        'CA' => '<rect width="30" height="20" fill="#fff"/><rect width="7.5" height="20" fill="#d52b1e"/><rect x="22.5" width="7.5" height="20" fill="#d52b1e"/><path d="M15 5l1.5 3 2-1-1 4h-5l-1-4 2 1z" fill="#d52b1e"/>',
+        'AU' => '<rect width="30" height="20" fill="#012169"/><circle cx="22" cy="12" r="1.2" fill="#fff"/><circle cx="7" cy="15" r="1.6" fill="#fff"/>',
+        'SG' => '<rect width="30" height="10" fill="#ef3340"/><rect y="10" width="30" height="10" fill="#fff"/><circle cx="6" cy="5" r="3" fill="#fff"/><circle cx="7" cy="5" r="2.6" fill="#ef3340"/>',
+        'MY' => '<rect y="0.0" width="30" height="1.43" fill="#cc0001"/><rect y="2.86" width="30" height="1.43" fill="#cc0001"/><rect y="5.72" width="30" height="1.43" fill="#cc0001"/><rect y="8.58" width="30" height="1.43" fill="#cc0001"/><rect y="11.44" width="30" height="1.43" fill="#cc0001"/><rect y="14.3" width="30" height="1.43" fill="#cc0001"/><rect y="17.16" width="30" height="1.43" fill="#cc0001"/><rect width="15" height="11.4" fill="#010066"/>',
+        'ID' => '<rect width="30" height="10" fill="#ce1126"/><rect y="10" width="30" height="10" fill="#fff"/>',
         default => '',
     };
-    if ($b === '') return '<span class="' . e($cls) . ' grid place-items-center text-[10px] font-bold">' . e($c) . '</span>';
+    if ($b === '') $b = '<rect width="30" height="20" fill="#e5ebe7"/><circle cx="15" cy="10" r="5.5" fill="none" stroke="#8c9992" stroke-width="1.1"/><path d="M9.5 10h11M15 4.5c2.2 2.8 2.2 8.2 0 11M15 4.5c-2.2 2.8-2.2 8.2 0 11" stroke="#8c9992" stroke-width=".9" fill="none"/>';
     return '<svg class="' . e($cls) . '" viewBox="0 0 30 20" aria-hidden="true" preserveAspectRatio="xMidYMid slice">' . $b . '</svg>';
 }
 
