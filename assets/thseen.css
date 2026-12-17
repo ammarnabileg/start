@@ -178,3 +178,47 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .af-foot{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid rgb(var(--ink-200))}.af-n{margin-inline-end:auto;font-size:12px;color:rgb(var(--ink-500))}
 .af-dlg input[type=checkbox]{width:18px;height:18px;flex:none}
 .af-dlg input[type=checkbox]{accent-color:rgb(var(--brand-600))}
+
+/* ===== AI build: toggle card + animations ===== */
+.ab-aitg{position:relative;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;cursor:pointer;border:1px solid transparent;background:linear-gradient(rgb(var(--surface)),rgb(var(--surface))) padding-box,linear-gradient(120deg,rgb(var(--brand-500)),rgb(var(--brand-200)),rgb(var(--brand-600)),rgb(var(--brand-500))) border-box;background-size:100% 100%,300% 100%;animation:aitg-b 6s linear infinite;min-width:min(100%,340px)}
+.ab-aitg input{position:absolute;opacity:0;pointer-events:none}
+@keyframes aitg-b{to{background-position:0 0,300% 0}}
+.ab-aitg-ic{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgb(var(--brand-50));color:rgb(var(--brand-600))}
+.ab-aitg-ic svg{animation:aitg-pulse 2.4s ease-in-out infinite}
+.ab-aitg-ic i{position:absolute;width:4px;height:4px;border-radius:9px;background:rgb(var(--brand-500));opacity:0}
+.ab-aitg-ic i:nth-of-type(1){top:4px;inset-inline-end:6px}.ab-aitg-ic i:nth-of-type(2){bottom:6px;inset-inline-start:5px}.ab-aitg-ic i:nth-of-type(3){top:14px;inset-inline-start:2px}
+.ab-aitg-tx{display:flex;flex-direction:column;min-width:0;flex:1}.ab-aitg-tx b{font-size:14px;color:rgb(var(--ink-900))}.ab-aitg-tx small{font-size:12px;color:rgb(var(--ink-500))}
+.ab-aitg-sw{flex:none;position:relative;width:42px;height:24px;border-radius:99px;background:rgb(var(--ink-200));transition:background .25s}
+.ab-aitg-sw i{position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:99px;background:#fff;transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+[dir=rtl] .ab-aitg-sw i{--d:-18px}.ab-aitg-sw i{--d:18px}
+.ab-aitg:has(input:checked){background:linear-gradient(rgb(var(--brand-50)),rgb(var(--brand-50))) padding-box,linear-gradient(120deg,rgb(var(--brand-500)),rgb(var(--brand-200)),rgb(var(--brand-600)),rgb(var(--brand-500))) border-box;background-size:100% 100%,300% 100%;animation-duration:2s}
+.ab-aitg:has(input:checked) .ab-aitg-sw{background:rgb(var(--brand-600))}
+.ab-aitg:has(input:checked) .ab-aitg-sw i{transform:translateX(var(--d))}
+.ab-aitg:has(input:checked) .ab-aitg-ic{background:rgb(var(--brand-500));color:#081510}
+.ab-aitg:has(input:checked) .ab-aitg-ic svg{animation:aitg-spin 1.2s ease}
+.ab-aitg:has(input:checked) .ab-aitg-ic i{animation:aitg-spark 1.6s ease-out infinite}
+.ab-aitg:has(input:checked) .ab-aitg-ic i:nth-of-type(2){animation-delay:.4s}.ab-aitg:has(input:checked) .ab-aitg-ic i:nth-of-type(3){animation-delay:.8s}
+.ab-aitg:has(input:focus-visible){outline:2px solid rgb(var(--brand-500));outline-offset:2px}
+@keyframes aitg-pulse{50%{transform:scale(1.15) rotate(8deg)}}
+@keyframes aitg-spin{from{transform:rotate(-180deg) scale(.4)}to{transform:none}}
+@keyframes aitg-spark{0%{opacity:0;transform:scale(.2)}30%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:translateY(-10px) scale(.4)}}
+
+/* full-screen overlay + in-dialog core */
+.ab-aiov{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:rgb(8 21 16/.88);color:#F6F8F6;animation:aiov-in .35s ease}
+.ab-aiov p{font-size:18px;font-weight:600;animation:aiov-txt 1.6s ease-in-out infinite}
+.ab-aiov-core{position:relative;width:120px;height:120px;display:grid;place-items:center}
+.ab-aiov-core b{font-size:40px;color:rgb(12 210 115);animation:aitg-pulse 1.6s ease-in-out infinite}
+.ab-aiov-core span{position:absolute;inset:0;border-radius:50%;border:2px solid transparent;border-top-color:rgb(12 210 115);animation:aiov-rot 1.4s linear infinite}
+.ab-aiov-core span:nth-child(2){inset:14px;border-top-color:rgb(119 244 182);animation-duration:2s;animation-direction:reverse}
+.ab-aiov-core span:nth-child(3){inset:28px;border-top-color:rgb(195 250 222);animation-duration:2.8s}
+.ab-aiov-core.sm{width:84px;height:84px}.ab-aiov-core.sm b{font-size:28px}.ab-aiov-core.sm span:nth-child(2){inset:10px}.ab-aiov-core.sm span:nth-child(3){inset:20px}
+.ab-aiov-steps{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ab-aiov-steps i{font-style:normal;font-size:13px;padding:6px 14px;border-radius:99px;border:1px solid rgb(12 210 115/.35);opacity:.35;animation:aiov-step 3.6s ease-in-out infinite}
+.ab-aiov-steps i:nth-child(2){animation-delay:1.2s}.ab-aiov-steps i:nth-child(3){animation-delay:2.4s}
+@keyframes aiov-in{from{opacity:0}}
+@keyframes aiov-rot{to{transform:rotate(360deg)}}
+@keyframes aiov-txt{50%{opacity:.6}}
+@keyframes aiov-step{0%,100%{opacity:.35}15%,35%{opacity:1;background:rgb(12 210 115/.15);border-color:rgb(12 210 115)}}
+.ai-stage{display:flex;justify-content:center;padding:10px 0 4px}
+.ai-stage.done .ab-aiov-core span{animation:none;border-color:rgb(12 210 115)}.ai-stage.done .ab-aiov-core b{animation:aitg-spin .8s ease}
+@media (prefers-reduced-motion:reduce){.ab-aitg,.ab-aitg *,.ab-aiov,.ab-aiov *{animation:none!important}}

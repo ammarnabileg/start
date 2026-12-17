@@ -74,8 +74,8 @@
     };
   }
   function stage(d, step, total, txt) { var out = $('.out', d), pg = $('.ai-pg', d);
-    if (!pg) { out.insertAdjacentHTML('afterbegin', '<div class="ai-pg"><div class="flex items-center gap-2 text-sm"><span class="ai-spin"></span><b class="ai-pt"></b><span class="ms-auto text-xs text-ink-500 tabular-nums ai-pn"></span></div><div class="ai-bar"><i></i></div></div>'); pg = $('.ai-pg', d); }
-    $('.ai-pt', pg).textContent = txt; $('.ai-pn', pg).textContent = step + ' / ' + total; $('.ai-bar i', pg).style.width = Math.round(step / total * 100) + '%'; pg.classList.toggle('done', step >= total); }
+    if (!pg) { out.insertAdjacentHTML('afterbegin', '<div class="ai-stage"><div class="ab-aiov-core sm"><span></span><span></span><span></span><b>✦</b></div></div><div class="ai-pg"><div class="flex items-center gap-2 text-sm"><span class="ai-spin"></span><b class="ai-pt"></b><span class="ms-auto text-xs text-ink-500 tabular-nums ai-pn"></span></div><div class="ai-bar"><i></i></div></div>'); pg = $('.ai-pg', d); }
+    $('.ai-pt', pg).textContent = txt; $('.ai-pn', pg).textContent = step + ' / ' + total; $('.ai-bar i', pg).style.width = Math.round(step / total * 100) + '%'; pg.classList.toggle('done', step >= total); var stg = $('.ai-stage', d); if (stg) stg.classList.toggle('done', step >= total); }
   function runBuild(d, inp) {
     var out = $('.out', d); out.innerHTML = ''; stage(d, 0, 1, P2.planning);
     ai('ai_plan', inp).then(function (j) {
