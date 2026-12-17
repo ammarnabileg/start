@@ -69,7 +69,7 @@ $bookGlobal = true; $names = frm_user_names();
 if ($cur) { $mgr = frm_can_edit($cur); }
 
 render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $counts, $mgr, $wid, $bookGlobal, $names, $me) {
-    $TYPES = ['text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('رقم'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'slot' => t('موعد')];
+    $TYPES = ['text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('رقم'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'slot' => t('موعد'), 'name' => t('الاسم'), 'phone' => t('رقم الجوال')];
     if (!$cur): ?>
   <div class="fm-top">
     <div><h2 class="fm-h"><?= e(t('النماذج')) ?></h2><p class="fm-sub"><?= e(t('أنشئ نماذج بأي أسئلة، وشارك رابطها، واستقبل الردود هنا وفي سجل العملاء.')) ?></p></div>
@@ -113,7 +113,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
         <textarea name="desc" class="fm-desc" dir="auto" rows="2" maxlength="1500" placeholder="<?= e(t('وصف النموذج (اختياري)')) ?>"><?= e($f['desc']) ?></textarea>
       </div>
       <div id="fm-qs" class="fm-qs"></div>
-      <?php if ($mgr): ?><div class="fm-addrow"><?php foreach (['choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'email', 'slot'] as $tk): ?><button type="button" data-add="<?= $tk ?>">＋ <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
+      <?php if ($mgr): ?><div class="fm-addrow"><?php foreach (['name', 'phone', 'email', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'slot'] as $tk): ?><button type="button" data-add="<?= $tk ?>">＋ <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
 
       <section id="fm-set" class="fm-box">
         <h3><?= e(t('الإعدادات')) ?></h3>
