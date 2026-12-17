@@ -176,11 +176,12 @@
     function hit(step) {
       var fd = new FormData(); fd.append('action', 'kb_fill'); fd.append('section', sec); fd.append('mode', mode || 'update'); if (stepped) fd.append('step', step);
       var go = function () { return fetch('index.php?p=knowledge', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() }, signal: ac ? ac.signal : undefined }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }); };
-      return go().catch(function (e) { if (e && e.name === 'AbortError') throw e; return go(); });
+      var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      return go().catch(function (e) { if (e && e.name === 'AbortError') throw e; return wait(2500).then(go); }).catch(function (e) { if (e && e.name === 'AbortError') throw e; return wait(6000).then(go); });
     }
     // الأجزاء الباقية بتشتغل بالتوازي (٤ في وقت واحد) بدل واحد ورا التاني = أسرع بكتير
     function runParallel(meta0) {
-      var CC = Math.min(4, total - 1), nextStep = 1;
+      var CC = Math.min(3, total - 1), nextStep = 1;
       return new Promise(function (resolve) {
         var running = 0, stopped = false;
         function one(s) {
