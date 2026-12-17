@@ -1349,7 +1349,7 @@ function to_lead_script(): void
 /** أنواع التواصل في سجل العميل */
 function crm_act_kinds(): array
 {
-    return ['call' => ['📞', t('مكالمة')], 'wa' => ['💬', t('واتساب')], 'email' => ['✉️', t('إيميل')], 'meet' => ['🤝', t('اجتماع')], 'note' => ['📝', t('ملاحظة')], 'stage' => ['➜', t('تغيير مرحلة')]];
+    return ['call' => ['📞', t('مكالمة')], 'wa' => ['💬', t('واتساب')], 'email' => ['✉️', t('إيميل')], 'meet' => ['🤝', t('اجتماع')], 'note' => ['📝', t('ملاحظة')], 'stage' => ['➜', t('تغيير مرحلة')], 'task' => ['✅', t('مهمة')]];
 }
 function crm_act_add(int $leadId, string $kind, string $body = ''): void
 {
