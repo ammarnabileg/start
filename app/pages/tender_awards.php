@@ -111,6 +111,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       @media(max-width:640px){.aw-tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.aw-q{flex:0 0 70vw}.aw-sel{flex:0 0 auto}}
       .aw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:.85rem}
       .aw-card{display:flex;flex-direction:column;gap:.6rem;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));padding:1rem;transition:.15s}
+      .aw-srcb{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgb(var(--ink-100));color:rgb(var(--ink-600));white-space:nowrap}.aw-srcb.s-gnews{background:#E0F2FE;color:#0369A1}.aw-srcb.s-etimad{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
       .aw-card:hover{border-color:rgb(var(--brand-100));box-shadow:0 10px 30px -14px rgb(15 42 29/.22)}
       .dark .aw-card{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1)}
       .aw-top{display:flex;align-items:flex-start;gap:.5rem}
@@ -192,6 +193,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
           </div>
           <div class="aw-foot">
             <span class="aw-date"><?= $aw ? e(t('تاريخ الترسية: %s', $aw)) : ($pub ? e(t('نُشر: %s', $pub)) : '') ?></span>
+            <?php $SRC = ['gcc' => 'GCC Tender News', 'gnews' => t('أخبار Google'), 'etimad' => t('منصة اعتماد')]; $sk = (string)($r['src'] ?? 'gcc'); ?><span class="aw-srcb s-<?= e($sk) ?>"><?= e($SRC[$sk] ?? $sk) ?></span>
             <a class="aw-src" href="<?= e(url('tender_awards', ['id' => (int)$r['id']])) ?>"><?= e(t('التفاصيل')) ?> ←</a>
           </div>
         </article>
