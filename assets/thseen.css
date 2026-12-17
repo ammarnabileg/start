@@ -741,3 +741,13 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .stx-sec>h2,.stx-sec>div>h2{font-size:1.05rem}
 .stx-main .st-mod{border-radius:14px}
 @media(max-width:900px){.stx-wrap{grid-template-columns:1fr}.stx-nav{position:static;flex-direction:row;overflow-x:auto}}
+
+/* Team page */
+.tmx-hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}
+.tmx-hero h2{font-size:1.25rem;font-weight:800;color:rgb(var(--ink-900))}.tmx-hero p{font-size:.88rem;color:rgb(var(--ink-500));margin-top:.2rem}
+.tmx-tabs{display:flex;gap:.25rem;border-bottom:1px solid rgb(var(--ink-200));margin:0 0 1.1rem;overflow-x:auto}
+.tmx-tabs button{display:inline-flex;align-items:center;gap:.4rem;padding:.7rem .9rem;font-size:.88rem;font-weight:600;color:rgb(var(--ink-500));border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tmx-tabs button:hover{color:rgb(var(--ink-800))}.tmx-tabs button.on{color:rgb(var(--brand-700));border-bottom-color:rgb(var(--brand-500))}
+.tmx-tabs em{font-style:normal;font-size:11px;background:rgb(var(--ink-100));color:rgb(var(--ink-600));border-radius:999px;padding:0 .45rem}.tmx-tabs .on em{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
+.tm-row:hover{background:rgb(var(--ink-50))}
+#tmx-dlg form[hidden],[data-tp][hidden]{display:none!important}

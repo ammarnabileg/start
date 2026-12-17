@@ -221,11 +221,11 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     };
     if ($newLink): ?>
       <div class="bg-green-50 border border-green-200 rounded-xl p-5 mb-6">
-        <p class="font-bold mb-2"><?= $newLink['for'] ? e(t('لينك الدعوة لـ %s. انسخه وابعته على واتساب:', $newLink['for'])) : e(t('لينك الدعوة. انسخه وابعته على واتساب:')) ?></p>
+        <p class="font-bold mb-2"><?= $newLink['for'] ? e(t('لينك الدعوة لـ %s. انسخه وابعته على واتساب:', $newLink['for'])) : e(t('رابط الدعوة. انسخه وأرسله عبر واتساب:')) ?></p>
         <div class="flex gap-2">
           <input readonly value="<?= e($newLink['url']) ?>" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" dir="ltr" id="newLink">
           <button type="button" data-copy="#newLink" class="btn-ghost"><?= e(t('نسخ')) ?></button>
-          <a class="btn-primary !bg-[#25D366] hover:!bg-[#1ebe5b]" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode(t('انضم لفريق %s على المنصة من اللينك ده:', $w['name']) . ' ' . $newLink['url']) ?>"><?= e(t('ابعت على واتساب')) ?></a>
+          <a class="btn-primary !bg-[#25D366] hover:!bg-[#1ebe5b]" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode(t('انضم إلى فريق %s على المنصة من هذا الرابط:', $w['name']) . ' ' . $newLink['url']) ?>"><?= e(t('أرسل عبر واتساب')) ?></a>
         </div>
       </div>
     <?php endif; ?>
@@ -235,30 +235,39 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     $pendN = count($members) - $activeN;
     $live7 = count(array_filter($members, function ($m) use ($act) { return !empty($act[(int)$m['id']]['n7']); }));
     $ago = function (?string $at) {
-        if (!$at) return t('مفيش نشاط مسجل');
+        if (!$at) return t('لا يوجد نشاط مسجّل');
         $m = max(0, (int)round((time() - strtotime($at)) / 60));
-        if ($m < 60) return t('آخر نشاط: من %s دقيقة', max(1, $m));
-        if ($m < 1440) return t('آخر نشاط: من %s ساعة', (int)round($m / 60));
-        return t('آخر نشاط: من %s يوم', (int)round($m / 1440));
+        if ($m < 60) return t('آخر نشاط: قبل %s دقيقة', max(1, $m));
+        if ($m < 1440) return t('آخر نشاط: قبل %s ساعة', (int)round($m / 60));
+        return t('آخر نشاط: قبل %s يوم', (int)round($m / 1440));
     };
     ?>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-      <?php foreach ([[t('أعضاء'), $activeN, ''], [t('مستنيين يوافقوا'), $pendN, $pendN ? 'text-amber-700' : ''], [t('نشطين آخر 7 أيام'), $live7 . ' / ' . $activeN, ''], [t('لينكات دعوة شغالة'), count($links), count(array_filter($links, function ($l) { return !$l['email']; })) ? 'text-amber-700' : '']] as [$l, $v, $c]): ?>
-        <div class="card p-4"><div class="text-xs text-ink-500"><?= e($l) ?></div><div class="text-2xl font-bold mt-1 <?= $c ?: 'text-ink-900' ?>"><?= e((string)$v) ?></div></div>
+    <div class="tmx-hero"><div><h2><?= e(t('فريق العمل')) ?></h2><p><?= e(t('أدر أعضاء فريقك وأدوارهم وصلاحياتهم ودعواتهم من مكان واحد.')) ?></p></div>
+      <button type="button" class="btn-primary" data-tmx-inv><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('دعوة عضو')) ?></button></div>
+    <div class="wsx-kpis">
+      <?php foreach ([[t('أعضاء'), $activeN, ''], [t('بانتظار الموافقة'), $pendN, $pendN ? 'text-amber-700' : ''], [t('نشطون آخر 7 أيام'), $live7 . ' / ' . $activeN, ''], [t('روابط دعوة فعّالة'), count($links), count(array_filter($links, function ($l) { return !$l['email']; })) ? 'text-amber-700' : '']] as [$l, $v, $c]): ?>
+        <div class="wsx-k"><b class="<?= $c ?>"><?= e((string)$v) ?></b><span><?= e($l) ?></span></div>
       <?php endforeach; ?>
     </div>
 
-    <div class="grid lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2 space-y-6">
-        <div class="card overflow-hidden">
+    <nav class="tmx-tabs" id="tmx-tabs">
+      <button type="button" class="on" data-t="mem"><?= e(t('الأعضاء')) ?><em><?= $activeN ?></em></button>
+      <button type="button" data-t="roles"><?= e(t('الأدوار والصلاحيات')) ?></button>
+      <button type="button" data-t="inv"><?= e(t('روابط الدعوة')) ?><em><?= count($links) ?></em></button>
+      <?php if (can('team.manage')): ?><button type="button" data-t="sec"><?= e(t('الأمان')) ?></button><?php endif; ?>
+      <?php if (is_ws_owner()): ?><button type="button" data-t="own"><?= e(t('الملكية')) ?></button><?php endif; ?>
+    </nav>
+    <div>
+      <div class="space-y-6">
+        <div class="card overflow-hidden" data-tp="mem">
           <div class="px-5 py-4 border-b border-ink-100 flex flex-wrap items-center gap-2">
             <b class="text-ink-900 me-auto"><?= e(t('الأعضاء')) ?></b>
-            <select id="tm-role" class="input !mt-0 !py-1.5 !w-auto text-sm"><option value=""><?= e(t('كل الأدوار')) ?></option><?php foreach (role_options() as $rk => $rl): ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?><option value="pending"><?= e(t('مستني يوافق')) ?></option></select>
-            <input type="search" id="tm-q" class="input !mt-0 !py-1.5 text-sm w-full sm:w-56" placeholder="<?= e(t('دوّر بالاسم أو الإيميل…')) ?>">
+            <select id="tm-role" class="input !mt-0 !py-1.5 !w-auto text-sm"><option value=""><?= e(t('كل الأدوار')) ?></option><?php foreach (role_options() as $rk => $rl): ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?><option value="pending"><?= e(t('بانتظار الموافقة')) ?></option></select>
+            <input type="search" id="tm-q" class="input !mt-0 !py-1.5 text-sm w-full sm:w-56" placeholder="<?= e(t('ابحث بالاسم أو البريد…')) ?>">
           </div>
           <?php foreach ($members as $m): $self = (int)$m['id'] === (int)$me['id']; $a = $act[(int)$m['id']] ?? null; ?>
             <div class="tm-row px-5 py-4 border-b last:border-0 border-ink-100 flex flex-wrap items-center gap-3" data-q="<?= e(mb_strtolower($m['name'] . ' ' . $m['email'])) ?>" data-role="<?= e($m['status'] === 'pending' ? 'pending' : $m['role']) ?>">
-              <span class="relative"><?= avatar(null, $m['name']) ?><?php if ($a && strtotime((string)$a['last_at']) > time() - 900): ?><span class="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-lime-500 ring-2 ring-white" title="<?= e(t('نشط دلوقتي')) ?>"></span><?php endif; ?></span>
+              <span class="relative"><?= avatar(null, $m['name']) ?><?php if ($a && strtotime((string)$a['last_at']) > time() - 900): ?><span class="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-lime-500 ring-2 ring-white" title="<?= e(t('نشط الآن')) ?>"></span><?php endif; ?></span>
               <div class="flex-1 min-w-[150px]">
                 <div class="font-semibold text-ink-900"><?= e($m['name']) ?> <?= $self ? '<span class="text-xs text-ink-400">' . e(t('(أنت)')) . '</span>' : '' ?>
                   <?php if ($m['role'] === 'owner'): ?><span class="ms-1 rounded-full bg-amber-50 text-amber-700 text-[10px] px-2 py-0.5"><?= e(t('المالك')) ?></span><?php endif; ?></div>
@@ -266,7 +275,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 <?php if ($m['status'] === 'active'): ?><div class="text-[11px] text-ink-400 mt-0.5"><?= e($ago($a['last_at'] ?? null)) ?><?php if (!empty($a['n7'])): ?> · <?= e(t('%s عملية في 7 أيام', (int)$a['n7'])) ?><?php endif; ?></div><?php endif; ?>
               </div>
               <?php if ($m['status'] === 'pending'): ?>
-                <span class="text-xs bg-amber-100 text-amber-800 rounded-full px-2 py-1"><?= e(t('مستني يوافق')) ?></span>
+                <span class="text-xs bg-amber-100 text-amber-800 rounded-full px-2 py-1"><?= e(t('بانتظار الموافقة')) ?></span>
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="cancel_pending"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
                   <button class="text-sm text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء الدعوة')) ?></button></form>
               <?php else: ?>
@@ -279,22 +288,22 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 <?php if (!$self && $m['role'] !== 'owner' && $zAccs): $ap = acc_perm_map()[(int)$m['id']] ?? []; ?>
                 <details class="relative"><summary class="list-none cursor-pointer text-sm rounded-lg px-3 py-1.5 border border-ink-200 hover:bg-ink-50"><?= $ap ? e(t('%s حساب', count($ap))) : e(t('كل الحسابات')) ?> ▾</summary>
                   <form method="post" class="absolute end-0 z-20 mt-1 w-72 rounded-xl border border-ink-200 bg-white p-3 shadow-xl space-y-1.5"><?= csrf_field() ?><input type="hidden" name="action" value="acc_perm"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
-                    <p class="text-[11px] text-ink-500"><?= e(t('ينشر على الحسابات دي بس. سيبهم كلهم فاضيين = كل الحسابات.')) ?></p>
+                    <p class="text-[11px] text-ink-500"><?= e(t('ينشر على هذه الحسابات فقط. اتركها كلها فارغة للسماح بكل الحسابات.')) ?></p>
                     <div class="max-h-56 overflow-y-auto space-y-1"><?php foreach ($zAccs as $za): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="accs[]" value="<?= e($za['_id']) ?>" <?= in_array((string)$za['_id'], $ap, true) ? 'checked' : '' ?>><?= platform_icon((string)($za['platform'] ?? ''), 'w-4 h-4') ?><span class="truncate"><?= e($za['displayName'] ?? $za['username'] ?? '') ?></span></label><?php endforeach; ?></div>
                     <button class="btn-primary !py-1.5 !text-xs w-full"><?= e(t('حفظ')) ?></button></form></details>
                 <?php endif; ?>
                 <?php if (!$self): ?>
                 <form method="post" data-confirm="<?= e(t('تشيل %s من الشركة؟', $m['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
-                  <button class="text-sm text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('شيله')) ?></button></form>
+                  <button class="text-sm text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إزالة')) ?></button></form>
                 <?php endif; ?>
               <?php endif; ?>
             </div>
           <?php endforeach; ?>
-          <p id="tm-none" class="p-6 text-center text-sm text-ink-500" style="display:none"><?= e(t('مفيش أعضاء مطابقين.')) ?></p>
+          <p id="tm-none" class="p-6 text-center text-sm text-ink-500" style="display:none"><?= e(t('لا يوجد أعضاء مطابقون.')) ?></p>
         </div>
 
         <?php if (can('team.manage')): $actM = array_values(array_filter($members, function ($m) { return $m['status'] === 'active'; })); ?>
-        <div class="card overflow-hidden" id="tm-br">
+        <div class="card overflow-hidden" id="tm-br" data-tp="sec" hidden>
           <div class="px-5 py-4 border-b border-ink-100 flex flex-wrap items-center gap-2">
             <div class="me-auto"><b class="text-ink-900"><?= e(t('فحص تسريبات البريد')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('نتحقق هل ظهر بريد أي عضو في تسريبات بيانات معروفة. الفحص مجاني عبر XposedOrNot، ولا نرسل أي كلمات مرور.')) ?></p></div>
             <button type="button" class="btn-primary !py-1.5 text-sm" id="tm-br-go"><?= e(t('افحص الفريق')) ?></button>
@@ -335,8 +344,8 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         $matrixRoles = [['owner', t('صاحب الشركة'), all_permissions()], ['editor', t('محرر'), editor_permissions()]];
         foreach (workspace_roles() as $rk => $r) $matrixRoles[] = [$rk, $r['name'], $r['permissions']];
         ?>
-        <div class="card overflow-hidden">
-          <div class="px-5 py-4 border-b border-ink-100"><b class="text-ink-900"><?= e(t('مين يقدر يعمل إيه')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('عدد الصلاحيات لكل دور في كل قسم. دوس على القسم عشان تشوف التفاصيل.')) ?></p></div>
+        <div class="card overflow-hidden" data-tp="roles" hidden>
+          <div class="px-5 py-4 border-b border-ink-100"><b class="text-ink-900"><?= e(t('من يستطيع ماذا')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('عدد الصلاحيات لكل دور في كل قسم. اضغط على القسم لعرض التفاصيل.')) ?></p></div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm">
               <thead><tr class="text-xs text-ink-500 bg-ink-50"><th class="text-start font-medium px-4 py-2"><?= e(t('القسم')) ?></th><?php foreach ($matrixRoles as $r): ?><th class="font-medium px-3 py-2 whitespace-nowrap"><?= e($r[1]) ?></th><?php endforeach; ?></tr></thead>
@@ -359,10 +368,10 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         </div>
 
         <!-- الأدوار والصلاحيات -->
-        <div class="card" id="roles">
+        <div class="card" id="roles" data-tp="roles" hidden>
           <div class="px-5 py-4 border-b border-ink-200 flex items-center justify-between gap-3">
             <div><b class="text-ink-900"><?= e(t('الأدوار والصلاحيات')) ?></b>
-              <p class="text-xs text-ink-500 mt-0.5"><?= e(t('اعمل أدوار باسماء من عندك، واختار لكل دور الحاجات اللي يقدر يعملها.')) ?></p></div>
+              <p class="text-xs text-ink-500 mt-0.5"><?= e(t('أنشئ أدوارًا بأسماء من اختيارك، وحدّد لكل دور ما يستطيع فعله.')) ?></p></div>
           </div>
           <?php
             $catalog = permission_catalog();
@@ -405,7 +414,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                     <button formaction="<?= e(url('team')) ?>" name="action" value="role_delete" class="text-sm text-red-600 hover:underline" data-confirm="<?= e(t('حذف الدور "%s"؟ الأعضاء اللي عليه هيبقوا محررين.', $rname)) ?>"><?= e(t('حذف الدور')) ?></button>
                   </div>
                 <?php else: ?>
-                  <p class="text-xs text-ink-500"><?= e($rk === 'owner' ? t('المالك ليه كل الصلاحيات دايماً.') : t('الدور الجاهز مش بيتعدل. اعمل دور جديد لو محتاج صلاحيات مختلفة.')) ?></p>
+                  <p class="text-xs text-ink-500"><?= e($rk === 'owner' ? t('للمالك كل الصلاحيات دائمًا.') : t('لا يمكن تعديل الدور الجاهز. أنشئ دورًا جديدًا إن احتجت صلاحيات مختلفة.')) ?></p>
                 <?php endif; ?>
               </form>
             </details>
@@ -414,7 +423,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <summary class="px-5 py-3 cursor-pointer link text-sm"><?= e(t('+ دور جديد')) ?></summary>
             <form method="post" class="px-5 pb-5 space-y-4">
               <?= csrf_field() ?><input type="hidden" name="action" value="role_save">
-              <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" required maxlength="80" class="input" placeholder="<?= e(t('مثلاً: خدمة عملاء')) ?>"></label>
+              <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" required maxlength="80" class="input" placeholder="<?= e(t('مثلًا: خدمة العملاء')) ?>"></label>
               <div class="grid sm:grid-cols-2 gap-4">
                 <?php foreach ($catalog as $group => $perms): ?>
                   <fieldset>
@@ -434,34 +443,35 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <?php $others = array_values(array_filter($members, function ($m) use ($me) { return $m['status'] === 'active' && (int)$m['id'] !== (int)$me['id']; }));
           if (is_ws_owner() && $others): ?>
         <!-- نقل الملكية -->
-        <form method="post" class="card p-5 space-y-4 border-amber-200" id="transfer" data-confirm="<?= e(t('متأكد إنك عاوز تنقل ملكية %s؟', $w['name'])) ?>">
+        <form method="post" class="card p-5 space-y-4 border-amber-200" id="transfer" data-tp="own" hidden data-confirm="<?= e(t('متأكد إنك عاوز تنقل ملكية %s؟', $w['name'])) ?>">
           <?= csrf_field() ?><input type="hidden" name="action" value="transfer">
           <div><b class="text-ink-900"><?= e(t('نقل ملكية الشركة')) ?></b>
-            <p class="text-xs text-ink-500 mt-0.5"><?= e(t('العضو اللي هتختاره هيبقى مالك الشركة، وانت هتاخد الدور اللي تختاره تحت.')) ?></p></div>
+            <p class="text-xs text-ink-500 mt-0.5"><?= e(t('سيصبح العضو الذي تختاره مالك الشركة، وستأخذ أنت الدور الذي تحدّده أدناه.')) ?></p></div>
           <div class="grid sm:grid-cols-2 gap-3">
             <label class="block"><span class="label"><?= e(t('المالك الجديد')) ?></span>
               <select name="user_id" class="input"><?php foreach ($others as $m): ?><option value="<?= (int)$m['id'] ?>"><?= e($m['name']) ?> · <?= e(role_label($m['role'])) ?></option><?php endforeach; ?></select></label>
             <label class="block"><span class="label"><?= e(t('دورك بعد النقل')) ?></span>
               <select name="my_role" class="input"><?php foreach (role_options() as $rk => $rl): if ($rk === 'owner') continue; ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?></select></label>
           </div>
-          <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="mt-0.5 w-4 h-4"> <span><?= e(t('فاهم إني هفقد صلاحيات المالك، والمالك الجديد هو اللي يقدر يرجعهالي.')) ?></span></label>
+          <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="mt-0.5 w-4 h-4"> <span><?= e(t('أفهم أنني سأفقد صلاحيات المالك، وأن المالك الجديد وحده يستطيع إعادتها إليّ.')) ?></span></label>
           <button class="btn-ghost text-amber-700"><?= e(t('نقل الملكية')) ?></button>
         </form>
         <?php endif; ?>
 
+        <div data-tp="inv" hidden><?php if (!$links): ?><div class="card p-10 text-center text-sm text-ink-500"><?= e(t('لا توجد روابط دعوة فعّالة.')) ?></div><?php endif; ?></div>
         <?php if ($links): ?>
-        <?= card_open() ?>
-          <div class="px-5 py-4 border-b border-slate-200 font-bold"><?= e(t('لينكات الدعوة الشغالة')) ?></div>
+        <div class="card overflow-hidden" data-tp="inv" hidden>
+          <div class="px-5 py-4 border-b border-slate-200 font-bold"><?= e(t('روابط الدعوة الفعّالة')) ?></div>
           <?php foreach ($links as $l): $id = 'inv' . (int)$l['id']; ?>
             <div class="px-5 py-3 border-b last:border-0 border-slate-100 flex flex-wrap items-center gap-2 text-sm">
               <div class="flex-1 min-w-[180px]">
-                <?= $l['email'] ? t('لـ <span dir="ltr">') . e($l['email']) . '</span>' : t('لينك عام (أي حد معاه اللينك)') ?> · <?= e(role_label($l['role'])) ?>
+                <?= $l['email'] ? t('لـ <span dir="ltr">') . e($l['email']) . '</span>' : t('رابط عام (لأي شخص لديه الرابط)') ?> · <?= e(role_label($l['role'])) ?>
                 <?php $dl = max(0, (int)ceil((strtotime($l['expires_at']) - time()) / 86400)); ?>
-                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('فاضل %s يوم', $dl)) ?> · <?= e(substr($l['expires_at'], 0, 10)) ?><?php if (!$l['email']): ?> · <span class="text-amber-700"><?= e(t('أي حد معاه اللينك يدخل')) ?></span><?php endif; ?></div>
+                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('متبقٍّ %s يوم', $dl)) ?> · <?= e(substr($l['expires_at'], 0, 10)) ?><?php if (!$l['email']): ?> · <span class="text-amber-700"><?= e(t('يدخل أي شخص لديه الرابط')) ?></span><?php endif; ?></div>
               </div>
               <input type="hidden" id="<?= $id ?>" value="<?= e(invite_url($l['token'])) ?>">
-              <button type="button" data-copy="#<?= $id ?>" class="btn-ghost !py-1.5 text-xs"><?= e(t('نسخ اللينك')) ?></button>
-              <a class="btn-ghost !py-1.5 text-xs" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode(t('انضم لفريق %s على المنصة من اللينك ده:', $w['name']) . ' ' . invite_url($l['token'])) ?>"><?= e(t('واتساب')) ?></a>
+              <button type="button" data-copy="#<?= $id ?>" class="btn-ghost !py-1.5 text-xs"><?= e(t('نسخ الرابط')) ?></button>
+              <a class="btn-ghost !py-1.5 text-xs" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode(t('انضم إلى فريق %s على المنصة من هذا الرابط:', $w['name']) . ' ' . invite_url($l['token'])) ?>"><?= e(t('واتساب')) ?></a>
               <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="invite_id" value="<?= (int)$l['id'] ?>">
                 <button class="text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء')) ?></button></form>
             </div>
@@ -470,29 +480,31 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <?php endif; ?>
       </div>
 
-      <div class="space-y-6">
-        <form method="post" class="card p-5 space-y-3 lg:sticky lg:top-4">
+      <dialog id="tmx-dlg" class="wsx-dlg"><div class="p-6 space-y-4"><button type="button" class="wsx-x" data-tmx-close aria-label="<?= e(t('إغلاق')) ?>">✕</button>
+        <h2 class="font-bold text-lg text-ink-900"><?= e(t('دعوة عضو جديد')) ?></h2>
+        <div class="wsx-seg" id="tmx-iseg"><button type="button" class="on" data-i="e"><?= e(t('بالبريد')) ?></button><button type="button" data-i="l"><?= e(t('رابط عام')) ?></button></div>
+        <form method="post" class="space-y-3" data-i="e">
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_email">
-          <h2 class="font-bold text-ink-900"><?= e(t('دعوة بالإيميل')) ?></h2>
-          <input name="email" type="email" required placeholder="<?= e(t('الإيميل')) ?>" class="input" dir="ltr">
+          <h2 class="font-bold text-ink-900"><?= e(t('دعوة بالبريد')) ?></h2>
+          <input name="email" type="email" required placeholder="<?= e(t('البريد الإلكتروني')) ?>" class="input" dir="ltr">
           <?= $select() ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
-          <button class="btn-primary w-full"><?= e(t('ابعت دعوة')) ?></button>
-          <p class="text-xs text-ink-500"><?= e(t('لو عنده حساب: الدعوة بتظهرله جوه البرنامج. لو معندوش: هيطلعلك لينك تبعتهوله.')) ?></p>
+          <button class="btn-primary w-full"><?= e(t('إرسال الدعوة')) ?></button>
+          <p class="text-xs text-ink-500"><?= e(t('إن كان لديه حساب فستظهر له الدعوة داخل المنصة، وإلا فسيظهر لك رابط ترسله إليه.')) ?></p>
         </form>
 
-        <form method="post" class="card p-5 space-y-3">
+        <form method="post" class="space-y-3" data-i="l" hidden>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
-          <h2 class="font-bold text-ink-900"><?= e(t('لينك دعوة عام')) ?></h2>
+          <h2 class="font-bold text-ink-900"><?= e(t('رابط دعوة عام')) ?></h2>
           <?= $select() ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <select name="days" class="input">
             <option value="1"><?= e(t('صالح يوم واحد')) ?></option><option value="7" selected><?= e(t('صالح أسبوع')) ?></option><option value="30"><?= e(t('صالح شهر')) ?></option>
           </select>
-          <button class="btn-ghost w-full"><?= e(t('اعمل لينك')) ?></button>
-          <p class="text-xs text-ink-500"><?= e(t('أي حد معاه اللينك يقدر يدخل الشركة. ابعته للناس اللي تثق فيهم بس، والغيه لما تخلص.')) ?></p>
+          <button class="btn-ghost w-full"><?= e(t('إنشاء الرابط')) ?></button>
+          <p class="text-xs text-ink-500"><?= e(t('يستطيع أي شخص لديه الرابط الانضمام إلى الشركة، فأرسله لمن تثق بهم فقط وألغِه عند الانتهاء.')) ?></p>
         </form>
-      </div>
+      </div></dialog>
     </div>
     <?php $rc = []; foreach ($matrixRoles as $r) $rc[$r[0]] = t('%s صلاحية من %s', count($r[2]), count(all_permissions())); ?>
     <script>
@@ -510,6 +522,15 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       rl.addEventListener('change', function () { f(); saveF(); });
       document.addEventListener('change', function (e) { if (e.target.matches && e.target.matches('select[name="role"]')) saveF({ y: window.scrollY || window.pageYOffset || 0 }); }, true);
       try { var st = JSON.parse(sessionStorage.getItem(SK) || 'null'); if (st) { if (st.q) q.value = st.q; if (st.r) rl.value = st.r; if (st.q || st.r) f(); if (st.y != null) { window.scrollTo(0, st.y); saveF(); } } } catch (e) {}
+      var tb = document.getElementById('tmx-tabs');
+      function tab(k) { tb.querySelectorAll('[data-t]').forEach(function (b) { b.classList.toggle('on', b.dataset.t === k); }); document.querySelectorAll('[data-tp]').forEach(function (x) { x.hidden = x.dataset.tp !== k; }); try { history.replaceState(null, '', '#' + k); } catch (e) {} }
+      tb.addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) tab(b.dataset.t); });
+      var h = (location.hash || '').slice(1); if (h === 'roles' || h === 'transfer') tab(h === 'transfer' ? 'own' : 'roles'); else if (tb.querySelector('[data-t="' + h + '"]')) tab(h);
+      var dl = document.getElementById('tmx-dlg');
+      document.querySelectorAll('[data-tmx-inv]').forEach(function (b) { b.addEventListener('click', function () { dl.showModal(); }); });
+      dl.querySelector('[data-tmx-close]').addEventListener('click', function () { dl.close(); });
+      dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(); });
+      var is = document.getElementById('tmx-iseg'); is.addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; is.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); dl.querySelectorAll('form[data-i]').forEach(function (f) { f.hidden = f.dataset.i !== b.dataset.i; }); });
       document.querySelectorAll('.tm-grp').forEach(function (g) {
         g.addEventListener('click', function () {
           var open = g.dataset.open !== '1'; g.dataset.open = open ? '1' : '';
