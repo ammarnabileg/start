@@ -279,69 +279,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
         <?php ads_empty_state(); ?>
       <?php else: ?>
       <!-- حسابات الإعلانات -->
-      <details class="card p-5 group" id="ads-accs" <?= $adAcc === '' && !$campaigns ? 'open' : '' ?>>
-        <summary class="flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none">
-          <h2 class="font-bold text-ink-900 flex items-center gap-2"><?= e(t('حسابات الإعلانات')) ?> <span class="rounded-full bg-lime-100 text-lime-700 text-[11px] px-2 py-0.5 tabular-nums"><?= e(t('%s شغال', $usableCount)) ?></span>
-            <svg class="w-4 h-4 text-ink-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></h2>
-          <a href="<?= e($q(['refresh' => 1])) ?>" class="link text-sm" onclick="event.stopPropagation()"><?= e(t('تحديث القائمة')) ?></a>
-        </summary>
-        <div class="mt-3"></div>
-        <div class="space-y-4">
-          <?php foreach ($adAccounts as $row): $c = $row['conn'];
-            $usable = array_values(array_filter($row['accounts'], 'ads_account_usable'));
-            $off = array_values(array_filter($row['accounts'], function ($a) { return !ads_account_usable($a); }));
-            ?>
-            <div class="rounded-xl border border-ink-200 p-4">
-              <div class="flex items-center gap-3">
-                <?= avatar($c['profilePicture'] ?? null, $c['displayName'] ?? '', 'w-9 h-9') ?>
-                <div class="min-w-0">
-                  <div class="font-semibold text-ink-900 truncate"><?= e($c['displayName'] ?? $c['username'] ?? '') ?></div>
-                  <div class="text-xs text-ink-500"><?= e(ads_platform_label($c['platform'] ?? '')) ?></div>
-                </div>
-              </div>
-              <?php if ($row['error']): ?>
-                <?php $pl = (string)($c['platform'] ?? ''); $pfm = ['instagram' => 'facebook', 'metaads' => 'facebook', 'linkedinads' => 'linkedin', 'tiktokads' => 'tiktok', 'xads' => 'twitter', 'pinterestads' => 'pinterest'][$pl] ?? $pl; if (stripos((string)$row['error'], 'not connected') !== false && isset(ads_connect_platforms()[$pfm])): ?>
-                <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
-                  <p class="text-sm text-amber-900"><?= e(t('حساب الإعلانات على %s غير مربوط بعد. اربطه لتظهر حملاتك وتقدر تنشئ إعلانات.', ads_connect_platforms()[$pfm])) ?></p>
-                  <?php if (can('ads.spend')): ?><form method="post" action="<?= e(url('ads')) ?>" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($pfm) ?>"><button class="btn-primary !py-1.5 !text-sm"><?= e(t('ربط إعلانات %s', ads_connect_platforms()[$pfm])) ?></button></form><?php else: ?><p class="text-xs text-amber-800"><?= e(t('اطلب من مالك الشركة ربط حساب الإعلانات.')) ?></p><?php endif; ?>
-                </div>
-                <?php else: ?>
-                <p class="text-sm text-ink-500 mt-2"><?= e(t('مش قادرين نقرا حسابات الإعلانات هنا: %s', $row['error'])) ?></p>
-                <?php endif; ?>
-              <?php elseif (!$row['accounts']): ?>
-                <p class="text-sm text-ink-500 mt-2"><?= e(t('مفيش حسابات إعلانات على الحساب ده.')) ?></p>
-              <?php else: ?>
-                <div class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  <?php foreach ($usable as $a): $id = (string)$a['id']; ?>
-                    <a href="<?= e($q(['acc' => $id, 'pg' => null])) ?>" class="rounded-lg border p-3 hover:bg-ink-50 <?= in_array((string)$id, $accList, true) ? 'border-brand-500 bg-brand-50' : 'border-ink-200' ?>">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="font-medium text-sm text-ink-900 truncate"><?= e($a['name'] ?? $id) ?></span>
-                        <span class="badge badge-green"><?= e(t('شغال')) ?></span>
-                      </div>
-                      <div class="text-xs text-ink-500 mt-1" dir="ltr"><?= e($id) ?> · <?= e($a['currency'] ?? '') ?></div>
-                      <?php if (isset($spendByAcc[$id])): ?><div class="text-xs text-ink-700 mt-1"><?= e(t('الصرف: %s', ads_money($spendByAcc[$id], $a['currency'] ?? null))) ?></div><?php endif; ?>
-                    </a>
-                  <?php endforeach; ?>
-                </div>
-                <?php if ($off): ?>
-                  <details class="mt-2">
-                    <summary class="text-xs text-ink-500 cursor-pointer"><?= e(t('حسابات موقوفة أو مش متاحة (%s)', count($off))) ?></summary>
-                    <ul class="mt-2 text-xs text-ink-600 space-y-1">
-                      <?php foreach ($off as $a): ?>
-                        <li><span class="font-medium"><?= e($a['name'] ?? $a['id']) ?></span> <span dir="ltr">(<?= e($a['id']) ?>)</span> - <?= e($a['unusableReason'] ?? t('غير متاح')) ?></li>
-                      <?php endforeach; ?>
-                    </ul>
-                  </details>
-                <?php endif; ?>
-              <?php endif; ?>
-            </div>
-          <?php endforeach; ?>
-        </div>
-        <details class="mt-4">
-          <summary class="text-sm link cursor-pointer"><?= e(t('ربط حساب إعلانات تاني')) ?></summary>
-          <?php ads_connect_buttons(); ?>
-        </details>
-      </details>
+      <?php /* أُزيل قسم «حسابات الإعلانات»: الفلترة بالحساب من شريط الفلاتر */ ?>
       <?php endif; ?>
 
       <!-- الفلاتر -->
