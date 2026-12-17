@@ -21,20 +21,31 @@ $fail = function (int $code, string $msg) use ($isJson) {
     else echo '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;color:#b91c1c">' . e($msg) . '</p>';
     exit;
 };
-if ($real === '' || $tok === '' || !hash_equals($real, $tok) || setting('crm_form_on_' . $wid, '1') !== '1') $fail(403, 'Form is not available.');
+if ($real === '' || $tok === '' || !hash_equals($real, $tok)) $fail(403, 'Form is not available.');
+// نظام النماذج: كل نموذج له أسئلته وإعداداته (بدون f = النموذج الأول)
+$F = null;
+if (function_exists('frm_all')) {
+    $F = ai_as_workspace($wid, function () use ($wid) { frm_bootstrap($wid); $fid = (string)($_GET['f'] ?? ''); if ($fid !== '') return frm_get($wid, $fid); $a = frm_all($wid); return $a ? frm_norm($a[0]) : null; });
+    if (!$F && !empty($_GET['f'])) $fail(404, t('هذا النموذج غير موجود.'));
+}
+if (!$F && setting('crm_form_on_' . $wid, '1') !== '1') $fail(403, 'Form is not available.');
+$closed = $F ? ai_as_workspace($wid, function () use ($wid, $F) { return frm_closed_reason($wid, $F); }) : '';
 $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
 $cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078A4C', 'qualify' => 0, 'budgets' => ''];
 $mode = ($_GET['m'] ?? '') === 'call' ? 'call' : 'form'; // #58 "اتصل بيا"
 $ref = (string)($_GET['ref'] ?? ''); // #54 إحالة
 $refLead = 0; if ($ref !== '') $refLead = crm_lead_from_token($wid, $ref);
 $questions = $cfg['qualify'] ? ai_as_workspace($wid, function () use ($cfg) { return cap_questions($cfg); }) : [];
+$contact = 'req';
+if ($F) { $cfg['title'] = $F['title']; $cfg['thanks'] = $F['thanks']; $cfg['color'] = $F['color']; $cfg['company'] = $F['company']; $cfg['message'] = $F['message']; $cfg['desc'] = $F['desc']; $questions = $F['q']; $contact = $F['contact']; }
 // النموذج الموحّد: المواعيد تظهر داخله إذا كان الحجز مفعّلًا
-$bookOn = setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call');
+$bookOn = setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call') && (!$F || (!empty($F['book']) && $contact !== 'off'));
 $bk = $bookOn ? ai_as_workspace($wid, function () { $c = crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
 $slots = $bk ? $bk['slots'] : [];
 $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ($closed !== '') $fail(410, $closed);
     $in = $_POST;
     if ($isJson) { $in = json_decode((string)file_get_contents('php://input'), true); if (!is_array($in)) $fail(400, 'bad json'); }
     // أدوات الفورمز بتبعت أسماء خانات مختلفة؛ بندوّر بالأسماء الشائعة
@@ -51,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $company = mb_substr($pick(['company', 'organization', 'الشركة', 'شركة']), 0, 255);
     $msg = mb_substr($pick(['message', 'msg', 'comment', 'notes', 'details', 'رسالة', 'ملاحظات', 'تفاصيل']), 0, 1500);
     $page = mb_substr((string)($in['_page'] ?? $_SERVER['HTTP_REFERER'] ?? ''), 0, 500);
-    if ($phone === '' && $email === '') $fail(422, t('اكتب رقمك أو إيميلك.'));
+    if ($phone === '' && $email === '' && $contact === 'req') $fail(422, t('اكتب رقمك أو إيميلك.'));
     $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
     $st = db()->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?');
     $st->execute([$wid, $ip, date('Y-m-d H:i:s', time() - 3600)]);
@@ -62,12 +73,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $u) if (!empty($q[$u]) || !empty($in[$u])) $utm[] = $u . '=' . mb_substr((string)($in[$u] ?? $q[$u]), 0, 60);
     if (strpos($page, 'p=lead_form') !== false) $page = ''; // الفورم اتفتح لوحده: مانسجلش رابطه (فيه التوكن)
     $qb = ''; $qw = ''; $ans = [];
-    foreach ($questions as $qi => $qq) { $v = (string)($in['q_' . $qi] ?? ''); if (in_array($v, $qq['o'], true)) $ans[] = $qq['q'] . ': ' . $v; elseif (($in['_mode'] ?? '') !== 'call' && !$isJson) $fail(422, t('أجب عن: %s', $qq['q'])); }
+    foreach ($questions as $qi => $qq) {
+        $t = $qq['t'] ?? 'select'; $raw = $in['q_' . $qi] ?? ''; $v = '';
+        if ($t === 'multi') { $arr = array_values(array_intersect(array_map('strval', (array)$raw), $qq['o'])); $v = implode('، ', $arr); }
+        elseif (in_array($t, ['choice', 'select'], true)) { $v = in_array((string)$raw, $qq['o'], true) ? (string)$raw : ''; }
+        elseif ($t === 'bool') { $v = in_array((string)$raw, ['yes', 'no'], true) ? ((string)$raw === 'yes' ? t('نعم') : t('لا')) : ''; }
+        elseif ($t === 'number') { $v = is_numeric($raw) ? (string)(0 + $raw) : ''; }
+        elseif ($t === 'date') { $v = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$raw) ? (string)$raw : ''; }
+        elseif ($t === 'email') { $v = filter_var(trim((string)$raw), FILTER_VALIDATE_EMAIL) ? trim((string)$raw) : ''; }
+        else { $v = mb_substr(trim((string)$raw), 0, $t === 'para' ? 2000 : 300); }
+        if ($v !== '') $ans[] = $qq['q'] . ': ' . $v;
+        elseif (!empty($qq['r']) && ($in['_mode'] ?? '') !== 'call' && !$isJson) $fail(422, t('أجب عن: %s', $qq['q']));
+    }
     $slot = (string)($in['slot'] ?? '');
     if ($slot !== '' && (!$bk || !in_array($slot, array_merge(...array_values($slots) ?: [[]]), true))) $fail(409, t('الموعد ده اتحجز أو مش متاح. اختار موعدًا آخر.'));
     $isCall = ($in['_mode'] ?? '') === 'call';
     if ($isCall && $phone === '') $fail(422, t('اكتب رقمك.'));
-    $lead = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $qb, $qw, $isCall, $refLead, $ans, $slot, $bk, $wid, $fail) {
+    $noLead = $F && ($contact === 'off' || empty($F['lead']) || ($phone === '' && $email === ''));
+    if ($noLead && $slot !== '') $fail(422, t('اكتب رقمك أو إيميلك لحجز موعد.'));
+    if ($F) foreach ($questions as $qi => $qq) if (($qq['t'] ?? '') === 'email' && $email === '') { $ev = trim((string)($in['q_' . $qi] ?? '')); if (filter_var($ev, FILTER_VALIDATE_EMAIL)) $email = $ev; }
+    $lead = $noLead ? ['id' => 0] : ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $qb, $qw, $isCall, $refLead, $ans, $slot, $bk, $wid, $fail, $F) {
         $bid = 0;
         if ($slot !== '') {
             $tz = new DateTimeZone($bk['tz']); $start = (new DateTime($slot, $tz))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
@@ -87,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($rn) { crm_act_add((int)$l['id'], 'note', '🤝 ' . t('جه بإحالة من %s', (string)($rn['name'] ?? '')));
             crm_act_add($refLead, 'note', '🤝 ' . t('جاب عميل جديد: %s', $name !== '' ? $name : $phone));
         }
-        if ($ans) crm_act_add((int)$l['id'], 'note', '🎯 ' . t('أسئلة التأهيل') . "\n" . implode("\n", $ans));
+        if ($ans) crm_act_add((int)$l['id'], 'note', '🎯 ' . (!empty($F["title"]) ? (string)$F["title"] : t('أسئلة التأهيل')) . "\n" . implode("\n", $ans));
         if ($bid) {
             $when = (new DateTime($slot, new DateTimeZone($bk['tz'])))->format('d/m h:i A'); $start = db()->query('SELECT start_at FROM crm_bookings WHERE id = ' . $bid)->fetchColumn();
             db()->prepare('UPDATE crm_bookings SET lead_id = ? WHERE id = ?')->execute([(int)$l['id'], $bid]);
@@ -99,6 +124,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         return $l;
     });
     if (!$lead) $fail(500, 'error');
+    if ($F) { $resp = []; foreach ($questions as $qi => $qq) { foreach ($ans as $a) if (strpos($a, $qq['q'] . ': ') === 0) { $resp[$qq['q']] = mb_substr($a, mb_strlen($qq['q']) + 2); break; } }
+        if ($contact !== 'off') { if ($name !== '') $resp[t('الاسم')] = $name; if ($phone !== '') $resp[t('الهاتف')] = $phone; if ($email !== '') $resp[t('البريد')] = $email; }
+        if ($company !== '') $resp[t('الشركة')] = $company; if ($msg !== '') $resp[t('الرسالة')] = $msg; if ($slot !== '') $resp[t('الموعد')] = $slot;
+        ai_as_workspace($wid, function () use ($wid, $F, $lead, $resp) { frm_add_response($wid, (string)$F['id'], (int)($lead['id'] ?? 0), $resp); }); }
     $thanks = trim((string)$cfg['thanks']) ?: t('شكرًا! هنكلمك قريب.');
     if ($isJson || !empty($in['_ajax'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'message' => $thanks], JSON_UNESCAPED_UNICODE); exit; }
     $done = $thanks;
@@ -115,19 +144,29 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
 .days{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.day{flex:none;display:grid;gap:2px;justify-items:center;min-width:58px;padding:7px 8px;border:1px solid #DDE5E0;border-radius:10px;background:#fff;color:#081510;font-size:13px;font-weight:600}.day small{font-weight:400;color:#5C6862}.day.on{border-color:var(--c);background:var(--c);color:#fff}.day.on small{color:#fff}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}.slots[hidden]{display:none}.slots label{border:1px solid #DDE5E0;border-radius:9px;padding:7px;text-align:center;font-size:13px;cursor:pointer;background:#fff}.slots input{display:none}.slots label:has(input:checked){background:var(--c);border-color:var(--c);color:#fff}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.err{color:#b91c1c;font-size:13px;min-height:1em}.done{text-align:center;font-size:16px;padding:32px 16px}
+.lfd{margin:-2px 0 6px;font-size:13px;opacity:.75;line-height:1.7}.lfq{display:flex;flex-direction:column;gap:6px;text-align:start}.lfq-l{font-weight:600;font-size:14px}.lfq-req{color:#dc2626}.lfq-h{font-size:12px;opacity:.7}.lfq-opts{display:flex;flex-direction:column;gap:6px}.lfq-row{flex-direction:row}.lfq-o{display:flex;align-items:center;gap:8px;border:1px solid #e3e8e5;border-radius:12px;padding:10px 12px;cursor:pointer;font-size:14px}.lfq-o input{width:auto!important;margin:0;accent-color:var(--c,#078A4C)}.lfq-o:has(input:checked){border-color:var(--c,#078A4C);background:color-mix(in srgb,var(--c,#078A4C) 8%,#fff)}.lfq-row .lfq-o{flex:1}
 </style></head><body>
-<?php if (!empty($done)): ?><div class="done">✓ <?= e($done) ?></div><?php else: ?>
+<?php if (!empty($done)): ?><div class="done">✓ <?= e($done) ?></div><?php elseif ($closed !== ''): ?><div class="done"><?= e($closed) ?></div><?php else: ?>
 <form method="post" id="f">
-  <?php if (trim((string)$cfg['title']) !== ''): ?><h2><?= e($cfg['title']) ?></h2><?php endif; ?>
+  <?php if (trim((string)$cfg['title']) !== ''): ?><h2><?= e($cfg['title']) ?></h2><?php endif; ?><?php if (trim((string)($cfg['desc'] ?? '')) !== ''): ?><p class="lfd"><?= nl2br(e($cfg['desc'])) ?></p><?php endif; ?>
   <?php if ($refLead): $rc = cap_ref_cfg($wid); $rl = ai_as_workspace($wid, function () use ($refLead) { return crm_lead($refLead); }); if (!empty($rc['on']) && $rl): ?>
     <div style="margin:0 0 14px;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,<?= e($color) ?>1a,<?= e($color) ?>0d);border:1px solid <?= e($color) ?>40"><b style="display:block">🤝 <?= e(t('%s رشّحك لينا', preg_split('/\s+/u', trim((string)$rl['name']))[0] ?? '')) ?></b><?php if (trim((string)$rc['get']) !== ''): ?><span style="font-size:14px"><?= e(t('هدية ليك: %s', $rc['get'])) ?></span><?php endif; ?></div>
   <?php endif; endif; ?>
-  <input name="name" maxlength="255" placeholder="<?= e(t('الاسم')) ?>" autocomplete="name">
-  <input name="phone" type="tel" maxlength="40" dir="ltr" placeholder="<?= e(t('رقم الموبايل / واتساب')) ?>" autocomplete="tel">
+  <?php if ($contact !== 'off'): ?><input name="name" maxlength="255" placeholder="<?= e(t('الاسم')) ?>" autocomplete="name">
+  <input name="phone" type="tel" maxlength="40" dir="ltr" placeholder="<?= e(t('رقم الموبايل / واتساب')) ?>" autocomplete="tel"><?php endif; ?>
   <?php if ($mode === 'call'): ?><input type="hidden" name="_mode" value="call"><?php else: ?>
-  <input name="email" type="email" maxlength="255" dir="ltr" placeholder="<?= e(t('الإيميل')) ?>" autocomplete="email">
-  <?php foreach ($questions as $qi => $qq): ?>
-  <select name="q_<?= $qi ?>" required><option value=""><?= e($qq['q']) ?></option><?php foreach ($qq['o'] as $o): ?><option><?= e($o) ?></option><?php endforeach; ?></select>
+  <?php if ($contact !== 'off'): ?><input name="email" type="email" maxlength="255" dir="ltr" placeholder="<?= e(t('الإيميل')) ?>" autocomplete="email"><?php endif; ?>
+  <?php foreach ($questions as $qi => $qq): $t = $qq['t'] ?? 'select'; $rq = !empty($qq['r']) ? ' required' : ''; $nm = 'q_' . $qi; ?>
+  <div class="lfq">
+    <div class="lfq-l"><?= e($qq['q']) ?><?php if (!empty($qq['r'])): ?> <span class="lfq-req">*</span><?php endif; ?></div>
+    <?php if (!empty($qq['h'])): ?><div class="lfq-h"><?= e($qq['h']) ?></div><?php endif; ?>
+    <?php if ($t === 'select'): ?><select name="<?= $nm ?>"<?= $rq ?>><option value=""><?= e(t('اختر')) ?></option><?php foreach ($qq['o'] as $o): ?><option><?= e($o) ?></option><?php endforeach; ?></select>
+    <?php elseif ($t === 'choice' || $t === 'multi'): ?><div class="lfq-opts"><?php foreach ($qq['o'] as $k => $o): ?><label class="lfq-o"><input type="<?= $t === 'multi' ? 'checkbox' : 'radio' ?>" name="<?= $nm . ($t === 'multi' ? '[]' : '') ?>" value="<?= e($o) ?>"<?= ($t === 'choice' && $k === 0) ? $rq : '' ?>><span><?= e($o) ?></span></label><?php endforeach; ?></div>
+    <?php elseif ($t === 'bool'): ?><div class="lfq-opts lfq-row"><label class="lfq-o"><input type="radio" name="<?= $nm ?>" value="yes"<?= $rq ?>><span><?= e(t('نعم')) ?></span></label><label class="lfq-o"><input type="radio" name="<?= $nm ?>" value="no"><span><?= e(t('لا')) ?></span></label></div>
+    <?php elseif ($t === 'para'): ?><textarea name="<?= $nm ?>" rows="3" maxlength="2000"<?= $rq ?>></textarea>
+    <?php else: ?><input name="<?= $nm ?>" type="<?= $t === 'number' ? 'number' : ($t === 'date' ? 'date' : ($t === 'email' ? 'email' : 'text')) ?>" maxlength="300" dir="auto"<?= $rq ?>>
+    <?php endif; ?>
+  </div>
   <?php endforeach; ?>
   <?php if (!empty($cfg['company'])): ?><input name="company" maxlength="255" placeholder="<?= e(t('الشركة (اختياري)')) ?>" autocomplete="organization"><?php endif; ?>
   <?php if (!empty($cfg['message'])): ?><textarea name="message" rows="3" maxlength="1500" placeholder="<?= e(t('محتاج إيه؟ (اختياري)')) ?>"></textarea><?php endif; ?>
@@ -146,7 +185,7 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
 (function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_campaign=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
 var dy=document.getElementById('days');if(dy)dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===d);});f.querySelectorAll('.slots').forEach(function(x){x.hidden=x.dataset.for!==d.dataset.d;});});
 f.addEventListener('submit',function(e){e.preventDefault();var b=f.querySelector('button'),er=document.getElementById('er');er.textContent='';
-if(!f.phone.value.trim()&&(!f.email||!f.email.value.trim())){er.textContent=<?= json_encode(t('اكتب رقمك أو إيميلك.'), JSON_UNESCAPED_UNICODE) ?>;return;}
+if(<?= $contact === 'req' ? 'true' : 'false' ?>&&f.phone&&!f.phone.value.trim()&&(!f.email||!f.email.value.trim())){er.textContent=<?= json_encode(t('اكتب رقمك أو إيميلك.'), JSON_UNESCAPED_UNICODE) ?>;return;}
 var fd=new FormData(f);fd.append('_ajax','1');b.disabled=true;
 fetch(location.href,{method:'POST',body:fd}).then(function(r){return r.json();}).then(function(r){if(!r.ok){b.disabled=false;er.textContent=r.error||'Error';return;}
 f.outerHTML='<div class="done">✓ '+String(r.message).replace(/[<>&]/g,'')+'</div>';try{parent.postMessage({aipushLead:true},'*');}catch(e){}}).catch(function(){b.disabled=false;er.textContent='Error';});});})();
