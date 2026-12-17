@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk
     if ($sofar > 1024 * 1024 * 1024) { $clean(); $J(['ok' => false, 'error' => t('الملف أكبر من الحد (1 جيجا).')], 413); }
     if ($idx + 1 < $total) $J(['ok' => true, 'done' => false]); // لسه فيه قطع
     // آخر قطعة: تأكد إن كل القطع وصلت، جمّعها بالترتيب، افحص النوع فعليًا، ثم ارفع
-    for ($i = 0; $i < $total; $i++) { if (!is_file($base . '_' . $i . '.part')) { $clean(); $J(['ok' => false, 'error' => t('الرفع غير مكتمل، حاول تاني.')], 422); } }
+    for ($i = 0; $i < $total; $i++) { if (!is_file($base . '_' . $i . '.part')) { $clean(); $J(['ok' => false, 'error' => t('لم يكتمل الرفع، حاول مرة أخرى.')], 422); } }
     $full = $base . '.full'; @unlink($full); $out = fopen($full, 'wb');
     if (!$out) { $clean(); $J(['ok' => false, 'error' => t('تعذّر تجميع الملف.')], 500); }
     for ($i = 0; $i < $total; $i++) { $in = fopen($base . '_' . $i . '.part', 'rb'); if ($in) { stream_copy_to_stream($in, $out); fclose($in); } }
@@ -158,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'img_c
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
     if (!can('ai.use') || !ai_connection()) $J(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')]);
     $src = (string)($_POST['image'] ?? '');
-    if (!preg_match('~^(https?://|data:image/(png|jpe?g|webp);base64,)~i', $src) || strlen($src) > 3000000) $J(['ok' => false, 'error' => t('الصورة مش مناسبة.')]);
+    if (!preg_match('~^(https?://|data:image/(png|jpe?g|webp);base64,)~i', $src) || strlen($src) > 3000000) $J(['ok' => false, 'error' => t('الصورة غير مناسبة.')]);
     $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 300);
     try {
         $r = ai_chat([['role' => 'system', 'content' => 'IMG_CAPTION. أنت كاتب محتوى سوشيال ميديا. اكتب منشور واحد جذاب عن الصورة دي بنفس لغة ولهجة المستخدم، 2-4 سطور، وفي آخره دعوة لاتخاذ إجراء و3 هاشتاجات. متخترعش أسعار أو معلومات مش ظاهرة.' . ai_country_note()],
@@ -213,14 +213,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cta_w
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cta_auto') {
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
-    if (!$z) $J(['ok' => false, 'error' => $err ?: t('اربط Zernio الأول.')]);
+    if (!$z) $J(['ok' => false, 'error' => $err ?: t('اربط Zernio أولًا.')]);
     if (!module_enabled('automations')) $J(['ok' => false, 'error' => t('القسم ده مقفول للشركة دي. صاحب الشركة يقدر يفتحه من الإعدادات.')]);
     if (!can('automations.manage')) $J(['ok' => false, 'error' => t('مالكش صلاحية.')]);
     $word = mb_substr(trim((string)($_POST['word'] ?? '')), 0, 40);
     $dm = mb_substr(trim((string)($_POST['dm'] ?? '')), 0, 900);
     $reply = mb_substr(trim((string)($_POST['reply'] ?? '')), 0, 300);
     $ids = array_slice(array_map('strval', (array)($_POST['accounts'] ?? [])), 0, 30);
-    if ($word === '' || !$ids) $J(['ok' => false, 'error' => t('اختار الحسابات الأول.')]);
+    if ($word === '' || !$ids) $J(['ok' => false, 'error' => t('اختر الحسابات أولًا.')]);
     try {
         $accs = []; foreach (ip_accounts($z, ip_automation_platforms()) as $a) $accs[$a['_id']] = $a;
         $existing = [];
@@ -380,7 +380,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         } catch (Throwable $ex) {
             // أي خطأ غير متوقع (شبكة/تحويل) مايوقعش الصفحة؛ نكمّل من غير فحص مسبق
             error_log('compose pub_validate_post: ' . $ex->getMessage());
-            $errors[] = t('تعذّر فحص المنشور الآن. حاول تاني بعد دقيقة.');
+            $errors[] = t('تعذّر فحص المنشور الآن. حاول مرة أخرى بعد دقيقة.');
         }
     }
 
@@ -518,7 +518,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                     (string)($r['post']['_id'] ?? ''), json_encode($payload, JSON_UNESCAPED_UNICODE), json_encode($extraAt), $want]);
                 if (function_exists('crm_notify')) foreach (ws_approvers() as $u) crm_notify($u, null, 'approval', t('📝 منشور جديد مستني موافقتك من %s', (string)(current_user()['name'] ?? '')));
                 log_activity('post.approval_request', mb_substr($old['content'], 0, 60));
-                flash('success', t('اتبعت للمدير يوافق عليه. هيتنشر في الميعاد اللي اخترته بعد الموافقة.'));
+                flash('success', t('أُرسل إلى المدير للموافقة. سيُنشر في الموعد الذي اخترته بعد الموافقة.'));
                 redirect(url('approvals', ['cpd' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0)])); /* المسودة المحلية تتمسح: المنشور اتبعت للموافقة */
             } catch (ZernioException $ex) { $errors[] = $ex->getMessage(); }
         }
@@ -536,7 +536,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 flash('success', $old['mode'] === 'now' ? t('تم حفظ التعديلات ونشر المنشور.') : t('تم حفظ التعديلات.'));
                 redirect(url('posts'));
             } catch (ZernioException $ex) { $errors[] = $ex->getMessage(); }
-            catch (Throwable $ex) { error_log('compose update: ' . $ex->getMessage()); $errors[] = t('حصلت مشكلة أثناء حفظ التعديلات. حاول تاني.'); }
+            catch (Throwable $ex) { error_log('compose update: ' . $ex->getMessage()); $errors[] = t('حدثت مشكلة أثناء حفظ التعديلات. حاول مرة أخرى.'); }
         }
         if (!$errors && $editId === '') {
             // حماية من النشر المكرر: لو نفس الفورم اتبعت قبل كده (refresh بعد نشر ناجح) مننشرش نسخة تانية.
@@ -577,7 +577,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 $errors[] = $ex->getMessage();
             } catch (Throwable $ex) {
                 error_log('compose createPost: ' . $ex->getMessage());
-                $errors[] = t('حصلت مشكلة أثناء النشر. راجع إنترنت/حالة الخدمة وحاول تاني.');
+                $errors[] = t('حدثت مشكلة أثناء النشر. تحقّق من الاتصال وحالة الخدمة ثم حاول مرة أخرى.');
             }
         }
         // منع تكرار نفس الرسالة قبل العرض (الباگ اللي كان بيظهر الرسالة مرتين)
@@ -605,7 +605,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
     // Zernio مش متاح: الصفحة بتفضل شغالة (الكتابة والمسودة)، والنشر نفسه متوقف لحد ما يرجع
     if ($apiError) { error_box($apiError . ' ' . t('يمكنك كتابة منشورك الآن، وسيُحفظ كمسودة تلقائيًا.')); }
     if (!$accounts && !$apiError) {
-        echo '<div class="card p-6">' . e(t('مفيش حسابات مربوطة.')) . ' <a class="link" href="' . e(url('accounts')) . '">' . e(t('اربط حساب الأول')) . '</a></div>';
+        echo '<div class="card p-6">' . e(t('لا توجد حسابات مربوطة.')) . ' <a class="link" href="' . e(url('accounts')) . '">' . e(t('اربط حسابًا أولًا')) . '</a></div>';
         return;
     }
     $defaultWhen = (new DateTime('+1 hour', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:00');
@@ -614,7 +614,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
     $chk = function ($acc, $k, $def = true) use ($old, $posted) { return ($posted ? !empty($old['opt'][$acc][$k]) : $def) ? 'checked' : ''; };
     ?>
     <?php if ($done):
-        $dm = ['now' => t('اتنشر ✓'), 'draft' => t('اتحفظ كمسودة ✓'), 'schedule' => t('اتجدول ✓'), 'queue' => t('اتحط في الطابور ✓')][$done['mode']] ?? t('تم ✓');
+        $dm = ['now' => t('نُشر ✓'), 'draft' => t('حُفظ كمسودة ✓'), 'schedule' => t('جُدول ✓'), 'queue' => t('أُضيف إلى الطابور ✓')][$done['mode']] ?? t('تم ✓');
         $times = array_filter(array_merge([$done['when']], $done['more'] ?? []));
         ?>
       <div id="cp-done" class="mb-5 rounded-2xl border border-lime-200 bg-gradient-to-br from-lime-50 to-white p-5" role="status">
@@ -627,8 +627,8 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           </div>
         </div>
         <div class="flex flex-wrap gap-2 mt-4">
-          <button type="button" id="cp-again" class="btn-primary !text-sm">＋ <?= e(t('منشور تاني بنفس الحسابات')) ?></button>
-          <a class="btn-ghost !text-sm" href="<?= e(url('compose', ['dup_text' => $done['text'], 'dup_acc' => implode(',', $done['acc'])])) ?>"><?= e(t('كرّره بنفس النص')) ?></a>
+          <button type="button" id="cp-again" class="btn-primary !text-sm">＋ <?= e(t('منشور آخر بالحسابات نفسها')) ?></button>
+          <a class="btn-ghost !text-sm" href="<?= e(url('compose', ['dup_text' => $done['text'], 'dup_acc' => implode(',', $done['acc'])])) ?>"><?= e(t('كرّره بالنص نفسه')) ?></a>
           <?php if ($done['id']): ?><a class="btn-ghost !text-sm" href="<?= e(url('post_edit', ['id' => $done['id']])) ?>"><?= e(t('افتح المنشور')) ?></a><?php endif; ?>
           <a class="btn-ghost !text-sm" href="<?= e(url('posts', ['view' => 'cal'])) ?>"><?= e(t('التقويم')) ?></a>
         </div>
@@ -640,7 +640,12 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         <?php foreach ($validation['warnings'] ?? [] as $v): ?><p class="text-amber-700">! <b><?= e(platform_label((string)($v['platform'] ?? ''))) ?>:</b> <?= e($v['warning'] ?? '') ?></p><?php endforeach; ?>
       </div>
     <?php endif; ?>
-    <form method="post" enctype="multipart/form-data" data-no-ajax class="grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] gap-6 pb-4">
+    <header class="psx-hero cpx-hero">
+      <div class="psx-hi"><?= ui_icon($editId !== '' ? 'edit' : 'plus', 'w-6 h-6') ?></div>
+      <div class="min-w-0"><h1><?= e($editId !== '' ? t('تعديل المنشور') : t('منشور جديد')) ?></h1><p><?= e(t('اكتب مرة واحدة، وانشر على كل حساباتك بالصيغة المناسبة لكل منصة، الآن أو في الموعد الذي تختاره.')) ?></p></div>
+      <div class="psx-acts"><a href="<?= e(url('posts')) ?>" class="btn-ghost !h-10"><?= e(t('كل المنشورات')) ?></a><a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="btn-ghost !h-10"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e(t('التقويم')) ?></a></div>
+    </header>
+    <form method="post" enctype="multipart/form-data" data-no-ajax class="cpx grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] gap-6 pb-4">
       <?= csrf_field() ?><input type="hidden" name="_pn" value="<?= e(bin2hex(random_bytes(8))) ?>"><?php if ($editId !== ''): ?><input type="hidden" name="edit_id" value="<?= e($editId) ?>"><?php endif; ?>
       <div class="space-y-6 min-w-0">
         <?php if ($editId !== ''): ?><div class="rounded-2xl border border-brand-200 bg-brand-50 text-brand-900 px-4 py-3 text-sm flex flex-wrap items-center gap-2"><?= ui_icon('edit', 'w-4 h-4') ?><b><?= e(t('أنت تعدّل منشورًا موجودًا')) ?></b><span class="text-brand-700"><?= e(t('عند الحفظ يُحدَّث المنشور نفسه ولا يُنشأ منشور جديد.')) ?></span><a class="link ms-auto" href="<?= e(url('posts')) ?>"><?= e(t('إلغاء التعديل')) ?></a></div><?php endif; ?>
@@ -684,7 +689,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           (function () { var wi = document.getElementById('cp-word'), wb = document.querySelector('#cp-cta [data-k="word"]'), ah = document.querySelector('#cp-auto .font-medium'); if (!wi || !wb) return;
             function paint(w) { wb.dataset.cta = wb.dataset.xt.replace('%s', w); wb.title = wb.dataset.cta; wb.textContent = wb.dataset.lt.replace('%s', w); if (ah) ah.textContent = '🤖 ' + <?= json_encode(t('رد أوتوماتيك على «%s»'), JSON_UNESCAPED_UNICODE) ?>.replace('%s', w); }
             function save(w) { w = w.trim(); if (!w) return; var old = wb.dataset.cta, ta = document.getElementById('content'); paint(w); if (ta.value.indexOf(old) > -1) { ta.value = ta.value.replace(old, wb.dataset.cta); ta.dispatchEvent(new Event('input', { bubbles: true })); }
-              var fd = new FormData(); fd.append('action', 'cta_word'); fd.append('word', w); fd.append('_csrf', <?= json_encode(csrf_token()) ?>); fetch(location.href, { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok && window.fxToast) fxToast(r.error, 'error'); else if (window.fxToast) fxToast(<?= json_encode(t('اتحفظت الكلمة ✓'), JSON_UNESCAPED_UNICODE) ?>); }); }
+              var fd = new FormData(); fd.append('action', 'cta_word'); fd.append('word', w); fd.append('_csrf', <?= json_encode(csrf_token()) ?>); fetch(location.href, { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok && window.fxToast) fxToast(r.error, 'error'); else if (window.fxToast) fxToast(<?= json_encode(t('حُفظت الكلمة ✓'), JSON_UNESCAPED_UNICODE) ?>); }); }
             wi.addEventListener('change', function () { save(wi.value); }); wi.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(wi.value); } });
             document.getElementById('cp-cta').addEventListener('click', function (e) { var g = e.target.closest('[data-wsg]'); if (!g) return; e.stopPropagation(); wi.value = g.dataset.wsg; save(g.dataset.wsg); }); })();
           (function () { var b = document.getElementById('cp-cta'), ta = document.getElementById('content'); if (!b || !ta) return; b.addEventListener('click', function (e) { var x = e.target.closest('[data-cta]'); if (!x) return; var v = ta.value.replace(/\s+$/, ''); if (x.dataset.k === 'word') { var au = document.getElementById('cp-auto'); if (au) au.classList.remove('hidden'); } if (v.indexOf(x.dataset.cta) > -1) return; ta.value = (v ? v + '\n\n' : '') + x.dataset.cta; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); });
@@ -695,7 +700,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             });
             var go = document.getElementById('cp-auto-go'); if (go) go.addEventListener('click', function () {
               var accs = Array.prototype.map.call(document.querySelectorAll('input[name="accounts[]"]:checked'), function (c) { return c.value; }), m = document.getElementById('cp-auto-msg');
-              if (!accs.length) { m.className = 'text-xs text-red-600'; m.textContent = <?= json_encode(t('اختار الحسابات الأول.'), JSON_UNESCAPED_UNICODE) ?>; return; }
+              if (!accs.length) { m.className = 'text-xs text-red-600'; m.textContent = <?= json_encode(t('اختر الحسابات أولًا.'), JSON_UNESCAPED_UNICODE) ?>; return; }
               var fd = new FormData(); fd.append('action', 'cta_auto'); fd.append('word', (document.getElementById('cp-word') || {}).value || <?= json_encode($ctaW[0] ?? '', JSON_UNESCAPED_UNICODE) ?>); fd.append('reply', document.getElementById('cp-auto-reply').value); fd.append('dm', document.getElementById('cp-auto-dm').value); accs.forEach(function (a) { fd.append('accounts[]', a); }); fd.append('_csrf', <?= json_encode(csrf_token()) ?>);
               go.disabled = true;
               fetch(location.href, { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (r) {
@@ -958,7 +963,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
                   </div>
 
         <div class="space-y-4" id="platformPanels">
-          <p class="hidden" id="noPanels"><?= e(t('اختار الحسابات اللي هتنشر عليها، وتقدر تخصص النص والإعدادات لكل حساب هنا.')) ?></p>
+          <p class="hidden" id="noPanels"><?= e(t('اختر الحسابات التي ستنشر عليها، ويمكنك تخصيص النص والإعدادات لكل حساب هنا.')) ?></p>
           <?php foreach ($accounts as $a): $id = $a['_id']; $p = $a['platform']; $n = 'opt[' . $id . ']'; ?>
             <details class="card hidden panel group" data-acc="<?= e($id) ?>" <?= ($o($id, 'custom') !== '' || $o($id, 'first_comment') !== '' || $o($id, 'title') !== '') ? 'open' : '' ?>>
               <summary class="flex items-center gap-2 p-4 cursor-pointer select-none">
@@ -1018,7 +1023,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
                       <option value="<?= $k ?>" <?= $o($id, 'type') === $k ? 'selected' : '' ?>><?= e($l) ?></option>
                     <?php endforeach; ?>
                   </select></label>
-                <label class="block"><span class="label"><?= e(t('أول تعليق (اختياري، مش للستوري)')) ?></span>
+                <label class="block"><span class="label"><?= e(t('أول تعليق (اختياري، لا يعمل مع الستوري)')) ?></span>
                   <input name="<?= e($n) ?>[first_comment]" data-ai="hashtags,cta,improve,translate_en,translate_ar" class="input" value="<?= e($o($id, 'first_comment')) ?>"></label>
               <?php elseif ($p === 'linkedin'): ?>
                 <label class="block"><span class="label"><?= e(t('أول تعليق (اختياري)')) ?></span>
@@ -1051,7 +1056,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         <div class="card p-5 space-y-3" id="cp-when">
           <span class="font-bold block text-ink-900"><?= e(t('إمتى؟')) ?></span>
           <div class="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="<?= e(t('إمتى؟')) ?>">
-          <?php foreach (['queue' => [t('الطابور'), 'layers', t('ضيف للطابور (أقرب ميعاد فاضي)')], 'schedule' => [t('جدولة'), 'calendar', t('جدولة لوقت محدد')], 'now' => [t('نشر فوري'), 'zap', t('انشر دلوقتي')], 'draft' => [t('مسودة'), 'file', t('احفظ كمسودة')]] as $k => [$l, $ic, $tip]): ?>
+          <?php foreach (['queue' => [t('الطابور'), 'layers', t('ضيف للطابور (أقرب ميعاد فاضي)')], 'schedule' => [t('جدولة'), 'calendar', t('جدولة لوقت محدد')], 'now' => [t('نشر فوري'), 'zap', t('انشر الآن')], 'draft' => [t('مسودة'), 'file', t('احفظ كمسودة')]] as $k => [$l, $ic, $tip]): ?>
             <label class="cp-mode" title="<?= e($tip) ?>"><input type="radio" name="mode" value="<?= $k ?>" <?= $old['mode'] === $k ? 'checked' : '' ?> class="mode sr-only"><?= ui_icon($ic, 'w-5 h-5') ?><span><?= e($l) ?></span></label>
           <?php endforeach; ?></div>
           <div id="whenBox">
@@ -1086,7 +1091,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
               <p class="text-[11px] text-ink-400 mt-1"><?= e(t('محسوب من تفاعل منشوراتك اللي فاتت.')) ?></p>
             <?php endif; ?>
             <?php if (module_enabled('analytics') && function_exists('next_best_time')): ?>
-            <div id="cp-best" class="hidden mt-2 rounded-xl border border-lime-200 bg-lime-50/50 p-2 space-y-1 text-xs"><div class="text-[11px] text-ink-500">⚡ <?= e(t('أحسن وقت لكل حساب لوحده:')) ?></div><div id="cp-best-l" class="flex flex-wrap gap-1.5"></div></div>
+            <div id="cp-best" class="hidden mt-2 rounded-xl border border-lime-200 bg-lime-50/50 p-2 space-y-1 text-xs"><div class="text-[11px] text-ink-500">⚡ <?= e(t('أفضل وقت لكل حساب على حدة:')) ?></div><div id="cp-best-l" class="flex flex-wrap gap-1.5"></div></div>
             <script>(function () {
               var box = document.getElementById('cp-best'), lst = document.getElementById('cp-best-l'), tmr = null, names = {};
               document.querySelectorAll('input[name="accounts[]"]').forEach(function (c) { var l = c.closest('label'); var ls = l ? l.innerText.split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }) : []; names[c.value] = (c.dataset.plat ? c.dataset.plat.charAt(0).toUpperCase() + c.dataset.plat.slice(1) + ' · ' : '') + (ls[0] || '').slice(0, 24); });
@@ -1182,7 +1187,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'bank_list');
         fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); })
           .then(function (j) { loaded = true; items = (j && j.items) || []; paint(); })
-          .catch(function () { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8"><?= e(t('حصلت مشكلة. حاول تاني.')) ?></p>'; });
+          .catch(function () { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8"><?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?></p>'; });
       }
       function paint() {
         var term = (q.value || '').trim().toLowerCase();
@@ -1228,24 +1233,24 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       'plat' => array_combine($cpPlats, array_map('platform_label', $cpPlats)),
       'tooLong' => t('أطول من المسموح بـ %s حرف'), 'tags' => t('%s هاشتاج'), 'emoji' => t('إيموجي'), 'hashtag' => t('هاشتاج'), 'line' => t('سطر جديد'), 'tools' => t('الأدوات'), 'aiMenu' => t('الذكاء الاصطناعي'),
       'searchAcc' => t('ابحث في الحسابات...'), 'remove' => t('حذف'), 'drop' => t('اسحب الصور أو الفيديو هنا، أو اضغط للاختيار'), 'dropPage' => t('أفلت الملفات هنا لإضافتها إلى المنشور'), 'dropSub' => t('تقدر كمان تلصق صورة في خانة النص (Ctrl+V)'), 'dropUp' => t('رفع من جهازك'), 'dropLib' => t('مكتبة الوسائط'), 'dropLibSub' => t('اختر منها، أو أفلت ملفًا هنا ليُحفظ فيها'),
-      'xMax' => t('X بيقبل 4 صور بس'), 'needVideo' => t('تيك توك ويوتيوب محتاجين فيديو'), 'igMedia' => t('إنستجرام محتاج صورة أو فيديو'),
+      'xMax' => t('X بيقبل 4 صور بس'), 'needVideo' => t('تيك توك ويوتيوب يحتاجان فيديو'), 'igMedia' => t('إنستجرام يحتاج صورة أو فيديو'),
       'composeUrl' => url('compose'), 'vidUploading' => t('جارٍ رفع الفيديو…'), 'vidDone' => t('اترفع ✓'), 'vidFail' => t('فشل رفع الفيديو'),
-      'vidWait' => t('الفيديو لسه بيترفع — استنى لحد ما يخلص (علامة ✓ خضرا) وبعدين انشر.'), 'publishing' => t('جارٍ النشر… ممكن ياخد لحظات'), 'saving' => t('بيتحفظ…'),
-      'preview' => t('معاينة'), 'pickAcc' => t('اختار حساب عشان تشوف المعاينة'), 'more' => t('المزيد'), 'emptyText' => t('اكتب نص المنشور أو ضيف صورة'), 'like' => t('إعجاب'), 'repost' => t('إعادة نشر'), 'send' => t('إرسال'), 'now' => t('الآن'), 'kStory' => t('ستوري'), 'kReel' => t('ريلز'), 'needMedia' => t('الستوري والريلز محتاجين صورة أو فيديو'), 'kNo' => t('%s مابيدعمش النوع ده، هيتنشر منشور عادي'), 'comment' => t('تعليق'), 'share' => t('مشاركة'), 'customText' => t('الحساب ده بيستخدم نص خاص بيه'),
+      'vidWait' => t('ما زال الفيديو يُرفع، انتظر حتى يكتمل (علامة ✓ خضراء) ثم انشر.'), 'publishing' => t('جارٍ النشر… ممكن ياخد لحظات'), 'saving' => t('جارٍ الحفظ…'),
+      'preview' => t('معاينة'), 'pickAcc' => t('اختر حسابًا لعرض المعاينة'), 'more' => t('المزيد'), 'emptyText' => t('اكتب نص المنشور أو ضيف صورة'), 'like' => t('إعجاب'), 'repost' => t('إعادة نشر'), 'send' => t('إرسال'), 'now' => t('الآن'), 'kStory' => t('ستوري'), 'kReel' => t('ريلز'), 'needMedia' => t('الستوري والريلز يحتاجان صورة أو فيديو'), 'kNo' => t('%s لا يدعم هذا النوع، فسيُنشر منشورًا عاديًا'), 'comment' => t('تعليق'), 'share' => t('مشاركة'), 'customText' => t('هذا الحساب يستخدم نصًّا خاصًّا به'),
       'modes' => ['now' => t('هيتنشر دلوقتي'), 'draft' => t('هيتحفظ كمسودة'), 'queue' => t('أقرب ميعاد فاضي في الطابور'), 'schedule' => t('مجدول')],
-      'past' => t('الميعاد ده فات'), 'inMin' => t('بعد %s دقيقة'), 'inHr' => t('بعد %s ساعة'), 'inDay' => t('بعد %s يوم'),
-      'quick' => [[t('بعد ساعة'), 'h1'], [t('بعد 3 ساعات'), 'h3'], [t('النهارده 8 م'), '0:20'], [t('بكرة 10 ص'), '1:10'], [t('بكرة 8 م'), '1:20']],
-      'goT' => ['now' => t('انشر دلوقتي'), 'draft' => t('احفظ المسودة'), 'queue' => t('ضيف للطابور'), 'schedule' => t('جدوِل المنشور')], 'goN' => t('جدول %s منشور'),
-      'confirmNow' => t('المنشور هيتنشر فوراً على كل الحسابات المختارة. تكمل؟'), 'lastAcc' => t('اخترنا الحسابات اللي استخدمتها آخر مرة.'), 'clearAcc' => t('شيلهم'), 'extraN' => t('+%s ميعاد'),
+      'past' => t('هذا الموعد قد مضى'), 'inMin' => t('بعد %s دقيقة'), 'inHr' => t('بعد %s ساعة'), 'inDay' => t('بعد %s يوم'),
+      'quick' => [[t('بعد ساعة'), 'h1'], [t('بعد 3 ساعات'), 'h3'], [t('اليوم 8 م'), '0:20'], [t('بكرة 10 ص'), '1:10'], [t('بكرة 8 م'), '1:20']],
+      'goT' => ['now' => t('انشر الآن'), 'draft' => t('احفظ المسودة'), 'queue' => t('ضيف للطابور'), 'schedule' => t('جدوِل المنشور')], 'goN' => t('جدول %s منشور'),
+      'confirmNow' => t('سيُنشر المنشور فورًا على كل الحسابات المختارة. هل تتابع؟'), 'lastAcc' => t('اخترنا الحسابات التي استخدمتها آخر مرة.'), 'clearAcc' => t('شيلهم'), 'extraN' => t('+%s ميعاد'),
       'onN' => t('هيتنشر على %s حساب'), 'draftSaved' => t('المسودة محفوظة'), 'restore' => t('عندك مسودة لسه ماتنشرتش:'), 'restoreBtn' => t('استرجاع'), 'discard' => t('تجاهل')], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/compose-ux.js?v=<?= asset_v('assets/compose-ux.js') ?>"></script>
     <script>window.CPT = <?= json_encode(['ptags' => function_exists('kb_profile_tags') ? kb_profile_tags() : [], 'ptagsT' => t('من ملف شركتك'), 'csrf' => csrf_token(), 'tpl' => cpt_templates(), 'tplAr' => (function () { require_once __DIR__ . '/../modules/post_templates.php'; return post_templates_ar(); })(), 'tplEn' => post_templates_en(), 'journey' => (function () { require_once __DIR__ . '/../modules/post_templates_journey.php'; return post_templates_journey(); })(), 'uiLang' => lang(), 'mine' => json_decode((string)setting('cpt_tpl_' . (int)ws('id'), '[]'), true) ?: [], 'tags' => json_decode((string)setting('cpt_tags_' . (int)ws('id'), '[]'), true) ?: [],
-        'tr' => ['tplT' => t('قوالب جاهزة'), 'byStage' => t('حسب مرحلة العميل'), 'byInd' => t('حسب المجال'), 'stagesT' => t('رحلة العميل'), 'newTpl' => t('قالب جديد'), 'editTpl' => t('تعديل القالب'), 'copyNote' => t('ده قالب جاهز، تعديلك هيتحفظ نسخة في «قوالبي» والأصلي هيفضل زي ما هو.'), 'tplSearch' => t('ابحث في القوالب…'), 'noMine' => t('لسه مفيش قوالب ليك. دوس «قالب جديد» أو عدّل أي قالب جاهز.'), 'nothing' => t('مفيش نتايج.'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'delQ' => t('متأكد إنك عاوز تحذفه؟'), 'deleted' => t('اتحذف'), 'cancel' => t('إلغاء'), 'tplNeed' => t('اكتب اسم القالب ونصه.'), 'addAll' => t('ضيف المجموعة كلها'), 'newSet' => t('مجموعة جديدة'), 'added' => t('اتضافت ✓'), 'go' => t('تمام'), 'mine' => t('قوالبي'), 'saveTpl' => t('احفظ النص ده كقالب'), 'tplHint' => t('الخانات اللي بين [ ] املاها بنفسك.'), 'use' => t('استخدم'), 'tplName' => t('اسم القالب؟'), 'replaceQ' => t('هيتشال النص الحالي. تكمل؟'),
-            'tagsT' => t('بنك الهاشتاجات'), 'noTags' => t('لسه مفيش مجموعات. احفظ مجموعة هاشتاجات بتستخدمها كتير.'), 'tagName' => t('اسم المجموعة'), 'tagsHint' => t('احفظ كل مجموعة مرة واحدة واستخدمها بضغطة.'), 'tagNeed' => t('اكتب اسم وهاشتاج واحد على الأقل.'), 'save' => t('احفظ'), 'saved' => t('اتحفظ ✓'),
-            'pickAcc' => t('اختار الحسابات الأول.'), 'empty' => t('اكتب النص الأول.'), 'verDone' => t('اتعملت نسخة لـ %s حساب. راجعها في إعدادات كل حساب تحت.'), 'verSame' => t('النص مناسب لكل الحسابات المختارة زي ما هو.'), 'linkBio' => t('🔗 اللينك في البايو'),
-            'cLong' => t('%s: النص %s حرف والحد %s'), 'cMedia' => t('إنستجرام/تيك توك محتاجين صورة أو فيديو'), 'cTagsIg' => t('إنستجرام بيقبل 30 هاشتاج بس'), 'cTags' => t('%s هاشتاج كتير على فيسبوك/لينكدإن (الأحسن 3-5)'), 'cIgLink' => t('اللينكات في إنستجرام مش بتتضغط'),
-            'cBadLink' => t('اللينك شكله غلط: %s'), 'cCaps' => t('حروف كابيتال كتير ورا بعض'), 'cRepeat' => t('فيه حرف متكرر كتير'), 'cShort' => t('النص قصير أوي'), 'cVar' => t('فيه متغير زي {city} لسه ماتبدلش'), 'cFill' => t('فيه خانة [ ] لسه ماتملتش'), 'cOk' => t('جاهز للنشر'), 'cBlack' => t('الميعاد ده من الأوقات الممنوعة للنشر'),
-            'linkQ' => t('الرابط اللي عاوز تعمل منه منشور (مقال، منتج، صفحة):'), 'linking' => t('بنقرا الصفحة…'), 'imgAdded' => t('اتضافت صورة الصفحة للمنشور ✓'), 'noImg' => t('ارفع صورة أو اختار من المكتبة الأول.'), 'capping' => t('بنشوف الصورة ونكتب…'),
+        'tr' => ['tplT' => t('قوالب جاهزة'), 'byStage' => t('حسب مرحلة العميل'), 'byInd' => t('حسب المجال'), 'stagesT' => t('رحلة العميل'), 'newTpl' => t('قالب جديد'), 'editTpl' => t('تعديل القالب'), 'copyNote' => t('ده قالب جاهز، تعديلك هيتحفظ نسخة في «قوالبي» والأصلي هيفضل زي ما هو.'), 'tplSearch' => t('ابحث في القوالب…'), 'noMine' => t('لسه مفيش قوالب ليك. دوس «قالب جديد» أو عدّل أي قالب جاهز.'), 'nothing' => t('مفيش نتايج.'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'delQ' => t('متأكد إنك عاوز تحذفه؟'), 'deleted' => t('اتحذف'), 'cancel' => t('إلغاء'), 'tplNeed' => t('اكتب اسم القالب ونصه.'), 'addAll' => t('ضيف المجموعة كلها'), 'newSet' => t('مجموعة جديدة'), 'added' => t('اتضافت ✓'), 'go' => t('تمام'), 'mine' => t('قوالبي'), 'saveTpl' => t('احفظ هذا النص قالبًا'), 'tplHint' => t('الخانات اللي بين [ ] املاها بنفسك.'), 'use' => t('استخدم'), 'tplName' => t('اسم القالب؟'), 'replaceQ' => t('هيتشال النص الحالي. تكمل؟'),
+            'tagsT' => t('بنك الهاشتاجات'), 'noTags' => t('لسه مفيش مجموعات. احفظ مجموعة هاشتاجات بتستخدمها كتير.'), 'tagName' => t('اسم المجموعة'), 'tagsHint' => t('احفظ كل مجموعة مرة واحدة واستخدمها بضغطة.'), 'tagNeed' => t('اكتب اسم وهاشتاج واحد على الأقل.'), 'save' => t('احفظ'), 'saved' => t('حُفظ ✓'),
+            'pickAcc' => t('اختر الحسابات أولًا.'), 'empty' => t('اكتب النص أولًا.'), 'verDone' => t('اتعملت نسخة لـ %s حساب. راجعها في إعدادات كل حساب تحت.'), 'verSame' => t('النص مناسب لكل الحسابات المختارة كما هو.'), 'linkBio' => t('🔗 اللينك في البايو'),
+            'cLong' => t('%s: النص %s حرف والحد %s'), 'cMedia' => t('إنستجرام وتيك توك يحتاجان صورة أو فيديو'), 'cTagsIg' => t('إنستجرام بيقبل 30 هاشتاج بس'), 'cTags' => t('%s هاشتاج كتير على فيسبوك/لينكدإن (الأحسن 3-5)'), 'cIgLink' => t('الروابط في إنستجرام غير قابلة للضغط'),
+            'cBadLink' => t('يبدو أن الرابط غير صحيح: %s'), 'cCaps' => t('حروف كابيتال كتير ورا بعض'), 'cRepeat' => t('فيه حرف متكرر كتير'), 'cShort' => t('النص قصير أوي'), 'cVar' => t('فيه متغير زي {city} لسه ماتبدلش'), 'cFill' => t('فيه خانة [ ] لسه ماتملتش'), 'cOk' => t('جاهز للنشر'), 'cBlack' => t('هذا الموعد من الأوقات الممنوع فيها النشر'),
+            'linkQ' => t('الرابط اللي عاوز تعمل منه منشور (مقال، منتج، صفحة):'), 'linking' => t('بنقرا الصفحة…'), 'imgAdded' => t('اتضافت صورة الصفحة للمنشور ✓'), 'noImg' => t('ارفع صورة أو اختر من المكتبة أولًا.'), 'capping' => t('بنشوف الصورة ونكتب…'),
             'brandT' => t('هوية الصورة'), 'brandHint' => t('بيتطبق على الصور اللي رفعتها من جهازك قبل النشر. الإعدادات بتتحفظ للمرة الجاية.'), 'logo' => t('اللوجو'), 'pos' => t('المكان'), 'wm' => t('علامة مائية (نص)'), 'frame' => t('إطار بلون الشركة'), 'apply' => t('طبّق على الصور'), 'applied' => t('اتطبقت على %s صورة ✓'),
             'posBR' => t('تحت يمين'), 'posBL' => t('تحت شمال'), 'posTR' => t('فوق يمين'), 'posTL' => t('فوق شمال'), 'size' => t('الحجم')], 'canAi' => can('ai.use') && (bool)ai_connection(), 'black' => json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) ?: []], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/compose-tools.js?v=<?= asset_v('assets/compose-tools.js') ?>"></script>
