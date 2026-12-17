@@ -272,6 +272,7 @@ function crm_pipelines(): array
 /* ---------- #64 حقول مخصصة ---------- */
 function crm_custom_fields(): array
 {
+    return []; // أُلغيت ميزة «الحقول والتاجات» (البيانات القديمة محفوظة ولا تُعرض)
     return json_decode((string)setting('crm_fields_' . (int)ws('id'), ''), true) ?: [];
 }
 function crm_custom_clean(array $in): array
@@ -291,6 +292,7 @@ function crm_custom_clean(array $in): array
 /* ---------- #62 تاجات أوتوماتيك بقواعد ---------- */
 function crm_tag_rules(): array
 {
+    return []; // أُلغيت قواعد التاجات التلقائية
     return json_decode((string)setting('crm_tagrules_' . (int)ws('id'), ''), true) ?: [];
 }
 /** بيرجع التاجات الجديدة اللي اتضافت */

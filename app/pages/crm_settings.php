@@ -81,7 +81,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
     $curColor = function (string $k) use ($colors, $pal) { $c = $colors[$k] ?? ''; foreach ($pal as $n => $cls) if ($cls === $c) return $n; return 'teal'; };
     ?>
   <?php if (!$mgr): ?><div class="mb-4 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800"><?= e(t('الإعدادات دي بيعدّلها مدير العملاء بس.')) ?></div><?php endif; ?>
-  <div class="mb-4 flex flex-wrap gap-1.5 text-xs"><?php foreach (['stages' => ['sliders', t('المراحل')], 'pipes' => ['route', 'Pipelines'], 'fields' => ['puzzle', t('حقول مخصصة')], 'tags' => ['tag', t('تاجات أوتوماتيك')], 'mail' => ['mail', t('قالب الإيميل')]] as $k => [$ic, $v]): ?><a href="#<?= $k ?>" class="chip inline-flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4') ?><?= e($v) ?></a><?php endforeach; ?></div>
+  <div class="mb-4 flex flex-wrap gap-1.5 text-xs"><?php foreach (['stages' => ['sliders', t('المراحل')], 'pipes' => ['route', 'Pipelines'], 'mail' => ['mail', t('قالب الإيميل')]] as $k => [$ic, $v]): ?><a href="#<?= $k ?>" class="chip inline-flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4') ?><?= e($v) ?></a><?php endforeach; ?></div>
   <?php if (crm_has_key()): $ls = json_decode((string)setting('crm_seqsync_last_' . (int)ws('id'), ''), true) ?: []; ?>
   <section id="apollo" class="card p-5 scroll-mt-24 mb-4">
     <div class="flex flex-wrap items-start gap-3">
@@ -126,7 +126,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
         <input name="new_pipe" maxlength="40" class="input !mt-0 !py-1 text-sm" placeholder="<?= e(t('+ Pipeline جديد (مثلًا: توظيف)')) ?>" <?= $dis ?>>
         <?php if ($mgr): ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><?php endif; ?></form></section>
 
-    <section id="fields" class="<?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 14h6v6h-6zM10 7h4a3 3 0 013 3v4M7 10v4a3 3 0 003 3h4"/></svg> <?= e(t('حقول مخصصة')) ?></h2>
+    <section id="fields" hidden class="hidden <?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 14h6v6h-6zM10 7h4a3 3 0 013 3v4M7 10v4a3 3 0 003 3h4"/></svg> <?= e(t('حقول مخصصة')) ?></h2>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('خانات زيادة بتظهر في تفاصيل كل عميل، زي الميزانية أو المنتج المطلوب أو المدينة. التاجات الأوتوماتيك تقدر تقراها.')) ?></p>
       <form method="post" class="space-y-1.5" data-confirm="<?= e(t('سيتم حذف العناصر المحددة نهائيًا. متابعة؟')) ?>" data-confirm-if="[name^=del]:checked,[name^=pdel]:checked,[name^=fdel]:checked"><?= csrf_field() ?><input type="hidden" name="action" value="fields">
         <?php foreach (crm_custom_fields() as $f): ?><div class="flex flex-wrap items-center gap-2 text-sm"><input name="flabel[<?= e($f['key']) ?>]" value="<?= e($f['label']) ?>" class="input !mt-0 !py-1 text-sm flex-1 min-w-[120px]" <?= $dis ?>><span class="text-[11px] rounded bg-ink-100 px-1.5"><?= e(['text' => t('نص'), 'number' => t('رقم'), 'select' => t('اختيارات')][$f['type']]) ?></span>
@@ -137,7 +137,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
           <input name="new_opts" class="input !mt-0 !py-1 text-xs w-full" placeholder="<?= e(t('للاختيارات: الرياض، جدة، الدمام')) ?>" <?= $dis ?>></div>
         <?php if ($mgr): ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><?php endif; ?></form></section>
 
-    <section id="tags" class="<?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8zM7.5 8.5h.01"/></svg> <?= e(t('تاجات أوتوماتيك')) ?></h2>
+    <section id="tags" hidden class="hidden <?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8zM7.5 8.5h.01"/></svg> <?= e(t('تاجات أوتوماتيك')) ?></h2>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('لو الخانة فيها الكلمة دي، العميل ياخد التاج ده لوحده أول ما يتضاف. مثلًا: الشركة فيها "مطعم" ← مطاعم، أو الرقم يبدأ بـ 966 ← السعودية.')) ?></p>
       <?php $fl = ['any' => t('أي خانة'), 'company' => t('الشركة'), 'title' => t('المسمى'), 'name' => t('الاسم'), 'country' => t('الدولة'), 'phone' => t('الرقم يبدأ بـ'), 'email' => t('الإيميل'), 'note' => t('الملاحظات'), 'custom' => t('الحقول المخصصة')]; $rules = crm_tag_rules(); $rules[] = ['field' => 'any', 'has' => '', 'tag' => '']; $rules[] = ['field' => 'any', 'has' => '', 'tag' => '']; ?>
       <form method="post" class="space-y-1.5"><?= csrf_field() ?><input type="hidden" name="action" value="tagrules">
