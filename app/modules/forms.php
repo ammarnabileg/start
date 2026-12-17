@@ -122,7 +122,14 @@ function frm_can_edit(array $f): bool
 }
 function frm_user_names(): array
 {
-    try { $s = db()->query('SELECT id, name FROM users'); $o = []; foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['id']] = (string)$r['name']; return $o; } catch (Throwable $e) { return []; }
+    $wid = (int)ws('id'); $o = [];
+    try {
+        $s = db()->prepare("SELECT u.id, u.name FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' ORDER BY u.name"); $s->execute([$wid]);
+        foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['id']] = (string)$r['name'];
+        $c = db()->prepare('SELECT u.id, u.name FROM workspaces w JOIN users u ON u.id = w.created_by WHERE w.id = ?'); $c->execute([$wid]);
+        if ($r = $c->fetch(PDO::FETCH_ASSOC)) $o = [(int)$r['id'] => (string)$r['name']] + $o;
+    } catch (Throwable $e) {}
+    return $o;
 }
 
 /** إعدادات الحجز من سؤال «موعد» */
