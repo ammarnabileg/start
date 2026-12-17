@@ -44,7 +44,14 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       <span class="cax-ic"><?= ui_icon('spark', 'w-6 h-6') ?></span>
       <div class="flex-1 min-w-0"><h2><?= e(t('اربط مساعدك الذكي بالمنصة')) ?></h2>
     <p class="cax-sub"><?= e(t('اربط ChatGPT أو Claude بمنصتك فيدير العمل من داخل المحادثة: يقرأ حساباتك ومنشوراتك ومخزون المحتوى، ويبدأ خطط محتوى جديدة. ثلاث خطوات:')) ?></p>
+        <?php $st1 = (bool)$tokens; $st2 = $lastU !== ''; $st3 = (bool)$recent; ?>
+        <ol class="cax-prog"><li class="<?= $st1 ? 'ok' : 'cur' ?>"><i><?= $st1 ? '✓' : '1' ?></i><?= e(t('إنشاء توكن')) ?></li><li class="<?= $st2 ? 'ok' : ($st1 ? 'cur' : '') ?>"><i><?= $st2 ? '✓' : '2' ?></i><?= e(t('ربط التطبيق')) ?></li><li class="<?= $st3 ? 'ok' : ($st2 ? 'cur' : '') ?>"><i><?= $st3 ? '✓' : '3' ?></i><?= e(t('أول عملية')) ?></li></ol>
         <div class="cax-st"><span class="<?= $tokens ? 'on' : '' ?>"><i></i><?= e($tokens ? t('%s توكن فعّال', count($tokens)) : t('غير مربوط بعد')) ?></span><?php if ($lastU): ?><span><?= e(t('آخر استخدام: %s', $lastU)) ?></span><?php endif; ?><span><?= e(t('يدعم ChatGPT و Claude و Cursor وغيرها')) ?></span></div>
+      </div>
+      <div class="cax-chat" aria-hidden="true">
+        <div class="cax-b u"><?= e(t('ابدأ خطة محتوى عن عروض رمضان، 10 منشورات')) ?></div>
+        <div class="cax-tool"><?= ui_icon('spark', 'w-3.5 h-3.5') ?><code>create_content_plan</code><span><?= e(t('تم')) ?></span></div>
+        <div class="cax-b a"><?= e(t('بدأتُ الخطة «عروض رمضان» بعشرة منشورات، وستجدها في صفحة إنشاء المحتوى خلال دقائق.')) ?></div>
       </div>
     </div>
     <div class="cax-grid"><div class="cax-steps">
@@ -91,18 +98,28 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
             ['n8n', t('عقدة MCP Client ← نوع الاتصال Streamable HTTP ← ضع الرابط وترويسة Authorization: Bearer «التوكن».')],
           ]; ?>
         <div class="cax-apps" id="cax-apps"><?php foreach ($APPS as $i => $row): ?><button type="button" class="<?= $i ? '' : 'on' ?>" data-a="<?= $i ?>"><span><?= e(mb_strtoupper(mb_substr($row[0], 0, 1))) ?></span><?= e($row[0]) ?></button><?php endforeach; ?></div>
-        <?php foreach ($APPS as $i => $row): ?><div class="cax-how" data-ah="<?= $i ?>" <?= $i ? 'hidden' : '' ?> dir="auto"><?= e($row[1]) ?></div><?php endforeach; ?>
+        <?php $TK = $newToken ?: 'YOUR_TOKEN'; $SNIP = [0 => $mcpUrl . '&token=' . $TK, 2 => 'claude mcp add --transport http watad "' . $mcpUrl . '" --header "Authorization: Bearer ' . $TK . '"',
+          7 => json_encode(['context_servers' => ['watad' => ['source' => 'custom', 'url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)];
+          $SNIPD = json_encode(['mcpServers' => ['watad' => ['url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES); ?>
+        <?php foreach ($APPS as $i => $row): $sn = $SNIP[$i] ?? $SNIPD; ?><div class="cax-how" data-ah="<?= $i ?>" <?= $i ? 'hidden' : '' ?>><p dir="auto"><?= e($row[1]) ?></p>
+          <div class="cax-code"><button type="button" onclick="navigator.clipboard.writeText(this.nextElementSibling.textContent);this.textContent='✓'"><?= e(t('نسخ')) ?></button><pre dir="ltr"><?= e($sn) ?></pre></div></div><?php endforeach; ?>
         <script>(function(){var g=document.getElementById('cax-apps');g.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b)return;g.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});document.querySelectorAll('[data-ah]').forEach(function(h){h.hidden=h.dataset.ah!==b.dataset.a;});});})();</script>
       </div>
 
       <div class="card p-5 cax-step">
         <?= $step(3, t('استخدمه من داخل المحادثة')) ?>
-        <p class="text-sm text-ink-600 mb-2"><?= e(t('اكتب للمساعد بالعربي أو الإنجليزي، مثلًا:')) ?></p>
-        <ul class="text-sm text-ink-700 space-y-1.5 list-disc ps-5">
-          <li><?= e(t('«ابدأ خطة محتوى عن عروض رمضان، 10 منشورات».')) ?></li>
-          <li><?= e(t('«اعرض مخزون المحتوى الجاهز».')) ?></li>
-          <li><?= e(t('«اعرض آخر منشوراتي وحالتها».')) ?></li>
-        </ul>
+        <p class="text-sm text-ink-600 mb-2"><?= e(t('اكتب للمساعد بالعربية أو الإنجليزية. اضغط أي مثال لنسخه:')) ?></p>
+        <div class="cax-prompts">
+          <?php foreach ([t('ابدأ خطة محتوى عن عروض رمضان، 10 منشورات'), t('اعرض مخزون المحتوى الجاهز وجدوله على الأسبوع القادم'), t('ما أداء منشوراتي في آخر 30 يومًا، وماذا أحسّن؟'), t('اعرض العملاء المتأخرين في المتابعة اليوم'), t('ما المنافسات الجديدة المناسبة لشركتنا؟'), t('من فاز بأكبر عقود هذا الشهر؟'), t('رد على الرسائل التي تنتظر ردًا'), t('أنشئ مسودة حملة إعلانية على لينكدإن لمدراء التقنية')] as $pr): ?>
+          <button type="button" class="cax-pr" data-pr="<?= e($pr) ?>"><span>“</span><?= e($pr) ?></button>
+          <?php endforeach; ?>
+        </div>
+        <?php $CAT = [[t('المحتوى'), 'layers', '/content|media|knowledge|company_brief|plan/'], [t('النشر والجدولة'), 'calendar', '/schedule|publish|posts|social_accounts|delete_post/'], [t('العملاء والمبيعات'), 'users', '/crm_/'], [t('المنافسات والترسيات'), 'trophy', '/tender/'], [t('الرسائل والتعليقات'), 'chat', '/conversation|message|comment|attachment|transcribe/'], [t('الإعلانات'), 'megaphone', '/ad_/'], [t('التحليلات'), 'chart', '/analytics|performance/']];
+          $tools = function_exists('mcp_tools') ? array_column(mcp_tools(), 'name') : []; ?>
+        <div class="cax-caps"><b><?= e(t('ما يستطيع المساعد فعله')) ?> <em><?= e(t('%s أداة', count($tools))) ?></em></b>
+          <div><?php foreach ($CAT as [$cl, $ci, $rx]): $n = count(array_filter($tools, function ($x) use ($rx) { return preg_match($rx, $x); })); if (!$n) continue; ?>
+            <span class="cax-cap"><?= ui_icon($ci, 'w-4 h-4') ?><?= e($cl) ?><em><?= $n ?></em></span><?php endforeach; ?></div></div>
+        <script>document.querySelectorAll('.cax-pr').forEach(function(b){b.addEventListener('click',function(){navigator.clipboard&&navigator.clipboard.writeText(b.dataset.pr);b.classList.add('ok');setTimeout(function(){b.classList.remove('ok');},1200);window.fxToast&&fxToast(<?= json_encode(t('نُسخ المثال'), JSON_UNESCAPED_UNICODE) ?>,'success');});});</script>
       </div>
     </div>
 
@@ -115,9 +132,10 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       <?php $scopeLbl = ['read' => t('قراءة فقط'), 'write' => t('قراءة + كتابة'), 'publish' => t('نشر مباشر'), 'admin' => t('مدير (كامل)')]; ?>
       <div class="divide-y divide-ink-100">
         <?php foreach ($tokens as $tk): $sid = (int)$tk['id']; $cur = isset($scopeLbl[$tk['scopes']]) ? $tk['scopes'] : 'read'; ?>
-        <div class="flex items-center gap-3 py-2 text-sm">
-          <div class="flex-1 min-w-0"><b class="text-ink-900"><?= e($tk['name']) ?></b>
-            <span class="text-xs text-ink-400"><?= e($scopeLbl[$cur]) ?> · <?= e($tk['last_used_at'] ? t('آخر استخدام %s', $tk['last_used_at']) : t('لم يُستخدم')) ?></span></div>
+        <div class="cax-tk">
+          <span class="cax-tki <?= $tk['last_used_at'] ? 'on' : '' ?>"><?= ui_icon('key', 'w-4 h-4') ?></span>
+          <div class="flex-1 min-w-0"><b class="block truncate text-ink-900"><?= e($tk['name']) ?></b>
+            <span class="text-xs text-ink-500"><span class="cax-scb s-<?= e($cur) ?>"><?= e($scopeLbl[$cur]) ?></span> <?= e($tk['last_used_at'] ? t('آخر استخدام %s', substr((string)$tk['last_used_at'], 0, 16)) : t('لم يُستخدم')) ?></span></div>
           <button type="button" class="btn-ghost !py-1" onclick="document.getElementById('tkd-<?= $sid ?>').showModal()"><?= e(t('تفاصيل')) ?></button>
         </div>
         <dialog id="tkd-<?= $sid ?>" class="w-[min(460px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-black/30">
