@@ -127,17 +127,17 @@
       var by = {}; filtered().forEach(function (p) { var sp = siteParts(new Date(p.at)), k = sp.y + '-' + sp.m + '-' + sp.d + '@' + sp.h; (by[k] = by[k] || []).push(p); });
       var today = key(siteNow()), now = siteNow(), rtl = document.documentElement.dir === 'rtl', order = rtl ? days.slice().reverse() : days;
       var h = '<table class="w-full table-fixed text-[11px] border-collapse"><thead class="sticky top-0 z-[2] bg-ink-50"><tr>' + (rtl ? '' : '<th class="w-14"></th>') +
-        order.map(function (d) { return '<th class="py-2 font-medium ' + (key(d) === today ? 'text-brand-700' : 'text-ink-500') + '" dir="auto">' + esc(d.toLocaleDateString(lang, { weekday: 'short' })) + ' <span class="tabular-nums">' + d.getDate() + '</span></th>'; }).join('') + (rtl ? '<th class="w-14"></th>' : '') + '</tr></thead><tbody>';
+        order.map(function (d) { return '<th class="wk-h' + (key(d) === today ? ' wk-today' : '') + '" dir="auto"><small>' + esc(d.toLocaleDateString(lang, { weekday: 'short' })) + '</small><b class="tabular-nums">' + d.getDate() + '</b></th>'; }).join('') + (rtl ? '<th class="w-14"></th>' : '') + '</tr></thead><tbody>';
       for (var hr = 0; hr < 24; hr++) {
         var lbl = '<td class="align-top text-end pe-2 text-[10px] text-ink-400 tabular-nums border-t border-ink-100">' + pad(hr) + ':00</td>';
-        h += '<tr class="h-12">' + (rtl ? '' : lbl) + order.map(function (d) {
+        h += '<tr class="h-14">' + (rtl ? '' : lbl) + order.map(function (d) {
           var k = key(d) + '@' + hr, items = (by[k] || []).sort(function (a, b) { return new Date(a.at) - new Date(b.at); }), slot = new Date(d); slot.setHours(hr + 1);
-          return '<td data-wday="' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '" data-hour="' + hr + '" class="align-top border-t border-s border-ink-100 p-0.5 ' + (slot < now ? 'bg-ink-50/50' : 'hover:bg-brand-50/40') + '">' +
-            items.map(function (p) { return '<a href="' + esc(X.edit.replace('__ID__', encodeURIComponent(p.id))) + '" ' + (p.mv && X.canDel ? 'draggable="true" data-pid="' + esc(p.id) + '" ' : '') + 'class="block truncate rounded px-1 py-0.5 mb-0.5 text-ink-700 bg-white border border-ink-200 hover:border-brand-300' + (p.mv && X.canDel ? ' cursor-grab' : '') + '" title="' + esc(p.txt) + '" dir="auto"><span class="inline-block w-1.5 h-1.5 rounded-full me-1 ' + (dot[p.st] || 'bg-ink-300') + '"></span>' + esc(p.txt || '-') + '</a>'; }).join('') + '</td>';
+          return '<td data-wday="' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '" data-hour="' + hr + '" class="wk-c align-top border-t border-s border-ink-100 p-0.5 ' + (slot < now ? 'wk-past' : 'wk-fut') + (key(d) === today ? ' wk-tc' : '') + '">' + (key(d) === today && hr === now.getHours() ? '<i class="wk-now" style="top:' + Math.round(now.getMinutes() / 60 * 100) + '%"></i>' : '') + (slot >= now && X.compose && !items.length ? '<a class="wk-add" href="' + esc(X.compose + (X.compose.indexOf('?') < 0 ? '?' : '&') + 'when=' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(hr) + ':00') + '">+</a>' : '') +
+            items.map(function (p) { return '<a href="' + esc(X.edit.replace('__ID__', encodeURIComponent(p.id))) + '" ' + (p.mv && X.canDel ? 'draggable="true" data-pid="' + esc(p.id) + '" ' : '') + 'class="wk-ev cal-ev st-' + esc(p.st || 'draft') + (p.mv && X.canDel ? ' cursor-grab' : '') + '" title="' + esc(p.txt) + '" dir="auto"><em class="tabular-nums">' + esc(new Date(p.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: X.tz })) + '</em>' + esc(p.txt || '-') + '</a>'; }).join('') + '</td>';
         }).join('') + (rtl ? lbl : '') + '</tr>';
       }
       weekBox.innerHTML = h + '</tbody></table>';
-      if (!weekBox.dataset.scrolled) { weekBox.scrollTop = 8 * 48; weekBox.dataset.scrolled = '1'; }
+      if (!weekBox.dataset.scrolled) { weekBox.scrollTop = Math.max(0, now.getHours() - 2) * 56; weekBox.dataset.scrolled = '1'; }
     }
     function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function drawMonth() {

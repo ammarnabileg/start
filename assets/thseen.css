@@ -934,3 +934,21 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 .cal-add{position:absolute;top:.4rem;inset-inline-end:.4rem;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-weight:700;color:rgb(var(--brand-700));background:rgb(var(--brand-100));opacity:0;transition:opacity .15s}
 .cal-day:hover .cal-add{opacity:1}
 @media(hover:none){.cal-add{opacity:.6}}
+
+/* Calendar week view */
+#cal-week{max-height:42rem!important}
+#cal-week thead{background:rgb(var(--surface))!important;box-shadow:0 1px 0 rgb(var(--ink-200))}
+#cal-week .wk-h{padding:.55rem 0;text-align:center}
+#cal-week .wk-h small{display:block;font-size:11px;font-weight:600;color:rgb(var(--ink-500))}
+#cal-week .wk-h b{display:inline-grid;place-items:center;width:32px;height:32px;margin-top:2px;border-radius:999px;font-size:1rem;font-weight:800;color:rgb(var(--ink-900))}
+#cal-week .wk-h.wk-today small{color:rgb(var(--brand-700))}#cal-week .wk-h.wk-today b{background:rgb(var(--brand-600));color:#fff}
+#cal-week td{position:relative}
+#cal-week .wk-past{background:rgb(var(--ink-50)/.55)}
+#cal-week .wk-tc{background:rgb(var(--brand-50)/.45)}
+#cal-week .wk-fut:hover{background:rgb(var(--brand-50)/.7)}
+#cal-week .wk-now{position:absolute;inset-inline:0;height:2px;background:rgb(var(--red-500));z-index:1;pointer-events:none}
+#cal-week .wk-now::before{content:"";position:absolute;inset-inline-start:-4px;top:-4px;width:10px;height:10px;border-radius:999px;background:rgb(var(--red-500))}
+#cal-week .wk-ev{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px!important;line-height:1.35}
+#cal-week .wk-ev em{display:block;font-style:normal;font-size:10px;font-weight:700;opacity:.75}
+#cal-week .wk-add{position:absolute;inset:3px;display:grid;place-items:center;border-radius:8px;font-weight:800;color:rgb(var(--brand-700));border:1.5px dashed rgb(var(--brand-300));opacity:0;transition:opacity .15s}
+#cal-week td:hover .wk-add{opacity:1}
