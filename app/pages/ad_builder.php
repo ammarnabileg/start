@@ -4,6 +4,9 @@ $err = null;
 $z = zernio_or_null($err);
 $wid = (int)ws('id');
 $id = (int)($_GET['id'] ?? 0);
+// صفحة واحدة للإعلانات: بدون مشروع ولا «حملة جديدة» → قائمة كل الحملات مع الفلاتر
+if (!$id && $_SERVER['REQUEST_METHOD'] !== 'POST' && empty($_GET['new']) && empty($_GET['ajax'])) { require __DIR__ . '/ads.php'; return; }
+if (!can('ads.spend')) { flash('error', t('مش مسموح لك تعمل حملات.')); redirect(url('ad_builder')); }
 
 // ---- الذكاء الاصطناعي: بناء الحملة، جمهور مجموعة، نسخ إعلان، مراجعة الهيكل
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['ai_build', 'ai_plan', 'ai_ads', 'ai_audience', 'ai_copy', 'ai_review'], true)) {
@@ -286,7 +289,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 // ---- مشروع جديد
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'new' && $z) {
     [$connId, $accId, $cur, $cpf, $accName] = array_pad(explode('|', (string)($_POST['target'] ?? ''), 5), 5, '');
-    if ($connId === '' || $accId === '') { flash('error', t('اختار حساب الإعلانات.')); redirect(url('ad_builder')); }
+    if ($connId === '' || $accId === '') { flash('error', t('اختار حساب الإعلانات.')); redirect(url('ad_builder', ['new' => 1])); }
     $data = ab_default_data(ab_platform_of($cpf), $connId, $accId, $cur, $accName);
     $data['campaign']['name'] = trim((string)($_POST['name'] ?? '')) ?: t('حملة جديدة %s', date('d/m'));
     $goal = (string)($_POST['goal'] ?? ''); if (in_array($goal, ab_caps($data['platform'])['goals'], true)) $data['campaign']['goal'] = $goal;

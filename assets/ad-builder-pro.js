@@ -8,26 +8,40 @@
 
   /* ---------- ترتيب الخطوات ---------- */
   function seq() { var o = [{ t: 'campaign', s: 0, a: 0 }]; D.adSets.forEach(function (st, si) { o.push({ t: 'adset', s: si, a: 0 }); st.ads.forEach(function (ad, ai) { o.push({ t: 'ad', s: si, a: ai }); }); }); o.push({ t: 'launch' }); return o; }
-  function idx(cur) { var q = seq(); for (var i = 0; i < q.length; i++) if (q[i].t === cur.t && (cur.t === 'campaign' || q[i].s === cur.s) && (cur.t !== 'ad' || q[i].a === cur.a)) return i; return 0; }
+  function idx(cur) { var q = seq(); if (LV) return q.length - 1; for (var i = 0; i < q.length; i++) if (q[i].t === cur.t && (cur.t === 'campaign' || q[i].s === cur.s) && (cur.t !== 'ad' || q[i].a === cur.a)) return i; return 0; }
   function label(n) { return n.t === 'campaign' ? S.campaign : n.t === 'adset' ? setName(n.s) : n.t === 'ad' ? setName(n.s) + ' › ' + adName(n.s, n.a) : P.review; }
-  function go(n) { if (n.t === 'launch') { var l = document.getElementById('ab-launch') || document.getElementById('ab-side'); if (l) { l.scrollIntoView({ behavior: 'smooth', block: 'start' }); l.classList.add('ab-flash'); setTimeout(function () { l.classList.remove('ab-flash'); }, 1400); } return; }
-    X.go(n.t, n.s, n.a); window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + scrollY - 80), behavior: 'smooth' }); }
+  var LV = false;
+  function go(n) { if (n.t === 'launch') { LV = true; X.rerender(); window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + scrollY - 80), behavior: 'smooth' }); return; }
+    LV = false; X.go(n.t, n.s, n.a); window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + scrollY - 80), behavior: 'smooth' }); }
 
   /* ---------- شريط الخطوات ---------- */
   function steps(iss) { var cur = X.sel(), errs = function (t) { return iss.filter(function (x) { return x.lvl === 'err' && (t === 'launch' || x.t === t); }).length; },
       nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
       st = [['campaign', P.s1, 'target', S.campaign, errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', P.review, errs('launch')]],
       done = st.filter(function (x) { return !x[4]; }).length, pct = Math.round(done / 4 * 100);
-    return '<nav class="ab-steps" aria-label="steps"><div class="ab-ring" style="--p:' + pct + '"><b>' + pct + '%</b></div>' + st.map(function (x, i) { var on = cur.t === x[0], ok = !x[4];
+    return '<nav class="ab-steps" aria-label="steps"><div class="ab-ring" style="--p:' + pct + '"><b>' + pct + '%</b></div>' + st.map(function (x, i) { var on = LV ? x[0] === 'launch' : cur.t === x[0], ok = !x[4];
       return '<button type="button" class="ab-step' + (on ? ' on' : '') + (ok ? ' ok' : ' bad') + '" data-step="' + x[0] + '"><span class="ab-si">' + (ok && !on ? '✓' : ic(x[2], 'w-4 h-4')) + '</span><span class="min-w-0 text-start"><small>' + esc(fmt(P.stepN, i + 1)) + '</small><b>' + esc(x[1]) + '</b><em>' + (x[4] ? '<i>' + esc(fmt(P.nErr, x[4])) + '</i>' : esc(x[3])) + '</em></span></button>' + (i < 3 ? '<span class="ab-line' + (ok ? ' ok' : '') + '"></span>' : ''); }).join('') + '</nav>'; }
   function navBar() { var q = seq(), i = idx(X.sel()), pv = q[i - 1], nx = q[i + 1];
     return '<div class="ab-nav">' + (pv ? '<button type="button" class="btn-ghost" data-nav="' + (i - 1) + '">' + ic('chevron-right', 'w-4 h-4') + '<span class="truncate max-w-[22ch]">' + esc(label(pv)) + '</span></button>' : '<span></span>') +
       '<span class="text-[11px] text-ink-400 tabular-nums">' + (i + 1) + ' / ' + q.length + '</span>' +
       (nx ? '<button type="button" class="btn-primary" data-nav="' + (i + 1) + '"><span class="truncate max-w-[26ch]">' + esc(fmt(P.next, label(nx))) + '</span>' + ic('chevron-left', 'w-4 h-4') + '</button>' : '<span></span>') + '</div>'; }
-  root.addEventListener('click', function (e) { var b = e.target.closest('[data-step]'), n = e.target.closest('[data-nav]'), v;
+  root.addEventListener('click', function (e) { var b = e.target.closest('[data-step]'), n = e.target.closest('[data-nav]'), g = e.target.closest('[data-go],[data-x]'), v;
+    if (g && !b && !n) LV = false;
     if (n) return go(seq()[+n.dataset.nav]);
     if (!b) return; v = b.dataset.step; var iss = X.issues().filter(function (x) { return x.lvl === 'err' && x.t === v; })[0];
     if (v === 'launch') return go({ t: 'launch' }); if (iss) return go({ t: iss.t, s: iss.s || 0, a: iss.a || 0 }); go({ t: v, s: 0, a: 0 }); });
+
+
+  /* ---------- شريط المجموعات/الإعلانات المضغوط (بديل الشجرة) ---------- */
+  function lk() { return !(A.state === 'draft' || A.state === 'failed') || !!(A.progress && (A.progress.done || []).length); }
+  function chips() { var cur = X.sel(); if (LV || cur.t === 'campaign') return '';
+    var h = '<div class="ab-chips">';
+    D.adSets.forEach(function (st, si) { var on = cur.s === si;
+      h += '<button type="button" class="ab-chip' + (on && cur.t === 'adset' ? ' on' : on ? ' cur' : '') + '" data-go="adset|' + si + '|">' + ic('users', 'w-3.5 h-3.5') + '<span>' + esc(setName(si)) + '</span></button>';
+      if (cur.t === 'ad' && on) st.ads.forEach(function (ad, ai) { h += '<button type="button" class="ab-chip sub' + (cur.a === ai ? ' on' : '') + '" data-go="ad|' + si + '|' + ai + '">' + ic('image', 'w-3.5 h-3.5') + '<span>' + esc(adName(si, ai)) + '</span></button>'; });
+      if (cur.t === 'ad' && on && !lk()) h += '<button type="button" class="ab-chip add" data-x="addad|' + si + '">＋ ' + esc(P.s3) + '</button>'; });
+    if (cur.t === 'adset' && !lk()) h += '<button type="button" class="ab-chip add" data-x="addset">＋ ' + esc(P.s2) + '</button>';
+    return h + '</div>'; }
 
   /* ---------- المعاينة الحية ---------- */
   var PL = { meta: [['fb', 'Facebook'], ['ig', 'Instagram'], ['story', P.story]], linkedin: [['li', 'LinkedIn']], tiktok: [['tt', 'TikTok']], x: [['x', 'X']], pinterest: [['pin', 'Pinterest']], google: [['gd', 'Google']] };
@@ -71,7 +85,8 @@
   /* ---------- كل رسم ---------- */
   document.addEventListener('ab:render', function (e) { var iss = (e.detail && e.detail.issues) || X.issues();
     var top = root.firstElementChild; if (!top) return; var old = root.querySelector('.ab-steps'); if (old) old.outerHTML = steps(iss); else top.insertAdjacentHTML('afterend', steps(iss));
-    var ed = document.getElementById('ab-editor'); if (ed && !(e.detail && e.detail.soft)) { var nb = ed.querySelector('.ab-nav'); if (nb) nb.remove(); ed.insertAdjacentHTML('beforeend', navBar()); }
+    root.classList.add('ab-wz'); root.dataset.cur = LV ? 'launch' : X.sel().t;
+    var ed = document.getElementById('ab-editor'); if (ed && !(e.detail && e.detail.soft)) { var nb = root.querySelector('.ab-nav'); if (nb) nb.remove(); var oc = ed.querySelector('.ab-chips'); if (oc) oc.remove(); ed.insertAdjacentHTML('afterbegin', chips()); root.insertAdjacentHTML('beforeend', navBar()); }
     preview(); });
   X.rerender();
 })();
