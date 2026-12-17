@@ -4,6 +4,7 @@ $err = null;
 $z = zernio_or_null($err);
 $connSel = (string)($_GET['c'] ?? '');
 $adAcc = (string)($_GET['acc'] ?? '');
+if (!empty($_GET['src'])) { $sp = explode('|', (string)$_GET['src'], 2); $connSel = $sp[0]; $adAcc = (string)($sp[1] ?? ''); }
 $formId = (string)($_GET['form'] ?? '');
 $cursor = (string)($_GET['cursor'] ?? '');
 
@@ -39,6 +40,7 @@ $apiError = null;
 $formsError = null;
 $current = null;
 $adAccounts = [];
+$srcTree = [];
 if ($z) {
     try {
         foreach (ads_connections($z) as $c) {
@@ -46,6 +48,11 @@ if ($z) {
         }
         foreach ($conns as $c) if ($c['_id'] === $connSel) $current = $c;
         if (!$current && $conns) $current = $conns[0];
+        // شجرة المصادر للنافذة الموحّدة: كل حساب مربوط وتحته حسابات الإعلانات (لينكدإن)
+        $srcTree = [];
+        foreach ($conns as $c) { $acs = [];
+            if (strpos((string)$c['platform'], 'linkedin') === 0) { try { $acs = array_values(array_filter(ads_ad_accounts($z, $c['_id']), 'ads_account_usable')); } catch (ZernioException $ex) { $acs = []; } }
+            $srcTree[] = ['c' => $c, 'acs' => $acs]; }
         if ($current) {
             $isLi = strpos((string)$current['platform'], 'linkedin') === 0;
             if ($isLi) {
@@ -180,20 +187,30 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
       <?php elseif ($current): ?>
       <form method="get" class="card p-4 flex flex-wrap items-end gap-3">
         <input type="hidden" name="p" value="leads">
+        <?php $curName = ($current['displayName'] ?? '') ; $curAcc = ''; foreach ($adAccounts as $a) if ((string)$a['id'] === $adAcc) $curAcc = (string)($a['name'] ?? $a['id']); ?>
         <div>
-          <label class="label"><?= e(t('الحساب')) ?></label>
-          <select name="c" class="input" onchange="this.form.submit()">
-            <?php foreach ($conns as $c): ?><option value="<?= e($c['_id']) ?>" <?= $c['_id'] === $current['_id'] ? 'selected' : '' ?>><?= e(($c['displayName'] ?? '') . ' - ' . ads_platform_label($c['platform'] ?? '')) ?></option><?php endforeach; ?>
-          </select>
+          <label class="label"><?= e(t('المصدر')) ?></label>
+          <button type="button" class="af-btn on !h-11" onclick="document.getElementById('ld-src').showModal()"><span class="af-ics"><span><?= platform_icon((string)$current['platform'], 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curName . ($curAcc !== '' ? ' · ' . $curAcc : '')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
         </div>
-        <?php if ($adAccounts): ?>
-        <div>
-          <label class="label"><?= e(t('حساب الإعلانات')) ?></label>
-          <select name="acc" class="input" onchange="this.form.submit()">
-            <?php foreach ($adAccounts as $a): ?><option value="<?= e($a['id']) ?>" <?= (string)$a['id'] === $adAcc ? 'selected' : '' ?>><?= e($a['name'] ?? $a['id']) ?></option><?php endforeach; ?>
-          </select>
-        </div>
-        <?php endif; ?>
+        <dialog id="ld-src" class="af-dlg" onclick="if(event.target===this)this.close()">
+          <div class="af-form">
+            <header class="af-head"><div><b><?= e(t('مصدر العملاء')) ?></b><small><?= e(t('اختر الحساب وحساب الإعلانات')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()">✕</button></header>
+            <div class="af-body">
+              <?php foreach ($srcTree as $n): $c = $n['c']; $isCur = $c['_id'] === $current['_id']; ?>
+                <section class="af-grp">
+                  <?php if (!$n['acs']): ?>
+                    <label class="af-pf"><input type="radio" name="src" value="<?= e($c['_id']) ?>" <?= $isCur ? 'checked' : '' ?> onchange="if(this.form.elements.form)this.form.elements.form.value='';this.form.submit()"><span class="af-pfi"><?= platform_icon((string)$c['platform'], 'w-5 h-5') ?></span><b><?= e($c['displayName'] ?? '') ?></b><em><?= e(ads_platform_label($c['platform'] ?? '')) ?></em></label>
+                  <?php else: ?>
+                    <div class="af-pf"><span class="af-pfi"><?= platform_icon((string)$c['platform'], 'w-5 h-5') ?></span><b><?= e($c['displayName'] ?? '') ?></b><em><?= e(ads_platform_label($c['platform'] ?? '')) ?></em></div>
+                    <?php foreach ($n['acs'] as $a): ?>
+                      <label class="af-acc"><input type="radio" name="src" value="<?= e($c['_id'] . '|' . $a['id']) ?>" <?= $isCur && (string)$a['id'] === $adAcc ? 'checked' : '' ?> onchange="if(this.form.elements.form)this.form.elements.form.value='';this.form.submit()"><span class="min-w-0"><b class="truncate"><?= e($a['name'] ?? $a['id']) ?></b><small dir="ltr"><?= e($a['id'] . (!empty($a['currency']) ? ' · ' . $a['currency'] : '')) ?></small></span></label>
+                    <?php endforeach; ?>
+                  <?php endif; ?>
+                </section>
+              <?php endforeach; ?>
+            </div>
+          </div>
+        </dialog>
         <div>
           <label class="label"><?= e(t('الفورم')) ?></label>
           <select name="form" class="input" onchange="this.form.submit()">
