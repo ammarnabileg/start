@@ -55,7 +55,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     
     $saved = json_decode((string)setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), '[]'), true) ?: [];
     $T = [
-        'all' => t('تحديد الكل'), 'clearSel' => t('إلغاء التحديد'), 'sel' => t('%s محدد'), 'now' => t('انشر الآن'), 'queue' => t('أضف للطابور'), 'sched' => t('جدولة'), 'back' => t('إرجاع للمراجعة'), 'attach' => t('أرفق صورة/فيديو'), 'more' => t('+ ملف'), 'bulkAttach' => t('أرفق صورًا للمحدد بالترتيب'), 'bulkDone' => t('تم إرفاق %s ملف.'), 'bulkNone' => t('حدد العناصر الأول اللي عايز ترفعلها.'), 'bulkExtra' => t('اخترت %s ملف بس المحدد %s عنصر. الملفات الزيادة مش هتترفع. تكمل؟'), 'carNote' => t('للكاروسيل: أرفق الصور الخمس بالترتيب.'), 'change' => t('غيّر'), 'remove' => t('إزالة'),
+        'all' => t('تحديد الكل'), 'clearSel' => t('إلغاء التحديد'), 'sel' => t('%s محدد'), 'now' => t('انشر الآن'), 'queue' => t('أضف للطابور'), 'sched' => t('جدولة'), 'back' => t('إرجاع للمراجعة'), 'attach' => t('أرفق صورة/فيديو'), 'more' => t('+ ملف'), 'bulkAttach' => t('أرفق صورًا للمحدد بالترتيب'), 'bulkDone' => t('تم إرفاق %s ملف.'), 'bulkNone' => t('حدّد أولًا العناصر التي تريد الرفع لها.'), 'bulkExtra' => t('اخترت %s ملف، والمحدد %s عنصر. الملفات الزائدة لن تُرفع. هل تتابع؟'), 'carNote' => t('للكاروسيل: أرفق الصور الخمس بالترتيب.'), 'change' => t('غيّر'), 'remove' => t('إزالة'),
         'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'img' => t('برومبت الصورة'), 'vid' => t('برومبت الفيديو'), 'car' => t('الكاروسيل'), 'li' => 'LinkedIn', 'x' => 'X',
         'hl' => t('العنوان'), 'saved' => t('تم الحفظ ✓'), 'editBtn' => t('تعديل'), 'viewBtn' => t('عرض'), 'close' => t('إغلاق'), 'cancel' => t('إلغاء'), 'save2' => t('حفظ التعديلات'),
         's_approved' => t('جاهز'), 's_scheduled' => t('مجدول %s'), 's_queued' => t('في الطابور'), 's_published' => t('تم النشر'),
@@ -64,7 +64,18 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         'noImg' => t('بدون صورة: سيُنشر نصًا فقط. انسخ برومبت الصورة وولّدها ثم أرفقها.'), 'xNote' => t('المنصات ذات الحد القصير (X وما شابهها) تأخذ النص القصير، وباقي المنصات تأخذ النص الطويل (لينكدإن).'), 'offline' => t('انقطع الاتصال. لم يتغير شيء؛ حاول مرة أخرى.'), 'empty' => t('لا شيء في هذا العرض.'),
     ];
     ?>
-    <p class="text-sm text-ink-500 mb-4"><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من البرومبت بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?> <a class="link" href="<?= e(url('content_plan')) ?>"><?= e(t('محتوى جديد')) ?></a></p>
+    <?php $cbN = ['approved' => 0, 'scheduled' => 0, 'queued' => 0, 'published' => 0]; foreach ($items as $it0) { $k0 = (string)($it0['status'] ?? ''); if (isset($cbN[$k0])) $cbN[$k0]++; } ?>
+    <header class="psx-hero">
+      <div class="psx-hi"><?= ui_icon('layers', 'w-6 h-6') ?></div>
+      <div class="min-w-0"><h1><?= e(t('مخزون المحتوى')) ?></h1><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من البرومبت بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
+      <div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div>
+    </header>
+    <div class="wsx-kpis mb-4">
+      <div class="wsx-k"><span><?= e(t('في المخزون')) ?></span><b><?= count($items) ?></b></div>
+      <div class="wsx-k"><span><?= e(t('جاهز')) ?></span><b><?= $cbN['approved'] ?></b></div>
+      <div class="wsx-k"><span><?= e(t('مجدول أو في الطابور')) ?></span><b><?= $cbN['scheduled'] + $cbN['queued'] ?></b></div>
+      <div class="wsx-k"><span><?= e(t('تم النشر')) ?></span><b><?= $cbN['published'] ?></b></div>
+    </div>
     <?php $hfo = hfw_orgs($wid); $hfp = (int)setting('hfw_plan_' . $wid, '0'); $hfat = (int)setting('hfw_at_' . $wid, '0'); ?>
     <details class="card mb-4 p-4" id="hfw"<?= $hfo ? '' : ' open' ?>>
       <summary class="cursor-pointer font-bold text-ink-900 flex items-center gap-2">🤗 <?= e(t('مراقبة إصدارات Hugging Face')) ?><?php if ($hfo): ?><span class="text-xs font-medium text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5"><?= e(t('مفعّلة')) ?></span><?php endif; ?></summary>
@@ -72,7 +83,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       <form class="mt-3 flex flex-wrap gap-2" data-hfw>
         <input name="orgs" dir="ltr" value="<?= e(implode(', ', $hfo)) ?>" placeholder="Navid-AI" class="flex-1 min-w-[200px] rounded-xl border border-ink-200 bg-white px-3 h-10 text-sm">
         <button class="btn-primary" data-hfw-save><?= e(t('حفظ')) ?></button>
-        <button type="button" class="btn-ghost" data-hfw-run<?= $hfo ? '' : ' disabled' ?>><?= e(t('شيّك الآن')) ?></button>
+        <button type="button" class="btn-ghost" data-hfw-run<?= $hfo ? '' : ' disabled' ?>><?= e(t('افحص الآن')) ?></button>
       </form>
       <p class="text-xs text-ink-500 mt-2"><?= $hfat ? e(t('آخر فحص: %s', fmt_date(date('Y-m-d H:i:s', $hfat), 'd/m h:i A'))) : '' ?><?php if ($hfp): ?> · <a class="link" href="<?= e(url('content_plan', ['plan' => $hfp])) ?>"><?= e(t('راجع المسودات')) ?></a><?php endif; ?></p>
     </details>
@@ -80,9 +91,9 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       function go(d) { var b = new FormData(); b.append('_csrf', C); Object.keys(d).forEach(function (k) { b.append(k, d[k]); }); return fetch(U, { method: 'POST', body: b, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
       f.addEventListener('submit', function (e) { e.preventDefault(); go({ action: 'hfw_save', orgs: f.orgs.value }).then(function (j) { if (!j.ok) return toast(j.error || '!', 'error'); f.orgs.value = j.orgs.join(', '); f.querySelector('[data-hfw-run]').disabled = !j.orgs.length; toast(<?= json_encode(t('تم الحفظ ✓')) ?>); }); });
       f.querySelector('[data-hfw-run]').addEventListener('click', function () { var b = this; b.disabled = true; b.textContent = <?= json_encode(t('جارٍ الفحص والكتابة…')) ?>;
-        go({ action: 'hfw_run' }).then(function (j) { if (!j.ok) { b.disabled = false; b.textContent = <?= json_encode(t('شيّك الآن')) ?>; return toast(j.error || '!', 'error'); }
-          toast(j.posts ? <?= json_encode(t('تمت كتابة %s مسودة جديدة')) ?>.replace('%s', j.posts) : <?= json_encode(t('لا توجد إصدارات جديدة الآن')) ?>); if (j.posts && j.plan) location.href = <?= json_encode(url('content_plan')) ?> + (<?= json_encode(url('content_plan')) ?>.indexOf('?') > -1 ? '&' : '?') + 'plan=' + j.plan; else { b.disabled = false; b.textContent = <?= json_encode(t('شيّك الآن')) ?>; } })
-        .catch(function () { b.disabled = false; b.textContent = <?= json_encode(t('شيّك الآن')) ?>; toast('!', 'error'); }); }); })();</script>
+        go({ action: 'hfw_run' }).then(function (j) { if (!j.ok) { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; return toast(j.error || '!', 'error'); }
+          toast(j.posts ? <?= json_encode(t('تمت كتابة %s مسودة جديدة')) ?>.replace('%s', j.posts) : <?= json_encode(t('لا توجد إصدارات جديدة الآن')) ?>); if (j.posts && j.plan) location.href = <?= json_encode(url('content_plan')) ?> + (<?= json_encode(url('content_plan')) ?>.indexOf('?') > -1 ? '&' : '?') + 'plan=' + j.plan; else { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; } })
+        .catch(function () { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; toast('!', 'error'); }); }); })();</script>
     <?php if ($zerr): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 mb-4"><?= e($zerr) ?></div><?php endif; ?>
     <?php if (!$items): ?><div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('layers', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('المخزون فارغ')) ?></div><div class="ds-state-text"><?= e(t('اكتب خطة محتوى واعتمد منها منشورات، لتجدها هنا جاهزة للنشر والجدولة.')) ?></div><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('content_plan')) ?>"><?= e(t('إنشاء المحتوى')) ?></a></div><?php if (function_exists('is_demo_ws') && is_demo_ws()) { try { $dw = (int)ws('id'); $dp = (int)db()->query('SELECT COUNT(*) FROM cp_plans WHERE workspace_id=' . $dw)->fetchColumn(); $di = (int)db()->query('SELECT COUNT(*) FROM cp_items WHERE workspace_id=' . $dw)->fetchColumn(); $da = (int)db()->query("SELECT COUNT(*) FROM cp_items WHERE workspace_id=$dw AND status='approved'")->fetchColumn(); echo '<div style="font-size:11px;color:rgb(var(--ink-400));margin-top:10px">diag · ws=' . $dw . ' · plans=' . $dp . ' · items=' . $di . ' · approved=' . $da . '</div>'; } catch (Throwable $e) { echo '<div style="font-size:11px;color:#ef4444">diag err: ' . e($e->getMessage()) . '</div>'; } } ?></div></div>
     <?php else: ?>
