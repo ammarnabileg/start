@@ -37,9 +37,9 @@ $ref = (string)($_GET['ref'] ?? ''); // #54 إحالة
 $refLead = 0; if ($ref !== '') $refLead = crm_lead_from_token($wid, $ref);
 $questions = $cfg['qualify'] ? ai_as_workspace($wid, function () use ($cfg) { return cap_questions($cfg); }) : [];
 $contact = 'req';
-if ($F) { $cfg['title'] = $F['title']; $cfg['thanks'] = $F['thanks']; $cfg['color'] = $F['color']; $cfg['company'] = $F['company']; $cfg['message'] = $F['message']; $cfg['desc'] = $F['desc']; $questions = $F['q']; $contact = $F['contact']; }
+if ($F) { $cfg['title'] = $F['title']; $cfg['thanks'] = $F['thanks']; $cfg['color'] = $F['color']; $cfg['company'] = 0; $cfg['message'] = 0; $cfg['desc'] = $F['desc']; $questions = $F['q']; $contact = 'off'; }
 // النموذج الموحّد: المواعيد تظهر داخله إذا كان الحجز مفعّلًا
-$bookOn = $F ? (!empty($F['book']) && $contact !== 'off') : (setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call'));
+$bookOn = $F ? !empty($F['book']) : (setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call'));
 $bk = $bookOn ? ai_as_workspace($wid, function () use ($F) { $c = $F ? frm_book_cfg($F) + crm_book_cfg() : crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
 $slots = $bk ? $bk['slots'] : [];
 $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
@@ -89,8 +89,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($slot !== '' && (!$bk || !in_array($slot, array_merge(...array_values($slots) ?: [[]]), true))) $fail(409, t('الموعد ده اتحجز أو مش متاح. اختار موعدًا آخر.'));
     $isCall = ($in['_mode'] ?? '') === 'call';
     if ($isCall && $phone === '') $fail(422, t('اكتب رقمك.'));
-    $noLead = $F && ($contact === 'off' || empty($F['lead']) || ($phone === '' && $email === ''));
-    if ($noLead && $slot !== '') $fail(422, t('اكتب رقمك أو إيميلك لحجز موعد.'));
+    // بيانات التواصل تُؤخذ من أسئلة النموذج نفسها (لا خانات ثابتة)
+    if ($F) foreach ($questions as $qi => $qq) { $v = trim((string)($in['q_' . $qi] ?? '')); if ($v === '' || is_array($in['q_' . $qi] ?? null)) continue; $qt = mb_strtolower((string)($qq['q'] ?? ''));
+        if (($qq['t'] ?? '') === 'email' && $email === '' && filter_var($v, FILTER_VALIDATE_EMAIL)) $email = $v;
+        elseif ($phone === '' && preg_match('/جوال|هاتف|موبايل|تليفون|واتس|رقم|phone|mobile|whatsapp/u', $qt) && preg_match('/^\+?[\d\s()-]{6,20}$/', $v)) $phone = $v;
+        elseif ($name === '' && ($qq['t'] ?? '') === 'text' && preg_match('/اسم|name/u', $qt) && !preg_match('/شرك|company/u', $qt)) $name = mb_substr($v, 0, 120);
+        elseif ($company === '' && ($qq['t'] ?? '') === 'text' && preg_match('/شرك|مؤسس|company/u', $qt)) $company = mb_substr($v, 0, 150); }
+    $noLead = $F && (empty($F['lead']) || ($phone === '' && $email === ''));
+    if ($noLead && $slot !== '') $fail(422, t('لحجز موعد يلزم سؤال عن رقم الجوال أو البريد في النموذج.'));
     if ($F) foreach ($questions as $qi => $qq) if (($qq['t'] ?? '') === 'email' && $email === '') { $ev = trim((string)($in['q_' . $qi] ?? '')); if (filter_var($ev, FILTER_VALIDATE_EMAIL)) $email = $ev; }
     $lead = $noLead ? ['id' => 0] : ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $qb, $qw, $isCall, $refLead, $ans, $slot, $bk, $wid, $fail, $F) {
         $bid = 0;
