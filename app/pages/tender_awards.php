@@ -27,6 +27,7 @@ $aid = (int)($_GET['id'] ?? 0);
 if ($aid > 0) {
     @set_time_limit(60);
     $aw = tnd_award_get($aid);
+    if ($aw && ($aw['src'] ?? '') === 'gnews' && empty($aw['detail']) && function_exists('taws_enrich')) { taws_enrich(15); $aw = tnd_award_get($aid); }
     if (!$aw) { flash('error', t('الترسية غير موجودة.')); redirect(url('tender_awards')); }
     render(mb_strimwidth((string)$aw['title'], 0, 70, '…'), 'tender_awards', function () use ($aw) {
         $d = $aw['detail_arr']; $fl = tnd_country_flag((string)$aw['country']);
@@ -61,14 +62,16 @@ if ($aid > 0) {
           <div class="awd-head"><?php if ($fl): ?><span class="text-2xl leading-10"><?= $fl ?></span><?php endif; ?><h1 dir="auto"><?= e((string)$aw['title']) ?></h1></div>
           <div class="awd-meta">
             <?php if ($aw['country']): ?><span class="awd-chip"><?= e(tnd_country_name((string)$aw['country'], false)) ?></span><?php endif; ?>
-            <?php if ($aw['sector']): ?><span class="awd-chip"><?= ui_icon('spark', 'w-3.5 h-3.5') ?><?= e((string)$aw['sector']) ?></span><?php endif; ?>
+            <?php if ($aw['sector']): ?><span class="awd-chip"><?= ui_icon('spark', 'w-3.5 h-3.5') ?><?= e(($aw['src'] ?? '') === 'gnews' ? t('المصدر: %s', (string)$aw['sector']) : (string)$aw['sector']) ?></span><?php endif; ?>
             <?php if ($aw['published_at']): ?><span class="awd-chip"><?= e(t('نُشر: %s', fmt_date($aw['published_at'], 'd/m/Y'))) ?></span><?php endif; ?>
           </div>
           <?php if ($facts): ?><dl class="awd-facts"><?php foreach ($facts as [$k, $v]): ?><div class="awd-fact"><dt><?= e($k) ?></dt><dd dir="auto"><?= e($v) ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
           <?php if ($d['scope'] !== ''): ?><div class="awd-box"><h2><?= e(t('نطاق العقد')) ?></h2><p dir="auto"><?= e($d['scope']) ?></p></div><?php endif; ?>
           <?php if ($d['story']): ?><div class="awd-box"><h2><?= e(t('الخبر الكامل')) ?></h2><?php foreach ($d['story'] as $p): ?><p dir="auto"><?= e($p) ?></p><?php endforeach; ?>
             <?php if ($d['sources']): ?><p class="awd-src"><?= e(t('المصادر: %s', implode('، ', $d['sources']))) ?></p><?php endif; ?></div>
-          <?php elseif (!$d['facts']): ?><div class="awd-box"><p><?= e(t('تعذّر تحميل تفاصيل الخبر الآن. حاول تاني بعد شوية.')) ?></p></div><?php endif; ?>
+          <?php elseif (($aw['src'] ?? 'gcc') === 'gnews'): ?><div class="awd-box"><p><?= e(t('جارٍ إعداد ملخص عربي لهذا الخبر، وسيظهر هنا خلال دقائق.')) ?></p></div>
+          <?php elseif (!$d['facts'] && ($aw['src'] ?? 'gcc') === 'gcc'): ?><div class="awd-box"><p><?= e(t('تعذّر تحميل تفاصيل الخبر الآن، فحاول مرة أخرى بعد قليل.')) ?></p></div><?php endif; ?>
+          <?php if (($aw['src'] ?? 'gcc') !== 'gcc' && $aw['url']): ?><a class="awd-back" href="<?= e((string)$aw['url']) ?>" target="_blank" rel="noopener"><?= e(t('اقرأ الخبر في مصدره الأصلي')) ?> ↗</a><?php endif; ?>
         </div>
         <?php
     });
@@ -187,6 +190,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
             <?php if ($r['sector']): ?><span class="aw-sec"><?= ui_icon('spark', 'w-3.5 h-3.5') ?><?= e((string)$r['sector']) ?></span><?php endif; ?>
           </div>
           <div class="aw-rows">
+            <?php if ($r['country']): ?><div class="aw-r"><span class="k"><?= e(t('الدولة')) ?></span><span class="v"><?= e(tnd_country_name((string)$r['country'], false)) ?></span></div><?php endif; ?>
             <?php if ($r['client']): ?><div class="aw-r"><span class="k"><?= e(t('العميل')) ?></span><span class="v"><?= e((string)$r['client']) ?></span></div><?php endif; ?>
             <?php if ($r['winner']): ?><div class="aw-r"><span class="k"><?= e(t('الشركة الفائزة')) ?></span><span class="v aw-win"><?= e((string)$r['winner']) ?></span></div><?php endif; ?>
             <?php if ($r['value_text']): ?><div class="aw-r"><span class="k"><?= e(t('القيمة')) ?></span><span class="v aw-val"><?= e((string)$r['value_text']) ?></span></div><?php endif; ?>
