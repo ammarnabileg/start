@@ -107,8 +107,8 @@ function lead_popup(): string
         </div>
         <div class="flex flex-col min-h-0">
           <div id="pd-tabs" class="pd-tabs" role="tablist"><?php foreach (['dt' => ['user', t('البيانات')], 'ct' => ['chat', t('التواصل')], 'dl' => ['wallet', t('الصفقات')], 'em' => ['mail', t('البريد')]] + (crm_has_key() ? ['sg' => ['spark', t('إشارات')]] : []) as $k => $v): ?><button type="button" role="tab" data-pt="<?= $k ?>"<?= $k === 'dt' ? ' class="on"' : '' ?>><?= ui_icon($v[0], 'w-4 h-4') ?><span><?= e($v[1]) ?></span><i data-ptn="<?= $k ?>"></i></button><?php endforeach; ?><span class="pd-tabs-ink" aria-hidden="true"></span></div>
-          <div class="p-5 pd-pane overflow-y-auto max-h-[62vh]" data-pane="dt" id="pd-p-info"></div>
-          <div class="p-5 flex flex-col min-h-0 pd-pane hidden overflow-y-auto max-h-[62vh]" data-pane="ct">
+          <div class="p-5 pd-pane overflow-y-auto" data-pane="dt" id="pd-p-info"></div>
+          <div class="p-5 flex flex-col min-h-0 pd-pane hidden overflow-y-auto" data-pane="ct">
           <div id="pd-intel"></div>
           <div id="pd-oc" class="pd-oc hidden"></div>
           <div id="pd-logbox" class="hidden">
@@ -121,7 +121,7 @@ function lead_popup(): string
           <div class="flex items-center gap-2 mt-4 mb-2"><b class="text-sm text-ink-900"><?= e(t('سجل التواصل')) ?></b><span id="pd-acts-n" class="text-[11px] text-ink-400"></span><div id="pd-tf" class="ms-auto flex gap-1"></div></div>
           <ol id="pd-acts" class="pd-tl"></ol>
           </div>
-          <?php foreach (['dl', 'em', 'sg'] as $k): ?><div class="p-5 pd-pane hidden overflow-y-auto max-h-[62vh]" data-pane="<?= $k ?>" id="pd-p-<?= $k ?>"></div><?php endforeach; ?>
+          <?php foreach (['dl', 'em', 'sg'] as $k): ?><div class="p-5 pd-pane hidden overflow-y-auto" data-pane="<?= $k ?>" id="pd-p-<?= $k ?>"></div><?php endforeach; ?>
         </div>
       </div>
       <div class="flex items-center gap-2 px-5 py-3 border-t border-ink-100 bg-ink-50/60"><button type="button" id="pd-keys-b" class="text-[11px] text-ink-500 hidden sm:inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-ink-100"><kbd class="pd-kbd">?</kbd> <?= e(t('اختصارات الكيبورد')) ?></button><span class="ms-auto"></span>
