@@ -36,13 +36,21 @@ $recent = mcp_actions_recent($wid, 12);
 $tokens = mcp_tokens_list($wid);
 $mcpUrl = base_url() . '/index.php?p=mcp';
 
-render(t('المساعد الخارجي'), 'connect_ai', function () use ($tokens, $mcpUrl, $newToken) {
+render(t('المساعد الخارجي'), 'connect_ai', function () use ($tokens, $mcpUrl, $newToken, $recent) {
     $step = function (int $n, string $title) { return '<div class="flex items-center gap-2 mb-3"><span class="w-7 h-7 rounded-full bg-brand-600 text-[#fff] grid place-items-center text-sm font-bold shrink-0">' . $n . '</span><b class="text-ink-900">' . e($title) . '</b></div>'; };
     ?>
-    <p class="text-sm text-ink-500 mb-5"><?= e(t('اربط ChatGPT أو Claude بمنصتك فيدير العمل من داخل المحادثة: يقرأ حساباتك ومنشوراتك ومخزون المحتوى، ويبدأ خطط محتوى جديدة. ثلاث خطوات:')) ?></p>
+    <?php $lastU = ''; foreach ($tokens as $tk0) if ($tk0['last_used_at'] && $tk0['last_used_at'] > $lastU) $lastU = (string)$tk0['last_used_at']; ?>
+    <div class="cax-hero">
+      <span class="cax-ic"><?= ui_icon('spark', 'w-6 h-6') ?></span>
+      <div class="flex-1 min-w-0"><h2><?= e(t('اربط مساعدك الذكي بالمنصة')) ?></h2>
+    <p class="cax-sub"><?= e(t('اربط ChatGPT أو Claude بمنصتك فيدير العمل من داخل المحادثة: يقرأ حساباتك ومنشوراتك ومخزون المحتوى، ويبدأ خطط محتوى جديدة. ثلاث خطوات:')) ?></p>
+        <div class="cax-st"><span class="<?= $tokens ? 'on' : '' ?>"><i></i><?= e($tokens ? t('%s توكن فعّال', count($tokens)) : t('غير مربوط بعد')) ?></span><?php if ($lastU): ?><span><?= e(t('آخر استخدام: %s', $lastU)) ?></span><?php endif; ?><span><?= e(t('يدعم ChatGPT و Claude و Cursor وغيرها')) ?></span></div>
+      </div>
+    </div>
+    <div class="cax-grid"><div class="cax-steps">
 
     <div class="space-y-4">
-      <div class="card p-5">
+      <div class="card p-5 cax-step">
         <?= $step(1, t('أنشئ توكنًا')) ?>
         <?php if ($newToken): ?>
         <div class="rounded-xl border border-brand-300 bg-brand-50/60 p-3 mb-4">
@@ -51,30 +59,27 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
             <button type="button" class="btn-ghost !py-1.5" onclick="navigator.clipboard.writeText(document.getElementById('newtok').textContent);this.textContent='✓'"><?= e(t('نسخ')) ?></button></div>
         </div>
         <?php endif; ?>
-        <form method="post" data-no-ajax class="grid sm:grid-cols-2 gap-3 items-end">
+        <form method="post" data-no-ajax class="space-y-3">
           <?= csrf_field() ?><input type="hidden" name="action" value="create">
           <label class="block"><span class="label"><?= e(t('اسم للتمييز')) ?></span><input name="name" class="input" placeholder="<?= e(t('مثال: ChatGPT الخاص بي')) ?>" maxlength="120"></label>
           <label class="block"><span class="label"><?= e(t('الصلاحية')) ?></span>
-            <select name="scope" class="input" id="ca-scope">
-              <option value="read"><?= e(t('قراءة فقط (الأكثر أمانًا)')) ?></option>
-              <option value="write"><?= e(t('قراءة وبدء خطط المحتوى')) ?></option>
-              <option value="publish"><?= e(t('نشر: قراءة وخطط ونشر وجدولة مباشرة')) ?></option>
-              <option value="admin"><?= e(t('مدير (خطر): كل ما سبق مع صرف الإعلانات والحذف')) ?></option>
-            </select></label>
-          <p id="ca-warn" class="sm:col-span-2 text-[11px] text-red-700 hidden"><?= e(t('تنبيه: توكن «مدير» يطلق حملات إعلانية بمصروف فعلي، ويحذف منشورات وخططًا، مباشرةً ودون موافقة. أنشئه عند الحاجة فقط، واحذفه إذا تسرّب. تُسجَّل كل عملية في الأسفل.')) ?></p>
-          <div class="sm:col-span-2"><button class="btn-primary"><?= e(t('أنشئ التوكن')) ?></button></div>
+<span class="cax-scopes" id="ca-scope">
+              <?php foreach ([['read', t('قراءة فقط'), t('الأكثر أمانًا: يعرض البيانات دون تغيير')], ['write', t('قراءة وخطط'), t('يبدأ خطط المحتوى')], ['publish', t('نشر'), t('ينشر ويجدول مباشرة')], ['admin', t('مدير'), t('كل شيء مع صرف الإعلانات والحذف')]] as $i => [$v, $l, $d]): ?>
+              <label class="cax-sc <?= $v === 'admin' ? 'danger' : '' ?>"><input type="radio" name="scope" value="<?= $v ?>" <?= $i === 0 ? 'checked' : '' ?>><b><?= e($l) ?></b><small><?= e($d) ?></small></label>
+              <?php endforeach; ?></span></label>
+          <p id="ca-warn" class="text-[11px] text-red-700 hidden"><?= e(t('تنبيه: توكن «مدير» يطلق حملات إعلانية بمصروف فعلي، ويحذف منشورات وخططًا، مباشرةً ودون موافقة. أنشئه عند الحاجة فقط، واحذفه إذا تسرّب. تُسجَّل كل عملية في الأسفل.')) ?></p>
+          <div><button class="btn-primary"><?= e(t('أنشئ التوكن')) ?></button></div>
         </form>
-        <script>(function(){var s=document.getElementById('ca-scope'),w=document.getElementById('ca-warn');if(s&&w)s.addEventListener('change',function(){w.classList.toggle('hidden',s.value!=='admin');});})();</script>
+        <script>(function(){var s=document.getElementById('ca-scope'),w=document.getElementById('ca-warn');if(s&&w)s.addEventListener('change',function(e){w.classList.toggle('hidden',e.target.value!=='admin');});})();</script>
       </div>
 
-      <div class="card p-5">
+      <div class="card p-5 cax-step">
         <?= $step(2, t('أضِف الرابط في تطبيقك')) ?>
         <div class="flex gap-2 items-center mb-2"><code id="mcpurl" class="flex-1 text-xs bg-ink-50 border border-ink-200 rounded-lg p-2 overflow-x-auto" dir="ltr"><?= e($mcpUrl) ?></code>
           <button type="button" class="btn-ghost !py-1.5" onclick="navigator.clipboard.writeText(document.getElementById('mcpurl').textContent);this.textContent='✓'"><?= e(t('نسخ')) ?></button></div>
         <p class="text-[11px] text-ink-400 mb-3"><?= e(t('القاعدة واحدة في كل التطبيقات: الصق الرابط أعلاه، وأضِف ترويسة مصادقة: Authorization بقيمة «Bearer» ثم مسافة ثم التوكن. التطبيقات التي تدعم MCP عبر رابط (Streamable HTTP):')) ?></p>
-        <div class="divide-y divide-ink-100 text-sm">
-          <?php foreach ([
-            ['ChatGPT', t('الإعدادات ← Connectors ← Add custom MCP server. ChatGPT يوفّر «OAuth or no authentication» فقط (مفيش خانة Bearer)، فحُطّ التوكن في الرابط: في خانة Server URL الصق الرابط أعلاه وأضِف في آخره «&token=التوكن»، وسيب Authentication على «No authentication».')],
+        <?php $APPS = [
+            ['ChatGPT', t('الإعدادات ← Connectors ← Add custom MCP server. ChatGPT يوفّر «OAuth or no authentication» فقط (لا توجد خانة Bearer)، فضع التوكن في الرابط: في خانة Server URL الصق الرابط أعلاه وأضِف في آخره «&token=التوكن»، وسيب Authentication على «No authentication».')],
             ['Claude', t('الإعدادات ← Connectors ← Add custom connector، الصق الرابط، والتوكن بصيغة Bearer.')],
             [t('Claude Code (الطرفية)'), t('نفّذ: claude mcp add --transport http watad «الرابط» --header "Authorization: Bearer «التوكن»".')],
             ['Cursor', t('Settings ← MCP ← Add new server، النوع HTTP، الصق الرابط وأضِف ترويسة Authorization: Bearer «التوكن».')],
@@ -84,13 +89,13 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
             ['Zed', t('في settings.json ضمن context_servers أضِف: {"source":"custom","url":"الرابط","headers":{"Authorization":"Bearer التوكن"}}.')],
             ['Raycast', t('Settings ← AI ← Model Context Protocol ← أضف خادمًا بالرابط والتوكن (Bearer).')],
             ['n8n', t('عقدة MCP Client ← نوع الاتصال Streamable HTTP ← ضع الرابط وترويسة Authorization: Bearer «التوكن».')],
-          ] as $row): ?>
-          <div class="py-2 flex gap-3"><b class="text-ink-900 shrink-0 min-w-[7.5rem]"><?= e($row[0]) ?></b><span class="text-ink-600 min-w-0" dir="auto"><?= e($row[1]) ?></span></div>
-          <?php endforeach; ?>
-        </div>
+          ]; ?>
+        <div class="cax-apps" id="cax-apps"><?php foreach ($APPS as $i => $row): ?><button type="button" class="<?= $i ? '' : 'on' ?>" data-a="<?= $i ?>"><span><?= e(mb_strtoupper(mb_substr($row[0], 0, 1))) ?></span><?= e($row[0]) ?></button><?php endforeach; ?></div>
+        <?php foreach ($APPS as $i => $row): ?><div class="cax-how" data-ah="<?= $i ?>" <?= $i ? 'hidden' : '' ?> dir="auto"><?= e($row[1]) ?></div><?php endforeach; ?>
+        <script>(function(){var g=document.getElementById('cax-apps');g.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b)return;g.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});document.querySelectorAll('[data-ah]').forEach(function(h){h.hidden=h.dataset.ah!==b.dataset.a;});});})();</script>
       </div>
 
-      <div class="card p-5">
+      <div class="card p-5 cax-step">
         <?= $step(3, t('استخدمه من داخل المحادثة')) ?>
         <p class="text-sm text-ink-600 mb-2"><?= e(t('اكتب للمساعد بالعربي أو الإنجليزي، مثلًا:')) ?></p>
         <ul class="text-sm text-ink-700 space-y-1.5 list-disc ps-5">
@@ -101,7 +106,8 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       </div>
     </div>
 
-    <div class="card p-5 mt-5">
+    </div><div class="cax-side">
+    <div class="card p-5">
       <div class="flex items-center gap-3 mb-3"><b class="text-ink-900 flex-1"><?= e(t('التوكنات')) ?></b>
         <?php if ($tokens): ?><form method="post" data-no-ajax onsubmit="return confirm('<?= e(t('حذف كل التوكنات؟ سيتوقف أي اتصال مع ChatGPT أو Claude فورًا، ولا يمكن التراجع.')) ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="delete_all"><button class="btn-ghost !py-1.5 text-red-600"><?= e(t('امسح كل التوكنات')) ?></button></form><?php endif; ?>
       </div>
@@ -133,7 +139,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
                 </select></label>
               <button class="btn-primary !py-1.5 w-full"><?= e(t('حفظ الصلاحية')) ?></button>
             </form>
-            <form method="post" data-no-ajax onsubmit="return confirm('<?= e(t('إعادة توليد التوكن؟ التوكن الحالي هيبطل فورًا، وهتحتاج تحدّث الرابط/التوكن في تطبيقك.')) ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="regen"><input type="hidden" name="id" value="<?= $sid ?>">
+            <form method="post" data-no-ajax onsubmit="return confirm('<?= e(t('إعادة توليد التوكن؟ سيتوقف التوكن الحالي فورًا، وستحتاج إلى تحديث الرابط أو التوكن في تطبيقك.')) ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="regen"><input type="hidden" name="id" value="<?= $sid ?>">
               <button class="btn-ghost !py-1.5 w-full"><?= e(t('إعادة توليد التوكن')) ?></button></form>
             <form method="post" data-no-ajax onsubmit="return confirm('<?= e(t('حذف التوكن؟ سيتوقف أي اتصال يستخدمه.')) ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $sid ?>">
               <button class="btn-ghost !py-1.5 w-full text-red-600"><?= e(t('حذف التوكن')) ?></button></form>
@@ -144,7 +150,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       <?php endif; ?>
     </div>
 
-    <div class="card p-5 mt-5">
+    <div class="card p-5">
       <b class="text-ink-900 block mb-3"><?= e(t('سجل النشر عبر المساعد')) ?></b>
       <?php if (!$recent): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد عمليات بعد.')) ?></p><?php else: ?>
       <div class="divide-y divide-ink-100 text-sm">
@@ -158,4 +164,5 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       </div>
       <?php endif; ?>
     </div>
+    </div></div>
 <?php });
