@@ -44,7 +44,7 @@
     var kwH = $('#au-kw'), chips = $('#au-chips'), kwIn = $('#au-kwin'), modeH = $('#au-mode');
     var kws = kwH.value.split(/[,،\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
     function plat() { var r = $('#au-accs input:checked'); return r ? r.dataset.plat : A.plat; }
-    function canDm() { return A.dm.indexOf(plat()) > -1; }
+    function canDm() { return (form.elements.trigger && form.elements.trigger.value === 'dm') || ($('#au-dmwrap') && !$('#au-accs') && A.dm.indexOf(plat()) < 0 && form.dataset.dm === '1') || A.dm.indexOf(plat()) > -1; }
     function drawChips() {
       $$('.au-chip', chips).forEach(function (c) { c.remove(); });
       kws.forEach(function (k, i) {
@@ -100,7 +100,7 @@
       c.textContent = (tryIn && tryIn.value.trim()) || (kws[0] ? A.sampleC.replace(/بكام/, kws[0]) : A.sampleC);
       var rp = form.comment_reply.value.trim(), dm = form.dm_message ? form.dm_message.value.trim() : '';
       $('#pv-r').textContent = rp || A.emptyR; $('#pv-rw').classList.toggle('opacity-50', !rp);
-      var dw = $('#pv-dw'); dw.classList.toggle('hidden', !canDm()); $('#pv-d').textContent = dm || A.emptyD; $('#pv-d').classList.toggle('opacity-60', !dm);
+      var dw = $('#pv-dw'); if (dw) dw.classList.toggle('hidden', !canDm()); $('#pv-d').textContent = dm || A.emptyD; $('#pv-d').classList.toggle('opacity-60', !dm);
     }
     // الرسالة الخاصة حسب المنصة
     function platUi() {
@@ -125,7 +125,7 @@
       if (kwIn.value.trim()) { add(kwIn.value); kwIn.value = ''; }
       var err = '', dm = form.dm_message ? form.dm_message.value.trim() : '';
       var aiMode = !!form.querySelector('input[name=reply_mode][value=ai]:checked') || !document.getElementById('au-fixedwrap') || document.getElementById('au-fixedwrap').classList.contains('hidden');
-      if (!form.elements['name'].value.trim()) err = A.needName; else if (!aiMode && canDm() && !dm) err = A.needDm; else if (!aiMode && !canDm() && !form.comment_reply.value.trim()) err = A.needReply;
+      if (!form.elements['name'].value.trim()) err = A.needName; else if (!aiMode && canDm() && !dm && !(form.querySelector('input[name=dm_mode][value=ai]:checked'))) err = A.needDm; else if (!aiMode && !canDm() && !form.comment_reply.value.trim()) err = A.needReply;
       $('#au-err').textContent = err; if (err) { e.preventDefault(); return; }
       sending = true;
     });
