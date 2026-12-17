@@ -45,6 +45,11 @@ function frm_norm(array $f): array
     if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078A4C';
     if (!in_array($f['contact'], ['req', 'opt', 'off'], true)) $f['contact'] = 'req';
     $f['q'] = cap_questions(['questions' => (array)$f['q']]);
+    if (!empty($f['book'])) { // الحجز القديم كمفتاح يتحول إلى سؤال «موعد»
+        $has = false; foreach ($f['q'] as $qq) if ($qq['t'] === 'slot') $has = true;
+        if (!$has) $f['q'] = cap_questions(['questions' => array_merge($f['q'], [['q' => t('احجز موعدًا'), 't' => 'slot', 'r' => false, 'h' => '', 'b' => ['d' => $f['bk_days'], 'f' => $f['bk_from'], 'to' => $f['bk_to'], 'len' => $f['bk_len'], 'ah' => $f['bk_ahead'], 'nt' => $f['bk_notice']]]])]);
+        $f['book'] = 0;
+    }
     return $f;
 }
 
@@ -118,4 +123,11 @@ function frm_can_edit(array $f): bool
 function frm_user_names(): array
 {
     try { $s = db()->query('SELECT id, name FROM users'); $o = []; foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['id']] = (string)$r['name']; return $o; } catch (Throwable $e) { return []; }
+}
+
+/** إعدادات الحجز من سؤال «موعد» */
+function frm_slot_cfg(array $q, string $color = '#078A4C'): array
+{
+    $b = (array)($q['b'] ?? []);
+    return frm_book_cfg(['bk_days' => $b['d'] ?? [0, 1, 2, 3, 4], 'bk_from' => $b['f'] ?? '10:00', 'bk_to' => $b['to'] ?? '17:00', 'bk_len' => $b['len'] ?? 30, 'bk_ahead' => $b['ah'] ?? 14, 'bk_notice' => $b['nt'] ?? 3, 'color' => $color]);
 }

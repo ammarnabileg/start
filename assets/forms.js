@@ -21,6 +21,14 @@
       if (x.t === 'select') return '<div class="fq-pv fq-sel">' + esc(L.o) + ' ▾</div>';
       return '';
     }
+    if (x.t === 'slot') {
+      var b = x.b || (x.b = { d: [0, 1, 2, 3, 4], f: '10:00', to: '17:00', len: 30, ah: 14, nt: 3 });
+      return '<div class="fq-slot"><div class="fm-days">' + L.days.map(function (dn, di) { return '<label><input type="checkbox" data-bd="' + di + '"' + (b.d.indexOf(di) > -1 ? ' checked' : '') + (ro ? ' disabled' : '') + '><span>' + esc(dn) + '</span></label>'; }).join('') + '</div>' +
+        '<div class="fq-sg"><label><span>' + esc(L.bf) + '</span><input type="time" class="input" data-bk="f" value="' + esc(b.f) + '"></label><label><span>' + esc(L.bt) + '</span><input type="time" class="input" data-bk="to" value="' + esc(b.to) + '"></label>' +
+        '<label><span>' + esc(L.blen) + '</span><select class="input" data-bk="len">' + [15, 20, 30, 45, 60, 90, 120].map(function (m) { return '<option' + (+b.len === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
+        '<label><span>' + esc(L.bah) + '</span><input type="number" min="1" max="60" class="input" data-bk="ah" value="' + (+b.ah) + '"></label><label><span>' + esc(L.bnt) + '</span><input type="number" min="0" max="168" class="input" data-bk="nt" value="' + (+b.nt) + '"></label></div>' +
+        '<small class="fq-sh">' + esc(L.bhint) + '</small></div>';
+    }
     if (x.t === 'bool') return '<div class="fq-pv fq-bool"><span>○ ' + esc(L.yes) + '</span><span>○ ' + esc(L.no) + '</span></div>';
     return '<div class="fq-pv fq-line' + (x.t === 'para' ? ' para' : '') + '">' + esc(L.ans) + ' · ' + esc(F.types[x.t] || '') + '</div>';
   }
@@ -45,6 +53,8 @@
       c.querySelector('.fq-t').addEventListener('change', function () { x.t = this.value; if (CH[x.t] && !x.o.length) x.o = [L.o + ' 1']; sync(); mark(); draw(); focusQ(i); });
       c.querySelector('.fq-req input').addEventListener('change', function () { x.r = this.checked; sync(); mark(); });
       c.querySelectorAll('.fq-o input[data-k]').forEach(function (inp) { inp.addEventListener('input', function () { x.o[+inp.dataset.k] = inp.value; sync(); mark(); }); });
+      c.querySelectorAll('[data-bd]').forEach(function (cb) { cb.addEventListener('change', function () { var d = +cb.dataset.bd; x.b.d = x.b.d.filter(function (z) { return z !== d; }); if (cb.checked) x.b.d.push(d); x.b.d.sort(); sync(); mark(); }); });
+      c.querySelectorAll('[data-bk]').forEach(function (inp) { inp.addEventListener('change', function () { var k = inp.dataset.bk; x.b[k] = (k === 'f' || k === 'to') ? inp.value : +inp.value; sync(); mark(); }); });
       c.querySelectorAll('[data-ok]').forEach(function (bt) { bt.onclick = function () { x.o.splice(+bt.dataset.ok, 1); sync(); mark(); draw(); }; });
       var oin = c.querySelector('.fq-oin');
       if (oin) {
@@ -66,7 +76,7 @@
   function focusQ(i) { var n = box.querySelectorAll('.fq')[i]; if (n) { n.classList.add('on'); var q = n.querySelector('.fq-q'); if (q) q.focus(); } }
 
   document.querySelectorAll('[data-add]').forEach(function (b) {
-    b.onclick = function () { var t = b.dataset.add; Q.push({ q: '', t: t, o: CH[t] ? [L.o + ' 1'] : [], r: true, h: '' }); sync(); mark(); draw(); focusQ(Q.length - 1); box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    b.onclick = function () { var t = b.dataset.add; Q.push({ q: t === 'slot' ? (F.types.slot || '') : '', t: t, o: CH[t] ? [L.o + ' 1'] : [], r: t !== 'slot', h: '' }); sync(); mark(); draw(); focusQ(Q.length - 1); box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   });
   form.addEventListener('input', function (e) { if (!e.target.closest('#fm-qs')) mark(); });
 
@@ -100,6 +110,4 @@
       var a = document.createElement('a'); a.download = 'qr-' + (b.getAttribute('data-qrdl') || 'form').replace(/[^\w\u0600-\u06FF-]+/g, '-') + '.png'; a.href = c.toDataURL('image/png'); a.click();
     });
   });
-  var bk = document.getElementById('fm-book'), box = document.querySelector('[data-bk]');
-  if (bk && box) { var f = function () { box.hidden = !bk.checked; }; bk.addEventListener('change', f); f(); }
 })();
