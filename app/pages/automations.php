@@ -228,17 +228,17 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                   <span class="absolute -bottom-1 -end-1"><?= platform_icon((string)($it['platform'] ?? ''), 'w-[16px] h-[16px]', 'badge') ?></span>
                 </span>
                 <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2"><span class="au-kind cmt"><?= e(t('تعليق')) ?></span><?php if (!empty($it['ai'])): ?><span class="rounded-md bg-brand-50 text-brand-700 px-1.5 py-0.5 text-[10px] font-semibold">✦ <?= e(t('ذكاء اصطناعي')) ?></span><?php endif; ?><span class="au-name text-sm font-medium text-ink-900 truncate"><?= e($it['name'] ?? '') ?></span><span class="au-dot w-1.5 h-1.5 rounded-full shrink-0 <?= $io ? 'bg-lime-500 animate-pulse' : 'bg-ink-300' ?>"></span></div>
+                  <div class="flex items-center gap-2"><?php $isDmIt = ($it['trigger'] ?? '') === 'dm'; ?><span class="au-kind <?= $isDmIt ? 'msg' : 'cmt' ?>"><?= e($isDmIt ? t('رسالة') : t('تعليق')) ?></span><?php if (!empty($it['ai'])): ?><span class="rounded-md bg-brand-50 text-brand-700 px-1.5 py-0.5 text-[10px] font-semibold">✦ <?= e(t('ذكاء اصطناعي')) ?></span><?php endif; ?><span class="au-name text-sm font-medium text-ink-900 truncate"><?= e($it['name'] ?? '') ?></span><span class="au-dot w-1.5 h-1.5 rounded-full shrink-0 <?= $io ? 'bg-lime-500 animate-pulse' : 'bg-ink-300' ?>"></span></div>
                   <div class="flex flex-wrap gap-1 mt-1.5">
                     <?php foreach (array_slice($kw, 0, 4) as $k): ?><span class="rounded-md bg-ink-100 text-ink-600 px-1.5 py-0.5 text-[10px]"><?= e($k) ?></span><?php endforeach; ?>
                     <?php if (count($kw) > 4): ?><span class="text-[10px] text-ink-400">+<?= count($kw) - 4 ?></span><?php endif; ?>
-                    <?php if (!$kw): ?><span class="rounded-md bg-amber-50 text-amber-700 px-1.5 py-0.5 text-[10px]"><?= e(t('أي تعليق')) ?></span><?php endif; ?>
+                    <?php if (!$kw): ?><span class="rounded-md bg-amber-50 text-amber-700 px-1.5 py-0.5 text-[10px]"><?= e(($it['trigger'] ?? '') === 'dm' ? t('أي رسالة') : t('أي تعليق')) ?></span><?php endif; ?>
                   </div>
                   <div class="flex items-center gap-3 mt-1.5 text-[11px] text-ink-500 tabular-nums">
                     <span title="<?= e(t('مرات التشغيل')) ?>">⚡ <?= (int)($s['triggered'] ?? 0) ?></span>
                     <span title="<?= e(t('رسائل اتبعتت')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg> <?= (int)($s['dmsSent'] ?? 0) ?></span>
                     <?php if ((int)($s['dmsFailed'] ?? 0)): ?><span class="text-red-600" title="<?= e(t('رسائل فشلت')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.5v.01"/></svg> <?= (int)$s['dmsFailed'] ?></span><?php endif; ?>
-                    <span class="truncate"><?= e(!empty($it['platformPostId']) ? t('منشور واحد') : t('كل المنشورات')) ?></span>
+                    <span class="truncate"><?= e(($it['trigger'] ?? '') === 'dm' ? t('الرسائل الخاصة') : (!empty($it['platformPostId']) ? t('منشور واحد') : t('كل المنشورات'))) ?></span>
                   </div>
                 </div>
               </a>
@@ -348,8 +348,8 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 </div>
                 <?php endif; ?>
                 <div id="au-aiwrap" class="<?= $isAi ? '' : 'hidden' ?> space-y-2">
-                  <?php if ($trig !== 'dm'): ?><label class="label !mb-0"><?= e(t('تعليمات للرد (اختياري)')) ?></label>
-                  <textarea name="ai_instructions" data-ai="auto_msg,improve,shorten" rows="2" maxlength="500" class="input" dir="auto" placeholder="<?= e(t('مثال: رد باختصار، واطلب منه يبعت رسالة خاصة لتفاصيل الوظيفة')) ?>"><?= e($a['instructions'] ?? '') ?></textarea><?php endif; ?>
+                  <label class="label !mb-0"><?= e(t('تعليمات للرد (اختياري)')) ?></label>
+                  <textarea name="ai_instructions" data-ai="auto_msg,improve,shorten" rows="2" maxlength="500" class="input" dir="auto" placeholder="<?= e(t('مثال: رد باختصار، واطلب منه يبعت رسالة خاصة لتفاصيل الوظيفة')) ?>"><?= e($a['instructions'] ?? '') ?></textarea>
                   <p class="text-[11px] text-ink-500"><?= e($trig === 'dm' ? t('يرد في المحادثة من ملف شركتك، وعلى الرسائل الجديدة فقط (من وقت التشغيل). الرسائل التي تحتاج إنسانًا تُحوَّل إليك بدل الرد.') : t('بيرد رد عام تحت التعليق من ملف شركتك، وعلى التعليقات الجديدة بس (من وقت التشغيل). التعليقات اللي محتاجة إنسان بتتحول لك بدل الرد.')) ?></p>
                 </div>
                 <div id="au-fixedwrap" class="<?= $isAi ? 'hidden' : '' ?> space-y-3">
