@@ -26,7 +26,7 @@ function ca_form_body(string $platform, bool $isCreate): array
 
 // ردود بالذكاء الاصطناعي: القاعدة بتتخزن عندنا والمنصة بتشغلها (app/modules/ai_cmrules.php)
 $acrId = (string)($_POST['id'] ?? '');
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('acr_put') && (($_POST['reply_mode'] ?? '') === 'ai' || ($_POST['dm_mode'] ?? '') === 'ai' || ($_POST['trigger'] ?? '') === 'dm' || acr_is_id($acrId))) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('acr_put') && (isset($_POST['targets']) || ($_POST['reply_mode'] ?? '') === 'ai' || ($_POST['dm_mode'] ?? '') === 'ai' || ($_POST['trigger'] ?? '') === 'dm' || acr_is_id($acrId))) {
     $wid0 = (int)ws('id'); $act = (string)($_POST['action'] ?? '');
     $J = function ($d) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
     $setOn = function (array $r, bool $on) { if ($on && empty($r['on'])) $r['since'] = time(); $r['on'] = $on ? 1 : 0; return $r; }; // التشغيل من جديد = الجديد من دلوقتي بس
@@ -40,6 +40,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('acr_put') && (($_P
         if (!can('automations.manage')) flash('error', t('الحذف لصاحب الشركة بس.'));
         else { acr_delete($wid0, $acrId); log_activity('automation.delete', $acrId); flash('success', t('تم حذف الرد التلقائي.')); }
         redirect(url('automations'));
+    }
+    if ($act === 'create' && isset($_POST['targets'])) {
+        // إنشاء موحّد: نفس الإعدادات للتعليقات والرسائل، وتُنشأ قاعدة لكل نوع مربوطتين ببعض
+        $back = url('automations', ['new' => 1]);
+        $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100);
+        if ($name === '') { flash('error', t('اكتب اسمًا للرد التلقائي.')); redirect($back); }
+        $tg = array_values(array_intersect(['comment', 'dm'], (array)$_POST['targets']));
+        if (!$tg) { flash('error', t('اختر التعليقات أو الرسائل أو كليهما.')); redirect($back); }
+        $accId = (string)($_POST['account_id'] ?? ''); $acc = null;
+        if ($z) foreach (ip_accounts($z, array_values(array_unique(array_merge(ip_automation_platforms(), acr_dm_platforms())))) as $x) if ($x['_id'] === $accId) $acc = $x;
+        if (!$acc) { flash('error', t('اختار الحساب.')); redirect($back); }
+        $pl = (string)$acc['platform'];
+        if (!in_array($pl, ip_automation_platforms(), true)) $tg = array_values(array_diff($tg, ['comment']));
+        if (!in_array($pl, acr_dm_platforms(), true)) $tg = array_values(array_diff($tg, ['dm']));
+        if (!$tg) { flash('error', t('هذا الحساب لا يدعم ما اخترته.')); redirect($back); }
+        $mode = (($_POST['reply_mode'] ?? '') === 'ai') ? 'ai' : 'fixed';
+        $dmode = (($_POST['dm_mode'] ?? '') === 'ai') ? 'ai' : 'fixed';
+        $dmText = mb_substr(trim((string)($_POST['dm_message'] ?? '')), 0, 1000); $dIns = mb_substr(trim((string)($_POST['dm_instructions'] ?? '')), 0, 500);
+        $cReply = mb_substr(trim((string)($_POST['comment_reply'] ?? '')), 0, 1000);
+        if (in_array('dm', $tg, true) && $dmode === 'fixed' && $dmText === '') { flash('error', t('اكتب نص الرسالة الخاصة.')); redirect($back); }
+        if ((($mode === 'ai' && in_array('comment', $tg, true)) || $dmode === 'ai') && (!function_exists('ai_connection') || !ai_connection())) { flash('error', t('اربط الذكاء الاصطناعي من صفحة التكاملات أولًا.')); redirect($back); }
+        $match = (string)($_POST['match_mode'] ?? 'contains'); if (!in_array($match, ['exact', 'contains', 'word'], true)) $match = 'contains';
+        $kw = ip_split_keywords((string)($_POST['keywords'] ?? '')); $on = !empty($_POST['is_active']);
+        $base = ['acc' => $accId, 'plat' => $pl, 'acc_name' => (string)($acc['displayName'] ?? $acc['username'] ?? ''), 'name' => $name, 'kw' => $kw, 'match' => $match, 'n' => 0, 'log' => [], 'created' => time()];
+        $ids = []; foreach ($tg as $k) $ids[$k] = 'ai_' . bin2hex(random_bytes(5));
+        foreach ($tg as $k) {
+            $r = $base + ['id' => $ids[$k], 'trig' => $k];
+            if (count($ids) > 1) $r['pair'] = $ids[$k === 'dm' ? 'comment' : 'dm'];
+            if ($k === 'comment') { $r += ['post' => trim((string)($_POST['platform_post_id'] ?? '')), 'mode' => $mode, 'ins' => mb_substr(trim((string)($_POST['ai_instructions'] ?? '')), 0, 500), 'reply' => $cReply, 'dmode' => ip_automation_dm_platform($pl) ? $dmode : 'none', 'dtext' => $dmText, 'dins' => $dIns]; }
+            else { $r += ['post' => '', 'mode' => $dmode, 'text' => $dmText, 'ins' => $dIns]; }
+            acr_put($wid0, $setOn($r, $on));
+        }
+        log_activity('automation.create', $name);
+        flash('success', count($tg) > 1 ? t('تم إنشاء الرد التلقائي على التعليقات والرسائل معًا بالإعدادات نفسها.') : t('تم إنشاء الرد التلقائي.'));
+        redirect(url('automations', ['id' => $ids[$tg[0]]]));
     }
     if ($act === 'create' || $act === 'update') {
         $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100);
@@ -68,6 +103,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('acr_put') && (($_P
         else { $rule['reply'] = mb_substr(trim((string)($_POST['comment_reply'] ?? '')), 0, 1000); $rule['dmode'] = $dmode; $rule['dtext'] = $dmText; $rule['dins'] = mb_substr(trim((string)($_POST['dm_instructions'] ?? '')), 0, 500); }
         $rule = $setOn($rule, !empty($_POST['is_active']));
         acr_put($wid0, $rule);
+        if ($act === 'update' && !empty($rule['pair']) && ($sib = acr_get($wid0, (string)$rule['pair']))) { // القاعدة المرتبطة تأخذ الإعدادات المشتركة
+            $sib['name'] = $rule['name']; $sib['kw'] = $rule['kw']; $sib['match'] = $rule['match'];
+            if ($isDm) { $sib['dtext'] = $rule['text'] ?? ''; if (isset($rule['ins'])) $sib['dins'] = $rule['ins']; if (($sib['dmode'] ?? 'none') !== 'none') $sib['dmode'] = $rule['mode'] ?? 'fixed'; }
+            else { if (($rule['dmode'] ?? 'none') !== 'none') { $sib['mode'] = $rule['dmode']; $sib['text'] = $rule['dtext'] ?? ''; $sib['ins'] = $rule['dins'] ?? ''; } }
+            acr_put($wid0, $setOn($sib, !empty($rule['on'])));
+        }
         log_activity('automation.' . $act, $rule['name']);
         flash('success', $act === 'create' ? ($isDm ? t('تم إنشاء الرد التلقائي على الرسائل الخاصة. سيرد على الرسائل الجديدة فقط من الآن.') : t('تم إنشاء الرد التلقائي بالذكاء الاصطناعي. هيرد على التعليقات الجديدة بس من دلوقتي.')) : t('تم حفظ التعديلات.'));
         redirect(url('automations', ['id' => $rule['id']]));
@@ -168,7 +209,7 @@ if ($z) {
                 $current = $r['automation'] ?? null;
                 $logs = $r['logs'] ?? $r['recentLogs'] ?? $current['recentLogs'] ?? [];
             }
-            if ($isNew) $accounts = ip_accounts($z, ($_GET['t'] ?? '') === 'dm' && function_exists('acr_dm_platforms') ? acr_dm_platforms() : ip_automation_platforms());
+            if ($isNew) $accounts = ip_accounts($z, function_exists('acr_dm_platforms') ? array_values(array_unique(array_merge(ip_automation_platforms(), acr_dm_platforms()))) : ip_automation_platforms());
         }
     } catch (ZernioException $ex) {
         $apiError = $ex->getMessage();
@@ -184,7 +225,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
     $modes = ['contains' => [t('يحتوي على الكلمة'), t('أي تعليق فيه الكلمة، حتى لو جزء من كلمة أطول.')], 'word' => [t('كلمة مستقلة'), t('الكلمة لازم تكون لوحدها، مش جزء من كلمة تانية.')], 'exact' => [t('مطابق تمامًا'), t('التعليق كله لازم يكون الكلمة دي بس.')]];
     $editing = $isNew || $current;
     $a = $current ?? [];
-    $trig = $current ? ((($a['trigger'] ?? '') === 'dm') ? 'dm' : 'comment') : ((($_GET['t'] ?? '') === 'dm') ? 'dm' : 'comment');
+    $trig = $current ? ((($a['trigger'] ?? '') === 'dm') ? 'dm' : 'comment') : 'comment'; // الإنشاء موحّد للتعليقات والرسائل
     $plat = (string)($a['platform'] ?? '');
     $on = 0; foreach ($list as $it) if (!empty($it['isActive'])) $on++; foreach ($wfs as $w) if (($w['status'] ?? '') === 'active') $on++; $total = count($list) + count($wfs);
     ?>
@@ -293,12 +334,12 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
             <div class="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
               <?php if (!$current): ?>
               <section class="space-y-2">
-                <b class="text-sm text-ink-900"><?= e(t('يبدأ عندما…')) ?></b>
-                <div class="grid sm:grid-cols-2 gap-2">
-                  <a class="au-kc<?= $trig === 'comment' ? ' on' : '' ?>" href="<?= e(url('automations', ['new' => 1])) ?>"><b><?= e(t('يعلّق شخص على منشور')) ?></b><small><?= e(t('رد عام تحت التعليق و/أو رسالة خاصة · إنستجرام، فيسبوك، لينكدإن، تيك توك، ثريدز، يوتيوب')) ?></small></a>
-                  <a class="au-kc<?= $trig === 'dm' ? ' on' : '' ?>" href="<?= e(url('automations', ['new' => 1, 't' => 'dm'])) ?>"><b><?= e(t('يرسل شخص رسالة خاصة')) ?></b><small><?= e(t('رد تلقائي في المحادثة · واتساب، إنستجرام، فيسبوك، تيليجرام، X وغيرها (لينكدإن لا يدعم الرسائل)')) ?></small></a>
-                  
+                <b class="text-sm text-ink-900"><?= e(t('يعمل على')) ?></b>
+                <div class="grid sm:grid-cols-2 gap-2" id="au-tg">
+                  <label class="au-kc on"><input type="checkbox" name="targets[]" value="comment" class="sr-only" checked><b><?= e(t('التعليقات')) ?></b><small><?= e(t('رد عام تحت التعليق، ورسالة خاصة لصاحبه')) ?></small></label>
+                  <label class="au-kc on"><input type="checkbox" name="targets[]" value="dm" class="sr-only" checked><b><?= e(t('الرسائل الخاصة')) ?></b><small><?= e(t('رد تلقائي في المحادثة')) ?></small></label>
                 </div>
+                <p class="text-[11px] text-ink-500"><?= e(t('الكلمات والرسالة الخاصة واحدة للاثنين. يُتجاهل ما لا يدعمه الحساب المختار.')) ?></p>
               </section>
               <?php endif; ?>
               <?php if ($trig === 'dm'): ?><input type="hidden" name="trigger" value="dm"><?php endif; ?>
@@ -338,7 +379,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 </div>
               </section>
               <!-- 3 الرد -->
-              <section class="space-y-3">
+              <section class="space-y-3" id="au-s3">
                 <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">3</span><b class="text-sm text-ink-900"><?= e($trig === 'dm' ? t('يرد بـ...') : t('يرد تحت التعليق بـ...')) ?></b></div>
                 <?php $isAi = !empty($a['ai']); $aiOk = function_exists('ai_connection') && ai_connection(); ?>
                 <?php if (!$current || $isAi): ?>
@@ -369,8 +410,8 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
               <?php if ($trig !== 'dm'): $dmAi = !empty($a['dmAi']); ?>
               <!-- 4 الرسالة الخاصة -->
               <div id="au-nodm" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><?= e(t('هذه المنصة لا تدعم الرسائل الخاصة، فسيُرسَل الرد العام وحده.')) ?></div>
-              <section class="space-y-3" id="au-dmwrap">
-                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">4</span><b class="text-sm text-ink-900"><?= e(t('ويرسل رسالة خاصة تحتوي على...')) ?></b></div>
+              <section class="space-y-3" id="au-dmwrap" data-s4>
+                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">4</span><b class="text-sm text-ink-900"><?= e(t('والرسالة الخاصة تحتوي على...')) ?></b></div>
                 <div class="grid grid-cols-2 gap-2" id="au-dmode">
                   <label class="cursor-pointer rounded-xl border px-3 py-2 has-[:checked]:border-brand-400 has-[:checked]:bg-brand-50"><input type="radio" name="dm_mode" value="fixed" class="sr-only" <?= $dmAi ? '' : 'checked' ?> <?= $current ? 'disabled' : '' ?>><b class="block text-xs text-ink-900"><?= e(t('نص ثابت')) ?></b><span class="block text-[11px] text-ink-500"><?= e(t('نفس الرسالة لكل شخص')) ?></span></label>
                   <label class="cursor-pointer rounded-xl border px-3 py-2 has-[:checked]:border-brand-400 has-[:checked]:bg-brand-50 <?= $aiOk ? '' : 'opacity-50' ?>"><input type="radio" name="dm_mode" value="ai" class="sr-only" <?= $dmAi ? 'checked' : '' ?> <?= ($aiOk && !$current) ? '' : 'disabled' ?>><b class="block text-xs text-ink-900">✦ <?= e(t('بالذكاء الاصطناعي')) ?></b><span class="block text-[11px] text-ink-500"><?= e(t('رسالة مختلفة لكل شخص من ملف الشركة')) ?></span></label>
@@ -385,6 +426,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 </div>
                 <p class="text-[11px] text-ink-500"><?= e(t('متاحة على إنستجرام وفيسبوك فقط.')) ?></p>
               </section>
+              <script>(function(){var g=document.getElementById('au-tg');if(!g)return;var f=function(){var c=g.querySelector('[value=comment]').checked,d=g.querySelector('[value=dm]').checked;g.querySelectorAll('label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});var s3=document.getElementById('au-s3');if(s3)s3.classList.toggle('hidden',!c);var p=document.querySelector('details:has([name=platform_post_id])');if(p)p.classList.toggle('hidden',!c);};g.addEventListener('change',function(e){if(!g.querySelector('input:checked')){e.target.checked=true;}f();});f();})();</script>
               <script>(function(){var g=document.getElementById('au-dmode');if(!g)return;var p=function(){var ai=!!g.querySelector('input[value=ai]:checked');document.getElementById('au-dmai').classList.toggle('hidden',!ai);document.getElementById('au-dmfixed').classList.toggle('hidden',ai);};g.addEventListener('change',p);p();})();</script>
               <?php endif; ?>
             </div>
