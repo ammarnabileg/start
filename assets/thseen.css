@@ -301,3 +301,4 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #pr-dlg #pd-sub{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;display:flex!important;flex-direction:column;gap:2px;line-height:1.5}
 #pr-dlg #pd-sub>.pd-subt,#pr-dlg #pd-sub>.pd-colink{display:block;white-space:normal;overflow-wrap:anywhere;max-width:100%}
 #pr-dlg #pd-sub>.pd-colink{width:fit-content}
+#pr-dlg #pd-stage-pill,#pr-dlg #pd-due-pill{display:none!important}
