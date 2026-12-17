@@ -104,9 +104,15 @@
     var ff = sec.querySelector('[data-ff]'), bf = sec.querySelector('[data-bf]');
     var linksBox = sec.querySelector('.space-y-2') || rows[0].parentNode, qsec = document.getElementById('qualify'), qp = document.createElement('div'); qp.className = 'hx-card';
     if (qsec) { var qf = qsec.querySelector('form'), qd = qsec.querySelector('p'); if (qd) qp.appendChild(qd); if (qf) qp.appendChild(qf); E.qualify(qp); }
-    var panes = [[T.tLinks, linksBox], [T.tForm, ff], [T.tQual, qp], [T.tBook, bf]], bar = document.createElement('div'); bar.className = 'hx-tabs hx-tabs-lg mb-3';
+    // النماذج انتقلت إلى نظام النماذج: بطاقة بكل النماذج بدل إعدادات النموذج وأسئلته هنا
+    if (X.forms) { var AR0 = document.documentElement.lang !== 'en', fl = document.createElement('div'); fl.className = 'hx-card fb-forms';
+      fl.innerHTML = '<p class="fb-fd">' + esc(AR0 ? 'أنشئ أي عدد من النماذج بأسئلة من كل الأنواع (اختيارات، نص، نعم/لا، تاريخ…)، ولكل سؤال إعداداته، واستقبل ردودها.' : 'Build any number of forms with every question type, each with its own settings, and collect responses.') + '</p>' +
+        X.forms.map(function (f) { return '<div class="fb-frow"><i class="fb-dot ' + (f.on ? 'on' : '') + '"></i><div class="fb-fi"><b>' + esc(f.title) + '</b><small>' + f.q + (AR0 ? ' سؤال · ' : ' questions · ') + f.n + (AR0 ? ' رد' : ' responses') + '</small></div><a class="btn-ghost !py-1 !text-xs" href="' + esc(f.edit) + '">' + esc(AR0 ? 'تعديل' : 'Edit') + '</a><a class="btn-ghost !py-1 !text-xs" target="_blank" href="' + esc(f.url) + '">' + esc(AR0 ? 'فتح' : 'Open') + ' ↗</a></div>'; }).join('') +
+        '<a class="btn-primary fb-fnew" href="' + esc(X.formsUrl) + '">' + esc(AR0 ? 'إدارة النماذج' : 'Manage forms') + '</a>';
+      ff.remove(); ff = fl; qp = null; }
+    var panes = [[T.tLinks, linksBox], [X.forms ? (document.documentElement.lang !== 'en' ? 'النماذج' : 'Forms') : T.tForm, ff]].concat(qp ? [[T.tQual, qp]] : []).concat([[T.tBook, bf]]), bar = document.createElement('div'); bar.className = 'hx-tabs hx-tabs-lg mb-3';
     bar.innerHTML = panes.map(function (x, i) { return '<button type="button" data-pane="' + i + '" class="' + (i ? '' : 'on') + '">' + esc(x[0]) + '</button>'; }).join('');
-    var PIC = ['qr', 'file', 'check', 'calendar'];
+    var PIC = qp ? ['qr', 'file', 'check', 'calendar'] : ['qr', 'file', 'calendar'];
     panes.forEach(function (x, i) { if (x[1] !== linksBox) sec.appendChild(x[1]); x[1].classList.add('hx-pane', 'hx-fsec'); x[1].classList.remove('mt-4', 'hidden'); x[1].insertAdjacentHTML('afterbegin', '<div class="hx-sec-h hx-fsec-h"><i>' + ic(PIC[i]) + '</i><div><b>' + esc(x[0]) + '</b></div></div>'); });
     sec.classList.add('hx-fpage');
     // واجهة بناء احترافية: شريط حالة + تنقل بين الأقسام + معاينة حية للنموذج
@@ -139,7 +145,7 @@
     var intro = sec.querySelector(':scope > p'); if (intro) linksBox.prepend(intro);
     var goPane = function (i) { panes[i][1].scrollIntoView({ behavior: 'smooth', block: 'start' }); return; bar.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.pane === i); }); panes.forEach(function (x, k) { x[1].classList.toggle('hidden', k !== i); }); };
     bar.addEventListener('click', function (e) { var b = e.target.closest('[data-pane]'); if (b) goPane(+b.dataset.pane); });
-    if (!X.bookOn && rows[2]) { rows[2].insertAdjacentHTML('beforeend', '<button type="button" class="hx-warn" data-gobook>' + ic('alert') + ' ' + esc(T.bookOff) + '</button>'); rows[2].querySelector('[data-gobook]').onclick = function () { goPane(3); bf.classList.add('ab-flash'); var o = bf.querySelector('[name=on]'); if (o && !o.checked) o.checked = true; }; }
+    if (!X.bookOn && rows[2]) { rows[2].insertAdjacentHTML('beforeend', '<button type="button" class="hx-warn" data-gobook>' + ic('alert') + ' ' + esc(T.bookOff) + '</button>'); rows[2].querySelector('[data-gobook]').onclick = function () { goPane(panes.length - 1); bf.classList.add('ab-flash'); var o = bf.querySelector('[name=on]'); if (o && !o.checked) o.checked = true; }; }
     var slots = function () { var a = bf.from.value.split(':'), b = bf.to.value.split(':'), s = +a[0] * 60 + +a[1], e2 = +b[0] * 60 + +b[1], L2 = +bf.len.value || 30, o = [];
       for (var m = s; m + L2 <= e2 && o.length < 12; m += L2) o.push(('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2)); bf.querySelector('[data-slots]').innerHTML = '<small>' + esc(T.slotsP) + '</small>' + o.map(function (x) { return '<i>' + x + '</i>'; }).join(''); };
     bf.addEventListener('input', slots); slots();

@@ -146,18 +146,27 @@ function cap_budgets(array $cfg): array
     return $l ?: [t('أقل من 5,000'), t('5,000 - 20,000'), t('أكتر من 20,000')];
 }
 /** أسئلة التأهيل المخصصة: [['q'=>نص, 'o'=>[خيارات]], ...]؛ القديم (الميزانية) يتحوّل لسؤال واحد */
+/** أنواع أسئلة النموذج (بديل نماذج جوجل) */
+function cap_qtypes(): array
+{
+    return ['text' => 1, 'para' => 1, 'choice' => 1, 'multi' => 1, 'select' => 1, 'bool' => 1, 'number' => 1, 'date' => 1, 'email' => 1];
+}
 function cap_questions(array $cfg): array
 {
     $out = [];
     if (isset($cfg['questions']) && is_array($cfg['questions'])) {
         foreach ($cfg['questions'] as $x) {
-            $q = mb_substr(trim((string)($x['q'] ?? '')), 0, 160);
-            $o = array_values(array_unique(array_filter(array_map(function ($v) { return mb_substr(trim((string)$v), 0, 80); }, (array)($x['o'] ?? [])), 'strlen')));
-            if ($q !== '' && $o) $out[] = ['q' => $q, 'o' => array_slice($o, 0, 15)];
+            $q = mb_substr(trim((string)($x['q'] ?? '')), 0, 200);
+            $t = (string)($x['t'] ?? 'select'); if (!isset(cap_qtypes()[$t])) $t = 'select';
+            $o = array_values(array_unique(array_filter(array_map(function ($v) { return mb_substr(trim((string)$v), 0, 100); }, (array)($x['o'] ?? [])), 'strlen')));
+            if ($q === '') continue;
+            if (in_array($t, ['choice', 'multi', 'select'], true) && !$o) continue;
+            if (!in_array($t, ['choice', 'multi', 'select'], true)) $o = [];
+            $out[] = ['q' => $q, 't' => $t, 'o' => array_slice($o, 0, 30), 'r' => !array_key_exists('r', (array)$x) || !empty($x['r']), 'h' => mb_substr(trim((string)($x['h'] ?? '')), 0, 300)];
         }
-        return array_slice($out, 0, 20);
+        return array_slice($out, 0, 40);
     }
-    if (trim((string)($cfg['budgets'] ?? '')) !== '') $out[] = ['q' => t('الميزانية التقريبية'), 'o' => cap_budgets($cfg)];
+    if (trim((string)($cfg['budgets'] ?? '')) !== '') $out[] = ['q' => t('الميزانية التقريبية'), 't' => 'select', 'o' => cap_budgets($cfg), 'r' => true, 'h' => ''];
     return $out;
 }
 function cap_whens(): array
