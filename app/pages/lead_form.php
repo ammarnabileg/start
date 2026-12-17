@@ -82,6 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($t === 'number') { $v = is_numeric($raw) ? (string)(0 + $raw) : ''; }
         elseif ($t === 'date') { $v = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$raw) ? (string)$raw : ''; }
         elseif ($t === 'email') { $v = filter_var(trim((string)$raw), FILTER_VALIDATE_EMAIL) ? trim((string)$raw) : ''; }
+        elseif ($t === 'phone') { $pv = trim((string)$raw); $v = preg_match('/^\+?[\d\s()-]{6,20}$/', $pv) ? $pv : ''; if ($pv !== '' && $v === '') $fail(422, t('رقم الجوال غير صحيح: %s', $qq['q'])); if ($v !== '' && $phone === '') $phone = $v; }
+        elseif ($t === 'name') { $v = mb_substr(trim((string)$raw), 0, 120); if ($v !== '' && $name === '') $name = $v; }
         elseif ($t === 'slot') { $v = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', (string)($in['slot'] ?? '')) ? (string)$in['slot'] : ''; }
         else { $v = mb_substr(trim((string)$raw), 0, $t === 'para' ? 2000 : 300); }
         if ($v !== '') $ans[] = $qq['q'] . ': ' . $v;
@@ -176,6 +178,8 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
     <?php $i = 0; foreach ($slots as $d => $list): ?><div class="slots" data-for="<?= e($d) ?>" <?= $i++ ? 'hidden' : '' ?>><?php foreach ($list as $k => $sl): ?><label><input type="radio" name="slot" value="<?= e($sl) ?>"<?= (!$k && !empty($qq['r'])) ? ' required' : '' ?>><span><?= e((new DateTime($sl, $btz))->format('h:i A')) ?></span></label><?php endforeach; ?></div><?php endforeach; ?>
     </div><?php else: ?><div class="lfq-h"><?= e(t('لا توجد مواعيد متاحة حاليًا.')) ?></div><?php endif; ?>
     <?php elseif ($t === 'para'): ?><textarea name="<?= $nm ?>" rows="3" maxlength="2000"<?= $rq ?>></textarea>
+    <?php elseif ($t === 'phone'): ?><input name="<?= $nm ?>" type="tel" maxlength="20" dir="ltr" autocomplete="tel" inputmode="tel" placeholder="+966 5x xxx xxxx"<?= $rq ?>>
+    <?php elseif ($t === 'name'): ?><input name="<?= $nm ?>" type="text" maxlength="120" dir="auto" autocomplete="name"<?= $rq ?>>
     <?php else: ?><input name="<?= $nm ?>" type="<?= $t === 'number' ? 'number' : ($t === 'date' ? 'date' : ($t === 'email' ? 'email' : 'text')) ?>" maxlength="300" dir="auto"<?= $rq ?>>
     <?php endif; ?>
   </div>

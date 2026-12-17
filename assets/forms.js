@@ -76,7 +76,7 @@
   function focusQ(i) { var n = box.querySelectorAll('.fq')[i]; if (n) { n.classList.add('on'); var q = n.querySelector('.fq-q'); if (q) q.focus(); } }
 
   document.querySelectorAll('[data-add]').forEach(function (b) {
-    b.onclick = function () { var t = b.dataset.add; Q.push({ q: t === 'slot' ? (F.types.slot || '') : '', t: t, o: CH[t] ? [L.o + ' 1'] : [], r: t !== 'slot', h: '' }); sync(); mark(); draw(); focusQ(Q.length - 1); box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    b.onclick = function () { var t = b.dataset.add; Q.push({ q: (t === 'slot' || t === 'name' || t === 'phone') ? (F.types[t] || '') : '', t: t, o: CH[t] ? [L.o + ' 1'] : [], r: t !== 'slot', h: '' }); sync(); mark(); draw(); focusQ(Q.length - 1); box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   });
   form.addEventListener('input', function (e) { if (!e.target.closest('#fm-qs')) mark(); });
 
