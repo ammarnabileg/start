@@ -249,7 +249,7 @@ function crm_stage_palette(): array
 }
 function crm_stage_cfg(): array
 {
-    return (json_decode((string)setting('crm_stages_' . (int)ws('id'), ''), true) ?: []) + ['labels' => [], 'colors' => [], 'custom' => []];
+    return (json_decode((string)setting('crm_stages_' . (int)ws('id'), ''), true) ?: []) + ['labels' => [], 'colors' => [], 'custom' => [], 'en' => []];
 }
 /** [key => class] لكل المراحل بالترتيب */
 function crm_stage_colors(): array
@@ -262,10 +262,12 @@ function crm_stage_colors(): array
 }
 
 /* ---------- #65 أكتر من Pipeline ---------- */
-function crm_pipelines(): array
+function crm_pipelines(?string $lg = null): array
 {
+    $lg = $lg ?? (function_exists('lang') ? lang() : 'ar');
     $l = json_decode((string)setting('crm_pipes_' . (int)ws('id'), ''), true) ?: [];
-    $o = ['sales' => t('المبيعات')]; foreach ($l as $x) if (!empty($x['key']) && $x['key'] !== 'sales') $o[$x['key']] = $x['label']; elseif (($x['key'] ?? '') === 'sales' && !empty($x['label'])) $o['sales'] = $x['label'];
+    if ($lg === 'en') { $o = ['sales' => 'Sales']; foreach ($l as $x) { if (empty($x['key'])) continue; $v = trim((string)($x['label_en'] ?? '')) ?: (($x['key'] === 'sales') ? '' : (string)($x['label'] ?? '')); if ($v !== '') $o[$x['key']] = $v; } return $o; }
+    $o = ['sales' => 'المبيعات']; foreach ($l as $x) if (!empty($x['key']) && $x['key'] !== 'sales') $o[$x['key']] = $x['label']; elseif (($x['key'] ?? '') === 'sales' && !empty($x['label'])) $o['sales'] = $x['label'];
     return $o;
 }
 

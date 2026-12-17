@@ -473,7 +473,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
       <div id="kbs-foot" class="hidden flex items-center gap-2 px-5 py-3 border-t border-ink-200"><span id="kbs-n" class="text-xs text-ink-500"></span><button type="button" data-kbs-x class="ms-auto btn-ghost"><?= e(t('إلغاء')) ?></button><button type="button" id="kbs-apply" class="btn-primary"><?= e(t('احفظ المختار')) ?></button></div>
     </dialog>
     <script>window.KBS = <?= json_encode(['crawling' => t('جارٍ قراءة الموقع كله…'), 'crawlNote' => t('نقرأ كل صفحات الموقع (حتى %s صفحة) من خريطة الموقع والروابط الداخلية، دون ذكاء اصطناعي ودون استهلاك أي رصيد. يمكنك إغلاق النافذة؛ القراءة تستمر في الخلفية، وتجد النتيجة عند فتحها مرة أخرى.'), 'failed' => t('%s صفحة تعذّرت قراءتها وتم تخطيها.'), 'stop' => t('إيقاف القراءة'), 'stoppedAt' => t('أُوقفت القراءة. هذه نتيجة ما قُرئ حتى الآن، وأُضيف نصه إلى ملفات الشركة.'), 'addedKb' => t('أُضيف نص الموقع إلى ملفات الشركة.'), 'stats' => t('قُرئت %s صفحة · %s حرف'), 'viewPages' => t('عرض الصفحات المقروءة'), 'search' => t('ابحث في الصفحات…'), 'more' => t('المزيد'), 'back' => t('رجوع'), 'chars' => t('%s حرف'), 'saved' => t('كل ما قُرئ محفوظ؛ لو انقطع الاتصال أو أُغلق الجهاز تجده هنا وتكمل القراءة من حيث توقفت.'), 'reading' => t('جارٍ بدء القراءة…'), 'readingNow' => t('بيقرا دلوقتي:'), 'none' => t('مالقيناش بيانات جديدة. يا إما الملف متعبّي، يا إما الموقع مافيهوش بيانات واضحة.'), 'from' => t('من'), 'pages' => t('اتقرت %s صفحة'), 'sel' => t('%s مختار'), 'done' => t('اتحفظ %s خانة ✓'), 'cur' => t('الحالي'), 'new' => t('الجديد'), 'add' => t('هيتضاف'), 'rows' => t('%s جديد (عندك %s)'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/kb-site.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/kb-site.js?v=<?= asset_v('assets/kb-site.js') ?>"></script>
     <?php endif; ?>
     <?php $cc = countries()[ws_country()]; ?>
     <a href="<?= e(url('settings')) ?>#cty" class="group mb-4 flex items-center gap-3 rounded-2xl border <?= ws_country_set() ? 'border-ink-200 bg-white' : 'border-amber-200 bg-amber-50' ?> px-4 py-2.5 text-sm hover:border-brand-300 transition">
@@ -623,10 +623,10 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
       'sugTitle' => t('اقتراح الذكاء الاصطناعي'), 'sugHint' => t('مفيش حاجة اتحفظت لسه. راجع الاقتراح، وشيل العلامة من أي عنصر مش عايزه، وبعدين اعتمد.'), 'apply' => t('اعتمد الاقتراح'), 'dismiss' => t('تجاهل'),
       'newTag' => t('جديد'), 'changed' => t('متعدّل'), 'same' => t('زي ما هو'), 'pending' => t('%s اقتراحات مستنية مراجعتك'), 'noChange' => t('الذكاء الاصطناعي ما اقترحش أي تغيير.'),
       'labels' => ['langs' => t('اللغات التي يتحدث بها'), 'lang_rule' => t('قاعدة اللغة')] + array_merge(...array_map(function ($x) { return array_map(function ($f) { return $f[0]; }, $x['fields'] ?? []); }, array_values($schema))) + ['style' => t('الأسلوب'), 'dialect' => t('اللغة واللهجة'), 'emoji' => t('الإيموجي'), 'notes' => t('ملاحظات إضافية'), 'rules' => t('القواعد'), 'words' => t('كلمات ممنوعة'), 'colors' => t('الألوان'), 'triggers' => t('حوّل لموظف لما'), 'keywords' => t('كلمات تحوّل فورًا'), 'message' => t('الرسالة اللي العميل يشوفها وقت التحويل')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/extract.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/kb-big.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/knowledge.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/kb-ux.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
+    <script src="assets/kb-big.js?v=<?= asset_v('assets/kb-big.js') ?>"></script>
+    <script src="assets/knowledge.js?v=<?= asset_v('assets/knowledge.js') ?>"></script>
+    <script src="assets/kb-ux.js?v=<?= asset_v('assets/kb-ux.js') ?>"></script>
     <?php
 });
 

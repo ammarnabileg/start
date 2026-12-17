@@ -366,6 +366,6 @@ render(t('الردود التلقائية'), 'workflows', function () use ($z, $
       'match' => t('هيشتغل ✓ - اتطابقت مع: %s'), 'nomatch' => t('مش هيشتغل - مفيش كلمة مطابقة'), 'any' => t('هيشتغل ✓ - أي رسالة بتشغّله'), 'sampleIn' => t('أهلاً، عاوز أعرف التفاصيل'), 'sampleName' => t('أحمد'), 'emptyOut' => t('(اكتب الرسالة)'),
       'needName' => t('الاسم والرسالة مطلوبين.'), 'noComment' => t('التشغيل بالتعليقات متاح لإنستجرام وفيسبوك بس.'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج من غير حفظ؟'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => [['j k', t('الـ Workflow التالي / السابق')], ['n', t('Workflow جديد')], ['/', t('البحث')], ['t', t('تشغيل / إيقاف')], ['Ctrl S', t('حفظ')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/workflows.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/workflows.js?v=<?= asset_v('assets/workflows.js') ?>"></script>
     <?php
 }, ['full' => true]);

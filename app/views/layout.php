@@ -287,14 +287,14 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   </div>
   <iframe id="modalFrame" class="w-full h-[calc(100%-3.5rem)] bg-ink-50" title=""></iframe>
 </dialog>
-<script src="assets/app.js?v=<?= e(APP_VERSION) ?>"></script>
-<script src="assets/fx.js?v=<?= e(APP_VERSION) ?>" defer></script>
-<script src="assets/fx-forms.js?v=<?= e(APP_VERSION) ?>" defer></script>
+<script src="assets/app.js?v=<?= asset_v('assets/app.js') ?>"></script>
+<script src="assets/fx.js?v=<?= asset_v('assets/fx.js') ?>" defer></script>
+<script src="assets/fx-forms.js?v=<?= asset_v('assets/fx-forms.js') ?>" defer></script>
 <?php if ($curWs && in_array($active, ['inbox', 'comments', 'crm_leads', 'automations', 'wa_templates', 'broadcasts'], true) && function_exists('kb_profile_snips') && ($kbp = kb_profile_snips())): ?>
 <script>window.KBP = <?= json_encode(['items' => $kbp, 'btn' => t('من ملف الشركة'), 'edit' => t('عدّل ملف الشركة'), 'url' => url('knowledge')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-<script src="assets/kb-snips.js?v=<?= e(APP_VERSION) ?>" defer></script>
+<script src="assets/kb-snips.js?v=<?= asset_v('assets/kb-snips.js') ?>" defer></script>
 <?php endif; ?>
-<script src="assets/live.js?v=<?= e(APP_VERSION) ?>"></script>
+<script src="assets/live.js?v=<?= asset_v('assets/live.js') ?>"></script>
 <?php if ($cpOn): $cpKeys = ai_page_insights((string)($GLOBALS['page'] ?? $active)); ?>
 <!-- لوحة ✨ الجانبية -->
 <button type="button" id="cp-rail" data-cp-toggle class="group hidden lg:flex fixed top-16 bottom-0 end-0 z-50 w-14 flex-col items-center gap-4 py-5 border-s border-ink-200 bg-white text-brand-600 hover:bg-gradient-to-b hover:from-brand-50 hover:to-cyan-50/60 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 transition-colors" title="<?= e(t('اسأل الذكاء الاصطناعي')) ?> (Ctrl+J)" aria-label="<?= e(t('اسأل الذكاء الاصطناعي')) ?>">
@@ -336,7 +336,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   'regen' => t('رد تاني'), 'good' => t('رد مفيد'), 'bad' => t('رد مش مفيد'), 'stop' => t('إيقاف'), 'stopped' => t('تم الإيقاف'), 'newer' => t('رسائل جديدة'), 'page' => $cpKeys,
   'refine' => [[t('أقصر'), t('اختصر ردك السابق للنصف بنفس المعنى.')], [t('أطول وأوضح'), t('وسّع ردك السابق بتفاصيل وأمثلة أكثر.')], [t('بالإنجليزي'), t('ترجم ردك السابق للإنجليزية.')], [t('نقاط'), t('أعد كتابة ردك السابق كنقاط مختصرة.')], [t('حوّله لمنشور'), t('حوّل ردك السابق لمنشور سوشيال ميديا جاهز للنشر.')]],
   'cmds' => [[t('اقرأ هذه الصفحة (تشغيل/إيقاف)'), 'page', 'M7 3h7l5 5v13H7zM14 3v5h5'], [t('توسيع اللوحة'), 'wide', 'M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6'], [t('محادثة جديدة'), 'clear', 'M12 5v14M5 12h14'], [t('اكتب منشورًا'), t('اكتب منشورًا لشركتي عن أحدث عروضنا.'), 'M4 20h4L18.5 9.5a2.1 2.1 0 00-4-4L4 16v4z'], [t('لخّص أداء الأسبوع'), t('لخّص أداء الأسبوع الماضي بالأرقام.'), 'M4 20V10M10 20V4M16 20v-8M21 20H3']]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-<script src="assets/copilot.js?v=<?= e(APP_VERSION) ?>"></script>
+<script src="assets/copilot.js?v=<?= asset_v('assets/copilot.js') ?>"></script>
 <?php endif; ?>
 
 <?php if ($curWs):
@@ -355,10 +355,10 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 </div>
 <?php $okU2 = function ($u) { $dp = function_exists('disabled_pages') ? disabled_pages() : []; return !preg_match('/[?&]p=([a-z_]+)/', (string)$u, $m) || (!in_array($m[1], $dp, true) && (($pp = page_permission($m[1])) === null || can($pp))); }; $ckAct = array_values(array_filter($ckAct, function ($x) use ($okU2) { return $okU2($x['u']); })); ?>
 <script>window.CK = <?= json_encode(['pages' => $ckPages, 'acts' => $ckAct, 'search' => url('search'), 'lead' => url('prospects') . '&lead=', 'tr' => ['pages' => t('الصفحات'), 'acts' => t('إجراءات سريعة'), 'leads' => t('العملاء'), 'none' => t('مفيش نتايج.'), 'recent' => t('فتحتها قريب')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-<script src="assets/cmdk.js?v=<?= e(APP_VERSION) ?>"></script>
+<script src="assets/cmdk.js?v=<?= asset_v('assets/cmdk.js') ?>"></script>
 <?php if (module_enabled('crm') && can('crm.view')): ?>
 <script>window.FU = <?= json_encode(['url' => url('prospects') . '&ajax=due', 'ws' => (int)$curWs['id'], 'dueUrl' => url('prospects', ['stat' => 'due']), 'L' => ['title' => t('ميعاد متابعة'), 'many' => t('%s متابعات حان موعدها'), 'openAll' => t('اعرضها'), 'open' => t('افتح'), 'later' => t('تمام'), 'perm' => t('فعّل إشعارات المتصفح عشان يوصلك التنبيه حتى لو الصفحة مش قدامك'), 'permOn' => t('فعّل')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-<script src="assets/followup-alerts.js?v=<?= e(APP_VERSION) ?>" defer></script>
+<script src="assets/followup-alerts.js?v=<?= asset_v('assets/followup-alerts.js') ?>" defer></script>
 <?php if ($curWs && function_exists('ai_auto_enabled') && ai_auto_enabled((int)$curWs['id'], 'reply')): ?><script>
 // الرد الذكي بيشتغل وانت فاتح اللوحة حتى لو مفيش cron على السيرفر (مرة كل دقيقة للشركة)
 (function () { var u = <?= json_encode(url('ai_tick')) ?>; function go() { if (document.hidden) return; fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).catch(function () {}); }

@@ -569,6 +569,6 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'now' => t('دلوقتي'), 'chars' => t('حرف'),
       'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم، واسحب البطاقات السفلية لإعادة ترتيبها.'),
       'names' => ['brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/dashboard.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/dashboard.js?v=<?= asset_v('assets/dashboard.js') ?>"></script>
     <?php
 }, ['hideTitle' => true, 'full' => true]);

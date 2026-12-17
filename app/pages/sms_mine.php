@@ -162,6 +162,6 @@ render(t('رقمي'), 'sms_mine', function () use ($c, $owner, $threads, $msgs, 
       'pending' => t('في الطابور'), 'processed' => t('وصل للموبايل'), 'sent' => t('اتبعتت'), 'delivered' => t('اتسلمت'), 'failed' => t('فشلت'), 'received' => '',
       'seg' => t('%s حرف · %s رسالة'), 'unicode' => t('عربي: 70 حرف للرسالة'), 'live' => t('بيتحدث تلقائي'), 'err' => t('ما اتبعتتش'),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ui-sms_mine.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-sms_mine.js?v=<?= asset_v('assets/ui-sms_mine.js') ?>"></script>
     <?php
 });

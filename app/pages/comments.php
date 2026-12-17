@@ -371,24 +371,24 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
     </dialog>
     <script>window.CMX = <?= json_encode(['sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('هيتم تحليل %s تعليق بالذكاء الاصطناعي. تكمل؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script>window.SAVED_REPLIES = <?= json_encode(['delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('مفيش ردود محفوظة. اكتب # واختصار جديد عشان تضيف.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/replies.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/comments.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
+    <script src="assets/comments.js?v=<?= asset_v('assets/comments.js') ?>"></script>
     <script>window.CMXU = <?= json_encode(['ws' => (int)ws('id'),
       'chars' => t('حرف'), 'draft' => t('مسودة'), 'draftSaved' => t('المسودة محفوظة'), 'emoji' => t('إيموجي'), 'searchPosts' => t('ابحث في المنشورات'), 'instant' => t('%s منشور مطابق في القائمة الحالية'),
       'copy' => t('نسخ'), 'copied' => t('اتنسخ'), 'quote' => t('اقتباس في الرد'), 'latest' => t('آخر تعليق'), 'newC' => t('%s تعليق جديد'), 'findPh' => t('ابحث في التعليقات...'), 'findIn' => t('بحث في التعليقات'),
       'nextUn' => t('التعليق التالي من غير رد'), 'allAnswered' => t('كل التعليقات متردّ عليها'),
       'keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['j k', t('المنشور التالي / السابق')], ['u', t('التعليق التالي من غير رد')], ['r', t('اكتب رد')], ['/', t('ابحث في المنشورات')], ['Ctrl F', t('بحث في التعليقات')], ['g', t('انزل لآخر تعليق')], ['#', t('الردود المحفوظة')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/comments-ux.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/comments-ux.js?v=<?= asset_v('assets/comments-ux.js') ?>"></script>
     <script>window.CMT = <?= json_encode(['preps' => $preps, 'pool' => array_values($pool), 'post' => $postId, 'a' => $accId, 'crm' => module_enabled('crm') && can('crm.view'),
       'none' => t('مفيش حد مطابق للشروط.'), 'win' => t('الفايز'), 'wins' => t('الفايزين'), 'of' => t('من %s مشارك'), 'saved' => t('اتحفظ ✓'), 'hidden' => t('اتخفى %s تعليق'), 'empty' => t('لسه مفيش ردود للمنشور ده.'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
       'cm' => t('%s تعليق'), 'onp' => t('على %s منشور'), 'price' => t('💰 سأل عن السعر %s'), 'lead' => t('ضيفه Lead'), 'loading' => t('بنحمّل…'), 'noFans' => t('مفيش تعليقات كفاية.'), 'confirmRun' => t('هنلف على آخر 8 منشورات ونخفي المطابق. تكمل؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/comments-tools.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/comments-tools.js?v=<?= asset_v('assets/comments-tools.js') ?>"></script>
     <script>window.MSGU = <?= json_encode(['hello' => t('عندك %s محادثة مفتوحة'), 'sub' => t('ابدأ بالعاجل ونية الشراء، وبعدين غير المقروء.'), 'urgent' => t('عاجل'), 'intent' => t('نية شراء'), 'unread' => t('غير مقروء'), 'mine' => t('مسندة ليك'),
       'start' => t('ابدأ بالأهم'), 'clear' => t('مفيش حاجة مستنياك. شغل نضيف 👏'), 'nav' => t('للتنقل بين المحادثات'),
       'cHello' => t('%s تعليق على %s منشور'), 'cSub' => t('افتح المنشور اللي عليه تعليقات أكتر، ورد على اللي من غير رد بزرار "التالي".'), 'comments' => t('تعليق'), 'leads' => t('عميل محتمل منهم'), 'hot' => t('أكتر منشورات عليها تعليقات'), 'nC' => t('%s تعليق'),
       'next' => t('التالي من غير رد')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/msg-ux.js?v=<?= e(APP_VERSION) ?>"></script>
-    <?php if (module_enabled('crm') && can('crm.view')): require_once __DIR__ . '/../partials/lead_popup.php'; ?><?= lead_popup() ?><script src="assets/lead-popup.js?v=<?= e(APP_VERSION) ?>"></script><?php endif; ?>
+    <script src="assets/msg-ux.js?v=<?= asset_v('assets/msg-ux.js') ?>"></script>
+    <?php if (module_enabled('crm') && can('crm.view')): require_once __DIR__ . '/../partials/lead_popup.php'; ?><?= lead_popup() ?><script src="assets/lead-popup.js?v=<?= asset_v('assets/lead-popup.js') ?>"></script><?php endif; ?>
     <?php if (module_enabled('crm') && can('crm.view')) to_lead_script(); ?>
     <?php
 }, ['full' => true]);

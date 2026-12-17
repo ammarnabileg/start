@@ -323,8 +323,8 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
     <script>window.LDX = <?= json_encode(['csrf' => csrf_token(), 'url' => url('leads'), 'stages' => $stages, 'all' => t('الكل'), 'saved' => t('اتحفظ'), 'err' => t('ما اتحفظش، جرّب تاني'),
       'wa' => t('واتساب'), 'call' => t('اتصال'), 'mail' => t('إيميل'), 'copy' => t('انسخ الرقم'), 'copied' => t('اتنسخ'), 'fresh' => t('جديد النهارده'), 'empty' => t('مفيش نتايج'), 'campEmpty' => t('عملاء هذه الحملة خارج المعروض حاليًا. اضغط «أقدم ←» لتحميل المزيد، أو صدّر CSV لكل العملاء.'),
       'filterCamp' => t('بيعرض عملاء حملة واحدة'), 'clear' => t('إلغاء'), 'ago' => ['m' => t('من %s دقيقة'), 'h' => t('من %s ساعة'), 'd' => t('من %s يوم')]], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script>window.__phoneLoad = 1;</script><script src="assets/vendor/libphonenumber-max.js?v=1.11.12"></script><script src="assets/phone.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ui-leads.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script>window.__phoneLoad = 1;</script><script src="assets/vendor/libphonenumber-max.js?v=1.11.12"></script><script src="assets/phone.js?v=<?= asset_v('assets/phone.js') ?>"></script>
+    <script src="assets/ui-leads.js?v=<?= asset_v('assets/ui-leads.js') ?>"></script>
     <script>(function () { var t = document.querySelector('#ld-attr table'); if (!t) return; var hs = [].map.call(t.querySelectorAll('thead th'), function (h) { return h.textContent.trim(); });
       t.querySelectorAll('tbody tr').forEach(function (r) { [].forEach.call(r.children, function (td, i) { td.setAttribute('data-l', hs[i] || ''); }); }); document.getElementById('ld-attr').classList.add('ld-cards'); })();
     if (window.self !== window.top) document.querySelectorAll('main a[href]').forEach(function (a) { if (!a.target) a.target = '_top'; });</script>

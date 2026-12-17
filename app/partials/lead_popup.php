@@ -144,6 +144,6 @@ function lead_popup(): string
 .pd-qrow select.won{color:#15803d}.pd-qrow select.lost{color:#b91c1c}
 .pd-qsave{flex:1;justify-content:center;height:2.5rem;border-radius:12px!important;font-weight:700}
 </style>
-    <script src="assets/lead-tools.js?v=<?= e(APP_VERSION) ?>" defer></script>
+    <script src="assets/lead-tools.js?v=<?= asset_v('assets/lead-tools.js') ?>" defer></script>
 <?php return ob_get_clean();
 }

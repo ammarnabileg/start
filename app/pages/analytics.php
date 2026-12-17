@@ -261,7 +261,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
     $metricNames = ['impressions' => t('مرات الظهور'), 'reach' => t('الوصول'), 'likes' => t('إعجابات'), 'comments' => t('تعليقات'), 'shares' => t('مشاركات'), 'clicks' => t('نقرات')];
     ?>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
-    <script src="assets/charts.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/charts.js?v=<?= asset_v('assets/charts.js') ?>"></script>
     <div class="space-y-5">
 
       <!-- الفلاتر: شريط واحد مدمج بيفضل ظاهر وانت بتنزل -->
@@ -1676,6 +1676,6 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
     <script>window.ANX = <?= json_encode(['tabs' => array_map(function ($k) use ($q) { return $q(['tab' => $k]); }, array_keys($tabs)), 'tab' => array_search($tab, array_keys($tabs), true),
       'presets' => [[t('الشهر ده'), 'month'], [t('الشهر اللي فات'), 'lastmonth'], [t('السنة دي'), 'year']], 'date' => t('التاريخ'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => [['1 2 3', t('آخر 7 / 30 / 90 يوم')], ['[ ]', t('القسم السابق / التالي')], ['a', t('اختيار الحساب')], ['?', t('الاختصارات')]], 'chart' => t('الأداء يوم بيوم'), 'compose' => can('posts.create') ? url('compose') : null, 'schedHint' => t('اضغط عشان تجدول منشور في الوقت ده')], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/analytics-ux.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/analytics-ux.js?v=<?= asset_v('assets/analytics-ux.js') ?>"></script>
     <?php
 }, ['full' => true]);

@@ -204,7 +204,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $s
         'confirmRmN' => t('تشيل %s شركة من القايمة؟'), 'open' => t('افتح'), 'hasEmail' => t('فيه إيميل'), 'hasPhone' => t('فيه رقم'), 'enBusy' => t('بنكمّل…'), 'emp' => t('موظف'), 'enDone' => t('اتكمّلت البيانات ✓'), 'enNone' => t('مالقيناش بيانات زيادة للشركة دي.'), 'enN' => t('اتكمّلت بيانات %s شركة'),
         'iInd' => t('المجال'), 'iEmp' => t('الموظفين'), 'iLoc' => t('المكان'), 'iPhone' => t('التليفون'), 'iIn' => t('لينكدإن'), 'pAdded' => t('اتضاف الشخص ✓'), 'pMerged' => t('الشخص ده كان موجود، وكمّلنا بياناته.'),
         'csv' => [t('الشركة'), t('الدومين'), t('المجال'), t('الموظفين'), t('المكان'), t('الأشخاص'), t('الحالة'), t('المصدر')], 'enApollo' => !$hasApollo ? t('من غير Apollo بنجيب الاسم واللوجو والوصف من موقع الشركة بس. اربط Apollo من التكاملات عشان المجال والحجم والمكان.') : '']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/mk-list.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/targets.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
+    <script src="assets/targets.js?v=<?= asset_v('assets/targets.js') ?>"></script>
     <?php
 });

@@ -236,7 +236,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
           </form>
         </div>
         <script>window.SQX = <?= json_encode(['n' => t('%s مختارين'), 'go' => t('سجّل %s')], JSON_UNESCAPED_UNICODE) ?>;</script>
-        <script src="assets/ui-sequences.js?v=<?= e(APP_VERSION) ?>"></script>
+        <script src="assets/ui-sequences.js?v=<?= asset_v('assets/ui-sequences.js') ?>"></script>
         <?php
         return;
     }
@@ -297,7 +297,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
         </form>
         <?= wa_mapping_script() ?>
         <script>window.SQX = <?= json_encode(['new' => true, 'and' => t(' و'), 'max' => WA_SEQ_MAX_STEPS, 'u' => ['m' => t('دقيقة'), 'h' => t('ساعة'), 'd' => t('يوم')], 's' => ['now' => t('فوراً'), 'after' => t('بعد %s'), 'day' => t('يوم %s'), 'pick' => t('اختار قالب'), 'total' => t('السلسلة كلها: %s خطوات على مدى %s'), 'empty' => t('اختار قالب للخطوة الأولى عشان تشوف المعاينة.')]], JSON_UNESCAPED_UNICODE) ?>;</script>
-        <script src="assets/ui-sequences.js?v=<?= e(APP_VERSION) ?>"></script>
+        <script src="assets/ui-sequences.js?v=<?= asset_v('assets/ui-sequences.js') ?>"></script>
         <?php
         return;
     }

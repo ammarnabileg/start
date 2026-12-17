@@ -173,6 +173,6 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
           'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الإعلانات'), 'kBack' => t('رجوع للحملات'), 'kMetric' => t('غيّر مقياس الرسم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <?php endif; ?>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
-    <script src="assets/ui-ad_campaign.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ui-ad_campaign.js?v=<?= asset_v('assets/ui-ad_campaign.js') ?>"></script>
     <?php
 }, ['full' => true]);

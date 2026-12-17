@@ -399,8 +399,8 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
   </div>
   <div class="hero-fade"></div>
 </section>
-<script src="assets/arab-map-data.js?v=<?= e(APP_VERSION) ?>" defer></script>
-<script src="assets/arab-map.js?v=<?= e(APP_VERSION) ?>" defer></script>
+<script src="assets/arab-map-data.js?v=<?= asset_v('assets/arab-map-data.js') ?>" defer></script>
+<script src="assets/arab-map.js?v=<?= asset_v('assets/arab-map.js') ?>" defer></script>
 
 <!-- ============ إيه اللي هتاخده مجانًا (القيمة قبل التسجيل) ============ -->
 <section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20" style="padding-bottom:4.5rem">
@@ -876,6 +876,6 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
   window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
 })();
 </script>
-<script src="assets/app.js?v=<?= e(APP_VERSION) ?>" defer></script>
+<script src="assets/app.js?v=<?= asset_v('assets/app.js') ?>" defer></script>
 </body>
 </html>

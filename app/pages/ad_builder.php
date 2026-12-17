@@ -477,11 +477,11 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           'noImg' => t('ضيف صورة'), 'noVideo' => t('ضيف فيديو'), 'like' => t('أعجبني'), 'comment' => t('تعليق'), 'share' => t('مشاركة'), 'variant' => t('نسخة %s من %s'), 'looksGood' => t('الإعلان شكله كامل'),
           'cutBody' => t('النص أطول من %s حرف، هيتقص ويظهر "عرض المزيد".'), 'cutHead' => t('العنوان أطول من %s حرف وممكن يتقص.'), 'noLink' => t('مفيش رابط للزرار.')],
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/ad-builder.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ad-builder-launch.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ad-builder-ai.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ad-builder-pro.js?v=<?= e(APP_VERSION) ?>"></script>
-    <script src="assets/ad-builder-ui.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/ad-builder.js?v=<?= asset_v('assets/ad-builder.js') ?>"></script>
+    <script src="assets/ad-builder-launch.js?v=<?= asset_v('assets/ad-builder-launch.js') ?>"></script>
+    <script src="assets/ad-builder-ai.js?v=<?= asset_v('assets/ad-builder-ai.js') ?>"></script>
+    <script src="assets/ad-builder-pro.js?v=<?= asset_v('assets/ad-builder-pro.js') ?>"></script>
+    <script src="assets/ad-builder-ui.js?v=<?= asset_v('assets/ad-builder-ui.js') ?>"></script>
     <?php if (!empty($_GET['ai'])): ?><script>(function (n) { var t = setInterval(function () { var b = document.getElementById('ab-ai-build'); if (b) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150); })(0);</script><?php endif; ?>
     <?php
 }, ['full' => true]);
