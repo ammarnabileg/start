@@ -541,4 +541,13 @@ return [
     "لا أحد يطابق الشروط." => "Nobody matches the conditions.",
     "اعرض القائمة" => "Load the list",
     "سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟" => "%s comments will be analyzed with AI. Continue?",
+    "اختر التعليقات أو الرسائل أو كليهما." => "Choose comments, messages, or both.",
+    "هذا الحساب لا يدعم ما اخترته." => "This account doesn't support what you chose.",
+    "اكتب نص الرسالة الخاصة." => "Write the private message text.",
+    "تم إنشاء الرد التلقائي على التعليقات والرسائل معًا بالإعدادات نفسها." => "Auto-reply created for comments and messages with the same settings.",
+    "يعمل على" => "Works on",
+    "رد عام تحت التعليق، ورسالة خاصة لصاحبه" => "Public reply under the comment, and a private message to its author",
+    "رد تلقائي في المحادثة" => "Automatic reply in the conversation",
+    "الكلمات والرسالة الخاصة واحدة للاثنين. يُتجاهل ما لا يدعمه الحساب المختار." => "Keywords and the private message are shared by both. Anything the chosen account doesn't support is skipped.",
+    "والرسالة الخاصة تحتوي على..." => "And the private message contains...",
 ];

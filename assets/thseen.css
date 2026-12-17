@@ -891,3 +891,11 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #cmx #replyForm>.flex>textarea,#cmx #replyForm>.flex>:has(textarea){order:-1;flex:1 1 100%!important;width:100%!important;min-width:100%!important;max-width:none!important}
 #cmx #replyForm textarea{min-height:76px!important;width:100%!important;font-size:.95rem!important;line-height:1.7!important;padding:.4rem .6rem!important;writing-mode:horizontal-tb}
 #cmx #replyForm .btn-primary{margin-inline-start:auto;border-radius:12px!important;padding:.55rem 1.4rem!important}
+
+/* Automations polish */
+.au-kc{position:relative;display:block;border:1.5px solid rgb(var(--ink-200));border-radius:16px;padding:.8rem 1rem;cursor:pointer;transition:border-color .15s,background .15s}
+.au-kc b{display:block;font-size:.9rem;color:rgb(var(--ink-900))}.au-kc small{display:block;font-size:11px;color:rgb(var(--ink-500));margin-top:2px}
+.au-kc.on{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50))}
+#au-tg .au-kc::after{content:"";position:absolute;top:.8rem;inset-inline-end:.9rem;width:18px;height:18px;border-radius:6px;border:1.5px solid rgb(var(--ink-300));background:rgb(var(--surface))}
+#au-tg .au-kc.on::after{background:rgb(var(--brand-600)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/12px no-repeat;border-color:rgb(var(--brand-600))}
+form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28px!important;font-weight:800}
