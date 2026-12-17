@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('acr_put') && (($_P
         }
         if (!$rule) { flash('error', t('الرد التلقائي ده مش موجود.')); redirect(url('automations')); }
         $rule['name'] = $name; $rule['kw'] = ip_split_keywords((string)($_POST['keywords'] ?? '')); $rule['match'] = $match;
-        $rule['ins'] = mb_substr(trim((string)($_POST['ai_instructions'] ?? '')), 0, 500);
+        if (isset($_POST['ai_instructions'])) $rule['ins'] = mb_substr(trim((string)$_POST['ai_instructions']), 0, 500);
         if ($isDm) $rule['text'] = $dmText;
         else { $rule['reply'] = mb_substr(trim((string)($_POST['comment_reply'] ?? '')), 0, 1000); $rule['dmode'] = $dmode; $rule['dtext'] = $dmText; $rule['dins'] = mb_substr(trim((string)($_POST['dm_instructions'] ?? '')), 0, 500); }
         $rule = $setOn($rule, !empty($_POST['is_active']));
@@ -348,8 +348,8 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 </div>
                 <?php endif; ?>
                 <div id="au-aiwrap" class="<?= $isAi ? '' : 'hidden' ?> space-y-2">
-                  <label class="label !mb-0"><?= e(t('تعليمات للرد (اختياري)')) ?></label>
-                  <textarea name="ai_instructions" data-ai="auto_msg,improve,shorten" rows="2" maxlength="500" class="input" dir="auto" placeholder="<?= e(t('مثال: رد باختصار، واطلب منه يبعت رسالة خاصة لتفاصيل الوظيفة')) ?>"><?= e($a['instructions'] ?? '') ?></textarea>
+                  <?php if ($trig !== 'dm'): ?><label class="label !mb-0"><?= e(t('تعليمات للرد (اختياري)')) ?></label>
+                  <textarea name="ai_instructions" data-ai="auto_msg,improve,shorten" rows="2" maxlength="500" class="input" dir="auto" placeholder="<?= e(t('مثال: رد باختصار، واطلب منه يبعت رسالة خاصة لتفاصيل الوظيفة')) ?>"><?= e($a['instructions'] ?? '') ?></textarea><?php endif; ?>
                   <p class="text-[11px] text-ink-500"><?= e($trig === 'dm' ? t('يرد في المحادثة من ملف شركتك، وعلى الرسائل الجديدة فقط (من وقت التشغيل). الرسائل التي تحتاج إنسانًا تُحوَّل إليك بدل الرد.') : t('بيرد رد عام تحت التعليق من ملف شركتك، وعلى التعليقات الجديدة بس (من وقت التشغيل). التعليقات اللي محتاجة إنسان بتتحول لك بدل الرد.')) ?></p>
                 </div>
                 <div id="au-fixedwrap" class="<?= $isAi ? 'hidden' : '' ?> space-y-3">
