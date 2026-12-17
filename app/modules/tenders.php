@@ -1217,6 +1217,7 @@ function tnd_awards_pull_now(): array
     if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return ['new' => 0]; }
     $rows = tnd_gcc_awards_pull_rows(16);
     $res = tnd_awards_ingest($rows, 'gcc');
+    if (function_exists('taws_pull_extra')) foreach (taws_pull_extra() as $x) $res['new'] += (int)($x['new'] ?? 0);
     tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
     save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc'] + $res));
     return $res;
@@ -1225,12 +1226,12 @@ function tnd_awards_pull_now(): array
 /** تشغيل يومي للترسيات (كرون). */
 function tnd_awards_tick(): string
 {
-    if (!tnd_gcc_on()) return '';
-    if (!tnd_pull_due('awards_gcc')) return '';
+    $xn = 0; if (function_exists('taws_tick')) { try { foreach (taws_tick() as $x) $xn += (int)($x['new'] ?? 0); } catch (Throwable $e) {} }
+    if (!tnd_gcc_on() || !tnd_pull_due('awards_gcc')) return $xn ? 'awards+' . $xn . '/' . $xn : '';
     $first = (string)setting('awards_gcc_full_v2', '') === '';
     $rows = tnd_gcc_awards_pull_rows($first ? 16 : 3);
-    if (!$rows) return 'awards:empty';
-    $res = tnd_awards_ingest($rows, 'gcc');
+    if (!$rows) return $xn ? 'awards+' . $xn . '/' . $xn : 'awards:empty';
+    $res = tnd_awards_ingest($rows, 'gcc'); $res['new'] += $xn;
     tnd_pull_stamp('awards_gcc', 'awards_pulled_at');
     if ($first) save_setting('awards_gcc_full_v2', gmdate('c'));
     save_setting('awards_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc' . ($first ? ' (full)' : '')] + $res));
