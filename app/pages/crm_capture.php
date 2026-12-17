@@ -11,7 +11,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // إعدادات الشركة (الفورم والصفحات والشيت) لمدير العملاء بس؛ الباقي (كارت، لينكات) لأي حد بيشوف العملاء
     if (in_array($a, ['form_cfg', 'lp_save', 'lp_del', 'sheet_save', 'sheet_run'], true) && !$mgr) { flash('error', t('مالكش صلاحية.')); redirect(url('crm_capture')); }
     if ($a === 'form_cfg') {
-        $cfg['qualify'] = !empty($_POST['qualify']) ? 1 : 0; $cfg['budgets'] = mb_substr(trim((string)($_POST['budgets'] ?? '')), 0, 400);
+        $cfg['qualify'] = !empty($_POST['qualify']) ? 1 : 0;
+        $qs = json_decode((string)($_POST['questions'] ?? ''), true);
+        if (is_array($qs)) { $cfg['questions'] = cap_questions(['questions' => $qs]); $cfg['budgets'] = ''; }
+        elseif (isset($_POST['budgets'])) $cfg['budgets'] = mb_substr(trim((string)$_POST['budgets']), 0, 400);
         save_setting('crm_form_cfg_' . $wid, json_encode($cfg, JSON_UNESCAPED_UNICODE)); flash('success', t('اتحفظ ✓')); redirect(url('crm_capture') . '#qualify');
     }
     if ($a === 'lp_save') {
@@ -129,8 +132,8 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
     'chans' => crm_channels(), 'tpl' => crm_templates(), 'sla' => crm_sla_cfg(), 'routes' => array_map(function ($r) { if (($r['field'] ?? '') === 'country') { $c = crm_country_iso((string)($r['value'] ?? '')); if ($c !== '') $r['value'] = $c; } return $r; }, crm_route_rules()),
     'srcs' => crm_sources(), 'ccs' => (function () { $o = []; foreach (countries() as $k => $x) $o[] = [$k, trim(($x['flag'] ?? '') . ' ' . ($x[lang() === 'ar' ? 'ar' : 'en'] ?? $k))]; usort($o, function ($a, $b) { return strcmp($a[1], $b[1]); }); return $o; })(), 'wsCc' => strtoupper(ws_country()), 'probs' => crm_stage_probs(), 'stages' => crm_stages(), 'members' => $members,
     'auto' => crm_auto_capture_on($wid), 'cta' => crm_cta_words(), 'track' => crm_track_cfg($wid), 'site' => (string)setting('crm_site_url_' . $wid, ''), 'trackJs' => crm_site_script(),
-    'book' => crm_book_cfg(), 'bookOn' => setting('crm_book_on_' . $wid, '0') === '1', 'form' => $fcfg, 'formOn' => setting('crm_form_on_' . $wid, '1') === '1', 'links' => ['form' => $formUrl, 'call' => $callUrl, 'book' => $bookUrl],
-    'budgets' => cap_budgets($fcfg), 'sheet' => !empty($sheet['url']), 'setUrl' => url('crm_settings'), 'ref' => $refData,
+    'book' => crm_book_cfg(), 'bookOn' => setting('crm_book_on_' . $wid, '0') === '1', 'form' => $fcfg, 'formOn' => setting('crm_form_on_' . $wid, '1') === '1', 'links' => ['form' => $formUrl, 'call' => $formUrl, 'book' => $formUrl],
+    'budgets' => cap_budgets($fcfg), 'questions' => cap_questions($fcfg), 'sheet' => !empty($sheet['url']), 'setUrl' => url('crm_settings'), 'ref' => $refData,
     'T' => hubx_t()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script>window.HUB = <?= json_encode(['T' => ['ov' => t('نظرة عامة'), 'ovD' => t('مصادر عملاءك آخر 30 يوم')], 'tiles' => $tiles, 'G' => ['cap' => t('أدوات جمع العملاء'), 'ads' => t('الإعلانات'), 'set' => t('الإعدادات')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script>window.CAPU = <?= json_encode(['src' => $srcStat, 'ref' => $refN, 'lpViews' => array_sum(array_map(function ($x) { return (int)($x['views'] ?? 0); }, $lps)), 'lpN' => count($lps), 'waClicks' => array_sum(array_column($waLinks, 'clicks')), 'waLeads' => array_sum(array_column($waLinks, 'leads')), 'prospects' => url('prospects'),
@@ -144,17 +147,17 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
     <section id="links" class="<?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg> <?= e(t('روابطك الجاهزة + QR')) ?></h2>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('اطبع الـ QR وحطه في المحل أو المعرض أو على الكروت. اللي يمسحه بيوصل للفورم ويتسجل Lead على طول.')) ?></p>
       <div class="space-y-2 text-sm">
-        <?php foreach ([[t('فورم التواصل'), $formUrl], [t('فورم "اتصل بيا" (رقم بس، زرار واحد)'), $callUrl], [t('صفحة الحجز'), $bookUrl]] as [$n, $u]): ?>
+        <?php foreach ([[setting('crm_book_on_' . $wid, '0') === '1' ? t('نموذج التواصل والحجز') : t('نموذج التواصل'), $formUrl]] as [$n, $u]): ?>
           <div class="flex flex-wrap items-center gap-2 rounded-xl border border-ink-200 p-2.5"><span class="flex-1 min-w-[160px] font-medium text-ink-800"><?= e($n) ?></span><?= $copy($u) ?><a href="<?= e($u) ?>" target="_blank" class="btn-ghost !py-1 !text-xs"><?= e(t('افتح')) ?></a><?= $qrBtn($u, $n) ?></div>
         <?php endforeach; ?>
       </div></section>
 
     <!-- #51 -->
     <section id="qualify" class="<?= $sec ?>"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 17a5 5 0 100-10 5 5 0 000 10zM12 13a1 1 0 100-2 1 1 0 000 2z"/></svg> <?= e(t('فورم ذكي بأسئلة تأهيل')) ?></h2>
-      <p class="text-xs text-ink-500 mb-3"><?= e(t('بيسأل عن الميزانية وإمتى محتاج. اللي عاوز يبدأ دلوقتي بياخد نقط أعلى ويطلع فوق في العملاء.')) ?></p>
+      <p class="text-xs text-ink-500 mb-3"><?= e(t('أضف أي عدد من الأسئلة، ولكل سؤال اختياراته. تظهر في النموذج، وتُحفظ الإجابات في سجل العميل.')) ?></p>
       <form method="post" class="space-y-2"><?= csrf_field() ?><input type="hidden" name="action" value="form_cfg">
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="qualify" value="1" <?= !empty($cfg['qualify']) ? 'checked' : '' ?>> <b><?= e(t('شغّل أسئلة التأهيل في الفورم')) ?></b></label>
-        <label class="block text-xs text-ink-600"><?= e(t('اختيارات الميزانية (مفصولة بفاصلة)')) ?><input name="budgets" class="input text-sm" dir="auto" value="<?= e((string)($cfg['budgets'] ?? '')) ?>" placeholder="<?= e(implode('، ', cap_budgets([]))) ?>"></label>
+        <input type="hidden" name="questions" value="<?= e(json_encode(cap_questions($cfg), JSON_UNESCAPED_UNICODE)) ?>">
         <button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button></form></section>
 
     <!-- #52 -->

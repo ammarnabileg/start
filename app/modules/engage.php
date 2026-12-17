@@ -145,6 +145,21 @@ function cap_budgets(array $cfg): array
     $l = array_values(array_filter(array_map('trim', preg_split('/[,،\n]/u', (string)($cfg['budgets'] ?? ''))), 'strlen'));
     return $l ?: [t('أقل من 5,000'), t('5,000 - 20,000'), t('أكتر من 20,000')];
 }
+/** أسئلة التأهيل المخصصة: [['q'=>نص, 'o'=>[خيارات]], ...]؛ القديم (الميزانية) يتحوّل لسؤال واحد */
+function cap_questions(array $cfg): array
+{
+    $out = [];
+    if (isset($cfg['questions']) && is_array($cfg['questions'])) {
+        foreach ($cfg['questions'] as $x) {
+            $q = mb_substr(trim((string)($x['q'] ?? '')), 0, 160);
+            $o = array_values(array_unique(array_filter(array_map(function ($v) { return mb_substr(trim((string)$v), 0, 80); }, (array)($x['o'] ?? [])), 'strlen')));
+            if ($q !== '' && $o) $out[] = ['q' => $q, 'o' => array_slice($o, 0, 15)];
+        }
+        return array_slice($out, 0, 20);
+    }
+    if (trim((string)($cfg['budgets'] ?? '')) !== '') $out[] = ['q' => t('الميزانية التقريبية'), 'o' => cap_budgets($cfg)];
+    return $out;
+}
 function cap_whens(): array
 {
     return ['now' => t('دلوقتي / الأسبوع ده'), 'month' => t('خلال شهر'), 'later' => t('بعدين، بستكشف')];

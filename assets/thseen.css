@@ -304,3 +304,18 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #pr-dlg #pd-stage-pill,#pr-dlg #pd-due-pill{pointer-events:none!important;cursor:default!important;transform:none!important}
 #pr-dlg #pd-stage-pill:after,#pr-dlg #pd-due-pill:after{content:none!important}
 #pr-dlg #pd-due-pill.none{border-style:solid!important}
+
+/* qualify questions builder */
+.qx-list{display:grid;gap:10px;margin:10px 0}
+.qx-card{border:1px solid rgb(var(--ink-200));border-radius:14px;padding:12px;background:rgb(var(--surface))}
+.qx-head{display:flex;align-items:center;gap:8px}
+.qx-n{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:rgb(var(--brand-500)/.14);color:rgb(var(--brand-600))}
+.qx-q{flex:1;font-weight:600}
+.qx-del{flex:none;width:30px;height:30px;border-radius:8px;color:rgb(var(--ink-500))}.qx-del:hover{background:rgb(220 38 38/.1);color:rgb(220 38 38)}
+.qx-opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-inline-start:34px}
+.qx-opt{display:inline-flex;align-items:center;gap:6px;border:1px solid rgb(var(--ink-200));border-radius:999px;padding:4px 10px;font-size:13px;background:rgb(var(--ink-50))}
+.qx-opt button{color:rgb(var(--ink-500));font-size:15px;line-height:1}.qx-opt button:hover{color:rgb(220 38 38)}
+.qx-oin{flex:1;min-width:170px;border:1px dashed rgb(var(--ink-300));border-radius:999px;padding:4px 12px;font-size:13px;background:transparent;color:inherit}
+.qx-oin:focus{outline:none;border-color:rgb(var(--brand-500))}
+.qx-none{font-size:13px;color:rgb(var(--ink-500));padding:10px;border:1px dashed rgb(var(--ink-200));border-radius:12px;text-align:center}
+.qx-add{margin-bottom:6px}
