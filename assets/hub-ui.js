@@ -106,9 +106,11 @@
     if (qsec) { var qf = qsec.querySelector('form'), qd = qsec.querySelector('p'); if (qd) qp.appendChild(qd); if (qf) qp.appendChild(qf); E.qualify(qp); }
     var panes = [[T.tLinks, linksBox], [T.tForm, ff], [T.tQual, qp], [T.tBook, bf]], bar = document.createElement('div'); bar.className = 'hx-tabs hx-tabs-lg mb-3';
     bar.innerHTML = panes.map(function (x, i) { return '<button type="button" data-pane="' + i + '" class="' + (i ? '' : 'on') + '">' + esc(x[0]) + '</button>'; }).join('');
-    sec.prepend(bar); panes.forEach(function (x, i) { if (x[1] !== linksBox) sec.appendChild(x[1]); x[1].classList.add('hx-pane'); x[1].classList.toggle('hidden', i > 0); x[1].classList.remove('mt-4'); });
+    var PIC = ['qr', 'file', 'check', 'calendar'];
+    panes.forEach(function (x, i) { if (x[1] !== linksBox) sec.appendChild(x[1]); x[1].classList.add('hx-pane', 'hx-fsec'); x[1].classList.remove('mt-4', 'hidden'); x[1].insertAdjacentHTML('afterbegin', '<div class="hx-sec-h hx-fsec-h"><i>' + ic(PIC[i]) + '</i><div><b>' + esc(x[0]) + '</b></div></div>'); });
+    sec.classList.add('hx-fpage');
     var intro = sec.querySelector(':scope > p'); if (intro) linksBox.prepend(intro);
-    var goPane = function (i) { bar.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.pane === i); }); panes.forEach(function (x, k) { x[1].classList.toggle('hidden', k !== i); }); };
+    var goPane = function (i) { panes[i][1].scrollIntoView({ behavior: 'smooth', block: 'start' }); return; bar.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.pane === i); }); panes.forEach(function (x, k) { x[1].classList.toggle('hidden', k !== i); }); };
     bar.addEventListener('click', function (e) { var b = e.target.closest('[data-pane]'); if (b) goPane(+b.dataset.pane); });
     if (!X.bookOn && rows[2]) { rows[2].insertAdjacentHTML('beforeend', '<button type="button" class="hx-warn" data-gobook>' + ic('alert') + ' ' + esc(T.bookOff) + '</button>'); rows[2].querySelector('[data-gobook]').onclick = function () { goPane(3); bf.classList.add('ab-flash'); var o = bf.querySelector('[name=on]'); if (o && !o.checked) o.checked = true; }; }
     var slots = function () { var a = bf.from.value.split(':'), b = bf.to.value.split(':'), s = +a[0] * 60 + +a[1], e2 = +b[0] * 60 + +b[1], L2 = +bf.len.value || 30, o = [];
