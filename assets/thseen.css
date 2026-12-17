@@ -228,3 +228,26 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #pr-dlg .pd-body{display:flex!important;flex-direction:column;overflow:hidden}
 #pr-dlg .pd-body.pd-split{display:grid!important;grid-template-rows:minmax(0,1fr)}
 #pr-dlg .pd-pane{max-height:none!important;min-height:0;height:100%}
+
+/* ===== Audiences page ===== */
+.aud-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.aud-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.aud-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.aud-stats>div{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;padding:16px 18px;border:1px solid rgb(var(--ink-200));border-radius:18px;background:rgb(var(--surface))}
+.aud-stats span{grid-row:span 2;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
+.aud-stats b{font-size:22px;line-height:1.2;color:rgb(var(--ink-900))}.aud-stats small{font-size:12px;color:rgb(var(--ink-500))}
+.aud-px>summary::-webkit-details-marker{display:none}
+.aud-px>summary:after{content:'⌄';font-size:16px;color:rgb(var(--ink-500));margin-inline-start:8px;transition:transform .2s}
+.aud-px[open]>summary:after{transform:rotate(180deg)}
+.aud-wrap>section.card{border:0;background:transparent;overflow:visible!important}
+.aud-wrap>section.card>div:first-child{padding:0 0 12px!important;border:0!important}
+.aud-wrap .divide-y{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;border:0}
+.aud-wrap .divide-y>*{border:0!important}
+.aud-row{flex-direction:column;align-items:stretch!important;gap:12px!important;padding:16px 18px!important;border:1px solid rgb(var(--ink-200))!important;border-radius:18px;background:rgb(var(--surface));transition:border-color .15s}
+.aud-row:hover{border-color:rgb(var(--brand-500))!important}
+.aud-row>div:first-child>div:first-child{font-size:15px;font-weight:600}
+.aud-row form{align-self:flex-end}
+.aud-wrap .aud-row [class*="max-w-xs"]{max-width:none}
+#aud-empty{grid-column:1/-1}
+.aud-dlg{width:min(640px,calc(100vw - 32px))}
+.aud-dlg .af-body{padding-bottom:20px}
