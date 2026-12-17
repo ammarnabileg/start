@@ -27,7 +27,11 @@ $cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' 
 $mode = ($_GET['m'] ?? '') === 'call' ? 'call' : 'form'; // #58 "اتصل بيا"
 $ref = (string)($_GET['ref'] ?? ''); // #54 إحالة
 $refLead = 0; if ($ref !== '') $refLead = crm_lead_from_token($wid, $ref);
-$budgets = $cfg['qualify'] ? ai_as_workspace($wid, function () use ($cfg) { return cap_budgets($cfg); }) : [];
+$questions = $cfg['qualify'] ? ai_as_workspace($wid, function () use ($cfg) { return cap_questions($cfg); }) : [];
+// النموذج الموحّد: المواعيد تظهر داخله إذا كان الحجز مفعّلًا
+$bookOn = setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call');
+$bk = $bookOn ? ai_as_workspace($wid, function () { $c = crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
+$slots = $bk ? $bk['slots'] : [];
 $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -57,11 +61,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     parse_str((string)parse_url($page, PHP_URL_QUERY), $q);
     foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $u) if (!empty($q[$u]) || !empty($in[$u])) $utm[] = $u . '=' . mb_substr((string)($in[$u] ?? $q[$u]), 0, 60);
     if (strpos($page, 'p=lead_form') !== false) $page = ''; // الفورم اتفتح لوحده: مانسجلش رابطه (فيه التوكن)
-    $qb = in_array((string)($in['q_budget'] ?? ''), $budgets, true) ? (string)$in['q_budget'] : '';
-    $qw = in_array((string)($in['q_when'] ?? ''), ['now', 'month', 'later'], true) ? (string)$in['q_when'] : '';
+    $qb = ''; $qw = ''; $ans = [];
+    foreach ($questions as $qi => $qq) { $v = (string)($in['q_' . $qi] ?? ''); if (in_array($v, $qq['o'], true)) $ans[] = $qq['q'] . ': ' . $v; elseif (($in['_mode'] ?? '') !== 'call' && !$isJson) $fail(422, t('أجب عن: %s', $qq['q'])); }
+    $slot = (string)($in['slot'] ?? '');
+    if ($slot !== '' && (!$bk || !in_array($slot, array_merge(...array_values($slots) ?: [[]]), true))) $fail(409, t('الموعد ده اتحجز أو مش متاح. اختار موعدًا آخر.'));
     $isCall = ($in['_mode'] ?? '') === 'call';
     if ($isCall && $phone === '') $fail(422, t('اكتب رقمك.'));
-    $lead = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $qb, $qw, $isCall, $refLead) {
+    $lead = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $qb, $qw, $isCall, $refLead, $ans, $slot, $bk, $wid, $fail) {
+        $bid = 0;
+        if ($slot !== '') {
+            $tz = new DateTimeZone($bk['tz']); $start = (new DateTime($slot, $tz))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+            try { db()->prepare('INSERT INTO crm_bookings (workspace_id, start_at, len) VALUES (?, ?, ?)')->execute([$wid, $start, max(15, min(240, (int)($bk['cfg']['len'] ?? 30)))]); $bid = (int)db()->lastInsertId(); }
+            catch (PDOException $e) { $fail(409, t('الموعد ده اتحجز حالًا. اختار موعدًا آخر.')); }
+        }
         $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => $name !== '' ? $name : ($email ?: $phone), 'phone' => $phone, 'email' => $email, 'company' => $company, 'owner_id' => null]);
         if (!$l) return null;
         if ($page !== '' && empty($l['src_url'])) db()->prepare('UPDATE crm_leads SET src_url = ? WHERE id = ?')->execute([$page, (int)$l['id']]);
@@ -75,7 +87,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($rn) { crm_act_add((int)$l['id'], 'note', '🤝 ' . t('جه بإحالة من %s', (string)($rn['name'] ?? '')));
             crm_act_add($refLead, 'note', '🤝 ' . t('جاب عميل جديد: %s', $name !== '' ? $name : $phone));
         }
-        if ($qw !== '' || $qb !== '') { $wl = cap_whens(); crm_act_add((int)$l['id'], 'note', '🎯 ' . trim(($qw !== '' ? $wl[$qw] : '') . ($qb !== '' ? ' · ' . $qb : ''), ' ·')); }
+        if ($ans) crm_act_add((int)$l['id'], 'note', '🎯 ' . t('أسئلة التأهيل') . "\n" . implode("\n", $ans));
+        if ($bid) {
+            $when = (new DateTime($slot, new DateTimeZone($bk['tz'])))->format('d/m h:i A'); $start = db()->query('SELECT start_at FROM crm_bookings WHERE id = ' . $bid)->fetchColumn();
+            db()->prepare('UPDATE crm_bookings SET lead_id = ? WHERE id = ?')->execute([(int)$l['id'], $bid]);
+            db()->prepare('UPDATE crm_leads SET next_note = ?, next_at = ? WHERE id = ?')->execute([mb_substr('🤝 ' . t('اجتماع محجوز %s', $when), 0, 255), $start, (int)$l['id']]);
+            crm_act_add((int)$l['id'], 'meet', '📅 ' . t('حجز اجتماع: %s (%s دقيقة)', $when, $bk['cfg']['len']));
+            if (empty($l['merged'])) db()->prepare("UPDATE crm_leads SET stage = IF(stage IN ('new','contacted'), 'qualified', stage) WHERE id = ?")->execute([(int)$l['id']]);
+        }
         crm_act_add((int)$l['id'], 'note', trim('🌐 ' . t('فورم الموقع') . ($msg !== '' ? ': “' . $msg . '”' : '') . ($page !== '' ? "\n" . $page : '') . ($utm ? "\n" . implode(' · ', $utm) : '')));
         return $l;
     });
@@ -92,6 +111,9 @@ $lang = is_rtl() ? 'ar' : 'en';
 form,.done{max-width:440px;margin:0 auto;padding:16px;display:grid;gap:10px}h2{margin:0 0 4px;font-size:18px}
 input,textarea,select{width:100%;border:1px solid #CCD7D0;border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;background:#fff}input:focus,textarea:focus{outline:2px solid var(--c);border-color:transparent}
 button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;color:#fff;background:var(--c);cursor:pointer}button:disabled{opacity:.6}
+.bk{display:grid;gap:8px;border:1px solid #DDE5E0;border-radius:12px;padding:12px}.bk b{font-size:14px}
+.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.day{flex:none;display:grid;gap:2px;justify-items:center;min-width:58px;padding:7px 8px;border:1px solid #DDE5E0;border-radius:10px;background:#fff;color:#081510;font-size:13px;font-weight:600}.day small{font-weight:400;color:#5C6862}.day.on{border-color:var(--c);background:var(--c);color:#fff}.day.on small{color:#fff}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}.slots[hidden]{display:none}.slots label{border:1px solid #DDE5E0;border-radius:9px;padding:7px;text-align:center;font-size:13px;cursor:pointer;background:#fff}.slots input{display:none}.slots label:has(input:checked){background:var(--c);border-color:var(--c);color:#fff}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.err{color:#b91c1c;font-size:13px;min-height:1em}.done{text-align:center;font-size:16px;padding:32px 16px}
 </style></head><body>
 <?php if (!empty($done)): ?><div class="done">✓ <?= e($done) ?></div><?php else: ?>
@@ -104,12 +126,17 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
   <input name="phone" type="tel" maxlength="40" dir="ltr" placeholder="<?= e(t('رقم الموبايل / واتساب')) ?>" autocomplete="tel">
   <?php if ($mode === 'call'): ?><input type="hidden" name="_mode" value="call"><?php else: ?>
   <input name="email" type="email" maxlength="255" dir="ltr" placeholder="<?= e(t('الإيميل')) ?>" autocomplete="email">
-  <?php if ($budgets): ?>
-  <select name="q_budget" required><option value=""><?= e(t('الميزانية التقريبية')) ?></option><?php foreach ($budgets as $b): ?><option><?= e($b) ?></option><?php endforeach; ?></select>
-  <select name="q_when" required><option value=""><?= e(t('محتاجها إمتى؟')) ?></option><?php foreach (ai_as_workspace($wid, function () { return cap_whens(); }) as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select>
-  <?php endif; ?>
+  <?php foreach ($questions as $qi => $qq): ?>
+  <select name="q_<?= $qi ?>" required><option value=""><?= e($qq['q']) ?></option><?php foreach ($qq['o'] as $o): ?><option><?= e($o) ?></option><?php endforeach; ?></select>
+  <?php endforeach; ?>
   <?php if (!empty($cfg['company'])): ?><input name="company" maxlength="255" placeholder="<?= e(t('الشركة (اختياري)')) ?>" autocomplete="organization"><?php endif; ?>
   <?php if (!empty($cfg['message'])): ?><textarea name="message" rows="3" maxlength="1500" placeholder="<?= e(t('محتاج إيه؟ (اختياري)')) ?>"></textarea><?php endif; ?>
+  <?php endif; ?>
+  <?php if ($bk && $slots): $btz = new DateTimeZone($bk['tz']); ?>
+  <div class="bk"><b>📅 <?= e(t('احجز موعدًا (اختياري)')) ?></b>
+    <div class="days" id="days"><?php $i = 0; foreach ($slots as $d => $list): $dt = new DateTime($d, $btz); ?><button type="button" class="day<?= $i++ ? '' : ' on' ?>" data-d="<?= e($d) ?>"><?= e(fmt_date_loc($dt, 'D')) ?><small><?= e($dt->format('d/m')) ?></small></button><?php endforeach; ?></div>
+    <?php $i = 0; foreach ($slots as $d => $list): ?><div class="slots" data-for="<?= e($d) ?>" <?= $i++ ? 'hidden' : '' ?>><?php foreach ($list as $sl): ?><label><input type="radio" name="slot" value="<?= e($sl) ?>"><span><?= e((new DateTime($sl, $btz))->format('h:i A')) ?></span></label><?php endforeach; ?></div><?php endforeach; ?>
+  </div>
   <?php endif; ?>
   <div class="hp" aria-hidden="true"><input name="website_url" tabindex="-1" autocomplete="off"></div>
   <input type="hidden" name="_page" id="pg">
@@ -117,6 +144,7 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
 </form>
 <script>
 (function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_campaign=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
+var dy=document.getElementById('days');if(dy)dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===d);});f.querySelectorAll('.slots').forEach(function(x){x.hidden=x.dataset.for!==d.dataset.d;});});
 f.addEventListener('submit',function(e){e.preventDefault();var b=f.querySelector('button'),er=document.getElementById('er');er.textContent='';
 if(!f.phone.value.trim()&&(!f.email||!f.email.value.trim())){er.textContent=<?= json_encode(t('اكتب رقمك أو إيميلك.'), JSON_UNESCAPED_UNICODE) ?>;return;}
 var fd=new FormData(f);fd.append('_ajax','1');b.disabled=true;

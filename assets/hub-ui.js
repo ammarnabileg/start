@@ -113,12 +113,34 @@
     ff.addEventListener('submit', function (e) { e.preventDefault(); save(ff.querySelector('.btn-primary'), api({ action: 'form_save', on: ff.on.checked ? 1 : '', title: ff.title.value, thanks: ff.thanks.value, color: ff.color.value, company: ff.company.checked ? 1 : '', message: ff.message.checked ? 1 : '' })); });
     bf.addEventListener('submit', function (e) { e.preventDefault(); var d = { action: 'book_save', on: bf.on.checked ? 1 : '', title: bf.title.value, from: bf.from.value, to: bf.to.value, len: bf.len.value, ahead: bf.ahead.value, notice: bf.notice.value, 'days[]': [].filter.call(bf.querySelectorAll('[name=days]'), function (c) { return c.checked; }).map(function (c) { return c.value; }) };
       save(bf.querySelector('.btn-primary'), api(d), function () { X.bookOn = bf.on.checked; var w = sec.querySelector('[data-gobook]'); if (w && X.bookOn) w.remove(); }); }); };
-  E.qualify = function (sec) { if (sec.dataset.hx) return; sec.dataset.hx = 1; var fm = sec.querySelector('form'); if (!fm) return; var cb = fm.querySelector('[name=qualify]'), bud = fm.querySelector('[name=budgets]'); if (!cb || !bud) return;
-    var lb = cb.closest('label'); lb.outerHTML = sw('qualify', cb.checked, T.qOn, T.qOnD); bud.type = 'hidden';
-    bud.insertAdjacentHTML('afterend', chips('bud', X.budgets, T.addBudget)); var box = fm.querySelector('[data-chips]');
-    fm.insertAdjacentHTML('beforeend', '<div class="hx-form-prev"><small>' + esc(T.preview) + '</small><b>' + esc(T.qBudget) + '</b><div data-bp></div><b class="mt-2">' + esc(T.qWhen) + '</b><div>' + (T.whens || []).map(function (w) { return '<i>' + esc(w) + '</i>'; }).join('') + '</div></div>');
-    var p = function () { bud.value = chipVals(box).join('، '); fm.querySelector('[data-bp]').innerHTML = chipVals(box).map(function (w) { return '<i>' + esc(w) + '</i>'; }).join(''); fm.querySelector('.hx-form-prev').style.opacity = fm.querySelector('[name=qualify]').checked ? 1 : .4; };
-    box.addEventListener('change', p); fm.addEventListener('change', p); p(); };
+  E.qualify = function (sec) { if (sec.dataset.hx) return; sec.dataset.hx = 1; var fm = sec.querySelector('form'); if (!fm) return; var cb = fm.querySelector('[name=qualify]'), hq = fm.querySelector('[name=questions]'); if (!cb || !hq) return;
+    var lb = cb.closest('label'); lb.outerHTML = sw('qualify', cb.checked, T.qOn, T.qOnD);
+    var Q; try { Q = JSON.parse(hq.value || '[]'); } catch (e) { Q = []; } if (!Array.isArray(Q)) Q = [];
+    var ro = !X.manage, AR = document.documentElement.dir === 'rtl';
+    var tx = AR ? { add: '＋ أضف سؤالًا', q: 'نص السؤال', o: 'أضف اختيارًا ثم Enter', del: 'حذف السؤال', none: 'لا توجد أسئلة بعد. أضف سؤالك الأول.', n: 'سؤال' } : { add: '＋ Add question', q: 'Question text', o: 'Add an option, press Enter', del: 'Delete question', none: 'No questions yet. Add your first one.', n: 'Question' };
+    var wrap = document.createElement('div'); wrap.className = 'qx-list'; hq.insertAdjacentElement('afterend', wrap);
+    var addB = document.createElement('button'); addB.type = 'button'; addB.className = 'btn-ghost !py-1.5 !text-xs qx-add'; addB.textContent = tx.add; if (!ro) wrap.insertAdjacentElement('afterend', addB);
+    var sync = function () { hq.value = JSON.stringify(Q.filter(function (x) { return (x.q || '').trim() && (x.o || []).length; })); };
+    var draw = function () {
+      wrap.innerHTML = Q.length ? '' : '<p class="qx-none">' + esc(tx.none) + '</p>';
+      Q.forEach(function (x, i) {
+        var c = document.createElement('div'); c.className = 'qx-card';
+        c.innerHTML = '<div class="qx-head"><span class="qx-n">' + (i + 1) + '</span><input class="input qx-q" dir="auto" maxlength="160" placeholder="' + esc(tx.q) + '" value="' + esc(x.q || '') + '"' + (ro ? ' readonly' : '') + '>' + (ro ? '' : '<button type="button" class="qx-del" title="' + esc(tx.del) + '" aria-label="' + esc(tx.del) + '">✕</button>') + '</div>' +
+          '<div class="qx-opts">' + (x.o || []).map(function (o, k) { return '<span class="qx-opt">' + esc(o) + (ro ? '' : '<button type="button" data-k="' + k + '" aria-label="x">×</button>') + '</span>'; }).join('') + (ro ? '' : '<input class="qx-oin" dir="auto" maxlength="80" placeholder="' + esc(tx.o) + '">') + '</div>';
+        c.querySelector('.qx-q').addEventListener('input', function () { x.q = this.value; sync(); });
+        if (!ro) {
+          c.querySelector('.qx-del').onclick = function () { Q.splice(i, 1); sync(); draw(); };
+          c.querySelectorAll('.qx-opt button').forEach(function (bt) { bt.onclick = function () { x.o.splice(+bt.dataset.k, 1); sync(); draw(); }; });
+          var oi = c.querySelector('.qx-oin');
+          var push = function () { var v = oi.value.split(/[,،]/).map(function (s) { return s.trim(); }).filter(Boolean); if (!v.length) return; x.o = (x.o || []).concat(v.filter(function (s) { return x.o.indexOf(s) < 0; })); oi.value = ''; sync(); draw(); var n = wrap.querySelectorAll('.qx-oin')[i]; if (n) n.focus(); };
+          oi.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ',' || e.key === '،') { e.preventDefault(); push(); } });
+          oi.addEventListener('blur', push);
+        }
+        wrap.appendChild(c);
+      });
+    };
+    addB.onclick = function () { Q.push({ q: '', o: [] }); draw(); var all = wrap.querySelectorAll('.qx-q'); if (all.length) all[all.length - 1].focus(); };
+    fm.addEventListener('submit', sync); draw(); };
   E.wa = function (sec) { if (sec.dataset.hx) return; sec.dataset.hx = 1; var msg = sec.querySelector('#wa-msg'), ph = sec.querySelector('#wa-ph'); if (!msg) return;
     msg.parentNode.insertAdjacentHTML('afterend', '<div class="hx-wa mt-3"><div class="hx-wa-top">' + ic('chat') + ' <span data-pn>+…</span></div><div class="hx-wa-body"><p class="hx-bub out" dir="auto"></p></div></div>');
     var p = function () { sec.querySelector('[data-pn]').textContent = ph.value ? '+' + ph.value.replace(/\D/g, '') : '+…'; sec.querySelector('.hx-bub').textContent = msg.value + ' #Ab12Cd3'; }; msg.addEventListener('input', p); ph.addEventListener('input', p); p(); };
