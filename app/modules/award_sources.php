@@ -61,7 +61,7 @@ function taws_gnews_rows(): array
             if (isset($seen[$k])) continue; $seen[$k] = 1;
             $ts = strtotime((string)$it->pubDate) ?: time();
             $g = taws_guess($title);
-            $rows[] = ['ext' => (int)sprintf('%u', crc32($k)), 'country' => taws_country($title . ' ' . $srcName), 'title' => $title, 'client' => $g['client'], 'winner' => $g['winner'],
+            $rows[] = ['ext' => (int)sprintf('%u', crc32($k)), 'country' => taws_country($title . ' ' . $srcName) ?: $q['gl'], 'title' => $title, 'client' => $g['client'], 'winner' => $g['winner'],
                 'sector' => $srcName !== '' ? $srcName : t('أخبار'), 'value' => '', 'awarded' => date('Y-m-d H:i:s', $ts), 'published' => date('Y-m-d H:i:s', $ts), 'url' => $link];
         }
     }
@@ -85,11 +85,54 @@ function taws_etimad_rows(int $days = 120): array
 }
 
 /** سحب كل المصادر الإضافية. */
+/** يحذف ما هو محفوظ من قبل حتى لا يُكتب فوق الترجمة والتعريب. */
+function taws_only_new(array $rows, string $src): array
+{
+    if (!$rows) return [];
+    try { $st = db()->prepare('SELECT ext_id FROM gcc_awards WHERE src = ?'); $st->execute([$src]); $have = array_flip(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))); } catch (Throwable $e) { return $rows; }
+    return array_values(array_filter($rows, function ($r) use ($have) { return !isset($have[(int)$r['ext']]); }));
+}
+
+/** يعرّب أخبار Google بالذكاء الاصطناعي: عنوان عربي، الدولة، الجهة، الفائز، القيمة، وملخص للخبر. */
+function taws_enrich(int $max = 60): int
+{
+    $done = 0;
+    try { $rows = db()->query("SELECT id, title, sector, country FROM gcc_awards WHERE src = 'gnews' AND (detail IS NULL OR detail = '') ORDER BY id DESC LIMIT " . (int)$max)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return 0; }
+    foreach (array_chunk($rows, 15) as $chunk) {
+        $list = [];
+        foreach ($chunk as $r) $list[] = ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'source' => (string)$r['sector']];
+        $prompt = "أنت محرر أخبار عقود ومناقصات في الخليج. لكل خبر في القائمة أعد كائن JSON فيه:\n"
+            . "id (كما هو)، title (عنوان عربي فصيح واضح؛ ترجمه إن كان بالإنجليزية)، country (رمز الدولة: SA أو AE أو QA أو KW أو OM أو BH، أو EG أو JO أو غيرها برمز ISO من حرفين؛ استنتجه من الجهة والمدن والسياق)، "
+            . "client (الجهة المالكة للمشروع بالعربية أو فارغ)، winner (الشركة الفائزة بالعربية مع الاسم اللاتيني بين قوسين إن وُجد، أو فارغ)، value (قيمة العقد مع العملة بالعربية أو فارغ)، "
+            . "summary (فقرتان قصيرتان بالعربية الفصحى تشرحان الخبر من العنوان دون اختراع أرقام أو تفاصيل غير موجودة).\n"
+            . "أعد مصفوفة JSON فقط دون أي نص آخر.\n\n" . json_encode($list, JSON_UNESCAPED_UNICODE);
+        try { $r = ai_chat([['role' => 'user', 'content' => $prompt]], 3500, 'tenders'); } catch (Throwable $e) { break; }
+        $txt = (string)($r['text'] ?? '');
+        if (!preg_match('/\[.*\]/su', $txt, $m)) continue;
+        $arr = json_decode($m[0], true); if (!is_array($arr)) continue;
+        $up = db()->prepare('UPDATE gcc_awards SET title = ?, country = ?, client = ?, winner = ?, value_text = ?, detail = ? WHERE id = ? AND src = \'gnews\'');
+        $byId = []; foreach ($chunk as $c) $byId[(int)$c['id']] = $c;
+        foreach ($arr as $a) {
+            $id = (int)($a['id'] ?? 0); if (!isset($byId[$id])) continue;
+            $o = $byId[$id];
+            $title = trim((string)($a['title'] ?? '')) ?: (string)$o['title'];
+            $cc = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($a['country'] ?? '')), 0, 2)) ?: (string)$o['country'];
+            $sum = trim((string)($a['summary'] ?? ''));
+            $det = ['facts' => [], 'scope' => '', 'story' => $sum !== '' ? array_values(array_filter(array_map('trim', preg_split('/\n+/u', $sum)))) : [], 'sources' => $o['sector'] ? [(string)$o['sector']] : []];
+            $up->execute([mb_substr($title, 0, 600), $cc, mb_substr(trim((string)($a['client'] ?? '')), 0, 400) ?: null, mb_substr(trim((string)($a['winner'] ?? '')), 0, 600) ?: null,
+                mb_substr(trim((string)($a['value'] ?? '')), 0, 300) ?: null, json_encode($det, JSON_UNESCAPED_UNICODE), $id]);
+            $done++;
+        }
+    }
+    return $done;
+}
+
 function taws_pull_extra(): array
 {
     $out = [];
-    try { $out['gnews'] = tnd_awards_ingest(taws_gnews_rows(), 'gnews'); } catch (Throwable $e) { $out['gnews'] = ['error' => $e->getMessage()]; }
+    try { $out['gnews'] = tnd_awards_ingest(taws_only_new(taws_gnews_rows(), 'gnews'), 'gnews'); } catch (Throwable $e) { $out['gnews'] = ['error' => $e->getMessage()]; }
     try { $out['etimad'] = tnd_awards_ingest(taws_etimad_rows(), 'etimad'); } catch (Throwable $e) { $out['etimad'] = ['error' => $e->getMessage()]; }
+    $out['enriched'] = taws_enrich();
     save_setting('awards_extra_at', gmdate('c'));
     return $out;
 }
@@ -97,6 +140,6 @@ function taws_pull_extra(): array
 function taws_tick(): array
 {
     $at = strtotime((string)setting('awards_extra_at', '')) ?: 0;
-    if ($at > time() - 6 * 3600) return [];
+    if ($at > time() - 6 * 3600) { taws_enrich(30); return []; }
     return taws_pull_extra();
 }
