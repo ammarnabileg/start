@@ -10,7 +10,7 @@
   var F = window.FM, form = document.getElementById('fm-ed'); if (!F || !form) return;
   var L = F.L, ro = F.ro, hq = document.getElementById('fm-q'), box = document.getElementById('fm-qs');
   var Q; try { Q = JSON.parse(hq.value || '[]'); } catch (e) { Q = []; } if (!Array.isArray(Q)) Q = [];
-  var CH = { choice: 1, multi: 1, select: 1 };
+  var CH = { choice: 1, multi: 1, select: 1 }, PRE = { name: 1, phone: 1, slot: 1 };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var dirty = false, saved = document.getElementById('fm-saved');
   var mark = function () { dirty = true; if (saved) { saved.textContent = '● ' + L.unsaved; saved.className = 'fm-saved warn'; } };
@@ -41,7 +41,7 @@
       var mark2 = x.t === 'multi' ? '☐' : (x.t === 'choice' ? '○' : (i + 1) + '.');
       c.innerHTML =
         '<div class="fq-top"><input class="fq-q" dir="auto" maxlength="200" placeholder="' + esc(L.q) + '" value="' + esc(x.q || '') + '"' + (ro ? ' readonly' : '') + '>' +
-        '<select class="fq-t"' + (ro ? ' disabled' : '') + '>' + Object.keys(F.types).map(function (k) { return '<option value="' + k + '"' + (x.t === k ? ' selected' : '') + '>' + esc(F.types[k]) + '</option>'; }).join('') + '</select></div>' +
+        '<select class="fq-t"' + (ro ? ' disabled' : '') + '>' + Object.keys(F.types).map(function (k) { return '<option value="' + k + '"' + (x.t === k ? ' selected' : '') + '>' + (PRE[k] ? '★ ' : '') + esc(F.types[k]) + '</option>'; }).join('') + '</select>' + (PRE[x.t] ? '<span class="fq-pre" title="' + esc(L.pre || '') + '">★ ' + esc(L.pre || '') + '</span>' : '') + '</div>' +
         '<input class="fq-h" dir="auto" maxlength="300" placeholder="' + esc(L.h) + '" value="' + esc(x.h || '') + '"' + (ro ? ' readonly' : '') + '>' +
         (CH[x.t] ? '<div class="fq-opts">' + x.o.map(function (o, k) { return '<div class="fq-o"><span class="fq-m">' + (x.t === 'select' ? (k + 1) + '.' : mark2) + '</span><input dir="auto" maxlength="100" value="' + esc(o) + '" data-k="' + k + '"' + (ro ? ' readonly' : '') + '>' + (ro ? '' : '<button type="button" data-ok="' + k + '" aria-label="x">✕</button>') + '</div>'; }).join('') +
           (ro ? '' : '<div class="fq-o fq-onew"><span class="fq-m">' + (x.t === 'select' ? (x.o.length + 1) + '.' : mark2) + '</span><input dir="auto" maxlength="100" placeholder="' + esc(L.addO) + '" class="fq-oin"></div>') + '</div>' : preview(x)) +
@@ -76,7 +76,7 @@
   function focusQ(i) { var n = box.querySelectorAll('.fq')[i]; if (n) { n.classList.add('on'); var q = n.querySelector('.fq-q'); if (q) q.focus(); } }
 
   document.querySelectorAll('[data-add]').forEach(function (b) {
-    b.onclick = function () { var t = b.dataset.add; Q.push({ q: (t === 'slot' || t === 'name' || t === 'phone') ? (F.types[t] || '') : '', t: t, o: CH[t] ? [L.o + ' 1'] : [], r: t !== 'slot', h: '' }); sync(); mark(); draw(); focusQ(Q.length - 1); box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    b.onclick = function () { var t = b.dataset.add; Q.push({ q: (t === 'slot' || t === 'name' || t === 'phone' || t === 'file' || t === 'email') ? (F.types[t] || '') : '', t: t, o: CH[t] ? [L.o + ' 1'] : [], r: t !== 'slot', h: '' }); sync(); mark(); draw(); focusQ(Q.length - 1); box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   });
   form.addEventListener('input', function (e) { if (!e.target.closest('#fm-qs')) mark(); });
 
@@ -110,4 +110,19 @@
       var a = document.createElement('a'); a.download = 'qr-' + (b.getAttribute('data-qrdl') || 'form').replace(/[^\w\u0600-\u06FF-]+/g, '-') + '.png'; a.href = c.toDataURL('image/png'); a.click();
     });
   });
+})();
+
+/* تبويبات المحرر: الأسئلة / الإعدادات / الردود */
+(function () {
+  var nav = document.querySelector('.fm-nav'); if (!nav) return;
+  var G = { 'fm-qs': ['.fm-head', '#fm-qs', '.fm-addrow'], 'fm-set': ['#fm-set'], 'fm-res': ['#fm-res'] };
+  function show(id) {
+    if (!G[id]) id = 'fm-qs';
+    Object.keys(G).forEach(function (k) { G[k].forEach(function (s) { document.querySelectorAll(s).forEach(function (el) { el.hidden = k !== id; }); }); });
+    nav.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + id); });
+    try { history.replaceState(null, '', '#' + id); } catch (e) {}
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  nav.addEventListener('click', function (e) { var a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); show(a.getAttribute('href').slice(1)); });
+  show((location.hash || '#fm-qs').slice(1));
 })();

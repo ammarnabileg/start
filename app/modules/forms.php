@@ -131,3 +131,19 @@ function frm_slot_cfg(array $q, string $color = '#078A4C'): array
     $b = (array)($q['b'] ?? []);
     return frm_book_cfg(['bk_days' => $b['d'] ?? [0, 1, 2, 3, 4], 'bk_from' => $b['f'] ?? '10:00', 'bk_to' => $b['to'] ?? '17:00', 'bk_len' => $b['len'] ?? 30, 'bk_ahead' => $b['ah'] ?? 14, 'bk_notice' => $b['nt'] ?? 3, 'color' => $color]);
 }
+
+/** رفع ملف من سؤال «رفع ملف»: يُحفظ في مجلد غير متاح للعامة، ويُنزَّل من صفحة النماذج فقط */
+function frm_file_exts(): array { return ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip']; }
+function frm_store_file(int $wid, array $fl): string
+{
+    if (($fl['error'] ?? 4) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$fl['tmp_name'])) return '';
+    if ((int)$fl['size'] > 10 * 1024 * 1024) return '!' . t('حجم الملف أكبر من 10 ميجابايت.');
+    $orig = mb_substr(basename((string)$fl['name']), 0, 120); $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
+    if (!in_array($ext, frm_file_exts(), true)) return '!' . t('نوع الملف غير مسموح.');
+    $base = UPLOADS_DIR . '/forms'; $dir = $base . '/' . $wid;
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    if (!is_file($base . '/.htaccess')) @file_put_contents($base . '/.htaccess', "Require all denied\nDeny from all\n");
+    $nm = bin2hex(random_bytes(16)) . '.' . $ext;
+    if (!move_uploaded_file((string)$fl['tmp_name'], $dir . '/' . $nm)) return '';
+    return $orig . ' — ' . base_url() . '/index.php?p=forms&file=' . $wid . '/' . $nm;
+}

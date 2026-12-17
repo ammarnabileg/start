@@ -149,7 +149,7 @@ function cap_budgets(array $cfg): array
 /** أنواع أسئلة النموذج (بديل نماذج جوجل) */
 function cap_qtypes(): array
 {
-    return ['text' => 1, 'para' => 1, 'choice' => 1, 'multi' => 1, 'select' => 1, 'bool' => 1, 'number' => 1, 'date' => 1, 'email' => 1, 'slot' => 1, 'name' => 1, 'phone' => 1];
+    return ['text' => 1, 'para' => 1, 'choice' => 1, 'multi' => 1, 'select' => 1, 'bool' => 1, 'number' => 1, 'date' => 1, 'email' => 1, 'slot' => 1, 'name' => 1, 'phone' => 1, 'file' => 1];
 }
 function cap_questions(array $cfg): array
 {
