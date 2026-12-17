@@ -297,3 +297,7 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #pr-dlg .pd-sec-ct .pd-cts>button,#pr-dlg .pd-sec-ct .pd-cts>a:not(.pd-cl){align-self:flex-start;width:auto!important;padding:5px 12px!important;border-radius:999px!important;font-size:12px;min-height:0!important}
 #pr-dlg .pd-sec-own .pd-own{display:flex;align-items:center;gap:8px}
 #pr-dlg .pd-sec-own .pd-own select{flex:1;width:100%!important;border-radius:10px!important}
+/* lead header: title line + company line, never truncated */
+#pr-dlg #pd-sub{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;display:flex!important;flex-direction:column;gap:2px;line-height:1.5}
+#pr-dlg #pd-sub>.pd-subt,#pr-dlg #pd-sub>.pd-colink{display:block;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#pr-dlg #pd-sub>.pd-colink{width:fit-content}
