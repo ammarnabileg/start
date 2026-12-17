@@ -463,6 +463,6 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       'needName' => t('اكتب اسمًا للرد التلقائي.'), 'needDm' => t('اكتب الرسالة الخاصة اللي هتتبعت.'), 'needReply' => t('المنصة دي بتدعم الرد العام بس، فاكتب الرد العام.'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج من غير حفظ؟'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
       'toggled_on' => t('تم تشغيل الرد التلقائي.'), 'toggled_off' => t('تم إيقاف الرد التلقائي.'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => [['j k', t('الرد التلقائي التالي / السابق')], ['n', t('رد تلقائي جديد')], ['/', t('البحث')], ['t', t('تشغيل / إيقاف المحددة')], ['Ctrl S', t('حفظ')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
-    <script src="assets/automations.js?v=<?= e(APP_VERSION) ?>"></script>
+    <script src="assets/automations.js?v=<?= (int)@filemtime(__DIR__ . "/../../assets/automations.js") ?>"></script>
     <?php
 }, ['full' => true]);
