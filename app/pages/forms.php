@@ -167,16 +167,30 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
         </div>
       </section>
 
-      <section id="fm-res" class="fm-box">
-        <div class="fm-resh"><h3><?= e(t('الردود')) ?> <small><?= count($resp) ?></small></h3><?php if ($resp): ?><a class="btn-ghost !py-1 !text-xs" href="<?= e(url('forms', ['id' => $f['id'], 'export' => 'csv'])) ?>"><?= e(t('تصدير CSV')) ?></a><?php endif; ?></div>
-        <?php if (!$resp): ?><p class="fm-empty"><?= e(t('لا توجد ردود بعد. شارك رابط النموذج لتبدأ الردود في الظهور هنا.')) ?></p>
-        <?php else: $cols = []; foreach ($f['q'] as $qq) $cols[$qq['q']] = 1; foreach ($resp as $r) foreach (array_keys($r['answers']) as $k) $cols[$k] = 1; $cols = array_keys($cols);
-          // ملخص سريع لأسئلة الاختيارات
-          $sum = []; foreach ($f['q'] as $qq) if (in_array($qq['t'], ['choice', 'select', 'bool', 'multi'], true)) { $c = []; foreach ($resp as $r) { $v = (string)($r['answers'][$qq['q']] ?? ''); if ($v === '') continue; foreach (($qq['t'] === 'multi' ? explode('، ', $v) : [$v]) as $vv) $c[$vv] = ($c[$vv] ?? 0) + 1; } if ($c) { arsort($c); $sum[$qq['q']] = $c; } } ?>
-          <?php if ($sum): ?><div class="fm-sum"><?php foreach ($sum as $qt => $c): $tot = array_sum($c); ?><div class="fm-sumc"><b><?= e($qt) ?></b><?php foreach (array_slice($c, 0, 6, true) as $k => $n): ?><div class="fm-bar1"><span><?= e($k) ?></span><i style="width:<?= round($n / max(1, $tot) * 100) ?>%"></i><em><?= $n ?></em></div><?php endforeach; ?></div><?php endforeach; ?></div><?php endif; ?>
-          <div class="fm-tbl"><table><thead><tr><th><?= e(t('التاريخ')) ?></th><?php foreach ($cols as $c): ?><th><?= e($c) ?></th><?php endforeach; ?><th></th></tr></thead><tbody>
-          <?php foreach ($resp as $r): ?><tr><td class="fm-d"><?= e(substr((string)$r['created_at'], 0, 16)) ?></td><?php foreach ($cols as $c): $av = (string)($r['answers'][$c] ?? ''); ?><td><?php if (preg_match('#^(.*) — (https?://\S+p=forms&file=\S+)$#u', $av, $am)): ?><a href="<?= e($am[2]) ?>" target="_blank" class="text-brand-700 underline">📎 <?= e($am[1]) ?></a><?php else: ?><?= e($av) ?><?php endif; ?></td><?php endforeach; ?><td><?php if ($r['lead_id']): ?><a href="<?= e(url('crm_leads', ['lead' => (int)$r['lead_id']])) ?>" class="text-brand-700 text-xs"><?= e(t('العميل')) ?></a><?php endif; ?></td></tr><?php endforeach; ?>
-          </tbody></table></div>
+      <section id="fm-res" class="fr-wrap">
+        <?php $now = time(); $n7 = 0; $nT = 0; $nL = 0; $days = [];
+          for ($i = 13; $i >= 0; $i--) $days[date('Y-m-d', $now - $i * 86400)] = 0;
+          foreach ($resp as $r) { $ts = strtotime((string)$r['created_at']); if ($ts >= $now - 7 * 86400) $n7++; if (date('Y-m-d', $ts) === date('Y-m-d', $now)) $nT++; if ((int)$r['lead_id']) $nL++; $dk = date('Y-m-d', $ts); if (isset($days[$dk])) $days[$dk]++; }
+          $mx = max(1, max($days));
+          $RJ = array_map(function ($r) { return ['id' => (int)$r['id'], 'at' => substr((string)$r['created_at'], 0, 16), 'lead' => (int)$r['lead_id'] ? url('crm_leads', ['lead' => (int)$r['lead_id']]) : '', 'a' => $r['answers']]; }, $resp); ?>
+        <div class="fr-kpis">
+          <div class="fr-k"><small><?= e(t('إجمالي الردود')) ?></small><b><?= count($resp) ?></b></div>
+          <div class="fr-k"><small><?= e(t('اليوم')) ?></small><b><?= $nT ?></b></div>
+          <div class="fr-k"><small><?= e(t('آخر 7 أيام')) ?></small><b><?= $n7 ?></b></div>
+          <div class="fr-k"><small><?= e(t('تحوّلوا إلى عملاء')) ?></small><b><?= $nL ?><em><?= $resp ? round($nL / count($resp) * 100) : 0 ?>%</em></b></div>
+          <div class="fr-k fr-spark"><small><?= e(t('آخر 14 يومًا')) ?></small><div><?php foreach ($days as $dk => $dn): ?><i style="height:<?= max(6, round($dn / $mx * 100)) ?>%" title="<?= e($dk . ': ' . $dn) ?>" class="<?= $dn ? 'on' : '' ?>"></i><?php endforeach; ?></div></div>
+        </div>
+        <?php if (!$resp): ?>
+        <div class="fr-empty"><span>📭</span><b><?= e(t('لا توجد ردود بعد')) ?></b><p><?= e(t('شارك رابط النموذج أو رمز QR من تبويب الإعدادات، وستظهر الردود هنا لحظة وصولها.')) ?></p><button type="button" class="fs-btn fs-pri" data-copy="<?= e($u) ?>"><?= e(t('نسخ رابط النموذج')) ?></button></div>
+        <?php else: ?>
+        <div class="fr-bar">
+          <div class="fr-seg" id="fr-seg"><button type="button" data-v="sum" class="on"><?= e(t('ملخص')) ?></button><button type="button" data-v="one"><?= e(t('فردي')) ?></button><button type="button" data-v="tbl"><?= e(t('جدول')) ?></button></div>
+          <input type="search" id="fr-q" class="input fr-search" placeholder="<?= e(t('ابحث في الردود…')) ?>">
+          <a class="fs-btn" href="<?= e(url('forms', ['id' => $f['id'], 'export' => 'csv'])) ?>">⬇ <?= e(t('تصدير CSV')) ?></a>
+        </div>
+        <div id="fr-view"></div>
+        <script>window.FR = <?= json_encode(['R' => $RJ, 'Q' => array_map(function ($q) { return ['q' => $q['q'], 't' => $q['t'], 'o' => $q['o']]; }, $f['q']),
+          'L' => ['of' => t('من'), 'resp' => t('رد'), 'prev' => t('السابق'), 'next' => t('التالي'), 'lead' => t('فتح العميل'), 'none' => t('لا توجد نتائج'), 'empty' => t('بدون إجابة'), 'answers' => t('إجابة'), 'date' => t('التاريخ'), 'latest' => t('أحدث الإجابات'), 'file' => t('ملف')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
         <?php endif; ?>
       </section>
     </div>
