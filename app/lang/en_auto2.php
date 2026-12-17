@@ -633,4 +633,9 @@ return [
     "منشور آخر بالحسابات نفسها" => "Another post, same accounts",
     "كرّره بالنص نفسه" => "Repeat with same text",
     "اكتب مرة واحدة، وانشر على كل حساباتك بالصيغة المناسبة لكل منصة، الآن أو في الموعد الذي تختاره." => "Write once and publish to all your accounts in the right format for each platform, now or at the time you choose.",
+    "حدّد أولًا العناصر التي تريد الرفع لها." => "Select the items you want to upload to first.",
+    "اخترت %s ملف، والمحدد %s عنصر. الملفات الزائدة لن تُرفع. هل تتابع؟" => "You chose %s files but %s items are selected. Extra files won't be uploaded. Continue?",
+    "في المخزون" => "In the bank",
+    "مجدول أو في الطابور" => "Scheduled or queued",
+    "افحص الآن" => "Check now",
 ];

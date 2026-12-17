@@ -966,3 +966,14 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 .cpx .cp-acc{border-radius:14px!important}
 .cpx details.card>summary{padding:1rem 1.25rem;font-weight:700}
 #cp-bar>*{border-radius:18px!important}
+
+/* Content bank */
+#cb-list{gap:1rem!important}
+.cb-card{border-radius:18px!important;padding:1rem!important;border-color:rgb(var(--ink-200))!important;box-shadow:none!important;transition:border-color .15s}
+.cb-card:hover{border-color:rgb(var(--brand-300))!important}
+.cb-card:has(.cb-sel:checked){border-color:rgb(var(--brand-500))!important;box-shadow:0 0 0 3px rgb(var(--brand-500)/.12)!important}
+.cb-card header b{font-size:.95rem;font-weight:800}
+.cb-chip{border-radius:999px!important}
+#cb-bar{border-radius:18px!important;border-color:rgb(var(--brand-200))!important}
+#cb-q,#cb-type,#cb-plan{border-radius:12px!important}
+#hfw{border-radius:18px!important}
