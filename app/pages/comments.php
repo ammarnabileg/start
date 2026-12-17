@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         foreach ((array)($r['data'] ?? []) as $p) { try { $by[(string)$p['id']] = array_map(function ($c) use ($p) { return $c + ['platform' => $p['platform'] ?? '']; }, (array)($z->comments((string)$p['id'], (string)$p['accountId'])['comments'] ?? [])); } catch (Throwable $e) {} }
         $J(['ok' => true, 'fans' => cm_fans($by), 'posts' => count($by)]);
     }
-    if (!can('comments.reply')) $J(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], 403);
+    if (!can('comments.reply')) $J(['error' => t('ليست لديك صلاحية فتح هذه الصفحة. اطلبها من مالك الشركة.')], 403);
     if ($act === 'c_preps') { if ($postId === '') $J(['error' => t('طلب غير صحيح.')], 422); post_replies_save($postId, (array)($_POST['list'] ?? [])); $J(['ok' => true, 'list' => post_replies($postId)]); }
     if ($act === 'c_spamcfg') {
         save_setting('cm_spam_' . (int)ws('id'), json_encode(['on' => !empty($_POST['on']) ? 1 : 0, 'links' => !empty($_POST['links']) ? 1 : 0, 'words' => mb_substr((string)($_POST['words'] ?? ''), 0, 2000)], JSON_UNESCAPED_UNICODE));
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         }
         $J(['ok' => true, 'done' => $n]);
     }
-    if (!can('comments.reply')) $J(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], 403);
+    if (!can('comments.reply')) $J(['error' => t('ليست لديك صلاحية فتح هذه الصفحة. اطلبها من مالك الشركة.')], 403);
     if ($act === 'c_hide') {
         $ok = 0; $bad = 0; $err = ''; foreach ($ids as $cid) { try { $z->hideComment($postId, $cid, $accId); $ok++; } catch (Throwable $e) { $bad++; if ($err === '') $err = $e->getMessage(); } }
         log_activity('comment.hide_bulk', $postId . ' ' . $ok);
@@ -225,7 +225,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
           <?php endif; ?>
         </div>
         <div data-live="list" class="flex-1 min-h-0 overflow-y-auto">
-          <?php if (!$posts): ?><div class="p-10 text-center"><div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-ink-100 text-ink-400 flex items-center justify-center"><?= ui_icon('chat', 'w-6 h-6') ?></div><p class="text-sm text-ink-500"><?= e(t('مفيش منشورات عليها تعليقات.')) ?></p></div><?php endif; ?>
+          <?php if (!$posts): ?><div class="p-10 text-center"><div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-ink-100 text-ink-400 flex items-center justify-center"><?= ui_icon('chat', 'w-6 h-6') ?></div><p class="text-sm text-ink-500"><?= e(t('لا توجد منشورات عليها تعليقات.')) ?></p></div><?php endif; ?>
           <?php $lpp = module_enabled('crm') && can('crm.view') ? crm_leads_per_post() : []; foreach ($posts as $p): $on = $p['id'] === $postId; $cc = (int)($p['commentCount'] ?? 0); $ln = (int)($lpp[(string)$p['id']] ?? 0); ?>
             <a href="<?= e(url('comments', array_filter(['post' => $p['id'], 'a' => $p['accountId'], 'pf' => $pf]))) ?>" data-cc="<?= (int)$cc ?>" data-ln="<?= (int)$ln ?>" class="cm-post relative flex gap-3 p-3 border-b border-ink-100 transition <?= $on ? 'bg-brand-50/70' : 'hover:bg-ink-50' ?>">
               <?php if ($on): ?><span class="absolute inset-y-0 start-0 w-1 bg-brand-600 rounded-e"></span><?php endif; ?>
@@ -238,7 +238,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
                 <p class="text-sm line-clamp-2 <?= $on ? 'text-ink-900 font-medium' : 'text-ink-800' ?>" dir="auto"><?= ($p['content'] ?? '') !== '' ? e(mb_substr((string)$p['content'], 0, 140)) : '<span class="text-ink-400">' . e(t('(منشور بدون نص)')) . '</span>' ?></p>
                 <div class="flex items-center gap-2 mt-1.5 text-[11px] text-ink-500">
                   <span class="inline-flex items-center gap-1 rounded-md bg-ink-100 px-1.5 py-0.5 text-ink-700 font-medium"><?= ui_icon('chat', 'w-3 h-3') ?><?= $cc ?></span>
-                  <?php if ($ln): ?><span class="rounded-md bg-lime-100 text-lime-800 px-1.5 py-0.5 font-semibold" title="<?= e(t('عملاء محتملين جم من المنشور ده')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= $ln ?></span><?php endif; ?>
+                  <?php if ($ln): ?><span class="rounded-md bg-lime-100 text-lime-800 px-1.5 py-0.5 font-semibold" title="<?= e(t('عملاء محتملون جاؤوا من هذا المنشور')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= $ln ?></span><?php endif; ?>
                   <span><?= e(fmt_date($p['createdTime'] ?? null, 'd/m/Y')) ?></span>
                 </div>
               </div>
@@ -253,7 +253,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <?php if (!$postId): ?>
           <div id="cm-empty" class="flex-1 flex flex-col items-center justify-center text-center p-8">
             <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-brand-600/10 to-cyan-500/10 text-brand-600 flex items-center justify-center mb-4"><?= ui_icon('chat', 'w-8 h-8') ?></div>
-            <p class="font-medium text-ink-900"><?= e(t('اختار منشور عشان تشوف تعليقاته')) ?></p>
+            <p class="font-medium text-ink-900"><?= e(t('اختر منشورًا لعرض تعليقاته')) ?></p>
             <p class="text-xs text-ink-500 mt-1"><?= e(t('تقدر تحدد كذا تعليق وتخفيهم أو ترد عليهم مرة واحدة.')) ?></p>
           </div>
         <?php else: ?>
@@ -266,31 +266,31 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               <?php foreach (['rep' => ['chat', t('ردود المنشور')], 'fans' => ['star', t('الأكثر تفاعلًا')], 'give' => ['trophy', t('سحب على هدية')], 'spam' => ['ban', t('إخفاء تلقائي')]] as $tk => [$ti, $tl]): ?>
                 <button type="button" popovertarget="cmp-<?= $tk ?>" class="tb w-9 !h-9 justify-center <?= $tk === 'spam' && !empty($spam['on']) ? '!text-lime-700 !border-lime-300' : '' ?>" title="<?= e($tl) ?>" aria-label="<?= e($tl) ?>"><?= ui_icon($ti, 'w-4 h-4') ?></button>
               <?php endforeach; ?>
-              <?php if ($aiOn): ?><button type="button" class="tb w-9 !h-9 justify-center text-brand-600" title="<?= e(t('لخّص في 3 سطور')) ?>" data-cp-insight-chat="<?= e(t('لخّص التعليقات على المنشور ده: الناس قالت إيه، مين عايز يشتري، وإيه الشكاوي.')) ?>"><?= ui_icon('spark', 'w-4 h-4') ?></button><?php endif; ?>
+              <?php if ($aiOn): ?><button type="button" class="tb w-9 !h-9 justify-center text-brand-600" title="<?= e(t('لخّص في 3 سطور')) ?>" data-cp-insight-chat="<?= e(t('لخّص التعليقات على هذا المنشور: ماذا قال الناس، ومن يريد الشراء، وما الشكاوى.')) ?>"><?= ui_icon('spark', 'w-4 h-4') ?></button><?php endif; ?>
             </div>
             <?php if (!empty($current['permalink'])): ?><a href="<?= e($current['permalink']) ?>" target="_blank" rel="noopener" class="tb w-9 !h-9 justify-center" title="<?= e(t('فتح المنشور ↗')) ?>"><svg class="w-4 h-4 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5"/></svg></a><?php endif; ?>
           </div>
           <script type="application/json" id="cmt-json"><?= json_encode(['preps' => $preps, 'pool' => array_values($pool), 'post' => $postId, 'a' => $accId], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
           <div id="cmp-rep" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('chat', 'w-4 h-4') ?></span><?= e(t('ردود المنشور')) ?></div>
-            <p class="text-[11px] text-ink-500"><?= e(t('ردود جاهزة للمنشور ده بس (السعر، العنوان، طريقة الطلب). دوس على الرد يتحط في خانة الكتابة.')) ?></p>
+            <p class="text-[11px] text-ink-500"><?= e(t('ردود جاهزة لهذا المنشور فقط (السعر، العنوان، طريقة الطلب). اضغط على الرد ليوضع في خانة الكتابة.')) ?></p>
                 <div id="cm-preps" class="flex flex-wrap gap-1.5"></div>
-                <div class="flex gap-1.5"><input id="cm-prep-in" class="input !mt-0 !py-1.5 text-sm flex-1" placeholder="<?= e(t('رد جديد للمنشور ده…')) ?>" dir="auto"><button type="button" id="cm-prep-add" class="btn-ghost !py-1.5 !text-xs">+ <?= e(t('إضافة')) ?></button></div></div>
+                <div class="flex gap-1.5"><input id="cm-prep-in" class="input !mt-0 !py-1.5 text-sm flex-1" placeholder="<?= e(t('رد جديد لهذا المنشور…')) ?>" dir="auto"><button type="button" id="cm-prep-add" class="btn-ghost !py-1.5 !text-xs">+ <?= e(t('إضافة')) ?></button></div></div>
           <div id="cmp-fans" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('star', 'w-4 h-4') ?></span><?= e(t('الأكثر تفاعلًا')) ?></div>
             <p class="text-[11px] text-ink-500"><?= e(t('من آخر 8 منشورات عليها تعليقات: مين علّق أكتر، على كام منشور، وسأل عن السعر كام مرة.')) ?></p>
-                <button type="button" id="cm-fans-go" class="btn-ghost !py-1.5 !text-xs"><?= e(t('هات القايمة')) ?></button><div id="cm-fans" class="divide-y divide-ink-100"></div></div>
+                <button type="button" id="cm-fans-go" class="btn-ghost !py-1.5 !text-xs"><?= e(t('اعرض القائمة')) ?></button><div id="cm-fans" class="divide-y divide-ink-100"></div></div>
           <div id="cmp-give" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('trophy', 'w-4 h-4') ?></span><?= e(t('سحب على هدية')) ?></div>
-            <p class="text-[11px] text-ink-500"><?= e(t('سحب عشوائي عادل من الناس اللي علّقوا هنا (كل شخص فرصة واحدة مهما علّق). تقدر تشترط كلمة أو منشن.')) ?></p>
+            <p class="text-[11px] text-ink-500"><?= e(t('سحب عشوائي عادل بين من علّقوا هنا (لكل شخص فرصة واحدة مهما علّق). يمكنك اشتراط كلمة أو إشارة.')) ?></p>
                 <div class="flex flex-wrap items-center gap-2 text-xs"><input id="gv-kw" class="input !mt-0 !py-1.5 !w-44 text-xs" placeholder="<?= e(t('لازم التعليق يكون فيه… (اختياري)')) ?>" dir="auto"><label class="flex items-center gap-1"><input type="checkbox" id="gv-tag"> <?= e(t('لازم يعمل منشن لحد')) ?></label><label class="flex items-center gap-1"><?= e(t('عدد الفايزين')) ?> <input type="number" id="gv-n" min="1" max="20" value="1" class="input !mt-0 !py-1 !w-16 text-xs"></label><button type="button" id="gv-go" class="btn-primary !py-1.5 !text-xs"><?= ui_icon('trophy', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('اسحب')) ?></button></div>
                 <div id="gv-out" class="text-sm"></div></div>
           <div id="cmp-spam" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('ban', 'w-4 h-4') ?></span><?= e(t('إخفاء تلقائي')) ?></div>
-            <p class="text-[11px] text-ink-500"><?= e(t('كل ساعة بنلف على آخر المنشورات ونخفي التعليقات اللي فيها شتايم أو لينكات سبام. التعليق بيتخفي مش بيتمسح، وتقدر ترجّعه من المنصة.')) ?></p>
-                <label class="flex items-center gap-2"><input type="checkbox" id="sp-on" <?= !empty($spam['on']) ? 'checked' : '' ?>> <b><?= e(t('شغّل الإخفاء التلقائي')) ?></b></label>
-                <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="sp-links" <?= !empty($spam['links']) ? 'checked' : '' ?>> <?= e(t('اخفي التعليقات اللي فيها لينكات (تليجرام، واتساب، bit.ly…)')) ?></label>
-                <textarea id="sp-words" rows="2" class="input text-xs" dir="auto" placeholder="<?= e(t('كلمات زيادة تتخفي، مفصولة بفاصلة')) ?>"><?= e((string)$spam['words']) ?></textarea>
+            <p class="text-[11px] text-ink-500"><?= e(t('كل ساعة نراجع أحدث المنشورات ونخفي التعليقات التي فيها شتائم أو روابط مزعجة. يُخفى التعليق ولا يُحذف، ويمكنك إظهاره من المنصة.')) ?></p>
+                <label class="flex items-center gap-2"><input type="checkbox" id="sp-on" <?= !empty($spam['on']) ? 'checked' : '' ?>> <b><?= e(t('تفعيل الإخفاء التلقائي')) ?></b></label>
+                <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="sp-links" <?= !empty($spam['links']) ? 'checked' : '' ?>> <?= e(t('إخفاء التعليقات التي فيها روابط (تيليجرام، واتساب، bit.ly…)')) ?></label>
+                <textarea id="sp-words" rows="2" class="input text-xs" dir="auto" placeholder="<?= e(t('كلمات إضافية للإخفاء، مفصولة بفاصلة')) ?>"><?= e((string)$spam['words']) ?></textarea>
                 <div class="flex gap-2"><button type="button" id="sp-save" class="btn-ghost !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><button type="button" id="sp-run" class="btn-ghost !py-1.5 !text-xs"><?= ui_icon('play', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('طبّق دلوقتي')) ?></button></div></div>
           <div class="flex items-center gap-2 px-3 h-11 border-b border-ink-100 shrink-0 text-xs">
             <label class="flex items-center gap-2 text-ink-600 cursor-pointer select-none"><input type="checkbox" id="cm-all" class="w-4 h-4 rounded"><span id="cm-count"><?= e(t('تحديد الكل')) ?></span></label>
@@ -303,7 +303,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
             </div>
           </div>
           <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px">
-            <?php if (!$comments): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('مفيش تعليقات.')) ?></p><?php endif; ?>
+            <?php if (!$comments): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
             <?php foreach ($comments as $c) comment_block($c, $labels); ?>
           </div>
           <!-- شريط الإجراءات على المحدد -->
@@ -316,7 +316,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
           </div>
           <form method="post" class="m-3 mt-2 rounded-2xl border border-ink-200 bg-white focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition p-1.5" id="replyForm" data-optimistic="comment">
             <?= csrf_field() ?><input type="hidden" name="action" value="reply"><input type="hidden" name="comment_id" id="replyTo" value="">
-            <div id="replyHint" class="hidden text-xs text-brand-700 px-2 pt-1"><?= e(t('بترد على:')) ?> <span class="font-semibold"></span> <button type="button" id="cancelReply" class="text-ink-500 underline ms-2"><?= e(t('إلغاء')) ?></button></div>
+            <div id="replyHint" class="hidden text-xs text-brand-700 px-2 pt-1"><?= e(t('تردّ على:')) ?> <span class="font-semibold"></span> <button type="button" id="cancelReply" class="text-ink-500 underline ms-2"><?= e(t('إلغاء')) ?></button></div>
             <div class="flex gap-1.5 items-end">
               <textarea data-saved-replies data-ai="reply_variants,polish_reply,comments_triage,summarize,translate_ctx" name="message" rows="1" class="input !mt-0 flex-1 text-sm !border-0 !ring-0 !shadow-none max-h-40" placeholder="<?= e(t('اكتب تعليق على المنشور، أو دوس (رد) على تعليق معين')) ?>" data-enter-submit></textarea>
               <?php if ($aiOn && ai_feature_on('reply_btn')): ?><button type="button" data-ai-task="reply" class="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-2.5 py-2.5 text-xs font-medium text-brand-700 hover:bg-brand-100 transition disabled:opacity-60" title="<?= e(t('اقتراح رد')) ?>"><?= ai_icon('spark', 'w-4 h-4') ?><span><?= e(t('اقتراح رد')) ?></span></button><?php endif; ?>
@@ -341,10 +341,10 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
                 <div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5"><div class="text-[10px] text-amber-700"><?= e(t('شكاوي وسبام')) ?></div><div class="font-semibold text-amber-800"><?= $stats['complaint'] + $stats['spam'] ?></div></div>
               <?php endif; ?>
             </div>
-            <?php if (!$stats['done'] && $comments && $aiOn): ?><p class="text-xs text-ink-400"><?= e(t('حدد التعليقات واضغط "تصنيف" عشان تشوف نية الشراء والشكاوي.')) ?></p><?php endif; ?>
+            <?php if (!$stats['done'] && $comments && $aiOn): ?><p class="text-xs text-ink-400"><?= e(t('حدّد التعليقات واضغط "تصنيف" لترى نية الشراء والشكاوى.')) ?></p><?php endif; ?>
             <?php if ($aiOn): ?>
               <div class="space-y-1.5"><span class="text-xs font-medium text-ink-500"><?= e(t('إجراءات سريعة')) ?></span>
-                <button type="button" class="w-full btn-ghost !justify-start !text-xs" data-cp-insight-chat="<?= e(t('لخّص التعليقات على المنشور ده: الناس قالت إيه، مين عايز يشتري، وإيه الشكاوي.')) ?>"><?= ai_icon('spark', 'w-3.5 h-3.5 text-brand-600') ?><?= e(t('لخّص التعليقات')) ?></button>
+                <button type="button" class="w-full btn-ghost !justify-start !text-xs" data-cp-insight-chat="<?= e(t('لخّص التعليقات على هذا المنشور: ماذا قال الناس، ومن يريد الشراء، وما الشكاوى.')) ?>"><?= ai_icon('spark', 'w-3.5 h-3.5 text-brand-600') ?><?= e(t('لخّص التعليقات')) ?></button>
               </div>
             <?php endif; ?>
             <?php if (!empty($current['permalink'])): ?><a href="<?= e($current['permalink']) ?>" target="_blank" rel="noopener" class="w-full btn-ghost !text-xs"><?= e(t('فتح المنشور ↗')) ?></a><?php endif; ?>
@@ -362,15 +362,15 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <div class="flex items-center px-5 h-14 border-b border-ink-200"><b class="flex-1 text-ink-900"><?= e(t('رد على المحدد')) ?> (<span id="cm-dn">0</span>)</b><button type="button" data-cm-close class="p-2 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
         <div class="p-5 space-y-3">
           <textarea name="message" data-saved-replies data-ai="improve,shorten,tone_friendly" rows="4" required class="input text-sm" placeholder="<?= e(t('أهلًا {name}، شكرًا لتعليقك! بعتنالك التفاصيل في الخاص.')) ?>"></textarea>
-          <p class="text-[11px] text-ink-500 -mt-1"><?= e(t('اكتب {name} في أي مكان وهيتبدّل باسم العميل.')) ?></p>
-          <?php if ($aiOn): ?><label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="vary" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('صياغة مختلفة لكل تعليق')) ?></b><span class="block text-xs text-ink-500"><?= e(t('عشان الردود ماتبانش آلية، وفيسبوك مايعتبرهاش سبام. بيستهلك طلب لكل تعليق.')) ?></span></span></label><?php endif; ?>
+          <p class="text-[11px] text-ink-500 -mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
+          <?php if ($aiOn): ?><label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="vary" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('صياغة مختلفة لكل تعليق')) ?></b><span class="block text-xs text-ink-500"><?= e(t('حتى لا تبدو الردود آلية ولا يعدّها فيسبوك رسائل مزعجة. يستهلك طلبًا لكل تعليق.')) ?></span></span></label><?php endif; ?>
           <div id="cm-prog" class="hidden"><div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-brand-600 to-lime-500 transition-all" style="width:0"></div></div><p class="text-xs text-ink-500 mt-1.5"></p></div>
         </div>
         <div class="flex items-center gap-2 px-5 py-3 border-t border-ink-200"><span id="cm-err" class="text-xs text-red-600"></span><button type="button" data-cm-close class="ms-auto btn-ghost"><?= e(t('إلغاء')) ?></button><button type="submit" id="cm-go" class="btn-primary"><?= e(t('ابدأ الرد')) ?></button></div>
       </form>
     </dialog>
-    <script>window.CMX = <?= json_encode(['sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('هيتم تحليل %s تعليق بالذكاء الاصطناعي. تكمل؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script>window.SAVED_REPLIES = <?= json_encode(['delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('مفيش ردود محفوظة. اكتب # واختصار جديد عشان تضيف.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.CMX = <?= json_encode(['sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.SAVED_REPLIES = <?= json_encode(['delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
     <script src="assets/comments.js?v=<?= asset_v('assets/comments.js') ?>"></script>
     <script>window.CMXU = <?= json_encode(['ws' => (int)ws('id'),
@@ -380,12 +380,12 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
       'keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['j k', t('المنشور التالي / السابق')], ['u', t('التعليق التالي من غير رد')], ['r', t('اكتب رد')], ['/', t('ابحث في المنشورات')], ['Ctrl F', t('بحث في التعليقات')], ['g', t('انزل لآخر تعليق')], ['#', t('الردود المحفوظة')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/comments-ux.js?v=<?= asset_v('assets/comments-ux.js') ?>"></script>
     <script>window.CMT = <?= json_encode(['preps' => $preps, 'pool' => array_values($pool), 'post' => $postId, 'a' => $accId, 'crm' => module_enabled('crm') && can('crm.view'),
-      'none' => t('مفيش حد مطابق للشروط.'), 'win' => t('الفايز'), 'wins' => t('الفايزين'), 'of' => t('من %s مشارك'), 'saved' => t('اتحفظ ✓'), 'hidden' => t('اتخفى %s تعليق'), 'empty' => t('لسه مفيش ردود للمنشور ده.'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
-      'cm' => t('%s تعليق'), 'onp' => t('على %s منشور'), 'price' => t('💰 سأل عن السعر %s'), 'lead' => t('ضيفه Lead'), 'loading' => t('بنحمّل…'), 'noFans' => t('مفيش تعليقات كفاية.'), 'confirmRun' => t('هنلف على آخر 8 منشورات ونخفي المطابق. تكمل؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+      'none' => t('لا أحد يطابق الشروط.'), 'win' => t('الفايز'), 'wins' => t('الفايزين'), 'of' => t('من %s مشارك'), 'saved' => t('اتحفظ ✓'), 'hidden' => t('اتخفى %s تعليق'), 'empty' => t('لا توجد ردود لهذا المنشور بعد.'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'),
+      'cm' => t('%s تعليق'), 'onp' => t('على %s منشور'), 'price' => t('💰 سأل عن السعر %s'), 'lead' => t('ضيفه Lead'), 'loading' => t('بنحمّل…'), 'noFans' => t('لا توجد تعليقات كافية.'), 'confirmRun' => t('هنلف على آخر 8 منشورات ونخفي المطابق. تكمل؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/comments-tools.js?v=<?= asset_v('assets/comments-tools.js') ?>"></script>
-    <script>window.MSGU = <?= json_encode(['hello' => t('عندك %s محادثة مفتوحة'), 'sub' => t('ابدأ بالعاجل ونية الشراء، وبعدين غير المقروء.'), 'urgent' => t('عاجل'), 'intent' => t('نية شراء'), 'unread' => t('غير مقروء'), 'mine' => t('مسندة ليك'),
-      'start' => t('ابدأ بالأهم'), 'clear' => t('مفيش حاجة مستنياك. شغل نضيف 👏'), 'nav' => t('للتنقل بين المحادثات'),
-      'cHello' => t('%s تعليق على %s منشور'), 'cSub' => t('افتح المنشور اللي عليه تعليقات أكتر، ورد على اللي من غير رد بزرار "التالي".'), 'comments' => t('تعليق'), 'leads' => t('عميل محتمل منهم'), 'hot' => t('أكتر منشورات عليها تعليقات'), 'nC' => t('%s تعليق'),
+    <script>window.MSGU = <?= json_encode(['hello' => t('عندك %s محادثة مفتوحة'), 'sub' => t('ابدأ بالعاجل ونية الشراء، ثم غير المقروء.'), 'urgent' => t('عاجل'), 'intent' => t('نية شراء'), 'unread' => t('غير مقروء'), 'mine' => t('مسندة ليك'),
+      'start' => t('ابدأ بالأهم'), 'clear' => t('لا شيء بانتظارك. عمل رائع 👏'), 'nav' => t('للتنقل بين المحادثات'),
+      'cHello' => t('%s تعليق على %s منشور'), 'cSub' => t('افتح المنشور الأكثر تعليقات، وردّ على التعليقات التي بلا رد بزر "التالي".'), 'comments' => t('تعليق'), 'leads' => t('عميل محتمل منهم'), 'hot' => t('أكتر منشورات عليها تعليقات'), 'nC' => t('%s تعليق'),
       'next' => t('التالي من غير رد')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/msg-ux.js?v=<?= asset_v('assets/msg-ux.js') ?>"></script>
     <?php if (module_enabled('crm') && can('crm.view')): require_once __DIR__ . '/../partials/lead_popup.php'; ?><?= lead_popup() ?><script src="assets/lead-popup.js?v=<?= asset_v('assets/lead-popup.js') ?>"></script><?php endif; ?>

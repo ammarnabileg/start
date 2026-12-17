@@ -865,3 +865,18 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #ibx-side>*{border-color:rgb(var(--ink-100))!important}
 #ibx-side h3,#ibx-side .font-semibold.text-ink-900{font-weight:800}
 #ibx .bg-gradient-to-br.from-brand-600.to-cyan-500{background:rgb(var(--brand-600))!important}
+
+/* Comments redesign (matches inbox) */
+#cmx{gap:1rem}
+#cmx>.card,#cmx>aside{border-radius:20px!important;border-color:rgb(var(--ink-200))!important}
+#cmx .cm-post{border-bottom:0!important;margin:2px 6px;border-radius:14px;transition:background .15s}
+#cmx .cm-post.bg-brand-50\/70{background:rgb(var(--brand-50))!important;box-shadow:inset 0 0 0 1px rgb(var(--brand-200))}
+#cmx .cm-post img{border-radius:10px}
+#cmx .ibx-f,#cmx [data-cm-filter]{border-radius:999px!important;border:1px solid rgb(var(--ink-200))}
+#cmx #thread{background-color:rgb(var(--ink-50)/.6)!important;background-image:none!important}
+#cmx .cm-item .shadow-sm{box-shadow:none!important}
+#cmx .cm-item .rounded-2xl.rounded-ss-md{border-radius:18px 18px 18px 6px!important;padding:.6rem .95rem!important}
+[dir=rtl] #cmx .cm-item .rounded-2xl.rounded-ss-md{border-radius:18px 18px 6px 18px!important}
+#cmx #replyForm{border-radius:18px!important;margin:.75rem!important;background:rgb(var(--surface))!important}
+#cmx #replyForm textarea{border:0!important;box-shadow:none!important;resize:none}
+#cm-prog .bg-gradient-to-l{background:rgb(var(--brand-600))!important}
