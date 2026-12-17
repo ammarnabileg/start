@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             try { $n = ai_classify_conversations($wid, 40, array_keys($items), true); } catch (Throwable $e) { $J(['error' => $e->getMessage()], 502); }
             $J(['ok' => true, 'done' => $n]);
         }
-        if (!can('inbox.reply') && !can('inbox.manage')) $J(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], 403);
+        if (!can('inbox.reply') && !can('inbox.manage')) $J(['error' => t('ليست لديك صلاحية فتح هذه الصفحة. اطلبها من مالك الشركة.')], 403);
         $ok = 0; $fail = 0;
         foreach ($items as $cv => $ac) {
             $cv = (string)$cv;
@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         $J(['ok' => true, 'done' => $ok, 'failed' => $fail]);
     }
     if ($act === 'camp_create') {
-        if (!can('inbox.reply')) $J(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], 403);
+        if (!can('inbox.reply')) $J(['error' => t('ليست لديك صلاحية فتح هذه الصفحة. اطلبها من مالك الشركة.')], 403);
         $message = trim((string)($_POST['message'] ?? ''));
         if (mb_strlen($message) < 2) $J(['error' => t('اكتب نص الرسالة.')], 422);
         $mode = (string)($_POST['mode'] ?? 'selected');
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         }
         // المحددين اللي مش في أول صفحات القائمة: نضيفهم من غير معلومات إضافية
         if ($mode !== 'all') foreach ($items as $cid => $ac) if (!isset($rows[(string)$cid]) && (!$limit || count($list) < $limit)) { if ($only24) { $skipped++; continue; } $lb = $labels[(string)$cid] ?? null; if ($lb && (in_array($lb['sentiment'], ['angry', 'upset'], true) || $lb['category'] === 'complaint' || $lb['category'] === 'spam')) { $skipped++; continue; } $list[] = [(string)$cid, $ac, '', '', '']; } // مش لاقيين آخر رسالة: مانقدرش نتأكد من الـ 24 ساعة
-        if (!$list) $J(['error' => t('مفيش محادثات تنطبق عليها الشروط (%s اتستبعدت).', $skipped)], 422);
+        if (!$list) $J(['error' => t('لا توجد محادثات تنطبق عليها الشروط (استُبعدت %s).', $skipped)], 422);
         $id = camp_create($wid, trim((string)($_POST['name'] ?? '')) ?: t('حملة %s', fmt_date(gmdate('c'), 'd/m h:i A')), $message, $list, !empty($_POST['personalize']), (int)($_POST['per_minute'] ?? 20));
         $J(['ok' => true, 'id' => $id, 'total' => count($list), 'skipped' => $skipped]);
     }
@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             } else {
                 ip_private_reply($z, $postId, $commentId, $accId, $text);
                 log_activity('inbox.private_reply', $commentId);
-                flash('success', t('اتبعتت رسالة خاصة لصاحب التعليق.'));
+                flash('success', t('أُرسلت رسالة خاصة إلى صاحب التعليق.'));
             }
             redirect($back);
         }
@@ -211,7 +211,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             case 'accept':
                 $text = trim((string)($_POST['message'] ?? ''));
                 if ($text === '') {
-                    flash('error', t('لازم تكتب رد عشان تقبل الطلب.'));
+                    flash('error', t('يجب أن تكتب ردًّا لقبول الطلب.'));
                 } else {
                     ip_accept_request($z, $convId, $accId, $text);
                     log_activity('inbox.accept', $convId);
@@ -244,7 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                     } catch (ZernioException $rx) {
                         // التفاعلات مش متاحة على كل الأرقام (زي الرقم التجريبي) أو بعد 24 ساعة من آخر رسالة على فيسبوك وانستجرام
                         flash('error', $rx->status === 404
-                            ? t('التفاعل مش متاح على المحادثة دي. لو ده الرقم التجريبي، التفاعلات بتشتغل بس على رقمك الحقيقي.')
+                            ? t('التفاعل غير متاح في هذه المحادثة. إن كان هذا الرقم التجريبي، فالتفاعلات تعمل على رقمك الحقيقي فقط.')
                             : t('ماقدرناش نضيف التفاعل: %s', $rx->getMessage()));
                     }
                 }
@@ -465,7 +465,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
     <?php if ($folder === 'comments'): ?>
     <div class="grid lg:grid-cols-3 gap-4 h-[calc(100vh-19rem)] min-h-[500px]">
       <div data-live="list" class="card overflow-y-auto min-h-0 <?= $postId ? 'hidden lg:block' : '' ?>">
-        <?php if (!$posts): ?><p class="p-5 text-sm text-ink-500"><?= e(t('مفيش منشورات عليها تعليقات.')) ?></p><?php endif; ?>
+        <?php if (!$posts): ?><p class="p-5 text-sm text-ink-500"><?= e(t('لا توجد منشورات عليها تعليقات.')) ?></p><?php endif; ?>
         <?php foreach ($posts as $p): $on = $p['id'] === $postId; ?>
           <a href="<?= e(url('inbox', ['folder' => 'comments', 'acct' => $acctFilter, 'post' => $p['id'], 'a' => $p['accountId']])) ?>" class="flex gap-3 p-4 border-b border-ink-100 hover:bg-ink-50 <?= $on ? 'bg-brand-50' : '' ?>">
             <?php if (!empty($p['picture'])): ?><img src="<?= e($p['picture']) ?>" class="w-12 h-12 rounded-lg object-cover bg-ink-100 shrink-0" loading="lazy" referrerpolicy="no-referrer" alt=""><?php endif; ?>
@@ -479,14 +479,14 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
       </div>
       <div class="lg:col-span-2 card overflow-y-auto min-h-0 <?= $postId ? '' : 'hidden lg:block' ?>">
         <?php if (!$postId): ?>
-          <div class="p-10 text-center text-ink-400 text-sm"><?= e(t('اختار منشور عشان تشوف تعليقاته')) ?></div>
+          <div class="p-10 text-center text-ink-400 text-sm"><?= e(t('اختر منشورًا لعرض تعليقاته')) ?></div>
         <?php else: ?>
           <div class="p-4 border-b border-ink-200 flex items-center gap-3">
             <a href="<?= e(url('inbox', $base)) ?>" class="lg:hidden inline-flex items-center gap-1 link text-sm"><svg class="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><?= e(t('رجوع')) ?></a>
             <p class="text-sm line-clamp-2 flex-1"><?= e(mb_substr((string)($currentPost['content'] ?? ''), 0, 200)) ?></p>
           </div>
           <div class="p-4 space-y-5" id="thread">
-            <?php if (!$comments): ?><p class="text-sm text-ink-500"><?= e(t('مفيش تعليقات.')) ?></p><?php endif; ?>
+            <?php if (!$comments): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
             <?php foreach ($comments as $c) ip_private_reply_block($c, $postId, $accId); ?>
           </div>
         <?php endif; ?>
@@ -530,7 +530,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
         </div>
         <div data-live="list" class="flex-1 min-h-0 overflow-y-auto">
           <?php if (!$convs): ?>
-            <div class="p-10 text-center"><div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-ink-100 text-ink-400 flex items-center justify-center"><?= ui_icon('chat', 'w-6 h-6') ?></div><p class="text-sm text-ink-500"><?= e($q !== '' ? t('مفيش نتائج للبحث ده.') : t('مفيش رسائل.')) ?></p></div>
+            <div class="p-10 text-center"><div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-ink-100 text-ink-400 flex items-center justify-center"><?= ui_icon('chat', 'w-6 h-6') ?></div><p class="text-sm text-ink-500"><?= e($q !== '' ? t('لا توجد نتائج لهذا البحث.') : t('لا توجد رسائل.')) ?></p></div>
           <?php endif; ?>
           <?php foreach ($convs as $c): $on = $c['id'] === $convId; $lb = $aiLab[$c['id']] ?? null; $un = (int)($c['unreadCount'] ?? 0); $nm = (string)($c['participantName'] ?? $c['participantUsername'] ?? t('بدون اسم')); ?>
             <div class="ibx-item group relative flex items-stretch border-b border-ink-100 transition <?= $on ? 'bg-brand-50/70' : 'hover:bg-ink-50' ?>" data-key="<?= e($c['id'] . '|' . $c['accountId']) ?>" data-urg="<?= (int)($lb['urgency'] ?? 0) ?>" data-intent="<?= (int)($lb['intent'] ?? 0) ?>" data-unread="<?= $un ? 1 : 0 ?>" data-mine="<?= (int)(($meta[(string)$c['id']]['assignee_id'] ?? 0) == $me && $me) ?>" data-state="<?= e($meta[(string)$c['id']]['state'] ?? 'open') ?>">
@@ -570,7 +570,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
           <div class="grid grid-cols-2 gap-1.5">
             <?php if ($aiOn && ai_feature_on('classify_btn')): ?><button type="button" data-op="classify" class="ibx-op btn-ghost !py-1.5 !text-xs !justify-start"><?= ai_icon('spark', 'w-3.5 h-3.5 text-brand-600') ?><?= e(t('تصنيف بالذكاء الاصطناعي')) ?></button><?php endif; ?>
             <button type="button" data-op="read" class="ibx-op btn-ghost !py-1.5 !text-xs !justify-start"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M2 12l5 5L18 6M12 17l1 1L22 9"/></svg><?= e(t('تعليم كمقروء')) ?></button>
-            <button type="button" data-op="<?= $status === 'archived' ? 'unarchive' : 'archive' ?>" class="ibx-op btn-ghost !py-1.5 !text-xs !justify-start"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg><?= e($status === 'archived' ? t('رجّعها للنشطة') : t('أرشفة')) ?></button>
+            <button type="button" data-op="<?= $status === 'archived' ? 'unarchive' : 'archive' ?>" class="ibx-op btn-ghost !py-1.5 !text-xs !justify-start"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg><?= e($status === 'archived' ? t('أعدها إلى النشطة') : t('أرشفة')) ?></button>
             <button type="button" id="ibx-camp-open" class="btn-primary !py-1.5 !text-xs !justify-start"><?= ui_icon('megaphone', 'w-3.5 h-3.5') ?><?= e(t('حملة رسائل')) ?></button>
           </div>
         </div>
@@ -599,10 +599,10 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
               <button type="button" id="ibx-info" class="inline-flex 2xl:hidden tb w-9 h-9 !h-9 justify-center" title="<?= e(t('بيانات العميل')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8h.01"/></svg></button>
               <?php if (!$isRequest): ?>
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $archived ? 'unarchive' : 'archive' ?>">
-                  <button class="tb w-9 h-9 !h-9 justify-center" title="<?= e($archived ? t('رجّعها للنشطة') : t('أرشفة')) ?> (E)" data-ibx-archive><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg></button></form>
+                  <button class="tb w-9 h-9 !h-9 justify-center" title="<?= e($archived ? t('أعدها إلى النشطة') : t('أرشفة')) ?> (E)" data-ibx-archive><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg></button></form>
               <?php endif; ?>
               <?php if (can('inbox.manage')): ?>
-                <form method="post" data-confirm="<?= e(t('حذف المحادثة دي وكل رسايلها من Zernio؟ مش هينفع ترجعها.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_conv">
+                <form method="post" data-confirm="<?= e(t('حذف هذه المحادثة وكل رسائلها من Zernio؟ لا يمكن استعادتها.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_conv">
                   <button class="tb w-9 h-9 !h-9 justify-center hover:!text-red-600 hover:!border-red-200" title="<?= e(t('حذف المحادثة')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button></form>
               <?php endif; ?>
             </div>
@@ -615,14 +615,14 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
                   <span class="inline-flex items-center gap-1 border border-ink-200 rounded-full ps-2 pe-1 py-0.5 text-xs">
                     <?= e($l['name'] ?? '') ?>
                     <?php if (!in_array($l['id'], $onIds, true)): ?>
-                      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="label_add"><input type="hidden" name="label_id" value="<?= e($l['id']) ?>"><button class="link" title="<?= e(t('حط التصنيف على المحادثة')) ?>">+</button></form>
+                      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="label_add"><input type="hidden" name="label_id" value="<?= e($l['id']) ?>"><button class="link" title="<?= e(t('أضف التصنيف إلى المحادثة')) ?>">+</button></form>
                     <?php endif; ?>
                     <?php if (can('inbox.manage')): ?>
                       <form method="post" class="inline" data-confirm="<?= e(t('حذف التصنيف من الصفحة كلها؟')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="label_delete"><input type="hidden" name="label_id" value="<?= e($l['id']) ?>"><button class="text-red-600" title="<?= e(t('حذف التصنيف')) ?>">×</button></form>
                     <?php endif; ?>
                   </span>
                 <?php endforeach; ?>
-                <?php if (!$pageLabels): ?><span class="text-xs text-ink-500"><?= e(t('مفيش تصنيفات لسه.')) ?></span><?php endif; ?>
+                <?php if (!$pageLabels): ?><span class="text-xs text-ink-500"><?= e(t('لا توجد تصنيفات بعد.')) ?></span><?php endif; ?>
               </div>
               <form method="post" class="flex gap-2 mt-2"><?= csrf_field() ?><input type="hidden" name="action" value="label_create">
                 <input name="label_name" maxlength="100" required class="input text-sm py-1 flex-1" placeholder="<?= e(t('اسم تصنيف جديد')) ?>">
@@ -633,7 +633,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
             <?php $lastDay = null; foreach ($messages as $m): $out = ($m['direction'] ?? '') === 'outgoing'; $mid = (string)($m['id'] ?? '');
                 $day = fmt_date($m['createdAt'] ?? null, 'Y-m-d');
                 if ($day !== $lastDay): $lastDay = $day;
-                    $label = $day === (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d') ? t('النهارده') : ($day === (new DateTime('yesterday', new DateTimeZone(site_timezone())))->format('Y-m-d') ? t('امبارح') : fmt_date($m['createdAt'] ?? null, 'd/m/Y')); ?>
+                    $label = $day === (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d') ? t('اليوم') : ($day === (new DateTime('yesterday', new DateTimeZone(site_timezone())))->format('Y-m-d') ? t('أمس') : fmt_date($m['createdAt'] ?? null, 'd/m/Y')); ?>
               <div class="flex justify-center my-2"><span class="text-[11px] text-ink-500 bg-white border border-ink-200 rounded-full px-3 py-0.5"><?= e($label) ?></span></div>
             <?php endif; ?>
               <div class="flex <?= $out ? 'justify-start' : 'justify-end' ?>" data-who="<?= $out ? 'agent' : 'customer' ?>">
@@ -642,13 +642,13 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
                     <?php if (!empty($m['isDeleted'])): ?><em class="opacity-70"><?= e(t('رسالة محذوفة')) ?></em>
                     <?php else: ?>
                       <?php if (($m['message'] ?? '') !== ''): ?><p class="whitespace-pre-line break-words"><?= e($m['message']) ?></p>
-                      <?php elseif (empty($m['attachments'])): ?><p class="italic opacity-60"><?= e(t('(رسالة من غير نص، زي ستيكر أو تفاعل)')) ?></p><?php endif; ?>
+                      <?php elseif (empty($m['attachments'])): ?><p class="italic opacity-60"><?= e(t('(رسالة بلا نص، مثل ملصق أو تفاعل)')) ?></p><?php endif; ?>
                       <?php foreach ($m['attachments'] ?? [] as $att): $u = $att['url'] ?? $att['payload']['url'] ?? null; if (!$u) continue; $at = $att['type'] ?? ''; ?>
                         <?php if ($at === 'image' || $at === 'sticker'): ?><span class="relative inline-block group/img mt-2"><img src="<?= e($u) ?>" class="rounded-lg max-h-60" referrerpolicy="no-referrer" alt=""><?php if ($at === 'image'): ?><button type="button" data-ocr="<?= e($u) ?>" class="absolute top-1.5 end-1.5 hidden group-hover/img:inline-flex items-center gap-1 rounded-lg bg-black/70 text-[#fff] text-[11px] px-2 py-1" title="<?= e(t('نسخ النص من الصورة (من غير ذكاء اصطناعي)')) ?>"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8M8 12h8M8 15h5"/></svg><?= e(t('نسخ النص')) ?></button><?php endif; ?></span>
                         <?php else: ?><a href="<?= e($u) ?>" target="_blank" rel="noopener" class="underline block mt-1"><?= e(t('مرفق (%s)', $at ?: t('ملف'))) ?></a><?php endif; ?>
                       <?php endforeach; ?>
                     <?php endif; ?>
-                    <div class="text-[10px] mt-1 <?= $out ? 'text-brand-100' : 'text-ink-400' ?>"><?= e(fmt_date($m['createdAt'] ?? null, 'h:i A')) ?><?php if (!empty($m['isEdited'])): ?> · <?= e(t('متعدلة')) ?><?php endif; ?></div>
+                    <div class="text-[10px] mt-1 <?= $out ? 'text-brand-100' : 'text-ink-400' ?>"><?= e(fmt_date($m['createdAt'] ?? null, 'h:i A')) ?><?php if (!empty($m['isEdited'])): ?> · <?= e(t('معدّلة')) ?><?php endif; ?></div>
                   </div>
                   <?php if (!empty($m['reactions'])): ?>
                     <div class="flex gap-1 mt-1 text-sm">
@@ -673,7 +673,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
                         </details><?php endif; ?>
                       <?php endif; ?>
                       <?php if ($out && ip_can_delete($plat)): ?>
-                        <form method="post" class="inline" data-confirm="<?= e(t('حذف الرسالة دي؟')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_msg"><input type="hidden" name="message_id" value="<?= e($mid) ?>"><button class="btn-danger-ghost !py-1.5 !px-3 !text-sm"><?= e(t('حذف')) ?></button></form>
+                        <form method="post" class="inline" data-confirm="<?= e(t('حذف هذه الرسالة؟')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_msg"><input type="hidden" name="message_id" value="<?= e($mid) ?>"><button class="btn-danger-ghost !py-1.5 !px-3 !text-sm"><?= e(t('حذف')) ?></button></form>
                       <?php endif; ?>
                     </div>
                   <?php endif; ?>
@@ -685,7 +685,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
           <?php if ($isRequest): ?>
             <form method="post" class="p-3 border-t border-ink-200 flex gap-2 items-end">
               <?= csrf_field() ?><input type="hidden" name="action" value="accept">
-              <textarea data-saved-replies data-ai="polish_reply,summarize,triage,extract,translate_ctx" name="message" rows="2" required class="input flex-1 text-sm" placeholder="<?= e(t('اكتب ردك عشان تقبل الطلب...')) ?>"></textarea>
+              <textarea data-saved-replies data-ai="polish_reply,summarize,triage,extract,translate_ctx" name="message" rows="2" required class="input flex-1 text-sm" placeholder="<?= e(t('اكتب ردّك لقبول الطلب...')) ?>"></textarea>
               <button class="btn-primary"><?= e(t('قبول ورد')) ?></button>
             </form>
           <?php else: ?>
@@ -731,13 +731,13 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
               data-source="inbox" data-ext="<?= e($lext) ?>" data-name="<?= e($nm) ?>" data-text="<?= e(mb_substr($lastIn, 0, 600)) ?>" data-where="<?= e(platform_label($plat)) ?>"
               data-url="<?= e(url('inbox', ['c' => $convId, 'a' => $accId])) ?>">
               <?php if ($ll): ?>
-                <div class="text-xs text-ink-700"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= e(t('العميل ده في الـ Leads')) ?> · <b><?= e(crm_stages()[$ll['stage']] ?? $ll['stage']) ?></b></div>
+                <div class="text-xs text-ink-700"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= e(t('هذا العميل مسجّل في العملاء')) ?> · <b><?= e(crm_stages()[$ll['stage']] ?? $ll['stage']) ?></b></div>
                 <a class="link text-xs" data-lead-pop="<?= (int)$ll['id'] ?>" href="<?= e(url('prospects', ['lead' => (int)$ll['id']])) ?>"><?= e(t('افتح الـ Lead')) ?> <svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"/></svg></a>
               <?php else: ?>
-                <div class="text-xs font-semibold text-ink-900 mb-2"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= e(t('حوّله لعميل محتمل')) ?><?php if ($lb && $lb['intent']): ?> <span class="rounded-md bg-lime-100 text-lime-700 px-1.5 py-0.5 text-[10px]"><?= e(t('عنده نية شراء')) ?></span><?php endif; ?></div>
+                <div class="text-xs font-semibold text-ink-900 mb-2"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= e(t('حوّله لعميل محتمل')) ?><?php if ($lb && $lb['intent']): ?> <span class="rounded-md bg-lime-100 text-lime-700 px-1.5 py-0.5 text-[10px]"><?= e(t('لديه نية شراء')) ?></span><?php endif; ?></div>
                 <input class="input !mt-0 !h-8 !py-0 text-xs mb-1.5" data-f="phone" dir="ltr" value="<?= e($fc['phone']) ?>" placeholder="<?= e(t('الرقم')) ?>">
                 <input class="input !mt-0 !h-8 !py-0 text-xs mb-1.5" data-f="email" dir="ltr" value="<?= e($fc['email']) ?>" placeholder="<?= e(t('الإيميل')) ?>">
-                <?php if ($fc['phone'] || $fc['email']): ?><p class="text-[10px] text-lime-700 mb-1.5">✓ <?= e(t('لقينا البيانات دي في رسايله')) ?></p><?php endif; ?>
+                <?php if ($fc['phone'] || $fc['email']): ?><p class="text-[10px] text-lime-700 mb-1.5">✓ <?= e(t('وجدنا هذه البيانات في رسائله')) ?></p><?php endif; ?>
                 <button type="button" class="btn-primary !py-1.5 !text-xs w-full" data-go><?= e(t('ضيفه للـ Leads')) ?></button>
               <?php endif; ?>
             </div>
@@ -753,7 +753,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
                   <div class="rounded-xl bg-ink-50 border border-ink-200 p-2.5"><div class="text-[10px] text-ink-500"><?= e(t('نية شراء')) ?></div><div class="font-medium <?= $lb['intent'] ? 'text-lime-700' : 'text-ink-500' ?>"><?= $lb['intent'] ? e(t('أيوه')) : e(t('لأ')) ?></div></div>
                 </div>
                 <?php if ($lb['summary'] !== ''): ?><p class="text-xs text-ink-600 mt-2 leading-relaxed"><?= e($lb['summary']) ?></p><?php endif; ?>
-              <?php else: ?><p class="text-xs text-ink-400"><?= e(t('المحادثة دي لسه ما اتحللتش.')) ?></p><?php endif; ?>
+              <?php else: ?><p class="text-xs text-ink-400"><?= e(t('لم تُحلَّل هذه المحادثة بعد.')) ?></p><?php endif; ?>
             </div>
             <?php if ($convLabels): ?><div><span class="text-xs font-medium text-ink-500"><?= e(t('التصنيفات')) ?></span><div class="flex flex-wrap gap-1.5 mt-2"><?php foreach ($convLabels as $l): ?><span class="badge"><?= e($l['name'] ?? '') ?></span><?php endforeach; ?></div></div><?php endif; ?>
             <?php $mt = $meta[(string)$convId] ?? ['assignee_id' => null, 'state' => 'open']; $notes = conv_notes((int)ws('id'), (string)$convId); ?>
@@ -765,7 +765,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
                 <div class="tb p-0.5 gap-0.5 !h-9 flex-1" id="ibx-states"><?php foreach ($states as $sk => $sl): ?><button type="button" data-state="<?= $sk ?>" class="flex-1 h-7 rounded-lg text-[11px] transition <?= $mt['state'] === $sk ? 'bg-brand-600 text-[#fff] font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($sl) ?></button><?php endforeach; ?></div></div>
             </div>
             <div>
-              <span class="text-xs font-medium text-ink-500"><?= e(t('ملاحظات داخلية')) ?> <span class="text-ink-400 font-normal">· <?= e(t('العميل مش بيشوفها')) ?></span></span>
+              <span class="text-xs font-medium text-ink-500"><?= e(t('ملاحظات داخلية')) ?> <span class="text-ink-400 font-normal">· <?= e(t('لا يراها العميل')) ?></span></span>
               <div id="ibx-notes" class="space-y-2 mt-2">
                 <?php foreach ($notes as $n): ?>
                   <div class="ibx-note group rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs" data-id="<?= (int)$n['id'] ?>"><div class="flex items-center gap-1.5 text-[10px] text-amber-800 mb-1"><b><?= e($n['name'] ?? '') ?></b><span>· <?= e(fmt_date($n['created_at'], 'd/m h:i A')) ?></span><?php if ((int)$n['user_id'] === $me || is_ws_owner()): ?><button type="button" class="ibx-note-del ms-auto opacity-0 group-hover:opacity-100 text-amber-700 hover:text-red-600" aria-label="<?= e(t('حذف الملاحظة')) ?>"><?= ui_icon('x', 'w-3.5 h-3.5') ?></button><?php endif; ?></div><div class="text-ink-800 whitespace-pre-wrap" dir="auto"><?= e($n['body']) ?></div></div>
@@ -776,7 +776,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
             <div class="space-y-1.5">
               <span class="text-xs font-medium text-ink-500"><?= e(t('إجراءات سريعة')) ?></span>
               <?php if ($aiOn): ?>
-                <button type="button" class="w-full btn-ghost !justify-start !text-xs" data-cp-insight-chat="<?= e(t('لخّص المحادثة دي واقترح الخطوة الجاية.')) ?>"><?= ai_icon('spark', 'w-3.5 h-3.5 text-brand-600') ?><?= e(t('لخّص واقترح الخطوة الجاية')) ?></button>
+                <button type="button" class="w-full btn-ghost !justify-start !text-xs" data-cp-insight-chat="<?= e(t('لخّص هذه المحادثة واقترح الخطوة التالية.')) ?>"><?= ai_icon('spark', 'w-3.5 h-3.5 text-brand-600') ?><?= e(t('لخّص واقترح الخطوة الجاية')) ?></button>
               <?php endif; ?>
               <button type="button" class="w-full btn-ghost !justify-start !text-xs" data-ibx-camp-one="<?= e($convId . '|' . $accId) ?>"><?= ui_icon('megaphone', 'w-3.5 h-3.5') ?><?= e(t('ضيفه لحملة رسائل')) ?></button>
             </div>
@@ -803,16 +803,16 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
             <label class="block"><span class="label"><?= e(t('عدد معين (اختياري)')) ?></span><input name="limit" type="number" min="1" class="input" placeholder="<?= e(t('الكل')) ?>"></label>
           </div>
           <label class="block"><span class="label"><?= e(t('الرسالة')) ?></span>
-            <textarea name="message" data-ai="improve,shorten,tone_friendly,tone_excited,cta" rows="5" required class="input text-sm" placeholder="<?= e(t('أهلًا {name}! عندنا عرض خاص النهارده...')) ?>"></textarea></label>
-          <p class="text-[11px] text-ink-500 -mt-2"><?= e(t('اكتب {name} في أي مكان وهيتبدّل باسم العميل.')) ?></p>
+            <textarea name="message" data-ai="improve,shorten,tone_friendly,tone_excited,cta" rows="5" required class="input text-sm" placeholder="<?= e(t('أهلًا {name}! لدينا عرض خاص اليوم...')) ?>"></textarea></label>
+          <p class="text-[11px] text-ink-500 -mt-2"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
           <div class="space-y-2 text-sm">
             <?php if ($aiOn): ?><label class="flex items-start gap-2.5"><input type="checkbox" name="personalize" value="1" class="mt-1"><span><b class="text-ink-900"><?= e(t('خصّص كل رسالة بالذكاء الاصطناعي')) ?></b><span class="block text-xs text-ink-500"><?= e(t('بيعدّل الرسالة لكل عميل حسب اسمه وآخر رسالة منه. بيستهلك طلب لكل عميل.')) ?></span></span></label><?php endif; ?>
-            <label class="flex items-start gap-2.5"><input type="checkbox" name="only24" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('اللي كلّمونا آخر 24 ساعة بس (موصى به)')) ?></b><span class="block text-xs text-ink-500"><?= e(t('فيسبوك وإنستجرام وواتساب بيمنعوا رسايل ترويجية بعد 24 ساعة من آخر رسالة للعميل، وممكن يقفلوا الحساب.')) ?></span></span></label>
+            <label class="flex items-start gap-2.5"><input type="checkbox" name="only24" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('من تواصلوا معنا في آخر 24 ساعة فقط (موصى به)')) ?></b><span class="block text-xs text-ink-500"><?= e(t('فيسبوك وإنستجرام وواتساب بيمنعوا رسايل ترويجية بعد 24 ساعة من آخر رسالة للعميل، وممكن يقفلوا الحساب.')) ?></span></span></label>
             <label class="flex items-start gap-2.5"><input type="checkbox" name="skip_bad" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('استبعد الشكاوي والغاضبين والسبام')) ?></b><span class="block text-xs text-ink-500"><?= e(t('حسب تصنيف الذكاء الاصطناعي.')) ?></span></span></label>
           </div>
           <label class="block"><span class="label"><?= e(t('السرعة')) ?></span>
-            <select name="per_minute" class="input"><option value="10"><?= e(t('هادية: 10 في الدقيقة')) ?></option><option value="20" selected><?= e(t('عادية: 20 في الدقيقة (موصى به)')) ?></option><option value="40"><?= e(t('سريعة: 40 في الدقيقة')) ?></option></select></label>
-          <p class="text-[11px] text-ink-400"><?= e(t('الرسايل بتتبعت من طابور على دفعات، عشان الخدمة ماتقفش. تقدر توقفها أو تلغيها في أي وقت.')) ?></p>
+            <select name="per_minute" class="input"><option value="10"><?= e(t('هادئة: 10 في الدقيقة')) ?></option><option value="20" selected><?= e(t('عادية: 20 في الدقيقة (موصى بها)')) ?></option><option value="40"><?= e(t('سريعة: 40 في الدقيقة')) ?></option></select></label>
+          <p class="text-[11px] text-ink-400"><?= e(t('تُرسل الرسائل من طابور على دفعات حتى لا تتوقف الخدمة. يمكنك إيقافها أو إلغاؤها في أي وقت.')) ?></p>
         </div>
         <div class="flex items-center gap-2 px-5 py-3 border-t border-ink-200 shrink-0">
           <span id="camp-err" class="text-xs text-red-600"></span>
@@ -824,10 +824,10 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
 
     <!-- الحملات الشغالة -->
     <div id="camp-dock" class="hidden fixed bottom-5 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 lg:start-auto lg:end-20 lg:translate-x-0 rtl:lg:translate-x-0 z-40 w-[min(380px,92vw)] rounded-2xl border border-ink-200 bg-white shadow-2xl"></div>
-    <script>window.IBX = <?= json_encode(['n' => t('%s محادثة'), 'sel' => t('محدد'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'done' => t('تم: %s'), 'started' => t('بدأت الحملة: %s محادثة'), 'skipped' => t('اتستبعد %s'),
+    <script>window.IBX = <?= json_encode(['n' => t('%s محادثة'), 'sel' => t('محدد'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'done' => t('تم: %s'), 'started' => t('بدأت الحملة: %s محادثة'), 'skipped' => t('اتستبعد %s'),
         'campaigns' => t('الحملات'), 'running' => t('شغالة'), 'paused' => t('متوقفة'), 'done2' => t('خلصت'), 'cancelled' => t('اتلغت'), 'pause' => t('إيقاف مؤقت'), 'resume' => t('كمّل'), 'cancel' => t('إلغاء'),
-        'sent' => t('اتبعت'), 'failed' => t('فشل'), 'left' => t('فاضل'), 'eta' => t('حوالي %s دقيقة'), 'confirmCancel' => t('إلغاء الحملة؟ الرسايل اللي اتبعتت مش هترجع.'), 'pickFirst' => t('حدد محادثة واحدة على الأقل.'), 'confirmAi' => t('هيتم تحليل %s محادثة بالذكاء الاصطناعي (طلب واحد لكل 20 محادثة). تكمل؟'), 'ocrRun' => t('بيقرا الصورة...'), 'ocrNone' => t('مالقيناش كلام في الصورة.'), 'ocrCors' => t('المنصة مش بتسمح بقراية الصورة دي من المتصفح. افتحها واحفظها وارفعها.'), 'copied' => t('اتنسخ'), 'insert' => t('حطه في الرد'), 'copy' => t('نسخ')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script>window.SAVED_REPLIES = <?= json_encode(['delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('مفيش ردود محفوظة. اكتب # واختصار جديد عشان تضيف.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        'sent' => t('أُرسلت'), 'failed' => t('فشل'), 'left' => t('فاضل'), 'eta' => t('حوالي %s دقيقة'), 'confirmCancel' => t('إلغاء الحملة؟ الرسائل التي أُرسلت لن تُستعاد.'), 'pickFirst' => t('حدد محادثة واحدة على الأقل.'), 'confirmAi' => t('سيُحلَّل %s محادثة بالذكاء الاصطناعي (طلب واحد لكل 20 محادثة). هل تتابع؟'), 'ocrRun' => t('بيقرا الصورة...'), 'ocrNone' => t('مالقيناش كلام في الصورة.'), 'ocrCors' => t('لا تسمح المنصة بقراءة هذه الصورة من المتصفح. افتحها واحفظها ثم ارفعها.'), 'copied' => t('اتنسخ'), 'insert' => t('حطه في الرد'), 'copy' => t('نسخ')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.SAVED_REPLIES = <?= json_encode(['delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
     <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
     <script src="assets/inbox.js?v=<?= asset_v('assets/inbox.js') ?>"></script>
@@ -835,12 +835,12 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
     <script>window.IBXU = <?= json_encode(['ws' => (int)ws('id'), 'conv' => $convId, 'archived' => $status === 'archived', 'canAct' => can('inbox.reply') || can('inbox.manage'),
       'chars' => t('حرف'), 'draft' => t('مسودة'), 'draftSaved' => t('المسودة محفوظة'), 'emoji' => t('إيموجي'), 'instant' => t('%s نتيجة في القائمة الحالية · Enter للبحث في كل الرسائل'),
       'copy' => t('نسخ'), 'copied' => t('اتنسخ'), 'quote' => t('اقتباس في الرد'), 'latest' => t('آخر رسالة'), 'newMsgs' => t('%s رسالة جديدة'), 'findPh' => t('ابحث في المحادثة...'), 'findIn' => t('بحث في المحادثة'), 'noHits' => '0',
-      'markRead' => t('تعليم كمقروءة'), 'archive' => t('أرشفة'), 'unarchive' => t('رجّعها للنشطة'), 'doneRead' => t('اتعلمت مقروءة'), 'doneArchive' => t('اتأرشفت'), 'doneUnarchive' => t('رجعت للنشطة'),
+      'markRead' => t('تعليم كمقروءة'), 'archive' => t('أرشفة'), 'unarchive' => t('أعدها إلى النشطة'), 'doneRead' => t('اتعلمت مقروءة'), 'doneArchive' => t('اتأرشفت'), 'doneUnarchive' => t('رجعت للنشطة'),
       'keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['j k', t('المحادثة التالية / السابقة')], ['r', t('اكتب رد')], ['e', t('أرشفة المحادثة')], ['x', t('تحديد المحادثة')], ['/', t('البحث')], ['Ctrl F', t('بحث جوه المحادثة')], ['g', t('انزل لآخر رسالة')], ['Enter', t('إرسال')], ['Shift Enter', t('سطر جديد')], ['#', t('الردود المحفوظة')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/inbox-ux.js?v=<?= asset_v('assets/inbox-ux.js') ?>"></script>
-    <script>window.MSGU = <?= json_encode(['hello' => t('عندك %s محادثة مفتوحة'), 'sub' => t('ابدأ بالعاجل ونية الشراء، وبعدين غير المقروء.'), 'urgent' => t('عاجل'), 'intent' => t('نية شراء'), 'unread' => t('غير مقروء'), 'mine' => t('مسندة ليك'),
-      'start' => t('ابدأ بالأهم'), 'clear' => t('مفيش حاجة مستنياك. شغل نضيف 👏'), 'nav' => t('للتنقل بين المحادثات'),
-      'cHello' => t('%s تعليق على %s منشور'), 'cSub' => t('افتح المنشور اللي عليه تعليقات أكتر، ورد على اللي من غير رد بزرار "التالي".'), 'comments' => t('تعليق'), 'leads' => t('عميل محتمل منهم'), 'hot' => t('أكتر منشورات عليها تعليقات'), 'nC' => t('%s تعليق'),
+    <script>window.MSGU = <?= json_encode(['hello' => t('عندك %s محادثة مفتوحة'), 'sub' => t('ابدأ بالعاجل ونية الشراء، ثم غير المقروء.'), 'urgent' => t('عاجل'), 'intent' => t('نية شراء'), 'unread' => t('غير مقروء'), 'mine' => t('مسندة ليك'),
+      'start' => t('ابدأ بالأهم'), 'clear' => t('لا شيء بانتظارك. عمل رائع 👏'), 'nav' => t('للتنقل بين المحادثات'),
+      'cHello' => t('%s تعليق على %s منشور'), 'cSub' => t('افتح المنشور الأكثر تعليقات، وردّ على التعليقات التي بلا رد بزر "التالي".'), 'comments' => t('تعليق'), 'leads' => t('عميل محتمل منهم'), 'hot' => t('أكتر منشورات عليها تعليقات'), 'nC' => t('%s تعليق'),
       'next' => t('التالي من غير رد')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/msg-ux.js?v=<?= asset_v('assets/msg-ux.js') ?>"></script>
     <?php if (module_enabled('crm') && can('crm.view')): require_once __DIR__ . '/../partials/lead_popup.php'; ?><?= lead_popup() ?><script src="assets/lead-popup.js?v=<?= asset_v('assets/lead-popup.js') ?>"></script><?php endif; ?>

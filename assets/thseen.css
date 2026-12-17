@@ -840,3 +840,28 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .anp table td,.anp table th{padding-top:.65rem;padding-bottom:.65rem}
 .anp .anx-h{font-size:1.2rem!important;font-weight:800!important;padding-top:.5rem}
 .anp .anx-nav a{border-radius:999px!important}
+
+/* Inbox redesign */
+#ibx{gap:1rem}
+#ibx>.card,#ibx>div>.card,#ibx-side{border-radius:20px!important;border-color:rgb(var(--ink-200))!important}
+#ibx .ibx-item{border-bottom:0!important;margin:2px 6px;border-radius:14px;transition:background .15s}
+#ibx .ibx-item>a{padding-top:.7rem;padding-bottom:.7rem}
+#ibx .ibx-item:hover{background:rgb(var(--ink-50))}
+#ibx .ibx-item.bg-brand-50\/70,#ibx .ibx-item:has(>span.bg-brand-600){background:rgb(var(--brand-50))!important;box-shadow:inset 0 0 0 1px rgb(var(--brand-200))}
+#ibx .ibx-item>span.bg-brand-600{inset-block:10px;border-radius:4px}
+#ibx [data-live=list]{padding:4px 0}
+#ibx .ibx-f{border-radius:999px!important;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface))}
+#ibx .ibx-f.on,#ibx .ibx-f[aria-pressed=true]{background:rgb(var(--brand-600))!important;color:#fff!important;border-color:rgb(var(--brand-600))}
+#ibx #ibx-state{border-radius:999px!important;border:1px solid rgb(var(--ink-200))!important}
+#ibx #thread{background-color:rgb(var(--ink-50)/.6)!important;background-image:none!important}
+#ibx #thread [data-who] .shadow-sm{box-shadow:none!important}
+#ibx #thread [data-who=agent] .bg-gradient-to-br{background:rgb(var(--brand-600))!important;border-radius:18px 18px 18px 6px!important}
+[dir=rtl] #ibx #thread [data-who=agent] .bg-gradient-to-br{border-radius:18px 18px 6px 18px!important}
+#ibx #thread [data-who=customer] .bg-white{border-radius:18px 18px 6px 18px!important;border-color:rgb(var(--ink-200))!important}
+[dir=rtl] #ibx #thread [data-who=customer] .bg-white{border-radius:18px 18px 18px 6px!important}
+#ibx #thread>div>span.rounded-full{font-weight:600;background:rgb(var(--surface));padding:.2rem .8rem}
+#ibx #ibx-compose{border-radius:18px!important;margin:.75rem!important;padding:.4rem!important;background:rgb(var(--surface))!important}
+#ibx #ibx-compose textarea{border:0!important;box-shadow:none!important;resize:none}
+#ibx-side>*{border-color:rgb(var(--ink-100))!important}
+#ibx-side h3,#ibx-side .font-semibold.text-ink-900{font-weight:800}
+#ibx .bg-gradient-to-br.from-brand-600.to-cyan-500{background:rgb(var(--brand-600))!important}
