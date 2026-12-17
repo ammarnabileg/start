@@ -519,8 +519,8 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
             </span>
             <span class="tnd-tools-sp"></span>
             <?php if ($mgr): ?><button type="button" popovertarget="tnd-cfg" class="tnd-hbtn"><?= ui_icon('sliders', 'w-4 h-4') ?><span><?= e(t('كلمات البحث')) ?></span><?= $cfg['words'] ? '<em>' . count($cfg['words']) . '</em>' : '' ?></button><?php endif; ?>
-            <span class="tnd-upd" title="<?= e(t('آخر تحديث')) ?>"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span data-tnd-ago><?= e(tnd_pull_age() === null ? t('لسه ماوصلش بيانات') : t('آخر تحديث %s', $ago(tnd_pull_age()))) ?></span></span>
             <?php if (is_ws_owner()): ?><button type="button" class="tnd-hbtn tnd-hbtn-pri" popovertarget="tnd-src-dlg"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
+            <span class="tnd-upd" title="<?= e(t('آخر تحديث')) ?>"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span data-tnd-ago><?= e(tnd_pull_age() === null ? t('لسه ماوصلش بيانات') : t('آخر تحديث %s', $ago(tnd_pull_age()))) ?></span></span>
           </div>
 
           <div class="tnd-cards" data-mk-body>
