@@ -816,3 +816,27 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .anx-skel{display:grid;gap:.8rem}.anx-skel i{display:block;height:120px;border-radius:16px;background:linear-gradient(90deg,rgb(var(--ink-100)),rgb(var(--ink-50)),rgb(var(--ink-100)));background-size:200% 100%;animation:anxsh 1.4s linear infinite}
 .anx-skel i:first-child{height:70px}@keyframes anxsh{to{background-position:-200% 0}}
 .anx-err{padding:1.5rem;text-align:center;color:rgb(var(--ink-500));font-size:.88rem}
+
+/* Analytics redesign */
+.anp-hero{display:flex;align-items:center;gap:1rem;padding:1.25rem 1.5rem;border:1px solid rgb(var(--ink-200));border-radius:20px;background:linear-gradient(135deg,rgb(var(--brand-50)),rgb(var(--surface)) 60%)}
+.anp-hi{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:rgb(var(--brand-600));color:#fff}
+.anp-hero h1{font-size:1.35rem;font-weight:800;color:rgb(var(--ink-900));line-height:1.3}
+.anp-hero p{font-size:.85rem;color:rgb(var(--ink-500));margin-top:2px}
+.anp-per{margin-inline-start:auto;flex:none;text-align:end;padding:.5rem .85rem;border-radius:12px;background:rgb(var(--surface));border:1px solid rgb(var(--ink-200))}
+.anp-per span{display:block;font-size:11px;color:rgb(var(--ink-500))}.anp-per b{font-size:.85rem;color:rgb(var(--ink-900));font-variant-numeric:tabular-nums}
+@media(max-width:700px){.anp-hero{flex-wrap:wrap}.anp-per{margin-inline-start:0;width:100%;text-align:start}}
+.anp #an-bar{background:transparent!important;backdrop-filter:none}
+.anp #an-bar>.card{border-radius:16px!important;padding:.6rem .8rem!important;background:rgb(var(--surface)/.92)!important;backdrop-filter:blur(10px)}
+.anp section.card,.anp .card.p-5{border-radius:18px!important;padding:1.35rem!important;border-color:rgb(var(--ink-200))!important}
+.anp section.card>h2,.anp section.card h2.font-bold{font-size:1rem!important;font-weight:800!important;display:flex;align-items:center;gap:.5rem}
+.anp section.card>h2::before{content:"";width:4px;height:16px;border-radius:4px;background:rgb(var(--brand-500));flex:none}
+.anp .an-kpi{border-radius:16px!important;padding:1rem 1.1rem!important;position:relative;overflow:hidden}
+.anp .an-kpi::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:3px;background:rgb(var(--brand-500));opacity:.0;transition:opacity .2s}
+.anp .an-kpi[data-metric]:hover::before,.anp .an-kpi.on::before,.anp .an-kpi[aria-pressed=true]::before{opacity:1}
+.anp .an-kpi>p:first-child{font-size:12px!important;font-weight:600;color:rgb(var(--ink-500))!important;text-transform:none}
+.anp .an-kpi .text-2xl{font-size:1.65rem!important;font-weight:800!important;letter-spacing:-.01em}
+.anp table thead th{font-size:12px;font-weight:700;color:rgb(var(--ink-500));background:rgb(var(--ink-50));position:sticky;top:0}
+.anp table tbody tr{transition:background .15s}.anp table tbody tr:hover{background:rgb(var(--brand-50)/.5)}
+.anp table td,.anp table th{padding-top:.65rem;padding-bottom:.65rem}
+.anp .anx-h{font-size:1.2rem!important;font-weight:800!important;padding-top:.5rem}
+.anp .anx-nav a{border-radius:999px!important}
