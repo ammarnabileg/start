@@ -326,6 +326,9 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
         </div>
       </div>
       <?php if (!empty($E['accounts'])): ?><?= an_notice($E['accounts']) ?><?php endif; ?>
+      <?php $merged = $tab === 'overview' && empty($_GET['solo']); ?>
+      <?php if ($merged): ?><h2 class="anx-h" id="an-s-overview"><?= ui_icon($secMeta['overview'][0], 'w-5 h-5') ?><?= e($tabs['overview']) ?><small><?= e($secMeta['overview'][1]) ?></small></h2><?php endif; ?>
+      <div id="an-main" class="space-y-5">
 
       <?php
       /* =========================== نظرة عامة =========================== */
@@ -1668,7 +1671,48 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <?php endif; ?>
         <?php endif; ?>
       <?php endif; ?>
+      </div>
+      <?php if ($merged): foreach ($tabs as $k => $label): if ($k === 'overview') continue; ?>
+      <section class="anx-sec" id="an-s-<?= e($k) ?>" data-src="<?= e($q(['tab' => $k])) ?>">
+        <h2 class="anx-h"><?= ui_icon($secMeta[$k][0] ?? 'chart', 'w-5 h-5') ?><?= e($label) ?><small><?= e($secMeta[$k][1] ?? '') ?></small><a href="<?= e($q(['tab' => $k])) ?>" class="anx-open"><?= e(t('فتح منفصلًا')) ?> ↗</a></h2>
+        <div class="anx-body"><div class="anx-skel"><i></i><i></i><i></i></div></div>
+      </section>
+      <?php endforeach; endif; ?>
     </div>
+    <?php if ($merged): ?>
+    <script>
+    (function () {
+      var bar = document.querySelector('#an-bar .card'), btn = document.getElementById('an-sec-btn');
+      if (btn) { btn.style.display = 'none'; }
+      var nav = document.createElement('div'); nav.className = 'anx-nav';
+      nav.innerHTML = <?= json_encode(implode('', array_map(function ($k) use ($tabs) { return '<a href="#an-s-' . $k . '" data-k="' . $k . '">' . e($tabs[$k]) . '</a>'; }, array_keys($tabs))), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      document.getElementById('an-bar').appendChild(nav);
+      nav.addEventListener('click', function (e) { var a = e.target.closest('a'); if (!a) return; e.preventDefault(); var t = document.querySelector(a.getAttribute('href')); if (t) { load(t); window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 150, behavior: 'smooth' }); } });
+      function runScripts(box) {
+        var list = [].slice.call(box.querySelectorAll('script')), i = 0;
+        (function next() { if (i >= list.length) return; var o = list[i++], n = document.createElement('script');
+          if (o.src) { if (document.querySelector('script[src="' + o.getAttribute('src') + '"]') && !/analytics-ux/.test(o.src)) return next(); if (/analytics-ux/.test(o.src)) return next(); n.src = o.src; n.onload = n.onerror = next; o.replaceWith(n); }
+          else { if (/window\.ANX\s*=/.test(o.textContent)) { o.remove(); return next(); } n.textContent = o.textContent; o.replaceWith(n); next(); } })();
+      }
+      function load(sec) {
+        if (!sec.dataset.src || sec.dataset.st) return; sec.dataset.st = '1';
+        fetch(sec.dataset.src + '&solo=1', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
+          var d = new DOMParser().parseFromString(h, 'text/html'), m = d.getElementById('an-main'), b = sec.querySelector('.anx-body');
+          if (!m) { b.innerHTML = '<p class="anx-err">' + <?= json_encode(t('تعذّر تحميل هذا القسم.'), JSON_UNESCAPED_UNICODE) ?> + '</p>'; return; }
+          m.querySelectorAll('[id]').forEach(function (x) { if (x.id !== 'an-main' && document.getElementById(x.id) && !/^an-(dv|ret)/.test(x.id)) { /* keep */ } });
+          b.innerHTML = ''; b.appendChild(document.importNode(m, true)); b.firstChild.removeAttribute('id'); runScripts(b);
+        }).catch(function () { delete sec.dataset.st; });
+      }
+      var secs = [].slice.call(document.querySelectorAll('.anx-sec'));
+      var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) load(x.target); }); }, { rootMargin: '800px 0px' });
+      secs.forEach(function (s) { io.observe(s); });
+      var all = [document.getElementById('an-s-overview')].concat(secs);
+      var spy = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { var k = x.target.id.replace('an-s-', ''); nav.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.dataset.k === k); }); } }); }, { rootMargin: '-35% 0px -60% 0px' });
+      all.forEach(function (s) { s && spy.observe(s); });
+      nav.querySelector('a').classList.add('on');
+    })();
+    </script>
+    <?php endif; ?>
     <script>
       // يقفل قايمة الحسابات لما تدوس برّاها
       document.addEventListener('click', function (ev) { ['an-acc', 'an-custom'].forEach(function (id) { var d = document.getElementById(id); if (d && d.open && !d.contains(ev.target)) d.open = false; }); });

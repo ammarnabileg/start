@@ -479,4 +479,6 @@ return [
     'ما يستطيع المساعد فعله' => 'What the assistant can do',
     '%s أداة' => '%s tools',
     'نُسخ المثال' => 'Example copied',
+    'فتح منفصلًا' => 'Open separately',
+    'تعذّر تحميل هذا القسم.' => 'Couldn\'t load this section.',
 ];
