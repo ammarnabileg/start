@@ -166,18 +166,35 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
 
       <?php if ($apiError) error_box($apiError); ?>
       <?php if (!$targets && !$apiError): ads_empty_state(); else: ?>
-      <form method="get" class="card p-4 flex flex-wrap items-end gap-3">
-        <input type="hidden" name="p" value="ad_audiences">
-        <div class="min-w-[16rem]">
-          <label class="label"><?= e(t('حساب الإعلانات')) ?></label>
-          <select name="t" class="input" onchange="this.form.submit()">
-            <?php foreach ($targets as $t): $val = $t['conn']['_id'] . '|' . $t['acc']['id']; ?>
-              <option value="<?= e($val) ?>" <?= $val === $sel ? 'selected' : '' ?>><?= e(($t['acc']['name'] ?? $t['acc']['id']) . ' - ' . ads_platform_label($t['conn']['platform'] ?? '')) ?></option>
+<?php $curT = null; foreach ($targets as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $curT = $t0; $byPf = []; foreach ($targets as $t0) $byPf[(string)($t0['conn']['platform'] ?? '')][] = $t0;
+        $nReady = 0; $reach = 0; foreach ($audiences as $a0) { if (($a0['status'] ?? '') === 'ready') $nReady++; $reach += (float)($a0['size'] ?? 0); } ?>
+      <div class="aud-top">
+        <button type="button" class="af-btn on !h-11" onclick="document.getElementById('aud-acc').showModal()"><span class="af-ics"><span><?= platform_icon((string)($curT['conn']['platform'] ?? ''), 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curT ? ($curT['acc']['name'] ?? $curT['acc']['id']) : t('حساب الإعلانات')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
+        <?php if (can('ads.spend') && !$needAds): ?><button type="button" class="btn-primary !h-11 ms-auto" onclick="audOpen()"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('جمهور جديد')) ?></button><?php endif; ?>
+      </div>
+      <dialog id="aud-acc" class="af-dlg" onclick="if(event.target===this)this.close()">
+        <form method="get" class="af-form"><input type="hidden" name="p" value="ad_audiences">
+          <header class="af-head"><div><b><?= e(t('حساب الإعلانات')) ?></b><small><?= e(t('اختر الحساب الذي تدير جماهيره')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()">✕</button></header>
+          <div class="af-body">
+            <?php foreach ($byPf as $pfk => $ts): ?>
+              <section class="af-grp">
+                <div class="af-pf"><span class="af-pfi"><?= platform_icon($pfk, 'w-5 h-5') ?></span><b><?= e(ads_platform_label($pfk)) ?></b><em><?= e(t('%s حساب', count($ts))) ?></em></div>
+                <?php foreach ($ts as $t0): $val = $t0['conn']['_id'] . '|' . $t0['acc']['id']; ?>
+                  <label class="af-acc"><input type="radio" name="t" value="<?= e($val) ?>" <?= $val === $sel ? 'checked' : '' ?> onchange="this.form.submit()"><span class="min-w-0"><b class="truncate"><?= e($t0['acc']['name'] ?? $t0['acc']['id']) ?></b><small dir="ltr"><?= e($t0['acc']['id'] . (!empty($t0['acc']['currency']) ? ' · ' . $t0['acc']['currency'] : '')) ?></small></span></label>
+                <?php endforeach; ?>
+              </section>
             <?php endforeach; ?>
-          </select>
-        </div>
-        <noscript><button class="btn-primary"><?= e(t('عرض')) ?></button></noscript>
-      </form>
+          </div>
+        </form>
+      </dialog>
+      <?php if (!$needAds): ?>
+      <div class="aud-stats">
+        <div><span><?= ui_icon('users', 'w-4 h-4') ?></span><b><?= count($audiences) ?></b><small><?= e(t('جمهور')) ?></small></div>
+        <div><span><?= ui_icon('check', 'w-4 h-4') ?></span><b><?= $nReady ?></b><small><?= e(t('جاهز للإعلان')) ?></small></div>
+        <div><span><?= ui_icon('eye', 'w-4 h-4') ?></span><b dir="ltr"><?= e(ads_num($reach)) ?></b><small><?= e(t('إجمالي الوصول')) ?></small></div>
+        <div><span><?= ui_icon('target', 'w-4 h-4') ?></span><b><?= count($pixels) ?></b><small><?= e(t('بيكسل')) ?></small></div>
+      </div>
+      <?php endif; ?>
 
       <?php if ($needAds): ?>
       <section class="card p-6 text-center">
@@ -187,11 +204,11 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       </section>
       <?php else: ?>
       <!-- البيكسل: تتبع زوار موقعك (أساس جمهور «زوار الموقع» وقياس التحويلات) -->
-      <section class="card p-5" id="px-card">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <details class="card p-5 aud-px" id="px-card"<?= !$pixels ? ' open' : '' ?>>
+        <summary class="flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none">
           <h2 class="font-bold text-ink-900"><?= e(t('البيكسل')) ?> <span class="text-xs font-normal text-ink-500"><?= e(t('يتتبع زوار موقعك عشان تعمل لهم جمهور وتقيس نتايج إعلاناتك')) ?></span></h2>
           <?php if (can('ads.spend')): ?><button type="button" class="btn-ghost !text-xs border border-ink-200" data-px-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إنشاء Pixel جديد')) ?></button><?php endif; ?>
-        </div>
+        </summary><div class="mt-3"></div>
         <?php if ($pixelErr): ?><p class="text-xs text-amber-700"><?= e(t('تعذّر جلب البيكسلات: %s', $pixelErr)) ?></p><?php endif; ?>
         <?php if (!$pixels && !$pixelErr): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد Pixel على حساب الإعلانات ده. أنشئ واحدًا من هنا وركّب كوده في موقعك.')) ?></p><?php endif; ?>
         <div class="divide-y divide-ink-100">
@@ -215,9 +232,9 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           <p class="basis-full text-[11px] text-amber-700"><?= e(t('تنبيه: البيكسل لا يُحذف بعد إنشائه (قيد من المنصات نفسها). لو مش هتستخدمه، شيل كوده من موقعك.')) ?></p>
         </form>
         <?php endif; ?>
-      </section>
+      </details>
 
-      <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px] items-start">
+      <div class="aud-wrap">
       <section class="card overflow-hidden">
         <div class="p-4 border-b border-ink-200 flex flex-wrap items-center gap-2">
           <h2 class="font-bold text-ink-900 me-auto"><?= e(t('الجماهير المخصصة')) ?> <span class="text-ink-500 font-normal text-sm">(<span id="aud-count"><?= count($audiences) ?></span>)</span></h2>
@@ -257,8 +274,8 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       </section>
 
       <?php if (can('ads.spend')): ?>
-      <section class="card p-5 lg:sticky lg:top-4" id="aud-new">
-        <h2 class="font-bold text-ink-900 mb-3"><?= e(t('جمهور جديد')) ?></h2>
+      <dialog id="aud-dlg" class="af-dlg aud-dlg" onclick="if(event.target===this)this.close()"><section id="aud-new" class="af-form">
+        <header class="af-head"><div><b><?= e(t('جمهور جديد')) ?></b><small><?= e(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()">✕</button></header><div class="af-body">
         <form method="post" class="space-y-3" id="audForm">
           <?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="t" value="<?= e($sel) ?>">
           <div class="grid sm:grid-cols-2 gap-3">
@@ -313,9 +330,10 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           if (ta) ta.addEventListener('input', function () { lc.textContent = ta.value.split(/[\s,;]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x) || /^\+?\d{8,15}$/.test(x); }).length; });
         })();
         </script>
-      </section>
+      </div></section></dialog>
       <?php else: ?><section class="card p-5 text-sm text-ink-600" id="aud-new"><?= e(t('إنشاء الجماهير يحتاج صلاحية الإعلانات. اطلبها من صاحب الشركة.')) ?></section><?php endif; ?>
       </div>
+      <script>window.audOpen = function () { var d = document.getElementById('aud-dlg'); if (d && !d.open) d.showModal(); var f = document.querySelector('#audForm [name=name]'); if (f) f.focus(); };</script>
       <script>window.AUDX = <?= json_encode(['all' => t('الكل'), 'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الجماهير'), 'kNew' => t('جمهور جديد'),
         'hints' => ['meta_engagement' => t('الأنسب للبداية: ناس عرفوك فعلًا، وغالبًا بيتحولوا أسرع.'), 'website' => t('محتاج Pixel متركّب على موقعك، وإلا الجمهور هيفضل فاضي.'), 'lookalike' => t('ابدأ بـ 1% لأدق تشابه، وكبّر الحجم لو عاوز وصول أكبر.')]], JSON_UNESCAPED_UNICODE) ?>;</script>
       <script src="assets/ui-ad_audiences.js?v=<?= e(APP_VERSION) ?>"></script>

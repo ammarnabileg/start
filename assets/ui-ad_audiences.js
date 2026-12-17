@@ -42,6 +42,6 @@
   var hb = document.getElementById('aud-help'); if (hb) hb.addEventListener('click', help);
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
-    if (e.key === '/' && q) { e.preventDefault(); q.focus(); } else if (e.key === 'n') { var f = document.querySelector('#audForm [name=name]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } } else if (e.key === '?') help();
+    if (e.key === '/' && q) { e.preventDefault(); q.focus(); } else if (e.key === 'n') { var f = document.querySelector('#audForm [name=name]'); if (f) { if (window.audOpen) audOpen(); f.focus(); } } else if (e.key === '?') help();
   });
 })();
