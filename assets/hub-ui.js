@@ -109,6 +109,33 @@
     var PIC = ['qr', 'file', 'check', 'calendar'];
     panes.forEach(function (x, i) { if (x[1] !== linksBox) sec.appendChild(x[1]); x[1].classList.add('hx-pane', 'hx-fsec'); x[1].classList.remove('mt-4', 'hidden'); x[1].insertAdjacentHTML('afterbegin', '<div class="hx-sec-h hx-fsec-h"><i>' + ic(PIC[i]) + '</i><div><b>' + esc(x[0]) + '</b></div></div>'); });
     sec.classList.add('hx-fpage');
+    // واجهة بناء احترافية: شريط حالة + تنقل بين الأقسام + معاينة حية للنموذج
+    (function () {
+      var F = X.fst || {}, url = X.links.form || '', AR = document.documentElement.lang !== 'en';
+      var L = AR ? { st: 'حالة النموذج', on: 'يعمل', off: 'متوقف', bk: 'الحجز', n30: 'عملاء من النموذج (30 يومًا)', n7: 'آخر 7 أيام', up: 'مواعيد قادمة', next: 'أقرب موعد', none: 'لا يوجد', pv: 'معاينة حية', pvd: 'هكذا يرى العميل النموذج', rl: 'تحديث', op: 'فتح', mob: 'جوال', desk: 'حاسوب' }
+        : { st: 'Form status', on: 'Live', off: 'Off', bk: 'Booking', n30: 'Leads from form (30 days)', n7: 'Last 7 days', up: 'Upcoming meetings', next: 'Next meeting', none: 'None', pv: 'Live preview', pvd: 'What your customer sees', rl: 'Refresh', op: 'Open', mob: 'Mobile', desk: 'Desktop' };
+      var nx = F.next ? new Date(F.next.replace(' ', 'T')) : null;
+      var kp = document.createElement('div'); kp.className = 'fb-kpis';
+      kp.innerHTML = '<div class="fb-kpi"><small>' + esc(L.st) + '</small><b><i class="fb-dot ' + (X.formOn ? 'on' : '') + '"></i>' + esc(X.formOn ? L.on : L.off) + '</b><span>' + esc(L.bk) + ': ' + esc(X.bookOn ? L.on : L.off) + '</span></div>' +
+        '<div class="fb-kpi"><small>' + esc(L.n30) + '</small><b>' + (+F.n30 || 0) + '</b><span>' + esc(L.n7) + ': ' + (+F.n7 || 0) + '</span></div>' +
+        '<div class="fb-kpi"><small>' + esc(L.up) + '</small><b>' + (+F.up || 0) + '</b><span>' + esc(L.next) + ': ' + esc(nx && !isNaN(nx) ? nx.toLocaleString(AR ? 'ar-EG' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : L.none) + '</span></div>';
+      var nav = document.createElement('div'); nav.className = 'fb-nav';
+      nav.innerHTML = panes.map(function (x, i) { return '<button type="button" data-go="' + i + '">' + ic(PIC[i], 'w-3.5 h-3.5') + ' ' + esc(x[0]) + '</button>'; }).join('');
+      nav.addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (b) goPane(+b.dataset.go); });
+      var grid = document.createElement('div'), main = document.createElement('div'); grid.className = 'fb-grid'; main.className = 'fb-main';
+      var side = document.createElement('aside'); side.className = 'fb-side';
+      var src = url + (url.indexOf('?') > -1 ? '&' : '?') + 'pv=1';
+      side.innerHTML = '<div class="fb-pvh"><div><b>' + esc(L.pv) + '</b><small>' + esc(L.pvd) + '</small></div><div class="fb-dev"><button type="button" data-dev="m" class="on">' + esc(L.mob) + '</button><button type="button" data-dev="d">' + esc(L.desk) + '</button></div></div>' +
+        '<div class="fb-phone" data-ph><iframe loading="lazy" title="preview" src="' + esc(src) + '"></iframe></div>' +
+        '<div class="fb-pva"><button type="button" class="btn-ghost !py-1 !text-xs" data-rl>' + ic('refresh', 'w-3.5 h-3.5') + ' ' + esc(L.rl) + '</button><a class="btn-ghost !py-1 !text-xs" target="_blank" href="' + esc(url) + '">' + esc(L.op) + ' ↗</a></div>';
+      var ifr = side.querySelector('iframe'), rl = function () { try { ifr.src = src + '&t=' + Date.now(); } catch (e) {} };
+      side.querySelector('[data-rl]').onclick = rl;
+      side.querySelector('.fb-dev').addEventListener('click', function (e) { var b = e.target.closest('[data-dev]'); if (!b) return; side.querySelectorAll('[data-dev]').forEach(function (x) { x.classList.toggle('on', x === b); }); side.querySelector('[data-ph]').classList.toggle('desk', b.dataset.dev === 'd'); });
+      panes.forEach(function (x) { main.appendChild(x[1]); x[1].id = x[1].id || ''; });
+      grid.appendChild(main); grid.appendChild(side);
+      sec.appendChild(kp); sec.appendChild(nav); sec.appendChild(grid);
+      [].forEach.call(sec.querySelectorAll('form'), function (f) { f.addEventListener('submit', function () { setTimeout(rl, 1500); }); });
+    })();
     var intro = sec.querySelector(':scope > p'); if (intro) linksBox.prepend(intro);
     var goPane = function (i) { panes[i][1].scrollIntoView({ behavior: 'smooth', block: 'start' }); return; bar.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', +b.dataset.pane === i); }); panes.forEach(function (x, k) { x[1].classList.toggle('hidden', k !== i); }); };
     bar.addEventListener('click', function (e) { var b = e.target.closest('[data-pane]'); if (b) goPane(+b.dataset.pane); });
