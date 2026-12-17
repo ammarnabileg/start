@@ -288,20 +288,36 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
           <div class="tb p-0.5 gap-0.5 overflow-x-auto" style="scrollbar-width:none">
             <?php foreach (ads_date_presets() as $k => $v): ?><a href="<?= e($q(['r' => $k, 'pg' => null])) ?>" class="h-8 px-3 rounded-lg text-xs flex items-center whitespace-nowrap <?= (string)$k === $range ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($v) ?></a><?php endforeach; ?>
           </div>
-          <div class="tb p-0.5 gap-0.5">
-            <a href="<?= e($q(['pf' => null, 'pg' => null])) ?>" class="h-8 px-3 rounded-lg text-xs flex items-center <?= $platform === '' ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('كل المنصات')) ?></a>
-            <?php $connPf = array_values(array_unique(array_filter(array_map(function ($r) { return (string)($r['conn']['platform'] ?? ''); }, $adAccounts)))); foreach (ads_campaign_platforms() as $p): if (!in_array($p, $connPf, true) && $p !== $platform) continue; ?><a href="<?= e($q(['pf' => $p, 'pg' => null])) ?>" class="h-8 px-2.5 rounded-lg text-xs flex items-center gap-1.5 <?= $p === $platform ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= platform_icon($p, 'w-4 h-4') ?><?= e(ads_platform_label($p)) ?></a><?php endforeach; ?>
-          </div>
-          <details class="relative" id="ads-accf">
-            <summary class="input !mt-0 !h-9 !py-0 !w-auto max-w-[16rem] text-xs flex items-center gap-1.5 cursor-pointer list-none"><?= ui_icon('filter', 'w-3.5 h-3.5') ?><span class="truncate"><?= e(!$accList ? t('كل الحسابات') : (count($accList) === 1 ? t('حساب واحد') : t('%s حسابات', count($accList)))) ?></span></summary>
-            <form method="get" class="absolute z-40 mt-1 w-72 rounded-2xl border border-ink-200 bg-white p-3 space-y-1 max-h-80 overflow-y-auto">
-              <input type="hidden" name="p" value="ad_builder"><input type="hidden" name="r" value="<?= e($range) ?>"><?php if ($platform): ?><input type="hidden" name="pf" value="<?= e($platform) ?>"><?php endif; ?><?php if ($status): ?><input type="hidden" name="st" value="<?= e($status) ?>"><?php endif; ?>
-              <?php foreach ($adAccounts as $row) foreach ($row['accounts'] as $a): if (!ads_account_usable($a) && !in_array((string)$a['id'], $accList, true)) continue; ?>
-                <label class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-ink-50 cursor-pointer"><input type="checkbox" name="acc[]" value="<?= e($a['id']) ?>" <?= in_array((string)$a['id'], $accList, true) ? 'checked' : '' ?>><span class="truncate"><?= e(($a['name'] ?? $a['id']) . ' - ' . ads_platform_label($row['conn']['platform'] ?? '')) ?></span></label>
-              <?php endforeach; ?>
-              <div class="flex items-center gap-2 pt-2 border-t border-ink-100"><button class="btn-primary !h-8 text-xs"><?= e(t('تطبيق')) ?></button><a class="link text-xs" href="<?= e($q(['acc' => null, 'pg' => null])) ?>"><?= e(t('كل الحسابات')) ?></a></div>
+<?php
+            // فلتر واحد: المنصات والحسابات معًا في نافذة منبثقة
+            $grp = []; foreach ($adAccounts as $row) { $pfk = (string)($row['conn']['platform'] ?? ''); foreach ($row['accounts'] as $a) { if (!ads_account_usable($a) && !in_array((string)$a['id'], $accList, true)) continue; $grp[$pfk][] = $a; } }
+            $nAll = array_sum(array_map('count', $grp)); $nSel = count($accList);
+            $selPf = []; foreach ($grp as $pfk => $as) foreach ($as as $a) if (in_array((string)$a['id'], $accList, true)) $selPf[$pfk] = 1;
+            $lbl = !$nSel && !$platform ? t('كل الحسابات') : ($nSel ? t('%s من %s حساب', $nSel, $nAll) : ads_platform_label($platform));
+          ?>
+          <button type="button" class="af-btn<?= $nSel || $platform ? ' on' : '' ?>" onclick="document.getElementById('af-dlg').showModal()">
+            <span class="af-ics"><?php foreach ($nSel ? array_keys($selPf) : ($platform ? [$platform] : array_keys($grp)) as $pfk): ?><span><?= platform_icon($pfk, 'w-4 h-4') ?></span><?php endforeach; ?></span>
+            <span class="truncate"><?= e($lbl) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?>
+          </button>
+          <dialog id="af-dlg" class="af-dlg" onclick="if(event.target===this)this.close()">
+            <form method="get" class="af-form" onsubmit="if(!this.querySelector('.af-acc input:not(:checked)'))this.querySelectorAll('.af-acc input').forEach(function(c){c.disabled=true})">
+              <input type="hidden" name="p" value="ad_builder"><input type="hidden" name="r" value="<?= e($range) ?>"><?php if ($status): ?><input type="hidden" name="st" value="<?= e($status) ?>"><?php endif; ?>
+              <header class="af-head"><div><b><?= e(t('تصفية الحملات')) ?></b><small><?= e(t('اختر منصة كاملة أو حسابات بعينها')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()" aria-label="<?= e(t('إغلاق')) ?>">✕</button></header>
+              <?php if ($nAll > 6): ?><input type="search" class="input af-q" placeholder="<?= e(t('ابحث عن حساب…')) ?>" oninput="var v=this.value.toLowerCase();this.form.querySelectorAll('.af-acc').forEach(function(l){l.hidden=v&&l.textContent.toLowerCase().indexOf(v)<0})"><?php endif; ?>
+              <div class="af-body">
+                <?php foreach ($grp as $pfk => $as): $allOn = !array_diff(array_map(function ($a) { return (string)$a['id']; }, $as), $accList) && $nSel; ?>
+                  <section class="af-grp">
+                    <label class="af-pf"><input type="checkbox" class="af-all" <?= $allOn ? 'checked' : '' ?> onchange="this.closest('.af-grp').querySelectorAll('.af-acc input').forEach(function(c){c.checked=this.checked},this);afCount(this.form)"><span class="af-pfi"><?= platform_icon($pfk, 'w-5 h-5') ?></span><b><?= e(ads_platform_label($pfk)) ?></b><em><?= e(t('%s حساب', count($as))) ?></em></label>
+                    <?php foreach ($as as $a): ?>
+                      <label class="af-acc"><input type="checkbox" name="acc[]" value="<?= e($a['id']) ?>" <?= in_array((string)$a['id'], $accList, true) ? 'checked' : '' ?> onchange="var g=this.closest('.af-grp');g.querySelector('.af-all').checked=!g.querySelector('.af-acc input:not(:checked)');afCount(this.form)"><span class="min-w-0"><b class="truncate"><?= e($a['name'] ?? $a['id']) ?></b><small dir="ltr"><?= e($a['id'] . (!empty($a['currency']) ? ' · ' . $a['currency'] : '')) ?></small></span></label>
+                    <?php endforeach; ?>
+                  </section>
+                <?php endforeach; if (!$grp): ?><p class="text-sm text-ink-500 p-4"><?= e(t('لا توجد حسابات إعلانات مربوطة.')) ?></p><?php endif; ?>
+              </div>
+              <footer class="af-foot"><span class="af-n" data-all="<?= e(t('كل الحسابات')) ?>" data-fmt="<?= e(t('%s محدد')) ?>"></span><a class="btn-ghost" href="<?= e($q(['acc' => null, 'pf' => null, 'pg' => null])) ?>"><?= e(t('مسح')) ?></a><button class="btn-primary"><?= e(t('تطبيق')) ?></button></footer>
             </form>
-          </details>
+          </dialog>
+          <script>function afCount(f){var n=f.querySelectorAll('.af-acc input:checked').length,s=f.querySelector('.af-n');s.textContent=n?s.dataset.fmt.replace('%s',n):s.dataset.all;}afCount(document.querySelector('#af-dlg form'));</script>
           <div class="tb p-0.5 gap-0.5 overflow-x-auto hidden" style="scrollbar-width:none" aria-hidden="true">
             <?php foreach (['' => t('كل الحالات'), 'active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('تحت المراجعة'), 'rejected' => t('مرفوضة'), 'completed' => t('خلصت'), 'error' => t('فيها مشكلة')] as $k => $v): ?>
               <a href="<?= e($q(['st' => $k ?: null, 'pg' => null])) ?>" class="h-8 px-3 rounded-lg text-xs flex items-center whitespace-nowrap <?= $k === $status ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($v) ?></a>
