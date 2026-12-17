@@ -123,25 +123,48 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
       <div id="fm-qs" class="fm-qs"></div>
       <?php if ($mgr): ?><div class="fm-addrow"><?php foreach (['name', 'phone', 'slot', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'email', 'file'] as $tk): $pre = in_array($tk, ['name', 'phone', 'slot'], true); ?><button type="button" data-add="<?= $tk ?>"<?= $pre ? ' class="fm-pre" title="' . e(t('سؤال جاهز بإعداد مسبق')) . '"' : '' ?>><?= $pre ? '★' : '＋' ?> <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
 
-      <section id="fm-set" class="fm-box">
-        <h3><?= e(t('الإعدادات')) ?></h3>
-        <div class="fm-share"><span class="fm-qr fm-qr-lg" data-qr="<?= e($u) ?>"></span><div><b><?= e(t('رابط النموذج وQR')) ?></b><code dir="ltr"><?= e($u) ?></code><div class="fm-shb"><button type="button" class="btn-ghost !py-1 !text-xs" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button><button type="button" class="btn-ghost !py-1 !text-xs" data-qrdl="<?= e($f['title']) ?>"><?= e(t('تنزيل QR')) ?></button></div></div></div>
-        <?php if (can('crm.manage') || is_ws_owner()): ?><label class="fm-f"><span><?= e(t('مالك النموذج')) ?></span><select name="owner" class="input"><option value="0"><?= e(t('غير محدد')) ?></option><?php foreach ($names as $ui => $un): ?><option value="<?= (int)$ui ?>" <?= (int)$f['owner'] === (int)$ui ? 'selected' : '' ?>><?= e($un) ?></option><?php endforeach; ?></select></label>
-        <?php else: ?><p class="fm-sub"><?= e(t('المالك: %s', (string)($names[(int)$f['owner']] ?? t('غير محدد')))) ?></p><?php endif; ?>
-        <label class="fm-sw"><input type="checkbox" name="on" value="1" <?= $f['on'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('يستقبل الردود')) ?></b><small><?= e(t('أوقفه لإغلاق النموذج مع رسالة للزائر.')) ?></small></div></label>
-        <div class="fm-row">
-          
-          <label class="fm-f"><span><?= e(t('اللون')) ?></span><input type="color" name="color" value="<?= e($f['color']) ?>" class="input fm-color"></label>
+      <section id="fm-set" class="fs-wrap">
+        <?php $isMgr = can('crm.manage') || is_ws_owner(); $own = (string)($names[(int)$f['owner']] ?? '');
+          $IC = function ($d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' . $d . '</svg>'; };
+          $sw = function ($n, $on, $title, $hint) { return '<label class="fs-tg"><span class="fs-tgt"><b>' . e($title) . '</b><small>' . e($hint) . '</small></span><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '><i></i></label>'; }; ?>
+        <div class="fs-card fs-share">
+          <div class="fs-qr"><span class="fm-qr fm-qr-lg" data-qr="<?= e($u) ?>"></span></div>
+          <div class="fs-sh">
+            <div class="fs-hd"><span class="fs-ic"><?= $IC('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>') ?></span><div><b><?= e(t('المشاركة')) ?></b><small><?= e(t('شارك الرابط أو اطبع رمز QR ليصل الناس إلى النموذج مباشرة.')) ?></small></div>
+              <span class="fs-pill <?= $f['on'] ? 'on' : '' ?>"><i></i><?= e($f['on'] ? t('يستقبل الردود') : t('متوقف')) ?></span></div>
+            <div class="fs-url"><code dir="ltr"><?= e($u) ?></code><button type="button" class="fs-btn fs-pri" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button></div>
+            <div class="fs-acts"><button type="button" class="fs-btn" data-qrdl="<?= e($f['title']) ?>">⬇ <?= e(t('تنزيل QR')) ?></button><a class="fs-btn" href="<?= e($u) ?>" target="_blank">↗ <?= e(t('فتح النموذج')) ?></a>
+              <a class="fs-btn" href="https://wa.me/?text=<?= rawurlencode($f['title'] . ' ' . $u) ?>" target="_blank">💬 <?= e(t('واتساب')) ?></a>
+              <button type="button" class="fs-btn" data-copy="<?= e('<iframe src="' . $u . '" style="width:100%;height:720px;border:0" loading="lazy"></iframe>') ?>">&lt;/&gt; <?= e(t('نسخ كود التضمين')) ?></button></div>
+          </div>
         </div>
-        <label class="fm-sw"><input type="checkbox" name="lead" value="1" <?= $f['lead'] ? 'checked' : '' ?>><span></span><div><b><?= e(t('إضافة المُرسِل إلى العملاء')) ?></b><small><?= e(t('يُنشأ عميل من إجابات أسئلة الاسم والجوال والبريد إن وُجدت في النموذج، وتُحفظ إجاباته في سجله.')) ?></small></div></label>
-        
-        
-        
-        <div class="fm-row">
-          <label class="fm-f"><span><?= e(t('أقصى عدد للردود (0 = بلا حد)')) ?></span><input type="number" name="limit" min="0" class="input" value="<?= (int)$f['limit'] ?>"></label>
-          <label class="fm-f"><span><?= e(t('آخر موعد لاستقبال الردود')) ?></span><input type="date" name="close_at" class="input" value="<?= e($f['close_at']) ?>"></label>
+
+        <div class="fs-grid">
+          <div class="fs-card">
+            <div class="fs-hd"><span class="fs-ic"><?= $IC('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>') ?></span><div><b><?= e(t('الملكية')) ?></b><small><?= e(t('المالك يعدّل النموذج ويحذفه، ويتابع ردوده.')) ?></small></div></div>
+            <?php if ($isMgr): ?><select name="owner" class="input"><option value="0"><?= e(t('غير محدد')) ?></option><?php foreach ($names as $ui => $un): ?><option value="<?= (int)$ui ?>" <?= (int)$f['owner'] === (int)$ui ? 'selected' : '' ?>><?= e($un) ?></option><?php endforeach; ?></select>
+            <?php else: ?><div class="fs-own"><span><?= e(mb_substr($own !== '' ? $own : '?', 0, 1)) ?></span><b><?= e($own !== '' ? $own : t('غير محدد')) ?></b></div><?php endif; ?>
+          </div>
+          <div class="fs-card">
+            <div class="fs-hd"><span class="fs-ic"><?= $IC('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 22a10 10 0 110-20c5.5 0 10 4 10 9a5 5 0 01-5 5h-1.8a1.7 1.7 0 00-1.2 2.9A1.7 1.7 0 0112 22z"/>') ?></span><div><b><?= e(t('المظهر')) ?></b><small><?= e(t('لون الشريط والأزرار في النموذج.')) ?></small></div></div>
+            <div class="fs-sw"><?php foreach (['#078A4C', '#0F766E', '#1D4ED8', '#7C3AED', '#DB2777', '#EA580C', '#111827'] as $sc): ?><button type="button" data-sc="<?= $sc ?>" style="--s:<?= $sc ?>" class="<?= strcasecmp($sc, $f['color']) === 0 ? 'on' : '' ?>"></button><?php endforeach; ?><label class="fs-cc" title="<?= e(t('لون مخصص')) ?>"><input type="color" name="color" value="<?= e($f['color']) ?>"><span>＋</span></label></div>
+          </div>
         </div>
-        <label class="fm-f"><span><?= e(t('رسالة الشكر بعد الإرسال')) ?></span><input name="thanks" class="input" dir="auto" maxlength="500" value="<?= e($f['thanks']) ?>" placeholder="<?= e(t('شكرًا! سنتواصل معك قريبًا.')) ?>"></label>
+
+        <div class="fs-card">
+          <div class="fs-hd"><span class="fs-ic"><?= $IC('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.7 4H7.3a2 2 0 00-1.8 1.1z"/>') ?></span><div><b><?= e(t('استقبال الردود')) ?></b><small><?= e(t('تحكّم في متى يتوقف النموذج عن الاستقبال.')) ?></small></div></div>
+          <?= $sw('on', $f['on'], t('يستقبل الردود'), t('عند إيقافه يرى الزائر رسالة بأن النموذج مغلق.')) ?>
+          <div class="fs-row">
+            <label class="fs-f"><span><?= e(t('أقصى عدد للردود')) ?></span><input type="number" name="limit" min="0" class="input" value="<?= (int)$f['limit'] ?>"><small><?= e(t('0 = بلا حد')) ?></small></label>
+            <label class="fs-f"><span><?= e(t('يُغلق تلقائيًا في')) ?></span><input type="date" name="close_at" class="input" value="<?= e($f['close_at']) ?>"><small><?= e(t('اتركه فارغًا ليبقى مفتوحًا')) ?></small></label>
+          </div>
+        </div>
+
+        <div class="fs-card">
+          <div class="fs-hd"><span class="fs-ic"><?= $IC('<path d="M20 6L9 17l-5-5"/>') ?></span><div><b><?= e(t('بعد الإرسال')) ?></b><small><?= e(t('ماذا يحدث عندما يرسل أحدهم النموذج.')) ?></small></div></div>
+          <?= $sw('lead', $f['lead'], t('إضافة المُرسِل إلى العملاء'), t('يُنشأ عميل من أسئلة الاسم والجوال والبريد، وتُحفظ إجاباته في سجله.')) ?>
+          <label class="fs-f"><span><?= e(t('رسالة الشكر')) ?></span><textarea name="thanks" class="input" rows="2" dir="auto" maxlength="500" placeholder="<?= e(t('شكرًا! سنتواصل معك قريبًا.')) ?>"><?= e($f['thanks']) ?></textarea></label>
+        </div>
       </section>
 
       <section id="fm-res" class="fm-box">

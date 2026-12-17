@@ -126,3 +126,9 @@
   nav.addEventListener('click', function (e) { var a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); show(a.getAttribute('href').slice(1)); });
   show((location.hash || '#fm-qs').slice(1));
 })();
+
+/* ألوان جاهزة في الإعدادات */
+(function () { var inp = document.querySelector('.fs-cc input'); if (!inp) return;
+  document.querySelectorAll('[data-sc]').forEach(function (b) { b.addEventListener('click', function () { inp.value = b.dataset.sc; inp.dispatchEvent(new Event('input', { bubbles: true })); document.querySelectorAll('[data-sc]').forEach(function (x) { x.classList.toggle('on', x === b); }); }); });
+  inp.addEventListener('input', function () { document.querySelectorAll('[data-sc]').forEach(function (x) { x.classList.toggle('on', x.dataset.sc.toLowerCase() === inp.value.toLowerCase()); }); });
+})();
