@@ -149,14 +149,15 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
     <?php $mt = crm_mail_tpl(); ?>
     <section id="mail" class="<?= $sec ?> xl:col-span-2"><h2 class="font-semibold text-ink-900 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg> <?= e(t('قالب الإيميل')) ?></h2>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('شكل موحد لكل إيميلات العملاء (من التفاصيل، والخطط، والإيميل الجماعي): لوجو ولون وتوقيع. كل إيميل فيه رابط إلغاء اشتراك، واللي يلغي مابيوصلوش حاجة تاني.')) ?></p>
-      <div class="grid lg:grid-cols-2 gap-4"><form method="post" class="space-y-2 text-sm" id="mt-form"><?= csrf_field() ?><input type="hidden" name="action" value="mailtpl">
-        <label class="flex items-center gap-2"><input type="checkbox" name="on" value="1" <?= $mt['on'] ? 'checked' : '' ?> <?= $dis ?>> <b><?= e(t('استخدم القالب')) ?></b></label>
-        <div class="grid grid-cols-[1fr_90px] gap-2"><label class="text-xs text-ink-600"><?= e(t('اللوجو')) ?><input name="logo" value="<?= e($mt['logo']) ?>" class="input text-sm" dir="ltr" <?= $dis ?>></label><label class="text-xs text-ink-600"><?= e(t('اللون')) ?><input type="color" name="color" value="<?= e($mt['color']) ?>" class="input !h-10 !p-1" <?= $dis ?>></label></div>
-        <label class="block text-xs text-ink-600"><?= e(t('التوقيع')) ?><textarea name="sig" data-ai="auto_msg,improve" rows="3" class="input text-sm" dir="auto" <?= $dis ?>><?= e($mt['sig']) ?></textarea></label>
+      <div class="grid lg:grid-cols-2 gap-4 mt-wrap"><form method="post" class="space-y-2 text-sm mt-pro" id="mt-form"><?= csrf_field() ?><input type="hidden" name="action" value="mailtpl">
+        <label class="mt-on flex items-center gap-2"><input type="checkbox" name="on" value="1" <?= $mt['on'] ? 'checked' : '' ?> <?= $dis ?>> <b><?= e(t('استخدم القالب')) ?></b></label>
+        <fieldset class="mt-grp"><legend><?= e(t('هوية العلامة')) ?></legend><div class="grid grid-cols-[1fr_90px] gap-2"><label class="text-xs text-ink-600"><?= e(t('اللوجو')) ?><input name="logo" value="<?= e($mt['logo']) ?>" class="input text-sm" dir="ltr" <?= $dis ?>></label><label class="text-xs text-ink-600"><?= e(t('اللون')) ?><input type="color" name="color" value="<?= e($mt['color']) ?>" class="input !h-10 !p-1" <?= $dis ?>></label></div>
+        </fieldset><fieldset class="mt-grp"><legend><?= e(t('التوقيع والتذييل')) ?></legend><label class="block text-xs text-ink-600"><?= e(t('التوقيع')) ?><textarea name="sig" data-ai="auto_msg,improve" rows="3" class="input text-sm" dir="auto" <?= $dis ?>><?= e($mt['sig']) ?></textarea></label>
         <label class="block text-xs text-ink-600"><?= e(t('سطر تحت (العنوان، الرقم الضريبي…)')) ?><input name="footer" value="<?= e($mt['footer']) ?>" class="input text-sm" dir="auto" <?= $dis ?>></label>
-        <?php if ($mgr): ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><?php endif; ?></form>
-        <div><div class="text-xs text-ink-500 mb-1"><?= e(t('معاينة')) ?></div><div class="rounded-xl border border-ink-200 overflow-hidden"><?= crm_mail_wrap(nl2br(e(t("أهلًا أحمد،
-ده مثال لشكل الإيميل اللي هيوصل لعملائك."))), '#') ?></div></div></div></section>
+        </fieldset><?php if ($mgr): ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ')) ?></button><?php endif; ?></form>
+        <div class="mt-side"><div class="mt-pvbar"><b><?= e(t('معاينة')) ?></b><span class="mt-dev"><button type="button" class="on" data-dev="d"><?= e(t('حاسوب')) ?></button><button type="button" data-dev="m"><?= e(t('جوال')) ?></button></span></div>
+        <div class="mt-client"><div class="mt-mhead"><span class="mt-av"><?= e(mb_substr((string)(ws('name') ?? 'A'), 0, 1)) ?></span><div><b><?= e((string)(ws('name') ?? '')) ?></b><small><?= e(t('إلى: أحمد')) ?></small></div><em><?= e(t('الآن')) ?></em></div><div class="mt-subj"><?= e(t('عرضنا الخاص لك')) ?></div><div class="rounded-xl border border-ink-200 overflow-hidden"><?= crm_mail_wrap(nl2br(e(t("أهلًا أحمد،
+ده مثال لشكل الإيميل اللي هيوصل لعملائك."))), '#') ?></div></div></div></div></section>
 
 
   </div>
@@ -164,5 +165,6 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($mgr
     'T' => ['del' => t('احذف'), 'leads' => t('عدد العملاء'), 'main' => t('الأساسي'), 'text' => t('نص'), 'num' => t('رقم'), 'sel' => t('اختيارات'), 'textEx' => t('اكتب هنا…'), 'optAdd' => t('اختيار + Enter'), 'fPrev' => t('هيظهر في ملف العميل كده:'),
       'if' => t('لو'), 'has' => t('فيها'), 'tag' => t('تاج'), 'addRule' => t('ضيف قاعدة'), 'tryT' => t('جرّب القواعد'), 'tryCo' => t('اسم شركة أو مسمى… مثلًا: مطعم الشام'), 'tryPh' => t('رقم… مثلًا: 9665…'), 'noTag' => t('مفيش تاج هيتحط'),
       'mailBody' => t("أهلًا أحمد،\nده مثال لشكل الإيميل اللي هيوصل لعملائك."), 'unsub' => t('مش عاوز إيميلات تاني'), 'cta' => t('احجز ميعاد'), 'logoUp' => t('ارفع اللوجو أو اختاره من المكتبة'), 'logoCh' => t('غيّر اللوجو'), 'logoRm' => t('شيله')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+  <script>document.addEventListener("click",function(e){var b=e.target.closest("[data-dev]");if(!b)return;var w=b.closest(".mt-side");w.querySelectorAll("[data-dev]").forEach(function(x){x.classList.toggle("on",x===b)});w.classList.toggle("mob",b.dataset.dev==="m");});</script>
   <script src="assets/crm-set-ux.js?v=<?= e(APP_VERSION) ?>"></script>
 <?php });
