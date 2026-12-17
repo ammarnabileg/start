@@ -222,3 +222,4 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .ai-stage{display:flex;justify-content:center;padding:10px 0 4px}
 .ai-stage.done .ab-aiov-core span{animation:none;border-color:rgb(12 210 115)}.ai-stage.done .ab-aiov-core b{animation:aitg-spin .8s ease}
 @media (prefers-reduced-motion:reduce){.ab-aitg,.ab-aitg *,.ab-aiov,.ab-aiov *{animation:none!important}}
+.af-dlg input[type=radio]{width:18px;height:18px;flex:none;accent-color:rgb(var(--brand-600))}.af-pf:has(input:checked){background:rgb(var(--brand-50))}
