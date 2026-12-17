@@ -231,6 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // ملء قسم بالذكاء الاصطناعي من الملفات والأقسام التانية وبيانات الحساب. بيرجع اقتراح، مش بيحفظ.
     if ($action === 'kb_fill') {
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); // الأجزاء تُطلب بالتوازي: لا ينتظر أحدها قفل الجلسة حتى تنتهي مهلة الخادم
         $sec = (string)($_POST['section'] ?? '');
         if (!isset($schema[$sec])) $json(['error' => t('طلب غير صحيح.')], 400);
         if (!ai_connection()) $json(['error' => t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).')], 422);
