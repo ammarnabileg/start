@@ -371,3 +371,36 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .hx-top em{height:8px;border-radius:6px;background:linear-gradient(90deg,rgb(var(--brand-500)) var(--w),rgb(var(--ink-100)) 0)}.hx-top b{text-align:end;color:rgb(var(--ink-900))}
 @media (max-width:700px){.hx-kpis{grid-template-columns:1fr}}
 .hx-pro [data-ar]{height:auto!important;align-self:start;margin-top:4px}.hx-pro [data-rules]:empty{display:none}
+
+/* Sources & settings: unified pro look for every panel */
+.hub-body{container-type:inline-size}
+.hub-body .hx-card,.hub-body>section>form:not(.hx-pro),.hub-body .hx-pane>form{border:1px solid rgb(var(--ink-200))!important;border-radius:18px!important;padding:20px!important;background:rgb(var(--surface))!important}
+.hub-body .hx-card+.hx-card{margin-top:16px}
+.hub-body .hx-d,.hub-body section>p.text-xs,.hub-body .hx-pane>p{font-size:13px!important;line-height:1.7;color:rgb(var(--ink-500))!important}
+.hub-body .hx-l{font-size:13px;font-weight:600;color:rgb(var(--ink-800))}
+.hub-body .input,.hub-body input.input,.hub-body select.input{min-height:44px}
+.hub-body .btn-primary.w-full,.hub-body form>.btn-primary:last-child{width:auto!important;min-width:160px;justify-self:end;margin-inline-start:auto;display:flex;justify-content:center}
+.hub-body form:not(.hx-pro){display:grid;gap:14px}
+.hub-body form:not(.hx-pro)>*{margin-top:0!important}
+/* empty states */
+.hub-body p.text-center.text-ink-400,.hub-body .hx-empty{display:grid;justify-items:center;gap:8px;padding:34px 16px!important;border:1px dashed rgb(var(--ink-200));border-radius:16px;color:rgb(var(--ink-500))!important;font-size:14px!important;background:rgb(var(--ink-50)/.5)}
+.hub-body p.text-center.text-ink-400::before,.hub-body .hx-empty::before{content:"";width:44px;height:44px;border-radius:14px;background:rgb(var(--brand-500)/.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23078A4C' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center/20px no-repeat}
+/* links & QR rows */
+.hub-body .hx-link{border-radius:16px!important;padding:14px!important;gap:12px!important;align-items:center}
+.hub-body .hx-link .hx-qr{border-radius:10px;overflow:hidden;border:1px solid rgb(var(--ink-200));padding:4px;background:#fff}
+.hub-body .hx-link>span.flex-1{font-size:15px;font-weight:600}
+/* steps */
+.hub-body .hx-steps li{border-radius:14px!important}
+/* tabs */
+.hub-body .hx-tabs-lg{border:1px solid rgb(var(--ink-200));background:rgb(var(--surface))!important}
+/* stat tiles inside panels */
+.hub-body .grid>div.rounded-xl.bg-ink-50,.hub-body .hx-stat{border:1px solid rgb(var(--ink-200));background:rgb(var(--surface))!important;border-radius:16px!important}
+/* WhatsApp link builder & templates: side-by-side on wide panels */
+@container (min-width:860px){
+  .hub-body #wa form:not(.hx-pro){grid-template-columns:minmax(0,1fr) 320px;align-items:start}
+  .hub-body #wa form:not(.hx-pro)>.hx-wa{grid-column:2;grid-row:1/span 6}
+  .hub-body #wa form:not(.hx-pro)>:not(.hx-wa){grid-column:1}
+}
+.hub-body .hx-card form,.hub-body .hx-card .hx-card,.hub-body section>form form,.hub-body .hx-pane form form{border:0!important;padding:0!important;background:transparent!important;border-radius:0!important}
+.hub-body section>form:has(form){border:0!important;padding:0!important}
+.hub-body form .btn-primary.w-full{width:auto!important;min-width:160px;justify-self:end}
