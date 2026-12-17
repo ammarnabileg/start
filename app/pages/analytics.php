@@ -262,7 +262,17 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
     ?>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
     <script src="assets/charts.js?v=<?= asset_v('assets/charts.js') ?>"></script>
-    <div class="space-y-5">
+    <div class="space-y-5 anp">
+      <?php if (empty($_GET['solo'])): ?>
+      <header class="anp-hero">
+        <div class="anp-hi"><?= ui_icon('chart', 'w-6 h-6') ?></div>
+        <div class="min-w-0">
+          <h1><?= e(t('لوحة التحليلات')) ?></h1>
+          <p><?= e(t('أداء حساباتك كلها في مكان واحد: الوصول والتفاعل والجمهور وأفضل أوقات النشر والرسائل.')) ?></p>
+        </div>
+        <div class="anp-per"><span><?= e(t('الفترة')) ?></span><b dir="ltr"><?= e(($per['from'] ?? '') . ' → ' . ($per['to'] ?? '')) ?></b></div>
+      </header>
+      <?php endif; ?>
 
       <!-- الفلاتر: شريط واحد مدمج بيفضل ظاهر وانت بتنزل -->
       <div id="an-bar" class="<?= $tab === 'reports' ? 'emb ' : ($tab === 'messages' ? 'emb-m ' : '') ?>sticky top-16 z-30 -mx-1 px-1 py-2 bg-ink-50/85 backdrop-blur supports-[backdrop-filter]:bg-ink-50/70">
@@ -392,7 +402,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           $health = an_health_score(['followers' => $folNow['current'], 'growth' => $fg, 'rate' => $cur['rate'], 'ratePrev' => $prev['rate'],
               'postsPerWeek' => $ppw, 'bestFrequency' => $bestF, 'accounts' => max(1, count($scope)), 'needsReconnect' => $bad]);
           $drops = ($E['cur'] || $E['prev']) ? [] : an_drop_signals_from($cur, $prev, $E['fol'] ? [] : $folNow, $E['folPrev'] ? [] : $folBefore);
-          $dropNames = ['impressions' => t('مرات الظهور'), 'followers' => t('المتابعين'), 'followers_gained' => t('المتابعين الجداد')];
+          $dropNames = ['impressions' => t('مرات الظهور'), 'followers' => t('المتابعون'), 'followers_gained' => t('المتابعين الجداد')];
           $hs = $health['score'];
           $hc = $hs >= 70 ? 'lime' : ($hs >= 40 ? 'amber' : 'red');
           $partNames = ['growth' => t('نمو المتابعين'), 'engagement' => t('معدل التفاعل مقارنة بالفترة السابقة'), 'consistency' => t('انتظام النشر'), 'connection' => t('حالة ربط الحسابات')];
@@ -450,7 +460,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <div class="an-kpi card p-4 flex flex-col transition <?= !empty($k['m']) && !$k['err'] ? 'cursor-pointer hover:border-brand-300 hover:shadow-md hover:-translate-y-0.5' : '' ?>" <?= !empty($k['m']) && !$k['err'] ? 'data-metric="' . e($k['m']) . '" role="button" tabindex="0"' : '' ?> <?= !empty($k['hint']) ? 'title="' . e($k['hint']) . '"' : '' ?>>
                 <p class="text-xs text-ink-500"><?= e($k['label']) ?></p>
                 <?php if ($k['err']): ?>
-                  <p class="text-sm text-ink-400 mt-2"><?= e(t('مش متاح')) ?></p>
+                  <p class="text-sm text-ink-400 mt-2"><?= e(t('غير متاح')) ?></p>
                 <?php else: ?>
                   <p class="text-2xl font-bold text-ink-900 tabular-nums mt-1 text-start"><bdi dir="ltr"><?= !empty($k['pct']) ? e(number_format($k['cur'], 2)) . '%' : e((!empty($k['signed']) && $k['cur'] > 0 ? '+' : '') . an_num($k['cur'])) ?></bdi></p>
                   <div class="flex items-center gap-1.5 whitespace-nowrap"><?= (!empty($k['label']) && $k['label'] === t('متابعين جداد') ? !empty($E['folPrev']) : !empty($E['prev'])) ? '<span class="text-[11px] text-ink-400">' . e(t('المقارنة غير متاحة')) . '</span>' : an_delta((float)$k['cur'], (float)$k['prev'], !empty($k['pct'])) ?><span class="sr-only"><?= e(t('عن الفترة السابقة')) ?></span></div>
@@ -477,7 +487,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       <?php endif; ?>
           <section class="card p-5">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-              <h2 class="font-bold text-ink-900 flex items-center gap-2"><?= e(t('الأداء يوم بيوم')) ?>
+              <h2 class="font-bold text-ink-900 flex items-center gap-2"><?= e(t('الأداء يومًا بيوم')) ?>
                 <span class="flex gap-1 ms-2"><button type="button" data-export="csv" class="tb !h-7 px-2 text-[11px]" title="<?= e(t('تنزيل البيانات (CSV)')) ?>">CSV</button><button type="button" data-export="png" class="tb !h-7 px-2 text-[11px]" title="<?= e(t('تنزيل الرسم كصورة')) ?>">PNG</button></span></h2>
               <div class="flex flex-wrap gap-1.5" id="an-daily-toggles" role="group" aria-label="<?= e(t('المقاييس المعروضة')) ?>">
                 <?php foreach ($metricNames as $k => $label): ?>
@@ -978,7 +988,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           $fol = $D['fol'];
           ?>
           <section class="card p-5">
-            <h2 class="font-bold text-ink-900 mb-3"><?= e(t('المتابعين')) ?></h2>
+            <h2 class="font-bold text-ink-900 mb-3"><?= e(t('المتابعون')) ?></h2>
             <?php if ($E['fol']): ?>
               <?= an_notice($E['fol']) ?>
             <?php elseif (empty($fol['accounts'])): ?>
@@ -1110,7 +1120,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <section class="card p-5">
             <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
               <div>
-                <h2 class="font-bold text-ink-900"><?= e(t('مقارنة الجمهور بشركة تانية')) ?></h2>
+                <h2 class="font-bold text-ink-900"><?= e(t('مقارنة الجمهور بشركة أخرى')) ?></h2>
                 <p class="text-xs text-ink-500"><?= e(t('قارن المتابعين والنمو ومعدل التفاعل لنفس الفترة.')) ?></p>
               </div>
               <?php if ($others): ?>
@@ -1137,7 +1147,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               $sideA = ['name' => (string)ws('name'), 'fol' => $E['fol'] ? null : an_follower_totals($D['fol']), 'daily' => $D['cw']['mineError'] ? null : an_sum_daily($D['cw']['mine'])[0]];
               $sideB = ['name' => $cwName, 'fol' => $D['cw']['folError'] ? null : an_follower_totals($D['cw']['fol']), 'daily' => $D['cw']['dailyError'] ? null : an_sum_daily($D['cw']['daily'])[0]];
               $metrics = [
-                  [t('المتابعين'), function ($x) { return $x['fol'] ? $x['fol']['current'] : null; }, false],
+                  [t('المتابعون'), function ($x) { return $x['fol'] ? $x['fol']['current'] : null; }, false],
                   [t('صافي النمو'), function ($x) { return $x['fol'] ? $x['fol']['growth'] : null; }, false],
                   [t('مرات الظهور'), function ($x) { return $x['daily'] ? $x['daily']['impressions'] : null; }, false],
                   [t('معدل التفاعل'), function ($x) { return $x['daily'] ? $x['daily']['rate'] : null; }, true],
@@ -1451,14 +1461,14 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <?php if ($sec === 'insights'):
           $mLabels = [
               'page_media_view' => t('مرات ظهور المحتوى'), 'page_total_media_view_unique' => t('المشاهدين الفريدين'), 'page_post_engagements' => t('التفاعل مع المنشورات'),
-              'page_views_total' => t('زيارات الصفحة'), 'page_video_views' => t('مشاهدات الفيديو'), 'page_follows' => t('المتابعين'),
+              'page_views_total' => t('زيارات الصفحة'), 'page_video_views' => t('مشاهدات الفيديو'), 'page_follows' => t('المتابعون'),
               'followers_gained' => t('متابعين جداد'), 'followers_lost' => t('متابعين خسرناهم'),
               'impressions' => t('مرات الظهور'), 'unique_impressions' => t('ظهور فريد'), 'clicks' => t('نقرات'), 'likes' => t('إعجابات'), 'comments' => t('تعليقات'),
               'shares' => t('مشاركات'), 'engagement_rate' => t('معدل التفاعل'), 'organic_followers_gained' => t('متابعين جداد (طبيعي)'), 'paid_followers_gained' => t('متابعين جداد (ممول)'),
               'reach' => t('الوصول'), 'views' => t('المشاهدات'), 'accounts_engaged' => t('حسابات اتفاعلت'), 'total_interactions' => t('إجمالي التفاعلات'),
               'profile_views' => t('زيارات البروفايل'), 'website_clicks' => t('نقرات الموقع'),
               'estimatedMinutesWatched' => t('دقائق المشاهدة'), 'averageViewDuration' => t('متوسط مدة المشاهدة (ثانية)'), 'subscribersGained' => t('مشتركين جداد'), 'subscribersLost' => t('مشتركين خسرناهم'),
-              'follower_count' => t('المتابعين'), 'following_count' => t('بيتابع'), 'likes_count' => t('إجمالي الإعجابات'), 'video_count' => t('عدد الفيديوهات'),
+              'follower_count' => t('المتابعون'), 'following_count' => t('بيتابع'), 'likes_count' => t('إجمالي الإعجابات'), 'video_count' => t('عدد الفيديوهات'),
               'BUSINESS_IMPRESSIONS_DESKTOP_MAPS' => t('ظهور على الخرائط (كمبيوتر)'), 'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH' => t('ظهور في البحث (كمبيوتر)'),
               'BUSINESS_IMPRESSIONS_MOBILE_MAPS' => t('ظهور على الخرائط (موبايل)'), 'BUSINESS_IMPRESSIONS_MOBILE_SEARCH' => t('ظهور في البحث (موبايل)'),
               'BUSINESS_CONVERSATIONS' => t('محادثات'), 'BUSINESS_DIRECTION_REQUESTS' => t('طلبات الاتجاهات'), 'CALL_CLICKS' => t('مكالمات'),
@@ -1510,7 +1520,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                       <p class="text-[11px] text-ink-500 mt-3">
                         <?= e(t('مقاييس مش متاحة:')) ?>
                         <?php foreach ($row['cur']['unavailableMetrics'] as $u): ?>
-                          <span class="badge ms-1"><?= e($mLabels[$u['metric'] ?? ''] ?? ($u['metric'] ?? '')) ?> - <?= e($reasons[$u['reason'] ?? ''] ?? t('مش متاح')) ?></span>
+                          <span class="badge ms-1"><?= e($mLabels[$u['metric'] ?? ''] ?? ($u['metric'] ?? '')) ?> - <?= e($reasons[$u['reason'] ?? ''] ?? t('غير متاح')) ?></span>
                         <?php endforeach; ?>
                       </p>
                     <?php endif; ?>
@@ -1719,7 +1729,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
     </script>
     <script>window.ANX = <?= json_encode(['tabs' => array_map(function ($k) use ($q) { return $q(['tab' => $k]); }, array_keys($tabs)), 'tab' => array_search($tab, array_keys($tabs), true),
       'presets' => [[t('الشهر ده'), 'month'], [t('الشهر اللي فات'), 'lastmonth'], [t('السنة دي'), 'year']], 'date' => t('التاريخ'), 'keysTitle' => t('اختصارات الكيبورد'),
-      'keys' => [['1 2 3', t('آخر 7 / 30 / 90 يوم')], ['[ ]', t('القسم السابق / التالي')], ['a', t('اختيار الحساب')], ['?', t('الاختصارات')]], 'chart' => t('الأداء يوم بيوم'), 'compose' => can('posts.create') ? url('compose') : null, 'schedHint' => t('اضغط عشان تجدول منشور في الوقت ده')], JSON_UNESCAPED_UNICODE) ?>;</script>
+      'keys' => [['1 2 3', t('آخر 7 / 30 / 90 يوم')], ['[ ]', t('القسم السابق / التالي')], ['a', t('اختيار الحساب')], ['?', t('الاختصارات')]], 'chart' => t('الأداء يومًا بيوم'), 'compose' => can('posts.create') ? url('compose') : null, 'schedHint' => t('اضغط عشان تجدول منشور في الوقت ده')], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/analytics-ux.js?v=<?= asset_v('assets/analytics-ux.js') ?>"></script>
     <?php
 }, ['full' => true]);

@@ -481,4 +481,8 @@ return [
     'نُسخ المثال' => 'Example copied',
     'فتح منفصلًا' => 'Open separately',
     'تعذّر تحميل هذا القسم.' => 'Couldn\'t load this section.',
+    'لوحة التحليلات' => 'Analytics dashboard',
+    'أداء حساباتك كلها في مكان واحد: الوصول والتفاعل والجمهور وأفضل أوقات النشر والرسائل.' => "All your accounts' performance in one place: reach, engagement, audience, best posting times and messages.",
+    'الأداء يومًا بيوم' => 'Day-by-day performance',
+    'مقارنة الجمهور بشركة أخرى' => 'Compare audience with another company',
 ];
