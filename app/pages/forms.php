@@ -4,6 +4,14 @@ $wid = (int)ws('id');
 $mgr = can('crm.manage') || is_ws_owner();
 $me = (int)(current_user()['id'] ?? 0);
 $id = (string)($_GET['id'] ?? '');
+// تنزيل ملف مرفوع في رد (لأعضاء مساحة العمل فقط)
+if (isset($_GET['file'])) {
+    $fp = (string)$_GET['file'];
+    if (!preg_match('#^(\d+)/([a-f0-9]{32}\.[a-z0-9]{2,5})$#', $fp, $m) || (int)$m[1] !== $wid || !is_file(UPLOADS_DIR . '/forms/' . $fp)) { http_response_code(404); exit(t('الملف غير موجود.')); }
+    $ext = pathinfo($m[2], PATHINFO_EXTENSION); $mime = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif'][$ext] ?? 'application/octet-stream';
+    header('Content-Type: ' . $mime); header('X-Content-Type-Options: nosniff'); header('Content-Disposition: ' . (strpos($mime, 'image/') === 0 || $ext === 'pdf' ? 'inline' : 'attachment') . '; filename="file.' . $ext . '"');
+    readfile(UPLOADS_DIR . '/forms/' . $fp); exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
@@ -69,7 +77,7 @@ $bookGlobal = true; $names = frm_user_names();
 if ($cur) { $mgr = frm_can_edit($cur); }
 
 render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $counts, $mgr, $wid, $bookGlobal, $names, $me) {
-    $TYPES = ['text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('رقم'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'slot' => t('موعد'), 'name' => t('الاسم'), 'phone' => t('رقم الجوال')];
+    $TYPES = ['name' => t('الاسم'), 'phone' => t('رقم الجوال'), 'slot' => t('موعد'), 'text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('رقم'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'file' => t('رفع ملف')];
     if (!$cur): ?>
   <div class="fm-top">
     <div><h2 class="fm-h"><?= e(t('النماذج')) ?></h2><p class="fm-sub"><?= e(t('أنشئ نماذج بأي أسئلة، وشارك رابطها، واستقبل الردود هنا وفي سجل العملاء.')) ?></p></div>
@@ -113,7 +121,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
         <textarea name="desc" class="fm-desc" dir="auto" rows="2" maxlength="1500" placeholder="<?= e(t('وصف النموذج (اختياري)')) ?>"><?= e($f['desc']) ?></textarea>
       </div>
       <div id="fm-qs" class="fm-qs"></div>
-      <?php if ($mgr): ?><div class="fm-addrow"><?php foreach (['name', 'phone', 'email', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'slot'] as $tk): ?><button type="button" data-add="<?= $tk ?>">＋ <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
+      <?php if ($mgr): ?><div class="fm-addrow"><?php foreach (['name', 'phone', 'slot', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'email', 'file'] as $tk): $pre = in_array($tk, ['name', 'phone', 'slot'], true); ?><button type="button" data-add="<?= $tk ?>"<?= $pre ? ' class="fm-pre" title="' . e(t('سؤال جاهز بإعداد مسبق')) . '"' : '' ?>><?= $pre ? '★' : '＋' ?> <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
 
       <section id="fm-set" class="fm-box">
         <h3><?= e(t('الإعدادات')) ?></h3>
@@ -144,7 +152,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
           $sum = []; foreach ($f['q'] as $qq) if (in_array($qq['t'], ['choice', 'select', 'bool', 'multi'], true)) { $c = []; foreach ($resp as $r) { $v = (string)($r['answers'][$qq['q']] ?? ''); if ($v === '') continue; foreach (($qq['t'] === 'multi' ? explode('، ', $v) : [$v]) as $vv) $c[$vv] = ($c[$vv] ?? 0) + 1; } if ($c) { arsort($c); $sum[$qq['q']] = $c; } } ?>
           <?php if ($sum): ?><div class="fm-sum"><?php foreach ($sum as $qt => $c): $tot = array_sum($c); ?><div class="fm-sumc"><b><?= e($qt) ?></b><?php foreach (array_slice($c, 0, 6, true) as $k => $n): ?><div class="fm-bar1"><span><?= e($k) ?></span><i style="width:<?= round($n / max(1, $tot) * 100) ?>%"></i><em><?= $n ?></em></div><?php endforeach; ?></div><?php endforeach; ?></div><?php endif; ?>
           <div class="fm-tbl"><table><thead><tr><th><?= e(t('التاريخ')) ?></th><?php foreach ($cols as $c): ?><th><?= e($c) ?></th><?php endforeach; ?><th></th></tr></thead><tbody>
-          <?php foreach ($resp as $r): ?><tr><td class="fm-d"><?= e(substr((string)$r['created_at'], 0, 16)) ?></td><?php foreach ($cols as $c): ?><td><?= e((string)($r['answers'][$c] ?? '')) ?></td><?php endforeach; ?><td><?php if ($r['lead_id']): ?><a href="<?= e(url('crm_leads', ['lead' => (int)$r['lead_id']])) ?>" class="text-brand-700 text-xs"><?= e(t('العميل')) ?></a><?php endif; ?></td></tr><?php endforeach; ?>
+          <?php foreach ($resp as $r): ?><tr><td class="fm-d"><?= e(substr((string)$r['created_at'], 0, 16)) ?></td><?php foreach ($cols as $c): $av = (string)($r['answers'][$c] ?? ''); ?><td><?php if (preg_match('#^(.*) — (https?://\S+p=forms&file=\S+)$#u', $av, $am)): ?><a href="<?= e($am[2]) ?>" target="_blank" class="text-brand-700 underline">📎 <?= e($am[1]) ?></a><?php else: ?><?= e($av) ?><?php endif; ?></td><?php endforeach; ?><td><?php if ($r['lead_id']): ?><a href="<?= e(url('crm_leads', ['lead' => (int)$r['lead_id']])) ?>" class="text-brand-700 text-xs"><?= e(t('العميل')) ?></a><?php endif; ?></td></tr><?php endforeach; ?>
           </tbody></table></div>
         <?php endif; ?>
       </section>
@@ -152,7 +160,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $coun
     <aside class="fm-pv"><div class="fm-pvh"><b><?= e(t('معاينة حية')) ?></b><button type="button" class="btn-ghost !py-1 !text-xs" id="fm-rl"><?= e(t('تحديث')) ?></button></div><div class="fm-phone"><iframe id="fm-if" src="<?= e($u . '&pv=1') ?>" title="preview"></iframe></div></aside>
   </div>
   </form>
-  <script>window.FM = <?= json_encode(['types' => $TYPES, 'ro' => !$mgr, 'L' => ['days' => [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')], 'bf' => t('من'), 'bt' => t('إلى'), 'blen' => t('مدة الموعد (دقيقة)'), 'bah' => t('متاح لعدد أيام قادمة'), 'bnt' => t('أقل مهلة قبل الموعد (ساعات)'), 'bhint' => t('يختار الزائر يومًا ووقتًا من المواعيد المتاحة، ولا تتعارض مع مواعيد النماذج الأخرى.'), 'q' => t('السؤال'), 'h' => t('وصف السؤال (اختياري)'), 'o' => t('الخيار'), 'addO' => t('إضافة خيار'), 'req' => t('إجابة مطلوبة'), 'up' => t('أعلى'), 'down' => t('أسفل'), 'dup' => t('نسخ'), 'del' => t('حذف'), 'none' => t('لا توجد أسئلة بعد. أضف سؤالك الأول من الأزرار بالأسفل.'), 'saved' => t('تم الحفظ ✓'), 'unsaved' => t('تعديلات غير محفوظة'), 'yes' => t('نعم'), 'no' => t('لا'), 'ans' => t('إجابة المستخدم'), 'untitled' => t('سؤال بدون عنوان')]], JSON_UNESCAPED_UNICODE) ?>;</script>
+  <script>window.FM = <?= json_encode(['types' => $TYPES, 'ro' => !$mgr, 'L' => ['pre' => t('إعداد مسبق'), 'days' => [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')], 'bf' => t('من'), 'bt' => t('إلى'), 'blen' => t('مدة الموعد (دقيقة)'), 'bah' => t('متاح لعدد أيام قادمة'), 'bnt' => t('أقل مهلة قبل الموعد (ساعات)'), 'bhint' => t('يختار الزائر يومًا ووقتًا من المواعيد المتاحة، ولا تتعارض مع مواعيد النماذج الأخرى.'), 'q' => t('السؤال'), 'h' => t('وصف السؤال (اختياري)'), 'o' => t('الخيار'), 'addO' => t('إضافة خيار'), 'req' => t('إجابة مطلوبة'), 'up' => t('أعلى'), 'down' => t('أسفل'), 'dup' => t('نسخ'), 'del' => t('حذف'), 'none' => t('لا توجد أسئلة بعد. أضف سؤالك الأول من الأزرار بالأسفل.'), 'saved' => t('تم الحفظ ✓'), 'unsaved' => t('تعديلات غير محفوظة'), 'yes' => t('نعم'), 'no' => t('لا'), 'ans' => t('إجابة المستخدم'), 'untitled' => t('سؤال بدون عنوان')]], JSON_UNESCAPED_UNICODE) ?>;</script>
 <?php endif; ?>
   <script src="assets/vendor/qrcode-generator-1.4.4.js"></script>
   <script src="assets/forms.js?v=<?= asset_v('assets/forms.js') ?>"></script>
