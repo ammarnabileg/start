@@ -78,7 +78,7 @@
 
   /* ---------- الصفقات ---------- */
   var SC = { open: '#078A4C', won: '#147A4D', lost: '#dc2626' };
-  function dealsPaint(ds) { var p = $('pd-p-dl'), tot = ds.filter(function (d) { return d.status !== 'lost'; }).reduce(function (a, d) { return a + d.value; }, 0);
+  function dealsPaint(ds) { var p = $('pd-p-dl'), tot = ds.filter(function (d) { return d.status === 'open'; }).reduce(function (a, d) { return a + d.value; }, 0);
     p.innerHTML = '<div class="pd-total"><span>' + esc(T.total) + '</span><b data-v="0">0</b><button type="button" class="btn-primary !py-1.5 !text-xs" data-dadd>' + ic('plus', 'w-4 h-4') + esc(T.addDeal) + '</button></div>' +
       '<form class="pd-dform hidden" data-dform data-no-ajax><input name="title" class="input !mt-0 text-sm" dir="auto" required placeholder="' + esc(T.dealName) + '"><div class="grid grid-cols-2 gap-1.5"><input name="value" class="input !mt-0 text-sm" inputmode="decimal" dir="ltr" placeholder="' + esc(T.value) + '"><input name="close_at" type="date" class="input !mt-0 text-sm" title="' + esc(T.closeAt) + '"></div><button class="btn-primary !py-1.5 !text-xs">' + esc(T.add) + '</button></form>' +
       (ds.length ? '<div class="space-y-2 mt-3">' + ds.map(function (d) { var n = days(d.close), due = d.status === 'open' && n !== null ? (n < 0 ? '<span class="pd-due late">' + esc(T.late.replace('%s', -n)) + '</span>' : '<span class="pd-due' + (n <= 7 ? ' soon' : '') + '">' + esc(n === 0 ? T.today : T.inDays.replace('%s', n)) + '</span>') : '';
