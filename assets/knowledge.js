@@ -226,12 +226,19 @@
     var lbl = btn.querySelector('span'), txt = lbl.textContent; batch = { stop: false };
     var me = batch; btn.classList.add('!border-red-200', '!bg-red-50', '!text-red-700');
     function end(stopped) { batch = null; btn.classList.remove('!border-red-200', '!bg-red-50', '!text-red-700'); lbl.textContent = txt; if (stopped) window.aiToast && aiToast(K.stoppedAll, 'ok'); }
-    (function next(i) {
-      if (me.stop) return end(true);
-      if (i >= forms.length) { end(false); go(forms[0].dataset.section); return; }
-      lbl.textContent = K.stop + ' · ' + (i + 1) + ' / ' + forms.length; go(forms[i].dataset.section);
-      fill(forms[i], isFull(forms[i].dataset.section) && keep ? 'update' : 'fill').then(function (r) { if (r === 'stopped') me.stop = true; next(i + 1); });
-    })(0);
+    // ثلاثة أقسام في الوقت نفسه بدل قسم بعد قسم
+    var nx = 0, doneN = 0, running = 0, N = forms.length, PAR = Math.min(3, N), ended = false;
+    function upd() { lbl.textContent = K.stop + ' · ' + doneN + ' / ' + N; }
+    function fin() { if (ended) return; ended = true; if (me.stop) return end(true); end(false); go(forms[0].dataset.section); }
+    function launch() {
+      while (!me.stop && running < PAR && nx < N) {
+        var f = forms[nx++]; running++; if (nx === 1) go(f.dataset.section);
+        fill(f, isFull(f.dataset.section) && keep ? 'update' : 'fill').then(function (r) { if (r === 'stopped') me.stop = true; }, function () {})
+          .then(function () { running--; doneN++; upd(); if ((me.stop || nx >= N) && running === 0) return fin(); launch(); });
+      }
+      if (me.stop && running === 0) fin();
+    }
+    upd(); launch();
   }
   // إيقاف الدفعة كلها: يقف الطلب الحالي ومايكملش الباقي (الاقتراحات اللي خلصت بتفضل)
   function stopBatch() { if (!batch) return false; batch.stop = true; root.querySelectorAll('.kb-form').forEach(function (f) { if (f.__ac) f.__ac.abort(); }); return true; }
