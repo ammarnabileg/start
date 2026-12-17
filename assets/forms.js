@@ -85,3 +85,21 @@
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   draw();
 })();
+
+/* QR لكل نموذج + تنزيله + إظهار إعدادات الحجز */
+(function () {
+  function svg(u, cs) { try { var q = qrcode(0, 'M'); q.addData(u); q.make(); return q.createSvgTag({ cellSize: cs, margin: 2 }); } catch (e) { return ''; } }
+  if (window.qrcode) document.querySelectorAll('[data-qr]').forEach(function (el) { el.innerHTML = svg(el.getAttribute('data-qr'), el.classList.contains('fm-qr-lg') ? 4 : 3); });
+  document.querySelectorAll('[data-qrdl]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var box = document.querySelector('.fm-qr-lg'); if (!box || !window.qrcode) return;
+      var u = box.getAttribute('data-qr'), q = qrcode(0, 'M'); q.addData(u); q.make();
+      var n = q.getModuleCount(), s = 12, m = 4, c = document.createElement('canvas'); c.width = c.height = (n + m * 2) * s;
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+      for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect((k + m) * s, (r + m) * s, s, s);
+      var a = document.createElement('a'); a.download = 'qr-' + (b.getAttribute('data-qrdl') || 'form').replace(/[^\w\u0600-\u06FF-]+/g, '-') + '.png'; a.href = c.toDataURL('image/png'); a.click();
+    });
+  });
+  var bk = document.getElementById('fm-book'), box = document.querySelector('[data-bk]');
+  if (bk && box) { var f = function () { box.hidden = !bk.checked; }; bk.addEventListener('change', f); f(); }
+})();

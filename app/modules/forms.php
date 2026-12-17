@@ -41,7 +41,7 @@ function frm_delete(int $wid, string $id): void
 function frm_norm(array $f): array
 {
     $f += ['id' => 'f' . bin2hex(random_bytes(4)), 'title' => '', 'desc' => '', 'color' => '#078A4C', 'thanks' => '', 'on' => 1,
-        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'q' => [], 'created' => time(), 'updated' => time()];
+        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'created' => time(), 'updated' => time()];
     if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078A4C';
     if (!in_array($f['contact'], ['req', 'opt', 'off'], true)) $f['contact'] = 'req';
     $f['q'] = cap_questions(['questions' => (array)$f['q']]);
@@ -56,7 +56,7 @@ function frm_url(int $wid, string $id): string
 /** النموذج الافتراضي: يُنشأ مرة واحدة من إعدادات النموذج القديم وأسئلته */
 function frm_bootstrap(int $wid): void
 {
-    if (setting('frm_boot_' . $wid, '') === '1') return;
+    return; // أُلغي: النماذج تُنشأ من الصفر من صفحة النماذج
     if (!frm_all($wid)) {
         $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
         frm_put($wid, ['title' => (string)($cfg['title'] ?? '') ?: t('نموذج التواصل'), 'thanks' => (string)($cfg['thanks'] ?? ''), 'color' => (string)($cfg['color'] ?? '#078A4C'),
@@ -101,4 +101,21 @@ function frm_closed_reason(int $wid, array $f): string
     if (!empty($f['close_at']) && strtotime((string)$f['close_at'] . ' 23:59:59') < time()) return t('انتهى موعد استقبال الردود على هذا النموذج.');
     if ((int)$f['limit'] > 0 && frm_count($wid, (string)$f['id']) >= (int)$f['limit']) return t('اكتمل العدد المطلوب من الردود على هذا النموذج.');
     return '';
+}
+
+/** إعدادات حجز النموذج بصيغة crm_book_slots */
+function frm_book_cfg(array $f): array
+{
+    $tm = function ($v, $d) { return preg_match('/^\d{2}:\d{2}$/', (string)$v) ? (string)$v : $d; };
+    return ['days' => array_values(array_map('intval', (array)($f['bk_days'] ?? [0, 1, 2, 3, 4]))), 'from' => $tm($f['bk_from'] ?? '', '10:00'), 'to' => $tm($f['bk_to'] ?? '', '17:00'),
+        'len' => max(15, min(240, (int)($f['bk_len'] ?? 30))), 'ahead' => max(1, min(60, (int)($f['bk_ahead'] ?? 14))), 'notice' => max(0, min(168, (int)($f['bk_notice'] ?? 3))), 'title' => '', 'color' => (string)($f['color'] ?? '#078A4C')];
+}
+function frm_can_edit(array $f): bool
+{
+    $me = (int)(current_user()['id'] ?? 0);
+    return can('crm.manage') || is_ws_owner() || ((int)($f['owner'] ?? 0) > 0 && (int)$f['owner'] === $me);
+}
+function frm_user_names(): array
+{
+    try { $s = db()->query('SELECT id, name FROM users'); $o = []; foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['id']] = (string)$r['name']; return $o; } catch (Throwable $e) { return []; }
 }

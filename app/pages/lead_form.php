@@ -39,8 +39,8 @@ $questions = $cfg['qualify'] ? ai_as_workspace($wid, function () use ($cfg) { re
 $contact = 'req';
 if ($F) { $cfg['title'] = $F['title']; $cfg['thanks'] = $F['thanks']; $cfg['color'] = $F['color']; $cfg['company'] = $F['company']; $cfg['message'] = $F['message']; $cfg['desc'] = $F['desc']; $questions = $F['q']; $contact = $F['contact']; }
 // النموذج الموحّد: المواعيد تظهر داخله إذا كان الحجز مفعّلًا
-$bookOn = setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call') && (!$F || (!empty($F['book']) && $contact !== 'off'));
-$bk = $bookOn ? ai_as_workspace($wid, function () { $c = crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
+$bookOn = $F ? (!empty($F['book']) && $contact !== 'off') : (setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call'));
+$bk = $bookOn ? ai_as_workspace($wid, function () use ($F) { $c = $F ? frm_book_cfg($F) + crm_book_cfg() : crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
 $slots = $bk ? $bk['slots'] : [];
 $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
 
