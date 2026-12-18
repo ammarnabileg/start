@@ -2,6 +2,8 @@
 /** متابعة المنافسين: مواقعهم بتتقري كل يوم وأي تغيير في الأسعار أو الخدمات أو العروض بيتسجل */
 $wid = (int)ws('id');
 $AJ = !empty($_POST['ajax']);
+// «أنت» أساسية دائمًا: تُنشأ من ملف الشركة إن لم توجد
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && function_exists('cmp_self_create')) { try { cmp_self_create(); } catch (Throwable $e) {} }
 $back = function (string $h = '') use (&$AJ, &$payload) { if ($AJ) { $m = $_SESSION['flash'] ?? null; unset($_SESSION['flash']); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => true, 'flash' => $m, 'focus' => $h, 'd' => $payload()], JSON_UNESCAPED_UNICODE)); } redirect(url('competitors') . ($h !== '' ? '#' . $h : '')); };
 $kinds = ['price_up' => t('رفع سعر'), 'price_down' => t('نزّل سعر'), 'price' => t('غيّر سعر'), 'offer_new' => t('عرض جديد'), 'offer_gone' => t('عرض خلص'), 'svc_new' => t('خدمة جديدة'),
     'svc_gone' => t('خدمة اتشالت'), 'hours' => t('المواعيد'), 'down' => t('الموقع وقع'), 'up' => t('الموقع رجع'), 'first' => t('أول قراءة'), 'soc_bio' => t('وصف الحساب'), 'soc_name' => t('اسم الحساب'), 'soc_link' => t('رابط الحساب'), 'ad_new' => t('إعلان جديد'), 'ad_stop' => t('أوقف إعلانًا'), 'page_new' => t('صفحة جديدة'), 'seo' => t('SEO'), 'tech_new' => t('أداة جديدة'), 'code_new' => t('كود خصم'), 'rating' => t('تغيّر التقييم'), 'rev_bad' => t('تقييم سلبي')];
