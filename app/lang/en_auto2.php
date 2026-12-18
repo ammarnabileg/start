@@ -643,4 +643,7 @@ return [
     "جارٍ إعادة البناء…" => "Rebuilding…",
     "يقرأ قاعدة المعرفة كاملة من جديد ويكتب الملخص من الصفر" => "Reads the whole knowledge base again and writes the summary from scratch",
     "إعادة بناء الملخص من الصفر" => "Rebuild summary from scratch",
+    "جارٍ اختبار الاتصال…" => "Testing connection…",
+    "يُختبر الاتصال تلقائيًا عند فتح الصفحة. اضغط لإعادة الاختبار الآن." => "Connections are tested automatically when the page opens. Click to test again now.",
+    "إعادة الاختبار" => "Test again",
 ];
