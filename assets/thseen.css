@@ -1023,3 +1023,23 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 @keyframes cxmb{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
 [dir=rtl] .cxm-bar i{animation-direction:reverse}
 .cx-wait.hidden,.cxm .cx-wait{display:none!important}
+
+/* Competitors page v2 */
+.cx-top{align-items:center!important;gap:.75rem 1rem!important;margin-bottom:1.25rem!important}
+.cx-top .btn-primary{border-radius:999px!important;padding-inline:1.15rem!important;gap:.4rem}
+.cx-kpi{background:rgb(var(--surface))!important;border:1px solid rgb(var(--ink-200))!important;border-radius:16px!important;padding:.9rem 1rem!important}
+.cx-kpi span{--c:rgb(var(--brand-600))!important;color:rgb(var(--brand-600))!important;background:rgb(var(--brand-50))!important;border-radius:12px!important}
+.cx-kpi b{color:rgb(var(--ink-900))!important;font-size:1.5rem!important;font-weight:800}
+.cx-kpi small{color:rgb(var(--ink-500))!important;font-size:.76rem!important}
+.cx-cards{gap:1rem!important;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))!important}
+.cx-card{background:rgb(var(--surface))!important;border:1px solid rgb(var(--ink-200))!important;border-radius:18px!important;padding:1.15rem!important;box-shadow:none!important;transition:border-color .15s,background .15s!important}
+.cx-card:hover{transform:none!important;box-shadow:none!important;border-color:rgb(var(--brand-300))!important;background:rgb(var(--brand-50)/.35)!important}
+.cx-card.is-self{border-color:rgb(var(--brand-300))!important;background:rgb(var(--brand-50)/.45)!important}
+.cx-av{background:rgb(var(--brand-50))!important;color:rgb(var(--brand-700))!important;border:1px solid rgb(var(--brand-200));border-radius:12px!important}
+.cx-st.ok{background:rgb(var(--brand-50))!important;color:rgb(var(--brand-700))!important}.cx-st.ok i{background:rgb(var(--brand-500))!important;box-shadow:none!important}
+.cx-st.never{background:rgb(var(--ink-100))!important;color:rgb(var(--ink-500))!important}.cx-st.never i{background:rgb(var(--ink-400))!important}
+.cx-mini span{border-radius:999px!important;background:rgb(var(--ink-100))!important;color:rgb(var(--ink-700))!important;padding:.15rem .6rem!important;font-size:.72rem}
+.cx-empty{background:rgb(var(--surface))!important;border:1px dashed rgb(var(--ink-300))!important;border-radius:20px!important;padding:2.5rem 1.5rem!important;max-width:640px;margin:2rem auto!important;text-align:center}
+.cx-empty>span{background:rgb(var(--brand-50))!important;color:rgb(var(--brand-600))!important;border-radius:16px!important}
+.cx-empty .btn-primary{border-radius:999px!important;padding-inline:1.3rem!important}
+.dark .cx-kpi,.dark .cx-card,.dark .cx-empty{background:rgb(var(--ink-50))!important}
