@@ -107,9 +107,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $info = (string)$def['test']($existing['credentials']);
             }
+            unset($settings['last_error']);
             $pdo->prepare("UPDATE connectors SET settings = ?, info = ?, checked_at = NOW() WHERE id = ?")->execute([json_encode($settings), $info, $existing['id']]);
+            if (!empty($_POST['ajax'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => true, 'info' => $info, 'at' => date('Y-m-d H:i')], JSON_UNESCAPED_UNICODE)); }
             flash('success', t('الاتصال يعمل: %s', $info));
         } catch (Throwable $ex) {
+            $s2 = $existing['settings']; $s2['last_error'] = mb_substr($ex->getMessage(), 0, 300);
+            try { $pdo->prepare("UPDATE connectors SET settings = ?, checked_at = NOW() WHERE id = ?")->execute([json_encode($s2), $existing['id']]); } catch (Throwable $e2) {}
+            if (!empty($_POST['ajax'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $ex->getMessage(), 'at' => date('Y-m-d H:i')], JSON_UNESCAPED_UNICODE)); }
             flash('error', t('الاختبار فشل: %s', $ex->getMessage()));
         }
     }
@@ -176,10 +181,10 @@ function connector_field(array $f, ?array $c, bool $isNew): string
         return $h . '</select>';
     }
     if (!empty($f['secret'])) {
-        return '<div class="relative"><input name="' . $name . '" type="password" autocomplete="new-password" dir="ltr" class="input pe-10" placeholder="' . e($isNew ? ($f['placeholder'] ?? '') : t('•••••••••• متخزن (اكتب جديد لو عاوز تغيره)')) . '"' . ($isNew && empty($f['optional']) ? ' required' : '') . '>'
+        return '<div class="relative"><input name="' . $name . '" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" dir="ltr" class="input pe-10" placeholder="' . e($isNew ? ($f['placeholder'] ?? '') : t('•••••••••• متخزن (اكتب جديد لو عاوز تغيره)')) . '"' . ($isNew && empty($f['optional']) ? ' required' : '') . '>'
             . '<button type="button" data-reveal class="absolute end-2 top-1/2 -translate-y-1/2 mt-0.5 p-1.5 rounded-lg text-ink-400 hover:text-ink-700 hover:bg-ink-100" title="' . e(t('إظهار')) . '"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>';
     }
-    return '<input name="' . $name . '" type="text" dir="ltr" class="input" value="' . e($isNew ? ($f['default'] ?? '') : (string)$cur) . '" placeholder="' . e($f['placeholder'] ?? '') . '"' . ($isNew && empty($f['optional']) ? ' required' : '') . '>';
+    return '<input name="' . $name . '" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" dir="ltr" class="input" value="' . e($isNew ? ($f['default'] ?? '') : (string)$cur) . '" placeholder="' . e($f['placeholder'] ?? '') . '"' . ($isNew && empty($f['optional']) ? ' required' : '') . '>';
 }
 
 
@@ -293,13 +298,14 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                   
                   <?php if (!empty($c['settings']['disabled'])): ?><span class="badge !bg-amber-100 !text-amber-700"><?= e(t('متوقف')) ?></span><?php endif; ?>
                 </div>
-                <p class="text-xs mt-1 <?= $d['error'] ? 'text-red-600' : 'text-ink-500' ?>">
+                <p class="text-xs mt-1 <?= ($d['error'] || !empty($c['settings']['last_error'])) ? 'text-red-600' : 'text-ink-500' ?>" data-ct-st="<?= (int)$c['id'] ?>">
                   <?php if ($d['error']): ?><?= e($d['error']) ?>
+                  <?php elseif (!empty($c['settings']['last_error'])): ?>✕ <?= e(t('الاختبار فشل: %s', $c['settings']['last_error'])) ?>
                   <?php elseif ($key === 'zernio'): ?><?= $ok(t('يعمل')) ?> · <?= e(t('%s حساب مربوط', (int)$d['accounts'])) ?>
                   <?php elseif ($isAi && !empty($c['settings']['models'])): ?><?= $ok(t('%s موديل متاح', count($c['settings']['models']))) ?>
                   <?php else: ?><?= $ok($c['info'] ?: t('يعمل')) ?><?php endif; ?>
                 </p>
-                <?php if (!empty($c['checked_at'])): ?><p class="text-[11px] text-ink-400 mt-0.5"><?= e(t('آخر فحص: %s', $c['checked_at'])) ?></p><?php endif; ?>
+                <p class="text-[11px] text-ink-400 mt-0.5" data-ct-at="<?= (int)$c['id'] ?>"><?= !empty($c['checked_at']) ? e(t('آخر فحص: %s', $c['checked_at'])) : '' ?></p>
               </div>
               <?php $on = empty($c['settings']['disabled']); ?>
               <form method="post" title="<?= !$locked ? ($on ? e(t('إيقاف')) : e(t('تفعيل'))) : e(t('تعديل الاتصال ده لصاحب الشركة بس.')) ?>"><?= $hid($key, $c, 'toggle') ?>
@@ -309,8 +315,8 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
 
             <?php if (!$locked): ?>
             <div class="flex flex-wrap gap-2">
-              <form method="post"><?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="retest">
-                <button class="btn-ghost !py-1.5 !px-3 !text-xs"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6M5 13a7 7 0 0012.9 3M19 11A7 7 0 006.1 8"/></svg><?= e(t('اختبار الاتصال')) ?></button></form>
+              <form method="post" data-autotest="<?= (int)$c['id'] ?>" data-age="<?= !empty($c['checked_at']) ? max(0, time() - (int)strtotime((string)$c['checked_at'])) : 999999 ?>" data-off="<?= empty($c['settings']['disabled']) ? 0 : 1 ?>"><?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="retest">
+                <button class="btn-ghost !py-1.5 !px-2.5 !text-xs" title="<?= e(t('يُختبر الاتصال تلقائيًا عند فتح الصفحة. اضغط لإعادة الاختبار الآن.')) ?>"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6M5 13a7 7 0 0012.9 3M19 11A7 7 0 006.1 8"/></svg><?= e(t('إعادة الاختبار')) ?></button></form>
 
               <?php if ($isAi && empty($c['settings']['primary']) && empty($c['settings']['disabled'])): ?>
               <form method="post"><?= $hid($key, $c, 'primary') ?><button class="btn-ghost !py-1.5 !px-3 !text-xs" title="<?= e(t('يخلّي المساعد يستخدم المزود ده أولًا')) ?>">★ <?= e(t('اجعله الأساسي')) ?></button></form>
@@ -403,7 +409,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <?php if ($locked): ?><p class="text-xs text-ink-500"><?= e(t('تعديل الاتصال ده لصاحب الشركة بس.')) ?></p><?php else: ?>
             <details class="group/d">
               <summary class="text-sm link cursor-pointer inline-flex items-center gap-1"><svg class="w-3.5 h-3.5 transition group-open/d:rotate-90 rtl:rotate-180 rtl:group-open/d:rotate-90" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><?= e(t('تعديل الاسم أو المفتاح')) ?></summary>
-              <form method="post" class="mt-3 space-y-3">
+              <form method="post" class="mt-3 space-y-3" autocomplete="off">
                 <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="save">
                 <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?></span>
                   <input name="label" class="input" value="<?= e($c['label']) ?>" maxlength="120"></label>
@@ -420,7 +426,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         <?php if ($locked && !$conns): ?>
           <div class="rounded-2xl border border-dashed border-ink-300 p-5 text-sm text-ink-500"><?= e(t('تعديل الاتصال ده لصاحب الشركة بس.')) ?></div>
         <?php elseif (!$locked && (empty($def['single']) || !$conns)): ?>
-          <form method="post" class="rounded-2xl border border-dashed border-ink-300 p-5 space-y-3 border-dashed">
+          <form method="post" autocomplete="off" class="rounded-2xl border border-dashed border-ink-300 p-5 space-y-3 border-dashed">
             <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="action" value="save">
             <b class="text-ink-900"><?= $conns ? e(t('+ اتصال جديد')) : e(t('ربط %s', $def['name'])) ?></b>
             <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?> <span class="text-ink-400 font-normal"><?= e(t('(اختياري)')) ?></span></span>
@@ -495,6 +501,27 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         var b = f.querySelector('button:not([type=button])'); if (b && b.hasAttribute('data-switch')) { b.classList.toggle('bg-lime-500'); b.classList.toggle('bg-ink-300'); var k = b.id === 'ai-auto' ? '6' : '5'; b.firstElementChild.classList.toggle('translate-x-' + k); b.firstElementChild.classList.toggle('rtl:-translate-x-' + k); return; } if (b && b.name === 'mode') return; if (b && !b.disabled) { setTimeout(function () { b.disabled = true; b.innerHTML = '<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/><path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>' + (window.T ? T.working : ''); }, 0); } }); });
       if (location.hash.length > 1) open(location.hash.slice(1), false);
       window.addEventListener('hashchange', function () { if (location.hash.length > 1) open(location.hash.slice(1), false); });
+    })();
+    </script>
+    <?php
+    ?>
+    <script>
+    // اختبار الاتصال تلقائيًا: كل اتصال لم يُفحص منذ 30 دقيقة يُختبر عند فتح الصفحة (واحدًا بعد واحد)
+    (function () {
+      var L = <?= json_encode(['ing' => t('جارٍ اختبار الاتصال…'), 'ok' => t('يعمل'), 'bad' => t('الاختبار فشل: %s'), 'at' => t('آخر فحص: %s')], JSON_UNESCAPED_UNICODE) ?>;
+      function run(f, force) {
+        var id = f.dataset.autotest, st = document.querySelector('[data-ct-st="' + id + '"]'), at = document.querySelector('[data-ct-at="' + id + '"]'), old = st ? st.innerHTML : '';
+        if (st) { st.className = 'text-xs mt-1 text-ink-500'; st.textContent = '⟳ ' + L.ing; }
+        var fd = new FormData(f); fd.append('ajax', '1');
+        return fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+          if (st) { if (j.ok) { st.className = 'text-xs mt-1 text-lime-700'; st.textContent = '✓ ' + (j.info || L.ok); } else { st.className = 'text-xs mt-1 text-red-600'; st.textContent = '✕ ' + L.bad.replace('%s', j.error || ''); } }
+          if (at && j.at) at.textContent = L.at.replace('%s', j.at); f.dataset.age = 0;
+        }).catch(function () { if (st) st.innerHTML = old; });
+      }
+      var list = [].slice.call(document.querySelectorAll('form[data-autotest]'));
+      list.forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); run(f, true); }); });
+      var due = list.filter(function (f) { return f.dataset.off !== '1' && +f.dataset.age > 1800; });
+      (function next(i) { if (i < due.length) run(due[i]).then(function () { next(i + 1); }); })(0);
     })();
     </script>
     <?php
