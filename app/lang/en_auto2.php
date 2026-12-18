@@ -655,4 +655,6 @@ return [
 "(اختياري، للوصول السريع فقط)" => "(optional, quick access only)",
 "أضف المنافس واقرأ موقعه" => "Add competitor and read the site",
 "نقرأ موقع المنافس الآن… قد يستغرق ذلك حتى دقيقة" => "Reading the competitor's site\u2026 this can take up to a minute",
+"اعرف كل تغيير لدى منافسيك" => "Track every change your competitors make",
+"أضف موقع منافس، وستعرف يوميًا إن غيّر أسعاره أو أطلق عرضًا أو أضاف خدمة، وتقارن أسعارك بأسعاره." => "Add a competitor's website and you'll know daily if they change prices, launch an offer or add a service, and compare your prices with theirs.",
 ];
