@@ -206,12 +206,9 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
     <div id="intg" class="space-y-6">
       <!-- الترويسة والمؤشرات -->
       <?php $errCount = 0; foreach ($all as $cs) foreach ((array)$cs as $c) if (empty($c['settings']['disabled']) && (!empty($details[(int)$c['id']]['error']) || !empty($c['settings']['last_error']))) $errCount++; ?>
-      <div class="psx-hero">
-        <div class="psx-hi">
-          <h1><?= e(t('التكاملات')) ?></h1>
-          <p><?= e(t('اربط خدماتك بالمنصة من مكان واحد. المفاتيح تُخزَّن مشفّرة، ويُختبر كل اتصال تلقائيًا.')) ?></p>
-        </div>
-        <div class="psx-acts"><a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="btn-secondary"><?= ai_icon('spark', 'w-4 h-4') ?> <?= e(t('إعدادات الذكاء الاصطناعي')) ?></a></div>
+      <div class="ixh">
+        <p><?= e(t('اربط خدماتك بالمنصة من مكان واحد. المفاتيح تُخزَّن مشفّرة، ويُختبر كل اتصال تلقائيًا.')) ?></p>
+        <a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="btn-secondary"><?= ai_icon('spark', 'w-4 h-4') ?> <?= e(t('إعدادات الذكاء الاصطناعي')) ?></a>
       </div>
       <div class="wsx-kpis">
         <div class="wsx-k"><span><?= e(t('متصلة')) ?></span><b><?= $connectedCount ?></b></div>
