@@ -204,26 +204,22 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
     $ok = function ($c) { return '<span class="inline-flex items-center gap-1.5"><span class="relative flex w-2 h-2"><span class="absolute inline-flex h-full w-full rounded-full bg-lime-400 opacity-60 animate-ping"></span><span class="relative inline-flex w-2 h-2 rounded-full bg-lime-500"></span></span>' . e($c) . '</span>'; };
     ?>
     <div id="intg" class="space-y-6">
-      <!-- الملخص -->
-      <div class="card p-5 sm:p-6 relative overflow-hidden">
-        <div class="absolute -top-16 -end-16 w-56 h-56 rounded-full bg-gradient-to-br from-brand-500/20 via-cyan-400/20 to-lime-400/20 blur-2xl pointer-events-none"></div>
-        <div class="relative flex flex-wrap items-center gap-5">
-          <div class="relative w-16 h-16">
-            <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="rgb(var(--ink-200))" stroke-width="3.5"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="url(#ig)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="<?= round(97.4 * $connectedCount / max(1, count($registry)), 1) ?> 97.4"/><defs><linearGradient id="ig"><stop offset="0" stop-color="rgb(var(--brand-600))"/><stop offset="1" stop-color="rgb(var(--lime-500))"/></linearGradient></defs></svg>
-            <div class="absolute inset-0 flex items-center justify-center text-sm font-semibold text-ink-900"><?= $connectedCount ?>/<?= count($registry) ?></div>
-          </div>
-          <div class="flex-1 min-w-[220px]">
-            <h2 class="text-lg font-semibold text-ink-900"><?= e(t('%s من %s خدمات متصلة', $connectedCount, count($registry))) ?></h2>
-            <p class="text-sm text-ink-500 mt-0.5"><?= e(t('اضغط على أي خدمة لربطها أو إدارتها. المفاتيح تُخزَّن مشفرة ولا تظهر لأحد بعد الحفظ.')) ?></p>
-          </div>
+      <!-- الترويسة والمؤشرات -->
+      <?php $errCount = 0; foreach ($all as $cs) foreach ((array)$cs as $c) if (empty($c['settings']['disabled']) && (!empty($details[(int)$c['id']]['error']) || !empty($c['settings']['last_error']))) $errCount++; ?>
+      <div class="psx-hero">
+        <div class="psx-hi">
+          <h1><?= e(t('التكاملات')) ?></h1>
+          <p><?= e(t('اربط خدماتك بالمنصة من مكان واحد. المفاتيح تُخزَّن مشفّرة، ويُختبر كل اتصال تلقائيًا.')) ?></p>
         </div>
+        <div class="psx-acts"><a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="btn-secondary"><?= ai_icon('spark', 'w-4 h-4') ?> <?= e(t('إعدادات الذكاء الاصطناعي')) ?></a></div>
+      </div>
+      <div class="wsx-kpis">
+        <div class="wsx-k"><span><?= e(t('متصلة')) ?></span><b><?= $connectedCount ?></b></div>
+        <div class="wsx-k"><span><?= e(t('غير متصلة')) ?></span><b><?= max(0, count($registry) - $connectedCount) ?></b></div>
+        <div class="wsx-k<?= $errCount ? ' ix-bad' : '' ?>"><span><?= e(t('تحتاج انتباهًا')) ?></span><b><?= $errCount ?></b></div>
+        <div class="wsx-k"><span><?= e(t('كل الخدمات')) ?></span><b><?= count($registry) ?></b></div>
       </div>
 
-      <a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="card p-4 flex items-center gap-3 hover:border-brand-300 transition">
-        <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-[#fff] flex items-center justify-center"><?= ai_icon('spark', 'w-5 h-5') ?></span>
-        <span class="flex-1"><b class="text-ink-900 text-sm block"><?= e(t('إعدادات الذكاء الاصطناعي')) ?></b><span class="text-xs text-ink-500"><?= e(t('الموديلات والمهام، تفعيل وإيقاف الميزات، الاستهلاك، ومعلومات الشركة.')) ?></span></span>
-        <svg class="w-5 h-5 text-ink-400 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
-      </a>
       <div data-pane="services" class="space-y-6">
       <!-- البحث والفلاتر -->
       <div class="flex flex-wrap items-center gap-3">
