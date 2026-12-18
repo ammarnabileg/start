@@ -650,4 +650,9 @@ return [
 "غير متصلة" => "Not connected",
 "تحتاج انتباهًا" => "Need attention",
 "كل الخدمات" => "All services",
+"رابط موقعه الإلكتروني" => "Website",
+"روابط حساباته في التواصل الاجتماعي" => "Social media links",
+"(اختياري، للوصول السريع فقط)" => "(optional, quick access only)",
+"أضف المنافس واقرأ موقعه" => "Add competitor and read the site",
+"نقرأ موقع المنافس الآن… قد يستغرق ذلك حتى دقيقة" => "Reading the competitor's site\u2026 this can take up to a minute",
 ];

@@ -27,10 +27,34 @@
   function dayLabel(d) { var t = new Date(); var p = function (n) { return (n < 10 ? '0' : '') + n; }; var ds = function (x) { return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()); };
     if (d === ds(t)) return T.today; t.setDate(t.getDate() - 1); if (d === ds(t)) return T.yday; return d.split('-').reverse().slice(0, 2).join('/'); }
 
-  function addForm() { return '<form class="cx-add" data-add><b>' + esc(T.add) + '</b><label><span>' + esc(T.name) + '</span><input name="name" required maxlength="120" class="input"></label>' +
-    '<label><span>' + esc(T.url) + '</span><div class="cx-url"><span class="cx-fav" data-fav>' + ic('link') + '</span><input name="url" required class="input" dir="ltr" placeholder="https://"></div></label>' +
-    '<label><span>' + esc(T.links) + ' <small>' + esc(T.linksH) + '</small></span><textarea name="links" rows="2" class="input" dir="ltr"></textarea></label>' +
-    '<label><span>' + esc(T.note) + ' <small>' + esc(T.opt) + '</small></span><input name="note" maxlength="500" class="input"></label><button class="btn-primary w-full">' + esc(T.addGo) + '</button><p class="cx-wait hidden"><span class="ai-spin"></span> ' + esc(T.reading) + '</p></form>'; }
+  function addForm() { var ar = document.documentElement.dir === 'rtl';
+    var L = ar ? { s1: 'الموقع', s2: 'التفاصيل', s3: 'القراءة', next: 'التالي', back: 'رجوع', hint: 'الصق رابط موقع المنافس، وسنقترح اسمه تلقائيًا.', h2: 'أضف روابط حساباته وملاحظتك إن أردت، ثم ابدأ القراءة.', step: 'الخطوة', of: 'من' }
+                 : { s1: 'Website', s2: 'Details', s3: 'Reading', next: 'Next', back: 'Back', hint: 'Paste the competitor website; we will suggest its name.', h2: 'Add their social links and a note if you like, then start reading.', step: 'Step', of: 'of' };
+    return '<form class="cx-add cxm" data-add novalidate><div class="cxm-h"><b>' + esc(T.add) + '</b><button type="button" class="cxm-x" data-cxm-close aria-label="close">✕</button></div>' +
+    '<ol class="cxm-steps"><li class="on" data-si="1"><i>1</i>' + esc(L.s1) + '</li><li data-si="2"><i>2</i>' + esc(L.s2) + '</li><li data-si="3"><i>3</i>' + esc(L.s3) + '</li></ol>' +
+    '<div class="cxm-p" data-step="1"><p class="cxm-hint">' + esc(L.hint) + '</p>' +
+    '<label><span>' + esc(T.url) + '</span><div class="cx-url"><span class="cx-fav" data-fav>' + ic('link') + '</span><input name="url" class="input" dir="ltr" placeholder="https://example.com" autocomplete="off"></div></label>' +
+    '<label><span>' + esc(T.name) + '</span><input name="name" maxlength="120" class="input" autocomplete="off"></label>' +
+    '<div class="cxm-f"><span></span><button type="button" class="btn-primary" data-cxm-next>' + esc(L.next) + '</button></div></div>' +
+    '<div class="cxm-p hidden" data-step="2"><p class="cxm-hint">' + esc(L.h2) + '</p>' +
+    '<label><span>' + esc(T.links) + ' <small>' + esc(T.linksH) + '</small></span><textarea name="links" rows="3" class="input" dir="ltr" placeholder="https://instagram.com/…"></textarea></label>' +
+    '<label><span>' + esc(T.note) + ' <small>' + esc(T.opt) + '</small></span><input name="note" maxlength="500" class="input"></label>' +
+    '<div class="cxm-f"><button type="button" class="btn-secondary" data-cxm-back>' + esc(L.back) + '</button><button class="btn-primary">' + esc(T.addGo) + '</button></div></div>' +
+    '<div class="cxm-p hidden" data-step="3"><div class="cxm-read"><span class="ai-spin"></span><b>' + esc(T.reading) + '</b><div class="cxm-bar"><i></i></div></div></div>' +
+    '<p class="cx-wait hidden"></p></form>'; }
+  function cxmGo(fm, n) { fm.querySelectorAll('[data-step]').forEach(function (x) { x.classList.toggle('hidden', x.dataset.step !== String(n)); });
+    fm.querySelectorAll('[data-si]').forEach(function (x) { x.classList.toggle('on', +x.dataset.si <= n); x.classList.toggle('done', +x.dataset.si < n); }); }
+  function cxmClose() { var pp = root.querySelector('[data-pop]'); if (!pp) return; pp.classList.add('hidden'); var fm = pp.querySelector('[data-add]'); if (fm && !fm.querySelector('[data-step="3"]:not(.hidden)')) { fm.reset(); delete fm.dataset.editId; cxmGo(fm, 1); } }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cxmClose(); });
+  document.addEventListener('click', function (e) { var t = e.target;
+    if (t.closest && t.closest('[data-cxm-close]')) { cxmClose(); return; }
+    if (t.classList && t.classList.contains('cx-pop')) { cxmClose(); return; }
+    var fm = t.closest && t.closest('.cxm'); if (!fm) return;
+    if (t.closest('[data-cxm-back]')) { cxmGo(fm, 1); return; }
+    if (t.closest('[data-cxm-next]')) { var u = fm.url.value.trim(); if (!u) { fm.url.focus(); fm.url.classList.add('cxm-bad'); return; } if (!/^https?:\/\//i.test(u)) fm.url.value = 'https://' + u;
+      if (!fm.name.value.trim()) { try { var h = new URL(fm.url.value).hostname.replace(/^www\./, ''); fm.name.value = h.split('.')[0].replace(/^./, function (c) { return c.toUpperCase(); }); } catch (x) {} }
+      fm.url.classList.remove('cxm-bad'); cxmGo(fm, 2); fm.links.focus(); } });
+  document.addEventListener('submit', function (e) { var fm = e.target.closest && e.target.closest('.cxm'); if (fm && fm.url.value.trim()) cxmGo(fm, 3); }, true);
 
   function paint() { var cs = D.comps;
     if (!cs.length) { root.innerHTML = '<div class="cx-empty"><span>' + ic('eye', 'w-8 h-8') + '</span><h2>' + esc(T.emptyT) + '</h2><p>' + esc(T.emptyD) + '</p><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.first) + '</button></div>' + '<div class="cx-pop hidden" data-pop>' + addForm() + '</div>'; return; }
@@ -464,7 +488,7 @@
     if ((b = t.closest('[data-dadd]'))) { var x = OV.disc.list[+b.dataset.dadd]; var pp = root.querySelector('[data-pop]'); pp.classList.remove('hidden'); var fm = pp.querySelector('[data-add]'); fm.name.value = x.name; fm.url.value = x.web || x.maps; fm.note.value = x.maps && x.web ? x.maps : ''; fm.name.focus(); pp.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     if ((b = t.closest('[data-rsave]'))) { var R = {}; root.querySelectorAll('[data-rk]').forEach(function (i) { var k = i.dataset.rk; R[k] = R[k] || {}; if (i.type === 'checkbox') R[k].on = i.checked ? 1 : 0; else R[k][i.dataset.rf] = i.value; }); b.disabled = true;
       post({ action: 'rules_save', rules: JSON.stringify(R) }).then(function (j) { b.disabled = false; if (!j || !j.ok) return toast(T.err, 'error'); OV.rules = j.rules; toast(T.sSaved); }); return; }
-    if (t.closest('[data-open-add]')) { var pp = root.querySelector('[data-pop]'); pp.classList.toggle('hidden'); if (!pp.classList.contains('hidden')) pp.querySelector('[name=name]').focus(); return; }
+    if (t.closest('[data-open-add]')) { var pp = root.querySelector('[data-pop]'); pp.classList.toggle('hidden'); if (!pp.classList.contains('hidden')) { cxmGo(pp.querySelector('[data-add]'), 1); pp.querySelector('[name=url]').focus(); } return; }
     if ((b = t.closest('[data-fk]'))) { flt.kind = b.dataset.fk; paint(); return; }
     if ((b = t.closest('[data-st]'))) { sTab = b.dataset.st; root.querySelector('[data-sh] aside').innerHTML = sheetBody(); if (sTab === 'soc') { socF = { pl: '', sort: 'new', q: '', more: 30 }; socLoad(openId); } if (sTab === 'ads') { adF = { pl: '', q: '', more: 20 }; adsLoad(openId); } if (sTab === 'site') siteLoad(openId); if (sTab === 'rev') revLoad(openId); return; }
     if ((b = t.closest('[data-grefresh]'))) { b.disabled = true; b.querySelector('span').textContent = T.sReading; revLoad(openId, 'reviews_refresh').then(function (j) { if (j && j.ok) toast(T.gStarted); }); return; }
@@ -501,8 +525,8 @@
     var bt = fm.querySelector('.btn-primary'); bt.disabled = true; fm.querySelector('.cx-wait').classList.remove('hidden');
     var editId = fm.dataset.editId || '';
     var payload = editId ? { action: 'edit', id: editId, name: fm.name.value, url: fm.url.value, links: fm.links.value, note: fm.note.value } : { action: 'add', name: fm.name.value, url: fm.url.value, links: fm.links.value, note: fm.note.value };
-    post(payload).then(function (j) { if (editId) delete fm.dataset.editId; after(j); if (j && j.focus) { var c = root.querySelector('[data-cid="' + String(j.focus).replace('c', '') + '"]'); if (c) { c.classList.add('cx-new'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } })
-      .catch(function () { bt.disabled = false; fm.querySelector('.cx-wait').classList.add('hidden'); toast(T.err, 'error'); }); });
+    post(payload).then(function (j) { if (!j || !j.ok) cxmGo(fm, 2); if (editId) delete fm.dataset.editId; after(j); if (j && j.focus) { var c = root.querySelector('[data-cid="' + String(j.focus).replace('c', '') + '"]'); if (c) { c.classList.add('cx-new'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } })
+      .catch(function () { cxmGo(fm, 2); bt.disabled = false; fm.querySelector('.cx-wait').classList.add('hidden'); toast(T.err, 'error'); }); });
   root.addEventListener('toggle', function (e) { if (e.target.matches && e.target.matches('[data-rules]')) ovOpen.rules = e.target.open; }, true);
   root.addEventListener('change', function (e) { var cb = e.target.closest && e.target.closest('[data-apifyauto]'); if (!cb) return; cb.disabled = true;
     post({ action: 'apify_auto_set', on: cb.checked ? 1 : 0 }).then(function (j) { cb.disabled = false; if (!j || !j.ok) { cb.checked = !cb.checked; return toast(T.err, 'error'); } X.apifyAuto = j.on; toast(j.on ? T.aaOn : T.aaOff); }).catch(function () { cb.disabled = false; cb.checked = !cb.checked; toast(T.err, 'error'); }); });
