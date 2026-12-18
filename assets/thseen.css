@@ -977,3 +977,8 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 #cb-bar{border-radius:18px!important;border-color:rgb(var(--brand-200))!important}
 #cb-q,#cb-type,#cb-plan{border-radius:12px!important}
 #hfw{border-radius:18px!important}
+/* Integrations drawers: hidden fully when closed, slide out correctly in RTL */
+.intg-drawer{transition:transform .3s ease,visibility 0s linear .3s!important}
+.intg-drawer.shadow-2xl{visibility:visible!important;pointer-events:auto;transition:transform .3s ease,visibility 0s!important}
+.intg-drawer:not(.shadow-2xl){visibility:hidden!important;pointer-events:none!important}
+[dir=rtl] .intg-drawer.translate-x-full{transform:translateX(-100%)!important}
