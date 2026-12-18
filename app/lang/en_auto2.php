@@ -646,4 +646,8 @@ return [
     "جارٍ اختبار الاتصال…" => "Testing connection…",
     "يُختبر الاتصال تلقائيًا عند فتح الصفحة. اضغط لإعادة الاختبار الآن." => "Connections are tested automatically when the page opens. Click to test again now.",
     "إعادة الاختبار" => "Test again",
+"اربط خدماتك بالمنصة من مكان واحد. المفاتيح تُخزَّن مشفّرة، ويُختبر كل اتصال تلقائيًا." => "Connect your services in one place. Keys are stored encrypted and every connection is tested automatically.",
+"غير متصلة" => "Not connected",
+"تحتاج انتباهًا" => "Need attention",
+"كل الخدمات" => "All services",
 ];

@@ -982,3 +982,15 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 .intg-drawer.shadow-2xl{visibility:visible!important;pointer-events:auto;transition:transform .3s ease,visibility 0s!important}
 .intg-drawer:not(.shadow-2xl){visibility:hidden!important;pointer-events:none!important}
 [dir=rtl] .intg-drawer.translate-x-full{transform:translateX(-100%)!important}
+
+/* Integrations page */
+#intg .wsx-k.ix-bad b{color:rgb(var(--red-500))}
+#intg .intg-card{border-radius:16px!important;padding:1.25rem!important;transition:border-color .15s,background .15s!important}
+#intg .intg-card:hover{transform:none!important;border-color:rgb(var(--brand-300))!important;background:rgb(var(--brand-50)/.35)}
+#intg #intg-grid{gap:1rem!important}
+#intg #intg-q{border-radius:12px!important;height:42px}
+#intg #intg-cats .chip{border-radius:999px!important;padding:.4rem .85rem!important;white-space:nowrap}
+#intg #intg-cats .chip.on{background:rgb(var(--brand-50))!important;color:rgb(var(--brand-700))!important;border-color:rgb(var(--brand-300))!important}
+#intg #intg-st{border-radius:999px!important}
+.intg-drawer{border-start-start-radius:18px;border-end-start-radius:18px}
+.intg-drawer .input,.intg-drawer input,.intg-drawer select{border-radius:10px!important}
