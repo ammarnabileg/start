@@ -994,3 +994,9 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 #intg #intg-st{border-radius:999px!important}
 .intg-drawer{border-start-start-radius:18px;border-end-start-radius:18px}
 .intg-drawer .input,.intg-drawer input,.intg-drawer select{border-radius:10px!important}
+#intg .ixh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem 1rem}
+#intg .ixh p{margin:0;flex:1 1 320px;font-size:.9rem;color:rgb(var(--ink-500))}
+#intg .ixh .btn-secondary{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap;border-radius:999px!important}
+#intg .wsx-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}
+#intg .wsx-k{padding:.85rem 1.1rem!important}
+@media (max-width:760px){#intg .wsx-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
