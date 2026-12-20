@@ -52,6 +52,8 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
     $tz = rp_tz($wid);
     $w = rp_period('last_week', $tz);
     $m = rp_period('last_month', $tz);
+    $cm = rp_period('this_month', $tz);
+    $cw = rp_period('this_week', $tz);
     $dmy = function ($d) { return date('d/m/Y', strtotime($d)); };
     ?>
     <div class="grid lg:grid-cols-5 gap-5">
@@ -63,11 +65,11 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
         </div>
         <fieldset class="space-y-2">
           <legend class="label"><?= e(t('الفترة')) ?></legend>
-          <?php foreach ([['last_week', t('الأسبوع اللي فات'), $w], ['last_month', t('الشهر اللي فات'), $m]] as $i => [$k, $l, $p]): ?>
+          <?php foreach ([['this_month', t('هذا الشهر حتى اليوم'), $cm], ['this_week', t('هذا الأسبوع حتى اليوم'), $cw], ['last_week', t('الأسبوع الماضي'), $w], ['last_month', t('الشهر الماضي'), $m]] as $i => [$k, $l, $p]): ?>
             <label class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50">
               <input type="radio" name="period" value="<?= e($k) ?>" <?= $i === 0 ? 'checked' : '' ?> class="w-4 h-4 accent-brand-600">
               <span class="text-sm text-ink-800"><?= e($l) ?></span>
-              <span class="text-xs text-ink-500 ms-auto"><bdi dir="ltr"><?= e($dmy($p['from']) . ' - ' . $dmy($p['to'])) ?></bdi></span>
+              <span class="text-xs text-ink-500 ms-auto text-end"><bdi dir="ltr"><?= e($dmy($p['from']) . ' - ' . $dmy($p['to'])) ?></bdi><span class="block text-[11px] text-ink-400"><?= e(t('مقارنة بـ')) ?> <bdi dir="ltr"><?= e($dmy($p['pfrom']) . ' - ' . $dmy($p['pto'])) ?></bdi></span></span>
             </label>
           <?php endforeach; ?>
           <label class="flex flex-wrap items-center gap-3 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50">
