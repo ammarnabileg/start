@@ -186,7 +186,7 @@ function mcp_tools(): array
         ['name' => 'list_media', 'description' => 'List files in the workspace media library (images, videos, audio, documents), each with id, name, kind, size in bytes, and url. Use image ids as reference images for create_content_plan, or a video id to publish it. Optionally filter by kind.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer'], 'kind' => ['type' => 'string', 'enum' => ['', 'image', 'video', 'audio', 'doc'], 'description' => 'Optional filter: image, video, audio, or doc']]]],
         ['name' => 'get_media', 'description' => 'Get one media library file by id. Images (up to 8MB) are returned inline so they can be viewed; videos and larger files are returned as metadata with a direct url. Find ids via list_media or a content plan.', 'inputSchema' => ['type' => 'object', 'required' => ['media_id'], 'properties' => ['media_id' => ['type' => 'integer', 'description' => 'Media library file id']]]],
         ['name' => 'analytics_summary', 'description' => 'Review social (organic) performance for a period and get stats plus concrete suggestions on what to improve. Returns impressions, reach, engagement and rate, follower growth, posts published, a messages summary, top posts, and a suggestions list. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
-            'period' => ['type' => 'string', 'enum' => ['last_week', 'last_month', 'custom'], 'description' => 'Default last_week'],
+            'period' => ['type' => 'string', 'enum' => ['this_month', 'this_week', 'last_week', 'last_month', 'custom'], 'description' => 'Default last_week'],
             'from' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
             'to' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
         ]]],
@@ -387,7 +387,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
         case 'analytics_summary':
             if (!function_exists('rp_build')) return $err('Analytics not available.');
             $wid = (int)ws('id'); $tz = rp_tz($wid);
-            $kind = in_array($args['period'] ?? '', ['last_week', 'last_month', 'custom'], true) ? (string)$args['period'] : 'last_week';
+            $kind = in_array($args['period'] ?? '', ['this_month', 'this_week', 'last_week', 'last_month', 'custom'], true) ? (string)$args['period'] : 'last_week';
             $per = rp_period($kind, $tz, (string)($args['from'] ?? ''), (string)($args['to'] ?? ''));
             try { $R = rp_build($wid, $per, ''); } catch (Throwable $ex) { return $err($ex->getMessage()); }
             if (!empty($R['cur']['errors']['all'])) return $err('No publishing provider connected.');

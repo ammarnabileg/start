@@ -676,4 +676,10 @@ return [
     "على المسار" => "On track",
     "لا توجد أهداف لهذا الشهر" => "No goals for this month",
     "لا توجد بيانات" => "No data",
+"هذا الشهر حتى اليوم" => "This month to date",
+"هذا الأسبوع حتى اليوم" => "This week to date",
+"الأسبوع الماضي" => "Last week",
+"الشهر الماضي" => "Last month",
+"تقرير الشهر الحالي" => "Current month report",
+"تقرير الأسبوع الحالي" => "Current week report",
 ];

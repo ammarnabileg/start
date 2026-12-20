@@ -1,7 +1,7 @@
 <?php
 /** صفحة التقرير للطباعة / الحفظ PDF (A4، من غير القائمة الجانبية) */
 $wid = (int)ws('id');
-$kind = in_array($_GET['period'] ?? '', ['last_week', 'last_month', 'custom'], true) ? (string)$_GET['period'] : 'last_week';
+$kind = in_array($_GET['period'] ?? '', ['this_month', 'this_week', 'last_week', 'last_month', 'custom'], true) ? (string)$_GET['period'] : 'last_week';
 $per = rp_period($kind, rp_tz($wid), (string)($_GET['from'] ?? ''), (string)($_GET['to'] ?? ''));
 $acc = preg_replace('/[^a-zA-Z0-9_\-]/', '', (string)($_GET['a'] ?? ''));
 

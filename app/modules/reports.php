@@ -79,7 +79,14 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
 {
     $now = new DateTime('now', new DateTimeZone($tz));
     $ok = function ($s) { return is_string($s) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) && strtotime($s) !== false; };
-    if ($kind === 'last_month') {
+    if ($kind === 'this_month') {
+        // الوضع الحالي: من أول الشهر حتى اليوم، والمقارنة بالفترة المماثلة قبلها
+        $f = (clone $now)->modify('first day of this month')->format('Y-m-d');
+        $t = $now->format('Y-m-d');
+    } elseif ($kind === 'this_week') {
+        $f = (clone $now)->modify('monday this week')->format('Y-m-d');
+        $t = $now->format('Y-m-d');
+    } elseif ($kind === 'last_month') {
         $f = (clone $now)->modify('first day of last month')->format('Y-m-d');
         $t = (clone $now)->modify('last day of last month')->format('Y-m-d');
     } elseif ($kind === 'custom' && $ok($from) && $ok($to)) {
@@ -280,7 +287,7 @@ function rp_render(array $R, bool $email = false): string
     $o = '<div dir="' . ($rtl ? 'rtl' : 'ltr') . '" style="font-family:' . $font . ';color:#081510;font-size:13px;line-height:1.5;text-align:' . $al . '">';
 
     // الرأس: اسم الشركة والفترة بس (من غير شعارات)
-    $title = $per['kind'] === 'last_month' ? t('التقرير الشهري') : ($per['kind'] === 'last_week' ? t('التقرير الأسبوعي') : t('تقرير الأداء'));
+    $title = $per['kind'] === 'this_month' ? t('تقرير الشهر الحالي') : ($per['kind'] === 'this_week' ? t('تقرير الأسبوع الحالي') : ($per['kind'] === 'last_month' ? t('التقرير الشهري') : ($per['kind'] === 'last_week' ? t('التقرير الأسبوعي') : t('تقرير الأداء'))));
     $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid #081510;margin-bottom:14px"><tr>'
         . '<td style="padding-bottom:10px;text-align:' . $al . '"><div style="font-size:22px;font-weight:800">' . e($R['ws']) . '</div>'
         . '<div style="font-size:14px;color:#2C3A33">' . e($title) . '</div></td>'
