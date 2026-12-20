@@ -300,6 +300,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
             $selPf = []; foreach ($grp as $pfk => $as) foreach ($as as $a) if (in_array((string)$a['id'], $accList, true)) $selPf[$pfk] = 1;
             $lbl = !$nSel && !$platform ? t('كل الحسابات') : ($nSel ? t('%s من %s حساب', $nSel, $nAll) : ads_platform_label($platform));
           ?>
+          <?php if ($nAll || $nSel || $platform): /* القائمة لحسابات الإعلانات فقط: تختفي إن لم يوجد حساب إعلانات */ ?>
           <button type="button" class="af-btn<?= $nSel || $platform ? ' on' : '' ?>" onclick="document.getElementById('af-dlg').showModal()">
             <span class="af-ics"><?php foreach ($nSel ? array_keys($selPf) : ($platform ? [$platform] : array_keys($grp)) as $pfk): ?><span><?= platform_icon($pfk, 'w-4 h-4') ?></span><?php endforeach; ?></span>
             <span class="truncate"><?= e($lbl) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?>
@@ -322,6 +323,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
               <footer class="af-foot"><span class="af-n" data-all="<?= e(t('كل الحسابات')) ?>" data-fmt="<?= e(t('%s محدد')) ?>"></span><a class="btn-ghost" href="<?= e($q(['acc' => null, 'pf' => null, 'pg' => null])) ?>"><?= e(t('مسح')) ?></a><button class="btn-primary"><?= e(t('تطبيق')) ?></button></footer>
             </form>
           </dialog>
+          <?php endif; ?>
           <script>function afCount(f){var n=f.querySelectorAll('.af-acc input:checked').length,s=f.querySelector('.af-n');s.textContent=n?s.dataset.fmt.replace('%s',n):s.dataset.all;}afCount(document.querySelector('#af-dlg form'));</script>
           <div class="tb p-0.5 gap-0.5 overflow-x-auto hidden" style="scrollbar-width:none" aria-hidden="true">
             <?php foreach (['' => t('كل الحالات'), 'active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('تحت المراجعة'), 'rejected' => t('مرفوضة'), 'completed' => t('خلصت'), 'error' => t('فيها مشكلة')] as $k => $v): ?>
