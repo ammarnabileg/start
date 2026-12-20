@@ -47,14 +47,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('acr_put') && (isse
         $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100);
         if ($name === '') { flash('error', t('اكتب اسمًا للرد التلقائي.')); redirect($back); }
         $tg = array_values(array_intersect(['comment', 'dm'], (array)$_POST['targets']));
-        if (!$tg) { flash('error', t('اختر التعليقات أو الرسائل أو كليهما.')); redirect($back); }
-        $accId = (string)($_POST['account_id'] ?? ''); $acc = null;
-        if ($z) foreach (ip_accounts($z, array_values(array_unique(array_merge(ip_automation_platforms(), acr_dm_platforms())))) as $x) if ($x['_id'] === $accId) $acc = $x;
-        if (!$acc) { flash('error', t('اختار الحساب.')); redirect($back); }
-        $pl = (string)$acc['platform'];
-        if (!in_array($pl, ip_automation_platforms(), true)) $tg = array_values(array_diff($tg, ['comment']));
-        if (!in_array($pl, acr_dm_platforms(), true)) $tg = array_values(array_diff($tg, ['dm']));
-        if (!$tg) { flash('error', t('هذا الحساب لا يدعم ما اخترته.')); redirect($back); }
+        $tg = $tg ? [$tg[0]] : []; // نوع واحد فقط لكل رد تلقائي
+        if (!$tg) { flash('error', t('اختر التعليقات أو الرسائل.')); redirect($back); }
+        $want = array_values(array_unique(array_map('strval', (array)($_POST['account_ids'] ?? ($_POST['account_id'] ?? [])))));
+        $accs = [];
+        if ($z) foreach (ip_accounts($z, array_values(array_unique(array_merge(ip_automation_platforms(), acr_dm_platforms())))) as $x) if (in_array($x['_id'], $want, true)) {
+            $okp = $tg[0] === 'comment' ? in_array((string)$x['platform'], ip_automation_platforms(), true) : in_array((string)$x['platform'], acr_dm_platforms(), true);
+            if ($okp) $accs[] = $x;
+        }
+        if (!$accs) { flash('error', t('اختر حسابًا واحدًا على الأقل يدعم ما اخترته.')); redirect($back); }
         $mode = (($_POST['reply_mode'] ?? '') === 'ai') ? 'ai' : 'fixed';
         $dmode = (($_POST['dm_mode'] ?? '') === 'ai') ? 'ai' : 'fixed';
         $dmText = mb_substr(trim((string)($_POST['dm_message'] ?? '')), 0, 1000); $dIns = mb_substr(trim((string)($_POST['dm_instructions'] ?? '')), 0, 500);
@@ -63,18 +64,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && function_exists('acr_put') && (isse
         if ((($mode === 'ai' && in_array('comment', $tg, true)) || $dmode === 'ai') && (!function_exists('ai_connection') || !ai_connection())) { flash('error', t('اربط الذكاء الاصطناعي من صفحة التكاملات أولًا.')); redirect($back); }
         $match = (string)($_POST['match_mode'] ?? 'contains'); if (!in_array($match, ['exact', 'contains', 'word'], true)) $match = 'contains';
         $kw = ip_split_keywords((string)($_POST['keywords'] ?? '')); $on = !empty($_POST['is_active']);
+        $firstId = '';
+        foreach ($accs as $acc) { $accId = (string)$acc['_id']; $pl = (string)$acc['platform'];
         $base = ['acc' => $accId, 'plat' => $pl, 'acc_name' => (string)($acc['displayName'] ?? $acc['username'] ?? ''), 'name' => $name, 'kw' => $kw, 'match' => $match, 'n' => 0, 'log' => [], 'created' => time()];
         $ids = []; foreach ($tg as $k) $ids[$k] = 'ai_' . bin2hex(random_bytes(5));
         foreach ($tg as $k) {
             $r = $base + ['id' => $ids[$k], 'trig' => $k];
-            if (count($ids) > 1) $r['pair'] = $ids[$k === 'dm' ? 'comment' : 'dm'];
             if ($k === 'comment') { $r += ['post' => trim((string)($_POST['platform_post_id'] ?? '')), 'mode' => $mode, 'ins' => mb_substr(trim((string)($_POST['ai_instructions'] ?? '')), 0, 500), 'reply' => $cReply, 'dmode' => ip_automation_dm_platform($pl) ? $dmode : 'none', 'dtext' => $dmText, 'dins' => $dIns]; }
             else { $r += ['post' => '', 'mode' => $dmode, 'text' => $dmText, 'ins' => $dIns]; }
             acr_put($wid0, $setOn($r, $on));
         }
+        if ($firstId === '') $firstId = $ids[$tg[0]];
+        }
         log_activity('automation.create', $name);
-        flash('success', count($tg) > 1 ? t('تم إنشاء الرد التلقائي على التعليقات والرسائل معًا بالإعدادات نفسها.') : t('تم إنشاء الرد التلقائي.'));
-        redirect(url('automations', ['id' => $ids[$tg[0]]]));
+        flash('success', count($accs) > 1 ? t('تم إنشاء الرد التلقائي على %s حسابات.', count($accs)) : t('تم إنشاء الرد التلقائي.'));
+        redirect(url('automations', ['id' => $firstId]));
     }
     if ($act === 'create' || $act === 'update') {
         $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100);
@@ -336,10 +340,10 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
               <section class="space-y-2">
                 <b class="text-sm text-ink-900"><?= e(t('يعمل على')) ?></b>
                 <div class="grid sm:grid-cols-2 gap-2" id="au-tg">
-                  <label class="au-kc on"><input type="checkbox" name="targets[]" value="comment" class="sr-only" checked><b><?= e(t('التعليقات')) ?></b><small><?= e(t('رد عام تحت التعليق، ورسالة خاصة لصاحبه')) ?></small></label>
-                  <label class="au-kc on"><input type="checkbox" name="targets[]" value="dm" class="sr-only" checked><b><?= e(t('الرسائل الخاصة')) ?></b><small><?= e(t('رد تلقائي في المحادثة')) ?></small></label>
+                  <label class="au-kc on"><input type="radio" name="targets[]" value="comment" class="sr-only" checked><b><?= e(t('التعليقات')) ?></b><small><?= e(t('رد عام تحت التعليق، ورسالة خاصة لصاحبه')) ?></small></label>
+                  <label class="au-kc"><input type="radio" name="targets[]" value="dm" class="sr-only"><b><?= e(t('الرسائل الخاصة')) ?></b><small><?= e(t('رد تلقائي في المحادثة')) ?></small></label>
                 </div>
-                <p class="text-[11px] text-ink-500"><?= e(t('الكلمات والرسالة الخاصة واحدة للاثنين. يُتجاهل ما لا يدعمه الحساب المختار.')) ?></p>
+                <p class="text-[11px] text-ink-500"><?= e(t('اختر نوعًا واحدًا لكل رد تلقائي. ويمكنك اختيار أكثر من حساب، فتُنشأ قاعدة مستقلة لكل حساب.')) ?></p>
               </section>
               <?php endif; ?>
               <?php if ($trig === 'dm'): ?><input type="hidden" name="trigger" value="dm"><?php endif; ?>
@@ -350,7 +354,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                   <div class="grid sm:grid-cols-2 gap-2" id="au-accs">
                     <?php foreach ($accounts as $i => $acc): ?>
                       <label class="flex items-center gap-2.5 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:ring-2 has-[:checked]:ring-brand-500/20 transition">
-                        <input type="radio" name="account_id" value="<?= e($acc['_id']) ?>" data-plat="<?= e($acc['platform'] ?? '') ?>" class="sr-only" <?= $i === 0 ? 'checked' : '' ?> required>
+                        <input type="<?= $current ? 'radio' : 'checkbox' ?>" name="<?= $current ? 'account_id' : 'account_ids[]' ?>" value="<?= e($acc['_id']) ?>" data-plat="<?= e($acc['platform'] ?? '') ?>" data-c="<?= in_array((string)($acc['platform'] ?? ''), ip_automation_platforms(), true) ? 1 : 0 ?>" data-d="<?= in_array((string)($acc['platform'] ?? ''), acr_dm_platforms(), true) ? 1 : 0 ?>" class="sr-only" <?= $i === 0 ? 'checked' : '' ?>>
                         <?= platform_icon((string)($acc['platform'] ?? ''), 'w-5 h-5') ?><span class="text-sm truncate"><?= e(ip_account_label($acc)) ?></span>
                       </label>
                     <?php endforeach; ?>
@@ -426,7 +430,10 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 </div>
                 <p class="text-[11px] text-ink-500"><?= e(t('متاحة على إنستجرام وفيسبوك فقط.')) ?></p>
               </section>
-              <script>(function(){var g=document.getElementById('au-tg');if(!g)return;var f=function(){var c=g.querySelector('[value=comment]').checked,d=g.querySelector('[value=dm]').checked;g.querySelectorAll('label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});var s3=document.getElementById('au-s3');if(s3)s3.classList.toggle('hidden',!c);var p=document.querySelector('details:has([name=platform_post_id])');if(p)p.classList.toggle('hidden',!c);};g.addEventListener('change',function(e){if(!g.querySelector('input:checked')){e.target.checked=true;}f();});f();})();</script>
+              <script>(function(){var g=document.getElementById('au-tg');if(!g)return;var A=document.getElementById('au-accs');var f=function(){var c=g.querySelector('[value=comment]').checked;g.querySelectorAll('label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});var s3=document.getElementById('au-s3');if(s3)s3.classList.toggle('hidden',!c);var p=document.querySelector('details:has([name=platform_post_id])');if(p)p.classList.toggle('hidden',!c);
+if(A){var k=c?'c':'d',any=false;A.querySelectorAll('input[name="account_ids[]"]').forEach(function(i){var ok=i.dataset[k]==='1';i.closest('label').classList.toggle('hidden',!ok);if(!ok)i.checked=false;if(i.checked)any=true;});if(!any){var x=A.querySelector('label:not(.hidden) input');if(x)x.checked=true;}}};
+g.addEventListener('change',f);f();
+var fm=g.closest('form');if(fm)fm.addEventListener('submit',function(e){if(A&&!A.querySelector('input[name="account_ids[]"]:checked')){e.preventDefault();alert(<?= json_encode(t('اختر حسابًا واحدًا على الأقل.'), JSON_UNESCAPED_UNICODE) ?>);}});})();</script>
               <script>(function(){var g=document.getElementById('au-dmode');if(!g)return;var p=function(){var ai=!!g.querySelector('input[value=ai]:checked');document.getElementById('au-dmai').classList.toggle('hidden',!ai);document.getElementById('au-dmfixed').classList.toggle('hidden',ai);};g.addEventListener('change',p);p();})();</script>
               <?php endif; ?>
             </div>

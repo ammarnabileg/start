@@ -682,4 +682,9 @@ return [
 "الشهر الماضي" => "Last month",
 "تقرير الشهر الحالي" => "Current month report",
 "تقرير الأسبوع الحالي" => "Current week report",
+"اختر التعليقات أو الرسائل." => "Choose comments or messages.",
+"اختر حسابًا واحدًا على الأقل يدعم ما اخترته." => "Choose at least one account that supports your choice.",
+"تم إنشاء الرد التلقائي على %s حسابات." => "Auto-reply created on %s accounts.",
+"اختر نوعًا واحدًا لكل رد تلقائي. ويمكنك اختيار أكثر من حساب، فتُنشأ قاعدة مستقلة لكل حساب." => "Pick one type per auto-reply. You can select several accounts; a separate rule is created for each.",
+"اختر حسابًا واحدًا على الأقل." => "Choose at least one account.",
 ];
