@@ -696,4 +696,5 @@ return [
 "اطلب من صاحب الشركة ربط حساب الإعلانات." => "Ask the company owner to connect the ad account.",
 "أي حساب تريد ربط إعلاناته؟" => "Which account's ads do you want to connect?",
 "اختر الحساب الذي يدير إعلاناتك" => "Choose the account that manages your ads",
+"لا يمكن ربط حساب الإعلانات: باقة Zernio الحالية تسمح بحسابين فقط، وهما مشغولان بحسابَي لينكدإن المربوطين للنشر. أضف وسيلة دفع في Zernio، أو افصل أحد الحسابين، ثم أعد المحاولة." => "Can't connect the ad account: your current Zernio plan allows only 2 accounts, both used by the 2 LinkedIn accounts connected for posting. Add a payment method in Zernio or disconnect one of them, then try again.",
 ];
