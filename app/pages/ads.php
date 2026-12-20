@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                 if (!isset(ads_connect_platforms()[$pfm])) {
                     flash('error', t('اختار منصة صحيحة.'));
                 } else {
-                    $r = ads_connect_url($z, $pfm, base_url() . '/' . url('ads'));
+                    $r = ads_connect_url($z, $pfm, base_url() . '/' . url('ads'), (string)($_POST['account_id'] ?? ''));
                     if (!empty($r['authUrl'])) {
                         log_activity('ads.connect', $pfm);
                         header('Location: ' . $r['authUrl']);

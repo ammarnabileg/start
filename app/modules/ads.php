@@ -107,12 +107,11 @@ function ads_usable_accounts(Zernio $z, array $connections, bool $metaOnly = fal
 }
 
 /** رابط ربط حساب إعلانات (Zernio بيرجع authUrl) */
-function ads_connect_url(Zernio $z, string $platform, string $redirect): array
+function ads_connect_url(Zernio $z, string $platform, string $redirect, string $accountId = ''): array
 {
-    return $z->request('GET', '/v1/connect/' . rawurlencode($platform) . '/ads', [
-        'profileId' => current_profile_id($z),
-        'redirect_url' => $redirect,
-    ]);
+    $q = ['profileId' => current_profile_id($z), 'redirect_url' => $redirect];
+    if ($accountId !== '') $q['accountId'] = $accountId; // لازم لو فيه أكتر من حساب من نفس المنصة
+    return $z->request('GET', '/v1/connect/' . rawurlencode($platform) . '/ads', $q);
 }
 
 /* ---------- الحملات ---------- */
@@ -309,11 +308,17 @@ function ads_budget_text(?array $b, ?string $cur = null): string
 function ads_empty_state(): void
 {
     ?>
-    <div class="card p-6 text-center">
-      <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-ink-100 text-ink-500 flex items-center justify-center"><?= ui_icon('megaphone', 'w-7 h-7') ?></div>
-      <h2 class="font-bold text-ink-900 text-lg"><?= e(t('مفيش حساب إعلانات مربوط لسه')) ?></h2>
-      <p class="text-sm text-ink-600 mt-2 max-w-xl mx-auto"><?= e(t('عشان تدير إعلاناتك من هنا، لازم تربط حساب إعلانات (Meta، Google، TikTok، LinkedIn ...). الربط بيفتح صفحة المنصة نفسها عشان توافق، وبعدها هترجع هنا تلقائياً.')) ?></p>
+    <div class="adx-empty">
+      <div class="adx-hd">
+        <span class="adx-ic"><?= ui_icon('megaphone', 'w-7 h-7') ?></span>
+        <div>
+          <h2><?= e(t('اربط حساب إعلاناتك وابدأ أول حملة')) ?></h2>
+          <p><?= e(t('اختر المنصة، فتُفتح صفحتها للموافقة، ثم تعود إلى هنا تلقائيًا وتظهر حساباتك وحملاتك.')) ?></p>
+        </div>
+      </div>
+      <ol class="adx-steps"><li><b>1</b><?= e(t('اختر المنصة')) ?></li><li><b>2</b><?= e(t('وافق على الصلاحيات في صفحتها')) ?></li><li><b>3</b><?= e(t('عد إلى هنا وأنشئ حملتك')) ?></li></ol>
       <?php ads_connect_buttons(); ?>
+      <p class="adx-note"><?= e(t('إن كان حسابك على لينكدإن أو فيسبوك مربوطًا للنشر وله صلاحية على حساب إعلانات، فستظهر حساباته الإعلانية هنا دون ربط جديد، بشرط أن يكون حساب الإعلانات نشطًا.')) ?></p>
     </div>
     <?php
 }
@@ -321,17 +326,23 @@ function ads_empty_state(): void
 function ads_connect_buttons(): void
 {
     if (!can('ads.spend')) {
-        echo '<p class="text-sm text-ink-500 mt-4">' . e(t('اطلب من صاحب الشركة يربط حساب الإعلانات.')) . '</p>';
+        echo '<p class="text-sm text-ink-500 mt-4">' . e(t('اطلب من صاحب الشركة ربط حساب الإعلانات.')) . '</p>';
         return;
     }
     ?>
-    <form method="post" action="<?= e(url('ads')) ?>" class="mt-4 flex flex-wrap items-center justify-center gap-2" data-no-ajax>
+    <form method="post" action="<?= e(url('ads')) ?>" class="adx-form" data-no-ajax>
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="connect">
-      <select name="platform" class="input !mt-0 !w-auto">
-        <?php foreach (ads_connect_platforms() as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?>
-      </select>
-      <button class="btn-primary"><?= e(t('ربط حساب إعلانات')) ?></button>
+      <div class="adx-plats">
+        <?php $i = 0; foreach (ads_connect_platforms() as $k => $v): ?>
+          <label class="adx-pl"><input type="radio" name="platform" value="<?= e($k) ?>" class="sr-only" <?= $i++ === 0 ? 'checked' : '' ?>><?= platform_icon($k === 'googleads' ? 'google' : ($k === 'redditads' ? 'reddit' : ($k === 'microsoftads' ? 'bing' : $k)), 'w-6 h-6') ?><span><?= e($v) ?></span></label>
+        <?php endforeach; ?>
+      </div>
+      <?php $soc = []; try { $zz = zernio_or_null(); if ($zz) foreach (ads_connections($zz) as $a) $soc[] = ['id' => (string)$a['_id'], 'p' => (string)($a['platform'] ?? ''), 'n' => (string)($a['displayName'] ?? $a['username'] ?? '')]; } catch (Throwable $e) {} ?>
+      <div class="adx-acc hidden" data-socs="<?= e(json_encode($soc, JSON_UNESCAPED_UNICODE)) ?>"><label><span><?= e(t('أي حساب تريد ربط إعلاناته؟')) ?></span><select name="account_id" class="input"></select></label></div>
+      <button class="btn-primary adx-go"><?= e(t('ربط حساب إعلانات')) ?></button>
+      <script>(function(){var f=document.currentScript.closest('form'),w=f.querySelector('.adx-acc'),sel=w.querySelector('select'),S=JSON.parse(w.dataset.socs||'[]');var m={facebook:['facebook','instagram','metaads'],linkedin:['linkedin','linkedinads'],tiktok:['tiktok','tiktokads'],twitter:['twitter','xads'],pinterest:['pinterest','pinterestads']};
+      var up=function(){var p=(f.querySelector('[name=platform]:checked')||{}).value,ok=m[p]||[p],L=S.filter(function(a){return ok.indexOf(a.p)>-1;});sel.innerHTML=L.map(function(a){var o=document.createElement('option');o.value=a.id;o.textContent=a.n||a.id;return o.outerHTML;}).join('');w.classList.toggle('hidden',L.length<2);sel.disabled=L.length<2;};f.addEventListener('change',function(e){if(e.target.name==='platform')up();});up();})();</script>
     </form>
     <?php
 }

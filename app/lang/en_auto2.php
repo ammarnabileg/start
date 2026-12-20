@@ -687,4 +687,12 @@ return [
 "تم إنشاء الرد التلقائي على %s حسابات." => "Auto-reply created on %s accounts.",
 "اختر نوعًا واحدًا لكل رد تلقائي. ويمكنك اختيار أكثر من حساب، فتُنشأ قاعدة مستقلة لكل حساب." => "Pick one type per auto-reply. You can select several accounts; a separate rule is created for each.",
 "اختر حسابًا واحدًا على الأقل." => "Choose at least one account.",
+"اربط حساب إعلاناتك وابدأ أول حملة" => "Connect your ad account and launch your first campaign",
+"اختر المنصة، فتُفتح صفحتها للموافقة، ثم تعود إلى هنا تلقائيًا وتظهر حساباتك وحملاتك." => "Pick the platform; its page opens for approval, then you return here automatically and your accounts and campaigns appear.",
+"اختر المنصة" => "Pick the platform",
+"وافق على الصلاحيات في صفحتها" => "Approve the permissions on its page",
+"عد إلى هنا وأنشئ حملتك" => "Come back here and create your campaign",
+"إن كان حسابك على لينكدإن أو فيسبوك مربوطًا للنشر وله صلاحية على حساب إعلانات، فستظهر حساباته الإعلانية هنا دون ربط جديد، بشرط أن يكون حساب الإعلانات نشطًا." => "If your LinkedIn or Facebook account is connected for posting and has access to an ad account, its ad accounts appear here without a new connection, as long as the ad account is active.",
+"اطلب من صاحب الشركة ربط حساب الإعلانات." => "Ask the company owner to connect the ad account.",
+"أي حساب تريد ربط إعلاناته؟" => "Which account's ads do you want to connect?",
 ];
