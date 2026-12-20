@@ -183,7 +183,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             }
         }
     } catch (ZernioException $ex) {
-        flash('error', $ex->getMessage());
+        $msg = $ex->getMessage();
+        if (($action ?? '') === 'connect' && ((int)($ex->status ?? 0) === 402 || stripos($msg, 'payment method') !== false)) {
+            // باقة Zernio المجانية: حسابان فقط لكل مفتاح، وربط الإعلانات يُحسب حسابًا ثالثًا
+            $msg = t('لا يمكن ربط حساب الإعلانات: باقة Zernio الحالية تسمح بحسابين فقط، وهما مشغولان بحسابَي لينكدإن المربوطين للنشر. أضف وسيلة دفع في Zernio، أو افصل أحد الحسابين، ثم أعد المحاولة.');
+        }
+        flash('error', $msg);
     }
     redirect($back);
 }
