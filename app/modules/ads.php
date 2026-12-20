@@ -338,11 +338,18 @@ function ads_connect_buttons(): void
           <label class="adx-pl"><input type="radio" name="platform" value="<?= e($k) ?>" class="sr-only" <?= $i++ === 0 ? 'checked' : '' ?>><?= platform_icon($k === 'googleads' ? 'google' : ($k === 'redditads' ? 'reddit' : ($k === 'microsoftads' ? 'bing' : $k)), 'w-6 h-6') ?><span><?= e($v) ?></span></label>
         <?php endforeach; ?>
       </div>
-      <?php $soc = []; try { $zz = zernio_or_null(); if ($zz) foreach (ads_connections($zz) as $a) $soc[] = ['id' => (string)$a['_id'], 'p' => (string)($a['platform'] ?? ''), 'n' => (string)($a['displayName'] ?? $a['username'] ?? '')]; } catch (Throwable $e) {} ?>
-      <div class="adx-acc hidden" data-socs="<?= e(json_encode($soc, JSON_UNESCAPED_UNICODE)) ?>"><label><span><?= e(t('أي حساب تريد ربط إعلاناته؟')) ?></span><select name="account_id" class="input"></select></label></div>
+      <?php $soc = []; try { $zz = zernio_or_null(); if ($zz) foreach (ads_connections($zz) as $a) $soc[] = ['id' => (string)$a['_id'], 'p' => (string)($a['platform'] ?? ''), 'n' => (string)($a['displayName'] ?? $a['username'] ?? ''), 'u' => (string)($a['username'] ?? ''), 'img' => (string)($a['profilePicture'] ?? $a['avatar'] ?? '')]; } catch (Throwable $e) {} ?>
+      <div class="adx-acc hidden" data-socs="<?= e(json_encode($soc, JSON_UNESCAPED_UNICODE)) ?>">
+        <div class="adx-acc-h"><b>2</b><span><?= e(t('اختر الحساب الذي يدير إعلاناتك')) ?></span></div>
+        <div class="adx-accs"></div>
+      </div>
       <button class="btn-primary adx-go"><?= e(t('ربط حساب إعلانات')) ?></button>
-      <script>(function(){var f=document.currentScript.closest('form'),w=f.querySelector('.adx-acc'),sel=w.querySelector('select'),S=JSON.parse(w.dataset.socs||'[]');var m={facebook:['facebook','instagram','metaads'],linkedin:['linkedin','linkedinads'],tiktok:['tiktok','tiktokads'],twitter:['twitter','xads'],pinterest:['pinterest','pinterestads']};
-      var up=function(){var p=(f.querySelector('[name=platform]:checked')||{}).value,ok=m[p]||[p],L=S.filter(function(a){return ok.indexOf(a.p)>-1;});sel.innerHTML=L.map(function(a){var o=document.createElement('option');o.value=a.id;o.textContent=a.n||a.id;return o.outerHTML;}).join('');w.classList.toggle('hidden',L.length<2);sel.disabled=L.length<2;};f.addEventListener('change',function(e){if(e.target.name==='platform')up();});up();})();</script>
+      <script>(function(){var f=document.currentScript.closest('form'),w=f.querySelector('.adx-acc'),box=w.querySelector('.adx-accs'),S=JSON.parse(w.dataset.socs||'[]');var m={facebook:['facebook','instagram','metaads'],linkedin:['linkedin','linkedinads'],tiktok:['tiktok','tiktokads'],twitter:['twitter','xads'],pinterest:['pinterest','pinterestads']};
+      var esc=function(x){var d=document.createElement('div');d.textContent=x;return d.innerHTML;};
+      var up=function(){var p=(f.querySelector('[name=platform]:checked')||{}).value,ok=m[p]||[p],L=S.filter(function(a){return ok.indexOf(a.p)>-1;});
+        box.innerHTML=L.length<2?'':L.map(function(a,i){var ini=esc((a.n||'?').trim().charAt(0));return '<label class="adx-ac"><input type="radio" name="account_id" value="'+esc(a.id)+'" class="sr-only"'+(i===0?' checked':'')+'>'+(a.img?'<img src="'+esc(a.img)+'" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{textContent:\''+ini+'\'}))">':'<i>'+ini+'</i>')+'<span><b>'+esc(a.n||a.id)+'</b>'+(a.u&&a.u!==a.n?'<small dir="ltr">'+esc(a.u)+'</small>':'')+'</span></label>';}).join('');
+        w.classList.toggle('hidden',L.length<2);};
+      f.addEventListener('change',function(e){if(e.target.name==='platform')up();});up();})();</script>
     </form>
     <?php
 }

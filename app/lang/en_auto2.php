@@ -695,4 +695,5 @@ return [
 "إن كان حسابك على لينكدإن أو فيسبوك مربوطًا للنشر وله صلاحية على حساب إعلانات، فستظهر حساباته الإعلانية هنا دون ربط جديد، بشرط أن يكون حساب الإعلانات نشطًا." => "If your LinkedIn or Facebook account is connected for posting and has access to an ad account, its ad accounts appear here without a new connection, as long as the ad account is active.",
 "اطلب من صاحب الشركة ربط حساب الإعلانات." => "Ask the company owner to connect the ad account.",
 "أي حساب تريد ربط إعلاناته؟" => "Which account's ads do you want to connect?",
+"اختر الحساب الذي يدير إعلاناتك" => "Choose the account that manages your ads",
 ];
