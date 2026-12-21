@@ -88,7 +88,7 @@ if (!in_array($page, $public, true) && !current_user()) {
 }
 
 // لوحة إدارة النظام لمدير النظام بس
-$adminPages = ['system', 'admin', 'admin_demo', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide'];
+$adminPages = ['system', 'admin', 'admin_demo', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'admin_wa'];
 if (in_array($page, $adminPages, true) && !is_admin()) {
     redirect(url('dashboard'));
 }

@@ -85,7 +85,7 @@ function nav_items(): array
     ];
     if (is_admin()) {
         $items[] = ['key' => 'admin', 'label' => t('إدارة المنصة'), 'section' => t('النظام'),
-            'tabs' => ['admin' => t('نظرة عامة'), 'admin_workspaces' => t('الشركات'), 'admin_users' => t('المستخدمين'), 'admin_activity' => t('سجل النشاط'), 'admin_compare' => t('مقارنة الشركات'), 'admin_demo' => t('البيئة التجريبية'), 'styleguide' => t('نظام التصميم'), 'system' => t('إعدادات المنصة')]];
+            'tabs' => ['admin' => t('نظرة عامة'), 'admin_workspaces' => t('الشركات'), 'admin_users' => t('المستخدمين'), 'admin_activity' => t('سجل النشاط'), 'admin_compare' => t('مقارنة الشركات'), 'admin_demo' => t('البيئة التجريبية'), 'admin_wa' => t('محادثات واتساب'), 'styleguide' => t('نظام التصميم'), 'system' => t('إعدادات المنصة')]];
     }
     $out = [];
     foreach ($items as $i) {
