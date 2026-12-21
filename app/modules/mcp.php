@@ -431,7 +431,12 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $try('followups', function () use ($wid) { if (!function_exists('crm_brief_data')) return null; $B = crm_brief_data($wid, 0); $c = []; foreach ($B as $k => $v) if (is_array($v)) $c[$k] = count($v); elseif (is_scalar($v)) $c[$k] = $v; return $c; });
             $try('competitors', function () { return function_exists('comp_list') ? count(comp_list()) : null; });
             $try('form_responses_7d', function () use ($wid) { if (!function_exists('frm_all')) return null; $n = 0; foreach (frm_all($wid) as $f) foreach (frm_responses($wid, (string)$f['id'], 500) as $r) if (strtotime((string)($r['created_at'] ?? $r['at'] ?? '')) > time() - 604800) $n++; return $n; });
-            $try('tenders', function () use ($wid) { return ['new_last_7_days' => (int)db()->query("SELECT COUNT(*) FROM tenders WHERE first_seen >= NOW() - INTERVAL 7 DAY")->fetchColumn()]; });
+            $try('tenders', function () use ($wid) { if (!function_exists('tnd_list')) return null; $wk = time() - 604800; $new = 0; $open = 0; $soon = 0;
+                foreach (tnd_list(false, 500) as $t) { // المطابقة لنشاط الشركة فقط (كما في صفحة المنافسات)
+                    $dl = strtotime((string)($t['deadline'] ?? '')); if ($dl && $dl < time()) continue;
+                    $open++; if (strtotime((string)($t['first_seen'] ?? '')) >= $wk) $new++; if ($dl && $dl < time() + 7 * 86400) $soon++;
+                }
+                return ['matching_open' => $open, 'matching_new_last_7_days' => $new, 'matching_deadline_within_7_days' => $soon]; });
             $try('posts', function () { $z = zernio_or_null(); if (!$z) return 'not connected'; $c = []; foreach (['scheduled', 'failed', 'published'] as $stt) $c[$stt] = count($z->posts(['limit' => 50, 'status' => $stt, 'profileId' => zernio_profile()])['posts'] ?? []); return $c; });
             $try('goals', function () use ($wid) { return function_exists('rp_goals') ? array_map(function ($g) { return ['target' => (float)$g['target'], 'achieved' => $g['achieved'] === null ? null : (float)$g['achieved']]; }, rp_goals($wid, date('Y-m'))) : null; });
             $try('integrations', function () use ($wid) { $st = db()->prepare("SELECT DISTINCT provider FROM connectors WHERE workspace_id = ?"); $st->execute([$wid]); return $st->fetchAll(PDO::FETCH_COLUMN); });
