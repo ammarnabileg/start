@@ -741,4 +741,5 @@ return [
 "اكتب ردًّا يُرسل من رقم AIPush…" => "Type a reply sent from the AIPush number…",
 "نموذج الذكاء الاصطناعي للوكيل (OpenRouter)" => "Agent AI model (OpenRouter)",
 "رد صوتي" => "Voice reply",
+"مفتاح Gemini للصوت (اختياري)" => "Gemini key for voice (optional)",
 ];
