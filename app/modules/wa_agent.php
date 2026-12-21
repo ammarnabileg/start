@@ -278,6 +278,26 @@ function wa_agent_handle(array $msg): void
 }
 
 /** الوكيل: يقرّر الأداة (من أدوات MCP) ويرد. بروتوكول JSON بسيط يعمل مع كل المزودين */
+/** نموذج قوي للوكيل (يستدعي الأدوات بدقة): OpenRouter بنموذج محدد، ثم احتياطي، ثم سلسلة المهمة العادية */
+function wa_agent_llm(array $m, int $max): array
+{
+    $models = array_values(array_unique(array_filter([(string)setting('wa_agent_model', ''), 'anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])));
+    foreach (ai_connections() as $c) {
+        if ($c['provider'] !== 'openrouter') continue;
+        foreach ($models as $mod) {
+            try {
+                $c['settings']['or_model'] = $mod;
+                $r = ai_chat_openrouter($c, $m, $max);
+                if (trim((string)$r['text']) === '') continue;
+                $r['cost'] = ai_log_usage((int)ws('id'), 'assistant', 'openrouter', (string)$r['model'], (array)($r['usage'] ?? []));
+                return $r;
+            } catch (Throwable $e) { error_log('wa_agent llm ' . $mod . ': ' . $e->getMessage()); }
+        }
+        break;
+    }
+    return ai_chat($m, $max, 'assistant');
+}
+
 function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId): string
 {
     $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, mcp_tools());
@@ -292,7 +312,7 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId):
     foreach ($past as $p) $m[] = ['role' => $p['role'] === 'agent' ? 'assistant' : 'user', 'content' => mb_substr((string)$p['body'], 0, 1500)];
     $m[] = ['role' => 'user', 'content' => $q];
     for ($i = 0; $i < 7; $i++) {
-        $r = ai_chat($m, 1200, 'assistant');
+        $r = wa_agent_llm($m, 1500);
         $raw = trim((string)$r['text']);
         $j = json_decode(preg_replace('/^```(?:json)?|```$/m', '', $raw), true);
         if (!is_array($j) && preg_match('/\{.*\}/s', $raw, $mm)) $j = json_decode($mm[0], true);
