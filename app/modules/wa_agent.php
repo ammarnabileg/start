@@ -243,7 +243,7 @@ function wa_agent_tts(string $text): string
     $bin = $dir . '/piper/piper';
     $en = !preg_match('/\p{Arabic}/u', $text);
     $model = $dir . ($en ? '/en.onnx' : '/ar.onnx');
-    if (!is_file($bin) || !is_file($model) || !function_exists('proc_open')) return '';
+    if (!is_file($bin) || !is_file($model) || !function_exists('proc_open')) return wa_agent_tts_google($text, $en ? 'en' : 'ar');
     // نص صالح للنطق: بلا رموز واتساب ولا روابط
     $t = preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u', '/\n{2,}/'], ['', '', "\n"], $text);
     $t = mb_substr(trim($t), 0, 900);
@@ -253,7 +253,30 @@ function wa_agent_tts(string $text): string
     if (!is_resource($p)) return '';
     fwrite($pipes[0], str_replace("\n", ' ', $t)); fclose($pipes[0]); stream_get_contents($pipes[1]); stream_get_contents($pipes[2]); proc_close($p);
     $wav = is_file($out) ? (string)file_get_contents($out) : ''; @unlink($out);
-    return strlen($wav) > 1000 ? $wav : '';
+    return strlen($wav) > 1000 ? $wav : wa_agent_tts_google($text, $en ? 'en' : 'ar');
+}
+
+/** صوت مجاني بلا تثبيت: قراءة Google الصوتية (MP3)، تُقسَّم الجمل إلى مقاطع قصيرة ثم تُدمج */
+function wa_agent_tts_google(string $text, string $lang): string
+{
+    $t = preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u', '/\s+/u'], ['', '', ' '], $text);
+    $t = trim(mb_substr($t, 0, 1200));
+    if ($t === '') return '';
+    $parts = []; $cur = '';
+    foreach (preg_split('/(?<=[.!?؟،,:؛\n])\s+|\s+/u', $t) as $w) {
+        if ($w === '') continue;
+        if (mb_strlen($cur . ' ' . $w) > 180 && $cur !== '') { $parts[] = $cur; $cur = $w; } else $cur = trim($cur . ' ' . $w);
+    }
+    if ($cur !== '') $parts[] = $cur;
+    $mp3 = '';
+    foreach ($parts as $i => $q) {
+        $ch = net_curl_init('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' . $lang . '&total=' . count($parts) . '&idx=' . $i . '&textlen=' . mb_strlen($q) . '&q=' . rawurlencode($q));
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0 Safari/537.36', CURLOPT_REFERER => 'https://translate.google.com/']);
+        $b = (string)curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        if ($st !== 200 || strlen($b) < 200) { error_log('wa_agent gtts ' . $st); return ''; }
+        $mp3 .= $b;
+    }
+    return $mp3;
 }
 
 /** يرسل الرد رسالة صوتية (Evolution يحوّلها إلى تسجيل واتساب) */
