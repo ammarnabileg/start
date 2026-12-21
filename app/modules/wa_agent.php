@@ -402,11 +402,16 @@ function wa_agent_handle(array $msg): void
             return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id']);
         });
     } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
-    // سأل بتسجيل صوتي → نرد بتسجيل صوتي (Piper) ثم النص للرجوع إليه
-    if ($msg['audio'] && wa_agent_send_voice($phone, (string)$reply)) {
-        db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, 'agent', ?, 1)")->execute([$phone, '🔊 رد صوتي']);
-    }
+    // النص أولًا فورًا، ثم التسجيل الصوتي حين يجهز (إن سأل بتسجيل)
     wa_agent_send($phone, (string)$reply);
+    if ($msg['audio']) {
+        $c = wa_agent_cfg(); $ch = net_curl_init($c['url'] . '/chat/sendPresence/' . rawurlencode($c['instance']));
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT_MS => 700, CURLOPT_NOSIGNAL => 1,
+            CURLOPT_HTTPHEADER => ['apikey: ' . $c['key'], 'Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => json_encode(['number' => $phone, 'presence' => 'recording', 'delay' => 15000])]);
+        @curl_exec($ch); curl_close($ch);
+        if (wa_agent_send_voice($phone, (string)$reply)) db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, 'agent', ?, 1)")->execute([$phone, '🔊 رد صوتي']);
+    }
 }
 
 /** الوكيل: يقرّر الأداة (من أدوات MCP) ويرد. بروتوكول JSON بسيط يعمل مع كل المزودين */
