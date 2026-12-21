@@ -285,18 +285,28 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId):
     $past = array_reverse($hist->fetchAll() ?: []); array_pop($past); // آخر واحدة هي الرسالة الحالية
     $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». ترد بالعربية الفصحى المبسطة، بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
         . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
-        . "لا تخترع بيانات؛ استخدم الأدوات للحصول عليها. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        . "اليوم " . date('Y-m-d') . ". أي سؤال عن أرقام أو حالة أو بيانات يجب أن تستدعي له أداة أولًا ثم تجيب بالأرقام الفعلية، ولا تكتفِ بوصف ما ستفعله. "
+        . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
+        . "لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $m = [['role' => 'system', 'content' => $sys]];
     foreach ($past as $p) $m[] = ['role' => $p['role'] === 'agent' ? 'assistant' : 'user', 'content' => mb_substr((string)$p['body'], 0, 1500)];
     $m[] = ['role' => 'user', 'content' => $q];
-    for ($i = 0; $i < 5; $i++) {
-        $r = ai_chat($m, 900, 'assistant');
+    for ($i = 0; $i < 7; $i++) {
+        $r = ai_chat($m, 1200, 'assistant');
         $raw = trim((string)$r['text']);
         $j = json_decode(preg_replace('/^```(?:json)?|```$/m', '', $raw), true);
         if (!is_array($j) && preg_match('/\{.*\}/s', $raw, $mm)) $j = json_decode($mm[0], true);
-        if (!is_array($j)) return $raw;
-        if (isset($j['reply'])) return (string)$j['reply'];
+        if (!is_array($j)) {
+            if (empty($nudged)) { $nudged = true; $m[] = ['role' => 'assistant', 'content' => $raw]; $m[] = ['role' => 'user', 'content' => 'أعد ردّك بصيغة JSON فقط. إن كان السؤال يحتاج بيانات فاستدعِ الأداة المناسبة الآن: {"tool":"...","args":{}}، وإلا {"reply":"..."}.']; continue; }
+            return $raw;
+        }
+        if (isset($j['reply'])) {
+            // ردّ يَعِد بالعمل دون أن يستدعي أداة: نطلب التنفيذ مرة واحدة
+            if (empty($usedTool) && empty($pushed) && preg_match('/(سأ|سوف|حسنا|حسناً|الإطلاع|الاطلاع|جارٍ|جاري)/u', (string)$j['reply']) && mb_strlen((string)$j['reply']) < 200) { $pushed = true; $m[] = ['role' => 'assistant', 'content' => $raw]; $m[] = ['role' => 'user', 'content' => 'نفّذ الآن: استدعِ الأداة المناسبة وأعطني النتيجة الفعلية بالأرقام.']; continue; }
+            return (string)$j['reply'];
+        }
         if (!empty($j['tool'])) {
+            $usedTool = true;
             $res = mcp_call((string)$j['tool'], (array)($j['args'] ?? []), $scopes, $tokenId);
             $out = (string)($res['content'][0]['text'] ?? '');
             $m[] = ['role' => 'assistant', 'content' => $raw];
