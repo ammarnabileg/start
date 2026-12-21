@@ -303,7 +303,7 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId):
     $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, mcp_tools());
     $hist = db()->prepare("SELECT role, body FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 9"); $hist->execute([$phone]);
     $past = array_reverse($hist->fetchAll() ?: []); array_pop($past); // آخر واحدة هي الرسالة الحالية
-    $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». ترد بالعربية الفصحى المبسطة، بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
+    $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». لغة الرد: إن كتب المستخدم بالإنجليزية فأجب بالإنجليزية، وإلا فأجب دائمًا بالعربية الفصحى، حتى لو كتب بالعامية المصرية أو الخليجية أو غيرها؛ ممنوع استخدام أي لهجة عامية (لا: عايز، إيه، كده، دلوقتي، وش، ليش…). أجب بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
         . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
         . "اليوم " . date('Y-m-d') . ". أي سؤال عن أرقام أو حالة أو بيانات يجب أن تستدعي له أداة أولًا ثم تجيب بالأرقام الفعلية، ولا تكتفِ بوصف ما ستفعله. "
         . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
