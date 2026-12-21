@@ -1,4 +1,21 @@
 <?php
+/** وكيل AIPush على واتساب: إعدادات الرقم على مستوى المنصة */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['wa_agent_save', 'wa_agent_hook'], true)) {
+    save_setting('wa_agent_url', mb_substr(rtrim(trim((string)($_POST['wa_url'] ?? '')), '/'), 0, 190));
+    save_setting('wa_agent_instance', mb_substr(trim((string)($_POST['wa_instance'] ?? '')), 0, 120));
+    $k = trim((string)($_POST['wa_key'] ?? ''));
+    if ($k !== '') save_setting('wa_agent_key', encrypt_secret($k)); // فارغ = يبقى المفتاح القديم
+    save_setting('wa_agent_number', preg_replace('/\D+/', '', (string)($_POST['wa_number'] ?? '')));
+    log_activity('system.wa_agent_save', '');
+    if ($_POST['action'] === 'wa_agent_hook') {
+        $err = '';
+        if (!wa_agent_ready()) $err = t('أكمل الحقول أولًا.');
+        else { try { wa_agent_set_webhook(); } catch (Throwable $ex) { $err = mb_substr($ex->getMessage(), 0, 300); } }
+        if ($err !== '') flash('error', t('تعذّر ضبط الويبهوك:') . ' ' . $err);
+        else flash('success', t('ضُبط الويبهوك على Evolution، والوكيل جاهز لاستقبال الرسائل.'));
+    } else flash('success', t('حُفظت إعدادات واتساب.'));
+    redirect(url('system') . '#wa-agent');
+}
 /** إدارة المنصة: إعدادات المنصة (لمدير النظام) */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['smtp_save', 'smtp_test'], true)) {
     $host = trim((string)($_POST['smtp_host'] ?? ''));
@@ -132,6 +149,25 @@ render(t('إعدادات المنصة'), 'system', function () {
       <div class="lg:col-span-2 flex items-center gap-3">
         <button class="btn-primary !px-8"><?= e(t('حفظ')) ?></button>
         <a href="setup.php" class="btn-ghost"><?= e(t('صفحة التحديث')) ?></a>
+      </div>
+    </form>
+
+    <!-- وكيل AIPush على واتساب -->
+    <?php $wc = wa_agent_cfg(); ?>
+    <form method="post" id="wa-agent" class="card p-6 space-y-4 max-w-5xl mt-5">
+      <?= csrf_field() ?>
+      <div><h2 class="font-semibold text-ink-900"><?= e(t('وكيل AIPush على واتساب')) ?></h2>
+        <p class="text-xs text-ink-500 mt-1"><?= e(t('الرقم الذي يراسله العملاء ليتحدثوا مع وكيل AIPush بالنص أو بالرسائل الصوتية. يعمل عبر Evolution API.')) ?></p></div>
+      <div class="grid sm:grid-cols-2 gap-4">
+        <label class="block"><span class="label"><?= e(t('رابط Evolution API')) ?></span><input name="wa_url" dir="ltr" class="input" value="<?= e($wc['url'] ?: 'https://web.hahireai.com') ?>"></label>
+        <label class="block"><span class="label"><?= e(t('اسم الـ Instance')) ?></span><input name="wa_instance" dir="ltr" class="input" value="<?= e($wc['instance'] ?: 'aipush') ?>"></label>
+        <label class="block"><span class="label"><?= e(t('مفتاح API')) ?></span><input name="wa_key" type="password" dir="ltr" autocomplete="off" class="input" placeholder="<?= e($wc['key'] !== '' ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : '') ?>"></label>
+        <label class="block"><span class="label"><?= e(t('رقم الدعم على واتساب')) ?></span><input name="wa_number" dir="ltr" class="input" value="<?= e($wc['number'] ?: '966553019197') ?>"></label>
+      </div>
+      <label class="block"><span class="label"><?= e(t('رابط الويبهوك')) ?></span><input readonly dir="ltr" class="input text-xs" value="<?= e(wa_agent_hook_url()) ?>" onclick="this.select()"></label>
+      <div class="flex flex-wrap gap-3">
+        <button name="action" value="wa_agent_save" class="btn-primary"><?= e(t('حفظ')) ?></button>
+        <button name="action" value="wa_agent_hook" class="btn-ghost"><?= e(t('حفظ وضبط الويبهوك')) ?></button>
       </div>
     </form>
 

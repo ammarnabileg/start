@@ -1,0 +1,301 @@
+<?php
+/**
+ * وكيل واتساب (AIPush عبر واتساب): المستخدم يربط رقمه بشركة من صفحة التكاملات بكود يرسله إلى رقم المنصة،
+ * ثم يكلّم الوكيل نصًّا أو بتسجيل صوتي. الوكيل يستخدم أدوات المساعد الخارجي (MCP) نفسها وبصلاحيات الربط نفسها.
+ * الإرسال والاستقبال عبر Evolution API (إعدادات المنصة: wa_agent_*).
+ */
+
+function wa_agent_tables(): void
+{
+    static $done = false; if ($done) return; $done = true;
+    db()->exec("CREATE TABLE IF NOT EXISTS wa_agent_links (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        phone VARCHAR(32) NOT NULL,
+        workspace_id INT UNSIGNED NOT NULL,
+        user_id INT UNSIGNED NULL,
+        token_id INT UNSIGNED NULL,
+        scopes VARCHAR(20) NOT NULL DEFAULT 'write',
+        active TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY phone_ws (phone, workspace_id),
+        KEY ws (workspace_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    db()->exec("CREATE TABLE IF NOT EXISTS wa_agent_codes (
+        code VARCHAR(16) NOT NULL PRIMARY KEY,
+        workspace_id INT UNSIGNED NOT NULL,
+        user_id INT UNSIGNED NULL,
+        scopes VARCHAR(20) NOT NULL DEFAULT 'write',
+        expires_at DATETIME NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    db()->exec("CREATE TABLE IF NOT EXISTS wa_agent_msgs (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        phone VARCHAR(32) NOT NULL,
+        role VARCHAR(10) NOT NULL,
+        body TEXT NOT NULL,
+        msg_id VARCHAR(80) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY ph (phone, id),
+        UNIQUE KEY mid (msg_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+/* ---------- الإعدادات (على مستوى المنصة) ---------- */
+
+function wa_agent_cfg(): array
+{
+    return [
+        'url' => rtrim((string)setting('wa_agent_url', ''), '/'),
+        'instance' => (string)setting('wa_agent_instance', ''),
+        'key' => decrypt_secret((string)setting('wa_agent_key', '')),
+        'number' => preg_replace('/\D+/', '', (string)setting('wa_agent_number', '')),
+        'secret' => (string)setting('wa_agent_secret', ''),
+    ];
+}
+
+function wa_agent_ready(): bool
+{
+    $c = wa_agent_cfg();
+    return $c['url'] !== '' && $c['instance'] !== '' && $c['key'] !== '' && $c['number'] !== '';
+}
+
+function wa_agent_hook_url(): string
+{
+    $s = (string)setting('wa_agent_secret', '');
+    if ($s === '') { $s = bin2hex(random_bytes(16)); save_setting('wa_agent_secret', $s); }
+    return base_url() . '/index.php?p=wa_agent_hook&k=' . $s;
+}
+
+/** طلب إلى Evolution API */
+function wa_agent_api(string $method, string $path, ?array $body = null): array
+{
+    $c = wa_agent_cfg();
+    $ch = net_curl_init($c['url'] . str_replace('{instance}', rawurlencode($c['instance']), $path));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_HTTPHEADER => ['apikey: ' . $c['key'], 'Content-Type: application/json']]);
+    if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE));
+    $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $er = curl_error($ch); curl_close($ch);
+    $d = json_decode((string)$raw, true);
+    if ($st < 200 || $st >= 300) throw new RuntimeException('Evolution ' . $st . ': ' . ($er ?: mb_substr((string)$raw, 0, 300)));
+    return is_array($d) ? $d : [];
+}
+
+function wa_agent_send(string $phone, string $text): void
+{
+    foreach (wa_agent_chunks($text) as $part) {
+        wa_agent_api('POST', '/message/sendText/{instance}', ['number' => $phone, 'text' => $part]);
+    }
+    wa_agent_tables();
+    db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body) VALUES (?, 'agent', ?)")->execute([$phone, mb_substr($text, 0, 4000)]);
+}
+
+/** واتساب يقطع الرسائل الطويلة جدًا: نقسّمها عند الأسطر */
+function wa_agent_chunks(string $t, int $max = 3500): array
+{
+    $t = trim($t); if (mb_strlen($t) <= $max) return [$t];
+    $out = []; $cur = '';
+    foreach (preg_split('/\n/', $t) as $line) {
+        if (mb_strlen($cur) + mb_strlen($line) + 1 > $max && $cur !== '') { $out[] = $cur; $cur = ''; }
+        $cur .= ($cur === '' ? '' : "\n") . $line;
+    }
+    if ($cur !== '') $out[] = $cur;
+    return $out;
+}
+
+/** يضبط Webhook الـ instance ليرسل الرسائل الواردة إلينا */
+function wa_agent_set_webhook(): array
+{
+    return wa_agent_api('POST', '/webhook/set/{instance}', ['webhook' => ['enabled' => true, 'url' => wa_agent_hook_url(), 'byEvents' => false, 'base64' => true, 'events' => ['MESSAGES_UPSERT']]]);
+}
+
+/* ---------- الربط ---------- */
+
+function wa_agent_code_new(int $wid, int $uid, string $scopes): string
+{
+    wa_agent_tables();
+    db()->prepare("DELETE FROM wa_agent_codes WHERE expires_at < NOW() OR (workspace_id = ? AND user_id = ?)")->execute([$wid, $uid]);
+    $code = 'AIP-' . str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    db()->prepare("INSERT INTO wa_agent_codes (code, workspace_id, user_id, scopes, expires_at) VALUES (?, ?, ?, ?, NOW() + INTERVAL 30 MINUTE)")
+        ->execute([$code, $wid, $uid ?: null, in_array($scopes, ['read', 'write', 'publish'], true) ? $scopes : 'write']);
+    return $code;
+}
+
+function wa_agent_links_ws(int $wid): array
+{
+    wa_agent_tables();
+    $st = db()->prepare("SELECT l.*, u.name uname FROM wa_agent_links l LEFT JOIN users u ON u.id = l.user_id WHERE l.workspace_id = ? ORDER BY l.id DESC");
+    $st->execute([$wid]); return $st->fetchAll() ?: [];
+}
+
+function wa_agent_links_phone(string $phone): array
+{
+    wa_agent_tables();
+    $st = db()->prepare("SELECT l.*, w.name wname FROM wa_agent_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.phone = ? ORDER BY l.id");
+    $st->execute([$phone]); return $st->fetchAll() ?: [];
+}
+
+function wa_agent_unlink(int $linkId): void
+{
+    $st = db()->prepare("SELECT * FROM wa_agent_links WHERE id = ?"); $st->execute([$linkId]); $l = $st->fetch();
+    if (!$l) return;
+    if ($l['token_id']) { try { mcp_token_delete((int)$l['workspace_id'], (int)$l['token_id']); } catch (Throwable $e) {} }
+    db()->prepare("DELETE FROM wa_agent_links WHERE id = ?")->execute([$linkId]);
+    // لو كانت النشطة، فعّل أي ربط آخر لنفس الرقم
+    if ((int)$l['active'] === 1) db()->prepare("UPDATE wa_agent_links SET active = 1 WHERE phone = ? ORDER BY id DESC LIMIT 1")->execute([$l['phone']]);
+}
+
+function wa_agent_activate(string $phone, int $linkId): void
+{
+    db()->prepare("UPDATE wa_agent_links SET active = (id = ?) WHERE phone = ?")->execute([$linkId, $phone]);
+}
+
+/** كود صحيح → ربط الرقم بالشركة (بتوكن MCP خاص به) وتفعيلها */
+function wa_agent_claim(string $phone, string $code): ?array
+{
+    $st = db()->prepare("SELECT * FROM wa_agent_codes WHERE code = ? AND expires_at > NOW()"); $st->execute([$code]); $c = $st->fetch();
+    if (!$c) return null;
+    db()->prepare("DELETE FROM wa_agent_codes WHERE code = ?")->execute([$code]);
+    $wid = (int)$c['workspace_id']; $uid = (int)$c['user_id'];
+    $old = db()->prepare("SELECT id FROM wa_agent_links WHERE phone = ? AND workspace_id = ?"); $old->execute([$phone, $wid]);
+    if ($o = $old->fetch()) wa_agent_unlink((int)$o['id']);
+    mcp_token_create($wid, $uid, 'WhatsApp +' . $phone, $c['scopes']);
+    $tid = (int)db()->lastInsertId();
+    db()->prepare("INSERT INTO wa_agent_links (phone, workspace_id, user_id, token_id, scopes) VALUES (?, ?, ?, ?, ?)")->execute([$phone, $wid, $uid ?: null, $tid ?: null, $c['scopes']]);
+    $lid = (int)db()->lastInsertId();
+    wa_agent_activate($phone, $lid);
+    $w = db()->prepare("SELECT name FROM workspaces WHERE id = ?"); $w->execute([$wid]);
+    return ['workspace' => (string)$w->fetchColumn(), 'scopes' => $c['scopes']];
+}
+
+/* ---------- الرسائل الواردة ---------- */
+
+/** يستخرج من حدث Evolution: الرقم، النص، أو الصوت */
+function wa_agent_parse(array $ev): ?array
+{
+    $d = (array)($ev['data'] ?? []); $k = (array)($d['key'] ?? []);
+    if (!empty($k['fromMe'])) return null;
+    $jid = (string)($k['remoteJid'] ?? '');
+    if (strpos($jid, '@g.us') !== false || strpos($jid, 'status@') === 0) return null; // مجموعات وحالات
+    // نفس منطق vital: رقم الهاتف الحقيقي بجوار معرّف @lid في Evolution v2.3
+    foreach ([$k['remoteJidAlt'] ?? null, $k['senderPn'] ?? null, $d['senderPn'] ?? null, $k['participantAlt'] ?? null, $d['remoteJidAlt'] ?? null, $k['senderPhoneNumber'] ?? null, $k['participantPn'] ?? null, $k['previousRemoteJid'] ?? null, $jid] as $cand) {
+        if (is_string($cand) && (strpos($cand, '@s.whatsapp.net') !== false || strpos($cand, '@c.us') !== false || preg_match('/^\+?\d{8,15}$/', $cand))) { $jid = $cand; break; }
+    }
+    if (strpos($jid, '@lid') !== false) return null; // رقم مخفي لا نعرف صاحبه
+    $phone = preg_replace('/\D+/', '', explode('@', $jid)[0]);
+    if ($phone === '') return null;
+    $m = (array)($d['message'] ?? []);
+    foreach (['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'documentWithCaptionMessage'] as $w) if (isset($m[$w]['message']) && is_array($m[$w]['message'])) $m = $m[$w]['message'] + ['base64' => $m['base64'] ?? null];
+    $text = (string)($m['conversation'] ?? ($m['extendedTextMessage']['text'] ?? ($m['imageMessage']['caption'] ?? '')));
+    $audio = isset($m['audioMessage']) ? ['b64' => (string)($m['base64'] ?? ($d['message']['base64'] ?? '')), 'mime' => (string)($m['audioMessage']['mimetype'] ?? 'audio/ogg')] : null;
+    return ['phone' => $phone, 'text' => trim($text), 'audio' => $audio, 'id' => (string)($k['id'] ?? ''), 'key' => $k, 'name' => (string)($d['pushName'] ?? '')];
+}
+
+/** يفرّغ التسجيل الصوتي نصًّا (OpenAI للشركة النشطة) */
+function wa_agent_transcribe(array $msg): string
+{
+    $b64 = $msg['audio']['b64'] ?? '';
+    if ($b64 === '') {
+        $r = wa_agent_api('POST', '/chat/getBase64FromMediaMessage/{instance}', ['message' => ['key' => $msg['key']], 'convertToMp4' => false]);
+        $b64 = (string)($r['base64'] ?? '');
+    }
+    $bin = base64_decode($b64, true);
+    if (!$bin) throw new RuntimeException('audio');
+    $oa = null; foreach (ai_connections() as $c) if (($c['provider'] ?? '') === 'openai' && empty($c['settings']['disabled'])) { $oa = $c; break; }
+    if (!$oa) throw new RuntimeException('no_openai');
+    $tmp = tempnam(sys_get_temp_dir(), 'wa'); file_put_contents($tmp, $bin);
+    $ch = net_curl_init(ai_base('openai') . '/audio/transcriptions');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 120,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $oa['credentials']['api_key']],
+        CURLOPT_POSTFIELDS => ['model' => 'gpt-4o-mini-transcribe', 'file' => new CURLFile($tmp, 'audio/ogg', 'voice.ogg')]]);
+    $raw = curl_exec($ch); curl_close($ch); @unlink($tmp);
+    $d = json_decode((string)$raw, true) ?: [];
+    return trim((string)($d['text'] ?? ''));
+}
+
+function wa_agent_help(): string
+{
+    return "أنا مساعد AIPush على واتساب 👋\nاكتب لي أو أرسل تسجيلًا صوتيًّا، مثل:\n• «ما حالة منشوراتي المجدولة؟»\n• «ابدأ خطة محتوى لأسبوع»\n• «لخّص لي أداء الشهر»\n\nأوامر:\n• *شركاتي*: الشركات المربوطة والتبديل بينها\n• *إلغاء الربط*: فصل الشركة الحالية\n• لربط شركة أخرى: أنشئ كودًا من صفحة التكاملات فيها وأرسله هنا.";
+}
+
+/** معالجة رسالة واردة كاملة (بعد إغلاق الاتصال مع Evolution) */
+function wa_agent_handle(array $msg): void
+{
+    wa_agent_tables();
+    $phone = $msg['phone'];
+    if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id) VALUES (?, 'user', ?, ?)")->execute([$phone, $msg['text'] ?: '[voice]', $msg['id']]); } catch (Throwable $e) { return; } } // مكرر
+    $text = $msg['text'];
+    $norm = mb_strtolower(trim(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
+
+    // كود ربط
+    if (preg_match('/AIP-?\s*(\d{6})/i', $text, $cm)) {
+        $r = wa_agent_claim($phone, 'AIP-' . $cm[1]);
+        wa_agent_send($phone, $r ? "✅ تم ربط رقمك بشركة *{$r['workspace']}*.\n\n" . wa_agent_help() : 'الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من صفحة التكاملات في المنصة.');
+        return;
+    }
+    $links = wa_agent_links_phone($phone);
+    if (!$links) {
+        wa_agent_send($phone, "مرحبًا 👋 هذا رقم AIPush.\nلربط حسابك: افتح المنصة ← التكاملات ← «AIPush على واتساب»، وأنشئ كود الربط، ثم أرسله هنا.");
+        return;
+    }
+    $active = null; foreach ($links as $l) if ((int)$l['active'] === 1) $active = $l; if (!$active) { $active = end($links); wa_agent_activate($phone, (int)$active['id']); }
+
+    // أوامر
+    if (in_array($norm, ['مساعده', 'help', 'الاوامر', 'اوامر', 'start', '/start'], true)) { wa_agent_send($phone, wa_agent_help()); return; }
+    if (in_array($norm, ['شركاتي', 'الشركات', 'companies', 'workspaces'], true)) {
+        $s = "الشركات المربوطة برقمك:\n"; foreach ($links as $i => $l) $s .= ($i + 1) . ') ' . $l['wname'] . ((int)$l['id'] === (int)$active['id'] ? ' ✅' : '') . "\n";
+        wa_agent_send($phone, $s . "\nللتبديل اكتب: *شركة* ثم رقمها (مثل: شركة 2)."); return;
+    }
+    if (preg_match('/^(شركه|company)\s*(\d+)$/u', $norm, $sm)) {
+        $l = $links[(int)$sm[2] - 1] ?? null;
+        if (!$l) { wa_agent_send($phone, 'رقم غير موجود. اكتب *شركاتي* لعرض القائمة.'); return; }
+        wa_agent_activate($phone, (int)$l['id']); wa_agent_send($phone, "تم التبديل إلى *{$l['wname']}* ✅"); return;
+    }
+    if (in_array($norm, ['الغاء الربط', 'فك الربط', 'unlink'], true)) {
+        wa_agent_unlink((int)$active['id']);
+        wa_agent_send($phone, "تم فصل *{$active['wname']}* عن رقمك." . (count($links) > 1 ? "\nاكتب *شركاتي* لرؤية الشركات الباقية." : '')); return;
+    }
+
+    $wid = (int)$active['workspace_id'];
+    try {
+        $reply = ai_as_workspace($wid, function () use ($msg, $text, $phone, $active) {
+            $q = $text;
+            if ($msg['audio']) {
+                try { $q = wa_agent_transcribe($msg); } catch (Throwable $e) { return $e->getMessage() === 'no_openai' ? 'لتفهم التسجيلات الصوتية، اربط OpenAI من صفحة التكاملات في المنصة. ويمكنك الكتابة الآن.' : 'لم أستطع سماع التسجيل. أعد إرساله أو اكتب رسالتك.'; }
+                if ($q === '') return 'التسجيل فارغ. أعد إرساله أو اكتب رسالتك.';
+            }
+            if ($q === '') return wa_agent_help();
+            return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id']);
+        });
+    } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
+    wa_agent_send($phone, (string)$reply);
+}
+
+/** الوكيل: يقرّر الأداة (من أدوات MCP) ويرد. بروتوكول JSON بسيط يعمل مع كل المزودين */
+function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId): string
+{
+    $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, mcp_tools());
+    $hist = db()->prepare("SELECT role, body FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 9"); $hist->execute([$phone]);
+    $past = array_reverse($hist->fetchAll() ?: []); array_pop($past); // آخر واحدة هي الرسالة الحالية
+    $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». ترد بالعربية الفصحى المبسطة، بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
+        . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
+        . "لا تخترع بيانات؛ استخدم الأدوات للحصول عليها. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $m = [['role' => 'system', 'content' => $sys]];
+    foreach ($past as $p) $m[] = ['role' => $p['role'] === 'agent' ? 'assistant' : 'user', 'content' => mb_substr((string)$p['body'], 0, 1500)];
+    $m[] = ['role' => 'user', 'content' => $q];
+    for ($i = 0; $i < 5; $i++) {
+        $r = ai_chat($m, 900, 'assistant');
+        $raw = trim((string)$r['text']);
+        $j = json_decode(preg_replace('/^```(?:json)?|```$/m', '', $raw), true);
+        if (!is_array($j) && preg_match('/\{.*\}/s', $raw, $mm)) $j = json_decode($mm[0], true);
+        if (!is_array($j)) return $raw;
+        if (isset($j['reply'])) return (string)$j['reply'];
+        if (!empty($j['tool'])) {
+            $res = mcp_call((string)$j['tool'], (array)($j['args'] ?? []), $scopes, $tokenId);
+            $out = (string)($res['content'][0]['text'] ?? '');
+            $m[] = ['role' => 'assistant', 'content' => $raw];
+            $m[] = ['role' => 'user', 'content' => 'نتيجة الأداة ' . $j['tool'] . (!empty($res['isError']) ? ' (خطأ)' : '') . ":\n" . mb_substr($out, 0, 6000)];
+            continue;
+        }
+        return $raw;
+    }
+    return 'استغرق الطلب خطوات كثيرة. جرّب صياغته بشكل أبسط.';
+}
