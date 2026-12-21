@@ -4,6 +4,16 @@ $pdo = db();
 $wid = (int)ws('id');
 $registry = connector_registry();
 
+// وكيل AIPush على واتساب: توليد كود ربط / إلغاء ربط رقم
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['wa_code', 'wa_unlink'], true)) {
+    if ($_POST['action'] === 'wa_code') {
+        $_SESSION['wa_agent_code'] = wa_agent_code_new($wid, (int)(current_user()['id'] ?? 0), (string)($_POST['scopes'] ?? 'write'));
+    } else {
+        foreach (wa_agent_links_ws($wid) as $l) if ((int)$l['id'] === (int)($_POST['link'] ?? 0)) { wa_agent_unlink((int)$l['id']); flash('success', t('أُلغي ربط الرقم.')); }
+    }
+    redirect(url('connectors') . '#wa-agent');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $provider = (string)($_POST['provider'] ?? '');
     $action = (string)($_POST['action'] ?? '');
@@ -234,6 +244,50 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
           <a href="#" class="on" data-st=""><?= e(t('الكل')) ?></a><a href="#" data-st="on"><?= e(t('متصل')) ?></a><a href="#" data-st="off"><?= e(t('غير متصل')) ?></a>
         </div>
       </div>
+
+      <!-- وكيل AIPush على واتساب -->
+      <?php $waC = wa_agent_cfg(); $waLinks = wa_agent_links_ws((int)ws('id')); $waCode = $_SESSION['wa_agent_code'] ?? ''; unset($_SESSION['wa_agent_code']); ?>
+      <section id="wa-agent" class="wag">
+        <div class="wag-h">
+          <span class="wag-ic"><?= ui_icon('chat', 'w-6 h-6') ?></span>
+          <div class="flex-1 min-w-0"><h2><?= e(t('AIPush على واتساب')) ?></h2>
+            <p><?= e(t('تحدّث مع وكيل AIPush من واتساب بالنص أو بالرسائل الصوتية: اسأل عن أرقامك، وأنشئ منشورات، وتابع العملاء والمنافسات.')) ?></p></div>
+          <?php if ($waLinks): ?><span class="wag-on"><?= e(t('متصل')) ?> · <?= count($waLinks) ?></span><?php endif; ?>
+        </div>
+        <?php if (!wa_agent_ready()): ?>
+          <p class="wag-note"><?= e(t('لم يُضبط رقم واتساب الدعم بعد في إعدادات المنصة.')) ?></p>
+        <?php elseif ($waCode !== ''): ?>
+          <div class="wag-code">
+            <div><span class="label"><?= e(t('أرسل هذا الكود إلى رقمنا على واتساب')) ?></span>
+              <div class="wag-big" dir="ltr"><?= e($waCode) ?></div>
+              <span class="text-xs text-ink-500"><?= e(t('صالح لمدة 30 دقيقة، ولمرة واحدة.')) ?> · <span dir="ltr">+<?= e($waC['number']) ?></span></span></div>
+            <a class="btn-primary" target="_blank" rel="noopener" href="https://wa.me/<?= e($waC['number']) ?>?text=<?= rawurlencode($waCode) ?>"><?= e(t('افتح واتساب وأرسل الكود')) ?></a>
+          </div>
+        <?php else: ?>
+          <form method="post" class="wag-form">
+            <?= csrf_field() ?><input type="hidden" name="action" value="wa_code">
+            <span class="label"><?= e(t('ما الذي يستطيع الوكيل فعله؟')) ?></span>
+            <div class="wag-sc">
+              <label><input type="radio" name="scopes" value="read"><b><?= e(t('قراءة فقط')) ?></b><small><?= e(t('يجيب عن الأسئلة والأرقام')) ?></small></label>
+              <label><input type="radio" name="scopes" value="write" checked><b><?= e(t('قراءة وتعديل')) ?></b><small><?= e(t('ينشئ مسودات ومهام وعملاء')) ?></small></label>
+              <label><input type="radio" name="scopes" value="publish"><b><?= e(t('قراءة وتعديل ونشر')) ?></b><small><?= e(t('ينشر ويجدول المنشورات')) ?></small></label>
+            </div>
+            <button class="btn-primary"><?= e(t('ربط رقم واتساب')) ?></button>
+          </form>
+        <?php endif; ?>
+        <?php if ($waLinks): ?>
+          <div class="wag-list">
+            <?php foreach ($waLinks as $l): ?>
+              <form method="post" class="wag-row"><?= csrf_field() ?><input type="hidden" name="action" value="wa_unlink"><input type="hidden" name="link" value="<?= (int)$l['id'] ?>">
+                <span dir="ltr" class="font-semibold">+<?= e($l['phone']) ?></span>
+                <span class="text-xs text-ink-500"><?= e($l['scopes'] ?? '') ?> · <?= e(fmt_date($l['created_at'] ?? '')) ?></span>
+                <button class="wag-x" onclick="return confirm('<?= e(t('إلغاء ربط هذا الرقم؟')) ?>')"><?= e(t('إلغاء الربط')) ?></button>
+              </form>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+        <p class="wag-tip"><?= e(t('من المحادثة نفسها: «شركاتي» لعرض الشركات المربوطة، و«شركة 2» للتبديل، و«إلغاء الربط» لفصل الشركة الحالية.')) ?></p>
+      </section>
 
       <!-- الكروت -->
       <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4" id="intg-grid">

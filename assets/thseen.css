@@ -1102,3 +1102,18 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 .adx-ac span{min-width:0;display:flex;flex-direction:column}
 .adx-ac b{font-size:.85rem;color:rgb(var(--ink-900));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .adx-ac small{font-size:.72rem;color:rgb(var(--ink-500));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* AIPush on WhatsApp card (integrations) */
+.wag{border:1px solid rgb(var(--brand-500)/.35);background:linear-gradient(0deg,rgb(var(--brand-50)/.5),rgb(var(--brand-50)/.5)),rgb(var(--surface));border-radius:18px;padding:1.25rem 1.4rem;margin-bottom:1.25rem;display:flex;flex-direction:column;gap:1rem}
+.wag-h{display:flex;align-items:flex-start;gap:.9rem}.wag-h h2{font-weight:700;font-size:1.05rem;color:rgb(var(--ink-900))}.wag-h p{font-size:.82rem;color:rgb(var(--ink-500));margin-top:.2rem;line-height:1.6}
+.wag-ic{width:44px;height:44px;border-radius:12px;background:#25d366;color:#fff;display:grid;place-items:center;flex:none}
+.wag-on{font-size:.75rem;font-weight:700;padding:.25rem .7rem;border-radius:999px;background:rgb(var(--brand-500)/.15);color:rgb(var(--brand-700))}
+.wag-sc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:.4rem 0 .9rem}
+.wag-sc label{position:relative;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.7rem .85rem;cursor:pointer;background:rgb(var(--surface));display:flex;flex-direction:column;gap:.15rem}
+.wag-sc input{position:absolute;opacity:0}.wag-sc b{font-size:.85rem;color:rgb(var(--ink-900))}.wag-sc small{font-size:.72rem;color:rgb(var(--ink-500))}
+.wag-sc label:has(input:checked){border-color:rgb(var(--brand-500));background:rgb(var(--brand-50));box-shadow:inset 0 0 0 1px rgb(var(--brand-500))}
+.wag-code{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;border:1px dashed rgb(var(--brand-500));border-radius:14px;padding:1rem 1.1rem;background:rgb(var(--surface))}
+.wag-big{font:800 1.9rem/1.2 ui-monospace,monospace;letter-spacing:.08em;color:rgb(var(--brand-700));margin:.2rem 0}
+.wag-list{display:flex;flex-direction:column;gap:.45rem}.wag-row{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.55rem .85rem;background:rgb(var(--surface))}
+.wag-x{margin-inline-start:auto;font-size:.78rem;color:rgb(var(--red-500));font-weight:600}.wag-note,.wag-tip{font-size:.78rem;color:rgb(var(--ink-500))}
+@media (max-width:700px){.wag-sc{grid-template-columns:1fr}}
