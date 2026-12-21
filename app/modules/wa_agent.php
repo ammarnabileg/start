@@ -37,6 +37,11 @@ function wa_agent_tables(): void
         KEY ph (phone, id),
         UNIQUE KEY mid (msg_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // أعمدة صفحة المحادثات (اسم المرسل، الشركة النشطة، فشل الإرسال، قراءة المدير)
+    if (!setting('wa_agent_v2', '')) {
+        foreach (["ADD COLUMN name VARCHAR(120) NULL", "ADD COLUMN wid INT UNSIGNED NULL", "ADD COLUMN failed TINYINT(1) NOT NULL DEFAULT 0", "ADD COLUMN seen TINYINT(1) NOT NULL DEFAULT 0"] as $c) { try { db()->exec("ALTER TABLE wa_agent_msgs $c"); } catch (Throwable $e) {} }
+        save_setting('wa_agent_v2', '1');
+    }
 }
 
 /* ---------- الإعدادات (على مستوى المنصة) ---------- */
@@ -79,13 +84,14 @@ function wa_agent_api(string $method, string $path, ?array $body = null): array
     return is_array($d) ? $d : [];
 }
 
-function wa_agent_send(string $phone, string $text): void
+function wa_agent_send(string $phone, string $text, string $role = 'agent'): void
 {
-    foreach (wa_agent_chunks($text) as $part) {
-        wa_agent_api('POST', '/message/sendText/{instance}', ['number' => $phone, 'text' => $part]);
-    }
     wa_agent_tables();
-    db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body) VALUES (?, 'agent', ?)")->execute([$phone, mb_substr($text, 0, 4000)]);
+    db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, ?, ?, 1)")->execute([$phone, $role === 'staff' ? 'staff' : 'agent', mb_substr($text, 0, 4000)]);
+    $id = (int)db()->lastInsertId();
+    try {
+        foreach (wa_agent_chunks($text) as $part) wa_agent_api('POST', '/message/sendText/{instance}', ['number' => $phone, 'text' => $part]);
+    } catch (Throwable $e) { db()->prepare("UPDATE wa_agent_msgs SET failed = 1 WHERE id = ?")->execute([$id]); throw $e; }
 }
 
 /** واتساب يقطع الرسائل الطويلة جدًا: نقسّمها عند الأسطر */
@@ -221,7 +227,7 @@ function wa_agent_handle(array $msg): void
 {
     wa_agent_tables();
     $phone = $msg['phone'];
-    if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id) VALUES (?, 'user', ?, ?)")->execute([$phone, $msg['text'] ?: '[voice]', $msg['id']]); } catch (Throwable $e) { return; } } // مكرر
+    if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id, name) VALUES (?, 'user', ?, ?, ?)")->execute([$phone, $msg['text'] ?: ($msg['audio'] ? '🎤' : '…'), $msg['id'], mb_substr((string)($msg['name'] ?? ''), 0, 120) ?: null]); } catch (Throwable $e) { return; } } // مكرر
     $text = $msg['text'];
     $norm = mb_strtolower(trim(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
 
@@ -255,11 +261,13 @@ function wa_agent_handle(array $msg): void
     }
 
     $wid = (int)$active['workspace_id'];
+    if ($msg['id'] !== '') db()->prepare("UPDATE wa_agent_msgs SET wid = ? WHERE msg_id = ?")->execute([$wid, $msg['id']]);
     try {
         $reply = ai_as_workspace($wid, function () use ($msg, $text, $phone, $active) {
             $q = $text;
             if ($msg['audio']) {
                 try { $q = wa_agent_transcribe($msg); } catch (Throwable $e) { return $e->getMessage() === 'no_openai' ? 'لتفهم التسجيلات الصوتية، اربط OpenAI من صفحة التكاملات في المنصة. ويمكنك الكتابة الآن.' : 'لم أستطع سماع التسجيل. أعد إرساله أو اكتب رسالتك.'; }
+                if ($q !== '' && $msg['id'] !== '') db()->prepare("UPDATE wa_agent_msgs SET body = ? WHERE msg_id = ?")->execute(['🎤 ' . mb_substr($q, 0, 3900), $msg['id']]);
                 if ($q === '') return 'التسجيل فارغ. أعد إرساله أو اكتب رسالتك.';
             }
             if ($q === '') return wa_agent_help();
@@ -298,4 +306,31 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId):
         return $raw;
     }
     return 'استغرق الطلب خطوات كثيرة. جرّب صياغته بشكل أبسط.';
+}
+
+
+/* ---------- صفحة المحادثات (مدير المنصة) ---------- */
+
+/** قائمة المحادثات: آخر رسالة لكل رقم، مع غير المقروء والشركات المربوطة */
+function wa_agent_convs(string $q = '', bool $unread = false): array
+{
+    wa_agent_tables();
+    $rows = db()->query("SELECT m.phone, m.body, m.role, m.created_at, m.failed,
+        (SELECT name FROM wa_agent_msgs n WHERE n.phone = m.phone AND n.name IS NOT NULL ORDER BY n.id DESC LIMIT 1) AS name,
+        (SELECT COUNT(*) FROM wa_agent_msgs u WHERE u.phone = m.phone AND u.role = 'user' AND u.seen = 0) AS unread,
+        (SELECT GROUP_CONCAT(w.name ORDER BY l.active DESC SEPARATOR '، ') FROM wa_agent_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.phone = m.phone) AS wss
+        FROM wa_agent_msgs m JOIN (SELECT phone, MAX(id) mid FROM wa_agent_msgs GROUP BY phone) x ON x.mid = m.id
+        ORDER BY m.id DESC LIMIT 300")->fetchAll() ?: [];
+    if ($q !== '') { $qq = mb_strtolower($q); $rows = array_values(array_filter($rows, fn($r) => str_contains($r['phone'], preg_replace('/\D+/', '', $q) ?: '~') || str_contains(mb_strtolower((string)$r['name'] . ' ' . $r['wss'] . ' ' . $r['body']), $qq))); }
+    if ($unread) $rows = array_values(array_filter($rows, fn($r) => (int)$r['unread'] > 0));
+    return $rows;
+}
+
+function wa_agent_thread(string $phone): array
+{
+    wa_agent_tables();
+    $st = db()->prepare("SELECT * FROM (SELECT id, role, body, created_at, failed FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 300) t ORDER BY id");
+    $st->execute([$phone]);
+    db()->prepare("UPDATE wa_agent_msgs SET seen = 1 WHERE phone = ? AND seen = 0")->execute([$phone]);
+    return $st->fetchAll() ?: [];
 }
