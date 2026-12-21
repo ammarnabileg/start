@@ -193,6 +193,21 @@ function mcp_tools(): array
         ['name' => 'best_posting_times', 'description' => 'Best days and hours to publish, computed from this workspace\'s real past posts engagement (in the company local time). Optionally for one platform (linkedin, instagram, facebook, x, tiktok...). Returns ranked slots with day, hour, average engagement and post count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
             'platform' => ['type' => 'string', 'description' => 'Optional platform name, e.g. linkedin'],
         ]]],
+        ['name' => 'workspace_overview', 'description' => 'ONE combined snapshot of the whole workspace across every page: sales pipeline counts, today\'s follow-ups, new tenders, competitors, form responses, scheduled/failed posts, unread inbox, monthly goals progress, connected integrations. Use it for "how is everything going" questions. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'daily_brief', 'description' => 'The daily sales brief page: overdue and today follow-ups, hot leads, new leads and form responses, meetings. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_competitors', 'description' => 'Competitors page: every tracked competitor (and "you") with metrics compared side by side, last activity, and the latest detected changes (prices, offers, services). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['changes' => ['type' => 'integer', 'description' => 'How many recent changes, default 15']]]],
+        ['name' => 'list_target_companies', 'description' => 'Target companies page: companies saved for prospecting with industry, size, country and domain. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
+        ['name' => 'list_forms', 'description' => 'Forms page: every form with its title, link, question count and response count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_form_responses', 'description' => 'Responses of one form (answers per question). Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
+        ['name' => 'sales_report', 'description' => 'Sales reports page: per team member leads, contacts, calls, won deals and value, plus leads by source, for a period. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['from' => ['type' => 'string', 'description' => 'YYYY-MM-DD, default first day of this month'], 'to' => ['type' => 'string', 'description' => 'YYYY-MM-DD, default today']]]],
+        ['name' => 'goals_status', 'description' => 'Goals page: this month (or a given month) targets vs actual so far for each metric. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['month' => ['type' => 'string', 'description' => 'YYYY-MM']]]],
+        ['name' => 'set_goal', 'description' => 'Set or clear a monthly target for a metric on the goals page (target 0 clears). Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['metric', 'target'], 'properties' => ['metric' => ['type' => 'string', 'description' => 'e.g. impressions, reach, engagement, followers, posts, leads, won'], 'target' => ['type' => 'number'], 'month' => ['type' => 'string']]]],
+        ['name' => 'list_automations', 'description' => 'Auto-reply automations page: rules for comments and DMs with keywords, reply mode and whether each is on. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'toggle_automation', 'description' => 'Turn an auto-reply rule on or off by its id. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['id', 'enabled'], 'properties' => ['id' => ['type' => 'string'], 'enabled' => ['type' => 'boolean']]]],
+        ['name' => 'list_integrations', 'description' => 'Integrations page: which services are connected (publishing, AI, email, SMS, Apollo, tenders...) and their status. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_team', 'description' => 'Team page: workspace members with role and status. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'list_designs', 'description' => 'Designer page: saved designs with name, size and last update. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
+        ['name' => 'list_site_pages', 'description' => 'Every page of the platform with what it does and the tool that reads it. Use it to know where something lives or to send the user a direct link.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'ad_performance', 'description' => 'Review paid ad campaigns performance over a window and get what to improve. Returns per-campaign spend, impressions, clicks, CTR, results and state, totals per currency, and an actionable issues list (rejected, spend with no results, weak CTR, pending review). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['days' => ['type' => 'string', 'enum' => ['7', '30', '90'], 'description' => 'Window in days (default 7)']]]],
         ['name' => 'schedule_content_bank', 'description' => 'Schedule many ready content-bank items across accounts in one call - turning a generated batch into a live campaign. Pick "queue" to drop them into each account\'s posting queue, or "schedule" to spread them over days (per_day) starting start_date. Needs a token with publish permission. Run create_content_plan first and wait until items are ready (list_content_bank).', 'inputSchema' => ['type' => 'object', 'required' => ['account_ids'], 'properties' => [
             'account_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Target account ids (from list_social_accounts)'],
@@ -408,6 +423,93 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $res = array_values($res); usort($res, function ($x, $y) { return $y['avg_engagement'] <=> $x['avg_engagement'] ?: $y['posts'] <=> $x['posts']; });
             if (!$res) return $text(['note' => 'Not enough published posts yet to compute best times.', 'timezone' => site_timezone()]);
             return $text(['timezone' => site_timezone(), 'platform' => $plat ?: 'all', 'best_slots' => array_slice($res, 0, 8)]);
+        case 'workspace_overview':
+            $wid = (int)ws('id'); $o = [];
+            $try = function (string $k, callable $f) use (&$o) { try { $o[$k] = $f(); } catch (Throwable $ex) { $o[$k] = ['error' => mb_substr($ex->getMessage(), 0, 120)]; } };
+            $try('pipeline', function () use ($wid) { $st = db()->prepare("SELECT stage, COUNT(*) n FROM crm_leads WHERE workspace_id = ? GROUP BY stage"); $st->execute([$wid]); return array_column($st->fetchAll(), 'n', 'stage'); });
+            $try('leads_last_7_days', function () use ($wid) { $st = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= NOW() - INTERVAL 7 DAY"); $st->execute([$wid]); return (int)$st->fetchColumn(); });
+            $try('followups', function () use ($wid) { if (!function_exists('crm_brief_data')) return null; $B = crm_brief_data($wid, 0); $c = []; foreach ($B as $k => $v) if (is_array($v)) $c[$k] = count($v); elseif (is_scalar($v)) $c[$k] = $v; return $c; });
+            $try('competitors', function () { return function_exists('comp_list') ? count(comp_list()) : null; });
+            $try('form_responses_7d', function () use ($wid) { if (!function_exists('frm_all')) return null; $n = 0; foreach (frm_all($wid) as $f) foreach (frm_responses($wid, (string)$f['id'], 500) as $r) if (strtotime((string)($r['created_at'] ?? $r['at'] ?? '')) > time() - 604800) $n++; return $n; });
+            $try('tenders', function () use ($wid) { return ['new_last_7_days' => (int)db()->query("SELECT COUNT(*) FROM tenders WHERE first_seen >= NOW() - INTERVAL 7 DAY")->fetchColumn()]; });
+            $try('posts', function () { $z = zernio_or_null(); if (!$z) return 'not connected'; $c = []; foreach (['scheduled', 'failed', 'published'] as $stt) $c[$stt] = count($z->posts(['limit' => 50, 'status' => $stt, 'profileId' => zernio_profile()])['posts'] ?? []); return $c; });
+            $try('goals', function () use ($wid) { return function_exists('rp_goals') ? array_map(function ($g) { return ['target' => (float)$g['target'], 'achieved' => $g['achieved'] === null ? null : (float)$g['achieved']]; }, rp_goals($wid, date('Y-m'))) : null; });
+            $try('integrations', function () use ($wid) { $st = db()->prepare("SELECT DISTINCT provider FROM connectors WHERE workspace_id = ?"); $st->execute([$wid]); return $st->fetchAll(PDO::FETCH_COLUMN); });
+            $try('automations', function () use ($wid) { return function_exists('acr_all') ? count(acr_all($wid)) : null; });
+            return $text($o);
+        case 'daily_brief':
+            if (!function_exists('crm_brief_data')) return $err('Not available.');
+            $B = crm_brief_data((int)ws('id'), 0);
+            array_walk_recursive($B, function (&$v) { if (is_string($v) && mb_strlen($v) > 200) $v = mb_substr($v, 0, 200); });
+            foreach ($B as $k => $v) if (is_array($v) && array_is_list($v)) $B[$k] = array_slice($v, 0, 15);
+            return $text($B);
+        case 'list_competitors':
+            if (!function_exists('cmp_table')) return $err('Not available.');
+            $tb = cmp_table(); $cols = array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'you' => (bool)$c['self'], 'days_since_activity' => $c['last'] ?? null, 'cheaper_in' => $c['cheaper'] ?? null]; }, $tb['cols']);
+            $rows = array_map(function ($r) { return ['metric' => $r['label'], 'values' => array_map(function ($x) { return $x['v']; }, $r['cells'] ?? $r['vals'] ?? [])]; }, $tb['rows'] ?? []);
+            $st = db()->prepare('SELECT c.name, e.kind, e.title, LEFT(e.detail, 200) detail, e.created_at FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ? AND e.kind <> "first" ORDER BY e.id DESC LIMIT ' . max(1, min(50, (int)($args['changes'] ?? 15))));
+            try { $st->execute([(int)ws('id')]); $ev = $st->fetchAll(); } catch (Throwable $ex) { $ev = []; }
+            return $text(['competitors' => $cols, 'comparison' => $rows, 'recent_changes' => $ev]);
+        case 'list_target_companies':
+            $q = trim((string)($args['q'] ?? '')); $n = max(1, min(100, (int)($args['limit'] ?? 30)));
+            $sql = 'SELECT id, name, domain, industry, employees, city, country FROM crm_companies WHERE workspace_id = ?' . ($q !== '' ? ' AND (name LIKE ? OR industry LIKE ? OR domain LIKE ?)' : '') . ' ORDER BY id DESC LIMIT ' . $n;
+            $st = db()->prepare($sql); $st->execute($q !== '' ? [(int)ws('id'), "%$q%", "%$q%", "%$q%"] : [(int)ws('id')]);
+            return $text($st->fetchAll());
+        case 'list_forms':
+            if (!function_exists('frm_all')) return $err('Not available.');
+            $wid = (int)ws('id'); $out = [];
+            foreach (frm_all($wid) as $f) $out[] = ['id' => (string)$f['id'], 'title' => (string)($f['title'] ?? $f['name'] ?? ''), 'link' => frm_url($wid, (string)$f['id']), 'active' => !empty($f['on']), 'questions' => count((array)($f['q'] ?? [])), 'responses' => count(frm_responses($wid, (string)$f['id'], 5000))];
+            return $text($out);
+        case 'list_form_responses':
+            if (!function_exists('frm_responses')) return $err('Not available.');
+            $wid = (int)ws('id'); $f = frm_get($wid, (string)($args['form_id'] ?? '')); if (!$f) return $err('Form not found.');
+            return $text(['form' => (string)($f['title'] ?? ''), 'responses' => array_slice(frm_responses($wid, (string)$f['id'], max(1, min(200, (int)($args['limit'] ?? 50)))), 0, 200)]);
+        case 'sales_report':
+            if (!function_exists('crm_team_report')) return $err('Not available.');
+            $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($args['from'] ?? '')) ? $args['from'] : date('Y-m-01');
+            $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($args['to'] ?? '')) ? $args['to'] : date('Y-m-d');
+            $rows = array_values(array_map(function ($r) { unset($r['resp']); return $r; }, crm_team_report($from, $to)));
+            $st = db()->prepare("SELECT COALESCE(NULLIF(source, ''), 'manual') src, COUNT(*) n, SUM(stage = 'won') won FROM crm_leads WHERE workspace_id = ? AND created_at BETWEEN ? AND ? GROUP BY src ORDER BY n DESC");
+            $st->execute([(int)ws('id'), $from . ' 00:00:00', $to . ' 23:59:59']);
+            return $text(['from' => $from, 'to' => $to, 'team' => $rows, 'by_source' => $st->fetchAll()]);
+        case 'goals_status':
+            if (!function_exists('rp_goals')) return $err('Not available.');
+            $m = preg_match('/^\d{4}-\d{2}$/', (string)($args['month'] ?? '')) ? $args['month'] : date('Y-m');
+            $g = rp_goals((int)ws('id'), $m); $act = [];
+            try { $act = function_exists('rp_month_actuals') ? (rp_month_actuals((int)ws('id'), $m)['values'] ?? []) : []; } catch (Throwable $ex) {}
+            $out = []; foreach ($g as $k => $r) $out[] = ['metric' => $k, 'target' => (float)$r['target'], 'actual_so_far' => $act[$k] ?? $r['achieved'], 'progress_pct' => ((float)$r['target'] > 0 && isset($act[$k])) ? round($act[$k] / (float)$r['target'] * 100) : null];
+            return $text(['month' => $m, 'goals' => $out, 'note' => $out ? null : 'No goals set for this month.']);
+        case 'set_goal':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
+            $m = preg_match('/^\d{4}-\d{2}$/', (string)($args['month'] ?? '')) ? $args['month'] : date('Y-m');
+            $metric = preg_replace('/[^a-z_]/', '', strtolower((string)($args['metric'] ?? ''))); $tg = (float)($args['target'] ?? 0);
+            if ($metric === '') return $err('metric required');
+            db()->prepare("DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = ?")->execute([(int)ws('id'), $m, $metric]);
+            if ($tg > 0) db()->prepare("INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, ?, NOW())")->execute([(int)ws('id'), $m, $metric, $tg]);
+            return $text(['ok' => true, 'month' => $m, 'metric' => $metric, 'target' => $tg]);
+        case 'list_automations':
+            if (!function_exists('acr_all')) return $err('Not available.');
+            return $text(array_map(function ($r) { return array_intersect_key($r, array_flip(['id', 'name', 'trigger', 'enabled', 'keywords', 'match', 'mode', 'dmode', 'platform', 'account_id', 'reply', 'dm'])); }, acr_all((int)ws('id'))));
+        case 'toggle_automation':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
+            if (!function_exists('acr_all')) return $err('Not available.');
+            $wid = (int)ws('id'); $rules = acr_all($wid); $hit = false;
+            foreach ($rules as &$r) if ((string)($r['id'] ?? '') === (string)($args['id'] ?? '')) { $r['enabled'] = !empty($args['enabled']); $hit = true; } unset($r);
+            if (!$hit) return $err('Rule not found.');
+            acr_save($wid, $rules); return $text(['ok' => true]);
+        case 'list_integrations':
+            $st = db()->prepare("SELECT provider, label, settings, checked_at, created_at FROM connectors WHERE workspace_id = ?"); $st->execute([(int)ws('id')]);
+            return $text(array_map(function ($c) { $s2 = json_decode((string)$c['settings'], true) ?: []; return ['service' => $c['provider'], 'name' => $c['label'], 'enabled' => empty($s2['disabled']), 'last_checked' => $c['checked_at'], 'since' => $c['created_at']]; }, $st->fetchAll()));
+        case 'list_team':
+            $st = db()->prepare("SELECT u.name, u.email, wu.role, wu.status FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ?"); $st->execute([(int)ws('id')]);
+            return $text($st->fetchAll());
+        case 'list_designs':
+            $st = db()->prepare("SELECT id, name, w, h, pages, updated_at FROM designs WHERE workspace_id = ? ORDER BY id DESC LIMIT " . max(1, min(100, (int)($args['limit'] ?? 30)))); $st->execute([(int)ws('id')]);
+            return $text($st->fetchAll());
+        case 'list_site_pages':
+            $b = base_url() . '/index.php?p=';
+            $pg = ['dashboard' => 'Home: today\'s team activity, KPIs (workspace_overview)', 'crm_brief' => 'Daily brief (daily_brief)', 'tenders' => 'Government tenders (list_tenders, mark_tender)', 'tender_awards' => 'Contract awards (list_tender_awards)', 'competitors' => 'Competitors (list_competitors)', 'crm' => 'Target companies (list_target_companies)', 'prospects' => 'Customers / leads (crm_list_leads, crm_get_lead, crm_add_lead, crm_move_stage, crm_log_activity)', 'crm_capture' => 'Lead sources & settings (crm_pipeline)', 'forms' => 'Forms (list_forms, list_form_responses)', 'crm_reports' => 'Sales reports (sales_report)', 'content_plan' => 'Content creation (list_content_plans, create_content_plan, generate_plan_media)', 'content_bank' => 'Content bank (list_content_bank, publish_content_bank_item, schedule_content_bank)', 'designer' => 'Designer (list_designs)', 'compose' => 'New post (schedule_post)', 'posts' => 'Posts & calendar (list_posts, delete_post)', 'ad_builder' => 'Ad campaigns (list_ad_campaigns, create_ad_campaign, launch_ad_campaign, ad_performance)', 'inbox' => 'Messages (list_conversations, read_conversation, reply_message)', 'comments' => 'Comments (list_comments, reply_comment)', 'automations' => 'Auto replies (list_automations, toggle_automation)', 'analytics' => 'Analytics (analytics_summary, best_posting_times)', 'goals' => 'Goals (goals_status, set_goal)', 'knowledge' => 'Knowledge base (get_knowledge, update_company_info, add_knowledge_note, get_company_brief)', 'media' => 'Media library (list_media, get_media)', 'accounts' => 'Social accounts (list_social_accounts)', 'connectors' => 'Integrations (list_integrations)', 'settings' => 'Company settings & team (list_team)'];
+            $out = []; foreach ($pg as $k => $d) $out[] = ['page' => $k, 'url' => $b . $k, 'what' => $d]; return $text($out);
         case 'analytics_summary':
             if (!function_exists('rp_build')) return $err('Analytics not available.');
             $wid = (int)ws('id'); $tz = rp_tz($wid);
