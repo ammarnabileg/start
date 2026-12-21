@@ -246,7 +246,11 @@ function wa_agent_pcm_wav(string $pcm, int $rate = 24000): string
 /** صوت بشري عالي الجودة إن رُبط مفتاح Gemini (له حصة مجانية يومية) أو OpenAI */
 function wa_agent_tts_cloud(string $t, bool $en): string
 {
-    foreach (ai_connections() as $c) {
+    $conns = ai_connections();
+    // مفتاح Gemini على مستوى المنصة (إعدادات وكيل واتساب) يُجرَّب أولًا
+    $pk = decrypt_secret((string)setting('wa_agent_gemini', ''));
+    if ($pk !== '') array_unshift($conns, ['provider' => 'gemini', 'credentials' => ['api_key' => $pk], 'settings' => []]);
+    foreach ($conns as $c) {
         $key = (string)($c['credentials']['api_key'] ?? ''); if ($key === '' || !empty($c['settings']['disabled'])) continue;
         if ($c['provider'] === 'gemini') {
             foreach (['gemini-2.5-flash-preview-tts', 'gemini-2.5-flash-tts'] as $mod) {
