@@ -740,4 +740,5 @@ return [
 "فشل الإرسال" => "Failed to send",
 "اكتب ردًّا يُرسل من رقم AIPush…" => "Type a reply sent from the AIPush number…",
 "نموذج الذكاء الاصطناعي للوكيل (OpenRouter)" => "Agent AI model (OpenRouter)",
+"رد صوتي" => "Voice reply",
 ];

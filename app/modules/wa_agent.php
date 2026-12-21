@@ -206,7 +206,7 @@ function wa_agent_transcribe(array $msg): string
     $bin = base64_decode($b64, true);
     if (!$bin) throw new RuntimeException('audio');
     $oa = null; foreach (ai_connections() as $c) if (($c['provider'] ?? '') === 'openai' && empty($c['settings']['disabled'])) { $oa = $c; break; }
-    if (!$oa) throw new RuntimeException('no_openai');
+    if (!$oa) return wa_agent_transcribe_or($b64);
     $tmp = tempnam(sys_get_temp_dir(), 'wa'); file_put_contents($tmp, $bin);
     $ch = net_curl_init(ai_base('openai') . '/audio/transcriptions');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 120,
@@ -215,6 +215,54 @@ function wa_agent_transcribe(array $msg): string
     $raw = curl_exec($ch); curl_close($ch); @unlink($tmp);
     $d = json_decode((string)$raw, true) ?: [];
     return trim((string)($d['text'] ?? ''));
+}
+
+/** تفريغ مجاني/احتياطي: Gemini عبر OpenRouter يفهم الصوت مباشرة */
+function wa_agent_transcribe_or(string $b64): string
+{
+    foreach (ai_connections() as $c) {
+        if ($c['provider'] !== 'openrouter') continue;
+        foreach (['google/gemini-3.8-flash', 'google/gemini-3.5-flash'] as $mod) {
+            try {
+                $c['settings']['or_model'] = $mod;
+                $r = ai_chat_openrouter($c, [['role' => 'user', 'content' => [
+                    ['type' => 'text', 'text' => 'Transcribe this voice note exactly as spoken, in its original language. Output only the transcript.'],
+                    ['type' => 'input_audio', 'input_audio' => ['data' => $b64, 'format' => 'ogg']],
+                ]]], 800);
+                $t = trim((string)$r['text']); if ($t !== '') return $t;
+            } catch (Throwable $e) { error_log('wa_agent stt ' . $mod . ': ' . $e->getMessage()); }
+        }
+    }
+    throw new RuntimeException('no_openai');
+}
+
+/** صوت مجاني على خادمنا: Piper (مفتوح المصدر) — يرجع WAV أو '' إن لم يكن مثبّتًا */
+function wa_agent_tts(string $text): string
+{
+    $dir = (string)setting('wa_agent_piper', '') ?: dirname(__DIR__, 3) . '/piper';
+    $bin = $dir . '/piper/piper';
+    $en = !preg_match('/\p{Arabic}/u', $text);
+    $model = $dir . ($en ? '/en.onnx' : '/ar.onnx');
+    if (!is_file($bin) || !is_file($model) || !function_exists('proc_open')) return '';
+    // نص صالح للنطق: بلا رموز واتساب ولا روابط
+    $t = preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u', '/\n{2,}/'], ['', '', "\n"], $text);
+    $t = mb_substr(trim($t), 0, 900);
+    if ($t === '') return '';
+    $out = tempnam(sys_get_temp_dir(), 'tts') . '.wav';
+    $p = proc_open([$bin, '--model', $model, '--output_file', $out], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $dir);
+    if (!is_resource($p)) return '';
+    fwrite($pipes[0], str_replace("\n", ' ', $t)); fclose($pipes[0]); stream_get_contents($pipes[1]); stream_get_contents($pipes[2]); proc_close($p);
+    $wav = is_file($out) ? (string)file_get_contents($out) : ''; @unlink($out);
+    return strlen($wav) > 1000 ? $wav : '';
+}
+
+/** يرسل الرد رسالة صوتية (Evolution يحوّلها إلى تسجيل واتساب) */
+function wa_agent_send_voice(string $phone, string $text): bool
+{
+    $wav = wa_agent_tts($text);
+    if ($wav === '') return false;
+    try { wa_agent_api('POST', '/message/sendWhatsAppAudio/{instance}', ['number' => $phone, 'audio' => base64_encode($wav)]); return true; }
+    catch (Throwable $e) { error_log('wa_agent voice: ' . $e->getMessage()); return false; }
 }
 
 function wa_agent_help(): string
@@ -266,7 +314,7 @@ function wa_agent_handle(array $msg): void
         $reply = ai_as_workspace($wid, function () use ($msg, $text, $phone, $active) {
             $q = $text;
             if ($msg['audio']) {
-                try { $q = wa_agent_transcribe($msg); } catch (Throwable $e) { return $e->getMessage() === 'no_openai' ? 'لتفهم التسجيلات الصوتية، اربط OpenAI من صفحة التكاملات في المنصة. ويمكنك الكتابة الآن.' : 'لم أستطع سماع التسجيل. أعد إرساله أو اكتب رسالتك.'; }
+                try { $q = wa_agent_transcribe($msg); } catch (Throwable $e) { return $e->getMessage() === 'no_openai' ? 'لتفهم التسجيلات الصوتية، اربط OpenAI أو OpenRouter من صفحة التكاملات في المنصة. ويمكنك الكتابة الآن.' : 'لم أستطع سماع التسجيل. أعد إرساله أو اكتب رسالتك.'; }
                 if ($q !== '' && $msg['id'] !== '') db()->prepare("UPDATE wa_agent_msgs SET body = ? WHERE msg_id = ?")->execute(['🎤 ' . mb_substr($q, 0, 3900), $msg['id']]);
                 if ($q === '') return 'التسجيل فارغ. أعد إرساله أو اكتب رسالتك.';
             }
@@ -274,6 +322,10 @@ function wa_agent_handle(array $msg): void
             return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id']);
         });
     } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
+    // سأل بتسجيل صوتي → نرد بتسجيل صوتي (Piper) ثم النص للرجوع إليه
+    if ($msg['audio'] && wa_agent_send_voice($phone, (string)$reply)) {
+        db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, 'agent', ?, 1)")->execute([$phone, '🔊 ' . t('رد صوتي')]);
+    }
     wa_agent_send($phone, (string)$reply);
 }
 
