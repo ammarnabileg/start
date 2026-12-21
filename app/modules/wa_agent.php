@@ -434,8 +434,8 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId):
     $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». لغة الرد: إن كتب المستخدم بالإنجليزية فأجب بالإنجليزية، وإلا فأجب دائمًا بالعربية الفصحى، حتى لو كتب بالعامية المصرية أو الخليجية أو غيرها؛ ممنوع استخدام أي لهجة عامية (لا: عايز، إيه، كده، دلوقتي، وش، ليش…). أجب بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
         . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
         . "اليوم " . date('Y-m-d') . ". أي سؤال عن أرقام أو حالة أو بيانات يجب أن تستدعي له أداة أولًا ثم تجيب بالأرقام الفعلية، ولا تكتفِ بوصف ما ستفعله. "
-        . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
-        . "لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، أفضل وقت للنشر → best_posting_times (مع platform إن ذُكرت منصة)، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
+        . "إن لم تكفِ أداة فجرّب أداة أخرى قبل أن تقول إن البيانات غير متاحة. لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $m = [['role' => 'system', 'content' => $sys]];
     foreach ($past as $p) $m[] = ['role' => $p['role'] === 'agent' ? 'assistant' : 'user', 'content' => mb_substr((string)$p['body'], 0, 1500)];
     $m[] = ['role' => 'user', 'content' => $q];

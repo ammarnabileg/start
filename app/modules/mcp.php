@@ -190,6 +190,9 @@ function mcp_tools(): array
             'from' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
             'to' => ['type' => 'string', 'description' => 'For custom: YYYY-MM-DD'],
         ]]],
+        ['name' => 'best_posting_times', 'description' => 'Best days and hours to publish, computed from this workspace\'s real past posts engagement (in the company local time). Optionally for one platform (linkedin, instagram, facebook, x, tiktok...). Returns ranked slots with day, hour, average engagement and post count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'platform' => ['type' => 'string', 'description' => 'Optional platform name, e.g. linkedin'],
+        ]]],
         ['name' => 'ad_performance', 'description' => 'Review paid ad campaigns performance over a window and get what to improve. Returns per-campaign spend, impressions, clicks, CTR, results and state, totals per currency, and an actionable issues list (rejected, spend with no results, weak CTR, pending review). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['days' => ['type' => 'string', 'enum' => ['7', '30', '90'], 'description' => 'Window in days (default 7)']]]],
         ['name' => 'schedule_content_bank', 'description' => 'Schedule many ready content-bank items across accounts in one call - turning a generated batch into a live campaign. Pick "queue" to drop them into each account\'s posting queue, or "schedule" to spread them over days (per_day) starting start_date. Needs a token with publish permission. Run create_content_plan first and wait until items are ready (list_content_bank).', 'inputSchema' => ['type' => 'object', 'required' => ['account_ids'], 'properties' => [
             'account_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Target account ids (from list_social_accounts)'],
@@ -384,6 +387,27 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $row = media_row($m);
             return $text(['id' => (int)$row['id'], 'name' => (string)$row['name'], 'kind' => (string)$row['kind'], 'mime' => $mime, 'size' => (int)$row['size'], 'url' => (string)($row['public'] ?: $row['url'])]);
 
+        case 'best_posting_times':
+            $z = zernio_or_null($e); if (!$z || !function_exists('an_best_time')) return $err('No publishing provider connected.');
+            $plat = strtolower(trim((string)($args['platform'] ?? '')));
+            $days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+            $res = [];
+            try {
+                $accs = $plat !== '' ? array_values(array_filter(acc_filter($z->accounts(zernio_profile())), function ($a) use ($plat) { return strtolower((string)$a['platform']) === $plat; })) : [null];
+                if ($plat !== '' && !$accs) return $err('No connected ' . $plat . ' account.');
+                foreach ($accs as $a) {
+                    foreach (an_best_time($z, ['profileId' => zernio_profile(), 'accountId' => $a ? (string)$a['_id'] : null]) as $sl) {
+                        [$d, $h] = an_local_slot((int)($sl['day_of_week'] ?? 0), (int)($sl['hour'] ?? 0));
+                        $k = $d . '-' . $h; $res[$k] = $res[$k] ?? ['day' => $days[$d] ?? (string)$d, 'hour' => sprintf('%02d:00', $h), 'avg_engagement' => 0, 'posts' => 0];
+                        $n = (int)($sl['post_count'] ?? 0); $tot = $res[$k]['posts'] + $n;
+                        if ($tot > 0) $res[$k]['avg_engagement'] = round(($res[$k]['avg_engagement'] * $res[$k]['posts'] + (float)($sl['avg_engagement'] ?? 0) * $n) / $tot, 2);
+                        $res[$k]['posts'] = $tot;
+                    }
+                }
+            } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            $res = array_values($res); usort($res, function ($x, $y) { return $y['avg_engagement'] <=> $x['avg_engagement'] ?: $y['posts'] <=> $x['posts']; });
+            if (!$res) return $text(['note' => 'Not enough published posts yet to compute best times.', 'timezone' => site_timezone()]);
+            return $text(['timezone' => site_timezone(), 'platform' => $plat ?: 'all', 'best_slots' => array_slice($res, 0, 8)]);
         case 'analytics_summary':
             if (!function_exists('rp_build')) return $err('Analytics not available.');
             $wid = (int)ws('id'); $tz = rp_tz($wid);
