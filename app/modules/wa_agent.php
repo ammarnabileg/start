@@ -248,10 +248,19 @@ function wa_agent_tts(string $text): string
     $t = preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u', '/\n{2,}/'], ['', '', "\n"], $text);
     $t = mb_substr(trim($t), 0, 900);
     if ($t === '') return '';
+    // ملفات الأصوات الحديثة فيها رموز من أكثر من حرف لا تقبلها نسخة Piper: نكتب نسخة نظيفة منها مرة واحدة
+    $cfgOut = $model . '.compat.json';
+    if (!is_file($cfgOut) && is_file($model . '.json')) {
+        $j = json_decode((string)file_get_contents($model . '.json'), true);
+        if (is_array($j)) {
+            foreach ((array)($j['phoneme_id_map'] ?? []) as $k => $v) if (mb_strlen((string)$k) !== 1) unset($j['phoneme_id_map'][$k]);
+            @file_put_contents($cfgOut, json_encode($j, JSON_UNESCAPED_UNICODE));
+        }
+    }
     $out = tempnam(sys_get_temp_dir(), 'tts') . '.wav';
-    $p = proc_open([$bin, '--model', $model, '--output_file', $out], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $dir);
+    $p = proc_open(array_merge([$bin, '--model', $model], is_file($cfgOut) ? ['--config', $cfgOut] : [], ['--output_file', $out]), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $dir);
     if (!is_resource($p)) return '';
-    fwrite($pipes[0], str_replace("\n", ' ', $t)); fclose($pipes[0]); stream_get_contents($pipes[1]); stream_get_contents($pipes[2]); proc_close($p);
+    fwrite($pipes[0], str_replace("\n", ' ', $t)); fclose($pipes[0]); stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); proc_close($p); if (!is_file($out) || filesize($out) < 1000) error_log('wa_agent piper: ' . mb_substr((string)$err, -300));
     $wav = is_file($out) ? (string)file_get_contents($out) : ''; @unlink($out);
     return strlen($wav) > 1000 ? $wav : wa_agent_tts_google($text, $en ? 'en' : 'ar');
 }
