@@ -237,12 +237,50 @@ function wa_agent_transcribe_or(string $b64): string
 }
 
 /** صوت مجاني على خادمنا: Piper (مفتوح المصدر) — يرجع WAV أو '' إن لم يكن مثبّتًا */
+/** يحوّل PCM خام (16-bit mono) إلى WAV */
+function wa_agent_pcm_wav(string $pcm, int $rate = 24000): string
+{
+    return 'RIFF' . pack('V', 36 + strlen($pcm)) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, $rate, $rate * 2, 2, 16) . 'data' . pack('V', strlen($pcm)) . $pcm;
+}
+
+/** صوت بشري عالي الجودة إن رُبط مفتاح Gemini (له حصة مجانية يومية) أو OpenAI */
+function wa_agent_tts_cloud(string $t, bool $en): string
+{
+    foreach (ai_connections() as $c) {
+        $key = (string)($c['credentials']['api_key'] ?? ''); if ($key === '' || !empty($c['settings']['disabled'])) continue;
+        if ($c['provider'] === 'gemini') {
+            foreach (['gemini-2.5-flash-preview-tts', 'gemini-2.5-flash-tts'] as $mod) {
+                $ch = net_curl_init(ai_base('gemini') . '/models/' . $mod . ':generateContent');
+                curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 60,
+                    CURLOPT_HTTPHEADER => ['x-goog-api-key: ' . $key, 'Content-Type: application/json'],
+                    CURLOPT_POSTFIELDS => json_encode(['contents' => [['parts' => [['text' => ($en ? 'Say warmly and naturally: ' : 'اقرأ بصوت ودود وطبيعي وبالعربية الفصحى: ') . $t]]]],
+                        'generationConfig' => ['responseModalities' => ['AUDIO'], 'speechConfig' => ['voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => (string)setting('wa_agent_voice', '') ?: 'Charon']]]]], JSON_UNESCAPED_UNICODE)]);
+                $d = json_decode((string)curl_exec($ch), true); curl_close($ch);
+                $b64 = (string)($d['candidates'][0]['content']['parts'][0]['inlineData']['data'] ?? '');
+                if ($b64 !== '') return wa_agent_pcm_wav(base64_decode($b64));
+                error_log('wa_agent gemini tts ' . $mod . ': ' . mb_substr(json_encode($d['error'] ?? $d), 0, 200));
+            }
+        }
+        if ($c['provider'] === 'openai') {
+            $ch = net_curl_init(ai_base('openai') . '/audio/speech');
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 60,
+                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key, 'Content-Type: application/json'],
+                CURLOPT_POSTFIELDS => json_encode(['model' => 'gpt-4o-mini-tts', 'voice' => 'onyx', 'input' => $t, 'response_format' => 'mp3', 'instructions' => $en ? 'Warm, natural, friendly.' : 'تحدث بالعربية الفصحى بصوت ودود وطبيعي.'], JSON_UNESCAPED_UNICODE)]);
+            $b = (string)curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+            if ($st === 200 && strlen($b) > 1000) return $b;
+        }
+    }
+    return '';
+}
+
 function wa_agent_tts(string $text): string
 {
     $dir = (string)setting('wa_agent_piper', '') ?: dirname(__DIR__, 3) . '/piper';
     $bin = $dir . '/piper/piper';
     $en = !preg_match('/\p{Arabic}/u', $text);
     $model = $dir . ($en ? '/en.onnx' : '/ar.onnx');
+    $clean = trim(mb_substr(preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u'], ['', ''], $text), 0, 1500));
+    if ($clean !== '' && ($cloud = wa_agent_tts_cloud($clean, $en)) !== '') return $cloud;
     if (!is_file($bin) || !is_file($model) || !function_exists('proc_open')) return wa_agent_tts_google($text, $en ? 'en' : 'ar');
     // نص صالح للنطق: بلا رموز واتساب ولا روابط
     $t = preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u', '/\n{2,}/'], ['', '', "\n"], $text);
@@ -341,6 +379,12 @@ function wa_agent_handle(array $msg): void
     }
 
     $wid = (int)$active['workspace_id'];
+    // «يكتب…/يسجّل…» فورًا، دون انتظار (Evolution يُبقي الطلب مفتوحًا طوال المدة)
+    $c = wa_agent_cfg(); $ch = net_curl_init($c['url'] . '/chat/sendPresence/' . rawurlencode($c['instance']));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT_MS => 700, CURLOPT_NOSIGNAL => 1,
+        CURLOPT_HTTPHEADER => ['apikey: ' . $c['key'], 'Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode(['number' => $phone, 'presence' => $msg['audio'] ? 'recording' : 'composing', 'delay' => 20000])]);
+    @curl_exec($ch); curl_close($ch);
     if ($msg['id'] !== '') db()->prepare("UPDATE wa_agent_msgs SET wid = ? WHERE msg_id = ?")->execute([$wid, $msg['id']]);
     try {
         $reply = ai_as_workspace($wid, function () use ($msg, $text, $phone, $active) {
@@ -356,7 +400,7 @@ function wa_agent_handle(array $msg): void
     } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
     // سأل بتسجيل صوتي → نرد بتسجيل صوتي (Piper) ثم النص للرجوع إليه
     if ($msg['audio'] && wa_agent_send_voice($phone, (string)$reply)) {
-        db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, 'agent', ?, 1)")->execute([$phone, '🔊 ' . t('رد صوتي')]);
+        db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, 'agent', ?, 1)")->execute([$phone, '🔊 رد صوتي']);
     }
     wa_agent_send($phone, (string)$reply);
 }
