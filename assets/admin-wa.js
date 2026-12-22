@@ -1,61 +1,93 @@
 (function () {
-  var wx = document.getElementById('wx'); if (!wx) return;
+  if (!document.getElementById('wx')) return;
   var ar = document.documentElement.lang !== 'en', T = function (a, e) { return ar ? a : e; };
-  var msgs = document.getElementById('wx-msgs'), list = document.getElementById('wx-list'), q = document.getElementById('wx-q'), cmp = document.getElementById('wx-cmp');
-  function atBottom() { return !msgs || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80; }
-  function toBottom() { if (msgs) msgs.scrollTop = msgs.scrollHeight; }
-  toBottom();
-  // بحث فوري في القائمة
-  function filter() { var v = (q.value || '').trim().toLowerCase(); list.querySelectorAll('.wx-it').forEach(function (a) { a.hidden = v && a.dataset.k.indexOf(v) < 0; }); }
-  if (q) { q.addEventListener('input', filter); filter(); }
+  var $ = function (id) { return document.getElementById(id); };
+  function msgs() { return $('wx-msgs'); }
+  function atBottom() { var m = msgs(); return !m || m.scrollHeight - m.scrollTop - m.clientHeight < 90; }
+  function toBottom() { var m = msgs(); if (m) m.scrollTop = m.scrollHeight; }
+  function filter() { var q = $('wx-q'), l = $('wx-list'); if (!q || !l) return; var v = q.value.trim().toLowerCase(); l.querySelectorAll('.wx-it').forEach(function (a) { a.hidden = !!v && a.dataset.k.indexOf(v) < 0; }); }
+  function grow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; }
+
+  /* تنقّل بلا إعادة تحميل: نجلب الصفحة ونستبدل اللوحة فقط */
+  var busy = false;
+  function go(href, push) {
+    if (busy) return; busy = true; var wx = $('wx'); wx.classList.add('loading');
+    fetch(href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
+      var d = new DOMParser().parseFromString(h, 'text/html'), n = d.getElementById('wx'); if (!n) { location.href = href; return; }
+      var st = ($('wx-list') || {}).scrollTop || 0, q = ($('wx-q') || {}).value || '';
+      wx.className = n.className; wx.innerHTML = n.innerHTML;
+      if ($('wx-list')) $('wx-list').scrollTop = st; if ($('wx-q')) { $('wx-q').value = q; filter(); }
+      if (push) history.pushState({}, '', href); document.title = d.title; init(); toBottom();
+      var ta = document.querySelector('#wx-cmp textarea'); if (ta && innerWidth > 820) ta.focus();
+    }).catch(function () { location.href = href; }).finally(function () { busy = false; wx.classList.remove('loading'); });
+  }
+  window.addEventListener('popstate', function () { go(location.href, false); });
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('.wx-it, .wx-back, .wx-tabs a, .wx-ln');
+    if (a && a.href && !e.metaKey && !e.ctrlKey && a.getAttribute('href') !== '#') { e.preventDefault(); return go(a.href, true); }
+    if (e.target.closest('[data-info]')) { var i = $('wx-info'); if (i) { i.hidden = !i.hidden; try { localStorage.wxInfo = i.hidden ? '0' : '1'; } catch (x) {} } }
+    var c = e.target.closest('[data-copy]'); if (c) { navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy); c.classList.add('ok'); setTimeout(function () { c.classList.remove('ok'); }, 1200); }
+    var z = e.target.closest('[data-zoom]'); if (z) { e.preventDefault(); var lb = document.createElement('div'); lb.className = 'wx-lb'; lb.innerHTML = '<img src="' + z.href + '">'; lb.onclick = function () { lb.remove(); }; document.body.appendChild(lb); }
+    var p = e.target.closest('.wx-play'); if (p) play(p.closest('.wx-au'));
+    var w = e.target.closest('.wx-wave'); if (w) { var au = w.closest('.wx-au'); if (au._a && au._a.duration) { var r = w.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; if (getComputedStyle(w).direction === 'rtl') x = 1 - x; au._a.currentTime = x * au._a.duration; } }
+  });
+
+  /* مشغّل الرسائل الصوتية مثل واتساب */
+  var cur = null;
+  function fmt(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function play(au) {
+    if (!au._a) { var a = new Audio(au.dataset.src); au._a = a; a.preload = 'auto';
+      a.addEventListener('timeupdate', function () { au.querySelector('.wx-wave i').style.setProperty('--p', (a.duration ? a.currentTime / a.duration * 100 : 0) + '%'); au.querySelector('.wx-dur').textContent = fmt(a.currentTime); });
+      a.addEventListener('ended', function () { au.classList.remove('on'); au.querySelector('.wx-dur').textContent = fmt(a.duration); });
+      a.addEventListener('loadedmetadata', function () { if (isFinite(a.duration)) au.querySelector('.wx-dur').textContent = fmt(a.duration); });
+      a.addEventListener('error', function () { au.classList.add('err'); au.querySelector('.wx-dur').textContent = T('تعذّر التشغيل', 'Unavailable'); }); }
+    if (cur && cur !== au && cur._a) { cur._a.pause(); cur.classList.remove('on'); }
+    if (au._a.paused) { au._a.play(); au.classList.add('on'); cur = au; } else { au._a.pause(); au.classList.remove('on'); }
+  }
+
+  document.addEventListener('input', function (e) { if (e.target.id === 'wx-q') filter(); if (e.target.matches('#wx-cmp textarea')) grow(e.target); });
   document.addEventListener('keydown', function (e) {
     var typing = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '');
-    if (e.key === '/' && !typing && q) { e.preventDefault(); q.focus(); }
-    if (e.key === 'Escape' && !typing && wx.classList.contains('has-c')) { var b = wx.querySelector('.wx-back'); if (b) location.href = b.href; }
+    if (e.target.matches && e.target.matches('#wx-cmp textarea') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('wx-cmp').requestSubmit(); }
+    if (e.key === '/' && !typing && $('wx-q')) { e.preventDefault(); $('wx-q').focus(); }
+    if (e.key === 'Escape') { var lb = document.querySelector('.wx-lb'); if (lb) return lb.remove(); var b = document.querySelector('.wx-back'); if (!typing && b && $('wx').classList.contains('has-c')) go(b.href, true); }
   });
-  // لوحة العميل
-  var info = document.getElementById('wx-info');
-  document.addEventListener('click', function (e) {
-    if (e.target.closest('[data-info]') && info) { info.hidden = !info.hidden; try { localStorage.wxInfo = info.hidden ? '0' : '1'; } catch (x) {} }
-    var c = e.target.closest('[data-copy]'); if (c) { navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy); c.classList.add('ok'); setTimeout(function () { c.classList.remove('ok'); }, 1200); }
-  });
-  try { if (info && localStorage.wxInfo === '1' && innerWidth > 1180) info.hidden = false; } catch (x) {}
-  if (!cmp) { live(); return; }
-  var ta = cmp.querySelector('textarea');
-  function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; }
-  ta.addEventListener('input', grow);
-  ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); cmp.requestSubmit(); } });
-  // ردود سريعة محفوظة في المتصفح
-  var QR = []; try { QR = JSON.parse(localStorage.wxQuick || '[]'); } catch (x) {}
-  if (!QR.length) QR = ar ? ['أهلًا بك، كيف يمكنني مساعدتك؟', 'شكرًا لتواصلك، سأرد عليك خلال دقائق.', 'هل يناسبك اتصال سريع الآن؟', 'أرسلتُ لك التفاصيل على الإيميل.'] : ['Hi! How can I help?', 'Thanks, I will get back to you shortly.', 'Is a quick call OK now?', 'I sent the details by email.'];
-  var qbox = document.getElementById('wx-qr');
-  function drawQ() { qbox.innerHTML = QR.map(function (t, i) { return '<button type="button" data-q="' + i + '">' + t.replace(/</g, '&lt;') + '<i data-qd="' + i + '">✕</i></button>'; }).join('') + '<button type="button" class="add" data-qa>+ ' + T('حفظ النص الحالي', 'Save current text') + '</button>'; }
-  document.getElementById('wx-qbtn').addEventListener('click', function () { drawQ(); qbox.classList.toggle('on'); });
-  qbox.addEventListener('click', function (e) {
-    var d = e.target.closest('[data-qd]'); if (d) { e.stopPropagation(); QR.splice(+d.dataset.qd, 1); localStorage.wxQuick = JSON.stringify(QR); return drawQ(); }
-    if (e.target.closest('[data-qa]')) { var v = ta.value.trim(); if (v) { QR.unshift(v); localStorage.wxQuick = JSON.stringify(QR.slice(0, 20)); drawQ(); } return; }
-    var b = e.target.closest('[data-q]'); if (b) { ta.value = QR[+b.dataset.q]; grow(); ta.focus(); qbox.classList.remove('on'); }
-  });
-  // إرسال دون إعادة تحميل
-  cmp.addEventListener('submit', function (e) {
-    e.preventDefault(); var txt = ta.value.trim(); if (!txt) return;
+
+  /* إرسال فوري */
+  document.addEventListener('submit', function (e) {
+    var f = e.target; if (f.id !== 'wx-cmp') return; e.preventDefault();
+    var ta = f.querySelector('textarea'), txt = ta.value.trim(); if (!txt) return;
     var b = document.createElement('div'); b.className = 'wx-b out pending'; b.innerHTML = '<div dir="auto"></div><small>' + new Date().toTimeString().slice(0, 5) + ' <i class="wx-tick">🕓</i></small>';
-    b.firstChild.textContent = txt; msgs.insertBefore(b, document.getElementById('end')); toBottom();
-    var fd = new FormData(cmp); ta.value = ''; grow();
+    b.firstChild.textContent = txt; msgs().insertBefore(b, $('end')); toBottom();
+    var fd = new FormData(f); ta.value = ''; grow(ta);
     fetch(location.href, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
-      b.classList.remove('pending'); b.querySelector('.wx-tick').textContent = j.ok ? '✓✓' : '!'; if (!j.ok) { b.classList.add('fail'); b.title = j.error || ''; ta.value = txt; grow(); }
+      b.classList.remove('pending'); b.querySelector('.wx-tick').textContent = j.ok ? '✓✓' : '!'; if (!j.ok) { b.classList.add('fail'); b.title = j.error || ''; ta.value = txt; grow(ta); }
     }).catch(function () { b.classList.add('fail'); b.querySelector('.wx-tick').textContent = '!'; ta.value = txt; });
   });
-  live();
-  // تحديث حي: يستبدل القائمة والرسائل دون إعادة تحميل الصفحة
-  function live() {
-    setInterval(function () {
-      if (document.hidden) return;
-      fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
-        var d = new DOMParser().parseFromString(h, 'text/html'), nl = d.getElementById('wx-list'), nm = d.getElementById('wx-msgs');
-        if (nl && list) { var st = list.scrollTop; list.innerHTML = nl.innerHTML; list.scrollTop = st; if (q) filter(); }
-        if (nm && msgs && !msgs.querySelector('.pending')) { var b = atBottom(); if (nm.children.length !== msgs.children.length || nm.textContent !== msgs.textContent) { msgs.innerHTML = nm.innerHTML; if (b) toBottom(); } }
-      }).catch(function () {});
-    }, 8000);
-  }
+
+  /* ردود سريعة */
+  var QR = []; try { QR = JSON.parse(localStorage.wxQuick || '[]'); } catch (x) {}
+  if (!QR.length) QR = ar ? ['أهلًا بك، كيف يمكنني مساعدتك؟', 'شكرًا لتواصلك، سأرد عليك خلال دقائق.', 'هل يناسبك اتصال سريع الآن؟', 'أرسلتُ لك التفاصيل على الإيميل.'] : ['Hi! How can I help?', 'Thanks, I will get back to you shortly.', 'Is a quick call OK now?', 'I sent the details by email.'];
+  function drawQ() { var q = $('wx-qr'); q.innerHTML = QR.map(function (t, i) { return '<button type="button" data-q="' + i + '">' + t.replace(/</g, '&lt;') + '<i data-qd="' + i + '">✕</i></button>'; }).join('') + '<button type="button" class="add" data-qa>+ ' + T('حفظ النص الحالي', 'Save current text') + '</button>'; }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#wx-qbtn')) { drawQ(); $('wx-qr').classList.toggle('on'); return; }
+    var box = e.target.closest('#wx-qr'); if (!box) return; var ta = document.querySelector('#wx-cmp textarea');
+    var d = e.target.closest('[data-qd]'); if (d) { QR.splice(+d.dataset.qd, 1); localStorage.wxQuick = JSON.stringify(QR); return drawQ(); }
+    if (e.target.closest('[data-qa]')) { var v = ta.value.trim(); if (v) { QR.unshift(v); localStorage.wxQuick = JSON.stringify(QR.slice(0, 20)); drawQ(); } return; }
+    var b = e.target.closest('[data-q]'); if (b) { ta.value = QR[+b.dataset.q]; grow(ta); ta.focus(); box.classList.remove('on'); }
+  });
+
+  function init() { filter(); var i = $('wx-info'); try { if (i && localStorage.wxInfo === '1' && innerWidth > 1180) i.hidden = false; } catch (x) {} }
+  init(); toBottom();
+
+  /* تحديث حي كل 6 ثوانٍ، دون لمس ما يكتبه المستخدم أو ما يشغّله */
+  setInterval(function () {
+    if (document.hidden || busy || document.querySelector('.wx-b.pending, .wx-au.on')) return;
+    fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
+      var d = new DOMParser().parseFromString(h, 'text/html'), nl = d.getElementById('wx-list'), nm = d.getElementById('wx-msgs'), l = $('wx-list'), m = msgs();
+      if (nl && l && nl.textContent !== l.textContent) { var st = l.scrollTop; l.innerHTML = nl.innerHTML; l.scrollTop = st; filter(); }
+      if (nm && m && nm.textContent !== m.textContent) { var b = atBottom(); m.innerHTML = nm.innerHTML; if (b) toBottom(); }
+    }).catch(function () {});
+  }, 6000);
 })();

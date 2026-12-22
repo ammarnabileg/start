@@ -168,9 +168,23 @@ function uc_wa_messages(int $uid, string $phone): array
     try { $r = uc_wa_api('POST', '/chat/findMessages/' . uc_wa_instance($uid), ['where' => ['key' => ['remoteJid' => $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { return []; }
     $rec = $r['messages']['records'] ?? $r['records'] ?? (array_is_list($r) ? $r : []);
     $out = [];
-    foreach ($rec as $m) { $msg = $m['message'] ?? []; $t = (string)($msg['conversation'] ?? $msg['extendedTextMessage']['text'] ?? $msg['imageMessage']['caption'] ?? $msg['videoMessage']['caption'] ?? '');
-        if ($t === '') $t = isset($msg['audioMessage']) ? '🎤 ' . t('رسالة صوتية') : (isset($msg['imageMessage']) ? '🖼️ ' . t('صورة') : (isset($msg['documentMessage']) ? '📄 ' . (string)($msg['documentMessage']['fileName'] ?? t('ملف')) : '📎'));
-        $out[] = ['role' => !empty($m['key']['fromMe']) ? 'staff' : 'user', 'body' => $t, 'ts' => (int)($m['messageTimestamp'] ?? 0)]; }
+    foreach ($rec as $m) { $msg = $m['message'] ?? []; $type = 'text'; $mime = ''; $dur = 0;
+        foreach (['stickerMessage' => 'sticker', 'imageMessage' => 'image', 'audioMessage' => 'audio', 'videoMessage' => 'video', 'documentMessage' => 'document', 'documentWithCaptionMessage' => 'document'] as $k => $tp) if (isset($msg[$k])) { $type = $tp; $mm = $msg[$k]['message']['documentMessage'] ?? $msg[$k]; $mime = (string)($mm['mimetype'] ?? ''); $dur = (int)($mm['seconds'] ?? 0); $fn = (string)($mm['fileName'] ?? ''); break; }
+        $t = (string)($msg['conversation'] ?? $msg['extendedTextMessage']['text'] ?? $msg['imageMessage']['caption'] ?? $msg['videoMessage']['caption'] ?? '');
+        if ($t === '' && $type === 'text') { if (isset($msg['reactionMessage'])) continue; $t = isset($msg['locationMessage']) ? '📍 ' . t('موقع') : (isset($msg['contactMessage']) ? '👤 ' . (string)($msg['contactMessage']['displayName'] ?? '') : '📎'); }
+        $out[] = ['id' => (string)($m['key']['id'] ?? ''), 'role' => !empty($m['key']['fromMe']) ? 'staff' : 'user', 'body' => $t, 'type' => $type, 'mime' => $mime, 'dur' => $dur, 'file' => $fn ?? '', 'ts' => (int)($m['messageTimestamp'] ?? 0)]; unset($fn); }
     usort($out, function ($a, $b) { return $a['ts'] <=> $b['ts']; });
     return $out;
+}
+
+/** ملف وسائط رسالة (ملصق/صورة/صوت/فيديو/مستند) كبايتات + نوعه */
+function uc_wa_media(int $uid, string $msgId): ?array
+{
+    $k = 'ucm_' . $uid . '_' . preg_replace('/[^A-Za-z0-9]/', '', $msgId); $dir = sys_get_temp_dir() . '/ucm'; @mkdir($dir, 0700, true); $f = $dir . '/' . $k;
+    if (is_file($f . '.bin') && is_file($f . '.t')) return ['bytes' => file_get_contents($f . '.bin'), 'mime' => file_get_contents($f . '.t')];
+    try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . uc_wa_instance($uid), ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { return null; }
+    $b = base64_decode((string)($r['base64'] ?? ''), true); if ($b === false || $b === '') return null;
+    $mime = (string)($r['mimetype'] ?? 'application/octet-stream'); $mime = trim(explode(';', $mime)[0]);
+    @file_put_contents($f . '.bin', $b); @file_put_contents($f . '.t', $mime);
+    return ['bytes' => $b, 'mime' => $mime];
 }
