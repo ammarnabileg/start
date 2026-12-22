@@ -68,13 +68,16 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
       <button type="button" class="mk-stat" data-mk-stat="potential" data-mk-test="st=potential"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('spark', 'w-5 h-5') ?></span><span><b><?= (int)$n['potential'] ?></b><small><?= e(t('محتملون')) ?></small></span></button>
       <button type="button" class="mk-stat" data-mk-stat="none" data-mk-test="ppl=0"><span class="mk-ic bg-red-50 text-red-600"><?= ui_icon('alert', 'w-5 h-5') ?></span><span><b><?= (int)$n['none'] ?></b><small><?= e(t('دون أشخاص تواصل')) ?></small></span></button>
     </div>
-    <?php if ($allSvc): ?>
-    <div class="vd-chips"><span><?= e(t('الخدمة أو المنتج:')) ?></span><button type="button" class="on" data-svc=""><?= e(t('الكل')) ?></button>
-      <?php foreach ($allSvc as $s): ?><button type="button" data-svc="<?= e(mb_strtolower($s)) ?>"><?= e($s) ?><b><?= (int)($svcCount[$s] ?? 0) ?></b></button><?php endforeach; ?></div>
-    <?php endif; ?>
-
     <div class="mk-tools">
       <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e(t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
+      <?php if ($allSvc): usort($allSvc, function ($x, $y) use ($svcCount) { return ($svcCount[$y] ?? 0) <=> ($svcCount[$x] ?? 0) ?: strcmp($x, $y); }); ?>
+      <div class="relative" id="vd-ms"><button type="button" class="btn-ghost" id="vd-ms-btn"><?= ui_icon('filter', 'w-4 h-4') ?><span><?= e(t('الخدمات والمنتجات')) ?></span><span id="vd-ms-n" class="mk-pill bg-brand-600 text-white hidden"></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5') ?></button>
+        <div id="vd-ms-pop" class="vd-ms-pop hidden">
+          <label class="vd-ms-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" placeholder="<?= e(t('ابحث في الخدمات…')) ?>" dir="auto"></label>
+          <div class="vd-ms-list"><?php foreach ($allSvc as $sv): ?><label data-t="<?= e(mb_strtolower($sv)) ?>"><input type="checkbox" value="<?= e(mb_strtolower($sv)) ?>"><span><?= e($sv) ?></span><b><?= (int)($svcCount[$sv] ?? 0) ?></b></label><?php endforeach; ?></div>
+          <div class="vd-ms-foot"><button type="button" data-ms-clear><?= e(t('مسح')) ?></button><button type="button" class="btn-primary !py-1.5 !text-xs" data-ms-done><?= e(t('تم')) ?></button></div>
+        </div></div>
+      <?php endif; ?>
       <span class="text-xs text-ink-500 tabular-nums"><span data-mk-shown></span></span>
       <span class="ms-auto"></span>
       <?php if ($canEdit): ?><button type="button" id="vd-new" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><span><?= e(t('مورد جديد')) ?></span></button><?php endif; ?>

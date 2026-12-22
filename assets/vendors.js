@@ -1,7 +1,7 @@
 /* الموردون: القائمة (نفس سلوك الشركات المستهدفة)، ونافذة المورد بأشخاصه */
 (function () {
   var V = window.VD, root = document.getElementById('vd'), dlg = document.getElementById('vd-dlg'); if (!V || !root || !dlg) return; var L = V.L;
-  var f = document.getElementById('vd-f'), pf = document.getElementById('vd-pf'), pick = document.getElementById('vd-pick'), cur = 0, svcSel = [], svcF = '';
+  var f = document.getElementById('vd-f'), pf = document.getElementById('vd-pf'), pick = document.getElementById('vd-pick'), cur = 0, svcSel = [];
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function ic(n, c) { return window.uic ? uic(n, c || 'w-4 h-4') : ''; }
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
@@ -10,9 +10,18 @@
   function ask(m) { return window.fxAsk ? fxAsk(m, { danger: true }) : Promise.resolve(confirm(m)); }
 
   // فلتر الخدمة (شرائح) + القائمة
-  var list = window.MKList ? MKList(root, { onOpen: function (r) { open(+r.dataset.id); }, extra: function (r) { return !svcF || (r.dataset.svc || '').indexOf('|' + svcF + '|') >= 0; } }) : null;
-  var chips = root.querySelector('.vd-chips');
-  if (chips) chips.addEventListener('click', function (e) { var b = e.target.closest('[data-svc]'); if (!b) return; svcF = b.dataset.svc; chips.querySelectorAll('[data-svc]').forEach(function (x) { x.classList.toggle('on', x === b); }); if (list && list.apply) list.apply(); });
+  var svcF = [];
+  var list = window.MKList ? MKList(root, { onOpen: function (r) { open(+r.dataset.id); }, extra: function (r) { return !svcF.length || svcF.some(function (x) { return (r.dataset.svc || '').indexOf('|' + x + '|') >= 0; }); } }) : null;
+  var ms = document.getElementById('vd-ms');
+  if (ms) { var pop = document.getElementById('vd-ms-pop'), btn = document.getElementById('vd-ms-btn'), nEl = document.getElementById('vd-ms-n'), qi = pop.querySelector('input[type=search]');
+    function sync() { svcF = [].slice.call(pop.querySelectorAll('.vd-ms-list input:checked')).map(function (c) { return c.value; }); nEl.textContent = svcF.length; nEl.classList.toggle('hidden', !svcF.length); if (list && list.apply) list.apply(); }
+    btn.onclick = function (e) { e.stopPropagation(); pop.classList.toggle('hidden'); if (!pop.classList.contains('hidden')) qi.focus(); };
+    pop.addEventListener('change', sync);
+    qi.addEventListener('input', function () { var v = qi.value.trim().toLowerCase(); pop.querySelectorAll('.vd-ms-list label').forEach(function (l) { l.style.display = !v || l.dataset.t.indexOf(v) >= 0 ? '' : 'none'; }); });
+    pop.querySelector('[data-ms-clear]').onclick = function () { pop.querySelectorAll('.vd-ms-list input').forEach(function (c) { c.checked = false; }); sync(); };
+    pop.querySelector('[data-ms-done]').onclick = function () { pop.classList.add('hidden'); };
+    document.addEventListener('click', function (e) { if (!ms.contains(e.target)) pop.classList.add('hidden'); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pop.classList.add('hidden'); }); }
 
   // اختيار الخدمات داخل النافذة
   function drawPick() { var all = V.kb.slice(); svcSel.forEach(function (s) { if (all.indexOf(s) < 0) all.push(s); });
