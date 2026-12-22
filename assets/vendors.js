@@ -23,13 +23,23 @@
     document.addEventListener('click', function (e) { if (!ms.contains(e.target)) pop.classList.add('hidden'); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pop.classList.add('hidden'); }); }
 
-  // اختيار الخدمات داخل النافذة
-  function drawPick() { var all = V.kb.slice(); svcSel.forEach(function (s) { if (all.indexOf(s) < 0) all.push(s); });
-    pick.innerHTML = all.length ? all.map(function (s) { return '<button type="button" class="' + (svcSel.indexOf(s) >= 0 ? 'on' : '') + '" data-s="' + esc(s) + '">' + (svcSel.indexOf(s) >= 0 ? '✓ ' : '') + esc(s) + '</button>'; }).join('') : '<span class="text-xs text-ink-400">—</span>'; }
-  pick.addEventListener('click', function (e) { var b = e.target.closest('[data-s]'); if (!b) return; var s = b.dataset.s, i = svcSel.indexOf(s); if (i >= 0) svcSel.splice(i, 1); else svcSel.push(s); drawPick(); });
-  function addSvc() { var i = document.getElementById('vd-svc-new'), v = i.value.trim(); if (!v) return; if (svcSel.indexOf(v) < 0) svcSel.push(v); i.value = ''; drawPick(); }
-  document.getElementById('vd-svc-add').onclick = addSvc;
-  document.getElementById('vd-svc-new').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addSvc(); } });
+  // اختيار الخدمات داخل النافذة: قائمة منسدلة متعددة الاختيار مع بحث
+  var pkBox = document.getElementById('vd-pk-box'), pkPop = document.getElementById('vd-pk-pop'), pkList = document.getElementById('vd-pk-list'), pkQ = document.getElementById('vd-svc-new'), pkAdd = document.getElementById('vd-svc-add');
+  function allSvc() { var a = V.kb.slice(); svcSel.forEach(function (s) { if (a.indexOf(s) < 0) a.push(s); }); return a; }
+  function drawPick() {
+    pick.innerHTML = svcSel.map(function (s) { return '<i>' + esc(s) + '<button type="button" data-x="' + esc(s) + '" aria-label="x">×</button></i>'; }).join('');
+    pkBox.classList.toggle('has', svcSel.length > 0);
+    var v = (pkQ.value || '').trim(), lv = v.toLowerCase();
+    pkList.innerHTML = allSvc().filter(function (s) { return !lv || s.toLowerCase().indexOf(lv) >= 0; }).map(function (s) { return '<label><input type="checkbox" value="' + esc(s) + '"' + (svcSel.indexOf(s) >= 0 ? ' checked' : '') + '><span>' + esc(s) + '</span></label>'; }).join('');
+    var exists = allSvc().some(function (s) { return s.toLowerCase() === lv; });
+    pkAdd.classList.toggle('hidden', !v || exists); pkAdd.textContent = '+ ' + v;
+  }
+  pkBox.addEventListener('click', function (e) { var x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); svcSel.splice(svcSel.indexOf(x.dataset.x), 1); drawPick(); return; } pkPop.classList.toggle('hidden'); if (!pkPop.classList.contains('hidden')) pkQ.focus(); });
+  pkList.addEventListener('change', function (e) { var c = e.target; if (c.checked) { if (svcSel.indexOf(c.value) < 0) svcSel.push(c.value); } else svcSel.splice(svcSel.indexOf(c.value), 1); drawPick(); });
+  function addSvc() { var v = pkQ.value.trim(); if (!v) return; var hit = allSvc().filter(function (s) { return s.toLowerCase() === v.toLowerCase(); })[0] || v; if (svcSel.indexOf(hit) < 0) svcSel.push(hit); pkQ.value = ''; drawPick(); }
+  pkAdd.onclick = addSvc; pkQ.addEventListener('input', drawPick);
+  pkQ.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addSvc(); } if (e.key === 'Escape') { e.stopPropagation(); pkPop.classList.add('hidden'); } });
+  dlg.addEventListener('click', function (e) { if (!document.getElementById('vd-pk').contains(e.target)) pkPop.classList.add('hidden'); });
   // التقييم
   var stars = document.getElementById('vd-stars');
   function drawStars(n) { f.rating.value = n; stars.querySelectorAll('[data-r]').forEach(function (b) { b.classList.toggle('on', +b.dataset.r <= n); }); }

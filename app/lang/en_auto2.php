@@ -831,4 +831,6 @@ return [
     "شركات توفّر خدماتك ومنتجاتك، وأشخاص التواصل فيها" => "Companies that supply your services and products, and their contacts",
     "ابحث في الخدمات…" => "Search services…",
     "انتهت صلاحية البيانات. أرسل الرابط من جديد." => "The data expired. Send the link again.",
+    "اختر الخدمات والمنتجات…" => "Choose services and products…",
+    "ابحث، أو اكتب خدمة جديدة واضغط Enter…" => "Search, or type a new service and press Enter…",
 ];

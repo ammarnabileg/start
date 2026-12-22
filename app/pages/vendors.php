@@ -137,13 +137,18 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
             <label class="pr-fl"><input name="city" placeholder=" " dir="auto"><span><?= e(t('المدينة')) ?></span></label>
           </div>
           <div><p class="vd-lbl"><?= e(t('ماذا يوفّر من خدماتك ومنتجاتك؟')) ?></p>
-            <div class="vd-pick" id="vd-pick"></div>
-            <div class="flex gap-2 mt-2"><input id="vd-svc-new" class="input !mt-0 !py-1.5 text-sm flex-1" placeholder="<?= e(t('خدمة أو منتج آخر…')) ?>" dir="auto"><button type="button" id="vd-svc-add" class="btn-ghost !py-1.5 text-sm"><?= ui_icon('plus', 'w-4 h-4') ?></button></div></div>
+            <div class="relative" id="vd-pk">
+              <div class="vd-pk-box" id="vd-pk-box" tabindex="0"><span id="vd-pick" class="vd-pk-sel"></span><span class="vd-pk-ph"><?= e(t('اختر الخدمات والمنتجات…')) ?></span><?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 shrink-0') ?></div>
+              <div id="vd-pk-pop" class="vd-ms-pop hidden !w-full">
+                <label class="vd-ms-q"><?= ui_icon('search', 'w-4 h-4') ?><input id="vd-svc-new" type="search" placeholder="<?= e(t('ابحث، أو اكتب خدمة جديدة واضغط Enter…')) ?>" dir="auto"></label>
+                <div class="vd-ms-list" id="vd-pk-list"></div>
+                <button type="button" id="vd-svc-add" class="vd-pk-add hidden"></button>
+              </div></div></div></div>
           <div class="grid sm:grid-cols-2 gap-3 items-start">
             <div><p class="vd-lbl"><?= e(t('الحالة')) ?></p><div class="vd-seg"><?php foreach ($stl as $k => $x): ?><label><input type="radio" name="status" value="<?= e($k) ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($x[0]) ?></span></label><?php endforeach; ?></div></div>
             <div><p class="vd-lbl"><?= e(t('التقييم')) ?></p><div class="vd-stars" id="vd-stars"><?php for ($i = 1; $i <= 5; $i++): ?><button type="button" data-r="<?= $i ?>">★</button><?php endfor; ?><input type="hidden" name="rating" value="0"></div></div>
           </div>
-          <label class="pr-fl"><textarea name="notes" rows="2" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
+          <label class="pr-fl block w-full"><textarea name="notes" rows="3" class="w-full" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
           <div class="flex items-center gap-2"><button class="btn-primary"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف المورد')) ?></button></div>
         </form>
 
