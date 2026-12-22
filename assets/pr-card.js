@@ -20,8 +20,9 @@
       '<span class="pc-cam-tip">' + esc(T.camTip || 'ضع البطاقة داخل الإطار') + '</span></div>' +
       '<div class="pc-cam-bar"><button type="button" class="btn-ghost" data-upl>' + ic('image') + ' ' + esc(T.camFile || 'اختر صورة') + '</button><button type="button" class="pc-shot" data-shot aria-label="capture"><i></i></button><span></span></div></div>';
     var v = B.querySelector('video');
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-      .then(function (st) { cam = st; v.srcObject = st; }).catch(function () { drop(); });
+    if (!window.isSecureContext) return drop();
+    Promise.resolve().then(function () { return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+      ; }).then(function (st) { if (!d.open) { st.getTracks().forEach(function (t) { t.stop(); }); return; } cam = st; v.srcObject = st; }).catch(function () { if (B.querySelector('.pc-cam')) drop(); });
   }
   function shot() { var v = B.querySelector('.pc-cam video'); if (!v || !v.videoWidth) return;
     var c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
@@ -46,7 +47,7 @@
     extractText(file, function (p) { var i = B.querySelector('.pc-bar i'); if (i && p != null) i.style.width = Math.round((p > 1 ? p : p * 100)) + '%'; }).then(function (r) { var t = r && r.text ? r.text : '';
       if (!t.trim()) { drop(); return toast(T.none, 'error'); }
       return post({ action: 'card_parse', text: t }).then(function (j) { if (!j.ok) throw 0; form(j); }); }).catch(function () { drop(); toast(T.err, 'error'); }); }
-  function open() { var m = document.getElementById('pr-add-menu'); if (m && m.hidePopover) try { m.hidePopover(); } catch (e) {} live(); d.showModal(); }
+  function open() { var m = document.getElementById('pr-add-menu'); if (m && m.hidePopover) try { m.hidePopover(); } catch (e) {} try { if (!d.open) d.showModal(); } catch (e) { d.setAttribute('open', ''); } try { live(); } catch (e) { drop(); } }
   var mn = document.getElementById('pr-add-menu'), mb = document.querySelector('[popovertarget="pr-add-menu"]');
   if (mn && mb) mn.addEventListener('toggle', function (e) { if (e.newState !== 'open') return; var r = mb.getBoundingClientRect(), w = mn.offsetWidth;
     mn.style.top = (r.bottom + 6) + 'px'; mn.style.left = Math.max(8, Math.min(innerWidth - w - 8, (document.dir === 'rtl' ? r.right - w : r.left))) + 'px'; });
