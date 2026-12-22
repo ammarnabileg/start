@@ -9,3 +9,10 @@ function vendors_db(): void
         email VARCHAR(190) NULL, phone VARCHAR(40) NULL, linkedin VARCHAR(255) NULL, notes VARCHAR(1000) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX v (vendor_id)) DEFAULT CHARSET=utf8mb4");
     save_setting('vendors_db_v1', '1');
 }
+function vendors_db2(): void
+{
+    vendors_db(); if (setting('vendors_db_v2', '') === '1') return;
+    try { db()->exec('ALTER TABLE vendors ADD COLUMN email VARCHAR(190) NULL, ADD COLUMN phone VARCHAR(40) NULL'); } catch (Throwable $e) {}
+    try { db()->exec('ALTER TABLE vendors MODIFY domain VARCHAR(190) NULL'); } catch (Throwable $e) {}
+    save_setting('vendors_db_v2', '1');
+}
