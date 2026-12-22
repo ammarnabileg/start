@@ -196,6 +196,17 @@ function mcp_tools(): array
         ['name' => 'workspace_overview', 'description' => 'ONE combined snapshot of the whole workspace across every page: sales pipeline counts, today\'s follow-ups, new tenders, competitors, form responses, scheduled/failed posts, unread inbox, monthly goals progress, connected integrations. Use it for "how is everything going" questions. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'daily_brief', 'description' => 'The daily sales brief page: overdue and today follow-ups, hot leads, new leads and form responses, meetings. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'list_competitors', 'description' => 'Competitors page: every tracked competitor (and "you") with metrics compared side by side, last activity, and the latest detected changes (prices, offers, services). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['changes' => ['type' => 'integer', 'description' => 'How many recent changes, default 15']]]],
+        ['name' => 'list_vendors', 'description' => 'Vendors page: companies that supply the workspace services/products, with services, status, rating, notes and all contacts (name, title, email, phone). Optional q search. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]],
+        ['name' => 'save_vendor', 'description' => 'Add or edit a vendor (pass id to edit). domain is required for new vendors; name, country, city, services (array of service/product names), status (active|potential|paused), rating 0-5, notes are optional. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'domain' => ['type' => 'string'], 'name' => ['type' => 'string'], 'country' => ['type' => 'string'], 'city' => ['type' => 'string'], 'services' => ['type' => 'array', 'items' => ['type' => 'string']], 'status' => ['type' => 'string'], 'rating' => ['type' => 'integer'], 'notes' => ['type' => 'string']]]],
+        ['name' => 'save_vendor_contact', 'description' => 'Add or edit a contact person inside a vendor (pass id to edit). vendor_id and an email or phone are required. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'linkedin' => ['type' => 'string']]]],
+        ['name' => 'delete_vendor', 'description' => 'Delete a vendor and all its contacts, or only one contact (pass contact_id). Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'contact_id' => ['type' => 'integer']]]],
+        ['name' => 'add_target_company', 'description' => 'Add a company to the target companies page by domain or name. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['q'], 'properties' => ['q' => ['type' => 'string']]]],
+        ['name' => 'remove_target_company', 'description' => 'Remove a company from the target companies list. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]],
+        ['name' => 'add_competitor', 'description' => 'Track a new competitor by name and website url. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['name', 'url'], 'properties' => ['name' => ['type' => 'string'], 'url' => ['type' => 'string'], 'note' => ['type' => 'string']]]],
+        ['name' => 'remove_competitor', 'description' => 'Stop tracking a competitor. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]],
+        ['name' => 'crm_update_lead', 'description' => 'Edit a lead (prospect) fields: name, title, company, email, phone, country, notes. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id'], 'properties' => ['lead_id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'country' => ['type' => 'string'], 'notes' => ['type' => 'string']]]],
+        ['name' => 'crm_delete_lead', 'description' => 'Delete a lead (prospect) permanently. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id'], 'properties' => ['lead_id' => ['type' => 'integer']]]],
+        ['name' => 'delete_automation', 'description' => 'Delete an auto-reply rule by id. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'string']]]],
         ['name' => 'list_target_companies', 'description' => 'Target companies page: companies saved for prospecting with industry, size, country and domain. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
         ['name' => 'list_forms', 'description' => 'Forms page: every form with its title, link, question count and response count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'list_form_responses', 'description' => 'Responses of one form (answers per question). Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
@@ -448,6 +459,78 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             array_walk_recursive($B, function (&$v) { if (is_string($v) && mb_strlen($v) > 200) $v = mb_substr($v, 0, 200); });
             foreach ($B as $k => $v) if (is_array($v) && array_is_list($v)) $B[$k] = array_slice($v, 0, 15);
             return $text($B);
+        case 'list_vendors':
+            if (!function_exists('vendors_db')) return $err('Not available.'); vendors_db(); $wid = (int)ws('id');
+            $st = db()->prepare('SELECT id, name, domain, country, city, services, status, rating, notes FROM vendors WHERE workspace_id = ? ORDER BY name'); $st->execute([$wid]); $vs = $st->fetchAll();
+            $q = mb_strtolower(trim((string)($args['q'] ?? '')));
+            $cq = db()->prepare('SELECT id, name, title, email, phone, linkedin FROM vendor_contacts WHERE vendor_id = ?'); $out = [];
+            foreach ($vs as $v) { $v['services'] = json_decode((string)$v['services'], true) ?: []; $cq->execute([$v['id']]); $v['contacts'] = $cq->fetchAll();
+                if ($q !== '' && mb_strpos(mb_strtolower(json_encode($v, JSON_UNESCAPED_UNICODE)), $q) === false) continue; $out[] = $v; }
+            return $text(['vendors' => $out, 'url' => base_url() . '/index.php?p=vendors']);
+        case 'save_vendor':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db(); $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0);
+            $cur = null; if ($id) { $g = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$id, $wid]); $cur = $g->fetch(); if (!$cur) return $err('Vendor not found.'); }
+            $f = function ($k, $max = 190) use ($args, $cur) { return array_key_exists($k, $args) ? (mb_substr(trim((string)$args[$k]), 0, $max) ?: null) : ($cur[$k] ?? null); };
+            $dom = $f('domain'); if ($dom) $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $dom)));
+            if (!$dom) return $err('domain is required.');
+            $name = $f('name') ?: ucfirst(preg_replace('~\..*$~', '', $dom));
+            $svc = array_key_exists('services', $args) ? json_encode(array_values(array_filter(array_map('trim', (array)$args['services']))), JSON_UNESCAPED_UNICODE) : ($cur['services'] ?? '[]');
+            $stt = in_array($args['status'] ?? '', ['active', 'potential', 'paused'], true) ? $args['status'] : ($cur['status'] ?? 'potential');
+            $rt = array_key_exists('rating', $args) ? max(0, min(5, (int)$args['rating'])) : (int)($cur['rating'] ?? 0);
+            $vals = [$name, $dom, $f('country', 80), $f('city', 80), $svc, $stt, $rt, $f('notes', 4000)];
+            if ($id) db()->prepare('UPDATE vendors SET name = ?, domain = ?, country = ?, city = ?, services = ?, status = ?, rating = ?, notes = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid]));
+            else { $d = db()->prepare('SELECT id FROM vendors WHERE workspace_id = ? AND domain = ?'); $d->execute([$wid, $dom]); if ($x = $d->fetchColumn()) return $err('Vendor already exists (id ' . $x . ').');
+                db()->prepare('INSERT INTO vendors (workspace_id, name, domain, country, city, services, status, rating, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$wid], $vals)); $id = (int)db()->lastInsertId(); }
+            return $text(['ok' => true, 'id' => $id, 'name' => $name]);
+        case 'save_vendor_contact':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db(); $wid = (int)ws('id'); $vid = (int)($args['vendor_id'] ?? 0);
+            $g = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$vid, $wid]); if (!$g->fetchColumn()) return $err('Vendor not found.');
+            $em = mb_strtolower(trim((string)($args['email'] ?? ''))); $ph = trim((string)($args['phone'] ?? ''));
+            $cid = (int)($args['id'] ?? 0);
+            if (!$cid && $em === '' && $ph === '') return $err('An email or phone is required.');
+            $vals = [mb_substr(trim((string)($args['name'] ?? '')), 0, 160) ?: '-', trim((string)($args['title'] ?? '')) ?: null, $em ?: null, $ph ?: null, trim((string)($args['linkedin'] ?? '')) ?: null];
+            if ($cid) db()->prepare('UPDATE vendor_contacts SET name = ?, title = COALESCE(?, title), email = COALESCE(?, email), phone = COALESCE(?, phone), linkedin = COALESCE(?, linkedin) WHERE id = ? AND vendor_id = ?')->execute(array_merge($vals, [$cid, $vid]));
+            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$vid, $wid], $vals)); $cid = (int)db()->lastInsertId(); }
+            return $text(['ok' => true, 'id' => $cid]);
+        case 'delete_vendor':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); vendors_db(); $wid = (int)ws('id'); $vid = (int)($args['vendor_id'] ?? 0);
+            $g = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$vid, $wid]); if (!$g->fetchColumn()) return $err('Vendor not found.');
+            if (!empty($args['contact_id'])) { db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ?')->execute([(int)$args['contact_id'], $vid]); return $text(['ok' => true, 'deleted' => 'contact']); }
+            db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$vid]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$vid, $wid]);
+            return $text(['ok' => true, 'deleted' => 'vendor']);
+        case 'add_target_company':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('tg_add')) return $err('Not available.');
+            try { return $text(['ok' => true, 'company' => tg_add((string)($args['q'] ?? ''))]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+        case 'remove_target_company':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Removing needs an admin token.');
+            $u = db()->prepare('UPDATE crm_companies SET hidden = 1 WHERE id = ? AND workspace_id = ?'); $u->execute([(int)($args['id'] ?? 0), (int)ws('id')]);
+            return $u->rowCount() ? $text(['ok' => true]) : $err('Company not found.');
+        case 'add_competitor':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
+            $name = mb_substr(trim((string)($args['name'] ?? '')), 0, 120); $u = trim((string)($args['url'] ?? '')); if ($u !== '' && !preg_match('~^https?://~i', $u)) $u = 'https://' . $u;
+            if ($name === '' || !filter_var($u, FILTER_VALIDATE_URL) || strpos((string)parse_url($u, PHP_URL_HOST), '.') === false) return $err('name and a valid url are required.');
+            if (function_exists('comp_list') && count(array_filter(comp_list(), function ($x) { return empty($x['is_self']); })) >= 15) return $err('Maximum 15 competitors.');
+            db()->prepare('INSERT INTO competitors (workspace_id, name, url, note) VALUES (?, ?, ?, ?)')->execute([(int)ws('id'), $name, mb_substr($u, 0, 500), mb_substr(trim((string)($args['note'] ?? '')), 0, 500) ?: null]);
+            return $text(['ok' => true, 'id' => (int)db()->lastInsertId(), 'note' => 'The site is read automatically in the background within minutes.']);
+        case 'remove_competitor':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Removing needs an admin token.'); $cid = (int)($args['id'] ?? 0);
+            if (function_exists('cs_forget_comp')) { try { cs_forget_comp($cid); } catch (Throwable $ex) {} }
+            $d = db()->prepare('DELETE FROM competitors WHERE id = ? AND workspace_id = ?'); $d->execute([$cid, (int)ws('id')]);
+            return $d->rowCount() ? $text(['ok' => true]) : $err('Competitor not found.');
+        case 'crm_update_lead':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); $lid = (int)($args['lead_id'] ?? 0); $set = []; $v = [];
+            foreach (['name' => 160, 'title' => 160, 'company' => 160, 'email' => 190, 'phone' => 40, 'country' => 80, 'notes' => 4000] as $k => $mx) if (array_key_exists($k, $args)) { $set[] = ($k === 'notes' ? 'note' : $k) . ' = ?'; $v[] = mb_substr(trim((string)$args[$k]), 0, $mx) ?: null; }
+            if (!$set) return $err('Nothing to update.');
+            try { $u = db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ', updated_at = NOW() WHERE id = ? AND workspace_id = ?'); $u->execute(array_merge($v, [$lid, (int)ws('id')])); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            return $u->rowCount() ? $text(['ok' => true]) : $err('Lead not found or unchanged.');
+        case 'crm_delete_lead':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.');
+            $d = db()->prepare('DELETE FROM crm_leads WHERE id = ? AND workspace_id = ?'); $d->execute([(int)($args['lead_id'] ?? 0), (int)ws('id')]);
+            return $d->rowCount() ? $text(['ok' => true]) : $err('Lead not found.');
+        case 'delete_automation':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); if (!function_exists('acr_all')) return $err('Not available.');
+            $wid = (int)ws('id'); $rules = acr_all($wid); $n = count($rules); $rules = array_values(array_filter($rules, function ($r) use ($args) { return (string)($r['id'] ?? '') !== (string)($args['id'] ?? ''); }));
+            if (count($rules) === $n) return $err('Rule not found.'); acr_save($wid, $rules); return $text(['ok' => true]);
         case 'list_competitors':
             if (!function_exists('cmp_table')) return $err('Not available.');
             $tb = cmp_table(); $cols = array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'you' => (bool)$c['self'], 'days_since_activity' => $c['last'] ?? null, 'cheaper_in' => $c['cheaper'] ?? null]; }, $tb['cols']);
@@ -513,7 +596,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $text($st->fetchAll());
         case 'list_site_pages':
             $b = base_url() . '/index.php?p=';
-            $pg = ['dashboard' => 'Home: today\'s team activity, KPIs (workspace_overview)', 'crm_brief' => 'Daily brief (daily_brief)', 'tenders' => 'Government tenders (list_tenders, mark_tender)', 'tender_awards' => 'Contract awards (list_tender_awards)', 'competitors' => 'Competitors (list_competitors)', 'crm' => 'Target companies (list_target_companies)', 'prospects' => 'Customers / leads (crm_list_leads, crm_get_lead, crm_add_lead, crm_move_stage, crm_log_activity)', 'crm_capture' => 'Lead sources & settings (crm_pipeline)', 'forms' => 'Forms (list_forms, list_form_responses)', 'crm_reports' => 'Sales reports (sales_report)', 'content_plan' => 'Content creation (list_content_plans, create_content_plan, generate_plan_media)', 'content_bank' => 'Content bank (list_content_bank, publish_content_bank_item, schedule_content_bank)', 'designer' => 'Designer (list_designs)', 'compose' => 'New post (schedule_post)', 'posts' => 'Posts & calendar (list_posts, delete_post)', 'ad_builder' => 'Ad campaigns (list_ad_campaigns, create_ad_campaign, launch_ad_campaign, ad_performance)', 'inbox' => 'Messages (list_conversations, read_conversation, reply_message)', 'comments' => 'Comments (list_comments, reply_comment)', 'automations' => 'Auto replies (list_automations, toggle_automation)', 'analytics' => 'Analytics (analytics_summary, best_posting_times)', 'goals' => 'Goals (goals_status, set_goal)', 'knowledge' => 'Knowledge base (get_knowledge, update_company_info, add_knowledge_note, get_company_brief)', 'media' => 'Media library (list_media, get_media)', 'accounts' => 'Social accounts (list_social_accounts)', 'connectors' => 'Integrations (list_integrations)', 'settings' => 'Company settings & team (list_team)'];
+            $pg = ['dashboard' => 'Home: today\'s team activity, KPIs (workspace_overview)', 'crm_brief' => 'Daily brief (daily_brief)', 'tenders' => 'Government tenders (list_tenders, mark_tender)', 'tender_awards' => 'Contract awards (list_tender_awards)', 'competitors' => 'Competitors (list_competitors, add_competitor, remove_competitor)', 'vendors' => 'Vendors (list_vendors, save_vendor, save_vendor_contact, delete_vendor)', 'crm' => 'Target companies (list_target_companies)', 'prospects' => 'Customers / leads (crm_list_leads, crm_get_lead, crm_add_lead, crm_move_stage, crm_log_activity)', 'crm_capture' => 'Lead sources & settings (crm_pipeline)', 'forms' => 'Forms (list_forms, list_form_responses)', 'crm_reports' => 'Sales reports (sales_report)', 'content_plan' => 'Content creation (list_content_plans, create_content_plan, generate_plan_media)', 'content_bank' => 'Content bank (list_content_bank, publish_content_bank_item, schedule_content_bank)', 'designer' => 'Designer (list_designs)', 'compose' => 'New post (schedule_post)', 'posts' => 'Posts & calendar (list_posts, delete_post)', 'ad_builder' => 'Ad campaigns (list_ad_campaigns, create_ad_campaign, launch_ad_campaign, ad_performance)', 'inbox' => 'Messages (list_conversations, read_conversation, reply_message)', 'comments' => 'Comments (list_comments, reply_comment)', 'automations' => 'Auto replies (list_automations, toggle_automation)', 'analytics' => 'Analytics (analytics_summary, best_posting_times)', 'goals' => 'Goals (goals_status, set_goal)', 'knowledge' => 'Knowledge base (get_knowledge, update_company_info, add_knowledge_note, get_company_brief)', 'media' => 'Media library (list_media, get_media)', 'accounts' => 'Social accounts (list_social_accounts)', 'connectors' => 'Integrations (list_integrations)', 'settings' => 'Company settings & team (list_team)'];
             $out = []; foreach ($pg as $k => $d) $out[] = ['page' => $k, 'url' => $b . $k, 'what' => $d]; return $text($out);
         case 'analytics_summary':
             if (!function_exists('rp_build')) return $err('Analytics not available.');
@@ -1204,7 +1287,10 @@ function copilot_tool_ok(string $name): bool
 {
     $map = [
         '/^(crm_|list_target_companies|sales_report|list_forms|list_form_responses)/' => 'crm.view',
-        '/^(list_competitors|daily_brief)$/' => 'crm.view',
+        '/^(list_competitors|daily_brief|list_vendors)$/' => 'crm.view',
+        '/^(save_vendor|save_vendor_contact|delete_vendor|add_target_company|remove_target_company|add_competitor|remove_competitor)$/' => 'crm.view',
+        '/^(crm_update_lead|crm_delete_lead)$/' => 'crm.manage',
+        '/^delete_automation$/' => 'automations.manage',
         '/^(list_tender|mark_tender|backfill_tender)/' => 'crm.view',
         '/(ad_campaign|ad_performance)/' => 'ads.view',
         '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics.view',
