@@ -1,0 +1,29 @@
+(function () {
+  var root = document.getElementById('uc'); if (!root) return;
+  var U = root.dataset.url, CS = root.dataset.csrf, ar = document.documentElement.lang !== 'en', T = function (a, e) { return ar ? a : e; };
+  function post(o) { var f = new FormData(); f.append('_csrf', CS); f.append('csrf', CS); Object.keys(o).forEach(function (k) { f.append(k, o[k]); }); return fetch(U, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+  function toast(m, bad) { if (window.toast) return window.toast(m, bad ? 'error' : 'success'); alert(m); }
+  var md = document.getElementById('uc-mail-dlg'), wd = document.getElementById('uc-wa-dlg'), mf = document.getElementById('uc-mf'), help = document.getElementById('uc-help');
+  [md, wd].forEach(function (d) { d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); });
+  function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; help.textContent = r.dataset.help; var cu = r.value === 'custom';
+    if (!mf.host.value || !cu) { mf.host.value = r.dataset.host; mf.port.value = r.dataset.port; mf.secure.value = r.dataset.sec; } document.getElementById('uc-adv').open = cu; }
+  mf.addEventListener('change', function (e) { if (e.target.name === 'preset') { mf.host.value = ''; preset(); } }); preset();
+  mf.addEventListener('submit', function (e) { e.preventDefault(); var b = mf.querySelector('.btn-primary'), o = { action: 'uc_mail_save' }; b.disabled = true; b.textContent = T('جارٍ الاختبار…', 'Testing…');
+    ['preset', 'email', 'pass', 'name', 'host', 'port', 'secure', 'user'].forEach(function (k) { var el = mf.querySelector('[name=' + k + ']:checked') || mf.elements[k]; o[k] = el ? el.value : ''; });
+    post(o).then(function (j) { b.disabled = false; b.textContent = T('اختبار وحفظ', 'Test & save'); if (!j.ok) return toast(j.error, 1);
+      toast(T('تم ربط بريدك ✓', 'Email connected ✓') + (j.test ? T(' — أرسلنا إليك رسالة تجربة', ' — test email sent') : '')); setTimeout(function () { location.reload(); }, 900); }).catch(function () { b.disabled = false; toast(T('حدث خطأ', 'Error'), 1); }); });
+  var poll;
+  function waBody(h) { document.getElementById('uc-wa-body').innerHTML = h; }
+  function waStart() { waBody('<div class="uc-qr-sk"></div><p class="text-sm text-ink-500 mt-3">' + T('جارٍ تجهيز رمز الربط…', 'Preparing the code…') + '</p>');
+    post({ action: 'uc_wa_connect' }).then(function (j) { if (!j.ok) return waBody('<p class="text-sm text-red-600">' + (j.error || 'Error') + '</p>');
+      if (j.state === 'open') return waDone();
+      waBody('<img class="uc-qr" src="' + (String(j.qr).indexOf('data:') === 0 ? j.qr : 'data:image/png;base64,' + j.qr) + '" alt="QR"><ol class="uc-steps"><li>' + T('افتح واتساب على جوالك', 'Open WhatsApp on your phone') + '</li><li>' + T('الإعدادات ← الأجهزة المرتبطة ← ربط جهاز', 'Settings → Linked devices → Link a device') + '</li><li>' + T('وجّه الكاميرا إلى الرمز', 'Point the camera at the code') + '</li></ol>' + (j.code ? '<p class="text-xs text-ink-500">' + T('أو أدخل الرمز: ', 'Or enter code: ') + '<b dir="ltr">' + j.code + '</b></p>' : '') + '<button type="button" class="btn-ghost text-sm mt-2" data-wa-refresh>' + T('رمز جديد', 'New code') + '</button>');
+      clearInterval(poll); var n = 0; poll = setInterval(function () { if (!wd.open || ++n > 60) return clearInterval(poll); post({ action: 'uc_wa_state' }).then(function (s) { if (s.state === 'open') { clearInterval(poll); waDone(s.number); } }); }, 3000); }); }
+  function waDone(num) { waBody('<div class="uc-ok">' + T('تم ربط واتساب ✓', 'WhatsApp connected ✓') + '</div>' + (num ? '<p class="text-sm mt-2" dir="ltr">+' + num + '</p>' : '') + '<button type="button" class="btn-ghost text-red-600 mt-4" data-uc-del="wa">' + T('إلغاء الربط', 'Disconnect') + '</button>'); setTimeout(function () { if (!wd.open) location.reload(); }, 400); }
+  wd.addEventListener('close', function () { clearInterval(poll); location.reload(); });
+  document.addEventListener('click', function (e) {
+    var o = e.target.closest('[data-uc-open]'); if (o) { if (o.dataset.ucOpen === 'mail') md.showModal(); else { wd.showModal(); post({ action: 'uc_wa_state' }).then(function (s) { s.state === 'open' ? waDone(s.number) : waStart(); }); } }
+    if (e.target.closest('[data-wa-refresh]')) waStart();
+    var d = e.target.closest('[data-uc-del]'); if (d && confirm(T('إلغاء الربط؟', 'Disconnect?'))) post({ action: d.dataset.ucDel === 'mail' ? 'uc_mail_del' : 'uc_wa_del' }).then(function () { location.reload(); });
+  });
+})();
