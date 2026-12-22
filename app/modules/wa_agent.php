@@ -408,7 +408,8 @@ function wa_agent_handle(array $msg): void
         });
         wa_agent_send($phone, (string)$res); return;
     }
-    if ($liPend && ($liPend['step'] ?? '') === 'ask' && !$msg['audio']) save_setting($liKey, ''); // ردّ بشيء آخر: نلغي السؤال
+    if ($liPend && ($liPend['step'] ?? '') === 'ask' && !$msg['audio'] && preg_match_all('/\p{L}/u', $text) >= 4) save_setting($liKey, ''); // طلب آخر واضح فقط يلغي السؤال
+    elseif ($liPend && ($liPend['step'] ?? '') === 'ask' && trim($text) === '') return; // رسالة فارغة: نبقى ننتظر الاختيار // ردّ بشيء آخر: نلغي السؤال
     if ($liPend && ($liPend['step'] ?? '') === 'free' && $text !== '') { save_setting($liKey, ''); $text = "بخصوص رابط لينكدإن هذا: " . $liPend['url'] . "\n" . $text; }
     // «يكتب…/يسجّل…» فورًا، دون انتظار (Evolution يُبقي الطلب مفتوحًا طوال المدة)
     $c = wa_agent_cfg(); $ch = net_curl_init($c['url'] . '/chat/sendPresence/' . rawurlencode($c['instance']));
