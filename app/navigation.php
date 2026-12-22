@@ -41,6 +41,7 @@ function nav_items(): array
     $owner = is_ws_owner();
     // القايمة مقسمة على رحلة المنصة: السوق ← المحتوى ← النشر ← التواصل مع العملاء ← النتائج، والإدارة في الآخر
     $s2 = t('السوق والفرص'); $sC = t('المحتوى'); $s3 = t('النشر والوصول'); $s4 = t('التواصل مع العملاء'); $s6 = t('النتائج');
+    $myWa = false; $uidN = (int)(current_user()['id'] ?? 0); if ($uidN && function_exists('uc_wa_ready') && uc_wa_ready() && (string)setting('uc_wa_num_' . $uidN, '') !== '') $myWa = true;
     $items = [
         ['key' => 'dashboard', 'label' => t('الرئيسية'), 'section' => ''],
         ['key' => 'crm_brief', 'label' => t('البريفنج اليومي'), 'section' => $s2, 'module' => 'crm'],
@@ -64,6 +65,7 @@ function nav_items(): array
         // الإعلانات: بندين رئيسيين من غير قائمة منسدلة. منشئ الحملات والحملة السريعة جوه «الحملات الإعلانية»
         ['key' => 'ad_builder', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ads', 'ad_campaign', 'ad_create', 'leads']],
         ['key' => 'ad_audiences', 'label' => t('الجماهير'), 'section' => $s3, 'module' => 'ads'],
+        ['key' => 'my_wa', 'label' => t('واتساب الشخصي'), 'section' => $s4, 'mine_wa' => true],
         ['key' => 'inbox', 'module' => 'inbox', 'label' => t('الرسائل'), 'section' => $s4],
         ['key' => 'comments', 'module' => 'inbox', 'label' => t('التعليقات'), 'section' => $s4],
         ['key' => 'automations', 'label' => t('الردود التلقائية'), 'section' => $s4, 'module' => 'automations', 'also' => ['workflows']],
@@ -89,7 +91,7 @@ function nav_items(): array
             'tabs' => ['admin' => t('نظرة عامة'), 'admin_workspaces' => t('الشركات'), 'admin_users' => t('المستخدمين'), 'admin_activity' => t('سجل النشاط'), 'admin_compare' => t('مقارنة الشركات'), 'admin_demo' => t('البيئة التجريبية'), 'admin_wa' => t('محادثات واتساب'), 'styleguide' => t('نظام التصميم'), 'system' => t('إعدادات المنصة')]];
     }
     $out = [];
-    foreach ($items as $i) {
+    foreach ($items as $i) { if (!empty($i['mine_wa']) && !$myWa) continue;
         if (!module_enabled($i['module'] ?? null)) continue;
         if (!empty($i['apollo']) && (!function_exists('crm_apollo_connected') || !crm_apollo_connected())) continue; // مزايا Apollo بتظهر لو مربوط (حتى لو المفتاح محتاج إصلاح، عشان الصفحة تشرح السبب)
         if ($i['key'] === 'admin') { $out[] = $i; continue; }
