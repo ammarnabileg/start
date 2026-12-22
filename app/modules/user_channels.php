@@ -132,3 +132,45 @@ function uc_wa_send(int $uid, string $phone, string $text): void
     $n = preg_replace('/\D+/', '', $phone); if (strlen($n) < 8) throw new RuntimeException(t('رقم واتساب غير صحيح.'));
     uc_wa_api('POST', '/message/sendText/' . uc_wa_instance($uid), ['number' => $n, 'text' => $text]);
 }
+
+/* ---------- صندوق مدير المنصة: واتسابات المستخدمين المربوطة ---------- */
+function uc_wa_lines(): array
+{
+    if (!uc_wa_ready()) return [];
+    try { $all = uc_wa_api('GET', '/instance/fetchInstances'); } catch (Throwable $e) { return []; }
+    $out = [];
+    foreach ($all as $i) { $n = (string)($i['name'] ?? $i['instance']['instanceName'] ?? ''); if (!preg_match('/^aipush_u(\d+)$/', $n, $m)) continue;
+        $st = (string)($i['connectionStatus'] ?? $i['instance']['status'] ?? ''); $uid = (int)$m[1];
+        $u = db()->prepare('SELECT name, email FROM users WHERE id = ?'); $u->execute([$uid]); $u = $u->fetch() ?: ['name' => '#' . $uid, 'email' => ''];
+        $w = db()->prepare('SELECT w.name FROM workspace_users m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = ? LIMIT 1'); try { $w->execute([$uid]); $wn = (string)$w->fetchColumn(); } catch (Throwable $e) { $wn = ''; }
+        $out[] = ['uid' => $uid, 'inst' => $n, 'name' => $u['name'], 'ws' => $wn, 'number' => preg_replace('/\D+/', '', (string)($i['ownerJid'] ?? '')) ?: (string)setting('uc_wa_num_' . $uid, ''), 'open' => $st === 'open'];
+    }
+    return $out;
+}
+
+function uc_wa_chats(int $uid, string $q = ''): array
+{
+    try { $r = uc_wa_api('POST', '/chat/findChats/' . uc_wa_instance($uid), []); } catch (Throwable $e) { return []; }
+    $out = [];
+    foreach ($r as $c) { $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); if ($jid === '' || strpos($jid, '@s.whatsapp.net') === false) continue;
+        $ph = preg_replace('/\D+/', '', strstr($jid, '@', true)); $nm = (string)($c['pushName'] ?? $c['name'] ?? '');
+        $lm = $c['lastMessage'] ?? []; $body = (string)($lm['message']['conversation'] ?? $lm['message']['extendedTextMessage']['text'] ?? (isset($lm['message']) ? '📎' : ''));
+        $ts = (int)($lm['messageTimestamp'] ?? 0) ?: strtotime((string)($c['updatedAt'] ?? 'now'));
+        if ($q !== '' && stripos($ph . ' ' . $nm, $q) === false) continue;
+        $out[] = ['phone' => $ph, 'name' => $nm, 'body' => $body, 'fromMe' => !empty($lm['key']['fromMe']), 'ts' => $ts, 'unread' => (int)($c['unreadCount'] ?? 0)];
+    }
+    usort($out, function ($a, $b) { return $b['ts'] <=> $a['ts']; });
+    return array_slice($out, 0, 150);
+}
+
+function uc_wa_messages(int $uid, string $phone): array
+{
+    try { $r = uc_wa_api('POST', '/chat/findMessages/' . uc_wa_instance($uid), ['where' => ['key' => ['remoteJid' => $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { return []; }
+    $rec = $r['messages']['records'] ?? $r['records'] ?? (array_is_list($r) ? $r : []);
+    $out = [];
+    foreach ($rec as $m) { $msg = $m['message'] ?? []; $t = (string)($msg['conversation'] ?? $msg['extendedTextMessage']['text'] ?? $msg['imageMessage']['caption'] ?? $msg['videoMessage']['caption'] ?? '');
+        if ($t === '') $t = isset($msg['audioMessage']) ? '🎤 ' . t('رسالة صوتية') : (isset($msg['imageMessage']) ? '🖼️ ' . t('صورة') : (isset($msg['documentMessage']) ? '📄 ' . (string)($msg['documentMessage']['fileName'] ?? t('ملف')) : '📎'));
+        $out[] = ['role' => !empty($m['key']['fromMe']) ? 'staff' : 'user', 'body' => $t, 'ts' => (int)($m['messageTimestamp'] ?? 0)]; }
+    usort($out, function ($a, $b) { return $a['ts'] <=> $b['ts']; });
+    return $out;
+}
