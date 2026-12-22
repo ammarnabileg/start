@@ -759,4 +759,6 @@ return [
     "تعذّر جلب البيانات." => "Couldn't fetch the data.",
     "الصق رابط حساب لينكدإن شخصي، مثل linkedin.com/in/name" => "Paste a personal LinkedIn profile link, like linkedin.com/in/name",
     "لم يجد Apollo بيانات لهذا الحساب." => "Apollo found no data for this profile.",
+    "ضع البطاقة داخل الإطار" => "Place the card inside the frame",
+    "اختر صورة" => "Choose a photo",
 ];
