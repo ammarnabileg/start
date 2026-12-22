@@ -22,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos((string)($_POST['action'] ??
         $sent = true; try { uc_mail_send($uid, $em, t('تم ربط بريدك بـ %s', (string)setting('site_name', 'AIPush')), '<p>' . e(t('تم ربط بريدك بنجاح، وستُرسل منه طلبات التسعير والرسائل.')) . '</p>'); } catch (Throwable $e) { $sent = false; }
         log_activity('account.mail_connect', $em); $J(['ok' => true, 'email' => $em, 'test' => $sent]);
     }
+    if ($a === 'uc_ms_start') { if (!uc_ms_ready()) $J(['ok' => false, 'error' => t('تسجيل الدخول بحساب Microsoft غير مفعّل على المنصة بعد.')]); $J(['ok' => true, 'url' => uc_ms_auth_url($uid)]); }
     if ($a === 'uc_mail_del') { save_setting('uc_mail_' . $uid, ''); $J(['ok' => true]); }
     if ($a === 'uc_wa_connect') { try { $J(['ok' => true] + uc_wa_connect($uid)); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); } }
     if ($a === 'uc_wa_state') $J(['ok' => true] + uc_wa_state($uid));
@@ -104,7 +105,7 @@ render(t('حسابي'), 'account', function () use ($me, $recent, $wsCount) {
           <p class="text-sm text-ink-500 mt-1 mb-4"><?= e(t('اربط إيميلك وواتسابك، فتخرج الرسائل وطلبات التسعير باسمك ومن حساباتك أنت.')) ?></p>
           <div class="uc-row" id="uc-mail">
             <span class="uc-ic uc-mail"><?= ui_icon('mail', 'w-5 h-5') ?></span>
-            <div class="uc-t"><b><?= e(t('البريد الإلكتروني')) ?></b><small data-st><?= $ucm ? e(t('متصل') . ' · ' . $ucm['email']) : e(t('غير متصل')) ?></small></div>
+            <div class="uc-t"><b><?= e(t('البريد الإلكتروني')) ?></b><small data-st><?= $ucm ? e(t('متصل') . ' · ' . $ucm['email'] . ((($ucm['type'] ?? '') === 'ms') ? ' · Microsoft' : '')) : e(t('غير متصل')) ?></small></div>
             <span class="uc-badge<?= $ucm ? ' on' : '' ?>"><?= e($ucm ? t('متصل') : t('غير متصل')) ?></span>
             <button type="button" class="btn-<?= $ucm ? 'ghost' : 'primary' ?> !py-1.5 text-sm" data-uc-open="mail"><?= e($ucm ? t('تعديل') : t('ربط')) ?></button>
           </div>
@@ -117,6 +118,8 @@ render(t('حسابي'), 'account', function () use ($me, $recent, $wsCount) {
         </div>
         <dialog id="uc-mail-dlg" class="mk-dlg uc-dlg"><form id="uc-mf" class="p-6 space-y-3" data-no-ajax>
           <div class="flex items-center justify-between"><h3 class="font-bold text-lg"><?= e(t('ربط بريدك الإلكتروني')) ?></h3><button type="button" class="mk-x" data-close><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+          <?php if (uc_ms_ready()): ?><button type="button" class="uc-ms" data-uc-ms><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg><?= e(t('سجّل الدخول بحساب Microsoft')) ?></button>
+          <div class="uc-or"><span><?= e(t('أو بكلمة مرور (SMTP)')) ?></span></div><?php endif; ?>
           <div class="uc-presets"><?php foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= (($ucm['preset'] ?? 'gmail') === $k) ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>"><span><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
           <p class="uc-help" id="uc-help"></p>
           <label class="block"><span class="label"><?= e(t('إيميلك')) ?></span><input name="email" type="email" dir="ltr" required class="input" value="<?= e($ucm['email'] ?? '') ?>"></label>

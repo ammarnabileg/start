@@ -1,0 +1,10 @@
+<?php
+/** رجوع تسجيل الدخول بحساب Microsoft: يحفظ ربط بريد المستخدم */
+$uid = (int)(current_user()['id'] ?? 0);
+if (!$uid) redirect(url('login'));
+if (!empty($_GET['error'])) { flash('error', t('ألغيت Microsoft الربط: %s', (string)($_GET['error_description'] ?? $_GET['error']))); redirect(url('account')); }
+$st = (string)($_GET['state'] ?? ''); $ok = $st !== '' && hash_equals((string)($_SESSION['ms_oauth_state'] ?? ''), $st); unset($_SESSION['ms_oauth_state']);
+if (!$ok || empty($_GET['code'])) { flash('error', t('انتهت صلاحية طلب الربط. حاول مجددًا.')); redirect(url('account')); }
+try { $m = uc_ms_save($uid, uc_ms_token(['grant_type' => 'authorization_code', 'code' => (string)$_GET['code']])); log_activity('account.mail_connect', 'microsoft ' . $m['email']); flash('success', t('تم ربط بريدك %s ✓', $m['email'])); }
+catch (Throwable $e) { flash('error', $e->getMessage()); }
+redirect(url('account'));

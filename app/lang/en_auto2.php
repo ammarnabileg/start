@@ -901,4 +901,13 @@ return [
     "ربط واتساب الشخصي غير مفعّل على المنصة بعد." => "Personal WhatsApp is not enabled on the platform yet.",
     "رقم واتساب غير صحيح." => "Invalid WhatsApp number.",
     "خادم Microsoft يرفض الدخول بكلمة مرور (SMTP AUTH معطّل لبريدك أو لشركتك). يفعّله مسؤول Microsoft 365 من مركز الإدارة: المستخدمون ← بريدك ← البريد ← إدارة تطبيقات البريد ← Authenticated SMTP." => "Microsoft rejects password sign-in (SMTP AUTH is disabled for your mailbox or tenant). A Microsoft 365 admin can enable it: Users → your mailbox → Mail → Manage email apps → Authenticated SMTP.",
+    "تسجيل الدخول بحساب Microsoft غير مفعّل على المنصة بعد." => "Sign in with Microsoft is not enabled on the platform yet.",
+    "سجّل الدخول بحساب Microsoft" => "Sign in with Microsoft",
+    "أو بكلمة مرور (SMTP)" => "or with a password (SMTP)",
+    "ألغيت Microsoft الربط: %s" => "Microsoft cancelled the connection: %s",
+    "انتهت صلاحية طلب الربط. حاول مجددًا." => "The connection request expired. Try again.",
+    "تم ربط بريدك %s ✓" => "Your email %s is connected ✓",
+    "تسجيل الدخول بحساب Microsoft (لربط بريد الموظفين)" => "Sign in with Microsoft (to connect staff email)",
+    "عنوان إعادة التوجيه (Redirect URI) في تطبيق Microsoft Entra:" => "Redirect URI for the Microsoft Entra app:",
+    "رفضت Microsoft الربط: %s" => "Microsoft rejected the connection: %s",
 ];

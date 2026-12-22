@@ -14,18 +14,64 @@ function uc_mail_presets(): array
 function uc_mail_get(int $uid): ?array
 {
     $j = json_decode((string)decrypt_secret((string)setting('uc_mail_' . $uid, '')), true);
-    return is_array($j) && !empty($j['host']) ? $j : null;
+    return is_array($j) && (!empty($j['host']) || ($j['type'] ?? '') === 'ms') ? $j : null;
+}
+
+/* ---------- Microsoft 365 (OAuth + Graph) ---------- */
+function uc_ms_cfg(): array { return ['id' => trim((string)setting('ms_client_id', '')), 'secret' => decrypt_secret((string)setting('ms_client_secret', '')), 'tenant' => trim((string)setting('ms_tenant', '')) ?: 'common']; }
+function uc_ms_ready(): bool { $c = uc_ms_cfg(); return $c['id'] !== '' && $c['secret'] !== ''; }
+function uc_ms_redirect(): string { return base_url() . '/index.php?p=ms_oauth'; }
+function uc_ms_auth_url(int $uid): string
+{
+    $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $c = uc_ms_cfg();
+    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
+        'response_mode' => 'query', 'scope' => 'offline_access openid email User.Read Mail.Send', 'state' => $st, 'prompt' => 'select_account']);
+}
+function uc_ms_token(array $post): array
+{
+    $c = uc_ms_cfg(); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret'], 'redirect_uri' => uc_ms_redirect(), 'scope' => 'offline_access openid email User.Read Mail.Send'])]);
+    $j = json_decode((string)curl_exec($ch), true) ?: []; curl_close($ch);
+    if (empty($j['access_token'])) throw new MailException(t('رفضت Microsoft الربط: %s', (string)($j['error_description'] ?? $j['error'] ?? 'unknown')));
+    return $j;
+}
+function uc_ms_graph(string $method, string $path, string $tok, ?array $body = null): array
+{
+    $ch = net_curl_init('https://graph.microsoft.com/v1.0' . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Content-Type: application/json']]);
+    if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE));
+    $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    if ($st < 200 || $st >= 300) throw new MailException('Microsoft ' . $st . ': ' . mb_substr((string)$raw, 0, 200));
+    return json_decode((string)$raw, true) ?: [];
+}
+function uc_ms_save(int $uid, array $tok): array
+{
+    $me = uc_ms_graph('GET', '/me', $tok['access_token']); $em = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
+    $m = ['type' => 'ms', 'email' => $em, 'name' => (string)($me['displayName'] ?? ''), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? ''), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120];
+    save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); return $m;
+}
+function uc_ms_access(int $uid): string
+{
+    $m = uc_mail_get($uid); if (!$m || ($m['type'] ?? '') !== 'ms') throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
+    if ((int)$m['exp'] > time()) return $m['access'];
+    $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']]); if (empty($t['refresh_token'])) $t['refresh_token'] = $m['refresh'];
+    $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120;
+    save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); return $m['access'];
 }
 
 function uc_mail_config(int $uid): ?array
 {
-    $m = uc_mail_get($uid); if (!$m) return null;
+    $m = uc_mail_get($uid); if (!$m || ($m['type'] ?? '') === 'ms') return null;
     return ['host' => $m['host'], 'port' => (int)$m['port'], 'secure' => $m['secure'], 'user' => $m['user'], 'pass' => $m['pass'], 'from' => $m['email'], 'from_name' => $m['name'] ?? '', 'scope' => 'user'];
 }
 
 /** إرسال من إيميل المستخدم الشخصي. $cc: قائمة إيميلات */
 function uc_mail_send(int $uid, string $to, string $subject, string $html, array $cc = []): void
 {
+    $mm = uc_mail_get($uid);
+    if ($mm && ($mm['type'] ?? '') === 'ms') { $ccl = array_values(array_filter(array_unique(array_map('trim', $cc)), function ($e) use ($to) { return filter_var($e, FILTER_VALIDATE_EMAIL) && strcasecmp($e, $to) !== 0; }));
+        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => [['emailAddress' => ['address' => $to]]],
+            'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $ccl)], 'saveToSentItems' => true]); return; }
     $c = uc_mail_config($uid); if (!$c) throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
     $enc = function ($s) { return '=?UTF-8?B?' . base64_encode($s) . '?='; };
     $cc = array_values(array_filter(array_unique(array_map('trim', $cc)), function ($e) use ($to) { return filter_var($e, FILTER_VALIDATE_EMAIL) && strcasecmp($e, $to) !== 0; }));
