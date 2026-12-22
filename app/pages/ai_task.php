@@ -193,18 +193,28 @@ if (in_array($task, ['chat', 'chat_clear', 'chat_log'], true)) {
         . "\n\nCURRENT PAGE: " . ($pageName ?: '-')
         . "\n\nMENU:\n" . implode("\n", array_map(function ($g) { return '- ' . ($g['section'] ? $g['section'] . ' › ' : '') . $g['label'] . (!empty($g['tabs']) ? ': ' . implode(', ', array_values($g['tabs'])) : ''); }, nav_items()))
         . "\n\nDATA:\n" . assistant_context() . ($pageText !== '' ? "\n\nPAGE:\n" . $pageText : '');
+    // أدوات MCP بصلاحيات المستخدم الحالي: يقرأ وينفّذ على المنصة فعليًا
+    $scope = copilot_scope();
+    $system .= "\n\nTOOLS: You can act on the platform with these tools (only those this user may use; permission level: $scope): " . copilot_tools_json()
+        . "\nTo call a tool reply with JSON only: {\"tool\":\"name\",\"args\":{...}}. For the final answer reply with JSON only: {\"reply\":\"markdown text\"}. "
+        . "Today is " . date('Y-m-d') . ". For any question about numbers, status or records, call a tool first and answer with the real result; prefer tools over DATA when DATA lacks detail. "
+        . "For actions that change data (write/publish/delete/spend), do them only when the user clearly asked, and confirm what you did. If a tool returns a permission error, explain it.";
     $msgs = [['role' => 'system', 'content' => $system]];
     foreach (array_slice($hist, -8) as $h) $msgs[] = ['role' => $h['role'], 'content' => $h['content']];
     $msgs[] = ['role' => 'user', 'content' => $q];
     unset($hist);
-    $run($msgs, 1000, 'assistant', function ($r) use ($q, $wid) {
+    $finish = function ($r) use ($q, $wid) {
         $meta = $r['model'] . (isset($r['cost']) && $r['cost'] !== null ? ' · $' . rtrim(rtrim(number_format((float)$r['cost'], 5), '0'), '.') : '');
         $h = &$_SESSION['copilot'][$wid]; if (!is_array($h)) $h = [];
         $h[] = ['role' => 'user', 'content' => $q, 't' => time()];
         $h[] = ['role' => 'assistant', 'content' => $r['text'], 'meta' => $meta, 't' => time()];
         $h = array_slice($h, -30);
         return ['html' => ai_render($r['text']), 'text' => $r['text'], 'meta' => $meta];
-    });
+    };
+    if ($streaming) { $sseStart(); $sse(['d' => '']); }
+    try { $r = copilot_agent($msgs, $scope); } catch (Throwable $e) { if ($streaming) { $sse(['error' => $e->getMessage()]); exit; } $out(['error' => $e->getMessage()], 502); }
+    if ($streaming) { $sse(['done' => true] + $finish($r)); exit; }
+    $out($finish($r));
 }
 
 // تحليلات من بيانات الشركة

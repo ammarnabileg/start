@@ -1188,3 +1188,73 @@ function mcp_admin_execute(int $wid, string $type, array $payload): string
         throw new RuntimeException('unknown admin action');
     });
 }
+
+/* ---------- مساعد المنصة داخل الموقع: نفس أدوات MCP، بصلاحيات المستخدم الحالي ---------- */
+/** مستوى صلاحية أدوات MCP المناسب لدور المستخدم الحالي في الشركة */
+function copilot_scope(): string
+{
+    if (can('settings.manage') && can('ads.spend')) return 'admin';
+    if (can('posts.manage')) return 'publish';
+    if (can('posts.create') || can('crm.manage') || can('automations.manage')) return 'write';
+    return 'read';
+}
+
+/** هل تُتاح الأداة لهذا المستخدم حسب صلاحيات أقسامه؟ */
+function copilot_tool_ok(string $name): bool
+{
+    $map = [
+        '/^(crm_|list_target_companies|sales_report|list_forms|list_form_responses)/' => 'crm.view',
+        '/^(list_competitors|daily_brief)$/' => 'crm.view',
+        '/^(list_tender|mark_tender|backfill_tender)/' => 'crm.view',
+        '/(ad_campaign|ad_performance)/' => 'ads.view',
+        '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics.view',
+        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => 'inbox.reply',
+        '/^(list_comments|reply_comment)$/' => 'comments.reply',
+        '/^(list_automations|toggle_automation)$/' => 'automations.manage',
+        '/^list_integrations$/' => 'integrations.manage',
+        '/^list_team$/' => 'team.manage',
+        '/^(update_company_info)$/' => 'settings.manage',
+        '/^(list_posts|schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'posts.view',
+    ];
+    foreach ($map as $re => $perm) if (preg_match($re, $name)) return can($perm);
+    return true;
+}
+
+/** حلقة الأدوات: يستدعي النموذج الأدوات حتى يصل إلى رد نهائي. يرجّع ['text','model','cost','tools'] */
+function copilot_agent(array $m, string $scopes): array
+{
+    $used = []; $last = ['model' => '', 'cost' => 0.0];
+    for ($i = 0; $i < 8; $i++) {
+        $r = function_exists('wa_agent_llm') ? wa_agent_llm($m, 1800) : ai_chat($m, 1800, 'assistant');
+        $last['model'] = (string)($r['model'] ?? ''); $last['cost'] += (float)($r['cost'] ?? 0);
+        $raw = trim((string)$r['text']);
+        $j = json_decode(preg_replace('/^```(?:json)?|```$/m', '', $raw), true);
+        if (!is_array($j) && preg_match('/\{.*\}/s', $raw, $mm)) $j = json_decode($mm[0], true);
+        if (!is_array($j)) {
+            if (empty($nudged)) { $nudged = true; $m[] = ['role' => 'assistant', 'content' => $raw]; $m[] = ['role' => 'user', 'content' => 'Reply with JSON only: a tool call, or {"reply":"..."}.']; continue; }
+            return ['text' => $raw] + $last + ['tools' => $used];
+        }
+        if (isset($j['reply'])) {
+            if (!$used && empty($pushed) && mb_strlen((string)$j['reply']) < 220 && preg_match('/(سأ|سوف|جارٍ|جاري|I will|I\'ll|let me)/ui', (string)$j['reply'])) { $pushed = true; $m[] = ['role' => 'assistant', 'content' => $raw]; $m[] = ['role' => 'user', 'content' => 'Do it now: call the tool and answer with the real result.']; continue; }
+            return ['text' => (string)$j['reply']] + $last + ['tools' => $used];
+        }
+        if (!empty($j['tool'])) {
+            $name = (string)$j['tool']; $used[] = $name;
+            $res = copilot_tool_ok($name) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
+                : ['content' => [['type' => 'text', 'text' => 'The current user has no permission for this section. Tell them politely.']], 'isError' => true];
+            $m[] = ['role' => 'assistant', 'content' => $raw];
+            $m[] = ['role' => 'user', 'content' => 'TOOL RESULT ' . $name . (!empty($res['isError']) ? ' (error)' : '') . ":\n" . mb_substr((string)($res['content'][0]['text'] ?? ''), 0, 7000)];
+            continue;
+        }
+        return ['text' => $raw] + $last + ['tools' => $used];
+    }
+    return ['text' => lang() === 'ar' ? 'استغرق الطلب خطوات كثيرة. جرّب صياغته بشكل أبسط.' : 'That took too many steps. Try a simpler request.'] + $last + ['tools' => $used];
+}
+
+/** وصف الأدوات المتاحة للمستخدم الحالي، لإدراجه في تعليمات النموذج */
+function copilot_tools_json(): string
+{
+    $out = [];
+    foreach (mcp_tools() as $t) if (copilot_tool_ok($t['name'])) $out[] = ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()];
+    return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
