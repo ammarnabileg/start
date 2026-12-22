@@ -40,6 +40,13 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
     $step = function (int $n, string $title) { return '<div class="flex items-center gap-2 mb-3"><span class="w-7 h-7 rounded-full bg-brand-600 text-[#fff] grid place-items-center text-sm font-bold shrink-0">' . $n . '</span><b class="text-ink-900">' . e($title) . '</b></div>'; };
     ?>
     <?php $lastU = ''; foreach ($tokens as $tk0) if ($tk0['last_used_at'] && $tk0['last_used_at'] > $lastU) $lastU = (string)$tk0['last_used_at']; ?>
+    <div class="cax-ext">
+      <span class="cax-ext-ic"><?= ui_icon('download', 'w-5 h-5') ?></span>
+      <div class="flex-1 min-w-0"><b><?= e(t('إضافة AIPush لمتصفح كروم')) ?></b>
+        <p><?= e(t('اكشف إيميل ورقم أي شخص من صفحته على لينكدإن وأضفه لعملائك، وأضف الشركات كمستهدفة أو موردين أو منافسين بضغطة.')) ?></p>
+        <ol><li><?= e(t('نزّل الملف وفك ضغطه في مجلد.')) ?></li><li><?= e(t('افتح chrome://extensions وفعّل «وضع المطوّر» (Developer mode).')) ?></li><li><?= e(t('اضغط «تحميل إضافة غير مضغوطة» (Load unpacked) واختر المجلد.')) ?></li><li><?= e(t('أنشئ مفتاحًا جديدًا بالأسفل بصلاحية «قراءة وتعديل»، والصقه في نافذة الإضافة.')) ?></li></ol></div>
+      <a class="btn-primary shrink-0" href="<?= e(base_url() . '/assets/aipush-extension.zip?v=' . asset_v('assets/aipush-extension.zip')) ?>" download><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('تنزيل الإضافة')) ?></a>
+    </div>
     <div class="cax-hero">
       <span class="cax-ic"><?= ui_icon('spark', 'w-6 h-6') ?></span>
       <div class="flex-1 min-w-0"><h2><?= e(t('اربط مساعدك الذكي بالمنصة')) ?></h2>

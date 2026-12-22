@@ -47,7 +47,7 @@ switch ($method) {
         break;
     case 'tools/call':
         $name = (string)($params['name'] ?? ''); $args = (array)($params['arguments'] ?? []);
-        $tid = (int)$tok['id'];
+        $tid = (int)$tok['id']; if (!empty($tok['user_id']) && session_status() === PHP_SESSION_ACTIVE) $_SESSION['uid'] = (int)$tok['user_id'];
         $res = ai_as_workspace($wid, function () use ($name, $args, $scopes, $tid) { return mcp_call($name, $args, $scopes, $tid); });
         // فريق الوكلاء: شغل الـMCP بيشعّل وكيل القسم المناسب (المساعد الخارجي «بيشتغل» لحظيًا)
         if (function_exists('ai_team_mark') && function_exists('ai_team_mcp_tool_map')) {
