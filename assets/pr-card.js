@@ -10,6 +10,23 @@
   function norm(p) { return String(p || '').replace(/\D/g, '').slice(-9); }
   var F = ['name', 'phone', 'email', 'company', 'title', 'site'], ev = '', keepEv = false, n = 0, img = '', pick = null;
   try { ev = localStorage.getItem('pc-ev') || ''; keepEv = !!ev; } catch (e) {}
+  var cam = null;
+  function camStop() { if (cam) { cam.getTracks().forEach(function (t) { t.stop(); }); cam = null; } }
+  // الكاميرا مباشرة على الشاشة مع إطار مسح متحرك ونقاط؛ وإن لم تتوفر نرجع لاختيار صورة
+  function live() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return drop();
+    B.innerHTML = '<div class="pc-cam"><video playsinline muted autoplay></video><div class="pc-cam-ov"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><b class="pc-cam-line"></b>' +
+      Array.apply(null, Array(14)).map(function (_, i) { return '<em style="--x:' + (8 + Math.random() * 84).toFixed(1) + '%;--y:' + (10 + Math.random() * 80).toFixed(1) + '%;--d:' + (i * 0.23).toFixed(2) + 's"></em>'; }).join('') +
+      '<span class="pc-cam-tip">' + esc(T.camTip || 'ضع البطاقة داخل الإطار') + '</span></div>' +
+      '<div class="pc-cam-bar"><button type="button" class="btn-ghost" data-upl>' + ic('image') + ' ' + esc(T.camFile || 'اختر صورة') + '</button><button type="button" class="pc-shot" data-shot aria-label="capture"><i></i></button><span></span></div></div>';
+    var v = B.querySelector('video');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+      .then(function (st) { cam = st; v.srcObject = st; }).catch(function () { drop(); });
+  }
+  function shot() { var v = B.querySelector('.pc-cam video'); if (!v || !v.videoWidth) return;
+    var c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+    B.querySelector('.pc-cam').classList.add('flash');
+    c.toBlob(function (bl) { camStop(); read(new File([bl], 'card.jpg', { type: 'image/jpeg' })); }, 'image/jpeg', 0.92); }
   function drop() { B.innerHTML = '<label class="pc-drop" tabindex="0"><input type="file" accept="image/*" capture="environment" hidden><span class="pc-drop-ic">' + ic('image', 'w-9 h-9') + '</span><b>' + esc(T.dropT) + '</b><small>' + esc(T.dropD) + '</small></label>'; }
   function form(j) { var lines = (j.lines || []).filter(Boolean);
     B.innerHTML = '<div class="pc-grid"><div class="pc-side"><div class="pc-img"><img src="' + img + '" alt=""><button type="button" class="pc-re" data-re>' + ic('refresh') + ' ' + esc(T.retake) + '</button></div>' +
@@ -29,7 +46,7 @@
     extractText(file, function (p) { var i = B.querySelector('.pc-bar i'); if (i && p != null) i.style.width = Math.round((p > 1 ? p : p * 100)) + '%'; }).then(function (r) { var t = r && r.text ? r.text : '';
       if (!t.trim()) { drop(); return toast(T.none, 'error'); }
       return post({ action: 'card_parse', text: t }).then(function (j) { if (!j.ok) throw 0; form(j); }); }).catch(function () { drop(); toast(T.err, 'error'); }); }
-  function open() { var m = document.getElementById('pr-add-menu'); if (m && m.hidePopover) try { m.hidePopover(); } catch (e) {} drop(); d.showModal(); }
+  function open() { var m = document.getElementById('pr-add-menu'); if (m && m.hidePopover) try { m.hidePopover(); } catch (e) {} live(); d.showModal(); }
   var mn = document.getElementById('pr-add-menu'), mb = document.querySelector('[popovertarget="pr-add-menu"]');
   if (mn && mb) mn.addEventListener('toggle', function (e) { if (e.newState !== 'open') return; var r = mb.getBoundingClientRect(), w = mn.offsetWidth;
     mn.style.top = (r.bottom + 6) + 'px'; mn.style.left = Math.max(8, Math.min(innerWidth - w - 8, (document.dir === 'rtl' ? r.right - w : r.left))) + 'px'; });
@@ -41,8 +58,11 @@
     pm.addEventListener('toggle', function (e) { if (e.newState !== 'open') return; var r = pb.getBoundingClientRect(); pm.style.top = (r.bottom + 6) + 'px'; pm.style.left = Math.max(8, Math.min(innerWidth - pm.offsetWidth - 8, document.dir === 'rtl' ? r.right - pm.offsetWidth : r.left)) + 'px'; }); }
   var cb = document.getElementById('pr-card-btn'); if (cb) cb.addEventListener('click', open);
   ['pr-add-btn', 'pr-import-btn'].forEach(function (id) { var ab = document.getElementById(id); if (ab) ab.addEventListener('click', function () { var m = document.getElementById('pr-add-menu'); if (m && m.hidePopover) try { m.hidePopover(); } catch (e) {} }); });
+  d.addEventListener('close', camStop);
   d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) return d.close();
-    if (e.target.closest('[data-re]')) return drop();
+    if (e.target.closest('[data-shot]')) return shot();
+    if (e.target.closest('[data-upl]')) { camStop(); return drop(); }
+    if (e.target.closest('[data-re]')) return live();
     var l = e.target.closest('[data-ln]'); if (l) { B.querySelectorAll('[data-ln]').forEach(function (x) { x.classList.toggle('on', x === l && !l.classList.contains('on')); }); pick = l.classList.contains('on') ? l : null; B.classList.toggle('pc-picking', !!pick); return; }
     var fk = e.target.closest('[data-fk]'); if (fk && pick) { e.preventDefault(); put(fk, pick.textContent); } });
   function put(fk, v) { var i = fk.querySelector('input'); i.value = v; fk.classList.add('pc-flash'); setTimeout(function () { fk.classList.remove('pc-flash'); }, 600);
@@ -61,6 +81,6 @@
     var o = { action: 'card_save', event: ev, pl: (window.PR && PR.pl) || '' }; F.forEach(function (k) { o[k] = f[k].value; }); var bs = f.querySelectorAll('button'); bs.forEach(function (b) { b.disabled = true; });
     post(o).then(function (j) { bs.forEach(function (b) { b.disabled = false; }); if (!j.ok) return toast(j.error || T.err, 'error'); toast(j.merged ? T.merged : T.saved); n++;
       document.getElementById('pc-n').textContent = T.count.replace('%s', n);
-      if (go === 'next') { drop(); var inp = B.querySelector('input[type=file]'); if (inp) inp.click(); } else location.href = C.self + '&lead=' + j.id; })
+      if (go === 'next') { live(); } else location.href = C.self + '&lead=' + j.id; })
       .catch(function () { bs.forEach(function (b) { b.disabled = false; }); toast(T.err, 'error'); }); });
 })();
