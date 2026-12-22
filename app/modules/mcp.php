@@ -207,6 +207,12 @@ function mcp_tools(): array
         ['name' => 'crm_update_lead', 'description' => 'Edit a lead (prospect) fields: name, title, company, email, phone, country, notes. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id'], 'properties' => ['lead_id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'country' => ['type' => 'string'], 'notes' => ['type' => 'string']]]],
         ['name' => 'crm_delete_lead', 'description' => 'Delete a lead (prospect) permanently. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['lead_id'], 'properties' => ['lead_id' => ['type' => 'integer']]]],
         ['name' => 'delete_automation', 'description' => 'Delete an auto-reply rule by id. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'string']]]],
+        ['name' => 'save_form', 'description' => 'Create or edit a form on the Forms page (pass form_id to edit). Fields: title, desc, thanks (message after submit), on (true=open), close_at (YYYY-MM-DD), limit (max responses, 0 = none), color (#hex), questions: array of {q: question text, t: type (text|para|choice|multi|select|bool|number|date|email|name|phone|file|slot), o: options array for choice/multi/select, r: required bool, h: help text}. Passing questions replaces all questions. Returns the public link. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['form_id' => ['type' => 'string'], 'title' => ['type' => 'string'], 'desc' => ['type' => 'string'], 'thanks' => ['type' => 'string'], 'on' => ['type' => 'boolean'], 'close_at' => ['type' => 'string'], 'limit' => ['type' => 'integer'], 'color' => ['type' => 'string'], 'questions' => ['type' => 'array', 'items' => ['type' => 'object']]]]],
+        ['name' => 'get_form', 'description' => 'One form with all its settings and questions, and its public link. Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string']]]],
+        ['name' => 'delete_form', 'description' => 'Delete a form. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string']]]],
+        ['name' => 'manage_design', 'description' => 'Designer page: rename (name), duplicate, or delete a design by id; every result includes the link to open it in the designer. action: rename|duplicate|delete. Delete needs an admin token, others a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['id', 'action'], 'properties' => ['id' => ['type' => 'integer'], 'action' => ['type' => 'string'], 'name' => ['type' => 'string']]]],
+        ['name' => 'get_settings', 'description' => 'General settings page: company name, country, timezone, and which sections (modules) are on or off. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'update_settings', 'description' => 'Change general settings: name, country (2-letter code), timezone (e.g. Asia/Riyadh), enable/disable: arrays of module keys from get_settings. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'country' => ['type' => 'string'], 'timezone' => ['type' => 'string'], 'enable' => ['type' => 'array', 'items' => ['type' => 'string']], 'disable' => ['type' => 'array', 'items' => ['type' => 'string']]]]],
         ['name' => 'list_target_companies', 'description' => 'Target companies page: companies saved for prospecting with industry, size, country and domain. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
         ['name' => 'list_forms', 'description' => 'Forms page: every form with its title, link, question count and response count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'list_form_responses', 'description' => 'Responses of one form (answers per question). Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
@@ -531,6 +537,43 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); if (!function_exists('acr_all')) return $err('Not available.');
             $wid = (int)ws('id'); $rules = acr_all($wid); $n = count($rules); $rules = array_values(array_filter($rules, function ($r) use ($args) { return (string)($r['id'] ?? '') !== (string)($args['id'] ?? ''); }));
             if (count($rules) === $n) return $err('Rule not found.'); acr_save($wid, $rules); return $text(['ok' => true]);
+        case 'get_form':
+            if (!function_exists('frm_get')) return $err('Not available.'); $f = frm_get((int)ws('id'), (string)($args['form_id'] ?? '')); if (!$f) return $err('Form not found.');
+            return $text(['form' => $f, 'link' => frm_url((int)ws('id'), $f['id']), 'responses' => frm_count((int)ws('id'), $f['id'])]);
+        case 'save_form':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('frm_put')) return $err('Not available.');
+            $wid = (int)ws('id'); $fid = (string)($args['form_id'] ?? ''); $f = $fid !== '' ? frm_get($wid, $fid) : ['owner' => (int)(current_user()['id'] ?? 0)];
+            if ($f === null) return $err('Form not found.');
+            foreach (['title' => 200, 'desc' => 2000, 'thanks' => 500, 'close_at' => 10, 'color' => 7] as $k => $mx) if (array_key_exists($k, $args)) $f[$k] = mb_substr(trim((string)$args[$k]), 0, $mx);
+            if (array_key_exists('on', $args)) $f['on'] = !empty($args['on']) ? 1 : 0; if (array_key_exists('limit', $args)) $f['limit'] = max(0, (int)$args['limit']);
+            if (array_key_exists('questions', $args)) $f['q'] = (array)$args['questions'];
+            if (trim((string)($f['title'] ?? '')) === '') return $err('title is required.');
+            $f = frm_put($wid, $f); return $text(['ok' => true, 'form_id' => $f['id'], 'questions' => count($f['q']), 'link' => frm_url($wid, $f['id']), 'edit' => base_url() . '/index.php?p=forms&id=' . rawurlencode($f['id'])]);
+        case 'delete_form':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); $wid = (int)ws('id');
+            if (!frm_get($wid, (string)($args['form_id'] ?? ''))) return $err('Form not found.'); frm_delete($wid, (string)$args['form_id']); return $text(['ok' => true]);
+        case 'manage_design':
+            $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0); $ac = (string)($args['action'] ?? '');
+            $g = db()->prepare('SELECT * FROM designs WHERE id = ? AND workspace_id = ?'); $g->execute([$id, $wid]); $r = $g->fetch(); if (!$r) return $err('Design not found.');
+            $link = function ($i) { return base_url() . '/index.php?p=designer'; };
+            if ($ac === 'delete') { if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); db()->prepare('DELETE FROM designs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); return $text(['ok' => true]); }
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
+            if ($ac === 'rename') { $nm = mb_substr(trim((string)($args['name'] ?? '')), 0, 80); if ($nm === '') return $err('name required'); db()->prepare('UPDATE designs SET name = ? WHERE id = ?')->execute([$nm, $id]); return $text(['ok' => true, 'open' => $link($id)]); }
+            if ($ac === 'duplicate') { db()->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, mb_substr($r['name'] . ' - ' . t('نسخة'), 0, 80), $r['w'], $r['h'], $r['pages'], $r['data'], $r['thumb']]);
+                $n = (int)db()->lastInsertId(); return $text(['ok' => true, 'id' => $n, 'open' => $link($n)]); }
+            return $err('action must be rename, duplicate or delete.');
+        case 'get_settings':
+            $w = current_workspace(); $off = json_decode((string)($w['disabled_modules'] ?? '[]'), true) ?: [];
+            $mods = []; foreach (module_catalog() as $k => $l) $mods[] = ['key' => $k, 'label' => $l, 'on' => !in_array($k, $off, true)];
+            return $text(['name' => $w['name'], 'country' => (string)setting('country_' . $w['id'], ''), 'timezone' => $w['timezone'], 'modules' => $mods]);
+        case 'update_settings':
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Changing settings needs an admin token.');
+            $w = current_workspace(); $off = json_decode((string)($w['disabled_modules'] ?? '[]'), true) ?: []; $cat = array_keys(module_catalog());
+            $off = array_values(array_unique(array_intersect(array_merge(array_diff($off, (array)($args['enable'] ?? [])), (array)($args['disable'] ?? [])), $cat)));
+            $nm = trim((string)($args['name'] ?? '')); $tz = (string)($args['timezone'] ?? ''); $cc = strtoupper((string)($args['country'] ?? ''));
+            if ($cc !== '' && isset(countries()[$cc])) save_setting('country_' . $w['id'], $cc);
+            db()->prepare('UPDATE workspaces SET name = ?, timezone = ?, disabled_modules = ? WHERE id = ?')->execute([$nm !== '' ? mb_substr($nm, 0, 120) : $w['name'], in_array($tz, timezone_identifiers_list(), true) ? $tz : $w['timezone'], json_encode($off), $w['id']]);
+            log_activity('settings.update'); return $text(['ok' => true, 'disabled_modules' => $off]);
         case 'list_competitors':
             if (!function_exists('cmp_table')) return $err('Not available.');
             $tb = cmp_table(); $cols = array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'you' => (bool)$c['self'], 'days_since_activity' => $c['last'] ?? null, 'cheaper_in' => $c['cheaper'] ?? null]; }, $tb['cols']);
@@ -1299,6 +1342,9 @@ function copilot_tool_ok(string $name): bool
         '/^(list_automations|toggle_automation)$/' => 'automations.manage',
         '/^list_integrations$/' => 'integrations.manage',
         '/^list_team$/' => 'team.manage',
+        '/^(save_form|get_form|delete_form)$/' => 'crm.view',
+        '/^manage_design$/' => 'posts.create',
+        '/^(get_settings|update_settings)$/' => 'settings.manage',
         '/^(update_company_info)$/' => 'settings.manage',
         '/^(list_posts|schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'posts.view',
     ];
