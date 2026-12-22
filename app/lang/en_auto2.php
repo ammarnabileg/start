@@ -857,4 +857,12 @@ return [
     "يكفي الإيميل أو الرقم." => "An email or a number is enough.",
     "حذف هذا الموزّع وأشخاصه؟" => "Delete this distributor and its people?",
     "اتصال" => "Call",
+    "انتهى حد الكشف اليومي (%s). يتجدد غدًا." => "Daily reveal limit reached (%s). It resets tomorrow.",
+    "لم يجد Apollo بيانات لهذا الشخص." => "Apollo found no data for this person.",
+    "عرض 5 آخرين" => "Show 5 more",
+    "اربط Apollo من التكاملات لعرض أهم الأشخاص في الشركة." => "Connect Apollo in Integrations to see the key people at this company.",
+    "أضف دومين الشركة لعرض أهم الأشخاص فيها." => "Add the company domain to see its key people.",
+    "لم يجد Apollo أشخاصًا آخرين." => "Apollo found no other people.",
+    "جارٍ الكشف…" => "Revealing…",
+    "تم كشف البيانات وإضافة الشخص ✓" => "Revealed and added ✓",
 ];

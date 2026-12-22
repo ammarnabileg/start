@@ -23,3 +23,10 @@ function vendors_db3(): void
     try { db()->exec('ALTER TABLE vendors ADD COLUMN parent_id INT UNSIGNED NULL, ADD INDEX p (parent_id)'); } catch (Throwable $e) {}
     save_setting('vendors_db_v3', '1');
 }
+
+function vendors_db4(): void
+{
+    vendors_db3(); if (setting('vendors_db_v4', '') === '1') return;
+    try { db()->exec('ALTER TABLE vendor_contacts ADD COLUMN ext_id VARCHAR(64) NULL, ADD INDEX e (ext_id)'); } catch (Throwable $e) {}
+    save_setting('vendors_db_v4', '1');
+}
