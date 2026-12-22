@@ -3,7 +3,7 @@
 if (!can('crm.view')) redirect(url('dashboard'));
 $wid = (int)ws('id');
 $canEdit = can('crm.manage') || can('crm.view');
-vendors_db3();
+vendors_db4();
 
 // خدمات ومنتجات الشركة من قاعدة المعرفة
 $kbSvc = [];
@@ -14,6 +14,18 @@ $J = function (array $d, int $code = 200) { http_response_code($code); header('C
 $getV = function (int $id) use ($wid) { $st = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); return $st->fetch() ?: null; };
 $contacts = function (int $vid) { $st = db()->prepare('SELECT id, name, title, email, phone, linkedin, notes FROM vendor_contacts WHERE vendor_id = ? ORDER BY id'); $st->execute([$vid]); return $st->fetchAll(); };
 $clean = function ($v, int $max = 255) { return mb_substr(trim((string)$v), 0, $max); };
+
+// أهم الأشخاص في شركة المورد/الموزّع من Apollo (البحث لا يصرف رصيدًا، والكشف يصرف)
+if (($_GET['ajax'] ?? '') === 'apollo') {
+    $v = $getV((int)($_GET['id'] ?? 0)); if (!$v) $J(['ok' => false], 404);
+    if (!crm_has_key()) $J(['ok' => true, 'noapollo' => 1]);
+    if (empty($v['domain'])) $J(['ok' => true, 'nodomain' => 1]);
+    try { $r = tg_people(['domain' => $v['domain'], 'ext_id' => 'dom:' . $v['domain']], max(1, (int)($_GET['page'] ?? 1))); }
+    catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+    $h = db()->prepare('SELECT ext_id FROM vendor_contacts WHERE vendor_id = ? AND ext_id IS NOT NULL'); $h->execute([(int)$v['id']]); $have = array_flip($h->fetchAll(PDO::FETCH_COLUMN));
+    $r['people'] = array_values(array_filter($r['people'], function ($p) use ($have) { return !isset($have[$p['id']]); }));
+    $J(['ok' => true] + $r + ['reveal' => can('crm.reveal')]);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
@@ -58,6 +70,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($cid) db()->prepare('UPDATE vendor_contacts SET name = ?, title = ?, email = ?, phone = ?, linkedin = ?, notes = ? WHERE id = ? AND vendor_id = ?')->execute(array_merge($vals, [$cid, $vid]));
         else db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$vid, $wid], $vals));
         $J(['ok' => true, 'contacts' => $contacts($vid)]);
+    }
+    if ($a === 'reveal') {
+        if (!can('crm.reveal')) $J(['ok' => false, 'error' => t('ليست لديك صلاحية كشف البيانات.')], 403);
+        $v = $getV((int)($_POST['id'] ?? 0)); $pid = (string)($_POST['pid'] ?? '');
+        if (!$v || !preg_match('/^[\w.-]{1,64}$/', $pid)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
+        $prefs = crm_prefs(); $uid = (int)(current_user()['id'] ?? 0);
+        if ((int)$prefs['daily_limit'] - crm_reveals_today($uid) <= 0) $J(['ok' => false, 'error' => t('انتهى حد الكشف اليومي (%s). يتجدد غدًا.', (int)$prefs['daily_limit'])], 429);
+        try { $p = (array)(crm_api('/people/match', ['id' => $pid, 'reveal_personal_emails' => false, 'reveal_phone_number' => true, 'webhook_url' => crm_hook_url($prefs)])['person'] ?? []); }
+        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+        if (!$p) $J(['ok' => false, 'error' => t('لم يجد Apollo بيانات لهذا الشخص.')], 404);
+        db()->prepare('INSERT INTO crm_reveals (workspace_id, user_id, person_ext_id) VALUES (?, ?, ?)')->execute([$wid, $uid ?: null, mb_substr($pid, 0, 64)]);
+        $em = (string)($p['email'] ?? ''); if (stripos($em, 'not_unlocked') !== false) $em = '';
+        $nm = trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))) ?: '-';
+        db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, ext_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)$v['id'], $wid, mb_substr($nm, 0, 160), mb_substr((string)($p['title'] ?? ''), 0, 160) ?: null, mb_strtolower($em) ?: null, crm_pick_phone($p) ?: null, (string)($p['linkedin_url'] ?? '') ?: null, $pid]);
+        log_activity('vendors.reveal', $pid);
+        $J(['ok' => true, 'contacts' => $contacts((int)$v['id'])]);
     }
     if ($a === 'contact_del') { $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false], 404); db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ?')->execute([(int)($_POST['id'] ?? 0), $vid]); $J(['ok' => true, 'contacts' => $contacts($vid)]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
@@ -192,9 +220,9 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
         </div>
       </div>
     </dialog>
-    <script>window.VD = <?= json_encode(['url' => url('vendors'), 'csrf' => csrf_token(), 'kb' => $kbSvc, 'edit' => $canEdit,
+    <script>window.VD = <?= json_encode(['url' => url('vendors'), 'csrf' => csrf_token(), 'kb' => $kbSvc, 'edit' => $canEdit, 'reveal' => can('crm.reveal'),
         'L' => ['new' => t('مورد جديد'), 'saved' => t('تم الحفظ ✓'), 'err' => t('حدثت مشكلة.'), 'confirmRm' => t('حذف هذا المورد وكل أشخاصه؟'), 'confirmRmN' => t('حذف %s مورد؟'),
-          'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'), 'noDist' => t('لا يوجد موزّعون بعد.'), 'addP' => t('+ أضف شخصًا'), 'pName' => t('الاسم (اختياري)'), 'pTitle' => t('المسمى الوظيفي'), 'pEmail' => t('الإيميل'), 'pPhone' => t('رقم الجوال أو واتساب'), 'pHint' => t('يكفي الإيميل أو الرقم.'), 'pSave' => t('حفظ الشخص'), 'confirmD' => t('حذف هذا الموزّع وأشخاصه؟'), 'people' => t('الأشخاص'), 'call' => t('اتصال'),
+          'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'), 'noDist' => t('لا يوجد موزّعون بعد.'), 'addP' => t('+ أضف شخصًا'), 'pName' => t('الاسم (اختياري)'), 'pTitle' => t('المسمى الوظيفي'), 'pEmail' => t('الإيميل'), 'pPhone' => t('رقم الجوال أو واتساب'), 'pHint' => t('يكفي الإيميل أو الرقم.'), 'pSave' => t('حفظ الشخص'), 'confirmD' => t('حذف هذا الموزّع وأشخاصه؟'), 'apT' => t('أهم الأشخاص في الشركة'), 'apMore' => t('عرض 5 آخرين'), 'noApollo' => t('اربط Apollo من التكاملات لعرض أهم الأشخاص في الشركة.'), 'noDomain' => t('أضف دومين الشركة لعرض أهم الأشخاص فيها.'), 'nobody' => t('لم يجد Apollo أشخاصًا آخرين.'), 'reveal' => t('اكشف البيانات'), 'busy' => t('جارٍ الكشف…'), 'revealed' => t('تم كشف البيانات وإضافة الشخص ✓'), 'hasPhone' => t('فيه رقم'), 'hasEmail' => t('فيه إيميل'), 'people' => t('الأشخاص'), 'call' => t('اتصال'),
           'csv' => [t('الشركة'), t('الموقع'), t('الخدمات والمنتجات'), t('المكان'), t('الأشخاص'), t('الحالة')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>

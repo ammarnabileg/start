@@ -69,13 +69,28 @@
       '<input name="email" type="email" class="input !mt-0 text-sm" dir="ltr" placeholder="' + esc(L.pEmail) + '"><input name="phone" class="input !mt-0 text-sm" dir="ltr" inputmode="tel" placeholder="' + esc(L.pPhone) + '">' +
       '<input name="name" class="input !mt-0 text-sm" dir="auto" placeholder="' + esc(L.pName) + '"><input name="title" class="input !mt-0 text-sm" dir="auto" placeholder="' + esc(L.pTitle) + '">' +
       '<p class="sm:col-span-2 text-[11px] text-ink-500 -mt-0.5">' + esc(L.pHint) + '</p><input name="linkedin" type="hidden"><button class="btn-primary sm:col-span-2 !py-2 text-sm">' + esc(L.pSave) + '</button></form></details>' : ''; }
-  function plist(cs, vid) { return (cs.length ? cs.map(function (c) { return pcard(c, vid); }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noPpl) + '</p>') + pform(vid); }
+  function plist(cs, vid) { return (cs.length ? cs.map(function (c) { return pcard(c, vid); }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noPpl) + '</p>') + pform(vid) + '<div class="vd-ap" data-vid="' + vid + '" data-page="1"></div>'; }
+  // أهم الأشخاص من Apollo + كشف البيانات
+  function apRow(p) { return '<div class="vd-apr" data-pid="' + esc(p.id) + '"><span class="mk-av !w-9 !h-9 !text-sm">' + esc((p.name || '?').charAt(0)) + '</span><span class="min-w-0 flex-1"><b>' + esc(p.name) + '</b><small>' + esc(p.title || '') + '</small>' +
+      '<span class="vd-aph">' + (p.has_phone ? '<i>' + ic('phone', 'w-3 h-3') + esc(L.hasPhone) + '</i>' : '') + (p.has_email ? '<i>' + ic('mail', 'w-3 h-3') + esc(L.hasEmail) + '</i>' : '') + '</span></span>' +
+      (V.reveal ? '<button type="button" class="btn-primary !py-1.5 !text-xs" data-reveal>' + ic('eye', 'w-3.5 h-3.5') + esc(L.reveal) + '</button>' : '') + '</div>'; }
+  function loadAp(box, append) { var pg = +box.dataset.page || 1; if (!append) box.innerHTML = '<p class="vd-ap-t">' + ic('users', 'w-4 h-4') + esc(L.apT) + '</p><div class="h-14 mk-sk"></div><div class="h-14 mk-sk"></div>';
+    fetch(V.url + '&ajax=apollo&id=' + box.dataset.vid + '&page=' + pg, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      var t = '<p class="vd-ap-t">' + ic('users', 'w-4 h-4') + esc(L.apT) + '</p>';
+      if (j.noapollo) { box.innerHTML = t + '<p class="text-xs text-ink-500">' + esc(L.noApollo) + '</p>'; return; }
+      if (j.nodomain) { box.innerHTML = t + '<p class="text-xs text-ink-500">' + esc(L.noDomain) + '</p>'; return; }
+      if (!j.ok) { box.innerHTML = t + '<p class="text-xs text-red-600">' + esc(j.error || L.err) + '</p>'; return; }
+      var rows = (j.people || []).map(apRow).join(''), mb = j.more ? '<button type="button" class="btn-ghost !text-xs w-full" data-apmore>' + esc(L.apMore) + '</button>' : '';
+      if (append) { var old = box.querySelector('[data-apmore]'); if (old) old.remove(); box.insertAdjacentHTML('beforeend', rows + mb); }
+      else box.innerHTML = t + (rows || '<p class="text-xs text-ink-500">' + esc(L.nobody) + '</p>') + mb; }).catch(function () { box.innerHTML = ''; }); }
+  function loadAllAp() { dlg.querySelectorAll('.vd-ap').forEach(function (b) { loadAp(b, false); }); }
   var tabs = document.getElementById('vd-tabs');
   function tab(t) { tabs.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); }); dlg.querySelectorAll('[data-pane]').forEach(function (p) { p.classList.toggle('hidden', p.dataset.pane !== t); }); }
   tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b && !b.disabled) tab(b.dataset.tab); });
   function draw(j) { var cs = j.contacts || [], ds = j.dist || [];
     document.getElementById('vd-ppl-n').textContent = cs.length || ''; document.getElementById('vd-dist-n').textContent = ds.length || '';
     document.getElementById('vd-ppl').innerHTML = plist(cs, cur); document.getElementById('vd-ppl-add').innerHTML = '';
+    setTimeout(loadAllAp, 0);
     document.getElementById('vd-dist').innerHTML = ds.length ? ds.map(function (d) { var w = String(d.phone || '').replace(/\D/g, '');
       return '<div class="vd-d" data-d="' + esc(JSON.stringify({ id: d.id, name: d.name, domain: d.domain, email: d.email, phone: d.phone, country: d.country })) + '"><div class="vd-d-h"><span class="mk-av !w-10 !h-10">' + esc(String(d.name || '?').slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b>' + esc(d.name) + '</b><small dir="ltr">' + esc([d.domain, d.country].filter(Boolean).join(' · ')) + '</small>' +
         '<span class="vd-pbtn">' + (w.length >= 8 ? '<a class="wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener">' + ic('chat', 'w-4 h-4') + 'WhatsApp</a>' : '') + (d.email ? '<a class="em" href="mailto:' + esc(d.email) + '">' + ic('mail', 'w-4 h-4') + esc(d.email) + '</a>' : '') + '</span></span>' +
@@ -109,6 +124,10 @@
     if (row && e.target.closest('[data-pe]')) { var c = JSON.parse(row.dataset.c), box = row.parentNode, det = box.querySelector(':scope > .vd-padd'), fm = det && det.querySelector('form'); if (!fm) return;
       ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { fm[k].value = c[k] || ''; }); if (fm.name.value === '-') fm.name.value = ''; det.open = true; fm.email.focus(); }
     if (row && e.target.closest('[data-pd]')) { var c2 = JSON.parse(row.dataset.c); ask(L.confirmP).then(function (ok) { if (ok) post({ action: 'contact_del', vendor_id: row.dataset.vid, id: c2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
+    var mo = e.target.closest('[data-apmore]'); if (mo) { var bx = mo.closest('.vd-ap'); bx.dataset.page = (+bx.dataset.page || 1) + 1; mo.disabled = true; loadAp(bx, true); }
+    var rv = e.target.closest('[data-reveal]');
+    if (rv) { var ar = rv.closest('[data-pid]'), vb = rv.closest('.vd-ap'); rv.disabled = true; rv.textContent = L.busy;
+      post({ action: 'reveal', id: vb.dataset.vid, pid: ar.dataset.pid }).then(function (j) { if (!j.ok) { rv.disabled = false; rv.textContent = L.reveal; return toast(j.error || L.err, 'error'); } dlg.dataset.dirty = 1; toast(L.revealed); refresh(); }).catch(function () { rv.disabled = false; rv.textContent = L.reveal; toast(L.err, 'error'); }); }
     var dv = e.target.closest('.vd-d');
     if (dv && e.target.closest('[data-de]')) { var d = JSON.parse(dv.dataset.d), df = document.getElementById('vd-df'); ['id', 'name', 'domain', 'email', 'phone', 'country'].forEach(function (k) { df[k].value = d[k] || ''; }); document.getElementById('vd-dadd').open = true; df.name.focus(); }
     if (dv && e.target.closest('[data-dd]')) { var d2 = JSON.parse(dv.dataset.d); ask(L.confirmD).then(function (ok) { if (ok) post({ action: 'del', id: d2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }

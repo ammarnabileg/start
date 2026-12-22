@@ -35,6 +35,7 @@ foreach ($people as $p) {
         if ($lid) { $u = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND id = ?'); $u->execute([$phone, $wid, $lid]); $hit = $u->rowCount(); }
     }
     if (!$phone) { $z = db()->prepare('UPDATE crm_leads SET phone_pending = 0 WHERE workspace_id = ? AND ext_id = ?'); $z->execute([$wid, mb_substr($p['id'], 0, 64)]); } // Apollo مالقاش رقم: نوقف "جاري"
+    if ($phone) { try { $vu = db()->prepare('UPDATE vendor_contacts SET phone = COALESCE(phone, ?) WHERE workspace_id = ? AND ext_id = ?'); $vu->execute([$phone, $wid, mb_substr($p['id'], 0, 64)]); $hit = max($hit, $vu->rowCount()); } catch (Throwable $e) {} } // أشخاص الموردين
     if ($phone) { $hk = 'crm_hold_' . mb_substr($p['id'], 0, 64); $h = json_decode((string)setting($hk, ''), true); // كشف دون إضافة (من واتساب)
         if ($h) { $h['phone'] = $phone; $h['pending'] = 0; save_setting($hk, json_encode($h, JSON_UNESCAPED_UNICODE)); $hit = max($hit, 1);
             if (!empty($h['wa']) && !empty($h['sent']) && function_exists('wa_agent_send')) { try { wa_agent_send($h['wa'], '📱 وصل رقم *' . ($h['name'] ?: '-') . "*:\n" . $phone); } catch (Throwable $e) {} } } }
