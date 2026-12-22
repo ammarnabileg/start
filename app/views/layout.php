@@ -61,6 +61,7 @@ $I['tenders'] = 'M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z';
 $I['tender_awards'] = 'M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4';
 $I['prospects'] = 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75';
 $I['competitors'] = 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z';
+$I['vendors'] = 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 10h.01M15 10h.01';
 $I['crm_reports'] = 'M4 20V10M10 20V4M16 20v-7M22 20H2';
 $I['studio'] = 'M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z';
 $I['campaign'] = 'M3 11v2a1 1 0 001 1h2l5 4V6L6 10H4a1 1 0 00-1 1zM15 8a5 5 0 010 8M18 5a9 9 0 010 14';
@@ -229,7 +230,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       $R['automations'] = $R['automations'] ?? [[t('قاعدة المعرفة'), url('knowledge')], [t('الرسائل'), url('inbox')]];
       foreach (['automations', 'inbox', 'comments'] as $rk) if (isset($R[$rk])) $R[$rk][] = [t('الرد الذكي بالذكاء الاصطناعي'), url('assistant', ['tab' => 'agent'])];
       $R['media'] = [[t('منشور جديد'), url('compose')], [t('المصمم'), url('designer')]];
-      $R['tenders'] = $R['competitors'] = $R['crm'] = $R['tenders'] ?? [[t('العملاء'), url('prospects')], [t('منشور جديد'), url('compose')]];
+      $R['tenders'] = $R['competitors'] = $R['vendors'] = $R['crm'] = $R['tenders'] ?? [[t('العملاء'), url('prospects')], [t('منشور جديد'), url('compose')]];
       $R['broadcasts'] = $R['contacts'] = [[t('الرسائل'), url('inbox')], [t('العملاء'), url('prospects')]];
       $R['accounts'] = [[t('منشور جديد'), url('compose')], [t('الرسائل'), url('inbox')]];
       $R['ad_create'] = $R['ad_builder'] = [[t('الجماهير'), url('ad_audiences')], [t('عملاء الإعلانات'), url('leads')]];
@@ -250,7 +251,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       $sibOn = function ($tk) use ($active, $navActive) { return $tk === $active || ($tk === ($navActive['key'] ?? '') && in_array($active, $navActive['also'] ?? [], true)); };
       $keys = array_keys($sibs); $cur = null; foreach ($keys as $ix => $tk) if ($sibOn($tk)) $cur = $ix;
       $hasPop = $sibs || $rel;
-      $pgDesc = ['tenders' => t('منافسات اعتماد اللي بتطابق معرفة شركتك'), 'crm' => t('شركات تستهدفها وأشخاصها'), 'prospects' => t('كل العملاء من كل مكان في المنصة'), 'competitors' => t('أسعار وعروض منافسينك من مواقعهم'), 'campaign' => t('صفحة هبوط وكوبون ومنشورات في خطوة'), 'crm_leads' => t('القايمة واللوحة والمتابعات'), 'leads' => t('اللي سجّلوا من إعلاناتك'), 'crm_reports' => t('الفريق والمصادر والتوقعات'), 'crm_settings' => t('المراحل والحقول والقواعد'),
+      $pgDesc = ['tenders' => t('منافسات اعتماد اللي بتطابق معرفة شركتك'), 'crm' => t('شركات تستهدفها وأشخاصها'), 'vendors' => t('شركات توفّر خدماتك ومنتجاتك، وأشخاص التواصل فيها'), 'prospects' => t('كل العملاء من كل مكان في المنصة'), 'competitors' => t('أسعار وعروض منافسينك من مواقعهم'), 'campaign' => t('صفحة هبوط وكوبون ومنشورات في خطوة'), 'crm_leads' => t('القايمة واللوحة والمتابعات'), 'leads' => t('اللي سجّلوا من إعلاناتك'), 'crm_reports' => t('الفريق والمصادر والتوقعات'), 'crm_settings' => t('المراحل والحقول والقواعد'),
         'analytics' => t('أداء منشوراتك'), 'inbox_analytics' => t('سرعة الرد وحجم الرسائل'), 'reports' => t('تقارير PDF ومجدولة'), 'goals' => t('أهداف الشهر والتقدم'), 'alerts' => t('اللي محتاج انتباهك'),
         'posts' => t('كل المنشورات بالفلاتر'), 'calendar' => t('شهر وأسبوع بالسحب والإفلات'), 'approvals' => t('منشورات مستنية موافقة'), 'post_log' => t('مين نشر إيه وإمتى'),
         'inbox' => t('كل المحادثات'), 'comments' => t('تعليقات منشوراتك'), 'knowledge' => t('خدماتك وأسعارك وجمهورك'), 'media' => t('صورك وفيديوهاتك'), 'accounts' => t('حسابات السوشيال'), 'connectors' => t('SMTP وApollo والذكاء الاصطناعي'),

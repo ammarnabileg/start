@@ -1,0 +1,71 @@
+/* الموردون: القائمة (نفس سلوك الشركات المستهدفة)، ونافذة المورد بأشخاصه */
+(function () {
+  var V = window.VD, root = document.getElementById('vd'), dlg = document.getElementById('vd-dlg'); if (!V || !root || !dlg) return; var L = V.L;
+  var f = document.getElementById('vd-f'), pf = document.getElementById('vd-pf'), pick = document.getElementById('vd-pick'), cur = 0, svcSel = [], svcF = '';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ic(n, c) { return window.uic ? uic(n, c || 'w-4 h-4') : ''; }
+  function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
+  function post(o) { var fd = new FormData(); fd.append('_csrf', V.csrf); Object.keys(o).forEach(function (k) { var v = o[k]; if (Array.isArray(v)) v.forEach(function (x) { fd.append(k + '[]', x); }); else fd.append(k, v == null ? '' : v); });
+    return fetch(V.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': V.csrf } }).then(function (r) { return r.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); }); }
+  function ask(m) { return window.fxAsk ? fxAsk(m, { danger: true }) : Promise.resolve(confirm(m)); }
+
+  // فلتر الخدمة (شرائح) + القائمة
+  var list = window.MKList ? MKList(root, { onOpen: function (r) { open(+r.dataset.id); }, extra: function (r) { return !svcF || (r.dataset.svc || '').indexOf('|' + svcF + '|') >= 0; } }) : null;
+  var chips = root.querySelector('.vd-chips');
+  if (chips) chips.addEventListener('click', function (e) { var b = e.target.closest('[data-svc]'); if (!b) return; svcF = b.dataset.svc; chips.querySelectorAll('[data-svc]').forEach(function (x) { x.classList.toggle('on', x === b); }); if (list && list.apply) list.apply(); });
+
+  // اختيار الخدمات داخل النافذة
+  function drawPick() { var all = V.kb.slice(); svcSel.forEach(function (s) { if (all.indexOf(s) < 0) all.push(s); });
+    pick.innerHTML = all.length ? all.map(function (s) { return '<button type="button" class="' + (svcSel.indexOf(s) >= 0 ? 'on' : '') + '" data-s="' + esc(s) + '">' + (svcSel.indexOf(s) >= 0 ? '✓ ' : '') + esc(s) + '</button>'; }).join('') : '<span class="text-xs text-ink-400">—</span>'; }
+  pick.addEventListener('click', function (e) { var b = e.target.closest('[data-s]'); if (!b) return; var s = b.dataset.s, i = svcSel.indexOf(s); if (i >= 0) svcSel.splice(i, 1); else svcSel.push(s); drawPick(); });
+  function addSvc() { var i = document.getElementById('vd-svc-new'), v = i.value.trim(); if (!v) return; if (svcSel.indexOf(v) < 0) svcSel.push(v); i.value = ''; drawPick(); }
+  document.getElementById('vd-svc-add').onclick = addSvc;
+  document.getElementById('vd-svc-new').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addSvc(); } });
+  // التقييم
+  var stars = document.getElementById('vd-stars');
+  function drawStars(n) { f.rating.value = n; stars.querySelectorAll('[data-r]').forEach(function (b) { b.classList.toggle('on', +b.dataset.r <= n); }); }
+  stars.addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (b) drawStars(+b.dataset.r === +f.rating.value ? 0 : +b.dataset.r); });
+
+  function head(v) { var av = document.getElementById('vd-av'), n = (v && v.name) || L.new;
+    av.innerHTML = v && v.domain ? '<img src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(v.domain) + '" alt="" class="w-full h-full object-contain bg-white p-1" onerror="this.replaceWith(this.dataset.i)" data-i="' + esc(n.slice(0, 1).toUpperCase()) + '">' : esc(n.slice(0, 1).toUpperCase());
+    document.getElementById('vd-t').textContent = n; document.getElementById('vd-sub').textContent = v ? [v.domain, [v.city, v.country].filter(Boolean).join('، ')].filter(Boolean).join(' · ') : ''; }
+  function people(cs) { var box = document.getElementById('vd-ppl'); document.getElementById('vd-ppl-n').textContent = cs.length ? '(' + cs.length + ')' : '';
+    box.innerHTML = cs.length ? cs.map(function (c) { var w = String(c.phone || '').replace(/\D/g, '');
+      return '<div class="vd-p" data-c="' + esc(JSON.stringify(c)) + '"><span class="mk-av !w-9 !h-9 !text-sm">' + esc(((c.name && c.name !== '-') ? c.name : (c.email || c.phone || '?')).slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b' + (c.name === '-' ? ' class="vd-noname"' : '') + '>' + esc(c.name === '-' ? (c.email || c.phone) : c.name) + '</b>' + (c.title ? '<small>' + esc(c.title) + '</small>' : '') +
+        '<span class="vd-pc">' + (c.email ? '<a href="mailto:' + esc(c.email) + '" dir="ltr">' + ic('mail', 'w-3.5 h-3.5') + esc(c.email) + '</a>' : '') + (c.phone ? '<a href="tel:' + esc(c.phone) + '" dir="ltr">' + ic('phone', 'w-3.5 h-3.5') + esc(c.phone) + '</a>' : '') +
+        (w.length >= 8 ? '<a href="https://wa.me/' + w + '" target="_blank" rel="noopener">' + ic('chat', 'w-3.5 h-3.5') + 'WhatsApp</a>' : '') + (c.linkedin ? '<a href="' + esc(/^https?:/.test(c.linkedin) ? c.linkedin : 'https://' + c.linkedin) + '" target="_blank" rel="noopener">in</a>' : '') + '</span></span>' +
+        (V.edit ? '<span class="vd-pa"><button type="button" data-pe title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-pd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>'; }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noPpl) + '</p>'; }
+  function reset() { f.reset(); f.id.value = ''; svcSel = []; drawPick(); drawStars(0); pf.reset(); pf.id.value = ''; document.getElementById('vd-addp').open = false; }
+  function openNew() { cur = 0; reset(); head(null); document.getElementById('vd-ppl-sec').classList.add('hidden'); document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.domain.focus(); }, 50); }
+  function open(id) { reset(); cur = id; dlg.showModal();
+    post({ action: 'get', id: id }).then(function (j) { if (!j.ok) return toast(L.err, 'error'); var v = j.v; head(v);
+      ['id', 'name', 'domain', 'country', 'city', 'notes'].forEach(function (k) { f[k].value = v[k] || ''; });
+      (f.querySelector('[name=status][value="' + v.status + '"]') || {}).checked = true; svcSel = v.services || []; drawPick(); drawStars(+v.rating || 0);
+      document.getElementById('vd-ppl-sec').classList.remove('hidden'); document.getElementById('vd-del').classList.toggle('hidden', !V.edit); people(j.contacts || []); }); }
+  [document.getElementById('vd-new')].concat([].slice.call(root.querySelectorAll('[data-vd-new]'))).forEach(function (b) { if (b) b.addEventListener('click', openNew); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+  dlg.addEventListener('close', function () { if (dlg.dataset.dirty) location.reload(); });
+
+  f.addEventListener('submit', function (e) { e.preventDefault(); var o = { action: 'save', services: svcSel };
+    ['id', 'name', 'domain', 'country', 'city', 'notes', 'rating'].forEach(function (k) { o[k] = f[k].value; }); o.status = (f.querySelector('[name=status]:checked') || {}).value || 'potential';
+    post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); toast(L.saved); dlg.dataset.dirty = 1;
+      if (!cur) { open(j.id); setTimeout(function () { document.getElementById('vd-addp').open = true; }, 300); } else head({ name: o.name || o.domain, domain: o.domain, city: o.city, country: o.country }); }); });
+  pf.addEventListener('submit', function (e) { e.preventDefault(); if (!cur) return toast(L.saveFirst, 'error'); var o = { action: 'contact', vendor_id: cur };
+    ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { o[k] = pf[k].value; });
+    post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; pf.reset(); pf.id.value = ''; people(j.contacts || []); toast(L.saved); }); });
+  document.getElementById('vd-ppl').addEventListener('click', function (e) { var row = e.target.closest('.vd-p'); if (!row) return; var c = JSON.parse(row.dataset.c);
+    if (e.target.closest('[data-pe]')) { ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { pf[k].value = c[k] || ''; }); if (pf.name.value === '-') pf.name.value = ''; document.getElementById('vd-addp').open = true; pf.email.focus(); }
+    if (e.target.closest('[data-pd]')) ask(L.confirmP).then(function (ok) { if (ok) post({ action: 'contact_del', vendor_id: cur, id: c.id }).then(function (j) { dlg.dataset.dirty = 1; people(j.contacts || []); }); }); });
+  document.getElementById('vd-del').onclick = function () { ask(L.confirmRm).then(function (ok) { if (ok) post({ action: 'del', id: cur }).then(function () { location.reload(); }); }); };
+
+  // حذف من القائمة، وبالجملة، وتصدير CSV
+  root.addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (!b) return; e.stopPropagation(); var r = b.closest('[data-mk-row]');
+    ask(L.confirmRm).then(function (ok) { if (ok) post({ action: 'del', id: r.dataset.id }).then(function () { r.remove(); location.reload(); }); }); });
+  function selected() { return [].slice.call(root.querySelectorAll('[data-mk-row]')).filter(function (r) { var c = r.querySelector('[data-mk-check]'); return c && c.checked; }); }
+  var rs = document.getElementById('vd-rm-sel'); if (rs) rs.onclick = function () { var s = selected(); if (!s.length) return; ask(L.confirmRmN.replace('%s', s.length)).then(function (ok) { if (ok) post({ action: 'del', ids: s.map(function (r) { return r.dataset.id; }).join(',') }).then(function () { location.reload(); }); }); };
+  document.getElementById('vd-csv').onclick = function () { var s = selected(); if (!s.length) s = [].slice.call(root.querySelectorAll('[data-mk-row]'));
+    var rows = [L.csv].concat(s.map(function (r) { var c = r.children; return [c[1].querySelector('b').textContent, (c[1].querySelector('[dir=ltr]') || {}).textContent || '', [].map.call(c[2].querySelectorAll('i'), function (i) { return i.textContent; }).join(' / '), c[3].textContent.trim(), c[4].textContent.trim(), c[5].textContent.trim()]; }));
+    var csv = '\ufeff' + rows.map(function (r) { return r.map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'vendors.csv'; a.click(); };
+  drawPick();
+})();

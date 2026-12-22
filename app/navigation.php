@@ -46,6 +46,7 @@ function nav_items(): array
         ['key' => 'crm_brief', 'label' => t('البريفنج اليومي'), 'section' => $s2, 'module' => 'crm'],
         ['key' => 'tenders', 'module' => 'tenders', 'label' => t('المنافسات'), 'section' => $s2],
         ['key' => 'tender_awards', 'module' => 'tenders', 'label' => t('ترسيات العقود'), 'section' => $s2],
+        ['key' => 'vendors', 'module' => 'crm', 'label' => t('الموردون'), 'section' => $s2],
         ['key' => 'competitors', 'module' => 'competitors', 'label' => t('المنافسين'), 'section' => $s2],
         ['key' => 'crm', 'label' => t('الشركات المستهدفة'), 'section' => $s2, 'module' => 'crm'],
         ['key' => 'prospects', 'label' => t('العملاء'), 'section' => $s2, 'module' => 'crm', 'also' => ['crm_doc', 'crm_leads', 'crm_find'] + (module_enabled('analytics') ? [] : [3 => 'alerts'])],
@@ -120,7 +121,7 @@ function nav_item_for(string $page): ?array
 function module_pages(): array
 {
     return [
-        'crm' => ['crm', 'crm_find', 'prospects', 'crm_leads', 'crm_reports', 'crm_capture', 'crm_settings', 'crm_doc', 'crm_brief', 'forms'],
+        'crm' => ['crm', 'vendors', 'crm_find', 'prospects', 'crm_leads', 'crm_reports', 'crm_capture', 'crm_settings', 'crm_doc', 'crm_brief', 'forms'],
         'automations' => ['automations', 'workflows'],
         'whatsapp' => ['broadcasts', 'wa_templates', 'contacts', 'sequences', 'wa_profile'],
         'analytics' => ['analytics', 'inbox_analytics', 'reports', 'report_print', 'goals'],
