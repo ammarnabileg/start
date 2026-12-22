@@ -772,4 +772,9 @@ return [
     "لا توجد تنبيهات غير مقروءة" => "No unread notifications",
     "لا توجد تنبيهات بعد" => "No notifications yet",
     "تعذّر تحميل التنبيهات." => "Couldn't load notifications.",
+    "أصل إلى كل صفحات المنصة وأنفّذ عليها حسب صلاحياتك. جرّب:" => "I can reach every page of the platform and act on it within your permissions. Try:",
+    "أعطني نظرة شاملة على الشركة اليوم" => "Give me a full overview of the company today",
+    "كم عميلًا جديدًا عندي، ومن يحتاج متابعة؟" => "How many new leads do I have, and who needs a follow-up?",
+    "ما المنافسات المناسبة لنا هذا الأسبوع؟" => "Which tenders fit us this week?",
+    "ما أفضل وقت للنشر على لينكدإن؟" => "What's the best time to post on LinkedIn?",
 ];
