@@ -383,6 +383,33 @@ function wa_agent_handle(array $msg): void
     }
 
     $wid = (int)$active['workspace_id'];
+    // رابط حساب لينكدإن: نسأل ماذا يريد (إضافة كعميل وكشف الإيميل، أو الإيميل والرقم، أو شيء آخر)
+    $liKey = 'wa_li_' . $phone; $liPend = json_decode((string)setting($liKey, ''), true) ?: [];
+    if (!empty($liPend['t']) && time() - (int)$liPend['t'] > 1800) { $liPend = []; save_setting($liKey, ''); }
+    if (preg_match('~(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/in/[^\s/?#]+~i', $text, $lm)) {
+        save_setting($liKey, json_encode(['url' => $lm[0], 't' => time(), 'step' => 'ask']));
+        wa_agent_send($phone, "وصلني رابط حساب لينكدإن 👤\nماذا تريد أن أفعل به؟\n\n*1* أضفه كعميل واكشف إيميله\n*2* أضفه كعميل واكشف إيميله ورقمه\n*3* شيء آخر (اكتب طلبك)");
+        return;
+    }
+    $liChoice = $liPend && ($liPend['step'] ?? '') === 'ask' ? (preg_match('/^[1١]$|ايميل(?!.*رقم)|email/u', $norm) ? 'email' : (preg_match('/^[2٢]$|رقم|جوال|phone/u', $norm) ? 'both' : (preg_match('/^[3٣]$/u', $norm) ? 'other' : ''))) : '';
+    if ($liChoice === 'other') { save_setting($liKey, json_encode(['url' => $liPend['url'], 't' => time(), 'step' => 'free'])); wa_agent_send($phone, 'اكتب ما تريد أن أفعله بهذا الرابط.'); return; }
+    if ($liChoice === 'email' || $liChoice === 'both') {
+        save_setting($liKey, '');
+        if (!mcp_scope_allows((string)$active['scopes'], 'write')) { wa_agent_send($phone, 'إضافة العملاء تحتاج صلاحية «قراءة وتعديل» لهذا الربط. أنشئ كود ربط جديدًا بهذه الصلاحية من صفحة التكاملات.'); return; }
+        if (!empty($active['user_id'])) $_SESSION['uid'] = (int)$active['user_id'];
+        $res = ai_as_workspace($wid, function () use ($liPend, $liChoice) {
+            if (!function_exists('crm_li_pull') || !crm_has_key()) return 'لكشف البيانات اربط Apollo.io من صفحة التكاملات أولًا.';
+            try { $r = crm_li_pull((string)$liPend['url'], $liChoice === 'both', crm_prefs()); }
+            catch (Throwable $e) { return 'تعذّر جلب البيانات: ' . $e->getMessage(); }
+            $o = "✅ أُضيف العميل *" . ($r['name'] ?: '-') . "*";
+            $o .= "\n📧 " . ($r['email'] !== '' ? $r['email'] : 'لم يُعثر على إيميل');
+            if ($liChoice === 'both') $o .= "\n📱 " . ($r['phone'] !== '' ? $r['phone'] : 'الرقم يصل خلال دقائق إن توفّر، وسيظهر في بطاقة العميل');
+            return $o . "\n\n" . base_url() . '/index.php?p=prospects&lead=' . (int)$r['id'];
+        });
+        wa_agent_send($phone, (string)$res); return;
+    }
+    if ($liPend && ($liPend['step'] ?? '') === 'ask' && !$msg['audio']) save_setting($liKey, ''); // ردّ بشيء آخر: نلغي السؤال
+    if ($liPend && ($liPend['step'] ?? '') === 'free' && $text !== '') { save_setting($liKey, ''); $text = "بخصوص رابط لينكدإن هذا: " . $liPend['url'] . "\n" . $text; }
     // «يكتب…/يسجّل…» فورًا، دون انتظار (Evolution يُبقي الطلب مفتوحًا طوال المدة)
     $c = wa_agent_cfg(); $ch = net_curl_init($c['url'] . '/chat/sendPresence/' . rawurlencode($c['instance']));
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT_MS => 700, CURLOPT_NOSIGNAL => 1,
