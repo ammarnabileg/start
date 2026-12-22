@@ -312,6 +312,35 @@ function crm_reveal(array $co, string $pid, array $prefs): array
     return $lead;
 }
 
+/** عميل من رابط لينكدإن: Apollo يجيب البيانات المتاحة (إيميل، أو إيميل ورقم). الرقم يوصل على الويبهوك */
+function crm_li_pull(string $url, bool $withPhone, array $prefs): array
+{
+    $url = trim($url);
+    if (!preg_match('~^(https?://)?([a-z]{2,3}\.)?linkedin\.com/in/[^/?#\s]+~i', $url, $m)) throw new CrmException(t('الصق رابط حساب لينكدإن شخصي، مثل linkedin.com/in/name'));
+    $url = 'https://www.linkedin.com/in/' . rawurldecode(preg_replace('~^.*/in/~i', '', rtrim($m[0], '/')));
+    $b = ['linkedin_url' => $url, 'reveal_personal_emails' => false];
+    if ($withPhone) { $b['reveal_phone_number'] = true; $b['webhook_url'] = crm_hook_url($prefs); }
+    $p = (array)(crm_api('/people/match', $b)['person'] ?? []);
+    if (!$p) throw new CrmException(t('لم يجد Apollo بيانات لهذا الحساب.'));
+    $uid = (int)(current_user()['id'] ?? 0); $pid = (string)($p['id'] ?? '');
+    db()->prepare('INSERT INTO crm_reveals (workspace_id, user_id, person_ext_id) VALUES (?, ?, ?)')->execute([(int)ws('id'), $uid ?: null, mb_substr($pid ?: 'li', 0, 64)]);
+    $email = (string)($p['email'] ?? ''); if (stripos($email, 'not_unlocked') !== false) $email = '';
+    $phone = $withPhone ? crm_pick_phone($p) : '';
+    $o = (array)($p['organization'] ?? []);
+    $lead = crm_lead_upsert([
+        'source' => 'reveal', 'ext_id' => $pid, 'company_id' => 0, 'company' => (string)($o['name'] ?? ''),
+        'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))) ?: '-',
+        'title' => (string)($p['title'] ?? ''), 'email' => mb_strtolower($email), 'phone' => $phone,
+        'phone_pending' => ($withPhone && $phone === '') ? 1 : 0, 'linkedin' => (string)($p['linkedin_url'] ?? $url),
+        'country' => (string)($p['country'] ?? $o['country'] ?? ''), 'owner_id' => $uid ?: null, 'respect_owner' => 1,
+    ]);
+    if (!empty($lead['locked'])) throw new CrmLockedException(t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.'));
+    if (!empty($lead['id']) && $withPhone && $phone === '' && $pid !== '') crm_pend_map($pid, (int)$lead['id']);
+    if (!empty($lead['id'])) db()->prepare('UPDATE crm_leads SET email_status = ?, enriched_at = NOW() WHERE id = ?')->execute([mb_substr((string)($p['email_status'] ?? ''), 0, 20) ?: null, (int)$lead['id']]);
+    log_activity('crm.li_pull', $url);
+    return ['id' => (int)($lead['id'] ?? 0), 'name' => (string)($p['name'] ?? ''), 'email' => $email, 'phone' => $phone, 'pending' => $withPhone && $phone === ''];
+}
+
 /** بحث أشخاص مباشر (Prospecting) بفلاتر. مابيصرفش كريديت: الأسماء والبيانات مخفية لحد الكشف */
 function crm_people_search(array $f, int $page = 1): array
 {
