@@ -112,10 +112,33 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     if (count($invites) && !($alertsN + $crmN)) $bellHref = url('workspaces');
     if ($apN) $bellHref = url('approvals');
   ?>
-  <a href="<?= e($bellHref) ?>" id="tb-bell" data-n="<?= (int)$bellN ?>" class="tb relative w-10 justify-center <?= $bellN ? '!text-ink-900' : '' ?>" title="<?= e(t('التنبيهات')) ?>">
+  <a href="<?= e($bellHref) ?>" id="tb-bell" aria-haspopup="true" aria-expanded="false" data-n="<?= (int)$bellN ?>" class="tb relative w-10 justify-center <?= $bellN ? '!text-ink-900' : '' ?>" title="<?= e(t('التنبيهات')) ?>">
     <?= $icon('M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1') ?>
     <?php if ($bellN): ?><span data-bell-badge data-other="<?= (int)(count($invites) + $crmN + $apN) ?>" class="absolute -top-1.5 -end-1.5 bg-rose-600 text-[#fff] text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center ring-2 ring-white"><?= (int)$bellN ?></span><?php endif; ?>
   </a>
+  <?php if ($hasAlerts || $hasCrm || $apN): ?>
+  <div id="nt-pop" class="nt-pop" hidden data-feed="<?= e(url('alerts', ['feed' => 1])) ?>" data-all="<?= e($bellHref) ?>" data-seen="<?= e(url('alerts')) ?>" data-csrf="<?= e(csrf_token()) ?>">
+    <div class="nt-head"><b><?= e(t('التنبيهات')) ?></b><span class="nt-cnt"></span><button type="button" class="nt-mark"><?= e(t('تعليم الكل كمقروء')) ?></button></div>
+    <div class="nt-tabs"><button type="button" class="on" data-f="all"><?= e(t('الكل')) ?></button><button type="button" data-f="new"><?= e(t('غير المقروءة')) ?></button></div>
+    <div class="nt-list"><div class="nt-sk"></div><div class="nt-sk"></div><div class="nt-sk"></div></div>
+    <a class="nt-foot" href="<?= e(url('alerts')) ?>"><?= e(t('عرض كل التنبيهات')) ?> <span aria-hidden="true">←</span></a>
+  </div>
+  <script>(function(){var b=document.getElementById('tb-bell'),P=document.getElementById('nt-pop');if(!b||!P)return;var L=P.querySelector('.nt-list'),items=[],f='all',loaded=false;
+    var IC={crm:'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',an:'M3 3v18h18M7 15l4-4 3 3 5-6',ap:'M9 12l2 2 4-4M7 3h10a2 2 0 012 2v14l-7-3-7 3V5a2 2 0 012-2z'};
+    function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+    function draw(){var r=items.filter(function(x){return f==='all'||x.new});var n=items.filter(function(x){return x.new}).length;P.querySelector('.nt-cnt').textContent=n?n:'';P.querySelector('.nt-mark').hidden=!n;
+      L.innerHTML=r.length?r.map(function(x){return '<a class="nt-it'+(x.new?' new':'')+'" href="'+esc(x.href)+'"><span class="nt-ic k-'+x.k+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+IC[x.k]+'"/></svg></span><span class="nt-tx"><b>'+esc(x.title)+'</b><small>'+esc(x.body)+'</small><em>'+esc(x.ago)+'</em></span>'+(x.new?'<i class="nt-dot"></i>':'')+'</a>'}).join(''):'<div class="nt-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1"/></svg><b>'+esc(f==='new'?<?= json_encode(t('لا توجد تنبيهات غير مقروءة')) ?>:<?= json_encode(t('لا توجد تنبيهات بعد')) ?>)+'</b></div>'}
+    function load(){fetch(P.dataset.feed,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){items=j.items||[];loaded=true;draw()}).catch(function(){L.innerHTML='<div class="nt-empty"><b>'+<?= json_encode(t('تعذّر تحميل التنبيهات.')) ?>+'</b></div>'})}
+    function place(){var r=b.getBoundingClientRect(),w=P.offsetWidth;P.style.top=(r.bottom+8)+'px';var x=document.dir==='rtl'?r.left:r.right-w;P.style.left=Math.max(8,Math.min(innerWidth-w-8,x))+'px'}
+    function open(){P.hidden=false;place();requestAnimationFrame(function(){P.classList.add('in')});b.setAttribute('aria-expanded','true');if(!loaded)load()}
+    function close(){P.classList.remove('in');b.setAttribute('aria-expanded','false');setTimeout(function(){if(!P.classList.contains('in'))P.hidden=true},160)}
+    b.addEventListener('click',function(e){if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();P.hidden?open():close()});
+    document.addEventListener('click',function(e){if(!P.hidden&&!P.contains(e.target)&&!b.contains(e.target))close()});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!P.hidden)close()});addEventListener('resize',function(){if(!P.hidden)place()});
+    P.querySelector('.nt-tabs').addEventListener('click',function(e){var t=e.target.closest('[data-f]');if(!t)return;f=t.dataset.f;P.querySelectorAll('.nt-tabs button').forEach(function(x){x.classList.toggle('on',x===t)});draw()});
+    P.querySelector('.nt-mark').addEventListener('click',function(){var fd=new FormData();fd.append('action','all_seen');fd.append('_csrf',P.dataset.csrf);
+      fetch(P.dataset.seen,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':P.dataset.csrf}}).then(function(){items.forEach(function(x){if(x.k!=='ap')x.new=false});draw();var bd=b.querySelector('[data-bell-badge]');var left=items.filter(function(x){return x.new}).length;if(bd){if(left)bd.textContent=left;else bd.remove()}})});})();</script>
+  <?php endif; ?>
   <details class="relative" data-dropdown>
     <summary class="tb gap-2 ps-1 pe-3 cursor-pointer !text-ink-900">
       <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-600 to-cyan-500 text-[#fff] text-xs flex items-center justify-center font-bold"><?= e($initial) ?></span>
