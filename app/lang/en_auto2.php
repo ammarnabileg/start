@@ -833,4 +833,9 @@ return [
     "انتهت صلاحية البيانات. أرسل الرابط من جديد." => "The data expired. Send the link again.",
     "اختر الخدمات والمنتجات…" => "Choose services and products…",
     "ابحث، أو اكتب خدمة جديدة واضغط Enter…" => "Search, or type a new service and press Enter…",
+    "اكتب الدومين بشكل صحيح، مثل company.com" => "Enter a valid domain, like company.com",
+    "اكتب اسم الشركة أو دومينها على الأقل." => "Enter at least the company name or domain.",
+    "يجب إدخال اسم الشركة أو دومينها على الأقل." => "Enter at least the company name or its domain.",
+    "إيميل الشركة" => "Company email",
+    "رقم جوال الشركة" => "Company mobile",
 ];
