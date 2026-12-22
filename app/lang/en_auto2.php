@@ -829,4 +829,6 @@ return [
     "حذف هذا الشخص؟" => "Delete this person?",
     "احفظ المورد أولًا، ثم أضف أشخاصه." => "Save the vendor first, then add its contacts.",
     "شركات توفّر خدماتك ومنتجاتك، وأشخاص التواصل فيها" => "Companies that supply your services and products, and their contacts",
+    "ابحث في الخدمات…" => "Search services…",
+    "انتهت صلاحية البيانات. أرسل الرابط من جديد." => "The data expired. Send the link again.",
 ];
