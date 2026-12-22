@@ -1,7 +1,7 @@
 /* الموردون: القائمة (نفس سلوك الشركات المستهدفة)، ونافذة المورد بأشخاصه */
 (function () {
   var V = window.VD, root = document.getElementById('vd'), dlg = document.getElementById('vd-dlg'); if (!V || !root || !dlg) return; var L = V.L;
-  var f = document.getElementById('vd-f'), pf = document.getElementById('vd-pf'), pick = document.getElementById('vd-pick'), cur = 0, svcSel = [];
+  var f = document.getElementById('vd-f'), pick = document.getElementById('vd-pick'), cur = 0, svcSel = [];
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function ic(n, c) { return window.uic ? uic(n, c || 'w-4 h-4') : ''; }
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
@@ -58,19 +58,38 @@
   function head(v) { var av = document.getElementById('vd-av'), n = (v && v.name) || L.new;
     av.innerHTML = v && v.domain ? '<img src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(v.domain) + '" alt="" class="w-full h-full object-contain bg-white p-1" onerror="this.replaceWith(this.dataset.i)" data-i="' + esc(n.slice(0, 1).toUpperCase()) + '">' : esc(n.slice(0, 1).toUpperCase());
     document.getElementById('vd-t').textContent = n; document.getElementById('vd-sub').textContent = v ? [v.domain, [v.city, v.country].filter(Boolean).join('، ')].filter(Boolean).join(' · ') : ''; }
-  function people(cs) { var box = document.getElementById('vd-ppl'); document.getElementById('vd-ppl-n').textContent = cs.length ? '(' + cs.length + ')' : '';
-    box.innerHTML = cs.length ? cs.map(function (c) { var w = String(c.phone || '').replace(/\D/g, '');
-      return '<div class="vd-p" data-c="' + esc(JSON.stringify(c)) + '"><span class="mk-av !w-9 !h-9 !text-sm">' + esc(((c.name && c.name !== '-') ? c.name : (c.email || c.phone || '?')).slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b' + (c.name === '-' ? ' class="vd-noname"' : '') + '>' + esc(c.name === '-' ? (c.email || c.phone) : c.name) + '</b>' + (c.title ? '<small>' + esc(c.title) + '</small>' : '') +
-        '<span class="vd-pc">' + (c.email ? '<a href="mailto:' + esc(c.email) + '" dir="ltr">' + ic('mail', 'w-3.5 h-3.5') + esc(c.email) + '</a>' : '') + (c.phone ? '<a href="tel:' + esc(c.phone) + '" dir="ltr">' + ic('phone', 'w-3.5 h-3.5') + esc(c.phone) + '</a>' : '') +
-        (w.length >= 8 ? '<a href="https://wa.me/' + w + '" target="_blank" rel="noopener">' + ic('chat', 'w-3.5 h-3.5') + 'WhatsApp</a>' : '') + (c.linkedin ? '<a href="' + esc(/^https?:/.test(c.linkedin) ? c.linkedin : 'https://' + c.linkedin) + '" target="_blank" rel="noopener">in</a>' : '') + '</span></span>' +
-        (V.edit ? '<span class="vd-pa"><button type="button" data-pe title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-pd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>'; }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noPpl) + '</p>'; }
-  function reset() { f.reset(); f.id.value = ''; svcSel = []; drawPick(); drawStars(0); pf.reset(); pf.id.value = ''; document.getElementById('vd-addp').open = false; }
-  function openNew() { cur = 0; reset(); head(null); document.getElementById('vd-ppl-sec').classList.add('hidden'); document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.name.focus(); }, 50); }
-  function open(id) { reset(); cur = id; dlg.showModal();
+  // الأشخاص: بطاقة لكل شخص بأزرار واتساب وإيميل واتصال، ونموذج إضافة (يكفي الإيميل أو الرقم)
+  function pcard(c, vid) { var w = String(c.phone || '').replace(/\D/g, ''), nm = c.name && c.name !== '-' ? c.name : (c.email || c.phone);
+    return '<div class="vd-p" data-c="' + esc(JSON.stringify(c)) + '" data-vid="' + vid + '"><span class="mk-av !w-10 !h-10 !text-sm">' + esc(String(nm || '?').slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b' + (c.name === '-' || !c.name ? ' class="vd-noname"' : '') + '>' + esc(nm) + '</b>' + (c.title ? '<small>' + esc(c.title) + '</small>' : '') +
+      '<span class="vd-pc">' + (c.email ? '<span dir="ltr">' + esc(c.email) + '</span>' : '') + (c.phone ? '<span dir="ltr">' + esc(c.phone) + '</span>' : '') + '</span>' +
+      '<span class="vd-pbtn">' + (w.length >= 8 ? '<a class="wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener">' + ic('chat', 'w-4 h-4') + 'WhatsApp</a>' : '') + (c.email ? '<a class="em" href="mailto:' + esc(c.email) + '">' + ic('mail', 'w-4 h-4') + esc(L.pEmail) + '</a>' : '') +
+      (c.phone ? '<a href="tel:' + esc(c.phone) + '">' + ic('phone', 'w-4 h-4') + esc(L.call) + '</a>' : '') + (c.linkedin ? '<a href="' + esc(/^https?:/.test(c.linkedin) ? c.linkedin : 'https://' + c.linkedin) + '" target="_blank" rel="noopener">in</a>' : '') + '</span></span>' +
+      (V.edit ? '<span class="vd-pa"><button type="button" data-pe title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-pd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>'; }
+  function pform(vid) { return V.edit ? '<details class="vd-padd"><summary>' + esc(L.addP) + '</summary><form class="vd-pform grid sm:grid-cols-2 gap-2 mt-2" data-vid="' + vid + '" data-no-ajax><input type="hidden" name="id">' +
+      '<input name="email" type="email" class="input !mt-0 text-sm" dir="ltr" placeholder="' + esc(L.pEmail) + '"><input name="phone" class="input !mt-0 text-sm" dir="ltr" inputmode="tel" placeholder="' + esc(L.pPhone) + '">' +
+      '<input name="name" class="input !mt-0 text-sm" dir="auto" placeholder="' + esc(L.pName) + '"><input name="title" class="input !mt-0 text-sm" dir="auto" placeholder="' + esc(L.pTitle) + '">' +
+      '<p class="sm:col-span-2 text-[11px] text-ink-500 -mt-0.5">' + esc(L.pHint) + '</p><input name="linkedin" type="hidden"><button class="btn-primary sm:col-span-2 !py-2 text-sm">' + esc(L.pSave) + '</button></form></details>' : ''; }
+  function plist(cs, vid) { return (cs.length ? cs.map(function (c) { return pcard(c, vid); }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noPpl) + '</p>') + pform(vid); }
+  var tabs = document.getElementById('vd-tabs');
+  function tab(t) { tabs.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); }); dlg.querySelectorAll('[data-pane]').forEach(function (p) { p.classList.toggle('hidden', p.dataset.pane !== t); }); }
+  tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b && !b.disabled) tab(b.dataset.tab); });
+  function draw(j) { var cs = j.contacts || [], ds = j.dist || [];
+    document.getElementById('vd-ppl-n').textContent = cs.length || ''; document.getElementById('vd-dist-n').textContent = ds.length || '';
+    document.getElementById('vd-ppl').innerHTML = plist(cs, cur); document.getElementById('vd-ppl-add').innerHTML = '';
+    document.getElementById('vd-dist').innerHTML = ds.length ? ds.map(function (d) { var w = String(d.phone || '').replace(/\D/g, '');
+      return '<div class="vd-d" data-d="' + esc(JSON.stringify({ id: d.id, name: d.name, domain: d.domain, email: d.email, phone: d.phone, country: d.country })) + '"><div class="vd-d-h"><span class="mk-av !w-10 !h-10">' + esc(String(d.name || '?').slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b>' + esc(d.name) + '</b><small dir="ltr">' + esc([d.domain, d.country].filter(Boolean).join(' · ')) + '</small>' +
+        '<span class="vd-pbtn">' + (w.length >= 8 ? '<a class="wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener">' + ic('chat', 'w-4 h-4') + 'WhatsApp</a>' : '') + (d.email ? '<a class="em" href="mailto:' + esc(d.email) + '">' + ic('mail', 'w-4 h-4') + esc(d.email) + '</a>' : '') + '</span></span>' +
+        (V.edit ? '<span class="vd-pa"><button type="button" data-de title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-dd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>' +
+        '<div class="vd-d-p"><p class="vd-d-l">' + esc(L.people) + ' (' + (d.contacts || []).length + ')</p>' + plist(d.contacts || [], d.id) + '</div></div>'; }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noDist) + '</p>'; }
+  function refresh() { return post({ action: 'get', id: cur }).then(function (j) { if (j.ok) draw(j); }); }
+  function reset() { f.reset(); f.id.value = ''; svcSel = []; drawPick(); drawStars(0); document.getElementById('vd-df').reset(); document.getElementById('vd-dadd').open = false; tab('info'); }
+  function lockTabs(on) { tabs.querySelectorAll('[data-tab=ppl],[data-tab=dist]').forEach(function (b) { b.disabled = on; }); }
+  function openNew() { cur = 0; reset(); head(null); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.name.focus(); }, 50); }
+  function open(id, t) { reset(); cur = id; lockTabs(false); dlg.showModal(); if (t) tab(t);
     post({ action: 'get', id: id }).then(function (j) { if (!j.ok) return toast(L.err, 'error'); var v = j.v; head(v);
       ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes'].forEach(function (k) { f[k].value = v[k] || ''; });
       (f.querySelector('[name=status][value="' + v.status + '"]') || {}).checked = true; svcSel = v.services || []; drawPick(); drawStars(+v.rating || 0);
-      document.getElementById('vd-ppl-sec').classList.remove('hidden'); document.getElementById('vd-del').classList.toggle('hidden', !V.edit); people(j.contacts || []); }); }
+      document.getElementById('vd-del').classList.toggle('hidden', !V.edit); draw(j); }); }
   [document.getElementById('vd-new')].concat([].slice.call(root.querySelectorAll('[data-vd-new]'))).forEach(function (b) { if (b) b.addEventListener('click', openNew); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
   dlg.addEventListener('close', function () { if (dlg.dataset.dirty) location.reload(); });
@@ -78,13 +97,22 @@
   f.addEventListener('submit', function (e) { e.preventDefault(); var o = { action: 'save', services: svcSel };
     ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes', 'rating'].forEach(function (k) { o[k] = f[k].value; }); o.status = (f.querySelector('[name=status]:checked') || {}).value || 'potential';
     post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); toast(L.saved); dlg.dataset.dirty = 1;
-      if (!cur) { open(j.id); setTimeout(function () { document.getElementById('vd-addp').open = true; }, 300); } else head({ name: o.name || o.domain, domain: o.domain, city: o.city, country: o.country }); }); });
-  pf.addEventListener('submit', function (e) { e.preventDefault(); if (!cur) return toast(L.saveFirst, 'error'); var o = { action: 'contact', vendor_id: cur };
-    ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { o[k] = pf[k].value; });
-    post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; pf.reset(); pf.id.value = ''; people(j.contacts || []); toast(L.saved); }); });
-  document.getElementById('vd-ppl').addEventListener('click', function (e) { var row = e.target.closest('.vd-p'); if (!row) return; var c = JSON.parse(row.dataset.c);
-    if (e.target.closest('[data-pe]')) { ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { pf[k].value = c[k] || ''; }); if (pf.name.value === '-') pf.name.value = ''; document.getElementById('vd-addp').open = true; pf.email.focus(); }
-    if (e.target.closest('[data-pd]')) ask(L.confirmP).then(function (ok) { if (ok) post({ action: 'contact_del', vendor_id: cur, id: c.id }).then(function (j) { dlg.dataset.dirty = 1; people(j.contacts || []); }); }); });
+      if (!cur) open(j.id, 'ppl'); else head({ name: o.name || o.domain, domain: o.domain, city: o.city, country: o.country }); }); });
+  // حفظ شخص (للمورد أو لأي موزّع)
+  dlg.addEventListener('submit', function (e) { var fm = e.target;
+    if (fm.classList.contains('vd-pform')) { e.preventDefault(); var o = { action: 'contact', vendor_id: fm.dataset.vid }; ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { o[k] = fm[k].value; });
+      post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); refresh(); }); }
+    if (fm.getAttribute('id') === 'vd-df') { e.preventDefault(); var d = { action: 'dist', parent_id: cur }; ['id', 'name', 'domain', 'email', 'phone', 'country'].forEach(function (k) { d[k] = fm[k].value; });
+      post(d).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); fm.reset(); fm.id.value = ''; document.getElementById('vd-dadd').open = false; refresh(); }); } }, true);
+  dlg.addEventListener('click', function (e) {
+    var row = e.target.closest('.vd-p');
+    if (row && e.target.closest('[data-pe]')) { var c = JSON.parse(row.dataset.c), box = row.parentNode, det = box.querySelector(':scope > .vd-padd'), fm = det && det.querySelector('form'); if (!fm) return;
+      ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { fm[k].value = c[k] || ''; }); if (fm.name.value === '-') fm.name.value = ''; det.open = true; fm.email.focus(); }
+    if (row && e.target.closest('[data-pd]')) { var c2 = JSON.parse(row.dataset.c); ask(L.confirmP).then(function (ok) { if (ok) post({ action: 'contact_del', vendor_id: row.dataset.vid, id: c2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
+    var dv = e.target.closest('.vd-d');
+    if (dv && e.target.closest('[data-de]')) { var d = JSON.parse(dv.dataset.d), df = document.getElementById('vd-df'); ['id', 'name', 'domain', 'email', 'phone', 'country'].forEach(function (k) { df[k].value = d[k] || ''; }); document.getElementById('vd-dadd').open = true; df.name.focus(); }
+    if (dv && e.target.closest('[data-dd]')) { var d2 = JSON.parse(dv.dataset.d); ask(L.confirmD).then(function (ok) { if (ok) post({ action: 'del', id: d2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
+  });
   document.getElementById('vd-del').onclick = function () { ask(L.confirmRm).then(function (ok) { if (ok) post({ action: 'del', id: cur }).then(function () { location.reload(); }); }); };
 
   // حذف من القائمة، وبالجملة، وتصدير CSV

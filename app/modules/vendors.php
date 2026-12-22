@@ -16,3 +16,10 @@ function vendors_db2(): void
     try { db()->exec('ALTER TABLE vendors MODIFY domain VARCHAR(190) NULL'); } catch (Throwable $e) {}
     save_setting('vendors_db_v2', '1');
 }
+
+function vendors_db3(): void
+{
+    vendors_db2(); if (setting('vendors_db_v3', '') === '1') return;
+    try { db()->exec('ALTER TABLE vendors ADD COLUMN parent_id INT UNSIGNED NULL, ADD INDEX p (parent_id)'); } catch (Throwable $e) {}
+    save_setting('vendors_db_v3', '1');
+}
