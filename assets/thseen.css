@@ -1195,3 +1195,15 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 @keyframes ntSk{to{background-position:-200% 0}}
 .nt-foot{display:flex;justify-content:center;gap:.35rem;padding:.8rem;border-top:1px solid rgb(var(--ink-100));font-size:.85rem;font-weight:600;color:rgb(var(--brand-700));text-decoration:none}.nt-foot:hover{background:rgb(var(--brand-50))}
 [dir=ltr] .nt-foot span{transform:scaleX(-1);display:inline-block}
+.cp-st{display:flex;align-items:center;gap:.5rem;font-size:.85rem;color:rgb(var(--ink-500))}.cp-st i{width:14px;height:14px;border-radius:50%;border:2px solid rgb(var(--brand-200));border-top-color:rgb(var(--brand-600));animation:cpSpin .8s linear infinite}
+@keyframes cpSpin{to{transform:rotate(360deg)}}
+/* المساعد: المحادثات السابقة */
+.cp-hov{position:absolute;inset:56px 0 0;z-index:5;display:flex;flex-direction:column;background:rgb(var(--surface,255 255 255));animation:cpIn .15s ease-out}
+@keyframes cpIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.cp-hh{display:flex;align-items:center;justify-content:space-between;padding:.8rem 1rem;border-bottom:1px solid rgb(var(--ink-100))}.cp-hh b{font-size:.95rem;color:rgb(var(--ink-900))}
+.cp-hh button{font-size:.8rem;font-weight:600;color:rgb(var(--brand-700));background:none;border:0;cursor:pointer;padding:.3rem .6rem;border-radius:8px}.cp-hh button:hover{background:rgb(var(--brand-50))}
+.cp-hl{overflow-y:auto;flex:1;padding:.4rem}
+.cp-hi{display:flex;align-items:center;gap:.5rem;padding:.65rem .75rem;border-radius:12px;cursor:pointer}.cp-hi:hover{background:rgb(var(--ink-50))}.cp-hi.on{background:rgb(var(--brand-50))}
+.cp-hi span{display:flex;flex-direction:column;min-width:0;flex:1}.cp-hi b{font-size:.86rem;font-weight:600;color:rgb(var(--ink-900));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cp-hi small{font-size:.72rem;color:rgb(var(--ink-400))}
+.cp-hi button{flex:none;width:26px;height:26px;border-radius:8px;border:0;background:none;color:rgb(var(--ink-400));font-size:1.1rem;cursor:pointer;opacity:0}.cp-hi:hover button{opacity:1}.cp-hi button:hover{background:rgb(var(--red-500)/.1);color:rgb(var(--red-500))}
+.cp-he{text-align:center;color:rgb(var(--ink-500));font-size:.85rem;padding:2rem 1rem}
