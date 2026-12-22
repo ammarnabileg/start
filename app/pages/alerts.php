@@ -8,9 +8,30 @@ $canCrm = can('crm.view') && module_enabled('crm') && function_exists('crm_notif
 if (!$canAn && !$canCrm) redirect(url('dashboard'));
 $catalog = rp_alert_rules();
 
+// قائمة الجرس المنسدلة: أحدث التنبيهات من كل المصادر (JSON)
+if (isset($_GET['feed'])) {
+    $out = []; $ago = function ($ts) { $d = max(0, time() - $ts); return $d < 60 ? t('الآن') : ($d < 3600 ? t('منذ %s د', (int)($d / 60)) : ($d < 86400 ? t('منذ %s س', (int)($d / 3600)) : t('منذ %s يوم', (int)($d / 86400)))); };
+    if ($canCrm) foreach (crm_notifs($uid, 15) as $n) { $ts = strtotime((string)$n['created_at']);
+        $out[] = ['t' => $ts, 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => (string)($n['name'] ?: t('عميل')), 'body' => (string)$n['body'], 'new' => !(int)$n['seen'],
+            'href' => $n['lead_id'] ? url('prospects', ['lead' => (int)$n['lead_id']]) : url('alerts')]; }
+    if ($canAn) { $st = db()->prepare("SELECT * FROM alerts WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 15"); $st->execute([$wid]);
+        foreach ($st->fetchAll() as $a) { $ts = strtotime($a['created_at'] . ' UTC'); $d = json_decode((string)$a['data'], true) ?: [];
+            $out[] = ['t' => $ts, 'k' => 'an', 'kind' => (string)$a['rule'], 'title' => (string)($catalog[$a['rule']]['label'] ?? t('تنبيه أداء')), 'body' => rp_alert_text((string)$a['rule'], $d), 'new' => !(int)$a['seen'], 'href' => url('alerts')]; } }
+    if (can('posts.manage')) { try { $st = db()->prepare("SELECT id, created_at FROM post_approvals WHERE workspace_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 5"); $st->execute([$wid]);
+        foreach ($st->fetchAll() as $a) $out[] = ['t' => strtotime((string)$a['created_at']), 'k' => 'ap', 'kind' => 'approval', 'title' => t('منشور ينتظر موافقتك'), 'body' => t('راجعه ووافق عليه أو ارفضه.'), 'new' => true, 'href' => url('approvals')]; } catch (Throwable $e) {} }
+    usort($out, function ($a, $b) { return $b['t'] <=> $a['t']; });
+    $out = array_slice($out, 0, 20); foreach ($out as &$o) $o['ago'] = $ago($o['t']); unset($o);
+    header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'items' => $out], JSON_UNESCAPED_UNICODE); exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
-    if (!$canAn && !in_array($action, ['crm_seen'], true)) redirect(url('alerts'));
+    if (!$canAn && !in_array($action, ['crm_seen', 'all_seen'], true)) redirect(url('alerts'));
+    if ($action === 'all_seen') { // من قائمة الجرس: علّم الكل مقروءًا
+        if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
+        if ($canAn) db()->prepare('UPDATE alerts SET seen = 1 WHERE workspace_id = ? AND seen = 0')->execute([$wid]);
+        header('Content-Type: application/json'); echo json_encode(['ok' => true]); exit;
+    }
     if ($action === 'crm_seen') {
         if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
     } elseif ($action === 'seen_all') {
