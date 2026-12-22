@@ -1,0 +1,167 @@
+<?php
+/** الموردون: شركات توفّر نفس خدمات/منتجات الشركة (من قاعدة المعرفة)، ولكل شركة أكثر من شخص تواصل */
+if (!can('crm.view')) redirect(url('dashboard'));
+$wid = (int)ws('id');
+$canEdit = can('crm.manage') || can('crm.view');
+vendors_db();
+
+// خدمات ومنتجات الشركة من قاعدة المعرفة
+$kbSvc = [];
+if (function_exists('kb_get')) foreach ((array)(kb_get($wid)['services']['rows'] ?? []) as $r) { $n = trim((string)($r['name'] ?? '')); if ($n !== '') $kbSvc[$n] = true; }
+$kbSvc = array_keys($kbSvc);
+
+$J = function (array $d, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
+$getV = function (int $id) use ($wid) { $st = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); return $st->fetch() ?: null; };
+$contacts = function (int $vid) { $st = db()->prepare('SELECT id, name, title, email, phone, linkedin, notes FROM vendor_contacts WHERE vendor_id = ? ORDER BY id'); $st->execute([$vid]); return $st->fetchAll(); };
+$clean = function ($v, int $max = 255) { return mb_substr(trim((string)$v), 0, $max); };
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $a = (string)($_POST['action'] ?? '');
+    if (!$canEdit) $J(['ok' => false, 'error' => t('ليست لديك صلاحية التعديل.')], 403);
+    if ($a === 'get') { $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) $J(['ok' => false], 404); $v['services'] = json_decode((string)$v['services'], true) ?: []; $J(['ok' => true, 'v' => $v, 'contacts' => $contacts((int)$v['id'])]); }
+    if ($a === 'save') {
+        $id = (int)($_POST['id'] ?? 0); $name = $clean($_POST['name'] ?? '', 190);
+        $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $clean($_POST['domain'] ?? '', 190))));
+        if ($dom === '' || !preg_match('~^[a-z0-9.-]+\.[a-z]{2,}$~', $dom)) $J(['ok' => false, 'error' => t('اكتب دومين الشركة، مثل company.com')], 422);
+        if ($name === '') $name = ucfirst(preg_replace('~\..*$~', '', $dom)); // الاسم اختياري: نأخذه من الدومين
+        $svc = array_values(array_unique(array_filter(array_map(function ($x) { return mb_substr(trim((string)$x), 0, 80); }, (array)($_POST['services'] ?? [])))));
+        $st = in_array($_POST['status'] ?? '', ['active', 'potential', 'paused'], true) ? $_POST['status'] : 'potential';
+        $vals = [$name, $dom ?: null, $clean($_POST['country'] ?? '', 80) ?: null, $clean($_POST['city'] ?? '', 80) ?: null, json_encode($svc, JSON_UNESCAPED_UNICODE), $st, max(0, min(5, (int)($_POST['rating'] ?? 0))), $clean($_POST['notes'] ?? '', 4000) ?: null];
+        if ($id) { if (!$getV($id)) $J(['ok' => false], 404); db()->prepare('UPDATE vendors SET name = ?, domain = ?, country = ?, city = ?, services = ?, status = ?, rating = ?, notes = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid])); }
+        else {
+            if ($dom) { $q = db()->prepare('SELECT id FROM vendors WHERE workspace_id = ? AND domain = ?'); $q->execute([$wid, $dom]); if ($q->fetchColumn()) $J(['ok' => false, 'error' => t('هذا المورد مضاف بالفعل.')], 409); }
+            db()->prepare('INSERT INTO vendors (workspace_id, name, domain, country, city, services, status, rating, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$wid], $vals, [(int)(current_user()['id'] ?? 0) ?: null]));
+            $id = (int)db()->lastInsertId();
+        }
+        log_activity('vendors.save', (string)$id);
+        $J(['ok' => true, 'id' => $id]);
+    }
+    if ($a === 'del') { $ids = array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? $_POST['id'] ?? '')))); foreach ($ids as $id) { if (!$getV($id)) continue; db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); } $J(['ok' => true]); }
+    if ($a === 'contact') {
+        $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false], 404);
+        $cid = (int)($_POST['id'] ?? 0); $n = $clean($_POST['name'] ?? '', 160);
+        if (trim((string)($_POST['email'] ?? '')) === '' && trim((string)($_POST['phone'] ?? '')) === '') $J(['ok' => false, 'error' => t('أضف إيميل الشخص أو رقمه.')], 422);
+        if ($n === '') $n = '-';
+        $vals = [$n, $clean($_POST['title'] ?? '', 160) ?: null, mb_strtolower($clean($_POST['email'] ?? '', 190)) ?: null, $clean($_POST['phone'] ?? '', 40) ?: null, $clean($_POST['linkedin'] ?? '', 255) ?: null, $clean($_POST['notes'] ?? '', 1000) ?: null];
+        if ($cid) db()->prepare('UPDATE vendor_contacts SET name = ?, title = ?, email = ?, phone = ?, linkedin = ?, notes = ? WHERE id = ? AND vendor_id = ?')->execute(array_merge($vals, [$cid, $vid]));
+        else db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$vid, $wid], $vals));
+        $J(['ok' => true, 'contacts' => $contacts($vid)]);
+    }
+    if ($a === 'contact_del') { $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false], 404); db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ?')->execute([(int)($_POST['id'] ?? 0), $vid]); $J(['ok' => true, 'contacts' => $contacts($vid)]); }
+    $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
+}
+
+$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails FROM vendors v WHERE v.workspace_id = ? ORDER BY v.created_at DESC');
+$st->execute([$wid]); $rows = $st->fetchAll();
+$svcCount = []; foreach ($rows as &$r) { $r['svc'] = json_decode((string)$r['services'], true) ?: []; foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
+$allSvc = array_values(array_unique(array_merge($kbSvc, array_keys($svcCount))));
+$n = ['active' => 0, 'potential' => 0, 'none' => 0]; foreach ($rows as $r) { if (isset($n[$r['status']])) $n[$r['status']]++; if (!(int)$r['ppl']) $n['none']++; }
+$stl = ['active' => [t('نتعامل معه'), 'bg-lime-50 text-lime-800'], 'potential' => [t('محتمل'), 'bg-amber-50 text-amber-800'], 'paused' => [t('متوقف'), 'bg-ink-100 text-ink-600']];
+
+render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc, $svcCount, $n, $stl, $canEdit) {
+    $cols = 'vd-grid';
+    ?>
+    <div id="vd" data-mk>
+    <div class="mk-stats">
+      <button type="button" class="mk-stat mk-on" data-mk-stat="_all" data-mk-test=""><span class="mk-ic bg-ink-100 text-ink-700"><?= ui_icon('layers', 'w-5 h-5') ?></span><span><b><?= count($rows) ?></b><small><?= e(t('كل الموردين')) ?></small></span></button>
+      <button type="button" class="mk-stat" data-mk-stat="active" data-mk-test="st=active"><span class="mk-ic bg-lime-50 text-lime-700"><?= ui_icon('check', 'w-5 h-5') ?></span><span><b><?= (int)$n['active'] ?></b><small><?= e(t('نتعامل معهم')) ?></small></span></button>
+      <button type="button" class="mk-stat" data-mk-stat="potential" data-mk-test="st=potential"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('spark', 'w-5 h-5') ?></span><span><b><?= (int)$n['potential'] ?></b><small><?= e(t('محتملون')) ?></small></span></button>
+      <button type="button" class="mk-stat" data-mk-stat="none" data-mk-test="ppl=0"><span class="mk-ic bg-red-50 text-red-600"><?= ui_icon('alert', 'w-5 h-5') ?></span><span><b><?= (int)$n['none'] ?></b><small><?= e(t('دون أشخاص تواصل')) ?></small></span></button>
+    </div>
+    <?php if ($allSvc): ?>
+    <div class="vd-chips"><span><?= e(t('الخدمة أو المنتج:')) ?></span><button type="button" class="on" data-svc=""><?= e(t('الكل')) ?></button>
+      <?php foreach ($allSvc as $s): ?><button type="button" data-svc="<?= e(mb_strtolower($s)) ?>"><?= e($s) ?><b><?= (int)($svcCount[$s] ?? 0) ?></b></button><?php endforeach; ?></div>
+    <?php endif; ?>
+
+    <div class="mk-tools">
+      <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e(t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
+      <span class="text-xs text-ink-500 tabular-nums"><span data-mk-shown></span></span>
+      <span class="ms-auto"></span>
+      <?php if ($canEdit): ?><button type="button" id="vd-new" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><span><?= e(t('مورد جديد')) ?></span></button><?php endif; ?>
+    </div>
+
+    <div class="mk-table">
+      <div class="mk-head <?= $cols ?>"><input type="checkbox" data-mk-all aria-label="<?= e(t('تحديد الكل')) ?>">
+        <span data-mk-sort="name"><?= e(t('الشركة')) ?></span><span><?= e(t('الخدمات والمنتجات')) ?></span><span data-mk-sort="loc"><?= e(t('المكان')) ?></span>
+        <span data-mk-sort="ppl"><?= e(t('الأشخاص')) ?></span><span data-mk-sort="st"><?= e(t('الحالة')) ?></span><span></span></div>
+      <div data-mk-body>
+      <?php foreach ($rows as $r): $loc = trim(implode('، ', array_filter([$r['city'], $r['country']]))); $ini = mb_strtoupper(mb_substr($r['name'], 0, 1)); $sk = $stl[$r['status']] ?? $stl['potential']; ?>
+        <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-st="<?= e($r['status']) ?>" data-ppl="<?= (int)$r['ppl'] ? 1 : 0 ?>" data-svc="|<?= e(mb_strtolower(implode('|', $r['svc']))) ?>|"
+          data-q="<?= e(mb_strtolower(implode(' ', array_merge([$r['name'], (string)$r['domain'], $loc, (string)$r['notes']], $r['svc'])))) ?>"
+          data-s-name="<?= e(mb_strtolower($r['name'])) ?>" data-s-loc="<?= e(mb_strtolower($loc)) ?>" data-s-ppl="<?= (int)$r['ppl'] ?>" data-s-st="<?= e($r['status']) ?>">
+          <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>">
+          <span class="flex items-center gap-3 min-w-0">
+            <span class="mk-av"><?php if ($r['domain']): ?><img src="https://www.google.com/s2/favicons?sz=64&domain=<?= e(rawurlencode((string)$r['domain'])) ?>" alt="" class="w-full h-full object-contain bg-white p-1" loading="lazy" onerror="this.replaceWith(document.createTextNode(<?= e(json_encode($ini, JSON_UNESCAPED_UNICODE)) ?>))"><?php else: ?><?= e($ini) ?><?php endif; ?></span>
+            <span class="min-w-0"><b class="block text-ink-900 truncate"><?= e($r['name']) ?></b><?php if ($r['domain']): ?><span class="block text-xs text-ink-500 truncate" dir="ltr"><?= e($r['domain']) ?></span><?php endif; ?></span>
+          </span>
+          <span class="vd-svc"><?php foreach (array_slice($r['svc'], 0, 3) as $s): ?><i><?= e($s) ?></i><?php endforeach; ?><?php if (count($r['svc']) > 3): ?><i class="more">+<?= count($r['svc']) - 3 ?></i><?php endif; ?><?php if (!$r['svc']): ?><span class="text-ink-300">-</span><?php endif; ?></span>
+          <span class="text-sm text-ink-600 truncate"><?= e($loc ?: '-') ?></span>
+          <span class="text-sm flex items-center gap-1.5"><?php if ((int)$r['ppl']): ?><b class="text-ink-900 tabular-nums"><?= (int)$r['ppl'] ?></b>
+            <?php if ((int)$r['phones']): ?><span class="text-lime-700"><?= ui_icon('phone', 'w-3.5 h-3.5') ?></span><?php endif; ?><?php if ((int)$r['emails']): ?><span class="text-brand-600"><?= ui_icon('mail', 'w-3.5 h-3.5') ?></span><?php endif; ?>
+            <?php else: ?><span class="text-ink-300">-</span><?php endif; ?></span>
+          <span><span class="mk-pill <?= $sk[1] ?>"><?= e($sk[0]) ?></span><?php if ((int)$r['rating']): ?><span class="block text-[11px] text-amber-500 mt-0.5"><?= str_repeat('★', (int)$r['rating']) ?></span><?php endif; ?></span>
+          <span class="mk-acts"><?php if ($r['domain']): ?><a class="mk-act" href="https://<?= e($r['domain']) ?>" target="_blank" rel="noopener" data-mk-stop title="<?= e(t('الموقع')) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a><?php endif; ?>
+            <?php if ($canEdit): ?><button type="button" class="mk-act" data-rm data-mk-stop title="<?= e(t('حذف')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?></span>
+        </div>
+      <?php endforeach; ?>
+      </div>
+      <div data-mk-empty class="<?= $rows ? 'hidden ' : '' ?>vd-empty">
+        <span class="mk-ic bg-brand-50 text-brand-700 !w-14 !h-14"><?= ui_icon('users', 'w-7 h-7') ?></span>
+        <b><?= e($rows ? t('لا يوجد موردون بهذه الفلاتر.') : t('أضف أول مورد')) ?></b>
+        <?php if (!$rows): ?><small><?= e($kbSvc ? t('سجّل الشركات التي توفّر خدماتك ومنتجاتك، وأضف لكل شركة أكثر من شخص للتواصل.') : t('أضف خدماتك ومنتجاتك في قاعدة المعرفة أولًا، لتربط كل مورد بما يوفّره.')) ?></small>
+          <?php if ($canEdit): ?><button type="button" class="btn-primary mt-2" data-vd-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('مورد جديد')) ?></button><?php endif; ?><?php endif; ?>
+      </div>
+    </div>
+
+    <div class="mk-bar" data-mk-bar>
+      <span class="text-sm"><b data-mk-nsel>0</b> <?= e(t('محدد')) ?></span>
+      <button type="button" id="vd-csv"><?= ui_icon('download', 'w-4 h-4 inline') ?> CSV</button>
+      <?php if ($canEdit): ?><button type="button" id="vd-rm-sel"><?= ui_icon('trash', 'w-4 h-4 inline') ?> <?= e(t('حذف')) ?></button><?php endif; ?>
+      <button type="button" data-mk-clear class="!px-2" title="<?= e(t('إلغاء التحديد')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button>
+    </div>
+    </div>
+
+    <dialog id="vd-dlg" class="mk-dlg !w-[min(780px,96vw)]">
+      <div class="mk-dlg-head"><span id="vd-av" class="mk-av !w-12 !h-12 !text-lg"></span><div class="flex-1 min-w-0"><b id="vd-t" class="block text-lg text-ink-900 truncate"></b><span id="vd-sub" class="text-sm text-ink-500"></span></div>
+        <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+      <div class="p-5 space-y-5">
+        <form id="vd-f" class="space-y-3" data-no-ajax>
+          <input type="hidden" name="id">
+          <div class="grid sm:grid-cols-2 gap-3">
+            <label class="pr-fl"><input name="domain" required placeholder=" " dir="ltr" inputmode="url"><span><?= e(t('دومين الشركة')) ?></span></label>
+            <label class="pr-fl"><input name="name" placeholder=" " dir="auto"><span><?= e(t('اسم الشركة (اختياري)')) ?></span></label>
+            <label class="pr-fl"><input name="country" placeholder=" " dir="auto"><span><?= e(t('الدولة')) ?></span></label>
+            <label class="pr-fl"><input name="city" placeholder=" " dir="auto"><span><?= e(t('المدينة')) ?></span></label>
+          </div>
+          <div><p class="vd-lbl"><?= e(t('ماذا يوفّر من خدماتك ومنتجاتك؟')) ?></p>
+            <div class="vd-pick" id="vd-pick"></div>
+            <div class="flex gap-2 mt-2"><input id="vd-svc-new" class="input !mt-0 !py-1.5 text-sm flex-1" placeholder="<?= e(t('خدمة أو منتج آخر…')) ?>" dir="auto"><button type="button" id="vd-svc-add" class="btn-ghost !py-1.5 text-sm"><?= ui_icon('plus', 'w-4 h-4') ?></button></div></div>
+          <div class="grid sm:grid-cols-2 gap-3 items-start">
+            <div><p class="vd-lbl"><?= e(t('الحالة')) ?></p><div class="vd-seg"><?php foreach ($stl as $k => $x): ?><label><input type="radio" name="status" value="<?= e($k) ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($x[0]) ?></span></label><?php endforeach; ?></div></div>
+            <div><p class="vd-lbl"><?= e(t('التقييم')) ?></p><div class="vd-stars" id="vd-stars"><?php for ($i = 1; $i <= 5; $i++): ?><button type="button" data-r="<?= $i ?>">★</button><?php endfor; ?><input type="hidden" name="rating" value="0"></div></div>
+          </div>
+          <label class="pr-fl"><textarea name="notes" rows="2" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
+          <div class="flex items-center gap-2"><button class="btn-primary"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف المورد')) ?></button></div>
+        </form>
+
+        <section id="vd-ppl-sec" class="hidden">
+          <h3 class="text-sm font-semibold text-ink-900 mb-2 flex items-center gap-1.5"><?= ui_icon('users', 'w-4 h-4 text-brand-600') ?><?= e(t('أشخاص التواصل')) ?> <span id="vd-ppl-n" class="text-ink-400 font-normal"></span></h3>
+          <div id="vd-ppl" class="space-y-2"></div>
+          <details id="vd-addp" class="mt-2"><summary class="text-xs text-brand-700 cursor-pointer select-none"><?= e(t('+ أضف شخصًا من الشركة')) ?></summary>
+            <form id="vd-pf" class="grid grid-cols-2 gap-2 mt-2" data-no-ajax><input type="hidden" name="id">
+              <input name="name" class="input !mt-0 text-sm" placeholder="<?= e(t('الاسم (اختياري)')) ?>" dir="auto"><input name="title" class="input !mt-0 text-sm" placeholder="<?= e(t('المسمى الوظيفي')) ?>" dir="auto">
+              <input name="email" type="email" class="input !mt-0 text-sm" dir="ltr" placeholder="<?= e(t('الإيميل')) ?>"><input name="phone" class="input !mt-0 text-sm" dir="ltr" placeholder="<?= e(t('الرقم')) ?>">
+              <p class="col-span-2 text-[11px] text-ink-500 -mt-1"><?= e(t('يكفي الإيميل أو الرقم، وباقي الخانات اختيارية.')) ?></p>
+              <input name="linkedin" class="input !mt-0 text-sm col-span-2" dir="ltr" placeholder="<?= e(t('رابط لينكدإن (اختياري)')) ?>">
+              <button class="btn-primary col-span-2 !py-1.5 text-sm"><?= e(t('حفظ الشخص')) ?></button></form></details>
+        </section>
+      </div>
+    </dialog>
+    <script>window.VD = <?= json_encode(['url' => url('vendors'), 'csrf' => csrf_token(), 'kb' => $kbSvc, 'edit' => $canEdit,
+        'L' => ['new' => t('مورد جديد'), 'saved' => t('تم الحفظ ✓'), 'err' => t('حدثت مشكلة.'), 'confirmRm' => t('حذف هذا المورد وكل أشخاصه؟'), 'confirmRmN' => t('حذف %s مورد؟'),
+          'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'),
+          'csv' => [t('الشركة'), t('الموقع'), t('الخدمات والمنتجات'), t('المكان'), t('الأشخاص'), t('الحالة')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
+    <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
+    <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>
+    <?php
+});
