@@ -15,7 +15,13 @@ header('Content-Type: application/json; charset=utf-8');
 $out = function (array $d, int $code = 200) { http_response_code($code); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
 // الرد كلمة كلمة: Server-Sent Events. لو stream=1 بنبعت الأجزاء أول بأول
 $streaming = !empty($_POST['stream']);
-$sse = function (array $d) { echo 'data: ' . json_encode($d, JSON_UNESCAPED_UNICODE) . "\n\n"; @ob_flush(); @flush(); };
+// الخادم (Apache/FPM) لا يسلّم المخرجات قبل نحو 8KB، فنجمع الأجزاء كل ربع ثانية ونحشو كل دفعة بتعليق SSE لتصل فورًا
+$sseBuf = ''; $sseAt = 0.0;
+$sse = function (array $d) use (&$sseBuf, &$sseAt) {
+    $sseBuf .= 'data: ' . json_encode($d, JSON_UNESCAPED_UNICODE) . "\n\n";
+    if (isset($d['d']) && count($d) === 1 && microtime(true) - $sseAt < 0.25) return;
+    echo $sseBuf, ':', str_repeat(' ', 8200), "\n\n"; $sseBuf = ''; $sseAt = microtime(true); @ob_flush(); @flush();
+};
 $sseStart = function () {
     header('Content-Type: text/event-stream; charset=utf-8');
     header('Cache-Control: no-cache, no-transform');
@@ -170,14 +176,48 @@ if ($task === 'classify_now') {
 }
 
 // لوحة <svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg> الجانبية: محادثة واحدة على مستوى المنصة، فاكرة الصفحة اللي المستخدم فيها
-if (in_array($task, ['chat', 'chat_clear', 'chat_log'], true)) {
+if (in_array($task, ['chat', 'chat_clear', 'chat_log', 'chat_list', 'chat_open', 'chat_del'], true)) {
     $wid = (int)ws('id');
+    // المحادثات محفوظة في قاعدة البيانات لكل مستخدم (بدل الجلسة)، مع قائمة بالمحادثات السابقة
+    $cpUid = (int)(current_user()['id'] ?? 0);
+    if (setting('copilot_db_v1', '') !== '1') {
+        db()->exec("CREATE TABLE IF NOT EXISTS copilot_convs (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, title VARCHAR(120) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX wu (workspace_id, user_id, updated_at)) DEFAULT CHARSET=utf8mb4");
+        db()->exec("CREATE TABLE IF NOT EXISTS copilot_msgs (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, conv_id INT UNSIGNED NOT NULL, role VARCHAR(10) NOT NULL, content MEDIUMTEXT NOT NULL, meta VARCHAR(160) NULL, label VARCHAR(120) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX c (conv_id, id)) DEFAULT CHARSET=utf8mb4");
+        save_setting('copilot_db_v1', '1');
+    }
+    $cpConv = function (bool $create = false) use ($wid, $cpUid) {
+        $id = (int)($_SESSION['cp_conv'][$wid] ?? 0);
+        if ($id) { $st = db()->prepare('SELECT id FROM copilot_convs WHERE id = ? AND workspace_id = ? AND user_id = ?'); $st->execute([$id, $wid, $cpUid]); $id = (int)$st->fetchColumn(); }
+        if (!$id && !$create) { $st = db()->prepare('SELECT id FROM copilot_convs WHERE workspace_id = ? AND user_id = ? AND updated_at > DATE_SUB(NOW(), INTERVAL 12 HOUR) ORDER BY updated_at DESC LIMIT 1'); $st->execute([$wid, $cpUid]); $id = (int)$st->fetchColumn(); }
+        if (!$id && $create) { db()->prepare('INSERT INTO copilot_convs (workspace_id, user_id) VALUES (?, ?)')->execute([$wid, $cpUid]); $id = (int)db()->lastInsertId(); }
+        if ($id) $_SESSION['cp_conv'][$wid] = $id;
+        return $id;
+    };
+    $cpItems = function (int $cid) {
+        if (!$cid) return [];
+        $st = db()->prepare('SELECT role, content, meta, label FROM copilot_msgs WHERE conv_id = ? ORDER BY id'); $st->execute([$cid]);
+        return array_map(function ($h) { return ['role' => $h['role'], 'html' => $h['role'] === 'assistant' ? ai_render($h['content']) : nl2br(e($h['content'])), 'meta' => (string)$h['meta'], 'label' => (string)$h['label']]; }, $st->fetchAll());
+    };
+    if ($task === 'chat_list') {
+        $st = db()->prepare('SELECT c.id, c.title, c.updated_at, (SELECT COUNT(*) FROM copilot_msgs m WHERE m.conv_id = c.id) n FROM copilot_convs c WHERE c.workspace_id = ? AND c.user_id = ? ORDER BY c.updated_at DESC LIMIT 60'); $st->execute([$wid, $cpUid]);
+        $cur = (int)($_SESSION['cp_conv'][$wid] ?? 0);
+        $out(['items' => array_values(array_map(function ($c) use ($cur) { return ['id' => (int)$c['id'], 'title' => (string)$c['title'] ?: t('محادثة بلا عنوان'), 'when' => date('Y-m-d H:i', strtotime((string)$c['updated_at'])), 'n' => (int)$c['n'], 'cur' => (int)$c['id'] === $cur]; }, array_filter($st->fetchAll(), function ($c) { return (int)$c['n'] > 0; })))]);
+    }
+    if ($task === 'chat_open') {
+        $id = (int)($_POST['id'] ?? 0); $st = db()->prepare('SELECT id FROM copilot_convs WHERE id = ? AND workspace_id = ? AND user_id = ?'); $st->execute([$id, $wid, $cpUid]);
+        if (!$st->fetchColumn()) $out(['error' => t('طلب غير صحيح.')], 404);
+        $_SESSION['cp_conv'][$wid] = $id; $out(['items' => $cpItems($id)]);
+    }
+    if ($task === 'chat_del') {
+        $id = (int)($_POST['id'] ?? 0); $st = db()->prepare('DELETE FROM copilot_convs WHERE id = ? AND workspace_id = ? AND user_id = ?'); $st->execute([$id, $wid, $cpUid]);
+        if ($st->rowCount()) db()->prepare('DELETE FROM copilot_msgs WHERE conv_id = ?')->execute([$id]);
+        if ((int)($_SESSION['cp_conv'][$wid] ?? 0) === $id) unset($_SESSION['cp_conv'][$wid]);
+        $out(['ok' => true]);
+    }
     $hist = &$_SESSION['copilot'][$wid];
     if (!is_array($hist)) $hist = [];
-    if ($task === 'chat_clear') { $hist = []; unset($_SESSION['ai_ctx'][$wid], $_SESSION['ai_ctx'][$wid . 'x']); $out(['ok' => true]); }
-    if ($task === 'chat_log') {
-        $out(['items' => array_map(function ($h) { return ['role' => $h['role'], 'html' => $h['role'] === 'assistant' ? ai_render($h['content']) : nl2br(e($h['content'])), 'meta' => $h['meta'] ?? '', 'label' => $h['label'] ?? '']; }, $hist)]);
-    }
+    if ($task === 'chat_clear') { $hist = []; unset($_SESSION['ai_ctx'][$wid], $_SESSION['ai_ctx'][$wid . 'x']); $_SESSION['cp_conv'][$wid] = 0; $out(['ok' => true]); }
+    if ($task === 'chat_log') { $out(['items' => $cpItems(isset($_SESSION['cp_conv'][$wid]) && !$_SESSION['cp_conv'][$wid] ? 0 : $cpConv())]); }
     if (!ai_feature_on('assistant')) $out(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
     $q = mb_substr(trim((string)($_POST['message'] ?? '')), 0, 2000);
     if ($q === '') $out(['error' => t('اكتب سؤالك الأول.')], 422);
@@ -200,20 +240,25 @@ if (in_array($task, ['chat', 'chat_clear', 'chat_log'], true)) {
         . "Today is " . date('Y-m-d') . ". For any question about numbers, status or records, call a tool first and answer with the real result; prefer tools over DATA when DATA lacks detail. "
         . "For actions that change data (write/publish/delete/spend), do them only when the user clearly asked, and confirm what you did. If a tool returns a permission error, explain it.";
     $msgs = [['role' => 'system', 'content' => $system]];
-    foreach (array_slice($hist, -8) as $h) $msgs[] = ['role' => $h['role'], 'content' => $h['content']];
+    $cid = $cpConv(true);
+    $st = db()->prepare('SELECT role, content FROM (SELECT id, role, content FROM copilot_msgs WHERE conv_id = ? ORDER BY id DESC LIMIT 10) x ORDER BY id'); $st->execute([$cid]);
+    foreach ($st->fetchAll() as $h) $msgs[] = ['role' => $h['role'], 'content' => mb_substr((string)$h['content'], 0, 4000)];
     $msgs[] = ['role' => 'user', 'content' => $q];
     unset($hist);
-    $finish = function ($r) use ($q, $wid) {
+    $finish = function ($r) use ($q, $wid, $cid) {
         $meta = $r['model'] . (isset($r['cost']) && $r['cost'] !== null ? ' · $' . rtrim(rtrim(number_format((float)$r['cost'], 5), '0'), '.') : '');
-        $h = &$_SESSION['copilot'][$wid]; if (!is_array($h)) $h = [];
-        $h[] = ['role' => 'user', 'content' => $q, 't' => time()];
-        $h[] = ['role' => 'assistant', 'content' => $r['text'], 'meta' => $meta, 't' => time()];
-        $h = array_slice($h, -30);
+        $ins = db()->prepare('INSERT INTO copilot_msgs (conv_id, role, content, meta) VALUES (?, ?, ?, ?)');
+        $ins->execute([$cid, 'user', $q, null]); $ins->execute([$cid, 'assistant', (string)$r['text'], mb_substr($meta, 0, 160)]);
+        db()->prepare("UPDATE copilot_convs SET updated_at = NOW(), title = IF(title = '', ?, title) WHERE id = ?")->execute([mb_substr(preg_replace('/\s+/u', ' ', $q), 0, 110), $cid]);
         return ['html' => ai_render($r['text']), 'text' => $r['text'], 'meta' => $meta];
     };
-    if ($streaming) { $sseStart(); $sse(['d' => '']); }
-    try { $r = copilot_agent($msgs, $scope); } catch (Throwable $e) { if ($streaming) { $sse(['error' => $e->getMessage()]); exit; } $out(['error' => $e->getMessage()], 502); }
-    if ($streaming) { $sse(['done' => true] + $finish($r)); exit; }
+    if ($streaming) { $sseStart(); $sse(['s' => t('يفكر…')]); }
+    $onStep = $streaming ? function ($tool) use ($sse) { $sse(['s' => copilot_tool_label($tool)]); } : null;
+    try { $r = copilot_agent($msgs, $scope, $onStep); } catch (Throwable $e) { if ($streaming) { $sse(['error' => $e->getMessage()]); exit; } $out(['error' => $e->getMessage()], 502); }
+    if ($streaming) { // الرد النهائي كلمة كلمة
+        foreach (preg_split('/(?<=\s)/u', (string)$r['text']) as $w) { if ($w === '') continue; $sse(['d' => $w]); usleep(18000); }
+        $sse(['done' => true] + $finish($r)); exit;
+    }
     $out($finish($r));
 }
 

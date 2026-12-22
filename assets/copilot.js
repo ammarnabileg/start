@@ -46,7 +46,7 @@
             ev.split('\n').forEach(function (line) {
               if (line.indexOf('data:') !== 0) return;
               try { var o = JSON.parse(line.slice(5)); } catch (e) { return; }
-              if (o.d != null) onDelta(o.d); else final = o;
+              if (o.s != null) onDelta(null, o.s); else if (o.d != null) onDelta(o.d); else final = o;
             });
           });
           return pump();
@@ -69,7 +69,8 @@
     var text = '', raf = 0;
     box.innerHTML = '<div class="cp-md leading-relaxed space-y-1 break-words"></div>';
     var md = box.firstChild;
-    return postStream(data, function (d) {
+    return postStream(data, function (d, st) {
+      if (st != null) { if (!text) { md.innerHTML = '<p class="cp-st"><i></i>' + String(st).replace(/[&<>]/g, '') + '</p>'; scroll(); } return; }
       text += d;
       if (!raf) raf = requestAnimationFrame(function () { raf = 0; md.innerHTML = liveMd(text) + '<span class="cp-caret inline-block w-1.5 h-4 align-middle bg-brand-500 animate-pulse ms-0.5"></span>'; scroll(); });
     }).then(function (d) { if (raf) cancelAnimationFrame(raf); fill(box, d); return d; })
@@ -201,6 +202,30 @@
     if (e.target.closest('[data-cp-toggle]')) { setOpen(!isOpen()); return; }
     var ins = e.target.closest('[data-cp-insight]'); if (ins) { if (!isOpen()) setOpen(true); insight(ins.dataset.cpInsight); }
   });
+  // المحادثات السابقة: قائمة داخل اللوحة، تفتح أي محادثة أو تحذفها
+  var hb = document.getElementById('cp-hist');
+  if (hb) hb.onclick = function () {
+    var ov = panel.querySelector('.cp-hov'); if (ov) { ov.remove(); return; }
+    ov = document.createElement('div'); ov.className = 'cp-hov';
+    ov.innerHTML = '<div class="cp-hh"><b>' + (C.histT || '') + '</b><button type="button" data-hx>' + (C.histBack || '') + '</button></div><div class="cp-hl"><div class="nt-sk"></div><div class="nt-sk"></div></div>';
+    panel.appendChild(ov);
+    function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    post({ task: 'chat_list' }).then(function (d) {
+      var L = ov.querySelector('.cp-hl'), it = d.items || [];
+      L.innerHTML = it.length ? it.map(function (c) { return '<div class="cp-hi' + (c.cur ? ' on' : '') + '" data-hid="' + c.id + '"><span><b>' + esc(c.title) + '</b><small>' + esc(c.when) + ' · ' + c.n + '</small></span><button type="button" data-hdel="' + c.id + '" aria-label="delete">×</button></div>'; }).join('') : '<p class="cp-he">' + esc(C.histEmpty) + '</p>';
+    });
+    ov.addEventListener('click', function (e) {
+      if (e.target.closest('[data-hx]')) return ov.remove();
+      var del = e.target.closest('[data-hdel]');
+      if (del) { e.stopPropagation(); (window.fxAsk ? fxAsk(C.histDel, { danger: true }) : Promise.resolve(confirm(C.histDel))).then(function (ok) { if (!ok) return; var row = del.closest('.cp-hi'), wasCur = row.classList.contains('on'); post({ task: 'chat_del', id: del.dataset.hdel }); row.remove(); if (wasCur) { thread.innerHTML = ''; welcome(); } }); return; }
+      var row = e.target.closest('[data-hid]'); if (!row) return;
+      post({ task: 'chat_open', id: row.dataset.hid }).then(function (d) {
+        thread.innerHTML = ''; ov.remove();
+        (d.items || []).forEach(function (h) { if (h.role === 'user') bubbleUser(h.html, !!h.label); else { var box = bubbleAI(); fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta }); } });
+        if (!thread.children.length) welcome(); scroll(true);
+      });
+    });
+  };
   document.getElementById('cp-wide').onclick = function () { setWide(!wide); };
   document.getElementById('cp-clear').onclick = function () { (window.fxAsk ? fxAsk(C.confirmClear, { danger: true }) : Promise.resolve(confirm(C.confirmClear))).then(function (ok) { if (!ok) return; post({ task: 'chat_clear' }); thread.innerHTML = ''; welcome(); });
 };

@@ -1221,7 +1221,7 @@ function copilot_tool_ok(string $name): bool
 }
 
 /** حلقة الأدوات: يستدعي النموذج الأدوات حتى يصل إلى رد نهائي. يرجّع ['text','model','cost','tools'] */
-function copilot_agent(array $m, string $scopes): array
+function copilot_agent(array $m, string $scopes, ?callable $onStep = null): array
 {
     $used = []; $last = ['model' => '', 'cost' => 0.0];
     for ($i = 0; $i < 8; $i++) {
@@ -1239,7 +1239,7 @@ function copilot_agent(array $m, string $scopes): array
             return ['text' => (string)$j['reply']] + $last + ['tools' => $used];
         }
         if (!empty($j['tool'])) {
-            $name = (string)$j['tool']; $used[] = $name;
+            $name = (string)$j['tool']; $used[] = $name; if ($onStep) $onStep($name);
             $res = copilot_tool_ok($name) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
                 : ['content' => [['type' => 'text', 'text' => 'The current user has no permission for this section. Tell them politely.']], 'isError' => true];
             $m[] = ['role' => 'assistant', 'content' => $raw];
@@ -1257,4 +1257,14 @@ function copilot_tools_json(): string
     $out = [];
     foreach (mcp_tools() as $t) if (copilot_tool_ok($t['name'])) $out[] = ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()];
     return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
+
+/** وصف قصير لما يفعله المساعد أثناء استدعاء أداة (يظهر للمستخدم أثناء الانتظار) */
+function copilot_tool_label(string $n): string
+{
+    $m = ['/^crm_|target_compan|sales_report/' => t('يراجع العملاء…'), '/tender/' => t('يبحث في المنافسات…'), '/competitor/' => t('يراجع المنافسين…'),
+        '/analytics|best_posting|goals/' => t('يحلّل الأداء…'), '/ad_/' => t('يراجع الإعلانات…'), '/post|content|plan|schedule/' => t('يراجع المحتوى والمنشورات…'),
+        '/conversation|message|comment/' => t('يقرأ الرسائل والتعليقات…'), '/form/' => t('يراجع النماذج…'), '/overview|brief/' => t('يجمع نظرة شاملة…'), '/knowledge|company/' => t('يقرأ ملف الشركة…')];
+    foreach ($m as $re => $l) if (preg_match($re, $n)) return $l;
+    return t('يجلب البيانات…');
 }
