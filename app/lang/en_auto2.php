@@ -838,4 +838,11 @@ return [
     "يجب إدخال اسم الشركة أو دومينها على الأقل." => "Enter at least the company name or its domain.",
     "إيميل الشركة" => "Company email",
     "رقم جوال الشركة" => "Company mobile",
+    "تغطية خدماتك ومنتجاتك" => "Coverage of your services and products",
+    "%s من %s خدمة لها مورد واحد على الأقل" => "%s of %s services have at least one vendor",
+    "%s مورد" => "%s vendors",
+    "بلا مورد" => "No vendor",
+    "جدول" => "Table",
+    "بطاقات" => "Cards",
+    "إيميل" => "Email",
 ];
