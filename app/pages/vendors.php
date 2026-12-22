@@ -12,6 +12,11 @@ $kbSvc = array_keys($kbSvc);
 
 $J = function (array $d, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
 $getV = function (int $id) use ($wid) { $st = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); return $st->fetch() ?: null; };
+$vpFill = function (int $vid) use ($wid) { // أرقام وصلت من Apollo قبل حفظ الشخص أو بعده
+    $st = db()->prepare('SELECT id, ext_id FROM vendor_contacts WHERE vendor_id = ? AND ext_id IS NOT NULL AND (phone IS NULL OR phone = \'\')'); $st->execute([$vid]);
+    foreach ($st->fetchAll() as $c) { $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute(['crm_ph_' . $wid . '_' . $c['ext_id']]); $ph = (string)$q->fetchColumn();
+        if ($ph !== '') db()->prepare('UPDATE vendor_contacts SET phone = ? WHERE id = ?')->execute([$ph, (int)$c['id']]); }
+};
 $contacts = function (int $vid) { $st = db()->prepare('SELECT id, name, title, email, phone, linkedin, notes FROM vendor_contacts WHERE vendor_id = ? ORDER BY id'); $st->execute([$vid]); return $st->fetchAll(); };
 $clean = function ($v, int $max = 255) { return mb_substr(trim((string)$v), 0, $max); };
 
@@ -30,7 +35,8 @@ if (($_GET['ajax'] ?? '') === 'apollo') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     if (!$canEdit) $J(['ok' => false, 'error' => t('ليست لديك صلاحية التعديل.')], 403);
-    if ($a === 'get') { $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) $J(['ok' => false], 404); $v['services'] = json_decode((string)$v['services'], true) ?: []; $ds = db()->prepare('SELECT id, name, domain, email, phone, country, city FROM vendors WHERE parent_id = ? AND workspace_id = ? ORDER BY name'); $ds->execute([(int)$v['id'], $wid]); $dist = $ds->fetchAll(); foreach ($dist as &$d) $d['contacts'] = $contacts((int)$d['id']); unset($d);
+    if ($a === 'get') { $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) $J(['ok' => false], 404); $v['services'] = json_decode((string)$v['services'], true) ?: []; $vpFill((int)$v['id']); $dq0 = db()->prepare('SELECT id FROM vendors WHERE parent_id = ?'); $dq0->execute([(int)$v['id']]); foreach ($dq0->fetchAll(PDO::FETCH_COLUMN) as $d0) $vpFill((int)$d0);
+        $ds = db()->prepare('SELECT id, name, domain, email, phone, country, city FROM vendors WHERE parent_id = ? AND workspace_id = ? ORDER BY name'); $ds->execute([(int)$v['id'], $wid]); $dist = $ds->fetchAll(); foreach ($dist as &$d) $d['contacts'] = $contacts((int)$d['id']); unset($d);
         $J(['ok' => true, 'v' => $v, 'contacts' => $contacts((int)$v['id']), 'dist' => $dist]); }
     if ($a === 'dist') { // موزّع (شركة تابعة للمورد)
         $pid = (int)($_POST['parent_id'] ?? 0); if (!$getV($pid)) $J(['ok' => false], 404); $id = (int)($_POST['id'] ?? 0);
@@ -84,6 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $em = (string)($p['email'] ?? ''); if (stripos($em, 'not_unlocked') !== false) $em = '';
         $nm = trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))) ?: '-';
         db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, ext_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)$v['id'], $wid, mb_substr($nm, 0, 160), mb_substr((string)($p['title'] ?? ''), 0, 160) ?: null, mb_strtolower($em) ?: null, crm_pick_phone($p) ?: null, (string)($p['linkedin_url'] ?? '') ?: null, $pid]);
+        for ($k = 0; $k < 6 && !crm_pick_phone($p); $k++) { sleep(1); $vpFill((int)$v['id']); $cq = db()->prepare('SELECT phone FROM vendor_contacts WHERE vendor_id = ? AND ext_id = ?'); $cq->execute([(int)$v['id'], $pid]); if ((string)$cq->fetchColumn() !== '') break; }
         log_activity('vendors.reveal', $pid);
         $J(['ok' => true, 'contacts' => $contacts((int)$v['id'])]);
     }
