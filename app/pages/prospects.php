@@ -39,6 +39,13 @@ if (($_GET['ajax'] ?? '') === 'lead') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     // تسجيل تواصل (مكالمة، واتساب، إيميل، اجتماع، ملاحظة)
+    if ($a === 'li_pull') {
+        if (!crm_has_key()) $J(['ok' => false, 'error' => t('اربط حساب Apollo.io من التكاملات أولًا.')], 400);
+        if (!can('crm.reveal')) $J(['ok' => false, 'error' => t('ليست لديك صلاحية كشف البيانات.')], 403);
+        try { $r = crm_li_pull((string)($_POST['url'] ?? ''), ($_POST['what'] ?? '') === 'both', crm_prefs()); }
+        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+        $J(['ok' => true, 'open' => url('prospects', ['lead' => $r['id']])] + $r);
+    }
     if ($a === 'log') {
         $l = $getLead((int)($_POST['id'] ?? 0)); $k = (string)($_POST['kind'] ?? '');
         if (!$l || !isset($kinds[$k]) || $k === 'stage') $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
@@ -299,7 +306,7 @@ if (($_GET['ajax'] ?? '') === 'dups') {
 [$rows, $total] = $fetchRows([]); if (empty($_GET['ajax'])) { save_setting($lvKey . '_p', $lastVisit); save_setting($lvKey, date('Y-m-d H:i:s')); } $byStage = $GLOBALS['pr_by_stage'] ?? [];
 $st = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE $where AND phone IS NOT NULL AND phone <> '' AND stage NOT IN ('won','lost')"); $st->execute($args); $qN = (int)$st->fetchColumn();
 
-render(t('العملاء المستهدفين'), 'prospects', function () use ($sinceN, $uid, $wid, $byStage, $qN, $rowsHtml, $total, $PAGE, $cols, $pipes, $pl, $plSel, $plCnt, $isDue, $isCold, $ago, $rows, $sources, $stages, $members, $cnt, $stat, $hasApollo, $canManage, $syncDue, $srcIcon, $nexts, $kinds) {
+render(t('العملاء المستهدفين'), 'prospects', function () use ($sinceN, $uid, $wid, $byStage, $qN, $rowsHtml, $total, $PAGE, $cols, $pipes, $pl, $plSel, $plCnt, $isDue, $isCold, $ago, $rows, $sources, $stages, $members, $cnt, $stat, $hasApollo, $canReveal, $canManage, $syncDue, $srcIcon, $nexts, $kinds) {
     $sel = function (string $id, string $label, array $opts) { $h = '<label class="block text-xs text-ink-600">' . e($label) . '<select id="' . $id . '" class="input !mt-1 text-sm"><option value="">' . e(t('الكل')) . '</option>';
         foreach ($opts as $v => $l) $h .= '<option value="' . e((string)$v) . '">' . e($l) . '</option>'; return $h . '</select></label>'; };
     ?>
@@ -334,6 +341,7 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
       <button type="button" popovertarget="pr-add-menu" class="btn-ghost"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('عميل جديد')) ?><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
       <div id="pr-add-menu" popover class="pr-menu"><button type="button" id="pr-add-btn"><span style="--c:#078A4C"><?= ui_icon('plus', 'w-5 h-5') ?></span><b><?= e(t('إضافة يدوي')) ?><small><?= e(t('اكتب الاسم والرقم')) ?></small></b></button>
         <button type="button" id="pr-card-btn"><span style="--c:#ea580c"><?= ui_icon('image', 'w-5 h-5') ?></span><b><?= e(t('من بطاقة عمل')) ?><small><?= e(t('صوّرها وإحنا نقراها')) ?></small></b></button>
+        <?php if ($canReveal): ?><button type="button" id="pr-li-btn"><span style="--c:#0a66c2"><?= ui_icon('link', 'w-5 h-5') ?></span><b><?= e(t('من لينكدإن')) ?><small><?= e(t('الصق الرابط ويجلب Apollo البيانات')) ?></small></b></button><?php endif; ?>
         <button type="button" id="pr-import-btn"><span style="--c:#147A4D"><?= ui_icon('upload', 'w-5 h-5') ?></span><b><?= e(t('استيراد ملف')) ?><small><?= e(t('Excel أو CSV، كذا عميل مرة واحدة')) ?></small></b></button></div>
       <form method="post" action="<?= e(url('crm_leads')) ?>" class="m-0" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="sync_ads"><button class="btn-ghost" title="<?= e(t('هات عملاء فورمات الإعلانات الجداد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><?= e(t('مزامنة الإعلانات')) ?></button></form>
       <button type="button" id="pr-find-btn" hidden style="display:none" class="<?= $hasApollo ? 'btn-primary' : 'btn-ghost' ?>"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('ابحث عن شخص')) ?></button>
@@ -393,6 +401,28 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
       </form>
     </dialog>
 
+    <?php if ($canReveal): ?>
+    <dialog id="pr-li" class="mk-dlg !w-[min(520px,96vw)]">
+      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('عميل من لينكدإن')) ?></b><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+      <form id="pr-li-f" class="p-5 space-y-4" data-no-ajax>
+        <label class="pr-fl"><input name="url" type="text" inputmode="url" dir="ltr" required placeholder=" " autocomplete="off"><span><?= e(t('رابط حساب لينكدإن')) ?></span></label>
+        <div class="li-what">
+          <label><input type="radio" name="what" value="email" checked><b><?= ui_icon('mail', 'w-4 h-4') ?> <?= e(t('الإيميل فقط')) ?></b><small><?= e(t('أسرع، ويستهلك رصيدًا أقل')) ?></small></label>
+          <label><input type="radio" name="what" value="both"><b><?= ui_icon('phone', 'w-4 h-4') ?> <?= e(t('الإيميل ورقم الجوال')) ?></b><small><?= e(t('الرقم يصل خلال دقائق إن توفر')) ?></small></label>
+        </div>
+        <p class="li-msg hidden"></p>
+        <button type="submit" class="btn-primary w-full justify-center"><?= ui_icon('spark', 'w-4 h-4') ?> <?= e(t('اسحب البيانات بـ Apollo')) ?></button>
+      </form>
+    </dialog>
+    <script>(function(){var d=document.getElementById('pr-li'),f=document.getElementById('pr-li-f'),b=document.getElementById('pr-li-btn');if(!d||!b)return;
+      b.addEventListener('click',function(){var m=document.getElementById('pr-add-menu');if(m&&m.hidePopover)try{m.hidePopover()}catch(e){}f.reset();f.querySelector('.li-msg').classList.add('hidden');d.showModal();setTimeout(function(){f.url.focus()},50)});
+      d.addEventListener('click',function(e){if(e.target===d||e.target.closest('[data-close]'))d.close()});
+      f.addEventListener('submit',function(e){e.preventDefault();var btn=f.querySelector('[type=submit]'),msg=f.querySelector('.li-msg'),old=btn.innerHTML;btn.disabled=true;btn.innerHTML=<?= json_encode(t('يبحث Apollo…')) ?>;msg.classList.add('hidden');
+        var fd=new FormData(f);fd.append('action','li_pull');fd.append('_csrf',<?= json_encode(csrf_token()) ?>);
+        fetch(location.pathname+location.search,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':<?= json_encode(csrf_token()) ?>}}).then(function(r){return r.text()}).then(function(t){return JSON.parse(t.slice(t.indexOf('{')))}).then(function(j){
+          if(!j.ok)throw new Error(j.error||'');if(window.fxToast)fxToast(j.pending?<?= json_encode(t('أُضيف العميل، والرقم سيصل خلال دقائق إن توفر.')) ?>:<?= json_encode(t('أُضيف العميل ✓')) ?>,'success');location.href=j.open;
+        }).catch(function(x){msg.textContent=x.message||<?= json_encode(t('تعذّر جلب البيانات.')) ?>;msg.classList.remove('hidden');btn.disabled=false;btn.innerHTML=old});});})();</script>
+    <?php endif; ?>
     <dialog id="pr-card" class="mk-dlg !w-[min(860px,96vw)]">
       <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('عميل من بطاقة عمل')) ?></b><span id="pc-n" class="text-xs text-ink-500 me-2"></span><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div id="pc-body" class="p-5"></div>

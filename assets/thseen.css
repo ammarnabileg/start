@@ -1150,3 +1150,8 @@ form section>.flex>span.rounded-full.bg-brand-600{width:28px!important;height:28
 .waa-cmp textarea{width:100%;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.65rem .9rem;font-size:.92rem;resize:vertical;min-height:60px;background:rgb(var(--surface))}.waa-cmp button{align-self:flex-end;border-radius:999px!important;padding-inline:1.6rem!important}
 .dark .waa-b.staff{background:rgba(245,158,11,.12)}
 @media (max-width:860px){.waa{grid-template-columns:1fr}.waa.has-c .waa-side{display:none}.waa:not(.has-c) .waa-main{display:none}.waa-back{display:inline}}
+/* عميل من لينكدإن */
+.li-what{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.li-what label{position:relative;display:flex;flex-direction:column;gap:.2rem;padding:.8rem .9rem;border:1.5px solid rgb(var(--ink-200));border-radius:14px;cursor:pointer;transition:.15s}
+.li-what input{position:absolute;opacity:0;pointer-events:none}.li-what b{display:flex;align-items:center;gap:.35rem;font-size:.9rem;color:rgb(var(--ink-900))}.li-what small{font-size:.75rem;color:rgb(var(--ink-500))}
+.li-what label:has(input:checked){border-color:rgb(var(--brand-500));background:rgb(var(--brand-50))}.li-msg{font-size:.85rem;color:rgb(var(--red-500));background:color-mix(in srgb,rgb(var(--red-500)) 8%,transparent);padding:.6rem .8rem;border-radius:10px}
+@media (max-width:480px){.li-what{grid-template-columns:1fr}}
