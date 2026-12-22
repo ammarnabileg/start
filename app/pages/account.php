@@ -3,6 +3,32 @@
 $pdo = db();
 $me = current_user();
 
+// قنوات التواصل الشخصية (إيميل + واتساب) — طلبات JSON
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos((string)($_POST['action'] ?? ''), 'uc_') === 0) {
+    $J = function (array $a) { header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
+    $uid = (int)$me['id']; $a = (string)$_POST['action'];
+    if ($a === 'uc_mail_save') {
+        $pr = uc_mail_presets()[(string)($_POST['preset'] ?? 'custom')] ?? uc_mail_presets()['custom'];
+        $em = mb_strtolower(trim((string)($_POST['email'] ?? ''))); if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('اكتب إيميلًا صحيحًا.')]);
+        $old = uc_mail_get($uid); $pass = (string)($_POST['pass'] ?? ''); if ($pass === '' && $old) $pass = (string)$old['pass'];
+        if ($pass === '') $J(['ok' => false, 'error' => t('اكتب كلمة المرور.')]);
+        $m = ['preset' => (string)($_POST['preset'] ?? 'custom'), 'email' => $em, 'name' => mb_substr(trim((string)($_POST['name'] ?? '')) ?: (string)$me['name'], 0, 120),
+            'host' => trim((string)($_POST['host'] ?? '')) ?: $pr['host'], 'port' => (int)($_POST['port'] ?? 0) ?: $pr['port'], 'secure' => in_array($_POST['secure'] ?? '', ['ssl', 'tls', 'none'], true) ? $_POST['secure'] : $pr['secure'],
+            'user' => trim((string)($_POST['user'] ?? '')) ?: $em, 'pass' => $pass];
+        if ($m['host'] === '') $J(['ok' => false, 'error' => t('اكتب عنوان خادم SMTP.')]);
+        $c = ['host' => $m['host'], 'port' => $m['port'], 'secure' => $m['secure'], 'user' => $m['user'], 'pass' => $m['pass'], 'from' => $em, 'from_name' => $m['name']];
+        try { smtp_check($c); } catch (Throwable $e) { $J(['ok' => false, 'error' => t('تعذّر الدخول إلى بريدك: %s', $e->getMessage())]); }
+        save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE)));
+        $sent = true; try { uc_mail_send($uid, $em, t('تم ربط بريدك بـ %s', (string)setting('site_name', 'AIPush')), '<p>' . e(t('تم ربط بريدك بنجاح، وستُرسل منه طلبات التسعير والرسائل.')) . '</p>'); } catch (Throwable $e) { $sent = false; }
+        log_activity('account.mail_connect', $em); $J(['ok' => true, 'email' => $em, 'test' => $sent]);
+    }
+    if ($a === 'uc_mail_del') { save_setting('uc_mail_' . $uid, ''); $J(['ok' => true]); }
+    if ($a === 'uc_wa_connect') { try { $J(['ok' => true] + uc_wa_connect($uid)); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); } }
+    if ($a === 'uc_wa_state') $J(['ok' => true] + uc_wa_state($uid));
+    if ($a === 'uc_wa_del') { uc_wa_disconnect($uid); $J(['ok' => true]); }
+    $J(['ok' => false]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? 'password');
     if ($action === 'profile') {
@@ -50,6 +76,7 @@ $wsCount = count(user_workspaces(true));
 
 render(t('حسابي'), 'account', function () use ($me, $recent, $wsCount) {
     ?>
+    <script src="<?= e(base_url() . '/assets/user-channels.js?v=' . asset_v('assets/user-channels.js')) ?>" defer></script>
     <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 items-start max-w-5xl">
       <div class="space-y-6">
         <form method="post" class="card p-6 space-y-4">
@@ -71,6 +98,41 @@ render(t('حسابي'), 'account', function () use ($me, $recent, $wsCount) {
           </div>
         </div>
 
+        <?php $ucm = uc_mail_get((int)$me['id']); $ucw = (string)setting('uc_wa_num_' . (int)$me['id'], ''); $waOn = uc_wa_ready(); ?>
+        <div class="card p-6 uc" id="uc" data-url="<?= e(url('account')) ?>" data-csrf="<?= e(csrf_token()) ?>">
+          <h2 class="font-bold text-ink-900"><?= e(t('قنوات التواصل الخاصة بك')) ?></h2>
+          <p class="text-sm text-ink-500 mt-1 mb-4"><?= e(t('اربط إيميلك وواتسابك، فتخرج الرسائل وطلبات التسعير باسمك ومن حساباتك أنت.')) ?></p>
+          <div class="uc-row" id="uc-mail">
+            <span class="uc-ic uc-mail"><?= ui_icon('mail', 'w-5 h-5') ?></span>
+            <div class="uc-t"><b><?= e(t('البريد الإلكتروني')) ?></b><small data-st><?= $ucm ? e(t('متصل') . ' · ' . $ucm['email']) : e(t('غير متصل')) ?></small></div>
+            <span class="uc-badge<?= $ucm ? ' on' : '' ?>"><?= e($ucm ? t('متصل') : t('غير متصل')) ?></span>
+            <button type="button" class="btn-<?= $ucm ? 'ghost' : 'primary' ?> !py-1.5 text-sm" data-uc-open="mail"><?= e($ucm ? t('تعديل') : t('ربط')) ?></button>
+          </div>
+          <div class="uc-row" id="uc-wa">
+            <span class="uc-ic uc-wa"><?= ui_icon('chat', 'w-5 h-5') ?></span>
+            <div class="uc-t"><b><?= e(t('واتساب')) ?></b><small data-st><?= $ucw ? e(t('متصل') . ' · +' . $ucw) : e($waOn ? t('غير متصل') : t('غير مفعّل على المنصة بعد')) ?></small></div>
+            <span class="uc-badge<?= $ucw ? ' on' : '' ?>"><?= e($ucw ? t('متصل') : t('غير متصل')) ?></span>
+            <?php if ($waOn): ?><button type="button" class="btn-<?= $ucw ? 'ghost' : 'primary' ?> !py-1.5 text-sm" data-uc-open="wa"><?= e($ucw ? t('إدارة') : t('ربط')) ?></button><?php endif; ?>
+          </div>
+        </div>
+        <dialog id="uc-mail-dlg" class="mk-dlg uc-dlg"><form id="uc-mf" class="p-6 space-y-3" data-no-ajax>
+          <div class="flex items-center justify-between"><h3 class="font-bold text-lg"><?= e(t('ربط بريدك الإلكتروني')) ?></h3><button type="button" class="mk-x" data-close><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+          <div class="uc-presets"><?php foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= (($ucm['preset'] ?? 'gmail') === $k) ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>"><span><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
+          <p class="uc-help" id="uc-help"></p>
+          <label class="block"><span class="label"><?= e(t('إيميلك')) ?></span><input name="email" type="email" dir="ltr" required class="input" value="<?= e($ucm['email'] ?? '') ?>"></label>
+          <label class="block"><span class="label"><?= e(t('كلمة المرور / كلمة مرور التطبيق')) ?></span><input name="pass" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="<?= e($ucm ? t('محفوظة. اتركها فارغة لإبقائها.') : '') ?>"></label>
+          <label class="block"><span class="label"><?= e(t('الاسم الظاهر للمستلم')) ?></span><input name="name" class="input" value="<?= e($ucm['name'] ?? $me['name']) ?>"></label>
+          <details class="uc-adv" id="uc-adv"><summary><?= e(t('إعدادات متقدمة')) ?></summary><div class="grid grid-cols-2 gap-2 mt-2">
+            <label class="block col-span-2"><span class="label">SMTP host</span><input name="host" dir="ltr" class="input" value="<?= e($ucm['host'] ?? '') ?>"></label>
+            <label class="block"><span class="label">Port</span><input name="port" type="number" dir="ltr" class="input" value="<?= e((string)($ucm['port'] ?? '')) ?>"></label>
+            <label class="block"><span class="label"><?= e(t('التشفير')) ?></span><select name="secure" class="input"><option value="ssl">SSL</option><option value="tls">TLS</option><option value="none">—</option></select></label>
+            <label class="block col-span-2"><span class="label"><?= e(t('اسم المستخدم (إن اختلف عن الإيميل)')) ?></span><input name="user" dir="ltr" class="input" value="<?= e($ucm['user'] ?? '') ?>"></label></div></details>
+          <div class="flex items-center gap-2 pt-1"><button class="btn-primary flex-1"><?= e(t('اختبار وحفظ')) ?></button><?php if ($ucm): ?><button type="button" class="btn-ghost text-red-600" data-uc-del="mail"><?= e(t('إلغاء الربط')) ?></button><?php endif; ?></div>
+        </form></dialog>
+        <dialog id="uc-wa-dlg" class="mk-dlg uc-dlg"><div class="p-6 text-center">
+          <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-lg"><?= e(t('ربط واتساب')) ?></h3><button type="button" class="mk-x" data-close><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+          <div id="uc-wa-body"></div>
+        </div></dialog>
         <form method="post" class="card p-6 space-y-4" id="ac-pw">
           <?= csrf_field() ?><input type="hidden" name="action" value="password">
           <h2 class="font-bold text-ink-900"><?= e(t('تغيير كلمة السر')) ?></h2>

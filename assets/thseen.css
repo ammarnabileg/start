@@ -1295,3 +1295,13 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .cax-ext b{font-size:1rem;color:rgb(var(--ink-900))}.cax-ext p{font-size:.85rem;color:rgb(var(--ink-600));margin:.2rem 0 .5rem}
 .cax-ext ol{list-style:decimal;padding-inline-start:1.2rem;font-size:.8rem;color:rgb(var(--ink-600));display:grid;gap:.15rem}
 @media(max-width:640px){.cax-ext{flex-direction:column}}
+.uc-row{display:flex;align-items:center;gap:.8rem;padding:.85rem 0;border-top:1px solid rgb(var(--ink-100))}.uc-row:first-of-type{border-top:0}
+.uc-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex-shrink:0}.uc-mail{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}.uc-wa{background:#e7f9ee;color:#128c4a}
+.uc-t{flex:1;min-width:0}.uc-t b{display:block;color:rgb(var(--ink-900))}.uc-t small{display:block;font-size:.78rem;color:rgb(var(--ink-500));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uc-badge{font-size:.7rem;font-weight:700;border-radius:99px;padding:.15rem .55rem;background:rgb(var(--ink-100));color:rgb(var(--ink-600))}.uc-badge.on{background:rgb(var(--brand-500));color:#06140d}
+.uc-dlg{width:min(460px,94vw)}.uc-presets{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}.uc-presets input{display:none}
+.uc-presets span{display:block;text-align:center;padding:.6rem .4rem;border:1px solid rgb(var(--ink-200));border-radius:12px;font-size:.8rem;font-weight:600;cursor:pointer}.uc-presets input:checked+span{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50));color:rgb(var(--brand-800))}
+.uc-help{font-size:.78rem;color:rgb(var(--ink-600));background:rgb(var(--ink-50,247 249 248));border-radius:10px;padding:.6rem .75rem}
+.uc-adv summary{cursor:pointer;font-size:.8rem;font-weight:600;color:rgb(var(--ink-600))}
+.uc-qr{width:240px;height:240px;margin:.5rem auto;border:1px solid rgb(var(--ink-200));border-radius:16px;padding:8px;background:#fff}.uc-qr-sk{width:240px;height:240px;margin:.5rem auto;border-radius:16px;background:rgb(var(--ink-100));animation:pulse 1.4s infinite}
+.uc-steps{list-style:decimal;text-align:start;display:inline-block;font-size:.83rem;color:rgb(var(--ink-600));margin:.5rem 0}.uc-ok{font-size:1.1rem;font-weight:700;color:rgb(var(--brand-700));padding:1.5rem 0 .5rem}
