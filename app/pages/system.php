@@ -6,6 +6,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $k = trim((string)($_POST['wa_key'] ?? ''));
     if ($k !== '') save_setting('wa_agent_key', encrypt_secret($k)); // فارغ = يبقى المفتاح القديم
     save_setting('wa_agent_number', preg_replace('/\D+/', '', (string)($_POST['wa_number'] ?? '')));
+    save_setting('ms_client_id', mb_substr(trim((string)($_POST['ms_client_id'] ?? '')), 0, 80)); save_setting('ms_tenant', mb_substr(trim((string)($_POST['ms_tenant'] ?? '')), 0, 80)); $ms = trim((string)($_POST['ms_client_secret'] ?? '')); if ($ms !== '') save_setting('ms_client_secret', encrypt_secret($ms));
     $eg = trim((string)($_POST['wa_evo_global'] ?? '')); if ($eg !== '') save_setting('wa_evo_global', encrypt_secret($eg));
     $gk = trim((string)($_POST['wa_gemini'] ?? '')); if ($gk !== '') save_setting('wa_agent_gemini', encrypt_secret($gk));
     save_setting('wa_agent_model', mb_substr(trim((string)($_POST['wa_model'] ?? '')), 0, 120));
@@ -166,6 +167,11 @@ render(t('إعدادات المنصة'), 'system', function () {
         <label class="block"><span class="label"><?= e(t('اسم الـ Instance')) ?></span><input name="wa_instance" dir="ltr" class="input" value="<?= e($wc['instance'] ?: 'aipush') ?>"></label>
         <label class="block"><span class="label"><?= e(t('مفتاح API')) ?></span><input name="wa_key" type="password" dir="ltr" autocomplete="off" class="input" placeholder="<?= e($wc['key'] !== '' ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : '') ?>"></label>
         <label class="block"><span class="label"><?= e(t('المفتاح العام لخادم واتساب (لربط واتساب كل مستخدم)')) ?></span><input name="wa_evo_global" type="password" dir="ltr" autocomplete="off" class="input" placeholder="<?= e(decrypt_secret((string)setting('wa_evo_global', '')) !== '' ? t('محفوظ. اتركه فارغًا لإبقائه.') : 'AUTHENTICATION_API_KEY') ?>"></label>
+        <div class="rounded-xl border border-ink-200 p-3 space-y-2"><b class="text-sm"><?= e(t('تسجيل الدخول بحساب Microsoft (لربط بريد الموظفين)')) ?></b>
+          <p class="text-xs text-ink-500" dir="auto"><?= e(t('عنوان إعادة التوجيه (Redirect URI) في تطبيق Microsoft Entra:')) ?> <code dir="ltr"><?= e(uc_ms_redirect()) ?></code></p>
+          <label class="block"><span class="label">Application (client) ID</span><input name="ms_client_id" dir="ltr" class="input" value="<?= e((string)setting('ms_client_id', '')) ?>"></label>
+          <label class="block"><span class="label">Client secret (Value)</span><input name="ms_client_secret" type="password" dir="ltr" autocomplete="off" class="input" placeholder="<?= e(decrypt_secret((string)setting('ms_client_secret', '')) !== '' ? t('محفوظ. اتركه فارغًا لإبقائه.') : '') ?>"></label>
+          <label class="block"><span class="label">Tenant ID (<?= e(t('اختياري')) ?>)</span><input name="ms_tenant" dir="ltr" class="input" placeholder="common" value="<?= e((string)setting('ms_tenant', '')) ?>"></label></div>
         <label class="block"><span class="label"><?= e(t('رقم الدعم على واتساب')) ?></span><input name="wa_number" dir="ltr" class="input" value="<?= e($wc['number'] ?: '966553019197') ?>"></label>
         <label class="block sm:col-span-2"><span class="label"><?= e(t('مفتاح Gemini للصوت (اختياري)')) ?></span><input name="wa_gemini" type="password" dir="ltr" autocomplete="off" class="input" placeholder="<?= e(setting('wa_agent_gemini', '') !== '' ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : '') ?>"></label>
         <label class="block sm:col-span-2"><span class="label"><?= e(t('نموذج الذكاء الاصطناعي للوكيل (OpenRouter)')) ?></span><input name="wa_model" dir="ltr" class="input" value="<?= e((string)setting('wa_agent_model', '') ?: 'anthropic/claude-sonnet-5.5') ?>"></label>

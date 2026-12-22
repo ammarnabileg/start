@@ -1305,3 +1305,5 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .uc-adv summary{cursor:pointer;font-size:.8rem;font-weight:600;color:rgb(var(--ink-600))}
 .uc-qr{width:240px;height:240px;margin:.5rem auto;border:1px solid rgb(var(--ink-200));border-radius:16px;padding:8px;background:#fff}.uc-qr-sk{width:240px;height:240px;margin:.5rem auto;border-radius:16px;background:rgb(var(--ink-100));animation:pulse 1.4s infinite}
 .uc-steps{list-style:decimal;text-align:start;display:inline-block;font-size:.83rem;color:rgb(var(--ink-600));margin:.5rem 0}.uc-ok{font-size:1.1rem;font-weight:700;color:rgb(var(--brand-700));padding:1.5rem 0 .5rem}
+.uc-ms{display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%;padding:.75rem;border:1px solid rgb(var(--ink-300));border-radius:12px;background:#fff;font-weight:700;color:#1b1b1b;cursor:pointer}.uc-ms:hover{background:rgb(var(--ink-50,247 249 248))}
+.uc-or{display:flex;align-items:center;gap:.6rem;font-size:.75rem;color:rgb(var(--ink-500))}.uc-or::before,.uc-or::after{content:"";flex:1;height:1px;background:rgb(var(--ink-200))}
