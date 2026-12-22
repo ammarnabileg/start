@@ -3,7 +3,7 @@
 if (!can('crm.view')) redirect(url('dashboard'));
 $wid = (int)ws('id');
 $canEdit = can('crm.manage') || can('crm.view');
-vendors_db2();
+vendors_db3();
 
 // خدمات ومنتجات الشركة من قاعدة المعرفة
 $kbSvc = [];
@@ -18,7 +18,18 @@ $clean = function ($v, int $max = 255) { return mb_substr(trim((string)$v), 0, $
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     if (!$canEdit) $J(['ok' => false, 'error' => t('ليست لديك صلاحية التعديل.')], 403);
-    if ($a === 'get') { $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) $J(['ok' => false], 404); $v['services'] = json_decode((string)$v['services'], true) ?: []; $J(['ok' => true, 'v' => $v, 'contacts' => $contacts((int)$v['id'])]); }
+    if ($a === 'get') { $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) $J(['ok' => false], 404); $v['services'] = json_decode((string)$v['services'], true) ?: []; $ds = db()->prepare('SELECT id, name, domain, email, phone, country, city FROM vendors WHERE parent_id = ? AND workspace_id = ? ORDER BY name'); $ds->execute([(int)$v['id'], $wid]); $dist = $ds->fetchAll(); foreach ($dist as &$d) $d['contacts'] = $contacts((int)$d['id']); unset($d);
+        $J(['ok' => true, 'v' => $v, 'contacts' => $contacts((int)$v['id']), 'dist' => $dist]); }
+    if ($a === 'dist') { // موزّع (شركة تابعة للمورد)
+        $pid = (int)($_POST['parent_id'] ?? 0); if (!$getV($pid)) $J(['ok' => false], 404); $id = (int)($_POST['id'] ?? 0);
+        $name = $clean($_POST['name'] ?? '', 190); $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $clean($_POST['domain'] ?? '', 190))));
+        if ($name === '' && $dom === '') $J(['ok' => false, 'error' => t('اكتب اسم الشركة أو دومينها على الأقل.')], 422);
+        if ($name === '') $name = ucfirst(preg_replace('~\..*$~', '', $dom));
+        $vals = [$name, $dom ?: null, mb_strtolower($clean($_POST['email'] ?? '', 190)) ?: null, $clean($_POST['phone'] ?? '', 40) ?: null, $clean($_POST['country'] ?? '', 80) ?: null];
+        if ($id) db()->prepare('UPDATE vendors SET name = ?, domain = ?, email = ?, phone = ?, country = ? WHERE id = ? AND parent_id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $pid, $wid]));
+        else db()->prepare("INSERT INTO vendors (workspace_id, parent_id, name, domain, email, phone, country, services, status) VALUES (?, ?, ?, ?, ?, ?, ?, '[]', 'active')")->execute(array_merge([$wid, $pid], $vals));
+        $J(['ok' => true]);
+    }
     if ($a === 'save') {
         $id = (int)($_POST['id'] ?? 0); $name = $clean($_POST['name'] ?? '', 190);
         $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $clean($_POST['domain'] ?? '', 190))));
@@ -37,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         log_activity('vendors.save', (string)$id);
         $J(['ok' => true, 'id' => $id]);
     }
-    if ($a === 'del') { $ids = array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? $_POST['id'] ?? '')))); foreach ($ids as $id) { if (!$getV($id)) continue; db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); } $J(['ok' => true]); }
+    if ($a === 'del') { $ids = array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? $_POST['id'] ?? '')))); foreach ($ids as $id) { if (!$getV($id)) continue; $ch = db()->prepare('SELECT id FROM vendors WHERE parent_id = ?'); $ch->execute([$id]); foreach ($ch->fetchAll(PDO::FETCH_COLUMN) as $cid) { db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$cid]); db()->prepare('DELETE FROM vendors WHERE id = ?')->execute([$cid]); } db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); } $J(['ok' => true]); }
     if ($a === 'contact') {
         $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false], 404);
         $cid = (int)($_POST['id'] ?? 0); $n = $clean($_POST['name'] ?? '', 160);
@@ -52,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
-$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails FROM vendors v WHERE v.workspace_id = ? ORDER BY v.created_at DESC');
+$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails, (SELECT COUNT(*) FROM vendors d WHERE d.parent_id = v.id) dists FROM vendors v WHERE v.workspace_id = ? AND v.parent_id IS NULL ORDER BY v.created_at DESC');
 $st->execute([$wid]); $rows = $st->fetchAll();
 $svcCount = []; foreach ($rows as &$r) { $r['svc'] = json_decode((string)$r['services'], true) ?: []; foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
 $allSvc = array_values(array_unique(array_merge($kbSvc, array_keys($svcCount))));
@@ -138,6 +149,8 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
       <div class="mk-dlg-head"><span id="vd-av" class="mk-av !w-12 !h-12 !text-lg"></span><div class="flex-1 min-w-0"><b id="vd-t" class="block text-lg text-ink-900 truncate"></b><span id="vd-sub" class="text-sm text-ink-500"></span></div>
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5 space-y-5">
+        <nav class="vd-tabs" id="vd-tabs"><button type="button" class="on" data-tab="info"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('بيانات الشركة')) ?></button><button type="button" data-tab="ppl" disabled><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الأشخاص')) ?> <b id="vd-ppl-n"></b></button><button type="button" data-tab="dist" disabled><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('الموزعون')) ?> <b id="vd-dist-n"></b></button></nav>
+        <div data-pane="info">
         <form id="vd-f" class="space-y-3" data-no-ajax>
           <input type="hidden" name="id">
           <div class="grid sm:grid-cols-2 gap-3">
@@ -165,22 +178,23 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
           <div class="flex items-center gap-2"><button class="btn-primary"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف المورد')) ?></button></div>
         </form>
 
-        <section id="vd-ppl-sec" class="hidden">
-          <h3 class="text-sm font-semibold text-ink-900 mb-2 flex items-center gap-1.5"><?= ui_icon('users', 'w-4 h-4 text-brand-600') ?><?= e(t('أشخاص التواصل')) ?> <span id="vd-ppl-n" class="text-ink-400 font-normal"></span></h3>
-          <div id="vd-ppl" class="space-y-2"></div>
-          <details id="vd-addp" class="mt-2"><summary class="text-xs text-brand-700 cursor-pointer select-none"><?= e(t('+ أضف شخصًا من الشركة')) ?></summary>
-            <form id="vd-pf" class="grid grid-cols-2 gap-2 mt-2" data-no-ajax><input type="hidden" name="id">
-              <input name="name" class="input !mt-0 text-sm" placeholder="<?= e(t('الاسم (اختياري)')) ?>" dir="auto"><input name="title" class="input !mt-0 text-sm" placeholder="<?= e(t('المسمى الوظيفي')) ?>" dir="auto">
-              <input name="email" type="email" class="input !mt-0 text-sm" dir="ltr" placeholder="<?= e(t('الإيميل')) ?>"><input name="phone" class="input !mt-0 text-sm" dir="ltr" placeholder="<?= e(t('الرقم')) ?>">
-              <p class="col-span-2 text-[11px] text-ink-500 -mt-1"><?= e(t('يكفي الإيميل أو الرقم، وباقي الخانات اختيارية.')) ?></p>
-              <input name="linkedin" class="input !mt-0 text-sm col-span-2" dir="ltr" placeholder="<?= e(t('رابط لينكدإن (اختياري)')) ?>">
-              <button class="btn-primary col-span-2 !py-1.5 text-sm"><?= e(t('حفظ الشخص')) ?></button></form></details>
-        </section>
+        </div>
+        <div data-pane="ppl" class="hidden"><div id="vd-ppl" class="space-y-2"></div><div id="vd-ppl-add"></div></div>
+        <div data-pane="dist" class="hidden">
+          <p class="text-xs text-ink-500 mb-3"><?= e(t('الشركات التي توزّع منتجات هذا المورد، ولكلٍّ منها أشخاصها.')) ?></p>
+          <div id="vd-dist" class="space-y-3"></div>
+          <details class="vd-dadd" id="vd-dadd"><summary><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('أضف موزّعًا')) ?></summary>
+            <form id="vd-df" class="grid sm:grid-cols-2 gap-2 mt-3" data-no-ajax><input type="hidden" name="id">
+              <input name="name" class="input !mt-0 text-sm" placeholder="<?= e(t('اسم الشركة')) ?>" dir="auto"><input name="domain" class="input !mt-0 text-sm" dir="ltr" placeholder="<?= e(t('دومين الشركة')) ?>">
+              <input name="email" type="email" class="input !mt-0 text-sm" dir="ltr" placeholder="<?= e(t('إيميل الشركة')) ?>"><input name="phone" class="input !mt-0 text-sm" dir="ltr" placeholder="<?= e(t('رقم جوال الشركة')) ?>">
+              <input name="country" class="input !mt-0 text-sm sm:col-span-2" placeholder="<?= e(t('الدولة')) ?>" dir="auto">
+              <button class="btn-primary sm:col-span-2 !py-2 text-sm"><?= e(t('حفظ الموزّع')) ?></button></form></details>
+        </div>
       </div>
     </dialog>
     <script>window.VD = <?= json_encode(['url' => url('vendors'), 'csrf' => csrf_token(), 'kb' => $kbSvc, 'edit' => $canEdit,
         'L' => ['new' => t('مورد جديد'), 'saved' => t('تم الحفظ ✓'), 'err' => t('حدثت مشكلة.'), 'confirmRm' => t('حذف هذا المورد وكل أشخاصه؟'), 'confirmRmN' => t('حذف %s مورد؟'),
-          'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'),
+          'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'), 'noDist' => t('لا يوجد موزّعون بعد.'), 'addP' => t('+ أضف شخصًا'), 'pName' => t('الاسم (اختياري)'), 'pTitle' => t('المسمى الوظيفي'), 'pEmail' => t('الإيميل'), 'pPhone' => t('رقم الجوال أو واتساب'), 'pHint' => t('يكفي الإيميل أو الرقم.'), 'pSave' => t('حفظ الشخص'), 'confirmD' => t('حذف هذا الموزّع وأشخاصه؟'), 'people' => t('الأشخاص'), 'call' => t('اتصال'),
           'csv' => [t('الشركة'), t('الموقع'), t('الخدمات والمنتجات'), t('المكان'), t('الأشخاص'), t('الحالة')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>
