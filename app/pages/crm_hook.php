@@ -35,6 +35,9 @@ foreach ($people as $p) {
         if ($lid) { $u = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND id = ?'); $u->execute([$phone, $wid, $lid]); $hit = $u->rowCount(); }
     }
     if (!$phone) { $z = db()->prepare('UPDATE crm_leads SET phone_pending = 0 WHERE workspace_id = ? AND ext_id = ?'); $z->execute([$wid, mb_substr($p['id'], 0, 64)]); } // Apollo مالقاش رقم: نوقف "جاري"
+    if (!$hit && $phone) { $hk = 'crm_hold_' . mb_substr($p['id'], 0, 64); $h = json_decode((string)setting($hk, ''), true); // كشف دون إضافة (من واتساب)
+        if ($h) { $h['phone'] = $phone; $h['pending'] = 0; save_setting($hk, json_encode($h, JSON_UNESCAPED_UNICODE)); $hit = 1;
+            if (!empty($h['wa']) && !empty($h['sent']) && function_exists('wa_agent_send')) { try { wa_agent_send($h['wa'], '📱 وصل رقم *' . ($h['name'] ?: '-') . "*:\n" . $phone); } catch (Throwable $e) {} } } }
     $n += $hit;
 }
 try { $lg = json_decode((string)setting('crm_hook_log_' . $wid, ''), true); $lg = is_array($lg) ? $lg : []; array_unshift($lg, ['at' => gmdate('c'), 'people' => count($people), 'phones' => count(array_filter(array_map('crm_pick_phone', $people))), 'updated' => $n, 'bytes' => strlen($raw)]); save_setting('crm_hook_log_' . $wid, json_encode(array_slice($lg, 0, 30))); } catch (Throwable $e) {}

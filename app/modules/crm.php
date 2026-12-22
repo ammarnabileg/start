@@ -313,7 +313,7 @@ function crm_reveal(array $co, string $pid, array $prefs): array
 }
 
 /** عميل من رابط لينكدإن: Apollo يجيب البيانات المتاحة (إيميل، أو إيميل ورقم). الرقم يوصل على الويبهوك */
-function crm_li_pull(string $url, bool $withPhone, array $prefs): array
+function crm_li_pull(string $url, bool $withPhone, array $prefs, bool $add = true): array
 {
     $url = trim($url);
     if (!preg_match('~^(https?://)?([a-z]{2,3}\.)?linkedin\.com/in/[^/?#\s]+~i', $url, $m)) throw new CrmException(t('الصق رابط حساب لينكدإن شخصي، مثل linkedin.com/in/name'));
@@ -327,6 +327,12 @@ function crm_li_pull(string $url, bool $withPhone, array $prefs): array
     $email = (string)($p['email'] ?? ''); if (stripos($email, 'not_unlocked') !== false) $email = '';
     $phone = $withPhone ? crm_pick_phone($p) : '';
     $o = (array)($p['organization'] ?? []);
+    if (!$add) { // كشف فقط دون إضافة: نحفظ البيانات مؤقتًا، والرقم يصل لاحقًا عبر الـ webhook
+        $h = ['pid' => $pid, 'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))), 'title' => (string)($p['title'] ?? ''), 'company' => (string)($o['name'] ?? ''),
+            'email' => mb_strtolower($email), 'phone' => $phone, 'pending' => $withPhone && $phone === '' ? 1 : 0, 'linkedin' => (string)($p['linkedin_url'] ?? $url), 'country' => (string)($p['country'] ?? $o['country'] ?? ''), 't' => time()];
+        if ($pid !== '') save_setting('crm_hold_' . $pid, json_encode($h, JSON_UNESCAPED_UNICODE));
+        log_activity('crm.li_reveal', $url); return $h;
+    }
     $lead = crm_lead_upsert([
         'source' => 'reveal', 'ext_id' => $pid, 'company_id' => 0, 'company' => (string)($o['name'] ?? ''),
         'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))) ?: '-',
@@ -339,6 +345,19 @@ function crm_li_pull(string $url, bool $withPhone, array $prefs): array
     if (!empty($lead['id'])) db()->prepare('UPDATE crm_leads SET email_status = ?, enriched_at = NOW() WHERE id = ?')->execute([mb_substr((string)($p['email_status'] ?? ''), 0, 20) ?: null, (int)$lead['id']]);
     log_activity('crm.li_pull', $url);
     return ['id' => (int)($lead['id'] ?? 0), 'name' => (string)($p['name'] ?? ''), 'email' => $email, 'phone' => $phone, 'pending' => $withPhone && $phone === ''];
+}
+
+/** بحث أشخاص مباشر (Prospecting) بفلاتر. مابيصرفش كريديت: الأسماء والبيانات مخفية لحد الكشف */
+/** إضافة شخص كُشف سابقًا (crm_li_pull بـ add=false) إلى العملاء */
+function crm_li_hold_add(string $pid): array
+{
+    $h = json_decode((string)setting('crm_hold_' . $pid, ''), true); if (!$h) throw new CrmException(t('انتهت صلاحية البيانات. أرسل الرابط من جديد.'));
+    $uid = (int)(current_user()['id'] ?? 0);
+    $lead = crm_lead_upsert(['source' => 'reveal', 'ext_id' => $pid, 'company_id' => 0, 'company' => $h['company'], 'name' => $h['name'] ?: '-', 'title' => $h['title'], 'email' => $h['email'], 'phone' => $h['phone'],
+        'phone_pending' => (int)$h['pending'], 'linkedin' => $h['linkedin'], 'country' => $h['country'], 'owner_id' => $uid ?: null, 'respect_owner' => 1]);
+    if (!empty($lead['locked'])) throw new CrmLockedException(t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.'));
+    if (!empty($lead['id']) && $h['pending'] && $h['phone'] === '') crm_pend_map($pid, (int)$lead['id']);
+    return ['id' => (int)($lead['id'] ?? 0)];
 }
 
 /** بحث أشخاص مباشر (Prospecting) بفلاتر. مابيصرفش كريديت: الأسماء والبيانات مخفية لحد الكشف */
