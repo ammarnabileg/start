@@ -79,6 +79,7 @@
   });
 
   function init() { filter(); var i = $('wx-info'); try { if (i && localStorage.wxInfo === '1' && innerWidth > 1180) i.hidden = false; } catch (x) {} }
+  document.addEventListener('error', function (e) { var t = e.target; if (!t.matches || !t.matches('.wx-img, .wx-stk')) return; var s = document.createElement('span'); s.className = 'wx-gone'; s.textContent = (t.classList.contains('wx-stk') ? '🏷️ ' : '🖼️ ') + T('الوسائط لم تعد متاحة', 'Media no longer available'); (t.closest('a') || t).replaceWith(s); }, true);
   init(); toBottom();
 
   /* تحديث حي كل 6 ثوانٍ، دون لمس ما يكتبه المستخدم أو ما يشغّله */
