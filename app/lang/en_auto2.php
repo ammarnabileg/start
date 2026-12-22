@@ -900,4 +900,5 @@ return [
     "اربط إيميلك من «حسابي» أولًا." => "Connect your email from My account first.",
     "ربط واتساب الشخصي غير مفعّل على المنصة بعد." => "Personal WhatsApp is not enabled on the platform yet.",
     "رقم واتساب غير صحيح." => "Invalid WhatsApp number.",
+    "خادم Microsoft يرفض الدخول بكلمة مرور (SMTP AUTH معطّل لبريدك أو لشركتك). يفعّله مسؤول Microsoft 365 من مركز الإدارة: المستخدمون ← بريدك ← البريد ← إدارة تطبيقات البريد ← Authenticated SMTP." => "Microsoft rejects password sign-in (SMTP AUTH is disabled for your mailbox or tenant). A Microsoft 365 admin can enable it: Users → your mailbox → Mail → Manage email apps → Authenticated SMTP.",
 ];

@@ -130,7 +130,10 @@ function smtp_send(array $c, string $from, string $to, array $headers, string $b
             try {
                 $cmd(base64_encode($c['pass']), [235]);
             } catch (MailException $e) {
-                throw new MailException(t('اسم المستخدم أو الباسورد بتاع SMTP غلط.'));
+                $why = $e->getMessage();
+                if (stripos($why, '5.7.139') !== false || stripos($why, 'SmtpClientAuthentication') !== false || stripos($why, 'basic authentication is disabled') !== false)
+                    throw new MailException(t('خادم Microsoft يرفض الدخول بكلمة مرور (SMTP AUTH معطّل لبريدك أو لشركتك). يفعّله مسؤول Microsoft 365 من مركز الإدارة: المستخدمون ← بريدك ← البريد ← إدارة تطبيقات البريد ← Authenticated SMTP.'));
+                throw new MailException(t('اسم المستخدم أو الباسورد بتاع SMTP غلط.') . ' (' . mb_substr(trim(preg_replace('/\s+/', ' ', $why)), 0, 160) . ')');
             }
         }
         if ($checkOnly) {
