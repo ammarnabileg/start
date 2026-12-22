@@ -1,0 +1,12 @@
+*{box-sizing:border-box}body{width:340px;margin:0;font:13.5px/1.5 "Alexandria",system-ui,"Segoe UI",Tahoma,sans-serif;color:#081510;background:#fff}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #dde5e0;background:linear-gradient(180deg,#e9fbf1,#fff)}header div{flex:1;min-width:0}header b{display:block;font-size:15px}header small{display:block;color:#5c6862;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo{width:34px;height:34px;border-radius:10px;background:#0cd273;color:#06140d;font-weight:800;display:grid;place-items:center;font-size:13px}.dot{width:9px;height:9px;border-radius:50%;background:#c3ccc7}.dot.on{background:#0cd273;box-shadow:0 0 0 4px #e9fbf1}
+section{padding:14px 16px}.hint{color:#5c6862;font-size:12.5px;margin:0 0 6px}
+label{display:block;font-size:12px;font-weight:600;color:#5c6862;margin:10px 0 4px}input{width:100%;padding:9px 11px;border:1px solid #dde5e0;border-radius:11px;font:inherit}input:focus{outline:2px solid #0cd273;border-color:transparent}
+button.pri{margin-top:14px;width:100%;padding:11px;border:0;border-radius:12px;background:#081510;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stats>*{border:1px solid #dde5e0;border-radius:14px;padding:10px 12px;text-decoration:none;color:inherit}.stats b{display:block;font-size:20px}.stats small{color:#5c6862;font-size:11.5px}.tile{cursor:pointer;background:#081510;color:#fff!important;border-color:#081510!important}.tile small{color:#b6c2bc!important}
+.card{border:1px dashed #b7ecd0;background:#f4fdf8;border-radius:14px;padding:12px;margin-top:10px}.card b{display:block;margin-bottom:6px}.card .row{display:flex;gap:6px;flex-wrap:wrap}
+.card button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid #dde5e0;background:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.card button.on{background:#0cd273;border-color:#0cd273}
+h4{font-size:12px;color:#5c6862;margin:14px 0 6px}.list{display:flex;flex-direction:column;gap:5px}.list a{display:block;padding:8px 10px;border:1px solid #dde5e0;border-radius:11px;text-decoration:none;color:inherit;cursor:pointer}.list a:hover{background:#f4f7f5}.list b{display:block;font-size:13px}.list small{color:#5c6862;font-size:11.5px}
+.empty{color:#5c6862;font-size:12.5px}.link{margin-top:12px;border:0;background:none;color:#087a45;font:inherit;font-size:12px;cursor:pointer;padding:0}
+#st{padding:0 16px 14px;font-size:12.5px}.ok{color:#087a45}.bad{color:#c62828}
