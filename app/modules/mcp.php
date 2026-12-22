@@ -198,6 +198,9 @@ function mcp_tools(): array
         ['name' => 'list_competitors', 'description' => 'Competitors page: every tracked competitor (and "you") with metrics compared side by side, last activity, and the latest detected changes (prices, offers, services). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['changes' => ['type' => 'integer', 'description' => 'How many recent changes, default 15']]]],
         ['name' => 'list_vendors', 'description' => 'Vendors page: companies that supply the workspace services/products, with services, status, rating, notes and all contacts (name, title, email, phone). Optional q search. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]],
         ['name' => 'save_vendor', 'description' => 'Add or edit a vendor (pass id to edit). name or domain is required for new vendors; email, phone (company contacts), country, city, services (array of service/product names), status (active|potential|paused), rating 0-5, notes are optional. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'domain' => ['type' => 'string'], 'name' => ['type' => 'string'], 'country' => ['type' => 'string'], 'city' => ['type' => 'string'], 'services' => ['type' => 'array', 'items' => ['type' => 'string']], 'status' => ['type' => 'string'], 'rating' => ['type' => 'integer'], 'notes' => ['type' => 'string'], 'distributor_of' => ['type' => 'integer', 'description' => 'To add a distributor company: the id of the vendor it distributes for (new only).']]]],
+        ['name' => 'linkedin_lookup', 'description' => 'Reveal a person from a LinkedIn profile URL via Apollo (uses reveal credit) WITHOUT adding them. Returns name, title, company, email and phone (phone may arrive a few seconds later: call again with the same url and peek=true to read it). Then call linkedin_add to save as a lead.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'url' => ['type' => 'string'], 'with_phone' => ['type' => 'boolean'], 'peek' => ['type' => 'boolean', 'description' => 'Only read the held result (no credit).']], 'required' => ['url']]],
+        ['name' => 'linkedin_add', 'description' => 'Add a person revealed by linkedin_lookup as a lead (pass its pid).', 'inputSchema' => ['type' => 'object', 'properties' => ['pid' => ['type' => 'string']], 'required' => ['pid']]],
         ['name' => 'save_vendor_contact', 'description' => 'Add or edit a contact person inside a vendor (pass id to edit). vendor_id and an email or phone are required. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'linkedin' => ['type' => 'string']]]],
         ['name' => 'delete_vendor', 'description' => 'Delete a vendor and all its contacts, or only one contact (pass contact_id). Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'contact_id' => ['type' => 'integer']]]],
         ['name' => 'add_target_company', 'description' => 'Add a company to the target companies page by domain or name. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['q'], 'properties' => ['q' => ['type' => 'string']]]],
@@ -465,6 +468,20 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             array_walk_recursive($B, function (&$v) { if (is_string($v) && mb_strlen($v) > 200) $v = mb_substr($v, 0, 200); });
             foreach ($B as $k => $v) if (is_array($v) && array_is_list($v)) $B[$k] = array_slice($v, 0, 15);
             return $text($B);
+        case 'linkedin_lookup':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
+            if (!function_exists('crm_li_pull') || !crm_has_key()) return $err('Connect Apollo.io in Integrations first.');
+            if (!empty($args['peek'])) { $slug = strtolower(preg_replace('~^.*/in/|[/?#].*$~i', '', (string)($args['url'] ?? '')));
+                foreach (db()->query("SELECT value FROM settings WHERE name LIKE 'crm\\_hold\\_%' LIMIT 200")->fetchAll(PDO::FETCH_COLUMN) as $v) { $h = json_decode((string)$v, true);
+                    if (is_array($h) && $slug !== '' && stripos((string)($h['linkedin'] ?? ''), '/in/' . $slug) !== false) return $text(json_encode($h, JSON_UNESCAPED_UNICODE)); }
+                return $err('Nothing held for this profile yet.'); }
+            try { $h = crm_li_pull((string)($args['url'] ?? ''), !empty($args['with_phone']), crm_prefs(), false); } catch (Throwable $e) { return $err($e->getMessage()); }
+            if (!empty($args['with_phone']) && empty($h['phone'])) for ($k = 0; $k < 12; $k++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute(['crm_hold_' . $h['pid']]); $n = json_decode((string)$q->fetchColumn(), true); if (is_array($n) && !empty($n['phone'])) { $h = $n; break; } }
+            return $text(json_encode($h, JSON_UNESCAPED_UNICODE));
+        case 'linkedin_add':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
+            try { $l = crm_li_hold_add((string)($args['pid'] ?? '')); } catch (Throwable $e) { return $err($e->getMessage()); }
+            return $text(json_encode(['ok' => true, 'lead_id' => (int)($l['id'] ?? 0), 'url' => base_url() . '/index.php?p=prospects&lead=' . (int)($l['id'] ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'list_vendors':
             if (!function_exists('vendors_db3')) return $err('Not available.'); vendors_db3(); $wid = (int)ws('id');
             $st = db()->prepare('SELECT id, parent_id AS distributor_of_vendor_id, name, domain, email, phone, country, city, services, status, rating, notes FROM vendors WHERE workspace_id = ? ORDER BY name'); $st->execute([$wid]); $vs = $st->fetchAll();

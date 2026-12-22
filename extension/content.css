@@ -1,0 +1,12 @@
+#aipush-fab{position:fixed;bottom:24px;inset-inline-end:24px;z-index:2147483000;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+#aipush-fab .ap-fab{width:52px;height:52px;border-radius:50%;border:0;background:#0cd273;color:#06140d;font-weight:800;font-size:16px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+#aipush-fab .ap-pop{display:none;position:absolute;bottom:64px;inset-inline-end:0;width:320px;background:#fff;border:1px solid #dde5e0;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.16);padding:14px;color:#081510}
+#aipush-fab.open .ap-pop{display:block}
+#aipush-fab .ap-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}#aipush-fab .ap-x{border:0;background:none;font-size:20px;cursor:pointer;color:#5c6862}
+#aipush-fab .ap-acts{display:flex;flex-direction:column;gap:6px}
+#aipush-fab .ap-btn{display:block;width:100%;text-align:center;padding:9px 12px;border-radius:10px;border:1px solid #dde5e0;background:#fff;color:#081510;font-weight:600;cursor:pointer;text-decoration:none;box-sizing:border-box}
+#aipush-fab .ap-btn.pri{background:#081510;color:#fff;border-color:#081510}#aipush-fab .ap-btn:disabled{opacity:.5}
+#aipush-fab .ap-body:not(:empty){margin-top:12px;border-top:1px solid #f0f4f1;padding-top:12px}
+#aipush-fab .ap-p b{display:block;font-size:15px}#aipush-fab .ap-p small{display:block;color:#5c6862;margin-bottom:8px}
+#aipush-fab .ap-row{margin:4px 0;word-break:break-all}#aipush-fab .ap-row a{color:#087a45}#aipush-fab .ap-p .ap-btn{margin-top:10px;background:#0cd273;border-color:#0cd273}
+#aipush-fab .ap-err{color:#c62828}#aipush-fab .ap-ok{color:#087a45;font-weight:600}#aipush-fab .ap-load{color:#5c6862}

@@ -865,4 +865,11 @@ return [
     "لم يجد Apollo أشخاصًا آخرين." => "Apollo found no other people.",
     "جارٍ الكشف…" => "Revealing…",
     "تم كشف البيانات وإضافة الشخص ✓" => "Revealed and added ✓",
+    "إضافة AIPush لمتصفح كروم" => "AIPush Chrome extension",
+    "اكشف إيميل ورقم أي شخص من صفحته على لينكدإن وأضفه لعملائك، وأضف الشركات كمستهدفة أو موردين أو منافسين بضغطة." => "Reveal anyone's email and phone from their LinkedIn page and add them to your leads; add companies as targets, vendors or competitors in one click.",
+    "نزّل الملف وفك ضغطه في مجلد." => "Download the file and unzip it into a folder.",
+    "افتح chrome://extensions وفعّل «وضع المطوّر» (Developer mode)." => "Open chrome://extensions and turn on Developer mode.",
+    "اضغط «تحميل إضافة غير مضغوطة» (Load unpacked) واختر المجلد." => "Click Load unpacked and choose the folder.",
+    "أنشئ مفتاحًا جديدًا بالأسفل بصلاحية «قراءة وتعديل»، والصقه في نافذة الإضافة." => "Create a new key below with read & write access and paste it in the extension.",
+    "تنزيل الإضافة" => "Download extension",
 ];
