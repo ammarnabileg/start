@@ -317,4 +317,8 @@
 
   setWide(wide);
   if (store.get('cp-open') === '1' && innerWidth >= 1024) setOpen(true);
+  // ?ask=… (من إضافة كروم): افتح المساعد وأرسل السؤال
+  (function () { var q = new URLSearchParams(location.search).get('ask'); if (!q) return; setOpen(true); var inp = document.getElementById('cp-input');
+    if (inp) { inp.value = q.slice(0, 2000); setTimeout(function () { if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true })); }, 400); }
+    try { var u = new URL(location.href); u.searchParams.delete('ask'); history.replaceState(null, '', u); } catch (e) {} })();
 })();

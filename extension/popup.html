@@ -1,12 +1,16 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-body{width:300px;margin:0;padding:16px;font:14px/1.5 system-ui,"Segoe UI",Tahoma,sans-serif;color:#081510}
-h1{font-size:17px;margin:0 0 4px}p{color:#5c6862;margin:0 0 12px;font-size:12.5px}
-label{display:block;font-size:12px;font-weight:600;margin:10px 0 4px}input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #dde5e0;border-radius:10px;font:inherit}
-button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:10px;background:#081510;color:#fff;font-weight:700;cursor:pointer}
-#st{margin-top:10px;font-size:12.5px}.ok{color:#087a45}.bad{color:#c62828}a{color:#087a45}
-</style></head><body>
-<h1>AIPush</h1><p id="hint"></p>
-<label id="lk"></label><input id="token" dir="ltr" placeholder="mcp_…">
-<label id="ls"></label><input id="server" dir="ltr" placeholder="https://shohad.com">
-<button id="save"></button><div id="st"></div>
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head><body>
+<header><span class="logo">AI</span><div><b>AIPush</b><small id="ws"></small></div><span id="dot" class="dot"></span></header>
+<section id="dash" hidden>
+  <div class="stats"><div><b id="cred">—</b><small id="credL"></small></div><a id="openApp" class="tile"><b>↗</b><small id="openL"></small></a></div>
+  <div id="site" class="card" hidden></div>
+  <h4 id="recL"></h4><div id="recent" class="list"></div>
+  <button id="editKey" class="link"></button>
+</section>
+<section id="setup">
+  <p id="hint" class="hint"></p>
+  <label id="lk"></label><input id="token" dir="ltr" placeholder="wtd_…">
+  <label id="ls"></label><input id="server" dir="ltr" placeholder="https://shohad.com">
+  <button id="save" class="pri"></button>
+</section>
+<div id="st"></div>
 <script src="popup.js"></script></body></html>
