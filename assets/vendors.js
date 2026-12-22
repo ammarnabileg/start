@@ -23,6 +23,16 @@
     document.addEventListener('click', function (e) { if (!ms.contains(e.target)) pop.classList.add('hidden'); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pop.classList.add('hidden'); }); }
 
+  // تغطية الخدمات: الضغط على خدمة يفلتر بها
+  var cov = document.getElementById('vd-cov');
+  if (cov) cov.addEventListener('click', function (e) { var b = e.target.closest('[data-cov]'); if (!b) return; var pop = document.getElementById('vd-ms-pop');
+    if (pop) { pop.querySelectorAll('.vd-ms-list input').forEach(function (c) { c.checked = c.value === b.dataset.cov; }); pop.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (b.classList.contains('none') && V.edit) { openNew(); svcSel = [V.kb.filter(function (k) { return k.toLowerCase() === b.dataset.cov; })[0] || b.dataset.cov]; drawPick(); } });
+  // عرض جدول / بطاقات
+  var vw = root.querySelector('.vd-view');
+  function setView(v) { root.classList.toggle('vd-cards', v === 'cards'); vw.querySelectorAll('[data-view]').forEach(function (b) { b.classList.toggle('on', b.dataset.view === v); }); try { localStorage.setItem('vd-view', v); } catch (e) {} }
+  if (vw) { vw.addEventListener('click', function (e) { var b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); }); try { if (localStorage.getItem('vd-view') === 'cards') setView('cards'); } catch (e) {} }
+
   // اختيار الخدمات داخل النافذة: قائمة منسدلة متعددة الاختيار مع بحث
   var pkBox = document.getElementById('vd-pk-box'), pkPop = document.getElementById('vd-pk-pop'), pkList = document.getElementById('vd-pk-list'), pkQ = document.getElementById('vd-svc-new'), pkAdd = document.getElementById('vd-svc-add');
   function allSvc() { var a = V.kb.slice(); svcSel.forEach(function (s) { if (a.indexOf(s) < 0) a.push(s); }); return a; }

@@ -69,6 +69,14 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
       <button type="button" class="mk-stat" data-mk-stat="potential" data-mk-test="st=potential"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('spark', 'w-5 h-5') ?></span><span><b><?= (int)$n['potential'] ?></b><small><?= e(t('محتملون')) ?></small></span></button>
       <button type="button" class="mk-stat" data-mk-stat="none" data-mk-test="ppl=0"><span class="mk-ic bg-red-50 text-red-600"><?= ui_icon('alert', 'w-5 h-5') ?></span><span><b><?= (int)$n['none'] ?></b><small><?= e(t('دون أشخاص تواصل')) ?></small></span></button>
     </div>
+    <?php if ($kbSvc): $cov = count(array_filter($kbSvc, function ($x) use ($svcCount) { return !empty($svcCount[$x]); })); $pct = (int)round($cov * 100 / max(1, count($kbSvc))); ?>
+    <details class="vd-cov" id="vd-cov">
+      <summary><span class="vd-cov-ic"><?= ui_icon('layers', 'w-4 h-4') ?></span><span class="flex-1 min-w-0"><b><?= e(t('تغطية خدماتك ومنتجاتك')) ?></b><small><?= e(t('%s من %s خدمة لها مورد واحد على الأقل', $cov, count($kbSvc))) ?></small></span>
+        <span class="vd-cov-bar"><i style="width:<?= $pct ?>%"></i></span><b class="vd-cov-pct"><?= $pct ?>%</b><?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 vd-cov-chev') ?></summary>
+      <div class="vd-cov-grid"><?php $ks = $kbSvc; usort($ks, function ($x, $y) use ($svcCount) { return ($svcCount[$x] ?? 0) <=> ($svcCount[$y] ?? 0); }); foreach ($ks as $sv): $c = (int)($svcCount[$sv] ?? 0); ?>
+        <button type="button" class="<?= $c ? '' : 'none' ?>" data-cov="<?= e(mb_strtolower($sv)) ?>"><span><?= e($sv) ?></span><b><?= $c ? e(t('%s مورد', $c)) : e(t('بلا مورد')) ?></b></button><?php endforeach; ?></div>
+    </details>
+    <?php endif; ?>
     <div class="mk-tools">
       <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e(t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
       <?php if ($allSvc): usort($allSvc, function ($x, $y) use ($svcCount) { return ($svcCount[$y] ?? 0) <=> ($svcCount[$x] ?? 0) ?: strcmp($x, $y); }); ?>
@@ -81,6 +89,7 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
       <?php endif; ?>
       <span class="text-xs text-ink-500 tabular-nums"><span data-mk-shown></span></span>
       <span class="ms-auto"></span>
+      <div class="vd-view" role="group"><button type="button" class="on" data-view="table" title="<?= e(t('جدول')) ?>"><?= ui_icon('list', 'w-4 h-4') ?></button><button type="button" data-view="cards" title="<?= e(t('بطاقات')) ?>"><?= ui_icon('grid', 'w-4 h-4') ?></button></div>
       <?php if ($canEdit): ?><button type="button" id="vd-new" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><span><?= e(t('مورد جديد')) ?></span></button><?php endif; ?>
     </div>
 
@@ -99,12 +108,12 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
             <span class="min-w-0"><b class="block text-ink-900 truncate"><?= e($r['name']) ?></b><?php $sub = array_filter([$r['domain'], $r['email'], $r['phone']]); if ($sub): ?><span class="block text-xs text-ink-500 truncate" dir="ltr"><?= e(implode(' · ', $sub)) ?></span><?php endif; ?></span>
           </span>
           <span class="vd-svc"><?php foreach (array_slice($r['svc'], 0, 3) as $s): ?><i><?= e($s) ?></i><?php endforeach; ?><?php if (count($r['svc']) > 3): ?><i class="more">+<?= count($r['svc']) - 3 ?></i><?php endif; ?><?php if (!$r['svc']): ?><span class="text-ink-300">-</span><?php endif; ?></span>
-          <span class="text-sm text-ink-600 truncate"><?= e($loc ?: '-') ?></span>
-          <span class="text-sm flex items-center gap-1.5"><?php if ((int)$r['ppl']): ?><b class="text-ink-900 tabular-nums"><?= (int)$r['ppl'] ?></b>
+          <span class="text-sm text-ink-600 truncate<?= $loc ? '' : ' vd-empty-c' ?>"><?= e($loc ?: '-') ?></span>
+          <span class="text-sm flex items-center gap-1.5<?= (int)$r['ppl'] ? '' : ' vd-empty-c' ?>"><?php if ((int)$r['ppl']): ?><span class="vd-cl"><?= e(t('الأشخاص')) ?>:</span> <b class="text-ink-900 tabular-nums"><?= (int)$r['ppl'] ?></b>
             <?php if ((int)$r['phones']): ?><span class="text-lime-700"><?= ui_icon('phone', 'w-3.5 h-3.5') ?></span><?php endif; ?><?php if ((int)$r['emails']): ?><span class="text-brand-600"><?= ui_icon('mail', 'w-3.5 h-3.5') ?></span><?php endif; ?>
             <?php else: ?><span class="text-ink-300">-</span><?php endif; ?></span>
           <span><span class="mk-pill <?= $sk[1] ?>"><?= e($sk[0]) ?></span><?php if ((int)$r['rating']): ?><span class="block text-[11px] text-amber-500 mt-0.5"><?= str_repeat('★', (int)$r['rating']) ?></span><?php endif; ?></span>
-          <span class="mk-acts"><?php if ($r['domain']): ?><a class="mk-act" href="https://<?= e($r['domain']) ?>" target="_blank" rel="noopener" data-mk-stop title="<?= e(t('الموقع')) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a><?php endif; ?>
+          <span class="mk-acts"><?php $pp = preg_replace('/\D/', '', (string)$r['phone']); if ($r['email']): ?><a class="mk-act" href="mailto:<?= e($r['email']) ?>" data-mk-stop title="<?= e(t('إيميل')) ?>"><?= ui_icon('mail', 'w-4 h-4') ?></a><?php endif; ?><?php if (strlen($pp) >= 8): ?><a class="mk-act" href="https://wa.me/<?= e($pp) ?>" target="_blank" rel="noopener" data-mk-stop title="WhatsApp"><?= ui_icon('chat', 'w-4 h-4') ?></a><?php endif; ?><?php if ($r['domain']): ?><a class="mk-act" href="https://<?= e($r['domain']) ?>" target="_blank" rel="noopener" data-mk-stop title="<?= e(t('الموقع')) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a><?php endif; ?>
             <?php if ($canEdit): ?><button type="button" class="mk-act" data-rm data-mk-stop title="<?= e(t('حذف')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?></span>
         </div>
       <?php endforeach; ?>
@@ -125,7 +134,7 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
     </div>
     </div>
 
-    <dialog id="vd-dlg" class="mk-dlg !w-[min(780px,96vw)]">
+    <dialog id="vd-dlg" class="mk-dlg vd-drawer">
       <div class="mk-dlg-head"><span id="vd-av" class="mk-av !w-12 !h-12 !text-lg"></span><div class="flex-1 min-w-0"><b id="vd-t" class="block text-lg text-ink-900 truncate"></b><span id="vd-sub" class="text-sm text-ink-500"></span></div>
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5 space-y-5">
