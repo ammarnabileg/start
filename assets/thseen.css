@@ -1451,3 +1451,5 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .vd-lk-av{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgb(var(--ink-100));font-weight:800;font-size:.8rem;color:rgb(var(--ink-700))}
 .vd-lk-new{border-top:1px solid rgb(var(--ink-100))!important;margin-top:.2rem}.vd-lk-new .vd-lk-av{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}.vd-lk-new b{color:rgb(var(--brand-800))!important}
 .vd-link input,.vd-link input:focus,.vd-p2-q input:focus{border:0!important;box-shadow:none!important;outline:none!important;padding:0!important;background:none!important}
+.vd-link{margin-top:0!important;margin-bottom:.25rem}
+.vd-padd2>summary::before,.vd-padd2>summary::after{content:none!important;display:none!important}
