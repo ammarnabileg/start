@@ -426,68 +426,156 @@
 })();
 
 
-/* التسعيرات السابقة: سجل طلبات التسعير المرسلة مع حالتها وتفاصيلها */
+/* التسعيرات السابقة: سجل الطلبات، مقارنة العروض، والترسية */
 (function () {
   var d = document.getElementById('vd-rfqh'), b = document.getElementById('vd-rfqh-btn'); if (!d || !b) return;
-  var V = window.VD || {}, R = V.R || {}, T = function (k) { return R[k] || k; }, body = document.getElementById('rfqh-body');
+  var V = window.VD || {}, R = V.R || {}, T = function (k) { return R[k] || k; }, body = document.getElementById('rfqh-body'), sub = document.getElementById('rfqh-sub'), sub0 = sub ? sub.textContent : '';
   var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ST = { waiting: T('بانتظار الردود'), quoted: T('وصلت عروض'), won: T('تمت الترسية'), lost: T('لم تُرسَ'), closed: T('مغلق') };
-  var lang = document.documentElement.lang || 'ar', list = [], q = '', fs = '', cur = null;
-  var dt = function (s) { var x = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(x) ? s : x.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + x.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }); };
-  var pill = function (st) { return '<span class="rfqh-st rfqh-st-' + esc(st) + '">' + esc(ST[st] || st) + '</span>'; };
+  var CUR = ['SAR', 'USD', 'EUR', 'AED', 'EGP', 'KWD', 'QAR', 'BHD', 'OMR', 'GBP'];
+  var lang = document.documentElement.lang || 'ar', EN = lang === 'en', RTL = document.documentElement.dir === 'rtl';
+  var list = [], q = '', fs = '', sort = 'new', cur = null;
+  var nIt = function (n) { return n + ' ' + (EN ? (n === 1 ? 'item' : 'items') : (n >= 3 && n <= 10 ? 'بنود' : 'بند')); }, nCo = function (n) { return EN ? (n === 1 ? 'company' : 'companies') : (n >= 3 && n <= 10 ? 'شركات' : 'شركة'); };
+  var num = function (v) { return Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+  var money = function (b) { return b ? '<bdi dir="ltr">' + num(b.v) + (b.cur ? ' ' + esc(b.cur) : '') + '</bdi>' : ''; };
+  var dOnly = function (s) { var x = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(x) ? s : x.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }); };
+  var dt = function (s) { var x = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(x) ? s : dOnly(s) + ' · ' + x.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }); };
+  var ago = function (s) { var x = new Date(String(s).replace(' ', 'T') + 'Z'), m = Math.round((Date.now() - x) / 60000); if (isNaN(m)) return ''; if (m < 60) return EN ? Math.max(1, m) + 'm ago' : 'منذ ' + Math.max(1, m) + ' د'; var h = Math.round(m / 60); if (h < 24) return EN ? h + 'h ago' : 'منذ ' + h + ' س'; var dd = Math.round(h / 24); return EN ? dd + 'd ago' : 'منذ ' + dd + ' يوم'; };
+  /* آخر موعد: نصّ من الملف، نحوّله لتاريخ إن أمكن */
+  function dl(s) { if (!s) return null; var m = String(s).match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})|(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/), x = m ? (m[1] ? new Date(+m[1], m[2] - 1, +m[3]) : new Date(+m[6], m[5] - 1, +m[4])) : new Date(s);
+    if (isNaN(x)) return { raw: s }; var t = new Date(); t.setHours(0, 0, 0, 0); return { raw: s, date: x, days: Math.round((x - t) / 864e5) }; }
+  function dlBadge(s, open) { var x = dl(s); if (!x) return '<span class="rfqh-mute">—</span>'; if (!x.date) return '<span dir="auto">' + esc(x.raw) + '</span>';
+    var lbl = x.date.toLocaleDateString(lang, { day: 'numeric', month: 'short' }), tag = '';
+    if (open) { if (x.days < 0) tag = '<em class="rfqh-dl-x">' + esc(T('فات الموعد')) + '</em>'; else if (x.days === 0) tag = '<em class="rfqh-dl-w">' + esc(T('اليوم')) + '</em>'; else if (x.days <= 3) tag = '<em class="rfqh-dl-w">' + esc(EN ? 'in ' + x.days + 'd' : 'بعد ' + x.days + ' يوم') + '</em>'; }
+    return '<span class="rfqh-dl">' + esc(lbl) + tag + '</span>'; }
+  var isOpen = function (st) { return st === 'waiting' || st === 'quoted'; };
+  var pill = function (st) { return '<span class="rfqh-st rfqh-st-' + esc(st) + '"><i></i>' + esc(ST[st] || st) + '</span>'; };
+  var ini = function (n) { return esc(String(n || '?').trim().charAt(0).toUpperCase()); };
   function api(qs) { return fetch(V.url + (V.url.indexOf('?') < 0 ? '?' : '&') + qs, { credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   function post(o) { var fd = new FormData(); fd.append('_csrf', V.csrf); Object.keys(o).forEach(function (k) { fd.append(k, o[k]); }); return fetch(V.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': V.csrf } }).then(function (r) { return r.json(); }); }
-  function sk() { body.innerHTML = '<div class="rfqh-sk"></div><div class="rfqh-sk"></div><div class="rfqh-sk"></div>'; }
-  function err() { body.innerHTML = '<div class="rfqh-empty"><b>' + esc(T('تعذّر التحميل.')) + '</b><button type="button" class="btn-ghost" data-rfqh-retry>' + esc(T('حاول مرة أخرى')) + '</button></div>'; }
+  function toast(m) { var t = document.createElement('div'); t.className = 'rfqh-toast'; t.textContent = m; d.appendChild(t); setTimeout(function () { t.classList.add('on'); }, 10); setTimeout(function () { t.classList.remove('on'); setTimeout(function () { t.remove(); }, 300); }, 1800); }
+  function sk() { body.innerHTML = '<div class="rfqh-kpi5">' + '<div class="rfqh-sk s"></div>'.repeat(5) + '</div>' + '<div class="rfqh-sk"></div>'.repeat(4); }
+  function err() { body.innerHTML = '<div class="rfqh-empty"><span class="rfqh-empty-ic">⚠️</span><b>' + esc(T('تعذّر التحميل.')) + '</b><button type="button" class="btn-ghost" data-rfqh-retry>' + esc(T('حاول مرة أخرى')) + '</button></div>'; }
   function load(then) { sk(); api('ajax=rfqs').then(function (j) { if (!j.ok) throw 0; list = j.items; if (then) then(); else drawList(); }).catch(err); }
+
+  /* ---------- القائمة ---------- */
   function drawList() {
-    cur = null;
-    if (!list.length) { body.innerHTML = '<div class="rfqh-empty"><span class="rfqh-empty-ic">📄</span><b>' + esc(T('لا توجد تسعيرات سابقة بعد')) + '</b><span>' + esc(T('أرسل أول طلب تسعير من زر «تسعير RFQ»، وسيظهر هنا.')) + '</span></div>'; return; }
-    var cnt = {}; list.forEach(function (r) { cnt[r.status] = (cnt[r.status] || 0) + 1; });
-    var h = '<div class="rfqh-tools"><label class="rfqh-q"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rfqh-q" placeholder="' + esc(T('ابحث بعنوان الطلب أو العميل أو الشركة')) + '" value="' + esc(q) + '"></label>'
-      + '<div class="rfqh-chips"><button type="button" data-fs=""' + (fs === '' ? ' class="on"' : '') + '>' + esc(T('كل الحالات')) + ' <b>' + list.length + '</b></button>'
-      + Object.keys(ST).filter(function (k) { return cnt[k]; }).map(function (k) { return '<button type="button" data-fs="' + k + '"' + (fs === k ? ' class="on"' : '') + '>' + esc(ST[k]) + ' <b>' + cnt[k] + '</b></button>'; }).join('') + '</div></div><div id="rfqh-list"></div>';
-    body.innerHTML = h; rows();
+    cur = null; if (sub) sub.textContent = sub0;
+    if (!list.length) { body.innerHTML = '<div class="rfqh-empty"><span class="rfqh-empty-ic">📄</span><b>' + esc(T('لا توجد تسعيرات سابقة بعد')) + '</b><span>' + esc(T('أرسل أول طلب تسعير من زر «تسعير RFQ»، وسيظهر هنا.')) + '</span><button type="button" class="btn-primary" data-rfqh-new>' + esc(T('تسعير RFQ')) + '</button></div>'; return; }
+    var cnt = {}, sentCos = 0, repCos = 0; list.forEach(function (r) { cnt[r.status] = (cnt[r.status] || 0) + 1; sentCos += r.sent; repCos += r.replied || 0; });
+    var openN = (cnt.waiting || 0) + (cnt.quoted || 0), rate = sentCos ? Math.round(100 * repCos / sentCos) : 0, closedN = (cnt.won || 0) + (cnt.lost || 0), winR = closedN ? Math.round(100 * (cnt.won || 0) / closedN) : null;
+    var k = function (v, l, s2, cls) { return '<div class="rfqh-k' + (cls ? ' ' + cls : '') + '"><span>' + esc(l) + '</span><b>' + v + '</b>' + (s2 ? '<small>' + s2 + '</small>' : '') + '</div>'; };
+    var h = '<div class="rfqh-kpi5">' + k(list.length, T('كل الطلبات'), esc(T('مفتوحة')) + ': ' + openN)
+      + k(cnt.waiting || 0, T('بانتظار الردود'), '', 'w') + k(cnt.quoted || 0, T('وصلت عروض'), '', 'q')
+      + k(cnt.won || 0, T('تمت الترسية'), winR == null ? '' : esc(T('نسبة الترسية')) + ': ' + winR + '%', 'g')
+      + k(rate + '%', T('نسبة الردود'), '<bdi dir="ltr">' + repCos + ' / ' + sentCos + '</bdi> ' + esc(nCo(sentCos)), '') + '</div>';
+    h += '<div class="rfqh-tools"><label class="rfqh-q"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rfqh-q" placeholder="' + esc(T('ابحث بعنوان الطلب أو العميل أو الشركة')) + '" value="' + esc(q) + '"></label>'
+      + '<select id="rfqh-sort" class="rfqh-sel"><option value="new">' + esc(T('الأحدث أولًا')) + '</option><option value="old">' + esc(T('الأقدم أولًا')) + '</option><option value="dl">' + esc(T('أقرب موعد')) + '</option></select>'
+      + '<button type="button" class="btn-ghost rfqh-exp" data-rfqh-csv>⬇ ' + esc(T('تصدير CSV')) + '</button></div>'
+      + '<div class="rfqh-seg"><button type="button" data-fs=""' + (fs === '' ? ' class="on"' : '') + '>' + esc(T('الكل')) + ' <b>' + list.length + '</b></button>'
+      + Object.keys(ST).map(function (s2) { return '<button type="button" data-fs="' + s2 + '"' + (fs === s2 ? ' class="on"' : '') + (cnt[s2] ? '' : ' disabled') + '><i class="rfqh-dot-' + s2 + '"></i>' + esc(ST[s2]) + ' <b>' + (cnt[s2] || 0) + '</b></button>'; }).join('') + '</div>'
+      + '<div class="rfqh-tbl"><div class="rfqh-th"><span>' + esc(T('طلب التسعير')) + '</span><span>' + esc(T('الشركات')) + '</span><span>' + esc(T('الردود')) + '</span><span>' + esc(T('أفضل عرض')) + '</span><span>' + esc(T('آخر موعد')) + '</span><span>' + esc(T('الحالة')) + '</span></div><div id="rfqh-list"></div></div>';
+    body.innerHTML = h; document.getElementById('rfqh-sort').value = sort; rows();
     document.getElementById('rfqh-q').addEventListener('input', function (e) { q = e.target.value; rows(); });
+    document.getElementById('rfqh-sort').addEventListener('change', function (e) { sort = e.target.value; rows(); });
+  }
+  function filtered() {
+    var t = q.trim().toLowerCase();
+    var it = list.filter(function (r) { return (!fs || r.status === fs) && (!t || [r.title, r.client, r.file, r.by, r.winner].concat(r.cos).join(' ').toLowerCase().indexOf(t) >= 0); });
+    var dv = function (r) { var x = dl(r.deadline); return x && x.date ? x.date.getTime() : 9e15; };
+    var tv = function (r) { return Date.parse(String(r.at).replace(' ', 'T') + 'Z') || r.id; };
+    it.sort(function (a2, b2) { return sort === 'old' ? tv(a2) - tv(b2) : sort === 'dl' ? (isOpen(b2.status) - isOpen(a2.status)) || dv(a2) - dv(b2) : tv(b2) - tv(a2); });
+    return it;
   }
   function rows() {
-    var t = q.trim().toLowerCase(), box = document.getElementById('rfqh-list'); if (!box) return;
-    var it = list.filter(function (r) { return (!fs || r.status === fs) && (!t || [r.title, r.client, r.file, r.by].concat(r.cos).join(' ').toLowerCase().indexOf(t) >= 0); });
+    var box = document.getElementById('rfqh-list'); if (!box) return; var it = filtered();
     box.innerHTML = it.length ? it.map(function (r) {
-      return '<button type="button" class="rfqh-row" data-rid="' + r.id + '"><span class="rfqh-ic">RFQ</span><span class="rfqh-main"><b>' + esc(r.title || r.file || T('طلب بدون عنوان')) + '</b><small>' + (r.client ? esc(T('العميل')) + ': ' + esc(r.client) + ' · ' : '') + esc(dt(r.at)) + (r.by ? ' · ' + esc(r.by) : '') + '</small>'
-        + (r.cos.length ? '<span class="rfqh-cos">' + r.cos.map(function (c) { return '<i>' + esc(c) + '</i>'; }).join('') + (r.total > r.cos.length ? '<i>+' + (r.total - r.cos.length) + '</i>' : '') + '</span>' : '') + '</span>'
-        + '<span class="rfqh-side">' + pill(r.status) + '<small>' + r.items + ' ' + esc(T('بند')) + ' · ' + r.sent + '/' + r.total + ' ' + esc(T('أُرسل')) + '</small></span></button>'; }).join('') : '<div class="rfqh-empty"><b>' + esc(T('لا توجد نتائج مطابقة')) + '</b></div>';
+      var rp = r.sent ? Math.round(100 * (r.replied || 0) / r.sent) : 0;
+      return '<button type="button" class="rfqh-tr" data-rid="' + r.id + '">'
+        + '<span class="rfqh-c1"><span class="rfqh-ic">RFQ</span><span class="rfqh-main"><b>' + esc(r.title || r.file || T('طلب بدون عنوان')) + '</b><small>' + [r.client ? '<bdi>' + esc(r.client) + '</bdi>' : '', '<bdi title="' + esc(dt(r.at)) + '">' + esc(ago(r.at)) + '</bdi>', r.by ? '<bdi>' + esc(r.by) + '</bdi>' : '', '<bdi>' + esc(nIt(r.items)) + '</bdi>'].filter(Boolean).join(' · ') + '</small></span></span>'
+        + '<span class="rfqh-c2" data-l="' + esc(T('الشركات')) + '"><span class="rfqh-avs">' + r.cos.slice(0, 4).map(function (c) { return '<i title="' + esc(c) + '">' + ini(c) + '</i>'; }).join('') + (r.total > 4 ? '<i class="more">+' + (r.total - 4) + '</i>' : '') + '</span></span>'
+        + '<span class="rfqh-c3" data-l="' + esc(T('الردود')) + '"><span class="rfqh-prog"><i style="width:' + rp + '%"></i></span><small><bdi dir="ltr">' + (r.replied || 0) + ' / ' + r.sent + '</bdi>' + (r.sent < r.total ? ' · <em>' + (r.total - r.sent) + ' ' + esc(T('لم يُرسل')) + '</em>' : '') + '</small></span>'
+        + '<span class="rfqh-c4" data-l="' + esc(T('أفضل عرض')) + '">' + (r.winner ? '<span class="rfqh-win">🏆 ' + esc(r.winner) + '</span>' : r.best ? '<b>' + money(r.best) + '</b><small>' + esc(r.best.name) + '</small>' : '<span class="rfqh-mute">—</span>') + '</span>'
+        + '<span class="rfqh-c5" data-l="' + esc(T('آخر موعد')) + '">' + dlBadge(r.deadline, isOpen(r.status)) + '</span>'
+        + '<span class="rfqh-c6">' + pill(r.status) + '</span></button>'; }).join('')
+      : '<div class="rfqh-empty"><b>' + esc(T('لا توجد نتائج مطابقة')) + '</b><button type="button" class="btn-ghost" data-rfqh-clear>' + esc(T('امسح البحث والتصفية')) + '</button></div>';
   }
-  function open1(id) {
-    sk(); api('ajax=rfq&id=' + id).then(function (j) { if (!j.ok) throw 0; cur = j.r; drawOne(); }).catch(err);
+  function csv() {
+    var c = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [[T('طلب التسعير'), T('العميل'), T('التاريخ'), T('أرسله'), T('البنود'), T('أُرسل'), T('الردود'), T('أفضل عرض'), T('العملة'), T('رسا على'), T('آخر موعد'), T('الحالة')].map(c).join(',')];
+    filtered().forEach(function (r) { lines.push([r.title || r.file, r.client, r.at, r.by, r.items, r.sent + '/' + r.total, r.replied || 0, r.best ? r.best.v : '', r.best ? r.best.cur : '', r.winner, r.deadline, ST[r.status] || r.status].map(c).join(',')); });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'rfq-history.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  /* ---------- تفاصيل الطلب ---------- */
+  function open1(id) { sk(); api('ajax=rfq&id=' + id).then(function (j) { if (!j.ok) throw 0; cur = j.r; drawOne(); }).catch(err); }
+  function sync() { list.forEach(function (x) { if (x.id !== cur.id) return; x.status = cur.status; var rs = cur.results; x.replied = rs.filter(function (c) { return c.reply === 'replied'; }).length;
+    var w = rs.filter(function (c) { return c.award; })[0]; x.winner = w ? w.name : ''; var bst = null; rs.forEach(function (c) { if (c.reply === 'replied' && c.price !== '' && c.price != null) { var v = +c.price; if (!bst || v < bst.v) bst = { v: v, cur: c.cur || '', name: c.name }; } }); x.best = bst; }); }
+  function offers() {
+    var r = cur, rs = r.results, low = null; rs.forEach(function (c) { if (c.reply === 'replied' && c.price !== '' && c.price != null && (low == null || +c.price < low)) low = +c.price; });
+    var rep = rs.filter(function (c) { return c.reply === 'replied'; }).length;
+    return '<div class="rfqh-card"><div class="rfqh-card-h"><h4>' + esc(T('مقارنة العروض')) + '</h4><small>' + esc(T('سجّل ردّ كل شركة وسعرها، ثم اختر العرض الفائز.')) + '</small><span class="rfqh-chip"><bdi dir="ltr">' + rep + ' / ' + rs.length + '</bdi> ' + esc(T('ردّت')) + '</span></div>'
+      + '<div class="rfqh-offers">' + rs.map(function (c) {
+        var isLow = c.reply === 'replied' && low != null && c.price !== '' && c.price != null && +c.price === low && rep > 1, pc = c.cur || 'SAR';
+        return '<div class="rfqh-of' + (c.award ? ' won' : '') + (c.ok ? '' : ' off') + '" data-cid="' + c.id + '">'
+          + '<div class="rfqh-of-n"><span class="rfqh-av">' + ini(c.name) + '</span><span class="min-w-0"><b>' + esc(c.name) + '</b>' + (c.ok ? '<small dir="ltr">' + esc((c.to || []).join(', ')) + '</small>' : '<small class="rfqh-err">' + esc(T('لم يُرسل')) + (c.error ? ': ' + esc(c.error) : '') + '</small>') + '</span>'
+          + (c.award ? '<span class="rfqh-tag-won">🏆 ' + esc(T('الفائز')) + '</span>' : isLow ? '<span class="rfqh-tag-low">' + esc(T('أقل سعر')) + '</span>' : '') + '</div>'
+          + (c.ok ? '<div class="rfqh-of-f"><div class="rfqh-rep">' + [['', T('لم يردّ')], ['replied', T('ردّ بعرض')], ['declined', T('اعتذر')]].map(function (o) { return '<button type="button" data-rep="' + o[0] + '"' + ((c.reply || '') === o[0] ? ' class="on"' : '') + '>' + esc(o[1]) + '</button>'; }).join('') + '</div>'
+            + '<label class="rfqh-price"><input type="text" inputmode="decimal" dir="ltr" data-f="price" value="' + esc(c.price ? num(c.price) : '') + '" placeholder="' + esc(T('السعر')) + '"' + (c.reply === 'declined' ? ' disabled' : '') + '><select data-f="cur">' + CUR.map(function (x) { return '<option' + (x === pc ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>'
+            + '<input type="text" class="rfqh-lead" data-f="lead" dir="auto" value="' + esc(c.lead || '') + '" placeholder="' + esc(T('مدة التوريد')) + '"' + (c.reply === 'declined' ? ' disabled' : '') + '>'
+            + '<button type="button" class="rfqh-award' + (c.award ? ' on' : '') + '" data-award="' + (c.award ? 0 : 1) + '"' + (c.reply === 'declined' ? ' disabled' : '') + '>' + esc(c.award ? T('إلغاء الترسية') : T('ترسية')) + '</button></div>' : '')
+          + '</div>'; }).join('') + '</div></div>';
   }
   function drawOne() {
-    var r = cur, h = '<div class="rfqh-top"><button type="button" class="btn-ghost" data-rfqh-back>' + (document.documentElement.dir === 'rtl' ? '→ ' : '← ') + esc(T('رجوع')) + '</button>' + (r.has_file ? '<a class="btn-ghost" href="' + esc(r.dl) + '">⬇ ' + esc(T('نزّل الملف الأصلي')) + '</a>' : '') + '</div>';
-    h += '<div class="rfqh-head"><div class="min-w-0"><h3>' + esc(r.title || r.file || T('طلب بدون عنوان')) + '</h3><p>' + [r.client ? esc(T('العميل')) + ': ' + esc(r.client) : '', r.deadline ? esc(T('آخر موعد')) + ': ' + esc(r.deadline) : '', esc(dt(r.at)), r.by ? esc(T('أرسله')) + ': ' + esc(r.by) : '', esc(T('المرسِل')) + ': ' + esc(r.sender === 'personal' ? T('بإيميلي الشخصي') : T('بإيميل الشركة'))].filter(Boolean).join(' · ') + '</p></div>'
-      + '<label class="rfqh-stsel"><span>' + esc(T('الحالة')) + '</span><select id="rfqh-st">' + Object.keys(ST).map(function (k) { return '<option value="' + k + '"' + (k === r.status ? ' selected' : '') + '>' + esc(ST[k]) + '</option>'; }).join('') + '</select></label></div>';
-    h += '<div class="rfqh-kpis"><div><b>' + r.items.length + '</b><span>' + esc(T('البنود')) + '</span></div><div><b>' + r.total + '</b><span>' + esc(T('الشركات')) + '</span></div><div><b>' + r.sent + '</b><span>' + esc(T('أُرسل')) + '</span></div></div>';
-    if (r.items.length) h += '<h4 class="rfqh-h">' + esc(T('البنود')) + '</h4><div class="rfqh-tw"><table class="rfq-tbl"><tr><th>#</th><th>' + esc(T('البند')) + '</th><th>' + esc(T('الكمية')) + '</th><th>' + esc(T('المواصفات')) + '</th></tr>' + r.items.map(function (x, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.item) + '</td><td>' + esc(x.qty || '—') + '</td><td>' + esc(x.spec || '—') + '</td></tr>'; }).join('') + '</table></div>';
-    h += '<h4 class="rfqh-h">' + esc(T('الشركات')) + '</h4><ul class="rfqh-cl">' + r.results.map(function (c) {
-      return '<li><div class="rfqh-cl-h"><b>' + esc(c.name) + '</b>' + (c.ok ? '<span class="rfq-tag rfq-tag-v">' + esc(T('أُرسل')) + '</span>' : '<span class="rfq-tag rfq-tag-x">' + esc(T('لم يُرسل')) + '</span>') + '</div>'
-        + (c.to && c.to.length ? '<small>' + esc(T('أرسل إلى')) + ': <bdi dir="ltr">' + esc(c.to.join(', ')) + '</bdi></small>' : '') + (c.subject ? '<small>✉ ' + esc(c.subject) + '</small>' : '')
-        + (c.items && c.items.length ? '<span class="rfqh-cos">' + c.items.map(function (x) { return '<i>' + esc(x) + '</i>'; }).join('') + '</span>' : '')
-        + (c.att_names && c.att_names.length ? '<small>📎 ' + esc(c.att_names.join(' · ')) + '</small>' : '') + (!c.ok && c.error ? '<small class="rfqh-err">' + esc(c.error) + '</small>' : '') + '</li>'; }).join('') + '</ul>';
-    h += '<h4 class="rfqh-h">' + esc(T('ملاحظات')) + ' <small id="rfqh-saved" hidden>✓ ' + esc(T('حُفظ')) + '</small></h4><textarea id="rfqh-note" class="rfqh-note" rows="3" placeholder="' + esc(T('اكتب ملاحظاتك عن العروض والأسعار…')) + '" dir="auto">' + esc(r.note) + '</textarea>';
-    h += '<div class="rfqh-foot"><button type="button" class="rfqh-del" data-rfqh-del>' + esc(T('حذف الطلب')) + '</button></div>';
-    body.innerHTML = h; body.scrollTop = 0;
-    var saved = function () { var s = document.getElementById('rfqh-saved'); if (s) { s.hidden = false; setTimeout(function () { s.hidden = true; }, 1500); } };
-    document.getElementById('rfqh-st').addEventListener('change', function (e) { var v = e.target.value; post({ action: 'rfq_upd', id: r.id, status: v }).then(function (j) { if (j.ok) { r.status = v; list.forEach(function (x) { if (x.id === r.id) x.status = v; }); saved(); } }); });
+    var r = cur; if (sub) sub.textContent = T('تفاصيل الطلب ومقارنة العروض');
+    var flow = ['waiting', 'quoted', 'won'], fi = flow.indexOf(r.status);
+    var h = '<div class="rfqh-bar"><button type="button" class="btn-ghost" data-rfqh-back>' + (RTL ? '→ ' : '← ') + esc(T('كل الطلبات')) + '</button><span class="rfqh-nav"><button type="button" data-step="-1" title="' + esc(T('السابق')) + '">' + (RTL ? '›' : '‹') + '</button><button type="button" data-step="1" title="' + esc(T('التالي')) + '">' + (RTL ? '‹' : '›') + '</button></span></div>';
+    h += '<div class="rfqh-hero"><div class="min-w-0"><div class="rfqh-hero-t"><h3 dir="auto">' + esc(r.title || r.file || T('طلب بدون عنوان')) + '</h3>' + pill(r.status) + '</div><p>' + [r.client ? '<bdi>' + esc(r.client) + '</bdi>' : '', '<bdi>' + esc(dt(r.at)) + '</bdi>', r.by ? '<bdi>' + esc(T('أرسله')) + ' ' + esc(r.by) + '</bdi>' : ''].filter(Boolean).join(' · ') + '</p></div>'
+      + '<div class="rfqh-hero-a">' + (r.has_file ? '<a class="btn-ghost" href="' + esc(r.dl) + '">⬇ ' + esc(T('الملف الأصلي')) + '</a>' : '') + '</div></div>';
+    h += '<div class="rfqh-flow">' + flow.map(function (s2, i) { return '<button type="button" data-set="' + s2 + '" class="' + (r.status === s2 ? 'on' : fi > i ? 'ok' : '') + '"><span>' + (fi > i ? '✓' : i + 1) + '</span>' + esc(ST[s2]) + '</button>'; }).join('<i></i>')
+      + '<span class="rfqh-flow-x"><button type="button" data-set="lost"' + (r.status === 'lost' ? ' class="on lost"' : '') + '>' + esc(ST.lost) + '</button><button type="button" data-set="closed"' + (r.status === 'closed' ? ' class="on"' : '') + '>' + esc(ST.closed) + '</button></span></div>';
+    var rep = r.results.filter(function (c) { return c.reply === 'replied'; }).length, x = dl(r.deadline);
+    var side = '<div class="rfqh-card rfqh-sum"><div><b>' + r.items.length + '</b><span>' + esc(T('البنود')) + '</span></div><div><b>' + r.sent + '<small>/' + r.total + '</small></b><span>' + esc(T('أُرسل')) + '</span></div><div><b>' + rep + '</b><span>' + esc(T('ردّت')) + '</span></div></div>'
+      + '<div class="rfqh-card rfqh-meta">' + (r.deadline ? '<div><span>' + esc(T('آخر موعد')) + '</span><b>' + (x && x.date ? esc(dOnly(x.date.toISOString().slice(0, 10))) : '<span dir="auto">' + esc(r.deadline) + '</span>') + '</b>' + (x && x.date && isOpen(r.status) ? '<small class="' + (x.days < 0 ? 'x' : x.days <= 3 ? 'w' : '') + '">' + esc(x.days < 0 ? T('فات الموعد') : x.days === 0 ? T('اليوم') : (EN ? x.days + ' days left' : 'باقي ' + x.days + ' يوم')) + '</small>' : '') + '</div>' : '')
+      + (r.client ? '<div><span>' + esc(T('العميل')) + '</span><b dir="auto">' + esc(r.client) + '</b></div>' : '')
+      + '<div><span>' + esc(T('المرسل')) + '</span><b>' + esc(r.sender === 'personal' ? T('إيميلي الشخصي') : T('إيميل الشركة')) + '</b></div>'
+      + (r.file ? '<div><span>' + esc(T('الملف')) + '</span><b dir="auto" class="rfqh-fn">' + esc(r.file) + '</b></div>' : '') + '</div>'
+      + '<div class="rfqh-card"><h4 class="rfqh-h">' + esc(T('ملاحظات')) + ' <small id="rfqh-saved" hidden>✓ ' + esc(T('حُفظ')) + '</small></h4><textarea id="rfqh-note" class="rfqh-note" rows="4" placeholder="' + esc(T('اكتب ملاحظاتك عن العروض والأسعار…')) + '" dir="auto">' + esc(r.note) + '</textarea></div>'
+      + '<button type="button" class="rfqh-del" data-rfqh-del>🗑 ' + esc(T('حذف الطلب')) + '</button>';
+    var main = offers();
+    if (r.items.length) main += '<div class="rfqh-card"><div class="rfqh-card-h"><h4>' + esc(T('البنود')) + '</h4><span class="rfqh-chip">' + r.items.length + '</span></div><div class="rfqh-tw"><table class="rfq-tbl"><tr><th>#</th><th>' + esc(T('البند')) + '</th><th>' + esc(T('الكمية')) + '</th><th>' + esc(T('المواصفات')) + '</th></tr>'
+      + r.items.map(function (it, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(it.item) + '</td><td>' + esc(it.qty || '—') + '</td><td>' + esc(it.spec || '—') + '</td></tr>'; }).join('') + '</table></div></div>';
+    main += '<div class="rfqh-card"><div class="rfqh-card-h"><h4>' + esc(T('الرسائل المرسلة')) + '</h4></div>' + r.results.map(function (c) {
+      return '<details class="rfqh-mail"><summary><b>' + esc(c.name) + '</b>' + (c.ok ? '<span class="rfq-tag rfq-tag-v">' + esc(T('أُرسل')) + '</span>' : '<span class="rfq-tag rfq-tag-x">' + esc(T('لم يُرسل')) + '</span>') + '<small dir="ltr">' + esc((c.to || []).join(', ')) + '</small></summary><div>'
+        + (c.subject ? '<p>✉ <span dir="auto">' + esc(c.subject) + '</span></p>' : '') + (c.items && c.items.length ? '<span class="rfqh-cos">' + c.items.map(function (x2) { return '<i>' + esc(x2) + '</i>'; }).join('') + '</span>' : '')
+        + (c.att_names && c.att_names.length ? '<p>📎 ' + esc(c.att_names.join(' · ')) + '</p>' : '') + (!c.ok && c.error ? '<p class="rfqh-err">' + esc(c.error) + '</p>' : '') + '</div></details>'; }).join('') + '</div>';
+    body.innerHTML = h + '<div class="rfqh-grid"><div class="rfqh-col">' + main + '</div><aside class="rfqh-col">' + side + '</aside></div>'; body.scrollTop = 0;
+    var saved = function () { var s2 = document.getElementById('rfqh-saved'); if (s2) { s2.hidden = false; setTimeout(function () { s2.hidden = true; }, 1500); } };
     var nt = document.getElementById('rfqh-note'), tm; nt.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { post({ action: 'rfq_upd', id: r.id, note: nt.value }).then(function (j) { if (j.ok) { r.note = nt.value; saved(); } }); }, 700); });
   }
+  function setStatus(v) { if (!cur || cur.status === v) return; var old = cur.status; cur.status = v; sync(); drawOne();
+    post({ action: 'rfq_upd', id: cur.id, status: v }).then(function (j) { if (!j.ok) throw 0; toast(T('حُفظت الحالة')); }).catch(function () { cur.status = old; sync(); drawOne(); toast(T('تعذّر الحفظ')); }); }
+  function co(cid, o, redraw) { o.action = 'rfq_co'; o.id = cur.id; o.cid = cid;
+    return post(o).then(function (j) { if (!j.ok) throw 0; cur.results = j.results; cur.status = j.status; sync(); if (redraw) drawOne(); else { var s2 = body.querySelector('.rfqh-hero .rfqh-st'); if (s2) s2.outerHTML = pill(cur.status); } toast(T('حُفظ')); }).catch(function () { toast(T('تعذّر الحفظ')); }); }
+  body.addEventListener('change', function (e) { var f = e.target.dataset.f, of = e.target.closest('[data-cid]'); if (!f || !of || !cur) return; var o = {}; o[f] = e.target.value; co(+of.dataset.cid, o, f === 'price'); });
   body.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-rid],[data-fs],[data-rfqh-back],[data-rfqh-del],[data-rfqh-retry]'); if (!t) return;
+    var t = e.target.closest('[data-rid],[data-fs],[data-rfqh-back],[data-rfqh-del],[data-rfqh-retry],[data-rfqh-csv],[data-rfqh-clear],[data-rfqh-new],[data-set],[data-rep],[data-award],[data-step]'); if (!t || t.disabled) return;
     if (t.dataset.rid) return open1(t.dataset.rid);
     if (t.hasAttribute('data-fs')) { fs = t.dataset.fs; body.querySelectorAll('[data-fs]').forEach(function (x) { x.classList.toggle('on', x === t); }); return rows(); }
     if (t.hasAttribute('data-rfqh-back')) return drawList();
     if (t.hasAttribute('data-rfqh-retry')) return load();
+    if (t.hasAttribute('data-rfqh-csv')) return csv();
+    if (t.hasAttribute('data-rfqh-clear')) { q = ''; fs = ''; return drawList(); }
+    if (t.hasAttribute('data-rfqh-new')) { d.close(); var rb = document.getElementById('vd-rfq-btn'); if (rb) rb.click(); return; }
+    if (t.dataset.set) return setStatus(t.dataset.set);
+    if (t.dataset.step) { var it = filtered(), i = it.findIndex(function (x) { return x.id === cur.id; }), n = it[i + +t.dataset.step]; if (n) open1(n.id); return; }
+    var of = t.closest('[data-cid]');
+    if (t.hasAttribute('data-rep') && of) return co(+of.dataset.cid, { reply: t.dataset.rep }, true);
+    if (t.hasAttribute('data-award') && of) return co(+of.dataset.cid, { award: t.dataset.award }, true);
     if (t.hasAttribute('data-rfqh-del')) { if (!cur || !confirm(T('هل تحذف هذا الطلب من السجل؟'))) return; t.disabled = true;
-      post({ action: 'rfq_del', id: cur.id }).then(function (j) { if (!j.ok) { t.disabled = false; return; } list = list.filter(function (x) { return x.id !== cur.id; }); drawList(); }); }
+      post({ action: 'rfq_del', id: cur.id }).then(function (j) { if (!j.ok) { t.disabled = false; return; } list = list.filter(function (x) { return x.id !== cur.id; }); drawList(); toast(T('حُذف الطلب')); }); }
   });
+  d.addEventListener('keydown', function (e) { if (!cur || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { var st = (e.key === 'ArrowLeft') === RTL ? 1 : -1, nb = body.querySelector('[data-step="' + st + '"]'); if (nb) nb.click(); } });
   function show(id) { if (!d.open) d.showModal(); load(id ? function () { open1(id); } : null); }
   b.addEventListener('click', function () { show(); });
   d.querySelectorAll('[data-rfqh-close]').forEach(function (x) { x.addEventListener('click', function () { d.close(); }); });
