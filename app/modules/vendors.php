@@ -82,6 +82,7 @@ function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime,
             . "1) Extract every line item that needs pricing (hardware, software, licenses, services). Merge obvious duplicates. Keep item names short and in the document's language; keep quantities and key specs.\n"
             . "2) For each item, choose 1-3 matching services ONLY from the SERVICES list (exact names), most relevant first.\n"
             . "3) If the item names or clearly implies a brand/manufacturer, put it in brands using the exact name from the VENDORS list when it exists.\n"
+            . "Write title, client, item and spec in English (translate them if the file is in Arabic), and keep brand names, model and part numbers exactly as written.\n"
             . "Reply with JSON only: {\"title\":\"short RFQ title\",\"client\":\"issuing organization or empty\",\"deadline\":\"submission deadline or empty\",\"items\":[{\"item\":\"\",\"qty\":\"\",\"spec\":\"one short line\",\"services\":[\"\"],\"brands\":[\"\"]}]}\n"
             . "SERVICES:\n- " . implode("\n- ", $svcList) . "\nVENDORS: " . implode(', ', array_column($vs, 'name'));
         $GLOBALS['__kb_skip'] = 1;

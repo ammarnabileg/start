@@ -287,9 +287,9 @@
   });
   /* ---------- الخطوة 3: معاينة رسالة لكل شركة ---------- */
   function itemsOf(id) { var out = []; J.items.forEach(function (it, i) { if (sel[i] && sel[i][id]) out.push({ item: it.item, qty: it.qty, spec: it.spec }); }); return out; }
-  function sign() { return T('مع خالص الشكر،') + '\n' + (V.me || '') + (V.ws ? '\n' + V.ws : ''); }
-  function intro() { return T('تحية طيبة، وبعد،') + '\n\n' + T('نرجو تزويدنا بعرض سعر للبنود الموضحة في الجدول أدناه وفي الملفات المرفقة، متضمنًا سعر الوحدة، ومدة التوريد، والضمان، ومدة صلاحية العرض.') + (J.deadline ? '\n' + T('نأمل استلام العرض قبل:') + ' ' + J.deadline : ''); }
-  function greet(n) { return T('السادة الكرام في') + ' ' + n + (document.documentElement.lang === 'en' ? ',' : '،'); }
+  function sign() { return 'Best regards,\n' + (V.me || '') + (V.ws ? '\n' + V.ws : ''); } // الرسائل للموردين بالإنجليزية دائمًا
+  function intro() { return 'Greetings,\n\nKindly provide us with your best quotation for the items listed in the table below and in the attached files, including unit price, delivery lead time, warranty and quotation validity.' + (J.deadline ? '\nWe would appreciate receiving your offer by: ' + J.deadline + '.' : ''); }
+  function greet(n) { return 'Dear ' + n + ' Team,'; }
   function attChip(a, on, scope, cid) { return '<span class="rfq-at' + (on ? '' : ' off') + '">' + (scope === 'g-toggle' ? '<input type="checkbox" data-act="tog" data-cid="' + cid + '" data-tok="' + a.tok + '"' + (on ? ' checked' : '') + '>' : '📎') + '<bdi dir="ltr">' + esc(a.name) + '</bdi><small>' + kb(a.size) + '</small>'
       + (scope === 'g' ? '<button type="button" data-act="rmg" data-tok="' + a.tok + '" aria-label="×">×</button>' : scope === 'own' ? '<button type="button" data-act="rmo" data-cid="' + cid + '" data-tok="' + a.tok + '" aria-label="×">×</button>' : '') + '</span>'; }
   function drawG() { $('rfq-gatt').innerHTML = G.atts.map(function (a) { return attChip(a, true, 'g'); }).join('') + '<button type="button" class="rfq-add" data-act="addg">+ ' + esc(T('أضف مرفقًا للجميع')) + '</button>'; }
@@ -297,10 +297,10 @@
   function card(id, open) { var c = C[id], it = itemsOf(id);
     return '<details class="rfq-mail" data-card="' + id + '"' + (open ? ' open' : '') + '><summary><span class="rfq-mail-h"><b>' + esc(c.name) + '</b><small>' + it.length + ' ' + esc(T('بند')) + '</small>' + (c.to.length ? '<bdi dir="ltr" class="rfq-mail-to">' + esc(c.to.join(', ')) + '</bdi>' : '<span class="rfq-tag rfq-tag-x">' + esc(T('لا يوجد إيميل')) + '</span>') + '</span></summary>'
       + '<div class="rfq-mail-b"><label class="rfq-lb">' + esc(T('إلى')) + '<input class="rfq-in" dir="ltr" data-f="to" data-cid="' + id + '" value="' + esc(c.to.join(', ')) + '" placeholder="name@company.com"></label>'
-      + '<label class="rfq-lb">' + esc(T('العنوان')) + '<input class="rfq-in" dir="auto" data-f="subject" data-cid="' + id + '" value="' + esc(c.subject) + '"></label>'
-      + '<label class="rfq-lb">' + esc(T('نص الرسالة')) + '<textarea class="rfq-in" rows="6" dir="auto" data-f="body" data-cid="' + id + '">' + esc(c.body) + '</textarea></label>'
-      + '<div class="rfq-tbl"><table><tr><th>#</th><th>' + esc(T('البند')) + '</th><th>' + esc(T('الكمية')) + '</th></tr>' + it.map(function (x, k) { return '<tr><td>' + (k + 1) + '</td><td dir="auto">' + esc(x.item) + (x.spec ? '<small>' + esc(x.spec) + '</small>' : '') + '</td><td>' + esc(x.qty) + '</td></tr>'; }).join('') + '</table></div>'
-      + '<label class="rfq-lb">' + esc(T('النص الختامي')) + (c.fEd ? ' <button type="button" class="rfq-lnk" data-act="useg" data-cid="' + id + '">' + esc(T('استخدم النص العام')) + '</button>' : '') + '<textarea class="rfq-in" rows="3" dir="auto" data-f="footer" data-cid="' + id + '">' + esc(c.footer) + '</textarea></label>'
+      + '<label class="rfq-lb">' + esc(T('العنوان')) + '<input class="rfq-in" dir="auto" data-f="subject" dir="auto" data-cid="' + id + '" value="' + esc(c.subject) + '"></label>'
+      + '<label class="rfq-lb">' + esc(T('نص الرسالة')) + '<textarea class="rfq-in" rows="6" dir="auto" data-f="body" dir="auto" data-cid="' + id + '">' + esc(c.body) + '</textarea></label>'
+      + '<div class="rfq-tbl" dir="ltr"><table><tr><th>#</th><th>Item</th><th>Qty</th></tr>' + it.map(function (x, k) { return '<tr><td>' + (k + 1) + '</td><td dir="auto">' + esc(x.item) + (x.spec ? '<small>' + esc(x.spec) + '</small>' : '') + '</td><td>' + esc(x.qty) + '</td></tr>'; }).join('') + '</table></div>'
+      + '<label class="rfq-lb">' + esc(T('النص الختامي')) + (c.fEd ? ' <button type="button" class="rfq-lnk" data-act="useg" data-cid="' + id + '">' + esc(T('استخدم النص العام')) + '</button>' : '') + '<textarea class="rfq-in" rows="3" dir="auto" data-f="footer" dir="auto" data-cid="' + id + '">' + esc(c.footer) + '</textarea></label>'
       + '<div class="rfq-lb">' + esc(T('المرفقات')) + '<div class="rfq-atts" data-atts="' + id + '">' + cardAtt(id) + '</div></div></div></details>'; }
   function canSend() { return order.filter(function (id) { return C[id].to.length; }).length; }
   function updSend() { var n = canSend(), s = res.querySelector('input[name=rfq-snd]:checked'); go.textContent = T('أرسل الرسائل') + ' (' + n + ')'; go.disabled = !n || !s; }
@@ -309,7 +309,7 @@
     post({ action: 'rfq_prep', ids: ids }).then(function (j) {
       if (!j.ok) throw new Error(j.error || T('حدثت مشكلة.')); senders = j.senders || {}; links = j;
       if (!G) G = { atts: J.tok ? [{ tok: J.tok, name: J.file, size: J.size || 0 }] : [], footer: sign() };
-      order = []; j.companies.forEach(function (co) { order.push(co.id); if (!C[co.id]) C[co.id] = { name: co.name, to: co.emails, subject: T('طلب عرض سعر RFQ') + (J.title ? ': ' + J.title : ''), body: greet(co.name) + '\n\n' + intro(), footer: G.footer, fEd: false, off: {}, own: [] }; else C[co.id].name = co.name; });
+      order = []; j.companies.forEach(function (co) { order.push(co.id); if (!C[co.id]) C[co.id] = { name: co.name, to: co.emails, subject: 'Request for Quotation' + (J.title ? ': ' + J.title : ''), body: greet(co.name) + '\n\n' + intro(), footer: G.footer, fEd: false, off: {}, own: [] }; else C[co.id].name = co.name; });
       order.sort(function (a, x) { return (C[x].to.length ? 1 : 0) - (C[a].to.length ? 1 : 0); });
       var s = senders, opts = (s.company ? '<label class="rfq-snd"><input type="radio" name="rfq-snd" value="company"' + (s.personal ? '' : ' checked') + '><span><b>' + esc(T('إيميل الشركة')) + '</b><small dir="ltr">' + esc(s.company) + '</small></span></label>' : '')
         + (s.personal ? '<label class="rfq-snd"><input type="radio" name="rfq-snd" value="personal" checked><span><b>' + esc(T('إيميلي الشخصي')) + '</b><small dir="ltr">' + esc(s.personal) + '</small></span></label>' : '');
@@ -317,7 +317,7 @@
       var h = '<div class="rfq-sec"><h3>' + esc(T('الإرسال من')) + '</h3>' + (opts ? '<div class="rfq-snds">' + opts + '</div>' : '<div class="rfq-err">' + esc(T('لا يوجد إيميل مربوط للإرسال.')) + ' <a href="' + esc(j.connect) + '">' + esc(T('اربط إيميل الشركة من التكاملات')) + '</a> · <a href="' + esc(j.account) + '">' + esc(T('أو إيميلك من «حسابي»')) + '</a></div>') + '</div>';
       h += '<div class="rfq-sec rfq-glob"><div class="rfq-sec-h"><h3>' + esc(T('للجميع')) + '</h3><button type="button" class="btn-ghost rfq-ai" data-act="ai">✦ ' + esc(T('صياغة بالذكاء الاصطناعي')) + '</button></div>'
         + '<div class="rfq-lb">' + esc(T('مرفقات لكل الرسائل')) + '<div class="rfq-atts" id="rfq-gatt"></div></div>'
-        + '<label class="rfq-lb">' + esc(T('نص يُضاف في آخر كل الرسائل')) + '<textarea class="rfq-in" rows="3" dir="auto" id="rfq-gfoot">' + esc(G.footer) + '</textarea></label></div>';
+        + '<label class="rfq-lb">' + esc(T('نص يُضاف في آخر كل الرسائل')) + '<textarea class="rfq-in" rows="3" dir="auto" id="rfq-gfoot" dir="auto">' + esc(G.footer) + '</textarea></label></div>';
       h += '<div class="rfq-sec"><h3>' + esc(T('رسالة لكل شركة')) + ' <small>' + order.length + (noMail ? ' · ' + noMail + ' ' + esc(T('بلا إيميل')) : '') + '</small></h3><p class="rfq-hint">' + esc(T('كل شركة تصلها رسالة مستقلة بالبنود المطلوبة منها فقط. يمكنك تعديل أي رسالة أو مرفقاتها أو نصها الختامي.')) + '</p>'
         + order.map(function (id, k) { return card(id, k === 0); }).join('') + '</div>';
       res.innerHTML = h; drawG(); back.textContent = T('رجوع'); updSend();
@@ -342,7 +342,7 @@
     if (k === 'tog') { C[id].off[a.dataset.tok] = !a.checked; a.closest('.rfq-at').classList.toggle('off', !a.checked); return; }
     if (k === 'useg') { e.preventDefault(); C[id].footer = G.footer; C[id].fEd = false; refresh(id); return; }
     if (k === 'ai') { a.disabled = true; var o = a.textContent; a.textContent = T('نصيغ…');
-      post({ action: 'rfq_draft', title: J.title || '', client: J.client || '', deadline: J.deadline || '', lang: document.documentElement.lang === 'en' ? 'en' : 'ar', items: J.items.map(function (x) { return x.item + (x.qty ? ' × ' + x.qty : ''); }).join('; ') })
+      post({ action: 'rfq_draft', title: J.title || '', client: J.client || '', deadline: J.deadline || '', lang: 'en', items: J.items.map(function (x) { return x.item + (x.qty ? ' × ' + x.qty : ''); }).join('; ') })
         .then(function (j) { if (!j.ok) throw new Error(j.error); order.forEach(function (i) { if (j.subject) C[i].subject = j.subject; C[i].body = greet(C[i].name) + '\n\n' + j.body; refresh(i); }); })
         .catch(function (er) { fail(er.message || T('حدثت مشكلة.')); }).then(function () { a.disabled = false; a.textContent = o; }); }
   }
