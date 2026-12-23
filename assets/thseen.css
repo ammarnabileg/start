@@ -1485,3 +1485,20 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .vd-kp.in-head{padding:0;border:0;background:none;margin-top:.55rem}.vd-kp.in-head .ms-auto{display:none}
 #vd-dlg .vd-tabs{position:sticky;top:var(--vdh,96px);z-index:3;background:rgb(var(--surface));margin:-1.25rem -1.25rem 0;padding:.6rem 1.25rem 0}
 .vd-meta{font-size:.72rem;color:rgb(var(--ink-400));text-align:center;margin:.2rem 0 .1rem}
+/* KB services grouped by scope */
+.kb-scopes{display:flex;flex-direction:column;gap:1rem;margin-top:.6rem}
+.kb-scope{border:1px solid rgb(var(--ink-200));border-radius:16px;padding:.9rem;background:rgb(var(--ink-50)/.45)}
+.kb-sc-h{display:flex;align-items:center;gap:.55rem;margin-bottom:.7rem}
+.kb-sc-ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:rgb(var(--brand-50));color:rgb(var(--brand-700));flex:none}
+.kb-sc-name{flex:1;min-width:0;border:0;background:transparent;font-weight:800;font-size:1rem;padding:.3rem .4rem;border-radius:8px;color:rgb(var(--ink-900))}
+.kb-sc-name:hover,.kb-sc-name:focus{background:rgb(var(--surface));outline:1px solid rgb(var(--ink-200))}
+.kb-sc-n{font-size:.72rem;font-weight:800;background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:99px;padding:.1rem .55rem;color:rgb(var(--ink-600))}
+.kb-sc-del{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:rgb(var(--ink-400))}.kb-sc-del:hover{color:#dc2626;background:#fef2f2}
+.kb-svc{position:relative;display:grid;grid-template-columns:1fr 8rem;gap:.5rem;background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.7rem 2.6rem .7rem .7rem}
+[dir=rtl] .kb-svc{padding:.7rem .7rem .7rem 2.6rem}
+.kb-svc:hover{border-color:rgb(var(--brand-300))}
+.kb-svc .kb-svc-d{grid-column:1/-1;resize:none;min-height:2.6rem;line-height:1.6}
+.kb-svc-x{position:absolute;top:.75rem;inset-inline-end:.55rem;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:rgb(var(--ink-400))}.kb-svc-x:hover{color:#dc2626;background:#fef2f2}
+.kb-svc>:not(input):not(textarea):not(.kb-svc-x){grid-column:1/-1;justify-self:start}
+@media (max-width:560px){.kb-svc{grid-template-columns:1fr}}
+.dark .kb-scope{background:rgb(255 255 255/.02)}

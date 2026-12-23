@@ -25,10 +25,13 @@
   function collect(form) {
     var fd = new FormData(form);
     // الصفوف بتتبعت JSON واحد: آلاف الخانات المنفصلة PHP بيقطعها (max_input_vars) من غير ما يقول
-    var rows = []; form.querySelectorAll('.kb-row').forEach(function (row) { var o = {}; row.querySelectorAll('[data-col]').forEach(function (el) { o[el.dataset.col] = el.value; }); rows.push(o); });
+    syncScopes(form); var rows = []; form.querySelectorAll('.kb-row').forEach(function (row) { var o = {}; row.querySelectorAll('[data-col]').forEach(function (el) { o[el.dataset.col] = el.value; }); rows.push(o); });
     if (rows.length) fd.append('rows_json', JSON.stringify(rows));
     fd.append('action', 'kb_save'); fd.append('section', form.dataset.section); return fd;
   }
+  function syncScopes(form) { var oth = (form.querySelector('.kb-scopes') || {}).dataset; oth = oth ? oth.other : '';
+    form.querySelectorAll('.kb-scope').forEach(function (g) { var n = g.querySelector('.kb-sc-name').value.trim() || oth; g.querySelectorAll('[data-col=scope]').forEach(function (h) { h.value = n === oth ? '' : n; });
+      g.querySelector('.kb-sc-n').textContent = [].filter.call(g.querySelectorAll('[data-col=name]'), function (x) { return x.value.trim(); }).length; }); }
   var timers = {};
   function save(form) {
     clearTimeout(timers[form.dataset.section]);
@@ -49,9 +52,17 @@
   root.addEventListener('click', function (e) {
     var add = e.target.closest('.kb-add');
     if (add) {
-      var form = add.closest('form'), rows = form.querySelector('.kb-rows'), last = rows.querySelector('.kb-row:last-child');
+      var form = add.closest('form'), rows = (add.closest('.kb-scope') || form).querySelector('.kb-rows'), last = rows.querySelector('.kb-row:last-child');
       var n = last.cloneNode(true); n.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); rows.appendChild(n); n.querySelector('[data-col]').focus(); return;
     }
+    var sa = e.target.closest('.kb-sc-add');
+    if (sa) { var f0 = sa.closest('form'), box0 = f0.querySelector('.kb-scopes'), g0 = box0.querySelector('.kb-scope').cloneNode(true);
+      g0.querySelectorAll('.kb-row').forEach(function (r, i) { if (i) r.remove(); else r.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); });
+      var nm = g0.querySelector('.kb-sc-name'); nm.value = ''; box0.insertBefore(g0, box0.firstChild); nm.focus(); return; }
+    var sd = e.target.closest('.kb-sc-del');
+    if (sd) { var f1 = sd.closest('form'), g1 = sd.closest('.kb-scope'); if (!confirm(K.scDel || 'Delete?')) return;
+      if (f1.querySelectorAll('.kb-scope').length > 1) g1.remove(); else { g1.querySelectorAll('.kb-row').forEach(function (r, i) { if (i) r.remove(); else r.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); }); g1.querySelector('.kb-sc-name').value = ''; }
+      save(f1); return; }
     var del = e.target.closest('.kb-del');
     if (del) { var f = del.closest('form'), row = del.closest('.kb-row'); if (f.querySelectorAll('.kb-row').length > 1) row.remove(); else row.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); save(f); }
   });
@@ -69,6 +80,8 @@
   }
   function applyData(form, d) {
     var type = form.dataset.type;
+    if (type === 'rows' && form.querySelector('.kb-scopes')) { var fd2 = new FormData(); fd2.append('action', 'kb_save'); fd2.append('section', form.dataset.section); fd2.append('rows_json', JSON.stringify(d.rows || []));
+      post(fd2).then(function () { location.reload(); }); return; }
     if (type === 'rows') {
       var box = form.querySelector('.kb-rows'), tpl = box.querySelector('.kb-row');
       box.querySelectorAll('.kb-row').forEach(function (r, i) { if (i) r.remove(); });
