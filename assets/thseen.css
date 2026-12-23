@@ -1458,3 +1458,12 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .vd-roles label input:checked+span{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50));color:rgb(var(--brand-800))}.vd-roles label:nth-of-type(2) input:checked+span{border-color:#8b5cf6;background:#ede9fe;color:#5b21b6}
 .vd-dmode{display:flex;gap:.25rem;padding:.25rem;border-radius:12px;background:rgb(var(--ink-100));margin-bottom:.7rem}.vd-dmode[hidden]{display:none}.vd-dmode button{flex:1;padding:.45rem;border-radius:9px;border:0;background:none;font-weight:700;font-size:.82rem;color:rgb(var(--ink-600));cursor:pointer}.vd-dmode button.on{background:rgb(var(--surface));color:rgb(var(--ink-900))}.vd-dmode b{font-size:.7rem;background:rgb(var(--ink-200));border-radius:99px;padding:0 .4rem;margin-inline-start:.2rem}
 .vd-both{font-style:normal;font-size:.62rem;font-weight:800;color:#5b21b6;background:#ede9fe;border-radius:99px;padding:.05rem .45rem;vertical-align:middle}
+.vd-intro{font-size:.88rem;color:rgb(var(--ink-500));margin:-.6rem 0 1rem}
+#vd .mk-stats{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.75rem}#vd .mk-stats .mk-stat{width:auto!important}
+.vd-nav{display:flex;align-items:center;gap:.2rem;order:9}.vd-nav[hidden]{display:none}.vd-nav button{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));color:rgb(var(--ink-600));cursor:pointer}.vd-nav button:hover{border-color:rgb(var(--brand-500));color:rgb(var(--ink-900))}.vd-nav small{font-size:.72rem;color:rgb(var(--ink-400));min-width:2.6rem;text-align:center;font-variant-numeric:tabular-nums}
+#vd-dlg .mk-dlg-head{gap:.8rem}#vd-dlg .mk-dlg-head [data-close]{order:10}
+#vd-f .vd-seg{display:flex!important;width:100%}#vd-f .vd-seg label{flex:1}#vd-f .vd-seg span{white-space:nowrap;text-align:center}
+#vd-f .vd-sec .grid.items-start{grid-template-columns:1fr!important}
+#vd-del{display:inline-flex;align-items:center;gap:.3rem;padding:.4rem .7rem;border-radius:9px;border:1px solid transparent}#vd-del:hover{border-color:#fecaca;background:#fef2f2}
+#vd .vd-empty-c{color:rgb(var(--ink-300))}
+.vd-nav [data-nav="-1"] svg{transform:rotate(180deg)}

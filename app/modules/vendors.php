@@ -53,3 +53,19 @@ function vendors_db6(): void
     db()->exec('UPDATE vendors SET is_vendor = 1 WHERE id IN (SELECT vendor_id FROM (SELECT DISTINCT vendor_id FROM vendor_links) x)');
     save_setting('vendors_db_v6', '1');
 }
+function vendors_db7(): void
+{
+    vendors_db6(); if (setting('vendors_db_v7') === '1') return;
+    foreach (db()->query('SELECT id FROM vendors')->fetchAll(PDO::FETCH_COLUMN) as $i) vendors_roles_sync((int)$i);
+    save_setting('vendors_db_v7', '1');
+}
+
+/** الدور تلقائي: موزّع إن رُبط بمورد، ومورد إن كانت له خدمات أو موزعون */
+function vendors_roles_sync(int $id): void
+{
+    $r = db()->prepare('SELECT services, is_vendor, is_dist, (SELECT COUNT(*) FROM vendor_links WHERE dist_id = v.id) asd, (SELECT COUNT(*) FROM vendor_links WHERE vendor_id = v.id) asv FROM vendors v WHERE id = ?'); $r->execute([$id]); $x = $r->fetch(); if (!$x) return;
+    $svc = count(json_decode((string)$x['services'], true) ?: []);
+    $v = ($svc || (int)$x['asv']) ? 1 : 0; $d = (int)$x['asd'] ? 1 : 0;
+    if (!$v && !$d) { $v = (int)$x['is_vendor']; $d = (int)$x['is_dist']; if (!$v && !$d) $v = 1; }
+    db()->prepare('UPDATE vendors SET is_vendor = ?, is_dist = ? WHERE id = ?')->execute([$v, $d, $id]);
+}
