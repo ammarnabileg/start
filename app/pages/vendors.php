@@ -111,15 +111,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
-$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails, (SELECT COUNT(*) FROM vendor_links d WHERE d.vendor_id = v.id) dists, (SELECT GROUP_CONCAT(o.name ORDER BY o.name SEPARATOR \'، \') FROM vendor_links lo JOIN vendors o ON o.id = lo.vendor_id WHERE lo.dist_id = v.id) dist_of FROM vendors v WHERE v.workspace_id = ? AND v.is_dist = ? ORDER BY v.created_at DESC');
+$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails, (SELECT COUNT(*) FROM vendor_links d WHERE d.vendor_id = v.id) dists, (SELECT GROUP_CONCAT(o.name ORDER BY o.name SEPARATOR \'|\') FROM vendor_links lo JOIN vendors o ON o.id = lo.vendor_id WHERE lo.dist_id = v.id) dist_of FROM vendors v WHERE v.workspace_id = ? AND v.is_dist = ? ORDER BY v.created_at DESC');
 $kind = ($_GET['k'] ?? '') === 'dist' ? 1 : 0; $st->execute([$wid, $kind]); $rows = $st->fetchAll();
 $nDist = (int)db()->query('SELECT COUNT(*) FROM vendors WHERE workspace_id = ' . (int)$wid . ' AND is_dist = 1')->fetchColumn(); $nVend = (int)db()->query('SELECT COUNT(*) FROM vendors WHERE workspace_id = ' . (int)$wid . ' AND is_dist = 0')->fetchColumn();
-$svcCount = []; foreach ($rows as &$r) { $r['svc'] = json_decode((string)$r['services'], true) ?: []; foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
+$svcCount = []; foreach ($rows as &$r) { $r['ofl'] = array_values(array_filter(explode('|', (string)($r['dist_of'] ?? '')))); $r['svc'] = $kind ? $r['ofl'] : (json_decode((string)$r['services'], true) ?: []); foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
 $allSvc = array_values(array_unique(array_merge($kbSvc, array_keys($svcCount))));
-$n = ['active' => 0, 'potential' => 0, 'none' => 0]; foreach ($rows as $r) { if (isset($n[$r['status']])) $n[$r['status']]++; if (!(int)$r['ppl']) $n['none']++; }
+$n = ['active' => 0, 'potential' => 0, 'none' => 0, 'multi' => 0, 'orphan' => 0]; foreach ($rows as $r) { if (isset($n[$r['status']])) $n[$r['status']]++; if (!(int)$r['ppl']) $n['none']++; if (count($r['ofl']) > 1) $n['multi']++; if (!$r['ofl']) $n['orphan']++; }
 $stl = ['active' => [t('نتعامل معه'), 'bg-lime-50 text-lime-800'], 'potential' => [t('محتمل'), 'bg-amber-50 text-amber-800'], 'paused' => [t('متوقف'), 'bg-ink-100 text-ink-600']];
 
-render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc, $svcCount, $n, $stl, $canEdit, $kind, $nDist, $nVend) {
+render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc, $svcCount, $n, $stl, $canEdit, $kind, $nDist, $nVend) {
     $cols = 'vd-grid';
     ?>
     <div id="vd" data-mk data-kind="<?= $kind ? 'dist' : 'vendor' ?>">
@@ -127,10 +127,14 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
     <div class="mk-stats">
       <button type="button" class="mk-stat mk-on" data-mk-stat="_all" data-mk-test=""><span class="mk-ic bg-ink-100 text-ink-700"><?= ui_icon('layers', 'w-5 h-5') ?></span><span><b><?= count($rows) ?></b><small><?= e($kind ? t('كل الموزعين') : t('كل الموردين')) ?></small></span></button>
       <button type="button" class="mk-stat" data-mk-stat="active" data-mk-test="st=active"><span class="mk-ic bg-lime-50 text-lime-700"><?= ui_icon('check', 'w-5 h-5') ?></span><span><b><?= (int)$n['active'] ?></b><small><?= e(t('نتعامل معهم')) ?></small></span></button>
-      <button type="button" class="mk-stat" data-mk-stat="potential" data-mk-test="st=potential"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('spark', 'w-5 h-5') ?></span><span><b><?= (int)$n['potential'] ?></b><small><?= e(t('محتملون')) ?></small></span></button>
+      <?php if ($kind): ?>
+      <button type="button" class="mk-stat" data-mk-stat="multi" data-mk-test="multi=1"><span class="mk-ic bg-brand-50 text-brand-700"><?= ui_icon('share', 'w-5 h-5') ?></span><span><b><?= (int)$n['multi'] ?></b><small><?= e(t('يخدمون أكثر من مورد')) ?></small></span></button>
+      <button type="button" class="mk-stat" data-mk-stat="orphan" data-mk-test="of=0"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('link', 'w-5 h-5') ?></span><span><b><?= (int)$n['orphan'] ?></b><small><?= e(t('غير مربوطين بمورد')) ?></small></span></button>
+      <?php else: ?>
+      <button type="button" class="mk-stat" data-mk-stat="potential" data-mk-test="st=potential"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('spark', 'w-5 h-5') ?></span><span><b><?= (int)$n['potential'] ?></b><small><?= e(t('محتملون')) ?></small></span></button><?php endif; ?>
       <button type="button" class="mk-stat" data-mk-stat="none" data-mk-test="ppl=0"><span class="mk-ic bg-red-50 text-red-600"><?= ui_icon('alert', 'w-5 h-5') ?></span><span><b><?= (int)$n['none'] ?></b><small><?= e(t('دون أشخاص تواصل')) ?></small></span></button>
     </div>
-    <?php if ($kbSvc): $cov = count(array_filter($kbSvc, function ($x) use ($svcCount) { return !empty($svcCount[$x]); })); $pct = (int)round($cov * 100 / max(1, count($kbSvc))); ?>
+    <?php if ($kbSvc && !$kind): $cov = count(array_filter($kbSvc, function ($x) use ($svcCount) { return !empty($svcCount[$x]); })); $pct = (int)round($cov * 100 / max(1, count($kbSvc))); ?>
     <details class="vd-cov" id="vd-cov">
       <summary><span class="vd-cov-ic"><?= ui_icon('layers', 'w-4 h-4') ?></span><span class="flex-1 min-w-0"><b><?= e(t('تغطية خدماتك ومنتجاتك')) ?></b><small><?= e(t('%s من %s خدمة لها مورد واحد على الأقل', $cov, count($kbSvc))) ?></small></span>
         <span class="vd-cov-bar"><i style="width:<?= $pct ?>%"></i></span><b class="vd-cov-pct"><?= $pct ?>%</b><?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 vd-cov-chev') ?></summary>
@@ -139,11 +143,11 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
     </details>
     <?php endif; ?>
     <div class="mk-tools">
-      <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e(t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
+      <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e($kind ? t('ابحث بالاسم أو المورد أو الدولة أو الشخص…') : t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
       <?php if ($allSvc): usort($allSvc, function ($x, $y) use ($svcCount) { return ($svcCount[$y] ?? 0) <=> ($svcCount[$x] ?? 0) ?: strcmp($x, $y); }); ?>
-      <div class="relative" id="vd-ms"><button type="button" class="btn-ghost" id="vd-ms-btn"><?= ui_icon('filter', 'w-4 h-4') ?><span><?= e(t('الخدمات والمنتجات')) ?></span><span id="vd-ms-n" class="mk-pill bg-brand-600 text-white hidden"></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5') ?></button>
+      <div class="relative" id="vd-ms"><button type="button" class="btn-ghost" id="vd-ms-btn"><?= ui_icon('filter', 'w-4 h-4') ?><span><?= e($kind ? t('الموردون') : t('الخدمات والمنتجات')) ?></span><span id="vd-ms-n" class="mk-pill bg-brand-600 text-white hidden"></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5') ?></button>
         <div id="vd-ms-pop" class="vd-ms-pop hidden">
-          <label class="vd-ms-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" placeholder="<?= e(t('ابحث في الخدمات…')) ?>" dir="auto"></label>
+          <label class="vd-ms-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" placeholder="<?= e($kind ? t('ابحث في الموردين…') : t('ابحث في الخدمات…')) ?>" dir="auto"></label>
           <div class="vd-ms-list"><?php foreach ($allSvc as $sv): ?><label data-t="<?= e(mb_strtolower($sv)) ?>"><input type="checkbox" value="<?= e(mb_strtolower($sv)) ?>"><span><?= e($sv) ?></span><b><?= (int)($svcCount[$sv] ?? 0) ?></b></label><?php endforeach; ?></div>
           <div class="vd-ms-foot"><button type="button" data-ms-clear><?= e(t('مسح')) ?></button><button type="button" class="btn-primary !py-1.5 !text-xs" data-ms-done><?= e(t('تم')) ?></button></div>
         </div></div>
@@ -156,20 +160,20 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
 
     <div class="mk-table">
       <div class="mk-head <?= $cols ?>"><input type="checkbox" data-mk-all aria-label="<?= e(t('تحديد الكل')) ?>">
-        <span data-mk-sort="name"><?= e(t('الشركة')) ?></span><span><?= e(t('الخدمات والمنتجات')) ?></span><span data-mk-sort="loc"><?= e(t('المكان')) ?></span>
+        <span data-mk-sort="name"><?= e(t('الشركة')) ?></span><span<?= $kind ? ' data-mk-sort="of"' : '' ?>><?= e($kind ? t('يوزّع لـ') : t('الخدمات والمنتجات')) ?></span><span data-mk-sort="loc"><?= e(t('المكان')) ?></span>
         <span data-mk-sort="ppl"><?= e(t('الأشخاص')) ?></span><span data-mk-sort="st"><?= e(t('الحالة')) ?></span><span></span></div>
       <div data-mk-body>
       <?php foreach ($rows as $r): $loc = trim(implode('، ', array_filter([$r['city'], $r['country']]))); $ini = mb_strtoupper(mb_substr($r['name'], 0, 1)); $sk = $stl[$r['status']] ?? $stl['potential']; ?>
-        <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-st="<?= e($r['status']) ?>" data-ppl="<?= (int)$r['ppl'] ? 1 : 0 ?>" data-svc="|<?= e(mb_strtolower(implode('|', $r['svc']))) ?>|"
+        <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-st="<?= e($r['status']) ?>" data-ppl="<?= (int)$r['ppl'] ? 1 : 0 ?>" data-multi="<?= count($r['ofl']) > 1 ? 1 : 0 ?>" data-of="<?= count($r['ofl']) ? 1 : 0 ?>" data-s-of="<?= count($r['ofl']) ?>" data-svc="|<?= e(mb_strtolower(implode('|', $r['svc']))) ?>|"
           data-q="<?= e(mb_strtolower(implode(' ', array_merge([$r['name'], (string)$r['domain'], (string)$r['email'], (string)$r['phone'], $loc, (string)$r['notes']], $r['svc'])))) ?>"
           data-s-name="<?= e(mb_strtolower($r['name'])) ?>" data-s-loc="<?= e(mb_strtolower($loc)) ?>" data-s-ppl="<?= (int)$r['ppl'] ?>" data-s-st="<?= e($r['status']) ?>">
           <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>">
           <span class="flex items-center gap-3 min-w-0">
             <span class="mk-av"><?php if ($r['domain']): ?><img src="https://www.google.com/s2/favicons?sz=64&domain=<?= e(rawurlencode((string)$r['domain'])) ?>" alt="" class="w-full h-full object-contain bg-white p-1" loading="lazy" onerror="this.replaceWith(document.createTextNode(<?= e(json_encode($ini, JSON_UNESCAPED_UNICODE)) ?>))"><?php else: ?><?= e($ini) ?><?php endif; ?></span>
             <span class="min-w-0"><b class="block text-ink-900 truncate"><?= e($r['name']) ?></b><?php $sub = array_filter([$r['domain'], $r['email'], $r['phone']]); if ($sub): ?><span class="block text-xs text-ink-500 truncate" dir="ltr"><?= e(implode(' · ', $sub)) ?></span><?php endif; ?>
-              <?php if ($kind && $r['dist_of']): ?><span class="vd-of"><?= e(t('يوزّع لـ:')) ?> <?= e($r['dist_of']) ?></span><?php elseif (!$kind && (int)$r['dists']): ?><span class="vd-of"><?= e(t('%s موزّع', (int)$r['dists'])) ?></span><?php endif; ?></span>
+              <?php if ($kind): ?><?php elseif (!$kind && (int)$r['dists']): ?><span class="vd-of"><?= e(t('%s موزّع', (int)$r['dists'])) ?></span><?php endif; ?></span>
           </span>
-          <span class="vd-svc"><?php foreach (array_slice($r['svc'], 0, 3) as $s): ?><i><?= e($s) ?></i><?php endforeach; ?><?php if (count($r['svc']) > 3): ?><i class="more">+<?= count($r['svc']) - 3 ?></i><?php endif; ?><?php if (!$r['svc']): ?><span class="text-ink-300">-</span><?php endif; ?></span>
+          <span class="vd-svc<?= $kind ? ' vd-ofc' : '' ?>"><?php foreach (array_slice($r['svc'], 0, 3) as $s): ?><i><?php if ($kind): ?><b class="vd-ofa"><?= e(mb_strtoupper(mb_substr($s, 0, 1))) ?></b><?php endif; ?><?= e($s) ?></i><?php endforeach; ?><?php if (count($r['svc']) > 3): ?><i class="more">+<?= count($r['svc']) - 3 ?></i><?php endif; ?><?php if (!$r['svc']): ?><span class="<?= $kind ? 'vd-orph' : 'text-ink-300' ?>"><?= $kind ? e(t('غير مربوط')) : '-' ?></span><?php endif; ?></span>
           <span class="text-sm text-ink-600 truncate<?= $loc ? '' : ' vd-empty-c' ?>"><?= e($loc ?: '-') ?></span>
           <span class="text-sm flex items-center gap-1.5<?= (int)$r['ppl'] ? '' : ' vd-empty-c' ?>"><?php if ((int)$r['ppl']): ?><span class="vd-cl"><?= e(t('الأشخاص')) ?>:</span> <b class="text-ink-900 tabular-nums"><?= (int)$r['ppl'] ?></b>
             <?php if ((int)$r['phones']): ?><span class="text-lime-700"><?= ui_icon('phone', 'w-3.5 h-3.5') ?></span><?php endif; ?><?php if ((int)$r['emails']): ?><span class="text-brand-600"><?= ui_icon('mail', 'w-3.5 h-3.5') ?></span><?php endif; ?>
@@ -182,8 +186,10 @@ render(t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc
       </div>
       <div data-mk-empty class="<?= $rows ? 'hidden ' : '' ?>vd-empty">
         <span class="mk-ic bg-brand-50 text-brand-700 !w-14 !h-14"><?= ui_icon('users', 'w-7 h-7') ?></span>
-        <b><?= e($rows ? t('لا يوجد موردون بهذه الفلاتر.') : t('أضف أول مورد')) ?></b>
-        <?php if (!$rows): ?><small><?= e($kbSvc ? t('سجّل الشركات التي توفّر خدماتك ومنتجاتك، وأضف لكل شركة أكثر من شخص للتواصل.') : t('أضف خدماتك ومنتجاتك في قاعدة المعرفة أولًا، لتربط كل مورد بما يوفّره.')) ?></small>
+        <b><?= e($rows ? ($kind ? t('لا يوجد موزعون بهذه الفلاتر.') : t('لا يوجد موردون بهذه الفلاتر.')) : ($kind ? t('أضف أول موزّع') : t('أضف أول مورد'))) ?></b>
+        <?php if (!$rows && $kind): ?><small><?= e(t('سجّل الموزّع مرة واحدة، ثم اربطه بكل الموردين الذين يوزّع لهم. ويمكنك أيضًا إضافته من داخل نافذة أي مورد.')) ?></small>
+          <?php if ($canEdit): ?><button type="button" class="btn-primary mt-2" data-vd-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('موزّع جديد')) ?></button><?php endif; ?>
+        <?php elseif (!$rows): ?><small><?= e($kbSvc ? t('سجّل الشركات التي توفّر خدماتك ومنتجاتك، وأضف لكل شركة أكثر من شخص للتواصل.') : t('أضف خدماتك ومنتجاتك في قاعدة المعرفة أولًا، لتربط كل مورد بما يوفّره.')) ?></small>
           <?php if ($canEdit): ?><button type="button" class="btn-primary mt-2" data-vd-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('مورد جديد')) ?></button><?php endif; ?><?php endif; ?>
       </div>
     </div>
