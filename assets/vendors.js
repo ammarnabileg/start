@@ -271,7 +271,7 @@
   /* آخر موعد: تاريخ ISO إن أمكن، ليعمل في السجل والتذكير */
   function iso(s2) { if (!s2) return ''; var m = String(s2).match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})|(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); if (!m) return '';
     var y = m[1] || m[6], mo = m[2] || m[5], dd = m[3] || m[4]; return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + dd).slice(-2); }
-  var iso0 = iso; iso = function (s2) { var r = iso0(s2); if (r || !s2) return r; var t = Date.parse(String(s2).replace(/(\d)(st|nd|rd|th)\b/g, '$1')); if (isNaN(t)) return ''; var x = new Date(t); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
+  var iso0 = iso; iso = function (s2) { var r = iso0(s2); if (r || !s2 || !/\b(19|20)\d{2}\b/.test(String(s2))) return r; var t = Date.parse(String(s2).replace(/(\d)(st|nd|rd|th)\b/g, '$1')); if (isNaN(t)) return ''; var x = new Date(t); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
   function updGo() { var ids = chosen(), n = ids.length, rm = reachOf(), noMail = ids.filter(function (id) { return !rm[id]; }).length;
     var bare = J ? J.items.filter(function (it) { return !picked(it.uid); }).length : 0;
     go.textContent = T('التالي: مراجعة الرسائل') + (n ? ' (' + n + ')' : ''); go.disabled = !n;
@@ -303,7 +303,7 @@
       + '<label class="rfq-lb">' + esc(T('العميل')) + '<input class="rfq-in" data-hf="client" dir="auto" value="' + esc(j.client || '') + '"></label>'
       + '<label class="rfq-lb">' + esc(T('آخر موعد للعروض')) + '<input class="rfq-in" type="date" data-hf="deadline" value="' + esc(iso(j.deadline)) + '"></label></div>'
       + '<div class="rfq-kpi"><span><b data-k="n">' + n + '</b>' + esc(T('البنود')) + '</span>' + (j.file ? '<span><b>' + (j.nv || 0) + '</b>' + esc(T('مورد مرشّح')) + '</span>' : '') + '</div></div>'
-      + (j.deadline && !iso(j.deadline) ? '<p class="rfq-hint">' + esc(T('الموعد في الملف')) + ': <span dir="auto">' + esc(j.deadline) + '</span></p>' : '')
+      + (j.dl0 && !j.deadline ? '<p class="rfq-hint">' + esc(T('الموعد في الملف')) + ': <span dir="auto">' + esc(j.dl0) + '</span></p>' : '')
       + '<p class="rfq-hint">' + esc(T('اختر لكل بند الشركات التي سيصلها الطلب. كل شركة تصلها رسالة مستقلة بالبنود المطلوبة منها فقط.')) + '</p>';
     h += '<ol class="rfq-items">' + j.items.map(itemHtml).join('') + '</ol><button type="button" class="rfq-additem" data-iadd>+ ' + esc(T('أضف بندًا')) + '</button>';
     res.innerHTML = h; nx.hidden = true; go.hidden = false; back.hidden = false; back.textContent = j.file ? T('ملف آخر') : T('ابدأ من جديد'); setStep(1); updGo();
@@ -312,7 +312,7 @@
   function redrawItem(u) { var it = byU(u), li = res.querySelector('[data-item="' + u + '"]'); if (!it || !li) return drawItems(); li.outerHTML = itemHtml(it, J.items.indexOf(it)); updGo(); }
   function finder(u, box) { box.innerHTML = '<div class="rfq-fs"><input class="rfq-in" type="search" data-fq="' + u + '" placeholder="' + esc(T('ابحث باسم الشركة أو الدومين')) + '" autocomplete="off"><div class="rfq-fr"></div></div>'; box.querySelector('input').focus(); }
   var ft; res.addEventListener('input', function (e) {
-    var hf = e.target.dataset.hf; if (hf && J) { J[hf] = e.target.value; return; }
+    var hf = e.target.dataset.hf; if (hf && J) { J[hf] = e.target.value; e.target.classList.remove('rfq-bad'); return; }
     var u = e.target.dataset.fq; if (!u) return; var v = e.target.value.trim(), out = e.target.nextElementSibling; clearTimeout(ft); if (v.length < 2) { out.innerHTML = ''; return; }
     ft = setTimeout(function () { post({ action: 'rfq_find', q: v }).then(function (j) { var it = byU(u), have = {}; (it ? it.vendors : []).forEach(function (x) { have[x.id] = 1; });
       out._items = j.items || []; out.innerHTML = (j.items || []).length ? j.items.map(function (x, k) { return '<button type="button" data-fpick="' + k + '"' + (have[x.id] ? ' disabled' : '') + '><span class="rfq-fav">' + esc(String(x.name).charAt(0).toUpperCase()) + '</span><span><b>' + esc(x.name) + '</b><small dir="ltr">' + esc(x.domain || '') + '</small></span>' + (have[x.id] ? '<em>' + esc(T('مضافة')) + '</em>' : x.reach ? '' : '<em class="rfq-ne">' + esc(T('لا يوجد إيميل')) + '</em>') + '</button>'; }).join('') : '<small class="rfq-fe">' + esc(T('لا توجد شركة بهذا الاسم. أضفها من «شركة جديدة» أولًا.')) + '</small>'; }); }, 250);
@@ -340,7 +340,7 @@
       cd.querySelector('.rfq-epane').hidden = v; var box = cd.querySelector('.rfq-pv'); box.hidden = !v; if (v) box.innerHTML = pvHtml(+cd.dataset.card); return; }
     var a = e.target.closest('[data-act]'); if (a) act(a, e);
   });
-  function preselect() { stamp(); J.items.forEach(function (it) { var u = it.uid; sel[u] = {}; var br = it.vendors.filter(function (v) { return v.brand; });
+  function preselect() { stamp(); if (J.dl0 == null) { J.dl0 = J.deadline || ''; J.deadline = iso(J.deadline); } J.items.forEach(function (it) { var u = it.uid; sel[u] = {}; var br = it.vendors.filter(function (v) { return v.brand; });
     var pk = br.length ? br : it.vendors.filter(function (v) { return v.status === 'active' && v.reach; }).slice(0, 3); pk.forEach(function (v) { sel[u][v.id] = true; }); }); }
   var man = $('rfq-manual'); if (man) man.addEventListener('click', function () { up.hidden = true; res.hidden = false; d.classList.add('rfq-wide');
     J = { title: '', client: '', deadline: '', file: '', tok: '', nv: 0, items: [{ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }] }; sel = {}; drawItems(); });
@@ -390,7 +390,9 @@
     post({ action: 'rfq_prep', ids: ids }).then(function (j) {
       if (!j.ok) throw new Error(j.error || T('حدثت مشكلة.')); senders = j.senders || {}; links = j;
       if (!G) G = { atts: J.tok ? [{ tok: J.tok, name: J.file, size: J.size || 0 }] : [], footer: sign() };
-      order = []; j.companies.forEach(function (co) { order.push(co.id); if (!C[co.id]) C[co.id] = { name: co.name, to: co.emails, subject: 'Request for Quotation' + (J.title ? ': ' + J.title : ''), body: greet(co.name) + '\n\n' + intro(), footer: G.footer, fEd: false, off: {}, own: [] }; else C[co.id].name = co.name; });
+      order = []; j.companies.forEach(function (co) { order.push(co.id); var sj = 'Request for Quotation' + (J.title ? ': ' + J.title : ''), bd = greet(co.name) + '\n\n' + intro();
+        if (!C[co.id]) C[co.id] = { name: co.name, to: co.emails, subject: sj, body: bd, aS: sj, aB: bd, footer: G.footer, fEd: false, off: {}, own: [] };
+        else { var c0 = C[co.id]; c0.name = co.name; if (c0.subject === c0.aS) c0.subject = c0.aS = sj; if (c0.body === c0.aB) c0.body = c0.aB = bd; } /* ما لم يعدّله المستخدم يتبع العنوان والموعد الجديدين */ });
       order.sort(function (a, x) { return (C[x].to.length ? 1 : 0) - (C[a].to.length ? 1 : 0); });
       var s = senders, opt = function (k, name, mail, ck, url) { return mail ? '<label class="rfq-snd"><input type="radio" name="rfq-snd" value="' + k + '"' + (ck ? ' checked' : '') + '><span><b>' + esc(name) + '</b><small dir="ltr">' + esc(mail) + '</small></span></label>'
           : '<div class="rfq-snd rfq-snd-off"><input type="radio" disabled><span><b>' + esc(name) + '</b><small>' + esc(T('غير مربوط')) + ' · <a href="' + esc(url) + '">' + esc(T('اربطه')) + '</a></small></span></div>'; };
@@ -429,7 +431,7 @@
         .then(function (j) { if (!j.ok) throw new Error(j.error); order.forEach(function (i) { if (j.subject) C[i].subject = j.subject; C[i].body = greet(C[i].name) + '\n\n' + j.body; refresh(i); }); })
         .catch(function (er) { fail(er.message || T('حدثت مشكلة.')); }).then(function () { a.disabled = false; a.textContent = o; }); }
   }
-  go.addEventListener('click', function () { if (step === 'items') return prep(); if (step === 'prep') return send(); });
+  go.addEventListener('click', function () { if (step === 'items') { if (!String(J.title || '').trim()) { var ti = res.querySelector('[data-hf=title]'); fail(T('اكتب عنوان الطلب أولًا.')); if (ti) { ti.focus(); ti.classList.add('rfq-bad'); } return; } if (res.querySelector('.rfq-ed')) { fail(T('احفظ البند الذي تعدّله أولًا.')); var q = res.querySelector('.rfq-ed input'); if (q) q.focus(); return; } return prep(); } if (step === 'prep') return send(); });
   function send() {
     var sn = res.querySelector('input[name=rfq-snd]:checked'); if (!sn) return; sendWith = sn.value;
     plan = order.filter(function (id) { return C[id].to.length; }).map(function (id) { var c = C[id]; return { id: id, name: c.name, to: c.to, subject: c.subject, body: c.body, footer: c.footer, items: itemsOf(id), atts: G.atts.filter(function (a) { return !c.off[a.tok]; }).map(function (a) { return a.tok; }).concat(c.own.map(function (a) { return a.tok; })) }; });
@@ -604,7 +606,7 @@
     post({ action: 'rfq_upd', id: cur.id, status: v }).then(function (j) { if (!j.ok) throw 0; toast(T('حُفظت الحالة')); }).catch(function () { cur.status = old; sync(); drawOne(); toast(T('تعذّر الحفظ')); }); }
   function co(cid, o, redraw) { o.action = 'rfq_co'; o.id = cur.id; o.cid = cid;
     return post(o).then(function (j) { if (!j.ok) throw 0; cur.results = j.results; cur.status = j.status; sync(); if (redraw) drawOne(); else { var s2 = body.querySelector('.rfqh-hero .rfqh-st'); if (s2) s2.outerHTML = pill(cur.status); } toast(T('حُفظ')); }).catch(function () { toast(T('تعذّر الحفظ')); }); }
-  body.addEventListener('change', function (e) { var f = e.target.dataset.f, of = e.target.closest('[data-cid]'); if (!f || !of || !cur) return; var o = {}; o[f] = e.target.value; co(+of.dataset.cid, o, f === 'price'); });
+  body.addEventListener('change', function (e) { var f = e.target.dataset.f, of = e.target.closest('[data-cid]'); if (!f || !of || !cur) return; var o = {}; o[f] = e.target.value; co(+of.dataset.cid, o, f === 'price' || f === 'cur'); });
   body.addEventListener('click', function (e) {
     var t = e.target.closest('[data-rid],[data-fs],[data-rfqh-back],[data-rfqh-del],[data-rfqh-retry],[data-rfqh-csv],[data-rfqh-clear],[data-rfqh-new],[data-set],[data-rep],[data-award],[data-step]'); if (!t || t.disabled) return;
     if (t.dataset.rid) return open1(t.dataset.rid);

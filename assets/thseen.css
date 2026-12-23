@@ -1779,3 +1779,4 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .rfq-sum>div.rfq-hf:first-child{display:grid;flex-direction:initial;gap:.6rem}
 .rfq-sum-ed .rfq-kpi:empty{display:none}
 @media (max-width:560px){.rfq-ft .rfq-meta{flex-basis:100%}.rfq-ft:has(.btn-primary:not([hidden])) [data-rfq-close]{display:none}.rfq-ft .btn-primary:not([hidden]){flex:1;justify-content:center}}
+.rfq-in.rfq-bad{border-color:rgb(220 38 38)!important;box-shadow:0 0 0 3px rgb(220 38 38/.12)}
