@@ -59,17 +59,24 @@
     av.innerHTML = v && v.domain ? '<img src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(v.domain) + '" alt="" class="w-full h-full object-contain bg-white p-1" onerror="this.replaceWith(this.dataset.i)" data-i="' + esc(n.slice(0, 1).toUpperCase()) + '">' : esc(n.slice(0, 1).toUpperCase());
     document.getElementById('vd-t').textContent = n; document.getElementById('vd-sub').textContent = v ? [v.domain, [v.city, v.country].filter(Boolean).join('، ')].filter(Boolean).join(' · ') : ''; }
   // الأشخاص: بطاقة لكل شخص بأزرار واتساب وإيميل واتصال، ونموذج إضافة (يكفي الإيميل أو الرقم)
-  function pcard(c, vid) { var w = String(c.phone || '').replace(/\D/g, ''), nm = c.name && c.name !== '-' ? c.name : (c.email || c.phone);
-    return '<div class="vd-p" data-c="' + esc(JSON.stringify(c)) + '" data-vid="' + vid + '"><span class="mk-av !w-10 !h-10 !text-sm">' + esc(String(nm || '?').slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b' + (c.name === '-' || !c.name ? ' class="vd-noname"' : '') + '>' + esc(nm) + '</b>' + (c.title ? '<small>' + esc(c.title) + '</small>' : '') +
-      '<span class="vd-pc">' + (c.email ? '<span dir="ltr">' + esc(c.email) + '</span>' : '') + (c.phone ? '<span dir="ltr">' + esc(c.phone) + '</span>' : '') + '</span>' +
-      '<span class="vd-pbtn">' + (w.length >= 8 ? '<a class="wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener">' + ic('chat', 'w-4 h-4') + 'WhatsApp</a>' : '') + (c.email ? '<a class="em" href="mailto:' + esc(c.email) + '">' + ic('mail', 'w-4 h-4') + esc(L.pEmail) + '</a>' : '') +
-      (c.phone ? '<a href="tel:' + esc(c.phone) + '">' + ic('phone', 'w-4 h-4') + esc(L.call) + '</a>' : '') + (c.linkedin ? '<a href="' + esc(/^https?:/.test(c.linkedin) ? c.linkedin : 'https://' + c.linkedin) + '" target="_blank" rel="noopener">in</a>' : '') + '</span></span>' +
-      (V.edit ? '<span class="vd-pa"><button type="button" data-pe title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-pd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>'; }
-  function pform(vid) { return V.edit ? '<details class="vd-padd"><summary>' + esc(L.addP) + '</summary><form class="vd-pform grid sm:grid-cols-2 gap-2 mt-2" data-vid="' + vid + '" data-no-ajax><input type="hidden" name="id">' +
-      '<input name="email" type="email" class="input !mt-0 text-sm" dir="ltr" placeholder="' + esc(L.pEmail) + '"><input name="phone" class="input !mt-0 text-sm" dir="ltr" inputmode="tel" placeholder="' + esc(L.pPhone) + '">' +
-      '<input name="name" class="input !mt-0 text-sm" dir="auto" placeholder="' + esc(L.pName) + '"><input name="title" class="input !mt-0 text-sm" dir="auto" placeholder="' + esc(L.pTitle) + '">' +
-      '<p class="sm:col-span-2 text-[11px] text-ink-500 -mt-0.5">' + esc(L.pHint) + '</p><input name="linkedin" type="hidden"><button class="btn-primary sm:col-span-2 !py-2 text-sm">' + esc(L.pSave) + '</button></form></details>' : ''; }
-  function plist(cs, vid) { return (cs.length ? cs.map(function (c) { return pcard(c, vid); }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noPpl) + '</p>') + pform(vid) + '<div class="vd-ap" data-vid="' + vid + '" data-page="1"></div>'; }
+  var PCOL = ['#16a34a', '#2563eb', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#4f46e5', '#ca8a04'];
+  function pcol(t) { var h = 0; t = String(t || ''); for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return PCOL[h % PCOL.length]; }
+  function pini(n) { var p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase(); }
+  function pcard(c, vid) { var w = String(c.phone || '').replace(/\D/g, ''), named = c.name && c.name !== '-', nm = named ? c.name : (c.email || c.phone), li = c.linkedin ? (/^https?:/.test(c.linkedin) ? c.linkedin : 'https://' + c.linkedin) : '';
+    var row = function (icn, val, href, cls) { return '<span class="vd-p2-r"><a class="' + (cls || '') + '" href="' + esc(href) + '"' + (/^https/.test(href) ? ' target="_blank" rel="noopener"' : '') + '>' + ic(icn, 'w-3.5 h-3.5') + '<span dir="ltr">' + esc(val) + '</span></a><button type="button" data-cp="' + esc(val) + '" title="' + esc(L.copy) + '">' + ic('copy', 'w-3.5 h-3.5') + '</button></span>'; };
+    return '<div class="vd-p vd-p2" data-c="' + esc(JSON.stringify(c)) + '" data-vid="' + vid + '" data-q="' + esc([c.name, c.title, c.email, c.phone].join(' ').toLowerCase()) + '">' +
+      '<span class="vd-p2-av" style="background:' + pcol(nm) + '">' + esc(pini(nm)) + '</span>' +
+      '<div class="vd-p2-b"><div class="vd-p2-h"><b' + (named ? '' : ' class="vd-noname"') + '>' + esc(nm) + '</b>' + (li ? '<a class="vd-p2-li" href="' + esc(li) + '" target="_blank" rel="noopener" title="LinkedIn">in</a>' : '') + '</div>' + (c.title ? '<small>' + esc(c.title) + '</small>' : '') +
+      '<div class="vd-p2-c">' + (c.email ? row('mail', c.email, 'mailto:' + c.email) : '') + (c.phone ? row('phone', c.phone, 'tel:' + c.phone) : '') + (!c.email && !c.phone ? '<span class="vd-p2-miss">' + esc(L.noCt) + '</span>' : '') + '</div></div>' +
+      '<div class="vd-p2-act">' + (w.length >= 8 ? '<a class="wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener" title="WhatsApp">' + ic('chat', 'w-4 h-4') + '</a>' : '') + (c.email ? '<a href="mailto:' + esc(c.email) + '" title="' + esc(L.pEmail) + '">' + ic('mail', 'w-4 h-4') + '</a>' : '') +
+      (V.edit ? '<button type="button" data-pe title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-pd class="del" title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button>' : '') + '</div></div>'; }
+  function fl(name, lbl, type, dir, mode) { return '<label class="pr-fl"><input name="' + name + '" type="' + (type || 'text') + '" placeholder=" " dir="' + (dir || 'auto') + '"' + (mode ? ' inputmode="' + mode + '"' : '') + '><span>' + esc(lbl) + '</span></label>'; }
+  function pform(vid) { return V.edit ? '<details class="vd-padd vd-padd2"><summary>' + ic('plus', 'w-4 h-4') + esc(String(L.addP).replace(/^\s*\+\s*/, '')) + '</summary><form class="vd-pform" data-vid="' + vid + '" data-no-ajax><input type="hidden" name="id">' +
+      '<div class="grid sm:grid-cols-2 gap-2.5">' + fl('name', L.pName) + fl('title', L.pTitle) + fl('email', L.pEmail, 'email', 'ltr') + fl('phone', L.pPhone, 'text', 'ltr', 'tel') + '<div class="sm:col-span-2">' + fl('linkedin', 'LinkedIn', 'text', 'ltr', 'url') + '</div></div>' +
+      '<p class="text-[11px] text-ink-500 mt-2">' + esc(L.pHint) + '</p><div class="flex gap-2 mt-3"><button class="btn-primary !py-2 text-sm">' + ic('check', 'w-4 h-4') + esc(L.pSave) + '</button><button type="button" class="btn-ghost !py-2 text-sm" data-pcancel>' + esc(L.cancel) + '</button></div></form></details>' : ''; }
+  function plist(cs, vid) { var ph = cs.filter(function (c) { return c.phone; }).length, em = cs.filter(function (c) { return c.email; }).length;
+    var tb = cs.length ? '<div class="vd-p2-tb"><span class="vd-p2-st"><b>' + cs.length + '</b> ' + esc(L.pplW) + '<i>' + ic('phone', 'w-3 h-3') + ph + '</i><i>' + ic('mail', 'w-3 h-3') + em + '</i></span>' + (cs.length > 3 ? '<label class="vd-p2-q">' + ic('search', 'w-3.5 h-3.5') + '<input type="search" data-pq placeholder="' + esc(L.pFind) + '"></label>' : '') + '</div>' : '';
+    return tb + (cs.length ? cs.map(function (c) { return pcard(c, vid); }).join('') : '<div class="vd-p2-empty">' + ic('users', 'w-6 h-6') + '<b>' + esc(L.noPpl) + '</b></div>') + pform(vid) + '<div class="vd-ap" data-vid="' + vid + '" data-page="1"></div>'; }
   // أهم الأشخاص من Apollo + كشف البيانات
   function apRow(p) { return '<div class="vd-apr" data-pid="' + esc(p.id) + '"><span class="mk-av !w-9 !h-9 !text-sm">' + esc((p.name || '?').charAt(0)) + '</span><span class="min-w-0 flex-1"><b>' + esc(p.name) + '</b><small>' + esc(p.title || '') + '</small>' +
       '<span class="vd-aph">' + (p.has_phone ? '<i>' + ic('phone', 'w-3 h-3') + esc(L.hasPhone) + '</i>' : '') + (p.has_email ? '<i>' + ic('mail', 'w-3 h-3') + esc(L.hasEmail) + '</i>' : '') + '</span></span>' +
@@ -90,9 +97,9 @@
   tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b && !b.disabled) tab(b.dataset.tab); });
   var isD = false, hint = document.getElementById('vd-dist-hint'), hint0 = hint.textContent;
   function draw(j) { var cs = j.contacts || [], ds = j.dist || []; isD = !!(j.v && +j.v.is_dist);
-    hint.textContent = isD ? L.ofT : hint0; document.getElementById('vd-link-q').placeholder = isD ? L.linkV : L.linkD; document.getElementById('vd-dadd').hidden = isD;
+    hint.textContent = isD ? L.ofT : hint0; document.getElementById('vd-link-q').placeholder = isD ? L.linkV : L.linkD; var dd1 = document.getElementById('vd-dadd'); dd1.hidden = true; dd1.open = false;
     var tl = tabs.querySelector('[data-tab=dist] .vd-tl'); if (tl) tl.textContent = isD ? L.vendorsTab : L.distTab;
-    drawKp(j); var ph = cs.filter(function (c) { return c.phone; }).length, em = cs.filter(function (c) { return c.email; }).length; document.getElementById('vd-psum').innerHTML = cs.length ? '<span>' + esc(L.psum.replace('%1$s', cs.length).replace('%2$s', ph).replace('%3$s', em)) + '</span><i style="--p:' + Math.round(ph * 100 / cs.length) + '%"></i>' : '';
+    drawKp(j); var ph = cs.filter(function (c) { return c.phone; }).length, em = cs.filter(function (c) { return c.email; }).length; document.getElementById('vd-psum').innerHTML = false ? '<span>' + esc(L.psum.replace('%1$s', cs.length).replace('%2$s', ph).replace('%3$s', em)) + '</span><i style="--p:' + Math.round(ph * 100 / cs.length) + '%"></i>' : '';
     if (isD) ds = (j.of || []).map(function (o) { o._v = 1; return o; });
     document.getElementById('vd-ppl-n').textContent = cs.length || ''; document.getElementById('vd-dist-n').textContent = ds.length || '';
     document.getElementById('vd-ppl').innerHTML = plist(cs, cur); document.getElementById('vd-ppl-add').innerHTML = '';
@@ -125,6 +132,7 @@
   f.addEventListener('change', function () { if (cur) dirtyEl.hidden = false; });
   f.addEventListener('submit', function () { dirtyEl.hidden = true; });
   document.addEventListener('keydown', function (e) { if (dlg.open && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!f.closest('[data-pane]').classList.contains('hidden')) f.requestSubmit(); } });
+  dlg.addEventListener('input', function (e) { var q = e.target.closest('[data-pq]'); if (!q) return; var v = q.value.trim().toLowerCase(); q.closest('.vd-p2-tb').parentNode.querySelectorAll(':scope > .vd-p2').forEach(function (r) { r.hidden = v && r.dataset.q.indexOf(v) < 0; }); });
   function openNew() { cur = 0; reset(); document.getElementById('vd-kp').hidden = true; document.getElementById('vd-via').hidden = true; head(null); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.name.focus(); }, 50); }
   function open(id, t) { reset(); dirtyEl.hidden = true; cur = id; lockTabs(false); dlg.showModal(); if (t) tab(t);
     post({ action: 'get', id: id }).then(function (j) { if (!j.ok) return toast(L.err, 'error'); var v = j.v; head(v);
@@ -144,21 +152,28 @@
     if (fm.classList.contains('vd-pform')) { e.preventDefault(); var o = { action: 'contact', vendor_id: fm.dataset.vid }; ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { o[k] = fm[k].value; });
       post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); refresh(); }); }
     if (fm.getAttribute('id') === 'vd-df') { e.preventDefault(); var d = { action: 'dist', parent_id: cur }; ['id', 'name', 'domain', 'email', 'phone', 'country', 'notes'].forEach(function (k) { d[k] = fm[k].value; }); d.status = (fm.querySelector('[name=status]:checked') || {}).value || 'potential'; d.rating = (fm.querySelector('[name=rating]:checked') || {}).value || 0;
-      post(d).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); fm.reset(); fm.id.value = ''; document.getElementById('vd-dadd').open = false; refresh(); }); } }, true);
+      post(d).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); fm.reset(); fm.id.value = ''; var dd2 = document.getElementById('vd-dadd'); dd2.open = false; dd2.hidden = true; refresh(); }); } }, true);
   /* ربط موزّع موجود / فك الربط */
   var lq = document.getElementById('vd-link-q'), lr = document.getElementById('vd-link-r'), lt;
   lq.addEventListener('input', function () { clearTimeout(lt); var v = lq.value.trim(); if (!v) { lr.hidden = true; return; }
     lt = setTimeout(function () { post({ action: 'dsearch', id: cur, q: v }).then(function (j) { var it = (j && j.items) || [];
-      lr.innerHTML = it.length ? it.map(function (x) { return '<button type="button" data-lk="' + x.id + '"><b>' + esc(x.name) + '</b><small dir="ltr">' + esc([x.domain, x.country].filter(Boolean).join(' · ')) + '</small></button>'; }).join('') : '<p>' + esc(L.noRes) + '</p>'; lr.hidden = false; }); }, 250); });
+      var rows = it.map(function (x) { return '<button type="button" data-lk="' + x.id + '"><span class="vd-lk-av">' + esc(String(x.name || '?').charAt(0).toUpperCase()) + '</span><span><b>' + esc(x.name) + '</b><small dir="ltr">' + esc([x.domain, x.country].filter(Boolean).join(' · ')) + '</small></span><em>' + esc(L.linkBtn) + '</em></button>'; }).join('');
+      if (!isD && V.edit) rows += '<button type="button" class="vd-lk-new" data-lknew="' + esc(v) + '"><span class="vd-lk-av">' + ic('plus', 'w-4 h-4') + '</span><span><b>' + esc(L.addAs.replace('%s', v)) + '</b><small>' + esc(L.addAsS) + '</small></span></button>';
+      lr.innerHTML = rows || '<p>' + esc(L.noRes) + '</p>'; lr.hidden = false; }); }, 250); });
+  lq.addEventListener('focus', function () { if (lq.value.trim() && lr.innerHTML) lr.hidden = false; });
+  document.addEventListener('click', function (e) { if (!e.target.closest('#vd-link')) lr.hidden = true; });
   function link(other, act) { var o = isD ? { vendor_id: other, dist_id: cur } : { vendor_id: cur, dist_id: other }; o.action = act;
     return post(o).then(function (j) { if (!j.ok) return toast(L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); refresh(); }); }
   dlg.addEventListener('click', function (e) {
+    var ln = e.target.closest('[data-lknew]'); if (ln) { var v0 = ln.dataset.lknew, df0 = document.getElementById('vd-df'); df0.reset(); df0.id.value = ''; df0[/\./.test(v0) && !/\s/.test(v0) ? 'domain' : 'name'].value = v0; lq.value = ''; lr.hidden = true; var dd0 = document.getElementById('vd-dadd'); dd0.hidden = false; dd0.open = true; setTimeout(function () { (df0.name.value ? df0.domain : df0.name).focus(); }, 30); return; }
     var lk = e.target.closest('[data-lk]'); if (lk) { lq.value = ''; lr.hidden = true; return link(+lk.dataset.lk, 'link'); }
     var du = e.target.closest('[data-du]'); if (du) { ask(L.confirmUn).then(function (ok) { if (ok) link(+du.dataset.du, 'unlink'); }); return; }
     var op = e.target.closest('[data-open]'); if (op) { open(+op.dataset.open, 'info'); return; }
   });
   dlg.addEventListener('click', function (e) {
     var row = e.target.closest('.vd-p');
+    var cp = e.target.closest('[data-cp]'); if (cp) { navigator.clipboard && navigator.clipboard.writeText(cp.dataset.cp); cp.classList.add('ok'); setTimeout(function () { cp.classList.remove('ok'); }, 1200); return; }
+    var pc = e.target.closest('[data-pcancel]'); if (pc) { var dd = pc.closest('details'); dd.querySelector('form').reset(); dd.querySelector('[name=id]').value = ''; dd.open = false; return; }
     if (row && e.target.closest('[data-pe]')) { var c = JSON.parse(row.dataset.c), box = row.parentNode, det = box.querySelector(':scope > .vd-padd'), fm = det && det.querySelector('form'); if (!fm) return;
       ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { fm[k].value = c[k] || ''; }); if (fm.name.value === '-') fm.name.value = ''; det.open = true; fm.email.focus(); }
     if (row && e.target.closest('[data-pd]')) { var c2 = JSON.parse(row.dataset.c); ask(L.confirmP).then(function (ok) { if (ok) post({ action: 'contact_del', vendor_id: row.dataset.vid, id: c2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
@@ -168,7 +183,7 @@
     if (rv) { var ar = rv.closest('[data-pid]'), vb = rv.closest('.vd-ap'); rv.disabled = true; rv.textContent = L.busy;
       post({ action: 'reveal', id: vb.dataset.vid, pid: ar.dataset.pid }).then(function (j) { if (!j.ok) { rv.disabled = false; rv.textContent = L.reveal; return toast(j.error || L.err, 'error'); } dlg.dataset.dirty = 1; toast(L.revealed); refresh(); }).catch(function () { rv.disabled = false; rv.textContent = L.reveal; toast(L.err, 'error'); }); }
     var dv = e.target.closest('.vd-d');
-    if (dv && e.target.closest('[data-de]')) { var d = JSON.parse(dv.dataset.d), df = document.getElementById('vd-df'); ['id', 'name', 'domain', 'email', 'phone', 'country', 'notes'].forEach(function (k) { df[k].value = d[k] || ''; }); (df.querySelector('[name=status][value="' + (d.status || 'potential') + '"]') || {}).checked = true; df.querySelectorAll('[name=rating]').forEach(function (r) { r.checked = +r.value === +d.rating; }); document.getElementById('vd-dadd').open = true; df.name.focus(); }
+    if (dv && e.target.closest('[data-de]')) { var d = JSON.parse(dv.dataset.d), df = document.getElementById('vd-df'); ['id', 'name', 'domain', 'email', 'phone', 'country', 'notes'].forEach(function (k) { df[k].value = d[k] || ''; }); (df.querySelector('[name=status][value="' + (d.status || 'potential') + '"]') || {}).checked = true; df.querySelectorAll('[name=rating]').forEach(function (r) { r.checked = +r.value === +d.rating; }); var dd3 = document.getElementById('vd-dadd'); dd3.hidden = false; dd3.open = true; df.name.focus(); }
     if (dv && e.target.closest('[data-dd]')) { var d2 = JSON.parse(dv.dataset.d); ask(L.confirmDd).then(function (ok) { if (ok) post({ action: 'del', id: d2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
   });
   document.getElementById('vd-del').onclick = function () { ask(L.confirmRm).then(function (ok) { if (ok) post({ action: 'del', id: cur }).then(function () { location.reload(); }); }); };
