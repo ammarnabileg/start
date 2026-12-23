@@ -216,3 +216,18 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'vendors.csv'; a.click(); };
   drawPick();
 })();
+
+/* تسعير RFQ: نافذة رفع ملف طلب التسعير */
+(function () {
+  var d = document.getElementById('vd-rfq'), b = document.getElementById('vd-rfq-btn'); if (!d || !b) return;
+  var f = document.getElementById('rfq-file'), drop = document.getElementById('rfq-drop'), ch = document.getElementById('rfq-chosen'), fn = document.getElementById('rfq-fn'), nx = document.getElementById('rfq-next');
+  b.addEventListener('click', function () { d.showModal(); });
+  d.querySelectorAll('[data-rfq-close]').forEach(function (x) { x.addEventListener('click', function () { d.close(); }); });
+  if (!f) return;
+  function pick(file) { if (!file) return; var dt = new DataTransfer(); dt.items.add(file); f.files = dt.files; fn.textContent = file.name + ' · ' + Math.max(1, Math.round(file.size / 1024)) + ' KB'; drop.hidden = true; ch.hidden = false; nx.disabled = false; }
+  f.addEventListener('change', function () { pick(f.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('on'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('on'); }); });
+  drop.addEventListener('drop', function (e) { pick(e.dataTransfer.files[0]); });
+  document.getElementById('rfq-clear').addEventListener('click', function () { f.value = ''; drop.hidden = false; ch.hidden = true; nx.disabled = true; });
+})();

@@ -996,4 +996,10 @@ return [
     "حذف هذا النطاق وكل خدماته؟" => "Delete this scope and all its services?",
     "النطاق" => "Scope",
     "أخرى" => "Other",
+"تسعير RFQ" => "RFQ Pricing",
+"ارفع ملف طلب التسعير، ويستخرج الذكاء الاصطناعي بنوده ويرشّح الموردين المناسبين." => "Upload the RFQ file; AI extracts its items and suggests the right vendors.",
+"هذه الميزة تحتاج ربط ذكاء اصطناعي" => "This feature needs an AI connection",
+"اربط أي مزود ذكاء اصطناعي بمساحة العمل من التكاملات، ثم ارجع إلى هنا." => "Connect any AI provider to the workspace from Integrations, then come back here.",
+"اذهب إلى التكاملات" => "Go to Integrations",
+"اسحب الملف إلى هنا أو اضغط للاختيار" => "Drag the file here or click to choose",
 ];

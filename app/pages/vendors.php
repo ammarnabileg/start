@@ -209,6 +209,18 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
     </div>
     </div>
 
+    <dialog id="vd-rfq" class="rfq-dlg" aria-labelledby="rfq-t">
+      <div class="rfq-hd"><span class="rfq-ic"><?= ui_icon('file', 'w-5 h-5') ?></span><div class="min-w-0"><h2 id="rfq-t"><?= e(t('تسعير RFQ')) ?></h2><p><?= e(t('ارفع ملف طلب التسعير، ويستخرج الذكاء الاصطناعي بنوده ويرشّح الموردين المناسبين.')) ?></p></div><button type="button" class="rfq-x" data-rfq-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+      <?php if (!ai_connection()): ?>
+      <div class="rfq-body"><div class="rfq-need"><?= ui_icon('zap', 'w-6 h-6') ?><b><?= e(t('هذه الميزة تحتاج ربط ذكاء اصطناعي')) ?></b><span><?= e(t('اربط أي مزود ذكاء اصطناعي بمساحة العمل من التكاملات، ثم ارجع إلى هنا.')) ?></span><a class="btn-primary" href="<?= e(url('connectors')) ?>"><?= e(t('اذهب إلى التكاملات')) ?></a></div></div>
+      <?php else: ?>
+      <div class="rfq-body">
+        <label class="rfq-drop" id="rfq-drop"><input type="file" id="rfq-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg" hidden><?= ui_icon('upload', 'w-7 h-7') ?><b><?= e(t('اسحب الملف إلى هنا أو اضغط للاختيار')) ?></b><span>PDF · Word · Excel · CSV · <?= e(t('صورة')) ?></span></label>
+        <div class="rfq-chosen" id="rfq-chosen" hidden><?= ui_icon('file', 'w-5 h-5') ?><span id="rfq-fn"></span><button type="button" class="rfq-x" id="rfq-clear" aria-label="<?= e(t('إزالة')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
+      </div>
+      <div class="rfq-ft"><button type="button" class="btn-ghost" data-rfq-close><?= e(t('إلغاء')) ?></button><button type="button" class="btn-primary" id="rfq-next" disabled><?= e(t('التالي')) ?></button></div>
+      <?php endif; ?>
+    </dialog>
     <dialog id="vd-dlg" class="mk-dlg vd-drawer">
       <div class="mk-dlg-head"><span class="vd-nav" id="vd-nav"><button type="button" data-nav="-1" title="<?= e(t('السابق')) ?> (Alt ↑)"><?= ui_icon('chevron-down', 'w-4 h-4 rotate-180') ?></button><button type="button" data-nav="1" title="<?= e(t('التالي')) ?> (Alt ↓)"><?= ui_icon('chevron-down', 'w-4 h-4') ?></button><small id="vd-pos"></small></span><span id="vd-av" class="mk-av !w-12 !h-12 !text-lg"></span><div class="flex-1 min-w-0"><b id="vd-t" class="block text-lg text-ink-900 truncate"></b><span id="vd-sub" class="text-sm text-ink-500"></span></div>
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
@@ -275,4 +287,4 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>
     <?php
-});
+}, ['actions' => '<button type="button" class="btn-primary" id="vd-rfq-btn">' . ui_icon('file', 'w-4 h-4') . e(t('تسعير RFQ')) . '</button>']);

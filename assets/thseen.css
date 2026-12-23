@@ -1512,3 +1512,19 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .pr-fl textarea:focus{outline:none;border-color:rgb(var(--brand-500));box-shadow:0 0 0 3px color-mix(in srgb,rgb(var(--brand-500)) 14%,transparent)}
 .pr-fl textarea:focus+span,.pr-fl textarea:not(:placeholder-shown)+span{font-size:10px;top:.375rem;line-height:1rem}
 .pr-fl textarea:focus+span{color:rgb(var(--brand-600))}
+
+/* RFQ pricing dialog */
+.rfq-dlg{width:min(560px,94vw);border:0;border-radius:20px;padding:0;background:rgb(var(--surface));color:rgb(var(--ink-900));box-shadow:0 30px 80px -20px rgb(15 23 42/.35)}
+.rfq-dlg::backdrop{background:rgb(15 23 42/.45);backdrop-filter:blur(2px)}
+.rfq-hd{display:flex;align-items:flex-start;gap:.8rem;padding:1.2rem 1.3rem .9rem;border-bottom:1px solid rgb(var(--ink-100))}
+.rfq-hd h2{font-size:1.05rem;font-weight:700;margin:0}.rfq-hd p{margin:.2rem 0 0;font-size:.8rem;color:rgb(var(--ink-500));line-height:1.6}
+.rfq-ic{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
+.rfq-x{margin-inline-start:auto;flex:none;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:rgb(var(--ink-500));background:none;border:0;cursor:pointer}.rfq-x:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}
+.rfq-body{padding:1.2rem 1.3rem}
+.rfq-drop{display:flex;flex-direction:column;align-items:center;gap:.45rem;text-align:center;padding:2.2rem 1rem;border:1.5px dashed rgb(var(--ink-300));border-radius:16px;cursor:pointer;color:rgb(var(--ink-500));transition:.15s}
+.rfq-drop b{color:rgb(var(--ink-900));font-size:.92rem}.rfq-drop span{font-size:.75rem}
+.rfq-drop:hover,.rfq-drop.on{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50)/.6);color:rgb(var(--brand-700))}
+.rfq-chosen{display:flex;align-items:center;gap:.6rem;padding:.8rem .9rem;border:1px solid rgb(var(--ink-200));border-radius:14px;font-size:.85rem;color:rgb(var(--ink-800))}.rfq-chosen span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:start}
+.rfq-need{display:flex;flex-direction:column;align-items:center;gap:.5rem;text-align:center;padding:1.4rem .5rem;color:rgb(var(--amber-700,180 83 9))}
+.rfq-need b{color:rgb(var(--ink-900))}.rfq-need span{font-size:.82rem;color:rgb(var(--ink-500));max-width:34ch;line-height:1.7}.rfq-need .btn-primary{margin-top:.4rem}
+.rfq-ft{display:flex;justify-content:flex-end;gap:.5rem;padding:.9rem 1.3rem;border-top:1px solid rgb(var(--ink-100));background:rgb(var(--ink-50)/.6);border-radius:0 0 20px 20px}
