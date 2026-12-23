@@ -982,4 +982,5 @@ return [
     "لم تُحدَّد خدمات لمورديه بعد." => "No services set for its vendors yet.",
     "الموردون والموزعون" => "Vendors & distributors",
     "كل الشركات في سجل واحد: الشركة تكون موردًا إن كانت لها خدمات، وموزّعًا إن رُبطت بمورد، أو الاثنين معًا." => "Every company in one record: it is a vendor when it has services, a distributor when linked to a vendor, or both.",
+    "يزيل الربط بين الشركتين فقط، وتبقى كل شركة محفوظة" => "Removes only the link; both companies stay saved",
 ];
