@@ -7,8 +7,9 @@ $lines = function_exists('uc_wa_lines') ? uc_wa_lines() : [];
 if ($mine) $lines = array_values(array_filter($lines, function ($l) use ($mine) { return $l['uid'] === $mine; }));
 $curLine = null; foreach ($lines as $ln) if ($ln['uid'] === $line) $curLine = $ln; if (!$curLine) { if ($mine) { flash('error', t('اربط واتسابك من «حسابي» أولًا.')); redirect(url('account') . '#uc'); } $line = 0; }
 
-if (!empty($_GET['media']) && $line) {
-    $md = uc_wa_media($line, (string)$_GET['media']);
+$aiInst = (string)setting('wa_agent_instance', '');
+if (!empty($_GET['media']) && ($line || ($aiInst !== '' && !$mine))) {
+    $md = uc_wa_media($line ?: $aiInst, (string)$_GET['media']);
     if (!$md) { http_response_code(404); exit; }
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: ' . $md['mime']); header('Content-Length: ' . strlen($md['bytes'])); header('Cache-Control: private, max-age=604800'); header('Accept-Ranges: none'); echo $md['bytes']; exit;
@@ -34,6 +35,15 @@ if ($line) {
 } else {
 $convs = wa_agent_convs($q, $onlyUnread);
 $thread = $phone !== '' ? wa_agent_thread($phone) : [];
+// وسائط رقم AIPush: نطابق رسائل القاعدة مع رسائل الخادم بمعرّف الرسالة
+if ($thread && $aiInst !== '' && function_exists('uc_wa_ready') && uc_wa_ready()) {
+    $ev = []; foreach (uc_wa_messages($aiInst, $phone) as $em) if ($em['type'] !== 'text' && $em['id'] !== '') $ev[$em['id']] = $em;
+    foreach ($thread as &$tm) { $em = $ev[$tm['msg_id'] ?? ''] ?? null; if (!$em) continue;
+        $tm['type'] = $em['type']; $tm['id'] = $em['id']; $tm['dur'] = $em['dur']; $tm['file'] = $em['file'];
+        if ($em['type'] === 'audio') { $tm['body'] = trim(preg_replace('/^🎤\s*/u', '', (string)$tm['body'])); $tm['transcript'] = $tm['body']; }
+        elseif ($em['type'] === 'image' || $em['type'] === 'video') $tm['body'] = $em['body']; else $tm['body'] = ''; }
+    unset($tm);
+}
 }
 $cur = null; foreach ($convs as $c) if ($c['phone'] === $phone) $cur = $c;
 if ($phone !== '' && !$cur && !$line) { $all = wa_agent_convs(); foreach ($all as $c) if ($c['phone'] === $phone) $cur = $c; }
@@ -119,13 +129,14 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
             <?php endif; ?>
               <div class="wx-b <?= $m['role'] === 'user' ? 'in' : 'out' ?><?= in_array($m['type'] ?? '', ['sticker'], true) ? ' bare' : '' ?><?= $m['role'] === 'staff' && !$line ? ' staff' : '' ?>">
                 <?php if ($m['role'] !== 'user' && !$line): ?><span class="wx-bw"><?= e($m['role'] === 'staff' ? t('فريق الدعم') : t('الوكيل')) ?></span><?php endif; ?>
-                <?php $tp = $m['type'] ?? 'text'; $mu = ($tp !== 'text' && !empty($m['id'])) ? url($P, $L + ['l' => $line, 'media' => $m['id']]) : ''; ?>
+                <?php $tp = $m['type'] ?? 'text'; $mu = ($tp !== 'text' && !empty($m['id'])) ? url($P, $L + ($line ? ['l' => $line] : []) + ['media' => $m['id']]) : ''; ?>
                 <?php if ($tp === 'sticker' && $mu): ?><img class="wx-stk" src="<?= e($mu) ?>" loading="lazy" alt="sticker">
                 <?php elseif ($tp === 'image' && $mu): ?><a href="<?= e($mu) ?>" data-zoom><img class="wx-img" src="<?= e($mu) ?>" loading="lazy" alt=""></a>
                 <?php elseif ($tp === 'video' && $mu): ?><video class="wx-img" src="<?= e($mu) ?>" preload="none" controls playsinline></video>
                 <?php elseif ($tp === 'audio' && $mu): ?><div class="wx-au" data-src="<?= e($mu) ?>"><button type="button" class="wx-play" aria-label="play"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button><span class="wx-wave"><i style="--p:0%"></i></span><small class="wx-dur"><?= (int)($m['dur'] ?? 0) ? sprintf('%d:%02d', intdiv((int)$m['dur'], 60), (int)$m['dur'] % 60) : '0:00' ?></small><span class="wx-mic">🎤</span></div>
                 <?php elseif ($tp === 'document' && $mu): ?><a class="wx-doc" href="<?= e($mu) ?>" target="_blank" rel="noopener"><span>📄</span><b dir="auto"><?= e(($m['file'] ?? '') ?: t('ملف')) ?></b></a>
                 <?php endif; ?>
+                <?php if (!empty($m['transcript'])): ?><div class="wx-tr" dir="auto"><?= e($m['transcript']) ?></div><?php endif; ?>
                 <?php $cap = $tp === 'text' ? $m['body'] : (in_array($tp, ['image', 'video'], true) ? (string)$m['body'] : ''); if ($cap !== '' && !($tp !== 'text' && preg_match('/^(🎤|🖼️|📄|📎)/u', $cap))): ?><div dir="auto"><?= nl2br(e($cap)) ?></div><?php endif; ?>
                 <small><?= e(date('H:i', strtotime($m['created_at']))) ?><?php if ($m['role'] !== 'user'): ?> <?= $m['failed'] ? '<i class="waa-x" title="' . e(t('فشل الإرسال')) . '">!</i>' : '<i class="wx-tick">✓✓</i>' ?><?php endif; ?></small>
               </div>
