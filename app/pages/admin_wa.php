@@ -29,15 +29,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send'
 $q = trim((string)($_GET['q'] ?? ''));
 $onlyUnread = !empty($_GET['u']);
 if ($line) {
-    $convs = array_map(function ($c) { return ['phone' => $c['phone'], 'name' => $c['name'], 'body' => $c['body'], 'role' => $c['fromMe'] ? 'staff' : 'user', 'failed' => 0, 'wss' => '', 'created_at' => date('Y-m-d H:i:s', $c['ts']), 'unread' => $c['unread']]; }, uc_wa_chats($line, $q));
+    $raw = uc_wa_chats($line, $q); $jidOf = []; foreach ($raw as $rc) $jidOf[$rc['phone']] = $rc['jid'];
+    if ($phone !== '' && !isset($jidOf[$phone])) foreach (uc_wa_chats($line) as $rc) $jidOf[$rc['phone']] = $rc['jid'];
+    $convs = array_map(function ($c) { return ['phone' => $c['phone'], 'name' => $c['name'], 'body' => $c['body'], 'role' => $c['fromMe'] ? 'staff' : 'user', 'failed' => 0, 'wss' => '', 'created_at' => date('Y-m-d H:i:s', $c['ts']), 'unread' => $c['unread']]; }, $raw);
     if ($onlyUnread) $convs = array_values(array_filter($convs, function ($c) { return $c['unread'] > 0; }));
-    $thread = $phone !== '' ? array_map(function ($m) { return $m + ['failed' => 0, 'created_at' => date('Y-m-d H:i:s', $m['ts'] ?: time())]; }, uc_wa_messages($line, $phone)) : [];
+    $thread = $phone !== '' ? array_map(function ($m) { return $m + ['failed' => 0, 'created_at' => date('Y-m-d H:i:s', $m['ts'] ?: time())]; }, uc_wa_messages($line, $jidOf[$phone] ?? $phone)) : [];
 } else {
 $convs = wa_agent_convs($q, $onlyUnread);
 $thread = $phone !== '' ? wa_agent_thread($phone) : [];
 // وسائط رقم AIPush: نطابق رسائل القاعدة مع رسائل الخادم بمعرّف الرسالة
 if ($thread && $aiInst !== '' && function_exists('uc_wa_ready') && uc_wa_ready()) {
-    $ev = []; foreach (uc_wa_messages($aiInst, $phone) as $em) if ($em['type'] !== 'text' && $em['id'] !== '') $ev[$em['id']] = $em;
+    // بعض جهات الاتصال يحفظها واتساب بمعرّف @lid لا بالرقم: نعرفه من أي رسالة محفوظة
+    $jid = $phone; foreach (array_reverse($thread) as $tm0) if (!empty($tm0['msg_id'])) { try { $fr = uc_wa_api('POST', '/chat/findMessages/' . $aiInst, ['where' => ['key' => ['id' => $tm0['msg_id']]], 'limit' => 1]); $fm = ($fr['messages']['records'] ?? $fr)[0] ?? []; if (!empty($fm['key']['remoteJid'])) $jid = (string)$fm['key']['remoteJid']; } catch (Throwable $e) {} break; }
+    $ev = []; foreach (uc_wa_messages($aiInst, $jid) as $em) if ($em['type'] !== 'text' && $em['id'] !== '') $ev[$em['id']] = $em;
     foreach ($thread as &$tm) { $em = $ev[$tm['msg_id'] ?? ''] ?? null; if (!$em) continue;
         $tm['type'] = $em['type']; $tm['id'] = $em['id']; $tm['dur'] = $em['dur']; $tm['file'] = $em['file'];
         if ($em['type'] === 'audio') { $tm['body'] = trim(preg_replace('/^🎤\s*/u', '', (string)$tm['body'])); $tm['transcript'] = $tm['body']; }
