@@ -972,4 +972,8 @@ return [
     "دور الشركة" => "Company role",
     "يمكن أن تكون الشركة الاثنين معًا" => "A company can be both",
     "موزعوه" => "Its distributors",
+    "الشركات التي توزّع منتجات مورديك. سجّل الموزّع مرة واحدة واربطه بكل مورديه." => "Companies that distribute your vendors' products. Save each distributor once and link it to all its vendors.",
+    "الشركات التي تورّد خدماتك ومنتجاتك، مع أشخاص التواصل وموزعي كل مورد." => "Companies that supply your services and products, with their contacts and distributors.",
+    "الدولة والمدينة" => "Location",
+    "لديك تغييرات غير محفوظة. الانتقال دون حفظ؟" => "You have unsaved changes. Move on without saving?",
 ];
