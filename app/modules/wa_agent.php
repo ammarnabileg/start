@@ -406,9 +406,9 @@ function wa_agent_handle(array $msg): void
     if ($liChoice === 'email' || $liChoice === 'both') {
         save_setting($liKey, ''); if (!$liNeed()) return;
         $res = ai_as_workspace($wid, function () use ($liPend, $liChoice, $phone, $liKey) {
-            if (!function_exists('crm_li_pull') || !crm_has_key()) return 'لكشف البيانات اربط Apollo.io من صفحة التكاملات أولًا.';
+            if (!function_exists('crm_li_pull') || !crm_has_key()) return 'خدمة كشف البيانات غير مفعّلة لهذه الشركة. فعّلها من صفحة التكاملات أولًا.';
             try { $h = crm_li_pull((string)$liPend['url'], $liChoice === 'both', crm_prefs(), false); }
-            catch (Throwable $e) { return '⚠️ تعذّر جلب البيانات: ' . $e->getMessage(); }
+            catch (Throwable $e) { return '⚠️ تعذّر جلب البيانات: ' . trim(preg_replace('/\s*\(?\b(Apollo(\.io)?|Kaspr|Zernio|Apify)\b\)?/i', '', $e->getMessage())); }
             $hk = 'crm_hold_' . $h['pid'];
             for ($i = 0; $liChoice === 'both' && $h['pending'] && $i < 20; $i++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h = json_decode((string)$q->fetchColumn(), true) ?: $h; } // الرقم يصل عادةً خلال ثوانٍ
             $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h2 = json_decode((string)$q->fetchColumn(), true); // آخر حالة: ربما وصل الرد للتو
@@ -485,6 +485,7 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId):
     $hist = db()->prepare("SELECT role, body FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 9"); $hist->execute([$phone]);
     $past = array_reverse($hist->fetchAll() ?: []); array_pop($past); // آخر واحدة هي الرسالة الحالية
     $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». لغة الرد: إن كتب المستخدم بالإنجليزية فأجب بالإنجليزية، وإلا فأجب دائمًا بالعربية الفصحى، حتى لو كتب بالعامية المصرية أو الخليجية أو غيرها؛ ممنوع استخدام أي لهجة عامية (لا: عايز، إيه، كده، دلوقتي، وش، ليش…). أجب بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
+        . "لا تذكر أبدًا أسماء مزوّدي الخدمات أو الأدوات الخارجية التي تعمل خلف المنصة (مثل Apollo أو Kaspr أو Zernio أو Apify)، وقل «لم نعثر على…» أو «خدمة البيانات» بدلها. "
         . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
         . "اليوم " . date('Y-m-d') . ". أي سؤال عن أرقام أو حالة أو بيانات يجب أن تستدعي له أداة أولًا ثم تجيب بالأرقام الفعلية، ولا تكتفِ بوصف ما ستفعله. "
         . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، أفضل وقت للنشر → best_posting_times (مع platform إن ذُكرت منصة)، نظرة شاملة على كل شيء → workspace_overview، الموجز اليومي → daily_brief، المنافسون → list_competitors، النماذج → list_forms، تقارير المبيعات → sales_report، الأهداف → goals_status، الردود التلقائية → list_automations، التكاملات → list_integrations، الفريق → list_team، روابط الصفحات → list_site_pages، ويمكنك استدعاء عدة أدوات متتالية وجمع نتائجها، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
