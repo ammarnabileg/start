@@ -96,12 +96,16 @@
   function tab(t) { tabs.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); }); dlg.querySelectorAll('[data-pane]').forEach(function (p) { p.classList.toggle('hidden', p.dataset.pane !== t); }); }
   tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b && !b.disabled) tab(b.dataset.tab); });
   var isD = false, hint = document.getElementById('vd-dist-hint'), hint0 = hint.textContent;
-  function draw(j) { var cs = j.contacts || [], ds = j.dist || []; isD = !!(j.v && +j.v.is_dist);
+  var dMode = '', lastJ = null;
+  function draw(j) { lastJ = j; var cs = j.contacts || [], ds = j.dist || [], v0 = j.v || {}, rV = +v0.is_vendor || (j.dist || []).length > 0, rD = +v0.is_dist || (j.of || []).length > 0;
+    if (!rV && !rD) rV = true; if (!dMode || (dMode === 'of' && !rD) || (dMode === 'dist' && !rV)) dMode = rV ? 'dist' : 'of'; isD = dMode === 'of';
+    var dm = document.getElementById('vd-dmode'); dm.hidden = !(rV && rD); dm.querySelector('[data-dm=dist]').innerHTML = esc(L.dmDist) + ' <b>' + (j.dist || []).length + '</b>'; dm.querySelector('[data-dm=of]').innerHTML = esc(L.dmOf) + ' <b>' + (j.of || []).length + '</b>'; dm.querySelectorAll('[data-dm]').forEach(function (b) { b.classList.toggle('on', b.dataset.dm === dMode); });
+    f.role_v.checked = !!rV; f.role_d.checked = !!rD;
     hint.textContent = isD ? L.ofT : hint0; document.getElementById('vd-link-q').placeholder = isD ? L.linkV : L.linkD; var dd1 = document.getElementById('vd-dadd'); dd1.hidden = true; dd1.open = false;
-    var tl = tabs.querySelector('[data-tab=dist] .vd-tl'); if (tl) tl.textContent = isD ? L.vendorsTab : L.distTab;
+    var tl = tabs.querySelector('[data-tab=dist] .vd-tl'); if (tl) tl.textContent = rV && rD ? L.distTab + ' / ' + L.dmOf : (isD ? L.vendorsTab : L.distTab);
     drawKp(j); var ph = cs.filter(function (c) { return c.phone; }).length, em = cs.filter(function (c) { return c.email; }).length; document.getElementById('vd-psum').innerHTML = false ? '<span>' + esc(L.psum.replace('%1$s', cs.length).replace('%2$s', ph).replace('%3$s', em)) + '</span><i style="--p:' + Math.round(ph * 100 / cs.length) + '%"></i>' : '';
     if (isD) ds = (j.of || []).map(function (o) { o._v = 1; return o; });
-    document.getElementById('vd-ppl-n').textContent = cs.length || ''; document.getElementById('vd-dist-n').textContent = ds.length || '';
+    document.getElementById('vd-ppl-n').textContent = cs.length || ''; document.getElementById('vd-dist-n').textContent = ((j.dist || []).length + (j.of || []).length) || '';
     document.getElementById('vd-ppl').innerHTML = plist(cs, cur); document.getElementById('vd-ppl-add').innerHTML = '';
     setTimeout(loadAllAp, 0);
     document.getElementById('vd-dist').innerHTML = ds.length ? ds.map(function (d) { var w = String(d.phone || '').replace(/\D/g, '');
@@ -115,9 +119,9 @@
         (V.edit ? '<span class="vd-pa"><button type="button" data-de title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-du="' + d.id + '" title="' + esc(L.unlink) + '">' + ic('x', 'w-4 h-4') + '</button><button type="button" data-dd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>' +
         '<div class="vd-d-p"><p class="vd-d-l">' + esc(L.people) + ' (' + (d.contacts || []).length + ')</p>' + plist(d.contacts || [], d.id) + '</div></div>'; }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noDist) + '</p>'; }
   function svcs(x) { try { var a = JSON.parse(x || '[]'); if (typeof a === 'string') a = JSON.parse(a); return (Array.isArray(a) ? a : []).filter(function (t) { return typeof t === 'string' && t.trim() && t !== '[]'; }); } catch (e) { return []; } }
-  function drawKp(j) { var k = document.getElementById('vd-kp'), v = j.v || {}, d = +v.is_dist, w = String(v.phone || '').replace(/\D/g, ''), n = d ? (j.of || []).length : (j.dist || []).length, pp = (j.contacts || []).length;
+  function drawKp(j) { var k = document.getElementById('vd-kp'), v = j.v || {}, d = isD, both = (+v.is_vendor || (j.dist || []).length) && (+v.is_dist || (j.of || []).length), w = String(v.phone || '').replace(/\D/g, ''), n = d ? (j.of || []).length : (j.dist || []).length, pp = (j.contacts || []).length;
     var via = document.getElementById('vd-via'); if (d) { var u = {}; (j.of || []).forEach(function (o) { svcs(o.services).forEach(function (x) { u[x] = 1; }); }); var ks = Object.keys(u); via.hidden = !ks.length; via.innerHTML = '<b>' + esc(L.via) + '</b> ' + ks.map(function (x) { return '<i>' + esc(x) + '</i>'; }).join(''); } else via.hidden = true;
-    k.innerHTML = '<span class="vd-kp-role ' + (d ? 'd' : 'v') + '">' + ic(d ? 'share' : 'building', 'w-3.5 h-3.5') + esc(d ? L.kpD : L.kpV) + '</span>' + (v.status ? '<span class="vd-st vd-st-' + v.status + '">' + esc((L.st || {})[v.status] || v.status) + '</span>' : '') + (+v.rating ? '<span class="vd-stars">' + '★'.repeat(+v.rating) + '</span>' : '') +
+    k.innerHTML = (both ? '<span class="vd-kp-role v">' + ic('building', 'w-3.5 h-3.5') + esc(L.kpV) + '</span><span class="vd-kp-role d">' + ic('share', 'w-3.5 h-3.5') + esc(L.kpD) + '</span>' : '<span class="vd-kp-role ' + (d ? 'd' : 'v') + '">' + ic(d ? 'share' : 'building', 'w-3.5 h-3.5') + esc(d ? L.kpD : L.kpV) + '</span>') + (v.status ? '<span class="vd-st vd-st-' + v.status + '">' + esc((L.st || {})[v.status] || v.status) + '</span>' : '') + (+v.rating ? '<span class="vd-stars">' + '★'.repeat(+v.rating) + '</span>' : '') +
       '<button type="button" class="vd-kp-c" data-kt="dist">' + esc((d ? L.kpVend : L.kpDist).replace('%s', n)) + '</button><button type="button" class="vd-kp-c" data-kt="ppl">' + esc(L.kpPpl.replace('%s', pp)) + '</button><span class="ms-auto"></span>' +
       (w.length >= 8 ? '<a class="vd-kp-a wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener" title="WhatsApp">' + ic('chat', 'w-4 h-4') + '</a>' : '') + (v.email ? '<a class="vd-kp-a" href="mailto:' + esc(v.email) + '" title="' + esc(v.email) + '">' + ic('mail', 'w-4 h-4') + '</a>' : '') + (v.domain ? '<a class="vd-kp-a" href="https://' + esc(v.domain) + '" target="_blank" rel="noopener" title="' + esc(L.site) + '">' + ic('globe', 'w-4 h-4') + '</a>' : '');
     var del = document.getElementById('vd-del'); if (del) { del.dataset.t = del.dataset.t || del.textContent; del.textContent = d ? L.delD : del.dataset.t; }
@@ -133,8 +137,9 @@
   f.addEventListener('submit', function () { dirtyEl.hidden = true; });
   document.addEventListener('keydown', function (e) { if (dlg.open && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!f.closest('[data-pane]').classList.contains('hidden')) f.requestSubmit(); } });
   dlg.addEventListener('input', function (e) { var q = e.target.closest('[data-pq]'); if (!q) return; var v = q.value.trim().toLowerCase(); q.closest('.vd-p2-tb').parentNode.querySelectorAll(':scope > .vd-p2').forEach(function (r) { r.hidden = v && r.dataset.q.indexOf(v) < 0; }); });
-  function openNew() { cur = 0; reset(); document.getElementById('vd-kp').hidden = true; document.getElementById('vd-via').hidden = true; head(null); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.name.focus(); }, 50); }
-  function open(id, t) { reset(); dirtyEl.hidden = true; cur = id; lockTabs(false); dlg.showModal(); if (t) tab(t);
+  document.getElementById('vd-dmode').addEventListener('click', function (e) { var b = e.target.closest('[data-dm]'); if (b && lastJ) { dMode = b.dataset.dm; lq.value = ''; lr.hidden = true; draw(lastJ); } });
+  function openNew() { dMode = ''; cur = 0; reset(); f.role_v.checked = L.kind !== 'dist'; f.role_d.checked = L.kind === 'dist'; document.getElementById('vd-kp').hidden = true; document.getElementById('vd-via').hidden = true; head(null); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.name.focus(); }, 50); }
+  function open(id, t) { dMode = ''; reset(); dirtyEl.hidden = true; cur = id; lockTabs(false); dlg.showModal(); if (t) tab(t);
     post({ action: 'get', id: id }).then(function (j) { if (!j.ok) return toast(L.err, 'error'); var v = j.v; head(v);
       ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes'].forEach(function (k) { f[k].value = v[k] || ''; });
       (f.querySelector('[name=status][value="' + v.status + '"]') || {}).checked = true; svcSel = v.services || []; drawPick(); drawStars(+v.rating || 0);
@@ -144,7 +149,7 @@
   dlg.addEventListener('close', function () { if (dlg.dataset.dirty) location.reload(); });
 
   f.addEventListener('submit', function (e) { e.preventDefault(); var o = { action: 'save', services: svcSel, kind: L.kind };
-    ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes', 'rating'].forEach(function (k) { o[k] = f[k].value; }); o.status = (f.querySelector('[name=status]:checked') || {}).value || 'potential';
+    ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes', 'rating'].forEach(function (k) { o[k] = f[k].value; }); o.status = (f.querySelector('[name=status]:checked') || {}).value || 'potential'; o.role_v = f.role_v.checked ? 1 : 0; o.role_d = f.role_d.checked ? 1 : 0;
     post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); toast(L.saved); dlg.dataset.dirty = 1;
       if (!cur) open(j.id, 'ppl'); else head({ name: o.name || o.domain, domain: o.domain, city: o.city, country: o.country }); }); });
   // حفظ شخص (للمورد أو لأي موزّع)
@@ -156,7 +161,7 @@
   /* ربط موزّع موجود / فك الربط */
   var lq = document.getElementById('vd-link-q'), lr = document.getElementById('vd-link-r'), lt;
   lq.addEventListener('input', function () { clearTimeout(lt); var v = lq.value.trim(); if (!v) { lr.hidden = true; return; }
-    lt = setTimeout(function () { post({ action: 'dsearch', id: cur, q: v }).then(function (j) { var it = (j && j.items) || [];
+    lt = setTimeout(function () { post({ action: 'dsearch', id: cur, q: v, dir: isD ? 'of' : 'dist' }).then(function (j) { var it = (j && j.items) || [];
       var rows = it.map(function (x) { return '<button type="button" data-lk="' + x.id + '"><span class="vd-lk-av">' + esc(String(x.name || '?').charAt(0).toUpperCase()) + '</span><span><b>' + esc(x.name) + '</b><small dir="ltr">' + esc([x.domain, x.country].filter(Boolean).join(' · ')) + '</small></span><em>' + esc(L.linkBtn) + '</em></button>'; }).join('');
       if (!isD && V.edit) rows += '<button type="button" class="vd-lk-new" data-lknew="' + esc(v) + '"><span class="vd-lk-av">' + ic('plus', 'w-4 h-4') + '</span><span><b>' + esc(L.addAs.replace('%s', v)) + '</b><small>' + esc(L.addAsS) + '</small></span></button>';
       lr.innerHTML = rows || '<p>' + esc(L.noRes) + '</p>'; lr.hidden = false; }); }, 250); });

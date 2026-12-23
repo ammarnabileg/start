@@ -968,4 +968,8 @@ return [
     "تفتح خانات الموزّع لتكمل بياناته" => "Opens the distributor fields to complete its details",
     "أضف موزّعًا موجودًا أو جديدًا: اكتب الاسم أو الدومين…" => "Add an existing or new distributor: type a name or domain…",
     "أضف موردًا موجودًا: اكتب الاسم أو الدومين…" => "Add an existing vendor: type a name or domain…",
+    "مورد وموزّع" => "Vendor & distributor",
+    "دور الشركة" => "Company role",
+    "يمكن أن تكون الشركة الاثنين معًا" => "A company can be both",
+    "موزعوه" => "Its distributors",
 ];

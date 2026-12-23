@@ -41,3 +41,15 @@ function vendors_db5(): void
     db()->exec('UPDATE vendors SET is_dist = 1, parent_id = NULL WHERE parent_id IS NOT NULL');
     save_setting('vendors_db_v5', '1');
 }
+
+/** v6: الشركة يمكن أن تكون موردًا وموزّعًا معًا (is_vendor + is_dist) */
+function vendors_db6(): void
+{
+    vendors_db5();
+    if (setting('vendors_db_v6') === '1') return;
+    try { db()->exec('ALTER TABLE vendors ADD COLUMN is_vendor TINYINT(1) NOT NULL DEFAULT 1, ADD INDEX isv (is_vendor)'); } catch (Throwable $e) {}
+    db()->exec('UPDATE vendors SET is_vendor = 1 - is_dist');
+    db()->exec('UPDATE vendors SET is_dist = 1 WHERE id IN (SELECT dist_id FROM (SELECT DISTINCT dist_id FROM vendor_links) x)');
+    db()->exec('UPDATE vendors SET is_vendor = 1 WHERE id IN (SELECT vendor_id FROM (SELECT DISTINCT vendor_id FROM vendor_links) x)');
+    save_setting('vendors_db_v6', '1');
+}
