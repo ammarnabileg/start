@@ -976,4 +976,6 @@ return [
     "الشركات التي تورّد خدماتك ومنتجاتك، مع أشخاص التواصل وموزعي كل مورد." => "Companies that supply your services and products, with their contacts and distributors.",
     "الدولة والمدينة" => "Location",
     "لديك تغييرات غير محفوظة. الانتقال دون حفظ؟" => "You have unsaved changes. Move on without saving?",
+    "موردون بلا موزّع" => "Vendors without a distributor",
+    "فتح المورد" => "Open vendor",
 ];
