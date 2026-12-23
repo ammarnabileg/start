@@ -925,4 +925,9 @@ return [
     "ردود سريعة" => "Quick replies",
     "اكتب ردًّا يُرسل من رقم %s…" => "Write a reply sent from %s's number…",
     "رسالة صوتية" => "Voice message",
+    "انقر لمعلومات جهة الاتصال" => "click for contact info",
+    "إلى الأسفل" => "Scroll down",
+    "رموز تعبيرية" => "Emoji",
+    "موقع" => "Location",
+    "قُرئت" => "Read",
 ];

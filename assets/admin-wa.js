@@ -58,12 +58,12 @@
   document.addEventListener('submit', function (e) {
     var f = e.target; if (f.id !== 'wx-cmp') return; e.preventDefault();
     var ta = f.querySelector('textarea'), txt = ta.value.trim(); if (!txt) return;
-    var b = document.createElement('div'); b.className = 'wx-b out pending'; b.innerHTML = '<div dir="auto"></div><small>' + new Date().toTimeString().slice(0, 5) + ' <i class="wx-tick">🕓</i></small>';
+    var b = document.createElement('div'); b.className = 'wx-b out pending'; b.innerHTML = '<div dir="auto"></div><small>' + new Date().toTimeString().slice(0, 5) + ' <svg class="wx-ck a0" viewBox="0 0 16 16" width="15" height="15"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.5V8l2.3 1.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></small>';
     b.firstChild.textContent = txt; msgs().insertBefore(b, $('end')); toBottom();
     var fd = new FormData(f); ta.value = ''; grow(ta);
     fetch(location.href, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
-      b.classList.remove('pending'); b.querySelector('.wx-tick').textContent = j.ok ? '✓✓' : '!'; if (!j.ok) { b.classList.add('fail'); b.title = j.error || ''; ta.value = txt; grow(ta); }
-    }).catch(function () { b.classList.add('fail'); b.querySelector('.wx-tick').textContent = '!'; ta.value = txt; });
+      b.classList.remove('pending'); b.querySelector('.wx-ck').outerHTML = j.ok ? '<svg class="wx-ck a1" viewBox="0 0 17 14" width="17" height="14"><path fill="currentColor" d="M11.1 3.5 5.3 9.3 2.9 6.9 2 7.8l3.3 3.3 6.7-6.7z"/></svg>' : '<i class="waa-x">!</i>'; if (!j.ok) { b.classList.add('fail'); b.title = j.error || ''; ta.value = txt; grow(ta); }
+    }).catch(function () { b.classList.add('fail'); var ck = b.querySelector('.wx-ck'); if (ck) ck.outerHTML = '<i class="waa-x">!</i>'; ta.value = txt; });
   });
 
   /* ردود سريعة */
@@ -78,6 +78,15 @@
     var b = e.target.closest('[data-q]'); if (b) { ta.value = QR[+b.dataset.q]; grow(ta); ta.focus(); box.classList.remove('on'); }
   });
 
+  /* زر النزول للأسفل + رموز تعبيرية */
+  document.addEventListener('scroll', function (e) { if (e.target.id === 'wx-msgs') { var d = $('wx-down'); if (d) d.hidden = atBottom(); } }, true);
+  var EM = '😀 😂 🙏 👍 ❤️ 😍 😊 🤝 👌 🔥 🎉 ✅ 👏 💯 😅 🤔 😎 🙌 💪 ✨ 📞 📩 📍 ⏰ 💼 📊 🚀 🌹 ☕ 🌙'.split(' ');
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#wx-down')) { var m = msgs(); m.scrollTo({ top: m.scrollHeight, behavior: 'smooth' }); return; }
+    if (e.target.closest('#wx-ebtn')) { var b = $('wx-emo'); if (!b.innerHTML) b.innerHTML = EM.map(function (x) { return '<button type="button" data-emo>' + x + '</button>'; }).join(''); b.classList.toggle('on'); return; }
+    var em = e.target.closest('[data-emo]'); if (em) { var ta = document.querySelector('#wx-cmp textarea'), p = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, p) + em.textContent + ta.value.slice(p); ta.focus(); ta.selectionStart = ta.selectionEnd = p + em.textContent.length; grow(ta); return; }
+    if (!e.target.closest('#wx-emo')) { var eb = $('wx-emo'); if (eb) eb.classList.remove('on'); }
+  });
   function init() { filter(); var i = $('wx-info'); try { if (i && localStorage.wxInfo === '1' && innerWidth > 1180) i.hidden = false; } catch (x) {} }
   document.addEventListener('error', function (e) { var t = e.target; if (!t.matches || !t.matches('.wx-img, .wx-stk')) return; var s = document.createElement('span'); s.className = 'wx-gone'; s.textContent = (t.classList.contains('wx-stk') ? '🏷️ ' : '🖼️ ') + T('الوسائط لم تعد متاحة', 'Media no longer available'); (t.closest('a') || t).replaceWith(s); }, true);
   init(); toBottom();

@@ -175,7 +175,10 @@ function uc_wa_messages($uid, string $phone): array
         foreach (['stickerMessage' => 'sticker', 'imageMessage' => 'image', 'audioMessage' => 'audio', 'videoMessage' => 'video', 'documentMessage' => 'document', 'documentWithCaptionMessage' => 'document'] as $k => $tp) if (isset($msg[$k])) { $type = $tp; $mm = $msg[$k]['message']['documentMessage'] ?? $msg[$k]; $mime = (string)($mm['mimetype'] ?? ''); $dur = (int)($mm['seconds'] ?? 0); $fn = (string)($mm['fileName'] ?? ''); break; }
         $t = (string)($msg['conversation'] ?? $msg['extendedTextMessage']['text'] ?? $msg['imageMessage']['caption'] ?? $msg['videoMessage']['caption'] ?? '');
         if ($t === '' && $type === 'text') { if (isset($msg['reactionMessage'])) continue; $t = isset($msg['locationMessage']) ? '📍 ' . t('موقع') : (isset($msg['contactMessage']) ? '👤 ' . (string)($msg['contactMessage']['displayName'] ?? '') : '📎'); }
-        $out[] = ['id' => (string)($m['key']['id'] ?? ''), 'role' => !empty($m['key']['fromMe']) ? 'staff' : 'user', 'body' => $t, 'type' => $type, 'mime' => $mime, 'dur' => $dur, 'file' => $fn ?? '', 'ts' => (int)($m['messageTimestamp'] ?? 0)]; unset($fn); }
+        $ack = 1; foreach ((array)($m['MessageUpdate'] ?? []) as $u) { $st = (string)($u['status'] ?? ''); $ack = max($ack, $st === 'READ' || $st === 'PLAYED' ? 3 : ($st === 'DELIVERY_ACK' ? 2 : 1)); }
+        $out[] = ['ack' => $ack, 'id' => (string)($m['key']['id'] ?? ''), 'role' => !empty($m['key']['fromMe']) ? 'staff' : 'user', 'body' => $t, 'type' => $type, 'mime' => $mime, 'dur' => $dur, 'file' => $fn ?? '', 'ts' => (int)($m['messageTimestamp'] ?? 0)]; unset($fn); }
+    // بعض الأرقام لا يحفظ الخادم حالات رسائلها: نعرضها «وصلت» بدل «أُرسلت» حتى لا تبدو معلّقة
+    if (!array_filter($rec, function ($m) { return !empty($m['MessageUpdate']); })) foreach ($out as &$o) $o['ack'] = 2; unset($o);
     usort($out, function ($a, $b) { return $a['ts'] <=> $b['ts']; });
     return $out;
 }
@@ -191,4 +194,14 @@ function uc_wa_media($uid, string $msgId): ?array
     $mime = (string)($r['mimetype'] ?? 'application/octet-stream'); $mime = trim(explode(';', $mime)[0]);
     @file_put_contents($f . '.bin', $b); @file_put_contents($f . '.t', $mime);
     return ['bytes' => $b, 'mime' => $mime];
+}
+
+/** علامات الإرسال كما في واتساب: ✓ أُرسلت، ✓✓ وصلت، ✓✓ زرقاء قُرئت */
+function uc_wa_tick(int $ack, bool $failed = false): string
+{
+    if ($failed) return '<i class="waa-x" title="' . e(t('فشل الإرسال')) . '">!</i>';
+    $one = '<path d="M11.1 3.5 5.3 9.3 2.9 6.9 2 7.8l3.3 3.3 6.7-6.7z"/>';
+    $two = '<path d="M15.1 3.5 9.3 9.3l-.9-.9-.9.9 1.8 1.8 6.7-6.7zM11.1 3.5 5.3 9.3 2.9 6.9 2 7.8l3.3 3.3 6.7-6.7z"/>';
+    $t = [1 => t('أُرسلت'), 2 => t('وصلت'), 3 => t('قُرئت')][$ack] ?? '';
+    return '<svg class="wx-ck a' . $ack . '" viewBox="0 0 17 14" width="17" height="14" aria-label="' . e($t) . '"><g fill="currentColor">' . ($ack >= 2 ? $two : $one) . '</g></svg>';
 }
