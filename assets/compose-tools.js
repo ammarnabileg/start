@@ -11,7 +11,7 @@
   var dlg = document.createElement('dialog'); dlg.id = 'cpt-dlg'; dlg.className = 'mk-dlg !w-[min(880px,96vw)]'; dlg.innerHTML = '<div id="cpt-pane" class="p-5"></div>'; document.body.appendChild(dlg);
   var old = document.getElementById('cpt-pane'); if (old && old !== dlg.firstChild) old.remove();
   var pane = dlg.firstChild, kind = '';
-  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('click', function (e) { if ((e.target === dlg && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(dlg.getBoundingClientRect()))) dlg.close(); });
   function show(html, k) { kind = k || ''; pane.innerHTML = html; if (!dlg.open) dlg.showModal(); }
   function hide() { if (dlg.open) dlg.close(); kind = ''; }
   function head(icon, title, extra) { return '<div class="flex items-center gap-3 mb-4"><span class="w-10 h-10 rounded-2xl bg-brand-50 text-brand-700 grid place-items-center shrink-0">' + uic(icon, 'w-5 h-5') + '</span><b class="text-lg text-ink-900 flex-1">' + esc(title) + '</b>' + (extra || '') + '<button type="button" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100 hover:text-ink-900" data-x="close" aria-label="✕">' + uic('x', 'w-5 h-5') + '</button></div>'; }

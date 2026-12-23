@@ -97,7 +97,7 @@
       $$('[data-dcopy]', d).forEach(function (b) { b.onclick = function () { var f = b.dataset.dcopy, v = f === 'carousel' ? it.carousel.map(function (s, k) { return (k + 1) + '. ' + s.role + ': ' + s.title + '\n' + s.body; }).join('\n\n') : it[f]; navigator.clipboard.writeText(v || '').then(function () { toast(T.copied); var sp = b.querySelector('span'), o = sp ? sp.textContent : null; b.classList.add('copied'); if (sp) sp.textContent = T.copied; setTimeout(function () { b.classList.remove('copied'); if (sp && o != null) sp.textContent = o; }, 1400); }); }; });
     }
     d.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
-    d.addEventListener('click', function (e) { if (e.target === d) close(); });
+    d.addEventListener('click', function (e) { if ((e.target === d && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(d.getBoundingClientRect()))) close(); });
     render(); d.showModal(); if (edit) { var f0 = $('textarea', d); if (f0) f0.focus(); }
   }
   function paint() { var v = vis(); list.innerHTML = v.length ? v.map(card).join('') : '<p class="text-sm text-ink-500 p-6 col-span-full text-center">' + esc(T.empty) + '</p>'; bars(); }

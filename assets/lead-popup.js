@@ -9,7 +9,7 @@
   function $(id) { return document.getElementById(id); }
   function $$(q) { return [].slice.call(document.querySelectorAll(q)); }
   function q(r, s) { return (r && r.querySelector && r.querySelector(s)) || document.createElement('span'); }
-  function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); return d; }
+  function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if ((e.target === d && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(d.getBoundingClientRect())) || e.target.closest('[data-close]')) d.close(); }); return d; }
   /* ---------- بوب أب العميل ---------- */
   var dl = dlg('pr-dlg'), cur = null;
   function jd(r) { try { return JSON.parse(r.dataset.j); } catch (e) { return {}; } }

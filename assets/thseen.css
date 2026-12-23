@@ -1419,3 +1419,11 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .vd-vc-h{display:flex;align-items:center;gap:.7rem}.vd-vc-h b{display:block;color:rgb(var(--ink-900));font-size:.95rem}.vd-vc-h small{font-size:.74rem;color:rgb(var(--ink-500))}
 .vd-vc-s{display:flex;flex-wrap:wrap;gap:.3rem}.vd-vc-s i{font-style:normal;font-size:.72rem;background:rgb(var(--ink-100));color:rgb(var(--ink-700));border-radius:99px;padding:.1rem .55rem}
 .vd-vc-f{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;border-top:1px dashed rgb(var(--ink-200));padding-top:.5rem}.vd-vc-n{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:rgb(var(--ink-500))}
+.vd-form{display:flex;flex-direction:column;gap:.9rem}
+.vd-sec{border:1px solid rgb(var(--ink-200));border-radius:16px;padding:.95rem 1rem 1rem;display:flex;flex-direction:column;gap:.75rem;background:rgb(var(--surface))}
+.vd-sec h4{display:flex;align-items:center;gap:.45rem;font-size:.82rem;font-weight:800;color:rgb(var(--ink-800));margin-bottom:.05rem}.vd-sec h4 svg{color:rgb(var(--brand-600))}
+.vd-foot{position:sticky;bottom:-1.25rem;z-index:4;display:flex;align-items:center;gap:.6rem;margin:0 -1.25rem -1.25rem;padding:.8rem 1.25rem;background:rgb(var(--surface));border-top:1px solid rgb(var(--ink-200))}
+.vd-dirty{font-size:.75rem;font-weight:700;color:#b45309;display:inline-flex;align-items:center;gap:.3rem}.vd-dirty::before{content:"";width:7px;height:7px;border-radius:99px;background:#f59e0b}
+.vd-kbd{font:inherit;font-size:.66rem;color:rgb(var(--ink-400));border:1px solid rgb(var(--ink-200));border-bottom-width:2px;border-radius:6px;padding:.05rem .35rem}
+.vd-psum{display:flex;flex-direction:column;gap:.35rem;margin-bottom:.8rem}.vd-psum span{font-size:.78rem;font-weight:600;color:rgb(var(--ink-600))}.vd-psum i{display:block;height:5px;border-radius:99px;background:rgb(var(--ink-100));position:relative;overflow:hidden}.vd-psum i::after{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:var(--p);background:#25d366;border-radius:99px}
+@media (max-width:640px){.vd-kbd{display:none}}

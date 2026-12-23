@@ -957,4 +957,8 @@ return [
     "عبر موردينه:" => "Via its vendors:",
     "دون أشخاص" => "No people",
     "حذف الموزّع" => "Delete distributor",
+    "الهوية والتواصل" => "Identity & contact",
+    "التقييم والملاحظات" => "Rating & notes",
+    "تغييرات غير محفوظة" => "Unsaved changes",
+    "%1$s شخص · %2$s برقم جوال · %3$s بإيميل" => "%1$s people · %2$s with mobile · %3$s with email",
 ];

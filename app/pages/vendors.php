@@ -209,8 +209,9 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردو
       <div class="p-5 space-y-5">
         <nav class="vd-tabs" id="vd-tabs"><button type="button" class="on" data-tab="info"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('بيانات الشركة')) ?></button><button type="button" data-tab="ppl" disabled><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الأشخاص')) ?> <b id="vd-ppl-n"></b></button><button type="button" data-tab="dist" disabled><?= ui_icon('layers', 'w-4 h-4') ?><span class="vd-tl"><?= e(t('الموزعون')) ?></span> <b id="vd-dist-n"></b></button></nav>
         <div data-pane="info">
-        <form id="vd-f" class="space-y-3" data-no-ajax>
+        <form id="vd-f" class="vd-form" data-no-ajax>
           <input type="hidden" name="id">
+          <section class="vd-sec"><h4><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('الهوية والتواصل')) ?></h4>
           <div class="grid sm:grid-cols-2 gap-3">
             <label class="pr-fl"><input name="name" placeholder=" " dir="auto"><span><?= e(t('اسم الشركة')) ?></span></label>
             <label class="pr-fl"><input name="domain" placeholder=" " dir="ltr" inputmode="url"><span><?= e(t('دومين الشركة')) ?></span></label>
@@ -219,7 +220,8 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردو
             <label class="pr-fl"><input name="phone" placeholder=" " dir="ltr" inputmode="tel"><span><?= e(t('رقم جوال الشركة')) ?></span></label>
             <label class="pr-fl"><input name="country" placeholder=" " dir="auto"><span><?= e(t('الدولة')) ?></span></label>
             <label class="pr-fl"><input name="city" placeholder=" " dir="auto"><span><?= e(t('المدينة')) ?></span></label>
-          </div>
+          </div></section>
+          <section class="vd-sec"><h4><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('الخدمات والمنتجات')) ?></h4>
           <div><p class="vd-lbl"><?= e(t('ماذا يوفّر من خدماتك ومنتجاتك؟')) ?></p><p class="vd-via" id="vd-via" hidden></p>
             <div class="relative" id="vd-pk">
               <div class="vd-pk-box" id="vd-pk-box" tabindex="0"><span id="vd-pick" class="vd-pk-sel"></span><span class="vd-pk-ph"><?= e(t('اختر الخدمات والمنتجات…')) ?></span><?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 shrink-0') ?></div>
@@ -227,17 +229,19 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردو
                 <label class="vd-ms-q"><?= ui_icon('search', 'w-4 h-4') ?><input id="vd-svc-new" type="search" placeholder="<?= e(t('ابحث، أو اكتب خدمة جديدة واضغط Enter…')) ?>" dir="auto"></label>
                 <div class="vd-ms-list" id="vd-pk-list"></div>
                 <button type="button" id="vd-svc-add" class="vd-pk-add hidden"></button>
-              </div></div></div>
+              </div></div></div></section>
+          <section class="vd-sec"><h4><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('التقييم والملاحظات')) ?></h4>
           <div class="grid sm:grid-cols-2 gap-3 items-start">
             <div><p class="vd-lbl"><?= e(t('الحالة')) ?></p><div class="vd-seg"><?php foreach ($stl as $k => $x): ?><label><input type="radio" name="status" value="<?= e($k) ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($x[0]) ?></span></label><?php endforeach; ?></div></div>
             <div><p class="vd-lbl"><?= e(t('التقييم')) ?></p><div class="vd-stars" id="vd-stars"><?php for ($i = 1; $i <= 5; $i++): ?><button type="button" data-r="<?= $i ?>">★</button><?php endfor; ?><input type="hidden" name="rating" value="0"></div></div>
           </div>
           <label class="pr-fl block w-full"><textarea name="notes" rows="3" class="w-full" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
-          <div class="flex items-center gap-2"><button class="btn-primary"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف المورد')) ?></button></div>
+          </section>
+          <div class="vd-foot"><button class="btn-primary"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><span class="vd-dirty" id="vd-dirty" hidden><?= e(t('تغييرات غير محفوظة')) ?></span><kbd class="vd-kbd">Ctrl S</kbd><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف المورد')) ?></button></div>
         </form>
 
         </div>
-        <div data-pane="ppl" class="hidden"><div id="vd-ppl" class="space-y-2"></div><div id="vd-ppl-add"></div></div>
+        <div data-pane="ppl" class="hidden"><div class="vd-psum" id="vd-psum"></div><div id="vd-ppl" class="space-y-2"></div><div id="vd-ppl-add"></div></div>
         <div data-pane="dist" class="hidden">
           <p class="text-xs text-ink-500 mb-3" id="vd-dist-hint"><?= e(t('الشركات التي توزّع منتجات هذا المورد. الموزّع الواحد يمكن ربطه بأكثر من مورد.')) ?></p>
           <div id="vd-dist" class="space-y-3"></div>
@@ -257,7 +261,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردو
     </dialog>
     <script>window.VD = <?= json_encode(['url' => url('vendors'), 'csrf' => csrf_token(), 'kb' => $kbSvc, 'edit' => $canEdit, 'reveal' => can('crm.reveal'),
         'L' => ['new' => t('مورد جديد'), 'saved' => t('تم الحفظ ✓'), 'err' => t('حدثت مشكلة.'), 'confirmRm' => t('حذف هذا المورد وكل أشخاصه؟'), 'confirmRmN' => t('حذف %s مورد؟'),
-          'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'), 'st' => ['active' => t('نتعامل معه'), 'potential' => t('محتمل'), 'paused' => t('متوقف')], 'kpD' => t('موزّع'), 'delD' => t('حذف الموزّع'), 'kpV' => t('مورد'), 'kpVend' => t('%s مورد'), 'kpDist' => t('%s موزّع'), 'kpPpl' => t('%s شخص'), 'via' => t('عبر موردينه:'), 'site' => t('الموقع'), 'ppl0' => t('دون أشخاص'), 'apShow' => t('عرض أهم الأشخاص في الشركة'), 'unlink' => t('فك الربط'), 'confirmUn' => t('فك ربط هذا الموزّع من المورد؟ يبقى الموزّع وأشخاصه محفوظين.'), 'confirmDd' => t('حذف هذا الموزّع نهائيًّا من كل الموردين وأشخاصه؟'), 'shared' => t('موزّع لـ %s موردين'), 'ofT' => t('يوزّع لهؤلاء الموردين'), 'vendorsTab' => t('الموردون'), 'distTab' => t('الموزعون'), 'linkV' => t('اربطه بمورد: ابحث بالاسم أو الدومين…'), 'linkD' => t('اربط موزّعًا موجودًا: ابحث بالاسم أو الدومين…'), 'noRes' => t('لا نتائج'), 'kind' => $kind ? 'dist' : 'vendor', 'noDist' => t('لا يوجد موزّعون بعد.'), 'addP' => t('+ أضف شخصًا'), 'pName' => t('الاسم (اختياري)'), 'pTitle' => t('المسمى الوظيفي'), 'pEmail' => t('الإيميل'), 'pPhone' => t('رقم الجوال أو واتساب'), 'pHint' => t('يكفي الإيميل أو الرقم.'), 'pSave' => t('حفظ الشخص'), 'confirmD' => t('حذف هذا الموزّع وأشخاصه؟'), 'apT' => t('أهم الأشخاص في الشركة'), 'apMore' => t('عرض 5 آخرين'), 'noApollo' => t('اربط Apollo من التكاملات لعرض أهم الأشخاص في الشركة.'), 'noDomain' => t('أضف دومين الشركة لعرض أهم الأشخاص فيها.'), 'nobody' => t('لم يجد Apollo أشخاصًا آخرين.'), 'reveal' => t('اكشف البيانات'), 'busy' => t('جارٍ الكشف…'), 'revealed' => t('تم كشف البيانات وإضافة الشخص ✓'), 'hasPhone' => t('فيه رقم'), 'hasEmail' => t('فيه إيميل'), 'people' => t('الأشخاص'), 'call' => t('اتصال'),
+          'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'), 'st' => ['active' => t('نتعامل معه'), 'potential' => t('محتمل'), 'paused' => t('متوقف')], 'psum' => t('%1$s شخص · %2$s برقم جوال · %3$s بإيميل'), 'kpD' => t('موزّع'), 'delD' => t('حذف الموزّع'), 'kpV' => t('مورد'), 'kpVend' => t('%s مورد'), 'kpDist' => t('%s موزّع'), 'kpPpl' => t('%s شخص'), 'via' => t('عبر موردينه:'), 'site' => t('الموقع'), 'ppl0' => t('دون أشخاص'), 'apShow' => t('عرض أهم الأشخاص في الشركة'), 'unlink' => t('فك الربط'), 'confirmUn' => t('فك ربط هذا الموزّع من المورد؟ يبقى الموزّع وأشخاصه محفوظين.'), 'confirmDd' => t('حذف هذا الموزّع نهائيًّا من كل الموردين وأشخاصه؟'), 'shared' => t('موزّع لـ %s موردين'), 'ofT' => t('يوزّع لهؤلاء الموردين'), 'vendorsTab' => t('الموردون'), 'distTab' => t('الموزعون'), 'linkV' => t('اربطه بمورد: ابحث بالاسم أو الدومين…'), 'linkD' => t('اربط موزّعًا موجودًا: ابحث بالاسم أو الدومين…'), 'noRes' => t('لا نتائج'), 'kind' => $kind ? 'dist' : 'vendor', 'noDist' => t('لا يوجد موزّعون بعد.'), 'addP' => t('+ أضف شخصًا'), 'pName' => t('الاسم (اختياري)'), 'pTitle' => t('المسمى الوظيفي'), 'pEmail' => t('الإيميل'), 'pPhone' => t('رقم الجوال أو واتساب'), 'pHint' => t('يكفي الإيميل أو الرقم.'), 'pSave' => t('حفظ الشخص'), 'confirmD' => t('حذف هذا الموزّع وأشخاصه؟'), 'apT' => t('أهم الأشخاص في الشركة'), 'apMore' => t('عرض 5 آخرين'), 'noApollo' => t('اربط Apollo من التكاملات لعرض أهم الأشخاص في الشركة.'), 'noDomain' => t('أضف دومين الشركة لعرض أهم الأشخاص فيها.'), 'nobody' => t('لم يجد Apollo أشخاصًا آخرين.'), 'reveal' => t('اكشف البيانات'), 'busy' => t('جارٍ الكشف…'), 'revealed' => t('تم كشف البيانات وإضافة الشخص ✓'), 'hasPhone' => t('فيه رقم'), 'hasEmail' => t('فيه إيميل'), 'people' => t('الأشخاص'), 'call' => t('اتصال'),
           'csv' => [t('الشركة'), t('الموقع'), t('الخدمات والمنتجات'), t('المكان'), t('الأشخاص'), t('الحالة')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>
