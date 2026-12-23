@@ -215,19 +215,53 @@
     var csv = '\ufeff' + rows.map(function (r) { return r.map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'vendors.csv'; a.click(); };
   drawPick();
+  window.vdOpen = open;
 })();
 
-/* تسعير RFQ: نافذة رفع ملف طلب التسعير */
+/* تسعير RFQ: رفع الملف ثم تحليله وترشيح الموردين لكل بند */
 (function () {
   var d = document.getElementById('vd-rfq'), b = document.getElementById('vd-rfq-btn'); if (!d || !b) return;
-  var f = document.getElementById('rfq-file'), drop = document.getElementById('rfq-drop'), ch = document.getElementById('rfq-chosen'), fn = document.getElementById('rfq-fn'), nx = document.getElementById('rfq-next');
+  var V = window.VD || {}, R = V.R || {}, T = function (k) { return R[k] || k; };
+  var f = document.getElementById('rfq-file'), drop = document.getElementById('rfq-drop'), ch = document.getElementById('rfq-chosen'), fn = document.getElementById('rfq-fn'), nx = document.getElementById('rfq-next'),
+    up = document.getElementById('rfq-up'), res = document.getElementById('rfq-res'), back = document.getElementById('rfq-back');
+  var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   b.addEventListener('click', function () { d.showModal(); });
   d.querySelectorAll('[data-rfq-close]').forEach(function (x) { x.addEventListener('click', function () { d.close(); }); });
   if (!f) return;
   function pick(file) { if (!file) return; var dt = new DataTransfer(); dt.items.add(file); f.files = dt.files; fn.textContent = file.name + ' · ' + Math.max(1, Math.round(file.size / 1024)) + ' KB'; drop.hidden = true; ch.hidden = false; nx.disabled = false; }
+  function reset() { f.value = ''; drop.hidden = false; ch.hidden = true; nx.disabled = true; nx.hidden = false; up.hidden = false; res.hidden = true; res.innerHTML = ''; back.hidden = true; d.classList.remove('rfq-wide'); }
   f.addEventListener('change', function () { pick(f.files[0]); });
   ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('on'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('on'); }); });
   drop.addEventListener('drop', function (e) { pick(e.dataTransfer.files[0]); });
-  document.getElementById('rfq-clear').addEventListener('click', function () { f.value = ''; drop.hidden = false; ch.hidden = true; nx.disabled = true; });
+  document.getElementById('rfq-clear').addEventListener('click', reset);
+  back.addEventListener('click', reset);
+  var ST = { active: ['rfq-st-a', 'نتعامل معهم'], potential: ['rfq-st-p', 'محتمل'] };
+  function chip(v) { var st = ST[v.status] || ['rfq-st-o', v.status || '']; return '<button type="button" class="rfq-v' + (v.brand ? ' rfq-brand' : '') + '" data-vid="' + v.id + '" title="' + esc(T(st[1])) + (v.reach ? '' : ' · ' + esc(T('لا توجد بيانات تواصل'))) + '"><i class="' + st[0] + '"></i>' + esc(v.name) + (v.brand ? '<small>' + esc(T('مذكور في الملف')) + '</small>' : '') + (v.reach ? '' : '<em>!</em>') + '</button>'; }
+  function draw(j) {
+    var n = j.items.length, miss = j.items.filter(function (x) { return !x.vendors.length; }).length, h = '';
+    h += '<div class="rfq-sum"><div class="min-w-0"><b>' + esc(j.title || j.file) + '</b><span>' + [j.client, j.deadline ? T('آخر موعد') + ': ' + j.deadline : ''].filter(Boolean).map(esc).join(' · ') + '</span></div>'
+      + '<div class="rfq-kpi"><span><b>' + n + '</b>' + esc(T('بند')) + '</span><span><b>' + j.nv + '</b>' + esc(T('مورد مرشّح')) + '</span>' + (miss ? '<span class="rfq-warn"><b>' + miss + '</b>' + esc(T('بلا مورد')) + '</span>' : '') + '</div></div>';
+    h += '<ol class="rfq-items">' + j.items.map(function (it, i) {
+      var vs = it.vendors, top = vs.slice(0, 6), more = vs.length - top.length;
+      return '<li><span class="rfq-n">' + (i + 1) + '</span><div class="min-w-0 flex-1"><div class="rfq-it"><b dir="auto">' + esc(it.item) + '</b>' + (it.qty ? '<span class="rfq-q">× ' + esc(it.qty) + '</span>' : '') + '</div>'
+        + (it.spec ? '<p dir="auto">' + esc(it.spec) + '</p>' : '')
+        + (it.services.length ? '<div class="rfq-svc">' + it.services.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>' : '')
+        + '<div class="rfq-vs">' + (vs.length ? top.map(chip).join('') + (more > 0 ? '<button type="button" class="rfq-more" data-more="' + i + '">+' + more + '</button>' : '') : '<span class="rfq-none">' + esc(T('لا يوجد مورد مسجّل لهذا البند بعد')) + '</span>') + '</div></div></li>';
+    }).join('') + '</ol>';
+    res.innerHTML = h; res._j = j;
+  }
+  res.addEventListener('click', function (e) {
+    var m = e.target.closest('[data-more]'); if (m) { var it = res._j.items[+m.dataset.more]; m.parentNode.innerHTML = it.vendors.map(chip).join(''); return; }
+    var v = e.target.closest('[data-vid]'); if (v && window.vdOpen) window.vdOpen(+v.dataset.vid);
+  });
+  nx.addEventListener('click', function () {
+    if (!f.files[0]) return; var fd = new FormData(); fd.append('_csrf', V.csrf); fd.append('action', 'rfq_analyze'); fd.append('file', f.files[0]);
+    nx.disabled = true; up.hidden = true; res.hidden = false; d.classList.add('rfq-wide');
+    res.innerHTML = '<div class="rfq-load"><span class="rfq-spin"></span><b>' + esc(T('نحلّل الملف ونطابق بنوده مع مورديك…')) + '</b><small>' + esc(T('قد يستغرق ذلك حتى دقيقة.')) + '</small></div>';
+    fetch(V.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': V.csrf } }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) throw new Error(j.error || T('تعذّر تحليل الملف.')); nx.hidden = true; back.hidden = false; draw(j);
+    }).catch(function (e) { res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('تعذّر تحليل الملف.')) + '</div>'; back.hidden = false; nx.hidden = true; });
+  });
+  d.addEventListener('close', function () { if (!res.hidden && res._j) return; reset(); });
 })();

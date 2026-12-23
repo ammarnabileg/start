@@ -68,3 +68,37 @@ function vendors_roles_sync(int $id): void
     $v = ($svc || (int)$x['asv']) ? 1 : 0; $d = (int)$x['asd'] ? 1 : 0;
     db()->prepare('UPDATE vendors SET is_vendor = ?, is_dist = ? WHERE id = ?')->execute([$v, $d, $id]);
 }
+
+/** تسعير RFQ: يستخرج بنود الملف بالذكاء الاصطناعي ويرشّح موردي مساحة العمل لكل بند */
+function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime, array $kbSvc): array
+{
+        try { [$txt] = kb_extract($path, $name, $mime); } catch (Throwable $e) { return ['ok' => false, 'error' => $e->getMessage()]; }
+        $txt = trim((string)$txt); if (mb_strlen($txt) < 10) return ['ok' => false, 'error' => t('لم يتم العثور على نص في الملف.')];
+        $vs = db()->prepare('SELECT id, name, domain, status, rating, services, email, phone, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = vendors.id) ppl FROM vendors WHERE workspace_id = ?'); $vs->execute([$wid]); $vs = $vs->fetchAll();
+        $bySvc = []; $byName = [];
+        foreach ($vs as $v) { $byName[mb_strtolower($v['name'])] = $v; foreach ((array)json_decode((string)$v['services'], true) as $x) { $sn = trim(is_array($x) ? (string)($x['name'] ?? '') : (string)$x); if ($sn !== '') $bySvc[$sn][] = $v; } }
+        $svcList = array_values(array_unique(array_merge($kbSvc, array_keys($bySvc))));
+        $sys = "You analyze a Request for Quotation (RFQ) document for a B2B technology integrator.\n"
+            . "1) Extract every line item that needs pricing (hardware, software, licenses, services). Merge obvious duplicates. Keep item names short and in the document's language; keep quantities and key specs.\n"
+            . "2) For each item, choose 1-3 matching services ONLY from the SERVICES list (exact names), most relevant first.\n"
+            . "3) If the item names or clearly implies a brand/manufacturer, put it in brands using the exact name from the VENDORS list when it exists.\n"
+            . "Reply with JSON only: {\"title\":\"short RFQ title\",\"client\":\"issuing organization or empty\",\"deadline\":\"submission deadline or empty\",\"items\":[{\"item\":\"\",\"qty\":\"\",\"spec\":\"one short line\",\"services\":[\"\"],\"brands\":[\"\"]}]}\n"
+            . "SERVICES:\n- " . implode("\n- ", $svcList) . "\nVENDORS: " . implode(', ', array_column($vs, 'name'));
+        $GLOBALS['__kb_skip'] = 1;
+        try { $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => mb_substr($txt, 0, 40000)]], 4000, 'analyze'); }
+        catch (Throwable $e) { return ['ok' => false, 'error' => $e->getMessage()]; }
+        $d = agent_json_extract((string)($r['text'] ?? '')); if (!$d || empty($d['items'])) return ['ok' => false, 'error' => t('لم يتمكن الذكاء الاصطناعي من استخراج بنود من الملف.')];
+        $svcSet = array_flip($svcList); $lc = []; foreach ($svcList as $sn) $lc[mb_strtolower($sn)] = $sn;
+        $rank = ['active' => 0, 'potential' => 1, 'paused' => 2];
+        $items = []; $all = [];
+        foreach (array_slice((array)$d['items'], 0, 80) as $it) {
+            $sv = []; foreach ((array)($it['services'] ?? []) as $x) { $x = trim((string)$x); $x = isset($svcSet[$x]) ? $x : ($lc[mb_strtolower($x)] ?? ''); if ($x !== '' && !in_array($x, $sv, true)) $sv[] = $x; }
+            $cand = []; // id => [vendor, score]
+            foreach ((array)($it['brands'] ?? []) as $b) { $v = $byName[mb_strtolower(trim((string)$b))] ?? null; if ($v) $cand[$v['id']] = [$v, 100]; }
+            foreach ($sv as $i => $sn) foreach ($bySvc[$sn] ?? [] as $v) { $sc = 10 - $i * 3; $cand[$v['id']] = [$v, ($cand[$v['id']][1] ?? 0) + $sc]; }
+            uasort($cand, function ($x, $y) use ($rank) { return [$y[1], $rank[$x[0]['status']] ?? 3, -(int)$x[0]['rating']] <=> [$x[1], $rank[$y[0]['status']] ?? 3, -(int)$y[0]['rating']]; });
+            $vl = []; foreach ($cand as $c) { $v = $c[0]; $vl[] = ['id' => (int)$v['id'], 'name' => $v['name'], 'domain' => (string)$v['domain'], 'status' => (string)$v['status'], 'brand' => $c[1] >= 100, 'reach' => ($v['email'] || $v['phone'] || $v['ppl']) ? 1 : 0]; $all[$v['id']] = 1; }
+            $items[] = ['item' => mb_substr(trim((string)($it['item'] ?? '')), 0, 200), 'qty' => mb_substr(trim((string)($it['qty'] ?? '')), 0, 40), 'spec' => mb_substr(trim((string)($it['spec'] ?? '')), 0, 300), 'services' => $sv, 'vendors' => $vl];
+        }
+        return ['ok' => true, 'title' => mb_substr((string)($d['title'] ?? ''), 0, 200), 'client' => mb_substr((string)($d['client'] ?? ''), 0, 200), 'deadline' => mb_substr((string)($d['deadline'] ?? ''), 0, 100), 'items' => $items, 'nv' => count($all), 'file' => $name];
+}
