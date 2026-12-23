@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         log_activity('vendors.save', (string)$id);
         $J(['ok' => true, 'id' => $id]);
     }
-    if ($a === 'del') { $ids = array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? $_POST['id'] ?? '')))); foreach ($ids as $id) { if (!$getV($id)) continue; db()->prepare('DELETE FROM vendor_links WHERE vendor_id = ? OR dist_id = ?')->execute([$id, $id]); db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); } $J(['ok' => true]); }
+    if ($a === 'del') { $ids = array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? $_POST['id'] ?? '')))); foreach ($ids as $id) { if (!$getV($id)) continue; $pr = db()->prepare('SELECT vendor_id FROM vendor_links WHERE dist_id = ? UNION SELECT dist_id FROM vendor_links WHERE vendor_id = ?'); $pr->execute([$id, $id]); $partners = $pr->fetchAll(PDO::FETCH_COLUMN); db()->prepare('DELETE FROM vendor_links WHERE vendor_id = ? OR dist_id = ?')->execute([$id, $id]); foreach ($partners as $pp0) vendors_roles_sync((int)$pp0); db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); } $J(['ok' => true]); }
     if ($a === 'contact') {
         $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false], 404);
         $cid = (int)($_POST['id'] ?? 0); $n = $clean($_POST['name'] ?? '', 160);
