@@ -102,3 +102,75 @@ function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime,
         }
         return ['ok' => true, 'title' => mb_substr((string)($d['title'] ?? ''), 0, 200), 'client' => mb_substr((string)($d['client'] ?? ''), 0, 200), 'deadline' => mb_substr((string)($d['deadline'] ?? ''), 0, 100), 'items' => $items, 'nv' => count($all), 'file' => $name];
 }
+
+/* ---------- تسعير RFQ: حفظ الملف مؤقتًا، المستلمون، المرسِل، الإرسال ---------- */
+function vendors_rfq_dir(): string { $d = sys_get_temp_dir() . '/aipush_rfq'; if (!is_dir($d)) @mkdir($d, 0700, true); return $d; }
+function vendors_rfq_store(int $wid, string $path, string $name, string $mime): string
+{
+    foreach (glob(vendors_rfq_dir() . '/*') ?: [] as $old) if (filemtime($old) < time() - 86400) @unlink($old); // أقدم من يوم
+    $tok = bin2hex(random_bytes(12)); $base = vendors_rfq_dir() . '/' . $wid . '_' . $tok;
+    if (!@copy($path, $base . '.bin')) return '';
+    file_put_contents($base . '.json', json_encode(['name' => $name, 'mime' => $mime ?: 'application/octet-stream'], JSON_UNESCAPED_UNICODE));
+    return $tok;
+}
+function vendors_rfq_file(int $wid, string $tok): ?array
+{
+    if (!preg_match('/^[a-f0-9]{24}$/', $tok)) return null; $base = vendors_rfq_dir() . '/' . $wid . '_' . $tok;
+    if (!is_file($base . '.bin')) return null; $m = json_decode((string)@file_get_contents($base . '.json'), true) ?: [];
+    return ['path' => $base . '.bin', 'name' => (string)($m['name'] ?? 'rfq'), 'mime' => (string)($m['mime'] ?? 'application/octet-stream')];
+}
+/** إيميلات شركة: إيميل الشركة ثم إيميلات أشخاصها (حتى 3) */
+function vendors_rfq_emails(array $row): array
+{
+    $out = []; if (filter_var(trim((string)$row['email']), FILTER_VALIDATE_EMAIL)) $out[] = strtolower(trim((string)$row['email']));
+    $st = db()->prepare("SELECT email FROM vendor_contacts WHERE vendor_id = ? AND email IS NOT NULL AND email <> '' ORDER BY id"); $st->execute([(int)$row['id']]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $e) { $e = strtolower(trim((string)$e)); if (filter_var($e, FILTER_VALIDATE_EMAIL) && !in_array($e, $out, true)) $out[] = $e; }
+    return array_slice($out, 0, 3);
+}
+/** لكل مورد: إلى الموزعين ونسخة للمورد، وإن لم يكن له موزّع بإيميل فإلى المورد نفسه */
+function vendors_rfq_recipients(int $wid, array $vids): array
+{
+    $vids = array_values(array_unique(array_filter(array_map('intval', $vids)))); if (!$vids) return [];
+    $in = implode(',', array_fill(0, count($vids), '?'));
+    $st = db()->prepare("SELECT id, name, email FROM vendors WHERE workspace_id = ? AND id IN ($in)"); $st->execute(array_merge([$wid], $vids));
+    $dq = db()->prepare('SELECT d.id, d.name, d.email FROM vendor_links l JOIN vendors d ON d.id = l.dist_id WHERE l.vendor_id = ? AND d.workspace_id = ? ORDER BY d.name');
+    $out = [];
+    foreach ($st->fetchAll() as $v) {
+        $ve = vendors_rfq_emails($v); $to = []; $dn = []; $dq->execute([(int)$v['id'], $wid]);
+        foreach ($dq->fetchAll() as $d) { $de = vendors_rfq_emails($d); if ($de) { $dn[] = $d['name']; foreach ($de as $e) if (!in_array($e, $to, true)) $to[] = $e; } }
+        if ($to) $out[] = ['id' => (int)$v['id'], 'name' => $v['name'], 'mode' => 'dist', 'dists' => $dn, 'to' => array_slice($to, 0, 10), 'cc' => array_values(array_diff($ve, $to))];
+        elseif ($ve) $out[] = ['id' => (int)$v['id'], 'name' => $v['name'], 'mode' => 'vendor', 'dists' => [], 'to' => $ve, 'cc' => []];
+        else $out[] = ['id' => (int)$v['id'], 'name' => $v['name'], 'mode' => 'none', 'dists' => [], 'to' => [], 'cc' => []];
+    }
+    return $out;
+}
+/** المرسِل المتاح: إيميل الشركة من التكاملات، وإيميل المستخدم الشخصي من «حسابي» */
+function vendors_rfq_senders(int $wid, int $uid): array
+{
+    $co = null; if (function_exists('connector') && ($w = connector('smtp', $wid)) && trim((string)($w['credentials']['host'] ?? '')) !== '') { $c = smtp_config($wid); $co = ($c['from'] ?? '') ?: ($c['user'] ?? ''); }
+    $pe = null; if (function_exists('uc_mail_get') && ($m = uc_mail_get($uid))) $pe = (string)($m['email'] ?? ($m['user'] ?? '')) ?: t('إيميلك الشخصي');
+    return ['company' => $co ?: null, 'personal' => $pe ?: null];
+}
+/** إرسال رسالة واحدة لعدة مستلمين مع نسخة ومرفق */
+function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, ?array $att): void
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return; }
+    $data = $att && is_file($att['path']) && filesize($att['path']) <= 15 * 1024 * 1024 ? (string)file_get_contents($att['path']) : null;
+    if ($sender === 'personal' && ($mm = uc_mail_get($uid)) && ($mm['type'] ?? '') === 'ms') {
+        $msg = ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $to), 'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $cc)];
+        if ($data !== null && strlen($data) <= 3 * 1024 * 1024) $msg['attachments'] = [['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $att['name'], 'contentType' => $att['mime'], 'contentBytes' => base64_encode($data)]];
+        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => $msg, 'saveToSentItems' => true]); return;
+    }
+    $c = $sender === 'personal' ? uc_mail_config($uid) : smtp_config($wid);
+    if (!$c || ($sender === 'company' && ($c['scope'] ?? '') !== 'workspace')) throw new MailException($sender === 'personal' ? t('اربط إيميلك من «حسابي» أولًا.') : t('اربط إيميل الشركة من التكاملات أولًا.'));
+    $from = ($c['from'] ?? '') ?: $c['user']; $enc = function ($s) { return '=?UTF-8?B?' . base64_encode($s) . '?='; }; $b = 'b_' . bin2hex(random_bytes(10));
+    $h = ['MIME-Version: 1.0', 'From: ' . (($c['from_name'] ?? '') !== '' ? $enc($c['from_name']) . ' ' : '') . '<' . $from . '>', 'Date: ' . date('r'),
+        'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@') ?: '@local', 1) . '>', 'Subject: ' . $enc($subject),
+        'To: ' . implode(', ', array_map(function ($e) { return '<' . $e . '>'; }, $to))];
+    if ($cc) $h[] = 'Cc: ' . implode(', ', array_map(function ($e) { return '<' . $e . '>'; }, $cc));
+    if ($data === null) { $h[] = 'Content-Type: text/html; charset=UTF-8'; $h[] = 'Content-Transfer-Encoding: base64'; $body = chunk_split(base64_encode($html)); }
+    else { $h[] = 'Content-Type: multipart/mixed; boundary="' . $b . '"';
+        $body = "--$b\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html))
+            . "--$b\r\nContent-Type: " . $att['mime'] . '; name="' . $enc($att['name']) . "\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"" . $enc($att['name']) . "\"\r\n\r\n" . chunk_split(base64_encode($data)) . "--$b--\r\n"; }
+    foreach (array_values(array_unique(array_merge($to, $cc))) as $r) smtp_send($c, $from, $r, $h, $body);
+}
