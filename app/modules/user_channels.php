@@ -152,12 +152,14 @@ function uc_wa_chats(int $uid, string $q = ''): array
 {
     try { $r = uc_wa_api('POST', '/chat/findChats/' . uc_wa_instance($uid), []); } catch (Throwable $e) { return []; }
     $out = [];
-    foreach ($r as $c) { $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); if ($jid === '' || strpos($jid, '@s.whatsapp.net') === false) continue;
-        $ph = preg_replace('/\D+/', '', strstr($jid, '@', true)); $nm = (string)($c['pushName'] ?? $c['name'] ?? '');
+    foreach ($r as $c) { $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); $lm0 = $c['lastMessage']['key'] ?? [];
+        if (strpos($jid, '@lid') !== false) { $alt = (string)($lm0['remoteJidAlt'] ?? $c['remoteJidAlt'] ?? ''); if (strpos($alt, '@s.whatsapp.net') === false) continue; $ph = preg_replace('/\D+/', '', strstr($alt, '@', true)); }
+        elseif (strpos($jid, '@s.whatsapp.net') !== false) $ph = preg_replace('/\D+/', '', strstr($jid, '@', true)); else continue;
+        $nm = (string)($c['pushName'] ?? $c['name'] ?? '');
         $lm = $c['lastMessage'] ?? []; $body = (string)($lm['message']['conversation'] ?? $lm['message']['extendedTextMessage']['text'] ?? (isset($lm['message']) ? '📎' : ''));
         $ts = (int)($lm['messageTimestamp'] ?? 0) ?: strtotime((string)($c['updatedAt'] ?? 'now'));
         if ($q !== '' && stripos($ph . ' ' . $nm, $q) === false) continue;
-        $out[] = ['phone' => $ph, 'name' => $nm, 'body' => $body, 'fromMe' => !empty($lm['key']['fromMe']), 'ts' => $ts, 'unread' => (int)($c['unreadCount'] ?? 0)];
+        $out[] = ['phone' => $ph, 'jid' => $jid, 'name' => $nm, 'body' => $body, 'fromMe' => !empty($lm['key']['fromMe']), 'ts' => $ts, 'unread' => (int)($c['unreadCount'] ?? 0)];
     }
     usort($out, function ($a, $b) { return $b['ts'] <=> $a['ts']; });
     return array_slice($out, 0, 150);
@@ -166,7 +168,7 @@ function uc_wa_chats(int $uid, string $q = ''): array
 function uc_wa_messages($uid, string $phone): array
 {
     $inst = is_string($uid) ? $uid : uc_wa_instance((int)$uid);
-    try { $r = uc_wa_api('POST', '/chat/findMessages/' . $inst, ['where' => ['key' => ['remoteJid' => $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { return []; }
+    try { $r = uc_wa_api('POST', '/chat/findMessages/' . $inst, ['where' => ['key' => ['remoteJid' => strpos($phone, '@') !== false ? $phone : $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { return []; }
     $rec = $r['messages']['records'] ?? $r['records'] ?? (array_is_list($r) ? $r : []);
     $out = [];
     foreach ($rec as $m) { $msg = $m['message'] ?? []; $type = 'text'; $mime = ''; $dur = 0;
