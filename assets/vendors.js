@@ -55,6 +55,8 @@
   function drawStars(n) { f.rating.value = n; stars.querySelectorAll('[data-r]').forEach(function (b) { b.classList.toggle('on', +b.dataset.r <= n); }); }
   stars.addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (b) drawStars(+b.dataset.r === +f.rating.value ? 0 : +b.dataset.r); });
 
+  (function () { var kp = document.getElementById('vd-kp'), hb = document.getElementById('vd-t').parentNode; hb.appendChild(kp); kp.classList.add('in-head');
+    var hd = dlg.querySelector('.mk-dlg-head'); if (window.ResizeObserver) new ResizeObserver(function () { dlg.style.setProperty('--vdh', hd.offsetHeight + 'px'); }).observe(hd); })();
   function head(v) { var av = document.getElementById('vd-av'), n = (v && v.name) || L.new;
     av.innerHTML = v && v.domain ? '<img src="https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(v.domain) + '" alt="" class="w-full h-full object-contain bg-white p-1" onerror="this.replaceWith(this.dataset.i)" data-i="' + esc(n.slice(0, 1).toUpperCase()) + '">' : esc(n.slice(0, 1).toUpperCase());
     document.getElementById('vd-t').textContent = n; document.getElementById('vd-sub').textContent = v ? [v.domain, [v.city, v.country].filter(Boolean).join('، ')].filter(Boolean).join(' · ') : ''; }
@@ -125,6 +127,7 @@
       '<button type="button" class="vd-kp-c" data-kt="dist">' + esc(L.kpDist.replace('%s', (j.dist || []).length)) + '</button>' + ((j.of || []).length ? '<button type="button" class="vd-kp-c" data-kt="of">' + esc(L.kpVend.replace('%s', (j.of || []).length)) + '</button>' : '') + '<button type="button" class="vd-kp-c" data-kt="ppl">' + esc(L.kpPpl.replace('%s', pp)) + '</button><span class="ms-auto"></span>' +
       (w.length >= 8 ? '<a class="vd-kp-a wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener" title="WhatsApp">' + ic('chat', 'w-4 h-4') + '</a>' : '') + (v.email ? '<a class="vd-kp-a" href="mailto:' + esc(v.email) + '" title="' + esc(v.email) + '">' + ic('mail', 'w-4 h-4') + '</a>' : '') + (v.domain ? '<a class="vd-kp-a" href="https://' + esc(v.domain) + '" target="_blank" rel="noopener" title="' + esc(L.site) + '">' + ic('globe', 'w-4 h-4') + '</a>' : '');
     var del = document.getElementById('vd-del'); if (del) { del.dataset.t = del.dataset.t || del.textContent; del.textContent = d ? L.delD : del.dataset.t; }
+    var mt = document.getElementById('vd-meta'); if (mt) { mt.textContent = v.created_at ? L.addedOn.replace('%s', new Date(String(v.created_at).replace(' ', 'T')).toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric' })) : ''; }
     k.hidden = false; }
   document.getElementById('vd-kp').addEventListener('click', function (e) { var b = e.target.closest('[data-kt]'); if (b) tab(b.dataset.kt); });
   function refresh() { return post({ action: 'get', id: cur }).then(function (j) { if (j.ok) draw(j); }); }
