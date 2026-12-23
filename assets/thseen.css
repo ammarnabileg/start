@@ -1507,3 +1507,8 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .kb-grip:hover{color:rgb(var(--ink-600))}.kb-grip:active{cursor:grabbing}
 .kb-dragging{opacity:.45;outline:2px dashed rgb(var(--brand-500))}
 .kb-scope.kb-drop{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50)/.6)}
+/* floating label on textareas (e.g. notes in vendors/distributors) */
+.pr-fl textarea{display:block;width:100%;border-radius:.75rem;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));font-size:.875rem;line-height:1.6;padding:1.5rem .75rem .6rem!important;resize:vertical;min-height:5.5rem}
+.pr-fl textarea:focus{outline:none;border-color:rgb(var(--brand-500));box-shadow:0 0 0 3px color-mix(in srgb,rgb(var(--brand-500)) 14%,transparent)}
+.pr-fl textarea:focus+span,.pr-fl textarea:not(:placeholder-shown)+span{font-size:10px;top:.375rem;line-height:1rem}
+.pr-fl textarea:focus+span{color:rgb(var(--brand-600))}
