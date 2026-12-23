@@ -987,4 +987,5 @@ return [
     "أضف «%s» كمورد جديد" => "Add “%s” as a new vendor",
     "تُنشأ الشركة وتُربط فورًا، ثم تكمل بياناتها من نافذتها" => "The company is created and linked right away; complete its details from its window",
     "أضف موردًا موجودًا أو جديدًا: اكتب الاسم أو الدومين…" => "Add an existing or new vendor: type a name or domain…",
+    "أُضيفت في %s" => "Added on %s",
 ];
