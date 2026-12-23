@@ -411,6 +411,8 @@ function wa_agent_handle(array $msg): void
             catch (Throwable $e) { return '⚠️ تعذّر جلب البيانات: ' . $e->getMessage(); }
             $hk = 'crm_hold_' . $h['pid'];
             for ($i = 0; $liChoice === 'both' && $h['pending'] && $i < 20; $i++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h = json_decode((string)$q->fetchColumn(), true) ?: $h; } // الرقم يصل عادةً خلال ثوانٍ
+            $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h2 = json_decode((string)$q->fetchColumn(), true); // آخر حالة: ربما وصل الرد للتو
+            if ($h2) { if (($h2['phone'] ?? '') !== '') $h['phone'] = $h2['phone']; if (empty($h2['pending'])) $h['pending'] = 0; }
             $h['wa'] = $phone; $h['sent'] = 1; save_setting($hk, json_encode($h, JSON_UNESCAPED_UNICODE));
             $nm = $h['name'] !== '' ? $h['name'] : ucwords(str_replace('-', ' ', preg_replace('~-[a-z0-9]*\d[a-z0-9]*$~i', '', preg_replace('~^.*/in/([^/?#]+).*$~i', '$1', (string)$liPend['url']))));
             $o = "👤 *" . $nm . "*";
