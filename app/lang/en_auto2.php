@@ -983,4 +983,8 @@ return [
     "الموردون والموزعون" => "Vendors & distributors",
     "كل الشركات في سجل واحد: الشركة تكون موردًا إن كانت لها خدمات، وموزّعًا إن رُبطت بمورد، أو الاثنين معًا." => "Every company in one record: it is a vendor when it has services, a distributor when linked to a vendor, or both.",
     "يزيل الربط بين الشركتين فقط، وتبقى كل شركة محفوظة" => "Removes only the link; both companies stay saved",
+    "لا توجد شركات يوزّع لها بعد." => "It doesn't distribute for anyone yet.",
+    "أضف «%s» كمورد جديد" => "Add “%s” as a new vendor",
+    "تُنشأ الشركة وتُربط فورًا، ثم تكمل بياناتها من نافذتها" => "The company is created and linked right away; complete its details from its window",
+    "أضف موردًا موجودًا أو جديدًا: اكتب الاسم أو الدومين…" => "Add an existing or new vendor: type a name or domain…",
 ];
