@@ -1377,3 +1377,4 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .wx-doc{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;margin:.1rem -.2rem .3rem;border-radius:8px;background:rgb(0 0 0/.05);min-width:220px}.wx-doc span{font-size:1.5rem}.wx-doc b{font-size:.85rem;color:#111b21;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dark .wx-doc b{color:#e9edef}.dark .wx-play{color:#aebac1}
 .wx-gone{display:block;font-size:.8rem;color:#667781;padding:.4rem .2rem;font-style:italic}
+.wx-tr{font-size:.8rem;color:#54656f;border-top:1px solid rgb(0 0 0/.06);margin-top:.2rem;padding-top:.25rem;font-style:italic}.dark .wx-tr{color:#aebac1}

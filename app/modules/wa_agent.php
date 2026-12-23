@@ -538,7 +538,7 @@ function wa_agent_convs(string $q = '', bool $unread = false): array
 function wa_agent_thread(string $phone): array
 {
     wa_agent_tables();
-    $st = db()->prepare("SELECT * FROM (SELECT id, role, body, created_at, failed FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 300) t ORDER BY id");
+    $st = db()->prepare("SELECT * FROM (SELECT id, role, body, created_at, failed, msg_id FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 300) t ORDER BY id");
     $st->execute([$phone]);
     db()->prepare("UPDATE wa_agent_msgs SET seen = 1 WHERE phone = ? AND seen = 0")->execute([$phone]);
     return $st->fetchAll() ?: [];

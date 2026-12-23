@@ -163,9 +163,10 @@ function uc_wa_chats(int $uid, string $q = ''): array
     return array_slice($out, 0, 150);
 }
 
-function uc_wa_messages(int $uid, string $phone): array
+function uc_wa_messages($uid, string $phone): array
 {
-    try { $r = uc_wa_api('POST', '/chat/findMessages/' . uc_wa_instance($uid), ['where' => ['key' => ['remoteJid' => $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { return []; }
+    $inst = is_string($uid) ? $uid : uc_wa_instance((int)$uid);
+    try { $r = uc_wa_api('POST', '/chat/findMessages/' . $inst, ['where' => ['key' => ['remoteJid' => $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { return []; }
     $rec = $r['messages']['records'] ?? $r['records'] ?? (array_is_list($r) ? $r : []);
     $out = [];
     foreach ($rec as $m) { $msg = $m['message'] ?? []; $type = 'text'; $mime = ''; $dur = 0;
@@ -178,11 +179,12 @@ function uc_wa_messages(int $uid, string $phone): array
 }
 
 /** ملف وسائط رسالة (ملصق/صورة/صوت/فيديو/مستند) كبايتات + نوعه */
-function uc_wa_media(int $uid, string $msgId): ?array
+function uc_wa_media($uid, string $msgId): ?array
 {
-    $k = 'ucm_' . $uid . '_' . preg_replace('/[^A-Za-z0-9]/', '', $msgId); $dir = sys_get_temp_dir() . '/ucm'; @mkdir($dir, 0700, true); $f = $dir . '/' . $k;
+    $inst = is_string($uid) ? $uid : uc_wa_instance((int)$uid);
+    $k = 'ucm_' . $inst . '_' . preg_replace('/[^A-Za-z0-9]/', '', $msgId); $dir = sys_get_temp_dir() . '/ucm'; @mkdir($dir, 0700, true); $f = $dir . '/' . $k;
     if (is_file($f . '.bin') && is_file($f . '.t')) return ['bytes' => file_get_contents($f . '.bin'), 'mime' => file_get_contents($f . '.t')];
-    try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . uc_wa_instance($uid), ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { return null; }
+    try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . $inst, ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { return null; }
     $b = base64_decode((string)($r['base64'] ?? ''), true); if ($b === false || $b === '') return null;
     $mime = (string)($r['mimetype'] ?? 'application/octet-stream'); $mime = trim(explode(';', $mime)[0]);
     @file_put_contents($f . '.bin', $b); @file_put_contents($f . '.t', $mime);
