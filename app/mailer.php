@@ -78,7 +78,8 @@ function send_mail(string $to, string $subject, string $html, ?array $config = n
         'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . (substr(strrchr($from, '@') ?: '@local', 1)) . '>',
     ];
     if (!$c) {
-        if (!@mail($to, $enc($subject), $body, implode("\r\n", $headers))) {
+        $env = filter_var($from, FILTER_VALIDATE_EMAIL) ? '-f' . $from : ''; // مرسل الظرف = نطاق الموقع: ينجح SPF وتوقيع DKIM
+        if (!@mail($to, $enc($subject), $body, implode("\r\n", $headers), $env)) {
             throw new MailException(t('الاستضافة رفضت الإرسال. اظبط SMTP من إعدادات المنصة.'));
         }
         return;
