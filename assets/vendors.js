@@ -271,6 +271,7 @@
   /* آخر موعد: تاريخ ISO إن أمكن، ليعمل في السجل والتذكير */
   function iso(s2) { if (!s2) return ''; var m = String(s2).match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})|(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); if (!m) return '';
     var y = m[1] || m[6], mo = m[2] || m[5], dd = m[3] || m[4]; return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + dd).slice(-2); }
+  var iso0 = iso; iso = function (s2) { var r = iso0(s2); if (r || !s2) return r; var t = Date.parse(String(s2).replace(/(\d)(st|nd|rd|th)\b/g, '$1')); if (isNaN(t)) return ''; var x = new Date(t); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
   function updGo() { var ids = chosen(), n = ids.length, rm = reachOf(), noMail = ids.filter(function (id) { return !rm[id]; }).length;
     var bare = J ? J.items.filter(function (it) { return !picked(it.uid); }).length : 0;
     go.textContent = T('التالي: مراجعة الرسائل') + (n ? ' (' + n + ')' : ''); go.disabled = !n;
