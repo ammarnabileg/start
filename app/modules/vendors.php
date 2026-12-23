@@ -125,6 +125,26 @@ function vendors_rfq_file(int $wid, string $tok): ?array
     if (!is_file($base . '.bin')) return null; $m = json_decode((string)@file_get_contents($base . '.json'), true) ?: [];
     return ['path' => $base . '.bin', 'name' => (string)($m['name'] ?? 'rfq'), 'mime' => (string)($m['mime'] ?? 'application/octet-stream')];
 }
+/** سجل طلبات التسعير المرسلة (التسعيرات السابقة) */
+function vendors_db8(): void
+{
+    vendors_db7(); if (setting('vendors_db_v9', '') === '1') return;
+    db()->exec("CREATE TABLE IF NOT EXISTS vendor_rfqs (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NULL,
+        title VARCHAR(255) NULL, client VARCHAR(190) NULL, deadline VARCHAR(60) NULL, file_name VARCHAR(255) NULL, file_path VARCHAR(255) NULL, sender VARCHAR(12) NULL,
+        items MEDIUMTEXT NULL, results MEDIUMTEXT NULL, sent_n INT NOT NULL DEFAULT 0, total_n INT NOT NULL DEFAULT 0, status VARCHAR(12) NOT NULL DEFAULT 'waiting',
+        note VARCHAR(2000) NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX w (workspace_id, created_at)) DEFAULT CHARSET=utf8mb4");
+    save_setting('vendors_db_v9', '1');
+}
+/** ينقل ملف الطلب من المجلد المؤقت إلى التخزين الدائم ويرجّع مساره النسبي */
+function vendors_rfq_keep(int $wid, string $tok): array
+{
+    $f = vendors_rfq_file($wid, $tok); if (!$f) return ['', ''];
+    $ext = strtolower(preg_replace('/[^a-z0-9]/i', '', pathinfo($f['name'], PATHINFO_EXTENSION))); $ext = $ext !== '' ? mb_substr($ext, 0, 5) : 'bin';
+    $dir = UPLOADS_DIR . '/rfq/' . $wid; if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $rel = $wid . '/' . bin2hex(random_bytes(16)) . '.' . $ext;
+    return @copy($f['path'], UPLOADS_DIR . '/rfq/' . $rel) ? [$rel, $f['name']] : ['', $f['name']];
+}
+
 /** إيميلات شركة: إيميل الشركة ثم إيميلات أشخاصها (حتى 3) */
 function vendors_rfq_emails(array $row): array
 {
