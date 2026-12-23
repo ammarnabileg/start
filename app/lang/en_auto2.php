@@ -978,4 +978,6 @@ return [
     "لديك تغييرات غير محفوظة. الانتقال دون حفظ؟" => "You have unsaved changes. Move on without saving?",
     "موردون بلا موزّع" => "Vendors without a distributor",
     "فتح المورد" => "Open vendor",
+    "يوفّر عبر مورديه" => "Supplies via its vendors",
+    "لم تُحدَّد خدمات لمورديه بعد." => "No services set for its vendors yet.",
 ];
