@@ -515,3 +515,26 @@
     }).catch(function () { out.textContent = K.err; }).finally(function () { run.disabled = false; });
   });
 })();
+
+/* سحب وإفلات الخدمات بين النطاقات وترتيب النطاقات: على الشاشات الكبيرة فقط */
+(function () {
+  var box = document.querySelector('.kb-scopes'); if (!box) return;
+  var mq = window.matchMedia('(min-width:1024px)'), drag = null, kind = '';
+  function on() { return mq.matches; }
+  function grips() { box.querySelectorAll('.kb-svc, .kb-scope').forEach(function (el) {
+    if (el.querySelector(':scope > .kb-grip, :scope > header > .kb-grip')) return;
+    var g = document.createElement('span'); g.className = 'kb-grip'; g.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+    if (el.classList.contains('kb-scope')) el.querySelector('header').insertBefore(g, el.querySelector('header').firstChild); else el.insertBefore(g, el.firstChild); }); }
+  grips(); new MutationObserver(grips).observe(box, { childList: true, subtree: true });
+  box.addEventListener('pointerdown', function (e) { var g = e.target.closest('.kb-grip'); if (!g || !on() || e.button) return; e.preventDefault();
+    drag = g.closest('.kb-svc') || g.closest('.kb-scope'); kind = drag.classList.contains('kb-scope') ? 'scope' : 'svc'; drag.classList.add('kb-dragging'); document.body.style.userSelect = 'none';
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', end, { once: true }); });
+  function move(e) { if (!drag) return; drag.style.pointerEvents = 'none'; var el = document.elementFromPoint(e.clientX, e.clientY); drag.style.pointerEvents = ''; if (!el) return;
+    if (e.clientY < 60) window.scrollBy(0, -12); else if (e.clientY > innerHeight - 60) window.scrollBy(0, 12);
+    if (kind === 'svc') { var sc = el.closest('.kb-scope'); if (!sc || !box.contains(sc)) return; var list = sc.querySelector('.kb-rows'), over = el.closest('.kb-svc');
+      if (over && over !== drag) { var r = over.getBoundingClientRect(); list.insertBefore(drag, e.clientY < r.top + r.height / 2 ? over : over.nextSibling); } else if (!over && !list.contains(drag)) list.appendChild(drag);
+      box.querySelectorAll('.kb-scope').forEach(function (s) { s.classList.toggle('kb-drop', s === sc); }); }
+    else { var o = el.closest('.kb-scope'); if (o && o !== drag && box.contains(o)) { var r2 = o.getBoundingClientRect(); box.insertBefore(drag, e.clientY < r2.top + r2.height / 2 ? o : o.nextSibling); } } }
+  function end() { document.removeEventListener('pointermove', move); document.body.style.userSelect = ''; if (!drag) return; drag.classList.remove('kb-dragging'); box.querySelectorAll('.kb-drop').forEach(function (s) { s.classList.remove('kb-drop'); });
+    drag = null; box.closest('form').dispatchEvent(new Event('change', { bubbles: true })); }
+})();

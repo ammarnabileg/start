@@ -1502,3 +1502,8 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .kb-svc>:not(input):not(textarea):not(.kb-svc-x){grid-column:1/-1;justify-self:start}
 @media (max-width:560px){.kb-svc{grid-template-columns:1fr}}
 .dark .kb-scope{background:rgb(255 255 255/.02)}
+.kb-grip{display:none;cursor:grab;color:rgb(var(--ink-300));align-items:center;justify-content:center;width:18px;flex:none}
+@media (min-width:1024px){.kb-grip{display:inline-flex}.kb-svc>.kb-grip{position:absolute;top:50%;inset-inline-start:-.1rem;transform:translateY(-50%)}.kb-svc{padding-inline-start:1.3rem!important}}
+.kb-grip:hover{color:rgb(var(--ink-600))}.kb-grip:active{cursor:grabbing}
+.kb-dragging{opacity:.45;outline:2px dashed rgb(var(--brand-500))}
+.kb-scope.kb-drop{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50)/.6)}
