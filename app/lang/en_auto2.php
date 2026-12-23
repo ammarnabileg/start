@@ -944,4 +944,12 @@ return [
     "اربطه بمورد: ابحث بالاسم أو الدومين…" => "Link to a vendor: search by name or domain…",
     "لا نتائج" => "No results",
     "عرض أهم الأشخاص في الشركة" => "Show key people at the company",
+    "يخدمون أكثر من مورد" => "Serving more than one vendor",
+    "غير مربوطين بمورد" => "Not linked to a vendor",
+    "ابحث في الموردين…" => "Search vendors…",
+    "يوزّع لـ" => "Distributes for",
+    "لا يوجد موزعون بهذه الفلاتر." => "No distributors match these filters.",
+    "أضف أول موزّع" => "Add your first distributor",
+    "سجّل الموزّع مرة واحدة، ثم اربطه بكل الموردين الذين يوزّع لهم. ويمكنك أيضًا إضافته من داخل نافذة أي مورد." => "Save the distributor once, then link it to every vendor it distributes for. You can also add it from inside any vendor.",
+    "ابحث بالاسم أو المورد أو الدولة أو الشخص…" => "Search by name, vendor, country or person…",
 ];
