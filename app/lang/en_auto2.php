@@ -1169,4 +1169,6 @@ return [
 "لا يوجد ملف؟" => "No file?",
 "أدخل البنود يدويًا" => "Enter items manually",
 "آخر موعد للعروض" => "Offers deadline",
+"اكتب عنوان الطلب أولًا." => "Enter the request title first.",
+"احفظ البند الذي تعدّله أولًا." => "Save the item you are editing first.",
 ];
