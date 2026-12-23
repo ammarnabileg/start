@@ -952,4 +952,9 @@ return [
     "أضف أول موزّع" => "Add your first distributor",
     "سجّل الموزّع مرة واحدة، ثم اربطه بكل الموردين الذين يوزّع لهم. ويمكنك أيضًا إضافته من داخل نافذة أي مورد." => "Save the distributor once, then link it to every vendor it distributes for. You can also add it from inside any vendor.",
     "ابحث بالاسم أو المورد أو الدولة أو الشخص…" => "Search by name, vendor, country or person…",
+    "موزّع" => "Distributor",
+    "مورد" => "Vendor",
+    "عبر موردينه:" => "Via its vendors:",
+    "دون أشخاص" => "No people",
+    "حذف الموزّع" => "Delete distributor",
 ];
