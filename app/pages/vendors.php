@@ -214,7 +214,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="vd-kp" id="vd-kp" hidden></div>
       <div class="p-5 space-y-5">
-        <nav class="vd-tabs" id="vd-tabs"><button type="button" class="on" data-tab="info"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('بيانات الشركة')) ?></button><button type="button" data-tab="ppl" disabled><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الأشخاص')) ?> <b id="vd-ppl-n"></b></button><button type="button" data-tab="dist" disabled><?= ui_icon('layers', 'w-4 h-4') ?><span class="vd-tl"><?= e(t('الموزعون')) ?></span> <b id="vd-dist-n"></b></button></nav>
+        <nav class="vd-tabs" id="vd-tabs"><button type="button" class="on" data-tab="info"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('بيانات الشركة')) ?></button><button type="button" data-tab="ppl" disabled><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الأشخاص')) ?> <b id="vd-ppl-n"></b></button><button type="button" data-tab="dist" disabled><?= ui_icon('layers', 'w-4 h-4') ?><span class="vd-tl"><?= e(t('الموزعون')) ?></span> <b id="vd-dist-n"></b></button><button type="button" data-tab="of" disabled><?= ui_icon('building', 'w-4 h-4') ?><span><?= e(t('الموردون')) ?></span> <b id="vd-of-n"></b></button></nav>
         <div data-pane="info">
         <form id="vd-f" class="vd-form" data-no-ajax>
           <input type="hidden" name="id">
