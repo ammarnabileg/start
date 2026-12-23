@@ -97,8 +97,14 @@ function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime,
             foreach ((array)($it['brands'] ?? []) as $b) { $v = $byName[mb_strtolower(trim((string)$b))] ?? null; if ($v) $cand[$v['id']] = [$v, 100]; }
             foreach ($sv as $i => $sn) foreach ($bySvc[$sn] ?? [] as $v) { $sc = 10 - $i * 3; $cand[$v['id']] = [$v, ($cand[$v['id']][1] ?? 0) + $sc]; }
             uasort($cand, function ($x, $y) use ($rank) { return [$y[1], $rank[$x[0]['status']] ?? 3, -(int)$x[0]['rating']] <=> [$x[1], $rank[$y[0]['status']] ?? 3, -(int)$y[0]['rating']]; });
-            $vl = []; foreach ($cand as $c) { $v = $c[0]; $vl[] = ['id' => (int)$v['id'], 'name' => $v['name'], 'domain' => (string)$v['domain'], 'status' => (string)$v['status'], 'brand' => $c[1] >= 100, 'reach' => ($v['email'] || $v['phone'] || $v['ppl']) ? 1 : 0]; $all[$v['id']] = 1; }
+            $vl = []; foreach ($cand as $c) { $v = $c[0]; $vl[] = ['id' => (int)$v['id'], 'name' => $v['name'], 'domain' => (string)$v['domain'], 'status' => (string)$v['status'], 'brand' => $c[1] >= 100, 'reach' => vendors_rfq_emails($v) ? 1 : 0]; $all[$v['id']] = 1; }
             $items[] = ['item' => mb_substr(trim((string)($it['item'] ?? '')), 0, 200), 'qty' => mb_substr(trim((string)($it['qty'] ?? '')), 0, 40), 'spec' => mb_substr(trim((string)($it['spec'] ?? '')), 0, 300), 'services' => $sv, 'vendors' => $vl];
+        }
+        if ($all) { // موزّعو كل مورد مرشّح، ليظهروا تحته
+            $ids = array_keys($all); $in = implode(',', array_fill(0, count($ids), '?'));
+            $dq = db()->prepare("SELECT l.vendor_id, d.id, d.name, d.status, (d.email IS NOT NULL AND d.email <> '') OR EXISTS (SELECT 1 FROM vendor_contacts c WHERE c.vendor_id = d.id AND c.email <> '') reach FROM vendor_links l JOIN vendors d ON d.id = l.dist_id WHERE d.workspace_id = ? AND l.vendor_id IN ($in) ORDER BY d.name");
+            $dq->execute(array_merge([$wid], $ids)); $dm = []; foreach ($dq->fetchAll() as $r) $dm[(int)$r['vendor_id']][] = ['id' => (int)$r['id'], 'name' => $r['name'], 'status' => (string)$r['status'], 'reach' => (int)$r['reach']];
+            foreach ($items as &$it2) foreach ($it2['vendors'] as &$v2) $v2['dists'] = $dm[$v2['id']] ?? []; unset($it2, $v2);
         }
         return ['ok' => true, 'title' => mb_substr((string)($d['title'] ?? ''), 0, 200), 'client' => mb_substr((string)($d['client'] ?? ''), 0, 200), 'deadline' => mb_substr((string)($d['deadline'] ?? ''), 0, 100), 'items' => $items, 'nv' => count($all), 'file' => $name];
 }
@@ -152,13 +158,14 @@ function vendors_rfq_senders(int $wid, int $uid): array
     return ['company' => $co ?: null, 'personal' => $pe ?: null];
 }
 /** إرسال رسالة واحدة لعدة مستلمين مع نسخة ومرفق */
-function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, ?array $att): void
+function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, array $atts = []): void
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return; }
-    $data = $att && is_file($att['path']) && filesize($att['path']) <= 15 * 1024 * 1024 ? (string)file_get_contents($att['path']) : null;
+    $files = []; $tot = 0;
+    foreach ($atts as $a) { if (!$a || !is_file($a['path'])) continue; $sz = filesize($a['path']); if ($tot + $sz > 20 * 1024 * 1024) break; $tot += $sz; $files[] = $a + ['data' => (string)file_get_contents($a['path'])]; }
     if ($sender === 'personal' && ($mm = uc_mail_get($uid)) && ($mm['type'] ?? '') === 'ms') {
         $msg = ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $to), 'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $cc)];
-        if ($data !== null && strlen($data) <= 3 * 1024 * 1024) $msg['attachments'] = [['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $att['name'], 'contentType' => $att['mime'], 'contentBytes' => base64_encode($data)]];
+        $gs = 0; foreach ($files as $f) { if ($gs + strlen($f['data']) > 3 * 1024 * 1024) break; $gs += strlen($f['data']); $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => $f['mime'], 'contentBytes' => base64_encode($f['data'])]; }
         uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => $msg, 'saveToSentItems' => true]); return;
     }
     $c = $sender === 'personal' ? uc_mail_config($uid) : smtp_config($wid);
@@ -168,9 +175,10 @@ function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $
         'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@') ?: '@local', 1) . '>', 'Subject: ' . $enc($subject),
         'To: ' . implode(', ', array_map(function ($e) { return '<' . $e . '>'; }, $to))];
     if ($cc) $h[] = 'Cc: ' . implode(', ', array_map(function ($e) { return '<' . $e . '>'; }, $cc));
-    if ($data === null) { $h[] = 'Content-Type: text/html; charset=UTF-8'; $h[] = 'Content-Transfer-Encoding: base64'; $body = chunk_split(base64_encode($html)); }
+    if (!$files) { $h[] = 'Content-Type: text/html; charset=UTF-8'; $h[] = 'Content-Transfer-Encoding: base64'; $body = chunk_split(base64_encode($html)); }
     else { $h[] = 'Content-Type: multipart/mixed; boundary="' . $b . '"';
-        $body = "--$b\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html))
-            . "--$b\r\nContent-Type: " . $att['mime'] . '; name="' . $enc($att['name']) . "\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"" . $enc($att['name']) . "\"\r\n\r\n" . chunk_split(base64_encode($data)) . "--$b--\r\n"; }
+        $body = "--$b\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html));
+        foreach ($files as $f) $body .= "--$b\r\nContent-Type: " . $f['mime'] . '; name="' . $enc($f['name']) . "\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"" . $enc($f['name']) . "\"\r\n\r\n" . chunk_split(base64_encode($f['data']));
+        $body .= "--$b--\r\n"; }
     foreach (array_values(array_unique(array_merge($to, $cc))) as $r) smtp_send($c, $from, $r, $h, $body);
 }
