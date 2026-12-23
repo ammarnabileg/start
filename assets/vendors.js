@@ -232,6 +232,7 @@
   var J = null, sel = {}, step = 'up', G = null, C = {}, order = [], senders = {}, links = {}, rid = 0, plan = [], sendWith = '', busy = false;
   var EN = document.documentElement.lang === 'en';
   var nItems = function (n) { return n + ' ' + (EN ? (n === 1 ? 'item' : 'items') : (n >= 3 && n <= 10 ? 'بنود' : 'بند')); };
+  var nMsgs = function (n) { return EN ? n + (n === 1 ? ' email ready' : ' emails ready') : n + ' ' + (n >= 3 && n <= 10 ? 'رسائل جاهزة' : 'رسالة جاهزة'); };
   var nCos = function (n) { return n + ' ' + (EN ? (n === 1 ? 'company' : 'companies') : (n >= 3 && n <= 10 ? 'شركات' : 'شركة')); };
   /* مؤشر الخطوات أعلى النافذة */
   var hd = d.querySelector('.rfq-hd'), sub = hd && hd.querySelector('p'), sub0 = sub ? sub.textContent : '';
@@ -248,7 +249,8 @@
   function post(o, file) { var fd = new FormData(); fd.append('_csrf', V.csrf); Object.keys(o).forEach(function (k) { [].concat(o[k]).forEach(function (v) { fd.append(Array.isArray(o[k]) ? k + '[]' : k, v); }); }); if (file) fd.append('file', file);
     return fetch(V.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': V.csrf } }).then(function (r) { return r.json(); }); }
   function pick(file) { if (!file) return; var dt = new DataTransfer(); dt.items.add(file); f.files = dt.files; fn.textContent = file.name + ' · ' + kb(file.size); drop.hidden = true; ch.hidden = false; nx.disabled = false; }
-  function reset() { R0 = {}; f.value = ''; drop.hidden = false; ch.hidden = true; nx.disabled = true; nx.hidden = false; go.hidden = true; up.hidden = false; res.hidden = true; res.innerHTML = ''; back.hidden = true; back.disabled = false; d.classList.remove('rfq-wide'); J = null; sel = {}; C = {}; G = null; step = 'up'; rid = 0; plan = []; meta.textContent = ''; setStep(0); }
+  var cls = d.querySelector('.rfq-ft [data-rfq-close]'), cls0 = cls ? cls.textContent : '';
+  function reset() { if (cls) cls.textContent = cls0; R0 = {}; errMsg = ''; f.value = ''; drop.hidden = false; ch.hidden = true; nx.disabled = true; nx.hidden = false; go.hidden = true; up.hidden = false; res.hidden = true; res.innerHTML = ''; back.hidden = true; back.disabled = false; d.classList.remove('rfq-wide'); J = null; sel = {}; C = {}; G = null; step = 'up'; rid = 0; plan = []; meta.textContent = ''; setStep(0); }
   f.addEventListener('change', function () { pick(f.files[0]); });
   ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('on'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('on'); }); });
@@ -304,8 +306,15 @@
     var pk = br.length ? br : it.vendors.filter(function (v) { return v.status === 'active' && v.reach; }).slice(0, 3); pk.forEach(function (v) { sel[i][v.id] = true; }); }); }
   nx.addEventListener('click', function () {
     if (!f.files[0]) return; nx.disabled = true; up.hidden = true; res.hidden = false; d.classList.add('rfq-wide'); setStep(1);
-    loading(T('نحلّل الملف ونطابق بنوده مع مورديك…'), T('قد يستغرق ذلك حتى دقيقة.'));
-    post({ action: 'rfq_analyze' }, f.files[0]).then(function (j) { if (!j.ok) throw new Error(j.error || T('تعذّر تحليل الملف.')); J = j; preselect(); drawItems(); })
+    var file = f.files[0];
+    /* PDF والصور: نستخرج النص في المتصفح أولًا (PDF.js + OCR) بالأداة نفسها في قاعدة المعرفة، دون ذكاء اصطناعي */
+    var local = (window.extractText && /\.(pdf|png|jpe?g|webp|bmp)$/i.test(file.name))
+      ? (loading(T('نقرأ الملف…'), ''), Promise.race([window.extractText(file, function (p, kind) { var b = res.querySelector('.rfq-load b'); if (b) b.textContent = (kind === 'ocr' ? T('نقرأ النص من الصور…') : T('نقرأ الملف…')) + ' ' + Math.round(p * 100) + '%'; }),
+          new Promise(function (r) { setTimeout(function () { r(null); }, 180000); })]).catch(function () { return null; }))
+      : Promise.resolve(null);
+    local.then(function (x) { loading(T('نحلّل الملف ونطابق بنوده مع مورديك…'), T('قد يستغرق ذلك حتى دقيقة.'));
+      var o = { action: 'rfq_analyze' }; if (x && x.text) { o.client_text = x.text; o.client_method = x.method || 'browser'; }
+      return post(o, file); }).then(function (j) { if (!j.ok) throw new Error(j.error || T('تعذّر تحليل الملف.')); J = j; preselect(); drawItems(); })
       .catch(function (e) { res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('تعذّر تحليل الملف.')) + '</div>'; back.hidden = false; nx.hidden = true; });
   });
   /* ---------- الخطوة 3: معاينة رسالة لكل شركة ---------- */
@@ -328,7 +337,7 @@
       + '<div class="rfq-lb">' + esc(T('المرفقات')) + '<div class="rfq-atts" data-atts="' + id + '">' + cardAtt(id) + '</div></div></div></details>'; }
   function canSend() { return order.filter(function (id) { return C[id].to.length; }).length; }
   function updSend() { var n = canSend(), s = res.querySelector('input[name=rfq-snd]:checked'), x = order.length - n; go.textContent = T('أرسل الرسائل') + ' (' + n + ')'; go.disabled = !n || !s;
-    meta.innerHTML = '<b>' + n + ' ' + esc(T('رسالة جاهزة')) + '</b>' + (x ? ' · <em>' + x + ' ' + esc(T('بلا إيميل ولن تُرسل')) + '</em>' : ''); }
+    meta.innerHTML = '<b>' + esc(nMsgs(n)) + '</b>' + (x ? ' · <em>' + x + ' ' + esc(T('بلا إيميل ولن تُرسل')) + '</em>' : ''); }
   function prep() {
     var ids = chosen(); if (!ids.length) return; step = 'prep'; go.disabled = true; loading(T('نجهّز الرسائل…'));
     post({ action: 'rfq_prep', ids: ids }).then(function (j) {
@@ -382,9 +391,9 @@
       + '<ul class="rfq-rc">' + plan.map(function (p) { return '<li data-pr="' + p.id + '" class="wait"><div class="rfq-rc-h"><span class="rfq-ps"></span><b>' + esc(p.name) + '</b><small>' + esc(nItems(p.items.length)) + '</small></div><span class="rfq-pm" dir="ltr">' + esc(p.to.join(', ')) + '</span></li>'; }).join('') + '</ul><div id="rfq-after"></div>';
     var body = { action: 'rfq_begin', sender: sendWith, total: plan.length, title: J.title || '', client: J.client || '', deadline: J.deadline || '', file_tok: J.tok || '', items: JSON.stringify(J.items.map(function (x) { return { item: x.item, qty: x.qty, spec: x.spec }; })) };
     (rid ? Promise.resolve({ ok: true, id: rid }) : post(body)).then(function (j) { if (!j.ok) throw new Error(j.error || T('حدثت مشكلة.')); rid = j.id; return run(plan); })
-      .catch(function (e) { busy = false; res.querySelector('#rfq-after').innerHTML = '<div class="rfq-err">' + esc(e.message) + '</div>'; finish(); });
+      .catch(function (e) { busy = false; errMsg = e.message || T('حدثت مشكلة.'); finish(); });
   }
-  var R0 = {};
+  var R0 = {}, errMsg = '';
   function run(list) {
     var i = 0, ok = 0;
     function mark(p, r) { R0[p.id] = r; var li = res.querySelector('[data-pr="' + p.id + '"]'); if (!li) return; li.className = r.ok ? 'ok' : 'bad';
@@ -404,15 +413,15 @@
     function draw() {
       var t = res.querySelector('#rfq-pt'); if (t) t.innerHTML = okN ? esc(T('أُرسلت')) + ' <bdi dir="ltr">' + okN + ' / ' + plan.length + '</bdi>' : esc(T('لم تُرسل أي رسالة'));
       var pg = res.querySelector('.rfq-prog'); if (pg) pg.classList.add(bad.length ? (okN ? 'part' : 'fail') : 'done');
-      res.querySelector('#rfq-after').innerHTML = '<div class="rfq-after">' + (bad.length ? '<button type="button" class="btn-primary" data-act="retry">' + esc(T('أعد إرسال ما تعذّر')) + ' (' + bad.length + ')</button>' : '')
+      res.querySelector('#rfq-after').innerHTML = (errMsg ? '<div class="rfq-err">' + esc(errMsg) + '</div>' : '') + '<div class="rfq-after">' + (bad.length ? '<button type="button" class="btn-primary" data-act="retry">' + esc(T('أعد إرسال ما تعذّر')) + ' (' + bad.length + ')</button>' : '')
         + (rid && okN ? '<button type="button" class="btn-ghost" data-rfqh-open="' + rid + '">' + esc(T('عرض في التسعيرات السابقة')) + '</button>' : '') + '</div>';
-      setStep(3, !bad.length); go.hidden = true; back.hidden = false; back.disabled = false; back.textContent = T('طلب جديد'); step = 'end';
+      setStep(3, !bad.length); go.hidden = true; back.hidden = false; back.disabled = false; back.textContent = T('طلب جديد'); step = 'end'; errMsg = ''; if (cls) cls.textContent = T('إغلاق');
     }
   }
   function retry() { var bad = plan.filter(function (p) { return !(R0[p.id] && R0[p.id].ok); }); if (!bad.length) return; busy = true; back.hidden = true; step = 'sending'; setStep(3);
-    res.querySelector('#rfq-after').innerHTML = ''; var pg = res.querySelector('.rfq-prog'); if (pg) pg.className = 'rfq-prog'; res.querySelector('#rfq-pt').textContent = T('نرسل الرسائل…');
-    (rid ? Promise.resolve() : post({ action: 'rfq_begin', sender: sendWith, total: plan.length, title: J.title || '', client: J.client || '', deadline: J.deadline || '', file_tok: J.tok || '', items: JSON.stringify(J.items.map(function (x) { return { item: x.item, qty: x.qty, spec: x.spec }; })) }).then(function (j) { rid = j.id; }))
-      .then(function () { return run(bad); }); }
+    errMsg = ''; res.querySelector('#rfq-after').innerHTML = ''; var pg = res.querySelector('.rfq-prog'); if (pg) pg.className = 'rfq-prog'; res.querySelector('#rfq-pt').textContent = T('نرسل الرسائل…');
+    (rid ? Promise.resolve() : post({ action: 'rfq_begin', sender: sendWith, total: plan.length, title: J.title || '', client: J.client || '', deadline: J.deadline || '', file_tok: J.tok || '', items: JSON.stringify(J.items.map(function (x) { return { item: x.item, qty: x.qty, spec: x.spec }; })) }).then(function (j) { if (!j.ok) throw new Error(j.error || T('حدثت مشكلة.')); rid = j.id; }))
+      .then(function () { return run(bad); }).catch(function (e) { busy = false; errMsg = e.message || T('حدثت مشكلة.'); finish(); }); }
   back.addEventListener('click', function (e) { if (step === 'end') { e.stopImmediatePropagation(); reset(); } }, true);
 })();
 

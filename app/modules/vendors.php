@@ -70,9 +70,9 @@ function vendors_roles_sync(int $id): void
 }
 
 /** تسعير RFQ: يستخرج بنود الملف بالذكاء الاصطناعي ويرشّح موردي مساحة العمل لكل بند */
-function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime, array $kbSvc): array
+function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime, array $kbSvc, ?array $client = null): array
 {
-        try { [$txt] = kb_extract($path, $name, $mime); } catch (Throwable $e) { return ['ok' => false, 'error' => $e->getMessage()]; }
+        try { [$txt] = kb_extract($path, $name, $mime, $client); } catch (Throwable $e) { return ['ok' => false, 'error' => $e->getMessage()]; }
         $txt = trim((string)$txt); if (mb_strlen($txt) < 10) return ['ok' => false, 'error' => t('لم يتم العثور على نص في الملف.')];
         $vs = db()->prepare('SELECT id, name, domain, status, rating, services, email, phone, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = vendors.id) ppl FROM vendors WHERE workspace_id = ?'); $vs->execute([$wid]); $vs = $vs->fetchAll();
         $bySvc = []; $byName = [];
