@@ -490,7 +490,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 $q = db()->prepare("SELECT COUNT(*) n, MAX(last_contact_at) lc FROM crm_leads WHERE workspace_id = ? AND ((? <> '' AND (email LIKE ? OR src_url LIKE ?)) OR (? <> '' AND LOWER(company) = LOWER(?)))"); $q->execute([$wid, $dom, '%@' . $dom, '%' . $dom . '%', $nm, $nm]); $r = $q->fetch(); $co['leads'] = (int)$r['n']; $co['last_contact'] = $r['lc'];
                 $out['company'] = $co; }
             $out['pipelines'] = crm_pipelines(); $out['stages'] = crm_stages();
-            try { $out['vendors'] = db()->query('SELECT id, name FROM vendors WHERE workspace_id = ' . $wid . ' AND is_dist = 0 ORDER BY name LIMIT 300')->fetchAll(); } catch (Throwable $e) { $out['vendors'] = []; }
+            try { $out['vendors'] = db()->query('SELECT id, name FROM vendors WHERE workspace_id = ' . $wid . ' AND is_vendor = 1 ORDER BY name LIMIT 300')->fetchAll(); } catch (Throwable $e) { $out['vendors'] = []; }
             return $text(json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'ext_message':
             $brief = function_exists('ai_kb_brief_text') ? mb_substr(ai_kb_brief_text((int)ws('id')), 0, 2500) : ''; $ch = ($args['channel'] ?? '') === 'email' ? 'email' : 'whatsapp'; $lg = ($args['lang'] ?? 'ar') === 'en' ? 'English' : 'Modern Standard Arabic';
@@ -510,7 +510,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $text(json_encode($h, JSON_UNESCAPED_UNICODE));
         case 'linkedin_add':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
-            if (!empty($args['vendor_id']) && function_exists('vendors_db4')) { vendors_db5(); $h = json_decode((string)setting('crm_hold_' . (string)($args['pid'] ?? ''), ''), true); if (!$h) return $err('Expired. Reveal again.');
+            if (!empty($args['vendor_id']) && function_exists('vendors_db4')) { vendors_db6(); $h = json_decode((string)setting('crm_hold_' . (string)($args['pid'] ?? ''), ''), true); if (!$h) return $err('Expired. Reveal again.');
                 $vq = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $vq->execute([(int)$args['vendor_id'], (int)ws('id')]); if (!$vq->fetchColumn()) return $err('Vendor not found.');
                 db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, ext_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)$args['vendor_id'], (int)ws('id'), $h['name'] ?: '-', $h['title'] ?: null, $h['email'] ?: null, $h['phone'] ?: null, $h['linkedin'] ?: null, (string)$args['pid']]);
                 return $text(json_encode(['ok' => true, 'vendor' => 1, 'url' => base_url() . '/index.php?p=vendors'], JSON_UNESCAPED_SLASHES)); }
@@ -524,15 +524,15 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 if (trim((string)($args['note'] ?? '')) !== '' && function_exists('crm_act_add')) { try { crm_act_add($lid, 'note', mb_substr(trim((string)$args['note']), 0, 2000)); } catch (Throwable $e) {} } }
             return $text(json_encode(['ok' => true, 'lead_id' => (int)($l['id'] ?? 0), 'url' => base_url() . '/index.php?p=prospects&lead=' . (int)($l['id'] ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'list_vendors':
-            if (!function_exists('vendors_db3')) return $err('Not available.'); vendors_db5(); $wid = (int)ws('id');
-            $st = db()->prepare('SELECT id, is_dist, (SELECT GROUP_CONCAT(l.vendor_id) FROM vendor_links l WHERE l.dist_id = vendors.id) AS distributor_of_vendor_ids, name, domain, email, phone, country, city, services, status, rating, notes FROM vendors WHERE workspace_id = ? ORDER BY name'); $st->execute([$wid]); $vs = $st->fetchAll();
+            if (!function_exists('vendors_db3')) return $err('Not available.'); vendors_db6(); $wid = (int)ws('id');
+            $st = db()->prepare('SELECT id, is_vendor, is_dist, (SELECT GROUP_CONCAT(l.vendor_id) FROM vendor_links l WHERE l.dist_id = vendors.id) AS distributor_of_vendor_ids, name, domain, email, phone, country, city, services, status, rating, notes FROM vendors WHERE workspace_id = ? ORDER BY name'); $st->execute([$wid]); $vs = $st->fetchAll();
             $q = mb_strtolower(trim((string)($args['q'] ?? '')));
             $cq = db()->prepare('SELECT id, name, title, email, phone, linkedin FROM vendor_contacts WHERE vendor_id = ?'); $out = [];
             foreach ($vs as $v) { $v['services'] = json_decode((string)$v['services'], true) ?: []; $cq->execute([$v['id']]); $v['contacts'] = $cq->fetchAll();
                 if ($q !== '' && mb_strpos(mb_strtolower(json_encode($v, JSON_UNESCAPED_UNICODE)), $q) === false) continue; $out[] = $v; }
             return $text(['vendors' => $out, 'url' => base_url() . '/index.php?p=vendors']);
         case 'save_vendor':
-            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db5(); $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0);
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db6(); $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0);
             $cur = null; if ($id) { $g = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$id, $wid]); $cur = $g->fetch(); if (!$cur) return $err('Vendor not found.'); }
             $f = function ($k, $max = 190) use ($args, $cur) { return array_key_exists($k, $args) ? (mb_substr(trim((string)$args[$k]), 0, $max) ?: null) : ($cur[$k] ?? null); };
             $dom = $f('domain'); if ($dom) $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $dom)));
@@ -545,11 +545,11 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if ($id) db()->prepare('UPDATE vendors SET name = ?, domain = ?, country = ?, city = ?, services = ?, status = ?, rating = ?, notes = ?, email = ?, phone = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid]));
             $par = (int)($args['distributor_of'] ?? 0);
             if (!$id) { if ($dom) { $d = db()->prepare('SELECT id, is_dist FROM vendors WHERE workspace_id = ? AND domain = ?'); $d->execute([$wid, $dom]); $x = $d->fetch(); if ($x && !$par) return $err('Vendor already exists (id ' . $x['id'] . ').'); if ($x) $id = (int)$x['id']; }
-                if (!$id) { db()->prepare('INSERT INTO vendors (workspace_id, name, domain, country, city, services, status, rating, notes, email, phone, is_dist) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$wid], $vals, [$par ? 1 : 0])); $id = (int)db()->lastInsertId(); } }
-            if ($par) { $g = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$par, $wid]); if ($g->fetchColumn()) { vendors_db5(); db()->prepare('UPDATE vendors SET is_dist = 1 WHERE id = ?')->execute([$id]); db()->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$par, $id]); } }
+                if (!$id) { db()->prepare('INSERT INTO vendors (workspace_id, name, domain, country, city, services, status, rating, notes, email, phone, is_dist, is_vendor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$wid], $vals, [$par ? 1 : 0, $par ? 0 : 1])); $id = (int)db()->lastInsertId(); } }
+            if ($par) { $g = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$par, $wid]); if ($g->fetchColumn()) { vendors_db6(); db()->prepare('UPDATE vendors SET is_dist = 1 WHERE id = ?')->execute([$id]); db()->prepare('UPDATE vendors SET is_vendor = 1 WHERE id = ?')->execute([$par]); db()->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$par, $id]); } }
             return $text(['ok' => true, 'id' => $id, 'name' => $name]);
         case 'save_vendor_contact':
-            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db5(); $wid = (int)ws('id'); $vid = (int)($args['vendor_id'] ?? 0);
+            if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db6(); $wid = (int)ws('id'); $vid = (int)($args['vendor_id'] ?? 0);
             $g = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$vid, $wid]); if (!$g->fetchColumn()) return $err('Vendor not found.');
             $em = mb_strtolower(trim((string)($args['email'] ?? ''))); $ph = trim((string)($args['phone'] ?? ''));
             $cid = (int)($args['id'] ?? 0);
