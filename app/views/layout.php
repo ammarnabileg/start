@@ -282,6 +282,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <?php else: ?>
         <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900"><?= e($title) ?></h1>
       <?php endif; ?>
+      <?php if (!empty($opts['actions'])): ?><div class="ms-auto flex items-center gap-2 shrink-0"><?= $opts['actions'] ?></div><?php endif; ?>
     </div>
     <?php endif; ?>
     <?php foreach (take_flashes() as $f):
