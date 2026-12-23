@@ -30,3 +30,14 @@ function vendors_db4(): void
     try { db()->exec('ALTER TABLE vendor_contacts ADD COLUMN ext_id VARCHAR(64) NULL, ADD INDEX e (ext_id)'); } catch (Throwable $e) {}
     save_setting('vendors_db_v4', '1');
 }
+
+/** v5: الموزّع شركة مستقلة يمكن ربطها بأكثر من مورد (جدول ربط) */
+function vendors_db5(): void
+{
+    vendors_db4(); if (setting('vendors_db_v5', '') === '1') return;
+    db()->exec('CREATE TABLE IF NOT EXISTS vendor_links (vendor_id INT UNSIGNED NOT NULL, dist_id INT UNSIGNED NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (vendor_id, dist_id), KEY d (dist_id)) DEFAULT CHARSET=utf8mb4');
+    try { db()->exec('ALTER TABLE vendors ADD COLUMN is_dist TINYINT(1) NOT NULL DEFAULT 0, ADD INDEX isd (is_dist)'); } catch (Throwable $e) {}
+    db()->exec('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) SELECT parent_id, id FROM vendors WHERE parent_id IS NOT NULL');
+    db()->exec('UPDATE vendors SET is_dist = 1, parent_id = NULL WHERE parent_id IS NOT NULL');
+    save_setting('vendors_db_v5', '1');
+}

@@ -87,14 +87,19 @@
   var tabs = document.getElementById('vd-tabs');
   function tab(t) { tabs.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); }); dlg.querySelectorAll('[data-pane]').forEach(function (p) { p.classList.toggle('hidden', p.dataset.pane !== t); }); }
   tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b && !b.disabled) tab(b.dataset.tab); });
-  function draw(j) { var cs = j.contacts || [], ds = j.dist || [];
+  var isD = false, hint = document.getElementById('vd-dist-hint'), hint0 = hint.textContent;
+  function draw(j) { var cs = j.contacts || [], ds = j.dist || []; isD = !!(j.v && +j.v.is_dist);
+    hint.textContent = isD ? L.ofT : hint0; document.getElementById('vd-link-q').placeholder = isD ? L.linkV : L.linkD; document.getElementById('vd-dadd').hidden = isD;
+    var tl = tabs.querySelector('[data-tab=dist] .vd-tl'); if (tl) tl.textContent = isD ? L.vendorsTab : L.distTab;
+    if (isD) ds = (j.of || []).map(function (o) { o._v = 1; return o; });
     document.getElementById('vd-ppl-n').textContent = cs.length || ''; document.getElementById('vd-dist-n').textContent = ds.length || '';
     document.getElementById('vd-ppl').innerHTML = plist(cs, cur); document.getElementById('vd-ppl-add').innerHTML = '';
     setTimeout(loadAllAp, 0);
     document.getElementById('vd-dist').innerHTML = ds.length ? ds.map(function (d) { var w = String(d.phone || '').replace(/\D/g, '');
-      return '<div class="vd-d" data-d="' + esc(JSON.stringify({ id: d.id, name: d.name, domain: d.domain, email: d.email, phone: d.phone, country: d.country })) + '"><div class="vd-d-h"><span class="mk-av !w-10 !h-10">' + esc(String(d.name || '?').slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b>' + esc(d.name) + '</b><small dir="ltr">' + esc([d.domain, d.country].filter(Boolean).join(' · ')) + '</small>' +
+      if (d._v) return '<div class="vd-d vd-dv"><div class="vd-d-h"><span class="mk-av !w-10 !h-10">' + esc(String(d.name || '?').slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b>' + esc(d.name) + '</b><small dir="ltr">' + esc([d.domain, d.country].filter(Boolean).join(' · ')) + '</small></span>' + (V.edit ? '<span class="vd-pa"><button type="button" data-open="' + d.id + '" title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-du="' + d.id + '" title="' + esc(L.unlink) + '">' + ic('x', 'w-4 h-4') + '</button></span>' : '') + '</div></div>';
+      return '<div class="vd-d" data-d="' + esc(JSON.stringify({ id: d.id, name: d.name, domain: d.domain, email: d.email, phone: d.phone, country: d.country, status: d.status, rating: d.rating, notes: d.notes })) + '"><div class="vd-d-h"><span class="mk-av !w-10 !h-10">' + esc(String(d.name || '?').slice(0, 1).toUpperCase()) + '</span><span class="min-w-0 flex-1"><b>' + esc(d.name) + (+d.nv > 1 ? ' <i class="vd-sh">' + esc(L.shared.replace('%s', d.nv)) + '</i>' : '') + (d.status ? ' <i class="vd-st vd-st-' + d.status + '">' + esc((L.st || {})[d.status] || d.status) + '</i>' : '') + (+d.rating ? ' <i class="vd-stars">' + '★'.repeat(+d.rating) + '</i>' : '') + '</b>' + (d.notes ? '<span class="vd-dn" dir="auto">' + esc(d.notes) + '</span>' : '') + '<small dir="ltr">' + esc([d.domain, d.country].filter(Boolean).join(' · ')) + '</small>' +
         '<span class="vd-pbtn">' + (w.length >= 8 ? '<a class="wa" href="https://wa.me/' + w + '" target="_blank" rel="noopener">' + ic('chat', 'w-4 h-4') + 'WhatsApp</a>' : '') + (d.email ? '<a class="em" href="mailto:' + esc(d.email) + '">' + ic('mail', 'w-4 h-4') + esc(d.email) + '</a>' : '') + '</span></span>' +
-        (V.edit ? '<span class="vd-pa"><button type="button" data-de title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-dd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>' +
+        (V.edit ? '<span class="vd-pa"><button type="button" data-de title="' + esc(L.edit) + '">' + ic('pencil', 'w-4 h-4') + '</button><button type="button" data-du="' + d.id + '" title="' + esc(L.unlink) + '">' + ic('x', 'w-4 h-4') + '</button><button type="button" data-dd title="' + esc(L.del) + '">' + ic('trash', 'w-4 h-4') + '</button></span>' : '') + '</div>' +
         '<div class="vd-d-p"><p class="vd-d-l">' + esc(L.people) + ' (' + (d.contacts || []).length + ')</p>' + plist(d.contacts || [], d.id) + '</div></div>'; }).join('') : '<p class="text-sm text-ink-500">' + esc(L.noDist) + '</p>'; }
   function refresh() { return post({ action: 'get', id: cur }).then(function (j) { if (j.ok) draw(j); }); }
   function reset() { f.reset(); f.id.value = ''; svcSel = []; drawPick(); drawStars(0); document.getElementById('vd-df').reset(); document.getElementById('vd-dadd').open = false; tab('info'); }
@@ -109,7 +114,7 @@
   dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
   dlg.addEventListener('close', function () { if (dlg.dataset.dirty) location.reload(); });
 
-  f.addEventListener('submit', function (e) { e.preventDefault(); var o = { action: 'save', services: svcSel };
+  f.addEventListener('submit', function (e) { e.preventDefault(); var o = { action: 'save', services: svcSel, kind: L.kind };
     ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes', 'rating'].forEach(function (k) { o[k] = f[k].value; }); o.status = (f.querySelector('[name=status]:checked') || {}).value || 'potential';
     post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); toast(L.saved); dlg.dataset.dirty = 1;
       if (!cur) open(j.id, 'ppl'); else head({ name: o.name || o.domain, domain: o.domain, city: o.city, country: o.country }); }); });
@@ -117,8 +122,20 @@
   dlg.addEventListener('submit', function (e) { var fm = e.target;
     if (fm.classList.contains('vd-pform')) { e.preventDefault(); var o = { action: 'contact', vendor_id: fm.dataset.vid }; ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { o[k] = fm[k].value; });
       post(o).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); refresh(); }); }
-    if (fm.getAttribute('id') === 'vd-df') { e.preventDefault(); var d = { action: 'dist', parent_id: cur }; ['id', 'name', 'domain', 'email', 'phone', 'country'].forEach(function (k) { d[k] = fm[k].value; });
+    if (fm.getAttribute('id') === 'vd-df') { e.preventDefault(); var d = { action: 'dist', parent_id: cur }; ['id', 'name', 'domain', 'email', 'phone', 'country', 'notes'].forEach(function (k) { d[k] = fm[k].value; }); d.status = (fm.querySelector('[name=status]:checked') || {}).value || 'potential'; d.rating = (fm.querySelector('[name=rating]:checked') || {}).value || 0;
       post(d).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); fm.reset(); fm.id.value = ''; document.getElementById('vd-dadd').open = false; refresh(); }); } }, true);
+  /* ربط موزّع موجود / فك الربط */
+  var lq = document.getElementById('vd-link-q'), lr = document.getElementById('vd-link-r'), lt;
+  lq.addEventListener('input', function () { clearTimeout(lt); var v = lq.value.trim(); if (!v) { lr.hidden = true; return; }
+    lt = setTimeout(function () { post({ action: 'dsearch', id: cur, q: v }).then(function (j) { var it = (j && j.items) || [];
+      lr.innerHTML = it.length ? it.map(function (x) { return '<button type="button" data-lk="' + x.id + '"><b>' + esc(x.name) + '</b><small dir="ltr">' + esc([x.domain, x.country].filter(Boolean).join(' · ')) + '</small></button>'; }).join('') : '<p>' + esc(L.noRes) + '</p>'; lr.hidden = false; }); }, 250); });
+  function link(other, act) { var o = isD ? { vendor_id: other, dist_id: cur } : { vendor_id: cur, dist_id: other }; o.action = act;
+    return post(o).then(function (j) { if (!j.ok) return toast(L.err, 'error'); dlg.dataset.dirty = 1; toast(L.saved); refresh(); }); }
+  dlg.addEventListener('click', function (e) {
+    var lk = e.target.closest('[data-lk]'); if (lk) { lq.value = ''; lr.hidden = true; return link(+lk.dataset.lk, 'link'); }
+    var du = e.target.closest('[data-du]'); if (du) { ask(L.confirmUn).then(function (ok) { if (ok) link(+du.dataset.du, 'unlink'); }); return; }
+    var op = e.target.closest('[data-open]'); if (op) { open(+op.dataset.open, 'info'); return; }
+  });
   dlg.addEventListener('click', function (e) {
     var row = e.target.closest('.vd-p');
     if (row && e.target.closest('[data-pe]')) { var c = JSON.parse(row.dataset.c), box = row.parentNode, det = box.querySelector(':scope > .vd-padd'), fm = det && det.querySelector('form'); if (!fm) return;
@@ -129,8 +146,8 @@
     if (rv) { var ar = rv.closest('[data-pid]'), vb = rv.closest('.vd-ap'); rv.disabled = true; rv.textContent = L.busy;
       post({ action: 'reveal', id: vb.dataset.vid, pid: ar.dataset.pid }).then(function (j) { if (!j.ok) { rv.disabled = false; rv.textContent = L.reveal; return toast(j.error || L.err, 'error'); } dlg.dataset.dirty = 1; toast(L.revealed); refresh(); }).catch(function () { rv.disabled = false; rv.textContent = L.reveal; toast(L.err, 'error'); }); }
     var dv = e.target.closest('.vd-d');
-    if (dv && e.target.closest('[data-de]')) { var d = JSON.parse(dv.dataset.d), df = document.getElementById('vd-df'); ['id', 'name', 'domain', 'email', 'phone', 'country'].forEach(function (k) { df[k].value = d[k] || ''; }); document.getElementById('vd-dadd').open = true; df.name.focus(); }
-    if (dv && e.target.closest('[data-dd]')) { var d2 = JSON.parse(dv.dataset.d); ask(L.confirmD).then(function (ok) { if (ok) post({ action: 'del', id: d2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
+    if (dv && e.target.closest('[data-de]')) { var d = JSON.parse(dv.dataset.d), df = document.getElementById('vd-df'); ['id', 'name', 'domain', 'email', 'phone', 'country', 'notes'].forEach(function (k) { df[k].value = d[k] || ''; }); (df.querySelector('[name=status][value="' + (d.status || 'potential') + '"]') || {}).checked = true; df.querySelectorAll('[name=rating]').forEach(function (r) { r.checked = +r.value === +d.rating; }); document.getElementById('vd-dadd').open = true; df.name.focus(); }
+    if (dv && e.target.closest('[data-dd]')) { var d2 = JSON.parse(dv.dataset.d); ask(L.confirmDd).then(function (ok) { if (ok) post({ action: 'del', id: d2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
   });
   document.getElementById('vd-del').onclick = function () { ask(L.confirmRm).then(function (ok) { if (ok) post({ action: 'del', id: cur }).then(function () { location.reload(); }); }); };
 
