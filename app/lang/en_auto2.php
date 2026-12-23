@@ -1115,4 +1115,8 @@ return [
 "أعد إرسال ما تعذّر" => "Retry failed",
 "الشركة غير موجودة." => "Company not found.",
 "الطلب غير موجود." => "Request not found.",
+"نقرأ الملف…" => "Reading the file…",
+"نقرأ النص من الصور…" => "Reading text from images…",
+"تحدّثت الصفحة. أعد تحميلها ثم أرسل مجددًا." => "The page was updated. Reload it, then send again.",
+"الحد الأقصى 100 شركة في الطلب الواحد." => "A request can include at most 100 companies.",
 ];

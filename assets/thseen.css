@@ -1670,3 +1670,4 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .dark .rfq-items li.rfq-miss,.dark .rfq-prog.part{background:rgb(124 45 18/.15)}.dark .rfq-prog.done{background:rgb(54 83 20/.18)}.dark .rfq-prog.fail{background:rgb(127 29 29/.18)}
 .rfq-sum>div:first-child{min-width:min(14rem,100%)}
 @media (max-width:640px){.rfq-ft{flex-wrap:wrap;padding:.7rem .9rem}.rfq-meta{flex:1 1 100%;margin:0 0 .1rem}.rfq-ft .btn-primary,.rfq-ft .btn-ghost{padding:.5rem .8rem;font-size:.82rem}.rfq-ft .btn-primary{margin-inline-start:auto}.rfq-body{padding:1rem .9rem}.rfq-steps{padding:.6rem .9rem}.rfq-kpi{width:100%}.rfq-kpi span{flex:1}}
+.rfqh .rfq-tbl td,.rfqh-cl li *,.rfqh-row b,.rfqh-cos span,.rfqh-main b{unicode-bidi:plaintext}html[dir=rtl] .rfqh .rfq-tbl td{text-align:right}
