@@ -60,7 +60,7 @@
     pm.addEventListener('toggle', function (e) { if (e.newState !== 'open') return; var r = pb.getBoundingClientRect(); pm.style.top = (r.bottom + 6) + 'px'; pm.style.left = Math.max(8, Math.min(innerWidth - pm.offsetWidth - 8, document.dir === 'rtl' ? r.right - pm.offsetWidth : r.left)) + 'px'; }); }
   ['pr-add-btn', 'pr-import-btn'].forEach(function (id) { var ab = document.getElementById(id); if (ab) ab.addEventListener('click', function () { var m = document.getElementById('pr-add-menu'); if (m && m.hidePopover) try { m.hidePopover(); } catch (e) {} }); });
   d.addEventListener('close', camStop);
-  d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) return d.close();
+  d.addEventListener('click', function (e) { if ((e.target === d && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(d.getBoundingClientRect())) || e.target.closest('[data-close]')) return d.close();
     if (e.target.closest('[data-shot]')) return shot();
     if (e.target.closest('[data-upl]')) { camStop(); return drop(); }
     if (e.target.closest('[data-re]')) return live();

@@ -7,7 +7,7 @@
   function post(d) { var fd = new FormData(); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); }); fd.append('_csrf', csrf()); return fetch(location.pathname + '?p=knowledge', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   var groups = [], out = $('#kbs-out'), foot = $('#kbs-foot');
   document.getElementById('kbs-open').addEventListener('click', function () { dlg.showModal(); $('#kbs-f [name=url]').focus(); });
-  dlg.addEventListener('click', function (e) { if (e.target.closest('[data-kbs-x]') || e.target === dlg) dlg.close(); });
+  dlg.addEventListener('click', function (e) { if (e.target.closest('[data-kbs-x]') || (e.target === dlg && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(dlg.getBoundingClientRect()))) dlg.close(); });
   function count() { var n = $$('#kbs-out input[type=checkbox]:checked').length; $('#kbs-n').textContent = C.sel.replace('%s', n); $('#kbs-apply').disabled = !n; }
   /* قراءة الموقع كله في الخلفية: نبدأ المهمة، ونكمّل خطوات طول ما النافذة مفتوحة، والتشغيل الدوري يكمّل لو اتقفلت */
   var crawl = null, stepping = false;

@@ -92,7 +92,7 @@
   function draw(j) { var cs = j.contacts || [], ds = j.dist || []; isD = !!(j.v && +j.v.is_dist);
     hint.textContent = isD ? L.ofT : hint0; document.getElementById('vd-link-q').placeholder = isD ? L.linkV : L.linkD; document.getElementById('vd-dadd').hidden = isD;
     var tl = tabs.querySelector('[data-tab=dist] .vd-tl'); if (tl) tl.textContent = isD ? L.vendorsTab : L.distTab;
-    drawKp(j);
+    drawKp(j); var ph = cs.filter(function (c) { return c.phone; }).length, em = cs.filter(function (c) { return c.email; }).length; document.getElementById('vd-psum').innerHTML = cs.length ? '<span>' + esc(L.psum.replace('%1$s', cs.length).replace('%2$s', ph).replace('%3$s', em)) + '</span><i style="--p:' + Math.round(ph * 100 / cs.length) + '%"></i>' : '';
     if (isD) ds = (j.of || []).map(function (o) { o._v = 1; return o; });
     document.getElementById('vd-ppl-n').textContent = cs.length || ''; document.getElementById('vd-dist-n').textContent = ds.length || '';
     document.getElementById('vd-ppl').innerHTML = plist(cs, cur); document.getElementById('vd-ppl-add').innerHTML = '';
@@ -119,14 +119,20 @@
   function refresh() { return post({ action: 'get', id: cur }).then(function (j) { if (j.ok) draw(j); }); }
   function reset() { f.reset(); f.id.value = ''; svcSel = []; drawPick(); drawStars(0); document.getElementById('vd-df').reset(); document.getElementById('vd-dadd').open = false; tab('info'); }
   function lockTabs(on) { tabs.querySelectorAll('[data-tab=ppl],[data-tab=dist]').forEach(function (b) { b.disabled = on; }); }
+  // تغييرات غير محفوظة + Ctrl+S
+  var dirtyEl = document.getElementById('vd-dirty');
+  f.addEventListener('input', function () { if (cur) dirtyEl.hidden = false; });
+  f.addEventListener('change', function () { if (cur) dirtyEl.hidden = false; });
+  f.addEventListener('submit', function () { dirtyEl.hidden = true; });
+  document.addEventListener('keydown', function (e) { if (dlg.open && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!f.closest('[data-pane]').classList.contains('hidden')) f.requestSubmit(); } });
   function openNew() { cur = 0; reset(); document.getElementById('vd-kp').hidden = true; document.getElementById('vd-via').hidden = true; head(null); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.name.focus(); }, 50); }
-  function open(id, t) { reset(); cur = id; lockTabs(false); dlg.showModal(); if (t) tab(t);
+  function open(id, t) { reset(); dirtyEl.hidden = true; cur = id; lockTabs(false); dlg.showModal(); if (t) tab(t);
     post({ action: 'get', id: id }).then(function (j) { if (!j.ok) return toast(L.err, 'error'); var v = j.v; head(v);
       ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes'].forEach(function (k) { f[k].value = v[k] || ''; });
       (f.querySelector('[name=status][value="' + v.status + '"]') || {}).checked = true; svcSel = v.services || []; drawPick(); drawStars(+v.rating || 0);
       document.getElementById('vd-del').classList.toggle('hidden', !V.edit); draw(j); }); }
   [document.getElementById('vd-new')].concat([].slice.call(root.querySelectorAll('[data-vd-new]'))).forEach(function (b) { if (b) b.addEventListener('click', openNew); });
-  dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+  dlg.addEventListener('click', function (e) { if ((e.target === dlg && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(dlg.getBoundingClientRect())) || e.target.closest('[data-close]')) dlg.close(); });
   dlg.addEventListener('close', function () { if (dlg.dataset.dirty) location.reload(); });
 
   f.addEventListener('submit', function (e) { e.preventDefault(); var o = { action: 'save', services: svcSel, kind: L.kind };

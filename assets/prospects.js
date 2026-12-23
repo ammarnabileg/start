@@ -8,7 +8,7 @@
   function $(id) { return document.getElementById(id); }
   function $$(q) { return [].slice.call(document.querySelectorAll(q)); }
 
-  function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); return d; }
+  function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if ((e.target === d && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(d.getBoundingClientRect())) || e.target.closest('[data-close]')) d.close(); }); return d; }
   /* ---------- القايمة: كروت الأرقام، بحث، فلاتر، ترتيب، تحديد، كيبورد ---------- */
   var root = $('pr'); if (!root) return;
   var F = ['pf-src', 'pf-stage', 'pf-owner', 'pf-country', 'pf-from', 'pf-to'].map($).filter(Boolean);
@@ -204,7 +204,7 @@
     (window.fxAsk ? fxAsk(L.tagAsk, { input: '' }) : Promise.resolve(prompt(L.tagAsk))).then(function (t) { t = (t || '').trim(); if (!t) return;
       run(function (part) { return bulk(part, 'tag', { tag: t }); }, function () { s0.forEach(function (r) { var d = jd(r); upd(r, 'tags', (d.tags ? d.tags + ', ' : '') + t); }); }); }); });
   // إيميل جماعي لكل إيميلات العملاء المحددين
-  function mkDlg(html) { var d = document.createElement('dialog'); d.className = 'pr-bdlg'; d.innerHTML = html; document.body.appendChild(d); d.addEventListener('close', function () { d.remove(); }); d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); d.showModal(); return d; }
+  function mkDlg(html) { var d = document.createElement('dialog'); d.className = 'pr-bdlg'; d.innerHTML = html; document.body.appendChild(d); d.addEventListener('close', function () { d.remove(); }); d.addEventListener('click', function (e) { if ((e.target === d && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(d.getBoundingClientRect())) || e.target.closest('[data-close]')) d.close(); }); d.showModal(); return d; }
   function fill(t, d) { return String(t || '').replace(/\{name\}/g, d.first || '').replace(/\{company\}/g, d.company || ''); }
   $('pb-mail').addEventListener('click', function () { scope().then(function (sc) { var all = sc.ids; if (!all.length) return;
     var d = mkDlg('<form method="dialog" class="pr-bf"><header><b>' + ic('mail', 'w-5 h-5') + esc(QT.bmT) + '</b><button type="button" data-close>' + ic('x', 'w-4 h-4') + '</button></header><p class="pr-bsub">' + esc(QT.bmTo.replace('%s', all.length)) + '</p>' +
