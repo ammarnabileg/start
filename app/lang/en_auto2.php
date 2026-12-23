@@ -943,4 +943,5 @@ return [
     "يوزّع لهؤلاء الموردين" => "Distributes for these vendors",
     "اربطه بمورد: ابحث بالاسم أو الدومين…" => "Link to a vendor: search by name or domain…",
     "لا نتائج" => "No results",
+    "عرض أهم الأشخاص في الشركة" => "Show key people at the company",
 ];

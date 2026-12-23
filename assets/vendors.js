@@ -83,7 +83,8 @@
       var rows = (j.people || []).map(apRow).join(''), mb = j.more ? '<button type="button" class="btn-ghost !text-xs w-full" data-apmore>' + esc(L.apMore) + '</button>' : '';
       if (append) { var old = box.querySelector('[data-apmore]'); if (old) old.remove(); box.insertAdjacentHTML('beforeend', rows + mb); }
       else box.innerHTML = t + (rows || '<p class="text-xs text-ink-500">' + esc(L.nobody) + '</p>') + mb; }).catch(function () { box.innerHTML = ''; }); }
-  function loadAllAp() { dlg.querySelectorAll('.vd-ap').forEach(function (b) { loadAp(b, false); }); }
+  // لا نجلب الأشخاص تلقائيًّا: زر «عرض» لكل شركة
+  function loadAllAp() { dlg.querySelectorAll('.vd-ap').forEach(function (b) { b.innerHTML = '<button type="button" class="vd-ap-show" data-apshow>' + ic('users', 'w-4 h-4') + '<span>' + esc(L.apShow) + '</span>' + ic('chevron-down', 'w-4 h-4') + '</button>'; }); }
   var tabs = document.getElementById('vd-tabs');
   function tab(t) { tabs.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); }); dlg.querySelectorAll('[data-pane]').forEach(function (p) { p.classList.toggle('hidden', p.dataset.pane !== t); }); }
   tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b && !b.disabled) tab(b.dataset.tab); });
@@ -141,6 +142,7 @@
     if (row && e.target.closest('[data-pe]')) { var c = JSON.parse(row.dataset.c), box = row.parentNode, det = box.querySelector(':scope > .vd-padd'), fm = det && det.querySelector('form'); if (!fm) return;
       ['id', 'name', 'title', 'email', 'phone', 'linkedin'].forEach(function (k) { fm[k].value = c[k] || ''; }); if (fm.name.value === '-') fm.name.value = ''; det.open = true; fm.email.focus(); }
     if (row && e.target.closest('[data-pd]')) { var c2 = JSON.parse(row.dataset.c); ask(L.confirmP).then(function (ok) { if (ok) post({ action: 'contact_del', vendor_id: row.dataset.vid, id: c2.id }).then(function () { dlg.dataset.dirty = 1; refresh(); }); }); }
+    var sh = e.target.closest('[data-apshow]'); if (sh) { var bx0 = sh.closest('.vd-ap'); bx0.dataset.page = 1; loadAp(bx0, false); return; }
     var mo = e.target.closest('[data-apmore]'); if (mo) { var bx = mo.closest('.vd-ap'); bx.dataset.page = (+bx.dataset.page || 1) + 1; mo.disabled = true; loadAp(bx, true); }
     var rv = e.target.closest('[data-reveal]');
     if (rv) { var ar = rv.closest('[data-pid]'), vb = rv.closest('.vd-ap'); rv.disabled = true; rv.textContent = L.busy;
