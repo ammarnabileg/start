@@ -960,5 +960,10 @@ return [
     "الهوية والتواصل" => "Identity & contact",
     "التقييم والملاحظات" => "Rating & notes",
     "تغييرات غير محفوظة" => "Unsaved changes",
-    "%1$s شخص · %2$s برقم جوال · %3$s بإيميل" => "%1$s people · %2$s with mobile · %3$s with email",
+    '%1$s شخص · %2$s برقم جوال · %3$s بإيميل' => '%1$s people · %2$s with mobile · %3$s with email',
+    "لا توجد بيانات تواصل" => "No contact details",
+    "ابحث في الأشخاص…" => "Search people…",
+    "ابحث عن موزّع موجود، أو اكتب اسم موزّع جديد…" => "Find an existing distributor, or type a new one's name…",
+    "أضف «%s» كموزّع جديد" => "Add “%s” as a new distributor",
+    "تفتح خانات الموزّع لتكمل بياناته" => "Opens the distributor fields to complete its details",
 ];
