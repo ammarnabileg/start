@@ -115,15 +115,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $kind = ($_GET['k'] ?? '') === 'dist' ? 1 : 0;
-$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails, (SELECT COUNT(*) FROM vendor_links d WHERE d.vendor_id = v.id) dists, (SELECT GROUP_CONCAT(o.name ORDER BY o.name SEPARATOR \'|\') FROM vendor_links lo JOIN vendors o ON o.id = lo.vendor_id WHERE lo.dist_id = v.id) dist_of FROM vendors v WHERE v.workspace_id = ? AND ' . ($kind ? 'v.is_dist' : 'v.is_vendor') . ' = ? ORDER BY v.created_at DESC');
+$gaps = []; if ($kind) { $g = db()->prepare('SELECT v.id, v.name FROM vendors v WHERE v.workspace_id = ? AND v.is_vendor = 1 AND NOT EXISTS (SELECT 1 FROM vendor_links l WHERE l.vendor_id = v.id) ORDER BY v.name LIMIT 40'); $g->execute([$wid]); $gaps = $g->fetchAll(); }
+$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails, (SELECT COUNT(*) FROM vendor_links d WHERE d.vendor_id = v.id) dists, (SELECT GROUP_CONCAT(CONCAT(o.id, \':\', o.name) ORDER BY o.name SEPARATOR \'|\') FROM vendor_links lo JOIN vendors o ON o.id = lo.vendor_id WHERE lo.dist_id = v.id) dist_of FROM vendors v WHERE v.workspace_id = ? AND ' . ($kind ? 'v.is_dist' : 'v.is_vendor') . ' = ? ORDER BY v.created_at DESC');
 $st->execute([$wid, 1]); $rows = $st->fetchAll();
 $nDist = (int)db()->query('SELECT COUNT(*) FROM vendors WHERE workspace_id = ' . (int)$wid . ' AND is_dist = 1')->fetchColumn(); $nVend = (int)db()->query('SELECT COUNT(*) FROM vendors WHERE workspace_id = ' . (int)$wid . ' AND is_vendor = 1')->fetchColumn();
-$svcCount = []; foreach ($rows as &$r) { $r['ofl'] = array_values(array_filter(explode('|', (string)($r['dist_of'] ?? '')))); $r['svc'] = $kind ? $r['ofl'] : (json_decode((string)$r['services'], true) ?: []); foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
+$svcCount = []; foreach ($rows as &$r) { $r['ofi'] = []; foreach (array_filter(explode('|', (string)($r['dist_of'] ?? ''))) as $x) { [$xi, $xn] = array_pad(explode(':', $x, 2), 2, ''); $r['ofi'][(int)$xi] = $xn; } $r['ofl'] = array_values($r['ofi']); $r['svc'] = $kind ? $r['ofl'] : (json_decode((string)$r['services'], true) ?: []); foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
 $allSvc = array_values(array_unique(array_merge($kbSvc, array_keys($svcCount))));
 $n = ['active' => 0, 'potential' => 0, 'none' => 0, 'multi' => 0, 'orphan' => 0]; foreach ($rows as $r) { if (isset($n[$r['status']])) $n[$r['status']]++; if (!(int)$r['ppl']) $n['none']++; if (count($r['ofl']) > 1) $n['multi']++; if (!$r['ofl']) $n['orphan']++; }
 $stl = ['active' => [t('نتعامل معه'), 'bg-lime-50 text-lime-800'], 'potential' => [t('محتمل'), 'bg-amber-50 text-amber-800'], 'paused' => [t('متوقف'), 'bg-ink-100 text-ink-600']];
 
-render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردون'), 'vendors', function () use ($rows, $kbSvc, $allSvc, $svcCount, $n, $stl, $canEdit, $kind, $nDist, $nVend) {
+render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردون'), 'vendors', function () use ($gaps, $rows, $kbSvc, $allSvc, $svcCount, $n, $stl, $canEdit, $kind, $nDist, $nVend) {
     $cols = 'vd-grid';
     ?>
     <div id="vd" data-mk data-kind="<?= $kind ? 'dist' : 'vendor' ?>">
@@ -147,6 +148,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردو
         <button type="button" class="<?= $c ? '' : 'none' ?>" data-cov="<?= e(mb_strtolower($sv)) ?>"><span><?= e($sv) ?></span><b><?= $c ? e(t('%s مورد', $c)) : e(t('بلا مورد')) ?></b></button><?php endforeach; ?></div>
     </details>
     <?php endif; ?>
+    <?php if ($kind && $gaps): ?><div class="vd-gap"><span class="vd-gap-t"><?= ui_icon('alert', 'w-4 h-4') ?><?= e(t('موردون بلا موزّع')) ?> <b><?= count($gaps) ?></b></span><span class="vd-gap-l"><?php foreach ($gaps as $g): ?><button type="button" data-vopen="<?= (int)$g['id'] ?>" data-vtab="dist"><?= e($g['name']) ?></button><?php endforeach; ?></span></div><?php endif; ?>
     <div class="mk-tools">
       <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e($kind ? t('ابحث بالاسم أو المورد أو الدولة أو الشخص…') : t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
       <?php if ($allSvc): usort($allSvc, function ($x, $y) use ($svcCount) { return ($svcCount[$y] ?? 0) <=> ($svcCount[$x] ?? 0) ?: strcmp($x, $y); }); ?>
@@ -178,7 +180,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : t('الموردو
             <span class="min-w-0"><b class="block text-ink-900 truncate"><?= e($r['name']) ?><?php if ((int)($r['is_vendor'] ?? 1) && (int)$r['is_dist']): ?> <i class="vd-both"><?= e(t('مورد وموزّع')) ?></i><?php endif; ?></b><?php $sub = array_filter([$r['domain'], $r['email'], $r['phone']]); if ($sub): ?><span class="block text-xs text-ink-500 truncate" dir="ltr"><?= e(implode(' · ', $sub)) ?></span><?php endif; ?>
               <?php if ($kind): ?><?php elseif (!$kind && (int)$r['dists']): ?><span class="vd-of"><?= e(t('%s موزّع', (int)$r['dists'])) ?></span><?php endif; ?></span>
           </span>
-          <span class="vd-svc<?= $kind ? ' vd-ofc' : '' ?>"><?php foreach (array_slice($r['svc'], 0, 3) as $s): ?><i><?php if ($kind): ?><b class="vd-ofa"><?= e(mb_strtoupper(mb_substr($s, 0, 1))) ?></b><?php endif; ?><?= e($s) ?></i><?php endforeach; ?><?php if (count($r['svc']) > 3): ?><i class="more">+<?= count($r['svc']) - 3 ?></i><?php endif; ?><?php if (!$r['svc']): ?><span class="<?= $kind ? 'vd-orph' : 'text-ink-300' ?>"><?= $kind ? e(t('غير مربوط')) : '-' ?></span><?php endif; ?></span>
+          <span class="vd-svc<?= $kind ? ' vd-ofc' : '' ?>"><?php foreach (array_slice($r['svc'], 0, 3) as $s): ?><i<?php if ($kind): $vid0 = array_search($s, $r['ofi'], true); ?> data-vopen="<?= (int)$vid0 ?>" data-mk-stop title="<?= e(t('فتح المورد')) ?>"<?php endif; ?>><?php if ($kind): ?><b class="vd-ofa"><?= e(mb_strtoupper(mb_substr($s, 0, 1))) ?></b><?php endif; ?><?= e($s) ?></i><?php endforeach; ?><?php if (count($r['svc']) > 3): ?><i class="more">+<?= count($r['svc']) - 3 ?></i><?php endif; ?><?php if (!$r['svc']): ?><span class="<?= $kind ? 'vd-orph' : 'text-ink-300' ?>"><?= $kind ? e(t('غير مربوط')) : '-' ?></span><?php endif; ?></span>
           <span class="text-sm text-ink-600 truncate<?= $loc ? '' : ' vd-empty-c' ?>"><?= e($loc ?: '-') ?></span>
           <span class="text-sm flex items-center gap-1.5<?= (int)$r['ppl'] ? '' : ' vd-empty-c' ?>"><?php if ((int)$r['ppl']): ?><span class="vd-cl"><?= e(t('الأشخاص')) ?>:</span> <b class="text-ink-900 tabular-nums"><?= (int)$r['ppl'] ?></b>
             <?php if ((int)$r['phones']): ?><span class="text-lime-700"><?= ui_icon('phone', 'w-3.5 h-3.5') ?></span><?php endif; ?><?php if ((int)$r['emails']): ?><span class="text-brand-600"><?= ui_icon('mail', 'w-3.5 h-3.5') ?></span><?php endif; ?>

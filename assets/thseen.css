@@ -1467,3 +1467,7 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 #vd-del{display:inline-flex;align-items:center;gap:.3rem;padding:.4rem .7rem;border-radius:9px;border:1px solid transparent}#vd-del:hover{border-color:#fecaca;background:#fef2f2}
 #vd .vd-empty-c{color:rgb(var(--ink-300))}
 .vd-nav [data-nav="-1"] svg{transform:rotate(180deg)}
+.vd-gap{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:.7rem .9rem;margin-bottom:.9rem;border:1px solid #fde68a;background:#fffbeb;border-radius:14px}.dark .vd-gap{background:rgb(120 53 15/.15);border-color:rgb(180 83 9/.4)}
+.vd-gap-t{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;font-weight:800;color:#92400e}.vd-gap-t b{background:#fde68a;border-radius:99px;padding:0 .45rem;font-size:.72rem}
+.vd-gap-l{display:flex;flex-wrap:wrap;gap:.35rem}.vd-gap-l button{font-size:.76rem;font-weight:700;border:1px solid #fcd34d;background:rgb(var(--surface));color:rgb(var(--ink-800));border-radius:99px;padding:.18rem .65rem;cursor:pointer}.vd-gap-l button:hover{border-color:#d97706}
+.vd-ofc i[data-vopen]{cursor:pointer}.vd-ofc i[data-vopen]:hover{outline:1px solid rgb(var(--brand-500))}
