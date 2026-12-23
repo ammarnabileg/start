@@ -14,6 +14,15 @@ function app_key(): string
     return $raw;
 }
 
+/** المفتاح الثاني (v2): كل تشفير جديد يستخدمه. القديم app_key يبقى لفك القيم القديمة v1 فقط. */
+function app_key2(): ?string
+{
+    $k = (string)(app_config()['app_key2'] ?? '');
+    if ($k === '') return null;
+    $raw = base64_decode($k, true);
+    return ($raw !== false && strlen($raw) === 32) ? $raw : null;
+}
+
 function new_app_key(): string
 {
     return base64_encode(random_bytes(32));
@@ -23,8 +32,9 @@ function encrypt_secret(string $plain): string
 {
     $iv = random_bytes(12);
     $tag = '';
-    $cipher = openssl_encrypt($plain, 'aes-256-gcm', app_key(), OPENSSL_RAW_DATA, $iv, $tag);
-    return 'v1:' . base64_encode($iv . $tag . $cipher);
+    $k2 = app_key2();
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', $k2 ?? app_key(), OPENSSL_RAW_DATA, $iv, $tag);
+    return ($k2 !== null ? 'v2:' : 'v1:') . base64_encode($iv . $tag . $cipher);
 }
 
 function decrypt_secret(?string $stored): string
@@ -32,14 +42,17 @@ function decrypt_secret(?string $stored): string
     if ($stored === null || $stored === '') {
         return '';
     }
-    if (strpos($stored, 'v1:') !== 0) {
+    $ver = substr($stored, 0, 3);
+    if ($ver !== 'v1:' && $ver !== 'v2:') {
         return '';
     }
+    if ($ver === 'v2:') { $key = app_key2(); if ($key === null) return ''; }
+    else { try { $key = app_key(); } catch (Throwable $e) { return ''; } }
     $bin = base64_decode(substr($stored, 3), true);
     if ($bin === false || strlen($bin) < 29) {
         return '';
     }
-    $plain = openssl_decrypt(substr($bin, 28), 'aes-256-gcm', app_key(), OPENSSL_RAW_DATA, substr($bin, 0, 12), substr($bin, 12, 16));
+    $plain = openssl_decrypt(substr($bin, 28), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($bin, 0, 12), substr($bin, 12, 16));
     return $plain === false ? '' : $plain;
 }
 
