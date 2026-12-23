@@ -121,7 +121,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
           <a href="<?= e(url($P, $L)) ?>" class="wx-back" aria-label="<?= e(t('رجوع')) ?>">→</a>
           <button type="button" class="wx-who" data-info><?= waa_av($title, $phone) ?><span><b><?= e($title) ?></b><small><span dir="ltr">+<?= e($phone) ?></span> · <?= e(t('انقر لمعلومات جهة الاتصال')) ?></small></span></button>
           <div class="wx-acts">
-            <a class="wx-ib" target="_blank" rel="noopener" href="https://wa.me/<?= e($phone) ?>" title="<?= e(t('فتح في واتساب')) ?>"><?= ui_icon('external', 'w-4 h-4') ?></a>
+            <a class="wx-ib" target="_blank" rel="noopener" href="https://wa.me/<?= e($phone) ?>" title="<?= e(t('فتح في واتساب')) ?>"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14zM5 5h6v2H5v12h12v-6h2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></a>
             <button type="button" class="wx-ib" data-copy="+<?= e($phone) ?>" title="<?= e(t('نسخ الرقم')) ?>"><?= ui_icon('copy', 'w-4 h-4') ?></button>
             <button type="button" class="wx-ib" data-info title="<?= e(t('بيانات العميل')) ?>"><?= ui_icon('user', 'w-4 h-4') ?></button>
           </div>
