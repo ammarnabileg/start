@@ -127,11 +127,10 @@ function tb_etimad_tick(int $max = 40, int $sec = 75, ?callable $onAward = null,
 {
     tb_db(); $r = ['scan' => 0, 'aw' => 0, 'fail' => 0]; $t0 = time(); $bad = 0;
     $base = "SELECT * FROM tenders WHERE src = 'etimad' AND id_str <> '' AND deadline < UTC_TIMESTAMP() - INTERVAL 3 DAY AND "; $rows = [];
-    // المعلنة ترسيتها أولًا. وما دامت القائمة حديثة فلا حاجة إلى السؤال عمّا نُشر خلال مدتها ولم يظهر فيها
+    // المعلنة ترسيتها في قائمة اعتماد أولًا، ثم بقية الجولة كما كانت (فالقائمة قد لا تشمل كل شيء)
     $first = function (array $a) use ($match): array { if (!$match) return $a; $y = $n = []; foreach ($a as $t) { if ($match($t)) $y[] = $t; else $n[] = $t; } return array_merge($y, $n); }; // ما يخص مجال شركاتنا أولًا
     $full = function (array $a, int $k): array { $ids = array_map('intval', array_column(array_slice($a, 0, max(0, $k)), 'id')); return $ids ? db()->query('SELECT * FROM tenders WHERE id IN (' . implode(',', $ids) . ') ORDER BY FIELD(id, ' . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_ASSOC) : []; };
     $aw = $full($first(db()->query(str_replace(['SELECT *', ' - INTERVAL 3 DAY'], ['SELECT id, name, activity', ''], $base) . 'aw_at IS NOT NULL AND COALESCE(bids_st, 0) <> 2 AND (bids_at IS NULL OR bids_at < aw_at) ORDER BY deadline DESC')->fetchAll(PDO::FETCH_ASSOC)), $max); $max -= count($aw);
-    if (strtotime((string)setting('tb_aw_walk', '2000-01-01') . ' UTC') > time() - 3 * 86400) $base .= 'published_at < UTC_TIMESTAMP() - INTERVAL 88 DAY AND ';
     $a = $max < 1 ? [] : db()->query(str_replace('SELECT *', 'SELECT id, name, activity', $base) . 'bids_at IS NULL ORDER BY (deadline < UTC_TIMESTAMP() - INTERVAL 40 DAY) DESC, deadline DESC')->fetchAll(PDO::FETCH_ASSOC);
     $a = $full($first($a), (int)ceil($max * .7)); // ثلثا الباقي لما لم يُسأل عنه قط، والثلث لإعادة سؤال ما لم تُعلن نتيجته
     $b = $max - count($a) < 1 ? [] : db()->query($base . 'COALESCE(bids_st, 0) = 0 AND bids_at < UTC_TIMESTAMP() - INTERVAL 5 DAY AND deadline > UTC_TIMESTAMP() - INTERVAL 240 DAY ORDER BY bids_at LIMIT ' . ($max - count($a)))->fetchAll(PDO::FETCH_ASSOC);
