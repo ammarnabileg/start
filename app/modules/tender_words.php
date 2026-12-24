@@ -1,0 +1,148 @@
+<?php
+/**
+ * كلمات البحث في المنافسات: اقتراح بالذكاء الاصطناعي من كل المصادر (العربية والإنجليزية) لا من «اعتماد» وحدها.
+ * ثلاث خطوات: كلمات من معرفة الشركة كاملة ← استكمال من عناوين المنافسات الفعلية ← مراجعة كل كلمة على ما تجلبه فعلًا.
+ */
+
+/** وصف الشركة لغرض المنافسات: كل النطاقات والخدمات (وصف الاستهداف العام يكتفي بأول 20 خدمة) */
+function tnd_ai_brief(): string
+{
+    $kb = function_exists('kb_get') ? kb_get((int)ws('id')) : []; $c = (array)($kb['company'] ?? []); $out = [];
+    foreach (['name' => 'Company', 'industry' => 'Industry', 'tagline' => 'Tagline', 'about' => 'About', 'service_area' => 'Service area'] as $k => $l) if (trim((string)($c[$k] ?? '')) !== '') $out[] = $l . ': ' . mb_substr(trim((string)$c[$k]), 0, 700);
+    if (!empty($kb['frame_ref']['category'])) $out[] = 'Category: ' . mb_substr((string)$kb['frame_ref']['category'], 0, 300);
+    $sc = []; foreach ((array)($kb['services']['rows'] ?? []) as $r) { $n = trim((string)($r['name'] ?? '')); if ($n !== '') $sc[trim((string)($r['scope'] ?? '')) ?: 'Services'][] = $n; }
+    foreach ($sc as $s => $l) $out[] = 'SCOPE ' . $s . ': ' . mb_substr(implode('; ', $l), 0, 2500);
+    $out[] = 'Home country: ' . (function_exists('cx_name') ? cx_name() : '');
+    return implode("\n", $out);
+}
+function tnd_ai_sig(): string { return 'v2' . md5(tnd_ai_brief()); }
+/** هل الاقتراح المحفوظ ما زال يطابق معرفة الشركة؟ (الصيغة القديمة تبقى صالحة حتى تتغير المعرفة أو يُطلب اقتراح جديد) */
+function tnd_ai_fresh(array $ai): bool { $s = (string)($ai['sig'] ?? ''); return $s !== '' && ($s === tnd_ai_sig() || (function_exists('tg_kb_brief') && $s === md5(tg_kb_brief()))); }
+
+/** عناوين المنافسات المفتوحة والمغلقة حديثًا، بلا تكرار: [id => ['name','activity','agency','country']] */
+function tnd_kw_corpus(array $co = [], int $days = 45): array
+{
+    static $m = []; $k = implode(',', $co) . '|' . $days; if (isset($m[$k])) return $m[$k];
+    $w = $co ? ' AND country IN (' . implode(',', array_map(function ($c) { return db()->quote($c); }, $co)) . ')' : ''; $out = []; $seen = [];
+    foreach (db()->query('SELECT id, name, activity, agency, country FROM tenders WHERE (deadline IS NULL OR deadline >= NOW() - INTERVAL ' . $days . ' DAY)' . $w . ' ORDER BY (deadline IS NULL OR deadline >= NOW()) DESC, id DESC LIMIT 9000')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $n = tnd_norm((string)$r['name']); if ($n === '' || isset($seen[$n])) continue; $seen[$n] = 1; $r['activity'] = (string)$r['activity']; $out[(int)$r['id']] = $r;
+    }
+    return $m[$k] = $out;
+}
+
+/** تنقية كلمة مقترحة: عربية أو إنجليزية، قصيرة، وليست عامة تجلب كل شيء. '' = مرفوضة */
+function tnd_kw_ok(string $w): string
+{
+    static $stop = null;
+    if ($stop === null) $stop = array_flip(array_map('tnd_norm', ['system', 'systems', 'service', 'services', 'supply', 'project', 'maintenance', 'support', 'license', 'licenses', 'software', 'solution', 'solutions', 'equipment', 'management', 'installation', 'implementation', 'consultancy', 'consulting', 'security', 'digital', 'technology', 'network', 'monitoring', 'control', 'development', 'infrastructure', 'automation', 'assessment', 'platform', 'program', 'storage', 'design', 'operation',
+        'توريد', 'تركيب', 'صيانة', 'تشغيل', 'تطوير', 'خدمات', 'نظام', 'أنظمة', 'مشروع', 'أجهزة', 'برامج', 'رخص', 'تراخيص', 'تجديد', 'دعم فني', 'أمن', 'حماية', 'إدارة', 'شبكات', 'شبكة', 'استشارات', 'توريد وتركيب', 'أمنية', 'مراقبة', 'تشغيل وصيانة', 'دراسة', 'تقييم', 'حلول']));
+    $w = trim(preg_replace('/\s+/u', ' ', preg_replace('/[()\[\]"«»،,;:]+/u', ' ', $w)));
+    $ar = (bool)preg_match('/\p{Arabic}/u', $w); $n = tnd_norm($w);
+    if ($n === '' || isset($stop[$n]) || mb_strlen($w) > 40 || substr_count($w, ' ') > 3) return '';
+    if ($ar && preg_match('/[A-Za-z]/', $w)) return '';
+    if (!$ar && !preg_match('/^[A-Za-z0-9][A-Za-z0-9 &\/\-\.\+]*$/', $w)) return '';
+    return mb_strlen($n) >= 3 ? $w : '';
+}
+
+/** خطوة 1: كلمات بالعربية والإنجليزية لكل نطاق، ومجالات من القائمة الفعلية، ودول العمل */
+function tnd_ai_plan(): array
+{
+    if (!function_exists('ai_connection') || !ai_connection()) throw new RuntimeException(t('اربط مزود ذكاء اصطناعي من التكاملات أولًا.'));
+    $brief = tnd_ai_brief(); if (mb_strlen($brief) < 60) throw new RuntimeException(t('أكمل معرفة الشركة أولًا: نبذة الشركة وخدماتها.'));
+    $cat = array_filter(tnd_activity_catalog(), function ($n) { return $n['all'] > 0; }); $cos = tnd_kw_countries();
+    $r = ai_chat([['role' => 'system', 'content' => 'TENDER_KEYWORDS_JSON v2. You are a public-procurement analyst for the Gulf and the Arab region. Tender titles reach us from many portals: ARABIC titles (Saudi Etimad, Forsah, Tanafos, Bahrain, Gulf news) and ENGLISH titles (UAE, Qatar, Kuwait, Oman portals and international feeds). From the company profile decide how to find the tenders this company can realistically WIN in ALL of these portals, not in Etimad only.'
+        . "\nReturn ONLY JSON: {\"scopes\":[{\"name\":\"<scope name copied from the profile>\",\"ar\":[...],\"en\":[...]}],\"activities\":[...],\"countries\":[...],\"why\":\"one short sentence in Modern Standard Arabic\"}"
+        . "\nRules: cover EVERY scope in the profile. For each scope give 8-14 Arabic and 8-14 English search terms, 1-3 words each, exactly as buyers write them in tender titles (Arabic: \"أمن سيبراني\", \"جدار حماية\", \"مركز بيانات\"; English: \"firewall\", \"data center\", \"SCADA\", \"network devices\"). Include common product acronyms of 3+ letters (SIEM, PAM, NAC, PLC). Include spelling variants buyers use (data centre / data center)."
+        . " Never give a term that is generic alone (system, network, security, software, maintenance, نظام, شبكات, أمن, صيانة): make it specific (network switches, صيانة الشبكات). Never use a term that also names something else in tenders: \"event management\" means conferences and \"access control\" often means doors, so write \"security event management\" and \"network access control\"."
+        . " No company names, no marketing phrases."
+        . " \"activities\": copy exact names from the list, only those where MOST tenders fit the company. \"countries\": ISO-2 codes from the list where the company can realistically bid, based on its service area."],
+        ['role' => 'user', 'content' => "COMPANY PROFILE\n" . $brief . "\n\nACTIVITIES (open / all tenders)\n" . implode("\n", array_map(function ($a, $n) { return '- ' . $a . ' (' . $n['act'] . '/' . $n['all'] . ')'; }, array_keys(array_slice($cat, 0, 260, true)), array_slice($cat, 0, 260, true)))
+            . "\n\nCOUNTRIES (open tenders)\n" . implode(', ', array_map(function ($c, $n) { return $c . ' ' . $n; }, array_keys($cos), $cos))]], 6000, 'analyze');
+    $j = kb_parse_json((string)($r['text'] ?? '')); if (!is_array($j) || empty($j['scopes'])) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
+    $sc = []; $seen = [];
+    foreach ((array)$j['scopes'] as $s) { $nm = mb_substr(trim((string)($s['name'] ?? '')), 0, 60) ?: t('عام');
+        foreach (array_merge((array)($s['ar'] ?? []), (array)($s['en'] ?? [])) as $w) { $w = tnd_kw_ok((string)$w); $k = tnd_norm($w); if ($w === '' || isset($seen[$k])) continue; $seen[$k] = 1; $sc[$nm][] = $w; } }
+    if (!$sc) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
+    $valid = []; foreach ($cat as $a => $_) $valid[tnd_norm($a)] = $a;
+    $acts = []; foreach ((array)($j['activities'] ?? []) as $a) { $k = tnd_norm(preg_replace('/\s*\(\d+\/\d+\)\s*$/', '', (string)$a)); if (isset($valid[$k])) $acts[$k] = $valid[$k]; }
+    $co = array_values(array_unique(array_filter(array_map(function ($c) { return strtoupper(trim((string)$c)); }, (array)($j['countries'] ?? [])), function ($c) use ($cos) { return isset($cos[$c]); })));
+    $d = ['sig' => tnd_ai_sig(), 'at' => gmdate('c'), 'scopes' => $sc, 'activities' => array_slice(array_values($acts), 0, 20), 'co' => $co, 'why' => mb_substr(trim((string)($j['why'] ?? '')), 0, 240), 'found' => []];
+    save_setting('tnd_ai_draft_' . (int)ws('id'), json_encode($d, JSON_UNESCAPED_UNICODE)); return $d;
+}
+
+function tnd_ai_draft(): array
+{
+    $d = json_decode((string)setting('tnd_ai_draft_' . (int)ws('id'), ''), true);
+    if (!is_array($d) || empty($d['scopes'])) throw new RuntimeException(t('انتهت صلاحية الاقتراح. ابدأ من جديد.'));
+    return $d;
+}
+/** سطر عنوان مرقّم للنموذج */
+function tnd_kw_line(int $n, array $t): string { return $n . '. ' . mb_substr((string)$t['name'], 0, 130) . ($t['activity'] !== '' ? ' [' . mb_substr($t['activity'], 0, 45) . ']' : '') . ' (' . $t['country'] . ')'; }
+
+/** خطوة 2: العناوين التي لم تلتقطها الكلمات: أيها يناسب الشركة وبأي عبارة؟ العبارة تُقبل إذا وردت في العنوان نفسه */
+function tnd_ai_more(): array
+{
+    $d = tnd_ai_draft(); $all = array_merge(...array_values($d['scopes'])); $left = [];
+    foreach (tnd_kw_corpus($d['co']) as $id => $t) if (!tnd_hits($t, $all, [], [], $all)) $left[$id] = $t;
+    // الإنجليزية أولًا (بلا مجال مصنّف)، ثم ما يقع في المجالات القريبة من عمل الشركة
+    $actK = array_flip(array_map('tnd_norm', $d['activities'])); $a = $b = [];
+    foreach ($left as $t) { if (!preg_match('/\p{Arabic}/u', $t['name'])) $a[] = $t; elseif (isset($actK[tnd_norm(tnd_act_group($t['activity']))]) || $t['activity'] === '') $b[] = $t; }
+    $list = array_merge(array_slice($a, 0, 900), array_slice($b, 0, 500)); $found = []; $seen = array_flip(array_map('tnd_norm', $all)); $chunks = array_chunk($list, 350); $names = array_keys($d['scopes']);
+    foreach ($chunks as $part) {
+        try { $r = ai_chat([['role' => 'system', 'content' => 'TENDER_MISSED_JSON. Below are tender titles our keyword search did NOT catch for this company. List only the ones the company can realistically win with the services in its profile (be strict: skip construction, medical, furniture, spare parts, vehicles, catering, media, events, generic office IT such as printers and toner, and software unrelated to its scopes).'
+                . ' For each give the shortest 2-3 word phrase copied verbatim from that title that would catch similar tenders without catching unrelated ones, and the index of the company scope. Return ONLY JSON: {"m":[{"n":<title number>,"k":"<phrase>","s":<scope index>}]}. Empty list if none.'],
+                ['role' => 'user', 'content' => "COMPANY PROFILE\n" . tnd_ai_brief() . "\n\nSCOPE INDEXES\n" . implode("\n", array_map(function ($i, $n) { return $i . ' = ' . $n; }, array_keys($names), $names)) . "\n\nTITLES\n" . implode("\n", array_map(function ($i, $t) { return tnd_kw_line($i + 1, $t); }, array_keys($part), $part))]], 3000, 'analyze');
+        } catch (Throwable $e) { continue; }
+        foreach ((array)(kb_parse_json((string)($r['text'] ?? ''))['m'] ?? []) as $m) {
+            $t = $part[(int)($m['n'] ?? 0) - 1] ?? null; $w = tnd_kw_ok((string)($m['k'] ?? '')); $k = tnd_norm($w);
+            if (!$t || $w === '' || isset($seen[$k]) || strpos(' ' . tnd_norm($t['name']) . ' ', ' ' . $k) === false) continue;
+            $seen[$k] = 1; $found[] = $w; $d['scopes'][$names[(int)($m['s'] ?? 0)] ?? $names[0]][] = $w;
+        }
+    }
+    $d['found'] = $found; $d['read'] = count($list); save_setting('tnd_ai_draft_' . (int)ws('id'), json_encode($d, JSON_UNESCAPED_UNICODE)); return $d;
+}
+
+/** خطوة 3: يعرض على النموذج ما تجلبه كل كلمة فعلًا، ويحذف ما أكثره غير مناسب، ويستخرج عبارات استبعاد لا تمس المناسب، ثم يحفظ */
+function tnd_ai_check(): array
+{
+    $wid = (int)ws('id'); $d = tnd_ai_draft(); $all = array_merge(...array_values($d['scopes'])); $corpus = tnd_kw_corpus($d['co']); $by = []; $pick = [];
+    foreach ($corpus as $id => $t) { foreach (tnd_hits($t, $all, [], [], $all) as $w) if (count($by[$w] ?? []) < 14) { $by[$w][] = $id; $pick[$id] = 1; } }
+    foreach ($d['activities'] as $a) { $k = tnd_norm($a); $n = 0; foreach ($corpus as $id => $t) { if ($n >= 14) break; if ($t['activity'] !== '' && tnd_norm(tnd_act_group($t['activity'])) === $k) { $by['#' . $a][] = $id; $pick[$id] = 1; $n++; } } }
+    $ids = array_slice(array_keys($pick), 0, 480); $bad = []; $done = []; $not = [];
+    foreach (array_chunk($ids, 160) as $part) {
+        try { $r = ai_chat([['role' => 'system', 'content' => 'TENDER_REVIEW_JSON. These tender titles were caught by keyword search for this company. Mark the numbers of titles the company would clearly NOT bid for with the services in its profile (other trades, wrong meaning of a word, unrelated software or medical devices). Titles that plausibly fit are not marked.'
+                . ' Also give 0-8 short exclusion phrases (2-3 words copied verbatim from marked titles) that would remove unrelated tenders and could never appear in a suitable one. Return ONLY JSON: {"bad":[numbers],"exclude":["phrase"]}'],
+                ['role' => 'user', 'content' => "COMPANY PROFILE\n" . tnd_ai_brief() . "\n\nTITLES\n" . implode("\n", array_map(function ($i, $id) use ($corpus) { return tnd_kw_line($i + 1, $corpus[$id]); }, array_keys($part), $part))]], 2500, 'analyze');
+        } catch (Throwable $e) { continue; }
+        $j = kb_parse_json((string)($r['text'] ?? '')); if (!is_array($j) || !isset($j['bad'])) continue;
+        foreach ($part as $id) $done[$id] = 1;
+        foreach ((array)$j['bad'] as $n) if (isset($part[(int)$n - 1])) $bad[$part[(int)$n - 1]] = 1;
+        foreach ((array)($j['exclude'] ?? []) as $x) { $x = tnd_kw_ok((string)$x); if ($x !== '' && strpos($x, ' ') !== false) $not[tnd_norm($x)] = $x; }
+    }
+    $rate = function (string $k) use ($by, $bad, $done) { $j = array_filter($by[$k] ?? [], function ($id) use ($done) { return isset($done[$id]); }); return [count($j), count(array_filter($j, function ($id) use ($bad) { return isset($bad[$id]); }))]; };
+    $drop = []; $sc = [];
+    foreach ($d['scopes'] as $s => $l) foreach ($l as $w) { [$n, $b] = $rate($w); if ($n && $b / $n > 0.5 && ($n > 1 || in_array($w, $d['found'], true))) $drop[] = $w; else $sc[$s][] = $w; }
+    // المجال يجلب كل منافساته، فلا يُختار إلا إذا كان أغلب عينته مناسبًا
+    $acts = []; foreach ($d['activities'] as $a) { [$n, $b] = $rate('#' . $a); if (!$n || ($n - $b) / $n >= 0.6) $acts[] = $a; else $drop[] = $a; }
+    $good = array_filter(array_keys($done), function ($id) use ($bad) { return !isset($bad[$id]); });
+    $not = array_values(array_filter($not, function ($x) use ($bad, $good, $corpus) { foreach ($good as $id) if (tnd_hits($corpus[$id], [$x], [], [], [$x])) return false; foreach (array_keys($bad) as $id) if (tnd_hits($corpus[$id], [$x], [], [], [$x])) return true; return false; }));
+    $kw = $sc ? array_values(array_slice(array_merge(...array_values($sc)), 0, 160)) : [];
+    if (!$kw && !$acts) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
+    $old = json_decode((string)setting('tnd_ai_' . $wid, ''), true); $old = is_array($old) ? $old : [];
+    $ai = ['v' => 2, 'activities' => $acts, 'keywords' => $kw, 'scopes' => $sc, 'not' => array_slice($not, 0, 15), 'co' => $d['co'], 'why' => $d['why'], 'sig' => $d['sig'], 'at' => gmdate('c'), 'dropped' => $drop, 'checked' => count($done), 'read' => count($corpus)];
+    // الفلاتر: نحترم ما عدّله المستخدم، ونستبدل ما اقترحناه نحن من قبل فقط
+    $c = tnd_cfg(); $nk = function (array $l) { return array_flip(array_map('tnd_norm', $l)); }; $prev = $nk((array)($old['not'] ?? [])); $have = $nk($c['not']);
+    $keep = array_filter($c['not'], function ($x) use ($prev) { return !isset($prev[tnd_norm($x)]); });
+    $add = array_filter($ai['not'], function ($x) use ($prev, $have) { $k = tnd_norm($x); return !isset($prev[$k]) || isset($have[$k]); }); // حذفها المستخدم من قبل = لا نعيدها
+    $c['not'] = array_values(array_unique(array_merge($keep, $add)));
+    if (!$c['co'] || $c['co'] === (array)($old['co'] ?? [])) $c['co'] = $ai['co'];
+    save_setting('tnd_ai_' . $wid, json_encode($ai, JSON_UNESCAPED_UNICODE)); tnd_cfg_save($c); save_setting('tnd_ai_draft_' . $wid, '');
+    log_activity('ai.tender_words', count($kw) . ' words, ' . count($acts) . ' activities');
+    return $ai;
+}
+
+/** دول المنافسات المفتوحة وعددها، الأكثر أولًا */
+function tnd_kw_countries(): array
+{
+    try { return array_map('intval', array_column(db()->query("SELECT country c, COUNT(*) n FROM tenders WHERE (deadline IS NULL OR deadline >= NOW()) AND country <> '' GROUP BY country ORDER BY n DESC")->fetchAll(PDO::FETCH_ASSOC), 'n', 'c')); } catch (Throwable $e) { return []; }
+}

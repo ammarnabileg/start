@@ -47,6 +47,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $creds[$f['key']] = $v;
         }
+        // من لصق المفتاح في خانة الاسم: لا نحفظه اسمًا، لأن الاسم يظهر في الصفحة بلا تشفير
+        foreach ($creds as $v) if (strlen((string)$v) >= 12 && $label !== '' && strpos($label, (string)$v) !== false) $label = (string)$def['name'];
         foreach (connections($provider, null, true) as $c) {
             if ((int)$c['id'] !== $cid && $c['credentials'] == $creds) {
                 flash('error', t('المفتاح ده متضاف قبل كده باسم "%s".', $c['label']));

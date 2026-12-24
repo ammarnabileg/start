@@ -194,32 +194,6 @@ function tnd_activity_catalog(int $limit = 600): array
         uasort($o, function ($x, $y) { return [$y['act'], $y['all']] <=> [$x['act'], $x['all']]; }); return $o; } catch (Throwable $e) { return []; }
 }
 
-/**
- * كلمات البحث بلغة اعتماد: الذكاء الاصطناعي بيقرا معرفة الشركة وقايمة نشاطات اعتماد الحقيقية، وبيختار النشاطات اللي تخص الشركة
- * (أسماء موجودة فعلًا بس) وكلمات عربي قصيرة زي ما الجهات بتكتب عناوين المنافسات. بتتحفظ لحد ما المعرفة تتغير.
- * بيرجع ['activities' => [...], 'keywords' => [...], 'why' => ''] أو null لو مفيش ذكاء اصطناعي.
- */
-function tnd_ai_words(bool $force = false): ?array
-{
-    if (!function_exists('ai_connection') || !ai_connection() || !function_exists('tg_kb_brief')) return null;
-    $wid = (int)ws('id'); $brief = tg_kb_brief(); if (mb_strlen($brief) < 40) return null;
-    $acts = tnd_activities(200); $sig = md5($brief . '|' . implode('|', array_keys(array_slice($acts, 0, 200))));
-    $c = json_decode((string)setting('tnd_ai_' . $wid, ''), true);
-    if (!$force && is_array($c) && ($c['sig'] ?? '') === md5($brief) && !empty($c['keywords'])) return $c; // المعرفة ماتغيرتش
-    $r = ai_chat([['role' => 'system', 'content' => 'TENDER_KEYWORDS_JSON. You are a Saudi government procurement (Etimad) expert. From the company profile, choose how to find tenders this company can WIN.'
-        . ' 1) "activities": pick ONLY from the given Etimad activity list (copy the exact Arabic text) the activities whose tenders fit this company. 2) "keywords": 10-25 short ARABIC terms (1-3 words, no company names, no English, no marketing phrases)'
-        . ' exactly as Saudi government entities write them in tender titles, e.g. "أمن سيبراني", "جدار حماية", "كاميرات مراقبة", "صيانة شبكات", "مركز بيانات". Prefer common procurement wording (توريد/تركيب/تشغيل/صيانة/تطوير + object) and generic nouns that appear in titles.'
-        . ' Return ONLY JSON: {"activities":["..."],"keywords":["..."],"why":"one short Arabic sentence"}'],
-        ['role' => 'user', 'content' => "COMPANY PROFILE\n" . $brief . "\n\nETIMAD ACTIVITIES (with active tender counts)\n" . ($acts ? implode("\n", array_map(function ($a, $n) { return "- $a ($n)"; }, array_keys($acts), $acts)) : '-')]], 900, 'analyze');
-    $j = kb_parse_json((string)($r['text'] ?? '')); if (!is_array($j)) return is_array($c) ? $c : null;
-    $valid = array_flip(array_map('tnd_norm', array_keys($acts)));
-    $actsOut = []; foreach ((array)($j['activities'] ?? []) as $a) { $a = trim((string)$a); if ($a !== '' && isset($valid[tnd_norm($a)])) $actsOut[tnd_norm($a)] = $a; }
-    $kw = []; foreach ((array)($j['keywords'] ?? []) as $w) { $w = trim((string)$w); if ($w === '' || preg_match('/[A-Za-z]/', $w) || mb_strlen($w) > 30 || substr_count($w, ' ') > 2) continue; $kw[tnd_norm($w)] = $w; }
-    $out = ['activities' => array_values(array_slice($actsOut, 0, 15)), 'keywords' => array_values(array_slice($kw, 0, 25)), 'why' => mb_substr((string)($j['why'] ?? ''), 0, 200), 'sig' => md5($brief)];
-    if ($out['activities'] || $out['keywords']) { save_setting('tnd_ai_' . $wid, json_encode($out, JSON_UNESCAPED_UNICODE)); log_activity('ai.tender_words', count($out['keywords']) . ' words'); }
-    return $out;
-}
-
 /** تنضيف كلمات المعرفة لما مفيش ذكاء اصطناعي: من غير "شركة تقنية:" و"ضمن حلول"، ومن غير الإنجليزي، وعبارات قصيرة بس */
 function tnd_clean_phrase(string $w): string
 {
@@ -243,12 +217,12 @@ function tnd_kb_words(): array
     return array_values(array_slice($out, 0, 40));
 }
 
-/** عدد المنافسات النشطة اللي كل كلمة بتطابقها (عشان المستخدم يشوف الكلمة بتجيب نتيجة ولا لأ) */
-function tnd_word_counts(array $words): array
+/** عدد المنافسات المفتوحة التي تطابقها كل كلمة (مرور واحد على العناوين لكل الكلمات معًا) */
+function tnd_word_counts(array $words, array $co = [], array $noEn = []): array
 {
     $out = array_fill_keys($words, 0);
-    try { $rows = db()->query('SELECT name, activity FROM tenders WHERE deadline >= NOW() LIMIT 5000')->fetchAll(); } catch (Throwable $e) { return $out; }
-    foreach ($rows as $t) foreach ($words as $w) if (tnd_hits($t, [$w], [])) $out[$w]++;
+    try { $rows = db()->query('SELECT name, activity, country FROM tenders WHERE deadline >= NOW() OR deadline IS NULL LIMIT 9000')->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return $out; }
+    foreach ($rows as $t) foreach (tnd_hits($t, $words, [], $co, $noEn) as $w) $out[$w]++;
     return $out;
 }
 
@@ -256,16 +230,17 @@ function tnd_word_counts(array $words): array
 function tnd_cfg(): array
 {
     $v = json_decode((string)setting('tnd_cfg_' . (int)ws('id'), ''), true); $v = is_array($v) ? $v : [];
-    $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2)];
+    $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2), 'co' => array_values(array_filter(array_map('strval', (array)($v['co'] ?? [])), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))];
     $c['add'] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,،;\n]+/u', implode("\n", array_map('strval', $c['add'])))), 'strlen'))); // كلمات قديمة محفوظة مع فواصل تتقسم
     $off = array_flip(array_map('tnd_norm', $c['off'])); $c['auto'] = tnd_kb_words(); $words = [];
     foreach (array_merge($c['auto'], $c['add']) as $w) { $k = tnd_norm($w); if ($k !== '' && !isset($off[$k])) $words[$k] = $w; }
     $c['words'] = array_values($words);
+    $ai = json_decode((string)setting('tnd_ai_' . (int)ws('id'), ''), true); $c['noen'] = is_array($ai) && (int)($ai['v'] ?? 0) >= 2 ? (array)$ai['keywords'] : []; // كلمات الاقتراح الجديد لها مقابلها الإنجليزي الصريح، فلا تُترجم آليًا
     return $c;
 }
 function tnd_cfg_save(array $c): void
 {
-    save_setting('tnd_cfg_' . (int)ws('id'), json_encode(['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days']))], JSON_UNESCAPED_UNICODE));
+    save_setting('tnd_cfg_' . (int)ws('id'), json_encode(['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'co' => array_values((array)($c['co'] ?? []))], JSON_UNESCAPED_UNICODE));
 }
 
 function tnd_words_clean($raw, int $max = 60): array
@@ -283,28 +258,41 @@ function tnd_key(string $s): string
     return implode(' ', $out);
 }
 
-/** المنافسة دي بتطابق الشركة؟ بيرجع الكلمات اللي طابقت (فاضي = لأ) */
-function tnd_hits(array $t, array $words, array $not): array
+/** نص العنوان والمجال بثلاث صور للمطابقة: بلا "ال"، وموحّد، ولاتيني. يُحسب مرة لكل نص في الطلب */
+function tnd_hay(string $txt): array
 {
-    $txt = $t['name'] . ' ' . $t['activity'];
-    $hayK = ' ' . tnd_key($txt) . ' '; $hayN = ' ' . tnd_norm($txt) . ' ';
-    // من أول الكلمة، ومسموح بحرف واحد قبلها (و، ب، ف، ل، ك): "اعلان" تطابق "واعلانيه" ومش جوه كلمة تانية.
-    // بنجرب مرتين: من غير "ال" (اعلان ← الاعلانات) وبالنص زي ما هو (الكتروني ← الالكتروني)
-    $has = function (string $w) use ($hayK, $hayN) {
-        foreach ([[tnd_key($w), $hayK], [tnd_norm($w), $hayN]] as [$n, $h]) if ($n !== '' && preg_match('/ (?:[وبفلك]|ال|وال|بال|لل)?' . preg_quote($n, '/') . '/u', $h)) return true;
-        return false;
-    };
-    // مقابلات إنجليزية (منافسات الخليج المكتوبة بالإنجليزي): بحدود كلمة، وبتقبل الجمع (network → networks)
-    $low = ' ' . strtolower(preg_replace('/[^A-Za-z0-9]+/', ' ', $txt)) . ' '; $em = tnd_en_map();
-    $hasEn = function (string $w) use ($low, $em) {
-        if (preg_match('/[A-Za-z]/', $w)) $ens = [strtolower($w)]; else $ens = $em[tnd_norm($w)] ?? [];
-        foreach ($ens as $e) { $e = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($e))); if ($e !== '' && preg_match('/ ' . preg_quote($e, '/') . '(s|es)? /', $low)) return true; }
-        return false;
-    };
-    $has0 = $has; $has = function (string $w) use ($has0, $hasEn) { return $has0($w) || $hasEn($w); };
-    foreach ($not as $w) if ($has($w)) return [];
+    static $m = []; if (isset($m[$txt])) return $m[$txt]; if (count($m) > 12000) $m = [];
+    return $m[$txt] = [' ' . tnd_key($txt) . ' ', ' ' . tnd_norm($txt) . ' ', preg_match('/[A-Za-z]/', $txt) ? ' ' . strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', ' ', $txt))) . ' ' : ''];
+}
+/** يجهّز أنماط المطابقة لقائمة كلمات: نمط واحد يستبعد أغلب العناوين، ثم نمط لكل كلمة */
+function tnd_matcher(array $words, array $noEn): array
+{
+    $em = tnd_en_map(); $no = array_flip(array_map('tnd_norm', $noEn)); $l = []; $K = $N = $E = [];
+    $pre = ' (?:[وبفلك]|ال|وال|بال|لل)?';
+    foreach ($words as $w) {
+        $w = (string)$w; $k = $n = ''; $ens = [];
+        if (preg_match('/\p{Arabic}/u', $w)) { $k = preg_quote(tnd_key($w), '/'); $n = preg_quote(tnd_norm($w), '/'); if (!isset($no[tnd_norm($w)])) $ens = $em[tnd_norm($w)] ?? []; }
+        else $ens = [$w]; // الإنجليزية بحدود كلمة كاملة: "PAM" لا تطابق "pamphlet"
+        $ens = array_values(array_filter(array_map(function ($e) { return preg_quote(trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower((string)$e))), '/'); }, $ens), 'strlen'));
+        $l[] = [$w, $k !== '' ? '/' . $pre . $k . '/u' : '', $n !== '' ? '/' . $pre . $n . '/u' : '', $ens ? '/ (?:' . implode('|', $ens) . ')(?:s|es)? /' : ''];
+        if ($k !== '') $K[] = $k; if ($n !== '') $N[] = $n; $E = array_merge($E, $ens);
+    }
+    return ['l' => $l, 'K' => $K ? '/' . $pre . '(?:' . implode('|', $K) . ')/u' : '', 'N' => $N ? '/' . $pre . '(?:' . implode('|', $N) . ')/u' : '', 'E' => $E ? '/ (?:' . implode('|', $E) . ')(?:s|es)? /' : ''];
+}
+/**
+ * الكلمات التي طابقتها المنافسة (فارغ = لا تناسب). المطابقة العربية من أول الكلمة: "اعلان" تطابق "الاعلانات".
+ * $co = دول العمل (فارغ = كل الدول)، و$noEn = كلمات عربية لا يُبحث عن ترجمتها الآلية.
+ */
+function tnd_hits(array $t, array $words, array $not, array $co = [], array $noEn = []): array
+{
+    if (!$words || ($co && !in_array(strtoupper((string)($t['country'] ?? 'SA')) ?: 'SA', $co, true))) return [];
+    static $c = []; $M = [];
+    foreach ([$words, $not] as $i => $l) { if (!isset($c[$i]) || $c[$i][0] !== $l || $c[$i][1] !== $noEn) $c[$i] = [$l, $noEn, $l ? tnd_matcher($l, $noEn) : null]; $M[$i] = $c[$i][2]; }
+    [$k, $n, $e] = tnd_hay($t['name'] . ' ' . ($t['activity'] ?? ''));
+    $any = function ($m) use ($k, $n, $e) { return $m && (($m['K'] !== '' && preg_match($m['K'], $k)) || ($m['N'] !== '' && preg_match($m['N'], $n)) || ($e !== '' && $m['E'] !== '' && preg_match($m['E'], $e))); };
+    if (!$any($M[0]) || $any($M[1])) return [];
     $hits = [];
-    foreach ($words as $w) if ($has($w)) $hits[] = $w; // من أول الكلمة: "اعلان" تطابق "اعلانات" ومش جوه كلمة تانية
+    foreach ($M[0]['l'] as [$w, $rk, $rn, $re]) if (($rk !== '' && preg_match($rk, $k)) || ($rn !== '' && preg_match($rn, $n)) || ($re !== '' && $e !== '' && preg_match($re, $e))) $hits[] = $w;
     return $hits;
 }
 
@@ -319,7 +307,7 @@ function tnd_list(bool $all = false, int $limit = 400): array
     $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.deadline < NOW(), t.deadline IS NULL, t.deadline LIMIT 8000'); // النشطة الأول، وبعدها اللي تحت التقييم
     $st->execute([$wid, $from]); $out = [];
     foreach ($st->fetchAll() as $t) {
-        $t['hits'] = tnd_hits($t, (array)$cfg['words'], (array)$cfg['not']);
+        $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']);
         if (!$all && !$t['hits'] && !$t['mark']) continue;
         if ($t['mark'] === 'hidden' && !$all) continue;
         $out[] = $t; if (count($out) >= $limit) break;
@@ -359,7 +347,7 @@ function tnd_tick(): int
     $since = (string)setting('tnd_seen_' . $wid, '');
     if ($since === '') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // أول مرة: من دلوقتي، من غير ما نغرق الناس بالقديم
     $st = db()->prepare('SELECT * FROM tenders WHERE first_seen > ? AND deadline >= ? ORDER BY first_seen'); $st->execute([$since, date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
-    $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not']); }));
+    $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); }));
     save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s'));
     if (!$hit) return 0;
     crm_notify(null, null, 'tender', '🏛️ ' . (count($hit) === 1 ? t('منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120)) : t('%s منافسة جديدة تناسبك على اعتماد، أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100))));
@@ -441,7 +429,7 @@ function tnd_pull_words(int $max = 80): array
     try {
         foreach (db()->query("SELECT * FROM workspaces WHERE COALESCE(status, 'active') = 'active'")->fetchAll() as $w) {
             $GLOBALS['__ws_override'] = $w;
-            foreach (tnd_cfg()['words'] as $x) { $k = tnd_norm($x); if (mb_strlen($k) >= 2 && !isset($out[$k])) $out[$k] = $x; }
+            foreach (tnd_cfg()['words'] as $x) { $k = tnd_norm($x); if (mb_strlen($k) >= 2 && preg_match('/\p{Arabic}/u', $x) && !isset($out[$k])) $out[$k] = $x; } // عناوين اعتماد بالعربية
         }
     } catch (Throwable $e) {}
     if ($prev === null) unset($GLOBALS['__ws_override']); else $GLOBALS['__ws_override'] = $prev;
@@ -1543,3 +1531,4 @@ function tnd_en_fill(array $words): int
     return $n;
 }
 require_once __DIR__ . '/tender_feeds.php';
+require_once __DIR__ . '/tender_words.php';
