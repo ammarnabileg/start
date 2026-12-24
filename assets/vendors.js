@@ -101,7 +101,24 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   tabs.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b && !b.disabled) tab(b.dataset.tab); });
   var isD = false, hint = document.getElementById('vd-dist-hint'), hint0 = hint.textContent;
   var dMode = '', lastJ = null;
-  function draw(j) { lastJ = j; var cs = j.contacts || [], ds = j.dist || [], v0 = j.v || {}, rV = +v0.is_vendor || (j.dist || []).length > 0, rD = +v0.is_dist || (j.of || []).length > 0;
+  /* تبويب التسعير: طلبات التسعير التي وصلت الشركة، وردّها وسعرها */
+  function drawRfq(j) { var Q = L.rq || {}, rs = j.rfq || [], box = document.getElementById('vd-rfqp'), nb = document.getElementById('vd-rfq-n'), v0 = j.v || {}; if (!box) return;
+    var ok = rs.filter(function (r) { return r.ok; }), rep = ok.filter(function (r) { return r.reply === 'replied'; }).length, won = ok.filter(function (r) { return r.award; }).length;
+    if (nb) nb.textContent = ok.length || '';
+    if (!rs.length) { box.innerHTML = '<div class="vd-rq-empty"><span class="vd-rq-eic">' + ic('file', 'w-6 h-6') + '</span><b>' + esc(Q.none) + '</b><span>' + esc(Q.noneSub) + '</span>' + (document.getElementById('vd-rfq-btn') ? '<button type="button" class="btn-primary !py-2 text-sm" data-rq-send>' + ic('plus', 'w-4 h-4') + esc(Q.send) + '</button>' : '') + '</div>'; return; }
+    var dt = function (x) { return String(x || '').slice(0, 10); }, nm = function (v) { return Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+    var k = function (n, l, c) { return '<div class="vd-rq-k' + (c ? ' ' + c : '') + '"><b class="tabular-nums">' + n + '</b><span>' + esc(l) + '</span></div>'; };
+    box.innerHTML = '<div class="vd-rq-kpis">' + k(ok.length, Q.sent) + k(rep, Q.replied) + k(ok.length ? Math.round(rep * 100 / ok.length) + '%' : '-', Q.rate) + k(won, Q.won, won ? 'win' : '') + '</div>'
+      + '<div class="vd-rq-hd"><span>' + esc(Q.last) + ': <b>' + esc(dt(rs[0].at)) + '</b></span><button type="button" class="vd-rq-all" data-rfqv="' + esc(v0.name || '') + '">' + esc(Q.all) + ' ' + ic('chevron-right', 'w-3.5 h-3.5 rtl:rotate-180') + '</button></div>'
+      + '<div class="vd-rq-list">' + rs.map(function (r) {
+        var st = !r.ok ? ['bad', Q.failed] : r.award ? ['win', Q.award] : r.reply === 'replied' ? ['ok', Q.replied] : r.reply === 'declined' ? ['bad', Q.declined] : ['wait', Q.wait];
+        var pr = r.ok && r.reply === 'replied' && r.price !== '' && !isNaN(+r.price) ? '<span class="vd-rq-pr" dir="ltr"><b class="tabular-nums">' + nm(r.price) + '</b> ' + esc(r.cur || '') + '</span>' : '';
+        return '<button type="button" class="vd-rq-row" data-rq-open="' + r.id + '"><span class="vd-rq-main"><b dir="auto">' + esc(r.title || '#' + r.id) + '</b><small>' + (r.client ? '<span dir="auto">' + esc(r.client) + '</span> · ' : '') + esc(dt(r.at)) + ' · ' + esc(r.n === 1 ? Q.item1 : (Q.items || '%s').replace('%s', r.n)) + '</small>'
+          + (r.items && r.items.length ? '<span class="vd-rq-its">' + r.items.slice(0, 3).map(function (x) { return '<i dir="auto">' + esc(x) + '</i>'; }).join('') + (r.n > 3 ? '<i>+' + (r.n - 3) + '</i>' : '') + '</span>' : '') + '</span>'
+          + '<span class="vd-rq-side"><span class="vd-rq-st ' + st[0] + '">' + esc(st[1]) + '</span>' + pr + (r.ok && r.lead ? '<small>' + esc(Q.lead) + ': <span dir="auto">' + esc(r.lead) + '</span></small>' : '') + (!r.ok && r.err ? '<small class="text-red-600" dir="auto">' + esc(r.err.slice(0, 80)) + '</small>' : '') + '</span></button>';
+      }).join('') + '</div>'; }
+  dlg.addEventListener('click', function (e) { if (e.target.closest('[data-rq-send]')) { var rb = document.getElementById('vd-rfq-btn'); if (rb) rb.click(); return; } var o = e.target.closest('[data-rq-open]'); if (o && window.vdRfqShow) window.vdRfqShow(+o.dataset.rqOpen); });
+  function draw(j) { lastJ = j; drawRfq(j); var cs = j.contacts || [], ds = j.dist || [], v0 = j.v || {}, rV = +v0.is_vendor || (j.dist || []).length > 0, rD = +v0.is_dist || (j.of || []).length > 0;
     if (dMode !== 'of') dMode = 'dist'; isD = dMode === 'of';
     var dm = document.getElementById('vd-dmode'); dm.hidden = true; dm.querySelector('[data-dm=dist]').innerHTML = esc(L.dmDist) + ' <b>' + (j.dist || []).length + '</b>'; dm.querySelector('[data-dm=of]').innerHTML = esc(L.dmOf) + ' <b>' + (j.of || []).length + '</b>'; dm.querySelectorAll('[data-dm]').forEach(function (b) { b.classList.toggle('on', b.dataset.dm === dMode); });
     hint.textContent = isD ? L.ofT : hint0; document.getElementById('vd-link-q').placeholder = isD ? L.linkV : L.linkD; var dd1 = document.getElementById('vd-dadd'); dd1.hidden = true; dd1.open = false;
@@ -134,7 +151,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   document.getElementById('vd-kp').addEventListener('click', function (e) { var b = e.target.closest('[data-kt]'); if (b) tab(b.dataset.kt); });
   function refresh() { return post({ action: 'get', id: cur }).then(function (j) { if (j.ok) draw(j); }); }
   function reset() { f.reset(); f.id.value = ''; svcSel = []; drawPick(); drawStars(0); document.getElementById('vd-df').reset(); document.getElementById('vd-dadd').open = false; tab('info'); }
-  function lockTabs(on) { tabs.querySelectorAll('[data-tab=ppl],[data-tab=dist],[data-tab=of]').forEach(function (b) { b.disabled = on; }); }
+  function lockTabs(on) { tabs.querySelectorAll('[data-tab=ppl],[data-tab=dist],[data-tab=of],[data-tab=rfq]').forEach(function (b) { b.disabled = on; }); }
   // تغييرات غير محفوظة + Ctrl+S
   var dirtyEl = document.getElementById('vd-dirty');
   f.addEventListener('input', function () { if (cur) dirtyEl.hidden = false; });
@@ -664,6 +681,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   });
   d.addEventListener('keydown', function (e) { if (!cur || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { var st = (e.key === 'ArrowLeft') === RTL ? 1 : -1, nb = body.querySelector('[data-step="' + st + '"]'); if (nb) nb.click(); } });
   function show(id) { if (!d.open) d.showModal(); load(id ? function () { open1(id); } : null); }
+  window.vdRfqShow = show;
   b.addEventListener('click', function () { show(); });
   /* من عمود «التسعير» في قائمة الشركات: يفتح السجل مصفّى باسم الشركة */
   document.addEventListener('click', function (e) { var x = e.target.closest('[data-rfqv]'); if (!x) return; e.preventDefault(); e.stopPropagation(); q = x.dataset.rfqv; fs = ''; show(); }, true);

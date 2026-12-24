@@ -1809,3 +1809,25 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .vd-rq-bar{flex-basis:100%;height:4px;border-radius:9px;background:rgb(var(--ink-100));overflow:hidden}.vd-rq-bar i{display:block;height:100%;background:rgb(var(--brand-500));border-radius:9px}
 .vd-rq-s{flex-basis:100%}
 #vd.vd-cards .vd-rq button{flex-wrap:nowrap;align-items:center}#vd.vd-cards .vd-rq-bar{flex-basis:60px;flex-shrink:0}#vd.vd-cards .vd-rq-s{flex-basis:auto}
+/* نافذة المورد: تبويب التسعير */
+.vd-rq-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;padding:2.2rem 1rem;border:1px dashed rgb(var(--ink-200));border-radius:16px;color:rgb(var(--ink-500));font-size:.82rem}
+.vd-rq-empty b{color:rgb(var(--ink-800));font-size:.92rem}.vd-rq-eic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:rgb(var(--brand-50));color:rgb(var(--brand-600));margin-bottom:.2rem}
+.vd-rq-empty .btn-primary{display:inline-flex;align-items:center;gap:.35rem;margin-top:.4rem}
+.vd-rq-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
+.vd-rq-k{border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.65rem .75rem;background:rgb(var(--surface,255 255 255))}.vd-rq-k b{display:block;font-size:1.15rem;color:rgb(var(--ink-900));line-height:1.3}.vd-rq-k span{font-size:.72rem;color:rgb(var(--ink-500))}
+.vd-rq-k.win{border-color:#f3d27a;background:#fffbeb}.vd-rq-k.win b{color:#a16207}
+.vd-rq-hd{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.9rem 0 .5rem;font-size:.78rem;color:rgb(var(--ink-500))}.vd-rq-hd b{color:rgb(var(--ink-800))}
+.vd-rq-all{display:inline-flex;align-items:center;gap:.2rem;border:0;background:none;color:rgb(var(--brand-700));font-weight:700;font-size:.78rem;cursor:pointer;padding:.2rem .3rem;border-radius:8px}.vd-rq-all:hover{background:rgb(var(--brand-50))}
+.vd-rq-list{display:flex;flex-direction:column;gap:.45rem}
+.vd-rq-row{display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;width:100%;text-align:start;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.75rem .85rem;background:rgb(var(--surface,255 255 255));cursor:pointer;color:inherit;transition:border-color .15s,box-shadow .15s}
+.vd-rq-row:hover{border-color:rgb(var(--brand-300));box-shadow:0 4px 14px -8px rgb(0 0 0/.18)}
+.vd-rq-main{display:flex;flex-direction:column;gap:.15rem;min-width:0}.vd-rq-main b{font-size:.86rem;color:rgb(var(--ink-900));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vd-rq-main small{font-size:.72rem;color:rgb(var(--ink-500))}
+.vd-rq-its{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.25rem}.vd-rq-its i{font-style:normal;font-size:.68rem;padding:.1rem .45rem;border-radius:99px;background:rgb(var(--ink-100));color:rgb(var(--ink-600));max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vd-rq-side{display:flex;flex-direction:column;align-items:flex-end;gap:.25rem;flex-shrink:0;text-align:end}.vd-rq-side small{font-size:.7rem;color:rgb(var(--ink-500))}
+.vd-rq-pr b{font-size:.92rem;color:rgb(var(--ink-900))}.vd-rq-pr{font-size:.72rem;color:rgb(var(--ink-500))}
+.vd-rq-st{font-size:.68rem;font-weight:700;padding:.15rem .55rem;border-radius:99px;white-space:nowrap}
+.vd-rq-st.ok{background:#e7f8ee;color:#137a3e}.vd-rq-st.win{background:#fef3c7;color:#a16207}.vd-rq-st.bad{background:#fdecec;color:#b42318}.vd-rq-st.wait{background:rgb(var(--ink-100));color:rgb(var(--ink-600))}
+.dark .vd-rq-k.win{background:rgb(161 98 7/.15);border-color:rgb(161 98 7/.4)}.dark .vd-rq-st.ok{background:rgb(19 122 62/.2);color:#6ee7a0}.dark .vd-rq-st.win{background:rgb(161 98 7/.2);color:#fcd34d}.dark .vd-rq-st.bad{background:rgb(180 35 24/.2);color:#fca5a5}
+@media (max-width:560px){.vd-rq-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.vd-rq-row{flex-direction:column}.vd-rq-side{align-items:flex-start;text-align:start}}
+.vd-tabs{overflow-x:auto;scrollbar-width:none;gap:.1rem}.vd-tabs::-webkit-scrollbar{display:none}.vd-tabs button{white-space:nowrap;flex-shrink:0;padding:.7rem .7rem;font-size:.84rem}
+@media (max-width:640px){#vd-dlg .mk-dlg-head{flex-wrap:wrap;row-gap:.6rem}#vd-dlg .mk-dlg-head>.flex-1{flex:1 1 0;min-width:0}#vd-dlg .vd-nav{order:-1;flex-basis:100%;justify-content:flex-start}}
