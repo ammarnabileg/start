@@ -277,6 +277,9 @@ function taw_harvest(int $limit = 40): array
             $GLOBALS['__ws_override'] = $cfg['ws']; try { $ingested += taw_ingest_award($t, $award); } catch (Throwable $e) {}
         }
         $back();
+    }, function (array $t) use ($wsWords) {
+        foreach ($wsWords as $cfg) if (tnd_hits(['name' => $t['name'], 'activity' => $t['activity']], (array)$cfg['w'], (array)$cfg['not'])) return true;
+        return false;
     });
     return ['scanned' => $r['scan'], 'awarded' => $r['aw'], 'ingested' => $ingested, 'failed' => $r['fail']];
 }

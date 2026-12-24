@@ -224,12 +224,13 @@ try {
     // ترسيات العقود (جدول مستقل) — سحب كل ساعة
     if (function_exists('tnd_awards_tick')) { try { @set_time_limit(120); $awr = tnd_awards_tick(); if ($awr !== '') $out[] = $awr; } catch (Throwable $t) {} }
     // الترسيات المرساة مجانًا: حصّاد من اعتماد مباشرةً — دفعة صغيرة كل تشغيلة، بمؤشّر بيلفّ على المنافسات المقفولة
-    if (function_exists('taw_harvest') && function_exists('taw_free_on') && taw_free_on()) {
+    $bidsDue = strtotime((string)setting('tb_last_run', '2000-01-01')) < time() - 45 * 60; if ($bidsDue) save_setting('tb_last_run', gmdate('Y-m-d H:i:s')); // جولة واحدة في الساعة مهما تكرر استدعاء هذا الملف
+    if ($bidsDue && function_exists('taw_harvest') && function_exists('taw_free_on') && taw_free_on()) {
         try { @set_time_limit(300); $hv = taw_harvest(40); if (($hv['scanned'] ?? 0) > 0) $out[] = 'tenders_awards_free: scan ' . $hv['scanned'] . ' aw ' . ($hv['awarded'] ?? 0) . ' ing ' . ($hv['ingested'] ?? 0) . (!empty($hv['failed']) ? ' fail ' . $hv['failed'] : ''); }
         catch (Throwable $t) {}
     }
     // محاضر فتح العروض في البحرين: المتقدمون ومبالغهم
-    if (function_exists('tb_bahrain_tick')) { try { @set_time_limit(120); $bh = tb_bahrain_tick(); $out[] = 'bids_bahrain: pages ' . $bh['pages'] . ' hit ' . $bh['hit'] . ($bh['fail'] ? ' fail ' . $bh['fail'] : ''); } catch (Throwable $t) {} }
+    if ($bidsDue && function_exists('tb_bahrain_tick')) { try { @set_time_limit(120); $bh = tb_bahrain_tick(); $out[] = 'bids_bahrain: pages ' . $bh['pages'] . ' hit ' . $bh['hit'] . ($bh['fail'] ? ' fail ' . $bh['fail'] : ''); } catch (Throwable $t) {} }
     // نسخة للقراءة بس من المنافسات الحقيقية للديمو (كل نص ساعة بالكتير)
     if (function_exists('tnd_feed_export')) { try { tnd_feed_export(); } catch (Throwable $t) {} }
     // المنافسات والمناقصات: تنبيه بالجديد المطابق لكل شركة عندها معرفة (الكلمات بتيجي من معرفتها)
