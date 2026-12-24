@@ -84,6 +84,28 @@ function taws_etimad_rows(int $days = 120): array
     return $rows;
 }
 
+/** منافسة من صفحة المنافسات عُرف من رست عليه: صف لكل شركة فائزة. المفتاح (الرقم المرجعي + الفائز) يمنع التكرار مهما أُعيد. */
+function taws_from_tender(array $t): int
+{
+    $rows = array_filter(tb_rows((int)$t['id']), fn($b) => (int)$b['win'] === 1); if (!$rows) return 0;
+    $w = []; foreach ($rows as $b) { $k = $b['ckey']; if (!isset($w[$k])) $w[$k] = ['n' => trim((string)$b['company']), 'v' => 0.0]; $w[$k]['v'] += (float)($b['awarded'] ?? $b['amount'] ?? 0); }
+    $it = []; $ref = trim((string)$t['ref']) !== '' ? (string)$t['ref'] : 't' . (int)$t['id'];
+    foreach ($w as $x) $it[] = ['ext' => (int)sprintf('%u', crc32($ref . '|' . mb_strtolower($x['n']))), 'country' => strtoupper((string)($t['country'] ?? 'SA')) ?: 'SA', 'title' => (string)$t['name'], 'client' => (string)$t['agency'], 'winner' => $x['n'], 'sector' => (string)$t['activity'],
+        'value' => $x['v'] > 0 ? rtrim(rtrim(number_format($x['v'], 2), '0'), '.') . ' ريال' : '', 'awarded' => (string)$t['deadline'], 'published' => (string)($t['published_at'] ?? ''), 'url' => tnd_url($t)];
+    $r = tnd_awards_ingest($it, 'etimad'); $d = json_encode(['facts' => [], 'scope' => '', 'story' => [], 'sources' => [], 'tid' => (int)$t['id']]);
+    $u = db()->prepare("UPDATE gcc_awards SET detail = ? WHERE src = 'etimad' AND ext_id = ?"); foreach ($it as $x) $u->execute([$d, $x['ext']]);
+    return (int)$r['new'];
+}
+
+/** كل المنافسات المُرساة المعروف فائزها، ومنها ما سبق جمعه قبل هذه الميزة */
+function taws_from_tenders(): int
+{
+    tb_db(); $n = 0; $at = (string)setting('taws_tenders_at', '2000-01-01 00:00:00');
+    $st = db()->prepare('SELECT * FROM tenders WHERE bids_st = 2 AND bids_at >= ? ORDER BY bids_at LIMIT 3000'); $st->execute([date('Y-m-d H:i:s', strtotime($at) - 7200)]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $t) { try { $n += taws_from_tender($t); $at = max($at, (string)$t['bids_at']); } catch (Throwable $e) {} }
+    save_setting('taws_tenders_at', $at); return $n;
+}
+
 /** سحب كل المصادر الإضافية. */
 /** يحذف ما هو محفوظ من قبل حتى لا يُكتب فوق الترجمة والتعريب. */
 function taws_only_new(array $rows, string $src): array
@@ -131,7 +153,7 @@ function taws_pull_extra(): array
 {
     $out = [];
     try { $out['gnews'] = tnd_awards_ingest(taws_only_new(taws_gnews_rows(), 'gnews'), 'gnews'); } catch (Throwable $e) { $out['gnews'] = ['error' => $e->getMessage()]; }
-    try { $out['etimad'] = tnd_awards_ingest(taws_etimad_rows(), 'etimad'); } catch (Throwable $e) { $out['etimad'] = ['error' => $e->getMessage()]; }
+    try { $out['etimad'] = tnd_awards_ingest(taws_only_new(taws_etimad_rows(), 'etimad'), 'etimad'); $out['etimad']['new'] += taws_from_tenders(); } catch (Throwable $e) { $out['etimad'] = ['error' => $e->getMessage()]; }
     $out['enriched'] = taws_enrich();
     save_setting('awards_extra_at', gmdate('c'));
     return $out;

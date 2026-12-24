@@ -1760,4 +1760,9 @@ return [
     "تم إيقاف الذكاء الاصطناعي في المنافسات" => "AI is now off for tenders",
     "العنوان الأصلي" => "Original title",
     "نترجم التفاصيل إلى الإنجليزية…" => "Translating the details into English…",
+    "أُغلق تقديم العروض" => "Bidding closed",
+    "لم يُعلن" => "Not announced",
+    "افتح المنافسة على اعتماد" => "Open the tender on Etimad",
+    "في مجالك" => "In your field",
+    "أُغلق التقديم %s" => "Bidding closed %s",
 ];

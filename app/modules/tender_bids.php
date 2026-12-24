@@ -95,7 +95,9 @@ function tb_etimad(array $t): int
         foreach ($p['bids'] as $x) $all[] = $x + ['grp' => count($gr) > 1 && strcasecmp($n, 'Default') ? $n : ''];
     }
     if (!$all && $empty === count($u)) $st = TB_EMPTY;
-    tb_save($t, (string)$t['ref'], (int)$st, $all, 'SAR'); return (int)$st;
+    tb_save($t, (string)$t['ref'], (int)$st, $all, 'SAR');
+    if ((int)$st === TB_AWARD && function_exists('taws_from_tender')) { try { taws_from_tender($t); } catch (Throwable $e) {} } // عُرف الفائز: تظهر فورًا في ترسيات العقود
+    return (int)$st;
 }
 
 /** مهلة إعادة السؤال: ما لم يُعلن نعود إليه، وما أُعلن لا يتغير */
