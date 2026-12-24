@@ -39,6 +39,30 @@ function ai_http(string $method, string $path, ?string $key, $body = null, int $
     return $data;
 }
 
+/** طلبات متوازية إلى OpenRouter: يرجع أول رد ناجح (وفيه نص يجتاز $ok إن وُجد) ويقطع البقية */
+function ai_http_race(string $key, array $bodies, int $timeout, ?callable $ok = null): array
+{
+    $mh = curl_multi_init(); $hs = []; $last = null;
+    $headers = ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
+    foreach ($bodies as $b) { $ch = net_curl_init(AI_BASE . '/chat/completions');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($b, JSON_UNESCAPED_UNICODE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
+        curl_multi_add_handle($mh, $ch); $hs[(int)$ch] = $ch; }
+    $win = null;
+    do {
+        $st = curl_multi_exec($mh, $running);
+        while ($info = curl_multi_info_read($mh)) { $ch = $info['handle']; $raw = curl_multi_getcontent($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_multi_remove_handle($mh, $ch); unset($hs[(int)$ch]); curl_close($ch);
+            $d = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            if ($code >= 400 || !$raw) { $m = $d['error']['message'] ?? ('HTTP ' . $code); $last = new AiException(is_string($m) ? $m : json_encode($m), $code); continue; }
+            $txt = trim((string)($d['choices'][0]['message']['content'] ?? ''));
+            if ($txt === '' || ($ok && !$ok($txt))) { $last = new AiException(t('الموديل رجع رد فاضي.')); continue; }
+            $win = $d; break 2; }
+        if ($running) curl_multi_select($mh, 1.0);
+    } while ($running && $st === CURLM_OK);
+    foreach ($hs as $ch) { curl_multi_remove_handle($mh, $ch); curl_close($ch); } curl_multi_close($mh);
+    return [$win, $last];
+}
+
 /** معلومات المفتاح والرصيد */
 function ai_key_info(string $key): array
 {
@@ -595,8 +619,19 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
     $vision = ai_has_image($messages);
     $models = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return !$vision || !empty($m['vision']); }), 'id');
     if (!$models) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
-    $last = null;
-    foreach (array_slice(array_chunk($models, 3), 0, 6) as $group) {
+    $last = null; $groups = array_slice(array_chunk($models, 3), 0, 6);
+    // مهام ثقيلة (كتحليل ملف طويل): نرسل لعدة مجموعات في نفس اللحظة ونأخذ أول رد صالح، بدل انتظار 90 ثانية لكل موديل بطيء
+    if (!empty($GLOBALS['ai_race']) && count($groups) > 1) {
+        $n = max(2, min(count($groups), (int)$GLOBALS['ai_race'])); $ok = $GLOBALS['ai_race_ok'] ?? null;
+        $mk = function ($g) use ($messages, $maxTokens) { return ['models' => $g, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'reasoning' => ['effort' => 'low', 'exclude' => true], 'provider' => ['sort' => 'throughput']]; };
+        foreach (array_chunk($groups, $n) as $batch) { // دفعة بعد دفعة: لو فشلت الدفعة كلها ننتقل للتي بعدها
+            [$r, $last] = ai_http_race($c['credentials']['api_key'], array_map($mk, $batch), 140, $ok);
+            if ($r) return ['text' => trim((string)$r['choices'][0]['message']['content']), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
+            if ($last && in_array($last->getCode(), [401, 403], true)) throw $last;
+        }
+        $groups = [];
+    }
+    foreach ($groups as $group) {
         try {
             $r = ai_http('POST', '/chat/completions', $c['credentials']['api_key'], [
                 'models' => $group,

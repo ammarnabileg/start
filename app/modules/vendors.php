@@ -86,8 +86,11 @@ function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime,
             . "Reply with JSON only: {\"title\":\"short RFQ title\",\"client\":\"issuing organization or empty\",\"deadline\":\"submission deadline or empty\",\"items\":[{\"item\":\"\",\"qty\":\"\",\"spec\":\"one short line\",\"services\":[\"\"],\"brands\":[\"\"]}]}\n"
             . "SERVICES:\n- " . implode("\n- ", $svcList) . "\nVENDORS: " . implode(', ', array_column($vs, 'name'));
         $GLOBALS['__kb_skip'] = 1;
+        // سباق بين 3 مجموعات موديلات، ولا يُقبل إلا رد فيه بنود بصيغة JSON صحيحة
+        $GLOBALS['ai_race'] = 3; $GLOBALS['ai_race_ok'] = function ($t) { $d = agent_json_extract($t); return $d && !empty($d['items']); };
         try { $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => mb_substr($txt, 0, 40000)]], 4000, 'analyze'); }
-        catch (Throwable $e) { return ['ok' => false, 'error' => $e->getMessage()]; }
+        catch (Throwable $e) { unset($GLOBALS['ai_race'], $GLOBALS['ai_race_ok']); return ['ok' => false, 'error' => $e->getMessage()]; }
+        unset($GLOBALS['ai_race'], $GLOBALS['ai_race_ok']);
         $d = agent_json_extract((string)($r['text'] ?? '')); if (!$d || empty($d['items'])) return ['ok' => false, 'error' => t('لم يتمكن الذكاء الاصطناعي من استخراج بنود من الملف.')];
         $svcSet = array_flip($svcList); $lc = []; foreach ($svcList as $sn) $lc[mb_strtolower($sn)] = $sn;
         $rank = ['active' => 0, 'potential' => 1, 'paused' => 2];
@@ -123,6 +126,7 @@ function vendors_rfq_store(int $wid, string $path, string $name, string $mime): 
 function vendors_rfq_file(int $wid, string $tok): ?array
 {
     if (!preg_match('/^[a-f0-9]{24}$/', $tok)) return null; $base = vendors_rfq_dir() . '/' . $wid . '_' . $tok;
+    if (!is_file($base . '.bin')) $base = vendors_rfq_pin_base($wid, $tok); // ملف مثبّت لمسودة: لا يُحذف بعد يوم
     if (!is_file($base . '.bin')) return null; $m = json_decode((string)@file_get_contents($base . '.json'), true) ?: [];
     return ['path' => $base . '.bin', 'name' => (string)($m['name'] ?? 'rfq'), 'mime' => (string)($m['mime'] ?? 'application/octet-stream')];
 }
@@ -215,3 +219,25 @@ function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $
         $body .= "--$b--\r\n"; }
     foreach (array_values(array_unique(array_merge($to, $cc))) as $r) smtp_send($c, $from, $r, $h, $body);
 }
+
+/** v10: مسودات التسعير. كل ملف يُرفع يصبح مسودة في السجل عند الخطوة التي وقف عندها المستخدم */
+function vendors_db9(): void
+{
+    vendors_db8(); if (setting('vendors_db_v10', '') === '1') return;
+    try { db()->exec('ALTER TABLE vendor_rfqs ADD COLUMN state MEDIUMTEXT NULL, ADD COLUMN step VARCHAR(12) NULL'); } catch (Throwable $e) {}
+    save_setting('vendors_db_v10', '1');
+}
+function vendors_rfq_pin_base(int $wid, string $tok): string { return UPLOADS_DIR . '/rfq/' . $wid . '/t_' . $tok; }
+/** ينسخ ملفًا مؤقتًا (الملف الأصلي أو مرفقًا) إلى تخزين دائم حتى تبقى المسودة كاملة بعد أيام */
+function vendors_rfq_pin(int $wid, string $tok): bool
+{
+    if (!preg_match('/^[a-f0-9]{24}$/', $tok)) return false; $dst = vendors_rfq_pin_base($wid, $tok); if (is_file($dst . '.bin')) return true;
+    $src = vendors_rfq_dir() . '/' . $wid . '_' . $tok; if (!is_file($src . '.bin')) return false;
+    if (!is_dir(dirname($dst))) @mkdir(dirname($dst), 0775, true);
+    return @copy($src . '.bin', $dst . '.bin') && @copy($src . '.json', $dst . '.json');
+}
+function vendors_rfq_unpin(int $wid, string $state): void
+{
+    preg_match_all('/"tok":"([a-f0-9]{24})"/', $state, $m); foreach (array_unique($m[1]) as $t) { $b = vendors_rfq_pin_base($wid, $t); @unlink($b . '.bin'); @unlink($b . '.json'); }
+}
+
