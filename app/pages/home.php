@@ -60,8 +60,6 @@ $svcCount = array_sum(array_map(function ($g) { return count($g[2]); }, $groups)
 $stats = [
     [count($groups), '', t('أقسام متكاملة')],
     [$svcCount, '+', t('خدمة في منصة واحدة')],
-    [max(80, intdiv((function_exists('tndf_list') ? count(tndf_list()) : 80) + 10, 10) * 10), '+', t('مصدرًا للمنافسات والترسيات')],
-    [22, '', t('سوقًا عربيًّا نرصد منافساته')],
 ];
 $replaces = [t('مساعد ذكاء اصطناعي منفصل'), t('أداة جدولة'), t('أداة تصميم'), t('نظام CRM'), t('صندوق رسائل'), t('أداة إعلانات'), t('مراقبة منافسين'), t('قراءة منافسات'), t('لوحة تحليلات'), t('واتساب API'), t('صفحات هبوط'), t('ردود تلقائية'), t('قاعدة معرفة')];
 $rotate = [t('عملاء جُدد'), t('منافسات مطابقة'), t('محتوى ينشر نفسه'), t('ردود فورية'), t('نتائج تُقاس')];
@@ -277,6 +275,14 @@ html{scroll-behavior:smooth}
 .amap-box{height:clamp(360px,40vw,520px)}.amap-box canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
 @media(max-width:1023px){.amap-box{height:420px}}
 .sx-jump{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}.sx-jump a{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;font-weight:600;padding:.45rem .9rem;border-radius:99px;border:1px solid #DDE5E0;background:#fff;color:#2C3A33}.sx-jump a:hover{border-color:#078A4C;color:#078A4C}.dark .sx-jump a{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12);color:#CCD7D0}
+.h-h1{font-size:clamp(1.55rem,6.6vw,2.2rem);line-height:1.34}.h-h1 span{white-space:nowrap}[dir=ltr] .h-h1{font-size:clamp(1.3rem,5.9vw,2rem)}@media(min-width:1024px){.h-h1{font-size:clamp(2rem,3.25vw,2.75rem)}[dir=ltr] .h-h1{font-size:clamp(1.6rem,2.5vw,2.15rem)}}
+.sx-jump a.on{background:#078A4C;border-color:#078A4C;color:#fff}.dark .sx-jump a.on{background:#0CD273;border-color:#0CD273;color:#04130c}
+.sx-tabbed .sx{display:none;background:none}.sx-tabbed .sx.on{display:block;animation:sxIn .45s cubic-bezier(.22,1,.36,1)}.sx-tabbed .sx-in{padding-block:2.5rem 4rem}.sx-tabbed .sx-vis{order:0}.sx-tabbed .sx [data-reveal]{opacity:1;transform:none}@media(min-width:1024px){.sx-tabbed .sx-in{padding-block:3.5rem 4.5rem}}
+@keyframes sxIn{from{opacity:0;transform:translateY(14px)}}@media(max-width:767px){.sx-tabbed .sx-jump{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-inline:-1rem;padding-inline:1rem;scroll-snap-type:x proximity}.sx-tabbed .sx-jump::-webkit-scrollbar{display:none}.sx-tabbed .sx-jump a{flex:none;scroll-snap-align:center}}
+.lp-foot{border-top:1px solid #E6ECE8;background:#F6F8F6}.dark .lp-foot{border-color:rgba(255,255,255,.08);background:rgba(255,255,255,.02)}
+.lp-foot-g{display:grid;gap:2rem;grid-template-columns:1fr 1fr}@media(min-width:768px){.lp-foot-g{grid-template-columns:1.6fr 1fr 1fr 1fr}}.lp-foot-b{grid-column:1/-1}@media(min-width:768px){.lp-foot-b{grid-column:auto}}
+.lp-foot h3{font-size:.8rem;font-weight:700;color:#081510;margin-bottom:.8rem}.dark .lp-foot h3{color:#F0F4F1}.lp-foot ul{display:grid;gap:.55rem;font-size:.9rem}.lp-foot a{color:#56635C}.lp-foot a:hover{color:#078A4C}.dark .lp-foot a{color:#8C9992}.dark .lp-foot a:hover{color:#0CD273}
+.lp-foot-e{border-top:1px solid #E6ECE8;margin-top:2.5rem;padding-top:1.25rem;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem;font-size:.8rem;color:#6B7871}.dark .lp-foot-e{border-color:rgba(255,255,255,.08);color:#8C9992}
 .sx{position:relative;overflow:hidden}.sx-alt{background:#F6F8F6}.dark .sx-alt{background:rgba(255,255,255,.02)}
 .sx-in{display:grid;gap:3rem;align-items:center;padding-block:5.5rem}@media(min-width:1024px){.sx-in{grid-template-columns:1.1fr .9fr}.sx-alt .sx-vis{order:-1}}
 .sx-eye{display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:700;padding:.35rem .8rem;border-radius:99px;color:var(--c1);background:color-mix(in srgb,var(--c1) 10%,transparent);border:1px solid color-mix(in srgb,var(--c1) 25%,transparent)}.dark .sx-eye{color:#DDE5E0}
@@ -368,6 +374,8 @@ try {
         if (count($amFeed) >= 36) break;
     }
 } catch (Throwable $e) {}
+if ($amN > 0) $stats[] = [$amN, '', t('منافسة مفتوحة الآن')];
+$stats[] = [count($amCo) ?: 22, '', t('سوقًا عربيًّا نرصد منافساته')];
 $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 <section class="hero" id="hero">
   <div class="glow g1" data-parallax="24"></div><div class="glow g2" data-parallax="-18"></div>
@@ -375,7 +383,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
   <div class="relative max-w-6xl mx-auto px-4 h-grid" style="padding-block:3rem 5rem">
     <div data-reveal="right" class="min-w-0 relative z-10">
       <?php if ($amN > 0): ?><a href="#hero-map" class="h-pill inline-flex items-center gap-2 rounded-full text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(sprintf(t('%s منافسة مفتوحة الآن في 22 دولة عربية'), number_format($amN))) ?></a><?php endif; ?>
-      <h1 class="h-fg mt-5 font-extrabold leading-[1.12]" style="font-size:clamp(2rem,4vw,3.15rem)"><?= e(t('اعرف مين هيشتري منك')) ?><br><span class="h-grad"><?= e(t('قبل ما منافسك يعرف')) ?></span></h1>
+      <h1 class="h-fg h-h1 mt-5 font-extrabold"><span><?= e(t('اعرف مين هيشتري منك')) ?></span><br><span class="h-grad"><?= e(t('قبل ما منافسك يعرف')) ?></span></h1>
       <p class="h-mute mt-5 text-lg leading-relaxed max-w-xl"><?= e(t('منصة واحدة تجيب لك الفرص والعملاء، وتكتب محتواك وتنشره وتدير إعلاناتك، وترد على رسائلك وتقيس نتائجك. ابدأ بتحليل مجاني لشركتك خلال دقيقة.')) ?></p>
       <form id="start" method="post" action="/grow" enctype="multipart/form-data" class="h-form mt-7 max-w-xl rounded-2xl p-3 scroll-mt-24">
         <?= csrf_field() ?>
@@ -388,11 +396,6 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
         <label class="h-file mt-2.5 flex items-center gap-2 text-sm rounded-xl px-3 py-2.5 cursor-pointer"><?= $ic('M12 16V4M7 9l5-5 5 5M4 20h16', 'w-4 h-4 shrink-0') ?><span class="truncate"><?= e(t('ملف الشركة PDF/Word (اختياري، لنتيجة أدق)')) ?></span><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="sr-only" onchange="if(this.files[0])this.previousElementSibling.textContent=this.files[0].name"></label>
         <button class="btn-shine mag mt-3 w-full rounded-xl font-bold px-6 py-3.5 text-white text-base" style="background:linear-gradient(90deg,#147A4D,#0CD273)"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
       </form>
-      <div class="mt-8 grid grid-cols-3 gap-3 max-w-md">
-        <div class="h-stat"><b class="tabular-nums" data-amc="<?= $svcCount ?>" data-sfx="+"><?= $svcCount ?>+</b><span><?= e(t('خدمة في منصة واحدة')) ?></span></div>
-        <div class="h-stat"><b class="tabular-nums" data-amc="9">9</b><span><?= e(t('منصات نشر وتواصل')) ?></span></div>
-        <div class="h-stat"><b class="tabular-nums" data-amc="22">22</b><span><?= e(t('دولة عربية')) ?></span></div>
-      </div>
     </div>
     <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" title="<?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?>" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
       </div>
@@ -507,7 +510,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
   <div data-reveal class="grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
     <?php foreach ($stats as $si => $st): ?>
       <div data-reveal data-reveal-delay="<?= $si * 90 ?>" class="rounded-3xl border border-ink-100 bg-ink-50/60 p-6">
-        <div class="text-4xl sm:text-5xl font-extrabold tracking-tight text-brand-600"><span class="lp-count" data-to="<?= $st[0] ?>"<?= $st[0] >= 1000 ? ' data-format="comma"' : '' ?>>0</span><?= $st[1] ?></div>
+        <div class="text-4xl sm:text-5xl font-extrabold tracking-tight text-brand-600"><span class="lp-count" data-to="<?= $st[0] ?>"<?= $st[0] >= 1000 ? ' data-format="comma"' : '' ?>><?= $st[0] >= 1000 ? number_format($st[0]) : $st[0] ?></span><?= $st[1] ?></div>
         <div class="mt-2 text-sm text-ink-600"><?= e($st[2]) ?></div>
       </div>
     <?php endforeach; ?>
@@ -515,9 +518,9 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 </section>
 
 <!-- ============ المزايا (تبويبات + كروت tilt/spotlight) ============ -->
-<section id="features" class="scroll-mt-20">
+<section id="features" class="scroll-mt-20 sx-wrap">
   <div data-reveal class="text-center max-w-2xl mx-auto px-4 pt-20"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كل خدمات شركتك في منصة واحدة')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('من أول فرصة إلى المحتوى والنشر والتواصل والنتائج، دون التنقل بين أدوات متفرقة.')) ?></p>
-    <div class="sx-jump mt-6"><?php foreach ($groups as $gi => $g): ?><a href="#sx-<?= $gi ?>"><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?></a><?php endforeach; ?></div></div>
+    <div class="sx-jump mt-6" id="sxTabs" role="tablist"><?php foreach ($groups as $gi => $g): ?><a href="#sx-<?= $gi ?>" role="tab" data-sx="<?= $gi ?>"<?= $gi ? '' : ' class="on" aria-selected="true"' ?>><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?></a><?php endforeach; ?></div></div>
 <?php
 $sx = [
   [t('لا تنتظر العميل. اعرف من يحتاجك الآن'), t('منافسات حكومية وشركات تُظهر إشارات شراء وصنّاع قرار بأرقامهم، كلها مطابقة لنشاطك وتصل إليك كل صباح قبل منافسيك.'), '#078A4C', '#0CD273'],
@@ -539,7 +542,7 @@ $mock = function ($i) use ($ic) {
   }
 };
 foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
-  <div id="sx-<?= $gi ?>" class="sx scroll-mt-20<?= $gi % 2 ? ' sx-alt' : '' ?>" style="--c1:<?= $x[2] ?>;--c2:<?= $x[3] ?>">
+  <div id="sx-<?= $gi ?>" role="tabpanel" class="sx scroll-mt-20<?= $gi % 2 ? ' sx-alt' : '' ?><?= $gi ? '' : ' on' ?>" style="--c1:<?= $x[2] ?>;--c2:<?= $x[3] ?>">
     <div class="max-w-6xl mx-auto px-4 sx-in">
       <div data-reveal class="min-w-0">
         <span class="sx-eye"><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?> · <?= count($g[2]) ?></span>
@@ -651,9 +654,17 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
   </div>
 </section>
 
-<footer class="border-t border-ink-100">
-  <div class="max-w-6xl mx-auto px-4 py-8 flex flex-wrap items-center gap-4 text-sm text-ink-500"><span class="font-semibold text-ink-700"><?= e($siteName) ?></span><span>© <?= date('Y') ?></span>
-    <span class="sm:hidden flex gap-2"><?= pref_switch() ?></span><a href="<?= e(url('login')) ?>" class="ms-auto hover:text-brand-600"><?= e(t('دخول')) ?></a></div>
+<footer class="lp-foot">
+  <div class="max-w-6xl mx-auto px-4 pt-12 pb-8">
+    <div class="lp-foot-g">
+      <div class="lp-foot-b"><a href="<?= e(url('home')) ?>" class="flex items-center gap-2 font-bold text-ink-900"><span class="w-9 h-9 rounded-xl bg-brand-600 text-white grid place-items-center"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?></a>
+        <p class="mt-3 text-sm leading-relaxed text-ink-600 max-w-xs"><?= e(t('منصة واحدة للفرص والعملاء والمحتوى والنشر والتواصل والنتائج.')) ?></p></div>
+      <div><h3><?= e(t('المنصة')) ?></h3><ul><li><a href="#features"><?= e(t('المزايا')) ?></a></li><li><a href="#ai">Claude · ChatGPT</a></li><li><a href="#how"><?= e(t('كيف يعمل')) ?></a></li><li><a href="#faq"><?= e(t('الأسئلة الشائعة')) ?></a></li></ul></div>
+      <div><h3><?= e(t('ابدأ مجانًا')) ?></h3><ul><li><a href="#start"><?= e(t('حلّل شركتي مجانًا')) ?></a></li><li><a href="#free"><?= e(t('ماذا يتضمن التحليل؟')) ?></a></li><li><a href="#hero-map"><?= e(t('خريطة المنافسات المفتوحة')) ?></a></li></ul></div>
+      <div><h3><?= e(t('الحساب')) ?></h3><ul><li><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a></li><?php if ($canReg): ?><li><a href="<?= e(url('register')) ?>"><?= e(t('سجّل الآن')) ?></a></li><?php endif; ?><li><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></li></ul></div>
+    </div>
+    <div class="lp-foot-e"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><span class="ms-auto flex gap-2"><?= pref_switch() ?></span></div>
+  </div>
 </footer>
 
 <button class="totop w-11 h-11 rounded-full text-white grid place-items-center shadow-xl" id="toTop" aria-label="<?= e(t('للأعلى')) ?>" style="background:linear-gradient(135deg,#078A4C,#0CD273)"><?= $ic('M12 19V5M5 12l7-7 7 7', 'w-5 h-5') ?></button>
@@ -673,6 +684,16 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
     }, { threshold: 0.12, rootMargin: '0px 0px -7% 0px' });
     reveals.forEach(function (el) { ro.observe(el); });
   }
+
+  /* ---- تبويبات المزايا على الشاشات الكبيرة (على الجوال تبقى الأقسام متتالية) ---- */
+  (function () {
+    var wrap = doc.getElementById('features'), tabs = $all('#sxTabs a');
+    if (!wrap || !tabs.length) return; wrap.classList.add('sx-tabbed');
+    function show(i) { tabs.forEach(function (a) { var on = a.getAttribute('data-sx') === String(i); a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false'); }); $all('.sx', wrap).forEach(function (p) { p.classList.toggle('on', p.id === 'sx-' + i); }); }
+    tabs.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); show(a.getAttribute('data-sx')); if (a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduce ? 'auto' : 'smooth' }); }); });
+    $all('a[href^="#sx-"]').forEach(function (a) { if (a.hasAttribute('data-sx')) return; a.addEventListener('click', function (e) { e.preventDefault(); show(a.getAttribute('href').slice(4)); wrap.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); }); });
+    var m = /^#sx-(\d)$/.exec(location.hash); if (m) show(m[1]);
+  })();
 
   /* ---- 2) عدّادات ---- */
   function fmt(el, n) { return el.getAttribute('data-format') === 'comma' ? n.toLocaleString('en-US') : String(n); }
