@@ -8,7 +8,7 @@
  */
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من بيانات اعتماد
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
-const MI_V = 5;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 6;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -31,7 +31,7 @@ function mi_sector(string $name, string $act = '', string $agency = ''): string
     if ($A === null) {
         // نشاطات اعتماد وتنافس وفرصة (بعد التوحيد)، الأخص أولًا
         $A = [
-            'oil' => 'بترول|نفط|الغاز(?!.*مياه)|تعدين', 'health' => '(?<!ت)طبي|صحي(?!ه$)|صيدل|ادويه|صحه|نقاهه|مختبرات',
+            'oil' => 'بترول|نفط|الغاز(?!.*مياه)|تعدين', 'health' => '(?<!ت)طبي|(?<!صرف ال)صحي(?!ه$)|صيدل|ادويه|صحه|نقاهه|مختبرات(?! الصناعيه)',
             'it' => 'تقنيه|اتصالات|حاسب|برمج|برامج|شبكات|انظمه وبرامج|اجهزه ذكيه|الاجهزه الذكيه',
             'energy' => 'امدادات الكهرباء|الطاقه|مياه|كهربايي(?!ه والصحيه)|الاجهزه الكهرباييه',
             'sec' => 'امن|امان|سلامه|حراسه|حريق|حمايه|مراقبه', 'trans' => 'نقل|سيارات|مركبات|وقود|موانئ|موانيء|موان|لوجست|تاجير السيارات|دراجات|سفر',
@@ -67,6 +67,7 @@ function mi_sector(string $name, string $act = '', string $agency = ''): string
         if (preg_match('/مواد البناء|عقار|بنيه التحتيه/u', $n)) $r = 'build';
         elseif (preg_match('/كيماوي|كيمياي/u', $n)) $r = 'ind';
         elseif (preg_match('/صيانه واصلاح (?:المركبات|الاجهزه)/u', $n)) $r = strpos($n, 'المركبات') !== false ? 'trans' : 'om';
+        elseif (preg_match('/صنع (?:ال)?(اثاث|ملبوسات|منسوجات|ورق|منتجات الجلديه|خشب|منتجات الغذاييه|حواسيب|منتجات الحاسوبيه)/u', $n, $mk)) $r = ['منتجات الغذاييه' => 'food', 'حواسيب' => 'it', 'منتجات الحاسوبيه' => 'it'][$mk[1]] ?? 'supply';
         else foreach ($A as $s => $re) if (preg_match('/' . $re . '/u', $n)) { $r = $s; break; }
     }
     if ($r === '' || ($r === 'supply' && strpos((string)$act, 'الأخرى') !== false)) {
@@ -147,6 +148,26 @@ function mi_cache_put(string $k, $v): void
     try { mi_db(); db()->prepare('REPLACE INTO mi_cache (k, v, at) VALUES (?, ?, ?)')->execute([$k, gzcompress(json_encode($v, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 6), time()]); } catch (Throwable $e) {}
 }
 /** بصمة البيانات: تتغير مع كل سحب جديد، فلا نعرض أرقامًا قديمة */
+/**
+ * سحب كل مصادر المنافسات والترسيات. يستدعيه المهمة اليومية (app/market_daily.php) وفتح الصفحة إذا فات موعدها.
+ * لا علاقة له بالتشغيل الدوري العام للمنصة: لا ردود تلقائية ولا تنبيهات ولا نشر.
+ */
+function mi_refresh(): array
+{
+    $out = []; $last = strtotime((string)setting('tenders_etimad_at', '') . ' UTC') ?: 0;
+    $step = function (string $k, callable $fn) use (&$out) { @set_time_limit(600); try { $r = $fn(); $out[] = $k . ': ' . (is_array($r) ? implode(' | ', array_map('strval', $r)) : (string)$r); } catch (Throwable $e) { $out[] = $k . ': error ' . mb_substr($e->getMessage(), 0, 160); } };
+    // السحب المعتاد يغطي يومين. إذا انقطع أكثر من ذلك نسحب نافذة الشهر كاملة حتى لا يبقى فراغ
+    $step('etimad', function () use ($last) {
+        if (!tnd_etimad_on()) return 'off';
+        if ($last >= time() - 2 * 86400) return tnd_etimad_tick();
+        $r = tnd_etimad_backfill(4, 110); if ($r['rows'] > 0 && empty($r['error'])) tnd_pull_stamp('etimad');
+        return 'backfill rows ' . $r['rows'] . ' new ' . $r['new'] . ($r['error'] ? ' error ' . $r['error'] : '');
+    });
+    $step('sources', 'tnd_sources_tick');
+    if (function_exists('tndf_tick')) $step('feeds', function () { return tndf_tick(21600, 100); });
+    return $out;
+}
+
 function mi_stamp(): string { return substr(md5(MI_V . '|' . setting('tenders_pulled_at', '') . '|' . setting('tenders_last_ingest', '') . '|' . setting('awards_pulled_at', '')), 0, 12); }
 
 /** رقم اليوم (أيام منذ 1970) من توقيت */

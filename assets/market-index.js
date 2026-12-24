@@ -31,7 +31,7 @@
       $$('tr', tb).sort(function (x, y) { return (x.dataset.last - y.dataset.last) || (y.dataset[f] - x.dataset[f]) || (y.dataset.open - x.dataset.open); }).forEach(function (r) { tb.appendChild(r); }); return;
     }
     if ((a = e.target.closest('[data-pull]'))) {
-      a.disabled = true; var s = $('span', a), o = s.textContent; s.textContent = root.dataset.busy; var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'refresh_all');
+      a.disabled = true; var s = $('span', a), o = s.textContent; s.textContent = root.dataset.wait; var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'refresh_all');
       fetch(root.dataset.tnd, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; if (j.bg) { toast(root.dataset.bg); setTimeout(function () { go(location.href, false); }, 150000); } else go(location.href, false); })
         .catch(function (j) { a.disabled = false; s.textContent = o; toast((j && j.error) || root.dataset.err, 'error'); });
     }

@@ -1405,7 +1405,7 @@ return [
 "عدة عقود" => "Several contracts",
 "تقديرية" => "Approximate",
 "مصادر عامة متفرقة" => "Other public sources",
-"المنافسات: كل ما ترصده المنصة من مصادرها، مع عدّ الإعلان المكرر بين مصدرين مرة واحدة." => "Tenders: everything the platform collects from its sources, with an announcement repeated across two sources counted once.",
+"المنافسات: كل ما ترصده المنصة من مصادرها. نعدّ الإعلان المكرر بين مصدرين مرة واحدة، ولا نعدّ مفتوحًا ما لم يُعلن موعد إغلاقه، لذلك قد يزيد العدد في صفحة المنافسات قليلًا." => "Tenders: everything the platform collects from its sources. An announcement repeated across two sources is counted once, and a tender with no published closing date is not counted as open, so the Tenders page may show slightly more.",
 "القيمة: لا تُعلن المنافسات قيمتها التقديرية، فكل مبلغ هنا من عقد أُعلن فعلًا. نستبعد الاستثمارات والنطاقات وما ليس قيمة عقد." => "Value: tenders do not publish an estimate, so every amount here comes from a contract that was actually announced. Investments, ranges and figures that are not a contract value are left out.",
 "النمو: من منصة اعتماد وحدها لأنها تنشر تاريخ الطرح، ومن %s فصاعدًا. لا نعرض نموًا سنويًا قبل اكتمال سنة من البيانات." => "Growth: from Etimad only, because it publishes the release date, and from %s onward. Yearly growth is not shown until a full year of data exists.",
 "القطاعات: من النشاط الرسمي للمنافسة، وإن غاب فتصنيف آلي من اسمها قد يخطئ أحيانًا." => "Sectors: from the tender's official activity. When it is missing, the name is classified automatically and can sometimes be wrong.",
@@ -1494,4 +1494,5 @@ return [
 "الجوف" => "Al Jouf",
 "قيمة العقود المعلنة بالريال السعودي، حسب تاريخ إعلانها." => "Announced contract value in Saudi riyals, by announcement date.",
 "قيمة العقود المعلنة بالدولار، حسب تاريخ إعلانها." => "Announced contract value in US dollars, by announcement date.",
+"يتحدّث تلقائيًا كل يوم" => "Updates automatically every day",
 ];
