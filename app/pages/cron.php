@@ -231,6 +231,16 @@ try {
     }
     // محاضر فتح العروض في البحرين: المتقدمون ومبالغهم
     if ($bidsDue && function_exists('tb_bahrain_tick')) { try { @set_time_limit(120); $bh = tb_bahrain_tick(); $out[] = 'bids_bahrain: pages ' . $bh['pages'] . ' hit ' . $bh['hit'] . ($bh['fail'] ? ' fail ' . $bh['fail'] : ''); } catch (Throwable $t) {} }
+    // العرض الإنجليزي للمنافسات: ترجمة الجديد مرة في الساعة، على رصيد الشركات التي شغّلت الذكاء الاصطناعي في المنافسات
+    if ($bidsDue && function_exists('tnl_queue')) {
+        try {
+            $tl0 = microtime(true);
+            foreach (db()->query('SELECT w.id FROM workspaces w WHERE ' . ws_access_where('w'))->fetchAll(PDO::FETCH_COLUMN) as $lw) {
+                if (microtime(true) - $tl0 > 60) break; @set_time_limit(120);
+                $n = (int)ai_as_workspace((int)$lw, fn() => tnd_ai_on() ? tnl_fill(tnl_queue(240), 45, 240) : 0); if ($n) $out[] = 'ws ' . (int)$lw . ': tenders_en+' . $n;
+            }
+        } catch (Throwable $t) {}
+    }
     // نسخة للقراءة بس من المنافسات الحقيقية للديمو (كل نص ساعة بالكتير)
     if (function_exists('tnd_feed_export')) { try { tnd_feed_export(); } catch (Throwable $t) {} }
     // المنافسات والمناقصات: تنبيه بالجديد المطابق لكل شركة عندها معرفة (الكلمات بتيجي من معرفتها)

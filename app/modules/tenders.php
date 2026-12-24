@@ -540,7 +540,9 @@ function tnd_etimad_req(array $params): array
             'X-Requested-With: XMLHttpRequest', 'Referer: ' . tnd_etimad_base() . '/Tender/AllTendersForVisitor',
         ],
     ]);
-    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+    $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    foreach ([12, 30] as $w) { if ($code !== 429 || PHP_SAPI !== 'cli') break; sleep($w); $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); } // يطلب الموقع التمهّل: ننتظر ثم نعيد
+    $err = curl_error($ch); curl_close($ch);
     if ($raw === false) throw new RuntimeException('etimad: ' . $err);
     if ($code === 400) throw new RuntimeException('etimad: HTTP 400 (paging)'); // قراءة صفحة برّه الترتيب
     if ($code !== 200) throw new RuntimeException('etimad: HTTP ' . $code);
@@ -1573,3 +1575,4 @@ function tnd_en_fill(array $words): int
 }
 require_once __DIR__ . '/tender_feeds.php';
 require_once __DIR__ . '/tender_words.php';
+require_once __DIR__ . '/tender_lang.php';

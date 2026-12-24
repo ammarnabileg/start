@@ -9,6 +9,7 @@ function demo_ai_chat(array $messages, int $maxTokens = 800): array
     $ind = demo_industry(); $I = demo_industries()[$ind] ?? demo_industries()['ecommerce'];
     $all = ''; $user = '';
     foreach ($messages as $m) { $c = is_array($m['content'] ?? null) ? implode(' ', array_map(function ($x) { return (string)($x['text'] ?? ''); }, $m['content'])) : (string)($m['content'] ?? ''); $all .= "\n" . $c; if (($m['role'] ?? '') === 'user') $user = $c; }
+    if (strpos($all, 'TENDER_TR_EN') !== false) { $o = []; foreach ((array)json_decode($user, true) as $k => $v) { preg_match_all('/\d{3,}/', (string)$v, $dg); $o[$k] = 'Sample English text ' . substr(md5((string)$v), 0, 4) . ' ' . implode(' ', $dg[0]); } return ['text' => json_encode($o), 'model' => 'demo/simulated-text', 'usage' => []]; }
     $seed = crc32($user . microtime()); mt_srand($seed);
     $pick = function (array $a) { return $a[mt_rand(0, count($a) - 1)]; };
     $prod = $pick($I['products']); $brand = $I['name_ar'];
