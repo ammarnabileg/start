@@ -398,7 +398,7 @@ function crm_daily_digest(): int
     if (function_exists('tnd_cfg') && function_exists('tnd_hits')) {
         try { $cfg = tnd_cfg(); if ($cfg['words']) {
             $st = db()->prepare('SELECT * FROM tenders WHERE first_seen > ? AND deadline >= ? ORDER BY deadline LIMIT 800'); $st->execute([date('Y-m-d H:i:s', time() - 86400), date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
-            foreach ($st->fetchAll() as $t0) { if (tnd_hits($t0, $cfg['words'], $cfg['not'])) $tnd[] = $t0; if (count($tnd) >= 15) break; }
+            foreach ($st->fetchAll() as $t0) { if (tnd_hits($t0, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen'])) $tnd[] = $t0; if (count($tnd) >= 15) break; }
         } } catch (Throwable $e) { $tnd = []; }
     }
     $tni = ''; foreach ($tnd as $t0) $tni .= '<li><a href="' . e(function_exists('tnd_url') ? tnd_url($t0) : base_url() . '/' . url('tenders')) . '">' . e(mb_substr((string)$t0['name'], 0, 160)) . '</a>' . (!empty($t0['agency']) ? ' - ' . e((string)$t0['agency']) : '') . ' <small style="color:#5C6862">' . e(t('آخر موعد %s', fmt_date((string)$t0['deadline'], 'd/m'))) . '</small></li>';

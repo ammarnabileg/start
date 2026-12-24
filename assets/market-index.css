@@ -13,7 +13,7 @@ html.dark .mx{--mk:10 150 84}
 .mx-live{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .mx-live>span{display:inline-flex;align-items:center;gap:7px;font-size:.8rem;color:rgb(var(--ink-600));margin-inline-end:4px}
 .mx-live i{width:8px;height:8px;border-radius:50%;background:rgb(var(--ink-400))}.mx-live .ok i{background:rgb(var(--brand-500))}.mx-live .old i{background:rgb(var(--amber-500))}
-.mx-live .day{padding-inline-start:10px;border-inline-start:1px solid rgb(var(--ink-200));color:rgb(var(--ink-500))}
+.mx-live .day{padding-inline-start:10px;border-inline-start:1px solid rgb(var(--ink-200));color:rgb(var(--ink-500))}@media (max-width:640px){.mx-live .day{padding-inline-start:0;border:0}}
 .mx-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px;border-radius:10px;border:1px solid var(--ln);background:rgb(var(--surface));font-size:.82rem;font-weight:600;color:rgb(var(--ink-800))!important;cursor:pointer;white-space:nowrap}
 .mx-btn:hover{border-color:rgb(var(--ink-400))}.mx-btn[disabled]{opacity:.6;cursor:default}.mx-btn.pri{background:rgb(var(--ink-900));border-color:rgb(var(--ink-900));color:rgb(var(--surface))!important}
 .mx-btn[disabled] svg{animation:mxs 1s linear infinite}@keyframes mxs{to{transform:rotate(360deg)}}

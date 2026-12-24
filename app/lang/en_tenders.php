@@ -91,7 +91,7 @@ return [
     'كل النشطة' => 'All active',
     'كلمات' => 'Keywords',
     'كلمات البحث' => 'Search keywords',
-    'كلماتك' => 'Your keywords',
+    'كلماتك' => 'Yours',
     'لسه ماوصلش بيانات' => 'No data yet',
     'لم تُضف كلمات بعد.' => 'No keywords added yet.',
     'مالكش صلاحية على العملاء.' => 'You do not have permission for Customers.',

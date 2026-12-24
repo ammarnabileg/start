@@ -304,7 +304,7 @@ function mi_data(array $f): array
 /** منافسات مفتوحة تطابق كلمات الشركة (محفوظة ساعة) */
 function mi_match(): array
 {
-    $cfg = tnd_cfg(); $k = 'm' . (int)ws('id') . '.' . substr(md5(json_encode([$cfg['words'], $cfg['not'], $cfg['min_days']]) . mi_stamp()), 0, 10);
+    $cfg = tnd_cfg(); $k = 'm' . (int)ws('id') . '.' . substr(md5(json_encode([$cfg['words'], $cfg['not'], $cfg['min_days'], $cfg['co']]) . mi_stamp()), 0, 10);
     $c = mi_cache_get($k, 3600); if ($c !== null) return $c;
     $o = ['words' => count($cfg['words']), 'n' => 0, 'sec' => [], 'co' => [], 'ids' => []];
     if ($cfg['words']) foreach (tnd_list(false, 1000) as $t) { if (!$t['hits']) continue; $o['n']++; $s = mi_sector((string)$t['name'], (string)$t['activity'], (string)$t['agency']); $o['sec'][$s] = ($o['sec'][$s] ?? 0) + 1; $c1 = strtoupper((string)$t['country']); $o['co'][$c1] = ($o['co'][$c1] ?? 0) + 1; $o['ids'][] = [(int)$t['id'], $s, $c1]; }

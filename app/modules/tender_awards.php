@@ -15,7 +15,7 @@ function taw_words(): array
 {
     $w = function_exists('tnd_cfg') ? (array)(tnd_cfg()['words'] ?? []) : [];
     if (!$w && function_exists('tnd_kb_words')) $w = tnd_kb_words();
-    return array_values(array_slice(array_filter(array_map('trim', $w)), 0, 40));
+    return array_values(array_slice(array_filter(array_map('trim', $w), function ($x) { return (bool)preg_match('/\p{Arabic}/u', $x); }), 0, 40));
 }
 /** يبدأ تشغيلات البحث في الترسيات. $words: كلمات المجال، $days: آخر كام يوم، $max: أقصى عدد نتائج (= سقف التكلفة) */
 function taw_start(array $words, int $days, int $max): array
