@@ -422,15 +422,25 @@ function tnd_apify_req(string $method, string $path, ?array $body = null, ?strin
     }
 }
 
+/** كلمات البحث المدفوع للشركة الحالية: عربية فقط (عناوين اعتماد)، الأكثر نتائج أولًا، بحد ثابت حتى لا تزيد التكلفة مع طول القائمة */
+function tnd_paid_words(int $max): array
+{
+    $c = tnd_cfg(); $w = array_values(array_filter($c['words'], function ($x) { return mb_strlen(tnd_norm($x)) >= 2 && (bool)preg_match('/\p{Arabic}/u', $x); }));
+    if (count($w) > $max) { $n = tnd_word_counts($w, [], $c['noen']); $pos = array_flip($w); usort($w, function ($a, $b) use ($n, $pos) { return ($n[$b] <=> $n[$a]) ?: ($pos[$a] <=> $pos[$b]); }); }
+    return array_slice($w, 0, $max);
+}
+
 /** كلمات السحب: اتحاد كلمات البحث والمجالات لكل الشركات النشطة. السحب بيبقى عليها بس عشان Apify بيحاسب على كل منافسة */
 function tnd_pull_words(int $max = 80): array
 {
-    $out = []; $prev = $GLOBALS['__ws_override'] ?? null;
+    $out = $lists = []; $prev = $GLOBALS['__ws_override'] ?? null;
     try {
         foreach (db()->query("SELECT * FROM workspaces WHERE COALESCE(status, 'active') = 'active'")->fetchAll() as $w) {
             $GLOBALS['__ws_override'] = $w;
-            foreach (tnd_cfg()['words'] as $x) { $k = tnd_norm($x); if (mb_strlen($k) >= 2 && preg_match('/\p{Arabic}/u', $x) && !isset($out[$k])) $out[$k] = $x; } // عناوين اعتماد بالعربية
+            $lists[] = tnd_paid_words(30);
         }
+        // بالدور بين الشركات، حتى لا تأخذ شركة كثيرة الكلمات حصة غيرها
+        for ($i = 0; $i < 30; $i++) foreach ($lists as $l) if (isset($l[$i])) { $k = tnd_norm($l[$i]); if (!isset($out[$k])) $out[$k] = $l[$i]; }
     } catch (Throwable $e) {}
     if ($prev === null) unset($GLOBALS['__ws_override']); else $GLOBALS['__ws_override'] = $prev;
     return array_values(array_slice($out, 0, $max));
