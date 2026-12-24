@@ -1831,3 +1831,6 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 @media (max-width:560px){.vd-rq-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.vd-rq-row{flex-direction:column}.vd-rq-side{align-items:flex-start;text-align:start}}
 .vd-tabs{overflow-x:auto;scrollbar-width:none;gap:.1rem}.vd-tabs::-webkit-scrollbar{display:none}.vd-tabs button{white-space:nowrap;flex-shrink:0;padding:.7rem .7rem;font-size:.84rem}
 @media (max-width:640px){#vd-dlg .mk-dlg-head{flex-wrap:wrap;row-gap:.6rem}#vd-dlg .mk-dlg-head>.flex-1{flex:1 1 0;min-width:0}#vd-dlg .vd-nav{order:-1;flex-basis:100%;justify-content:flex-start}}
+.uc-steps{margin:0;padding-inline-start:1.25rem;display:flex;flex-direction:column;gap:.3rem;list-style:decimal}.uc-steps li{line-height:1.6;padding-inline-start:.15rem}.uc-steps li::marker{color:rgb(var(--brand-600));font-weight:700}
+.uc-steps-l{display:inline-flex;align-items:center;gap:.25rem;margin-top:.55rem;font-weight:700;color:rgb(var(--brand-700));text-decoration:none;font-size:.78rem}.uc-steps-l:hover{text-decoration:underline}
+.uc-steps-n{margin-top:.45rem;font-size:.72rem;color:rgb(var(--ink-500));border-top:1px dashed rgb(var(--ink-200));padding-top:.4rem}

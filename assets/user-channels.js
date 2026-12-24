@@ -4,8 +4,11 @@
   function post(o) { var f = new FormData(); f.append('_csrf', CS); f.append('csrf', CS); Object.keys(o).forEach(function (k) { f.append(k, o[k]); }); return fetch(U, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   function toast(m, bad) { if (window.toast) return window.toast(m, bad ? 'error' : 'success'); alert(m); }
   var md = document.getElementById('uc-mail-dlg'), wd = document.getElementById('uc-wa-dlg'), mf = document.getElementById('uc-mf'), help = document.getElementById('uc-help');
-  [md, wd].forEach(function (d) { d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) d.close(); }); });
-  function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; help.textContent = r.dataset.help; var cu = r.value === 'custom';
+  [md, wd].forEach(function (d) { d.addEventListener('click', function (e) { var b = d.getBoundingClientRect(), out = e.target === d && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom); if (out || e.target.closest('[data-close]')) d.close(); }); });
+  function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; var st = {}; try { st = JSON.parse(r.dataset.steps || '{}'); } catch (e) {} var es = function (x) { return String(x || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    /* خطوات الربط بلغة الموقع، مع رابط الصفحة الرسمية */
+    help.innerHTML = (st.s && st.s.length ? '<ol class="uc-steps">' + st.s.map(function (x) { return '<li>' + es(x) + '</li>'; }).join('') + '</ol>' : '<p>' + es(r.dataset.help) + '</p>')
+      + (st.l ? '<a class="uc-steps-l" href="' + es(st.l) + '" target="_blank" rel="noopener">' + es(st.ll) + ' ↗</a>' : '') + (st.n ? '<p class="uc-steps-n">' + es(st.n) + '</p>' : ''); var cu = r.value === 'custom';
     if (!mf.host.value || !cu) { mf.host.value = r.dataset.host; mf.port.value = r.dataset.port; mf.secure.value = r.dataset.sec; } document.getElementById('uc-adv').open = cu; }
   mf.addEventListener('change', function (e) { if (e.target.name === 'preset') { mf.host.value = ''; preset(); } }); preset();
   mf.addEventListener('submit', function (e) { e.preventDefault(); var b = mf.querySelector('.btn-primary'), o = { action: 'uc_mail_save' }; b.disabled = true; b.textContent = T('جارٍ الاختبار…', 'Testing…');
