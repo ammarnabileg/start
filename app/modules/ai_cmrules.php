@@ -93,7 +93,7 @@ function acr_tick_run(int $wid, Zernio $z, int $max = 15): int
                 $k = 'cm:' . $cid; if (isset($done[$k])) continue;
                 // الجديد بس: التعليق لازم يكون اتكتب بعد ما القاعدة اتشغلت
                 $ts = function_exists('ai_ts') ? (int)ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null) : (int)strtotime((string)($c['createdTime'] ?? $c['createdAt'] ?? ''));
-                if (!$ts || $ts < (int)($rule['since'] ?? time())) continue; // قديم على القاعدة دي بس، ممكن قاعدة تانية ترد
+                if (!$ts || $ts < max((int)($rule['since'] ?? time()), time() - 3 * 86400)) continue; // قديم على القاعدة دي بس، ممكن قاعدة تانية ترد
                 if (array_filter((array)($c['replies'] ?? []), function ($r) { return !empty($r['from']['isOwner']); })) { $done[$k] = 1; continue; }
                 if (!acr_match($rule, $tx)) continue;
                 try {
@@ -153,7 +153,7 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max): int
         $k = $id . ':' . md5($m . '|' . $lt); if (isset($done[$k])) continue;
         foreach ($rules as $rule) {
             if ((string)$rule['acc'] !== $acc) continue;
-            if (!$lt || $lt < (int)($rule['since'] ?? time())) continue; // الجديد بس من وقت التشغيل
+            if (!$lt || $lt < max((int)($rule['since'] ?? time()), time() - 86400)) continue; // الجديد فقط من وقت تشغيل القاعدة، ولا نردّ على ما مرّ عليه أكثر من يوم
             if (!acr_match($rule, $m)) continue;
             $who = (string)($c['participantName'] ?? '');
             try {

@@ -148,7 +148,7 @@ try {
         // وكيل المحتوى: خطة الأسبوع لوحده (لو متفعّل) - بتتولد بعدها في cpl_tick وتستنى الموافقة
         try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('agent_content_tick') ? agent_content_tick($wid) : 0; }); if ($n) $line .= ' agent_content+' . $n; } catch (Throwable $t) { $line .= ' agent_content=error'; }
         // خطط المحتوى: كمّل التوليد لو المستخدم قفل الصفحة (مستقل عن قراءة الموقع)
-        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cpl_tick') ? cpl_tick($wid) : 0; }); if ($n) $line .= ' cplan+' . $n; } catch (Throwable $t) { $line .= ' cplan=error'; }
+        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cpl_tick') ? cpl_tick($wid) : 0; }); $cplN = ($cplN ?? 0) + $n; if ($n) $line .= ' cplan+' . $n; } catch (Throwable $t) { $line .= ' cplan=error'; }
         // Apollo: ردود وفتح وارتداد إيميلات السلاسل ترجع للعملاء (كل ساعة، بدون كريديت)
         try {
             $r = ai_as_workspace($wid, function () { return module_enabled('crm') && function_exists('crm_seq_sync') ? crm_seq_sync() : ['events' => 0]; });
@@ -265,7 +265,7 @@ try {
 // تكملة فورية: لو لسه فيه توليد محتوى شغّال، نشغّل الكرون مرة تانية فورًا بدل انتظار الساعة الجاية
 // (سلسلة محدودة بعمق أقصى عشان ما تجريش للأبد؛ القفل بيمنع تشغيلين في نفس الوقت)
 $depth = (int)($_GET['d'] ?? 0);
-if ($depth < 40 && function_exists('cpl_pending_any') && cpl_pending_any()) {
+if ($depth < 40 && !empty($cplN) && function_exists('cpl_pending_any') && cpl_pending_any()) {
     $nextUrl = base_url() . '/index.php?p=cron&token=' . rawurlencode($token) . '&d=' . ($depth + 1);
     $ch = net_curl_init($nextUrl);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 300, CURLOPT_NOSIGNAL => 1, CURLOPT_CONNECTTIMEOUT => 2]);
