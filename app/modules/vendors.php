@@ -72,12 +72,14 @@ function vendors_roles_sync(int $id): void
 /** تسعير RFQ: يستخرج بنود الملف بالذكاء الاصطناعي ويرشّح موردي مساحة العمل لكل بند */
 function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime, array $kbSvc, ?array $client = null): array
 {
+        $pg = $GLOBALS['rfq_prog'] ?? null; if ($pg) $pg(['ph' => 'read']);
         try { [$txt] = kb_extract($path, $name, $mime, $client); } catch (Throwable $e) { return ['ok' => false, 'error' => $e->getMessage()]; }
         $txt = trim((string)$txt); if (mb_strlen($txt) < 10) return ['ok' => false, 'error' => t('لم يتم العثور على نص في الملف.')];
         $vs = db()->prepare('SELECT id, name, domain, status, rating, services, email, phone, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = vendors.id) ppl FROM vendors WHERE workspace_id = ?'); $vs->execute([$wid]); $vs = $vs->fetchAll();
         $bySvc = []; $byName = [];
         foreach ($vs as $v) { $byName[mb_strtolower($v['name'])] = $v; foreach ((array)json_decode((string)$v['services'], true) as $x) { $sn = trim(is_array($x) ? (string)($x['name'] ?? '') : (string)$x); if ($sn !== '') $bySvc[$sn][] = $v; } }
         $svcList = array_values(array_unique(array_merge($kbSvc, array_keys($bySvc))));
+        if ($pg) $pg(vendors_rfq_scan($txt, $vs, $svcList)); // ما وجدناه في الملف بقراءة سريعة، يظهر للمستخدم أثناء عمل الذكاء الاصطناعي
         $sys = "You analyze a Request for Quotation (RFQ) document for a B2B technology integrator.\n"
             . "1) Extract every line item that needs pricing (hardware, software, licenses, services). Merge obvious duplicates. Keep item names short and in the document's language; keep quantities and key specs.\n"
             . "2) For each item, choose 1-3 matching services ONLY from the SERVICES list (exact names), most relevant first.\n"
@@ -239,5 +241,23 @@ function vendors_rfq_pin(int $wid, string $tok): bool
 function vendors_rfq_unpin(int $wid, string $state): void
 {
     preg_match_all('/"tok":"([a-f0-9]{24})"/', $state, $m); foreach (array_unique($m[1]) as $t) { $b = vendors_rfq_pin_base($wid, $t); @unlink($b . '.bin'); @unlink($b . '.json'); }
+}
+
+/** قراءة سريعة للملف دون ذكاء اصطناعي: حجمه، والموردون والخدمات المذكورة فيه، والتواريخ، والعناوين */
+function vendors_rfq_scan(string $txt, array $vs, array $svcList): array
+{
+    $low = mb_strtolower($txt); $fv = []; $fs = [];
+    foreach ($vs as $v) { $n = trim((string)$v['name']); if (mb_strlen($n) >= 3 && preg_match('/(?<![\p{L}\p{N}])' . preg_quote(mb_strtolower($n), '/') . '(?![\p{L}\p{N}])/u', $low)) $fv[$n] = substr_count($low, mb_strtolower($n)); }
+    arsort($fv);
+    foreach ($svcList as $sn) { $sn = trim((string)$sn); if (mb_strlen($sn) >= 4 && preg_match('/(?<![\p{L}\p{N}])' . preg_quote(mb_strtolower($sn), '/') . '(?![\p{L}\p{N}])/u', $low)) $fs[] = $sn; }
+    $mo = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec';
+    preg_match_all('/\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}|(?:' . $mo . ')[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (?:' . $mo . ')[a-z]* \d{4})\b/i', $txt, $dm);
+    $heads = [];
+    foreach (preg_split('/\R/u', $txt) as $l) { $l = trim(preg_replace('/\s+/u', ' ', $l)); $n = mb_strlen($l);
+        if ($n < 6 || $n > 80 || isset($heads[$l])) continue;
+        if (preg_match('/^(\d+(\.\d+)*[.)]?\s+\p{L}|[A-Z][A-Z0-9 &\/\-,]{5,}$)/u', $l) || (mb_substr($l, -1) === ':' && $n < 60)) $heads[$l] = 1;
+        if (count($heads) >= 10) break; }
+    return ['ph' => 'ai', 'chars' => mb_strlen($txt), 'words' => count(preg_split('/\s+/u', trim($txt))), 'vendors' => array_slice(array_keys($fv), 0, 14), 'nv' => count($fv), 'v_total' => count($vs),
+        'services' => array_slice($fs, 0, 14), 'ns' => count($fs), 's_total' => count($svcList), 'dates' => array_slice(array_values(array_unique($dm[0])), 0, 4), 'heads' => array_keys($heads)];
 }
 
