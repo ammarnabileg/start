@@ -252,7 +252,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .t-card-sel input{width:1.1rem;height:1.1rem;accent-color:rgb(var(--brand-600));cursor:pointer}
       .t-card-top{display:flex;align-items:center;gap:.5rem}
       .t-dl{display:inline-flex;flex-direction:column;line-height:1.15;padding:.3rem .6rem;border-radius:10px;font-weight:800}
-      .t-dl b{font-size:.84rem}.t-dl small{font-size:.64rem;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
+      .t-dl b{font-size:.84rem;line-height:1.5}.t-dl small{font-size:.64rem;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
       .t-dl.is-red{background:rgb(var(--red-100));color:#b91c1c}.t-dl.is-amber{background:rgb(var(--amber-100));color:#b45309}.t-dl.is-green{background:#ecfccb;color:#4d7c0f}
       .t-dl.is-ended,.t-dl.is-none{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}
       .dark .t-dl.is-red{background:rgb(127 29 29/.3);color:#fca5a5}.dark .t-dl.is-amber{background:rgb(120 53 15/.3);color:#fcd34d}.dark .t-dl.is-green{background:rgb(63 98 18/.3);color:#bef264}.dark .t-dl.is-ended,.dark .t-dl.is-none{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}
@@ -508,7 +508,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
           <div class="tnd-side-grp">
             <div class="tnd-side-t"><?= e(t('الحالة')) ?></div>
             <div class="tnd-status">
-              <?php foreach ($stats as $i => [$k, $test, $l, $n, $ic]): ?><?php if ($k === 'all'): ?><hr class="tnd-sep"><?php endif; ?>
+              <?php foreach ($stats as $i => [$k, $test, $l, $n, $ic]): ?><?php if ($k === 'fav'): ?><hr class="tnd-sep"><?php endif; ?>
                 <button type="button" class="tnd-st tnd-st-<?= $k ?><?= $i < 4 ? ' tnd-st-dup' : '' ?><?= $k === $on0 ? ' mk-on' : '' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>">
                   <span class="tnd-st-ic"><?= ui_icon($ic, 'w-4 h-4') ?></span><span class="tnd-st-l"><?= e($l) ?></span><b class="tnd-st-n" data-cnt="<?= $k ?>"><?= number_format($n) ?></b>
                 </button>
