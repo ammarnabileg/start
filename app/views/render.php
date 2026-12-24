@@ -52,86 +52,160 @@ function card_open(string $extra = ''): string
     return '<div class="bg-white rounded-xl border border-slate-200 ' . $extra . '">';
 }
 
-/** صفحة بسيطة في النص (الدخول، التسجيل، الدعوة) */
-function auth_page(string $title, callable $body): void
+/**
+ * Shell of the account pages: sign in, sign up, forgot / reset password, invite and maintenance.
+ * Wide screens get two panels (the form, and what the platform does); phones get one column
+ * with a compact brand header. $opts['sub'] is an optional line under the title;
+ * $opts['tall'] marks a long form (sign up) so that it starts higher on the screen.
+ * Styles live in assets/auth.css and the optional enhancements in assets/auth.js.
+ */
+function auth_page(string $title, callable $body, array $opts = []): void
 {
-    $siteName = setting('site_name', t('لوحة النشر'));
-    $isReg = in_array($GLOBALS['page'] ?? '', ['register', 'invite'], true);
+    $siteName = trim((string)setting('site_name', '')) ?: t('لوحة النشر');
+    $sub = trim((string)($opts['sub'] ?? ''));
+    // one banner per kind of message; several messages of one kind become a list
+    $flashes = ['error' => [], 'success' => [], 'info' => []];
+    foreach (take_flashes() as $f) {
+        $kind = (string)($f['type'] ?? '');
+        $flashes[isset($flashes[$kind]) ? $kind : 'info'][] = (string)($f['msg'] ?? '');
+    }
+    $flashIcon = [
+        'error' => ui_icon('alert', 'auth-alert-i'),
+        'success' => ui_icon('check', 'auth-alert-i'),
+        'info' => '<svg class="auth-alert-i" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 7.5v.01"/></svg>',
+    ];
+    // what the platform does today (the modules of app/navigation.php): one honest line each, no figures
+    $areas = [
+        ['trophy', t('المنافسات وترسيات العقود'), t('منافسات مطابقة لنشاطك، وترسيات العقود بأسماء الفائزين وقيمها المعلنة.')],
+        ['tag', t('الموردون وطلبات التسعير'), t('إدارة الموردين والموزعين، وطلبات تسعير ترسلها إليهم وتتابع ردودهم.')],
+        ['users', t('العملاء والمبيعات'), t('متابعة الشركات المستهدفة والعملاء عبر المراحل والصفقات، مع تقارير المبيعات.')],
+        ['megaphone', t('المحتوى والنشر'), t('إنشاء المحتوى وتصميمه، ثم جدولته ونشره على منصات التواصل.')],
+        ['chat', t('واتساب'), t('رسائل جماعية وقوالب ورسائل متتابعة وجهات اتصال.')],
+        ['spark', t('المساعد الذكي'), t('يكتب ويحلّل ويجيب عن أسئلتك من بيانات شركتك.')],
+    ];
     ?><!doctype html>
 <?= html_open() ?>
 <head>
 <?php page_head($title . ' · ' . $siteName); ?>
+<?php foreach (is_rtl() ? ['arabic', 'latin'] : ['latin'] as $subset): /* the page's own font, fetched early so the text does not reflow when it arrives */ ?>
+<link rel="preload" href="assets/fonts/alexandria/alexandria-<?= $subset ?>.woff2" as="font" type="font/woff2" crossorigin>
+<?php endforeach; ?>
+<link rel="stylesheet" href="assets/auth.css?v=<?= asset_v('assets/auth.css') ?>">
+<script>document.documentElement.classList.add('auth-js');</script>
 </head>
-<body class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-brand-50 via-ink-50 to-cyan-50">
-  <div class="fixed top-4 end-4 flex gap-2 z-10"><?= pref_switch() ?></div>
-  <div class="w-full max-w-4xl grid md:grid-cols-2 card p-0 overflow-hidden">
-    <div class="hidden md:flex flex-col justify-between p-10 bg-gradient-to-br from-brand-700 via-brand-600 to-cyan-500 text-[#fff]">
-      <div>
-        <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-xl font-bold"><?= e(mb_substr($siteName, 0, 1)) ?></div>
-        <h2 class="text-2xl font-bold mt-6 leading-snug"><?= e(t('كل السوشيال ميديا والرسايل والإعلانات في مكان واحد')) ?></h2>
-      </div>
-      <ul class="space-y-3 text-sm text-white/90 my-8">
-        <?php foreach ([t('انشر وجدول على كل المنصات مرة واحدة'), t('رد على رسايل وتعليقات كل الحسابات من صندوق واحد'), t('إعلانات وتقارير وذكاء اصطناعي بيساعدك تكتب وتحلل')] as $f): ?>
-          <li class="flex gap-3"><span class="w-6 h-6 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-xs">✓</span><span><?= e($f) ?></span></li>
+<body class="auth">
+<div class="auth-shell">
+  <div class="auth-pane">
+    <header class="auth-top">
+      <a class="auth-logo" href="<?= e(url('home')) ?>"><span class="auth-logo-mark" aria-hidden="true"><?= e(mb_substr($siteName, 0, 1)) ?></span><span class="auth-logo-name"><?= e($siteName) ?></span></a>
+      <div class="auth-prefs"><?= pref_switch() ?></div>
+    </header>
+    <main class="auth-main<?= !empty($opts['tall']) ? ' auth-main--tall' : '' ?>">
+      <div class="auth-box">
+        <div class="auth-head">
+          <h1 class="auth-title"><?= e($title) ?></h1>
+          <?php if ($sub !== ''): ?><p class="auth-sub"><?= e($sub) ?></p><?php endif; ?>
+        </div>
+        <?php foreach ($flashes as $kind => $msgs): if (!$msgs) continue; ?>
+        <div class="auth-alert auth-alert--<?= $kind ?>" role="<?= $kind === 'error' ? 'alert' : 'status' ?>">
+          <?= $flashIcon[$kind] ?>
+          <?php if (count($msgs) === 1): ?><p><?= e($msgs[0]) ?></p><?php else: ?><ul><?php foreach ($msgs as $m): ?><li><?= e($m) ?></li><?php endforeach; ?></ul><?php endif; ?>
+        </div>
         <?php endforeach; ?>
-      </ul>
-      <p class="text-xs text-white/60">© <?= date('Y') ?> <?= e($siteName) ?></p>
-    </div>
-    <div class="p-8 sm:p-10 space-y-5">
-      <div class="text-center md:text-start">
-        <div class="md:hidden w-12 h-12 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center text-xl font-bold"><?= e(mb_substr($siteName, 0, 1)) ?></div>
-        <h1 class="text-xl font-bold text-ink-900"><?= e($title) ?></h1>
-        <p class="text-ink-500 text-sm mt-1"><?= e($siteName) ?></p>
+        <div class="auth-body"><?php $body(); ?></div>
       </div>
-      <?php foreach (take_flashes() as $f): $cls = $f['type'] === 'error' ? 'bg-red-50 text-red-800 border-red-200' : 'bg-green-50 text-green-800 border-green-200'; ?>
-        <div class="border rounded-xl p-3 text-sm <?= $cls ?>" role="alert"><?= e($f['msg']) ?></div>
-      <?php endforeach; ?>
-      <?php $body(); ?>
-    </div>
+    </main>
+    <footer class="auth-foot">© <?= date('Y') ?> <?= e($siteName) ?></footer>
   </div>
+  <aside class="auth-aside" aria-labelledby="auth-pitch">
+    <div class="auth-aside-in">
+      <div class="auth-aside-body">
+        <h2 class="auth-pitch" id="auth-pitch"><span><?= e(t('الفرص والمبيعات والتسويق والتواصل')) ?></span> <em><?= e(t('في منصة واحدة')) ?></em></h2>
+        <ul class="auth-feats">
+          <?php foreach ($areas as [$icon, $name, $what]): ?>
+          <li class="auth-feat"><span class="auth-feat-i"><?= ui_icon($icon, 'auth-feat-svg') ?></span><div class="auth-feat-t"><b><?= e($name) ?></b><span><?= e($what) ?></span></div></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    </div>
+  </aside>
+</div>
 <script src="assets/app.js?v=<?= asset_v('assets/app.js') ?>"></script>
-<script>
-(function () {
-  var T = <?= json_encode(['show' => t('إظهار'), 'hide' => t('إخفاء'), 'caps' => t('الـ Caps Lock شغال'), 'weak' => t('ضعيفة'), 'ok' => t('مقبولة'), 'good' => t('كويسة'), 'great' => t('قوية جدًا')], JSON_UNESCAPED_UNICODE) ?>, REG = <?= $isReg ? 'true' : 'false' ?>;
-  document.querySelectorAll('input[type=password]').forEach(function (i) {
-    var wrap = document.createElement('span'); wrap.className = 'relative block'; i.parentNode.insertBefore(wrap, i); wrap.appendChild(i); i.classList.add('pe-14');
-    var b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.className = 'absolute inset-y-0 end-0 px-3 text-xs text-ink-500 hover:text-ink-800'; b.textContent = T.show;
-    b.onclick = function () { var sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; b.textContent = sh ? T.hide : T.show; i.focus(); };
-    wrap.appendChild(b);
-    var cw = document.createElement('span'); cw.className = 'text-[11px] text-amber-700 hidden'; cw.textContent = '⇪ ' + T.caps; wrap.parentNode.appendChild(cw);
-    var caps = function (e) { if (e.getModifierState) cw.classList.toggle('hidden', !e.getModifierState('CapsLock')); };
-    i.addEventListener('keydown', caps); i.addEventListener('keyup', caps); i.addEventListener('blur', function () { cw.classList.add('hidden'); });
-    if (REG && i.name !== 'current' && i.name !== 'password_confirm') {
-      var m = document.createElement('div'); m.className = 'grid grid-cols-4 gap-1 mt-1.5'; m.innerHTML = '<span></span><span></span><span></span><span></span>';
-      var tx = document.createElement('span'); tx.className = 'text-[11px] text-ink-500';
-      wrap.parentNode.appendChild(m); wrap.parentNode.appendChild(tx);
-      i.addEventListener('input', function () {
-        var p = i.value, s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++; if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++;
-        if (/^(.)\1+$/.test(p) || /^(1234|password|qwerty)/i.test(p)) s = 0; s = p ? Math.max(1, Math.min(4, s)) : 0;
-        var col = ['#EEF3F0', '#dc2626', '#d97706', '#147A4D', '#147A4D'][s];
-        m.querySelectorAll('span').forEach(function (x, k) { x.className = 'h-1 rounded-full'; x.style.background = k < s ? col : '#EEF3F0'; });
-        tx.textContent = p ? [T.weak, T.weak, T.ok, T.good, T.great][s] : '';
-      });
-    }
-  });
-  var f = document.querySelector('form'); if (f) f.addEventListener('submit', function () { var b = f.querySelector('button.btn-primary, button[type=submit]'); if (b) setTimeout(function () { b.disabled = true; b.classList.add('opacity-60'); }, 0); });
-  var first = document.querySelector('form input:not([type=hidden])'); if (first && !first.value) first.focus();
-})();
-</script>
+<script src="assets/auth.js?v=<?= asset_v('assets/auth.js') ?>"></script>
 </body>
 </html>
 <?php
     exit;
 }
 
-function auth_input(string $name, string $label, string $type = 'text', string $value = '', bool $ltr = false): string
+/**
+ * One labelled field of an account form: a real <label>, the input, and the places where
+ * assets/auth.js shows its hints (the server still validates everything; the hints are extras).
+ * $o: 'new' => true      a password being chosen: the server rule (8+ characters), strength meter and checklist
+ *     'match' => 'name'  this field must repeat the field with that name (confirm password)
+ *     'hint' => '...'    a line of help under the field
+ *     'autocomplete'     overrides the default token
+ */
+function auth_input(string $name, string $label, string $type = 'text', string $value = '', bool $ltr = false, array $o = []): string
 {
-    $ac = ['email' => 'email', 'name' => 'name', 'password' => 'new-password'][$name] ?? ($type === 'email' ? 'email' : 'on');
-    if ($type === 'password' && ($GLOBALS['page'] ?? '') === 'login') $ac = 'current-password';
-    return '<label class="block"><span class="label">' . e($label) . '</span>'
-        . '<input type="' . e($type) . '" name="' . e($name) . '" value="' . e($value) . '" required autocomplete="' . $ac . '"'
-        . ($type === 'password' ? ' minlength="8"' : '')
-        . ' class="input"' . ($ltr ? ' dir="ltr"' : '') . '></label>';
+    $page = (string)($GLOBALS['page'] ?? '');
+    $slug = function (string $s): string { return 'auth-' . preg_replace('/[^A-Za-z0-9_-]/', '', $s); };
+    $id = $slug($name);
+    $isPw = $type === 'password';
+    $isNew = $isPw && !empty($o['new']);
+    $match = $isPw ? trim((string)($o['match'] ?? '')) : '';
+    $hint = trim((string)($o['hint'] ?? ''));
+
+    if (isset($o['autocomplete'])) $ac = (string)$o['autocomplete'];
+    elseif ($isPw) $ac = $page === 'login' ? 'current-password' : 'new-password';
+    elseif ($type === 'email') $ac = $page === 'login' ? 'username' : 'email';
+    else $ac = ['email' => 'email', 'name' => 'name'][$name] ?? 'on';
+
+    // the same sentences the server answers with, shown next to the field before the form is sent
+    if ($type === 'email') $msg = ['required' => t('اكتب بريدًا إلكترونيًا صحيحًا.'), 'type' => t('اكتب بريدًا إلكترونيًا صحيحًا.')];
+    elseif ($isNew) $msg = ['required' => t('كلمة السر لازم تكون 8 حروف على الأقل.'), 'short' => t('كلمة السر لازم تكون 8 حروف على الأقل.')];
+    elseif ($match !== '') $msg = ['required' => t('أعد كتابة كلمة المرور للتأكيد.'), 'mismatch' => t('كلمتين السر مش متطابقين.'), 'match' => t('كلمتا المرور متطابقتان.')];
+    elseif ($isPw) $msg = ['required' => t('أدخل كلمة المرور.')];
+    elseif ($name === 'name') $msg = ['required' => t('اكتب اسمك.')];
+    else $msg = ['required' => t('هذا الحقل مطلوب.')];
+
+    $described = array_filter([$hint !== '' ? $id . '-hint' : '', $isNew ? $id . '-rules' : '', $id . '-msg']);
+    $attrs = ' id="' . e($id) . '" type="' . e($type) . '" name="' . e($name) . '" value="' . e($value) . '" required autocomplete="' . e($ac) . '"'
+        . ' class="input auth-input"' . ($ltr ? ' dir="ltr"' : '')
+        . ($type === 'email' ? ' inputmode="email"' : '')
+        . ($type === 'email' || $isPw ? ' autocapitalize="none" autocorrect="off" spellcheck="false"' : '')
+        . ($isNew ? ' minlength="8" data-min="8"' : '')
+        . ($match !== '' ? ' data-match="' . e($slug($match)) . '"' : '')
+        . ' aria-describedby="' . e(implode(' ', $described)) . '"';
+    foreach ($msg as $k => $v) $attrs .= ' data-msg-' . $k . '="' . e($v) . '"';
+
+    $svg = function (string $cls, string $path, string $width = '1.6'): string {
+        return '<svg class="' . $cls . '" fill="none" stroke="currentColor" stroke-width="' . $width . '" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' . $path . '"/></svg>';
+    };
+    $h = '<div class="auth-field"><label class="auth-label" for="' . e($id) . '">' . e($label) . '</label>'
+        . '<div class="auth-control' . ($isPw ? ' auth-control--pw' : '') . '"><input' . $attrs . '>';
+    if ($isPw) {
+        // the button stays hidden until auth.js is there to make it work
+        $show = t('إظهار كلمة المرور');
+        $eye = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z';
+        $h .= '<button type="button" class="auth-eye" hidden aria-controls="' . e($id) . '" aria-label="' . e($show) . '" title="' . e($show) . '" data-show="' . e($show) . '" data-hide="' . e(t('إخفاء كلمة المرور')) . '">'
+            . $svg('auth-eye-on', $eye) . $svg('auth-eye-off', $eye . 'M4 4l16 16') . '</button>';
+    }
+    $h .= '</div>';
+    if ($isPw) $h .= '<p class="auth-caps" role="status" hidden>' . e(t('الـ Caps Lock شغال')) . '</p>';
+    $h .= '<p class="auth-msg" id="' . e($id) . '-msg" hidden></p>';
+    if ($isNew) {
+        $dot = '<svg class="auth-r-dot" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/></svg>';
+        $h .= '<div class="auth-meter" data-l1="' . e(t('قوة كلمة المرور: ضعيفة')) . '" data-l2="' . e(t('قوة كلمة المرور: مقبولة')) . '" data-l3="' . e(t('قوة كلمة المرور: جيدة')) . '" data-l4="' . e(t('قوة كلمة المرور: قوية')) . '">'
+            . '<div class="auth-meter-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>'
+            . '<p class="auth-meter-text" aria-live="polite" data-l0="' . e(t('قوة كلمة المرور')) . '">' . e(t('قوة كلمة المرور')) . '</p></div>'
+            . '<ul class="auth-rules" id="' . e($id) . '-rules">'
+            . '<li class="auth-rule" data-rule="len">' . $dot . $svg('auth-r-ok', 'M5 12.5l4.5 4.5L19 7.5', '2.4') . '<span>' . e(t('8 أحرف على الأقل')) . '</span></li>'
+            . '<li class="auth-rule">' . $dot . '<span>' . e(t('لم تظهر في تسريبات بيانات معروفة (نتحقق عند الإرسال)')) . '</span></li>'
+            . '</ul>';
+    }
+    if ($hint !== '') $h .= '<p class="auth-hint" id="' . e($id) . '-hint">' . e($hint) . '</p>';
+    return $h . '</div>';
 }
 
 /** بعد الدخول: لو كان جاي من لينك دعوة، رجّعه ليه */

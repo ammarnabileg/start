@@ -12,8 +12,8 @@ $inv = $token !== '' ? $st->fetch() : false;
 if (!$inv) {
     unset($_SESSION['invite_token']);
     auth_page(t('لينك الدعوة'), function () {
-        echo t('<p class="text-center text-sm text-slate-600">اللينك ده منتهي أو اتلغى. اطلب لينك جديد من صاحب الشركة.</p>');
-        echo '<a href="' . e(url('dashboard')) . '" class="block text-center link">' . e(t('للصفحة الرئيسية')) . '</a>';
+        echo '<div class="auth-alert auth-alert--warn" role="alert">' . ui_icon('alert', 'auth-alert-i') . t('<p class="text-center text-sm text-slate-600">اللينك ده منتهي أو اتلغى. اطلب لينك جديد من صاحب الشركة.</p>') . '</div>';
+        echo '<a href="' . e(url('dashboard')) . '" class="btn-ghost">' . e(t('للصفحة الرئيسية')) . '</a>';
     });
 }
 
@@ -23,9 +23,9 @@ if (!$me) {
     $_SESSION['invite_token'] = $token;
     auth_page(t('دعوة'), function () use ($inv) {
         ?>
-        <p class="text-center"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b></p>
-        <a href="<?= e(url('register')) ?>" class="btn-primary w-full !py-3 justify-center"><?= e(t('اعمل حساب')) ?></a>
-        <a href="<?= e(url('login')) ?>" class="btn-ghost w-full !py-3 justify-center"><?= e(t('عندي حساب، سجل دخول')) ?></a>
+        <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b></p>
+        <a href="<?= e(url('register')) ?>" class="btn-primary"><?= e(t('اعمل حساب')) ?></a>
+        <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('عندي حساب، سجل دخول')) ?></a>
         <?php
     });
 }
@@ -34,8 +34,8 @@ if (!$me) {
 if ($inv['email'] && strtolower($inv['email']) !== strtolower($me['email'])) {
     unset($_SESSION['invite_token']);
     auth_page(t('دعوة'), function () use ($inv, $me) {
-        echo t('<p class="text-center text-sm text-slate-600">الدعوة دي متبعتة لإيميل تاني. انت داخل بـ <span dir="ltr">') . e($me['email']) . t('</span>. اخرج وادخل بالإيميل الصح، أو اطلب دعوة جديدة.</p>');
-        echo '<a href="' . e(url('dashboard')) . '" class="block text-center link">' . e(t('للصفحة الرئيسية')) . '</a>';
+        echo '<div class="auth-alert auth-alert--warn" role="alert">' . ui_icon('alert', 'auth-alert-i') . t('<p class="text-center text-sm text-slate-600">الدعوة دي متبعتة لإيميل تاني. انت داخل بـ <span dir="ltr">') . e($me['email']) . t('</span>. اخرج وادخل بالإيميل الصح، أو اطلب دعوة جديدة.</p>') . '</div>';
+        echo '<a href="' . e(url('dashboard')) . '" class="btn-ghost">' . e(t('للصفحة الرئيسية')) . '</a>';
     });
 }
 
@@ -80,11 +80,11 @@ if ($status === 'active') {
 
 auth_page(t('دعوة'), function () use ($inv, $token) {
     ?>
-    <p class="text-center"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'])) ?></p>
-    <form method="post" class="space-y-3">
+    <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'])) ?></p>
+    <form method="post">
       <?= csrf_field() ?><input type="hidden" name="t" value="<?= e($token) ?>">
-      <button name="answer" value="accept" class="btn-primary w-full !py-3 justify-center"><?= e(t('موافق، انضم')) ?></button>
-      <button name="answer" value="decline" class="btn-ghost w-full !py-3 justify-center"><?= e(t('رفض')) ?></button>
+      <button name="answer" value="accept" class="btn-primary"><?= e(t('موافق، انضم')) ?></button>
+      <button name="answer" value="decline" class="btn-ghost"><?= e(t('رفض')) ?></button>
     </form>
     <?php
 });
