@@ -16,7 +16,7 @@ function tnd_ai_brief(): string
     $out[] = 'Home country: ' . (function_exists('cx_name') ? cx_name() : '');
     return implode("\n", $out);
 }
-function tnd_ai_sig(): string { return 'v2' . md5((string)preg_replace('/^SEARCH TERMS THE OWNER.*$/mu', '', tnd_ai_brief())); }
+function tnd_ai_sig(): string { return 'v2' . md5((string)preg_replace('/^SEARCH TERMS THE OWNER.*\n/mu', '', tnd_ai_brief())); }
 /** هل الاقتراح المحفوظ ما زال يطابق معرفة الشركة؟ (الصيغة القديمة تبقى صالحة حتى تتغير المعرفة أو يُطلب اقتراح جديد) */
 function tnd_ai_fresh(array $ai): bool { $s = (string)($ai['sig'] ?? ''); return $s !== '' && ($s === tnd_ai_sig() || (function_exists('tg_kb_brief') && $s === md5(tg_kb_brief()))); }
 
