@@ -10,12 +10,12 @@ const TB_NONE = 0; const TB_OPEN = 1; const TB_AWARD = 2; const TB_EMPTY = 3; //
 function tb_db(): void
 {
     static $ok = false; if ($ok) return; $ok = true;
-    if (setting('tender_bids_db', '') === '2') return;
+    if (setting('tender_bids_db', '') === '3') return;
     db()->exec("CREATE TABLE IF NOT EXISTS tender_bids (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, src VARCHAR(20) NOT NULL, tkey VARCHAR(80) NOT NULL, tender_id INT UNSIGNED NULL, grp VARCHAR(160) NULL, company VARCHAR(255) NOT NULL, ckey VARCHAR(140) NOT NULL,
         amount DECIMAL(18,3) NULL, cur CHAR(3) NOT NULL DEFAULT 'SAR', tech VARCHAR(80) NULL, status VARCHAR(80) NULL, awarded DECIMAL(18,3) NULL, win TINYINT NOT NULL DEFAULT 0, opened_at DATE NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         INDEX t (tender_id), INDEX k (src, tkey), INDEX c (ckey)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    foreach (['ADD COLUMN bids_st TINYINT NULL', 'ADD COLUMN bids_at DATETIME NULL', 'ADD COLUMN bids_n SMALLINT UNSIGNED NULL', 'ADD INDEX bids (bids_st, deadline)'] as $q) { try { db()->exec('ALTER TABLE tenders ' . $q); } catch (Throwable $e) {} }
-    save_setting('tender_bids_db', '2');
+    foreach (['ADD COLUMN bids_st TINYINT NULL', 'ADD COLUMN bids_at DATETIME NULL', 'ADD COLUMN bids_n SMALLINT UNSIGNED NULL', 'ADD INDEX bids (bids_st, deadline)', 'ADD COLUMN aw_at DATETIME NULL', 'ADD INDEX aw_at (aw_at)'] as $q) { try { db()->exec('ALTER TABLE tenders ' . $q); } catch (Throwable $e) {} }
+    save_setting('tender_bids_db', '3');
 }
 
 /** مفتاح موحّد لاسم الشركة: بلا الصيغة القانونية، حتى تُحسب الشركة مرة واحدة مهما اختلفت كتابتها */
@@ -108,18 +108,34 @@ function tb_due(array $t, int $hours = 12): bool
     return empty($t['bids_at']) || strtotime($t['bids_at'] . ' UTC') < time() - $hours * 3600;
 }
 
+/** قائمة اعتماد الرسمية للمنافسات التي أُعلنت ترسيتها (المنشورة خلال 3 أشهر): نضع علامة على ما نعرفه منها، فنسأل عن فائزها أولًا */
+function tb_awarded_walk(int $maxPages = 110, int $sec = 420): array
+{
+    tb_db(); $r = ['pages' => 0, 'aw' => 0, 'mark' => 0, 'end' => 0]; $t0 = time(); $at = gmdate('Y-m-d H:i:s');
+    for ($pg = 1; $pg <= $maxPages && time() - $t0 < $sec; $pg++) {
+        $d = tnd_etimad_req(['PageSize' => 24, 'PageNumber' => $pg, 'PublishDateId' => 5, 'TenderCategory' => 6]); $r['pages']++;
+        $ref = []; foreach ($d as $x) if ((int)($x['tenderStatusId'] ?? 0) === 15 && trim((string)($x['referenceNumber'] ?? '')) !== '') $ref[] = (string)$x['referenceNumber']; $r['aw'] += count($ref); // 15 = تم إعلان الترسية
+        if ($ref) { $u = db()->prepare("UPDATE tenders SET aw_at = ? WHERE src = 'etimad' AND COALESCE(bids_st, 0) <> 2 AND ref IN (" . implode(',', array_fill(0, count($ref), '?')) . ')'); $u->execute(array_merge([$at], $ref)); $r['mark'] += $u->rowCount(); }
+        if (count($d) < 24) { $r['end'] = 1; break; } usleep(1500000); // الصفحات بالترتيب وبهدوء
+    }
+    if ($r['end']) save_setting('tb_aw_walk', $at);
+    return $r;
+}
+
 /** جولة اعتماد بهدوء: الأحدث إغلاقًا أولًا، ثم إعادة سؤال ما لم يُعلن. تتوقف فورًا إذا بدأ الموقع يرفض */
 function tb_etimad_tick(int $max = 40, int $sec = 75, ?callable $onAward = null, ?callable $match = null): array
 {
     tb_db(); $r = ['scan' => 0, 'aw' => 0, 'fail' => 0]; $t0 = time(); $bad = 0;
     $base = "SELECT * FROM tenders WHERE src = 'etimad' AND id_str <> '' AND deadline < UTC_TIMESTAMP() - INTERVAL 3 DAY AND "; $rows = [];
-    // ثلثا الجولة لما لم يُسأل عنه قط، والباقي لإعادة سؤال ما لم تُعلن نتيجته
-    $a = db()->query(str_replace('SELECT *', 'SELECT id, name, activity', $base) . 'bids_at IS NULL ORDER BY (deadline < UTC_TIMESTAMP() - INTERVAL 40 DAY) DESC, deadline DESC')->fetchAll(PDO::FETCH_ASSOC);
-    if ($match) { $y = $n = []; foreach ($a as $t) { if ($match($t)) $y[] = $t; else $n[] = $t; } $a = array_merge($y, $n); } // ما يخص مجال شركاتنا أولًا
-    $ids = array_map('intval', array_column(array_slice($a, 0, (int)ceil($max * .7)), 'id'));
-    $a = $ids ? db()->query('SELECT * FROM tenders WHERE id IN (' . implode(',', $ids) . ') ORDER BY FIELD(id, ' . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_ASSOC) : [];
-    $b = db()->query($base . 'COALESCE(bids_st, 0) = 0 AND bids_at < UTC_TIMESTAMP() - INTERVAL 5 DAY AND deadline > UTC_TIMESTAMP() - INTERVAL 240 DAY ORDER BY bids_at LIMIT ' . ($max - count($a)))->fetchAll(PDO::FETCH_ASSOC);
-    foreach (array_merge($a, $b) as $t) {
+    // المعلنة ترسيتها أولًا. وما دامت القائمة حديثة فلا حاجة إلى السؤال عمّا نُشر خلال مدتها ولم يظهر فيها
+    $first = function (array $a) use ($match): array { if (!$match) return $a; $y = $n = []; foreach ($a as $t) { if ($match($t)) $y[] = $t; else $n[] = $t; } return array_merge($y, $n); }; // ما يخص مجال شركاتنا أولًا
+    $full = function (array $a, int $k): array { $ids = array_map('intval', array_column(array_slice($a, 0, max(0, $k)), 'id')); return $ids ? db()->query('SELECT * FROM tenders WHERE id IN (' . implode(',', $ids) . ') ORDER BY FIELD(id, ' . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_ASSOC) : []; };
+    $aw = $full($first(db()->query(str_replace(['SELECT *', ' - INTERVAL 3 DAY'], ['SELECT id, name, activity', ''], $base) . 'aw_at IS NOT NULL AND COALESCE(bids_st, 0) <> 2 AND (bids_at IS NULL OR bids_at < aw_at) ORDER BY deadline DESC')->fetchAll(PDO::FETCH_ASSOC)), $max); $max -= count($aw);
+    if (strtotime((string)setting('tb_aw_walk', '2000-01-01') . ' UTC') > time() - 3 * 86400) $base .= 'published_at < UTC_TIMESTAMP() - INTERVAL 88 DAY AND ';
+    $a = $max < 1 ? [] : db()->query(str_replace('SELECT *', 'SELECT id, name, activity', $base) . 'bids_at IS NULL ORDER BY (deadline < UTC_TIMESTAMP() - INTERVAL 40 DAY) DESC, deadline DESC')->fetchAll(PDO::FETCH_ASSOC);
+    $a = $full($first($a), (int)ceil($max * .7)); // ثلثا الباقي لما لم يُسأل عنه قط، والثلث لإعادة سؤال ما لم تُعلن نتيجته
+    $b = $max - count($a) < 1 ? [] : db()->query($base . 'COALESCE(bids_st, 0) = 0 AND bids_at < UTC_TIMESTAMP() - INTERVAL 5 DAY AND deadline > UTC_TIMESTAMP() - INTERVAL 240 DAY ORDER BY bids_at LIMIT ' . ($max - count($a)))->fetchAll(PDO::FETCH_ASSOC);
+    foreach (array_merge($aw, $a, $b) as $t) {
         if (time() - $t0 > $sec) break;
         try { $s = tb_etimad($t); } catch (Throwable $e) { $s = -1; }
         if ($s === -1 && time() - $t0 < $sec - 40) { sleep(35); try { $s = tb_etimad($t); } catch (Throwable $e) { $s = -1; } } // يطلب الموقع التمهّل (429): ننتظر المدة التي يحددها ثم نعيد مرة واحدة
