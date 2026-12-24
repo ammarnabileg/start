@@ -281,7 +281,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   d.addEventListener('close', function () { if (step === 'end') reset(); else dsave(true); });
   function loading(t, sub) { res.innerHTML = '<div class="rfq-load"><span class="rfq-spin"></span><b>' + esc(t) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; }
   /* المسودة: كل ملف يُرفع يُحفظ في «التسعيرات السابقة» عند الخطوة التي وقف عندها المستخدم، ويكمل منها لاحقًا */
-  function snap() { var j = JSON.parse(JSON.stringify(J)); j.items = (j.items || []).filter(function (it) { return !(it.fresh && !String(it.item || '').trim()); }); j.items.forEach(function (it) { delete it.edit; delete it.fresh; });
+  function snap() { var j = JSON.parse(JSON.stringify(J)); j.items = (j.items || []).filter(function (it) { return !(it.fresh && !String(it.item || '').trim()); }); j.items.forEach(function (it) { delete it.edit; delete it.fresh; delete it.esv; delete it.busy; });
     var c = JSON.parse(JSON.stringify(C)); Object.keys(c).forEach(function (k) { if (!c[k] || typeof c[k] !== 'object') return void delete c[k]; delete c[k].edk; (c[k].extra || []).forEach(function (x) { delete x.edit; }); });
     return { J: j, sel: sel, C: c, G: G, order: order }; }
   function dsave(now) { if (!did || !J || busy || ['items', 'prep'].indexOf(step) < 0) return; clearTimeout(dT); var id = did;
@@ -354,21 +354,47 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   function row(v, i, dist) { var st = ST[v.status] || ['rfq-st-o', v.status || ''], on = sel[i] && sel[i][v.id];
     return '<label class="rfq-row' + (dist ? ' rfq-sub' : '') + (on ? ' on' : '') + (v.mine ? ' rfq-mine' : '') + '"><input type="checkbox" data-it="' + i + '" data-cid="' + v.id + '"' + (on ? ' checked' : '') + '><i class="' + st[0] + '" title="' + esc(T(st[1])) + '"></i><b>' + esc(v.name) + '</b>'
       + (dist ? '<small class="rfq-k">' + esc(T('موزّع')) + '</small>' : '') + (v.brand ? '<small class="rfq-bd">' + esc(T('مذكور في الملف')) + '</small>' : '')
+      + (v.out ? '<button type="button" class="rfq-fo" data-asvc="' + v.id + '" data-u="' + i + '" title="' + esc(T('أضف التخصص إلى الشركة')) + '">' + esc(T('خارج التخصص')) + ' +</button>' : '')
       + (v.reach ? '' : '<small class="rfq-ne">' + esc(T('لا يوجد إيميل')) + '</small>') + '<a data-open="' + v.id + '" title="' + esc(T('فتح')) + '">↗</a></label>'; }
-  function list(it, i, all) { var vs = it.vendors, show = all ? vs : vs.filter(function (v, k) { return k < 6 || (sel[i] && (sel[i][v.id] || (v.dists || []).some(function (x) { return sel[i][x.id]; }))); });
+  function list(it, i, all) { var vs = it.vendors, show = all ? vs : vs.filter(function (v, k) { return k < 6 || v.mine || (sel[i] && (sel[i][v.id] || (v.dists || []).some(function (x) { return sel[i][x.id]; }))); });
     return show.map(function (v) { return row(v, i) + (v.dists || []).map(function (x) { return row(x, i, true); }).join(''); }).join('') + (vs.length > show.length ? '<button type="button" class="rfq-more" data-more="' + i + '">' + esc(T('عرض كل الشركات')) + ' (+' + (vs.length - show.length) + ')</button>' : ''); }
+  /* اختيار تخصص البند: شرائح + بحث، ومنه تُعرض الشركات التي تقدّمه */
+  var svcAll = null, svcP = null;
+  function loadSvcs() { return svcP || (svcP = post({ action: 'rfq_svcs' }).then(function (j) { svcAll = (j && j.items) || []; }).catch(function () { svcP = null; })); }
+  function esv(it) { return it.esv || (it.esv = (it.services || []).slice()); }
+  function spHtml(it) { return '<div class="rfq-sp-b">' + esv(it).map(function (x, k) { return '<span class="rfq-sp-c" dir="auto">' + esc(x) + '<button type="button" data-spx="' + k + '" aria-label="' + esc(T('حذف')) + '">×</button></span>'; }).join('')
+    + '<input type="search" data-spq autocomplete="off" dir="auto" placeholder="' + esc(esv(it).length ? T('أضف تخصصًا آخر…') : T('اختر التخصص أو ابحث عنه…')) + '"></div><div class="rfq-sp-l" hidden></div>'; }
+  function spList(box) { var it = byU(box.dataset.sp), l = box.querySelector('.rfq-sp-l'), q = box.querySelector('[data-spq]').value.trim().toLowerCase(); if (!it) return; l.hidden = false;
+    if (!svcAll) { l.innerHTML = '<small>' + esc(T('نحمّل التخصصات…')) + '</small>'; loadSvcs().then(function () { if (box.isConnected && svcAll) spList(box); }); return; }
+    var on = {}; esv(it).forEach(function (x) { on[x.toLowerCase()] = 1; }); var r = svcAll.filter(function (x) { return !on[x[0].toLowerCase()] && (!q || x[0].toLowerCase().indexOf(q) >= 0); });
+    l.innerHTML = r.length ? r.map(function (x) { return '<button type="button" data-spa="' + esc(x[0]) + '"><span dir="auto">' + esc(x[0]) + '</span><em class="' + (x[1] ? '' : 'z') + '">' + esc(nCos(x[1])) + '</em></button>'; }).join('') : '<small>' + esc(T('لا يوجد تخصص بهذا الاسم في قاعدة المعرفة.')) + '</small>'; }
+  function spDraw(box, open) { box.innerHTML = spHtml(byU(box.dataset.sp)); var i = box.querySelector('[data-spq]'); if (open) { i.focus(); spList(box); } }
+  res.addEventListener('focusin', function (e) { if (e.target.dataset && e.target.dataset.spq != null) spList(e.target.closest('[data-sp]')); });
+  res.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.spq != null) spList(e.target.closest('[data-sp]')); });
+  res.addEventListener('keydown', function (e) { if (!e.target.dataset || e.target.dataset.spq == null) return; var bx = e.target.closest('[data-sp]'), l = bx.querySelector('.rfq-sp-l');
+    if (e.key === 'Enter') { e.preventDefault(); var f1 = l.querySelector('[data-spa]'); if (f1 && !l.hidden) f1.click(); } else if (e.key === 'Escape' && !l.hidden) { e.preventDefault(); e.stopPropagation(); l.hidden = true; } else if (e.key === 'Backspace' && !e.target.value) { var it = byU(bx.dataset.sp); if (esv(it).length) { esv(it).pop(); spDraw(bx, true); } } });
+  res.addEventListener('click', function (e) { var a = e.target.closest('[data-spa],[data-spx]'), bx = e.target.closest('[data-sp]'); res.querySelectorAll('[data-sp]').forEach(function (b) { if (b !== bx) b.querySelector('.rfq-sp-l').hidden = true; });
+    if (!bx) return; if (a) { var it = byU(bx.dataset.sp), l = esv(it); if (a.dataset.spa != null) { if (l.length < 6) l.push(a.dataset.spa); } else l.splice(+a.dataset.spx, 1); return spDraw(bx, a.dataset.spa != null); } bx.querySelector('[data-spq]').focus(); });
+  /* تغيّر التخصص: نجلب شركاته، ونُبقي ما اختاره المستخدم أو أضافه بنفسه */
+  function bySvc(it) { var g0 = gen, u = it.uid, want = it.services.join('|'); it.busy = true; redrawItem(u);
+    (it.services.length ? post({ action: 'rfq_bysvc', services: it.services }) : Promise.resolve({ ok: true, items: [] })).then(function (j) { if (g0 !== gen || !J || byU(u) !== it || it.services.join('|') !== want) return; if (!j || !j.ok) throw new Error((j && j.error) || T('حدثت مشكلة.'));
+      var s = sel[u] = sel[u] || {}, old = {}, got = {}; it.vendors.forEach(function (v) { old[v.id] = v; }); var l = j.items.map(function (v) { got[v.id] = 1; var o = old[v.id]; if (o) { v.brand = o.brand; if (o.mine) v.mine = true; } return v; });
+      it.vendors.forEach(function (v) { if (got[v.id]) return; var keep = v.mine || v.brand || s[v.id] || (v.dists || []).some(function (x) { return s[x.id]; }); if (keep) { if (it.services.length && !v.brand) v.out = 1; else delete v.out; l.push(v); } });
+      it.vendors = l; if (!picked(u)) l.filter(function (v) { return v.status === 'active' && v.reach; }).slice(0, 3).forEach(function (v) { s[v.id] = true; }); delete it.busy; if (!it.edit) redrawItem(u); dsave(); })
+      .catch(function (e) { if (g0 !== gen) return; delete it.busy; if (!it.edit) redrawItem(u); fail(e.message); }); }
   function itemHtml(it, k) { var u = it.uid;
     if (it.edit) return '<li data-item="' + u + '" class="rfq-ed"><span class="rfq-n">' + (k + 1) + '</span><div class="min-w-0 flex-1"><div class="rfq-edf">'
       + '<label class="rfq-lb">' + esc(T('البند')) + '<input class="rfq-in" data-ef="item" dir="auto" value="' + esc(it.item) + '" placeholder="' + esc(T('مثال: Cisco Catalyst 9300 48-port')) + '"></label>'
       + '<label class="rfq-lb rfq-edq">' + esc(T('الكمية')) + '<input class="rfq-in" data-ef="qty" dir="auto" value="' + esc(it.qty) + '"></label>'
-      + '<label class="rfq-lb rfq-eds">' + esc(T('المواصفات')) + '<input class="rfq-in" data-ef="spec" dir="auto" value="' + esc(it.spec) + '"></label></div>'
+      + '<label class="rfq-lb rfq-eds">' + esc(T('المواصفات')) + '<input class="rfq-in" data-ef="spec" dir="auto" value="' + esc(it.spec) + '"></label>'
+      + '<div class="rfq-lb rfq-eds">' + esc(T('التخصص')) + '<div class="rfq-sp" data-sp="' + u + '">' + spHtml(it) + '</div><small>' + esc(T('بعد الحفظ نعرض الشركات التي تقدّم هذا التخصص لتختار منها.')) + '</small></div></div>'
       + '<div class="rfq-edb"><button type="button" class="btn-primary" data-esave="' + u + '">' + esc(T('حفظ')) + '</button><button type="button" class="btn-ghost" data-ecancel="' + u + '">' + esc(T('إلغاء')) + '</button></div></div></li>';
     return '<li data-item="' + u + '"' + (it.mine ? ' class="rfq-mine-li"' : '') + '><span class="rfq-n">' + (k + 1) + '</span><div class="min-w-0 flex-1"><div class="rfq-it"><b dir="auto">' + esc(it.item) + '</b>' + (it.qty ? '<span class="rfq-q">× ' + esc(it.qty) + '</span>' : '')
       + '<span class="rfq-iact"><button type="button" data-edit="' + u + '" title="' + esc(T('تعديل')) + '">✎</button><button type="button" data-idel="' + u + '" title="' + esc(T('حذف')) + '">🗑</button></span></div>'
       + (it.spec ? '<p dir="auto">' + esc(it.spec) + '</p>' : '')
       + (it.services.length ? '<div class="rfq-svc">' + it.services.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>' : '')
       + '<div class="rfq-clh"><span data-cnt></span>' + (it.vendors.length ? '<button type="button" data-all="' + u + '">' + esc(T('اختر الكل')) + '</button><button type="button" data-none="' + u + '">' + esc(T('إلغاء الاختيار')) + '</button>' : '') + '</div>'
-      + '<div class="rfq-cl" data-list="' + u + '">' + (it.vendors.length ? list(it, u) : '<span class="rfq-none">' + esc(T('لا يوجد مورد مسجّل لهذا البند بعد. أضف شركة بالبحث.')) + '</span>') + '</div>'
+      + '<div class="rfq-cl" data-list="' + u + '">' + (it.busy ? '<span class="rfq-none"><i class="rfq-spin"></i> ' + esc(T('نبحث عن الشركات التي تقدّم هذا التخصص…')) + '</span>' : it.vendors.length ? list(it, u) : '<span class="rfq-none">' + (it.services.length ? esc(T('لا توجد شركة مسجّلة بهذا التخصص بعد. أضف أي شركة بالبحث.')) : esc(T('اختر تخصص البند لنعرض الشركات التي تقدّمه، أو أضف شركة بالبحث.')) + ' <button type="button" class="rfq-lnk" data-edit="' + u + '">' + esc(T('اختر التخصص')) + '</button>') + '</span>') + '</div>'
       + '<div class="rfq-find"><button type="button" class="rfq-add" data-find="' + u + '">+ ' + esc(T('أضف شركة')) + '</button></div></div></li>'; }
   function drawItems() {
     step = 'items'; var j = J; stamp(); setTimeout(function () { dsave(); }, 0); var n = j.items.length, h = '';
@@ -383,15 +409,29 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     var e1 = res.querySelector('.rfq-ed input'); if (e1) e1.focus();
   }
   function redrawItem(u) { var it = byU(u), li = res.querySelector('[data-item="' + u + '"]'); if (!it || !li) return drawItems(); li.outerHTML = itemHtml(it, J.items.indexOf(it)); updGo(); }
-  function finder(u, box) { box.innerHTML = '<div class="rfq-fs"><input class="rfq-in" type="search" data-fq="' + u + '" placeholder="' + esc(T('ابحث باسم الشركة أو الدومين')) + '" autocomplete="off"><div class="rfq-fr"></div></div>'; box.querySelector('input').focus(); }
+  /* هل تخصص الشركة ضمن خدمات البند؟ */
+  function fits(it, v) { var h = {}; (v.svc || []).forEach(function (x) { h[String(x).toLowerCase()] = 1; }); return (it.services || []).some(function (x) { return h[String(x).toLowerCase()]; }); }
+  function askSvc(it, v) { /* سؤال بعد اختيار شركة من خارج التخصص: نضيف التخصص إليها أم نكمل دونه */
+    return new Promise(function (ok) { var g = document.createElement('dialog'), done = null; g.className = 'rfq-sq w-[min(480px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl';
+      g.innerHTML = '<form method="dialog" class="p-6"><h3 class="text-base font-bold text-ink-900 mb-1">' + esc(T('هل تضيف التخصص إلى الشركة؟')) + '</h3><p class="text-sm text-ink-600 leading-7"><bdi><b>' + esc(v.name) + '</b></bdi> ' + esc(T('اختيرت للبند، لكنها غير مسجّلة بتخصصه. لو أضفت التخصص إليها، سنرشّحها تلقائيًا في الطلبات القادمة.')) + '</p>'
+        + '<div class="rfq-sq-l">' + it.services.map(function (x, k) { return '<label><input type="checkbox" value="' + esc(x) + '"' + (k === 0 ? ' checked' : '') + '><span dir="auto">' + esc(x) + '</span></label>'; }).join('') + '</div>'
+        + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + esc(T('لا، أكمل دون إضافة')) + '</button><button type="submit" class="btn-primary" data-ok>' + esc(T('نعم، أضف التخصص')) + '</button></div></form>';
+      document.body.appendChild(g); var b = g.querySelector('[data-ok]'), pk = function () { return [].slice.call(g.querySelectorAll('input:checked')).map(function (x) { return x.value; }); };
+      g.addEventListener('change', function () { b.disabled = !pk().length; }); g.querySelector('[data-x]').onclick = function () { g.close(); }; g.querySelector('form').onsubmit = function (e) { e.preventDefault(); done = pk(); g.close(); };
+      g.addEventListener('close', function () { g.remove(); ok(done); }); g.showModal(); setTimeout(function () { b.focus(); }, 30); }); }
+  function offerSvc(u, id) { var it = byU(u), v = it && it.vendors.filter(function (x) { return x.id === id; })[0], g0 = gen; if (!v || !it.services.length) return;
+    askSvc(it, v).then(function (l) { if (!l || !l.length) return; return post({ action: 'rfq_addsvc', id: id, services: l }).then(function (j) { if (g0 !== gen) return; if (!j || !j.ok) throw new Error((j && j.error) || T('حدثت مشكلة.'));
+      J.items.forEach(function (z) { z.vendors.forEach(function (w) { if (w.id !== id) return; svcAll = svcP = null; w.svc = j.svc; if (w.out && fits(z, w)) delete w.out; }); if (res.querySelector('[data-item="' + z.uid + '"]') && !z.edit && z.vendors.some(function (w) { return w.id === id; })) redrawItem(z.uid); }); dsave(); }); }).catch(function (e) { if (g0 === gen) fail(e.message); }); }
+  function finder(u, box) { setTimeout(function () { find(u, box.querySelector('input')); }, 0); box.innerHTML = '<div class="rfq-fs"><input class="rfq-in" type="search" data-fq="' + u + '" placeholder="' + esc(T('اختر أي شركة، أو ابحث بالاسم أو الدومين أو التخصص')) + '" autocomplete="off"><div class="rfq-fr"></div></div>'; box.querySelector('input').focus(); }
+  var fSeq = 0; function find(u, inp) { if (!inp) return; var out = inp.nextElementSibling, sq = ++fSeq; post({ action: 'rfq_find', q: inp.value.trim() }).then(function (j) { if (sq !== fSeq || !inp.isConnected) return; var it = byU(u), have = {}; if (!it) return; it.vendors.forEach(function (x) { have[x.id] = 1; });
+      var l = j.items || []; l.forEach(function (x) { x.fit = !it.services.length || fits(it, x); }); l.sort(function (x, y) { return (have[x.id] ? 1 : 0) - (have[y.id] ? 1 : 0); }); out._items = l;
+      out.innerHTML = l.length ? l.map(function (x, k) { return '<button type="button" data-fpick="' + k + '"' + (have[x.id] ? ' disabled' : '') + '><span class="rfq-fav">' + esc(String(x.name).charAt(0).toUpperCase()) + '</span><span><b>' + esc(x.name) + '</b><small><bdi>' + esc((x.svc || []).slice(0, 3).join(' · ') || x.domain || '') + '</bdi></small></span>' + (have[x.id] ? '<em>' + esc(T('مضافة')) + '</em>' : (x.fit ? '' : '<em class="rfq-fo">' + esc(T('خارج التخصص')) + '</em>') + (x.reach ? '' : '<em class="rfq-ne">' + esc(T('لا يوجد إيميل')) + '</em>')) + '</button>'; }).join('') : '<small class="rfq-fe">' + esc(T('لا توجد شركة بهذا الاسم. أضفها من «شركة جديدة» أولًا.')) + '</small>'; }).catch(function () {}); }
   var ft; res.addEventListener('input', function (e) {
     var hf = e.target.dataset.hf; if (hf && J) { J[hf] = e.target.value; e.target.classList.remove('rfq-bad'); return; }
-    var u = e.target.dataset.fq; if (!u) return; var v = e.target.value.trim(), out = e.target.nextElementSibling; clearTimeout(ft); if (v.length < 2) { out.innerHTML = ''; return; }
-    ft = setTimeout(function () { post({ action: 'rfq_find', q: v }).then(function (j) { var it = byU(u), have = {}; (it ? it.vendors : []).forEach(function (x) { have[x.id] = 1; });
-      out._items = j.items || []; out.innerHTML = (j.items || []).length ? j.items.map(function (x, k) { return '<button type="button" data-fpick="' + k + '"' + (have[x.id] ? ' disabled' : '') + '><span class="rfq-fav">' + esc(String(x.name).charAt(0).toUpperCase()) + '</span><span><b>' + esc(x.name) + '</b><small dir="ltr">' + esc(x.domain || '') + '</small></span>' + (have[x.id] ? '<em>' + esc(T('مضافة')) + '</em>' : x.reach ? '' : '<em class="rfq-ne">' + esc(T('لا يوجد إيميل')) + '</em>') + '</button>'; }).join('') : '<small class="rfq-fe">' + esc(T('لا توجد شركة بهذا الاسم. أضفها من «شركة جديدة» أولًا.')) + '</small>'; }); }, 250);
+    var u = e.target.dataset.fq; if (!u) return; clearTimeout(ft); var inp = e.target; ft = setTimeout(function () { find(u, inp); }, 250);
   });
   res.addEventListener('change', function (e) {
-    var c = e.target.closest('input[type=checkbox][data-it]'); if (c) { var k = c.dataset.it; sel[k] = sel[k] || {}; sel[k][c.dataset.cid] = c.checked; c.closest('.rfq-row').classList.toggle('on', c.checked); updGo(); return; }
+    var c = e.target.closest('input[type=checkbox][data-it]'); if (c) { var k = c.dataset.it; sel[k] = sel[k] || {}; sel[k][c.dataset.cid] = c.checked; res.querySelectorAll('input[data-it="' + k + '"][data-cid="' + c.dataset.cid + '"]').forEach(function (x) { x.checked = c.checked; x.closest('.rfq-row').classList.toggle('on', c.checked); }); updGo(); return; }
     var sn = e.target.closest('input[name=rfq-snd]'); if (sn) return updSend();
   });
   res.addEventListener('click', function (e) {
@@ -402,13 +442,14 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
       res.querySelector('[data-list="' + ix + '"]').innerHTML = list(iv, ix, on); updGo(); return; }
     var ed = e.target.closest('[data-edit]'); if (ed) { byU(ed.dataset.edit).edit = true; return redrawItem(ed.dataset.edit); }
     var es = e.target.closest('[data-esave]'); if (es) { var u1 = es.dataset.esave, it1 = byU(u1), li1 = es.closest('li'), nm = li1.querySelector('[data-ef=item]').value.trim(); if (!nm) { li1.querySelector('[data-ef=item]').focus(); return; }
-      it1.item = nm; it1.qty = li1.querySelector('[data-ef=qty]').value.trim(); it1.spec = li1.querySelector('[data-ef=spec]').value.trim(); it1.edit = false; it1.mine = true; delete it1.fresh; return redrawItem(u1); }
-    var ec = e.target.closest('[data-ecancel]'); if (ec) { var it2 = byU(ec.dataset.ecancel); if (it2.fresh) { J.items.splice(J.items.indexOf(it2), 1); delete sel[it2.uid]; return drawItems(); } it2.edit = false; return redrawItem(it2.uid); }
+      it1.item = nm; it1.qty = li1.querySelector('[data-ef=qty]').value.trim(); it1.spec = li1.querySelector('[data-ef=spec]').value.trim(); it1.edit = false; it1.mine = true; delete it1.fresh; var ns = esv(it1), ch1 = ns.join('|') !== (it1.services || []).join('|'); it1.services = ns; delete it1.esv; return ch1 ? bySvc(it1) : redrawItem(u1); }
+    var ec = e.target.closest('[data-ecancel]'); if (ec) { var it2 = byU(ec.dataset.ecancel); if (it2.fresh) { J.items.splice(J.items.indexOf(it2), 1); delete sel[it2.uid]; return drawItems(); } it2.edit = false; delete it2.esv; return redrawItem(it2.uid); }
     var dl2 = e.target.closest('[data-idel]'); if (dl2) { var it3 = byU(dl2.dataset.idel); var gi = function () { J.items.splice(J.items.indexOf(it3), 1); delete sel[it3.uid]; drawItems(); }; if (picked(it3.uid) || it3.vendors.length) { vdAsk(T('حذف هذا البند من الطلب؟'), { danger: true }).then(function (ok) { if (ok) gi(); }); return; } return gi(); }
     if (e.target.closest('[data-iadd]')) { J.items.push({ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }); return drawItems(); }
     var fd2 = e.target.closest('[data-find]'); if (fd2) return finder(fd2.dataset.find, fd2.parentNode);
     var fp = e.target.closest('[data-fpick]'); if (fp) { var fr = fp.closest('.rfq-fr'), x = fr._items[+fp.dataset.fpick], u3 = fr.previousElementSibling.dataset.fq, it4 = byU(u3);
-      if (!it4.vendors.some(function (v) { return v.id === x.id; })) { x.mine = true; it4.vendors.push(x); } sel[u3] = sel[u3] || {}; sel[u3][x.id] = true; J.nv = (J.nv || 0) + 1; return redrawItem(u3); }
+      if (!it4.vendors.some(function (v) { return v.id === x.id; })) { x.mine = true; if (!x.fit) x.out = 1; delete x.fit; it4.vendors.push(x); } sel[u3] = sel[u3] || {}; sel[u3][x.id] = true; J.nv = (J.nv || 0) + 1; redrawItem(u3); if (x.out) offerSvc(u3, x.id); return; }
+    var as = e.target.closest('[data-asvc]'); if (as) { e.preventDefault(); e.stopPropagation(); return offerSvc(as.dataset.u, +as.dataset.asvc); }
     var rb = e.target.closest('[data-re],[data-rd],[data-rs],[data-rc],[data-radd]'); if (rb) return rowAct(rb);
     var pv = e.target.closest('[data-pv]'); if (pv) { var cd = pv.closest('[data-card]'), v = pv.dataset.pv === 'view'; cd.querySelectorAll('[data-pv]').forEach(function (x) { x.classList.toggle('on', x === pv); });
       cd.querySelector('.rfq-epane').hidden = v; var box = cd.querySelector('.rfq-pv'); box.hidden = !v; if (v) box.innerHTML = pvHtml(+cd.dataset.card); return; }
@@ -466,7 +507,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     var at = G.atts.filter(function (a) { return !c.off[a.tok]; }).concat(c.own);
     var br = function (t) { return esc(t).replace(/\n/g, '<br>'); };
     return '<div class="rfq-pvm" dir="ltr"><div class="rfq-pvh"><div><span>From</span><b>' + esc(from || '—') + '</b></div><div><span>To</span><b>' + esc(c.to.join(', ') || '—') + '</b></div><div><span>Subject</span><b dir="auto">' + esc(c.subject) + '</b></div></div>'
-      + '<div class="rfq-pvb" dir="auto">' + (links.logo ? '<img class="rfq-pvl" src="' + esc(links.logo) + '" alt="">' : '') + br(c.body) + (it.length ? '<table><tr><th>#</th><th>Item</th><th>Qty</th></tr>' + it.map(function (x, k) { return '<tr><td>' + (k + 1) + '</td><td dir="auto">' + esc(x.item) + (x.spec ? '<small>' + esc(x.spec) + '</small>' : '') + '</td><td>' + esc(x.qty) + '</td></tr>'; }).join('') + '</table>' : '') + (c.footer ? '<p>' + br(c.footer) + '</p>' : '') + '</div>'
+      + '<div class="rfq-pvb" dir="auto">' + lgHtml('rfq-pvl') + br(c.body) + (it.length ? '<table><tr><th>#</th><th>Item</th><th>Qty</th></tr>' + it.map(function (x, k) { return '<tr><td>' + (k + 1) + '</td><td dir="auto">' + esc(x.item) + (x.spec ? '<small>' + esc(x.spec) + '</small>' : '') + '</td><td>' + esc(x.qty) + '</td></tr>'; }).join('') + '</table>' : '') + (c.footer ? '<p>' + br(c.footer) + '</p>' : '') + '</div>'
       + (at.length ? '<div class="rfq-pva">' + at.map(function (a) { return '<span>📎 <bdi>' + esc(a.name) + '</bdi></span>'; }).join('') + '</div>' : '') + '</div>'; }
   function rowsRedraw(id) { var box = res.querySelector('[data-rows="' + id + '"]'); if (box) box.innerHTML = rowsHtml(id); var cd = res.querySelector('[data-card="' + id + '"] .rfq-mail-h small'); if (cd) { var c = C[id], na = G.atts.filter(function (a) { return !c.off[a.tok]; }).length + c.own.length; cd.textContent = nItems(itemsOf(id).filter(function (x) { return x.item; }).length) + (na ? ' · 📎 ' + na : ''); } var f1 = box && box.querySelector('.rfq-tr-ed input'); if (f1) f1.focus(); }
   function rowAct(b) { var cd = b.closest('[data-card]'), id = +cd.dataset.card, c = C[id]; c.ov = c.ov || {}; c.extra = c.extra || [];
@@ -496,11 +537,78 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   function canSend() { return order.filter(function (id) { return C[id].to.length; }).length; }
   function updSend() { var n = canSend(), s = res.querySelector('input[name=rfq-snd]:checked'), x = order.length - n; go.textContent = T('أرسل الرسائل') + ' (' + n + ')'; go.disabled = !n || !s;
     meta.innerHTML = '<b>' + esc(nMsgs(n)) + '</b>' + (x ? ' · <em>' + x + ' ' + esc(T('بلا إيميل ولن تُرسل')) + '</em>' : ''); }
+  /* ---------- شعار الرسائل: تغيير الصورة وتأثيرات عليها. المعالجة في المتصفح، والصورة المعروضة هي نفسها المرسلة ---------- */
+  var FX = [['none', 'الأصلي'], ['gray', 'أبيض وأسود'], ['w2b', 'الأبيض يصبح أسود'], ['b2w', 'الأسود يصبح أبيض'], ['invert', 'عكس كل الألوان'], ['black', 'أسود بالكامل'], ['white', 'أبيض بالكامل']];
+  var LB = { s: [140, 36], m: [200, 56], l: [300, 84] }, lgImg = {}, lgOpen = false, lgP = null, lgT = null, lgSeq = 0, lgOut = {}, lgMsg = '';
+  var lgFile = document.createElement('input'); lgFile.type = 'file'; lgFile.accept = 'image/*'; lgFile.hidden = true; d.appendChild(lgFile);
+  function lgNew() { return { src: '', kid: links.logo_id || 0, fx: 'none', bg: '', ab: 0, rm: 0, sz: 'm', off: 0, out: '' }; }
+  function lgSrc() { var l = G && G.lg; return l && l.src ? V.url + (V.url.indexOf('?') < 0 ? '?' : '&') + 'ajax=rfq_logo&h=' + l.src : links.logo || ''; }
+  function lgPlain(l) { return !l || (!l.src && !l.off && l.fx === 'none' && !l.bg && !l.rm && l.sz === 'm'); }
+  /* الصورة الأصلية على لوحة رسم موحّدة، مع معرفة هل لها خلفية بلون واحد */
+  function lgBase(u) { if (!u) return Promise.reject(new Error('no logo')); if (!lgImg[u]) { lgImg[u] = new Promise(function (ok, no) { var im = new Image(); im.onload = function () {
+      var w = im.naturalWidth || 600, h = im.naturalHeight || 600, k = Math.min(1200 / w, 600 / h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      var x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+      try { var D = x.getImageData(0, 0, c.width, c.height).data, W = c.width, H = c.height, q = [0, W - 1, (H - 1) * W, H * W - 1].map(function (i) { return [D[i * 4], D[i * 4 + 1], D[i * 4 + 2], D[i * 4 + 3]]; });
+        var solid = q.every(function (p) { return p[3] > 250 && Math.abs(p[0] - q[0][0]) + Math.abs(p[1] - q[0][1]) + Math.abs(p[2] - q[0][2]) < 40; }); ok({ c: c, bg: solid ? q[0] : null }); } catch (e) { no(e); } };
+      im.onerror = function () { no(new Error(T('تعذّر قراءة الصورة. جرّب PNG أو JPG.'))); }; im.src = u; }); lgImg[u].catch(function () { delete lgImg[u]; }); } return lgImg[u]; }
+  function lgRender(b, l, mw, mh) { var k0 = Math.min(1, Math.max(mw * 2 / b.c.width, mh * 2 / b.c.height)), s = document.createElement('canvas'); s.width = Math.max(1, Math.round(b.c.width * k0)); s.height = Math.max(1, Math.round(b.c.height * k0));
+    var x = s.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(b.c, 0, 0, s.width, s.height); var W = s.width, H = s.height, im = x.getImageData(0, 0, W, H), D = im.data, fx = l.fx, g = l.rm ? b.bg : null, x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (var i = 0, n = 0; i < D.length; i += 4, n++) { var r = D[i], gg = D[i + 1], bl = D[i + 2], a = D[i + 3];
+      if (g) { var df = Math.max(Math.abs(r - g[0]), Math.abs(gg - g[1]), Math.abs(bl - g[2])), ka = Math.min(1, Math.max(0, (df - 10) / 60)); if (ka > 0 && ka < 1) { r = g[0] + (r - g[0]) / ka; gg = g[1] + (gg - g[1]) / ka; bl = g[2] + (bl - g[2]) / ka; } a *= ka; }
+      if (fx === 'gray') r = gg = bl = .299 * r + .587 * gg + .114 * bl;
+      else if (fx === 'invert') { r = 255 - r; gg = 255 - gg; bl = 255 - bl; }
+      else if (fx === 'black') r = gg = bl = 0; else if (fx === 'white') r = gg = bl = 255;
+      else if (fx === 'w2b' || fx === 'b2w') { var m = Math.max(r, gg, bl) - Math.min(r, gg, bl), t = Math.min(1, Math.max(0, 1 - (m - 24) / 40)), F = fx === 'w2b' ? Math.min : Math.max; r += (F(r, 255 - r) - r) * t; gg += (F(gg, 255 - gg) - gg) * t; bl += (F(bl, 255 - bl) - bl) * t; }
+      D[i] = r; D[i + 1] = gg; D[i + 2] = bl; D[i + 3] = a; if (a > 8) { var px = n % W, py = (n - px) / W; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; } }
+    var wn = 0, vn = 0; for (i = 0; i < D.length; i += 16) if (D[i + 3] > 128) { vn++; if (Math.min(D[i], D[i + 1], D[i + 2]) > 232) wn++; }
+    x.putImageData(im, 0, 0); if (x1 < 0) { x0 = y0 = 0; x1 = W - 1; y1 = H - 1; }
+    var cw = x1 - x0 + 1, ch = y1 - y0 + 1, pd = l.bg ? Math.round(Math.min(cw, ch) * .22) : 0, tw = cw + pd * 2, th = ch + pd * 2, k = Math.min(1, mw / tw, mh / th), o = document.createElement('canvas'); o.width = Math.max(1, Math.round(tw * k)); o.height = Math.max(1, Math.round(th * k));
+    var y = o.getContext('2d'); y.imageSmoothingQuality = 'high'; if (l.bg) { y.fillStyle = l.bg; y.fillRect(0, 0, o.width, o.height); } y.drawImage(s, x0, y0, cw, ch, pd * k, pd * k, cw * k, ch * k); o._white = vn ? wn / vn : 0; return o; }
+  function lgFit(w, h, sz) { var b = LB[sz] || LB.m, k = Math.min(b[0] / w, b[1] / h); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; }
+  /* الشعار كما يظهر في الرسالة */
+  function lgHtml(cls) { var l = G && G.lg; if (l && l.off) return ''; if (lgPlain(l)) return links.logo ? '<img class="' + cls + '" src="' + esc(links.logo) + '" alt="">' : '';
+    if (lgOut.k !== JSON.stringify([l.src, l.fx, l.bg, l.rm])) return ''; var z = lgFit(lgOut.w, lgOut.h, l.sz); return '<img class="' + cls + ' rfq-lgx" src="' + lgOut.u + '" width="' + z[0] + '" height="' + z[1] + '" style="width:' + z[0] + 'px;height:' + z[1] + 'px" alt="">'; }
+  function lgDraw() { var box = $('rfq-lg'); if (!box || !G) return; var l = G.lg || lgNew(), has = !!lgSrc(), cur = lgPlain(G.lg), nm = (FX.filter(function (f) { return f[0] === l.fx; })[0] || FX[0])[1], prev = lgHtml('rfq-lg-i');
+    var st = l.off ? T('الرسائل ستُرسل بدون شعار.') : !has ? T('ارفع شعارًا ليظهر في أعلى كل رسالة.') : (l.src ? T('شعار مرفوع لهذه الرسائل') : T('من ملف الشركة في قاعدة المعرفة')) + (l.fx !== 'none' ? ' · ' + T(nm) : '');
+    var h = '<div class="rfq-lg-h"><span class="rfq-lg-pv">' + (l.off ? '<em>' + esc(T('بدون شعار')) + '</em>' : prev || (has ? '<i class="rfq-spin"></i>' : '<em>🏷</em>')) + '</span><span class="rfq-lg-t"><b>' + esc(T('شعار الشركة في أعلى كل رسالة')) + '</b><small>' + esc(st) + '</small></span>'
+      + (has ? '<button type="button" class="btn-ghost" data-lg="open">' + esc(lgOpen ? T('إخفاء') : T('تعديل الشعار')) + '</button>' : '<button type="button" class="btn-ghost" data-lg="up">' + esc(T('ارفع شعارًا')) + '</button>') + '</div>';
+    if (lgOpen && has) { var sw = [['', T('شفاف')], ['#ffffff', T('أبيض')], ['#111111', T('أسود')]], cst = l.bg && l.bg !== '#ffffff' && l.bg !== '#111111';
+      h += '<div class="rfq-lg-b' + (l.off ? ' off' : '') + '"><div class="rfq-lg-g"><h4>' + esc(T('التأثير')) + '</h4><div class="rfq-lg-fx">' + FX.map(function (f) { return '<button type="button" data-lgfx="' + f[0] + '" class="' + (l.fx === f[0] ? 'on' : '') + '" aria-pressed="' + (l.fx === f[0]) + '"><span class="rfq-lg-th' + (f[0] === 'white' ? ' dk' : '') + '" data-th="' + f[0] + '"></span><small>' + esc(T(f[1])) + '</small></button>'; }).join('') + '</div></div>'
+        + '<div class="rfq-lg-r"><div class="rfq-lg-g"><h4>' + esc(T('الخلفية خلف الشعار')) + '</h4><div class="rfq-lg-sw">' + sw.map(function (w) { return '<button type="button" data-lgbg="' + w[0] + '" class="' + (l.bg === w[0] ? 'on' : '') + '"><i style="' + (w[0] ? 'background:' + w[0] : '') + '"' + (w[0] ? '' : ' class="tr"') + '></i>' + esc(w[1]) + '</button>'; }).join('') + '<label class="' + (cst ? 'on' : '') + '"><input type="color" data-lgc value="' + (cst ? l.bg : '#0b8f4d') + '">' + esc(T('لون آخر')) + '</label></div></div>'
+        + '<div class="rfq-lg-g"><h4>' + esc(T('الحجم')) + '</h4><div class="rfq-lg-sw">' + [['s', T('صغير')], ['m', T('متوسط')], ['l', T('كبير')]].map(function (z) { return '<button type="button" data-lgsz="' + z[0] + '" class="' + (l.sz === z[0] ? 'on' : '') + '">' + esc(z[1]) + '</button>'; }).join('') + '</div></div></div>'
+        + '<label class="rfq-lg-ck" data-lgrm hidden><input type="checkbox" data-lgk="rm"' + (l.rm ? ' checked' : '') + '>' + esc(T('إزالة لون الخلفية من صورة الشعار')) + '</label>'
+        + '<div class="rfq-lg-a"><button type="button" class="btn-ghost" data-lg="up">⬆ ' + esc(T('ارفع شعارًا آخر')) + '</button>' + (cur ? '' : '<button type="button" class="btn-ghost" data-lg="reset">↺ ' + esc(links.logo ? T('الرجوع لشعار ملف الشركة') : T('إزالة الشعار المرفوع')) + '</button>') + '<button type="button" class="btn-ghost" data-lg="def">' + esc(lgMsg || T('اعتمده لكل الطلبات القادمة')) + '</button></div></div>'
+        + '<label class="rfq-lg-ck"><input type="checkbox" data-lgk="off"' + (l.off ? ' checked' : '') + '>' + esc(T('أرسل الرسائل بدون شعار')) + '</label>'; }
+    if (has && !l.off && !l.bg) h += '<div class="rfq-lg-w" hidden><span>⚠ ' + esc(T('جزء من شعارك أبيض، ولن يظهر على خلفية الرسالة البيضاء.')) + '</span><button type="button" data-lg="w2b">' + esc(T('اجعل الأبيض أسود')) + '</button><button type="button" data-lg="dark">' + esc(T('ضع خلفية سوداء')) + '</button></div>';
+    box.innerHTML = h; box.classList.toggle('rfq-mine', JSON.stringify(lgKey(G.lg)) !== JSON.stringify(lgKey(G.lg0)));
+    var wb = box.querySelector('.rfq-lg-w'); if (wb) lgBase(lgSrc()).then(function (b) { if (b.bg && !l.rm) return; wb.hidden = lgRender(b, l, 200, 120)._white < .15; }).catch(function () {});
+    if (lgOpen && has) lgBase(lgSrc()).then(function (b) { var rm = box.querySelector('[data-lgrm]'); if (rm) rm.hidden = !b.bg; box.querySelectorAll('[data-th]').forEach(function (t) { var f = t.dataset.th, c = lgRender(b, { fx: f, bg: '', rm: l.rm || (b.bg && f !== 'none' && f !== 'gray' && f !== 'invert' ? 1 : 0) }, 180, 76); t.innerHTML = ''; t.appendChild(c); }); }).catch(function (e) { fail(e.message); });
+    res.querySelectorAll('[data-card] .rfq-pv').forEach(function (v) { if (!v.hidden) v.innerHTML = pvHtml(+v.closest('[data-card]').dataset.card); }); }
+  function lgKey(l) { return lgPlain(l) ? 0 : l.off ? 1 : [l.src, l.fx, l.bg, l.rm, l.sz]; }
+  /* يجهّز الصورة النهائية ويحفظها على الخادم. الإرسال ينتظر انتهاءها */
+  function lgSync() { clearTimeout(lgT); var l = G && G.lg, sq = ++lgSeq; if (!l || l.off || lgPlain(l)) { if (l && !l.off) G.lg = null; lgP = null; lgDraw(); dsave(); return Promise.resolve(); }
+    l.out = ''; var p = lgBase(lgSrc()).then(function (b) { if (sq !== lgSeq) return; var c = lgRender(b, l, 900, 252); lgOut = { k: JSON.stringify([l.src, l.fx, l.bg, l.rm]), u: c.toDataURL('image/png'), w: c.width, h: c.height }; lgDraw();
+      return new Promise(function (r) { lgT = setTimeout(r, 350); }).then(function () { if (sq !== lgSeq) return; return new Promise(function (r) { c.toBlob(r, 'image/png'); }).then(function (bb) { return post({ action: 'rfq_logo_up' }, bb); }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || T('تعذّر حفظ الشعار. جرّب صورة أخرى.')); if (sq !== lgSeq) return; l.out = j.h; lgP = null; dsave(); }); }); });
+    lgP = p; p.catch(function (e) { if (sq !== lgSeq) return; lgP = null; fail(e.message); }); return p; }
+  function lgSet(o) { lgMsg = ''; G.lg = G.lg || lgNew(); Object.keys(o).forEach(function (k) { G.lg[k] = o[k]; }); return lgSync(); }
+  function lgWait() { var l = G && G.lg; if (!l || l.off || lgPlain(l) || (l.out && !lgP)) return null; return lgP || lgSync(); }
+  function lgInit() { var l = G.lg; lgSeq++; lgP = null; if (l && !l.src && l.kid !== links.logo_id) { l.kid = links.logo_id; l.out = ''; } if (l && !lgPlain(l) && !l.off) { var o = l.out; lgSync(); if (o && !l.out) l.out = ''; } else lgDraw(); }
+  lgFile.addEventListener('change', function () { var fl = lgFile.files[0]; lgFile.value = ''; if (!fl || !G) return; var u = URL.createObjectURL(fl), g0 = gen;
+    lgBase(u).then(function (b) { return new Promise(function (r) { b.c.toBlob(r, 'image/png'); }); }).then(function (bb) { return post({ action: 'rfq_logo_up' }, bb); }).then(function (j) { if (g0 !== gen || !G) return; if (!j || !j.ok) throw new Error((j && j.error) || T('تعذّر حفظ الشعار. جرّب صورة أخرى.')); lgOpen = true; lgSet({ src: j.h, off: 0, rm: 0 }); })
+      .catch(function (e) { if (g0 === gen) fail(e.message); }).then(function () { URL.revokeObjectURL(u); delete lgImg[u]; }); });
+  res.addEventListener('click', function (e) { var t = e.target.closest('[data-lg],[data-lgfx],[data-lgbg],[data-lgsz]'); if (!t || !G) return; var k = t.dataset;
+    if (k.lg === 'w2b') return void lgSet({ fx: 'w2b', bg: '', ab: 0 }); if (k.lg === 'dark') return void lgSet({ bg: '#111111', ab: 0 });
+    if (k.lg === 'open') { lgOpen = !lgOpen; lgDraw(); return; } if (k.lg === 'up') { lgFile.click(); return; } if (k.lg === 'reset') { G.lg = null; lgMsg = ''; lgSync(); return; }
+    if (k.lg === 'def') { t.disabled = true; Promise.resolve(lgWait()).then(function () { return post({ action: 'rfq_logo_def', cfg: JSON.stringify(G.lg) }); }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || T('حدثت مشكلة.')); G.lg0 = j.def; lgMsg = '✓ ' + T('اعتُمد للطلبات القادمة'); lgDraw(); dsave(); }).catch(function (x) { t.disabled = false; fail(x.message); }); return; }
+    if (k.lgfx) { var l = G.lg || lgNew(), o = { fx: k.lgfx }; if (l.ab) { o.bg = ''; o.ab = 0; } if (k.lgfx === 'white' && (!l.bg || l.ab || l.bg === '#ffffff')) { o.bg = '#111111'; o.ab = 1; }
+      lgBase(lgSrc()).then(function (b) { if (b.bg && ['black', 'white', 'w2b', 'b2w'].indexOf(k.lgfx) >= 0) o.rm = 1; lgSet(o); }).catch(function (x) { fail(x.message); }); return; }
+    if (k.lgbg != null) return void lgSet({ bg: k.lgbg, ab: 0 }); if (k.lgsz) lgSet({ sz: k.lgsz }); });
+  res.addEventListener('change', function (e) { var k = e.target.dataset || {}; if (!G) return; if (k.lgk) { var o = {}; o[k.lgk] = e.target.checked ? 1 : 0; lgSet(o); } else if (k.lgc != null) lgSet({ bg: e.target.value, ab: 0 }); });
   function prep() {
     var ids = chosen(); if (!ids.length) return; step = 'prep'; go.disabled = true; loading(T('نجهّز الرسائل…'));
     post({ action: 'rfq_prep', ids: ids }).then(function (j) {
       if (!j.ok) throw new Error(j.error || T('حدثت مشكلة.')); senders = j.senders || {}; links = j;
-      if (!G) { G = { atts: J.tok ? [{ tok: J.tok, name: J.file, size: J.size || 0 }] : [], footer: sign() }; G.f0 = G.footer; }
+      if (!G) { G = { atts: J.tok ? [{ tok: J.tok, name: J.file, size: J.size || 0 }] : [], footer: sign() }; G.f0 = G.footer; G.lg = j.logo_def || null; G.lg0 = j.logo_def || null; }
       order = []; j.companies.forEach(function (co) { order.push(co.id); var sj = 'Request for Quotation' + (J.title ? ': ' + J.title : ''), bd = greet(co.name) + '\n\n' + intro();
         if (!C[co.id]) C[co.id] = { name: co.name, to: co.emails, aTo: co.emails.join(','), subject: sj, body: bd, aS: sj, aB: bd, footer: G.footer, fEd: false, off: {}, own: [] };
         else { var c0 = C[co.id]; c0.name = co.name; if (c0.subject === c0.aS) c0.subject = c0.aS = sj; if (c0.body === c0.aB) c0.body = c0.aB = bd; } /* ما لم يعدّله المستخدم يتبع العنوان والموعد الجديدين */ });
@@ -510,14 +618,13 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
       var opts = (s.company || s.personal) ? opt('company', T('إيميل الشركة'), s.company, !s.personal, j.connect) + opt('personal', T('إيميلي الشخصي'), s.personal, !!s.personal, j.account) : '';
       var noMail = order.filter(function (id) { return !C[id].to.length; }).length;
       var h = '<div class="rfq-sec"><h3>' + esc(T('الإرسال من')) + '</h3>' + (opts ? '<div class="rfq-snds">' + opts + '</div>' : '<div class="rfq-err">' + esc(T('لا يوجد إيميل مربوط للإرسال.')) + ' <a href="' + esc(j.connect) + '">' + esc(T('اربط إيميل الشركة من التكاملات')) + '</a> · <a href="' + esc(j.account) + '">' + esc(T('أو إيميلك من «حسابي»')) + '</a></div>') + '</div>';
-      h += '<div class="rfq-logo">' + (j.logo ? '<img src="' + esc(j.logo) + '" alt=""><span><b>' + esc(T('شعار الشركة في أعلى كل رسالة')) + '</b><small>' + esc(T('من ملف الشركة في قاعدة المعرفة')) + '</small></span>'
-        : '<span class="rfq-logo-x">🏷</span><span><b>' + esc(T('لا يوجد شعار في ملف الشركة')) + '</b><small>' + esc(T('أضفه من قاعدة المعرفة ليظهر في أعلى كل رسالة.')) + ' <a href="' + esc(j.kb) + '" target="_blank">' + esc(T('قاعدة المعرفة')) + ' ↗</a></small></span>') + '</div>';
+      h += '<div class="rfq-lg" id="rfq-lg"></div>';
       h += '<div class="rfq-sec rfq-glob"><div class="rfq-sec-h"><h3>' + esc(T('للجميع')) + '</h3><button type="button" class="btn-ghost rfq-ai" data-act="ai">✦ ' + esc(T('صياغة بالذكاء الاصطناعي')) + '</button></div>'
         + '<div class="rfq-lb">' + esc(T('مرفقات لكل الرسائل')) + '<div class="rfq-atts" id="rfq-gatt"></div></div>'
         + '<label class="rfq-lb">' + esc(T('نص يُضاف في آخر كل الرسائل')) + '<textarea class="rfq-in" rows="3" dir="auto" id="rfq-gfoot" dir="auto">' + esc(G.footer) + '</textarea></label></div>';
       h += '<div class="rfq-sec"><h3>' + esc(T('رسالة لكل شركة')) + ' <small>' + order.length + (noMail ? ' · ' + noMail + ' ' + esc(T('بلا إيميل')) : '') + '</small></h3><p class="rfq-hint">' + esc(T('كل شركة تصلها رسالة مستقلة بالبنود المطلوبة منها فقط. يمكنك تعديل أي رسالة أو مرفقاتها أو نصها الختامي.')) + '</p>'
         + order.map(function (id, k) { return card(id, k === 0); }).join('') + '</div>';
-      res.innerHTML = h; drawG(); back.textContent = T('رجوع'); setStep(2); updSend(); mine(); dsave(true);
+      res.innerHTML = h; drawG(); lgInit(); back.textContent = T('رجوع'); setStep(2); updSend(); mine(); dsave(true);
     }).catch(function (e) { drawItems(); fail(e.message); });
   }
   res.addEventListener('input', function (e) {
@@ -546,8 +653,9 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   }
   go.addEventListener('click', function () { if (step === 'items') { if (!String(J.title || '').trim()) { var ti = res.querySelector('[data-hf=title]'); fail(T('اكتب عنوان الطلب أولًا.')); if (ti) { ti.focus(); ti.classList.add('rfq-bad'); } return; } if (res.querySelector('.rfq-ed')) { fail(T('احفظ البند الذي تعدّله أولًا.')); var q = res.querySelector('.rfq-ed input'); if (q) q.focus(); return; } return prep(); } if (step === 'prep') { var ed = order.filter(function (id) { return C[id].edk; })[0]; if (ed) { fail(T('احفظ البند الذي تعدّله أولًا.')); var dc = res.querySelector('[data-card="' + ed + '"]'); if (dc) { dc.open = true; var q2 = dc.querySelector('.rfq-tr-ed input'); if (q2) q2.focus(); } return; } return send(); } });
   function send() {
-    var sn = res.querySelector('input[name=rfq-snd]:checked'); if (!sn) return; sendWith = sn.value;
-    plan = order.filter(function (id) { return C[id].to.length; }).map(function (id) { var c = C[id]; return { id: id, name: c.name, to: c.to, subject: c.subject, body: c.body, footer: c.footer, items: itemsOf(id).filter(function (x) { return x.item; }).map(function (x) { return { item: x.item, qty: x.qty, spec: x.spec }; }), atts: G.atts.filter(function (a) { return !c.off[a.tok]; }).map(function (a) { return a.tok; }).concat(c.own.map(function (a) { return a.tok; })) }; });
+    var sn = res.querySelector('input[name=rfq-snd]:checked'); if (!sn) return; var lw = lgWait(); if (lw) { go.disabled = true; lw.then(function () { updSend(); if (step === 'prep') send(); }, function () { updSend(); }); return; }
+    sendWith = sn.value; var lgo = G.lg ? { off: G.lg.off, out: G.lg.out, sz: G.lg.sz } : {};
+    plan = order.filter(function (id) { return C[id].to.length; }).map(function (id) { var c = C[id]; return { id: id, name: c.name, to: c.to, subject: c.subject, body: c.body, footer: c.footer, logo: lgo, items: itemsOf(id).filter(function (x) { return x.item; }).map(function (x) { return { item: x.item, qty: x.qty, spec: x.spec }; }), atts: G.atts.filter(function (a) { return !c.off[a.tok]; }).map(function (a) { return a.tok; }).concat(c.own.map(function (a) { return a.tok; })) }; });
     if (!plan.length) return; step = 'sending'; busy = true; go.disabled = true; back.hidden = true; setStep(3); meta.textContent = '';
     res.innerHTML = '<div class="rfq-prog"><div class="rfq-prog-h"><b id="rfq-pt">' + esc(T('نرسل الرسائل…')) + '</b><span id="rfq-pn" dir="ltr">0 / ' + plan.length + '</span></div><div class="rfq-bar"><i id="rfq-pb"></i></div></div>'
       + '<ul class="rfq-rc">' + plan.map(function (p) { return '<li data-pr="' + p.id + '" class="wait"><div class="rfq-rc-h"><span class="rfq-ps"></span><b>' + esc(p.name) + '</b><small>' + esc(nItems(p.items.length)) + '</small></div><span class="rfq-pm" dir="ltr">' + esc(p.to.join(', ')) + '</span></li>'; }).join('') + '</ul><div id="rfq-after"></div>';
