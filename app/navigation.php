@@ -45,6 +45,7 @@ function nav_items(): array
     $items = [
         ['key' => 'dashboard', 'label' => t('الرئيسية'), 'section' => ''],
         ['key' => 'crm_brief', 'label' => t('البريفنج اليومي'), 'section' => $s2, 'module' => 'crm'],
+        ['key' => 'market_index', 'module' => 'tenders', 'label' => t('مركز المؤشرات'), 'section' => $s2],
         ['key' => 'tenders', 'module' => 'tenders', 'label' => t('المنافسات'), 'section' => $s2],
         ['key' => 'tender_awards', 'module' => 'tenders', 'label' => t('ترسيات العقود'), 'section' => $s2],
         ['key' => 'vendors', 'module' => 'crm', 'label' => t('الموردون'), 'section' => $s2],
@@ -129,7 +130,7 @@ function module_pages(): array
         'ads' => ['ads', 'ad_builder', 'ad_create', 'ad_audiences', 'leads', 'ad_campaign'],
         'gmb' => ['gmb_reviews', 'gmb_location', 'gmb_media'],
         'phone' => ['phone_numbers', 'sms', 'calls', 'phone_kyc', 'sms_mine'],
-        'tenders' => ['tenders', 'tender_awards'],
+        'tenders' => ['tenders', 'tender_awards', 'market_index'],
         'competitors' => ['competitors'],
         'studio' => ['designer', 'content_bank', 'content_plan'],
         'publishing' => ['compose', 'posts', 'calendar', 'approvals', 'post_log', 'post_edit', 'queue', 'bulk'],
