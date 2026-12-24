@@ -507,7 +507,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
   <div data-reveal class="grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
     <?php foreach ($stats as $si => $st): ?>
       <div data-reveal data-reveal-delay="<?= $si * 90 ?>" class="rounded-3xl border border-ink-100 bg-ink-50/60 p-6">
-        <div class="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-l from-brand-600 to-cyan-500 bg-clip-text text-transparent"><span class="lp-count" data-to="<?= $st[0] ?>"<?= $st[0] >= 1000 ? ' data-format="comma"' : '' ?>>0</span><?= $st[1] ?></div>
+        <div class="text-4xl sm:text-5xl font-extrabold tracking-tight text-brand-600"><span class="lp-count" data-to="<?= $st[0] ?>"<?= $st[0] >= 1000 ? ' data-format="comma"' : '' ?>>0</span><?= $st[1] ?></div>
         <div class="mt-2 text-sm text-ink-600"><?= e($st[2]) ?></div>
       </div>
     <?php endforeach; ?>
