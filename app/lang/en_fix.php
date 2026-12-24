@@ -154,7 +154,7 @@ return [
     'لغة النص' => 'Text language',
     'لغة النص المولّد' => 'Generated-text language',
     'أقسام متكاملة' => 'Integrated sections',
-    'خدمة في منصة واحدة' => 'everything in one platform',
+    'خدمة في منصة واحدة' => 'services in one platform',
     'منصات نشر وتواصل' => 'Publishing & messaging platforms',
     'صفحة من موقعك تُقرأ' => 'a page from your site, read',
     'أداة جدولة' => 'a scheduling tool',
