@@ -1909,4 +1909,8 @@ return [
     "شركة مصافي الجنوب (العراق)" => "South Refineries Company (Iraq)",
     "سوقًا عربيًّا نرصد منافساته" => "Arab markets with tenders tracked",
     "مصدرًا للمنافسات والترسيات" => "sources for tenders and awards",
+    "منافسة مفتوحة الآن" => "open tenders right now",
+    "منصة واحدة للفرص والعملاء والمحتوى والنشر والتواصل والنتائج." => "One platform for leads, customers, content, publishing, conversations and results.",
+    "ماذا يتضمن التحليل؟" => "What is in the analysis?",
+    "خريطة المنافسات المفتوحة" => "Map of open tenders",
 ];
