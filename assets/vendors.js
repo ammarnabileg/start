@@ -864,3 +864,107 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   d.querySelectorAll('[data-rfqh-close]').forEach(function (x) { x.addEventListener('click', function () { d.close(); }); });
   document.addEventListener('click', function (e) { var t = e.target.closest('[data-rfqh-open]'); if (!t) return; var rq = document.getElementById('vd-rfq'); if (rq && rq.open) rq.close(); show(t.dataset.rfqhOpen); });
 })();
+
+/* Excel: تصدير الشركات وأشخاصها في ملف واحد، واستيراد الملف بعد معاينة كل تغيير قبل حفظه */
+(function () {
+  var V = window.VD || {}, X = V.X || {}, d = document.getElementById('vd-xl'), btn = document.getElementById('vd-xl-btn'); if (!d || !btn) return;
+  var A = document.getElementById('xl-a'), B = document.getElementById('xl-b'), steps = document.getElementById('xl-steps'), drop = document.getElementById('xl-drop'), inp = document.getElementById('xl-file'),
+    back = document.getElementById('xl-back'), go = document.getElementById('xl-go'), cancel = document.getElementById('xl-cancel');
+  var file = null, data = null, busy = false, saved = false, st = { tab: 'c', op: '', q: '' };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ic(n, c) { return window.uic ? uic(n, c || 'w-4 h-4') : ''; }
+  function f1(s, a) { return String(s).replace('%s', a); }
+  function step(n) { [].forEach.call(steps.children, function (li, i) { li.className = i < n ? 'ok' : (i === n ? 'on' : ''); }); d.classList.toggle('xl-s2', n > 0); }
+  function err(m) { var o = A.querySelector('.rfq-err'); if (o) o.remove(); if (!m) return; var e = document.createElement('div'); e.className = 'rfq-err'; e.setAttribute('role', 'alert'); e.textContent = m; A.insertBefore(e, A.firstChild); A.scrollTop = 0; }
+  function home(m) { busy = false; data = null; file = null; inp.value = ''; A.hidden = false; B.hidden = true; B.innerHTML = ''; back.hidden = true; go.hidden = true; cancel.hidden = false; step(0); err(m || ''); }
+  function load(msg) { err(''); A.hidden = true; B.hidden = false; back.hidden = true; go.hidden = true; B.innerHTML = '<div class="rfq-load"><span class="rfq-spin"></span><b>' + esc(msg) + '</b><small dir="ltr">' + esc(file ? file.name : '') + '</small></div>'; }
+  function send(action, extra) {
+    var fd = new FormData(); fd.append('_csrf', V.csrf); fd.append('action', action); fd.append('file', file); Object.keys(extra || {}).forEach(function (k) { fd.append(k, extra[k]); });
+    return fetch(V.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': V.csrf } }).then(function (r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error(r.status === 413 ? f1(X.big, X.max) : ((V.L && V.L.err) || 'Error')); } }); });
+  }
+  function firstTab(j) { var s = j.sum; return (s.c.new + s.c.upd) ? 'c' : ((s.p.new + s.p.upd) ? 'p' : (s.l.new ? 'l' : (s.rej ? 'r' : 'c'))); }
+  function pick(f) {
+    if (!f || busy) return;
+    if (!/\.xlsx$/i.test(f.name)) return err(X.only);
+    if (f.size > X.max * 1048576) return err(f1(X.big, X.max));
+    file = f; busy = true; step(1); load(X.reading);
+    send('xl_preview').then(function (j) { busy = false; if (!j || !j.ok) return home((j && j.error) || (V.L && V.L.err)); data = j; st = { tab: firstTab(j), op: '', q: '' }; draw(''); }).catch(function (e) { home(e.message); });
+  }
+  function parts(a) { return a.filter(function (x) { return x[0] > 0; }).map(function (x) { return x[1] + ' ' + x[0]; }).join(' · '); }
+  function kpi(k, n, lab, sub, click) { return '<' + (click && n ? 'button type="button" data-kpi="' + k + '"' : 'div') + ' class="xl-kpi is-' + k + (n ? '' : ' is-zero') + '"><b>' + n + '</b><span>' + esc(lab) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</' + (click && n ? 'button' : 'div') + '>'; }
+  function draw(flash) {
+    var j = data, s = j.sum, nw = s.c.new + s.p.new + s.l.new, up = s.c.upd + s.p.upd, same = s.c.same + s.p.same + s.l.same, h = '';
+    if (flash) h += '<div class="rfq-err xl-flash" role="alert">' + esc(flash) + '</div>';
+    h += '<div class="xl-kpis">' + kpi('new', nw, X.kNew, parts([[s.c.new, X.u.c], [s.p.new, X.u.p], [s.l.new, X.u.l]]), true) + kpi('upd', up, X.kUpd, parts([[s.c.upd, X.u.c], [s.p.upd, X.u.p]]), true) + kpi('same', same, X.kSame, '', false) + kpi('rej', s.rej, X.kRej, '', true) + '</div>';
+    if (!j.total) h += '<div class="xl-empty">' + ic(s.rej ? 'alert' : 'check', 'w-7 h-7') + '<b>' + esc(s.rej ? X.noneRej : X.none) + '</b></div>';
+    if (j.total || s.rej) {
+      h += '<div class="xl-bar"><nav class="xl-tabs" role="tablist">' + ['c', 'p', 'l', 'r'].map(function (k) { var n = k === 'r' ? s.rej : (s[k].new + (s[k].upd || 0)); return '<button type="button" role="tab" data-tab="' + k + '"' + (n ? '' : ' disabled') + '>' + esc(X.tabs[k]) + '<i>' + n + '</i></button>'; }).join('') + '</nav>'
+        + '<label class="xl-q">' + ic('search', 'w-4 h-4') + '<input type="search" id="xl-q" placeholder="' + esc(X.q) + '" autocomplete="off"></label></div><div class="xl-list" id="xl-list"></div>';
+    }
+    h += '<p class="xl-keep">' + ic('lock', 'w-4 h-4') + '<span>' + esc(X.keep) + '</span></p>';
+    B.innerHTML = h; A.hidden = true; B.hidden = false; back.hidden = false; cancel.hidden = false; go.hidden = !j.total; go.disabled = false; go.textContent = f1(X.go, j.total); list();
+  }
+  function val(v) { return v === '' || v == null ? '<em>' + esc(X.empty) + '</em>' : esc(v); }
+  function changes(ch) {
+    return '<dl class="xl-ch">' + ch.map(function (c) {
+      if (c.add || c.del) return '<div><dt>' + esc(c.f) + '</dt><dd>' + (c.add || []).map(function (x) { return '<span class="xl-add"><bdi>' + esc(x) + '</bdi></span>'; }).join('') + (c.del || []).map(function (x) { return '<span class="xl-del"><bdi>' + esc(x) + '</bdi></span>'; }).join('') + '</dd></div>';
+      return '<div><dt>' + esc(c.f) + '</dt><dd><del dir="auto">' + val(c.a) + '</del><span class="xl-ar" aria-hidden="true"></span><ins dir="auto">' + val(c.b) + '</ins></dd></div>';
+    }).join('') + '</dl>';
+  }
+  function item(k, x) {
+    if (k === 'r') return '<article class="xl-it is-rej"><header><span class="xl-bd">' + esc(x.sheet) + '</span><b dir="auto">' + esc(x.name || '—') + '</b><i>' + esc(f1(X.row, x.row)) + '</i></header><p class="xl-why">' + ic('alert', 'w-4 h-4') + '<span>' + esc(x.why) + '</span></p></article>';
+    var h = '<article class="xl-it is-' + x.op + '"><header><span class="xl-bd">' + esc(x.op === 'new' ? X.bNew : X.bUpd) + '</span>';
+    if (k === 'l') h += '<span class="xl-lk"><small>' + esc(X.vend) + '</small><b dir="auto">' + esc(x.name) + '</b></span><span class="xl-ar" aria-hidden="true"></span><span class="xl-lk"><small>' + esc(X.dist) + '</small><b dir="auto">' + esc(x.sub) + '</b></span>';
+    else h += '<b dir="auto">' + esc(x.name) + '</b>' + (x.sub ? '<small dir="auto">' + esc(x.sub) + '</small>' : '');
+    h += '<i>' + esc(f1(X.row, x.row)) + '</i></header>';
+    if (x.facts && x.facts.length) h += '<p class="xl-facts">' + x.facts.map(function (f) { return '<span dir="auto">' + esc(f) + '</span>'; }).join('') + '</p>';
+    if (x.ch && x.ch.length) h += changes(x.ch);
+    if (x.note) h += '<p class="xl-nt">' + esc(x.note) + '</p>';
+    return h + '</article>';
+  }
+  function text(k, x) { return (k === 'r' ? [x.sheet, x.name, x.why] : [x.name, x.sub, x.note || ''].concat(x.facts || []).concat((x.ch || []).map(function (c) { return [c.f, c.a || '', c.b || ''].concat(c.add || []).concat(c.del || []).join(' '); }))).join(' ').toLowerCase(); }
+  function list() {
+    var box = document.getElementById('xl-list'); if (!box) return;
+    var j = data, k = st.tab, src = k === 'r' ? j.rej : (j.items[k] || []), q = st.q.trim().toLowerCase();
+    var rows = src.filter(function (x) { return (k === 'r' || !st.op || x.op === st.op) && (!q || text(k, x).indexOf(q) >= 0); });
+    [].forEach.call(B.querySelectorAll('[data-tab]'), function (b) { var on = b.dataset.tab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    [].forEach.call(B.querySelectorAll('[data-kpi]'), function (b) { b.classList.toggle('on', (b.dataset.kpi === 'rej' && k === 'r') || (k !== 'r' && b.dataset.kpi === st.op)); });
+    var h = k === 'r' && src.length ? '<p class="xl-hint">' + esc(X.rejHint + (j.total ? ' ' + X.rejRest : '')) + '</p>' : '';
+    h += rows.map(function (x) { return item(k, x); }).join('');
+    if (!rows.length) h += '<p class="xl-none">' + esc(q || st.op ? X.noHit : X.emptyTab) + '</p>';
+    var more = k === 'r' ? j.rejMore : (j.more[k] || 0); if (more && !q && !st.op) h += '<p class="xl-more">' + esc(f1(X.more, more)) + '</p>';
+    box.innerHTML = h; box.scrollTop = 0;
+    var on = B.querySelector('.xl-tabs .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function save() {
+    if (busy || !data || !data.total) return; busy = true; var keep = data; load(X.saving); cancel.hidden = true;
+    send('xl_apply', { sig: keep.sig }).then(function (j) {
+      busy = false; cancel.hidden = false;
+      if (j && j.stale) { data = j; st = { tab: firstTab(j), op: '', q: '' }; return draw(X.stale); }
+      if (!j || !j.ok) { data = keep; return draw((j && j.error) || (V.L && V.L.err)); }
+      saved = true; step(3); var s = j.done, nw = parts([[s.c.new, X.u.c], [s.p.new, X.u.p], [s.l.new, X.u.l]]), up = parts([[s.c.upd, X.u.c], [s.p.upd, X.u.p]]);
+      B.innerHTML = '<div class="xl-done"><span class="xl-ok">' + ic('check', 'w-8 h-8') + '</span><b>' + esc(X.done) + '</b><dl>' + (nw ? '<div><dt>' + esc(X.added) + '</dt><dd>' + esc(nw) + '</dd></div>' : '') + (up ? '<div><dt>' + esc(X.edited) + '</dt><dd>' + esc(up) + '</dd></div>' : '') + '</dl><p>' + esc(X.doneSub) + '</p></div>';
+      back.hidden = true; go.hidden = false; go.disabled = false; go.textContent = X.reload; go.dataset.reload = '1';
+    }).catch(function (e) { busy = false; cancel.hidden = false; data = keep; draw(e.message); });
+  }
+  btn.addEventListener('click', function () { if (!saved) home(''); d.showModal(); });
+  d.querySelectorAll('[data-xl-close]').forEach(function (x) { x.addEventListener('click', function () { if (!busy) d.close(); }); });
+  d.addEventListener('cancel', function (e) { if (busy) e.preventDefault(); });
+  d.addEventListener('close', function () { if (saved) location.reload(); });
+  inp.addEventListener('change', function () { pick(inp.files[0]); });
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
+  ['dragenter', 'dragover'].forEach(function (ev) { A.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('on'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { A.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('on'); }); });
+  A.addEventListener('drop', function (e) { var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) pick(f); });
+  back.addEventListener('click', function () { if (!busy) home(''); });
+  go.addEventListener('click', function () { if (go.dataset.reload) return location.reload(); save(); });
+  B.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-tab]'); if (t && !t.disabled) { st.tab = t.dataset.tab; st.op = ''; return list(); }
+    var k = e.target.closest('[data-kpi]'); if (!k) return; var v = k.dataset.kpi;
+    if (v === 'rej') { st.tab = 'r'; st.op = ''; return list(); }
+    if (st.tab === 'r' || !(data.items[st.tab] || []).some(function (x) { return x.op === v; })) { var s = data.sum; st.tab = ['c', 'p', 'l'].filter(function (kk) { return (s[kk][v] || 0) > 0; })[0] || st.tab; st.op = v; }
+    else st.op = st.op === v ? '' : v;
+    list();
+  });
+  B.addEventListener('input', function (e) { if (e.target.id === 'xl-q') { st.q = e.target.value; list(); } });
+})();
