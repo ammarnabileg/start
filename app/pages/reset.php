@@ -32,16 +32,14 @@ if ($row && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 auth_page(t('كلمة سر جديدة'), function () use ($row, $tok) {
     if (!$row): ?>
-      <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-900"><?= e(t('هذا الرابط غير صالح أو انتهت صلاحيته أو استُخدم من قبل. اطلب رابطًا جديدًا.')) ?></div>
-      <a href="<?= e(url('forgot')) ?>" class="btn-primary w-full mt-4 justify-center"><?= e(t('اطلب رابطًا جديدًا')) ?></a>
+      <div class="auth-alert auth-alert--warn" role="alert"><?= ui_icon('alert', 'auth-alert-i') ?><p><?= e(t('هذا الرابط غير صالح أو انتهت صلاحيته أو استُخدم من قبل. اطلب رابطًا جديدًا.')) ?></p></div>
+      <a href="<?= e(url('forgot')) ?>" class="btn-primary"><?= e(t('اطلب رابطًا جديدًا')) ?></a>
     <?php else: ?>
-      <form method="post" class="space-y-5">
+      <form method="post">
         <?= csrf_field() ?><input type="hidden" name="t" value="<?= e($tok) ?>">
-        <label class="block"><span class="text-sm font-semibold"><?= e(t('كلمة السر الجديدة')) ?></span>
-          <input type="password" name="password" required minlength="8" autocomplete="new-password" class="input" dir="ltr"></label>
-        <label class="block"><span class="text-sm font-semibold"><?= e(t('أعد كتابة كلمة السر')) ?></span>
-          <input type="password" name="password2" required minlength="8" autocomplete="new-password" class="input" dir="ltr"></label>
-        <button class="btn-primary w-full !py-3"><?= e(t('احفظ كلمة السر')) ?></button>
+        <?= auth_input('password', t('كلمة السر الجديدة'), 'password', '', true, ['new' => true]) ?>
+        <?= auth_input('password2', t('اكتب كلمة السر تاني'), 'password', '', true, ['match' => 'password']) ?>
+        <button type="submit" class="btn-primary"><?= e(t('حفظ كلمة المرور')) ?></button>
       </form>
     <?php endif;
-});
+}, ['sub' => $row ? t('اختر كلمة مرور جديدة لحسابك.') : '']);

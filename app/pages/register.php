@@ -48,17 +48,17 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 auth_page(t('حساب جديد'), function () use ($open, $old) {
     if (!$open): ?>
-      <p class="text-sm text-slate-600 text-center"><?= e(setting('maintenance', '0') === '1' ? t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.') : t('التسجيل مقفول. اطلب لينك دعوة من صاحب الشركة.')) ?></p>
-      <a href="<?= e(url('login')) ?>" class="block text-center text-brand-700 font-semibold"><?= e(t('رجوع للدخول')) ?></a>
+      <div class="auth-alert auth-alert--warn" role="status"><?= ui_icon('lock', 'auth-alert-i') ?><p><?= e(setting('maintenance', '0') === '1' ? t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.') : t('التسجيل مقفول. اطلب لينك دعوة من صاحب الشركة.')) ?></p></div>
+      <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('رجوع للدخول')) ?></a>
     <?php return; endif; ?>
-    <form method="post" class="space-y-4">
+    <form method="post">
       <?= csrf_field() ?>
       <?= auth_input('name', t('اسمك'), 'text', $old['name']) ?>
       <?= auth_input('email', t('الإيميل'), 'email', $old['email'], true) ?>
-      <?= auth_input('password', t('كلمة السر (8 حروف على الأقل)'), 'password', '', true) ?>
-      <?= auth_input('password2', t('اكتب كلمة السر تاني'), 'password', '', true) ?>
-      <button class="btn-primary w-full !py-3 justify-center"><?= e(t('إنشاء الحساب')) ?></button>
+      <?= auth_input('password', t('كلمة السر'), 'password', '', true, ['new' => true]) ?>
+      <?= auth_input('password2', t('اكتب كلمة السر تاني'), 'password', '', true, ['match' => 'password']) ?>
+      <button type="submit" class="btn-primary"><?= e(t('إنشاء الحساب')) ?></button>
     </form>
-    <p class="text-center text-sm text-slate-500"><?= e(t('عندك حساب؟')) ?> <a href="<?= e(url('login')) ?>" class="link"><?= e(t('سجل دخول')) ?></a></p>
+    <p class="auth-alt"><?= e(t('عندك حساب؟')) ?> <a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('سجل دخول')) ?></a></p>
     <?php
-});
+}, ['sub' => $open ? t('أنشئ حسابك، ثم اطلب إنشاء شركتك أو انضم إلى شركة دُعيت إليها.') : '', 'tall' => $open]);

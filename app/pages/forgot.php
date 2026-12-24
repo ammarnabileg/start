@@ -34,19 +34,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-auth_page(t('نسيت كلمة السر'), function () use ($sent, $email) {
+auth_page($sent ? t('تحقّق من بريدك الإلكتروني') : t('نسيت كلمة المرور؟'), function () use ($sent, $email) {
     if ($sent): ?>
-      <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-7 text-emerald-900">
-        <?= e(t('إن كان هذا البريد مسجّلًا لدينا، فستصلك رسالة خلال دقائق فيها رابط لإعادة تعيين كلمة السر. تفقّد أيضًا مجلد الرسائل غير المرغوبة.')) ?>
-      </div>
-      <a href="<?= e(url('login')) ?>" class="btn-ghost w-full mt-4 justify-center"><?= e(t('العودة لتسجيل الدخول')) ?></a>
+      <div class="auth-alert auth-alert--success" role="status"><?= ui_icon('mail', 'auth-alert-i') ?><p><?= e(t('إن كان هذا البريد مسجّلًا لدينا، فستصلك خلال دقائق رسالة فيها رابط لإعادة تعيين كلمة المرور. تفقّد أيضًا مجلد الرسائل غير المرغوبة.')) ?></p></div>
+      <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('العودة لتسجيل الدخول')) ?></a>
     <?php else: ?>
-      <p class="text-sm text-ink-600 mb-4 leading-7"><?= e(t('اكتب بريدك الإلكتروني وسنرسل لك رابطًا لاختيار كلمة سر جديدة.')) ?></p>
-      <form method="post" class="space-y-5">
+      <form method="post">
         <?= csrf_field() ?>
         <?= auth_input('email', t('الإيميل'), 'email', $email, true) ?>
-        <button class="btn-primary w-full !py-3"><?= e(t('أرسل رابط إعادة التعيين')) ?></button>
+        <button type="submit" class="btn-primary"><?= e(t('أرسل رابط إعادة التعيين')) ?></button>
       </form>
-      <p class="text-center text-sm text-ink-500 mt-4"><a href="<?= e(url('login')) ?>" class="link"><?= e(t('العودة لتسجيل الدخول')) ?></a></p>
+      <p class="auth-alt"><a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('العودة لتسجيل الدخول')) ?></a></p>
     <?php endif;
-});
+}, ['sub' => $sent ? '' : t('أدخل بريدك الإلكتروني وسنرسل إليك رابطًا لاختيار كلمة مرور جديدة.')]);

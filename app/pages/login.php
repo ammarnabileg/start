@@ -39,15 +39,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $canRegister = setting('allow_signup', '1') === '1' || !empty($_SESSION['invite_token']);
 auth_page(t('سجّل دخولك'), function () use ($email, $canRegister) {
     ?>
-    <form method="post" class="space-y-5">
+    <form method="post">
       <?= csrf_field() ?>
       <?= auth_input('email', t('الإيميل'), 'email', $email, true) ?>
-      <label class="block"><span class="text-sm font-semibold"><?= e(t('كلمة السر')) ?></span>
-        <input type="password" name="password" required autocomplete="current-password" class="input" dir="ltr"></label>
-      <div class="-mt-3 text-end"><a href="<?= e(url('forgot')) ?>" class="text-xs link"><?= e(t('نسيت كلمة السر؟')) ?></a></div>
-      <button class="btn-primary w-full !py-3"><?= e(t('دخول')) ?></button>
+      <?= auth_input('password', t('كلمة السر'), 'password', '', true) ?>
+      <p class="auth-aux"><a href="<?= e(url('forgot')) ?>" class="auth-link"><?= e(t('نسيت كلمة المرور؟')) ?></a></p>
+      <button type="submit" class="btn-primary"><?= e(t('سجّل دخولك')) ?></button>
     </form>
     <?php if ($canRegister): ?>
-      <p class="text-center text-sm text-ink-500"><?= e(t('معندكش حساب؟')) ?> <a href="<?= e(url('register')) ?>" class="link"><?= e(t('اعمل حساب')) ?></a></p>
+      <p class="auth-alt"><?= e(t('معندكش حساب؟')) ?> <a href="<?= e(url('register')) ?>" class="auth-link"><?= e(t('اعمل حساب')) ?></a></p>
     <?php endif;
-});
+}, ['sub' => t('مرحبًا بعودتك. أدخل بياناتك للمتابعة.')]);
