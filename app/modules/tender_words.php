@@ -12,10 +12,11 @@ function tnd_ai_brief(): string
     if (!empty($kb['frame_ref']['category'])) $out[] = 'Category: ' . mb_substr((string)$kb['frame_ref']['category'], 0, 300);
     $sc = []; foreach ((array)($kb['services']['rows'] ?? []) as $r) { $n = trim((string)($r['name'] ?? '')); if ($n !== '') $sc[trim((string)($r['scope'] ?? '')) ?: 'Services'][] = $n; }
     foreach ($sc as $s => $l) $out[] = 'SCOPE ' . $s . ': ' . mb_substr(implode('; ', $l), 0, 2500);
+    $mine = tnd_cfg()['add']; if ($mine) $out[] = 'SEARCH TERMS THE OWNER ADDED BY HAND (the company does want these tenders): ' . mb_substr(implode('; ', $mine), 0, 400);
     $out[] = 'Home country: ' . (function_exists('cx_name') ? cx_name() : '');
     return implode("\n", $out);
 }
-function tnd_ai_sig(): string { return 'v2' . md5(tnd_ai_brief()); }
+function tnd_ai_sig(): string { return 'v2' . md5((string)preg_replace('/^SEARCH TERMS THE OWNER.*$/mu', '', tnd_ai_brief())); }
 /** هل الاقتراح المحفوظ ما زال يطابق معرفة الشركة؟ (الصيغة القديمة تبقى صالحة حتى تتغير المعرفة أو يُطلب اقتراح جديد) */
 function tnd_ai_fresh(array $ai): bool { $s = (string)($ai['sig'] ?? ''); return $s !== '' && ($s === tnd_ai_sig() || (function_exists('tg_kb_brief') && $s === md5(tg_kb_brief()))); }
 
@@ -143,14 +144,22 @@ function tnd_ai_check(): array
     foreach ($d['scopes'] as $s => $l) foreach ($l as $w) { [$n, $b] = $rate($w); if ($n && $b / $n > 0.5 && ($n > 1 || in_array($w, $d['found'], true))) $drop[] = $w; else $sc[$s][] = $w; }
     // المجال يجلب كل منافساته، فلا يُختار إلا إذا كان أغلب عينته مناسبًا
     $acts = []; foreach ($d['activities'] as $a) { [$n, $b] = $rate('#' . $a); if (!$n || ($n - $b) / $n >= 0.6) $acts[] = $a; else $drop[] = $a; }
+    // كلمة أطول تحوي كلمة أقصر مفعّلة لا تضيف شيئًا ("خدمات الأمن السيبراني" مع "الأمن السيبراني")
+    $cfg = tnd_cfg(); $offK = array_flip(array_map('tnd_norm', $cfg['off'])); $flat = $sc ? array_merge(...array_values($sc)) : [];
+    foreach ($sc as $s => $l) $sc[$s] = array_values(array_filter($l, function ($w) use ($flat, $offK) { foreach ($flat as $x) if ($x !== $w && !isset($offK[tnd_norm($x)]) && mb_strlen(tnd_norm($x)) <= mb_strlen(tnd_norm($w)) && tnd_norm($x) !== tnd_norm($w) && tnd_hits(['name' => $w, 'activity' => ''], [$x], [], [], [$x])) return false; return true; }));
+    $sc = array_filter($sc); $kept = array_merge($sc ? array_merge(...array_values($sc)) : [], $acts, $cfg['add']);
     $good = array_filter(array_keys($done), function ($id) use ($bad) { return !isset($bad[$id]); });
-    $not = array_values(array_filter($not, function ($x) use ($bad, $good, $corpus) { foreach ($good as $id) if (tnd_hits($corpus[$id], [$x], [], [], [$x])) return false; foreach (array_keys($bad) as $id) if (tnd_hits($corpus[$id], [$x], [], [], [$x])) return true; return false; }));
-    $kw = $sc ? array_values(array_slice(array_merge(...array_values($sc)), 0, 160)) : [];
+    // عبارة الاستبعاد: لا تصيب مناسبًا، ولا تتداخل مع كلمة بحث، وتزيل فعلًا منافسة ما زالت الكلمات الباقية تجلبها
+    $not = array_values(array_filter($not, function ($x) use ($bad, $good, $corpus, $kept) {
+        foreach ($good as $id) if (tnd_hits($corpus[$id], [$x], [], [], [$x])) return false;
+        foreach ($kept as $w) if (tnd_hits(['name' => $w, 'activity' => ''], [$x], [], [], [$x]) || tnd_hits(['name' => $x, 'activity' => ''], [$w], [], [], [$w])) return false;
+        foreach (array_keys($bad) as $id) if (isset($corpus[$id]) && tnd_hits($corpus[$id], [$x], [], [], [$x]) && tnd_hits($corpus[$id], $kept, [], [], $kept)) return true; return false; }));
+    $kw = $sc ? array_values(array_slice(array_merge(...array_values($sc)), 0, 300)) : [];
     if (!$kw && !$acts) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
     $old = json_decode((string)setting('tnd_ai_' . $wid, ''), true); $old = is_array($old) ? $old : [];
     $ai = ['v' => 2, 'activities' => $acts, 'keywords' => $kw, 'scopes' => $sc, 'not' => array_slice($not, 0, 15), 'co' => $d['co'], 'why' => $d['why'], 'sig' => $d['sig'], 'at' => gmdate('c'), 'dropped' => $drop, 'checked' => count($done), 'read' => count($corpus)];
     // الفلاتر: نحترم ما عدّله المستخدم، ونستبدل ما اقترحناه نحن من قبل فقط
-    $c = tnd_cfg(); $nk = function (array $l) { return array_flip(array_map('tnd_norm', $l)); }; $prev = $nk((array)($old['not'] ?? [])); $have = $nk($c['not']);
+    $c = $cfg; $nk = function (array $l) { return array_flip(array_map('tnd_norm', $l)); }; $prev = $nk((array)($old['not'] ?? [])); $have = $nk($c['not']);
     $keep = array_filter($c['not'], function ($x) use ($prev) { return !isset($prev[tnd_norm($x)]); });
     $add = array_filter($ai['not'], function ($x) use ($prev, $have) { $k = tnd_norm($x); return !isset($prev[$k]) || isset($have[$k]); }); // حذفها المستخدم من قبل = لا نعيدها
     $c['not'] = array_values(array_unique(array_merge($keep, $add)));
