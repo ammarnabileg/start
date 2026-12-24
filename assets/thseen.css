@@ -1877,3 +1877,4 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .dark .rfq-pg-chips .s{background:rgb(30 58 138/.35);color:rgb(191 219 254);border-color:transparent}.dark .rfq-pg-chips .d{background:rgb(120 53 15/.4);color:rgb(253 230 138)}
 .dark .rfq-pg-heads{background:rgb(255 255 255/.03);border-color:rgb(255 255 255/.08)}
 .rfq-pg-chips span{flex:none}.rfq-pg ol>li>div>*{flex:none}
+.rfq-re{display:inline-flex;align-items:center;gap:.35rem;margin-inline-start:.75rem;padding:.4rem .9rem;border-radius:9px;background:rgb(var(--brand-600));color:#fff;font-weight:700;font-size:.8rem;border:0;cursor:pointer}.rfq-re:disabled{opacity:.6}

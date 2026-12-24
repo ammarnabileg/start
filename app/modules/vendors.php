@@ -240,7 +240,7 @@ function vendors_rfq_pin(int $wid, string $tok): bool
 }
 function vendors_rfq_unpin(int $wid, string $state): void
 {
-    preg_match_all('/"tok":"([a-f0-9]{24})"/', $state, $m); foreach (array_unique($m[1]) as $t) { $b = vendors_rfq_pin_base($wid, $t); @unlink($b . '.bin'); @unlink($b . '.json'); }
+    preg_match_all('/"tok":"([a-f0-9]{24})"/', $state, $m); foreach (array_unique($m[1]) as $t) { $b = vendors_rfq_pin_base($wid, $t); @unlink($b . '.bin'); @unlink($b . '.json'); @unlink($b . '.txt'); }
 }
 
 /** قراءة سريعة للملف دون ذكاء اصطناعي: حجمه، والموردون والخدمات المذكورة فيه، والتواريخ، والعناوين */
