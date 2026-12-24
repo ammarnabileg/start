@@ -270,7 +270,7 @@ function taw_harvest(int $limit = 40): array
         }
     } catch (Throwable $e) {}
     $back();
-    $r = tb_etimad_tick($limit, 75, function (array $t) use ($wsWords, &$ingested, $back) {
+    $r = tb_etimad_tick($limit, PHP_SAPI === 'cli' ? 210 : 50, function (array $t) use ($wsWords, &$ingested, $back) {
         $award = taw_from_bids(tb_rows((int)$t['id'])); if (!$award || trim($award['winner']) === '') return;
         foreach ($wsWords as $cfg) {
             if (!tnd_hits(['name' => $t['name'], 'activity' => $t['activity']], (array)$cfg['w'], (array)$cfg['not'])) continue;

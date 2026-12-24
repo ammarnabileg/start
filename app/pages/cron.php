@@ -225,7 +225,7 @@ try {
     if (function_exists('tnd_awards_tick')) { try { @set_time_limit(120); $awr = tnd_awards_tick(); if ($awr !== '') $out[] = $awr; } catch (Throwable $t) {} }
     // الترسيات المرساة مجانًا: حصّاد من اعتماد مباشرةً — دفعة صغيرة كل تشغيلة، بمؤشّر بيلفّ على المنافسات المقفولة
     if (function_exists('taw_harvest') && function_exists('taw_free_on') && taw_free_on()) {
-        try { @set_time_limit(120); $hv = taw_harvest(40); if (($hv['scanned'] ?? 0) > 0) $out[] = 'tenders_awards_free: scan ' . $hv['scanned'] . ' aw ' . ($hv['awarded'] ?? 0) . ' ing ' . ($hv['ingested'] ?? 0) . (!empty($hv['failed']) ? ' fail ' . $hv['failed'] : ''); }
+        try { @set_time_limit(300); $hv = taw_harvest(40); if (($hv['scanned'] ?? 0) > 0) $out[] = 'tenders_awards_free: scan ' . $hv['scanned'] . ' aw ' . ($hv['awarded'] ?? 0) . ' ing ' . ($hv['ingested'] ?? 0) . (!empty($hv['failed']) ? ' fail ' . $hv['failed'] : ''); }
         catch (Throwable $t) {}
     }
     // محاضر فتح العروض في البحرين: المتقدمون ومبالغهم
