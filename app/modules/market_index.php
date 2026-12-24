@@ -11,7 +11,7 @@
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
 const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
-const MI_V = 8;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 9;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -218,7 +218,7 @@ function mi_rows(): array
             }
             $news = $a['src'] === 'gnews'; if ($news) $gn++;
             // خبر يجمع عقود سوق أو سنة كاملة ليس عقدًا واحدًا: يبقى في العدّ بلا قيمة
-            $v = $news && preg_match('/تتجاوز|تتخطى|إجمالي|في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|عقود المنطقة|الشرق الأوسط وشمال/u', (string)$a['title']) ? null : mi_value($a['value_text'], $co);
+            $v = $news && preg_match('/في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|عقود المنطقة|الشرق الأوسط وشمال|إجمالي (?:ال)?(?:عقود|ترسيات|مشاريع)/u', (string)$a['title']) ? null : mi_value($a['value_text'], $co);
             if ($v) foreach ($aw as $o) if ($o[1] === $co && $o[4] && abs($o[4] / $v[0] - 1) < .005 && abs($o[3] - $d) < 45) continue 2; // نفس العقد نُشر مرتين
             $k = $co . '|' . mb_substr(tnd_key((string)$a['title']), 0, 70); if (isset($tk[$k])) continue; $tk[$k] = 1; // الخبر نفسه من ناشرين
             $aw[] = [(int)$a['id'], $co, $news ? mi_sector((string)$a['title'], '', (string)$a['client']) : mi_award_sector((string)$a['sector']), $d, $v ? round($v[0]) : 0, $v && $v[1] ? 1 : 0, $v && $v[2] ? 1 : 0, $c1[0], $c1[1], $w1[0], $w1[1], (string)$a['title'], (string)$a['value_text']];
