@@ -237,7 +237,7 @@ try {
             $tl0 = microtime(true);
             foreach (db()->query('SELECT w.id FROM workspaces w WHERE ' . ws_access_where('w'))->fetchAll(PDO::FETCH_COLUMN) as $lw) {
                 if (microtime(true) - $tl0 > 60) break; @set_time_limit(120);
-                $n = (int)ai_as_workspace((int)$lw, fn() => tnd_ai_on() ? tnl_fill(tnl_queue(240), 45, 240) : 0); if ($n) $out[] = 'ws ' . (int)$lw . ': tenders_en+' . $n;
+                $n = (int)ai_as_workspace((int)$lw, fn() => tnd_ai_on() ? tnl_fill(tnl_queue(240), 45, 240) + (function_exists('taws_enrich') ? taws_enrich(30) : 0) : 0); // وتعريب أخبار الترسيات الجديدة if ($n) $out[] = 'ws ' . (int)$lw . ': tenders_en+' . $n;
             }
         } catch (Throwable $t) {}
     }

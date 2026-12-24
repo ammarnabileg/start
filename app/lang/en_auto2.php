@@ -1765,4 +1765,5 @@ return [
     "افتح المنافسة على اعتماد" => "Open the tender on Etimad",
     "في مجالك" => "In your field",
     "أُغلق التقديم %s" => "Bidding closed %s",
+    "هذه التقديرات محسوبة بقواعد ثابتة من بيانات المنافسة وملف شركتك. لا تستخدم الذكاء الاصطناعي ولا تستهلك رصيده." => "These estimates are calculated by fixed rules from the tender data and your company profile. They don't use AI or spend its balance.",
 ];

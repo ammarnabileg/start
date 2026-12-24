@@ -48,6 +48,7 @@ function tnd_kw_ok(string $w): string
 /** سؤال النموذج بالطريق السريع (أول رد صالح يفوز). $key = المفتاح الذي لا بد أن يكون في الرد. يعيد المصفوفة أو null */
 function tnd_ai_ask(string $sys, string $user, int $max, string $key): ?array
 {
+    if (function_exists('tnd_ai_on') && !tnd_ai_on()) throw new RuntimeException(t('شغّل الذكاء الاصطناعي من أعلى صفحة المنافسات أولًا.')); // المفتاح مغلق: لا طلب إطلاقًا
     $old = [$GLOBALS['ai_race'] ?? null, $GLOBALS['ai_race_ok'] ?? null]; $GLOBALS['ai_race'] = 3;
     $GLOBALS['ai_race_ok'] = function ($t) use ($key) { $j = kb_parse_json((string)$t); return is_array($j) && isset($j[$key]) && is_array($j[$key]); };
     try { $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $user]], $max, 'tenders'); }

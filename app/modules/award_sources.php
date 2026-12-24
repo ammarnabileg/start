@@ -118,6 +118,7 @@ function taws_only_new(array $rows, string $src): array
 /** يعرّب أخبار Google بالذكاء الاصطناعي: عنوان عربي، الدولة، الجهة، الفائز، القيمة، وملخص للخبر. */
 function taws_enrich(int $max = 60): int
 {
+    if (!function_exists('tnd_ai_on') || !tnd_ai_on()) return 0; // مفتاح الذكاء الاصطناعي في صفحة المنافسات مغلق: لا نصرف من رصيد الشركة شيئًا
     $done = 0;
     try { $rows = db()->query("SELECT id, title, sector, country FROM gcc_awards WHERE src = 'gnews' AND (detail IS NULL OR detail = '') ORDER BY id DESC LIMIT " . (int)$max)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return 0; }
     foreach (array_chunk($rows, 15) as $chunk) {
