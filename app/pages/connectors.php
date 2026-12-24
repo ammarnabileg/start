@@ -281,7 +281,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
               <form method="post" class="wag-row"><?= csrf_field() ?><input type="hidden" name="action" value="wa_unlink"><input type="hidden" name="link" value="<?= (int)$l['id'] ?>">
                 <span dir="ltr" class="font-semibold">+<?= e($l['phone']) ?></span>
                 <span class="text-xs text-ink-500"><?= e($l['scopes'] ?? '') ?> · <?= e(fmt_date($l['created_at'] ?? '')) ?></span>
-                <button class="wag-x" onclick="return confirm('<?= e(t('إلغاء ربط هذا الرقم؟')) ?>')"><?= e(t('إلغاء الربط')) ?></button>
+                <button class="wag-x" data-confirm="<?= e(t('إلغاء ربط هذا الرقم؟')) ?>"><?= e(t('إلغاء الربط')) ?></button>
               </form>
             <?php endforeach; ?>
           </div>

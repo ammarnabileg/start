@@ -84,6 +84,6 @@ render(t('البيئة التجريبية'), 'admin', function () use ($err, $pd
   <div class="card p-5 flex flex-wrap items-center gap-3">
     <div class="text-sm text-ink-600 me-auto"><?= e(t('آخر تنظيف:')) ?> <?= e($last ? ($last['at'] . ' — ' . t('حُذف %s · جُهّز %s · %s ms', $last['purged'], $last['pool_made'], $last['ms'])) : t('لم يعمل بعد (أضف مهمة cron)')) ?></div>
     <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="rebuild"><button class="btn btn-secondary"><?= e(t('إعادة بناء القوالب')) ?></button></form>
-    <form method="post" onsubmit="return confirm('<?= e(t('إنهاء كل التجارب الحالية؟')) ?>')"><?= csrf_field() ?><input type="hidden" name="a" value="purge_all"><button class="btn btn-danger"><?= e(t('إنهاء كل التجارب')) ?></button></form>
+    <form method="post" data-confirm="<?= e(t('إنهاء كل التجارب الحالية؟')) ?>"><?= csrf_field() ?><input type="hidden" name="a" value="purge_all"><button class="btn btn-danger"><?= e(t('إنهاء كل التجارب')) ?></button></form>
   </div>
 <?php });

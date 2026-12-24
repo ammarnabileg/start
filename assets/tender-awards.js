@@ -19,8 +19,9 @@
   }
   // اختياري: جلب تاريخي فوري عبر Apify (مدفوع) لو المالك مربوطه
   var ap = document.getElementById('aw-apify');
-  if (ap && f) ap.addEventListener('click', function (e) { e.preventDefault(); if (!window.confirm(T.apifyConfirm)) return;
-    post({ action: 'apify', words: f.words.value, actor: ap.dataset.actor || '', days: 90, max: 100 }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); toast(T.started.replace('%s', j.runs)); $('#aw-status').classList.remove('hidden'); poll(); }).catch(function () { toast(T.err, 'error'); }); });
+  if (ap && f) ap.addEventListener('click', function (e) { e.preventDefault(); (window.fxAsk ? fxAsk(T.apifyConfirm) : Promise.resolve(window.confirm(T.apifyConfirm))).then(function (ok) { if (ok) run(); }); });
+  function run() {
+    post({ action: 'apify', words: f.words.value, actor: ap.dataset.actor || '', days: 90, max: 100 }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); toast(T.started.replace('%s', j.runs)); $('#aw-status').classList.remove('hidden'); poll(); }).catch(function () { toast(T.err, 'error'); }); }
   function poll() { post({ action: 'poll' }).then(function (j) { if (!j.ok) return; if (j.error) toast(j.error, 'error'); if (j.running) return setTimeout(poll, 8000); $('#aw-status').classList.add('hidden'); if (j.new) location.reload(); }).catch(function () { setTimeout(poll, 15000); }); }
   if (C.running) poll();
 

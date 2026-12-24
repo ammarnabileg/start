@@ -25,6 +25,6 @@
     var o = e.target.closest('[data-uc-open]'); if (o) { if (o.dataset.ucOpen === 'mail') md.showModal(); else { wd.showModal(); post({ action: 'uc_wa_state' }).then(function (s) { s.state === 'open' ? waDone(s.number) : waStart(); }); } }
     if (e.target.closest('[data-wa-refresh]')) waStart();
     var ms = e.target.closest('[data-uc-ms]'); if (ms) { ms.disabled = true; post({ action: 'uc_ms_start' }).then(function (j) { if (!j.ok) { ms.disabled = false; return toast(j.error, 1); } location.href = j.url; }); }
-    var d = e.target.closest('[data-uc-del]'); if (d && confirm(T('إلغاء الربط؟', 'Disconnect?'))) post({ action: d.dataset.ucDel === 'mail' ? 'uc_mail_del' : 'uc_wa_del' }).then(function () { location.reload(); });
+    var d = e.target.closest('[data-uc-del]'); if (d) (window.fxAsk ? fxAsk(T('إلغاء الربط؟', 'Disconnect?'), { danger: true, ok: T('إلغاء الربط', 'Disconnect') }) : Promise.resolve(confirm(T('إلغاء الربط؟', 'Disconnect?')))).then(function (ok) { if (ok) post({ action: d.dataset.ucDel === 'mail' ? 'uc_mail_del' : 'uc_wa_del' }).then(function () { location.reload(); }); });
   });
 })();
