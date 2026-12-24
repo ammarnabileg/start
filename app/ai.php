@@ -46,12 +46,12 @@ function ai_http_race(string $key, array $bodies, int $timeout, ?callable $ok = 
     $headers = ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
     foreach ($bodies as $b) { $ch = net_curl_init(AI_BASE . '/chat/completions');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($b, JSON_UNESCAPED_UNICODE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
-        curl_multi_add_handle($mh, $ch); $hs[(int)$ch] = $ch; }
+        curl_multi_add_handle($mh, $ch); $hs[spl_object_id($ch)] = $ch; }
     $win = null;
     do {
         $st = curl_multi_exec($mh, $running);
         while ($info = curl_multi_info_read($mh)) { $ch = $info['handle']; $raw = curl_multi_getcontent($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_multi_remove_handle($mh, $ch); unset($hs[(int)$ch]); curl_close($ch);
+            curl_multi_remove_handle($mh, $ch); unset($hs[spl_object_id($ch)]); curl_close($ch);
             $d = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
             if ($code >= 400 || !$raw) { $m = $d['error']['message'] ?? ('HTTP ' . $code); $last = new AiException(is_string($m) ? $m : json_encode($m), $code); continue; }
             $txt = trim((string)($d['choices'][0]['message']['content'] ?? ''));
