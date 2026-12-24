@@ -164,7 +164,7 @@ function vxl_xlsx(array $sheets, bool $rtl): string
     $tmp = tempnam(sys_get_temp_dir(), 'vxl'); $z = new ZipArchive(); $z->open($tmp, ZipArchive::OVERWRITE);
     $z->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' . $ct . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
     $z->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-    $z->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' . $wbs . '</sheets>' . ($names !== '' ? '<definedNames>' . $names . '</definedNames>' : '') . '</workbook>');
+    $z->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>' . $wbs . '</sheets>' . ($names !== '' ? '<definedNames>' . $names . '</definedNames>' : '') . '</workbook>');
     $z->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rels . '<Relationship Id="rId' . ($ns + 1) . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
     foreach ($files as $p => $xml) $z->addFromString($p, $xml);
     $z->addFromString('xl/styles.xml', $styles); $z->close();
@@ -186,16 +186,17 @@ function vxl_export(int $wid): array
     $q = db()->prepare('SELECT * FROM vendors WHERE workspace_id = ? ORDER BY name, id'); $q->execute([$wid]); $vs = $q->fetchAll();
     $byId = []; foreach ($vs as $v) $byId[(int)$v['id']] = $v;
     $cRows = []; $used = [];
+    $D = function ($s) { $s = (string)$s; return trim($s) === '-' ? '' : (mb_strlen($s) > 32000 ? mb_substr($s, 0, 32000) : $s); }; // «-» تعني المسح عند الاستيراد، وحد خانة Excel 32767 حرفًا
     foreach ($vs as $v) {
         $svc = vendors_svc_names($v['services']); foreach ($svc as $s) $used[mb_strtolower($s, 'UTF-8')] = $s;
-        $cRows[] = ['V-' . (int)$v['id'], (string)$v['name'], (string)$v['domain'], (string)$v['email'], (string)$v['phone'], (string)$v['country'], (string)$v['city'], $L($stl[$v['status']] ?? $stl['potential']), (int)$v['rating'], implode('; ', $svc), (string)$v['notes'], vxl_role($v)];
+        $cRows[] = ['V-' . (int)$v['id'], $D($v['name']), $D($v['domain']), $D($v['email']), $D($v['phone']), $D($v['country']), $D($v['city']), isset($stl[$v['status']]) ? $L($stl[$v['status']]) : '', (int)$v['rating'], implode('; ', $svc), $D($v['notes']), vxl_role($v)];
     }
     $pRows = []; $lRows = [];
     if ($byId) {
         $in = implode(',', array_keys($byId));
         $ps = db()->query("SELECT * FROM vendor_contacts WHERE vendor_id IN ($in) ORDER BY id")->fetchAll();
         usort($ps, function ($a, $b) use ($byId) { return strcasecmp((string)$byId[(int)$a['vendor_id']]['name'], (string)$byId[(int)$b['vendor_id']]['name']) ?: ((int)$a['id'] <=> (int)$b['id']); });
-        foreach ($ps as $p) { $v = $byId[(int)$p['vendor_id']]; $pRows[] = ['P-' . (int)$p['id'], 'V-' . (int)$v['id'], (string)$v['name'], trim((string)$p['name']) === '-' ? '' : (string)$p['name'], (string)$p['title'], (string)$p['email'], (string)$p['phone'], (string)$p['linkedin'], (string)$p['notes']]; }
+        foreach ($ps as $p) { $v = $byId[(int)$p['vendor_id']]; $pRows[] = ['P-' . (int)$p['id'], 'V-' . (int)$v['id'], (string)$v['name'], $D($p['name']), $D($p['title']), $D($p['email']), $D($p['phone']), $D($p['linkedin']), $D($p['notes'])]; }
         foreach (db()->query("SELECT vendor_id, dist_id FROM vendor_links WHERE vendor_id IN ($in) ORDER BY vendor_id, dist_id")->fetchAll() as $l) { $a = $byId[(int)$l['vendor_id']] ?? null; $b = $byId[(int)$l['dist_id']] ?? null; if ($a && $b) $lRows[] = ['V-' . (int)$a['id'], (string)$a['name'], 'V-' . (int)$b['id'], (string)$b['name']]; }
         usort($lRows, function ($a, $b) { return strcasecmp($a[1], $b[1]) ?: strcasecmp($a[3], $b[3]); });
     }
@@ -325,10 +326,9 @@ function vxl_plan(int $wid, string $path): array
     foreach ($byKind['c'] as [$rn, $r, $has]) {
         $g = function (string $k) use ($r) { return (string)($r[$k] ?? ''); };
         $name = mb_substr($g('name'), 0, 190); if ($name === '-') $name = '';
-        $rawDom = $g('domain'); $clearDom = $rawDom === '-'; [$dom, $domOk] = vxl_domain($clearDom ? '' : $rawDom);
+        $rawDom = $g('domain'); $clearDom = $rawDom === '-'; [$dom, $domOk] = vxl_domain($clearDom ? '' : $rawDom); if (strlen($dom) > 190) $domOk = false;
         $label = $name !== '' ? $name : ($dom !== '' ? $dom : $g('code'));
         if ($name === '' && $dom === '' && !preg_match('/^v-?\d+$/i', $g('code'))) { if (trim(implode('', $r)) !== '') $rejAdd('c', $rn, $label, $T(['اكتب اسم الشركة أو دومينها على الأقل.', 'Enter the company name or its domain at least.'])); continue; }
-        if (!$domOk) { $rejAdd('c', $rn, $label, $T(['الدومين غير صحيح. اكتبه مثل company.com', 'The domain is not valid. Write it like company.com'])); continue; }
         // المطابقة: الكود، ثم الدومين، ثم الاسم
         $id = 0; $how = ''; $note = '';
         if (preg_match('/^v-?(\d+)$/i', $g('code'), $m)) { if (isset($V[(int)$m[1]])) { $id = (int)$m[1]; $how = 'code'; } else $note = sprintf($T(['الكود %s غير موجود في هذه المساحة', 'Code %s was not found in this workspace']), strtoupper($g('code'))); }
@@ -338,22 +338,26 @@ function vxl_plan(int $wid, string $path): array
         if ($id && isset($seenV[$id])) { $rejAdd('c', $rn, $label, sprintf($T(['مكرر في الملف: يطابق الشركة نفسها في الصف %d.', 'Duplicate in the file: it matches the same company as row %d.']), $seenV[$id])); continue; }
         if (!$id) { $dupRow = ($dom !== '' && isset($newDom[$dom])) ? $newDom[$dom][1] : (($name !== '' && isset($newName[vxl_key($name)])) ? $newName[vxl_key($name)][1] : 0);
             if ($dupRow) { $rejAdd('c', $rn, $label, sprintf($T(['مكرر في الملف: يطابق الشركة الجديدة في الصف %d.', 'Duplicate in the file: it matches the new company in row %d.']), $dupRow)); continue; } }
-        // القيم
+        // القيم. ما بقي في الملف كما هو مخزَّن لا يُفحص ولا يُعدّ تغييرًا، حتى لو كان المخزَّن خارج القواعد الحالية
         $bad = ''; $set = []; $ch = [];
         $old = $id ? $V[$id] : null;
+        $domSame = $old && !$clearDom && $rawDom !== '' && strcasecmp($rawDom, vxl_cmp($old['domain'])) === 0;
+        if (!$domOk && !$domSame) { $rejAdd('c', $rn, $label, $T(['الدومين غير صحيح. اكتبه مثل company.com', 'The domain is not valid. Write it like company.com'])); continue; }
+        $same = function (string $col, string $v) use ($old) { if (!$old) return false; $a = vxl_cmp($old[$col]); if ($col === 'phone') $a = vxl_digits($a); return $a === $v || (mb_strlen($a) > 32000 && mb_substr($a, 0, 32000) === $v); };
         $put = function (string $col, $new, $oldVal, array $lab, bool $ci = false) use (&$set, &$ch, $T, $cut) {
             $a = vxl_cmp($oldVal); $b = vxl_cmp($new); if ($ci ? mb_strtolower($a, 'UTF-8') === mb_strtolower($b, 'UTF-8') : $a === $b) return;
             $set[$col] = $new; $ch[] = ['f' => $T($lab), 'a' => $cut($a), 'b' => $cut($b)];
         };
         if ($name !== '') { if ($old) $put('name', $name, $old['name'], $F['name']); else $set['name'] = $name; }
         if ($clearDom) { if ($old) $put('domain', '', $old['domain'], $F['domain'], true); }
-        elseif ($dom !== '') {
+        elseif ($dom !== '' && !$domSame) {
             $own = $byDom[$dom] ?? 0; if (($own && $own !== $id) || (isset($domClaim[$dom]))) { $rejAdd('c', $rn, $label, sprintf($T(['الدومين %s مستخدم لشركة أخرى.', 'The domain %s is used by another company.']), $dom)); continue; }
             if ($old) $put('domain', $dom, $old['domain'], $F['domain'], true); else $set['domain'] = $dom;
         }
         foreach (['email' => 190, 'phone' => 40, 'country' => 80, 'city' => 80, 'notes' => 4000] as $col => $max) {
             if (!isset($has[$col])) continue; $v = $g($col); if ($v === '') continue;
             if ($v === '-') { if ($old) $put($col, '', $old[$col], $F[$col]); continue; }
+            if ($same($col, $v)) continue;
             $v = mb_substr($v, 0, $max);
             if ($col === 'email') { $v = mb_strtolower($v, 'UTF-8'); if (!preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/u', $v)) { $bad = sprintf($T(['الإيميل «%s» غير صحيح.', 'The email "%s" is not valid.']), $cut($v, 60)); break; } }
             if ($old) $put($col, $v, $old[$col], $F[$col], $col === 'email'); else $set[$col] = $v;
@@ -415,7 +419,7 @@ function vxl_plan(int $wid, string $path): array
         if (trim(implode('', $r)) === '') continue;
         $nm = mb_substr($g('name'), 0, 160); if ($nm === '-') $nm = '';
         $em = $g('email'); $ph = $g('phone'); $label = $nm !== '' ? $nm : ($em !== '' && $em !== '-' ? $em : ($ph !== '-' ? $ph : ''));
-        if ($em !== '' && $em !== '-') { $em = mb_strtolower(mb_substr($em, 0, 190), 'UTF-8'); if (!preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/u', $em)) { $rejAdd('p', $rn, $label, sprintf($T(['الإيميل «%s» غير صحيح.', 'The email "%s" is not valid.']), $cut($em, 60))); continue; } }
+        $emBad = false; if ($em !== '' && $em !== '-') { $em = mb_strtolower(mb_substr($em, 0, 190), 'UTF-8'); $emBad = !preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/u', $em); }
         if ($ph !== '' && $ph !== '-') $ph = mb_substr($ph, 0, 40);
         $cref = $find($g('ccode'), $g('company'));
         $pid = 0; if (preg_match('/^p-?(\d+)$/i', $g('pcode'), $m) && isset($P[(int)$m[1]])) $pid = (int)$m[1];
@@ -434,6 +438,7 @@ function vxl_plan(int $wid, string $path): array
                 }
             }
         }
+        if ($emBad && !($pid && mb_strtolower(trim((string)$P[$pid]['email']), 'UTF-8') === $em)) { $rejAdd('p', $rn, $label, sprintf($T(['الإيميل «%s» غير صحيح.', 'The email "%s" is not valid.']), $cut($em, 60))); continue; } // المخزَّن كما هو لا يُرفض
         if ($pid && isset($seenP[$pid])) { $rejAdd('p', $rn, $label, sprintf($T(['مكرر في الملف: يطابق الشخص نفسه في الصف %d.', 'Duplicate in the file: it matches the same person as row %d.']), $seenP[$pid])); continue; }
         $set = []; $ch = []; $old = $pid ? $P[$pid] : null;
         $put = function (string $col, $new, $oldVal, array $lab, bool $ci = false) use (&$set, &$ch, $T, $cut) {
@@ -445,12 +450,14 @@ function vxl_plan(int $wid, string $path): array
         foreach ($vals as $col => $v) {
             if ($v === '') continue;
             if ($v === '-') { if ($old && $col !== 'name') $put($col, '', $old[$col], $labs[$col]); continue; }
+            if ($old && $col === 'phone' && vxl_digits(vxl_cmp($old['phone'])) === $v) continue; // أرقام عربية مخزَّنة ليست تغييرًا
             if ($old) $put($col, $v, $old[$col], $labs[$col], $col === 'email'); else $set[$col] = $v;
         }
         $fe = array_key_exists('email', $set) ? $set['email'] : ($old['email'] ?? ''); $fp = array_key_exists('phone', $set) ? $set['phone'] : ($old['phone'] ?? '');
         if (trim((string)$fe) === '' && trim((string)$fp) === '') { $rejAdd('p', $rn, $label !== '' ? $label : $coName($cref), $T(['أضف إيميل الشخص أو رقمه.', 'Add the person\'s email or number.'])); continue; }
         if ($pid) { $seenP[$pid] = $rn; $pe[] = ['id' => $pid, 'co' => $cref, 'op' => $set ? 'upd' : 'same', 'set' => $set, 'ch' => $ch, 'row' => $rn, 'name' => $nm !== '' ? $nm : (trim((string)$old['name']) === '-' ? (string)($old['email'] ?: $old['phone']) : (string)$old['name']), 'sub' => $coName($cref)]; }
         else {
+            if ($em === '-') $em = ''; if ($ph === '-') $ph = '';
             $dk = (is_int($cref) ? 'e' . $cref : $cref) . '|'; $dup = 0;
             foreach ($newP[$dk] ?? [] as $x) { if (($em !== '' && $x[0] === $em) || ($ph !== '' && $x[1] !== '' && $samePhone($ph, $x[1])) || ($nm !== '' && $x[2] === vxl_key($nm) && $em === '' && $ph === '')) { $dup = $x[3]; break; } }
             if ($dup) { $rejAdd('p', $rn, $label, sprintf($T(['مكرر في الملف: يطابق الشخص الجديد في الصف %d.', 'Duplicate in the file: it matches the new person in row %d.']), $dup)); continue; }
@@ -476,9 +483,11 @@ function vxl_plan(int $wid, string $path): array
 
     $cnt = function (array $a, string $op) { return count(array_filter($a, function ($x) use ($op) { return $x['op'] === $op; })); };
     $sum = ['c' => ['new' => $cnt($co, 'new'), 'upd' => $cnt($co, 'upd'), 'same' => $cnt($co, 'same')], 'p' => ['new' => $cnt($pe, 'new'), 'upd' => $cnt($pe, 'upd'), 'same' => $cnt($pe, 'same')], 'l' => ['new' => $cnt($li, 'new'), 'same' => $cnt($li, 'same')], 'rej' => count($rej)];
+    // البصمة تشمل حالة السجل قبل التعديل: إن غيّره أحد بين المعاينة والحفظ أُعيدت المعاينة بدل الكتابة فوقه
+    $was = function (?array $row, array $cols) { if (!$row) return ''; $o = []; foreach ($cols as $k) $o[] = (string)($row[$k] ?? ''); return sha1(implode("\x1f", $o)); };
     $ops = [];
-    foreach ($co as $c) if ($c['op'] !== 'same') $ops[] = ['c', $c['ref'], $c['set']];
-    foreach ($pe as $p) if ($p['op'] !== 'same') $ops[] = ['p', $p['id'], $p['co'], $p['set']];
+    foreach ($co as $c) if ($c['op'] !== 'same') $ops[] = ['c', $c['ref'], $c['set'], $c['id'] ? $was($V[$c['id']] ?? null, ['name', 'domain', 'email', 'phone', 'country', 'city', 'status', 'rating', 'services', 'notes']) : ''];
+    foreach ($pe as $p) if ($p['op'] !== 'same') $ops[] = ['p', $p['id'], $p['co'], $p['set'], $p['id'] ? $was($P[$p['id']] ?? null, ['vendor_id', 'name', 'title', 'email', 'phone', 'linkedin', 'notes']) : ''];
     foreach ($li as $l) if ($l['op'] === 'new') $ops[] = ['l', $l['v'], $l['d']];
     return ['ok' => true, 'co' => $co, 'pe' => $pe, 'li' => $li, 'rej' => $rej, 'sum' => $sum, 'found' => array_keys($found), 'sig' => sha1(json_encode($ops, JSON_UNESCAPED_UNICODE)), 'total' => $sum['c']['new'] + $sum['c']['upd'] + $sum['p']['new'] + $sum['p']['upd'] + $sum['l']['new']];
 }
