@@ -13,7 +13,8 @@ function taw_actor(): string { $a = (string)setting('taw_actor_' . (int)ws('id')
 function taw_on(): bool { return function_exists('tnd_apify_on') && tnd_apify_on(); }
 function taw_words(): array
 {
-    $w = function_exists('tnd_cfg') ? (array)(tnd_cfg()['words'] ?? []) : [];
+    if (function_exists('tnd_paid_words') && ($w = tnd_paid_words(30))) return $w;
+    $w = [];
     if (!$w && function_exists('tnd_kb_words')) $w = tnd_kb_words();
     return array_values(array_slice(array_filter(array_map('trim', $w), function ($x) { return (bool)preg_match('/\p{Arabic}/u', $x); }), 0, 40));
 }

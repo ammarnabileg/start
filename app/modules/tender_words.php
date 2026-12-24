@@ -122,8 +122,9 @@ function tnd_ai_more(): array
     tnd_ai_draft_save($d); return $d + ['more' => (bool)$d['q2']];
 }
 
-/** خطوة 3 (دفعة في كل نداء): يعرض على النموذج ما تجلبه كل كلمة فعلًا، ويحذف ما أكثره غير مناسب، ويستخرج عبارات استبعاد لا تمس المناسب، ثم يحفظ */
-function tnd_ai_check(): array
+/** خطوة 3 (دفعة في كل نداء): يعرض على النموذج ما تجلبه كل كلمة فعلًا، ويحذف ما أكثره غير مناسب، ويستخرج عبارات استبعاد لا تمس المناسب، ثم يحفظ.
+ * $filters = false عند التشغيل التلقائي: تُحدّث الكلمات وحدها ولا تُمس الدول ولا الاستبعاد */
+function tnd_ai_check(bool $filters = true): array
 {
     $wid = (int)ws('id'); $d = tnd_ai_draft(); $all = array_merge(...array_values($d['scopes'])); $corpus = tnd_kw_corpus($d['co']); $by = []; $pick = [];
     foreach ($corpus as $id => $t) { foreach (tnd_hits($t, $all, [], [], $all) as $w) $by[$w][] = $id; }
@@ -156,22 +157,25 @@ function tnd_ai_check(): array
     foreach ($sc as $s => $l) $sc[$s] = array_values(array_filter($l, function ($w) use ($flat, $offK) { foreach ($flat as $x) if ($x !== $w && !isset($offK[tnd_norm($x)]) && mb_strlen(tnd_norm($x)) <= mb_strlen(tnd_norm($w)) && tnd_norm($x) !== tnd_norm($w) && tnd_hits(['name' => $w, 'activity' => ''], [$x], [], [], [$x])) return false; return true; }));
     $sc = array_filter($sc); $kept = array_merge($sc ? array_merge(...array_values($sc)) : [], $acts, $cfg['add']);
     $good = array_filter(array_keys($done), function ($id) use ($bad) { return !isset($bad[$id]); });
+    $catK = []; foreach (tnd_activity_catalog() as $a => $_) $catK[tnd_norm((string)$a)] = 1;
     // عبارة الاستبعاد: لا تصيب مناسبًا، ولا تتداخل مع كلمة بحث، وتزيل فعلًا منافسة ما زالت الكلمات الباقية تجلبها
-    $not = array_values(array_filter($not, function ($x) use ($bad, $good, $corpus, $kept) {
+    $not = array_values(array_filter($not, function ($x) use ($bad, $good, $corpus, $kept, $catK) {
         foreach ($good as $id) if (tnd_hits($corpus[$id], [$x], [], [], [$x])) return false;
+        if (isset($catK[tnd_norm($x)])) return false; // اسم مجال كامل يحجب كل ما فيه، ولذلك مكانه تبويب المجالات
         foreach ($kept as $w) if (tnd_hits(['name' => $w, 'activity' => ''], [$x], [], [], [$x]) || tnd_hits(['name' => $x, 'activity' => ''], [$w], [], [], [$w])) return false;
         foreach (array_keys($bad) as $id) if (isset($corpus[$id]) && tnd_hits($corpus[$id], [$x], [], [], [$x]) && tnd_hits($corpus[$id], $kept, [], [], $kept)) return true; return false; }));
     $kw = $sc ? array_values(array_slice(array_merge(...array_values($sc)), 0, 400)) : [];
     if (!$kw && !$acts) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
     $old = json_decode((string)setting('tnd_ai_' . $wid, ''), true); $old = is_array($old) ? $old : [];
     $ai = ['v' => 2, 'activities' => $acts, 'keywords' => $kw, 'scopes' => $sc, 'not' => array_slice($not, 0, 15), 'co' => $d['co'], 'why' => $d['why'], 'sig' => $d['sig'], 'at' => gmdate('c'), 'dropped' => $drop, 'checked' => count($done), 'read' => count($corpus)];
+    if (!$filters) { $ai['not'] = (array)($old['not'] ?? []); $ai['co'] = (array)($old['co'] ?? []); }
     // الفلاتر: نحترم ما عدّله المستخدم، ونستبدل ما اقترحناه نحن من قبل فقط
     $c = $cfg; $nk = function (array $l) { return array_flip(array_map('tnd_norm', $l)); }; $prev = $nk((array)($old['not'] ?? [])); $have = $nk($c['not']);
     $keep = array_filter($c['not'], function ($x) use ($prev) { return !isset($prev[tnd_norm($x)]); });
     $add = array_filter($ai['not'], function ($x) use ($prev, $have) { $k = tnd_norm($x); return !isset($prev[$k]) || isset($have[$k]); }); // حذفها المستخدم من قبل = لا نعيدها
-    $c['not'] = array_values(array_unique(array_merge($keep, $add)));
-    if (!$c['co'] || $c['co'] === (array)($old['co'] ?? [])) $c['co'] = $ai['co'];
-    save_setting('tnd_ai_' . $wid, json_encode($ai, JSON_UNESCAPED_UNICODE)); tnd_cfg_save($c); save_setting('tnd_ai_draft_' . $wid, '');
+    if ($filters) $c['not'] = array_values(array_unique(array_merge($keep, $add)));
+    if ($filters && (!$c['co'] || $c['co'] === (array)($old['co'] ?? []))) $c['co'] = $ai['co'];
+    save_setting('tnd_ai_' . $wid, json_encode($ai, JSON_UNESCAPED_UNICODE)); if ($filters) tnd_cfg_save($c); save_setting('tnd_ai_draft_' . $wid, '');
     log_activity('ai.tender_words', count($kw) . ' words, ' . count($acts) . ' activities');
     return $ai + ['more' => false];
 }
