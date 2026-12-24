@@ -623,9 +623,14 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
     // مهام ثقيلة (كتحليل ملف طويل): نرسل لعدة مجموعات في نفس اللحظة ونأخذ أول رد صالح، بدل انتظار 90 ثانية لكل موديل بطيء
     if (!empty($GLOBALS['ai_race']) && count($groups) > 1) {
         $n = max(2, min(count($groups), (int)$GLOBALS['ai_race'])); $ok = $GLOBALS['ai_race_ok'] ?? null;
+        // مجموعة مدفوعة سريعة ضمن الدفعة الأولى: الموديلات المجانية قد تتباطأ كلها معًا، والمدفوعة الرخيصة تنهي عادة في أقل من نصف دقيقة (أقل من سنت للملف)
+        if (empty($c['settings']['or_model'])) {
+            $fast = []; foreach (ai_allowed_models($tier) as $m) if (empty($m['free']) && (!$vision || !empty($m['vision'])) && preg_match('#deepseek|qwen|gemini|gpt-oss|mistral-small|llama-3\.3#i', (string)$m['id'])) { $fast[] = $m['id']; if (count($fast) === 3) break; }
+            if ($fast) { $rest = array_values(array_diff($models, $fast)); $groups = array_merge(array_slice(array_chunk($rest, 3), 0, $n - 1), [$fast], array_slice(array_chunk($rest, 3), $n - 1, 6)); $groups = array_slice($groups, 0, 6); }
+        }
         $mk = function ($g) use ($messages, $maxTokens) { return ['models' => $g, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'reasoning' => ['effort' => 'low', 'exclude' => true], 'provider' => ['sort' => 'throughput']]; };
         foreach (array_chunk($groups, $n) as $batch) { // دفعة بعد دفعة: لو فشلت الدفعة كلها ننتقل للتي بعدها
-            [$r, $last] = ai_http_race($c['credentials']['api_key'], array_map($mk, $batch), 140, $ok);
+            [$r, $last] = ai_http_race($c['credentials']['api_key'], array_map($mk, $batch), 110, $ok);
             if ($r) return ['text' => trim((string)$r['choices'][0]['message']['content']), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
             if ($last && in_array($last->getCode(), [401, 403], true)) throw $last;
         }
