@@ -79,12 +79,14 @@ if (!in_array($page, $public, true) && !current_user()) {
     // الجلسة انتهت: نقول له السبب ونرجعه لنفس الصفحة بعد الدخول
     // طلبات الخلفية (fetch / ajax / POST من الصفحة) لا تُحفظ صفحةً للرجوع إليها، ولا تستهلك علامة انتهاء الجلسة: نردّ JSON فقط
     $json = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']);
-    $bg = $json || isset($_GET['ajax']) || (($_SERVER['HTTP_SEC_FETCH_MODE'] ?? 'navigate') !== 'navigate') || (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document') !== 'document');
+    // فتح الرابط في تبويب (تنقّل صريح من المتصفح) ليس طلب خلفية حتى لو كان رابط ajax: نحوّله لصفحة الدخول بدل عرض JSON خام
+    $nav = ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate' && ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'document';
+    $bg = !$nav && ($json || isset($_GET['ajax']) || (($_SERVER['HTTP_SEC_FETCH_MODE'] ?? 'navigate') !== 'navigate') || (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document') !== 'document'));
     if ($bg && ($_SERVER['REQUEST_METHOD'] !== 'POST' || $json)) { http_response_code(401); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.'), 'login' => true], JSON_UNESCAPED_UNICODE)); }
     if (!empty($_COOKIE['zin']) && $page !== 'logout') {
         setcookie('zin', '', ['expires' => time() - 3600, 'path' => '/']);
         flash('info', t('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.'));
-        if ($_SERVER['REQUEST_METHOD'] === 'GET') $_SESSION['after_login'] = 'index.php?' . http_build_query($_GET);
+        if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['ajax'])) $_SESSION['after_login'] = 'index.php?' . http_build_query($_GET);
     }
     redirect(url('login'));
 }
