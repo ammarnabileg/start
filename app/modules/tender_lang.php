@@ -96,7 +96,8 @@ function tnl_queue(int $max = 400): array
         foreach ($rows as $t) { if (tnd_hits($t, (array)$c['words'], (array)$c['not'])) $hit[] = $t; else $rest[] = $t; }
         $add(array_column($hit, 'name')); $add(array_column($hit, 'branch')); $add(array_column($rest, 'name')); $add(array_column($rest, 'branch'));
         $add($col('SELECT name FROM tenders WHERE bids_n > 0 ORDER BY bids_at DESC LIMIT 400')); $add($col('SELECT agency FROM tenders WHERE bids_n > 0 GROUP BY 1'));
-        foreach (db()->query("SELECT src, title, client, winner, sector, value_text FROM gcc_awards ORDER BY COALESCE(awarded_at, published_at) DESC LIMIT 2000")->fetchAll(PDO::FETCH_ASSOC) as $a) $add([$a['title'], $a['client'], $a['sector'], $a['value_text'], $a['src'] === 'etimad' ? '' : $a['winner']]);
+        tnd_awards_ensure();
+        foreach (db()->query("SELECT src, title, client, winner, sector, value_text FROM gcc_awards WHERE hidden = 0 ORDER BY COALESCE(awarded_at, published_at) DESC LIMIT 2000")->fetchAll(PDO::FETCH_ASSOC) as $a) $add([$a['title'], $a['client'], $a['sector'], $a['value_text'], $a['src'] === 'etimad' ? '' : $a['winner']]);
     } catch (Throwable $e) {}
     $l = array_map('strval', array_keys($o)); $have = tnl_get($l);
     return array_slice(array_values(array_filter($l, fn($x) => !isset($have[$x]))), 0, $max);

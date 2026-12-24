@@ -93,6 +93,10 @@
   // روابط جاهزة من مركز المؤشرات: ?co=&rg=&all=1 تفتح القائمة مفلترة
   (function () { var P = new URLSearchParams(location.search), hit = P.get('all') === '1'; ['co', 'rg'].forEach(function (k) { var v = P.get(k), s = v && root.querySelector('select[data-f="' + k + '"]'); if (!s) return; s.value = v; if (s.value !== v) { s.value = ''; return; } F[k] = v; s.setAttribute('data-on', '1'); hit = true; }); if (!hit) return;
     var al = root.querySelector('[data-mk-stat="all"]'); if (al && !al.classList.contains('mk-on')) al.click(); syncClear(); mk.apply(); })();
+  // روابط من صفحة الترسيات: ?q= تبحث في كل المنافسات، و?open= تفتح نافذة منافسة بعينها
+  (function () { var P = new URLSearchParams(location.search), qv = (P.get('q') || '').trim(), op = P.get('open'), qi = root.querySelector('[data-mk-q]');
+    if (qv && qi) { var al = root.querySelector('[data-mk-stat="all"]'); if (al && !al.classList.contains('mk-on')) al.click(); qi.value = qv; mk.apply(); }
+    if (op) { var hit = mk.rows().filter(function (r) { return r.dataset.id === op; })[0]; if (hit) { if (hit._t && window.tndFill) tndFill(hit); open(hit); } } })(); // البطاقات تُرسم عند ظهورها: نرسم المطلوبة أولًا لتُقرأ بياناتها
   // الأرقام فوق بتتحدث مع كل تغيير
   function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, eval: 0, res: 0 };
     mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.ev === '1') n.eval++; if (d.res === '1') n.res++; });
