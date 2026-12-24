@@ -1550,6 +1550,7 @@ function tnd_en_map(): array
 /** يكمّل الترجمات الناقصة بطلب ذكاء اصطناعي واحد (بيتنده في الخلفية مع التحديث التلقائي). */
 function tnd_en_fill(array $words): int
 {
+    if (function_exists('tnd_ai_on') && !tnd_ai_on()) return 0; // المفتاح مغلق
     $m = tnd_en_map(); $miss = [];
     foreach ($words as $w) { $k = tnd_norm($w); if ($k !== '' && !isset($m[$k]) && !preg_match('/[A-Za-z]/', $w)) $miss[$k] = $w; }
     if (!$miss) return 0;

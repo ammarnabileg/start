@@ -115,7 +115,7 @@ function tb_awarded_walk(int $maxPages = 110, int $sec = 420): array
     for ($pg = 1; $pg <= $maxPages && time() - $t0 < $sec; $pg++) {
         $d = tnd_etimad_req(['PageSize' => 24, 'PageNumber' => $pg, 'PublishDateId' => 5, 'TenderCategory' => 6]); $r['pages']++;
         $ref = []; foreach ($d as $x) if ((int)($x['tenderStatusId'] ?? 0) === 15 && trim((string)($x['referenceNumber'] ?? '')) !== '') $ref[] = (string)$x['referenceNumber']; $r['aw'] += count($ref); // 15 = تم إعلان الترسية
-        if ($ref) { $u = db()->prepare("UPDATE tenders SET aw_at = ? WHERE src = 'etimad' AND COALESCE(bids_st, 0) <> 2 AND ref IN (" . implode(',', array_fill(0, count($ref), '?')) . ')'); $u->execute(array_merge([$at], $ref)); $r['mark'] += $u->rowCount(); }
+        if ($ref) { $u = db()->prepare("UPDATE tenders SET aw_at = ? WHERE src = 'etimad' AND ref IN (" . implode(',', array_fill(0, count($ref), '?')) . ')'); $u->execute(array_merge([$at], $ref)); $r['mark'] += $u->rowCount(); }
         if (count($d) < 24) { $r['end'] = 1; break; } usleep(1500000); // الصفحات بالترتيب وبهدوء
     }
     if ($r['end']) save_setting('tb_aw_walk', $at);

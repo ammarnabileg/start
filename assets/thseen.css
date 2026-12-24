@@ -1985,3 +1985,4 @@ html[dir=rtl] .acx-ch small[dir=ltr]{text-align:right}
 .td-tr{display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:rgb(var(--ink-500))}.td-tr i{width:14px;height:14px;border:2px solid rgb(var(--ink-200));border-top-color:rgb(var(--brand-600));border-radius:50%;animation:tdspin .8s linear infinite;flex:none}@keyframes tdspin{to{transform:rotate(360deg)}}
 html:not([dir=rtl]) .td-on{text-align:left}
 @media (min-width:861px){.tnd-tools .tnd-search{flex:1 1 300px;min-width:260px}}
+.tv-free{display:flex;align-items:flex-start;gap:.45rem;font-size:.72rem;line-height:1.6;color:rgb(var(--ink-500));margin:-.15rem .25rem .1rem}.tv-free::before{content:"";flex:none;width:6px;height:6px;margin-top:.45rem;border-radius:50%;background:rgb(var(--ink-300))}
