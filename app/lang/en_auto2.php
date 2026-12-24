@@ -1908,4 +1908,5 @@ return [
     "المشتريات الحكومية الاتحادية (الإمارات)" => "Federal government procurement (UAE)",
     "شركة مصافي الجنوب (العراق)" => "South Refineries Company (Iraq)",
     "سوقًا عربيًّا نرصد منافساته" => "Arab markets with tenders tracked",
+    "مصدرًا للمنافسات والترسيات" => "sources for tenders and awards",
 ];
