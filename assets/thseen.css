@@ -1802,3 +1802,10 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .rfq-logo img{max-height:40px;max-width:120px;object-fit:contain;flex:none}.rfq-logo span:last-child{display:flex;flex-direction:column;gap:.1rem}.rfq-logo b{font-size:.82rem}.rfq-logo small{font-size:.72rem;color:rgb(var(--ink-500))}.rfq-logo a{color:rgb(var(--brand-700));font-weight:600}
 .rfq-logo-x{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:rgb(254 243 199)}
 .rfq-pvl{display:block;max-height:56px;max-width:200px;margin:0 0 1rem}
+/* عمود التسعير في قائمة الشركات */
+@media (min-width:768px){.mk-head.vd-grid,.mk-row.vd-grid{grid-template-columns:22px minmax(0,1.7fr) minmax(0,1.8fr) minmax(0,.9fr) 100px 120px 110px 84px}}
+.vd-rq button{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .3rem;border:0;background:none;padding:.25rem .4rem;margin:-.25rem -.4rem;border-radius:8px;cursor:pointer;text-align:start;color:inherit;width:100%}
+.vd-rq button:hover{background:rgb(var(--brand-50)/.7)}.vd-rq b{font-size:.9rem;color:rgb(var(--ink-900))}.vd-rq small{font-size:.7rem;color:rgb(var(--ink-500))}
+.vd-rq-bar{flex-basis:100%;height:4px;border-radius:9px;background:rgb(var(--ink-100));overflow:hidden}.vd-rq-bar i{display:block;height:100%;background:rgb(var(--brand-500));border-radius:9px}
+.vd-rq-s{flex-basis:100%}
+#vd.vd-cards .vd-rq button{flex-wrap:nowrap;align-items:center}#vd.vd-cards .vd-rq-bar{flex-basis:60px;flex-shrink:0}#vd.vd-cards .vd-rq-s{flex-basis:auto}

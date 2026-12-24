@@ -662,6 +662,8 @@
   d.addEventListener('keydown', function (e) { if (!cur || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { var st = (e.key === 'ArrowLeft') === RTL ? 1 : -1, nb = body.querySelector('[data-step="' + st + '"]'); if (nb) nb.click(); } });
   function show(id) { if (!d.open) d.showModal(); load(id ? function () { open1(id); } : null); }
   b.addEventListener('click', function () { show(); });
+  /* من عمود «التسعير» في قائمة الشركات: يفتح السجل مصفّى باسم الشركة */
+  document.addEventListener('click', function (e) { var x = e.target.closest('[data-rfqv]'); if (!x) return; e.preventDefault(); e.stopPropagation(); q = x.dataset.rfqv; fs = ''; show(); }, true);
   d.querySelectorAll('[data-rfqh-close]').forEach(function (x) { x.addEventListener('click', function () { d.close(); }); });
   document.addEventListener('click', function (e) { var t = e.target.closest('[data-rfqh-open]'); if (!t) return; var rq = document.getElementById('vd-rfq'); if (rq && rq.open) rq.close(); show(t.dataset.rfqhOpen); });
 })();
