@@ -31,8 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         session_write_close(); ignore_user_abort(true); @set_time_limit(300); $step = (int)($_POST['step'] ?? 1);
         try {
             if ($step === 1) { $r = tnd_ai_plan(); $J(['ok' => true, 'words' => count(array_merge(...array_values($r['scopes']))), 'scopes' => count($r['scopes']), 'acts' => count($r['activities'])]); }
-            if ($step === 2) { $r = tnd_ai_more(); $J(['ok' => true, 'read' => (int)$r['read'], 'found' => count($r['found'])]); }
-            $r = tnd_ai_check(); $J(['ok' => true, 'words' => count($r['keywords']), 'acts' => count($r['activities']), 'dropped' => count($r['dropped']), 'checked' => $r['checked']]);
+            if ($step === 2) { $r = tnd_ai_more(); $J(['ok' => true, 'read' => (int)$r['read'], 'found' => count($r['found']), 'more' => $r['more']]); }
+            $r = tnd_ai_check(); if ($r['more']) $J(['ok' => true, 'more' => true, 'checked' => $r['checked'], 'dropped' => 0]); $J(['ok' => true, 'words' => count($r['keywords']), 'acts' => count($r['activities']), 'dropped' => count($r['dropped']), 'checked' => $r['checked']]);
         } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 502); }
     }
     if ($a === 'kw_bulk') { // تحديد الكل / إلغاء تحديد الكل لقايمة نشاطات
@@ -401,7 +401,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         var run = function (n) {
           var row = show && prog.querySelector('[data-st="' + n + '"]'); if (row) row.className = 'now';
           return quiet({ action: 'kw_ai', step: n }).then(function (j) { if (!j.ok) throw new Error(j.error || C.err);
-            if (row) { row.className = 'ok'; row.querySelector('small').textContent = n === 1 ? fill(C.st1, [j.words, j.scopes]) : n === 2 ? fill(C.st2, [j.read, j.found]) : fill(C.st3, [j.checked, j.dropped]); } });
+            if (row) { if (!j.more) row.className = 'ok'; row.querySelector('small').textContent = n === 1 ? fill(C.st1, [j.words, j.scopes]) : n === 2 ? fill(C.st2, [j.read, j.found]) : fill(C.st3, [j.checked, j.dropped]); } if (j.more) return run(n); });
         };
         return run(1).then(function () { return run(2); }).then(function () { return run(3); });
       }
