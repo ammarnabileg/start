@@ -19,12 +19,13 @@ function tndf_list(): array
     return $l;
 }
 
-function tndf_curl(string $url)
+function tndf_curl(string $url, bool $plain = false)
 {
     $c = function_exists('net_curl_init') ? net_curl_init($url) : curl_init($url);
     curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_ENCODING => '',
         CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
             'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language: ar,en;q=0.9,fr;q=0.8']]);
+    if ($plain) curl_setopt($c, CURLOPT_HTTPHEADER, ['User-Agent: Mozilla/5.0 (compatible; tender-monitor)', 'Accept-Language: en,ar;q=0.8']); // البوابات الرسمية: تعريف صريح لا يتنكر كمتصفح
     return $c;
 }
 
@@ -32,7 +33,7 @@ function tndf_curl(string $url)
 function tndf_fetch(array $feeds): array
 {
     $mh = curl_multi_init(); $hs = []; $out = [];
-    foreach ($feeds as $k => $f) { $hs[$k] = tndf_curl((string)$f['url']); curl_multi_add_handle($mh, $hs[$k]); }
+    foreach ($feeds as $k => $f) { $hs[$k] = tndf_curl((string)$f['url'], ($f['type'] ?? '') === 'table'); curl_multi_add_handle($mh, $hs[$k]); }
     do { curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1); } while ($run > 0);
     foreach ($hs as $k => $c) {
         $out[$k] = [(int)curl_getinfo($c, CURLINFO_HTTP_CODE), (string)curl_multi_getcontent($c), (string)curl_getinfo($c, CURLINFO_EFFECTIVE_URL), curl_error($c)];
@@ -118,10 +119,11 @@ function tndf_parse(array $f, string $body, string $base): array
             if (!preg_match_all('#<td\b[^>]*>(.*?)</td>#isu', $tr, $td)) continue;
             $cell = array_map(fn($x) => tndf_txt((string)preg_replace('#<(script|style)\b.*?</\1>#isu', ' ', $x)), $td[1]);
             $title = trim((string)($cell[(int)$c['title']] ?? '')); if (mb_strlen($title) < 6) continue;
+            $dl = tndf_tdate((string)($cell[(int)($c['dl'] ?? -1)] ?? ''), true); $pb = tndf_tdate((string)($cell[(int)($c['pub'] ?? -1)] ?? ''), false); if ($dl === null && $pb === null) continue; // صف عناوين أو صف بلا تواريخ
             $ref = isset($c['ref']) ? trim((string)preg_replace('/\s*View RFx details\s*/i', '', (string)($cell[(int)$c['ref']] ?? ''))) : '';
             $href = preg_match('#<a\b[^>]*?href\s*=\s*["\']([^"\'\#][^"\']*)["\']#isu', $tr, $h) && stripos($h[1], 'javascript:') !== 0 ? tndf_abs(html_entity_decode($h[1]), $base) : '';
             $items[] = ['title' => mb_substr($title, 0, 480), 'ref' => mb_substr($ref, 0, 40), 'url' => $href !== '' ? $href : $base . ($ref !== '' ? '#' . rawurlencode($ref) : ''),
-                'deadline' => tndf_tdate((string)($cell[(int)($c['dl'] ?? -1)] ?? ''), true), 'pub' => tndf_tdate((string)($cell[(int)($c['pub'] ?? -1)] ?? ''), false),
+                'deadline' => $dl, 'pub' => $pb,
                 'agency' => isset($c['agency']) ? preg_replace('/\s*-\s*\([\d\/]+\)\s*$/', '', (string)($cell[(int)$c['agency']] ?? '')) : ''];
             if (count($items) >= 500) break;
         }
@@ -216,6 +218,10 @@ function tndf_run(array $feeds): array
                 if (preg_match('/cf-chl|challenge-platform|captcha|incapsula|Request unsuccessful/i', substr($body, 0, 20000)) && strlen($body) < 40000) throw new RuntimeException('blocked');
                 $items = tndf_parse($f, $body, $final ?: (string)$f['url']);
                 $rows = [];
+                if (($f['type'] ?? '') === 'table') { // لا نكرر منافسة موجودة من مصدر آخر في الدولة نفسها (بالرقم المرجعي أو العنوان)
+                    $dq = db()->prepare("SELECT 1 FROM tenders WHERE country = ? AND src <> ? AND (name = ? OR (ref <> '' AND ref = ?)) LIMIT 1");
+                    $items = array_values(array_filter($items, function ($it) use ($dq, $f, $key) { $dq->execute([strtoupper((string)$f['co']), $key, $it['title'], (string)($it['ref'] ?? '')]); return !$dq->fetchColumn(); }));
+                }
                 foreach ($items as $it) $rows[] = ['tenderId' => hexdec(substr(md5($key . '|' . $it['url'] . '|' . $it['title']), 0, 15)), 'tenderName' => $it['title'],
                     'agencyName' => (string)(($it['agency'] ?? '') ?: ($f['agency'] ?? $f['name'])), 'country' => strtoupper((string)(($it['co'] ?? '') ?: $f['co'])), 'url' => $it['url'],
                     'submitionDate' => $it['pub'], 'lastOfferPresentationDate' => $it['deadline'], 'referenceNumber' => (string)($it['ref'] ?? '')];
