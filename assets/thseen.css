@@ -502,7 +502,7 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .t-chip{border-radius:999px!important;padding:3px 10px!important;background:rgb(var(--ink-50))!important;border:1px solid rgb(var(--ink-200))}
 .t-dl{border-radius:10px!important}
 .tnd-side{border-radius:18px!important}
-.tnd-st.tnd-st-dup{display:none!important}
+.tnd-sep{border:0;border-top:1px solid rgb(var(--ink-200));margin:.45rem .6rem;height:0}@media (max-width:860px){.tnd-st.tnd-st-dup,.tnd-sep{display:none!important}}
 .t-card .t-act{border:0!important;box-shadow:none!important;background:transparent}
 .t-card .t-act:hover{background:rgb(var(--ink-100))}
 
