@@ -8,7 +8,7 @@
   var es = function (x) { return String(x || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var msg = document.getElementById('ucm-msg'), go = document.getElementById('ucm-go'), det = document.getElementById('ucm-det'), gn = document.getElementById('ucm-gn'), picked = false;
   function say(kind, h) { if (!kind) { msg.hidden = true; return; } msg.hidden = false; msg.className = 'ucm-msg ' + kind; msg.innerHTML = h; }
-  function count() { var a = help.querySelectorAll('li'), d = help.querySelectorAll('li.done'); gn.textContent = a.length ? d.length + ' / ' + a.length : ''; }
+  function count() { var a = help.querySelectorAll('li'), d = help.querySelectorAll('li.done'); gn.textContent = a.length ? d.length + ' ' + T('من', 'of') + ' ' + a.length : ''; }
   function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; var st = {}; try { st = JSON.parse(r.dataset.steps || '{}'); } catch (e) {}
     /* خطوات الربط بلغة الموقع، مع رابط الصفحة الرسمية. الضغط على الخطوة يعلّمها منجزة */
     help.innerHTML = (st.s && st.s.length ? '<ol class="uc-steps">' + st.s.map(function (x) { return '<li tabindex="0" role="checkbox" aria-checked="false">' + es(x) + '</li>'; }).join('') + '</ol>' : '<p>' + es(r.dataset.help) + '</p>')
