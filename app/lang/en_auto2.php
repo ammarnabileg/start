@@ -1180,4 +1180,7 @@ return [
 "لا يوجد شعار في ملف الشركة" => "No logo in the company profile",
 "أضفه من قاعدة المعرفة ليظهر في أعلى كل رسالة." => "Add it in the knowledge base to show it at the top of every email.",
 "قاعدة المعرفة" => "Knowledge base",
+"التسعير" => "Quotes",
+"عرض تسعيراتها" => "View its quotes",
+"ردّت %s" => "%s replied",
 ];
