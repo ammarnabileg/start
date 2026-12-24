@@ -248,7 +248,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   b.addEventListener('click', function () { d.showModal(); });
   d.querySelectorAll('[data-rfq-close]').forEach(function (x) { x.addEventListener('click', function () { if (!busy) d.close(); }); });
   if (!f) return;
-  var J = null, sel = {}, step = 'up', G = null, C = {}, order = [], senders = {}, links = {}, rid = 0, plan = [], sendWith = '', busy = false;
+  var J = null, sel = {}, step = 'up', G = null, C = {}, order = [], senders = {}, links = {}, rid = 0, plan = [], sendWith = '', busy = false, did = 0, dT = null;
   var EN = document.documentElement.lang === 'en';
   var nItems = function (n) { return n + ' ' + (EN ? (n === 1 ? 'item' : 'items') : (n >= 3 && n <= 10 ? 'بنود' : 'بند')); };
   var nMsgs = function (n) { return EN ? n + (n === 1 ? ' email ready' : ' emails ready') : n + ' ' + (n >= 3 && n <= 10 ? 'رسائل جاهزة' : 'رسالة جاهزة'); };
@@ -261,7 +261,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   function setStep(k, done) { stp.querySelectorAll('li').forEach(function (li, i) { li.classList.toggle('on', i === k && !done); li.classList.toggle('ok', !!(i < k || (done && i === k))); }); if (sub) sub.textContent = SUBS[k] || sub0; }
   setStep(0);
   stp.addEventListener('click', function (e) { var li = e.target.closest('li.ok'); if (!li || busy || step === 'end' || step === 'sending') return; var k = +li.dataset.s;
-    if (k === 1 && step === 'prep') drawItems(); else if (k === 0 && (step === 'items' || step === 'prep')) vdAsk(T('سيُلغى التحليل الحالي وما عدّلته. هل تبدأ من جديد؟'), { ok: T('ابدأ من جديد'), danger: true }).then(function (ok) { if (ok) reset(); }); });
+    if (k === 1 && step === 'prep') drawItems(); else if (k === 0 && (step === 'items' || step === 'prep')) vdAsk(T('يُحفظ هذا الطلب مسودة في «التسعيرات السابقة» لتكمله متى شئت. هل تبدأ طلبًا جديدًا؟'), { ok: T('طلب جديد') }).then(function (ok) { if (ok) reset(); }); });
   var meta = document.createElement('span'); meta.className = 'rfq-meta'; nx.parentNode.insertBefore(meta, nx.parentNode.firstChild);
   d.addEventListener('cancel', function (e) { if (busy) e.preventDefault(); });
   window.addEventListener('beforeunload', function (e) { if (busy) { e.preventDefault(); e.returnValue = ''; } });
@@ -271,15 +271,40 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     return fetch(V.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': V.csrf } }).then(function (r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { /* صفحة خطأ من الخادم بدل JSON */ throw new Error(r.status === 413 ? T('حجم الملف أكبر من المسموح على الخادم.') : r.status >= 500 ? T('تعذّر الاتصال بالخادم مؤقتًا. أعد المحاولة بعد قليل.') : r.status === 401 ? T('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.') : T('حدثت مشكلة.')); } }); }); }
   function pick(file) { if (!file) return; var dt = new DataTransfer(); dt.items.add(file); f.files = dt.files; fn.textContent = file.name + ' · ' + kb(file.size); drop.hidden = true; ch.hidden = false; nx.disabled = false; }
   var cls = d.querySelector('.rfq-ft [data-rfq-close]'), cls0 = cls ? cls.textContent : '';
-  function reset() { if (cls) cls.textContent = cls0; R0 = {}; errMsg = ''; f.value = ''; drop.hidden = false; ch.hidden = true; nx.disabled = true; nx.hidden = false; go.hidden = true; up.hidden = false; res.hidden = true; res.innerHTML = ''; back.hidden = true; back.disabled = false; d.classList.remove('rfq-wide'); J = null; sel = {}; C = {}; G = null; step = 'up'; rid = 0; plan = []; meta.textContent = ''; setStep(0); }
+  function reset() { if (did) dsave(true); did = 0; if (cls) cls.textContent = cls0; R0 = {}; errMsg = ''; f.value = ''; drop.hidden = false; ch.hidden = true; nx.disabled = true; nx.hidden = false; go.hidden = true; up.hidden = false; res.hidden = true; res.innerHTML = ''; back.hidden = true; back.disabled = false; d.classList.remove('rfq-wide'); J = null; sel = {}; C = {}; G = null; step = 'up'; rid = 0; plan = []; meta.textContent = ''; setStep(0); }
   f.addEventListener('change', function () { pick(f.files[0]); });
   ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('on'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('on'); }); });
   drop.addEventListener('drop', function (e) { pick(e.dataTransfer.files[0]); });
   $('rfq-clear').addEventListener('click', reset);
-  back.addEventListener('click', function () { if (step === 'prep') return drawItems(); if (step === 'items') return vdAsk(T('سيُلغى التحليل الحالي وما عدّلته. هل تبدأ من جديد؟'), { ok: T('ابدأ من جديد'), danger: true }).then(function (ok) { if (ok) reset(); }); reset(); });
-  d.addEventListener('close', function () { if (step === 'end') reset(); });
+  back.addEventListener('click', function () { if (step === 'prep') return drawItems(); if (step === 'items') return vdAsk(T('يُحفظ هذا الطلب مسودة في «التسعيرات السابقة» لتكمله متى شئت. هل تبدأ طلبًا جديدًا؟'), { ok: T('طلب جديد') }).then(function (ok) { if (ok) reset(); }); reset(); });
+  d.addEventListener('close', function () { if (step === 'end') reset(); else dsave(true); });
   function loading(t, sub) { res.innerHTML = '<div class="rfq-load"><span class="rfq-spin"></span><b>' + esc(t) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; }
+  /* المسودة: كل ملف يُرفع يُحفظ في «التسعيرات السابقة» عند الخطوة التي وقف عندها المستخدم، ويكمل منها لاحقًا */
+  function snap() { var j = JSON.parse(JSON.stringify(J)); j.items = (j.items || []).filter(function (it) { return !(it.fresh && !String(it.item || '').trim()); }); j.items.forEach(function (it) { delete it.edit; delete it.fresh; });
+    var c = JSON.parse(JSON.stringify(C)); Object.keys(c).forEach(function (k) { if (!c[k] || typeof c[k] !== 'object') return void delete c[k]; delete c[k].edk; (c[k].extra || []).forEach(function (x) { delete x.edit; }); });
+    return { J: j, sel: sel, C: c, G: G, order: order }; }
+  function dsave(now) { if (!did || !J || busy || ['items', 'prep'].indexOf(step) < 0) return; clearTimeout(dT); var id = did;
+    var go1 = function () { if (!J || did !== id) return; post({ action: 'rfq_dsave', id: id, step: step, state: JSON.stringify(snap()), title: J.title || '', client: J.client || '', deadline: J.deadline || '' }).catch(function () {}); };
+    if (now) go1(); else dT = setTimeout(go1, 1200); }
+  ['input', 'change', 'click'].forEach(function (ev) { res.addEventListener(ev, function () { setTimeout(function () { dsave(); }, 0); }); });
+  window.vdRfqResume = function (id) {
+    if (busy) return; reset(); if (!d.open) d.showModal(); up.hidden = true; res.hidden = false; nx.hidden = true; d.classList.add('rfq-wide'); setStep(1); loading(T('نفتح المسودة…'), ''); var tries = 0;
+    (function ld() { post({ action: 'rfq_dload', id: id }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || T('حدثت مشكلة.'));
+      if (j.step === 'analyzing') { loading(T('نحلّل الملف ونطابق بنوده مع مورديك…'), T('قد يستغرق ذلك دقيقة أو أكثر للملفات الكبيرة، أبقِ النافذة مفتوحة.')); if (++tries < 120) return void setTimeout(ld, 3000); throw new Error(T('تعذّر تحليل الملف.')); }
+      var st = j.state || {}; did = j.id;
+      if (!st.J || !st.J.items) { var f0 = st.J || {}; /* التحليل تعذّر: نكمل يدويًا والملف مرفق */
+        J = { o: { title: '', client: '', deadline: '' }, title: '', client: '', deadline: '', file: f0.file || '', tok: f0.tok || '', size: f0.size || 0, nv: 0, items: [{ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }] }; sel = {}; drawItems(); fail((st.err ? st.err + ' ' : '') + T('أدخل البنود يدويًا لتكمل الطلب.')); return; }
+      J = st.J; sel = st.sel || {}; C = st.C || {}; G = st.G || null; order = st.order || [];
+      var mx = 0; JSON.stringify(st).replace(/"(?:uid|k)":"[ix](\d+)"/g, function (_, n) { mx = Math.max(mx, +n); }); uidN = Math.max(uidN, mx);
+      var miss = j.missing || {}, mk = Object.keys(miss), gone = function (a) { return !miss[a.tok]; };
+      if (mk.length) { if (G) G.atts = (G.atts || []).filter(gone); Object.keys(C).forEach(function (k) { C[k].own = (C[k].own || []).filter(gone); }); if (miss[J.tok]) J.tok = ''; }
+      if (J.dl0 == null) preselect();
+      if (j.step === 'prep' && G) { nx.hidden = true; go.hidden = false; back.hidden = false; back.disabled = false; prep(); } else drawItems();
+      if (mk.length) setTimeout(function () { fail(T('بعض الملفات المرفقة لم تعد متاحة فأُزيلت:') + ' ' + mk.map(function (k) { return miss[k]; }).join('، ')); }, 0);
+    }).catch(function (e) { res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('حدثت مشكلة.')) + '</div>'; back.hidden = false; back.disabled = false; back.textContent = T('طلب جديد'); }); })();
+  };
   function fail(m) { var x = res.querySelector('.rfq-err.tmp'); if (x) x.remove(); res.insertAdjacentHTML('afterbegin', '<div class="rfq-err tmp">' + esc(m) + '</div>'); res.scrollTop = 0; }
   var ST = { active: ['rfq-st-a', 'نتعامل معهم'], potential: ['rfq-st-p', 'محتمل'] };
   function chosen() { var c = {}; Object.keys(sel).forEach(function (k) { Object.keys(sel[k]).forEach(function (v) { if (sel[k][v]) c[v] = 1; }); }); return Object.keys(c).map(Number); }
@@ -317,7 +342,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
       + '<div class="rfq-cl" data-list="' + u + '">' + (it.vendors.length ? list(it, u) : '<span class="rfq-none">' + esc(T('لا يوجد مورد مسجّل لهذا البند بعد. أضف شركة بالبحث.')) + '</span>') + '</div>'
       + '<div class="rfq-find"><button type="button" class="rfq-add" data-find="' + u + '">+ ' + esc(T('أضف شركة')) + '</button></div></div></li>'; }
   function drawItems() {
-    step = 'items'; var j = J; stamp(); var n = j.items.length, h = '';
+    step = 'items'; var j = J; stamp(); setTimeout(function () { dsave(); }, 0); var n = j.items.length, h = '';
     h += '<div class="rfq-sum rfq-sum-ed"><div class="rfq-hf"><label class="rfq-lb rfq-hf-t">' + esc(T('عنوان الطلب')) + '<input class="rfq-in" data-hf="title" dir="auto" value="' + esc(j.title || '') + '" placeholder="' + esc(T('مثال: توريد أجهزة شبكات')) + '"></label>'
       + '<label class="rfq-lb">' + esc(T('العميل')) + '<input class="rfq-in" data-hf="client" dir="auto" value="' + esc(j.client || '') + '"></label>'
       + '<label class="rfq-lb">' + esc(T('آخر موعد للعروض')) + '<input class="rfq-in" type="date" data-hf="deadline" value="' + esc(iso(j.deadline)) + '"></label></div>'
@@ -363,7 +388,8 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   function preselect() { stamp(); if (J.dl0 == null) { J.dl0 = J.deadline || ''; J.deadline = iso(J.deadline); J.o = { title: J.title || '', client: J.client || '', deadline: J.deadline }; } J.items.forEach(function (it) { var u = it.uid; sel[u] = {}; var br = it.vendors.filter(function (v) { return v.brand; });
     var pk = br.length ? br : it.vendors.filter(function (v) { return v.status === 'active' && v.reach; }).slice(0, 3); pk.forEach(function (v) { sel[u][v.id] = true; }); }); }
   var man = $('rfq-manual'); if (man) man.addEventListener('click', function () { up.hidden = true; res.hidden = false; d.classList.add('rfq-wide');
-    J = { o: { title: '', client: '', deadline: '' }, title: '', client: '', deadline: '', file: '', tok: '', nv: 0, items: [{ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }] }; sel = {}; drawItems(); });
+    J = { o: { title: '', client: '', deadline: '' }, title: '', client: '', deadline: '', file: '', tok: '', nv: 0, items: [{ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }] }; sel = {}; drawItems();
+    post({ action: 'rfq_dnew' }).then(function (r) { if (r && r.ok && J) { did = r.id; dsave(); } }).catch(function () {}); });
   nx.addEventListener('click', function () {
     if (!f.files[0]) return; nx.disabled = true; up.hidden = true; res.hidden = false; d.classList.add('rfq-wide'); setStep(1);
     var file = f.files[0];
@@ -375,8 +401,9 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     local.then(function (x) { loading(T('نحلّل الملف ونطابق بنوده مع مورديك…'), T('قد يستغرق ذلك دقيقة أو أكثر للملفات الكبيرة، أبقِ النافذة مفتوحة.'));
       var o = { action: 'rfq_analyze' }; if (x && x.text) { o.client_text = x.text; o.client_method = x.method || 'browser'; }
       return post(o, file); }).then(function (j) { /* التحليل يعمل في الخلفية: نسأل عن النتيجة كل ثانيتين ونصف */
+        if (j && j.draft) did = j.draft;
         if (j && j.ok && j.job) return new Promise(function (ok, no) { var tries = 0; (function poll() { setTimeout(function () { post({ action: 'rfq_job', job: j.job }).then(function (r) { if (r && r.ok && r.wait && ++tries < 150) return poll(); ok(r && r.wait ? { ok: false } : r); }).catch(function () { if (++tries < 150) poll(); else no(new Error(T('تعذّر تحليل الملف.'))); }); }, 2500); })(); });
-        return j; }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || T('تعذّر تحليل الملف.')); J = j; preselect(); drawItems(); })
+        return j; }).then(function (j) { if (j && j.draft) did = j.draft; if (!j || !j.ok) throw new Error((j && j.error) || T('تعذّر تحليل الملف.')); J = j; preselect(); drawItems(); })
       .catch(function (e) { res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('تعذّر تحليل الملف.')) + '</div>'; back.hidden = false; nx.hidden = true; });
   });
   /* ---------- الخطوة 3: معاينة رسالة لكل شركة ---------- */
@@ -461,7 +488,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
         + '<label class="rfq-lb">' + esc(T('نص يُضاف في آخر كل الرسائل')) + '<textarea class="rfq-in" rows="3" dir="auto" id="rfq-gfoot" dir="auto">' + esc(G.footer) + '</textarea></label></div>';
       h += '<div class="rfq-sec"><h3>' + esc(T('رسالة لكل شركة')) + ' <small>' + order.length + (noMail ? ' · ' + noMail + ' ' + esc(T('بلا إيميل')) : '') + '</small></h3><p class="rfq-hint">' + esc(T('كل شركة تصلها رسالة مستقلة بالبنود المطلوبة منها فقط. يمكنك تعديل أي رسالة أو مرفقاتها أو نصها الختامي.')) + '</p>'
         + order.map(function (id, k) { return card(id, k === 0); }).join('') + '</div>';
-      res.innerHTML = h; drawG(); back.textContent = T('رجوع'); setStep(2); updSend(); mine();
+      res.innerHTML = h; drawG(); back.textContent = T('رجوع'); setStep(2); updSend(); mine(); dsave(true);
     }).catch(function (e) { drawItems(); fail(e.message); });
   }
   res.addEventListener('input', function (e) {
@@ -495,7 +522,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     if (!plan.length) return; step = 'sending'; busy = true; go.disabled = true; back.hidden = true; setStep(3); meta.textContent = '';
     res.innerHTML = '<div class="rfq-prog"><div class="rfq-prog-h"><b id="rfq-pt">' + esc(T('نرسل الرسائل…')) + '</b><span id="rfq-pn" dir="ltr">0 / ' + plan.length + '</span></div><div class="rfq-bar"><i id="rfq-pb"></i></div></div>'
       + '<ul class="rfq-rc">' + plan.map(function (p) { return '<li data-pr="' + p.id + '" class="wait"><div class="rfq-rc-h"><span class="rfq-ps"></span><b>' + esc(p.name) + '</b><small>' + esc(nItems(p.items.length)) + '</small></div><span class="rfq-pm" dir="ltr">' + esc(p.to.join(', ')) + '</span></li>'; }).join('') + '</ul><div id="rfq-after"></div>';
-    var body = { action: 'rfq_begin', sender: sendWith, total: plan.length, title: J.title || '', client: J.client || '', deadline: J.deadline || '', file_tok: J.tok || '', items: JSON.stringify(J.items.filter(function (x) { return x.item && !x.fresh; }).map(function (x) { return { item: x.item, qty: x.qty, spec: x.spec }; })) };
+    var body = { action: 'rfq_begin', draft_id: did, sender: sendWith, total: plan.length, title: J.title || '', client: J.client || '', deadline: J.deadline || '', file_tok: J.tok || '', items: JSON.stringify(J.items.filter(function (x) { return x.item && !x.fresh; }).map(function (x) { return { item: x.item, qty: x.qty, spec: x.spec }; })) };
     (rid ? Promise.resolve({ ok: true, id: rid }) : post(body)).then(function (j) { if (!j.ok) throw new Error(j.error || T('حدثت مشكلة.')); rid = j.id; return run(plan); })
       .catch(function (e) { busy = false; errMsg = e.message || T('حدثت مشكلة.'); finish(); });
   }
@@ -515,7 +542,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   }
   function finish() {
     busy = false; var bad = plan.filter(function (p) { return !(R0[p.id] && R0[p.id].ok); }), okN = plan.length - bad.length;
-    post({ action: 'rfq_finish', rfq_id: rid }).then(function (j) { if (j && j.kept === false) rid = 0; draw(); }, draw);
+    post({ action: 'rfq_finish', rfq_id: rid }).then(function (j) { if (j && j.kept === false) rid = 0; if (!(j && j.draft)) did = 0; draw(); }, draw);
     function draw() {
       var t = res.querySelector('#rfq-pt'); if (t) t.innerHTML = okN ? esc(T('أُرسلت')) + ' <bdi dir="ltr">' + okN + ' / ' + plan.length + '</bdi>' : esc(T('لم تُرسل أي رسالة'));
       var pg = res.querySelector('.rfq-prog'); if (pg) pg.classList.add(bad.length ? (okN ? 'part' : 'fail') : 'done');
@@ -537,7 +564,8 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   var d = document.getElementById('vd-rfqh'), b = document.getElementById('vd-rfqh-btn'); if (!d || !b) return;
   var V = window.VD || {}, R = V.R || {}, T = function (k) { return R[k] || k; }, body = document.getElementById('rfqh-body'), sub = document.getElementById('rfqh-sub'), sub0 = sub ? sub.textContent : '';
   var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var ST = { waiting: T('بانتظار الردود'), quoted: T('وصلت عروض'), won: T('تمت الترسية'), lost: T('لم تُرسَ'), closed: T('مغلق') };
+  var ST = { waiting: T('بانتظار الردود'), quoted: T('وصلت عروض'), won: T('تمت الترسية'), lost: T('لم تُرسَ'), closed: T('مغلق'), draft: T('مسودة') };
+  var SL = { analyzing: T('يُحلَّل الملف…'), failed: T('تعذّر التحليل'), items: T('البنود والشركات'), prep: T('مراجعة الرسائل') };
   var CUR = ['SAR', 'USD', 'EUR', 'AED', 'EGP', 'KWD', 'QAR', 'BHD', 'OMR', 'GBP'];
   var lang = document.documentElement.lang || 'ar', EN = lang === 'en', RTL = document.documentElement.dir === 'rtl';
   var list = [], q = '', fs = '', sort = 'new', cur = null;
@@ -568,10 +596,10 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   function drawList() {
     cur = null; if (sub) sub.textContent = sub0;
     if (!list.length) { body.innerHTML = '<div class="rfqh-empty"><span class="rfqh-empty-ic">📄</span><b>' + esc(T('لا توجد تسعيرات سابقة بعد')) + '</b><span>' + esc(T('أرسل أول طلب تسعير من زر «تسعير RFQ»، وسيظهر هنا.')) + '</span><button type="button" class="btn-primary" data-rfqh-new>' + esc(T('تسعير RFQ')) + '</button></div>'; return; }
-    var cnt = {}, sentCos = 0, repCos = 0; list.forEach(function (r) { cnt[r.status] = (cnt[r.status] || 0) + 1; sentCos += r.sent; repCos += r.replied || 0; });
+    var cnt = {}, sentCos = 0, repCos = 0, sentN = 0; list.forEach(function (r) { cnt[r.status] = (cnt[r.status] || 0) + 1; if (r.status === 'draft') return; sentN++; sentCos += r.sent; repCos += r.replied || 0; });
     var openN = (cnt.waiting || 0) + (cnt.quoted || 0), rate = sentCos ? Math.round(100 * repCos / sentCos) : 0, closedN = (cnt.won || 0) + (cnt.lost || 0), winR = closedN ? Math.round(100 * (cnt.won || 0) / closedN) : null;
     var k = function (v, l, s2, cls) { return '<div class="rfqh-k' + (cls ? ' ' + cls : '') + '"><span>' + esc(l) + '</span><b>' + v + '</b>' + (s2 ? '<small>' + s2 + '</small>' : '') + '</div>'; };
-    var h = '<div class="rfqh-kpi5">' + k(list.length, T('كل الطلبات'), esc(T('مفتوحة')) + ': ' + openN)
+    var h = '<div class="rfqh-kpi5">' + k(sentN, T('كل الطلبات'), esc(T('مفتوحة')) + ': ' + openN + (cnt.draft ? ' · ' + esc(T('مسودات')) + ': ' + cnt.draft : ''))
       + k(cnt.waiting || 0, T('بانتظار الردود'), '', 'w') + k(cnt.quoted || 0, T('وصلت عروض'), '', 'q')
       + k(cnt.won || 0, T('تمت الترسية'), winR == null ? '' : esc(T('نسبة الترسية')) + ': ' + winR + '%', 'g')
       + k(rate + '%', T('نسبة الردود'), '<bdi dir="ltr">' + repCos + ' / ' + sentCos + '</bdi> ' + esc(nCo(sentCos)), '') + '</div>';
@@ -597,6 +625,13 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     var box = document.getElementById('rfqh-list'); if (!box) return; var it = filtered();
     box.innerHTML = it.length ? it.map(function (r) {
       var rp = r.sent ? Math.round(100 * (r.replied || 0) / r.sent) : 0;
+      if (r.status === 'draft') { var sn = { analyzing: 1, failed: 1, items: 2, prep: 3 }[r.step] || 1;
+        return '<button type="button" class="rfqh-tr rfqh-dr" data-rid="' + r.id + '" data-draft="1">'
+          + '<span class="rfqh-c1"><span class="rfqh-ic rfqh-ic-d">✎</span><span class="rfqh-main"><b>' + esc(r.title || r.file || T('طلب بدون عنوان')) + '</b><small>' + [r.client ? '<bdi>' + esc(r.client) + '</bdi>' : '', r.title && r.file ? '<bdi>' + esc(r.file) + '</bdi>' : '', '<bdi title="' + esc(dt(r.at)) + '">' + esc(ago(r.at)) + '</bdi>', r.by ? '<bdi>' + esc(r.by) + '</bdi>' : '', r.items ? '<bdi>' + esc(nIt(r.items)) + '</bdi>' : ''].filter(Boolean).join(' · ') + '</small></span></span>'
+          + '<span class="rfqh-c2 rfqh-dsteps" data-l="' + esc(T('وقف عند')) + '"><span class="rfqh-dbar">' + [1, 2, 3].map(function (i) { return '<i class="' + (i < sn ? 'done' : i === sn ? 'on' : '') + '"></i>'; }).join('') + '</span><small class="' + (r.step === 'failed' ? 'bad' : '') + '">' + esc(SL[r.step] || SL.items) + '</small></span>'
+          + '<span class="rfqh-c3"></span><span class="rfqh-c4"></span>'
+          + '<span class="rfqh-c5" data-l="' + esc(T('آخر موعد')) + '">' + dlBadge(r.deadline, true) + '</span>'
+          + '<span class="rfqh-c6 rfqh-dact">' + pill('draft') + '<span class="rfqh-go">' + esc(T('أكمل')) + ' ' + (RTL ? '←' : '→') + '</span><span class="rfqh-ddel" role="button" tabindex="0" title="' + esc(T('احذف المسودة')) + '" data-ddel="' + r.id + '">✕</span></span></button>'; }
       return '<button type="button" class="rfqh-tr" data-rid="' + r.id + '">'
         + '<span class="rfqh-c1"><span class="rfqh-ic">RFQ</span><span class="rfqh-main"><b>' + esc(r.title || r.file || T('طلب بدون عنوان')) + '</b><small>' + [r.client ? '<bdi>' + esc(r.client) + '</bdi>' : '', '<bdi title="' + esc(dt(r.at)) + '">' + esc(ago(r.at)) + '</bdi>', r.by ? '<bdi>' + esc(r.by) + '</bdi>' : '', '<bdi>' + esc(nIt(r.items)) + '</bdi>'].filter(Boolean).join(' · ') + '</small></span></span>'
         + '<span class="rfqh-c2" data-l="' + esc(T('الشركات')) + '"><span class="rfqh-avs">' + r.cos.slice(0, 4).map(function (c) { return '<i title="' + esc(c) + '">' + ini(c) + '</i>'; }).join('') + (r.total > 4 ? '<i class="more">+' + (r.total - 4) + '</i>' : '') + '</span></span>'
@@ -665,7 +700,9 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     return post(o).then(function (j) { if (!j.ok) throw 0; cur.results = j.results; cur.status = j.status; sync(); if (redraw) drawOne(); else { var s2 = body.querySelector('.rfqh-hero .rfqh-st'); if (s2) s2.outerHTML = pill(cur.status); } toast(T('حُفظ')); }).catch(function () { toast(T('تعذّر الحفظ')); }); }
   body.addEventListener('change', function (e) { var f = e.target.dataset.f, of = e.target.closest('[data-cid]'); if (!f || !of || !cur) return; var o = {}; o[f] = e.target.value; co(+of.dataset.cid, o, f === 'price' || f === 'cur'); });
   body.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-rid],[data-fs],[data-rfqh-back],[data-rfqh-del],[data-rfqh-retry],[data-rfqh-csv],[data-rfqh-clear],[data-rfqh-new],[data-set],[data-rep],[data-award],[data-step]'); if (!t || t.disabled) return;
+    var t = e.target.closest('[data-ddel],[data-rid],[data-fs],[data-rfqh-back],[data-rfqh-del],[data-rfqh-retry],[data-rfqh-csv],[data-rfqh-clear],[data-rfqh-new],[data-set],[data-rep],[data-award],[data-step]'); if (!t || t.disabled) return;
+    if (t.dataset.ddel) { var di = t.dataset.ddel; return vdAsk(T('تُحذف هذه المسودة نهائيًا مع ملفاتها. هل تتابع؟'), { ok: T('احذف'), danger: true }).then(function (ok) { if (!ok) return; post({ action: 'rfq_del', id: di }).then(function () { list = list.filter(function (x) { return String(x.id) !== String(di); }); drawList(); toast(T('حُذفت المسودة.')); }); }); }
+    if (t.dataset.draft && window.vdRfqResume) { d.close(); return window.vdRfqResume(+t.dataset.rid); }
     if (t.dataset.rid) return open1(t.dataset.rid);
     if (t.hasAttribute('data-fs')) { fs = t.dataset.fs; body.querySelectorAll('[data-fs]').forEach(function (x) { x.classList.toggle('on', x === t); }); return rows(); }
     if (t.hasAttribute('data-rfqh-back')) return drawList();
