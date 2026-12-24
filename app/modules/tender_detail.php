@@ -240,6 +240,7 @@ function tnd_view(int $id): array
     $d = tnd_detail($id); $x = (array)($d['x'] ?? []); $gr = [];
     foreach (tdx_groups() as $k => [$l, $m]) { $r = []; foreach ($m as $f => $n) if (isset($x[$f])) $r[] = [$f, $n, tdx_val($f, $x[$f], $x)]; if ($r) $gr[] = ['k' => $k, 'l' => $l, 'r' => $r]; }
     $o = ['facts' => $gr ? [] : (array)($d['facts'] ?? []), 'story' => (array)($d['story'] ?? []), 'sources' => (array)($d['sources'] ?? []), 'locked' => !empty($d['locked']), 'groups' => $gr, 'quality' => tnd_quality($t, $d), 'fit' => tnd_fit($t, $d)];
+    if (function_exists('tb_view')) { try { $o['bids'] = tb_view($t); } catch (Throwable $e) {} }
     if (!empty($x['signin'])) $o['docs'] = ['t' => sprintf(t('الكراسة وجدول الكميات متاحان على %s بعد تسجيل الدخول'), tnd_src_name($t)), 'p' => isset($x['price']) ? tdx_val('price', $x['price'], $x) : ''];
     return $o;
 }
