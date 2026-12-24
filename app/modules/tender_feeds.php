@@ -118,10 +118,10 @@ function tndf_parse(array $f, string $body, string $base): array
         foreach ($m[1] as $tr) {
             if (!preg_match_all('#<td\b[^>]*>(.*?)</td>#isu', $tr, $td)) continue;
             $cell = array_map(fn($x) => tndf_txt((string)preg_replace('#<(script|style)\b.*?</\1>#isu', ' ', $x)), $td[1]);
-            $title = trim((string)($cell[(int)$c['title']] ?? '')); if (mb_strlen($title) < 6) continue;
+            $title = trim((string)($cell[(int)$c['title']] ?? '')); if (!empty($f['strip'])) $title = trim((string)preg_replace('#' . $f['strip'] . '#u', '', $title)); if (mb_strlen($title) < 6) continue;
             $dl = tndf_tdate((string)($cell[(int)($c['dl'] ?? -1)] ?? ''), true); $pb = tndf_tdate((string)($cell[(int)($c['pub'] ?? -1)] ?? ''), false); if ($dl === null && $pb === null) continue; // صف عناوين أو صف بلا تواريخ
             $ref = isset($c['ref']) ? trim((string)preg_replace('/\s*View RFx details\s*/i', '', (string)($cell[(int)$c['ref']] ?? ''))) : '';
-            $href = preg_match('#<a\b[^>]*?href\s*=\s*["\']([^"\'\#][^"\']*)["\']#isu', $tr, $h) && stripos($h[1], 'javascript:') !== 0 ? tndf_abs(html_entity_decode($h[1]), $base) : '';
+            $href = empty($f['nolink']) && preg_match('#<a\b[^>]*?href\s*=\s*["\']([^"\'\#][^"\']*)["\']#isu', $tr, $h) && stripos($h[1], 'javascript:') !== 0 ? tndf_abs(html_entity_decode($h[1]), $base) : '';
             $items[] = ['title' => mb_substr($title, 0, 480), 'ref' => mb_substr($ref, 0, 40), 'url' => $href !== '' ? $href : $base . ($ref !== '' ? '#' . rawurlencode($ref) : ''),
                 'deadline' => $dl, 'pub' => $pb,
                 'agency' => isset($c['agency']) ? preg_replace('/\s*-\s*\([\d\/]+\)\s*$/', '', (string)($cell[(int)$c['agency']] ?? '')) : ''];

@@ -671,7 +671,9 @@
    "title": 1,
    "pub": 2,
    "dl": 3
-  }
+  },
+  "strip": "\\s+\\d{8,}$",
+  "nolink": 1
  },
  {
   "key": "uaemof",
