@@ -4,10 +4,20 @@
 function uc_mail_presets(): array
 {
     return [
-        'gmail' => ['label' => 'Gmail / Google Workspace', 'host' => 'smtp.gmail.com', 'port' => 465, 'secure' => 'ssl', 'help' => t('فعّل التحقق بخطوتين في حساب Google، ثم أنشئ «كلمة مرور للتطبيقات» من myaccount.google.com/apppasswords والصقها هنا.')],
-        'outlook' => ['label' => 'Outlook / Microsoft 365', 'host' => 'smtp.office365.com', 'port' => 587, 'secure' => 'tls', 'help' => t('استخدم إيميلك وكلمة سره. إن كان التحقق بخطوتين مفعّلًا فأنشئ «كلمة مرور للتطبيق» من إعدادات أمان حساب Microsoft.')],
-        'zoho' => ['label' => 'Zoho Mail', 'host' => 'smtp.zoho.com', 'port' => 465, 'secure' => 'ssl', 'help' => t('استخدم إيميلك وكلمة مرور تطبيق من إعدادات أمان Zoho.')],
-        'custom' => ['label' => t('خادم آخر (SMTP)'), 'host' => '', 'port' => 587, 'secure' => 'tls', 'help' => t('اطلب بيانات SMTP من مسؤول البريد في شركتك.')],
+        'gmail' => ['label' => 'Gmail / Google Workspace', 'host' => 'smtp.gmail.com', 'port' => 465, 'secure' => 'ssl', 'help' => t('فعّل التحقق بخطوتين في حساب Google، ثم أنشئ «كلمة مرور للتطبيقات» من myaccount.google.com/apppasswords والصقها هنا.'),
+            'steps' => [t('افتح حساب Google ثم «الأمان»، وفعّل «التحقق بخطوتين» إن لم يكن مفعّلًا.'), t('افتح صفحة «كلمات مرور التطبيقات» من الزر أدناه.'), t('اكتب اسمًا للتطبيق مثل AIPush، ثم اضغط «إنشاء».'), t('انسخ الرمز المكوّن من 16 حرفًا والصقه في خانة كلمة المرور هنا، دون مسافات.')],
+            'link' => 'https://myaccount.google.com/apppasswords', 'link_l' => t('افتح كلمات مرور التطبيقات في Google'),
+            'note' => t('في حسابات Google Workspace: إن لم تظهر الصفحة فاطلب من مسؤول الحساب السماح بكلمات مرور التطبيقات.')],
+        'outlook' => ['label' => 'Outlook / Microsoft 365', 'host' => 'smtp.office365.com', 'port' => 587, 'secure' => 'tls', 'help' => t('استخدم إيميلك وكلمة سره. إن كان التحقق بخطوتين مفعّلًا فأنشئ «كلمة مرور للتطبيق» من إعدادات أمان حساب Microsoft.'),
+            'steps' => [t('جرّب أولًا إيميلك وكلمة سره المعتادة، ثم اضغط «اختبار وحفظ».'), t('إن ظهر خطأ وكان التحقق بخطوتين مفعّلًا: افتح إعدادات الأمان في حساب Microsoft من الزر أدناه.'), t('اختر «خيارات أمان متقدمة» ثم «إنشاء كلمة مرور تطبيق جديدة».'), t('انسخ كلمة المرور الجديدة والصقها في خانة كلمة المرور هنا.')],
+            'link' => 'https://account.microsoft.com/security', 'link_l' => t('افتح إعدادات الأمان في Microsoft'),
+            'note' => t('في حسابات الشركات (Microsoft 365): قد يلزم أن يفعّل مسؤول البريد خيار «Authenticated SMTP» لحسابك.')],
+        'zoho' => ['label' => 'Zoho Mail', 'host' => 'smtp.zoho.com', 'port' => 465, 'secure' => 'ssl', 'help' => t('استخدم إيميلك وكلمة مرور تطبيق من إعدادات أمان Zoho.'),
+            'steps' => [t('افتح حساب Zoho ثم «الأمان» ثم «كلمات مرور خاصة بالتطبيقات» من الزر أدناه.'), t('اضغط «إنشاء كلمة مرور جديدة» واكتب اسمًا مثل AIPush.'), t('انسخ كلمة المرور والصقها في خانة كلمة المرور هنا.')],
+            'link' => 'https://accounts.zoho.com/home#security/app_password', 'link_l' => t('افتح كلمات مرور التطبيقات في Zoho'),
+            'note' => t('إن كان حسابك على مركز بيانات آخر (مثل zoho.sa أو zoho.eu) فغيّر الخادم من «إعدادات متقدمة».')],
+        'custom' => ['label' => t('خادم آخر (SMTP)'), 'host' => '', 'port' => 587, 'secure' => 'tls', 'help' => t('اطلب بيانات SMTP من مسؤول البريد في شركتك.'),
+            'steps' => [t('اطلب من مسؤول البريد في شركتك: عنوان خادم SMTP، والمنفذ، ونوع التشفير.'), t('افتح «إعدادات متقدمة» أسفل النموذج وأدخل هذه البيانات.'), t('اكتب إيميلك وكلمة سره، ثم اضغط «اختبار وحفظ».')], 'link' => '', 'link_l' => '', 'note' => ''],
     ];
 }
 

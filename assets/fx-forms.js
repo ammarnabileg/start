@@ -20,6 +20,15 @@
   }
   window.fxToast = toast;
   var AR = (document.documentElement.lang || 'ar').indexOf('ar') === 0;
+  /* رسائل التحقق من الحقول بلغة الموقع بدل لغة المتصفح */
+  document.addEventListener('invalid', function (e) { var el = e.target, v = el.validity; if (!v || (v.customError && !el.dataset.fxV)) return; var m = '';
+    if (v.valueMissing) m = el.type === 'checkbox' || el.type === 'radio' ? (AR ? 'يرجى اختيار هذا الخيار.' : 'Please select this option.') : el.tagName === 'SELECT' ? (AR ? 'يرجى اختيار عنصر من القائمة.' : 'Please select an item in the list.') : (AR ? 'يرجى ملء هذه الخانة.' : 'Please fill in this field.');
+    else if (v.typeMismatch) m = el.type === 'email' ? (AR ? 'أدخل بريدًا إلكترونيًا صحيحًا، مثل name@company.com.' : 'Enter a valid email address, like name@company.com.') : el.type === 'url' ? (AR ? 'أدخل رابطًا صحيحًا يبدأ بـ https://' : 'Enter a valid link starting with https://') : (AR ? 'القيمة غير صحيحة.' : 'Invalid value.');
+    else if (v.tooShort) m = AR ? 'النص أقصر من المطلوب (' + el.minLength + ' أحرف على الأقل).' : 'Use at least ' + el.minLength + ' characters.';
+    else if (v.rangeUnderflow || v.rangeOverflow || v.stepMismatch || v.badInput) m = AR ? 'أدخل رقمًا صحيحًا ضمن الحدود المسموحة.' : 'Enter a valid number within the allowed range.';
+    else if (v.patternMismatch) m = el.title || (AR ? 'الصيغة غير مطابقة للمطلوب.' : 'Please match the requested format.');
+    if (m) { el.dataset.fxV = '1'; el.setCustomValidity(m); } }, true);
+  ['input', 'change'].forEach(function (ev) { document.addEventListener(ev, function (e) { var el = e.target; if (el && el.dataset && el.dataset.fxV) { el.setCustomValidity(''); delete el.dataset.fxV; } }, true); });
   // الوحدة: نافذة تأكيد واحدة من تصميم المنصة بدل confirm() بتاع المتصفح
   // تأكيد قبل إرسال فورم: يمنع الإرسال، يسأل، ولو وافق يعيد الإرسال بنفس الزر
   window.fxGate = function (e, msg, o) { var f = e.target; if (f.dataset.fxOk === '1') { delete f.dataset.fxOk; return true; } e.preventDefault(); var sb = e.submitter; window.fxAsk(msg, o).then(function (ok) { if (!ok) return; f.dataset.fxOk = '1'; if (f.requestSubmit) f.requestSubmit(sb && sb.form === f ? sb : undefined); else f.submit(); }); return false; };
