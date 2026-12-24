@@ -483,7 +483,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       <dialog id="tmx-dlg" class="wsx-dlg"><div class="p-6 space-y-4"><button type="button" class="wsx-x" data-tmx-close aria-label="<?= e(t('إغلاق')) ?>">✕</button>
         <h2 class="font-bold text-lg text-ink-900"><?= e(t('دعوة عضو جديد')) ?></h2>
         <div class="wsx-seg" id="tmx-iseg"><button type="button" class="on" data-i="e"><?= e(t('بالبريد')) ?></button><button type="button" data-i="l"><?= e(t('رابط عام')) ?></button></div>
-        <form method="post" class="space-y-3" data-i="e">
+        <form method="post" class="space-y-3" data-i="e" data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_email">
           <h2 class="font-bold text-ink-900"><?= e(t('دعوة بالبريد')) ?></h2>
           <input name="email" type="email" required placeholder="<?= e(t('البريد الإلكتروني')) ?>" class="input" dir="ltr">
@@ -493,7 +493,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           <p class="text-xs text-ink-500"><?= e(t('إن كان لديه حساب فستظهر له الدعوة داخل المنصة، وإلا فسيظهر لك رابط ترسله إليه.')) ?></p>
         </form>
 
-        <form method="post" class="space-y-3" data-i="l" hidden>
+        <form method="post" class="space-y-3" data-i="l" hidden data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
           <h2 class="font-bold text-ink-900"><?= e(t('رابط دعوة عام')) ?></h2>
           <?= $select() ?>
