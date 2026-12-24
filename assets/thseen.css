@@ -1780,3 +1780,11 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .rfq-sum-ed .rfq-kpi:empty{display:none}
 @media (max-width:560px){.rfq-ft .rfq-meta{flex-basis:100%}.rfq-ft:has(.btn-primary:not([hidden])) [data-rfq-close]{display:none}.rfq-ft .btn-primary:not([hidden]){flex:1;justify-content:center}}
 .rfq-in.rfq-bad{border-color:rgb(220 38 38)!important;box-shadow:0 0 0 3px rgb(220 38 38/.12)}
+/* جدول بنود كل رسالة: تعديل وحذف وإضافة */
+.rfq-tbl-ed table{width:100%}.rfq-tbl-ed th:last-child,.rfq-tbl-ed td.rfq-ra{width:64px;text-align:center;white-space:nowrap}
+.rfq-ra button{width:26px;height:26px;border:0;border-radius:7px;background:none;cursor:pointer;color:rgb(var(--ink-500));font-size:.8rem;opacity:.6}.rfq-tbl-ed tr:hover .rfq-ra button{opacity:1}
+.rfq-ra button:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}.rfq-ra button[data-rd]:hover{background:rgb(254 226 226);color:rgb(185 28 28)}
+.rfq-ra .rfq-ok{opacity:1;background:rgb(var(--brand-600));color:#fff}.rfq-ra .rfq-ok:hover{background:rgb(var(--brand-700));color:#fff}
+.rfq-tr-ed td{background:rgb(var(--brand-50)/.5);vertical-align:top}.rfq-tr-ed .rfq-in{margin:0 0 .3rem;padding:.35rem .5rem;font-size:.8rem}.rfq-tr-ed .rfq-in:last-child{margin-bottom:0}
+.rfq-addrow{display:block;width:100%;padding:.5rem;border:0;border-top:1px dashed rgb(var(--ink-200));background:none;color:rgb(var(--brand-700));font-size:.78rem;font-weight:600;cursor:pointer;text-align:center}.rfq-addrow:hover{background:rgb(var(--brand-50)/.5)}
+.dark .rfq-tr-ed td{background:rgb(255 255 255/.04)}

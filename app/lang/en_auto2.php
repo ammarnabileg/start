@@ -1171,4 +1171,7 @@ return [
 "آخر موعد للعروض" => "Offers deadline",
 "اكتب عنوان الطلب أولًا." => "Enter the request title first.",
 "احفظ البند الذي تعدّله أولًا." => "Save the item you are editing first.",
+"البنود في هذه الرسالة" => "Items in this email",
+"أضف بندًا لهذه الرسالة" => "Add an item to this email",
+"هذا آخر بند في الرسالة. حذفه يستبعد هذه الشركة من الإرسال. هل تتابع؟" => "This is the last item in the email. Deleting it removes this company from the send. Continue?",
 ];
