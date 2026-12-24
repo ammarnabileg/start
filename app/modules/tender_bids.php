@@ -129,16 +129,21 @@ function tb_etimad_tick(int $max = 40, int $sec = 75, ?callable $onAward = null)
 /** رقم المنافسة الرسمي من رابطها: 79/2026/CSD */
 function tb_bh_key(string $url): string { return preg_match('#[?&]id=([^&]+)#', $url, $m) && preg_match('#^\s*(\d+/\d{4}/[A-Za-z]+)#', urldecode($m[1]), $z) ? strtoupper($z[1]) : ''; }
 
-function tb_bh_list(int $page): ?array
+/** صفحات من قائمة المحاضر معًا: [رقم الصفحة => [المفتاح => ['url','at']]]، وnull لما تعذّر */
+function tb_bh_list(array $pages): array
 {
-    $h = tdx_multi(['l' => 'https://www.tenderboard.gov.bh/Templates/TenderBoardWebService.aspx/GetOpenedTenderF'], 20, ['l' => "{'tenderNumber':'','ministry':'','category':'0','tendertype':'0','openedDate_filter':'','endDate_filter':'','sortingType':'0','pageIndex':'" . $page . "','sectionName':''}"])['l'];
-    $s = $h === null ? '' : html_entity_decode((string)(json_decode($h, true)['d'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'); if (!str_contains($s, '<RecordCount>')) return null; $o = [];
-    if (preg_match_all("#<div data-ref='\d+' class='rows'>(.*?)(?=<div data-ref=|</Content>|$)#is", $s, $m)) foreach ($m[1] as $r) {
-        if (!preg_match("#href='(/OpenedTenderDetails/[^']+)'#", $r, $u)) continue; $url = html_entity_decode($u[1], ENT_QUOTES | ENT_HTML5); $k = tb_bh_key($url); if ($k === '') continue;
-        $d = preg_match("#data-label='Date Opened'>\s*([^<]+)<#", $r, $x) ? strtotime(str_replace(',', ' ', $x[1])) : false;
-        $o[$k] = ['url' => 'https://www.tenderboard.gov.bh' . $url, 'at' => $d ? date('Y-m-d', $d) : null];
+    $u = []; $q = []; $out = [];
+    foreach ($pages as $p) { $u['p' . $p] = 'https://www.tenderboard.gov.bh/Templates/TenderBoardWebService.aspx/GetOpenedTenderF'; $q['p' . $p] = "{'tenderNumber':'','ministry':'','category':'0','tendertype':'0','openedDate_filter':'','endDate_filter':'','sortingType':'0','pageIndex':'" . (int)$p . "','sectionName':''}"; }
+    foreach (tdx_multi($u, 30, $q) as $pk => $h) {
+        $s = $h === null ? '' : html_entity_decode((string)(json_decode($h, true)['d'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'); if (!str_contains($s, '<RecordCount>')) { $out[(int)substr($pk, 1)] = null; continue; } $o = [];
+        if (preg_match_all("#<div data-ref='\d+' class='rows'>(.*?)(?=<div data-ref=|</Content>|$)#is", $s, $m)) foreach ($m[1] as $r) {
+            if (!preg_match("#href='(/OpenedTenderDetails/[^']+)'#", $r, $x)) continue; $url = html_entity_decode($x[1], ENT_QUOTES | ENT_HTML5); $k = tb_bh_key($url); if ($k === '') continue;
+            $d = preg_match("#data-label='Date Opened'>\s*([^<]+)<#", $r, $x) ? strtotime(str_replace(',', ' ', $x[1])) : false;
+            $o[$k] = ['url' => 'https://www.tenderboard.gov.bh' . $url, 'at' => $d ? date('Y-m-d', $d) : null];
+        }
+        $out[(int)substr($pk, 1)] = $o;
     }
-    return $o;
+    return $out;
 }
 
 function tb_parse_bahrain(string $h): ?array
@@ -158,15 +163,18 @@ function tb_bahrain_tick(int $back = 6, int $sec = 60): array
     foreach (db()->query("SELECT * FROM tenders WHERE src = 'bahrain' AND (bids_st IS NULL OR bids_st = 0) AND id IN (SELECT MIN(id) FROM tenders WHERE src = 'bahrain' GROUP BY url)")->fetchAll(PDO::FETCH_ASSOC) as $t) if (($k = tb_bh_key((string)$t['url'])) !== '') $map[$k] = $t;
     if (!$map) return $r; $cur = max(3, (int)setting('tb_bh_page', '3')); $pages = [1, 2]; $done = (string)setting('tb_bh_done', '') === '1';
     if (!$done) for ($i = 0; $i < $back; $i++) $pages[] = $cur + $i;
-    foreach ($pages as $p) {
-        if (time() - $t0 > $sec) break; $l = tb_bh_list($p); if ($l === null) { if (++$r['fail'] >= 2) break; continue; } $r['pages']++; $u = [];
-        foreach ($l as $k => $x) if (isset($map[$k])) $u[$k] = $x['url'];
-        foreach (array_chunk($u, 3, true) as $c) foreach (tdx_multi($c, 20) as $k => $h) {
-            $b = $h === null ? null : tb_parse_bahrain($h); if ($b === null) { $r['fail']++; continue; }
-            $by = array_count_values(array_column($b, 'cur')); arsort($by); tb_save($map[$k], $k, $b ? TB_OPEN : TB_EMPTY, $b, (string)(array_key_first($by) ?? 'BHD'), $l[$k]['at']); if ($b) $r['hit']++; unset($map[$k]);
+    foreach (array_chunk($pages, 4) as $ch) {
+        if (time() - $t0 > $sec) break; $ls = tb_bh_list($ch); ksort($ls); $end = false;
+        foreach ($ls as $p => $l) {
+            if ($l === null) { $r['fail']++; if ($p >= 3) { $end = true; break; } continue; } // نعود إلى الصفحة نفسها في الجولة القادمة
+            $r['pages']++; $u = []; foreach ($l as $k => $x) if (isset($map[$k])) $u[$k] = $x['url'];
+            foreach (array_chunk($u, 3, true) as $c) foreach (tdx_multi($c, 20) as $k => $h) {
+                $b = $h === null ? null : tb_parse_bahrain($h); if ($b === null) { $r['fail']++; continue; }
+                $by = array_count_values(array_column($b, 'cur')); arsort($by); tb_save($map[$k], $k, $b ? TB_OPEN : TB_EMPTY, $b, (string)(array_key_first($by) ?? 'BHD'), $l[$k]['at']); if ($b) $r['hit']++; unset($map[$k]);
+            }
+            if ($p >= 3) { save_setting('tb_bh_page', (string)($p + 1)); $dt = array_filter(array_column($l, 'at')); if (!$l || ($dt && max($dt) < '2025-12-20')) { save_setting('tb_bh_done', '1'); $end = true; break; } }
         }
-        if ($p >= 3) { save_setting('tb_bh_page', (string)($p + 1)); $dt = array_filter(array_column($l, 'at')); if (!$l || ($dt && max($dt) < '2025-12-20')) { save_setting('tb_bh_done', '1'); break; } }
-        usleep(400000);
+        if ($end) break; usleep(400000);
     }
     return $r;
 }
