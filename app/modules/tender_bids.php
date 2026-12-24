@@ -107,12 +107,15 @@ function tb_due(array $t, int $hours = 12): bool
 }
 
 /** جولة اعتماد بهدوء: الأحدث إغلاقًا أولًا، ثم إعادة سؤال ما لم يُعلن. تتوقف فورًا إذا بدأ الموقع يرفض */
-function tb_etimad_tick(int $max = 40, int $sec = 75, ?callable $onAward = null): array
+function tb_etimad_tick(int $max = 40, int $sec = 75, ?callable $onAward = null, ?callable $match = null): array
 {
     tb_db(); $r = ['scan' => 0, 'aw' => 0, 'fail' => 0]; $t0 = time(); $bad = 0;
     $base = "SELECT * FROM tenders WHERE src = 'etimad' AND id_str <> '' AND deadline < UTC_TIMESTAMP() - INTERVAL 3 DAY AND "; $rows = [];
     // ثلثا الجولة لما لم يُسأل عنه قط، والباقي لإعادة سؤال ما لم تُعلن نتيجته
-    $a = db()->query($base . 'bids_at IS NULL ORDER BY (deadline < UTC_TIMESTAMP() - INTERVAL 40 DAY) DESC, deadline DESC LIMIT ' . (int)ceil($max * .7))->fetchAll(PDO::FETCH_ASSOC);
+    $a = db()->query(str_replace('SELECT *', 'SELECT id, name, activity', $base) . 'bids_at IS NULL ORDER BY (deadline < UTC_TIMESTAMP() - INTERVAL 40 DAY) DESC, deadline DESC')->fetchAll(PDO::FETCH_ASSOC);
+    if ($match) { $y = $n = []; foreach ($a as $t) { if ($match($t)) $y[] = $t; else $n[] = $t; } $a = array_merge($y, $n); } // ما يخص مجال شركاتنا أولًا
+    $ids = array_map('intval', array_column(array_slice($a, 0, (int)ceil($max * .7)), 'id'));
+    $a = $ids ? db()->query('SELECT * FROM tenders WHERE id IN (' . implode(',', $ids) . ') ORDER BY FIELD(id, ' . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_ASSOC) : [];
     $b = db()->query($base . 'COALESCE(bids_st, 0) = 0 AND bids_at < UTC_TIMESTAMP() - INTERVAL 5 DAY AND deadline > UTC_TIMESTAMP() - INTERVAL 240 DAY ORDER BY bids_at LIMIT ' . ($max - count($a)))->fetchAll(PDO::FETCH_ASSOC);
     foreach (array_merge($a, $b) as $t) {
         if (time() - $t0 > $sec) break;
@@ -120,7 +123,7 @@ function tb_etimad_tick(int $max = 40, int $sec = 75, ?callable $onAward = null)
         if ($s === -1 && time() - $t0 < $sec - 40) { sleep(35); try { $s = tb_etimad($t); } catch (Throwable $e) { $s = -1; } } // يطلب الموقع التمهّل (429): ننتظر المدة التي يحددها ثم نعيد مرة واحدة
         $r['scan']++; if ($s === -1) { $r['fail']++; db()->prepare('UPDATE tenders SET bids_at = UTC_TIMESTAMP() WHERE id = ?')->execute([(int)$t['id']]); // تعود لاحقًا ولا توقف الطابور
             if (++$bad >= 2) break; } else { $bad = 0; if ($s === TB_AWARD) { $r['aw']++; if ($onAward) { try { $onAward($t); } catch (Throwable $e) {} } } }
-        usleep(4200000); // طلبان لكل منافسة: نبقى دون 30 طلبًا في الدقيقة، وهو ما يسمح به اعتماد
+        usleep(4200000); // طلبان لكل منافسة، ومهلة كافية بينها لأن اعتماد يرد بـ 429 عند التسارع
     }
     return $r;
 }
