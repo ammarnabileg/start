@@ -439,6 +439,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
         // جديدة: مش مقروءة، أو آخر رسالة من أقل من ساعتين (حتى لو حد فتح المحادثة من غير ما يرد)
         $lt = ai_ts($c['lastMessageAt'] ?? $c['updatedTime'] ?? null);
         if ($id === '' || $acc === '' || $m === '' || ((int)($c['unreadCount'] ?? 0) < 1 && $lt < time() - 7200)) continue;
+        if (!$fresh && $lt && $lt < time() - 86400) continue; // رسالة مرّ عليها أكثر من يوم: لا يردّ التشغيل الدوري عليها متأخرًا
         if (!ai_platform_on($cfg, (string)($c['platform'] ?? ''))) { if ($fresh) ai_skip($wid, (string)($c['participantName'] ?? ''), (string)($c['platform'] ?? ''), $m, 'هذه المنصة غير مفعّلة في إعدادات الرد الذكي', []); continue; }
         $h = md5($m . '|' . ($c['lastMessageAt'] ?? $c['updatedTime'] ?? ''));
         if (!$fresh && ($done[$id] ?? '') === $h) continue;
