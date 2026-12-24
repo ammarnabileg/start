@@ -1907,4 +1907,5 @@ return [
     "هيئة كهرباء ومياه دبي" => "Dubai Electricity and Water Authority",
     "المشتريات الحكومية الاتحادية (الإمارات)" => "Federal government procurement (UAE)",
     "شركة مصافي الجنوب (العراق)" => "South Refineries Company (Iraq)",
+    "سوقًا عربيًّا نرصد منافساته" => "Arab markets with tenders tracked",
 ];
