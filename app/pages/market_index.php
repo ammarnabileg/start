@@ -4,18 +4,11 @@ $isOwner = is_ws_owner();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $J = function ($x, $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; };
-    // تحديث تلقائي عند فتح الصفحة إذا مضت ساعات على آخر سحب (في الخلفية)
+    // التحديث يومي بمهمة مجدولة، أو بزر «تحديث». فتح الصفحة لا يسحب إلا إذا فات موعد اليوم
     if (($_POST['action'] ?? '') === 'autopull') {
-        if ((defined('DEMO_MODE') && DEMO_MODE) || !tnd_etimad_on() || !tnd_pull_due('etimad', 4 * 3600) || !tnd_pull_due('mi_try', 1800)) $J(['ok' => true, 'bg' => false]);
+        if ((defined('DEMO_MODE') && DEMO_MODE) || !tnd_etimad_on() || !tnd_pull_due('etimad', 26 * 3600) || !tnd_pull_due('mi_try', 1800)) $J(['ok' => true, 'bg' => false]);
         save_setting('tenders_mi_try_at', gmdate('Y-m-d H:i:s'));
-        $last = strtotime((string)setting('tenders_etimad_at', '') . ' UTC') ?: 0;
-        $run = function () use ($last) {
-            @set_time_limit(600);
-            // انقطاع أطول من خمسة أيام: نافذة الشهر كاملة، وإلا السحب المعتاد
-            try { if ($last < time() - 5 * 86400) { $r = tnd_etimad_backfill(4, 110); if ($r['rows'] > 0 && empty($r['error'])) tnd_pull_stamp('etimad'); } else tnd_etimad_tick(); } catch (Throwable $e) {}
-            try { tnd_sources_tick(); } catch (Throwable $e) {}
-        };
-        if (tnd_bg_respond(['ok' => true, 'bg' => true])) { $run(); exit; }
+        if (tnd_bg_respond(['ok' => true, 'bg' => true])) { mi_refresh(); exit; }
         $J(['ok' => true, 'bg' => false]);
     }
     $J(['ok' => false, 'error' => t('غير متاح.')], 400);
@@ -148,7 +141,7 @@ $awards = function (int $lim = 6) use ($D, $S, $cur, $head, $flag, $empty) {
 /* ----- المنهجية والتغطية ----- */
 $method = function (bool $open = false) use ($D, $head) {
     $nm = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)'), 'gcc' => t('أخبار المناقصات الخليجية'), 'feeds' => t('مصادر عامة متفرقة')];
-    $li = [t('المنافسات: كل ما ترصده المنصة من مصادرها، مع عدّ الإعلان المكرر بين مصدرين مرة واحدة.'), t('القيمة: لا تُعلن المنافسات قيمتها التقديرية، فكل مبلغ هنا من عقد أُعلن فعلًا. نستبعد الاستثمارات والنطاقات وما ليس قيمة عقد.'), t('النمو: من منصة اعتماد وحدها لأنها تنشر تاريخ الطرح، ومن %s فصاعدًا. لا نعرض نموًا سنويًا قبل اكتمال سنة من البيانات.', mi_date((int)(strtotime(MI_SINCE . ' UTC') / 86400), true)), t('القطاعات: من النشاط الرسمي للمنافسة، وإن غاب فتصنيف آلي من اسمها قد يخطئ أحيانًا.'), t('العملات: محوّلة بأسعار الربط الرسمية، والدينار الكويتي واليورو تقريبيان.')];
+    $li = [t('المنافسات: كل ما ترصده المنصة من مصادرها. نعدّ الإعلان المكرر بين مصدرين مرة واحدة، ولا نعدّ مفتوحًا ما لم يُعلن موعد إغلاقه، لذلك قد يزيد العدد في صفحة المنافسات قليلًا.'), t('القيمة: لا تُعلن المنافسات قيمتها التقديرية، فكل مبلغ هنا من عقد أُعلن فعلًا. نستبعد الاستثمارات والنطاقات وما ليس قيمة عقد.'), t('النمو: من منصة اعتماد وحدها لأنها تنشر تاريخ الطرح، ومن %s فصاعدًا. لا نعرض نموًا سنويًا قبل اكتمال سنة من البيانات.', mi_date((int)(strtotime(MI_SINCE . ' UTC') / 86400), true)), t('القطاعات: من النشاط الرسمي للمنافسة، وإن غاب فتصنيف آلي من اسمها قد يخطئ أحيانًا.'), t('العملات: محوّلة بأسعار الربط الرسمية، والدينار الكويتي واليورو تقريبيان.')];
     $h = '<section class="mx-card" id="mx-how">' . $head('mx-how', t('كيف نحسب هذه المؤشرات'), t('بيانات المنصة نفسها، وحدود كل رقم فيها')) . '<ul class="mx-li">'; foreach ($li as $x) $h .= '<li>' . e($x) . '</li>'; $h .= '</ul><details class="mx-tb"' . ($open ? ' open' : '') . '><summary>' . e(t('المصادر وتغطيتها')) . '</summary><div><table data-no-search><thead><tr><th>' . e(t('المصدر')) . '</th><th>' . e(t('مرصودة')) . '</th><th>' . e(t('مفتوحة')) . '</th><th>' . e(t('ينشر تاريخ الطرح')) . '</th><th>' . e(t('آخر سحب')) . '</th></tr></thead><tbody>'; $src = $D['src']; uasort($src, function ($a, $b) { return $b['n'] <=> $a['n']; });
     foreach ($src as $k => $s) $h .= '<tr><td>' . e($nm[$k] ?? $k) . '</td><td>' . number_format($s['n']) . '</td><td>' . number_format($s['open']) . '</td><td>' . e($s['pub'] > $s['n'] * .9 ? t('نعم') : t('لا')) . '</td><td>' . e($s['last'] ? fmt_date($s['last'], 'd/m/Y') : '—') . '</td></tr>';
     return $h . '</tbody></table></div></details></section>';
@@ -187,10 +180,10 @@ render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, 
     $opt = function (array $o, string $v) { $h = ''; foreach ($o as $k => $l) $h .= '<option value="' . e((string)$k) . '"' . ((string)$k === $v ? ' selected' : '') . '>' . e($l) . '</option>'; return $h; };
     $cos = ['' => t('كل الأسواق')]; foreach (mi_data(['co' => '', 'sec' => '', 'per' => $f['per'], 'cur' => $f['cur']])['co'] as $k => $c) if ($c['open'] || $c['val'] || $k === $f['co']) $cos[$k] = tnd_country_name($k, false); $secs = ['' => t('كل القطاعات')]; foreach ($S as $k => $s) $secs[$k] = $s[0]; ?>
   <link rel="stylesheet" href="<?= $css ?>?v=<?= asset_v($css) ?>">
-  <div class="mx" id="mx" data-url="<?= e(url('market_index')) ?>" data-csrf="<?= e(csrf_token()) ?>" data-tnd="<?= e(url('tenders')) ?>" data-busy="<?= e(t('جارٍ التحديث…')) ?>" data-bg="<?= e(t('بدأ التحديث في الخلفية، وستظهر الأرقام الجديدة خلال دقائق.')) ?>" data-err="<?= e(t('حدثت مشكلة.')) ?>">
+  <div class="mx" id="mx" data-url="<?= e(url('market_index')) ?>" data-csrf="<?= e(csrf_token()) ?>" data-tnd="<?= e(url('tenders')) ?>" data-wait="<?= e(t('جارٍ التحديث…')) ?>" data-bg="<?= e(t('بدأ التحديث في الخلفية، وستظهر الأرقام الجديدة خلال دقائق.')) ?>" data-err="<?= e(t('حدثت مشكلة.')) ?>">
     <div class="mx-top">
       <p><?= e(t('نشاط المنافسات وقيمة العقود وحركة القطاعات والجهات في الخليج والمنطقة، محسوبة من البيانات التي ترصدها منصتك.')) ?></p>
-      <div class="mx-live"><span class="<?= $age !== null && $age < 86400 ? 'ok' : 'old' ?>"><i></i><?= e($age === null ? $ago(null) : t('آخر تحديث للبيانات %s', $ago($age))) ?></span>
+      <div class="mx-live"><span class="<?= $age !== null && $age < 30 * 3600 ? 'ok' : 'old' ?>"><i></i><?= e($age === null ? $ago(null) : t('آخر تحديث للبيانات %s', $ago($age))) ?></span><span class="day"><?= e(t('يتحدّث تلقائيًا كل يوم')) ?></span>
         <?php if ($isOwner): ?><button type="button" class="mx-btn" data-pull><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
         <a class="mx-btn" data-csv href="<?= e($link(['csv' => '1'])) ?>" download data-no-spa><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('تصدير')) ?></a></div>
     </div>

@@ -1403,7 +1403,7 @@ function copilot_tool_ok(string $name): bool
         '/^(save_vendor|save_vendor_contact|delete_vendor|add_target_company|remove_target_company|add_competitor|remove_competitor)$/' => 'crm.view',
         '/^(crm_update_lead|crm_delete_lead)$/' => 'crm.manage',
         '/^delete_automation$/' => 'automations.manage',
-        '/^(list_tender|mark_tender|backfill_tender)/' => 'crm.view',
+        '/^(market_index|list_tender|mark_tender|backfill_tender)/' => 'crm.view',
         '/(ad_campaign|ad_performance)/' => 'ads.view',
         '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics.view',
         '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => 'inbox.reply',
