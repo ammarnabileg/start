@@ -219,7 +219,7 @@ function tndf_run(array $feeds): array
                 $items = tndf_parse($f, $body, $final ?: (string)$f['url']);
                 $rows = [];
                 if (($f['type'] ?? '') === 'table') { // لا نكرر منافسة موجودة من مصدر آخر في الدولة نفسها (بالرقم المرجعي أو العنوان)
-                    $dq = db()->prepare("SELECT 1 FROM tenders WHERE country = ? AND src <> ? AND (name = ? OR (ref <> '' AND ref = ?)) LIMIT 1");
+                    $dq = db()->prepare("SELECT 1 FROM tenders WHERE country = ? AND src <> ? AND (name = ? OR (ref = ? AND (CHAR_LENGTH(ref) >= 8 OR ref REGEXP '[^0-9]'))) LIMIT 1"); // رقم مرجعي قصير من أرقام فقط قد يتطابق مصادفة
                     $items = array_values(array_filter($items, function ($it) use ($dq, $f, $key) { $dq->execute([strtoupper((string)$f['co']), $key, $it['title'], (string)($it['ref'] ?? '')]); return !$dq->fetchColumn(); }));
                 }
                 foreach ($items as $it) $rows[] = ['tenderId' => hexdec(substr(md5($key . '|' . $it['url'] . '|' . $it['title']), 0, 15)), 'tenderName' => $it['title'],
