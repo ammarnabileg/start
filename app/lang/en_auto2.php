@@ -1752,4 +1752,12 @@ return [
     "اربط واتسابك" => "Connect your WhatsApp",
     "جدّد كلمة المرور، فلم تُغيَّر منذ ستة أشهر" => "Renew your password: no change in six months",
     "رقم واحد على الأقل" => "At least one number",
+    "اربط مزوّد ذكاء اصطناعي من التكاملات أولًا." => "Connect an AI provider in Integrations first.",
+    "شغّل الذكاء الاصطناعي من أعلى صفحة المنافسات أولًا." => "Turn on AI at the top of the Tenders page first.",
+    "يقترح كلمات البحث، ويترجم المنافسات إلى الإنجليزية. يُحسب على رصيد مزوّد الذكاء الاصطناعي لشركتك." => "Suggests search keywords and translates tenders into English. Uses your company's AI provider credit.",
+    "ربط الذكاء الاصطناعي" => "Connect AI",
+    "تم تشغيل الذكاء الاصطناعي في المنافسات" => "AI is now on for tenders",
+    "تم إيقاف الذكاء الاصطناعي في المنافسات" => "AI is now off for tenders",
+    "العنوان الأصلي" => "Original title",
+    "نترجم التفاصيل إلى الإنجليزية…" => "Translating the details into English…",
 ];

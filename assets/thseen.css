@@ -1976,3 +1976,12 @@ html[dir=rtl] .acx-ch small[dir=ltr]{text-align:right}
 @media (max-width:1500px){.acx-main{gap:1rem}.acx{gap:1rem;grid-template-columns:minmax(0,1fr) 340px}.acx-c{padding:1.15rem!important}}@media (max-width:1380px){.acx-main{grid-template-columns:1fr}.acx{grid-template-columns:minmax(0,1fr) minmax(300px,360px)}}
 @media (max-width:1080px){.acx{grid-template-columns:minmax(0,1fr)}.acx-kpi{grid-template-columns:1fr 1fr}}
 @media (max-width:560px){.acx-hero{padding:1.1rem}.acx-av{width:60px;height:60px;border-radius:18px;font-size:1.5rem}.acx-two{grid-template-columns:1fr}.acx-kpi{flex-basis:100%}.acx-c{padding:1.1rem!important}.acx-c>header>.btn-ghost{display:none}}
+/* مفتاح الذكاء الاصطناعي أعلى المنافسات */
+.tnd-ai{display:inline-flex;align-items:center;gap:.55rem;height:42px;padding:0 .9rem;border:1px solid rgb(var(--ink-200));border-radius:12px;background:rgb(var(--surface));font-size:.85rem;font-weight:700;color:rgb(var(--ink-700));white-space:nowrap;transition:border-color .15s,background .15s}.tnd-ai:hover{border-color:rgb(var(--brand-500))}.tnd-ai:disabled{opacity:.6}
+.tnd-ai>svg{color:rgb(var(--ink-400))}.tnd-ai i{position:relative;width:36px;height:20px;border-radius:99px;background:rgb(var(--ink-300));transition:background .2s;flex:none}.tnd-ai i::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:inset-inline-start .2s;box-shadow:0 1px 2px rgb(0 0 0/.25)}
+.tnd-ai.on{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50));color:rgb(var(--brand-800))}.tnd-ai.on>svg{color:rgb(var(--brand-600))}.tnd-ai.on i{background:rgb(var(--brand-600))}.tnd-ai.on i::after{inset-inline-start:18px}
+.td-on{font-size:.8rem;color:rgb(var(--ink-500));margin-top:.2rem;line-height:1.7}
+@media (max-width:560px){.tnd-ai span{display:none}}
+.td-tr{display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:rgb(var(--ink-500))}.td-tr i{width:14px;height:14px;border:2px solid rgb(var(--ink-200));border-top-color:rgb(var(--brand-600));border-radius:50%;animation:tdspin .8s linear infinite;flex:none}@keyframes tdspin{to{transform:rotate(360deg)}}
+html:not([dir=rtl]) .td-on{text-align:left}
+@media (min-width:861px){.tnd-tools .tnd-search{flex:1 1 300px;min-width:260px}}
