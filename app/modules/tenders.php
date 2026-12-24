@@ -155,7 +155,9 @@ function tnd_ingest(string $src, array $items): array
             mb_substr(trim((string)($x['tenderActivityName'] ?? '')), 0, 255) ?: null, is_numeric($x['condetionalBookletPrice'] ?? null) ? (float)$x['condetionalBookletPrice'] : null,
             tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt($x['lastOfferPresentationDate'] ?? ''), $region,
             mb_substr(trim((string)($x['url'] ?? '')), 0, 500) ?: null];
-        $sel->execute([$src, $ext]); $id = $sel->fetchColumn();
+        if ($src === 'bahrain' && ($v[12] ?? '') !== '') { // رقم الصف في موقعهم يتغير مع كل سحب، فالهوية هي رابط المنافسة
+            $bh = $bh ?? $pdo->prepare("SELECT MIN(id) FROM tenders WHERE src = 'bahrain' AND url = ?"); $bh->execute([$v[12]]); $id = $bh->fetchColumn(); $ext = crc32((string)$v[12]);
+        } else { $sel->execute([$src, $ext]); $id = $sel->fetchColumn(); }
         if ($id) { $upd->execute(array_merge([$country], $v, [(int)$id])); $up++; }
         else { $ins->execute(array_merge([$src, $ext, $country], $v)); $new++; }
     }
@@ -298,13 +300,14 @@ function tnd_hits(array $t, array $words, array $not, array $co = [], array $noE
 
 /** المنافسات اللي انتهى تقديمها خلال آخر كام يوم بتتعرض باهتة كـ"تحت التقييم" (اعتماد بيعدّها نشطة) */
 const TND_EVAL_DAYS = 60;
+const TND_ONE = "(t.src <> 'bahrain' OR t.id IN (SELECT MIN(id) FROM tenders WHERE src = 'bahrain' GROUP BY url))"; // نسخة واحدة من كل منافسة بحرينية
 
 /** المنافسات النشطة المطابقة (أو كلها لو $all) مع حالة الشركة. الأقرب ميعادًا الأول */
 function tnd_list(bool $all = false, int $limit = 400): array
 {
     $cfg = tnd_cfg(); $wid = (int)ws('id'); if (function_exists('tb_db')) tb_db();
     $from = date('Y-m-d H:i:s', $all ? time() - 86400 * TND_EVAL_DAYS : time() + 86400 * max(0, (int)$cfg['min_days'])); // في عرض الكل: اللي انتهى تقديمها قريب = تحت التقييم
-    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.deadline < NOW(), t.deadline IS NULL, t.deadline LIMIT 8000'); // النشطة الأول، وبعدها اللي تحت التقييم
+    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.deadline < NOW(), t.deadline IS NULL, t.deadline LIMIT 8000'); // النشطة الأول، وبعدها اللي تحت التقييم
     $st->execute([$wid, $from]); $out = [];
     foreach ($st->fetchAll() as $t) {
         $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']);
@@ -319,7 +322,7 @@ function tnd_list(bool $all = false, int $limit = 400): array
 function tnd_with_bids(int $limit = 400): array
 {
     $cfg = tnd_cfg(); tb_db(); $out = [];
-    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE t.bids_st IN (1, 2) AND t.bids_n > 0 AND t.deadline < ? ORDER BY t.deadline DESC LIMIT 6000');
+    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND t.bids_st IN (1, 2) AND t.bids_n > 0 AND t.deadline < ? ORDER BY t.deadline DESC LIMIT 6000');
     $st->execute([(int)ws('id'), date('Y-m-d H:i:s')]);
     foreach ($st->fetchAll() as $t) { if ($t['mark'] === 'hidden') continue; $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); if (!$t['hits']) continue; $out[] = $t; if (count($out) >= $limit) break; }
     return $out;

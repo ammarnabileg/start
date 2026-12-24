@@ -132,7 +132,7 @@ function tb_bh_key(string $url): string { return preg_match('#[?&]id=([^&]+)#', 
 function tb_bh_list(int $page): ?array
 {
     $h = tdx_multi(['l' => 'https://www.tenderboard.gov.bh/Templates/TenderBoardWebService.aspx/GetOpenedTenderF'], 20, ['l' => "{'tenderNumber':'','ministry':'','category':'0','tendertype':'0','openedDate_filter':'','endDate_filter':'','sortingType':'0','pageIndex':'" . $page . "','sectionName':''}"])['l'];
-    $s = $h === null ? '' : (string)(json_decode($h, true)['d'] ?? ''); if ($s === '') return null; $o = [];
+    $s = $h === null ? '' : html_entity_decode((string)(json_decode($h, true)['d'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'); if (!str_contains($s, '<RecordCount>')) return null; $o = [];
     if (preg_match_all("#<div data-ref='\d+' class='rows'>(.*?)(?=<div data-ref=|</Content>|$)#is", $s, $m)) foreach ($m[1] as $r) {
         if (!preg_match("#href='(/OpenedTenderDetails/[^']+)'#", $r, $u)) continue; $url = html_entity_decode($u[1], ENT_QUOTES | ENT_HTML5); $k = tb_bh_key($url); if ($k === '') continue;
         $d = preg_match("#data-label='Date Opened'>\s*([^<]+)<#", $r, $x) ? strtotime(str_replace(',', ' ', $x[1])) : false;
@@ -155,7 +155,7 @@ function tb_parse_bahrain(string $h): ?array
 function tb_bahrain_tick(int $back = 6, int $sec = 60): array
 {
     tb_db(); $r = ['pages' => 0, 'hit' => 0, 'fail' => 0]; $t0 = time(); $map = [];
-    foreach (db()->query("SELECT * FROM tenders WHERE src = 'bahrain' AND (bids_st IS NULL OR bids_st = 0)")->fetchAll(PDO::FETCH_ASSOC) as $t) if (($k = tb_bh_key((string)$t['url'])) !== '') $map[$k] = $t;
+    foreach (db()->query("SELECT * FROM tenders WHERE src = 'bahrain' AND (bids_st IS NULL OR bids_st = 0) AND id IN (SELECT MIN(id) FROM tenders WHERE src = 'bahrain' GROUP BY url)")->fetchAll(PDO::FETCH_ASSOC) as $t) if (($k = tb_bh_key((string)$t['url'])) !== '') $map[$k] = $t;
     if (!$map) return $r; $cur = max(3, (int)setting('tb_bh_page', '3')); $pages = [1, 2]; $done = (string)setting('tb_bh_done', '') === '1';
     if (!$done) for ($i = 0; $i < $back; $i++) $pages[] = $cur + $i;
     foreach ($pages as $p) {
