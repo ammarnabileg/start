@@ -90,6 +90,9 @@
   })();
   var nm = mk.rows().filter(function (r) { return r.dataset.match === '1'; }).length; // الافتراضي: تناسبك، ولو فاضية: كل النشطة
   var first = root.querySelector('[data-mk-stat="' + (nm ? 'match' : 'all') + '"]'); if (first) { root.querySelectorAll('[data-mk-stat]').forEach(function (x) { x.classList.remove('mk-on'); }); first.click(); } root.classList.add('tnd-ready');
+  // روابط جاهزة من مركز المؤشرات: ?co=&rg=&all=1 تفتح القائمة مفلترة
+  (function () { var P = new URLSearchParams(location.search), hit = P.get('all') === '1'; ['co', 'rg'].forEach(function (k) { var v = P.get(k), s = v && root.querySelector('select[data-f="' + k + '"]'); if (!s) return; s.value = v; if (s.value !== v) { s.value = ''; return; } F[k] = v; s.setAttribute('data-on', '1'); hit = true; }); if (!hit) return;
+    var al = root.querySelector('[data-mk-stat="all"]'); if (al && !al.classList.contains('mk-on')) al.click(); syncClear(); mk.apply(); })();
   // الأرقام فوق بتتحدث مع كل تغيير
   function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, eval: 0 };
     mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.ev === '1') n.eval++; });

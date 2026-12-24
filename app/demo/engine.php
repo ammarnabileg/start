@@ -173,7 +173,7 @@ function demo_route(): void
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && empty($_SERVER['HTTP_X_REQUESTED_WITH'])) demo_track('module', $page, $s['industry']);
     demo_sim_due((int)$s['workspace_id']); // نشر المنشورات المجدولة اللي ميعادها جه (محاكاة)
     if ($page === 'demo_connect') demo_connect();
-    if (in_array($page, ['tenders', 'tender_awards'], true)) { if (is_file(dirname(__DIR__) . '/modules/tenders.php')) require_once dirname(__DIR__) . '/modules/tenders.php'; demo_tenders_ensure(); }
+    if (in_array($page, ['tenders', 'tender_awards', 'market_index'], true)) { if (is_file(dirname(__DIR__) . '/modules/tenders.php')) require_once dirname(__DIR__) . '/modules/tenders.php'; demo_tenders_ensure(); }
 }
 
 /** ربط حساب سوشيال = محاكاة (مفيش OAuth حقيقي): بيضيف حساب افتراضي لشركة الزائر بس */
