@@ -5,16 +5,31 @@
   function toast(m, bad) { if (window.toast) return window.toast(m, bad ? 'error' : 'success'); alert(m); }
   var md = document.getElementById('uc-mail-dlg'), wd = document.getElementById('uc-wa-dlg'), mf = document.getElementById('uc-mf'), help = document.getElementById('uc-help');
   [md, wd].forEach(function (d) { d.addEventListener('click', function (e) { var b = d.getBoundingClientRect(), out = e.target === d && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom); if (out || e.target.closest('[data-close]')) d.close(); }); });
-  function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; var st = {}; try { st = JSON.parse(r.dataset.steps || '{}'); } catch (e) {} var es = function (x) { return String(x || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-    /* خطوات الربط بلغة الموقع، مع رابط الصفحة الرسمية */
-    help.innerHTML = (st.s && st.s.length ? '<ol class="uc-steps">' + st.s.map(function (x) { return '<li>' + es(x) + '</li>'; }).join('') + '</ol>' : '<p>' + es(r.dataset.help) + '</p>')
-      + (st.l ? '<a class="uc-steps-l" href="' + es(st.l) + '" target="_blank" rel="noopener">' + es(st.ll) + ' ↗</a>' : '') + (st.n ? '<p class="uc-steps-n">' + es(st.n) + '</p>' : ''); var cu = r.value === 'custom';
+  var es = function (x) { return String(x || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var msg = document.getElementById('ucm-msg'), go = document.getElementById('ucm-go'), det = document.getElementById('ucm-det'), gn = document.getElementById('ucm-gn'), picked = false;
+  function say(kind, h) { if (!kind) { msg.hidden = true; return; } msg.hidden = false; msg.className = 'ucm-msg ' + kind; msg.innerHTML = h; }
+  function count() { var a = help.querySelectorAll('li'), d = help.querySelectorAll('li.done'); gn.textContent = a.length ? d.length + ' / ' + a.length : ''; }
+  function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; var st = {}; try { st = JSON.parse(r.dataset.steps || '{}'); } catch (e) {}
+    /* خطوات الربط بلغة الموقع، مع رابط الصفحة الرسمية. الضغط على الخطوة يعلّمها منجزة */
+    help.innerHTML = (st.s && st.s.length ? '<ol class="uc-steps">' + st.s.map(function (x) { return '<li tabindex="0" role="checkbox" aria-checked="false">' + es(x) + '</li>'; }).join('') + '</ol>' : '<p>' + es(r.dataset.help) + '</p>')
+      + (st.l ? '<a class="uc-steps-l" href="' + es(st.l) + '" target="_blank" rel="noopener">' + es(st.ll) + ' ↗</a>' : '') + (st.n ? '<p class="uc-steps-n">' + es(st.n) + '</p>' : ''); var cu = r.value === 'custom'; count();
     if (!mf.host.value || !cu) { mf.host.value = r.dataset.host; mf.port.value = r.dataset.port; mf.secure.value = r.dataset.sec; } document.getElementById('uc-adv').open = cu; }
-  mf.addEventListener('change', function (e) { if (e.target.name === 'preset') { mf.host.value = ''; preset(); } }); preset();
-  mf.addEventListener('submit', function (e) { e.preventDefault(); var b = mf.querySelector('.btn-primary'), o = { action: 'uc_mail_save' }; b.disabled = true; b.textContent = T('جارٍ الاختبار…', 'Testing…');
+  function tick(li) { var on = li.classList.toggle('done'); li.setAttribute('aria-checked', on ? 'true' : 'false'); count(); }
+  help.addEventListener('click', function (e) { var li = e.target.closest('li'); if (li) tick(li); });
+  help.addEventListener('keydown', function (e) { var li = e.target.closest('li'); if (li && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); tick(li); } });
+  mf.addEventListener('change', function (e) { if (e.target.name === 'preset') { picked = true; det.hidden = true; mf.host.value = ''; say(); preset(); } }); preset();
+  /* اختيار المزوّد تلقائيًّا من نطاق الإيميل، ما لم يختر المستخدم بنفسه */
+  var DOM = { gmail: /@(gmail|googlemail)\.com$/i, outlook: /@(outlook|hotmail|live|msn)\.[a-z.]+$/i, zoho: /@zoho(mail)?\.[a-z.]+$/i };
+  mf.email.addEventListener('input', function () { if (picked) return; var v = mf.email.value.trim(), k = Object.keys(DOM).filter(function (x) { return DOM[x].test(v); })[0], r = k && mf.querySelector('[name=preset][value=' + k + ']');
+    if (!r || r.checked) { if (!k) det.hidden = true; return; } r.checked = true; mf.host.value = ''; preset(); det.hidden = false; det.textContent = T('اخترنا المزوّد تلقائيًّا من عنوانك: ', 'Provider picked from your address: ') + r.parentNode.textContent.trim().slice(1); });
+  mf.addEventListener('click', function (e) { var b = e.target.closest('[data-ucm-eye]'); if (!b) return; var on = mf.pass.type === 'password'; mf.pass.type = on ? 'text' : 'password'; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? T('إخفاء كلمة المرور', 'Hide password') : T('إظهار كلمة المرور', 'Show password')); });
+  mf.addEventListener('submit', function (e) { e.preventDefault(); if (go.disabled) return; var o = { action: 'uc_mail_save' }; go.disabled = true; go.classList.add('busy'); go.textContent = T('جارٍ الاختبار…', 'Testing…');
+    say('wait', '<i class="ucm-spin"></i>' + T('نختبر الاتصال بخادم بريدك ونرسل رسالة تجربة. قد يستغرق ذلك بضع ثوانٍ.', 'Testing the connection to your mail server and sending a test message. This can take a few seconds.'));
     ['preset', 'email', 'pass', 'name', 'host', 'port', 'secure', 'user'].forEach(function (k) { var el = mf.querySelector('[name=' + k + ']:checked') || mf.elements[k]; o[k] = el ? el.value : ''; });
-    post(o).then(function (j) { b.disabled = false; b.textContent = T('اختبار وحفظ', 'Test & save'); if (!j.ok) return toast(j.error, 1);
-      toast(T('تم ربط بريدك ✓', 'Email connected ✓') + (j.test ? T(' — أرسلنا إليك رسالة تجربة', ' — test email sent') : '')); setTimeout(function () { location.reload(); }, 900); }).catch(function () { b.disabled = false; toast(T('حدث خطأ', 'Error'), 1); }); });
+    var back = function () { go.disabled = false; go.classList.remove('busy'); go.textContent = T('اختبار وحفظ', 'Test & save'); };
+    post(o).then(function (j) { if (!j.ok) { back(); say('bad', '<b>' + T('تعذّر الربط', 'Could not connect') + '</b><span>' + es(j.error || T('حدث خطأ', 'Error')) + '</span>'); msg.scrollIntoView({ block: 'nearest' }); return; }
+      go.textContent = T('تم الربط', 'Connected'); go.classList.remove('busy'); say('ok', '<b>' + T('تم ربط بريدك', 'Your email is connected') + '</b><span>' + (j.test ? T('أرسلنا رسالة تجربة إلى ', 'We sent a test message to ') + es(o.email) : es(o.email)) + '</span>'); setTimeout(function () { location.reload(); }, 1400); })
+      .catch(function () { back(); say('bad', '<b>' + T('تعذّر الربط', 'Could not connect') + '</b><span>' + T('انقطع الاتصال قبل وصول الرد. حاول مرة أخرى.', 'The connection dropped before a reply arrived. Try again.') + '</span>'); }); });
   var poll;
   function waBody(h) { document.getElementById('uc-wa-body').innerHTML = h; }
   function waStart() { waBody('<div class="uc-qr-sk"></div><p class="text-sm text-ink-500 mt-3">' + T('جارٍ تجهيز رمز الربط…', 'Preparing the code…') + '</p>');
@@ -25,7 +40,7 @@
   function waDone(num) { waBody('<div class="uc-ok">' + T('تم ربط واتساب ✓', 'WhatsApp connected ✓') + '</div>' + (num ? '<p class="text-sm mt-2" dir="ltr">+' + num + '</p>' : '') + '<button type="button" class="btn-ghost text-red-600 mt-4" data-uc-del="wa">' + T('إلغاء الربط', 'Disconnect') + '</button>'); setTimeout(function () { if (!wd.open) location.reload(); }, 400); }
   wd.addEventListener('close', function () { clearInterval(poll); location.reload(); });
   document.addEventListener('click', function (e) {
-    var o = e.target.closest('[data-uc-open]'); if (o) { if (o.dataset.ucOpen === 'mail') md.showModal(); else { wd.showModal(); post({ action: 'uc_wa_state' }).then(function (s) { s.state === 'open' ? waDone(s.number) : waStart(); }); } }
+    var o = e.target.closest('[data-uc-open]'); if (o) { if (o.dataset.ucOpen === 'mail') { say(); md.showModal(); } else { wd.showModal(); post({ action: 'uc_wa_state' }).then(function (s) { s.state === 'open' ? waDone(s.number) : waStart(); }); } }
     if (e.target.closest('[data-wa-refresh]')) waStart();
     var ms = e.target.closest('[data-uc-ms]'); if (ms) { ms.disabled = true; post({ action: 'uc_ms_start' }).then(function (j) { if (!j.ok) { ms.disabled = false; return toast(j.error, 1); } location.href = j.url; }); }
     var d = e.target.closest('[data-uc-del]'); if (d) (window.fxAsk ? fxAsk(T('إلغاء الربط؟', 'Disconnect?'), { danger: true, ok: T('إلغاء الربط', 'Disconnect') }) : Promise.resolve(confirm(T('إلغاء الربط؟', 'Disconnect?')))).then(function (ok) { if (ok) post({ action: d.dataset.ucDel === 'mail' ? 'uc_mail_del' : 'uc_wa_del' }).then(function () { location.reload(); }); });

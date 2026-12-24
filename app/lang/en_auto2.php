@@ -1896,4 +1896,10 @@ return [
     "أكبر المشترين والفائزين في المنطقة." => "The largest buyers and winners in the region.",
     "سوق %s: القطاعات والجهات والعقود" => "%s market: sectors, entities and contracts",
     "المنافسات المفتوحة ومواعيد إغلاقها، وأنشط القطاعات، والعقود المعلنة." => "Open tenders and their closing dates, the most active sectors, and announced contracts.",
+    "مربوط الآن: %s" => "Connected now: %s",
+    "لتُرسَل رسائلك وطلبات التسعير من عنوانك وباسمك." => "So your messages and quote requests go out from your own address and name.",
+    "مزوّد البريد" => "Email provider",
+    "خطوات الربط" => "Connection steps",
+    "تُحفظ كلمة المرور مشفّرة، ونختبر الاتصال برسالة تجربة تصلك أنت فقط." => "Your password is stored encrypted, and we test the connection with a test message sent only to you.",
+    "تعذّر الاتصال بخدمة البيانات: %s" => "Could not reach the data service: %s",
 ];
