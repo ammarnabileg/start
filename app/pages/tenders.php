@@ -181,7 +181,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}
       .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.mk-pager button.on{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.mk-pager button[disabled]{opacity:.4}
-      #tnd:not(.tnd-ready) .t-card[data-match="0"],#tnd:not(.tnd-ready) .t-card:nth-of-type(n+25){display:none} /* قبل ما الجافاسكربت يخلص: تناسبك بس */
+      #tnd:not(.tnd-ready) .t-card:not(.pre):not(.tnd-sk){display:none} /* قبل ما الجافاسكربت يخلص: تناسبك بس */
       .t-card.t-ev{opacity:.5;filter:grayscale(.6)}.t-card.t-ev:hover{opacity:.85;filter:none}
       .t-flag{display:inline-block;width:1.15rem;height:.8rem;border-radius:2px;vertical-align:-1px;box-shadow:0 0 0 1px rgb(15 42 29/.12)}
       @media(max-width:860px){.tnd-side{gap:.5rem}.tnd-side-grp{padding:0;border:0;background:none}.tnd-side-grp>.tnd-side-t{display:none}
@@ -498,17 +498,18 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       </div>
 
       <!-- التخطيط: شريط جانبي + المحتوى -->
-      <div class="tnd-kpis" id="tnd-kpis" aria-hidden="true"></div>
+      <?php $stats = [['match', 'match=1', t('تناسبك'), $counts['match'], 'spark'], ['soon', 'soon=1', t('تنتهي خلال 3 أيام'), $counts['soon'], 'timer'],
+          ['fav', 'mark=fav', t('المحفوظة'), $counts['fav'], 'star'], ['applied', 'mark=applied', t('قدّمت عليها'), $counts['applied'], 'check'],
+          ['all', 'act=1', t('كل النشطة'), $counts['all'], 'file'], ['eval', 'ev=1', t('تحت التقييم'), $counts['eval'], 'timer'], ['res', 'res=1', t('عُرف المتقدمون'), $counts['res'], 'users']]; $on0 = $counts['match'] ? 'match' : 'all'; ?>
+      <div class="tnd-kpis" id="tnd-kpis"><?php foreach (array_slice($stats, 0, 4) as $i => [$k, , $l, $n, $ic]): ?><button type="button" class="tnd-kpi k<?= $i ?><?= $k === $on0 ? ' on' : '' ?>" data-k="<?= $i ?>"><i><?= ui_icon($ic, 'w-4 h-4') ?></i><div><b><?= number_format($n) ?></b><span><?= e($l) ?></span></div></button><?php endforeach; ?></div>
       <div class="tnd-shell">
         <!-- ======= الشريط الجانبي ======= -->
         <aside class="tnd-side">
           <div class="tnd-side-grp">
             <div class="tnd-side-t"><?= e(t('الحالة')) ?></div>
             <div class="tnd-status">
-              <?php foreach ([['match', 'match=1', t('تناسبك'), $counts['match'], 'spark'], ['soon', 'soon=1', t('تنتهي خلال 3 أيام'), $counts['soon'], 'timer'],
-                  ['fav', 'mark=fav', t('المحفوظة'), $counts['fav'], 'star'], ['applied', 'mark=applied', t('قدّمت عليها'), $counts['applied'], 'check'],
-                  ['all', 'act=1', t('كل النشطة'), $counts['all'], 'file'], ['eval', 'ev=1', t('تحت التقييم'), $counts['eval'], 'timer'], ['res', 'res=1', t('عُرف المتقدمون'), $counts['res'], 'users']] as $i => [$k, $test, $l, $n, $ic]): ?>
-                <button type="button" class="tnd-st tnd-st-<?= $k ?><?= $i === 0 ? ' mk-on' : '' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>">
+              <?php foreach ($stats as $i => [$k, $test, $l, $n, $ic]): ?>
+                <button type="button" class="tnd-st tnd-st-<?= $k ?><?= $i < 4 ? ' tnd-st-dup' : '' ?><?= $k === $on0 ? ' mk-on' : '' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>">
                   <span class="tnd-st-ic"><?= ui_icon($ic, 'w-4 h-4') ?></span><span class="tnd-st-l"><?= e($l) ?></span><b class="tnd-st-n" data-cnt="<?= $k ?>"><?= number_format($n) ?></b>
                 </button>
               <?php endforeach; ?>
@@ -552,7 +553,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         <div class="tnd-main">
           <div class="tnd-tools">
             <label class="tnd-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e(t('اسم المنافسة، الجهة، النشاط، الرقم المرجعي…')) ?>"><kbd>/</kbd></label>
-            <span class="tnd-shown"><span data-mk-shown></span></span>
+            <span class="tnd-shown"><span data-mk-shown><?= $counts[$on0] . ' / ' . count($rows) ?></span></span>
             <span class="tnd-sort">
               <span class="tnd-sort-l"><?= e(t('ترتيب')) ?></span>
               <button type="button" class="tnd-sort-b" data-mk-sort="dl" data-dir="asc"><?= e(t('الموعد')) ?></button>
@@ -566,6 +567,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
           </div>
 
           <div class="tnd-cards" data-mk-body>
+            <?php for ($i = 0; $i < 6; $i++): ?><div class="t-card tnd-sk" aria-hidden="true"><i></i><i></i><i></i><i></i></div><?php endfor; ?>
             <?php // حل جذري للسرعة: بدل 6000 كارت HTML، بنبعت بيانات مضغوطة والمتصفح بيرسم الكروت الظاهرة بس
               $D = []; $flags = [];
               foreach ($rows as $t) { $left = $t['deadline'] ? (strtotime($t['deadline']) - time()) : null; $d = $left !== null ? (int)floor($left / 86400) : null; $act = $left === null || $left > 0; $ev = !$act && $left > -86400 * TND_EVAL_DAYS;
@@ -603,6 +605,10 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                 ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.res = !act && !hid && t[25] && t[13].length ? 1 : 0; ds.act = act && !hid ? 1 : 0; ds.mark = t[16];
                 ds.q = low(t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + t[5] + ' ' + t[7]); ds.sName = low(t[1]); ds.sAct = low(t[5]); ds.sDl = t[20]; ds.sBk = t[21]; ds.sType = t[6];
                 ds.fSrc = t[22]; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; frag.appendChild(a); });
+              // أول 24 بطاقة تُرسم كاملة قبل ظهورها، فلا يتغيّر شكل الصفحة بعد التحميل
+              var pre = [].filter.call(frag.children, function (a) { return a.dataset.match === '1'; }); if (!pre.length) pre = [].filter.call(frag.children, function (a) { return a.dataset.act === '1'; });
+              pre.slice(0, 24).forEach(function (a) { a.classList.add('pre'); tndFill(a); });
+              [].slice.call(body.querySelectorAll('.tnd-sk')).forEach(function (x) { x.remove(); });
               body.appendChild(frag);
               // ارسم الكارت أول ما يبقى ظاهر (الترقيم 24 في الصفحة)
               var mo = new MutationObserver(function (ms) { ms.forEach(function (x) { if (x.target._t && x.target.style.display !== 'none') tndFill(x.target); }); });
@@ -649,8 +655,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/tenders.js?v=<?= asset_v('assets/tenders.js') ?>"></script>
-    <script>(function(){var box=document.getElementById('tnd-kpis');if(!box)return;var src=[].slice.call(document.querySelectorAll('.tnd-st')).slice(0,4);if(!src.length)return;box.removeAttribute('aria-hidden');src.forEach(function(b){b.classList.add('tnd-st-dup');});
-      box.innerHTML=src.map(function(b,i){var ic=b.querySelector('.tnd-st-ic'),l=b.querySelector('.tnd-st-l'),n=b.querySelector('.tnd-st-n');return '<button type="button" class="tnd-kpi k'+i+'" data-k="'+i+'"><i>'+(ic?ic.innerHTML:'')+'</i><div><b>'+(n?n.textContent:'0')+'</b><span>'+(l?l.textContent:'')+'</span></div></button>';}).join('');
+    <script>(function(){var box=document.getElementById('tnd-kpis');if(!box)return;var src=[].slice.call(document.querySelectorAll('.tnd-st')).slice(0,4);if(!src.length)return;
       var sync=function(){src.forEach(function(b,i){var k=box.children[i];if(!k)return;var n=b.querySelector('.tnd-st-n');k.querySelector('b').textContent=n?n.textContent:'0';k.classList.toggle('on',b.classList.contains('mk-on'));});};
       box.addEventListener('click',function(e){var k=e.target.closest('[data-k]');if(k){src[+k.dataset.k].click();setTimeout(sync,50);}});
       var mo=new MutationObserver(sync);src.forEach(function(b){mo.observe(b,{subtree:true,characterData:true,childList:true,attributes:true,attributeFilter:['class']});});sync();})();</script>
