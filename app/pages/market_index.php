@@ -6,7 +6,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $J = function ($x, $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); echo json_encode($x, JSON_UNESCAPED_UNICODE); exit; };
     // التحديث يومي بمهمة مجدولة، أو بزر «تحديث». فتح الصفحة لا يسحب إلا إذا فات موعد اليوم
     if (($_POST['action'] ?? '') === 'autopull') {
-        if ((defined('DEMO_MODE') && DEMO_MODE) || !tnd_etimad_on() || !tnd_pull_due('etimad', 26 * 3600) || !tnd_pull_due('mi_try', 1800)) $J(['ok' => true, 'bg' => false]);
+        if ((defined('DEMO_MODE') && DEMO_MODE) || (tnd_pull_age() ?? PHP_INT_MAX) < 26 * 3600 || !tnd_pull_due('mi_try', 1800)) $J(['ok' => true, 'bg' => false]);
         save_setting('tenders_mi_try_at', gmdate('Y-m-d H:i:s'));
         if (tnd_bg_respond(['ok' => true, 'bg' => true])) { mi_refresh(); exit; }
         $J(['ok' => true, 'bg' => false]);
@@ -27,7 +27,7 @@ if (isset($_GET['csv'])) {
     $w = function (array $r) use ($o) { fputcsv($o, array_map(function ($c) { $c = (string)$c; return preg_match('/^[=+@\t]|^-(?!\d+(\.\d+)?%?$)/', $c) ? "'" . $c : $c; }, $r)); };
     $w([$rep ? $rep[0] : t('مركز المؤشرات'), $rgLabel, $f['co'] ? tnd_country_name($f['co'], false) : t('كل الأسواق'), $f['sec'] ? $S[$f['sec']][0] : t('كل القطاعات')]); $w([]);
     $w([t('المؤشر'), t('القيمة')]); $w([t('منافسات مفتوحة الآن'), $D['open']]); $w([t('تُغلق خلال 7 أيام'), $D['c7']]); if ($D['newOk']) $w([t('منافسات جديدة في الفترة'), $D['new']]); if ($D['g'] !== null) $w([t('التغيّر عن الفترة السابقة'), $D['g'] . '%']); $w([t('قيمة العقود المعلنة (دولار)'), round($D['val'])]); $w([t('عدد العقود المعلنة'), $D['an']]); $w([]);
-    $w([t('الدولة'), t('مفتوحة الآن'), t('تُغلق خلال 7 أيام'), t('قيمة العقود المعلنة (دولار)')]); foreach ($D['co'] as $k => $c) $w([tnd_country_name($k, false), $c['open'], $c['c7'], round($c['val'])]); $w([]);
+    $w([t('الدولة'), t('مفتوحة الآن'), t('تُغلق خلال 7 أيام'), t('جديدة منذ %s', mi_dstr($D['cmn'])), t('قيمة العقود المعلنة (دولار)')]); foreach ($D['co'] as $k => $c) $w([tnd_country_name($k, false), $c['open'], $c['c7'], $c['new'], round($c['val'])]); $w([]);
     $w([t('القطاع'), t('مفتوحة الآن'), t('جديدة في الفترة'), t('التغيّر'), t('قيمة العقود المعلنة (دولار)')]); foreach ($D['sec'] as $k => $s) $w([$S[$k][0], $s['open'], $D['newOk'] ? $s['new'] : '', $s['g'] === null ? '' : $s['g'] . '%', round($s['val'])]); $w([]);
     $w([t('الجهة'), t('الدولة'), t('مفتوحة الآن'), t('جديدة في الفترة')]); foreach ($D['buy'] as $b) $w([$b['n'], tnd_country_name($b['co'], false), $b['open'], $b['new']]); $w([]);
     $w([t('العقد'), t('الدولة'), t('الجهة'), t('الفائز'), t('القيمة (دولار)'), t('القيمة كما أُعلنت'), t('التاريخ')]); foreach ($D['aw'] as $a) $w([$a['t'], tnd_country_name($a['co'], false), $a['cl'], $a['win'], $a['usd'] ?: '', $a['vt'], $a['d'] ? mi_dstr($a['d']) : '']);
@@ -68,81 +68,124 @@ $fit = []; foreach ($M['ids'] as [$i, $s, $c]) if (($f['co'] === '' || $f['co'] 
 $kpis = function () use ($D, $S, $f, $cur, $delta, $flag, $M, $rep, $fit) {
     $spark = function (array $s) { $s = array_slice(array_column($s, 'n'), -24); $m = max($s ?: [0]); if (count($s) < 4 || $m <= 0) return ''; $h = '<span class="mx-sp" aria-hidden="true" dir="ltr">'; foreach ($s as $i => $v) $h .= '<i' . ($i >= count($s) - 1 ? ' class="on"' : '') . ' style="height:' . max(4, round($v / $m * 100)) . '%"></i>'; return $h . '</span>'; };
     $tile = function ($l, $v, $s, $x = '', $href = '') { $tg = $href ? 'a href="' . e($href) . '"' . (strpos($href, 'p=market_index') !== false ? ' data-mx' : '') : 'div'; return '<' . $tg . ' class="mx-k"><span class="l">' . e($l) . '</span><span class="v">' . $v . $x . '</span><span class="s">' . $s . '</span></' . ($href ? 'a' : 'div') . '>'; };
-    $newTxt = !$D['newOk'] ? t('بدأ الرصد اليومي لهذا السوق في %s', mi_date((int)(strtotime(MI_SEEN_SINCE . ' UTC') / 86400))) : ($D['g'] !== null ? t('%s جديدة في اعتماد خلال الفترة، مقابل %s قبلها', number_format($D['new']), number_format($D['prev'])) : t('%s جديدة خلال الفترة', number_format($D['new'])));
-    $h = '<div class="mx-hero"><a class="mx-hk" href="' . e(url('tenders', array_filter(['co' => $f['co'], 'all' => '1']))) . '"><span class="l">' . e(t('منافسات مفتوحة الآن')) . '</span><span class="v">' . number_format($D['open']) . '</span><span class="s">' . $delta($D['g']) . '<span>' . e($newTxt) . '</span></span>' . $spark($D['ser']) . '</a>';
+    $seen = mi_date((int)(strtotime(MI_SEEN_SINCE . ' UTC') / 86400));
+    $newTxt = !$D['newOk'] ? t('بدأ الرصد اليومي في %s', $seen) : ($D['g'] !== null ? t('%s جديدة خلال الفترة، مقابل %s قبلها', number_format($D['new']), number_format($D['prev'])) : ($D['pub'] ? t('%s جديدة خلال الفترة', number_format($D['new'])) : t('%s جديدة رصدناها منذ %s', number_format($D['new']), mi_date($D['newFrom']))));
+    if ($f['co'] === '' && $D['cos'] > 1) $newTxt = t('الأسواق: %s', number_format($D['cos'])) . ' · ' . $newTxt;
+    $h = '<div class="mx-hero"><a class="mx-hk" href="' . e(url('tenders', array_filter(['co' => $f['co'], 'all' => '1']))) . '"><span class="l">' . e(t('منافسات مفتوحة الآن')) . '</span><span class="v">' . number_format($D['open']) . '</span><span class="s">' . $delta($D['g']) . '<span>' . e($newTxt) . '</span></span>' . $spark($D['serOk'] ? $D['ser'] : []) . '</a>';
     $h .= '<a class="mx-hk" href="' . e(url('tender_awards', array_filter(['co' => $f['co']]))) . '"><span class="l">' . e(t('قيمة العقود المعلنة')) . '</span><span class="v">' . e($D['val'] ? mi_money($D['val'], $cur) : '—') . '</span><span class="s"><span>' . e($D['an'] ? t('أُعلنت قيمة %s من أصل %s رصدناها في الفترة', number_format($D['vn']), number_format($D['an'])) : t('لم نرصد عقودًا معلنة في هذه الفترة')) . '</span></span>' . $spark($D['vser']) . '</a></div><div class="mx-ks">';
     $h .= $tile(t('تُغلق خلال 7 أيام'), number_format($D['c7']), e(t('%s منها خلال 3 أيام', number_format($D['c3']))));
+    if ($f['co'] === '') $h .= $tile(t('الأسواق المرصودة'), number_format($D['cos']), e(t('دولة فيها منافسات مفتوحة')));
     if ($f['sec'] === '') $h .= $D['act'] ? $tile(t('أنشط القطاعات'), e($S[$D['act']][0]), e(t('مفتوحة الآن: %s', number_format($D['sec'][$D['act']]['open'])))) : '';
     if ($f['sec'] === '' && $D['best'] !== null) $h .= $tile($D['sec'][$D['best']]['g'] > 0 ? t('أسرع القطاعات نموًا') : t('أقل القطاعات تراجعًا'), e($S[$D['best']][0]), $delta($D['sec'][$D['best']]['g']));
     $h .= $tile(t('أكبر عقد منفرد'), e($D['max'] ? mi_money($D['max']['usd'], $cur) : '—'), $D['max'] ? $flag($D['max']['co']) . '<bdi>' . e($D['max']['cl'] !== '' ? $D['max']['cl'] : tnd_country_name($D['max']['co'], false)) . '</bdi>' : e(t('لا عقد منفرد معلن')), '', $D['max'] ? url('tender_awards', ['id' => $D['max']['id']]) : '');
     $h .= $tile(t('وسيط قيمة العقد'), e($D['med'] ? mi_money($D['med'], $cur) : '—'), e(t('للعقود المنفردة')));
-    if ($D['lead'] !== null && $D['eti']) $h .= $tile(t('وسيط مهلة التقديم'), e(mi_n((int)$D['lead'], 'day')), e(t('من الطرح إلى الإغلاق في اعتماد')));
-    $h .= $f['co'] === '' ? $tile(t('الأسواق المرصودة'), number_format($D['cos']), e(t('دولة فيها منافسات مفتوحة'))) : $tile(t('الجهات الطارحة'), number_format($D['buyN']), e(t('جهة لديها منافسات مفتوحة')));
+    if ($D['lead'] !== null && $D['pub']) $h .= $tile(t('وسيط مهلة التقديم'), e(mi_n((int)$D['lead'], 'day')), e(t('من الطرح إلى الإغلاق')));
+    if ($f['co'] !== '' && $D['buyN']) $h .= $tile(t('الجهات الطارحة'), number_format($D['buyN']), e(t('جهة لديها منافسات مفتوحة')));
+    if ($D['off']) $h .= $tile(t('ترسيات رسمية'), number_format($D['off']['n']), e(t('من البوابة الحكومية في الفترة')));
     if (!$rep) $h .= $tile(t('تناسب شركتك'), number_format(count($fit)), e($M['words'] ? t('مطابقة لكلمات شركتك') : t('أضف خدماتك في قاعدة المعرفة لنطابقها')), '', $M['words'] ? url('tenders') : url('knowledge'));
     return $h . '</div>';
 };
 $insights = function () use ($D) { $i = mi_insights($D); if (!$i) return ''; $h = '<section class="mx-ins"><h2>' . ui_icon('bulb', 'w-4 h-4') . e(t('أبرز ما في السوق')) . '</h2><ul>'; foreach ($i as [$ic, $tx]) $h .= '<li>' . ui_icon($ic, 'w-4 h-4') . '<span>' . e($tx) . '</span></li>'; return $h . '</ul></section>'; };
 
+/* ----- بطاقة السوق المختار: مصادره وحدود بياناته ----- */
+$market = function () use ($D, $f, $flag, $rep) {
+    if ($f['co'] === '' || !$D['cs']) return '';
+    $nm = mi_src_names(); $cs = $D['cs']; uasort($cs, function ($a, $b) { return [$b['open'], $b['n']] <=> [$a['open'], $a['n']]; }); $last = ''; foreach ($cs as $x) if ($x['last'] > $last) $last = $x['last'];
+    $lim = [];
+    if (!$D['pub']) $lim[] = t('لا تنشر مصادر هذا السوق تاريخ الطرح في أغلب إعلاناتها، فنعدّ الجديد من يوم رصدنا له.');
+    if ($D['open'] && $D['agShare'] < .5) $lim[] = t('اسم الجهة الطارحة مذكور في %s فقط من المنافسات المفتوحة.', round($D['agShare'] * 100) . '%');
+    if (!$D['an'] && !$D['off']) $lim[] = t('لم نرصد عقودًا معلنة لهذا السوق في الفترة المختارة.');
+    $h = '<section class="mx-mk"><div class="mx-mk-h">' . $flag($f['co'], 'mx-fl lg') . '<div><h2>' . e(t('سوق %s', tnd_country_name($f['co'], false))) . '</h2><p>' . e(t('كل ما في الصفحة الآن خاص بهذا السوق ومصادره.')) . ($last ? ' ' . e(t('آخر سحب من مصادره: %s.', fmt_date($last, 'd/m/Y'))) : '') . '</p></div>';
+    if (!$rep) $h .= '<a class="mx-btn" data-mx href="' . e(url('market_index', array_filter(['sec' => $f['sec'], 'per' => $f['per'] === '30' ? '' : $f['per'], 'cur' => $f['cur'] === 'usd' ? 'usd' : '']))) . '">' . ui_icon('globe', 'w-4 h-4') . e(t('كل الأسواق')) . '</a>';
+    $h .= '</div><ul class="mx-srcs" aria-label="' . e(t('مصادر هذا السوق')) . '">'; foreach ($cs as $k => $x) $h .= '<li><b>' . e($nm[$k] ?? $k) . '</b><span>' . e(t('مفتوحة %s من %s مرصودة', number_format($x['open']), number_format($x['n']))) . '</span></li>'; $h .= '</ul>';
+    if ($lim) { $h .= '<ul class="mx-lim">'; foreach ($lim as $x) $h .= '<li>' . ui_icon('bulb', 'w-3.5 h-3.5') . '<span>' . e($x) . '</span></li>'; $h .= '</ul>'; }
+    return $h . '</section>';
+};
+
 /* ----- النشاط عبر الزمن ----- */
-$activity = function (bool $both = false) use ($D, $head, $cols, $nf, $vser, $vf, $va, $cur, $empty) {
-    $n = $D['newOk'] || count($D['ser']) > 1 ? $cols($D['ser'], 'n', $nf, $nf, $D['wk']) : ''; $v = $cols($vser, 'v', $vf, $va, $D['wk']);
-    $nn = $n ?: $empty(t('لا منافسات بتاريخ طرح معلوم في هذه الفترة.')); $vv = $v ?: $empty(t('لا عقود معلنة القيمة في هذه الفترة.')); $def = $n === '' && $v !== '' ? 'v' : 'n';
-    $note = $D['eti'] ? t('المنافسات المطروحة في منصة اعتماد حسب تاريخ الطرح.') : t('المنافسات حسب يوم رصدنا لها، لأن مصادر هذا السوق لا تنشر تاريخ الطرح. بدأ الرصد في %s.', mi_date((int)(strtotime(MI_SEEN_SINCE . ' UTC') / 86400), true)); $noteV = $cur === 'usd' ? t('قيمة العقود المعلنة بالدولار، حسب تاريخ إعلانها.') : t('قيمة العقود المعلنة بالريال السعودي، حسب تاريخ إعلانها.');
-    if ($both) return '<section class="mx-card">' . $head('mx-act', t('عدد المنافسات المطروحة'), $note) . $nn . '</section><section class="mx-card">' . $head('mx-val', t('قيمة العقود المعلنة عبر الزمن'), $noteV) . $vv . '</section>';
+$activity = function (bool $both = false) use ($D, $f, $head, $cols, $nf, $vser, $vf, $va, $cur, $empty) {
+    $seen = mi_date((int)(strtotime(MI_SEEN_SINCE . ' UTC') / 86400), true); $wait = !$D['serOk']; // لم تكتمل بعد ثلاثة أسابيع بيوم الرصد
+    $n = !$wait && ($D['newOk'] || count($D['ser']) > 1) ? $cols($D['ser'], 'n', $nf, $nf, $D['wk']) : ''; $v = $cols($vser, 'v', $vf, $va, $D['wk']);
+    $nn = $n ?: $empty($wait ? t('يظهر رسم المنافسات الجديدة بعد اكتمال ثلاثة أسابيع من الرصد اليومي، الذي بدأ في %s.', $seen) : t('لا منافسات بتاريخ طرح معلوم في هذه الفترة.')); $vv = $v ?: $empty(t('لا عقود معلنة القيمة في هذه الفترة.')); $def = $n === '' && $v !== '' ? 'v' : 'n';
+    $note = $wait ? '' : ($D['pub'] ? t('المنافسات حسب تاريخ طرحها المعلن في مصادر هذا السوق.') : ($f['co'] === '' ? t('المنافسات حسب يوم رصدنا لها في كل الأسواق، لأن أغلب المصادر لا تنشر تاريخ الطرح. بدأ الرصد اليومي في %s.', $seen) : t('المنافسات حسب يوم رصدنا لها، لأن مصادر هذا السوق لا تنشر تاريخ الطرح. بدأ الرصد في %s.', $seen)));
+    $noteV = $cur === 'usd' ? t('قيمة العقود المعلنة بالدولار، حسب تاريخ إعلانها.') : t('قيمة العقود المعلنة بالريال السعودي، حسب تاريخ إعلانها.');
+    if ($both) return ($n ? '<section class="mx-card">' . $head('mx-act', t('عدد المنافسات المطروحة'), $note) . $nn . '</section>' : '') . '<section class="mx-card">' . $head('mx-val', t('قيمة العقود المعلنة عبر الزمن'), $noteV) . $vv . '</section>';
     $side = '<div class="mx-seg" role="tablist" data-seg="act"><button type="button" role="tab" data-v="n" aria-selected="' . ($def === 'n' ? 'true' : 'false') . '">' . e(t('عدد المنافسات')) . '</button><button type="button" role="tab" data-v="v" aria-selected="' . ($def === 'v' ? 'true' : 'false') . '">' . e(t('قيمة العقود')) . '</button></div>';
-    return '<section class="mx-card" id="mx-act">' . $head('mx-act', t('نشاط السوق عبر الزمن'), $D['wk'] ? t('كل عمود أسبوع يبدأ من الأحد') : t('كل عمود يوم'), $side) . '<div data-pane="act:n"' . ($def === 'n' ? '' : ' hidden') . '>' . $nn . '<p class="mx-note">' . e($note) . '</p></div><div data-pane="act:v"' . ($def === 'v' ? '' : ' hidden') . '>' . $vv . '<p class="mx-note">' . e($noteV) . '</p></div></section>';
+    return '<section class="mx-card" id="mx-act">' . $head('mx-act', t('نشاط السوق عبر الزمن'), $D['wk'] ? t('كل عمود أسبوع يبدأ من الأحد') : t('كل عمود يوم'), $side) . '<div data-pane="act:n"' . ($def === 'n' ? '' : ' hidden') . '>' . $nn . ($note !== '' ? '<p class="mx-note">' . e($note) . '</p>' : '') . '</div><div data-pane="act:v"' . ($def === 'v' ? '' : ' hidden') . '>' . $vv . '<p class="mx-note">' . e($noteV) . '</p></div></section>';
 };
 $deadlines = function () use ($D, $head, $bars) { $l = [t('خلال 3 أيام'), t('4 إلى 7 أيام'), t('8 إلى 14 يومًا'), t('15 إلى 30 يومًا'), t('أكثر من 30 يومًا')]; $r = []; foreach ($D['dl'] as $i => $n) $r[] = [e($l[$i]), $n, number_format($n), '']; return '<section class="mx-card">' . $head('mx-dl', t('متى تُغلق المنافسات المفتوحة'), t('حسب الوقت المتبقي على آخر موعد للتقديم')) . $bars($r) . '</section>'; };
 $weekday = function () use ($D, $head, $bars) {
-    if (!$D['eti'] || array_sum($D['wd']) < 40) return ''; $l = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')]; $r = []; foreach ($D['wd'] as $i => $n) $r[] = [e($l[$i]), $n / 8, number_format($n / 8, $n / 8 < 10 ? 1 : 0), ''];
-    return '<section class="mx-card">' . $head('mx-wd', t('أيام الطرح'), t('متوسط المنافسات الجديدة في اعتماد لكل يوم، آخر 8 أسابيع')) . $bars($r) . '</section>';
+    if (!$D['pub'] || array_sum($D['wd']) < 40) return ''; $l = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')]; $r = []; foreach ($D['wd'] as $i => $n) $r[] = [e($l[$i]), $n / 8, number_format($n / 8, $n / 8 < 10 ? 1 : 0), ''];
+    return '<section class="mx-card">' . $head('mx-wd', t('أيام الطرح'), t('متوسط المنافسات المطروحة لكل يوم، آخر 8 أسابيع')) . $bars($r) . '</section>';
+};
+/** أسلوب الطرح: يظهر حيث يذكر المصدر نوع المنافسة */
+$kinds = function () use ($D, $head, $bars) {
+    $t = array_sum($D['dir']); if ($t < 40 || !$D['dir'][0] || !$D['dir'][1]) return ''; $r = [[e(t('شراء مباشر')), $D['dir'][0], round($D['dir'][0] / $t * 100) . '%', ''], [e(t('منافسات عامة ومحدودة')), $D['dir'][1], round($D['dir'][1] / $t * 100) . '%', '']];
+    return '<section class="mx-card">' . $head('mx-kd', t('أسلوب الطرح'), t('نصيب الشراء المباشر والمنافسات مما طُرح في الفترة، كما يذكره المصدر')) . $bars($r) . '</section>';
 };
 
 /* ----- الدول والمناطق ----- */
 $countries = function (int $lim = 10) use ($D, $f, $cur, $head, $flag, $link, $empty) {
-    $tot = 0; $m = 0; foreach ($D['co'] as $c) { $tot += $c['open']; $m = max($m, $c['open']); } $h = '<section class="mx-card" id="mx-co">' . $head('mx-co', t('نبض الأسواق'), $f['sec'] ? t('المنافسات المفتوحة في قطاع %s لكل دولة', mi_sectors()[$f['sec']][0]) : t('المنافسات المفتوحة الآن لكل دولة، وما أُعلن من عقودها في الفترة')); if (!$tot) return $h . $empty(t('لا منافسات مفتوحة بهذه المرشحات.')) . '</section>';
-    $h .= '<div class="mx-co" role="table"><div class="hd" role="row"><span role="columnheader">' . e(t('الدولة')) . '</span><span role="columnheader">' . e(t('الحصة')) . '</span><span role="columnheader">' . e(t('مفتوحة')) . '</span><span role="columnheader" class="x">' . e(t('تُغلق خلال 7 أيام')) . '</span><span role="columnheader">' . e(t('عقود معلنة')) . '</span></div>'; $i = 0;
-    foreach ($D['co'] as $k => $c) { if (!$c['open'] && !$c['val']) continue; $i++; $on = $f['co'] === $k; $h .= '<a role="row" data-mx href="' . e($link(['co' => $on ? '' : $k])) . '" class="' . ($on ? 'on' : '') . ($i > $lim && !$on ? ' mx-more' : '') . '" style="--w:' . round($c['open'] / max(1, $m) * 100, 1) . '%"><span role="cell">' . $flag($k) . '<b>' . e(tnd_country_name($k, false)) . '</b></span><span role="cell" class="p">' . ($c['open'] ? (($pc = $c['open'] / $tot * 100) < 1 ? '<bdi dir="ltr">&lt;1%</bdi>' : round($pc) . '%') : '—') . '</span><span role="cell" class="n">' . number_format($c['open']) . '</span><span role="cell" class="x">' . number_format($c['c7']) . '</span><span role="cell" class="m">' . e($c['val'] ? mi_money($c['val'], $cur) : '—') . '</span></a>'; }
+    $tot = 0; $m = 0; foreach ($D['co'] as $c) { $tot += $c['open']; $m = max($m, $c['open']); } $win = $D['cmn'] <= $D['to'] ? ' ' . t('الجديدة محسوبة من %s إلى %s لكل الدول.', mi_date($D['cmn']), mi_date($D['to'])) : '';
+    $h = '<section class="mx-card" id="mx-co">' . $head('mx-co', $f['co'] === '' ? t('الأسواق العربية') : t('مقارنة بالأسواق الأخرى'), ($f['sec'] ? t('المنافسات المفتوحة في قطاع %s لكل دولة.', mi_sectors()[$f['sec']][0]) : t('المنافسات المفتوحة الآن لكل دولة، وما أُعلن من عقودها في الفترة.')) . $win . ' ' . t('اختر دولة لعرض مؤشراتها الخاصة.')); if (!$tot) return $h . $empty(t('لا منافسات مفتوحة بهذه المرشحات.')) . '</section>';
+    $h .= '<div class="mx-co" role="table"><div class="hd" role="row"><span role="columnheader">' . e(t('الدولة')) . '</span><span role="columnheader">' . e(t('الحصة')) . '</span><span role="columnheader">' . e(t('مفتوحة')) . '</span><span role="columnheader" class="x">' . e(t('تُغلق خلال 7 أيام')) . '</span><span role="columnheader" class="w">' . e(t('جديدة')) . '</span><span role="columnheader">' . e(t('عقود معلنة')) . '</span></div>'; $i = 0;
+    foreach ($D['co'] as $k => $c) { if (!$c['open'] && !$c['val']) continue; $i++; $on = $f['co'] === $k; $h .= '<a role="row" data-mx href="' . e($link(['co' => $on ? '' : $k])) . '" class="' . ($on ? 'on' : '') . ($i > $lim && !$on ? ' mx-more' : '') . '" style="--w:' . round($c['open'] / max(1, $m) * 100, 1) . '%"><span role="cell">' . $flag($k) . '<b>' . e(tnd_country_name($k, false)) . '</b></span><span role="cell" class="p">' . ($c['open'] ? (($pc = $c['open'] / $tot * 100) < 1 ? '<bdi dir="ltr">&lt;1%</bdi>' : round($pc) . '%') : '—') . '</span><span role="cell" class="n">' . number_format($c['open']) . '</span><span role="cell" class="x">' . number_format($c['c7']) . '</span><span role="cell" class="w">' . ($win !== '' ? number_format($c['new']) : '—') . '</span><span role="cell" class="m">' . e($c['val'] ? mi_money($c['val'], $cur) : '—') . '</span></a>'; }
     return $h . '</div>' . ($i > $lim ? '<button type="button" class="mx-all" data-more>' . e(t('عرض كل الدول (%s)', $i)) . '</button>' : '') . '</section>';
 };
-$regions = function () use ($D, $head, $bars) { if (count($D['rg']) < 2) return ''; $r = []; foreach (array_slice($D['rg'], 0, 13, true) as $k => $n) $r[] = [e(t($k)), $n, number_format($n), url('tenders', ['co' => 'SA', 'rg' => $k, 'all' => '1'])]; return '<section class="mx-card">' . $head('mx-rg', t('مناطق السعودية'), t('المنافسات المفتوحة التي تذكر منطقتها، وعددها %s', number_format(array_sum($D['rg'])))) . $bars($r) . '</section>'; };
+$regions = function () use ($D, $f, $head, $bars) { if ($f['co'] === '' || count($D['rg']) < 2) return ''; $r = []; foreach (array_slice($D['rg'], 0, 13, true) as $k => $n) $r[] = [e(t($k)), $n, number_format($n), url('tenders', ['co' => $f['co'], 'rg' => $k, 'all' => '1'])]; return '<section class="mx-card">' . $head('mx-rg', t('مناطق %s', tnd_country_name($f['co'], false)), t('المنافسات المفتوحة التي تذكر منطقتها، وعددها %s', number_format(array_sum($D['rg'])))) . $bars($r) . '</section>'; };
 
 /* ----- القطاعات ----- */
 $sectors = function (bool $tools = true) use ($D, $S, $f, $cur, $head, $delta, $flag, $link) {
     $rows = array_filter($D['sec'], function ($s) { return $s['open'] || $s['new'] || $s['val']; }); uasort($rows, function ($a, $b) { return $b['open'] <=> $a['open']; }); if (isset($rows['other'])) { $o = $rows['other']; unset($rows['other']); $rows['other'] = $o; }
-    $side = $tools ? '<div class="mx-seg" data-sort><button type="button" data-k="open" aria-pressed="true">' . e(t('الأكثر طرحًا')) . '</button><button type="button" data-k="g" aria-pressed="false">' . e(t('الأسرع نموًا')) . '</button><button type="button" data-k="val" aria-pressed="false">' . e(t('الأعلى قيمة')) . '</button></div>' : '';
-    $h = '<section class="mx-card" id="mx-sec">' . $head('mx-sec', t('القطاعات'), $D['cmp'] ? t('النمو مقارنة بالفترة المماثلة قبلها (%s إلى %s)، من بيانات اعتماد', mi_date($D['pFrom']), mi_date($D['pTo'])) : t('النمو يظهر عند توفر فترة سابقة مماثلة قابلة للمقارنة'), $side) . '<div class="mx-tw"><table class="mx-t" data-no-search><thead><tr><th>' . e(t('القطاع')) . '</th><th class="r">' . e(t('مفتوحة الآن')) . '</th><th class="r">' . e(t('جديدة في الفترة')) . '</th><th class="r">' . e(t('عقود معلنة')) . '</th><th class="r">' . e(t('النمو')) . '</th><th>' . e(t('السوق الأكبر')) . '</th><th>' . e(t('الزخم')) . '</th></tr></thead><tbody>';
+    $hasG = (bool)array_filter($rows, function ($s) { return $s['g'] !== null; }); $all = $f['co'] === ''; // عمود النمو يظهر حيث تصح المقارنة، وعمود السوق الأكبر في الصورة العامة فقط
+    $side = $tools ? '<div class="mx-seg" data-sort><button type="button" data-k="open" aria-pressed="true">' . e(t('الأكثر طرحًا')) . '</button>' . ($hasG ? '<button type="button" data-k="g" aria-pressed="false">' . e(t('الأسرع نموًا')) . '</button>' : '') . '<button type="button" data-k="val" aria-pressed="false">' . e(t('الأعلى قيمة')) . '</button></div>' : '';
+    $sub = $hasG ? t('النمو مقارنة بالفترة المماثلة قبلها (%s إلى %s)', mi_date($D['pFrom']), mi_date($D['pTo'])) : ($D['pub'] ? t('النمو يظهر عند توفر فترة سابقة مماثلة قابلة للمقارنة') : ($D['newOk'] ? t('الجديد محسوب من يوم رصدنا للمنافسة، من %s إلى %s. يظهر النمو بعد اكتمال فترتين متماثلتين من الرصد المنتظم.', mi_date($D['newFrom']), mi_date($D['to'])) : t('يظهر النمو بعد اكتمال فترتين متماثلتين من الرصد المنتظم.')));
+    $h = '<section class="mx-card" id="mx-sec">' . $head('mx-sec', t('القطاعات'), $sub, $side) . '<div class="mx-tw"><table class="mx-t" data-no-search><thead><tr><th>' . e(t('القطاع')) . '</th><th class="r">' . e(t('مفتوحة الآن')) . '</th><th class="r">' . e($D['pub'] ? t('جديدة في الفترة') : t('جديدة مرصودة')) . '</th><th class="r">' . e(t('عقود معلنة')) . '</th>' . ($hasG ? '<th class="r">' . e(t('النمو')) . '</th>' : '') . ($all ? '<th>' . e(t('السوق الأكبر')) . '</th>' : '') . ($hasG ? '<th>' . e(t('الزخم')) . '</th>' : '') . '</tr></thead><tbody>';
     $mo = ['up' => ['up', 'trend_up', t('صاعد')], 'flat' => ['fl', 'chevron-right', t('مستقر')], 'down' => ['dn', 'trend_down', t('متراجع')]];
-    foreach ($rows as $k => $s) { $m = $mo[$s['m']] ?? null; $on = $f['sec'] === $k; $h .= '<tr class="' . ($on ? 'on' : '') . '" data-open="' . $s['open'] . '" data-g="' . ($s['g'] ?? -9999) . '" data-val="' . round($s['val']) . '" data-last="' . ($k === 'other' ? 1 : 0) . '"><td><a data-mx href="' . e($link(['sec' => $on ? '' : $k])) . '"><span class="ic">' . ui_icon($S[$k][1], 'w-4 h-4') . '</span>' . e($S[$k][0]) . '</a></td><td class="r"><b>' . number_format($s['open']) . '</b></td><td class="r">' . ($D['newOk'] ? number_format($s['new']) : '—') . '</td><td class="r">' . e($s['val'] ? mi_money($s['val'], $cur) : '—') . '</td><td class="r">' . ($delta($s['g']) ?: '—') . '</td><td>' . ($s['top'] ? $flag($s['top']) . ' ' . e(tnd_country_name($s['top'], false)) : '—') . '</td><td>' . ($m ? '<span class="mx-m ' . $m[0] . '">' . ui_icon($m[1], 'w-3.5 h-3.5') . e($m[2]) . '</span>' : '—') . '</td></tr>'; }
+    foreach ($rows as $k => $s) { $m = $mo[$s['m']] ?? null; $on = $f['sec'] === $k; $h .= '<tr class="' . ($on ? 'on' : '') . '" data-open="' . $s['open'] . '" data-g="' . ($s['g'] ?? -9999) . '" data-val="' . round($s['val']) . '" data-last="' . ($k === 'other' ? 1 : 0) . '"><td><a data-mx href="' . e($link(['sec' => $on ? '' : $k])) . '"><span class="ic">' . ui_icon($S[$k][1], 'w-4 h-4') . '</span>' . e($S[$k][0]) . '</a></td><td class="r"><b>' . number_format($s['open']) . '</b></td><td class="r">' . ($D['newOk'] ? number_format($s['new']) : '—') . '</td><td class="r">' . e($s['val'] ? mi_money($s['val'], $cur) : '—') . '</td>' . ($hasG ? '<td class="r">' . ($delta($s['g']) ?: '—') . '</td>' : '') . ($all ? '<td>' . ($s['top'] ? $flag($s['top']) . ' ' . e(tnd_country_name($s['top'], false)) : '—') . '</td>' : '') . ($hasG ? '<td>' . ($m ? '<span class="mx-m ' . $m[0] . '">' . ui_icon($m[1], 'w-3.5 h-3.5') . e($m[2]) . '</span>' : '—') . '</td>' : '') . '</tr>'; }
     return $h . '</tbody></table></div></section>';
 };
 
 /* ----- الجهات ----- */
-$buyers = function () use ($D, $S, $cur, $head, $flag, $empty) {
-    $h = '<div class="mx-g3" id="mx-buy"><section class="mx-card mx-w2">' . $head('mx-buy', t('الجهات الأكثر طرحًا'), t('مرتبة بعدد المنافسات المفتوحة الآن')); if (!$D['buy']) $h .= $empty(t('لا تذكر مصادر هذا السوق أسماء الجهات.')); else { $h .= '<ol class="mx-rk">'; foreach ($D['buy'] as $i => $b) { arsort($b['s']); $h .= '<li><span class="i">' . ($i + 1) . '</span>' . $flag($b['co']) . '<span class="n" dir="auto">' . e($b['n']) . '<small>' . e($S[array_key_first($b['s'])][0]) . '</small></span><b>' . number_format($b['open']) . '<small>' . e(t('مفتوحة')) . '</small></b><b class="q">' . number_format($b['new']) . '<small>' . e(t('جديدة')) . '</small></b></li>'; } $h .= '</ol>'; } $h .= '</section><div class="mx-st">';
-    foreach ([['cl', t('أكبر المشترين'), t('بقيمة العقود التي أعلنوها')], ['win', t('أكبر الفائزين'), t('بقيمة العقود المعلنة')]] as [$k, $t1, $t2]) { $h .= '<section class="mx-card">' . $head('mx-' . $k, $t1, $t2); $r = array_filter(array_slice($D[$k], 0, 5), function ($x) { return $x['v'] > 0; }); if (!$r) $h .= $empty(t('لا عقود معلنة القيمة في هذه الفترة.')); else { $h .= '<ol class="mx-rk sm">'; foreach ($r as $i => $x) $h .= '<li><span class="i">' . ($i + 1) . '</span>' . $flag($x['co']) . '<span class="n" dir="auto">' . e($x['n']) . '</span><b>' . e(mi_money($x['v'], $cur)) . '</b></li>'; $h .= '</ol>'; } $h .= '</section>'; }
-    return $h . '</div></div>';
+$buyers = function () use ($D, $S, $f, $cur, $head, $flag) {
+    // كل بطاقة تظهر إذا كان في السوق المختار ما يملؤها
+    $cards = [];
+    foreach ([['cl', t('أكبر المشترين'), t('بقيمة العقود التي أعلنوها')], ['win', t('أكبر الفائزين'), t('بقيمة العقود المعلنة')]] as [$k, $t1, $t2]) { $r = array_filter(array_slice($D[$k], 0, 5), function ($x) { return $x['v'] > 0; }); if (!$r) continue; $c = '<section class="mx-card">' . $head('mx-' . $k, $t1, $t2) . '<ol class="mx-rk sm">'; foreach (array_values($r) as $i => $x) $c .= '<li><span class="i">' . ($i + 1) . '</span>' . $flag($x['co']) . '<span class="n" dir="auto">' . e($x['n']) . '</span><b>' . e(mi_money($x['v'], $cur)) . '</b></li>'; $cards[] = $c . '</ol></section>'; }
+    if (!$D['buy']) return $cards ? '<div class="mx-g2" id="mx-buy">' . implode('', $cards) . '</div>' : '';
+    $b1 = '<section class="mx-card' . ($cards ? ' mx-w2' : '') . '">' . $head('mx-buy', t('الجهات الأكثر طرحًا'), $f['co'] === '' ? t('أبرز جهتين في كل سوق تذكر مصادره اسم الجهة، مرتبة بعدد المنافسات المفتوحة الآن') : t('مرتبة بعدد المنافسات المفتوحة الآن')) . '<ol class="mx-rk">';
+    foreach ($D['buy'] as $i => $b) { arsort($b['s']); $b1 .= '<li><span class="i">' . ($i + 1) . '</span>' . $flag($b['co']) . '<span class="n" dir="auto">' . e($b['n']) . '<small>' . e($S[array_key_first($b['s'])][0]) . '</small></span><b>' . number_format($b['open']) . '<small>' . e(t('مفتوحة')) . '</small></b>' . ($D['newOk'] ? '<b class="q">' . number_format($b['new']) . '<small>' . e(t('جديدة')) . '</small></b>' : '') . '</li>'; }
+    $b1 .= '</ol></section>';
+    return $cards ? '<div class="mx-g3" id="mx-buy">' . $b1 . '<div class="mx-st">' . implode('', $cards) . '</div></div>' : '<div id="mx-buy">' . $b1 . '</div>';
 };
 
 /* ----- الفرص والعقود ----- */
-$opp = function (string $kind) use ($D, $M, $head, $flag, $empty, $left, $fit) {
+$opp = function (string $kind) use ($D, $M, $f, $head, $flag, $empty, $left, $fit) {
     if ($kind === 'bk') { $seen = []; $rows = array_slice(array_filter(mi_tenders(array_keys($D['bk'])), function ($r) use (&$seen) { $k = tnd_key((string)$r['name']); if (isset($seen[$k])) return false; return $seen[$k] = true; }), 0, 6); $t1 = t('أكبر الفرص المفتوحة'); $t2 = t('لا تعلن المنافسات قيمتها مسبقًا، فرتبناها بسعر كراسة الشروط، وهو أقرب دليل على حجم المشروع'); $no = t('لا منافسات مفتوحة بسعر كراسة معلن في هذه المرشحات.'); }
+    elseif ($kind === 'soon') { $rows = mi_tenders(array_slice($D['soon'], 0, 6)); $t1 = t('تُغلق قريبًا'); $t2 = $f['co'] === '' ? t('أقرب المنافسات إغلاقًا خلال 7 أيام، منافستان لكل سوق على الأكثر') : t('أقرب المنافسات إغلاقًا خلال 7 أيام'); $no = t('لا منافسات تُغلق خلال 7 أيام بهذه المرشحات.'); }
     else { $ids = $fit; $rows = mi_tenders(array_slice($ids, 0, 6)); $t1 = t('فرص تناسب شركتك'); $t2 = t('الأقرب إغلاقًا أولًا، من أصل %s تطابق كلماتك', number_format(count($ids))); $no = $M['words'] ? t('لا منافسات مطابقة بهذه المرشحات.') : t('أضف خدماتك في قاعدة المعرفة لنطابقها'); }
-    $h = '<section class="mx-card">' . $head('mx-' . $kind, $t1, $t2, $kind === 'fit' && $rows ? '<a class="mx-lk" href="' . e(url('tenders')) . '">' . e(t('عرض الكل')) . '</a>' : ''); if (!$rows) return $h . $empty($no) . '</section>'; $h .= '<ul class="mx-op">';
+    $h = '<section class="mx-card">' . $head('mx-' . $kind, $t1, $t2, $kind !== 'bk' && $rows ? '<a class="mx-lk" href="' . e($kind === 'fit' ? url('tenders') : url('tenders', array_filter(['co' => $f['co'], 'all' => '1']))) . '">' . e(t('عرض الكل')) . '</a>' : ''); if (!$rows) return $h . $empty($no) . '</section>'; $h .= '<ul class="mx-op">';
     foreach ($rows as $r) $h .= '<li><a href="' . e(tnd_url($r)) . '" target="_blank" rel="noopener"><span class="n" dir="auto">' . e(mb_strimwidth((string)$r['name'], 0, 130, '…')) . '</span><span class="m">' . $flag((string)$r['country']) . '<bdi>' . e(mi_is_feed((string)$r['src'], (string)$r['agency']) ? tnd_country_name((string)$r['country'], false) : mb_strimwidth(mi_org((string)$r['agency'])[1] ?: (string)$r['agency'], 0, 60, '…')) . '</bdi></span><span class="e">' . ($kind === 'bk' ? '<b>' . e(t('الكراسة %s ريال', number_format((float)$r['booklet']))) . '</b>' : '') . '<span>' . ui_icon('timer', 'w-3.5 h-3.5') . e(t('متبقٍّ: %s', $left($r['deadline']))) . '</span></span></a></li>';
     return $h . '</ul></section>';
 };
-$awards = function (int $lim = 6) use ($D, $S, $cur, $head, $flag, $empty) {
-    $h = '<section class="mx-card" id="mx-aw">' . $head('mx-aw', t('أكبر العقود المعلنة'), t('من أخبار الترسيات المحررة في الفترة المختارة'), '<a class="mx-lk" href="' . e(url('tender_awards')) . '">' . e(t('كل الترسيات')) . '</a>'); $r = array_filter(array_slice($D['aw'], 0, $lim), function ($a) { return $a['usd'] > 0; }); if (!$r) return $h . $empty(t('لا عقود معلنة القيمة في هذه الفترة.')) . '</section>';
+$awards = function (int $lim = 6) use ($D, $S, $f, $cur, $head, $flag, $empty) {
+    $h = '<section class="mx-card" id="mx-aw">' . $head('mx-aw', t('أكبر العقود المعلنة'), t('من أخبار الترسيات المحررة في الفترة المختارة'), '<a class="mx-lk" href="' . e(url('tender_awards', array_filter(['co' => $f['co']]))) . '">' . e(t('كل الترسيات')) . '</a>'); $r = array_filter(array_slice($D['aw'], 0, $lim), function ($a) { return $a['usd'] > 0; }); if (!$r) return $h . $empty(t('لا عقود معلنة القيمة في هذه الفترة.')) . '</section>';
     $h .= '<div class="mx-tw"><table class="mx-t mx-ta" data-no-search><thead><tr><th>' . e(t('القيمة')) . '</th><th>' . e(t('العقد')) . '</th><th>' . e(t('الفائز')) . '</th><th>' . e(t('التاريخ')) . '</th></tr></thead><tbody>'; foreach ($r as $a) $h .= '<tr><td class="v"><b>' . e(mi_money($a['usd'], $cur)) . '</b>' . ($a['multi'] ? '<small>' . e(t('عدة عقود')) . '</small>' : '') . ($a['est'] ? '<small>' . e(t('تقديرية')) . '</small>' : '') . '</td><td><a href="' . e(url('tender_awards', ['id' => $a['id']])) . '" dir="auto">' . e(mb_strimwidth($a['t'], 0, 150, '…')) . '</a><small>' . $flag($a['co']) . e(tnd_country_name($a['co'], false)) . ' · ' . e($S[$a['sec']][0]) . '</small></td><td dir="auto">' . e($a['win'] !== '' ? $a['win'] : '—') . '</td><td class="nw">' . e(mi_date($a['d'])) . '</td></tr>';
     return $h . '</tbody></table></div></section>';
+};
+/** الترسيات الرسمية من بوابة الدولة المختارة: منفصلة عن عقود الأخبار */
+$official = function () use ($D, $f, $cur, $head) {
+    $o = $D['off']; if (!$o) return '';
+    $h = '<section class="mx-card" id="mx-off">' . $head('mx-off', $f['co'] === 'SA' ? t('الترسيات الرسمية في منصة اعتماد') : t('الترسيات الرسمية في البوابة الحكومية'), t('نتائج الترسية المنشورة رسميًّا في الفترة المختارة. أغلبها مشتريات صغيرة، فلا ندمجها مع قيمة العقود المعلنة في الأخبار.'), '<a class="mx-lk" href="' . e(url('tender_awards', ['co' => $f['co']])) . '">' . e(t('كل الترسيات')) . '</a>');
+    $h .= '<div class="mx-off"><div class="mx-of-k"><div><span>' . e(t('ترسيات في الفترة')) . '</span><b>' . number_format($o['n']) . '</b></div><div><span>' . e(t('إجمالي قيمتها')) . '</span><b>' . e($o['val'] ? mi_money($o['val'], $cur) : '—') . '</b></div><div><span>' . e(t('وسيط قيمة الترسية')) . '</span><b>' . e($o['med'] ? mi_money($o['med'], $cur) : '—') . '</b></div><div><span>' . e(t('شركات فائزة')) . '</span><b>' . number_format($o['winN']) . '</b></div></div>';
+    foreach ([['win', t('الأكثر فوزًا'), t('بعدد الترسيات')], ['cl', t('الجهات الأكثر ترسية'), t('بعدد الترسيات')]] as [$k, $t1, $t2]) { if (!$o[$k]) continue; $h .= '<div><h3>' . e($t1) . '<small>' . e($t2) . '</small></h3><ol class="mx-rk sm">'; foreach ($o[$k] as $i => $x) $h .= '<li><span class="i">' . ($i + 1) . '</span><span class="n" dir="auto">' . e($x['n']) . '</span><b>' . number_format($x['c']) . '</b></li>'; $h .= '</ol></div>'; }
+    return $h . '</div></section>';
 };
 
 /* ----- المنهجية والتغطية ----- */
 $method = function (bool $open = false) use ($D, $head) {
-    $nm = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)'), 'gcc' => t('أخبار المناقصات الخليجية'), 'feeds' => t('مصادر عامة متفرقة')];
-    $li = [t('المنافسات: كل ما ترصده المنصة من مصادرها. نعدّ الإعلان المكرر بين مصدرين مرة واحدة، ولا نعدّ مفتوحًا ما لم يُعلن موعد إغلاقه، لذلك يزيد العدد في صفحة المنافسات.'), t('القيمة: لا تُعلن المنافسات قيمتها التقديرية، فكل مبلغ هنا من عقد أُعلن فعلًا. نستبعد الاستثمارات والنطاقات وما ليس قيمة عقد.'), t('النمو: من منصة اعتماد وحدها لأنها تنشر تاريخ الطرح، ومن %s فصاعدًا. لا نعرض نموًا سنويًا قبل اكتمال سنة من البيانات.', mi_date((int)(strtotime(MI_SINCE . ' UTC') / 86400), true)), t('القطاعات: من النشاط الرسمي للمنافسة، وإن غاب فتصنيف آلي من اسمها قد يخطئ أحيانًا.'), t('العملات: محوّلة بأسعار الربط الرسمية، والدينار الكويتي واليورو تقريبيان.')];
-    $h = '<section class="mx-card" id="mx-how">' . $head('mx-how', t('كيف نحسب هذه المؤشرات'), t('بيانات المنصة نفسها، وحدود كل رقم فيها')) . '<ul class="mx-li">'; foreach ($li as $x) $h .= '<li>' . e($x) . '</li>'; $h .= '</ul><details class="mx-tb"' . ($open ? ' open' : '') . '><summary>' . e(t('المصادر وتغطيتها')) . '</summary><div><table data-no-search><thead><tr><th>' . e(t('المصدر')) . '</th><th>' . e(t('مرصودة')) . '</th><th>' . e(t('مفتوحة')) . '</th><th>' . e(t('ينشر تاريخ الطرح')) . '</th><th>' . e(t('آخر سحب')) . '</th></tr></thead><tbody>'; $src = $D['src']; uasort($src, function ($a, $b) { return $b['n'] <=> $a['n']; });
+    $nm = mi_src_names(); $reg = mi_date((int)(strtotime(MI_REG_SINCE . ' UTC') / 86400), true);
+    $li = [t('المنافسات: كل ما ترصده المنصة من مصادرها. نعدّ الإعلان المكرر بين مصدرين مرة واحدة، ولا نعدّ مفتوحًا ما لم يُعلن موعد إغلاقه، لذلك يزيد العدد في صفحة المنافسات.'), t('القيمة: لا تُعلن المنافسات قيمتها التقديرية، فكل مبلغ هنا من عقد أُعلن فعلًا. نستبعد الاستثمارات والنطاقات وما ليس قيمة عقد.'), t('الجديد: السوق الذي تنشر مصادره تاريخ الطرح نعدّ الجديد فيه بذلك التاريخ. وبقية الأسواق نعدّ الجديد فيها من يوم رصدنا له، ابتداءً من %s.', mi_date((int)(strtotime(MI_SEEN_SINCE . ' UTC') / 86400), true)), t('النمو: مقارنة فترتين متماثلتين من المصادر نفسها فقط. بتاريخ الطرح من %s، وبيوم الرصد بعد اكتمال فترتين من السحب المنتظم الذي بدأ في %s. لا نعرض نموًا سنويًا قبل اكتمال سنة من البيانات.', mi_date((int)(strtotime(MI_SINCE . ' UTC') / 86400), true), $reg), t('القطاعات: من النشاط الرسمي للمنافسة، وإن غاب فتصنيف آلي من اسمها قد يخطئ أحيانًا.'), t('العملات: محوّلة بأسعار الربط الرسمية، والدينار الكويتي واليورو تقريبيان.')];
+    $h = '<section class="mx-card" id="mx-how">' . $head('mx-how', t('كيف نحسب هذه المؤشرات'), t('بيانات المنصة نفسها، وحدود كل رقم فيها')) . '<ul class="mx-li">'; foreach ($li as $x) $h .= '<li>' . e($x) . '</li>'; $h .= '</ul><details class="mx-tb"' . ($open ? ' open' : '') . '><summary>' . e(t('المصادر وتغطيتها')) . '</summary><div><table data-no-search><thead><tr><th>' . e(t('المصدر')) . '</th><th>' . e(t('مرصودة')) . '</th><th>' . e(t('مفتوحة')) . '</th><th>' . e(t('ينشر تاريخ الطرح')) . '</th><th>' . e(t('آخر سحب')) . '</th></tr></thead><tbody>'; $src = $D['cs'] ?: $D['src']; uasort($src, function ($a, $b) { return $b['n'] <=> $a['n']; });
     foreach ($src as $k => $s) $h .= '<tr><td>' . e($nm[$k] ?? $k) . '</td><td>' . number_format($s['n']) . '</td><td>' . number_format($s['open']) . '</td><td>' . e($s['pub'] > $s['n'] * .9 ? t('نعم') : t('لا')) . '</td><td>' . e($s['last'] ? fmt_date($s['last'], 'd/m/Y') : '—') . '</td></tr>';
     return $h . '</tbody></table></div></details></section>';
 };
@@ -150,7 +193,7 @@ $css = 'assets/market-index.css'; $js = 'assets/market-index.js';
 
 /* ===================== التقرير الجاهز ===================== */
 if ($rep) {
-    render($rep[0], 'market_index', function () use ($rep, $rk, $D, $f, $S, $rgLabel, $kpis, $insights, $activity, $deadlines, $countries, $regions, $sectors, $buyers, $opp, $awards, $method, $weekday, $css, $js, $cur) { ?>
+    render($rep[0], 'market_index', function () use ($rep, $rk, $D, $f, $S, $rgLabel, $kpis, $insights, $activity, $deadlines, $countries, $regions, $sectors, $buyers, $opp, $awards, $method, $weekday, $kinds, $market, $official, $css, $js, $cur) { ?>
       <link rel="stylesheet" href="<?= $css ?>?v=<?= asset_v($css) ?>">
       <div class="mx mx-rep" id="mx" data-rep="1">
         <div class="mx-rb">
@@ -162,12 +205,12 @@ if ($rep) {
         </div>
         <article class="mx-sheet">
           <div class="mx-cv"><span><?= e($rep[2]) ?></span><h1><?= e($rep[0]) ?></h1><p><?= e($rep[1]) ?></p><p class="d"><?= e($rgLabel) ?><?= $f['co'] ? ' · ' . e(tnd_country_name($f['co'], false)) : '' ?><?= $f['sec'] ? ' · ' . e($S[$f['sec']][0]) : '' ?> · <?= e((string)ws('name')) ?></p></div>
-          <?= $insights() . $kpis() . $activity(true) ?>
+          <?= $market() . $insights() . $kpis() . $activity(true) ?>
           <?= $f['co'] === '' ? $countries(12) : $regions() ?>
           <?= $f['sec'] === '' ? $sectors(false) : '' ?>
           <?= $buyers() ?>
-          <div class="mx-g2"><?= $deadlines() . $weekday() ?></div>
-          <?= $awards(12) . $opp('bk') . $method(true) ?>
+          <?php $x2 = $weekday() ?: $kinds(); ?><?= $x2 ? '<div class="mx-g2">' . $deadlines() . $x2 . '</div>' : $deadlines() ?>
+          <?= $official() . $awards(12) . $opp($f['co'] !== '' && count($D['bk']) >= 3 ? 'bk' : 'soon') . $method(true) ?>
         </article>
       </div>
       <script src="<?= $js ?>?v=<?= asset_v($js) ?>"></script>
@@ -176,13 +219,13 @@ if ($rep) {
 }
 
 /* ===================== الصفحة ===================== */
-render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, $S, $M, $reports, $rgLabel, $age, $ago, $isOwner, $link, $kpis, $insights, $activity, $deadlines, $weekday, $countries, $regions, $sectors, $buyers, $opp, $awards, $method, $css, $js) {
+render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, $S, $M, $reports, $rgLabel, $age, $ago, $isOwner, $link, $kpis, $insights, $activity, $deadlines, $weekday, $kinds, $market, $official, $countries, $regions, $sectors, $buyers, $opp, $awards, $method, $css, $js) {
     $opt = function (array $o, string $v) { $h = ''; foreach ($o as $k => $l) $h .= '<option value="' . e((string)$k) . '"' . ((string)$k === $v ? ' selected' : '') . '>' . e($l) . '</option>'; return $h; };
     $cos = ['' => t('كل الأسواق')]; foreach (mi_data(['co' => '', 'sec' => '', 'per' => $f['per'], 'cur' => $f['cur']])['co'] as $k => $c) if ($c['open'] || $c['val'] || $k === $f['co']) $cos[$k] = tnd_country_name($k, false); $secs = ['' => t('كل القطاعات')]; foreach ($S as $k => $s) $secs[$k] = $s[0]; ?>
   <link rel="stylesheet" href="<?= $css ?>?v=<?= asset_v($css) ?>">
   <div class="mx" id="mx" data-url="<?= e(url('market_index')) ?>" data-csrf="<?= e(csrf_token()) ?>" data-tnd="<?= e(url('tenders')) ?>" data-wait="<?= e(t('جارٍ التحديث…')) ?>" data-bg="<?= e(t('بدأ التحديث في الخلفية، وستظهر الأرقام الجديدة خلال دقائق.')) ?>" data-err="<?= e(t('حدثت مشكلة.')) ?>">
     <div class="mx-top">
-      <p><?= e(t('نشاط المنافسات وقيمة العقود وحركة القطاعات والجهات في الخليج والمنطقة، محسوبة من البيانات التي ترصدها منصتك.')) ?></p>
+      <p><?= e(t('نشاط المنافسات وقيمة العقود وحركة القطاعات والجهات في الدول العربية كلها، محسوبة من البيانات التي ترصدها منصتك. اختر دولة لتعرض مؤشراتها ومصادرها الخاصة.')) ?></p>
       <div class="mx-live"><span class="<?= $age !== null && $age < 30 * 3600 ? 'ok' : 'old' ?>"><i></i><?= e($age === null ? $ago(null) : t('آخر تحديث للبيانات %s', $ago($age))) ?></span><span class="day"><?= e(t('يتحدّث تلقائيًا كل يوم')) ?></span>
         <?php if ($isOwner): ?><button type="button" class="mx-btn" data-pull><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
         <a class="mx-btn" data-csv href="<?= e($link(['csv' => '1'])) ?>" download data-no-spa><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('تصدير')) ?></a></div>
@@ -196,14 +239,26 @@ render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, 
       <span class="mx-rng"><?= e($rgLabel) ?></span>
       <noscript><button class="mx-btn"><?= e(t('تطبيق')) ?></button></noscript>
     </form>
-    <nav class="mx-nav" aria-label="<?= e(t('أقسام الصفحة')) ?>"><?php foreach (['mx-ov' => t('نظرة عامة'), 'mx-co' => t('الدول'), 'mx-sec' => t('القطاعات'), 'mx-buy' => t('الجهات'), 'mx-opp' => t('الفرص والعقود'), 'mx-rep' => t('التقارير'), 'mx-how' => t('المنهجية')] as $k => $l): ?><a href="#<?= $k ?>"><?= e($l) ?></a><?php endforeach; ?></nav>
+    <?php $bv = $buyers(); $ov = $official(); $all = $f['co'] === ''; $o2 = !$all && count($D['bk']) >= 3 ? 'bk' : 'soon';
+      $nav = ['mx-ov' => t('نظرة عامة'), 'mx-co' => t('الدول'), 'mx-sec' => t('القطاعات')] + ($bv ? ['mx-buy' => t('الجهات')] : []) + ($ov ? ['mx-off' => t('الترسيات الرسمية')] : []) + ['mx-opp' => t('الفرص والعقود'), 'mx-rep' => t('التقارير'), 'mx-how' => t('المنهجية')];
+      if (!$all) { $co1 = $nav['mx-co']; unset($nav['mx-co']); $nav = array_slice($nav, 0, -2, true) + ['mx-co' => $co1] + array_slice($nav, -2, null, true); } // في صفحة الدولة تأتي مقارنة الأسواق في آخرها ?>
+    <nav class="mx-nav" aria-label="<?= e(t('أقسام الصفحة')) ?>"><?php foreach ($nav as $k => $l): ?><a href="#<?= $k ?>"><?= e($l) ?></a><?php endforeach; ?></nav>
 
-    <div id="mx-ov" class="mx-sec"><?= $kpis() . $insights() ?><div class="mx-g3 eq"><div class="mx-w2"><?= $activity() ?></div><?= $deadlines() ?></div></div>
-    <?php $rg = ($f['co'] === '' || $f['co'] === 'SA' ? $regions() : '') ?: $weekday(); ?>
-    <div class="mx-g3 eq"><div class="<?= $rg ? 'mx-w2' : 'mx-w3' ?>"><?= $countries() ?></div><?= $rg ?></div>
-    <?= $sectors() . $buyers() ?>
-    <div class="mx-g2" id="mx-opp"><?= $opp('fit') . $opp('bk') ?></div>
+    <?php if ($all): /* الصورة العامة: كل الدول العربية معًا */ ?>
+    <div id="mx-ov" class="mx-sec"><?= $kpis() . $insights() ?></div>
+    <div class="mx-g3 eq"><div class="mx-w2"><?= $countries(12) ?></div><?= $deadlines() ?></div>
+    <?= $activity() . $sectors() . $bv ?>
+    <div class="mx-g2" id="mx-opp"><?= $opp('fit') . $opp($o2) ?></div>
     <?= $awards(8) ?>
+    <?php else: /* صفحة الدولة: مصادرها وما تدعمه بياناتها */ $x = array_values(array_filter([$regions(), $weekday(), $kinds()])); ?>
+    <?= $market() ?>
+    <div id="mx-ov" class="mx-sec"><?= $kpis() . $insights() ?><div class="mx-g3 eq"><div class="mx-w2"><?= $activity() ?></div><?= $deadlines() ?></div></div>
+    <?php if (count($x) > 1): ?><div class="<?= count($x) === 3 ? 'mx-g3' : 'mx-g2' ?>"><?= implode('', $x) ?></div><?php endif; ?>
+    <?= $sectors() . $bv . $ov ?>
+    <div class="mx-g2" id="mx-opp"><?= $opp('fit') . $opp($o2) ?></div>
+    <?= $awards(8) ?>
+    <div class="mx-g3 eq"><div class="<?= count($x) === 1 ? 'mx-w2' : 'mx-w3' ?>"><?= $countries(6) ?></div><?= count($x) === 1 ? $x[0] : '' ?></div>
+    <?php endif; ?>
     <section class="mx-card" id="mx-rep"><header class="mx-h"><div><h2><?= e(t('التقارير الجاهزة')) ?></h2><p><?= e(t('تُبنى من أحدث البيانات لحظة فتحها، وتُطبع أو تُحفظ PDF أو جدولًا')) ?></p></div></header>
       <ul class="mx-rl"><?php foreach ($reports as $k => [$t1, $t2, $t3, $x, $ic]): ?><li><a href="<?= e(url('market_index', array_filter(['r' => $k, 'cur' => $f['cur'] === 'usd' ? 'usd' : '']))) ?>"><span class="ic"><?= ui_icon($ic, 'w-5 h-5') ?></span><span class="n"><b><?= e($t1) ?></b><small><?= e($t2) ?></small></span><span class="k"><?= e($t3) ?></span><span class="go"><?= e(t('فتح التقرير')) ?></span></a></li><?php endforeach; ?></ul></section>
     <?= $method() ?>

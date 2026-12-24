@@ -3,12 +3,15 @@
  * مركز المؤشرات: مؤشرات السوق محسوبة من بياناتنا نحن (جدول tenders + ترسيات gcc_awards المحرّرة).
  * قواعد الأمانة:
  *  - المنافسات لا تحمل قيمة تقديرية، فأي مبلغ في الصفحة مصدره عقد معلن فقط.
- *  - النمو يُحسب من منصة اعتماد وحدها، لأنها المصدر الوحيد الذي ينشر تاريخ الطرح بانتظام، ومن MI_SINCE فقط.
- *  - بقية المصادر لا تنشر تاريخ الطرح؛ نعدّ الجديد فيها من يوم رصدنا له ابتداءً من MI_SEEN_SINCE.
+ *  - الصورة العامة لكل الدول العربية معًا، ولا يتقدم فيها مصدر على غيره. ما يخص مصدرًا بعينه يظهر داخل صفحة دولته فقط.
+ *  - كل مؤشر يظهر بحسب ما تدعمه بيانات النطاق المختار لا بحسب اسم الدولة: سوق تنشر مصادره تاريخ الطرح يُقاس بتاريخ الطرح،
+ *    وسوق لا تنشره يُعدّ الجديد فيه من يوم رصدنا له ابتداءً من MI_SEEN_SINCE.
+ *  - النمو مقارنة فترتين متماثلتين من المصادر نفسها فقط: بتاريخ الطرح من MI_SINCE، وبيوم الرصد من MI_REG_SINCE.
  */
-const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من بيانات اعتماد
+const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
-const MI_V = 6;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
+const MI_V = 7;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -184,33 +187,42 @@ function mi_rows(): array
     if (!$lock && $c) return $R = $c; // طلب آخر يبنيها الآن: اعرض السابقة
     if (!$c) { $c2 = mi_cache_get('rows', 21600); if ($c2 && ($c2['st'] ?? '') === $st) { if ($lock) try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_mi'))"); } catch (Throwable $e) {} return $R = $c2; } }
     try {
-        $ag = []; $agN = []; $rows = []; $seen = []; $src = []; $seenDay = mi_day(strtotime(MI_SEEN_SINCE)); $now = time(); $last = 0;
+        $ag = []; $agN = []; $rows = []; $seen = []; $src = []; $cs = []; $seenDay = mi_day(strtotime(MI_SEEN_SINCE)); $now = time(); $today = mi_day($now); $last = 0;
         $q = db()->query("SELECT id, src, country, name, agency, type, activity, booklet, published_at, deadline, first_seen, last_seen, region FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC");
         while ($t = $q->fetch(PDO::FETCH_ASSOC)) {
             $s = (string)$t['src']; $co = strtoupper((string)$t['country']); if ($co === '' || preg_match('/do not bid|\btest \d{3,}|^[\d\s-]*test\b\s*-/i', (string)$t['name'])) continue; // إعلانات تجريبية
             $sg = strpos($s, 'f_') === 0 ? 'feeds' : $s; if (!isset($src[$sg])) $src[$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'co' => [], 'last' => ''];
+            if (!isset($cs[$co][$sg])) $cs[$co][$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'last' => ''];
             $dl = $t['deadline'] ? strtotime($t['deadline']) : 0; $open = $dl > $now;
             // نفس الإعلان في أكثر من مصدر: نعدّه مرة واحدة (المصدر الرسمي أولًا)
             $key = $co . '|' . mb_substr(tnd_key((string)$t['name']), 0, 90); $dup = isset($seen[$key]) && $seen[$key] !== $s; if (!isset($seen[$key])) $seen[$key] = $s;
             $src[$sg]['n']++; $src[$sg]['co'][$co] = 1; if ($open) $src[$sg]['open']++; if ($t['published_at']) $src[$sg]['pub']++; if ((string)$t['last_seen'] > $src[$sg]['last']) $src[$sg]['last'] = (string)$t['last_seen'];
+            $cs[$co][$sg]['n']++; if ($open) $cs[$co][$sg]['open']++; if ($t['published_at']) $cs[$co][$sg]['pub']++; if ((string)$t['last_seen'] > $cs[$co][$sg]['last']) $cs[$co][$sg]['last'] = (string)$t['last_seen'];
             if ($dup) continue;
-            $d = 0; if ($t['published_at']) $d = mi_day(strtotime($t['published_at'])); else { $f = mi_day(strtotime($t['first_seen'])); if ($f >= $seenDay) $d = $f; }
-            if ($s === 'etimad' && $d > $last) $last = $d;
+            // تاريخ المنافسة: تاريخ طرحها المعلن إن وُجد، وإلا يوم رصدنا لها بعد بداية الرصد
+            $p = $t['published_at'] ? 1 : 0; $d = 0; if ($p) $d = mi_day(strtotime($t['published_at'])); else { $f = mi_day(strtotime($t['first_seen'])); if ($f >= $seenDay) $d = $f; }
+            if ($d > $last && $d <= $today) $last = $d;
             $ai = -1; $a = trim((string)$t['agency']); if (!mi_is_feed($s, $a)) { [$k, $n] = mi_org($a); if ($k !== '') { if (!isset($ag[$k])) { $ag[$k] = count($agN); $agN[] = $n; } $ai = $ag[$k]; } }
             $ty = (string)$t['type']; $kind = strpos($ty, 'شراء مباشر') !== false ? 1 : ($ty === '' ? 0 : 2);
-            $rows[] = [(int)$t['id'], $co, mi_sector((string)$t['name'], (string)$t['activity'], $a), $d, $dl, $ai, trim((string)$t['region']), $t['booklet'] !== null ? (float)$t['booklet'] : 0, $kind, $s === 'etimad' ? 1 : 0];
+            $rows[] = [(int)$t['id'], $co, mi_sector((string)$t['name'], (string)$t['activity'], $a), $d, $dl, $ai, trim((string)$t['region']), $t['booklet'] !== null ? (float)$t['booklet'] : 0, $kind, $p];
         }
         foreach ($src as &$x) $x['co'] = array_keys($x['co']); unset($x);
-        $aw = []; $gn = 0;
+        $aw = []; $off = []; $gn = 0; $tk = [];
         tnd_awards_ensure();
         foreach (db()->query("SELECT id, src, country, title, client, winner, sector, value_text, COALESCE(awarded_at, published_at) d, last_seen FROM gcc_awards WHERE hidden = 0 ORDER BY (src = 'gcc') DESC, id")->fetchAll(PDO::FETCH_ASSOC) as $a) {
-            if ($a['src'] !== 'gcc') { if ($a['src'] === 'gnews') $gn++; continue; } // الأخبار العامة مكررة وبلا تصنيف: خارج الحساب
-            $co = strtoupper((string)$a['country']); $v = mi_value($a['value_text'], $co); $d = $a['d'] ? mi_day(strtotime($a['d'])) : 0;
+            $co = strtoupper((string)$a['country']); $d = $a['d'] ? mi_day(strtotime($a['d'])) : 0; $c1 = mi_org((string)$a['client']); $w1 = mi_org((string)$a['winner']);
+            if ($a['src'] !== 'gcc' && $a['src'] !== 'gnews') { // ترسية رسمية من بوابة حكومية: مشتريات صغيرة في أغلبها، تُعرض داخل دولتها منفصلة ولا تدخل قيمة العقود المعلنة
+                if ($co === '') continue; $n = (float)str_replace(',', '', (string)preg_replace('/[^\d.,]/u', '', strtr((string)$a['value_text'], ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => ','])));
+                $off[$co][] = [(int)$a['id'], $d, round($n * (mi_rates()[['QA' => 'QAR', 'OM' => 'OMR', 'AE' => 'AED', 'KW' => 'KWD', 'BH' => 'BHD'][$co] ?? 'SAR'] ?? 0), 2), $c1[0], $c1[1], $w1[0], $w1[1], mi_sector((string)$a['title'], (string)$a['sector'], (string)$a['client'])];
+                continue;
+            }
+            $news = $a['src'] === 'gnews'; if ($news) $gn++;
+            $v = mi_value($a['value_text'], $co);
             if ($v) foreach ($aw as $o) if ($o[1] === $co && $o[4] && abs($o[4] / $v[0] - 1) < .005 && abs($o[3] - $d) < 45) continue 2; // نفس العقد نُشر مرتين
-            $c1 = mi_org((string)$a['client']); $w1 = mi_org((string)$a['winner']);
-            $aw[] = [(int)$a['id'], $co, mi_award_sector((string)$a['sector']), $d, $v ? round($v[0]) : 0, $v && $v[1] ? 1 : 0, $v && $v[2] ? 1 : 0, $c1[0], $c1[1], $w1[0], $w1[1], (string)$a['title'], (string)$a['value_text']];
+            $k = $co . '|' . mb_substr(tnd_key((string)$a['title']), 0, 70); if (isset($tk[$k])) continue; $tk[$k] = 1; // الخبر نفسه من ناشرين
+            $aw[] = [(int)$a['id'], $co, $news ? mi_sector((string)$a['title'], '', (string)$a['client']) : mi_award_sector((string)$a['sector']), $d, $v ? round($v[0]) : 0, $v && $v[1] ? 1 : 0, $v && $v[2] ? 1 : 0, $c1[0], $c1[1], $w1[0], $w1[1], (string)$a['title'], (string)$a['value_text']];
         }
-        $R = ['st' => $st, 'at' => $now, 'last' => $last, 'rows' => $rows, 'ag' => $agN, 'aw' => $aw, 'src' => $src, 'gn' => $gn];
+        $R = ['st' => $st, 'at' => $now, 'last' => $last, 'rows' => $rows, 'ag' => $agN, 'aw' => $aw, 'off' => $off, 'src' => $src, 'cs' => $cs, 'gn' => $gn];
         mi_cache_put('rows', $R);
     } finally { if ($lock) try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_mi'))"); } catch (Throwable $e) {} }
     return $R;
@@ -229,49 +241,57 @@ function mi_filters(array $in): array
 function mi_data(array $f): array
 {
     $R = mi_rows(); $now = time(); $co = $f['co']; $sec = $f['sec']; $today = mi_day($now);
-    // الفترة تنتهي عند آخر يوم مكتمل، حتى لا يبدو اليوم الناقص هبوطًا
-    $to = min($today - 1, $R['last'] ?: $today - 1); $since = (int)floor(strtotime(MI_SINCE . ' UTC') / 86400); $seenS = (int)floor(strtotime(MI_SEEN_SINCE . ' UTC') / 86400);
+    // ما تدعمه بيانات السوق المختار: هل تنشر مصادره تاريخ الطرح واسم الجهة؟ (يُقاس على المنافسات المفتوحة)
+    $po = 0; $pp = 0; $pa = 0; $lastP = 0; foreach ($R['rows'] as $r) { if ($co !== '' && $r[1] !== $co) continue; if ($r[9] && $r[3] > $lastP && $r[3] <= $today) $lastP = $r[3]; if ($r[4] <= $now) continue; $po++; $pp += $r[9]; if ($r[5] >= 0) $pa++; }
+    $pub = $po >= 20 && $pp >= $po * .8;
+    // الفترة تنتهي عند آخر يوم مكتمل وصلت بياناته لهذا السوق، حتى لا يبدو اليوم الناقص هبوطًا
+    $to = min($today - 1, ($pub ? $lastP : $R['last']) ?: $today - 1); $day = function (string $c) { return (int)floor(strtotime($c . ' UTC') / 86400); }; $since = $day(MI_SINCE); $seenS = $day(MI_SEEN_SINCE); $regS = $day(MI_REG_SINCE);
     if ($f['per'] === 'q') { $y = (int)gmdate('Y', $to * 86400); $m = (int)gmdate('n', $to * 86400); $from = (int)floor(gmmktime(0, 0, 0, intdiv($m - 1, 3) * 3 + 1, 1, $y) / 86400); }
     elseif ($f['per'] === 'all') $from = $since; else $from = $to - (int)$f['per'] + 1;
-    $from = max($from, $since); $len = $to - $from + 1; $pTo = $from - 1; $pFrom = $from - $len; $cmp = $pFrom >= $since;
-    $eti = $co === '' || $co === 'SA'; // قاعدة «الجديد»: اعتماد للسعودية ولكل الأسواق، والرصد اليومي لغيرها
-    $newFrom = $eti ? $from : max($from, $seenS); $newOk = $eti || $from >= $seenS;
+    $from = max($from, $since); $len = $to - $from + 1; $pTo = $from - 1; $pFrom = $from - $len;
+    // «الجديد»: بتاريخ الطرح على كامل الفترة إن كان السوق ينشره، وإلا بيوم الرصد من بداية الرصد اليومي. والمقارنة لا تصح إلا بين فترتين متماثلتين من المصادر نفسها
+    $newFrom = $pub ? $from : max($from, $seenS); $newOk = $newFrom <= $to; $cmp = $pub ? $pFrom >= $since : $pFrom >= $regS; $cmn = max($from, $seenS);
 
-    $D = ['f' => $f, 'at' => $R['at'], 'from' => $from, 'to' => $to, 'pFrom' => $pFrom, 'pTo' => $pTo, 'cmp' => $cmp && $eti, 'len' => $len, 'eti' => $eti, 'newOk' => $newOk, 'newFrom' => $newFrom,
-        'open' => 0, 'c3' => 0, 'c7' => 0, 'new' => 0, 'prev' => 0, 'days' => [], 'co' => [], 'sec' => [], 'buy' => [], 'rg' => [], 'dl' => array_fill(0, 5, 0), 'dir' => [0, 0], 'wd' => array_fill(0, 7, 0), 'lead' => null, 'bk' => [], 'src' => $R['src'], 'gn' => $R['gn'], 'total' => count($R['rows'])];
-    foreach (array_keys(mi_sectors()) as $k) $D['sec'][$k] = ['open' => 0, 'new' => 0, 'cur' => 0, 'prev' => 0, 'val' => 0, 'vn' => 0, 'co' => []];
-    $lead = []; $wkFrom = $to - 55; // آخر 8 أسابيع كاملة لنمط أيام الطرح
-    foreach ($R['rows'] as [$id, $c, $s, $d, $dl, $ai, $rg, $bk, $kind, $e]) {
+    $D = ['f' => $f, 'at' => $R['at'], 'from' => $from, 'to' => $to, 'pFrom' => $pFrom, 'pTo' => $pTo, 'cmp' => $cmp, 'len' => $len, 'pub' => $pub, 'pubShare' => $po ? $pp / $po : 0, 'agShare' => $po ? $pa / $po : 0, 'newOk' => $newOk, 'newFrom' => $newFrom, 'cmn' => $cmn,
+        'open' => 0, 'c3' => 0, 'c7' => 0, 'new' => 0, 'prev' => 0, 'days' => [], 'co' => [], 'sec' => [], 'buy' => [], 'rg' => [], 'dl' => array_fill(0, 5, 0), 'dir' => [0, 0], 'wd' => array_fill(0, 7, 0), 'lead' => null, 'bk' => [], 'soon' => [], 'src' => $R['src'], 'cs' => $co !== '' ? ($R['cs'][$co] ?? []) : [], 'gn' => $R['gn'], 'total' => count($R['rows'])];
+    foreach (array_keys(mi_sectors()) as $k) $D['sec'][$k] = ['open' => 0, 'new' => 0, 'prev' => 0, 'val' => 0, 'vn' => 0, 'co' => []];
+    $lead = []; $soon = []; $wkFrom = $to - 55; $coZ = ['open' => 0, 'c7' => 0, 'new' => 0, 'val' => 0, 'vn' => 0]; // آخر 8 أسابيع كاملة لنمط أيام الطرح
+    foreach ($R['rows'] as [$id, $c, $s, $d, $dl, $ai, $rg, $bk, $kind, $p]) {
         $inC = $co === '' || $c === $co; $inS = $sec === '' || $s === $sec; if (!$inC && !$inS) continue;
-        $open = $dl > $now; $left = $open ? ($dl - $now) / 86400 : 0; $base = $eti ? $e === 1 : $d > 0; $in = $d >= $newFrom && $d <= $to; $pre = $d >= $pFrom && $d <= $pTo;
-        if ($inS) { // جدول الدول يتبع القطاع المختار لا الدولة
-            if (!isset($D['co'][$c])) $D['co'][$c] = ['open' => 0, 'c7' => 0, 'new' => 0, 'val' => 0, 'vn' => 0];
+        $open = $dl > $now; $left = $open ? ($dl - $now) / 86400 : 0; $base = $pub ? $p === 1 : $d > 0; $in = $d >= $newFrom && $d <= $to; $pre = $d >= $pFrom && $d <= $pTo;
+        if ($inS) { // جدول الدول يتبع القطاع المختار لا الدولة، ونافذة «الجديد» فيه واحدة لكل الدول حتى تصح المقارنة بينها
+            if (!isset($D['co'][$c])) $D['co'][$c] = $coZ;
             if ($open) { $D['co'][$c]['open']++; if ($left <= 7) $D['co'][$c]['c7']++; }
-            if ($d >= $from && $d <= $to && ($c === 'SA' ? $e : 1)) $D['co'][$c]['new']++;
+            if ($d >= $cmn && $d <= $to) $D['co'][$c]['new']++;
         }
         if (!$inC) continue;
         if ($open) { $D['sec'][$s]['open']++; $D['sec'][$s]['co'][$c] = ($D['sec'][$s]['co'][$c] ?? 0) + 1; }
-        if ($base && $in) $D['sec'][$s]['new']++; if ($e && $d >= $from && $d <= $to) $D['sec'][$s]['cur']++; if ($e && $pre) $D['sec'][$s]['prev']++;
+        if ($base && $in) $D['sec'][$s]['new']++; if ($base && $pre) $D['sec'][$s]['prev']++;
         if (!$inS) continue;
         if ($open) {
-            $D['open']++; if ($left <= 7) $D['c7']++; if ($left <= 3) $D['c3']++; $D['dl'][$left <= 3 ? 0 : ($left <= 7 ? 1 : ($left <= 14 ? 2 : ($left <= 30 ? 3 : 4)))]++;
-            if ($c === 'SA' && $rg !== '') $D['rg'][$rg] = ($D['rg'][$rg] ?? 0) + 1; if ($bk > 0) $D['bk'][$id] = $bk;
+            $D['open']++; if ($left <= 7) { $D['c7']++; $soon[] = [$dl, $id, $c]; } if ($left <= 3) $D['c3']++; $D['dl'][$left <= 3 ? 0 : ($left <= 7 ? 1 : ($left <= 14 ? 2 : ($left <= 30 ? 3 : 4)))]++;
+            if ($co !== '' && $rg !== '') $D['rg'][$rg] = ($D['rg'][$rg] ?? 0) + 1; if ($bk > 0) $D['bk'][$id] = $bk;
         }
-        if ($ai >= 0 && ($open || $in)) { if (!isset($D['buy'][$ai])) $D['buy'][$ai] = ['n' => $R['ag'][$ai], 'co' => $c, 'open' => 0, 'new' => 0, 's' => []]; if ($open) { $D['buy'][$ai]['open']++; } if ($in) $D['buy'][$ai]['new']++; $D['buy'][$ai]['s'][$s] = ($D['buy'][$ai]['s'][$s] ?? 0) + 1; }
-        if ($base && $in) { $D['new']++; $D['days'][$d] = ($D['days'][$d] ?? 0) + 1; if ($e && $kind) $D['dir'][$kind - 1]++; if ($e && $dl) { $x = $dl / 86400 - $d; if ($x > 0 && $x < 200) $lead[] = $x; } }
-        if ($e && $pre) $D['prev']++;
-        if ($e && $d >= $wkFrom && $d <= $to) $D['wd'][($d + 4) % 7]++;
+        if ($ai >= 0 && ($open || ($base && $in))) { if (!isset($D['buy'][$ai])) $D['buy'][$ai] = ['n' => $R['ag'][$ai], 'co' => $c, 'open' => 0, 'new' => 0, 's' => []]; if ($open) { $D['buy'][$ai]['open']++; } if ($base && $in) $D['buy'][$ai]['new']++; $D['buy'][$ai]['s'][$s] = ($D['buy'][$ai]['s'][$s] ?? 0) + 1; }
+        if ($base && $in) { $D['new']++; $D['days'][$d] = ($D['days'][$d] ?? 0) + 1; if ($kind) $D['dir'][$kind - 1]++; if ($p && $dl) { $x = $dl / 86400 - $d; if ($x > 0 && $x < 200) $lead[] = $x; } }
+        if ($base && $pre) $D['prev']++;
+        if ($p && $d >= $wkFrom && $d <= $to) $D['wd'][($d + 4) % 7]++;
     }
     if ($lead) { sort($lead); $D['lead'] = (int)round($lead[count($lead) >> 1]); }
-    arsort($D['rg']); arsort($D['bk']); $D['bk'] = array_slice($D['bk'], 0, 14, true); uasort($D['co'], function ($a, $b) { return [$b['open'], $b['val']] <=> [$a['open'], $a['val']]; });
-    uasort($D['buy'], function ($a, $b) { return [$b['open'], $b['new']] <=> [$a['open'], $a['new']]; }); $D['buyN'] = count(array_filter($D['buy'], function ($b) { return $b['open'] > 0; })); $D['buy'] = array_slice(array_values($D['buy']), 0, 10);
+    arsort($D['rg']); arsort($D['bk']); $D['bk'] = array_slice($D['bk'], 0, 14, true); unset($D['co']['']); uasort($D['co'], function ($a, $b) { return [$b['open'], $b['val']] <=> [$a['open'], $a['val']]; });
+    uasort($D['buy'], function ($a, $b) { return [$b['open'], $b['new']] <=> [$a['open'], $a['new']]; }); $D['buyN'] = count(array_filter($D['buy'], function ($b) { return $b['open'] > 0; }));
+    // في الصورة العامة: أبرز جهتين في كل سوق، حتى لا يملأ القائمة سوق واحد ينشر أسماء جهاته أكثر من غيره
+    if ($co === '') { $per = []; $D['buy'] = array_filter($D['buy'], function ($b) use (&$per) { $per[$b['co']] = ($per[$b['co']] ?? 0) + 1; return $per[$b['co']] <= 2 && $b['open'] > 0; }); }
+    $D['buy'] = array_slice(array_values($D['buy']), 0, 10);
+    // الأقرب إغلاقًا: في الصورة العامة منافستان لكل سوق على الأكثر
+    usort($soon, function ($a, $b) { return $a[0] <=> $b[0]; }); $per = []; foreach ($soon as [$dl, $id, $c]) { if ($co === '' && ($per[$c] = ($per[$c] ?? 0) + 1) > 2) continue; $D['soon'][] = $id; if (count($D['soon']) >= 12) break; }
 
-    // العقود المعلنة
+    // العقود المعلنة في الأخبار
     $D += ['val' => 0.0, 'vn' => 0, 'an' => 0, 'med' => null, 'max' => null, 'aw' => [], 'cl' => [], 'win' => [], 'vdays' => []]; $single = [];
     foreach ($R['aw'] as $a) {
         [$id, $c, $s, $d, $usd, $multi, $est, $ck, $cn, $wk, $wn, $title, $vt] = $a; if ($d < $from || $d > $today) continue;
         $inC = $co === '' || $c === $co; $inS = $sec === '' || $s === $sec;
-        if ($inS && $usd) { if (!isset($D['co'][$c])) $D['co'][$c] = ['open' => 0, 'c7' => 0, 'new' => 0, 'val' => 0, 'vn' => 0]; $D['co'][$c]['val'] += $usd; $D['co'][$c]['vn']++; }
+        if ($inS && $usd && $c !== '') { if (!isset($D['co'][$c])) $D['co'][$c] = $coZ; $D['co'][$c]['val'] += $usd; $D['co'][$c]['vn']++; }
         if ($inC && $usd) { $D['sec'][$s]['val'] += $usd; $D['sec'][$s]['vn']++; }
         if (!$inC || !$inS) continue;
         $D['an']++; if ($usd) { $D['val'] += $usd; $D['vn']++; $D['vdays'][min($d, $to)] = ($D['vdays'][min($d, $to)] ?? 0) + $usd; if (!$multi) $single[] = $usd; }
@@ -285,19 +305,31 @@ function mi_data(array $f): array
     $by = function ($a, $b) { return [$b['v'], $b['c']] <=> [$a['v'], $a['c']]; }; uasort($D['cl'], $by); uasort($D['win'], $by); $D['cl'] = array_slice(array_values($D['cl']), 0, 8); $D['win'] = array_slice(array_values($D['win']), 0, 8);
     usort($D['aw'], function ($a, $b) { return $b['usd'] <=> $a['usd']; });
 
+    // الترسيات الرسمية من بوابة الدولة المختارة: عدّ وترتيب، منفصلة عن عقود الأخبار لأنها مشتريات صغيرة في أغلبها
+    $D['off'] = null;
+    if ($co !== '' && !empty($R['off'][$co])) {
+        $o = ['n' => 0, 'val' => 0.0, 'vn' => 0, 'med' => null, 'win' => [], 'cl' => [], 'last' => 0]; $vals = [];
+        foreach ($R['off'][$co] as [$id, $d, $usd, $ck, $cn, $wk, $wn, $s]) {
+            if ($d < $from || $d > $today || ($sec !== '' && $s !== $sec)) continue; $o['n']++; if ($usd > 0) { $o['val'] += $usd; $o['vn']++; $vals[] = $usd; } if ($d > $o['last']) $o['last'] = $d;
+            foreach ([['win', $wk, $wn], ['cl', $ck, $cn]] as [$g, $k, $n]) if ($k !== '') { $o[$g][$k] = $o[$g][$k] ?? ['n' => $n, 'c' => 0, 'v' => 0]; $o[$g][$k]['c']++; $o[$g][$k]['v'] += $usd; }
+        }
+        if ($o['n']) { if (count($vals) >= 3) { sort($vals); $o['med'] = $vals[count($vals) >> 1]; } $by2 = function ($a, $b) { return [$b['c'], $b['v']] <=> [$a['c'], $a['v']]; }; foreach (['win', 'cl'] as $g) { uasort($o[$g], $by2); $o[$g . 'N'] = count($o[$g]); $o[$g] = array_slice(array_values($o[$g]), 0, 5); } $D['off'] = $o; }
+    }
+
     // نمو القطاعات والزخم
     $best = null; $act = null;
     foreach ($D['sec'] as $k => &$s) {
         arsort($s['co']); $s['top'] = $s['co'] ? (string)array_key_first($s['co']) : ''; unset($s['co']);
-        $s['g'] = $D['cmp'] && $s['prev'] >= 15 ? round(($s['cur'] / $s['prev'] - 1) * 100) : null; $s['m'] = $s['g'] === null ? '' : ($s['g'] >= 10 ? 'up' : ($s['g'] <= -10 ? 'down' : 'flat'));
+        $s['g'] = $cmp && $s['prev'] >= 15 ? round(($s['new'] / $s['prev'] - 1) * 100) : null; $s['m'] = $s['g'] === null ? '' : ($s['g'] >= 10 ? 'up' : ($s['g'] <= -10 ? 'down' : 'flat'));
         if ($k !== 'other') { if ($s['open'] && ($act === null || $s['open'] > $D['sec'][$act]['open'])) $act = $k; if ($s['g'] !== null && ($best === null || $s['g'] > $D['sec'][$best]['g'])) $best = $k; }
     } unset($s);
-    $D['act'] = $act; $D['best'] = $best; $D['g'] = $D['cmp'] && $D['prev'] >= 15 ? round(($D['new'] / $D['prev'] - 1) * 100) : null;
+    $D['act'] = $act; $D['best'] = $best; $D['g'] = $cmp && $D['prev'] >= 15 ? round(($D['new'] / $D['prev'] - 1) * 100) : null;
     $D['secs'] = count(array_filter($D['sec'], function ($s, $k) { return $k !== 'other' && $s['open'] > 0; }, ARRAY_FILTER_USE_BOTH)); $D['cos'] = count(array_filter($D['co'], function ($c) { return $c['open'] > 0; }));
 
-    // أعمدة الرسم: يومي حتى 31 يومًا، وأسبوعي (من الأحد) لما زاد
-    $D['wk'] = $len > 31; $D['ser'] = []; $a0 = $newFrom; for ($d = $a0; $d <= $to; $d++) { $k = $D['wk'] ? $d - (($d + 4) % 7) : $d; if (!isset($D['ser'][$k])) $D['ser'][$k] = ['d' => max($k, $a0), 'e' => $d, 'n' => 0]; $D['ser'][$k]['e'] = $d; $D['ser'][$k]['n'] += $D['days'][$d] ?? 0; }
-    $D['ser'] = array_values($D['ser']); $D['vser'] = []; for ($d = $from; $d <= $to; $d++) { $k = $D['wk'] ? $d - (($d + 4) % 7) : $d; if (!isset($D['vser'][$k])) $D['vser'][$k] = ['d' => max($k, $from), 'e' => $d, 'n' => 0]; $D['vser'][$k]['e'] = $d; $D['vser'][$k]['n'] += $D['vdays'][$d] ?? 0; } $D['vser'] = array_values($D['vser']);
+    // أعمدة الرسم: يومي حتى 31 يومًا، وأسبوعي (من الأحد) لما زاد. ما يُعدّ بيوم الرصد أسبوعي دائمًا لأن السحب لا يقع كل يوم بالقدر نفسه
+    $D['wk'] = $len > 31 || (!$pub && $len > 7); $D['ser'] = []; $a0 = $newFrom; for ($d = $a0; $d <= $to; $d++) { $k = $D['wk'] ? $d - (($d + 4) % 7) : $d; if (!isset($D['ser'][$k])) $D['ser'][$k] = ['d' => max($k, $a0), 'e' => $d, 'n' => 0]; $D['ser'][$k]['e'] = $d; $D['ser'][$k]['n'] += $D['days'][$d] ?? 0; }
+    $D['ser'] = array_values($D['ser']); $D['serOk'] = $pub || count($D['ser']) >= 3; // أقل من ثلاثة أعمدة بيوم الرصد لا يصنع اتجاهًا
+    $D['vser'] = []; for ($d = $from; $d <= $to; $d++) { $k = $D['wk'] ? $d - (($d + 4) % 7) : $d; if (!isset($D['vser'][$k])) $D['vser'][$k] = ['d' => max($k, $from), 'e' => $d, 'n' => 0]; $D['vser'][$k]['e'] = $d; $D['vser'][$k]['n'] += $D['vdays'][$d] ?? 0; } $D['vser'] = array_values($D['vser']);
     unset($D['days'], $D['vdays']);
     return $D;
 }
@@ -347,31 +379,45 @@ function mi_n(int $n, string $u, bool $gen = false): string
 /** جمل الملخص المكتوبة من الأرقام مباشرة (بلا ذكاء اصطناعي) */
 function mi_insights(array $D): array
 {
-    $S = mi_sectors(); $o = []; $n = 'number_format';
+    $S = mi_sectors(); $o = []; $n = 'number_format'; $co = $D['f']['co'];
+    if ($co === '' && $D['open'] && $D['cos'] > 1) { // الصورة العامة: حجم السوق وتوزّعه على الدول
+        $top = []; foreach ($D['co'] as $k => $c) { if (!$c['open']) continue; $pc = $c['open'] / $D['open'] * 100; $top[] = tnd_country_name($k, false) . ' ' . ($pc < 1 ? '<1' : round($pc)) . '%'; if (count($top) === 3) break; }
+        $o[] = ['globe', t('عدد المنافسات المفتوحة الآن: %s، في أسواق عددها %s. أكبرها: %s.', $n($D['open']), $n($D['cos']), implode(lang() === 'en' ? ', ' : '، ', $top))];
+    }
     if ($D['g'] !== null) $o[] = [$D['g'] >= 0 ? 'trend_up' : 'trend_down', $D['g'] >= 0
-        ? t('المنافسات الجديدة في اعتماد من %s إلى %s: %s، بزيادة %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), abs($D['g']) . '%')
-        : t('المنافسات الجديدة في اعتماد من %s إلى %s: %s، بانخفاض %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), abs($D['g']) . '%')];
-    elseif ($D['new'] && $D['newOk']) $o[] = ['file', t('المنافسات الجديدة التي رصدناها من %s إلى %s: %s.', mi_date($D['newFrom']), mi_date($D['to']), $n($D['new']))];
+        ? t('المنافسات الجديدة من %s إلى %s: %s، بزيادة %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), abs($D['g']) . '%')
+        : t('المنافسات الجديدة من %s إلى %s: %s، بانخفاض %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), abs($D['g']) . '%')];
+    elseif ($D['new'] && $D['newOk']) $o[] = ['file', $D['pub'] ? t('المنافسات المطروحة من %s إلى %s: %s.', mi_date($D['newFrom']), mi_date($D['to']), $n($D['new'])) : t('المنافسات الجديدة التي رصدناها من %s إلى %s: %s.', mi_date($D['newFrom']), mi_date($D['to']), $n($D['new']))];
     if ($D['f']['sec'] === '' && $D['best'] !== null) { $g = $D['sec'][$D['best']]['g']; $o[] = ['fire', $g > 0 ? t('أسرع القطاعات نموًا: %s بزيادة %s.', $S[$D['best']][0], $g . '%') : t('أقل القطاعات تراجعًا: %s بنسبة %s.', $S[$D['best']][0], abs($g) . '%')]; }
+    elseif ($D['f']['sec'] === '' && $D['act'] !== null && $D['open']) $o[] = ['fire', t('أنشط القطاعات: %s، وفيه %s من المنافسات المفتوحة.', $S[$D['act']][0], max(1, round($D['sec'][$D['act']]['open'] / $D['open'] * 100)) . '%')];
     if ($D['open']) $o[] = ['timer', t('تُغلق خلال 7 أيام %s من المنافسات المفتوحة، وعددها %s.', $n($D['c7']), $n($D['open']))];
     if ($D['max']) $o[] = ['trophy', $D['max']['win'] === '' || (lang() === 'en' && preg_match('/\p{Arabic}/u', $D['max']['win'])) ? t('أكبر عقد منفرد معلن: %s في %s، قطاع %s.', mi_money($D['max']['usd'], $D['f']['cur']), tnd_country_name($D['max']['co'], false), $S[$D['max']['sec']][0]) : t('أكبر عقد منفرد معلن: %s، فازت به %s.', mi_money($D['max']['usd'], $D['f']['cur']), $D['max']['win'])];
-    return $o;
+    return array_slice($o, 0, 4);
+}
+
+/** أسماء المصادر كما تُعرض */
+function mi_src_names(): array
+{
+    return ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)'), 'gcc' => t('أخبار المناقصات الخليجية'), 'feeds' => t('مصادر عامة متفرقة')];
 }
 
 /** التقارير الجاهزة: كل تقرير مرشحات ثابتة فوق نفس الحساب */
 function mi_reports(): array
 {
     $y = gmdate('Y'); $q = intdiv((int)gmdate('n') - 1, 3) + 1;
-    return [
-        'quarter' => [t('مؤشر المشتريات الخليجية: الربع %s من %s', lang() === 'en' ? $q : ['الأول', 'الثاني', 'الثالث', 'الرابع'][$q - 1], $y), t('الحجم والقيمة المعلنة، وترتيب القطاعات والجهات والدول.'), t('فصلي'), ['per' => 'q'], 'chart'],
+    $r = [
+        'quarter' => [t('مؤشر المشتريات العربية: الربع %s من %s', lang() === 'en' ? $q : ['الأول', 'الثاني', 'الثالث', 'الرابع'][$q - 1], $y), t('الحجم والقيمة المعلنة، وترتيب القطاعات والجهات والدول.'), t('فصلي'), ['per' => 'q'], 'chart'],
         'health' => [t('اتجاهات مشتريات الرعاية الصحية'), t('أكثر الجهات الصحية طرحًا، والفرص المفتوحة، والعقود المعلنة.'), t('قطاعي'), ['sec' => 'health', 'per' => '90'], 'heart'],
         'build' => [t('آفاق المقاولات والبنية التحتية'), t('مسار المشاريع الكبرى، والطلب المفتوح، وتركّز قيمة العقود.'), t('قطاعي'), ['sec' => 'build', 'per' => '90'], 'building'],
         'it' => [t('الإنفاق الحكومي على التقنية والتحول الرقمي'), t('الحوسبة السحابية والأمن السيبراني والأنظمة والاتصالات.'), t('قطاعي'), ['sec' => 'it', 'per' => '90'], 'layers'],
         'energy' => [t('مشاريع الطاقة والمياه'), t('المحطات والشبكات والتحلية: المفتوح منها وما أُرسي.'), t('قطاعي'), ['sec' => 'energy', 'per' => '90'], 'zap'],
-        'oil' => [t('عقود النفط والغاز'), t('أكبر المشترين والفائزين في الخليج.'), t('قطاعي'), ['sec' => 'oil', 'per' => '90'], 'fire'],
+        'oil' => [t('عقود النفط والغاز'), t('أكبر المشترين والفائزين في المنطقة.'), t('قطاعي'), ['sec' => 'oil', 'per' => '90'], 'fire'],
         'om' => [t('سوق التشغيل والصيانة'), t('الأكثر طرحًا في الجهات الحكومية، ومتى تُغلق منافساته.'), t('قطاعي'), ['sec' => 'om', 'per' => '90'], 'gear'],
-        'sa' => [t('السوق السعودية: مناطق وجهات وقطاعات'), t('توزيع المنافسات على المناطق، ومتوسط المهلة، ونمط أيام الطرح.'), t('دولة'), ['co' => 'SA', 'per' => '30'], 'globe'],
     ];
+    // تقرير لكل سوق من أكبر الأسواق بعدد المنافسات المفتوحة الآن
+    $n = []; $now = time(); foreach (mi_rows()['rows'] as $x) if ($x[4] > $now) $n[$x[1]] = ($n[$x[1]] ?? 0) + 1; arsort($n);
+    foreach (array_slice(array_keys($n), 0, 6) as $c) $r[$c === 'SA' ? 'sa' : 'c' . strtolower($c)] = [t('سوق %s: القطاعات والجهات والعقود', tnd_country_name($c, false)), t('المنافسات المفتوحة ومواعيد إغلاقها، وأنشط القطاعات، والعقود المعلنة.'), t('دولة'), ['co' => $c, 'per' => '30'], 'globe'];
+    return $r;
 }
 
 /** ملخص نصي للمساعد (أداة MCP) من نفس أرقام الصفحة */
@@ -380,14 +426,17 @@ function mi_summary(array $in): array
     $D = mi_data(mi_filters($in + ['cur' => 'sar'])); $S = mi_sectors(); $C = function ($c) { return $c === '' ? '' : tnd_country_name($c, false); }; $v = function ($usd) { return round($usd * 3.75); };
     $r = ['period' => mi_dstr($D['from']) . ' → ' . mi_dstr($D['to']), 'open_tenders_now' => $D['open'], 'closing_within_3_days' => $D['c3'], 'closing_within_7_days' => $D['c7'],
         'new_tenders_in_period' => $D['newOk'] ? $D['new'] : null, 'growth_vs_previous_period_pct' => $D['g'], 'announced_contracts' => $D['an'], 'announced_value_sar' => $v($D['val']), 'contracts_with_value' => $D['vn'],
-        'median_contract_sar' => $D['med'] ? $v($D['med']) : null, 'median_days_to_deadline_etimad' => $D['eti'] ? $D['lead'] : null,
+        'median_contract_sar' => $D['med'] ? $v($D['med']) : null, 'median_days_from_release_to_deadline' => $D['pub'] ? $D['lead'] : null,
         'largest_contract' => $D['max'] ? ['title' => $D['max']['t'], 'client' => $D['max']['cl'], 'winner' => $D['max']['win'], 'value_sar' => $v($D['max']['usd']), 'country' => $C($D['max']['co'])] : null,
-        'insights' => array_column(mi_insights($D), 1), 'countries' => [], 'sectors' => [], 'top_tendering_agencies' => [], 'top_awarding_clients' => [], 'top_winners' => [], 'saudi_regions_open' => array_slice($D['rg'], 0, 13, true), 'largest_contracts' => []];
+        'insights' => array_column(mi_insights($D), 1), 'countries' => [], 'sectors' => [], 'top_tendering_agencies' => [], 'top_awarding_clients' => [], 'top_winners' => [], 'regions_open' => array_slice($D['rg'], 0, 13, true), 'largest_contracts' => []];
     foreach (array_slice($D['co'], 0, 12, true) as $k => $c) $r['countries'][] = ['country' => $C($k), 'open' => $c['open'], 'closing_7_days' => $c['c7'], 'contracts_value_sar' => $v($c['val'])];
     foreach ($D['sec'] as $k => $s) if ($s['open'] || $s['val']) $r['sectors'][] = ['sector' => $S[$k][0], 'key' => $k, 'open' => $s['open'], 'new' => $D['newOk'] ? $s['new'] : null, 'growth_pct' => $s['g'], 'contracts_value_sar' => $v($s['val'])];
     foreach (array_slice($D['buy'], 0, 10) as $b) $r['top_tendering_agencies'][] = ['agency' => $b['n'], 'country' => $C($b['co']), 'open' => $b['open'], 'new' => $b['new']];
     foreach (['cl' => 'top_awarding_clients', 'win' => 'top_winners'] as $k => $o) foreach (array_slice($D[$k], 0, 8) as $x) if ($x['v'] > 0) $r[$o][] = ['name' => $x['n'], 'country' => $C($x['co']), 'value_sar' => $v($x['v']), 'contracts' => $x['c']];
     foreach (array_slice($D['aw'], 0, 8) as $a) if ($a['usd'] > 0) $r['largest_contracts'][] = ['title' => $a['t'], 'client' => $a['cl'], 'winner' => $a['win'], 'value_sar' => $v($a['usd']), 'country' => $C($a['co']), 'date' => $a['d'] ? mi_dstr($a['d']) : ''];
-    $r['notes'] = 'Values come only from announced contracts (tenders do not publish an estimated value). Growth is measured on Etimad only because other sources do not publish the release date. Page: ' . base_url() . '/' . url('market_index', array_filter(['co' => $D['f']['co'], 'sec' => $D['f']['sec']]));
+    if ($D['cs']) { $nm = mi_src_names(); foreach ($D['cs'] as $k => $x) $r['market_sources'][] = ['source' => $nm[$k] ?? $k, 'tenders' => $x['n'], 'open' => $x['open'], 'publishes_release_date' => $x['pub'] > $x['n'] * .9, 'last_pull' => $x['last']]; }
+    if ($D['off']) $r['official_portal_awards'] = ['count' => $D['off']['n'], 'total_value_sar' => $v($D['off']['val']), 'median_value_sar' => $D['off']['med'] ? $v($D['off']['med']) : null, 'top_winners_by_count' => array_map(function ($x) { return ['name' => $x['n'], 'awards' => $x['c']]; }, $D['off']['win']), 'note' => 'Official portal awards are mostly small purchases; they are not part of announced_value_sar.'];
+    $r['new_tenders_basis'] = $D['pub'] ? 'release date published by the sources' : 'day we first monitored the tender, since ' . mi_dstr($D['newFrom']);
+    $r['notes'] = 'Covers all Arab markets monitored by the platform; pass a country to get that market only. Values come only from announced contracts (tenders do not publish an estimated value). Growth compares two equal periods from the same sources only, so it is null where that is not yet possible. Page: ' . base_url() . '/' . url('market_index', array_filter(['co' => $D['f']['co'], 'sec' => $D['f']['sec']]));
     return $r;
 }
