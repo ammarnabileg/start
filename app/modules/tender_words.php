@@ -75,10 +75,13 @@ function tnd_ai_plan(): array
     foreach ((array)$j['scopes'] as $s) { $nm = mb_substr(trim((string)($s['name'] ?? '')), 0, 60) ?: t('عام');
         foreach (array_merge((array)($s['ar'] ?? []), (array)($s['en'] ?? [])) as $w) { $w = tnd_kw_ok((string)$w); $k = tnd_norm($w); if ($w === '' || isset($seen[$k])) continue; $seen[$k] = 1; $sc[$nm][] = $w; } }
     if (!$sc) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
+    // معرفة الشركة لم تتغير: نضم كلمات الاقتراح السابق لتُراجع من جديد مع الجديدة، فلا تضيع كلمة جيدة بين تشغيل وآخر
+    $old = json_decode((string)setting('tnd_ai_' . (int)ws('id'), ''), true); $same = is_array($old) && (int)($old['v'] ?? 0) >= 2 && ($old['sig'] ?? '') === tnd_ai_sig();
+    if ($same) foreach ((array)$old['scopes'] as $s0 => $l0) foreach ((array)$l0 as $w) { $k = tnd_norm((string)$w); if (isset($seen[$k]) || tnd_kw_ok((string)$w) === '') continue; $seen[$k] = 1; $sc[isset($sc[$s0]) ? $s0 : array_key_first($sc)][] = $w; }
     $valid = []; foreach ($cat as $a => $_) $valid[tnd_norm($a)] = $a;
     $acts = []; foreach ((array)($j['activities'] ?? []) as $a) { $k = tnd_norm(preg_replace('/\s*\(\d+\/\d+\)\s*$/', '', (string)$a)); if (isset($valid[$k])) $acts[$k] = $valid[$k]; }
     $co = array_values(array_unique(array_filter(array_map(function ($c) { return strtoupper(trim((string)$c)); }, (array)($j['countries'] ?? [])), function ($c) use ($cos) { return isset($cos[$c]); })));
-    $d = ['sig' => tnd_ai_sig(), 'at' => gmdate('c'), 'scopes' => $sc, 'activities' => array_slice(array_values($acts), 0, 20), 'co' => $co, 'why' => mb_substr(trim((string)($j['why'] ?? '')), 0, 240), 'found' => []];
+    $d = ['sig' => tnd_ai_sig(), 'at' => gmdate('c'), 'scopes' => $sc, 'activities' => array_slice(array_values($acts), 0, 20), 'co' => $co, 'why' => mb_substr(trim((string)($j['why'] ?? '')), 0, 240), 'found' => [], 'nx0' => $same ? (array)($old['not'] ?? []) : []];
     tnd_ai_draft_save($d); return $d;
 }
 
@@ -125,7 +128,7 @@ function tnd_ai_check(): array
     // عيّنة موزّعة على كل نتائج الكلمة لا أولها فقط
     foreach ($by as $w => $l) { if (count($l) > 16) { $st = count($l) / 16; $l = array_map(function ($i) use ($l, $st) { return $l[(int)($i * $st)]; }, range(0, 15)); $by[$w] = $l; } foreach ($l as $id) $pick[$id] = 1; }
     foreach ($d['activities'] as $a) { $k = tnd_norm($a); $n = 0; foreach ($corpus as $id => $t) { if ($n >= 14) break; if ($t['activity'] !== '' && tnd_norm(tnd_act_group($t['activity'])) === $k) { $by['#' . $a][] = $id; $pick[$id] = 1; $n++; } } }
-    if (!isset($d['q3'])) { $d['q3'] = array_chunk(array_slice(array_keys($pick), 0, 480), 160); $d['bad'] = $d['done'] = $d['nx'] = []; $d['parts'] = count($d['q3']); }
+    if (!isset($d['q3'])) { $d['q3'] = array_chunk(array_slice(array_keys($pick), 0, 480), 160); $d['bad'] = $d['done'] = []; $d['nx'] = (array)($d['nx0'] ?? []); $d['parts'] = count($d['q3']); }
     $part = array_values(array_filter((array)array_shift($d['q3']), function ($id) use ($corpus) { return isset($corpus[$id]); }));
     if ($part) {
         try { $j = tnd_ai_ask('TENDER_REVIEW_JSON. These tender titles were caught by keyword search for this company. Mark the numbers of titles the company would clearly NOT bid for with the services in its profile (other trades, wrong meaning of a word, unrelated software or medical devices). Titles that plausibly fit are not marked.'
