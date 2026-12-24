@@ -186,11 +186,37 @@ function vendors_rfq_senders(int $wid, int $uid): array
 }
 /** إرسال رسالة واحدة لعدة مستلمين مع نسخة ومرفق */
 /** شعار الشركة من ملف الشركة، لإدراجه داخل رسائل التسعير (صورة مضمّنة cid) */
-function vendors_rfq_logo(int $wid): ?array
+function vendors_rfq_logo(int $wid, array $c = []): ?array
 {
+    if (!empty($c['off'])) return null;
+    if (!empty($c['out'])) { // شعار عُدّل من نافذة التسعير (تأثير أو خلفية أو صورة أخرى): الصورة نفسها التي ظهرت في المعاينة
+        $f = vendors_rfq_lg_path($wid, (string)$c['out']); if (!$f || !is_file($f)) throw new RuntimeException(t('لم نجد ملف الشعار المعدّل. افتح «تعديل الشعار» واختر التأثير من جديد.'));
+        return ['cid' => 'logo.' . $c['out'] . '@rfq', 'mime' => 'image/png', 'name' => 'logo.png', 'data' => (string)file_get_contents($f), 'id' => 0] + vendors_rfq_logo_box($f, (string)($c['sz'] ?? 'm'));
+    }
     $lg = function_exists('kb_logo') ? kb_logo($wid) : null; if (!$lg || !function_exists('media_file_path')) return null;
     $f = media_file_path($wid, $lg); if (!is_file($f) || filesize($f) > 700 * 1024) return null;
-    return ['cid' => 'logo.' . (int)$lg['id'] . '@rfq', 'mime' => (string)$lg['mime'], 'name' => 'logo' . (strrchr((string)$lg['path'], '.') ?: '.png'), 'data' => (string)file_get_contents($f), 'id' => (int)$lg['id']];
+    return ['cid' => 'logo.' . (int)$lg['id'] . '@rfq', 'mime' => (string)$lg['mime'], 'name' => 'logo' . (strrchr((string)$lg['path'], '.') ?: '.png'), 'data' => (string)file_get_contents($f), 'id' => (int)$lg['id']] + vendors_rfq_logo_box($f, 'm');
+}
+/** أبعاد عرض الشعار في الرسالة بالبكسل: Outlook يتجاهل max-height فنحدّد العرض والارتفاع صراحةً */
+function vendors_rfq_logo_box(string $file, string $sz): array
+{
+    [$mw, $mh] = ['s' => [140, 36], 'm' => [200, 56], 'l' => [300, 84]][$sz] ?? [200, 56]; $i = @getimagesize($file); if (!$i || !$i[0] || !$i[1]) return ['w' => 0, 'h' => 0];
+    $k = min($mw / $i[0], $mh / $i[1]); return ['w' => max(1, (int)round($i[0] * $k)), 'h' => max(1, (int)round($i[1] * $k))];
+}
+/** صور الشعار المعدّل: PNG اسمها من محتواها، ولا تُحذف مع المسودات لأن أكثر من طلب قد يستخدمها */
+function vendors_rfq_lg_path(int $wid, string $h): ?string { return preg_match('/^[a-f0-9]{24}$/', $h) ? UPLOADS_DIR . '/rfq/' . $wid . '/l_' . $h . '.png' : null; }
+function vendors_rfq_lg_put(int $wid, string $tmp): string
+{
+    $i = @getimagesize($tmp); if (!$i || $i[2] !== IMAGETYPE_PNG || $i[0] > 2400 || $i[1] > 2400 || filesize($tmp) > 4 * 1024 * 1024) return '';
+    $h = substr(sha1_file($tmp), 0, 24); $f = vendors_rfq_lg_path($wid, $h); if (is_file($f)) return $h;
+    if (!is_dir(dirname($f))) @mkdir(dirname($f), 0775, true); return @copy($tmp, $f) ? $h : '';
+}
+/** إعدادات الشعار كما يرسلها المتصفح: نقبل الحقول المعروفة فقط */
+function vendors_rfq_lg_clean(int $wid, $c): ?array
+{
+    if (!is_array($c)) return null; $hx = function ($v) use ($wid) { $f = vendors_rfq_lg_path($wid, (string)$v); return $f && is_file($f) ? (string)$v : ''; };
+    return ['src' => $hx($c['src'] ?? ''), 'kid' => (int)($c['kid'] ?? 0), 'fx' => in_array($c['fx'] ?? '', ['gray', 'w2b', 'b2w', 'invert', 'black', 'white'], true) ? $c['fx'] : 'none', 'bg' => preg_match('/^#[0-9a-f]{6}$/i', (string)($c['bg'] ?? '')) ? (string)$c['bg'] : '',
+        'ab' => empty($c['ab']) ? 0 : 1, 'rm' => empty($c['rm']) ? 0 : 1, 'sz' => in_array($c['sz'] ?? '', ['s', 'l'], true) ? $c['sz'] : 'm', 'off' => empty($c['off']) ? 0 : 1, 'out' => $hx($c['out'] ?? '')];
 }
 
 function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, array $atts = [], ?array $inline = null): void
@@ -261,3 +287,22 @@ function vendors_rfq_scan(string $txt, array $vs, array $svcList): array
         'services' => array_slice($fs, 0, 14), 'ns' => count($fs), 's_total' => count($svcList), 'dates' => array_slice(array_values(array_unique($dm[0])), 0, 4), 'heads' => array_keys($heads)];
 }
 
+/** أسماء خدمات (تخصصات) الشركة من عمود services: نص أو {name} */
+function vendors_svc_names($json): array
+{
+    $o = []; foreach ((array)json_decode((string)$json, true) as $x) { $n = trim(is_array($x) ? (string)($x['name'] ?? '') : (string)$x); if ($n !== '' && $n !== '[]') $o[] = $n; } return array_values(array_unique($o));
+}
+
+/** شركات تقدّم تخصصات (خدمات) معيّنة، بترتيب ترشيح التحليل نفسه: الأقرب للتخصص الأول، ثم من نتعامل معهم، ثم التقييم */
+function vendors_rfq_by_svc(int $wid, array $svc): array
+{
+    $want = []; foreach (array_slice($svc, 0, 6) as $x) { $x = is_scalar($x) ? mb_strtolower(trim((string)$x)) : ''; if ($x !== '' && !isset($want[$x])) $want[$x] = 10 - count($want) * 3; } if (!$want) return [];
+    $q = db()->prepare("SELECT v.id, v.name, v.domain, v.status, v.rating, v.services, (v.email IS NOT NULL AND v.email <> '') OR EXISTS (SELECT 1 FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email <> '') reach FROM vendors v WHERE v.workspace_id = ?"); $q->execute([$wid]);
+    $rk = ['active' => 0, 'potential' => 1, 'paused' => 2]; $c = [];
+    foreach ($q->fetchAll() as $v) { $n = vendors_svc_names($v['services']); $sc = 0; $hit = false; foreach ($n as $x) if (isset($want[mb_strtolower($x)])) { $sc += $want[mb_strtolower($x)]; $hit = true; }
+        if ($hit) $c[(int)$v['id']] = ['k' => [-$sc, $rk[$v['status']] ?? 3, -(int)$v['rating'], $v['name']], 'v' => ['id' => (int)$v['id'], 'name' => $v['name'], 'domain' => (string)$v['domain'], 'status' => (string)$v['status'], 'brand' => false, 'reach' => (int)$v['reach'], 'svc' => $n, 'dists' => []]]; }
+    if (!$c) return []; uasort($c, function ($a, $b) { return $a['k'] <=> $b['k']; }); $in = implode(',', array_fill(0, count($c), '?'));
+    $dq = db()->prepare("SELECT l.vendor_id, d.id, d.name, d.status, (d.email IS NOT NULL AND d.email <> '') OR EXISTS (SELECT 1 FROM vendor_contacts c WHERE c.vendor_id = d.id AND c.email <> '') reach FROM vendor_links l JOIN vendors d ON d.id = l.dist_id WHERE d.workspace_id = ? AND l.vendor_id IN ($in) ORDER BY d.name");
+    $dq->execute(array_merge([$wid], array_keys($c))); foreach ($dq->fetchAll() as $r) $c[(int)$r['vendor_id']]['v']['dists'][] = ['id' => (int)$r['id'], 'name' => $r['name'], 'status' => (string)$r['status'], 'reach' => (int)$r['reach']];
+    return array_values(array_column($c, 'v'));
+}
