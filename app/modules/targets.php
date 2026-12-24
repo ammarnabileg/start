@@ -190,7 +190,8 @@ function tg_people(array $co, int $page = 1): array
  * كل شيتات ملف Excel (.xlsx) بالترتيب: [['name' => اسم الشيت, 'rows' => صفوف]]. مكان كل عمود محفوظ (الخانة الفاضية بتفضل فاضية).
  * من غير مكتبات: الملف zip فيه XML. الأرقام الكبيرة (زي أرقام الموبايل) بترجع أرقام كاملة مش 9.6E+11.
  */
-function xlsx_sheets(string $path, int $max = 5000): array
+/** $nums = true: مفاتيح الصفوف هي أرقامها في Excel (لذكر رقم الصف في رسائل الخطأ) */
+function xlsx_sheets(string $path, int $max = 5000, bool $nums = false): array
 {
     $z = new ZipArchive(); if ($z->open($path) !== true) throw new RuntimeException(t('الملف ده مش Excel (.xlsx).'));
     $shared = [];
@@ -208,9 +209,11 @@ function xlsx_sheets(string $path, int $max = 5000): array
     $col = function (string $ref): int { $n = 0; foreach (str_split(preg_replace('/\d+/', '', $ref)) as $ch) $n = $n * 26 + (ord(strtoupper($ch)) - 64); return max(0, $n - 1); };
     $out = []; $total = 0;
     foreach (array_slice($list, 0, 30) as [$nm, $file]) {
+        $zs = $z->statName($file); if ($zs && (int)$zs['size'] > 30 * 1048576) { $z->close(); throw new RuntimeException(t('الملف كبير جدًا. قسّمه إلى ملفات أصغر.')); } // حماية الذاكرة من ورقة مضغوطة ضخمة
         $x = $z->getFromName($file); if ($x === false) continue; $rows = [];
-        preg_match_all('#<row[^>]*>(.*?)</row>#s', $x, $rr);
-        foreach ($rr[1] as $row) {
+        preg_match_all('#<row\b([^>]*?)(?:/>|>(.*?)</row>)#s', $x, $rr, PREG_SET_ORDER); $auto = 0;
+        foreach ($rr as $rm0) {
+            $auto = preg_match('/\br="(\d+)"/', $rm0[1], $rnm) ? (int)$rnm[1] : $auto + 1; $row = $rm0[2] ?? ''; if ($row === '') continue;
             preg_match_all('#<c([^>]*?)(?:/>|>(.*?)</c>)#s', $row, $cells, PREG_SET_ORDER); $vals = []; $i = 0;
             foreach ($cells as $c) {
                 if (preg_match('/r="([A-Z]+\d+)"/', $c[1], $ref)) $i = $col($ref[1]);
@@ -222,7 +225,7 @@ function xlsx_sheets(string $path, int $max = 5000): array
             }
             if (!$vals || implode('', $vals) === '') continue;
             $line = []; for ($k = 0, $n = max(array_keys($vals)); $k <= $n; $k++) $line[] = $vals[$k] ?? '';
-            $rows[] = $line; if (++$total >= $max) break;
+            if ($nums) $rows[$auto] = $line; else $rows[] = $line; if (++$total >= $max) break;
         }
         if ($rows) $out[] = ['name' => $nm, 'rows' => $rows];
         if ($total >= $max) break;
