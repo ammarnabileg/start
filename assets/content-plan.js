@@ -319,7 +319,7 @@
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.cp-skip'); if (!b) return; b.disabled = true; post({ action: 'skip', id: b.dataset.id, on: b.dataset.on }).then(function (j) { if (j && j.ok) { paintProg(j); load(); } else b.disabled = false; }); });
   document.addEventListener('click', function (e) { if (e.target.id === 'cp-resume') post({ action: 'resume' }).then(function () { P.status = 'generating'; P.error = ''; paintProg({}); loop(); }); });
   document.addEventListener('click', function (e) { var g = e.target.closest && e.target.closest('#cp-genposts'); if (!g) return; g.disabled = true; post({ action: 'genposts' }).then(function (j) { if (!j.ok) { g.disabled = false; return toast(j.error || T.err, 'error'); } P.status = 'generating'; P.stage = 'posts'; paintProg(j); paint(); loop(); }).catch(function () { g.disabled = false; toast(T.offline, 'error'); }); });
-  document.addEventListener('click', function (e) { if (e.target.id === 'cp-stop') { if (!confirm(T.stopAsk)) return; post({ action: 'stop' }).then(function (j) { if (j && j.ok) { running = false; P.status = 'review'; if (j.log) P.log = j.log; paintProg(j); load(); } }); } });
+  document.addEventListener('click', function (e) { if (e.target.id === 'cp-stop') { (window.fxAsk ? fxAsk(T.stopAsk, { danger: true, ok: T.stopOk || undefined }) : Promise.resolve(confirm(T.stopAsk))).then(function (ok) { if (!ok) return; post({ action: 'stop' }).then(function (j) { if (j && j.ok) { running = false; P.status = 'review'; if (j.log) P.log = j.log; paintProg(j); load(); } }); }); } });
 
   /* ---------- المراجعة ---------- */
   var list = $('#cp-list'), bar = $('#cp-bar');

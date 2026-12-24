@@ -1,3 +1,5 @@
+/* تأكيد داخل نافذة منبثقة من النظام بدل تنبيه المتصفح */
+window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promise.resolve(window.confirm(m)); };
 /* الموردون: القائمة (نفس سلوك الشركات المستهدفة)، ونافذة المورد بأشخاصه */
 (function () {
   var V = window.VD, root = document.getElementById('vd'), dlg = document.getElementById('vd-dlg'); if (!V || !root || !dlg) return; var L = V.L;
@@ -145,7 +147,7 @@
   function openNew() { dMode = ''; cur = 0; document.getElementById('vd-nav').hidden = true; reset(); document.getElementById('vd-kp').hidden = true; document.getElementById('vd-via').hidden = true; head(null); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); setTimeout(function () { f.name.focus(); }, 50); }
   function rowsVis() { return Array.prototype.filter.call(document.querySelectorAll('#vd [data-mk-row]'), function (r) { return r.offsetParent !== null; }); }
   function navPos() { var rs = rowsVis(), i = rs.findIndex(function (r) { return +r.dataset.id === +cur; }); document.getElementById('vd-nav').hidden = !cur || rs.length < 2; document.getElementById('vd-pos').textContent = i >= 0 ? (i + 1) + ' / ' + rs.length : ''; return { rs: rs, i: i }; }
-  function nav(d) { var o = navPos(); if (o.i < 0) return; var r = o.rs[o.i + d]; if (!r) return; if (dlg.dataset.dirty && !document.getElementById('vd-dirty').hidden && !confirm(L.unsaved)) return; open(+r.dataset.id); }
+  function nav(d) { var o = navPos(); if (o.i < 0) return; var r = o.rs[o.i + d]; if (!r) return; if (dlg.dataset.dirty && !document.getElementById('vd-dirty').hidden) return vdAsk(L.unsaved).then(function (ok) { if (ok) open(+r.dataset.id); }); open(+r.dataset.id); }
   document.getElementById('vd-nav').addEventListener('click', function (e) { var b = e.target.closest('[data-nav]'); if (b) nav(+b.dataset.nav); });
   document.addEventListener('keydown', function (e) { if (dlg.open && e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); nav(e.key === 'ArrowDown' ? 1 : -1); } });
   function open(id, t) { dMode = ''; reset(); dirtyEl.hidden = true; cur = id; lockTabs(false); if (!dlg.open) dlg.showModal(); setTimeout(navPos, 0); if (t) tab(t);
@@ -242,7 +244,7 @@
   function setStep(k, done) { stp.querySelectorAll('li').forEach(function (li, i) { li.classList.toggle('on', i === k && !done); li.classList.toggle('ok', !!(i < k || (done && i === k))); }); if (sub) sub.textContent = SUBS[k] || sub0; }
   setStep(0);
   stp.addEventListener('click', function (e) { var li = e.target.closest('li.ok'); if (!li || busy || step === 'end' || step === 'sending') return; var k = +li.dataset.s;
-    if (k === 1 && step === 'prep') drawItems(); else if (k === 0 && (step === 'items' || step === 'prep') && confirm(T('سيُلغى التحليل الحالي وما عدّلته. هل تبدأ من جديد؟'))) reset(); });
+    if (k === 1 && step === 'prep') drawItems(); else if (k === 0 && (step === 'items' || step === 'prep')) vdAsk(T('سيُلغى التحليل الحالي وما عدّلته. هل تبدأ من جديد؟'), { ok: T('ابدأ من جديد'), danger: true }).then(function (ok) { if (ok) reset(); }); });
   var meta = document.createElement('span'); meta.className = 'rfq-meta'; nx.parentNode.insertBefore(meta, nx.parentNode.firstChild);
   d.addEventListener('cancel', function (e) { if (busy) e.preventDefault(); });
   window.addEventListener('beforeunload', function (e) { if (busy) { e.preventDefault(); e.returnValue = ''; } });
@@ -258,7 +260,7 @@
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('on'); }); });
   drop.addEventListener('drop', function (e) { pick(e.dataTransfer.files[0]); });
   $('rfq-clear').addEventListener('click', reset);
-  back.addEventListener('click', function () { if (step === 'prep') return drawItems(); if (step === 'items' && !confirm(T('سيُلغى التحليل الحالي وما عدّلته. هل تبدأ من جديد؟'))) return; reset(); });
+  back.addEventListener('click', function () { if (step === 'prep') return drawItems(); if (step === 'items') return vdAsk(T('سيُلغى التحليل الحالي وما عدّلته. هل تبدأ من جديد؟'), { ok: T('ابدأ من جديد'), danger: true }).then(function (ok) { if (ok) reset(); }); reset(); });
   d.addEventListener('close', function () { if (step === 'end') reset(); });
   function loading(t, sub) { res.innerHTML = '<div class="rfq-load"><span class="rfq-spin"></span><b>' + esc(t) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; }
   function fail(m) { var x = res.querySelector('.rfq-err.tmp'); if (x) x.remove(); res.insertAdjacentHTML('afterbegin', '<div class="rfq-err tmp">' + esc(m) + '</div>'); res.scrollTop = 0; }
@@ -331,7 +333,7 @@
     var es = e.target.closest('[data-esave]'); if (es) { var u1 = es.dataset.esave, it1 = byU(u1), li1 = es.closest('li'), nm = li1.querySelector('[data-ef=item]').value.trim(); if (!nm) { li1.querySelector('[data-ef=item]').focus(); return; }
       it1.item = nm; it1.qty = li1.querySelector('[data-ef=qty]').value.trim(); it1.spec = li1.querySelector('[data-ef=spec]').value.trim(); it1.edit = false; it1.mine = true; delete it1.fresh; return redrawItem(u1); }
     var ec = e.target.closest('[data-ecancel]'); if (ec) { var it2 = byU(ec.dataset.ecancel); if (it2.fresh) { J.items.splice(J.items.indexOf(it2), 1); delete sel[it2.uid]; return drawItems(); } it2.edit = false; return redrawItem(it2.uid); }
-    var dl2 = e.target.closest('[data-idel]'); if (dl2) { var it3 = byU(dl2.dataset.idel); if ((picked(it3.uid) || it3.vendors.length) && !confirm(T('حذف هذا البند من الطلب؟'))) return; J.items.splice(J.items.indexOf(it3), 1); delete sel[it3.uid]; return drawItems(); }
+    var dl2 = e.target.closest('[data-idel]'); if (dl2) { var it3 = byU(dl2.dataset.idel); var gi = function () { J.items.splice(J.items.indexOf(it3), 1); delete sel[it3.uid]; drawItems(); }; if (picked(it3.uid) || it3.vendors.length) { vdAsk(T('حذف هذا البند من الطلب؟'), { danger: true }).then(function (ok) { if (ok) gi(); }); return; } return gi(); }
     if (e.target.closest('[data-iadd]')) { J.items.push({ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }); return drawItems(); }
     var fd2 = e.target.closest('[data-find]'); if (fd2) return finder(fd2.dataset.find, fd2.parentNode);
     var fp = e.target.closest('[data-fpick]'); if (fp) { var fr = fp.closest('.rfq-fr'), x = fr._items[+fp.dataset.fpick], u3 = fr.previousElementSibling.dataset.fq, it4 = byU(u3);
@@ -400,10 +402,11 @@
     if (b.dataset.rs) { var tr = b.closest('tr'), v = {}; ['item', 'qty', 'spec'].forEach(function (f) { v[f] = tr.querySelector('[data-rf=' + f + ']').value.trim(); }); if (!v.item) { tr.querySelector('[data-rf=item]').focus(); return; }
       var e1 = ex(b.dataset.rs); if (e1) { e1.item = v.item; e1.qty = v.qty; e1.spec = v.spec; delete e1.edit; } else c.ov[b.dataset.rs] = v; c.edk = null; return rowsRedraw(id); }
     if (b.dataset.rd) { var k = b.dataset.rd, left = itemsOf(id).filter(function (x) { return x.k !== k && x.item; }).length;
-      if (!left) { if (!confirm(T('هذا آخر بند في الرسالة. حذفه يستبعد هذه الشركة من الإرسال. هل تتابع؟'))) return; }
-      var e2 = ex(k); if (e2) c.extra.splice(c.extra.indexOf(e2), 1); else if (sel[k]) { sel[k][id] = false; c.del = (c.del || 0) + 1; }
-      if (!left) { order = order.filter(function (x) { return x !== id; }); cd.remove(); var hn = res.querySelector('.rfq-cnt-msgs'); if (hn) hn.textContent = order.length; return updSend(); }
-      return rowsRedraw(id); } }
+      var gr = function () { var e2 = ex(k); if (e2) c.extra.splice(c.extra.indexOf(e2), 1); else if (sel[k]) { sel[k][id] = false; c.del = (c.del || 0) + 1; }
+        if (!left) { order = order.filter(function (x) { return x !== id; }); cd.remove(); var hn = res.querySelector('.rfq-cnt-msgs'); if (hn) hn.textContent = order.length; return updSend(); }
+        rowsRedraw(id); };
+      if (!left) { vdAsk(T('هذا آخر بند في الرسالة. حذفه يستبعد هذه الشركة من الإرسال. هل تتابع؟'), { danger: true }).then(function (ok) { if (ok) gr(); }); return; }
+      return gr(); } }
   res.addEventListener('keydown', function (e) { var t = e.target; if (!t.dataset || !t.dataset.rf) return; if (e.key === 'Enter') { e.preventDefault(); var ok = t.closest('tr').querySelector('[data-rs]'); if (ok) ok.click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); var cc = t.closest('tr').querySelector('[data-rc]'); if (cc) cc.click(); } });
   /* تمييز ما غيّره المستخدم بنفسه بالأصفر الخفيف: داخل النافذة فقط، لا يظهر في الرسالة المرسلة */
   function mine() { if (!J) return; var tg = function (el, on) { if (el) el.classList.toggle('rfq-mine', !!on); };
@@ -656,8 +659,8 @@
     var of = t.closest('[data-cid]');
     if (t.hasAttribute('data-rep') && of) return co(+of.dataset.cid, { reply: t.dataset.rep }, true);
     if (t.hasAttribute('data-award') && of) return co(+of.dataset.cid, { award: t.dataset.award }, true);
-    if (t.hasAttribute('data-rfqh-del')) { if (!cur || !confirm(T('هل تحذف هذا الطلب من السجل؟'))) return; t.disabled = true;
-      post({ action: 'rfq_del', id: cur.id }).then(function (j) { if (!j.ok) { t.disabled = false; return; } list = list.filter(function (x) { return x.id !== cur.id; }); drawList(); toast(T('حُذف الطلب')); }); }
+    if (t.hasAttribute('data-rfqh-del')) { if (!cur) return; var c0 = cur; vdAsk(T('هل تحذف هذا الطلب من السجل؟'), { danger: true }).then(function (ok) { if (!ok) return; t.disabled = true;
+      post({ action: 'rfq_del', id: c0.id }).then(function (j) { if (!j.ok) { t.disabled = false; return; } list = list.filter(function (x) { return x.id !== c0.id; }); drawList(); toast(T('حُذف الطلب')); }); }); }
   });
   d.addEventListener('keydown', function (e) { if (!cur || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { var st = (e.key === 'ArrowLeft') === RTL ? 1 : -1, nb = body.querySelector('[data-step="' + st + '"]'); if (nb) nb.click(); } });
   function show(id) { if (!d.open) d.showModal(); load(id ? function () { open1(id); } : null); }

@@ -10,7 +10,7 @@
   document.addEventListener('click', function (e) {
     var c = e.target.closest('[data-demo-copy]');
     if (c) { var u = c.getAttribute('data-demo-copy'); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast(D.copied); }, function () { prompt('', u); }); return; }
-    if (e.target.closest('[data-demo-reset]')) { if (confirm(D.confirm)) document.getElementById('demo-reset-form').submit(); return; }
+    if (e.target.closest('[data-demo-reset]')) { (window.fxAsk ? fxAsk(D.confirm, { danger: true }) : Promise.resolve(confirm(D.confirm))).then(function (ok) { if (ok) document.getElementById('demo-reset-form').submit(); }); return; }
     if (e.target.closest('[data-demo-tour]')) { tourStart(); return; }
   });
 

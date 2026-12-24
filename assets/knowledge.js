@@ -60,9 +60,9 @@
       g0.querySelectorAll('.kb-row').forEach(function (r, i) { if (i) r.remove(); else r.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); });
       var nm = g0.querySelector('.kb-sc-name'); nm.value = ''; box0.insertBefore(g0, box0.firstChild); nm.focus(); return; }
     var sd = e.target.closest('.kb-sc-del');
-    if (sd) { var f1 = sd.closest('form'), g1 = sd.closest('.kb-scope'); if (!confirm(K.scDel || 'Delete?')) return;
+    if (sd) { var f1 = sd.closest('form'), g1 = sd.closest('.kb-scope'); (window.fxAsk ? fxAsk(K.scDel || 'Delete?', { danger: true }) : Promise.resolve(confirm(K.scDel || 'Delete?'))).then(function (ok) { if (!ok) return;
       if (f1.querySelectorAll('.kb-scope').length > 1) g1.remove(); else { g1.querySelectorAll('.kb-row').forEach(function (r, i) { if (i) r.remove(); else r.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); }); g1.querySelector('.kb-sc-name').value = ''; }
-      save(f1); return; }
+      save(f1); }); return; }
     var del = e.target.closest('.kb-del');
     if (del) { var f = del.closest('form'), row = del.closest('.kb-row'); if (f.querySelectorAll('.kb-row').length > 1) row.remove(); else row.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); save(f); }
   });
@@ -438,11 +438,11 @@
         return;
       }
       if (e.target.closest('.kb-rebrief')) {
-        var rb = e.target.closest('.kb-rebrief'); if (!confirm(K.rebriefAsk || 'Rebuild?')) return;
+        var rb = e.target.closest('.kb-rebrief'); (window.fxAsk ? fxAsk(K.rebriefAsk || 'Rebuild?') : Promise.resolve(confirm(K.rebriefAsk || 'Rebuild?'))).then(function (ok) { if (!ok) return;
         var old = rb.innerHTML; rb.disabled = true; rb.innerHTML = '<span class="ai-spin"></span> ' + esc(K.rebriefing || '…');
         var fd = new FormData(); fd.append('action', 'kb_rebrief');
         post(fd).then(function (j) { if (j && j.ok) { location.reload(); return; } rb.disabled = false; rb.innerHTML = old; alert((j && j.error) || '!'); })
-          .catch(function () { rb.disabled = false; rb.innerHTML = old; alert('!'); });
+          .catch(function () { rb.disabled = false; rb.innerHTML = old; alert('!'); }); });
         return;
       }
       if (e.target.closest('.kb-reread')) {

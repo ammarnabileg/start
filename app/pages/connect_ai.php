@@ -133,7 +133,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
     </div><div class="cax-side">
     <div class="card p-5">
       <div class="flex items-center gap-3 mb-3"><b class="text-ink-900 flex-1"><?= e(t('التوكنات')) ?></b>
-        <?php if ($tokens): ?><form method="post" data-no-ajax onsubmit="return confirm('<?= e(t('حذف كل التوكنات؟ سيتوقف أي اتصال مع ChatGPT أو Claude فورًا، ولا يمكن التراجع.')) ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="delete_all"><button class="btn-ghost !py-1.5 text-red-600"><?= e(t('امسح كل التوكنات')) ?></button></form><?php endif; ?>
+        <?php if ($tokens): ?><form method="post" data-no-ajax data-confirm="<?= e(t('حذف كل التوكنات؟ سيتوقف أي اتصال مع ChatGPT أو Claude فورًا، ولا يمكن التراجع.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_all"><button class="btn-ghost !py-1.5 text-red-600"><?= e(t('امسح كل التوكنات')) ?></button></form><?php endif; ?>
       </div>
       <?php if (!$tokens): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد توكنات بعد.')) ?></p><?php else: ?>
       <?php $scopeLbl = ['read' => t('قراءة فقط'), 'write' => t('قراءة + كتابة'), 'publish' => t('نشر مباشر'), 'admin' => t('مدير (كامل)')]; ?>
@@ -164,9 +164,9 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
                 </select></label>
               <button class="btn-primary !py-1.5 w-full"><?= e(t('حفظ الصلاحية')) ?></button>
             </form>
-            <form method="post" data-no-ajax onsubmit="return confirm('<?= e(t('إعادة توليد التوكن؟ سيتوقف التوكن الحالي فورًا، وستحتاج إلى تحديث الرابط أو التوكن في تطبيقك.')) ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="regen"><input type="hidden" name="id" value="<?= $sid ?>">
+            <form method="post" data-no-ajax data-confirm="<?= e(t('إعادة توليد التوكن؟ سيتوقف التوكن الحالي فورًا، وستحتاج إلى تحديث الرابط أو التوكن في تطبيقك.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="regen"><input type="hidden" name="id" value="<?= $sid ?>">
               <button class="btn-ghost !py-1.5 w-full"><?= e(t('إعادة توليد التوكن')) ?></button></form>
-            <form method="post" data-no-ajax onsubmit="return confirm('<?= e(t('حذف التوكن؟ سيتوقف أي اتصال يستخدمه.')) ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $sid ?>">
+            <form method="post" data-no-ajax data-confirm="<?= e(t('حذف التوكن؟ سيتوقف أي اتصال يستخدمه.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $sid ?>">
               <button class="btn-ghost !py-1.5 w-full text-red-600"><?= e(t('حذف التوكن')) ?></button></form>
           </div>
         </dialog>
