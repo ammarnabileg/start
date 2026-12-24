@@ -1247,4 +1247,9 @@ return [
 "قرأنا الملف" => "File read",
 "نقرأ نص الملف…" => "Reading the file text…",
 "الذكاء الاصطناعي يستخرج البنود ويرشّح الموردين لكل بند…" => "AI is extracting the items and matching vendors to each…",
+"أعد تحليل الملف" => "Analyze the file again",
+"سيحلّ التحليل الجديد محل البنود التي أدخلتها. هل تتابع؟" => "The new analysis will replace the items you entered. Continue?",
+"أعد تحليل الملف، أو أدخل البنود يدويًا." => "Analyze the file again, or enter the items manually.",
+"لم تُستخرج بنود من هذا الملف بعد. أعد تحليل الملف، أو أدخل البنود يدويًا." => "No items have been extracted from this file yet. Analyze it again, or enter the items manually.",
+"الملف لم يعد متاحًا. ارفعه من جديد." => "The file is no longer available. Upload it again.",
 ];

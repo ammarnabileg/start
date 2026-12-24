@@ -295,13 +295,15 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
       if (j.step === 'analyzing') { prog(j.p, j.file, j.el); if (++tries < 120) return void setTimeout(ld, 3000); throw new Error(T('تعذّر تحليل الملف.')); }
       var st = j.state || {}; did = j.id;
       if (!st.J || !st.J.items) { var f0 = st.J || {}; /* التحليل تعذّر: نكمل يدويًا والملف مرفق */
-        J = { o: { title: '', client: '', deadline: '' }, title: '', client: '', deadline: '', file: f0.file || '', tok: f0.tok || '', size: f0.size || 0, nv: 0, items: [{ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }] }; sel = {}; drawItems(); fail((st.err ? st.err + ' ' : '') + T('أدخل البنود يدويًا لتكمل الطلب.')); return; }
+        J = { o: { title: '', client: '', deadline: '' }, title: '', client: '', deadline: '', file: f0.file || '', tok: f0.tok || '', size: f0.size || 0, nv: 0, items: [{ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }] }; sel = {}; drawItems(); fail((st.err ? st.err + ' ' : '') + T('أعد تحليل الملف، أو أدخل البنود يدويًا.'), f0.tok && !(j.missing || {})[f0.tok] ? j.id : 0); return; }
       J = st.J; sel = st.sel || {}; C = st.C || {}; G = st.G || null; order = st.order || [];
       var mx = 0; JSON.stringify(st).replace(/"(?:uid|k)":"[ix](\d+)"/g, function (_, n) { mx = Math.max(mx, +n); }); uidN = Math.max(uidN, mx);
       var miss = j.missing || {}, mk = Object.keys(miss), gone = function (a) { return !miss[a.tok]; };
       if (mk.length) { if (G) G.atts = (G.atts || []).filter(gone); Object.keys(C).forEach(function (k) { C[k].own = (C[k].own || []).filter(gone); }); if (miss[J.tok]) J.tok = ''; }
+      var blank = !(J.items || []).length; if (blank) J.items = [{ item: '', qty: '', spec: '', services: [], vendors: [], edit: true, fresh: true }];
       if (J.dl0 == null) preselect();
       if (j.step === 'prep' && G) { nx.hidden = true; go.hidden = false; back.hidden = false; back.disabled = false; prep(); } else drawItems();
+      if (blank && J.tok) fail(T('لم تُستخرج بنود من هذا الملف بعد. أعد تحليل الملف، أو أدخل البنود يدويًا.'), j.id);
       if (mk.length) setTimeout(function () { fail(T('بعض الملفات المرفقة لم تعد متاحة فأُزيلت:') + ' ' + mk.map(function (k) { return miss[k]; }).join('، ')); }, 0);
     }).catch(function (e) { if (g0 !== gen) return; res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('حدثت مشكلة.')) + '</div>'; back.hidden = false; back.disabled = false; back.textContent = T('طلب جديد'); }); })();
   };
@@ -326,7 +328,13 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     res.innerHTML = h + li('wait', T('مراجعة البنود واختيار الشركات')) + '</ol></div>';
     clearInterval(pT); pT = setInterval(function () { var e = res.querySelector('.rfq-pg-t'); if (!e) { clearInterval(pT); pT0 = 0; return; } e.textContent = mm((Date.now() - pT0) / 1000); }, 1000);
   }
-  function fail(m) { var x = res.querySelector('.rfq-err.tmp'); if (x) x.remove(); res.insertAdjacentHTML('afterbegin', '<div class="rfq-err tmp">' + esc(m) + '</div>'); res.scrollTop = 0; }
+  /* إعادة تحليل ملف المسودة نفسه دون رفعه من جديد */
+  function reBtn(id) { return id ? '<button type="button" class="rfq-re" data-rean="' + id + '">↻ ' + esc(T('أعد تحليل الملف')) + '</button>' : ''; }
+  res.addEventListener('click', function (e) { var b = e.target.closest('[data-rean]'); if (!b) return; var id = +b.dataset.rean, g0 = gen;
+    var has = J && step === 'items' && (J.items || []).some(function (x) { return String(x.item || '').trim(); });
+    (has ? window.vdAsk(T('سيحلّ التحليل الجديد محل البنود التي أدخلتها. هل تتابع؟'), { ok: T('أعد التحليل') }) : Promise.resolve(true)).then(function (y) { if (!y || g0 !== gen) return; b.disabled = true;
+      post({ action: 'rfq_reanalyze', id: id }).then(function (r) { if (g0 !== gen) return; if (!r || !r.ok) throw new Error((r && r.error) || T('حدثت مشكلة.')); clearTimeout(dT); did = 0; window.vdRfqResume(id); }).catch(function (x) { if (g0 !== gen) return; b.disabled = false; fail(x.message); }); }); });
+  function fail(m, id) { var x = res.querySelector('.rfq-err.tmp'); if (x) x.remove(); res.insertAdjacentHTML('afterbegin', '<div class="rfq-err tmp">' + esc(m) + reBtn(id) + '</div>'); res.scrollTop = 0; }
   var ST = { active: ['rfq-st-a', 'نتعامل معهم'], potential: ['rfq-st-p', 'محتمل'] };
   function chosen() { var c = {}; Object.keys(sel).forEach(function (k) { Object.keys(sel[k]).forEach(function (v) { if (sel[k][v]) c[v] = 1; }); }); return Object.keys(c).map(Number); }
   function reachOf() { var m = {}; (J ? J.items : []).forEach(function (it) { it.vendors.forEach(function (v) { m[v.id] = v.reach; (v.dists || []).forEach(function (x) { m[x.id] = x.reach; }); }); }); return m; }
@@ -425,7 +433,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
         if (g0 !== gen) throw { stale: 1 }; if (j && j.draft) did = j.draft; if (j && j.ok && j.job) { pT0 = 0; prog(null, file.name); }
         if (j && j.ok && j.job) return new Promise(function (ok, no) { var tries = 0; (function poll() { setTimeout(function () { if (g0 !== gen) return no({ stale: 1 }); post({ action: 'rfq_job', job: j.job }).then(function (r) { if (g0 !== gen) return no({ stale: 1 }); if (r && r.ok && r.wait && ++tries < 150) { prog(r.p, file.name, r.el); return poll(); } ok(r && r.wait ? { ok: false } : r); }).catch(function () { if (++tries < 150) poll(); else no(new Error(T('تعذّر تحليل الملف.'))); }); }, 2500); })(); });
         return j; }).then(function (j) { if (g0 !== gen) throw { stale: 1 }; if (j && j.draft) did = j.draft; if (!j || !j.ok) throw new Error((j && j.error) || T('تعذّر تحليل الملف.')); J = j; preselect(); drawItems(); })
-      .catch(function (e) { if (e && e.stale || g0 !== gen) return; res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('تعذّر تحليل الملف.')) + '</div>'; back.hidden = false; nx.hidden = true; });
+      .catch(function (e) { if (e && e.stale || g0 !== gen) return; res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('تعذّر تحليل الملف.')) + reBtn(did) + '</div>'; back.hidden = false; nx.hidden = true; });
   });
   /* ---------- الخطوة 3: معاينة رسالة لكل شركة ---------- */
   /* بنود كل شركة: البنود المختارة لها + تعديلاتها الخاصة + بنود أُضيفت لرسالتها وحدها */
