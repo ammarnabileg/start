@@ -508,7 +508,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
           <div class="tnd-side-grp">
             <div class="tnd-side-t"><?= e(t('الحالة')) ?></div>
             <div class="tnd-status">
-              <?php foreach ($stats as $i => [$k, $test, $l, $n, $ic]): ?>
+              <?php foreach ($stats as $i => [$k, $test, $l, $n, $ic]): ?><?php if ($k === 'all'): ?><hr class="tnd-sep"><?php endif; ?>
                 <button type="button" class="tnd-st tnd-st-<?= $k ?><?= $i < 4 ? ' tnd-st-dup' : '' ?><?= $k === $on0 ? ' mk-on' : '' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>">
                   <span class="tnd-st-ic"><?= ui_icon($ic, 'w-4 h-4') ?></span><span class="tnd-st-l"><?= e($l) ?></span><b class="tnd-st-n" data-cnt="<?= $k ?>"><?= number_format($n) ?></b>
                 </button>
