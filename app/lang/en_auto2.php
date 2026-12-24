@@ -1902,4 +1902,9 @@ return [
     "خطوات الربط" => "Connection steps",
     "تُحفظ كلمة المرور مشفّرة، ونختبر الاتصال برسالة تجربة تصلك أنت فقط." => "Your password is stored encrypted, and we test the connection with a test message sent only to you.",
     "تعذّر الاتصال بخدمة البيانات: %s" => "Could not reach the data service: %s",
+    "هيئة الأشغال العامة «أشغال» (قطر)" => "Public Works Authority “Ashghal” (Qatar)",
+    "جامعة الكويت" => "Kuwait University",
+    "هيئة كهرباء ومياه دبي" => "Dubai Electricity and Water Authority",
+    "المشتريات الحكومية الاتحادية (الإمارات)" => "Federal government procurement (UAE)",
+    "شركة مصافي الجنوب (العراق)" => "South Refineries Company (Iraq)",
 ];

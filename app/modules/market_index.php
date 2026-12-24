@@ -11,7 +11,7 @@
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
 const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
-const MI_V = 9;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 10;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -187,11 +187,12 @@ function mi_rows(): array
     if (!$lock && $c) return $R = $c; // طلب آخر يبنيها الآن: اعرض السابقة
     if (!$c) { $c2 = mi_cache_get('rows', 21600); if ($c2 && ($c2['st'] ?? '') === $st) { if ($lock) try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_mi'))"); } catch (Throwable $e) {} return $R = $c2; } }
     try {
+        $offic = []; if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (($ff['type'] ?? '') === 'table') $offic[$fk] = 1; // البوابات الرسمية تظهر باسمها، وبقية المصادر العامة مجمّعة
         $ag = []; $agN = []; $rows = []; $seen = []; $src = []; $cs = []; $seenDay = mi_day(strtotime(MI_SEEN_SINCE)); $now = time(); $today = mi_day($now); $last = 0;
         $q = db()->query("SELECT id, src, country, name, agency, type, activity, booklet, published_at, deadline, first_seen, last_seen, region FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC");
         while ($t = $q->fetch(PDO::FETCH_ASSOC)) {
             $s = (string)$t['src']; $co = strtoupper((string)$t['country']); if ($co === '' || preg_match('/do not bid|\btest \d{3,}|^[\d\s-]*test\b\s*-/i', (string)$t['name'])) continue; // إعلانات تجريبية
-            $sg = strpos($s, 'f_') === 0 ? 'feeds' : $s; if (!isset($src[$sg])) $src[$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'co' => [], 'last' => ''];
+            $sg = isset($offic[$s]) ? $s : (strpos($s, 'f_') === 0 ? 'feeds' : $s); if (!isset($src[$sg])) $src[$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'co' => [], 'last' => ''];
             if (!isset($cs[$co][$sg])) $cs[$co][$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'last' => ''];
             $dl = $t['deadline'] ? strtotime($t['deadline']) : 0; $open = $dl > $now;
             // نفس الإعلان في أكثر من مصدر: نعدّه مرة واحدة (المصدر الرسمي أولًا)
@@ -399,7 +400,8 @@ function mi_insights(array $D): array
 /** أسماء المصادر كما تُعرض */
 function mi_src_names(): array
 {
-    return ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)'), 'gcc' => t('أخبار المناقصات الخليجية'), 'feeds' => t('مصادر عامة متفرقة')];
+    return ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)'), 'gcc' => t('أخبار المناقصات الخليجية'), 'feeds' => t('مصادر عامة متفرقة'),
+        'f_ashghal' => t('هيئة الأشغال العامة «أشغال» (قطر)'), 'f_kuniv' => t('جامعة الكويت'), 'f_dewa' => t('هيئة كهرباء ومياه دبي'), 'f_uaemof' => t('المشتريات الحكومية الاتحادية (الإمارات)'), 'f_iqsrc' => t('شركة مصافي الجنوب (العراق)')];
 }
 
 /** التقارير الجاهزة: كل تقرير مرشحات ثابتة فوق نفس الحساب */
