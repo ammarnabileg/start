@@ -1174,4 +1174,10 @@ return [
 "البنود في هذه الرسالة" => "Items in this email",
 "أضف بندًا لهذه الرسالة" => "Add an item to this email",
 "هذا آخر بند في الرسالة. حذفه يستبعد هذه الشركة من الإرسال. هل تتابع؟" => "This is the last item in the email. Deleting it removes this company from the send. Continue?",
+"عدّلتَها" => "Edited",
+"شعار الشركة في أعلى كل رسالة" => "Company logo at the top of every email",
+"من ملف الشركة في قاعدة المعرفة" => "From the company profile in the knowledge base",
+"لا يوجد شعار في ملف الشركة" => "No logo in the company profile",
+"أضفه من قاعدة المعرفة ليظهر في أعلى كل رسالة." => "Add it in the knowledge base to show it at the top of every email.",
+"قاعدة المعرفة" => "Knowledge base",
 ];
