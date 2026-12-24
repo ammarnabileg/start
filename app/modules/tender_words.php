@@ -67,7 +67,7 @@ function tnd_ai_plan(): array
         . "\nRules: cover EVERY scope in the profile. For each scope give 8-14 Arabic and 8-14 English search terms, 1-3 words each, exactly as buyers write them in tender titles (Arabic: \"أمن سيبراني\", \"جدار حماية\", \"مركز بيانات\"; English: \"firewall\", \"data center\", \"SCADA\", \"network devices\"). Include common product acronyms of 3+ letters (SIEM, PAM, NAC, PLC). Include spelling variants buyers use (data centre / data center)."
         . " Never give a term that is generic alone (system, network, security, software, maintenance, نظام, شبكات, أمن, صيانة): make it specific (network switches, صيانة الشبكات). Never use a term that also names something else in tenders: \"event management\" means conferences and \"access control\" often means doors, so write \"security event management\" and \"network access control\"."
         . " No company names, no marketing phrases."
-        . " \"activities\": copy exact names from the list, only those where MOST tenders fit the company. \"countries\": ISO-2 codes from the list where the company can realistically bid, based on its service area.",
+        . " \"activities\": copy exact names from the list, only those where MOST tenders fit the company. \"countries\": ISO-2 codes from the list where the company can realistically bid, based on its service area; a company with a regional office in the Gulf can bid in all six GCC countries (SA, AE, QA, KW, BH, OM).",
         "COMPANY PROFILE\n" . $brief . "\n\nACTIVITIES (open / all tenders)\n" . implode("\n", array_map(function ($a, $n) { return '- ' . $a . ' (' . $n['act'] . '/' . $n['all'] . ')'; }, array_keys(array_slice($cat, 0, 260, true)), array_slice($cat, 0, 260, true)))
             . "\n\nCOUNTRIES (open tenders)\n" . implode(', ', array_map(function ($c, $n) { return $c . ' ' . $n; }, array_keys($cos), $cos)), 6000, 'scopes');
     if (!$j || empty($j['scopes'])) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
@@ -77,10 +77,12 @@ function tnd_ai_plan(): array
     if (!$sc) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
     // معرفة الشركة لم تتغير: نضم كلمات الاقتراح السابق لتُراجع من جديد مع الجديدة، فلا تضيع كلمة جيدة بين تشغيل وآخر
     $old = json_decode((string)setting('tnd_ai_' . (int)ws('id'), ''), true); $same = is_array($old) && (int)($old['v'] ?? 0) >= 2 && ($old['sig'] ?? '') === tnd_ai_sig();
-    if ($same) foreach ((array)$old['scopes'] as $s0 => $l0) foreach ((array)$l0 as $w) { $k = tnd_norm((string)$w); if (isset($seen[$k]) || tnd_kw_ok((string)$w) === '') continue; $seen[$k] = 1; $sc[isset($sc[$s0]) ? $s0 : array_key_first($sc)][] = $w; }
+    $live = []; if ($same) { $ow = array_map('strval', array_merge([], ...array_values((array)$old['scopes']))); foreach (tnd_kw_corpus((array)($old['co'] ?? [])) as $t) foreach (tnd_hits($t, $ow, [], [], $ow) as $w) $live[$w] = 1; } // ما له نتائج فقط
+    if ($same) foreach ((array)$old['scopes'] as $s0 => $l0) foreach ((array)$l0 as $w) { $k = tnd_norm((string)$w); if (!isset($live[$w]) || isset($seen[$k]) || tnd_kw_ok((string)$w) === '') continue; $seen[$k] = 1; $sc[isset($sc[$s0]) ? $s0 : array_key_first($sc)][] = $w; }
     $valid = []; foreach ($cat as $a => $_) $valid[tnd_norm($a)] = $a;
     $acts = []; foreach ((array)($j['activities'] ?? []) as $a) { $k = tnd_norm(preg_replace('/\s*\(\d+\/\d+\)\s*$/', '', (string)$a)); if (isset($valid[$k])) $acts[$k] = $valid[$k]; }
     $co = array_values(array_unique(array_filter(array_map(function ($c) { return strtoupper(trim((string)$c)); }, (array)($j['countries'] ?? [])), function ($c) use ($cos) { return isset($cos[$c]); })));
+    if ($same && !empty($old['co'])) $co = array_values(array_unique(array_merge((array)$old['co'], $co))); // لا تختفي دولة بسبب اختلاف رد النموذج
     $d = ['sig' => tnd_ai_sig(), 'at' => gmdate('c'), 'scopes' => $sc, 'activities' => array_slice(array_values($acts), 0, 20), 'co' => $co, 'why' => mb_substr(trim((string)($j['why'] ?? '')), 0, 240), 'found' => [], 'nx0' => $same ? (array)($old['not'] ?? []) : []];
     tnd_ai_draft_save($d); return $d;
 }
@@ -159,7 +161,7 @@ function tnd_ai_check(): array
         foreach ($good as $id) if (tnd_hits($corpus[$id], [$x], [], [], [$x])) return false;
         foreach ($kept as $w) if (tnd_hits(['name' => $w, 'activity' => ''], [$x], [], [], [$x]) || tnd_hits(['name' => $x, 'activity' => ''], [$w], [], [], [$w])) return false;
         foreach (array_keys($bad) as $id) if (isset($corpus[$id]) && tnd_hits($corpus[$id], [$x], [], [], [$x]) && tnd_hits($corpus[$id], $kept, [], [], $kept)) return true; return false; }));
-    $kw = $sc ? array_values(array_slice(array_merge(...array_values($sc)), 0, 300)) : [];
+    $kw = $sc ? array_values(array_slice(array_merge(...array_values($sc)), 0, 400)) : [];
     if (!$kw && !$acts) throw new RuntimeException(t('لم يصل رد صالح من الذكاء الاصطناعي. أعد المحاولة.'));
     $old = json_decode((string)setting('tnd_ai_' . $wid, ''), true); $old = is_array($old) ? $old : [];
     $ai = ['v' => 2, 'activities' => $acts, 'keywords' => $kw, 'scopes' => $sc, 'not' => array_slice($not, 0, 15), 'co' => $d['co'], 'why' => $d['why'], 'sig' => $d['sig'], 'at' => gmdate('c'), 'dropped' => $drop, 'checked' => count($done), 'read' => count($corpus)];
