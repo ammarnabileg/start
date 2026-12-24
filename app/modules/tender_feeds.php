@@ -68,6 +68,20 @@ function tndf_dates(string $s): array
     return $out;
 }
 
+/** تاريخ خانة في جدول بوابة رسمية: «20/12/2026» يوم/شهر/سنة، وغيره بصيغته النصية. نهاية اليوم للموعد النهائي إن لم يُذكر وقت. */
+function tndf_tdate(string $s, bool $end): ?string
+{
+    $s = trim($s); if ($s === '') return null;
+    if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?#i', $s, $m)) {
+        if (!checkdate((int)$m[2], (int)$m[1], (int)$m[3])) return null;
+        $ap = strtoupper((string)($m[6] ?? '')); $h = isset($m[4]) && $m[4] !== '' ? ($ap !== '' ? (int)$m[4] % 12 + ($ap === 'PM' ? 12 : 0) : (int)$m[4]) : null; $mi = (int)($m[5] ?? 0);
+        $hm = ($h === null || ($h === 0 && $mi === 0)) ? ($end ? '23:59:00' : '00:00:00') : sprintf('%02d:%02d:00', $h, $mi);
+        return sprintf('%04d-%02d-%02d ', $m[3], $m[2], $m[1]) . $hm;
+    }
+    $t = preg_match('/\d{4}/', $s) ? strtotime($s) : false; if (!$t || $t < strtotime('2015-01-01')) return null;
+    return date('Y-m-d', $t) . ($end && date('H:i', $t) === '00:00' ? ' 23:59:00' : date(' H:i:s', $t));
+}
+
 /** أقرب تاريخ مستقبلي (لحد سنة) = موعد التقديم، وأقرب تاريخ ماضي = النشر */
 function tndf_pick(array $dates): array
 {
@@ -95,6 +109,21 @@ function tndf_parse(array $f, string $body, string $base): array
             $d = strtotime((preg_match('/\d{1,2}-[A-Za-z]{3}-\d{2}/', $c[4], $dm) ? $dm[0] : '')); $p = strtotime((string)($c[5] ?? ''));
             $items[] = ['title' => $c[0], 'url' => 'https://procurement-notices.undp.org/' . $r[1], 'deadline' => $d ? date('Y-m-d 23:59:00', $d) : null, 'pub' => $p ? date('Y-m-d H:i:s', $p) : null,
                 'agency' => 'UNDP ' . trim(explode('/', $c[2])[1] ?? ''), 'co' => $iso[$o[1]]];
+        }
+        return $items;
+    }
+    if (($f['type'] ?? '') === 'table') { // بوابة رسمية تعرض منافساتها في جدول: الأعمدة محددة في تعريف المصدر
+        $c = (array)($f['cols'] ?? []); if (!isset($c['title']) || !preg_match_all('#<tr\b[^>]*>(.*?)</tr>#isu', $body, $m)) return [];
+        foreach ($m[1] as $tr) {
+            if (!preg_match_all('#<td\b[^>]*>(.*?)</td>#isu', $tr, $td)) continue;
+            $cell = array_map(fn($x) => tndf_txt((string)preg_replace('#<(script|style)\b.*?</\1>#isu', ' ', $x)), $td[1]);
+            $title = trim((string)($cell[(int)$c['title']] ?? '')); if (mb_strlen($title) < 6) continue;
+            $ref = isset($c['ref']) ? trim((string)preg_replace('/\s*View RFx details\s*/i', '', (string)($cell[(int)$c['ref']] ?? ''))) : '';
+            $href = preg_match('#<a\b[^>]*?href\s*=\s*["\']([^"\'\#][^"\']*)["\']#isu', $tr, $h) && stripos($h[1], 'javascript:') !== 0 ? tndf_abs(html_entity_decode($h[1]), $base) : '';
+            $items[] = ['title' => mb_substr($title, 0, 480), 'ref' => mb_substr($ref, 0, 40), 'url' => $href !== '' ? $href : $base . ($ref !== '' ? '#' . rawurlencode($ref) : ''),
+                'deadline' => tndf_tdate((string)($cell[(int)($c['dl'] ?? -1)] ?? ''), true), 'pub' => tndf_tdate((string)($cell[(int)($c['pub'] ?? -1)] ?? ''), false),
+                'agency' => isset($c['agency']) ? preg_replace('/\s*-\s*\([\d\/]+\)\s*$/', '', (string)($cell[(int)$c['agency']] ?? '')) : ''];
+            if (count($items) >= 500) break;
         }
         return $items;
     }
@@ -189,7 +218,7 @@ function tndf_run(array $feeds): array
                 $rows = [];
                 foreach ($items as $it) $rows[] = ['tenderId' => hexdec(substr(md5($key . '|' . $it['url'] . '|' . $it['title']), 0, 15)), 'tenderName' => $it['title'],
                     'agencyName' => (string)(($it['agency'] ?? '') ?: ($f['agency'] ?? $f['name'])), 'country' => strtoupper((string)(($it['co'] ?? '') ?: $f['co'])), 'url' => $it['url'],
-                    'submitionDate' => $it['pub'], 'lastOfferPresentationDate' => $it['deadline']];
+                    'submitionDate' => $it['pub'], 'lastOfferPresentationDate' => $it['deadline'], 'referenceNumber' => (string)($it['ref'] ?? '')];
                 if ($rows) { $r = tnd_ingest($key, $rows); $s['n'] = count($rows); $s['new'] = $r['new']; }
                 else $s['err'] = 'no items';
                 db()->prepare('DELETE FROM tenders WHERE src = ? AND deadline IS NULL AND last_seen < NOW() - INTERVAL 14 DAY')->execute([$key]);

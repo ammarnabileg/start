@@ -630,5 +630,76 @@
   "name": "BahrainTender",
   "url": "https://www.bahraintender.com/",
   "match": "/tender/"
+ },
+ {
+  "key": "ashghal",
+  "co": "QA",
+  "name": "Ashghal",
+  "agency": "Public Works Authority (Ashghal)",
+  "url": "https://www.ashghal.gov.qa/en/Tenders/pages/erptenders.aspx",
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "title": 2,
+   "pub": 3,
+   "dl": 4
+  }
+ },
+ {
+  "key": "kuniv",
+  "co": "KW",
+  "name": "Kuwait University",
+  "agency": "جامعة الكويت",
+  "url": "https://portal.ku.edu.kw/supplier/viewrfqlist.jsp",
+  "type": "table",
+  "cols": {
+   "ref": 1,
+   "title": 4,
+   "pub": 5,
+   "dl": 6
+  }
+ },
+ {
+  "key": "dewa",
+  "co": "AE",
+  "name": "DEWA",
+  "agency": "Dubai Electricity and Water Authority (DEWA)",
+  "url": "https://www.dewa.gov.ae/en/supplier/services/procurement-rfx",
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "title": 1,
+   "pub": 2,
+   "dl": 3
+  }
+ },
+ {
+  "key": "uaemof",
+  "co": "AE",
+  "name": "UAE Ministry of Finance",
+  "agency": "UAE Federal Government",
+  "url": "https://mof.gov.ae/en/public-finance/government-procurement/current-business-opportunities/",
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "agency": 1,
+   "title": 2,
+   "pub": 3,
+   "dl": 4
+  }
+ },
+ {
+  "key": "iqsrc",
+  "co": "IQ",
+  "name": "South Refineries Company",
+  "agency": "شركة مصافي الجنوب (العراق)",
+  "url": "https://src.gov.iq/EN/muaqasat-external.aspx",
+  "type": "table",
+  "cols": {
+   "title": 1,
+   "ref": 2,
+   "pub": 3,
+   "dl": 4
+  }
  }
 ]
