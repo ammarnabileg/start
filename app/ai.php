@@ -40,26 +40,31 @@ function ai_http(string $method, string $path, ?string $key, $body = null, int $
 }
 
 /** طلبات متوازية إلى OpenRouter: يرجع أول رد ناجح (وفيه نص يجتاز $ok إن وُجد) ويقطع البقية */
-function ai_http_race(string $key, array $bodies, int $timeout, ?callable $ok = null): array
+function ai_http_race(string $key, array $bodies, int $timeout, ?callable $ok = null, int $first = 1, float $stagger = 8.0): array
 {
-    $mh = curl_multi_init(); $hs = []; $last = null;
+    // نبدأ بأول $first طلبات، وكل فشل أو تأخر عن $stagger ثانية يُطلق الطلب الاحتياطي التالي فورًا، وأول رد صالح يفوز
+    $mh = curl_multi_init(); $hs = []; $last = null; $win = null; $q = array_values($bodies); $tL = 0.0;
     $headers = ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
-    foreach ($bodies as $b) { $ch = net_curl_init(AI_BASE . '/chat/completions');
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($b, JSON_UNESCAPED_UNICODE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
-        curl_multi_add_handle($mh, $ch); $hs[spl_object_id($ch)] = $ch; }
-    $win = null;
-    do {
-        $st = curl_multi_exec($mh, $running);
-        while ($info = curl_multi_info_read($mh)) { $ch = $info['handle']; $raw = curl_multi_getcontent($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $start = function () use (&$q, &$hs, &$tL, $mh, $timeout, $headers) { if (!$q) return; $b = array_shift($q); $ch = net_curl_init(AI_BASE . '/chat/completions');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($b, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
+        curl_multi_add_handle($mh, $ch); $hs[spl_object_id($ch)] = [$ch, (string)($b['models'][0] ?? '')]; $tL = microtime(true); };
+    for ($i = 0; $i < max(1, $first); $i++) $start();
+    while ($hs) {
+        $st = curl_multi_exec($mh, $running); if ($st !== CURLM_OK) break;
+        while ($info = curl_multi_info_read($mh)) { $ch = $info['handle']; $raw = curl_multi_getcontent($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $m0 = $hs[spl_object_id($ch)][1] ?? '';
             curl_multi_remove_handle($mh, $ch); unset($hs[spl_object_id($ch)]); curl_close($ch);
-            $d = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
-            if ($code >= 400 || !$raw) { $m = $d['error']['message'] ?? ('HTTP ' . $code); $last = new AiException(is_string($m) ? $m : json_encode($m), $code); continue; }
-            $txt = trim((string)($d['choices'][0]['message']['content'] ?? ''));
-            if ($txt === '' || ($ok && !$ok($txt))) { $last = new AiException(t('الموديل رجع رد فاضي.')); continue; }
-            $win = $d; break 2; }
-        if ($running) curl_multi_select($mh, 1.0);
-    } while ($running && $st === CURLM_OK);
-    foreach ($hs as $ch) { curl_multi_remove_handle($mh, $ch); curl_close($ch); } curl_multi_close($mh);
+            $d = is_string($raw) ? (json_decode($raw, true) ?: []) : []; $fin = (string)($d['choices'][0]['finish_reason'] ?? '');
+            if ($code >= 400 || !$raw || isset($d['error'])) { $m = $d['error']['message'] ?? ($info['result'] === CURLE_OPERATION_TIMEDOUT ? t('انتهت مهلة رد النموذج.') : 'HTTP ' . $code); $last = new AiException(is_string($m) ? $m : json_encode($m), $code >= 400 ? $code : (int)($d['error']['code'] ?? 0)); }
+            else { $txt = trim((string)($d['choices'][0]['message']['content'] ?? ''));
+                if ($txt !== '' && (!$ok || $ok($txt))) { $win = $d; break 2; }
+                $last = new AiException($fin === 'length' ? t('انقطع رد النموذج قبل أن يكتمل.') : t('الموديل رجع رد فاضي.')); }
+            error_log('ai_race miss: ' . $m0 . ' http=' . $code . ' finish=' . $fin . ' ' . mb_substr($last->getMessage(), 0, 120));
+            if (in_array($last->getCode(), [401, 403], true)) break 2; // المفتاح نفسه مرفوض
+            $start(); }
+        if ($q && microtime(true) - $tL >= $stagger) $start();
+        if ($hs) curl_multi_select($mh, 0.5);
+    }
+    foreach ($hs as $x) { curl_multi_remove_handle($mh, $x[0]); curl_close($x[0]); } curl_multi_close($mh);
     return [$win, $last];
 }
 
@@ -620,20 +625,20 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
     $models = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return !$vision || !empty($m['vision']); }), 'id');
     if (!$models) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
     $last = null; $groups = array_slice(array_chunk($models, 3), 0, 6);
-    // مهام ثقيلة (كتحليل ملف طويل): نرسل لعدة مجموعات في نفس اللحظة ونأخذ أول رد صالح، بدل انتظار 90 ثانية لكل موديل بطيء
-    if (!empty($GLOBALS['ai_race']) && count($groups) > 1) {
-        $n = max(2, min(count($groups), (int)$GLOBALS['ai_race'])); $ok = $GLOBALS['ai_race_ok'] ?? null;
-        // مجموعة مدفوعة سريعة ضمن الدفعة الأولى: الموديلات المجانية قد تتباطأ كلها معًا، والمدفوعة الرخيصة تنهي عادة في أقل من نصف دقيقة (أقل من سنت للملف)
-        if (empty($c['settings']['or_model'])) {
-            $fast = []; foreach (ai_allowed_models($tier) as $m) if (empty($m['free']) && (!$vision || !empty($m['vision'])) && preg_match('#deepseek|qwen|gemini|gpt-oss|mistral-small|llama-3\.3#i', (string)$m['id'])) { $fast[] = $m['id']; if (count($fast) === 3) break; }
-            if ($fast) { $rest = array_values(array_diff($models, $fast)); $groups = array_merge(array_slice(array_chunk($rest, 3), 0, $n - 1), [$fast], array_slice(array_chunk($rest, 3), $n - 1, 6)); $groups = array_slice($groups, 0, 6); }
+    // مهام ثقيلة (كتحليل ملف طويل): الموديل المدفوع السريع أولًا بلا تفكير (التفكير يستهلك حد الرد كله فيرجع فارغًا)، ثم بدائل عند الفشل أو التأخر
+    if (!empty($GLOBALS['ai_race'])) {
+        $mk = function ($g, $think) use ($messages, $maxTokens) { return ['models' => array_values($g), 'messages' => $messages, 'max_tokens' => max(12000, $maxTokens + 1024), 'temperature' => 0.3, 'reasoning' => $think ? ['effort' => 'low', 'exclude' => true] : ['enabled' => false], 'provider' => ['sort' => 'throughput']]; };
+        $bodies = []; $first = 1;
+        if (!empty($c['settings']['or_model'])) $bodies = [$mk($models, true), $mk($models, true)];
+        else {
+            $paid = array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return empty($m['free']) && (!$vision || !empty($m['vision'])); }), 'id');
+            foreach (['#deepseek#i', '#qwen#i'] as $rx) { $g = array_slice(preg_grep($rx, $paid), 0, 3); if ($g) $bodies[] = $mk($g, false); }
+            if (!$bodies) $first = 3; // المستوى المجاني فقط: نطلق ثلاث مجموعات معًا
+            $rest = array_values(array_filter($models, function ($id) { return !preg_match('#deepseek|qwen#i', $id); }));
+            foreach (array_slice(array_chunk($rest, 3), 0, 6 - count($bodies)) as $g) $bodies[] = $mk($g, true);
         }
-        $mk = function ($g) use ($messages, $maxTokens) { return ['models' => $g, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'reasoning' => ['effort' => 'low', 'exclude' => true], 'provider' => ['sort' => 'throughput']]; };
-        foreach (array_chunk($groups, $n) as $batch) { // دفعة بعد دفعة: لو فشلت الدفعة كلها ننتقل للتي بعدها
-            [$r, $last] = ai_http_race($c['credentials']['api_key'], array_map($mk, $batch), 110, $ok);
-            if ($r) return ['text' => trim((string)$r['choices'][0]['message']['content']), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
-            if ($last && in_array($last->getCode(), [401, 403], true)) throw $last;
-        }
+        [$r, $last] = ai_http_race($c['credentials']['api_key'], $bodies, 110, $GLOBALS['ai_race_ok'] ?? null, $first, !empty($c['settings']['or_model']) ? 40.0 : 8.0);
+        if ($r) return ['text' => trim((string)$r['choices'][0]['message']['content']), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
         $groups = [];
     }
     foreach ($groups as $group) {

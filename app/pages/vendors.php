@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$r || $r['status'] !== 'draft') $J(['ok' => false, 'error' => t('هذه المسودة لم تعد متاحة.')], 404);
         $stt = json_decode((string)$r['state'], true) ?: []; $miss = [];
         if ($r['step'] === 'analyzing') { $jf = vendors_rfq_dir() . '/' . $wid . '_' . (string)($stt['J']['tok'] ?? '') . '.job'; $jj = is_file($jf) ? (json_decode((string)@file_get_contents($jf), true) ?: []) : []; $J(['ok' => true, 'id' => (int)$r['id'], 'step' => 'analyzing', 'p' => $jj['p'] ?? null, 'el' => isset($jj['at']) ? time() - (int)$jj['at'] : 0, 'file' => (string)$r['file_name']]); } $sto = json_decode((string)$r['state']) ?: new stdClass(); // كائنات JSON تبقى كائنات ({} لا تتحوّل إلى [])
-        preg_match_all('/"tok":"([a-f0-9]{24})","name":"((?:[^"\\]|\\.)*)"/', (string)$r['state'], $m, PREG_SET_ORDER);
+        preg_match_all('/"tok":"([a-f0-9]{24})","name":"((?:[^"\\\\]|\\\\.)*)"/', (string)$r['state'], $m, PREG_SET_ORDER);
         foreach ($m as $x) if (!vendors_rfq_file($wid, $x[1])) $miss[$x[1]] = json_decode('"' . $x[2] . '"');
         if (!empty($stt['J']['tok']) && !vendors_rfq_file($wid, (string)$stt['J']['tok'])) $miss[(string)$stt['J']['tok']] = (string)($stt['J']['file'] ?? '');
         $J(['ok' => true, 'id' => (int)$r['id'], 'step' => (string)$r['step'], 'state' => $sto, 'missing' => (object)$miss]);
