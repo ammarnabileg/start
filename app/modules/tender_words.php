@@ -36,7 +36,7 @@ function tnd_kw_ok(string $w): string
 {
     static $stop = null;
     if ($stop === null) $stop = array_flip(array_map('tnd_norm', ['system', 'systems', 'service', 'services', 'supply', 'project', 'maintenance', 'support', 'license', 'licenses', 'software', 'solution', 'solutions', 'equipment', 'management', 'installation', 'implementation', 'consultancy', 'consulting', 'security', 'digital', 'technology', 'network', 'monitoring', 'control', 'development', 'infrastructure', 'automation', 'assessment', 'platform', 'program', 'storage', 'design', 'operation',
-        'توريد', 'تركيب', 'صيانة', 'تشغيل', 'تطوير', 'خدمات', 'نظام', 'أنظمة', 'مشروع', 'أجهزة', 'برامج', 'رخص', 'تراخيص', 'تجديد', 'دعم فني', 'أمن', 'حماية', 'إدارة', 'شبكات', 'شبكة', 'استشارات', 'توريد وتركيب', 'أمنية', 'مراقبة', 'تشغيل وصيانة', 'دراسة', 'تقييم', 'حلول']));
+        'توريد', 'تركيب', 'صيانة', 'تشغيل', 'تطوير', 'خدمات', 'نظام', 'أنظمة', 'مشروع', 'أجهزة', 'برامج', 'رخص', 'تراخيص', 'تجديد', 'دعم فني', 'أمن', 'حماية', 'إدارة', 'شبكات', 'شبكة', 'استشارات', 'توريد وتركيب', 'أمنية', 'مراقبة', 'تشغيل وصيانة', 'دراسة', 'تقييم', 'حلول', 'بنية تحتية', 'البنية التحتية', 'البيانات', 'استشارات فنية', 'خدمات استشارية', 'الدعم الفني', 'المراقبة', 'الصيانة', 'التشغيل', 'الأنظمة', 'الشبكة', 'الأجهزة', 'technical auditor', 'infrastructure works', 'camera', 'maintenance services', 'consultancy services', 'professional services', 'technical support']));
     $w = trim(preg_replace('/\s+/u', ' ', preg_replace('/[()\[\]"«»،,;:]+/u', ' ', $w)));
     $ar = (bool)preg_match('/\p{Arabic}/u', $w); $n = tnd_norm($w);
     if ($n === '' || isset($stop[$n]) || mb_strlen($w) > 40 || substr_count($w, ' ') > 3) return '';
@@ -121,7 +121,9 @@ function tnd_ai_more(): array
 function tnd_ai_check(): array
 {
     $wid = (int)ws('id'); $d = tnd_ai_draft(); $all = array_merge(...array_values($d['scopes'])); $corpus = tnd_kw_corpus($d['co']); $by = []; $pick = [];
-    foreach ($corpus as $id => $t) { foreach (tnd_hits($t, $all, [], [], $all) as $w) if (count($by[$w] ?? []) < 14) { $by[$w][] = $id; $pick[$id] = 1; } }
+    foreach ($corpus as $id => $t) { foreach (tnd_hits($t, $all, [], [], $all) as $w) $by[$w][] = $id; }
+    // عيّنة موزّعة على كل نتائج الكلمة لا أولها فقط
+    foreach ($by as $w => $l) { if (count($l) > 16) { $st = count($l) / 16; $l = array_map(function ($i) use ($l, $st) { return $l[(int)($i * $st)]; }, range(0, 15)); $by[$w] = $l; } foreach ($l as $id) $pick[$id] = 1; }
     foreach ($d['activities'] as $a) { $k = tnd_norm($a); $n = 0; foreach ($corpus as $id => $t) { if ($n >= 14) break; if ($t['activity'] !== '' && tnd_norm(tnd_act_group($t['activity'])) === $k) { $by['#' . $a][] = $id; $pick[$id] = 1; $n++; } } }
     if (!isset($d['q3'])) { $d['q3'] = array_chunk(array_slice(array_keys($pick), 0, 480), 160); $d['bad'] = $d['done'] = $d['nx'] = []; $d['parts'] = count($d['q3']); }
     $part = array_values(array_filter((array)array_shift($d['q3']), function ($id) use ($corpus) { return isset($corpus[$id]); }));
