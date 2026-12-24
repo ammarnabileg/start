@@ -8,6 +8,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     if ($a === 'detail') { session_write_close(); @set_time_limit(60);
         try { $J(['ok' => true, 'd' => tnd_view((int)($_POST['id'] ?? 0))]); } catch (Throwable $e) { $J(['ok' => false]); } }
+    if ($a === 'bidder') { session_write_close();
+        $r = array_map(fn($x) => ['id' => (int)$x['id'], 'n' => (string)$x['name'], 'a' => (string)$x['agency'], 'd' => $x['deadline'] ? fmt_date($x['deadline'], 'd/m/Y') : '', 'v' => $x['amount'] === null ? '' : number_format((float)($x['win'] && $x['awarded'] !== null ? $x['awarded'] : $x['amount'])) . ' ' . tnd_cur((string)$x['cur']), 'w' => (int)$x['win'], 'u' => tnd_url($x + ['id_str' => '', 'ref' => '', 'url' => ''])], tb_company((string)($_POST['k'] ?? '')));
+        $J(['ok' => true, 'r' => $r]); }
     // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، بيسحب كل ساعة بحد أقصى (محمي داخليًا)، ومابيعطّلش العرض
     if ($a === 'autopull') {
         session_write_close(); ignore_user_abort(true); @set_time_limit(600);
@@ -136,10 +139,11 @@ $h = tnd_health();
 $rows = tnd_list(true, 6000);
 $seen = array_flip(array_column($rows, 'id'));
 foreach (['fav', 'applied'] as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
-$counts = ['eval' => 0, 'match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
+foreach (tnd_with_bids() as $t) if (!isset($seen[$t['id']])) { $rows[] = $t; $seen[$t['id']] = 1; }
+$counts = ['res' => 0, 'eval' => 0, 'match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
 foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] || strtotime($t['deadline']) > time(); $evx = !$act && strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS;
     if ($t['hits'] && !$hid && $act) $counts['match']++; if ($t['hits'] && !$hid && $act && $t['deadline'] && strtotime($t['deadline']) < time() + 3 * 86400) $counts['soon']++;
-    if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts['all']++; if (!$hid && $evx) $counts['eval']++; }
+    if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts['all']++; if (!$hid && $evx) $counts['eval']++; if (!$hid && !$act && $t['hits'] && (int)($t['bids_n'] ?? 0) > 0) $counts['res']++; }
 // قيم الفلاتر (فاسِت): الدولة، المنطقة، النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
 $facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
 foreach ($rows as $t) {
@@ -503,7 +507,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
             <div class="tnd-status">
               <?php foreach ([['match', 'match=1', t('تناسبك'), $counts['match'], 'spark'], ['soon', 'soon=1', t('تنتهي خلال 3 أيام'), $counts['soon'], 'timer'],
                   ['fav', 'mark=fav', t('المحفوظة'), $counts['fav'], 'star'], ['applied', 'mark=applied', t('قدّمت عليها'), $counts['applied'], 'check'],
-                  ['all', 'act=1', t('كل النشطة'), $counts['all'], 'file'], ['eval', 'ev=1', t('تحت التقييم'), $counts['eval'], 'timer']] as $i => [$k, $test, $l, $n, $ic]): ?>
+                  ['all', 'act=1', t('كل النشطة'), $counts['all'], 'file'], ['eval', 'ev=1', t('تحت التقييم'), $counts['eval'], 'timer'], ['res', 'res=1', t('عُرف المتقدمون'), $counts['res'], 'users']] as $i => [$k, $test, $l, $n, $ic]): ?>
                 <button type="button" class="tnd-st tnd-st-<?= $k ?><?= $i === 0 ? ' mk-on' : '' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>">
                   <span class="tnd-st-ic"><?= ui_icon($ic, 'w-4 h-4') ?></span><span class="tnd-st-l"><?= e($l) ?></span><b class="tnd-st-n" data-cnt="<?= $k ?>"><?= number_format($n) ?></b>
                 </button>
@@ -572,10 +576,10 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                 $D[] = [(int)$t['id'], (string)$t['name'], (string)$t['agency'], (string)$t['branch'], trim((string)($t['region'] ?? '')), trim((string)$t['activity']), (string)$t['type'], (string)$t['ref'],
                   $bk, $dlTxt, $t['inquiry_at'] ? fmt_date($t['inquiry_at'], 'd/m/Y') : '', $t['published_at'] ? fmt_date($t['published_at'], 'd/m/Y') : '', tnd_url($t), array_values($t['hits']),
                   !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', $d, (string)$t['mark'], $act ? 1 : 0, $ev ? 1 : 0, strtotime($t['first_seen']) > time() - 86400 ? 1 : 0,
-                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity'])]; }
+                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0)]; }
               $crmOk = module_enabled('crm') && can('crm.view');
-              $TC = ['flags' => $flags, 'crm' => $crmOk, 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
-                'L' => ['eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'today' => t('النهارده'), 'days' => t('%s يوم', '%s'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '']]; ?>
+              $TC = ['flags' => $flags, 'crm' => $crmOk, 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'users' => ui_icon('users', 'w-3 h-3'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
+                'L' => ['bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'today' => t('النهارده'), 'days' => t('%s يوم', '%s'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '']]; ?>
             <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC, 'r' => $D], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
             <script>
             (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c, body = document.currentScript.parentNode, frag = document.createDocumentFragment();
@@ -583,20 +587,20 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
               function hl(txt, hits) { var h = esc(txt); (hits || []).filter(Boolean).sort(function (a, b) { return b.length - a.length; }).forEach(function (w) { var e = esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); h = h.replace(new RegExp('(' + e + ')', 'gi'), '<mark>$1</mark>'); }); return h; }
               window.tndFill = function (r) { if (!r._t) return; var t = r._t; r._t = null; var I = C.ic, L = C.L, d = t[15], act = t[17], ev = t[18], m = t[16];
                 r.dataset.j = JSON.stringify({ id: t[0], name: t[1], agency: t[2], branch: t[3], region: t[4], activity: t[5], type: t[6], ref: t[7], booklet: t[8], deadline: t[9], inquiry: t[10], published: t[11], url: t[12], hits: t[13], lead: t[14], days: d });
-                var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), lbl = d === null ? '·' : (!act ? (ev ? L.eval : L.ended) : (d === 0 ? L.today : L.days.replace('%s', d))), f = C.flags[t[23]] || ['', ''];
+                var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), nb = t[25] || 0, lbl = d === null ? '·' : (!act ? (nb ? (t[26] === 2 ? L.won : L.opened) : ev ? L.eval : L.ended) : (d === 0 ? L.today : L.days.replace('%s', d))), f = C.flags[t[23]] || ['', ''];
                 r.innerHTML = '<label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="' + esc(L.sel) + '"></label>'
                   + '<div class="t-card-top"><span class="t-dl ' + cls + '"><b>' + esc(lbl) + '</b>' + (t[9] ? '<small dir="ltr">' + esc(t[9]) + '</small>' : '') + '</span><span class="t-co" title="' + esc(f[1]) + '">' + f[0] + ' ' + esc(t[23]) + '</span></div>'
                   + '<h3 class="t-name" dir="auto">' + (t[19] ? '<span class="t-tag t-tag-new">' + esc(L.new) + '</span>' : '') + '<span class="t-tag t-tag-mark ' + (m === 'fav' || m === 'applied' ? '' : 'hidden') + '" data-mark-pill>' + esc(L['m' + m] || '') + '</span>' + hl(t[1], t[13]) + '</h3>'
                   + '<div class="t-agency">' + I.id + '<span class="min-w-0" style="overflow-wrap:anywhere">' + esc(t[2] || '-') + (t[3] && t[3] !== t[2] ? ' · ' + esc(t[3]) : '') + '</span></div>'
-                  + '<div class="t-meta">' + (t[5] ? '<span class="t-chip">' + I.spark + esc(t[5]) + '</span>' : '') + (t[6] ? '<span class="t-chip">' + I.file + esc(t[6]) + '</span>' : '') + (t[8] ? '<span class="t-chip">' + I.file + esc(L.booklet) + ': ' + esc(t[8]) + '</span>' : '') + '</div>'
+                  + '<div class="t-meta">' + (nb ? '<span class="t-chip t-chip-b">' + I.users + esc(nb === 1 ? L.bid1 : nb === 2 ? L.bid2 : (nb % 100 >= 3 && nb % 100 <= 10 ? L.bidN : L.bidM).replace('%s', nb)) + '</span>' : '') + (t[5] ? '<span class="t-chip">' + I.spark + esc(t[5]) + '</span>' : '') + (t[6] ? '<span class="t-chip">' + I.file + esc(t[6]) + '</span>' : '') + (t[8] ? '<span class="t-chip">' + I.file + esc(L.booklet) + ': ' + esc(t[8]) + '</span>' : '') + '</div>'
                   + '<div class="t-card-acts"><button type="button" class="t-act' + (m === 'fav' ? ' on' : '') + '" data-a="fav" title="' + esc(L.fav) + '" data-mk-stop>' + I.star + '</button>'
                   + '<button type="button" class="t-act' + (m === 'applied' ? ' on' : '') + '" data-a="applied" title="' + esc(L.applied) + '" data-mk-stop>' + I.check + '</button>'
                   + (C.crm ? '<button type="button" class="t-act" data-a="deal" title="' + esc(L.deal) + '" data-mk-stop>' + I.up + '</button>' : '')
                   + '<button type="button" class="t-act" data-a="hidden" title="' + esc(L.hidden) + '" data-mk-stop>' + I.x + '</button><span class="flex-1"></span>'
                   + '<a class="t-open" href="' + esc(t[12]) + '" target="_blank" rel="noopener" title="' + esc(L.open) + '" data-mk-stop>' + esc(L.src) + ' ' + I.link + '</a></div>'; };
               J.r.forEach(function (t) { var a = document.createElement('article'), hid = t[16] === 'hidden', act = t[17], ev = t[18], d = t[15], low = function (x) { return String(x || '').toLowerCase(); };
-                a.className = 't-card' + (ev ? ' t-ev' : ''); a.setAttribute('data-mk-row', ''); var ds = a.dataset;
-                ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.act = act && !hid ? 1 : 0; ds.mark = t[16];
+                a.className = 't-card' + (ev && !t[25] ? ' t-ev' : ''); a.setAttribute('data-mk-row', ''); var ds = a.dataset;
+                ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.res = !act && !hid && t[25] && t[13].length ? 1 : 0; ds.act = act && !hid ? 1 : 0; ds.mark = t[16];
                 ds.q = low(t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + t[5] + ' ' + t[7]); ds.sName = low(t[1]); ds.sAct = low(t[5]); ds.sDl = t[20]; ds.sBk = t[21]; ds.sType = t[6];
                 ds.fSrc = t[22]; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; frag.appendChild(a); });
               body.appendChild(frag);
@@ -641,7 +645,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'marks' => $L,
         'L' => ['err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
         'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),
-        'needT' => t('أضف خدمات شركتك أو كلمات المتابعة لنقدّر لك ملاءمة كل منافسة.'), 'qual' => t('اكتمال بيانات المنافسة'), 'qualN' => t('ما نشره المصدر من تفاصيل المنافسة'), 'miss' => t('غير منشور: %s'), 'why' => t('لماذا هذه الفرصة؟'), 'warn' => t('انتبه إلى'), 'desc' => t('وصف المنافسة'), 'docs' => t('الكراسة وجدول الكميات'), 'docsP' => t('ثمن الوثائق: %s'), 'openS' => t('افتح المصدر'), 'more' => t('عرض المزيد'), 'less' => t('عرض أقل'), 'noD' => t('لم ينشر المصدر تفاصيل إضافية لهذه المنافسة.'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
+        'needT' => t('أضف خدمات شركتك أو كلمات المتابعة لنقدّر لك ملاءمة كل منافسة.'), 'qual' => t('اكتمال بيانات المنافسة'), 'qualN' => t('ما نشره المصدر من تفاصيل المنافسة'), 'miss' => t('غير منشور: %s'), 'why' => t('لماذا هذه الفرصة؟'), 'warn' => t('انتبه إلى'), 'desc' => t('وصف المنافسة'), 'docs' => t('الكراسة وجدول الكميات'), 'docsP' => t('ثمن الوثائق: %s'), 'openS' => t('افتح المصدر'), 'more' => t('عرض المزيد'), 'less' => t('عرض أقل'), 'noD' => t('لم ينشر المصدر تفاصيل إضافية لهذه المنافسة.'), 'bT' => t('المتقدمون إلى المنافسة'), 'bW' => t('رست عليه'), 'bO' => t('بقية المتقدمين'), 'bA' => t('الشركات المتقدمة'), 'bAw' => t('قيمة الترسية'), 'bOf' => t('العرض %s'), 'bNo' => t('لم يُنشر المبلغ'), 'bH' => t('شارك في %s منافسات أخرى'), 'bH1' => t('شارك في منافسة أخرى'), 'bH2' => t('شارك في منافستين أخريين'), 'bHm' => t('شارك في %s منافسة أخرى'), 'bHw' => t('فاز بـ %s'), 'bHl' => t('نحمّل مشاركاته…'), 'bMore' => t('عرض كل المتقدمين (%s)'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/tenders.js?v=<?= asset_v('assets/tenders.js') ?>"></script>
