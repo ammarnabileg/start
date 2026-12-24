@@ -1834,3 +1834,16 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .uc-steps{margin:0;padding-inline-start:1.25rem;display:flex;flex-direction:column;gap:.3rem;list-style:decimal}.uc-steps li{line-height:1.6;padding-inline-start:.15rem}.uc-steps li::marker{color:rgb(var(--brand-600));font-weight:700}
 .uc-steps-l{display:inline-flex;align-items:center;gap:.25rem;margin-top:.55rem;font-weight:700;color:rgb(var(--brand-700));text-decoration:none;font-size:.78rem}.uc-steps-l:hover{text-decoration:underline}
 .uc-steps-n{margin-top:.45rem;font-size:.72rem;color:rgb(var(--ink-500));border-top:1px dashed rgb(var(--ink-200));padding-top:.4rem}
+/* مسودات التسعير */
+.rfqh-st-draft{background:rgb(254 243 199);color:rgb(146 64 14)}.rfqh-st-draft i{background:rgb(217 119 6)}
+.rfqh-dot-draft{color:rgb(217 119 6)}
+.rfqh-tr.rfqh-dr{background:repeating-linear-gradient(135deg,transparent 0 14px,rgb(254 243 199/.25) 14px 28px)}
+.rfqh-ic.rfqh-ic-d{background:rgb(254 243 199);color:rgb(180 83 9);font-size:1rem}
+.rfqh-dsteps{display:flex;flex-direction:column;gap:.3rem;align-items:flex-start}
+.rfqh-dbar{display:flex;gap:3px}.rfqh-dbar i{width:22px;height:5px;border-radius:9px;background:rgb(var(--ink-200))}.rfqh-dbar i.done{background:rgb(var(--brand-500))}.rfqh-dbar i.on{background:rgb(217 119 6)}
+.rfqh-dsteps small{font-size:.72rem;color:rgb(var(--ink-500));font-weight:600}.rfqh-dsteps small.bad{color:rgb(220 38 38)}
+.rfqh-dact{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.rfqh-go{font-size:.74rem;font-weight:700;color:rgb(var(--brand-700));background:rgb(var(--brand-50));border-radius:99px;padding:.15rem .55rem;white-space:nowrap}
+.rfqh-ddel{width:24px;height:24px;display:inline-grid;place-items:center;border-radius:8px;color:rgb(var(--ink-400));font-size:.75rem;cursor:pointer}.rfqh-ddel:hover{background:rgb(254 226 226);color:rgb(185 28 28)}
+.dark .rfqh-st-draft,.dark .rfqh-ic.rfqh-ic-d{background:rgb(120 53 15/.45);color:rgb(253 230 138)}
+.dark .rfqh-tr.rfqh-dr{background:repeating-linear-gradient(135deg,transparent 0 14px,rgb(120 53 15/.12) 14px 28px)}
