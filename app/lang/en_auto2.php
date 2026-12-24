@@ -1706,4 +1706,5 @@ return [
     "معلّق" => "Suspended",
     "مقبول بشرط" => "Accepted with condition",
     "ملفين منفصلين ( فني ومالي)" => "Two separate files (technical and financial)",
+    "تعذّر جلب نتيجة هذه المنافسة من اعتماد الآن. أعد فتحها بعد قليل." => "Could not get this tender's result from Etimad right now. Please open it again shortly.",
 ];

@@ -117,9 +117,10 @@ function tb_etimad_tick(int $max = 40, int $sec = 75, ?callable $onAward = null)
     foreach (array_merge($a, $b) as $t) {
         if (time() - $t0 > $sec) break;
         try { $s = tb_etimad($t); } catch (Throwable $e) { $s = -1; }
+        if ($s === -1 && time() - $t0 < $sec - 12) { sleep(10); try { $s = tb_etimad($t); } catch (Throwable $e) { $s = -1; } } // يطلب الموقع التمهّل (429): ننتظر المدة التي يحددها ثم نعيد مرة واحدة
         $r['scan']++; if ($s === -1) { $r['fail']++; db()->prepare('UPDATE tenders SET bids_at = UTC_TIMESTAMP() WHERE id = ?')->execute([(int)$t['id']]); // تعود لاحقًا ولا توقف الطابور
             if (++$bad >= 2) break; } else { $bad = 0; if ($s === TB_AWARD) { $r['aw']++; if ($onAward) { try { $onAward($t); } catch (Throwable $e) {} } } }
-        usleep(350000);
+        usleep(1100000);
     }
     return $r;
 }
@@ -190,9 +191,10 @@ function tb_rows(int $tid): array
 function tb_view(array $t, bool $live = true): array
 {
     tb_db(); $closed = $t['deadline'] && strtotime((string)$t['deadline']) < time(); $src = (string)$t['src']; $can = in_array($src, ['etimad', 'bahrain'], true);
-    if ($live && !(defined('DEMO_MODE') && DEMO_MODE) && tb_due($t)) { try { tb_etimad($t); } catch (Throwable $e) {} $s = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $s->execute([(int)$t['id']]); $t = $s->fetch(PDO::FETCH_ASSOC) ?: $t; }
+    $off = false; if ($live && !(defined('DEMO_MODE') && DEMO_MODE) && tb_due($t)) { try { $off = tb_etimad($t) === -1; } catch (Throwable $e) { $off = true; } $s = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $s->execute([(int)$t['id']]); $t = $s->fetch(PDO::FETCH_ASSOC) ?: $t; }
     $rows = tb_rows((int)$t['id']); $st = (int)($t['bids_st'] ?? 0);
     if (!$rows) {
+        if ($off) return ['st' => $st, 'note' => t('تعذّر جلب نتيجة هذه المنافسة من اعتماد الآن. أعد فتحها بعد قليل.')];
         $m = $st === TB_EMPTY ? t('أُغلقت المنافسة دون أن يتقدم إليها أحد.') : (!$can ? '' : (!$closed ? ($src === 'etimad' ? t('تُعلن أسماء المتقدمين ومبالغهم على اعتماد بعد الترسية، وسنعرضها هنا تلقائيًّا.') : t('تُعلن أسماء المتقدمين ومبالغهم بعد جلسة فتح العروض، وسنعرضها هنا تلقائيًّا.'))
             : ($src === 'etimad' ? t('لم تُعلن الجهة نتيجة الترسية بعد. نعيد الفحص تلقائيًّا ونعرض المتقدمين فور إعلانهم.') : t('لم تُنشر نتيجة فتح العروض لهذه المنافسة بعد.'))));
         return ['st' => $st, 'note' => $m];
