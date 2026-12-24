@@ -1196,4 +1196,9 @@ return [
 "%s بنود" => "%s items",
 "بند واحد" => "1 item",
 "كل تسعيراتها" => "All its quotes",
+"قد يستغرق ذلك دقيقة أو أكثر للملفات الكبيرة، أبقِ النافذة مفتوحة." => "This can take a minute or more for large files. Keep this window open.",
+"حجم الملف أكبر من المسموح على الخادم." => "The file is larger than the server allows.",
+"تعذّر الاتصال بالخادم مؤقتًا. أعد المحاولة بعد قليل." => "Couldn't reach the server. Try again in a moment.",
+"انتهت مهلة التحليل. أعد المحاولة." => "The analysis timed out. Please try again.",
+"استغرق التحليل وقتًا أطول من المتوقع. جرّب ملفًا أصغر أو أعد المحاولة." => "The analysis took longer than expected. Try a smaller file or try again.",
 ];
