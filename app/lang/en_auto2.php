@@ -1252,4 +1252,6 @@ return [
 "أعد تحليل الملف، أو أدخل البنود يدويًا." => "Analyze the file again, or enter the items manually.",
 "لم تُستخرج بنود من هذا الملف بعد. أعد تحليل الملف، أو أدخل البنود يدويًا." => "No items have been extracted from this file yet. Analyze it again, or enter the items manually.",
 "الملف لم يعد متاحًا. ارفعه من جديد." => "The file is no longer available. Upload it again.",
+"انقطع رد النموذج قبل أن يكتمل." => "The model's reply was cut off before it finished.",
+"انتهت مهلة رد النموذج." => "The model took too long to reply.",
 ];
