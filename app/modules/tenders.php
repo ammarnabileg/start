@@ -1382,14 +1382,25 @@ function tnd_feed_export(bool $force = false): void
 }
 
 /** تفاصيل منافسة كاملة من صفحة مصدرها (تتخزن أول مرة). بيرجّع ['facts'=>[[k,v]],'story'=>[[h|p, text]],'sources'=>[[name,url]]]. */
-function tnd_detail(int $id): array
+function tnd_detail(int $id, bool $fresh = true): array
 {
     $pdo = db();
     try { $pdo->exec("ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL"); } catch (Throwable $e) {}
     $st = $pdo->prepare('SELECT * FROM tenders WHERE id=?'); $st->execute([$id]); $t = $st->fetch();
     if (!$t) return [];
-    if (!empty($t['detail'])) { $d = json_decode((string)$t['detail'], true); if (is_array($d)) return $d; }
-    if (defined('DEMO_MODE') && DEMO_MODE) return []; // الديمو: صفر اتصال خارجي
+    $old = !empty($t['detail']) ? json_decode((string)$t['detail'], true) : null; $old = is_array($old) ? $old : null;
+    if (defined('DEMO_MODE') && DEMO_MODE) return $old ?? []; // الديمو: صفر اتصال خارجي
+    // المصادر الرسمية: حقائق موسّعة تتجدد للمنافسات المفتوحة. الصفحة العامة (fresh=false) تكتفي بالمحفوظ
+    if (function_exists('tdx_has') && tdx_has($t) && ($old === null || ($fresh && tdx_stale($t, $old)))) {
+        try { $new = tdx_fetch($t); } catch (Throwable $e) { $new = null; }
+        if ($new) {
+            if (!$new['story'] && !empty($old['story'])) $new['story'] = $old['story'];
+            if (!empty($new['part']) && !empty($old['x'])) $new['x'] += (array)$old['x'];
+            try { $pdo->prepare('UPDATE tenders SET detail = ? WHERE id = ?')->execute([json_encode($new, JSON_UNESCAPED_UNICODE), $id]); } catch (Throwable $e) {}
+            return $new;
+        }
+    }
+    if ($old !== null) return $old;
     $url = tnd_url($t); $d = [];
     $clean = fn($s) => trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$s), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
     if (preg_match('#gcctendernews\.com/ar/(opportunities/[a-z0-9\-]+)/#', $url, $m)) {
@@ -1441,6 +1452,13 @@ function tnd_detail(int $id): array
     }
     if ($d) { try { $pdo->prepare('UPDATE tenders SET detail=? WHERE id=?')->execute([json_encode($d, JSON_UNESCAPED_UNICODE), $id]); } catch (Throwable $e) {} }
     return $d;
+}
+
+/** اسم المصدر المختصر للعرض */
+function tnd_src_name(array $t): string
+{
+    $m = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)')];
+    return $m[$t['src']] ?? (str_starts_with((string)$t['src'], 'f_wb') ? t('البنك الدولي') : t('المصدر'));
 }
 
 /** علم الدولة SVG (الإيموجي مابيظهرش على ويندوز). */

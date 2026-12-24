@@ -7,7 +7,7 @@ $J = function ($a, int $code = 200) { http_response_code($code); header('Content
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     if ($a === 'detail') { session_write_close(); @set_time_limit(60);
-        try { $J(['ok' => true, 'd' => tnd_detail((int)($_POST['id'] ?? 0))]); } catch (Throwable $e) { $J(['ok' => false]); } }
+        try { $J(['ok' => true, 'd' => tnd_view((int)($_POST['id'] ?? 0))]); } catch (Throwable $e) { $J(['ok' => false]); } }
     // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، بيسحب كل ساعة بحد أقصى (محمي داخليًا)، ومابيعطّلش العرض
     if ($a === 'autopull') {
         session_write_close(); ignore_user_abort(true); @set_time_limit(600);
@@ -627,19 +627,21 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
       <div class="p-5 space-y-4">
         <div id="td-hits" class="flex flex-wrap gap-1.5"></div>
         <dl id="td-meta" class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm"></dl>
-        <div id="td-more" class="space-y-3 text-sm leading-7 text-ink-800" dir="auto"></div>
+        <div id="td-more" class="tv"></div>
         <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-ink-100" id="td-acts">
           <button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="fav"><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('احفظ')) ?></button>
           <button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="applied"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('قدّمت عليها')) ?></button>
-          <?php if (module_enabled('crm') && can('crm.view')): ?><button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="deal"><?= ui_icon('user_plus', 'w-4 h-4') ?><?= e(t('حوّلها لصفقة في العملاء')) ?></button><?php endif; ?>
-          <a id="td-lead" href="#" class="link text-sm hidden"><?= e(t('الصفقة في العملاء')) ?></a>
-          <a id="td-wa" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm"><?= e(t('ابعتها لزميلك')) ?></a><button type="button" id="td-cp" class="btn-ghost !py-1.5 !text-sm"><?= e(t('انسخ الرابط')) ?></button><span class="ms-auto"></span><a id="td-url" href="#" target="_blank" rel="noopener" class="btn-primary !py-1.5 !text-sm"><?= e(t('افتحها في المصدر')) ?> ↗</a>
+          <a id="td-wa" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm"><?= e(t('أرسلها إلى زميلك')) ?></a><button type="button" id="td-cp" class="btn-ghost !py-1.5 !text-sm"><?= e(t('نسخ الرابط')) ?></button><span class="ms-auto"></span>
+          <a id="td-url" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm"><?= e(t('عرض المنافسة الأصلية')) ?> ↗</a>
+          <?php if (module_enabled('crm') && can('crm.view')): ?><button type="button" id="td-bid" class="btn-primary !py-1.5 !text-sm" data-a="deal" title="<?= e(t('تُنشأ لها صفقة في العملاء لمتابعة التقديم')) ?>"><?= ui_icon('send', 'w-4 h-4') ?><?= e(t('ابدأ التقديم')) ?></button><?php endif; ?>
+          <a id="td-lead" href="#" class="btn-primary !py-1.5 !text-sm hidden"><?= e(t('افتح الصفقة في العملاء')) ?></a>
         </div>
       </div>
     </dialog>
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'marks' => $L,
         'L' => ['err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
-        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('بنحمّل التفاصيل…'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
+        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),
+        'needT' => t('أضف خدمات شركتك أو كلمات المتابعة لنقدّر لك ملاءمة كل منافسة.'), 'qual' => t('اكتمال بيانات المنافسة'), 'qualN' => t('ما نشره المصدر من تفاصيل المنافسة'), 'miss' => t('غير منشور: %s'), 'why' => t('لماذا هذه الفرصة؟'), 'warn' => t('انتبه إلى'), 'desc' => t('وصف المنافسة'), 'docs' => t('الكراسة وجدول الكميات'), 'docsP' => t('ثمن الوثائق: %s'), 'openS' => t('افتح المصدر'), 'more' => t('عرض المزيد'), 'less' => t('عرض أقل'), 'noD' => t('لم ينشر المصدر تفاصيل إضافية لهذه المنافسة.'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/tenders.js?v=<?= asset_v('assets/tenders.js') ?>"></script>

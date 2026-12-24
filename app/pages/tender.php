@@ -8,7 +8,7 @@ if (current_user()) redirect(url('tenders'));
 $_SESSION['after_login'] = 'index.php?p=tenders';
 $siteName = setting('site_name', 'Shohad');
 $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
-$d = []; try { $d = tnd_detail($id); } catch (Throwable $e) {}
+$d = []; try { $d = tnd_detail($id, false); } catch (Throwable $e) {}
 $facts = (array)($d['facts'] ?? []);
 $story = trim(implode(' ', array_map(function ($x) { return is_array($x) ? (string)end($x) : (string)$x; }, (array)($d['story'] ?? []))));
 $dl = $t['deadline'] ? strtotime((string)$t['deadline']) : 0; $left = $dl ? (int)ceil(($dl - time()) / 86400) : null;
