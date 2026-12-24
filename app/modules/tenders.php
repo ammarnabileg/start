@@ -1127,7 +1127,11 @@ function tnd_awards_ensure(): void
             INDEX aw (awarded_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     } catch (Throwable $e) { /* موجود أصلاً أو هيتعمل بالمايجريشن */ }
-    try { db()->exec('ALTER TABLE gcc_awards ADD COLUMN detail MEDIUMTEXT NULL'); } catch (Throwable $e) { /* العمود موجود */ }
+    // أعمدة أُضيفت لاحقًا: تُفحص مرة واحدة لا مع كل طلب. hidden = خبر ليس ترسية أو خارج المنطقة: يبقى في الجدول حتى لا يُسحب ثانية، ولا يظهر في أي قائمة
+    if ((string)setting('gcc_awards_cols', '') !== '2') {
+        foreach (['ALTER TABLE gcc_awards ADD COLUMN detail MEDIUMTEXT NULL', 'ALTER TABLE gcc_awards ADD COLUMN hidden TINYINT NOT NULL DEFAULT 0'] as $q) { try { db()->exec($q); } catch (Throwable $e) { /* العمود موجود */ } }
+        try { db()->query('SELECT hidden, detail FROM gcc_awards LIMIT 1'); save_setting('gcc_awards_cols', '2'); } catch (Throwable $e) {}
+    }
 }
 
 /** يحلّل صفحة الخبر: الحقائق، نطاق العقد، الخبر الكامل، وأسماء المصادر. */
@@ -1152,7 +1156,7 @@ function tnd_award_get(int $id, bool $withDetail = true): ?array
 {
     tnd_awards_ensure();
     try { $st = db()->prepare('SELECT * FROM gcc_awards WHERE id = ?'); $st->execute([$id]); $r = $st->fetch(); } catch (Throwable $e) { return null; }
-    if (!$r) return null;
+    if (!$r || (int)($r['hidden'] ?? 0)) return null;
     $det = json_decode((string)($r['detail'] ?? ''), true);
     if ($withDetail && !is_array($det) && preg_match('#gcctendernews\.com/ar/(article/[a-z0-9\-]+)/#', (string)$r['url'], $m)) {
         $det = tnd_gcc_award_parse_detail(tnd_gcc_req($m[1]));
@@ -1256,9 +1260,9 @@ function tnd_awards_list(string $country = '', int $limit = 400): array
 {
     tnd_awards_ensure();
     try {
-        $sql = 'SELECT * FROM gcc_awards';
+        $sql = 'SELECT * FROM gcc_awards WHERE hidden = 0';
         $args = [];
-        if ($country !== '') { $sql .= ' WHERE country = ?'; $args[] = strtoupper($country); }
+        if ($country !== '') { $sql .= ' AND country = ?'; $args[] = strtoupper($country); }
         $sql .= ' ORDER BY awarded_at IS NULL, awarded_at DESC, id DESC LIMIT ' . max(1, (int)$limit);
         $st = db()->prepare($sql); $st->execute($args);
         return $st->fetchAll();
@@ -1270,8 +1274,8 @@ function tnd_awards_counts(): array
 {
     tnd_awards_ensure();
     try {
-        $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards')->fetchColumn();
-        $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
+        $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0')->fetchColumn();
+        $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE hidden = 0 AND country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
         return ['all' => $all, 'by' => array_column($by, 'n', 'country')];
     } catch (Throwable $e) { return ['all' => 0, 'by' => []]; }
 }
@@ -1389,7 +1393,7 @@ function tnd_feed_export(bool $force = false): void
     try { $pdo->exec("ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL"); } catch (Throwable $e) {}
     $t = $pdo->query("SELECT src, ext_id, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, first_seen, last_seen, region, country, url, detail FROM tenders WHERE deadline >= NOW() - INTERVAL 7 DAY ORDER BY deadline LIMIT 6000")->fetchAll(PDO::FETCH_ASSOC);
     $a = [];
-    try { $a = $pdo->query("SELECT src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url, detail FROM gcc_awards ORDER BY COALESCE(awarded_at, published_at) DESC LIMIT 3000")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) {}
+    try { tnd_awards_ensure(); $a = $pdo->query("SELECT src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url, detail FROM gcc_awards WHERE hidden = 0 ORDER BY COALESCE(awarded_at, published_at) DESC LIMIT 3000")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) {}
     if (!$t) return; // ما نمسحش آخر نسخة سليمة بملف فاضي
     @mkdir(dirname($f), 0755, true);
     $tmp = $f . '.' . getmypid();

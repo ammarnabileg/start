@@ -6,11 +6,66 @@
 
 function taws_country(string $t): string
 {
-    $map = ['SA' => ['السعودية', 'سعودي', 'الرياض', 'جدة', 'الدمام', 'نيوم', 'Saudi', 'Riyadh', 'Jeddah', 'NEOM', 'KSA'],
-        'AE' => ['الإمارات', 'إماراتي', 'دبي', 'أبوظبي', 'أبو ظبي', 'الشارقة', 'UAE', 'Dubai', 'Abu Dhabi', 'Sharjah', 'Emirates'],
-        'QA' => ['قطر', 'الدوحة', 'Qatar', 'Doha'], 'KW' => ['الكويت', 'Kuwait'], 'OM' => ['عُمان', 'عمان', 'مسقط', 'Oman', 'Muscat'], 'BH' => ['البحرين', 'المنامة', 'Bahrain', 'Manama']];
-    foreach ($map as $c => $ws) foreach ($ws as $w) if (mb_stripos($t, $w) !== false) return $c;
+    // عربي: مطابقة نصية؛ لاتيني: كلمة كاملة حتى لا تُلتقط أجزاء كلمات أخرى
+    static $map = [
+        'SA' => ['السعودية|سعودي|الرياض|(?<![\p{L}])[بلو]?جدة(?![\p{L}])|الدمام|نيوم|مكة|المدينة المنورة|الجبيل|ينبع|تبوك|أرامكو|سابك|سدايا|القدية|الدرعية|روشن', 'Saudi|Riyadh|Jeddah|NEOM|KSA|Aramco|SABIC|Dammam|Jubail|Yanbu|Makkah|Madinah|Qiddiya|Diriyah|ROSHN|Tabuk'],
+        'AE' => ['الإمارات|إماراتي|(?<![\p{L}])[بلو]?دبي(?![\p{L}])|أبوظبي|أبو ظبي|الشارقة|عجمان|رأس الخيمة|الفجيرة|أدنوك', 'UAE|Dubai|Abu Dhabi|Sharjah|Emirates|Emirati|Ajman|Ras Al Khaimah|Fujairah|ADNOC|DEWA|Emaar|Aldar|Masdar'],
+        'QA' => ['قطر|الدوحة|كهرماء', 'Qatar|Qatari|Doha|Ashghal|Kahramaa|QatarEnergy'],
+        'KW' => ['الكويت|كويتي', 'Kuwait|Kuwaiti|KNPC'],
+        'OM' => ['عُمان|عمان|مسقط|صحار|الدقم|صلالة', 'Oman|Omani|Muscat|Sohar|Duqm|Salalah'],
+        'BH' => ['البحرين|المنامة|بحريني|بابكو', 'Bahrain|Bahraini|Manama|Bapco'],
+        'EG' => ['(?<![\p{L}])مصر(?![\p{L}])|المصري|القاهرة|الإسكندرية', 'Egypt|Egyptian|Cairo'],
+        'IQ' => ['العراق|عراقي|بغداد|البصرة', 'Iraq|Iraqi|Baghdad|Basra'],
+        'JO' => ['الأردن|أردني', 'Jordan|Jordanian'],
+        'MA' => ['المغرب|مغربي', 'Morocco|Moroccan'], 'DZ' => ['الجزائر', 'Algeria|Algerian'], 'TN' => ['تونس', 'Tunisia|Tunisian'], 'LY' => ['ليبيا', 'Libya|Libyan'],
+        'YE' => ['اليمن|حضرموت', 'Yemen|Yemeni'], 'LB' => ['لبنان', 'Lebanon|Lebanese'], 'SY' => ['سوريا|سورية', 'Syria|Syrian'], 'SD' => ['السودان', 'Sudan|Sudanese'],
+    ];
+    foreach ($map as $c => [$ar, $en]) if (preg_match('/' . $ar . '/u', $t) || preg_match('/\b(?:' . $en . ')\b/i', $t)) return $c;
     return '';
+}
+
+/** الدول التي تغطيها صفحة الترسيات: الخليج وبقية الدول العربية */
+function taws_region(): array { return ['SA', 'AE', 'QA', 'KW', 'OM', 'BH', 'EG', 'IQ', 'JO', 'MA', 'DZ', 'TN', 'LY', 'YE', 'LB', 'SY', 'SD', 'PS']; }
+
+/** هل في النص ما يدل على أن الخبر من منطقتنا؟ */
+function taws_regional(string $t): bool
+{
+    return taws_country($t) !== '' || (bool)preg_match('/الخليج|خليجي|الشرق الأوسط/u', $t) || (bool)preg_match('/\b(?:GCC|Gulf(?! of Mexico| Coast)|Middle East|MENA)\b/i', $t);
+}
+
+/** قيمة بمعنى «غير معروف» تُعامل كفراغ: حتى لا تظهر «Not specified» أو «لم يُعلن» في خانة الجهة أو الفائز أو القيمة */
+function taws_blank(?string $v): string
+{
+    $v = trim((string)$v); if ($v === '') return '';
+    $k = (string)preg_replace('/^[\s.،,:؛;!؟?"\'«»()\[\]]+|[\s.،,:؛;!؟?"\'«»()\[\]]+$/u', '', (string)preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u', '', $v)); // trim() يقص البايتات لا الحروف
+    if ($k === '' || preg_match('/^[\W_]+$/u', $k)) return '';
+    if (preg_match('/^(?:not (?:specified|available|disclosed|mentioned|stated|applicable|known|announced|provided|given|clear)|unspecified|undisclosed|unknown|n\/?a|none|null|nil|tbd|tba|غير (?:محدد|محددة|مذكور|مذكورة|معروف|معروفة|معلن|معلنة|متوفر|متوفرة|متاح|متاحة|واضح|واضحة)|لم (?:يعلن|تعلن|يذكر|تذكر|يحدد|تحدد|يكشف|تكشف)(?: عنه| عنها)?(?: في المصدر| بعد)?|لا يوجد|لا توجد|مجهول|مجهولة)$/iu', $k)) return '';
+    return $v;
+}
+
+/** هل العنوان خبر ترسية أو فوز بعقد فعلًا؟ مصفاة أولى بلا ذكاء اصطناعي: فعل ترسية أو فوز + اسم عقد، مع استبعاد «إرساء السلام» وجوائز التكريم وأميال الطيران. */
+function taws_is_award(string $t): bool
+{
+    $t = trim((string)preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u', '', $t)); if ($t === '') return false;
+    if (preg_match('/\p{Arabic}/u', $t)) {
+        if (preg_match('/مذكرة تفاهم|مذكرات تفاهم|جائزة|جوائز|غرامة|تغريم|أميال|نقاط الولاء|تتأجل|تأجيل|تأجل|تستعد ل|يستعد ل|تعتزم|يعتزم|إلغاء|تلغي|يلغي|ألغت|ألغى|سحب ترسية/u', $t)) return false;
+        $deal = '(?:عقدين|عقد|عقود|مشروعين|مشروعات|مشروع|مشاريع|مناقصات|مناقصة|منافسات|منافسة|حزمة|حزم|أعمال|طلبية|أمر شراء|توريد)ا?'; // الألف الأخيرة: «عقودًا» بعد حذف التشكيل
+        // «إرساء» المجازية (السلام، القواعد، المبادئ…) ليست ترسية: نقبلها فقط إن تلاها اسم عقد مباشرة وبلا دعوة أو مناشدة
+        if (preg_match('/إرساء/u', $t)) return !preg_match('/يدعو|تدعو|دعا|دعت|يطالب|تطالب|صمود|السلام|الأمن|الاستقرار|دعائم|قواعد|مبادئ|أسس|ثقافة|قيم|العدالة|شراكة|علاقات/u', $t) && (bool)preg_match('/إرساء\s+(?:\S+\s+){0,2}?[«"]?(?:ال|ب|ل)?' . $deal . '(?![\p{L}])/u', $t);
+        if (preg_match('/(?<![\p{L}])(?:ال|ب|ل|لل|و)?ترسي(?:ة|ه|ات)(?![\p{L}])|خطاب ترسية/u', $t)) return true;
+        if (preg_match('/(?<![\p{L}])(?:ترسي|يرسي|أرست|أرسى|رست|رسا|ترسو|يرسو)(?![\p{L}])/u', $t) && preg_match('/(?<![\p{L}])(?:ال|ب|ل)?' . $deal . '(?![\p{L}])|(?<![\p{L}])على(?![\p{L}])/u', $t)) return true;
+        if (preg_match('/(?<![\p{L}])(?:تفوز|يفوز|فازت|فاز|فوز|فوزها|فوزه|تظفر|يظفر|ظفرت|تحصد|تقتنص|تنال|تحصل على|يحصل على|حصلت على|حصل على|تمنح|يمنح|منحت|منح|تسند|يسند|أسندت|إسناد)(?![\p{L}])(?:\s+\S+){0,6}?\s+[«"]?(?:ال|ب|ل)?' . $deal . '(?![\p{L}])/u', $t)) return true;
+        // توقيع عقد: فقط مع قيمة مالية أو كلمة تدل على مشروع، حتى لا تدخل عقود اللاعبين والرعايات
+        if (preg_match('/(?<![\p{L}])(?:توقع|يوقع|وقعت|وقع|توقيع|تبرم|يبرم|أبرمت|إبرام)(?![\p{L}])(?:\s+\S+){0,3}?\s+(?:ال)?(?:عقدين|عقد|عقود)ا?(?![\p{L}])/u', $t)
+            && preg_match('/\d[\d.,]*\s*(?:مليون|مليار|ألف|ملايين)|مشروع|توريد|إنشاء|تنفيذ|تشغيل|صيانة|مقاولات|توسعة|بناء|تصميم/u', $t)) return true;
+        return false;
+    }
+    if (preg_match('/\b(?:of the year|awards? (?:ceremony|night|gala|winners?|shortlist|finalists?|nominees?|nominations?|season|show)|winners? (?:announced|revealed|named)|prize|trophy|medal|award (?:miles|flights?|seats?|availability|space|redemptions?|tickets?|charts?|travel)|avios|qsuites?|mou|memorandum|fined?|lawsuit|sues?|court|tribunal|damages|compensation|player|striker|midfielder|goalkeeper|footballer|coach|transfer|peace deal|trade deal|ceasefire|hostage|nuclear deal|plea deal|record deal|book deal|delay(?:s|ed)?|postpone[sd]?|cancel(?:s|led|ed|lation)?|scrap(?:s|ped)?|set to award|to be awarded|expected to award|plans? to award)\b/i', $t)) return false;
+    $deal = '(?:contracts?|subcontracts?|deals?|orders?|tenders?|packages?|EPC|LoA|letter of award|purchase order|framework agreement|mandate|projects?)';
+    if (preg_match('/\b(?:wins?|won|secures?|secured|bags?|bagged|lands?|landed|clinch(?:es|ed)?|scoops?|nabs?|snags?|awarded|picks? up|receives?|received|gets)\b.{0,90}\b' . $deal . '\b/i', $t)) return true;
+    if (preg_match('/\bawards?\b.{0,90}\b' . $deal . '\b|\b' . $deal . '\s+awards?\b|\b' . $deal . '\s+awarded\b/i', $t)) return true;
+    if (preg_match('/\b(?:signs?|signed|inks?|inked)\b.{0,50}\b(?:contracts?|deal|agreement)\b/i', $t) && preg_match('/[$€£]\s?\d|\d[\d.,]*\s*(?:million|billion|bn|mn|m)\b|\b(?:SAR|AED|QAR|KWD|OMR|BHD|USD)\b|\b(?:EPC|construction|supply|build|project)\b/i', $t)) return true;
+    return false;
 }
 
 /** يستخرج الشركة الفائزة والجهة من عنوان الخبر بأنماط شائعة (أفضل جهد). */
@@ -55,8 +110,9 @@ function taws_gnews_rows(): array
             $srcName = trim((string)$it->source);
             if ($srcName !== '' && mb_substr($title, -mb_strlen(' - ' . $srcName)) === ' - ' . $srcName) $title = trim(mb_substr($title, 0, -mb_strlen(' - ' . $srcName)));
             if ($title === '' || $link === '') continue;
-            // لازم يكون خبر ترسية فعلًا
-            if (!preg_match('/ترسي|إرساء|ترسية|تفوز بعقد|توقيع عقد|award|wins|secures|bags|lands|clinch/iu', $title)) continue;
+            // لازم يكون خبر ترسية فعلًا، ومن منطقتنا: الاستعلام الإنجليزي يعيد أخبارًا من أي بلد
+            if (!taws_is_award($title)) continue;
+            if ($q['hl'] === 'en' && !taws_regional($title . ' ' . $srcName)) continue;
             $k = mb_strtolower(preg_replace('/\W+/u', '', $title));
             if (isset($seen[$k])) continue; $seen[$k] = 1;
             $ts = strtotime((string)$it->pubDate) ?: time();
@@ -115,35 +171,54 @@ function taws_only_new(array $rows, string $src): array
     return array_values(array_filter($rows, function ($r) use ($have) { return !isset($have[(int)$r['ext']]); }));
 }
 
+/** يتحقق من ناتج التعريب قبل حفظه: لا قيم وهمية، ولا جهة تساوي الفائز، ولا ملخص غير عربي؛ ويخفي ما ليس ترسية أو ما هو خارج المنطقة.
+ *  $orig العنوان الأصلي كما جاء من المصدر، و$cc0 الدولة المخمَّنة عند السحب. */
+function taws_enrich_clean(array $a, string $orig, string $cc0): array
+{
+    $one = fn($v) => is_scalar($v) ? trim((string)preg_replace('/\s+/u', ' ', (string)$v)) : '';
+    $title = $one($a['title'] ?? ''); if ($title === '' || !preg_match('/\p{Arabic}/u', $title)) $title = $orig; // نطلب عنوانًا عربيًّا: إن عاد غير ذلك نبقي الأصل
+    $client = taws_blank($one($a['client'] ?? '')); $winner = taws_blank($one($a['winner'] ?? '')); $value = taws_blank($one($a['value'] ?? ''));
+    if ($client !== '' && $winner !== '' && array_intersect(taws_keys($client), taws_keys($winner))) $client = ''; // الاسم نفسه في الحقلين: المعلِن هو الفائز غالبًا
+    if ($value !== '' && !preg_match('/\d|مليون|مليار|ألف|million|billion/iu', $value)) $value = '';
+    $sum = is_array($a['summary'] ?? null) ? implode("\n", array_map('strval', $a['summary'])) : (string)($a['summary'] ?? '');
+    $story = array_values(array_filter(array_map('trim', preg_split('/\n+/u', $sum) ?: []), fn($p) => $p !== '' && preg_match('/\p{Arabic}/u', $p)));
+    $cc = strtoupper(substr((string)preg_replace('/[^A-Za-z]/', '', $one($a['country'] ?? '')), 0, 2)); $cue = taws_country($orig);
+    if ($cc === '' || (!in_array($cc, taws_region(), true) && $cue !== '')) $cc = $cue !== '' ? $cue : ($cc !== '' ? $cc : $cc0); // في العنوان ما يدل على دولة من منطقتنا: هي الأصدق
+    $aw = $a['award'] ?? true; $isAward = !($aw === false || $aw === 0 || in_array(mb_strtolower($one($aw)), ['false', '0', 'no', 'لا'], true));
+    $hidden = (!$isAward || ($cc !== '' && !in_array($cc, taws_region(), true))) ? 1 : 0;
+    return ['title' => $title, 'country' => $cc, 'client' => $client, 'winner' => $winner, 'value' => $value, 'story' => $story, 'hidden' => $hidden];
+}
+
 /** يعرّب أخبار Google بالذكاء الاصطناعي: عنوان عربي، الدولة، الجهة، الفائز، القيمة، وملخص للخبر. */
 function taws_enrich(int $max = 60): int
 {
     if (!function_exists('tnd_ai_on') || !tnd_ai_on()) return 0; // مفتاح الذكاء الاصطناعي في صفحة المنافسات مغلق: لا نصرف من رصيد الشركة شيئًا
     $done = 0;
-    try { $rows = db()->query("SELECT id, title, sector, country FROM gcc_awards WHERE src = 'gnews' AND (detail IS NULL OR detail = '') ORDER BY id DESC LIMIT " . (int)$max)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return 0; }
+    tnd_awards_ensure();
+    try { $rows = db()->query("SELECT id, title, sector, country FROM gcc_awards WHERE src = 'gnews' AND hidden = 0 AND (detail IS NULL OR detail = '') ORDER BY id DESC LIMIT " . (int)$max)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return 0; }
     foreach (array_chunk($rows, 15) as $chunk) {
         $list = [];
         foreach ($chunk as $r) $list[] = ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'source' => (string)$r['sector']];
         $prompt = "أنت محرر أخبار عقود ومناقصات في الخليج. لكل خبر في القائمة أعد كائن JSON فيه:\n"
-            . "id (كما هو)، title (عنوان عربي فصيح واضح؛ ترجمه إن كان بالإنجليزية)، country (رمز الدولة: SA أو AE أو QA أو KW أو OM أو BH، أو EG أو JO أو غيرها برمز ISO من حرفين؛ استنتجه من الجهة والمدن والسياق)، "
-            . "client (الجهة المالكة للمشروع بالعربية أو فارغ)، winner (الشركة الفائزة بالعربية مع الاسم اللاتيني بين قوسين إن وُجد، أو فارغ)، value (قيمة العقد مع العملة بالعربية أو فارغ)، "
+            . "id (كما هو)، award (true إن كان الخبر عن ترسية عقد أو مشروع أو مناقصة أو فوز شركة بعقد فعلي؛ و false إن كان غير ذلك: جوائز تكريم، مذكرة تفاهم، تمويل أو قرض، دعوة أو تصريح سياسي، رياضة، تأجيل ترسية أو إلغاؤها، عروض سفر)، "
+            . "title (عنوان عربي فصيح واضح؛ ترجمه إن كان بالإنجليزية)، country (رمز الدولة التي يُنفَّذ فيها العقد: SA أو AE أو QA أو KW أو OM أو BH، أو EG أو JO أو غيرها برمز ISO من حرفين؛ استنتجه من الجهة والمدن والسياق)، "
+            . "client (الجهة المالكة للمشروع بالعربية)، winner (الشركة الفائزة بالعربية مع الاسم اللاتيني بين قوسين إن وُجد)، value (قيمة العقد مع العملة بالعربية)، "
             . "summary (فقرتان قصيرتان بالعربية الفصحى تشرحان الخبر من العنوان دون اختراع أرقام أو تفاصيل غير موجودة).\n"
+            . "القواعد: اكتب كل القيم بالعربية. إن لم يُذكر الفائز أو الجهة أو القيمة في العنوان فاترك الحقل نصًّا فارغًا \"\"، ولا تكتب «غير محدد» ولا Not specified. الجهة المالكة غير الشركة الفائزة: لا تكرر الاسم نفسه في الحقلين.\n"
             . "أعد مصفوفة JSON فقط دون أي نص آخر.\n\n" . json_encode($list, JSON_UNESCAPED_UNICODE);
         try { $r = ai_chat([['role' => 'user', 'content' => $prompt]], 3500, 'tenders'); } catch (Throwable $e) { break; }
         $txt = (string)($r['text'] ?? '');
         if (!preg_match('/\[.*\]/su', $txt, $m)) continue;
         $arr = json_decode($m[0], true); if (!is_array($arr)) continue;
-        $up = db()->prepare('UPDATE gcc_awards SET title = ?, country = ?, client = ?, winner = ?, value_text = ?, detail = ? WHERE id = ? AND src = \'gnews\'');
+        $up = db()->prepare('UPDATE gcc_awards SET title = ?, country = ?, client = ?, winner = ?, value_text = ?, detail = ?, hidden = ? WHERE id = ? AND src = \'gnews\'');
         $byId = []; foreach ($chunk as $c) $byId[(int)$c['id']] = $c;
         foreach ($arr as $a) {
+            if (!is_array($a)) continue;
             $id = (int)($a['id'] ?? 0); if (!isset($byId[$id])) continue;
-            $o = $byId[$id];
-            $title = trim((string)($a['title'] ?? '')) ?: (string)$o['title'];
-            $cc = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($a['country'] ?? '')), 0, 2)) ?: (string)$o['country'];
-            $sum = trim((string)($a['summary'] ?? ''));
-            $det = ['facts' => [], 'scope' => '', 'story' => $sum !== '' ? array_values(array_filter(array_map('trim', preg_split('/\n+/u', $sum)))) : [], 'sources' => $o['sector'] ? [(string)$o['sector']] : []];
-            $up->execute([mb_substr($title, 0, 600), $cc, mb_substr(trim((string)($a['client'] ?? '')), 0, 400) ?: null, mb_substr(trim((string)($a['winner'] ?? '')), 0, 600) ?: null,
-                mb_substr(trim((string)($a['value'] ?? '')), 0, 300) ?: null, json_encode($det, JSON_UNESCAPED_UNICODE), $id]);
+            $o = $byId[$id]; $x = taws_enrich_clean($a, (string)$o['title'], (string)$o['country']);
+            $det = ['facts' => [], 'scope' => '', 'story' => $x['story'], 'sources' => $o['sector'] ? [(string)$o['sector']] : []];
+            $up->execute([mb_substr($x['title'], 0, 600), $x['country'], mb_substr($x['client'], 0, 400) ?: null, mb_substr($x['winner'], 0, 600) ?: null,
+                mb_substr($x['value'], 0, 300) ?: null, json_encode($det, JSON_UNESCAPED_UNICODE), $x['hidden'], $id]);
             $done++;
         }
     }

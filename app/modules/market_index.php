@@ -202,7 +202,8 @@ function mi_rows(): array
         }
         foreach ($src as &$x) $x['co'] = array_keys($x['co']); unset($x);
         $aw = []; $gn = 0;
-        foreach (db()->query("SELECT id, src, country, title, client, winner, sector, value_text, COALESCE(awarded_at, published_at) d, last_seen FROM gcc_awards ORDER BY (src = 'gcc') DESC, id")->fetchAll(PDO::FETCH_ASSOC) as $a) {
+        tnd_awards_ensure();
+        foreach (db()->query("SELECT id, src, country, title, client, winner, sector, value_text, COALESCE(awarded_at, published_at) d, last_seen FROM gcc_awards WHERE hidden = 0 ORDER BY (src = 'gcc') DESC, id")->fetchAll(PDO::FETCH_ASSOC) as $a) {
             if ($a['src'] !== 'gcc') { if ($a['src'] === 'gnews') $gn++; continue; } // الأخبار العامة مكررة وبلا تصنيف: خارج الحساب
             $co = strtoupper((string)$a['country']); $v = mi_value($a['value_text'], $co); $d = $a['d'] ? mi_day(strtotime($a['d'])) : 0;
             if ($v) foreach ($aw as $o) if ($o[1] === $co && $o[4] && abs($o[4] / $v[0] - 1) < .005 && abs($o[3] - $d) < 45) continue 2; // نفس العقد نُشر مرتين
