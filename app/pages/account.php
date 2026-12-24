@@ -206,21 +206,31 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         </section>
       </aside>
     </div>
-        <dialog id="uc-mail-dlg" class="mk-dlg uc-dlg"><form id="uc-mf" class="p-6 space-y-3" data-no-ajax>
-          <div class="flex items-center justify-between"><h3 class="font-bold text-lg"><?= e(t('ربط بريدك الإلكتروني')) ?></h3><button type="button" class="mk-x" data-close><?= ui_icon('x', 'w-5 h-5') ?></button></div>
-          <?php if (uc_ms_ready()): ?><button type="button" class="uc-ms" data-uc-ms><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg><?= e(t('سجّل الدخول بحساب Microsoft')) ?></button>
-          <div class="uc-or"><span><?= e(t('أو بكلمة مرور (SMTP)')) ?></span></div><?php endif; ?>
-          <div class="uc-presets"><?php foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= (($ucm['preset'] ?? 'gmail') === $k) ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>" data-steps="<?= e(json_encode(['s' => $p['steps'] ?? [], 'l' => $p['link'] ?? '', 'll' => $p['link_l'] ?? '', 'n' => $p['note'] ?? ''], JSON_UNESCAPED_UNICODE)) ?>"><span><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
-          <div class="uc-help" id="uc-help"></div>
-          <label class="block"><span class="label"><?= e(t('إيميلك')) ?></span><input name="email" type="email" dir="ltr" required class="input" value="<?= e($ucm['email'] ?? '') ?>"></label>
-          <label class="block"><span class="label"><?= e(t('كلمة المرور / كلمة مرور التطبيق')) ?></span><input name="pass" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="<?= e($ucm ? t('محفوظة. اتركها فارغة لإبقائها.') : '') ?>"></label>
-          <label class="block"><span class="label"><?= e(t('الاسم الظاهر للمستلم')) ?></span><input name="name" class="input" value="<?= e($ucm['name'] ?? $me['name']) ?>"></label>
-          <details class="uc-adv" id="uc-adv"><summary><?= e(t('إعدادات متقدمة')) ?></summary><div class="grid grid-cols-2 gap-2 mt-2">
-            <label class="block col-span-2"><span class="label">SMTP host</span><input name="host" dir="ltr" class="input" value="<?= e($ucm['host'] ?? '') ?>"></label>
-            <label class="block"><span class="label">Port</span><input name="port" type="number" dir="ltr" class="input" value="<?= e((string)($ucm['port'] ?? '')) ?>"></label>
-            <label class="block"><span class="label"><?= e(t('التشفير')) ?></span><select name="secure" class="input"><option value="ssl">SSL</option><option value="tls">TLS</option><option value="none">—</option></select></label>
-            <label class="block col-span-2"><span class="label"><?= e(t('اسم المستخدم (إن اختلف عن الإيميل)')) ?></span><input name="user" dir="ltr" class="input" value="<?= e($ucm['user'] ?? '') ?>"></label></div></details>
-          <div class="flex items-center gap-2 pt-1"><button class="btn-primary flex-1"><?= e(t('اختبار وحفظ')) ?></button><?php if ($ucm): ?><button type="button" class="btn-ghost text-red-600" data-uc-del="mail"><?= e(t('إلغاء الربط')) ?></button><?php endif; ?></div>
+        <dialog id="uc-mail-dlg" class="mk-dlg uc-dlg ucm"><form id="uc-mf" data-no-ajax>
+          <header class="ucm-h"><span class="ucm-hi"><?= ui_icon('mail', 'w-5 h-5') ?></span>
+            <div class="ucm-ht"><h3><?= e(t('ربط بريدك الإلكتروني')) ?></h3><p><?= e($ucm ? t('مربوط الآن: %s', (string)($ucm['email'] ?? '')) : t('لتُرسَل رسائلك وطلبات التسعير من عنوانك وباسمك.')) ?></p></div>
+            <button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></header>
+          <div class="ucm-b">
+            <div class="ucm-f">
+              <?php if (uc_ms_ready()): ?><button type="button" class="uc-ms" data-uc-ms><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg><?= e(t('سجّل الدخول بحساب Microsoft')) ?></button>
+              <div class="uc-or"><span><?= e(t('أو بكلمة مرور (SMTP)')) ?></span></div><?php endif; ?>
+              <div class="ucm-lbl"><?= e(t('مزوّد البريد')) ?></div>
+              <div class="uc-presets ucm-pv"><?php $ucG = ['gmail' => ['G', '#ea4335'], 'outlook' => ['O', '#0a66c2'], 'zoho' => ['Z', '#e8a400'], 'custom' => ['@', '#64748b']]; foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= (($ucm['preset'] ?? 'gmail') === $k) ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>" data-steps="<?= e(json_encode(['s' => $p['steps'] ?? [], 'l' => $p['link'] ?? '', 'll' => $p['link_l'] ?? '', 'n' => $p['note'] ?? ''], JSON_UNESCAPED_UNICODE)) ?>"><span><i style="--c:<?= e($ucG[$k][1] ?? '#64748b') ?>"><?= e($ucG[$k][0] ?? '@') ?></i><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
+              <label class="block"><span class="label"><?= e(t('إيميلك')) ?></span><input name="email" type="email" dir="ltr" required class="input" autocomplete="email" value="<?= e($ucm['email'] ?? '') ?>"><small class="ucm-det" id="ucm-det" hidden></small></label>
+              <label class="block"><span class="label"><?= e(t('كلمة المرور / كلمة مرور التطبيق')) ?></span><span class="ucm-pw"><input name="pass" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="<?= e($ucm ? t('محفوظة. اتركها فارغة لإبقائها.') : '') ?>"><button type="button" class="ucm-eye" data-ucm-eye aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
+              <label class="block"><span class="label"><?= e(t('الاسم الظاهر للمستلم')) ?></span><input name="name" class="input" value="<?= e($ucm['name'] ?? $me['name']) ?>"></label>
+              <details class="uc-adv" id="uc-adv"><summary><?= e(t('إعدادات متقدمة')) ?></summary><div class="grid grid-cols-2 gap-2 mt-2">
+                <label class="block col-span-2"><span class="label">SMTP host</span><input name="host" dir="ltr" class="input" value="<?= e($ucm['host'] ?? '') ?>"></label>
+                <label class="block"><span class="label">Port</span><input name="port" type="number" dir="ltr" class="input" value="<?= e((string)($ucm['port'] ?? '')) ?>"></label>
+                <label class="block"><span class="label"><?= e(t('التشفير')) ?></span><select name="secure" class="input"><option value="ssl">SSL</option><option value="tls">TLS</option><option value="none">—</option></select></label>
+                <label class="block col-span-2"><span class="label"><?= e(t('اسم المستخدم (إن اختلف عن الإيميل)')) ?></span><input name="user" dir="ltr" class="input" value="<?= e($ucm['user'] ?? '') ?>"></label></div></details>
+              <div class="ucm-msg" id="ucm-msg" role="alert" hidden></div>
+            </div>
+            <aside class="ucm-g"><div class="ucm-gt"><?= ui_icon('bulb', 'w-4 h-4') ?><b><?= e(t('خطوات الربط')) ?></b><span id="ucm-gn"></span></div>
+              <div class="uc-help" id="uc-help"></div>
+              <p class="ucm-safe"><?= ui_icon('lock', 'w-4 h-4') ?><span><?= e(t('تُحفظ كلمة المرور مشفّرة، ونختبر الاتصال برسالة تجربة تصلك أنت فقط.')) ?></span></p></aside>
+          </div>
+          <footer class="ucm-ft"><?php if ($ucm): ?><button type="button" class="btn-ghost text-red-600" data-uc-del="mail"><?= e(t('إلغاء الربط')) ?></button><?php endif; ?><span class="ucm-sp"></span><button type="button" class="btn-ghost" data-close><?= e(t('إلغاء')) ?></button><button class="btn-primary" id="ucm-go"><?= e(t('اختبار وحفظ')) ?></button></footer>
         </form></dialog>
         <dialog id="uc-wa-dlg" class="mk-dlg uc-dlg"><div class="p-6 text-center">
           <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-lg"><?= e(t('ربط واتساب')) ?></h3><button type="button" class="mk-x" data-close><?= ui_icon('x', 'w-5 h-5') ?></button></div>
