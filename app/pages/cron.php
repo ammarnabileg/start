@@ -285,5 +285,7 @@ if ($depth < 40 && !empty($cplN) && function_exists('cpl_pending_any') && cpl_pe
     @curl_exec($ch); @curl_close($ch); // fire-and-forget؛ ما بنستناش الرد
     $out[] = 'continue d=' . ($depth + 1);
 }
+// ردود الموردين على طلبات التسعير المفتوحة: قراءة فقط، ولا اتصال بأي بريد إن لم توجد طلبات مفتوحة
+try { if (function_exists('vi_tick')) { $vi = vi_tick(); if ($vi['boxes'] || $vi['errors']) $out[] = 'rfq_inbox boxes=' . $vi['boxes'] . ' added=' . $vi['added'] . ' errors=' . count($vi['errors']); } } catch (Throwable $e) { $out[] = 'rfq_inbox error'; }
 echo "ok\n" . implode("\n", $out) . "\n";
 exit;

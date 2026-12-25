@@ -219,22 +219,23 @@ function vendors_rfq_lg_clean(int $wid, $c): ?array
         'ab' => empty($c['ab']) ? 0 : 1, 'rm' => empty($c['rm']) ? 0 : 1, 'sz' => in_array($c['sz'] ?? '', ['s', 'l'], true) ? $c['sz'] : 'm', 'off' => empty($c['off']) ? 0 : 1, 'out' => $hx($c['out'] ?? '')];
 }
 
-function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, array $atts = [], ?array $inline = null): void
+/** يعيد معرّف الرسالة (Message-ID) إن عُرف، ليُطابَق به ردّ المورد */
+function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, array $atts = [], ?array $inline = null): string
 {
-    if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return; }
+    if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return ''; }
     $files = []; $tot = 0;
     foreach ($atts as $a) { if (!$a || !is_file($a['path'])) continue; $sz = filesize($a['path']); if ($tot + $sz > 20 * 1024 * 1024) break; $tot += $sz; $files[] = $a + ['data' => (string)file_get_contents($a['path'])]; }
     if ($sender === 'personal' && ($mm = uc_mail_get($uid)) && ($mm['type'] ?? '') === 'ms') {
         $msg = ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $to), 'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $cc)];
         if ($inline) $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $inline['name'], 'contentType' => $inline['mime'], 'contentBytes' => base64_encode($inline['data']), 'isInline' => true, 'contentId' => $inline['cid']];
         $gs = 0; foreach ($files as $f) { if ($gs + strlen($f['data']) > 3 * 1024 * 1024) break; $gs += strlen($f['data']); $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => $f['mime'], 'contentBytes' => base64_encode($f['data'])]; }
-        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => $msg, 'saveToSentItems' => true]); return;
+        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => $msg, 'saveToSentItems' => true]); return '';
     }
     $c = $sender === 'personal' ? uc_mail_config($uid) : smtp_config($wid);
     if (!$c || ($sender === 'company' && ($c['scope'] ?? '') !== 'workspace')) throw new MailException($sender === 'personal' ? t('اربط إيميلك من «حسابي» أولًا.') : t('اربط إيميل الشركة من التكاملات أولًا.'));
     $from = ($c['from'] ?? '') ?: $c['user']; $enc = function ($s) { return '=?UTF-8?B?' . base64_encode($s) . '?='; }; $b = 'b_' . bin2hex(random_bytes(10));
     $h = ['MIME-Version: 1.0', 'From: ' . (($c['from_name'] ?? '') !== '' ? $enc($c['from_name']) . ' ' : '') . '<' . $from . '>', 'Date: ' . date('r'),
-        'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@') ?: '@local', 1) . '>', 'Subject: ' . $enc($subject),
+        'Message-ID: <' . ($mid = bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@') ?: '@local', 1)) . '>', 'Subject: ' . $enc($subject),
         'To: ' . implode(', ', array_map(function ($e) { return '<' . $e . '>'; }, $to))];
     if ($cc) $h[] = 'Cc: ' . implode(', ', array_map(function ($e) { return '<' . $e . '>'; }, $cc));
     $htmlPart = "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html));
@@ -246,6 +247,7 @@ function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $
         foreach ($files as $f) $body .= "--$b\r\nContent-Type: " . $f['mime'] . '; name="' . $enc($f['name']) . "\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"" . $enc($f['name']) . "\"\r\n\r\n" . chunk_split(base64_encode($f['data']));
         $body .= "--$b--\r\n"; }
     foreach (array_values(array_unique(array_merge($to, $cc))) as $r) smtp_send($c, $from, $r, $h, $body);
+    return $mid;
 }
 
 /** v10: مسودات التسعير. كل ملف يُرفع يصبح مسودة في السجل عند الخطوة التي وقف عندها المستخدم */
@@ -341,10 +343,11 @@ function vendors_q_guess(string $txt): array
 /** عروض طلب تسعير (الأحدث أولًا)، دون النص المستخرج */
 function vendors_q_list(int $wid, int $rid): array
 {
-    $q = db()->prepare('SELECT q.id, q.vendor_id, q.file_name, q.file_path, q.total, q.cur, q.valid, q.`lead`, q.items, q.src, q.created_at, u.name by_name FROM vendor_rfq_quotes q LEFT JOIN users u ON u.id = q.created_by WHERE q.workspace_id = ? AND q.rfq_id = ? ORDER BY q.id DESC');
+    if (function_exists('vendors_db11')) vendors_db11();
+    $q = db()->prepare('SELECT q.id, q.vendor_id, q.file_name, q.file_path, q.total, q.cur, q.valid, q.`lead`, q.items, q.src, q.created_at, q.from_addr, q.guess, IF(q.file_path IS NULL AND q.src = \'mail\', LEFT(q.txt, 1500), NULL) body, u.name by_name FROM vendor_rfq_quotes q LEFT JOIN users u ON u.id = q.created_by WHERE q.workspace_id = ? AND q.rfq_id = ? ORDER BY q.id DESC');
     $q->execute([$wid, $rid]); $o = [];
     foreach ($q->fetchAll() as $r) $o[] = ['id' => (int)$r['id'], 'cid' => (int)$r['vendor_id'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'total' => $r['total'] === null ? '' : (string)(float)$r['total'], 'cur' => (string)$r['cur'], 'valid' => (string)$r['valid'], 'lead' => (string)$r['lead'],
-        'items' => json_decode((string)$r['items'], true) ?: [], 'src' => (string)$r['src'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'], 'dl' => url('vendors', ['rfq_qfile' => (int)$r['id']])];
+        'items' => json_decode((string)$r['items'], true) ?: [], 'src' => (string)$r['src'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'], 'from' => (string)$r['from_addr'], 'guess' => json_decode((string)$r['guess'], true) ?: null, 'body' => (string)$r['body'], 'dl' => url('vendors', ['rfq_qfile' => (int)$r['id']])];
     return $o;
 }
 /** وصول عرض من شركة يحدّث ردّها في سجل الطلب (بنفس قواعد التسجيل اليدوي)، فتبقى المؤشرات وأقل سعر والتصدير صحيحة */
@@ -407,6 +410,7 @@ function vendors_q_save(int $wid, int $rid, int $cid, array $d, int $uid = 0): ?
     $vals = [$tot === '' ? null : $tot, $cur ?: null, $valid ?: null, $lead ?: null, json_encode($ln, JSON_UNESCAPED_UNICODE)];
     if ($old) db()->prepare('UPDATE vendor_rfq_quotes SET total = ?, cur = ?, valid = ?, `lead` = ?, items = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [(int)$old['id'], $wid]));
     else db()->prepare("INSERT INTO vendor_rfq_quotes (total, cur, valid, `lead`, items, workspace_id, rfq_id, vendor_id, src, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)")->execute(array_merge($vals, [$wid, $rid, $cid, $uid ?: null]));
+    try { db()->prepare('UPDATE vendor_rfq_quotes SET guess = NULL WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ?')->execute([$wid, $rid, $cid]); } catch (Throwable $e) {} // القراءة المعلّقة حُسمت
     log_activity('vendors.rfq_quote', '#' . $rid . ' · ' . $cid);
     return $sy;
 }
