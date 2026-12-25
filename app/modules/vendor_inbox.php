@@ -13,6 +13,13 @@ function vendors_db11(): void
     try { db()->exec('ALTER TABLE vendor_rfq_quotes ADD COLUMN msg_id VARCHAR(190) NULL, ADD COLUMN part VARCHAR(40) NULL, ADD COLUMN from_addr VARCHAR(190) NULL, ADD COLUMN guess TEXT NULL, ADD UNIQUE KEY um (workspace_id, msg_id, part)'); } catch (Throwable $e) {}
     save_setting('vendors_db_v12', '1');
 }
+/** v13: رسائل حذف المستخدم عرضها، فلا يعيدها السحب التالي */
+function vendors_db12(): void
+{
+    vendors_db11(); if (setting('vendors_db_v13', '') === '1') return;
+    db()->exec('CREATE TABLE IF NOT EXISTS vendor_rfq_mail_skip (workspace_id INT UNSIGNED NOT NULL, rfq_id INT UNSIGNED NOT NULL, msg_id VARCHAR(190) NOT NULL, part VARCHAR(40) NOT NULL, PRIMARY KEY (workspace_id, msg_id, part), INDEX r (workspace_id, rfq_id)) DEFAULT CHARSET=utf8mb4');
+    save_setting('vendors_db_v13', '1');
+}
 /** رمز مرجعي لكل رسالة تسعير: يُضاف إلى العنوان فيعود مع ردّ المورد */
 function vi_code(): string { return 'RQ-' . strtoupper(bin2hex(random_bytes(4))); }
 function vi_codes_in(string $s): array { return preg_match_all('/RQ-[A-F0-9]{8}/i', $s, $m) ? array_map('strtoupper', $m[0]) : []; }
@@ -21,7 +28,7 @@ function vi_mid(string $s): string { return mb_strtolower(trim($s, " \t\r\n<>"))
 /** الطلبات المفتوحة (بانتظار الردود أو وصلت عروض، خلال 60 يومًا) التي لرسائلها رمز، مجمّعةً حسب صندوق الإرسال */
 function vi_open(?int $wid = null): array
 {
-    vendors_db11();
+    vendors_db12();
     $q = db()->prepare("SELECT id, workspace_id, user_id, sender, results, created_at FROM vendor_rfqs WHERE status IN ('waiting', 'quoted') AND created_at > ?" . ($wid ? ' AND workspace_id = ?' : '') . ' ORDER BY id');
     $q->execute($wid ? [date('Y-m-d H:i:s', time() - 60 * 86400), $wid] : [date('Y-m-d H:i:s', time() - 60 * 86400)]); $boxes = [];
     foreach ($q->fetchAll() as $r) {
@@ -47,7 +54,7 @@ function vi_is_auto(string $from, string $subject, string $headers): bool
 {
     if (preg_match('/^(mailer-daemon|postmaster|no-?reply|noreply|bounce)/i', $from)) return true;
     if (preg_match('/^\s*(automatic reply|auto[- ]?reply|autoreply|out of (the )?office|undeliverable|delivery (status|failure)|mail delivery|رد تلقائي|خارج المكتب)/iu', $subject)) return true;
-    if (preg_match('/^Auto-Submitted:\s*(?!no\b)\S/mi', $headers) || preg_match('/^(X-Autoreply|X-Autorespond|X-Auto-Response-Suppress):/mi', $headers) || preg_match('/^Precedence:\s*(bulk|junk|auto_reply|list)/mi', $headers)) return true;
+    if (preg_match('/^Auto-Submitted:\s*(?!no\b)\S/mi', $headers) || preg_match('/^(X-Autoreply|X-Autorespond):/mi', $headers) || preg_match('/^Precedence:\s*(junk|auto_reply)/mi', $headers)) return true; // لا نعتمد Precedence: bulk/list ولا X-Auto-Response-Suppress: ترد على بريد عادي من أنظمة المبيعات
     return false;
 }
 /** نص الرد دون الرسالة المقتبسة أسفله */
@@ -72,6 +79,7 @@ function vi_store(int $wid, int $rid, int $cid, array $msg): int
     $mid = mb_substr(vi_mid((string)($msg['id'] ?? '')) ?: sha1($rid . '|' . $cid . '|' . ($msg['from'] ?? '') . '|' . ($msg['subject'] ?? '') . '|' . ($msg['date'] ?? '')), 0, 190);
     $from = mb_substr(mb_strtolower(trim((string)($msg['from'] ?? ''))), 0, 190); $added = 0;
     $seen = db()->prepare('SELECT part FROM vendor_rfq_quotes WHERE workspace_id = ? AND msg_id = ?'); $seen->execute([$wid, $mid]); $seen = array_flip($seen->fetchAll(PDO::FETCH_COLUMN));
+    $sk = db()->prepare('SELECT part FROM vendor_rfq_mail_skip WHERE workspace_id = ? AND msg_id = ?'); $sk->execute([$wid, $mid]); $seen += array_flip($sk->fetchAll(PDO::FETCH_COLUMN)); $real = 0; // ما حذفه المستخدم لا يعود
     $cnt = db()->prepare('SELECT COUNT(*) FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? AND file_path IS NOT NULL'); $cnt->execute([$wid, $rid, $cid]); $have = (int)$cnt->fetchColumn();
     $prev = function () use ($wid, $rid, $cid) { $p = db()->prepare('SELECT total, cur, valid, `lead`, items FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? ORDER BY id DESC LIMIT 1'); $p->execute([$wid, $rid, $cid]); return $p->fetch() ?: ['total' => null, 'cur' => null, 'valid' => null, 'lead' => null, 'items' => null]; };
     $ins = db()->prepare("INSERT IGNORE INTO vendor_rfq_quotes (workspace_id, rfq_id, vendor_id, file_name, file_path, txt, src, msg_id, part, from_addr, guess, total, cur, valid, `lead`, items) VALUES (?, ?, ?, ?, ?, ?, 'mail', ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -86,14 +94,16 @@ function vi_store(int $wid, int $rid, int $cid, array $msg): int
         if (@file_put_contents($abs, $data) === false) continue;
         $txt = vendors_q_text($abs, $name); $pv = $prev();
         $ins->execute([$wid, $rid, $cid, $name, $rel, $txt !== '' ? $txt : null, $mid, $part, $from, $gj($txt), $pv['total'], $pv['cur'], $pv['valid'], $pv['lead'], $pv['items']]);
-        if ($ins->rowCount()) { $added++; $have++; } else @unlink($abs);
+        if ($ins->rowCount()) { $added++; $have++; $real++; } else @unlink($abs);
     }
     if (!$files && !isset($seen['body'])) { // رد بلا مرفق: نحفظ نص الرد نفسه
         $txt = vi_body_clean((string)($msg['text'] ?? '')); $pv = $prev();
         $ins->execute([$wid, $rid, $cid, null, null, $txt !== '' ? $txt : null, $mid, 'body', $from, $gj($txt), $pv['total'], $pv['cur'], $pv['valid'], $pv['lead'], $pv['items']]);
-        if ($ins->rowCount()) $added++;
+        if ($ins->rowCount()) { $added++; if (vendors_q_guess($txt)['total'] !== '') $real++; }
     }
-    if ($added) { vendors_q_sync($wid, $rid, $cid); if (function_exists('log_activity')) { try { log_activity('vendors.rfq_mail', '#' . $rid . ' · ' . $cid); } catch (Throwable $e) {} } }
+    // رد بلا مرفق ولا إجمالي مقروء (شكر، استفسار) يُحفظ ويُعرض، لكنه لا يُعدّ عرض سعر ولا يغيّر حالة الطلب
+    if ($real) vendors_q_sync($wid, $rid, $cid);
+    if ($added) { if (function_exists('log_activity')) { try { log_activity('vendors.rfq_mail', '#' . $rid . ' · ' . $cid); } catch (Throwable $e) {} } }
     return $added;
 }
 
@@ -101,10 +111,11 @@ function vi_store(int $wid, int $rid, int $cid, array $msg): int
 /** خوادم البريد الوارد المحتملة لخادم الإرسال المربوط */
 function vi_imap_hosts(string $smtp): array
 {
-    $h = mb_strtolower(trim($smtp)); if ($h === '' || filter_var($h, FILTER_VALIDATE_IP) || !preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $h)) return [];
+    $h = mb_strtolower(trim($smtp)); if ($h === '' || filter_var($h, FILTER_VALIDATE_IP) || !preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $h)) return [];
     if ($h === 'smtp.office365.com' || $h === 'smtp-mail.outlook.com') return ['outlook.office365.com'];
-    $o = []; if (preg_match('/^smtps?\.(.+)$/', $h, $m)) $o[] = 'imap.' . $m[1]; elseif (preg_match('/^mail\./', $h)) $o[] = $h; else { $o[] = preg_replace('/^[^.]+\./', 'imap.', $h); $o[] = $h; }
-    return array_values(array_unique($o));
+    // smtp.X ← imap.X فقط إن كان X نطاقًا كاملًا (فيه نقطة)؛ غير ذلك نستخدم الخادم نفسه كما كُتب، حتى لا تُرسل كلمة المرور إلى خادم خمّنّاه
+    if (preg_match('/^smtps?\.([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/', $h, $m)) return ['imap.' . $m[1]];
+    return [$h];
 }
 function vi_imap_dec($s): string { $o = ''; foreach ((array)@imap_mime_header_decode((string)$s) as $p) { $cs = strtoupper((string)$p->charset); $t = (string)$p->text; if ($cs !== 'DEFAULT' && $cs !== 'UTF-8' && $cs !== '') { $c = @mb_convert_encoding($t, 'UTF-8', $cs); if ($c !== false) $t = $c; } $o .= $t; } return $o; }
 function vi_imap_body($mb, int $uid, string $sec, int $enc): string
@@ -119,7 +130,8 @@ function vi_imap_walk($mb, int $uid, $st, string $sec, array &$out): void
     $sec = $sec === '' ? '1' : $sec; $pr = [];
     foreach (array_merge($st->ifparameters ? $st->parameters : [], $st->ifdparameters ? $st->dparameters : []) as $x) $pr[strtolower($x->attribute)] = $x->value;
     $name = vi_imap_dec($pr['filename'] ?? $pr['name'] ?? ($pr['filename*'] ?? ($pr['name*'] ?? '')));
-    if (preg_match("/^([A-Za-z0-9_-]+)'[^']*'(.+)$/", $name, $nm)) { $name = rawurldecode($nm[2]); if (strtoupper($nm[1]) !== 'UTF-8') { $cv = @mb_convert_encoding($name, 'UTF-8', $nm[1]); if ($cv !== false) $name = $cv; } } // اسم ملف بترميز RFC 2231 $disp = $st->ifdisposition ? strtolower($st->disposition) : ''; $sub = $st->ifsubtype ? strtolower($st->subtype) : '';
+    if (preg_match("/^([A-Za-z0-9_-]+)'[^']*'(.+)$/", $name, $nm)) { $name = rawurldecode($nm[2]); if (strtoupper($nm[1]) !== 'UTF-8') { $cv = @mb_convert_encoding($name, 'UTF-8', $nm[1]); if ($cv !== false) $name = $cv; } } /* اسم ملف بترميز RFC 2231 */
+    $disp = $st->ifdisposition ? strtolower($st->disposition) : ''; $sub = $st->ifsubtype ? strtolower($st->subtype) : '';
     if ($name !== '' && $disp !== 'inline' && !($st->ifid && (int)$st->type === 5)) { // مرفق
         if (count($out['atts']) < 8 && (int)($st->bytes ?? 0) < 14 * 1048576) $out['atts'][] = ['name' => $name, 'part' => $sec, 'data' => vi_imap_body($mb, $uid, $sec, (int)$st->encoding)];
         return;
@@ -133,7 +145,7 @@ function vi_imap_walk($mb, int $uid, $st, string $sec, array &$out): void
 function vi_imap_fetch(array $c, array $box): array
 {
     if (!function_exists('imap_open')) throw new RuntimeException(t('قراءة البريد غير متاحة على هذا الخادم.'));
-    $hosts = !empty($c['imap_host']) ? [(string)$c['imap_host']] : vi_imap_hosts((string)$c['host']); if (!$hosts || $c['user'] === '' || $c['pass'] === '') throw new RuntimeException(t('بيانات البريد المربوط لا تكفي لقراءة الوارد.'));
+    $hosts = vi_imap_hosts((string)$c['host']); if (!$hosts || $c['user'] === '' || $c['pass'] === '') throw new RuntimeException(t('بيانات البريد المربوط لا تكفي لقراءة الوارد.'));
     foreach ([IMAP_OPENTIMEOUT, IMAP_READTIMEOUT, IMAP_WRITETIMEOUT] as $tt) @imap_timeout($tt, 15);
     $mb = false; foreach ($hosts as $h) { $mb = @imap_open('{' . $h . ':993/imap/ssl/readonly}INBOX', (string)$c['user'], (string)$c['pass'], OP_READONLY, 1); if ($mb) break; }
     $err = (string)(imap_last_error() ?: ''); @imap_errors(); @imap_alerts();
@@ -182,10 +194,10 @@ function vi_box_how(int $wid, int $uid): array
 {
     if ($uid) { $m = uc_mail_get($uid); if (!$m) return ['', null, '', t('لا يوجد بريد شخصي مربوط.')];
         if (($m['type'] ?? '') === 'ms') return ['ms', null, (string)$m['email'], stripos((string)($m['scope'] ?? ''), 'Mail.Read') === false ? t('أعد ربط بريد Microsoft من «حسابي» للسماح بقراءة الردود.') : ''];
-        return ['imap', ['host' => (string)$m['host'], 'user' => (string)$m['user'], 'pass' => (string)$m['pass'], 'imap_host' => (string)($m['imap_host'] ?? '')], (string)($m['email'] ?? $m['user']), '']; }
+        return ['imap', ['host' => (string)$m['host'], 'user' => (string)$m['user'], 'pass' => (string)$m['pass']], (string)($m['email'] ?? $m['user']), '']; }
     $w = function_exists('connector') ? connector('smtp', $wid) : null; $cr = $w['credentials'] ?? [];
     if (!$w || trim((string)($cr['host'] ?? '')) === '') return ['', null, '', t('لا يوجد بريد للشركة مربوط.')];
-    return ['imap', ['host' => trim((string)$cr['host']), 'user' => (string)($cr['user'] ?? ''), 'pass' => (string)($cr['pass'] ?? ''), 'imap_host' => (string)($cr['imap_host'] ?? '')], (string)(($cr['from'] ?? '') ?: ($cr['user'] ?? '')), ''];
+    return ['imap', ['host' => trim((string)$cr['host']), 'user' => (string)($cr['user'] ?? ''), 'pass' => (string)($cr['pass'] ?? '')], (string)(($cr['from'] ?? '') ?: ($cr['user'] ?? '')), ''];
 }
 /**
  * فحص صناديق البريد التي أُرسلت منها طلبات ما زالت مفتوحة. لا طلبات مفتوحة = لا اتصال بأي بريد.
@@ -197,12 +209,17 @@ function vi_tick(?int $wid = null, bool $force = false): array
     foreach (vi_open($wid) as $k => $box) {
         $sk = 'rfq_inbox_' . str_replace(':', '_', $k); $last = json_decode((string)setting($sk, ''), true) ?: [];
         if (!$force && (int)($last['at'] ?? 0) > time() - 25 * 60) continue;
+        if (!$force && !empty($last['err']) && (int)($last['at'] ?? 0) > time() - 86400) continue; // فشل الفتح (كلمة مرور مثلًا): لا نكرر المحاولة كل ساعة، بل مرة يوميًّا أو عند ضغط الزر
         $st = ['at' => time(), 'ok' => 0, 'n' => 0, 'err' => '', 'box' => ''];
         try {
             [$type, $cfg, $label, $why] = vi_box_how($box['wid'], $box['uid']); $st['box'] = $label;
             if ($why !== '' || $type === '') throw new RuntimeException($why ?: t('لا يوجد بريد مربوط.'));
             $msgs = $type === 'ms' ? vi_ms_fetch($box['uid'], $box) : vi_imap_fetch($cfg, $box);
-            foreach ($msgs as $m) { try { $st['n'] += vi_store($box['wid'], $m['hit'][0], $m['hit'][1], $m); } catch (Throwable $e) {} }
+            $by = []; foreach ($msgs as $m) { try { $n1 = vi_store($box['wid'], $m['hit'][0], $m['hit'][1], $m); $st['n'] += $n1; if ($n1) $by[$m['hit'][0]] = ($by[$m['hit'][0]] ?? 0) + 1; } catch (Throwable $e) {} }
+            if (!$force) foreach ($by as $rid => $n1) { try { // إشعار لمرسل الطلب بأن ردًّا وصل
+                $rq = db()->prepare('SELECT user_id, title FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $rq->execute([$rid, $box['wid']]); $rq = $rq->fetch();
+                if ($rq && $rq['user_id']) db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, NULL, ?, ?)')->execute([$box['wid'], (int)$rq['user_id'], 'rfq', mb_substr(t('وصل رد من مورد على طلب التسعير: %s', (string)$rq['title'] ?: '#' . $rid), 0, 300)]);
+            } catch (Throwable $e) {} }
             $st['ok'] = 1; $sum['boxes']++; $sum['added'] += $st['n'];
         } catch (Throwable $e) { $st['err'] = mb_substr($e->getMessage(), 0, 200); $sum['errors'][] = $st['err']; }
         if (!$st['n'] && !empty($last['n_last'])) $st['n_last'] = $last['n_last']; elseif ($st['n']) $st['n_last'] = ['n' => $st['n'], 'at' => time()];
