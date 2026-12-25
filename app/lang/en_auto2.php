@@ -1954,4 +1954,5 @@ return [
     "لا يوجد بريد شخصي مربوط." => "No personal email is linked.",
     "لا يوجد بريد للشركة مربوط." => "No company email is linked.",
     "لا يوجد بريد مربوط." => "No email is linked.",
+    "وصل رد من مورد على طلب التسعير: %s" => "A vendor replied to the RFQ: %s",
 ];

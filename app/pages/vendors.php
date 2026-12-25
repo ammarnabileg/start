@@ -3,7 +3,7 @@
 if (!can('crm.view')) redirect(url('dashboard'));
 $wid = (int)ws('id');
 $canEdit = can('crm.manage') || can('crm.view');
-vendors_db11();
+vendors_db12();
 
 // Excel: تنزيل ملف واحد فيه الشركات والأشخاص وروابط المورد بالموزّع وقائمة الخدمات
 if (($_GET['xl'] ?? '') === 'export') {
@@ -246,12 +246,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $J(['ok' => true, 'quotes' => vendors_q_list($wid, (int)($_POST['id'] ?? 0))]);
     }
     if ($a === 'rfq_q_del') { // حذف ملف عرض مستلم (لا يغيّر ردّ الشركة ولا سعرها المسجّل)
-        $q = db()->prepare('SELECT id, rfq_id, vendor_id, file_path, total, cur, valid, `lead`, items FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['qid'] ?? 0), $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false], 404);
+        $q = db()->prepare('SELECT id, rfq_id, vendor_id, file_path, total, cur, valid, `lead`, items, msg_id, part FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['qid'] ?? 0), $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false], 404);
+        if ($r['msg_id'] && $r['part']) db()->prepare('INSERT IGNORE INTO vendor_rfq_mail_skip (workspace_id, rfq_id, msg_id, part) VALUES (?, ?, ?, ?)')->execute([$wid, (int)$r['rfq_id'], $r['msg_id'], $r['part']]); // لا يعيده السحب التالي
         if ($r['file_path'] && preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$r['file_path'])) @unlink(UPLOADS_DIR . '/rfq/' . $r['file_path']);
         // الأسعار المسجَّلة لا تُحذف مع الملف: إن كان هذا أحدث عرض للشركة تنتقل أسعاره إلى العرض الباقي، وإن لم يبقَ غيره يبقى سجلًّا يدويًّا بلا ملف
         $nx = db()->prepare('SELECT MAX(id) mx, (SELECT id FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? AND id <> ? ORDER BY id DESC LIMIT 1) other FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ?');
         $nx->execute([$wid, (int)$r['rfq_id'], (int)$r['vendor_id'], (int)$r['id'], $wid, (int)$r['rfq_id'], (int)$r['vendor_id']]); $nx = $nx->fetch(); $has = $r['total'] !== null || !in_array((string)$r['items'], ['', '[]'], true) || $r['valid'];
-        if ((int)$nx['mx'] === (int)$r['id'] && $has && !$nx['other']) db()->prepare("UPDATE vendor_rfq_quotes SET file_name = NULL, file_path = NULL, txt = NULL, src = 'manual' WHERE id = ? AND workspace_id = ?")->execute([(int)$r['id'], $wid]);
+        if ((int)$nx['mx'] === (int)$r['id'] && $has && !$nx['other']) db()->prepare("UPDATE vendor_rfq_quotes SET file_name = NULL, file_path = NULL, txt = NULL, src = 'manual', msg_id = NULL, part = NULL, guess = NULL WHERE id = ? AND workspace_id = ?")->execute([(int)$r['id'], $wid]);
         else { if ((int)$nx['mx'] === (int)$r['id'] && $nx['other']) db()->prepare('UPDATE vendor_rfq_quotes SET total = ?, cur = ?, valid = ?, `lead` = ?, items = ? WHERE id = ? AND workspace_id = ?')->execute([$r['total'], $r['cur'], $r['valid'], $r['lead'], $r['items'], (int)$nx['other'], $wid]);
             db()->prepare('DELETE FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?')->execute([(int)$r['id'], $wid]); }
         $J(['ok' => true, 'quotes' => vendors_q_list($wid, (int)$r['rfq_id'])]);
@@ -275,6 +276,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($a === 'rfq_del') { $q = db()->prepare('SELECT file_path, state FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['id'] ?? 0), $wid]); $dr = $q->fetch(); $fp = $dr ? $dr['file_path'] : false;
         if ($fp === false) $J(['ok' => false], 404); if (!empty($dr['state'])) vendors_rfq_unpin($wid, (string)$dr['state']);
         if ($fp && preg_match('#^\d+/[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$fp)) @unlink(UPLOADS_DIR . '/rfq/' . $fp);
+        try { db()->prepare('DELETE FROM vendor_rfq_mail_skip WHERE rfq_id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); } catch (Throwable $e) {}
         try { $qf = db()->prepare('SELECT file_path FROM vendor_rfq_quotes WHERE rfq_id = ? AND workspace_id = ?'); $qf->execute([(int)($_POST['id'] ?? 0), $wid]); foreach ($qf->fetchAll(PDO::FETCH_COLUMN) as $p0) if ($p0 && preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$p0)) @unlink(UPLOADS_DIR . '/rfq/' . $p0); db()->prepare('DELETE FROM vendor_rfq_quotes WHERE rfq_id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); } catch (Throwable $e) {}
         db()->prepare('DELETE FROM vendor_rfqs WHERE id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); log_activity('vendors.rfq_del', (string)(int)$_POST['id']); $J(['ok' => true]); }
     if ($a === 'rfq_draft') { // صياغة نص الطلب بالذكاء الاصطناعي
