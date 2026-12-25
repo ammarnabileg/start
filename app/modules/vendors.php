@@ -306,3 +306,56 @@ function vendors_rfq_by_svc(int $wid, array $svc): array
     $dq->execute(array_merge([$wid], array_keys($c))); foreach ($dq->fetchAll() as $r) $c[(int)$r['vendor_id']]['v']['dists'][] = ['id' => (int)$r['id'], 'name' => $r['name'], 'status' => (string)$r['status'], 'reach' => (int)$r['reach']];
     return array_values(array_column($c, 'v'));
 }
+
+/** عروض الأسعار المستلمة ردًّا على طلب تسعير: ملف كل شركة وأسعار بنودها */
+function vendors_db10(): void
+{
+    vendors_db9(); if (setting('vendors_db_v11', '') === '1') return;
+    db()->exec("CREATE TABLE IF NOT EXISTS vendor_rfq_quotes (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, rfq_id INT UNSIGNED NOT NULL, vendor_id INT UNSIGNED NOT NULL,
+        file_name VARCHAR(255) NULL, file_path VARCHAR(255) NULL, total DECIMAL(16,2) NULL, cur VARCHAR(3) NULL, valid VARCHAR(60) NULL, `lead` VARCHAR(40) NULL, items MEDIUMTEXT NULL, txt MEDIUMTEXT NULL,
+        src VARCHAR(10) NOT NULL DEFAULT 'upload', created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX r (workspace_id, rfq_id, vendor_id)) DEFAULT CHARSET=utf8mb4");
+    save_setting('vendors_db_v11', '1');
+}
+/** رقم مكتوب بأي صيغة (أرقام عربية، فواصل آلاف) إلى نص عشري، أو '' */
+function vendors_q_num($s): string
+{
+    $s = strtr((string)$s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']);
+    $s = preg_replace('/[^0-9.]/', '', str_replace([',', '٬', '،', '٫'], ['', '', '', '.'], $s)); if ($s === '' || !is_numeric($s)) return '';
+    return (string)round((float)$s, 2);
+}
+/** قراءة أولية من نص عرض السعر دون ذكاء اصطناعي: الإجمالي والعملة ومدة التوريد وصلاحية العرض. تُعرض على المستخدم ليعتمدها، ولا تُحفظ تلقائيًّا. */
+function vendors_q_guess(string $txt): array
+{
+    $g = ['total' => '', 'cur' => '', 'lead' => '', 'valid' => '']; if ($txt === '') return $g;
+    $curs = ['SAR' => 'SAR|SR\b|ر\.?\s?س|ريال', 'USD' => 'USD|US\$|\$|دولار', 'EUR' => 'EUR|€|يورو', 'AED' => 'AED|درهم', 'EGP' => 'EGP|جنيه', 'KWD' => 'KWD|د\.?\s?ك', 'QAR' => 'QAR', 'BHD' => 'BHD', 'OMR' => 'OMR', 'GBP' => 'GBP|£'];
+    $best = 0; foreach ($curs as $c => $re) { $n = preg_match_all('/' . $re . '/iu', $txt); if ($n > $best) { $best = $n; $g['cur'] = $c; } }
+    $num = '((?:\d{1,3}(?:[,٬]\d{3})+|\d+)(?:\.\d{1,2})?)'; $tot = [];
+    foreach ([['/(?:grand\s*total|total\s*(?:incl[a-z.]*\s*vat|with\s*vat|amount\s*due|payable)|net\s*(?:total|amount)|الإجمالي\s*(?:الكلي|النهائي|شامل[^\n\d]{0,25})|المبلغ\s*الإجمالي|الصافي)[^\d\n]{0,40}' . $num . '/iu', 2], ['/(?:\btotal\b|الإجمالي|الاجمالي|المجموع)[^\d\n]{0,40}' . $num . '/iu', 1]] as [$re, $w])
+        if (preg_match_all($re, $txt, $m)) foreach ($m[1] as $x) { $v = (float)vendors_q_num($x); if ($v > 0) $tot[] = [$w, $v]; }
+    if ($tot) { usort($tot, function ($a, $b) { return [$b[0], $b[1]] <=> [$a[0], $a[1]]; }); $g['total'] = (string)round($tot[0][1], 2); }
+    $per = '(\d{1,3}\s*(?:(?:-|to|–|إلى)\s*\d{1,3}\s*)?(?:working\s+|business\s+|calendar\s+)?(?:days?|weeks?|months?|يوم(?:ًا)?|أيام|ايام|أسبوع|أسابيع|اسابيع|شهر|أشهر))';
+    if (preg_match('/(?:delivery|lead\s*time|ETA|التوريد|التسليم)[^\n]{0,50}?' . $per . '/iu', $txt, $m)) $g['lead'] = mb_substr(trim(preg_replace('/\s+/u', ' ', $m[1])), 0, 40);
+    if (preg_match('/(?:valid(?:ity)?|صلاحية|ساري)[^\n]{0,50}?' . $per . '/iu', $txt, $m)) $g['valid'] = mb_substr(trim(preg_replace('/\s+/u', ' ', $m[1])), 0, 60);
+    return $g;
+}
+/** عروض طلب تسعير (الأحدث أولًا)، دون النص المستخرج */
+function vendors_q_list(int $wid, int $rid): array
+{
+    $q = db()->prepare('SELECT q.id, q.vendor_id, q.file_name, q.file_path, q.total, q.cur, q.valid, q.`lead`, q.items, q.src, q.created_at, u.name by_name FROM vendor_rfq_quotes q LEFT JOIN users u ON u.id = q.created_by WHERE q.workspace_id = ? AND q.rfq_id = ? ORDER BY q.id DESC');
+    $q->execute([$wid, $rid]); $o = [];
+    foreach ($q->fetchAll() as $r) $o[] = ['id' => (int)$r['id'], 'cid' => (int)$r['vendor_id'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'total' => $r['total'] === null ? '' : (string)(float)$r['total'], 'cur' => (string)$r['cur'], 'valid' => (string)$r['valid'], 'lead' => (string)$r['lead'],
+        'items' => json_decode((string)$r['items'], true) ?: [], 'src' => (string)$r['src'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'], 'dl' => url('vendors', ['rfq_qfile' => (int)$r['id']])];
+    return $o;
+}
+/** وصول عرض من شركة يحدّث ردّها في سجل الطلب (بنفس قواعد التسجيل اليدوي)، فتبقى المؤشرات وأقل سعر والتصدير صحيحة */
+function vendors_q_sync(int $wid, int $rid, int $cid, array $set = []): ?array
+{
+    $q = db()->prepare('SELECT results, status FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $row = $q->fetch(); if (!$row) return null;
+    $rs = json_decode((string)$row['results'], true) ?: []; $st = (string)$row['status']; $hit = false;
+    foreach ($rs as $k => $x) { if ((int)($x['id'] ?? 0) !== $cid) continue; $hit = true; $rs[$k]['reply'] = 'replied';
+        foreach (['price', 'cur', 'lead'] as $f) if (isset($set[$f]) && $set[$f] !== '') $rs[$k][$f] = $set[$f]; }
+    if (!$hit) return null;
+    if ($st === 'waiting') $st = 'quoted';
+    db()->prepare('UPDATE vendor_rfqs SET results = ?, status = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($rs, JSON_UNESCAPED_UNICODE), $st, $rid, $wid]);
+    return [$rs, $st];
+}
