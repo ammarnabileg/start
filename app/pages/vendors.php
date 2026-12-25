@@ -3,7 +3,7 @@
 if (!can('crm.view')) redirect(url('dashboard'));
 $wid = (int)ws('id');
 $canEdit = can('crm.manage') || can('crm.view');
-vendors_db9();
+vendors_db10();
 
 // Excel: تنزيل ملف واحد فيه الشركات والأشخاص وروابط المورد بالموزّع وقائمة الخدمات
 if (($_GET['xl'] ?? '') === 'export') {
@@ -41,7 +41,7 @@ if (isset($_GET['rfq_file'])) {
 $rfqBest = function (array $rs) { $b = null; $curs = []; foreach ($rs as $x) { if (($x['reply'] ?? '') !== 'replied' || !isset($x['price']) || $x['price'] === '') continue; $curs[(string)($x['cur'] ?? 'SAR') ?: 'SAR'] = 1; $v = (float)$x['price']; if ($b === null || $v < $b['v']) $b = ['v' => $v, 'cur' => (string)($x['cur'] ?? ''), 'name' => (string)($x['name'] ?? '')]; } return count($curs) > 1 ? null : $b; }; // عملات مختلفة: لا نقارن
 // طلبات الصفحة (التحليل بالذكاء الاصطناعي، والإرسال، والبحث) لا تكتب في الجلسة: نحرّرها فورًا
 // حتى لا تنتظر بقية صفحات المستخدم وطلباته حتى تنتهي عملية طويلة (كتحليل ملف قد يستغرق دقيقة)
-if (($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax']) || isset($_GET['rfq_file'])) && session_status() === PHP_SESSION_ACTIVE) { csrf_token(); session_write_close(); }
+if (($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax']) || isset($_GET['rfq_file']) || isset($_GET['rfq_qfile'])) && session_status() === PHP_SESSION_ACTIVE) { csrf_token(); session_write_close(); }
 if (($_GET['ajax'] ?? '') === 'rfq_logo') { // صورة شعار معدّل أو مرفوع لرسائل التسعير
     $lf = vendors_rfq_lg_path($wid, (string)($_GET['h'] ?? '')); if (!$lf || !is_file($lf)) { http_response_code(404); exit; }
     header('Content-Type: image/png'); header('Content-Length: ' . filesize($lf)); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, max-age=2592000, immutable'); readfile($lf); exit;
@@ -54,11 +54,19 @@ if (($_GET['ajax'] ?? '') === 'rfqs') {
         $out[] = ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'client' => (string)$r['client'], 'deadline' => (string)$r['deadline'], 'file' => (string)$r['file_name'], 'sent' => (int)$r['sent_n'], 'total' => (int)$r['total_n'], 'status' => (string)$r['status'], 'step' => (string)$r['step'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'], 'items' => count($it), 'cos' => array_values(array_map(function ($x) { return (string)($x['name'] ?? ''); }, array_slice($rs, 0, 6))), 'replied' => count(array_filter($rs, function ($x) { return ($x['reply'] ?? '') === 'replied'; })), 'best' => $rfqBest($rs), 'winner' => (string)(array_values(array_filter($rs, function ($x) { return !empty($x['award']); }))[0]['name'] ?? '')]; }
     $J(['ok' => true, 'items' => $out]);
 }
+// تنزيل ملف عرض سعر مستلم (داخل شركة المستخدم فقط)
+if (isset($_GET['rfq_qfile'])) {
+    $q = db()->prepare('SELECT file_path, file_name FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?'); $q->execute([(int)$_GET['rfq_qfile'], $wid]); $r = $q->fetch();
+    if (!$r || !$r['file_path'] || !preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', $r['file_path']) || !is_file(UPLOADS_DIR . '/rfq/' . $r['file_path'])) { http_response_code(404); exit(t('الملف غير موجود.')); }
+    $nm = str_replace(["\r", "\n", '"', '/', '\\'], '', (string)$r['file_name']) ?: 'quote';
+    header('Content-Type: application/octet-stream'); header('X-Content-Type-Options: nosniff'); header('Content-Disposition: attachment; filename="quote"; filename*=UTF-8\'\'' . rawurlencode($nm)); header('Content-Length: ' . filesize(UPLOADS_DIR . '/rfq/' . $r['file_path']));
+    readfile(UPLOADS_DIR . '/rfq/' . $r['file_path']); exit;
+}
 if (($_GET['ajax'] ?? '') === 'rfq') {
     $q = db()->prepare('SELECT r.*, u.name AS by_name FROM vendor_rfqs r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ? AND r.workspace_id = ?'); $q->execute([(int)($_GET['id'] ?? 0), $wid]); $r = $q->fetch();
     if (!$r) $J(['ok' => false], 404);
     $J(['ok' => true, 'r' => ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'client' => (string)$r['client'], 'deadline' => (string)$r['deadline'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'sender' => (string)$r['sender'], 'sent' => (int)$r['sent_n'], 'total' => (int)$r['total_n'], 'status' => (string)$r['status'], 'note' => (string)$r['note'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'],
-        'items' => json_decode((string)$r['items'], true) ?: [], 'results' => json_decode((string)$r['results'], true) ?: [], 'dl' => url('vendors', ['rfq_file' => (int)$r['id']])]]);
+        'items' => json_decode((string)$r['items'], true) ?: [], 'results' => json_decode((string)$r['results'], true) ?: [], 'quotes' => vendors_q_list($wid, (int)$r['id']), 'dl' => url('vendors', ['rfq_file' => (int)$r['id']])]]);
 }
 
 // أهم الأشخاص في شركة المورد/الموزّع من Apollo (البحث لا يصرف رصيدًا، والكشف يصرف)
@@ -203,6 +211,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($add) { db()->prepare('UPDATE vendors SET services = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode(array_values($cur), JSON_UNESCAPED_UNICODE), $id, $wid]); vendors_roles_sync($id); log_activity('vendors.save', (string)$id); }
         $J(['ok' => true, 'added' => $add, 'svc' => vendors_svc_names(json_encode($cur))]);
     }
+    // ===== استقبال عروض الأسعار =====
+    if ($a === 'rfq_q_up') { // ملف عرض سعر وصل من شركة: يُحفظ، ويُقرأ نصه دون ذكاء اصطناعي، وتُعلَّم الشركة «ردّت بعرض»
+        @set_time_limit(120); $id = (int)($_POST['id'] ?? 0); $cid = (int)($_POST['cid'] ?? 0); $f = $_FILES['f'] ?? null;
+        if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) $J(['ok' => false, 'error' => t('تعذّر رفع الملف. تأكد أن حجمه لا يتجاوز 10 ميجابايت.')]);
+        if ($f['size'] > 10 * 1048576) $J(['ok' => false, 'error' => t('حجم الملف أكبر من 10 ميجابايت.')]);
+        $name = mb_substr(basename((string)$f['name']), 0, 200); $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        if (!in_array($ext, ['pdf', 'xlsx', 'xls', 'csv', 'docx', 'doc', 'txt', 'png', 'jpg', 'jpeg', 'webp', 'eml', 'msg'], true)) $J(['ok' => false, 'error' => t('نوع الملف غير مدعوم. ارفع PDF أو Excel أو Word أو صورة.')]);
+        $q = db()->prepare("SELECT results FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND status <> 'draft'"); $q->execute([$id, $wid]); $row = $q->fetch(); if (!$row) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
+        if (!array_filter(json_decode((string)$row['results'], true) ?: [], function ($x) use ($cid) { return (int)($x['id'] ?? 0) === $cid; })) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+        $n = db()->prepare('SELECT COUNT(*) FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ?'); $n->execute([$wid, $id, $cid]); if ((int)$n->fetchColumn() >= 10) $J(['ok' => false, 'error' => t('الحد الأقصى 10 ملفات لكل شركة في الطلب الواحد.')]);
+        $dir = UPLOADS_DIR . '/rfq/' . $wid; if (!is_dir($dir)) @mkdir($dir, 0775, true); $rel = $wid . '/q_' . bin2hex(random_bytes(16)) . '.' . $ext;
+        if (!@move_uploaded_file($f['tmp_name'], UPLOADS_DIR . '/rfq/' . $rel)) $J(['ok' => false, 'error' => t('تعذّر حفظ الملف.')]);
+        $txt = ''; try { [$txt] = kb_extract(UPLOADS_DIR . '/rfq/' . $rel, $name, (string)($f['type'] ?? ''), null); } catch (Throwable $e) {} $txt = mb_substr(trim((string)$txt), 0, 60000);
+        db()->prepare("INSERT INTO vendor_rfq_quotes (workspace_id, rfq_id, vendor_id, file_name, file_path, txt, src, created_by) VALUES (?, ?, ?, ?, ?, ?, 'upload', ?)")->execute([$wid, $id, $cid, $name, $rel, $txt !== '' ? $txt : null, (int)(current_user()['id'] ?? 0) ?: null]);
+        $qid = (int)db()->lastInsertId(); $sy = vendors_q_sync($wid, $id, $cid); log_activity('vendors.rfq_quote', '#' . $id . ' · ' . $cid);
+        $J(['ok' => true, 'qid' => $qid, 'quotes' => vendors_q_list($wid, $id), 'results' => $sy ? $sy[0] : [], 'status' => $sy ? $sy[1] : '', 'guess' => vendors_q_guess($txt), 'read' => $txt !== '']);
+    }
+    if ($a === 'rfq_q_save') { // أسعار البنود وصلاحية العرض لشركة (على آخر عرض مستلم منها، أو عرض يدوي جديد)
+        $id = (int)($_POST['id'] ?? 0); $cid = (int)($_POST['cid'] ?? 0);
+        $q = db()->prepare("SELECT items FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND status <> 'draft'"); $q->execute([$id, $wid]); $row = $q->fetch(); if (!$row) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
+        $all = json_decode((string)$row['items'], true) ?: []; $ln = []; $sum = 0.0; $any = false;
+        foreach (array_slice((array)(json_decode((string)($_POST['items'] ?? '[]'), true) ?: []), 0, 200) as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || isset($ln[$i])) continue; $p = vendors_q_num($x['p'] ?? ''); $nt = mb_substr(trim((string)($x['n'] ?? '')), 0, 200); if ($p === '' && $nt === '') continue;
+            $ln[$i] = ['i' => $i, 'p' => $p, 'n' => $nt]; if ($p !== '') { $any = true; $qty = (float)vendors_q_num($all[$i]['qty'] ?? ''); $sum += (float)$p * ($qty > 0 ? $qty : 1); } }
+        $cur = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($_POST['cur'] ?? '')), 0, 3)); $valid = $clean($_POST['valid'] ?? '', 60); $lead = $clean($_POST['lead'] ?? '', 40);
+        $tot = vendors_q_num($_POST['total'] ?? ''); if ($tot === '' && $any) $tot = (string)round($sum, 2); // إجمالي العرض المسجَّل (قد يشمل الضريبة) لا يُستبدل بمجموع البنود
+        $q = db()->prepare('SELECT id FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? ORDER BY id DESC LIMIT 1'); $q->execute([$wid, $id, $cid]); $qid = (int)$q->fetchColumn();
+        $sy = vendors_q_sync($wid, $id, $cid, ['price' => $tot, 'cur' => $cur, 'lead' => $lead]); if (!$sy) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+        $vals = [$tot === '' ? null : $tot, $cur ?: null, $valid ?: null, $lead ?: null, json_encode(array_values($ln), JSON_UNESCAPED_UNICODE)];
+        if ($qid) db()->prepare('UPDATE vendor_rfq_quotes SET total = ?, cur = ?, valid = ?, `lead` = ?, items = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$qid, $wid]));
+        else db()->prepare("INSERT INTO vendor_rfq_quotes (total, cur, valid, `lead`, items, workspace_id, rfq_id, vendor_id, src, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)")->execute(array_merge($vals, [$wid, $id, $cid, (int)(current_user()['id'] ?? 0) ?: null]));
+        log_activity('vendors.rfq_quote', '#' . $id . ' · ' . $cid);
+        $J(['ok' => true, 'quotes' => vendors_q_list($wid, $id), 'results' => $sy[0], 'status' => $sy[1]]);
+    }
+    if ($a === 'rfq_q_del') { // حذف ملف عرض مستلم (لا يغيّر ردّ الشركة ولا سعرها المسجّل)
+        $q = db()->prepare('SELECT id, rfq_id, file_path FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['qid'] ?? 0), $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false], 404);
+        if ($r['file_path'] && preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$r['file_path'])) @unlink(UPLOADS_DIR . '/rfq/' . $r['file_path']);
+        db()->prepare('DELETE FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?')->execute([(int)$r['id'], $wid]);
+        $J(['ok' => true, 'quotes' => vendors_q_list($wid, (int)$r['rfq_id'])]);
+    }
     if ($a === 'rfq_co') { // ردّ شركة على الطلب: هل ردّت، وبكم، وهل رسا عليها
         $id = (int)($_POST['id'] ?? 0); $cid = (int)($_POST['cid'] ?? 0);
         $q = db()->prepare('SELECT results, status FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $row = $q->fetch(); if (!$row) $J(['ok' => false], 404);
@@ -222,6 +269,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($a === 'rfq_del') { $q = db()->prepare('SELECT file_path, state FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['id'] ?? 0), $wid]); $dr = $q->fetch(); $fp = $dr ? $dr['file_path'] : false;
         if ($fp === false) $J(['ok' => false], 404); if (!empty($dr['state'])) vendors_rfq_unpin($wid, (string)$dr['state']);
         if ($fp && preg_match('#^\d+/[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$fp)) @unlink(UPLOADS_DIR . '/rfq/' . $fp);
+        try { $qf = db()->prepare('SELECT file_path FROM vendor_rfq_quotes WHERE rfq_id = ? AND workspace_id = ?'); $qf->execute([(int)($_POST['id'] ?? 0), $wid]); foreach ($qf->fetchAll(PDO::FETCH_COLUMN) as $p0) if ($p0 && preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$p0)) @unlink(UPLOADS_DIR . '/rfq/' . $p0); db()->prepare('DELETE FROM vendor_rfq_quotes WHERE rfq_id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); } catch (Throwable $e) {}
         db()->prepare('DELETE FROM vendor_rfqs WHERE id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); log_activity('vendors.rfq_del', (string)(int)$_POST['id']); $J(['ok' => true]); }
     if ($a === 'rfq_draft') { // صياغة نص الطلب بالذكاء الاصطناعي
         @set_time_limit(90); $u = current_user();
@@ -597,6 +645,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
         'new' => t('مورد جديد'), 'saved' => t('تم الحفظ ✓'), 'err' => t('حدثت مشكلة.'), 'confirmRm' => t('حذف هذا المورد وكل أشخاصه؟'), 'confirmRmN' => t('حذف %s مورد؟'),
           'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'), 'st' => ['active' => t('نتعامل معه'), 'potential' => t('محتمل'), 'paused' => t('متوقف')], 'psum' => t('%1$s شخص · %2$s برقم جوال · %3$s بإيميل'), 'copy' => t('نسخ'), 'addedOn' => t('أُضيفت في %s'), 'noVend' => t('لا توجد شركات يوزّع لها بعد.'), 'addAsV' => t('أضف «%s» كمورد جديد'), 'addAsVS' => t('تُنشأ الشركة وتُربط فورًا، ثم تكمل بياناتها من نافذتها'), 'unlinkT' => t('يزيل الربط بين الشركتين فقط، وتبقى كل شركة محفوظة'), 'viaNone' => t('لم تُحدَّد خدمات لمورديه بعد.'), 'unsaved' => t('لديك تغييرات غير محفوظة. الانتقال دون حفظ؟'), 'both' => t('مورد وموزّع'), 'dmDist' => t('موزعوه'), 'dmOf' => t('يوزّع لـ'), 'linkBtn' => t('ربط'), 'addAs' => t('أضف «%s» كموزّع جديد'), 'addAsS' => t('تفتح خانات الموزّع لتكمل بياناته'), 'noCt' => t('لا توجد بيانات تواصل'), 'pplW' => t('شخص'), 'pFind' => t('ابحث في الأشخاص…'), 'cancel' => t('إلغاء'), 'kpD' => t('موزّع'), 'delD' => t('حذف الموزّع'), 'kpV' => t('مورد'), 'kpVend' => t('%s مورد'), 'kpDist' => t('%s موزّع'), 'kpPpl' => t('%s شخص'), 'via' => t('يوفّر عبر مورديه'), 'site' => t('الموقع'), 'ppl0' => t('دون أشخاص'), 'apShow' => t('عرض أهم الأشخاص في الشركة'), 'unlink' => t('فك الربط'), 'confirmUn' => t('فك ربط هذا الموزّع من المورد؟ يبقى الموزّع وأشخاصه محفوظين.'), 'confirmDd' => t('حذف هذا الموزّع نهائيًّا من كل الموردين وأشخاصه؟'), 'shared' => t('موزّع لـ %s موردين'), 'ofT' => t('يوزّع لهؤلاء الموردين'), 'vendorsTab' => t('الموردون'), 'distTab' => t('الموزعون'), 'linkV' => t('أضف موردًا موجودًا أو جديدًا: اكتب الاسم أو الدومين…'), 'linkD' => t('أضف موزّعًا موجودًا أو جديدًا: اكتب الاسم أو الدومين…'), 'noRes' => t('لا نتائج'), 'kind' => $kind ? 'dist' : 'vendor', 'noDist' => t('لا يوجد موزّعون بعد.'), 'addP' => t('+ أضف شخصًا'), 'pName' => t('الاسم (اختياري)'), 'pTitle' => t('المسمى الوظيفي'), 'pEmail' => t('الإيميل'), 'pPhone' => t('رقم الجوال أو واتساب'), 'pHint' => t('يكفي الإيميل أو الرقم.'), 'pSave' => t('حفظ الشخص'), 'confirmD' => t('حذف هذا الموزّع وأشخاصه؟'), 'apT' => t('أهم الأشخاص في الشركة'), 'apMore' => t('عرض 5 آخرين'), 'noApollo' => t('اربط Apollo من التكاملات لعرض أهم الأشخاص في الشركة.'), 'noDomain' => t('أضف دومين الشركة لعرض أهم الأشخاص فيها.'), 'nobody' => t('لم يجد Apollo أشخاصًا آخرين.'), 'reveal' => t('اكشف البيانات'), 'busy' => t('جارٍ الكشف…'), 'revealed' => t('تم كشف البيانات وإضافة الشخص ✓'), 'hasPhone' => t('فيه رقم'), 'hasEmail' => t('فيه إيميل'), 'people' => t('الأشخاص'), 'call' => t('اتصال'),
           'csv' => [t('الشركة'), t('الموقع'), t('الخدمات والمنتجات'), t('المكان'), t('الأشخاص'), t('الحالة')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
+    <script>Object.assign(window.VD.R, <?= json_encode(['استلام عرض السعر' => t('استلام عرض السعر'), 'أسعار البنود' => t('أسعار البنود'), 'قرأنا من الملف' => t('قرأنا من الملف'), 'اعتمد' => t('اعتمد'), 'تجاهل' => t('تجاهل'), 'سعر الوحدة' => t('سعر الوحدة'), 'ملاحظة' => t('ملاحظة'), 'الإجمالي' => t('الإجمالي'), 'صلاحية العرض' => t('صلاحية العرض'), 'إجمالي العرض' => t('إجمالي العرض'), 'حفظ الأسعار' => t('حفظ الأسعار'), 'يُرفع الملف…' => t('يُرفع الملف…'), 'استُلم العرض' => t('استُلم العرض'), 'استُلم العرض. لم نستطع قراءة نصه، فأدخل الأسعار يدويًّا.' => t('استُلم العرض. لم نستطع قراءة نصه، فأدخل الأسعار يدويًّا.'), 'مقارنة أسعار البنود' => t('مقارنة أسعار البنود'), 'أقل سعر لكل بند مظلَّل. الإجمالي = سعر الوحدة × الكمية.' => t('أقل سعر لكل بند مظلَّل. الإجمالي = سعر الوحدة × الكمية.'), 'عملات العروض مختلفة، فلا نظلّل الأقل.' => t('عملات العروض مختلفة، فلا نظلّل الأقل.'), 'هل تحذف ملف العرض هذا؟' => t('هل تحذف ملف العرض هذا؟'), 'حُذف الملف' => t('حُذف الملف'), 'احذف' => t('احذف'), 'إلغاء' => t('إلغاء'), 'حذف' => t('حذف'), 'مدة التوريد' => t('مدة التوريد'), 'البند' => t('البند'), 'الكمية' => t('الكمية'), 'حُفظ' => t('حُفظ'), 'تعذّر الحفظ' => t('تعذّر الحفظ')], JSON_UNESCAPED_UNICODE) ?>);</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>
