@@ -80,7 +80,7 @@ if (!in_array($page, $public, true) && !current_user()) {
     // طلبات الخلفية (fetch / ajax / POST من الصفحة) لا تُحفظ صفحةً للرجوع إليها، ولا تستهلك علامة انتهاء الجلسة: نردّ JSON فقط
     $json = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']);
     // فتح الرابط في تبويب (تنقّل صريح من المتصفح) ليس طلب خلفية حتى لو كان رابط ajax: نحوّله لصفحة الدخول بدل عرض JSON خام
-    $nav = ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate' && ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'document';
+    $nav = ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate'; // وضع navigate لا يستطيع أي سكربت تزويره، فهو تحميل صفحة حقيقي مهما كانت بقية الترويسات (تطبيق مثبَّت، إضافات المتصفح)
     $bg = !$nav && ($json || isset($_GET['ajax']) || (($_SERVER['HTTP_SEC_FETCH_MODE'] ?? 'navigate') !== 'navigate') || (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document') !== 'document'));
     if ($bg && ($_SERVER['REQUEST_METHOD'] !== 'POST' || $json)) { http_response_code(401); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.'), 'login' => true], JSON_UNESCAPED_UNICODE)); }
     if (!empty($_COOKIE['zin']) && $page !== 'logout') {
