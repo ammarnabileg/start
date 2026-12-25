@@ -359,3 +359,54 @@ function vendors_q_sync(int $wid, int $rid, int $cid, array $set = []): ?array
     db()->prepare('UPDATE vendor_rfqs SET results = ?, status = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($rs, JSON_UNESCAPED_UNICODE), $st, $rid, $wid]);
     return [$rs, $st];
 }
+/** نص ملف العرض دون أي ذكاء اصطناعي: الصور وملفات PDF الممسوحة ضوئيًّا تُحفظ ولا تُقرأ */
+function vendors_q_text(string $path, string $name): string
+{
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION)); $t = '';
+    try {
+        if (in_array($ext, ['txt', 'csv'], true)) $t = (string)file_get_contents($path);
+        elseif (in_array($ext, ['docx', 'xlsx'], true) && function_exists('kb_office')) $t = kb_office($path, $ext);
+        elseif ($ext === 'pdf') {
+            if (function_exists('shell_exec') && !in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true)) { $bin = trim((string)@shell_exec('command -v pdftotext 2>/dev/null')); if ($bin !== '') $t = (string)@shell_exec(escapeshellarg($bin) . ' -layout -enc UTF-8 ' . escapeshellarg($path) . ' - 2>/dev/null'); }
+            if (mb_strlen(preg_replace('/\s+/u', '', $t)) < 8 && is_file(__DIR__ . '/../vendor/autoload.php')) { require_once __DIR__ . '/../vendor/autoload.php'; $t = (string)(new \Smalot\PdfParser\Parser())->parseFile($path)->getText(); }
+        }
+    } catch (Throwable $e) { $t = ''; }
+    if (function_exists('kb_clean')) $t = kb_clean($t);
+    return mb_strlen(preg_replace('/\s+/u', '', $t)) >= 8 ? mb_substr(trim($t), 0, 60000) : '';
+}
+/** الكمية الرقمية من نص الكمية: أول رقم فقط («1200 m» = 1200، «10-12» = 10)، و1 إن لم يوجد رقم */
+function vendors_q_qty($s): float
+{
+    $s = strtr((string)$s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
+    if (!preg_match('/\d[\d,٬]*(?:\.\d+)?/u', $s, $m)) return 1.0; $v = (float)str_replace([',', '٬'], '', $m[0]); return $v > 0 ? $v : 1.0;
+}
+function vendors_q_sum(array $all, array $lines): ?float
+{
+    $s = 0.0; $any = false; foreach ($lines as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || ($x['p'] ?? '') === '') continue; $any = true; $s += (float)$x['p'] * vendors_q_qty($all[$i]['qty'] ?? ''); }
+    return $any ? round($s, 2) : null;
+}
+/** الحد الفعلي لحجم الرفع بالميجابايت (لا يتجاوز 10) */
+function vendors_q_max_mb(): int
+{
+    $mb = function ($v) { $v = trim((string)$v); if ($v === '') return 10; $n = (float)$v; $u = strtolower(substr($v, -1)); if ($u === 'g') $n *= 1024; elseif ($u === 'k') $n /= 1024; elseif ($u !== 'm') $n /= 1048576; return $n > 0 ? $n : 10; };
+    return (int)max(1, floor(min(10, $mb(ini_get('upload_max_filesize')), $mb(ini_get('post_max_size')))));
+}
+/** حفظ أسعار شركة على آخر عرض مستلم منها (أو عرض يدوي جديد). $d: total, cur, valid, lead, items[{i,p,n}] */
+function vendors_q_save(int $wid, int $rid, int $cid, array $d, int $uid = 0): ?array
+{
+    $q = db()->prepare("SELECT items, results FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND status <> 'draft'"); $q->execute([$rid, $wid]); $row = $q->fetch(); if (!$row) return null;
+    $all = json_decode((string)$row['items'], true) ?: []; $ln = [];
+    foreach (array_slice((array)($d['items'] ?? []), 0, 200) as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || isset($ln[$i])) continue; $p = vendors_q_num($x['p'] ?? ''); $nt = mb_substr(trim((string)($x['n'] ?? '')), 0, 200); if ($p === '' && $nt === '') continue; $ln[$i] = ['i' => $i, 'p' => $p, 'n' => $nt]; }
+    $ln = array_values($ln); $sum = vendors_q_sum($all, $ln);
+    $q = db()->prepare('SELECT id, items FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? ORDER BY id DESC LIMIT 1'); $q->execute([$wid, $rid, $cid]); $old = $q->fetch();
+    $oldSum = $old ? vendors_q_sum($all, json_decode((string)$old['items'], true) ?: []) : null;
+    // الإجمالي المسجَّل يتبع مجموع البنود ما دام فارغًا أو مساويًا لمجموعها السابق؛ وإن كتبه المستخدم بنفسه (مثلًا شاملًا الضريبة) يبقى كما هو
+    $tot = vendors_q_num($d['total'] ?? ''); if ($sum !== null && ($tot === '' || ($oldSum !== null && abs((float)$tot - $oldSum) < 0.005))) $tot = (string)$sum;
+    $cur = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($d['cur'] ?? '')), 0, 3)); $valid = mb_substr(trim((string)($d['valid'] ?? '')), 0, 60); $lead = mb_substr(trim((string)($d['lead'] ?? '')), 0, 40);
+    $sy = vendors_q_sync($wid, $rid, $cid, ['price' => $tot, 'cur' => $cur, 'lead' => $lead]); if (!$sy) return null;
+    $vals = [$tot === '' ? null : $tot, $cur ?: null, $valid ?: null, $lead ?: null, json_encode($ln, JSON_UNESCAPED_UNICODE)];
+    if ($old) db()->prepare('UPDATE vendor_rfq_quotes SET total = ?, cur = ?, valid = ?, `lead` = ?, items = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [(int)$old['id'], $wid]));
+    else db()->prepare("INSERT INTO vendor_rfq_quotes (total, cur, valid, `lead`, items, workspace_id, rfq_id, vendor_id, src, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?)")->execute(array_merge($vals, [$wid, $rid, $cid, $uid ?: null]));
+    log_activity('vendors.rfq_quote', '#' . $rid . ' · ' . $cid);
+    return $sy;
+}

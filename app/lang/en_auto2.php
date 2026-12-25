@@ -1933,4 +1933,5 @@ return [
     "عملات العروض مختلفة، فلا نظلّل الأقل." => "The quotes use different currencies, so the lowest is not highlighted.",
     "هل تحذف ملف العرض هذا؟" => "Delete this quotation file?",
     "حُذف الملف" => "File deleted",
+    "تعذّر رفع الملف. الحد الأقصى لحجمه %s ميجابايت." => "The file could not be uploaded. The maximum size is %s MB.",
 ];
