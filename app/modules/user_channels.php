@@ -35,12 +35,12 @@ function uc_ms_auth_url(int $uid): string
 {
     $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
-        'response_mode' => 'query', 'scope' => 'offline_access openid email User.Read Mail.Send', 'state' => $st, 'prompt' => 'select_account']);
+        'response_mode' => 'query', 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
 function uc_ms_token(array $post): array
 {
     $c = uc_ms_cfg(); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret'], 'redirect_uri' => uc_ms_redirect(), 'scope' => 'offline_access openid email User.Read Mail.Send'])]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret'], 'redirect_uri' => uc_ms_redirect()] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط
     $j = json_decode((string)curl_exec($ch), true) ?: []; curl_close($ch);
     if (empty($j['access_token'])) throw new MailException(t('رفضت Microsoft الربط: %s', (string)($j['error_description'] ?? $j['error'] ?? 'unknown')));
     return $j;
@@ -57,7 +57,7 @@ function uc_ms_graph(string $method, string $path, string $tok, ?array $body = n
 function uc_ms_save(int $uid, array $tok): array
 {
     $me = uc_ms_graph('GET', '/me', $tok['access_token']); $em = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
-    $m = ['type' => 'ms', 'email' => $em, 'name' => (string)($me['displayName'] ?? ''), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? ''), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120];
+    $m = ['type' => 'ms', 'email' => $em, 'name' => (string)($me['displayName'] ?? ''), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? ''), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120, 'scope' => (string)($tok['scope'] ?? '')];
     save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); return $m;
 }
 function uc_ms_access(int $uid): string
