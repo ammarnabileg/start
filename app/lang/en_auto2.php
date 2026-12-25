@@ -1934,4 +1934,6 @@ return [
     "هل تحذف ملف العرض هذا؟" => "Delete this quotation file?",
     "حُذف الملف" => "File deleted",
     "تعذّر رفع الملف. الحد الأقصى لحجمه %s ميجابايت." => "The file could not be uploaded. The maximum size is %s MB.",
+    "انتهت جلستك" => "Your session has expired",
+    "سجّل الدخول مرة أخرى وستعود إلى هذه الصفحة كما هي." => "Sign in again and you will return to this page as it is.",
 ];
