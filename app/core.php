@@ -227,6 +227,11 @@ function check_csrf(): void
 {
     $sent = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if (!is_string($sent) || !hash_equals(csrf_token(), $sent)) {
+        // طلب أكبر من حد الخادم: PHP يُفرغه كله فيبدو كجلسة منتهية. نقول السبب الحقيقي ونعيد الصفحة نفسها.
+        if ($sent === '' && !$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && empty($_SERVER['HTTP_X_CSRF_TOKEN']) && function_exists('flash') && function_exists('redirect')) {
+            $pm = trim((string)ini_get('post_max_size')); flash('error', t('الملفات المرفوعة أكبر من الحد المسموح للطلب الواحد (%s). صغّر الملفات أو ارفعها على دفعات.', $pm !== '' ? $pm : '8M'));
+            redirect((string)($_SERVER['REQUEST_URI'] ?? url('home')));
+        }
         http_response_code(419);
         $msg = t('انتهت صلاحية الجلسة (لم يُحفظ شيء). ارجع للصفحة السابقة، وحدّثها، ثم أعد المحاولة - ما كتبته يبقى غالبًا في الصفحة السابقة.');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN']) || !empty($_SERVER['HTTP_X_WS_ID'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg, 'expired' => true], JSON_UNESCAPED_UNICODE)); }

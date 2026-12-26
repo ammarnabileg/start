@@ -31,7 +31,7 @@
   /* ---------- 2) أدوات النص: إيموجي + هاشتاج ---------- */
   var bar = document.createElement('div'); bar.className = 'flex flex-wrap items-center gap-1 border-t border-ink-100 px-2 py-1.5';
   bar.innerHTML = '<button type="button" data-tl="emoji" class="relative inline-flex items-center rounded-lg px-1.5 py-0.5 text-lg leading-none hover:bg-ink-100" title="' + esc(P.emoji) + '" aria-label="' + esc(P.emoji) + '">😊</button>'
-    + '<span id="cp-tags" class="ms-auto text-[11px] text-ink-500"></span><span id="cp-draft" class="text-[11px] text-amber-700"></span>';
+    + '<span id="cp-tags" class="ms-auto text-[11px] text-ink-500"></span><span id="cp-draft" class="text-[11px] text-ink-400"></span>';
   content.closest('label').after(bar);
   // قوائم منسدلة في شريط المحرر («الأدوات» و«الذكاء الاصطناعي»): العنصر نفسه بيتنقل جوه القائمة (مش نسخة) فكل حاجة بتفضل شغالة
   // اللوحة بعرض شريط المحرر عشان تفضل جوه الشاشة على الموبايل. فتح قائمة بيقفل التانية.
@@ -342,7 +342,7 @@
   function extras() { return $$('#cp-extra input').filter(function (i) { return i.value; }).length; }
   function steps(s, m, issues) {
     var okAcc = s.length > 0 || (m && m.value === 'draft'), okTxt = !!(content.value.trim() || files.length || $$('input[name="lib_media[]"],input[name="keep_media[]"]').length), okWhen = !(m && m.value === 'schedule' && wi && (!wi.value || new Date(wi.value) < new Date()));
-    var st = { acc: okAcc, txt: okTxt && !issues.some(function (x) { return x !== P.past && x !== P.emptyText; }), when: okWhen };
+    var st = { acc: okAcc, txt: okTxt && !issues.some(function (x) { return x !== P.past && x !== P.emptyText; }), when: okWhen && okAcc && okTxt };
     $$('#cp-steps .cp-st').forEach(function (b) {
       var ok = st[b.dataset.go];
       b.className = 'cp-st inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ' + (ok ? 'border-lime-300 bg-lime-50 text-lime-800' : 'border-ink-200 text-ink-500 hover:border-brand-300');
@@ -479,7 +479,8 @@
       summary(); rg.textContent = '✓'; setTimeout(function () { rg.textContent = rgT; }, 1200);
     };
   }
-  window.addEventListener('beforeunload', function (e) { if (!sending && content.value.trim()) { e.preventDefault(); e.returnValue = ''; } });
+  (function () { var kb = document.querySelector('#submitBtn kbd'); if (kb && /Mac|iPhone|iPad/.test(navigator.platform || '')) kb.textContent = '⌘ ↵'; })();
+  window.addEventListener('beforeunload', function (e) { if (!sending && content.value.trim() && !store.get(DK)) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && sb && (!e.target.closest || !e.target.closest('dialog,[role=dialog],.mk-dlg') && (!e.target.form || e.target.form === sb.form))) { /* الاختصار للفورم الأساسي بس */ e.preventDefault(); sb.click(); } });
 
   /* ---------- تشغيل ---------- */
