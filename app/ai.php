@@ -163,8 +163,10 @@ function ai_picks(?int $wid = null): array
 function ai_catalog(): array
 {
     $rows = [];
+    $seenP = [];
     foreach (ai_connections() as $c) {
         $p = $c['provider'];
+        if (isset($seenP[$p])) continue; $seenP[$p] = 1; // حسابان لنفس المزود = القائمة نفسها
         if ($p === 'openrouter') {
             try { $list = ai_ranked_models(); } catch (Throwable $e) { $list = []; }
             foreach ($list as $m) {
@@ -191,15 +193,16 @@ function ai_task_chain(string $task): array
     $conns = ai_connections();
     if (ai_mode() !== 'manual') return $conns;
     $byP = [];
-    foreach ($conns as $c) $byP[$c['provider']] = $c;
+    foreach ($conns as $c) $byP[$c['provider']][] = $c;
     $chain = [];
     foreach (ai_catalog() as $row) {
         if (!in_array($task, ai_picks()[$row['key']] ?? [], true) || !isset($byP[$row['provider']])) continue;
-        $c = $byP[$row['provider']];
-        if ($row['provider'] === 'openrouter') $c['settings']['or_model'] = $row['model'];
-        else $c['settings']['model'] = $row['model'];
-        $c['pick'] = $row;
-        $chain[] = $c;
+        foreach ($byP[$row['provider']] as $c) {
+            if ($row['provider'] === 'openrouter') $c['settings']['or_model'] = $row['model'];
+            else $c['settings']['model'] = $row['model'];
+            $c['pick'] = $row;
+            $chain[] = $c;
+        }
         if (count($chain) >= 6) break;
     }
     // مفيش موديل متعلّم عليه للمهمة دي (أو اتشال): نرجع للتلقائي بدل ما المهمة تقف
@@ -359,8 +362,8 @@ function ai_connections(): array
 {
     $list = [];
     foreach (ai_provider_keys() as $p) {
-        $c = connector($p);
-        if ($c && ($c['credentials']['api_key'] ?? '') !== '') { $c['provider'] = $p; $list[] = $c; }
+        // أكثر من حساب لنفس المزود: الأول هو الأساسي والبقية احتياط إذا فشل أو انتهى رصيده
+        foreach (connections($p) as $c) if (($c['credentials']['api_key'] ?? '') !== '') { $c['provider'] = $p; $list[] = $c; }
     }
     usort($list, function ($a, $b) { return ai_cost_score($a) <=> ai_cost_score($b); });
     return $list;
