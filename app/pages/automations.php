@@ -226,6 +226,7 @@ if (function_exists('acr_all') && $z) {
 render(t('الردود التلقائية'), 'automations', function () use ($z, $list, $wfs, $accounts, $current, $logs, $editId, $isNew, $apiError) {
     if (!$z) { no_api_box(); return; }
     if ($apiError) { error_box($apiError); }
+    $modesDm = ['contains' => t('أي رسالة تحتوي الكلمة، ولو كانت جزءًا من كلمة أطول.'), 'word' => t('يجب أن تكون الكلمة مستقلة، لا جزءًا من كلمة أخرى.'), 'exact' => t('يجب أن تتكوّن الرسالة من هذه الكلمة فقط.')];
     $modes = ['contains' => [t('يحتوي على الكلمة'), t('أي تعليق فيه الكلمة، حتى لو جزء من كلمة أطول.')], 'word' => [t('كلمة مستقلة'), t('الكلمة لازم تكون لوحدها، مش جزء من كلمة تانية.')], 'exact' => [t('مطابق تمامًا'), t('التعليق كله لازم يكون الكلمة دي بس.')]];
     $editing = $isNew || $current;
     $a = $current ?? [];
@@ -368,7 +369,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
               </section>
               <!-- 2 الكلمات -->
               <section class="space-y-3">
-                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">2</span><b class="text-sm text-ink-900"><?= e($trig === 'dm' ? t('لما الرسالة فيها...') : t('لما التعليق فيه...')) ?></b></div>
+                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">2</span><b class="text-sm text-ink-900" data-swt="<?= e(t('لما الرسالة فيها...')) ?>"><?= e($trig === 'dm' ? t('لما الرسالة فيها...') : t('لما التعليق فيه...')) ?></b></div>
                 <input type="hidden" name="keywords" id="au-kw" value="<?= e(implode(', ', (array)($a['keywords'] ?? []))) ?>">
                 <div id="au-chips" class="flex flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-2 py-2 min-h-[2.75rem] focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition cursor-text">
                   <input id="au-kwin" class="flex-1 min-w-[8rem] border-0 bg-transparent p-1 text-sm focus:ring-0" placeholder="<?= e(t('اكتب كلمة واضغط Enter')) ?>" dir="auto">
@@ -378,7 +379,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <input type="hidden" name="match_mode" id="au-mode" value="<?= e($a['matchMode'] ?? 'contains') ?>">
                 <div class="grid sm:grid-cols-3 gap-2" id="au-modes">
                   <?php foreach ($modes as $mk => [$ml, $md]): ?>
-                    <button type="button" data-mode="<?= $mk ?>" class="text-start rounded-xl border border-ink-200 px-3 py-2 hover:bg-ink-50 transition"><b class="block text-xs text-ink-900"><?= e($ml) ?></b><span class="block text-[11px] text-ink-500 mt-0.5"><?= e($md) ?></span></button>
+                    <button type="button" data-mode="<?= $mk ?>" class="text-start rounded-xl border border-ink-200 px-3 py-2 hover:bg-ink-50 transition"><b class="block text-xs text-ink-900"><?= e($ml) ?></b><span class="block text-[11px] text-ink-500 mt-0.5" data-swt="<?= e($modesDm[$mk]) ?>"><?= e($trig === 'dm' ? $modesDm[$mk] : $md) ?></span></button>
                   <?php endforeach; ?>
                 </div>
               </section>
@@ -429,9 +430,9 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                   <textarea name="dm_instructions" rows="2" maxlength="500" class="input" dir="auto" placeholder="<?= e(t('مثال: أرسل السعر وتفاصيل الطلب، واطلب رقم الهاتف')) ?>"><?= e($a['dmInstructions'] ?? '') ?></textarea>
                   <p class="text-[11px] text-ink-500 hidden" data-dmonly><?= e(t('يرد في المحادثة من ملف شركتك، وعلى الرسائل الجديدة فقط (من وقت التشغيل). الرسائل التي تحتاج إنسانًا تُحوَّل إليك بدل الرد.')) ?></p>
                 </div>
-                <p class="text-[11px] text-ink-500"><?= e(t('متاحة على إنستجرام وفيسبوك فقط.')) ?></p>
+                <p class="text-[11px] text-ink-500" data-cmonly><?= e(t('متاحة على إنستجرام وفيسبوك فقط.')) ?></p>
               </section>
-              <script>(function(){var g=document.getElementById('au-tg');if(!g)return;var A=document.getElementById('au-accs');var f=function(){var c=g.querySelector('[value=comment]').checked;g.querySelectorAll('label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});var s3=document.getElementById('au-s3');if(s3)s3.classList.toggle('hidden',!c);var s4=document.querySelector('[data-s4]');if(s4){s4.querySelectorAll('[data-sw]').forEach(function(e){if(e.dataset.sw0==null)e.dataset.sw0=e.textContent;e.textContent=c?e.dataset.sw0:e.dataset.sw;});s4.querySelectorAll('[data-dmonly]').forEach(function(e){e.classList.toggle('hidden',c);});}var p=document.querySelector('details:has([name=platform_post_id])');if(p)p.classList.toggle('hidden',!c);
+              <script>(function(){var g=document.getElementById('au-tg');if(!g)return;var A=document.getElementById('au-accs');var f=function(){var c=g.querySelector('[value=comment]').checked;g.querySelectorAll('label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});var s3=document.getElementById('au-s3');if(s3)s3.classList.toggle('hidden',!c);var s4=document.querySelector('[data-s4]');if(s4){s4.querySelectorAll('[data-sw]').forEach(function(e){if(e.dataset.sw0==null)e.dataset.sw0=e.textContent;e.textContent=c?e.dataset.sw0:e.dataset.sw;});s4.querySelectorAll('[data-dmonly]').forEach(function(e){e.classList.toggle('hidden',c);});s4.querySelectorAll('[data-cmonly]').forEach(function(e){e.classList.toggle('hidden',!c);});}document.querySelectorAll('[data-swt]').forEach(function(e){if(e.dataset.sw0==null)e.dataset.sw0=e.textContent;e.textContent=c?e.dataset.sw0:e.dataset.swt;});var p=document.querySelector('details:has([name=platform_post_id])');if(p)p.classList.toggle('hidden',!c);
 if(A){var k=c?'c':'d',any=false;A.querySelectorAll('input[name="account_ids[]"]').forEach(function(i){var ok=i.dataset[k]==='1';i.closest('label').classList.toggle('hidden',!ok);if(!ok)i.checked=false;if(i.checked)any=true;});if(!any){var x=A.querySelector('label:not(.hidden) input');if(x)x.checked=true;}}};
 g.addEventListener('change',f);f();
 var fm=g.closest('form');if(fm)fm.addEventListener('submit',function(e){if(A&&!A.querySelector('input[name="account_ids[]"]:checked')){e.preventDefault();alert(<?= json_encode(t('اختر حسابًا واحدًا على الأقل.'), JSON_UNESCAPED_UNICODE) ?>);}});})();</script>
@@ -509,7 +510,7 @@ var fm=g.closest('form');if(fm)fm.addEventListener('submit',function(e){if(A&&!A
     </div>
     <script>window.AUX = <?= json_encode(['dm' => array_values(array_filter(ip_automation_platforms(), 'ip_automation_dm_platform')), 'plat' => $plat, 'editing' => (bool)$editing,
       'on' => t('شغالة'), 'off' => t('متوقفة'), 'match' => t('هتشتغل ✓ - اتطابقت مع: %s'), 'nomatch' => t('مش هتشتغل - مفيش كلمة مطابقة'), 'any' => t('هتشتغل ✓ - أي تعليق بيشغلها'), 'sampleC' => t('بكام ده؟'), 'emptyR' => t('(من غير رد عام)'), 'emptyD' => t('(اكتب الرسالة الخاصة)'),
-      'kwN' => t('%s كلمة · أي تعليق فيه واحدة منهم يشغلها'), 'kwAny' => t('لو سبتها فاضية، أي تعليق هيشغلها.'), 'sugg' => ['سعر', 'بكام', 'price', 'تفاصيل', 'متاح', 'طلب', 'عرض', 'how much', 'info'], 'optional' => t('(اختياري)'), 'required' => t('(مطلوب)'),
+      'kwNd' => t('%s كلمة · تُشغّلها أي رسالة تحتوي إحداها'), 'kwAnyD' => t('لو تركتها فارغة، أي رسالة جديدة ستشغّلها.'), 'kwN' => t('%s كلمة · أي تعليق فيه واحدة منهم يشغلها'), 'kwAny' => t('لو سبتها فاضية، أي تعليق هيشغلها.'), 'sugg' => ['سعر', 'بكام', 'price', 'تفاصيل', 'متاح', 'طلب', 'عرض', 'how much', 'info'], 'optional' => t('(اختياري)'), 'required' => t('(مطلوب)'),
       'needName' => t('اكتب اسمًا للرد التلقائي.'), 'needDm' => t('اكتب الرسالة الخاصة اللي هتتبعت.'), 'needReply' => t('المنصة دي بتدعم الرد العام بس، فاكتب الرد العام.'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج من غير حفظ؟'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
       'toggled_on' => t('تم تشغيل الرد التلقائي.'), 'toggled_off' => t('تم إيقاف الرد التلقائي.'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => [['j k', t('الرد التلقائي التالي / السابق')], ['n', t('رد تلقائي جديد')], ['/', t('البحث')], ['t', t('تشغيل / إيقاف المحددة')], ['Ctrl S', t('حفظ')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
