@@ -842,7 +842,7 @@ function cpl_export_xlsx(array $p, array $items): string
 /** رفع ملف Excel المعدّل: يحدّث النصوص والحالة بالـ ID. يرجع [updated, skipped] */
 function cpl_import_xlsx(int $planId, string $path): array
 {
-    $sh = xlsx_sheets($path, 200)[0]['rows'] ?? []; if (count($sh) < 2) throw new RuntimeException(t('الملف فارغ.'));
+    $sh = xlsx_sheets($path, 1100)[0]['rows'] ?? []; if (count($sh) < 2) throw new RuntimeException(t('الملف فارغ.'));
     $head = array_map('trim', $sh[0]); $cols = cpl_xlsx_cols(); $idx = [];
     foreach ($cols as $k => $h) { $i = array_search($h, $head, true); if ($i !== false) $idx[$k] = $i; }
     if (!isset($idx['id'])) throw new RuntimeException(t('عمود ID غير موجود. استخدم الملف الذي نزّلته من هنا.'));

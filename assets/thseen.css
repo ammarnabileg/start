@@ -2309,3 +2309,11 @@ html[dir=rtl] .cx-evd{text-align:right}
 #cp-pv.cp-pv-empty>div:last-child{padding:.5rem!important;background:none!important}
 #cp-pv.cp-pv-empty>div:last-child>div{border-width:0!important;box-shadow:none!important;background:transparent!important;--tw-ring-shadow:0 0 #0000!important;max-width:none!important}
 #cp-pv.cp-pv-empty>div:last-child>div>div:first-child{display:none!important}
+
+/* خطة المحتوى: إصلاحات المراجعة */
+.cpl-more>summary{list-style:none;display:inline-flex;align-items:center;gap:.25rem}.cpl-more>summary::-webkit-details-marker{display:none}
+.cpl-more-m{position:absolute;inset-inline-end:0;top:calc(100% + .25rem);z-index:30;min-width:12rem;background:rgb(var(--surface,255 255 255));border:1px solid rgb(var(--ink-200));border-radius:.9rem;box-shadow:0 12px 30px -12px rgba(8,21,16,.3);padding:.3rem;display:flex;flex-direction:column}
+.cpl-more-m a,.cpl-more-m button{text-align:start;padding:.5rem .7rem;border-radius:.6rem;font-size:.875rem}
+.cpl-more-m a:hover,.cpl-more-m button:hover{background:rgb(var(--ink-50))}
+.cpl-more-m button{border-top:1px solid rgb(var(--ink-100));margin-top:.2rem}
+@media (max-width:1023px){.cpw-pv{display:none}}
