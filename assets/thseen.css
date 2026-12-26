@@ -2355,3 +2355,6 @@ html.dark .cpw-pv{background:#081510;border-color:transparent}
 .cpl-more-m label{text-align:start;padding:.5rem .7rem;border-radius:.6rem;font-size:.875rem}.cpl-more-m label:hover{background:rgb(var(--ink-50))}
 .cb-card label.link,.cb-card .cb-file+*,a.link[href*="hf=1"]{display:inline-block;padding:6px 4px;min-height:28px}
 .cb-card label.block.link{display:block}
+
+#cp-text-group[role=button]{cursor:pointer}#cp-text-group[role=button] h3::after{content:" ▾";color:rgb(var(--ink-400))}
+#cp-text-group.cpl-col~*{display:none!important}#cp-text-group.cpl-col h3::after{content:" ◂"}
