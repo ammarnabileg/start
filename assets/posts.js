@@ -111,7 +111,7 @@
       var from = n[0] < loaded[0] ? n[0] : loaded[1], to = n[1] > loaded[1] ? n[1] : loaded[0];
       if (from > to) { var x = from; from = to; to = x; }
       if (loaded[0] === '2000-01-01') { from = n[0]; to = n[1]; }
-      loading = true; var gb = $('#cal-gaps'); if (gb) gb.textContent = (X.q || {}).calLoading || '…';
+      loading = true; var gb = gbEl(); if (gb) gb.textContent = (X.q || {}).calLoading || '…';
       fetch(X.calUrl + '&from=' + from + '&to=' + to, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
         loading = false; if (!j.ok) return calFail();
         var got = {}; j.items.forEach(function (p) { got[p.id] = 1; }); X.data = X.data.filter(function (p) { return !got[p.id]; });
@@ -123,7 +123,8 @@
         draw();
       }).catch(function () { loading = false; calFail(); });
     }
-    function calFail() { var gb = $('#cal-gaps'); if (!gb) return; gb.textContent = X.q.calFail; gb.className = 'text-[11px] rounded-full px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 cursor-pointer'; gb.onclick = function () { gb.onclick = null; draw(); }; }
+    function gbEl() { var gb = $('#cal-gaps'); if (!gb) { gb = document.createElement('span'); gb.id = 'cal-gaps'; gb.className = 'text-[11px] rounded-full px-2 py-0.5'; $('#cal-title').after(gb); } return gb; }
+    function calFail() { var gb = gbEl(); gb.textContent = X.q.calFail; gb.className = 'text-[11px] rounded-full px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 cursor-pointer'; gb.onclick = function () { gb.onclick = null; draw(); }; }
     function draw() {
       ensure();
       $$('.cal-v').forEach(function (b) { var on = b.dataset.calv === calV; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('font-medium', on); b.setAttribute('aria-pressed', on); });
@@ -264,7 +265,7 @@
       var ok = 0, bad = 0, i = 0;
       (function next() {
         if (i >= ids.length) { toast(doneMsg.replace('%s', ok).replace('%s', bad), true); setTimeout(function () { location.reload(); }, 1100); return; }
-        var id = ids[i++]; var gbp = $('#cal-gaps'); if (gbp) gbp.textContent = X.q.prog.replace('%s', i + ' / ' + ids.length); psQuick(op, [id], extraFn ? extraFn(id) : {}).then(function (d) { (d.ok || []).length ? ok++ : bad++; next(); }).catch(function () { bad++; next(); });
+        var id = ids[i++]; var gbp = gbEl(); if (gbp) gbp.textContent = X.q.prog.replace('%s', i + ' / ' + ids.length); psQuick(op, [id], extraFn ? extraFn(id) : {}).then(function (d) { (d.ok || []).length ? ok++ : bad++; next(); }).catch(function () { bad++; next(); });
       })();
     }
     function inBlack(d) { var r = X.q.blackout || [], dw = new Date(siteDT(d).slice(0, 10) + 'T12:00').getDay(), hm = siteDT(d).slice(11, 16); return r.some(function (b) { return b.days.indexOf(dw) > -1 && hm >= b.from && hm < b.to; }); }
@@ -433,7 +434,7 @@
       var dg = document.createElement('dialog'); dg.className = 'ps-purge-dlg cal-dlg rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl p-5'; dg.setAttribute('aria-label', title);
       dg.innerHTML = '<h3 class="font-semibold text-base mb-3"></h3><div class="cal-dlg-b space-y-3 text-sm"></div><div class="cal-dlg-f flex flex-wrap justify-end gap-2 mt-4"></div>'; dg.firstChild.textContent = title;
       document.body.appendChild(dg); var shut = function () { try { dg.close(); } catch (e) {} dg.remove(); };
-      dg.addEventListener('cancel', function (e) { e.preventDefault(); shut(); }); dg.addEventListener('click', function (e) { if (e.target === dg) shut(); });
+      dg.addEventListener('cancel', function (e) { e.preventDefault(); shut(); }); dg.addEventListener('click', function (e) { var r = dg.getBoundingClientRect(); if (e.target === dg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) shut(); });
       var bc = document.createElement('button'); bc.type = 'button'; bc.className = 'btn-ghost'; bc.textContent = X.q.cancel; bc.onclick = shut; dg.querySelector('.cal-dlg-f').appendChild(bc);
       dg.showModal(); return { dg: dg, body: dg.querySelector('.cal-dlg-b'), foot: dg.querySelector('.cal-dlg-f'), shut: shut };
     }
@@ -482,12 +483,12 @@
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       var cell = e.target.closest('#cal-grid [data-day]');
       if (cell && grid.classList.contains('cal-m')) { e.preventDefault(); selDay = cell.dataset.day; return agenda(); }
-      var a = e.target.closest('.cal-ev'); if (a) { var p = evOf(a); if (p) { e.preventDefault(); evDlg(p); } return; }
+      var a = e.target.closest('.cal-ev, #cal-grid a[href*="post_edit"]'); if (a) { var p = evOf(a); if (p) { e.preventDefault(); evDlg(p); } return; }
       if (cell && (e.target === cell || e.target.parentNode === cell && e.target.tagName === 'DIV' || e.target.parentNode.parentNode === cell && e.target.tagName === 'SPAN')) { var ad = cell.querySelector('.cal-add'); if (ad) location.href = ad.href; }
     });
     grid.addEventListener('click', function (e) { var mo = e.target.closest('[data-more]'); if (!mo) return; var cell = mo.closest('[data-day]'); setTimeout(function () { if (!cell || !cell.isConnected) return; var b = document.createElement('button'); b.type = 'button'; b.className = 'text-[11px] text-brand-700 px-1.5 hover:underline'; b.textContent = X.q.less; b.onclick = function (ev) { ev.stopPropagation(); draw(); }; cell.appendChild(b); }, 0); }, true);
     var jmp = $('#cal-jump'); if (jmp) jmp.onchange = function () { var m = /^(\d{4})-(\d{2})$/.exec(jmp.value); if (!m) return; cur = new Date(+m[1], +m[2] - 1, 1); if (calV === 'week') { var t = new Date(cur); t.setDate(t.getDate() - ((t.getDay() - start + 7) % 7)); wk = t; } draw(); };
-    var _d2 = draw; draw = function () { _d2(); agenda(); if (jmp && document.activeElement !== jmp) { var r = calV === 'week' ? wk : cur; jmp.value = r.getFullYear() + '-' + pad(r.getMonth() + 1); } }; window.__cal = draw;
+    var _d2 = draw; draw = function () { _d2(); agenda(); if (calV === 'week') { var g0 = $('#cal-gaps'); if (g0 && !loading && g0.textContent === X.q.calLoading) g0.textContent = ''; } if (jmp && document.activeElement !== jmp) { var r = calV === 'week' ? wk : cur; jmp.value = r.getFullYear() + '-' + pad(r.getMonth() + 1); } }; window.__cal = draw;
     window.addEventListener('resize', function () { if (grid.classList.contains('cal-m') !== (isM() && calV !== 'week')) agenda(); });
     draw();
   }
