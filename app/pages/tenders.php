@@ -147,6 +147,8 @@ if (function_exists('tnd_feed_export')) register_shutdown_function(function () {
 $cfg = tnd_cfg();
 $h = tnd_health();
 $rows = tnd_list(true, 6000);
+$junkAg = []; if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (preg_match('/^f_(bd|ti|ct|tc|cs)_/', (string)$fk)) $junkAg[mb_strtolower(trim((string)$ff['name']))] = 1;
+if ($junkAg) { foreach ($rows as &$t0) { foreach (['agency', 'branch'] as $jk) if (isset($junkAg[mb_strtolower(trim((string)($t0[$jk] ?? '')))])) $t0[$jk] = ''; } unset($t0); }
 $seen = array_flip(array_column($rows, 'id'));
 foreach (['fav', 'applied'] as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
 foreach (tnd_with_bids() as $t) if (!isset($seen[$t['id']])) { $rows[] = $t; $seen[$t['id']] = 1; }
@@ -549,12 +551,12 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
               $srcName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)')];
               if (count($facets['src']) > 1) {
                   echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('refresh', 'w-4 h-4') . '</span><select data-f="src"><option value="">' . e(t('كل المصادر')) . '</option>';
-                  foreach ($facets['src'] as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e($srcName[$sk] ?? ucfirst((string)$sk)) . ' (' . number_format($n) . ')</option>';
+                  foreach ($facets['src'] as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e(tnd_src_label((string)$sk)) . ' (' . number_format($n) . ')</option>';
                   echo '</select></label>';
               }
               if (count($facets['co']) > 1) {
                   echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('globe', 'w-4 h-4') . '</span><select data-f="co"><option value="">' . e(t('كل الدول')) . '</option>';
-                  foreach ($facets['co'] as $code => $n) echo '<option value="' . e((string)$code) . '">' . e(tnd_country_name((string)$code)) . ' (' . number_format($n) . ')</option>';
+                  foreach ($facets['co'] as $code => $n) echo '<option value="' . e((string)$code) . '">' . e(tnd_country_name((string)$code, false)) . ' (' . number_format($n) . ')</option>';
                   echo '</select></label>';
               }
               $fsel('rg', t('كل المناطق'), $facets['rg'], 'pin');
@@ -574,7 +576,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
         <div class="tnd-main">
           <div class="tnd-tools">
             <label class="tnd-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e(t('اسم المنافسة، الجهة، النشاط، الرقم المرجعي…')) ?>"><kbd>/</kbd></label>
-            <span class="tnd-shown"><span data-mk-shown><?= $counts[$on0] . ' / ' . count($rows) ?></span></span>
+            <span class="tnd-shown" title="<?= e(t('المعروض الآن من إجمالي المنافسات')) ?>"><em><?= e(t('المعروض')) ?></em> <span data-mk-shown><?= $counts[$on0] . ' / ' . count($rows) ?></span></span>
             <span class="tnd-sort">
               <span class="tnd-sort-l"><?= e(t('ترتيب')) ?></span>
               <button type="button" class="tnd-sort-b" data-mk-sort="dl" data-dir="asc"><?= e(t('الموعد')) ?></button>
@@ -591,8 +593,9 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
             <?php for ($i = 0; $i < 6; $i++): ?><div class="t-card tnd-sk" aria-hidden="true"><i></i><i></i><i></i><i></i></div><?php endfor; ?>
             <?php // حل جذري للسرعة: بدل 6000 كارت HTML، بنبعت بيانات مضغوطة والمتصفح بيرسم الكروت الظاهرة بس
               $D = []; $flags = []; $ED = [];
-              foreach ($rows as $t) { $left = $t['deadline'] ? (strtotime($t['deadline']) - time()) : null; $d = $left !== null ? (int)floor($left / 86400) : null; $act = $left === null || $left > 0; $ev = !$act && $left > -86400 * TND_EVAL_DAYS;
-                $dlTxt = $t['deadline'] ? fmt_date($t['deadline'], fmt_date($t['deadline'], 'H:i') === '00:00' ? 'd/m' : 'd/m h:i A') : '';
+              $today0 = strtotime(fmt_date(date('Y-m-d H:i:s'), 'Y-m-d')); $arUi = lang() !== 'en';
+              foreach ($rows as $t) { $left = $t['deadline'] ? (strtotime($t['deadline']) - time()) : null; $d = $left === null ? null : ($left > 0 ? max(0, (int)round((strtotime(fmt_date($t['deadline'], 'Y-m-d')) - $today0) / 86400)) : (int)floor($left / 86400)); $act = $left === null || $left > 0; $ev = !$act && $left > -86400 * TND_EVAL_DAYS;
+                $dlTxt = $t['deadline'] ? fmt_date($t['deadline'], fmt_date($t['deadline'], 'H:i') === '00:00' ? 'd/m/Y' : 'd/m/Y h:i A') : ''; if ($arUi && $dlTxt !== '') $dlTxt = strtr($dlTxt, ['AM' => 'ص', 'PM' => 'م']);
                 $bk = $t['booklet'] === null ? '' : ((float)$t['booklet'] > 0 ? number_format((float)$t['booklet']) . ' ' . t('ريال') : t('مجانًا'));
                 $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA'; if (!isset($flags[$co])) $flags[$co] = [tnd_flag_svg($co, 't-flag'), tnd_country_name($co, false)];
                 $hid = $t['mark'] === 'hidden';
@@ -601,27 +604,37 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                   !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', $d, (string)$t['mark'], $act ? 1 : 0, $ev ? 1 : 0, strtotime($t['first_seen']) > time() - 86400 ? 1 : 0,
                   $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0), $EN ? ($EN[trim((string)$t['name'])] ?? 0) : 0];
                 if ($EN) foreach (array_merge([$t['agency'], $t['branch'], $t['region'] ?? '', $t['activity'], $t['type']], array_values($t['hits'])) as $v) { $v = (string)$v; $k = $EN[$v] ?? $EN[trim($v)] ?? ''; if ($k !== '') { $ED[$v] = $k; $ED[trim($v)] = $k; } } }
+              $dict = [2 => [], 3 => [], 5 => [], 6 => [], 24 => []]; $dix = $dict; $upre = []; $upx = [];
+              foreach ($D as &$r0) {
+                  foreach ($dict as $k => $_) { $v = (string)$r0[$k]; if (!isset($dix[$k][$v])) { $dix[$k][$v] = count($dict[$k]); $dict[$k][] = $v; } $r0[$k] = $dix[$k][$v]; }
+                  $u = (string)$r0[12]; $pp = ''; if (preg_match('~^(.*[/?=])[^/?=]+/?$~', $u, $mm)) $pp = $mm[1];
+                  if (!isset($upx[$pp])) { if (count($upre) < 400) { $upx[$pp] = count($upre); $upre[] = $pp; } else $pp = ''; }
+                  $r0[12] = ($pp === '' ? '' : $upx[$pp]) . '|' . substr($u, strlen($pp));
+              } unset($r0);
+              $srcL = []; foreach (array_keys($facets['src']) as $sk0) $srcL[$sk0] = tnd_src_label((string)$sk0);
               $crmOk = module_enabled('crm') && can('crm.view');
               $TC = ['flags' => $flags, 'crm' => $crmOk, 'tr' => lang() === 'en' && tnd_ai_on(), 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'users' => ui_icon('users', 'w-3 h-3'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
                 'L' => ['bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'today' => t('النهارده'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '']]; ?>
-            <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC, 'r' => $D, 'e' => (object)$ED], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
+            <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
             <script>
-            (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c, body = document.currentScript.parentNode, frag = document.createDocumentFragment();
+            (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c;
+              if (J.d) J.r.forEach(function (t) { for (var k in J.d) t[k] = J.d[k][t[k]]; var p = t[12].indexOf('|'), i = t[12].slice(0, p); t[12] = (i === '' ? '' : J.u[+i]) + t[12].slice(p + 1); });
+              var body = document.currentScript.parentNode, frag = document.createDocumentFragment();
               function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
               function hl(txt, hits) { var h = esc(txt); (hits || []).filter(Boolean).sort(function (a, b) { return b.length - a.length; }).forEach(function (w) { var e = esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); h = h.replace(new RegExp('(' + e + ')', 'gi'), '<mark>$1</mark>'); }); return h; }
               // بالإنجليزية: [العنوان، الجهة، الفرع، المنطقة، النشاط، النوع، الكلمات] من القاموس المرسل مع الصفحة
               var E = J.e || {}, ar = /[\u0600-\u06FF]/; function D(s) { return E[s] || s; }
               function en(t) { return t[28] ? t[28].slice(0, 6).concat([t[13].map(D)]) : [t[27] || t[1], D(t[2]), D(t[3]), D(t[4]), D(t[5]), D(t[6]), t[13].map(D)]; }
               window.tndFill = function (r) { if (!r._t) return; var t = r._t, x = en(t); r._t = null; var I = C.ic, L = C.L, d = t[15], act = t[17], ev = t[18], m = t[16];
-                r.dataset.j = JSON.stringify({ id: t[0], name: x[0], oname: x[0] === t[1] ? '' : t[1], agency: x[1], branch: x[2], region: x[3], activity: x[4], type: x[5], ref: t[7], booklet: t[8], deadline: t[9], inquiry: t[10], published: t[11], url: t[12], hits: x[6], lead: t[14], days: d });
-                var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), nb = t[25] || 0, lbl = d === null ? '·' : (!act ? (nb ? (t[26] === 2 ? L.won : L.opened) : ev ? L.eval : L.ended) : (d === 0 ? L.today : d === 1 ? L.d1 : d === 2 ? L.d2 : (d % 100 >= 3 && d % 100 <= 10 ? L.dN : L.dM).replace('%s', d))), f = C.flags[t[23]] || ['', ''];
+                r.dataset.j = JSON.stringify({ id: t[0], name: x[0], oname: x[0] === t[1] ? '' : t[1], agency: x[1], branch: x[2], region: x[3], activity: x[4], type: x[5], ref: t[7], booklet: t[8], deadline: t[9], inquiry: t[10], published: t[11], url: t[12], hits: x[6], lead: t[14], days: d, co: (C.flags[t[23]] || ['', ''])[1], src: (C.src || {})[t[22]] || '', left: '' });
+                var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), nb = t[25] || 0, lbl = d === null ? '·' : (!act ? (nb ? (t[26] === 2 ? L.won : L.opened) : ev ? L.eval : L.ended) : (d === 0 ? L.today : d === 1 ? L.d1 : d === 2 ? L.d2 : (d % 100 >= 3 && d % 100 <= 10 ? L.dN : L.dM).replace('%s', d))), f = C.flags[t[23]] || ['', '']; try { var jj = JSON.parse(r.dataset.j); jj.left = act && d !== null ? lbl : ''; r.dataset.j = JSON.stringify(jj); } catch (e0) {}
                 r.innerHTML = '<label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="' + esc(L.sel) + '"></label>'
                   + '<div class="t-card-top"><span class="t-dl ' + cls + '"><b>' + esc(lbl) + '</b>' + (t[9] ? '<small dir="ltr">' + esc(t[9]) + '</small>' : '') + '</span><span class="t-co" title="' + esc(f[1]) + '">' + f[0] + ' ' + esc(t[23]) + '</span></div>'
                   + '<h3 class="t-name" dir="auto">' + (t[19] ? '<span class="t-tag t-tag-new">' + esc(L.new) + '</span>' : '') + '<span class="t-tag t-tag-mark ' + (m === 'fav' || m === 'applied' ? '' : 'hidden') + '" data-mark-pill>' + esc(L['m' + m] || '') + '</span>' + hl(x[0], x[0] === t[1] ? (C.tr && /[\u0600-\u06FF]/.test(t[1]) ? [] : t[13]) : x[6]) + '</h3>'
-                  + '<div class="t-agency">' + I.id + '<span class="min-w-0" style="overflow-wrap:anywhere">' + esc(x[1] || '-') + (t[3] && t[3] !== t[2] && x[2] !== x[1] ? ' · ' + esc(x[2]) : '') + '</span></div>'
+                  + '<div class="t-agency">' + I.id + '<span class="min-w-0" style="overflow-wrap:anywhere">' + esc(x[1] || [f[1], (C.src || {})[t[22]] || ''].filter(Boolean).join(' · ') || '-') + (t[3] && t[3] !== t[2] && x[2] !== x[1] ? ' · ' + esc(x[2]) : '') + '</span></div>'
                   + '<div class="t-meta">' + (nb ? '<span class="t-chip t-chip-b">' + I.users + esc(nb === 1 ? L.bid1 : nb === 2 ? L.bid2 : (nb % 100 >= 3 && nb % 100 <= 10 ? L.bidN : L.bidM).replace('%s', nb)) + '</span>' : '') + (t[5] ? '<span class="t-chip">' + I.spark + esc(x[4]) + '</span>' : '') + (t[6] ? '<span class="t-chip">' + I.file + esc(x[5]) + '</span>' : '') + (t[8] ? '<span class="t-chip">' + I.file + esc(L.booklet) + ': ' + esc(t[8]) + '</span>' : '') + '</div>'
-                  + '<div class="t-card-acts"><button type="button" class="t-act' + (m === 'fav' ? ' on' : '') + '" data-a="fav" title="' + esc(L.fav) + '" data-mk-stop>' + I.star + '</button>'
-                  + '<button type="button" class="t-act' + (m === 'applied' ? ' on' : '') + '" data-a="applied" title="' + esc(L.applied) + '" data-mk-stop>' + I.check + '</button>'
+                  + '<div class="t-card-acts"><button type="button" class="t-act' + (m === 'fav' ? ' on' : '') + '" data-a="fav" title="' + esc(L.fav) + '" data-mk-stop>' + I.star + '<span class="t-act-l">' + esc(L.fav) + '</span></button>'
+                  + '<button type="button" class="t-act' + (m === 'applied' ? ' on' : '') + '" data-a="applied" title="' + esc(L.applied) + '" data-mk-stop>' + I.check + '<span class="t-act-l">' + esc(L.applied) + '</span></button>'
                   + (C.crm ? '<button type="button" class="t-act" data-a="deal" title="' + esc(L.deal) + '" data-mk-stop>' + I.up + '</button>' : '')
                   + '<button type="button" class="t-act" data-a="hidden" title="' + esc(L.hidden) + '" data-mk-stop>' + I.x + '</button><span class="flex-1"></span>'
                   + '<a class="t-open" href="' + esc(t[12]) + '" target="_blank" rel="noopener" title="' + esc(L.open) + '" data-mk-stop>' + esc(L.src) + ' ' + I.link + '</a></div>';
@@ -676,11 +689,27 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
     </dialog>
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'en' => lang() === 'en', 'ai' => tnd_ai_on(), 'aiOn' => t('تم تشغيل الذكاء الاصطناعي في المنافسات'), 'aiOff' => t('تم إيقاف الذكاء الاصطناعي في المنافسات'), 'orig' => t('العنوان الأصلي'), 'trB' => t('نترجم التفاصيل إلى الإنجليزية…'), 'marks' => $L,
         'L' => ['err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
-        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),
+        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'coL' => t('الدولة'), 'srcL' => t('المصدر'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),
         'needT' => t('أضف خدمات شركتك أو كلمات المتابعة لنقدّر لك ملاءمة كل منافسة.'), 'qual' => t('اكتمال بيانات المنافسة'), 'qualN' => t('ما نشره المصدر من تفاصيل المنافسة'), 'miss' => t('غير منشور: %s'), 'why' => t('لماذا هذه الفرصة؟'), 'warn' => t('انتبه إلى'), 'free' => t('هذه التقديرات محسوبة بقواعد ثابتة من بيانات المنافسة وملف شركتك. لا تستخدم الذكاء الاصطناعي ولا تستهلك رصيده.'), 'desc' => t('وصف المنافسة'), 'docs' => t('الكراسة وجدول الكميات'), 'docsP' => t('ثمن الوثائق: %s'), 'openS' => t('افتح المصدر'), 'more' => t('عرض المزيد'), 'less' => t('عرض أقل'), 'noD' => t('لم ينشر المصدر تفاصيل إضافية لهذه المنافسة.'), 'bT' => t('المتقدمون إلى المنافسة'), 'bW' => t('رست عليه'), 'bO' => t('بقية المتقدمين'), 'bA' => t('الشركات المتقدمة'), 'bAw' => t('قيمة الترسية'), 'bOf' => t('العرض %s'), 'bNo' => t('لم يُنشر المبلغ'), 'bH' => t('شارك في %s منافسات أخرى'), 'bH1' => t('شارك في منافسة أخرى'), 'bH2' => t('شارك في منافستين أخريين'), 'bHm' => t('شارك في %s منافسة أخرى'), 'bHw' => t('فاز بـ %s'), 'bHl' => t('نحمّل مشاركاته…'), 'bMore' => t('عرض كل المتقدمين (%s)'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/tenders.js?v=<?= asset_v('assets/tenders.js') ?>"></script>
+    <script>(function(){if(!window.matchMedia('(min-width:861px)').matches)return;var Tq=<?= json_encode([t('ابحث في القائمة…'), t('لا نتائج')], JSON_UNESCAPED_UNICODE) ?>;
+      function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+      function closeAll(){[].forEach.call(document.querySelectorAll('.tnd-cb-p'),function(p){p.hidden=true;});}
+      [].forEach.call(document.querySelectorAll('.tnd-fac select'),function(s){if(s.options.length<13)return;var lab=s.closest('.tnd-fac'),pop=document.createElement('div');pop.className='tnd-cb-p';pop.hidden=true;
+        pop.innerHTML='<input type="search" class="tnd-cb-q" placeholder="'+esc(Tq[0])+'"><div class="tnd-cb-l" role="listbox"></div>';lab.appendChild(pop);var q=pop.firstChild,list=pop.lastChild;
+        function draw(){var v=q.value.trim().toLowerCase(),h='',n=0;[].forEach.call(s.options,function(o,i){if(v&&o.text.toLowerCase().indexOf(v)<0)return;if(n++>150)return;h+='<button type="button" role="option" data-i="'+i+'"'+(i===s.selectedIndex?' class="on"':'')+'>'+esc(o.text)+'</button>';});list.innerHTML=h||'<p>'+esc(Tq[1])+'</p>';}
+        function open(){var was=!pop.hidden;closeAll();if(was)return;pop.hidden=false;q.value='';draw();setTimeout(function(){q.focus();},0);}
+        s.addEventListener('mousedown',function(e){e.preventDefault();open();});
+        s.addEventListener('keydown',function(e){if(e.key===' '||e.key==='Enter'||e.key==='ArrowDown'){e.preventDefault();open();}});
+        lab.addEventListener('click',function(e){if(e.target.closest('.tnd-cb-p'))e.preventDefault();});
+        q.addEventListener('input',draw);q.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();var f=list.querySelector('[data-i]');if(f)f.click();}});
+        list.addEventListener('click',function(e){var x=e.target.closest('[data-i]');if(!x)return;e.preventDefault();s.selectedIndex=+x.dataset.i;s.dispatchEvent(new Event('change',{bubbles:true}));pop.hidden=true;});});
+      document.addEventListener('click',function(e){if(!e.target.closest('.tnd-fac'))closeAll();});
+      document.addEventListener('keydown',function(e){if(e.key==='Escape')closeAll();});})();</script>
+    <script>(function(){var fab=document.querySelector('button.fixed.bottom-5.end-5.rounded-full');if(!fab||window.matchMedia('(min-width:1024px)').matches)return;var y=window.scrollY,tm;fab.style.transition='transform .2s,opacity .2s';
+      window.addEventListener('scroll',function(){var n=window.scrollY,down=n>y+6&&n>200;if(down||n<y-6){fab.style.transform=down?'translateY(90px)':'';fab.style.opacity=down?'0':'';}y=n;clearTimeout(tm);tm=setTimeout(function(){fab.style.transform='';fab.style.opacity='';},1400);},{passive:true});})();</script>
     <script>(function(){var box=document.getElementById('tnd-kpis');if(!box)return;var src=[].slice.call(document.querySelectorAll('.tnd-st')).slice(0,4);if(!src.length)return;
       var sync=function(){src.forEach(function(b,i){var k=box.children[i];if(!k)return;var n=b.querySelector('.tnd-st-n');k.querySelector('b').textContent=n?n.textContent:'0';k.classList.toggle('on',b.classList.contains('mk-on'));});};
       box.addEventListener('click',function(e){var k=e.target.closest('[data-k]');if(k){src[+k.dataset.k].click();setTimeout(sync,50);}});
