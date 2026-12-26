@@ -140,7 +140,7 @@ function connector_registry(): array
             },
         ],
         'anthropic' => [
-            'name' => 'Anthropic (Claude)', 'category' => 'ai', 'single' => true, 'ai_models' => true,
+            'name' => 'Anthropic (Claude)', 'category' => 'ai', 'ai_models' => true,
             'logo' => 'A', 'color' => '#D97757',
             'description' => t('موديلات Claude للمساعد الذكي. الافتراضي Haiku لأنه الأسرع والأرخص.'),
             'docs' => 'https://console.anthropic.com/settings/keys',
@@ -151,7 +151,7 @@ function connector_registry(): array
             },
         ],
         'openai' => [
-            'name' => 'OpenAI', 'category' => 'ai', 'single' => true, 'ai_models' => true,
+            'name' => 'OpenAI', 'category' => 'ai', 'ai_models' => true,
             'logo' => 'O', 'color' => '#10A37F',
             'description' => t('موديلات GPT للمساعد الذكي. الافتراضي موديل mini لأنه الأرخص.'),
             'docs' => 'https://platform.openai.com/api-keys',
@@ -162,7 +162,7 @@ function connector_registry(): array
             },
         ],
         'gemini' => [
-            'name' => 'Google Gemini', 'category' => 'ai', 'single' => true, 'ai_models' => true,
+            'name' => 'Google Gemini', 'category' => 'ai', 'ai_models' => true,
             'logo' => 'G', 'color' => '#4285F4',
             'description' => t('موديلات Gemini للمساعد الذكي. فيه حصة مجانية يومية.'),
             'docs' => 'https://aistudio.google.com/apikey',
