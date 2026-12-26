@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($status === false && isset($rm[(string)$me['id']]) && empty($inv['email'])) { flash('error', t('تم حذفك من هذه الشركة. اطلب دعوة جديدة باسمك.')); redirect(url('dashboard')); }
         if (isset($rm[(string)$me['id']]) && !($status === false && empty($inv['email']))) { unset($rm[(string)$me['id']]); save_setting('ws_removed_' . (int)$inv['workspace_id'], json_encode($rm)); }
         if (empty($inv['email']) && $inv['role'] === 'owner') { flash('error', t('هذا الرابط لم يعد صالحًا. اطلب دعوة باسمك.')); redirect(url('dashboard')); }
-        if ($status === false && empty($inv['email'])) { // الرابط العام: مقعد واحد لكل منضم جديد، يُحجز ذرّيًّا
+        if ($status !== 'active' && empty($inv['email'])) { // الرابط العام: مقعد واحد لكل منضم جديد، يُحجز ذرّيًّا
             $tk = $pdo->prepare('UPDATE workspace_invites SET uses = uses + 1 WHERE id = ? AND (max_uses IS NULL OR uses < max_uses)'); $tk->execute([(int)$inv['id']]);
             if (!$tk->rowCount()) { flash('error', t('اكتمل عدد المنضمين بهذا الرابط. اطلب رابطًا جديدًا.')); redirect(url('dashboard')); }
         }

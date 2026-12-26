@@ -2484,4 +2484,10 @@ return [
     "هذا الموعد قد مضى." => "This time has already passed.",
     "هذه المنصة تحتاج صورة أو فيديو: %s" => "This platform needs an image or video: %s",
     "تيك توك يقبل فيديو واحدًا وحده في المنشور." => "TikTok accepts only one video on its own per post.",
+    "هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر." => "This role no longer exists. Refresh the page and choose another role.",
+    "لا تُمنح الملكية بدعوة. ادعُه بدور آخر، ثم اجعله مالكًا بعد انضمامه." => "Ownership cannot be granted by invitation. Invite them with another role, then make them an owner after they join.",
+    "لهذا البريد دعوة بصلاحيات أعلى من صلاحياتك، فلا يمكنك استبدالها." => "This email already has an invitation with more permissions than yours, so you cannot replace it.",
+    "هذا هو دوره الحالي، فلم يتغير شيء." => "This is already their role, so nothing changed.",
+    "منح ملكية الشركة" => "Grant company ownership",
+    "منح الملكية" => "Grant ownership",
 ];
