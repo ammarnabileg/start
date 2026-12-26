@@ -1979,4 +1979,5 @@ return [
     "ابحث في القائمة…" => "Search the list…",
     "الدولة" => "Country",
     "المصدر" => "Source",
+    "تعذّر تحميل بقية المنافسات. أعد تحميل الصفحة." => "Could not load the rest of the tenders. Reload the page.",
 ];

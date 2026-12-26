@@ -2189,3 +2189,7 @@ html[dir=rtl] .t-name{text-align:right}html[dir=ltr] .t-name{text-align:left}
 html[dir=rtl] .tnd-status,html[dir=rtl] .tnd-facets,html[dir=rtl] #tnd-kpis{--tnd-fade:right}
 }
 @media (max-width:560px){.tnd-ai span{display:inline!important;font-size:.72rem}.tnd-ai{height:36px;padding:0 .5rem;gap:.35rem}#tnd h1,.tnd-head h1{font-size:1.45rem!important;white-space:nowrap;overflow:visible!important;text-overflow:clip!important}}
+
+.tnd-shown.is-loading::after{content:"";display:inline-block;width:10px;height:10px;margin-inline-start:6px;border:2px solid rgb(var(--ink-300));border-top-color:rgb(var(--brand-600));border-radius:50%;animation:tndsp .7s linear infinite;vertical-align:-1px}
+.tnd-shown.is-part{color:#A52E3B}
+@keyframes tndsp{to{transform:rotate(360deg)}}

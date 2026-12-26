@@ -6,6 +6,12 @@ $J = function ($a, int $code = 200) { http_response_code($code); header('Content
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
+    if ($a === 'rest') { session_write_close(); // بقية المنافسات: دفعات مجهّزة عند فتح الصفحة
+        $tk = (string)($_POST['tk'] ?? ''); $i = (int)($_POST['i'] ?? 0);
+        if (!preg_match('/^[a-f0-9]{24}$/', $tk)) $J(['ok' => false], 400);
+        $f = sys_get_temp_dir() . '/aipush_tnd/' . (int)(current_user()['id'] ?? 0) . '_' . (int)ws('id') . '_' . $tk . '_' . $i . '.json';
+        if (!is_file($f)) $J(['ok' => false, 'gone' => true]);
+        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: private, max-age=1200'); readfile($f); exit; }
     if ($a === 'detail') { session_write_close(); @set_time_limit(60);
         try { $v = tnd_view((int)($_POST['id'] ?? 0)); if (lang() === 'en' && $v) $J(['ok' => true] + tnl_view((int)$_POST['id'], $v, !empty($_POST['tr']))); $J(['ok' => true, 'd' => $v]); } catch (Throwable $e) { $J(['ok' => false]); } }
     if ($a === 'bidder') { session_write_close();
@@ -611,14 +617,30 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                   if (!isset($upx[$pp])) { if (count($upre) < 400) { $upx[$pp] = count($upre); $upre[] = $pp; } else $pp = ''; }
                   $r0[12] = ($pp === '' ? '' : $upx[$pp]) . '|' . substr($u, strlen($pp));
               } unset($r0);
+              // الصفحة تحمل ما يطابق كلمات الشركة وما علّمه المستخدم فقط، والباقي يُجلب بعد ظهورها على دفعات
+              $restTk = ''; $restN = 0; $ord = array_keys($D);
+              if (count($D) > 400) {
+                  $in = []; $out = [];
+                  foreach ($D as $i0 => $r0) { if (($r0[13] && $r0[17] && $r0[16] !== 'hidden') || $r0[16] === 'fav' || $r0[16] === 'applied') $in[] = $i0; else $out[] = $i0; }
+                  if (count($in) < 60) { $take = []; foreach ($out as $x => $i0) { if ($D[$i0][17] && $D[$i0][16] !== 'hidden') { $take[] = $i0; unset($out[$x]); if (count($in) + count($take) >= 120) break; } } $in = array_merge($in, $take); sort($in); $out = array_values($out); }
+                  $dir = sys_get_temp_dir() . '/aipush_tnd'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
+                  if (is_dir($dir) && is_writable($dir)) {
+                      foreach ((array)glob($dir . '/*.json') as $old) if (@filemtime($old) < time() - 1800) @unlink($old);
+                      $restTk = bin2hex(random_bytes(12)); $pre0 = $dir . '/' . (int)(current_user()['id'] ?? 0) . '_' . (int)ws('id') . '_' . $restTk . '_'; $okW = true;
+                      foreach (array_chunk($out, 1500) as $ci => $ch) { $rr = []; foreach ($ch as $i0) $rr[] = $D[$i0];
+                          if (@file_put_contents($pre0 . $ci . '.json', json_encode(['ok' => true, 'o' => $ch, 'r' => $rr], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) === false) { $okW = false; break; } $restN++; }
+                      if ($okW) { $D2 = []; foreach ($in as $i0) $D2[] = $D[$i0]; $D = $D2; $ord = $in; } else { $restTk = ''; $restN = 0; }
+                  }
+              }
               $srcL = []; foreach (array_keys($facets['src']) as $sk0) $srcL[$sk0] = tnd_src_label((string)$sk0);
               $crmOk = module_enabled('crm') && can('crm.view');
               $TC = ['flags' => $flags, 'crm' => $crmOk, 'tr' => lang() === 'en' && tnd_ai_on(), 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'users' => ui_icon('users', 'w-3 h-3'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
                 'L' => ['bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'today' => t('النهارده'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '']]; ?>
-            <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
+            <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre, 'o' => $ord, 'rest' => $restTk === '' ? null : ['tk' => $restTk, 'n' => $restN, 'total' => count($rows)]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
             <script>
             (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c;
-              if (J.d) J.r.forEach(function (t) { for (var k in J.d) t[k] = J.d[k][t[k]]; var p = t[12].indexOf('|'), i = t[12].slice(0, p); t[12] = (i === '' ? '' : J.u[+i]) + t[12].slice(p + 1); });
+              function dec(t) { for (var k in J.d) t[k] = J.d[k][t[k]]; var p = t[12].indexOf('|'), i = t[12].slice(0, p); t[12] = (i === '' ? '' : J.u[+i]) + t[12].slice(p + 1); }
+              if (J.d) J.r.forEach(dec);
               var body = document.currentScript.parentNode, frag = document.createDocumentFragment();
               function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
               function hl(txt, hits) { var h = esc(txt); (hits || []).filter(Boolean).sort(function (a, b) { return b.length - a.length; }).forEach(function (w) { var e = esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); h = h.replace(new RegExp('(' + e + ')', 'gi'), '<mark>$1</mark>'); }); return h; }
@@ -639,11 +661,12 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
                   + '<button type="button" class="t-act" data-a="hidden" title="' + esc(L.hidden) + '" data-mk-stop>' + I.x + '</button><span class="flex-1"></span>'
                   + '<a class="t-open" href="' + esc(t[12]) + '" target="_blank" rel="noopener" title="' + esc(L.open) + '" data-mk-stop>' + esc(L.src) + ' ' + I.link + '</a></div>';
                 r._u = C.tr && !t[28] && ar.test(x.slice(0, 6).join('')) ? t : null; if (r._u && window.tndNeed) tndNeed(); };
-              J.r.forEach(function (t) { var a = document.createElement('article'), hid = t[16] === 'hidden', act = t[17], ev = t[18], d = t[15], low = function (x) { return String(x || '').toLowerCase(); };
+              function make(t, o) { var a = document.createElement('article'), hid = t[16] === 'hidden', act = t[17], ev = t[18], d = t[15], low = function (x) { return String(x || '').toLowerCase(); };
                 a.className = 't-card' + (ev && !t[25] ? ' t-ev' : ''); a.setAttribute('data-mk-row', ''); var ds = a.dataset;
                 ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.res = !act && !hid && t[25] && t[13].length ? 1 : 0; ds.act = act && !hid ? 1 : 0; ds.mark = t[16];
                 ds.q = low(t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + t[5] + ' ' + t[7] + ' ' + en(t).slice(0, 6).filter(function (v) { return !ar.test(v); }).join(' ')); ds.sName = low(t[27] || t[1]); ds.sAct = low(t[5]); ds.sDl = t[20]; ds.sBk = t[21]; ds.sType = t[6];
-                ds.fSrc = t[22]; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; frag.appendChild(a); });
+                ds.fSrc = t[22]; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; a._o = o; return a; }
+              J.r.forEach(function (t, i) { frag.appendChild(make(t, J.o ? J.o[i] : i)); });
               // أول 24 بطاقة تُرسم كاملة قبل ظهورها، فلا يتغيّر شكل الصفحة بعد التحميل
               var pre = [].filter.call(frag.children, function (a) { return a.dataset.match === '1'; }); if (!pre.length) pre = [].filter.call(frag.children, function (a) { return a.dataset.act === '1'; });
               pre.slice(0, 24).forEach(function (a) { a.classList.add('pre'); tndFill(a); });
@@ -653,6 +676,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
               var mo = new MutationObserver(function (ms) { ms.forEach(function (x) { if (x.target._t && x.target.style.display !== 'none') tndFill(x.target); }); });
               [].forEach.call(body.querySelectorAll('[data-mk-row]'), function (r) { mo.observe(r, { attributes: true, attributeFilter: ['style'] }); });
               addEventListener('DOMContentLoaded', function () { [].forEach.call(body.querySelectorAll('[data-mk-row]'), function (r) { if (r._t && r.style.display !== 'none' && r.offsetParent) tndFill(r); }); });
+              window.tndRest = J.rest; window.tndMore = function (j) { var f = document.createDocumentFragment(), nr = j.r.map(function (t, i) { if (J.d) dec(t); var a = make(t, j.o[i]); a.style.display = 'none'; mo.observe(a, { attributes: true, attributeFilter: ['style'] }); f.appendChild(a); return a; }); body.appendChild(f); return nr; };
             })();
             </script>
           </div>
@@ -689,7 +713,7 @@ render(t('المنافسات'), 'tenders', function () use ($cfg, $h, $rows, $co
     </dialog>
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'en' => lang() === 'en', 'ai' => tnd_ai_on(), 'aiOn' => t('تم تشغيل الذكاء الاصطناعي في المنافسات'), 'aiOff' => t('تم إيقاف الذكاء الاصطناعي في المنافسات'), 'orig' => t('العنوان الأصلي'), 'trB' => t('نترجم التفاصيل إلى الإنجليزية…'), 'marks' => $L,
         'L' => ['err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
-        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'coL' => t('الدولة'), 'srcL' => t('المصدر'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),
+        'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'coL' => t('الدولة'), 'partial' => t('تعذّر تحميل بقية المنافسات. أعد تحميل الصفحة.'), 'srcL' => t('المصدر'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),
         'needT' => t('أضف خدمات شركتك أو كلمات المتابعة لنقدّر لك ملاءمة كل منافسة.'), 'qual' => t('اكتمال بيانات المنافسة'), 'qualN' => t('ما نشره المصدر من تفاصيل المنافسة'), 'miss' => t('غير منشور: %s'), 'why' => t('لماذا هذه الفرصة؟'), 'warn' => t('انتبه إلى'), 'free' => t('هذه التقديرات محسوبة بقواعد ثابتة من بيانات المنافسة وملف شركتك. لا تستخدم الذكاء الاصطناعي ولا تستهلك رصيده.'), 'desc' => t('وصف المنافسة'), 'docs' => t('الكراسة وجدول الكميات'), 'docsP' => t('ثمن الوثائق: %s'), 'openS' => t('افتح المصدر'), 'more' => t('عرض المزيد'), 'less' => t('عرض أقل'), 'noD' => t('لم ينشر المصدر تفاصيل إضافية لهذه المنافسة.'), 'bT' => t('المتقدمون إلى المنافسة'), 'bW' => t('رست عليه'), 'bO' => t('بقية المتقدمين'), 'bA' => t('الشركات المتقدمة'), 'bAw' => t('قيمة الترسية'), 'bOf' => t('العرض %s'), 'bNo' => t('لم يُنشر المبلغ'), 'bH' => t('شارك في %s منافسات أخرى'), 'bH1' => t('شارك في منافسة أخرى'), 'bH2' => t('شارك في منافستين أخريين'), 'bHm' => t('شارك في %s منافسة أخرى'), 'bHw' => t('فاز بـ %s'), 'bHl' => t('نحمّل مشاركاته…'), 'bMore' => t('عرض كل المتقدمين (%s)'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('مفيش منافسات جديدة دلوقتي.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
