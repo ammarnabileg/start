@@ -10,10 +10,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     try {
         $ids = array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true));
+        if ($a === 'hfw_save' && !can('posts.manage')) $J(['ok' => false, 'error' => t('هذا الإجراء متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
+        if ($a === 'hfw_run' && !can('ai.use')) $J(['ok' => false, 'error' => t('هذا الإجراء يحتاج صلاحية استخدام الذكاء الاصطناعي.')], 403);
+        if ($a === 'clrerr') { db()->prepare('UPDATE cp_items SET pub_error = NULL WHERE id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); $J(['ok' => true]); }
         if ($a === 'hfw_save') { $o = hfw_save_orgs((string)($_POST['orgs'] ?? '')); $J(['ok' => true, 'orgs' => $o]); }
         if ($a === 'hfw_run') { session_write_close(); @set_time_limit(180); $r = hfw_tick(true); if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]); $J(['ok' => true, 'events' => (int)($r['events'] ?? 0), 'posts' => (int)$r['posts'], 'plan' => (int)setting('hfw_plan_' . $wid, '0')]); }
         if ($a === 'media') { // يضيف ملف (أو يشيل واحد) - لحد 10 لكل منشور عشان الكاروسيل
             $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
+            if (($it['status'] ?? '') !== 'approved') $J(['ok' => false, 'error' => t('مينفعش تعدّل منشور اتنشر أو اتجدول.')], 403);
             $ms = $it['media_ids'];
             if (isset($_POST['remove'])) $ms = array_values(array_diff($ms, [(int)$_POST['remove']]));
             if (!empty($_FILES['file']['name'])) { if (count($ms) >= 10) $J(['ok' => false, 'error' => t('حتى 10 ملفات لكل منشور.')]); $row = media_store_upload($wid, $_FILES['file'], 'Content bank'); $ms[] = (int)$row['id']; }
@@ -29,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $J(['ok' => true]);
         }
         if ($a === 'back') { if (!can('posts.manage')) $J(['ok' => false, 'error' => t('اعتماد المنشورات ورفضها واستيراد الملفات متاح لمن يملك صلاحية إدارة المنشورات.')], 403); $J(['ok' => true, 'n' => cpl_set_status($ids, 'draft')]); }
-        if ($a === 'spread') { $J(['ok' => true, 'times' => cpl_spread((string)($_POST['start'] ?? ''), (int)($_POST['every'] ?? 24), count($ids), (int)($_POST['from'] ?? 9), (int)($_POST['to'] ?? 21))]); }
+        if ($a === 'spread') { if ((int)($_POST['from'] ?? 9) >= (int)($_POST['to'] ?? 21)) $J(['ok' => false, 'error' => t('ساعة البداية يجب أن تسبق ساعة النهاية.')]); $J(['ok' => true, 'times' => cpl_spread((string)($_POST['start'] ?? ''), (int)($_POST['every'] ?? 24), count($ids), (int)($_POST['from'] ?? 9), (int)($_POST['to'] ?? 21))]); }
         if ($a === 'publish') {
             if (!$z) $J(['ok' => false, 'error' => $zerr ?: t('اربط حساب النشر أولًا.')]);
             if (setting('post_approval_' . $wid, '0') === '1' && !can('posts.manage')) $J(['ok' => false, 'error' => t('المنشورات تحتاج موافقة المدير؛ النشر من المخزون متاح للمدير فقط.')], 403);
@@ -38,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (count($ids) > 60) $J(['ok' => false, 'error' => t('حدّد 60 منشورًا على الأكثر في المرة الواحدة.')], 422);
             session_write_close(); ignore_user_abort(true); /* لو النت فصل بعد الضغط، النشر يكمل والنتيجة تظهر بعد التحديث */ @set_time_limit(60 + 10 * count($ids));
             $times = (array)json_decode((string)($_POST['times'] ?? '[]'), true);
+            if ($type === 'schedule' && count($times) < count($ids)) $J(['ok' => false, 'error' => t('الموعد غير صحيح.')], 422);
             if ($type === 'schedule') { $tz = new DateTimeZone(site_timezone()); foreach ($times as $tm) { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', (string)$tm, $tz); if (!$d || $d < new DateTime('now', $tz)) $J(['ok' => false, 'error' => t('اختر موعدًا في المستقبل.')]); } }
             save_setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), json_encode($accs));
             $J(['ok' => true, 'results' => cpl_publish($z, $ids, $accs, $type, array_values($times))]);
@@ -50,19 +55,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $items = cpl_items(0, ['approved']);
 $inBank = array_flip(array_map(function ($x) { return (int)$x['plan_id']; }, $items)); $plans = []; foreach (cpl_plans() as $p) if (isset($inBank[(int)$p['id']])) $plans[(int)$p['id']] = (string)$p['name'];
 $accounts = [];
-if ($z) { try { foreach (acc_filter($z->accounts(zernio_profile())) as $a) $accounts[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; } catch (Throwable $e) { $zerr = $e->getMessage(); } }
+$accK = 'cb_acc_' . $wid; $accC = $_SESSION[$accK] ?? null;
+if ($z && is_array($accC) && ($accC[0] ?? 0) > time() - 300 && !isset($_GET['fresh'])) $accounts = $accC[1];
+elseif ($z) { try { foreach (acc_filter($z->accounts(zernio_profile())) as $a) $accounts[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; if (session_status() === PHP_SESSION_ACTIVE) $_SESSION[$accK] = [time(), $accounts]; } catch (Throwable $e) { $zerr = $e->getMessage(); } }
 render(t('مخزون المحتوى'), 'content_bank', function () use ($items, $plans, $accounts, $zerr, $wid) {
     foreach ($items as &$it) { $it['media'] = cb_thumbs($it['media_ids']); if (strpos((string)($it['pub_error'] ?? ''), 'مش ممكن إضافة المنشور للطابور') === 0) $it['pub_error'] = t('مش ممكن إضافة المنشور للطابور: الشركة لسه مالهاش مواعيد طابور محددة، أو الحساب مش مصرّح له. حدّد مواعيد الطابور الأول من صفحة «مواعيد الطابور»، أو اختر «جدولة» لوقت محدد.'); } unset($it);
     
     $saved = json_decode((string)setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), '[]'), true) ?: [];
     $T = [
         'all' => t('تحديد الكل'), 'clearSel' => t('إلغاء التحديد'), 'sel' => t('%s محدد'), 'now' => t('انشر الآن'), 'queue' => t('أضف للطابور'), 'sched' => t('جدولة'), 'back' => t('إرجاع للمراجعة'), 'attach' => t('أرفق صورة/فيديو'), 'more' => t('+ صورة أو فيديو'), 'bulkAttach' => t('أرفق صورًا للمحدد بالترتيب'), 'bulkDone' => t('تم إرفاق %s ملف.'), 'bulkNone' => t('حدّد أولًا العناصر التي تريد الرفع لها.'), 'bulkExtra' => t('اخترت %s ملف، والمحدد %s عنصر. الملفات الزائدة لن تُرفع. هل تتابع؟'), 'carNote' => t('للكاروسيل: أرفق الصور الخمس بالترتيب.'), 'change' => t('غيّر'), 'remove' => t('إزالة'),
-        'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'img' => t('برومبت الصورة'), 'vid' => t('برومبت الفيديو'), 'car' => t('الكاروسيل'), 'li' => t('النص الطويل'), 'x' => t('النص القصير'), 'selOne' => t('تحديد المنشور'), 'qc' => t('تنبيهات جودة: %s'),
+        'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'img' => t('برومبت الصورة'), 'vid' => t('برومبت الفيديو'), 'car' => t('الكاروسيل'), 'li' => t('النص الطويل'), 'x' => t('النص القصير'), 'selOne' => t('تحديد المنشور'), 'partFail' => t('توقف الإرسال قبل اكتماله: %s من المحدد لم يُرسَل.'), 'sameTime' => t('كل المنشورات المحددة ستأخذ الموعد نفسه بالدقيقة. للتوزيع اختر «وزّع على مواعيد».'), 'backAsk' => t('إرجاع المحدد (%s) إلى المراجعة؟ يخرج من المخزون ويعود مسودة في خطته.'), 'rmAsk' => t('إزالة هذا الملف من المنشور؟'), 'uploading' => t('جارٍ الرفع…'), 'upCut' => t('انقطع الاتصال: رُفع %s ولم يُرفع %s. أعد إرفاق الباقي.'), 'discard' => t('لديك تعديلات غير محفوظة. هل تغلق دون حفظ؟'), 'copyFail' => t('تعذّر النسخ. حدّد النص وانسخه يدويًّا.'), 'cnt' => t('العدد: %s'), 'clear' => t('مسح التصفية'), 'more' => t('عرض المزيد (%s)'), 'tImg' => t('صورة'), 'tVid' => t('فيديو'), 'tText' => t('نص فقط'), 'qcT' => t('تنبيهات الجودة'), 'hide' => t('إخفاء'), 'openFull' => t('فتح بالحجم الكامل'), 'qc' => t('تنبيهات جودة: %s'),
         'hl' => t('العنوان'), 'saved' => t('تم الحفظ ✓'), 'editBtn' => t('تعديل'), 'viewBtn' => t('عرض'), 'close' => t('إغلاق'), 'cancel' => t('إلغاء'), 'save2' => t('حفظ التعديلات'),
         's_approved' => t('جاهز'), 's_scheduled' => t('مجدول %s'), 's_queued' => t('في الطابور'), 's_published' => t('تم النشر'),
-        'accounts' => t('الحسابات'), 'noAcc' => t('اختر حسابًا واحدًا على الأقل.'), 'askNow' => t('نشر %s منشور الآن على %s حساب؟'), 'done' => t('تم: %s، فشل: %s'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'),
-        'mOne' => t('موعد واحد لكل المحدد'), 'mSpread' => t('وزّع على مواعيد'), 'start' => t('البداية'), 'needStart' => t('اختر موعد البداية الأول.'), 'every' => t('كل'), 'hours' => t('ساعة'), 'days' => t('يوم'), 'window' => t('بين الساعة'), 'and' => t('و'), 'preview' => t('المواعيد المقترحة'), 'confirm' => t('جدول %s منشور'),
-        'noImg' => t('بدون صورة: سيُنشر نصًا فقط. انسخ برومبت الصورة وولّدها ثم أرفقها.'), 'xNote' => t('المنصات ذات الحد القصير (X وما شابهها) تأخذ النص القصير، وباقي المنصات تأخذ النص الطويل (لينكدإن).'), 'offline' => t('انقطع الاتصال. لم يتغير شيء؛ حاول مرة أخرى.'), 'empty' => t('لا شيء في هذا العرض.'),
+        'accounts' => t('الحسابات'), 'noAcc' => t('اختر حسابًا واحدًا على الأقل.'), 'askNow' => t('نشر المحدد (%s) الآن على الحسابات المختارة (%s)؟'), 'done' => t('تم: %s، فشل: %s'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'),
+        'mOne' => t('موعد واحد لكل المحدد'), 'mSpread' => t('وزّع على مواعيد'), 'start' => t('البداية'), 'needStart' => t('اختر موعد البداية الأول.'), 'every' => t('كل'), 'hours' => t('ساعة'), 'days' => t('يوم'), 'window' => t('بين الساعة'), 'and' => t('و'), 'preview' => t('المواعيد المقترحة'), 'confirm' => t('جدولة المحدد (%s)'),
+        'noImg' => t('بدون صورة: سيُنشر نصًا فقط. انسخ برومبت الصورة وولّدها ثم أرفقها.'), 'xNote' => t('المنصات ذات الحد القصير (X وما شابهها) تأخذ النص القصير، وباقي المنصات تأخذ النص الطويل.'), 'offline' => t('انقطع الاتصال. لم يتغير شيء؛ حاول مرة أخرى.'), 'empty' => t('لا شيء في هذا العرض.'),
     ];
     ?>
     <?php $cbN = ['approved' => 0, 'scheduled' => 0, 'queued' => 0, 'published' => 0]; try { $cq = db()->prepare('SELECT status, COUNT(*) n FROM cp_items WHERE workspace_id = ? AND status IN ("approved","scheduled","queued","published") GROUP BY status'); $cq->execute([$wid]); foreach ($cq->fetchAll() as $r0) $cbN[(string)$r0['status']] = (int)$r0['n']; } catch (Throwable $e) {} ?>
@@ -72,10 +79,10 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       <div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div>
     </header>
     <div class="wsx-kpis mb-4">
-      <div class="wsx-k"><span><?= e(t('جاهز في المخزون')) ?></span><b><?= count($items) ?></b></div>
-      <div class="wsx-k"><span><?= e(t('بلا صورة أو فيديو')) ?></span><b><?= count(array_filter($items, function ($x) { return empty($x['media_ids']); })) ?></b></div>
-      <div class="wsx-k"><span><?= e(t('مجدول أو في الطابور')) ?></span><b><?= $cbN['scheduled'] + $cbN['queued'] ?></b></div>
-      <div class="wsx-k"><span><?= e(t('تم النشر')) ?></span><b><?= $cbN['published'] ?></b></div>
+      <div class="wsx-k"><span><?= e(t('جاهز في المخزون')) ?></span><b id="cb-k1"><?= count($items) ?></b></div>
+      <div class="wsx-k"><span><?= e(t('بلا صورة أو فيديو')) ?></span><b id="cb-k2"><?= count(array_filter($items, function ($x) { return empty($x['media_ids']); })) ?></b></div>
+      <div class="wsx-k"><span><?= e(t('مجدول أو في الطابور')) ?></span><b id="cb-k3"><?= $cbN['scheduled'] + $cbN['queued'] ?></b></div>
+      <div class="wsx-k"><span><?= e(t('تم النشر')) ?></span><b id="cb-k4"><?= $cbN['published'] ?></b></div>
     </div>
     <?php $hfo = hfw_orgs($wid); $hfp = (int)setting('hfw_plan_' . $wid, '0'); $hfat = (int)setting('hfw_at_' . $wid, '0'); ?>
     <?php if ($hfo || isset($_GET['hf'])): ?>
@@ -89,13 +96,13 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       </form>
       <p class="text-xs text-ink-500 mt-2"><?= $hfat ? e(t('آخر فحص: %s', fmt_date(date('Y-m-d H:i:s', $hfat), 'd/m/Y H:i'))) : '' ?><?php if ($hfp): ?> · <a class="link" href="<?= e(url('content_plan', ['plan' => $hfp])) ?>"><?= e(t('راجع المسودات')) ?></a><?php endif; ?></p>
     </details>
-    <script>(function () { var f = document.querySelector('[data-hfw]'); if (!f) return; var U = <?= json_encode(url('content_bank')) ?>, C = <?= json_encode(csrf_token()) ?>, toast = function (m, k) { (window.aiToast || alert)(m, k); };
+    <script>(function () { var f = document.querySelector('[data-hfw]'); if (!f) return; var U = <?= json_encode(url('content_bank')) ?>, C = <?= json_encode(csrf_token()) ?>, ER = <?= json_encode(t('حصلت مشكلة. حاول مرة أخرى.')) ?>, Q = <?= json_encode(t('الفحص الآن يكتب مسودات بالذكاء الاصطناعي ويستهلك من رصيده. هل تتابع؟')) ?>, toast = function (m, k) { (window.aiToast || alert)(m, k); };
       function go(d) { var b = new FormData(); b.append('_csrf', C); Object.keys(d).forEach(function (k) { b.append(k, d[k]); }); return fetch(U, { method: 'POST', body: b, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
-      f.addEventListener('submit', function (e) { e.preventDefault(); go({ action: 'hfw_save', orgs: f.orgs.value }).then(function (j) { if (!j.ok) return toast(j.error || '!', 'error'); f.orgs.value = j.orgs.join(', '); f.querySelector('[data-hfw-run]').disabled = !j.orgs.length; toast(<?= json_encode(t('تم الحفظ ✓')) ?>); }); });
-      f.querySelector('[data-hfw-run]').addEventListener('click', function () { var b = this; b.disabled = true; b.textContent = <?= json_encode(t('جارٍ الفحص والكتابة…')) ?>;
-        go({ action: 'hfw_run' }).then(function (j) { if (!j.ok) { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; return toast(j.error || '!', 'error'); }
+      f.addEventListener('submit', function (e) { e.preventDefault(); go({ action: 'hfw_save', orgs: f.orgs.value }).then(function (j) { if (!j.ok) return toast(j.error || ER, 'error'); f.orgs.value = j.orgs.join(', '); f.querySelector('[data-hfw-run]').disabled = !j.orgs.length; toast(<?= json_encode(t('تم الحفظ ✓')) ?>); }); });
+      f.querySelector('[data-hfw-run]').addEventListener('click', function () { var b = this; if (!b.dataset.ok) { (window.fxAsk ? fxAsk(Q) : Promise.resolve(confirm(Q))).then(function (y) { if (y) { b.dataset.ok = 1; b.click(); } }); return; } delete b.dataset.ok; b.disabled = true; b.textContent = <?= json_encode(t('جارٍ الفحص والكتابة…')) ?>;
+        go({ action: 'hfw_run' }).then(function (j) { if (!j.ok) { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; return toast(j.error || ER, 'error'); }
           toast(j.posts ? <?= json_encode(t('تمت كتابة %s مسودة جديدة')) ?>.replace('%s', j.posts) : <?= json_encode(t('لا توجد إصدارات جديدة الآن')) ?>); if (j.posts && j.plan) location.href = <?= json_encode(url('content_plan')) ?> + (<?= json_encode(url('content_plan')) ?>.indexOf('?') > -1 ? '&' : '?') + 'plan=' + j.plan; else { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; } })
-        .catch(function () { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; toast('!', 'error'); }); }); })();</script>
+        .catch(function () { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; toast(ER, 'error'); }); }); })();</script>
     <?php else: ?><p class="text-xs text-ink-400 mb-3"><a class="link" href="<?= e(url('content_bank', ['hf' => 1])) ?>"><?= e(t('مراقبة إصدارات Hugging Face')) ?></a></p>
     <?php endif; ?>
     <?php if ($zerr): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 mb-4 flex flex-wrap items-center gap-2"><span class="flex-1 min-w-0"><?= e($zerr) ?></span><?php if (can('connectors.manage') || ws('my_role') === 'owner'): ?><a class="btn-ghost !py-1" href="<?= e(url('connectors')) ?>"><?= e(t('فتح التكاملات')) ?></a><?php endif; ?></div><?php endif; ?>
@@ -112,6 +119,8 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         <option value="car"><?= e(t('فيه كاروسيل')) ?></option>
         <option value="text"><?= e(t('نص فقط')) ?></option>
       </select>
+      <select id="cb-sort" class="input !mt-0 !py-2 !w-auto" aria-label="<?= e(t('الترتيب')) ?>"><option value=""><?= e(t('ترتيب الخطة')) ?></option><option value="nomedia"><?= e(t('بلا صورة أولًا')) ?></option><option value="title"><?= e(t('حسب العنوان')) ?></option></select>
+      <span id="cb-cnt" class="text-xs text-ink-500 whitespace-nowrap"></span>
       <button type="button" id="cb-all" class="btn-ghost !py-2 text-sm whitespace-nowrap"><?= e(t('تحديد الكل')) ?></button>
     </div>
     <div id="cb-bar" class="hidden sticky top-2 z-10 card p-3 mb-3 space-y-2 text-sm">
@@ -119,11 +128,11 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         <button type="button" data-do="now" class="btn-ghost !py-1.5"><?= e($T['now']) ?></button><button type="button" data-do="queue" class="btn-ghost !py-1.5"><?= e($T['queue']) ?></button><button type="button" data-do="sched" class="btn-primary !py-1.5"><?= e($T['sched']) ?></button><button type="button" data-do="back" class="btn-ghost !py-1.5"><?= e($T['back']) ?></button><label class="btn-ghost !py-1.5 cursor-pointer" title="<?= e(t('اختر صورًا كثيرة مرة واحدة: الأولى للمنشور الأول المحدد، والثانية للثاني، وهكذا.')) ?>"><input id="cb-bulk" type="file" accept="image/*,video/*" multiple class="hidden"><?= e($T['bulkAttach']) ?></label></div>
       <div class="flex flex-wrap items-center gap-2"><span class="text-ink-500"><?= e($T['accounts']) ?>:</span>
         <?php foreach ($accounts as $a): ?><label class="cb-acc-lbl inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-3 py-1.5"><input type="checkbox" class="cb-acc sr-only" value="<?= e($a['id']) ?>" data-pf="<?= e($a['platform']) ?>" <?= in_array($a['id'], $saved, true) ? 'checked' : '' ?>><?= platform_icon($a['platform'], 'w-3.5 h-3.5') ?><?= e($a['name']) ?></label><?php endforeach; ?>
-        <span class="text-xs text-ink-400"><?= e($T['xNote']) ?></span></div>
+        <span class="text-xs text-ink-400 cb-xnote"><?= e($T['xNote']) ?></span></div>
       <div id="cb-sch" class="hidden rounded-xl border border-ink-200 p-3 space-y-2">
         <div class="flex flex-wrap gap-4"><label class="flex items-center gap-1.5"><input type="radio" name="cbm" value="one" checked><?= e($T['mOne']) ?></label><label class="flex items-center gap-1.5"><input type="radio" name="cbm" value="spread"><?= e($T['mSpread']) ?></label></div>
         <div class="flex flex-wrap items-end gap-2">
-          <label class="block"><span class="label"><?= e($T['start']) ?></span><input id="cb-start" type="datetime-local" class="input !mt-0"></label>
+          <label class="block"><span class="label"><?= e($T['start']) ?> <small class="text-ink-400 font-normal" dir="ltr">(<?= e(site_timezone()) ?>)</small></span><input id="cb-start" type="datetime-local" class="input !mt-0"></label>
           <span class="cb-spread hidden contents"><label class="block"><span class="label"><?= e($T['every']) ?></span><span class="flex gap-1"><input id="cb-every" type="number" min="1" value="1" class="input !mt-0 !w-20"><select id="cb-unit" class="input !mt-0 !w-auto"><option value="24"><?= e($T['days']) ?></option><option value="1"><?= e($T['hours']) ?></option></select></span></label>
           <label class="block"><span class="label"><?= e($T['window']) ?></span><span class="flex items-center gap-1"><input id="cb-from" type="number" min="0" max="23" value="9" class="input !mt-0 !w-16"><?= e($T['and']) ?><input id="cb-to" type="number" min="1" max="24" value="21" class="input !mt-0 !w-16"></span></label></span>
           <button type="button" id="cb-go" class="btn-primary"></button>
@@ -133,7 +142,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     </div>
     <div id="cb-list" class="grid md:grid-cols-2 gap-3 cb-grid"></div>
     <?php endif; ?>
-    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'conn' => $accounts ? 1 : 0, 'noConn' => t('اربط حسابات النشر من صفحة التكاملات أولًا.'), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
+    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'conn' => $accounts ? 1 : 0, 'canPub' => (setting('post_approval_' . $wid, '0') !== '1' || can('posts.manage')) ? 1 : 0, 'noConn' => t('اربط حسابات النشر من صفحة التكاملات أولًا.'), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="assets/content-bank.js?v=<?= asset_v('assets/content-bank.js') ?>"></script>
     <?php
 });

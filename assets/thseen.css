@@ -2364,3 +2364,20 @@ html.dark .cpw-pv{background:#081510;border-color:transparent}
 .cpl-fold.shut>:first-child::after{content:"◂"}
 .cpl-fold.shut>:not(:first-child){display:none!important}
 .cpl-fold.shut{border:1px solid rgb(var(--ink-200));border-radius:.9rem;padding:.7rem .9rem}
+
+/* مخزون المحتوى: مراجعة الأربعين */
+#cb-bar{top:72px!important}
+.cb-sel,#cb-list input[type=checkbox]{width:18px;height:18px;flex:none}
+.cb-err{display:flex;align-items:flex-start;gap:.5rem}.cb-err>span{flex:1;min-width:0}.cb-err>button{flex:none;width:24px;height:24px;border-radius:8px;line-height:1;font-size:16px;opacity:.7}.cb-err>button:hover{opacity:1;background:rgb(0 0 0/.06)}
+button.badge.cb-view{cursor:pointer;border:0}
+@media (max-width:640px){
+  #cb-bar{position:static!important;padding:.6rem!important}
+  #cb-bar .cb-xnote{display:none}
+  #cb-bar .btn-ghost,#cb-bar .btn-primary{padding:.35rem .6rem!important;font-size:.8rem}
+  .cb-ttl{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  body:has(#cb-list) .wsx-kpis{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:.4rem!important}
+  body:has(#cb-list) .wsx-k{padding:.45rem .4rem!important;text-align:center}
+  body:has(#cb-list) .wsx-k span{font-size:.62rem!important;line-height:1.2;display:block;min-height:2.4em}
+  body:has(#cb-list) .wsx-k b{font-size:1.05rem!important}
+  body:has(#cb-list) .psx-hero p{display:none}
+}
