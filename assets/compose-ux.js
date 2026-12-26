@@ -481,7 +481,7 @@
     };
   }
   (function () { var kb = document.querySelector('#submitBtn kbd'); if (kb && /Mac|iPhone|iPad/.test(navigator.platform || '')) kb.textContent = '⌘ ↵'; })();
-  (function () { var fab = document.querySelector('button[data-cp-toggle].fixed.rounded-full'); if (!fab) return; content.addEventListener('focus', function () { if (window.innerWidth < 1024) fab.style.display = 'none'; }); content.addEventListener('blur', function () { setTimeout(function () { fab.style.display = ''; }, 200); }); })();
+  (function () { var fab = function () { return document.querySelector('button[data-cp-toggle].fixed.rounded-full'); }; content.addEventListener('focus', function () { var f = fab(); if (f && window.innerWidth < 1024) f.style.display = 'none'; }); content.addEventListener('blur', function () { setTimeout(function () { var f = fab(); if (f) f.style.display = ''; }, 200); }); })();
   window.addEventListener('beforeunload', function (e) { if (!sending && content.value.trim() && !store.get(DK)) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && sb && (!e.target.closest || !e.target.closest('dialog,[role=dialog],.mk-dlg') && (!e.target.form || e.target.form === sb.form))) { /* الاختصار للفورم الأساسي بس */ e.preventDefault(); sb.click(); } });
 
