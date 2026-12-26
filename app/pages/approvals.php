@@ -25,6 +25,7 @@ $apApprove = function (array $r, ?string $content) use ($z, $uid, $apTs, $apDt, 
             if (is_array($v) && empty($v['valid']) && !empty($v['errors'])) { $e0 = (array)$v['errors'][0]; throw new ZernioException(t('النص المعدَّل لا يناسب إحدى المنصات: %s', trim(platform_label((string)($e0['platform'] ?? '')) . ' ' . (string)($e0['error'] ?? '')))); }
         }
         $late = false;
+        if ($r['want'] === 'now' && !empty($p['scheduledFor'])) $p['scheduledFor'] = (new DateTime('now +1 minute', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s'); // «الآن» لفيديو: موعد الطلب القديم فات
         if ($r['want'] !== 'now' && $r['want'] !== 'queue' && $apTs($r['want']) < time()) { unset($p['scheduledFor']); $p['publishNow'] = true; $late = true; } // فات الموعد وهو بانتظار الموافقة
         $res = $z->createPost($p); $posted = true; $pid = (string)($res['post']['_id'] ?? $res['_id'] ?? '');
         $keep = json_decode((string)$r['payload'], true) ?: []; $keep['content'] = $p['content']; if ($pid !== '') $keep['_postId'] = $pid; if ($edited) $keep['_edited'] = 1;
