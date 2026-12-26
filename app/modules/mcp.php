@@ -337,7 +337,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
 {
     $text = function ($s) { return ['content' => [['type' => 'text', 'text' => is_string($s) ? $s : json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)]]]; };
     $err = function ($s) { return ['content' => [['type' => 'text', 'text' => $s]], 'isError' => true]; };
-    if (function_exists('module_enabled') && current_workspace() && !module_enabled(mcp_tool_module($name))) return $err('This section is switched off in the company settings.');
+    if (function_exists('module_enabled') && current_workspace() && (!module_enabled(mcp_tool_module($name)) || (preg_match('/^(publish_content_bank_item|schedule_content_bank)$/', $name) && !module_enabled('studio')))) return $err('This section is switched off in the company settings.');
     switch ($name) {
         case 'list_social_accounts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
@@ -1440,12 +1440,14 @@ function mcp_tool_module(string $name): ?string
     $map = [
         '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'tenders',
         '/^(list_competitors|add_competitor|remove_competitor)$/' => 'competitors',
-        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote)/' => 'crm',
+        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message)/' => 'crm',
         '/(ad_campaign|ad_performance)/' => 'ads',
         '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics',
         '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
-        '/^manage_design$/' => 'studio',
+        '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan)$/' => 'studio',
+        '/^(get_knowledge|update_company_info|add_knowledge_note)$/' => 'knowledge',
+        '/^(list_media|get_media)$/' => 'media',
         '/^(list_posts|schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'publishing',
     ];
     foreach ($map as $re => $m) if (preg_match($re, $name)) return $m;
@@ -1456,12 +1458,14 @@ function copilot_tool_ok(string $name): bool
 {
     if (!module_enabled(mcp_tool_module($name))) return false;
     $map = [
-        '/^(crm_update_lead|crm_delete_lead|save_vendor|save_vendor_contact|delete_vendor|add_target_company|remove_target_company|add_competitor|remove_competitor|save_form|delete_form|linkedin_add|record_rfq_quote)$/' => 'crm.manage',
+        // كل أداة بشرط صفحتها نفسه. الترتيب مهم: أول تطابق هو المعتمد
+        '/^(crm_update_lead|crm_delete_lead|remove_target_company)$/' => 'crm.manage',
+        '/^(add_competitor|remove_competitor)$/' => 'settings.manage',
+        '/^list_competitors$/' => 'analytics.view',
         '/^(add_knowledge_note)$/' => 'settings.manage',
         '/^(crm_|list_target_companies|sales_report|list_forms|list_form_responses)/' => 'crm.view',
-        '/^(list_competitors|daily_brief|list_vendors|list_rfq_quotes|record_rfq_quote)$/' => 'crm.view',
-        '/^(save_vendor|save_vendor_contact|delete_vendor|add_target_company|remove_target_company|add_competitor|remove_competitor)$/' => 'crm.view',
-        '/^(crm_update_lead|crm_delete_lead)$/' => 'crm.manage',
+        '/^(daily_brief|list_vendors|list_rfq_quotes|record_rfq_quote|linkedin_add)$/' => 'crm.view',
+        '/^(save_vendor|save_vendor_contact|delete_vendor|add_target_company)$/' => 'crm.view',
         '/^delete_automation$/' => 'automations.manage',
         '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'crm.view',
         '/(ad_campaign|ad_performance)/' => 'ads.view',
@@ -1501,7 +1505,10 @@ function copilot_agent(array $m, string $scopes, ?callable $onStep = null): arra
         }
         if (!empty($j['tool'])) {
             $name = (string)$j['tool']; $used[] = $name; if ($onStep) $onStep($name);
-            $res = copilot_tool_ok($name) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
+            // نموذج موجود: التعديل والحذف لصاحبه أو لمدير العملاء، كما في صفحة النماذج
+            $frm = in_array($name, ['save_form', 'delete_form'], true) && !empty($j['args']['form_id']) && function_exists('frm_get') ? frm_get((int)ws('id'), (string)$j['args']['form_id']) : null;
+            $secOff = !module_enabled(mcp_tool_module($name));
+            $res = $secOff || (copilot_tool_ok($name) && (!$frm || frm_can_edit($frm))) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
                 : ['content' => [['type' => 'text', 'text' => 'The current user has no permission for this section. Tell them politely.']], 'isError' => true];
             $m[] = ['role' => 'assistant', 'content' => $raw];
             $m[] = ['role' => 'user', 'content' => 'TOOL RESULT ' . $name . (!empty($res['isError']) ? ' (error)' : '') . ":\n" . mb_substr((string)($res['content'][0]['text'] ?? ''), 0, 7000)];
