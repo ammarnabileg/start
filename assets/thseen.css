@@ -2430,3 +2430,13 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 @media (max-width:1700px){#ps-cal>div:first-child>.ms-auto.flex{display:none!important}}
 #cal-seasons #cal-ideas{position:sticky;inset-inline-end:0;background:rgb(var(--ink-0,255 255 255));box-shadow:0 0 0 6px #fff}.dark #cal-seasons #cal-ideas{box-shadow:none}
 @media (max-width:640px){#cal-seasons #cal-ideas{position:static;box-shadow:none}}
+/* الموافقات */
+.ap-tab{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap;border:1px solid rgb(var(--ink-200));background:rgb(var(--ink-0,255 255 255));border-radius:999px;padding:.4rem .85rem;font-size:.8rem;color:rgb(var(--ink-600));min-height:36px}
+.ap-tab.on{border-color:rgb(var(--brand-400));background:rgb(var(--brand-50));color:rgb(var(--brand-800));font-weight:600}
+.ap-ck{width:18px!important;height:18px!important;flex:none}
+.ap-m{width:72px;height:72px;border-radius:12px;border:1px solid rgb(var(--ink-200));background:rgb(var(--ink-50));display:grid;place-items:center;align-content:center;gap:2px;overflow:hidden;color:rgb(var(--ink-500));font-size:.7rem}
+.ap-m img{width:100%;height:100%;object-fit:cover}
+.ap-txt{max-height:11rem;overflow:auto;overflow-wrap:anywhere}
+.ap-rj>summary{list-style:none;cursor:pointer;display:inline-flex}.ap-rj>summary::-webkit-details-marker{display:none}
+.ap-card .btn-primary,.ap-card .btn-ghost{display:inline-flex;align-items:center;gap:.35rem}
+.dark .ap-tab{background:transparent}
