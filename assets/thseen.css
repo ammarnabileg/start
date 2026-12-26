@@ -2323,3 +2323,5 @@ html.dark .cb-err{background:rgba(185,28,28,.15);border-color:rgba(185,28,28,.4)
 .cb-went{margin:0 0 .75rem;padding:.6rem .9rem;border-radius:.9rem;background:rgb(var(--brand-50));border:1px solid rgb(var(--brand-200));font-size:.875rem}
 .cb-chip{min-height:28px}
 .cb-card .cb-editbtn{min-width:30px;min-height:30px;display:inline-grid;place-items:center}
+@media (max-width:639px){.cpl-pn{flex-basis:100%}}
+@media (min-width:1536px){.cb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
