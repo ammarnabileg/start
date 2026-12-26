@@ -2299,3 +2299,9 @@ html[dir=ltr] .cx-tabs{-webkit-mask-image:linear-gradient(to left,transparent 0,
 html[dir=rtl] .cx-evd{text-align:right}
 @media (max-width:640px){.cx-ov .cs-ftr{flex-wrap:wrap}.cx-ov .cs-ftr [data-dq]{flex:1 1 100%;order:3}.cx-ov .cs-ftr [data-dmode]{flex:1 1 auto}}
 @media (max-width:640px){.cx-seas{grid-template-columns:minmax(3rem,4.5rem) repeat(12,minmax(14px,1fr))!important;gap:2px!important;font-size:.625rem!important}.cx-seas em{overflow:hidden}}
+
+/* إنشاء المنشور: إصلاحات المراجعة */
+.cp-nop{border:1px dashed rgb(var(--ink-200));border-radius:1rem;padding:1rem;text-align:center;font-size:.875rem;color:rgb(var(--ink-500))}
+#cp-steps .cp-ic{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:.6875rem;font-weight:700;background:rgb(var(--ink-100))}
+#cp-steps .cp-st{min-height:30px}
+@media (max-width:640px){#cp-steps{width:100%;justify-content:space-between}#cp-steps .cp-st{padding-inline:.5rem}}

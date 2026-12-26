@@ -145,7 +145,7 @@
     if (/\[[^\]]{2,30}\]/.test(txt)) issues.push(T.cFill);
     var wi = document.getElementById('whenInput'), md = document.querySelector('input.mode:checked');
     if (wi && wi.value && (!md || md.value === 'schedule') && (X.black || []).length) { var wd = new Date(wi.value), dw = wd.getDay(), hm = wi.value.slice(11, 16); if ((X.black || []).some(function (b) { return b.days.indexOf(dw) > -1 && hm >= b.from && hm < b.to; })) issues.push(T.cBlack); }
-    if (!issues.length) ok.push(T.cOk);
+    if (!issues.length && document.querySelector('input[name="accounts[]"]:checked')) ok.push(T.cOk);
     chk.innerHTML = issues.map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 px-2 py-0.5">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(x) + '</span>'; }).join('') +
       ok.map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-lime-50 border border-lime-200 text-lime-800 px-2 py-0.5">✓ ' + esc(x) + '</span>'; }).join('');
   }
