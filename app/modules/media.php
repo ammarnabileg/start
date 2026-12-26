@@ -118,15 +118,15 @@ function media_thumb_path(int $wid, array $r): string
     if (media_kind((string)$r['mime']) !== 'image' || !function_exists('imagecreatetruecolor') || (int)$r['size'] < 40000) return $src;
     $gi = @getimagesize($src); if (!$gi || $gi[0] * $gi[1] > 40000000) return $src; // صورة أبعادها ضخمة تقفل الذاكرة
     $alpha = in_array($r['mime'], ['image/png', 'image/webp', 'image/gif'], true);
-    $dir = media_dir($wid) . '/thumbs'; $t = $dir . '/' . (int)$r['id'] . ($alpha ? 'b.png' : 'b.jpg');
-    if (is_file($t)) return $t;
+    $dir = media_dir($wid) . '/thumbs'; $t = $dir . '/' . (int)$r['id'] . 'b.jpg'; $tp = $dir . '/' . (int)$r['id'] . 'b.png';
+    if (is_file($t)) return $t; if (is_file($tp)) return $tp;
     if (!is_dir($dir)) @mkdir($dir, 0750, true);
     $fn = ['image/jpeg' => 'imagecreatefromjpeg', 'image/png' => 'imagecreatefrompng', 'image/webp' => 'imagecreatefromwebp', 'image/gif' => 'imagecreatefromgif'][$r['mime']] ?? null;
     if (!$fn || !function_exists($fn) || !($im = @$fn($src))) return $src;
     $w = imagesx($im); $h = imagesy($im); $k = min(1, 480 / max($w, $h)); $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k));
     $out = imagecreatetruecolor($nw, $nh);
     if ($alpha) { imagealphablending($out, false); imagesavealpha($out, true); imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127)); } else imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));
-    imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h); if ($alpha) imagepng($out, $t, 7); else imagejpeg($out, $t, 80); imagedestroy($im); imagedestroy($out);
+    imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h); if ($alpha) { $seeThru = false; for ($y = 0; $y < $nh && !$seeThru; $y += 3) for ($x = 0; $x < $nw; $x += 3) if (((imagecolorat($out, $x, $y) >> 24) & 0x7F) > 8) { $seeThru = true; break; } if ($seeThru) { imagepng($out, $tp, 7); $t = $tp; } else imagejpeg($out, $t, 80); } /* PNG بلا شفافية يُحفظ JPEG أخف */ else imagejpeg($out, $t, 80); imagedestroy($im); imagedestroy($out);
     return is_file($t) ? $t : $src;
 }
 
