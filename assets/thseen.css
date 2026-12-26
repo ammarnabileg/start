@@ -2390,3 +2390,11 @@ button.badge.cb-view{cursor:pointer;border:0}
   #cb-bar>div:nth-child(1)>span.flex-1{display:none}
   #cb-sch{padding:.5rem!important}#cb-sch .label{font-size:.7rem;margin-bottom:.1rem}#cb-sch input,#cb-sch select{height:2.1rem!important;padding-block:.2rem!important}
 }
+
+/* المنشورات: مراجعة */
+.ps-card .ps-sel{width:18px!important;height:18px!important}
+.ps-card .ms-auto.flex>a,.ps-card .ms-auto.flex>span{display:grid;place-items:center;min-width:24px;min-height:28px}
+.ps-card .border-t.border-ink-100>a.font-medium,.ps-card .ps-retry{min-height:30px;display:inline-flex;align-items:center;gap:.25rem}
+.ps-purge-dlg{width:min(440px,92vw)}.ps-purge-dlg::backdrop{background:rgb(0 0 0/.45)}
+.dark .ps-purge-dlg{background:rgb(var(--ink-50));color:rgb(var(--ink-900))}
+@media (max-width:640px){body:has(#ps-grid) .psx-hero p{display:none}}

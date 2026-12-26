@@ -6,19 +6,27 @@
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var csrf = function () { return (document.querySelector('meta[name=csrf-token]') || {}).content || ''; };
   var toast = function (m, ok) { if (window.aiToast) aiToast(m, ok ? 'ok' : undefined); };
+  // أكثر من 25 عنصرًا: تُرسَل على دفعات مع عدّاد، فلا يُقصّ شيء بصمت
+  function psChunk(ids, fn) { if (ids.length <= 25) return fn(ids); var out = { ok: [], failed: {}, tags: {} }, k = 0;
+    function nx() { if (k >= ids.length) return Promise.resolve(out); var part = ids.slice(k, k + 25); k += 25;
+      return fn(part).then(function (d) { d = d || {}; out.ok = out.ok.concat(d.ok || []); for (var a in (d.failed || {})) out.failed[a] = d.failed[a]; for (var b in (d.tags || {})) out.tags[b] = d.tags[b]; toast(Math.min(k, ids.length) + ' / ' + ids.length, true); return nx(); }); }
+    return nx(); }
+  function arN(n, w) { var f = { min: ['دقيقة واحدة', 'دقيقتين', 'دقائق', 'دقيقة'], hr: ['ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة'], day: ['يوم واحد', 'يومين', 'أيام', 'يومًا'] }[w]; return n === 1 ? f[0] : n === 2 ? f[1] : n <= 10 ? n + ' ' + f[2] : n + ' ' + f[3]; }
   var lang = document.documentElement.lang || undefined;
 
   /* ---------- وقت نسبي ---------- */
   function rel(at) {
     var d = new Date(at); if (isNaN(d)) return ''; var m = Math.round((d - new Date()) / 60000), a = Math.abs(m);
-    var s = a < 1 ? null : a < 60 ? X.min.replace('%s', a) : a < 1440 ? X.hr.replace('%s', Math.round(a / 60)) : X.day.replace('%s', Math.round(a / 1440));
+    var ar = String(lang || '').indexOf('ar') === 0;
+    var s = a < 1 ? null : a < 60 ? (ar ? arN(a, 'min') : X.min.replace('%s', a)) : a < 1440 ? (ar ? arN(Math.round(a / 60), 'hr') : X.hr.replace('%s', Math.round(a / 60))) : (ar ? arN(Math.round(a / 1440), 'day') : X.day.replace('%s', Math.round(a / 1440)));
     return s === null ? X.now : (m > 0 ? X.future : X.past).replace('%s', s);
   }
-  function paintTimes() { $$('.ps-when').forEach(function (el) { var r = rel(el.dataset.at); if (r) { el.textContent = r; el.classList.toggle('text-brand-700', el.dataset.st === 'scheduled'); el.classList.toggle('font-medium', el.dataset.st === 'scheduled'); } }); }
+  function paintTimes() { $$('.ps-when').forEach(function (el) { var r = rel(el.dataset.at); if (r) { var dd = new Date(el.dataset.at); if (Math.abs(dd - Date.now()) > 864e5) { try { r += ' · ' + dd.toLocaleDateString((lang || 'en') + '-u-nu-latn', { day: 'numeric', month: 'short' }); } catch (e) {} } el.textContent = r; el.classList.toggle('text-brand-700', el.dataset.st === 'scheduled'); el.classList.toggle('font-medium', el.dataset.st === 'scheduled'); } }); }
   paintTimes(); setInterval(paintTimes, 60000);
 
   /* ---------- بحث + فلترة بالمنصة ---------- */
   var q = $('#ps-q'), pf = null, ftag = null, facc = null;
+  if (q && window.matchMedia('(max-width:640px)').matches) q.placeholder = q.placeholder.replace(/\s*\(\/\)\s*/, '');
   function apply() {
     var v = q ? q.value.trim().toLowerCase() : '', n = 0;
     $$('.ps-card').forEach(function (c) { var hit = (!v || c.dataset.q.indexOf(v) > -1) && (!pf || (' ' + c.dataset.pf + ' ').indexOf(' ' + pf + ' ') > -1)
@@ -44,22 +52,22 @@
   function bar() { var b = $('#ps-bar'); if (!b) return; b.classList.toggle('hidden', !sel.size); $('#ps-n').textContent = sel.size; $$('.ps-sel').forEach(function (c) { c.classList.toggle('!opacity-100', sel.size > 0); }); $$('.ps-card').forEach(function (c) { c.classList.toggle('ring-2', sel.has(c.dataset.id)); c.classList.toggle('ring-brand-500', sel.has(c.dataset.id)); }); }
   document.addEventListener('change', function (e) { var c = e.target.closest('.ps-sel'); if (!c) return; var id = c.closest('.ps-card').dataset.id; c.checked ? sel.add(id) : sel.delete(id); bar(); });
   var clr = $('#ps-clear'); if (clr) clr.onclick = function () { sel.clear(); $$('.ps-sel').forEach(function (c) { c.checked = false; }); bar(); };
-  function del(ids) {
+  function del(ids0) { return psChunk(ids0, function (ids) {
     var fd = new FormData(); fd.append('action', 'delete_json'); ids.forEach(function (i) { fd.append('ids[]', i); });
     return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) {
       if (d.error) throw new Error(d.error);
       (d.ok || []).forEach(function (id) { var c = $('.ps-card[data-id="' + CSS.escape(id) + '"]'); sel.delete(id); if (c) { c.style.transition = 'all .3s'; c.style.opacity = '0'; c.style.transform = 'scale(.95)'; setTimeout(function () { c.remove(); apply(); }, 300); } });
       var f = Object.values(d.failed || {}); if (f.length) toast(f[0]); else toast(X.deleted, true); bar();
-    }).catch(function (er) { toast(er.message || X.err); });
+    }).catch(function (er) { toast(er.message || X.err); }); });
   }
   document.addEventListener('click', function (e) {
     var d = e.target.closest('.ps-del'); if (d) { ask(X.del).then(function (ok) { if (!ok) return; d.disabled = true; del([d.closest('.ps-card').dataset.id]).finally(function () { d.disabled = false; }); }); return; }
     var c = e.target.closest('.ps-copy'); if (c) { var card = c.closest('.ps-card'); var full = null; if (card && X.data) { var row = X.data.filter(function (p) { return String(p.id) === String(card.dataset.id); })[0]; if (row && row.txt != null) full = row.txt; } if (full == null) { var t = card.querySelector('.ps-txt'); full = t ? t.textContent : ''; } navigator.clipboard && navigator.clipboard.writeText(full); var o = c.textContent; c.textContent = '✓ ' + X.copied; setTimeout(function () { c.textContent = o; }, 1200); }
   });
-  function psQuick(op, ids, extra) {
+  function psQuick(op, ids0, extra) { return psChunk(ids0, function (ids) {
     var fd = new FormData(); fd.append('action', 'quick'); fd.append('op', op); ids.forEach(function (i) { fd.append('ids[]', i); });
     Object.keys(extra || {}).forEach(function (k) { fd.append(k, extra[k]); });
-    return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return d; });
+    return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return d; }); });
   }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function localDT(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
@@ -240,7 +248,7 @@
       $$('#cal-grid a[href*="post_edit"], #cal-week a[href*="post_edit"]').forEach(function (a) {
         var m = /[?&]id=([^&]+)/.exec(a.getAttribute('href')), p = m && byId[decodeURIComponent(m[1])]; if (!p || a.querySelector('.cal-tg')) return;
         if (p.tg && p.tg.length) { var s = document.createElement('span'); s.className = 'cal-tg inline-block w-1.5 h-3 rounded-sm me-1 align-middle ' + tagColor(p.tg[0]); s.title = '#' + p.tg.join(' #'); a.insertBefore(s, a.firstChild); }
-        if (p.eg) { var e2 = document.createElement('span'); e2.className = 'cal-tg'; e2.textContent = '♻️'; e2.title = X.q.egOn.replace('%s', p.eg); a.appendChild(e2); }
+        if (p.eg) { var e2 = document.createElement('span'); e2.className = 'cal-tg'; e2.textContent = '↻'; e2.title = X.q.egOn.replace('%s', p.eg); a.appendChild(e2); }
       });
     }
     /* ---------- #24 تقويم لحساب واحد ---------- */
@@ -329,7 +337,7 @@
       $('#br-save').onclick = function () {
         var out = $$('#br-list [data-br]').map(function (r) { return { days: $$('input[type=checkbox]:checked', r).map(function (c) { return +c.value; }), from: $('[data-k=from]', r).value, to: $('[data-k=to]', r).value }; });
         var fd = new FormData(); fd.append('action', 'blackout'); fd.append('rules', JSON.stringify(out));
-        fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { X.q.blackout = j.rules; toast(X.q.bSaved, true); dm.classList.add('hidden'); } else toast(j.error || X.err); }).catch(function () { toast(X.err); });
+        fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { X.q.blackout = j.rules; toast(X.q.bSaved, true); dm.classList.add('hidden'); } else toast(j.error || X.err); if (j.ok && j.note) toast(j.note); }).catch(function () { toast(X.err); });
       };
     }
     /* ---------- #25 اسحب ملف Excel/CSV على التقويم → الرفع الجماعي ---------- */
@@ -440,8 +448,14 @@
   var hb = $('#ps-help'); if (hb) hb.onclick = help;
   var pg = $('#ps-purge'); if (pg) pg.onclick = function () {
     var P = (X.purge || {}); var mm = $('#ps-more'); if (mm && mm.hidePopover) { try { mm.hidePopover(); } catch (e) {} }
-    var ans = prompt(P.q); if (ans === null) return;
-    if (String(ans).trim() !== P.word) { toast(P.word ? ('✗ ' + P.word) : X.err); return; }
+    var dg = document.createElement('dialog'); dg.className = 'ps-purge-dlg rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl p-5'; dg.setAttribute('aria-label', P.ok);
+    var pq = document.createElement('p'); pq.className = 'text-sm leading-relaxed mb-3'; pq.textContent = P.q; var inp = document.createElement('input'); inp.className = 'input !mt-0 w-full'; inp.setAttribute('aria-label', P.word);
+    var row = document.createElement('div'); row.className = 'flex justify-end gap-2 mt-4'; var bc = document.createElement('button'); bc.type = 'button'; bc.className = 'btn-ghost'; bc.textContent = P.cancel; var bo = document.createElement('button'); bo.type = 'button'; bo.className = 'btn-danger-ghost'; bo.textContent = P.ok;
+    row.appendChild(bc); row.appendChild(bo); dg.appendChild(pq); dg.appendChild(inp); dg.appendChild(row); document.body.appendChild(dg);
+    var shut = function () { try { dg.close(); } catch (e) {} dg.remove(); }; bc.onclick = shut; dg.addEventListener('cancel', function (e) { e.preventDefault(); shut(); });
+    var tryGo = function () { if (inp.value.trim() !== P.word) { toast(P.bad); inp.focus(); return; } shut(); go(); }; bo.onclick = tryGo; inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryGo(); });
+    dg.showModal(); inp.focus();
+    function go() {
     var total = 0; var dead = 0;
     function step() {
       var fd = new FormData(); fd.append('action', 'purge_scheduled');
@@ -460,6 +474,7 @@
       toast(n > 0 ? P.done.replace('%s', n) : P.none, true);
       setTimeout(function () { location.href = X.url + '&status=scheduled'; }, 900);
     }).catch(function (err) { toast((err && err.message) || X.err); });
+    }
   };
   document.addEventListener('keydown', function (e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -472,7 +487,7 @@
   /* كروت / مضغوط (بيتفتكر) */
   (function () {
     var g = document.getElementById('ps-grid'); if (!g) return;
-    var K = 'ps-dens', d = 'cards'; try { d = localStorage.getItem(K) || 'cards'; } catch (e) {}
+    var K = 'ps-dens', d = window.matchMedia('(max-width:640px)').matches ? 'rows' : 'cards'; try { d = localStorage.getItem(K) || d; } catch (e) {}
     function apply() {
       var rows = d === 'rows';
       g.className = rows ? 'flex flex-col gap-2' : 'grid sm:grid-cols-2 xl:grid-cols-3 gap-4';
@@ -493,10 +508,10 @@
     function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     function local(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-    function quick(op, ids, extra) {
+    function quick(op, ids0, extra) { return psChunk(ids0, function (ids) {
       var fd = new FormData(); fd.append('action', 'quick'); fd.append('op', op); ids.forEach(function (i) { fd.append('ids[]', i); });
       Object.keys(extra || {}).forEach(function (k) { fd.append(k, extra[k]); });
-      return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return d; });
+      return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return d; }); });
     }
     function report(d, okMsg) {
       var f = Object.values(d.failed || {}), n = (d.ok || []).length;
@@ -534,10 +549,10 @@
         (media ? '<div class="space-y-2">' + media + '</div>' : '') +
         (canRes ? '<details class="rounded-xl border border-ink-200 p-3"><summary class="cursor-pointer text-xs font-semibold text-ink-800">' + uic('pencil', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Q.editT) + '</summary><textarea id="ps-dr-txt" data-ai="improve,shorten,hashtags,cta,translate_en,translate_ar" rows="6" class="input mt-2 text-sm" dir="auto">' + esc(d.txt) + '</textarea><div class="flex justify-end mt-2"><button type="button" id="ps-dr-tsave" class="btn-primary !text-xs">' + esc(Q.save) + '</button></div></details>' : '') +
         (canRes ? '<div class="rounded-xl border border-brand-200 bg-brand-50/50 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + uic('calendar', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Q.resched) + '</div><div class="flex gap-2"><input type="datetime-local" id="ps-dr-when" class="input !mt-0 !h-9 text-sm flex-1" dir="ltr" value="' + (d.sched ? (window.__siteDT ? window.__siteDT(new Date(d.sched)) : local(new Date(d.sched))) : '') + '"><button type="button" id="ps-dr-save" class="btn-primary !text-xs">' + esc(Q.save) + '</button></div></div>' : '') +
-        (X.canDup ? '<div class="rounded-xl border border-lime-200 bg-lime-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + uic('refresh', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Q.repost) + '</div><div class="flex gap-2"><input type="datetime-local" id="ps-dr-rp" class="input !mt-0 !h-9 text-sm flex-1" dir="ltr"><button type="button" id="ps-dr-rpgo" class="btn-ghost !text-xs">' + esc(Q.repost) + '</button></div></div>' : '') +
-        (Q.canEg && d.st === 'published' ? '<div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + esc(Q.egT) + '</div><div class="flex items-center gap-2 text-xs"><span>' + esc(Q.egEvery) + '</span><input type="number" min="3" max="365" id="ps-dr-eg" class="input !mt-0 !h-9 !w-20 text-sm" value="' + (d.eg || 30) + '"><button type="button" id="ps-dr-egon" class="btn-ghost !text-xs">' + esc(d.eg ? Q.egSaved.replace(' ✓', '') + ' ✓' : Q.egOn2) + '</button>' + (d.eg ? '<button type="button" id="ps-dr-egoff" class="btn-ghost !text-xs text-red-600">' + esc(Q.egOff) + '</button>' : '') + '</div></div>' : '') +
-        (Q.canNote ? '<div class="rounded-xl border border-amber-200 bg-amber-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">📝 ' + esc(Q.notesL) + '</div><div id="ps-dr-notes" class="space-y-1.5 mb-2">' + notesHtml(d.notes) + '</div><div class="flex gap-2"><input id="ps-dr-note" class="input !mt-0 !h-9 text-sm flex-1" dir="auto" maxlength="1000" placeholder="' + esc(Q.notePh) + '"><button type="button" id="ps-dr-ngo" class="btn-ghost !text-xs">' + esc(Q.noteAdd) + '</button></div></div>' : '') +
-        (Q.canTag ? '<div class="rounded-xl border border-violet-200 bg-violet-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">🏷 ' + esc(Q.tagsL) + '</div><div class="flex gap-2"><input id="ps-dr-tags" class="input !mt-0 !h-9 text-sm flex-1" list="ps-taglist" placeholder="' + esc(Q.tagsPh) + '" value="' + esc((d.tags || []).join('، ')) + '"><button type="button" id="ps-dr-tsv" class="btn-ghost !text-xs">' + esc(Q.save) + '</button></div></div>' : '') +
+        (X.canDup ? '<div class="rounded-xl border border-lime-200 bg-lime-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + uic('refresh', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Q.repost) + '</div><div class="flex gap-2"><input type="datetime-local" id="ps-dr-rp" class="input !mt-0 !h-9 text-sm flex-1" dir="ltr"><button type="button" id="ps-dr-rpgo" class="btn-ghost !text-xs">' + esc(Q.rpGo || Q.repost) + '</button></div></div>' : '') +
+        (Q.canEg && d.st === 'published' ? '<div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + esc(Q.egT) + '</div><div class="flex items-center gap-2 text-xs"><span>' + esc(Q.egEvery) + '</span><input type="number" min="7" max="365" id="ps-dr-eg" class="input !mt-0 !h-9 !w-20 text-sm" value="' + (d.eg || 30) + '"><button type="button" id="ps-dr-egon" class="btn-ghost !text-xs">' + esc(d.eg ? Q.egSaved.replace(' ✓', '') + ' ✓' : Q.egOn2) + '</button>' + (d.eg ? '<button type="button" id="ps-dr-egoff" class="btn-ghost !text-xs text-red-600">' + esc(Q.egOff) + '</button>' : '') + '</div></div>' : '') +
+        (Q.canNote ? '<div class="rounded-xl border border-amber-200 bg-amber-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + esc(Q.notesL) + '</div><div id="ps-dr-notes" class="space-y-1.5 mb-2">' + notesHtml(d.notes) + '</div><div class="flex gap-2"><input id="ps-dr-note" maxlength="1000" class="input !mt-0 !h-9 text-sm flex-1" dir="auto" maxlength="1000" placeholder="' + esc(Q.notePh) + '"><button type="button" id="ps-dr-ngo" class="btn-ghost !text-xs">' + esc(Q.noteAdd) + '</button></div></div>' : '') +
+        (Q.canTag ? '<div class="rounded-xl border border-violet-200 bg-violet-50/40 p-3"><div class="text-xs font-semibold text-ink-800 mb-2">' + esc(Q.tagsL) + '</div><div class="flex gap-2"><input id="ps-dr-tags" class="input !mt-0 !h-9 text-sm flex-1" list="ps-taglist" placeholder="' + esc(Q.tagsPh) + '" value="' + esc((d.tags || []).join('، ')) + '"><button type="button" id="ps-dr-tsv" class="btn-ghost !text-xs">' + esc(Q.save) + '</button></div></div>' : '') +
         (d.m ? '<div class="rounded-xl border border-ink-200 p-3"><div class="text-xs font-semibold text-ink-500 mb-2">' + uic('trend_up', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Q.perf) + '</div><div class="grid grid-cols-4 gap-2 text-center">' +
           [[Q.mImp, d.m.imp], [Q.mLikes, d.m.likes], [Q.mCom, d.m.comments], [Q.mSh, d.m.shares]].map(function (x) { return '<div><div class="text-lg font-bold text-ink-900 tabular-nums">' + Number(x[1] || 0).toLocaleString() + '</div><div class="text-[10px] text-ink-500">' + esc(x[0]) + '</div></div>'; }).join('') +
           '</div>' + (d.m.rate !== null && d.m.rate !== undefined ? '<div class="text-xs text-ink-600 mt-2 text-center">' + esc(Q.mRate) + ': <b>' + d.m.rate + '%</b></div>' : '') + '</div>' : '') +
