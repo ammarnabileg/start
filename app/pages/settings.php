@@ -45,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($onNew) $chg[] = 'on: ' . implode(',', $onNew);
     db()->prepare("UPDATE workspaces SET name = ?, timezone = ?, disabled_modules = ? WHERE id = ?")->execute([$name, $tz, json_encode(array_values($off)), $wid]);
     if ($chg) log_activity('settings.update', implode('; ', $chg));
+    if ($chg && !is_ws_owner() && function_exists('crm_notify') && function_exists('crm_members')) { try { $me = current_user(); foreach (crm_members() as $mb) if (($mb['role'] ?? '') === 'owner') crm_notify((int)$mb['id'], null, 'settings', t('%s عدّل إعدادات الشركة: %s', (string)($me['name'] ?? ''), mb_substr(implode('; ', $chg), 0, 200))); } catch (Throwable $e) {} }
     $msg = $chg ? t('تم الحفظ.') : t('لا توجد تغييرات للحفظ.');
     if ($name !== (string)$w['name']) foreach (user_workspaces(true) as $ow) if ((int)$ow['id'] !== $wid && mb_strtolower(trim((string)$ow['name'])) === mb_strtolower($name)) { $msg .= ' ' . t('تنبيه: لديك شركة أخرى بالاسم نفسه، وقد يصعب التمييز بينهما في القائمة.'); break; }
     flash('success', $msg);
@@ -57,7 +58,7 @@ foreach ($zset as $z) { if (!in_array($z, $allZ, true)) continue; $o = (new Date
 $zones = $zrows;
 $modDesc = [
     'tenders' => t('المنافسات الحكومية، ترسيات العقود، ومركز المؤشرات.'),
-    'crm' => t('العملاء والصفقات، الشركات المستهدفة، الموردون، النماذج، وتقارير المبيعات. إيقافه يوقف المتابعة التلقائية للعملاء.'),
+    'crm' => t('العملاء والصفقات، الشركات المستهدفة، الموردون، النماذج، وتقارير المبيعات. إيقافه يوقف المتابعة التلقائية للعملاء.') . ' ' . t('النماذج العامة وروابط الاستقبال تبقى تستقبل العملاء حتى لا يضيع أحد.'),
     'competitors' => t('متابعة المنافسين ورصد تغيّراتهم.'),
     'studio' => t('خطة المحتوى، مخزون المحتوى، والمصمم.'),
     'publishing' => t('إنشاء المنشورات، الجدولة، التقويم، والموافقات.'),
@@ -76,12 +77,16 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
     $cur = site_timezone();
     if (!isset($zones[$cur])) $zones[$cur] = (new DateTimeZone($cur))->getOffset(new DateTime('now', new DateTimeZone('UTC')));
     uksort($zones, function ($a, $b) use ($zones) { return $zones[$a] <=> $zones[$b] ?: strcmp($a, $b); });
+    $zName = function (string $z) { if (!class_exists('IntlTimeZone')) return ''; try { $n = (string)IntlTimeZone::createTimeZone($z)->getDisplayName(false, IntlTimeZone::DISPLAY_GENERIC_LOCATION, lang() === 'ar' ? 'ar' : 'en'); return $n !== '' && stripos($n, 'GMT') === false ? $n : ''; } catch (Throwable $e) { return ''; } };
+    $others = []; foreach (user_workspaces() as $ow) if ((int)$ow['id'] !== (int)$w['id']) $others[] = mb_strtolower(trim((string)$ow['name']));
+    $logo = function_exists('kb_logo') ? kb_logo((int)$w['id']) : null;
     $offLbl = function (int $o) { return 'UTC' . ($o < 0 ? '-' : '+') . sprintf('%02d:%02d', intdiv(abs($o), 3600), intdiv(abs($o) % 3600, 60)); };
     ?>
     <div class="stx-wrap"><nav class="stx-nav" id="stx-nav">
       <a href="#stx-id" class="on"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('هوية الشركة')) ?></a>
       <a href="#stx-geo"><?= ui_icon('globe', 'w-4 h-4') ?><?= e(t('الدولة والتوقيت')) ?></a>
       <a href="#stx-mod"><?= ui_icon('grid', 'w-4 h-4') ?><?= e(t('الأقسام')) ?></a>
+      <?php if (is_ws_owner()): ?><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
     </nav>
     <form method="post" id="st-form" data-fx-reload class="stx-main space-y-5 pb-24">
       <?= csrf_field() ?>
@@ -90,10 +95,11 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         <h2 class="font-bold text-ink-900 mb-1"><?= e(t('هوية الشركة')) ?></h2>
         <p class="text-xs text-ink-500 mb-4"><?= e(t('يظهر الاسم للفريق في القائمة وفي التقارير.')) ?></p>
         <div class="flex items-center gap-4">
-          <span id="st-av" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white text-xl font-bold flex items-center justify-center shrink-0"><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?></span>
+          <span id="st-av" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white text-xl font-bold flex items-center justify-center shrink-0 overflow-hidden"><?php if ($logo): ?><img src="index.php?p=media&amp;file=<?= (int)$logo['id'] ?>" alt="<?= e(t('شعار الشركة')) ?>" class="w-full h-full object-contain bg-white"><?php else: ?><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?><?php endif; ?></span>
           <label class="block flex-1"><span class="label"><?= e(t('اسم الشركة')) ?></span>
-            <input name="ws_name" value="<?= e($w['name']) ?>" required maxlength="120" class="input"></label>
+            <input name="ws_name" value="<?= e($w['name']) ?>" required maxlength="120" class="input"><span id="st-dup" class="text-xs text-amber-700" hidden><?= e(t('لديك شركة أخرى بالاسم نفسه.')) ?></span></label>
         </div>
+        <p class="text-xs text-ink-500 mt-2"><?= e($logo ? t('الشعار مأخوذ من قاعدة المعرفة.') : t('لا شعار بعد؛ يظهر الحرف الأول من الاسم.')) ?> <a class="link" href="<?= e(url('knowledge')) ?>#company"><?= e($logo ? t('تغيير الشعار') : t('أضف شعار الشركة')) ?></a></p>
         <label class="block mt-4 max-w-sm"><span class="label"><?= e(t('لغة الشركة الافتراضية')) ?></span>
           <select name="ws_lang" class="input">
             <?php if ($stLang === ''): ?><option value="" selected><?= e(t('لم تُحدد (تُؤخذ من أول استخدام)')) ?></option><?php endif; ?>
@@ -196,8 +202,8 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       </script>
       <div class="grid sm:grid-cols-[minmax(0,1fr)_auto] gap-4 items-end mt-5 pt-5 border-t border-ink-100">
         <label class="block"><span class="label"><?= e(t('المنطقة الزمنية')) ?></span>
-          <select name="timezone" class="input" dir="ltr">
-            <?php foreach ($zones as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" <?= $z === $cur ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?= e(str_replace('_', ' ', $z)) ?><?= $zc ? ' — ' . e(lang() === 'ar' ? $zc['ar'] : $zc['en']) : '' ?></option><?php endforeach; ?>
+          <select name="timezone" class="input">
+            <?php foreach ($zones as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" <?= $z === $cur ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?>
           </select>
           <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة.')) ?></span></label>
         <div class="rounded-2xl bg-ink-900 text-white px-5 py-3 text-center min-w-[10rem]">
@@ -223,6 +229,14 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
           <?php endforeach; ?>
         </div>
       </section>
+      <?php if (is_ws_owner()): ?><section class="card p-6 stx-sec" id="stx-own">
+        <h2 class="font-bold text-ink-900 mb-1"><?= e(t('إدارة الشركة')) ?></h2>
+        <p class="text-xs text-ink-500 mb-4"><?= e(t('إجراءات للمالك فقط، وكل منها يطلب تأكيدًا في صفحته.')) ?></p>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <a href="<?= e(url('team')) ?>#transfer" class="st-own"><b><?= e(t('نقل ملكية الشركة')) ?></b><span><?= e(t('اجعل عضوًا آخر مالكًا للشركة من صفحة الفريق.')) ?></span></a>
+          <a href="<?= e(url('workspaces')) ?>" class="st-own st-own-d"><b><?= e(t('حذف الشركة')) ?></b><span><?= e(t('يُحذف كل ما يخصها نهائيًّا من صفحة الشركات.')) ?></span></a>
+        </div>
+      </section><?php endif; ?>
       <div id="st-bar" class="fixed bottom-5 inset-x-0 z-50 flex justify-center pointer-events-none transition-all" style="opacity:0;transform:translateY(1rem)">
         <div class="pointer-events-auto flex items-center gap-3 rounded-full bg-ink-900 text-white shadow-2xl ps-5 pe-2 py-2 text-sm">
           <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span><?= e(t('توجد تعديلات غير محفوظة')) ?></span>
@@ -246,12 +260,12 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       var OFFQ = <?= json_encode(t('سيتوقف: %s. تختفي صفحاته من القائمة وتتوقف مهامه التلقائية، ولا تُحذف أي بيانات. هل تريد المتابعة؟'), JSON_UNESCAPED_UNICODE) ?>;
       var ser = function (fd) { var a = []; fd.forEach(function (v, k) { if (k !== '_csrf' && k !== 'country_clear' && k !== 'base') a.push(k + '=' + v); }); return a.sort().join('&'); };
       var base = ser(init), mn = document.getElementById('st-mn'), mods = f.querySelectorAll('input[name="modules[]"]');
-      var sent = '', sw = 0, LIST = <?= json_encode(lang() === 'ar' ? '، ' : ', ', JSON_UNESCAPED_UNICODE) ?>, LBL = <?= json_encode(t('%s من %s مفعّلة'), JSON_UNESCAPED_UNICODE) ?>, LEAVE = <?= json_encode(t('توجد تعديلات غير محفوظة. هل تريد الخروج؟'), JSON_UNESCAPED_UNICODE) ?>;
+      var OTH = <?= json_encode($others, JSON_UNESCAPED_UNICODE) ?>, sent = '', sw = 0, LIST = <?= json_encode(lang() === 'ar' ? '، ' : ', ', JSON_UNESCAPED_UNICODE) ?>, LBL = <?= json_encode(t('%s من %s مفعّلة'), JSON_UNESCAPED_UNICODE) ?>, LEAVE = <?= json_encode(t('توجد تعديلات غير محفوظة. هل تريد الخروج؟'), JSON_UNESCAPED_UNICODE) ?>;
       function dirty() { return ser(new FormData(f)) !== base; }
       function paint() {
         var d = dirty(); bar.style.opacity = d ? '1' : '0'; bar.style.transform = d ? 'none' : 'translateY(1rem)'; bar.style.pointerEvents = d ? '' : 'none';
         var on = [].filter.call(mods, function (i) { return i.checked; }).length; mn.textContent = LBL.replace('%s', on).replace('%s', mods.length);
-        var n = f.querySelector('[name=ws_name]').value.trim(); document.getElementById('st-av').textContent = (Array.from(n)[0] || '?').toUpperCase();
+        var n = f.querySelector('[name=ws_name]').value.trim(); var av = document.getElementById('st-av'); if (!av.querySelector('img')) av.textContent = (Array.from(n)[0] || '?').toUpperCase(); document.getElementById('st-dup').hidden = OTH.indexOf(n.toLowerCase()) < 0;
       }
       f.addEventListener('input', paint); f.addEventListener('change', paint); f.addEventListener('click', function () { setTimeout(function () { paint(); tick(); }, 0); });
       document.getElementById('st-all').onclick = function () { mods.forEach(function (i) { i.checked = true; }); paint(); };
@@ -259,7 +273,8 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       f.addEventListener('submit', function (e) {
         var offs = [].filter.call(mods, function (i) { return i.defaultChecked && !i.checked; }).map(function (i) { return i.dataset.nm; });
         if (offs.length && !pass && window.fxAsk) { e.preventDefault(); e.stopImmediatePropagation(); fxAsk(OFFQ.replace('%s', offs.join(LIST)), { danger: true, ok: <?= json_encode(t('إيقاف'), JSON_UNESCAPED_UNICODE) ?> }).then(function (ok) { if (!ok) return; pass = true; f.requestSubmit ? f.requestSubmit() : f.submit(); }); return; }
-        pass = false; sent = ser(new FormData(f)); sending = true; clearInterval(sw); var n = 0; sw = setInterval(function () { if (++n > 40 || document.querySelector('.fx-toast.error, [data-toast="error"]')) { sending = false; clearInterval(sw); } }, 250);
+        pass = false; sent = ser(new FormData(f)); sending = true; clearTimeout(sw); sw = setTimeout(function () { sending = false; }, 10000);
+        if (window.MutationObserver && !f.__mo) { f.__mo = new MutationObserver(function (ms) { if (sending && ms.some(function (m) { return m.addedNodes.length; })) setTimeout(function () { sending = false; }, 900); }); f.__mo.observe(document.body, { childList: true, subtree: false }); var stk = document.querySelector('body > .fixed.bottom-4'); if (stk) f.__mo.observe(stk, { childList: true }); }
       }, true); // لو الحفظ فشل والصفحة ماتنقلتش: التحذير يرجع
       window.addEventListener('beforeunload', function (e) { if (dirty() && !(sending && ser(new FormData(f)) === sent)) { e.preventDefault(); e.returnValue = LEAVE; return LEAVE; } });
       // ساعة حية بالمنطقة الزمنية المختارة

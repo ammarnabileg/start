@@ -2516,3 +2516,7 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 @media(max-width:900px){.stx-nav a{font-size:.8rem;padding:.55rem .6rem}}
 @media(max-width:640px){#st-bar{bottom:5.5rem}}
 .dark #st-bar>div,.dark div:has(>#st-clock){background:#1f2937!important;color:#fff}
+
+.st-own{display:flex;flex-direction:column;gap:.2rem;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.8rem .9rem}
+.st-own:hover{background:rgb(var(--ink-50))}.st-own b{font-size:.875rem;color:rgb(var(--ink-900))}.st-own span{font-size:.75rem;color:rgb(var(--ink-500))}
+.st-own-d b{color:rgb(185 28 28)}
