@@ -216,7 +216,7 @@
     return imgs;
   }
   if (mi) {
-    mi.addEventListener('change', function () { var add = intake([].slice.call(mi.files)); if (!add.length) return; setFiles(files.concat(add.filter(function (f) { return !files.some(function (o) { return o.name === f.name && o.size === f.size; }); }))); }); // الاختيار يضيف على اللي اتسحب قبل كده
+    mi.addEventListener('change', function () { var add = intake([].slice.call(mi.files)); /* الفيديو يُرفع مباشرة: يُخرَج من حقل الملفات دائمًا وإلا أُرسل ثانية مع النموذج ونُشر مرتين */ setFiles(files.concat(add.filter(function (f) { return !files.some(function (o) { return o.name === f.name && o.size === f.size; }); }))); }); // الاختيار يضيف على اللي اتسحب قبل كده
     var lab = mi.closest('label'); mi.classList.add('hidden');
     // المستطيل نصين: يمين رفع من الجهاز، شمال مكتبة الوسائط. الإفلات شغال على الاتنين
     var dz = document.createElement('div'); dz.className = 'cp-dz mt-1 grid grid-cols-2 rounded-2xl border-2 border-dashed border-ink-300 bg-ink-50 transition hover:border-brand-400';
