@@ -28,6 +28,10 @@ function mcp_token_resolve(string $plain): ?array
     $st = db()->prepare('SELECT * FROM mcp_tokens WHERE token_hash = ? LIMIT 1'); $st->execute([hash('sha256', $plain)]);
     $row = $st->fetch(); if (!$row) return null;
     if (ws_closed((int)$row['workspace_id'])) return null;
+    if ((int)($row['user_id'] ?? 0) > 0) { // رمز عضو أُزيل من الشركة لا يعمل (مدير المنصة مستثنى)
+        $mq = db()->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active') + (SELECT COUNT(*) FROM users WHERE id = ? AND role = 'admin')"); $mq->execute([(int)$row['workspace_id'], (int)$row['user_id'], (int)$row['user_id']]);
+        if (!(int)$mq->fetchColumn()) return null;
+    }
     try { db()->prepare('UPDATE mcp_tokens SET last_used_at = NOW() WHERE id = ?')->execute([$row['id']]); } catch (Throwable $e) {}
     return $row;
 }

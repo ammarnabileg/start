@@ -1473,6 +1473,9 @@ return [
     '085_cp_item_refs' => [
         "ALTER TABLE cp_items ADD COLUMN refs TEXT NULL",
     ],
+    '092_invite_uses' => [
+        "ALTER TABLE workspace_invites ADD COLUMN max_uses INT UNSIGNED NULL, ADD COLUMN uses INT UNSIGNED NOT NULL DEFAULT 0",
+    ],
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

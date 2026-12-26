@@ -49,6 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rm = json_decode((string)setting('ws_removed_' . (int)$inv['workspace_id'], '[]'), true) ?: [];
         if ($status === false && isset($rm[(string)$me['id']]) && empty($inv['email'])) { flash('error', t('تم حذفك من هذه الشركة. اطلب دعوة جديدة باسمك.')); redirect(url('dashboard')); }
         if (isset($rm[(string)$me['id']]) && !($status === false && empty($inv['email']))) { unset($rm[(string)$me['id']]); save_setting('ws_removed_' . (int)$inv['workspace_id'], json_encode($rm)); }
+        if (empty($inv['email']) && $inv['role'] === 'owner') { flash('error', t('هذا الرابط لم يعد صالحًا. اطلب دعوة باسمك.')); redirect(url('dashboard')); }
+        if ($status === false && empty($inv['email'])) { // الرابط العام: مقعد واحد لكل منضم جديد، يُحجز ذرّيًّا
+            $tk = $pdo->prepare('UPDATE workspace_invites SET uses = uses + 1 WHERE id = ? AND (max_uses IS NULL OR uses < max_uses)'); $tk->execute([(int)$inv['id']]);
+            if (!$tk->rowCount()) { flash('error', t('اكتمل عدد المنضمين بهذا الرابط. اطلب رابطًا جديدًا.')); redirect(url('dashboard')); }
+        }
         if ($status === false) {
             $pdo->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status, invited_by) VALUES (?, ?, ?, 'active', ?)")
                 ->execute([$inv['workspace_id'], $me['id'], $inv['role'], $inv['created_by']]);
@@ -59,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("DELETE FROM workspace_invites WHERE id = ?")->execute([$inv['id']]);
         }
         $_SESSION['ws'] = (int)$inv['workspace_id']; user_workspaces(true); // القائمة كانت متخزنة قبل الإضافة
-        log_activity('invite.accept', $inv['ws_name']);
+        log_activity('invite.accept', $inv['ws_name'] . (empty($inv['email']) ? ' · link #' . (int)$inv['id'] : ''));
         flash('success', t('أهلاً بيك في %s.', $inv['ws_name']));
         redirect(url('dashboard'));
     }
