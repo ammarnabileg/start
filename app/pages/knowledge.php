@@ -108,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'escalation':
                 $emails = array_filter(array_map('trim', preg_split('/[,;\s]+/', (string)($in['email'] ?? ''))));
                 foreach ($emails as $ei => $em) if (!filter_var($em, FILTER_VALIDATE_EMAIL)) { $badEm[] = $em; unset($emails[$ei]); } // العنوان الخاطئ يُستبعد وحده ويبقى باقي القسم محفوظًا
-                $data = ['email' => implode(', ', $emails), 'triggers' => array_values(array_intersect((array)($in['triggers'] ?? []), array_keys(kb_trigger_options()))),
+                $data = ['email' => $badEm ? (string)(kb_get($wid)['escalation']['email'] ?? '') : implode(', ', $emails), // عنوان غير مكتمل أثناء الكتابة: يبقى العنوان المحفوظ كما هو 'triggers' => array_values(array_intersect((array)($in['triggers'] ?? []), array_keys(kb_trigger_options()))),
                     'keywords' => $str($in['keywords'] ?? '', 1000), 'message' => $str($in['message'] ?? '', 600)];
                 break;
             default:
@@ -120,8 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notes = [];
         if ($cutN) $notes[] = t('بعض الخانات تجاوزت الحد الأقصى للطول فقُصّت عند الحفظ.');
         if ($rowsCut) $notes[] = t('الحد الأقصى 3000 صف؛ لم تُحفظ آخر %s صف.', $rowsCut);
-        if ($badEm) $notes[] = t('عناوين بريد غير صحيحة لم تُحفظ: %s', implode('، ', array_slice($badEm, 0, 3)));
-        $json(['ok' => true, 'filled' => kb_filled($data, $type), 'rev' => (string)($rvq->fetchColumn() ?: ''), 'note' => implode(' ', $notes), 'at' => date('H:i')]);
+        $json(['ok' => true, 'filled' => kb_filled($data, $type), 'rev' => (string)($rvq->fetchColumn() ?: ''), 'note' => implode(' ', $notes), 'soft' => $badEm ? t('عنوان البريد غير مكتمل؛ بقي العنوان المحفوظ سابقًا.') : '']);
     }
 
     if ($action === 'kb_hist_list') {
@@ -132,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'kb_hist_restore') {
         kb_hist_table(); $st = db()->prepare('SELECT section, data FROM kb_history WHERE id = ? AND workspace_id = ?'); $st->execute([(int)($_POST['id'] ?? 0), $wid]); $h = $st->fetch();
         $hd = $h ? json_decode((string)$h['data'], true) : null; if (!$h || !isset($schema[$h['section']]) || !is_array($hd)) $json(['error' => t('طلب غير صحيح.')], 404);
-        kb_save($wid, (string)$h['section'], $hd); log_activity('kb.restore', (string)$h['section']); $json(['ok' => true]);
+        kb_save($wid, (string)$h['section'], $hd, true); log_activity('kb.restore', (string)$h['section']); $json(['ok' => true]);
     }
 
     if ($action === 'kb_upload' && empty($_FILES['file']) && isset($_POST['client_text'], $_POST['client_name'])) {
