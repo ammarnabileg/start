@@ -2511,4 +2511,8 @@ return [
     "أيام بلا منشورات من الغد: %s" => "Days without posts from tomorrow: %s",
     "حسابات أخرى: %s" => "More accounts: %s",
     "تنبيهات أخرى: %s" => "More alerts: %s",
+    "أقسام مخفية: %s" => "Hidden sections: %s",
+    "إظهارها" => "Show them",
+    "تعذر حفظ التخصيص. تحقق من الاتصال ثم حاول." => "Your layout couldn't be saved. Check your connection and try again.",
+    "آخر تحديث ناجح: %s" => "Last successful update: %s",
 ];
