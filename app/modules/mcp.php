@@ -1456,6 +1456,8 @@ function copilot_tool_ok(string $name): bool
 {
     if (!module_enabled(mcp_tool_module($name))) return false;
     $map = [
+        '/^(crm_update_lead|crm_delete_lead|save_vendor|save_vendor_contact|delete_vendor|add_target_company|remove_target_company|add_competitor|remove_competitor|save_form|delete_form|linkedin_add|record_rfq_quote)$/' => 'crm.manage',
+        '/^(add_knowledge_note)$/' => 'settings.manage',
         '/^(crm_|list_target_companies|sales_report|list_forms|list_form_responses)/' => 'crm.view',
         '/^(list_competitors|daily_brief|list_vendors|list_rfq_quotes|record_rfq_quote)$/' => 'crm.view',
         '/^(save_vendor|save_vendor_contact|delete_vendor|add_target_company|remove_target_company|add_competitor|remove_competitor)$/' => 'crm.view',

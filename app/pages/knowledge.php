@@ -108,7 +108,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'escalation':
                 $emails = array_filter(array_map('trim', preg_split('/[,;\s]+/', (string)($in['email'] ?? ''))));
                 foreach ($emails as $ei => $em) if (!filter_var($em, FILTER_VALIDATE_EMAIL)) { $badEm[] = $em; unset($emails[$ei]); } // العنوان الخاطئ يُستبعد وحده ويبقى باقي القسم محفوظًا
-                $data = ['email' => $badEm ? (string)(kb_get($wid)['escalation']['email'] ?? '') : implode(', ', $emails), // عنوان غير مكتمل أثناء الكتابة: يبقى العنوان المحفوظ كما هو 'triggers' => array_values(array_intersect((array)($in['triggers'] ?? []), array_keys(kb_trigger_options()))),
+                $data = ['email' => $badEm ? (string)(kb_get($wid)['escalation']['email'] ?? '') : implode(', ', $emails), /* عنوان غير مكتمل أثناء الكتابة: يبقى العنوان المحفوظ كما هو */
+                    'triggers' => array_values(array_intersect((array)($in['triggers'] ?? []), array_keys(kb_trigger_options()))),
                     'keywords' => $str($in['keywords'] ?? '', 1000), 'message' => $str($in['message'] ?? '', 600)];
                 break;
             default:
