@@ -16,6 +16,17 @@ $try = function (callable $fn) {
     }
 };
 
+// تخصيص الرئيسية: محفوظ لكل مستخدم في كل شركة، فيظهر نفسه على كل أجهزته
+$layK = 'dash_lay_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0);
+$layIds = ['aiteam', 'journey', 'myday', 'brief', 'kpis', 'inbox', 'ads', 'upcoming', 'comments', 'accounts', 'activity'];
+if (($_GET['ajax'] ?? '') === 'layout' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    check_csrf(); header('Content-Type: application/json; charset=utf-8');
+    $in = json_decode((string)($_POST['lay'] ?? ''), true); $cl = function ($v) use ($layIds) { return array_values(array_unique(array_intersect(array_filter((array)$v, 'is_string'), $layIds))); };
+    save_setting($layK, is_array($in) ? json_encode(['order' => $cl($in['order'] ?? []), 'hidden' => $cl($in['hidden'] ?? [])]) : '');
+    echo '{"ok":true}'; exit;
+}
+$lay = json_decode((string)setting($layK, ''), true); $lay = is_array($lay) ? $lay : null;
+
 // كارت الإعلانات: بيتحمّل بعد الصفحة (طلب منفصل) عشان الرئيسية ما تستناش زيرنيو، ومتخزن 5 دقايق
 if (($_GET['ajax'] ?? '') === 'ads') {
     header('Content-Type: text/html; charset=utf-8');
@@ -107,7 +118,7 @@ if (isset($_GET['refresh']) && !isset($_GET['ajax'])) {
 }
 $d = ['accounts' => null, 'scheduled' => null, 'convs' => null, 'comments' => null, 'daily' => null];
 $e = []; $dashHit = false;
-$wantCm = can('comments.reply') && ($_COOKIE['dash_cm'] ?? '') === '1'; // التعليقات مخفية افتراضيًّا: لا نطلبها إلا لمن أظهرها
+$wantCm = can('comments.reply') && $lay && !in_array('comments', (array)$lay['hidden'], true); // التعليقات مخفية افتراضيًّا: لا نطلبها إلا لمن أظهرها
 $locNow = new DateTime('now', $tz); $dFrom = (clone $locNow)->modify('-13 day')->format('Y-m-d'); $dTo = $locNow->format('Y-m-d'); // حدود الأيام بمنطقة الشركة
 // كاش الرئيسية: كل فتحة للرئيسية كانت بتعمل 5 طلبات لـ Zernio (منها أرقام وتعليقات X وهي الأغلى).
 // بنحفظ بيانات الرئيسية 5 دقايق لكل شركة وصلاحيات، والرسم البياني (14 يوم) 6 ساعات. «تحديث» بيجيبها من جديد.
@@ -182,7 +193,7 @@ try {
 }
 $postedBefore = false;
 try {
-    $st = db()->prepare("SELECT 1 FROM activity_log WHERE workspace_id = ? AND action = 'post.create' LIMIT 1");
+    $st = db()->prepare("SELECT SUM(action <> 'post.delete') > SUM(action = 'post.delete') FROM activity_log WHERE workspace_id = ? AND action IN ('post.create', 'post.create_pro', 'post.delete')");
     $st->execute([(int)ws('id')]);
     $postedBefore = (bool)$st->fetchColumn();
 } catch (Throwable $t) {
@@ -229,7 +240,7 @@ function dash_action(string $a): string
     return t('عمل تغيير في %s', $areas[$area] ?? $area);
 }
 
-render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activity, $teamCount, $tz, $postedBefore, $dashT, $wantCm, $convFull, $schMore, $al) {
+render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activity, $teamCount, $tz, $postedBefore, $dashT, $wantCm, $lay, $convFull, $schMore, $al) {
     $go = function (string $p, array $a = []) { $m = page_module($p); $r = page_permission($p); return (!$m || module_enabled($m)) && (!$r || can($r)) ? url($p, $a) : ''; }; // رابط يظهر لمن يستطيع فتحه فقط
     $dt = array_diff_key($dashT, ['daily' => 1]); $ageM = $dt ? max(1, (int)round((time() - min($dt)) / 60)) : 0; // عمر أقدم قسم ظاهر
     $now = new DateTime('now', $tz);
@@ -294,7 +305,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       </div>
       <div class="flex flex-wrap gap-2">
         <?php if (can('posts.create')): ?><a href="<?= e(url('compose')) ?>" class="btn-primary"><?= e(t('+ منشور جديد')) ?></a><?php endif; ?>
-        <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" class="tb px-3 gap-1.5 text-sm" title="<?= e($ageM ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', $ageM) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
+        <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" id="dash-refresh" class="tb px-3 gap-1.5 text-sm" title="<?= e($ageM ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', $ageM) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
         <?php if ($z && $ageM): ?><span class="self-center text-[11px] text-ink-500"><?= e(t('محدّثة منذ %s د', $ageM)) ?></span><?php endif; ?>
         <button type="button" id="dash-edit" class="tb px-3 gap-1.5 text-sm" title="<?= e(t('تخصيص الرئيسية')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="hidden sm:inline"><?= e(t('تخصيص')) ?></span></button>
       </div>
@@ -445,7 +456,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       }
       if ($d['daily'] !== null) {
           $chg = $change === null ? ($last7 > 0 ? '<span class="text-xs font-medium text-lime-700">' . e(t('جديد')) . '</span>' : '') : '<span class="text-xs font-medium ' . ($change >= 0 ? 'text-lime-700' : 'text-red-600') . '">' . ($change >= 0 ? '▲ ' : '▼ ') . abs($change) . '%</span>';
-          $kpis[] = [t('الظهور آخر 7 أيام'), (int)$last7, '<span class="flex items-center gap-2 text-brand-600">' . $spark($vals) . $chg . '</span>', url('analytics')];
+          $kpis[] = [t('الظهور آخر 7 أيام'), (int)$last7, '<span class="flex items-center gap-2 text-brand-600">' . $spark($vals) . $chg . '</span>' . (!empty($e['daily']) && !empty($dashT['daily']) ? '<span class="block w-full text-[11px] text-amber-700">' . e(t('آخر تحديث ناجح: %s', fmt_date(gmdate('c', (int)$dashT['daily']), 'd/m h:i A'))) . '</span>' : ''), url('analytics')];
       }
       foreach ($kpis as [$l, $v, $extra, $href]): ?>
         <a href="<?= e($href) ?>" class="card p-5 hover:border-brand-300 hover:shadow-md hover:shadow-ink-900/5 hover:-translate-y-0.5 transition">
@@ -608,7 +619,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <?php if (!$activity): ?><p class="px-5 pb-5 text-sm text-ink-500"><?= e(t('مفيش نشاط لسه.')) ?></p><?php endif; ?>
       </div>
     </div>
-    <script>window.DSX = <?= json_encode(['ws' => (int)ws('id'), 'tzOff' => (new DateTime('now', $tz))->getOffset(),
+    <script>window.DSX = <?= json_encode(['ws' => (int)ws('id'), 'lay' => $lay, 'cm' => $wantCm, 'layUrl' => url('dashboard', ['ajax' => 'layout']), 'csrf' => csrf_token(), 'hidN' => t('أقسام مخفية: %s'), 'show' => t('إظهارها'), 'saveErr' => t('تعذر حفظ التخصيص. تحقق من الاتصال ثم حاول.'), 'tzOff' => (new DateTime('now', $tz))->getOffset(),
       'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'ar' => lang() === 'ar', 'up' => t('تحريك لأعلى'), 'down' => t('تحريك لأسفل'), 'now' => t('دلوقتي'), 'chars' => t('حرف'),
       'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم. رتّب البطاقات السفلية بالسحب أو بأزرار الأسهم.'),
       'names' => ['aiteam' => t('فريق الوكلاء'), 'journey' => t('رحلة شركتك'), 'myday' => t('شغلك النهارده في العملاء'), 'ads' => t('الإعلانات'), 'brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>

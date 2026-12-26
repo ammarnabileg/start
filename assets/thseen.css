@@ -2537,3 +2537,4 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 #ai-workforce a.aw-tag{text-decoration:none}
 @media(max-width:640px){#dash-week{gap:3px}#dash-week>div{padding:8px 0}#dash-week .wk-l{display:none}}
 @media(min-width:641px){#dash-week .wk-s{display:none}}
+#dash-refresh[aria-busy=true]{pointer-events:none;opacity:.6}#dash-refresh[aria-busy=true] svg{animation:dash-spin .8s linear infinite}@keyframes dash-spin{to{transform:rotate(360deg)}}.dash-busy main [data-w]{opacity:.6;transition:opacity .2s}@media(prefers-reduced-motion:reduce){#dash-refresh[aria-busy=true] svg{animation:none}}
