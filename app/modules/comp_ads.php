@@ -87,7 +87,7 @@ function ca_store(array $c, array $items): void
     if ($act) foreach ($act->fetchAll() as $r) if (!isset($seen[$r['ext_id']])) { $pdo->prepare('UPDATE competitor_ads SET active = 0, ended = CURDATE() WHERE id = ?')->execute([(int)$r['id']]); $stopped[] = $r; }
     $ev = $pdo->prepare('INSERT INTO competitor_events (workspace_id, competitor_id, kind, title, detail) VALUES (?, ?, ?, ?, ?)');
     foreach (array_slice($new, 0, 10) as $a) $ev->execute([$wid, $cid, 'ad_new', mb_substr($a['title'] ?: mb_substr($a['body'], 0, 80), 0, 255), mb_substr($a['body'], 0, 500)]);
-    if (count($new) > 10) $ev->execute([$wid, $cid, 'ad_new', t('و%s إعلان آخر', count($new) - 10), null]);
+    if (count($new) > 10) $ev->execute([$wid, $cid, 'ad_new', t('%s إعلانًا آخر في اليوم نفسه', count($new) - 10), null]);
     if (!$first) foreach (array_slice($stopped, 0, 10) as $r) $ev->execute([$wid, $cid, 'ad_stop', mb_substr((string)($r['title'] ?: mb_substr((string)$r['body'], 0, 80)), 0, 255), null]);
     // التنبيهات بقت من cmp_alert_tick (قواعد المستخدم)
     $pdo->prepare('UPDATE competitors SET ads_check = NOW() WHERE id = ?')->execute([$cid]);

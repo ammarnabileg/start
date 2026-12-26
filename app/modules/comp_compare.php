@@ -59,17 +59,17 @@ function cmp_table(): array
     // المؤشرات: الأعلى أحسن إلا اللي عليها low
     $defs = [['clients', t('عملاء معلنون على موقعه'), 'hi'], ['projects', t('مشاريع منشورة'), 'hi'], ['certs', t('شهادات واعتمادات'), 'hi'], ['jobs', t('وظائف مفتوحة'), 'hi'], ['followers', t('المتابعون'), 'hi'], ['g7', t('نمو المتابعين (7 أيام)'), 'hi'], ['ppw', t('منشور/أسبوع'), 'hi'], ['er', t('متوسط التفاعل %'), 'hi'], ['ads', t('إعلانات شغّالة'), 'hi'], ['win', t('إعلانات رابحة (30+ يوم)'), 'hi'],
         ['rating', t('تقييم خرائط جوجل'), 'hi'], ['reviews', t('عدد المراجعات'), 'hi'], ['revReply', t('نسبة الرد على المراجعات %'), 'hi'], ['speed', t('سرعة الموقع (من 100)'), 'hi'], ['uptime', t('توفر الموقع %'), 'hi']];
-    $rows = [];
+    $rows = []; $same = [];
     foreach ($defs as $d) {
         $vals = []; foreach ($cols as $i => $c) if ($c['m'][$d[0]] !== null) $vals[$i] = (float)$c['m'][$d[0]];
-        if (!$vals) continue; arsort($vals); $rank = []; $r = 0; $prev = null; $k = 0; foreach ($vals as $i => $v) { $k++; if ($v !== $prev) $r = $k; $rank[$i] = $r; $prev = $v; }
+        if (!$vals) continue; if (count($vals) > 1 && count(array_unique($vals)) === 1) { $same[] = $d[1]; continue; } arsort($vals); $rank = []; $r = 0; $prev = null; $k = 0; foreach ($vals as $i => $v) { $k++; if ($v !== $prev) $r = $k; $rank[$i] = $r; $prev = $v; }
         $cells = []; foreach ($cols as $i => $c) $cells[] = ['v' => $c['m'][$d[0]], 'rank' => $rank[$i] ?? null, 'best' => isset($rank[$i]) && $rank[$i] === 1 && count($vals) > 1, 'worst' => isset($rank[$i]) && $rank[$i] === count($vals) && count($vals) > 1];
         $rows[] = ['key' => $d[0], 'label' => $d[1], 'cells' => $cells, 'n' => count($vals)];
     }
     $selfIdx = $self ? 0 : null; $sum = null;
     // الملخص على المؤشرات اللي ليك فيها بيانات بس (من غير بيانات = مش «الأخير»)
-    if ($selfIdx !== null) { $first = 0; $last = 0; $of = 0; foreach ($rows as $r) { $rk = $r['cells'][$selfIdx]['rank']; if ($rk === null || $r['n'] < 2) continue; $of++; if ($rk === 1) $first++; elseif ($rk === $r['n']) $last++; } $sum = $of ? ['first' => $first, 'last' => $last, 'of' => $of] : null; }
-    return ['cols' => array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'self' => $c['self'], 'last' => $c['m']['lastDays'], 'cheaper' => $c['m']['cheaper'], 'pricier' => $c['m']['pricier']]; }, $cols), 'rows' => $rows, 'self' => $selfIdx !== null, 'sum' => $sum];
+    if ($selfIdx !== null) { $first = 0; $last = 0; $of = 0; foreach ($rows as $r) { $rk = $r['cells'][$selfIdx]['rank']; if ($rk === null || $r['n'] < 2) continue; $of++; if ($rk === 1) $first++; elseif ($rk === $r['n']) $last++; } $sum = $of ? ['first' => $first, 'last' => $last, 'of' => $of, 'none' => count(array_filter($rows, function ($r) use ($selfIdx) { return $r['cells'][$selfIdx]['rank'] === null; }))] : null; }
+    return ['cols' => array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'self' => $c['self'], 'last' => $c['m']['lastDays'], 'cheaper' => $c['m']['cheaper'], 'pricier' => $c['m']['pricier']]; }, $cols), 'rows' => $rows, 'same' => $same, 'self' => $selfIdx !== null, 'sum' => $sum];
 }
 
 /* ---------- 44: تنبيهات بقواعد (جرس + إيميل) ---------- */
@@ -144,10 +144,13 @@ function cmp_digest_tick(bool $force = false): bool
 /* ---------- 47: تقويم العروض (من سجل التغييرات) ---------- */
 function cmp_seasons(): array
 {
-    $wid = (int)ws('id'); $st = db()->prepare('SELECT e.competitor_id, c.name, MONTH(e.created_at) m, COUNT(*) n FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ? AND c.is_self = 0 AND e.kind IN ("offer_new", "ad_new", "code_new", "price_down") GROUP BY e.competitor_id, c.name, MONTH(e.created_at)');
-    $st->execute([$wid]); $out = []; foreach ($st->fetchAll() as $r) { $out[(int)$r['competitor_id']]['name'] = (string)$r['name']; $out[(int)$r['competitor_id']]['m'][(int)$r['m']] = (int)$r['n']; }
+    // آخر 12 شهرًا بالترتيب، والعروض الوهمية المخفية من السجل لا تُحسب هنا أيضًا
+    $wid = (int)ws('id'); $from = date('Y-m-01 00:00:00', strtotime('first day of -11 months'));
+    $st = db()->prepare('SELECT e.competitor_id, c.name, e.kind, e.title, e.detail, DATE_FORMAT(e.created_at, "%Y-%m") ym FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ? AND c.is_self = 0 AND e.created_at >= ? AND e.kind IN ("offer_new", "ad_new", "code_new", "price_down")');
+    $st->execute([$wid, $from]); $out = []; $ym = []; for ($i = 11; $i >= 0; $i--) $ym[] = date('Y-m', strtotime("first day of -$i months"));
+    foreach ($st->fetchAll() as $r) { if (!comp_ev_ok($r)) continue; $out[(int)$r['competitor_id']]['name'] = (string)$r['name']; $out[(int)$r['competitor_id']]['m'][(string)$r['ym']] = ($out[(int)$r['competitor_id']]['m'][(string)$r['ym']] ?? 0) + 1; }
     $since = db()->prepare('SELECT MIN(created_at) FROM competitor_events WHERE workspace_id = ?'); $since->execute([$wid]);
-    return ['rows' => array_values(array_map(function ($x) { $m = []; for ($i = 1; $i <= 12; $i++) $m[] = $x['m'][$i] ?? 0; return ['name' => $x['name'], 'm' => $m]; }, $out)), 'since' => ($s = $since->fetchColumn()) ? fmt_date($s, 'd/m/Y') : ''];
+    return ['rows' => array_values(array_map(function ($x) use ($ym) { $m = []; foreach ($ym as $k) $m[] = $x['m'][$k] ?? 0; return ['name' => $x['name'], 'm' => $m]; }, $out)), 'ym' => $ym, 'since' => ($s = $since->fetchColumn()) ? fmt_date($s, 'd/m/Y') : ''];
 }
 
 /* ---------- 49: المحفوظات ---------- */

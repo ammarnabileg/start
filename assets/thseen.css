@@ -2270,3 +2270,31 @@ html.dark .cx-card.is-self{border-color:rgb(var(--brand-500)/.55)!important}
 }
 .cx-per{white-space:nowrap}.cx-bh{flex-wrap:wrap;gap:.5rem}.cx-bh>b{white-space:nowrap}
 @media (max-width:640px){.cx-ov,.cx-ov .cx-box{max-width:100%;min-width:0}.cx-ov table{display:block;overflow-x:auto;max-width:100%}}
+
+/* المنافسون: الجولة الثانية من المراجعة */
+.cx-x2{font-style:normal;font-size:.7rem;font-weight:700;padding:.05rem .4rem;border-radius:99px;background:rgb(var(--ink-100));color:rgb(var(--ink-700));margin-inline-start:.25rem;white-space:nowrap}
+.cx-feed .cx-ev>small{display:none}
+.cx-acts{flex-wrap:wrap;row-gap:.4rem}
+.cx-end{display:inline-flex;align-items:center;gap:.15rem;margin-inline-start:auto;flex:none}
+.cx-end .cx-del{margin:0!important}
+.cx-acts .cx-lk,.cx-acts .cx-del{min-width:30px;min-height:30px;display:inline-flex;align-items:center;justify-content:center}
+.cx-plat i{min-width:26px;height:26px;font-size:.66rem}
+.cx-ov{margin-top:1rem}
+.cx-sumr{cursor:pointer;list-style:none}.cx-sumr::-webkit-details-marker{display:none}
+.cx-sumr .cx-chev{margin-inline-start:auto;flex:none;color:rgb(var(--ink-400));transition:transform .2s}details[open]>.cx-sumr .cx-chev{transform:rotate(180deg)}
+.cx-sumk{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))!important;gap:.6rem}
+.cx-cmpt{overflow-x:auto;max-width:100%}
+.cx-cmpt td small{font-size:.6875rem!important}
+.cx-cmpt th{white-space:nowrap!important;max-width:none!important;padding-inline:.6rem}
+.cx-seas{font-size:.6875rem!important}.cx-seas em{white-space:nowrap}
+@media (max-width:640px){
+.cx-cmpt{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 24px);mask-image:linear-gradient(to right,transparent 0,#000 24px)}
+html[dir=ltr] .cx-cmpt{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 24px);mask-image:linear-gradient(to left,transparent 0,#000 24px)}
+.cx-cmpt table{display:table!important;min-width:max-content}
+.cx-cmpt td:first-child{position:sticky;inset-inline-start:0;background:rgb(var(--surface));z-index:1;white-space:normal!important;max-width:8.5rem}
+.cx-tabs{flex-wrap:nowrap!important;overflow-x:auto!important;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px);mask-image:linear-gradient(to right,transparent 0,#000 28px)}
+html[dir=ltr] .cx-tabs{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px)}
+.cx-tabs button{flex:none;white-space:nowrap}
+}
+html[dir=rtl] .cx-evd{text-align:right}
+@media (max-width:640px){.cx-ov .cs-ftr{flex-wrap:wrap}.cx-ov .cs-ftr [data-dq]{flex:1 1 100%;order:3}.cx-ov .cs-ftr [data-dmode]{flex:1 1 auto}}
