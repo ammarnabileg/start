@@ -1955,4 +1955,6 @@ return [
     "لا يوجد بريد للشركة مربوط." => "No company email is linked.",
     "لا يوجد بريد مربوط." => "No email is linked.",
     "وصل رد من مورد على طلب التسعير: %s" => "A vendor replied to the RFQ: %s",
+    "إنستغرام لا ينشر بلا صورة أو فيديو. أضف صورة أو فيديو." => "Instagram cannot publish without an image or video. Add one.",
+    "تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط." => "TikTok accepts one video per post. Keep only one video.",
 ];

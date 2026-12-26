@@ -373,7 +373,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
     // فحص المحتوى عند Zernio قبل أي حاجة
     if ($platforms) {
         try {
-            $validation = pub_validate_post($z, ['content' => $old['content'], 'platforms' => $platforms]);
+            // الفحص يسبق رفع الملفات: نرسل معه الوسائط الجاهزة (فيديو رُفع مباشرة)، وإن كانت الوسائط ستُرفع بعده فلا نعدّ «لا توجد وسائط» خطأً
+            $vKeep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km0) { $km0 = json_decode((string)$km0, true); if (is_array($km0) && preg_match('~^https://~i', (string)($km0['url'] ?? ''))) $vKeep[(string)$km0['url']] = ['type' => in_array((string)($km0['type'] ?? ''), ['image', 'video', 'document'], true) ? $km0['type'] : 'image', 'url' => (string)$km0['url']]; }
+            $vMore = !empty($_FILES['media']['name'][0]) || !empty($_POST['ai_media']) || !empty($_POST['lib_media']);
+            $validation = pub_validate_post($z, ['content' => $old['content'], 'platforms' => $platforms] + ($vKeep ? ['mediaItems' => array_values($vKeep)] : []));
+            if (($vKeep || $vMore) && !empty($validation['errors'])) { $validation['errors'] = array_values(array_filter((array)$validation['errors'], function ($v) { return !preg_match('/requires? media|media (content )?(is )?required/i', (string)($v['error'] ?? '')); })); if (!$validation['errors']) $validation['valid'] = true; }
             if (empty($validation['valid'])) $errors[] = t('خدمة النشر لقت مشاكل في المنشور، راجعها تحت.');
         } catch (ZernioException $ex) {
             $errors[] = $ex->getMessage();
@@ -441,6 +445,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         }
         // ميديا جاهزة (روابط https): منشور معدّل (الموجود) أو فيديو مرفوع مباشرة على التخزين للمنشور الجديد
         { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? '')) && mb_strlen((string)($km['url'] ?? '')) <= 2048) { $k = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); $k['type'] = in_array((string)($k['type'] ?? ''), ['image', 'video', 'document'], true) ? $k['type'] : 'image'; $keep[] = $k; } } if ($keep) $media = array_merge($keep, $media); }
+        { $uq = []; foreach ($media as $m0) { $k0 = (string)($m0['url'] ?? ''); if ($k0 === '' || !isset($uq[$k0])) $uq[$k0 === '' ? 'n' . count($uq) : $k0] = $m0; } $media = array_values($uq); } // الملف نفسه لا يُرسل مرتين (استرجاع المسودة مع إعادة الصفحة كان يكرره)
         if ($old['content'] === '' && !$media) $errors[] = t('اكتب نص المنشور أو ارفع صورة/فيديو.');
         // منصات مابتقبلش منشور من غير صورة/فيديو: كانت بتتبعت وتفشل عند المنصة (وتظهر في «فشل»)
         if ($old['mode'] !== 'draft') {
@@ -449,6 +454,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             $needM = array_values(array_intersect($plNames, ['instagram', 'tiktok', 'pinterest']));
             if ($needM && !$media) $errors[] = t('%s يحتاج صورة أو فيديو. أضف صورة، أو احفظه مسودة، أو أزِل الحساب.', implode('، ', array_map('platform_label', $needM)));
             if (in_array('youtube', $plNames, true) && !$hasVideo) $errors[] = t('يوتيوب يحتاج فيديو.');
+            if (in_array('tiktok', $plNames, true) && count(array_filter($media, function ($m) { return ($m['type'] ?? '') === 'video'; })) > 1) $errors[] = t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.');
         }
 
         $payload = ['content' => $old['content'], 'platforms' => $platforms, 'timezone' => site_timezone()];
@@ -636,7 +642,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
     <?php endif; ?>
     <?php if ($validation && (!empty($validation['errors']) || !empty($validation['warnings']))): ?>
       <div class="card p-4 mb-5 space-y-1 text-sm">
-        <?php foreach ($validation['errors'] ?? [] as $v): ?><p class="text-red-700">✕ <b><?= e(platform_label((string)($v['platform'] ?? ''))) ?>:</b> <?= e($v['error'] ?? '') ?></p><?php endforeach; ?>
+        <?php foreach ($validation['errors'] ?? [] as $v): ?><p class="text-red-700">✕ <b><?= e(platform_label((string)($v['platform'] ?? ''))) ?>:</b> <?= e(pub_err_text((string)($v['error'] ?? ''))) ?></p><?php endforeach; ?>
         <?php foreach ($validation['warnings'] ?? [] as $v): ?><p class="text-amber-700">! <b><?= e(platform_label((string)($v['platform'] ?? ''))) ?>:</b> <?= e($v['warning'] ?? '') ?></p><?php endforeach; ?>
       </div>
     <?php endif; ?>
