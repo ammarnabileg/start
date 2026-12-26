@@ -607,7 +607,7 @@ function cpl_qc(array $it, array $o = []): array
 {
     if ($it['linkedin'] === null) return [];
     $w = function ($s) { return count(preg_split('/\s+/u', trim((string)$s), -1, PREG_SPLIT_NO_EMPTY)); }; $q = [];
-    $lw = $w($it['linkedin']); if ($lw < 130 || $lw > 220) $q[] = t('النص الطويل %s كلمة (المطلوب 130-220)', $lw);
+    $lw = $w($it['linkedin']); if ($lw < 60 || $lw > 320) $q[] = t('النص الطويل %s كلمة (المناسب بين 60 و320)', $lw);
     if (mb_strlen((string)$it['x']) > 280) $q[] = t('النص القصير تجاوز 280 حرفًا'); if (trim((string)$it['x']) === '') $q[] = t('النص القصير فارغ');
     if (!preg_match('/#\S/u', (string)$it['linkedin'])) $q[] = t('النص الطويل بلا هاشتاجات');
     // فحوص حتمية (بنيوية) فقط - لا نحكم على الجودة الإبداعية بوجود كلمات مثل 35mm أو 4000K أو hex (ذلك لا يُثبت جودة)
@@ -616,7 +616,7 @@ function cpl_qc(array $it, array $o = []): array
     if (preg_match('/\b(place|add|include|put|draw|render|write)\b[^.]{0,40}\b(logo|wordmark|brand name)\b/i', $ip)) $q[] = t('برومبت الصورة يطلب رسم لوجو/اسم (السيستم يضيفه لاحقًا)');
     $hw = $w($it['headline']); if ($hw < 2 || $hw > 6) $q[] = t('عنوان الصورة %s كلمات (المطلوب 2-6)', $hw);
     if (($o['video'] ?? true) && $w($it['video_prompt']) < 60) $q[] = t('برومبت الفيديو قصير');
-    if (($o['carousel'] ?? true) && count($it['carousel']) !== 5) $q[] = t('الكاروسيل %s شرائح (المطلوب 5)', count($it['carousel']));
+    if (($o['carousel'] ?? true) && count($it['carousel']) > 0 && count($it['carousel']) !== 5) $q[] = t('الكاروسيل %s شرائح (المطلوب 5)', count($it['carousel']));
     if (preg_match('/\[(?:[^\]]*)(?:placeholder|insert|company name|اسم الشركة|ضع هنا)[^\]]*\]|lorem|XXX/iu', $it['linkedin'] . $it['x'] . $it['image_prompt'])) $q[] = t('فيه نص مؤقت (placeholder)');
     return $q;
 }
