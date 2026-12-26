@@ -21,7 +21,8 @@ if (($_GET['ajax'] ?? '') === 'ads') {
     header('Content-Type: text/html; charset=utf-8');
     if (!$z || !can('ads.view') || !module_enabled('ads')) exit;
     $ck = 'dash_ads_' . (int)ws('id') . '_' . lang(); // كان بيتحفظ HTML بلغة واحدة: الكارت كان بيظهر إنجليزي جوه الواجهة العربي
-    if (!isset($_GET['refresh']) && isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 300) { echo $_SESSION[$ck]['h']; exit; }
+    if (!empty($_SESSION['dash_ads_force'])) { unset($_SESSION['dash_ads_force']); Zernio::$noCache = true; }
+    if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 300) { echo $_SESSION[$ck]['h']; exit; }
     $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
     [$f7, $t7] = ads_date_range('7');
     try {
@@ -76,14 +77,21 @@ if (($_GET['ajax'] ?? '') === 'ads') {
 // وكيل المحتوى: تشغيل/إيقاف وخطة فورية من كارت «فريقك النهارده»
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'agent_content' && function_exists('agent_cfg_save')) {
     check_csrf();
-    if (can('posts.create')) {
+    if (can('posts.create') && can('ai.use') && module_enabled('studio')) {
         $awid = (int)ws('id');
         agent_cfg_save($awid, ['content_on' => !empty($_POST['content_on']), 'content_day' => max(0, min(6, (int)($_POST['content_day'] ?? 0))), 'content_count' => max(3, min(14, (int)($_POST['content_count'] ?? 5)))]);
         log_activity('content.agent_settings');
         if (!empty($_POST['run_now'])) {
-            if ((int)setting('agent_content_lock_' . $awid, '0') > time() - 180) flash('error', t('كتابة الخطة جارية بالفعل. انتظر قليلًا ثم حدّث الصفحة.'));
-            else { save_setting('agent_content_lock_' . $awid, (string)time()); $made = 0; try { $made = (int)agent_content_tick($awid, true); } catch (Throwable $ex) {} save_setting('agent_content_lock_' . $awid, '0');
-                flash($made ? 'success' : 'error', $made ? t('كُتبت الخطة. راجعها في خطة المحتوى قبل النشر.') : t('تعذرت كتابة الخطة الآن. تأكد من ربط الذكاء الاصطناعي ومن اكتمال ملف الشركة.')); }
+            // قفل ذرّي لكل الأعضاء: بعد بدء خطة لا تبدأ ثانية قبل ثلاث دقائق، لأن الكتابة تستمر في الخلفية
+            @mkdir(UPLOADS_DIR . '/cache', 0750, true); $lk = @fopen(UPLOADS_DIR . '/cache/agent_run_' . $awid . '.lock', 'c+');
+            if (!$lk || !flock($lk, LOCK_EX | LOCK_NB) || (int)stream_get_contents($lk) > time() - 180) flash('info', t('كتابة الخطة جارية بالفعل. انتظر قليلًا ثم حدّث الصفحة.'));
+            else {
+                $made = 0; try { $made = (int)agent_content_tick($awid, true); } catch (Throwable $ex) { error_log('agent plan: ' . $ex->getMessage()); }
+                rewind($lk); ftruncate($lk, 0); fwrite($lk, $made ? (string)time() : '0'); fflush($lk);
+                $why = agent_log($awid)[0] ?? null; // السبب الحقيقي يسجّله الوكيل نفسه
+                flash($made ? 'success' : 'error', $made ? t('بدأت كتابة الخطة في الخلفية. تابعها في خطة المحتوى وراجعها قبل النشر.') : ($why && ($why['agent'] ?? '') === 'content' && (int)($why['t'] ?? 0) > time() - 3600 ? t((string)$why['text'], ...array_map('strval', (array)($why['args'] ?? []))) : t('تعذرت كتابة الخطة الآن. تأكد من ربط الذكاء الاصطناعي ومن اكتمال ملف الشركة.')));
+            }
+            if ($lk) fclose($lk);
         } else flash('success', t('حُفظت إعدادات وكيل المحتوى.'));
     } else flash('error', t('لا تملك صلاحية تعديل وكيل المحتوى.'));
     header('Location: index.php?p=dashboard#agent-today'); exit;
@@ -99,19 +107,21 @@ if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
 
 // «تحديث»: مرة كل 30 ثانية على الأكثر، ثم نعود إلى الرابط النظيف حتى لا يعيد تحديث المتصفح جلب كل شيء
 if (isset($_GET['refresh']) && !isset($_GET['ajax'])) {
-    if ((int)($_SESSION['dash_rf'] ?? 0) > time() - 30) { flash('error', t('حُدّثت البيانات قبل لحظات. انتظر نصف دقيقة ثم حاول.')); header('Location: ' . url('dashboard')); exit; }
+    if ((int)($_SESSION['dash_rf'] ?? 0) > time() - 30) { flash('info', t('حُدّثت البيانات قبل لحظات. انتظر نصف دقيقة ثم حاول.')); header('Location: ' . url('dashboard')); exit; }
     $_SESSION['dash_rf'] = time(); foreach (array_keys($_SESSION) as $sk) if (strpos((string)$sk, 'dash_ads_' . (int)ws('id') . '_') === 0) unset($_SESSION[$sk]);
-    $dashRedirect = true;
+    $_SESSION['dash_ads_force'] = 1; $dashRedirect = true;
 }
 $d = ['accounts' => null, 'scheduled' => null, 'convs' => null, 'comments' => null, 'daily' => null];
-$e = [];
+$e = []; $dashHit = false;
+$wantCm = can('comments.reply') && ($_COOKIE['dash_cm'] ?? '') === '1'; // التعليقات مخفية افتراضيًّا: لا نطلبها إلا لمن أظهرها
+$locNow = new DateTime('now', $tz); $dFrom = (clone $locNow)->modify('-13 day')->format('Y-m-d'); $dTo = $locNow->format('Y-m-d'); // حدود الأيام بمنطقة الشركة
 // كاش الرئيسية: كل فتحة للرئيسية كانت بتعمل 5 طلبات لـ Zernio (منها أرقام وتعليقات X وهي الأغلى).
 // بنحفظ بيانات الرئيسية 5 دقايق لكل شركة وصلاحيات، والرسم البياني (14 يوم) 6 ساعات. «تحديث» بيجيبها من جديد.
 $dashDir = UPLOADS_DIR . '/cache'; @mkdir($dashDir, 0750, true);
-$dashPerm = implode(',', array_map(function ($k) { return can($k) ? 1 : 0; }, ['accounts.view', 'posts.create', 'posts.view', 'inbox.reply', 'comments.reply', 'analytics.view'])) . (module_enabled('analytics') ? 'a' : '');
+$dashPerm = implode(',', array_map(function ($k) { return can($k) ? 1 : 0; }, ['accounts.view', 'posts.create', 'posts.view', 'inbox.reply', 'comments.reply', 'analytics.view'])) . (module_enabled('analytics') ? 'a' : '') . ($wantCm ? 'c' : '');
 $dashVer = $z && method_exists($z, 'dataVersion') ? (string)$z->dataVersion() : '';
 $dashF = $dashDir . '/dash_' . (int)ws('id') . '_' . md5($dashPerm . '|' . $pid) . '.json';
-$dailyF = $dashDir . '/dashd_' . (int)ws('id') . '_' . md5((string)$pid) . '.json';
+$dailyF = $dashDir . '/dashd_' . (int)ws('id') . '_' . md5($pid . '|' . $dTo) . '.json';
 $dashPut = function (string $f, $data) { $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp'; if (@file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $f); }; // كتابة ذرّية
 if (mt_rand(1, 50) === 1) foreach ((array)glob($dashDir . '/dash*') as $of) if (@filemtime($of) < time() - 86400) @unlink($of); // تنظيف الملفات القديمة
 $dashFresh = !isset($_GET['refresh']) && is_file($dashF) && filemtime($dashF) > time() - 300;
@@ -123,41 +133,50 @@ if ($z && empty($dashHit)) {
         (can('accounts.view') || can('posts.create')) ? ['/v1/accounts', ['profileId' => $pid]] : null,
         can('posts.view') ? ['/v1/posts', ['status' => 'scheduled', 'limit' => 50, 'sortBy' => 'scheduled-asc', 'profileId' => $pid]] : null,
         can('inbox.reply') ? ['/v1/inbox/conversations', ['limit' => 30, 'profileId' => $pid]] : null,
-        can('comments.reply') ? ['/v1/inbox/comments', ['limit' => 5, 'profileId' => $pid]] : null,
-        (can('analytics.view') && module_enabled('analytics') && !$dailyFresh) ? ['/v1/analytics/daily-metrics', ['profileId' => $pid, 'fromDate' => gmdate('Y-m-d', time() - 13 * 86400), 'toDate' => gmdate('Y-m-d')]] : null,
+        $wantCm ? ['/v1/inbox/comments', ['limit' => 5, 'profileId' => $pid]] : null,
+        (can('analytics.view') && module_enabled('analytics') && !$dailyFresh) ? ['/v1/analytics/daily-metrics', ['profileId' => $pid, 'fromDate' => $dFrom, 'toDate' => $dTo]] : null,
     ]))); } catch (Throwable $t) {} }
     if (can('accounts.view') || can('posts.create')) [$d['accounts'], $e['accounts']] = $try(function () use ($z, $pid) { return $z->allAccounts($pid); });
     if (can('posts.view')) [$d['scheduled'], $e['scheduled']] = $try(function () use ($z, $pid) {
         return $z->posts(['status' => 'scheduled', 'limit' => 50, 'sortBy' => 'scheduled-asc', 'profileId' => $pid]);
     });
     if (can('inbox.reply')) [$d['convs'], $e['convs']] = $try(function () use ($z, $pid) { return $z->conversations(['limit' => 30, 'profileId' => $pid])['data'] ?? []; });
-    if (can('comments.reply')) [$d['comments'], $e['comments']] = $try(function () use ($z, $pid) { return $z->commentedPosts(['limit' => 5, 'profileId' => $pid])['data'] ?? []; });
+    if ($wantCm) [$d['comments'], $e['comments']] = $try(function () use ($z, $pid) { return $z->commentedPosts(['limit' => 5, 'profileId' => $pid])['data'] ?? []; });
     if (can('analytics.view') && module_enabled('analytics') && function_exists('an_daily_metrics')) {
         $cdd = $dailyFresh ? json_decode((string)@file_get_contents($dailyF), true) : null;
         if (is_array($cdd)) $d['daily'] = $cdd;
         else {
-            [$d['daily'], $e['daily']] = $try(function () use ($z, $pid) {
-                return an_daily_metrics($z, ['profileId' => $pid, 'fromDate' => gmdate('Y-m-d', time() - 13 * 86400), 'toDate' => gmdate('Y-m-d')]);
+            [$d['daily'], $e['daily']] = $try(function () use ($z, $pid, $dFrom, $dTo) {
+                return an_daily_metrics($z, ['profileId' => $pid, 'fromDate' => $dFrom, 'toDate' => $dTo]);
             });
             if (empty($e['daily']) && is_array($d['daily'])) $dashPut($dailyF, $d['daily']);
         }
     }
     // نحفظ بس لو كل الطلبات نجحت (مانحفظش خطأ مؤقت 5 دقايق)
     // عند فشل بعض الطلبات نحفظ الناجح دقيقة واحدة فقط، حتى لا تتكرر الطلبات الخمسة مع كل فتح والعطل قائم
+    if (array_filter($e) && is_file($dashF)) { $old = json_decode((string)@file_get_contents($dashF), true); if (is_array($old)) foreach (array_keys(array_filter($e)) as $ek) if (($d[$ek] ?? null) === null && isset($old[$ek])) $d[$ek] = $old[$ek]; } // القسم الذي تعذر جلبه يبقى بآخر نسخة سليمة
     $dashPut($dashF, $d + ['__v' => $dashVer] + (array_filter($e) ? ['__e' => array_filter($e)] : []));
+}
+// حسابات العضو المسموحة فقط: التصفية بعد القراءة لأن الملف المحفوظ مشترك بين الأعضاء
+$convFull = is_array($d['convs']) && count($d['convs']) >= 30; $schMore = (int)($d['scheduled']['pagination']['total'] ?? 0) > count((array)($d['scheduled']['posts'] ?? [])); // هل القائمة جزء من كل؟ يُحسب قبل التصفية
+$al = function_exists('acc_allowed') ? acc_allowed() : null;
+if ($al !== null) {
+    if (is_array($d['accounts'])) $d['accounts'] = array_values(acc_filter($d['accounts']));
+    foreach (['convs', 'comments'] as $k) if (is_array($d[$k])) $d[$k] = array_values(array_filter($d[$k], function ($x) use ($al) { return in_array((string)($x['accountId'] ?? ''), $al, true); }));
+    if (isset($d['scheduled']['posts'])) { $n0 = count($d['scheduled']['posts']); $d['scheduled']['posts'] = array_values(array_filter($d['scheduled']['posts'], function ($x) use ($al) { foreach ((array)($x['platforms'] ?? []) as $pl) { $ai = $pl['accountId'] ?? ''; if (in_array((string)(is_array($ai) ? ($ai['_id'] ?? '') : $ai), $al, true)) return true; } return false; })); if (count($d['scheduled']['posts']) < $n0) $d['scheduled']['pagination']['total'] = count($d['scheduled']['posts']); }
+    $d['daily'] = null; unset($e['daily']); // أرقام الظهور للشركة كلها، فلا تظهر لعضو مقيّد بحسابات
 }
 if (!empty($dashRedirect)) { header('Location: ' . url('dashboard')); exit; }
 
 // نشاط الفريق من سجل البرنامج (من غير طلبات خارجية)
 $activity = [];
+$actShow = ['post.create', 'post.delete', 'inbox.reply', 'comment.reply', 'comment.delete', 'account.connect', 'account.disconnect', 'team.invite', 'team.remove', 'invite.accept', 'post.update', 'broadcast.send', 'comment.reply_bulk', 'comment.hide_bulk', 'inbox.assign', 'post.duplicate', 'post.retry', 'post.create_pro', 'review.reply', 'campaign.create', 'automation.create', 'ai.image'];
 try {
-    $st = db()->prepare("SELECT a.action, a.details, a.created_at, TIMESTAMPDIFF(SECOND, a.created_at, NOW()) AS ago, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
-        WHERE a.workspace_id = ? AND a.action NOT IN ('login', 'logout', 'settings.update', 'ai.agent_cfg', 'connector.save', 'reports.view', 'kb.save', 'media.upload', 'designer.ai', 'studio.write', 'tenders.kw_add', 'tenders.kw_off') AND a.action NOT LIKE 'admin.%' AND a.action NOT LIKE 'system.%' AND a.action NOT LIKE '%.cfg%' AND a.action NOT LIKE '%.view' ORDER BY a.id DESC LIMIT 60"); // نشاط له معنى بس (منشورات، ردود، عملاء، حملات) - مش حفظ إعدادات
+    $st = db()->prepare("SELECT a.action, a.details, a.created_at, TIMESTAMPDIFF(SECOND, a.created_at, NOW()) AS ago, a.user_id, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
+        WHERE a.workspace_id = ? AND a.action IN ('" . implode("','", $actShow) . "') ORDER BY a.id DESC LIMIT 60"); // نشاط له معنى بس (منشورات، ردود، عملاء، حملات) - مش حفظ إعدادات
     $st->execute([(int)ws('id')]);
     foreach ($st->fetchAll() as $r) {
         $last = count($activity) - 1;
-        // «أجرى تغييرًا في …» العام من غير تفاصيل ملوش فايدة في الرئيسية (موجود في سجل النشاط الكامل)
-        if (!in_array($r['action'], ['post.create', 'post.delete', 'inbox.reply', 'comment.reply', 'comment.delete', 'account.connect', 'account.disconnect', 'team.invite', 'team.remove', 'invite.accept', 'post.update', 'broadcast.send', 'comment.reply_bulk', 'comment.hide_bulk', 'inbox.assign', 'post.duplicate', 'post.retry', 'post.create_pro', 'review.reply', 'campaign.create', 'automation.create', 'ai.image'], true)) continue;
         if ($last >= 0 && $activity[$last]['action'] === $r['action'] && $activity[$last]['name'] === $r['name']) { $activity[$last]['n']++; $activity[$last]['first'] = $r['created_at']; continue; }
         if (count($activity) >= 5) break;
         $r['n'] = 1; $r['first'] = $r['created_at']; $activity[] = $r;
@@ -213,7 +232,9 @@ function dash_action(string $a): string
     return t('عمل تغيير في %s', $areas[$area] ?? $area);
 }
 
-render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activity, $teamCount, $tz, $postedBefore) {
+render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activity, $teamCount, $tz, $postedBefore, $dashHit, $dashF, $wantCm, $convFull, $schMore, $al) {
+    $go = function (string $p, array $a = []) { $m = page_module($p); $r = page_permission($p); return (!$m || module_enabled($m)) && (!$r || can($r)) ? url($p, $a) : ''; }; // رابط يظهر لمن يستطيع فتحه فقط
+    $ageM = $dashHit ? max(1, (int)round((time() - (int)@filemtime($dashF)) / 60)) : 0;
     $now = new DateTime('now', $tz);
     $h = (int)$now->format('G');
     $greet = ($h >= 4 && $h < 12) ? t('صباح الخير') : t('مساء الخير');
@@ -226,14 +247,16 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     $unread = array_values(array_filter($convs, function ($c) { return !empty($c['unreadCount']); }));
     $unreadTotal = array_sum(array_map(function ($c) { return (int)$c['unreadCount']; }, $unread));
     $allScheduled = $d['scheduled']['posts'] ?? [];
+    $late = count($allScheduled); $allScheduled = array_values(array_filter($allScheduled, function ($p) { return strtotime((string)($p['scheduledFor'] ?? '')) > time(); })); $late -= count($allScheduled); // ما فات موعده ليس قادمًا
     $scheduled = array_slice($allScheduled, 0, 6);
-    $scheduledTotal = (int)($d['scheduled']['pagination']['total'] ?? count($allScheduled));
+    $scheduledTotal = max(count($allScheduled), (int)($d['scheduled']['pagination']['total'] ?? 0) - $late);
+    $lastP = $allScheduled ? strtotime((string)$allScheduled[count($allScheduled) - 1]['scheduledFor']) : 0; $cut = $schMore && $lastP ? fmt_date(gmdate('c', $lastP), 'Y-m-d') : ''; // بعد هذا اليوم لا نعرف العدد
     // الأسبوع الجاي: عدد المنشورات في كل يوم
     $week = [];
     for ($i = 0; $i < 7; $i++) { $dt = (clone $now)->setTime(0, 0)->modify('+' . $i . ' day'); $week[$dt->format('Y-m-d')] = ['dt' => $dt, 'n' => 0, 'pf' => []]; }
     foreach ($allScheduled as $sp) { $k = fmt_date($sp['scheduledFor'] ?? null, 'Y-m-d'); if (isset($week[$k])) { $week[$k]['n']++; foreach ($sp['platforms'] ?? [] as $pl) $week[$k]['pf'][(string)($pl['platform'] ?? '')] = 1; } }
     $todayN = reset($week)['n'];
-    $emptyDays = count(array_filter($week, function ($w) { return !$w['n']; }));
+    $emptyDays = 0; foreach ($week as $k => $w) if (!$w['n'] && ($cut === '' || $k <= $cut)) $emptyDays++;
 
     // الوصول: آخر 7 أيام مقابل الـ 7 اللي قبلهم
     $series = [];
@@ -274,8 +297,8 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       </div>
       <div class="flex flex-wrap gap-2">
         <?php if (can('posts.create')): ?><a href="<?= e(url('compose')) ?>" class="btn-primary"><?= e(t('+ منشور جديد')) ?></a><?php endif; ?>
-        <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" class="tb px-3 gap-1.5 text-sm" title="<?= e(!empty($dashHit) ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', max(1, (int)round((time() - (int)@filemtime($dashF)) / 60))) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
-        <?php if ($z && !empty($dashHit)): ?><span class="self-center text-[11px] text-ink-500"><?= e(t('محدّثة منذ %s د', max(1, (int)round((time() - (int)@filemtime($dashF)) / 60)))) ?></span><?php endif; ?>
+        <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" class="tb px-3 gap-1.5 text-sm" title="<?= e($ageM ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', $ageM) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
+        <?php if ($z && $ageM): ?><span class="self-center text-[11px] text-ink-500"><?= e(t('محدّثة منذ %s د', $ageM)) ?></span><?php endif; ?>
         <button type="button" id="dash-edit" class="tb px-3 gap-1.5 text-sm" title="<?= e(t('تخصيص الرئيسية')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="hidden sm:inline"><?= e(t('تخصيص')) ?></span></button>
       </div>
     </div>
@@ -293,11 +316,10 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         function poll() {
           if (document.hidden) return;
           fetch('index.php?p=dashboard&ajax=aiteam', { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store' })
-            .then(function (r) { return r.ok ? r.json() : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
+            .then(function (r) { if (r.status === 401 || r.status === 403 || r.redirected) { clearInterval(tm); return null; } return r.ok ? r.json() : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
         }
         // نزامن فورًا مع نشاط الشركة الحالية (مش بننتظر 9 ثواني) عشان ما تظهرش حالة شركة سابقة بعد التبديل
-        poll(); setTimeout(poll, 1500);
-        setInterval(poll, 9000);
+        var tm = setInterval(poll, 9000); poll();
         document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
         window.addEventListener('pageshow', function (e) { if (e.persisted) poll(); });
       })();
@@ -331,34 +353,38 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     $wid0 = (int)ws('id'); $J = [];
     $kbS = function_exists('kb_schema') ? kb_schema() : []; $kbD = function_exists('kb_get') ? kb_get($wid0) : []; $kbN = 0; foreach ($kbS as $k => $sd) if (!empty($kbD[$k]) && kb_filled((array)$kbD[$k], (string)($sd['type'] ?? 'fields'))) $kbN++;
     $kbP = $kbS ? (int)round($kbN / count($kbS) * 100) : 0; $accN = is_array($d['accounts']) ? count($d['accounts']) : ($z ? null : 0); // مفيش ربط = مفيش حسابات
-    $J[] = ['🏢', t('شركتك'), $kbP . '%', t('ملف الشركة مكتمل'), $kbP >= 60 && $accN !== 0, $kbP < 60 ? t('كمّل ملف الشركة') : ($accN === 0 ? t('اربط حساباتك') : t('راجع الملف')), $kbP < 60 ? url('knowledge') : url('accounts')];
+    $J[] = ['🏢', t('شركتك'), $kbP . '%', t('ملف الشركة مكتمل'), $kbP >= 60 && $accN !== 0, $kbP < 60 ? t('كمّل ملف الشركة') : ($accN === 0 ? t('اربط حساباتك') : t('راجع الملف')), $kbP < 60 || $accN !== 0 ? $go('knowledge') : $go('accounts')];
     $alN = (function_exists('alerts_unseen_count') && module_enabled('analytics') && can('analytics.view')) ? alerts_unseen_count($wid0) : 0;
-    $J[] = ['📈', t('التنبيهات والأداء'), (string)$alN, t('تنبيه جديد'), $alN === 0, $alN ? t('شوف التنبيهات') : t('افتح التحليلات'), $alN ? url('alerts') : url('analytics')];
+    if ($go('analytics') !== '') $J[] = ['📈', t('التنبيهات والأداء'), (string)$alN, t('تنبيه جديد'), $alN === 0, $alN ? t('شوف التنبيهات') : t('افتح التحليلات'), $alN ? $go('alerts') : $go('analytics')];
     $wk = 0; foreach ((array)($d['scheduled']['posts'] ?? []) as $sp) { $tt = strtotime((string)($sp['scheduledFor'] ?? '')); if ($tt && $tt > time() && $tt < time() + 7 * 86400) $wk++; }
-    $wkMore = (int)($d['scheduled']['pagination']['total'] ?? 0) > count((array)($d['scheduled']['posts'] ?? []));
-    $J[] = ['✍️', t('المحتوى'), $d['scheduled'] === null ? '—' : $wk . ($wkMore ? '+' : ''), $d['scheduled'] === null ? t('اربط خدمة النشر لعرضه') : t('منشور في 7 أيام'), $wk >= 3, $wk >= 3 ? t('شوف التقويم') : t('جدول منشورات'), $wk >= 3 ? url('posts', ['view' => 'cal']) : url('compose')];
+    $wkMore = $schMore && $lastP < time() + 7 * 86400;
+    $J[] = ['✍️', t('المحتوى'), $d['scheduled'] === null ? '—' : $wk . ($wkMore ? '+' : ''), $d['scheduled'] === null ? (!$z ? t('اربط خدمة النشر لعرضه') : (can('posts.view') ? t('تعذر جلب المنشورات الآن') : t('لا تملك صلاحية عرض المنشورات'))) : t('منشور في 7 أيام'), $wk >= 3, $wk >= 3 ? t('شوف التقويم') : t('جدول منشورات'), $wk >= 3 ? $go('posts', ['view' => 'cal']) : $go('compose')];
     $crmOn = module_enabled('crm') && can('crm.view'); $newL = $dueL = $wonL = 0;
-    if ($crmOn) { try { $q0 = db()->prepare("SELECT SUM(created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)), SUM(next_at IS NOT NULL AND next_at <= CONCAT(CURDATE(), ' 23:59:59') AND stage NOT IN ('won','lost')), SUM(stage = 'won' AND won_at >= ?) FROM crm_leads WHERE workspace_id = ?"); $q0->execute([date('Y-m-01'), $wid0]); [$newL, $dueL, $wonL] = array_map('intval', $q0->fetch(PDO::FETCH_NUM)); } catch (Throwable $x) {} }
+    if ($crmOn) { try { $q0 = db()->prepare("SELECT SUM(created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)), SUM(next_at IS NOT NULL AND next_at < ? AND stage NOT IN ('won','lost')), SUM(stage = 'won' AND won_at >= ?) FROM crm_leads WHERE workspace_id = ?" . (can('crm.manage') ? '' : ' AND (owner_id = ' . (int)current_user()['id'] . ' OR owner_id IS NULL)')); $dbz = new DateTimeZone(date_default_timezone_get()); $q0->execute([(new DateTime('tomorrow', $tz))->setTimezone($dbz)->format('Y-m-d H:i:s'), (new DateTime('first day of this month 00:00', $tz))->setTimezone($dbz)->format('Y-m-d H:i:s'), $wid0]); [$newL, $dueL, $wonL] = array_map('intval', $q0->fetch(PDO::FETCH_NUM)); } catch (Throwable $x) {} }
     if ($crmOn) {
-      $J[] = ['🧲', t('جمع العملاء'), (string)$newL, t('عميل جديد في 7 أيام'), $newL >= 3, $newL >= 3 ? t('شوف مصادرهم') : t('اعمل فورم أو صفحة هبوط'), $newL >= 3 ? url('crm_reports') : url('crm_capture')];
-      $J[] = ['🤝', t('المبيعات'), (string)$dueL, t('متابعة مستحقة'), $dueL === 0, $dueL ? t('ابدأ المتابعات') : t('افتح العملاء'), ($dueL ? url('prospects', ['stat' => 'due']) : url('prospects'))];
+      $J[] = ['🧲', t('جمع العملاء'), (string)$newL, t('عميل جديد في 7 أيام'), $newL >= 3, $newL >= 3 ? t('شوف مصادرهم') : t('اعمل فورم أو صفحة هبوط'), $newL >= 3 ? $go('crm_reports') : $go('crm_capture')];
+      $J[] = ['🤝', t('المبيعات'), (string)$dueL, t('متابعة مستحقة'), $dueL === 0, $dueL ? t('ابدأ المتابعات') : t('افتح العملاء'), $go('prospects', $dueL ? ['stat' => 'due'] : [])];
     }
-    $nextI = null; foreach ($J as $i => $x) if (!$x[4]) { $nextI = $i; break; }
+    $nextI = null; foreach ($J as $i => $x) if (!$x[4] && $x[6] !== '') { $nextI = $i; break; }
     ?>
     <div class="card p-4 mb-6" data-w="journey">
       <div class="flex items-center gap-2 mb-3"><b class="text-sm text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 17a5 5 0 100-10 5 5 0 000 10zM12 13a1 1 0 100-2 1 1 0 000 2z"/></svg> <?= e(t('رحلة شركتك')) ?></b>
         <?php if ($nextI !== null): ?><span class="text-xs text-ink-500"><?= e(t('الخطوة الجاية:')) ?></span><a href="<?= e($J[$nextI][6]) ?>" class="text-xs font-semibold text-brand-700 hover:underline"><?= e($J[$nextI][5]) ?> <?= is_rtl() ? '←' : '→' ?></a><?php else: ?><span class="text-xs text-lime-700">✓ <?= e(t('كل المراحل ماشية كويس')) ?></span><?php endif; ?>
-        <?php if ($crmOn && $wonL): ?><span class="ms-auto text-xs rounded-full bg-lime-50 text-lime-800 border border-lime-200 px-2 py-0.5"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 21h8M9 17h6"/></svg> <?= e(t('%s عميل اتقفل الشهر ده', $wonL)) ?></span><?php endif; ?></div>
+        <?php if ($crmOn && $wonL): ?><span class="ms-auto text-xs rounded-full bg-lime-50 text-lime-800 border border-lime-200 px-2 py-0.5"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 21h8M9 17h6"/></svg> <?= e(t('صفقات أُغلقت هذا الشهر: %s', $wonL)) ?></span><?php endif; ?></div>
       <div class="grid grid-cols-2 sm:grid-cols-3 <?= [2 => "lg:grid-cols-2", 3 => "lg:grid-cols-3", 4 => "lg:grid-cols-4", 5 => "lg:grid-cols-5"][count($J)] ?? "lg:grid-cols-5" ?> gap-2">
         <?php foreach ($J as $i => $x): $nx = $i === $nextI; ?>
-          <a href="<?= e($x[6]) ?>" class="group relative rounded-xl border p-3 transition hover:-translate-y-0.5 hover:shadow-md <?= $nx ? 'border-brand-300 bg-brand-50 ring-2 ring-brand-500/20' : ($x[4] ? 'border-lime-200 bg-lime-50/40' : 'border-ink-200 bg-white') ?>">
+          <<?= $x[6] !== '' ? 'a href="' . e($x[6]) . '"' : 'div' ?> class="group relative rounded-xl border p-3 transition hover:-translate-y-0.5 hover:shadow-md <?= $nx ? 'border-brand-300 bg-brand-50 ring-2 ring-brand-500/20' : ($x[4] ? 'border-lime-200 bg-lime-50/40' : 'border-ink-200 bg-white') ?>">
             <div class="flex items-center gap-1.5 text-[11px] text-ink-500"><span class="w-5 h-5 rounded-full grid place-items-center text-[10px] font-bold <?= $x[4] ? 'bg-lime-500 text-white' : 'bg-ink-200 text-ink-600' ?>"><?= $x[4] ? '✓' : $i + 1 ?></span><?= e($x[1]) ?></div>
             <div class="mt-1.5 flex items-baseline gap-1"><span class="text-2xl font-bold text-ink-900"><?= e($x[2]) ?></span><span class="text-[11px] text-ink-500 leading-tight"><?= e($x[3]) ?></span></div>
-            <div class="mt-1 text-[11px] font-medium <?= $nx ? 'text-brand-700' : 'text-ink-400 group-hover:text-brand-700' ?>"><?= e($x[5]) ?> <?= is_rtl() ? '←' : '→' ?></div>
-          </a>
+            <div class="mt-1 text-[11px] font-medium <?= $nx ? 'text-brand-700' : 'text-ink-400 group-hover:text-brand-700' ?>"><?= $x[6] !== '' ? e($x[5]) . ' ' . (is_rtl() ? '←' : '→') : '' ?></div>
+          </<?= $x[6] !== '' ? 'a' : 'div' ?>>
         <?php endforeach; ?>
       </div>
     </div>
+
+    <?php $secN = ['accounts' => t('الحسابات'), 'scheduled' => t('المنشورات'), 'convs' => t('الرسائل'), 'comments' => t('التعليقات'), 'daily' => t('التحليلات')]; $bads = array_intersect_key($secN, array_filter($e)); if ($z && $bads): ?>
+      <div class="flex flex-wrap items-center gap-2 mb-6 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 text-sm" role="status"><?= ui_icon('alert', 'w-4 h-4') ?><span class="flex-1"><?= e(t('تعذر تحديث هذه الأقسام الآن: %s. قد تظهر بآخر بيانات محفوظة أو تختفي مؤقتًا.', implode(lang() === 'ar' ? '، ' : ', ', $bads))) ?></span><a class="font-medium" href="<?= e(url('dashboard', ['refresh' => 1])) ?>"><?= e(t('إعادة المحاولة')) ?></a></div>
+    <?php endif; ?>
 
     <?php if ($z): ?>
     <!-- ملخص اليوم + منشور سريع -->
@@ -369,10 +395,10 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <div class="flex flex-wrap gap-2 mt-3">
           <?php
           $chips = [];
-          if ($d['convs'] !== null) $chips[] = [$unreadTotal ? t('%s رسالة مستنية رد', $unreadTotal) : t('كل الرسائل مقروءة'), url('inbox'), $unreadTotal ? 'border-red-200 bg-red-50 text-red-700' : 'border-lime-200 bg-lime-50 text-lime-700', 'chat'];
-          if ($d['scheduled'] !== null) $chips[] = [$todayN ? t('%s منشور النهارده', $todayN) : t('مفيش منشورات النهارده'), url('posts', ['view' => 'cal']), $todayN ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-amber-200 bg-amber-50 text-amber-800', 'calendar'];
-          if ($d['scheduled'] !== null && $emptyDays) $chips[] = [t('%s أيام فاضية الأسبوع ده', $emptyDays), url('posts', ['view' => 'cal']), 'border-ink-200 bg-white text-ink-700', 'clock'];
-          if ($bad) $chips[] = [t('%s حساب محتاج إعادة ربط', count($bad)), url('accounts'), 'border-red-200 bg-red-50 text-red-700', 'alert'];
+          if ($d['convs'] !== null) $chips[] = [$unreadTotal ? t('رسائل غير مقروءة: %s', $unreadTotal) : ($convFull ? t('أحدث 30 محادثة كلها مقروءة') : t('كل الرسائل مقروءة')), url('inbox'), $unreadTotal ? 'border-red-200 bg-red-50 text-red-700' : 'border-lime-200 bg-lime-50 text-lime-700', 'chat'];
+          if ($d['scheduled'] !== null) $chips[] = [$todayN ? t('منشورات متبقية اليوم: %s', $todayN) : t('لا منشورات متبقية اليوم'), url('posts', ['view' => 'cal']), $todayN ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-amber-200 bg-amber-50 text-amber-800', 'calendar'];
+          if ($d['scheduled'] !== null && $emptyDays) $chips[] = [t('أيام بلا منشورات خلال 7 أيام: %s', $emptyDays), url('posts', ['view' => 'cal']), 'border-ink-200 bg-white text-ink-700', 'clock'];
+          if ($bad) $chips[] = [t('حسابات تحتاج إعادة ربط: %s', count($bad)), url('accounts'), 'border-red-200 bg-red-50 text-red-700', 'alert'];
           foreach ($chips as [$cl, $ch, $cc, $ci]): ?>
             <a href="<?= e($ch) ?>" class="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition hover:-translate-y-0.5 hover:shadow-sm <?= $cc ?>"><?= ui_icon($ci, 'w-4 h-4') ?><?= e($cl) ?></a>
           <?php endforeach; ?>
@@ -381,13 +407,14 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <div id="dash-week" class="grid grid-cols-7 gap-1.5 mt-5">
           <?php foreach ($week as $wk => $w): $isT = $wk === $now->format('Y-m-d'); $past = $isT && (int)$now->format('G') >= 22; ?>
             <div class="group relative rounded-xl border <?= $isT ? 'border-brand-300 bg-brand-50/60' : 'border-ink-200 bg-white' ?> p-2 text-center transition hover:border-brand-300">
-              <div class="text-[10px] text-ink-500"><?= e($isT ? t('النهارده') : [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')][(int)$w['dt']->format('w')]) ?></div>
+              <div class="text-[10px] text-ink-500"><?= e($isT ? t('النهارده') : (lang() === 'en' ? $w['dt']->format('D') : [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')][(int)$w['dt']->format('w')])) ?></div>
               <div class="text-sm font-semibold text-ink-900 tabular-nums"><?= $w['dt']->format('j') ?></div>
               <?php if ($w['n']): ?>
                 <a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="mt-1 flex items-center justify-center gap-0.5"><span class="rounded-full bg-brand-600 text-[#fff] text-[10px] px-1.5 tabular-nums"><?= $w['n'] ?></span></a>
                 <div class="flex justify-center gap-0.5 mt-1"><?php foreach (array_slice(array_keys($w['pf']), 0, 3) as $pp) echo platform_icon($pp, 'w-3 h-3'); ?></div>
+              <?php elseif ($cut !== '' && $wk > $cut): ?><div class="mt-1 h-6 text-ink-400" title="<?= e(t('لم يُحمّل عدد هذا اليوم. افتح التقويم.')) ?>">—</div>
               <?php elseif (can('posts.create') && !$past): ?>
-                <a href="<?= e(url('compose', ['when' => $w['dt']->format('Y-m-d') . 'T' . ($isT ? (new DateTime('+1 hour', $tz))->format('H') . ':00' : '10:00')])) ?>" class="mt-1 mx-auto w-6 h-6 rounded-lg border border-dashed border-ink-300 text-ink-400 flex items-center justify-center text-sm transition group-hover:border-brand-400 group-hover:text-brand-600 group-hover:bg-brand-50" title="<?= e(t('منشور جديد في اليوم ده')) ?>">+</a>
+                <a href="<?= e(url('compose', ['when' => $w['dt']->format('Y-m-d') . 'T' . ($isT ? (new DateTime('+1 hour', $tz))->format('H') . ':00' : '10:00')])) ?>" class="dash-add mt-1 mx-auto w-6 h-6 rounded-lg border border-dashed border-ink-300 text-ink-400 flex items-center justify-center text-sm transition group-hover:border-brand-400 group-hover:text-brand-600 group-hover:bg-brand-50" title="<?= e(t('منشور جديد في اليوم ده')) ?>">+</a>
               <?php else: ?><div class="mt-1 h-6"></div><?php endif; ?>
             </div>
           <?php endforeach; ?>
@@ -399,7 +426,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     <?php if ($bad): ?>
       <a href="<?= e(url('accounts')) ?>" class="flex items-center gap-3 mb-6 rounded-xl border border-red-200 bg-red-50 text-red-700 px-4 py-3 text-sm">
         <span class="flex -space-x-2 rtl:space-x-reverse"><?php foreach (array_slice($bad, 0, 4) as $a) echo platform_icon((string)$a['platform'], 'w-6 h-6', 'badge'); ?></span>
-        <span class="flex-1"><?= e(t('%s حساب محتاج إعادة ربط عشان النشر والرسائل يشتغلوا عليه.', count($bad))) ?></span>
+        <span class="flex-1"><?= e(t('حسابات تحتاج إعادة ربط ليعمل النشر والرسائل: %s', count($bad))) ?></span>
         <span class="font-medium"><?= e(t('إصلاح ←')) ?></span>
       </a>
     <?php endif; ?>
@@ -414,10 +441,10 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       }
       if ($d['scheduled'] !== null) {
           $next = $scheduled[0]['scheduledFor'] ?? null;
-          $kpis[] = [t('منشورات مجدولة'), $scheduledTotal, '<span class="text-xs text-ink-500">' . e($next ? t('الجاي: %s', fmt_date($next, 'd/m h:i A')) : t('مفيش حاجة مجدولة')) . '</span>', url('posts', ['status' => 'scheduled', 'view' => 'list'])];
+          $kpis[] = [t('منشورات مجدولة'), $scheduledTotal, '<span class="text-xs text-ink-500">' . e($al !== null && $schMore ? t('ضمن أقرب 50 منشورًا للشركة') : '') . ($al !== null && $schMore ? '<br>' : '') . e($next ? t('الجاي: %s', fmt_date($next, 'd/m h:i A')) : t('مفيش حاجة مجدولة')) . '</span>', url('posts', ['status' => 'scheduled', 'view' => 'list'])];
       }
       if ($d['convs'] !== null) {
-          $kpis[] = [t('رسائل غير مقروءة'), $unreadTotal, '<span class="text-xs text-ink-500">' . e(count($convs) >= 30 ? t('من أحدث 30 محادثة فقط') : t('في %s محادثة', count($unread))) . '</span>', url('inbox')];
+          $kpis[] = [t('رسائل غير مقروءة'), $unreadTotal, '<span class="text-xs text-ink-500">' . e($convFull ? t('من أحدث 30 محادثة فقط') : t('في %s محادثة', count($unread))) . '</span>', url('inbox')];
       }
       if ($d['daily'] !== null) {
           $chg = $change === null ? ($last7 > 0 ? '<span class="text-xs font-medium text-lime-700">' . e(t('جديد')) . '</span>' : '') : '<span class="text-xs font-medium ' . ($change >= 0 ? 'text-lime-700' : 'text-red-600') . '">' . ($change >= 0 ? '▲ ' : '▼ ') . abs($change) . '%</span>';
@@ -426,7 +453,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       foreach ($kpis as [$l, $v, $extra, $href]): ?>
         <a href="<?= e($href) ?>" class="card p-5 hover:border-brand-300 hover:shadow-md hover:shadow-ink-900/5 hover:-translate-y-0.5 transition">
           <div class="text-sm text-ink-500"><?= e($l) ?></div>
-          <div class="flex items-end justify-between gap-2 mt-3">
+          <div class="flex flex-wrap items-end justify-between gap-2 mt-3">
             <div class="text-3xl font-semibold text-ink-900 tabular-nums" data-count="<?= (int)$v ?>"><?= e(number_format((int)$v)) ?></div>
             <?= $extra ?>
           </div>
@@ -457,7 +484,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       <?php if ($d['convs'] !== null): ?>
       <div class="card lg:col-span-2 flex flex-col" data-w="inbox">
         <div class="px-5 py-4 flex items-center justify-between">
-          <b class="text-ink-900"><?= e(t('محادثات مستنية رد')) ?></b>
+          <b class="text-ink-900"><?= e($unread || !$convs ? t('محادثات مستنية رد') : t('أحدث المحادثات')) ?></b>
           <a class="link text-sm" href="<?= e(url('inbox')) ?>"><?= e(t('عرض الكل')) ?></a>
         </div>
         <?php $show = $unread ?: array_slice($convs, 0, 5); foreach (array_slice($show, 0, 5) as $c): ?>
@@ -471,8 +498,8 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
             <?php if (!empty($c['unreadCount'])): ?><span class="bg-red-600 text-white text-[11px] rounded-full px-2 py-0.5"><?= (int)$c['unreadCount'] ?></span><?php endif; ?>
           </a>
         <?php endforeach; ?>
-        <?php if (!$convs): ?><p class="px-5 pb-6 text-sm text-ink-500"><?= e($e['convs'] ? $e['convs'] : t('مفيش رسائل.')) ?></p><?php elseif (!$unread): ?>
-          <p class="px-5 py-3 border-t border-ink-100 text-xs text-lime-700 flex items-center gap-1.5"><?= ui_icon('check', 'w-4 h-4') ?><?= e(trim(str_replace('👌', '', t('كل الرسائل مقروءة 👌')))) ?></p><?php endif; ?>
+        <?php if (!$convs): ?><p class="px-5 pb-6 text-sm text-ink-500"><?= e(!empty($e['convs']) ? $e['convs'] : t('مفيش رسائل.')) ?></p><?php elseif (!$unread): ?>
+          <p class="px-5 py-3 border-t border-ink-100 text-xs text-lime-700 flex items-center gap-1.5"><?= ui_icon('check', 'w-4 h-4') ?><?= e($convFull ? t('أحدث 30 محادثة كلها مقروءة') : t('كل الرسائل مقروءة')) ?></p><?php endif; ?>
       </div>
       <?php endif; ?>
 
@@ -490,7 +517,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <script>
         (function () {
           var b = document.getElementById('dash-ads-body'); if (!b || b.dataset.on) return; b.dataset.on = '1';
-          fetch(<?= json_encode(url('dashboard', ['ajax' => 'ads'] + (!empty($_GET['refresh']) ? ['refresh' => 1] : []))) ?>, { credentials: 'same-origin' }).then(function (r) { if (!r.ok || r.redirected) throw 0; return r.text(); }).then(function (h) {
+          fetch(<?= json_encode(url('dashboard', ['ajax' => 'ads'])) ?>, { credentials: 'same-origin' }).then(function (r) { if (!r.ok || r.redirected) throw 0; return r.text(); }).then(function (h) {
             if (!h.trim()) { document.getElementById('dash-ads').remove(); return; }
             b.outerHTML = '<div>' + h + '</div>';
           }).catch(function () { b.classList.remove('animate-pulse'); b.textContent = <?= json_encode(t('ما قدرناش نحمّل الإعلانات')) ?>; });
@@ -531,13 +558,13 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       <?php endif; ?>
 
       <!-- آخر التعليقات -->
-      <?php if ($d['comments'] !== null): ?>
+      <?php if (can('comments.reply') && $z && ($d['comments'] !== null || !$wantCm)): ?>
       <div class="card" data-w="comments">
         <div class="px-5 py-4 flex items-center justify-between">
           <b class="text-ink-900"><?= e(t('منشورات عليها تعليقات')) ?></b>
           <a class="link text-sm" href="<?= e(url('comments')) ?>"><?= e(t('عرض الكل')) ?></a>
         </div>
-        <?php foreach ($d['comments'] as $p): ?>
+        <?php foreach ((array)$d['comments'] as $p): ?>
           <a href="<?= e(url('comments', ['post' => $p['id'], 'a' => $p['accountId']])) ?>" class="flex items-center gap-3 px-5 py-3 border-t border-ink-100 hover:bg-ink-50 transition">
             <span class="relative shrink-0">
               <?php if (!empty($p['picture'])): ?><img src="<?= e($p['picture']) ?>" class="w-10 h-10 rounded-lg object-cover bg-ink-100" loading="lazy" referrerpolicy="no-referrer" alt=""><?php else: ?><span class="w-10 h-10 rounded-lg bg-ink-100 block"></span><?php endif; ?>
@@ -547,7 +574,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
             <span class="badge"><?= (int)($p['commentCount'] ?? 0) ?></span>
           </a>
         <?php endforeach; ?>
-        <?php if (!$d['comments']): ?><p class="px-5 pb-5 text-sm text-ink-500"><?= e(t('مفيش منشورات عليها تعليقات.')) ?></p><?php endif; ?>
+        <?php if (!$d['comments']): ?><p class="px-5 pb-5 text-sm text-ink-500"><?= e($wantCm ? t('مفيش منشورات عليها تعليقات.') : t('تُحمّل التعليقات بعد إظهار هذا القسم وإنهاء التخصيص.')) ?></p><?php endif; ?>
       </div>
       <?php endif; ?>
 
@@ -576,8 +603,8 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
           <div class="flex items-start gap-3 px-5 py-2.5 border-t border-ink-100 text-sm">
             <?= avatar(null, (string)($a['name'] ?? '?'), 'w-7 h-7') ?>
             <div class="flex-1 min-w-0">
-              <span class="text-ink-800"><b class="font-medium"><?= e($a['name'] ?? t('عضو سابق')) ?></b> <?= e(dash_action((string)$a['action'])) ?><?php if (($a['n'] ?? 1) > 1): ?> <span class="ms-1 rounded-md bg-ink-100 text-ink-600 px-1.5 py-0.5 text-[10px] tabular-nums">×<?= (int)$a['n'] ?></span><?php endif; ?></span>
-              <span class="dash-rel block text-[11px] text-ink-400" data-ago="<?= (int)($a['ago'] ?? 0) ?>"><?= e(substr((string)$a['created_at'], 0, 16)) ?></span>
+              <span class="text-ink-800"><b class="font-medium"><?= e($a['name'] ?? (empty($a['user_id']) ? t('النظام') : t('عضو سابق'))) ?></b> <?= e(dash_action((string)$a['action'])) ?><?php if (($a['n'] ?? 1) > 1): ?> <span class="ms-1 rounded-md bg-ink-100 text-ink-600 px-1.5 py-0.5 text-[10px] tabular-nums">×<?= (int)$a['n'] ?></span><?php endif; ?></span>
+              <span class="dash-rel block text-[11px] text-ink-400" data-ago="<?= (int)($a['ago'] ?? 0) ?>"><?= e(fmt_date((string)$a['created_at'], 'd/m h:i A')) ?></span>
             </div>
           </div>
         <?php endforeach; ?>
@@ -586,8 +613,8 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     </div>
     <script>window.DSX = <?= json_encode(['ws' => (int)ws('id'), 'tzOff' => (new DateTime('now', $tz))->getOffset(),
       'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'ar' => lang() === 'ar', 'up' => t('تحريك لأعلى'), 'down' => t('تحريك لأسفل'), 'now' => t('دلوقتي'), 'chars' => t('حرف'),
-      'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم، واسحب البطاقات السفلية لإعادة ترتيبها.'),
-      'names' => ['brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
+      'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم. رتّب البطاقات السفلية بالسحب أو بأزرار الأسهم.'),
+      'names' => ['aiteam' => t('فريق الوكلاء'), 'journey' => t('رحلة شركتك'), 'myday' => t('شغلك النهارده في العملاء'), 'ads' => t('الإعلانات'), 'brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/dashboard.js?v=<?= asset_v('assets/dashboard.js') ?>"></script>
     <?php
 }, ['hideTitle' => true, 'full' => true]);
