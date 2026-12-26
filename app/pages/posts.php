@@ -298,7 +298,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $base = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);
                 if (!$base) throw new ZernioException(t('اختار تاريخ ووقت النشر.'));
                 $gap = max(0, min(60, (int)($_POST['gap'] ?? 0)));
-                $dt = (clone $base)->modify('+' . ($gap * array_search($id, $ids, true)) . ' day');
+                $dt = (clone $base)->modify('+' . ($gap * (max(0, min(5000, (int)($_POST['off'] ?? 0))) + (int)array_search($id, $ids, true))) . ' day');
                 if ($dt < new DateTime('now', $tz)) throw new ZernioException(t('وقت النشر لازم يكون في المستقبل.'));
                 ps_repost($z, $id, $dt); log_activity('post.repost', $id . ' ' . $dt->format('Y-m-d H:i'));
             } elseif ($op === 'retry') {
