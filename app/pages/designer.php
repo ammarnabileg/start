@@ -24,8 +24,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $f['name'] .= (($_POST['fmt'] ?? '') === 'jpg' ? '.jpg' : '.png');
         try { if (preg_match('/[^\x20-\x7E]/', (string)$f['name'])) { $fx = pathinfo((string)$f['name'], PATHINFO_EXTENSION) ?: 'png'; $lat = function_exists('transliterator_transliterate') ? trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower((string)transliterator_transliterate('Any-Latin; Latin-ASCII', pathinfo((string)$f['name'], PATHINFO_FILENAME)))), '-') : ''; $f['name'] = (strlen($lat) >= 3 ? substr($lat, 0, 50) . '-' . date('md-Hi') : 'design-' . date('Ymd-His')) . '.' . $fx; } // اسم الملف لاتيني ويحتفظ بمعنى الاسم
         $row = media_store_upload($wid, $f, 'Designs'); } catch (Throwable $e) { $J(['error' => $e->getMessage()], 422); }
-        $did = (int)($_POST['design'] ?? 0);
-        if ($did && empty($row['dup'])) { $pk = 'dz_exp_' . $wid . '_' . $did; $prev = (int)setting($pk, '0'); if ($prev && $prev !== (int)$row['id'] && empty($_POST['keep'])) { $pr = media_get($wid, $prev); if ($pr && empty($pr['deleted_at']) && (string)$pr['folder'] === 'Designs') { $uq = db()->prepare('SELECT COUNT(*) FROM media_usage WHERE workspace_id = ? AND file_id = ?'); $uq->execute([$wid, $prev]); if (!(int)$uq->fetchColumn()) media_trash($wid, [$prev]); } } save_setting($pk, (string)(int)$row['id']); }
         log_activity('designer.save', (string)$row['id']);
         $J(['ok' => true, 'id' => $row['id'], 'url' => $row['url'], 'compose' => url('compose', ['lib' => $row['id']])]);
     }
@@ -108,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'drename' || $act === 'ddup') { // مشاريعي: إعادة تسمية ونسخة
         $id = (int)($_POST['id'] ?? 0); $mine = can('posts.manage') ? '' : ' AND user_id = ' . (int)(current_user()['id'] ?? 0);
         if ($act === 'drename') { $nm = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120); if ($nm === '') $J(['error' => t('اكتب اسمًا للمشروع.')], 400);
-            $st = db()->prepare('UPDATE designs SET name = ? WHERE id = ? AND workspace_id = ?' . $mine); $st->execute([$nm, $id, $wid]); $J($st->rowCount() ? ['ok' => true] : ['ok' => false, 'error' => t('يمكنك تعديل مشاريعك فقط.')]); }
+            $st = db()->prepare('UPDATE designs SET name = ? WHERE id = ? AND workspace_id = ?' . $mine); $st->execute([$nm, $id, $wid]); $rq = db()->prepare('SELECT updated_at FROM designs WHERE id = ? AND workspace_id = ?'); $rq->execute([$id, $wid]); $rv = (string)$rq->fetchColumn(); $J($st->rowCount() ? ['ok' => true, 'rev' => $rv] : ['ok' => false, 'error' => t('يمكنك تعديل مشاريعك فقط.')]); }
         $st = db()->prepare('SELECT * FROM designs WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); $r = $st->fetch(); if (!$r) $J(['error' => t('التصميم مش موجود.')], 404);
         db()->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, (int)(current_user()['id'] ?? 0), mb_substr($r['name'] . ' - ' . t('نسخة'), 0, 120), $r['w'], $r['h'], $r['pages'], $r['data'], $r['thumb']]);
         $J(['ok' => true, 'id' => (int)db()->lastInsertId()]);
@@ -454,7 +452,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       fetch(window.DZ.cpurl + '&plan=' + window.DZ.cpplan, { method:'POST', body: fd, credentials:'same-origin' })
         .then(function(r){ return r.json(); }).then(function(j){ btn.disabled=false; btn.innerHTML=old;
           if (!j.ok) { if(window.fxToast) fxToast(window.DZX.L.err||'خطأ','error'); return; }
-          if(window.fxToast) fxToast('تم الحفظ ✓'); try{ window.parent.postMessage({ dzSaved:true }, '*'); }catch(e){} })
+          window.dzDirty=false; if(window.fxToast) fxToast(<?= json_encode(t('تم الحفظ'), JSON_UNESCAPED_UNICODE) ?>); try{ window.parent.postMessage({ dzSaved:true }, '*'); }catch(e){} })
         .catch(function(){ btn.disabled=false; btn.innerHTML=old; if(window.fxToast) fxToast('تعذّر الحفظ','error'); });
     });
   })();

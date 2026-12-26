@@ -153,11 +153,11 @@
     var d = e.target.closest('[data-ddel]'); if (d) { e.stopPropagation(); var id = +d.dataset.ddel, nm = (mineAll.filter(function (x) { return x.id === id; })[0] || {}).name || '';
       window.dzAsk(L.delQ.replace('%s', nm), { danger: true, title: L.delT, ok: L.del }).then(function (ok) { if (ok) delLater(id, nm); }); return; }
     var r = e.target.closest('[data-dren]'); if (r) { e.stopPropagation(); var rid = +r.dataset.dren, cur0 = (mineAll.filter(function (x) { return x.id === rid; })[0] || {}).name || '';
-      window.dzAsk(L.renameQ, { title: L.rename, ok: L.saveName, input: cur0, }).then(function (v) { if (!v || v === cur0) return; post({ action: 'drename', id: rid, name: v }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); if (rid === designId) $('dz-name').value = v; mine(); }); }); return; }
+      window.dzAsk(L.renameQ, { title: L.rename, ok: L.saveName, input: cur0, }).then(function (v) { if (!v || v === cur0) return; post({ action: 'drename', id: rid, name: v }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); if (rid === designId) { $('dz-name').value = v; if (j.rev) rev = j.rev; } mine(); }); }); return; }
     var u = e.target.closest('[data-ddup]'); if (u) { e.stopPropagation(); post({ action: 'ddup', id: u.dataset.ddup }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(L.duped); mine(); }); return; }
     var o = e.target.closest('[data-dopen]'); if (o) openDesign(+o.dataset.dopen); });
   // تغيير الاسم من الشريط العلوي يتحفظ للمشروع المفتوح
-  $('dz-name').addEventListener('change', function () { var v = this.value.trim(); if (designId && v) post({ action: 'drename', id: designId, name: v }).then(function () { mine(); }); });
+  $('dz-name').addEventListener('change', function () { var v = this.value.trim(); if (designId && v) post({ action: 'drename', id: designId, name: v }).then(function (j) { if (j && j.ok && j.rev) rev = j.rev; mine(); }); });
   MORE.dsave = saveDesign;
   MORE['new'] = function (force) { if (force !== true && cv.getObjects().length) return window.dzAsk(L.newQ, { title: L.newT, ok: L.newOk, icon: '+' }).then(function (ok) { if (ok) MORE['new'](true); }); gen++; designId = 0; rev = ''; openBy = ''; canSave = true; okOther = false; clearTimeout(autoT); window.dzDirty = false; pages = [null]; cur = 0; $('dz-name').value = L.untitled; X.setLock(true); cv.clear(); cv.setBackgroundColor('#ffffff', function () {}); X.setLock(false); cv.requestRenderAll(); X.resetHist(); drawPages(); };
 
