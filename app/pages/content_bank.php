@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             save_setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), json_encode($accs));
             $J(['ok' => true, 'results' => cpl_publish($z, $ids, $accs, $type, array_values($times))]);
         }
-    } catch (Throwable $e) { if ($e instanceof PDOException || !($e instanceof RuntimeException)) { error_log('content_bank: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('حصلت مشكلة. حاول مرة أخرى.')]); } $J(['ok' => false, 'error' => $e->getMessage()]); }
+    } catch (Throwable $e) { if ($e instanceof PDOException || $e instanceof Error) { error_log('content_bank: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('حصلت مشكلة. حاول مرة أخرى.')]); } $J(['ok' => false, 'error' => $e->getMessage()]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
@@ -128,7 +128,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         <div id="cb-prev" class="text-xs text-ink-500"></div>
       </div>
     </div>
-    <div id="cb-list" class="grid md:grid-cols-2 2xl:grid-cols-3 gap-3"></div>
+    <div id="cb-list" class="grid md:grid-cols-2 gap-3 cb-grid"></div>
     <?php endif; ?>
     <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="assets/content-bank.js?v=<?= asset_v('assets/content-bank.js') ?>"></script>

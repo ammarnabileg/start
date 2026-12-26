@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($a === 'delete') { try { db()->prepare('DELETE FROM cp_jobs WHERE plan_id = ? AND workspace_id = ? AND status IN ("queued","skipped")')->execute([$pid, $wid]); } catch (Throwable $e) {} save_setting('cpl_hold_' . $pid, '');
             db()->prepare('DELETE FROM cp_items WHERE plan_id = ? AND workspace_id = ? AND status IN ("pending","skipped","draft","rejected","approved")')->execute([$pid, $wid]); $st = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ?'); $st->execute([$pid]); if (!(int)$st->fetchColumn()) db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); else db()->prepare('UPDATE cp_plans SET status = "done" WHERE id = ?')->execute([$pid]); $J(['ok' => true]); }
-    } catch (Throwable $e) { if ($e instanceof PDOException || !($e instanceof RuntimeException)) { error_log('content_plan: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('حصلت مشكلة. حاول مرة أخرى.')]); } $J(['ok' => false, 'error' => $e->getMessage()]); }
+    } catch (Throwable $e) { if ($e instanceof PDOException || $e instanceof Error) { error_log('content_plan: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('حصلت مشكلة. حاول مرة أخرى.')]); } $J(['ok' => false, 'error' => $e->getMessage()]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
@@ -590,7 +590,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
     <div class="card divide-y divide-ink-100">
       <?php foreach ($plans as $p): $st = ['generating' => [t('جارٍ التوليد'), 'badge-amber'], 'paused' => [t('متوقفة'), 'badge-amber'], 'review' => [t('للمراجعة'), 'badge-green'], 'done' => [t('مكتملة'), ''], 'topics' => [t('أفكار بانتظار مراجعتك'), 'badge-amber']][$p['status']] ?? [t('غير معروفة'), '']; if ($p['status'] === 'review' && (int)$p['cnt'] > 0 && (int)$p['approved'] >= (int)$p['cnt']) $st = [t('معتمدة كلها'), 'badge-green']; ?>
       <div class="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-ink-50" data-plan="<?= (int)$p['id'] ?>">
-        <a href="<?= e(url('content_plan', ['plan' => $p['id']])) ?>" class="min-w-0 flex-1 max-sm:basis-full"><b class="block truncate text-ink-900" data-pname><?= e($p['name']) ?></b><span class="text-xs text-ink-500" dir="ltr"><?= e(fmt_date((string)$p['created_at'], 'd/m/Y H:i')) ?></span></a>
+        <a href="<?= e(url('content_plan', ['plan' => $p['id']])) ?>" class="min-w-0 flex-1 cpl-pn"><b class="block truncate text-ink-900" data-pname><?= e($p['name']) ?></b><span class="text-xs text-ink-500" dir="ltr"><?= e(fmt_date((string)$p['created_at'], 'd/m/Y H:i')) ?></span></a>
         <span class="text-xs text-ink-500"><?= e(t('%s من %s جاهز', (int)$p['ready'], (int)$p['cnt'])) ?> · <?= e(t('%s معتمد', (int)$p['approved'])) ?></span>
         <span class="badge <?= $st[1] ?>"><?= e($st[0]) ?></span>
         <div class="flex items-center gap-1 shrink-0">

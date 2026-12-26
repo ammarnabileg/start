@@ -156,9 +156,9 @@
         var en = (typeof C !== 'undefined' && C.lang === 'en');
         var n = parseInt(d.count, 10) || 0, q = (d.img_q === 'medium') ? 'medium' : 'high', ic = (typeof C !== 'undefined' && C.imgCost) ? C.imgCost[q] : null;
         if (ic && n) est.innerHTML = '🖼️ ' + (en ? 'Est. image cost' : 'تكلفة الصور التقديرية') + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + (en ? 'text & video by usage' : 'النص والفيديو حسب الاستهلاك') + '</span>';
-        else if (C.txtCost && n) est.innerHTML = (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + (en ? 'from the average of your previous plans' : 'من متوسط خططك السابقة') + ')</span>';
+        else if (C.txtCost > 0 && n) est.innerHTML = (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + (en ? 'from the average of your previous plans' : 'من متوسط خططك السابقة') + ')</span>';
         else est.innerHTML = '<span class="text-ink-400">' + (en ? 'Cost shows after generation by actual usage.' : 'التكلفة تظهر حسب الاستهلاك بعد التوليد.') + '</span>';
-        if (ic && n && C.txtCost) est.innerHTML += '<br>' + (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2);
+        if (ic && n && C.txtCost > 0) est.innerHTML += '<br>' + (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2);
       }
     }
     var s0 = 0; try { s0 = +(sessionStorage.getItem(key + '_s') || 0); } catch (e) {} show(dr && dr.goal ? s0 : 0);
@@ -259,7 +259,7 @@
     W.addEventListener('submit', function (e) {
       e.preventDefault(); var d = collect(); if (!d.goal.trim()) { W.goal.focus(); return toast(T.needGoal, 'error'); }
       var b = $('button.btn-primary', W); b.disabled = true;
-      post({ action: 'create', data: JSON.stringify(d) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } ls(key, null); location.href = j.url; })
+      clearTimeout(wzT); post({ action: 'create', data: JSON.stringify(d) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } ls(key, null); location.href = j.url; })
         .catch(function () { b.disabled = false; toast(T.offline, 'error'); }); // المسودة لسه محفوظة
     });
     return;
