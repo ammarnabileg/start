@@ -2328,4 +2328,5 @@ return [
     "لا توجد نسخ سابقة لهذا القسم بعد." => "No earlier versions of this section yet.",
     "استرجاع هذه النسخة سيستبدل محتوى القسم الحالي. هل تريد المتابعة؟" => "Restoring this version replaces the section's current content. Continue?",
     "أقسام قاعدة المعرفة" => "Knowledge base sections",
+    "عنوان البريد غير مكتمل؛ بقي العنوان المحفوظ سابقًا." => "The email address is incomplete; the previously saved address was kept.",
 ];
