@@ -51,7 +51,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'breac
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
     $role = (string)($_POST['role'] ?? 'editor');
-    if (!valid_role($role)) $role = 'editor';
+    if (!valid_role($role)) {
+        if (isset($_POST['role']) && in_array($action, ['role', 'invite_email', 'invite_link'], true)) { flash('error', t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.')); redirect(url('team')); }
+        $role = 'editor';
+    }
+    // منح الملكية يعطي حق إزالة المالك الحالي، فيشترط ما يشترطه نقلها
+    $pwOk = function () use ($me) { if (!empty($_SESSION['impersonator'])) return false; $q = db()->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([$me['id']]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); };
     // مفيش حد يدعو أو يعيّن بصلاحيات أكتر من صلاحياته (إلا المالك)
     $myPerms = array_filter(all_permissions(), 'can');
     if (!is_ws_owner() && in_array($action, ['invite_email', 'invite_link'], true) && array_diff(role_permissions($role, (int)ws('id')), $myPerms)) { flash('error', t('لا يمكنك منح دور فيه صلاحيات أكثر من صلاحياتك.')); redirect(url('team')); }
@@ -152,6 +157,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->beginTransaction();
             try {
+                $no = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE"); $no->execute([$wid, $uid]);
+                if (!$no->fetchColumn()) throw new RuntimeException('target left');
                 $pdo->prepare("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = ? AND user_id = ? AND status = 'active'")->execute([$wid, $uid]);
                 $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$myNew, $wid, $me['id']]);
                 $pdo->commit();
@@ -166,6 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'invite_email') {
         $email = strtolower(trim((string)($_POST['email'] ?? '')));
+        if ($role === 'owner') { flash('error', t('لا تُمنح الملكية بدعوة. ادعُه بدور آخر، ثم اجعله مالكًا بعد انضمامه.')); redirect(url('team') . '#inv'); }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             flash('error', t('الإيميل مش صحيح.'));
             redirect(url('team'));
@@ -189,6 +197,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', $sent ? t('أُرسلت الدعوة بالبريد، وتظهر له أيضًا داخل المنصة ليقبلها أو يرفضها.') : t('ظهرت له الدعوة داخل المنصة. تعذر إرسال البريد، فأخبره بنفسك.'));
             }
         } else {
+            $oi = $pdo->prepare('SELECT role FROM workspace_invites WHERE workspace_id = ? AND email = ? AND expires_at > NOW()'); $oi->execute([$wid, $email]);
+            foreach ($oi->fetchAll(PDO::FETCH_COLUMN) as $or) if ($above($or)) { flash('error', t('لهذا البريد دعوة بصلاحيات أعلى من صلاحياتك، فلا يمكنك استبدالها.')); redirect(url('team') . '#inv'); }
             $pdo->prepare("DELETE FROM workspace_invites WHERE workspace_id = ? AND email = ?")->execute([$wid, $email]);
             $token = make_invite($pdo, $wid, $email, $role, (int)$me['id'], 14);
             $_SESSION['new_invite_link'] = ['url' => invite_url($token), 'for' => $email];
@@ -240,6 +250,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('لا يمكنك تعديل أو إزالة عضو لديه صلاحيات أكثر منك.'));
         } elseif ($action === 'role' && !is_ws_owner() && array_diff(role_permissions($role, $wid), $myPerms)) {
             flash('error', t('لا يمكنك منح دور فيه صلاحيات أكثر من صلاحياتك.'));
+        } elseif ($action === 'role' && $role === $current) {
+            flash('info', t('هذا هو دوره الحالي، فلم يتغير شيء.'));
+        } elseif ($action === 'role' && $role === 'owner' && !$pwOk()) {
+            flash('error', !empty($_SESSION['impersonator']) ? t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.') : t('كلمة المرور غير صحيحة.'));
         } elseif ($action === 'role') {
             $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$role, $wid, $uid]);
             log_activity('team.role', $uid . ' ' . $current . ' -> ' . $role);
@@ -273,7 +287,7 @@ try {
 
 $zAccs = []; if (can('team.manage')) { try { $zt = zernio_or_null(); if ($zt) $zAccs = $zt->accounts(zernio_profile()); } catch (Throwable $e) {} }
 render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, $me, $newLink, $w, $act, $zAccs, $tlog) {
-    $select = function (bool $pub = false) {
+    $select = function (bool $pub = false) { // true = بلا دور المالك
         $h = '<select name="role" class="input" aria-label="' . e(t('الدور')) . '">';
         foreach (role_options() as $k => $l) {
             if ($k === 'owner' && ($pub || !is_ws_owner())) continue;
@@ -589,7 +603,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <form method="post" class="space-y-3" data-i="e" data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_email">
           <input name="email" type="email" required placeholder="<?= e(t('البريد الإلكتروني')) ?>" aria-label="<?= e(t('البريد الإلكتروني')) ?>" class="input" dir="ltr">
-          <?= $select() ?>
+          <?= $select(true) ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <button class="btn-primary w-full"><?= e(t('إرسال الدعوة')) ?></button>
           <p class="text-xs text-ink-500"><?= e(t('نرسل إليه الدعوة بالبريد. إن كان له حساب ظهرت له داخل المنصة أيضًا، وإلا عُرض لك الرابط لترسله بنفسك إن أردت.')) ?></p>
@@ -611,6 +625,10 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       </div></dialog>
     </div>
     <?php $rc = []; foreach ($matrixRoles as $r) { $gs = []; foreach (permission_catalog() as $g => $ps) if (array_intersect(array_keys($ps), $r[2])) $gs[] = $g; $rc[$r[0]] = t('%s صلاحية من %s', count($r[2]), count(all_permissions())) . ($gs ? ' · ' . implode('، ', array_slice($gs, 0, 8)) . (count($gs) > 8 ? '…' : '') : ''); } ?>
+    <dialog id="tm-own" class="card p-5" style="max-width:420px;width:92vw" aria-labelledby="tm-own-t"><form method="post" class="grid gap-3"><?= csrf_field() ?><input type="hidden" name="action" value="role"><input type="hidden" name="role" value="owner"><input type="hidden" name="user_id" value="">
+      <h2 id="tm-own-t" class="font-bold text-ink-900"><?= e(t('منح ملكية الشركة')) ?></h2><p class="text-sm text-ink-600" data-n></p>
+      <label class="text-sm text-ink-700"><?= e(t('كلمة مرورك للتأكيد')) ?><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"></label>
+      <div class="flex gap-2 justify-end"><button type="button" class="btn-ghost" onclick="this.closest('dialog').close()"><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('منح الملكية')) ?></button></div></form></dialog>
     <script>
     (function () {
       var q = document.getElementById('tm-q'), rl = document.getElementById('tm-role'), RC = <?= json_encode($rc, JSON_UNESCAPED_UNICODE) ?>;
@@ -633,6 +651,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       // تغيير الدور: تأكيد بنافذة المنصة، وإلغاء التأكيد يعيد القيمة السابقة
       document.addEventListener('change', function (e) {
         var sel = e.target; if (!sel.matches || !sel.matches('select[data-rsel]')) return;
+        if (sel.value === 'owner' && sel.dataset.prev !== 'owner') { var od = document.getElementById('tm-own'), of = od.querySelector('form'); of.elements.user_id.value = sel.form.elements.user_id.value; of.elements.current.value = ''; od.querySelector('[data-n]').textContent = TM.role.replace('%1', sel.dataset.n).replace('%2', sel.options[sel.selectedIndex].text) + ' ' + TM.ownerWarn; sel.value = sel.dataset.prev; od.showModal(); of.elements.current.focus(); return; }
         var nw = sel.options[sel.selectedIndex].text, msg = (sel.dataset.self === '1' ? TM.selfRole : TM.role).replace('%1', sel.dataset.n).replace('%2', nw) + (sel.value === 'owner' ? ' ' + TM.ownerWarn : '');
         (window.fxAsk ? window.fxAsk(msg, { ok: TM.change, danger: sel.dataset.self === '1' || sel.value === 'owner' }) : Promise.resolve(window.confirm(msg))).then(function (y) {
           if (!y) { sel.value = sel.dataset.prev; return; }

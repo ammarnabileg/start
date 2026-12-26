@@ -34,7 +34,7 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")
             ->execute([mb_substr($old['name'], 0, 120), $old['email'], password_hash($pass, PASSWORD_DEFAULT)]);
         $uid = (int)$pdo->lastInsertId();
-        claim_email_invites($uid, $old['email']);
+        // لا تُسلَّم الدعوات هنا: البريد لم يُثبت بعد. رابط الدعوة المرسل إلى البريد هو الإثبات، وتبقى الدعوة حتى يفتحه
         session_regenerate_id(true);
         $_SESSION['uid'] = $uid;
         try { $pdo->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'register')")->execute([$uid]); } catch (Throwable $e) {} // current_user() متخزن null من أول الصفحة
