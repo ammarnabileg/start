@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($f) cpl_save_item((int)$it['id'], $f);
             $J(['ok' => true]);
         }
-        if ($a === 'back') { $J(['ok' => true, 'n' => cpl_set_status($ids, 'draft')]); }
+        if ($a === 'back') { if (!can('posts.manage')) $J(['ok' => false, 'error' => t('اعتماد المنشورات ورفضها واستيراد الملفات متاح لمن يملك صلاحية إدارة المنشورات.')], 403); $J(['ok' => true, 'n' => cpl_set_status($ids, 'draft')]); }
         if ($a === 'spread') { $J(['ok' => true, 'times' => cpl_spread((string)($_POST['start'] ?? ''), (int)($_POST['every'] ?? 24), count($ids), (int)($_POST['from'] ?? 9), (int)($_POST['to'] ?? 21))]); }
         if ($a === 'publish') {
             if (!$z) $J(['ok' => false, 'error' => $zerr ?: t('اربط حساب النشر أولًا.')]);
@@ -57,7 +57,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     $saved = json_decode((string)setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), '[]'), true) ?: [];
     $T = [
         'all' => t('تحديد الكل'), 'clearSel' => t('إلغاء التحديد'), 'sel' => t('%s محدد'), 'now' => t('انشر الآن'), 'queue' => t('أضف للطابور'), 'sched' => t('جدولة'), 'back' => t('إرجاع للمراجعة'), 'attach' => t('أرفق صورة/فيديو'), 'more' => t('+ صورة أو فيديو'), 'bulkAttach' => t('أرفق صورًا للمحدد بالترتيب'), 'bulkDone' => t('تم إرفاق %s ملف.'), 'bulkNone' => t('حدّد أولًا العناصر التي تريد الرفع لها.'), 'bulkExtra' => t('اخترت %s ملف، والمحدد %s عنصر. الملفات الزائدة لن تُرفع. هل تتابع؟'), 'carNote' => t('للكاروسيل: أرفق الصور الخمس بالترتيب.'), 'change' => t('غيّر'), 'remove' => t('إزالة'),
-        'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'img' => t('برومبت الصورة'), 'vid' => t('برومبت الفيديو'), 'car' => t('الكاروسيل'), 'li' => 'LinkedIn', 'x' => 'X',
+        'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'img' => t('برومبت الصورة'), 'vid' => t('برومبت الفيديو'), 'car' => t('الكاروسيل'), 'li' => t('النص الطويل'), 'x' => t('النص القصير'), 'selOne' => t('تحديد المنشور'), 'qc' => t('تنبيهات جودة: %s'),
         'hl' => t('العنوان'), 'saved' => t('تم الحفظ ✓'), 'editBtn' => t('تعديل'), 'viewBtn' => t('عرض'), 'close' => t('إغلاق'), 'cancel' => t('إلغاء'), 'save2' => t('حفظ التعديلات'),
         's_approved' => t('جاهز'), 's_scheduled' => t('مجدول %s'), 's_queued' => t('في الطابور'), 's_published' => t('تم النشر'),
         'accounts' => t('الحسابات'), 'noAcc' => t('اختر حسابًا واحدًا على الأقل.'), 'askNow' => t('نشر %s منشور الآن على %s حساب؟'), 'done' => t('تم: %s، فشل: %s'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'),
@@ -68,7 +68,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     <?php $cbN = ['approved' => 0, 'scheduled' => 0, 'queued' => 0, 'published' => 0]; try { $cq = db()->prepare('SELECT status, COUNT(*) n FROM cp_items WHERE workspace_id = ? AND status IN ("approved","scheduled","queued","published") GROUP BY status'); $cq->execute([$wid]); foreach ($cq->fetchAll() as $r0) $cbN[(string)$r0['status']] = (int)$r0['n']; } catch (Throwable $e) {} ?>
     <header class="psx-hero">
       <div class="psx-hi"><?= ui_icon('layers', 'w-6 h-6') ?></div>
-      <div class="min-w-0"><h1><?= e(t('منشورات جاهزة للنشر')) ?></h1><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من البرومبت بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
+      <div class="min-w-0"><h1><?= e(t('منشورات جاهزة للنشر')) ?></h1><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من وصفها بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
       <div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div>
     </header>
     <div class="wsx-kpis mb-4">
@@ -98,7 +98,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         .catch(function () { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; toast('!', 'error'); }); }); })();</script>
     <?php else: ?><p class="text-xs text-ink-400 mb-3"><a class="link" href="<?= e(url('content_bank', ['hf' => 1])) ?>"><?= e(t('مراقبة إصدارات Hugging Face')) ?></a></p>
     <?php endif; ?>
-    <?php if ($zerr): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 mb-4"><?= e($zerr) ?></div><?php endif; ?>
+    <?php if ($zerr): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 mb-4 flex flex-wrap items-center gap-2"><span class="flex-1 min-w-0"><?= e($zerr) ?></span><?php if (can('connectors.manage') || ws('my_role') === 'owner'): ?><a class="btn-ghost !py-1" href="<?= e(url('connectors')) ?>"><?= e(t('فتح التكاملات')) ?></a><?php endif; ?></div><?php endif; ?>
     <?php if (!$items): ?><div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('layers', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('المخزون فارغ')) ?></div><div class="ds-state-text"><?= e(t('اكتب خطة محتوى واعتمد منها منشورات، لتجدها هنا جاهزة للنشر والجدولة.')) ?></div><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('content_plan')) ?>"><?= e(t('إنشاء المحتوى')) ?></a></div><?php if (function_exists('is_demo_ws') && is_demo_ws()) { try { $dw = (int)ws('id'); $dp = (int)db()->query('SELECT COUNT(*) FROM cp_plans WHERE workspace_id=' . $dw)->fetchColumn(); $di = (int)db()->query('SELECT COUNT(*) FROM cp_items WHERE workspace_id=' . $dw)->fetchColumn(); $da = (int)db()->query("SELECT COUNT(*) FROM cp_items WHERE workspace_id=$dw AND status='approved'")->fetchColumn(); echo '<div style="font-size:11px;color:rgb(var(--ink-400));margin-top:10px">diag · ws=' . $dw . ' · plans=' . $dp . ' · items=' . $di . ' · approved=' . $da . '</div>'; } catch (Throwable $e) { echo '<div style="font-size:11px;color:#ef4444">diag err: ' . e($e->getMessage()) . '</div>'; } } ?></div></div>
     <?php else: ?>
     <div class="flex flex-wrap items-center gap-2 mb-4 text-sm">
@@ -133,7 +133,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     </div>
     <div id="cb-list" class="grid md:grid-cols-2 gap-3 cb-grid"></div>
     <?php endif; ?>
-    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
+    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'conn' => $accounts ? 1 : 0, 'noConn' => t('اربط حسابات النشر من صفحة التكاملات أولًا.'), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="assets/content-bank.js?v=<?= asset_v('assets/content-bank.js') ?>"></script>
     <?php
 });

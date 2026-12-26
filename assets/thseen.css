@@ -2348,3 +2348,10 @@ html.dark .cb-err{background:rgba(185,28,28,.15);border-color:rgba(185,28,28,.4)
 
 html.dark .cpw-pv{background:#081510;border-color:transparent}
 @media (max-width:640px){form [data-step="3"] p.text-xs,form [data-step="3"] .text-\[11px\]{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}form [data-step="3"]{row-gap:.75rem}}
+
+/* خطة المحتوى: الجولة الثالثة */
+.cp-editing [data-copy],.cp-editing [data-edit],.cp-editing [data-refield],.cp-editing [data-gen1]{display:none!important}
+#cp-ilogo,#cp-itxt,#cp-logo-modal{z-index:200!important}
+.cpl-more-m label{text-align:start;padding:.5rem .7rem;border-radius:.6rem;font-size:.875rem}.cpl-more-m label:hover{background:rgb(var(--ink-50))}
+.cb-card label.link,.cb-card .cb-file+*,a.link[href*="hf=1"]{display:inline-block;padding:6px 4px;min-height:28px}
+.cb-card label.block.link{display:block}

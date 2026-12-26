@@ -190,7 +190,7 @@ return [
     'انت عضو في %s أصلاً.' => 'You\'re already a member of %s.',
     'كـ' => 'as',
     'موافق، انضم' => 'Accept and join',
-    'رفض' => 'Decline',
+    'رفض' => 'Reject',
     'محاولات كتير غلط. استنى 15 دقيقة وجرب تاني.' => 'Too many failed attempts. Wait 15 minutes and try again.',
     'الإيميل أو كلمة السر غلط.' => 'Wrong email or password.',
     'سجّل دخولك' => 'Sign in',

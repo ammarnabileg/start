@@ -155,7 +155,7 @@
       if (est) {
         var en = (typeof C !== 'undefined' && C.lang === 'en');
         var n = parseInt(d.count, 10) || 0, q = (d.img_q === 'medium') ? 'medium' : 'high', ic = (typeof C !== 'undefined' && C.imgCost) ? C.imgCost[q] : null;
-        if (ic && n) est.innerHTML = '🖼️ ' + (en ? 'Est. image cost' : 'تكلفة الصور التقديرية') + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + (en ? 'text & video by usage' : 'النص والفيديو حسب الاستهلاك') + '</span>';
+        if (ic && n) est.innerHTML = (en ? 'Est. image cost' : 'تكلفة الصور التقديرية') + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + (en ? 'text & video by usage' : 'النص والفيديو حسب الاستهلاك') + '</span>';
         else if (C.txtCost > 0 && n) est.innerHTML = (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + (en ? 'from the average of your previous plans' : 'من متوسط خططك السابقة') + ')</span>';
         else est.innerHTML = '<span class="text-ink-400">' + (en ? 'Cost shows after generation by actual usage.' : 'التكلفة تظهر حسب الاستهلاك بعد التوليد.') + '</span>';
         if (ic && n && C.txtCost > 0) est.innerHTML += '<br>' + (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2);
@@ -302,7 +302,7 @@
     if (running) return; running = true;
     (function next() {
       if (P.status !== 'generating' || P.held) { running = false; return; }
-      P._t0 = P._t0 || Date.now(); var tick = setInterval(function () { paintProg({}); }, 1000), poll = setInterval(function () { post({ action: 'status' }).then(function (s) { if (s.ok) { P.log = s.log; P.ready = s.ready; P.human = s.human; P.queue = s.queue; P.held = s.held; } }).catch(function () {}); }, 4000);
+      P._t0 = P._t0 || Date.now(); var tick = setInterval(function () { paintProg({}); }, 1000), poll = setInterval(function () { post({ action: 'status' }).then(function (s) { if (s.ok) { P.log = s.log; P.ready = s.ready; P.human = s.human; P.queue = s.queue; P.held = s.held; } }).catch(function () {}); }, 6000);
       var stopT = function () { clearInterval(tick); clearInterval(poll); };
       post({ action: 'step' }).then(function (j) {
         stopT(); P._t0 = 0; P.busy = !!j.busy;
@@ -332,9 +332,10 @@
     var meta = field === 'linkedin' ? fmt(T.words, words(text)) : field === 'x' ? fmt(T.chars, [].slice.call(text || '').length) : '';
     return '<section class="rounded-xl border border-ink-200 p-3 min-w-0"><div class="flex items-center gap-2 mb-1"><b class="text-xs text-ink-500">' + esc(label) + '</b><span class="text-[11px] ' + (field === 'x' && [].slice.call(text || '').length > 280 ? 'text-red-600' : 'text-ink-400') + '">' + esc(meta) + '</span><span class="flex-1"></span>'
       + '<button type="button" data-copy="' + field + '" class="text-xs link">' + esc(T.copy) + '</button>' + (it.status === 'draft' || it.status === 'approved' || it.status === 'rejected' ? ' <button type="button" data-edit="' + field + '" class="text-xs link">' + esc(T.edit) + '</button>' : '')
-      + (['linkedin', 'x', 'headline', 'image_prompt'].indexOf(field) >= 0 && ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? ' <button type="button" data-refield="' + field + '" class="text-xs link" title="' + esc(T.reField || 'إعادة توليد هذا الحقل فقط') + '">↻</button>' : '')
+      + (['linkedin', 'x', 'headline', 'image_prompt'].indexOf(field) >= 0 && ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? ' <button type="button" data-refield="' + field + '" class="text-xs link" title="' + esc(T.reField || 'إعادة توليد هذا الحقل فقط') + '">↻ ' + esc(T.reFieldBtn) + '</button>' : '')
       + ((field === 'image_prompt' || field === 'video_prompt') && ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? ' <button type="button" data-gen1="' + (field === 'image_prompt' ? 'image' : 'video') + '" class="text-xs font-semibold text-brand-700 hover:underline">' + esc(T.genOne) + '</button>' : '') + '</div>'
       + '<div class="cp-txt text-sm whitespace-pre-wrap break-words" ' + (en ? 'dir="ltr"' : 'dir="auto"') + '>' + esc(text) + '</div>'
+      + ((field === 'image_prompt' || field === 'video_prompt') && C.lang !== 'en' ? '<p class="text-[11px] text-ink-400 mt-1">' + esc(T.enNote) + '</p>' : '')
       + (field === 'image_prompt' ? refStrip(it) : '')
       + '</section>';
   }
@@ -376,7 +377,7 @@
       + '<div class="flex items-center gap-2 mb-1"><b class="text-ink-900">' + esc(T.refsEditTitle || 'مراجع هذا المنشور') + '</b><span class="badge ms-1">#' + it.seq + '</span><button type="button" data-x class="btn-ghost !py-1 !px-2 ms-auto">×</button></div>'
       + '<p class="text-xs text-ink-500 mb-4">' + esc(T.refsEditHint || 'صور خاصة بهذا المنشور فقط تتجاوز مراجع الحملة عند توليد الصورة. المنتج يظهر كما هو، والمراجع للستايل فقط.') + '</p>'
       + '<div class="mb-4"><div class="flex items-center gap-2 mb-2"><b class="text-xs text-emerald-700">🛍️ ' + esc(T.refProductSec || 'صورة المنتج') + '</b><label class="text-xs link ms-auto cursor-pointer">' + esc(T.refUpload || 'رفع صورة') + '<input type="file" accept="image/*" multiple data-up="products" class="hidden"></label></div><div data-prodbox class="flex flex-wrap gap-2"></div></div>'
-      + '<div class="mb-4"><div class="flex items-center gap-2 mb-2"><b class="text-xs text-ink-700">🎨 ' + esc(T.refStyleSec || 'مراجع الستايل') + '</b><label class="text-xs link ms-auto cursor-pointer">' + esc(T.refUpload || 'رفع صورة') + '<input type="file" accept="image/*" multiple data-up="refs" class="hidden"></label></div><div data-refbox class="flex flex-wrap gap-2 mb-2"></div>'
+      + '<div class="mb-4"><div class="flex items-center gap-2 mb-2"><b class="text-xs text-ink-700">' + esc(T.refStyleSec || 'مراجع الستايل') + '</b><label class="text-xs link ms-auto cursor-pointer">' + esc(T.refUpload || 'رفع صورة') + '<input type="file" accept="image/*" multiple data-up="refs" class="hidden"></label></div><div data-refbox class="flex flex-wrap gap-2 mb-2"></div>'
       + '<div class="text-[11px] text-ink-400 mb-1">' + esc(T.refPresets || 'نماذج جاهزة') + '</div><div class="flex flex-wrap gap-2">' + ['1', '2', '3', '4', '5'].map(function (k) { return '<button type="button" data-pre="' + k + '" class="rounded-lg overflow-hidden border border-ink-200"><img src="' + presetThumb(k) + '" class="w-12 h-14 object-cover" alt=""></button>'; }).join('') + '</div></div>'
       + '<div class="flex flex-wrap gap-2 pt-2 border-t border-ink-100"><button type="button" data-save class="btn-primary !py-1.5">' + esc(T.save || 'حفظ') + '</button><button type="button" data-reset class="btn-ghost !py-1.5">' + esc(T.refUsePlan || 'استخدم مراجع الحملة') + '</button><button type="button" data-x class="btn-ghost !py-1.5 ms-auto">' + esc(T.cancel || 'إلغاء') + '</button></div></div>';
     function close() { document.body.removeChild(ov); document.body.style.overflow = ''; }
@@ -448,7 +449,7 @@
     var rawId = (it.media_raw || [])[0] || ms[0];
     return '<div class="mt-3 rounded-xl border border-ink-200 p-3"><div class="flex flex-wrap items-center gap-2 mb-2"><b class="text-xs text-ink-500">' + esc(fm) + '</b>' + chips
       + (canTxt || canLogo ? '<span class="flex-1"></span>' : '')
-      + (canTxt ? '<button type="button" data-itxt-open class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-brand-600 text-[#fff] hover:bg-brand-700">🎨 ' + esc(T.itAdj) + '</button>' : '') + '</div>'
+      + (canTxt ? '<button type="button" data-itxt-open class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-brand-600 text-[#fff] hover:bg-brand-700">' + esc(T.itAdj) + '</button>' : '') + '</div>'
       + (ms.length ? '<div class="flex flex-wrap gap-2">' + ms.map(function (m) { return it.fmt === 'video' ? '<video src="' + esc(murl(m)) + '" controls preload="metadata" playsinline class="w-36 h-48 rounded-lg bg-ink-900 border border-ink-200 object-cover"></video>' : '<a href="' + esc(murl(m)) + '" target="_blank"><img src="' + esc(murl(m, 1)) + '" class="w-24 h-32 object-cover rounded-lg border border-ink-200" alt=""></a>'; }).join('') + '</div>' : '') + '</div>';
   }
   var fl = $('#cp-float');
@@ -479,7 +480,7 @@
     var tb = $('#cp-tobank'); tb.classList.toggle('hidden', !ap); tb.textContent = fmt(T.nApproved, ap) + ' ←';
   }
   var prevIds = [];
-  function load() { return post({ action: 'items' }).then(function (j) { if (!j || !j.ok) { (window.aiToast || alert)((j && j.error) || T.err, 'error'); return; } items = j.items; prevIds = (j.prev || []).map(Number); jobs = (j.jobs || {}).items || {}; if ((j.jobs || {}).pending) genLoop(); Object.keys(sel).forEach(function (k) { if (!items.some(function (i) { return i.id == k; })) delete sel[k]; }); paint(); }); }
+  function load() { return post({ action: 'items' }).then(function (j) { if (!j || !j.ok) { (window.aiToast || alert)((j && j.error) || T.err, 'error'); return; } items = j.items; prevIds = (j.prev || []).map(Number); (function () { var fs = document.getElementById('cp-f'); if (!fs) return; [].forEach.call(fs.options, function (o) { if (!o.dataset.l) o.dataset.l = o.textContent; var v = o.value, n = items.filter(function (i) { return i.linkedin != null && (!v || (v === 'qc' ? (i.qc || []).length : i.status === v)); }).length; o.textContent = o.dataset.l + ' (' + n + ')'; }); })(); jobs = (j.jobs || {}).items || {}; if ((j.jobs || {}).pending) genLoop(); Object.keys(sel).forEach(function (k) { if (!items.some(function (i) { return i.id == k; })) delete sel[k]; }); paint(); }); }
   function setSt(ids, st, sure) { if (st === 'approved' && !sure && ids.some(function (id) { var it = items.filter(function (i) { return i.id == id; })[0]; return it && ((it.qc || []).length || !String(it.x || '').trim()); })) return (window.fxAsk ? fxAsk(T.apAsk) : Promise.resolve(confirm(T.apAsk))).then(function (ok) { if (ok) return setSt(ids, st, true); });
     return post({ action: 'set', ids: JSON.stringify(ids), status: st }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); ids.forEach(function (id) { delete sel[id]; }); load(); }).catch(function () { toast(T.offline, 'error'); }); }
   $('#cp-f').addEventListener('change', function () { filter = this.value; paint(); });
@@ -516,10 +517,12 @@
         post({ action: 'gen', ids: JSON.stringify([id]), kind: k }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); if (!j.n) return toast(T.genNone, 'info'); toast(fmt(T.genAdded, j.n)); jobs = j.jobs.items || {}; paint(); genLoop(); }).catch(function () { toast(T.offline, 'error'); }); }); return; }
     if (e.target.closest('[data-regen]')) { (window.fxAsk ? fxAsk(T.regenAsk) : Promise.resolve(confirm(T.regenAsk))).then(function (ok) { if (!ok) return; post({ action: 'regen', id: id }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); P.status = 'generating'; load(); loop(); }); }); return; }
     if (e.target.closest('[data-unregen]')) { post({ action: 'unregen', id: id }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); load(); }); return; }
-    if ((b = e.target.closest('[data-refield]'))) { var fld = b.dataset.refield, ob = b.textContent; b.textContent = '…'; b.style.pointerEvents = 'none'; post({ action: 'refield', id: id, field: fld }).then(function (j) { b.textContent = ob; b.style.pointerEvents = ''; if (!j.ok) return toast(j.error || T.err, 'error'); if (j.item) Object.assign(it, j.item); toast(T.saved); load(); }).catch(function () { b.textContent = ob; b.style.pointerEvents = ''; toast(T.offline, 'error'); }); return; }
+    if ((b = e.target.closest('[data-refield]'))) { var fld = b.dataset.refield, ob = b.textContent; (window.fxAsk ? fxAsk(T.reFieldAsk) : Promise.resolve(confirm(T.reFieldAsk))).then(function (okk) { if (!okk) return; b.textContent = '…'; b.style.pointerEvents = 'none'; post({ action: 'refield', id: id, field: fld }).then(function (j) { b.textContent = ob; b.style.pointerEvents = ''; if (!j.ok) return toast(j.error || T.err, 'error'); if (j.item) Object.assign(it, j.item); toast(T.saved); load(); }).catch(function () { b.textContent = ob; b.style.pointerEvents = ''; toast(T.offline, 'error'); }); }); return; }
     if ((b = e.target.closest('[data-edit]'))) {
       var f = b.dataset.edit, box = $('.cp-txt', b.closest('section'));
-      box.outerHTML = '<div class="cp-ed"><textarea class="input text-sm" rows="' + (f === 'x' ? 3 : 8) + '" dir="' + (f.indexOf('prompt') >= 0 ? 'ltr' : 'auto') + '">' + esc(it[f]) + '</textarea><div class="flex gap-2 mt-2"><button type="button" data-save="' + f + '" class="btn-primary !py-1">' + esc(T.save) + '</button><button type="button" data-cancel class="btn-ghost !py-1">' + esc(T.cancel) + '</button></div></div>';
+      var sec = b.closest('section'), mx = { linkedin: 5000, x: 600, headline: 120, image_prompt: 4000, video_prompt: 4000 }[f] || 5000; sec.classList.add('cp-editing');
+      setTimeout(function () { var ta = $('textarea', sec); if (!ta) return; var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 90), 520) + 'px'; }; ta.addEventListener('input', fit); ta.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); paint(); } }); fit(); ta.focus(); }, 0);
+      box.outerHTML = '<div class="cp-ed"><textarea class="input text-sm" maxlength="' + mx + '" rows="' + (f === 'x' ? 3 : 8) + '" dir=""' + (f.indexOf('prompt') >= 0 ? 'ltr' : 'auto') + '">' + esc(it[f]) + '</textarea><div class="flex gap-2 mt-2"><button type="button" data-save="' + f + '" class="btn-primary !py-1">' + esc(T.save) + '</button><button type="button" data-cancel class="btn-ghost !py-1">' + esc(T.cancel) + '</button></div></div>';
       return;
     }
     if (e.target.closest('[data-cancel]')) return paint();
@@ -530,7 +533,7 @@
   var imp = $('#cp-imp'); if (imp) imp.addEventListener('change', function () { var f = this.files[0]; this.value = ''; if (!f) return;
     var fd = new FormData(); fd.append('_csrf', C.csrf); fd.append('action', 'import'); fd.append('file', f);
     fetch(C.url + '&plan=' + P.id, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); })
-      .then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); toast(fmt(T.imported, j.updated, j.skipped)); load(); }).catch(function () { toast(T.offline, 'error'); }); });
+      .then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); toast(fmt(T.imported, j.updated, j.skipped) + (j.why ? ' ' + j.why : '')); load(); }).catch(function () { toast(T.offline, 'error'); }); });
   /* ---------- محرر اللوجو لكل صورة ---------- */
   var iMod = $('#cp-ilogo'), iImg = $('#il-logo'), iBox = $('#il-prev'), iPlate = $('#il-plate'), iState = null, iImgIx = 0, iDrag = null;
   function iGet(n) { return iMod.querySelector('[data-ilogo="' + n + '"]'); }
