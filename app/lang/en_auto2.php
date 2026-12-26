@@ -2360,4 +2360,7 @@ return [
     "تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة." => "Scheduling times and dates are shown in this timezone. After changing it, review your scheduled posts.",
     "القسم المتوقف تختفي صفحاته وتتوقف مهامه التلقائية، ولا يستطيع المساعد الذكي استخدامه." => "A switched-off section loses its pages and automatic jobs, and the AI assistant cannot use it.",
     "سيتوقف: %s. تختفي صفحاته من القائمة وتتوقف مهامه التلقائية، ولا تُحذف أي بيانات. هل تريد المتابعة؟" => "Switching off: %s. Its pages leave the menu and its automatic jobs stop; no data is deleted. Continue?",
+    "تيك توك لا يقبل صورًا أو ملفات مع الفيديو في المنشور نفسه. أبقِ الفيديو وحده، أو أزِل حساب تيك توك من هذا المنشور." => "TikTok does not accept images or files alongside a video in the same post. Keep the video alone, or remove the TikTok account from this post.",
+    "المرفق الآن: %s فيديو و%s ملف آخر." => "Attached now: %s video(s) and %s other file(s).",
+    "تيك توك يقبل فيديو واحدًا وحده في المنشور، بلا فيديو ثانٍ ولا صور معه. أزِل ما عدا الفيديو، أو أزِل حساب تيك توك من هذا المنشور." => "TikTok accepts a single video on its own, with no second video or images. Remove everything but the video, or remove the TikTok account from this post.",
 ];
