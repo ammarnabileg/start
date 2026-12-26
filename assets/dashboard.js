@@ -7,13 +7,14 @@
   /* ---------- أرقام بتعد ---------- */
   $$('[data-count]').forEach(function (el) {
     var to = +el.dataset.count, t0 = null, fmt = function (n) { return n.toLocaleString(document.documentElement.lang || undefined); };
-    if (!to) return; el.textContent = '0';
+    if (!to || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return; el.textContent = '0';
     (function f(ts) { t0 = t0 || ts; var p = Math.min(1, (ts - t0) / 800); el.textContent = fmt(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(f); })(performance.now());
   });
 
   /* ---------- أوقات نسبية ---------- */
   var t0 = Date.now();
-  function ago(sec) { sec = Math.max(0, sec); var m = Math.round(sec / 60); return m < 1 ? D.now : D.past.replace('%s', m < 60 ? D.min.replace('%s', m) : m < 1440 ? D.hr.replace('%s', Math.round(m / 60)) : D.day.replace('%s', Math.round(m / 1440))); }
+  function un(n, f, tpl) { if (!D.ar) return tpl.replace('%s', n); return n === 1 ? f[0] : n === 2 ? f[1] : n <= 10 ? n + ' ' + f[2] : n + ' ' + f[3]; }
+  function ago(sec) { sec = Math.max(0, sec); var m = Math.round(sec / 60); return m < 1 ? D.now : D.past.replace('%s', m < 60 ? un(m, ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'], D.min) : m < 1440 ? un(Math.round(m / 60), ['ساعة', 'ساعتين', 'ساعات', 'ساعة'], D.hr) : un(Math.round(m / 1440), ['يوم', 'يومين', 'أيام', 'يومًا'], D.day)); }
   function paint() {
     var extra = (Date.now() - t0) / 1000;
     $$('.dash-rel').forEach(function (el) {
@@ -48,6 +49,7 @@
   var css = document.createElement('style');
   css.textContent = '.dash-off{display:none!important}body.dash-editing .dash-off{display:block!important;opacity:.35;filter:grayscale(1)}body.dash-editing .dash-off.grid{display:grid!important}'
     + 'body.dash-editing main [data-w]{position:relative;outline:2px dashed rgb(var(--brand-400));outline-offset:4px;border-radius:1rem}'
+    + '.dash-mv{position:absolute;top:.5rem;inset-inline-end:3rem;display:flex;gap:.3rem;z-index:5}'
     + 'body.dash-editing #dash-grid>[data-w]{cursor:grab}body.dash-editing #dash-grid>[data-w].dragging{opacity:.4}'
     + '.dash-tg{position:absolute;top:-.9rem;inset-inline-end:-.6rem;z-index:20}';
   document.head.appendChild(css);
@@ -73,7 +75,12 @@
         tg.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var i = lay.hidden.indexOf(w.dataset.w); i > -1 ? lay.hidden.splice(i, 1) : lay.hidden.push(w.dataset.w); applyLayout(); paintTg(); save(); };
         paintTg(); if (getComputedStyle(w).position === 'static') w.style.position = 'relative'; w.appendChild(tg);
       } else if (!on && tg) tg.remove();
-      if (grid.contains(w)) w.draggable = on;
+      if (grid.contains(w)) { w.draggable = on;
+        var mv = w.querySelector(':scope > .dash-mv');
+        if (on && !mv) { mv = document.createElement('span'); mv.className = 'dash-mv';
+          [['up', -1, 'M6 15l6-6 6 6'], ['down', 1, 'M6 9l6 6 6-6']].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.title = D[x[0]]; b.setAttribute('aria-label', D[x[0]]); b.className = 'w-8 h-8 rounded-lg bg-white border border-ink-200 shadow flex items-center justify-center text-ink-600 hover:text-brand-700'; b.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="' + x[2] + '"/></svg>';
+            b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var sib = x[1] < 0 ? w.previousElementSibling : w.nextElementSibling; if (!sib) return; x[1] < 0 ? grid.insertBefore(w, sib) : grid.insertBefore(sib, w); save(); b.focus(); }; mv.appendChild(b); });
+          w.appendChild(mv); } else if (!on && mv) mv.remove(); }
     });
   }
   // السحب والإفلات جوه الشبكة
