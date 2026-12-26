@@ -52,7 +52,7 @@ $inBank = array_flip(array_map(function ($x) { return (int)$x['plan_id']; }, $it
 $accounts = [];
 if ($z) { try { foreach (acc_filter($z->accounts(zernio_profile())) as $a) $accounts[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; } catch (Throwable $e) { $zerr = $e->getMessage(); } }
 render(t('مخزون المحتوى'), 'content_bank', function () use ($items, $plans, $accounts, $zerr, $wid) {
-    foreach ($items as &$it) $it['media'] = cb_thumbs($it['media_ids']); unset($it);
+    foreach ($items as &$it) { $it['media'] = cb_thumbs($it['media_ids']); if (strpos((string)($it['pub_error'] ?? ''), 'مش ممكن إضافة المنشور للطابور') === 0) $it['pub_error'] = t('مش ممكن إضافة المنشور للطابور: الشركة لسه مالهاش مواعيد طابور محددة، أو الحساب مش مصرّح له. حدّد مواعيد الطابور الأول من صفحة «مواعيد الطابور»، أو اختر «جدولة» لوقت محدد.'); } unset($it);
     
     $saved = json_decode((string)setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), '[]'), true) ?: [];
     $T = [
@@ -128,9 +128,9 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         <div id="cb-prev" class="text-xs text-ink-500"></div>
       </div>
     </div>
-    <div id="cb-list" class="grid md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+    <div id="cb-list" class="grid md:grid-cols-2 2xl:grid-cols-3 gap-3"></div>
     <?php endif; ?>
-    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
+    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;</script>
     <script src="assets/content-bank.js?v=<?= asset_v('assets/content-bank.js') ?>"></script>
     <?php
 });

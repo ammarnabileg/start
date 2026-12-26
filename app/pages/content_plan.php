@@ -17,7 +17,7 @@ if (isset($_GET['export']) && ($p = cpl_plan($pid))) {
         header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="' . rawurlencode($fn) . '.csv"');
         $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
         fputcsv($o, ['#', 'topic', 'angle', 'category', 'status', 'linkedin', 'x', 'headline', 'image_prompt', 'video_prompt', 'carousel'], ',', '"', '');
-        foreach ($items as $i) fputcsv($o, [$i['seq'], $i['topic']['title'] ?? '', $i['topic']['angle'] ?? '', $i['topic']['category'] ?? '', $i['status'], $i['linkedin'], $i['x'], $i['headline'], $i['image_prompt'], $i['video_prompt'],
+        foreach (array_values(array_filter(cpl_items($pid), function ($i) { return $i['linkedin'] !== null; })) as $i) fputcsv($o, [$i['seq'], $i['topic']['title'] ?? '', $i['topic']['angle'] ?? '', $i['topic']['category'] ?? '', $i['status'], $i['linkedin'], $i['x'], $i['headline'], $i['image_prompt'], $i['video_prompt'],
             implode("\n", array_map(function ($s) { return $s['role'] . ': ' . $s['title'] . ' - ' . $s['body']; }, $i['carousel']))], ',', '"', '');
         exit;
     }
@@ -41,9 +41,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $J(['ok' => true, 'items' => $out, 'more' => $f && is_array($f['name']) && count($f['name']) > 12]);
         }
+        $wzK = 'cpl_wiz_' . $wid . '_' . (int)(current_user()['id'] ?? 0);
+        if ($a === 'wizdraft') { $d0 = (string)($_POST['data'] ?? ''); save_setting($wzK, strlen($d0) <= 30000 && is_array(json_decode($d0, true)) ? $d0 : ''); $J(['ok' => true]); }
         if ($a === 'create') { $dh = md5((string)($_POST['data'] ?? '')); $lc = (array)($_SESSION['cpl_last'] ?? []);
             if (($lc['h'] ?? '') === $dh && time() - (int)($lc['t'] ?? 0) < 60 && cpl_plan((int)($lc['id'] ?? 0))) $J(['ok' => true, 'id' => (int)$lc['id'], 'url' => url('content_plan', ['plan' => (int)$lc['id']])]);
-            $id = cpl_create(json_decode((string)($_POST['data'] ?? '{}'), true) ?: []); $_SESSION['cpl_last'] = ['h' => $dh, 't' => time(), 'id' => $id]; $J(['ok' => true, 'id' => $id, 'url' => url('content_plan', ['plan' => $id])]); }
+            $id = cpl_create(json_decode((string)($_POST['data'] ?? '{}'), true) ?: []); $_SESSION['cpl_last'] = ['h' => $dh, 't' => time(), 'id' => $id]; save_setting($wzK, ''); $J(['ok' => true, 'id' => $id, 'url' => url('content_plan', ['plan' => $id])]); }
         $p = cpl_plan($pid); if (!$p) $J(['ok' => false, 'error' => t('الخطة غير موجودة.')], 404);
         if ($a === 'rename') { $nm = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 150); if ($nm === '') $J(['ok' => false, 'error' => t('اكتب اسمًا للخطة.')], 422); db()->prepare('UPDATE cp_plans SET name = ? WHERE id = ?')->execute([$nm, $pid]); $J(['ok' => true, 'name' => $nm]); }
         if ($a === 'step') { session_write_close(); ignore_user_abort(true); /* النت فصل وسط الخطوة: الدفعة تكمل وتتحفظ */ $J(['ok' => true] + cpl_step($pid)); }
@@ -141,6 +143,9 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
     $steps = [1 => [t('الخطوة الأولى'), t('الهدف وعدد المنشورات والصور المرجعية ← تجهيز الملف والبرومبتات (بدون صور أو فيديو)')], 2 => [t('الخطوة الثانية'), t('حدد منشورات ← ولّد لها صورة أو فيديو أو كاروسيل (أو اتركها نصًا) ← أرسلها للمخزون')]];
     if ($plan) echo '<ol class="grid sm:grid-cols-2 gap-2 mb-5">'; if ($plan) foreach ($steps as $n => [$h, $d]) echo '<li class="rounded-2xl border p-3 ' . ($n === $stepNow ? 'border-brand-300 bg-brand-50/60' : 'border-ink-200 bg-white') . '"><div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full grid place-items-center text-xs font-bold ' . ($n === $stepNow ? 'bg-brand-600 text-[#fff]' : ($n < $stepNow ? 'bg-lime-500 text-[#fff]' : 'bg-ink-100 text-ink-500')) . '">' . ($n < $stepNow ? '✓' : $n) . '</span><b class="text-sm">' . e($h) . '</b></div><p class="text-xs text-ink-500 mt-1">' . e($d) . '</p></li>'; echo '</ol>';
     $cfg = ['url' => url('content_plan'), 'bank' => url('content_bank'), 'csrf' => csrf_token(), 'wid' => $wid, 'lang' => function_exists('lang') ? lang() : 'ar', 't' => $T];
+    if (!$plan) { try { $wz = json_decode((string)setting('cpl_wiz_' . $wid . '_' . (int)(current_user()['id'] ?? 0), ''), true); if (is_array($wz) && !empty($wz['goal'])) $cfg['wizDraft'] = $wz;
+        $cq = db()->prepare("SELECT COALESCE(SUM(cost),0) FROM ai_usage WHERE workspace_id = ? AND ref LIKE 'plan:%' AND task NOT LIKE '%image%' AND task NOT LIKE '%img%' AND task NOT LIKE '%video%'"); $cq->execute([$wid]); $tc = (float)$cq->fetchColumn();
+        $nq = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE workspace_id = ? AND linkedin IS NOT NULL'); $nq->execute([$wid]); $tn = (int)$nq->fetchColumn(); if ($tc > 0 && $tn >= 3) $cfg['txtCost'] = round($tc / $tn, 4); } catch (Throwable $e) {} }
     if (function_exists('img_provider') && img_provider() === 'openai' && function_exists('img_openai_cost')) {
         $cfg['imgCost'] = ['high' => round(img_openai_cost('high', '1024x1536'), 4), 'medium' => round(img_openai_cost('medium', '1024x1536'), 4)];
     }
@@ -576,7 +581,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
           <button type="button" id="cp-next" class="btn-primary"><?= e(t('التالي')) ?></button>
           <button type="submit" id="cp-go" class="btn-primary hidden"><?= e(t('اكتب الخطة')) ?></button>
         </div>
-        <p class="text-[11px] text-ink-400 text-center"><?= e(t('المسودة تُحفظ على جهازك أثناء الكتابة.')) ?></p>
+        <p class="text-[11px] text-ink-400 text-center"><?= e(t('المسودة تُحفظ تلقائيًّا أثناء الكتابة، وتجدها على أي جهاز.')) ?></p>
       </aside>
       </div>
     </form>
