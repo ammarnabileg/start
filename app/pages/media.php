@@ -7,7 +7,7 @@ if (isset($_GET['file'])) {
     $r = media_get($wid, (int)$_GET['file']);
     $p = $r ? (isset($_GET['thumb']) ? media_thumb_path($wid, $r) : media_file_path($wid, $r)) : '';
     if (!$r || !is_file($p)) { http_response_code(404); exit; }
-    header('Content-Type: ' . (isset($_GET['thumb']) && strpos($p, '/thumbs/') !== false ? (substr($p, -4) === '.png' ? 'image/png' : 'image/jpeg') : $r['mime']));
+    header('Content-Type: ' . (isset($_GET['thumb']) && strpos($p, '/thumbs/') !== false ? (substr($p, -4) === '.png' ? 'image/png' : (substr($p, -5) === '.webp' ? 'image/webp' : 'image/jpeg')) : $r['mime']));
     $fsz = (int)filesize($p);
     $etag = '"' . $r['id'] . '-' . substr(md5((string)$r['size'] . $r['path'] . (isset($_GET['thumb']) ? 't2' : '')), 0, 12) . '"';
     header('ETag: ' . $etag); header('Cache-Control: private, max-age=' . (isset($_GET['thumb']) ? 2592000 : 86400));
