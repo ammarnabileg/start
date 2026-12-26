@@ -2529,3 +2529,7 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .dark .tm-mx th:first-child,.dark .tm-mx td:first-child{background:rgb(var(--ink-50))}
 .tm-mxd>summary{list-style:none}.tm-mxd>summary::-webkit-details-marker{display:none}
 .tm-an{font-weight:400;margin-inline-start:auto}
+
+/* الرئيسية: مراجعة */
+[data-w] .text-\[10px\]{font-size:11px}
+@media (max-width:640px){[data-w] a.link,[data-w] .btn-ghost{min-height:36px;display:inline-flex;align-items:center}}

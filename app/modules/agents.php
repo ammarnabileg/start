@@ -232,6 +232,10 @@ function agent_today_card(int $wid): string
     $total = array_sum(array_column($today['lines'], 'n'));
     $busy = count(array_filter($today['agents']));
     $canEdit = function_exists('can') && can('posts.create');
+    // لا نعرض وكيل قسم متوقف أو بلا صلاحية
+    foreach ($meta as $mk => $mv) { $pm = function_exists('page_module') ? page_module($mv[1]) : null; $pp = function_exists('page_permission') ? page_permission($mv[1]) : null; if (($pm && !module_enabled($pm)) || ($pp && !can($pp))) unset($meta[$mk]); }
+    $idleN = count(array_filter(array_keys($meta), function ($k) use ($today) { return empty($today['agents'][$k]); }));
+    $busy = count(array_filter(array_intersect_key($today['agents'], $meta)));
     ob_start(); ?>
 <style>
 #agent-today{--at-b:rgb(var(--ink-200));--at-mut:rgb(var(--ink-500));--at-ink:rgb(var(--ink-900));--at-soft:rgb(var(--ink-50));padding:22px;margin-top:16px}
@@ -285,6 +289,8 @@ function agent_today_card(int $wid): string
 #agent-today .at-btns{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:1100px){#agent-today .at-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#agent-today .at-bottom{grid-template-columns:1fr}}
 @media(max-width:520px){#agent-today{padding:16px}#agent-today .at-grid{gap:8px}#agent-today .at-tile{padding:12px}#agent-today .at-n{font-size:22px}}
+#agent-today .at-sw{gap:.6rem;align-items:center}#agent-today .at-idle{display:none;font-size:12px;color:var(--at-mut);margin-top:8px}
+@media(max-width:640px){#agent-today .at-tile:not(.on){display:none}#agent-today .at-idle{display:block}}
 </style>
 <section class="card" id="agent-today">
   <div class="at-head">
@@ -314,6 +320,7 @@ function agent_today_card(int $wid): string
     <?php endforeach; ?>
   </div>
 
+  <?php if ($idleN): ?><p class="at-idle"><?= e(t('وكلاء بلا مهام اليوم: %s', $idleN)) ?></p><?php endif; ?>
   <div class="at-bottom">
     <div class="at-box">
       <h3><?= e(t('آخر حاجات عملها الوكلاء لوحدهم')) ?></h3>
@@ -343,7 +350,7 @@ function agent_today_card(int $wid): string
         </div>
         <div class="at-btns">
           <button class="btn-primary"><?= e(t('حفظ')) ?></button>
-          <button name="run_now" value="1" class="btn-ghost"><?= e(t('اكتب خطة دلوقتي')) ?></button>
+          <button name="run_now" value="1" class="btn-ghost" data-confirm="<?= e(t('ستُكتب الآن خطة من %s منشورات بالذكاء الاصطناعي، وتُخصم تكلفتها من رصيدك. هل تتابع؟', (int)$cfg['content_count'])) ?>"><?= e(t('اكتب خطة دلوقتي')) ?></button>
         </div>
         <p class="at-note"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></p>
       </form>
