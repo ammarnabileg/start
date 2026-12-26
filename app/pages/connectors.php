@@ -371,7 +371,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
               <form method="post"><?= $hid($key, $c, 'primary') ?><button class="btn-ghost !py-1.5 !px-3 !text-xs" title="<?= e(t('يخلّي المساعد يستخدم المزود ده أولًا')) ?>">★ <?= e(t('اجعله الأساسي')) ?></button></form>
               <?php endif; ?>
 
-              <form method="post" class="ms-auto" data-confirm="<?= e(t('تشيل الاتصال "%s"؟ الحسابات اللي عليه هتختفي من البرنامج (مش هتتمسح من عندهم).', $c['label'])) ?>">
+              <form method="post" class="ms-auto" data-fx-reload data-confirm="<?= e(t('تشيل الاتصال "%s"؟ الحسابات اللي عليه هتختفي من البرنامج (مش هتتمسح من عندهم).', $c['label'])) ?>">
                 <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="delete">
                 <button class="!py-1.5 !px-3 !text-xs btn text-red-600 hover:bg-red-50"><?= e(t('فصل')) ?></button>
               </form>
@@ -458,7 +458,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <?php if ($locked): ?><p class="text-xs text-ink-500"><?= e(t('تعديل الاتصال ده لصاحب الشركة بس.')) ?></p><?php else: ?>
             <details class="group/d">
               <summary class="text-sm link cursor-pointer inline-flex items-center gap-1"><svg class="w-3.5 h-3.5 transition group-open/d:rotate-90 rtl:rotate-180 rtl:group-open/d:rotate-90" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><?= e(t('تعديل الاسم أو المفتاح')) ?></summary>
-              <form method="post" class="mt-3 space-y-3" autocomplete="off">
+              <form method="post" class="mt-3 space-y-3" autocomplete="off" data-fx-reload>
                 <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="save">
                 <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?></span>
                   <input name="label" class="input" value="<?= e($c['label']) ?>" maxlength="120"></label>
@@ -475,7 +475,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         <?php if ($locked && !$conns): ?>
           <div class="rounded-2xl border border-dashed border-ink-300 p-5 text-sm text-ink-500"><?= e(t('تعديل الاتصال ده لصاحب الشركة بس.')) ?></div>
         <?php elseif (!$locked && (empty($def['single']) || !$conns)): ?>
-          <form method="post" autocomplete="off" class="rounded-2xl border border-dashed border-ink-300 p-5 space-y-3 border-dashed">
+          <form method="post" autocomplete="off" data-fx-reload class="rounded-2xl border border-dashed border-ink-300 p-5 space-y-3 border-dashed">
             <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="action" value="save">
             <b class="text-ink-900"><?= $conns ? e(t('+ اتصال جديد')) : e(t('ربط %s', $def['name'])) ?></b>
             <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?> <span class="text-ink-400 font-normal"><?= e(t('(اختياري)')) ?></span></span>
