@@ -84,7 +84,7 @@ function nav_items(): array
         ['key' => 'assistant', 'label' => t('إعدادات الذكاء الاصطناعي'), 'section' => t('الإدارة')],
         ['key' => 'connect_ai', 'label' => t('المساعد الخارجي'), 'section' => t('الإدارة'), 'owner' => true],
         ['key' => 'settings', 'label' => t('إعدادات الشركة'), 'section' => t('الإدارة'),
-            'tabs' => ['settings' => t('عام'), 'team' => t('الفريق')], 'owner' => true],
+            'tabs' => ['settings' => t('الإعدادات العامة'), 'team' => t('الفريق')], 'owner' => true],
     ];
     if (is_admin()) {
         $items[] = ['key' => 'admin', 'label' => t('إدارة المنصة'), 'section' => t('النظام'),

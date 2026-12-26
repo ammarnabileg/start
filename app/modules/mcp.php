@@ -333,6 +333,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
 {
     $text = function ($s) { return ['content' => [['type' => 'text', 'text' => is_string($s) ? $s : json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)]]]; };
     $err = function ($s) { return ['content' => [['type' => 'text', 'text' => $s]], 'isError' => true]; };
+    if (function_exists('module_enabled') && current_workspace() && !module_enabled(mcp_tool_module($name))) return $err('This section is switched off in the company settings.');
     switch ($name) {
         case 'list_social_accounts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
@@ -658,9 +659,11 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $w = current_workspace(); $off = json_decode((string)($w['disabled_modules'] ?? '[]'), true) ?: []; $cat = array_keys(module_catalog());
             $off = array_values(array_unique(array_intersect(array_merge(array_diff($off, (array)($args['enable'] ?? [])), (array)($args['disable'] ?? [])), $cat)));
             $nm = trim((string)($args['name'] ?? '')); $tz = (string)($args['timezone'] ?? ''); $cc = strtoupper((string)($args['country'] ?? ''));
+            if ($tz !== '' && !in_array($tz, timezone_identifiers_list(), true)) return $err('Unknown timezone: use an IANA name such as Asia/Riyadh.');
+            if ($cc !== '' && !isset(countries()[$cc])) return $err('Unknown country code: use a two-letter code such as SA.');
             if ($cc !== '' && isset(countries()[$cc])) save_setting('country_' . $w['id'], $cc);
             db()->prepare('UPDATE workspaces SET name = ?, timezone = ?, disabled_modules = ? WHERE id = ?')->execute([$nm !== '' ? mb_substr($nm, 0, 120) : $w['name'], in_array($tz, timezone_identifiers_list(), true) ? $tz : $w['timezone'], json_encode($off), $w['id']]);
-            log_activity('settings.update'); return $text(['ok' => true, 'disabled_modules' => $off]);
+            log_activity('settings.update', 'via assistant' . ($nm !== '' && $nm !== $w['name'] ? '; name → ' . mb_substr($nm, 0, 120) : '') . ($tz !== '' && $tz !== $w['timezone'] ? '; timezone → ' . $tz : '') . ($cc !== '' ? '; country → ' . $cc : '') . '; off: ' . implode(',', $off)); return $text(['ok' => true, 'disabled_modules' => $off]);
         case 'list_competitors':
             if (!function_exists('cmp_table')) return $err('Not available.');
             $tb = cmp_table(); $cols = array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'you' => (bool)$c['self'], 'days_since_activity' => $c['last'] ?? null, 'cheaper_in' => $c['cheaper'] ?? null]; }, $tb['cols']);
@@ -1427,8 +1430,27 @@ function copilot_scope(): string
 }
 
 /** هل تُتاح الأداة لهذا المستخدم حسب صلاحيات أقسامه؟ */
+/** القسم الذي تتبعه الأداة: القسم المتوقف في إعدادات الشركة لا تعمل أدواته من المساعد ولا من أي ربط خارجي */
+function mcp_tool_module(string $name): ?string
+{
+    $map = [
+        '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'tenders',
+        '/^(list_competitors|add_competitor|remove_competitor)$/' => 'competitors',
+        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote)/' => 'crm',
+        '/(ad_campaign|ad_performance)/' => 'ads',
+        '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics',
+        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
+        '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
+        '/^manage_design$/' => 'studio',
+        '/^(list_posts|schedule_post|delete_post)$/' => 'publishing',
+    ];
+    foreach ($map as $re => $m) if (preg_match($re, $name)) return $m;
+    return null;
+}
+
 function copilot_tool_ok(string $name): bool
 {
+    if (!module_enabled(mcp_tool_module($name))) return false;
     $map = [
         '/^(crm_|list_target_companies|sales_report|list_forms|list_form_responses)/' => 'crm.view',
         '/^(list_competitors|daily_brief|list_vendors|list_rfq_quotes|record_rfq_quote)$/' => 'crm.view',
