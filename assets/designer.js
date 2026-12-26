@@ -34,7 +34,9 @@
 
   /* ---------- التاريخ والحفظ التلقائي ---------- */
   function json() { return JSON.stringify({ w: W, h: H, name: $('dz-name').value, c: cv.toJSON(['name', 'lockMovementX', 'lockMovementY', 'selectable', 'evented', 'dzRole', 'dzCircle', 'dzRx', 'dzF', 'dzFill', 'dzCrop', 'globalCompositeOperation']) }); }
-  function snap() { if (lock) return; window.dzDirty = true; hist.push(json()); if (hist.length > 60) hist.shift(); fut = []; layers(); clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, hist[hist.length - 1]); if (window.dzDirty) $('dz-saved').textContent = window.dzCloudId && window.dzCloudId() ? L.unsaved : L.draft; if (window.dzAuto) window.dzAuto(); } catch (e) {} }, 600); }
+  function snap() { if (lock) return; if (window.dzTouched) window.dzDirty = true; hist.push(json()); if (hist.length > 60) hist.shift(); fut = []; layers(); clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, hist[hist.length - 1]); $('dz-saved').textContent = window.dzCloudId && window.dzCloudId() ? (window.dzDirty ? L.unsaved : $('dz-saved').textContent) : L.draft; if (window.dzAuto) window.dzAuto(); } catch (e) {} }, 600); }
+  // لا تُعدّ الصفحة معدَّلة قبل أول تفاعل من المستخدم (تحميل القالب الافتتاحي لا يُحسب)
+  ['pointerdown', 'keydown', 'drop'].forEach(function (ev) { document.addEventListener(ev, function () { window.dzTouched = true; }, true); });
   window.addEventListener('beforeunload', function (e) { if (window.dzDirty && cv.getObjects().length) { e.preventDefault(); e.returnValue = ''; } });
   function load(s, cb) { var d = JSON.parse(s); lock = true; W = d.w; H = d.h; $('dz-size').value = W + 'x' + H; if (d.name) $('dz-name').value = d.name;
     cv.loadFromJSON(d.c, function () { fit(); cv.requestRenderAll(); lock = false; layers(); if (cb) cb(); }); }
