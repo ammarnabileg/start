@@ -95,5 +95,5 @@ window.MKList = function (root, o) {
     else if (e.key === 'Escape') { rows.forEach(function (r) { var c = r.querySelector('[data-mk-check]'); if (c) c.checked = false; }); syncSel(); }
   });
   if (R) paintShown(); else apply();
-  return { allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
+  return { allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
 };

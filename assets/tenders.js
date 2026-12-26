@@ -97,8 +97,16 @@
   (function () { var P = new URLSearchParams(location.search), qv = (P.get('q') || '').trim(), op = P.get('open'), qi = root.querySelector('[data-mk-q]');
     if (qv && qi) { var al = root.querySelector('[data-mk-stat="all"]'); if (al && !al.classList.contains('mk-on')) al.click(); qi.value = qv; mk.apply(); }
     if (op) { var hit = mk.rows().filter(function (r) { return r.dataset.id === op; })[0]; if (hit) { if (hit._t && window.tndFill) tndFill(hit); open(hit); } } })(); // البطاقات تُرسم عند ظهورها: نرسم المطلوبة أولًا لتُقرأ بياناتها
+  // بقية المنافسات تُجلب بعد ظهور الصفحة على دفعات، ثم تُعاد الروابط الجاهزة (?open= و?q=) على القائمة الكاملة
+  (function () { var R = window.tndRest; if (!R || !R.n || !window.tndMore) return; var sh = root.querySelector('.tnd-shown'), i = 0, tries = 0; root.classList.add('tnd-loading'); if (sh) sh.classList.add('is-loading');
+    function done(ok) { root.classList.remove('tnd-loading'); if (sh) sh.classList.remove('is-loading'); if (!ok && sh) { sh.classList.add('is-part'); sh.title = L.partial || ''; }
+      var P = new URLSearchParams(location.search), op = P.get('open'); if (ok && op && !document.getElementById('tnd-dlg').open) { var hit = mk.rows().filter(function (r) { return r.dataset.id === op; })[0]; if (hit) { if (hit._t && window.tndFill) tndFill(hit); open(hit); } } }
+    function next() { if (i >= R.n) { done(true); return; } var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'rest'); d.append('tk', R.tk); d.append('i', i);
+      fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) { done(false); return; } i++; tries = 0; mk.add(window.tndMore(j), i >= R.n); setTimeout(next, 30); })
+        .catch(function () { if (tries++ < 2) setTimeout(next, 1500); else done(false); }); }
+    setTimeout(next, 200); })();
   // الأرقام فوق بتتحدث مع كل تغيير
-  function recount() { var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, eval: 0, res: 0 };
+  function recount() { if (root.classList.contains('tnd-loading')) return; var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, eval: 0, res: 0 };
     mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.ev === '1') n.eval++; if (d.res === '1') n.res++; });
     Object.keys(n).forEach(function (k) { var b = root.querySelector('[data-cnt="' + k + '"]'); if (b) b.textContent = n[k].toLocaleString(); }); }
   function setMark(r, m) {
