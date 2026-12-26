@@ -10,7 +10,7 @@ $kinds = ['client_new' => t('عميل جديد'), 'project_new' => t('مشروع
 $host = function ($u) { return preg_replace('/^www\./', '', (string)parse_url($u, PHP_URL_HOST)); };
 /** كل بيانات الصفحة في JSON واحد (الكروت، التغييرات، المقارنة، الأرقام) */
 $payload = function () use ($host) {
-    $comps = comp_list(); $events = array_values(array_filter(comp_events(null, 300), 'comp_ev_ok')); $others = array_values(array_filter($comps, function ($x) { return empty($x['is_self']); })); $prices = $others ? comp_price_table($others) : []; $since = strtotime('-30 days');
+    $comps = comp_list(); $events = array_map(function ($e) { if (preg_match('/^و\s*(\d+)\s+إعلان آخر$/u', (string)($e['title'] ?? ''), $m)) $e['title'] = t('%s إعلانًا آخر في اليوم نفسه', $m[1]); return $e; }, array_values(array_filter(comp_events(null, 300), 'comp_ev_ok'))); $others = array_values(array_filter($comps, function ($x) { return empty($x['is_self']); })); $prices = $others ? comp_price_table($others) : []; $since = strtotime('-30 days');
     $ago = 'comp_ago'; $arUi = lang() !== 'en';
     // التقييمات لكل المنافسين في استعلام واحد (كانت استعلام لكل منافس)
     $RT = []; if ($comps) { foreach (db()->query('SELECT competitor_id, SUM(rating * reviews_count) / NULLIF(SUM(reviews_count), 0) a, SUM(reviews_count) n, COUNT(*) b FROM competitor_places WHERE rating IS NOT NULL AND competitor_id IN (' . implode(',', array_map(function ($x) { return (int)$x['id']; }, $comps)) . ') GROUP BY competitor_id')->fetchAll() as $r) $RT[(int)$r['competitor_id']] = $r; }
