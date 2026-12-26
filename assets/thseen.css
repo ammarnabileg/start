@@ -2325,3 +2325,4 @@ html.dark .cb-err{background:rgba(185,28,28,.15);border-color:rgba(185,28,28,.4)
 .cb-card .cb-editbtn{min-width:30px;min-height:30px;display:inline-grid;place-items:center}
 @media (max-width:639px){.cpl-pn{flex-basis:100%}}
 @media (min-width:1536px){.cb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:639px){.cpl-more-m{inset-inline-end:auto;inset-inline-start:0}}
