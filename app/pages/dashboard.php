@@ -66,7 +66,7 @@ if (($_GET['ajax'] ?? '') === 'ads') {
         <?php else: foreach (array_slice($iss, 0, 3) as [$c, $tone, $msg]): ?>
           <a href="<?= e(url('ad_campaign', ['id' => $c['platformCampaignId'], 'pf' => $c['platform']])) ?>" class="block rounded-xl border px-3 py-2 text-sm hover:shadow-sm transition <?= $tone === 'red' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900' ?>">
             <b class="block truncate"><?= e($c['campaignName'] ?? '') ?></b><span class="text-xs"><?= e($msg) ?></span></a>
-        <?php endforeach; if (count($iss) > 3): ?><a href="<?= e(url('ads')) ?>" class="link text-xs"><?= e(t('و %s كمان', count($iss) - 3)) ?></a><?php endif; endif; ?>
+        <?php endforeach; if (count($iss) > 3): ?><a href="<?= e(url('ads')) ?>" class="link text-xs"><?= e(t('تنبيهات أخرى: %s', count($iss) - 3)) ?></a><?php endif; endif; ?>
       </div>
     <?php endif;
     $h = ob_get_clean();
@@ -82,16 +82,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'agent
         agent_cfg_save($awid, ['content_on' => !empty($_POST['content_on']), 'content_day' => max(0, min(6, (int)($_POST['content_day'] ?? 0))), 'content_count' => max(3, min(14, (int)($_POST['content_count'] ?? 5)))]);
         log_activity('content.agent_settings');
         if (!empty($_POST['run_now'])) {
-            // قفل ذرّي لكل الأعضاء: بعد بدء خطة لا تبدأ ثانية قبل ثلاث دقائق، لأن الكتابة تستمر في الخلفية
-            @mkdir(UPLOADS_DIR . '/cache', 0750, true); $lk = @fopen(UPLOADS_DIR . '/cache/agent_run_' . $awid . '.lock', 'c+');
-            if (!$lk || !flock($lk, LOCK_EX | LOCK_NB) || (int)stream_get_contents($lk) > time() - 180) flash('info', t('كتابة الخطة جارية بالفعل. انتظر قليلًا ثم حدّث الصفحة.'));
-            else {
-                $made = 0; try { $made = (int)agent_content_tick($awid, true); } catch (Throwable $ex) { error_log('agent plan: ' . $ex->getMessage()); }
-                rewind($lk); ftruncate($lk, 0); fwrite($lk, $made ? (string)time() : '0'); fflush($lk);
-                $why = agent_log($awid)[0] ?? null; // السبب الحقيقي يسجّله الوكيل نفسه
-                flash($made ? 'success' : 'error', $made ? t('بدأت كتابة الخطة في الخلفية. تابعها في خطة المحتوى وراجعها قبل النشر.') : ($why && ($why['agent'] ?? '') === 'content' && (int)($why['t'] ?? 0) > time() - 3600 ? t((string)$why['text'], ...array_map('strval', (array)($why['args'] ?? []))) : t('تعذرت كتابة الخطة الآن. تأكد من ربط الذكاء الاصطناعي ومن اكتمال ملف الشركة.')));
-            }
-            if ($lk) fclose($lk);
+            $made = 0; try { $made = (int)agent_content_tick($awid, true); } catch (Throwable $ex) { error_log('agent plan: ' . $ex->getMessage()); }
+            $why = agent_log($awid)[0] ?? null; // السبب الحقيقي يسجّله الوكيل نفسه
+            if ($made < 0) flash('info', t('كتابة الخطة جارية بالفعل. انتظر قليلًا ثم حدّث الصفحة.'));
+            else flash($made ? 'success' : 'error', $made ? t('بدأت كتابة الخطة في الخلفية. تابعها في خطة المحتوى وراجعها قبل النشر.') : ($why && ($why['agent'] ?? '') === 'content' && (int)($why['t'] ?? 0) > time() - 3600 ? t((string)$why['text'], ...array_map('strval', (array)($why['args'] ?? []))) : t('تعذرت كتابة الخطة الآن. تأكد من ربط الذكاء الاصطناعي ومن اكتمال ملف الشركة.')));
         } else flash('success', t('حُفظت إعدادات وكيل المحتوى.'));
     } else flash('error', t('لا تملك صلاحية تعديل وكيل المحتوى.'));
     header('Location: index.php?p=dashboard#agent-today'); exit;
@@ -109,7 +103,7 @@ if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
 if (isset($_GET['refresh']) && !isset($_GET['ajax'])) {
     if ((int)($_SESSION['dash_rf'] ?? 0) > time() - 30) { flash('info', t('حُدّثت البيانات قبل لحظات. انتظر نصف دقيقة ثم حاول.')); header('Location: ' . url('dashboard')); exit; }
     $_SESSION['dash_rf'] = time(); foreach (array_keys($_SESSION) as $sk) if (strpos((string)$sk, 'dash_ads_' . (int)ws('id') . '_') === 0) unset($_SESSION[$sk]);
-    $_SESSION['dash_ads_force'] = 1; $dashRedirect = true;
+    $_SESSION['dash_ads_force'] = 1; if ($z) $z->freshen(); $dashRedirect = true;
 }
 $d = ['accounts' => null, 'scheduled' => null, 'convs' => null, 'comments' => null, 'daily' => null];
 $e = []; $dashHit = false;
@@ -119,6 +113,7 @@ $locNow = new DateTime('now', $tz); $dFrom = (clone $locNow)->modify('-13 day')-
 // بنحفظ بيانات الرئيسية 5 دقايق لكل شركة وصلاحيات، والرسم البياني (14 يوم) 6 ساعات. «تحديث» بيجيبها من جديد.
 $dashDir = UPLOADS_DIR . '/cache'; @mkdir($dashDir, 0750, true);
 $dashPerm = implode(',', array_map(function ($k) { return can($k) ? 1 : 0; }, ['accounts.view', 'posts.create', 'posts.view', 'inbox.reply', 'comments.reply', 'analytics.view'])) . (module_enabled('analytics') ? 'a' : '') . ($wantCm ? 'c' : '');
+$dashT = []; // وقت آخر جلب ناجح لكل قسم
 $dashVer = $z && method_exists($z, 'dataVersion') ? (string)$z->dataVersion() : '';
 $dashF = $dashDir . '/dash_' . (int)ws('id') . '_' . md5($dashPerm . '|' . $pid) . '.json';
 $dailyF = $dashDir . '/dashd_' . (int)ws('id') . '_' . md5($pid . '|' . $dTo) . '.json';
@@ -126,7 +121,7 @@ $dashPut = function (string $f, $data) { $tmp = $f . '.' . bin2hex(random_bytes(
 if (mt_rand(1, 50) === 1) foreach ((array)glob($dashDir . '/dash*') as $of) if (@filemtime($of) < time() - 86400) @unlink($of); // تنظيف الملفات القديمة
 $dashFresh = !isset($_GET['refresh']) && is_file($dashF) && filemtime($dashF) > time() - 300;
 $dailyFresh = !isset($_GET['refresh']) && is_file($dailyF) && filemtime($dailyF) > time() - 6 * 3600;
-if ($z && $dashFresh) { $cd = json_decode((string)@file_get_contents($dashF), true); if (is_array($cd) && (string)($cd['__v'] ?? '') === $dashVer && (empty($cd['__e']) || filemtime($dashF) > time() - 60)) { $e = (array)($cd['__e'] ?? []); unset($cd['__v'], $cd['__e']); $d = array_merge($d, $cd); $dashHit = true; } }
+if ($z && $dashFresh) { $cd = json_decode((string)@file_get_contents($dashF), true); if (is_array($cd) && (string)($cd['__v'] ?? '') === $dashVer && (empty($cd['__e']) || filemtime($dashF) > time() - 60)) { $e = (array)($cd['__e'] ?? []); $dashT = (array)($cd['__t'] ?? []); unset($cd['__v'], $cd['__e'], $cd['__t']); $d = array_merge($d, $cd); $dashHit = true; } }
 if ($z && empty($dashHit)) {
     // الطلبات كلها في نفس الوقت بدل واحد ورا التاني (ده كان سبب بطء الرئيسية)
     if (method_exists($z, 'prefetch')) { try { $z->prefetch(array_values(array_filter([
@@ -154,8 +149,10 @@ if ($z && empty($dashHit)) {
     }
     // نحفظ بس لو كل الطلبات نجحت (مانحفظش خطأ مؤقت 5 دقايق)
     // عند فشل بعض الطلبات نحفظ الناجح دقيقة واحدة فقط، حتى لا تتكرر الطلبات الخمسة مع كل فتح والعطل قائم
-    if (array_filter($e) && is_file($dashF)) { $old = json_decode((string)@file_get_contents($dashF), true); if (is_array($old)) foreach (array_keys(array_filter($e)) as $ek) if (($d[$ek] ?? null) === null && isset($old[$ek])) $d[$ek] = $old[$ek]; } // القسم الذي تعذر جلبه يبقى بآخر نسخة سليمة
-    $dashPut($dashF, $d + ['__v' => $dashVer] + (array_filter($e) ? ['__e' => array_filter($e)] : []));
+    foreach ($d as $k => $v) if ($v !== null && empty($e[$k])) $dashT[$k] = time();
+    if (isset($dashT['daily']) && $dailyFresh) $dashT['daily'] = (int)@filemtime($dailyF);
+    if (array_filter($e) && is_file($dashF)) { $old = json_decode((string)@file_get_contents($dashF), true); if (is_array($old)) foreach (array_keys(array_filter($e)) as $ek) if (($d[$ek] ?? null) === null && isset($old[$ek])) { $d[$ek] = $old[$ek]; $dashT[$ek] = (int)($old['__t'][$ek] ?? filemtime($dashF)); } } // القسم الذي تعذر جلبه يبقى بآخر نسخة سليمة
+    $dashPut($dashF, $d + ['__v' => $dashVer, '__t' => $dashT] + (array_filter($e) ? ['__e' => array_filter($e)] : []));
 }
 // حسابات العضو المسموحة فقط: التصفية بعد القراءة لأن الملف المحفوظ مشترك بين الأعضاء
 $convFull = is_array($d['convs']) && count($d['convs']) >= 30; $schMore = (int)($d['scheduled']['pagination']['total'] ?? 0) > count((array)($d['scheduled']['posts'] ?? [])); // هل القائمة جزء من كل؟ يُحسب قبل التصفية
@@ -163,7 +160,7 @@ $al = function_exists('acc_allowed') ? acc_allowed() : null;
 if ($al !== null) {
     if (is_array($d['accounts'])) $d['accounts'] = array_values(acc_filter($d['accounts']));
     foreach (['convs', 'comments'] as $k) if (is_array($d[$k])) $d[$k] = array_values(array_filter($d[$k], function ($x) use ($al) { return in_array((string)($x['accountId'] ?? ''), $al, true); }));
-    if (isset($d['scheduled']['posts'])) { $n0 = count($d['scheduled']['posts']); $d['scheduled']['posts'] = array_values(array_filter($d['scheduled']['posts'], function ($x) use ($al) { foreach ((array)($x['platforms'] ?? []) as $pl) { $ai = $pl['accountId'] ?? ''; if (in_array((string)(is_array($ai) ? ($ai['_id'] ?? '') : $ai), $al, true)) return true; } return false; })); if (count($d['scheduled']['posts']) < $n0) $d['scheduled']['pagination']['total'] = count($d['scheduled']['posts']); }
+    if (isset($d['scheduled']['posts'])) { $d['scheduled']['posts'] = array_values(array_filter($d['scheduled']['posts'], function ($x) use ($al) { foreach ((array)($x['platforms'] ?? []) as $pl) { $ai = $pl['accountId'] ?? ''; if (in_array((string)(is_array($ai) ? ($ai['_id'] ?? '') : $ai), $al, true)) return true; } return false; })); $d['scheduled']['pagination']['total'] = count($d['scheduled']['posts']); }
     $d['daily'] = null; unset($e['daily']); // أرقام الظهور للشركة كلها، فلا تظهر لعضو مقيّد بحسابات
 }
 if (!empty($dashRedirect)) { header('Location: ' . url('dashboard')); exit; }
@@ -232,9 +229,9 @@ function dash_action(string $a): string
     return t('عمل تغيير في %s', $areas[$area] ?? $area);
 }
 
-render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activity, $teamCount, $tz, $postedBefore, $dashHit, $dashF, $wantCm, $convFull, $schMore, $al) {
+render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activity, $teamCount, $tz, $postedBefore, $dashT, $wantCm, $convFull, $schMore, $al) {
     $go = function (string $p, array $a = []) { $m = page_module($p); $r = page_permission($p); return (!$m || module_enabled($m)) && (!$r || can($r)) ? url($p, $a) : ''; }; // رابط يظهر لمن يستطيع فتحه فقط
-    $ageM = $dashHit ? max(1, (int)round((time() - (int)@filemtime($dashF)) / 60)) : 0;
+    $dt = array_diff_key($dashT, ['daily' => 1]); $ageM = $dt ? max(1, (int)round((time() - min($dt)) / 60)) : 0; // عمر أقدم قسم ظاهر
     $now = new DateTime('now', $tz);
     $h = (int)$now->format('G');
     $greet = ($h >= 4 && $h < 12) ? t('صباح الخير') : t('مساء الخير');
@@ -256,7 +253,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     for ($i = 0; $i < 7; $i++) { $dt = (clone $now)->setTime(0, 0)->modify('+' . $i . ' day'); $week[$dt->format('Y-m-d')] = ['dt' => $dt, 'n' => 0, 'pf' => []]; }
     foreach ($allScheduled as $sp) { $k = fmt_date($sp['scheduledFor'] ?? null, 'Y-m-d'); if (isset($week[$k])) { $week[$k]['n']++; foreach ($sp['platforms'] ?? [] as $pl) $week[$k]['pf'][(string)($pl['platform'] ?? '')] = 1; } }
     $todayN = reset($week)['n'];
-    $emptyDays = 0; foreach ($week as $k => $w) if (!$w['n'] && ($cut === '' || $k <= $cut)) $emptyDays++;
+    $emptyDays = 0; $tdy = $now->format('Y-m-d'); foreach ($week as $k => $w) if ($k !== $tdy && !$w['n'] && ($cut === '' || $k <= $cut)) $emptyDays++;
 
     // الوصول: آخر 7 أيام مقابل الـ 7 اللي قبلهم
     $series = [];
@@ -397,7 +394,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
           $chips = [];
           if ($d['convs'] !== null) $chips[] = [$unreadTotal ? t('رسائل غير مقروءة: %s', $unreadTotal) : ($convFull ? t('أحدث 30 محادثة كلها مقروءة') : t('كل الرسائل مقروءة')), url('inbox'), $unreadTotal ? 'border-red-200 bg-red-50 text-red-700' : 'border-lime-200 bg-lime-50 text-lime-700', 'chat'];
           if ($d['scheduled'] !== null) $chips[] = [$todayN ? t('منشورات متبقية اليوم: %s', $todayN) : t('لا منشورات متبقية اليوم'), url('posts', ['view' => 'cal']), $todayN ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-amber-200 bg-amber-50 text-amber-800', 'calendar'];
-          if ($d['scheduled'] !== null && $emptyDays) $chips[] = [t('أيام بلا منشورات خلال 7 أيام: %s', $emptyDays), url('posts', ['view' => 'cal']), 'border-ink-200 bg-white text-ink-700', 'clock'];
+          if ($d['scheduled'] !== null && $emptyDays) $chips[] = [t('أيام بلا منشورات من الغد: %s', $emptyDays), url('posts', ['view' => 'cal']), 'border-ink-200 bg-white text-ink-700', 'clock'];
           if ($bad) $chips[] = [t('حسابات تحتاج إعادة ربط: %s', count($bad)), url('accounts'), 'border-red-200 bg-red-50 text-red-700', 'alert'];
           foreach ($chips as [$cl, $ch, $cc, $ci]): ?>
             <a href="<?= e($ch) ?>" class="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition hover:-translate-y-0.5 hover:shadow-sm <?= $cc ?>"><?= ui_icon($ci, 'w-4 h-4') ?><?= e($cl) ?></a>
@@ -407,7 +404,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <div id="dash-week" class="grid grid-cols-7 gap-1.5 mt-5">
           <?php foreach ($week as $wk => $w): $isT = $wk === $now->format('Y-m-d'); $past = $isT && (int)$now->format('G') >= 22; ?>
             <div class="group relative rounded-xl border <?= $isT ? 'border-brand-300 bg-brand-50/60' : 'border-ink-200 bg-white' ?> p-2 text-center transition hover:border-brand-300">
-              <div class="text-[10px] text-ink-500"><?= e($isT ? t('النهارده') : (lang() === 'en' ? $w['dt']->format('D') : [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')][(int)$w['dt']->format('w')])) ?></div>
+              <?php $wi = (int)$w['dt']->format('w'); ?><div class="text-[11px] text-ink-500"><?php if ($isT): ?><?= e(t('النهارده')) ?><?php else: ?><span class="wk-l"><?= e([t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')][$wi]) ?></span><span class="wk-s"><?= e(lang() === 'ar' ? ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'][$wi] : $w['dt']->format('D')) ?></span><?php endif; ?></div>
               <div class="text-sm font-semibold text-ink-900 tabular-nums"><?= $w['dt']->format('j') ?></div>
               <?php if ($w['n']): ?>
                 <a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="mt-1 flex items-center justify-center gap-0.5"><span class="rounded-full bg-brand-600 text-[#fff] text-[10px] px-1.5 tabular-nums"><?= $w['n'] ?></span></a>
@@ -592,13 +589,13 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
             <span class="w-2 h-2 rounded-full <?= $isBad ? 'bg-red-500' : 'bg-lime-500' ?>" title="<?= e($isBad ? t('محتاج إعادة ربط') : t('شغال')) ?>"></span>
           </div>
         <?php endforeach; ?>
-        <?php if (count($accounts) > 6): ?><a href="<?= e(url('accounts')) ?>" class="block px-5 py-3 border-t border-ink-100 text-xs link"><?= e(t('+ %s حساب كمان', count($accounts) - 6)) ?></a><?php endif; ?>
+        <?php if (count($accounts) > 6): ?><a href="<?= e(url('accounts')) ?>" class="block px-5 py-3 border-t border-ink-100 text-xs link"><?= e(t('حسابات أخرى: %s', count($accounts) - 6)) ?></a><?php endif; ?>
       </div>
       <?php endif; ?>
 
       <!-- نشاط الفريق -->
       <div class="card" data-w="activity">
-        <div class="px-5 py-4 flex items-center justify-between"><b class="text-ink-900"><?= e(t('نشاط الفريق')) ?></b><?php if (can('team.manage')): ?><a class="link text-sm" href="<?= e(url('team')) ?>#sec"><?= e(t('سجل الفريق')) ?></a><?php endif; ?></div>
+        <div class="px-5 py-4 flex items-center justify-between"><b class="text-ink-900"><?= e(t('نشاط الفريق')) ?></b><?php if (can('team.manage')): ?><a class="link text-sm" href="<?= e(url('team')) ?>#sec"><?= e(t('سجل تغييرات الفريق')) ?></a><?php endif; ?></div>
         <?php foreach ($activity as $a): ?>
           <div class="flex items-start gap-3 px-5 py-2.5 border-t border-ink-100 text-sm">
             <?= avatar(null, (string)($a['name'] ?? '?'), 'w-7 h-7') ?>
