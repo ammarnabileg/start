@@ -118,7 +118,7 @@ function media_thumb_path(int $wid, array $r): string
     if (media_kind((string)$r['mime']) !== 'image' || !function_exists('imagecreatetruecolor') || (int)$r['size'] < 40000) return $src;
     $gi = @getimagesize($src); if (!$gi || $gi[0] * $gi[1] > 40000000) return $src; // صورة أبعادها ضخمة تقفل الذاكرة
     $alpha = in_array($r['mime'], ['image/png', 'image/webp', 'image/gif'], true);
-    $dir = media_dir($wid) . '/thumbs'; $t = $dir . '/' . (int)$r['id'] . 'b.jpg'; $tp = $dir . '/' . (int)$r['id'] . 'b.png';
+    $dir = media_dir($wid) . '/thumbs'; $t = $dir . '/' . (int)$r['id'] . 'b.jpg'; $wp = function_exists('imagewebp'); $tp = $dir . '/' . (int)$r['id'] . ($wp ? 'b.webp' : 'b.png');
     if (is_file($t)) return $t; if (is_file($tp)) return $tp;
     if (!is_dir($dir)) @mkdir($dir, 0750, true);
     $fn = ['image/jpeg' => 'imagecreatefromjpeg', 'image/png' => 'imagecreatefrompng', 'image/webp' => 'imagecreatefromwebp', 'image/gif' => 'imagecreatefromgif'][$r['mime']] ?? null;
@@ -126,7 +126,7 @@ function media_thumb_path(int $wid, array $r): string
     $w = imagesx($im); $h = imagesy($im); $k = min(1, 480 / max($w, $h)); $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k));
     $out = imagecreatetruecolor($nw, $nh);
     if ($alpha) { imagealphablending($out, false); imagesavealpha($out, true); imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127)); } else imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));
-    imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h); if ($alpha) { $seeThru = false; for ($y = 0; $y < $nh && !$seeThru; $y += 3) for ($x = 0; $x < $nw; $x += 3) if (((imagecolorat($out, $x, $y) >> 24) & 0x7F) > 8) { $seeThru = true; break; } if ($seeThru) { imagepng($out, $tp, 7); $t = $tp; } else imagejpeg($out, $t, 80); } /* PNG بلا شفافية يُحفظ JPEG أخف */ else imagejpeg($out, $t, 80); imagedestroy($im); imagedestroy($out);
+    imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h); if ($alpha) { $seeThru = false; for ($y = 0; $y < $nh && !$seeThru; $y += 3) for ($x = 0; $x < $nw; $x += 3) if (((imagecolorat($out, $x, $y) >> 24) & 0x7F) > 8) { $seeThru = true; break; } if ($seeThru) { if ($wp) imagewebp($out, $tp, 80); else imagepng($out, $tp, 7); $t = $tp; } else imagejpeg($out, $t, 80); } /* PNG بلا شفافية يُحفظ JPEG أخف */ else imagejpeg($out, $t, 80); imagedestroy($im); imagedestroy($out);
     return is_file($t) ? $t : $src;
 }
 
@@ -175,7 +175,7 @@ function media_delete(int $wid, int $id): void
 {
     $r = media_get($wid, $id); if (!$r) return;
     $p = media_file_path($wid, $r); if (is_file($p)) @unlink($p);
-    foreach (['.jpg', 'b.jpg', 'b.png'] as $sx) { $t = media_dir($wid) . '/thumbs/' . (int)$r['id'] . $sx; if (is_file($t)) @unlink($t); }
+    foreach (['.jpg', 'b.jpg', 'b.png', 'b.webp'] as $sx) { $t = media_dir($wid) . '/thumbs/' . (int)$r['id'] . $sx; if (is_file($t)) @unlink($t); }
     db()->prepare('DELETE FROM media_files WHERE workspace_id = ? AND id = ?')->execute([$wid, $id]);
 }
 
@@ -259,7 +259,7 @@ function media_ai_tag(int $wid, int $id, bool $rename): array
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود'));
     if (media_kind((string)$r['mime']) !== 'image') throw new RuntimeException(t('الذكاء الاصطناعي بيقرا الصور بس'));
     $p = media_thumb_path($wid, $r); if (!is_file($p) || filesize($p) > 4 * 1048576) throw new RuntimeException(t('الصورة كبيرة جدًا للقراءة'));
-    $mime = strpos($p, '/thumbs/') !== false ? (substr($p, -4) === '.png' ? 'image/png' : 'image/jpeg') : (string)$r['mime'];
+    $mime = strpos($p, '/thumbs/') !== false ? (substr($p, -4) === '.png' ? 'image/png' : (substr($p, -5) === '.webp' ? 'image/webp' : 'image/jpeg')) : (string)$r['mime'];
     $res = ai_chat([
         ['role' => 'system', 'content' => 'You label images for a marketing team\'s media library. Look at the image and return ONLY JSON: {"name":"short descriptive file name in ' . (lang() === 'en' ? 'English' : 'Arabic') . ' (2-5 words, no extension)","tags":["5 to 8 short tags: mix Arabic and English, e.g. منتج, product, شعار, logo, خلفية بيضاء, people, outdoor, text overlay"],"desc":"one Arabic sentence describing what is in the image and whether it suits an ad (e.g. clear product photo on white background)"}. Never invent brand names you cannot read in the image.'],
         ['role' => 'user', 'content' => [['type' => 'text', 'text' => 'File: ' . $r['name']], ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($p))]]]],
