@@ -85,6 +85,9 @@ class Zernio
     /** للصفحات اللي عاملة كاش خاص (الرئيسية): بيتغير مع أي تعديل (نشر، رد، ربط حساب) */
     public function dataVersion(): string { return $this->cacheGen(); }
 
+    /** «تحديث» صريح: يتجاهل كل ما حُفظ لهذا الاتصال، ويبقى الجلب المتوازي يعمل */
+    public function freshen(): void { $this->bumpCacheGen(); }
+
     private function cacheGen(): string
     {
         $dir = self::cacheDir();
@@ -607,6 +610,7 @@ class ZernioMulti extends Zernio
         return $this->accMap[$accountId] ?? null;
     }
 
+    public function freshen(): void { foreach ($this->clients as $c) $c->freshen(); }
     private function first(): Zernio { return reset($this->clients); }
     private function firstId(): int { return (int)array_key_first($this->clients); }
 

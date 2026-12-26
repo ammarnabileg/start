@@ -72,6 +72,22 @@ function agent_content_tick(int $wid, bool $force = false): int
 {
     $c = agent_cfg($wid);
     if (!$force && !$c['content_on']) return 0;
+    // قفل واحد للزر والتشغيل الدوري معًا: لا خطة ثانية والأولى ما زالت تُكتب. -1 = جارية بالفعل
+    @mkdir(UPLOADS_DIR . '/cache', 0750, true); $lk = @fopen(UPLOADS_DIR . '/cache/agent_run_' . $wid . '.lock', 'c+');
+    if (!$lk || !flock($lk, LOCK_EX | LOCK_NB)) { if ($lk) fclose($lk); return -1; }
+    try {
+        if ((int)stream_get_contents($lk) > time() - 180) return -1;
+        try { $q = db()->prepare("SELECT 1 FROM cp_plans WHERE workspace_id = ? AND status = 'generating' AND goal LIKE 'Weekly social media content for%' AND updated_at > NOW() - INTERVAL 15 MINUTE LIMIT 1"); $q->execute([$wid]); if ($q->fetchColumn()) return -1; } catch (Throwable $e) {}
+        $n = agent_content_run($wid, $force);
+        if ($n) { rewind($lk); ftruncate($lk, 0); fwrite($lk, (string)time()); fflush($lk); }
+        return $n;
+    } finally { flock($lk, LOCK_UN); fclose($lk); }
+}
+
+function agent_content_run(int $wid, bool $force): int
+{
+    $c = agent_cfg($wid);
+    if (!$force && !$c['content_on']) return 0;
     if (!function_exists('cpl_create')) return 0;
     $now = new DateTime('now', new DateTimeZone(site_timezone()));
     if (!$force && ((int)$now->format('w') !== $c['content_day'] || (int)$now->format('G') < 8)) return 0;
@@ -149,8 +165,8 @@ function agent_today(int $wid): array
 
     // المحتوى والنشر: منشورات خطط المحتوى اللي اتكتبت/اتجدولت النهارده
     try {
-        $q = db()->prepare("SELECT status, COUNT(*) FROM cp_items WHERE workspace_id = ? AND updated_at >= ? AND linkedin IS NOT NULL GROUP BY status");
-        $q->execute([$wid, $sinceSql]);
+        $q = db()->prepare("SELECT i.status, COUNT(*) FROM cp_items i WHERE i.workspace_id = ? AND i.updated_at >= ? AND i.linkedin IS NOT NULL AND (i.status NOT IN ('draft', 'approved') OR EXISTS (SELECT 1 FROM cp_plans p WHERE p.id = i.plan_id AND p.created_at >= ?)) GROUP BY i.status"); // «كُتبت»: من خطط أُنشئت اليوم، لا منشور قديم عُدّل اليوم
+        $q->execute([$wid, $sinceSql, $sinceSql]);
         $st = $q->fetchAll(PDO::FETCH_KEY_PAIR);
         $add('content', 'كتب %s منشور', (int)($st['draft'] ?? 0) + (int)($st['approved'] ?? 0));
         $add('publishing', 'جدول %s منشور', (int)($st['scheduled'] ?? 0) + (int)($st['queued'] ?? 0));
@@ -169,9 +185,9 @@ function agent_today(int $wid): array
     // المناقصات: مناقصات جديدة ظهرت النهارده
     try {
         if (!function_exists('module_enabled') || module_enabled('tenders')) {
-            $q = db()->prepare('SELECT COUNT(*) FROM tenders WHERE first_seen >= ?');
-            $q->execute([$sinceSql]);
-            $add('tenders', 'لقى %s مناقصة جديدة', (int)$q->fetchColumn());
+            $ids = function_exists('mi_match') ? array_column(mi_match()['ids'] ?? [], 0) : []; // المطابقة لكلمات الشركة فقط (محفوظة ساعة، بلا ذكاء اصطناعي)
+            if ($ids) { $q = db()->prepare('SELECT COUNT(*) FROM tenders WHERE first_seen >= ? AND id IN (' . implode(',', array_map('intval', $ids)) . ')'); $q->execute([$sinceSql]);
+                $add('tenders', 'لقى %s مناقصة جديدة', (int)$q->fetchColumn()); }
         }
     } catch (Throwable $e) {
     }

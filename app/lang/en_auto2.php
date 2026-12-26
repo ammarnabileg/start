@@ -2508,4 +2508,7 @@ return [
     "اضغط العين لإخفاء أو إظهار أي قسم. رتّب البطاقات السفلية بالسحب أو بأزرار الأسهم." => "Use the eye to hide or show any section. Reorder the lower cards by dragging or with the arrow buttons.",
     "فريق الوكلاء" => "Agent team",
     "ضمن أقرب 50 منشورًا للشركة" => "Among the company's next 50 posts",
+    "أيام بلا منشورات من الغد: %s" => "Days without posts from tomorrow: %s",
+    "حسابات أخرى: %s" => "More accounts: %s",
+    "تنبيهات أخرى: %s" => "More alerts: %s",
 ];

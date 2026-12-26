@@ -2535,4 +2535,5 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 @media (max-width:640px){[data-w] a.link,[data-w] .btn-ghost{min-height:36px;display:inline-flex;align-items:center}}
 .dash-add{min-width:32px;min-height:32px}
 #ai-workforce a.aw-tag{text-decoration:none}
-@media(max-width:640px){#dash-week{gap:3px}#dash-week>div{padding:8px 0}#dash-week>div>div:first-child{font-size:9.5px;letter-spacing:-.2px}}
+@media(max-width:640px){#dash-week{gap:3px}#dash-week>div{padding:8px 0}#dash-week .wk-l{display:none}}
+@media(min-width:641px){#dash-week .wk-s{display:none}}

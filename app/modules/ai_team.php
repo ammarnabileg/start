@@ -213,7 +213,6 @@ function ai_team_svg(string $wsName, array $states): string
         $tags .= '<a class="aw-tag' . ($on ? ' on' : '') . '" data-role="' . $k . '" data-n="' . $cnt . '" href="' . e($pg !== '' ? url($pg) : '#') . '" style="--accent:' . $colors[$k] . ';left:' . $left . '%">'
             . '<span class="aw-tdot"></span><b>' . e($nm) . '</b><span class="aw-tst">' . e($on ? $live : $idle) . '</span></a>';
     }
-    $capTxt = $ar ? '٨ وكلاء ذكاء اصطناعي متصلين · الإشارات بتتحرّك لحظيًا مع كل شغل حقيقي على القسم' : '8 connected AI agents · signals move live with real activity';
 
     $css = <<<CSS
 <style>
@@ -251,7 +250,7 @@ CSS;
   var INIT=$initJson; var active=[];
   roleKeys.forEach(function(k){ if(INIT[k]) active.push(k); });
   function paintTags(){ tags.forEach(function(b){ var on=active.indexOf(b.getAttribute('data-role'))>=0; b.classList.toggle('on',on); var st=b.querySelector('.aw-tst'); var n=+(b.getAttribute('data-n')||0); if(st) st.textContent=on?LIVE_T:(n>0?n+' '+TODAY_T:READY_T); }); }
-  function drive(){ var api=window.aiTeamNetwork; if(!api){ setTimeout(drive,160); return; } if(active.length) api.cycleMany(active.slice()); else if(api.stop) api.stop(); }
+  function drive(){ var api=window.aiTeamNetwork; if(!api){ setTimeout(drive,160); return; } if(active.length && !(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)) api.cycleMany(active.slice()); else if(api.stop) api.stop(); }
   function apply(){ paintTags(); drive(); }
   window.AIWorkforceSignals={
     setStates:function(s){ active=[]; roleKeys.forEach(function(k){ var v=s&&s[k]; if(v===true||v===1||(v&&v.active)) active.push(k); }); apply(); },
@@ -261,7 +260,8 @@ CSS;
   paintTags();
   drive();
   // إعادة تشغيل نبضة الإشارات للأقسام النشطة باستمرار (المحرّك بيهدأ بعد كل دورة)
-  setInterval(function(){ if(active.length && window.aiTeamNetwork && !document.hidden) window.aiTeamNetwork.cycleMany(active.slice()); }, 4800);
+  var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)');
+  setInterval(function(){ if(!(RM&&RM.matches) && active.length && window.aiTeamNetwork && !document.hidden) window.aiTeamNetwork.cycleMany(active.slice()); }, 4800);
   // على الجوال: جولة واحدة ذهابًا وإيابًا تُظهر أن المشهد يُسحب، وتتوقف نهائيًّا عند أول لمسة أو مع تقليل الحركة
   var vis=root.querySelector('.aw-visual');
   if(vis&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){
