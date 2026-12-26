@@ -64,6 +64,12 @@ function media_get(int $wid, int $id): ?array
     return $st->fetch() ?: null;
 }
 
+function media_usage_trash(int $wid): int
+{
+    $st = db()->prepare('SELECT COALESCE(SUM(size),0) FROM media_files WHERE workspace_id = ? AND deleted_at IS NOT NULL'); $st->execute([$wid]);
+    return (int)$st->fetchColumn();
+}
+
 function media_usage(int $wid): int
 {
     $st = db()->prepare('SELECT COALESCE(SUM(size),0) FROM media_files WHERE workspace_id = ?'); $st->execute([$wid]);
@@ -80,7 +86,7 @@ function media_store_upload(int $wid, array $file, string $folder = ''): array
     $mime = (string)(mime_content_type($file['tmp_name']) ?: '');
     if ($mime === 'application/octet-stream' && preg_match('/\.(docx|xlsx|pptx)$/i', (string)$file['name'])) $mime = array_search(strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)), media_types(), true) ?: $mime;
     $types = media_types();
-    if (!isset($types[$mime])) throw new RuntimeException(t('نوع الملف ده مش مسموح: %s', $mime ?: '?'));
+    if (!isset($types[$mime])) throw new RuntimeException(t('نوع هذا الملف غير مدعوم. المسموح: صور (JPG, PNG, GIF, WebP)، فيديو (MP4, MOV, WebM)، صوت MP3، وملفات PDF, Word, Excel, PowerPoint, CSV, TXT, ZIP.'));
     return media_store_path($wid, $file['tmp_name'], (string)$file['name'], $mime, $folder, true);
 }
 
@@ -90,7 +96,7 @@ function media_store_path(int $wid, string $src, string $name, string $mime, str
     $dir = media_dir($wid); if (!is_dir($dir)) @mkdir($dir, 0750, true);
     // نفس الملف اترفع قبل كده؟ نرجّع القديم بدل نسخة مكررة
     $hash = @sha1_file($src);
-    if ($hash) { $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND sha1 = ? LIMIT 1'); $st->execute([$wid, $hash]); if (($old = $st->fetch()) && !is_file(media_file_path($wid, $old))) { db()->prepare('DELETE FROM media_files WHERE id = ?')->execute([(int)$old['id']]); $old = false; } /* السجل ملفه ضايع: نحفظ النسخة الجديدة */ if ($old) { if ($uploaded) @unlink($src); if (!empty($old['deleted_at'])) { db()->prepare('UPDATE media_files SET deleted_at = NULL, folder = ? WHERE id = ?')->execute([mb_substr(trim($folder), 0, 120), $old['id']]); $old = media_get($wid, (int)$old['id']); } return media_row($old) + ['dup' => true]; } }
+    if ($hash) { $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND sha1 = ? LIMIT 1'); $st->execute([$wid, $hash]); if (($old = $st->fetch()) && !is_file(media_file_path($wid, $old))) { db()->prepare('DELETE FROM media_files WHERE id = ?')->execute([(int)$old['id']]); $old = false; } /* السجل ملفه ضايع: نحفظ النسخة الجديدة */ if ($old) { if ($uploaded) @unlink($src); if (!empty($old['deleted_at'])) { db()->prepare('UPDATE media_files SET deleted_at = NULL, folder = ? WHERE id = ?')->execute([mb_substr(trim($folder), 0, 120), $old['id']]); $old = media_get($wid, (int)$old['id']); } return media_row($old) + ['dup' => true, 'dupElse' => (string)$old['folder'] !== mb_substr(trim($folder), 0, 120)]; } }
     $ext = media_types()[$mime] ?? 'bin';
     $fn = date('Ymd') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
     $dest = $dir . '/' . $fn;
@@ -111,14 +117,16 @@ function media_thumb_path(int $wid, array $r): string
     $src = media_file_path($wid, $r);
     if (media_kind((string)$r['mime']) !== 'image' || !function_exists('imagecreatetruecolor') || (int)$r['size'] < 40000) return $src;
     $gi = @getimagesize($src); if (!$gi || $gi[0] * $gi[1] > 40000000) return $src; // صورة أبعادها ضخمة تقفل الذاكرة
-    $dir = media_dir($wid) . '/thumbs'; $t = $dir . '/' . (int)$r['id'] . '.jpg';
+    $alpha = in_array($r['mime'], ['image/png', 'image/webp', 'image/gif'], true);
+    $dir = media_dir($wid) . '/thumbs'; $t = $dir . '/' . (int)$r['id'] . ($alpha ? 'b.png' : 'b.jpg');
     if (is_file($t)) return $t;
     if (!is_dir($dir)) @mkdir($dir, 0750, true);
     $fn = ['image/jpeg' => 'imagecreatefromjpeg', 'image/png' => 'imagecreatefrompng', 'image/webp' => 'imagecreatefromwebp', 'image/gif' => 'imagecreatefromgif'][$r['mime']] ?? null;
     if (!$fn || !function_exists($fn) || !($im = @$fn($src))) return $src;
-    $w = imagesx($im); $h = imagesy($im); $k = min(1, 360 / max($w, $h)); $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k));
-    $out = imagecreatetruecolor($nw, $nh); imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));
-    imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h); imagejpeg($out, $t, 78); imagedestroy($im); imagedestroy($out);
+    $w = imagesx($im); $h = imagesy($im); $k = min(1, 480 / max($w, $h)); $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k));
+    $out = imagecreatetruecolor($nw, $nh);
+    if ($alpha) { imagealphablending($out, false); imagesavealpha($out, true); imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127)); } else imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));
+    imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h); if ($alpha) imagepng($out, $t, 7); else imagejpeg($out, $t, 80); imagedestroy($im); imagedestroy($out);
     return is_file($t) ? $t : $src;
 }
 
@@ -167,7 +175,7 @@ function media_delete(int $wid, int $id): void
 {
     $r = media_get($wid, $id); if (!$r) return;
     $p = media_file_path($wid, $r); if (is_file($p)) @unlink($p);
-    $t = media_dir($wid) . '/thumbs/' . (int)$r['id'] . '.jpg'; if (is_file($t)) @unlink($t);
+    foreach (['.jpg', 'b.jpg', 'b.png'] as $sx) { $t = media_dir($wid) . '/thumbs/' . (int)$r['id'] . $sx; if (is_file($t)) @unlink($t); }
     db()->prepare('DELETE FROM media_files WHERE workspace_id = ? AND id = ?')->execute([$wid, $id]);
 }
 
@@ -251,9 +259,9 @@ function media_ai_tag(int $wid, int $id, bool $rename): array
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود'));
     if (media_kind((string)$r['mime']) !== 'image') throw new RuntimeException(t('الذكاء الاصطناعي بيقرا الصور بس'));
     $p = media_thumb_path($wid, $r); if (!is_file($p) || filesize($p) > 4 * 1048576) throw new RuntimeException(t('الصورة كبيرة جدًا للقراءة'));
-    $mime = strpos($p, '/thumbs/') !== false ? 'image/jpeg' : (string)$r['mime'];
+    $mime = strpos($p, '/thumbs/') !== false ? (substr($p, -4) === '.png' ? 'image/png' : 'image/jpeg') : (string)$r['mime'];
     $res = ai_chat([
-        ['role' => 'system', 'content' => 'You label images for a marketing team\'s media library. Look at the image and return ONLY JSON: {"name":"short descriptive file name in Arabic (2-5 words, no extension)","tags":["5 to 8 short tags: mix Arabic and English, e.g. منتج, product, شعار, logo, خلفية بيضاء, people, outdoor, text overlay"],"desc":"one Arabic sentence describing what is in the image and whether it suits an ad (e.g. clear product photo on white background)"}. Never invent brand names you cannot read in the image.'],
+        ['role' => 'system', 'content' => 'You label images for a marketing team\'s media library. Look at the image and return ONLY JSON: {"name":"short descriptive file name in ' . (lang() === 'en' ? 'English' : 'Arabic') . ' (2-5 words, no extension)","tags":["5 to 8 short tags: mix Arabic and English, e.g. منتج, product, شعار, logo, خلفية بيضاء, people, outdoor, text overlay"],"desc":"one Arabic sentence describing what is in the image and whether it suits an ad (e.g. clear product photo on white background)"}. Never invent brand names you cannot read in the image.'],
         ['role' => 'user', 'content' => [['type' => 'text', 'text' => 'File: ' . $r['name']], ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($p))]]]],
     ], 300, 'media_tag');
     $txt = (string)$res['text']; if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
