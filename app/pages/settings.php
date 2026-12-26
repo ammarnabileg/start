@@ -190,7 +190,8 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         });
         btn.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown' || (e.key.length === 1 && /\S/.test(e.key))) { openDD(true); if (e.key.length === 1) { q.value = e.key; filt(); } e.preventDefault(); } });
         document.addEventListener('click', function (e) { if (!document.getElementById('cty-dd').contains(e.target)) openDD(false); });
-        document.addEventListener('DOMContentLoaded', function () { var tz = tzSel(); if (tz) tz.addEventListener('change', function () { show(hid.value); }); paintBtn(); });
+        var boot = function () { var tz = tzSel(); if (tz) tz.addEventListener('change', function () { show(hid.value); }); paintBtn(); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
       })();
       </script>
       <div class="grid sm:grid-cols-[minmax(0,1fr)_auto] gap-4 items-end mt-5 pt-5 border-t border-ink-100">
