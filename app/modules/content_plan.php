@@ -992,13 +992,13 @@ function cpl_save_canvas(int $itemId, string $dataUrl, ?string $doc = null): ?ar
 }
 
 /** يطبّق إعدادات النص (مكان/حجم/نمط/لون - بدون العنوان) على كل صور الخطة ويعيد تركيبها. يرجّع العدد. */
-function cpl_restamp_text_all(int $planId, array $in): int
+function cpl_restamp_text_all(int $planId, array $in, int $from = 0, int $lim = 0, ?int &$total = null): int
 {
     $p = cpl_plan($planId); if (!$p) return 0;
     unset($in['headline']); // العنوان خاص بكل منشور؛ «الكل» يشارك الإعدادات فقط
     $st = db()->prepare('SELECT id FROM cp_items WHERE plan_id = ? AND workspace_id = ? AND fmt = "image"'); $st->execute([$planId, (int)ws('id')]);
-    $n = 0;
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $iid) {
+    $n = 0; $all = $st->fetchAll(PDO::FETCH_COLUMN); $total = count($all); if ($lim > 0) $all = array_slice($all, $from, $lim);
+    foreach ($all as $iid) {
         $it = cpl_item((int)$iid); if (!$it) continue;
         $raw = $it['media_raw'] ?: $it['media_ids']; if (!$raw) continue;
         cpl_restamp_text((int)$iid, $in); $n++;

@@ -834,7 +834,7 @@
       // الكل أولاً (يعيد تركيب كل الصور بالنمط المشترك)، ثم احفظ تصميم المنشور الحالي يدويًا فوقه (صورة + مستند)
       fcExport(function (data, doc, iss) {
         if (iss && iss.severe && iss.severe.length) { btn.disabled = false; btn.textContent = old; toast(T.layoutErr, 'error'); return; }
-        post({ action: 'retxt_all', id: id, txt: JSON.stringify(sty) }).then(function () {
+        (function step(fr) { return post({ action: 'retxt_all', id: id, txt: JSON.stringify(sty), from: fr }).then(function (j) { if (j && j.ok && j.next != null) { btn.textContent = old + ' ' + Math.min(j.next, j.total) + '/' + j.total; return step(j.next); } return j; }); })(0).then(function () {
           return post({ action: 'savecanvas', id: id, img: data, doc: doc });
         }).then(function (j) { btn.disabled = false; btn.textContent = old; if (!j || !j.ok) return toast(T.err, 'error'); clearDraft(); tClose(); toast(T.itSaved); load(); }).catch(function () { btn.disabled = false; btn.textContent = old; toast(T.offline, 'error'); });
       });

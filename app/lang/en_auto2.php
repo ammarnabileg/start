@@ -2096,4 +2096,6 @@ return [
     "صياغة طبيعية غير آلية" => "Natural, non-robotic writing",
     "تُعرض أحدث 100 خطة فقط." => "Only the latest 100 plans are shown.",
     "النص الطويل %s كلمة (المناسب بين 60 و320)" => "Long copy is %s words (60 to 320 fits best)",
+    "توجد خطة أخرى بهذا الاسم. اختر اسمًا مختلفًا." => "Another plan already has this name. Choose a different one.",
+    "عرض المزيد" => "Show more",
 ];

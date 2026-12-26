@@ -2345,3 +2345,6 @@ html.dark .cb-err{background:rgba(185,28,28,.15);border-color:rgba(185,28,28,.4)
 .cpl-modal{z-index:200!important}
 .cpx-pane .link,.cpx-card .text-xs.link{display:inline-block;padding:6px 5px;min-height:28px}
 #cp-v-list,#cp-v-grid{min-height:30px;display:inline-grid;place-items:center}
+
+html.dark .cpw-pv{background:#081510;border-color:transparent}
+@media (max-width:640px){form [data-step="3"] p.text-xs,form [data-step="3"] .text-\[11px\]{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}form [data-step="3"]{row-gap:.75rem}}
