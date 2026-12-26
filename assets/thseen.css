@@ -2440,3 +2440,13 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .ap-rj>summary{list-style:none;cursor:pointer;display:inline-flex}.ap-rj>summary::-webkit-details-marker{display:none}
 .ap-card .btn-primary,.ap-card .btn-ghost{display:inline-flex;align-items:center;gap:.35rem}
 .dark .ap-tab{background:transparent}
+/* مكتبة الوسائط: مراجعة */
+@media (max-width:1023px){
+.mx-pane.mx-sheet{display:block!important;position:fixed;inset-inline:0;bottom:0;width:auto;max-height:78vh;z-index:70;background:rgb(var(--ink-0,255 255 255));border-top:1px solid rgb(var(--ink-200));border-radius:18px 18px 0 0;box-shadow:0 -18px 40px rgb(0 0 0/.22)}
+.dark .mx-pane.mx-sheet{background:rgb(var(--ink-50))}
+}
+@media (max-width:639px){
+.mx-tb{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}.mx-tb::-webkit-scrollbar{display:none}
+.mx-tb>*{flex-shrink:0}.mx-tb .mx-upl{order:-1}.mx-tb .mx-upl span{display:none}.mx-tb .mx-q{width:9rem!important}
+.mx-tb>div.flex-1{min-width:8rem!important;flex:0 0 auto}
+}

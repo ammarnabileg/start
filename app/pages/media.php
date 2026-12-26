@@ -7,27 +7,40 @@ if (isset($_GET['file'])) {
     $r = media_get($wid, (int)$_GET['file']);
     $p = $r ? (isset($_GET['thumb']) ? media_thumb_path($wid, $r) : media_file_path($wid, $r)) : '';
     if (!$r || !is_file($p)) { http_response_code(404); exit; }
-    header('Content-Type: ' . (isset($_GET['thumb']) && substr($p, -4) === '.jpg' && strpos($p, '/thumbs/') !== false ? 'image/jpeg' : $r['mime']));
-    header('Content-Length: ' . filesize($p));
-    $etag = '"' . $r['id'] . '-' . substr(md5((string)$r['size'] . $r['path'] . (isset($_GET['thumb']) ? 't' : '')), 0, 12) . '"';
+    header('Content-Type: ' . (isset($_GET['thumb']) && strpos($p, '/thumbs/') !== false ? (substr($p, -4) === '.png' ? 'image/png' : 'image/jpeg') : $r['mime']));
+    $fsz = (int)filesize($p);
+    $etag = '"' . $r['id'] . '-' . substr(md5((string)$r['size'] . $r['path'] . (isset($_GET['thumb']) ? 't2' : '')), 0, 12) . '"';
     header('ETag: ' . $etag); header('Cache-Control: private, max-age=' . (isset($_GET['thumb']) ? 2592000 : 86400));
     if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); exit; }
     header('X-Content-Type-Options: nosniff');
     $inline = in_array(media_kind($r['mime']), ['image', 'video', 'audio'], true) || $r['mime'] === 'application/pdf';
     header('Content-Disposition: ' . ($inline && !isset($_GET['dl']) ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode($r['name']));
     if ($r['mime'] !== 'application/pdf' && !$inline) header("Content-Security-Policy: sandbox");
-    readfile($p); exit;
+    // طلب جزء من الملف (الفيديو يُحمَّل على أجزاء بدل تنزيله كاملًا)
+    header('Accept-Ranges: bytes'); $from = 0; $to = $fsz - 1;
+    if (!isset($_GET['thumb']) && $fsz > 0 && preg_match('/^bytes=(\d*)-(\d*)$/', (string)($_SERVER['HTTP_RANGE'] ?? ''), $rm) && ($rm[1] !== '' || $rm[2] !== '')) {
+        if ($rm[1] === '') { $from = max(0, $fsz - (int)$rm[2]); } else { $from = (int)$rm[1]; if ($rm[2] !== '') $to = min($to, (int)$rm[2]); }
+        if ($from > $to || $from >= $fsz) { http_response_code(416); header('Content-Range: bytes */' . $fsz); exit; }
+        http_response_code(206); header('Content-Range: bytes ' . $from . '-' . $to . '/' . $fsz);
+    }
+    header('Content-Length: ' . ($to - $from + 1));
+    if (function_exists('session_write_close')) @session_write_close();
+    while (ob_get_level() > 0) @ob_end_clean();
+    $fh = fopen($p, 'rb'); if (!$fh) { http_response_code(404); exit; } fseek($fh, $from); $left = $to - $from + 1;
+    while ($left > 0 && !feof($fh)) { $buf = fread($fh, (int)min(262144, $left)); if ($buf === false || $buf === '') break; echo $buf; $left -= strlen($buf); flush(); if (connection_aborted()) break; }
+    fclose($fh); exit;
 }
 
 // ---- تحميل أكتر من ملف كـ ZIP
 if (isset($_GET['zip'])) {
     $ids = array_slice(array_filter(array_map('intval', explode(',', (string)$_GET['zip']))), 0, 300);
     if (!$ids || !class_exists('ZipArchive')) { http_response_code(400); exit; }
-    $tmp = tempnam(sys_get_temp_dir(), 'mz'); ignore_user_abort(true); register_shutdown_function(function () use ($tmp) { if (is_file($tmp)) @unlink($tmp); }); $z = new ZipArchive(); $z->open($tmp, ZipArchive::OVERWRITE); $used = [];
-    foreach ($ids as $id) { $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) continue; $p = media_file_path($wid, $r); if (!is_file($p)) continue;
+    $tmp = tempnam(sys_get_temp_dir(), 'mz'); ignore_user_abort(true); register_shutdown_function(function () use ($tmp) { if (is_file($tmp)) @unlink($tmp); }); $z = new ZipArchive(); $z->open($tmp, ZipArchive::OVERWRITE); $used = []; $zTot = 0; $zMiss = [];
+    foreach ($ids as $id) { $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) continue; $p = media_file_path($wid, $r); if (!is_file($p)) { $zMiss[] = (string)$r['name']; continue; }
+        $zTot += (int)filesize($p); if ($zTot > 1024 * 1048576) { $z->close(); @unlink($tmp); http_response_code(413); header('Content-Type: text/html; charset=utf-8'); exit('<meta charset="utf-8"><p style="font-family:sans-serif;padding:2rem">' . e(t('الملفات المحددة أكبر من 1 غيغابايت. نزّلها على دفعات أصغر.')) . '</p>'); }
         $n = preg_replace('/[\x00-\x1f\/\\\\]+/u', '_', (string)$r['name']); $base = $n; $k = 2; while (isset($used[mb_strtolower($r['folder'] . '/' . $n)])) { $n = preg_replace('/(\.[^.]+)?$/', ' (' . $k++ . ')$1', $base, 1); } $used[mb_strtolower($r['folder'] . '/' . $n)] = 1;
         $z->addFile($p, ($r['folder'] !== '' ? $r['folder'] . '/' : '') . $n); }
-    $cnt = $z->numFiles; $z->close();
+    $cnt = $z->numFiles; if ($cnt && $zMiss) $z->addFromString('_missing.txt', t('ملفات لم تُضف لأنها غير موجودة على الخادم:') . "\n" . implode("\n", $zMiss)); $z->close();
     if (!$cnt) { @unlink($tmp); http_response_code(404); exit(t('لا توجد ملفات صالحة للتحميل.')); }
     header('Content-Type: application/zip'); header('Content-Length: ' . filesize($tmp)); header('Content-Disposition: attachment; filename="media-' . date('Y-m-d') . '.zip"');
     readfile($tmp); @unlink($tmp); exit;
@@ -39,10 +52,10 @@ if (($_GET['ajax'] ?? '') === 'uses') $json(['ok' => true, 'uses' => media_uses(
 if (($_GET['ajax'] ?? '') === 'shares') $json(!can('posts.create') ? ['ok' => true, 'shares' => []] : ['ok' => true, 'shares' => media_shares($wid, (string)($_GET['folder'] ?? ''))]);
 if (($_GET['ajax'] ?? '') === 'list' && isset($_GET['loc'])) { // صفحات (للسرعة)
     $off = max(0, (int)($_GET['offset'] ?? 0));
-    if ($off === 0) { try { media_sync_ai($wid); } catch (Throwable $e) {} try { media_purge_old($wid); } catch (Throwable $e) {} }
+    if ($off === 0 && (int)($_SESSION['md_maint_' . $wid] ?? 0) < time() - 600) { $_SESSION['md_maint_' . $wid] = time(); try { media_sync_ai($wid); } catch (Throwable $e) {} try { media_purge_old($wid); } catch (Throwable $e) {} }
     $loc = in_array($_GET['loc'], ['all', 'folder', 'recent', 'star', 'image', 'video', 'doc', 'trash'], true) ? $_GET['loc'] : 'all';
     [$items, $total] = media_query($wid, $loc, mb_substr((string)($_GET['f'] ?? ''), 0, 120), mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100), (string)($_GET['sort'] ?? 'date'), (int)($_GET['dir'] ?? -1), $off, (int)($_GET['limit'] ?? 200));
-    $json(['ok' => true, 'items' => $items, 'total' => $total, 'offset' => $off] + ($off === 0 ? ['folders' => media_folders($wid), 'counts' => media_counts($wid), 'usage' => media_usage($wid), 'max' => media_max_bytes()] : []));
+    $json(['ok' => true, 'items' => $items, 'total' => $total, 'offset' => $off] + ($off === 0 ? ['folders' => media_folders($wid), 'counts' => media_counts($wid), 'usage' => media_usage($wid), 'usageTrash' => media_usage_trash($wid), 'free' => (int)(@disk_free_space(UPLOADS_DIR) ?: -1), 'max' => media_max_bytes()] : []));
 }
 if (($_GET['ajax'] ?? '') === 'list') {
     try { media_sync_ai($wid); } catch (Throwable $e) {}
@@ -74,13 +87,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try { $f['name'] = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 200) ?: $src['name']; $dest = isset($_POST['folder']) ? $fclean($_POST['folder']) : (string)$src['folder']; if ($dest !== (string)$src['folder'] && $dest !== '') { $fa = $fall(); if (!in_array($dest, $fa, true)) { $fa[] = $dest; save_setting($fkey, json_encode(array_values($fa), JSON_UNESCAPED_UNICODE)); } } $row = media_store_upload($wid, $f, $dest); $json(['ok' => true, 'item' => $row]); }
         catch (Throwable $e) { $json(['ok' => false, 'error' => $e->getMessage()]); }
     }
-    if ($act === 'rename') { $n = mb_substr(trim((string)preg_replace('/[\x00-\x1f\/\\\\]+/u', '', (string)($_POST['name'] ?? ''))), 0, 255); if ($n === '') $json(['ok' => false]); db()->prepare('UPDATE media_files SET name = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$n, $wid, $id]); $json(['ok' => true]); }
-    if ($act === 'tags') { db()->prepare('UPDATE media_files SET tags = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([mb_substr(trim((string)($_POST['tags'] ?? '')), 0, 500), $wid, $id]); $json(['ok' => true]); }
-    if ($act === 'move') { $f = $fclean($_POST['folder'] ?? ''); foreach ($ids as $x) db()->prepare('UPDATE media_files SET folder = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$f, $wid, $x]); $json(['ok' => true]); }
+    $mdGone = t('الملف لم يعد موجودًا. حدّث الصفحة.');
+    if ($act === 'rename') { $n = mb_substr(trim((string)preg_replace('/[\x00-\x1f\/\\\\]+/u', '', (string)($_POST['name'] ?? ''))), 0, 255); if ($n === '') $json(['ok' => false, 'error' => t('اكتب اسمًا للملف.')]);
+        $cur = media_get($wid, $id); if (!$cur || !empty($cur['deleted_at'])) $json(['ok' => false, 'error' => $mdGone]);
+        $oe = pathinfo((string)$cur['name'], PATHINFO_EXTENSION); if ($oe !== '' && strcasecmp(pathinfo($n, PATHINFO_EXTENSION), $oe) !== 0) $n = mb_substr($n, 0, 250 - mb_strlen($oe)) . '.' . $oe; // الامتداد يبقى كما هو
+        $dq = db()->prepare('SELECT 1 FROM media_files WHERE workspace_id = ? AND folder = ? AND name = ? AND id <> ? AND deleted_at IS NULL LIMIT 1'); $dq->execute([$wid, (string)$cur['folder'], $n, $id]); if ($dq->fetchColumn()) $json(['ok' => false, 'error' => t('يوجد ملف بهذا الاسم في المجلد نفسه.')]);
+        db()->prepare('UPDATE media_files SET name = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$n, $wid, $id]); $json(['ok' => true, 'name' => $n]); }
+    if ($act === 'tags') { $cur = media_get($wid, $id); if (!$cur || !empty($cur['deleted_at'])) $json(['ok' => false, 'error' => $mdGone]); db()->prepare('UPDATE media_files SET tags = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([mb_substr(trim((string)($_POST['tags'] ?? '')), 0, 500), $wid, $id]); $json(['ok' => true]); }
+    if ($act === 'move') { $f = $fclean($_POST['folder'] ?? ''); $hit = 0; foreach ($ids as $x) { $cur = media_get($wid, $x); if ($cur && empty($cur['deleted_at'])) { $hit++; db()->prepare('UPDATE media_files SET folder = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$f, $wid, $x]); } } if (!$hit) $json(['ok' => false, 'error' => $mdGone]); $json(['ok' => true, 'moved' => $hit]); }
     if ($act === 'delete') { media_trash($wid, $ids); log_activity('media.trash', (string)count($ids)); $json(['ok' => true]); }
     if ($act === 'restore') { media_restore($wid, $ids); $json(['ok' => true]); }
     if (in_array($act, ['purge', 'empty_trash'], true) && !can('posts.manage') && !is_ws_owner()) $json(['ok' => false, 'error' => t('الحذف النهائي متاح للمدير فقط.')]);
-    if ($act === 'purge') { foreach ($ids as $x) { $r = media_get($wid, $x); if ($r && $r['deleted_at']) media_delete($wid, $x); } log_activity('media.delete', (string)count($ids)); $json(['ok' => true]); }
+    if ($act === 'purge') { $pn = 0; foreach ($ids as $x) { $r = media_get($wid, $x); if ($r && $r['deleted_at']) { media_delete($wid, $x); $pn++; } } if ($pn) log_activity('media.delete', (string)$pn); $json(['ok' => true, 'n' => $pn]); }
     if ($act === 'empty_trash') { $st = db()->prepare('SELECT id FROM media_files WHERE workspace_id = ? AND deleted_at IS NOT NULL'); $st->execute([$wid]); $n0 = 0; foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) { if (media_delete($wid, (int)$x) !== false) $n0++; } if ($n0) log_activity('media.delete', t('تفريغ السلة: %s', $n0)); $json(['ok' => true]); }
     if ($act === 'star') { $on = !empty($_POST['on']) ? 1 : 0; foreach ($ids as $x) db()->prepare('UPDATE media_files SET starred = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$on, $wid, $x]); $json(['ok' => true]); }
     if ($act === 'folder_rename') { // بيغيّر الفولدر وكل اللي جواه
@@ -114,17 +132,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($act === 'share_create') {
         $f = $fclean($_POST['folder'] ?? ''); $days = max(0, min(365, (int)($_POST['days'] ?? 7)));
+        if ($f !== '' && !isset(media_folders($wid)[$f])) { $sub = false; foreach (array_keys(media_folders($wid)) as $ff) if (strpos((string)$ff, $f . '/') === 0) { $sub = true; break; } if (!$sub) $json(['ok' => false, 'error' => t('هذا المجلد غير موجود.')]); }
         $sh = media_share_create($wid, $f, $days, !empty($_POST['dl'])); log_activity('media.share', $f); $json(['ok' => true] + $sh);
     }
     if ($act === 'share_revoke') { $q = db()->prepare('DELETE FROM media_shares WHERE workspace_id = ? AND id = ?'); $q->execute([$wid, (int)($_POST['sid'] ?? 0)]); if ($q->rowCount()) log_activity('media.share_revoke', (string)(int)$_POST['sid']); $json(['ok' => true]); }
     if ($act === 'public') {
-        $err = null; $z = zernio_or_null($err); if (!$z) $json(['ok' => false, 'error' => $err ?: t('زيرنيو مش مربوط')]);
+        $err = null; $z = zernio_or_null($err); if (!$z) $json(['ok' => false, 'error' => t('خدمة النشر غير مربوطة. اربط حسابات التواصل أولًا لإنشاء رابط عام.')]);
         $out = [];
         $ctx = preg_replace('/[^a-z_]/', '', (string)($_POST['ctx'] ?? 'link')) ?: 'link';
         try { foreach ($ids as $x) $out[$x] = media_public_url($z, $wid, $x, $ctx, mb_substr((string)($_POST['ref'] ?? ''), 0, 200)); } catch (Throwable $e) { $json(['ok' => false, 'error' => $e->getMessage(), 'urls' => $out]); }
         $json(['ok' => true, 'urls' => $out]);
     }
-    $json(['ok' => false, 'error' => 'bad action']);
+    $json(['ok' => false, 'error' => t('طلب غير معروف.')]);
 }
 
 render(t('مكتبة الوسائط'), 'media', function () {
