@@ -118,6 +118,25 @@ function ps_cal_scheduled(Zernio $z, int $from, int $to, ?array $fixture = null)
     }
     return $out;
 }
+/** غير المجدول (منشور، فاشل، مسودة) داخل فترة: صفحات بالأحدث حتى نتجاوز بداية الفترة */
+function ps_cal_other(Zernio $z, int $from, int $to): array
+{
+    $out = []; $partial = false;
+    for ($pg = 1; $pg <= 6; $pg++) {
+        $list = (array)($z->posts(['limit' => 100, 'page' => $pg, 'sortBy' => 'created-desc', 'profileId' => zernio_profile()])['posts'] ?? []);
+        if (!$list) break;
+        $maxT = 0;
+        foreach ($list as $p) {
+            $c = strtotime((string)($p['createdAt'] ?? '')); if ($c > $maxT) $maxT = $c;
+            if (($p['status'] ?? '') === 'scheduled') continue;
+            $t = strtotime((string)($p['scheduledFor'] ?? $p['publishedAt'] ?? $p['createdAt'] ?? ''));
+            if ($t && $t >= $from && $t <= $to) $out[] = $p;
+        }
+        if ($maxT && $maxT < $from - 45 * 86400) break;
+        if ($pg === 6) $partial = true;
+    }
+    return [$out, $partial];
+}
 if ($z && ($_GET['ajax'] ?? '') === 'cal') {
     header('Content-Type: application/json; charset=utf-8');
     $tz = new DateTimeZone(site_timezone());
@@ -128,8 +147,10 @@ if ($z && ($_GET['ajax'] ?? '') === 'cal') {
     $fxp = getenv('POSTS_FIXTURE') ?: (getenv('UI_FIXTURES') ? getenv('UI_FIXTURES') . '/posts.json' : '');
     $fx = ($fxp && is_file($fxp)) ? (array)(json_decode((string)file_get_contents($fxp), true)['posts'] ?? []) : null;
     try {
-        $items = array_values(array_filter(array_map('ps_cal_item', ps_cal_scheduled($z, $f->getTimestamp(), $t->getTimestamp(), $fx))));
-        exit(json_encode(['ok' => true, 'items' => $items, 'from' => $f->format('Y-m-d'), 'to' => $t->format('Y-m-d')], JSON_UNESCAPED_UNICODE));
+        $rows = ps_cal_scheduled($z, $f->getTimestamp(), $t->getTimestamp(), $fx); $partial = false;
+        if ($fx === null && $f->getTimestamp() < time()) { [$oth, $partial] = ps_cal_other($z, $f->getTimestamp(), $t->getTimestamp()); $rows = array_merge($rows, $oth); }
+        $items = array_values(array_filter(array_map('ps_cal_item', $rows)));
+        exit(json_encode(['ok' => true, 'partial' => $partial, 'items' => $items, 'from' => $f->format('Y-m-d'), 'to' => $t->format('Y-m-d')], JSON_UNESCAPED_UNICODE));
     } catch (ZernioException $ex) { exit(json_encode(['ok' => false, 'error' => $ex->getMessage()], JSON_UNESCAPED_UNICODE)); }
 }
 
@@ -774,6 +795,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
           <b class="text-base text-ink-900 min-w-[10rem] text-center" id="cal-title"></b>
           <button type="button" data-cal="next" class="tb w-9 justify-center" aria-label="<?= e(t('الشهر التالي')) ?>"><svg class="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <button type="button" data-cal="today" class="tb px-3 text-xs"><?= e(t('النهارده')) ?></button>
+          <input type="month" id="cal-jump" class="input !mt-0 !h-9 !py-0 !w-auto text-xs" dir="ltr" aria-label="<?= e(t('انتقل إلى شهر')) ?>" title="<?= e(t('انتقل إلى شهر')) ?>">
           <div class="tb p-0.5 gap-0.5" role="group" aria-label="<?= e(t('طريقة العرض')) ?>">
             <button type="button" data-calv="month" class="cal-v h-8 px-2.5 rounded-lg text-xs"><?= e(t('شهر')) ?></button>
             <button type="button" data-calv="week" class="cal-v h-8 px-2.5 rounded-lg text-xs"><?= e(t('أسبوع')) ?></button>
@@ -793,7 +815,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
             <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-brand-500"></span><?= e(t('مجدول')) ?></span>
             <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-lime-500"></span><?= e(t('تم النشر')) ?></span>
             <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span><?= e(t('فشل')) ?></span>
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-ink-400"></span><?= e(t('مسودة')) ?></span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-ink-400"></span><?= e(t('مسودات')) ?></span>
           </div>
         </div>
         <div id="cal-seasons" class="hidden flex flex-wrap items-center gap-2 px-4 py-2 border-b border-ink-100 text-xs"></div>
@@ -839,6 +861,12 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         'repInfo' => t('%s من %s منشور محدد فيهم الكلمة (المنشور اللي اتنشر مش هيتغير).'), 'repNone' => t('ولا منشور من المحددين فيه الكلمة دي.'), 'repQ' => t('استبدال في %s منشور؟'), 'replaced' => t('اتعدّل %s منشور'),
         'weekOf' => t('أسبوع %s'), 'calV' => ['month' => t('شهر'), 'week' => t('أسبوع')],
         'calLoading' => t('جارٍ جلب منشورات هذه الفترة…'),
+        'calFail' => t('تعذّر جلب منشورات هذه الفترة. اضغط لإعادة المحاولة.'), 'calPartial' => t('هذه الفترة قديمة، وقد لا تظهر كل منشوراتها المنشورة.'),
+        'sIn' => t('بعد %s'), 'cwDup' => t('نُسخ هذا الأسبوع من قبل؛ لا يوجد ما يُنسخ.'), 'mvAsk' => t('نقل المنشور إلى %s؟'), 'less' => t('طيّ'),
+        'pT' => t('تأجيل منشورات فترة'), 'pFromL' => t('من يوم'), 'pToL' => t('إلى يوم'), 'pDaysL' => t('عدد أيام التأجيل'), 'pCount' => t('المنشورات المجدولة في هذه الفترة: %s'), 'pGo' => t('أجّل المنشورات'), 'cancel' => t('إلغاء'),
+        'gT2' => t('جدولة المسودات في الأيام الخالية'), 'gHint2' => t('عدّل أي موعد أو أزل العلامة عمّا لا تريد جدولته.'), 'gGo' => t('جدول المحدد'), 'prog' => t('جارٍ التنفيذ %s'),
+        'evEdit' => t('فتح صفحة التعديل'), 'evMove' => t('تغيير الموعد'), 'evSave' => t('حفظ الموعد'), 'noDay' => t('لا توجد منشورات في هذا اليوم.'), 'addDay' => t('منشور جديد في هذا اليوم'), 'today' => t('اليوم'),
+        'stL' => ['scheduled' => t('مجدول'), 'published' => t('تم النشر'), 'failed' => t('فشل'), 'partial' => t('نُشر جزئيًّا'), 'draft' => t('مسودة')],
         'seasons' => function_exists('ps_seasons') ? ps_seasons(date('Y-m-d', strtotime('-40 days')), date('Y-m-d', strtotime('+400 days'))) : [], 'compose' => url('compose'),
 'noKb' => t('الأفكار هتبقى أدق لو ملّيت قاعدة المعرفة (خدماتك وأسعارك وجمهورك).'), 'mkPost' => t('اعمل منشور'), 'ideasT' => t('أفكار الأسبوع'), 'thinking' => t('بنفكّر…'),
         'blackout' => json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) ?: [], 'canManage' => can('posts.manage'), 'bulkUrl' => can('posts.create') ? url('bulk', ['drop' => 1]) : '',
@@ -850,11 +878,11 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         'gNone' => t('مفيش مسودات تتجدول، أو مفيش أيام فاضية في الأسبوعين الجايين.'), 'gQ' => t('هتتجدول %s مسودة في الأيام الفاضية:'), 'gDone' => t('جُدولت %s مسودة ✓'), 'gHour' => (int)(function_exists('best_slots_local') && $z ? ((best_slots_local($z, 1)[0]['hour'] ?? 11)) : 11),
         'bT' => t('أوقات ممنوعة للنشر'), 'bHint' => t('مثلاً صلاة الجمعة أو بعد نص الليل. صفحة الإنشاء بتنبهك لو اخترت وقت منهم، و"املا الفراغات" بيتجنبها.'), 'bAdd' => t('+ قاعدة'), 'bSaved' => t('اتحفظت ✓'), 'bWarn' => t('هذا الوقت من الأوقات الممنوع فيها النشر'),
         'dows' => [t('الأحد'), t('الاتنين'), t('التلات'), t('الأربع'), t('الخميس'), t('الجمعة'), t('السبت')], 'dropT' => t('سيب ملف Excel/CSV هنا عشان يترفع جماعي'), 'egOn' => t('يُعاد كل %s يوم'),
-        'sPrep' => t('حضّر منشور'), 'sSoon' => t('مواسم جاية'), 'sApprox' => t('التاريخ تقريبي'), 'ideas' => t('أفكار الأسبوع ✦'),
+        'sPrep' => t('حضّر منشور'), 'sSoon' => t('مواسم جاية'), 'sApprox' => t('التاريخ تقريبي'), 'ideas' => t('أفكار الأسبوع'),
         'hDup' => t('%s منشور نصّه متكرر (%s مجموعة)'), 'hBusy' => t('%s يوم زحمة (أكتر من %s منشور على نفس الحساب)'), 'hLimit' => t('حد الازدحام لكل حساب في اليوم'), 'hOk' => t('الجدول سليم: لا نصوص مكررة ولا أيام مزدحمة'), 'hShow' => t('اعرضهم'), 'hTitle' => t('صحة الجدول'),
         'gN' => t('%s نسخة'), 'vary' => t('اكتبها بصياغات مختلفة'), 'fast' => t('صياغات سريعة'), 'fastT' => t('بالقواعد من غير ذكاء اصطناعي ولا كريديت: بنغير الافتتاحية وترتيب السطور والختام'), 'varying' => t('بنكتب…'), 'applyV' => t('طبّق الصياغات'), 'varied' => t('اتغيّرت صياغة %s منشور'), 'canAi' => can('ai.use'), 'busyN' => 6,
         'varyNote' => t('راجع كل صياغة وعدّلها لو عاوز. مفيش حاجة هتتغير غير لما تدوس "طبّق".'), 'vurl' => url('posts'),
-        'gaps' => t('%s يوم فاضي في الأسبوعين الجايين'), 'noGaps' => t('كل الأيام الجاية فيها منشورات ✓'), 'gapDay' => t('فاضي'),
+        'gaps' => t('%s بلا منشورات في الأسبوعين القادمين'), 'noGaps' => t('كل الأيام الجاية فيها منشورات ✓'), 'gapDay' => t('فاضي'),
         'done' => t('تم ✓'), 'some' => t('%s تم · %s فشل'), 'retried' => t('اتعملت إعادة محاولة. الحالة هتتحدّث بعد شوية.'), 'duped' => t('اتعمل %s نسخة كمسودة.'), 'shifted' => t('اتأجّل %s منشور.'),
         'noSel' => t('حدد منشورات الأول'), 'shiftQ' => t('تأجيل %s منشور بـ %s؟ (المنشورات اللي مش مجدولة هتتجاهل)'), 'retryQ' => t('إعادة محاولة نشر %s منشور؟'), 'whenL' => t('الميعاد'), 'pfL' => t('المنصات'), 'reason' => t('السبب'), 'media' => t('الوسائط'), 'reload' => t('بنحدّث الصفحة…'),
         'st' => ['published' => t('نُشر'), 'failed' => t('فشل'), 'scheduled' => t('مجدول'), 'pending' => t('مستني'), 'publishing' => t('قيد النشر')]],
