@@ -417,6 +417,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         $media = [];
         if (!$errors && !empty($_FILES['media']['name'][0])) {
             $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $kmVid = false; foreach ((array)($_POST['keep_media'] ?? []) as $kj) { $kx = json_decode((string)$kj, true); if (is_array($kx) && ($kx['type'] ?? '') === 'video') $kmVid = true; } // فيديو رُفع مباشرة: لا نرفع نسخة ثانية منه من حقل الملفات
             foreach ($_FILES['media']['tmp_name'] as $i => $tmp) {
                 $code = $_FILES['media']['error'][$i];
                 if ($code === UPLOAD_ERR_NO_FILE) continue;
@@ -426,6 +427,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                     continue;
                 }
                 $mime = $finfo->file($tmp);
+                if ($kmVid && ($allowedMime[$mime] ?? '') === 'video') continue;
                 if (!isset($allowedMime[$mime])) {
                     $errors[] = t('نوع الملف "%s" غير مدعوم.', $_FILES['media']['name'][$i]);
                     continue;
