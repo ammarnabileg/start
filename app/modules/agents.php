@@ -78,7 +78,7 @@ function agent_content_tick(int $wid, bool $force = false): int
     $week = $now->format('o-W');
     if (!$force && (string)setting('agent_content_week_' . $wid, '') === $week) return 0;
     // نعلّم الأسبوع الأول: لو حصل خطأ منكررش المحاولة كل دقيقة ونصرف رصيد
-    save_setting('agent_content_week_' . $wid, $week);
+    if (!$force) save_setting('agent_content_week_' . $wid, $week);
 
     if (function_exists('ai_kb_brief_text') && function_exists('kb_compile') && ai_kb_brief_text($wid) === '' && trim(kb_compile($wid, '', true)) === '') {
         agent_log_add($wid, 'content', 'وكيل المحتوى مستناك: ضيف معلومات الشركة في قاعدة المعرفة عشان يقدر يكتب خطة الأسبوع.', [], 'index.php?p=knowledge');
@@ -103,6 +103,7 @@ function agent_content_tick(int $wid, bool $force = false): int
         agent_log_add($wid, 'content', 'وكيل المحتوى معرفش يعمل خطة الأسبوع: %s', [mb_substr($e->getMessage(), 0, 160)]);
         return 0;
     }
+    if ($force) save_setting('agent_content_week_' . $wid, $week); // الطلب اليدوي يُحسب بعد نجاحه فقط
     log_activity('content.agent_plan', 'plan #' . $pid);
     agent_log_add($wid, 'content', 'وكيل المحتوى كتب خطة الأسبوع (%s منشورات) وهي مستنية موافقتك.', [(string)$c['content_count']], 'index.php?p=content_plan&plan=' . $pid);
     return 1;
@@ -182,6 +183,7 @@ function agent_today(int $wid): array
         $q->execute([$wid, $sinceSql]);
         $acts = ['ads' => 0, 'analytics' => 0, 'automation' => 0];
         foreach ($q->fetchAll() as $r) {
+            if (ai_team_passive((string)$r['action'])) continue; // فتح صفحة أو حفظ إعداد ليس عملًا
             foreach ($acts as $k => $_) {
                 foreach ($map[$k] ?? [] as $p) if (strpos((string)$r['action'], $p) === 0) { $acts[$k] += (int)$r['n']; break 2; }
             }
@@ -229,11 +231,10 @@ function agent_today_card(int $wid): string
         if (count($log) >= 5) break;
     }
     $days = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')];
-    $total = array_sum(array_column($today['lines'], 'n'));
-    $busy = count(array_filter($today['agents']));
-    $canEdit = function_exists('can') && can('posts.create');
+    $canEdit = can('posts.create') && can('ai.use') && module_enabled('studio');
     // لا نعرض وكيل قسم متوقف أو بلا صلاحية
     foreach ($meta as $mk => $mv) { $pm = function_exists('page_module') ? page_module($mv[1]) : null; $pp = function_exists('page_permission') ? page_permission($mv[1]) : null; if (($pm && !module_enabled($pm)) || ($pp && !can($pp))) unset($meta[$mk]); }
+    $total = 0; foreach ($today['lines'] as $l) if (isset($meta[$l['agent']])) $total += (int)$l['n'];
     $idleN = count(array_filter(array_keys($meta), function ($k) use ($today) { return empty($today['agents'][$k]); }));
     $busy = count(array_filter(array_intersect_key($today['agents'], $meta)));
     ob_start(); ?>
@@ -329,7 +330,7 @@ function agent_today_card(int $wid): string
         <?php foreach ($log as $r): $ac = $meta[$r['agent'] ?? '']['0'] ?? '#5C6862'; $txt = t((string)$r['text'], ...array_map('strval', (array)($r['args'] ?? []))); ?>
         <li style="--ac:<?= e($ac) ?>"><span class="at-ldot"></span>
           <div><?php if (!empty($r['link'])): ?><a href="<?= e((string)$r['link']) ?>"><?= e($txt) ?></a><?php else: ?><span><?= e($txt) ?></span><?php endif; ?>
-          <time dir="ltr"><?= e(date('d/m · H:i', (int)$r['t'])) ?></time></div>
+          <time dir="ltr"><?= e(fmt_date(gmdate('c', (int)$r['t']), 'd/m · H:i')) ?></time></div>
         </li>
         <?php endforeach; ?>
       </ul>
@@ -350,7 +351,7 @@ function agent_today_card(int $wid): string
         </div>
         <div class="at-btns">
           <button class="btn-primary"><?= e(t('حفظ')) ?></button>
-          <button name="run_now" value="1" class="btn-ghost" data-confirm="<?= e(t('ستُكتب الآن خطة من %s منشورات بالذكاء الاصطناعي، وتُخصم تكلفتها من رصيدك. هل تتابع؟', (int)$cfg['content_count'])) ?>"><?= e(t('اكتب خطة دلوقتي')) ?></button>
+          <button name="run_now" value="1" class="btn-ghost" data-ctpl="<?= e(t('ستُكتب الآن خطة من %s منشورات بالذكاء الاصطناعي، وتُخصم تكلفتها من رصيدك. هل تتابع؟')) ?>" data-confirm="<?= e(t('ستُكتب الآن خطة من %s منشورات بالذكاء الاصطناعي، وتُخصم تكلفتها من رصيدك. هل تتابع؟', (int)$cfg['content_count'])) ?>"><?= e(t('اكتب خطة دلوقتي')) ?></button>
         </div>
         <p class="at-note"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></p>
       </form>

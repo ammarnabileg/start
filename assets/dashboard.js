@@ -6,14 +6,14 @@
 
   /* ---------- أرقام بتعد ---------- */
   $$('[data-count]').forEach(function (el) {
-    var to = +el.dataset.count, t0 = null, fmt = function (n) { return n.toLocaleString(document.documentElement.lang || undefined); };
+    var to = +el.dataset.count, t0 = null, fmt = function (n) { return n.toLocaleString('en-US'); };
     if (!to || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return; el.textContent = '0';
     (function f(ts) { t0 = t0 || ts; var p = Math.min(1, (ts - t0) / 800); el.textContent = fmt(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(f); })(performance.now());
   });
 
   /* ---------- أوقات نسبية ---------- */
   var t0 = Date.now();
-  function un(n, f, tpl) { if (!D.ar) return tpl.replace('%s', n); return n === 1 ? f[0] : n === 2 ? f[1] : n <= 10 ? n + ' ' + f[2] : n + ' ' + f[3]; }
+  function un(n, f, tpl) { if (!D.ar) { var s = tpl.replace('%s', n); return n === 1 ? s.replace(/^(1 \w+?)s\b/, '$1') : s; } return n === 1 ? f[0] : n === 2 ? f[1] : n <= 10 ? n + ' ' + f[2] : n + ' ' + f[3]; }
   function ago(sec) { sec = Math.max(0, sec); var m = Math.round(sec / 60); return m < 1 ? D.now : D.past.replace('%s', m < 60 ? un(m, ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'], D.min) : m < 1440 ? un(Math.round(m / 60), ['ساعة', 'ساعتين', 'ساعات', 'ساعة'], D.hr) : un(Math.round(m / 1440), ['يوم', 'يومين', 'أيام', 'يومًا'], D.day)); }
   function paint() {
     var extra = (Date.now() - t0) / 1000;
@@ -96,6 +96,11 @@
     });
     grid.addEventListener('click', function (e) { if (document.body.classList.contains('dash-editing') && e.target.closest('a')) e.preventDefault(); }, true);
   }
-  if (btn) btn.onclick = function () { editOn(!document.body.classList.contains('dash-editing')); };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('dash-editing')) editOn(false); });
+  // التعليقات تُطلب من الخادم لمن أظهرها فقط
+  function cmSync(reload) { var on = lay.hidden.indexOf('comments') < 0 ? '1' : '0', c = (document.cookie.match(/(?:^|; )dash_cm=(\d)/) || [])[1] || '0'; if (on === c) return; document.cookie = 'dash_cm=' + on + ';path=/;max-age=31536000;samesite=lax' + (location.protocol === 'https:' ? ';secure' : ''); if (reload && on === '1' && document.cookie.indexOf('dash_cm=1') > -1) location.reload(); }
+  cmSync(true);
+  var cnt = $('#agent-today [name=content_count]'), run = $('#agent-today [data-ctpl]');
+  if (cnt && run) cnt.addEventListener('input', function () { run.dataset.confirm = run.dataset.ctpl.replace('%s', Math.max(3, Math.min(14, +cnt.value || 5))); });
+  if (btn) btn.onclick = function () { var was = document.body.classList.contains('dash-editing'); editOn(!was); if (was) cmSync(true); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('dash-editing')) { editOn(false); cmSync(true); } });
 })();

@@ -26,6 +26,9 @@ function ai_team_action_map(): array
     ];
 }
 
+/** عملية لا تعني أن الوكيل يعمل: فتح صفحة أو حفظ إعدادات */
+function ai_team_passive(string $a): bool { return (bool)preg_match('/\.(?:view|cfg|agent_settings|settings|export)$/', $a); }
+
 /** خريطة صفحات المنصة → الوكيل المسؤول. */
 function ai_team_page_map(): array
 {
@@ -99,7 +102,7 @@ function ai_team_states(int $wid): array
         $st->execute([$wid]);
         foreach ($st->fetchAll() as $r) {
             $act = (string)$r['action']; $ago = (int)$r['ago'];
-            if ($ago > 90) continue;
+            if ($ago > 90 || ai_team_passive($act)) continue;
             foreach ($map as $k => $prefixes) {
                 foreach ($prefixes as $p) { if (strpos($act, $p) === 0) { $states[$k]['active'] = true; break 2; } }
             }
@@ -197,15 +200,18 @@ function ai_team_svg(string $wsName, array $states): string
     // عدد الشغل الحقيقي لكل وكيل النهارده (بدل «جاهز» الثابتة)
     $counts = function_exists('agent_today') && function_exists('ws') ? (agent_today((int)ws('id'))['agents'] ?? []) : [];
     $tags = '';
+    $meta = function_exists('agent_meta') ? agent_meta() : [];
     foreach ($order as $i => $k) {
+        $pg = (string)($meta[$k][1] ?? ''); $pm = $pg !== '' ? page_module($pg) : null; $pp = $pg !== '' ? page_permission($pg) : null;
+        if (($pm && !module_enabled($pm)) || ($pp && !can($pp))) continue; // قسم متوقف أو بلا صلاحية
         $lab = $labels[$k];
         $on = !empty($states[$k]['active']);
         $left = round($centers[$i] / 2048 * 100, 3);
         $nm = $ar ? $lab[0] : $lab[1];
         $cnt = (int)($counts[$k] ?? 0);
         $idle = $cnt > 0 ? $cnt . ' ' . $todayT : $ready;
-        $tags .= '<button class="aw-tag' . ($on ? ' on' : '') . '" data-role="' . $k . '" data-n="' . $cnt . '" type="button" aria-pressed="' . ($on ? 'true' : 'false') . '" style="--accent:' . $colors[$k] . ';left:' . $left . '%">'
-            . '<span class="aw-tdot"></span><b>' . e($nm) . '</b><span class="aw-tst">' . e($on ? $live : $idle) . '</span></button>';
+        $tags .= '<a class="aw-tag' . ($on ? ' on' : '') . '" data-role="' . $k . '" data-n="' . $cnt . '" href="' . e($pg !== '' ? url($pg) : '#') . '" style="--accent:' . $colors[$k] . ';left:' . $left . '%">'
+            . '<span class="aw-tdot"></span><b>' . e($nm) . '</b><span class="aw-tst">' . e($on ? $live : $idle) . '</span></a>';
     }
     $capTxt = $ar ? '٨ وكلاء ذكاء اصطناعي متصلين · الإشارات بتتحرّك لحظيًا مع كل شغل حقيقي على القسم' : '8 connected AI agents · signals move live with real activity';
 
@@ -222,14 +228,15 @@ html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at
 #ai-workforce .aw-tag:hover{transform:translateX(-50%) translateY(-1px)}
 #ai-workforce .aw-tag .aw-tdot{width:8px;height:8px;border-radius:50%;background:#F59E0B;opacity:1;flex:none;box-shadow:0 0 0 3px rgba(245,158,11,.22);transition:background .25s,box-shadow .25s}
 #ai-workforce .aw-tag b{color:var(--awink);font-weight:800}
-#ai-workforce .aw-tag .aw-tst{font-size:9px;font-weight:850;letter-spacing:.4px;color:#D97706}
+#ai-workforce .aw-tag .aw-tst{font-size:11px;font-weight:850;letter-spacing:.4px;color:#D97706}
 #ai-workforce .aw-tag.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 6px 18px -6px var(--accent)}
 #ai-workforce .aw-tag.on .aw-tdot{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 24%,transparent);animation:awBlink 1.4s infinite}
 #ai-workforce .aw-tag.on .aw-tst{color:var(--accent)}
 @keyframes awBlink{0%,100%{opacity:1}50%{opacity:.35}}
 #ai-workforce .aw-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--awm);font-size:11px;padding:6px 11px 12px;flex-wrap:wrap}
 #ai-workforce .aw-cap .mark{color:#52D091;font-weight:750}
-@media(max-width:780px){#ai-workforce .aw-frame{padding:10px 6px}#ai-workforce .aw-visual{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}#ai-workforce .aw-visual::-webkit-scrollbar{display:none}#ai-workforce .aw-visual svg{min-width:900px}#ai-workforce .aw-tags{right:auto;width:900px}#ai-workforce .aw-tag{font-size:10px;padding:3px 8px;gap:4px}#ai-workforce .aw-tag .aw-tst{display:none}}
+@media(max-width:780px){#ai-workforce .aw-frame{padding:10px 6px}#ai-workforce .aw-visual{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}#ai-workforce .aw-visual::-webkit-scrollbar{display:none}#ai-workforce .aw-visual svg{min-width:900px}#ai-workforce .aw-tags{right:auto;width:900px}#ai-workforce .aw-tag{font-size:11px;padding:3px 8px;gap:4px}#ai-workforce .aw-tag .aw-tst{display:none}}
+@media(prefers-reduced-motion:reduce){#ai-workforce .aw-tag.on .aw-tdot{animation:none}}
 </style>
 CSS;
 
@@ -243,7 +250,7 @@ CSS;
   var tags=[].slice.call(root.querySelectorAll('.aw-tag'));
   var INIT=$initJson; var active=[];
   roleKeys.forEach(function(k){ if(INIT[k]) active.push(k); });
-  function paintTags(){ tags.forEach(function(b){ var on=active.indexOf(b.getAttribute('data-role'))>=0; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on?'true':'false'); var st=b.querySelector('.aw-tst'); var n=+(b.getAttribute('data-n')||0); if(st) st.textContent=on?LIVE_T:(n>0?n+' '+TODAY_T:READY_T); }); }
+  function paintTags(){ tags.forEach(function(b){ var on=active.indexOf(b.getAttribute('data-role'))>=0; b.classList.toggle('on',on); var st=b.querySelector('.aw-tst'); var n=+(b.getAttribute('data-n')||0); if(st) st.textContent=on?LIVE_T:(n>0?n+' '+TODAY_T:READY_T); }); }
   function drive(){ var api=window.aiTeamNetwork; if(!api){ setTimeout(drive,160); return; } if(active.length) api.cycleMany(active.slice()); else if(api.stop) api.stop(); }
   function apply(){ paintTags(); drive(); }
   window.AIWorkforceSignals={
@@ -251,26 +258,24 @@ CSS;
     setActive:function(r,on){ var i=active.indexOf(r); if(on&&i<0)active.push(r); if(!on&&i>=0)active.splice(i,1); apply(); },
     getState:function(){ return active.slice(); }
   };
-  tags.forEach(function(b){ b.addEventListener('click',function(){ var r=b.getAttribute('data-role'); window.AIWorkforceSignals.setActive(r, active.indexOf(r)<0); }); });
   paintTags();
   drive();
   // إعادة تشغيل نبضة الإشارات للأقسام النشطة باستمرار (المحرّك بيهدأ بعد كل دورة)
   setInterval(function(){ if(active.length && window.aiTeamNetwork && !document.hidden) window.aiTeamNetwork.cycleMany(active.slice()); }, 4800);
-  // تحريك أفقي تلقائي رايح‑جاي على الموبايل؛ لو المستخدم سحب بإيده يتوقف 5 ثواني ويكمّل
+  // على الجوال: جولة واحدة ذهابًا وإيابًا تُظهر أن المشهد يُسحب، وتتوقف نهائيًّا عند أول لمسة أو مع تقليل الحركة
   var vis=root.querySelector('.aw-visual');
-  if(vis){
-    var dir=1, pausedUntil=0, lastT=0, pos=vis.scrollLeft, SPEED=55; // ~55px/ث
-    function bump(){ pausedUntil=Date.now()+5000; }
+  if(vis&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){
+    var dir=1, done=false, lastT=0, pos=vis.scrollLeft, SPEED=55; // ~55px/ث
+    function bump(){ done=true; }
     ['touchstart','pointerdown','wheel','mousedown'].forEach(function(ev){ vis.addEventListener(ev,bump,{passive:true}); });
     function tick(ts){
-      requestAnimationFrame(tick);
+      if(done)return; requestAnimationFrame(tick);
       var max=vis.scrollWidth-vis.clientWidth;
       if(max<=8||document.hidden){ lastT=ts; pos=vis.scrollLeft; return; } // شاشة كبيرة: مفيش سحب
-      if(Date.now()<pausedUntil){ lastT=ts; pos=vis.scrollLeft; return; } // المستخدم بيسحب
       if(!lastT){ lastT=ts; return; }
       var dt=(ts-lastT)/1000; lastT=ts; if(dt>0.1)dt=0.1;
       pos+=dir*SPEED*dt;
-      if(pos>=max){ pos=max; dir=-1; } else if(pos<=0){ pos=0; dir=1; }
+      if(pos>=max){ pos=max; dir=-1; } else if(pos<=0){ pos=0; if(dir<0)done=true; dir=1; }
       vis.scrollLeft=pos;
     }
     requestAnimationFrame(tick);

@@ -2533,3 +2533,5 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 /* الرئيسية: مراجعة */
 [data-w] .text-\[10px\]{font-size:11px}
 @media (max-width:640px){[data-w] a.link,[data-w] .btn-ghost{min-height:36px;display:inline-flex;align-items:center}}
+.dash-add{min-width:32px;min-height:32px}
+#ai-workforce a.aw-tag{text-decoration:none}
