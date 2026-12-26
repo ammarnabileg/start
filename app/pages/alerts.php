@@ -5,14 +5,16 @@ $uid = (int)(current_user()['id'] ?? 0);
 $canManage = can('settings.manage');
 $canAn = can('analytics.view') && module_enabled('analytics');
 $canCrm = can('crm.view') && module_enabled('crm') && function_exists('crm_notifs');
-if (!$canAn && !$canCrm) redirect(url('dashboard'));
+if (!$canAn && !$canCrm && !isset($_GET['feed']) && $_SERVER['REQUEST_METHOD'] !== 'POST') redirect(url('dashboard'));
 $catalog = rp_alert_rules();
 
 // قائمة الجرس المنسدلة: أحدث التنبيهات من كل المصادر (JSON)
 if (isset($_GET['feed'])) {
     $out = []; $ago = function ($ts) { $d = max(0, time() - $ts); return $d < 60 ? t('الآن') : ($d < 3600 ? t('منذ %s د', (int)($d / 60)) : ($d < 86400 ? t('منذ %s س', (int)($d / 3600)) : t('منذ %s يوم', (int)($d / 86400)))); };
+    $sysT = ['team' => t('الفريق'), 'settings' => t('إعدادات الشركة')];
+    if (!$canCrm && function_exists('sys_notifs')) foreach (sys_notifs($uid, 15) as $n) $out[] = ['t' => strtotime((string)$n['created_at']), 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => $sysT[$n['kind']], 'body' => (string)$n['body'], 'new' => !(int)$n['seen'], 'href' => url($n['kind'] === 'team' ? 'team' : 'settings')];
     if ($canCrm) foreach (crm_notifs($uid, 15) as $n) { $ts = strtotime((string)$n['created_at']);
-        $out[] = ['t' => $ts, 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => (string)($n['name'] ?: t('عميل')), 'body' => (string)$n['body'], 'new' => !(int)$n['seen'],
+        $out[] = ['t' => $ts, 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => (string)($n['name'] ?: ($sysT[$n['kind']] ?? t('عميل'))), 'body' => (string)$n['body'], 'new' => !(int)$n['seen'],
             'href' => $n['lead_id'] ? url('prospects', ['lead' => (int)$n['lead_id']]) : url('alerts')]; }
     if ($canAn) { $st = db()->prepare("SELECT * FROM alerts WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 15"); $st->execute([$wid]);
         foreach ($st->fetchAll() as $a) { $ts = strtotime($a['created_at'] . ' UTC'); $d = json_decode((string)$a['data'], true) ?: [];
@@ -29,11 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$canAn && !in_array($action, ['crm_seen', 'all_seen'], true)) redirect(url('alerts'));
     if ($action === 'all_seen') { // من قائمة الجرس: علّم الكل مقروءًا
         if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
+        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
         if ($canAn) db()->prepare('UPDATE alerts SET seen = 1 WHERE workspace_id = ? AND seen = 0')->execute([$wid]);
         header('Content-Type: application/json'); echo json_encode(['ok' => true]); exit;
     }
     if ($action === 'crm_seen') {
         if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
+        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
     } elseif ($action === 'seen_all') {
         db()->prepare("UPDATE alerts SET seen = 1 WHERE workspace_id = ? AND seen = 0")->execute([$wid]);
     } elseif ($action === 'seen') {
