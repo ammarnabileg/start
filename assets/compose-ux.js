@@ -264,6 +264,7 @@
   function fmt(t) { return esc(t).replace(/(#[\p{L}\p{N}_]+)/gu, '<span class="text-brand-600">$1</span>').replace(/(https?:\/\/[^\s<]+)/g, '<span class="text-brand-600 underline">$1</span>').replace(/(@[\w.]+)/g, '<span class="text-brand-600">$1</span>'); }
   function render() {
     var s = sel(), tabs = $('#cp-tabs'), card = $('#cp-card'); if (!card) return;
+    pv.classList.toggle('cp-pv-empty', !s.length);
     if (!s.length) { tabs.innerHTML = ''; card.innerHTML = '<p class="text-xs text-ink-500 text-center py-6">' + esc(P.pickAcc) + '</p>'; return; }
     if (!tab || !s.some(function (c) { return c.value === tab; })) tab = s[0].value;
     tabs.innerHTML = '';
@@ -480,6 +481,7 @@
     };
   }
   (function () { var kb = document.querySelector('#submitBtn kbd'); if (kb && /Mac|iPhone|iPad/.test(navigator.platform || '')) kb.textContent = '⌘ ↵'; })();
+  (function () { var fab = document.querySelector('button[data-cp-toggle].fixed.rounded-full'); if (!fab) return; content.addEventListener('focus', function () { if (window.innerWidth < 1024) fab.style.display = 'none'; }); content.addEventListener('blur', function () { setTimeout(function () { fab.style.display = ''; }, 200); }); })();
   window.addEventListener('beforeunload', function (e) { if (!sending && content.value.trim() && !store.get(DK)) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && sb && (!e.target.closest || !e.target.closest('dialog,[role=dialog],.mk-dlg') && (!e.target.form || e.target.form === sb.form))) { /* الاختصار للفورم الأساسي بس */ e.preventDefault(); sb.click(); } });
 

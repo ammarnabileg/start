@@ -562,9 +562,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 $payload['platforms'] = $platforms; if (isset($payload['scheduledFor'])) { $u = new DateTime((string)$payload['scheduledFor'], new DateTimeZone(site_timezone())); $u->setTimezone(new DateTimeZone('UTC')); $payload['scheduledFor'] = $u->format('Y-m-d\TH:i:s.000\Z'); }
                 if (!$media) $payload['mediaItems'] = [];
                 $payload['isDraft'] = $old['mode'] === 'draft';
-                pub_update_post($z, $editId, $payload);
+                $ru = pub_update_post($z, $editId, $payload); $ruSt = (string)($ru['post']['status'] ?? ($ru['status'] ?? ''));
                 log_activity('post.update', $editId);
-                flash('success', $old['mode'] === 'now' ? t('تم حفظ التعديلات ونشر المنشور.') : t('تم حفظ التعديلات.'));
+                flash('success', $old['mode'] !== 'now' ? t('تم حفظ التعديلات.') : (in_array($ruSt, ['published', 'publishing'], true) ? t('تم حفظ التعديلات ونشر المنشور.') : t('حُفظت التعديلات وأُرسل المنشور للنشر. تابع حالته في صفحة المنشورات.')));
                 redirect(url('posts'));
             } catch (ZernioException $ex) { $errors[] = pub_err_text($ex->getMessage()); }
             catch (Throwable $ex) { error_log('compose update: ' . $ex->getMessage()); $errors[] = t('حدثت مشكلة أثناء حفظ التعديلات. حاول مرة أخرى.'); }

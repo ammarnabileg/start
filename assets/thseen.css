@@ -2305,3 +2305,7 @@ html[dir=rtl] .cx-evd{text-align:right}
 #cp-steps .cp-ic{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:.6875rem;font-weight:700;background:rgb(var(--ink-100))}
 #cp-steps .cp-st{min-height:30px}
 @media (max-width:640px){#cp-steps{width:100%;justify-content:space-between}#cp-steps .cp-st{padding-inline:.5rem}}
+
+#cp-pv.cp-pv-empty>div:last-child{padding:.5rem!important;background:none!important}
+#cp-pv.cp-pv-empty>div:last-child>div{border-width:0!important;box-shadow:none!important;background:transparent!important;--tw-ring-shadow:0 0 #0000!important;max-width:none!important}
+#cp-pv.cp-pv-empty>div:last-child>div>div:first-child{display:none!important}

@@ -2066,4 +2066,5 @@ return [
     "الصور بأي حجم (تُصغَّر تلقائيًا) · الفيديو حتى 1 جيجا · ملفات PDF للمنصات التي تقبلها" => "Images of any size (auto-reduced) · video up to 1 GB · PDF for platforms that accept it",
     "بالنشر على تيك توك تقرّ بأنك راجعت الفيديو وأنه يوافق سياسات تيك توك، ومنها سياسة استخدام الموسيقى." => "By publishing to TikTok you confirm you reviewed the video and that it complies with TikTok policies, including its music usage policy.",
     "الملفات المرفوعة أكبر من الحد المسموح للطلب الواحد (%s). صغّر الملفات أو ارفعها على دفعات." => "The uploaded files exceed the limit for one request (%s). Reduce them or upload in batches.",
+    "حُفظت التعديلات وأُرسل المنشور للنشر. تابع حالته في صفحة المنشورات." => "Changes saved and the post was sent for publishing. Follow its status on the Posts page.",
 ];
