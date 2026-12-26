@@ -92,6 +92,13 @@ function pub_bulk_upload(Zernio $z, string $path, bool $dryRun): array
 
 /* ---------- أدوات ---------- */
 
+/** رسائل منصات النشر المعروفة بصياغة واضحة بلغة الواجهة؛ غير المعروف يعود كما هو */
+function pub_err_text(string $msg): string
+{
+    if (preg_match('/Instagram posts require media/i', $msg)) return t('إنستغرام لا ينشر بلا صورة أو فيديو. أضف صورة أو فيديو.');
+    if (preg_match('/TikTok video posts only support a single video/i', $msg)) return t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.');
+    return $msg;
+}
 function pub_validate_post(Zernio $z, array $payload): array
 {
     return $z->request('POST', '/v1/tools/validate/post', [], $payload);
