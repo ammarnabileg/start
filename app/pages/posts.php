@@ -189,6 +189,13 @@ if ($z && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 
     exit;
 }
 
+// تفضيلات التقويم تُحفظ في حساب المستخدم (طريقة العرض وحد الازدحام)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'calpref') {
+    header('Content-Type: application/json; charset=utf-8');
+    $cp = ['v' => ($_POST['v'] ?? '') === 'week' ? 'week' : 'month', 'busy' => max(1, min(50, (int)($_POST['busy'] ?? 6)))];
+    save_setting('ps_calpref_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), json_encode($cp));
+    exit(json_encode(['ok' => true] + $cp));
+}
 // #19 Evergreen: منشور ناجح بيتعاد كل X يوم بصياغة مختلفة (بالقواعد، من غير AI) - #20 أوقات ممنوعة للنشر
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['evergreen', 'blackout', 'goals'], true)) {
     header('Content-Type: application/json; charset=utf-8');
@@ -795,7 +802,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
           <b class="text-base text-ink-900 min-w-[10rem] text-center" id="cal-title"></b>
           <button type="button" data-cal="next" class="tb w-9 justify-center" aria-label="<?= e(t('الشهر التالي')) ?>"><svg class="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <button type="button" data-cal="today" class="tb px-3 text-xs"><?= e(t('النهارده')) ?></button>
-          <input type="month" id="cal-jump" class="input !mt-0 !h-9 !py-0 !w-auto text-xs" dir="ltr" aria-label="<?= e(t('انتقل إلى شهر')) ?>" title="<?= e(t('انتقل إلى شهر')) ?>">
+          <span class="tb p-0.5 gap-0.5" id="cal-jump" title="<?= e(t('انتقل إلى شهر')) ?>"><select id="cal-jm" class="cal-js" aria-label="<?= e(t('الشهر')) ?>"></select><select id="cal-jy" class="cal-js" aria-label="<?= e(t('السنة')) ?>"></select></span>
           <div class="tb p-0.5 gap-0.5" role="group" aria-label="<?= e(t('طريقة العرض')) ?>">
             <button type="button" data-calv="month" class="cal-v h-8 px-2.5 rounded-lg text-xs"><?= e(t('شهر')) ?></button>
             <button type="button" data-calv="week" class="cal-v h-8 px-2.5 rounded-lg text-xs"><?= e(t('أسبوع')) ?></button>
@@ -808,6 +815,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
               <button type="button" data-ct="copyw" class="text-start px-3 py-2 rounded-lg hover:bg-ink-50"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg> <?= e(t('انسخ الأسبوع للجاي')) ?></button>
               <button type="button" data-ct="pause" class="text-start px-3 py-2 rounded-lg hover:bg-ink-50"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg> <?= e(t('أجّل فترة')) ?></button>
               <?php if (can('posts.manage')): ?><button type="button" data-ct="goals" class="text-start px-3 py-2 rounded-lg hover:bg-ink-50"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 17a5 5 0 100-10 5 5 0 000 10zM12 13a1 1 0 100-2 1 1 0 000 2z"/></svg> <?= e(t('أهداف أسبوعية')) ?></button><?php endif; ?>
+              <button type="button" data-ct="busy" class="text-start px-3 py-2 rounded-lg hover:bg-ink-50"><?= ui_icon('alert', 'w-4 h-4 inline-block align-[-3px] shrink-0') ?> <?= e(t('حد الازدحام اليومي')) ?></button>
               <button type="button" data-ct="black" class="text-start px-3 py-2 rounded-lg hover:bg-ink-50"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8"/></svg> <?= e(t('أوقات ممنوعة')) ?></button>
             </div></details>
           <?php endif; ?>
@@ -848,7 +856,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
       $calRange = $view === 'cal' ? [(new DateTime('first day of this month', $tzc2))->modify('-7 day')->format('Y-m-d'), (new DateTime('last day of next month', $tzc2))->modify('+7 day')->format('Y-m-d')] : null;
       if ($view === 'cal' && getenv('UI_FIXTURES')) $calRange = ['2000-01-01', '2000-01-01']; // اختبار: نجبر التحميل بالفترات
     ?>
-    <script>window.PSX = <?= json_encode(['calRange' => $calRange, 'calUrl' => url('posts', ['ajax' => 'cal']), 'view' => $view, 'weekStart' => in_array('sun', (array)cx('weekend'), true) ? 1 : 6, 'data' => $data, 'tz' => site_timezone(), 'icons' => array_combine(array_keys($plats) ?: [], array_map(function ($p) { return platform_icon($p, 'w-3 h-3'); }, array_keys($plats))) ?: new stdClass(),
+    <script>window.PSX = <?= json_encode(['calPref' => json_decode((string)setting('ps_calpref_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), ''), true) ?: null, 'calRange' => $calRange, 'calUrl' => url('posts', ['ajax' => 'cal']), 'view' => $view, 'weekStart' => in_array('sun', (array)cx('weekend'), true) ? 1 : 6, 'data' => $data, 'tz' => site_timezone(), 'icons' => array_combine(array_keys($plats) ?: [], array_map(function ($p) { return platform_icon($p, 'w-3 h-3'); }, array_keys($plats))) ?: new stdClass(),
       'compose' => url('compose'), 'edit' => url('post_edit', ['id' => '__ID__', 'ret' => $editRet]), 'canDel' => can('posts.manage'), 'canDup' => can('posts.create'), 'url' => url('posts'), 'csrf' => csrf_token(), 'calToolsLbl' => t('أدوات التقويم'),
       'posts' => $pdata ?: new stdClass(), 'plab' => array_combine(array_keys($plats) ?: [], array_map('platform_label', array_keys($plats))) ?: new stdClass(),
       'q' => ['canEg' => can('posts.manage'), 'open' => t('افتح على المنصة'), 'edit' => t('تعديل كامل'), 'retry' => t('أعد المحاولة'), 'dup' => t('نسخة كمسودة'), 'del' => t('حذف'), 'resched' => t('غيّر الميعاد'), 'save' => t('احفظ'), 'editT' => t('عدّل النص'), 'moved' => t('اتنقل لـ %s'), 'moving' => t('بننقله…'), 'pastDay' => t('مينفعش تنقله ليوم فات'),
@@ -861,6 +869,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         'repInfo' => t('%s من %s منشور محدد فيهم الكلمة (المنشور اللي اتنشر مش هيتغير).'), 'repNone' => t('ولا منشور من المحددين فيه الكلمة دي.'), 'repQ' => t('استبدال في %s منشور؟'), 'replaced' => t('اتعدّل %s منشور'),
         'weekOf' => t('أسبوع %s'), 'calV' => ['month' => t('شهر'), 'week' => t('أسبوع')],
         'calLoading' => t('جارٍ جلب منشورات هذه الفترة…'),
+        'bzT' => t('حد الازدحام اليومي'), 'bzHint' => t('يُعدّ اليوم مزدحمًا إذا زادت منشورات حساب واحد فيه على هذا العدد.'), 'bzSave' => t('حفظ'), 'failT' => t('منشورات لم تُنفَّذ عليها العملية'), 'close' => t('إغلاق'),
         'calFail' => t('تعذّر جلب منشورات هذه الفترة. اضغط لإعادة المحاولة.'), 'calPartial' => t('هذه الفترة قديمة، وقد لا تظهر كل منشوراتها المنشورة.'),
         'sIn' => t('بعد %s'), 'cwDup' => t('نُسخ هذا الأسبوع من قبل؛ لا يوجد ما يُنسخ.'), 'mvAsk' => t('نقل المنشور إلى %s؟'), 'less' => t('طيّ'),
         'pT' => t('تأجيل منشورات فترة'), 'pFromL' => t('من يوم'), 'pToL' => t('إلى يوم'), 'pDaysL' => t('عدد أيام التأجيل'), 'pCount' => t('المنشورات المجدولة في هذه الفترة: %s'), 'pGo' => t('أجّل المنشورات'), 'cancel' => t('إلغاء'),

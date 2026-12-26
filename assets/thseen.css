@@ -2421,3 +2421,9 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 @media (max-width:640px){#ps-cal>div:first-child>.ms-auto.flex{display:none!important}#cal-seasons{flex-wrap:nowrap!important;overflow-x:auto;white-space:nowrap}#cal-seasons>*{flex:none}#cal-jump{max-width:9.5rem}}
 #cal-jump{width:9.6rem!important;padding-inline:.5rem!important}#cal-acc{max-width:11rem}
 #ps-cal>div:first-child{row-gap:.35rem}#cal-seasons #cal-ideas{margin-inline-start:auto}
+
+.cal-js{border:0;background:transparent;height:2rem;padding:0 .35rem;font-size:.75rem;color:rgb(var(--ink-800));border-radius:.5rem;cursor:pointer}.cal-js:hover{background:rgb(var(--ink-100))}
+#cal-jump{width:auto!important;padding:.125rem!important}
+.cal-th{width:22px;height:22px;border-radius:5px;object-fit:cover;flex:none}
+@media (min-width:641px){#cal-seasons{flex-wrap:nowrap!important;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}#cal-seasons>*{flex:none}}
+@media (min-width:1100px){#ps-cal>div:first-child{flex-wrap:nowrap!important}#ps-cal>div:first-child>.ms-auto.flex{flex-wrap:nowrap;gap:.6rem;white-space:nowrap}}

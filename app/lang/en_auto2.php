@@ -2175,4 +2175,11 @@ return [
     "لا توجد منشورات في هذا اليوم." => "No posts on this day.",
     "نُشر جزئيًّا" => "Partially published",
     "%s بلا منشورات في الأسبوعين القادمين" => "%s with no posts in the next two weeks",
+    "الشهر" => "Month",
+    "السنة" => "Year",
+    "حد الازدحام اليومي" => "Daily crowding limit",
+    "يُعدّ اليوم مزدحمًا إذا زادت منشورات حساب واحد فيه على هذا العدد." => "A day counts as crowded when one account has more posts than this number.",
+    "منشورات لم تُنفَّذ عليها العملية" => "Posts the action did not apply to",
+    "إغلاق" => "Close",
+    "حفظ" => "Save",
 ];
