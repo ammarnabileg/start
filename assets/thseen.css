@@ -2450,3 +2450,34 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .mx-tb>*{flex-shrink:0}.mx-tb .mx-upl{order:-1}.mx-tb .mx-upl span{display:none}.mx-tb .mx-q{width:9rem!important}
 .mx-tb>div.flex-1{min-width:8rem!important;flex:0 0 auto}
 }
+
+/* المصمم: مراجعة */
+@media (min-width:1024px){.dz-shell{height:calc(100dvh - 15rem)!important;min-height:500px}}
+.dz-name{width:15rem;border-color:rgb(var(--ink-200));background:rgb(var(--surface))}
+.dz-name:focus{border-color:rgb(var(--brand-500));outline:0}
+.dz-ib.dz-ibl{width:auto;display:inline-flex;align-items:center;gap:.3rem;padding:0 .55rem}
+.dz-ib.dz-ibl span,.dz-lbl{font-size:.75rem;font-weight:600;line-height:1}
+#dz .text-\[10px\],#dz .dz-pj-b small,#dz .dz-status{font-size:11px}
+.dz-ly button[data-vis],.dz-ly button[data-lk]{min-width:28px;min-height:28px;display:grid;place-items:center;border-radius:.4rem;color:rgb(var(--ink-500))}
+.dz-ly button[data-vis]:hover,.dz-ly button[data-lk]:hover{background:rgb(var(--ink-100))}
+.dz-ly-run{color:rgb(var(--ink-500));font-size:.72rem}
+.dz-ly-run button{padding:.3rem .25rem}
+.dz-pj-a button{min-width:30px;min-height:30px;display:grid;place-items:center}
+.dz-pj-by{display:block;color:rgb(var(--ink-400))}
+.dz-undo{display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-bottom:.5rem;padding:.45rem .65rem;border-radius:.6rem;background:rgb(var(--ink-900));color:#fff;font-size:.75rem}
+.dz-undo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dz-undo button{font-weight:700;text-decoration:underline;flex:none}
+.dz-kfont{display:inline-flex;align-items:center;gap:.3rem;padding:.15rem .5rem;border:1px solid rgb(var(--ink-200));border-radius:99px;font-size:.72rem}
+.dz-kfont button{width:18px;height:18px;border-radius:50%;line-height:1;color:rgb(var(--ink-500))}
+.dz-kfont button:hover{background:rgb(254 226 226);color:rgb(185 28 28)}
+.dz-keys{position:relative}
+.dz-keys summary{cursor:pointer;list-style:none;text-decoration:underline dotted}
+.dz-keys summary::-webkit-details-marker{display:none}
+.dz-keys p{position:absolute;bottom:calc(100% + .4rem);inset-inline-end:0;z-index:30;width:max-content;max-width:min(26rem,80vw);padding:.5rem .7rem;border-radius:.6rem;background:rgb(var(--ink-900));color:#fff;line-height:1.7}
+@media (max-width:1023px){.dz-keys{display:none}}
+@media (max-width:639px){
+  .dz-top .dz-name{flex:1 1 45%;width:auto;min-width:0}.dz-top #dz-size{flex:1 1 45%;min-width:0}
+  .dz-top .dz-div,.dz-top #dz-zoom,.dz-top [data-cmd="zoom-"],.dz-top [data-cmd="zoom+"],.dz-top .dz-lbl,.dz-ib.dz-ibl span{display:none}
+  .dz-ib.dz-ibl{padding:0;width:2rem;justify-content:center}
+  .dz-pages{padding-inline-end:4.5rem}
+}

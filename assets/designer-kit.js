@@ -22,11 +22,13 @@
     var cols = kit.colors && kit.colors.length ? kit.colors : [X.P, X.S, X.A];
     $('kit-cols').innerHTML = cols.map(function (c, i) { return '<span class="relative"><input type="color" value="' + esc(c) + '" data-kc="' + i + '" class="w-9 h-9 rounded-lg border border-ink-200 cursor-pointer"><button type="button" data-kcx="' + i + '" class="absolute -top-1.5 -end-1.5 w-4 h-4 rounded-full bg-white border border-ink-200 text-[10px] leading-3 text-ink-500">×</button></span>'; }).join('') +
       (cols.length < 10 ? '<button type="button" data-kcadd class="w-9 h-9 rounded-lg border-2 border-dashed border-ink-300 text-ink-400" title="' + esc(L.addColor) + '">+</button>' : '');
+    var fl = $('kit-fonts'); if (fl) fl.innerHTML = (kit.fonts || []).map(function (f) { return '<span class="dz-kfont"><span dir="auto">' + esc(f.name) + '</span><button type="button" data-kfdel="' + esc(f.name) + '" title="' + esc(L.fontDel) + '" aria-label="' + esc(L.fontDel) + '">×</button></span>'; }).join('');
     kit.colors = cols.slice(); fontsSel('kit-head', kit.head); fontsSel('kit-body', kit.body); $('kit-auto').checked = !!kit.auto;
   }
   $('kit-cols').addEventListener('input', function (e) { var i = e.target.dataset.kc; if (i != null) kit.colors[+i] = e.target.value; });
   $('kit-cols').addEventListener('click', function (e) { var x = e.target.closest('[data-kcx]'); if (x) { kit.colors.splice(+x.dataset.kcx, 1); drawKit(); } if (e.target.closest('[data-kcadd]')) { kit.colors.push('#888888'); drawKit(); } });
   $('kit-head').addEventListener('change', function () { kit.head = this.value; }); $('kit-body').addEventListener('change', function () { kit.body = this.value; }); $('kit-auto').addEventListener('change', function () { kit.auto = this.checked; });
+  if ($('kit-fonts')) $('kit-fonts').addEventListener('click', function (e) { var b = e.target.closest('[data-kfdel]'); if (!b) return; var nm = b.dataset.kfdel; window.dzAsk(L.fontDelQ.replace('%s', nm), { danger: true, title: L.fontDel, ok: L.del }).then(function (ok) { if (!ok) return; post({ action: 'kit_font_del', name: nm }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); kit.fonts = (kit.fonts || []).filter(function (f) { return f.name !== nm; }); if (kit.head === nm) kit.head = ''; if (kit.body === nm) kit.body = ''; drawKit(); }); }); });
   $('kit-font').addEventListener('change', function () { var f = this.files[0]; if (!f) return; post({ action: 'kit_font', name: f.name.replace(/\.\w+$/, '') }, f).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error');
     addFont(j.font); kit.fonts = (kit.fonts || []).concat([j.font]); if (!kit.head) kit.head = j.font.name; drawKit(); X.toast(L.fontUp); }); this.value = ''; });
 
@@ -105,7 +107,7 @@
   var MORE = {
     kitlogo: function () { if (!window.mediaPick) return; window.mediaPick({ accept: 'image', multiple: false }).then(function (fs) { if (fs && fs[0]) { kit.logo = fs[0].url; drawKit(); } }); },
     addlogo: function () { addLogo(true); },
-    kitsave: function () { post({ action: 'kit_save', colors: JSON.stringify(kit.colors), head: kit.head || '', body: kit.body || '', logo: kit.logo || '', auto: kit.auto ? 1 : '' }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(L.kitSaved); }); },
+    kitsave: function () { post({ action: 'kit_save', colors: JSON.stringify(kit.colors), head: kit.head || '', body: kit.body || '', logo: kit.logo || '', auto: kit.auto ? 1 : '' }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(j.note || L.kitSaved, j.note ? 'info' : 'success'); }); },
     kitapply: function () { var fs = [kit.head, kit.body].filter(Boolean).map(function (f) { return document.fonts ? document.fonts.load('700 30px "' + f + '"') : null; });
       Promise.all(fs).then(function () { // ألوان الهوية: بتستبدل ألوان التصميم الأساسية بالترتيب
         var map = {}; [X.P, X.S, X.A].forEach(function (c, i) { if (kit.colors[i] && c) map[String(c).toLowerCase()] = kit.colors[i]; });

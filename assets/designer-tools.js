@@ -71,3 +71,6 @@
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-cmd="rembg-quick"],[data-cmd="rembg-ai"]'); if (!b) return; e.stopImmediatePropagation(); var o = img(); if (!o) return;
     if (b.dataset.cmd === 'rembg-quick') quick(o); else ai(o, b); }, true);
 })();
+
+/* نص بديل للصور المصغّرة داخل المصمم */
+(function () { var r = document.getElementById('dz'); if (!r) return; function fix() { r.querySelectorAll('img:not([alt])').forEach(function (im) { var h = im.closest('[title],button,[data-pg]'); im.alt = (h && (h.getAttribute('title') || h.textContent.trim().slice(0, 60))) || ''; }); } fix(); new MutationObserver(function () { clearTimeout(fix.t); fix.t = setTimeout(fix, 200); }).observe(r, { childList: true, subtree: true }); })();
