@@ -7,9 +7,9 @@
   var csrf = function () { return (document.querySelector('meta[name=csrf-token]') || {}).content || ''; };
   var toast = function (m, ok) { if (window.aiToast) aiToast(m, ok ? 'ok' : undefined); };
   // أكثر من 25 عنصرًا: تُرسَل على دفعات مع عدّاد، فلا يُقصّ شيء بصمت
-  function psChunk(ids, fn) { if (ids.length <= 25) return fn(ids); var out = { ok: [], failed: {}, tags: {} }, k = 0;
-    function nx() { if (k >= ids.length) return Promise.resolve(out); var part = ids.slice(k, k + 25); k += 25;
-      return fn(part).then(function (d) { d = d || {}; out.ok = out.ok.concat(d.ok || []); for (var a in (d.failed || {})) out.failed[a] = d.failed[a]; for (var b in (d.tags || {})) out.tags[b] = d.tags[b]; toast(Math.min(k, ids.length) + ' / ' + ids.length, true); return nx(); }); }
+  function psChunk(ids, fn) { if (ids.length <= 25) return fn(ids, 0); var out = { ok: [], failed: {}, tags: {} }, k = 0;
+    function nx() { if (k >= ids.length) return Promise.resolve(out); var part = ids.slice(k, k + 25), k0 = k; k += 25;
+      return fn(part, k0).then(function (d) { d = d || {}; out.ok = out.ok.concat(d.ok || []); for (var a in (d.failed || {})) out.failed[a] = d.failed[a]; for (var b in (d.tags || {})) out.tags[b] = d.tags[b]; toast(Math.min(k, ids.length) + ' / ' + ids.length, true); return nx(); }); }
     return nx(); }
   function arN(n, w) { var f = { min: ['دقيقة واحدة', 'دقيقتين', 'دقائق', 'دقيقة'], hr: ['ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة'], day: ['يوم واحد', 'يومين', 'أيام', 'يومًا'] }[w]; return n === 1 ? f[0] : n === 2 ? f[1] : n <= 10 ? n + ' ' + f[2] : n + ' ' + f[3]; }
   var lang = document.documentElement.lang || undefined;
@@ -508,8 +508,8 @@
     function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     function local(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-    function quick(op, ids0, extra) { return psChunk(ids0, function (ids) {
-      var fd = new FormData(); fd.append('action', 'quick'); fd.append('op', op); ids.forEach(function (i) { fd.append('ids[]', i); });
+    function quick(op, ids0, extra) { return psChunk(ids0, function (ids, off) {
+      var fd = new FormData(); fd.append('action', 'quick'); fd.append('op', op); fd.append('off', off || 0); ids.forEach(function (i) { fd.append('ids[]', i); });
       Object.keys(extra || {}).forEach(function (k) { fd.append(k, extra[k]); });
       return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return d; }); });
     }
