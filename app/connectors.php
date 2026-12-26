@@ -125,7 +125,6 @@ function connector_registry(): array
         ],
         'openrouter' => [
             'name' => 'OpenRouter', 'category' => 'ai',
-            'single' => true,
             'logo' => 'AI',
             'description' => t('الذكاء الاصطناعي للمساعد الذكي. بيبدأ بالموديلات المجانية وبعدها الأرخص.'),
             'docs' => 'https://openrouter.ai/settings/keys',
