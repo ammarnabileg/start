@@ -1990,4 +1990,13 @@ return [
     "بلا بريد ولا رقم" => "No email or phone",
     "تصدير واستيراد" => "Export & import",
     "حذف الشركة" => "Delete company",
+    "تعمل" => "Working",
+    "اتصال محفوظ لكنه موقوف يدويًّا، ولا يُستخدم حتى تعيد تشغيله من «إدارة»." => "A saved connection that was paused manually. It is not used until you turn it back on from Manage.",
+    "رقم واحد مربوط" => "1 number linked",
+    "رقمان مربوطان" => "2 numbers linked",
+    "%s أرقام مربوطة" => "%s numbers linked",
+    "صلاحية الرقم الجديد: ما الذي يستطيع الوكيل فعله؟" => "Permission for the new number: what can the agent do?",
+    "لا يغيّر هذا صلاحيات الأرقام المربوطة." => "This does not change the permissions of numbers already linked.",
+    "متوقف يدويًّا" => "Paused manually",
+    "متوقفة" => "Paused",
 ];

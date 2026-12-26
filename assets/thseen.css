@@ -2220,3 +2220,23 @@ div:has(>#vd-rfqh-btn)>*{flex:1 1 auto;justify-content:center;padding-inline:.7r
 html[dir=ltr] #vd .mk-stats,html[dir=ltr] #vd .vd-kind,html[dir=ltr] .vd-tabs{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 24px);mask-image:linear-gradient(to right,transparent 0,#000 24px)}
 .vd-fsel{flex:1 1 45%}.vd-fsel select{width:100%;max-width:none}
 }
+
+/* التكاملات: إصلاحات المراجعة (20 بندًا) */
+button.wsx-k{text-align:start;cursor:pointer;transition:border-color .15s,box-shadow .15s;display:block;width:100%}
+button.wsx-k:hover{border-color:rgb(var(--brand-300))!important}
+button.wsx-k.on{border-color:rgb(var(--brand-600))!important;box-shadow:0 0 0 3px rgb(var(--brand-500)/.15)}
+.intg-nm{white-space:normal;overflow-wrap:anywhere;line-height:1.35;unicode-bidi:plaintext}
+.intg-lg{position:relative;display:inline-flex;flex:none}.intg-lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:9px;background:#fff;border-radius:16px;border:1px solid rgb(var(--ink-200))}
+.intg-go{display:inline-flex;align-items:center;min-height:30px;padding:0 .8rem;border-radius:999px;border:1px solid rgb(var(--ink-200));font-weight:700;color:rgb(var(--ink-700));white-space:nowrap;flex:none}
+.intg-go.pri{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}
+.intg-card:hover .intg-go:not(.pri){border-color:rgb(var(--brand-400));color:rgb(var(--brand-700))}
+details.wag>summary{list-style:none;cursor:pointer}details.wag>summary::-webkit-details-marker{display:none}
+details.wag .wag-chev{flex:none;margin-top:.35rem;transition:transform .2s}details.wag[open] .wag-chev{transform:rotate(180deg)}
+details.wag:not([open]){padding-block:.9rem}details.wag:not([open]) .wag-h p{display:none}
+.wag-on{white-space:nowrap;flex:none}
+@media (max-width:640px){
+.wag-h{flex-wrap:wrap;position:relative}.wag-h>.flex-1{flex:1 1 calc(100% - 5.5rem)!important;padding-inline-end:1.2rem}details.wag .wag-chev{position:absolute;inset-inline-end:0;top:0}.wag-on{margin-inline-start:3.4rem}
+#intg-cats{scrollbar-width:none;-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px);padding-inline-end:28px}
+html[dir=ltr] #intg-cats{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px);mask-image:linear-gradient(to right,transparent 0,#000 28px)}
+#intg-cats .chip{flex:none;white-space:nowrap}
+}

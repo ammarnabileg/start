@@ -217,16 +217,26 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
     ?>
     <div id="intg" class="space-y-6">
       <!-- الترويسة والمؤشرات -->
-      <?php $errCount = 0; foreach ($all as $cs) foreach ((array)$cs as $c) if (empty($c['settings']['disabled']) && (!empty($details[(int)$c['id']]['error']) || !empty($c['settings']['last_error']))) $errCount++; ?>
+      <?php $stOf = []; $stErr = []; $stN = ['ok' => 0, 'err' => 0, 'paused' => 0, 'off' => 0];
+        foreach ($all as $k0 => $cs) { $act0 = array_filter((array)$cs, function ($c) { return empty($c['settings']['disabled']); }); $e0 = '';
+            foreach ($act0 as $c) { $m0 = (string)($details[(int)$c['id']]['error'] ?? ''); if ($m0 !== '') { $e0 = $m0; break; } }
+            $stOf[$k0] = !$cs ? 'off' : (!$act0 ? 'paused' : ($e0 !== '' ? 'err' : 'ok')); $stErr[$k0] = $e0; $stN[$stOf[$k0]]++; }
+        $rank = ['ok' => 0, 'err' => 1, 'paused' => 2, 'off' => 3]; $ordK = array_keys($registry); $pos = array_flip($ordK);
+        usort($ordK, function ($a, $b) use ($stOf, $rank, $pos) { return ($rank[$stOf[$a]] <=> $rank[$stOf[$b]]) ?: ($pos[$a] <=> $pos[$b]); });
+        $registryS = []; foreach ($ordK as $k0) $registryS[$k0] = $registry[$k0];
+        $arUi = lang() !== 'en'; $nice = function ($iso) use ($arUi) { if (!$iso) return ''; $x = fmt_date((string)$iso, 'd/m/Y h:i A'); return $arUi ? strtr($x, ['AM' => 'ص', 'PM' => 'م']) : $x; };
+        $logoDom = ['zernio' => 'zernio.com', 'apollo' => 'apollo.io', 'apify' => 'apify.com', 'openrouter' => 'openrouter.ai', 'anthropic' => 'anthropic.com', 'openai' => 'openai.com', 'gemini' => 'gemini.google.com', 'higgsfield' => 'higgsfield.ai', 'pexels' => 'pexels.com', 'sms_gate' => 'sms-gate.app'];
+        $logo = function ($key, $def) use ($logoDom) { $h = connector_logo($def); if (empty($logoDom[$key])) return $h;
+            return '<span class="intg-lg">' . $h . '<img src="https://www.google.com/s2/favicons?sz=64&amp;domain=' . e($logoDom[$key]) . '" alt="" loading="lazy" onerror="this.remove()"></span>'; }; ?>
       <div class="ixh">
         <p><?= e(t('اربط خدماتك بالمنصة من مكان واحد. المفاتيح تُخزَّن مشفّرة، ويُختبر كل اتصال تلقائيًا.')) ?></p>
         <a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="btn-secondary"><?= ai_icon('spark', 'w-4 h-4') ?> <?= e(t('إعدادات الذكاء الاصطناعي')) ?></a>
       </div>
       <div class="wsx-kpis">
-        <div class="wsx-k"><span><?= e(t('متصلة')) ?></span><b><?= $connectedCount ?></b></div>
-        <div class="wsx-k"><span><?= e(t('غير متصلة')) ?></span><b><?= max(0, count($registry) - $connectedCount) ?></b></div>
-        <div class="wsx-k<?= $errCount ? ' ix-bad' : '' ?>"><span><?= e(t('تحتاج انتباهًا')) ?></span><b><?= $errCount ?></b></div>
-        <div class="wsx-k"><span><?= e(t('كل الخدمات')) ?></span><b><?= count($registry) ?></b></div>
+        <button type="button" class="wsx-k" data-kst="ok"><span><?= e(t('تعمل')) ?></span><b><?= $stN['ok'] ?></b></button>
+        <button type="button" class="wsx-k<?= $stN['err'] ? ' ix-bad' : '' ?>" data-kst="err"><span><?= e(t('تحتاج انتباهًا')) ?></span><b><?= $stN['err'] ?></b></button>
+        <button type="button" class="wsx-k" data-kst="paused" title="<?= e(t('اتصال محفوظ لكنه موقوف يدويًّا، ولا يُستخدم حتى تعيد تشغيله من «إدارة».')) ?>"><span><?= e(t('متوقفة')) ?></span><b><?= $stN['paused'] ?></b></button>
+        <button type="button" class="wsx-k" data-kst="off"><span><?= e(t('غير مربوطة')) ?></span><b><?= $stN['off'] ?></b></button>
       </div>
 
       <div data-pane="services" class="space-y-6">
@@ -234,7 +244,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
       <div class="flex flex-wrap items-center gap-3">
         <div class="relative flex-1 min-w-[220px] max-w-md">
           <svg class="w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-          <input id="intg-q" type="search" class="input !mt-0 ps-10" placeholder="<?= e(t('ابحث عن خدمة...')) ?>  ( / )">
+          <input id="intg-q" type="search" class="input !mt-0 ps-10" placeholder="<?= e(t('ابحث عن خدمة...')) ?>">
         </div>
         <div class="flex gap-2 overflow-x-auto" id="intg-cats">
           <button type="button" class="chip on" data-cat=""><?= e(t('الكل')) ?> <span class="text-ink-400"><?= count($registry) ?></span></button>
@@ -242,20 +252,21 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <button type="button" class="chip" data-cat="<?= e($ck) ?>"><?= e($cl) ?> <span class="text-ink-400"><?= $n ?></span></button>
           <?php endforeach; ?>
         </div>
-        <div class="seg" id="intg-st">
+        <div class="seg hidden" id="intg-st">
           <a href="#" class="on" data-st=""><?= e(t('الكل')) ?></a><a href="#" data-st="on"><?= e(t('متصل')) ?></a><a href="#" data-st="off"><?= e(t('غير متصل')) ?></a>
         </div>
       </div>
 
       <!-- وكيل AIPush على واتساب -->
       <?php $waC = wa_agent_cfg(); $waLinks = wa_agent_links_ws((int)ws('id')); $waCode = $_SESSION['wa_agent_code'] ?? ''; unset($_SESSION['wa_agent_code']); ?>
-      <section id="wa-agent" class="wag">
-        <div class="wag-h">
+      <details id="wa-agent" class="wag"<?= !$waLinks || $waCode !== '' || !wa_agent_ready() ? ' open' : '' ?>>
+        <summary class="wag-h">
           <span class="wag-ic"><?= ui_icon('chat', 'w-6 h-6') ?></span>
           <div class="flex-1 min-w-0"><h2><?= e(t('AIPush على واتساب')) ?></h2>
             <p><?= e(t('تحدّث مع وكيل AIPush من واتساب بالنص أو بالرسائل الصوتية: اسأل عن أرقامك، وأنشئ منشورات، وتابع العملاء والمنافسات.')) ?></p></div>
-          <?php if ($waLinks): ?><span class="wag-on"><?= e(t('متصل')) ?> · <?= count($waLinks) ?></span><?php endif; ?>
-        </div>
+          <?php if ($waLinks): $nl = count($waLinks); ?><span class="wag-on"><?= e($nl === 1 ? t('رقم واحد مربوط') : ($nl === 2 ? t('رقمان مربوطان') : t('%s أرقام مربوطة', $nl))) ?></span><?php endif; ?>
+          <?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 wag-chev') ?>
+        </summary>
         <?php if (!wa_agent_ready()): ?>
           <p class="wag-note"><?= e(t('لم يُضبط رقم واتساب الدعم بعد في إعدادات المنصة.')) ?></p>
         <?php elseif ($waCode !== ''): ?>
@@ -268,13 +279,13 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         <?php else: ?>
           <form method="post" class="wag-form">
             <?= csrf_field() ?><input type="hidden" name="action" value="wa_code">
-            <span class="label"><?= e(t('ما الذي يستطيع الوكيل فعله؟')) ?></span>
+            <span class="label"><?= e(t('صلاحية الرقم الجديد: ما الذي يستطيع الوكيل فعله؟')) ?></span>
             <div class="wag-sc">
               <label><input type="radio" name="scopes" value="read"><b><?= e(t('قراءة فقط')) ?></b><small><?= e(t('يجيب عن الأسئلة والأرقام')) ?></small></label>
               <label><input type="radio" name="scopes" value="write" checked><b><?= e(t('قراءة وتعديل')) ?></b><small><?= e(t('ينشئ مسودات ومهام وعملاء')) ?></small></label>
               <label><input type="radio" name="scopes" value="publish"><b><?= e(t('قراءة وتعديل ونشر')) ?></b><small><?= e(t('ينشر ويجدول المنشورات')) ?></small></label>
             </div>
-            <button class="btn-primary"><?= e(t('ربط رقم واتساب')) ?></button>
+            <button class="btn-primary"><?= e(t('ربط رقم واتساب')) ?></button><?php if ($waLinks): ?><span class="text-xs text-ink-500"><?= e(t('لا يغيّر هذا صلاحيات الأرقام المربوطة.')) ?></span><?php endif; ?>
           </form>
         <?php endif; ?>
         <?php if ($waLinks): ?>
@@ -282,25 +293,25 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <?php foreach ($waLinks as $l): ?>
               <form method="post" class="wag-row"><?= csrf_field() ?><input type="hidden" name="action" value="wa_unlink"><input type="hidden" name="link" value="<?= (int)$l['id'] ?>">
                 <span dir="ltr" class="font-semibold">+<?= e($l['phone']) ?></span>
-                <span class="text-xs text-ink-500"><?= e($l['scopes'] ?? '') ?> · <?= e(fmt_date($l['created_at'] ?? '')) ?></span>
+                <span class="text-xs text-ink-500"><?= e(['read' => t('قراءة فقط'), 'write' => t('قراءة وتعديل'), 'publish' => t('قراءة وتعديل ونشر')][(string)($l['scopes'] ?? '')] ?? (string)($l['scopes'] ?? '')) ?> · <span dir="ltr"><?= e($nice($l['created_at'] ?? '')) ?></span></span>
                 <button class="wag-x" data-confirm="<?= e(t('إلغاء ربط هذا الرقم؟')) ?>"><?= e(t('إلغاء الربط')) ?></button>
               </form>
             <?php endforeach; ?>
           </div>
         <?php endif; ?>
         <p class="wag-tip"><?= e(t('من المحادثة نفسها: «شركاتي» لعرض الشركات المربوطة، و«شركة 2» للتبديل، و«إلغاء الربط» لفصل الشركة الحالية.')) ?></p>
-      </section>
+      </details>
 
       <!-- الكروت -->
       <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4" id="intg-grid">
-        <?php foreach ($registry as $key => $def): $conns = $all[$key]; $active = array_filter($conns, function ($c) { return empty($c['settings']['disabled']); }); $err = false; foreach ($active as $c) if (!empty($details[(int)$c['id']]['error'])) $err = true; $isPrimary = $primaryId && in_array($primaryId, array_map(function ($c) { return (int)$c['id']; }, $conns), true); ?>
-          <button type="button" data-open="<?= e($key) ?>" data-cat="<?= e($def['category'] ?? '') ?>" data-st="<?= $conns ? 'on' : 'off' ?>" data-q="<?= e(mb_strtolower($def['name'] . ' ' . $def['description'] . ' ' . ($cats[$def['category'] ?? ''] ?? ''))) ?>"
+        <?php foreach ($registryS as $key => $def): $conns = $all[$key]; $active = array_filter($conns, function ($c) { return empty($c['settings']['disabled']); }); $err = false; foreach ($active as $c) if (!empty($details[(int)$c['id']]['error'])) $err = true; $isPrimary = $primaryId && in_array($primaryId, array_map(function ($c) { return (int)$c['id']; }, $active), true); ?>
+          <button type="button" data-open="<?= e($key) ?>" data-cat="<?= e($def['category'] ?? '') ?>" data-st="<?= $stOf[$key] ?>" data-q="<?= e(mb_strtolower($def['name'] . ' ' . $def['description'] . ' ' . ($cats[$def['category'] ?? ''] ?? ''))) ?>"
             class="intg-card group card p-5 text-start <?= $conns && !$active ? 'opacity-70' : '' ?> transition duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-ink-900/5 hover:border-brand-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20 relative">
             <div class="flex items-start gap-3.5">
-              <?= connector_logo($def) ?>
+              <?= $logo($key, $def) ?>
               <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2">
-                  <b class="text-ink-900 truncate"><?= e($def['name']) ?></b>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <b class="text-ink-900 intg-nm" dir="auto"><?= e($def['name']) ?></b>
                   <?php if ($isPrimary): ?><span class="badge !bg-brand-50 !text-brand-700" title="<?= e(t('المزود الأساسي للمساعد')) ?>">★ <?= e(t('أساسي')) ?></span><?php endif; ?>
                 </div>
                 <div class="text-xs text-ink-400 mt-0.5"><?= e($cats[$def['category'] ?? ''] ?? '') ?></div>
@@ -309,11 +320,11 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             </div>
             <p class="text-sm text-ink-500 mt-3 line-clamp-2 min-h-[2.5rem]"><?= e($def['description']) ?></p>
             <div class="mt-4 pt-3 border-t border-ink-100 flex items-center justify-between text-xs">
-              <?php if ($conns && !$active): ?><span class="inline-flex items-center gap-1.5 text-amber-700"><span class="w-2 h-2 rounded-full bg-amber-500"></span><?= e(t('متوقف')) ?></span>
-              <?php elseif ($err): ?><span class="inline-flex items-center gap-1.5 text-red-600"><span class="w-2 h-2 rounded-full bg-red-500"></span><?= e(t('يحتاج مراجعة')) ?></span>
+              <?php if ($conns && !$active): ?><span class="inline-flex items-center gap-1.5 text-amber-700" title="<?= e(t('اتصال محفوظ لكنه موقوف يدويًّا، ولا يُستخدم حتى تعيد تشغيله من «إدارة».')) ?>"><span class="w-2 h-2 rounded-full bg-amber-500"></span><?= e(t('متوقف يدويًّا')) ?></span>
+              <?php elseif ($err): ?><span class="inline-flex items-center gap-1.5 text-red-600 min-w-0" title="<?= e($stErr[$key]) ?>"><span class="w-2 h-2 rounded-full bg-red-500 shrink-0"></span><span class="truncate"><?= e(t('يحتاج مراجعة')) ?><?= $stErr[$key] !== '' ? ': ' . e(mb_strimwidth($stErr[$key], 0, 46, '…')) : '' ?></span></span>
               <?php elseif ($conns): ?><span class="text-lime-700"><?= $ok(count($conns) > 1 ? t('%s اتصال', count($conns)) : t('متصل')) ?></span>
               <?php else: ?><span class="text-ink-400"><?= e(t('غير متصل')) ?></span><?php endif; ?>
-              <span class="font-medium <?= $conns ? 'text-ink-600' : 'text-brand-600' ?>"><?= $conns ? e(t('إدارة')) : e(t('ربط +')) ?></span>
+              <span class="intg-go <?= $conns ? '' : 'pri' ?>"><?= $conns ? e(t('إدارة')) : e(t('ربط +')) ?></span>
             </div>
           </button>
         <?php endforeach; ?>
@@ -342,7 +353,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <div class="flex items-start gap-3">
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2">
-                  <b class="text-ink-900 truncate"><?= e($c['label']) ?></b>
+                  <b class="text-ink-900 truncate"><?= e(mb_strtolower(trim((string)$c['label'])) === mb_strtolower((string)$key) ? $def['name'] : $c['label']) ?></b>
                   <?php if ($isAi ? !empty($c['settings']['primary']) : ($i === 0 && count($conns) > 1)): ?><span class="badge !bg-brand-50 !text-brand-700" title="<?= e(t('المزود المختار للمساعد')) ?>">★ <?= e(t('الأساسي')) ?></span><?php endif; ?>
                   
                   <?php if (!empty($c['settings']['disabled'])): ?><span class="badge !bg-amber-100 !text-amber-700"><?= e(t('متوقف')) ?></span><?php endif; ?>
@@ -354,7 +365,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                   <?php elseif ($isAi && !empty($c['settings']['models'])): ?><?= $ok(t('%s موديل متاح', count($c['settings']['models']))) ?>
                   <?php else: ?><?= $ok($c['info'] ?: t('يعمل')) ?><?php endif; ?>
                 </p>
-                <p class="text-[11px] text-ink-400 mt-0.5" data-ct-at="<?= (int)$c['id'] ?>"><?= !empty($c['checked_at']) ? e(t('آخر فحص: %s', $c['checked_at'])) : '' ?></p>
+                <p class="text-[11px] text-ink-400 mt-0.5" data-ct-at="<?= (int)$c['id'] ?>"><?= !empty($c['checked_at']) ? e(t('آخر فحص: %s', $nice($c['checked_at']))) : '' ?></p>
               </div>
               <?php $on = empty($c['settings']['disabled']); ?>
               <form method="post" title="<?= !$locked ? ($on ? e(t('إيقاف')) : e(t('تفعيل'))) : e(t('تعديل الاتصال ده لصاحب الشركة بس.')) ?>"><?= $hid($key, $c, 'toggle') ?>
@@ -415,7 +426,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                 <?php if ($imL): ?>
                 <select name="img_model" class="input mt-2" onchange="this.form.requestSubmit()" dir="ltr">
                   <option value=""><?= e(t('تلقائي')) ?><?= $imCur === '' && $imAuto !== '' ? ' - ' . e($imAuto) : '' ?></option>
-                  <?php foreach ($imL as $im): ?><option value="<?= e($im['id']) ?>" <?= $imCur === $im['id'] ? 'selected' : '' ?>><?= e($im['name'] . ' (' . $im['id'] . ')' . (isset($im['usd']) && $im['usd'] !== null ? ' · ≈ $' . rtrim(rtrim(number_format($im['usd'], 3), '0'), '.') . ' ' . t('للصورة') : '') . ($im['img_in'] ? '' : ' · ' . t('بدون صور مرجعية'))) ?></option><?php endforeach; ?>
+                  <?php foreach ($imL as $im): ?><option value="<?= e($im['id']) ?>" <?= $imCur === $im['id'] ? 'selected' : '' ?>><?= e($im['name'] . (strpos((string)$im['id'], ':batch') !== false && stripos((string)$im['name'], 'batch') === false ? ' (batch)' : '') . (isset($im['usd']) && $im['usd'] !== null ? ' · ≈ $' . rtrim(rtrim(number_format($im['usd'], 3), '0'), '.') . ' ' . t('للصورة') : '') . ($im['img_in'] ? '' : ' · ' . t('بدون صور مرجعية'))) ?></option><?php endforeach; ?>
                 </select>
                 <p class="text-xs text-ink-500 mt-1"><?= e(t('يُستخدم في تصميم الصور واستوديو المحتوى والمصمم. لو OpenAI مربوط، يُستخدم OpenAI أولًا.')) ?></p>
                 <?php else: ?><p class="text-xs text-amber-700 mt-2"><?= e(t('تعذّر جلب موديلات الصور من OpenRouter الآن.')) ?></p><?php endif; ?>
@@ -512,11 +523,16 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         var term = (q.value || '').trim().toLowerCase(), n = 0;
         grid.querySelectorAll('.intg-card').forEach(function (c) {
           var show = (!cat || c.dataset.cat === cat) && (!st || c.dataset.st === st) && (!term || c.dataset.q.indexOf(term) > -1);
+          
           c.classList.toggle('hidden', !show); if (show) n++;
         });
         document.getElementById('intg-empty').classList.toggle('hidden', n > 0);
       }
       q.addEventListener('input', filter);
+      document.querySelectorAll('[data-kst]').forEach(function (k) { k.addEventListener('click', function () { st = st === k.dataset.kst ? '' : k.dataset.kst; document.querySelectorAll('[data-kst]').forEach(function (x) { x.classList.toggle('on', x.dataset.kst === st); }); filter(); }); });
+      document.addEventListener('keydown', function (e) { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); q.focus(); } });
+      (function () { var fab = document.querySelector('button.fixed.bottom-5.end-5.rounded-full'); if (!fab || window.matchMedia('(min-width:1024px)').matches) return; var y = window.scrollY, tm; fab.style.transition = 'transform .2s,opacity .2s';
+        window.addEventListener('scroll', function () { var n = window.scrollY, down = n > y + 6 && n > 200; if (down || n < y - 6) { fab.style.transform = down ? 'translateY(90px)' : ''; fab.style.opacity = down ? '0' : ''; } y = n; clearTimeout(tm); tm = setTimeout(function () { fab.style.transform = ''; fab.style.opacity = ''; }, 1400); }, { passive: true }); })();
       document.querySelectorAll('#intg-cats [data-cat]').forEach(function (b) { b.addEventListener('click', function () {
         cat = b.dataset.cat; document.querySelectorAll('#intg-cats .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); filter(); }); });
       document.querySelectorAll('#intg-st [data-st]').forEach(function (a) { a.addEventListener('click', function (e) {
