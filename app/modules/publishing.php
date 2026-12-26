@@ -96,7 +96,7 @@ function pub_bulk_upload(Zernio $z, string $path, bool $dryRun): array
 function pub_err_text(string $msg): string
 {
     if (preg_match('/Instagram posts require media/i', $msg)) return t('إنستغرام لا ينشر بلا صورة أو فيديو. أضف صورة أو فيديو.');
-    if (preg_match('/TikTok video posts only support a single video/i', $msg)) return t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.');
+    if (preg_match('/TikTok video posts only support a single video/i', $msg)) return t('تيك توك يقبل فيديو واحدًا وحده في المنشور، بلا فيديو ثانٍ ولا صور معه. أزِل ما عدا الفيديو، أو أزِل حساب تيك توك من هذا المنشور.');
     return $msg;
 }
 function pub_validate_post(Zernio $z, array $payload): array

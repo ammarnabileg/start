@@ -470,7 +470,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             $needM = array_values(array_intersect($plNames, ['instagram', 'tiktok', 'pinterest']));
             if ($needM && !$media) $errors[] = t('%s يحتاج صورة أو فيديو. أضف صورة، أو احفظه مسودة، أو أزِل الحساب.', implode('، ', array_map('platform_label', $needM)));
             if (in_array('youtube', $plNames, true) && !$hasVideo) $errors[] = t('يوتيوب يحتاج فيديو.');
-            if (in_array('tiktok', $plNames, true) && count(array_filter($media, function ($m) { return ($m['type'] ?? '') === 'video'; })) > 1) $errors[] = t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.');
+            if (in_array('tiktok', $plNames, true) && $hasVideo && count($media) > 1) { // تيك توك: فيديو واحد وحده، بلا صور معه
+                $nv = count(array_filter($media, function ($m) { return ($m['type'] ?? '') === 'video'; })); $no = count($media) - $nv;
+                $errors[] = ($nv > 1 ? t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.') : t('تيك توك لا يقبل صورًا أو ملفات مع الفيديو في المنشور نفسه. أبقِ الفيديو وحده، أو أزِل حساب تيك توك من هذا المنشور.')) . ' ' . t('المرفق الآن: %s فيديو و%s ملف آخر.', (string)$nv, (string)$no);
+            }
         }
 
         if ($old['mode'] !== 'draft') {
