@@ -429,7 +429,7 @@ function pending_invites(): array
     $st = db()->prepare("SELECT w.id, w.name, wu.role, inv.name AS invited_by_name FROM workspace_users wu
         JOIN workspaces w ON w.id = wu.workspace_id
         LEFT JOIN users inv ON inv.id = wu.invited_by
-        WHERE wu.user_id = ? AND wu.status = 'pending' ORDER BY wu.created_at");
+        WHERE wu.user_id = ? AND wu.status = 'pending' AND wu.created_at > NOW() - INTERVAL 30 DAY ORDER BY wu.created_at");
     $st->execute([$u['id']]);
     return $st->fetchAll();
 }

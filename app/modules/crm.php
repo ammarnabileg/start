@@ -878,6 +878,15 @@ function crm_notifs_unseen(int $wid, int $uid): int
 {
     try { $st = db()->prepare('SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND seen = 0'); $st->execute([$wid, $uid]); return (int)$st->fetchColumn(); } catch (Throwable $e) { return 0; }
 }
+/** إشعارات النظام (الفريق والإعدادات): تظهر في الجرس لكل عضو ولو كان قسم العملاء متوقفًا أو بلا صلاحية */
+function sys_notifs_unseen(int $wid, int $uid): int
+{
+    try { $st = db()->prepare("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind IN ('team','settings')"); $st->execute([$wid, $uid]); return (int)$st->fetchColumn(); } catch (Throwable $e) { return 0; }
+}
+function sys_notifs(int $uid, int $limit = 15): array
+{
+    try { $st = db()->prepare("SELECT id, kind, body, seen, created_at FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings') ORDER BY id DESC LIMIT " . (int)$limit); $st->execute([(int)ws('id'), $uid]); return $st->fetchAll(); } catch (Throwable $e) { return []; }
+}
 function crm_notifs(int $uid, int $limit = 30): array
 {
     $st = db()->prepare('SELECT n.id, n.lead_id, n.kind, n.body, n.seen, n.created_at, l.name FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? ORDER BY n.id DESC LIMIT ' . (int)$limit);

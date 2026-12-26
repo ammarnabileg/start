@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'accept' || $action === 'decline') {
-        $st = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending'");
+        $st = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 30 DAY");
         $st->execute([$id, $me['id']]);
         if (!$st->fetchColumn()) { flash('error', t('الدعوة دي مبقتش موجودة.')); redirect(url('workspaces')); }
         {

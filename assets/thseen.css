@@ -2520,3 +2520,12 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .st-own{display:flex;flex-direction:column;gap:.2rem;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.8rem .9rem}
 .st-own:hover{background:rgb(var(--ink-50))}.st-own b{font-size:.875rem;color:rgb(var(--ink-900))}.st-own span{font-size:.75rem;color:rgb(var(--ink-500))}
 .st-own-d b{color:rgb(185 28 28)}
+
+/* الفريق: مراجعة */
+.tmx-tabwrap{position:relative}
+@media (max-width:640px){.tmx-tabwrap::after{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:2.2rem;pointer-events:none;background:linear-gradient(to right,rgb(255 255 255/0),#fff)}[dir=rtl] .tmx-tabwrap::after{background:linear-gradient(to left,rgb(255 255 255/0),#fff)}.tmx-tabs{padding-inline-end:1.6rem}}
+.dark .tmx-tabwrap::after{display:none}
+.tm-mx th:first-child,.tm-mx td:first-child{position:sticky;inset-inline-start:0;background:#fff;z-index:1}
+.dark .tm-mx th:first-child,.dark .tm-mx td:first-child{background:rgb(var(--ink-50))}
+.tm-mxd>summary{list-style:none}.tm-mxd>summary::-webkit-details-marker{display:none}
+.tm-an{font-weight:400;margin-inline-start:auto}
