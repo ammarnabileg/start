@@ -93,7 +93,8 @@
     var dot = { scheduled: 'bg-brand-500', published: 'bg-lime-500', failed: 'bg-red-500', partial: 'bg-amber-500', draft: 'bg-ink-400' };
     var key = function (d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
     var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    var calV = 'month'; try { calV = localStorage.getItem('cal-v') || 'month'; } catch (e) {}
+    var calV = 'month'; try { calV = (X.calPref && X.calPref.v) || localStorage.getItem('cal-v') || 'month'; } catch (e) {}
+    function savePref() { var fd = new FormData(); fd.append('action', 'calpref'); fd.append('v', calV); fd.append('busy', (X.q || {}).busyN || 6); fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).catch(function () {}); }
     var wk = new Date(); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() - start + 7) % 7));
     var weekBox = $('#cal-week');
     // الفترة المتحمّلة من السيرفر؛ لو اللي قدامك برّاها بنجيبها ونضيفها
@@ -200,18 +201,18 @@
       dupGroups = Object.keys(g).map(function (k) { return g[k]; }).filter(function (l) { return l.length > 1; }).sort(function (a, b) { return b.length - a.length; });
       dupSet = {}; dupGroups.forEach(function (l) { l.forEach(function (p) { dupSet[p.id] = 1; }); });
       // الزحمة بتتحسب لكل حساب لوحده: اليوم زحمة لو أي حساب عليه أكتر من الحد
-      try { var bn = +localStorage.getItem('cal-busyN'); if (bn > 0) Hq.busyN = bn; } catch (e) {}
+      try { var bn = (X.calPref && +X.calPref.busy) || +localStorage.getItem('cal-busyN'); if (bn > 0 && !Hq.busySet) Hq.busyN = bn; } catch (e) {}
       var pa = {}, per = {}; sch.forEach(function (p) { var k = siteDT(new Date(p.at)).slice(0, 10); (p.ac && p.ac.length ? p.ac : ['_']).forEach(function (a) { var kk = k + '|' + a; pa[kk] = (pa[kk] || 0) + 1; if (pa[kk] > (per[k] || 0)) per[k] = pa[kk]; }); });
       var busy = Object.keys(per).filter(function (k) { return per[k] > Hq.busyN; });
       var nd = Object.keys(dupSet).length;
       // الصف ده بيظهر بس لو فيه مشكلة (تكرار أو ازدحام)، و«الجدول سليم» من غير داعي كانت زحمة فوق التقويم
-      box.classList.toggle('hidden', !nd && !busy.length && Hq.busyN === 6);
+      box.classList.toggle('hidden', !nd && !busy.length);
       box.innerHTML = '<span class="font-semibold text-ink-700">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Hq.hTitle) + ':</span>' +
         (nd ? '<button type="button" id="cal-dup-open" class="rounded-full bg-orange-100 text-orange-800 border border-orange-200 px-2.5 py-0.5 hover:bg-orange-200">' + uic('refresh', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Hq.hDup.replace('%s', nd).replace('%s', dupGroups.length)) + ' · ' + esc(Hq.hShow) + '</button>' : '') +
         (busy.length ? '<span class="rounded-full bg-red-50 text-red-700 border border-red-200 px-2.5 py-0.5">' + uic('fire', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(Hq.hBusy.replace('%s', busy.length).replace('%s', Hq.busyN)) + '</span>' : '') +
         '<label class="ms-auto inline-flex items-center gap-1.5 text-ink-500">' + esc(Hq.hLimit) + ' <input id="cal-busyN" type="number" min="1" max="50" value="' + Hq.busyN + '" class="input !w-16 !py-0.5 text-xs"></label>';
-      if (!nd && !busy.length && Hq.busyN === 6) box.innerHTML = ''; // مفيش مشكلة: الصف فاضي (والأهداف لو موجودة بتظهر لوحدها تحت)
-      var bi = $('#cal-busyN'); if (bi) bi.onchange = function () { var v = Math.max(1, Math.min(50, +bi.value || 6)); try { localStorage.setItem('cal-busyN', v); } catch (e) {} Hq.busyN = v; draw(); };
+      if (!nd && !busy.length) box.innerHTML = ''; // مفيش مشكلة: الصف فاضي (والأهداف لو موجودة بتظهر لوحدها تحت)
+      var bi = $('#cal-busyN'); if (bi) bi.onchange = function () { var v = Math.max(1, Math.min(50, +bi.value || 6)); try { localStorage.setItem('cal-busyN', v); } catch (e) {} Hq.busyN = v; Hq.busySet = 1; savePref(); draw(); };
       var ob = $('#cal-dup-open'); if (ob) ob.onclick = openDups; goalsBar();
       // علامات على التقويم
       $$('#cal-grid a[href*="post_edit"], #cal-week a[href*="post_edit"]').forEach(function (a) { var m = /[?&]id=([^&]+)/.exec(a.getAttribute('href')); if (m && dupSet[decodeURIComponent(m[1])]) { a.classList.add('ring-2', 'ring-orange-300', 'bg-orange-50'); a.title = a.title; } });
@@ -262,10 +263,10 @@
     var ctl = $('#cal-tools');
     function sched() { return X.data.filter(function (p) { return p.st === 'scheduled' && new Date(p.at) > new Date(); }); }
     function runSeq(ids, op, extraFn, doneMsg) {
-      var ok = 0, bad = 0, i = 0;
+      var ok = 0, bad = 0, i = 0, fails = [];
       (function next() {
-        if (i >= ids.length) { toast(doneMsg.replace('%s', ok).replace('%s', bad), true); setTimeout(function () { location.reload(); }, 1100); return; }
-        var id = ids[i++]; var gbp = gbEl(); if (gbp) gbp.textContent = X.q.prog.replace('%s', i + ' / ' + ids.length); psQuick(op, [id], extraFn ? extraFn(id) : {}).then(function (d) { (d.ok || []).length ? ok++ : bad++; next(); }).catch(function () { bad++; next(); });
+        if (i >= ids.length) { toast(doneMsg.replace('%s', ok).replace('%s', bad), true); if (fails.length) return failDlg(fails); setTimeout(function () { location.reload(); }, 1100); return; }
+        var id = ids[i++]; var gbp = gbEl(); if (gbp) gbp.textContent = X.q.prog.replace('%s', i + ' / ' + ids.length); psQuick(op, [id], extraFn ? extraFn(id) : {}).then(function (d) { if ((d.ok || []).length) ok++; else { bad++; fails.push([id, Object.values(d.failed || {})[0] || X.err]); } next(); }).catch(function (er) { bad++; fails.push([id, (er && er.message) || X.err]); next(); });
       })();
     }
     function inBlack(d) { var r = X.q.blackout || [], dw = new Date(siteDT(d).slice(0, 10) + 'T12:00').getDay(), hm = siteDT(d).slice(11, 16); return r.some(function (b) { return b.days.indexOf(dw) > -1 && hm >= b.from && hm < b.to; }); }
@@ -296,6 +297,7 @@
         if (!plan.length) return toast(X.q.gNone);
         return gapsDlg(plan);
       }
+      if (k === 'busy') return busyDlg();
       if (k === 'black') return blackDlg();
       if (k === 'goals') return goalsDlg();
     });
@@ -427,7 +429,7 @@
       if (calV === 'week') { if (k === 'today') { wk = new Date(); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() - start + 7) % 7)); } else wk.setDate(wk.getDate() + (k === 'next' ? 7 : -7)); }
       else if (k === 'today') { cur = new Date(); cur.setDate(1); } else cur.setMonth(cur.getMonth() + (k === 'next' ? 1 : -1));
       draw(); }; });
-    $$('.cal-v').forEach(function (b) { b.onclick = function () { calV = b.dataset.calv; try { localStorage.setItem('cal-v', calV); } catch (e) {} if (calV === 'week') { var t = new Date(cur.getFullYear(), cur.getMonth(), 1), n = new Date(); if (n.getMonth() === cur.getMonth() && n.getFullYear() === cur.getFullYear()) t = n; t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() - start + 7) % 7)); wk = t; } else { cur = new Date(wk); cur.setDate(1); } draw(); }; });
+    $$('.cal-v').forEach(function (b) { b.onclick = function () { calV = b.dataset.calv; try { localStorage.setItem('cal-v', calV); } catch (e) {} savePref(); if (calV === 'week') { var t = new Date(cur.getFullYear(), cur.getMonth(), 1), n = new Date(); if (n.getMonth() === cur.getMonth() && n.getFullYear() === cur.getFullYear()) t = n; t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() - start + 7) % 7)); wk = t; } else { cur = new Date(wk); cur.setDate(1); } draw(); }; });
     document.addEventListener('keydown', function (e) { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { var rtl = document.documentElement.dir === 'rtl'; var dir = (e.key === 'ArrowLeft') !== rtl ? -1 : 1; if (calV === 'week') wk.setDate(wk.getDate() + 7 * dir); else cur.setMonth(cur.getMonth() + dir); draw(); } });
     /* ---------- نوافذ التقويم: تأجيل فترة، ملء الأيام الخالية، تفاصيل المنشور، قائمة اليوم على الجوال ---------- */
     function mkDlg(title) {
@@ -487,8 +489,21 @@
       if (cell && (e.target === cell || e.target.parentNode === cell && e.target.tagName === 'DIV' || e.target.parentNode.parentNode === cell && e.target.tagName === 'SPAN')) { var ad = cell.querySelector('.cal-add'); if (ad) location.href = ad.href; }
     });
     grid.addEventListener('click', function (e) { var mo = e.target.closest('[data-more]'); if (!mo) return; var cell = mo.closest('[data-day]'); setTimeout(function () { if (!cell || !cell.isConnected) return; var b = document.createElement('button'); b.type = 'button'; b.className = 'text-[11px] text-brand-700 px-1.5 hover:underline'; b.textContent = X.q.less; b.onclick = function (ev) { ev.stopPropagation(); draw(); }; cell.appendChild(b); }, 0); }, true);
-    var jmp = $('#cal-jump'); if (jmp) jmp.onchange = function () { var m = /^(\d{4})-(\d{2})$/.exec(jmp.value); if (!m) return; cur = new Date(+m[1], +m[2] - 1, 1); if (calV === 'week') { var t = new Date(cur); t.setDate(t.getDate() - ((t.getDay() - start + 7) % 7)); wk = t; } draw(); };
-    var _d2 = draw; draw = function () { _d2(); agenda(); if (calV === 'week') { var g0 = $('#cal-gaps'); if (g0 && !loading && g0.textContent === X.q.calLoading) g0.textContent = ''; } if (jmp && document.activeElement !== jmp) { var r = calV === 'week' ? wk : cur; jmp.value = r.getFullYear() + '-' + pad(r.getMonth() + 1); } }; window.__cal = draw;
+    function failDlg(fails) {
+      var D = mkDlg(X.q.failT); D.body.innerHTML = '<div class="space-y-2 max-h-[50vh] overflow-y-auto">' + fails.map(function (f) { var p = X.data.filter(function (x) { return x.id === f[0]; })[0] || {}; return '<div class="rounded-xl border border-red-200 bg-red-50 p-2 text-xs"><p class="truncate text-ink-800" dir="auto">' + esc((p.txt || f[0]).slice(0, 90)) + '</p><p class="text-red-700 mt-1">' + esc(f[1]) + '</p></div>'; }).join('') + '</div>';
+      var bc = D.foot.querySelector('button'); bc.textContent = X.q.close; bc.onclick = function () { location.reload(); }; D.dg.addEventListener('close', function () { location.reload(); });
+    }
+    function busyDlg() {
+      var D = mkDlg(X.q.bzT); D.body.innerHTML = '<p class="text-xs text-ink-500">' + esc(X.q.bzHint) + '</p><input type="number" id="bz-n" min="1" max="50" class="input w-full" value="' + (Hq.busyN || 6) + '">';
+      var go = document.createElement('button'); go.type = 'button'; go.className = 'btn-primary'; go.textContent = X.q.bzSave; D.foot.appendChild(go);
+      go.onclick = function () { var v = Math.max(1, Math.min(50, +D.body.querySelector('#bz-n').value || 6)); Hq.busyN = v; Hq.busySet = 1; try { localStorage.setItem('cal-busyN', v); } catch (e) {} savePref(); D.shut(); draw(); };
+    }
+    var jm = $('#cal-jm'), jy = $('#cal-jy'), jmp = jm && jy ? jm : null;
+    if (jmp) { for (var mi = 0; mi < 12; mi++) { var o1 = document.createElement('option'); o1.value = mi; o1.textContent = new Date(2024, mi, 1).toLocaleDateString(lang, { month: 'long' }); jm.appendChild(o1); }
+      var y0 = new Date().getFullYear(); for (var yy = y0 - 4; yy <= y0 + 2; yy++) { var o2 = document.createElement('option'); o2.value = yy; o2.textContent = yy; jy.appendChild(o2); } }
+    if (jmp) jm.onchange = jy.onchange = function () { cur = new Date(+jy.value, +jm.value, 1); if (calV === 'week') { var t = new Date(cur); t.setDate(t.getDate() - ((t.getDay() - start + 7) % 7)); wk = t; } draw(); };
+    var _d2 = draw; draw = function () { _d2(); agenda(); if (calV === 'week') { var g0 = $('#cal-gaps'); if (g0 && !loading && g0.textContent === X.q.calLoading) g0.textContent = ''; } if (jmp) { var r = calV === 'week' ? wk : cur; jm.value = r.getMonth(); if (!jy.querySelector('option[value="' + r.getFullYear() + '"]')) { var o3 = document.createElement('option'); o3.value = r.getFullYear(); o3.textContent = r.getFullYear(); jy.appendChild(o3); } jy.value = r.getFullYear(); }
+      var AN = X.q.accs || {}; $$('#cal-grid:not(.cal-m) a[href*="post_edit"]').forEach(function (a) { var p = evOf(a); if (!p) return; var nm = (p.ac || []).map(function (x) { return AN[x] || ''; }).filter(Boolean).join('، '); if (nm) a.title = nm + '\n' + (p.txt || ''); if (p.img && !a.querySelector('img.cal-th')) { var im = document.createElement('img'); im.className = 'cal-th'; im.loading = 'lazy'; im.alt = ''; im.referrerPolicy = 'no-referrer'; im.src = p.img; a.insertBefore(im, a.firstChild); } }); }; window.__cal = draw;
     window.addEventListener('resize', function () { if (grid.classList.contains('cal-m') !== (isM() && calV !== 'week')) agenda(); });
     draw();
   }
