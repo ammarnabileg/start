@@ -101,7 +101,7 @@
         flashes.forEach(function (x) { toast(x[0], x[1]); });
         if (!flashes.length && r.ok) toast((window.T && T.saved) || '✓');
         if (hasErr || !r.ok) return; // الخطأ: سيب اللي المستخدم كاتبه
-        if (f.hasAttribute('data-fx-reload')) { setTimeout(function () { location.href = r.url; }, 450); return; } // إعدادات بتغيّر القايمة أو اللغة
+        if (f.hasAttribute('data-fx-reload')) { setTimeout(function () { var base = location.href.split('#')[0]; if (r.url.split('#')[0] === base) { if (r.url.indexOf('#') > -1) location.hash = r.url.split('#')[1]; location.reload(); } else location.href = r.url; }, 450); return; } /* نفس الصفحة: إعادة تحميل حقيقية مع بقاء النافذة المفتوحة (#) */ // إعدادات بتغيّر القايمة أو اللغة
         // تحديث الجزء بتاع الفورم + أي قسم ليه id مطابق ومافيهوش سكربتات
         var nr = reg.id ? nm.querySelector('#' + CSS.escape(reg.id)) : (regPath ? byPath(nm, regPath) : null);
         if (nr && nr.tagName === reg.tagName && noScripts(nr) && noScripts(reg)) reg.replaceWith(document.importNode(nr, true));
