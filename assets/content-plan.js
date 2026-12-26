@@ -474,7 +474,7 @@
     fl.classList.toggle('hidden', !n); $('#cp-fn').textContent = fmt(T.fSel, n);
     var tb = $('#cp-tobank'); tb.classList.toggle('hidden', !ap); tb.textContent = fmt(T.nApproved, ap) + ' ←';
   }
-  function load() { return post({ action: 'items' }).then(function (j) { if (!j.ok) return; items = j.items; jobs = (j.jobs || {}).items || {}; if ((j.jobs || {}).pending) genLoop(); Object.keys(sel).forEach(function (k) { if (!items.some(function (i) { return i.id == k; })) delete sel[k]; }); paint(); }); }
+  function load() { return post({ action: 'items' }).then(function (j) { if (!j || !j.ok) { (window.aiToast || alert)((j && j.error) || T.err, 'error'); return; } items = j.items; jobs = (j.jobs || {}).items || {}; if ((j.jobs || {}).pending) genLoop(); Object.keys(sel).forEach(function (k) { if (!items.some(function (i) { return i.id == k; })) delete sel[k]; }); paint(); }); }
   function setSt(ids, st) { return post({ action: 'set', ids: JSON.stringify(ids), status: st }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); ids.forEach(function (id) { delete sel[id]; }); load(); }).catch(function () { toast(T.offline, 'error'); }); }
   $('#cp-f').addEventListener('change', function () { filter = this.value; paint(); });
   (function () { var qi = $('#cp-q'); if (qi) { var qt; qi.addEventListener('input', function () { clearTimeout(qt); var v = this.value; qt = setTimeout(function () { query = v.trim(); paint(); }, 200); }); }
