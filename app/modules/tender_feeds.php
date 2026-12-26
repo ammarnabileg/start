@@ -19,6 +19,16 @@ function tndf_list(): array
     return $l;
 }
 
+/** اسم المصدر كما يُعرض للمستخدم بدل رمزه الداخلي */
+function tnd_src_label(string $k): string
+{
+    $n = function_exists('mi_src_names') ? mi_src_names() : [];
+    if ($k !== 'feeds' && isset($n[$k])) return (string)$n[$k];
+    $f = tndf_list()[$k] ?? null;
+    if ($f) { $nm = trim((string)$f['name']); $co = strtoupper(trim((string)($f['co'] ?? ''))); return $co !== '' && function_exists('tnd_country_name') ? $nm . ' (' . tnd_country_name($co, false) . ')' : $nm; }
+    return ucwords(str_replace('_', ' ', preg_replace('/^f_/', '', $k)));
+}
+
 function tndf_curl(string $url, bool $plain = false)
 {
     $c = function_exists('net_curl_init') ? net_curl_init($url) : curl_init($url);
