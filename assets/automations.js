@@ -105,7 +105,7 @@
       if (aiR && !isD) { $('#pv-r').textContent = '✦ ' + A.aiPv; $('#pv-rw').classList.remove('opacity-50'); }
       $('#pv-rw').classList.toggle('hidden', isD);
       var dw = $('#pv-dw'); if (dw) dw.classList.toggle('hidden', !canDm()); $('#pv-d').textContent = aiD ? '✦ ' + A.aiPv : (dm || A.emptyD); $('#pv-d').classList.toggle('opacity-60', !dm && !aiD);
-      var tl = $('#au-tryl'); if (tl && A.tryD) tl.textContent = isD ? A.tryD : A.tryC;
+      var tl = $('#au-tryl'); if (tl && A.tryD) tl.textContent = isD ? A.tryD : A.tryC; if (tryIn && A.tryPhD) tryIn.placeholder = isD ? A.tryPhD : A.tryPhC;
     }
     // الرسالة الخاصة حسب المنصة
     function platUi() {

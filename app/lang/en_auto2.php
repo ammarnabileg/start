@@ -1973,4 +1973,5 @@ return [
     "إذا تركتها فارغة، فستُشغّلها أي رسالة جديدة." => "If left empty, any new message triggers it.",
     "رد يكتبه الذكاء الاصطناعي من ملف شركتك" => "A reply written by AI from your company profile",
     "شكرًا لتعليقك! التفاصيل: ..." => "Thanks for your comment! Details: ...",
+    "اكتب رسالة كما سيكتبها العميل..." => "Type a message the way a customer would...",
 ];
