@@ -1442,7 +1442,7 @@ function mcp_tool_module(string $name): ?string
         '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
         '/^manage_design$/' => 'studio',
-        '/^(list_posts|schedule_post|delete_post)$/' => 'publishing',
+        '/^(list_posts|schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'publishing',
     ];
     foreach ($map as $re => $m) if (preg_match($re, $name)) return $m;
     return null;
