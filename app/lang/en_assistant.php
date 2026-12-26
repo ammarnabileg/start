@@ -75,7 +75,7 @@ return [
     'اسحب منشورًا من المخزون' => 'Pull a post from the bank',
     'ابحث في المحتوى…' => 'Search the content…',
     'استخدم النص الطويل' => 'Use the long text',
-    'النص القصير' => 'Short text',
+    'النص القصير' => 'Short copy',
     'جارٍ التحميل…' => 'Loading…',
     'حصلت مشكلة. حاول تاني.' => 'Something went wrong. Try again.',
     'لا نتائج.' => 'No results.',

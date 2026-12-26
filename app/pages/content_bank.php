@@ -78,8 +78,9 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       <div class="wsx-k"><span><?= e(t('تم النشر')) ?></span><b><?= $cbN['published'] ?></b></div>
     </div>
     <?php $hfo = hfw_orgs($wid); $hfp = (int)setting('hfw_plan_' . $wid, '0'); $hfat = (int)setting('hfw_at_' . $wid, '0'); ?>
-    <details class="card mb-4 p-4" id="hfw">
-      <summary class="cursor-pointer font-bold text-ink-900 flex items-center gap-2">🤗 <?= e(t('مراقبة إصدارات Hugging Face')) ?><?php if ($hfo): ?><span class="text-xs font-medium text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5"><?= e(t('مفعّلة')) ?></span><?php endif; ?></summary>
+    <?php if ($hfo || isset($_GET['hf'])): ?>
+    <details class="card mb-4 p-4" id="hfw"<?= isset($_GET['hf']) ? ' open' : '' ?>>
+      <summary class="cursor-pointer font-bold text-ink-900 flex items-center gap-2"><?= e(t('مراقبة إصدارات Hugging Face')) ?><?php if ($hfo): ?><span class="text-xs font-medium text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5"><?= e(t('مفعّلة')) ?></span><?php endif; ?></summary>
       <p class="text-sm text-ink-500 mt-2"><?= e(t('اكتب اسم حساب شركتك على Hugging Face. كل 3 ساعات نراجع الموديلات والمساحات والبيانات، وأي إصدار جديد يتحول لمسودة منشور لينكدإن بالعربية والإنجليزية بانتظار مراجعتك. لا يُنشر شيء تلقائيًا.')) ?></p>
       <form class="mt-3 flex flex-wrap gap-2" data-hfw>
         <input name="orgs" dir="ltr" value="<?= e(implode(', ', $hfo)) ?>" placeholder="Navid-AI" class="flex-1 min-w-[200px] rounded-xl border border-ink-200 bg-white px-3 h-10 text-sm">
@@ -95,6 +96,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         go({ action: 'hfw_run' }).then(function (j) { if (!j.ok) { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; return toast(j.error || '!', 'error'); }
           toast(j.posts ? <?= json_encode(t('تمت كتابة %s مسودة جديدة')) ?>.replace('%s', j.posts) : <?= json_encode(t('لا توجد إصدارات جديدة الآن')) ?>); if (j.posts && j.plan) location.href = <?= json_encode(url('content_plan')) ?> + (<?= json_encode(url('content_plan')) ?>.indexOf('?') > -1 ? '&' : '?') + 'plan=' + j.plan; else { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; } })
         .catch(function () { b.disabled = false; b.textContent = <?= json_encode(t('افحص الآن')) ?>; toast('!', 'error'); }); }); })();</script>
+    <?php endif; ?>
     <?php if ($zerr): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 mb-4"><?= e($zerr) ?></div><?php endif; ?>
     <?php if (!$items): ?><div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('layers', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('المخزون فارغ')) ?></div><div class="ds-state-text"><?= e(t('اكتب خطة محتوى واعتمد منها منشورات، لتجدها هنا جاهزة للنشر والجدولة.')) ?></div><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('content_plan')) ?>"><?= e(t('إنشاء المحتوى')) ?></a></div><?php if (function_exists('is_demo_ws') && is_demo_ws()) { try { $dw = (int)ws('id'); $dp = (int)db()->query('SELECT COUNT(*) FROM cp_plans WHERE workspace_id=' . $dw)->fetchColumn(); $di = (int)db()->query('SELECT COUNT(*) FROM cp_items WHERE workspace_id=' . $dw)->fetchColumn(); $da = (int)db()->query("SELECT COUNT(*) FROM cp_items WHERE workspace_id=$dw AND status='approved'")->fetchColumn(); echo '<div style="font-size:11px;color:rgb(var(--ink-400));margin-top:10px">diag · ws=' . $dw . ' · plans=' . $dp . ' · items=' . $di . ' · approved=' . $da . '</div>'; } catch (Throwable $e) { echo '<div style="font-size:11px;color:#ef4444">diag err: ' . e($e->getMessage()) . '</div>'; } } ?></div></div>
     <?php else: ?>

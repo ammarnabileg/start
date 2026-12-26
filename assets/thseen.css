@@ -2326,3 +2326,22 @@ html.dark .cb-err{background:rgba(185,28,28,.15);border-color:rgba(185,28,28,.4)
 @media (max-width:639px){.cpl-pn{flex-basis:100%}}
 @media (min-width:1536px){.cb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:639px){.cpl-more-m{inset-inline-end:auto;inset-inline-start:0}}
+
+/* خطة المحتوى: الجولة الثانية */
+.cpl-modal{background:rgba(8,21,16,.55)}
+.cpl-goal{cursor:pointer}.cpl-goal:not(.truncate){white-space:normal;flex-basis:100%}
+#cp-list{padding-bottom:5.5rem}
+.cpx-ph{max-height:180px}.cpx-prev:has(.cpx-ph){aspect-ratio:auto;min-height:110px}
+.cpx-btn,.cpx-tabs button{min-height:32px}
+.cpx-tabs{scrollbar-width:thin}
+@media (max-width:760px){
+  .cpl-goal.truncate{display:none}
+  .cpx-head{flex-wrap:wrap;padding:14px}.cpx-head>.min-w-0,.cpx-head>div:nth-of-type(1){flex:1 1 60%}.cpx-meta{flex-direction:row;align-items:center;flex-basis:100%;justify-content:flex-start}
+  .cpx-title{font-size:15px}.cpx-body{padding:14px;min-width:0}.cpx-body>*{min-width:0}.cpx-body p,.cpx-body pre,.cpx-body [dir=auto]{overflow-wrap:anywhere;white-space:pre-wrap}
+  .cpx-prev{max-width:100%}.cpx-tabs{-webkit-mask-image:linear-gradient(to left,#000 88%,transparent);mask-image:linear-gradient(to left,#000 88%,transparent)}
+  .cpx-foot{padding:12px 14px}
+  #cp-list{padding-bottom:7rem}
+}
+.cpl-modal{z-index:200!important}
+.cpx-pane .link,.cpx-card .text-xs.link{display:inline-block;padding:6px 5px;min-height:28px}
+#cp-v-list,#cp-v-grid{min-height:30px;display:inline-grid;place-items:center}
