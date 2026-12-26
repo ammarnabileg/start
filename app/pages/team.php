@@ -18,11 +18,11 @@ function invite_url(string $token): string
     return base_url() . '/' . url('invite', ['t' => $token]);
 }
 
-function make_invite(PDO $pdo, int $wid, ?string $email, string $role, int $by, int $days): string
+function make_invite(PDO $pdo, int $wid, ?string $email, string $role, int $by, int $days, ?int $max = null): string
 {
     $token = bin2hex(random_bytes(24));
-    $pdo->prepare("INSERT INTO workspace_invites (workspace_id, token, email, role, created_by, expires_at) VALUES (?, ?, ?, ?, ?, NOW() + INTERVAL ? DAY)")
-        ->execute([$wid, $token, $email, $role, $by, $days]);
+    $pdo->prepare("INSERT INTO workspace_invites (workspace_id, token, email, role, created_by, expires_at, max_uses) VALUES (?, ?, ?, ?, ?, NOW() + INTERVAL ? DAY, ?)")
+        ->execute([$wid, $token, $email, $role, $by, $days, $max]);
     return $token;
 }
 
@@ -49,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // إنشاء أو تعديل دور مخصص
     if ($action === 'acc_perm') {
         $uid = (int)($_POST['user_id'] ?? 0); $m = acc_perm_map();
+        if ($uid === (int)$me['id']) { flash('error', t('لا يمكنك تعديل الحسابات المسموحة لنفسك.')); redirect(url('team')); }
         $tm = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $tm->execute([$wid, $uid]); $trole = $tm->fetchColumn();
         if ($trole === false || (!is_ws_owner() && ($trole === 'owner' || array_diff(role_permissions((string)$trole, $wid), role_permissions((string)ws('my_role'), $wid))))) { flash('error', t('مالكش صلاحية.')); redirect(url('team')); }
         $ids = array_values(array_filter(array_map('strval', (array)($_POST['accs'] ?? [])), function ($x) { return preg_match('/^[\w-]{1,64}$/', $x); }));
@@ -80,12 +81,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'role_delete') {
         $rid = (int)($_POST['role_id'] ?? 0);
         if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff((array)json_decode((string)$rp->fetchColumn(), true), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
-        // الأعضاء اللي عندهم الدور ده بيرجعوا محررين
-        $pdo->prepare("UPDATE workspace_users SET role = 'editor' WHERE workspace_id = ? AND role = ?")->execute([$wid, 'r' . $rid]);
-        $pdo->prepare("UPDATE workspace_invites SET role = 'editor' WHERE workspace_id = ? AND role = ?")->execute([$wid, 'r' . $rid]);
+        // دور مستخدم لا يُحذف: تحويل أصحابه إلى «محرر» قد يمنحهم صلاحيات لم تكن لهم
+        $uq = $pdo->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND role = ?) + (SELECT COUNT(*) FROM workspace_invites WHERE workspace_id = ? AND role = ? AND expires_at > NOW())"); $uq->execute([$wid, 'r' . $rid, $wid, 'r' . $rid]); $inUse = (int)$uq->fetchColumn();
+        if ($inUse) { flash('error', t('هذا الدور مستخدم لدى %s من الأعضاء والدعوات. انقلهم إلى دور آخر أولًا ثم احذفه.', $inUse)); redirect(url('team') . '#roles'); }
         $pdo->prepare("DELETE FROM workspace_roles WHERE id = ? AND workspace_id = ?")->execute([$rid, $wid]);
         log_activity('team.role_delete', (string)$rid);
-        flash('success', t('اتحذف الدور، والأعضاء اللي كانوا عليه بقوا محررين.'));
+        flash('success', t('حُذف الدور.'));
         redirect(url('team') . '#roles');
     }
 
@@ -102,9 +103,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اختار عضو نشط في الشركة.'));
         } elseif (empty($_POST['confirm'])) {
             flash('error', t('علّم على مربع التأكيد الأول.'));
+        } elseif (!empty($_SESSION['impersonator'])) {
+            flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.'));
+        } elseif (!(function () use ($pdo, $me) { $q = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([$me['id']]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); })()) {
+            flash('error', t('كلمة المرور غير صحيحة.'));
         } else {
-            $pdo->prepare("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = ? AND user_id = ?")->execute([$wid, $uid]);
-            $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$myNew, $wid, $me['id']]);
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = ? AND user_id = ? AND status = 'active'")->execute([$wid, $uid]);
+                $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$myNew, $wid, $me['id']]);
+                $pdo->commit();
+            } catch (Throwable $ex) { $pdo->rollBack(); flash('error', t('تعذر نقل الملكية، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('team') . '#transfer'); }
             log_activity('team.transfer_ownership', $target['name'] . ' (' . $uid . ')');
             flash('success', t('الملكية اتنقلت لـ %s.', $target['name']));
             redirect(url(can_after_transfer($myNew) ? 'team' : 'dashboard'));
@@ -147,7 +156,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'invite_link') {
         $days = in_array((int)($_POST['days'] ?? 7), [1, 7, 30], true) ? (int)$_POST['days'] : 7;
-        $token = make_invite($pdo, $wid, null, $role, (int)$me['id'], $days);
+        if ($role === 'owner') { flash('error', t('لا يمكن إنشاء رابط عام بدور المالك. ادعُ الشخص ببريده ثم انقل الملكية إليه.')); redirect(url('team')); }
+        $max = in_array((int)($_POST['max'] ?? 10), [1, 5, 10, 25, 100], true) ? (int)$_POST['max'] : 10;
+        $token = make_invite($pdo, $wid, null, $role, (int)$me['id'], $days, $max);
         $_SESSION['new_invite_link'] = ['url' => invite_url($token), 'for' => null];
         log_activity('team.invite_link', $role);
         redirect(url('team'));
@@ -188,6 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', t('اتغيرت الصلاحية.'));
         } else {
             $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$wid, $uid]); $rm = json_decode((string)setting('ws_removed_' . $wid, '[]'), true) ?: []; $rm[(string)$uid] = 1; save_setting('ws_removed_' . $wid, json_encode($rm)); // لينك دعوة قديم مايرجعوش
+            $apm = acc_perm_map(); if (isset($apm[$uid])) { unset($apm[$uid]); save_setting('acc_perm_' . $wid, json_encode($apm)); }
             log_activity('team.remove', (string)$uid);
             flash('success', t('اتشال من الشركة.'));
         }
@@ -211,10 +223,10 @@ try {
 
 $zAccs = []; if (can('team.manage')) { try { $zt = zernio_or_null(); if ($zt) $zAccs = $zt->accounts(zernio_profile()); } catch (Throwable $e) {} }
 render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, $me, $newLink, $w, $act, $zAccs) {
-    $select = function () {
+    $select = function (bool $pub = false) {
         $h = '<select name="role" class="input">';
         foreach (role_options() as $k => $l) {
-            if ($k === 'owner' && !is_ws_owner()) continue;
+            if ($k === 'owner' && ($pub || !is_ws_owner())) continue;
             $h .= '<option value="' . e($k) . '"' . ($k === 'editor' ? ' selected' : '') . '>' . e($l) . '</option>';
         }
         return $h . '</select>';
@@ -454,6 +466,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
               <select name="my_role" class="input"><?php foreach (role_options() as $rk => $rl): if ($rk === 'owner') continue; ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?></select></label>
           </div>
           <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="mt-0.5 w-4 h-4"> <span><?= e(t('أفهم أنني سأفقد صلاحيات المالك، وأن المالك الجديد وحده يستطيع إعادتها إليّ.')) ?></span></label>
+          <label class="block max-w-sm"><span class="label"><?= e(t('كلمة مرورك للتأكيد')) ?></span><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"></label>
           <button class="btn-ghost text-amber-700"><?= e(t('نقل الملكية')) ?></button>
         </form>
         <?php endif; ?>
@@ -467,8 +480,9 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
               <div class="flex-1 min-w-[180px]">
                 <?= $l['email'] ? t('لـ <span dir="ltr">') . e($l['email']) . '</span>' : t('رابط عام (لأي شخص لديه الرابط)') ?> · <?= e(role_label($l['role'])) ?>
                 <?php $dl = max(0, (int)ceil((strtotime($l['expires_at']) - time()) / 86400)); ?>
-                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('متبقٍّ %s يوم', $dl)) ?> · <?= e(substr($l['expires_at'], 0, 10)) ?><?php if (!$l['email']): ?> · <span class="text-amber-700"><?= e(t('يدخل أي شخص لديه الرابط')) ?></span><?php endif; ?></div>
+                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('متبقٍّ %s يوم', $dl)) ?> · <?= e(substr($l['expires_at'], 0, 10)) ?><?php if (!$l['email']): ?> · <?= e($l['max_uses'] ? t('انضم %s من %s', (int)$l['uses'], (int)$l['max_uses']) : t('انضم %s · بلا حد', (int)$l['uses'])) ?> · <span class="text-amber-700"><?= e(t('يدخل أي شخص لديه الرابط')) ?></span><?php endif; ?></div>
               </div>
+              <?php $lOk = is_ws_owner() || ($l['role'] !== 'owner' && !array_diff(role_permissions((string)$l['role'], (int)ws('id')), array_filter(all_permissions(), 'can'))); if (!$lOk): ?><span class="text-xs text-ink-500"><?= e(t('دور هذا الرابط أعلى من دورك، فلا يظهر لك.')) ?></span></div><?php continue; endif; ?>
               <input type="hidden" id="<?= $id ?>" value="<?= e(invite_url($l['token'])) ?>">
               <button type="button" data-copy="#<?= $id ?>" class="btn-ghost !py-1.5 text-xs"><?= e(t('نسخ الرابط')) ?></button>
               <a class="btn-ghost !py-1.5 text-xs" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode(t('انضم إلى فريق %s على المنصة من هذا الرابط:', $w['name']) . ' ' . invite_url($l['token'])) ?>"><?= e(t('واتساب')) ?></a>
@@ -496,10 +510,13 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <form method="post" class="space-y-3" data-i="l" hidden data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
           <h2 class="font-bold text-ink-900"><?= e(t('رابط دعوة عام')) ?></h2>
-          <?= $select() ?>
+          <?= $select(true) ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <select name="days" class="input">
             <option value="1"><?= e(t('صالح يوم واحد')) ?></option><option value="7" selected><?= e(t('صالح أسبوع')) ?></option><option value="30"><?= e(t('صالح شهر')) ?></option>
+          </select>
+          <select name="max" class="input" aria-label="<?= e(t('أقصى عدد للمنضمين')) ?>">
+            <?php foreach ([1, 5, 10, 25, 100] as $mx): ?><option value="<?= $mx ?>" <?= $mx === 10 ? 'selected' : '' ?>><?= e(t('حتى %s منضم', $mx)) ?></option><?php endforeach; ?>
           </select>
           <button class="btn-ghost w-full"><?= e(t('إنشاء الرابط')) ?></button>
           <p class="text-xs text-ink-500"><?= e(t('يستطيع أي شخص لديه الرابط الانضمام إلى الشركة، فأرسله لمن تثق بهم فقط وألغِه عند الانتهاء.')) ?></p>
