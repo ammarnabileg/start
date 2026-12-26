@@ -1960,4 +1960,8 @@ return [
     "يرد في المحادثة بـ..." => "Reply in the conversation with...",
     "نفس الرد لكل رسالة" => "The same reply for every message",
     "رد مختلف لكل رسالة من ملف الشركة" => "A different reply for each message, from the company profile",
+    "أي رسالة تحتوي الكلمة، ولو كانت جزءًا من كلمة أطول." => "Any message containing the word, even as part of a longer word.",
+    "يجب أن تكون الكلمة مستقلة، لا جزءًا من كلمة أخرى." => "The word must stand alone, not be part of another word.",
+    "يجب أن تتكوّن الرسالة من هذه الكلمة فقط." => "The whole message must be exactly this word.",
+    "%s كلمة · تُشغّلها أي رسالة تحتوي إحداها" => "%s keywords · any message containing one of them triggers it",
 ];

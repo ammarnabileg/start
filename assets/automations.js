@@ -44,7 +44,8 @@
     var kwH = $('#au-kw'), chips = $('#au-chips'), kwIn = $('#au-kwin'), modeH = $('#au-mode');
     var kws = kwH.value.split(/[,،\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
     function plat() { var r = $('#au-accs input:checked'); return r ? r.dataset.plat : A.plat; }
-    function canDm() { return (form.elements.trigger && form.elements.trigger.value === 'dm') || ($('#au-dmwrap') && !$('#au-accs') && A.dm.indexOf(plat()) < 0 && form.dataset.dm === '1') || A.dm.indexOf(plat()) > -1; }
+    function dmT() { var t = $('#au-tg input[value=dm]'); return !!(t && t.checked) || !!(form.elements.trigger && form.elements.trigger.value === 'dm'); }
+    function canDm() { return dmT() || (form.elements.trigger && form.elements.trigger.value === 'dm') || ($('#au-dmwrap') && !$('#au-accs') && A.dm.indexOf(plat()) < 0 && form.dataset.dm === '1') || A.dm.indexOf(plat()) > -1; }
     function drawChips() {
       $$('.au-chip', chips).forEach(function (c) { c.remove(); });
       kws.forEach(function (k, i) {
@@ -54,7 +55,7 @@
         chips.insertBefore(c, kwIn);
       });
       kwH.value = kws.join(', ');
-      $('#au-kwhint').textContent = kws.length ? A.kwN.replace('%s', kws.length) : A.kwAny;
+      $('#au-kwhint').textContent = kws.length ? (dmT() && A.kwNd ? A.kwNd : A.kwN).replace('%s', kws.length) : (dmT() && A.kwAnyD ? A.kwAnyD : A.kwAny);
       var sg = $('#au-sugg'); sg.innerHTML = '';
       A.sugg.filter(function (s) { return kws.map(function (k) { return k.toLowerCase(); }).indexOf(s.toLowerCase()) < 0; }).slice(0, 6).forEach(function (s) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'rounded-full border border-dashed border-ink-300 px-2.5 py-0.5 text-[11px] text-ink-600 hover:border-brand-400 hover:text-brand-700 hover:bg-brand-50 transition'; b.textContent = '+ ' + s;
@@ -108,6 +109,7 @@
       $('#au-reqlbl').textContent = dm ? A.optional : A.required;
     }
     $$('#au-accs input').forEach(function (r) { r.addEventListener('change', function () { platUi(); preview(); }); });
+    var tgB = $('#au-tg'); if (tgB) tgB.addEventListener('change', function () { setTimeout(function () { platUi(); preview(); var h = $('#au-kwhint'); if (h) h.textContent = kws.length ? (dmT() && A.kwNd ? A.kwNd : A.kwN).replace('%s', kws.length) : (dmT() && A.kwAnyD ? A.kwAnyD : A.kwAny); }, 0); });
     // عدّاد الحروف
     function cnts() { $$('.au-cnt').forEach(function (s) { var f = form[s.dataset.for]; if (f) { s.textContent = f.value.length + ' / 1000'; s.classList.toggle('text-amber-600', f.value.length > 900); } }); }
     function onLbl() { var c = form.is_active, l = $('.au-onlbl'); if (l) { l.textContent = c.checked ? A.on : A.off; l.className = 'au-onlbl ' + (c.checked ? 'text-lime-700 font-medium' : 'text-ink-500'); } }
