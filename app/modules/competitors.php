@@ -32,8 +32,59 @@ function comp_price_num(string $p): ?float
 /** خدمة حقيقية: اسم فيه حروف (مش «3,») وسعر أكبر من صفر */
 function comp_svc_ok(string $name, string $price): bool
 {
-    if (preg_match_all('/\p{L}/u', $name) < 3) return false;
+    if (!comp_svc_name_ok($name)) return false;
     $v = comp_price_num($price); return $v !== null && $v > 0;
+}
+/** اسم خدمة حقيقي: يبقى فيه 3 حروف على الأقل بعد حذف الأرقام ورموز العملات (يستبعد «18, 0 EGP») */
+function comp_svc_name_ok(string $name): bool
+{
+    $x = preg_replace('/\b(EGP|LE|L\.E|SAR|SR|USD|AED|KWD|QAR|OMR|BHD|EUR|GBP)\b|ريال|جنيه|درهم|دينار|دولار|ج\.م|ر\.س|د\.إ/iu', ' ', $name);
+    return preg_match_all('/\p{L}/u', (string)$x) >= 3;
+}
+/** عرض حقيقي: جملة كاملة فيها إشارة خصم صريحة، لا زر إجراء ولا جملة مقطوعة */
+function comp_offer_ok(string $x): bool
+{
+    $x = trim(preg_replace('/\s+/u', ' ', $x));
+    if (mb_strlen($x) < 10) return false;
+    if (preg_match('/^[\p{P}\p{S}]/u', $x) && !preg_match('/^[\d%٪«"(\[]/u', $x)) return false;      // يبدأ بعلامة ترقيم: مقطوع
+    if (preg_match('/^\p{Ll}{1,2}\s/u', $x) && !preg_match('/^(a|an|at|by|in|on|of|to|up|we|no|do|go|is|it|my|or|so|if|be|as)\s/i', $x)) return false; // «s equipment»
+    if (preg_match('/^\p{Ll}+\p{Lu}/u', $x)) return false;                                               // «migrationSupply»
+    return (bool)preg_match('/\d{1,3}\s?[%٪]|[%٪]\s?\d{1,3}|خصم|خصومات|تخفيض|حسم|وفّر|وفر\s|كوبون|كود\s|عرض خاص|عرض محدود|عرض اليوم|شحن مجاني|توصيل مجاني|\bdiscount|\bsale\b|\bcoupon|\bpromo|special offer|limited[- ]time|free shipping|free delivery|buy one|\bsave\s+\S*\d/iu', $x);
+}
+/** هل يُعرض الحدث؟ يخفي التغييرات الوهمية القديمة (أزرار، جمل مقطوعة، أسعار بلا اسم) دون حذفها */
+function comp_ev_ok(array $e): bool
+{
+    $k = (string)($e['kind'] ?? ''); $t = trim((string)($e['title'] ?? '')); $d = trim((string)($e['detail'] ?? ''));
+    if ($k === 'offer_new' || $k === 'offer_gone') return comp_offer_ok($t !== '' ? $t : $d);
+    if ($k === 'svc_new' || $k === 'svc_gone' || $k === 'price' || $k === 'price_up' || $k === 'price_down') return comp_svc_name_ok($t);
+    return true;
+}
+/** نص الحدث بعد شارة نوعه: الموضوع وحده حيث يكرر العنوانُ الشارةَ */
+function comp_ev_text(string $kind, string $subject): string
+{
+    if (in_array($kind, ['svc_new', 'svc_gone', 'price_up', 'price_down', 'price', 'client_new', 'project_new', 'cert_new', 'page_new', 'code_new', 'ad_new', 'ad_stop', 'tech_new', 'offer_new', 'offer_gone', 'hours', 'first', 'rfq_new', 'down', 'up'], true)) return $subject;
+    return comp_ev_title($kind, $subject);
+}
+/** عدد مع معدوده بصيغة صحيحة: $forms = [واحد، اثنان، 3-10، 11+] وفي الأخيرتين %s مكان الرقم */
+function comp_pl(int $n, array $forms, ?string $disp = null): string
+{
+    $f = $n === 1 ? $forms[0] : ($n === 2 ? $forms[1] : ($n % 100 >= 3 && $n % 100 <= 10 ? $forms[2] : $forms[3]));
+    return str_replace('%s', $disp ?? (string)$n, $f);
+}
+function comp_pl_forms(string $k): array
+{
+    if (lang() === 'en' && in_array($k, ['minute', 'hour', 'day'], true)) return ['1 ' . $k, '2 ' . $k . 's', '%s ' . $k . 's', '%s ' . $k . 's'];
+    $F = ['minute' => [t('دقيقة واحدة'), t('دقيقتين'), t('%s دقائق'), t('%s دقيقة')], 'hour' => [t('ساعة واحدة'), t('ساعتين'), t('%s ساعات'), t('%s ساعة')], 'day' => [t('يوم واحد'), t('يومين'), t('%s أيام'), t('%s يومًا')],
+        'offer' => [t('عرض واحد'), t('عرضان'), t('%s عروض'), t('%s عرضًا')], 'svc' => [t('خدمة واحدة بسعر'), t('خدمتان بسعر'), t('%s خدمات بسعر'), t('%s خدمة بسعر')],
+        'fol' => [t('متابع واحد'), t('متابعان'), t('%s متابعين'), t('%s متابع')], 'acc' => [t('حساب واحد'), t('حسابين'), t('%s حسابات'), t('%s حسابًا')],
+        'kN' => [t('منافس نتابعه'), t('منافسان نتابعهما'), t('منافسين نتابعهم'), t('منافسًا نتابعه')], 'kCh' => [t('تغيير خلال آخر 30 يومًا'), t('تغييران خلال آخر 30 يومًا'), t('تغييرات خلال آخر 30 يومًا'), t('تغييرًا خلال آخر 30 يومًا')]];
+    return $F[$k] ?? ['%s', '%s', '%s', '%s'];
+}
+function comp_ago(?string $d): string
+{
+    if (!$d) return ''; $s = max(0, time() - strtotime($d));
+    $x = $s < 3600 ? comp_pl(max(1, (int)($s / 60)), comp_pl_forms('minute')) : ($s < 86400 ? comp_pl((int)($s / 3600), comp_pl_forms('hour')) : comp_pl((int)($s / 86400), comp_pl_forms('day')));
+    return t('قبل %s', $x);
 }
 
 function comp_norm(string $s): string { return trim(preg_replace('/\s+/u', ' ', mb_strtolower(preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $s)))); }
@@ -46,7 +97,7 @@ function comp_snapshot(string $url): array
     if (!empty($r['err'])) return ['ok' => false, 'err' => (string)$r['err'], 'at' => time()];
     $S = $r['sections'] ?? []; $svc = [];
     foreach ((array)($S['services']['rows'] ?? []) as $row) { $n = trim((string)($row['name'] ?? '')); if (!comp_svc_ok($n, (string)($row['price'] ?? ''))) continue; $svc[comp_norm($n)] = ['name' => $n, 'price' => trim((string)($row['price'] ?? ''))]; }
-    return ['ok' => true, 'at' => time(), 'title' => (string)($S['company']['name'] ?? ''), 'services' => $svc, 'offers' => array_values((array)($r['offers'] ?? [])),
+    return ['ok' => true, 'at' => time(), 'title' => (string)($S['company']['name'] ?? ''), 'services' => $svc, 'offers' => array_values(array_filter(array_map('strval', (array)($r['offers'] ?? [])), 'comp_offer_ok')),
         'hours' => (string)($S['hours']['notes'] ?? ''), 'phone' => (string)($S['contact']['phone'] ?? ''), 'pages' => count((array)($r['pages'] ?? []))];
 }
 
@@ -100,7 +151,9 @@ function comp_diff(array $old, array $new): array
     if (empty($old['ok']) && !array_key_exists('services', $old) && !empty($new['ok'])) return [['first', '', count($new['services'] ?? []) . '|' . count($new['offers'] ?? [])]]; // ماكانش فيه قراءة ناجحة قبل كده
     if (empty($new['ok'])) return !empty($old['ok']) ? [['down', '', preg_match('/\d{3}/', (string)($new['err'] ?? ''), $hc) ? $hc[0] : '']] : [];
     if (empty($old['ok'])) $ev[] = ['up', '', ''];
-    $o = (array)($old['services'] ?? []); $n = (array)($new['services'] ?? []);
+    $svF = function ($a) { return array_filter((array)$a, function ($s) { return is_array($s) && comp_svc_ok((string)($s['name'] ?? ''), (string)($s['price'] ?? '')); }); };
+    $ofF = function ($a) { return array_values(array_filter(array_map('strval', (array)$a), 'comp_offer_ok')); };
+    $o = $svF($old['services'] ?? []); $n = $svF($new['services'] ?? []); $old['offers'] = $ofF($old['offers'] ?? []); $new['offers'] = $ofF($new['offers'] ?? []);
     foreach ($n as $k => $s) {
         if (!isset($o[$k])) { $ev[] = ['svc_new', $s['name'], $s['price']]; continue; }
         if ($o[$k]['price'] === $s['price']) continue;

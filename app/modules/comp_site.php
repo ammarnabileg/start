@@ -463,7 +463,7 @@ function cw_seo_crawl(array $c, int $max = 8): array
             $ins = $pdo->prepare('INSERT INTO competitor_events (workspace_id, competitor_id, kind, title, detail) VALUES (?, ?, ?, ?, ?)');
             foreach ((array)($newOff['disc'] ?? []) as $p) if (!isset($prevD[(int)$p])) $ins->execute([$wid, $cid, 'offer_new', t('خصم %s%% ظهر على موقعه', (int)$p), null]);
             $prevSn = []; foreach ((array)($prevOff['snips'] ?? []) as $s) $prevSn[mb_strtolower(trim((string)($s['t'] ?? '')))] = 1;
-            $cntNew = 0; foreach ((array)($newOff['snips'] ?? []) as $s) { $k = mb_strtolower(trim((string)($s['t'] ?? ''))); if ($k !== '' && !isset($prevSn[$k]) && $cntNew < 5) { $ins->execute([$wid, $cid, 'offer_new', '', mb_substr((string)$s['t'], 0, 160)]); $cntNew++; } }
+            $cntNew = 0; foreach ((array)($newOff['snips'] ?? []) as $s) { $k = mb_strtolower(trim((string)($s['t'] ?? ''))); if ($k !== '' && !isset($prevSn[$k]) && $cntNew < 5 && comp_offer_ok((string)($s['t'] ?? ''))) { $ins->execute([$wid, $cid, 'offer_new', '', mb_substr((string)$s['t'], 0, 160)]); $cntNew++; } }
         }
     } catch (Throwable $e) {}
     $pdo->prepare('UPDATE competitor_site SET seo_crawl = ?, seo_crawl_at = NOW() WHERE competitor_id = ?')->execute([json_encode($agg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid]);
