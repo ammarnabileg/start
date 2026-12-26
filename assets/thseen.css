@@ -2298,3 +2298,4 @@ html[dir=ltr] .cx-tabs{-webkit-mask-image:linear-gradient(to left,transparent 0,
 }
 html[dir=rtl] .cx-evd{text-align:right}
 @media (max-width:640px){.cx-ov .cs-ftr{flex-wrap:wrap}.cx-ov .cs-ftr [data-dq]{flex:1 1 100%;order:3}.cx-ov .cs-ftr [data-dmode]{flex:1 1 auto}}
+@media (max-width:640px){.cx-seas{grid-template-columns:minmax(3rem,4.5rem) repeat(12,minmax(14px,1fr))!important;gap:2px!important;font-size:.625rem!important}.cx-seas em{overflow:hidden}}
