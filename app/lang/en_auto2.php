@@ -1957,4 +1957,7 @@ return [
     "وصل رد من مورد على طلب التسعير: %s" => "A vendor replied to the RFQ: %s",
     "إنستغرام لا ينشر بلا صورة أو فيديو. أضف صورة أو فيديو." => "Instagram cannot publish without an image or video. Add one.",
     "تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط." => "TikTok accepts one video per post. Keep only one video.",
+    "يرد في المحادثة بـ..." => "Reply in the conversation with...",
+    "نفس الرد لكل رسالة" => "The same reply for every message",
+    "رد مختلف لكل رسالة من ملف الشركة" => "A different reply for each message, from the company profile",
 ];
