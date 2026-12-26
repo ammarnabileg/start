@@ -2317,3 +2317,9 @@ html[dir=rtl] .cx-evd{text-align:right}
 .cpl-more-m a:hover,.cpl-more-m button:hover{background:rgb(var(--ink-50))}
 .cpl-more-m button{border-top:1px solid rgb(var(--ink-100));margin-top:.2rem}
 @media (max-width:1023px){.cpw-pv{display:none}}
+
+.cb-err{font-size:.75rem;line-height:1.6;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:.7rem;padding:.45rem .6rem}
+html.dark .cb-err{background:rgba(185,28,28,.15);border-color:rgba(185,28,28,.4);color:#fca5a5}
+.cb-went{margin:0 0 .75rem;padding:.6rem .9rem;border-radius:.9rem;background:rgb(var(--brand-50));border:1px solid rgb(var(--brand-200));font-size:.875rem}
+.cb-chip{min-height:28px}
+.cb-card .cb-editbtn{min-width:30px;min-height:30px;display:inline-grid;place-items:center}

@@ -43,7 +43,7 @@
       + '<button type="button" class="cb-view min-w-0 flex-1 text-start" title="' + esc(T.viewBtn) + '"><b class="block truncate">' + esc(t.title || '') + '</b><span class="text-[11px] text-ink-400">' + esc(C.plans[i.plan_id] || '') + '</span></button>'
       + '<span class="badge ' + (i.status === 'published' ? 'badge-green' : i.status === 'approved' ? '' : 'badge-amber') + '">' + esc(st) + '</span>'
       + (can ? '<button type="button" class="cb-editbtn shrink-0 text-ink-400 hover:text-brand-600 p-1 -m-1 rounded-lg" title="' + esc(T.editBtn) + '" aria-label="' + esc(T.editBtn) + '">' + pen + '</button>' : '') + '</header>';
-    var err = i.pub_error ? '<p class="text-xs text-red-600">' + esc(i.pub_error) + '</p>' : '';
+    var err = i.pub_error ? '<p class="cb-err">' + esc(i.pub_error) + '</p>' : '';
     return '<article class="cb-card card p-3 flex flex-col gap-2 min-w-0" data-id="' + i.id + '">' + head
       + '<div class="flex gap-3">' + mediaBlock(i, can) + '<p class="cb-view cursor-pointer text-sm text-ink-700 whitespace-pre-wrap break-words line-clamp-6 min-w-0" dir="auto">' + esc(i.linkedin || i.headline || '') + '</p></div>'
       + err + footer(i) + '</article>';
@@ -143,6 +143,7 @@
         if (r.ok) { ok++; gone[r.id] = 1; delete sel[r.id]; } else { bad++; it.pub_error = r.error; } });
       items = items.filter(function (x) { return !gone[x.id]; });
       toast(fmt(T.done, ok, bad), bad ? 'error' : 'success'); paint();
+      if (ok && C.posts && !document.getElementById('cb-went')) { var lst = document.getElementById('cb-list'), w = document.createElement('p'); w.id = 'cb-went'; w.className = 'cb-went'; w.innerHTML = '<a class="link font-semibold" href="' + esc(C.posts) + '">' + esc(C.postsT) + ' ←</a>'; if (lst) lst.parentNode.insertBefore(w, lst); }
     }).catch(function () { $$('button', bar).forEach(function (b) { b.disabled = false; }); toast(T.offline, 'error'); });
   }
   function noImgWarn() { return ids().some(function (id) { var it = items.find(function (x) { return x.id === id; }); return it && !(it.media || []).length; }); }

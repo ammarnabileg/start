@@ -2079,4 +2079,6 @@ return [
     "ابحث باسم الخطة…" => "Search by plan name…",
     "أفكار بانتظار مراجعتك" => "Ideas awaiting your review",
     "معتمدة كلها" => "All approved",
+    "المسودة تُحفظ تلقائيًّا أثناء الكتابة، وتجدها على أي جهاز." => "The draft is saved automatically as you type and is available on any device.",
+    "عرض ما جُدول ونُشر في صفحة المنشورات" => "See what was scheduled and published on the Posts page",
 ];

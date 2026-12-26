@@ -28,7 +28,7 @@
       ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent'].forEach(function (n) { if (W[n]) d[n] = W[n].value; }); d.video = W.video.checked; d.carousel = W.carousel.checked; d.humanize = W.humanize.checked; d.qc = W.qc ? W.qc.checked : true;
       if (W.font) d.font = (W.font.value) || 'auto';
       if (W.logo_w) { ['logo_x', 'logo_y', 'logo_w', 'logo_op'].forEach(function (n) { d[n] = +W[n].value; }); ['logo_tint', 'logo_plate'].forEach(function (n) { d[n] = (W.querySelector('[name=' + n + ']:checked') || {}).value; }); d.logo_on = W.logo_on.checked; } return d; }
-    var dr = ls(key);
+    var dr = ls(key) || C.wizDraft || null, wzT = null;
     if (dr && (dr.goal || (dr.refsFull || []).length)) {
       ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_accent'].forEach(function (n) { if (dr[n] != null && W[n]) W[n].value = dr[n]; });
       W.video.checked = dr.video !== false; W.carousel.checked = dr.carousel !== false; W.humanize.checked = dr.humanize !== false;
@@ -156,11 +156,13 @@
         var en = (typeof C !== 'undefined' && C.lang === 'en');
         var n = parseInt(d.count, 10) || 0, q = (d.img_q === 'medium') ? 'medium' : 'high', ic = (typeof C !== 'undefined' && C.imgCost) ? C.imgCost[q] : null;
         if (ic && n) est.innerHTML = '🖼️ ' + (en ? 'Est. image cost' : 'تكلفة الصور التقديرية') + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + (en ? 'text & video by usage' : 'النص والفيديو حسب الاستهلاك') + '</span>';
+        else if (C.txtCost && n) est.innerHTML = (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + (en ? 'from the average of your previous plans' : 'من متوسط خططك السابقة') + ')</span>';
         else est.innerHTML = '<span class="text-ink-400">' + (en ? 'Cost shows after generation by actual usage.' : 'التكلفة تظهر حسب الاستهلاك بعد التوليد.') + '</span>';
+        if (ic && n && C.txtCost) est.innerHTML += '<br>' + (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2);
       }
     }
     var s0 = 0; try { s0 = +(sessionStorage.getItem(key + '_s') || 0); } catch (e) {} show(dr && dr.goal ? s0 : 0);
-    function saveDraft() { lprev(); var d = collect(); d.refsFull = refs; d.prodsFull = prods; ls(key, d); }
+    function saveDraft() { lprev(); var d = collect(); d.refsFull = refs; d.prodsFull = prods; ls(key, d); clearTimeout(wzT); wzT = setTimeout(function () { try { post({ action: 'wizdraft', data: JSON.stringify(d) }); } catch (e) {} }, 3000); }
     W.addEventListener('input', saveDraft); W.addEventListener('change', saveDraft);
     $('#cp-refs').addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (!b) return; refs.splice(+b.dataset.rm, 1); paintRefs(); saveDraft(); if (typeof syncPresets === 'function') syncPresets(); });
     // صور المنتج: حذف، مكتبة، رفع (6 كحد أقصى)
