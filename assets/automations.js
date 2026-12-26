@@ -57,7 +57,7 @@
       kwH.value = kws.join(', ');
       $('#au-kwhint').textContent = kws.length ? (dmT() && A.kwNd ? A.kwNd : A.kwN).replace('%s', kws.length) : (dmT() && A.kwAnyD ? A.kwAnyD : A.kwAny);
       var sg = $('#au-sugg'); sg.innerHTML = '';
-      A.sugg.filter(function (s) { return kws.map(function (k) { return k.toLowerCase(); }).indexOf(s.toLowerCase()) < 0; }).slice(0, 6).forEach(function (s) {
+      (dmT() && A.suggD ? A.suggD : A.sugg).filter(function (s) { return kws.map(function (k) { return k.toLowerCase(); }).indexOf(s.toLowerCase()) < 0; }).slice(0, 6).forEach(function (s) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'rounded-full border border-dashed border-ink-300 px-2.5 py-0.5 text-[11px] text-ink-600 hover:border-brand-400 hover:text-brand-700 hover:bg-brand-50 transition'; b.textContent = '+ ' + s;
         b.onclick = function () { add(s); }; sg.appendChild(b);
       });
@@ -101,22 +101,27 @@
       c.textContent = (tryIn && tryIn.value.trim()) || (kws[0] ? A.sampleC.replace(/بكام/, kws[0]) : A.sampleC);
       var rp = form.comment_reply.value.trim(), dm = form.dm_message ? form.dm_message.value.trim() : '';
       $('#pv-r').textContent = rp || A.emptyR; $('#pv-rw').classList.toggle('opacity-50', !rp);
-      var dw = $('#pv-dw'); if (dw) dw.classList.toggle('hidden', !canDm()); $('#pv-d').textContent = dm || A.emptyD; $('#pv-d').classList.toggle('opacity-60', !dm);
+      var isD = dmT(), aiR = !!form.querySelector('[name=reply_mode][value=ai]:checked'), aiD = !!form.querySelector('[name=dm_mode][value=ai]:checked');
+      if (aiR && !isD) { $('#pv-r').textContent = '✦ ' + A.aiPv; $('#pv-rw').classList.remove('opacity-50'); }
+      $('#pv-rw').classList.toggle('hidden', isD);
+      var dw = $('#pv-dw'); if (dw) dw.classList.toggle('hidden', !canDm()); $('#pv-d').textContent = aiD ? '✦ ' + A.aiPv : (dm || A.emptyD); $('#pv-d').classList.toggle('opacity-60', !dm && !aiD);
+      var tl = $('#au-tryl'); if (tl && A.tryD) tl.textContent = isD ? A.tryD : A.tryC;
     }
     // الرسالة الخاصة حسب المنصة
     function platUi() {
       var dm = canDm(); $('#au-dmwrap').classList.toggle('hidden', !dm); $('#au-nodm').classList.toggle('hidden', dm || !plat());
       $('#au-reqlbl').textContent = dm ? A.optional : A.required;
+      if (form.comment_reply && A.phNoDm) form.comment_reply.placeholder = dm ? A.phR : A.phNoDm;
     }
     $$('#au-accs input').forEach(function (r) { r.addEventListener('change', function () { platUi(); preview(); }); });
-    var tgB = $('#au-tg'); if (tgB) tgB.addEventListener('change', function () { setTimeout(function () { platUi(); preview(); var h = $('#au-kwhint'); if (h) h.textContent = kws.length ? (dmT() && A.kwNd ? A.kwNd : A.kwN).replace('%s', kws.length) : (dmT() && A.kwAnyD ? A.kwAnyD : A.kwAny); }, 0); });
+    var tgB = $('#au-tg'); if (tgB) tgB.addEventListener('change', function () { setTimeout(function () { drawChips(); platUi(); preview(); var h = $('#au-kwhint'); if (h) h.textContent = kws.length ? (dmT() && A.kwNd ? A.kwNd : A.kwN).replace('%s', kws.length) : (dmT() && A.kwAnyD ? A.kwAnyD : A.kwAny); }, 0); });
     // عدّاد الحروف
-    function cnts() { $$('.au-cnt').forEach(function (s) { var f = form[s.dataset.for]; if (f) { s.textContent = f.value.length + ' / 1000'; s.classList.toggle('text-amber-600', f.value.length > 900); } }); }
+    function cnts() { $$('.au-cnt').forEach(function (s) { var f = form[s.dataset.for]; if (f) { s.dir = 'ltr'; s.textContent = f.value.length + ' / 1000'; s.classList.toggle('text-amber-600', f.value.length > 900); } }); }
     function onLbl() { var c = form.is_active, l = $('.au-onlbl'); if (l) { l.textContent = c.checked ? A.on : A.off; l.className = 'au-onlbl ' + (c.checked ? 'text-lime-700 font-medium' : 'text-ink-500'); } }
     form.is_active.addEventListener('change', onLbl);
     // تتبع التعديلات
     var snap = '';
-    function state() { return new URLSearchParams(new FormData(form)).toString(); }
+    function state() { var q = new URLSearchParams(new FormData(form)); if (!form.elements.id) ['targets[]', 'account_ids[]', 'reply_mode', 'dm_mode', 'match_mode', 'is_active', 'trigger'].forEach(function (k) { q.delete(k); }); return q.toString(); }
     function dirty() { var d = state() !== snap; $('#au-dirty').classList.toggle('hidden', !d); return d; }
     function sync() { drawChips(); drawModes(); test(); preview(); cnts(); dirty(); }
     form.addEventListener('input', function () { cnts(); preview(); dirty(); });

@@ -1964,4 +1964,13 @@ return [
     "يجب أن تكون الكلمة مستقلة، لا جزءًا من كلمة أخرى." => "The word must stand alone, not be part of another word.",
     "يجب أن تتكوّن الرسالة من هذه الكلمة فقط." => "The whole message must be exactly this word.",
     "%s كلمة · تُشغّلها أي رسالة تحتوي إحداها" => "%s keywords · any message containing one of them triggers it",
+    "على الرسائل الخاصة" => "On private messages",
+    "بلا كلمات محددة" => "No specific keywords",
+    "اسم الرد" => "Reply name",
+    "الحسابات التي لا تدعم الرد على التعليقات مخفية (%s)." => "Accounts that don't support comment replies are hidden (%s).",
+    "الحسابات التي لا تدعم الرد على الرسائل الخاصة مخفية (%s)." => "Accounts that don't support private-message replies are hidden (%s).",
+    "عندما تحتوي الرسالة على..." => "When the message contains...",
+    "إذا تركتها فارغة، فستُشغّلها أي رسالة جديدة." => "If left empty, any new message triggers it.",
+    "رد يكتبه الذكاء الاصطناعي من ملف شركتك" => "A reply written by AI from your company profile",
+    "شكرًا لتعليقك! التفاصيل: ..." => "Thanks for your comment! Details: ...",
 ];
