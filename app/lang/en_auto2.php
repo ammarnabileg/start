@@ -2481,4 +2481,7 @@ return [
     "وكلاء بلا مهام اليوم: %s" => "Agents with no tasks today: %s",
     "ستُكتب الآن خطة من %s منشورات بالذكاء الاصطناعي، وتُخصم تكلفتها من رصيدك. هل تتابع؟" => "A plan of %s posts will be written now with AI, and its cost is charged to your balance. Continue?",
     "إشارات حيّة" => "Live signals",
+    "هذا الموعد قد مضى." => "This time has already passed.",
+    "هذه المنصة تحتاج صورة أو فيديو: %s" => "This platform needs an image or video: %s",
+    "تيك توك يقبل فيديو واحدًا وحده في المنشور." => "TikTok accepts only one video on its own per post.",
 ];

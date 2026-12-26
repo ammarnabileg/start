@@ -21,6 +21,32 @@ function mcp_scope_allows(string $have, string $need): bool
     return ($rank[$have] ?? 1) >= ($rank[$need] ?? 9);
 }
 
+/** دور صاحب الرمز الآن في الشركة. null = لم يعد عضوًا */
+function mcp_user_role(int $wid, int $uid): ?string
+{
+    $q = db()->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $q->execute([$wid, $uid]);
+    $r = $q->fetchColumn(); if ($r !== false) return (string)$r;
+    $q = db()->prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin'"); $q->execute([$uid]);
+    return $q->fetchColumn() ? 'owner' : null;
+}
+/** نطاق الرمز لا يتجاوز دور صاحبه الحالي: تخفيض الدور يخفّض الرمز معه */
+function mcp_cap_scope(int $wid, string $role, string $scope): string
+{
+    if ($role === 'owner') return $scope;
+    $p = role_permissions($role, $wid); $h = function ($x) use ($p) { return in_array($x, $p, true); };
+    $max = $h('posts.manage') ? ($h('settings.manage') && $h('ads.spend') ? 'admin' : 'publish') : ($h('posts.create') || $h('crm.manage') || $h('automations.manage') ? 'write' : 'read');
+    return mcp_scope_allows($max, $scope) ? $scope : $max;
+}
+/** الأداة مسموحة لدور هذا العضو؟ (الربط الخارجي وواتساب يعملان باسم الشركة، فنفحص الدور الحقيقي هنا) */
+function mcp_user_tool_ok(int $wid, int $uid, string $name): bool
+{
+    if ($uid <= 0) return true;
+    $role = mcp_user_role($wid, $uid); if ($role === null) return false; if ($role === 'owner') return true;
+    $w = db()->prepare('SELECT * FROM workspaces WHERE id = ?'); $w->execute([$wid]); $row = $w->fetch(); if (!$row) return false;
+    $row['my_role'] = $role; $prev = $GLOBALS['__ws_override'] ?? null; $GLOBALS['__ws_override'] = $row;
+    try { return !module_enabled(mcp_tool_module($name)) || copilot_tool_ok($name); } finally { if ($prev) $GLOBALS['__ws_override'] = $prev; else unset($GLOBALS['__ws_override']); }
+}
+
 /** يحوّل توكن صريح لصفّه، ويحدّث آخر استخدام. null لو غير صالح */
 function mcp_token_resolve(string $plain): ?array
 {
@@ -29,8 +55,8 @@ function mcp_token_resolve(string $plain): ?array
     $row = $st->fetch(); if (!$row) return null;
     if (ws_closed((int)$row['workspace_id'])) return null;
     if ((int)($row['user_id'] ?? 0) > 0) { // رمز عضو أُزيل من الشركة لا يعمل (مدير المنصة مستثنى)
-        $mq = db()->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active') + (SELECT COUNT(*) FROM users WHERE id = ? AND role = 'admin')"); $mq->execute([(int)$row['workspace_id'], (int)$row['user_id'], (int)$row['user_id']]);
-        if (!(int)$mq->fetchColumn()) return null;
+        $role = mcp_user_role((int)$row['workspace_id'], (int)$row['user_id']); if ($role === null) return null;
+        $row['scopes'] = mcp_cap_scope((int)$row['workspace_id'], $role, (string)$row['scopes']);
     }
     try { db()->prepare('UPDATE mcp_tokens SET last_used_at = NOW() WHERE id = ?')->execute([$row['id']]); } catch (Throwable $e) {}
     return $row;
@@ -141,8 +167,17 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
             }
             if ($items) $p['mediaItems'] = $items;
         }
-        if ($when === 'now') $p['publishNow'] = true; elseif ($when === 'queue') $p['queuedFromProfile'] = current_profile_id($z); else { $at = (string)($payload['time'] ?? ''); if (!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/', $at)) throw new RuntimeException(t('موعد غير صحيح.')); $p['scheduledFor'] = $at; }
-        $z->createPost($p); return t('تم إرسال المنشور (%s).', $when);
+        if ($when === 'now') $p['publishNow'] = true; elseif ($when === 'queue') $p['queuedFromProfile'] = current_profile_id($z); else { $at = (string)($payload['time'] ?? ''); $ad = DateTime::createFromFormat('!Y-m-d\TH:i:s', $at, new DateTimeZone(site_timezone())); if (!$ad || $ad->format('Y-m-d\TH:i:s') !== $at) throw new RuntimeException(t('موعد غير صحيح.')); if ($ad->getTimestamp() < time()) throw new RuntimeException(t('هذا الموعد قد مضى.')); $p['scheduledFor'] = $at; }
+        // نفس فحوص صفحة النشر قبل الإرسال
+        $vids = count(array_filter((array)($p['mediaItems'] ?? []), function ($i) { return $i['type'] === 'video'; })); $all = count((array)($p['mediaItems'] ?? []));
+        foreach (array_unique(array_column($platforms, 'platform')) as $pn) {
+            if (in_array($pn, ['instagram', 'tiktok', 'pinterest', 'youtube'], true) && !$all) throw new RuntimeException(t('هذه المنصة تحتاج صورة أو فيديو: %s', platform_label($pn)));
+            if ($pn === 'youtube' && !$vids) throw new RuntimeException(t('يوتيوب يحتاج فيديو.'));
+            if ($pn === 'tiktok' && $vids && $all > 1) throw new RuntimeException(t('تيك توك يقبل فيديو واحدًا وحده في المنشور.'));
+        }
+        if (function_exists('pub_validate_post')) { try { $v = pub_validate_post($z, ['content' => $text, 'platforms' => $platforms] + (!empty($p['mediaItems']) ? ['mediaItems' => $p['mediaItems']] : [])); } catch (Throwable $e) { $v = null; }
+            if (is_array($v) && empty($v['valid']) && !empty($v['errors'])) { $e0 = (array)$v['errors'][0]; throw new RuntimeException(trim(platform_label((string)($e0['platform'] ?? '')) . ': ' . (string)($e0['error'] ?? ''))); } }
+        $z->createPost($p); log_activity('post.create', mb_substr($text, 0, 60)); return t('تم إرسال المنشور (%s).', $when);
     });
 }
 
@@ -1479,7 +1514,8 @@ function copilot_tool_ok(string $name): bool
         '/^manage_design$/' => 'posts.create',
         '/^(get_settings|update_settings)$/' => 'settings.manage',
         '/^(update_company_info)$/' => 'settings.manage',
-        '/^(list_posts|schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'posts.view',
+        '/^(schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'posts.manage', // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
+        '/^list_posts$/' => 'posts.view',
     ];
     foreach ($map as $re => $perm) if (preg_match($re, $name)) return can($perm);
     return true;

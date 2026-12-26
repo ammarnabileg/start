@@ -136,7 +136,12 @@ function wa_agent_links_phone(string $phone): array
 {
     wa_agent_tables();
     $st = db()->prepare("SELECT l.*, w.name wname FROM wa_agent_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.phone = ? ORDER BY l.id");
-    $st->execute([$phone]); return $st->fetchAll() ?: [];
+    $st->execute([$phone]); $out = [];
+    foreach ($st->fetchAll() ?: [] as $l) { // ربط عضو أُزيل يتوقف، والنطاق لا يتجاوز دوره الحالي
+        if ((int)($l['user_id'] ?? 0) > 0) { $role = mcp_user_role((int)$l['workspace_id'], (int)$l['user_id']); if ($role === null) continue; $l['scopes'] = mcp_cap_scope((int)$l['workspace_id'], $role, (string)$l['scopes']); }
+        $out[] = $l;
+    }
+    return $out;
 }
 
 function wa_agent_unlink(int $linkId): void
@@ -443,7 +448,7 @@ function wa_agent_handle(array $msg): void
                 if ($q === '') return 'التسجيل فارغ. أعد إرساله أو اكتب رسالتك.';
             }
             if ($q === '') return wa_agent_help();
-            return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id']);
+            return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id'], (int)($active['user_id'] ?? 0));
         });
     } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
     // النص أولًا فورًا، ثم التسجيل الصوتي حين يجهز (إن سأل بتسجيل)
@@ -479,7 +484,7 @@ function wa_agent_llm(array $m, int $max): array
     return ai_chat($m, $max, 'assistant');
 }
 
-function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId): string
+function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId, int $actUid = 0): string
 {
     $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, mcp_tools());
     $hist = db()->prepare("SELECT role, body FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 9"); $hist->execute([$phone]);
@@ -509,7 +514,8 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId):
         }
         if (!empty($j['tool'])) {
             $usedTool = true;
-            $res = mcp_call((string)$j['tool'], (array)($j['args'] ?? []), $scopes, $tokenId);
+            $res = mcp_user_tool_ok((int)ws('id'), $actUid, (string)$j['tool']) ? mcp_call((string)$j['tool'], (array)($j['args'] ?? []), $scopes, $tokenId)
+                : ['content' => [['type' => 'text', 'text' => 'دور هذا المستخدم في الشركة لا يسمح بهذا الإجراء. أخبره بلطف.']], 'isError' => true];
             $out = (string)($res['content'][0]['text'] ?? '');
             $m[] = ['role' => 'assistant', 'content' => $raw];
             $m[] = ['role' => 'user', 'content' => 'نتيجة الأداة ' . $j['tool'] . (!empty($res['isError']) ? ' (خطأ)' : '') . ":\n" . mb_substr($out, 0, 6000)];
