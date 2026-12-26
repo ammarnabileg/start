@@ -34,7 +34,8 @@
 
   /* ---------- التاريخ والحفظ التلقائي ---------- */
   function json() { return JSON.stringify({ w: W, h: H, name: $('dz-name').value, c: cv.toJSON(['name', 'lockMovementX', 'lockMovementY', 'selectable', 'evented', 'dzRole', 'dzCircle', 'dzRx', 'dzF', 'dzFill', 'dzCrop', 'globalCompositeOperation']) }); }
-  function snap() { if (lock) return; hist.push(json()); if (hist.length > 60) hist.shift(); fut = []; layers(); clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, hist[hist.length - 1]); $('dz-saved').textContent = '✓ ' + L.draft; } catch (e) {} }, 600); }
+  function snap() { if (lock) return; window.dzDirty = true; hist.push(json()); if (hist.length > 60) hist.shift(); fut = []; layers(); clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, hist[hist.length - 1]); if (window.dzDirty) $('dz-saved').textContent = window.dzCloudId && window.dzCloudId() ? L.unsaved : L.draft; if (window.dzAuto) window.dzAuto(); } catch (e) {} }, 600); }
+  window.addEventListener('beforeunload', function (e) { if (window.dzDirty && cv.getObjects().length) { e.preventDefault(); e.returnValue = ''; } });
   function load(s, cb) { var d = JSON.parse(s); lock = true; W = d.w; H = d.h; $('dz-size').value = W + 'x' + H; if (d.name) $('dz-name').value = d.name;
     cv.loadFromJSON(d.c, function () { fit(); cv.requestRenderAll(); lock = false; layers(); if (cb) cb(); }); }
   function undo() { if (hist.length < 2) return; fut.push(hist.pop()); load(hist[hist.length - 1]); }
@@ -254,9 +255,9 @@
   document.querySelectorAll('[data-al]').forEach(function (b) { b.addEventListener('click', function () { prop('textAlign', b.dataset.al); sync(); }); });
 
   /* ---------- الطبقات ---------- */
-  function label(o) { return o.dzRole === 'ph' ? '📷 ' + L.ph : o.type === 'textbox' ? '“' + (o.text || '').slice(0, 22) + '”' : o.type === 'image' ? '🖼' : o.type === 'group' ? '▣' : o.type === 'circle' ? '●' : o.type === 'textbox' ? 'T' : '■'; }
+  function label(o) { return o.dzRole === 'ph' ? L.ph : o.type === 'textbox' ? '“' + (o.text || '').slice(0, 22) + '”' : o.type === 'image' ? L.lyImg : o.type === 'group' ? L.lyGroup : o.type === 'circle' ? L.lyCircle : o.type === 'rect' ? L.lyRect : o.type === 'line' ? L.lyLine : o.type === 'triangle' ? L.lyTri : L.lyPath; }
   function layers() { var a = cv.getActiveObject(), objs = cv.getObjects().slice().reverse();
-    $('dz-layers').innerHTML = objs.map(function (o, i) { return '<li><button type="button" data-ly="' + (objs.length - 1 - i) + '" class="w-full text-start truncate rounded-lg px-2 py-1.5 ' + (o === a ? 'bg-brand-50 text-brand-800 font-medium' : 'hover:bg-ink-100 text-ink-700') + '" dir="auto">' + (o.selectable === false ? '🔒 ' : '') + label(o).replace(/</g, '&lt;') + '</button></li>'; }).join(''); }
+    $('dz-layers').innerHTML = objs.map(function (o, i) { return '<li><button type="button" data-ly="' + (objs.length - 1 - i) + '" class="w-full text-start truncate rounded-lg px-2 py-1.5 ' + (o === a ? 'bg-brand-50 text-brand-800 font-medium' : 'hover:bg-ink-100 text-ink-700') + '" dir="auto">' + label(o).replace(/</g, '&lt;') + '</button></li>'; }).join(''); }
   $('dz-layers').addEventListener('click', function (e) { var b = e.target.closest('[data-ly]'); if (!b) return; var o = cv.getObjects()[+b.dataset.ly]; if (o.selectable === false) { o.set({ selectable: true, evented: true }); } cv.setActiveObject(o); cv.requestRenderAll(); sync(); });
 
   /* ---------- الأوامر ---------- */
@@ -266,13 +267,13 @@
   var saving = false;
   function save(then) { if (saving) return; saving = true; var s = document.querySelector('[data-cmd="save"]'), pb = document.querySelector('[data-cmd="post"]'); s.disabled = true; if (pb) pb.disabled = true; $('dz-saved').textContent = L.saving;
     var done0 = function () { saving = false; s.disabled = false; if (pb) pb.disabled = false; };
-    blob(function (b) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'save'); d.append('name', $('dz-name').value); d.append('file', b, 'design.png');
+    blob(function (b) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'save'); d.append('name', $('dz-name').value); d.append('file', b, 'design.png'); d.append('design', (window.dzCloudId && window.dzCloudId()) || 0);
       fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { done0();
         if (!j.ok) { $('dz-saved').textContent = ''; return toast(j.error || L.err, 'error'); } $('dz-saved').textContent = L.saved; toast(L.saved); if (then) then(j); }).catch(function () { done0(); $('dz-saved').textContent = ''; toast(L.err, 'error'); }); }); }
   var CMD = {
     undo: undo, redo: redo, 'zoom+': function () { zoom = Math.min(3, zoom * 1.2); apply(); }, 'zoom-': function () { zoom = Math.max(0.05, zoom / 1.2); apply(); },
     png: function () { fetch(exportURL()).then(function (r) { return r.blob(); }).then(function (bl) { var u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.download = ($('dz-name').value || 'design') + '.png'; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }); },
-    save: function () { save(); }, post: function () { save(function (j) { location.href = j.compose; }); },
+    save: function () { save(); }, post: function () { save(function (j) { window.dzDirty = false; location.href = j.compose; }); },
     lib: function () { if (!window.mediaPick) return; var o = cv.getActiveObject(); window.mediaPick({ accept: 'image', multiple: false }).then(function (fs) { if (!fs || !fs[0]) return; if (o && o.dzRole === 'ph') fillPh(o, fs[0].url); else addImg(fs[0].url); }); },
     phlib: function () { CMD.lib(); },
     del: function () { cv.getActiveObjects().forEach(function (o) { cv.remove(o); }); cv.discardActiveObject(); cv.requestRenderAll(); sync(); },
