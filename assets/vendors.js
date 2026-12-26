@@ -13,7 +13,8 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
 
   // فلتر الخدمة (شرائح) + القائمة
   var svcF = [];
-  var list = window.MKList ? MKList(root, { onOpen: function (r) { open(+r.dataset.id); }, extra: function (r) { return !svcF.length || svcF.some(function (x) { return (r.dataset.svc || '').indexOf('|' + x + '|') >= 0; }); } }) : null;
+  var fRe = '', fCo = '';
+  var list = window.MKList ? MKList(root, { pageSize: 25, onOpen: function (r) { open(+r.dataset.id); }, extra: function (r) { var d = r.dataset; if (fRe === 'em' && d.em !== '1') return false; if (fRe === 'ph' && d.ph !== '1') return false; if (fRe === 'no' && (d.em === '1' || d.ph === '1')) return false; if (fCo && d.co !== fCo) return false; return !svcF.length || svcF.some(function (x) { return (d.svc || '').indexOf('|' + x + '|') >= 0; }); } }) : null;
   var ms = document.getElementById('vd-ms');
   if (ms) { var pop = document.getElementById('vd-ms-pop'), btn = document.getElementById('vd-ms-btn'), nEl = document.getElementById('vd-ms-n'), qi = pop.querySelector('input[type=search]');
     function sync() { svcF = [].slice.call(pop.querySelectorAll('.vd-ms-list input:checked')).map(function (c) { return c.value; }); nEl.textContent = svcF.length; nEl.classList.toggle('hidden', !svcF.length); if (list && list.apply) list.apply(); }
@@ -32,6 +33,8 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     if (b.classList.contains('none') && V.edit) { openNew(); svcSel = [V.kb.filter(function (k) { return k.toLowerCase() === b.dataset.cov; })[0] || b.dataset.cov]; drawPick(); } });
   // عرض جدول / بطاقات
   var vw = root.querySelector('.vd-view');
+  ['vd-f-reach', 'vd-f-co'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('change', function () { if (id === 'vd-f-reach') fRe = el.value; else fCo = el.value; el.toggleAttribute('data-on', !!el.value); if (list) list.apply(); }); });
+  (function () { var h = document.getElementById('vd-nonehint'); if (!h) return; root.addEventListener('click', function (e) { if (!e.target.closest('[data-mk-stat]')) return; setTimeout(function () { var b = root.querySelector('[data-mk-stat="none"]'); h.hidden = !(b && b.classList.contains('mk-on')); }, 0); }); })();
   function setView(v) { root.classList.toggle('vd-cards', v === 'cards'); vw.querySelectorAll('[data-view]').forEach(function (b) { b.classList.toggle('on', b.dataset.view === v); }); try { localStorage.setItem('vd-view', v); } catch (e) {} }
   if (vw) { vw.addEventListener('click', function (e) { var b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); }); try { if (localStorage.getItem('vd-view') === 'cards') setView('cards'); } catch (e) {} }
 

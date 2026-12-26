@@ -48,7 +48,7 @@ function nav_items(): array
         ['key' => 'market_index', 'module' => 'tenders', 'label' => t('مركز المؤشرات'), 'section' => $s2],
         ['key' => 'tenders', 'module' => 'tenders', 'label' => t('المنافسات'), 'section' => $s2],
         ['key' => 'tender_awards', 'module' => 'tenders', 'label' => t('ترسيات العقود'), 'section' => $s2],
-        ['key' => 'vendors', 'module' => 'crm', 'label' => t('الموردون'), 'section' => $s2],
+        ['key' => 'vendors', 'module' => 'crm', 'label' => t('الموردون والموزعون'), 'section' => $s2],
         ['key' => 'competitors', 'module' => 'competitors', 'label' => t('المنافسين'), 'section' => $s2],
         ['key' => 'crm', 'label' => t('الشركات المستهدفة'), 'section' => $s2, 'module' => 'crm'],
         ['key' => 'prospects', 'label' => t('العملاء'), 'section' => $s2, 'module' => 'crm', 'also' => ['crm_doc', 'crm_leads', 'crm_find'] + (module_enabled('analytics') ? [] : [3 => 'alerts'])],
