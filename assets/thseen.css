@@ -2160,3 +2160,10 @@ button.xl-kpi:hover{border-color:rgb(var(--ink-400))}
 .rfqh-qm{flex-basis:100%;border:1px solid rgb(var(--ink-200));border-radius:10px;padding:.45rem .7rem;font-size:.8rem;margin-top:.4rem}
 .rfqh-qm summary{cursor:pointer;color:rgb(var(--ink-700));font-weight:600}
 .rfqh-qm p{margin:.5rem 0 0;white-space:pre-wrap;color:rgb(var(--ink-700));max-height:14rem;overflow:auto;line-height:1.7}
+
+/* الردود التلقائية: اختيار واحد بشكل دائرة، مؤشر تمرير، اسم الرد، والمعاينة على الشاشات العريضة */
+#au-tg .au-kc::after{border-radius:50%}
+#au-tg .au-kc.on::after{background:radial-gradient(circle,#fff 0 3.2px,transparent 3.8px) rgb(var(--brand-600))}
+.au-scroll{background:linear-gradient(rgb(var(--surface)) 30%,transparent) top/100% 36px no-repeat local,linear-gradient(transparent,rgb(var(--surface)) 70%) bottom/100% 36px no-repeat local,radial-gradient(farthest-side at 50% 0,rgb(0 0 0/.16),transparent) top/100% 10px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,rgb(0 0 0/.16),transparent) bottom/100% 10px no-repeat scroll}
+.au-name{border-bottom:1px dashed rgb(var(--ink-300))!important;padding-bottom:2px!important}.au-name:focus{border-bottom-color:rgb(var(--brand-500))!important}
+@media (min-width:1500px){#au{grid-template-columns:20rem minmax(0,1fr) 18rem}#au>aside{display:flex}}

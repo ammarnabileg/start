@@ -247,7 +247,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       <div class="tb p-0.5 gap-0.5" id="au-k">
         <button type="button" data-k="all" class="on h-9 px-3 rounded-lg text-xs bg-white shadow-sm text-ink-900 font-medium"><?= e(t('كل الأنواع')) ?></button>
         <button type="button" data-k="cmt" class="h-9 px-3 rounded-lg text-xs"><?= e(t('على التعليقات')) ?> <span class="tabular-nums text-ink-400"><?= count($list) ?></span></button>
-        <button type="button" data-k="msg" class="h-9 px-3 rounded-lg text-xs"><?= e(t('على الرسائل')) ?> <span class="tabular-nums text-ink-400"><?= count($wfs) ?></span></button>
+        <button type="button" data-k="msg" class="h-9 px-3 rounded-lg text-xs"><?= e(t('على الرسائل الخاصة')) ?> <span class="tabular-nums text-ink-400"><?= count($wfs) ?></span></button>
       </div>
       <button type="button" id="au-help" class="tb w-10 justify-center text-sm font-semibold text-ink-500" title="<?= e(t('اختصارات الكيبورد')) ?> (?)">?</button>
       <a href="<?= e(url('automations', ['new' => 1])) ?>" class="btn-primary ms-auto"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><?= e(t('رد تلقائي جديد')) ?> <kbd class="hidden sm:inline text-[10px] opacity-70">N</kbd></a>
@@ -278,7 +278,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                   <div class="flex flex-wrap gap-1 mt-1.5">
                     <?php foreach (array_slice($kw, 0, 4) as $k): ?><span class="rounded-md bg-ink-100 text-ink-600 px-1.5 py-0.5 text-[10px]"><?= e($k) ?></span><?php endforeach; ?>
                     <?php if (count($kw) > 4): ?><span class="text-[10px] text-ink-400">+<?= count($kw) - 4 ?></span><?php endif; ?>
-                    <?php if (!$kw): ?><span class="rounded-md bg-amber-50 text-amber-700 px-1.5 py-0.5 text-[10px]"><?= e(($it['trigger'] ?? '') === 'dm' ? t('أي رسالة') : t('أي تعليق')) ?></span><?php endif; ?>
+                    <?php if (!$kw): ?><span class="rounded-md bg-amber-50 text-amber-700 px-1.5 py-0.5 text-[10px]"><?= e(($it['trigger'] ?? '') === 'dm' ? t('بلا كلمات محددة') : t('بلا كلمات محددة')) ?></span><?php endif; ?>
                   </div>
                   <div class="flex items-center gap-3 mt-1.5 text-[11px] text-ink-500 tabular-nums">
                     <span title="<?= e(t('مرات التشغيل')) ?>">⚡ <?= (int)($s['triggered'] ?? 0) ?></span>
@@ -333,10 +333,10 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
             <?php if ($current): ?><input type="hidden" name="id" value="<?= e($a['id'] ?? '') ?>"><input type="hidden" name="platform" value="<?= e($plat) ?>"><?php endif; ?>
             <div class="px-4 h-14 border-b border-ink-200 flex items-center gap-3 shrink-0">
               <a href="<?= e(url('automations')) ?>" class="lg:hidden p-2 -ms-2 rounded-lg hover:bg-ink-100"><svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></a>
-              <input name="name" required maxlength="100" class="flex-1 min-w-0 bg-transparent border-0 p-0 text-base font-semibold text-ink-900 focus:ring-0 focus:outline-none placeholder:text-ink-400" value="<?= e($a['name'] ?? '') ?>" placeholder="<?= e(t('اسم الرد التلقائي، مثلًا: السعر في الخاص')) ?>" dir="auto">
+              <label for="au-name" class="hidden sm:block shrink-0 text-xs text-ink-500"><?= e(t('اسم الرد')) ?> <span class="text-red-600">*</span></label><input id="au-name" name="name" required maxlength="100" class="au-name flex-1 min-w-0 bg-transparent border-0 p-0 text-base font-semibold text-ink-900 focus:ring-0 focus:outline-none placeholder:text-ink-400" value="<?= e($a['name'] ?? '') ?>" placeholder="<?= e(t('اسم الرد التلقائي، مثلًا: السعر في الخاص')) ?>" dir="auto">
               <label class="inline-flex items-center gap-2 text-xs text-ink-600 cursor-pointer"><input type="checkbox" name="is_active" value="1" class="sr-only peer" <?= ($a['isActive'] ?? true) ? 'checked' : '' ?>><span class="w-9 h-5 rounded-full bg-ink-300 peer-checked:bg-lime-500 transition relative after:absolute after:top-0.5 after:start-0.5 after:w-4 after:h-4 after:rounded-full after:bg-[#fff] after:shadow after:transition peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4"></span><span class="au-onlbl"></span></label>
             </div>
-            <div class="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
+            <div class="au-scroll flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
               <?php if (!$current): ?>
               <section class="space-y-2">
                 <b class="text-sm text-ink-900"><?= e(t('يعمل على')) ?></b>
@@ -366,16 +366,18 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <?php else: ?>
                   <p class="flex items-center gap-2 text-sm text-ink-700"><?= platform_icon($plat, 'w-5 h-5') ?><?= e(platform_label($plat)) ?> · <?= e($trig === 'dm' ? t('الرسائل الخاصة') : (!empty($a['platformPostId']) ? t('منشور واحد: %s', $a['postTitle'] ?? $a['platformPostId']) : t('كل المنشورات'))) ?></p>
                 <?php endif; ?>
+                <p id="au-acchint" class="hidden text-[11px] text-ink-500" data-c="<?= e(t('الحسابات التي لا تدعم الرد على التعليقات مخفية (%s).')) ?>" data-d="<?= e(t('الحسابات التي لا تدعم الرد على الرسائل الخاصة مخفية (%s).')) ?>"></p>
+                <?php if ($trig !== 'dm'): ?><div id="au-nodm" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><?= e(t('هذه المنصة لا تدعم الرسائل الخاصة، فسيُرسَل الرد العام وحده.')) ?></div><?php endif; ?>
               </section>
               <!-- 2 الكلمات -->
               <section class="space-y-3">
-                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">2</span><b class="text-sm text-ink-900" data-swt="<?= e(t('لما الرسالة فيها...')) ?>"><?= e($trig === 'dm' ? t('لما الرسالة فيها...') : t('لما التعليق فيه...')) ?></b></div>
+                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">2</span><b class="text-sm text-ink-900" data-swt="<?= e(t('عندما تحتوي الرسالة على...')) ?>"><?= e($trig === 'dm' ? t('عندما تحتوي الرسالة على...') : t('لما التعليق فيه...')) ?></b></div>
                 <input type="hidden" name="keywords" id="au-kw" value="<?= e(implode(', ', (array)($a['keywords'] ?? []))) ?>">
                 <div id="au-chips" class="flex flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-2 py-2 min-h-[2.75rem] focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition cursor-text">
                   <input id="au-kwin" class="flex-1 min-w-[8rem] border-0 bg-transparent p-1 text-sm focus:ring-0" placeholder="<?= e(t('اكتب كلمة واضغط Enter')) ?>" dir="auto">
                 </div>
                 <div class="flex flex-wrap gap-1.5" id="au-sugg"></div>
-                <p class="text-xs text-ink-500" id="au-kwhint"><?= e($trig === 'dm' ? t('لو تركتها فارغة، أي رسالة جديدة ستشغّلها.') : t('لو سبتها فاضية، أي تعليق هيشغلها.')) ?></p>
+                <p class="text-xs text-ink-500" id="au-kwhint"><?= e($trig === 'dm' ? t('إذا تركتها فارغة، فستُشغّلها أي رسالة جديدة.') : t('لو سبتها فاضية، أي تعليق هيشغلها.')) ?></p>
                 <input type="hidden" name="match_mode" id="au-mode" value="<?= e($a['matchMode'] ?? 'contains') ?>">
                 <div class="grid sm:grid-cols-3 gap-2" id="au-modes">
                   <?php foreach ($modes as $mk => [$ml, $md]): ?>
@@ -414,7 +416,6 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
               </section>
               <?php if ($trig !== 'dm'): $dmAi = !empty($a['dmAi']); ?>
               <!-- 4 الرسالة الخاصة -->
-              <div id="au-nodm" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800"><?= e(t('هذه المنصة لا تدعم الرسائل الخاصة، فسيُرسَل الرد العام وحده.')) ?></div>
               <section class="space-y-3" id="au-dmwrap" data-s4>
                 <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center" data-sw="3">4</span><b class="text-sm text-ink-900" data-sw="<?= e(t('يرد في المحادثة بـ...')) ?>"><?= e(t('والرسالة الخاصة تحتوي على...')) ?></b></div>
                 <div class="grid grid-cols-2 gap-2" id="au-dmode">
@@ -433,7 +434,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <p class="text-[11px] text-ink-500" data-cmonly><?= e(t('متاحة على إنستجرام وفيسبوك فقط.')) ?></p>
               </section>
               <script>(function(){var g=document.getElementById('au-tg');if(!g)return;var A=document.getElementById('au-accs');var f=function(){var c=g.querySelector('[value=comment]').checked;g.querySelectorAll('label').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});var s3=document.getElementById('au-s3');if(s3)s3.classList.toggle('hidden',!c);var s4=document.querySelector('[data-s4]');if(s4){s4.querySelectorAll('[data-sw]').forEach(function(e){if(e.dataset.sw0==null)e.dataset.sw0=e.textContent;e.textContent=c?e.dataset.sw0:e.dataset.sw;});s4.querySelectorAll('[data-dmonly]').forEach(function(e){e.classList.toggle('hidden',c);});s4.querySelectorAll('[data-cmonly]').forEach(function(e){e.classList.toggle('hidden',!c);});}document.querySelectorAll('[data-swt]').forEach(function(e){if(e.dataset.sw0==null)e.dataset.sw0=e.textContent;e.textContent=c?e.dataset.sw0:e.dataset.swt;});var p=document.querySelector('details:has([name=platform_post_id])');if(p)p.classList.toggle('hidden',!c);
-if(A){var k=c?'c':'d',any=false;A.querySelectorAll('input[name="account_ids[]"]').forEach(function(i){var ok=i.dataset[k]==='1';i.closest('label').classList.toggle('hidden',!ok);if(!ok)i.checked=false;if(i.checked)any=true;});if(!any){var x=A.querySelector('label:not(.hidden) input');if(x)x.checked=true;}}};
+if(A){var k=c?'c':'d',any=false;A.querySelectorAll('input[name="account_ids[]"]').forEach(function(i){var ok=i.dataset[k]==='1';i.closest('label').classList.toggle('hidden',!ok);if(!ok)i.checked=false;if(i.checked)any=true;});if(!any){var x=A.querySelector('label:not(.hidden) input');if(x)x.checked=true;}var hid=A.querySelectorAll('label.hidden').length,vis=A.querySelectorAll('label:not(.hidden)').length,h=document.getElementById('au-acchint');A.classList.toggle('sm:grid-cols-2',vis>1);if(h){h.classList.toggle('hidden',!hid);h.textContent=(c?h.dataset.c:h.dataset.d).replace('%s',hid);}}};
 g.addEventListener('change',f);f();
 var fm=g.closest('form');if(fm)fm.addEventListener('submit',function(e){if(A&&!A.querySelector('input[name="account_ids[]"]:checked')){e.preventDefault();alert(<?= json_encode(t('اختر حسابًا واحدًا على الأقل.'), JSON_UNESCAPED_UNICODE) ?>);}});})();</script>
               <script>(function(){var g=document.getElementById('au-dmode');if(!g)return;var p=function(){var ai=!!g.querySelector('input[value=ai]:checked');document.getElementById('au-dmai').classList.toggle('hidden',!ai);document.getElementById('au-dmfixed').classList.toggle('hidden',ai);};g.addEventListener('change',p);p();})();</script>
@@ -458,7 +459,7 @@ var fm=g.closest('form');if(fm)fm.addEventListener('submit',function(e){if(A&&!A
       <aside class="hidden xl:flex card flex-col min-h-0 overflow-y-auto">
         <?php if ($editing): ?>
           <div class="p-4 border-b border-ink-100">
-            <b class="text-sm text-ink-900"><?= e(t('جرّب تعليق')) ?></b>
+            <b class="text-sm text-ink-900" id="au-tryl"><?= e(t('جرّب تعليق')) ?></b>
             <input id="au-try" class="input mt-2 text-sm" dir="auto" placeholder="<?= e(t('اكتب تعليق زي ما العميل هيكتبه...')) ?>">
             <div id="au-res" class="mt-2 rounded-xl px-3 py-2 text-xs hidden"></div>
           </div>
@@ -510,7 +511,7 @@ var fm=g.closest('form');if(fm)fm.addEventListener('submit',function(e){if(A&&!A
     </div>
     <script>window.AUX = <?= json_encode(['dm' => array_values(array_filter(ip_automation_platforms(), 'ip_automation_dm_platform')), 'plat' => $plat, 'editing' => (bool)$editing,
       'on' => t('شغالة'), 'off' => t('متوقفة'), 'match' => t('هتشتغل ✓ - اتطابقت مع: %s'), 'nomatch' => t('مش هتشتغل - مفيش كلمة مطابقة'), 'any' => t('هتشتغل ✓ - أي تعليق بيشغلها'), 'sampleC' => t('بكام ده؟'), 'emptyR' => t('(من غير رد عام)'), 'emptyD' => t('(اكتب الرسالة الخاصة)'),
-      'kwNd' => t('%s كلمة · تُشغّلها أي رسالة تحتوي إحداها'), 'kwAnyD' => t('لو تركتها فارغة، أي رسالة جديدة ستشغّلها.'), 'kwN' => t('%s كلمة · أي تعليق فيه واحدة منهم يشغلها'), 'kwAny' => t('لو سبتها فاضية، أي تعليق هيشغلها.'), 'sugg' => ['سعر', 'بكام', 'price', 'تفاصيل', 'متاح', 'طلب', 'عرض', 'how much', 'info'], 'optional' => t('(اختياري)'), 'required' => t('(مطلوب)'),
+      'kwNd' => t('%s كلمة · تُشغّلها أي رسالة تحتوي إحداها'), 'kwAnyD' => t('إذا تركتها فارغة، فستُشغّلها أي رسالة جديدة.'), 'kwN' => t('%s كلمة · أي تعليق فيه واحدة منهم يشغلها'), 'kwAny' => t('لو سبتها فاضية، أي تعليق هيشغلها.'), 'sugg' => lang() === 'en' ? ['price', 'how much', 'details', 'available', 'order', 'offer', 'info'] : ['سعر', 'كم السعر', 'تفاصيل', 'متاح', 'طلب', 'عرض', 'توصيل'], 'suggD' => lang() === 'en' ? ['price', 'order', 'hello', 'support', 'details', 'available'] : ['سعر', 'طلب', 'مرحبا', 'استفسار', 'تفاصيل', 'متاح'], 'aiPv' => t('رد يكتبه الذكاء الاصطناعي من ملف شركتك'), 'phR' => t('بعتنالك التفاصيل في الخاص'), 'phNoDm' => t('شكرًا لتعليقك! التفاصيل: ...'), 'tryC' => t('جرّب تعليق'), 'tryD' => t('جرّب رسالة'), 'optional' => t('(اختياري)'), 'required' => t('(مطلوب)'),
       'needName' => t('اكتب اسمًا للرد التلقائي.'), 'needDm' => t('اكتب الرسالة الخاصة اللي هتتبعت.'), 'needReply' => t('المنصة دي بتدعم الرد العام بس، فاكتب الرد العام.'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج من غير حفظ؟'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
       'toggled_on' => t('تم تشغيل الرد التلقائي.'), 'toggled_off' => t('تم إيقاف الرد التلقائي.'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => [['j k', t('الرد التلقائي التالي / السابق')], ['n', t('رد تلقائي جديد')], ['/', t('البحث')], ['t', t('تشغيل / إيقاف المحددة')], ['Ctrl S', t('حفظ')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
