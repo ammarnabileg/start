@@ -29,6 +29,12 @@
       if (W.font) d.font = (W.font.value) || 'auto';
       if (W.logo_w) { ['logo_x', 'logo_y', 'logo_w', 'logo_op'].forEach(function (n) { d[n] = +W[n].value; }); ['logo_tint', 'logo_plate'].forEach(function (n) { d[n] = (W.querySelector('[name=' + n + ']:checked') || {}).value; }); d.logo_on = W.logo_on.checked; } return d; }
     var dr = ls(key) || C.wizDraft || null, wzT = null;
+    // الجوال: أقسام الخطوة الرابعة الاختيارية مطوية حتى يفتحها المستخدم
+    if (window.matchMedia('(max-width:640px)').matches) { [].forEach.call(document.querySelectorAll('section[data-step="3"] > div'), function (d) {
+      if (d.children.length < 2 || d.querySelector('h2,h3') === d.firstElementChild || d.querySelector(':scope > h2, :scope > h3')) return; var h = d.firstElementChild;
+      d.classList.add('cpl-fold'); if (!d.querySelector('#cp-dmode')) d.classList.add('shut'); h.setAttribute('role', 'button'); h.setAttribute('tabindex', '0');
+      var tg = function (e) { if (e.target.closest('input,select,textarea,a,button')) return; d.classList.toggle('shut'); };
+      h.addEventListener('click', tg); h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.classList.toggle('shut'); } }); }); }
     if (dr && (dr.goal || (dr.refsFull || []).length)) {
       ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_accent'].forEach(function (n) { if (dr[n] != null && W[n]) W[n].value = dr[n]; });
       W.video.checked = dr.video !== false; W.carousel.checked = dr.carousel !== false; W.humanize.checked = dr.humanize !== false;

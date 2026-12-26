@@ -2358,3 +2358,9 @@ html.dark .cpw-pv{background:#081510;border-color:transparent}
 
 #cp-text-group[role=button]{cursor:pointer}#cp-text-group[role=button] h3::after{content:" ▾";color:rgb(var(--ink-400))}
 #cp-text-group.cpl-col~*{display:none!important}#cp-text-group.cpl-col h3::after{content:" ◂"}
+
+.cpl-fold>:first-child{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.cpl-fold>:first-child::after{content:"▾";color:rgb(var(--ink-400));flex:none}
+.cpl-fold.shut>:first-child::after{content:"◂"}
+.cpl-fold.shut>:not(:first-child){display:none!important}
+.cpl-fold.shut{border:1px solid rgb(var(--ink-200));border-radius:.9rem;padding:.7rem .9rem}
