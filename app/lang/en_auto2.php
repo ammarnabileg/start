@@ -2111,4 +2111,6 @@ return [
     "اربط حسابات النشر من صفحة التكاملات أولًا." => "Connect your publishing accounts from the Integrations page first.",
     "فتح التكاملات" => "Open Integrations",
     "يحتاج مراجعة" => "Needs review",
+    "عرض كل الخطط (%s)" => "Show all plans (%s)",
+    "اختر عنصرين أو أكثر" => "Select two or more elements",
 ];
