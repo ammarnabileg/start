@@ -2136,4 +2136,5 @@ return [
     "ترتيب الخطة" => "Plan order",
     "بلا صورة أولًا" => "No image first",
     "حسب العنوان" => "By title",
+    "سيُرفق كل ملف بالمنشور المقابل له:" => "Each file will be attached to the post next to it:",
 ];

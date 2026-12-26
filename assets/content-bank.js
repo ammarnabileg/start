@@ -146,12 +146,16 @@
     if (e.target.closest('.cb-view')) { openPost(it, false); return; } // عرض في بوب اب
   });
   // رفع متتابع (واحد ورا التاني): لو النت فصل في النص، اللي اترفع بيفضل محفوظ
-  function upSeq(pairs) { var n = 0; toast(T.uploading, 'info'); (function next() { var pr = pairs.shift(); if (!pr) { paint(); if (n) toast(fmt(T.bulkDone, n)); return; }
-    post({ action: 'media', id: pr[0].id }, pr[1]).then(function (j) { if (!j.ok) { toast(j.error || T.err, 'error'); return next(); } n++; pr[0].media = j.media; pr[0].media_id = (j.media[0] || {}).id || null; paint(); next(); }).catch(function () { paint(); toast(fmt(T.upCut, n, pairs.length + 1), 'error'); }); })(); }
+  function postUp(d, file, onp) { return new Promise(function (res, rej) { var fd = new FormData(); fd.append('_csrf', C.csrf); for (var k in d) fd.append(k, d[k]); fd.append('file', file); var x = new XMLHttpRequest(); x.open('POST', C.url); x.withCredentials = true;
+    x.upload.onprogress = function (e) { if (e.lengthComputable) onp(e.loaded / e.total); }; x.onload = function () { try { res(JSON.parse(x.responseText)); } catch (e) { rej(e); } }; x.onerror = x.onabort = function () { rej(new Error('net')); }; x.send(fd); }); }
+  function upBox(txt, pct) { var b = document.getElementById('cb-up'); if (txt == null) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = 'cb-up'; b.setAttribute('role', 'status'); b.innerHTML = '<span></span><i><u></u></i>'; document.body.appendChild(b); } b.firstChild.textContent = txt; b.querySelector('u').style.width = Math.round(pct * 100) + '%'; }
+  function upSeq(pairs) { var n = 0, tot = pairs.length, k = 0; (function next() { var pr = pairs.shift(); if (!pr) { upBox(null); paint(); if (n) toast(fmt(T.bulkDone, n)); return; } k++; var lab = T.uploading + ' ' + k + ' / ' + tot; upBox(lab, 0);
+    postUp({ action: 'media', id: pr[0].id }, pr[1], function (f) { upBox(lab + ' · ' + Math.round(f * 100) + '%', f); }).then(function (j) { if (!j.ok) { toast(j.error || T.err, 'error'); return next(); } n++; pr[0].media = j.media; pr[0].media_id = (j.media[0] || {}).id || null; paint(); next(); }).catch(function () { upBox(null); paint(); toast(fmt(T.upCut, n, pairs.length + 1), 'error'); }); })(); }
   document.getElementById('cb-bulk').addEventListener('change', function () { var fs = [].slice.call(this.files), sl = ids().map(function (k) { return items.find(function (x) { return x.id === k; }); }).filter(Boolean); this.value = ''; if (!fs.length) return;
     if (!sl.length) { toast(T.bulkNone, 'error'); return; }
     var go = function () { upSeq(fs.slice(0, sl.length).map(function (f, k) { return [sl[k], f]; })); };
-    (fs.length > sl.length ? ask(fmt(T.bulkExtra, fs.length, sl.length)) : Promise.resolve(true)).then(function (ok) { if (ok) go(); }); });
+    var mp = fs.slice(0, sl.length).map(function (f, k) { return (k + 1) + '. ' + f.name.slice(0, 28) + ' ← ' + String((sl[k].topic || {}).title || sl[k].headline || sl[k].id).slice(0, 40); });
+    ask((fs.length > sl.length ? fmt(T.bulkExtra, fs.length, sl.length) + '\n\n' : '') + T.bulkMap + '\n' + mp.slice(0, 8).join('\n') + (mp.length > 8 ? '\n…' : '')).then(function (ok) { if (ok) go(); }); });
   function accs() { return $$('.cb-acc:checked').map(function (x) { return x.value; }); }
   function run(type, times) {
     var a = accs(), list2 = ids(); if (!a.length) return toast(T.noAcc, 'error');
