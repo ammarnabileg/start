@@ -2335,7 +2335,7 @@ html.dark .cb-err{background:rgba(185,28,28,.15);border-color:rgba(185,28,28,.4)
 .cpx-btn,.cpx-tabs button{min-height:32px}
 .cpx-tabs{scrollbar-width:thin}
 @media (max-width:760px){
-  .cpl-goal.truncate{display:none}
+  .cpl-goal{flex-basis:100%;order:9}
   .cpx-head{flex-wrap:wrap;padding:14px}.cpx-head>.min-w-0,.cpx-head>div:nth-of-type(1){flex:1 1 60%}.cpx-meta{flex-direction:row;align-items:center;flex-basis:100%;justify-content:flex-start}
   .cpx-title{font-size:15px}.cpx-body{padding:14px;min-width:0}.cpx-body>*{min-width:0}.cpx-body p,.cpx-body pre,.cpx-body [dir=auto]{overflow-wrap:anywhere;white-space:pre-wrap}
   .cpx-prev{max-width:100%}.cpx-tabs{-webkit-mask-image:linear-gradient(to left,#000 88%,transparent);mask-image:linear-gradient(to left,#000 88%,transparent)}
