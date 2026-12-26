@@ -28,7 +28,7 @@ if (isset($_GET['export']) && ($p = cpl_plan($pid))) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     if (in_array($a, ['create', 'genposts', 'gen', 'regen', 'refield', 'redesign'], true) && !can('ai.use')) $J(['ok' => false, 'error' => t('لا تملك صلاحية استخدام الذكاء الاصطناعي. اطلبها من مالك الشركة.')], 403);
-    if (in_array($a, ['set', 'import', 'retxt_all', 'deltopic', 'stop'], true) && !can('posts.manage')) $J(['ok' => false, 'error' => t('اعتماد المنشورات ورفضها واستيراد الملفات متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
+    if (in_array($a, ['set', 'import', 'retxt_all'], true) && !can('posts.manage')) $J(['ok' => false, 'error' => t('اعتماد المنشورات ورفضها واستيراد الملفات متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
     if ($a === 'delete' && !can('posts.manage')) $J(['ok' => false, 'error' => t('حذف الخطط متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
     try {
         if ($a === 'ref') {
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'unregen') { $it = cpl_item((int)($_POST['id'] ?? 0)); $pv = $it ? json_decode((string)setting('cpl_prev_' . (int)$it['id'], ''), true) : null;
             if (!$it || $it['plan_id'] !== $pid || !is_array($pv) || (string)($pv['linkedin'] ?? '') === '' || !in_array($it['status'], ['draft', 'rejected'], true)) $J(['ok' => false, 'error' => t('لا توجد نسخة سابقة لهذا المنشور.')], 404);
             db()->prepare('UPDATE cp_items SET linkedin = ?, x = ?, headline = ? WHERE id = ? AND workspace_id = ?')->execute([$pv['linkedin'], $pv['x'] ?? $it['x'], $pv['headline'] ?? $it['headline'], $it['id'], $wid]); save_setting('cpl_prev_' . (int)$it['id'], ''); $J(['ok' => true]); }
-        if ($a === 'items') $J(['ok' => true, 'prev' => array_values(array_filter(array_map(function ($x) { return setting('cpl_prev_' . (int)$x['id'], '') ? (int)$x['id'] : 0; }, cpl_items($pid)))), 'items' => cpl_items($pid), 'jobs' => cpl_jobs_status($pid)]);
+        if ($a === 'items') { $its = cpl_items($pid); $J(['ok' => true, 'prev' => array_values(array_filter(array_map(function ($x) { return setting('cpl_prev_' . (int)$x['id'], '') ? (int)$x['id'] : 0; }, $its))), 'items' => $its, 'jobs' => cpl_jobs_status($pid)]); }
         if ($a === 'gen') { $J(['ok' => true, 'n' => cpl_jobs_add($pid, array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true)), (string)($_POST['kind'] ?? '')), 'jobs' => cpl_jobs_status($pid)]); }
         if ($a === 'usefmt') { $it = cpl_item((int)($_POST['id'] ?? 0)); $k = (string)($_POST['kind'] ?? ''); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false], 404);
             if ($k === 'text') db()->prepare('UPDATE cp_items SET fmt = NULL, media_ids = NULL, media_id = NULL WHERE id = ?')->execute([$it['id']]); else cpl_jobs_finalize($it['id'], $k);
