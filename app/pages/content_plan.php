@@ -27,7 +27,7 @@ if (isset($_GET['export']) && ($p = cpl_plan($pid))) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
-    if (in_array($a, ['create', 'genposts', 'gen', 'regen', 'refield', 'redesign'], true) && !can('ai.use')) $J(['ok' => false, 'error' => t('لا تملك صلاحية استخدام الذكاء الاصطناعي. اطلبها من مالك الشركة.')], 403);
+    if (in_array($a, ['create', 'genposts', 'gen', 'regen', 'refield', 'redesign', 'resume'], true) && !can('ai.use')) $J(['ok' => false, 'error' => t('لا تملك صلاحية استخدام الذكاء الاصطناعي. اطلبها من مالك الشركة.')], 403);
     if (in_array($a, ['set', 'import', 'retxt_all'], true) && !can('posts.manage')) $J(['ok' => false, 'error' => t('اعتماد المنشورات ورفضها واستيراد الملفات متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
     if ($a === 'delete' && !can('posts.manage')) $J(['ok' => false, 'error' => t('حذف الخطط متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
     try {
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'create') { if ((int)((json_decode((string)($_POST['data'] ?? '{}'), true) ?: [])['count'] ?? 0) > CPL_MAX) $J(['ok' => false, 'error' => t('الحد الأقصى %s منشور في الخطة الواحدة. قسّم الحملة إلى أكثر من خطة.', CPL_MAX)], 422); $dh = md5((string)($_POST['data'] ?? '')); $lc = (array)($_SESSION['cpl_last'] ?? []);
             if (($lc['h'] ?? '') === $dh && time() - (int)($lc['t'] ?? 0) < 60 && cpl_plan((int)($lc['id'] ?? 0))) $J(['ok' => true, 'id' => (int)$lc['id'], 'url' => url('content_plan', ['plan' => (int)$lc['id']])]);
             $id = cpl_create(json_decode((string)($_POST['data'] ?? '{}'), true) ?: []); $np = cpl_plan($id); if ($np) { $dq = db()->prepare('SELECT COUNT(*) FROM cp_plans WHERE workspace_id = ? AND name = ? AND id <> ?'); $dq->execute([$wid, (string)$np['name'], $id]); $dn = (int)$dq->fetchColumn(); if ($dn) db()->prepare('UPDATE cp_plans SET name = ? WHERE id = ?')->execute([mb_substr((string)$np['name'], 0, 140) . ' (' . ($dn + 1) . ')', $id]); }
-            $_SESSION['cpl_last'] = ['h' => $dh, 't' => time(), 'id' => $id]; save_setting($wzK, ''); $J(['ok' => true, 'id' => $id, 'url' => url('content_plan', ['plan' => $id])]); }
+            $_SESSION['cpl_last'] = ['h' => $dh, 't' => time(), 'id' => $id]; save_setting($wzK, ''); db()->prepare('DELETE FROM settings WHERE name = ?')->execute([$wzK]); $J(['ok' => true, 'id' => $id, 'url' => url('content_plan', ['plan' => $id])]); }
         $p = cpl_plan($pid); if (!$p) $J(['ok' => false, 'error' => t('الخطة غير موجودة.')], 404);
         if ($a === 'rename') { $nm = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 150); if ($nm === '') $J(['ok' => false, 'error' => t('اكتب اسمًا للخطة.')], 422); $dq = db()->prepare('SELECT COUNT(*) FROM cp_plans WHERE workspace_id = ? AND name = ? AND id <> ?'); $dq->execute([$wid, $nm, $pid]); if ($dq->fetchColumn()) $J(['ok' => false, 'error' => t('توجد خطة أخرى بهذا الاسم. اختر اسمًا مختلفًا.')], 422); db()->prepare('UPDATE cp_plans SET name = ? WHERE id = ?')->execute([$nm, $pid]); $J(['ok' => true, 'name' => $nm]); }
         if ($a === 'step') { session_write_close(); ignore_user_abort(true); /* النت فصل وسط الخطوة: الدفعة تكمل وتتحفظ */ $J(['ok' => true] + cpl_step($pid)); }
@@ -68,10 +68,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'stop') { db()->prepare('UPDATE cp_plans SET status = "review", stage = "done" WHERE id = ? AND status IN ("generating","paused")')->execute([$pid]); cpl_log($pid, t('أوقفت التوليد يدويًا. المنشورات الجاهزة محفوظة، وتقدر تكمل التوليد في أي وقت.'), 'warn'); $J(['ok' => true] + cpl_status(cpl_plan($pid))); }
         if ($a === 'import') { if (empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name'])) $J(['ok' => false, 'error' => t('الرفع فشل، جرّب تاني.')]);
             if (strtolower(pathinfo((string)$_FILES['file']['name'], PATHINFO_EXTENSION)) !== 'xlsx' || (int)$_FILES['file']['size'] > 15 * 1048576) $J(['ok' => false, 'error' => t('ارفع ملف Excel بصيغة xlsx وبحجم لا يتجاوز 15 ميجا.')], 422);
-            [$u, $s] = cpl_import_xlsx($pid, $_FILES['file']['tmp_name']); $J(['ok' => true, 'updated' => $u, 'skipped' => $s]); }
+            [$u, $s] = cpl_import_xlsx($pid, $_FILES['file']['tmp_name']); $J(['ok' => true, 'updated' => $u, 'skipped' => $s, 'why' => $s ? t('الصفوف المتخطاة: رقمها غير موجود في هذه الخطة، أو منشورها جُدول أو نُشر، أو لم يُكتب نصه بعد.') : '']); }
         if ($a === 'unregen') { $it = cpl_item((int)($_POST['id'] ?? 0)); $pv = $it ? json_decode((string)setting('cpl_prev_' . (int)$it['id'], ''), true) : null;
             if (!$it || $it['plan_id'] !== $pid || !is_array($pv) || (string)($pv['linkedin'] ?? '') === '' || !in_array($it['status'], ['draft', 'rejected'], true)) $J(['ok' => false, 'error' => t('لا توجد نسخة سابقة لهذا المنشور.')], 404);
-            db()->prepare('UPDATE cp_items SET linkedin = ?, x = ?, headline = ? WHERE id = ? AND workspace_id = ?')->execute([$pv['linkedin'], $pv['x'] ?? $it['x'], $pv['headline'] ?? $it['headline'], $it['id'], $wid]); save_setting('cpl_prev_' . (int)$it['id'], ''); $J(['ok' => true]); }
+            db()->prepare('UPDATE cp_items SET linkedin = ?, x = ?, headline = ? WHERE id = ? AND workspace_id = ?')->execute([$pv['linkedin'], $pv['x'] ?? $it['x'], $pv['headline'] ?? $it['headline'], $it['id'], $wid]); save_setting('cpl_prev_' . (int)$it['id'], ''); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_prev_' . (int)$it['id']]); $J(['ok' => true]); }
         if ($a === 'items') { $its = cpl_items($pid); $J(['ok' => true, 'prev' => array_values(array_filter(array_map(function ($x) { return setting('cpl_prev_' . (int)$x['id'], '') ? (int)$x['id'] : 0; }, $its))), 'items' => $its, 'jobs' => cpl_jobs_status($pid)]); }
         if ($a === 'gen') { $J(['ok' => true, 'n' => cpl_jobs_add($pid, array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true)), (string)($_POST['kind'] ?? '')), 'jobs' => cpl_jobs_status($pid)]); }
         if ($a === 'usefmt') { $it = cpl_item((int)($_POST['id'] ?? 0)); $k = (string)($_POST['kind'] ?? ''); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false], 404);
@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'docvers') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false], 404); $st = db()->prepare('SELECT design_doc_hist FROM cp_items WHERE id = ? AND workspace_id = ?'); $st->execute([$it['id'], $wid]); $h = json_decode((string)($st->fetchColumn() ?: ''), true); $out = []; if (is_array($h)) foreach ($h as $i => $v) $out[] = ['i' => $i, 't' => (int)($v['t'] ?? 0)]; $J(['ok' => true, 'versions' => $out]); }
         if ($a === 'docver') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false], 404); $i = (int)($_POST['i'] ?? -1); $st = db()->prepare('SELECT design_doc_hist FROM cp_items WHERE id = ? AND workspace_id = ?'); $st->execute([$it['id'], $wid]); $h = json_decode((string)($st->fetchColumn() ?: ''), true); $doc = (is_array($h) && isset($h[$i]['doc'])) ? json_decode((string)$h[$i]['doc'], true) : null; $J(['ok' => (bool)$doc, 'doc' => $doc]); }
         if ($a === 'set') { $ids = array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true)); $J(['ok' => true, 'n' => cpl_set_status($ids, (string)($_POST['status'] ?? ''))]); }
-        if ($a === 'save') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404); cpl_save_item($it['id'], (array)json_decode((string)($_POST['f'] ?? '{}'), true)); $J(['ok' => true, 'item' => cpl_item($it['id'])]); }
+        if ($a === 'save') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404); if (!in_array($it['status'], ['draft', 'approved', 'rejected'], true)) $J(['ok' => false, 'error' => t('مينفعش تعدّل منشور اتنشر أو اتجدول.')], 403); cpl_save_item($it['id'], (array)json_decode((string)($_POST['f'] ?? '{}'), true)); $J(['ok' => true, 'item' => cpl_item($it['id'])]); }
         if ($a === 'regen') {
             $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['plan_id'] !== $pid || !in_array($it['status'], ['draft', 'rejected', 'approved'], true)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
             save_setting('cpl_prev_' . (int)$it['id'], json_encode(['linkedin' => $it['linkedin'], 'x' => $it['x'] ?? null, 'headline' => $it['headline'] ?? null, 'at' => time()], JSON_UNESCAPED_UNICODE)); // نسخة احتياطية من النص قبل إعادة كتابته
@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare('UPDATE cp_plans SET status = "generating", stage = "posts", fails = 0, error = NULL WHERE id = ?')->execute([$pid]);
             $J(['ok' => true]);
         }
-        if ($a === 'delete') { try { db()->prepare('DELETE FROM cp_jobs WHERE plan_id = ? AND workspace_id = ? AND status IN ("queued","skipped")')->execute([$pid, $wid]); } catch (Throwable $e) {} save_setting('cpl_hold_' . $pid, '');
+        if ($a === 'delete') { try { db()->prepare('DELETE FROM settings WHERE name IN (SELECT CONCAT("cpl_prev_", id) FROM cp_items WHERE plan_id = ? AND workspace_id = ?)')->execute([$pid, $wid]); } catch (Throwable $e) {} try { db()->prepare('DELETE FROM cp_jobs WHERE plan_id = ? AND workspace_id = ? AND status IN ("queued","skipped")')->execute([$pid, $wid]); } catch (Throwable $e) {} save_setting('cpl_hold_' . $pid, '');
             db()->prepare('DELETE FROM cp_items WHERE plan_id = ? AND workspace_id = ? AND status IN ("pending","skipped","draft","rejected","approved")')->execute([$pid, $wid]); $st = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ?'); $st->execute([$pid]); if (!(int)$st->fetchColumn()) db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); else db()->prepare('UPDATE cp_plans SET status = "done" WHERE id = ?')->execute([$pid]); $J(['ok' => true]); }
     } catch (Throwable $e) { if ($e instanceof PDOException || $e instanceof Error) { error_log('content_plan: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('حصلت مشكلة. حاول مرة أخرى.')]); } $J(['ok' => false, 'error' => $e->getMessage()]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
@@ -131,7 +131,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         's_pending' => t('قيد الكتابة'), 's_draft' => t('مسودة'), 's_approved' => t('معتمد'), 's_rejected' => t('مرفوض'), 's_scheduled' => t('مجدول'), 's_queued' => t('في الطابور'), 's_published' => t('تم النشر'),
         'toBank' => t('افتح مخزون المحتوى'), 'nApproved' => t('%s معتمد في المخزون'), 'f_all' => t('الكل'), 'emptyHere' => t('مفيش منشورات بالفلتر ده.'), 'delPlan' => t('حذف الخطة؟ تُحذف معها مسوداتها ومنشوراتها المعتمدة التي لم تُجدول بعد. المجدول والمنشور يبقى.'),
         'uploading' => t('جارٍ رفع الصور…'), 'imported' => t('تم تحديث %s منشور من الملف (تخطّينا %s).'), 'needGoal' => t('اكتب هدف الحملة.'), 'draftRestored' => t('استرجعنا المسودة التي لم تُرسل.'), 'refMax' => t('حتى 12 صورة.'), 'uploaded' => t('تم رفع الصور.'), 'sum' => ['goal' => t('الهدف'), 'count' => t('عدد المنشورات'), 'aud' => t('الجمهور'), 'svc' => t('الخدمات'), 'lang' => t('اللغة'), 'dial' => t('اللهجة'), 'tone' => t('النبرة'), 'cta' => t('الدعوة للإجراء'), 'refs' => t('صور مرجعية'), 'logo' => t('اللوجو'), 'none' => t('حسب ملف الشركة'), 'on' => t('مركّب'), 'off' => t('بدون'), 'li' => t('النص الطويل'), 'x' => t('النص القصير'), 'img' => t('الصور'), 'vo' => t('الصوت')], 'langN' => ['ar' => t('عربي'), 'en' => 'English', 'both' => t('عربي + English'), 'ar_en' => t('عربي + إنجليزي'), 'en_ar' => t('إنجليزي + عربي'), 'none' => t('بدون نص')], 'dialEx' => ['msa' => t('مثال: نساعد فرق المشتريات على تقليل وقت التوريد دون التضحية بالجودة.'), 'saudi' => t('مثال: نساعد فريق المشتريات يختصر وقت التوريد بدون ما يضحّي بالجودة.'), 'gulf' => t('مثال: نساعد فريق المشتريات يختصر وقت التوريد من دون ما يتأثر المستوى.'), 'emirati' => t('مثال: نساعد فريق المشتريات يختصر وقت التوريد بدون ما تتأثر الجودة.'), 'kuwaiti' => t('مثال: نساعد فريق المشتريات يختصر وقت التوريد بدون ما تنزل الجودة.'), 'egyptian' => t('مثال: بنساعد فريق المشتريات يختصر وقت التوريد من غير ما الجودة تتأثر.'), 'levantine' => t('مثال: منساعد فريق المشتريات يختصر وقت التوريد بدون ما تتأثر الجودة.'), 'maghrebi' => t('مثال: نعاونو فريق المشتريات باش يختصر وقت التوريد بلا ما تنقص الجودة.'), 'white' => t('مثال: نساعد فريق المشتريات يختصر وقت التوريد بدون ما تتأثر الجودة.'), 'other' => t('اكتب اللهجة أو الأسلوب الذي تريده في الخانة.')], 'fSel' => t('%s محدد'), 'genAsk' => t('توليد %s لـ %s منشور؟ يُخصم من رصيد مزوّد الصور/الفيديو.'), 'genAskCar' => t('سيولّد الكاروسيل 5 صور لكل منشور = %s صورة إجمالاً لـ %s منشور، وتُخصم من رصيد مزوّد الصور. يُفضّل توليد صورة واحدة أولاً لاعتماد النمط. متابعة؟'), 'estCost' => t('(تكلفة تقديرية ≈ $%s)'), 'genOne' => t('توليد'), 'kImage' => t('صورة'), 'kVideo' => t('فيديو'), 'kCarousel' => t('كاروسيل (5 صور)'), 'genAdded' => t('بدأ التوليد: %s مهمة. يكمل في الخلفية حتى لو أغلقت الصفحة.'), 'genNone' => t('لا شيء جديد للتوليد (ربما قيد التوليد بالفعل، أو لا يوجد كاروسيل).'),
-        'jBusy' => t('جارٍ التوليد'), 'jDone' => t('جاهز'), 'jFail' => t('فشل'), 'toBankOne' => t('اعتماد وإرسال للمخزون'), 'regenAsk' => t('إعادة كتابة هذا المنشور؟ يُستبدل نصه الحالي ويُستهلك رصيد من الذكاء الاصطناعي.'), 'unregen' => t('استرجاع النص السابق'), 'apAsk' => t('بعض المنشورات المحددة عليها تنبيهات جودة أو ينقصها النص القصير. اعتمادها كما هي؟'), 'fmtText' => t('نص فقط'), 'useFmt' => t('اضغط لاستخدام هذا الشكل في النشر'), 'inUse' => t('المستخدم في النشر'), 'sent' => t('أُرسل %s منشور للمخزون.'), 'logT' => t('سجل التنفيذ المباشر'), 'srcBg' => t('خلفية'), 'srcPage' => t('الصفحة'), 'elapsed' => t('%s ثانية'), 'busyBg' => t('خطوة تعمل في الخلفية، ننتظرها'), 'pdfPages' => t('جارٍ تحويل صفحات PDF إلى صور…'), 'qc' => t('فحص الجودة:'), 'cats' => array_map('t', cpl_categories()),
+        'jBusy' => t('جارٍ التوليد'), 'jDone' => t('جاهز'), 'jFail' => t('فشل'), 'toBankOne' => t('اعتماد وإرسال للمخزون'), 'reFieldAsk' => t('إعادة توليد هذا الحقل؟ يُستبدل نصه الحالي ويُستهلك رصيد من الذكاء الاصطناعي.'), 'reFieldBtn' => t('أعد توليده'), 'enNote' => t('يُكتب بالإنجليزية لأن نماذج الصور والفيديو تفهمها أدق.'), 'tooLong' => t('النص أطول من الحد المسموح (%s حرف).'), 'impWhy' => '', 'regenAsk' => t('إعادة كتابة هذا المنشور؟ يُستبدل نصه الحالي ويُستهلك رصيد من الذكاء الاصطناعي.'), 'unregen' => t('استرجاع النص السابق'), 'apAsk' => t('بعض المنشورات المحددة عليها تنبيهات جودة أو ينقصها النص القصير. اعتمادها كما هي؟'), 'fmtText' => t('نص فقط'), 'useFmt' => t('اضغط لاستخدام هذا الشكل في النشر'), 'inUse' => t('المستخدم في النشر'), 'sent' => t('أُرسل %s منشور للمخزون.'), 'logT' => t('سجل التنفيذ المباشر'), 'srcBg' => t('خلفية'), 'srcPage' => t('الصفحة'), 'elapsed' => t('%s ثانية'), 'busyBg' => t('خطوة تعمل في الخلفية، ننتظرها'), 'pdfPages' => t('جارٍ تحويل صفحات PDF إلى صور…'), 'qc' => t('فحص الجودة:'), 'cats' => array_map('t', cpl_categories()),
         'ilAdj' => t('اضبط اللوجو'), 'ilTitle' => t('ضبط اللوجو على هذه الصورة'), 'ilHint' => t('اسحب اللوجو لأي مكان - حتى خارج حدود الصورة. الخط المتقطع = المنطقة الآمنة.'), 'ilSize' => t('الحجم'), 'ilOp' => t('الشفافية'), 'ilColor' => t('لون اللوجو'), 'ilPlate' => t('خلفية خلف اللوجو'), 'ilSave' => t('حفظ'), 'ilSaved' => t('تم تحديث اللوجو على الصورة.'), 'ilNone' => t('لا يوجد لوجو في ملف الشركة.'), 'ilBusy' => t('جارٍ إعادة التركيب…'),
         'itAdj' => t('صمّم'), 'itReDo' => t('أعد التصميم'), 'itSaved' => t('تم حفظ التصميم ✓'),
         'layoutErr' => t('يوجد نص خارج حدود التصميم. قصّر النص أو كبّر المربع أو حرّكه للداخل قبل الحفظ.'), 'layoutWarn' => t('تنبيه: حجم بعض النصوص صغير وقد يصعب قراءته.'),
@@ -170,9 +170,9 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       <span class="text-sm text-ink-500 min-w-0 flex-1 truncate cpl-goal" role="button" tabindex="0" title="<?= e(t('اضغط لعرض الهدف كاملًا')) ?>" onclick="this.classList.toggle('truncate')"><?= e((string)$plan['goal']) ?></span>
       <button type="button" id="cp-cost-btn" class="btn-ghost !py-1.5" title="<?= e(t('تكلفة الذكاء لهذه الحملة')) ?>"><?= ui_icon('tag', 'w-4 h-4') ?><?= e(t('التكلفة')) ?></button>
       <a class="btn-primary !py-1.5" href="<?= e(url('content_plan', ['plan' => $plan['id'], 'export' => 'xlsx'])) ?>"><?= e(t('تنزيل Excel')) ?></a>
-      <label class="btn-ghost !py-1.5 cursor-pointer" title="<?= e(t('عدّل الملف في Excel ثم ارفعه هنا لتحديث النصوص والحالات.')) ?>"><input id="cp-imp" type="file" accept=".xlsx" class="hidden"><?= e(t('رفع Excel معدّل')) ?></label>
       <details class="relative cpl-more"><summary class="btn-ghost !py-1.5 cursor-pointer"><?= e(t('خيارات أخرى')) ?> <?= ui_icon('chevron-down', 'w-4 h-4') ?></summary>
         <div class="cpl-more-m">
+          <label class="cursor-pointer" title="<?= e(t('عدّل الملف في Excel ثم ارفعه هنا لتحديث النصوص والحالات.')) ?>"><input id="cp-imp" type="file" accept=".xlsx" class="hidden"><?= e(t('رفع Excel معدّل')) ?></label>
           <a href="<?= e(url('content_plan', ['plan' => $plan['id'], 'export' => 'html'])) ?>"><?= e(t('تنزيل HTML')) ?></a>
           <a href="<?= e(url('content_plan', ['plan' => $plan['id'], 'export' => 'csv'])) ?>"><?= e(t('تنزيل CSV')) ?></a>
           <button type="button" id="cp-del" class="text-red-600"><?= e(t('حذف الخطة')) ?></button>
@@ -223,7 +223,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
     <div id="cpx-stats" class="hidden"></div>
     <div id="cp-bar" class="hidden sticky top-2 z-10 card p-2 mb-3 flex flex-wrap items-center gap-2 text-sm">
       <label class="flex items-center gap-1.5 px-2"><input type="checkbox" id="cp-all"><?= e($T['all']) ?></label>
-      <select id="cp-f" class="input !mt-0 !py-1 !w-auto text-sm"><option value=""><?= e($T['f_all']) ?></option><?php foreach (['draft', 'approved', 'rejected'] as $s): ?><option value="<?= $s ?>"><?= e($T['s_' . $s]) ?></option><?php endforeach; ?><option value="qc"><?= e(t('يحتاج مراجعة (فحص الجودة)')) ?></option></select>
+      <select id="cp-f" class="input !mt-0 !py-1 !w-auto text-sm"><option value=""><?= e($T['f_all']) ?></option><?php foreach (['draft', 'approved', 'rejected'] as $s): ?><option value="<?= $s ?>"><?= e($T['s_' . $s]) ?></option><?php endforeach; ?><option value="qc"><?= e(t('يحتاج مراجعة')) ?></option></select>
       <input id="cp-q" type="search" class="input !mt-0 !py-1 !w-44 text-sm" placeholder="<?= e(t('بحث في المنشورات…')) ?>">
       <div class="inline-flex rounded-lg border border-ink-200 overflow-hidden">
         <button type="button" id="cp-v-list" class="px-2.5 py-1 text-sm bg-brand-50 text-brand-700" title="<?= e(t('قائمة')) ?>" aria-label="<?= e(t('قائمة')) ?>"><?= ui_icon('list', 'w-4 h-4') ?></button>
@@ -259,7 +259,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       </div>
     </div>
     <!-- محرّر بسيط: تحريك النص واللوجو فقط -->
-    <div id="cp-itxt" class="hidden fixed inset-0 z-[70] bg-ink-900 flex flex-col sm:flex-row" dir="rtl">
+    <div id="cp-itxt" class="hidden fixed inset-0 z-[70] bg-ink-900 flex flex-col sm:flex-row">
       <div class="order-1 flex-1 min-h-0 grid place-items-center p-3 overflow-auto">
         <div id="it-cwrap" style="width:min(92%,440px);max-height:88vh">
           <canvas id="it-canvas" class="rounded-xl shadow-2xl touch-none"></canvas>
@@ -454,7 +454,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
             <?php foreach (cpl_layouts() as $lk => $ll): ?>
             <label class="shrink-0 cursor-pointer"><input type="radio" name="layout" value="<?= e($lk) ?>" class="peer sr-only" <?= $lk === 'full' ? 'checked' : '' ?>>
               <span class="flex flex-col items-center gap-1 w-24 rounded-xl border border-ink-200 p-1.5 transition hover:border-brand-300 peer-checked:border-brand-500 peer-checked:bg-brand-50">
-                <span class="w-full h-14 rounded-lg relative overflow-hidden bg-ink-900 grid place-items-center text-[9px] text-white/70"><?= $lk === 'auto' ? '✨' : e($ll) ?></span>
+                <span class="w-full h-14 rounded-lg relative overflow-hidden bg-ink-900 grid place-items-center text-[9px] text-white/70"><?= $lk === 'auto' ? '' : e($ll) ?></span>
                 <span class="text-[11px] font-semibold text-center leading-tight"><?= e($ll) ?></span>
               </span>
             </label>
@@ -534,7 +534,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         </div>
         <?php endif; ?>
       </div>
-      <div id="cp-text-group" class="flex items-center gap-2 pt-2"><span class="text-base">🔤</span><h3 class="text-base font-bold text-ink-900"><?= e(t('إعدادات النص على التصميم')) ?></h3><span class="h-px flex-1 bg-ink-100"></span></div>
+      <div id="cp-text-group" class="flex items-center gap-2 pt-2"><h3 class="text-base font-bold text-ink-900"><?= e(t('إعدادات النص على التصميم')) ?></h3><span class="h-px flex-1 bg-ink-100"></span></div>
       <?php $cpFonts = ['auto' => [t('تلقائي (من الريفرنس/الهوية)'), ''], 'Cairo' => ['Cairo', 'geometric humanist sans, clean and modern'], 'Alexandria' => ['Alexandria', 'clean modern geometric sans'], 'Tajawal' => ['Tajawal', 'modern geometric sans, friendly'], 'Almarai' => ['Almarai', 'neutral rounded sans, highly legible'], 'Changa' => ['Changa', 'bold condensed display'], 'El Messiri' => ['El Messiri', 'elegant contemporary with calligraphic touch'], 'Reem Kufi' => ['Reem Kufi', 'kufic geometric display'], 'Amiri' => ['Amiri', 'classic Naskh serif, editorial'], 'Lateef' => ['Lateef', 'traditional Arabic'], 'IBM Plex Sans Arabic' => ['IBM Plex Sans Arabic', 'technical corporate sans']]; ?>
       <div id="cp-font-wrap">
         <span class="label"><?= e(t('خط العناوين')) ?></span>
@@ -574,11 +574,11 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       </div>
       <aside class="cpw-side">
         <div class="cpw-prog">
-          <div class="cpw-prog-top"><span><?= e(lang() === 'en' ? 'Progress' : 'التقدّم') ?></span><b id="cp-progn">1 / 5</b></div>
+          <div class="cpw-prog-top"><span><?= e(t('التقدّم')) ?></span><b id="cp-progn">1 / 5</b></div>
           <div class="cpw-prog-bar"><i id="cp-progfill"></i></div>
         </div>
         <div class="cpw-pv">
-          <div class="cpw-pv-h"><i></i> <?= e(lang() === 'en' ? 'Live preview · nothing is charged yet' : 'معاينة حيّة · قبل استهلاك أي رصيد') ?></div>
+          <div class="cpw-pv-h"><i></i> <?= e(t('معاينة حيّة · قبل استهلاك أي رصيد')) ?></div>
           <div id="cp-preview" class="grid place-items-center"></div>
         </div>
         <div id="cp-est" class="cpw-est"></div>

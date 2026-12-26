@@ -39,9 +39,9 @@
     var t = i.topic || {}, can = i.status !== 'published';
     var st = i.status === 'scheduled' ? fmt(T.s_scheduled, String(i.scheduled_at || '').slice(0, 16).replace('T', ' ')) : T['s_' + i.status];
     var pen = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>';
-    var head = '<header class="flex items-start gap-2">' + (can ? '<input type="checkbox" class="cb-sel mt-1"' + (sel[i.id] ? ' checked' : '') + '>' : '')
+    var head = '<header class="flex items-start gap-2">' + (can ? '<input type="checkbox" class="cb-sel mt-1" aria-label="' + esc(T.selOne) + '"' + (sel[i.id] ? ' checked' : '') + '>' : '')
       + '<button type="button" class="cb-view min-w-0 flex-1 text-start" title="' + esc(T.viewBtn) + '"><b class="block truncate">' + esc(t.title || '') + '</b><span class="text-[11px] text-ink-400">' + esc(C.plans[i.plan_id] || '') + '</span></button>'
-      + '<span class="badge ' + (i.status === 'published' ? 'badge-green' : i.status === 'approved' ? '' : 'badge-amber') + '">' + esc(st) + '</span>'
+      + (i.status === 'approved' ? ((i.qc || []).length ? '<span class="badge badge-amber" title="' + esc(i.qc.join(' · ')) + '">' + esc(fmt(T.qc, i.qc.length)) + '</span>' : '') : '<span class="badge ' + (i.status === 'published' ? 'badge-green' : 'badge-amber') + '">' + esc(st) + '</span>')
       + (can ? '<button type="button" class="cb-editbtn shrink-0 text-ink-400 hover:text-brand-600 p-1 -m-1 rounded-lg" title="' + esc(T.editBtn) + '" aria-label="' + esc(T.editBtn) + '">' + pen + '</button>' : '') + '</header>';
     var err = i.pub_error ? '<p class="cb-err">' + esc(i.pub_error) + '</p>' : '';
     return '<article class="cb-card card p-3 flex flex-col gap-2 min-w-0" data-id="' + i.id + '">' + head
@@ -135,7 +135,10 @@
   function run(type, times) {
     var a = accs(), list2 = ids(); if (!a.length) return toast(T.noAcc, 'error');
     $$('button', bar).forEach(function (b) { b.disabled = true; });
-    return post({ action: 'publish', type: type, ids: JSON.stringify(list2), accounts: JSON.stringify(a), times: JSON.stringify(times || []) }).then(function (j) {
+    var all = { ok: true, results: [] }, tm = times || [], tot = list2.length;
+    function part(k) { if (k >= tot) return Promise.resolve(all);
+      return post({ action: 'publish', type: type, ids: JSON.stringify(list2.slice(k, k + 5)), accounts: JSON.stringify(a), times: JSON.stringify(tm.slice(k, k + 5)) }).then(function (j) { if (!j.ok) { if (!all.results.length) return j; all.err = j.error; return all; } all.results = all.results.concat(j.results || []); if (tot > 5) toast(Math.min(k + 5, tot) + ' / ' + tot, 'info'); return part(k + 5); }); }
+    return part(0).then(function (j) {
       $$('button', bar).forEach(function (b) { b.disabled = false; });
       if (!j.ok) return toast(j.error || T.err, 'error');
       var ok = 0, bad = 0, gone = {}; j.results.forEach(function (r) { var it = items.find(function (x) { return x.id === r.id; }); if (!it) return;
@@ -150,6 +153,7 @@
   bar.addEventListener('click', function (e) {
     var b = e.target.closest('[data-do]'); if (!b) return; var d = b.dataset.do;
     if (d === 'back') return post({ action: 'back', ids: JSON.stringify(ids()) }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); items = items.filter(function (x) { return !sel[x.id] || x.status !== 'approved'; }); sel = {}; paint(); });
+    if (!C.conn && (d === 'now' || d === 'queue' || d === 'sched')) return toast(C.noConn, 'error');
     if (d === 'sched') { $('#cb-sch').classList.toggle('hidden'); return; }
     var pre = noImgWarn() ? T.noImg + '\n\n' : '';
     if (d === 'now') return ask(pre + fmt(T.askNow, ids().length, accs().length)).then(function (ok) { if (ok) run('now'); });

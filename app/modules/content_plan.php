@@ -443,7 +443,7 @@ function cpl_do_visual(array $p): void
 function cpl_log(int $id, string $msg, string $kind = 'info'): void
 {
     try { $st = db()->prepare('SELECT log FROM cp_plans WHERE id = ?'); $st->execute([$id]); $l = json_decode((string)$st->fetchColumn(), true) ?: [];
-        $l[] = ['t' => date('H:i:s'), 'm' => mb_substr($msg, 0, 400), 'k' => $kind, 'src' => PHP_SAPI === 'cli' || !empty($GLOBALS['cpl_cron']) ? 'bg' : 'page'];
+        $l[] = ['t' => date('d/m H:i:s'), 'm' => mb_substr($msg, 0, 400), 'k' => $kind, 'src' => PHP_SAPI === 'cli' || !empty($GLOBALS['cpl_cron']) ? 'bg' : 'page'];
         db()->prepare('UPDATE cp_plans SET log = ? WHERE id = ?')->execute([json_encode(array_slice($l, -200), JSON_UNESCAPED_UNICODE), $id]); } catch (Throwable $e) {}
 }
 
@@ -846,12 +846,12 @@ function cpl_import_xlsx(int $planId, string $path): array
     $head = array_map('trim', $sh[0]); $cols = cpl_xlsx_cols(); $idx = [];
     foreach ($cols as $k => $h) { $i = array_search($h, $head, true); if ($i !== false) $idx[$k] = $i; }
     if (!isset($idx['id'])) throw new RuntimeException(t('عمود ID غير موجود. استخدم الملف الذي نزّلته من هنا.'));
-    $stMap = ['approve' => 'approved', 'reject' => 'rejected', 'معتمده' => 'approved', 'اعتماد' => 'approved', 'رفض' => 'rejected', cpl_status_label('approved') => 'approved', cpl_status_label('rejected') => 'rejected', cpl_status_label('draft') => 'draft', 'approved' => 'approved', 'rejected' => 'rejected', 'draft' => 'draft', 'معتمد' => 'approved', 'مرفوض' => 'rejected', 'مسودة' => 'draft'];
+    $stMap = ['approved' => 'approved', 'rejected' => 'rejected', 'draft' => 'draft', 'معتمد' => 'approved', 'معتمدة' => 'approved', 'مقبول' => 'approved', 'موافق' => 'approved', 'مرفوض' => 'rejected', 'مرفوضة' => 'rejected', 'مسودة' => 'draft', 'مسوده' => 'draft', 'approve' => 'approved', 'reject' => 'rejected', 'معتمده' => 'approved', 'اعتماد' => 'approved', 'رفض' => 'rejected', cpl_status_label('approved') => 'approved', cpl_status_label('rejected') => 'rejected', cpl_status_label('draft') => 'draft', 'approved' => 'approved', 'rejected' => 'rejected', 'draft' => 'draft', 'معتمد' => 'approved', 'مرفوض' => 'rejected', 'مسودة' => 'draft'];
     $up = 0; $skip = 0;
     foreach (array_slice($sh, 1) as $row) {
         $it = cpl_item((int)($row[$idx['id']] ?? 0)); if (!$it || $it['plan_id'] !== $planId || $it['linkedin'] === null || !in_array($it['status'], ['draft', 'approved', 'rejected'], true)) { $skip++; continue; }
         $g = function ($k) use ($row, $idx) { return isset($idx[$k]) ? (string)($row[$idx[$k]] ?? '') : null; };
-        $f = []; foreach (['linkedin', 'x', 'headline', 'image_prompt', 'video_prompt'] as $k) if (($v = $g($k)) !== null && trim($v) !== '') $f[$k] = $v;
+        $f = []; foreach (['linkedin', 'x', 'headline', 'image_prompt', 'video_prompt'] as $k) if (($v = $g($k)) !== null && trim($v) !== '') $f[$k] = (trim($v) === '-' && $k !== 'linkedin') ? '' : $v;
         cpl_save_item($it['id'], $f);
         $car = $it['carousel']; $ch = false;
         for ($s = 0; $s < 5; $s++) { $v = $g('s' . ($s + 1)); if ($v === null || trim($v) === '' || !isset($car[$s])) continue; $ln = preg_split('/\R/u', trim($v)); $vis = '';
