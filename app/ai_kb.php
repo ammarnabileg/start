@@ -89,8 +89,29 @@ function kb_get(int $wid): array
     return $cache[$wid] = $out;
 }
 
+function kb_hist_table(): void
+{
+    static $ok = false; if ($ok) return; $ok = true;
+    db()->exec("CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
 function kb_save(int $wid, string $section, array $data): void
 {
+    // نسخة سابقة من القسم قبل الكتابة فوقه: واحدة كل 10 دقائق على الأكثر، وآخر 20 نسخة لكل قسم
+    try {
+        $new = json_encode($data, JSON_UNESCAPED_UNICODE);
+        $o = db()->prepare('SELECT data FROM kb_sections WHERE workspace_id = ? AND section = ?'); $o->execute([$wid, $section]); $old = $o->fetchColumn();
+        if ($old !== false && (string)$old !== $new && trim((string)$old, "[]{} \n") !== '') {
+            kb_hist_table();
+            $l = db()->prepare('SELECT created_at FROM kb_history WHERE workspace_id = ? AND section = ? ORDER BY id DESC LIMIT 1'); $l->execute([$wid, $section]); $last = $l->fetchColumn();
+            if ($last === false || time() - strtotime((string)$last) > 600) {
+                $uid = function_exists('current_user') && !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
+                db()->prepare('INSERT INTO kb_history (workspace_id, section, data, user_id) VALUES (?, ?, ?, ?)')->execute([$wid, $section, (string)$old, $uid]);
+                $k = db()->prepare('SELECT id FROM kb_history WHERE workspace_id = ? AND section = ? ORDER BY id DESC LIMIT 1 OFFSET 20'); $k->execute([$wid, $section]); $cut = $k->fetchColumn();
+                if ($cut !== false) db()->prepare('DELETE FROM kb_history WHERE workspace_id = ? AND section = ? AND id <= ?')->execute([$wid, $section, (int)$cut]);
+            }
+        }
+    } catch (Throwable $e) { error_log('kb_history: ' . $e->getMessage()); }
     db()->prepare("INSERT INTO kb_sections (workspace_id, section, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")
         ->execute([$wid, $section, json_encode($data, JSON_UNESCAPED_UNICODE)]);
 }

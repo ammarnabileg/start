@@ -2482,3 +2482,24 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
   .dz-ib.dz-ibl{padding:0;width:1.75rem;justify-content:center}
   .dz-pages{padding-inline-end:4.5rem}
 }
+
+/* قاعدة المعرفة: مراجعة */
+.kb-saved.kb-bad{color:rgb(185 28 28)}
+.kb-head>.flex-1{flex:1 1 calc(100% - 6rem)}
+.kb-head>details>summary{width:100%;justify-content:center}
+#kb .text-\[10px\]{font-size:11px}
+.kb-undobar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem .75rem;border-radius:.75rem;background:#111827;color:#fff;font-size:.8rem}
+.kb-undobar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kb-undobar button{font-weight:700;text-decoration:underline;flex:none}
+.kb-hdlg{width:min(480px,94vw);max-height:80vh;padding:0;border:1px solid rgb(var(--ink-200));border-radius:1rem;background:rgb(var(--surface));color:rgb(var(--ink-900));overflow:auto}
+.kb-hdlg::backdrop{background:rgb(0 0 0/.45)}
+.kb-hdlg-h{display:flex;align-items:center;justify-content:space-between;padding:.8rem 1rem;border-bottom:1px solid rgb(var(--ink-200))}
+.kb-hdlg-h button{width:2rem;height:2rem;border-radius:.5rem;font-size:1.2rem;color:rgb(var(--ink-500))}
+.kb-hdlg-h button:hover{background:rgb(var(--ink-100))}
+.kb-hdlg-n,.kb-hdlg-e{padding:.7rem 1rem;font-size:.78rem;color:rgb(var(--ink-500))}
+.kb-hdlg ul{padding:0 1rem 1rem}
+.kb-hdlg li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.55rem 0;border-top:1px solid rgb(var(--ink-100));font-size:.82rem}
+@media (min-width:1024px){#kb-nav .kb-tab>span.flex-1{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}}
+#kb-sel{display:none}
+@media (max-width:1023px){#kb-nav{display:none}#kb-sel{display:block;margin-top:0;font-weight:600}}
+@media (max-width:639px){.kb-head>details,.kb-head>button{flex:1 1 calc(50% - .65rem);justify-content:center;min-width:0}.kb-head>button,.kb-head>details>summary{padding-inline:.5rem;font-size:.8rem}.kb-hist{display:none}}

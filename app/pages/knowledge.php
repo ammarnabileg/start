@@ -14,7 +14,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // باستمرار) لحد ما العملية تخلص. بنقفل كتابة الجلسة بدري (الصلاحيات اتقرت فوق) فالموقع مايهنجش.
     session_write_close();
     @set_time_limit(180);
-    $str = function ($v, $max = 4000) { return mb_substr(trim((string)$v), 0, $max); };
+    $cutN = 0;
+    $str = function ($v, $max = 4000) use (&$cutN) { $v = trim((string)$v); if (mb_strlen($v) > $max) $cutN++; return mb_substr($v, 0, $max); };
+    $kbErr = function (Throwable $e, string $what) { error_log('knowledge ' . $what . ': ' . $e->getMessage()); $m = trim((string)preg_replace('~https?://\S+|\b(sk|key|pk)[-_][\w-]{8,}|\{.*\}~su', '', $e->getMessage())); return $m !== '' && mb_strlen($m) <= 180 && !preg_match('/cURL|SQLSTATE|Stack trace|line \d+/i', $m) ? $m : t('تعذّر تنفيذ الطلب الآن. حاول مرة أخرى بعد قليل.'); };
 
     // ملء الملف من الموقع: اقتراحات + تطبيق اللي المستخدم يختاره (من غير ذكاء اصطناعي)
     $kbGroups = function (array $r) use ($wid, $schema) {
@@ -72,6 +74,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sec = (string)($_POST['section'] ?? '');
         if (!isset($schema[$sec])) $json(['error' => t('طلب غير صحيح.')], 400);
         $type = $schema[$sec]['type'];
+        $rvq = db()->prepare('SELECT updated_at FROM kb_sections WHERE workspace_id = ? AND section = ?'); $rvq->execute([$wid, $sec]); $curRev = (string)($rvq->fetchColumn() ?: '');
+        if (isset($_POST['base']) && empty($_POST['force']) && $curRev !== '' && (string)$_POST['base'] !== $curRev) $json(['ok' => false, 'conflict' => true, 'error' => t('عُدّل هذا القسم من نافذة أو مستخدم آخر بعد أن فتحته.')]);
+        $rowsCut = 0; $badEm = [];
         $in = (array)($_POST['d'] ?? []);
         switch ($type) {
             case 'fields':
@@ -87,6 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     foreach (array_keys($schema[$sec]['cols']) as $c) $row[$c] = $str($r[$c] ?? '', 2000);
                     if (implode('', $row) !== '') $rows[] = $row;
                 }
+                $rowsCut = max(0, count($rows) - 3000);
                 $data = ['rows' => array_slice($rows, 0, 3000)];
                 break;
             case 'tone':
@@ -101,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'escalation':
                 $emails = array_filter(array_map('trim', preg_split('/[,;\s]+/', (string)($in['email'] ?? ''))));
-                foreach ($emails as $em) if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $json(['error' => t('الإيميل مش صحيح: %s', $em)], 422);
+                foreach ($emails as $ei => $em) if (!filter_var($em, FILTER_VALIDATE_EMAIL)) { $badEm[] = $em; unset($emails[$ei]); } // العنوان الخاطئ يُستبعد وحده ويبقى باقي القسم محفوظًا
                 $data = ['email' => implode(', ', $emails), 'triggers' => array_values(array_intersect((array)($in['triggers'] ?? []), array_keys(kb_trigger_options()))),
                     'keywords' => $str($in['keywords'] ?? '', 1000), 'message' => $str($in['message'] ?? '', 600)];
                 break;
@@ -110,7 +116,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         kb_save($wid, $sec, $data);
         log_activity('kb.save', $sec);
-        $json(['ok' => true, 'filled' => kb_filled($data, $type)]);
+        $rvq->execute([$wid, $sec]);
+        $notes = [];
+        if ($cutN) $notes[] = t('بعض الخانات تجاوزت الحد الأقصى للطول فقُصّت عند الحفظ.');
+        if ($rowsCut) $notes[] = t('الحد الأقصى 3000 صف؛ لم تُحفظ آخر %s صف.', $rowsCut);
+        if ($badEm) $notes[] = t('عناوين بريد غير صحيحة لم تُحفظ: %s', implode('، ', array_slice($badEm, 0, 3)));
+        $json(['ok' => true, 'filled' => kb_filled($data, $type), 'rev' => (string)($rvq->fetchColumn() ?: ''), 'note' => implode(' ', $notes), 'at' => date('H:i')]);
+    }
+
+    if ($action === 'kb_hist_list') {
+        $sec = (string)($_POST['section'] ?? ''); if (!isset($schema[$sec])) $json(['error' => t('طلب غير صحيح.')], 400);
+        kb_hist_table(); $st = db()->prepare('SELECT h.id, h.created_at, CHAR_LENGTH(h.data) n, u.name FROM kb_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? AND h.section = ? ORDER BY h.id DESC LIMIT 20'); $st->execute([$wid, $sec]);
+        $json(['ok' => true, 'items' => array_map(function ($r) { return ['id' => (int)$r['id'], 'at' => fmt_date($r['created_at'], 'd/m/Y H:i'), 'by' => (string)($r['name'] ?? ''), 'n' => (int)$r['n']]; }, $st->fetchAll())]);
+    }
+    if ($action === 'kb_hist_restore') {
+        kb_hist_table(); $st = db()->prepare('SELECT section, data FROM kb_history WHERE id = ? AND workspace_id = ?'); $st->execute([(int)($_POST['id'] ?? 0), $wid]); $h = $st->fetch();
+        $hd = $h ? json_decode((string)$h['data'], true) : null; if (!$h || !isset($schema[$h['section']]) || !is_array($hd)) $json(['error' => t('طلب غير صحيح.')], 404);
+        kb_save($wid, (string)$h['section'], $hd); log_activity('kb.restore', (string)$h['section']); $json(['ok' => true]);
     }
 
     if ($action === 'kb_upload' && empty($_FILES['file']) && isset($_POST['client_text'], $_POST['client_name'])) {
@@ -119,12 +141,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         $text = kb_clean((string)$_POST['client_text']);
         if (!in_array($ext, ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'bmp'], true) || mb_strlen(preg_replace('/\s+/u', '', $text)) < 15) $json(['error' => t('فشل رفع الملف.')], 422);
-        $text = mb_substr($text, 0, 200000);
+        $tcut = mb_strlen($text) > 200000; $text = mb_substr($text, 0, 200000);
         $method = preg_replace('/[^a-z+]/', '', (string)($_POST['client_method'] ?? '')) ?: 'browser';
         $mime = $ext === 'pdf' ? 'application/pdf' : 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext);
         try { kb_file_store($wid, $name, $mime, (int)($_POST['client_size'] ?? 0), $method, $text); } catch (RuntimeException $e) { $json(['ok' => false, 'error' => $e->getMessage()]); }
         log_activity('kb.file', $name);
-        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600)]);
+        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600), 'cut' => $tcut]);
     }
 
     if ($action === 'kb_upload') {
@@ -138,11 +160,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             $json(['error' => $name . ': ' . $e->getMessage()], 422);
         }
-        $text = mb_substr($text, 0, 200000);
+        $tcut = mb_strlen($text) > 200000; $text = mb_substr($text, 0, 200000);
         try { kb_file_store($wid, $name, $mime, (int)$f['size'], $method, $text); } catch (RuntimeException $e) { $json(['ok' => false, 'error' => $e->getMessage()]); }
         kb_orig_save($wid, (int)$GLOBALS['kb_last_id'], $f['tmp_name'], $name);
         log_activity('kb.file', $name);
-        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600)]);
+        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600), 'cut' => $tcut]);
     }
 
     // الملف الأصلي بيترفع على أجزاء صغيرة (عشان حد الرفع في الاستضافة)
@@ -182,9 +204,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $o = $row ? kb_orig($wid, $id) : null; if (!$o) $json(['error' => t('فشل رفع الملف.')], 404);
         $ext = pathinfo($o, PATHINFO_EXTENSION); $nm = preg_replace('/\.[^.]*$/', '', (string)$row['name']) . '.' . $ext;
         try { [$text, $method] = kb_extract($o, $nm, (string)mime_content_type($o), null); } catch (Throwable $e) { $json(['error' => $e->getMessage()], 422); }
-        $text = mb_substr($text, 0, 200000);
+        $tcut = mb_strlen($text) > 200000; $text = mb_substr($text, 0, 200000);
         db()->prepare("UPDATE kb_files SET method = ?, content = ? WHERE id = ? AND workspace_id = ?")->execute([$method, $text, $id, $wid]);
-        $json(['ok' => true, 'id' => $id, 'chars' => mb_strlen($text), 'method' => $method]);
+        $json(['ok' => true, 'id' => $id, 'chars' => mb_strlen($text), 'method' => $method, 'cut' => $tcut]);
     }
 
     if ($action === 'kb_file_rename') {
@@ -214,7 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mm = db()->prepare('SELECT method FROM kb_files WHERE id = ? AND workspace_id = ?'); $mm->execute([$id, $wid]); if ($mm->fetchColumn() === 'auto_brief') $json(['ok' => false, 'error' => t('هذا الملف مرجع تلقائي للذكاء الاصطناعي ويتحدّث وحده؛ لا يمكن تعديله.')], 403);
         if ($action === 'kb_file_delete') { db()->prepare("DELETE FROM kb_files WHERE id = ? AND workspace_id = ?")->execute([$id, $wid]); db()->prepare("DELETE FROM kb_chunks WHERE file_id = ? AND workspace_id = ?")->execute([$id, $wid]); kb_orig_del($wid, $id); }
         elseif ($action === 'kb_file_save') {
-            $nc = mb_substr((string)($_POST['content'] ?? ''), 0, 4000000);
+            $ncCut = mb_strlen((string)($_POST['content'] ?? '')) > 4000000; $nc = mb_substr((string)($_POST['content'] ?? ''), 0, 4000000);
             $ck = db()->prepare('SELECT chunked FROM kb_files WHERE id = ? AND workspace_id = ?'); $ck->execute([$id, $wid]);
             if ((int)$ck->fetchColumn() && function_exists('kb_chunks')) { // ملف مجزّأ: نعيد تجزئته فعليًا عشان التعديل يوصل للذكاء الاصطناعي
                 db()->prepare('DELETE FROM kb_chunks WHERE file_id = ? AND workspace_id = ?')->execute([$id, $wid]);
@@ -226,7 +248,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         else db()->prepare("UPDATE kb_files SET enabled = ? WHERE id = ? AND workspace_id = ?")->execute([($_POST['on'] ?? '') === '1' ? 1 : 0, $id, $wid]);
-        $json(['ok' => true]);
+        $json(['ok' => true, 'cut' => !empty($ncCut)]);
     }
 
     // ملء قسم بالذكاء الاصطناعي من الملفات والأقسام التانية وبيانات الحساب. بيرجع اقتراح، مش بيحفظ.
@@ -234,6 +256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); // الأجزاء تُطلب بالتوازي: لا ينتظر أحدها قفل الجلسة حتى تنتهي مهلة الخادم
         $sec = (string)($_POST['section'] ?? '');
         if (!isset($schema[$sec])) $json(['error' => t('طلب غير صحيح.')], 400);
+        if (!can('ai.use')) $json(['error' => t('استخدام الذكاء الاصطناعي غير متاح لدورك.')], 403);
         if (!ai_connection()) $json(['error' => t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).')], 422);
         $type = $schema[$sec]['type'];
         $lang = lang() === 'ar' ? 'Modern Standard Arabic (العربية الفصحى المبسطة), never colloquial dialect' : 'English';
@@ -394,7 +417,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (is_array($d)) { $d = kb_strip_unsourced_prices($d, $user); if (in_array($sec, ['contact', 'hours'], true)) $d = kb_strip_unsourced_facts($d, $user); }
             if (!is_array($d) && in_array($type, ['text', 'list'], true) && trim((string)$r['text']) !== '') $d = kb_strip_unsourced_prices(['text' => trim(preg_replace('/^```\w*|```$/m', '', (string)$r['text']))], $user);
         } catch (Throwable $e) {
-            error_log('kb_fill ' . ($sec ?? '') . ': ' . $e->getMessage()); $json(['error' => $e->getMessage()], 502);
+            $json(['error' => $kbErr($e, 'fill ' . ($sec ?? ''))], 502);
         }
         if (is_array($d) && !kb_fill_has($d)) $json(['error' => t('الموديل رجّع الخانات فاضية. غالبًا الموديل ضعيف على المهمة دي: جرّب موديل أقوى لمهمة "التحليل والتلخيص" من صفحة الذكاء الاصطناعي، أو ارفع ملفات عن الشركة الأول.') . ' (' . ($r['model'] ?? '') . ')'], 502);
         if (!is_array($d)) $json(['error' => t('الموديل لم يرجع اقتراحًا مفهومًا. جرّب مرة أخرى أو موديلًا أقوى.') . ' (' . ($r['model'] ?? '') . (trim((string)($r['text'] ?? '')) === '' ? ' · ' . t('رد فارغ') : '') . ')'], 502);
@@ -403,6 +426,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'kb_test') {
+        if (!can('ai.use')) $json(['error' => t('استخدام الذكاء الاصطناعي غير متاح لدورك.')], 403);
         if (!ai_connection()) $json(['error' => t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).')], 422);
         $msg = $str($_POST['message'] ?? '', 2000);
         if ($msg === '') $json(['error' => t('اكتب رسالة العميل أولًا.')], 422);
@@ -410,7 +434,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $d = kb_decide($wid, $msg, ($_POST['channel'] ?? '') === 'comment' ? 'comment' : 'message');
             $json($d + ['ok' => true]);
         } catch (Throwable $e) {
-            error_log('kb_fill ' . ($sec ?? '') . ': ' . $e->getMessage()); $json(['error' => $e->getMessage()], 502);
+            $json(['error' => $kbErr($e, 'test')], 502);
         }
     }
     if (empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) $json(['error' => t('الملف أكبر من المسموح على السيرفر (%s ميجا) ومش قادر أقرا نصه في المتصفح. صغّر الملف أو قسّمه.', (string)round(kb_upload_limit() / 1048576, 1))], 413);
@@ -419,6 +443,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // تحميل قاعدة المعرفة كملف (Markdown لـ Claude / ChatGPT، أو JSON)
 if (isset($_GET['export'])) {
+    if (!$canEdit && empty($_GET['nofiles'])) { http_response_code(403); exit(t('التصدير الكامل مع نصوص الملفات متاح لمن يملك تعديل قاعدة المعرفة.')); }
     $fmt = $_GET['export'] === 'json' ? 'json' : 'md';
     $slug = trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', (string)(ws('name') ?? '')), '-'); $fn = 'knowledge-base-' . ($slug !== '' ? $slug . '-' : '') . date('Y-m-d') . '.' . $fmt;
     header('Content-Type: ' . ($fmt === 'json' ? 'application/json' : 'text/markdown') . '; charset=utf-8');
@@ -432,8 +457,9 @@ $st = db()->prepare("SELECT id, name, size, method, enabled, GREATEST(chars, CHA
 $st->execute([$wid]);
 $files = $st->fetchAll();
 
-if (function_exists('cpl_brief_refresh_if_stale') && $canEdit) { try { cpl_brief_refresh_if_stale($wid); } catch (Throwable $e) {} db()->prepare("UPDATE kb_files SET enabled = 1 WHERE workspace_id = ? AND method = 'auto_brief' AND enabled <> 1")->execute([$wid]); $st->execute([$wid]); $files = $st->fetchAll(); }
-render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $kb, $files, $canEdit) {
+if (function_exists('cpl_brief_refresh_if_stale') && $canEdit && time() - (int)($_SESSION['kb_maint_' . $wid] ?? 0) > 600) { $_SESSION['kb_maint_' . $wid] = time(); try { cpl_brief_refresh_if_stale($wid); } catch (Throwable $e) {} db()->prepare("UPDATE kb_files SET enabled = 1 WHERE workspace_id = ? AND method = 'auto_brief' AND enabled <> 1")->execute([$wid]); $st->execute([$wid]); $files = $st->fetchAll(); }
+$revs = []; $rq = db()->prepare('SELECT section, updated_at FROM kb_sections WHERE workspace_id = ?'); $rq->execute([$wid]); foreach ($rq->fetchAll() as $rr) $revs[$rr['section']] = (string)$rr['updated_at'];
+render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $kb, $files, $canEdit, $revs) {
     $filled = 0; foreach ($schema as $k => $s) if (kb_filled($kb[$k] ?? [], $s['type'])) $filled++;
     $total = count($schema) + 1; $done = $filled + ($files ? 1 : 0);
     $ico = function ($d) { return '<svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="' . $d . '"/></svg>'; };
@@ -446,26 +472,27 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
     $dis = $canEdit ? '' : 'disabled';
     ?>
 
-    <div class="card p-5 mb-5 flex flex-wrap items-center gap-5">
-      <div class="relative w-16 h-16 shrink-0">
+    <div class="card kb-head p-5 mb-5 flex flex-wrap items-center gap-5">
+      <div class="relative w-16 h-16 shrink-0" title="<?= e(t('%s من %s قسمًا مكتملًا', (string)$done, (string)$total)) ?>">
         <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="rgb(var(--ink-200))" stroke-width="3.5"/><circle id="kb-ring" cx="18" cy="18" r="15.5" fill="none" stroke="rgb(var(--brand-600))" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="<?= round(97.4 * $done / $total, 1) ?> 97.4" style="transition:stroke-dasharray .5s"/></svg>
         <div dir="ltr" class="absolute inset-0 flex items-center justify-center text-sm font-semibold text-ink-900"><span id="kb-done"><?= $done ?></span>/<?= $total ?></div>
       </div>
       <div class="flex-1 min-w-[240px]">
         <h2 class="text-lg font-semibold text-ink-900"><?= e(t('كل ما يعرفه الذكاء الاصطناعي عن شركتك')) ?></h2>
         <p class="text-sm text-ink-500 mt-0.5"><?= e(t('يُستخدم في كل الردود والمنشورات والتحليلات. كلما كان أكمل، كانت الردود أدق وأقل خطأ. الحفظ تلقائي.')) ?></p>
+        <p class="text-xs text-ink-500 mt-1"><?= e(t('الرقم في الدائرة: الأقسام المكتملة من إجمالي الأقسام. النقطة الخضراء بجانب القسم تعني أنه مكتمل.')) ?></p>
       </div>
       <details class="relative">
         <summary class="btn-ghost list-none cursor-pointer"><?= ui_icon('download', 'w-4 h-4') ?> <span><?= e(t('تصدير كملف')) ?></span></summary>
         <div class="absolute start-0 sm:start-auto sm:end-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-ink-200 bg-white p-2 shadow-xl text-sm">
-          <a class="block rounded-xl px-3 py-2 hover:bg-ink-50" href="<?= e(url('knowledge', ['export' => 'md'])) ?>"><b class="block text-ink-900"><?= e(t('Markdown (موصى به)')) ?></b><span class="text-xs text-ink-500"><?= e(t('ارفعه في Claude Projects أو ChatGPT كملف معرفة.')) ?></span></a>
+          <?php if ($canEdit): ?><a class="block rounded-xl px-3 py-2 hover:bg-ink-50" href="<?= e(url('knowledge', ['export' => 'md'])) ?>"><b class="block text-ink-900"><?= e(t('Markdown (موصى به)')) ?></b><span class="text-xs text-ink-500"><?= e(t('ارفعه في Claude Projects أو ChatGPT كملف معرفة.')) ?></span></a><?php endif; ?>
           <a class="block rounded-xl px-3 py-2 hover:bg-ink-50" href="<?= e(url('knowledge', ['export' => 'md', 'nofiles' => 1])) ?>"><b class="block text-ink-900"><?= e(t('Markdown مختصر')) ?></b><span class="text-xs text-ink-500"><?= e(t('بدون نصوص المستندات المرفوعة، مناسب للتعليمات المخصصة.')) ?></span></a>
-          <a class="block rounded-xl px-3 py-2 hover:bg-ink-50" href="<?= e(url('knowledge', ['export' => 'json'])) ?>"><b class="block text-ink-900">JSON</b><span class="text-xs text-ink-500"><?= e(t('للربط مع أنظمة أو أدوات أخرى.')) ?></span></a>
+          <?php if ($canEdit): ?><a class="block rounded-xl px-3 py-2 hover:bg-ink-50" href="<?= e(url('knowledge', ['export' => 'json'])) ?>"><b class="block text-ink-900">JSON</b><span class="text-xs text-ink-500"><?= e(t('للربط مع أنظمة أو أدوات أخرى.')) ?></span></a><?php endif; ?>
         </div>
       </details>
       <?php if ($canEdit): ?>
         <button type="button" id="kbs-open" class="btn-primary"><?= ui_icon('link', 'w-4 h-4') ?> <span><?= e(t('املأ من موقعك')) ?></span></button>
-        <button type="button" id="kb-ai-pick" class="btn-ghost"><?= ui_icon('spark', 'w-4 h-4 text-brand-600') ?> <span><?= e(t('املأ بالذكاء الاصطناعي')) ?></span></button>
+        <button type="button" id="kb-ai-pick" class="btn-ghost" title="<?= e(t('يستهلك من رصيد الذكاء الاصطناعي، وتظهر التكلفة بعد التنفيذ.')) ?>"><?= ui_icon('spark', 'w-4 h-4 text-brand-600') ?> <span><?= e(t('املأ بالذكاء الاصطناعي')) ?></span></button>
       <?php endif; ?>
       <button type="button" data-kb-go="test" class="btn-primary"><?= $ico($icons['test']) ?> <?= e(t('جرّب الرد')) ?></button>
       <?php if (!$canEdit): ?><p class="w-full text-xs text-amber-700"><?= e(t('عرض فقط. التعديل لصاحب الشركة أو من لديه صلاحية الإعدادات.')) ?></p><?php endif; ?>
@@ -487,7 +514,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
     <?php $cc = countries()[ws_country()]; ?>
     <a href="<?= e(url('settings')) ?>#cty" class="group mb-4 flex items-center gap-3 rounded-2xl border <?= ws_country_set() ? 'border-ink-200 bg-white' : 'border-amber-200 bg-amber-50' ?> px-4 py-2.5 text-sm hover:border-brand-300 transition">
       <span class="text-xl leading-none"><?= $cc['flag'] ?></span>
-      <span class="flex-1 text-ink-700"><?= ws_country_set() ? e(t('الأمثلة والذكاء الاصطناعي مبنيين على: %s', cx_name())) : e(t('لم تحدد دولة الشركة بعد. الأمثلة الآن مبنية على %s. حددها ليتكيف كل شيء مع سوقك.', cx_name())) ?> <span class="text-ink-400" dir="ltr">· <?= e($cc['cur']) ?> · <?= e(preg_replace('/^(\+\d{1,3}).*/', '$1', $cc['phone'])) ?></span></span>
+      <span class="flex-1 text-ink-700"><?= ws_country_set() ? e(t('الأمثلة والذكاء الاصطناعي مبنيين على: %s', cx_name())) : e(t('لم تحدد دولة الشركة بعد. الأمثلة الآن مبنية على %s. حددها ليتكيف كل شيء مع سوقك.', cx_name())) ?> <span class="text-ink-400 whitespace-nowrap"><?= e(t('العملة')) ?> <bdi><?= e($cc['cur']) ?></bdi></span></span>
       <span class="text-xs font-medium text-brand-700 group-hover:underline"><?= e(t('تغيير')) ?></span>
     </a>
     <div class="grid lg:grid-cols-[15rem_1fr] gap-5 items-start" id="kb">
@@ -514,7 +541,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
           <label id="kb-drop" class="mt-4 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ink-300 bg-ink-50 px-4 py-8 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-50/40 transition">
             <span class="w-12 h-12 rounded-2xl bg-white border border-ink-200 text-brand-600 flex items-center justify-center"><svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg></span>
             <b class="text-sm text-ink-900"><?= e(t('اسحب الملفات هنا أو اضغط للاختيار')) ?></b>
-            <span class="text-xs text-ink-500">PDF · Word · Excel · PowerPoint · TXT · CSV · HTML · <?= e(t('صور')) ?> - <?= e(t('أي حجم، حتى 1 جيجا وأكثر - ويُقرأ النص الموجود على الصور')) ?></span>
+            <span class="text-xs text-ink-500">PDF · Word · Excel · PowerPoint · TXT · CSV · HTML · <?= e(t('صور')) ?> - <?= e(t('ملفات PDF وWord وExcel وPowerPoint بأي حجم، وبقية الأنواع حتى 15 ميغابايت. يُقرأ النص الموجود على الصور.')) ?></span>
             <input type="file" id="kb-file" class="hidden" multiple accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.html,.htm,.png,.jpg,.jpeg,.webp">
           </label>
           <?php endif; ?>
@@ -535,11 +562,12 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
             <div class="kb-pos-stmt mt-2 rounded-xl bg-gradient-to-br from-brand-50 to-cyan-50 border border-brand-100 p-3.5 text-sm text-ink-700 leading-relaxed" dir="auto"></div>
           </div>
           <?php endif; ?>
-          <form class="kb-form space-y-4" data-section="<?= $k ?>" data-type="<?= $s['type'] ?>">
+          <form class="kb-form space-y-4" data-section="<?= $k ?>" data-type="<?= $s['type'] ?>" data-rev="<?= e($revs[$k] ?? '') ?>">
             <div class="flex items-start justify-between gap-3">
               <div><h3 class="font-semibold text-ink-900"><?= e($s['label']) ?></h3><p class="text-sm text-ink-500 mt-1"><?= e($s['hint']) ?></p></div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="kb-saved text-xs text-lime-700 opacity-0 transition whitespace-nowrap"><?= e(t('تم الحفظ')) ?> ✓</span>
+                <span class="kb-saved text-xs text-lime-700 opacity-0 transition whitespace-nowrap" role="status"><?= e(t('تم الحفظ')) ?></span>
+                <?php if ($canEdit): ?><button type="button" class="kb-hist btn-ghost !py-1.5 !px-2.5 !text-xs" title="<?= e(t('النسخ السابقة من هذا القسم')) ?>"><?= e(t('النسخ السابقة')) ?></button><?php endif; ?>
                 <?php if ($canEdit): ?>
                 <button type="button" class="kb-undo hidden btn-ghost !py-1.5 !px-2.5 !text-xs"><?= e(t('تراجع')) ?></button>
                 <button type="button" class="kb-fill inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100 disabled:opacity-60 transition"><?= ui_icon('spark', 'w-3.5 h-3.5') ?><span data-l-fill="<?= e(t('املأ بالذكاء الاصطناعي')) ?>" data-l-update="<?= e(t('حدّث بالذكاء الاصطناعي')) ?>"><?= e(kb_filled($d, $s['type']) ? t('حدّث بالذكاء الاصطناعي') : t('املأ بالذكاء الاصطناعي')) ?></span></button>
@@ -556,13 +584,13 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
                         <button type="button" class="btn-ghost !text-xs border border-ink-200" data-kb-media <?= $dis ?>>📁 <?= e(t('اختر من مكتبة الوسائط')) ?></button>
                         <button type="button" class="text-xs text-red-600 <?= $lr ? '' : 'hidden' ?>" data-kb-media-x <?= $dis ?>><?= e(t('إزالة')) ?></button>
                         <span class="text-[11px] text-ink-500"><?= e($f[2]) ?></span></span>
-                    <?php elseif ($f[1] === 'area'): ?><textarea name="d[<?= $fk ?>]" rows="<?= $span ? 3 : 2 ?>" class="input text-sm leading-relaxed" dir="auto" placeholder="<?= e($f[2]) ?>" <?= $dis ?>><?= e($d[$fk] ?? '') ?></textarea>
-                    <?php else: ?><input <?= $f[1] === 'tel' ? 'data-phone="' . ($fk === 'whatsapp' ? 'mobile' : 'any') . '"' : '' ?> name="d[<?= $fk ?>]" type="<?= in_array($f[1], ['url', 'email', 'tel'], true) ? $f[1] : 'text' ?>" <?= in_array($f[1], ['url', 'email', 'tel'], true) ? 'dir="ltr"' : 'dir="auto"' ?> class="input text-sm" placeholder="<?= e($f[2]) ?>" value="<?= e($d[$fk] ?? '') ?>" <?= $dis ?>><?php endif; ?>
+                    <?php elseif ($f[1] === 'area'): ?><textarea name="d[<?= $fk ?>]" maxlength="4000" rows="<?= $span ? 3 : 2 ?>" class="input text-sm leading-relaxed" dir="auto" placeholder="<?= e($f[2]) ?>" <?= $dis ?>><?= e($d[$fk] ?? '') ?></textarea>
+                    <?php else: ?><input <?= $f[1] === 'tel' ? 'data-phone="' . ($fk === 'whatsapp' ? 'mobile' : 'any') . '"' : '' ?> name="d[<?= $fk ?>]" maxlength="500" type="<?= in_array($f[1], ['url', 'email', 'tel'], true) ? $f[1] : 'text' ?>" <?= in_array($f[1], ['url', 'email', 'tel'], true) ? 'dir="ltr"' : 'dir="auto"' ?> class="input text-sm" placeholder="<?= e($f[2]) ?>" value="<?= e($d[$fk] ?? '') ?>" <?= $dis ?>><?php endif; ?>
                   </<?= $f[1] === 'media' ? 'div' : 'label' ?>>
                 <?php endforeach; ?>
               </div>
             <?php elseif ($s['type'] === 'text'): ?>
-              <textarea name="d[text]" rows="9" class="input text-sm leading-relaxed" <?= $dis ?> placeholder="<?= e($s['ph'] ?? '') ?>"><?= e($d['text'] ?? '') ?></textarea>
+              <textarea name="d[text]" maxlength="8000" rows="9" class="input text-sm leading-relaxed" <?= $dis ?> placeholder="<?= e($s['ph'] ?? '') ?>"><?= e($d['text'] ?? '') ?></textarea>
             <?php elseif ($s['type'] === 'rows' && $k === 'services'):
               $rows = (array)($d['rows'] ?? []); $oth = t('أخرى'); $grp = [];
               foreach ($rows as $r) { $sc = trim((string)($r['scope'] ?? '')); $grp[$sc !== '' ? $sc : $oth][] = $r; }
@@ -577,9 +605,9 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
                   <div class="kb-rows space-y-2">
                     <?php foreach ($rs as $r): ?>
                       <div class="kb-row kb-svc">
-                        <input data-col="name" class="input !mt-0 text-sm font-semibold" placeholder="<?= e(t('الاسم')) ?>" value="<?= e($r['name'] ?? '') ?>" <?= $dis ?>>
-                        <input data-col="price" class="input !mt-0 text-sm" placeholder="<?= e(t('السعر')) ?>" value="<?= e($r['price'] ?? '') ?>" <?= $dis ?>>
-                        <textarea data-col="details" rows="2" class="input !mt-0 text-sm kb-svc-d" placeholder="<?= e(t('وصف مختصر للخدمة')) ?>" <?= $dis ?>><?= e($r['details'] ?? '') ?></textarea>
+                        <input maxlength="2000" data-col="name" class="input !mt-0 text-sm font-semibold" placeholder="<?= e(t('الاسم')) ?>" value="<?= e($r['name'] ?? '') ?>" <?= $dis ?>>
+                        <input maxlength="2000" data-col="price" class="input !mt-0 text-sm" placeholder="<?= e(t('السعر')) ?>" value="<?= e($r['price'] ?? '') ?>" <?= $dis ?>>
+                        <textarea maxlength="2000" data-col="details" rows="2" class="input !mt-0 text-sm kb-svc-d" placeholder="<?= e(t('وصف مختصر للخدمة')) ?>" <?= $dis ?>><?= e($r['details'] ?? '') ?></textarea>
                         <input type="hidden" data-col="scope" value="<?= e($sc) ?>">
                         <?php if ($canEdit): ?><button type="button" class="kb-del kb-svc-x" title="<?= e(t('حذف')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?>
                       </div>
@@ -595,9 +623,9 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
                 <?php foreach ($rows as $i => $r): ?>
                   <div class="kb-row grid gap-2 <?= $k === 'faq' ? 'sm:grid-cols-[1fr_1.4fr_auto]' : ($k === 'pos_offers' ? 'sm:grid-cols-2 relative pe-11 !p-3 bg-ink-50/40' : 'sm:grid-cols-[1fr_8rem_1.4fr_auto]') ?> items-start rounded-xl border border-ink-200 p-2">
                     <?php foreach ($s['cols'] as $ck => $cl): ?>
-                      <?php if ($k === 'pos_offers'): ?><label class="block <?= in_array($ck, ['offer', 'rtb'], true) ? 'sm:col-span-2' : '' ?>"><span class="text-[11px] font-medium text-ink-500"><?= e($cl) ?></span><?php if ($ck === 'offer'): ?><input data-col="offer" list="kb-offers" class="input !mt-1 text-sm font-semibold" placeholder="<?= e(t('اختار من الخدمات أو اكتب اسم')) ?>" value="<?= e($r[$ck] ?? '') ?>" <?= $dis ?>><?php else: ?><textarea data-col="<?= $ck ?>" rows="2" class="input !mt-1 text-sm" <?= $dis ?>><?= e($r[$ck] ?? '') ?></textarea><?php endif; ?></label>
-                      <?php elseif ($ck === 'details' || $ck === 'a'): ?><textarea data-col="<?= $ck ?>" rows="1" class="input !mt-0 text-sm" placeholder="<?= e($cl) ?>" <?= $dis ?>><?= e($r[$ck] ?? '') ?></textarea>
-                      <?php else: ?><input data-col="<?= $ck ?>" class="input !mt-0 text-sm" placeholder="<?= e($cl) ?>" value="<?= e($r[$ck] ?? '') ?>" <?= $dis ?>><?php endif; ?>
+                      <?php if ($k === 'pos_offers'): ?><label class="block <?= in_array($ck, ['offer', 'rtb'], true) ? 'sm:col-span-2' : '' ?>"><span class="text-[11px] font-medium text-ink-500"><?= e($cl) ?></span><?php if ($ck === 'offer'): ?><input maxlength="2000" data-col="offer" list="kb-offers" class="input !mt-1 text-sm font-semibold" placeholder="<?= e(t('اختار من الخدمات أو اكتب اسم')) ?>" value="<?= e($r[$ck] ?? '') ?>" <?= $dis ?>><?php else: ?><textarea maxlength="2000" data-col="<?= $ck ?>" rows="2" class="input !mt-1 text-sm" <?= $dis ?>><?= e($r[$ck] ?? '') ?></textarea><?php endif; ?></label>
+                      <?php elseif ($ck === 'details' || $ck === 'a'): ?><textarea maxlength="2000" data-col="<?= $ck ?>" rows="1" class="input !mt-0 text-sm" placeholder="<?= e($cl) ?>" <?= $dis ?>><?= e($r[$ck] ?? '') ?></textarea>
+                      <?php else: ?><input maxlength="2000" data-col="<?= $ck ?>" class="input !mt-0 text-sm" placeholder="<?= e($cl) ?>" value="<?= e($r[$ck] ?? '') ?>" <?= $dis ?>><?php endif; ?>
                     <?php endforeach; ?>
                     <?php if ($canEdit): ?><button type="button" class="kb-del <?= $k === 'pos_offers' ? 'absolute top-2 end-2 ' : '' ?>p-2 rounded-lg text-ink-400 hover:text-red-600 hover:bg-red-50" title="<?= e(t('حذف')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><?php endif; ?>
                   </div>
@@ -655,7 +683,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($schema, $k
       </div>
     </div>
 
-    <script>window.KB = <?= json_encode(['scDel' => t('حذف هذا النطاق وكل خدماته؟'), 'rebriefAsk' => t('إعادة بناء ملخص الشركة من الصفر؟ سيقرأ الذكاء الاصطناعي قاعدة المعرفة كاملة ويكتب ملخصًا جديدًا يحلّ محل الحالي.'), 'rebriefing' => t('جارٍ إعادة البناء…'), 'bigRead' => t('صفحة %s من %s'), 'bigOcr' => t('قراءة الصور… %s من %s'), 'bigOffline' => t('انقطع الاتصال، سنكمل تلقائيًا… %s من %s'), 'bigChars' => t('%s حرف'), 'bigResumed' => t('استكمال من آخر نقطة'), 'bigFail' => t('تعذّرت القراءة. اختر الملف نفسه مرة أخرى لتكمل من آخر صفحة حُفظت.'), 'saved' => t('تم الحفظ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'reply' => t('هيرد'), 'handoff' => t('هيحوّل لموظف'), 'reason' => t('السبب'), 'conf' => t('الثقة'), 'uploading' => t('جاري التحويل لنص...'), 'reading' => t('بيقرا الملف في المتصفح (من غير ذكاء اصطناعي)...'), 'ocr' => t('بيقرا الكلام من الصور (OCR)...'), 'del' => t('حذف الملف؟'), 'saving' => t('بيحفظ نسخة من الملف...'), 'saveText' => t('حفظ النص'), 'editHint' => t('ده النص الكامل اللي بيستخدمه الذكاء الاصطناعي. امسح أي سطور ملهاش معنى واحفظ.'), 'chars' => t('حرف'), 'partsFail' => t('%s جزء تعذّر تحميله واتخطّيناه؛ دي نتيجة الباقي.'), 'readingSrc' => t('بنقرا مصادرك ونجمّع الاقتراحات…'), 'foundN' => t('لقينا %s'), 'selAll' => t('تحديد الكل'), 'selNone' => t('إلغاء تحديد الكل'), 'dlTxt' => t('تحميل .txt'), 'loadingTxt' => t('بنحمّل النص الكامل…'), 'getErr' => t('تعذّر تحميل النص الكامل. جرب تاني.'), 'maxUp' => kb_upload_limit(), 'tooBig' => t('الملف أكبر من المسموح على السيرفر (%s ميجا) ومش قادر أقرا نصه في المتصفح. صغّر الملف أو قسّمه.'), 'shrink' => t('بيصغّر الصورة...'), 'total' => $total, 'filling' => t('بيقرا الملفات وبياناتك...'), 'filled' => t('راجع الاقتراح وعدّل عليه. اتحفظ تلقائيًا، وتقدر تتراجع.'), 'allDone' => t('اتملت %s أقسام'), 'none' => t('مفيش أقسام فاضية.'), 'allUpdated' => t('اتحدّثت %s أقسام'), 'updated' => t('اتحدّث القسم. راجع التغييرات، وتقدر تتراجع.'), 'pickTitle' => t('املأ بالذكاء الاصطناعي'), 'pickHint' => t('اختار الأقسام. الذكاء الاصطناعي هيستخدم كل الملفات والأقسام التانية وبيانات حسابك، ويكمّل الناقص كخبير. كل قسم بيطلع كاقتراح تراجعه.'), 'pAll' => t('الكل'), 'pEmpty' => t('الفاضية'), 'pFull' => t('المليانة'), 'pNone' => t('ولا حاجة'), 'mKeep' => t('كمّل على الموجود'), 'mNew' => t('اكتبه من جديد'), 'mLbl' => t('الأقسام المليانة:'), 'stFull' => t('مليان'), 'stEmpty' => t('فاضي'), 'go' => t('ابدأ'), 'cancel' => t('إلغاء'), 'cols' => $schema['pos_offers']['cols'], 'ux' => ['filledOf' => t('%1 من %2 مكتمل'), 'bad_url' => t('الرابط غير صحيح'), 'bad_email' => t('البريد غير صحيح'), 'bad_tel' => t('الرقم غير صحيح'), 'open' => t('فتح'), 'mail' => t('إرسال'), 'call' => t('اتصال'), 'chat' => t('محادثة'), 'sameAll' => t('نفس الميعاد لكل الأيام'), 'weekdays' => t('نفس الميعاد وإجازة %s', implode(' + ', cx_weekend_days())), 'weekend' => array_values((array)cx('weekend')), 'clearAll' => t('مسح الكل'), 'closed' => t('مغلق'), 'next' => t('التالي'), 'linked' => t('مرتبط بالخدمات'), 'orphan' => t('غير موجود في الخدمات'), 'linkedHint' => t('الاسم يأتي من قسم الخدمات والمنتجات. غيّره من هناك.'), 'toPos' => t('التموضع')], 'stop' => t('إيقاف'), 'stopped' => t('تم الإيقاف.'), 'stoppedAll' => t('تم إيقاف الملء. الاقتراحات التي اكتملت باقية للمراجعة.'), 'posTpl' => t('لـ %1، اللي %2، إحنا %3. على عكس %6، %4. والدليل: %5.'), 'posEmpty' => t('[...]'), 'confirmAll' => t('هيتحدّث كل الأقسام المليانة بالذكاء الاصطناعي. تقدر تتراجع في كل قسم لوحده. تكمل؟'),
+    <script>window.KB = <?= json_encode(['secs' => t('أقسام قاعدة المعرفة'), 'conflictT' => t('تعارض في الحفظ'), 'conflictQ' => t('عُدّل هذا القسم من نافذة أو مستخدم آخر بعد أن فتحته. هل تريد الكتابة فوق تعديله؟ للاطلاع عليه أولًا ألغِ وأعد تحميل الصفحة.'), 'notSaved' => t('لم يُحفظ'), 'retrying' => t('تعذّر الحفظ، نعيد المحاولة…'), 'savedAt' => t('حُفظ %s'), 'cutNote' => t('النص أطول من الحد المسموح، فحُفظ جزء منه فقط.'), 'histT' => t('النسخ السابقة'), 'histNote' => t('تُحفظ نسخة من القسم قبل تعديله، بحد أقصى نسخة كل عشر دقائق وآخر عشرين نسخة.'), 'histNone' => t('لا توجد نسخ سابقة لهذا القسم بعد.'), 'histRestore' => t('استرجاع'), 'histQ' => t('استرجاع هذه النسخة سيستبدل محتوى القسم الحالي. هل تريد المتابعة؟'), 'close' => t('إغلاق'), 'aiCost' => t('يستهلك من رصيد الذكاء الاصطناعي، وتظهر التكلفة بعد التنفيذ.'), 'delSoon' => t('سيُحذف «%s»'), 'undo' => t('تراجع'), 'scDel' => t('حذف هذا النطاق وكل خدماته؟'), 'rebriefAsk' => t('إعادة بناء ملخص الشركة من الصفر؟ سيقرأ الذكاء الاصطناعي قاعدة المعرفة كاملة ويكتب ملخصًا جديدًا يحلّ محل الحالي.'), 'rebriefing' => t('جارٍ إعادة البناء…'), 'bigRead' => t('صفحة %s من %s'), 'bigOcr' => t('قراءة الصور… %s من %s'), 'bigOffline' => t('انقطع الاتصال، سنكمل تلقائيًا… %s من %s'), 'bigChars' => t('%s حرف'), 'bigResumed' => t('استكمال من آخر نقطة'), 'bigFail' => t('تعذّرت القراءة. اختر الملف نفسه مرة أخرى لتكمل من آخر صفحة حُفظت.'), 'saved' => t('تم الحفظ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'reply' => t('هيرد'), 'handoff' => t('هيحوّل لموظف'), 'reason' => t('السبب'), 'conf' => t('الثقة'), 'uploading' => t('جاري التحويل لنص...'), 'reading' => t('بيقرا الملف في المتصفح (من غير ذكاء اصطناعي)...'), 'ocr' => t('بيقرا الكلام من الصور (OCR)...'), 'del' => t('حذف الملف؟'), 'saving' => t('بيحفظ نسخة من الملف...'), 'saveText' => t('حفظ النص'), 'editHint' => t('ده النص الكامل اللي بيستخدمه الذكاء الاصطناعي. امسح أي سطور ملهاش معنى واحفظ.'), 'chars' => t('حرف'), 'partsFail' => t('%s جزء تعذّر تحميله واتخطّيناه؛ دي نتيجة الباقي.'), 'readingSrc' => t('بنقرا مصادرك ونجمّع الاقتراحات…'), 'foundN' => t('لقينا %s'), 'selAll' => t('تحديد الكل'), 'selNone' => t('إلغاء تحديد الكل'), 'dlTxt' => t('تحميل .txt'), 'loadingTxt' => t('بنحمّل النص الكامل…'), 'getErr' => t('تعذّر تحميل النص الكامل. جرب تاني.'), 'maxUp' => kb_upload_limit(), 'tooBig' => t('الملف أكبر من المسموح على السيرفر (%s ميجا) ومش قادر أقرا نصه في المتصفح. صغّر الملف أو قسّمه.'), 'shrink' => t('بيصغّر الصورة...'), 'total' => $total, 'filling' => t('بيقرا الملفات وبياناتك...'), 'filled' => t('راجع الاقتراح وعدّل عليه. اتحفظ تلقائيًا، وتقدر تتراجع.'), 'allDone' => t('اتملت %s أقسام'), 'none' => t('مفيش أقسام فاضية.'), 'allUpdated' => t('اتحدّثت %s أقسام'), 'updated' => t('اتحدّث القسم. راجع التغييرات، وتقدر تتراجع.'), 'pickTitle' => t('املأ بالذكاء الاصطناعي'), 'pickHint' => t('اختار الأقسام. الذكاء الاصطناعي هيستخدم كل الملفات والأقسام التانية وبيانات حسابك، ويكمّل الناقص كخبير. كل قسم بيطلع كاقتراح تراجعه.'), 'pAll' => t('الكل'), 'pEmpty' => t('الفاضية'), 'pFull' => t('المليانة'), 'pNone' => t('ولا حاجة'), 'mKeep' => t('كمّل على الموجود'), 'mNew' => t('اكتبه من جديد'), 'mLbl' => t('الأقسام المليانة:'), 'stFull' => t('مليان'), 'stEmpty' => t('فاضي'), 'go' => t('ابدأ'), 'cancel' => t('إلغاء'), 'cols' => $schema['pos_offers']['cols'], 'ux' => ['filledOf' => t('%1 من %2 مكتمل'), 'bad_url' => t('الرابط غير صحيح'), 'bad_email' => t('البريد غير صحيح'), 'bad_tel' => t('الرقم غير صحيح'), 'open' => t('فتح'), 'mail' => t('إرسال'), 'call' => t('اتصال'), 'chat' => t('محادثة'), 'sameAll' => t('نفس الميعاد لكل الأيام'), 'weekdays' => t('نفس الميعاد وإجازة %s', implode(' + ', cx_weekend_days())), 'weekend' => array_values((array)cx('weekend')), 'clearAll' => t('مسح الكل'), 'closed' => t('مغلق'), 'next' => t('التالي'), 'linked' => t('مرتبط بالخدمات'), 'orphan' => t('غير موجود في الخدمات'), 'linkedHint' => t('الاسم يأتي من قسم الخدمات والمنتجات. غيّره من هناك.'), 'toPos' => t('التموضع')], 'stop' => t('إيقاف'), 'stopped' => t('تم الإيقاف.'), 'stoppedAll' => t('تم إيقاف الملء. الاقتراحات التي اكتملت باقية للمراجعة.'), 'posTpl' => t('لـ %1، اللي %2، إحنا %3. على عكس %6، %4. والدليل: %5.'), 'posEmpty' => t('[...]'), 'confirmAll' => t('هيتحدّث كل الأقسام المليانة بالذكاء الاصطناعي. تقدر تتراجع في كل قسم لوحده. تكمل؟'),
       'sugTitle' => t('اقتراح الذكاء الاصطناعي'), 'sugHint' => t('مفيش حاجة اتحفظت لسه. راجع الاقتراح، وشيل العلامة من أي عنصر مش عايزه، وبعدين اعتمد.'), 'apply' => t('اعتمد الاقتراح'), 'dismiss' => t('تجاهل'),
       'newTag' => t('جديد'), 'changed' => t('متعدّل'), 'same' => t('زي ما هو'), 'pending' => t('%s اقتراحات مستنية مراجعتك'), 'noChange' => t('الذكاء الاصطناعي ما اقترحش أي تغيير.'),
       'labels' => ['langs' => t('اللغات التي يتحدث بها'), 'lang_rule' => t('قاعدة اللغة')] + array_merge(...array_map(function ($x) { return array_map(function ($f) { return $f[0]; }, $x['fields'] ?? []); }, array_values($schema))) + ['style' => t('الأسلوب'), 'dialect' => t('اللغة واللهجة'), 'emoji' => t('الإيموجي'), 'notes' => t('ملاحظات إضافية'), 'rules' => t('القواعد'), 'words' => t('كلمات ممنوعة'), 'colors' => t('الألوان'), 'triggers' => t('حوّل لموظف لما'), 'keywords' => t('كلمات تحوّل فورًا'), 'message' => t('الرسالة اللي العميل يشوفها وقت التحويل')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
@@ -674,7 +702,7 @@ function kb_file_row(array $f, bool $canEdit): string
     $h = '<div class="kb-file rounded-xl border ' . ($auto ? 'border-brand-200 bg-brand-50/40' : 'border-ink-200 ' . ($f['enabled'] ? '' : 'opacity-60')) . '" data-id="' . (int)$f['id'] . '"' . ($auto ? ' data-auto="1"' : '') . '>'
         . '<div class="flex items-center gap-3 p-3">'
         . '<span class="w-9 h-9 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center shrink-0"><svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/></svg></span>'
-        . '<div class="flex-1 min-w-0"><div class="flex items-center gap-1 min-w-0"><div class="kb-name text-sm font-medium text-ink-900 truncate" dir="auto">' . e($f['name']) . '</div>'
+        . '<div class="flex-1 min-w-0"><div class="flex items-center gap-1 min-w-0"><div class="kb-name text-sm font-medium text-ink-900 truncate" dir="auto">' . e($auto ? t('ملخص الشركة (تلقائي)') : $f['name']) . '</div>'
         . (($canEdit && !$auto) ? '<button type="button" class="kb-ren shrink-0 p-1 rounded-md text-ink-400 hover:text-brand-700 hover:bg-brand-50" title="' . e(t('تغيير الاسم')) . '"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button>' : '') . '</div><div class="text-xs text-ink-500">' . e($m) . ' · ' . e(t('%s حرف', number_format((int)$f['chars']))) . ($auto ? ' · <span class="text-brand-700 font-medium">' . e(t('يُستخدم دائمًا في الردود')) . '</span>' : '') . '</div></div>'
         . '<button type="button" class="kb-view text-xs link">' . e(t('عرض النص')) . '</button>'
         . ($auto ? '' : '<button type="button" class="kb-reread text-xs link" title="' . e(t('يقرا الملف تاني ويبدّل النص القديم بالجديد')) . '">' . e(t('إعادة قراءة')) . '</button>');
