@@ -54,7 +54,7 @@ function aud_company_from(string $src, int $months = 12, string $country = '', s
     if (!isset(aud_company_sources()[$src])) return [];
     $wid = (int)ws('id'); $rows = [];
     if ($src === 'crm') {
-        $st = db()->prepare('SELECT name, domain, linkedin FROM crm_companies WHERE workspace_id = ? ORDER BY id DESC LIMIT ' . $max); $st->execute([$wid]);
+        $st = db()->prepare('SELECT name, domain, linkedin FROM crm_companies WHERE workspace_id = ? AND (hidden IS NULL OR hidden = 0) ORDER BY id DESC LIMIT ' . $max); $st->execute([$wid]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $rows[] = ['name' => mb_substr((string)$r['name'], 0, 255), 'domain' => aud_domain((string)$r['domain']), 'linkedinPageUrl' => preg_match('~linkedin\.com/company/[^/\s?#]+~i', (string)$r['linkedin'], $m) ? 'https://www.' . $m[0] : ''];
     } elseif ($src === 'competitors') {
         $st = db()->prepare('SELECT name, url, links FROM competitors WHERE workspace_id = ? AND is_self = 0 LIMIT 2000'); $st->execute([$wid]);
@@ -64,7 +64,7 @@ function aud_company_from(string $src, int $months = 12, string $country = '', s
         if (preg_match('/^[A-Z]{2}$/', $country)) { $w .= ' AND country = ?'; $p[] = $country; }
         if ($q !== '') { $w .= ' AND (title LIKE ? OR sector LIKE ?)'; $l = '%' . addcslashes($q, '%_\\') . '%'; $p[] = $l; $p[] = $l; }
         $st = db()->prepare("SELECT $col AS n, MAX(id) AS i FROM gcc_awards WHERE $w GROUP BY $col ORDER BY i DESC LIMIT " . $max); $st->execute($p);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) foreach (preg_split('/\s*[|\n;؛]\s*/u', (string)$n) as $x) { $x = trim(preg_replace('/\s+/u', ' ', $x)); if (mb_strlen($x) > 2 && mb_strlen($x) <= 255) $rows[] = ['name' => $x]; }
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) foreach (preg_split('/\s*[|\n;؛]\s*/u', html_entity_decode((string)$n, ENT_QUOTES | ENT_HTML5, 'UTF-8')) as $x) { $x = trim(preg_replace('/\s+/u', ' ', $x)); if (mb_strlen($x) > 2 && mb_strlen($x) <= 255) $rows[] = ['name' => $x]; }
     }
     return aud_company_unique($rows);
 }

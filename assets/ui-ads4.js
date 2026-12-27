@@ -22,12 +22,12 @@
 
   // ---- لوحة المستشار
   var anchor = $('#ads-attn'); if (!anchor) return;
-  var box = document.createElement('section'); box.className = 'card p-4'; box.id = 'ads-adv';
-  box.innerHTML = '<div class="flex flex-wrap items-center gap-2"><b class="text-sm text-ink-900 me-auto">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(S.adv) + '</b>'
+  var box = document.createElement('details'); box.className = 'card p-4'; box.id = 'ads-adv';
+  box.innerHTML = '<summary class="cursor-pointer list-none flex items-center gap-2 text-sm font-bold text-ink-900">' + uic('spark', 'w-4 h-4') + '<span class="me-auto">' + esc(S.adv) + '</span>' + uic('chevron-down', 'w-4 h-4 chev') + '</summary><div class="flex flex-wrap items-center gap-2 mt-3">'
     + '<button type="button" data-m="summary" class="btn-ghost text-sm">' + esc(S.advSum) + '</button>'
     + (C.canSpend ? '<button type="button" data-m="realloc" class="btn-ghost text-sm">' + esc(S.advRe) + '</button>' : '') + '</div>'
     + '<p class="text-[11px] text-ink-500 mt-2">' + esc(S.advHint) + (C.n > (C.adv || []).length ? ' ' + esc(fmt(S.advPart, C.n, C.adv.length)) : '') + '</p><div class="out mt-3 hidden"></div>';
-  anchor.parentNode.appendChild(box); // في آخر الصفحة: التنبيهات والجدول أولًا
+  anchor.after(box); // مطوي فوق الجدول، فلا يُدفن تحت 50 صفًا
   var out = $('.out', box);
   // الصفوف من الخادم (أعلى 40 إنفاقًا من كل الحملات). وحملة في هذه الصفحة نأخذ نسختها الحالية بعد أي تعديل
   var byId = {}; (C.adv || []).forEach(function (r) { byId[r.id] = { id: r.id, pf: r.platform, name: r.name, st: r.status, cur: r.currency, b: r.budget !== '' ? [+r.budget, r.budget_type, !!r.can_edit_budget] : null, v: [r.spend, r.impressions, r.clicks, r.ctr, r.cpc, r.results] }; });

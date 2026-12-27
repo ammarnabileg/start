@@ -94,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
                 $mr = media_get($wid, (int)$m[1]);
                 if (!$mr || !empty($mr['deleted_at'])) { $errs[] = t('الملف %s غير موجود في مكتبة الوسائط.', $u); continue; }
                 $mk = media_kind((string)$mr['mime']); if ($mk === 'audio') { $errs[] = t('الملفات الصوتية لا تُنشر.'); continue; }
-                $url = (string)($mr['public_url'] ?? ''); if ($url === '') { $url = 'https://lib.invalid/' . (int)$m[1] . ($mk === 'video' ? '.mp4' : ($mk === 'doc' ? '.pdf' : '.jpg')); $fake = true; } // الفحص لا يرفع الملف للعامة
+                $url = (string)($mr['public_url'] ?? ''); if ($url === '' || media_temp_old($url, 6)) { $url = 'https://lib.invalid/' . (int)$m[1] . ($mk === 'video' ? '.mp4' : ($mk === 'doc' ? '.pdf' : '.jpg')); $fake = true; } // الفحص لا يرفع الملف للعامة
                 $media[] = ['type' => $mk === 'doc' ? 'document' : ($mr['mime'] === 'image/gif' ? 'gif' : $mk), 'url' => $url, '_lib' => (int)$m[1]];
             } elseif (!preg_match('#^https?://[^\s/?\#]+\.[^\s]+$#i', $u)) $errs[] = t('رابط الصورة أو الفيديو يجب أن يبدأ بـ https://');
             else { $path = (string)parse_url($u, PHP_URL_PATH); $media[] = ['type' => preg_match('/\.(mp4|mov|webm|m4v)$/i', $path) ? 'video' : (preg_match('/\.pdf$/i', $path) ? 'document' : (preg_match('/\.gif$/i', $path) ? 'gif' : 'image')), 'url' => $u]; }

@@ -36,10 +36,11 @@
     if (spendTd && d.v[0] > 0 && pct < 100) {
       spendTd.insertAdjacentHTML('beforeend', '<div class="mt-1.5 h-1 rounded-full bg-ink-100 overflow-hidden ms-auto w-20" title="' + esc(fmt(S.share, pct + '%', d.cur)) + '"><div class="h-full bg-brand-500 rounded-full ads-shr" style="width:0" data-w="' + pct + '"></div></div>');
     }
-    if (d.p) [0, 1, 2, 5].forEach(function (i, k) {
-      var td = tds[[4, 5, 6, 9][k]], was = d.p[i], now = d.v[i]; if (!td || !was) return;
+    if (d.p) [0, 1, 2, 3, 4, 5].forEach(function (i) {
+      var td = tds[4 + i], was = d.p[i], now = d.v[i]; if (!td) return;
+      if (!was) { if (now > 0 && (i < 3 || i > 4)) td.insertAdjacentHTML('beforeend', '<div class="text-[11px] text-ink-500">' + esc(S.isNew) + '</div>'); return; }
       var ch = Math.round((now - was) / was * 100); if (!isFinite(ch) || ch === 0) return;
-      var good = i === 0 ? null : ch > 0;
+      if (i > 2 && i < 5 && !now) return; var good = i === 0 ? null : i === 4 ? ch < 0 : ch > 0;
       td.insertAdjacentHTML('beforeend', '<div class="text-[11px] tabular-nums ' + (good === null ? 'text-ink-500' : good ? 'text-lime-700' : 'text-red-600') + '" title="' + esc(S.vsPrev) + '" dir="ltr">' + (ch > 0 ? '▲ ' : '▼ ') + Math.abs(ch) + '%</div>');
     });
   });
@@ -61,13 +62,21 @@
 
   // ---- (16) اختيار جماعي + (4) مقارنة
   var bulk = $('#ads-bulk'), all = $('#ads-all');
-  function sel() { return D.filter(function (d) { var c = $('.ads-sel', d.r); return c && c.checked; }); }
+  // الاختيار يبقى عند الانتقال بين الصفحات (في هذا التبويب وحده)، والحد 50 كما في الخادم
+  var SK = 'ads_sel_' + C.ws, keep = {}; try { var kp = JSON.parse(sessionStorage.getItem(SK) || '{}') || {}; if (kp.t && Date.now() - kp.t < 36e5) keep = kp.o || {}; } catch (e) {} // اختيار أقدم من ساعة يُهمل
+  (C.done || []).forEach(function (k) { delete keep[k]; }); // ما نجح يخرج من الاختيار، وما فشل يبقى
+  if (C.pages < 2) keep = {};
+  D.forEach(function (d) { var k = d.id + '|' + d.pf, c = $('.ads-sel', d.r); if (keep[k]) { delete keep[k]; if (c) c.checked = true; } });
+  function here() { return D.filter(function (d) { var c = $('.ads-sel', d.r); return c && c.checked; }); }
+  function sel() { return here().concat(Object.keys(keep).map(function (k) { return keep[k]; })); }
+  function saveSel() { var o = {}; sel().forEach(function (d) { o[d.id + '|' + d.pf] = { id: d.id, pf: d.pf, st: d.st, cur: d.cur, name: d.name, accn: d.accn, v: d.v, b: d.b }; }); try { sessionStorage.setItem(SK, JSON.stringify({ t: Date.now(), o: o })); } catch (e) {} }
+  function endSel() { keep = {}; try { sessionStorage.removeItem(SK); } catch (e) {} }
   function drawBulk() {
-    var s = sel(); if (all) { all.checked = s.length === D.length; all.indeterminate = s.length > 0 && s.length < D.length; }
+    saveSel(); var s = sel(), h = here().length, oth = s.length - h; if (all) { all.checked = h === D.length; all.indeterminate = h > 0 && h < D.length; }
     D.forEach(function (d) { d.r.classList.toggle('bg-brand-50', $('.ads-sel', d.r).checked); });
     if (!s.length) { bulk.classList.add('hidden'); return; }
     bulk.classList.remove('hidden');
-    bulk.innerHTML = '<b class="me-auto">' + esc(fmt(S.selected, s.length)) + '</b>'
+    bulk.innerHTML = '<span class="me-auto min-w-0"><b>' + esc(fmt(S.selected, s.length)) + '</b><small class="block opacity-90">' + esc([s.length > 50 ? S.selMax : '', oth ? fmt(S.selOther, oth) : (h === D.length && C.n > D.length ? fmt(S.selPage, h, C.n) : '')].filter(Boolean).join(' ')) + '</small></span>'
       + (C.canSpend ? '<button type="button" data-b="pause" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5">' + esc(S.pause) + '</button>' : '')
       + (C.canSpend ? '<button type="button" data-b="act" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5">' + esc(S.activate) + '</button>' : '')
       + '<button type="button" data-b="cmp" class="rounded-lg bg-white text-brand-700 font-semibold px-3 py-1.5">' + esc(S.compare) + '</button>'
@@ -79,8 +88,11 @@
   });
   bulk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-b]'); if (!b) return; var s = sel(), ids = s.map(function (d) { return d.id + '|' + d.pf; });
-    if (b.dataset.b === 'clr') { $$('.ads-sel').forEach(function (c) { c.checked = false; }); drawBulk(); }
-    else if (b.dataset.b === 'pause') { fxOk(fmt(S.pauseQ, s.length), function () { postForm(C.bulkUrl, { action: 'bulk_status', to: 'paused', 'ids[]': ids }); }, { danger: true, ok: S.pause }); }
+    if (s.length > 50 && b.dataset.b !== 'clr') { if (window.fxToast) fxToast(S.selMax, 'info'); return; }
+    if (b.dataset.b === 'clr') { endSel(); $$('.ads-sel').forEach(function (c) { c.checked = false; }); drawBulk(); }
+    else if (b.dataset.b === 'pause') { var hr = here(), off = s.filter(function (x) { return hr.indexOf(x) < 0; }), li = function (x) { return '<li dir="auto">• ' + esc(x.name) + '</li>'; }, ul = '<ul class="text-sm text-ink-700 space-y-1">';
+      var pd = dialog(fmt(S.pauseQ, s.length), '<div class="max-h-[50vh] overflow-y-auto">' + (hr.length ? ul + hr.map(li).join('') + '</ul>' : '') + (off.length ? '<p class="text-sm font-semibold text-amber-800 mt-3 mb-1">' + esc(S.pauseOff) + '</p>' + ul + off.map(li).join('') + '</ul>' : '') + '</div><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="btn-primary go">' + esc(S.pause) + '</button></div>');
+      $('.cn', pd).onclick = function () { pd.close(); }; $('.go', pd).onclick = function () { this.disabled = true; postForm(C.bulkUrl, { action: 'bulk_status', to: 'paused', 'ids[]': ids }); }; }
     else if (b.dataset.b === 'act') {
       var d = dialog(S.actTitle, '<ul class="text-sm text-ink-700 mb-3 space-y-1">' + s.map(function (x) { return '<li>• ' + esc(x.name) + (x.b ? ' <span class="text-ink-500">(' + esc(money(x.b[0], x.cur)) + ')</span>' : '') + '</li>'; }).join('') + '</ul>'
         + '<label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" class="cf mt-0.5"><span>' + esc(fmt(S.actConfirm, s.length)) + '</span></label>'
@@ -89,20 +101,7 @@
       go.onclick = function () { go.disabled = true; postForm(C.bulkUrl, { action: 'bulk_status', to: 'active', confirm_spend: '1', 'ids[]': ids }); };
     } else if (b.dataset.b === 'cmp') compare(s);
   });
-  function compare(s) {
-    if (s.length < 2 || s.length > 4) { if (window.fxToast) fxToast(S.cmpMax, 'info'); return; }
-    var metrics = S.cols.map(function (l, i) { return [l, i]; }).concat([[S.costRes, 'cr']]);
-    var val = function (d, i) { return i === 'cr' ? (d.v[5] ? d.v[0] / d.v[5] : null) : d.v[i]; };
-    var lowerBetter = { 4: 1, cr: 1 }, show = function (d, i, x) { return x == null ? '-' : (i === 0 || i === 4 || i === 'cr') ? money(x, d.cur) : i === 3 ? num(x) + '%' : num(x); };
-    var sameCur = s.every(function (d) { return d.cur === s[0].cur; });
-    var html = '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-ink-500"><th class="text-start p-2">' + esc(S.metric) + '</th>' + s.map(function (d) { return '<th class="text-start p-2 font-semibold text-ink-900">' + esc(d.name) + '<div class="font-normal text-ink-500">' + esc(d.accn) + '</div></th>'; }).join('') + '</tr></thead><tbody class="divide-y divide-ink-100">'
-      + metrics.map(function (m) {
-        var xs = s.map(function (d) { return val(d, m[1]); }), ok = xs.filter(function (x) { return x != null && x > 0; });
-        var best = (sameCur || m[1] === 1 || m[1] === 2 || m[1] === 3 || m[1] === 5) && ok.length > 1 ? (lowerBetter[m[1]] ? Math.min.apply(null, ok) : Math.max.apply(null, ok)) : null;
-        return '<tr><td class="p-2 text-ink-500">' + esc(m[0]) + '</td>' + s.map(function (d, k) { var b = best !== null && xs[k] === best && m[1] !== 0; return '<td class="p-2 tabular-nums ' + (b ? 'font-bold text-lime-700' : 'text-ink-900') + '" dir="ltr" style="text-align:start">' + (b ? '★ ' : '') + esc(show(d, m[1], xs[k])) + '</td>'; }).join('') + '</tr>';
-      }).join('') + '</tbody></table></div>';
-    dialog(S.cmpTitle, html, true);
-  }
+  function compare(s) { if (s.length < 2 || s.length > 4) { if (window.fxToast) fxToast(S.cmpMax, 'info'); return; } if (window.adsCompare) window.adsCompare(s); }
 
   // ---- (12) نظرة سريعة + (38) تحليل بالذكاء الاصطناعي
   var drawer;
@@ -111,7 +110,7 @@
     drawer = document.createElement('aside');
     drawer.className = 'ads-drawer fixed inset-y-0 end-0 z-[90] w-[min(560px,100vw)] bg-white border-s border-ink-200 shadow-2xl flex flex-col';
     var opener = document.activeElement; drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-label', d.name);
-    drawer.innerHTML = '<div class="flex items-center gap-2 px-5 h-14 border-b border-ink-200"><div class="min-w-0 flex-1"><div class="text-[11px] text-ink-500">' + esc(S.quick) + '</div><b class="block truncate text-ink-900">' + esc(d.name) + '</b></div><a class="link text-sm" href="' + esc(d.href) + '">' + esc(S.open) + '</a><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="' + esc(S.close) + '">✕</button></div>'
+    drawer.innerHTML = '<div class="flex items-center gap-2 px-5 h-14 border-b border-ink-200"><div class="min-w-0 flex-1"><div class="text-[11px] text-ink-500">' + esc(S.quick) + '</div><b class="block truncate text-ink-900" dir="auto">' + esc(d.name) + '</b></div><a class="link text-sm" href="' + esc(d.href) + '">' + esc(S.open) + '</a><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="' + esc(S.close) + '">✕</button></div>'
       + '<div class="flex-1 overflow-y-auto p-5 space-y-4"><button type="button" class="ai w-full rounded-xl border border-brand-200 bg-brand-50 text-brand-800 font-semibold text-sm py-2.5 hover:bg-brand-100">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(S.ai) + '</button><div class="aiout hidden rounded-xl border border-ink-200 p-4 text-sm leading-7 whitespace-pre-line"></div><div class="body text-sm text-ink-500">' + esc(S.loading) + '</div></div>';
     document.body.appendChild(drawer);
     if (window.adsDrawerActions) window.adsDrawerActions(drawer, d); // إيقاف/تشغيل وتعديل الميزانية من نفس النافذة
@@ -159,7 +158,9 @@
   // بعد أي تعديل من الصف أو النافذة: نحدّث نسخة الصفحة، وإلا حسبت «الميزانية ±%» من المبلغ القديم
   function sync(r) { D.forEach(function (d) { if (d.r !== r) return; d.st = r.dataset.st; d.b = JSON.parse(r.dataset.b || 'null'); }); if (window.ADS2.redraw) window.ADS2.redraw(); }
 
-  window.ADS2 = { sync: sync, D: D, avg: avg, money: money, num: num, esc: esc, fmt: fmt, dialog: dialog, postForm: postForm, quick: function (d) { quick(d); }, drawBulk: drawBulk };
+  window.ADS2 = { sel: sel, endSel: endSel, sync: sync, D: D, avg: avg, money: money, num: num, esc: esc, fmt: fmt, dialog: dialog, postForm: postForm, quick: function (d) { quick(d); }, drawBulk: drawBulk };
+
+  drawBulk();
 
   // اختصارات إضافية
   if (window.ADX && window.ADX.keys) window.ADX.keys.splice(window.ADX.keys.length - 1, 0, ['x', S.kSel], ['Enter', S.kQuick]);
@@ -167,8 +168,8 @@
   document.addEventListener('keydown', function (e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || (e.key === 'Enter' && e.target.closest('a, button, summary')) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
     var vis = D.filter(function (d) { return d.r.style.display !== 'none'; }); if (!vis.length) return;
-    if (e.key === 'j' || e.key === 'k') { focusI = Math.max(0, Math.min(vis.length - 1, focusI + (e.key === 'j' ? 1 : -1))); vis.forEach(function (d, i) { d.r.classList.toggle('ring-2', i === focusI); d.r.classList.toggle('ring-brand-400', i === focusI); d.r.classList.toggle('ring-inset', i === focusI); }); vis[focusI].r.scrollIntoView({ block: 'nearest' }); }
-    else if (e.key === 'x' && vis[focusI]) { var c = $('.ads-sel', vis[focusI].r); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (e.code === 'KeyJ' || e.code === 'KeyK') { focusI = Math.max(0, Math.min(vis.length - 1, focusI + (e.code === 'KeyJ' ? 1 : -1))); vis.forEach(function (d, i) { d.r.classList.toggle('ring-2', i === focusI); d.r.classList.toggle('ring-brand-400', i === focusI); d.r.classList.toggle('ring-inset', i === focusI); }); vis[focusI].r.scrollIntoView({ block: 'nearest' }); }
+    else if (e.code === 'KeyX' && vis[focusI]) { var c = $('.ads-sel', vis[focusI].r); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); }
     else if (e.key === 'Enter' && vis[focusI] && !drawer) quick(vis[focusI]);
   });
 })();
