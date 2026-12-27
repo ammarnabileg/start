@@ -86,10 +86,11 @@ window.abAmt = function (s) {
         if (!String(ad.body || '').trim()) add('err', S.iBody, 'ad', si, ai);
         if (C.maxBody && String(ad.body || '').length > C.maxBody) add('err', fmt(S.iBodyLen, C.maxBody), 'ad', si, ai);
         if (C.maxHeadline && [ad.headline].concat(ad.headlines || []).some(function (h) { return String(h || '').length > C.maxHeadline; })) add('err', fmt(S.iHeadLen, C.maxHeadline), 'ad', si, ai);
+        if (C.formats.indexOf(ad.format) < 0) add('err', S.iFormat, 'ad', si, ai);
         if (ad.format === 'image' && !/^https:\/\//.test(ad.imageUrl || '')) add('err', S.iImg, 'ad', si, ai);
         if (ad.format === 'video' && !/^https:\/\//.test(ad.videoUrl || '')) add('err', S.iVid, 'ad', si, ai);
         if (ad.format === 'carousel' && (ad.cards || []).length < 2) add('err', S.iCards, 'ad', si, ai); else if (ad.format === 'carousel' && ad.cards.some(function (k) { return !/^https:\/\//.test(k.imageUrl || '') || (k.linkUrl && !/^https:\/\//.test(k.linkUrl)); })) add('err', S.iCardMedia, 'ad', si, ai);
-        var bare = ['page_likes', 'messages'].indexOf(c.goal) >= 0; if (c.goal !== 'page_likes' && D.platform !== 'tiktok' && ad.format !== 'carousel' && !String(ad.headline || '').trim()) add('err', S.iHead, 'ad', si, ai);
+        var bare = ['page_likes', 'messages'].indexOf(c.goal) >= 0; if (c.goal !== 'page_likes' && ['meta', 'google', 'pinterest', 'linkedin', 'openai', 'reddit'].indexOf(D.platform) >= 0 && (ad.format !== 'carousel' || D.platform !== 'meta') && !String(ad.headline || '').trim()) add('err', S.iHead, 'ad', si, ai);
         var needLink = !bare && ['lead_generation', 'page_visits'].indexOf(c.goal) < 0 && ['WHATSAPP_MESSAGE', 'MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW', 'LIKE_PAGE'].indexOf(ad.cta) < 0 && !ad.leadGenFormId;
         if (!bare && (needLink || ad.linkUrl) && !/^https:\/\//.test(ad.linkUrl || '')) add('err', S.iLink, 'ad', si, ai);
         if (c.goal === 'lead_generation' && C.leadForm && !ad.leadGenFormId) add('err', S.iLeadForm, 'ad', si, ai);

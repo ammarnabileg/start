@@ -56,14 +56,15 @@ if (isset($_GET['ajax'])) {
     session_write_close(); // البحث المتوازي لا ينتظر بعضه
     if (in_array($_GET['dim'] ?? '', ['forms', 'pixels'], true)) { // قوائم الحساب: قراءة فقط
         try {
-            $ac = is_string($_GET['acc'] ?? null) ? $_GET['acc'] : '';
+            $ac = is_string($_GET['acc'] ?? null) ? $_GET['acc'] : ''; // الربط يجب أن يكون من حسابات هذه الشركة نفسها، لا أي رقم يُرسل
+            if (!array_filter(ads_connections($z), function ($a) use ($conn) { return $conn !== '' && (string)($a['_id'] ?? '') === $conn; })) exit(json_encode(['error' => t('هذا الحساب غير متاح لك.')], JSON_UNESCAPED_UNICODE));
             foreach ($_GET['dim'] === 'forms' ? (array)(ads_lead_forms($z, $conn)['forms'] ?? []) : ads_pixels($z, $conn, $ac) as $r) { $i = (string)($r['id'] ?? $r['pixelId'] ?? ''); if ($i !== '') $out[] = ['id' => $i, 'name' => (string)($r['name'] ?? $i)]; }
             exit(json_encode(['results' => $out], JSON_UNESCAPED_UNICODE));
         } catch (Throwable $ex) { exit(json_encode(['error' => ads_err($ex)], JSON_UNESCAPED_UNICODE)); }
     }
     if (mb_strlen($q) >= ($wholeTable ? 1 : 2) && $conn !== '') {
         try {
-            foreach (ads_targeting_search($z, $conn, mb_substr($q, 0, 100), $dim, (string)($_GET['acc'] ?? '') ?: null) as $r) {
+            foreach (ads_targeting_search($z, $conn, mb_substr($q, 0, 100), $dim, (string)($_GET['acc'] ?? '') ?: null, ($_GET['pf'] ?? 'meta') === 'meta') as $r) {
                 $out[] = ['id' => (string)$r['id'], 'name' => (string)$r['name'], 'type' => (string)($r['type'] ?? ''),
                     'size' => $r['audienceSize'] ?? null, 'path' => implode(' › ', (array)($r['path'] ?? [])), 'cc' => (string)($r['countryCode'] ?? '')];
             }
