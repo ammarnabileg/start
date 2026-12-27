@@ -180,6 +180,8 @@ function ab_clean(array $in, array $old): array
             if (!is_array($x) || !is_numeric($x['lat'] ?? null) || !is_numeric($x['lng'] ?? null) || abs($x['lat']) > 90 || abs($x['lng']) > 180) return null;
             return ['lat' => round((float)$x['lat'], 5), 'lng' => round((float)$x['lng'], 5), 'radius' => max(1, min(80, (int)($x['radius'] ?? 15))), 'name' => $str($x['name'] ?? '', 100), 'cc' => preg_match('/^[A-Z]{2}$/', (string)($x['cc'] ?? '')) ? $x['cc'] : ''];
         }, array_slice($t['pins'], 0, 50))));
+        // نصف قطر المدينة أقل من 17 كم يعطي جمهورًا صفرًا على Meta
+        $t['cities'] = array_values(array_filter(array_map(function ($g) { if (is_array($g) && !empty($g['radius'])) $g['radius'] = max(17, min(80, (int)$g['radius'])); return $g; }, $t['cities']), 'is_array'));
         $ads = [];
         foreach (array_slice(array_values(array_filter((array)($s['ads'] ?? []), 'is_array')), 0, 50) as $a) {
             $da = ab_default_ad(); $x = array_intersect_key($a, $da) + $da;
@@ -198,12 +200,13 @@ function ab_clean(array $in, array $old): array
 /** إطلاق توقف في منتصفه: يُسمح بتصحيح ما لم يُنشأ بعد فقط. ما أُنشئ على المنصة وترتيب الخطوات يبقيان كما هما. null = تغيّر الهيكل */
 function ab_merge_partial(array $new, array $old, array $done): ?array
 {
-    $plan = ab_plan($old); if (ab_plan($new) != $plan) return null;
+    $plan = ab_plan($old); if (count($new['adSets']) !== count($old['adSets'])) return null;
     $new['campaign'] = $old['campaign'];
     foreach ($done as $i) { $s = $plan[$i] ?? null; if (!isset($s['si'])) continue; $si = $s['si'];
         if (!isset($s['ai'])) { $new['adSets'][$si] = $old['adSets'][$si]; continue; }
-        if ($s['ai'] === 0) $new['adSets'][$si] = ['ads' => $new['adSets'][$si]['ads']] + $old['adSets'][$si];
+        if ($s['ai'] === 0) $new['adSets'][$si] = ['ads' => $new['adSets'][$si]['ads'], 'split' => true] + $old['adSets'][$si]; // بدأت إعلانًا إعلانًا فتكمل كذلك
         $new['adSets'][$si]['ads'][$s['ai']] = $old['adSets'][$si]['ads'][$s['ai']]; }
+    $np = ab_plan($new); foreach ($done as $i) if (array_diff_key((array)($np[$i] ?? []), ['ads' => 1]) != array_diff_key((array)($plan[$i] ?? []), ['ads' => 1])) return null; // ما اكتمل يبقى في مكانه
     return $new;
 }
 
@@ -267,13 +270,13 @@ function ab_errors(array $d, ?array $only = null): array
         if (!$cbo) $bud($st['budget'], $w);
         if (empty($tg['countries']) && empty($tg['regions']) && empty($tg['cities']) && (empty($tg['pins']) || empty($C['targeting']['pins']))) $E[] = $w . $S['iGeo'];
         if (array_diff((array)($tg['countries'] ?? []), ads_iso())) $E[] = $w . $S['iGeo'];
-        if (!empty($C['targeting']['pins'])) foreach ((array)($tg['pins'] ?? []) as $pin) if (($pin['cc'] ?? '') === '') { $E[] = $w . $S['iPinCc']; break; }
+        if (!empty($C['targeting']['pins'])) foreach ((array)($tg['pins'] ?? []) as $pn) if (($pn['cc'] ?? '') === '') { $E[] = $w . t('لم نعرف دولة الدبوس «%s». احذفه وضعه من جديد على الخريطة.', trim((string)$pn['name']) ?: '-'); break; }
         if ((int)($tg['ageMin'] ?? 18) > (int)($tg['ageMax'] ?? 65)) $E[] = $w . t('أصغر سن أكبر من أكبر سن.');
         if (!empty($tg['advantage']) && !empty($C['targeting']['advantage']) && ((int)$tg['ageMin'] < 18 || (int)$tg['ageMin'] > 25 || (int)$tg['ageMax'] < 65)) $E[] = $w . $S['iAdv'];
         if ((string)$d['platform'] === 'meta' && trim((string)($c['beneficiary'] ?? '')) === '' && ab_eu($tg)) $E[] = $w . $S['iEu'];
         if (!empty($C['targeting']['placements']) && ($tg['placementsMode'] ?? 'auto') === 'manual' && empty($tg['placements'])) $E[] = $w . t('اختر موضع ظهور واحدًا على الأقل، أو اجعلها تلقائية.');
         if (!$st['ads']) $E[] = $w . $S['iNoAds'];
-        if ($C['multiAds'] === 'creatives' && $C['maxAdsPerSet'] && count($st['ads']) > $C['maxAdsPerSet']) $E[] = $w . t('المنصة دي بتقبل %s إعلان بس في المجموعة', $C['maxAdsPerSet']);
+        if ($C['multiAds'] !== 'none' && $C['maxAdsPerSet'] && count($st['ads']) > $C['maxAdsPerSet']) $E[] = $w . t('المنصة دي بتقبل %s إعلان بس في المجموعة', $C['maxAdsPerSet']);
         foreach (array_slice($st['ads'], 0, $C['multiAds'] === 'none' ? 1 : 50) as $ai => $ad) {
             $x = $w . (trim((string)$ad['name']) ?: t('إعلان %s', $ai + 1)) . ': ';
             if (trim((string)$ad['body']) === '') $E[] = $x . $S['iBody'];
@@ -285,7 +288,7 @@ function ab_errors(array $d, ?array $only = null): array
             if ($ad['format'] === 'video' && !$https($ad['videoUrl'])) $E[] = $x . $S['iVid'];
             if ($ad['format'] === 'carousel') { if (count((array)$ad['cards']) < 2) $E[] = $x . $S['iCards']; else foreach ($ad['cards'] as $cd) if (!$https($cd['imageUrl'] ?? '') || (($cd['linkUrl'] ?? '') !== '' && !$https($cd['linkUrl']))) { $E[] = $x . t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'); break; } }
             if (!in_array($ad['format'], $C['formats'], true)) $E[] = $x . $S['iFormat'];
-            if ($c['goal'] !== 'page_likes' && in_array((string)$d['platform'], ['meta', 'google', 'pinterest', 'linkedin', 'openai', 'reddit'], true) && ($ad['format'] !== 'carousel' || $d['platform'] !== 'meta') && trim((string)$ad['headline']) === '') $E[] = $x . $S['iHead'];
+            if ($c['goal'] !== 'page_likes' && in_array((string)$d['platform'], ['meta', 'google', 'pinterest', 'linkedin', 'openai', 'reddit', 'microsoft'], true) && ($ad['format'] !== 'carousel' || $d['platform'] !== 'meta') && trim((string)$ad['headline']) === '') $E[] = $x . $S['iHead'];
             $noLink = in_array($c['goal'], ['lead_generation', 'page_likes', 'messages'], true) || in_array($ad['cta'], ['MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW'], true) || !empty($ad['leadGenFormId']);
             if (($ad['linkUrl'] !== '' || !$noLink) && !in_array($c['goal'], ['page_likes', 'messages'], true) && !$https($ad['linkUrl'])) $E[] = $x . $S['iLink'];
             if ($c['goal'] === 'lead_generation' && $C['leadForm'] && empty($ad['leadGenFormId'])) $E[] = $x . $S['iLeadForm'];
@@ -312,7 +315,7 @@ function ab_public_media(array $set, Zernio $z, int $wid, int $id): array
 function ab_launch_next(Zernio $z, int $wid, int $id, ?float $cap = null): array
 {
     $b = ab_get($wid, $id); if (!$b || !ab_allowed($b)) return ['ok' => false, 'error' => t('المشروع مش موجود')];
-    $pr = $b['progress'] ?: ['ids' => ['campaign' => null, 'sets' => []], 'done' => [], 'inflight' => null, 'errors' => [], 'log' => []];
+    $pr = $b['progress'] ?: ['v' => 2, 'ids' => ['campaign' => null, 'sets' => []], 'done' => [], 'inflight' => null, 'errors' => [], 'log' => []];
     if (($pr['inflight'] ?? null) !== null) {
         if ($b['state'] === 'launching' && time() - (int)($pr['at'] ?? 0) < 180) return ['ok' => false, 'busy' => true, 'error' => t('الإطلاق يعمل الآن من نافذة أخرى. انتظر لحظات ثم حدّث الصفحة.')];
         return ['ok' => false, 'unknown' => true, 'step' => $pr['inflight'], 'error' => t('خطوة أُرسلت ولم يصل ردها. افتح صفحة الحملات وتأكد هل أُنشئت قبل أن تكمل، حتى لا تتكرر.')];
@@ -329,21 +332,23 @@ function ab_launch_next(Zernio $z, int $wid, int $id, ?float $cap = null): array
     else { $only = []; foreach (ab_plan($d) as $k => $x) if (!in_array($k, (array)$pr['done'], true) && isset($x['si'])) $only[] = $x['si']; if ($er = ab_errors($d, $only)) return ['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5))]; }
     $plan = ab_plan($d); $i = null; foreach ($plan as $k => $x) if (!in_array($k, (array)$pr['done'], true)) { $i = $k; break; }
     if ($i === null) { ab_set_progress($wid, $id, 'launched', $pr); return ['ok' => true, 'finished' => true, 'progress' => $pr]; }
-    $pr['inflight'] = $i; $pr['at'] = time();
+    $pr['inflight'] = $i; $pr['at'] = time(); if (empty($pr['key'][$i])) $pr['key'][$i] = bin2hex(random_bytes(8));
     if (!ab_claim($wid, $id, $b, $pr)) return ['ok' => false, 'busy' => true, 'error' => t('الإطلاق يعمل الآن من نافذة أخرى. انتظر لحظات ثم حدّث الصفحة.')];
     ignore_user_abort(true); // إغلاق الصفحة لا يقطع تسجيل النتيجة
     $d = ab_get($wid, $id)['data']; // الحفظ مقفول منذ الحجز: نقرأ آخر نسخة محفوظة
     if ($d != $b['data']) { $pr['inflight'] = null; ab_set_progress($wid, $id, $b['state'], $b['progress']); return ['ok' => false, 'error' => t('تغيّرت الحملة أثناء الإطلاق. راجعها ثم حاول مرة أخرى.')]; }
     try {
         if (isset($plan[$i]['si'])) { try { $d['adSets'][$plan[$i]['si']] = ab_public_media($d['adSets'][$plan[$i]['si']], $z, $wid, $id); } catch (Throwable $me) { throw new RuntimeException(t('تعذّر رفع صورة الإعلان: %s', ads_err($me))); } }
-        [, $warn, $pr['ids']] = ab_run_step($z, $d, $plan[$i], (array)($pr['ids'] ?? []) + ['campaign' => null, 'sets' => []]);
+        $d = ab_fix_audiences($z, $d);
+        [, $warn, $pr['ids']] = ab_run_step($z, $d, $plan[$i], (array)($pr['ids'] ?? []) + ['campaign' => null, 'sets' => []], (string)$pr['key'][$i]);
         $pr['done'][] = $i; unset($pr['errors'][$i]); $pr['log'][] = ['i' => $i, 't' => date('H:i:s'), 'warn' => $warn]; $pr['inflight'] = null;
         $fin = count($pr['done']) >= count($plan); ab_set_progress($wid, $id, $fin ? 'launched' : 'launching', $pr);
         log_activity('ads.builder_step', $id . ' #' . $i . ($i === 0 ? ' ' . $b['name'] . ' ' . ab_main_budget($d) . ' ' . $d['currency'] . '/day ' . $d['adAccountId'] : ''));
         return ['ok' => true, 'step' => $i, 'warn' => $warn, 'finished' => $fin, 'progress' => $pr];
     } catch (Throwable $ex) {
-        $unk = $ex instanceof AbCreatedNoId || ads_unknown($ex); $msg = $ex instanceof AbCreatedNoId ? $ex->getMessage() : ads_err($ex, true);
-        $pr['inflight'] = $unk ? $i : null; $pr['errors'][$i] = $msg; ab_set_progress($wid, $id, 'failed', $pr);
+        $unk = $ex instanceof AbCreatedNoId || ads_unknown($ex) || (int)($ex->status ?? 0) === 409; // 409: الطلب الأول ما زال قيد التنفيذ
+        $msg = $ex instanceof AbCreatedNoId ? $ex->getMessage() : ads_err($ex, true);
+        $pr['inflight'] = $unk ? $i : null; $pr['errors'][$i] = $msg; if (!$unk) unset($pr['key'][$i]); ab_set_progress($wid, $id, 'failed', $pr);
         return ['ok' => false, 'unknown' => $unk, 'step' => $i, 'error' => $msg, 'progress' => $pr];
     }
 }
@@ -377,6 +382,7 @@ function ab_get(int $wid, int $id): ?array
     $b = ab_get_raw($wid, $id); if (!$b || !is_array($b['data'] ?? null)) return $b;
     $def = ab_default_adset('EG', 1)['targeting'];
     foreach ((array)($b['data']['adSets'] ?? []) as $i => $st) $b['data']['adSets'][$i]['targeting'] = (array)($st['targeting'] ?? []) + $def;
+    if (is_array($b['progress'] ?? null) && $b['progress']) $b['progress'] = ab_progress_now($b['data'], $b['progress']);
     return $b;
 }
 
@@ -425,7 +431,7 @@ function ab_caps(string $p): array
             'formats' => ['image', 'video', 'carousel'], 'multiText' => true, 'ctas' => $metaCta, 'maxHeadline' => 255, 'leadForm' => true, 'reach' => true, 'validate' => true, 'multiAds' => 'creatives', 'maxAdsPerSet' => 50],
         'google' => ['campaignsEndpoint' => false, 'goals' => ['traffic', 'awareness', 'engagement'], 'budgetTypes' => ['daily'], 'bid' => ['LOWEST_COST_WITHOUT_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'],
             'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false],
-            'formats' => ['image'], 'ctas' => ['LEARN_MORE'], 'maxHeadline' => 30, 'maxBody' => 90, 'notes' => ['googleSearch']],
+            'formats' => ['image'], 'ctas' => ['LEARN_MORE'], 'maxHeadline' => 30, 'maxBody' => 90, 'campaignsEndpoint' => false, 'maxAdsPerSet' => 3, 'notes' => ['googleSearch', 'googleBudget']],
         'linkedin' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'lead_generation'], 'formats' => ['image', 'video'],
             'ctas' => ['LEARN_MORE', 'SIGN_UP', 'DOWNLOAD', 'SUBSCRIBE', 'REGISTER', 'JOIN', 'ATTEND', 'REQUEST_DEMO', 'VIEW_QUOTE', 'APPLY', 'SEE_MORE', 'SHOP_NOW', 'BUY_NOW'],
             'maxHeadline' => 400, 'leadForm' => true, 'reach' => true, 'minDaily' => 10, 'targeting' => ['regions' => true, 'cities' => false, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => true, 'b2b' => true, 'languages' => true, 'placements' => [], 'devices' => false], 'notes' => ['linkedinOrg']],
@@ -434,10 +440,10 @@ function ab_caps(string $p): array
             'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false], 'notes' => ['tiktokVideo', 'tiktokGender']],
         'pinterest' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views'], 'maxHeadline' => 100, 'maxBody' => 500, 'reach' => true, 'campaignsEndpoint' => false, 'multiAds' => 'none', 'minDaily' => 5,
             'targeting' => ['regions' => true, 'cities' => false, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false], 'notes' => ['oneAdPerSet']],
-        'x' => ['campaignsEndpoint' => false, 'goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'app_promotion'], 'maxHeadline' => 70, 'maxBody' => 280, 'reach' => true, 'multiAds' => 'none', 'notes' => ['oneAdPerSet', 'xCard']],
+        'x' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'app_promotion'], 'maxHeadline' => 70, 'maxBody' => 280, 'reach' => true, 'campaignsEndpoint' => false, 'multiAds' => 'none', 'notes' => ['oneAdPerSet', 'xCard']],
         'reddit' => ['goals' => ['traffic', 'awareness', 'conversions', 'video_views', 'lead_generation'], 'formats' => ['image', 'video', 'carousel'],
             'ctas' => ['LEARN_MORE', 'SHOP_NOW', 'SIGN_UP', 'CONTACT_US', 'DOWNLOAD', 'GET_QUOTE', 'SUBSCRIBE', 'APPLY_NOW', 'BOOK_NOW', 'ORDER_NOW', 'INSTALL_MOBILE_APP'], 'maxHeadline' => 300, 'multiAds' => 'none', 'notes' => ['oneAdPerSet']],
-        'openai' => ['campaignsEndpoint' => false, 'goals' => ['traffic', 'awareness', 'conversions'], 'maxHeadline' => 50, 'maxBody' => 100, 'validate' => true, 'multiAds' => 'none',
+        'openai' => ['goals' => ['traffic', 'awareness', 'conversions'], 'maxHeadline' => 50, 'maxBody' => 100, 'validate' => true, 'campaignsEndpoint' => false, 'multiAds' => 'none',
             'targeting' => ['regions' => false, 'cities' => false, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false], 'notes' => ['oneAdPerSet', 'countriesOnly']],
         'microsoft' => ['goals' => ['traffic'], 'budgetTypes' => ['daily'], 'maxHeadline' => 30, 'maxBody' => 90, 'campaignsEndpoint' => false, 'multiAds' => 'none',
             'targeting' => ['regions' => false, 'cities' => false, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false], 'notes' => ['oneAdPerSet', 'countriesOnly', 'msKeywords']],
@@ -481,14 +487,16 @@ function ab_li_presets(): array
 }
 
 /** «اقترح من عملائي»: ملف عملاء الشركة (crm_lookalike) → استهداف لينكدإن */
-function ab_icp_targeting(): array
+function ab_icp_targeting(bool $any = false): array
 {
     if (!function_exists('crm_lookalike')) return ['ok' => false];
-    $L = crm_lookalike(); if (empty($L['ok'])) return ['ok' => false, 'n' => (int)($L['n'] ?? 0)];
+    $L = crm_lookalike($any); if (empty($L['ok'])) return ['ok' => false, 'n' => (int)($L['n'] ?? 0)];
     $f = $L['filters']; $S = ab_li_seniority(); $F = ab_li_functions();
     $titles = mb_strtolower((string)($f['titles'] ?? ''));
-    $sen = []; foreach (['owner' => '10', 'founder' => '10', 'partner' => '9', 'ceo' => '8', 'chief' => '8', 'cxo' => '8', 'general manager' => '7', 'vp' => '7', 'vice' => '7', 'director' => '6', 'head' => '6', 'manager' => '5'] as $w => $id) if (mb_strpos($titles, $w) !== false) $sen[$id] = ['id' => 'urn:li:seniority:' . $id, 'name' => $S[$id]];
-    $fn = []; foreach (['marketing' => '15', 'sales' => '25', 'operation' => '18', 'it ' => '13', 'technology' => '13', 'hr' => '12', 'human' => '12', 'finance' => '10', 'procure' => '21', 'purchas' => '21', 'engineer' => '8', 'business development' => '4', 'product' => '19'] as $w => $id) if (mb_strpos($titles . ' ', $w) !== false) $fn[$id] = ['id' => 'urn:li:function:' . $id, 'name' => $F[$id]];
+    $sen = []; foreach (['owner' => '10', 'founder' => '10', 'partner' => '9', 'ceo' => '8', 'chief' => '8', 'cxo' => '8', 'general manager' => '7', 'vp' => '7', 'vice' => '7', 'director' => '6', 'head' => '6', 'manager' => '5',
+        'مالك' => '10', 'مؤسس' => '10', 'صاحب' => '10', 'شريك' => '9', 'رئيس تنفيذي' => '8', 'الرئيس التنفيذي' => '8', 'مدير عام' => '8', 'المدير العام' => '8', 'نائب' => '7', 'رئيس قسم' => '6', 'مدير' => '5'] as $w => $id) if (mb_strpos($titles, $w) !== false) $sen[$id] = ['id' => 'urn:li:seniority:' . $id, 'name' => $S[$id]];
+    $fn = []; foreach (['marketing' => '15', 'sales' => '25', 'operation' => '18', 'it ' => '13', 'technology' => '13', 'hr' => '12', 'human' => '12', 'finance' => '10', 'procure' => '21', 'purchas' => '21', 'engineer' => '8', 'business development' => '4', 'product' => '19',
+        'تسويق' => '15', 'مبيعات' => '25', 'عمليات' => '18', 'تقنية' => '13', 'موارد بشرية' => '12', 'الموارد البشرية' => '12', 'مالية' => '10', 'مالي' => '10', 'مشتريات' => '21', 'هندس' => '8', 'تطوير الأعمال' => '4'] as $w => $id) if (mb_strpos($titles . ' ', $w) !== false) $fn[$id] = ['id' => 'urn:li:function:' . $id, 'name' => $F[$id]];
     // حجم الشركة: نطاقات الـ CRM (من,إلى) → حروف لينكدإن
     $map = [[1, 1, 'A'], [2, 10, 'B'], [11, 50, 'C'], [51, 200, 'D'], [201, 500, 'E'], [501, 1000, 'F'], [1001, 5000, 'G'], [5001, 10000, 'H'], [10001, PHP_INT_MAX, 'I']];
     $sizes = []; foreach ((array)($f['sizes'] ?? []) as $k) { [$a, $b] = array_map('intval', explode(',', (string)$k) + [0, 0]); if (!$b) $b = PHP_INT_MAX; foreach ($map as [$x, $y, $c]) if ($x <= $b && $y >= $a) $sizes[$c] = $c; }
@@ -514,7 +522,8 @@ function ab_strings(): array
         'casesNote' => t('دراسات حالة منشورة من المنصات والوكالات. الأرقام كما أعلنها أصحابها.'),
         'stages' => ['target' => t('الاستهداف'), 'creative' => t('الإبداع'), 'budget' => t('الميزانية والمزايدة'), 'structure' => t('الهيكل والاختبار'), 'measure' => t('القياس')],
         'presets' => ab_li_presets(), 'presetsL' => t('قوالب جاهزة (بضغطة)'), 'presetHint' => t('القالب بيستبدل الأقدمية والوظيفة وحجم الشركة الحاليين. القاعدة: معيارين أو تلاتة بس، والجمهور 50 ألف أو أكتر.'),
-        'icpBtn' => t('اقترح من عملائي'), 'icpNone' => t('مفيش عملاء كفاية في الـ CRM (محتاج 5 على الأقل بمسمى أو حجم شركة).'), 'icpDone' => t('اتطبق من %d عميل'),
+        'icpBtn' => t('اقترح من عملائي'), 'icpFew' => t('لديك %s من العملاء المسجلين، ونحتاج إلى عميلين على الأقل لنستنتج منهم الاستهداف. أضف عملاءك أو اختر قالبًا جاهزًا.'), 'icpBare' => t('راجعنا %s من عملائك، لكن بياناتهم بلا مسمى وظيفي ولا حجم شركة. أكملها أو اختر قالبًا جاهزًا.'),
+        'icpWon' => t('اعتمد الاستهداف على %s من عملائك الذين كسبتهم أو أبدوا اهتمامًا.'), 'icpAll' => t('اعتمد الاستهداف على كل عملائك (%s)، لأن من كسبتهم غير كافين بعد. راجعه قبل المتابعة.'), 'icpOpen' => t('فتح العملاء'), 'icpUrl' => (!page_module('crm_leads') || module_enabled(page_module('crm_leads'))) && (!page_permission('crm_leads') || can(page_permission('crm_leads'))) ? url('crm_leads') : '', 
         'adv' => [
             'leadGoal' => t('لعملاء B2B: هدف «العملاء المحتملون» مع نموذج داخل المنصة يحوّل أفضل بكثير من الزيارات (لينكدإن: 13% للنماذج مقابل 2.35% لصفحات الهبوط).'),
             'consolidate' => t('أكثر من 3 مجموعات: Meta توصي بالدمج حتى تصل كل مجموعة إلى نحو 50 نتيجة أسبوعيًا وتخرج من مرحلة التعلّم.'),
@@ -566,7 +575,7 @@ function ab_strings(): array
             'VIEW_QUOTE' => t('شوف العرض'), 'APPLY' => t('قدّم'), 'WATCH_NOW' => t('شاهد الآن')],
         'summary' => t('الملخص'), 'structure' => t('الهيكل'), 'structTxt' => t('%s مجموعة · %s إعلان'), 'dailyTotal' => t('الميزانية اليومية'), 'monthly' => t('تقريبًا في الشهر'),
         'checks' => t('الفحص'), 'nErr' => t('%s لازم يتصلح'), 'allOk' => t('جاهزة'), 'noIssues' => t('مفيش ملاحظات.'), 'noRes' => t('مفيش نتايج'), 'searching' => t('بيدوّر...'), 'searchErr' => t('البحث فشل'),
-        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'iAdv' => t('مع Advantage+ يجب أن يكون أصغر سن بين 18 و25، وأكبر سن 65.'), 'iEu' => t('اكتب اسم الجهة المعلنة في خطوة الحملة. يلزم للإعلان في الاتحاد الأوروبي.'), 'iFormat' => t('هذه المنصة لا تقبل شكل الإعلان المختار عبر الربط. اختر صورة أو فيديو.'), 'iPinCc' => t('دبوس على الخريطة خارج حدود أي دولة. حرّكه إلى داخل دولة أو احذفه.'), 'iPixel' => t('اختر Pixel لقياس التحويلات.'), 'iEvent' => t('اختر الحدث الذي تريد زيادته.'), 'iApp' => t('أدخل رقم التطبيق ورابطه في المتجر.'), 'iPlace' => t('اختر موضع ظهور واحدًا على الأقل، أو اجعلها تلقائية.'), 'iAges' => t('أصغر سن أكبر من أكبر سن.'), 'pixel' => t('Pixel الموقع'), 'pixelNone' => t('اختر Pixel'), 'pixelId' => t('رقم الـ Pixel'), 'pixelEmpty' => t('لم نجد Pixel على هذا الحساب. اكتب رقمه، أو أنشئه من مدير الأحداث.'), 'event' => t('الحدث المطلوب'), 'events' => ['PURCHASE' => t('شراء'), 'LEAD' => t('عميل محتمل'), 'COMPLETE_REGISTRATION' => t('إكمال تسجيل'), 'ADD_TO_CART' => t('إضافة إلى السلة'), 'INITIATED_CHECKOUT' => t('بدء الدفع'), 'CONTACT' => t('تواصل'), 'SCHEDULE' => t('حجز موعد')], 'appId' => t('رقم التطبيق (App ID)'), 'appUrl' => t('رابط التطبيق في المتجر'), 'beneficiary' => t('الجهة المعلنة (للاتحاد الأوروبي)'), 'beneficiaryH' => t('الاسم القانوني للشركة التي يخصها الإعلان وتدفع ثمنه.'), 'formPick' => t('اختر نموذجًا'), 'formEmpty' => t('لم نجد نماذج على الصفحة. اكتب رقم النموذج.'), 'loadingL' => t('جارٍ التحميل...'), 'iDest' => t('اختر أين تُفتح المحادثة.'), 'iWaNum' => t('اكتب رقم واتساب مع رمز الدولة، مثل +966501234567.'), 'iGreet' => t('اكتب رسالة الترحيب والرسالة الجاهزة معًا، أو اتركهما فارغتين.'), 'iHead' => t('اكتب عنوان الإعلان.'), 'iTwin' => t('«%s» و«%s» متطابقتان في الجمهور والإعلانات، فستتنافسان على المشاهد نفسه. غيّر إحداهما أو احذفها.'), 'dest' => t('أين تُفتح المحادثة؟'), 'dests' => ['whatsapp' => t('واتساب'), 'messenger' => t('ماسنجر'), 'instagram_direct' => t('إنستجرام')], 'waNum' => t('رقم واتساب (اختياري)'), 'waNumH' => t('يجب أن يكون الرقم مربوطًا بصفحة فيسبوك. اتركه فارغًا لاستخدام الرقم المربوط.'), 'greet' => t('رسالة الترحيب (اختياري)'), 'greetPh' => t('أهلًا بك، كيف نساعدك؟'), 'prefill' => t('الرسالة الجاهزة للعميل (اختياري)'), 'prefillPh' => t('أريد معرفة التفاصيل'), 'chatCta' => t('راسلنا'), 'likeCta' => t('إعجاب بالصفحة'), 'noCtaMsg' => t('يفتح الإعلان محادثة معك مباشرة، فلا يحتاج إلى رابط أو زر.'), 'noCtaLike' => t('زر الإعجاب بالصفحة يُضاف تلقائيًا، فلا يحتاج الإعلان إلى رابط.'), 'optL' => t('اعرض الإعلان لمن'), 'optDef' => t('تلقائي (حسب الهدف)'), 'opts' => ['LANDING_PAGE_VIEWS' => t('ينتظر حتى تفتح الصفحة'), 'LINK_CLICKS' => t('يضغط على الرابط'), 'REACH' => t('لم يره من قبل (أوسع وصول)'), 'IMPRESSIONS' => t('يراه أكثر من مرة'), 'POST_ENGAGEMENT' => t('يتفاعل مع المنشور'), 'THRUPLAY' => t('يكمل الفيديو'), 'ENGAGED_VIEW' => t('يشاهد 6 ثوانٍ'), 'ENGAGED_VIEW_FIFTEEN' => t('يشاهد 15 ثانية')], 'nTips' => t('جاهز، ولديك %s نصائح'), 'askT' => t('أين يظهر الإعلان؟'), 'askQ' => t('%s داخل %s، والمنصة لا تقبل الاثنين معًا.'), 'askSmall' => t('%s فقط'), 'askBig' => t('كل %s'), 'askSmallH' => t('تُزال %s من الدول.'), 'askBigH' => t('يظهر الإعلان في الدولة كاملة.'), 'imgBad' => t('تعذّر فتح الصورة من هذا الرابط'), 'mapT' => t('الخريطة'), 'pinsN' => t('دبوس'), 'seePv' => t('شاهد المعاينة'), 'lost' => t('اربط حساب الإعلانات أولًا، ثم أعد المحاولة.'), 'linkAll' => t('استخدم هذا الرابط في كل الإعلانات'), 'linkDone' => t('وُضع الرابط في %s إعلان.'), 'oldDates' => t('أُزيلت مواعيد قديمة من هذه الحملة. اختر مواعيد جديدة إن أردت.'), 'iPast' => t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'), 'iMinDaily' => t('أقل ميزانية يومية على هذه المنصة %s'), 'iAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'), 'iBodyLen' => t('النص أطول من %s حرف'), 'iCardMedia' => t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'), 'lifeTotal' => t('الإجمالي الثابت'), 'forDays' => t('خلال %s يوم'), 'partOnly' => t('أُنشئ جزء من هذه الحملة على المنصة. يمكنك تصحيح المجموعات والإعلانات الباقية فقط، دون إضافة أو حذف.'), 'conflict' => t('عُدّلت هذه الحملة من نافذة أخرى. حدّث الصفحة لترى آخر نسخة، ولن نحفظ فوقها.'), 'audErr' => t('تعذّر جلب الجماهير المخصصة'), 'kept' => t('جمهور محفوظ'), 'ok' => t('تم'), 'cancel' => t('إلغاء'), 'iDates' => t('تاريخ النهاية قبل البداية'),
+        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'iAdv' => t('مع Advantage+ يجب أن يكون أصغر سن بين 18 و25، وأكبر سن 65.'), 'iEu' => t('اكتب اسم الجهة المعلنة في خطوة الحملة. يلزم للإعلان في الاتحاد الأوروبي.'), 'iFormat' => t('هذه المنصة لا تقبل شكل الإعلان المختار عبر الربط. اختر صورة أو فيديو.'), 'iPixel' => t('اختر Pixel لقياس التحويلات.'), 'iEvent' => t('اختر الحدث الذي تريد زيادته.'), 'iApp' => t('أدخل رقم التطبيق ورابطه في المتجر.'), 'iPlace' => t('اختر موضع ظهور واحدًا على الأقل، أو اجعلها تلقائية.'), 'iAges' => t('أصغر سن أكبر من أكبر سن.'), 'pixel' => t('Pixel الموقع'), 'pixelNone' => t('اختر Pixel'), 'pixelId' => t('رقم الـ Pixel'), 'pixelEmpty' => t('لم نجد Pixel على هذا الحساب. اكتب رقمه، أو أنشئه من مدير الأحداث.'), 'event' => t('الحدث المطلوب'), 'events' => ['PURCHASE' => t('شراء'), 'LEAD' => t('عميل محتمل'), 'COMPLETE_REGISTRATION' => t('إكمال تسجيل'), 'ADD_TO_CART' => t('إضافة إلى السلة'), 'INITIATED_CHECKOUT' => t('بدء الدفع'), 'CONTACT' => t('تواصل'), 'SCHEDULE' => t('حجز موعد')], 'appId' => t('رقم التطبيق (App ID)'), 'appUrl' => t('رابط التطبيق في المتجر'), 'beneficiary' => t('الجهة المعلنة (للاتحاد الأوروبي)'), 'beneficiaryH' => t('الاسم القانوني للشركة التي يخصها الإعلان وتدفع ثمنه.'), 'formPick' => t('اختر نموذجًا'), 'formEmpty' => t('لم نجد نماذج على الصفحة. اكتب رقم النموذج.'), 'loadingL' => t('جارٍ التحميل...'), 'iDest' => t('اختر أين تُفتح المحادثة.'), 'iWaNum' => t('اكتب رقم واتساب مع رمز الدولة، مثل +966501234567.'), 'iGreet' => t('اكتب رسالة الترحيب والرسالة الجاهزة معًا، أو اتركهما فارغتين.'), 'iHead' => t('اكتب عنوان الإعلان.'), 'iTwin' => t('«%s» و«%s» متطابقتان في الجمهور والإعلانات، فستتنافسان على المشاهد نفسه. غيّر إحداهما أو احذفها.'), 'dest' => t('أين تُفتح المحادثة؟'), 'dests' => ['whatsapp' => t('واتساب'), 'messenger' => t('ماسنجر'), 'instagram_direct' => t('إنستجرام')], 'waNum' => t('رقم واتساب (اختياري)'), 'waNumH' => t('يجب أن يكون الرقم مربوطًا بصفحة فيسبوك. اتركه فارغًا لاستخدام الرقم المربوط.'), 'greet' => t('رسالة الترحيب (اختياري)'), 'greetPh' => t('أهلًا بك، كيف نساعدك؟'), 'prefill' => t('الرسالة الجاهزة للعميل (اختياري)'), 'prefillPh' => t('أريد معرفة التفاصيل'), 'chatCta' => t('راسلنا'), 'likeCta' => t('إعجاب بالصفحة'), 'noCtaMsg' => t('يفتح الإعلان محادثة معك مباشرة، فلا يحتاج إلى رابط أو زر.'), 'noCtaLike' => t('زر الإعجاب بالصفحة يُضاف تلقائيًا، فلا يحتاج الإعلان إلى رابط.'), 'optL' => t('اعرض الإعلان لمن'), 'optDef' => t('تلقائي (حسب الهدف)'), 'opts' => ['LANDING_PAGE_VIEWS' => t('ينتظر حتى تفتح الصفحة'), 'LINK_CLICKS' => t('يضغط على الرابط'), 'REACH' => t('لم يره من قبل (أوسع وصول)'), 'IMPRESSIONS' => t('يراه أكثر من مرة'), 'POST_ENGAGEMENT' => t('يتفاعل مع المنشور'), 'THRUPLAY' => t('يكمل الفيديو'), 'ENGAGED_VIEW' => t('يشاهد 6 ثوانٍ'), 'ENGAGED_VIEW_FIFTEEN' => t('يشاهد 15 ثانية')], 'nTips' => t('جاهز، ولديك %s نصائح'), 'askT' => t('أين يظهر الإعلان؟'), 'askQ' => t('%s داخل %s، والمنصة لا تقبل الاثنين معًا.'), 'askSmall' => t('%s فقط'), 'askBig' => t('كل %s'), 'askSmallH' => t('تُزال %s من الدول.'), 'askBigH' => t('يظهر الإعلان في الدولة كاملة.'), 'imgBad' => t('تعذّر فتح الصورة من هذا الرابط'), 'mapT' => t('الخريطة'), 'pinsN' => t('دبوس'), 'seePv' => t('شاهد المعاينة'), 'lost' => t('اربط حساب الإعلانات أولًا، ثم أعد المحاولة.'), 'linkAll' => t('استخدم هذا الرابط في كل الإعلانات'), 'linkDone' => t('وُضع الرابط في %s إعلان.'), 'oldDates' => t('أُزيلت مواعيد قديمة من هذه الحملة. اختر مواعيد جديدة إن أردت.'), 'iPast' => t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'), 'iMinAbout' => t('الحد الأدنى اليومي على هذه المنصة نحو %s. قد ترفض المنصة مبلغًا أقل.'), 'iMinDaily' => t('أقل ميزانية يومية على هذه المنصة %s'), 'iAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'), 'iBodyLen' => t('النص أطول من %s حرف'), 'iCardMedia' => t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'), 'lifeTotal' => t('الإجمالي الثابت'), 'forDays' => t('خلال %s يوم'), 'partOnly' => t('أُنشئ جزء من هذه الحملة على المنصة. يمكنك تصحيح المجموعات والإعلانات الباقية فقط، دون إضافة أو حذف.'), 'conflict' => t('عُدّلت هذه الحملة من نافذة أخرى. حدّث الصفحة لترى آخر نسخة، ولن نحفظ فوقها.'), 'audErr' => t('تعذّر جلب الجماهير المخصصة'), 'kept' => t('جمهور محفوظ'), 'ok' => t('تم'), 'cancel' => t('إلغاء'), 'iDates' => t('تاريخ النهاية قبل البداية'),
         'iBid' => t('حط المبلغ المستهدف للمزايدة'), 'iRoas' => t('حط أقل عائد مقبول'), 'iNoSets' => t('ضيف مجموعة إعلانية واحدة على الأقل'), 'iSetBudget' => t('حط ميزانية للمجموعة'), 'iGeo' => t('اختار دولة أو مدينة'),
         'iNarrowAge' => t('السن ضيق جدًا، الإعلان ممكن ما يوصلش'), 'iNoAds' => t('ضيف إعلان واحد على الأقل'), 'iMaxAds' => t('المنصة دي بتقبل %s إعلان بس في المجموعة'), 'iBody' => t('اكتب نص الإعلان'),
         'iHeadLen' => t('العنوان أطول من %s حرف'), 'iImg' => t('حط رابط صورة يبدأ بـ https'), 'iVid' => t('حط رابط الفيديو'), 'iCards' => t('الكاروسيل محتاج كارتين على الأقل'), 'iLink' => t('حط رابط يبدأ بـ https://'),
@@ -586,9 +595,9 @@ function ab_strings(): array
             'pausedNote' => t('كل حاجة بتتعمل متوقفة. بعد ما تراجعها على المنصة، شغّلها من صفحة الحملات.'), 'validate' => t('افحص على المنصة (من غير إنشاء)'), 'validating' => t('بيفحص...'), 'vOk' => t('المنصة قبلتها'),
             'confirm' => t('أوافق على إرسال %s خطوة إلى المنصة. ستُنشأ الحملة متوقفة، وميزانيتها عند التشغيل: %s'), 'spDay' => t('%s يوميًا'), 'spLife' => t('%s إجمالي'), 'resetErr' => t('تعذّر فتح الخطوة. حدّث الصفحة.'), 'go' => t('اطلق الحملة (متوقفة)'), 'resume' => t('كمّل الإطلاق من حيث وقف'), 'fixFirst' => t('صلّح الأخطاء الحمرا الأول.'),
             'done' => t('الحملة اتعملت على المنصة ومتوقفة.'), 'openCamps' => t('افتح الحملات'), 'noPerm' => t('الإطلاق لصاحب صلاحية الصرف.'), 'lastQ' => t('هنبعت الحملة للمنصة دلوقتي (متوقفة، من غير صرف). نكمل؟'),
-            'unknown' => t('فيه خطوة اتبعتت وما وصلش ردها. اتأكد من صفحة الحملات هي اتعملت ولا لأ.'), 'markRetry' => t('اتأكدت إنها ما اتعملتش، جرّب تاني'), 'markRetryQ' => t('متأكد إنها ما اتعملتش على المنصة؟ لو اتعملت هتتكرر.'),
+            'unknown' => t('أُرسلت خطوة ولم يصل ردها. إن أعدت المحاولة خلال 24 ساعة دون تعديل الحملة فلن تُنشأ نسخة ثانية.'), 'markRetry' => t('اتأكدت إنها ما اتعملتش، جرّب تاني'), 'markRetryQ' => t('متأكد إنها ما اتعملتش على المنصة؟ لو اتعملت هتتكرر.'),
             'vSkip' => t('يُفحص عند إنشائه، بعد إنشاء مجموعته.'), 'netErr' => t('الاتصال وقع. هنحمّل الصفحة عشان نشوف وصلنا لفين.'), 'skipped' => t('المنصة دي إعلان واحد بس في كل مجموعة: %s إعلان زيادة مش هيتبعت.')],
-        'notesT' => ['googleSearch' => t('جوجل: الإعلان بيتعمل إعلان بحث. العنوان حتى 30 حرف والنص حتى 90.'), 'linkedinOrg' => t('لينكدإن: الإعلان بينزل باسم صفحة الشركة، والميزانية أقل حاجة 10 دولار في اليوم.'),
+        'iPinCc' => t('لم نعرف دولة الدبوس «%s». احذفه وضعه من جديد على الخريطة.'), 'notesT' => ['googleBudget' => t('جوجل: تُجمع ميزانيات المجموعات في ميزانية يومية واحدة للحملة، ويوزعها جوجل على المجموعات.'), 'googleSearch' => t('جوجل: الإعلان بيتعمل إعلان بحث. العنوان حتى 30 حرف والنص حتى 90.'), 'linkedinOrg' => t('لينكدإن: الإعلان بينزل باسم صفحة الشركة، والميزانية أقل حاجة 10 دولار في اليوم.'),
             'tiktokVideo' => t('تيك توك: فيديو بس.'), 'tiktokGender' => t('تيك توك ما بيقبلش استهداف النوع ولا سن تحت 18 من هنا.'), 'oneAdPerSet' => t('المنصة دي إعلان واحد بس في كل مجموعة. اعمل مجموعات أكتر بدل إعلانات أكتر.'),
             'xCard' => t('X: النص حتى 280 حرف، وكارت الموقع محتاج صورة وعنوان ورابط.'), 'countriesOnly' => t('المنصة دي بتستهدف بالدول بس.'), 'msKeywords' => t('مايكروسوفت: إعلان بحث بكلمات مفتاحية.')],
     ];
@@ -646,30 +655,52 @@ function ab_normalize_targeting(array $t): array
     return $t;
 }
 
-/** هل تُرسل إعلانات المجموعة دفعة واحدة (creatives)؟ هذا الشكل لا يقبل الكاروسيل ولا النصوص المتعددة ولا نماذج العملاء ولا إعجابات الصفحة، فتُرسل واحدًا واحدًا */
-function ab_bulk(array $d, array $st): bool
+function ab_plan(array $d, bool $legacy = false): array
 {
-    $g = (string)($d['campaign']['goal'] ?? ''); if ($g === 'messages') return true; if (in_array($g, ['lead_generation', 'page_likes'], true)) return false;
-    foreach ((array)$st['ads'] as $a) if (($a['format'] ?? '') === 'carousel' || !empty($a['leadGenFormId']) || array_filter((array)($a['headlines'] ?? []), 'strlen') || array_filter((array)($a['bodies'] ?? []), 'strlen')) return false;
-    return true;
-}
-/** هدف المنصة: أحداث العملاء المحتملين لها هدف مستقل على Meta، وترفضها مع «المبيعات» */
-function ab_goal(string $goal, string $event, string $p): string
-{
-    return $goal === 'messages' ? 'engagement' : ($goal === 'conversions' && $p === 'meta' && in_array($event, ['LEAD', 'CONTACT', 'SCHEDULE', 'SUBMIT_APPLICATION'], true) ? 'lead_conversion' : $goal);
-}
-function ab_plan(array $d): array
-{
-    $C = ab_caps((string)$d['platform']); $steps = [];
-    if ($C['campaignsEndpoint']) $steps[] = ['k' => 'campaign'];
+    $C = ab_caps((string)$d['platform']); $steps = []; $goal = (string)($d['campaign']['goal'] ?? '');
+    if ($legacy ? !in_array($d['platform'], ['pinterest', 'microsoft'], true) : $C['campaignsEndpoint']) $steps[] = ['k' => 'campaign'];
     foreach ($d['adSets'] as $si => $st) {
-        if ($C['multiAds'] === 'creatives' && ab_bulk($d, $st)) { $steps[] = ['k' => 'set', 'si' => $si, 'ads' => count($st['ads'])]; continue; }
+        if ($C['multiAds'] === 'creatives' && ($legacy || ab_batch($st, $goal))) { $steps[] = ['k' => 'set', 'si' => $si, 'ads' => count($st['ads'])]; continue; }
         foreach (array_values($st['ads']) as $ai => $ad) {
             if ($C['multiAds'] === 'none' && $ai > 0) break;
             $steps[] = $ai === 0 ? ['k' => 'set', 'si' => $si, 'ai' => 0] : ['k' => 'ad', 'si' => $si, 'ai' => $ai];
         }
     }
     return $steps;
+}
+
+/** هل تُرسل إعلانات المجموعة دفعة واحدة (creatives)؟ تقبل Meta فيها الصورة والفيديو البسيطين فقط؛ الدوّار والنصوص المتعددة ونماذج مختلفة تُرسل إعلانًا إعلانًا */
+function ab_batch(array $st, string $goal): bool
+{
+    if ($goal === 'messages') return true; // مسار الرسائل يقبل كل الأشكال معًا
+    if (!empty($st['split']) || $goal === 'page_likes' || count((array)$st['ads']) < 2) return false;
+    $forms = [];
+    foreach ($st['ads'] as $a) { if (!in_array($a['format'], ['image', 'video'], true) || ab_multi($a)) return false; $forms[(string)($a['leadGenFormId'] ?? '')] = 1; }
+    return $goal !== 'lead_generation' ? !array_filter(array_keys($forms), 'strlen') : count($forms) === 1;
+}
+/** نصوص متعددة: عنوانان أو نصان فأكثر (غير متاحة مع الدوّار) */
+function ab_multi(array $a): bool
+{
+    if (($a['format'] ?? '') === 'carousel') return false;
+    return count(array_filter(array_merge([$a['headline'] ?? ''], (array)($a['headlines'] ?? [])), 'strlen')) > 1 || count(array_filter(array_merge([$a['body'] ?? ''], (array)($a['bodies'] ?? [])), 'strlen')) > 1;
+}
+/** الهدف كما تسميه المنصة: أحداث العملاء المحتملين مرفوضة تحت conversions على Meta */
+function ab_goal(string $goal, string $event, string $p): string
+{
+    return $goal === 'messages' ? 'engagement' : ($goal === 'conversions' && $p === 'meta' && in_array(strtoupper($event), ['LEAD', 'CONTACT', 'SCHEDULE', 'SUBMIT_APPLICATION'], true) ? 'lead_conversion' : $goal);
+}
+/** إطلاق بدأ بترتيب الخطوات القديم: ننقل ما اكتمل إلى الترتيب الحالي بدل أن نكرره */
+function ab_progress_now(array $d, array $pr): array
+{
+    if (($pr['v'] ?? 0) >= 2 || (empty($pr['done']) && ($pr['inflight'] ?? null) === null)) return ['v' => 2] + $pr;
+    $old = ab_plan($d, true); $new = ab_plan($d); $done = [];
+    $to = function (int $i) use ($old, $new): array { $o = $old[$i] ?? null; if (!$o) return []; $r = []; foreach ($new as $k => $n) if ($n['k'] === 'campaign' ? $o['k'] === 'campaign' : ($n['si'] === ($o['si'] ?? -1) && (!isset($o['ai']) || $o['ai'] === ($n['ai'] ?? 0)))) $r[] = $k; return $r; };
+    foreach ((array)($pr['done'] ?? []) as $i) $done = array_merge($done, $to((int)$i));
+    sort($done); $pr['done'] = array_values(array_unique($done));
+    if (($pr['inflight'] ?? null) !== null) { $x = $to((int)$pr['inflight']); $pr['inflight'] = $x ? $x[0] : null; }
+    $er = []; foreach ((array)($pr['errors'] ?? []) as $i => $m) if ($x = $to((int)$i)) $er[$x[0]] = $m;
+    $pr['errors'] = $er; if (!ab_caps((string)$d['platform'])['campaignsEndpoint'] && $d['platform'] !== 'google') $pr['ids']['campaign'] = null;
+    return ['v' => 2] + $pr;
 }
 
 /** الاستهداف بصيغة زيرنيو */
@@ -733,14 +764,14 @@ function ab_creative(array $ad, array $C, string $goal, string $p = ''): array
 {
     $o = ['name' => (string)($ad['name'] ?? ''), 'body' => (string)$ad['body']];
     if ($ad['headline'] !== '') $o['headline'] = (string)$ad['headline'];
-    if (count($C['ctas']) > 1 || $C['ctas'][0] !== 'LEARN_MORE') $o['callToAction'] = (string)$ad['cta']; elseif ($ad['linkUrl'] !== '') $o['callToAction'] = 'LEARN_MORE';
+    if (count($C['ctas']) > 1 || $C['ctas'][0] !== 'LEARN_MORE') $o['callToAction'] = (string)$ad['cta']; elseif ($ad['linkUrl'] !== '' && $p !== 'x') $o['callToAction'] = 'LEARN_MORE'; // X بلا أزرار
     if ($ad['linkUrl'] !== '') $o['linkUrl'] = (string)$ad['linkUrl'];
     if ($ad['format'] === 'image') $o['imageUrl'] = (string)$ad['imageUrl'];
     if ($ad['format'] === 'video') { if ($p === 'tiktok') $o['imageUrl'] = (string)$ad['videoUrl']; else $o['video'] = array_filter(['url' => (string)$ad['videoUrl'], 'thumbnailUrl' => (string)$ad['thumbnailUrl']]); }
     if ($ad['format'] === 'carousel') $o['carouselCards'] = array_map(function ($c) { return array_filter(['imageUrl' => $c['imageUrl'] ?? '', 'linkUrl' => $c['linkUrl'] ?? '', 'headline' => $c['headline'] ?? '', 'description' => $c['description'] ?? '']); }, $ad['cards'] ?? []);
-    if ($C['multiText']) {
+    if ($C['multiText'] && ab_multi($ad)) {
         $hs = array_values(array_filter(array_merge([$ad['headline']], $ad['headlines'] ?? []), 'strlen')); $bs = array_values(array_filter(array_merge([$ad['body']], $ad['bodies'] ?? []), 'strlen'));
-        if (count($hs) > 1 || count($bs) > 1) { $o['headlines'] = array_slice($hs, 0, 5); $o['bodies'] = array_slice($bs, 0, 5); } // المنصة تشترط الاثنين معًا
+        if ($hs) $o['headlines'] = array_slice($hs, 0, 5); if ($bs) $o['bodies'] = array_slice($bs, 0, 5);
     }
     if ($goal === 'lead_generation' && !empty($ad['leadGenFormId'])) $o['leadGenFormId'] = (string)$ad['leadGenFormId'];
     if ($p === 'x') unset($o['callToAction']); // المنصة ترفضه
@@ -774,13 +805,18 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
     if ($c['goal'] === 'conversions' && ($c['pixelId'] ?? '') !== '') $o['promotedObject'] = array_filter(['pixelId' => (string)$c['pixelId'], 'customEventType' => (string)($c['event'] ?? '')]);
     if ($c['goal'] === 'app_promotion' && ($c['appId'] ?? '') !== '') $o['promotedObject'] = array_filter(['applicationId' => (string)$c['appId'], 'objectStoreUrl' => (string)($c['appUrl'] ?? '')]);
     if ($p === 'meta' && trim((string)($c['beneficiary'] ?? '')) !== '' && ab_eu($st['targeting'])) $o += ['dsaBeneficiary' => trim((string)$c['beneficiary']), 'dsaPayor' => trim((string)$c['beneficiary'])];
-    if ($C['campaignsEndpoint'] && !empty($ids['campaign']) && !$validate) $o['existingCampaignId'] = (string)$ids['campaign'];
-    else $o['campaignName'] = $C['campaignsEndpoint'] ? (string)$c['name'] : (count($d['adSets']) > 1 ? $c['name'] . ' - ' . $setName : (string)$c['name']);
-    if (!$cbo) $o += ['budgetAmount' => $amt($st['budget']['amount']), 'budgetType' => $st['budget']['type']] + $bid();
+    if (!empty($ids['campaign']) && !$validate) $o['existingCampaignId'] = (string)$ids['campaign'];
+    else $o['campaignName'] = $C['campaignsEndpoint'] || $p === 'google' ? (string)$c['name'] : (count($d['adSets']) > 1 ? $c['name'] . ' - ' . $setName : (string)$c['name']);
+    // Google: الميزانية للحملة كلها، تُرسل مع أول مجموعة وترثها البقية
+    if ($p === 'google' && !empty($o['existingCampaignId'])) unset($o['campaignStatus'], $o['startDate'], $o['endDate']);
+    elseif ($p === 'google') $o += ['budgetAmount' => array_sum(array_map(function ($x) use ($amt) { return $amt($x['budget']['amount']); }, $d['adSets'])), 'budgetType' => 'daily'] + $bid();
+    elseif (!$cbo) $o += ['budgetAmount' => $amt($st['budget']['amount']), 'budgetType' => $st['budget']['type']] + $bid();
     elseif (empty($ids['campaign']) || $validate) { $o += ['budgetAmount' => $amt($c['budget']['amount']), 'budgetType' => $c['budget']['type'], 'budgetLevel' => 'campaign'] + $bid(); }
     if (!empty($c['specialAdCategories']) && empty($o['existingCampaignId'])) $o['specialAdCategories'] = array_values($c['specialAdCategories']);
-    if ($C['multiAds'] === 'creatives' && !isset($step['ai'])) {
+    if ($C['multiAds'] === 'creatives' && ab_batch($st, (string)$c['goal'])) {
         $o['creatives'] = array_map(function ($ad, $k) use ($C, $c, $p, $setName) { $x = ab_creative($ad, $C, $c['goal'], $p); if (trim($x['name']) === '') $x['name'] = $setName . ' - ' . t('إعلان %s', $k + 1); return $x; }, array_values($st['ads']), array_keys(array_values($st['ads'])));
+        // رقم النموذج حقل للطلب كله لا لكل إعلان
+        if ($c['goal'] !== 'messages') { $fm = (string)($o['creatives'][0]['leadGenFormId'] ?? ''); foreach ($o['creatives'] as $k => $x) unset($o['creatives'][$k]['leadGenFormId']); if ($fm !== '') $o['leadGenFormId'] = $fm; }
     } else {
         $first = ab_creative($st['ads'][0], $C, $c['goal'], $p); $o['adName'] = trim($first['name']) ?: $setName . ' - ' . t('إعلان %s', 1); unset($first['name']); $o += $first;
     }
@@ -809,10 +845,29 @@ class AbCreatedNoId extends RuntimeException {}
 
 /** تنفيذ خطوة واحدة. بيرجع [ok, رسالة, ids محدّثة] */
 /** إعلانات المحادثات لها مسار إنشاء خاص */
+/** جماهير الحساب بمعرّف المنصة نفسه (ما يقبله الاستهداف)، مع المعرّف الداخلي القديم في zid. الاستهداف المحفوظ ليس جمهورًا مخصصًا */
+function ab_audiences(Zernio $z, array $d): array
+{
+    $o = [];
+    foreach (ads_audiences($z, (string)$d['connId'], (string)$d['adAccountId']) as $a) { $pid = (string)($a['platformAudienceId'] ?? ''); if ($pid === '' || ($a['type'] ?? '') === 'saved_targeting') continue; $o[] = ['id' => $pid, 'zid' => (string)($a['id'] ?? ''), 'name' => (string)($a['name'] ?? $pid)]; }
+    return $o;
+}
+/** حملات حُفظت بمعرّف داخلي: نستبدله بمعرّف المنصة قبل الإرسال، ونوقف الإطلاق إن لم نجده بدل الإعلان لجمهور آخر */
+function ab_fix_audiences(Zernio $z, array $d): array
+{
+    $old = function ($id) { return (bool)preg_match('/^[a-f0-9]{24}$/', (string)$id); }; $map = null;
+    $fix = function ($id) use ($z, $d, $old, &$map) { if (!$old($id)) return (string)$id; if ($map === null) $map = array_column(ab_audiences($z, $d), 'id', 'zid'); if (!isset($map[$id])) throw new RuntimeException(t('جمهور مخصص مختار في الحملة لم يعد متاحًا. اختر جمهورًا آخر من خطوة المجموعة.')); return (string)$map[$id]; };
+    foreach ($d['adSets'] as $i => $st) {
+        if (!empty($st['targeting']['audienceId'])) $d['adSets'][$i]['targeting']['audienceId'] = $fix($st['targeting']['audienceId']);
+        foreach ((array)($st['targeting']['audienceExclude'] ?? []) as $k => $x) if (is_array($x)) $d['adSets'][$i]['targeting']['audienceExclude'][$k]['id'] = $fix($x['id'] ?? ''); else $d['adSets'][$i]['targeting']['audienceExclude'][$k] = $fix($x);
+    }
+    return $d;
+}
 function ab_create_path(array $d): string { return ($d['campaign']['goal'] ?? '') === 'messages' ? '/v1/ads/messaging' : '/v1/ads/create'; }
-function ab_run_step(Zernio $z, array $d, array $step, array $ids): array
+function ab_run_step(Zernio $z, array $d, array $step, array $ids, string $nonce = ''): array
 {
     $body = ab_payload($d, $step, $ids);
+    Zernio::$idem = $nonce === '' ? '' : 'ab-' . sha1($nonce . json_encode($body)); // إعادة الطلب نفسه بعد انقطاع ترجع النتيجة الأولى ولا تنشئ نسخة ثانية
     if ($step['k'] === 'campaign') {
         $r = $z->request('POST', '/v1/ads/campaigns', [], $body);
         $cid = ab_find_id($r, ['platformCampaignId', 'campaignId']) ?? ab_find_id($r['campaign'] ?? [], ['id', '_id']);
@@ -824,7 +879,7 @@ function ab_run_step(Zernio $z, array $d, array $step, array $ids): array
         $sid = ab_find_id($r, ['platformAdSetId', 'adSetId']) ?? ab_find_id($r['adSet'] ?? [], ['id', '_id']);
         if (!$sid) throw new AbCreatedNoId(t('مجموعة الإعلانات اتعملت بس ما رجعش رقمها. افتح صفحة الحملات قبل ما تكمل.'));
         $ids['sets'][$step['si']] = $sid;
-        if (empty($ids['campaign'])) { $cid = ab_find_id($r, ['platformCampaignId', 'campaignId']); if ($cid && ab_caps((string)$d['platform'])['campaignsEndpoint']) $ids['campaign'] = $cid; }
+        if (empty($ids['campaign'])) { $cid = ab_find_id($r, ['platformCampaignId', 'campaignId']); if ($cid && (ab_caps((string)$d['platform'])['campaignsEndpoint'] || $d['platform'] === 'google')) $ids['campaign'] = $cid; }
     }
     $warn = ab_find_id($r, ['warning', 'activation_failed']);
     return [true, (string)$warn, $ids, $r];

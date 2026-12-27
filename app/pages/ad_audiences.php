@@ -17,6 +17,7 @@ function aud_tt_events(): array
 /** أقصى مدة يقبلها كل نوع على كل منصة */
 function aud_max_days(string $plat, string $type): int
 {
+    if ($plat === 'reddit') return 90; // حد Reddit
     return $type === 'meta_engagement' ? 365 : (in_array($plat, ['googleads', 'pinterestads'], true) ? 540 : 180);
 }
 /** جمهور التفاعل على LinkedIn: المصدر => [الاسم، الأفعال المقبولة] */

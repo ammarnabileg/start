@@ -11,11 +11,17 @@
   function toast(msg, type) {
     if (!msg) return;
     if (!stack) { stack = document.createElement('div'); stack.className = 'fixed bottom-4 inset-x-0 z-[110] flex flex-col items-center gap-2 pointer-events-none px-4'; document.body.appendChild(stack); }
+    // الرسالة نفسها لا تتكرر: نهزّ الموجودة ونمدّد وقتها بدل تكديس نسخ
+    var same = [].filter.call(stack.children, function (x) { return x._m === msg && !x._out && x.isConnected; })[0];
+    if (same && same._own) { clearTimeout(same._tm); same._tm = setTimeout(same._hide, 6000); if (same.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) same.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.03)' }, { transform: 'scale(1)' }], 220); return same; }
     var ok = type !== 'error', t = document.createElement('div');
     t.className = 'pointer-events-auto flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm shadow-xl fx-in ' + (ok ? 'bg-ink-900 text-ink-50' : 'bg-red-600 text-[#fff]');
     t.setAttribute('role', ok ? 'status' : 'alert');
     t.innerHTML = (window.uic ? uic(ok ? 'check' : 'alert', 'w-4 h-4') : '') + '<span>' + esc(msg) + '</span>';
-    stack.appendChild(t); setTimeout(function () { t.style.transition = 'opacity .3s, transform .3s'; t.style.opacity = '0'; t.style.transform = 'translateY(6px)'; setTimeout(function () { t.remove(); }, 320); }, ok ? 5000 : 6000);
+    t._m = msg; t._own = !ok; // الأخطاء فقط: رسالة النجاح قد يُضاف إليها زر «تراجع» خاص بها
+    t._hide = function () { t._out = true; t.style.transition = 'opacity .3s, transform .3s'; t.style.opacity = '0'; t.style.transform = 'translateY(6px)'; setTimeout(function () { t.remove(); }, 320); };
+    stack.appendChild(t); t._tm = setTimeout(t._hide, ok ? 5000 : 6000);
+    var errs = [].filter.call(stack.children, function (x) { return !x._out; }); if (errs.length > 3) errs[0]._hide();
     return t;
   }
   window.fxToast = toast;

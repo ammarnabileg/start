@@ -51,7 +51,7 @@
     if (!ok0) return fxOk(L.lastQ, function () { launch(1); }, { danger: false }); running = true;
     var step = function () {
       post({ action: 'launch_step', confirm_spend: '1' }).then(function (j) {
-        if (j.progress) prog = A.progress = j.progress;
+        if (j.progress) { var P0 = plan(); prog = A.progress = j.progress; (prog.done || []).forEach(function (i) { if (P0[i] && P0[i].ai === 0) D.adSets[P0[i].si].split = true; }); } // بدأت إعلانًا إعلانًا فتكمل كذلك
         if (!j.ok) { running = false; if (j.unknown) prog.inflight = j.step; else if (j.busy) aiToast(j.error); else if (j.step != null) { prog.errors = prog.errors || {}; prog.errors[j.step] = j.error; } else aiToast(j.error); draw(); return; }
         if (j.finished) { running = false; A.state = 'launched'; draw(); return; }
         draw(); setTimeout(step, 400);

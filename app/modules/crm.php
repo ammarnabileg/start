@@ -1154,7 +1154,8 @@ function crm_site_script(): string
 }
 
 /** "هاتلي ناس شبه أحسن عملائي": أكتر مسميات ودول ومجالات وأحجام متكررة في اللي كسبتهم (حسابات بس) */
-function crm_lookalike(): array
+/** $any: عند قلة العملاء المكسوبين والمهتمين نقرأ كل العملاء عدا من خسرناهم (basis = all) */
+function crm_lookalike(bool $any = false): array
 {
     $wid = (int)ws('id');
     $pick = function ($stages) use ($wid) {
@@ -1164,7 +1165,8 @@ function crm_lookalike(): array
     };
     $rows = $pick(['won']); $basis = 'won';
     if (count($rows) < 3) { $rows = $pick(['won', 'proposal', 'qualified']); $basis = 'warm'; }
-    if (count($rows) < 2) return ['ok' => false];
+    if ($any && count($rows) < 2) { $rows = $pick(array_values(array_diff(array_map('strval', array_keys(crm_stages())), ['lost']))); $basis = 'all'; }
+    if (count($rows) < 2) return ['ok' => false, 'n' => count($rows)];
     $top = function (array $vals, int $n, int $min = 1) { $c = array_count_values(array_filter(array_map('strval', array_filter($vals, function ($v) { return $v !== null; })), 'strlen')); arsort($c); return array_keys(array_filter(array_slice($c, 0, $n, true), function ($x) use ($min) { return $x >= $min; })); };
     // المسمى: بنوحّد الكلمات الشائعة عشان "Owner & Founder" و"Owner" يتحسبوا واحد
     $titles = array_map(function ($t) { $t = mb_strtolower(trim((string)$t)); foreach (['owner' => 'Owner', 'founder' => 'Founder', 'ceo' => 'CEO', 'marketing' => 'Marketing Manager', 'sales' => 'Sales Manager', 'operations' => 'Operations Manager', 'general manager' => 'General Manager'] as $k => $v) if (strpos($t, $k) !== false) return $v; return $t !== '' ? ucwords($t) : ''; }, array_column($rows, 'title'));

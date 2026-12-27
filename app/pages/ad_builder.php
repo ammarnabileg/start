@@ -234,7 +234,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         if (!$C['validate']) { echo json_encode(['ok' => false, 'error' => t('المنصة دي مفيهاش فحص من غير إنشاء.')]); exit; }
         if (ab_started($b)) $abJ(['ok' => false, 'error' => t('الحملة اتطلقت، مينفعش تتعدل.')]);
         if ($er = ab_errors($d)) $abJ(['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5))]);
-        session_write_close(); $res = [];
+        session_write_close(); $res = []; try { $d = ab_fix_audiences($z, $d); } catch (Throwable $ex) { $abJ(['ok' => false, 'error' => ads_err($ex)]); }
         foreach ($plan as $i => $step) {
             if ($step['k'] === 'ad') continue;
             try { if (isset($step['si'])) $d['adSets'][$step['si']] = ab_public_media($d['adSets'][$step['si']], $z, $wid, (int)$b['id']); $z->request('POST', $step['k'] === 'campaign' ? '/v1/ads/campaigns' : ab_create_path($d), [], ab_payload($d, $step, [], true)); $res[] = ['i' => $i, 'ok' => true]; }
@@ -249,7 +249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 }
 
 // ---- «اقترح من عملائي»: استهداف لينكدإن من ملف عملاء الـ CRM
-if (($_GET['ajax'] ?? '') === 'icp') { header('Content-Type: application/json; charset=utf-8'); echo json_encode(ab_icp_targeting(), JSON_UNESCAPED_UNICODE); exit; }
+if (($_GET['ajax'] ?? '') === 'icp') { header('Content-Type: application/json; charset=utf-8'); echo json_encode(ab_icp_targeting(true), JSON_UNESCAPED_UNICODE); exit; }
 // ---- الجماهير المخصصة (قراءة بس)
 // النماذج والـ Pixel من الحساب نفسه: قراءة فقط
 if (in_array($_GET['ajax'] ?? '', ['forms', 'pixels'], true) && $z) {
@@ -263,7 +263,7 @@ if (in_array($_GET['ajax'] ?? '', ['forms', 'pixels'], true) && $z) {
 if (($_GET['ajax'] ?? '') === 'audiences' && $z) {
     header('Content-Type: application/json; charset=utf-8');
     $b = ab_get($wid, (int)($_GET['id'] ?? 0)); $out = []; $aErr = '';
-    if ($b && ab_allowed($b)) { try { foreach (ads_audiences($z, $b['data']['connId'], $b['data']['adAccountId']) as $a) { if (($a['type'] ?? '') === 'saved_targeting') continue; $aid = (string)($a['platformAudienceId'] ?? '') ?: (string)($a['id'] ?? ''); /* الاستهداف يحتاج رقم المنصة */ if ($aid !== '') $out[] = ['id' => $aid, 'name' => (string)($a['name'] ?? $aid)]; } } catch (Throwable $e) { $aErr = (int)($e->status ?? 0) === 404 ? t('حساب الإعلانات غير متاح. حدّث الصفحة.') : ads_err($e); } }
+    if ($b && ab_allowed($b)) { try { $out = ab_audiences($z, $b['data']); } catch (Throwable $e) { $aErr = (int)($e->status ?? 0) === 404 ? t('حساب الإعلانات غير متاح. حدّث الصفحة.') : ads_err($e); } }
     echo json_encode(['audiences' => $out, 'error' => $aErr], JSON_UNESCAPED_UNICODE); exit;
 }
 
@@ -530,7 +530,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
         'logoUrl' => ($abLg = function_exists('kb_logo') ? kb_logo((int)ws('id')) : null) ? url('media', ['file' => $abLg['id']]) : '', 'logoOpts' => ab_logo_opts($d),
         'imgProvider' => function_exists('img_provider') ? img_provider() : '',
         'geoUrl' => url('ad_create', ['ajax' => 1, 'pf' => (string)$d['platform']]), 'site' => ab_site(), 'lost' => $abLink === 'lost' && !ab_started($build), 'map' => ['js' => 'assets/leaflet/leaflet.js?v=' . asset_v('assets/leaflet/leaflet.js'), 'css' => 'assets/leaflet/leaflet.css?v=' . asset_v('assets/leaflet/leaflet.css'), 'geo' => 'assets/leaflet/countries.json?v=' . asset_v('assets/leaflet/countries.json'),
-            'search' => t('ابحث عن حي أو شارع أو معلم...'), 'searchView' => t('ابحث عن مكان على الخريطة...'), 'find' => t('بحث'), 'finding' => t('جارٍ البحث...'), 'none' => t('لا نتائج لهذا البحث.'), 'err' => t('تعذّر البحث الآن. أعد المحاولة بعد قليل.'), 'add' => t('أضف دبوسًا'), 'cancel' => t('إلغاء'), 'tap' => t('اضغط على المكان المطلوب في الخريطة.'), 'click' => t('اضغط على دولة لإضافتها أو إزالتها.'), 'tiles' => t('تعذّر تحميل تفاصيل الخريطة. الدول والدبابيس تعمل كالمعتاد.'), 'fail' => t('تعذّر تحميل الخريطة. حدّث الصفحة.'), 'pin' => t('دبوس %s'), 'km' => t('%s كم'), 'radius' => t('نصف القطر'), 'name' => t('اسم المكان'), 'show' => t('اعرض على الخريطة'), 'max' => t('الحد الأقصى 50 دبوسًا.')], 'myCountry' => ws_country(), 'lang' => lang(),
+            'search' => t('ابحث عن حي أو شارع أو معلم...'), 'searchView' => t('ابحث عن مكان على الخريطة...'), 'find' => t('بحث'), 'finding' => t('جارٍ البحث...'), 'none' => t('لا نتائج لهذا البحث.'), 'err' => t('تعذّر البحث الآن. أعد المحاولة بعد قليل.'), 'add' => t('أضف دبوسًا'), 'cancel' => t('إلغاء'), 'zoomed' => t('قرّب الخريطة أقل لاختيار دولة كاملة، أو أضف دبوسًا لهذا المكان.'), 'tap' => t('اضغط على المكان المطلوب في الخريطة.'), 'click' => t('اضغط على دولة لإضافتها أو إزالتها.'), 'tiles' => t('تعذّر تحميل تفاصيل الخريطة. الدول والدبابيس تعمل كالمعتاد.'), 'fail' => t('تعذّر تحميل الخريطة. حدّث الصفحة.'), 'pin' => t('دبوس %s'), 'km' => t('%s كم'), 'radius' => t('نصف القطر'), 'name' => t('اسم المكان'), 'show' => t('اعرض على الخريطة'), 'max' => t('الحد الأقصى 50 دبوسًا.')], 'myCountry' => ws_country(), 'lang' => lang(),
         'canSpend' => can('ads.spend'), 'kbProducts' => array_values(array_filter(array_map(function ($r) { return trim((string)($r['name'] ?? '')); }, (array)(kb_get((int)ws('id'))['services']['rows'] ?? [])))),
         's' => ab_strings(),
         'cases' => array_values(array_filter((array)require __DIR__ . '/../data/ad_cases.php', function ($x) use ($d) { return $x['p'] === $d['platform']; })),
