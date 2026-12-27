@@ -6541,4 +6541,6 @@ return [
     "تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل." => "Its current budget could not be read, so it was not changed. Try again shortly.",
     "رُفع الفيديو نفسه أكثر من مرة، فأبقينا نسخة واحدة منه." => "The same video was uploaded more than once, so we kept one copy.",
     "يوتيوب يقبل الفيديو فقط (فيديو أو شورتس). منشورات «المجتمع» تُنشر من يوتيوب نفسه، لأنه لا يتيحها للتطبيقات." => "YouTube accepts videos only (videos or Shorts). Community posts are published from YouTube itself, because it doesn't open them to apps.",
+    "القنوات المربوطة" => "Linked channels",
+    "تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد. الروابط الخارجية (مثل ربط Claude) تُلغى من صفحة «الربط الخارجي»." => "Changing it signs every other device out, and you get an email alert. External connections (such as Claude) are revoked from the “External connections” page.",
 ];

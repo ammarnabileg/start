@@ -3071,3 +3071,5 @@ html[dir=rtl] .fm-ed [dir=auto]:placeholder-shown{direction:rtl;text-align:right
 @media (max-width:767px){.sl-bar>a{min-height:26px;display:block;line-height:26px}#tg .sl-tg button.block{min-height:26px}}
 @media (max-width:767px){.sl-tb.min-w-\[860px\] tr{padding-inline:1rem}}
 .cap-src em{color:rgb(var(--ink-600))!important}
+
+.uc-off{display:inline-flex;align-items:center;border-radius:99px;background:rgb(254 226 226);color:rgb(153 27 27);font-size:.7rem;font-weight:600;padding:.05rem .5rem;margin-inline-end:.35rem}.dark .uc-off{background:rgb(127 29 29/.45);color:rgb(254 202 202)}

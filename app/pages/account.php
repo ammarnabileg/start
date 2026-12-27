@@ -151,7 +151,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         <?php if ($imp): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3 mb-4" role="status"><?= e(t('أنت داخل بحساب مستخدم آخر: العرض فقط، ولا يمكن تغيير بياناته الشخصية أو كلمة مروره أو قنواته.')) ?></p><?php endif; ?>
         <div class="ui-kpis !mb-0">
           <div class="ui-kpi"><b><?= $nw ?></b><span><?= e(t('شركاتك')) ?></span></div>
-          <div class="ui-kpi"><b><?= ($ucm ? 1 : 0) + ($ucw !== '' ? 1 : 0) ?> / <?= $waOn || $ucw !== '' ? 2 : 1 ?></b><span><?= e(t('القنوات المتصلة')) ?></span></div>
+          <div class="ui-kpi"><b><?= count($ucms) + count($ucws) ?></b><span><?= e(t('القنوات المربوطة')) ?></span></div>
           <div class="ui-kpi"><b class="!text-base !leading-8"><?= e($prevLogin ? act_ago($prevLogin) : t('هذا أول دخول')) ?></b><span><?= e(t('الدخول السابق')) ?></span></div>
           <div class="ui-kpi"><b class="!text-base !leading-8"><?= e($pwAt ? act_ago($pwAt) : t('لا تغيير مسجَّل')) ?></b><span><?= e(t('آخر تغيير لكلمة المرور')) ?></span></div>
         </div>
@@ -197,7 +197,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
 
         <form method="post" class="card acx-c" id="ac-pw">
           <?= csrf_field() ?><input type="hidden" name="action" value="password">
-          <header><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h3><?= e(t('كلمة المرور')) ?></h3><p><?= e(t('تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد.')) ?></p></div></header>
+          <header><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h3><?= e(t('كلمة المرور')) ?></h3><p><?= e(t('تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد. الروابط الخارجية (مثل ربط Claude) تُلغى من صفحة «الربط الخارجي».')) ?></p></div></header>
           <label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
           <div class="acx-two">
             <label class="block"><span class="label"><?= e(t('كلمة المرور الجديدة')) ?></span><span class="acx-pw"><input type="password" name="new" id="ac-new" required minlength="8" maxlength="72" aria-describedby="ac-rules" autocomplete="new-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
