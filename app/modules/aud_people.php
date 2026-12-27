@@ -24,6 +24,7 @@ function aud_people_file(array $f, string $plat, array &$rows, array &$drop): vo
     if ($ext === 'xlsx') { foreach (xlsx_sheets((string)$f['tmp_name'], AUD_CRM_MAX + 1) as $sh) foreach ((array)($sh['rows'] ?? $sh[1] ?? $sh) as $r) if (is_array($r)) $tab[] = $r; }
     elseif (in_array($ext, ['csv', 'txt'], true)) {
         $s = (string)file_get_contents((string)$f['tmp_name']); if (strncmp($s, "\xFF\xFE", 2) === 0) $s = mb_convert_encoding(substr($s, 2), 'UTF-8', 'UTF-16LE'); $s = preg_replace('/^\xEF\xBB\xBF/', '', $s);
+        if (!mb_check_encoding($s, 'UTF-8')) $s = (string)(@iconv('WINDOWS-1256', 'UTF-8//IGNORE', $s) ?: $s); // Excel بالعربية يحفظ CSV بهذا الترميز
         $l1 = strtok($s, "\r\n") ?: ''; $sep = ','; foreach ([';', "\t"] as $d) if (substr_count($l1, $d) > substr_count($l1, $sep)) $sep = $d;
         $h = fopen('php://temp', 'r+'); fwrite($h, $s); rewind($h); while (count($tab) <= AUD_CRM_MAX && ($r = fgetcsv($h, 0, $sep, '"', '')) !== false) $tab[] = $r; fclose($h);
     } else throw new RuntimeException(t('ارفع ملف CSV أو Excel بصيغة xlsx.'));
@@ -80,3 +81,30 @@ function aud_people_notes(array $drop, int $un, bool $cap): string
     if ($cap) $o[] = t('رُفع أحدث %s عميل فقط، وهو الحد لكل جمهور.', ads_num(AUD_CRM_MAX));
     return $o ? ' ' . implode(' ', $o) : '';
 }
+
+/** أين استُخدم كل جمهور في حملات المنصة: [رقم الجمهور => [رقم الحملة => [اسمها، مستبعد، مُطلقة]]] */
+function aud_usage(): array
+{
+    $o = []; try { $st = db()->prepare("SELECT id, name, state, data FROM ad_builds WHERE workspace_id = ? AND (data LIKE '%\"audienceId\":\"_%' OR data LIKE '%\"audienceExclude\":[_%') ORDER BY updated_at DESC LIMIT 300"); $st->execute([(int)ws('id')]); } catch (Throwable $e) { return []; }
+    while ($b = $st->fetch(PDO::FETCH_ASSOC)) foreach ((array)(json_decode((string)$b['data'], true)['adSets'] ?? []) as $s) {
+        $t = (array)($s['targeting'] ?? []); $l = $b['state'] !== 'draft';
+        if (!empty($t['audienceId'])) $o[(string)$t['audienceId']][(int)$b['id']] = [(string)$b['name'], false, $l];
+        foreach ((array)($t['audienceExclude'] ?? []) as $x) { $x = (string)(is_array($x) ? ($x['id'] ?? '') : $x); if ($x !== '') $o[$x][(int)$b['id']] = $o[$x][(int)$b['id']] ?? [(string)$b['name'], true, $l]; }
+    }
+    return $o;
+}
+/** ما يُختار منه بدل كتابة الأرقام. رقم «الحملة» على LinkedIn وTikTok هو المجموعة الإعلانية هنا، وعلى Pinterest الحملة نفسها */
+function aud_camp_options(Zernio $z, string $plat, string $adAccId): array
+{
+    $sets = $plat !== 'pinterestads'; $o = [];
+    for ($p = 1; $p <= 3; $p++) {
+        $r = $z->request('GET', '/v1/ads/tree', ['platform' => $plat, 'adAccountId' => $adAccId, 'profileId' => zernio_profile(), 'depth' => $sets ? 'adset' : 'campaign', 'limit' => 100, 'page' => $p]);
+        foreach ((array)($r['campaigns'] ?? []) as $c) {
+            if (!$sets) { if (!empty($c['platformCampaignId'])) $o[(string)$c['platformCampaignId']] = (string)($c['campaignName'] ?? ''); continue; }
+            foreach ((array)($c['adSets'] ?? []) as $a) if (!empty($a['platformAdSetId'])) $o[(string)$a['platformAdSetId']] = implode(' · ', array_filter([(string)($c['campaignName'] ?? ''), (string)($a['adSetName'] ?? '')]));
+        }
+        if ((int)($r['pagination']['pages'] ?? $r['pagination']['totalPages'] ?? 1) <= $p) break;
+    }
+    $l = []; foreach ($o as $k => $v) $l[] = [(string)$k, $v !== '' ? $v : (string)$k]; return $l;
+}
+function aud_px_last(string $lf): string { $d = (int)floor((time() - strtotime($lf)) / 86400); return t('آخر نشاط: %s', fmt_date($lf, 'd/m H:i')) . ($d >= 2 ? ' · ' . t('لا زيارات منذ %s يوم. تأكد أن الكود ما زال في موقعك.', $d) : ''); }
