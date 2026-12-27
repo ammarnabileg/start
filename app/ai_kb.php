@@ -578,7 +578,8 @@ function kb_pdf(string $path, string $name, ?array $client = null): array
         $bin = trim((string)@shell_exec('command -v pdftotext 2>/dev/null'));
         if ($bin !== '') {
             $t = kb_clean((string)@shell_exec(escapeshellarg($bin) . ' -layout -enc UTF-8 ' . escapeshellarg($path) . ' - 2>/dev/null'));
-            if (mb_strlen(preg_replace('/\s+/u', '', $t)) >= 8) return [$t, 'pdftotext'];
+            $n = mb_strlen(preg_replace('/\s+/u', '', $t)); // صفحات ممسوحة: نص المتصفح المقروء من الصور أكمل بكثير، فيُقدَّم
+            if ($n >= 8 && (!$client || $n * 2 >= mb_strlen(preg_replace('/\s+/u', '', (string)$client['text'])))) return [$t, 'pdftotext'];
         }
     }
     if ($client) return [$client['text'], $client['method']];

@@ -6626,4 +6626,5 @@ return [
     "طريقة القراءة" => "How it was read",
     "قراءة آلية من تقرير ممسوح ضوئيًّا. راجع التقرير الرسمي قبل الاعتماد عليها." => "Read automatically from a scanned report. Check the official report before relying on it.",
     "تقرير البحرين المصوّر (%1\$s): أُضيف %2\$s، وتُرك %3\$s لم يُقرأ بثقة كافية." => "Scanned Bahrain report (%1\$s): %2\$s added, %3\$s left out because they could not be read reliably.",
+    "تعذّرت قراءة تقرير البحرين المصوّر (%s)." => "The scanned Bahrain report (%s) could not be read.",
 ];
