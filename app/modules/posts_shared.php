@@ -88,7 +88,9 @@ function ps_sure_fail(Throwable $e): bool
 /** منشور أُنشئ فعلًا بالمحتوى والحسابات والموعد نفسها بعد $since: يُبحث عنه قبل إعادة إنشاء لم يصل ردّه */
 function ps_twin(Zernio $z, array $pl, int $since, array $skip = []): ?array
 {
-    $ids = function ($a) { $o = array_map(function ($x) { return pub_acc_id($x['accountId'] ?? ''); }, (array)$a); sort($o); return implode(',', $o); };
+    $ids = function ($a) { $o = array_unique(array_map(function ($x) { return pub_acc_id($x['accountId'] ?? ''); }, (array)$a)); sort($o); return $o; };
+    $want = $ids($pl['platforms'] ?? []); $cov = []; $parts = []; // المنشور المقسّم على أكثر من اتصال يُعرف من أجزائه
+    $end = function () use (&$parts) { if ($parts) throw new ZernioPartial(t('وصل المنشور إلى بعض الحسابات فقط. راجع صفحة المنشورات، ثم أرسله إلى الحسابات الباقية وحدها.'), $parts, true); return null; };
     $med = function ($a) { return implode('|', array_map(function ($x) { return (string)($x['url'] ?? ''); }, (array)$a)); };
     $tx = function ($s) { return trim(str_replace("\r\n", "\n", (string)$s)); };
     $at = 0; if (!empty($pl['scheduledFor'])) $at = (new DateTime((string)$pl['scheduledFor'], new DateTimeZone((string)($pl['timezone'] ?? 'UTC'))))->getTimestamp();
@@ -99,16 +101,19 @@ function ps_twin(Zernio $z, array $pl, int $since, array $skip = []): ?array
             $l = (array)($z->posts(['limit' => 100, 'page' => $pg, 'sortBy' => 'created-desc', 'profileId' => zernio_profile()])['posts'] ?? []);
             if (Zernio::$lastStale) throw new ZernioException(t('تعذّر التأكد من المنشورات الآن. حاول بعد قليل.'), 503);
             foreach ($l as $x) {
-                if ((int)strtotime((string)($x['createdAt'] ?? '')) < $since) return null;
+                if ((int)strtotime((string)($x['createdAt'] ?? '')) < $since) return $end();
                 if (isset($skip[(string)($x['_id'] ?? '')])) continue; // معروف أنه لسطر أو طلب آخر
-                if ((($x['status'] ?? '') === 'draft') !== !empty($pl['isDraft']) || $tx($x['content'] ?? '') !== $tx($pl['content'] ?? '') || $ids($x['platforms'] ?? []) !== $ids($pl['platforms'] ?? [])) continue;
+                if ((($x['status'] ?? '') === 'draft') !== !empty($pl['isDraft']) || $tx($x['content'] ?? '') !== $tx($pl['content'] ?? '')) continue;
+                $has = $ids($x['platforms'] ?? []); if ($has !== $want && (!$has || array_diff($has, $want) || array_intersect($has, $cov))) continue;
                 if ($med($x['mediaItems'] ?? []) !== $med($pl['mediaItems'] ?? [])) continue;
                 if ($at && abs((int)strtotime((string)($x['scheduledFor'] ?? '')) - $at) > 90) continue;
-                return $x;
+                if ($has === $want) return $x;
+                $parts[] = $x; $cov = array_merge($cov, $has);
+                if (!array_diff($want, $cov)) return $parts[0];
             }
-            if (count($l) < 100) return null;
+            if (count($l) < 100) return $end();
         }
-        return null;
+        return $end();
     } finally { Zernio::$noCache = $was; }
 }
 /** حدود طول النص المعروفة لكل منصة (للعدّاد والتنبيه في الصفحات) */

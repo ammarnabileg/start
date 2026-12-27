@@ -240,7 +240,8 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
         $dk = 'mcp_post_dedupe_' . $wid; $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids])); $seen = json_decode((string)setting($dk, '[]'), true) ?: [];
         $seen = array_filter($seen, function ($ts) { return (int)$ts > time() - 120; });
         if (isset($seen[$sig])) throw new RuntimeException(t('المنشور اتبعت خلاص — منعنا نسخة مكررة.'));
-        $r = $z->createPost($p); $seen[$sig] = time(); save_setting($dk, json_encode($seen));
+        try { $r = $z->createPost($p); } catch (ZernioException $e) { if (!ps_sure_fail($e)) { $seen[$sig] = time(); save_setting($dk, json_encode($seen)); } throw $e; } // ربما أُرسل: لا يكرره الوكيل
+        $seen[$sig] = time(); save_setting($dk, json_encode($seen));
         if (function_exists('log_activity')) log_activity('post.create_pro', json_encode(['v' => 2, 'mode' => $when, 'id' => (string)($r['post']['_id'] ?? ''), 'plat' => array_values(array_unique(array_column($platforms, 'platform'))), 'n' => count($platforms), 'text' => mb_substr(trim(preg_replace('/\s+/u', ' ', $text)), 0, 160), 'at' => (string)($p['scheduledFor'] ?? ''), 'x' => 1, 'media' => count((array)($p['mediaItems'] ?? [])), 'via' => 'mcp'], JSON_UNESCAPED_UNICODE));
         return t('تم إرسال المنشور (%s).', $when);
     });
