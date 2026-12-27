@@ -18,6 +18,8 @@ window.abAmt = function (s) {
   var uid = function (p) { return p + Math.random().toString(16).slice(2, 8); };
   var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
   var $ = function (s, r) { return (r || root).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || root).querySelectorAll(s)); };
+  // مواعيد قديمة محفوظة: البداية الماضية تعني «فور التشغيل»، والنهاية الماضية تُمسح ليختار المستخدم غيرها
+  var oldDates = false; if (!locked && !part()) ['startDate', 'endDate'].forEach(function (k) { if (D.campaign[k] && D.campaign[k] <= A.now) { D.campaign[k] = ''; oldDates = true; } });
   var sel = { t: 'campaign', s: 0, a: 0 };
   var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: 2 }).format(+n || 0); } catch (e) { return (+n || 0) + ' ' + (cur || ''); } };
 
@@ -46,6 +48,7 @@ window.abAmt = function (s) {
 
   // ---- الفحص (قواعد ثابتة + قدرات المنصة)
   function issues() {
+    if (window.DPick) A.now = DPick.now(); // الصفحة قد تبقى مفتوحة ساعات
     var out = [], c = D.campaign, cbo = c.budgetLevel === 'campaign' && C.cbo;
     var add = function (lvl, msg, t, s, a) { out.push({ lvl: lvl, msg: msg, t: t, s: s, a: a }); };
     if (!String(c.name || '').trim()) add('err', S.iName, 'campaign');
@@ -177,7 +180,7 @@ window.abAmt = function (s) {
     var bid = C.bid.length > 1 ? '<div class="grid gap-3 sm:grid-cols-2">' + field(S.bidStrategy, selBox('campaign.bidStrategy', c.bidStrategy, C.bid.map(function (b) { return [b, (S.bids[b] || b)]; })), (S.bidHints || {})[c.bidStrategy])
       + ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') ? field(S.bidAmount + ' (' + D.currency + ')', inp('campaign.bidAmount', c.bidAmount, 'type="text" inputmode="decimal" maxlength="20" dir="ltr"')) : '')
       + (c.bidStrategy === 'LOWEST_COST_WITH_MIN_ROAS' ? field(S.roasFloor, inp('campaign.roasFloor', c.roasFloor, 'type="number" min="0" step="0.01" dir="ltr" placeholder="2.5"')) : '') + '</div>' : '';
-    var dates = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.start, inp('campaign.startDate', c.startDate, 'type="datetime-local"')) + field(S.end, inp('campaign.endDate', c.endDate, 'type="datetime-local"')) + '</div>';
+    var dates = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.start, inp('campaign.startDate', c.startDate, 'type="datetime-local" data-dp="start" data-dp-to="#ab-end" id="ab-start"')) + field(S.end, inp('campaign.endDate', c.endDate, 'type="datetime-local" data-dp="end" data-dp-from="#ab-start" id="ab-end"')) + '</div>';
     var special = C.special && C.special.length ? fieldG(S.special, '<div class="flex flex-wrap gap-2">' + C.special.map(function (x) { var on = (c.specialAdCategories || []).indexOf(x) >= 0; return '<label class="chip ' + (on ? 'on' : '') + '"><input type="checkbox" class="sr-only" data-toggle="campaign.specialAdCategories" value="' + x + '"' + (on ? ' checked' : '') + '>' + esc(S.specials[x] || x) + '</label>'; }).join('') + '</div>', S.specialHint) : '';
     var notes = (C.notes || []).map(function (n) { return '<p class="text-xs rounded-lg bg-amber-50 text-amber-900 px-3 py-2">' + esc((S.notesT || {})[n] || n) + '</p>'; }).join('');
     return card(S.campaign, notes + field(S.campName, inp('campaign.name', c.name, 'maxlength="200"'))) + card(S.goal, goals) + card(S.budgetBid, bud + bid) + card(S.schedule, dates + special);
@@ -234,7 +237,7 @@ window.abAmt = function (s) {
     };
     var copy = field(S.headline, inp(P + '.headline', ad.headline, 'maxlength="' + (C.maxHeadline || 255) + '"'), C.maxHeadline ? fmt(S.maxChars, C.maxHeadline) : '')
       + field(S.body, '<textarea rows="4" class="input" data-ai="ad_copy,improve,shorten" data-p="' + P + '.body">' + esc(ad.body) + '</textarea>', S.bodyHint) + variants('headlines', S.moreHeadlines, C.maxHeadline) + variants('bodies', S.moreBodies);
-    var cta = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.cta, selBox(P + '.cta', ad.cta, C.ctas.map(function (x) { return [x, S.ctas[x] || x]; }))) + field(S.linkUrl, inp(P + '.linkUrl', ad.linkUrl, 'type="url" dir="ltr" placeholder="https://"')) + '</div>'
+    var cta = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.cta, selBox(P + '.cta', ad.cta, C.ctas.map(function (x) { return [x, S.ctas[x] || x]; }))) + field(S.linkUrl, inp(P + '.linkUrl', ad.linkUrl, 'type="url" dir="ltr" placeholder="https://"')) + '</div>' + (locked || D.adSets.reduce(function (n, x) { return n + x.ads.length; }, 0) < 2 ? '' : '<button type="button" class="text-xs font-semibold text-brand-700 underline min-h-[36px]" data-linkall="' + P + '">' + esc(S.linkAll) + '</button>')
       + (ad.cta === 'WHATSAPP_MESSAGE' && C.whatsapp ? field(S.waNumber, inp(P + '.whatsappPhoneNumber', ad.whatsappPhoneNumber, 'dir="ltr" placeholder="+9665..."'), S.waHint) : '')
       + (C.leadForm && D.campaign.goal === 'lead_generation' ? field(S.leadForm, inp(P + '.leadGenFormId', ad.leadGenFormId, 'dir="ltr"'), S.leadFormHint) : '');
     return card(S.ad, '<div class="grid gap-3 sm:grid-cols-2">' + field(S.adName, inp(P + '.name', ad.name, 'maxlength="200" placeholder="' + esc(fmt(S.adN, ai + 1)) + '"')) + '<div><span class="label">' + esc(S.format) + '</span><div class="mt-1.5">' + fmts + '</div></div></div>')
@@ -336,6 +339,7 @@ window.abAmt = function (s) {
   root.addEventListener('focusin', function (e) { if (e.target.classList.contains('ab-cty')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
   root.addEventListener('click', function (e) {
     var cp = e.target.closest('[data-cpick]'), rp = e.target.closest('[data-rpick]');
+    var la = e.target.closest('[data-linkall]'); if (la) { var u0 = (getP(la.dataset.linkall).linkUrl || '').trim(); if (!/^https:\/\/./.test(u0)) return aiToast(S.iLink); var n0 = 0; D.adSets.forEach(function (x) { x.ads.forEach(function (y) { if (y.linkUrl !== u0) { y.linkUrl = u0; n0++; } }); }); save(); rerender(); fxToast(fmt(S.linkDone, n0), 'success'); return; }
     if (e.target.closest('[data-cases-all]')) { casesAll = !casesAll; rerender(); return; }
     var pb = e.target.closest('[data-preset]'), ib = e.target.closest('[data-icp]');
     if (pb) { var q = pb.dataset.preset.split('|'), pr = (S.presets || [])[+q[1]], t1 = D.adSets[+q[0]].targeting; if (!pr) return; ['seniorities', 'jobFunctions'].forEach(function (k) { t1[k] = JSON.parse(JSON.stringify(pr[k])); }); t1.companySizes = pr.companySizes.slice(); save(); rerender(); return; }
@@ -344,10 +348,11 @@ window.abAmt = function (s) {
         if (j.seniorities.length) t2.seniorities = j.seniorities; if (j.jobFunctions.length) t2.jobFunctions = j.jobFunctions; if (j.companySizes.length) t2.companySizes = j.companySizes;
         j.countries.forEach(function (c) { if (t2.countries.indexOf(c) < 0) t2.countries.push(c); }); save(); rerender(); var n = root.querySelector('[data-icp="' + si2 + '"]'); if (n) n.textContent = (S.icpDone || '%d').replace('%d', j.n);
       }).catch(function () { ib.disabled = false; aiToast(S.searchErr); }); return; }
-    if (cp) { var a = cp.dataset.cpick.split('|'); var arr = D.adSets[+a[0]].targeting[a[1]]; if (arr.indexOf(a[2]) < 0) arr.push(a[2]); save(); rerender(); var el2 = root.querySelector('.ab-cty[data-k="' + a[1] + '"]'); if (el2) el2.focus(); return; }
+    if (cp) { var a = cp.dataset.cpick.split('|'); var arr = D.adSets[+a[0]].targeting[a[1]], tgc = D.adSets[+a[0]].targeting; if (arr.indexOf(a[2]) < 0) arr.push(a[2]); if (a[1] === 'countries') ['regions', 'cities'].forEach(function (k) { tgc[k] = (tgc[k] || []).filter(function (x) { return x.cc !== a[2]; }); }); save(); rerender(); var el2 = root.querySelector('.ab-cty[data-k="' + a[1] + '"]'); if (el2) el2.focus(); return; }
     if (rp) {
       var box = rp.closest('.relative'), el = box.querySelector('input'), r = (el._res || [])[+rp.dataset.rpick], tg = D.adSets[+el.dataset.si].targeting; if (!r) return;
-      if (el.classList.contains('ab-geo')) { var item = { key: r.id, name: r.name + (r.cc ? ' (' + r.cc + ')' : ''), type: /city/i.test(r.type) ? 'city' : 'region', cc: r.cc }; if (item.type === 'city') { if (tg.cities.some(function (x) { return x.key === item.key; })) return; tg.cities.push(item); if (D.platform === 'meta') askNum(S.radiusQ, 80, function (v) { if (v > 0) item.radius = v < 17 ? 17 : v; save(); rerender(); }); } else if (!tg.regions.some(function (x) { return x.key === item.key; })) tg.regions.push(item); }
+      if (el.classList.contains('ab-geo')) { var item = { key: r.id, name: r.name + (r.cc ? ' (' + r.cc + ')' : ''), type: /city/i.test(r.type) ? 'city' : 'region', cc: r.cc }; if (item.type === 'city') { if (tg.cities.some(function (x) { return x.key === item.key; })) return; tg.cities.push(item); if (D.platform === 'meta') askNum(S.radiusQ, 80, function (v) { if (v > 0) item.radius = v < 17 ? 17 : v; save(); rerender(); }); } else if (!tg.regions.some(function (x) { return x.key === item.key; })) tg.regions.push(item);
+        if (item.cc && tg.countries.indexOf(item.cc) >= 0) { tg.countries = tg.countries.filter(function (c) { return c !== item.cc; }); aiToast(fmt(S.geoNarrow, cname(item.cc), item.name)); } }
       else { var k = el.dataset.k || 'interests'; if (!(tg[k] = tg[k] || []).some(function (x) { return x.id === r.id; })) tg[k].push({ id: r.id, name: r.name, size: r.size || null }); }
       save(); rerender(); return;
     }
@@ -358,5 +363,5 @@ window.abAmt = function (s) {
   if (C.targeting.audience) fetch(A.url + '&ajax=audiences&id=' + A.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { window.__abAud = j.audiences || []; window.__abAudErr = j.error || ''; if (sel.t === 'adset') rerender(); }).catch(function () { window.__abAudErr = S.searchErr; if (sel.t === 'adset') rerender(); });
 
   window.ABX = { D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked };
-  render();
+  render(); if (oldDates) { save(true); window.addEventListener('load', function () { if (window.fxToast) fxToast(S.oldDates, 'success'); }); }
 })();
