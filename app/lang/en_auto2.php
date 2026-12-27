@@ -6222,4 +6222,8 @@ return [
     "الحسابات تعمل معًا: يُستخدم الأول، وإذا انتهى رصيده أو رفض الطلب ينتقل النظام إلى التالي. حملات Apollo البريدية تبقى على الحساب الأول." => "Accounts work together: the first one is used, and if it runs out of credits or refuses a request, the system moves to the next. Apollo email sequences stay on the first account.",
     "يُستخدم أولًا" => "Used first",
     "ربط حساب آخر" => "Connect another account",
+    "أوقف Pexels إصدار مفاتيح جديدة مؤقتًا. إن كان لديك مفتاح سابق فاربطه، وإلا فالصور المجانية تعمل في المصمم دون ربط، أو اربط Pixabay." => "Pexels has paused issuing new keys. If you already have one, connect it. Otherwise free photos work in the designer without connecting anything, or connect Pixabay.",
+    "ملايين الصور المجانية للاستخدام التجاري داخل المصمم." => "Millions of photos free for commercial use inside the designer.",
+    "سجّل مجانًا في pixabay.com ثم افتح pixabay.com/api/docs وأنت مسجّل: يظهر مفتاحك أمام key في جدول Parameters." => "Sign up free at pixabay.com, then open pixabay.com/api/docs while signed in: your key appears next to \"key\" in the Parameters table.",
+    "كثُر البحث في %s الآن. حاول بعد دقيقة." => "Too many searches on %s right now. Try again in a minute.",
 ];
