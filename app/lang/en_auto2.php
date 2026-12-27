@@ -7147,4 +7147,5 @@ return [
     'نرسل القائمة كاملة كل أسبوع إن تغيرت، ومعها ما لصقته هنا. يمكنك إيقافها في أي وقت.' => 'We send the full list every week if it changed, together with what you pasted here. You can stop it any time.',
     'تُحدّث أسبوعيًا: %s' => 'Updates weekly: %s',
     'لم نحدّث القائمة لأن عدد الشركات نزل من %s إلى %s. راجع المصدر.' => 'We did not update the list because the number of companies fell from %s to %s. Check the source.',
+    "عملاء سابقون عادوا من هذه الحملة، في كل الفترات: %s. لا ندخلهم في الصفقات لأننا لا نعرف أثر الإعلان فيها." => "Existing leads who came back through this campaign, all time: %s. They aren’t counted in deals because we can’t tell what the ad contributed.",
 ];
