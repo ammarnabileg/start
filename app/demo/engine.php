@@ -154,7 +154,7 @@ function demo_route(): void
         header('Content-Type: ' . $mime); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, max-age=3600'); readfile($f); exit;
     }
     // صفحات ممنوعة في الديمو (إدارة المنصة، الويبهوك، التشغيل الدوري، الدخول والتسجيل الحقيقيين...)
-    $blocked = ['system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'admin_demo', 'styleguide', 'cron', 'mcp',
+    $blocked = ['system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'cron', 'mcp',
         'smsgate_hook', 'zernio_hook', 'crm_hook', 'impersonate_stop', 'setup', 'reset', 'forgot', 'invite', 'connect_ai', 'ai_tick'];
     if ($page === 'register') redirect('/index.php?p=register');
     if ($page === 'login' || $page === 'home' || in_array($page, $blocked, true)) redirect(current_user() ? DEMO_BASE . '/index.php?p=dashboard' : '/demo');
