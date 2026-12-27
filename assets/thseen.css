@@ -2740,3 +2740,5 @@ button.ui-kpi[aria-pressed=true]{border-color:rgb(var(--brand-500));background:r
 html:not(.dark) .cx-tabs button.on{color:rgb(var(--brand-700))}
 .intg-drawer [data-reveal]{background:rgb(var(--surface))}.intg-drawer input:has(+[data-reveal]){padding-inline-end:2.75rem}
 @media (max-width:760px){.ui-kpis>:last-child:nth-child(odd):not(:first-child){grid-column:1/-1}}
+.wx-noreply{padding:.9rem 1rem;text-align:center;font-size:.85rem;color:rgb(var(--ink-600))}
+.wx-search input{background:transparent!important;box-shadow:none!important}
