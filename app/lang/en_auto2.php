@@ -6864,4 +6864,5 @@ return [
     "منشورات محددة" => "Specific Pins",
     "النطاق أو الأرقام (واحد في كل سطر)" => "Domain or IDs (one per line)",
     "يجب أن يكون النطاق موثّقًا في حسابك على Pinterest." => "The domain must be claimed on your Pinterest account.",
+    'انتهت صلاحية رابط «%s». اختر الملف من المكتبة من جديد.' => 'The link to “%s” has expired. Choose the file from the library again.',
 ];
