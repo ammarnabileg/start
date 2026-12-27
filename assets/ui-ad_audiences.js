@@ -9,7 +9,7 @@
   function keep() { try { var u = new URL(location.href); [['aq', q ? q.value.trim() : ''], ['at', cur]].forEach(function (x) { x[1] ? u.searchParams.set(x[0], x[1]) : u.searchParams.delete(x[0]); }); history.replaceState(null, '', u.href); } catch (e) {} }
   function apply() {
     var v = q ? nz(q.value) : '', n = 0; rows.sort(function (a, b) { return a.compareDocumentPosition(b) & 4 ? -1 : 1; });
-    rows.forEach(function (r) { var ok = (!cur || r.dataset.type === cur) && (!v || nz(r.dataset.q).indexOf(v) >= 0); if (ok) n++; r.style.display = ok && n <= lim ? '' : 'none'; });
+    rows.forEach(function (r) { var ok = (!cur || r.dataset.type === cur) && (!v || nz(r.dataset.q).indexOf(v) >= 0); if (ok) { n++; delete r.dataset.off; } else r.dataset.off = 1; r.style.display = ok && n <= lim ? '' : 'none'; });
     if (n > lim) { if (!more) { more = document.createElement('button'); more.type = 'button'; more.className = 'btn-ghost w-full'; more.onclick = function () { lim += 30; apply(); }; rows[0].parentNode.appendChild(more); } more.hidden = false; more.textContent = X.more.replace('%s', Math.min(30, n - lim)); } else if (more) more.hidden = true;
     var c = document.getElementById('aud-count'); if (c) c.textContent = n;
     var e = document.getElementById('aud-empty'); if (e) e.hidden = n > 0;

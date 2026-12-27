@@ -982,7 +982,7 @@ class AbCreatedNoId extends RuntimeException {}
 function ab_audiences(Zernio $z, array $d): array
 {
     $o = [];
-    foreach (ads_audiences($z, (string)$d['connId'], (string)$d['adAccountId']) as $a) { $pid = (string)($a['platformAudienceId'] ?? ''); if ($pid === '' || ($a['type'] ?? '') === 'saved_targeting') continue; $o[] = ['id' => $pid, 'zid' => (string)($a['id'] ?? ''), 'name' => (string)($a['name'] ?? $pid)]; }
+    foreach (ads_audiences($z, (string)$d['connId'], (string)$d['adAccountId']) as $a) { $pid = (string)($a['platformAudienceId'] ?? ''); if ($pid === '' || ($a['type'] ?? '') === 'saved_targeting') continue; $o[] = ['id' => $pid, 'zid' => (string)($a['id'] ?? ''), 'name' => (string)($a['name'] ?? $pid), 'type' => (string)($a['type'] ?? '')]; }
     return $o;
 }
 /** حملات حُفظت بمعرّف داخلي: نستبدله بمعرّف المنصة قبل الإرسال، ونوقف الإطلاق إن لم نجده بدل الإعلان لجمهور آخر */

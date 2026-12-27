@@ -126,3 +126,13 @@ function aud_camp_options(Zernio $z, string $plat, string $adAccId): array
     $l = []; foreach ($o as $k => $v) $l[] = [(string)$k, $v !== '' ? $v : (string)$k]; return $l;
 }
 function aud_px_last(string $lf): string { $d = (int)floor((time() - strtotime($lf)) / 86400); return t('آخر نشاط: %s', fmt_date($lf, 'd/m H:i')) . ($d >= 2 ? ' · ' . t('لا زيارات منذ %s يوم. تأكد أن الكود ما زال في موقعك.', $d) : ''); }
+/** حجم كل جمهور عبر الوقت: قراءة واحدة في اليوم عند فتح الصفحة، وآخر 60 قراءة. يعيد [رقم الجمهور => [نسبة التغير، عدد الأيام]] */
+function aud_sizes(string $accKey, array $list): array
+{
+    $now = []; foreach ($list as $a) { $id = (string)($a['platformAudienceId'] ?? $a['id'] ?? ''); if ($id !== '' && (int)($a['size'] ?? 0) > 0) $now[$id] = (int)$a['size']; } if (!$now) return [];
+    $day = date('Y-m-d'); $key = 'aud_sizes_' . (int)ws('id') . '_' . substr(md5($accKey), 0, 12); $h = json_decode((string)setting($key, ''), true) ?: [];
+    if (!isset($h[$day])) { $h[$day] = array_slice($now, 0, 400, true); ksort($h); $h = array_slice($h, -60, null, true); save_setting($key, json_encode($h)); }
+    $o = []; $min = date('Y-m-d', strtotime('-35 days'));
+    foreach ($now as $id => $n) foreach ($h as $d => $x) if ($d >= $min && $d < $day && !empty($x[$id])) { $dd = (int)round((strtotime($day) - strtotime($d)) / 86400); if ($dd >= 2) $o[$id] = [(int)round(($n / $x[$id] - 1) * 100), $dd]; break; }
+    return $o;
+}

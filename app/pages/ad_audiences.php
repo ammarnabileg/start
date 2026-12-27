@@ -150,8 +150,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('ads.audience_add', ($hit['name'] ?? '') . ' (' . $sent . ')');
             if (!empty($_POST['from_crm']) && !empty($_POST['sync'])) aud_sync_on($connId, $adAccId, $plat, $id, (string)($hit['name'] ?? ''), aud_sync_seg($_POST), aud_people_crm($_POST, $plat));
             flash('success', t('أُرسلت %s جهة اتصال إلى «%s». قد تستغرق المطابقة 48 ساعة.', ads_num($sent), (string)($hit['name'] ?? '')) . aud_people_notes($dropL, $unN0, $capd));
+        } elseif ($action === 'set_companies') { // LinkedIn تستبدل القائمة كاملة ولا تضيف إليها
+            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'company_list') $hit = $a;
+            if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
+            $co = aud_company_form($_POST); $z->request('POST', '/v1/ads/audiences/' . rawurlencode($id) . '/companies', [], ['companies' => $co]);
+            if (!empty($_POST['co_sync']) && !empty($_POST['co_source'])) aud_sync_on($connId, $adAccId, $plat, $id, (string)($hit['name'] ?? ''), aud_sync_co($_POST, $co), []); else aud_sync_off($id); // قائمة يدوية جديدة لا يمحوها تحديث قديم
+            log_activity('ads.audience_companies', ($hit['name'] ?? '') . ' (' . count($co) . ')');
+            flash('success', t('استُبدلت شركات «%s» بـ%s شركة. تستغرق المطابقة حتى 24 ساعة.', (string)($hit['name'] ?? ''), ads_num(count($co))));
         } elseif ($action === 'sync_off') {
-            aud_sync_off((string)($_POST['audience_id'] ?? '')); log_activity('ads.audience_sync_off', (string)($_POST['audience_id'] ?? '')); flash('success', t('توقف التحديث اليومي. من في القائمة على المنصة باقٍ كما هو.'));
+            aud_sync_off((string)($_POST['audience_id'] ?? '')); log_activity('ads.audience_sync_off', (string)($_POST['audience_id'] ?? '')); flash('success', t('توقف التحديث. من في القائمة على المنصة باقٍ كما هو.'));
         } elseif ($action === 'erase') {
             if (!can('crm.manage')) throw new RuntimeException(t('استخدام بيانات عملاء الشركة يتطلب صلاحية إدارة العملاء.'));
             $em = mb_strtolower(trim((string)($_POST['email'] ?? ''))); $ph = trim((string)($_POST['phone'] ?? '')); $who = [];
@@ -198,10 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $u = mb_substr(trim((string)($_POST['url_contains'] ?? '')), 0, 300);
                 if ($u !== '' && !in_array($plat, ['pinterestads', 'redditads'], true)) $p['urlContains'] = $u;
             } elseif ($type === 'company_list') {
-                $co = aud_company_lines((string)($_POST['companies'] ?? '')); $cs = (string)($_POST['co_source'] ?? '');
-                if ($cs !== '' && !isset(aud_company_sources()[$cs])) $bad = t('هذا المصدر غير متاح لك.');
-                elseif ($cs !== '') $co = aud_company_unique(array_merge($co, aud_company_from($cs, (int)($_POST['co_months'] ?? 12), (string)($_POST['co_country'] ?? ''), mb_substr(trim((string)($_POST['co_q'] ?? '')), 0, 80))));
-                if (!$bad && !$co) $bad = t('لا توجد شركات في القائمة. الصق أسماء أو نطاقات، أو اختر مصدرًا فيه شركات.');
+                $co = aud_company_form($_POST);
                 $p['companies'] = $co;
             } elseif ($type === 'website_retargeting') {
                 $mt = (string)($_POST['match_type'] ?? 'CONTAINS'); if (!isset(aud_url_match()[$mt])) $mt = 'CONTAINS';
@@ -235,6 +239,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             [$s0, $res] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $p) { return ads_create_audience($z, $p); });
             if ($s0 !== 'ok') throw new RuntimeException($s0 === 'unknown' ? t('لم نتأكد من نتيجة الإنشاء السابق. راجع القائمة قبل المحاولة مرة أخرى.') : ($s0 === 'bad' ? t('انتهت صلاحية هذا النموذج ولم يُرسل شيء. حدّث الصفحة ثم أعد الإرسال.') : t('أُرسل هذا الطلب من قبل. راجع القائمة.')));
             log_activity('ads.audience_create', $type . ': ' . $name . ($rows ? ' (' . count($rows) . ')' : ''));
+            if (!empty($p['companies']) && !empty($_POST['co_sync']) && !empty($_POST['co_source']) && ($aid0 = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? '')) !== '') aud_sync_on($connId, $adAccId, $plat, $aid0, $name, aud_sync_co($_POST, $p['companies']), []);
             if (!empty($p['companies'])) flash('success', t('أُنشئ الجمهور وأُرسلت %s شركة. تستغرق المطابقة حتى 48 ساعة.', ads_num(count($p['companies']))) . (count($p['companies']) < 1000 ? ' ' . t('تنصح LinkedIn بألف شركة أو أكثر، فقد لا يكفي العدد لعرض الإعلان.') : ''));
             elseif (!$rows) flash('success', t('أُنشئ الجمهور. قد يستغرق امتلاؤه بعض الوقت.'));
             else {
@@ -263,7 +268,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $targets = [];
 $audiences = [];
-$needAds = false;
+$needAds = false; $audCut = false;
 $pixels = []; $pixelErr = null;
 $apiError = null;
 $current = null; $accErrs = [];
@@ -285,23 +290,23 @@ if ($z) {
         if ($fx && is_file($fx)) {
             $audiences = json_decode((string)file_get_contents($fx), true) ?: [];
         } elseif ($current && !$needAds) {
-            $audiences = ads_audiences($z, $current['conn']['_id'], (string)$current['acc']['id']);
+            $audiences = ads_audiences($z, $current['conn']['_id'], (string)$current['acc']['id'], $audCut);
         }
     } catch (ZernioException $ex) {
         $apiError = ads_err($ex);
     }
 }
 
-render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $targets, $current, $sel, $audiences, $pixels, $pixelErr, $needAds, $accErrs) {
+render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $targets, $current, $sel, $audiences, $pixels, $pixelErr, $needAds, $accErrs, $audCut) {
     if (!$z) { no_api_box(); return; }
     $types = ['customer_list' => t('قائمة عملاء'), 'website' => t('زوار الموقع'), 'lookalike' => t('جمهور مشابه'),
         'meta_engagement' => t('اتفاعلوا مع الصفحة'), 'engagement' => t('تفاعل'), 'saved_targeting' => t('استهداف محفوظ'),
-        'company_list' => t('قائمة شركات'), 'website_retargeting' => t('زوار الموقع'), 'tiktok_engagement' => t('تفاعل'), 'pinterest_engagement' => t('تفاعل')];
+        'company_list' => t('قائمة شركات'), 'website_retargeting' => t('زوار الموقع'), 'tiktok_engagement' => t('تفاعل'), 'pinterest_engagement' => t('تفاعل'), 'reddit_engagement' => t('تفاعل'), 'third_party' => t('جمهور جاهز من Reddit'), 'in_market' => t('جمهور جاهز من Reddit')];
     $old = $_SESSION['aud_old'] ?? null; unset($_SESSION['aud_old']); if (!is_array($old) || ($old['w'] ?? 0) !== (int)ws('id') || ($old['t'] ?? '') !== $sel) $old = null;
     $isMeta = $current && ads_is_meta($current['conn']['platform'] ?? '');
     $plat = (string)($current['conn']['platform'] ?? ''); $allowed = aud_types_for($plat);
     $crmN = 0; if (can('crm.manage') && can('ads.spend') && !$needAds) { [$sw, $sp] = aud_seg([], $plat); $st = db()->prepare("SELECT 1 FROM crm_leads WHERE $sw LIMIT 1"); $st->execute($sp); $crmN = (int)$st->fetchColumn(); } // وجود عملاء فقط؛ العدد يُحسب عند اختيارهم
-    $use = $audiences ? aud_usage() : []; $syn = $audiences ? aud_syncs() : [];
+    $use = $audiences ? aud_usage() : []; $syn = $audiences ? aud_syncs() : []; $grow = $audiences ? aud_sizes($sel, $audiences) : [];
     $unN = 0; if (can('crm.manage') && can('ads.spend') && array_filter($audiences, function ($a) { return ($a['type'] ?? '') === 'customer_list'; })) $unN = count(aud_unsub_rows($plat));
     ?>
     <div class="space-y-5">
@@ -401,6 +406,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           <?php if ($audiences): ?>
           <input id="aud-q" type="search" class="input !py-1.5 w-52 text-sm" placeholder="<?= e(t('ابحث في الجماهير...')) ?>" aria-label="<?= e(t('ابحث في الجماهير...')) ?>">
           <?php if (can('ads.spend') && can('crm.manage')): ?><button type="button" class="btn-ghost text-sm" aria-haspopup="dialog" onclick="document.getElementById('aud-erase').showModal()"><?= e(t('إزالة شخص')) ?></button><?php endif; ?>
+          <button type="button" id="aud-csv" class="btn-ghost text-sm"><?= e(t('تصدير')) ?></button>
           <button type="button" id="aud-help" class="btn-ghost text-sm" aria-label="<?= e(t('اختصارات لوحة المفاتيح')) ?>">?</button>
           <div id="aud-chips" class="w-full flex flex-wrap gap-1.5"></div>
           <?php endif; ?>
@@ -408,6 +414,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         <?php if (!$audiences): ?>
           <div class="ds-state m-4"><div class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($apiError ? t('تعذّر جلب الجماهير') : t('لا توجد جماهير على هذا الحساب')) ?></div><div class="ds-state-text"><?= e($apiError ? t('أعد المحاولة بعد قليل.') : t('ابدأ بجمهور من الذين تفاعلوا معك، ثم أنشئ جمهورًا مشابهًا له.')) ?></div></div>
         <?php else: ?>
+          <?php if ($audCut): ?><p class="px-4 py-2.5 text-sm bg-amber-50 text-amber-900" role="status"><?= e(t('تعرض Meta أول 1000 جمهور فقط، وفي هذا الحساب أكثر. البحث هنا لا يشمل الباقي.')) ?></p><?php endif; ?>
           <div class="divide-y divide-ink-100">
             <?php $maxSize = max(array_map(function ($a) { return (float)($a['size'] ?? 0); }, $audiences ?: [['size' => 0]])) ?: 1; foreach ($audiences as $a): $ty = (string)($a['type'] ?? ''); $stt = (string)($a['status'] ?? ''); $dw = aud_del_why($a, $plat); ?>
               <div class="aud-row p-4 flex flex-wrap items-center gap-3" data-type="<?= e($ty) ?>" data-id="<?= e((string)($a['id'] ?? $a['platformAudienceId'] ?? '')) ?>" data-tl="<?= e($types[$ty] ?? t('نوع آخر')) ?>" data-q="<?= e(mb_strtolower(($a['name'] ?? '') . ' ' . ($types[$ty] ?? $ty))) ?>">
@@ -418,11 +425,11 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
                     <?php endif; ?></div>
                   <?php if ((float)($a['size'] ?? 0) > 0): ?><div class="mt-2 h-1.5 rounded-full bg-ink-100 overflow-hidden max-w-xs" title="<?= e($plat === 'redditads' ? t('%s شخص على الأقل', ads_num($a['size'])) : t('حوالي %s شخص', ads_num($a['size']))) ?>"><div class="aud-bar h-full bg-brand-500 rounded-full" style="width:0" data-w="<?= e(max(2, round(log10(max(1, $a['size'])) / log10(max(10, $maxSize)) * 100))) ?>"></div></div><?php endif; ?>
                   <div class="text-xs text-ink-500 mt-0.5"><?= e($types[$ty] ?? t('نوع آخر')) ?>
-                    <?php if ((float)($a['size'] ?? 0) > 0): ?> · <?= e($plat === 'redditads' ? t('%s شخص على الأقل', ads_num($a['size'])) : t('حوالي %s شخص', ads_num($a['size']))) ?><?php endif; ?></div>
+                    <?php if ((float)($a['size'] ?? 0) > 0): ?> · <?= e($plat === 'redditads' ? t('%s شخص على الأقل', ads_num($a['size'])) : t('حوالي %s شخص', ads_num($a['size']))) ?><?php endif; ?><?php if (($gw = $grow[(string)($a['platformAudienceId'] ?? $a['id'] ?? '')] ?? null) && abs($gw[0]) >= 5): ?> · <span class="<?= $gw[0] < -20 ? 'text-amber-800' : 'text-ink-600' ?>"><?= e($gw[0] > 0 ? t('زاد %s خلال %s يوم', $gw[0] . '%', $gw[1]) : t('نقص %s خلال %s يوم', abs($gw[0]) . '%', $gw[1])) ?></span><?php endif; ?></div>
                   <?php if (!empty($a['summary'])): ?><div class="text-xs text-ink-600 mt-0.5" dir="auto"><?= e(mb_substr((string)$a['summary'], 0, 200)) ?></div><?php endif; ?>
                   <?php $hp = ['too_small' => t('العدد أقل من الحد الأدنى للمنصة. أضف أشخاصًا أكثر أو زد عدد الأيام.'), 'error' => t('رفضته المنصة. احذفه وأنشئه من جديد، أو راجعه في مدير الإعلانات.'), 'expired' => t('لم يُستخدم منذ مدة فأوقفته المنصة. أنشئه من جديد إن احتجت إليه.'), 'populating' => t('تجمع المنصة الأشخاص الآن. قد يستغرق ذلك 48 ساعة.')][$stt] ?? ''; if ($hp !== ''): ?><div class="text-xs <?= $stt === 'populating' ? 'text-ink-600' : 'text-amber-800' ?> mt-1"><?= e($hp) ?></div><?php endif; ?>
-                  <?php if ($sy = $syn[(string)($a['id'] ?? '')] ?? null): ?><div class="text-xs mt-1 <?= $sy['state'] ? 'text-brand-700' : 'text-amber-800' ?>"><?= e($sy['state'] ? t('تُحدّث يوميًا: %s', aud_sync_label((array)json_decode((string)$sy['seg'], true))) . ' · ' . ($sy['last_add'] || $sy['last_rem'] ? t('آخر تحديث %s، أُضيف %s وأُزيل %s', fmt_date($sy['last_at'], 'd/m H:i'), ads_num($sy['last_add']), ads_num($sy['last_rem'])) : t('آخر تحديث %s', fmt_date($sy['last_at'], 'd/m H:i'))) : ($sy['last_err'] ?: t('توقف التحديث اليومي.'))) ?><?php if ($sy['state'] && $sy['last_err']): ?> <span class="text-amber-800"><?= e(t('تعذّر آخر تحديث وسنعيد المحاولة غدًا: %s', $sy['last_err'])) ?></span><?php endif; ?>
-                    <?php if (can('ads.spend')): ?><form method="post" class="inline" data-fx-reload data-confirm="<?= e(t('إيقاف التحديث اليومي لهذه القائمة؟ من فيها الآن يبقى.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="sync_off"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e((string)$a['id']) ?>"><button class="link"><?= e(t('إيقاف التحديث')) ?></button></form><?php endif; ?></div><?php endif; ?>
+                  <?php if ($sy = $syn[(string)($a['id'] ?? '')] ?? null): ?><div class="text-xs mt-1 <?= $sy['state'] ? 'text-brand-700' : 'text-amber-800' ?>"><?= e($sy['state'] ? (strpos((string)$sy['seg'], '"co_source"') !== false ? t('تُحدّث أسبوعيًا: %s', aud_sync_label((array)json_decode((string)$sy['seg'], true))) : t('تُحدّث يوميًا: %s', aud_sync_label((array)json_decode((string)$sy['seg'], true)))) . ' · ' . ($sy['last_add'] || $sy['last_rem'] ? t('آخر تحديث %s، أُضيف %s وأُزيل %s', fmt_date($sy['last_at'], 'd/m H:i'), ads_num($sy['last_add']), ads_num($sy['last_rem'])) : t('آخر تحديث %s', fmt_date($sy['last_at'], 'd/m H:i'))) : ($sy['last_err'] ?: t('توقف التحديث.'))) ?><?php if ($sy['state'] && $sy['last_err']): ?> <span class="text-amber-800"><?= e(t('تعذّر آخر تحديث وسنعيد المحاولة: %s', $sy['last_err'])) ?></span><?php endif; ?>
+                    <?php if (can('ads.spend')): ?><form method="post" class="inline" data-fx-reload data-confirm="<?= e(t('إيقاف تحديث هذه القائمة؟ من فيها الآن يبقى.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="sync_off"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e((string)$a['id']) ?>"><button class="link"><?= e(t('إيقاف التحديث')) ?></button></form><?php endif; ?></div><?php endif; ?>
                   <?php $ub = ($use[(string)($a['platformAudienceId'] ?? '')] ?? []) + ($use[(string)($a['id'] ?? '')] ?? []); if ($ub): ?><div class="text-xs text-ink-600 mt-1"><?= e(t('في حملاتك:')) ?> <?php $ui = 0; foreach ($ub as $bid => $u): if (++$ui > 3) break; ?><?= $ui > 1 ? (lang() === 'ar' ? '، ' : ', ') : '' ?><a class="link" href="<?= e(url('ad_builder', ['id' => $bid])) ?>"><?= e($u[0] !== '' ? $u[0] : '#' . $bid) ?></a><?= $u[1] ? ' (' . e(t('مستبعد')) . ')' : '' ?><?= $u[2] ? '' : ' (' . e(t('مسودة')) . ')' ?><?php endforeach; ?><?= count($ub) > 3 ? ' +' . (count($ub) - 3) : '' ?></div><?php endif; ?>
                   <?php if (can('ads.spend') && $dw !== ''): ?><div class="text-xs text-ink-500 mt-1"><?= e($dw) ?></div><?php endif; ?>
                 </div>
@@ -433,6 +440,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
                   </form>
                 <?php endif; ?>
                 <?php if (can('ads.spend') && $ty === 'customer_list' && !empty($a['id'])): ?><button type="button" class="aud-act" data-aud-add><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إضافة أشخاص')) ?></button><?php endif; ?>
+                <?php if (can('ads.spend') && $ty === 'company_list' && !empty($a['id'])): ?><button type="button" class="aud-act" data-aud-add="co"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('تغيير الشركات')) ?></button><?php endif; ?>
                 <?php if ($unN && $ty === 'customer_list' && !empty($a['id'])): ?>
                   <form method="post" data-aud-unsub data-confirm="<?= e(t('إزالة %s ممن ألغوا الاشتراك من «%s» على المنصة؟', ads_num($unN), (string)($a['name'] ?? ''))) ?>">
                     <?= csrf_field() ?><input type="hidden" name="action" value="unsub_purge"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e($a['id']) ?>">
@@ -505,6 +513,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               <div data-co-aw><label class="label" for="aud-c4"><?= e(t('كلمة في المنافسة (اختياري)')) ?></label><input id="aud-c4" name="co_q" class="input" maxlength="80" value="<?= e($ov('co_q')) ?>"></div>
             </div>
             <p class="text-sm rounded-xl bg-ink-50 border border-ink-200 px-3 py-2 text-ink-700" id="aud-co-n" role="status" hidden></p>
+            <?php if (can('crm.manage')): ?><label class="flex items-start gap-2 text-sm cursor-pointer" id="aud-co-sy" hidden><input type="checkbox" name="co_sync" value="1" class="mt-0.5"><span><b class="font-medium"><?= e(t('حدّث القائمة أسبوعيًا من هذا المصدر')) ?></b><small class="block text-xs text-ink-600"><?= e(t('نرسل القائمة كاملة كل أسبوع إن تغيرت، ومعها ما لصقته هنا. يمكنك إيقافها في أي وقت.')) ?></small></span></label><?php endif; ?>
             <?php endif; ?>
             <div><label class="label" for="aud-c5"><?= e(t('أو الصق شركات (شركة في كل سطر)')) ?></label><textarea id="aud-c5" name="companies" rows="4" class="input text-sm" dir="auto" placeholder="company.com"><?= e($ov('companies')) ?></textarea>
               <p class="text-[11px] text-ink-500 mt-1"><?= e(t('اسم الشركة أو نطاق موقعها أو رابط صفحتها على LinkedIn. النطاق والرابط أدق من الاسم.')) ?></p></div>
@@ -567,7 +576,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           // عدد الشركات المتاحة في المصدر قبل الإنشاء
           var cb = document.getElementById('aud-co'), cs = cb && cb.querySelector('[name=co_source]'), cn = document.getElementById('aud-co-n'), seq = 0, tm;
           if (cs) { var cf = cs.form, count = function () { var aw = cs.value === 'awards' || cs.value === 'agencies'; cb.querySelectorAll('[data-co-aw]').forEach(function (x) { x.style.display = aw ? '' : 'none'; });
-              var my = ++seq; if (!cs.value) { cn.hidden = true; return; } cn.hidden = false; cn.textContent = <?= $jt(t('جارٍ حساب الشركات…')) ?>; var fd = new FormData(); ['t', '_csrf', 'co_source', 'co_months', 'co_country', 'co_q'].forEach(function (k) { if (cf.elements[k]) fd.append(k, cf.elements[k].value); }); fd.append('action', 'companies');
+              var sy0 = document.getElementById('aud-co-sy'); if (sy0) { sy0.hidden = !cs.value; if (!cs.value) sy0.querySelector('input').checked = false; } var my = ++seq; if (!cs.value) { cn.hidden = true; return; } cn.hidden = false; cn.textContent = <?= $jt(t('جارٍ حساب الشركات…')) ?>; var fd = new FormData(); ['t', '_csrf', 'co_source', 'co_months', 'co_country', 'co_q'].forEach(function (k) { if (cf.elements[k]) fd.append(k, cf.elements[k].value); }); fd.append('action', 'companies');
               fetch(location.pathname + '?p=ad_audiences', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) { if (my !== seq) return;
                 cn.textContent = !d.ok ? d.error : !d.n ? <?= $jt(t('لا توجد شركات بهذه الشروط.')) ?> : <?= $jt(t('الشركات: %s، منها %s بنطاق أو رابط.')) ?>.replace('%s', d.n.toLocaleString('en-US')).replace('%s', d.dom.toLocaleString('en-US')) + ' ' + d.names.join(<?= $jt(lang() === 'ar' ? '، ' : ', ') ?>) + (d.n > d.names.length ? '…' : ''); }).catch(function () { if (my === seq) cn.textContent = <?= $jt(t('تعذّر حساب العدد. يمكنك المتابعة.')) ?>; }); };
             cb.addEventListener('change', function (e) { if (/^co_/.test(e.target.name)) count(); }); cf.elements.co_q.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(count, 500); }); count(); }
@@ -577,8 +586,8 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               fetch(location.pathname + '?p=ad_audiences', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) { if (my === sq) sn.textContent = d.ok ? d.n.toLocaleString('en-US') : '-'; }).catch(function () { if (my === sq) sn.textContent = '-'; }); };
             fc.addEventListener('change', function () { sg.hidden = !fc.checked; if (fc.checked) segN(); else { sq++; sn.textContent = ''; } }); sg.addEventListener('change', segN); }
           // إضافة أشخاص إلى جمهور موجود: النموذج نفسه بلا اسم ولا نوع
-          window.audAdd = function (id, name) { var f2 = document.getElementById('audForm'), d2 = document.getElementById('aud-dlg'); s.value = 'customer_list'; s.dispatchEvent(new Event('change', { bubbles: true })); f2.elements.action.value = 'add_people'; f2.elements.audience_id.value = id; f2.elements.name.value = name; d2.classList.add('aud-adding'); d2.querySelector('.af-head b').textContent = <?= $jt(t('إضافة أشخاص إلى «%s»')) ?>.replace('%s', name); d2.querySelector('.af-head small').textContent = <?= $jt(t('من هو موجود في القائمة لا يُضاف مرتين')) ?>; f2.querySelector('button.btn-primary').textContent = <?= $jt(t('إضافة')) ?>;
-            d2.addEventListener('close', function () { f2.reset(); f2.elements.action.value = 'create'; f2.elements.audience_id.value = ''; d2.classList.remove('aud-adding'); d2.querySelector('.af-head b').textContent = <?= $jt(t('جمهور جديد')) ?>; d2.querySelector('.af-head small').textContent = <?= $jt(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?>; f2.querySelector('button.btn-primary').textContent = <?= $jt(t('إنشاء الجمهور')) ?>; if (sg) sg.hidden = true; s.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); d2.showModal(); };
+          window.audAdd = function (id, name, co) { var f2 = document.getElementById('audForm'), d2 = document.getElementById('aud-dlg'); s.value = co ? 'company_list' : 'customer_list'; s.dispatchEvent(new Event('change', { bubbles: true })); f2.elements.action.value = co ? 'set_companies' : 'add_people'; if (co) f2.dataset.confirm = <?= $jt(t('استبدال شركات «%s» كلها بالقائمة الجديدة؟')) ?>.replace('%s', name); f2.elements.audience_id.value = id; f2.elements.name.value = name; d2.classList.add('aud-adding'); d2.querySelector('.af-head b').textContent = (co ? <?= $jt(t('تغيير شركات «%s»')) ?> : <?= $jt(t('إضافة أشخاص إلى «%s»')) ?>).replace('%s', name); d2.querySelector('.af-head small').textContent = co ? <?= $jt(t('تحل القائمة الجديدة محل القديمة كاملة، فأدخل كل الشركات')) ?> : <?= $jt(t('من هو موجود في القائمة لا يُضاف مرتين')) ?>; f2.querySelector('button.btn-primary').textContent = co ? <?= $jt(t('استبدال')) ?> : <?= $jt(t('إضافة')) ?>;
+            d2.addEventListener('close', function () { f2.reset(); delete f2.dataset.confirm; f2.elements.action.value = 'create'; f2.elements.audience_id.value = ''; d2.classList.remove('aud-adding'); d2.querySelector('.af-head b').textContent = <?= $jt(t('جمهور جديد')) ?>; d2.querySelector('.af-head small').textContent = <?= $jt(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?>; f2.querySelector('button.btn-primary').textContent = <?= $jt(t('إنشاء الجمهور')) ?>; if (sg) sg.hidden = true; s.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); d2.showModal(); };
           var ta = document.querySelector('#audForm textarea[name=list]'), lc = document.getElementById('aud-lc');
           if (ta) ta.addEventListener('input', function () { lc.textContent = new Set(ta.value.toLowerCase().split(/[\s,;،؛]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)<?= $isMeta || $plat === 'googleads' ? ' || /^\+?[\d٠-٩]{8,15}$/.test(x)' : '' ?>; })).size; });
         })();
@@ -593,7 +602,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       <script>window.AUDU = <?= json_encode(['old' => $old, 'copyErr' => t('تعذّر النسخ. انسخ الرقم يدويًا: %s'), 'sortL' => t('ترتيب الجماهير'), 'daysL' => t('عدد الأيام'), 'ratioL' => t('نسبة التشابه'), 'maxDays' => aud_max_days($plat, $allowed[0] ?? ''), 'maxBy' => ['website' => aud_max_days($plat, 'website'), 'meta_engagement' => 365], 'maxRatio' => $plat === 'pinterestads' ? 10 : 20, 'rTip4' => t('11-20%: أوسع وصول وأقل دقة.'), 'list' => array_map(function ($a) { return ['id' => (string)($a['id'] ?? $a['platformAudienceId'] ?? ''), 'name' => (string)($a['name'] ?? ''), 'type' => (string)($a['type'] ?? ''), 'size' => (float)($a['size'] ?? 0), 'status' => (string)($a['status'] ?? '')]; }, $audiences),
         'canLook' => $audiences && in_array('lookalike', $allowed, true), 'isMeta' => (bool)$isMeta, 'warmType' => array_values(array_intersect(['meta_engagement', 'engagement', 'tiktok_engagement', 'pinterest_engagement', 'customer_list', 'website'], $allowed))[0] ?? 'customer_list', 'builder' => url('ad_builder'), 'people' => t('حوالي %s شخص'),
         'fSmall' => t('صغير جدًا'), 'fNiche' => t('متخصص'), 'fGood' => t('حجم ممتاز'), 'fBroad' => t('واسع'), 'makeLook' => t('مشابه منه'), 'copyId' => t('انسخ الـ ID'), 'copied' => t('اتنسخ ✓'), 'del' => t('حذف'), 'lookName' => t('مشابه 1% - %s'),
-        'pLoad' => t('جارٍ جلب الحملات…'), 'pNone' => t('لا توجد حملات على هذا الحساب بعد.'), 'pErr' => t('تعذّر جلب الحملات. اكتب الأرقام يدويًا.'), 'pQ' => t('ابحث في الحملات'), 'more' => t('عرض %s أخرى'), 'chk' => t('جارٍ التحقق…'), 'chkErr' => t('تعذّر التحقق. حاول مرة أخرى.'), 'sug' => ['customer_list' => t('عملاء الشركة'), 'website' => t('زوار الموقع'), 'website_retargeting' => t('زوار الموقع'), 'company_list' => t('شركات مستهدفة'), 'meta_engagement' => t('متفاعلون'), 'engagement' => t('متفاعلون'), 'tiktok_engagement' => t('متفاعلون'), 'pinterest_engagement' => t('متفاعلون'), 'lookalike' => t('جمهور مشابه')], 'sugD' => fmt_date(date('Y-m-d H:i:s'), 'm/Y'),
+        'csv' => [t('الاسم'), t('النوع'), t('الحالة'), t('الحجم'), t('رقم الجمهور')], 'csvN' => t('الجماهير'), 'pLoad' => t('جارٍ جلب الحملات…'), 'pNone' => t('لا توجد حملات على هذا الحساب بعد.'), 'pErr' => t('تعذّر جلب الحملات. اكتب الأرقام يدويًا.'), 'pQ' => t('ابحث في الحملات'), 'more' => t('عرض %s أخرى'), 'chk' => t('جارٍ التحقق…'), 'chkErr' => t('تعذّر التحقق. حاول مرة أخرى.'), 'sug' => ['customer_list' => t('عملاء الشركة'), 'website' => t('زوار الموقع'), 'website_retargeting' => t('زوار الموقع'), 'company_list' => t('شركات مستهدفة'), 'meta_engagement' => t('متفاعلون'), 'engagement' => t('متفاعلون'), 'tiktok_engagement' => t('متفاعلون'), 'pinterest_engagement' => t('متفاعلون'), 'lookalike' => t('جمهور مشابه')], 'sugD' => fmt_date(date('Y-m-d H:i:s'), 'm/Y'),
         'sortDef' => t('الترتيب الأصلي'), 'sortSize' => t('الأكبر الأول'), 'sortName' => t('بالاسم'),
         'ladT' => t('سلّم الجماهير'), 'ladD' => t('ابدأ بالناس اللي عرفوك، اعمل منهم مشابه، وبعدين وسّع.'), 'tWarm' => t('دافي'), 'tWarmD' => t('تفاعلوا أو زاروا أو عملاء'), 'tLook' => t('مشابه'), 'tLookD' => t('ناس شبه الدافيين'), 'tBroad' => t('واسع'), 'tBroadD' => t('استهداف محفوظ واهتمامات'),
         'nHave' => t('%s جمهور'), 'none' => t('لسه مفيش'), 'nWarm' => t('أول خطوة: اعمل جمهور من الناس اللي اتفاعلوا معاك آخر 90 يوم.'), 'nLook' => t('الخطوة الجاية: اعمل جمهور مشابه 1% من «%s» عشان توصل لناس جديدة شبههم.'), 'nScale' => t('عندك دافي ومشابه. الواسع بيتعمل بالاهتمامات جوه منشئ الحملات: اعمل مجموعة لكل درجة عشان تقارن.'),

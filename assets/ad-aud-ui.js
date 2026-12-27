@@ -22,8 +22,13 @@
     ['[data-aud-unsub]', '[data-aud-add]', '[data-aud-camp]'].forEach(function (s) { var x = r.querySelector(s); if (x) act.prepend(x); });
     var del = r.querySelector('[data-aud-del]'); if (del) { del.before(act); act.appendChild(del); var db = del.querySelector('button'); db.className = 'aud-act ghost danger'; db.innerHTML = ic('trash', 'w-4 h-4'); db.title = U.del; } else r.appendChild(act); });
   document.addEventListener('click', function (e) { if (!mk.isConnected) return; var b = e.target.closest('[data-cp]'); if (b) { var bad = function () { fxToast(f(U.copyErr, b0), 'error'); }, b0 = b.dataset.cp; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(b0).then(function () { fxToast(U.copied, 'success'); }, bad); else bad(); }
-    b = e.target.closest('[data-aud-add]'); if (b && window.audAdd) { var ar = b.closest('.aud-row'); audAdd(ar.dataset.id, (ar._a || {}).name || ''); return; }
+    b = e.target.closest('[data-aud-add]'); if (b && window.audAdd) { var ar = b.closest('.aud-row'); audAdd(ar.dataset.id, (ar._a || {}).name || '', b.dataset.audAdd === 'co'); return; }
     b = e.target.closest('[data-look]'); if (b) prefill('lookalike', { source_audience: b.dataset.look, name: f(U.lookName, (A.filter(function (x) { return x.id === b.dataset.look; })[0] || {}).name || '') }); });
+  // تصدير ما يظهر بعد البحث والتصفية
+  var cx = document.getElementById('aud-csv'); if (cx) cx.addEventListener('click', function () { var q0 = document.getElementById('aud-q'), all = !q0.value && !new URLSearchParams(location.search).get('at');
+    var c = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    var L = [U.csv].concat(rows.filter(function (r) { return all || !r.dataset.off; }).map(function (r) { var a = r._a || {}, s = r.querySelector('.st'); return [a.name, r.dataset.tl, s ? s.textContent.trim() : '', a.size || '', a.id]; }));
+    var u = URL.createObjectURL(new Blob(['\uFEFF' + L.map(function (x) { return x.map(c).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' })), k = document.createElement('a'); k.href = u; k.download = U.csvN + '.csv'; document.body.appendChild(k); k.click(); k.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000); });
   // ترتيب
   var head = document.getElementById('aud-q'); if (head && rows.length > 1) { var so = document.createElement('select'); so.className = 'input !mt-0 !py-1.5 !h-9 text-sm !w-auto'; so.setAttribute('aria-label', U.sortL); so.innerHTML = '<option value="">' + esc(U.sortDef) + '</option><option value="size">' + esc(U.sortSize) + '</option><option value="name">' + esc(U.sortName) + '</option>'; head.before(so);
     so.addEventListener('change', function () { var list = rows.slice(), par = rows[0].parentNode, empty = document.getElementById('aud-empty');
