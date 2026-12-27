@@ -511,7 +511,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           <section class="card p-5 space-y-4">
             <h2 class="font-bold text-ink-900"><?= e(t('4. الجمهور')) ?></h2>
             <div>
-              <label class="label" for="adcCountries"><?= e(t('الدول (أكواد من حرفين مفصولة بفاصلة)')) ?></label>
+              <label class="label" for="adcCountries"><?= e(t('الدول')) ?></label>
               <input name="countries" id="adcCountries" class="input" dir="ltr" value="<?= e($v('countries', ws_country())) ?>" placeholder="EG, SA, AE">
             </div>
             <div class="grid grid-cols-3 gap-3">
@@ -553,7 +553,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           'budget' => t('الميزانية'), 'perDay' => t('%s في اليوم'), 'total' => t('%s إجمالي'), 'days' => t('%s يوم'), 'estimate' => t('تقريبًا %s لو اشتغلت %s'), 'openEnd' => t('من غير تاريخ نهاية: بنحسب على 30 يوم'),
           'summary' => t('الملخص'), 'acc' => t('الحساب'), 'audience' => t('الجمهور'), 'age' => t('سن %s-%s'), 'launchPaused' => t('هتتعمل متوقفة، مفيش صرف'), 'launchActive' => t('هتشتغل فورًا وتبدأ تصرف'),
           'myCountry' => ws_country(), 'nearby' => ['EG' => ['SA', 'AE', 'KW'], 'SA' => ['AE', 'KW', 'QA', 'BH'], 'AE' => ['SA', 'QA', 'OM'], 'KW' => ['SA', 'AE', 'BH'], 'QA' => ['SA', 'AE', 'BH'], 'BH' => ['SA', 'KW', 'AE'], 'OM' => ['AE', 'SA'], 'JO' => ['SA', 'AE', 'PS'], 'MA' => ['DZ', 'TN', 'FR']][ws_country()] ?? ['SA', 'AE', 'EG'],
-          'cNames' => array_map(function ($c) { return lang() === 'ar' ? $c['ar'] : $c['en']; }, countries()), 'flags' => array_map(function ($c) { return $c['flag']; }, countries()),
+          'cSearch' => t('ابحث عن دولة...'), 'noBudget' => t('أدخل المبلغ لترى التقدير.'), 'cNames' => array_map(function ($c) { return lang() === 'ar' ? $c['ar'] : $c['en']; }, countries()), 'flags' => array_map(function ($c) { return $c['flag']; }, countries()),
           'csrf' => csrf_token(), 'goalsMap' => $goals,
           'products' => $kbProducts, 'site' => $kbSite, 'kbUrl' => url('knowledge'), 'draftId' => (string)$v('_draft'),
           'drafts' => array_map(function ($d) { return ['id' => $d['id'], 'name' => $d['name'], 'saved' => $d['saved'], 'by' => $d['by'], 'url' => url('ad_create', ['draft' => $d['id']])]; }, $drafts),
