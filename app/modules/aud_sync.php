@@ -52,7 +52,9 @@ function aud_sync_run(Zernio $z, array $s): array
             $z->request('DELETE', $path, [], ['users' => array_values($ch)]); $rem += count($ch);
             foreach (array_chunk(array_keys($ch), 500) as $hs) db()->prepare('DELETE FROM ad_aud_people WHERE sync_id = ? AND h IN (' . implode(',', array_fill(0, count($hs), '?')) . ')')->execute(array_merge([$sid], $hs));
             // من بقي في الشريحة ببريد المُزال أو جواله يُعاد إرساله
-            $gone = []; foreach ($ch as $r) foreach ($r as $v) $gone[$v] = 1; foreach ($want as $h => $r) foreach ($r as $v) if (isset($gone[$v])) $new[$h] = $r;
+            $gone = []; foreach ($ch as $r) foreach ($r as $v) $gone[$v] = 1; $back = []; foreach ($want as $h => $r) foreach ($r as $v) if (isset($gone[$v])) $back[$h] = $new[$h] = $r;
+            // ونمحو تسجيله الآن: إن فشلت الإضافة بعد هذا عاد غدًا كشخص جديد
+            foreach (array_chunk(array_keys($back), 500) as $hs) db()->prepare('DELETE FROM ad_aud_people WHERE sync_id = ? AND h IN (' . implode(',', array_fill(0, count($hs), '?')) . ')')->execute(array_merge([$sid], $hs));
         }
         foreach (array_chunk($new, 5000, true) as $ch) { $z->request('POST', $path, [], ['users' => array_values($ch)]); aud_sync_keep($sid, $ch); $add += count($ch); }
         db()->prepare('UPDATE ad_aud_sync SET last_at = NOW(), last_add = ?, last_rem = ?, fails = 0, last_err = NULL WHERE id = ?')->execute([$add, $rem, $sid]);

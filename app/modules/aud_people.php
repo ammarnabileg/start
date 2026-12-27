@@ -136,3 +136,21 @@ function aud_sizes(string $accKey, array $list): array
     foreach ($now as $id => $n) foreach ($h as $d => $x) if ($d >= $min && $d < $day && !empty($x[$id])) { $dd = (int)round((strtotime($day) - strtotime($d)) / 86400); if ($dd >= 2) $o[$id] = [(int)round(($n / $x[$id] - 1) * 100), $dd]; break; }
     return $o;
 }
+/** جماهير كل حسابات الإعلانات لأداة الربط الخارجي: بلا أي بيانات أشخاص. تعذّر حساب لا يخفي الباقي */
+function aud_tool_list(Zernio $z, string $q = ''): array
+{
+    $use = aud_usage(); $rows = []; $bad = []; $n = 0; $seen = []; // فيسبوك وإنستغرام يشتركان في حساب الإعلانات، فلا نكرر الجمهور
+    foreach (ads_usable_accounts($z, ads_connections($z), false, $bad) as $t) {
+        $pl = (string)($t['conn']['platform'] ?? ''); $nm = (string)($t['acc']['name'] ?? $t['acc']['id']); $cut = false;
+        try { $l = ads_audiences($z, (string)$t['conn']['_id'], (string)$t['acc']['id'], $cut); } catch (ZernioException $ex) { $bad[] = $nm . ': ' . ads_err($ex); continue; }
+        if ($cut) $bad[] = $nm . ': only the first 1,000 audiences are listed.';
+        foreach ($l as $a) {
+            $k = $t['acc']['id'] . '|' . ($a['platformAudienceId'] ?? $a['id'] ?? ''); if (isset($seen[$k])) continue; $seen[$k] = 1;
+            if ($q !== '' && mb_stripos((string)($a['name'] ?? ''), $q) === false) continue; if (++$n > 200) continue;
+            $u = $use[(string)($a['platformAudienceId'] ?? '')] ?? [];
+            $rows[] = ['name' => (string)($a['name'] ?? ''), 'platform' => ads_platform_label($pl), 'ad_account' => $nm, 'type' => (string)($a['type'] ?? ''), 'size' => isset($a['size']) ? (int)$a['size'] : null, 'status' => (string)($a['status'] ?? ''), 'can_use_in_ads' => ($a['type'] ?? '') !== 'saved_targeting' && in_array($a['status'] ?? '', ['', 'ready', 'populating'], true),
+                'used_in' => array_values(array_map(function ($x) { return ['campaign' => $x[0], 'as' => $x[1] ? 'excluded' : 'targeted', 'draft' => !$x[2]]; }, array_slice($u, 0, 10)))];
+        }
+    }
+    return ['total' => $n, 'shown' => count($rows), 'audiences' => $rows, 'could_not_read' => $bad, 'page' => url('ad_audiences')];
+}
