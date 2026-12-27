@@ -379,7 +379,8 @@ function wa_agent_handle(array $msg): void
 
     // كود ربط
     if (preg_match('/AIP-?\s*(\d{6})/i', $text, $cm)) {
-        if (wa_agent_said($phone, 'الكود غير صحيح%', 60) >= 5) return; // خمس محاولات خاطئة في الساعة: يمنع التخمين والتكرار
+        $q = db()->prepare("SELECT COUNT(*) FROM wa_agent_msgs WHERE phone = ? AND role = 'user' AND body REGEXP 'AIP-?[[:space:]]*[0-9]{6}' AND created_at > NOW() - INTERVAL 60 MINUTE"); $q->execute([$phone]);
+        if ((int)$q->fetchColumn() > 5) return; // خمس محاولات في الساعة لكل رقم، صحيحة أو خاطئة: يمنع تخمين الأكواد
         $r = wa_agent_claim($phone, 'AIP-' . $cm[1]);
         if (!$r && !wa_agent_links_phone($phone)) return; // كود خاطئ من رقم غير مربوط: صمت
         wa_agent_send($phone, $r ? "✅ تم ربط رقمك بشركة *{$r['workspace']}*.\n\n" . wa_agent_help() : 'الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من صفحة التكاملات في المنصة.');
