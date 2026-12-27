@@ -7148,4 +7148,6 @@ return [
     'تُحدّث أسبوعيًا: %s' => 'Updates weekly: %s',
     'لم نحدّث القائمة لأن عدد الشركات نزل من %s إلى %s. راجع المصدر.' => 'We did not update the list because the number of companies fell from %s to %s. Check the source.',
     "عملاء سابقون عادوا من هذه الحملة، في كل الفترات: %s. لا ندخلهم في الصفقات لأننا لا نعرف أثر الإعلان فيها." => "Existing leads who came back through this campaign, all time: %s. They aren’t counted in deals because we can’t tell what the ad contributed.",
+    'تصدير القائمة' => 'Export the list',
+    'لديك جمهور من يعرفونك. الجمهور المشابه غير متاح لهذه المنصة من هنا، فوسّع نطاقك بالاهتمامات والوظائف من منشئ الحملات.' => 'You have an audience of people who know you. Lookalikes are not available for this platform here, so widen your reach with interests and job titles in the campaign builder.',
 ];
