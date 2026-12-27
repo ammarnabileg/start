@@ -3146,3 +3146,4 @@ body:has(#ab-app.ab-wz>.ab-nav)>.fixed.bottom-4.pointer-events-none{bottom:92px}
 
 @media (max-width:640px){.ab-nav>*{min-width:0}.ab-nav>button{flex:0 1 auto;max-width:46%}.ab-nav>button .truncate{min-width:0;max-width:100%}.ab-chip button,[data-x^="rm|"]{min-width:32px;min-height:32px}}
 #ads-kpi .ui-kpi b{white-space:nowrap;font-size:clamp(1.05rem,4.6vw,1.6rem)}
+.aud-adding [data-aud-id]{display:none}

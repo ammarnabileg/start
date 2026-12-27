@@ -1,0 +1,82 @@
+<?php
+/** أشخاص الجماهير المرفوعة: من نص أو ملف أو شريحة من عملاء الشركة. من ألغى الاشتراك يُستبعد دائمًا */
+
+/** المنصات التي تطابق برقم الجوال. البقية بالبريد وحده */
+function aud_phone_ok(string $plat): bool { return ads_is_meta($plat) || $plat === 'googleads'; }
+function aud_phone(string $x): string { $p = ph_e164(crm_norm_phone($x)); return strlen($p) >= 9 ? $p : ''; }
+
+/** @param string[] $vals */
+function aud_people_vals(array $vals, string $plat, array &$rows, array &$drop): void
+{
+    foreach ($vals as $x) {
+        $x = trim($x, " \t\"'<>"); if ($x === '') continue;
+        if (filter_var($x, FILTER_VALIDATE_EMAIL)) { $x = mb_strtolower($x); $rows[$x] = ['email' => $x]; }
+        elseif (aud_phone_ok($plat) && ($ph = aud_phone($x)) !== '') $rows[$ph] = ['phone' => $ph];
+        else $drop[] = mb_substr($x, 0, 40);
+    }
+}
+/** ملف CSV أو TXT أو Excel. الأعمدة تُعرف من عناوينها، وبلا عناوين يُقرأ البريد والأرقام الدولية وحدها حتى لا يُحسب رقم الطلب جوالًا */
+function aud_people_file(array $f, string $plat, array &$rows, array &$drop): void
+{
+    if ((int)($f['error'] ?? 4) !== 0 || !is_uploaded_file((string)$f['tmp_name'])) throw new RuntimeException(t('تعذّر رفع الملف. الحد الأقصى 10 ميجابايت.'));
+    if ((int)$f['size'] > 10485760) throw new RuntimeException(t('تعذّر رفع الملف. الحد الأقصى 10 ميجابايت.'));
+    $ext = strtolower(pathinfo((string)$f['name'], PATHINFO_EXTENSION)); $tab = [];
+    if ($ext === 'xlsx') { foreach (xlsx_sheets((string)$f['tmp_name'], AUD_CRM_MAX + 1) as $sh) foreach ((array)($sh['rows'] ?? $sh[1] ?? $sh) as $r) if (is_array($r)) $tab[] = $r; }
+    elseif (in_array($ext, ['csv', 'txt'], true)) {
+        $s = (string)file_get_contents((string)$f['tmp_name']); if (strncmp($s, "\xFF\xFE", 2) === 0) $s = mb_convert_encoding(substr($s, 2), 'UTF-8', 'UTF-16LE'); $s = preg_replace('/^\xEF\xBB\xBF/', '', $s);
+        $l1 = strtok($s, "\r\n") ?: ''; $sep = ','; foreach ([';', "\t"] as $d) if (substr_count($l1, $d) > substr_count($l1, $sep)) $sep = $d;
+        $h = fopen('php://temp', 'r+'); fwrite($h, $s); rewind($h); while (count($tab) <= AUD_CRM_MAX && ($r = fgetcsv($h, 0, $sep, '"', '')) !== false) $tab[] = $r; fclose($h);
+    } else throw new RuntimeException(t('ارفع ملف CSV أو Excel بصيغة xlsx.'));
+    if (count($tab) > AUD_CRM_MAX + 1) throw new RuntimeException(t('الملف فيه أكثر من %s صف. قسّمه إلى ملفات أصغر.', ads_num(AUD_CRM_MAX)));
+    $ce = $cp = null; foreach ((array)($tab[0] ?? []) as $i => $c) { $c = mb_strtolower(trim((string)$c)); if (strpos($c, '@') !== false) continue;
+        if ($ce === null && preg_match('/e-?mail|بريد|ايميل|إيميل/u', $c)) $ce = $i; if ($cp === null && preg_match('/phone|mobile|whatsapp|جوال|هاتف|موبايل|واتس/u', $c)) $cp = $i; }
+    $head = $ce !== null || $cp !== null; $n0 = count($rows);
+    foreach ($tab as $k => $r) {
+        if ($head && $k === 0) continue; $em = ''; $ph = '';
+        if ($head) { $em = mb_strtolower(trim((string)($r[$ce ?? -1] ?? ''))); $em = filter_var($em, FILTER_VALIDATE_EMAIL) ? $em : ''; if ($cp !== null && aud_phone_ok($plat)) $ph = aud_phone((string)($r[$cp] ?? '')); }
+        else foreach ($r as $c) { $c = trim((string)$c); if ($em === '' && filter_var($c, FILTER_VALIDATE_EMAIL)) $em = mb_strtolower($c); elseif ($ph === '' && aud_phone_ok($plat) && preg_match('/^(?:\+|00)[\d\s\-()]{8,20}$/', $c)) $ph = aud_phone($c); }
+        if ($em !== '' || $ph !== '') $rows[$em ?: $ph] = array_filter(['email' => $em, 'phone' => $ph]); elseif (trim(implode('', array_map('strval', $r))) !== '') $drop[] = mb_substr(trim(implode(' ', array_map('strval', $r))), 0, 40);
+    }
+    if (count($rows) === $n0) throw new RuntimeException(aud_phone_ok($plat) ? t('لم نجد في الملف بريدًا أو جوالًا. سمِّ العمودين «البريد» و«الجوال».') : t('لم نجد في الملف بريدًا إلكترونيًا. هذه المنصة تطابق بالبريد وحده.'));
+}
+/** شرط الشريحة: المرحلة والمصدر والدولة ومدة الإضافة وعدم التواصل. يعيد [الشرط، القيم] */
+function aud_seg(array $in, string $plat): array
+{
+    $g = function (string $k) use ($in) { return is_scalar($in[$k] ?? null) ? trim((string)$in[$k]) : ''; };
+    $w = 'workspace_id = ? AND COALESCE(unsub, 0) = 0 AND ' . (aud_phone_ok($plat) ? "(COALESCE(email, '') <> '' OR COALESCE(phone, '') <> '')" : "COALESCE(email, '') <> ''"); $p = [(int)ws('id')];
+    if ($g('crm_stage') !== '') { $w .= ' AND stage = ?'; $p[] = $g('crm_stage'); }
+    if ($g('crm_src') !== '') { $w .= ' AND source = ?'; $p[] = $g('crm_src'); }
+    if (($d = (int)$g('crm_new')) > 0) { $w .= ' AND created_at >= ?'; $p[] = date('Y-m-d H:i:s', time() - min(3650, $d) * 86400); }
+    if (($d = (int)$g('crm_idle')) > 0) { $w .= ' AND COALESCE(last_contact_at, created_at) < ?'; $p[] = date('Y-m-d H:i:s', time() - min(3650, $d) * 86400); }
+    return [$w, $p];
+}
+/** أشخاص الشريحة بعد التنقية. $capped = تجاوزت الحد فأُخذ الأحدث */
+function aud_people_crm(array $in, string $plat, ?bool &$capped = null): array
+{
+    [$w, $p] = aud_seg($in, $plat); $st = db()->prepare("SELECT email, phone FROM crm_leads WHERE $w ORDER BY id DESC LIMIT " . (AUD_CRM_MAX + 1)); $st->execute($p); $o = []; $n = 0;
+    while ($r = $st->fetch(PDO::FETCH_ASSOC)) { if (++$n > AUD_CRM_MAX) { $capped = true; break; } $em = mb_strtolower(trim((string)$r['email'])); if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $em = ''; $ph = aud_phone_ok($plat) && $r['phone'] ? aud_phone((string)$r['phone']) : ''; if ($em !== '' || $ph !== '') $o[$em ?: $ph] = array_filter(['email' => $em, 'phone' => $ph]); }
+    return $o;
+}
+/** كل الأشخاص من النموذج: [الأشخاص، القيم المتروكة، عدد من ألغوا الاشتراك، تجاوز الحد] */
+function aud_people_collect(array $in, array $files, string $plat): array
+{
+    if (empty($in['consent'])) throw new RuntimeException(t('أكّد أن لديك الحق في استخدام بيانات هؤلاء العملاء في الإعلانات.'));
+    $rows = []; $drop = []; $cap = false;
+    aud_people_vals(preg_split('/[\s,;،؛]+/u', is_string($in['list'] ?? null) ? $in['list'] : '', -1, PREG_SPLIT_NO_EMPTY) ?: [], $plat, $rows, $drop);
+    if ((int)($files['list_file']['error'] ?? 4) !== 4) aud_people_file($files['list_file'], $plat, $rows, $drop);
+    if (!empty($in['from_crm'])) { if (!can('crm.manage')) throw new RuntimeException(t('استخدام بيانات عملاء الشركة يتطلب صلاحية إدارة العملاء.')); $rows = aud_people_crm($in, $plat, $cap) + $rows; }
+    // من ألغى الاشتراك لا يُرسل ولو كان في القائمة الملصقة أو الملف
+    $no = []; foreach (aud_unsub_rows(aud_phone_ok($plat) ? $plat : 'metaads') as $u) foreach ($u as $v) $no[$v] = 1; $un = 0;
+    if ($no) foreach ($rows as $k => $r) if (isset($no[$r['email'] ?? '']) || isset($no[$r['phone'] ?? ''])) { unset($rows[$k]); $un++; }
+    if (!$rows) throw new RuntimeException($un ? t('كل من في القائمة ألغوا الاشتراك، فلم يُرسل أحد.') : t('لا توجد جهات اتصال صالحة. الصق قائمة أو اختر عملاء الشركة.'));
+    return [$rows, $drop, $un, $cap];
+}
+/** ما يُعرض بعد الرفع: ما تُرك ولماذا */
+function aud_people_notes(array $drop, int $un, bool $cap): string
+{
+    $o = [];
+    if ($drop) $o[] = t('تجاوزنا %s قيمة غير صالحة، مثل: %s.', ads_num(count($drop)), implode(lang() === 'ar' ? '، ' : ', ', array_slice($drop, 0, 5)));
+    if ($un) $o[] = t('استبعدنا %s ممن ألغوا الاشتراك.', ads_num($un));
+    if ($cap) $o[] = t('رُفع أحدث %s عميل فقط، وهو الحد لكل جمهور.', ads_num(AUD_CRM_MAX));
+    return $o ? ' ' . implode(' ', $o) : '';
+}
