@@ -3,13 +3,14 @@
   var X = window.AUDX || {};
   var mk = document.getElementById('aud-q') || document.getElementById('audForm'); if (!mk || mk.dataset.audUx) return; mk.dataset.audUx = '1'; // على العنصر لا الصفحة، فيعمل بعد تبديل المحتوى
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var rows = [].slice.call(document.querySelectorAll('.aud-row')), q = document.getElementById('aud-q'), chips = document.getElementById('aud-chips'), cur = '';
+  var rows = [].slice.call(document.querySelectorAll('.aud-row')), q = document.getElementById('aud-q'), chips = document.getElementById('aud-chips'), cur = '', lim = 30, more = null;
   requestAnimationFrame(function () { [].forEach.call(document.querySelectorAll('.aud-bar'), function (b) { b.style.transition = 'width .6s'; b.style.width = b.dataset.w + '%'; }); });
   function nz(s) { return String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\s+/g, ' ').trim(); }
   function keep() { try { var u = new URL(location.href); [['aq', q ? q.value.trim() : ''], ['at', cur]].forEach(function (x) { x[1] ? u.searchParams.set(x[0], x[1]) : u.searchParams.delete(x[0]); }); history.replaceState(null, '', u.href); } catch (e) {} }
   function apply() {
-    var v = q ? nz(q.value) : '', n = 0;
-    rows.forEach(function (r) { var ok = (!cur || r.dataset.type === cur) && (!v || nz(r.dataset.q).indexOf(v) >= 0); r.style.display = ok ? '' : 'none'; if (ok) n++; });
+    var v = q ? nz(q.value) : '', n = 0; rows.sort(function (a, b) { return a.compareDocumentPosition(b) & 4 ? -1 : 1; });
+    rows.forEach(function (r) { var ok = (!cur || r.dataset.type === cur) && (!v || nz(r.dataset.q).indexOf(v) >= 0); if (ok) n++; r.style.display = ok && n <= lim ? '' : 'none'; });
+    if (n > lim) { if (!more) { more = document.createElement('button'); more.type = 'button'; more.className = 'btn-ghost w-full'; more.onclick = function () { lim += 30; apply(); }; rows[0].parentNode.appendChild(more); } more.hidden = false; more.textContent = X.more.replace('%s', Math.min(30, n - lim)); } else if (more) more.hidden = true;
     var c = document.getElementById('aud-count'); if (c) c.textContent = n;
     var e = document.getElementById('aud-empty'); if (e) e.hidden = n > 0;
   }
@@ -20,12 +21,12 @@
         return '<button type="button" data-t="' + esc(c[0]) + '" aria-pressed="' + (c[0] === cur) + '" class="rounded-full text-xs px-2.5 py-1 border ' + (c[0] === cur ? 'bg-brand-600 text-white border-brand-600' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '">' + esc(c[1]) + '</button>';
       }).join('');
     };
-    chips.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; cur = b.dataset.t; draw(); apply(); keep(); });
+    chips.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; cur = b.dataset.t; lim = 30; draw(); apply(); keep(); });
     var g0 = new URLSearchParams(location.search); if (types[g0.get('at')]) cur = g0.get('at'); if (q && g0.get('aq')) q.value = g0.get('aq');
-    draw(); if (cur || (q && q.value)) apply();
+    draw(); apply(); document.addEventListener('aud:sort', apply);
   }
   var cnt = document.getElementById('aud-count'); if (cnt) cnt.parentNode.setAttribute('role', 'status');
-  if (q) q.addEventListener('input', function () { apply(); keep(); });
+  if (q) q.addEventListener('input', function () { lim = 30; apply(); keep(); });
   // نوع الجمهور كروت + نصيحة
   var sel = document.getElementById('audType');
   if (sel && sel.options.length) {
