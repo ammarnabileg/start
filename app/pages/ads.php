@@ -247,7 +247,11 @@ $dataAt = Zernio::$oldest ?: time(); if ($fresh) Zernio::$noCache = false;
 // النسب تُحسب من الأرقام نفسها، فلا تعتمد على طريقة تقريب كل منصة
 foreach ($all as &$c) { $m = $c['metrics'] ?? []; $im = (float)($m['impressions'] ?? 0); $ck = (float)($m['clicks'] ?? 0); $m['ctr'] = $im > 0 ? $ck / $im * 100 : 0; $m['cpc'] = $ck > 0 ? (float)($m['spend'] ?? 0) / $ck : 0; $c['metrics'] = $m; } unset($c);
 
+<<<<<<< HEAD
 $wk = (int)ws('id'); $ref = []; $read = ads_watch(ads_read($all), $all, $prevOk && !$prevMore ? $prev : [], $from, $to);
+=======
+$wk = (int)ws('id'); $ref = []; $read = ads_read($all);
+>>>>>>> main
 $sumOf = function (array $l) use ($prev, $read): array { $T = []; foreach ($l as $c) {
     $m = $c['metrics']; $cur = (string)($c['currency'] ?? '');
     $x = $T[$cur] ?? ['spend' => 0.0, 'impressions' => 0, 'clicks' => 0, 'conversions' => 0.0, 'engagement' => 0.0, 'prev' => 0.0, 'p' => ['impressions' => 0.0, 'clicks' => 0.0, 'conversions' => 0.0, 'engagement' => 0.0], 'rs' => 0.0, 'rn' => 0.0, 'prs' => 0.0, 'prn' => 0.0];

@@ -3169,3 +3169,4 @@ form.busy #ads-q{opacity:.6}
 .ads-th a{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 @media (max-width:640px){.acp-budget{order:2}.acp-sw.big{order:1}}
 .acp-chg li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:10px 0;border-top:1px solid rgb(var(--ink-100));font-size:.85rem}.acp-chg li:first-child{border-top:0}.acp-chg time{margin-inline-start:auto;color:rgb(var(--ink-500));font-size:.75rem}
+.aud-adding [data-aud-id]{display:none}
