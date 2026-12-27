@@ -207,6 +207,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'relin
 }
 
 // ---- تقدير الوصول من المنصة (تقدير بس، مفيش إنشاء)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'past') { // تكلفة النتائج السابقة للمحاكي
+    if (!$z) $abJ(['ok' => false, 'error' => $err ?: t('تعذّر الاتصال بالمنصة.')]);
+    session_write_close(); try { $abJ(['ok' => true, 'g' => (object)ab_past_costs($z, $abB['data'])]); } catch (ZernioException $e) { $abJ(['ok' => false, 'error' => ads_err($e)]); }
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'links') { // فحص صفحات الهبوط قبل الإطلاق
     $lkW = (int)ws('id'); session_write_close(); // لا نحجز بقية الصفحات أثناء الفحص
     if (!ai_lock('ab_links', $lkW)) $abJ(['ok' => false, 'error' => t('هناك فحص جارٍ الآن. انتظر انتهاءه.')]);
