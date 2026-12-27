@@ -29,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         . '. أقصى طول للعنوان: ' . $C['maxHeadline'] . ($C['maxBody'] ? '. أقصى طول للنص: ' . $C['maxBody'] : '') . '. ميزانية على مستوى الحملة متاحة: ' . ($C['cbo'] ? 'نعم' : 'لا')
         . '. إعلانات أكثر من واحد في المجموعة: ' . ($C['maxAdsPerSet'] === 1 ? 'لا (إعلان واحد فقط)' : 'نعم') . '. استهداف الاهتمامات متاح: ' . ($C['targeting']['interests'] ? 'نعم' : 'لا')
         . '. العملة: ' . $d['currency'] . '. دولة الشركة: ' . ws_country() . '.';
+    if (in_array(ab_kind($d), ['pmax', 'demand_gen'], true)) $capTxt .= ' نوع الحملة ' . ab_kind($d) . ': مجموعة إعلانية واحدة فقط وإعلان واحد فقط، 3 عناوين مختلفة أو أكثر حتى 30 حرفًا، ووصفان أو أكثر حتى 90 حرفًا أحدهما أقصر من 60 حرفًا.';
     // اللغة واللهجة اللي اختارها المستخدم (زي منشئ المحتوى)
     $dk = ['msa' => 'Modern Standard Arabic (Fus-ha)', 'saudi' => 'Saudi Arabic (light Najdi/Hijazi)', 'gulf' => 'Gulf Arabic', 'emirati' => 'Emirati Arabic', 'kuwaiti' => 'Kuwaiti Arabic', 'egyptian' => 'Egyptian Arabic', 'levantine' => 'Levantine Arabic', 'maghrebi' => 'simplified Maghrebi Arabic', 'white' => 'neutral "white" Arabic understood across the Arab world'];
     $langV = (string)($in['lang'] ?? 'ar');
@@ -231,7 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         $pr['inflight'] = null; ab_set_progress($wid, (int)$b['id'], 'failed', $pr); log_activity('ads.builder_retry', (string)$b['id']); $abJ(['ok' => true]);
     }
     if ($_POST['action'] === 'validate') {
-        if (!$C['validate']) { echo json_encode(['ok' => false, 'error' => t('المنصة دي مفيهاش فحص من غير إنشاء.')]); exit; }
+        if (!$C['validate'] && !in_array(ab_kind($d), ['pmax', 'demand_gen'], true)) { echo json_encode(['ok' => false, 'error' => t('المنصة دي مفيهاش فحص من غير إنشاء.')]); exit; }
         if (ab_started($b)) $abJ(['ok' => false, 'error' => t('الحملة اتطلقت، مينفعش تتعدل.')]);
         if ($er = ab_errors($d)) $abJ(['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5))]);
         session_write_close(); $res = []; try { $d = ab_fix_audiences($z, $d); } catch (Throwable $ex) { $abJ(['ok' => false, 'error' => ads_err($ex)]); }

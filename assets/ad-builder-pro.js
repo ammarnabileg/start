@@ -17,7 +17,7 @@
   /* ---------- شريط الخطوات ---------- */
   function steps(iss) { var cur = X.sel(), errs = function (t) { return iss.filter(function (x) { return x.lvl === 'err' && (t === 'launch' || x.t === t); }).length; },
       tips = iss.filter(function (x) { return x.lvl !== 'err'; }).length, nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
-      st = [['campaign', P.s1, 'target', (S.goals[D.campaign.goal] || [''])[0], errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', tips ? fmt(S.nTips, tips) : P.review, errs('launch')]];
+      st = [['campaign', P.s1, 'target', X.gk() ? S.kinds[X.kindOf()][0] : (S.goals[D.campaign.goal] || [''])[0], errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', tips ? fmt(S.nTips, tips) : P.review, errs('launch')]];
     var gone = A.state === 'launched';
     if (gone) return '<nav class="ab-steps" style="display:none"></nav>'; // أُطلقت: لا معنى لسؤال «جاهز للإطلاق؟»
     var done = st.filter(function (x) { return !x[4]; }).length, pct = Math.round(done / 4 * 100);
@@ -62,7 +62,7 @@
   function pick(ad) { var hs = [ad.headline].concat(ad.headlines || []).filter(Boolean), bs = [ad.body].concat(ad.bodies || []).filter(Boolean), n = Math.max(hs.length, bs.length, 1);
     return { n: n, h: hs.length ? hs[vi % hs.length] : '', b: bs.length ? bs[vi % bs.length] : '' }; }
   // المرن والمخصص للمكان والكتالوج تُعرض كصورة أو فيديو مما أُضيف لها
-  function flat(ad, tall) { var v = ad.assetKind === 'video', o = Object.assign({}, ad), u = ad.format === 'flex' ? ((ad.assets || []).filter(Boolean)[0] || '') : ad.format === 'placement' ? (tall ? ad.storyUrl : v ? ad.videoUrl : ad.imageUrl) : null; if (u === null) return ad; o.format = v ? 'video' : 'image'; o.thumbnailUrl = ''; o[v ? 'videoUrl' : 'imageUrl'] = u; return o; }
+  function flat(ad, tall) { if (X.gk()) return Object.assign({}, ad, { format: 'image', imageUrl: tall ? (ad.squareUrl || ad.imageUrl) : (ad.imageUrl || ad.squareUrl) }); var v = ad.assetKind === 'video', o = Object.assign({}, ad), u = ad.format === 'flex' ? ((ad.assets || []).filter(Boolean)[0] || '') : ad.format === 'placement' ? (tall ? ad.storyUrl : v ? ad.videoUrl : ad.imageUrl) : null; if (u === null) return ad; o.format = v ? 'video' : 'image'; o.thumbnailUrl = ''; o[v ? 'videoUrl' : 'imageUrl'] = u; return o; }
   function media(ad, tall) { ad = flat(ad, tall); if (ad.format === 'catalog') return '<div class="ab-pm' + (tall ? ' tall' : '') + '"><span class="ab-ph">' + ic('image', 'w-10 h-10') + '<small>' + esc(S.goals.catalog_sales[1]) + '</small></span></div>';
     var src = ad.format === 'video' ? ad.thumbnailUrl : ad.imageUrl, cls = tall ? 'ab-pm tall' : 'ab-pm';
     if (ad.format === 'carousel') { var cs = (ad.cards || []).length ? ad.cards : [{}];

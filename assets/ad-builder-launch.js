@@ -3,7 +3,7 @@
   var X = window.ABX; if (!X) return; var A = X.A, S = X.S, C = X.C, D = X.D, esc = X.esc, fmt = X.fmt, L = S.launch || {};
   var prog = A.progress || { done: [], errors: {}, inflight: null, ids: {} }, running = false, vres = null, ticked = false, mark = '';
   function plan() {
-    var st = []; if (C.campaignsEndpoint) st.push({ k: 'campaign' });
+    var st = []; if (X.campStep()) st.push({ k: 'campaign' });
     D.adSets.forEach(function (s, si) {
       if (X.bulk(s)) { st.push({ k: 'set', si: si, ads: s.ads.length }); return; }
       s.ads.forEach(function (a, ai) { if (C.multiAds === 'none' && ai > 0) return; st.push(ai === 0 ? { k: 'set', si: si, ai: 0 } : { k: 'ad', si: si, ai: ai }); });
@@ -30,7 +30,7 @@
     else if (!A.canSpend) h += '<p class="text-xs text-ink-500">' + esc(L.noPerm) + '</p>';
     else {
       if (prog.inflight !== null && prog.inflight !== undefined) h += '<div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">' + esc(L.unknown) + ' <button type="button" id="ab-inflight" class="underline font-semibold">' + esc(L.markRetry) + '</button></div>';
-      if (C.validate && !done.length) h += '<button type="button" id="ab-validate" class="btn-ghost w-full text-sm"' + (errs || running ? ' disabled' : '') + '>' + esc(L.validate) + '</button>';
+      if ((C.validate || X.gk()) && !done.length) h += '<button type="button" id="ab-validate" class="btn-ghost w-full text-sm"' + (errs || running ? ' disabled' : '') + '>' + esc(L.validate) + '</button>';
       h += '<label class="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5"><input type="checkbox" id="ab-cf" class="mt-0.5"' + (errs ? ' disabled' : '') + '><span>' + esc(fmt(L.confirm, P.length, moneyTxt())) + '</span></label>'
         + '<button type="button" id="ab-go" class="btn-primary w-full" disabled>' + esc(done.length ? L.resume : L.go) + '</button>'
         + (errs ? '<p class="text-[11px] text-red-700">' + esc(L.fixFirst) + '</p>' : '');
