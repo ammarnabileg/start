@@ -2855,3 +2855,13 @@ nav>.seg{width:fit-content;max-width:100%}
 .wx p{color:rgb(var(--ink-500))}
 .mb-6:has(>button>span>span>.pg-t)+.ui-head,.mb-6:has(>.pg-t)+.ui-head{margin-top:-1.15rem}
 .cax-st i{background:rgb(var(--ink-400))}
+@media (max-width:640px){#main{padding-bottom:5.5rem}}/* مساحة تحت المحتوى حتى لا يغطي زر المساعد آخر زر */
+
+/* الشريط العلوي على الجوال: زر للوضع الداكن وزر للغة الأخرى */
+@media (max-width:639px){.hd-prefs{gap:.375rem}
+.hd-prefs .lang-seg{padding:0;width:40px;justify-content:center}.hd-prefs .lang-pill,.hd-prefs [data-lang][aria-checked=true]{display:none}.hd-prefs [data-lang]{width:38px;height:38px}
+.hd-prefs .tt{width:40px}.hd-prefs .tt>span:not(.tt-knob){display:none}.hd-prefs .tt .tt-knob,.hd-prefs .tt:active .tt-knob{inset:0;width:auto;height:auto;transform:none!important;background:none;box-shadow:none;color:rgb(var(--ink-700))}
+header .px-2:has(#ck-open-m){padding-inline:0;justify-content:flex-end}}
+/* شريط النشر معتم: لا يظهر نص المنشور من خلفه */
+#cp-bar>*{background:rgb(var(--surface))!important;backdrop-filter:none}
+@media (max-width:1023px){body:has(#cp-bar) button.fixed[data-cp-toggle]{bottom:9.75rem!important}}
