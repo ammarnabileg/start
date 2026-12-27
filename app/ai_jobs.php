@@ -426,7 +426,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
         if (ai_human_recent($wid, 'c:' . $did, 60)) { $dr['held'] = 1; continue; } // موظف رد بالفعل
         $esc = function_exists('kb_escalation') ? (string)kb_escalation($wid)['message'] : '';
         $ar = (bool)preg_match('/\p{Arabic}/u', (string)($dr['in'] ?? ''));
-        $hold = $esc !== '' ? $esc : ($ar ? 'شكرًا لتواصلك 🤍 سيتواصل معك أحد أعضاء الفريق قريبًا للرد على سؤالك.' : 'Thanks for reaching out 🤍 A team member will get back to you shortly.');
+        $hold = $esc !== '' ? kb_handoff_text($wid, $esc, (string)($dr['in'] ?? '')) : ($ar ? 'شكرًا لتواصلك 🤍 سيتواصل معك أحد أعضاء الفريق قريبًا للرد على سؤالك.' : 'Thanks for reaching out 🤍 A team member will get back to you shortly.');
         try { $z->sendMessage((string)$did, (string)$dr['acc'], $hold); ai_sent_mark($wid, $hold, 'c:' . (string)$did); $dr['held'] = 1; $dr['reason'] = (string)($dr['reason'] ?? '') . ' · ' . t('أُرسلت للعميل رسالة انتظار'); ai_save_stat($wid, 'hold'); } catch (Throwable $e) {}
     } unset($dr);
     // ---------- الرسايل ----------
