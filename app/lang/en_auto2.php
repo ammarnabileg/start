@@ -7106,4 +7106,9 @@ return [
     'إزالة شخص من كل القوائم' => 'Remove a person from all lists',
     'لمن طلب عدم استخدام بياناته' => 'For someone who asked you not to use their data',
     'نطلب إزالته من قوائم العملاء في كل حسابات الإعلانات المربوطة، ونضعه في بيانات العملاء كملغي الاشتراك فلا يُرسل مرة أخرى. لا يُحذف من بيانات العملاء.' => 'We ask to remove them from customer lists in every connected ad account, and mark them as unsubscribed so they are not sent again. They are not deleted from your customers.',
+    'جمهور جاهز من Reddit' => 'Ready-made Reddit audience',
+    'زاد %s خلال %s يوم' => 'up %s in %s days',
+    'نقص %s خلال %s يوم' => 'down %s in %s days',
+    'تعرض Meta أول 1000 جمهور فقط، وفي هذا الحساب أكثر. البحث هنا لا يشمل الباقي.' => 'Meta returns only the first 1,000 audiences and this account has more. Search here does not cover the rest.',
+    'رقم الجمهور' => 'Audience ID',
 ];

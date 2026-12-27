@@ -567,9 +567,10 @@ function ads_pixel_create(Zernio $z, string $accountId, string $adAccountId, str
     return (array)($r['tag'] ?? $r);
 }
 
-function ads_audiences(Zernio $z, string $accountId, string $adAccountId): array
+function ads_audiences(Zernio $z, string $accountId, string $adAccountId, ?bool &$cut = null): array
 {
-    return $z->request('GET', '/v1/ads/audiences', ['accountId' => $accountId, 'adAccountId' => $adAccountId])['audiences'] ?? [];
+    $r = $z->request('GET', '/v1/ads/audiences', ['accountId' => $accountId, 'adAccountId' => $adAccountId]); $cut = !empty($r['truncated']); // Meta تعيد أول 1000 فقط
+    return $r['audiences'] ?? [];
 }
 
 function ads_create_audience(Zernio $z, array $payload): array
