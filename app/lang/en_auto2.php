@@ -6641,4 +6641,5 @@ return [
     'افتح حسابك على لينكدإن مرة واحدة أولًا، حتى تُقارن به.' => 'Open your own LinkedIn profile once first, so we can compare.',
     'لم تظهر رسائل في المحادثة المفتوحة.' => 'No messages are visible in the open conversation.',
     "تعذّرت قراءة تقرير البحرين المصوّر (%s)." => "The scanned Bahrain report (%s) could not be read.",
+    'مسؤول عنه زميل آخر' => 'Handled by a colleague',
 ];

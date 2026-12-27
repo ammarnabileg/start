@@ -511,7 +511,7 @@ function crm_brief_data(int $wid, int $uid = 0): array
     $toUtc = function (DateTime $d) use ($srv) { return (clone $d)->setTimezone($srv)->format('Y-m-d H:i:s'); };
     $nowU = $toUtc($now); $dayA = $toUtc((clone $now)->setTime(0, 0, 0)); $dayB = $toUtc((clone $now)->modify('+1 day')->setTime(0, 0, 0));
     // عملاء العضو، ومعهم غير المسندين لأحد (نفس ما يراه في صفحة العملاء)
-    $own = $uid > 0 ? ' AND (l.owner_id = ' . $uid . ' OR l.owner_id IS NULL)' : '';
+    $own = $uid !== 0 ? ' AND (l.owner_id = ' . $uid . ' OR l.owner_id IS NULL)' : '';
     $tot = [];
     $q = function (string $k, string $sql, array $a, int $lim) use (&$tot) { $st = db()->prepare($sql . ' LIMIT ' . $lim); $st->execute($a); $r = $st->fetchAll(); $tot[$k] = count($r); if (count($r) === $lim) { $st = db()->prepare('SELECT COUNT(*) FROM (' . $sql . ') x'); $st->execute($a); $tot[$k] = (int)$st->fetchColumn(); } return $r; };
 
@@ -524,7 +524,7 @@ function crm_brief_data(int $wid, int $uid = 0): array
         FROM crm_leads l WHERE l.workspace_id = ? AND l.stage NOT IN ('won','lost','new') AND (l.next_at IS NULL OR l.next_at <= ?) AND $last <= ?$own ORDER BY last_act", [$nowU, $wid, $nowU, $toUtc((clone $now)->modify('-14 days'))], 30);
     // 2) متابعات فات موعدها ومهام متأخرة
     $overdue = $q('overdue', "SELECT l.id, l.name, l.company, l.next_note, l.next_at FROM crm_leads l WHERE l.workspace_id = ? AND l.next_at IS NOT NULL AND l.next_at <= ? AND l.stage NOT IN ('won','lost')$own ORDER BY l.next_at", [$wid, $nowU], 30);
-    $tOwn = $uid > 0 ? ' AND (t.user_id = ' . $uid . ' OR (t.user_id IS NULL AND (t.created_by = ' . $uid . ' OR t.created_by IS NULL)))' : '';
+    $tOwn = $uid !== 0 ? ' AND (t.user_id = ' . $uid . ' OR (t.user_id IS NULL AND (t.created_by = ' . $uid . ' OR t.created_by IS NULL)))' : '';
     $tasks = $q('tasks', "SELECT t.id, t.title, t.due_at, l.id AS lead_id, l.name AS lead FROM crm_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id AND l.workspace_id = t.workspace_id WHERE t.workspace_id = ? AND t.done_at IS NULL AND t.due_at IS NOT NULL AND t.due_at <= ?$tOwn ORDER BY t.due_at", [$wid, $nowU], 30);
     // 3) صفقات بقيمة غير معتادة (3 أضعاف المتوسط أو أكثر، أو ثلثه أو أقل)
     $anomaly = []; $tot['anomaly'] = 0;

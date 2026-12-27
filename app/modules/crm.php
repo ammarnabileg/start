@@ -60,7 +60,7 @@ function crm_stage_set(array $l, string $s, string $lost = ''): bool
 /** يفحص الحد اليومي ويكشف تحت قفل واحد لكل عضو، حتى لا يتجاوزه طلبان متزامنان */
 function crm_reveal_guard(array $prefs, callable $fn)
 {
-    $uid = (int)(current_user()['id'] ?? 0); $k = 'crv_' . (int)ws('id') . '_' . $uid; $got = null;
+    $uid = mcp_actor_id(); $k = 'crv_' . (int)ws('id') . '_' . $uid; $got = null;
     try { $q = db()->prepare('SELECT GET_LOCK(?, 35)'); $q->execute([$k]); $got = $q->fetchColumn(); } catch (Throwable $e) { $got = null; }
     if ($got !== null && (string)$got === '0') throw new CrmException(t('هناك كشف آخر قيد التنفيذ. انتظر لحظات ثم حاول.'));
     try {
@@ -357,8 +357,8 @@ function crm_company_people(array $co, string $titles = ''): array
 
 function crm_reveals_today(int $uid): int
 {
-    $st = db()->prepare('SELECT COUNT(*) FROM crm_reveals WHERE workspace_id = ? AND user_id = ? AND created_at >= ?');
-    $st->execute([(int)ws('id'), $uid, date('Y-m-d 00:00:00')]);
+    $st = db()->prepare('SELECT COUNT(*) FROM crm_reveals WHERE workspace_id = ? AND user_id <=> ? AND created_at >= ?');
+    $st->execute([(int)ws('id'), $uid ?: null, date('Y-m-d 00:00:00')]);
     return (int)$st->fetchColumn();
 }
 
@@ -417,13 +417,13 @@ function crm_li_pull(string $url, bool $withPhone, array $prefs, bool $add = tru
     if ($withPhone) { $b['reveal_phone_number'] = true; $b['webhook_url'] = crm_hook_url($prefs); }
     $p = (array)(crm_api('/people/match', $b)['person'] ?? []);
     if (!$p) throw new CrmException(t('لم يجد Apollo بيانات لهذا الحساب.'));
-    $uid = (int)(current_user()['id'] ?? 0); $pid = (string)($p['id'] ?? '');
+    $uid = mcp_actor_id(); $pid = (string)($p['id'] ?? '');
     db()->prepare('INSERT INTO crm_reveals (workspace_id, user_id, person_ext_id) VALUES (?, ?, ?)')->execute([(int)ws('id'), $uid ?: null, mb_substr($pid ?: 'li', 0, 64)]);
     $email = (string)($p['email'] ?? ''); if (stripos($email, 'not_unlocked') !== false) $email = '';
     $phone = $withPhone ? crm_pick_phone($p) : '';
     $o = (array)($p['organization'] ?? []);
     if (!$add) { // كشف فقط دون إضافة: نحفظ البيانات مؤقتًا، والرقم يصل لاحقًا عبر الـ webhook
-        $h = ['pid' => $pid, 'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))), 'title' => (string)($p['title'] ?? ''), 'company' => (string)($o['name'] ?? ''),
+        $h = ['w' => (int)ws('id'), 'pid' => $pid, 'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))), 'title' => (string)($p['title'] ?? ''), 'company' => (string)($o['name'] ?? ''),
             'email' => mb_strtolower($email), 'phone' => $phone, 'pending' => $withPhone && $phone === '' ? 1 : 0, 'linkedin' => (string)($p['linkedin_url'] ?? $url), 'country' => (string)($p['country'] ?? $o['country'] ?? ''), 't' => time()];
         if ($pid !== '') save_setting('crm_hold_' . $pid, json_encode($h, JSON_UNESCAPED_UNICODE));
         log_activity('crm.li_reveal', $url); return $h;
@@ -446,8 +446,8 @@ function crm_li_pull(string $url, bool $withPhone, array $prefs, bool $add = tru
 /** إضافة شخص كُشف سابقًا (crm_li_pull بـ add=false) إلى العملاء */
 function crm_li_hold_add(string $pid): array
 {
-    $h = json_decode((string)setting('crm_hold_' . $pid, ''), true); if (!$h) throw new CrmException(t('انتهت صلاحية البيانات. أرسل الرابط من جديد.'));
-    $uid = (int)(current_user()['id'] ?? 0);
+    $h = json_decode((string)setting('crm_hold_' . $pid, ''), true); if (!$h || (isset($h['w']) && (int)$h['w'] !== (int)ws('id'))) throw new CrmException(t('انتهت صلاحية البيانات. أرسل الرابط من جديد.')); // كشف شركة أخرى لا يُستخدم هنا
+    $uid = mcp_actor_id();
     $lead = crm_lead_upsert(['source' => 'reveal', 'ext_id' => $pid, 'company_id' => 0, 'company' => $h['company'], 'name' => $h['name'] ?: '-', 'title' => $h['title'], 'email' => $h['email'], 'phone' => $h['phone'],
         'phone_pending' => (int)$h['pending'], 'linkedin' => $h['linkedin'], 'country' => $h['country'], 'owner_id' => $uid ?: null, 'respect_owner' => 1]);
     if (!empty($lead['locked'])) throw new CrmLockedException(t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.'));
@@ -1351,7 +1351,7 @@ function crm_lead_upsert(array $d): array
         foreach ($f as $k => $v) { if ($v !== null && ($found[$k] === null || $found[$k] === '')) { $set[] = "$k = ?"; $vals[] = $v; } }
         if ($ext !== '' && !$found['ext_id']) { $set[] = 'ext_id = ?'; $vals[] = $ext; }
         if ($phone !== '') $set[] = 'phone_pending = 0';
-        $locked = !empty($d['public']) || (!empty($d['respect_owner']) && current_user() && !crm_can_edit($found)); // عميل زميل (أو رابط عام): مابنلمسش بياناته
+        $locked = !empty($d['public']) || (!empty($d['respect_owner']) && (current_user() || !empty($GLOBALS['__mcp_uid'])) && !crm_can_edit($found)); // عميل زميل (أو رابط عام): مابنلمسش بياناته
         if ($set && !$locked) { $vals[] = (int)$found['id']; db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals); }
         return crm_lead((int)$found['id']) + ['merged' => true, 'locked' => $locked];
     }
@@ -1535,7 +1535,7 @@ function crm_act_add(int $leadId, string $kind, string $body = ''): void
 {
     if (!isset(crm_act_kinds()[$kind])) return;
     db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, ?, ?, ?)')
-        ->execute([(int)ws('id'), $leadId, (int)(current_user()['id'] ?? 0) ?: null, $kind, mb_substr(trim($body), 0, 2000) ?: null]);
+        ->execute([(int)ws('id'), $leadId, mcp_actor_id() ?: null, $kind, mb_substr(trim($body), 0, 2000) ?: null]);
 }
 function crm_acts(int $leadId): array
 {
@@ -1566,7 +1566,7 @@ function crm_lead(int $id): array
 function crm_can_edit(array $l): bool
 {
     if (can('crm.manage')) return true;
-    $uid = (int)(current_user()['id'] ?? 0);
+    $uid = (int)(current_user()['id'] ?? ($GLOBALS['__mcp_uid'] ?? 0)); // المساعد عبر واتساب بلا جلسة: العضو من __mcp_uid
     return can('crm.view') && ((int)$l['owner_id'] === $uid || !$l['owner_id']);
 }
 
