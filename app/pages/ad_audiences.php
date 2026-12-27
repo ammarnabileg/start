@@ -14,6 +14,48 @@ function aud_tt_events(): array
 {
     return ['' => t('تصفح الصفحات'), 'PRODUCT DETAIL PAGE BROWSE' => t('شاهد منتج'), 'PIXEL ADD TO CART' => t('أضاف للسلة'), 'INITIATE CHECKOUT' => t('بدأ الدفع'), 'COMPLETE PAYMENT' => t('دفع'), 'PIXEL SUBMIT FORM' => t('أرسل نموذج'), 'CONTACT' => t('تواصل')];
 }
+/** أقصى مدة يقبلها كل نوع على كل منصة */
+function aud_max_days(string $plat, string $type): int
+{
+    return $type === 'meta_engagement' ? 365 : (in_array($plat, ['googleads', 'pinterestads'], true) ? 540 : 180);
+}
+/** جمهور التفاعل على LinkedIn: المصدر => [الاسم، الأفعال المقبولة] */
+function aud_li_sources(): array
+{
+    return ['ORGANIZATION_PAGES' => [t('صفحة شركتك'), ['VIEW' => t('زاروا الصفحة'), 'CTA_CLICK' => t('ضغطوا زر الصفحة')]],
+        'LEAD_GEN_FORMS' => [t('إعلانات نماذج العملاء'), ['VIEW_FORM' => t('فتحوا النموذج'), 'LEAD_FORM_SUBMIT' => t('أرسلوا النموذج')]],
+        'VIDEO_ADS' => [t('إعلانات الفيديو'), ['FIRST_QUARTILE' => t('شاهدوا 25%'), 'MIDPOINT' => t('شاهدوا 50%'), 'THIRD_QUARTILE' => t('شاهدوا 75%'), 'FULL_COMPLETE' => t('شاهدوا الفيديو كاملًا')]]];
+}
+/** جمهور التفاعل على TikTok: المصدر => [الاسم، الأحداث، المدد المقبولة] */
+function aud_tt_sources(): array
+{
+    return ['business_account' => [t('حسابك على TikTok'), ['BUSINESS ACCOUNT ENGAGEMENT' => t('تفاعلوا مع محتواك'), 'BUSINESS ACCOUNT PROFILE FOLLOW' => t('تابعوا الحساب'), 'BUSINESS ACCOUNT PROFILE VISIT' => t('زاروا الحساب'), 'BUSINESS ACCOUNT PLAY 6S' => t('شاهدوا 6 ثوانٍ'), 'BUSINESS ACCOUNT PLAY OVER' => t('شاهدوا الفيديو كاملًا')], [7, 14, 30]],
+        'ads' => [t('إعلاناتك'), ['CLICK' => t('ضغطوا الإعلان'), 'IMPRESSION' => t('ظهر لهم الإعلان'), 'PLAY 6S' => t('شاهدوا 6 ثوانٍ'), 'PLAY OVER' => t('شاهدوا الفيديو كاملًا')], [7, 14, 30, 60, 90, 180]]];
+}
+/** حقول جمهور التفاعل التي تشترطها كل منصة: [الحقول، الخطأ أو null] */
+function aud_eng_payload(string $type, array $in): array
+{
+    $g = function (string $k) use ($in) { return is_scalar($in[$k] ?? null) ? trim((string)$in[$k]) : ''; };
+    $ids = array_slice(array_values(array_unique(preg_split('/[\s,;،؛]+/u', $g('eng_ids'), -1, PREG_SPLIT_NO_EMPTY))), 0, 50);
+    if ($type === 'engagement') {
+        $src = aud_li_sources()[$g('li_source')] ?? null; if (!$src || !isset($src[1][$g('li_trigger')])) return [[], t('اختر مصدر التفاعل ونوعه.')];
+        $urn = $g('li_source') === 'ORGANIZATION_PAGES' ? 'urn:li:organization:' : 'urn:li:sponsoredCampaign:'; $o = [];
+        foreach ($ids as $i) { $n = strpos($i, $urn) === 0 ? substr($i, strlen($urn)) : $i; if (!preg_match('/^\d{3,25}$/', $n)) return [[], t('الرقم «%s» غير صحيح. أدخل أرقامًا فقط.', mb_substr($i, 0, 60))]; $o[] = $urn . $n; }
+        if (!$o) return [[], $g('li_source') === 'ORGANIZATION_PAGES' ? t('أدخل رقم صفحة الشركة.') : t('أدخل رقم حملة واحدة على الأقل.')];
+        $lb = (int)$g('li_days'); return [['sourceType' => $g('li_source'), 'trigger' => $g('li_trigger'), 'lookbackDays' => in_array($lb, [30, 60, 90, 180, 365], true) ? $lb : 90, 'engagementSources' => $o], null];
+    }
+    if ($type === 'tiktok_engagement') {
+        $src = aud_tt_sources()[$g('tt_source')] ?? null; if (!$src || !isset($src[1][$g('tt_event')])) return [[], t('اختر مصدر التفاعل ونوعه.')];
+        if (!in_array((int)$g('tt_days'), $src[2], true)) return [[], t('المدد المتاحة لهذا المصدر: %s يومًا.', implode(lang() === 'ar' ? '، ' : ', ', $src[2]))];
+        $p = ['source' => $g('tt_source'), 'event' => $g('tt_event'), 'retentionDays' => (int)$g('tt_days')];
+        if ($p['source'] === 'ads') { if (!$ids || array_filter($ids, function ($i) { return !preg_match('/^\d{5,25}$/', $i); })) return [[], t('أدخل أرقام المجموعات الإعلانية، رقمًا في كل سطر.')]; $p['sourceIds'] = $ids; }
+        return [$p, null];
+    }
+    $by = $g('pin_by'); if (!in_array($by, ['engagementDomains', 'campaignIds', 'pinIds'], true) || !$ids) return [[], t('أدخل نطاق موقعك أو رقمًا واحدًا على الأقل.')];
+    foreach ($ids as &$i) { if ($by === 'engagementDomains') $i = preg_replace('~^(https?://)?(www\.)?([^/]+).*$~i', '$3', mb_strtolower($i)); if (!preg_match($by === 'engagementDomains' ? '/^[a-z0-9-]+(\.[a-z0-9-]+)+$/' : '/^\d{5,25}$/', $i)) return [[], t('القيمة «%s» غير صحيحة.', mb_substr($i, 0, 60))]; } unset($i);
+    return [[$by => array_values(array_unique($ids))], null];
+}
+const AUD_PIN_LOOK = ['US', 'CA', 'GB']; // Pinterest تنشئ المشابه في هذه الدول فقط
 $err = null;
 $z = zernio_or_null($err);
 $sel = $_POST['t'] ?? $_GET['t'] ?? ''; $sel = is_string($sel) ? $sel : '';
@@ -65,9 +107,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', t('حُذف الجمهور «%s».', (string)($hit['name'] ?? $id)));
         } elseif ($action === 'create') {
             // القيم تُحفظ حتى لا تضيع إن رُفض الطلب
-            $_SESSION['aud_old'] = ['w' => (int)ws('id'), 't' => $sel] + array_map(function ($v) { return mb_substr((string)$v, 0, 20000); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'type', 'days', 'pixel_id', 'event', 'url_contains', 'list', 'crm_stage', 'source', 'source_id', 'source_audience', 'country', 'ratio', 'size'])), 'is_scalar'));
+            $_SESSION['aud_old'] = ['w' => (int)ws('id'), 't' => $sel] + array_map(function ($v) { return mb_substr((string)$v, 0, 20000); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'type', 'days', 'pixel_id', 'event', 'url_contains', 'list', 'crm_stage', 'source', 'source_id', 'source_audience', 'country', 'ratio', 'size', 'li_source', 'li_trigger', 'li_days', 'tt_source', 'tt_event', 'tt_days', 'pin_by', 'eng_ids'])), 'is_scalar'));
             $type = (string)($_POST['type'] ?? ''); $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 200); $isM = ads_is_meta($plat);
-            $days = (int)($_POST['days'] ?? 30); $maxD = $plat === 'googleads' ? 540 : 180;
+            $days = (int)($_POST['days'] ?? 30); $maxD = aud_max_days($plat, $type);
             $p = ['accountId' => $connId, 'adAccountId' => $adAccId, 'name' => $name, 'type' => $type];
             $bad = null; $rows = []; $dropped = 0;
             if (!aud_ads_conn($tgt) && !$isM) $bad = t('هذا الحساب مربوط للنشر فقط. اربط إضافة الإعلانات أولًا.');
@@ -106,12 +148,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $p['sourceId'] = trim((string)($_POST['source_id'] ?? ''));
                 $p['retentionDays'] = $days;
                 if (!preg_match('/^\d{5,25}$/', $p['sourceId'])) $bad = t('رقم الصفحة أو الحساب أرقام فقط، وتجده في إعدادات الصفحة.');
+            } elseif (in_array($type, ['engagement', 'tiktok_engagement', 'pinterest_engagement'], true)) {
+                [$ep, $bad] = aud_eng_payload($type, $_POST); $p += $ep;
             } elseif ($type === 'lookalike') {
                 $p['sourceAudienceId'] = trim((string)($_POST['source_audience'] ?? '')); $p['country'] = strtoupper(trim((string)($_POST['country'] ?? '')));
                 if (in_array($plat, ['tiktokads', 'googleads'], true)) $p['size'] = in_array($_POST['size'] ?? '', ['narrow', 'balanced', 'broad'], true) ? $_POST['size'] : 'narrow';
                 else $p['ratio'] = max(1, min($plat === 'pinterestads' ? 10 : 20, (int)($_POST['ratio'] ?? 1))) / 100;
-                $src = array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($p) { return $p['sourceAudienceId'] !== '' && (string)($a['id'] ?? $a['platformAudienceId'] ?? '') === $p['sourceAudienceId']; });
+                $src = array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($p) { return $p['sourceAudienceId'] !== '' && ($a['type'] ?? '') !== 'saved_targeting' && (string)($a['id'] ?? $a['platformAudienceId'] ?? '') === $p['sourceAudienceId']; });
                 if (!$src) $bad = t('اختر جمهورًا أصليًا من هذا الحساب.');
+                elseif ($plat === 'pinterestads' && !in_array($p['country'], AUD_PIN_LOOK, true)) $bad = t('تنشئ Pinterest الجمهور المشابه في الولايات المتحدة وكندا وبريطانيا فقط.');
                 elseif (!in_array($p['country'], ads_iso(), true)) $bad = t('اختر الدولة من القائمة.');
             }
             // بعد انقطاع قد يكون الجمهور أُنشئ: الاسم نفسه يمنع نسخة ثانية ورفع القائمة مرتين
@@ -327,7 +372,28 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               <p class="text-[11px] text-ink-500 mt-1"><span id="aud-lc">0</span> <?= e(t('صالح')) ?> · <?= e(t('بيتشفّر (SHA256) قبل ما يوصل للمنصة. المنصة محتاجة 300 مطابقة على الأقل عشان تقدر تعلن عليه.')) ?></p></div>
             <label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" name="consent" value="1" class="mt-0.5"><span><?= e(t('أؤكد أن لدي الحق في استخدام بيانات هؤلاء الأشخاص في الإعلانات. من ألغى الاشتراك لا يُرسَل.')) ?></span></label>
           </div>
-          <div data-aud="engagement tiktok_engagement pinterest_engagement" class="rounded-xl bg-brand-50 p-3 text-xs text-brand-800"><?= e(t('بيتملي لوحده من الناس اللي اتفاعلوا مع حسابك وإعلاناتك على المنصة. مفيش حاجة تجهزها.')) ?></div>
+          <?php $ov = function (string $k, string $d = '') use ($old) { return (string)($old[$k] ?? $d); };
+            $sel2 = function (string $id, string $nm, array $src, string $cur) { ?><select id="<?= e($id) ?>" name="<?= e($nm) ?>" class="input" data-eng-ev><?php foreach ($src as $sk => $sv) foreach ($sv[1] as $k => $v): ?><option value="<?= e($k) ?>" data-src="<?= e($sk) ?>" <?= $cur === (string)$k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select><?php };
+            if ($plat === 'linkedinads'): ?>
+          <div data-aud="engagement" data-eng="li" class="grid sm:grid-cols-2 gap-3">
+            <div><label class="label" for="aud-l1"><?= e(t('تفاعلوا مع')) ?></label><select id="aud-l1" name="li_source" class="input" data-eng-src><?php foreach (aud_li_sources() as $k => $v): ?><option value="<?= e($k) ?>" <?= $ov('li_source') === $k ? 'selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
+            <div><label class="label" for="aud-l2"><?= e(t('ماذا فعلوا')) ?></label><?php $sel2('aud-l2', 'li_trigger', aud_li_sources(), $ov('li_trigger')); ?></div>
+            <div><label class="label" for="aud-l3"><?= e(t('خلال آخر')) ?></label><select id="aud-l3" name="li_days" class="input"><?php foreach ([30, 60, 90, 180, 365] as $k): ?><option value="<?= $k ?>" <?= (int)$ov('li_days', '90') === $k ? 'selected' : '' ?>><?= e(t('%s يوم', $k)) ?></option><?php endforeach; ?></select></div>
+            <div><label class="label" for="aud-l4" data-eng-idl data-page="<?= e(t('رقم صفحة الشركة')) ?>" data-ads="<?= e(t('أرقام الحملات (رقم في كل سطر)')) ?>"><?= e(t('رقم صفحة الشركة')) ?></label><textarea id="aud-l4" name="eng_ids" rows="2" class="input font-mono text-xs" dir="ltr" placeholder="12345678"><?= e($ov('eng_ids')) ?></textarea><p class="text-[11px] text-ink-500 mt-1"><?= e(t('تجده في رابط إدارة الصفحة أو في مدير الحملات على LinkedIn.')) ?></p></div>
+          </div>
+          <?php elseif ($plat === 'tiktokads'): ?>
+          <div data-aud="tiktok_engagement" data-eng="tt" class="grid sm:grid-cols-2 gap-3">
+            <div><label class="label" for="aud-t1"><?= e(t('تفاعلوا مع')) ?></label><select id="aud-t1" name="tt_source" class="input" data-eng-src><?php foreach (aud_tt_sources() as $k => $v): ?><option value="<?= e($k) ?>" data-days="<?= e(implode(',', $v[2])) ?>" <?= $ov('tt_source') === $k ? 'selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
+            <div><label class="label" for="aud-t2"><?= e(t('ماذا فعلوا')) ?></label><?php $sel2('aud-t2', 'tt_event', aud_tt_sources(), $ov('tt_event')); ?></div>
+            <div><label class="label" for="aud-t3"><?= e(t('خلال آخر')) ?></label><select id="aud-t3" name="tt_days" class="input" data-eng-days><?php foreach ([7, 14, 30, 60, 90, 180] as $k): ?><option value="<?= $k ?>" <?= (int)$ov('tt_days', '30') === $k ? 'selected' : '' ?>><?= e(t('%s يوم', $k)) ?></option><?php endforeach; ?></select></div>
+            <div data-eng-ids="ads"><label class="label" for="aud-t4"><?= e(t('أرقام المجموعات الإعلانية (رقم في كل سطر)')) ?></label><textarea id="aud-t4" name="eng_ids" rows="2" class="input font-mono text-xs" dir="ltr"><?= e($ov('eng_ids')) ?></textarea></div>
+          </div>
+          <?php elseif ($plat === 'pinterestads'): ?>
+          <div data-aud="pinterest_engagement" class="grid sm:grid-cols-2 gap-3">
+            <div><label class="label" for="aud-n1"><?= e(t('تفاعلوا مع')) ?></label><select id="aud-n1" name="pin_by" class="input"><?php foreach (['engagementDomains' => t('منشورات من موقعك'), 'campaignIds' => t('حملات محددة'), 'pinIds' => t('منشورات محددة')] as $k => $v): ?><option value="<?= e($k) ?>" <?= $ov('pin_by') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
+            <div><label class="label" for="aud-n2"><?= e(t('النطاق أو الأرقام (واحد في كل سطر)')) ?></label><textarea id="aud-n2" name="eng_ids" rows="2" class="input font-mono text-xs" dir="ltr" placeholder="example.com"><?= e($ov('eng_ids')) ?></textarea><p class="text-[11px] text-ink-500 mt-1"><?= e(t('يجب أن يكون النطاق موثّقًا في حسابك على Pinterest.')) ?></p></div>
+          </div>
+          <?php endif; ?>
           <div data-aud="website" class="grid sm:grid-cols-2 gap-3">
             <?php if ($plat !== 'googleads'): ?><div><label class="label" for="aud-f6"><?= e(t('البيكسل')) ?></label>
               <?php if ($pixels): ?><select id="aud-f6" name="pixel_id" class="input"><?php foreach ($pixels as $px): ?><option value="<?= e((string)($px['id'] ?? '')) ?>"><?= e((string)($px['name'] ?? '') . ' · ' . ($px['id'] ?? '')) ?></option><?php endforeach; ?></select>
@@ -336,12 +402,12 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
             <?php if ($plat !== 'pinterestads'): ?><div><label class="label" for="aud-f8"><?= e(t('الرابط بيحتوي على (اختياري)')) ?></label><input id="aud-f8" name="url_contains" class="input" dir="ltr" placeholder="/products"></div><?php endif; ?>
           </div>
           <div data-aud="meta_engagement website">
-            <label class="label" for="aud-f9"><?= e(t('آخر كام يوم')) ?></label><input id="aud-f9" name="days" type="number" min="1" max="<?= $plat === 'googleads' ? 540 : 180 ?>" value="30" class="input !w-32">
+            <label class="label" for="aud-f9"><?= e(t('آخر كام يوم')) ?></label><input id="aud-f9" name="days" type="number" min="1" max="<?= aud_max_days($plat, $allowed[0] ?? '') ?>" value="30" class="input !w-32">
           </div>
           <div data-aud="lookalike" class="grid sm:grid-cols-3 gap-3">
             <div><label class="label" for="aud-f10"><?= e(t('الجمهور الأصلي')) ?></label>
-              <select id="aud-f10" name="source_audience" class="input"><?php foreach ($audiences as $a): if (empty($a['id'] ?? $a['platformAudienceId'] ?? null)) continue; ?><option value="<?= e($a['id'] ?? $a['platformAudienceId']) ?>"><?= e($a['name'] ?? '') ?></option><?php endforeach; ?></select></div>
-            <div><label class="label" for="aud-cc"><?= e(t('الدولة')) ?></label><select id="aud-cc" name="country" class="input"><?php $ccs = []; foreach (ads_iso() as $cc) $ccs[$cc] = ads_country_name($cc); asort($ccs); foreach ($ccs as $cc => $cn): ?><option value="<?= e($cc) ?>" <?= $cc === ws_country() ? 'selected' : '' ?>><?= e($cn) ?></option><?php endforeach; ?></select></div>
+              <select id="aud-f10" name="source_audience" class="input"><?php foreach ($audiences as $a): if (empty($a['id'] ?? $a['platformAudienceId'] ?? null) || ($a['type'] ?? '') === 'saved_targeting') continue; ?><option value="<?= e($a['id'] ?? $a['platformAudienceId']) ?>"><?= e($a['name'] ?? '') ?></option><?php endforeach; ?></select></div>
+            <div><label class="label" for="aud-cc"><?= e(t('الدولة')) ?></label><select id="aud-cc" name="country" class="input"><?php $ccs = []; foreach ($plat === 'pinterestads' ? AUD_PIN_LOOK : ads_iso() as $cc) $ccs[$cc] = ads_country_name($cc); asort($ccs); foreach ($ccs as $cc => $cn): ?><option value="<?= e($cc) ?>" <?= $cc === ws_country() ? 'selected' : '' ?>><?= e($cn) ?></option><?php endforeach; ?></select></div>
             <?php if (in_array($plat, ['tiktokads', 'googleads'], true)): ?><div><label class="label" for="aud-f12"><?= e(t('الحجم')) ?></label><select id="aud-f12" name="size" class="input"><option value="narrow"><?= e(t('ضيق (أدق)')) ?></option><option value="balanced"><?= e(t('متوازن')) ?></option><option value="broad"><?= e(t('واسع')) ?></option></select></div>
             <?php else: ?><div><label class="label" for="aud-f13"><?= e(t('الحجم %')) ?></label><input id="aud-f13" name="ratio" type="number" min="1" max="<?= $plat === 'pinterestads' ? 10 : 20 ?>" value="1" class="input"></div><?php endif; ?>
           </div>
@@ -353,6 +419,14 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           var s = document.getElementById('audType');
           function sync() { document.querySelectorAll('#audForm [data-aud]').forEach(function (el) { el.style.display = el.dataset.aud.split(' ').indexOf(s.value) >= 0 ? '' : 'none'; }); }
           s.addEventListener('change', sync); sync();
+          // مصدر التفاعل يحدد الأفعال والمدد والحقول المقبولة
+          document.querySelectorAll('#audForm [data-eng]').forEach(function (g) {
+            var src = g.querySelector('[data-eng-src]'), ev = g.querySelector('[data-eng-ev]'), all = [].slice.call(ev.options), dy = g.querySelector('[data-eng-days]'), dall = dy ? [].slice.call(dy.options) : [];
+            function keep(sel, list) { var v = sel.value; sel.replaceChildren.apply(sel, list); if (list.some(function (o) { return o.value === v; })) sel.value = v; else sel.selectedIndex = sel === dy ? list.length - 1 : 0; }
+            function go() { keep(ev, all.filter(function (o) { return o.dataset.src === src.value; })); if (dy) { var ok = src.selectedOptions[0].dataset.days.split(','); keep(dy, dall.filter(function (o) { return ok.indexOf(o.value) >= 0; })); }
+              g.querySelectorAll('[data-eng-ids]').forEach(function (x) { x.style.display = x.dataset.engIds === src.value ? '' : 'none'; }); var l = g.querySelector('[data-eng-idl]'); if (l) l.textContent = src.value === 'ORGANIZATION_PAGES' ? l.dataset.page : l.dataset.ads; }
+            src.addEventListener('change', go); go();
+          });
           var ta = document.querySelector('#audForm textarea[name=list]'), lc = document.getElementById('aud-lc');
           if (ta) ta.addEventListener('input', function () { lc.textContent = ta.value.split(/[\s,;]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x) || /^\+?\d{8,15}$/.test(x); }).length; });
         })();
@@ -364,8 +438,8 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       <script>window.AUDX = <?= json_encode(['all' => t('الكل'), 'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الجماهير'), 'kNew' => t('جمهور جديد'),
         'hints' => ['meta_engagement' => t('الأنسب للبداية: ناس عرفوك فعلًا، وغالبًا بيتحولوا أسرع.'), 'website' => t('محتاج Pixel متركّب على موقعك، وإلا الجمهور هيفضل فاضي.'), 'lookalike' => t('ابدأ بـ 1% لأدق تشابه، وكبّر الحجم لو عاوز وصول أكبر.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
       <script src="assets/ui-ad_audiences.js?v=<?= asset_v('assets/ui-ad_audiences.js') ?>"></script>
-      <script>window.AUDU = <?= json_encode(['old' => $old, 'copyErr' => t('تعذّر النسخ. انسخ الرقم يدويًا: %s'), 'sortL' => t('ترتيب الجماهير'), 'daysL' => t('عدد الأيام'), 'ratioL' => t('نسبة التشابه'), 'maxDays' => $plat === 'googleads' ? 540 : 180, 'maxRatio' => $plat === 'pinterestads' ? 10 : 20, 'rTip4' => t('11-20%: أوسع وصول وأقل دقة.'), 'list' => array_map(function ($a) { return ['id' => (string)($a['id'] ?? $a['platformAudienceId'] ?? ''), 'name' => (string)($a['name'] ?? ''), 'type' => (string)($a['type'] ?? ''), 'size' => (float)($a['size'] ?? 0), 'status' => (string)($a['status'] ?? '')]; }, $audiences),
-        'canLook' => (bool)$audiences, 'isMeta' => (bool)$isMeta, 'warmType' => array_values(array_intersect(['meta_engagement', 'engagement', 'tiktok_engagement', 'pinterest_engagement', 'customer_list', 'website'], $allowed))[0] ?? 'customer_list', 'builder' => url('ad_builder'), 'people' => t('حوالي %s شخص'),
+      <script>window.AUDU = <?= json_encode(['old' => $old, 'copyErr' => t('تعذّر النسخ. انسخ الرقم يدويًا: %s'), 'sortL' => t('ترتيب الجماهير'), 'daysL' => t('عدد الأيام'), 'ratioL' => t('نسبة التشابه'), 'maxDays' => aud_max_days($plat, $allowed[0] ?? ''), 'maxBy' => ['website' => aud_max_days($plat, 'website'), 'meta_engagement' => 365], 'maxRatio' => $plat === 'pinterestads' ? 10 : 20, 'rTip4' => t('11-20%: أوسع وصول وأقل دقة.'), 'list' => array_map(function ($a) { return ['id' => (string)($a['id'] ?? $a['platformAudienceId'] ?? ''), 'name' => (string)($a['name'] ?? ''), 'type' => (string)($a['type'] ?? ''), 'size' => (float)($a['size'] ?? 0), 'status' => (string)($a['status'] ?? '')]; }, $audiences),
+        'canLook' => $audiences && in_array('lookalike', $allowed, true), 'isMeta' => (bool)$isMeta, 'warmType' => array_values(array_intersect(['meta_engagement', 'engagement', 'tiktok_engagement', 'pinterest_engagement', 'customer_list', 'website'], $allowed))[0] ?? 'customer_list', 'builder' => url('ad_builder'), 'people' => t('حوالي %s شخص'),
         'fSmall' => t('صغير جدًا'), 'fNiche' => t('متخصص'), 'fGood' => t('حجم ممتاز'), 'fBroad' => t('واسع'), 'makeLook' => t('مشابه منه'), 'copyId' => t('انسخ الـ ID'), 'copied' => t('اتنسخ ✓'), 'del' => t('حذف'), 'lookName' => t('مشابه 1% - %s'),
         'sortDef' => t('الترتيب الأصلي'), 'sortSize' => t('الأكبر الأول'), 'sortName' => t('بالاسم'),
         'ladT' => t('سلّم الجماهير'), 'ladD' => t('ابدأ بالناس اللي عرفوك، اعمل منهم مشابه، وبعدين وسّع.'), 'tWarm' => t('دافي'), 'tWarmD' => t('تفاعلوا أو زاروا أو عملاء'), 'tLook' => t('مشابه'), 'tLookD' => t('ناس شبه الدافيين'), 'tBroad' => t('واسع'), 'tBroadD' => t('استهداف محفوظ واهتمامات'),
