@@ -495,7 +495,7 @@ function ads_messaging(Zernio $z, array $payload): array
 }
 
 /** بحث في خيارات الاستهداف (اهتمامات، أماكن) */
-function ads_targeting_search(Zernio $z, string $accountId, string $q, string $dimension = 'interest', ?string $adAccountId = null): array
+function ads_targeting_search(Zernio $z, string $accountId, string $q, string $dimension = 'interest', ?string $adAccountId = null, bool $meta = true): array
 {
     $query = ['accountId' => $accountId, 'q' => $q, 'dimension' => $dimension, 'adAccountId' => $adAccountId, 'limit' => 15];
     if ($dimension === 'geo') {
@@ -503,8 +503,8 @@ function ads_targeting_search(Zernio $z, string $accountId, string $q, string $d
     }
     if (preg_match('/\p{Arabic}/u', $q)) $query['locale'] = 'ar_AR'; // «القاهرة» لا تُطابق أسماء Meta الإنجليزية بلا هذا
     $r = $z->request('GET', '/v1/ads/targeting/search', $query)['results'] ?? [];
-    // نحفظ الدول والمناطق والمدن فقط: الرموز البريدية والأحياء وغيرها لها حقول أخرى عند المنصة
-    if ($dimension === 'geo') $r = array_slice(array_values(array_filter($r, function ($x) { return !preg_match('/zip|metro|market|place|neighbo|subcity|group|postal/i', (string)($x['type'] ?? '')); })), 0, 15);
+    // Meta: نحفظ الدول والمناطق والمدن فقط: الرموز البريدية والأحياء وغيرها لها حقول أخرى عند المنصة
+    if ($dimension === 'geo' && $meta) $r = array_slice(array_values(array_filter($r, function ($x) { return !preg_match('/zip|metro|market|place|neighbo|subcity|group|postal/i', (string)($x['type'] ?? '')); })), 0, 15);
     return $r;
 }
 
