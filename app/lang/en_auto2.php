@@ -7011,6 +7011,7 @@ return [
     "تعذّر حساب العدد. يمكنك المتابعة." => "Could not get the count. You can continue.",
     "يظهر إعلانك لموظفي هذه الشركات. أضف المسمى الوظيفي في الحملة لتصل إلى صاحب القرار." => "Your ad shows to people at these companies. Add job titles in the campaign to reach decision makers.",
     "يحتاج تركيب Insight Tag في موقعك، ويبدأ الامتلاء بعد أول زيارة." => "Needs the Insight Tag on your site. It starts filling after the first visit.",
+    "خارج الصفحة الحالية:" => "Not on this page:",
     "أُنشئ خارج هذه المنصة، فيُحذف من مدير الإعلانات." => "Created outside this platform, so delete it from the ads manager.",
     "لا تسمح Google بحذف الجمهور المشابه." => "Google does not allow deleting a lookalike audience.",
     "حذف الاستهداف المحفوظ «%s» من هنا؟ لا يتأثر أي إعلان على المنصة." => "Delete the saved targeting “%s” from here? No ad on the platform is affected.",
