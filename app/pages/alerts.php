@@ -10,16 +10,16 @@ $catalog = rp_alert_rules();
 
 // قائمة الجرس المنسدلة: أحدث التنبيهات من كل المصادر (JSON)
 if (isset($_GET['feed'])) {
-    $out = []; $ago = function ($ts) { $d = max(0, time() - $ts); return $d < 60 ? t('الآن') : ($d < 3600 ? t('منذ %s د', (int)($d / 60)) : ($d < 86400 ? t('منذ %s س', (int)($d / 3600)) : t('منذ %s يوم', (int)($d / 86400)))); };
-    $sysT = ['team' => t('الفريق'), 'settings' => t('إعدادات الشركة')];
-    if (!$canCrm && function_exists('sys_notifs')) foreach (sys_notifs($uid, 15) as $n) $out[] = ['t' => strtotime((string)$n['created_at']), 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => $sysT[$n['kind']], 'body' => (string)$n['body'], 'new' => !(int)$n['seen'], 'href' => url($n['kind'] === 'team' ? 'team' : 'settings')];
+    $out = []; $ago = function ($ts) { $d = max(0, time() - $ts); return $d < 60 ? t('الآن') : ($d < 3600 ? t('منذ %s د', (int)($d / 60)) : ($d < 86400 ? t('منذ %s س', (int)($d / 3600)) : t('منذ %s ي', (int)($d / 86400)))); };
+    $sysT = ['team' => t('الفريق'), 'settings' => t('إعدادات الشركة'), 'approval' => t('الموافقات')]; $apU = !page_permission('approvals') || can(page_permission('approvals')) ? url('approvals') : url('dashboard');
+    if (!$canCrm && function_exists('sys_notifs')) foreach (sys_notifs($uid, 15) as $n) $out[] = ['t' => strtotime((string)$n['created_at']), 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => $sysT[$n['kind']], 'body' => $n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body'], 'new' => !(int)$n['seen'], 'href' => $n['kind'] === 'approval' ? $apU : url($n['kind'] === 'team' ? (can('team.manage') ? 'team' : 'workspaces') : (can('settings.manage') ? 'settings' : 'workspaces'))]; // من تغيّر دوره قد لا يملك فتح صفحة الفريق
     if ($canCrm) foreach (crm_notifs($uid, 15) as $n) { $ts = strtotime((string)$n['created_at']);
-        $out[] = ['t' => $ts, 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => (string)($n['name'] ?: ($sysT[$n['kind']] ?? t('عميل'))), 'body' => (string)$n['body'], 'new' => !(int)$n['seen'],
-            'href' => $n['lead_id'] ? url('prospects', ['lead' => (int)$n['lead_id']]) : url('alerts')]; }
+        $out[] = ['t' => $ts, 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => (string)($n['name'] ?: ($sysT[$n['kind']] ?? t('عميل'))), 'body' => $n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body'], 'new' => !(int)$n['seen'],
+            'href' => $n['lead_id'] ? url('prospects', ['lead' => (int)$n['lead_id']]) : ($n['kind'] === 'approval' ? $apU : ($n['kind'] === 'settings' && can('settings.manage') ? url('settings') : ($n['kind'] === 'team' && can('team.manage') ? url('team') : url('alerts'))))]; }
     if ($canAn) { $st = db()->prepare("SELECT * FROM alerts WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 15"); $st->execute([$wid]);
         foreach ($st->fetchAll() as $a) { $ts = strtotime($a['created_at'] . ' UTC'); $d = json_decode((string)$a['data'], true) ?: [];
             $out[] = ['t' => $ts, 'k' => 'an', 'kind' => (string)$a['rule'], 'title' => (string)($catalog[$a['rule']]['label'] ?? t('تنبيه أداء')), 'body' => rp_alert_text((string)$a['rule'], $d), 'new' => !(int)$a['seen'], 'href' => url('alerts')]; } }
-    if (can('posts.manage')) { try { $st = db()->prepare("SELECT id, created_at FROM post_approvals WHERE workspace_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 5"); $st->execute([$wid]);
+    if (can('posts.manage')) { try { $st = db()->prepare("SELECT id, created_at FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving') ORDER BY id DESC LIMIT 5"); $st->execute([$wid]);
         foreach ($st->fetchAll() as $a) $out[] = ['t' => strtotime((string)$a['created_at']), 'k' => 'ap', 'kind' => 'approval', 'title' => t('منشور ينتظر موافقتك'), 'body' => t('راجعه ووافق عليه أو ارفضه.'), 'new' => true, 'href' => url('approvals')]; } catch (Throwable $e) {} }
     usort($out, function ($a, $b) { return $b['t'] <=> $a['t']; });
     $out = array_slice($out, 0, 20); foreach ($out as &$o) $o['ago'] = $ago($o['t']); unset($o);
@@ -31,13 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$canAn && !in_array($action, ['crm_seen', 'all_seen'], true)) redirect(url('alerts'));
     if ($action === 'all_seen') { // من قائمة الجرس: علّم الكل مقروءًا
         if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
-        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
+        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
         if ($canAn) db()->prepare('UPDATE alerts SET seen = 1 WHERE workspace_id = ? AND seen = 0')->execute([$wid]);
         header('Content-Type: application/json'); echo json_encode(['ok' => true]); exit;
     }
     if ($action === 'crm_seen') {
         if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
-        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
+        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
     } elseif ($action === 'seen_all') {
         db()->prepare("UPDATE alerts SET seen = 1 WHERE workspace_id = ? AND seen = 0")->execute([$wid]);
     } elseif ($action === 'seen') {
@@ -87,8 +87,8 @@ $st->execute([$wid]);
 foreach ($st->fetchAll() as $r) $stats[$r['rule']] = $r;
 
 render(t('التنبيهات'), 'alerts', function () use ($alerts, $rules, $catalog, $canManage, $hasApi, $unseen, $lastEval, $stats, $crmList, $canCrm, $canAn) {
-    if (can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status = 'pending'"); $aq->execute([(int)ws('id')]); $apN = (int)$aq->fetchColumn(); if ($apN) echo '<a href="' . e(url('approvals')) . '" class="card p-4 mb-4 flex items-center gap-3 border-amber-200 bg-amber-50 text-amber-900">' . ui_icon('clock', 'w-5 h-5') . '<b class="flex-1">' . e(t('%s منشورات بانتظار موافقتك', $apN)) . '</b><span class="text-sm">' . e(t('راجعها الآن')) . '</span></a>'; } catch (Throwable $e) {} } // الجرس بيعدّها: لازم تبان هنا
-    try { $iv = db()->prepare("SELECT COUNT(*) FROM workspace_users WHERE user_id = ? AND status = 'pending'"); $iv->execute([(int)(current_user()['id'] ?? 0)]); $ivN = (int)$iv->fetchColumn(); if ($ivN) echo '<a href="' . e(url('workspaces')) . '" class="card p-4 mb-4 flex items-center gap-3 border-brand-200 bg-brand-50 text-brand-900">' . ui_icon('users', 'w-5 h-5') . '<b class="flex-1">' . e(t('لديك %s دعوة بانتظار ردك', $ivN)) . '</b><span class="text-sm">' . e(t('اعرضها')) . '</span></a>'; } catch (Throwable $e) {}
+    if (can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')"); $aq->execute([(int)ws('id')]); $apN = (int)$aq->fetchColumn(); if ($apN) echo '<a href="' . e(url('approvals')) . '" class="card p-4 mb-4 flex items-center gap-3 border-amber-200 bg-amber-50 text-amber-900">' . ui_icon('clock', 'w-5 h-5') . '<b class="flex-1">' . e(t('%s منشورات بانتظار موافقتك', $apN)) . '</b><span class="text-sm">' . e(t('راجعها الآن')) . '</span></a>'; } catch (Throwable $e) {} } // الجرس بيعدّها: لازم تبان هنا
+    try { $iv = db()->prepare("SELECT COUNT(*) FROM workspace_users WHERE user_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 30 DAY"); $iv->execute([(int)(current_user()['id'] ?? 0)]); $ivN = (int)$iv->fetchColumn(); if ($ivN) echo '<a href="' . e(url('workspaces')) . '" class="card p-4 mb-4 flex items-center gap-3 border-brand-200 bg-brand-50 text-brand-900">' . ui_icon('users', 'w-5 h-5') . '<b class="flex-1">' . e(t('لديك %s دعوة بانتظار ردك', $ivN)) . '</b><span class="text-sm">' . e(t('اعرضها')) . '</span></a>'; } catch (Throwable $e) {}
     if ($canCrm): $cu = count(array_filter($crmList, function ($x) { return !(int)$x['seen']; })); ?>
     <div class="card p-5 mb-5" id="notifs">
       <div class="flex flex-wrap items-center gap-2 mb-3">
@@ -101,8 +101,8 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $rules, $cat
         <?php foreach ($crmList as $n): ?>
           <li class="py-2.5 flex gap-3 items-start <?= (int)$n['seen'] ? 'opacity-70' : '' ?>">
             <span class="w-2 h-2 mt-2 rounded-full shrink-0 <?= (int)$n['seen'] ? 'bg-ink-200' : 'bg-brand-600' ?>"></span>
-            <div class="min-w-0 flex-1"><p class="text-sm text-ink-800 break-words <?= (int)$n['seen'] ? '' : 'font-semibold' ?>"><?= e((string)$n['body']) ?></p>
-              <p class="text-xs text-ink-500 mt-0.5"><?= e(fmt_date($n['created_at'], 'd/m h:i A')) ?><?php if ($n['lead_id']): ?> · <a class="link" href="<?= e(url('prospects', ['lead' => (int)$n['lead_id']])) ?>"><?= e($n['name'] ?: t('فتح العميل')) ?></a><?php endif; ?></p></div>
+            <div class="min-w-0 flex-1"><p class="text-sm text-ink-800 break-words <?= (int)$n['seen'] ? '' : 'font-semibold' ?>"><?= e($n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body']) ?></p>
+              <p class="text-xs text-ink-500 mt-0.5"><?= e(fmt_date($n['created_at'], 'd/m h:i A')) ?><?php if ($n['lead_id']): ?> · <a class="link" href="<?= e(url('prospects', ['lead' => (int)$n['lead_id']])) ?>"><?= e($n['name'] ?: t('فتح العميل')) ?></a><?php elseif ($n['kind'] === 'approval' && can((string)page_permission('approvals'))): ?> · <a class="link" href="<?= e(url('approvals')) ?>"><?= e(t('الموافقات')) ?></a><?php elseif ($n['kind'] === 'settings' && can('settings.manage')): ?> · <a class="link" href="<?= e(url('settings')) ?>"><?= e(t('إعدادات الشركة')) ?></a><?php endif; ?></p></div>
           </li>
         <?php endforeach; ?></ul>
       <?php endif; ?>

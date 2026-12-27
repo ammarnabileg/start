@@ -120,6 +120,7 @@ function valid_role(string $role, ?int $wid = null): bool
 /** الصلاحية المطلوبة لفتح كل صفحة */
 function page_permission(string $page): ?string
 {
+    if ($page === 'approvals' && can('posts.manage')) return 'posts.manage'; // من يوافق قد لا يملك إنشاء المنشورات
     $map = [
         'compose' => 'posts.create', 'content_bank' => 'posts.create', 'content_plan' => 'posts.create', 'designer' => 'posts.create', 'approvals' => 'posts.create', 'post_log' => 'posts.manage', 'bulk' => 'posts.create',
         'posts' => 'posts.view', 'calendar' => 'posts.view', 'post_edit' => 'posts.view', 'queue' => 'posts.manage',

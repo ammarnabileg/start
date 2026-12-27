@@ -11,7 +11,7 @@
   function count() { var n = $$('#kbs-out input[type=checkbox]:checked').length; $('#kbs-n').textContent = C.sel.replace('%s', n); $('#kbs-apply').disabled = !n; }
   /* قراءة الموقع كله في الخلفية: نبدأ المهمة، ونكمّل خطوات طول ما النافذة مفتوحة، والتشغيل الدوري يكمّل لو اتقفلت */
   var crawl = null, stepping = false;
-  function num(n) { return Number(n || 0).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-US'); }
+  function num(n) { return Number(n || 0).toLocaleString('en-US'); }
   function f2(s) { var a = [].slice.call(arguments, 1), i = 0; return String(s).replace(/%s/g, function () { return a[i++]; }); }
   /* الصفحات المقروءة: قائمة + بحث + عرض النص */
   var pv = null;
@@ -98,13 +98,13 @@
   }
   out.addEventListener('change', function (e) { if (e.target.type === 'checkbox') count(); });
   $('#kbs-apply').addEventListener('click', function () {
-    var pick = {};
+    var pick = {}, was = {};
     $$('#kbs-out input[type=checkbox]:checked').forEach(function (c) {
       var g = groups[+c.dataset.g]; pick[g.sec] = pick[g.sec] || (g.type === 'rows' ? { rows: [] } : {});
-      if (c.dataset.f != null) { var f = g.fields[+c.dataset.f]; pick[g.sec][f.f] = $('[data-v="' + c.dataset.g + '-' + c.dataset.f + '"]').value; }
+      if (c.dataset.f != null) { var f = g.fields[+c.dataset.f]; (was[g.sec] = was[g.sec] || {})[f.f] = f.old || ''; pick[g.sec][f.f] = $('[data-v="' + c.dataset.g + '-' + c.dataset.f + '"]').value; }
       else { var row = {}; Object.keys(g.cols).forEach(function (k) { row[k] = $('[data-rv="' + c.dataset.g + '-' + c.dataset.r + '-' + k + '"]').value; }); pick[g.sec].rows.push(row); }
     });
     var b = this; b.disabled = true;
-    post({ action: 'kb_site_apply', pick: JSON.stringify(pick) }).then(function (j) { if (!j.ok) { b.disabled = false; return (window.fxToast ? function (m) { fxToast(m, 'error'); } : alert)(j.error || C.err); } if (window.fxToast) fxToast(C.done.replace('%s', j.done)); setTimeout(function () { location.reload(); }, 700); }).catch(function () { b.disabled = false; });
+    post({ action: 'kb_site_apply', pick: JSON.stringify(pick), was: JSON.stringify(was) }).then(function (j) { if (!j.ok) { b.disabled = false; return (window.fxToast ? function (m) { fxToast(m, 'error'); } : alert)(j.error || C.err); } if (window.fxToast) fxToast(C.done.replace('%s', j.done) + (j.note ? ' ' + j.note : '')); setTimeout(function () { location.reload(); }, j.note ? 4000 : 700); }).catch(function () { b.disabled = false; if (window.fxToast) fxToast(C.err, 'error'); });
   });
 })();

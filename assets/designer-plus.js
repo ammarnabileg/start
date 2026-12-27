@@ -10,11 +10,11 @@
   /* ---------- 1) الشريط العائم فوق العنصر المحدد ---------- */
   var fl = document.createElement('div'); fl.id = 'dz-float'; fl.className = 'dz-float hidden'; document.body.appendChild(fl);
   var fontBox = document.createElement('div'); fontBox.className = 'dz-fonts hidden'; document.body.appendChild(fontBox);
-  function ib(cmd, html, title) { return '<button type="button" class="dz-fb" data-fl="' + cmd + '" title="' + esc(title || '') + '">' + html + '</button>'; }
+  function ib(cmd, html, title) { return '<button type="button" class="dz-fb" data-fl="' + cmd + '" title="' + esc(title || '') + '" aria-label="' + esc(title || '') + '">' + html + '</button>'; }
   function floatHTML(o) {
     var t = o.type === 'textbox', h = '';
-    if (t) h += '<button type="button" class="dz-fb !w-auto px-2 text-xs max-w-[120px] truncate" data-fl="font" style="font-family:\'' + esc(o.fontFamily) + '\'">' + esc(o.fontFamily) + ' ▾</button>' + ib('sz-', '−') + '<span class="text-xs tabular-nums w-8 text-center">' + Math.round(o.fontSize) + '</span>' + ib('sz+', '+') + '<span class="dz-fsep"></span>' + ib('bold', '<b>B</b>') + ib('al', o.textAlign === 'center' ? '≡' : o.textAlign === 'left' ? '⇤' : '⇥');
-    if (o.type !== 'image') h += '<label class="dz-fb relative" title="' + esc(L.font) + '"><span class="w-4 h-4 rounded-full border border-black/10" style="background:' + esc(typeof o.fill === 'string' ? o.fill : P) + '"></span><input type="color" class="absolute inset-0 opacity-0 cursor-pointer" data-flc></label>';
+    if (t) h += '<button type="button" class="dz-fb !w-auto px-2 text-xs max-w-[120px] truncate" data-fl="font" style="font-family:\'' + esc(o.fontFamily) + '\'">' + esc(o.fontFamily) + ' ▾</button>' + ib('sz-', '−', L.fsDown) + '<span class="text-xs tabular-nums w-8 text-center">' + Math.round(o.fontSize) + '</span>' + ib('sz+', '+', L.fsUp) + '<span class="dz-fsep"></span>' + ib('bold', '<b>B</b>', L.bold) + ib('al', o.textAlign === 'center' ? '≡' : o.textAlign === 'left' ? '⇤' : '⇥', L.alignT);
+    if (o.type !== 'image') h += '<label class="dz-fb relative" title="' + esc(L.addColor) + '"><span class="w-4 h-4 rounded-full border border-black/10" style="background:' + esc(typeof o.fill === 'string' ? o.fill : P) + '"></span><input type="color" class="absolute inset-0 opacity-0 cursor-pointer" aria-label="' + esc(L.addColor) + '" data-flc></label>';
     return h + '<span class="dz-fsep"></span>' + ib('dup', '⧉', L.dup) + ib('lock', '🔒', L.lock) + ib('del', '🗑', L.del2) + ib('menu', '⋯', L.more);
   }
   function placeFloat() {
@@ -55,10 +55,14 @@
 
   /* ---------- 3) قائمة الزرار اليمين + نسخ ولصق ---------- */
   var menu = document.createElement('div'); menu.className = 'dz-menu hidden'; document.body.appendChild(menu);
-  function copy() { var o = cv.getActiveObject(); if (!o) return; o.clone(function (c) { clip = c; }, ['dzRole', 'dzCircle', 'dzRx', 'dzF', 'dzFill', 'dzCrop']); }
+  // علامة في حافظة الجهاز: لنعرف عند اللصق هل آخر ما نُسخ عنصر من المصمم أم صورة من الخارج
+  var MARK = 'dz-element';
+  function copy(sys) { var o = cv.getActiveObject(); if (!o) return false; o.clone(function (c) { clip = c; }, X.PROPS); if (sys !== false && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(MARK).catch(function () {}); return true; }
+  document.addEventListener('copy', function (e) { if (window.dzTyping() || String(window.getSelection() || '') || !e.clipboardData || !copy(false)) return; e.clipboardData.setData('text/plain', MARK); e.preventDefault(); });
+  document.addEventListener('paste', function (e) { if (window.dzTyping() || !clip || !e.clipboardData) return; if ([].some.call(e.clipboardData.items || [], function (i) { return i.kind === 'file'; })) return; if (e.clipboardData.getData('text/plain') === MARK) { e.preventDefault(); paste(); } });
   function paste() { if (!clip) return; clip.clone(function (c) { cv.discardActiveObject(); c.set({ left: c.left + 24, top: c.top + 24, evented: true });
       if (c.type === 'activeSelection') { c.canvas = cv; c.forEachObject(function (x) { cv.add(x); }); c.setCoords(); } else cv.add(c);
-      clip.left += 24; clip.top += 24; cv.setActiveObject(c); cv.requestRenderAll(); X.snap(); }, ['dzRole', 'dzCircle', 'dzRx', 'dzF', 'dzFill', 'dzCrop']); }
+      clip.left += 24; clip.top += 24; cv.setActiveObject(c); cv.requestRenderAll(); X.snap(); }, X.PROPS); }
   function openMenu(x, y, o) {
     var items = o ? [['copy', L.copy, 'Ctrl+C'], ['paste', L.paste, 'Ctrl+V'], ['dup', L.dup, 'Ctrl+D'], ['-'], ['front', L.front], ['back', L.back], ['center', L.center], ['-'],
       o.type === 'activeSelection' ? ['group', L.group, 'Ctrl+G'] : o.type === 'group' && o.dzRole !== 'ph' ? ['ungroup', L.ungroup] : null, ['lock', L.lock], ['-'], ['del', L.del2, 'Del']] : [['paste', L.paste, 'Ctrl+V']];
@@ -72,8 +76,7 @@
     if (k === 'copy') return copy(); if (k === 'paste') return paste();
     var map = { dup: 'dup', front: 'front', back: 'back', center: 'center', lock: 'lock', del: 'del' }; if (map[k]) return X.CMD[map[k]]();
     var g = document.querySelector('[data-cmd="' + k + '"]'); if (g) g.click(); });
-  document.addEventListener('keydown', function (e) { var o = cv.getActiveObject(); if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || (o && o.isEditing)) return;
-    var k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && k === 'c') { copy(); } if ((e.ctrlKey || e.metaKey) && k === 'v' && clip) { e.preventDefault(); paste(); } if (k === 'escape') { menu.classList.add('hidden'); cv.discardActiveObject(); cv.requestRenderAll(); } });
+  document.addEventListener('keydown', function (e) { if (window.dzTyping()) return; if (e.key === 'Escape') { menu.classList.add('hidden'); cv.discardActiveObject(); cv.requestRenderAll(); } });
 
   /* ---------- 4) الطبقات: سحب لإعادة الترتيب + إظهار/إخفاء + قفل ---------- */
   var ly = $('dz-layers'), drawing = false;
@@ -113,7 +116,7 @@
   $('dz-stk').innerHTML = STK.map(function (s, i) { var st = ['background:#dc2626;color:#fff;border-radius:999px', 'background:' + P + ';color:#fff;border-radius:999px', 'background:' + A + ';color:' + S + ';transform:rotate(-4deg)', 'background:' + S + ';color:#fff;clip-path:polygon(0 0,100% 0,90% 50%,100% 100%,0 100%,8% 50%)'][s.k];
     return '<button type="button" class="dz-el" data-stk="' + i + '" data-q="' + esc(s.t) + '"><span style="' + st + ';padding:.35rem 1.1rem;white-space:nowrap;font-weight:800;font-size:12px;display:inline-block">' + esc(s.t) + '</span></button>'; }).join('');
   var FRM = [['polaroid', '▯'], ['circle', '◯'], ['round', '▢'], ['arch', '⌒'], ['stack', '❏'], ['ring', '◎']];
-  $('dz-frm').innerHTML = FRM.map(function (f) { return '<button type="button" class="dz-el !h-16 text-2xl" data-frm="' + f[0] + '" data-q="frame ' + f[0] + '">' + f[1] + '</button>'; }).join('');
+  $('dz-frm').innerHTML = FRM.map(function (f) { return '<button type="button" class="dz-el !h-16 text-2xl" data-frm="' + f[0] + '" title="' + esc(L.frm[f[0]]) + '" aria-label="' + esc(L.frm[f[0]]) + '" data-q="frame ' + f[0] + ' إطار ' + esc(L.frm[f[0]]) + '">' + f[1] + '</button>'; }).join('');
   function frame(k) { var W = X.W, s = W * 0.45, g;
     if (k === 'polaroid') { var r = new fabric.Rect({ width: s + 40, height: s + 120, fill: '#fff', shadow: new fabric.Shadow({ color: 'rgba(0,0,0,.25)', blur: 30, offsetY: 12 }) }); var p = X.ph(20, 20, s, s); return [r, p].map(function (o, i) { o.set({ left: W * 0.27 + (i ? 20 : 0), top: X.H * 0.2 + (i ? 20 : 0), angle: -3 }); return o; }); }
     if (k === 'circle') return [X.ph(W * 0.275, X.H * 0.2, s, s, { circle: true })];
@@ -122,13 +125,15 @@
     if (k === 'arch') return [X.ph(W * 0.275, X.H * 0.2, s, s * 1.3, { rx: s / 2 })];
     return [new fabric.Rect({ left: W * 0.3, top: X.H * 0.22, width: s, height: s, fill: P, opacity: 0.25, angle: 6, rx: 20, ry: 20 }), X.ph(W * 0.275, X.H * 0.2, s, s, { rx: 20 })]; }
   var LNS = [['M0 0 H300', 'line'], ['M0 0 H120 M180 0 H300', 'dash'], ['M0 0 Q75 -30 150 0 T300 0', 'wave'], ['M0 0 H280 M255 -18 L280 0 L255 18', 'arrow'], ['M0 20 C80 -20 220 -20 300 20', 'curve'], ['M0 0 H300 M0 12 H300', 'double']];
-  $('dz-lns').innerHTML = LNS.map(function (l, i) { return '<button type="button" class="dz-el !h-12" data-ln="' + i + '" data-q="line ' + l[1] + '"><svg viewBox="-10 -30 320 60" class="w-full h-6" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"><path d="' + l[0] + '"/></svg></button>'; }).join('');
+  $('dz-lns').innerHTML = LNS.map(function (l, i) { return '<button type="button" class="dz-el !h-12" data-ln="' + i + '" title="' + esc(L.lns[l[1]]) + '" aria-label="' + esc(L.lns[l[1]]) + '" data-q="line ' + l[1] + ' خط فاصل ' + esc(L.lns[l[1]]) + '"><svg viewBox="-10 -30 320 60" class="w-full h-6" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"><path d="' + l[0] + '"/></svg></button>'; }).join('');
   function pattern(k, col, bg) { var c = document.createElement('canvas'), n = 40; c.width = c.height = n; var x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, n, n); x.fillStyle = col; x.strokeStyle = col; x.lineWidth = 3;
     if (k === 0) { x.beginPath(); x.arc(n / 2, n / 2, 4, 0, 7); x.fill(); } else if (k === 1) { x.beginPath(); x.moveTo(0, n); x.lineTo(n, 0); x.stroke(); } else if (k === 2) { x.strokeRect(0, 0, n, n); } else { x.beginPath(); x.moveTo(0, n * 0.6); x.quadraticCurveTo(n / 4, n * 0.4, n / 2, n * 0.6); x.quadraticCurveTo(n * 0.75, n * 0.8, n, n * 0.6); x.stroke(); } return c; }
   var PAT = []; [[P, '#ffffff'], [A, S], ['#ffffff', P], [S, '#F6F8F6']].forEach(function (cc) { for (var k = 0; k < 4; k++) PAT.push([k, cc[0], cc[1]]); });
-  $('dz-pat').innerHTML = PAT.slice(0, 12).map(function (p, i) { return '<button type="button" class="dz-el !h-12 !p-0 overflow-hidden" data-pat="' + i + '" data-q="pattern"><img src="' + pattern(p[0], p[1] + '55', p[2]).toDataURL() + '" class="w-full h-full object-cover"></button>'; }).join('');
+  $('dz-pat').innerHTML = PAT.slice(0, 12).map(function (p, i) { return '<button type="button" class="dz-el !h-12 !p-0 overflow-hidden" data-pat="' + i + '" title="' + esc(L.patT + ' ' + (i + 1)) + '" aria-label="' + esc(L.patT + ' ' + (i + 1)) + '" data-q="pattern نقش خلفية ' + esc(L.patT) + '"><img src="' + pattern(p[0], p[1] + '55', p[2]).toDataURL() + '" class="w-full h-full object-cover"></button>'; }).join('');
   var ICONS = Object.keys(C.icons || {});
-  $('dz-ico').innerHTML = ICONS.map(function (k) { return '<button type="button" class="dz-el !h-11" data-ico="' + esc(k) + '" data-q="' + esc(k) + '" title="' + esc(k) + '"><svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + esc(C.icons[k]) + '"/></svg></button>'; }).join('');
+  // مرادفات عربية للبحث في الأيقونات (أسماؤها في الشفرة إنجليزية)
+  var ICA = { fire: 'نار حريق', snow: 'ثلج', trophy: 'كأس جائزة فوز', play: 'تشغيل فيديو', gear: 'إعدادات ترس', plus: 'زائد إضافة', user: 'شخص مستخدم عميل', users: 'فريق أشخاص عملاء', inbox: 'وارد رسائل', mail: 'بريد إيميل', star: 'نجمة تقييم', file: 'ملف مستند', list: 'قائمة', grid: 'شبكة', kanban: 'لوحة مهام', filter: 'تصفية فلتر', sort: 'ترتيب', refresh: 'تحديث', link: 'رابط', mic: 'ميكروفون صوت', download: 'تنزيل تحميل', upload: 'رفع', magnet: 'مغناطيس جذب', pin: 'موقع مكان دبوس', route: 'طريق مسار', eye: 'عين مشاهدة', click: 'ضغط نقر', heart: 'قلب حب', hash: 'هاشتاق وسم', flask: 'تجربة مختبر', layers: 'طبقات', chevron: 'سهم', dots: 'نقاط', wallet: 'محفظة مال', new: 'جديد', folder: 'مجلد', image: 'صورة', camera: 'كاميرا تصوير', key: 'مفتاح', sun: 'شمس', scissors: 'مقص', percent: 'نسبة خصم', coins: 'عملات مال نقود', globe: 'عالم موقع كرة', undo: 'تراجع', redo: 'إعادة', shapes: 'أشكال', pointer: 'مؤشر', up: 'أعلى سهم', down: 'أسفل سهم', lock: 'قفل أمان حماية', shield: 'درع حماية أمان', palette: 'ألوان تصميم', sliders: 'ضبط', id: 'بطاقة هوية', pencil: 'قلم كتابة', trash: 'سلة حذف', copy: 'نسخ', pause: 'إيقاف', ban: 'منع', share: 'مشاركة', chart: 'رسم بياني إحصاء', timer: 'مؤقت', clock: 'ساعة وقت', phone: 'هاتف اتصال جوال', chat: 'محادثة رسالة', calendar: 'تقويم موعد', bell: 'جرس تنبيه', building: 'شركة مبنى', check: 'صح تم', x: 'خطأ إغلاق', send: 'إرسال', megaphone: 'إعلان مكبر', zap: 'برق سرعة طاقة', spark: 'ذكاء لمعة', target: 'هدف', flag: 'علم راية', search: 'بحث', home: 'منزل بيت', plug: 'تكامل توصيل' };
+  $('dz-ico').innerHTML = ICONS.map(function (k) { return '<button type="button" class="dz-el !h-11" data-ico="' + esc(k) + '" data-q="' + esc(k + ' ' + (ICA[k] || ICA[k.split('_')[0]] || '')) + '" title="' + esc(document.documentElement.lang === 'en' ? k.replace(/_/g, ' ') : (ICA[k] || ICA[k.split('_')[0]] || k).split(' ')[0]) + '"><svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + esc(C.icons[k]) + '"/></svg></button>'; }).join('');
   $('dz-tsty').innerHTML = L.tsty.map(function (t, i) { var f = [['Amiri', 'Cairo'], ['Cairo', 'Tajawal'], ['Lalezar', 'Cairo'], ['Playfair Display', 'Inter']][i]; return '<button type="button" class="dz-add !mb-0" data-ts="' + i + '"><b style="font-family:\'' + f[0] + '\';font-size:20px;display:block">' + esc(t[0]) + '</b><span style="font-family:\'' + f[1] + '\';font-size:12px;color:#5C6862">' + esc(t[1]) + '</span></button>'; }).join('');
   document.addEventListener('click', function (e) { var b, W = X.W;
     if ((b = e.target.closest('[data-stk]'))) { var s = STK[+b.dataset.stk]; add(badge(s.t, s.k)); }
@@ -140,7 +145,9 @@
       var h1 = X.TC(t[0], { fontFamily: f[0], fontSize: W * 0.09, fontWeight: 700, top: 0, left: 0, width: W * 0.8 }), h2 = X.TC(t[1], { fontFamily: f[1], fontSize: W * 0.035, fill: '#5C6862', top: W * 0.13, left: 0, width: W * 0.8 });
       add(new fabric.Group([h1, h2], { dzC: 1 })); }
   });
-  $('dz-el-q').addEventListener('input', function () { var v = this.value.trim().toLowerCase(), n = 0; document.querySelectorAll('[data-pane="el"] [data-q]').forEach(function (b) { var ok = !v || b.dataset.q.toLowerCase().indexOf(v) > -1; b.hidden = !ok; if (ok) n++; }); });
+  function norm(v) { return String(v).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, ''); }
+  var elNo = document.createElement('p'); elNo.className = 'text-xs text-ink-500 text-center py-4'; elNo.setAttribute('role', 'status'); elNo.hidden = true; elNo.textContent = L.nothing; $('dz-el-q').insertAdjacentElement('afterend', elNo);
+  $('dz-el-q').addEventListener('input', function () { var v = norm(this.value.trim()), n = 0; document.querySelectorAll('[data-pane="el"] [data-q]').forEach(function (b) { var ok = !v || norm(b.dataset.q).indexOf(v) > -1; b.hidden = !ok; if (ok) n++; }); elNo.hidden = n > 0; });
 
   /* ---------- 6) تصميم من جملة: الذكاء الاصطناعي بيختار التخطيط والمود والنصوص والصورة ---------- */
   var MOODS = { bold: { bg: P, fg: '#fff', ac: A, sub: 'rgba(255,255,255,.85)', tf: 'Cairo' }, elegant: { bg: '#faf7f2', fg: '#1c1917', ac: '#b08d57', sub: '#57534e', tf: 'Amiri' }, fresh: { bg: '#ecfdf5', fg: '#064e3b', ac: '#0CD273', sub: '#047857', tf: 'Tajawal' },
@@ -159,41 +166,37 @@
     return { bg: m.bg, objs: o }; }
   function paint(r, noKit) { X.setLock(true); cv.clear(); cv.setBackgroundColor(r.bg, function () {}); r.objs.forEach(function (o) { cv.add(o); }); X.setLock(false); cv.discardActiveObject(); cv.requestRenderAll(); if (!noKit) document.dispatchEvent(new CustomEvent('dz:tpl')); }
   function busy(b, on, txt) { b.disabled = on; var sp = b.querySelector('span'); if (sp) { if (on) { sp.dataset.o = sp.textContent; sp.textContent = txt; } else if (sp.dataset.o) sp.textContent = sp.dataset.o; } b.classList.toggle('animate-pulse', on); }
-  function genInto(prompt, ar) { var st = $('dz-ai-st'); st.textContent = L.imgWait;
-    var call = function (d) { var f = new FormData(); Object.keys(d).forEach(function (k) { f.append(k, d[k]); }); return fetch('index.php?p=ai_task', { method: 'POST', body: f, headers: { 'X-CSRF-Token': C.csrf }, credentials: 'same-origin' }).then(function (r) { return r.json(); }); };
-    call({ task: 'image', text: prompt, aspect: ar }).then(function (d) { if (d.error) { st.textContent = d.error; return; }
-      (function poll(n) { call({ task: 'image_status', id: d.id }).then(function (s) { if (s.error) { st.textContent = s.error; return; }
-        if (s.status === 'completed') { var im = (s.images || [])[0], ph = cv.getObjects().filter(function (o) { return o.dzRole === 'ph'; })[0]; st.textContent = im ? L.genDone : (L.err || '✗'); if (im && ph) X.fillPh(ph, im.src); return; }
-        if (s.status === 'failed') { st.textContent = s.error || L.err || '✗'; return; }
-        if (n < 80) setTimeout(function () { poll(n + 1); }, 3000); else st.textContent = L.err || '✗'; }).catch(function () { if (n < 80) setTimeout(function () { poll(n + 1); }, 5000); else st.textContent = L.err || '✗'; }); })(0); }).catch(function () { st.textContent = L.err || '✗'; }); }
+  // الصورة تذهب إلى المكان الذي حُجز لها في هذا التصميم وحده
+  function genInto(prompt) { var st = $('dz-ai-st'), key = PRO.pageKey(), ph = cv.getObjects().filter(function (o) { return o.dzRole === 'ph'; })[0]; st.textContent = L.imgWait;
+    PRO.genImage(prompt, PRO.aspect(), st, function (src) { if (src) PRO.place(src, ph, key, st); }); }
   var MORE = {
-    ailayout: function () { var b = document.querySelector('[data-cmd="ailayout"]'); busy(b, true, L.aiBusy);
+    ailayout: function () { PRO.askAI(MORE.ailayoutNow); },
+    ailayoutNow: function () { var b = document.querySelector('[data-cmd="ailayout"]'); busy(b, true, L.aiBusy);
       post({ action: 'ai', mode: 'layout', topic: $('dz-ai-brief').value, lang: window.dzAiLang ? dzAiLang() : '' }).then(function (d) { busy(b, false); if (!d.ok) return X.toast(d.error || L.err, 'error');
         paint(layout(d)); X.snap(); X.toast(L.aiDone);
-        if (d.image_prompt && C.hf && $('dz-ai-withimg').checked && cv.getObjects().some(function (o) { return o.dzRole === 'ph'; })) genInto(d.image_prompt, X.W === X.H ? '1:1' : X.H > X.W * 1.5 ? '9:16' : X.H > X.W ? '4:5' : '16:9');
+        if (d.image_prompt && C.hf && $('dz-ai-withimg').checked && cv.getObjects().some(function (o) { return o.dzRole === 'ph'; })) genInto(d.image_prompt);
       }).catch(function () { busy(b, false); X.toast(L.err, 'error'); }); },
     aicarousel: function (ok) { if (ok !== true && X.cv.getObjects().length) return window.dzAsk(L.carQ || L.newQ, { title: L.newT, ok: L.newOk, icon: '▦' }).then(function (y) { if (y) MORE.aicarousel(true); }); var b = document.querySelector('[data-cmd="aicarousel"]'); busy(b, true, L.carBusy);
       post({ action: 'ai', mode: 'carousel', topic: $('dz-ai-car').value, lang: window.dzAiLang ? dzAiLang() : '' }).then(function (d) { busy(b, false); if (!d.ok) return X.toast(d.error || L.err, 'error');
-        if (X.W !== 1080 || X.H !== 1350) X.setSize('1080x1350'); var W = X.W, H = X.H, n = d.slides.length, out = [];
+        if (PRO.isBusy()) return X.toast(L.waitLoad, 'info');
+        (window.dzKit ? window.dzKit.prep() : Promise.resolve(function () {})).then(function (brandIt) { X.setSize('1080x1350'); var W = X.W, H = X.H, n = d.slides.length, out = [];
         d.slides.forEach(function (s, i) { var first = i === 0, last = i === n - 1, objs = [];
           if (first) objs.push(X.circ(W * 0.9, H * 0.08, W * 0.4, A, { opacity: 0.35 }), X.T(s.title, { top: H * 0.28, fontSize: W * 0.1, fill: '#fff', fontWeight: 900, lineHeight: 1.1 }), X.T(s.body, { top: H * 0.62, fontSize: W * 0.04, fill: 'rgba(255,255,255,.85)' }), X.T(L.swipeSide + '  ←', { top: H * 0.85, fontSize: W * 0.04, fill: A, fontWeight: 700 }));
           else if (last) objs.push(X.TC(s.title, { top: H * 0.3, fontSize: W * 0.085, fontWeight: 900, fill: S }), X.TC(s.body, { top: H * 0.48, fontSize: W * 0.04, fill: '#424E48', left: W * 0.12, width: W * 0.76 }), X.pill(X.WA ? L.orderWa : L.cta, W * 0.5, H * 0.7, P, '#fff', W * 0.036, true), X.TC(X.CO + (X.FOOT ? '\n' + X.FOOT : ''), { top: H * 0.84, fontSize: W * 0.03, fill: '#5C6862' }));
           else objs.push(X.T(String(i).padStart(2, '0'), { top: H * 0.1, fontSize: W * 0.16, fontWeight: 900, fill: A, fontFamily: 'Inter' }), X.R(W * 0.08, H * 0.3, W * 0.12, 6, P), X.T(s.title, { top: H * 0.34, fontSize: W * 0.075, fontWeight: 900, fill: S }), X.T(s.body, { top: H * 0.55, fontSize: W * 0.042, fill: '#2C3A33', lineHeight: 1.45 }));
           objs.push(X.T((i + 1) + ' / ' + n, { top: H * 0.94, fontSize: W * 0.026, fill: first ? 'rgba(255,255,255,.6)' : '#8C9992', fontFamily: 'Inter', textAlign: 'left', direction: 'ltr' }));
-          paint({ bg: first ? X.grad([P, S]) : last ? '#F6F8F6' : '#ffffff', objs: objs }); out.push(X.json()); });
-        PRO.loadPages(out, $('dz-ai-car').value || L.t14); X.toast(L.carDone.replace('%s', n));
+          paint({ bg: first ? X.grad([P, S]) : last ? '#F6F8F6' : '#ffffff', objs: objs }, true); brandIt(); out.push(X.json()); });
+        PRO.loadPages(out, $('dz-ai-car').value || L.t14); X.toast(L.carDone.replace('%s', n)); });
       }).catch(function () { busy(b, false); X.toast(L.err, 'error'); }); },
     resizeall: function () { var b = document.querySelector('[data-cmd="resizeall"]'); busy(b, true, L.aiBusy);
-      var src = JSON.parse(X.json()), W0 = src.w, H0 = src.h, base = $('dz-name').value, sizes = Object.keys(L.sizes).filter(function (k) { return k !== W0 + 'x' + H0; }), good = 0, done = 0;
-      sizes.forEach(function (sz) { var p = sz.split('x'), W = +p[0], H = +p[1], s = Math.min(W / W0, H / H0), c = JSON.parse(JSON.stringify(src.c));
-        (c.objects || []).forEach(function (o) {
-          var sx = o.scaleX || 1, sy = o.scaleY || 1, ow = o.width * sx, oh = o.height * sy;
-          if (ow >= W0 * 0.95 && oh >= H0 * 0.6) { // صورة أو خلفية بعرض اللوحة: بتغطي المقاس الجديد كله
-            var f = Math.max(W / ow, H / oh); o.scaleX = sx * f; o.scaleY = sy * f; o.left = (W - ow * f) / 2; o.top = (H - oh * f) / 2; return; }
-          var cx = o.left - W0 / 2, cy = o.top - H0 / 2; o.left = W / 2 + cx * s; o.top = H / 2 + cy * s; o.scaleX = sx * s; o.scaleY = sy * s; }); // الباقي بنفس النسبة حوالين النص
-        var j = window.dzSmart ? window.dzSmart({ w: W0, h: H0, name: base + ' - ' + L.sizes[sz], c: src.c }, W, H) : JSON.stringify({ w: W, h: H, name: base + ' - ' + L.sizes[sz], c: c }); // ترتيب ذكي لو متاح
-        var fin = function (ok) { done++; if (ok) good++; if (done === sizes.length) { busy(b, false); X.toast(good === done ? L.resizeDone.replace('%s', good) : (good + ' / ' + done), good === done ? undefined : 'error'); PRO.mine(); } };
-        post({ action: 'dsave', id: 0, name: base + ' - ' + L.sizes[sz], w: W, h: H, pages: 1, data: JSON.stringify({ v: 2, pages: [j] }), thumb: '' }).then(function (r) { fin(!!(r && r.ok)); }).catch(function () { fin(false); }); });
+      if (PRO.isBusy()) { busy(b, false); return X.toast(L.waitLoad, 'info'); }
+      // كل صفحات المشروع، ولكل نسخة معاينة، والحفظ واحدًا بعد الآخر
+      var src = PRO.current().filter(Boolean).map(function (j) { return JSON.parse(j); }), base = $('dz-name').value, now = X.W + 'x' + X.H, good = 0, err = '';
+      var sizes = Object.keys(L.sizes).filter(function (k) { return k !== now; });
+      (function next(i) { if (i >= sizes.length) { busy(b, false); X.toast(good === sizes.length ? L.resizeDone.replace('%s', good) : (good + ' / ' + sizes.length + (err ? ' · ' + err : '')), good === sizes.length ? undefined : 'error'); PRO.mine(); return; }
+        var sz = sizes[i], p = sz.split('x'), W = +p[0], H = +p[1], nm = base + ' - ' + L.sizes[sz];
+        var pgs = src.map(function (d) { var f = X.refit(d, W, H); if (window.dzSmart) { var o = JSON.parse(window.dzSmart({ w: d.w, h: d.h, name: nm, c: d.c }, W, H)); if (f.c.background !== undefined) o.c.background = f.c.background; if (f.c.overlay !== undefined) o.c.overlay = f.c.overlay; return JSON.stringify(o); } f.name = nm; return JSON.stringify(f); });
+        PRO.thumbOf(pgs[0]).then(function (th) { return post({ action: 'dsave', id: 0, name: nm, w: W, h: H, pages: pgs.length, data: JSON.stringify({ v: 2, pages: pgs }), thumb: th }); }).then(function (r) { if (r && r.ok) good++; else err = (r && r.error) || ''; }).catch(function () {}).then(function () { next(i + 1); }); })(0);
     }
   };
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-cmd]'); if (b && MORE[b.dataset.cmd]) { e.stopImmediatePropagation(); MORE[b.dataset.cmd](); } }, true);

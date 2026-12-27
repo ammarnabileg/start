@@ -1476,6 +1476,12 @@ return [
     '092_invite_uses' => [
         "ALTER TABLE workspace_invites ADD COLUMN max_uses INT UNSIGNED NULL, ADD COLUMN uses INT UNSIGNED NOT NULL DEFAULT 0",
     ],
+    // سجل نسخ أقسام قاعدة المعرفة: كان يُنشأ وقت الطلب وبلا ربط بالشركة، فتبقى نسخه بعد حذفها
+    '093_kb_history' => [
+        "CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "DELETE h FROM kb_history h LEFT JOIN workspaces w ON w.id = h.workspace_id WHERE w.id IS NULL",
+        "ALTER TABLE kb_history ADD CONSTRAINT kb_history_ws FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+    ],
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

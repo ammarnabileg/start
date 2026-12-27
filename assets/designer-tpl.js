@@ -13,6 +13,9 @@
   var SUB = FIRST(K.tagline || K.pod || K.about || '', 120);
   function refresh() { HEAD = FIRST(X.C.title || K.focus || SV.name || L.h1, 60); SUB = FIRST(X.C.text || K.tagline || K.pod || K.about || '', 120); } // العنوان من الذكاء الاصطناعي بيوصل للقالب
 
+  // قوالب الخدمات: العنوان المطلوب (من الذكاء الاصطناعي أو خطة المحتوى) يتقدم على اسم الخدمة
+  function SVN(n) { return X.C.title ? FIRST(X.C.title, n) : SV.name ? FIRST(SV.name, n) : HEAD; }
+
   /* ---------- نظام التصميم ---------- */
   function g() { var W = X.W, H = X.H; return { W: W, H: H, M: Math.round(W * 0.08), u: W / 100 }; }
   function txt(t, y, o) { var G = g(); o = o || {}; var w = o.w || (G.W - 2 * G.M), x = o.x != null ? o.x : G.M;
@@ -27,7 +30,7 @@
     if (CONTACT) objs.push(txt(CONTACT, y - G.u * 0.4, { x: RTL ? G.M : G.M + half, w: half, fontSize: G.u * 2.4, fontWeight: 600, fill: mc, maxLines: 1, align: RTL ? 'left' : 'right', fontFamily: 'Inter' })); }
   function card(x, y, w, h, fill, o) { return R(x, y, w, h, fill || '#fff', Object.assign({ rx: g().u * 2.4, ry: g().u * 2.4, shadow: new fabric.Shadow({ color: 'rgba(8,21,16,.10)', blur: 40, offsetY: 14 }) }, o || {})); }
   function num(n, cx, cy, r, bg, fg, objs) { objs.push(circ(cx, cy, r, bg)); objs.push(T(String(n), { left: cx - r, width: r * 2, top: cy - r * 0.62, fontSize: r * 1.05, fill: fg, fontWeight: 800, fontFamily: 'Inter', textAlign: 'center', maxLines: 1 })); }
-  function cta(t, y, bg, fg, objs) { var G = g(), fs = G.u * 3, p = pill(t, RTL ? G.W - G.M : G.M, y, bg, fg, fs); if (RTL) { p.set({ originX: 'right' }); } objs.push(p); return y + fs * 2.1; }
+  function cta(t, y, bg, fg, objs) { t = X.C.cta || t; var G = g(), fs = G.u * 3, p = pill(t, RTL ? G.W - G.M : G.M, y, bg, fg, fs); if (RTL) { p.set({ originX: 'right' }); } objs.push(p); return y + fs * 2.1; }
   function blob(x, y, r, col, op) { return circ(x, y, r, col, { opacity: op }); }
   function dots(x, y, cols, rows, gap, col, op, objs) { for (var i = 0; i < cols; i++) for (var j = 0; j < rows; j++) objs.push(circ(x + i * gap, y + j * gap, gap * 0.12, col, { opacity: op })); }
 
@@ -36,7 +39,7 @@
     { n: tl('a1', 'عرض رئيسي'), cat: 'offer', size: '1080x1080', b: function () { var G = g(), o = [], y = G.M * 1.3;
       o.push(blob(RTL ? G.W * 0.08 : G.W * 0.92, G.H * 0.1, G.W * 0.34, P, 0.35), blob(RTL ? G.W * 0.95 : G.W * 0.05, G.H * 0.98, G.W * 0.28, A, 0.18)); dots(RTL ? G.M : G.W - G.M - G.u * 16, G.H * 0.62, 5, 4, G.u * 4, '#fff', 0.25, o);
       y = brow(tl('offer', 'عرض خاص'), y, A, o) + G.u * 3;
-      var h = txt(SV.name ? FIRST(SV.name, 50) : HEAD, y, { fontSize: G.u * 8, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3 }); o.push(h); y += hgt(h) + G.u * 3;
+      var h = txt(SVN(50), y, { fontSize: G.u * 8, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3 }); o.push(h); y += hgt(h) + G.u * 3;
       if (SUB) { var s = txt(SUB, y, { fontSize: G.u * 3.3, fill: 'rgba(255,255,255,.78)', maxLines: 3, w: (G.W - 2 * G.M) * 0.82, x: RTL ? G.M + (G.W - 2 * G.M) * 0.18 : G.M }); o.push(s); y += hgt(s) + G.u * 4; }
       if (SV.price) { var pw = G.u * 30, px = RTL ? G.W - G.M - pw : G.M; o.push(R(px, y, pw, G.u * 12, A, { rx: G.u * 2, ry: G.u * 2 }), T(SV.price, { left: px, width: pw, top: y + G.u * 2.6, fontSize: G.u * 5.4, fontWeight: 900, fill: S, textAlign: 'center', maxLines: 1 })); y += G.u * 16; }
       cta(WA ? L.orderWa : tl('learnMore', 'اعرف المزيد'), Math.min(y, G.H - G.M * 2.9), '#fff', S, o); foot(o, true); return { bg: S, objs: o }; } },
@@ -45,8 +48,8 @@
     { n: tl('a2', 'خدمة مميزة'), cat: 'product', size: '1080x1350', b: function () { var G = g(), o = [], ih = G.H * 0.5;
       o.push(ph(G.M, G.M, G.W - 2 * G.M, ih, { rx: G.u * 3 }));
       o.push(R(RTL ? G.W - G.M - G.u * 24 : G.M + G.u * 3, G.M + G.u * 3, G.u * 21, G.u * 6, P, { rx: G.u * 3, ry: G.u * 3 }), T(tl('service', 'خدماتنا'), { left: RTL ? G.W - G.M - G.u * 24 : G.M + G.u * 3, width: G.u * 21, top: G.M + G.u * 4.2, fontSize: G.u * 2.5, fontWeight: 700, fill: '#fff', textAlign: 'center', maxLines: 1 }));
-      var y = G.M + ih + G.u * 6, h = txt(FIRST(SV.name || HEAD, 60), y, { fontSize: G.u * 6.4, fontWeight: 900, fill: S, lineHeight: 1.2, maxLines: 2 }); o.push(h); y += hgt(h) + G.u * 2.5;
-      var d = txt(SHORT(SV.details || SUB || K.about, 150), y, { fontSize: G.u * 3.1, fill: '#424E48', maxLines: 3 }); o.push(d); y += hgt(d) + G.u * 4;
+      var y = G.M + ih + G.u * 6, h = txt(SVN(60), y, { fontSize: G.u * 6.4, fontWeight: 900, fill: S, lineHeight: 1.2, maxLines: 2 }); o.push(h); y += hgt(h) + G.u * 2.5;
+      var d = txt(SHORT(X.C.text || SV.details || SUB || K.about, 150), y, { fontSize: G.u * 3.1, fill: '#424E48', maxLines: 3 }); o.push(d); y += hgt(d) + G.u * 4;
       cta(SV.price ? SV.price : tl('learnMore', 'اعرف المزيد'), Math.min(y, G.H - G.M * 2.8), P, '#fff', o); foot(o, false); return { bg: '#ffffff', objs: o }; } },
 
     /* 3) لماذا نحن: 3 نقاط مرقّمة في بطاقات */
@@ -73,7 +76,7 @@
     /* 5) رسالة الشركة / قيمة: اقتباس كبير على لون أساسي */
     { n: tl('a5', 'رسالتنا'), cat: 'quote', size: '1080x1080', b: function () { var G = g(), o = [];
       o.push(blob(RTL ? G.W : 0, G.H, G.W * 0.45, '#fff', 0.07), T('“', { left: G.M, width: G.W - 2 * G.M, top: G.M * 0.6, fontSize: G.u * 26, fill: A, fontFamily: 'Playfair Display', lineHeight: 1, textAlign: RTL ? 'right' : 'left', maxLines: 1 }));
-      var q = txt(FIRST(K.pod || K.tagline || K.about || L.quote, 150), G.H * 0.3, { fontSize: G.u * 5.6, fontWeight: 800, fill: '#fff', lineHeight: 1.35, maxLines: 4 }); o.push(q);
+      var q = txt(FIRST(X.C.title || K.pod || K.tagline || K.about || L.quote, 150), G.H * 0.3, { fontSize: G.u * 5.6, fontWeight: 800, fill: '#fff', lineHeight: 1.35, maxLines: 4 }); o.push(q);
       o.push(R(RTL ? G.W - G.M - G.u * 10 : G.M, G.H * 0.3 + hgt(q) + G.u * 5, G.u * 10, G.u * 0.7, A)); foot(o, true); return { bg: P, objs: o }; } },
 
     /* 6) رأي عميل */
@@ -89,7 +92,7 @@
       o.push(R(RTL ? G.W - G.u * 2 : 0, 0, G.u * 2, G.H, P)); dots(RTL ? G.M : G.W - G.M - G.u * 12, G.M, 4, 4, G.u * 4, P, 0.25, o);
       y = brow(tl('insight', 'معلومة تهمّك'), y, P, o) + G.u * 4;
       var h = txt(HEAD, y, { fontSize: G.u * 7, fontWeight: 900, fill: S, lineHeight: 1.2, maxLines: 3 }); o.push(h); y += hgt(h) + G.u * 4;
-      var b = txt(SHORT(K.about || SUB, 200), y, { fontSize: G.u * 3.4, fill: '#424E48', lineHeight: 1.55, maxLines: 5 }); o.push(b);
+      var b = txt(SHORT(X.C.text || K.about || SUB, 200), y, { fontSize: G.u * 3.4, fill: '#424E48', lineHeight: 1.55, maxLines: 5 }); o.push(b);
       foot(o, false); return { bg: '#ffffff', objs: o }; } },
 
     /* 8) أسئلة شائعة: بطاقات سؤال وجواب */
@@ -124,7 +127,7 @@
     { n: tl('a11', 'ستوري احترافية'), cat: 'story', size: '1080x1920', b: function () { var G = g(), o = [ph(0, 0, G.W, G.H * 0.6)];
       o.push(R(0, G.H * 0.56, G.W, G.H * 0.44, S, { rx: G.u * 5, ry: G.u * 5 }), R(0, G.H * 0.62, G.W, G.H * 0.38, S));
       var y = G.H * 0.6; y = brow(tl('offer', 'عرض خاص'), y, A, o) + G.u * 3;
-      var h = txt(SV.name ? FIRST(SV.name, 50) : HEAD, y, { fontSize: G.u * 8.4, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3 }); o.push(h); y += hgt(h) + G.u * 3;
+      var h = txt(SVN(50), y, { fontSize: G.u * 8.4, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3 }); o.push(h); y += hgt(h) + G.u * 3;
       if (SUB) { var s = txt(SUB, y, { fontSize: G.u * 3.6, fill: 'rgba(255,255,255,.75)', maxLines: 3 }); o.push(s); y += hgt(s) + G.u * 5; }
       cta(WA ? L.orderWa : tl('learnMore', 'اعرف المزيد'), Math.min(y, G.H - G.M * 3.2), A, S, o); foot(o, true); return { bg: S, objs: o }; } },
 
@@ -156,8 +159,8 @@
       o.push(ph(RTL ? 0 : G.W - G.W * 0.44, 0, G.W * 0.44, G.H), R(RTL ? G.W * 0.44 : 0, 0, G.W * 0.56, G.H, S));
       var x = RTL ? G.W * 0.44 + M : M, w = G.W * 0.56 - 2 * M, y = M;
       o.push(T(CO, { left: x, width: w, top: y, fontSize: G.H * 0.045, fontWeight: 700, fill: A, maxLines: 1, textAlign: RTL ? 'right' : 'left' })); y += G.H * 0.11;
-      var h = T(SV.name ? FIRST(SV.name, 50) : HEAD, { left: x, width: w, top: y, fontSize: G.H * 0.1, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3, textAlign: RTL ? 'right' : 'left' }); o.push(h); y += hgt(h) + G.H * 0.05;
-      var p = pill(tl('learnMore', 'اعرف المزيد'), RTL ? x + w : x, Math.min(y, G.H - M - G.H * 0.1), A, S, G.H * 0.04); if (RTL) p.set({ originX: 'right' }); o.push(p);
+      var h = T(SVN(50), { left: x, width: w, top: y, fontSize: G.H * 0.1, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3, textAlign: RTL ? 'right' : 'left' }); o.push(h); y += hgt(h) + G.H * 0.05;
+      var p = pill(X.C.cta || tl('learnMore', 'اعرف المزيد'), RTL ? x + w : x, Math.min(y, G.H - M - G.H * 0.1), A, S, G.H * 0.04); if (RTL) p.set({ originX: 'right' }); o.push(p);
       return { bg: S, objs: o }; } },
 
     /* 16) تهنئة بمناسبة */
@@ -168,7 +171,7 @@
     /* 17) نصف صورة ونصف لون (قطري) */
     { n: tl('a17', 'إعلان بصورة'), cat: 'offer', size: '1080x1350', b: function () { var G = g(), o = [ph(0, 0, G.W, G.H * 0.55)];
       o.push(new fabric.Polygon([{ x: 0, y: G.H * 0.47 }, { x: G.W, y: G.H * 0.4 }, { x: G.W, y: G.H }, { x: 0, y: G.H }], { fill: P }));
-      var y = G.H * 0.52; y = brow(tl('offer', 'عرض خاص'), y, A, o) + G.u * 3; var h = txt(SV.name ? FIRST(SV.name, 50) : HEAD, y, { fontSize: G.u * 7.6, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3 }); o.push(h); y += hgt(h) + G.u * 3;
+      var y = G.H * 0.52; y = brow(tl('offer', 'عرض خاص'), y, A, o) + G.u * 3; var h = txt(SVN(50), y, { fontSize: G.u * 7.6, fontWeight: 900, fill: '#fff', lineHeight: 1.18, maxLines: 3 }); o.push(h); y += hgt(h) + G.u * 3;
       if (SUB) { var s = txt(SUB, y, { fontSize: G.u * 3.2, fill: 'rgba(255,255,255,.8)', maxLines: 2 }); o.push(s); y += hgt(s) + G.u * 4; }
       cta(WA ? L.orderWa : tl('learnMore', 'اعرف المزيد'), Math.min(y, G.H - G.M * 2.9), A, S, o); foot(o, true); return { bg: P, objs: o }; } },
 
@@ -176,7 +179,7 @@
     { n: tl('a18', 'مزايا الخدمة'), cat: 'product', size: '1080x1080', b: function () { var G = g(), o = [], r = G.W * 0.2, cx = RTL ? G.M + r : G.W - G.M - r;
       o.push(circ(cx, G.H * 0.44, r * 1.18, P, { opacity: 0.1 }), ph(cx - r, G.H * 0.44 - r, r * 2, r * 2, { circle: true }));
       var tw = G.W - 2 * G.M - r * 2.6, tx = RTL ? G.W - G.M - tw : G.M, y = G.M * 1.3; o.push(R(RTL ? G.W - G.M - G.u * 6 : G.M, y + G.u * 1.4, G.u * 6, G.u * 0.6, A), T(tl('features', 'لماذا هذه الخدمة؟'), { left: tx, width: tw - G.u * 8, top: y, fontSize: G.u * 2.6, fontWeight: 700, fill: P, textAlign: RTL ? 'right' : 'left', maxLines: 1 })); y += G.u * 6;
-      var h = T(FIRST(SV.name || HEAD, 50), { left: tx, width: tw, top: y, fontSize: G.u * 6, fontWeight: 900, fill: S, lineHeight: 1.2, maxLines: 3, textAlign: RTL ? 'right' : 'left' }); o.push(h); y += hgt(h) + G.u * 5;
+      var h = T(SVN(50), { left: tx, width: tw, top: y, fontSize: G.u * 6, fontWeight: 900, fill: S, lineHeight: 1.2, maxLines: 3, textAlign: RTL ? 'right' : 'left' }); o.push(h); y += hgt(h) + G.u * 5;
       POINTS(3).forEach(function (pt) { o.push(circ(RTL ? G.W - G.M - G.u * 2 : G.M + G.u * 2, y + G.u * 2, G.u * 2, A), T('✓', { left: RTL ? G.W - G.M - G.u * 4 : G.M, width: G.u * 4, top: y + G.u * 0.2, fontSize: G.u * 2.6, fontWeight: 900, fill: S, textAlign: 'center', fontFamily: 'Inter', maxLines: 1 }));
         var t = T(pt, { left: RTL ? tx : tx + G.u * 6, width: tw - G.u * 6, top: y, fontSize: G.u * 2.9, fontWeight: 600, fill: '#2C3A33', lineHeight: 1.35, maxLines: 2, textAlign: RTL ? 'right' : 'left' }); o.push(t); y += Math.max(hgt(t), G.u * 4) + G.u * 3; });
       foot(o, false); return { bg: '#ffffff', objs: o }; } },

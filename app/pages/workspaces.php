@@ -79,33 +79,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'accept' || $action === 'decline') {
-        $st = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 30 DAY");
-        $st->execute([$id, $me['id']]);
+        $st = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending' AND (created_at > NOW() - INTERVAL 30 DAY OR ? = 'decline')"); // المنتهية تُرفض ولا تُقبل
+        $st->execute([$id, $me['id'], $action]);
+        $wlog = function (string $a) use ($pdo, $id, $me) { try { $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $id, $a, (string)$me['email']]); } catch (Throwable $e) {} }; // سجل فريق تلك الشركة لا الشركة المفتوحة
         if (!$st->fetchColumn()) { flash('error', t('الدعوة دي مبقتش موجودة.')); redirect(url('workspaces')); }
         {
             if ($action === 'accept') {
+                $rq = $pdo->prepare('SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ?'); $rq->execute([$id, $me['id']]);
+                if (!valid_role((string)$rq->fetchColumn(), $id)) { flash('error', t('دور هذه الدعوة لم يعد موجودًا. اطلب دعوة جديدة.')); redirect(url('workspaces')); }
                 $pdo->prepare("UPDATE workspace_users SET status = 'active' WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
-                $rm = json_decode((string)setting('ws_removed_' . $id, '[]'), true) ?: []; if (isset($rm[(string)$me['id']])) { unset($rm[(string)$me['id']]); save_setting('ws_removed_' . $id, json_encode($rm)); }
+                $wlog('invite.accept');
+                setting_json_edit('ws_removed_' . $id, function (array $r) use ($me) { unset($r[(string)$me['id']]); return $r; });
                 $_SESSION['ws'] = $id; user_workspaces(true); // القائمة كانت متخزنة قبل الإضافة
                 flash('success', t('انضميت للشركة.'));
                 redirect(url('dashboard'));
             }
-            $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
+            $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending'")->execute([$id, $me['id']]);
+            $wlog('invite.decline');
             flash('success', t('رفضت الدعوة.'));
         }
         redirect(url('workspaces'));
     }
 
     if ($action === 'leave') {
+        $pdo->beginTransaction(); $ownN = owners_lock_count($id);
         $st = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'");
         $st->execute([$id, $me['id']]);
         $role = $st->fetchColumn();
-        if ($role === 'owner' && owners_count($id) <= 1) {
+        if ($role === 'owner' && $ownN <= 1) {
             flash('error', t('انت صاحب الشركة الوحيد. اعمل حد تاني صاحب شركة الأول، أو احذف الشركة.'));
         } elseif ($role !== false) {
             $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
+            try { $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $id, 'team.leave', (string)$me['email']]); } catch (Throwable $e) {}
             flash('success', t('خرجت من الشركة.'));
         }
+        $pdo->commit();
         redirect(url('workspaces'));
     }
 

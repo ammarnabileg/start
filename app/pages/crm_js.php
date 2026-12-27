@@ -11,7 +11,7 @@ $form = $base . '?' . http_build_query(['p' => 'lead_form', 'w' => $wid, 't' => 
 $wa = preg_replace('/\D/', '', (string)$c['wa']);
 $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$c['color']) ? $c['color'] : '#078A4C';
 // نصوص الودجت الافتراضية تتبع لغة مساحة العمل (عربي/إنجليزي)
-$wlang = setting('ws_lang_' . $wid, 'ar') === 'en' ? 'en' : 'ar';
+$wlang = ((string)setting('ws_lang_' . $wid, '') ?: platform_default('default_lang', 'en')) === 'ar' ? 'ar' : 'en'; // الافتراضي نفسه المستخدم في النموذج داخل الودجت
 $D = $wlang === 'en'
     ? ['contact' => 'Contact us', 'form' => 'Message us', 'waMsg' => 'Hi, I have a question']
     : ['contact' => 'تواصل معنا', 'form' => 'راسلنا', 'waMsg' => 'أهلاً، عندي استفسار'];

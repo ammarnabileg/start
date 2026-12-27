@@ -407,6 +407,9 @@ function wa_agent_handle(array $msg): void
     }
 
     $wid = (int)$active['workspace_id'];
+    $perms = wa_agent_perms($wid, (int)($active['user_id'] ?? 0));
+    if ($perms === null) { wa_agent_send($phone, "لم يعد حسابك عضوًا في *{$active['wname']}*، فلا يمكنني العمل عليها.\nاكتب *فك الربط* لإزالتها" . (count($links) > 1 ? '، أو *شركاتي* للتبديل إلى شركة أخرى.' : '.')); return; }
+    $GLOBALS['__mcp_uid'] = (int)$active['user_id']; // من تُنفَّذ الأدوات باسمه
     // رابط حساب لينكدإن: نسأل ماذا يريد (إضافة كعميل وكشف الإيميل، أو الإيميل والرقم، أو شيء آخر)
     $liKey = 'wa_li_' . $phone; $liPend = json_decode((string)setting($liKey, ''), true) ?: [];
     if (!empty($liPend['t']) && time() - (int)$liPend['t'] > 1800) { $liPend = []; save_setting($liKey, ''); }
@@ -416,19 +419,22 @@ function wa_agent_handle(array $msg): void
         return;
     }
     $liChoice = $liPend && ($liPend['step'] ?? '') === 'ask' ? (preg_match('/^[1١]$|ايميل(?!.*رقم)|email/u', $norm) ? 'email' : (preg_match('/^[2٢]$|رقم|جوال|phone/u', $norm) ? 'both' : (preg_match('/^[3٣]$/u', $norm) ? 'other' : ''))) : '';
-    $liNeed = function () use ($active, $phone) { if (mcp_scope_allows((string)$active['scopes'], 'write')) { if (!empty($active['user_id'])) $_SESSION['uid'] = (int)$active['user_id']; return true; }
+    $liNeed = function (string $tool) use ($active, $phone, $wid, $perms) {
+        if (!ai_as_workspace($wid, function () { return module_enabled('crm'); })) { wa_agent_send($phone, 'قسم إدارة العملاء متوقف في إعدادات الشركة.'); return false; }
+        if (!mcp_perms_allow($tool, $perms)) { wa_agent_send($phone, 'دورك في الشركة لا يسمح بهذا الإجراء. اطلب الصلاحية من مالك الشركة.'); return false; }
+        if (mcp_scope_allows((string)$active['scopes'], 'write')) { if (!empty($active['user_id'])) $_SESSION['uid'] = (int)$active['user_id']; return true; }
         wa_agent_send($phone, 'هذا يحتاج صلاحية «قراءة وتعديل» لهذا الربط. أنشئ كود ربط جديدًا بهذه الصلاحية من صفحة التكاملات.'); return false; };
     if ($liChoice === 'other') { save_setting($liKey, json_encode(['url' => $liPend['url'], 't' => time(), 'step' => 'free'])); wa_agent_send($phone, 'اكتب ما تريد أن أفعله بهذا الرابط.'); return; }
     // بعد عرض البيانات: «أضف» لإضافته إلى العملاء
     if ($liPend && ($liPend['step'] ?? '') === 'add' && preg_match('/^(اضف|اضفه|نعم|ايوه|اه|add|yes|1|١)$/u', $norm)) {
-        save_setting($liKey, ''); if (!$liNeed()) return;
+        save_setting($liKey, ''); if (!$liNeed('linkedin_add')) return;
         $res = ai_as_workspace($wid, function () use ($liPend) { try { $r = crm_li_hold_add((string)$liPend['pid']); } catch (Throwable $e) { return '⚠️ ' . $e->getMessage(); }
             return "✅ أضفتُه إلى عملائك:\n" . base_url() . '/index.php?p=prospects&lead=' . $r['id']; });
         wa_agent_send($phone, (string)$res); return;
     }
     if ($liPend && ($liPend['step'] ?? '') === 'add' && preg_match('/^(لا|لأ|no|2|٢)$/u', $norm)) { save_setting($liKey, ''); wa_agent_send($phone, 'حسنًا، لم أضفه.'); return; }
     if ($liChoice === 'email' || $liChoice === 'both') {
-        save_setting($liKey, ''); if (!$liNeed()) return;
+        save_setting($liKey, ''); if (!$liNeed('linkedin_lookup')) return;
         $res = ai_as_workspace($wid, function () use ($liPend, $liChoice, $phone, $liKey) {
             if (!function_exists('crm_li_pull') || !crm_has_key()) return 'خدمة كشف البيانات غير مفعّلة لهذه الشركة. فعّلها من صفحة التكاملات أولًا.';
             try { $h = crm_li_pull((string)$liPend['url'], $liChoice === 'both', crm_prefs(), false); }
@@ -459,7 +465,7 @@ function wa_agent_handle(array $msg): void
     @curl_exec($ch); curl_close($ch);
     if ($msg['id'] !== '') db()->prepare("UPDATE wa_agent_msgs SET wid = ? WHERE msg_id = ?")->execute([$wid, $msg['id']]);
     try {
-        $reply = ai_as_workspace($wid, function () use ($msg, $text, $phone, $active) {
+        $reply = ai_as_workspace($wid, function () use ($msg, $text, $phone, $active, $perms) {
             $q = $text;
             if ($msg['audio']) {
                 try { $q = wa_agent_transcribe($msg); } catch (Throwable $e) { return $e->getMessage() === 'no_openai' ? 'لتفهم التسجيلات الصوتية، اربط OpenAI أو OpenRouter من صفحة التكاملات في المنصة. ويمكنك الكتابة الآن.' : 'لم أستطع سماع التسجيل. أعد إرساله أو اكتب رسالتك.'; }
@@ -467,7 +473,7 @@ function wa_agent_handle(array $msg): void
                 if ($q === '') return 'التسجيل فارغ. أعد إرساله أو اكتب رسالتك.';
             }
             if ($q === '') return wa_agent_help();
-            return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id'], (int)($active['user_id'] ?? 0));
+            return mcp_as_actor($perms, function () use ($phone, $q, $active) { return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id'], (int)($active['user_id'] ?? 0)); });
         });
     } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
     // النص أولًا فورًا، ثم التسجيل الصوتي حين يجهز (إن سأل بتسجيل)
@@ -503,9 +509,19 @@ function wa_agent_llm(array $m, int $max): array
     return ai_chat($m, $max, 'assistant');
 }
 
+/** صلاحيات صاحب الربط الحالية في الشركة (null = لم يعد عضوًا). تُقرأ مع كل رسالة، فتغيير دوره أو إزالته يسري فورًا */
+function wa_agent_perms(int $wid, int $uid): ?array
+{
+    if ($uid <= 0) return null;
+    $q = db()->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $q->execute([$wid, $uid]); $r = $q->fetchColumn();
+    if ($r !== false) return role_permissions((string)$r, $wid);
+    $q = db()->prepare("SELECT role FROM users WHERE id = ?"); $q->execute([$uid]);
+    return $q->fetchColumn() === 'admin' ? all_permissions() : null; // مدير المنصة، كما في رموز الربط
+}
+
 function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId, int $actUid = 0): string
 {
-    $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, mcp_tools());
+    $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, array_values(array_filter(mcp_tools(), function ($t) { return mcp_tool_usable((string)$t['name']); })));
     $hist = db()->prepare("SELECT role, body FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 9"); $hist->execute([$phone]);
     $past = array_reverse($hist->fetchAll() ?: []); array_pop($past); // آخر واحدة هي الرسالة الحالية
     $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». لغة الرد: إن كتب المستخدم بالإنجليزية فأجب بالإنجليزية، وإلا فأجب دائمًا بالعربية الفصحى، حتى لو كتب بالعامية المصرية أو الخليجية أو غيرها؛ ممنوع استخدام أي لهجة عامية (لا: عايز، إيه، كده، دلوقتي، وش، ليش…). أجب بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "

@@ -48,11 +48,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (($_POST['answer'] ?? '') === 'accept') {
         $rm = json_decode((string)setting('ws_removed_' . (int)$inv['workspace_id'], '[]'), true) ?: [];
         if ($status === false && isset($rm[(string)$me['id']]) && empty($inv['email'])) { flash('error', t('تم حذفك من هذه الشركة. اطلب دعوة جديدة باسمك.')); redirect(url('dashboard')); }
-        if (isset($rm[(string)$me['id']]) && !($status === false && empty($inv['email']))) { unset($rm[(string)$me['id']]); save_setting('ws_removed_' . (int)$inv['workspace_id'], json_encode($rm)); }
+        if (isset($rm[(string)$me['id']]) && !($status === false && empty($inv['email']))) { setting_json_edit('ws_removed_' . (int)$inv['workspace_id'], function (array $r) use ($me) { unset($r[(string)$me['id']]); return $r; }); }
         if (empty($inv['email']) && $inv['role'] === 'owner') { flash('error', t('هذا الرابط لم يعد صالحًا. اطلب دعوة باسمك.')); redirect(url('dashboard')); }
-        if ($status !== 'active' && empty($inv['email'])) { // الرابط العام: مقعد واحد لكل منضم جديد، يُحجز ذرّيًّا
+        if (!valid_role((string)$inv['role'], (int)$inv['workspace_id'])) { flash('error', t('دور هذه الدعوة لم يعد موجودًا. اطلب دعوة جديدة.')); redirect(url('dashboard')); }
+        $pdo->beginTransaction(); // المقعد والعضوية معًا: فشل الإدراج لا يستهلك مقعدًا
+        try {
+        if ($status !== 'active' && empty($inv['email'])) { // الرابط العام: مقعد واحد لكل منضم (ومنهم من له دعوة معلّقة)، يُحجز ذرّيًّا
             $tk = $pdo->prepare('UPDATE workspace_invites SET uses = uses + 1 WHERE id = ? AND (max_uses IS NULL OR uses < max_uses)'); $tk->execute([(int)$inv['id']]);
-            if (!$tk->rowCount()) { flash('error', t('اكتمل عدد المنضمين بهذا الرابط. اطلب رابطًا جديدًا.')); redirect(url('dashboard')); }
+            if (!$tk->rowCount()) { $pdo->rollBack(); flash('error', t('اكتمل عدد المنضمين بهذا الرابط. اطلب رابطًا جديدًا.')); redirect(url('dashboard')); }
         }
         if ($status === false) {
             $pdo->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status, invited_by) VALUES (?, ?, ?, 'active', ?)")
@@ -63,6 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($inv['email']) {
             $pdo->prepare("DELETE FROM workspace_invites WHERE id = ?")->execute([$inv['id']]);
         }
+        $pdo->commit();
+        } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); flash('error', t('تعذر إتمام الانضمام. حاول مرة أخرى.')); redirect(url('dashboard')); }
         $_SESSION['ws'] = (int)$inv['workspace_id']; user_workspaces(true); // القائمة كانت متخزنة قبل الإضافة
         log_activity('invite.accept', $inv['ws_name'] . (empty($inv['email']) ? ' · link #' . (int)$inv['id'] : ''));
         flash('success', t('أهلاً بيك في %s.', $inv['ws_name']));
@@ -78,9 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 if ($status === 'active') {
     unset($_SESSION['invite_token']);
-    $_SESSION['ws'] = (int)$inv['workspace_id']; user_workspaces(true); // القائمة كانت متخزنة قبل الإضافة
     flash('success', t('انت عضو في %s أصلاً.', $inv['ws_name']));
-    redirect(url('dashboard'));
+    redirect(url((int)ws('id') === (int)$inv['workspace_id'] ? 'dashboard' : 'workspaces')); // فتح رابط لا يبدّل الشركة المفتوحة
 }
 
 auth_page(t('دعوة'), function () use ($inv, $token) {

@@ -8,14 +8,19 @@
   function fmt(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.shift(); }); }
   function post(d, files) { var fd = new FormData(); fd.append('_csrf', C.csrf); for (var k in d) fd.append(k, d[k]); (files || []).forEach(function (f) { fd.append('files[]', f); });
     return fetch(C.url + (C.plan ? '&plan=' + C.plan.id : ''), { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+  function ask(m, o) { return window.fxAsk ? fxAsk(m, o) : Promise.resolve(confirm(m)); }
+  function copyText(v) { return new Promise(function (res, rej) { var fb = function () { try { var ta = document.createElement('textarea'); ta.value = v; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); ta.remove(); ok ? res() : rej(); } catch (e) { rej(); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(res, fb); else fb(); }); }
+  var fwd = C.rtl ? ' ←' : ' →';
+  function upMsg(j) { if (j.bad) toast(fmt(T.upSome, (j.items || []).length, j.bad), 'error'); else toast(T.uploaded); } // الخادم يتخطى الملفات التي ليست صورًا
   function ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
 
   /* ---------- المعالج ---------- */
   var W = $('#cp-wiz');
   if (W) {
     var key = 'cp_draft_' + C.wid, refs = [], prods = [];
-    function paintRefs() { $('#cp-refs').innerHTML = refs.map(function (r, i) { return '<span class="relative"><img src="' + esc(r.thumb) + '" class="w-20 h-24 object-cover rounded-xl border border-ink-200" alt=""><button type="button" data-rm="' + i + '" class="absolute -top-1.5 -end-1.5 w-6 h-6 rounded-full bg-white border border-ink-200 text-xs">×</button></span>'; }).join(''); }
-    function paintProds() { var el = $('#cp-prods'); if (el) el.innerHTML = prods.map(function (r, i) { return '<span class="relative"><img src="' + esc(r.thumb) + '" class="w-20 h-24 object-cover rounded-xl border border-ink-200" alt=""><button type="button" data-pm="' + i + '" class="absolute -top-1.5 -end-1.5 w-6 h-6 rounded-full bg-white border border-ink-200 text-xs">×</button></span>'; }).join(''); }
+    function paintRefs() { $('#cp-refs').innerHTML = refs.map(function (r, i) { return '<span class="relative"><img src="' + esc(r.thumb) + '" class="w-20 h-24 object-cover rounded-xl border border-ink-200" alt=""><button type="button" data-rm="' + i + '" class="absolute -top-1.5 -end-1.5 w-6 h-6 rounded-full bg-white border border-ink-200 text-xs" aria-label="' + esc(T.remove) + '">×</button></span>'; }).join(''); }
+    function paintProds() { var el = $('#cp-prods'); if (el) el.innerHTML = prods.map(function (r, i) { return '<span class="relative"><img src="' + esc(r.thumb) + '" class="w-20 h-24 object-cover rounded-xl border border-ink-200" alt=""><button type="button" data-pm="' + i + '" class="absolute -top-1.5 -end-1.5 w-6 h-6 rounded-full bg-white border border-ink-200 text-xs" aria-label="' + esc(T.remove) + '">×</button></span>'; }).join(''); }
     function collect() {
       var mediaRefs = [], presetKeys = [];
       refs.forEach(function (r) { if (r.preset) presetKeys.push(String(r.k)); else mediaRefs.push(r.id); });
@@ -28,7 +33,7 @@
       ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent'].forEach(function (n) { if (W[n]) d[n] = W[n].value; }); d.video = W.video.checked; d.carousel = W.carousel.checked; d.humanize = W.humanize.checked; d.qc = W.qc ? W.qc.checked : true;
       if (W.font) d.font = (W.font.value) || 'auto';
       if (W.logo_w) { ['logo_x', 'logo_y', 'logo_w', 'logo_op'].forEach(function (n) { d[n] = +W[n].value; }); ['logo_tint', 'logo_plate'].forEach(function (n) { d[n] = (W.querySelector('[name=' + n + ']:checked') || {}).value; }); d.logo_on = W.logo_on.checked; } return d; }
-    var dr = ls(key) || C.wizDraft || null, wzT = null;
+    var dl = ls(key), ds = C.wizDraft || null, wzT = null, dr = dl && ds ? ((+dl._t || 0) >= (+ds._at || 0) * 1000 ? dl : ds) : (dl || ds); // الأحدث من مسودة الجهاز ومسودة الخادم
     // الجوال: أقسام الخطوة الرابعة الاختيارية مطوية حتى يفتحها المستخدم
     if (window.matchMedia('(max-width:640px)').matches) { [].forEach.call(document.querySelectorAll('section[data-step="3"] > div'), function (d) {
       if (d.children.length < 2 || d.querySelector('h2,h3') === d.firstElementChild || d.querySelector(':scope > h2, :scope > h3')) return; var h = d.firstElementChild;
@@ -37,7 +42,7 @@
       h.addEventListener('click', tg); h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.classList.toggle('shut'); } }); }); }
     if (dr && (dr.goal || (dr.refsFull || []).length)) {
       ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_accent'].forEach(function (n) { if (dr[n] != null && W[n]) W[n].value = dr[n]; });
-      W.video.checked = dr.video !== false; W.carousel.checked = dr.carousel !== false; W.humanize.checked = dr.humanize !== false;
+      W.video.checked = dr.video !== false; W.carousel.checked = dr.carousel !== false; W.humanize.checked = dr.humanize !== false; if (W.qc) W.qc.checked = dr.qc !== false;
       if (W.font && dr.font) W.font.value = dr.font;
       if (W.txt_effect && dr.txt_effect) W.txt_effect.value = dr.txt_effect;
       if (W.logo_w) { ['logo_x', 'logo_y', 'logo_w', 'logo_op'].forEach(function (n) { if (dr[n] != null) W[n].value = dr[n]; }); ['logo_tint', 'logo_plate'].forEach(function (n) { if (dr[n]) $$('[name=' + n + ']', W).forEach(function (x) { x.checked = x.value === dr[n]; }); }); W.logo_on.checked = dr.logo_on !== false; }
@@ -62,10 +67,10 @@
     $$('[name=design_mode]', W).forEach(function (x) { x.addEventListener('change', syncDMode); }); syncDMode();
     // معاينة اللوجو التفاعلية: سحب، أماكن جاهزة، حجم، شفافية، لون، خلفية. نفس معادلات السيرفر بالظبط (cpl_logo_box)
     var bgIx = 0;
-    function lbox(bw, bh, ar) { var w = +W.logo_w.value / 100 * bw, h = w / ar, mh = 0.18 * bh; if (h > mh) { h = mh; w = h * ar; }
+    function lbox(bw, bh, ar) { var w = +W.logo_w.value / 100 * bw, h = w / ar, mh = 0.14 * bh; if (h > mh) { h = mh; w = h * ar; }
       var cx = Math.min(Math.max(+W.logo_x.value / 100 * bw, 0), bw), cy = Math.min(Math.max(+W.logo_y.value / 100 * bh, 0), bh); // يُسمح بالخروج عن الإطار
       return { x: cx - w / 2, y: cy - h / 2, w: w, h: h }; }
-    function lprev() { var bx = $('#cp-lprev'), lg = $('#cp-lprev-logo'), pl = $('#cp-lplate'); if (!bx || !lg) return;
+    function lprev() { var bx = $('#cp-lprev'), lg = $('#cp-lprev-logo'), pl = $('#cp-lplate'); if (!bx || !lg) return; bx.style.aspectRatio = ((W.querySelector('[name=aspect]:checked') || {}).value || '4:5').replace(':', '/');
       $('#cp-lbgs').innerHTML = refs.map(function (r, i) { return '<button type="button" data-bg="' + i + '" class="w-8 h-10 rounded border-2 ' + (i === bgIx ? 'border-brand-500' : 'border-transparent') + ' bg-cover bg-center" style="background-image:url(\'' + esc(r.thumb) + '\')"></button>'; }).join('');
       if (refs[bgIx] || refs[0]) bx.style.backgroundImage = 'url("' + (refs[bgIx] || refs[0]).thumb + '")';
       var on = W.logo_on.checked, ar = (lg.naturalWidth || 3) / (lg.naturalHeight || 1), b = lbox(bx.clientWidth, bx.clientHeight, ar);
@@ -143,10 +148,10 @@
       var grad = '#1B2A24', sel = W.querySelector('[name=style]:checked');
       if (sel) { var lbl = sel.closest('label'), mk = lbl && lbl.querySelector('.cp-pmock'); if (mk && mk.style.background) grad = mk.style.background; }
       var fam = (d.font && d.font !== 'auto') ? ("'" + d.font + "',sans-serif") : "'Cairo',sans-serif";
-      var head = String(d.goal || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 5).join(' ') || (C.lang === 'en' ? 'Your headline here' : 'عنوان منشورك هنا');
+      var head = String(d.goal || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 5).join(' ') || T.pvHead, hr = /[\u0600-\u06ff]/.test(head);
       var s = (typeof fxStyle === 'function') ? fxStyle(d.txt_effect || 'none') : { textShadow: '0 2px 10px rgba(0,0,0,.5)' };
-      var pl = (typeof P !== 'undefined' && P) ? P : (typeof C !== 'undefined' && C && C.plan) ? C.plan : null;
-      var logo = (pl && pl.logo) ? '<img src="' + esc(pl.logo) + '" style="position:absolute;top:7%;inset-inline-start:7%;height:12%;object-fit:contain">' : '';
+      var lw = Math.max(8, Math.min(45, +d.logo_w || 18));
+      var logo = C.logo && d.logo_on !== false ? '<img src="' + esc(C.logo) + '" alt="" style="position:absolute;transform:translate(-50%,-50%);left:' + (d.logo_x == null ? 86 : +d.logo_x) + '%;top:' + (d.logo_y == null ? 9 : +d.logo_y) + '%;width:' + lw + '%;max-height:14%;object-fit:contain;opacity:' + ((+d.logo_op || 100) / 100) + ';filter:' + (d.logo_tint === 'white' ? 'brightness(0) invert(1)' : d.logo_tint === 'black' ? 'brightness(0)' : 'none') + '">' : '';
       var fxCss = 'text-shadow:' + (s.textShadow || '') + ';-webkit-text-stroke:' + (s.webkitTextStroke || '') + ';paint-order:' + (s.paintOrder || '') + ';';
       var fill = s.gold ? 'background:linear-gradient(180deg,#fff7cc,#f5d142 42%,#c9971f 60%,#8a6a16);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;' : 'color:#fff;';
       var arMap = { '4:5': '4/5', '1:1': '1/1', '9:16': '9/16', '16:9': '16/9' }, ar = arMap[d.aspect] || '4/5';
@@ -155,20 +160,19 @@
         + '<div style="position:absolute;inset:0;background:radial-gradient(60% 50% at 70% 24%,rgba(255,255,255,.16),transparent 70%)"></div>'
         + '<div style="position:absolute;inset-inline:0;bottom:0;height:55%;background:linear-gradient(0deg,rgba(6,18,12,.82),transparent)"></div>'
         + logo
-        + '<div style="position:absolute;inset-inline:9%;bottom:9%;text-align:right;font-weight:900;font-size:26px;line-height:1.4;' + fill + fxCss + '">' + esc(head) + '</div>'
+        + '<div style="position:absolute;inset-inline:9%;bottom:9%;text-align:' + (hr ? 'right;direction:rtl' : 'left;direction:ltr') + ';font-weight:900;font-size:26px;line-height:1.4;' + fill + fxCss + '">' + esc(head) + '</div>'
         + '</div>';
       var est = $('#cp-est');
       if (est) {
-        var en = (typeof C !== 'undefined' && C.lang === 'en');
         var n = parseInt(d.count, 10) || 0, q = (d.img_q === 'medium') ? 'medium' : 'high', ic = (typeof C !== 'undefined' && C.imgCost) ? C.imgCost[q] : null;
-        if (ic && n) est.innerHTML = (en ? 'Est. image cost' : 'تكلفة الصور التقديرية') + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + (en ? 'text & video by usage' : 'النص والفيديو حسب الاستهلاك') + '</span>';
-        else if (C.txtCost > 0 && n) est.innerHTML = (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + (en ? 'from the average of your previous plans' : 'من متوسط خططك السابقة') + ')</span>';
-        else est.innerHTML = '<span class="text-ink-400">' + (en ? 'Cost shows after generation by actual usage.' : 'التكلفة تظهر حسب الاستهلاك بعد التوليد.') + '</span>';
-        if (ic && n && C.txtCost > 0) est.innerHTML += '<br>' + (en ? 'Est. text cost' : 'تكلفة النصوص التقديرية') + ': ~$' + (n * C.txtCost).toFixed(2);
+        if (ic && n) est.innerHTML = esc(T.estImg) + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + esc(T.estUse) + '</span>';
+        else if (C.txtCost > 0 && n) est.innerHTML = esc(T.estTxt) + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + esc(T.estAvg) + ')</span>';
+        else est.innerHTML = '<span class="text-ink-400">' + esc(T.estLater) + '</span>';
+        if (ic && n && C.txtCost > 0) est.innerHTML += '<br>' + esc(T.estTxt) + ': ~$' + (n * C.txtCost).toFixed(2);
       }
     }
     var s0 = 0; try { s0 = +(sessionStorage.getItem(key + '_s') || 0); } catch (e) {} show(dr && dr.goal ? s0 : 0);
-    function saveDraft() { lprev(); var d = collect(); d.refsFull = refs; d.prodsFull = prods; ls(key, d); clearTimeout(wzT); wzT = setTimeout(function () { try { post({ action: 'wizdraft', data: JSON.stringify(d) }); } catch (e) {} }, 3000); }
+    function saveDraft() { lprev(); var d = collect(); d.refsFull = refs; d.prodsFull = prods; d._t = Date.now(); ls(key, d); clearTimeout(wzT); wzT = setTimeout(function () { post({ action: 'wizdraft', data: JSON.stringify(d) }).catch(function () {}); }, 3000); }
     W.addEventListener('input', saveDraft); W.addEventListener('change', saveDraft);
     $('#cp-refs').addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (!b) return; refs.splice(+b.dataset.rm, 1); paintRefs(); saveDraft(); if (typeof syncPresets === 'function') syncPresets(); });
     // صور المنتج: حذف، مكتبة، رفع (6 كحد أقصى)
@@ -183,10 +187,10 @@
     else if (prodLib) prodLib.style.display = 'none';
     var prodIn = $('#cp-prod-in');
     if (prodIn) prodIn.addEventListener('change', function () {
-      var all = [].slice.call(this.files); this.value = ''; var room = 6 - prods.length; if (room <= 0) return toast(T.refMax, 'error');
+      var all = [].slice.call(this.files); this.value = ''; var room = 6 - prods.length; if (room <= 0) return toast(T.refMaxP, 'error');
       Promise.all(all.slice(0, room).map(shrink)).then(function (fs) { if (!fs.length) return;
         toast(T.uploading, 'info');
-        return post({ action: 'ref' }, fs).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); prods = prods.concat(j.items); paintProds(); saveDraft(); toast(T.uploaded); }); }).catch(function () { toast(T.err, 'error'); });
+        return post({ action: 'ref' }, fs).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); prods = prods.concat(j.items); paintProds(); saveDraft(); upMsg(j); }); }).catch(function () { toast(T.err, 'error'); });
     });
     // PDF مرجعي: كل صفحة تتحول لصورة JPEG في المتصفح، فالذكاء الاصطناعي يشوفها زي الصور بالظبط
     function pdfPages(f, max) { return window.extractKit.loadPdf().then(function (lib) { return f.arrayBuffer().then(function (b) { return lib.getDocument({ data: b }).promise; }); }).then(function (doc) {
@@ -212,7 +216,7 @@
       .then(function (fs) { return Promise.all(fs.slice(0, room).map(shrink)); })
       .then(function (fs) { if (!fs.length) return;
       toast(T.uploading, 'info');
-      return post({ action: 'ref' }, fs).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); refs = refs.concat(j.items); paintRefs(); saveDraft(); toast(T.uploaded); }); }).catch(function () { toast(T.err, 'error'); });
+      return post({ action: 'ref' }, fs).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); refs = refs.concat(j.items); paintRefs(); saveDraft(); upMsg(j); }); }).catch(function () { toast(T.err, 'error'); });
     });
     // نماذج مرجعية جاهزة: اختيار محلي فقط - تُقرأ من القرص وقت التوليد، ولا تُضاف لمكتبة الوسائط
     function syncPresets() {
@@ -277,11 +281,12 @@
   function paintProg(s, note) {
     P = Object.assign(P, s);
     var pct = P.count ? Math.round(100 * P.ready / P.count) : 0, txt; if (P.status === 'review' || P.status === 'done') pct = 100;
-    if (P.status === 'generating') txt = P.stage === 'visual' ? T.stVisual : P.stage === 'outline' ? T.stOutline : fmt(T.stPosts, P.ready, P.count);
+    if (P.status === 'generating') txt = P.stage === 'regen' ? T.stRegen : P.stage === 'visual' ? T.stVisual : P.stage === 'outline' ? T.stOutline : fmt(T.stPosts, P.ready, P.count);
     else if (P.status === 'paused') txt = T.stPaused; else if (P.status === 'topics') txt = fmt(T.stTopics || 'راجع الأفكار (%s) واحذف ما لا تريده، ثم ولّد النصوص', P.topics || P.count); else txt = T.stReview;
     var live = P.status === 'generating', secs = live && P._t0 ? Math.round((Date.now() - P._t0) / 1000) : 0;
     prog.innerHTML = '<div class="flex flex-wrap items-center gap-3">' + (live ? '<span class="w-4 h-4 rounded-full border-2 border-brand-600 border-t-transparent animate-spin"></span>' : '') + '<b class="text-ink-900">' + esc(txt) + '</b>' + (live && secs > 5 ? '<span class="text-xs text-ink-400 tabular-nums">' + esc(fmt(T.elapsed, secs)) + (P.busy ? ' · ' + esc(T.busyBg) : '') + '</span>' : '') + '<span class="flex-1"></span>'
-      + (P.status === 'topics' ? '<button type="button" id="cp-genposts" class="btn-primary !py-1.5">' + esc(fmt(T.genPosts || 'ولّد النصوص للأفكار المعتمدة (%s)', P.topics || P.count)) + ' ←</button>' : '')
+      + (P.status === 'topics' ? '<button type="button" id="cp-genposts" class="btn-primary !py-1.5">' + esc(fmt(T.genPosts || 'ولّد النصوص للأفكار المعتمدة (%s)', P.topics || P.count)) + fwd + '</button>' : '')
+      + (P.status === 'review' && !P.held && left() ? '<button type="button" id="cp-resume" class="btn-primary !py-1.5">' + esc(fmt(T.contGen, left())) + '</button>' : '')
       + (P.held ? '<span class="text-xs font-bold text-amber-700 bg-amber-50 rounded-full px-2.5 py-1">' + esc(T.held) + '</span><button type="button" id="cp-unhold" class="btn-primary !py-1.5">▶ ' + esc(T.resumeH) + '</button>' : (live ? '<button type="button" id="cp-hold" class="btn-ghost !py-1.5">⏸ ' + esc(T.pause) + '</button>' : ''))
       + (!P.held && (P.status === 'paused' || (P.status === 'generating' && P.error)) ? '<button type="button" id="cp-resume" class="btn-primary !py-1.5">' + esc(T.resume) + '</button>' : '') + ((P.status === 'generating' || P.status === 'paused') ? '<button type="button" id="cp-stop" class="btn-ghost !py-1.5 !text-rose-600 hover:!bg-rose-50">' + esc(T.stop) + '</button>' : '') + '</div>'
       + '<div class="mt-2 h-2 rounded-full bg-ink-100 overflow-hidden">' + (live && !pct ? '<div class="h-full w-1/3 bg-brand-600 rounded-full animate-pulse"></div>' : '<div class="h-full bg-brand-600 transition-all" style="width:' + pct + '%"></div>') + '</div>'
@@ -291,6 +296,7 @@
       + (note ? '<p class="text-xs text-amber-700 mt-2">' + esc(note) + '</p>' : (P.status === 'generating' ? '<p class="text-xs text-ink-500 mt-2">' + esc(T.bg) + '</p>' : ''));
     scrollLog();
   }
+  function left() { return (P.queue || []).filter(function (x) { return !x.skipped; }).length; } // أفكار لم تُكتب بعد أن أوقف المستخدم التوليد
   function queueHtml() { var q = P.queue || []; if (!q.length || !(P.status === 'generating' || P.status === 'paused' || P.status === 'topics')) return '';
     var first = true;
     return '<details class="mt-3" open><summary class="cursor-pointer text-xs font-bold text-ink-500">' + esc(T.queueT) + ' (' + q.length + ')</summary><ol class="mt-1 max-h-56 overflow-y-auto rounded-xl border border-ink-100 divide-y divide-ink-100 text-sm">'
@@ -321,14 +327,16 @@
         paintProg({}, T.offline); setTimeout(function () { post({ action: 'status' }).then(function (s) { if (s.ok) paintProg(s); running = false; loop(); }).catch(function () { running = false; setTimeout(loop, 15000); }); }, 5000); });
     })();
   }
+  function failT(b) { return function () { if (b) b.disabled = false; toast(T.offline, 'error'); }; }
+  function act(b, d, ok) { if (b) b.disabled = true; return post(d).then(function (j) { if (b) b.disabled = false; if (!j || !j.ok) return toast((j && j.error) || T.err, 'error'); ok(j); }).catch(failT(b)); } // زر → طلب → خطأ ظاهر دائمًا
   window.addEventListener('online', function () { paintProg({}); loop(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) post({ action: 'status' }).then(function (j) { if (j.ok) { paintProg(j); load(); loop(); } }); });
-  document.addEventListener('click', function (e) { if (e.target.id === 'cp-hold') post({ action: 'pause' }).then(function (j) { if (j && j.ok) paintProg(j); }); });
-  document.addEventListener('click', function (e) { if (e.target.id === 'cp-unhold') post({ action: 'resume' }).then(function () { post({ action: 'status' }).then(function (j) { if (j.ok) { paintProg(j); loop(); } }); }); });
-  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.cp-skip'); if (!b) return; b.disabled = true; post({ action: 'skip', id: b.dataset.id, on: b.dataset.on }).then(function (j) { if (j && j.ok) { paintProg(j); load(); } else b.disabled = false; }); });
-  document.addEventListener('click', function (e) { if (e.target.id === 'cp-resume') post({ action: 'resume' }).then(function () { P.status = 'generating'; P.error = ''; paintProg({}); loop(); }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) post({ action: 'status' }).then(function (j) { if (j.ok) { paintProg(j); load(); loop(); } }).catch(function () {}); });
+  document.addEventListener('click', function (e) { if (e.target.id === 'cp-hold') act(e.target, { action: 'pause' }, paintProg); });
+  document.addEventListener('click', function (e) { if (e.target.id === 'cp-unhold') act(e.target, { action: 'resume' }, function (j) { paintProg(j); loop(); load(); }); });
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.cp-skip'); if (!b) return; act(b, { action: 'skip', id: b.dataset.id, on: b.dataset.on }, function (j) { paintProg(j); load(); }); });
+  document.addEventListener('click', function (e) { if (e.target.id === 'cp-resume') act(e.target, { action: 'resume' }, function (j) { paintProg(j); loop(); }); });
   document.addEventListener('click', function (e) { var g = e.target.closest && e.target.closest('#cp-genposts'); if (!g) return; g.disabled = true; post({ action: 'genposts' }).then(function (j) { if (!j.ok) { g.disabled = false; return toast(j.error || T.err, 'error'); } P.status = 'generating'; P.stage = 'posts'; paintProg(j); paint(); loop(); }).catch(function () { g.disabled = false; toast(T.offline, 'error'); }); });
-  document.addEventListener('click', function (e) { if (e.target.id === 'cp-stop') { (window.fxAsk ? fxAsk(T.stopAsk, { danger: true, ok: T.stopOk || undefined }) : Promise.resolve(confirm(T.stopAsk))).then(function (ok) { if (!ok) return; post({ action: 'stop' }).then(function (j) { if (j && j.ok) { running = false; P.status = 'review'; if (j.log) P.log = j.log; paintProg(j); load(); } }); }); } });
+  document.addEventListener('click', function (e) { if (e.target.id === 'cp-stop') { (window.fxAsk ? fxAsk(T.stopAsk, { danger: true, ok: T.stopOk || undefined }) : Promise.resolve(confirm(T.stopAsk))).then(function (ok) { if (!ok) return; act(e.target, { action: 'stop' }, function (j) { running = false; paintProg(j); load(); }); }); } });
 
   /* ---------- المراجعة ---------- */
   var list = $('#cp-list'), bar = $('#cp-bar');
@@ -338,8 +346,8 @@
     var meta = field === 'linkedin' ? fmt(T.words, words(text)) : field === 'x' ? fmt(T.chars, [].slice.call(text || '').length) : '';
     return '<section class="rounded-xl border border-ink-200 p-3 min-w-0"><div class="flex items-center gap-2 mb-1"><b class="text-xs text-ink-500">' + esc(label) + '</b><span class="text-[11px] ' + (field === 'x' && [].slice.call(text || '').length > 280 ? 'text-red-600' : 'text-ink-400') + '">' + esc(meta) + '</span><span class="flex-1"></span>'
       + '<button type="button" data-copy="' + field + '" class="text-xs link">' + esc(T.copy) + '</button>' + (it.status === 'draft' || it.status === 'approved' || it.status === 'rejected' ? ' <button type="button" data-edit="' + field + '" class="text-xs link">' + esc(T.edit) + '</button>' : '')
-      + (['linkedin', 'x', 'headline', 'image_prompt'].indexOf(field) >= 0 && ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? ' <button type="button" data-refield="' + field + '" class="text-xs link" title="' + esc(T.reField || 'إعادة توليد هذا الحقل فقط') + '">↻ ' + esc(T.reFieldBtn) + '</button>' : '')
-      + ((field === 'image_prompt' || field === 'video_prompt') && ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? ' <button type="button" data-gen1="' + (field === 'image_prompt' ? 'image' : 'video') + '" class="text-xs font-semibold text-brand-700 hover:underline">' + esc(T.genOne) + '</button>' : '') + '</div>'
+      + (C.canAi && ['linkedin', 'x', 'headline', 'image_prompt'].indexOf(field) >= 0 && ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? ' <button type="button" data-refield="' + field + '" class="text-xs link" title="' + esc(T.reField || 'إعادة توليد هذا الحقل فقط') + '">↻ ' + esc(T.reFieldBtn) + '</button>' : '')
+      + (C.canAi && (field === 'image_prompt' || field === 'video_prompt') && ['draft', 'approved'].indexOf(it.status) >= 0 ? ' <button type="button" data-gen1="' + (field === 'image_prompt' ? 'image' : 'video') + '" class="text-xs font-semibold text-brand-700 hover:underline">' + esc(T.genOne) + '</button>' : '') + '</div>'
       + '<div class="cp-txt text-sm whitespace-pre-wrap break-words" ' + (en ? 'dir="ltr"' : 'dir="auto"') + '>' + esc(text) + '</div>'
       + ((field === 'image_prompt' || field === 'video_prompt') && C.lang !== 'en' ? '<p class="text-[11px] text-ink-400 mt-1">' + esc(T.enNote) + '</p>' : '')
       + (field === 'image_prompt' ? refStrip(it) : '')
@@ -370,42 +378,44 @@
     var st = it.ref_ov
       ? { products: (it.ref_ov.products || []).slice(), refs: (it.ref_ov.refs || []).slice(), presets: (it.ref_ov.presets || []).slice() }
       : { products: (src.products || []).slice(), refs: (src.refs || []).slice(), presets: (src.presets || []).slice() };
+    var usePlan = !it.ref_ov, back = document.activeElement; // usePlan: المنشور يتبع مراجع الحملة حتى لو تغيّرت
     var ov = document.createElement('div');
     ov.className = 'fixed inset-0 z-50 flex items-center justify-center p-4';
     ov.style.background = 'rgba(8,21,16,.55)';
-    function chip(r, grp) { return '<span class="relative inline-block"><img src="' + esc(r.thumb) + '" class="w-16 h-20 object-cover rounded-xl border border-ink-200" alt=""><button type="button" data-rmv="' + grp + '" data-id="' + r.id + '" class="absolute -top-1.5 -end-1.5 w-6 h-6 rounded-full bg-white border border-ink-200 text-xs leading-none">×</button></span>'; }
+    function chip(r, grp) { return '<span class="relative inline-block"><img src="' + esc(r.thumb) + '" class="w-16 h-20 object-cover rounded-xl border border-ink-200" alt=""><button type="button" data-rmv="' + grp + '" data-id="' + r.id + '" class="absolute -top-1.5 -end-1.5 w-6 h-6 rounded-full bg-white border border-ink-200 text-xs leading-none" aria-label="' + esc(T.remove) + '">×</button></span>'; }
     function render() {
       ov.querySelector('[data-prodbox]').innerHTML = st.products.map(function (r) { return chip(r, 'products'); }).join('') || '<span class="text-xs text-ink-400">' + esc(T.refNoProd || 'لا صورة منتج') + '</span>';
       ov.querySelector('[data-refbox]').innerHTML = st.refs.map(function (r) { return chip(r, 'refs'); }).join('') || '<span class="text-xs text-ink-400">' + esc(T.refsNone || 'لا توجد صور مرجعية') + '</span>';
       Array.prototype.forEach.call(ov.querySelectorAll('[data-pre]'), function (b) { b.classList.toggle('ring-2', st.presets.indexOf(b.dataset.pre) >= 0); b.classList.toggle('ring-brand-500', st.presets.indexOf(b.dataset.pre) >= 0); });
     }
-    ov.innerHTML = '<div class="card w-full max-w-lg max-h-[90vh] overflow-auto p-5" role="dialog">'
-      + '<div class="flex items-center gap-2 mb-1"><b class="text-ink-900">' + esc(T.refsEditTitle || 'مراجع هذا المنشور') + '</b><span class="badge ms-1">#' + it.seq + '</span><button type="button" data-x class="btn-ghost !py-1 !px-2 ms-auto">×</button></div>'
+    ov.innerHTML = '<div class="card w-full max-w-lg max-h-[90vh] overflow-auto p-5" role="dialog" aria-modal="true" aria-label="' + esc(T.refsEditTitle) + '">'
+      + '<div class="flex items-center gap-2 mb-1"><b class="text-ink-900">' + esc(T.refsEditTitle || 'مراجع هذا المنشور') + '</b><span class="badge ms-1">#' + it.seq + '</span><button type="button" data-x class="btn-ghost !py-1 !px-2 ms-auto" aria-label="' + esc(T.close) + '">×</button></div>'
       + '<p class="text-xs text-ink-500 mb-4">' + esc(T.refsEditHint || 'صور خاصة بهذا المنشور فقط تتجاوز مراجع الحملة عند توليد الصورة. المنتج يظهر كما هو، والمراجع للستايل فقط.') + '</p>'
-      + '<div class="mb-4"><div class="flex items-center gap-2 mb-2"><b class="text-xs text-emerald-700">🛍️ ' + esc(T.refProductSec || 'صورة المنتج') + '</b><label class="text-xs link ms-auto cursor-pointer">' + esc(T.refUpload || 'رفع صورة') + '<input type="file" accept="image/*" multiple data-up="products" class="hidden"></label></div><div data-prodbox class="flex flex-wrap gap-2"></div></div>'
-      + '<div class="mb-4"><div class="flex items-center gap-2 mb-2"><b class="text-xs text-ink-700">' + esc(T.refStyleSec || 'مراجع الستايل') + '</b><label class="text-xs link ms-auto cursor-pointer">' + esc(T.refUpload || 'رفع صورة') + '<input type="file" accept="image/*" multiple data-up="refs" class="hidden"></label></div><div data-refbox class="flex flex-wrap gap-2 mb-2"></div>'
-      + '<div class="text-[11px] text-ink-400 mb-1">' + esc(T.refPresets || 'نماذج جاهزة') + '</div><div class="flex flex-wrap gap-2">' + ['1', '2', '3', '4', '5'].map(function (k) { return '<button type="button" data-pre="' + k + '" class="rounded-lg overflow-hidden border border-ink-200"><img src="' + presetThumb(k) + '" class="w-12 h-14 object-cover" alt=""></button>'; }).join('') + '</div></div>'
+      + '<div class="mb-4"><div class="flex items-center gap-2 mb-2"><b class="text-xs text-emerald-700">🛍️ ' + esc(T.refProductSec || 'صورة المنتج') + '</b><label class="text-xs link ms-auto cursor-pointer">' + esc(T.refUpload || 'رفع صورة') + '<input type="file" accept="image/*" multiple data-up="products" class="sr-only"></label></div><div data-prodbox class="flex flex-wrap gap-2"></div></div>'
+      + '<div class="mb-4"><div class="flex items-center gap-2 mb-2"><b class="text-xs text-ink-700">' + esc(T.refStyleSec || 'مراجع الستايل') + '</b><label class="text-xs link ms-auto cursor-pointer">' + esc(T.refUpload || 'رفع صورة') + '<input type="file" accept="image/*" multiple data-up="refs" class="sr-only"></label></div><div data-refbox class="flex flex-wrap gap-2 mb-2"></div>'
+      + '<div class="text-[11px] text-ink-400 mb-1">' + esc(T.refPresets || 'نماذج جاهزة') + '</div><div class="flex flex-wrap gap-2">' + ['1', '2', '3', '4', '5'].map(function (k) { return '<button type="button" data-pre="' + k + '" aria-label="' + esc(T.refPresets) + ' ' + k + '" class="rounded-lg overflow-hidden border border-ink-200"><img src="' + presetThumb(k) + '" class="w-12 h-14 object-cover" alt=""></button>'; }).join('') + '</div></div>'
       + '<div class="flex flex-wrap gap-2 pt-2 border-t border-ink-100"><button type="button" data-save class="btn-primary !py-1.5">' + esc(T.save || 'حفظ') + '</button><button type="button" data-reset class="btn-ghost !py-1.5">' + esc(T.refUsePlan || 'استخدم مراجع الحملة') + '</button><button type="button" data-x class="btn-ghost !py-1.5 ms-auto">' + esc(T.cancel || 'إلغاء') + '</button></div></div>';
-    function close() { document.body.removeChild(ov); document.body.style.overflow = ''; }
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); close(); return; } if (e.key !== 'Tab') return; var fs = [].slice.call(ov.querySelectorAll('button,input')), a = fs[0], z = fs[fs.length - 1]; if (!ov.contains(document.activeElement)) { e.preventDefault(); a.focus(); } else if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
+    function close() { document.removeEventListener('keydown', onKey); if (ov.parentNode) ov.parentNode.removeChild(ov); document.body.style.overflow = ''; if (back && back.isConnected) back.focus(); }
     ov.addEventListener('click', function (e) {
       if (e.target === ov || e.target.closest('[data-x]')) return close();
       var b;
-      if ((b = e.target.closest('[data-rmv]'))) { var g = b.dataset.rmv; st[g] = st[g].filter(function (r) { return String(r.id) !== b.dataset.id; }); render(); return; }
-      if ((b = e.target.closest('[data-pre]'))) { var k = b.dataset.pre, i = st.presets.indexOf(k); if (i >= 0) st.presets.splice(i, 1); else st.presets.push(k); render(); return; }
-      if (e.target.closest('[data-reset]')) { st = { products: (src.products || []).slice(), refs: (src.refs || []).slice(), presets: (src.presets || []).slice() }; render(); return; }
+      if ((b = e.target.closest('[data-rmv]'))) { var g = b.dataset.rmv; usePlan = false; st[g] = st[g].filter(function (r) { return String(r.id) !== b.dataset.id; }); render(); return; }
+      if ((b = e.target.closest('[data-pre]'))) { usePlan = false; var k = b.dataset.pre, i = st.presets.indexOf(k); if (i >= 0) st.presets.splice(i, 1); else st.presets.push(k); render(); return; }
+      if (e.target.closest('[data-reset]')) { usePlan = true; st = { products: (src.products || []).slice(), refs: (src.refs || []).slice(), presets: (src.presets || []).slice() }; render(); return; }
       if (e.target.closest('[data-save]')) {
         var payload = { refs: st.refs.map(function (r) { return r.id; }), products: st.products.map(function (r) { return r.id; }), presets: st.presets };
         b = e.target.closest('[data-save]'); b.disabled = true;
-        post({ action: 'itemrefs', id: it.id, refs: JSON.stringify(payload) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } if (j.item) Object.assign(it, j.item); close(); paint(); toast(T.saved); }).catch(function () { b.disabled = false; toast(T.offline, 'error'); });
+        post({ action: 'itemrefs', id: it.id, refs: usePlan ? 'null' : JSON.stringify(payload) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } if (j.item) Object.assign(it, j.item); close(); paint(); toast(T.saved); }).catch(function () { b.disabled = false; toast(T.offline, 'error'); });
         return;
       }
     });
     ov.addEventListener('change', function (e) {
       var inp = e.target.closest('[data-up]'); if (!inp || !inp.files.length) return;
-      var grp = inp.dataset.up, files = [].slice.call(inp.files).slice(0, 6); inp.value = '';
-      toast(T.uploading || 'جارٍ الرفع…'); post({ action: 'ref' }, files).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); (j.items || []).forEach(function (m) { st[grp].push({ id: m.id, thumb: m.thumb, full: m.thumb }); }); render(); }).catch(function () { toast(T.err, 'error'); });
+      var grp = inp.dataset.up, room = 6 - st[grp].length, files = [].slice.call(inp.files).slice(0, Math.max(0, room)); inp.value = ''; if (!files.length) return toast(fmt(T.refMax6, 6), 'error');
+      toast(T.uploading || 'جارٍ الرفع…'); post({ action: 'ref' }, files).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); usePlan = false; (j.items || []).forEach(function (m) { st[grp].push({ id: m.id, thumb: m.thumb, full: m.full || m.thumb }); }); render(); upMsg(j); }).catch(function () { toast(T.err, 'error'); });
     });
-    document.body.appendChild(ov); document.body.style.overflow = 'hidden'; render();
+    document.body.appendChild(ov); document.body.style.overflow = 'hidden'; render(); document.addEventListener('keydown', onKey); ov.querySelector('[data-x]').focus();
   }
   function card(it) {
     var t = it.topic || {}, st = it.status, ready = it.linkedin != null;
@@ -427,13 +437,13 @@
       + ((it.qc || []).length ? '<details class="cpx-qc"><summary>⚠ ' + esc(T.qc) + ' (' + it.qc.length + ')</summary><p>' + it.qc.map(esc).join(' · ') + '</p></details>' : '')
       + '<nav class="cpx-tabs">' + tabs.map(function (x) { return '<button type="button" class="cpx-tab' + (x[0] === cur ? ' on' : '') + '" data-cpx-tab="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</nav>'
       + tabs.map(function (x) { return '<div class="cpx-pane' + (x[0] === cur ? ' on' : '') + '" data-cpx-pane="' + x[0] + '">' + block(x[0] === 'image_prompt' && it.headline ? x[1] + ' - «' + it.headline + '»' : x[1], x[2], x[0], it, x[3]) + '</div>'; }).join('');
-    if ((it.carousel || []).length) h += '<details class="cpx-car"><summary><span>' + esc(T.car) + ' (' + it.carousel.length + ')</span>' + (['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="cpx-link ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="cpx-slides">'
+    if ((it.carousel || []).length) h += '<details class="cpx-car"><summary><span>' + esc(T.carL) + ' (' + it.carousel.length + ')</span>' + (C.canAi && ['draft', 'approved'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="cpx-link ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="cpx-slides">'
       + it.carousel.map(function (s, i) { return '<li><small>' + (i + 1) + ' · ' + esc(s.role) + '</small><b>' + esc(s.title) + '</b><span>' + esc(s.body) + '</span></li>'; }).join('') + '</ol></details>';
     h += media + '</div></div><footer class="cpx-foot">';
     if (st === 'draft' || st === 'rejected') h += '<button type="button" data-st="approved" class="cpx-btn cpx-ok">✓ ' + esc(T.toBankOne) + '</button>';
     if (st === 'draft' || st === 'approved') h += '<button type="button" data-st="rejected" class="cpx-btn">' + esc(T.reject) + '</button>';
     if (st === 'approved' || st === 'rejected') h += '<button type="button" data-st="draft" class="cpx-btn">' + esc(T.undo) + '</button>';
-    if (['draft', 'rejected', 'approved'].indexOf(st) >= 0) h += '<button type="button" data-regen class="cpx-btn">↻ ' + esc(T.regen) + '</button>';
+    if (C.canAi && ['draft', 'rejected', 'approved'].indexOf(st) >= 0) h += '<button type="button" data-regen class="cpx-btn">↻ ' + esc(T.regen) + '</button>';
     if ((st === 'draft' || st === 'rejected') && prevIds.indexOf(+it.id) >= 0) h += '<button type="button" data-unregen class="cpx-btn">' + esc(T.unregen) + '</button>';
     return h + '</footer></article>';
   }
@@ -471,10 +481,18 @@
       + '<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]">' + [t.service, t.audience, t.objective, t.category].filter(Boolean).map(function (x) { return '<span class="rounded-full bg-ink-50 border border-ink-200 px-2 py-0.5 text-ink-600">' + esc(x) + '</span>'; }).join('') + '</div></div>'
       + '<button type="button" data-deltopic class="btn-ghost !py-1 !px-2 text-rose-600 shrink-0" title="' + esc(T.rejectTopic || 'رفض الفكرة') + '">🗑</button></div></article>';
   }
+  function selectable(i) { return i.linkedin != null && ['draft', 'approved', 'rejected'].indexOf(i.status) >= 0; }
+  function visItems() { var v = items.filter(function (i) { return !filter || (filter === 'qc' ? (i.qc || []).length : i.status === filter); }); if (query) { var qq = query.toLowerCase(); v = v.filter(function (i) { return itemText(i).indexOf(qq) >= 0; }); } return v; }
+  // ما سيُولَّد فعلًا: عدد المنشورات وعدد الصور (يستبعد المرفوض وما هو قيد التوليد)
+  function genPlan(ids, k) { var o = { n: 0, imgs: 0 }; ids.forEach(function (id) { var i = items.find(function (x) { return x.id === +id; }); if (!i || i.linkedin == null || ['draft', 'approved'].indexOf(i.status) < 0) return; if (((jobs[i.id] || {})[k] || {}).busy) return; var c = k === 'carousel' ? Math.min(5, (i.carousel || []).length) : 1; if (k === 'carousel' && c < 2) return; o.n++; o.imgs += c; }); return o; }
+  function askGen(ids, k) { var lab = T['k' + k[0].toUpperCase() + k.slice(1)], g = genPlan(ids, k); if (!g.n) return toast(T.genZero, 'error');
+    var msg = k === 'carousel' ? fmt(T.genAskCar, g.imgs, g.n) : fmt(T.genAsk, lab, g.n);
+    if (k !== 'video' && P && P.imgPrice) msg += ' ' + fmt(T.estCost, (g.imgs * P.imgPrice).toFixed(2)); // تقدير بسعر حقيقي فقط
+    ask(msg).then(function (ok) { if (!ok) return; post({ action: 'gen', ids: JSON.stringify(ids), kind: k }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); if (!j.n) return toast(T.genNone, 'info'); toast(fmt(T.genAdded, j.n)); jobs = j.jobs.items || {}; load(); genLoop(); }).catch(failT()); }); }
   function paint() {
     if (P.status === 'topics') { list.className = 'space-y-2 pb-28'; var ts = items.slice().sort(function (a, b) { return a.seq - b.seq; }); list.innerHTML = '<div class="rounded-xl bg-brand-50 border border-brand-200 p-3 text-sm text-brand-800 mb-2">' + esc(T.topicsHint || 'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).') + '</div>' + ts.map(topicCard).join(''); bar.classList.add('hidden'); fl.classList.add('hidden'); return; }
-    var vis = items.filter(function (i) { return !filter || (filter === 'qc' ? (i.qc || []).length : i.status === filter); });
-    if (query) { var qq = query.toLowerCase(); vis = vis.filter(function (i) { return itemText(i).indexOf(qq) >= 0; }); }
+    var vis = visItems(), vok = {}; vis.forEach(function (i) { if (selectable(i)) vok[i.id] = 1; }); Object.keys(sel).forEach(function (k) { if (!vok[k]) delete sel[k]; }); // لا يبقى محدَّدًا ما لا يراه المستخدم
+    var ca = $('#cp-all'); if (ca) { var nv = Object.keys(vok).length, ns = Object.keys(sel).length; ca.checked = nv > 0 && ns === nv; ca.indeterminate = ns > 0 && ns < nv; }
     list.className = (view === 'grid' ? 'cpx-grid pb-28' : 'cpx-list pb-28');
     list.innerHTML = vis.length ? vis.map(card).join('') : (items.length ? '<div class="card"><div class="ds-empty"><div class="ds-empty-ico">' + (window.uic ? uic('inbox', 'w-6 h-6') : '') + '</div>' + esc(query ? (T.noMatch || 'لا نتائج للبحث') : T.emptyHere || '') + '</div></div>' : '');
     var ready = items.filter(function (i) { return i.linkedin != null; }).length; bar.classList.toggle('hidden', !ready);
@@ -483,29 +501,24 @@
       sx.innerHTML = [[items.length, T.stTotal || 'منشورات الخطة', '#078A4C'], [ready, T.stReady || 'نصوص جاهزة', '#078A4C'], [md, T.stMedia || 'صور وفيديوهات', '#078A4C'], [ap2, T.stApproved || 'معتمدة', '#147A4D']].map(function (x) { return '<div class="s" style="--ac:' + x[2] + '"><b>' + x[0] + '</b><span>' + esc(x[1]) + '</span></div>'; }).join(''); }
     var n = Object.keys(sel).length, ap = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'published'].indexOf(i.status) >= 0; }).length;
     fl.classList.toggle('hidden', !n); $('#cp-fn').textContent = fmt(T.fSel, n);
-    var tb = $('#cp-tobank'); tb.classList.toggle('hidden', !ap); tb.textContent = fmt(T.nApproved, ap) + ' ←';
+    var tb = $('#cp-tobank'); tb.classList.toggle('hidden', !ap); tb.textContent = fmt(T.nApproved, ap) + fwd;
   }
   var prevIds = [];
-  function load() { return post({ action: 'items' }).then(function (j) { if (!j || !j.ok) { (window.aiToast || alert)((j && j.error) || T.err, 'error'); return; } items = j.items; prevIds = (j.prev || []).map(Number); (function () { var fs = document.getElementById('cp-f'); if (!fs) return; [].forEach.call(fs.options, function (o) { if (!o.dataset.l) o.dataset.l = o.textContent; var v = o.value, n = items.filter(function (i) { return i.linkedin != null && (!v || (v === 'qc' ? (i.qc || []).length : i.status === v)); }).length; o.textContent = o.dataset.l + ' (' + n + ')'; }); })(); jobs = (j.jobs || {}).items || {}; if ((j.jobs || {}).pending) genLoop(); Object.keys(sel).forEach(function (k) { if (!items.some(function (i) { return i.id == k; })) delete sel[k]; }); paint(); }); }
+  function load() { return post({ action: 'items' }).then(function (j) { if (!j || !j.ok) { (window.aiToast || alert)((j && j.error) || T.err, 'error'); return; } items = j.items; prevIds = (j.prev || []).map(Number); (function () { var fs = document.getElementById('cp-f'); if (!fs) return; [].forEach.call(fs.options, function (o) { if (!o.dataset.l) o.dataset.l = o.textContent; var v = o.value, n = items.filter(function (i) { return i.linkedin != null && (!v || (v === 'qc' ? (i.qc || []).length : i.status === v)); }).length; o.textContent = o.dataset.l + ' (' + n + ')'; }); })(); jobs = (j.jobs || {}).items || {}; if ((j.jobs || {}).pending) genLoop(); if (editing()) return; Object.keys(sel).forEach(function (k) { if (!items.some(function (i) { return i.id == k; })) delete sel[k]; }); paint(); }).catch(function () {}); }
+  function editing() { return !!$('.cp-ed textarea', list); } // تحديث الخلفية لا يمحو نصًا يكتبه المستخدم الآن
   function setSt(ids, st, sure) { if (st === 'approved' && !sure && ids.some(function (id) { var it = items.filter(function (i) { return i.id == id; })[0]; return it && ((it.qc || []).length || !String(it.x || '').trim()); })) return (window.fxAsk ? fxAsk(T.apAsk) : Promise.resolve(confirm(T.apAsk))).then(function (ok) { if (ok) return setSt(ids, st, true); });
-    return post({ action: 'set', ids: JSON.stringify(ids), status: st }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); ids.forEach(function (id) { delete sel[id]; }); load(); }).catch(function () { toast(T.offline, 'error'); }); }
+    return post({ action: 'set', ids: JSON.stringify(ids), status: st }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); ids.forEach(function (id) { delete sel[id]; }); load(); return j; }).catch(function () { toast(T.offline, 'error'); }); }
   $('#cp-f').addEventListener('change', function () { filter = this.value; paint(); });
   (function () { var qi = $('#cp-q'); if (qi) { var qt; qi.addEventListener('input', function () { clearTimeout(qt); var v = this.value; qt = setTimeout(function () { query = v.trim(); paint(); }, 200); }); }
     var vl = $('#cp-v-list'), vg = $('#cp-v-grid'); function setView(x) { view = x; if (vl) { vl.classList.toggle('bg-brand-50', x === 'list'); vl.classList.toggle('text-brand-700', x === 'list'); } if (vg) { vg.classList.toggle('bg-brand-50', x === 'grid'); vg.classList.toggle('text-brand-700', x === 'grid'); } try { localStorage.setItem('cp_view', x); } catch (e) {} paint(); }
     try { var sv = localStorage.getItem('cp_view'); if (sv) view = sv; } catch (e) {}
     if (vl) vl.addEventListener('click', function () { setView('list'); }); if (vg) vg.addEventListener('click', function () { setView('grid'); }); setView(view); })();
-  $('#cp-all').addEventListener('change', function () { var on = this.checked; sel = {}; if (on) items.forEach(function (i) { if (i.linkedin != null && ['draft', 'approved', 'rejected'].indexOf(i.status) >= 0 && (!filter || (filter === 'qc' ? (i.qc || []).length : i.status === filter))) sel[i.id] = 1; }); paint(); });
+  $('#cp-all').addEventListener('change', function () { var on = this.checked; sel = {}; if (on) visItems().forEach(function (i) { if (selectable(i)) sel[i.id] = 1; }); paint(); });
   fl.addEventListener('click', function (e) {
     var b = e.target.closest('[data-bulk]'), ids = Object.keys(sel).map(Number);
-    if (b) { var st = b.dataset.bulk; return setSt(ids, st).then(function () { if (st === 'approved') toast(fmt(T.sent, ids.length)); }); }
+    if (b) { var st = b.dataset.bulk; return setSt(ids, st).then(function (j) { if (j && j.ok && st === 'approved') toast(fmt(T.sent, j.n)); }); }
     if (e.target.closest('#cp-fx')) { sel = {}; return paint(); }
-    var g = e.target.closest('[data-gen]'); if (!g) return; var k = g.dataset.gen, lab = T['k' + k[0].toUpperCase() + k.slice(1)];
-    // الكاروسيل = 5 صور لكل منشور؛ نؤكّد بوضوح على إجمالي الصور والتكلفة قبل التوليد المكلف
-    var msg = k === 'carousel' ? fmt(T.genAskCar || 'سيولّد الكاروسيل 5 صور لكل منشور = %s صورة إجمالاً، وتُخصم من رصيد مزوّد الصور. متابعة؟', ids.length * 5, ids.length) : fmt(T.genAsk, lab, ids.length);
-    // تقدير تكلفة مشروط بتوفّر سعر حقيقي فقط (لا أرقام مخترعة)
-    if ((k === 'image' || k === 'carousel') && P && P.imgPrice) { var imgs = ids.length * (k === 'carousel' ? 5 : 1); msg += ' ' + fmt(T.estCost || '(تكلفة تقديرية ≈ $%s)', (imgs * P.imgPrice).toFixed(2)); }
-    (window.fxAsk ? fxAsk(msg) : Promise.resolve(confirm(msg))).then(function (ok) { if (!ok) return;
-      post({ action: 'gen', ids: JSON.stringify(ids), kind: k }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); if (!j.n) return toast(T.genNone, 'info'); toast(fmt(T.genAdded, j.n)); jobs = j.jobs.items || {}; paint(); genLoop(); }).catch(function () { toast(T.offline, 'error'); }); });
+    var g = e.target.closest('[data-gen]'); if (g) askGen(ids, g.dataset.gen);
   });
   list.addEventListener('change', function (e) { if (!e.target.classList.contains('cp-sel')) return; var id = e.target.closest('article').dataset.id; if (e.target.checked) sel[id] = 1; else delete sel[id]; paint(); });
   list.addEventListener('click', function (e) {
@@ -513,29 +526,27 @@
     var b;
     if (e.target.closest('[data-deltopic]')) { post({ action: 'deltopic', id: id }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); items = items.filter(function (x) { return x.id !== id; }); paintProg(j); paint(); }).catch(function () { toast(T.offline, 'error'); }); return; }
     if ((b = e.target.closest('[data-st]'))) return setSt([id], b.dataset.st);
-    if ((b = e.target.closest('[data-copy]'))) { navigator.clipboard.writeText(it[b.dataset.copy] || '').then(function () { toast(T.copied); }); return; }
+    if ((b = e.target.closest('[data-copy]'))) { copyText(it[b.dataset.copy] || '').then(function () { toast(T.copied); }, function () { toast(T.copyFail, 'error'); }); return; }
     if (e.target.closest('[data-ilogo-open]')) { iOpen(id); return; }
     if (e.target.closest('[data-itxt-open]')) { tOpen(id); return; }
     if (e.target.closest('[data-refedit]')) { openRefPicker(it); return; }
-    if ((b = e.target.closest('[data-fmt]'))) { post({ action: 'usefmt', id: id, kind: b.dataset.fmt }).then(function () { load(); }); return; }
-    if ((b = e.target.closest('[data-gen1]'))) { var k = b.dataset.gen1, lab = T['k' + k[0].toUpperCase() + k.slice(1)];
-      (window.fxAsk ? fxAsk(fmt(T.genAsk, lab, 1)) : Promise.resolve(confirm(fmt(T.genAsk, lab, 1)))).then(function (ok) { if (!ok) return;
-        post({ action: 'gen', ids: JSON.stringify([id]), kind: k }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); if (!j.n) return toast(T.genNone, 'info'); toast(fmt(T.genAdded, j.n)); jobs = j.jobs.items || {}; paint(); genLoop(); }).catch(function () { toast(T.offline, 'error'); }); }); return; }
-    if (e.target.closest('[data-regen]')) { (window.fxAsk ? fxAsk(T.regenAsk) : Promise.resolve(confirm(T.regenAsk))).then(function (ok) { if (!ok) return; post({ action: 'regen', id: id }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); P.status = 'generating'; load(); loop(); }); }); return; }
-    if (e.target.closest('[data-unregen]')) { post({ action: 'unregen', id: id }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); load(); }); return; }
+    if ((b = e.target.closest('[data-fmt]'))) { act(b, { action: 'usefmt', id: id, kind: b.dataset.fmt }, load); return; }
+    if ((b = e.target.closest('[data-gen1]'))) { e.preventDefault(); askGen([id], b.dataset.gen1); return; }
+    if (e.target.closest('[data-regen]')) { (window.fxAsk ? fxAsk(T.regenAsk) : Promise.resolve(confirm(T.regenAsk))).then(function (ok) { if (!ok) return; act(null, { action: 'regen', id: id }, function (j) { paintProg(j); load(); loop(); }); }); return; }
+    if (e.target.closest('[data-unregen]')) { act(e.target.closest('[data-unregen]'), { action: 'unregen', id: id }, load); return; }
     if ((b = e.target.closest('[data-refield]'))) { var fld = b.dataset.refield, ob = b.textContent; (window.fxAsk ? fxAsk(T.reFieldAsk) : Promise.resolve(confirm(T.reFieldAsk))).then(function (okk) { if (!okk) return; b.textContent = '…'; b.style.pointerEvents = 'none'; post({ action: 'refield', id: id, field: fld }).then(function (j) { b.textContent = ob; b.style.pointerEvents = ''; if (!j.ok) return toast(j.error || T.err, 'error'); if (j.item) Object.assign(it, j.item); toast(T.saved); load(); }).catch(function () { b.textContent = ob; b.style.pointerEvents = ''; toast(T.offline, 'error'); }); }); return; }
     if ((b = e.target.closest('[data-edit]'))) {
       var f = b.dataset.edit, box = $('.cp-txt', b.closest('section'));
-      var sec = b.closest('section'), mx = { linkedin: 5000, x: 600, headline: 120, image_prompt: 4000, video_prompt: 4000 }[f] || 5000; sec.classList.add('cp-editing');
+      var sec = b.closest('section'), mx = { linkedin: 6000, x: 600, headline: 120, image_prompt: 8000, video_prompt: 8000 }[f] || 6000; sec.classList.add('cp-editing');
       setTimeout(function () { var ta = $('textarea', sec); if (!ta) return; var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 90), 520) + 'px'; }; ta.addEventListener('input', fit); ta.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); paint(); } }); fit(); ta.focus(); }, 0);
-      box.outerHTML = '<div class="cp-ed"><textarea class="input text-sm" maxlength="' + mx + '" rows="' + (f === 'x' ? 3 : 8) + '" dir=""' + (f.indexOf('prompt') >= 0 ? 'ltr' : 'auto') + '">' + esc(it[f]) + '</textarea><div class="flex gap-2 mt-2"><button type="button" data-save="' + f + '" class="btn-primary !py-1">' + esc(T.save) + '</button><button type="button" data-cancel class="btn-ghost !py-1">' + esc(T.cancel) + '</button></div></div>';
+      box.outerHTML = '<div class="cp-ed"><textarea class="input text-sm" maxlength="' + mx + '" rows="' + (f === 'x' ? 3 : 8) + '" dir="' + (f.indexOf('prompt') >= 0 ? 'ltr' : 'auto') + '">' + esc(it[f]) + '</textarea><div class="flex gap-2 mt-2"><button type="button" data-save="' + f + '" class="btn-primary !py-1">' + esc(T.save) + '</button><button type="button" data-cancel class="btn-ghost !py-1">' + esc(T.cancel) + '</button></div></div>';
       return;
     }
     if (e.target.closest('[data-cancel]')) return paint();
     if ((b = e.target.closest('[data-save]'))) { var o = {}; o[b.dataset.save] = $('textarea', b.closest('.cp-ed')).value; b.disabled = true;
-      post({ action: 'save', id: id, f: JSON.stringify(o) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } Object.assign(it, j.item); paint(); toast(T.saved); }).catch(function () { b.disabled = false; toast(T.offline, 'error'); }); }
+      post({ action: 'save', id: id, rev: it.rev || '', f: JSON.stringify(o) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } Object.assign(items.find(function (x) { return x.id === id; }) || it, j.item); paint(); toast(T.saved); load(); }).catch(function () { b.disabled = false; toast(T.offline, 'error'); }); }
   });
-  $('#cp-del').addEventListener('click', function () { (window.fxAsk ? fxAsk(T.delPlan) : Promise.resolve(confirm(T.delPlan))).then(function (ok) { if (ok) post({ action: 'delete' }).then(function () { location.href = C.url; }); }); });
+  $('#cp-del').addEventListener('click', function () { (window.fxAsk ? fxAsk(T.delPlan) : Promise.resolve(confirm(T.delPlan))).then(function (ok) { if (ok) act($('#cp-del'), { action: 'delete' }, function () { location.href = C.url; }); }); });
   var imp = $('#cp-imp'); if (imp) imp.addEventListener('change', function () { var f = this.files[0]; this.value = ''; if (!f) return;
     var fd = new FormData(); fd.append('_csrf', C.csrf); fd.append('action', 'import'); fd.append('file', f);
     fetch(C.url + '&plan=' + P.id, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); })
@@ -544,7 +555,7 @@
   var iMod = $('#cp-ilogo'), iImg = $('#il-logo'), iBox = $('#il-prev'), iPlate = $('#il-plate'), iState = null, iImgIx = 0, iDrag = null;
   function iGet(n) { return iMod.querySelector('[data-ilogo="' + n + '"]'); }
   function iRadio(n) { return (iMod.querySelector('[name=' + n + ']:checked') || {}).value; }
-  function iBoxCalc(bw, bh, ar) { var w = +iGet('logo_w').value / 100 * bw, h = w / ar, mh = 0.18 * bh; if (h > mh) { h = mh; w = h * ar; }
+  function iBoxCalc(bw, bh, ar) { var w = +iGet('logo_w').value / 100 * bw, h = w / ar, mh = 0.14 * bh; if (h > mh) { h = mh; w = h * ar; }
     var cx = Math.min(Math.max(iState.x / 100 * bw, 0), bw), cy = Math.min(Math.max(iState.y / 100 * bh, 0), bh);
     return { x: cx - w / 2, y: cy - h / 2, w: w, h: h }; }
   function iPrev() { if (!iState) return;
@@ -582,11 +593,11 @@
     $('#il-save').addEventListener('click', function () { if (!iState) return; var btn = this; btn.disabled = true; var old = btn.textContent; btn.textContent = T.ilBusy;
       var lopts = { logo_x: Math.round(iState.x), logo_y: Math.round(iState.y), logo_w: +iGet('logo_w').value, logo_op: +iGet('logo_op').value, logo_tint: iRadio('il_tint'), logo_plate: iRadio('il_plate') };
       post({ action: 'logo', id: iState.id, logo: JSON.stringify(lopts) }).then(function (j) { btn.disabled = false; btn.textContent = old;
-        if (!j.ok) return toast(T.err, 'error'); iClose(); toast(T.ilSaved); load(); }).catch(function () { btn.disabled = false; btn.textContent = old; toast(T.offline, 'error'); }); });
+        if (!j.ok) return toast(j.error || T.err, 'error'); iClose(); toast(T.ilSaved); load(); }).catch(function () { btn.disabled = false; btn.textContent = old; toast(T.offline, 'error'); }); });
   }
   /* ---------- محرّر التصميم المدمج (Fabric) داخل البوب أب ---------- */
-  var tMod = $('#cp-itxt'), fc = null, FW = 1080, FH = 1350, FONTS = ['Cairo', 'Alexandria', 'Tajawal', 'Almarai', 'Changa', 'Reem Kufi'], uZoom = 1, _guides = [];
-  function fcFit() { if (!fc) return; var wrap = $('#it-cwrap'); var dw = (wrap && wrap.clientWidth) || 420; var z = (dw / FW) * uZoom; fc.setZoom(z); fc.setDimensions({ width: Math.round(FW * z), height: Math.round(FH * z) }); var zl = $('#dz-zoom'); if (zl) zl.textContent = Math.round(uZoom * 100) + '%'; }
+  var tMod = $('#cp-itxt'), fc = null, DIM = (P && P.dims) || [1080, 1350], FW = DIM[0], FH = DIM[1], FONTS = ['Cairo', 'Alexandria', 'Tajawal', 'Almarai', 'Changa', 'Reem Kufi'], uZoom = 1, _guides = [];
+  function fcFit() { if (!fc) return; var wrap = $('#it-cwrap'); var dw = Math.min((wrap && wrap.clientWidth) || 420, window.innerHeight * 0.86 * FW / FH); var z = (dw / FW) * uZoom; fc.setZoom(z); fc.setDimensions({ width: Math.round(FW * z), height: Math.round(FH * z) }); var zl = $('#dz-zoom'); if (zl) zl.textContent = Math.round(uZoom * 100) + '%'; }
   function fcZoom(d) { uZoom = Math.max(0.3, Math.min(3, d === 0 ? 1 : uZoom * d)); fcFit(); }
   function fcActive() { return fc && fc.getActiveObject(); }
   function acc0() { return (P && P.accent) || '#0CD273'; }
@@ -677,7 +688,7 @@
   }
   // تصدير التصميم: صورة PNG + مستند JSON، بعد ضمان تحميل الخطوط + فحص التخطيط (يمنع عند خطأ خطير)
   function fcExport(cb) { if (!fc) { cb(null, null, { severe: [], warn: [] }); return; } if (cropState) cancelCrop(); fc.discardActiveObject(); var z = fc.getZoom(); fc.setZoom(1); fc.setDimensions({ width: FW, height: FH });
-    var fin = function () { fcRefreshText(); var issues = fcFitAll(); fc.renderAll(); var data = fc.toDataURL({ format: 'png', multiplier: 1 }); var doc = ''; try { doc = JSON.stringify(fc.toJSON(DOC_PROPS)); } catch (e) {} fc.setZoom(z); fcFit(); cb(data, doc, issues); };
+    var fin = function () { fcRefreshText(); var issues = fcFitAll(); fc.renderAll(); var data = fc.toDataURL({ format: 'png', multiplier: 1 }); var doc = ''; try { var dj = fc.toJSON(DOC_PROPS); dj.dzW = FW; dj.dzH = FH; doc = JSON.stringify(dj); } catch (e) {} fc.setZoom(z); fcFit(); cb(data, doc, issues); };
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fin).catch(fin); else fin(); }
   // ====== سجل التراجع/الإعادة + الحفظ التلقائي للمسودة ======
   var hist = [], histIx = -1, histLock = false, draftKey = null, snapT = null;
@@ -692,11 +703,12 @@
   function autosaveDraft(s) { if (!draftKey) return; try { localStorage.setItem(draftKey, JSON.stringify({ t: Date.now(), s: s })); } catch (e) {} }
   function clearDraft() { if (!draftKey) return; try { localStorage.removeItem(draftKey); } catch (e) {} }
   function readDraft() { if (!draftKey) return null; try { var d = JSON.parse(localStorage.getItem(draftKey) || 'null'); return d && d.s ? d : null; } catch (e) { return null; } }
+  function setDim(w, h) { FW = w; FH = h; draftKey = 'cpdz_' + (C.wid || '') + '_' + tMod.dataset.id + (w === 1080 && h === 1350 ? '' : '_' + w + 'x' + h); fcFit(); }
   function tOpen(id) {
     if (!tMod) return; if (!window.fabric) { toast(T.err, 'error'); return; }
     var it = items.find(function (i) { return i.id === id; }); if (!it) return;
     tMod.dataset.id = id; tMod.classList.remove('hidden'); document.body.style.overflow = 'hidden'; uZoom = 1;
-    draftKey = 'cpdz_' + (C.wid || '') + '_' + id;
+    setDim(DIM[0], DIM[1]); // مقاس الخطة، والمسودة مربوطة به
     // سجل النسخ السابقة
     var vsel = $('#dz-vers'); if (vsel) { vsel.classList.add('hidden'); vsel.innerHTML = '<option value="">' + esc(T.verLabel || '⟲ نسخة سابقة') + '</option>';
       if (it.n_vers > 0) post({ action: 'docvers', id: id }).then(function (j) { if (j && j.ok && (j.versions || []).length) { j.versions.forEach(function (v) { var d = v.t ? new Date(v.t * 1000) : null; var lab = d ? (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2) : ('#' + v.i); vsel.innerHTML += '<option value="' + v.i + '">' + esc(lab) + '</option>'; }); vsel.classList.remove('hidden'); } }).catch(function () {}); }
@@ -719,7 +731,7 @@
       fc.on('mouse:dblclick', function (e) { var t = e && e.target; if (t && t.type === 'textbox') { fc.setActiveObject(t); fcTxtSync(); var inp = $('#dz-txt'); if (inp) { inp.disabled = false; try { inp.focus(); inp.select(); } catch (x) {} } } }); }
     fc.clear(); fc.setBackgroundImage(null, fc.renderAll.bind(fc)); fcFit();
     // لو في مستند تصميم محفوظ (تعديل يدوي سابق) نفتحه كما هو بكل طبقاته بدل ما نعيد البناء - عشان ما «يرجعش»
-    if (it.has_doc) { post({ action: 'getdoc', id: id }).then(function (j) { if (j && j.ok && j.doc) { fc.loadFromJSON(j.doc, function () { fcFit(); tNormalize(); fcEnsureFonts().then(function () { fcRefreshText(); tNormalize(); fc.requestRenderAll(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fcRefreshText(); fc.requestRenderAll(); }); fc.requestRenderAll(); tAfterLoad(); }); } else tBuildFresh(it); }).catch(function () { tBuildFresh(it); }); return; }
+    if (it.has_doc) { post({ action: 'getdoc', id: id }).then(function (j) { if (j && j.ok && j.doc) { setDim(+j.doc.dzW || 1080, +j.doc.dzH || 1350); /* مستند قديم بلا مقاس حُفظ على 1080×1350 */ fc.loadFromJSON(j.doc, function () { fcFit(); tNormalize(); fcEnsureFonts().then(function () { fcRefreshText(); tNormalize(); fc.requestRenderAll(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fcRefreshText(); fc.requestRenderAll(); }); fc.requestRenderAll(); tAfterLoad(); }); } else tBuildFresh(it); }).catch(function () { tBuildFresh(it); }); return; }
     tBuildFresh(it);
   }
   // إعدادات عنصر «تحريك المكان فقط»: بلا تكبير/تدوير، مقبض تحريك فقط
@@ -744,11 +756,11 @@
       var scrim = new fabric.Rect({ left: 0, top: FH * 0.40, width: FW, height: FH * 0.60, selectable: false, evented: false, dzBg: true });
       scrim.set('fill', new fabric.Gradient({ type: 'linear', coords: { x1: 0, y1: 0, x2: 0, y2: FH * 0.60 }, colorStops: [{ offset: 0, color: 'rgba(6,18,12,0)' }, { offset: 0.55, color: 'rgba(6,18,12,0.55)' }, { offset: 1, color: 'rgba(6,18,12,0.92)' }] }));
       fc.add(scrim);
-      var head0 = String(it.headline || '').replace(/[«»]/g, '').replace(/\s+/g, ' ').trim() || 'عنوان';
+      var head0 = String(it.headline || '').replace(/[«»]/g, '').replace(/\s+/g, ' ').trim() || T.edHead, hRtl = /[\u0600-\u06ff]/.test(head0);
       var bw = FW * 0.86, bl = FW * 0.07;
       var fs = head0.split(' ').length >= 4 ? 0.075 : 0.088;
       // العنوان - تحريك المكان فقط
-      var tb = new fabric.Textbox(head0, { left: bl, top: FH * 0.72, width: bw, fontSize: Math.round(FW * fs), fill: '#ffffff', fontWeight: '900', fontFamily: 'Cairo', textAlign: 'right', direction: 'rtl', splitByGrapheme: false });
+      var tb = new fabric.Textbox(head0, { left: bl, top: FH * 0.72, width: bw, fontSize: Math.round(FW * fs), fill: '#ffffff', fontWeight: '900', fontFamily: 'Cairo', textAlign: hRtl ? 'right' : 'left', direction: hRtl ? 'rtl' : 'ltr', splitByGrapheme: false });
       tb.set(MOVE_ONLY); tb.dzHead = true; tb.dzBw = bw; tb.dzSrc = head0; tb.dzBl = bl;
       if (P && P.txt_effect && P.txt_effect !== 'none') fcApplyFx(tb, P.txt_effect); // التأثير المختار وقت الإنشاء يُطبّق تلقائيًا
       fc.add(tb); fc.setActiveObject(tb); fc.requestRenderAll();
@@ -770,7 +782,7 @@
     tMod.addEventListener('click', function (e) {
       if (e.target === tMod || e.target.closest('[data-tclose]')) return tClose();
       var b = e.target.closest('[data-dz]'); if (!b || !fc) return; var cmd = b.dataset.dz, o = fcActive();
-      if (cmd === 'addtext') { var nt = new fabric.Textbox('نص جديد', { left: FW * 0.12, top: FH * 0.42, width: FW * 0.6, fontSize: Math.round(FW * 0.06), fill: ($('#dz-color') || {}).value || '#ffffff', fontFamily: 'Cairo', fontWeight: '700', textAlign: 'right', direction: 'rtl', editable: false }); fc.add(nt); fc.setActiveObject(nt); fcTxtSync(); var inp = $('#dz-txt'); if (inp) inp.select(); fc.requestRenderAll(); }
+      if (cmd === 'addtext') { var nt = new fabric.Textbox(T.edText, { left: FW * 0.12, top: FH * 0.42, width: FW * 0.6, fontSize: Math.round(FW * 0.06), fill: ($('#dz-color') || {}).value || '#ffffff', fontFamily: 'Cairo', fontWeight: '700', textAlign: 'right', direction: 'rtl', editable: false }); fc.add(nt); fc.setActiveObject(nt); fcTxtSync(); var inp = $('#dz-txt'); if (inp) inp.select(); fc.requestRenderAll(); }
       else if (cmd === 'del' && o) { fc.remove(o); fcTxtSync(); fc.requestRenderAll(); }
       else if (cmd === 'front' && o) { o.bringToFront(); fc.requestRenderAll(); }
       else if (cmd === 'back' && o) { o.sendToBack(); fc.requestRenderAll(); }
@@ -812,7 +824,7 @@
       if (k === 'arrowleft') { o.set('left', (o.left || 0) - step); moved = true; } else if (k === 'arrowright') { o.set('left', (o.left || 0) + step); moved = true; }
       else if (k === 'arrowup') { o.set('top', (o.top || 0) - step); moved = true; } else if (k === 'arrowdown') { o.set('top', (o.top || 0) + step); moved = true; }
       if (moved) { e.preventDefault(); o.setCoords(); fc.requestRenderAll(); histSnapSoon(); } });
-    var vsel2 = $('#dz-vers'); if (vsel2) vsel2.addEventListener('change', function () { var i = this.value; if (i === '') return; var id = +tMod.dataset.id; post({ action: 'docver', id: id, i: i }).then(function (j) { if (j && j.ok && j.doc) { histApply(j.doc); setTimeout(histSnap, 500); toast(T.verLoaded || 'تم تحميل النسخة - احفظ لاعتمادها', 'info'); } }).catch(function () { toast(T.offline, 'error'); }); this.value = ''; });
+    var vsel2 = $('#dz-vers'); if (vsel2) vsel2.addEventListener('change', function () { var i = this.value; if (i === '') return; var id = +tMod.dataset.id; post({ action: 'docver', id: id, i: i }).then(function (j) { if (!j || !j.ok || !j.doc) return toast((j && j.error) || T.err, 'error'); { setDim(+j.doc.dzW || 1080, +j.doc.dzH || 1350); histApply(j.doc); setTimeout(histSnap, 500); toast(T.verLoaded || 'تم تحميل النسخة - احفظ لاعتمادها', 'info'); } }).catch(function () { toast(T.offline, 'error'); }); this.value = ''; });
     var dc = $('#dz-color'); if (dc) dc.addEventListener('input', function () { var o = fcActive(); if (o && o.set) { o.set('fill', this.value); fc.requestRenderAll(); } });
     var dsz = $('#dz-size'); if (dsz) dsz.addEventListener('input', function () { var o = fcActive(); if (o && o.set && o.type === 'textbox') { o.set('fontSize', +this.value); if (o.initDimensions) o.initDimensions(); fc.requestRenderAll(); var lbl = $('#dz-size-v'); if (lbl) lbl.textContent = this.value; } });
     var dfs = $('#dz-font-sel'); if (dfs) dfs.addEventListener('change', function () { var o = fcActive(); if (o && o.set && o.type === 'textbox') { o.set('fontFamily', this.value); if (o.initDimensions) o.initDimensions(); fc.requestRenderAll(); if (document.fonts && document.fonts.load) document.fonts.load('700 64px ' + this.value).then(fcRefreshText).catch(function () {}); histSnapSoon(); } });
@@ -829,7 +841,7 @@
         if (iss && iss.warn && iss.warn.length) toast(T.layoutWarn, 'info');
         // تحذير التزام بالهوية: الشركة لها شعار لكن التصميم بدون طبقة شعار
         if (P && P.has_logo && fc && !fc.getObjects().some(function (o) { return o.dzLogo; })) toast(T.brandNoLogo || 'تنبيه: التصميم بدون شعار الشركة.', 'info');
-        post({ action: 'savecanvas', id: id, img: data, doc: doc }).then(function (j) { btn.disabled = false; btn.textContent = old; if (!j.ok) return toast(T.err, 'error'); clearDraft(); tClose(); toast(T.itSaved); load(); }).catch(function () { btn.disabled = false; btn.textContent = old; toast(T.offline, 'error'); });
+        post({ action: 'savecanvas', id: id, img: data, doc: doc }).then(function (j) { btn.disabled = false; btn.textContent = old; if (!j.ok) return toast(j.error || T.err, 'error'); clearDraft(); tClose(); toast(T.itSaved); load(); }).catch(function () { btn.disabled = false; btn.textContent = old; toast(T.offline, 'error'); });
       });
     });
     var itAll = $('#it-all');

@@ -134,6 +134,36 @@ function mcp_do_publish(int $tokenId, string $type, string $summary, array $payl
     }
 }
 
+/** قواعد الوسائط لكل منصة، مشتركة بين صفحة «منشور جديد» وأدوات النشر هنا. $types: نوع كل مرفق (image|gif|video|document). */
+function mcp_post_media_errors(array $types, array $plNames): array
+{
+    $errs = []; $n = count($types); $nv = count(array_filter($types, function ($x) { return $x === 'video'; }));
+    $needM = array_values(array_intersect($plNames, ['instagram', 'tiktok', 'pinterest']));
+    if ($needM && !$n) $errs[] = t('%s يحتاج صورة أو فيديو. أضف صورة، أو احفظه مسودة، أو أزِل الحساب.', implode('، ', array_map('platform_label', $needM)));
+    if (in_array('youtube', $plNames, true) && !$nv) $errs[] = t('يوتيوب يحتاج فيديو.');
+    if (in_array('tiktok', $plNames, true)) {
+        if ($nv && $n > 1) $errs[] = ($nv > 1 ? t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.') : t('تيك توك لا يقبل صورًا أو ملفات مع الفيديو في المنشور نفسه. أبقِ الفيديو وحده، أو أزِل حساب تيك توك من هذا المنشور.')) . ' ' . t('المرفق الآن — فيديو: %s، ملفات أخرى: %s.', (string)$nv, (string)($n - $nv));
+        elseif (in_array('document', $types, true)) $errs[] = t('تيك توك لا يقبل ملفات PDF. أزِل الملف، أو أزِل حساب تيك توك من هذا المنشور.');
+    }
+    foreach (['twitter' => 4, 'instagram' => 10, 'threads' => 10, 'bluesky' => 4] as $pk => $mx) if (in_array($pk, $plNames, true) && $n > $mx) $errs[] = t('%s يقبل %s ملفات على الأكثر في المنشور، وأضفت %s.', platform_label($pk), $mx, $n);
+    return $errs;
+}
+
+/** الشركة تشترط موافقة المدير وصاحب الرمز عضو بلا «إدارة المنشورات»: لا نشر مباشر من الأدوات (كما في صفحة «منشور جديد»). */
+function mcp_approval_block(int $tokenId): ?string
+{
+    $wid = (int)ws('id');
+    if (!$tokenId || setting('post_approval_' . $wid, '0') !== '1') return null;
+    try {
+        $q = db()->prepare('SELECT user_id FROM mcp_tokens WHERE id = ? AND workspace_id = ?'); $q->execute([$tokenId, $wid]); $uid = (int)$q->fetchColumn();
+        if ($uid <= 0) return null; // رمز عام أنشأه صاحب الشركة
+        $r = db()->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $r->execute([$wid, $uid]); $role = $r->fetchColumn();
+        if ($role === false) return null; // مدير المنصة
+        if ($role === 'owner' || in_array('posts.manage', role_permissions((string)$role, $wid), true)) return null;
+    } catch (Throwable $e) { return null; }
+    return 'This workspace requires a manager to approve posts, and the user behind this token cannot publish directly. Create the post from the New Post page so it goes to approval, or use a token of a user who can manage posts.';
+}
+
 /** ينفّذ الإجراء (نشر/جدولة). بيشتغل جوه سياق الشركة. */
 function mcp_action_execute(int $wid, string $type, array $payload): string
 {
@@ -145,15 +175,26 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
         if ($type === 'bank_publish') {
             $ids = array_values(array_filter(array_map('intval', (array)($payload['item_ids'] ?? []))));
             if (!$ids || !function_exists('cpl_publish')) throw new RuntimeException(t('عناصر غير صالحة.'));
-            $times = (array)($payload['times'] ?? []); $r = cpl_publish($z, $ids, $accs, $when, array_values($times));
-            $ok = count(array_filter($r, function ($x) { return !empty($x['ok']); })); return t('تم: %s منشور.', $ok);
+            if (count($ids) > 60) throw new RuntimeException(t('حدّد 60 منشورًا على الأكثر في المرة الواحدة.'));
+            // الموعد "Y-m-d H:i" أو بلا ثوانٍ: نوحّده لصيغة cpl_publish بتوقيت الشركة، والفحص (ماضٍ/صيغة) جواها
+            $times = array_map(function ($x) { $x = str_replace(' ', 'T', trim((string)$x)); return preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d$/', $x) ? $x . ':00' : $x; }, array_values((array)($payload['times'] ?? [])));
+            @set_time_limit(60 + 10 * count($ids)); $r = cpl_publish($z, $ids, $accs, $when, $times);
+            $ok = count(array_filter($r, function ($x) { return !empty($x['ok']); })); $why = [];
+            foreach ($r as $x) if (empty($x['ok'])) $why[] = '#' . (int)$x['id'] . ': ' . (string)($x['error'] ?? ''); elseif (!empty($x['warn'])) $why[] = '#' . (int)$x['id'] . ': ' . $x['warn'];
+            if (!$ok) throw new RuntimeException(t('لم يُنشر أي منشور.') . ' ' . implode(' | ', array_slice($why, 0, 10)));
+            return t('تم: %s منشور.', $ok) . ($why ? ' ' . implode(' | ', array_slice($why, 0, 10)) : '');
         }
         // post: نص حر
         $text = trim((string)($payload['text'] ?? '')); if ($text === '') throw new RuntimeException(t('النص فارغ.'));
         // Zernio بيطلب platform + accountId لكل حساب. نجيب نوع كل حساب (وده كمان بيتأكد إن الحساب بتاع الشركة)
         $pmap = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $pmap[(string)$a['_id']] = (string)($a['platform'] ?? '');
         $platforms = [];
-        foreach ($accs as $id) { $plat = $pmap[(string)$id] ?? ''; if ($plat === '') throw new RuntimeException(t('حساب غير معروف أو مش بتاع الشركة: %s', $id)); $platforms[] = ['platform' => $plat, 'accountId' => (string)$id]; }
+        foreach ($accs as $id) { $plat = $pmap[(string)$id] ?? ''; if ($plat === '') throw new RuntimeException(t('حساب غير معروف أو مش بتاع الشركة: %s', $id)); $it0 = ['platform' => $plat, 'accountId' => (string)$id];
+            // الإعدادات التي تبنيها صفحة «منشور جديد» لكل منصة، وبدونها ترفض المنصة المنشور
+            if ($plat === 'tiktok') $it0['platformSpecificData'] = ['privacyLevel' => 'PUBLIC_TO_EVERYONE', 'allowComment' => true, 'allowDuet' => true, 'allowStitch' => true, 'contentPreviewConfirmed' => true, 'expressConsentGiven' => true];
+            elseif ($plat === 'youtube') $it0['platformSpecificData'] = ['title' => mb_substr(trim((string)strtok($text, "\n")), 0, 100), 'visibility' => 'public', 'madeForKids' => false];
+            elseif ($plat === 'pinterest') { $bd = []; try { $bd = pub_pinterest_boards($z, (string)$id); } catch (Throwable $e) {} if (empty($bd[0]['id'])) throw new RuntimeException(t('اختر لوحة بنترست التي يُنشر عليها المنشور.')); $it0['platformSpecificData'] = ['boardId' => (string)$bd[0]['id'], 'title' => mb_substr(trim((string)strtok($text, "\n")), 0, 100)]; }
+            $platforms[] = $it0; }
         $p = ['content' => $text, 'platforms' => $platforms, 'timezone' => site_timezone()];
         // ميديا من المكتبة: نحوّل كل id لرابط عام يفهمه Zernio (صورة/فيديو/مستند)
         $mids = array_slice(array_values(array_filter(array_map('intval', (array)($payload['media_ids'] ?? [])))), 0, 10);
@@ -167,17 +208,31 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
             }
             if ($items) $p['mediaItems'] = $items;
         }
-        if ($when === 'now') $p['publishNow'] = true; elseif ($when === 'queue') $p['queuedFromProfile'] = current_profile_id($z); else { $at = (string)($payload['time'] ?? ''); $ad = DateTime::createFromFormat('!Y-m-d\TH:i:s', $at, new DateTimeZone(site_timezone())); if (!$ad || $ad->format('Y-m-d\TH:i:s') !== $at) throw new RuntimeException(t('موعد غير صحيح.')); if ($ad->getTimestamp() < time()) throw new RuntimeException(t('هذا الموعد قد مضى.')); $p['scheduledFor'] = $at; }
-        // نفس فحوص صفحة النشر قبل الإرسال
-        $vids = count(array_filter((array)($p['mediaItems'] ?? []), function ($i) { return $i['type'] === 'video'; })); $all = count((array)($p['mediaItems'] ?? []));
-        foreach (array_unique(array_column($platforms, 'platform')) as $pn) {
-            if (in_array($pn, ['instagram', 'tiktok', 'pinterest', 'youtube'], true) && !$all) throw new RuntimeException(t('هذه المنصة تحتاج صورة أو فيديو: %s', platform_label($pn)));
-            if ($pn === 'youtube' && !$vids) throw new RuntimeException(t('يوتيوب يحتاج فيديو.'));
-            if ($pn === 'tiktok' && $vids && $all > 1) throw new RuntimeException(t('تيك توك يقبل فيديو واحدًا وحده في المنشور.'));
+        // القواعد نفسها التي تطبّقها صفحة «منشور جديد» قبل الإرسال
+        $mErr = mcp_post_media_errors(array_map(function ($m) { return (string)($m['type'] ?? ''); }, (array)($p['mediaItems'] ?? [])), array_values(array_unique(array_column($platforms, 'platform'))));
+        if ($mErr) throw new RuntimeException(implode(' ', $mErr));
+        $v = null; try { $v = pub_validate_post($z, ['content' => $text, 'platforms' => $platforms] + (!empty($p['mediaItems']) ? ['mediaItems' => $p['mediaItems']] : [])); } catch (Throwable $e) { $v = null; }
+        if (is_array($v) && empty($v['valid']) && !empty($v['errors'])) { $e0 = (array)$v['errors'][0]; throw new RuntimeException(trim(platform_label((string)($e0['platform'] ?? '')) . ': ' . pub_err_text((string)($e0['error'] ?? '')))); }
+        if ($when === 'now') $p['publishNow'] = true;
+        elseif ($when === 'queue') {
+            $prof = current_profile_id($z); if (!$prof) throw new RuntimeException(t('الشركة دي لسه مش مربوطة بخدمة النشر، فمش ممكن استخدام الطابور.'));
+            $qs = null; try { $qs = pub_queues($z, (string)$prof); } catch (Throwable $e) { $qs = null; }
+            if ($qs !== null && !$qs) throw new RuntimeException(t('لا توجد مواعيد محددة لقائمة الانتظار بعد. حدّد المواعيد أولًا أو اختر «جدولة».'));
+            $p['queuedFromProfile'] = $prof;
+        } else {
+            $at = (string)($payload['time'] ?? ''); $tz = new DateTimeZone(site_timezone());
+            $dt = preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/', $at) ? DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz) : false;
+            if (!$dt || $dt->format('Y-m-d\TH:i:s') !== $at) throw new RuntimeException(t('موعد غير صحيح.')); // تاريخ حقيقي لا مجرد شكل
+            if ($dt < new DateTime('now', $tz)) throw new RuntimeException(t('وقت النشر لازم يكون في المستقبل.'));
+            $p['scheduledFor'] = $at;
         }
-        if (function_exists('pub_validate_post')) { try { $v = pub_validate_post($z, ['content' => $text, 'platforms' => $platforms] + (!empty($p['mediaItems']) ? ['mediaItems' => $p['mediaItems']] : [])); } catch (Throwable $e) { $v = null; }
-            if (is_array($v) && empty($v['valid']) && !empty($v['errors'])) { $e0 = (array)$v['errors'][0]; throw new RuntimeException(trim(platform_label((string)($e0['platform'] ?? '')) . ': ' . (string)($e0['error'] ?? ''))); } }
-        $z->createPost($p); log_activity('post.create', mb_substr($text, 0, 60)); return t('تم إرسال المنشور (%s).', $when);
+        // الطلب نفسه خلال دقيقتين (إعادة محاولة من الوكيل) لا يُنشر مرتين
+        $dk = 'mcp_post_dedupe_' . $wid; $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids])); $seen = json_decode((string)setting($dk, '[]'), true) ?: [];
+        $seen = array_filter($seen, function ($ts) { return (int)$ts > time() - 120; });
+        if (isset($seen[$sig])) throw new RuntimeException(t('المنشور اتبعت خلاص — منعنا نسخة مكررة.'));
+        $r = $z->createPost($p); $seen[$sig] = time(); save_setting($dk, json_encode($seen));
+        if (function_exists('log_activity')) log_activity('post.create_pro', json_encode(['v' => 2, 'mode' => $when, 'id' => (string)($r['post']['_id'] ?? ''), 'plat' => array_values(array_unique(array_column($platforms, 'platform'))), 'n' => count($platforms), 'text' => mb_substr(trim(preg_replace('/\s+/u', ' ', $text)), 0, 160), 'at' => (string)($p['scheduledFor'] ?? ''), 'x' => 1, 'media' => count((array)($p['mediaItems'] ?? [])), 'via' => 'mcp'], JSON_UNESCAPED_UNICODE));
+        return t('تم إرسال المنشور (%s).', $when);
     });
 }
 
@@ -186,7 +241,7 @@ function mcp_tools(): array
 {
     return [
         ['name' => 'list_social_accounts', 'description' => 'List the social accounts connected to this workspace, with the platform, name, and id of each one.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
-        ['name' => 'list_posts', 'description' => 'List recent posts and the status of each one: scheduled, published, draft, or failed.', 'inputSchema' => ['type' => 'object', 'properties' => ['status' => ['type' => 'string', 'enum' => ['', 'scheduled', 'published', 'draft', 'failed'], 'description' => 'Optional status filter'], 'limit' => ['type' => 'integer', 'description' => 'Max posts (1-50)']]]],
+        ['name' => 'list_posts', 'description' => 'List recent posts and the status of each one: scheduled, published, draft, failed, or partial (some platforms failed).', 'inputSchema' => ['type' => 'object', 'properties' => ['status' => ['type' => 'string', 'enum' => ['', 'scheduled', 'published', 'draft', 'failed', 'partial'], 'description' => 'Optional status filter. partial = published on some platforms and failed on others'], 'limit' => ['type' => 'integer', 'description' => 'Max posts (1-50)']]]],
         ['name' => 'list_content_bank', 'description' => 'List the posts in the content bank. These are approved AI posts that are ready to schedule or publish.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
         ['name' => 'get_company_brief', 'description' => 'Get the company summary the platform keeps up to date and uses for every AI post. It covers the services, the audience, and the brand voice.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'list_content_plans', 'description' => 'List the AI content plans in this workspace, with the status of each plan and how many of its posts are ready.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
@@ -216,7 +271,7 @@ function mcp_tools(): array
         ]]],
         ['name' => 'launch_ad_campaign', 'description' => 'Launch a saved ad campaign so it goes live. This spends real money. It needs an admin token. Use list_ad_campaigns to find the id.', 'inputSchema' => ['type' => 'object', 'required' => ['campaign_id'], 'properties' => ['campaign_id' => ['type' => 'integer', 'description' => 'Ad build id']]]],
         ['name' => 'list_ad_campaigns', 'description' => 'List the ad campaigns saved in this workspace, with the id, name, platform, and state of each one.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
-        ['name' => 'delete_post', 'description' => 'Permanently delete a scheduled or published post by its id. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => ['post_id' => ['type' => 'string']]]],
+        ['name' => 'delete_post', 'description' => 'Permanently delete a post of any status by its id. A draft that waits for approval cannot be deleted here. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => ['post_id' => ['type' => 'string']]]],
         ['name' => 'delete_content_plan', 'description' => 'Permanently delete an AI content plan and its unsent drafts by its id. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['plan_id'], 'properties' => ['plan_id' => ['type' => 'integer']]]],
         ['name' => 'auto_launch_ad_campaign', 'description' => 'Launch a saved ad campaign automatically, but ONLY if its daily budget is within a cap. This spends real money and needs an admin token. Always ASK the user for the highest daily budget they allow, then pass it as max_daily_budget: if the campaign\'s budget is higher, nothing launches and you are told to adjust. Use list_ad_campaigns to find the id.', 'inputSchema' => ['type' => 'object', 'required' => ['campaign_id', 'max_daily_budget'], 'properties' => [
             'campaign_id' => ['type' => 'integer', 'description' => 'Ad build id (from list_ad_campaigns)'],
@@ -257,8 +312,8 @@ function mcp_tools(): array
         ['name' => 'get_form', 'description' => 'One form with all its settings and questions, and its public link. Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string']]]],
         ['name' => 'delete_form', 'description' => 'Delete a form. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string']]]],
         ['name' => 'manage_design', 'description' => 'Designer page: rename (name), duplicate, or delete a design by id; every result includes the link to open it in the designer. action: rename|duplicate|delete. Delete needs an admin token, others a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['id', 'action'], 'properties' => ['id' => ['type' => 'integer'], 'action' => ['type' => 'string'], 'name' => ['type' => 'string']]]],
-        ['name' => 'get_settings', 'description' => 'General settings page: company name, country, timezone, and which sections (modules) are on or off. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
-        ['name' => 'update_settings', 'description' => 'Change general settings: name, country (2-letter code), timezone (e.g. Asia/Riyadh), enable/disable: arrays of module keys from get_settings. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'country' => ['type' => 'string'], 'timezone' => ['type' => 'string'], 'enable' => ['type' => 'array', 'items' => ['type' => 'string']], 'disable' => ['type' => 'array', 'items' => ['type' => 'string']]]]],
+        ['name' => 'get_settings', 'description' => 'General settings page: company name, country, timezone, company default language (public forms and automatic tasks), and which sections (modules) are on or off. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'update_settings', 'description' => 'Change general settings: name (max 120 characters), country (2-letter code, or "none" to clear it), timezone (e.g. Asia/Riyadh), language (ar or en: company default for public forms and automatic tasks), enable/disable: arrays of module keys from get_settings. Send only what should change. Needs an admin token.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'country' => ['type' => 'string'], 'timezone' => ['type' => 'string'], 'language' => ['type' => 'string', 'enum' => ['ar', 'en']], 'enable' => ['type' => 'array', 'items' => ['type' => 'string']], 'disable' => ['type' => 'array', 'items' => ['type' => 'string']]]]],
         ['name' => 'list_target_companies', 'description' => 'Target companies page: companies saved for prospecting with industry, size, country and domain. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
         ['name' => 'list_forms', 'description' => 'Forms page: every form with its title, link, question count and response count. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'list_form_responses', 'description' => 'Responses of one form (answers per question). Read-only.', 'inputSchema' => ['type' => 'object', 'required' => ['form_id'], 'properties' => ['form_id' => ['type' => 'string'], 'limit' => ['type' => 'integer']]]],
@@ -372,7 +427,8 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
 {
     $text = function ($s) { return ['content' => [['type' => 'text', 'text' => is_string($s) ? $s : json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)]]]; };
     $err = function ($s) { return ['content' => [['type' => 'text', 'text' => $s]], 'isError' => true]; };
-    if (function_exists('module_enabled') && current_workspace() && (!module_enabled(mcp_tool_module($name)) || (preg_match('/^(publish_content_bank_item|schedule_content_bank)$/', $name) && !module_enabled('studio')))) return $err('This section is switched off in the company settings.');
+    if (function_exists('module_enabled') && current_workspace() && !module_enabled(mcp_tool_module($name))) return $err('This section is switched off in the company settings.');
+    if (is_array($GLOBALS['__mcp_actor'] ?? null) && !mcp_perms_allow($name, $GLOBALS['__mcp_actor'])) return $err('This user\'s role has no permission for this action.');
     switch ($name) {
         case 'list_social_accounts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
@@ -380,8 +436,10 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'list_posts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
-            $q = ['limit' => max(1, min(50, (int)($args['limit'] ?? 20))), 'profileId' => zernio_profile()]; if (!empty($args['status'])) $q['status'] = (string)$args['status'];
-            try { $ps = $z->posts($q)['posts'] ?? []; $out = array_map(function ($p) { return ['id' => (string)($p['_id'] ?? ''), 'status' => (string)($p['status'] ?? ''), 'scheduledFor' => (string)($p['scheduledFor'] ?? ''), 'text' => mb_substr((string)($p['content'] ?? ($p['caption'] ?? '')), 0, 200)]; }, $ps); return $text($out); }
+            $q = ['limit' => max(1, min(50, (int)($args['limit'] ?? 20))), 'profileId' => zernio_profile()]; if (!empty($args['status'])) { if (!in_array($args['status'], ['scheduled', 'published', 'draft', 'failed', 'partial'], true)) return $err('status must be one of: scheduled, published, draft, failed, partial.'); $q['status'] = (string)$args['status']; }
+            try { $ps = $z->posts($q)['posts'] ?? []; $al = acc_allowed(); $wait = mcp_pending_drafts((int)ws('id'));
+                if ($al !== null) $ps = array_values(array_filter($ps, function ($p) use ($al) { foreach ((array)($p['platforms'] ?? []) as $pl) if (in_array(pub_acc_id($pl['accountId'] ?? ''), $al, true)) return true; return empty($p['platforms']); })); // قيد حسابات العضو كما في list_social_accounts
+                $out = array_map(function ($p) use ($wait) { $id = (string)($p['_id'] ?? ''); return ['id' => $id, 'status' => (string)($p['status'] ?? ''), 'scheduledFor' => (string)($p['scheduledFor'] ?? ''), 'text' => mb_substr((string)($p['content'] ?? ($p['caption'] ?? '')), 0, 200)] + (isset($wait[$id]) ? ['waiting_for_approval' => true] : []); }, $ps); return $text($out); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'list_content_bank':
             if (!function_exists('cpl_items')) return $text([]);
@@ -393,8 +451,8 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $b = (string)$st->fetchColumn(); return $text($b !== '' ? $b : 'No company brief yet. Fill in the knowledge base first.');
         case 'list_content_plans':
             if (!function_exists('cpl_plans')) return $text([]);
-            $out = []; foreach (cpl_plans() as $p) { $stt = cpl_status($p); $out[] = ['id' => (int)$p['id'], 'name' => (string)$p['name'], 'status' => (string)$p['status'], 'ready' => (int)($stt['ready'] ?? 0), 'total' => (int)($stt['total'] ?? 0)]; }
-            return $text(array_slice($out, 0, max(1, min(50, (int)($args['limit'] ?? 20)))));
+            $out = []; foreach (cpl_plans(max(1, min(50, (int)($args['limit'] ?? 20)))) as $p) { $stt = cpl_status($p); $out[] = ['id' => (int)$p['id'], 'name' => (string)$p['name'], 'status' => (string)$p['status'], 'ready' => (int)($stt['ready'] ?? 0), 'total' => (int)($stt['total'] ?? 0)]; }
+            return $text($out);
         case 'create_content_plan':
             if (!mcp_scope_allows($scopes, 'write')) return $err('This token is read-only. Create a token with "write" permission to start content plans.');
             if (!function_exists('cpl_create')) return $err('Content planning is not available.');
@@ -412,12 +470,13 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if (!function_exists('cpl_jobs_add') || !function_exists('cpl_plan')) return $err('Content planning is not available.');
             $pid = (int)($args['plan_id'] ?? 0); $plan = cpl_plan($pid); if (!$plan) return $err('Plan not found.');
             $media = in_array($args['media'] ?? 'image', ['image', 'video', 'both'], true) ? (string)$args['media'] : 'image';
-            $q = db()->prepare('SELECT id FROM cp_items WHERE plan_id = ? AND linkedin IS NOT NULL'); $q->execute([$pid]); $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-            if (!$ids) return $err('No ready posts yet - wait until the plan status is "review".');
+            $ids = array_map(function ($i) { return (int)$i['id']; }, array_filter(cpl_items($pid, ['draft', 'approved']), function ($i) { return $i['linkedin'] !== null && !$i['media_ids']; })); $ids = array_values($ids); // لا نستبدل وسائط موجودة ولا نلمس المجدول والمنشور والمرفوض
+            if (!$ids) return $err('No posts need media: they are not written yet (wait until the plan status is "review"), or they already have media, or they are rejected, scheduled or published.');
             try { $n = 0; if ($media === 'image' || $media === 'both') $n += cpl_jobs_add($pid, $ids, 'image'); if ($media === 'video' || $media === 'both') $n += cpl_jobs_add($pid, $ids, 'video'); return $text('Queued ' . $n . ' media job(s) for ' . count($ids) . ' post(s). They generate in the background; check list_content_plans.'); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'schedule_post':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Publishing needs a token with "publish" permission (created by the workspace owner in the panel).');
+            if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab);
             $txt = trim((string)($args['text'] ?? '')); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
             if ($txt === '' || !$accs) return $err('text and account_ids are required.');
             $when = in_array($args['when'] ?? '', ['now', 'queue', 'schedule'], true) ? $args['when'] : 'schedule';
@@ -426,6 +485,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when . ($mids ? ', ' . count($mids) . ' media' : ''), $pl, $text, $err);
         case 'publish_content_bank_item':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Publishing needs a token with "publish" permission.');
+            if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab);
             $iid = (int)($args['item_id'] ?? 0); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
             if (!$iid || !$accs) return $err('item_id and account_ids are required.');
             if (!function_exists('cpl_item') || !($it = cpl_item($iid)) || $it['status'] !== 'approved') return $err('Content bank item not found or not ready.');
@@ -444,6 +504,13 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
         case 'delete_post':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting posts needs an "admin" token.');
             $dp = trim((string)($args['post_id'] ?? '')); if ($dp === '') return $err('post_id is required.');
+            if (!preg_match('/^[\w-]{1,64}$/', $dp)) return $err('post_id is not valid. Use the id from list_posts.');
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            if (isset(mcp_pending_drafts((int)ws('id'))[$dp])) return $err('This draft is waiting for approval. Approve or reject the request on the Approvals page instead of deleting it.');
+            try { $dx = pub_get_post($z, $dp); } catch (Throwable $ex) { return $err('Post not found in this company.'); }
+            $dpf = is_array($dx['profileId'] ?? null) ? (string)($dx['profileId']['_id'] ?? '') : (string)($dx['profileId'] ?? ''); $zpf = zernio_profile(); // المفتاح نفسه قد يخدم أكثر من شركة
+            if ($dpf !== '' && $zpf && $dpf !== $zpf) return $err('Post not found in this company.');
+            $al = acc_allowed(); if ($al !== null) foreach ((array)($dx['platforms'] ?? []) as $pl) if (!in_array(pub_acc_id($pl['accountId'] ?? ''), $al, true)) return $err('This post uses an account the current user is not allowed to manage.');
             return mcp_do_admin($tokenId, 'delete_post', 'Delete post ' . $dp, ['post_id' => $dp], $text, $err);
         case 'delete_content_plan':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting content plans needs an "admin" token.');
@@ -455,15 +522,14 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $n = max(1, min(50, (int)($args['limit'] ?? 20)));
             $kind = in_array($args['kind'] ?? '', ['image', 'video', 'audio', 'doc'], true) ? (string)$args['kind'] : '';
             $out = [];
-            foreach (media_list((int)ws('id'), $kind ? ['kind' => $kind] : []) as $m) {
-                $out[] = ['id' => (int)$m['id'], 'name' => (string)($m['name'] ?? ''), 'kind' => (string)($m['kind'] ?? ''), 'size' => (int)($m['size'] ?? 0), 'url' => (string)($m['public'] ?: $m['url'] ?? '')];
-                if (count($out) >= $n) break;
+            foreach (media_list((int)ws('id'), ['kind' => $kind, 'limit' => $n]) as $m) {
+                $out[] = ['id' => (int)$m['id'], 'name' => (string)($m['name'] ?? ''), 'kind' => (string)($m['kind'] ?? ''), 'size' => (int)($m['size'] ?? 0), 'url' => (string)($m['public'] ?: base_url() . '/' . $m['url'])];
             }
             return $text($out);
 
         case 'get_media':
             if (!function_exists('media_get')) return $err('Media not available.');
-            $mid = (int)($args['media_id'] ?? 0); $m = media_get((int)ws('id'), $mid); if (!$m) return $err('Media not found.');
+            $mid = (int)($args['media_id'] ?? 0); $m = media_get((int)ws('id'), $mid); if (!$m) return $err('Media not found.'); if (!empty($m['deleted_at'])) return $err('This file is in the trash. Restore it from the media library first.');
             $mime = (string)($m['mime'] ?? '');
             // صورة صغيرة → inline للعرض؛ فيديو أو ملف كبير → رابط مباشر (base64 مايصلحش لفيديو مئات الميجا)
             if (strpos($mime, 'image/') === 0 && function_exists('media_file_path')) {
@@ -471,7 +537,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 if (is_file($path) && filesize($path) <= 8 * 1048576) return ['content' => [['type' => 'image', 'data' => base64_encode((string)file_get_contents($path)), 'mimeType' => $mime]]];
             }
             $row = media_row($m);
-            return $text(['id' => (int)$row['id'], 'name' => (string)$row['name'], 'kind' => (string)$row['kind'], 'mime' => $mime, 'size' => (int)$row['size'], 'url' => (string)($row['public'] ?: $row['url'])]);
+            return $text(['id' => (int)$row['id'], 'name' => (string)$row['name'], 'kind' => (string)$row['kind'], 'mime' => $mime, 'size' => (int)$row['size'], 'url' => (string)($row['public'] ?: base_url() . '/' . $row['url'])]);
 
         case 'best_posting_times':
             $z = zernio_or_null($e); if (!$z || !function_exists('an_best_time')) return $err('No publishing provider connected.');
@@ -671,6 +737,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('frm_put')) return $err('Not available.');
             $wid = (int)ws('id'); $fid = (string)($args['form_id'] ?? ''); $f = $fid !== '' ? frm_get($wid, $fid) : ['owner' => (int)(current_user()['id'] ?? 0)];
             if ($f === null) return $err('Form not found.');
+            if ($fid !== '' && !mcp_form_editable($f)) return $err('Only the form owner or someone who manages leads can edit this form.');
             foreach (['title' => 200, 'desc' => 2000, 'thanks' => 500, 'close_at' => 10, 'color' => 7] as $k => $mx) if (array_key_exists($k, $args)) $f[$k] = mb_substr(trim((string)$args[$k]), 0, $mx);
             if (array_key_exists('on', $args)) $f['on'] = !empty($args['on']) ? 1 : 0; if (array_key_exists('limit', $args)) $f['limit'] = max(0, (int)$args['limit']);
             if (array_key_exists('questions', $args)) $f['q'] = (array)$args['questions'];
@@ -678,31 +745,45 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $f = frm_put($wid, $f); return $text(['ok' => true, 'form_id' => $f['id'], 'questions' => count($f['q']), 'link' => frm_url($wid, $f['id']), 'edit' => base_url() . '/index.php?p=forms&id=' . rawurlencode($f['id'])]);
         case 'delete_form':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); $wid = (int)ws('id');
-            if (!frm_get($wid, (string)($args['form_id'] ?? ''))) return $err('Form not found.'); frm_delete($wid, (string)$args['form_id']); return $text(['ok' => true]);
+            if (!($f = frm_get($wid, (string)($args['form_id'] ?? '')))) return $err('Form not found.'); if (!mcp_form_editable($f)) return $err('Only the form owner or someone who manages leads can delete this form.'); frm_delete($wid, (string)$args['form_id']); return $text(['ok' => true]);
         case 'manage_design':
             $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0); $ac = (string)($args['action'] ?? '');
             $g = db()->prepare('SELECT * FROM designs WHERE id = ? AND workspace_id = ?'); $g->execute([$id, $wid]); $r = $g->fetch(); if (!$r) return $err('Design not found.');
-            $link = function ($i) { return base_url() . '/index.php?p=designer'; };
-            if ($ac === 'delete') { if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); db()->prepare('DELETE FROM designs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); return $text(['ok' => true]); }
+            $link = function ($i) { return base_url() . '/index.php?p=designer&open=' . (int)$i; };
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
-            if ($ac === 'rename') { $nm = mb_substr(trim((string)($args['name'] ?? '')), 0, 80); if ($nm === '') return $err('name required'); db()->prepare('UPDATE designs SET name = ? WHERE id = ?')->execute([$nm, $id]); return $text(['ok' => true, 'open' => $link($id)]); }
-            if ($ac === 'duplicate') { db()->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, mb_substr($r['name'] . ' - ' . t('نسخة'), 0, 80), $r['w'], $r['h'], $r['pages'], $r['data'], $r['thumb']]);
-                $n = (int)db()->lastInsertId(); return $text(['ok' => true, 'id' => $n, 'open' => $link($n)]); }
+            if ($ac !== 'duplicate' && !mcp_scope_allows($scopes, 'publish') && (int)$r['user_id'] !== mcp_actor_id()) return $err('You can only change your own designs.'); // نفس قاعدة الصفحة
+            if ($ac === 'delete') { if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); db()->prepare('DELETE FROM designs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); log_activity('designer.delete', (string)$r['name']); return $text(['ok' => true]); }
+            if ($ac === 'rename') { $nm = mb_substr(trim((string)($args['name'] ?? '')), 0, 120); if ($nm === '') return $err('name required'); db()->prepare('UPDATE designs SET name = ? WHERE id = ? AND workspace_id = ?')->execute([$nm, $id, $wid]); log_activity('designer.rename', $nm); return $text(['ok' => true, 'open' => $link($id)]); }
+            if ($ac === 'duplicate') { db()->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, mcp_actor_id() ?: null, mb_substr($r['name'], 0, 120 - mb_strlen(' - ' . t('نسخة'))) . ' - ' . t('نسخة'), $r['w'], $r['h'], $r['pages'], $r['data'], $r['thumb']]);
+                $n = (int)db()->lastInsertId(); log_activity('designer.duplicate', (string)$r['name']); return $text(['ok' => true, 'id' => $n, 'open' => $link($n)]); }
             return $err('action must be rename, duplicate or delete.');
         case 'get_settings':
             $w = current_workspace(); $off = json_decode((string)($w['disabled_modules'] ?? '[]'), true) ?: [];
             $mods = []; foreach (module_catalog() as $k => $l) $mods[] = ['key' => $k, 'label' => $l, 'on' => !in_array($k, $off, true)];
-            return $text(['name' => $w['name'], 'country' => (string)setting('country_' . $w['id'], ''), 'timezone' => $w['timezone'], 'modules' => $mods]);
+            return $text(['name' => $w['name'], 'country' => (string)setting('country_' . $w['id'], ''), 'timezone' => $w['timezone'], 'language' => (string)setting('ws_lang_' . $w['id'], '') ?: null, 'modules' => $mods]);
         case 'update_settings':
-            if (!mcp_scope_allows($scopes, 'admin')) return $err('Changing settings needs an admin token.');
-            $w = current_workspace(); $off = json_decode((string)($w['disabled_modules'] ?? '[]'), true) ?: []; $cat = array_keys(module_catalog());
-            $off = array_values(array_unique(array_intersect(array_merge(array_diff($off, (array)($args['enable'] ?? [])), (array)($args['disable'] ?? [])), $cat)));
-            $nm = trim((string)($args['name'] ?? '')); $tz = (string)($args['timezone'] ?? ''); $cc = strtoupper((string)($args['country'] ?? ''));
+            // المساعد الداخلي (tokenId = 0) يعمل بصلاحيات المستخدم نفسه: من يعدّل الإعدادات من صفحتها يعدّلها منه. الربط الخارجي يحتاج رمز admin
+            if (!mcp_scope_allows($scopes, 'admin') && !($tokenId === 0 && is_array($GLOBALS['__mcp_actor'] ?? null) && in_array('settings.manage', $GLOBALS['__mcp_actor'], true))) return $err('Changing settings needs an admin token.');
+            $cat = array_keys(module_catalog()); $en = array_map('strval', (array)($args['enable'] ?? [])); $di = array_map('strval', (array)($args['disable'] ?? []));
+            if ($bad = array_diff(array_merge($en, $di), $cat)) return $err('Unknown section key: ' . mb_substr(implode(', ', $bad), 0, 120) . '. Use keys from get_settings.');
+            $nm = trim(preg_replace('/\s+/u', ' ', (string)($args['name'] ?? ''))); $tz = (string)($args['timezone'] ?? ''); $cc = strtoupper(trim((string)($args['country'] ?? ''))); $lg = strtolower(trim((string)($args['language'] ?? '')));
+            if ($nm !== '' && preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $nm) === '') return $err('The company name has no visible characters.');
+            if (mb_strlen($nm) > 120) return $err('The company name is longer than 120 characters.');
             if ($tz !== '' && !in_array($tz, timezone_identifiers_list(), true)) return $err('Unknown timezone: use an IANA name such as Asia/Riyadh.');
-            if ($cc !== '' && !isset(countries()[$cc])) return $err('Unknown country code: use a two-letter code such as SA.');
-            if ($cc !== '' && isset(countries()[$cc])) save_setting('country_' . $w['id'], $cc);
-            db()->prepare('UPDATE workspaces SET name = ?, timezone = ?, disabled_modules = ? WHERE id = ?')->execute([$nm !== '' ? mb_substr($nm, 0, 120) : $w['name'], in_array($tz, timezone_identifiers_list(), true) ? $tz : $w['timezone'], json_encode($off), $w['id']]);
-            log_activity('settings.update', 'via assistant' . ($nm !== '' && $nm !== $w['name'] ? '; name → ' . mb_substr($nm, 0, 120) : '') . ($tz !== '' && $tz !== $w['timezone'] ? '; timezone → ' . $tz : '') . ($cc !== '' ? '; country → ' . $cc : '') . '; off: ' . implode(',', $off)); return $text(['ok' => true, 'disabled_modules' => $off]);
+            if ($cc !== '' && $cc !== 'NONE' && !isset(countries()[$cc])) return $err('Unknown country code: use a two-letter code such as SA, or "none" to clear it.');
+            if ($lg !== '' && !in_array($lg, ['ar', 'en'], true)) return $err('language must be ar or en.');
+            $sr = ws_settings_apply((int)ws('id'), function (array $st) use ($nm, $tz, $cc, $lg, $en, $di) {
+                if ($nm !== '') $st['name'] = $nm;
+                if ($tz !== '') $st['timezone'] = $tz;
+                if ($cc !== '') $st['country'] = $cc === 'NONE' ? '' : $cc;
+                if ($lg !== '') $st['lang'] = $lg;
+                $st['off'] = array_values(array_unique(array_merge(array_diff($st['off'], $en), $di)));
+                return $st;
+            }, null, 'assistant');
+            if (!$sr['ok']) return $err('Could not save the settings. Nothing was changed.');
+            $res = ['ok' => true, 'changed' => $sr['chg'], 'disabled_modules' => $sr['state']['off']];
+            if ($nm !== '' && !empty($sr['chg'])) foreach (user_workspaces() as $ow) if ((int)$ow['id'] !== (int)ws('id') && mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$ow['name']))) === mb_strtolower($nm)) { $res['warning'] = 'This user has another company with the same name; tell them.'; break; }
+            return $text($res);
         case 'list_competitors':
             if (!function_exists('cmp_table')) return $err('Not available.');
             $tb = cmp_table(); $cols = array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'you' => (bool)$c['self'], 'days_since_activity' => $c['last'] ?? null, 'cheaper_in' => $c['cheaper'] ?? null]; }, $tb['cols']);
@@ -761,15 +842,18 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $st = db()->prepare("SELECT provider, label, settings, checked_at, created_at FROM connectors WHERE workspace_id = ?"); $st->execute([(int)ws('id')]);
             return $text(array_map(function ($c) { $s2 = json_decode((string)$c['settings'], true) ?: []; return ['service' => $c['provider'], 'name' => $c['label'], 'enabled' => empty($s2['disabled']), 'last_checked' => $c['checked_at'], 'since' => $c['created_at']]; }, $st->fetchAll()));
         case 'list_team':
-            $st = db()->prepare("SELECT u.name, u.email, wu.role, wu.status FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ?"); $st->execute([(int)ws('id')]);
-            return $text($st->fetchAll());
+            $st = db()->prepare("SELECT u.name, u.email, wu.role, wu.status FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ?"); $st->execute([(int)ws('id')]); $tm = $st->fetchAll();
+            if (!mcp_scope_allows($scopes, 'admin')) foreach ($tm as &$tr) unset($tr['email']); // البريد لرمز الإدارة فقط؛ الصفحة نفسها تشترط team.manage
+            unset($tr);
+            return $text($tm);
         case 'list_designs':
-            $st = db()->prepare("SELECT id, name, w, h, pages, updated_at FROM designs WHERE workspace_id = ? ORDER BY id DESC LIMIT " . max(1, min(100, (int)($args['limit'] ?? 30)))); $st->execute([(int)ws('id')]);
-            return $text($st->fetchAll());
+            $st = db()->prepare("SELECT id, name, w, h, pages, updated_at FROM designs WHERE workspace_id = ? ORDER BY updated_at DESC, id DESC LIMIT " . max(1, min(100, (int)($args['limit'] ?? 30)))); $st->execute([(int)ws('id')]);
+            return $text(array_map(function ($r) { return $r + ['open' => base_url() . '/index.php?p=designer&open=' . (int)$r['id']]; }, $st->fetchAll(PDO::FETCH_ASSOC)));
         case 'list_site_pages':
             $b = base_url() . '/index.php?p=';
             $pg = ['dashboard' => 'Home: today\'s team activity, KPIs (workspace_overview)', 'crm_brief' => 'Daily brief (daily_brief)', 'market_index' => 'Market indicators centre: open tenders, announced contract value, growth, countries, sectors, buyers, winners, ready reports (market_index)', 'tenders' => 'Government tenders (list_tenders, tender_details, tender_bidders, mark_tender)', 'tender_awards' => 'Contract awards (list_tender_awards)', 'competitors' => 'Competitors (list_competitors, add_competitor, remove_competitor)', 'vendors' => 'Vendors (list_vendors, save_vendor, save_vendor_contact, delete_vendor)', 'crm' => 'Target companies (list_target_companies)', 'prospects' => 'Customers / leads (crm_list_leads, crm_get_lead, crm_add_lead, crm_move_stage, crm_log_activity)', 'crm_capture' => 'Lead sources & settings (crm_pipeline)', 'forms' => 'Forms (list_forms, list_form_responses)', 'crm_reports' => 'Sales reports (sales_report)', 'content_plan' => 'Content creation (list_content_plans, create_content_plan, generate_plan_media)', 'content_bank' => 'Content bank (list_content_bank, publish_content_bank_item, schedule_content_bank)', 'designer' => 'Designer (list_designs)', 'compose' => 'New post (schedule_post)', 'posts' => 'Posts & calendar (list_posts, delete_post)', 'ad_builder' => 'Ad campaigns (list_ad_campaigns, create_ad_campaign, launch_ad_campaign, ad_performance)', 'inbox' => 'Messages (list_conversations, read_conversation, reply_message)', 'comments' => 'Comments (list_comments, reply_comment)', 'automations' => 'Auto replies (list_automations, toggle_automation)', 'analytics' => 'Analytics (analytics_summary, best_posting_times)', 'goals' => 'Goals (goals_status, set_goal)', 'knowledge' => 'Knowledge base (get_knowledge, update_company_info, add_knowledge_note, get_company_brief)', 'media' => 'Media library (list_media, get_media)', 'accounts' => 'Social accounts (list_social_accounts)', 'connectors' => 'Integrations (list_integrations)', 'settings' => 'Company settings & team (list_team)'];
-            $out = []; foreach ($pg as $k => $d) $out[] = ['page' => $k, 'url' => $b . $k, 'what' => $d]; return $text($out);
+            $offPg = function_exists('disabled_pages') ? disabled_pages() : [];
+            $out = []; foreach ($pg as $k => $d) { if (in_array($k, $offPg, true)) continue; $out[] = ['page' => $k, 'url' => $b . $k, 'what' => $d]; } return $text($out);
         case 'analytics_summary':
             if (!function_exists('rp_build')) return $err('Analytics not available.');
             $wid = (int)ws('id'); $tz = rp_tz($wid);
@@ -822,6 +906,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
 
         case 'schedule_content_bank':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Scheduling needs a token with "publish" permission.');
+            if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab);
             if (!function_exists('cpl_items') || !function_exists('cpl_publish')) return $err('Content bank not available.');
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
             $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
@@ -829,14 +914,14 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $when = in_array($args['when'] ?? '', ['queue', 'schedule'], true) ? (string)$args['when'] : 'queue';
             $ready = cpl_items(0, ['approved']);
             $ids = array_values(array_map(function ($it) { return (int)$it['id']; }, $ready));
-            $ids = array_slice($ids, 0, max(1, min(100, (int)($args['limit'] ?? 50))));
-            if (!$ids) return $err('مفيش عناصر جاهزة في مخزن المحتوى. ابدأ خطة محتوى الأول بـ create_content_plan واستنى تجهز.');
+            $ids = array_slice($ids, 0, max(1, min(60, (int)($args['limit'] ?? 50))));
+            if (!$ids) return $err(t('لا توجد منشورات جاهزة في مخزون المحتوى. أنشئ خطة محتوى واعتمد منشوراتها أولًا.'));
             $times = [];
             if ($when === 'schedule') {
                 $perDay = max(1, min(6, (int)($args['per_day'] ?? 2)));
-                $start = preg_match('/^\d{4}-\d\d-\d\d$/', (string)($args['start_date'] ?? '')) ? (string)$args['start_date'] : gmdate('Y-m-d', time() + 86400);
-                $slots = [10, 14, 18, 20, 12, 16]; $day = 0; $k = 0;
-                foreach ($ids as $_) { $h = $slots[$k % $perDay] ?? 10; $times[] = gmdate('Y-m-d', strtotime($start) + $day * 86400) . sprintf('T%02d:00:00', $h); $k++; if ($k % $perDay === 0) $day++; }
+                $start = preg_match('/^\d{4}-\d\d-\d\d$/', (string)($args['start_date'] ?? '')) ? (string)$args['start_date'] : (new DateTime('+1 day', new DateTimeZone(site_timezone())))->format('Y-m-d');
+                $slots = array_slice([10, 14, 18, 20, 12, 16], 0, $perDay); sort($slots); $day = 0; $k = 0;
+                foreach ($ids as $_) { $h = $slots[$k % $perDay] ?? 10; $times[] = date('Y-m-d', strtotime($start . ' +' . $day . ' day')) . sprintf('T%02d:00:00', $h); $k++; if ($k % $perDay === 0) $day++; }
             }
             return mcp_do_publish($tokenId, 'bank_publish', 'Bulk schedule ' . count($ids) . ' bank item(s) → ' . count($accs) . ' acct(s), ' . $when, ['item_ids' => $ids, 'accounts' => $accs, 'when' => $when, 'times' => $times], $text, $err);
 
@@ -1140,18 +1225,21 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $text($b !== '' ? $b : 'Knowledge base is empty. Fill it in from the panel first.');
         case 'update_company_info':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Updating the knowledge base needs a token with "write" permission.');
-            if (!function_exists('kb_get') || !function_exists('kb_save')) return $err('Knowledge base not available.');
-            $wid = (int)ws('id'); $kb = kb_get($wid); $changed = [];
+            if (!function_exists('kb_get') || !function_exists('kb_update')) return $err('Knowledge base not available.');
+            if (!empty($_SESSION['uid']) && function_exists('can') && function_exists('is_ws_owner') && !(is_ws_owner() || can('settings.manage'))) return $err('Editing the knowledge base needs the company owner or the settings permission.'); // نفس شرط صفحة قاعدة المعرفة لمستخدم المساعد الداخلي
+            $wid = (int)ws('id'); $changed = [];
             $map = ['about' => ['company', 'about'], 'tagline' => ['company', 'tagline'], 'industry' => ['company', 'industry'], 'audience' => ['audience', 'who']];
-            foreach ($map as $arg => [$sec, $fld]) { if (isset($args[$arg]) && trim((string)$args[$arg]) !== '') { $d = (array)($kb[$sec] ?? []); $d[$fld] = mb_substr(trim((string)$args[$arg]), 0, 4000); kb_save($wid, $sec, $d); $kb[$sec] = $d; $changed[] = $arg; } }
+            foreach ($map as $arg => [$sec, $fld]) { if (isset($args[$arg]) && trim((string)$args[$arg]) !== '') { $nv = mb_substr(trim((string)$args[$arg]), 0, in_array($arg, ['tagline', 'industry'], true) ? 500 : 4000); try { kb_update($wid, $sec, function (array $d) use ($fld, $nv) { $d[$fld] = $nv; return $d; }); } catch (Throwable $ex) { error_log('mcp kb: ' . $ex->getMessage()); return $err('Could not save the knowledge base. Try again.'); } log_activity('kb.save', $sec); $changed[] = $arg; /* الحقل وحده فوق أحدث نسخة، داخل قفل */ } }
             if (!$changed) return $err('Provide at least one of: about, tagline, industry, audience.');
             return $text('Updated: ' . implode(', ', $changed) . '.');
         case 'add_knowledge_note':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Adding knowledge needs a token with "write" permission.');
             if (!function_exists('kb_file_store')) return $err('Knowledge base not available.');
+            if (!empty($_SESSION['uid']) && function_exists('can') && function_exists('is_ws_owner') && !(is_ws_owner() || can('settings.manage'))) return $err('Editing the knowledge base needs the company owner or the settings permission.'); // نفس شرط صفحة قاعدة المعرفة لمستخدم المساعد الداخلي
             $title = mb_substr(trim((string)($args['title'] ?? 'Note')), 0, 120) ?: 'Note'; $body = trim((string)($args['text'] ?? ''));
             if ($body === '') return $err('text is required.');
             try { kb_file_store((int)ws('id'), $title, 'text/plain', strlen($body), 'note', mb_substr($body, 0, 40000)); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            if (function_exists('log_activity')) log_activity('kb.file', $title);
             return $text('Knowledge note "' . $title . '" added.');
 
         // ===== طبقة الوكيل: مهمة من الطلب للإغلاق (خطوات + حالة + سجل) =====
@@ -1208,7 +1296,7 @@ function agent_tool_catalog(): string
     $skip = ['create_task', 'run_task', 'get_task', 'list_tasks', 'cancel_task', 'plan_task'];
     $lines = [];
     foreach (mcp_tools() as $tool) {
-        $n = (string)($tool['name'] ?? ''); if ($n === '' || in_array($n, $skip, true)) continue;
+        $n = (string)($tool['name'] ?? ''); if ($n === '' || in_array($n, $skip, true) || !mcp_tool_usable($n)) continue;
         $props = $tool['inputSchema']['properties'] ?? null;
         $propArr = is_array($props) ? $props : ($props instanceof stdClass ? get_object_vars($props) : []);
         $req = (array)($tool['inputSchema']['required'] ?? []);
@@ -1261,7 +1349,7 @@ function agent_plan(string $goal, string $extra = ''): array
     if (!is_array($j) || !isset($j['steps']) || !is_array($j['steps'])) {
         return ['ok' => false, 'error' => 'Planner did not return a valid plan.', 'raw' => mb_substr($raw, 0, 600), 'model' => (string)($r['model'] ?? '')];
     }
-    $valid = array_column(mcp_tools(), 'name');
+    $valid = array_values(array_filter(array_column(mcp_tools(), 'name'), 'mcp_tool_usable'));
     $steps = []; $bad = [];
     foreach ($j['steps'] as $s) {
         if (!is_array($s)) continue;
@@ -1430,19 +1518,24 @@ function mcp_do_admin(int $tokenId, string $type, string $summary, array $payloa
     }
 }
 
+/** مسودات تنتظر موافقة المدير [رقم المسودة => 1] */
+function mcp_pending_drafts(int $wid): array
+{
+    try { $st = db()->prepare("SELECT draft_id FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving') AND draft_id <> ''"); $st->execute([$wid]); return array_fill_keys(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), 1); } catch (Throwable $e) { return []; }
+}
+
 function mcp_admin_execute(int $wid, string $type, array $payload): string
 {
     return ai_as_workspace($wid, function () use ($type, $payload, $wid) {
         if ($type === 'delete_post') {
             $z = zernio_or_null($e); if (!$z) throw new RuntimeException(t('اربط مزود النشر أولًا.'));
-            $z->deletePost((string)$payload['post_id']); return t('تم حذف المنشور.');
+            $z->deletePost((string)$payload['post_id']); log_activity('post.delete', (string)$payload['post_id']);
+            foreach (['post_tags', 'post_notes', 'post_evergreen'] as $tb) { try { db()->prepare("DELETE FROM $tb WHERE workspace_id = ? AND post_id = ?")->execute([$wid, (string)$payload['post_id']]); } catch (Throwable $e) {} } // كما في صفحة المنشورات: وإلا بقيت إعادة النشر التلقائية تعمل على منشور محذوف
+            return t('تم حذف المنشور.');
         }
         if ($type === 'delete_plan') {
-            $pid = (int)$payload['plan_id'];
-            $st = db()->prepare('SELECT id FROM cp_plans WHERE id = ? AND workspace_id = ?'); $st->execute([$pid, $wid]); if (!$st->fetchColumn()) throw new RuntimeException(t('الخطة غير موجودة.'));
-            db()->prepare('DELETE FROM cp_items WHERE plan_id = ? AND status IN ("pending","draft","rejected","approved")')->execute([$pid]);
-            $c = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ?'); $c->execute([$pid]);
-            if (!(int)$c->fetchColumn()) db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); else db()->prepare('UPDATE cp_plans SET status = "done" WHERE id = ?')->execute([$pid]);
+            if (!cpl_delete_plan((int)$payload['plan_id'])) throw new RuntimeException(t('الخطة غير موجودة.'));
+            log_activity('content_plan.delete', '#' . (int)$payload['plan_id']);
             return t('تم حذف خطة المحتوى.');
         }
         if ($type === 'ad_launch') {
@@ -1472,6 +1565,8 @@ function copilot_scope(): string
 /** القسم الذي تتبعه الأداة: القسم المتوقف في إعدادات الشركة لا تعمل أدواته من المساعد ولا من أي ربط خارجي */
 function mcp_tool_module(string $name): ?string
 {
+    // نشر مخزون المحتوى يحتاج القسمين: الاستوديو (المخزون) والنشر، فيتوقف بإيقاف أيٍّ منهما
+    if (in_array($name, ['publish_content_bank_item', 'schedule_content_bank'], true)) return module_enabled('studio') ? 'publishing' : 'studio';
     $map = [
         '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'tenders',
         '/^(list_competitors|add_competitor|remove_competitor)$/' => 'competitors',
@@ -1481,48 +1576,95 @@ function mcp_tool_module(string $name): ?string
         '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
         '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan)$/' => 'studio',
-        '/^(get_knowledge|update_company_info|add_knowledge_note)$/' => 'knowledge',
+        '/^(list_posts|schedule_post|delete_post)$/' => 'publishing',
+        '/^(get_knowledge|get_company_brief|update_company_info|add_knowledge_note)$/' => 'knowledge',
+        '/^(daily_brief|linkedin_lookup|linkedin_add|ext_status|ext_message)$/' => 'crm',
         '/^(list_media|get_media)$/' => 'media',
-        '/^(list_posts|schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'publishing',
     ];
     foreach ($map as $re => $m) if (preg_match($re, $name)) return $m;
     return null;
 }
 
-function copilot_tool_ok(string $name): bool
+/**
+ * صلاحية المستخدم التي تحتاجها الأداة، مطابقة لما تطلبه صفحات الموقع للفعل نفسه.
+ * كل عناصر المصفوفة مطلوبة، و«أ|ب» تعني إحداهما. أداة غير معروفة هنا = null وتُرفض (الأصل المنع).
+ */
+function mcp_tool_perms(string $name): ?array
+{
+    static $map = [
+        // الأخص أولًا: أول تطابق هو المعتمد
+        '/^(crm_update_lead|crm_delete_lead|delete_vendor|remove_target_company|backfill_tender_regions)$/' => ['crm.manage'],
+        '/^linkedin_lookup$/' => ['crm.reveal'],
+        '/^ext_message$/' => ['crm.view', 'ai.use'],
+        '/^(crm_|list_target_companies|add_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|daily_brief|list_vendors|save_vendor|save_vendor_contact|list_rfq_quotes|record_rfq_quote|linkedin_add|ext_status)/' => ['crm.view'],
+        '/^(market_index|list_tender|tender_|mark_tender)/' => ['crm.view'],
+        '/^workspace_overview$/' => ['crm.view', 'analytics.view'],
+        '/^(list_competitors|analytics_summary|best_posting_times|goals_status)$/' => ['analytics.view'],
+        '/^(add_competitor|remove_competitor|set_goal|get_settings|update_settings|update_company_info|add_knowledge_note)$/' => ['settings.manage'],
+        '/^(launch_ad_campaign|auto_launch_ad_campaign|create_ad_campaign)$/' => ['ads.spend'],
+        '/^(list_ad_campaigns|ad_performance)$/' => ['ads.view'],
+        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => ['inbox.reply'],
+        '/^(list_comments|reply_comment)$/' => ['comments.reply'],
+        '/^(list_automations|toggle_automation|delete_automation)$/' => ['automations.manage'],
+        '/^list_integrations$/' => ['integrations.manage'],
+        '/^list_team$/' => ['team.manage'],
+        '/^list_social_accounts$/' => ['accounts.view|posts.create'],
+        '/^(list_posts|list_media|get_media)$/' => ['posts.view'],
+        '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'ai.use'],
+        '/^(manage_design|list_designs|list_content_bank|list_content_plans)$/' => ['posts.create'],
+        '/^(schedule_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
+        '/^(get_knowledge|get_company_brief|create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
+        '/^list_site_pages$/' => [],
+    ];
+    foreach ($map as $re => $p) if (preg_match($re, $name)) return $p;
+    return null;
+}
+
+/** قاعدة frm_can_edit نفسها بصلاحيات من يستدعي الأداة (داخل ai_as_workspace يظهر الجميع كمالكين) */
+function mcp_form_editable(array $f): bool
+{
+    $a = $GLOBALS['__mcp_actor'] ?? null; if (!is_array($a)) return true; // رمز خارجي: يحكمه مستوى صلاحيته
+    $me = mcp_actor_id();
+    return in_array('crm.manage', $a, true) || ($me > 0 && (int)($f['owner'] ?? 0) === $me);
+}
+
+/** هل تكفي هذه الصلاحيات لاستعمال الأداة؟ */
+function mcp_perms_allow(string $name, array $have): bool
+{
+    $need = mcp_tool_perms($name); if ($need === null) return false;
+    foreach ($need as $p) if (!array_intersect(explode('|', $p), $have)) return false;
+    return true;
+}
+
+/** الأداة متاحة الآن: قسمها مفعّل، وصلاحيات من يستعملها تكفي (إن كان الاستدعاء باسم مستخدم محدد) */
+function mcp_tool_usable(string $name): bool
 {
     if (!module_enabled(mcp_tool_module($name))) return false;
-    $map = [
-        // كل أداة بشرط صفحتها نفسه. الترتيب مهم: أول تطابق هو المعتمد
-        '/^(crm_update_lead|crm_delete_lead|remove_target_company)$/' => 'crm.manage',
-        '/^(add_competitor|remove_competitor)$/' => 'settings.manage',
-        '/^list_competitors$/' => 'analytics.view',
-        '/^(add_knowledge_note)$/' => 'settings.manage',
-        '/^(crm_|list_target_companies|sales_report|list_forms|list_form_responses)/' => 'crm.view',
-        '/^(daily_brief|list_vendors|list_rfq_quotes|record_rfq_quote|linkedin_add)$/' => 'crm.view',
-        '/^(save_vendor|save_vendor_contact|delete_vendor|add_target_company)$/' => 'crm.view',
-        '/^delete_automation$/' => 'automations.manage',
-        '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'crm.view',
-        '/(ad_campaign|ad_performance)/' => 'ads.view',
-        '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics.view',
-        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => 'inbox.reply',
-        '/^(list_comments|reply_comment)$/' => 'comments.reply',
-        '/^(list_automations|toggle_automation)$/' => 'automations.manage',
-        '/^list_integrations$/' => 'integrations.manage',
-        '/^list_team$/' => 'team.manage',
-        '/^(save_form|get_form|delete_form)$/' => 'crm.view',
-        '/^manage_design$/' => 'posts.create',
-        '/^(get_settings|update_settings)$/' => 'settings.manage',
-        '/^(update_company_info)$/' => 'settings.manage',
-        '/^(schedule_post|delete_post|publish_content_bank_item|schedule_content_bank)$/' => 'posts.manage', // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
-        '/^list_posts$/' => 'posts.view',
-    ];
-    foreach ($map as $re => $perm) if (preg_match($re, $name)) return can($perm);
-    return true;
+    $a = $GLOBALS['__mcp_actor'] ?? null;
+    return !is_array($a) || mcp_perms_allow($name, $a);
+}
+
+/** المستخدم الذي يُنفَّذ الاستدعاء باسمه: الجلسة، أو صاحب رمز الربط (current_user مخزّنة قبل معرفته في طلبات الربط) */
+function mcp_actor_id(): int { return (int)(current_user()['id'] ?? ($GLOBALS['__mcp_uid'] ?? 0)); }
+
+/** ينفّذ $fn وكل أدوات MCP داخله (بما فيها خطوات المهام) مقيّدة بهذه الصلاحيات */
+function mcp_as_actor(array $perms, callable $fn)
+{
+    $prev = $GLOBALS['__mcp_actor'] ?? null; $GLOBALS['__mcp_actor'] = array_values($perms);
+    try { return $fn(); } finally { if ($prev === null) unset($GLOBALS['__mcp_actor']); else $GLOBALS['__mcp_actor'] = $prev; }
+}
+
+function copilot_tool_ok(string $name): bool
+{
+    return module_enabled(mcp_tool_module($name)) && mcp_perms_allow($name, array_values(array_filter(all_permissions(), 'can')));
 }
 
 /** حلقة الأدوات: يستدعي النموذج الأدوات حتى يصل إلى رد نهائي. يرجّع ['text','model','cost','tools'] */
 function copilot_agent(array $m, string $scopes, ?callable $onStep = null): array
+{
+    return mcp_as_actor(array_values(array_filter(all_permissions(), 'can')), function () use ($m, $scopes, $onStep) { return copilot_agent_loop($m, $scopes, $onStep); });
+}
+function copilot_agent_loop(array $m, string $scopes, ?callable $onStep = null): array
 {
     $used = []; $last = ['model' => '', 'cost' => 0.0];
     for ($i = 0; $i < 8; $i++) {
@@ -1541,11 +1683,8 @@ function copilot_agent(array $m, string $scopes, ?callable $onStep = null): arra
         }
         if (!empty($j['tool'])) {
             $name = (string)$j['tool']; $used[] = $name; if ($onStep) $onStep($name);
-            // نموذج موجود: التعديل والحذف لصاحبه أو لمدير العملاء، كما في صفحة النماذج
-            $frm = in_array($name, ['save_form', 'delete_form'], true) && !empty($j['args']['form_id']) && function_exists('frm_get') ? frm_get((int)ws('id'), (string)$j['args']['form_id']) : null;
-            $secOff = !module_enabled(mcp_tool_module($name));
-            $res = $secOff || (copilot_tool_ok($name) && (!$frm || frm_can_edit($frm))) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
-                : ['content' => [['type' => 'text', 'text' => 'The current user has no permission for this section. Tell them politely.']], 'isError' => true];
+            $res = copilot_tool_ok($name) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
+                : ['content' => [['type' => 'text', 'text' => !module_enabled(mcp_tool_module($name)) ? 'This section is switched off in the company settings. Tell them politely; someone who manages the settings can switch it on.' : 'The current user has no permission for this section. Tell them politely.']], 'isError' => true];
             $m[] = ['role' => 'assistant', 'content' => $raw];
             $m[] = ['role' => 'user', 'content' => 'TOOL RESULT ' . $name . (!empty($res['isError']) ? ' (error)' : '') . ":\n" . mb_substr((string)($res['content'][0]['text'] ?? ''), 0, 7000)];
             continue;

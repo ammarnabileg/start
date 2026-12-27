@@ -2,6 +2,41 @@
 /** إعدادات الشركة المفتوحة حالياً (لصاحب الشركة). المفاتيح في صفحة Connectors. */
 $w = current_workspace(); $wid = (int)$w['id'];
 $cs = countries();
+$allZ = timezone_identifiers_list();
+$st0 = ws_settings_norm($w, (string)setting('country_' . $wid, ''), (string)setting('ws_lang_' . $wid, ''));
+$stLang = $st0['lang']; $stHash = ws_settings_hash($st0);
+$tzStored = (string)$w['timezone']; $tzBad = $tzStored !== '' && !in_array($tzStored, $allZ, true); // اسم قديم لا تعتمده المنصة: يُستعمل بدله توقيت افتراضي
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $errs = [];
+    $name = trim(preg_replace('/\s+/u', ' ', (string)($_POST['ws_name'] ?? '')));
+    if ($name === '' || preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $name) === '') $errs[] = t('اسم الشركة مطلوب.');
+    elseif (mb_strlen($name) > 120) $errs[] = t('اسم الشركة أطول من 120 حرفًا. اختصره ثم احفظ.');
+    $tz = isset($_POST['timezone']) ? (string)$_POST['timezone'] : null; // حقل غائب = لا تغيير
+    if ($tz !== null && !in_array($tz, $allZ, true) && $tz !== $tzStored) $errs[] = t('المنطقة الزمنية غير صحيحة.');
+    $cc = strtoupper(trim((string)($_POST['country'] ?? '')));
+    if ($cc !== '' && !isset($cs[$cc])) $errs[] = t('الدولة غير صحيحة.');
+    $lg = (string)($_POST['ws_lang'] ?? '');
+    if ($errs) { foreach ($errs as $m) flash('error', $m); redirect(url('settings')); }
+    // الأقسام: لا يتغير إلا ما عُرض في النموذج، فلا يتوقف قسم أُضيف بعد فتح الصفحة ولا يتأثر طلب بلا قائمة الأقسام
+    $seen = array_values(array_intersect((array)($_POST['mods_seen'] ?? []), array_keys(module_catalog()))); $on = (array)($_POST['modules'] ?? []);
+    // المقارنة ببصمة النموذج تتم داخل قفل على أحدث القيم. طلب بلا بصمة يُرفض كأنه نموذج قديم
+    $sr = ws_settings_apply($wid, function (array $s) use ($name, $tz, $cc, $lg, $seen, $on) {
+        $s['name'] = $name; if ($tz !== null) $s['timezone'] = $tz;
+        if ($cc !== '') $s['country'] = $cc; elseif (!empty($_POST['country_clear'])) $s['country'] = '';
+        if (in_array($lg, ['ar', 'en'], true)) $s['lang'] = $lg;
+        if ($seen) $s['off'] = array_values(array_unique(array_merge(array_diff($s['off'], $seen), array_diff($seen, $on))));
+        return $s;
+    }, (string)($_POST['base'] ?? ''));
+    if (!$sr['ok']) {
+        flash('error', $sr['error'] === 'conflict' ? t('عُدّلت الإعدادات من نافذة أو مستخدم آخر بعد فتح الصفحة، فلم يُحفظ شيء. حدّث الصفحة لرؤية القيم الحالية ثم أعد التعديل.') : t('تعذر الحفظ. حاول مرة أخرى.'));
+        redirect(url('settings'));
+    }
+    $msg = $sr['chg'] ? t('تم الحفظ.') : t('لا توجد تغييرات للحفظ.');
+    if ($name !== $st0['name']) foreach (user_workspaces() as $ow) if ((int)$ow['id'] !== $wid && mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$ow['name']))) === mb_strtolower($name)) { $msg .= ' ' . t('تنبيه: لديك شركة أخرى بالاسم نفسه، وقد يصعب التمييز بينهما في القائمة.'); break; }
+    flash('success', $msg);
+    redirect(url('settings'));
+}
 // مناطق كل دولة (الدول ذات المناطق المتعددة تظهر كلها)
 $czones = []; $zoneOf = [];
 foreach ($cs as $cc => $c) {
@@ -9,52 +44,9 @@ foreach ($cs as $cc => $c) {
     if (!in_array($c['tz'], $l, true)) array_unshift($l, $c['tz']);
     $czones[$cc] = $l; foreach ($l as $z) if (!isset($zoneOf[$z])) $zoneOf[$z] = $cc;
 }
-$allZ = timezone_identifiers_list();
-$stLang = (string)setting('ws_lang_' . $wid, '');
-$stCountry = strtoupper((string)setting('country_' . $wid, '')); if (!isset($cs[$stCountry])) $stCountry = '';
-$stOff = json_decode((string)($w['disabled_modules'] ?? '[]'), true) ?: []; sort($stOff);
-$stHash = md5(json_encode([(string)$w['name'], (string)$w['timezone'], $stCountry, array_values($stOff), $stLang]));
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $base = (string)($_POST['base'] ?? '');
-    if ($base !== '' && !hash_equals($stHash, $base)) {
-        flash('error', t('عُدّلت الإعدادات من نافذة أو مستخدم آخر بعد فتح الصفحة، فلم يُحفظ شيء. حدّث الصفحة لرؤية القيم الحالية ثم أعد التعديل.'));
-        redirect(url('settings'));
-    }
-    $errs = []; $chg = [];
-    $name = trim(preg_replace('/\s+/u', ' ', (string)($_POST['ws_name'] ?? '')));
-    if ($name === '') $errs[] = t('اسم الشركة مطلوب.');
-    $name = mb_substr($name, 0, 120);
-    $tz = (string)($_POST['timezone'] ?? '');
-    if (!in_array($tz, $allZ, true)) $errs[] = t('المنطقة الزمنية غير صحيحة.');
-    $cc = strtoupper(trim((string)($_POST['country'] ?? '')));
-    if ($cc !== '' && !isset($cs[$cc])) $errs[] = t('الدولة غير صحيحة.');
-    $lg = (string)($_POST['ws_lang'] ?? $stLang); if (!in_array($lg, ['ar', 'en'], true)) $lg = $stLang;
-    if ($errs) { foreach ($errs as $m) flash('error', $m); redirect(url('settings')); }
-    // الأقسام: لا يتغير إلا ما عُرض في النموذج، فلا يتوقف قسم أُضيف بعد فتح الصفحة ولا يتأثر طلب بلا قائمة الأقسام
-    $cat = array_keys(module_catalog()); $off = $stOff;
-    $seen = array_values(array_intersect((array)($_POST['mods_seen'] ?? []), $cat));
-    if ($seen) { $on = (array)($_POST['modules'] ?? []); $off = array_values(array_unique(array_merge(array_diff($stOff, $seen), array_diff($seen, $on)))); sort($off); }
-    if ($name !== (string)$w['name']) $chg[] = 'name: ' . $w['name'] . ' → ' . $name;
-    if ($tz !== (string)$w['timezone']) $chg[] = 'timezone: ' . $w['timezone'] . ' → ' . $tz;
-    if ($cc !== '' && $cc !== $stCountry) { save_setting('country_' . $wid, $cc); $chg[] = 'country: ' . ($stCountry ?: '-') . ' → ' . $cc; }
-    elseif ($cc === '' && $stCountry !== '' && !empty($_POST['country_clear'])) { save_setting('country_' . $wid, ''); $chg[] = 'country: ' . $stCountry . ' → -'; }
-    if ($lg !== $stLang) { save_setting('ws_lang_' . $wid, $lg); $chg[] = 'language: ' . ($stLang ?: '-') . ' → ' . $lg; }
-    $offNew = array_diff($off, $stOff); $onNew = array_diff($stOff, $off);
-    if ($offNew) $chg[] = 'off: ' . implode(',', $offNew);
-    if ($onNew) $chg[] = 'on: ' . implode(',', $onNew);
-    db()->prepare("UPDATE workspaces SET name = ?, timezone = ?, disabled_modules = ? WHERE id = ?")->execute([$name, $tz, json_encode(array_values($off)), $wid]);
-    if ($chg) log_activity('settings.update', implode('; ', $chg));
-    if ($chg && !is_ws_owner() && function_exists('crm_notify') && function_exists('crm_members')) { try { $me = current_user(); foreach (crm_members() as $mb) if (($mb['role'] ?? '') === 'owner') crm_notify((int)$mb['id'], null, 'settings', t('%s عدّل إعدادات الشركة: %s', (string)($me['name'] ?? ''), mb_substr(implode('; ', $chg), 0, 200))); } catch (Throwable $e) {} }
-    $msg = $chg ? t('تم الحفظ.') : t('لا توجد تغييرات للحفظ.');
-    if ($name !== (string)$w['name']) foreach (user_workspaces(true) as $ow) if ((int)$ow['id'] !== $wid && mb_strtolower(trim((string)$ow['name'])) === mb_strtolower($name)) { $msg .= ' ' . t('تنبيه: لديك شركة أخرى بالاسم نفسه، وقد يصعب التمييز بينهما في القائمة.'); break; }
-    flash('success', $msg);
-    redirect(url('settings'));
-}
 // قائمة المناطق: مرتبة بفرق التوقيت، مع اسم الدولة
 $now = new DateTime('now', new DateTimeZone('UTC')); $zrows = [];
-$zset = array_unique(array_merge(array_keys($zoneOf), ['UTC']));
-foreach ($zset as $z) { if (!in_array($z, $allZ, true)) continue; $o = (new DateTimeZone($z))->getOffset($now); $zrows[$z] = $o; }
+foreach ($allZ as $z) { $o = (new DateTimeZone($z))->getOffset($now); $zrows[$z] = $o; }
 $zones = $zrows;
 $modDesc = [
     'tenders' => t('المنافسات الحكومية، ترسيات العقود، ومركز المؤشرات.'),
@@ -73,13 +65,15 @@ $modDesc = [
     'media' => t('مكتبة الصور والفيديو. يعتمد عليها إنشاء المنشورات والمصمم.'),
 ];
 
-render(t('الإعدادات العامة'), 'settings', function () use ($w, $zones, $cs, $czones, $zoneOf, $stHash, $stLang, $modDesc) {
+render(t('الإعدادات العامة'), 'settings', function () use ($w, $zones, $cs, $czones, $zoneOf, $stHash, $stLang, $modDesc, $tzBad, $tzStored) {
     $cur = site_timezone();
     if (!isset($zones[$cur])) $zones[$cur] = (new DateTimeZone($cur))->getOffset(new DateTime('now', new DateTimeZone('UTC')));
     uksort($zones, function ($a, $b) use ($zones) { return $zones[$a] <=> $zones[$b] ?: strcmp($a, $b); });
-    $zName = function (string $z) { if (!class_exists('IntlTimeZone')) return ''; try { $n = (string)IntlTimeZone::createTimeZone($z)->getDisplayName(false, IntlTimeZone::DISPLAY_GENERIC_LOCATION, lang() === 'ar' ? 'ar' : 'en'); return $n !== '' && stripos($n, 'GMT') === false ? $n : ''; } catch (Throwable $e) { return ''; } };
-    $others = []; foreach (user_workspaces() as $ow) if ((int)$ow['id'] !== (int)$w['id']) $others[] = mb_strtolower(trim((string)$ow['name']));
-    $logo = function_exists('kb_logo') ? kb_logo((int)$w['id']) : null;
+    $zName = function (string $z) use ($cs, $czones, $zoneOf) { $zk = $zoneOf[$z] ?? ''; if ($zk !== '' && count($czones[$zk]) === 1) return (string)$cs[$zk][lang() === 'ar' ? 'ar' : 'en']; if (!class_exists('IntlTimeZone')) return ''; try { $n = (string)IntlTimeZone::createTimeZone($z)->getDisplayName(false, IntlTimeZone::DISPLAY_GENERIC_LOCATION, lang() === 'ar' ? 'ar' : 'en'); return $n !== '' && stripos($n, 'GMT') === false ? $n : ''; } catch (Throwable $e) { return ''; } };
+    $others = []; foreach (user_workspaces() as $ow) if ((int)$ow['id'] !== (int)$w['id']) $others[] = mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$ow['name'])));
+    $cur_c0 = ws_country();
+    $logo = function_exists('kb_logo') && can('posts.view') ? kb_logo((int)$w['id']) : null; // ملف الشعار يُخدَم من مكتبة الوسائط (posts.view)
+    $kbOk = module_enabled('knowledge') && can('ai.use');
     $offLbl = function (int $o) { return 'UTC' . ($o < 0 ? '-' : '+') . sprintf('%02d:%02d', intdiv(abs($o), 3600), intdiv(abs($o) % 3600, 60)); };
     ?>
     <div class="stx-wrap"><nav class="stx-nav" id="stx-nav">
@@ -97,9 +91,9 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         <div class="flex items-center gap-4">
           <span id="st-av" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white text-xl font-bold flex items-center justify-center shrink-0 overflow-hidden"><?php if ($logo): ?><img src="index.php?p=media&amp;file=<?= (int)$logo['id'] ?>" alt="<?= e(t('شعار الشركة')) ?>" class="w-full h-full object-contain bg-white"><?php else: ?><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?><?php endif; ?></span>
           <label class="block flex-1"><span class="label"><?= e(t('اسم الشركة')) ?></span>
-            <input name="ws_name" value="<?= e($w['name']) ?>" required maxlength="120" class="input"><span id="st-dup" class="text-xs text-amber-700" hidden><?= e(t('لديك شركة أخرى بالاسم نفسه.')) ?></span></label>
+            <input name="ws_name" value="<?= e($w['name']) ?>" required maxlength="120" class="input"><span id="st-dup" role="status" class="text-xs text-amber-700" hidden><?= e(t('لديك شركة أخرى بالاسم نفسه.')) ?></span></label>
         </div>
-        <p class="text-xs text-ink-500 mt-2"><?= e($logo ? t('الشعار مأخوذ من قاعدة المعرفة.') : t('لا شعار بعد؛ يظهر الحرف الأول من الاسم.')) ?> <a class="link" href="<?= e(url('knowledge')) ?>#company"><?= e($logo ? t('تغيير الشعار') : t('أضف شعار الشركة')) ?></a></p>
+        <p class="text-xs text-ink-500 mt-2"><?= e($logo ? t('الشعار مأخوذ من قاعدة المعرفة.') : t('لا شعار بعد؛ يظهر الحرف الأول من الاسم.')) ?><?php if ($kbOk): ?> <a class="link" href="<?= e(url('knowledge')) ?>#company"><?= e($logo ? t('تغيير الشعار') : t('أضف شعار الشركة')) ?></a><?php endif; ?></p>
         <label class="block mt-4 max-w-sm"><span class="label"><?= e(t('لغة الشركة الافتراضية')) ?></span>
           <select name="ws_lang" class="input">
             <?php if ($stLang === ''): ?><option value="" selected><?= e(t('لم تُحدد (تُؤخذ من أول استخدام)')) ?></option><?php endif; ?>
@@ -112,24 +106,25 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       <?php $cur_c = ws_country(); ?>
       <div id="cty" class="space-y-3">
         <div class="flex items-end justify-between gap-3">
-          <div><span class="label"><?= e(t('دولة الشركة')) ?></span></div>
-          <?php if (!ws_country_set()): ?><span class="shrink-0 rounded-full bg-amber-100 text-amber-800 text-[11px] px-2 py-0.5"><?= e(t('لم تُحدد بعد')) ?></span><?php endif; ?>
+          <div><span class="label" id="cty-lbl"><?= e(t('دولة الشركة')) ?></span></div>
+          <span id="cty-unset" class="shrink-0 rounded-full bg-amber-100 text-amber-800 text-[11px] px-2 py-0.5" <?= ws_country_set() ? 'hidden' : '' ?>><?= e(t('لم تُحدد بعد')) ?></span>
           <button type="button" id="cty-clear" class="text-xs link shrink-0" <?= ws_country_set() ? '' : 'hidden' ?>><?= e(t('إزالة التحديد')) ?></button>
         </div>
         <input type="hidden" name="country" value="<?= e(ws_country_set() ? $cur_c : '') ?>">
+        <noscript><input type="hidden" name="country_clear" value="1"><select name="country" class="input" aria-label="<?= e(t('دولة الشركة')) ?>"><option value=""><?= e(t('لم تُحدد بعد')) ?></option><?php foreach ($cs as $nk => $nc): ?><option value="<?= e($nk) ?>" <?= ws_country_set() && $nk === $cur_c ? 'selected' : '' ?>><?= e(lang() === 'ar' ? $nc['ar'] : $nc['en']) ?></option><?php endforeach; ?></select><style>#cty-dd,#cty-prev{display:none}</style></noscript>
         <?php $curRow = $cs[$cur_c] ?? null; $nm = function ($c) { return lang() === 'ar' ? $c['ar'] : $c['en']; }; ?>
         <div class="relative" id="cty-dd">
-          <button type="button" id="cty-btn" class="input !mt-0 flex items-center gap-3 text-start" aria-haspopup="listbox" aria-expanded="false">
+          <button type="button" id="cty-btn" class="input !mt-0 flex items-center gap-3 text-start" aria-labelledby="cty-lbl cty-bname" aria-haspopup="listbox" aria-controls="cty-pop" aria-expanded="false">
             <span id="cty-bflag" class="text-xl leading-none"><?= $curRow && ws_country_set() ? $curRow['flag'] : '🌐' ?></span>
             <span id="cty-bname" class="flex-1 truncate font-medium text-ink-900"><?= e($curRow && ws_country_set() ? $nm($curRow) : t('اختر الدولة')) ?></span>
             <span id="cty-bcur" class="text-xs text-ink-400" dir="ltr"><?= e($curRow && ws_country_set() ? $curRow['cur'] : '') ?></span>
             <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
           </button>
           <div id="cty-pop" class="absolute inset-x-0 top-full mt-2 z-40 rounded-2xl border border-ink-200 bg-white shadow-xl p-2" style="display:none">
-            <input type="search" id="cty-q" class="input !mt-0 mb-2 text-sm" aria-label="<?= e(t('ابحث عن دولة')) ?>" placeholder="<?= e(t('ابحث عن دولة بالعربي أو الإنجليزي أو الكود…')) ?>" autocomplete="off">
-            <div id="cty-list" class="max-h-80 overflow-y-auto" role="listbox">
+            <input type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="cty-list" id="cty-q" class="input !mt-0 mb-2 text-sm" aria-label="<?= e(t('ابحث عن دولة')) ?>" placeholder="<?= e(t('ابحث عن دولة بالعربي أو الإنجليزي أو الكود…')) ?>" autocomplete="off">
+            <div id="cty-list" tabindex="-1" class="max-h-80 overflow-y-auto" role="listbox" aria-labelledby="cty-lbl">
               <div id="cty-items"></div>
-              <p id="cty-none" class="p-4 text-center text-sm text-ink-500" style="display:none"><?= e(t('لا توجد دولة بهذا الاسم.')) ?></p>
+              <p id="cty-none" role="status" class="p-4 text-center text-sm text-ink-500" style="display:none"><?= e(t('لا توجد دولة بهذا الاسم.')) ?></p>
             </div>
           </div>
         </div>
@@ -137,7 +132,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       </div>
       <script>
       (function () {
-        var C = <?= json_encode(array_map(function ($c) { return ['code' => $c['cur'], 'rg' => $c['region'], 'dial' => $c['dial'], 'q' => mb_strtolower($c['ar'] . ' ' . $c['en'] . ' ' . $c['cur'] . ' ' . $c['dial']), 'name' => lang() === 'ar' ? $c['ar'] : $c['en'], 'flag' => $c['flag'], 'tz' => $c['tz'], 'cur' => (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']) === $c['cur'] ? $c['cur'] : $c['cur'] . ' · ' . (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']), 'phone' => $c['area_en'] === '' ? $c['dial'] . ' …' : $c['phone'], 'city' => implode(lang() === 'ar' ? '، ' : ', ', array_filter(lang() === 'ar' ? [$c['city_ar'], $c['area_ar']] : [$c['city_en'], $c['area_en']])), 'pay' => lang() === 'ar' ? $c['pay_ar'] : $c['pay_en'], 'wk' => $c['weekend'], 'dia' => lang() === 'ar' ? $c['dialect_ar'] : $c['dialect_en']]; }, $cs), JSON_UNESCAPED_UNICODE) ?>;
+        var C = <?= json_encode(array_map(function ($c) { return ['code' => $c['cur'], 'rg' => $c['region'], 'dial' => $c['dial'], 'q' => mb_strtolower($c['ar'] . ' ' . $c['en'] . ' ' . $c['cur'] . ' ' . $c['dial']), 'name' => lang() === 'ar' ? $c['ar'] : $c['en'], 'flag' => $c['flag'], 'tz' => $c['tz'], 'cur' => (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']) === $c['cur'] ? $c['cur'] : $c['cur'] . ' · ' . (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']), 'phone' => $c['area_en'] === '' ? $c['dial'] . ' …' : $c['phone'], 'city' => implode(lang() === 'ar' ? '، ' : ', ', array_filter(lang() === 'ar' ? [$c['city_ar'], $c['area_ar']] : [$c['city_en'], $c['area_en']])), 'pay' => lang() === 'ar' ? $c['pay_ar'] : $c['pay_en'], 'wk' => $c['weekend'], 'dia' => lang() === 'ar' ? $c['dialect_ar'] : $c['dialect_en']]; }, $cs), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
         var L = <?= json_encode(['cur' => t('العملة'), 'phone' => t('صيغة رقم الهاتف'), 'city' => t('مثال للمدينة'), 'pay' => t('طرق الدفع الشائعة'), 'wk' => t('الإجازة الأسبوعية'), 'dia' => t('اللهجة المحلية'), 'tz' => t('المنطقة الزمنية'), 'title' => t('كده هتبان الأمثلة'), 'tzSet' => t('غُيّرت المنطقة الزمنية إلى %s لتوافق الدولة.'), 'infer' => t('غير محددة: تُستنتج من المنطقة الزمنية'), 'pick' => t('اختر الدولة'), 'days' => ['sat' => t('السبت'), 'sun' => t('الأحد'), 'mon' => t('الاثنين'), 'tue' => t('الثلاثاء'), 'wed' => t('الأربعاء'), 'thu' => t('الخميس'), 'fri' => t('الجمعة')]], JSON_UNESCAPED_UNICODE) ?>;
         var RG = <?= json_encode(country_regions(), JSON_UNESCAPED_UNICODE) ?>, ZM = <?= json_encode(array_filter($czones, function ($l) { return count($l) > 1; })) ?>, DEF = <?= json_encode($cur_c) ?>, LG = <?= json_encode(lang()) ?>;
         var box = document.getElementById('cty'), hid = box.querySelector('[name=country]'), prev = document.getElementById('cty-prev'), items = document.getElementById('cty-items');
@@ -146,7 +141,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         // القائمة تُبنى في المتصفح من البيانات نفسها (صفحة أخف)، مرتبة أبجديًّا بحسب اللغة
         (function () { var h = ''; Object.keys(RG).forEach(function (rk) { var ks = Object.keys(C).filter(function (k) { return C[k].rg === rk; }); if (!ks.length) return;
           ks.sort(function (a, b) { return C[a].name.localeCompare(C[b].name, LG); });
-          h += '<div class="cty-grp"><div class="cty-gh">' + esc(RG[rk]) + '</div>' + ks.map(function (k) { var c = C[k]; return '<button type="button" role="option" aria-selected="false" data-cc="' + k + '" data-q="' + esc(c.q + ' ' + k.toLowerCase()) + '" class="cty"><span class="text-lg leading-none">' + c.flag + '</span><span class="flex-1 truncate">' + esc(c.name) + '</span><span class="cty-d" dir="ltr">' + esc(c.dial) + ' · ' + esc(c.code) + '</span></button>'; }).join('') + '</div>'; });
+          h += '<div class="cty-grp" role="group" aria-label="' + esc(RG[rk]) + '"><div class="cty-gh" aria-hidden="true">' + esc(RG[rk]) + '</div>' + ks.map(function (k) { var c = C[k]; return '<button type="button" role="option" tabindex="-1" id="cty-o-' + k + '" aria-selected="false" data-cc="' + k + '" data-q="' + esc(c.q + ' ' + k.toLowerCase()) + '" class="cty"><span class="text-lg leading-none">' + c.flag + '</span><span class="flex-1 truncate">' + esc(c.name) + '</span><span class="cty-d" dir="ltr">' + esc(c.dial) + ' · ' + esc(c.code) + '</span></button>'; }).join('') + '</div>'; });
           items.innerHTML = h; })();
         function infer() { var z = tzSel() ? tzSel().value : '', k = Object.keys(C).filter(function (x) { return C[x].tz === z; })[0]; return k || DEF; }
         function show(cc) {
@@ -158,17 +153,18 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         function paintBtn() { var c = C[hid.value];
           document.getElementById('cty-bflag').textContent = c ? c.flag : '🌐'; document.getElementById('cty-bname').textContent = c ? c.name : L.pick; document.getElementById('cty-bcur').textContent = c ? c.code : '';
           box.querySelectorAll('.cty').forEach(function (x) { var on = x.dataset.cc === hid.value; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); });
-          clrBtn.hidden = !hid.value; show(hid.value); }
+          clrBtn.hidden = !hid.value; var un = document.getElementById('cty-unset'); if (un) un.hidden = !!hid.value; show(hid.value); }
         window.stCountry = function (cc) { hid.value = cc || ''; clr.value = cc ? '' : '1'; paintBtn(); };
         var pop = document.getElementById('cty-pop'), btn = document.getElementById('cty-btn'), q = document.getElementById('cty-q'), list = document.getElementById('cty-list'), act = -1;
         var vis = function () { return [].filter.call(box.querySelectorAll('.cty'), function (b) { return b.style.display !== 'none'; }); };
         function openDD(on) {
           pop.style.display = on ? '' : 'none'; btn.setAttribute('aria-expanded', on);
-          if (on) { var r = btn.getBoundingClientRect(), room = innerHeight - r.bottom - 90; if (room < 200) { window.scrollBy(0, r.top - 80); r = btn.getBoundingClientRect(); room = innerHeight - r.bottom - 90; }
+          if (on) { var r = btn.getBoundingClientRect(), room = innerHeight - r.bottom - 90, above = r.top - 150, up = room < 200 && above > room; // تفتح لأعلى عند ضيق المكان، فلا تتحرك الصفحة
+            pop.style.top = up ? 'auto' : ''; pop.style.bottom = up ? '100%' : ''; pop.style.marginTop = up ? '0' : ''; pop.style.marginBottom = up ? '.5rem' : ''; if (up) room = above;
             list.style.maxHeight = Math.max(160, Math.min(320, room)) + 'px';
             q.value = ''; filt(); q.focus({ preventScroll: true }); var cur = box.querySelector('.cty[data-cc="' + hid.value + '"]'); if (cur) list.scrollTop = cur.offsetTop - list.clientHeight / 2; }
         }
-        function hi(i) { var v = vis(); act = Math.max(0, Math.min(i, v.length - 1)); v.forEach(function (b, k) { b.classList.toggle('hi', k === act); }); if (v[act]) v[act].scrollIntoView({ block: 'nearest' }); }
+        function hi(i) { var v = vis(); act = Math.max(0, Math.min(i, v.length - 1)); v.forEach(function (b, k) { b.classList.toggle('hi', k === act); }); if (v[act]) { v[act].scrollIntoView({ block: 'nearest' }); q.setAttribute('aria-activedescendant', v[act].id); } }
         function pick(b) {
           var cc = b.dataset.cc, c = C[cc]; hid.value = cc; clr.value = '';
           var tz = tzSel(), mine = ZM[cc] || [c.tz];
@@ -178,7 +174,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
           hid.dispatchEvent(new Event('change', { bubbles: true }));
         }
         function filt() {
-          var s = q.value.trim().toLowerCase(), n = 0; act = -1;
+          var s = q.value.trim().toLowerCase(), n = 0; act = -1; q.removeAttribute('aria-activedescendant');
           box.querySelectorAll('.cty').forEach(function (b) { var ok = !s || b.dataset.q.indexOf(s) > -1; b.style.display = ok ? '' : 'none'; b.classList.remove('hi'); if (ok) n++; });
           box.querySelectorAll('.cty-grp').forEach(function (g) { g.style.display = [].some.call(g.querySelectorAll('.cty'), function (b) { return b.style.display !== 'none'; }) ? '' : 'none'; });
           document.getElementById('cty-none').style.display = n ? 'none' : '';
@@ -196,6 +192,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         });
         btn.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown' || (e.key.length === 1 && /\S/.test(e.key))) { openDD(true); if (e.key.length === 1) { q.value = e.key; filt(); } e.preventDefault(); } });
         document.addEventListener('click', function (e) { if (!document.getElementById('cty-dd').contains(e.target)) openDD(false); });
+        document.getElementById('cty-dd').addEventListener('focusout', function (e) { if (e.relatedTarget && !this.contains(e.relatedTarget)) openDD(false); }); // الخروج بـTab يغلق القائمة
         var boot = function () { var tz = tzSel(); if (tz) tz.addEventListener('change', function () { show(hid.value); }); paintBtn(); };
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
       })();
@@ -203,9 +200,10 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       <div class="grid sm:grid-cols-[minmax(0,1fr)_auto] gap-4 items-end mt-5 pt-5 border-t border-ink-100">
         <label class="block"><span class="label"><?= e(t('المنطقة الزمنية')) ?></span>
           <select name="timezone" class="input">
-            <?php foreach ($zones as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" <?= $z === $cur ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?>
+            <?php if ($tzBad): ?><option value="<?= e($tzStored) ?>" data-eff="<?= e($cur) ?>" selected><?= e(t('%s (غير معتمدة، والمستخدم فعليًّا %s)', $tzStored, $cur)) ?></option><?php endif; ?>
+            <?php foreach ($zones as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" <?= $z === $cur && !$tzBad ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?>
           </select>
-          <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة.')) ?></span></label>
+          <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة.')) ?></span><?php if ($tzBad): ?><span class="block text-xs text-amber-700 mt-1"><?= e(t('المنطقة المحفوظة لا تعتمدها المنصة. اختر منطقة من القائمة ثم احفظ.')) ?></span><?php endif; ?></label>
         <div class="rounded-2xl bg-ink-900 text-white px-5 py-3 text-center min-w-[10rem]">
           <div class="text-[11px] opacity-70"><?= e(t('الساعة الآن لديكم')) ?></div>
           <div id="st-clock" class="text-2xl font-bold tabular-nums" dir="ltr">--:--</div>
@@ -237,7 +235,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
           <a href="<?= e(url('workspaces')) ?>" class="st-own st-own-d"><b><?= e(t('حذف الشركة')) ?></b><span><?= e(t('يُحذف كل ما يخصها نهائيًّا من صفحة الشركات.')) ?></span></a>
         </div>
       </section><?php endif; ?>
-      <div id="st-bar" class="fixed bottom-5 inset-x-0 z-50 flex justify-center pointer-events-none transition-all" style="opacity:0;transform:translateY(1rem)">
+      <div id="st-bar" class="fixed bottom-5 inset-x-0 z-50 flex justify-center pointer-events-none transition-all" style="opacity:0;transform:translateY(1rem);visibility:hidden">
         <div class="pointer-events-auto flex items-center gap-3 rounded-full bg-ink-900 text-white shadow-2xl ps-5 pe-2 py-2 text-sm">
           <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span><?= e(t('توجد تعديلات غير محفوظة')) ?></span>
           <button type="button" id="st-undo" class="rounded-full bg-white/10 hover:bg-white/20 px-3 py-1"><?= e(t('تراجع')) ?></button>
@@ -257,33 +255,38 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
     <script>
     (function () {
       var f = document.getElementById('st-form'), bar = document.getElementById('st-bar'), init = new FormData(f), sending = false, pass = false, c0 = f.querySelector('[name=country]').value, tz0 = f.querySelector('select[name=timezone]').value;
-      var OFFQ = <?= json_encode(t('سيتوقف: %s. تختفي صفحاته من القائمة وتتوقف مهامه التلقائية، ولا تُحذف أي بيانات. هل تريد المتابعة؟'), JSON_UNESCAPED_UNICODE) ?>;
+      var ASK = <?= json_encode(['off' => t('سيتوقف: %s. تختفي صفحاته من القائمة وتتوقف مهامه التلقائية، ولا تُحذف أي بيانات.'), 'on' => t('ستُفعَّل: %s. تظهر صفحاتها للفريق وتعمل مهامها التلقائية.'), 'tz' => t('ستصبح المنطقة الزمنية %s. تُعرض المواعيد بها، فراجع مواعيد المنشورات المجدولة بعد الحفظ.'), 'go' => t('هل تريد الحفظ؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var ser = function (fd) { var a = []; fd.forEach(function (v, k) { if (k !== '_csrf' && k !== 'country_clear' && k !== 'base') a.push(k + '=' + v); }); return a.sort().join('&'); };
       var base = ser(init), mn = document.getElementById('st-mn'), mods = f.querySelectorAll('input[name="modules[]"]');
-      var OTH = <?= json_encode($others, JSON_UNESCAPED_UNICODE) ?>, sent = '', sw = 0, LIST = <?= json_encode(lang() === 'ar' ? '، ' : ', ', JSON_UNESCAPED_UNICODE) ?>, LBL = <?= json_encode(t('%s من %s مفعّلة'), JSON_UNESCAPED_UNICODE) ?>, LEAVE = <?= json_encode(t('توجد تعديلات غير محفوظة. هل تريد الخروج؟'), JSON_UNESCAPED_UNICODE) ?>;
+      var OTH = <?= json_encode($others, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, sent = '', sw = 0, LIST = <?= json_encode(lang() === 'ar' ? '، ' : ', ', JSON_UNESCAPED_UNICODE) ?>, LBL = <?= json_encode(t('%s من %s مفعّلة'), JSON_UNESCAPED_UNICODE) ?>, LEAVE = <?= json_encode(t('توجد تعديلات غير محفوظة. هل تريد الخروج؟'), JSON_UNESCAPED_UNICODE) ?>;
       function dirty() { return ser(new FormData(f)) !== base; }
       function paint() {
-        var d = dirty(); bar.style.opacity = d ? '1' : '0'; bar.style.transform = d ? 'none' : 'translateY(1rem)'; bar.style.pointerEvents = d ? '' : 'none';
+        var d = dirty(); bar.style.opacity = d ? '1' : '0'; bar.style.transform = d ? 'none' : 'translateY(1rem)'; bar.style.pointerEvents = d ? '' : 'none'; bar.style.visibility = d ? 'visible' : 'hidden';
         var on = [].filter.call(mods, function (i) { return i.checked; }).length; mn.textContent = LBL.replace('%s', on).replace('%s', mods.length);
-        var n = f.querySelector('[name=ws_name]').value.trim(); var av = document.getElementById('st-av'); if (!av.querySelector('img')) av.textContent = (Array.from(n)[0] || '?').toUpperCase(); document.getElementById('st-dup').hidden = OTH.indexOf(n.toLowerCase()) < 0;
+        var n = f.querySelector('[name=ws_name]').value.trim(); var av = document.getElementById('st-av'); if (!av.querySelector('img')) av.textContent = (Array.from(n)[0] || '?').toUpperCase(); document.getElementById('st-dup').hidden = OTH.indexOf(n.replace(/\s+/g, ' ').toLowerCase()) < 0;
       }
       f.addEventListener('input', paint); f.addEventListener('change', paint); f.addEventListener('click', function () { setTimeout(function () { paint(); tick(); }, 0); });
       document.getElementById('st-all').onclick = function () { mods.forEach(function (i) { i.checked = true; }); paint(); };
       document.getElementById('st-undo').onclick = function () { f.reset(); f.querySelector('select[name=timezone]').value = tz0; window.stCountry(c0); f.querySelector('[name=country_clear]').value = ''; paint(); tick(); };
       f.addEventListener('submit', function (e) {
         var offs = [].filter.call(mods, function (i) { return i.defaultChecked && !i.checked; }).map(function (i) { return i.dataset.nm; });
-        if (offs.length && !pass && window.fxAsk) { e.preventDefault(); e.stopImmediatePropagation(); fxAsk(OFFQ.replace('%s', offs.join(LIST)), { danger: true, ok: <?= json_encode(t('إيقاف'), JSON_UNESCAPED_UNICODE) ?> }).then(function (ok) { if (!ok) return; pass = true; f.requestSubmit ? f.requestSubmit() : f.submit(); }); return; }
-        pass = false; sent = ser(new FormData(f)); sending = true; clearTimeout(sw); sw = setTimeout(function () { sending = false; }, 10000);
-        if (window.MutationObserver && !f.__mo) { f.__mo = new MutationObserver(function (ms) { if (sending && ms.some(function (m) { return m.addedNodes.length; })) setTimeout(function () { sending = false; }, 900); }); f.__mo.observe(document.body, { childList: true, subtree: false }); var stk = document.querySelector('body > .fixed.bottom-4'); if (stk) f.__mo.observe(stk, { childList: true }); }
+        var ons = [].filter.call(mods, function (i) { return !i.defaultChecked && i.checked; }).map(function (i) { return i.dataset.nm; }), tzn = f.querySelector('select[name=timezone]').value, ask = [];
+        if (offs.length) ask.push(ASK.off.replace('%s', function () { return offs.join(LIST); }));
+        if (ons.length > 1) ask.push(ASK.on.replace('%s', function () { return ons.join(LIST); }));
+        if (tzn !== tz0) ask.push(ASK.tz.replace('%s', function () { return tzn; }));
+        if (ask.length && !pass && window.fxAsk) { e.preventDefault(); e.stopImmediatePropagation(); fxAsk(ask.concat(ASK.go).join(' '), { danger: !!offs.length, ok: <?= json_encode(t('حفظ'), JSON_UNESCAPED_UNICODE) ?> }).then(function (ok) { if (!ok) return; pass = true; f.requestSubmit ? f.requestSubmit() : f.submit(); }); return; }
+        pass = false; sent = ser(new FormData(f)); sending = true; clearTimeout(sw);
+        // fx-forms يضع data-fx-busy طوال الطلب ويزيله عند انتهائه؛ النجاح يعيد تحميل الصفحة خلال نصف ثانية، وغير ذلك يعني أن الحفظ لم يتم
+        if (window.MutationObserver && !f.__mo) { f.__mo = new MutationObserver(function () { clearTimeout(sw); if (!f.hasAttribute('data-fx-busy')) sw = setTimeout(function () { sending = false; }, 2000); }); f.__mo.observe(f, { attributes: true, attributeFilter: ['data-fx-busy'] }); }
       }, true); // لو الحفظ فشل والصفحة ماتنقلتش: التحذير يرجع
       window.addEventListener('beforeunload', function (e) { if (dirty() && !(sending && ser(new FormData(f)) === sent)) { e.preventDefault(); e.returnValue = LEAVE; return LEAVE; } });
       // ساعة حية بالمنطقة الزمنية المختارة
       var tz = f.querySelector('select[name=timezone]'), ck = document.getElementById('st-clock'), dt = document.getElementById('st-date');
       function tick() {
         try {
-          var now = new Date(), o = { timeZone: tz.value };
+          var now = new Date(), o = { timeZone: tz.options[tz.selectedIndex].dataset.eff || tz.value };
           ck.textContent = now.toLocaleTimeString('en-GB', Object.assign({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, o));
-          dt.textContent = now.toLocaleDateString('<?= lang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB' ?>', Object.assign({ weekday: 'long', day: 'numeric', month: 'long' }, o));
+          dt.textContent = now.toLocaleDateString(<?= lang() === 'ar' ? "'ar-' + (f.querySelector('[name=country]').value || " . json_encode($cur_c0) . ") + '-u-ca-gregory-nu-latn'" : "'en-GB'" ?>, Object.assign({ weekday: 'long', day: 'numeric', month: 'long' }, o));
         } catch (e) { ck.textContent = '--:--'; dt.textContent = ''; }
       }
       tz.addEventListener('change', tick); setInterval(tick, 1000); tick(); paint();

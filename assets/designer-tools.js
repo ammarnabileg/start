@@ -9,11 +9,11 @@
     if (o.type === 'image') { var f = o.dzF || {}; document.querySelectorAll('[data-flt]').forEach(function (r) { r.value = f[r.dataset.flt] != null ? f[r.dataset.flt] : (r.dataset.flt === 'px' ? 1 : 0); });
       var c = o.dzCrop || {}; document.querySelectorAll('[data-crop]').forEach(function (r) { r.value = c[r.dataset.crop] || 0; }); } }
   ['selection:created', 'selection:updated', 'object:modified', 'object:moving', 'object:scaling', 'object:rotating'].forEach(function (ev) { cv.on(ev, function () { setTimeout(fill, 0); }); });
-  document.addEventListener('change', function (e) { var i = e.target.closest('[data-geo]'); if (!i) return; var o = act(); if (!o || i.dataset.geo === 'lockr') return;
+  document.addEventListener('change', function (e) { var i = e.target.closest && e.target.closest('[data-geo]'); if (!i) return; var o = act(); if (!o || i.dataset.geo === 'lockr') return;
     var v = parseFloat(i.value); if (isNaN(v)) return fill(); var k = i.dataset.geo, lock = (document.querySelector('[data-geo="lockr"]') || {}).value !== '0';
     if (k === 'x') o.set('left', v); else if (k === 'y') o.set('top', v); else if (k === 'r') o.rotate(v % 360);
-    else if (k === 'w' && v > 0) { var sx = v / o.width, ra = o.scaleY / o.scaleX; o.set(lock ? { scaleX: sx, scaleY: sx * ra } : { scaleX: sx }); }
-    else if (k === 'h' && v > 0) { var sy = v / o.height, rb = o.scaleX / o.scaleY; o.set(lock ? { scaleY: sy, scaleX: sy * rb } : { scaleY: sy }); }
+    else if (k === 'w' && v > 0 && o.width > 0) { var sx = v / o.width, ra = o.scaleY / o.scaleX; o.set(lock ? { scaleX: sx, scaleY: sx * ra } : { scaleX: sx }); }
+    else if (k === 'h' && v > 0 && o.height > 0) { var sy = v / o.height, rb = o.scaleX / o.scaleY; o.set(lock ? { scaleY: sy, scaleX: sy * rb } : { scaleY: sy }); }
     o.setCoords(); cv.requestRenderAll(); X.snap(); fill(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.closest && e.target.closest('[data-geo]')) e.target.blur(); });
   var bl = document.getElementById('pp-blend'); if (bl) bl.addEventListener('change', function () { var o = act(); if (!o) return; o.set('globalCompositeOperation', this.value); cv.requestRenderAll(); X.snap(); });
@@ -64,10 +64,10 @@
     g.putImageData(d, 0, 0); put(o, c.toDataURL('image/png'), function () { X.toast(L.rembgDone || '✓'); }); }
   function ai(o, b) { var c; try { c = srcCanvas(o); c.toDataURL(); } catch (e) { return X.toast(L.rembgCors || 'تعذر قراءة الصورة.', 'error'); }
     b.disabled = true; b.classList.add('animate-pulse'); st(L.rembgBusy || '…');
-    c.toBlob(function (blob) { var f = new FormData(); f.append('action', 'rembg'); f.append('_csrf', C.csrf); f.append('file', blob, 'img.png');
+    c.toBlob(function (blob) { if (!blob) { st(''); b.disabled = false; b.classList.remove('animate-pulse'); return X.toast(L.rembgCors, 'error'); } var f = new FormData(); f.append('action', 'rembg'); f.append('_csrf', C.csrf); f.append('file', blob, 'img.png');
       fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'X-CSRF-Token': C.csrf } }).then(function (r) { return r.json(); }).then(function (j) {
-        if (!j.ok) { st(''); X.toast(j.error || '✗', 'error'); return; } put(o, j.url, function () { st(''); X.toast(L.rembgDone || '✓'); }); })
-      .catch(function () { st(''); X.toast('✗', 'error'); }).finally(function () { b.disabled = false; b.classList.remove('animate-pulse'); }); }, 'image/png'); }
+        if (!j.ok) { st(''); X.toast(j.error || L.err, 'error'); return; } if (!cv.contains(o)) { st(''); X.addImg(j.url); return; } put(o, j.url, function () { st(''); X.toast(L.rembgDone || '✓'); }); })
+      .catch(function () { st(''); X.toast(L.err, 'error'); }).finally(function () { b.disabled = false; b.classList.remove('animate-pulse'); }); }, 'image/png'); }
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-cmd="rembg-quick"],[data-cmd="rembg-ai"]'); if (!b) return; e.stopImmediatePropagation(); var o = img(); if (!o) return;
     if (b.dataset.cmd === 'rembg-quick') quick(o); else ai(o, b); }, true);
 })();
