@@ -11,7 +11,7 @@
     var st = active ? (!can ? '' : '<button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="pause">' + esc(L.pause) + '</button>')
       : (d.st === 'paused' ? (can ? '<button type="button" class="btn-primary !py-1.5 !text-sm" data-a="resume">' + esc(L.resume) + '</button>' : '<span class="text-xs text-ink-500">' + esc(L.ownerOnly) + '</span>') : '');
     var bud = d.b && d.b[2] && can ? '<div class="flex flex-wrap items-center gap-2 text-sm"><span class="text-ink-600">' + esc(L.budget) + '</span><input type="text" inputmode="decimal" autocomplete="off" class="input !mt-0 !py-1 !h-9 !w-28 text-sm" aria-label="' + esc(L.budget) + '" data-bud value="' + esc(d.b[0]) + '" dir="ltr">' +
-      '<select class="input !mt-0 !py-0 !h-9 !w-auto text-sm" aria-label="' + esc(L.budget) + '" data-bt><option value="daily"' + (d.b[1] === 'daily' ? ' selected' : '') + '>' + esc(L.daily) + '</option><option value="lifetime"' + (d.b[1] === 'lifetime' ? ' selected' : '') + '>' + esc(L.lifetime) + '</option></select>' +
+      '<select class="input !mt-0 !py-0 !h-9 !w-auto text-sm" aria-label="' + esc(L.type) + '" data-bt>' + ['daily', 'lifetime'].filter(function (k) { return !d.b[3] || d.b[3].indexOf(k) >= 0; }).map(function (k) { return '<option value="' + k + '"' + (d.b[1] === k ? ' selected' : '') + '>' + esc(L[k]) + '</option>'; }).join('') + '</select>' +
       '<span class="text-xs text-ink-500" dir="ltr">' + esc(d.cur || '') + '</span><button type="button" class="btn-primary !py-1.5 !text-sm hidden" data-a="budget">' + esc(L.save) + '</button></div>' : '';
     if (!st && !bud) return;
     bar.innerHTML = '<div class="flex flex-wrap items-center gap-2">' + st + '<span class="text-[11px] text-ink-500 ms-auto" data-msg role="status"></span></div>' + bud +
@@ -19,7 +19,7 @@
     var head = dr.firstElementChild; head.after(bar);
     var b = bar.querySelector('[data-bud]'), bt = bar.querySelector('[data-bt]'), save = bar.querySelector('[data-a="budget"]'), conf = bar.querySelector('[data-conf]'), msg = bar.querySelector('[data-msg]');
     function needConf(on) { if (conf) { conf.classList.toggle('hidden', !on); conf.classList.toggle('flex', on); } }
-    function changed() { var c = b && (amt(b.value) !== +d.b[0] || bt.value !== d.b[1]); if (save) save.classList.toggle('hidden', !c); needConf(!!c || !!bar.querySelector('[data-a="resume"]:focus')); }
+    function changed() { var c = b && (amt(b.value) !== +d.b[0] || bt.value !== d.b[1]); if (save) save.classList.toggle('hidden', !c); msg.textContent = c && bt.value === 'lifetime' && d.b[1] !== 'lifetime' ? L.lifeWarn : ''; msg.className = 'text-[11px] text-amber-700 ms-auto'; needConf(!!c || !!bar.querySelector('[data-a="resume"]:focus')); }
     if (b) { b.addEventListener('input', changed); bt.addEventListener('change', changed); }
     bar.addEventListener('click', function (e) {
       var x = e.target.closest('[data-a]'); if (!x) return; var a = x.dataset.a, ok = conf && conf.querySelector('[data-ok]').checked;
