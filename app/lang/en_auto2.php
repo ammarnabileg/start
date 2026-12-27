@@ -6792,4 +6792,5 @@ return [
     'قرّب الخريطة أقل لاختيار دولة كاملة، أو أضف دبوسًا لهذا المكان.' => 'Zoom out to pick a whole country, or add a pin for this place.',
     "دبوس على الخريطة خارج حدود أي دولة. حرّكه إلى داخل دولة أو احذفه." => "A map pin is outside every country. Move it inside a country or delete it.",
     "«%s» و«%s» متطابقتان في الجمهور والإعلانات، فستتنافسان على المشاهد نفسه. غيّر إحداهما أو احذفها." => "“%s” and “%s” have the same audience and ads, so they will compete for the same people. Change one or delete it.",
+    "هذه المنصة لا تقبل شكل الإعلان المختار عبر الربط. اختر صورة أو فيديو." => "This platform does not accept this ad format through the connection. Choose an image or a video.",
 ];

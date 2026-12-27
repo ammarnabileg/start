@@ -21,7 +21,7 @@
     if (ka.every(function (w) { return kb.indexOf(w) >= 0; })) return 70 - Math.min(20, (kb.length - ka.length) * 5);
     if (kb.length > 1 && kb.every(function (w) { return ka.indexOf(w) >= 0; })) return 50;
     return 0; }
-  function look(q, dim) { return fetch(A.geoUrl + '&dim=' + dim + '&q=' + encodeURIComponent(q) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return j.results || []; }, function () { throw new Error(I.netErr); }); }
+  function look(q, dim) { return fetch(A.geoUrl + '&dim=' + dim + '&q=' + encodeURIComponent(q) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return (j.results || []).map(X.ccOf); }, function () { throw new Error(I.netErr); }); }
   function best(q, rs) { return rs.map(function (x) { return { x: x, s: score(q, x.name) + (x.size ? Math.min(8, Math.log10(+x.size || 1)) : 0) - (x.size && +x.size < 1000 ? 30 : 0) }; }).filter(function (o) { return score(q, o.x.name) > 0; }).sort(function (a, b) { return b.s - a.s; })[0]; }
   function resolveDim(queries, dim) { var res = { ok: [], miss: [], err: '', near: [] };
     return Promise.all((queries || []).slice(0, 8).map(function (q) { q = String(q).trim(); var short = toks(q).filter(function (w) { return !GEN.test(w); }).join(' ');
