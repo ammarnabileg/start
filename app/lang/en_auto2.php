@@ -7186,4 +7186,8 @@ return [
     "الفترتان مختلفتا الطول، فقارن نسبة النقر والتكلفة لا المجاميع." => "The two periods differ in length, so compare click rate and cost, not totals.",
     "عن فترة المقارنة" => "vs comparison period",
     "فترة المقارنة: %s" => "Comparison period: %s",
+    "الصفقات بلا قيمة" => "Deals have no value",
+    "لا مبيعات بعد" => "No sales yet",
+    "بلا نوع" => "No type",
+    "فشل آخر فحص. افحص الاتصال مرة أخرى لترى السبب." => "The last check failed. Check the connection again to see why.",
 ];

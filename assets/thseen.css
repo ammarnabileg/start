@@ -3184,3 +3184,4 @@ form.busy #ads-q{opacity:.6}
 .aud-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;width:100%;max-width:820px;margin:18px auto 0}
 .aud-st button{display:flex;align-items:flex-start;gap:10px;text-align:start;padding:14px 16px;border:1px solid rgb(var(--ink-200));border-radius:14px;background:rgb(var(--surface));color:rgb(var(--ink-900))}
 .aud-st button:hover,.aud-st button:focus-visible{border-color:rgb(var(--brand-500))}.aud-st svg{flex:none;margin-top:2px;color:rgb(var(--brand-600))}.aud-st b{display:block;font-size:.95rem}.aud-st small{display:block;margin-top:2px;font-size:.8rem;color:rgb(var(--ink-600))}
+@media screen{.rp-cut tbody tr:nth-child(n+11){display:none!important}}

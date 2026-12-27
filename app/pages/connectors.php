@@ -234,7 +234,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
       <!-- الترويسة والمؤشرات -->
       <?php $stOf = []; $stErr = []; $stN = ['ok' => 0, 'err' => 0, 'paused' => 0, 'off' => 0];
         foreach ($all as $k0 => $cs) { $act0 = array_filter((array)$cs, function ($c) { return empty($c['settings']['disabled']); }); $e0 = '';
-            foreach ($act0 as $c) { $m0 = (string)(($details[(int)$c['id']]['error'] ?? '') ?: ($c['settings']['last_error'] ?? '')); if ($m0 !== '') { $e0 = $m0; break; } }
+            foreach ($act0 as $c) { $m0 = (string)(($details[(int)$c['id']]['error'] ?? '') ?: ($c['settings']['last_error'] ?? '')); if ($m0 !== '') { $e0 = t_stored($m0, t('فشل آخر فحص. افحص الاتصال مرة أخرى لترى السبب.')); break; } }
             $stOf[$k0] = !$cs ? 'off' : (!$act0 ? 'paused' : ($e0 !== '' ? 'err' : 'ok')); $stErr[$k0] = $e0; $stN[$stOf[$k0]]++; }
         $rank = ['ok' => 1, 'err' => 0, 'paused' => 2, 'off' => 3]; $ordK = array_keys($registry); $pos = array_flip($ordK);
         usort($ordK, function ($a, $b) use ($stOf, $rank, $pos) { return ($rank[$stOf[$a]] <=> $rank[$stOf[$b]]) ?: ($pos[$a] <=> $pos[$b]); });
@@ -378,8 +378,8 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
                   <?php if (!empty($c['settings']['disabled'])): ?><span class="badge !bg-amber-100 !text-amber-700"><?= e(t('متوقف')) ?></span><?php endif; ?>
                 </div>
                 <p class="text-xs mt-1 <?= ($d['error'] || !empty($c['settings']['last_error'])) ? 'text-red-600' : 'text-ink-500' ?>" data-ct-st="<?= (int)$c['id'] ?>">
-                  <?php if ($d['error']): ?><?= e($d['error']) ?>
-                  <?php elseif (!empty($c['settings']['last_error'])): ?>✕ <?= e(t('الاختبار فشل: %s', $c['settings']['last_error'])) ?>
+                  <?php if ($d['error']): ?><?= e(t_stored((string)$d['error'], t('فشل آخر فحص. افحص الاتصال مرة أخرى لترى السبب.'))) ?>
+                  <?php elseif (!empty($c['settings']['last_error'])): ?>✕ <?= e(t('الاختبار فشل: %s', t_stored((string)$c['settings']['last_error'], t('فشل آخر فحص. افحص الاتصال مرة أخرى لترى السبب.')))) ?>
                   <?php elseif ($key === 'zernio'): ?><?= $ok(t('يعمل')) ?> · <?= e(t('%s حساب مربوط', (int)$d['accounts'])) ?>
                   <?php elseif ($isAi && !empty($c['settings']['models'])): ?><?= $ok(t('%s موديل متاح', count($c['settings']['models']))) ?>
                   <?php else: ?><?= $ok($c['info'] ?: t('يعمل')) ?><?php endif; ?>

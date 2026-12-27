@@ -99,7 +99,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     foreach ($srcRows as $r) $put([crm_sources()[$r['source']] ?? $r['source'], $r['n'], $r['c'], $r['w'], $r['v']]);
     if ($camp['err']) { $put([]); $put([$camp['err']]); }
     if ($camp['rows']) { $put([]); $put([t('الحملات الإعلانية')]); $put([t('الحملة'), t('الصرف'), t('العملة'), t('عملاء'), t('صفقات مكسوبة'), t('المبيعات'), t('تكلفة العميل'), t('العائد') . ' %']);
-        foreach ($camp['rows'] as $c) $put([$c['name'], round($c['spend'], 2), $c['cur'], $c['leads'], $c['won'], $c['value'], $c['cpl'] !== null ? round($c['cpl'], 2) : '', $c['roi'] !== null ? round($c['roi']) : '']); }
+        foreach ($camp['rows'] as $c) $put([$c['name'], round($c['spend'], 2), $c['cur'], $c['leads'], $c['won'], $c['value'], $c['cpl'] !== null ? round($c['cpl'], 2) : '', $c['roi'] !== null && $c['value'] > 0 ? round($c['roi']) : '']); }
     fclose($o); exit;
 }
 
@@ -143,15 +143,15 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     <?php endif; ?>
 
     <?php // #96 لوحة المتصدرين + #94 سرعة الدورة
-      $lb = $rows; usort($lb, function ($a, $b) { return $b['value'] <=> $a['value'] ?: $b['won'] <=> $a['won'] ?: $b['contacts'] <=> $a['contacts']; });
+      $lb = array_values(array_filter($rows, function ($r) { return (int)$r['id'] > 0; })); /* «بدون مسؤول» ليس متسابقًا */ usort($lb, function ($a, $b) { return $b['value'] <=> $a['value'] ?: $b['won'] <=> $a['won'] ?: $b['contacts'] <=> $a['contacts']; });
       $medal = ['text-amber-500 bg-amber-50 border-amber-200', 'text-ink-500 bg-ink-50 border-ink-200', 'text-orange-600 bg-orange-50 border-orange-200']; ?>
     <div class="grid lg:grid-cols-[1.4fr_1fr] gap-4 mb-5">
       <section class="card p-4" id="lb"><div class="flex items-center gap-2 mb-3"><b class="text-ink-900 inline-flex items-center gap-1.5"><?= ui_icon('trophy', 'w-4 h-4 text-amber-500') ?><?= e(t('ترتيب الفريق')) ?></b><span class="text-xs text-ink-500"><?= e($periods[$period]) ?></span></div>
         <?php if (!$lb): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد نشاط في هذه الفترة.')) ?></p><?php endif; ?>
-        <div class="space-y-2"><?php $mx = max(1, (float)($lb[0]['value'] ?? 0), 1); foreach (array_slice($lb, 0, 8) as $i => $r): ?>
-          <div class="flex items-center gap-3 rounded-xl border px-3 py-2 <?= $i < 3 ? $medal[$i] : 'border-ink-100' ?>">
-            <span class="w-7 h-7 rounded-full grid place-items-center text-sm font-bold <?= $i < 3 ? 'bg-white' : 'bg-ink-100 text-ink-500' ?>"><?= $i < 3 ? ui_icon('trophy', 'w-4 h-4') : $i + 1 ?></span>
-            <span class="flex-1 min-w-0"><span class="flex flex-wrap items-center gap-x-2"><b class="text-sm text-ink-900" dir="auto"><?php if ($i < 3): ?><span class="sr-only"><?= $i + 1 ?>. </span><?php endif; ?><?= e($r['name']) ?></b><span class="text-[11px] text-ink-500"><?= e(t('صفقات: %s · تواصل: %s', (int)$r['won'], (int)$r['contacts'])) ?></span></span>
+        <div class="space-y-2"><?php $mx = max(1, (float)($lb[0]['value'] ?? 0), 1); foreach (array_slice($lb, 0, 8) as $i => $r): $cup = $i < 3 && ((float)$r['value'] > 0 || (int)$r['won'] > 0); // لا كأس بلا بيع ?>
+          <div class="flex items-center gap-3 rounded-xl border px-3 py-2 <?= $cup ? $medal[$i] : 'border-ink-100' ?>">
+            <span class="w-7 h-7 rounded-full grid place-items-center text-sm font-bold <?= $cup ? 'bg-white' : 'bg-ink-100 text-ink-500' ?>"><?= $cup ? ui_icon('trophy', 'w-4 h-4') : $i + 1 ?></span>
+            <span class="flex-1 min-w-0"><span class="flex flex-wrap items-center gap-x-2"><b class="text-sm text-ink-900" dir="auto"><?php if ($cup): ?><span class="sr-only"><?= $i + 1 ?>. </span><?php endif; ?><?= e($r['name']) ?></b><span class="text-[11px] text-ink-500"><?= e(t('صفقات: %s · تواصل: %s', (int)$r['won'], (int)$r['contacts'])) ?></span></span>
               <span class="block h-1.5 mt-1 rounded-full bg-white/70 overflow-hidden"><span class="block h-full rounded-full bg-brand-500" style="width:<?= (float)$r['value'] > 0 ? max(3, round((float)$r['value'] / $mx * 100)) : 0 ?>%"></span></span></span>
             <b class="text-sm tabular-nums text-ink-900"><?= $money($r['value']) ?></b>
           </div><?php endforeach; ?></div></section>
@@ -164,7 +164,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     </div>
 
     <div class="card overflow-x-auto mb-5">
-      <table class="t-stack sl-tb w-full text-sm min-w-[860px]">
+      <table class="t-stack sl-tb w-full text-sm min-w-[860px]" data-top="10">
         <thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start p-3"><?= e(t('الموظف')) ?></th><th scope="col"><?= e(t('عملاء جدد')) ?></th><th scope="col"><?= e(t('تواصل')) ?></th><th scope="col"><?= e(t('مكالمات (أُجيب عنها)')) ?></th><th scope="col"><?= e(t('صفقات مكسوبة')) ?></th><th scope="col"><?= e(t('القيمة')) ?></th><th scope="col" title="<?= e(t('الوسيط: نصف العملاء تم التواصل معهم أسرع من ذلك')) ?>"><?= e(t('سرعة أول رد')) ?></th><th scope="col"><?= e(t('متأخرة')) ?></th><th scope="col" title="<?= e(t('عدد مرات كشف البيانات من Apollo')) ?>"><?= e(t('كشف Apollo')) ?></th></tr></thead>
         <tbody>
         <?php foreach ($rows as $r): $ug = $goals['users'][$r['id']] ?? []; $conv = $r['leads'] ? round($r['cwon'] / $r['leads'] * 100) : null; ?>
@@ -218,7 +218,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     <?php if ($links): ?>
     <div class="card p-4 mb-5"><div class="font-semibold text-ink-900 mb-1"><?= e(t('روابط المنشورات')) ?></div>
       <p class="text-[11px] text-ink-500 mb-3"><?= e(t('كل رابط متتبَّع وضعته في منشور: عدد النقرات، وعدد من سجّل من النموذج أو الحجز. الأرقام منذ إنشاء الرابط.') . (count($links) >= 100 ? ' ' . t('يظهر أحدث 100 رابط.') : '')) ?></p>
-      <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm min-w-[560px]"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('المنشور')) ?></th><th scope="col"><?= e(t('نقرات')) ?></th><th scope="col"><?= e(t('عملاء')) ?></th><th scope="col"><?= e(t('صفقات مكسوبة')) ?></th><th scope="col"><?= e(t('نسبة التسجيل')) ?></th></tr></thead><tbody>
+      <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm min-w-[560px]" data-top="10"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('المنشور')) ?></th><th scope="col"><?= e(t('نقرات')) ?></th><th scope="col"><?= e(t('عملاء')) ?></th><th scope="col"><?= e(t('صفقات مكسوبة')) ?></th><th scope="col"><?= e(t('نسبة التسجيل')) ?></th></tr></thead><tbody>
       <?php foreach ($links as $lk): ?><tr class="border-b border-ink-50"><td class="py-2 max-w-[320px]"><div class="truncate text-ink-800" dir="auto"><?= e($lk['label'] ?: $lk['url']) ?></div><div class="text-[11px] text-ink-500 truncate" dir="ltr"><?= e($lk['url']) ?></div></td>
         <td data-l="<?= e(t('نقرات')) ?>" class="text-center font-semibold"><?= (int)$lk['clicks'] ?></td><td data-l="<?= e(t('عملاء')) ?>" class="text-center"><?= (int)$lk['leads'] ?></td><td data-l="<?= e(t('صفقات مكسوبة')) ?>" class="text-center text-lime-700 font-semibold"><?= (int)$lk['won'] ?></td>
         <td data-l="<?= e(t('نسبة التسجيل')) ?>" class="text-center text-xs"><?= $lk['clicks'] ? round($lk['leads'] / $lk['clicks'] * 100) . '%' : '-' ?></td></tr><?php endforeach; ?>
@@ -228,7 +228,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     <?php if ($coupons): ?>
     <div class="card p-4 mb-5"><div class="font-semibold text-ink-900 mb-1"><?= e(t('قسائم المنشورات')) ?></div>
       <p class="text-[11px] text-ink-500 mb-3"><?= e(t('من يكتب الرمز في تعليق أو رسالة ويُضاف إلى العملاء تُسجَّل عليه القسيمة. الأرقام منذ إنشاء القسيمة.')) ?></p>
-      <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm min-w-[460px]"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('الرمز')) ?></th><th scope="col" class="text-start"><?= e(t('المنشور')) ?></th><th scope="col"><?= e(t('عملاء')) ?></th><th scope="col"><?= e(t('صفقات مكسوبة')) ?></th></tr></thead><tbody>
+      <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm min-w-[460px]" data-top="10"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('الرمز')) ?></th><th scope="col" class="text-start"><?= e(t('المنشور')) ?></th><th scope="col"><?= e(t('عملاء')) ?></th><th scope="col"><?= e(t('صفقات مكسوبة')) ?></th></tr></thead><tbody>
       <?php foreach ($coupons as $cp): ?><tr class="border-b border-ink-50"><td class="py-2 font-mono font-semibold" dir="ltr"><?= e($cp['code']) ?></td><td data-l="<?= e(t('المنشور')) ?>" class="max-w-[280px] truncate text-ink-600" dir="auto"><?= e($cp['label']) ?></td><td data-l="<?= e(t('عملاء')) ?>" class="text-center"><?= (int)$cp['leads'] ?></td><td data-l="<?= e(t('صفقات مكسوبة')) ?>" class="text-center text-lime-700 font-semibold"><?= (int)$cp['won'] ?></td></tr><?php endforeach; ?>
       </tbody></table></div></div>
     <?php endif; ?>
@@ -237,12 +237,12 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     <section class="card p-4 mb-5" id="camps"><div class="font-semibold text-ink-900 mb-1 inline-flex items-center gap-1.5"><?= ui_icon('megaphone', 'w-4 h-4 text-brand-600') ?><?= e(t('عملاء الإعلانات والعائد')) ?></div>
       <p class="text-[11px] text-ink-500 mb-3"><?= e(t('الصرف على كل حملة، ومن سجّل منها، ومن اشترى. تكلفة العميل = الصرف ÷ العملاء. العائد = (المبيعات − الصرف) ÷ الصرف. الصرف بعملة الحساب الإعلاني والمبيعات بعملة الشركة، فالعائد دقيق عندما تكون العملتان واحدة.')) ?></p>
       <?php if ($camp['err']): ?><p class="text-xs text-red-600" role="alert"><?= e($camp['err']) ?></p><?php endif; ?>
-      <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm min-w-[720px]"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('الحملة')) ?></th><th scope="col"><?= e(t('الصرف')) ?></th><th scope="col"><?= e(t('عملاء')) ?></th><th scope="col"><?= e(t('تكلفة العميل')) ?></th><th scope="col"><?= e(t('صفقات مكسوبة')) ?></th><th scope="col"><?= e(t('تكلفة البيعة')) ?></th><th scope="col"><?= e(t('المبيعات')) ?></th><th scope="col"><?= e(t('العائد')) ?></th></tr></thead><tbody>
+      <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm min-w-[720px]" data-top="10"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('الحملة')) ?></th><th scope="col"><?= e(t('الصرف')) ?></th><th scope="col"><?= e(t('عملاء')) ?></th><th scope="col"><?= e(t('تكلفة العميل')) ?></th><th scope="col"><?= e(t('صفقات مكسوبة')) ?></th><th scope="col"><?= e(t('تكلفة البيعة')) ?></th><th scope="col"><?= e(t('المبيعات')) ?></th><th scope="col"><?= e(t('العائد')) ?></th></tr></thead><tbody>
       <?php foreach ($camp['rows'] as $c): ?><tr class="border-b border-ink-50"><td class="py-2 max-w-[260px]"><span class="inline-flex items-center gap-1.5 min-w-0"><?= platform_icon($c['pf'], 'w-4 h-4') ?><span class="truncate" dir="auto"><?= e($c['name']) ?></span></span></td>
         <td data-l="<?= e(t('الصرف')) ?>" class="text-center tabular-nums"><?= e(number_format($c['spend'], 2)) ?> <span class="text-[10px] text-ink-500"><?= e($c['cur']) ?></span></td><td data-l="<?= e(t('عملاء')) ?>" class="text-center"><?= $c['leads'] ?></td>
         <td data-l="<?= e(t('تكلفة العميل')) ?>" class="text-center tabular-nums"><?= $c['cpl'] !== null ? e(number_format($c['cpl'], 2)) : '-' ?></td><td data-l="<?= e(t('صفقات مكسوبة')) ?>" class="text-center text-lime-700 font-semibold"><?= $c['won'] ?></td>
         <td data-l="<?= e(t('تكلفة البيعة')) ?>" class="text-center tabular-nums"><?= $c['cpw'] !== null ? e(number_format($c['cpw'], 2)) : '-' ?></td><td data-l="<?= e(t('المبيعات')) ?>" class="text-center tabular-nums"><?= e(number_format($c['value'])) ?></td>
-        <td data-l="<?= e(t('العائد')) ?>" class="text-center font-bold <?= $c['roi'] === null ? 'text-ink-500' : ($c['roi'] >= 0 ? 'text-lime-700' : 'text-red-600') ?>"><span dir="ltr"><?= $c['roi'] === null ? '-' : (($c['roi'] > 0 ? '+' : '') . round($c['roi']) . '%') ?></span></td></tr><?php endforeach; ?>
+        <td data-l="<?= e(t('العائد')) ?>" class="text-center font-bold <?= $c['roi'] === null || $c['value'] <= 0 ? 'text-ink-500 !font-normal text-xs' : ($c['roi'] >= 0 ? 'text-lime-700' : 'text-red-600') ?>"><?php if ($c['roi'] !== null && $c['value'] <= 0): ?><?= e($c['won'] ? t('الصفقات بلا قيمة') : t('لا مبيعات بعد')) ?><?php else: ?><span dir="ltr"><?= $c['roi'] === null ? '-' : (($c['roi'] > 0 ? '+' : '') . round($c['roi']) . '%') ?></span><?php endif; ?></td></tr><?php endforeach; ?>
       </tbody></table></div>
       <p class="text-[11px] text-ink-500 mt-2"><?= e(t('يُربط العميل بحملته عند جلبه من نماذج الإعلانات في صفحة العملاء. المبيعات من قيمة الصفقات المكسوبة. تُحدَّث أرقام الصرف كل 10 دقائق.')) ?></p></section>
     <?php endif; ?>
@@ -300,6 +300,8 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     <div class="card p-4"><div class="font-semibold text-ink-900 mb-2"><?= e(t('صفقات متوقع إغلاقها خلال أسبوعين')) ?></div>
       <div class="divide-y divide-ink-100"><?php foreach ($closing as $d): ?><a href="<?= e(url('prospects', ['lead' => (int)$d['id']])) ?>" class="flex items-center gap-3 py-2 text-sm hover:bg-ink-50 px-1 rounded"><span class="flex-1 min-w-0 break-words"><b><bdi><?= e($d['title']) ?></bdi></b> · <bdi><?= e($d['name']) ?></bdi></span><span><?= $money($d['value']) ?></span><span class="text-xs <?= (string)$d['close_at'] < $today ? 'text-red-600' : 'text-ink-500' ?>"><?= e(date('d/m', strtotime((string)$d['close_at']))) . ((string)$d['close_at'] < $today ? ' · ' . e(t('فات موعدها')) : '') ?></span></a><?php endforeach; ?></div></div>
     <?php endif; ?>
-    <script>(function(){var b=document.getElementById('rp-goals-b'),g=document.getElementById('rp-goals'),p=document.getElementById('rp-print');if(b&&g)b.addEventListener('click',function(){var h=g.classList.toggle('hidden');b.setAttribute('aria-expanded',String(!h));if(!h)g.querySelector('input:not([type=hidden])').focus()});if(p)p.addEventListener('click',function(){window.print()});})();</script>
+    <script>(function(){var b=document.getElementById('rp-goals-b'),g=document.getElementById('rp-goals'),p=document.getElementById('rp-print');if(b&&g)b.addEventListener('click',function(){var h=g.classList.toggle('hidden');b.setAttribute('aria-expanded',String(!h));if(!h)g.querySelector('input:not([type=hidden])').focus()});if(p)p.addEventListener('click',function(){window.print()});
+      // الجداول الطويلة: أول عشرة صفوف والباقي بزر. الطباعة تعرض الكل
+      document.querySelectorAll('table[data-top]').forEach(function(t){var n=+t.dataset.top,r=t.tBodies[0]?t.tBodies[0].rows.length:0;if(r<=n+2)return;t.classList.add('rp-cut');var w=document.createElement('div');w.className='text-center py-2 no-print';w.innerHTML='<button type="button" class="btn-ghost text-sm"></button>';w.firstChild.textContent=<?= json_encode(t('عرض الكل (%s)'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>.replace('%s',r);w.firstChild.onclick=function(){t.classList.remove('rp-cut');w.remove()};t.parentNode.insertBefore(w,t.nextSibling)});})();</script>
     <?php
 }, ['full' => true]);
