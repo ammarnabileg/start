@@ -20,9 +20,10 @@
   nums(); if (!cards.length) return;
   tools.innerHTML = '<div class="flex flex-wrap items-center gap-2 mb-3">' + (X.canAi ? '<button type="button" id="rv-themes" class="btn-ghost text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + ' ' + esc(S.themes) + '</button>' + (un.length && X.canReply ? '<button type="button" id="rv-drafts" class="btn-ghost text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + ' ' + esc(S.drafts) + '</button>' : '') : '') + '<span id="rv-old" class="text-xs text-ink-500 ms-auto"></span></div>'
     + '<div id="rv-ai" class="hidden mb-4"></div>'
-    + '<div class="sticky top-0 z-10 bg-ink-50/95 backdrop-blur py-2 mb-3 flex flex-wrap items-center gap-2"><input id="rv-q" type="search" class="input !mt-0 !h-9 !py-0 w-64 text-sm" placeholder="' + esc(S.search) + '" aria-label="' + esc(S.search) + '">'
+    + '<div class="msgx-rvt sticky top-0 z-10 bg-ink-50/95 backdrop-blur py-2 mb-3 flex flex-wrap items-center gap-2"><input id="rv-q" type="search" class="input !mt-0 !h-9 !py-0 w-64 text-sm" placeholder="' + esc(S.search) + '" aria-label="' + esc(S.search) + '">'
     + [['', S.all], ['un', S.unreplied], ['neg', S.negative], ['pos', S.positive], ['ph', S.photos]].map(function (c) { return '<button type="button" data-f="' + c[0] + '" class="rv-chip rounded-full text-xs px-3 py-1.5 border"></button>'; }).join('')
     + '<span id="rv-n" role="status" class="text-xs text-ink-500 ms-auto"></span><span class="text-[11px] text-ink-500 hidden md:inline">' + esc(S.keys) + '</span></div>';
+  var flt = $('#rv-filter'); if (flt) { flt.classList.remove('mb-3'); $('#rv-n').before(flt); } // صف تصفية واحد
   var labels = { '': S.all, un: S.unreplied, neg: S.negative, pos: S.positive, ph: S.photos };
   var count = function (f) { return cards.filter(function (c) { return match(c, f, 0, ''); }).length; };
   function match(c, f, star, q) { var r = +c.dataset.rating;
@@ -58,6 +59,8 @@
       bar.innerHTML = '<span class="text-[11px] text-ink-500">' + esc(S.tpl) + ':</span>' + (rel.length ? rel.map(function (x) { return '<span class="inline-flex items-center rounded-full border border-ink-200 bg-white"><button type="button" data-tpl="' + esc(x.id) + '" class="max-w-[14rem] truncate text-[11px] ps-2.5 py-1.5" title="' + esc(x.t) + '">' + esc(x.t.replace(/\{name\}/g, S.nameTok).slice(0, 40)) + '</button><button type="button" data-tdel="' + esc(x.id) + '" class="w-7 h-7 text-ink-500 hover:text-red-700" aria-label="' + esc(S.tplDel) + '">✕</button></span>'; }).join('') : '<span class="text-[11px] text-ink-500">' + esc(S.tplNone) + '</span>')
         + '<button type="button" class="rv-save text-[11px] link ms-auto min-h-[32px]">+ ' + esc(S.tplSave) + '</button>' + (c.dataset.replied === '0' ? '<button type="button" class="rv-next text-[11px] link min-h-[32px]">' + esc(S.nextUn) + '</button>' : ''); };
     bars.push(drawT); drawT();
+    var openForm = function () { if (form.classList.contains('msgx-on')) return; form.classList.add('msgx-on'); ta.rows = 3; };
+    form.addEventListener('focusin', openForm); ta.addEventListener('input', openForm);
     bar.addEventListener('click', function (e) {
       var t = e.target.closest('[data-tpl]'), dl = e.target.closest('[data-tdel]');
       if (t) { var x = tpls.filter(function (y) { return y.id === t.dataset.tpl; })[0]; if (!x) return; var put = function () { ta.value = x.t.replace(/\{name\}/g, first(c.dataset.name)); ta.focus(); fire(ta); }; if (ta.value.trim() && ta.value !== ta.defaultValue) ask(S.overQ).then(function (ok) { if (ok) put(); }); else put(); }
@@ -95,11 +98,11 @@
   var pack = function (list) { return list.map(function (c) { return { id: c.dataset.id, rating: +c.dataset.rating, name: c.dataset.name, text: c.dataset.text }; }); };
   var aiBox = $('#rv-ai');
   var th = $('#rv-themes'); if (th) th.onclick = function () {
-    th.disabled = true; aiBox.classList.remove('hidden'); aiBox.innerHTML = '<div class="card p-5 text-sm text-ink-500">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(S.working) + '</div>';
+    th.disabled = true; aiBox.classList.remove('hidden'); aiBox.innerHTML = '<div class="card p-5 text-sm text-ink-500">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + ' ' + esc(S.working) + '</div>';
     post('ai_themes', pack(cards.filter(function (c) { return c.dataset.text; }))).then(function (j) {
       th.disabled = false; if (!j.ok) { aiBox.innerHTML = '<div class="card p-4 text-sm text-red-700">' + esc(S.aiErr + ': ' + (j.error || '')) + '</div>'; return; }
       var r = j.r || {}, list = function (arr, tone, withFix) { return '<ul class="space-y-2">' + (arr || []).slice(0, 5).map(function (x) { return '<li class="rounded-lg ' + tone + ' p-2.5"><div class="flex justify-between gap-2"><b>' + esc(x.theme) + '</b><span class="text-[11px] opacity-70">' + esc(fmt(S.times, x.count || 0)) + '</span></div>' + (x.quote ? '<p class="text-xs opacity-80 mt-1">«' + esc(x.quote) + '»</p>' : '') + (withFix && x.fix ? '<p class="text-xs mt-1">↳ ' + esc(x.fix) + '</p>' : '') + '</li>'; }).join('') + '</ul>'; };
-      aiBox.innerHTML = '<div class="card p-5 space-y-4 text-sm"><p class="font-semibold text-ink-900">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(r.verdict || '') + '</p><p class="text-xs text-ink-500">' + esc(S.scope) + '</p><div class="grid md:grid-cols-2 gap-4"><div><div class="text-xs font-semibold text-lime-800 mb-2">' + esc(S.praise) + '</div>' + list(r.praise, 'bg-lime-50 text-lime-900') + '</div><div><div class="text-xs font-semibold text-red-700 mb-2">' + esc(S.complaints) + '</div>' + list(r.complaints, 'bg-red-50 text-red-900', true) + '</div></div>'
+      aiBox.innerHTML = '<div class="card p-5 space-y-4 text-sm"><p class="font-semibold text-ink-900">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + ' ' + esc(r.verdict || '') + '</p><p class="text-xs text-ink-500">' + esc(S.scope) + '</p><div class="grid md:grid-cols-2 gap-4"><div><div class="text-xs font-semibold text-lime-800 mb-2">' + esc(S.praise) + '</div>' + list(r.praise, 'bg-lime-50 text-lime-900') + '</div><div><div class="text-xs font-semibold text-red-700 mb-2">' + esc(S.complaints) + '</div>' + list(r.complaints, 'bg-red-50 text-red-900', true) + '</div></div>'
         + ((r.actions || []).length ? '<div><div class="text-xs font-semibold text-ink-700 mb-1">' + esc(S.actions) + '</div><ol class="list-decimal ps-5 space-y-0.5 text-ink-800">' + r.actions.slice(0, 5).map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ol></div>' : '') + '</div>';
     }).catch(function () { th.disabled = false; aiBox.innerHTML = '<div class="card p-4 text-sm text-red-700">' + esc(S.aiErr) + '</div>'; });
   };
@@ -107,7 +110,7 @@
     var todo = cards.filter(function (c) { return c.dataset.replied === '0'; }).slice(0, 12); dr.disabled = true; dr.textContent = S.writing;
     post('ai_drafts', pack(todo)).then(function (j) {
       dr.disabled = false; dr.textContent = S.drafts; if (!j.ok) return toast(j.error || S.aiErr, 'err');
-      var n = 0; ((j.r || {}).drafts || []).forEach(function (d) { var c = cards.filter(function (x) { return x.dataset.id === String(d.id); })[0]; if (!c || !d.reply) return; var f = document.getElementById(c.dataset.form); if (!f) return; f.classList.remove('hidden'); var ta = $('textarea', f); if (!ta.value.trim()) { ta.value = d.reply; n++; ta.classList.add('ring-2', 'ring-brand-200'); if (!$('.rv-dtag', f)) f.insertAdjacentHTML('afterbegin', '<span class="rv-dtag inline-block mb-1 text-[11px] rounded bg-brand-100 text-brand-800 px-1.5">' + esc(S.draft) + '</span>'); } });
+      var n = 0; ((j.r || {}).drafts || []).forEach(function (d) { var c = cards.filter(function (x) { return x.dataset.id === String(d.id); })[0]; if (!c || !d.reply) return; var f = document.getElementById(c.dataset.form); if (!f) return; f.classList.remove('hidden'); var ta = $('textarea', f); if (!ta.value.trim()) { ta.value = d.reply; n++; f.classList.add('msgx-on'); ta.rows = 3; ta.classList.add('ring-2', 'ring-brand-200'); if (!$('.rv-dtag', f)) f.insertAdjacentHTML('afterbegin', '<span class="rv-dtag inline-block mb-1 text-[11px] rounded bg-brand-100 text-brand-800 px-1.5">' + esc(S.draft) + '</span>'); } });
       toast(fmt(S.draftsDone, n), 'ok'); state.f = 'un'; state.star = 0; state.q = ''; $('#rv-q').value = ''; apply();
     }).catch(function () { dr.disabled = false; dr.textContent = S.drafts; toast(S.aiErr, 'err'); });
   };

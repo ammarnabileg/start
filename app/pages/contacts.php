@@ -187,7 +187,7 @@ render(t('جهات الاتصال'), 'contacts', function () use ($z, $accounts,
     $outs = wa_optouts(); $filtered = $q !== '' || $tag !== '' || $sub !== '' || $skip > 0;
     $tagLinks = function ($tags) use ($q, $sub) {
         $h = '';
-        foreach ((array)$tags as $t) $h .= '<a href="' . e(url('contacts', array_filter(['tag' => $t, 'q' => $q, 'sub' => $sub], 'strlen'))) . '" class="badge hover:bg-ink-200">' . e($t) . '</a> ';
+        foreach ((array)$tags as $t) $h .= '<a href="' . e(url('contacts', array_filter(['tag' => $t, 'q' => $q, 'sub' => $sub], 'strlen'))) . '" class="badge msgx-tag hover:bg-ink-200">' . e($t) . '</a> ';
         return $h;
     };
     $add = $canEdit ? '<a href="' . e(url('contacts', $keep + ['new' => 1])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('جهة اتصال')) . '</a><a href="' . e(url('contacts', $keep + ['import' => 1])) . '" class="btn-ghost">' . e(t('استيراد CSV')) . '</a>' : '';
@@ -233,7 +233,7 @@ Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[
     </form>
     <?php endif; ?>
 
-    <form method="get" class="flex flex-wrap items-center gap-2 mb-4" role="search">
+    <form method="get" class="msgx-cf flex flex-wrap items-center gap-2 mb-4" role="search">
       <input type="hidden" name="p" value="contacts"><input type="hidden" name="wa" value="<?= e((string)$acc) ?>">
       <input type="search" name="q" id="ct-q" value="<?= e($q) ?>" class="input !mt-0 w-full sm:!w-64" aria-label="<?= e(t('بحث في جهات الاتصال')) ?>" placeholder="<?= e(t('بحث بالاسم أو البريد أو الشركة')) ?>">
       <select name="tag" class="input !mt-0 !w-auto" aria-label="<?= e(t('الوسم')) ?>">
@@ -241,7 +241,7 @@ Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[
         <?php foreach ($allTags as $t): ?><option value="<?= e($t) ?>" <?= (string)$t === $tag ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?>
       </select>
       <select name="sub" class="input !mt-0 !w-auto" aria-label="<?= e(t('الموافقة على الرسائل')) ?>">
-        <option value=""><?= e(t('الكل')) ?></option>
+        <option value=""><?= e(t('كل الحالات')) ?></option>
         <option value="true" <?= $sub === 'true' ? 'selected' : '' ?>><?= e(t('وافق على الرسائل')) ?></option>
         <option value="false" <?= $sub === 'false' ? 'selected' : '' ?>><?= e(t('ألغى الاشتراك')) ?></option>
       </select>
@@ -263,12 +263,12 @@ Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[
           <tr class="border-b border-ink-100 last:border-0 hover:bg-ink-50 transition">
             <td class="p-3"><div class="flex items-center gap-2"><?= avatar($c['avatarUrl'] ?? null, $nm, 'w-8 h-8') ?><div class="min-w-0"><div class="font-medium truncate" dir="auto"><?= e($nm) ?></div><div class="text-xs text-ink-500 truncate"><?= e(implode(' · ', array_filter([(string)($c['email'] ?? ''), (string)($c['company'] ?? '')], 'strlen'))) ?></div></div></div></td>
             <td data-l="<?= e(t('الرقم')) ?>" class="p-3 text-xs whitespace-nowrap"><span dir="ltr"><?= e($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? '') ?></span><?php if (!empty($c['platform']) && $c['platform'] !== 'whatsapp'): ?> <span class="text-ink-500"><?= e(platform_label((string)$c['platform'])) ?></span><?php endif; ?></td>
-            <td data-l="<?= e(t('الوسوم')) ?>" class="p-3"><?= $tagLinks($c['tags'] ?? []) ?></td>
+            <td data-l="<?= e(t('الوسوم')) ?>" class="p-3<?= empty($c['tags']) ? ' msgx-nophone' : '' ?>"><div><?= $tagLinks($c['tags'] ?? []) ?></div></td>
             <td data-l="<?= e(t('الاشتراك')) ?>" class="p-3"><?php if (!empty($c['isBlocked'])): ?><span class="badge badge-red"><?= e(t('محظور')) ?></span><?php elseif (wa_can_message($c, $outs)): ?><span class="badge badge-green"><?= e(t('مشترك')) ?></span><?php else: ?><span class="badge"><?= e(t('ألغى الاشتراك')) ?></span><?php endif; ?></td>
-            <td data-l="<?= e(t('آخر رسالة')) ?>" class="p-3 text-xs text-ink-500 whitespace-nowrap"><?= $last ? e(fmt_date($last, 'd/m/Y h:i A')) : '-' ?></td>
+            <td data-l="<?= e(t('آخر رسالة')) ?>" class="p-3 text-xs text-ink-500 whitespace-nowrap<?= $last ? '' : ' msgx-nophone' ?>"><?= $last ? e(fmt_date($last, 'd/m/Y h:i A')) : '-' ?></td>
             <?php if ($canEdit): ?><td class="p-3 text-end whitespace-nowrap">
-              <a class="btn-ghost !py-1 !px-2.5 !text-xs" href="<?= e(url('contacts', $keep + ['edit' => $cid])) ?>" aria-label="<?= e(t('تعديل %s', $nm)) ?>"><?= e(t('تعديل')) ?></a>
-              <form method="post" data-no-ajax class="inline ms-1" data-confirm="<?= e(t('حذف «%s» نهائيًا من جهات الاتصال؟', $nm)) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="wa" value="<?= e((string)$acc) ?>"><input type="hidden" name="id" value="<?= e($cid) ?>"><button class="btn-danger-ghost !py-1 !px-2.5 !text-xs" aria-label="<?= e(t('حذف %s', $nm)) ?>"><?= e(t('حذف')) ?></button></form>
+              <a class="msgx-rb btn-ghost !py-1 !px-2.5 !text-xs" href="<?= e(url('contacts', $keep + ['edit' => $cid])) ?>" aria-label="<?= e(t('تعديل %s', $nm)) ?>"><?= e(t('تعديل')) ?></a>
+              <form method="post" data-no-ajax class="inline ms-1" data-confirm="<?= e(t('حذف «%s» نهائيًا من جهات الاتصال؟', $nm)) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="wa" value="<?= e((string)$acc) ?>"><input type="hidden" name="id" value="<?= e($cid) ?>"><button class="msgx-rb btn-danger-ghost !py-1 !px-2.5 !text-xs" aria-label="<?= e(t('حذف %s', $nm)) ?>"><?= e(t('حذف')) ?></button></form>
             </td><?php endif; ?>
           </tr>
         <?php endforeach; ?>

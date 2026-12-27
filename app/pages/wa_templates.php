@@ -149,7 +149,7 @@ if ($z && $acc && !$apiError) {
             if (!$old && is_string($_GET['copy'] ?? null)) foreach ($templates as $x) if (($x['name'] ?? '') . '|' . ($x['language'] ?? '') === $_GET['copy']) {
                 $h = wa_component($x, 'header'); $bd = wa_component($x, 'body');
                 $old = ['name' => mb_substr((string)$x['name'], 0, 500) . '_v2', 'category' => (string)($x['category'] ?? ''), 'language' => (string)$x['language'], 'header' => (string)($h['text'] ?? ''), 'header_sample' => (string)($h['example']['header_text'][0] ?? ''),
-                    'body' => (string)($bd['text'] ?? ''), 'body_samples' => implode("\n", array_map('strval', (array)($bd['example']['body_text'][0] ?? []))), 'footer' => (string)(wa_component($x, 'footer')['text'] ?? ''), 'btn' => []];
+                    'body' => (string)($bd['text'] ?? ''), 'body_samples' => implode("\n", array_map('strval', (array)($bd['example']['body_text'][0] ?? []))), 'footer' => (string)(wa_component($x, 'footer')['text'] ?? ''), 'btn' => [], '_media' => $h && empty($h['text']) ? 1 : 0];
                 foreach (array_slice((array)(wa_component($x, 'buttons')['buttons'] ?? []), 0, 3) as $bn) $old['btn'][] = ['type' => strtolower((string)($bn['type'] ?? '')), 'text' => (string)($bn['text'] ?? ''), 'value' => (string)($bn['url'] ?? $bn['phone_number'] ?? '')];
                 break;
             }
@@ -187,6 +187,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
       <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm">
         <?= e(t('تراجع Meta القالب قبل استخدامه، وعادةً خلال 24 ساعة. لا يمكن تعديل القالب بعد إرساله من هنا، فراجعه جيدًا.')) ?>
       </div>
+      <?php if (!empty($old['_media'])): ?><p class="text-sm text-ink-700 rounded-xl bg-ink-50 border border-ink-200 p-3"><?= e(t('القالب الأصلي يبدأ بصورة أو ملف، ولا تُنسخ هنا. النسخة الجديدة نصية فقط.')) ?></p><?php endif; ?>
       <div class="grid sm:grid-cols-3 gap-4">
         <label class="block"><span class="label"><?= e(t('اسم القالب')) ?></span>
           <input name="name" required maxlength="512" pattern="[a-z][a-z0-9_]*" title="<?= e(t('حروف إنجليزية صغيرة وأرقام و _ فقط')) ?>" dir="ltr" class="input font-mono" value="<?= e($o('name')) ?>" placeholder="order_update"></label>
@@ -202,19 +203,19 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
       <div class="grid sm:grid-cols-2 gap-4">
         <label class="block"><span class="label"><?= e(t('العنوان (اختياري، نص)')) ?></span>
           <input name="header" maxlength="60" class="input" value="<?= e($o('header')) ?>"></label>
-        <label class="block"><span class="label"><?= e(t('مثال لمتغير العنوان (إن وُجد)')) ?></span>
+        <label class="block" id="wa-hs"><span class="label"><?= e(t('مثال لمتغير العنوان (إن وُجد)')) ?></span>
           <input name="header_sample" maxlength="60" class="input" value="<?= e($o('header_sample')) ?>"></label>
       </div>
       <label class="block"><span class="label flex justify-between"><span><?= e(t('نص الرسالة')) ?></span><span id="wa-tc" class="text-[11px] text-ink-500 tabular-nums" dir="ltr"></span></span>
         <textarea data-ai="wa_template,improve" name="body" required maxlength="1024" rows="5" class="input" placeholder="<?= e(t('أهلًا {{1}}، شُحن طلبك رقم {{2}} وسيصلك قريبًا.')) ?>"><?= e($o('body')) ?></textarea></label>
-      <label class="block"><span class="label"><?= e(t('أمثلة للمتغيرات (سطر لكل متغير بالترتيب)')) ?></span>
+      <label class="block" id="wa-bs"><span class="label"><?= e(t('أمثلة للمتغيرات (سطر لكل متغير بالترتيب)')) ?></span>
         <textarea name="body_samples" id="wa-samples" rows="2" class="input" placeholder="<?= e(t("أحمد\n12345")) ?>"><?= e($o('body_samples')) ?></textarea></label>
       <label class="block"><span class="label"><?= e(t('التذييل (اختياري)')) ?></span>
         <input name="footer" maxlength="60" class="input" value="<?= e($o('footer')) ?>"></label>
       <div>
         <span class="label"><?= e(t('الأزرار (اختياري، حتى 3)')) ?></span>
         <?php for ($i = 0; $i < 3; $i++): $ob = (array)($old['btn'][$i] ?? []); ?>
-          <div class="grid sm:grid-cols-3 gap-2 mt-2">
+          <div class="wa-bt grid sm:grid-cols-3 gap-2 mt-2">
             <select name="btn[<?= $i ?>][type]" class="input !mt-0" aria-label="<?= e(t('نوع الزر %s', $i + 1)) ?>">
               <option value=""><?= e(t('- بدون -')) ?></option>
               <?php foreach (['quick_reply' => t('رد سريع'), 'url' => t('رابط'), 'phone_number' => t('اتصال')] as $k => $l): ?>
@@ -231,10 +232,25 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
     </form>
     <script>
     (function () {
+      var EMPTY = <?= json_encode(t('اكتب نص الرسالة لترى شكلها هنا.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var f = document.getElementById('wa-tform'), v = function (n) { return f.elements[n].value; }, pv = document.getElementById('wa-tpv');
+      // الحقول التابعة تظهر عند الحاجة فقط، وما كُتب فيها يبقى ظاهرًا
+      function need() {
+        var hs = document.getElementById('wa-hs'), bs = document.getElementById('wa-bs'), hasVar = function (t) { return /\{\{\w+\}\}/.test(t); };
+        hs.hidden = !hasVar(v('header')) && !v('header_sample').trim(); bs.hidden = !hasVar(v('body')) && !v('body_samples').trim();
+        var L = [].slice.call(f.querySelectorAll('.wa-bt')); L.forEach(function (r, i) {
+          var ty = r.querySelector('select').value, ins = r.querySelectorAll('input'), full = !!(ins[0].value + ins[1].value).trim();
+          ins[0].hidden = !ty && !full; ins[1].hidden = (!ty || ty === 'quick_reply') && !ins[1].value.trim();
+          r.hidden = i > 0 && !ty && !full && !L[i - 1].querySelector('select').value;
+        });
+      }
+      function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
       function paint() {
+        need();
         var sm = v('body_samples').split('\n'), fill = function (t, a) { return t.replace(/\{\{(\d+)\}\}/g, function (m, k) { return (a[k - 1] || '').trim() || m; }); };
-        pv.textContent = [fill(v('header'), [v('header_sample')]), fill(v('body'), sm), v('footer')].filter(function (x) { return x.trim(); }).join('\n\n') || '-';
+        var txt = [fill(v('header'), [v('header_sample')]), fill(v('body'), sm), v('footer')].filter(function (x) { return x.trim(); }).join('\n\n');
+        var bt = [].slice.call(f.querySelectorAll('.wa-bt')).filter(function (r) { return r.querySelector('select').value && r.querySelector('input').value.trim(); }).map(function (r) { return '<span class="block rounded-lg bg-white border border-lime-200 text-center text-xs font-medium py-1.5 mt-1">' + esc(r.querySelector('input').value.trim()) + '</span>'; }).join('');
+        pv.innerHTML = (txt ? esc(txt) : '<span class="text-ink-600">' + esc(EMPTY) + '</span>') + (bt ? '<span class="block mt-2">' + bt + '</span>' : '');
         document.getElementById('wa-tc').textContent = v('body').length + ' / 1024';
       }
       f.addEventListener('input', paint); f.addEventListener('change', paint); paint();
@@ -266,26 +282,26 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
           </div>
           <div class="rounded-xl p-3 flex-1" style="background:#e5ddd5;background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1px);background-size:14px 14px"><div class="rounded-lg rounded-tl-none bg-[#fff] shadow-sm px-3 py-2 text-[13px] text-[#112119] max-w-[95%]" dir="auto">
             <?php if ($h && !empty($h['text'])): ?><p class="font-semibold mb-1"><?= e($h['text']) ?></p>
-            <?php elseif ($h): ?><p class="text-xs text-ink-500 mb-1">[<?= e(strtolower((string)($h['format'] ?? ''))) ?>]</p><?php endif; ?>
+            <?php elseif ($h): ?><?php $hf = strtolower((string)($h['format'] ?? '')); ?><p class="text-xs mb-1 inline-flex items-center gap-1 rounded px-2 py-1" style="color:#4A5A52;background:rgb(0 0 0/.05)"><?= ui_icon(['image' => 'image', 'video' => 'film'][$hf] ?? 'file', 'w-4 h-4') ?><?= e(['image' => t('صورة'), 'video' => t('فيديو'), 'document' => t('مستند'), 'location' => t('موقع')][$hf] ?? $hf) ?></p><?php endif; ?>
             <p class="wa-body whitespace-pre-line break-words"><?= preg_replace('/\{\{(\w+)\}\}/', '<span class="wt-var rounded px-1 text-[11px] font-mono">{{$1}}</span>', e($b['text'] ?? '')) ?></p>
             <?php if ($f && !empty($f['text'])): ?><p class="text-xs text-ink-500 mt-2"><?= e($f['text']) ?></p><?php endif; ?>
           </div>
-            <?php if ($bt): ?><div class="grid gap-1 mt-1 max-w-[95%]"><?php foreach ($bt['buttons'] ?? [] as $x): ?><span class="rounded-lg bg-[#fff] shadow-sm text-center text-[12px] text-[#0b7a4b] font-medium py-1.5"><?= e($x['text'] ?? ($x['type'] ?? '')) ?></span><?php endforeach; ?></div><?php endif; ?>
+            <?php if ($bt): ?><div class="grid gap-1 mt-1 max-w-[95%]"><?php foreach ($bt['buttons'] ?? [] as $x): ?><span class="rounded-lg bg-[#fff] shadow-sm text-center text-[12px] font-medium py-1.5" style="color:#0b7a4b"><?= e($x['text'] ?? ($x['type'] ?? '')) ?></span><?php endforeach; ?></div><?php endif; ?>
           </div>
           <?php $why = $tpl['rejected_reason'] ?? $tpl['rejectedReason'] ?? $tpl['rejection_reason'] ?? ''; if (strtoupper((string)($tpl['status'] ?? '')) === 'REJECTED'): $why = strtoupper(is_scalar($why) ? (string)$why : ''); $wl = ['INVALID_FORMAT' => t('تنسيق المتغيرات أو النص غير صحيح.'), 'TAG_CONTENT_MISMATCH' => t('النص لا يناسب نوع القالب أو لغته.'), 'INCORRECT_CATEGORY' => t('النص لا يناسب نوع القالب أو لغته.'), 'ABUSIVE_CONTENT' => t('رأت Meta أن المحتوى مسيء.'), 'PROMOTIONAL' => t('محتوى ترويجي في قالب غير تسويقي.'), 'SCAM' => t('رأت Meta أن المحتوى مضلل.')]; ?>
             <p class="text-xs text-red-700 mt-2"><?= e(t('سبب الرفض: %s', $wl[$why] ?? (in_array($why, ['', 'NONE'], true) ? t('لم توضحه Meta. راجعه في WhatsApp Manager.') : $why))) ?></p><?php endif; ?>
-          <div class="flex flex-wrap items-center gap-2 mt-3 text-xs">
+          <div class="wa-act flex flex-wrap items-center gap-2 mt-3 text-xs">
             <?php if ($canEdit && strtoupper((string)($tpl['status'] ?? '')) === 'APPROVED'): ?><a href="<?= e(url('broadcasts', ['new' => 1, 'wa' => $acc, 'tpl' => ($tpl['name'] ?? '') . '|' . ($tpl['language'] ?? '')])) ?>" class="rounded-lg px-2 py-1 font-medium text-brand-700 hover:bg-brand-50"><?= e(t('استخدمه في حملة')) ?></a><?php endif; ?>
             <?php if ($newBtn && in_array(strtoupper((string)($tpl['category'] ?? '')), ['MARKETING', 'UTILITY'], true)): ?><a href="<?= e(url('wa_templates', ['new' => 1, 'wa' => $acc, 'copy' => ($tpl['name'] ?? '') . '|' . ($tpl['language'] ?? '')])) ?>" class="rounded-lg px-2 py-1 text-ink-600 hover:bg-ink-100"><?= e(t('نسخ وتعديل')) ?></a><?php endif; ?>
             <button type="button" class="wa-copy rounded-lg px-2 py-1 text-ink-600 hover:bg-ink-100"><?= e(t('نسخ النص')) ?></button>
-          </div>
           <?php if ($canEdit && !$sb && ($tpl['language'] ?? '') !== ''): ?>
-          <form method="post" data-no-ajax class="mt-3 text-end" data-confirm="<?= e(t('حذف القالب «%s» (%s) نهائيًا من واتساب؟ لا يمكن استرجاعه، وقد لا تستطيع استخدام الاسم نفسه لمدة 30 يومًا.', (string)($tpl['name'] ?? ''), (string)$tpl['language'])) ?>">
+          <form method="post" data-no-ajax class="ms-auto" data-confirm="<?= e(t('حذف القالب «%s» (%s) نهائيًا من واتساب؟ لا يمكن استرجاعه، وقد لا تستطيع استخدام الاسم نفسه لمدة 30 يومًا.', (string)($tpl['name'] ?? ''), (string)$tpl['language'])) ?>">
             <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="wa" value="<?= e($acc) ?>">
             <input type="hidden" name="name" value="<?= e($tpl['name'] ?? '') ?>"><input type="hidden" name="language" value="<?= e($tpl['language'] ?? '') ?>">
-            <button class="btn-danger-ghost !py-1.5 !px-3 !text-sm"><?= e(t('حذف')) ?></button>
+            <button class="btn-danger-ghost !py-1.5 !px-3 !text-xs" aria-label="<?= e(t('حذف %s', (string)($tpl['name'] ?? ''))) ?>"><?= e(t('حذف')) ?></button>
           </form>
           <?php endif; ?>
+          </div>
         </div>
       <?php endforeach; ?>
     </div>

@@ -658,7 +658,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
         <?php elseif (!$current): ?>
           <div class="flex-1 flex items-center justify-center p-8"><div class="ds-state !border-0" role="alert"><div class="ds-state-ico"><?= ui_icon('alert', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e(t('تعذّر فتح المحادثة')) ?></div><div class="ds-state-text"><?= e($threadError ?: t('هذه المحادثة لم تعد موجودة على المنصة.')) ?></div><div class="ds-state-actions"><?= $retry ?><a class="btn-primary !py-1.5 !text-xs" href="<?= e(url('inbox', $here)) ?>"><?= e(t('العودة إلى القائمة')) ?></a></div></div></div>
         <?php else: $isRequest = $folder === 'requests' || ($current['folder'] ?? '') === 'requests'; $archived = ($current['status'] ?? '') === 'archived'; ?>
-          <div class="px-4 h-16 border-b border-ink-200 flex items-center gap-3 shrink-0">
+          <div class="msgx-ch px-4 h-16 border-b border-ink-200 flex items-center gap-3 shrink-0">
             <a href="<?= e(url('inbox', $here)) ?>" class="lg:hidden p-2 -ms-2 rounded-lg hover:bg-ink-100" aria-label="<?= e(t('رجوع')) ?>"><svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></a>
             <?= avatar_with_platform($current['participantPicture'] ?? null, (string)($current['participantName'] ?? ''), $plat) ?>
             <div class="min-w-0"><div class="font-semibold text-ink-900 truncate"><?= e($current['participantName'] ?? $current['participantUsername'] ?? t('محادثة')) ?></div>
@@ -667,7 +667,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
               <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="label_remove"><input type="hidden" name="label_id" value="<?= e($l['id']) ?>">
                 <button class="badge" title="<?= e(t('شيل التصنيف')) ?>" aria-label="<?= e(t('شيل التصنيف')) ?>: <?= e($l['name'] ?? '') ?>"><?= e($l['name'] ?? '') ?> ×</button></form>
             <?php endforeach; ?>
-            <div class="ms-auto flex items-center gap-1.5">
+            <div class="msgx-acts ms-auto shrink-0 flex items-center gap-1.5">
               <button type="button" id="ibx-info" class="inline-flex 2xl:hidden tb w-9 h-9 !h-9 justify-center" aria-expanded="false" aria-controls="ibx-side" aria-label="<?= e(t('بيانات العميل')) ?>" title="<?= e(t('بيانات العميل')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8h.01"/></svg></button>
               <?php if (!$isRequest): ?>
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $archived ? 'unarchive' : 'archive' ?>">

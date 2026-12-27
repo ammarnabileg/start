@@ -130,7 +130,7 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
     $waba = $info['waba'] ?? [];
     $q = strtoupper((string)($ph['quality_rating'] ?? 'UNKNOWN'));
     $qMap = ['GREEN' => [t('عالية'), '#147A4D', 3], 'YELLOW' => [t('متوسطة'), '#d97706', 2], 'RED' => [t('ضعيفة'), '#dc2626', 1]];
-    [$qLabel, $qCol, $qLvl] = $qMap[$q] ?? [t('غير معروفة'), '#8C9992', 0];
+    [$qLabel, $qCol, $qLvl] = $qMap[$q] ?? [t('غير معروفة'), 'rgb(var(--ink-600))', 0];
     $tier = (string)($ph['messaging_limit_tier'] ?? ''); $tiers = ['TIER_250' => '250'] + ($tier === 'TIER_1K' ? ['TIER_1K' => '1,000'] : ['TIER_2K' => '2,000']) + ['TIER_10K' => '10,000', 'TIER_100K' => '100,000', 'TIER_UNLIMITED' => '∞'];
     $tierIdx = array_search($tier, array_keys($tiers), true);
     $canSend = (string)($ph['health_status']['can_send_message'] ?? '');
@@ -144,6 +144,7 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
     $name = (string)($ph['verified_name'] ?? '') ?: ($acl ?: (string)ws('name'));
     $w = (array)($profile['websites'] ?? []);
     $row = function (string $label, string $val, string $tone = '') {
+        if ($val === '' || $val === '-') return; // لا صفوف بشرطة فقط
         echo '<div class="flex items-center justify-between gap-3 py-2.5"><dt class="text-sm text-ink-500">' . e($label) . '</dt><dd class="text-sm font-medium ' . ($tone ?: 'text-ink-900') . ' text-end">' . e($val) . '</dd></div>';
     };
     ?>
@@ -161,26 +162,26 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
 
           <div class="mt-5">
             <div class="flex items-center justify-between text-sm mb-2"><span class="text-ink-500"><?= e(t('جودة الرقم')) ?></span><b style="color:<?= $qCol ?>"><?= e($qLabel) ?></b></div>
-            <div class="grid grid-cols-3 gap-1"><?php foreach ([1 => '#dc2626', 2 => '#d97706', 3 => '#147A4D'] as $k => $c): ?><span class="h-2 rounded-full" style="background:<?= $k <= $qLvl ? $c : '#EEF3F0' ?>"></span><?php endforeach; ?></div>
+            <div class="grid grid-cols-3 gap-1"><?php foreach ([1 => '#dc2626', 2 => '#d97706', 3 => '#147A4D'] as $k => $c): ?><span class="h-2 rounded-full" style="background:<?= $k <= $qLvl ? $c : 'rgb(var(--ink-100))' ?>"></span><?php endforeach; ?></div>
             <p class="text-[11px] text-ink-500 mt-2"><?= e($q === 'GREEN' ? t('الجودة ممتازة. استمر في مراسلة من وافقوا فقط.') : ($qLvl === 0 ? t('تظهر الجودة بعد أن يرسل الرقم رسائل كافية.') : t('تنخفض الجودة عندما يحظرك العملاء أو يبلّغون عنك. راسل من وافقوا فقط، وأضف طريقة لإلغاء الاشتراك.'))) ?></p>
           </div>
 
           <div class="mt-5">
             <div class="text-sm text-ink-500 mb-2"><?= e(t('حد المراسلة (عملاء تبدأ أنت محادثتهم في 24 ساعة)')) ?></div>
-            <div class="flex items-end gap-1" dir="ltr">
+            <?php if ($tierIdx !== false): ?><div class="flex items-end gap-1" dir="ltr">
               <?php $i = 0; foreach ($tiers as $k => $l): $on = $tierIdx !== false && $i <= $tierIdx; $cur = $i === $tierIdx; ?>
                 <div class="flex-1 text-center">
                   <div class="rounded-t-md mx-auto <?= $cur ? 'bg-brand-600' : ($on ? 'bg-brand-200' : 'bg-ink-100') ?>" style="height:<?= 10 + $i * 8 ?>px"></div>
-                  <div class="text-[10px] mt-1 <?= $cur ? 'font-bold text-brand-700' : 'text-ink-400' ?>" dir="ltr"><?= e($l) ?></div>
+                  <div class="text-[10px] mt-1 <?= $cur ? 'font-bold text-brand-700' : 'text-ink-500' ?>" dir="ltr"><?= e($l) ?></div>
                 </div>
               <?php $i++; endforeach; ?>
-            </div>
+            </div><?php endif; ?>
             <?php if ($tierIdx === false): ?><p class="text-[11px] text-ink-500 mt-2"><?= e($tier !== '' ? t('الحد الحالي: %s', $tier) : t('لم ترسل Meta الحد الحالي لهذا الرقم.')) ?></p><?php endif; ?>
             <?php if ($tierIdx !== false && $tierIdx < 4): ?><p class="text-[11px] text-ink-500 mt-2"><?= e(t('ترفع Meta الحد تلقائيًا إذا استخدمت نصفه خلال 7 أيام ولم تكن الجودة ضعيفة.')) ?></p><?php endif; ?>
           </div>
 
-          <dl class="divide-y divide-ink-100 mt-4 border-t border-ink-100">
-            <?php
+          <?php if (empty($ph['name_status']) && empty($ph['status']) && empty($ph['throughput']['level'])): ?><p class="text-xs text-ink-500 mt-4 pt-3 border-t border-ink-100"><?= e(t('لم ترسل Meta بعد حالة الاسم وسرعة الإرسال لهذا الرقم.')) ?></p><?php endif; ?>
+          <?php ob_start();
             $row(t('حالة الاسم'), $lab($ph['name_status'] ?? ''), ($ph['name_status'] ?? '') === 'APPROVED' ? 'text-lime-700' : '');
             $row(t('الحالة'), $lab($ph['status'] ?? ''));
             $row(t('سرعة الإرسال'), $lab($ph['throughput']['level'] ?? ''));
@@ -188,8 +189,7 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
                 $row(t('حساب الأعمال (WABA)'), (string)($waba['name'] ?? ''));
                 $row(t('توثيق النشاط التجاري'), $bv === 'verified' ? t('موثّق') : ($bv ? t('غير موثّق') : '-'), $bv === 'verified' ? 'text-lime-700' : 'text-amber-700');
             }
-            ?>
-          </dl>
+            $rows = trim((string)ob_get_clean()); if ($rows !== '') echo '<dl class="divide-y divide-ink-100 mt-4 border-t border-ink-100">' . $rows . '</dl>'; ?>
           <?php if ($waba && $bv !== '' && $bv !== 'verified'): ?><p class="text-[11px] text-amber-700 mt-2"><?= e(t('التوثيق من Meta Business Manager يرفع حدود المراسلة ويتيح طلب علامة التوثيق.')) ?></p><?php endif; ?>
           <?php endif; ?>
         </div>
@@ -223,9 +223,9 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
         <form method="post" data-no-ajax class="card p-5 space-y-4" id="wp-form">
           <?= csrf_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="rev" value="<?= e(wa_profile_rev($profile)) ?>"><input type="hidden" name="wa" value="<?= e($acc) ?>">
           <fieldset class="space-y-4" <?= $canEdit ? '' : 'disabled' ?>><div class="flex items-center gap-2"><h2 class="font-bold text-ink-900 me-auto"><?= e(t('بيانات النشاط')) ?></h2><span id="wp-dirty" class="rounded-full bg-amber-100 text-amber-800 text-xs px-2.5 py-0.5" style="display:none"><?= e(t('تعديلات غير محفوظة')) ?></span></div>
-          <label class="block"><span class="label flex justify-between"><span><?= e(t('نبذة (About)')) ?></span><span class="wp-c text-[11px] text-ink-400" dir="ltr" data-for="about" data-max="139"></span></span><input name="about" maxlength="139" class="input" dir="auto" value="<?= e($val('about', (string)($profile['about'] ?? ''))) ?>" placeholder="<?= e(t('سطر قصير يظهر تحت اسمك')) ?>"></label>
-          <label class="block"><span class="label flex justify-between"><span><?= e(t('الوصف')) ?></span><span class="wp-c text-[11px] text-ink-400" dir="ltr" data-for="description" data-max="512"></span></span><textarea data-ai="wa_about" name="description" maxlength="512" rows="4" class="input" dir="auto"><?= e($val('description', (string)($profile['description'] ?? ''))) ?></textarea></label>
-          <label class="block"><span class="label"><?= e(t('العنوان')) ?></span><input name="address" maxlength="256" class="input" dir="auto" value="<?= e($val('address', (string)($profile['address'] ?? ''))) ?>"></label>
+          <label class="block"><span class="label flex justify-between"><span><?= e(t('نبذة (About)')) ?></span><span class="wp-c text-[11px] text-ink-500" dir="ltr" data-for="about" data-max="139"></span></span><input name="about" maxlength="139" class="input" dir="auto" value="<?= e($val('about', (string)($profile['about'] ?? ''))) ?>" placeholder="<?= e(t('سطر قصير يظهر تحت اسمك')) ?>"></label>
+          <label class="block"><span class="label flex justify-between"><span><?= e(t('الوصف')) ?></span><span class="wp-c text-[11px] text-ink-500" dir="ltr" data-for="description" data-max="512"></span></span><textarea data-ai="wa_about" name="description" maxlength="512" rows="4" class="input" dir="auto"><?= e($val('description', (string)($profile['description'] ?? ''))) ?></textarea></label>
+          <label class="block"><span class="label"><?= e(t('عنوان النشاط')) ?></span><input name="address" maxlength="256" class="input" dir="auto" value="<?= e($val('address', (string)($profile['address'] ?? ''))) ?>"></label>
           <div class="grid sm:grid-cols-2 gap-4">
             <label class="block"><span class="label"><?= e(t('البريد الإلكتروني')) ?></span><input name="email" type="email" maxlength="128" dir="ltr" class="input" value="<?= e($val('email', (string)($profile['email'] ?? ''))) ?>"></label>
             <label class="block"><span class="label"><?= e(t('المجال')) ?></span><select name="vertical" class="input">
@@ -257,23 +257,24 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
         <div class="mx-auto w-[280px] rounded-[2.2rem] border-[10px] border-ink-900 bg-white overflow-hidden shadow-xl">
           <div class="bg-[#F0F5F2] h-6"></div>
           <div class="px-4 pb-5 text-center bg-white">
-            <div id="pv-photo" class="w-24 h-24 rounded-full mx-auto -mt-1 bg-[#DFE7E3] overflow-hidden flex items-center justify-center text-3xl font-bold text-white"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></div>
+            <div id="pv-photo" class="w-24 h-24 rounded-full mx-auto -mt-1 bg-[#DFE7E3] overflow-hidden flex items-center justify-center text-3xl font-bold" style="color:#4A5A52"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></div>
             <div class="mt-3 text-lg font-medium text-ink-900"><?= e($name) ?></div>
             <div class="text-xs text-ink-500" dir="ltr"><?= e($ph['display_phone_number'] ?? '') ?></div>
-            <div id="pv-cat" class="text-[11px] text-ink-400 mt-1"></div>
+            <div id="pv-cat" class="text-[11px] text-ink-500 mt-1"></div>
           </div>
           <div class="bg-[#F0F5F2] p-2 space-y-2 text-start">
-            <div class="bg-white rounded-lg p-3"><div id="pv-about" class="text-sm text-ink-900 whitespace-pre-line" dir="auto"></div><div class="text-[10px] text-ink-400 mt-1"><?= e(t('نبذة')) ?></div></div>
+            <div class="bg-white rounded-lg p-3"><div id="pv-about" class="text-sm text-ink-900 whitespace-pre-line" dir="auto"></div><div class="text-[10px] text-ink-500 mt-1"><?= e(t('نبذة')) ?></div></div>
             <div class="bg-white rounded-lg p-3 space-y-2 text-[13px]" id="pv-info"></div>
           </div>
         </div>
-        <p class="text-[11px] text-ink-400 mt-3 text-center"><?= e(t('معاينة تقريبية، وقد يختلف شكل واتساب الفعلي قليلًا.')) ?></p>
+        <p class="text-[11px] text-ink-500 mt-3 text-center"><?= e(t('معاينة تقريبية، وقد يختلف شكل واتساب الفعلي قليلًا.')) ?></p>
       </aside>
       <?php endif; ?>
     </div>
     <script>window.WPX = <?= json_encode(['verticals' => $verticals, 'dirty' => (bool)$old, 'cur' => (string)($profile['vertical'] ?? ''), 'photo' => (string)($profile['profilePictureUrl'] ?? ''), 's' => [
       'score' => t('اكتمال الملف'), 'hint' => t('الملف المكتمل يزيد ثقة العميل.'),
-      'c_photo' => t('صورة'), 'c_about' => t('نبذة'), 'c_desc' => t('وصف أطول من 80 حرف'), 'c_addr' => t('العنوان'), 'c_email' => t('البريد الإلكتروني'), 'c_web' => t('موقع إلكتروني'), 'c_cat' => t('المجال'),
+      'c_photo' => t('صورة'), 'c_about' => t('نبذة'), 'c_desc' => t('وصف أطول من 80 حرف'), 'c_addr' => t('عنوان النشاط'), 'c_email' => t('البريد الإلكتروني'), 'c_web' => t('موقع إلكتروني'), 'c_cat' => t('المجال'),
+      'pv_about' => t('تظهر نبذتك هنا'), 'pv_info' => t('أضف الوصف والعنوان وموقعك، فتظهر هنا كما يراها العميل.'), 'jump' => t('إضافة: %s'),
       'leave' => t('لديك تعديلات غير محفوظة. هل تغادر؟'), 'sq' => t('الصورة غير مربعة (%s×%s)، وسيقصها واتساب من المنتصف.'), 'small' => t('الصورة صغيرة (%s×%s) وقد تظهر غير واضحة.'), 'bad' => t('تعذّر فتح الصورة من هذا الرابط.'),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-wa_profile.js?v=<?= asset_v('assets/ui-wa_profile.js') ?>"></script>

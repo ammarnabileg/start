@@ -95,13 +95,13 @@
       '<details class="rounded-2xl border border-ink-200"><summary class="cursor-pointer px-3 py-2.5 text-sm font-medium text-ink-700">' + esc(T.greet) + '</summary><div class="px-3 pb-3"><textarea class="cq-gr input text-sm" rows="2" maxlength="1000" data-ai="auto_msg,improve,shorten" placeholder="' + esc(T.greetPh) + '"></textarea></div></details>' +
       '<label class="flex items-start gap-2 text-sm p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900"><input type="checkbox" class="cq-ok mt-1"><span>' + esc(T.agree) + '</span></label>' +
       '</div>' +
-      '<div class="px-5 py-4 border-t border-ink-100"><button type="button" class="cq-go w-full h-12 rounded-2xl bg-lime-600 hover:bg-lime-700 disabled:bg-ink-200 disabled:text-ink-400 text-white font-bold inline-flex items-center justify-center gap-2 transition">' + ic.ph + '<span>' + esc(T.callNow) + '</span></button><p class="cq-why text-xs text-ink-600 text-center mt-2" role="status"></p></div>');
+      '<div class="px-5 py-4 border-t border-ink-100"><button type="button" class="cq-go w-full h-12 rounded-2xl bg-lime-600 hover:bg-lime-700 disabled:bg-ink-200 disabled:text-ink-600 text-white font-bold inline-flex items-center justify-center gap-2 transition">' + ic.ph + '<span>' + esc(T.callNow) + '</span></button><p class="cq-why text-xs text-ink-600 text-center mt-2" role="status"></p></div>');
 
     var inTo = $('.cq-to', p), inFwd = $('.cq-fwd', p), ok = $('.cq-ok', p), go = $('.cq-go', p), why = $('.cq-why', p), ac = $('.cq-ac', p), leadBox = $('.cq-lead', p);
     var mins = 3, perMin = null, lead = null, estT = null, acT = null;
     $('.cq-x', p).onclick = close;
     inTo.value = to || ''; inFwd.value = fwd;
-    function norm(v) { v = String(v || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[^\d+]/g, ''); if (/^00/.test(v)) v = '+' + v.slice(2); return v; }
+    function norm(v) { v = String(v || '').replace(/[٠-٩۰-۹]/g, function (d) { return d.charCodeAt(0) & 15; }).replace(/[^\d+]/g, ''); if (/^00/.test(v)) v = '+' + v.slice(2); return v; }
     function valid(v) { return /^\+\d{8,15}$/.test(norm(v)); }
     function paintFrom() { $$('.cq-chip', p).forEach(function (b) { var on = b.dataset.n === from; b.setAttribute('aria-pressed', on); b.className = 'cq-chip rounded-xl border px-3 py-2 text-sm font-medium transition ' + (on ? 'border-brand-500 bg-brand-50 text-brand-800 ring-4 ring-brand-100' : 'border-ink-200 text-ink-700 hover:border-ink-300'); }); $('.cq-v-from', p).textContent = from; }
     function state() {
@@ -244,7 +244,7 @@
   document.addEventListener('click', function (e) {
     var k = e.target.closest('[data-kpi]'); if (!k) return; var b = $('#cl-chips [data-f="' + k.dataset.kpi + '"]'); if (b) { b.click(); var l = $('#cl-q'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   });
-  if (/[?&]dial=1/.test(location.search) && C.canCall && C.voice.length) { var m0 = location.search.match(/[?&]to=([^&]+)/), mf0 = location.search.match(/[?&]from=([^&]+)/); if (mf0) LS.s('cx_from_' + C.uid, decodeURIComponent(mf0[1])); history.replaceState(null, '', location.pathname + location.search.replace(/[?&](dial|to|from)=[^&]*/g, '').replace(/^&/, '?')); dialer(m0 ? decodeURIComponent(m0[1]) : ''); }
+  if (/[?&]dial=1/.test(location.search) && C.canCall && C.voice.length) { var sf = document.getElementById('cl-dial'); if (sf) sf.style.display = 'none'; /* نموذج بلا جافاسكربت: اللوحة الجانبية تحل محله */ var m0 = location.search.match(/[?&]to=([^&]+)/), mf0 = location.search.match(/[?&]from=([^&]+)/); if (mf0) LS.s('cx_from_' + C.uid, decodeURIComponent(mf0[1])); history.replaceState(null, '', location.pathname + location.search.replace(/[?&](dial|to|from)=[^&]*/g, '').replace(/^&/, '?')); dialer(m0 ? decodeURIComponent(m0[1]) : ''); }
   var q0 = location.search.match(/[?&]q=([^&]+)/), qi = $('#cl-q'); if (q0 && qi) { qi.value = decodeURIComponent(q0[1]).replace(/^\+/, ''); qi.dispatchEvent(new Event('input')); }
   window.cxDial = dialer;
 })();

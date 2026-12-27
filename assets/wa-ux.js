@@ -17,6 +17,7 @@
   wrap.appendChild(aside);
   $('#wa-pv-biz', aside).textContent = W.biz; aside.querySelector('.rounded-full').textContent = (W.biz || '?').trim().charAt(0);
 
+  function none(box) { var p = document.createElement('p'); p.className = 'text-xs text-ink-600 text-center py-4'; p.setAttribute('role', 'status'); p.textContent = W.noRes; p.hidden = true; box.appendChild(p); return p; }
   /* ---------- القوالب كبطاقات ---------- */
   var opts = [].slice.call(sel.options).filter(function (o) { return o.value; });
   if (opts.length) {
@@ -37,7 +38,8 @@
       grid.appendChild(c);
     });
     g.querySelector('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
-    g.querySelector('input').addEventListener('input', function () { var v = this.value.trim().toLowerCase(); $$('.wa-tc', grid).forEach(function (c) { c.style.display = !v || c.dataset.q.indexOf(v) > -1 ? '' : 'none'; }); });
+    var gNo = none(g);
+    g.querySelector('input').addEventListener('input', function () { var v = this.value.trim().toLowerCase(), n = 0; $$('.wa-tc', grid).forEach(function (c) { var on = !v || c.dataset.q.indexOf(v) > -1; c.style.display = on ? '' : 'none'; if (on) n++; }); gNo.hidden = n > 0; });
   }
   function paintTpl() { $$('.wa-tc').forEach(function (c) { var on = c.dataset.v === sel.value; ['border-brand-500', 'bg-brand-50', 'ring-2', 'ring-brand-500/20'].forEach(function (k) { c.classList.toggle(k, on); }); c.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
 
@@ -49,10 +51,11 @@
     tools.querySelector('input').placeholder = W.searchC; tools.querySelector('input').setAttribute('aria-label', W.searchC); tools.querySelector('button').textContent = W.selAll;
     cBox.prepend(tools);
     tools.querySelector('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
-    tools.querySelector('input').addEventListener('input', function () { var v = this.value.trim().toLowerCase(); $$('.wa-crow', cBox).forEach(function (r) { r.style.display = !v || r.dataset.q.indexOf(v) > -1 ? '' : 'none'; }); });
+    var cNo = none(cBox);
+    tools.querySelector('input').addEventListener('input', function () { var v = this.value.trim().toLowerCase(), n = 0; $$('.wa-crow', cBox).forEach(function (r) { var on = !v || r.dataset.q.indexOf(v) > -1; r.style.display = on ? '' : 'none'; if (on) n++; }); cNo.hidden = n > 0; });
     tools.querySelector('button').onclick = function () { var vis = $$('.wa-crow', cBox).filter(function (r) { return r.style.display !== 'none'; }), on = vis.some(function (r) { return !r.querySelector('input').checked; }); vis.forEach(function (r) { r.querySelector('input').checked = on; }); update(); };
   }
-  if (tBox) $$('label', tBox).forEach(function (l) { var i = l.querySelector('input'); if (!i) return; var n = W.contacts.filter(function (c) { return c.tags.indexOf(i.value) > -1; }).length; l.className = 'inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-2.5 py-1 text-xs cursor-pointer has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-700'; i.classList.add('accent-brand-600'); var s = document.createElement('span'); s.className = 'tabular-nums text-ink-400'; s.textContent = n + (W.more ? '+' : ''); l.appendChild(s); });
+  if (tBox) $$('label', tBox).forEach(function (l) { var i = l.querySelector('input'); if (!i) return; var n = W.contacts.filter(function (c) { return c.tags.indexOf(i.value) > -1; }).length; l.className = 'inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-2.5 py-1 text-xs cursor-pointer has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-700'; i.classList.add('accent-brand-600'); var s = document.createElement('span'); s.className = 'tabular-nums text-ink-500'; s.textContent = n + (W.more ? '+' : ''); l.appendChild(s); });
   function audience() {
     var mode = ($('input[name=mode]:checked', form) || {}).value || 'tags';
     if (mode === 'contacts') { var ids = $$('input[name="contacts[]"]:checked', form).map(function (i) { return i.value; }); return { n: ids.length, exact: true, list: W.contacts.filter(function (c) { return ids.indexOf(c.id) > -1; }) }; }
