@@ -61,7 +61,10 @@
   function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
   function pick(ad) { var hs = [ad.headline].concat(ad.headlines || []).filter(Boolean), bs = [ad.body].concat(ad.bodies || []).filter(Boolean), n = Math.max(hs.length, bs.length, 1);
     return { n: n, h: hs.length ? hs[vi % hs.length] : '', b: bs.length ? bs[vi % bs.length] : '' }; }
-  function media(ad, tall) { var src = ad.format === 'video' ? ad.thumbnailUrl : ad.imageUrl, cls = tall ? 'ab-pm tall' : 'ab-pm';
+  // المرن والمخصص للمكان والكتالوج تُعرض كصورة أو فيديو مما أُضيف لها
+  function flat(ad, tall) { var v = ad.assetKind === 'video', o = Object.assign({}, ad), u = ad.format === 'flex' ? ((ad.assets || []).filter(Boolean)[0] || '') : ad.format === 'placement' ? (tall ? ad.storyUrl : v ? ad.videoUrl : ad.imageUrl) : null; if (u === null) return ad; o.format = v ? 'video' : 'image'; o.thumbnailUrl = ''; o[v ? 'videoUrl' : 'imageUrl'] = u; return o; }
+  function media(ad, tall) { ad = flat(ad, tall); if (ad.format === 'catalog') return '<div class="ab-pm' + (tall ? ' tall' : '') + '"><span class="ab-ph">' + ic('image', 'w-10 h-10') + '<small>' + esc(S.goals.catalog_sales[1]) + '</small></span></div>';
+    var src = ad.format === 'video' ? ad.thumbnailUrl : ad.imageUrl, cls = tall ? 'ab-pm tall' : 'ab-pm';
     if (ad.format === 'carousel') { var cs = (ad.cards || []).length ? ad.cards : [{}];
       return '<div class="ab-car" data-car>' + cs.map(function (c, k) { return '<div class="ab-cc"><div class="ab-pm sq">' + (c.imageUrl ? '<img src="' + esc(c.imageUrl) + '" alt="" onerror="this.outerHTML=\'<span class=ab-imgbad>' + esc(S.imgBad) + '</span>\'">' : '<span class="ab-ph">' + ic('image', 'w-8 h-8') + '</span>') + '</div><div class="ab-cct"><b dir="auto">' + esc(c.headline || P.noHead) + '</b>' + (c.description ? '<small dir="auto">' + esc(c.description) + '</small>' : '') + '</div></div>'; }).join('') + '</div>' +
         (cs.length > 1 ? '<div class="ab-dots">' + cs.map(function (_, k) { return '<i class="' + (k === 0 ? 'on' : '') + '"></i>'; }).join('') + '</div>' : ''); }

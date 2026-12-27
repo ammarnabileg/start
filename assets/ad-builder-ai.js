@@ -60,7 +60,7 @@
 
   // ---- (1) ابني الحملة كلها - على مرحلتين: الاستراتيجية والمجموعات، وبعدين إعلانات كل مجموعة بتوجيه فني
   var P2 = A.ai2 || {};
-  function toAd2(a) { var ad = toAd(a); if (a.format && C.formats.indexOf(a.format) >= 0) ad.format = a.format;
+  function toAd2(a) { var ad = toAd(a); if (ad.format !== 'catalog' && ['image', 'video', 'carousel'].indexOf(a.format) >= 0 && C.formats.indexOf(a.format) >= 0) ad.format = a.format;
     if (ad.format === 'carousel') ad.cards = (a.cards || []).slice(0, 5).map(function (c) { return { imageUrl: '', linkUrl: '', headline: String(c.headline || '').slice(0, 80), description: String(c.description || '').slice(0, 120) }; });
     if (ad.format === 'carousel' && ad.cards.length < 2) ad.cards = [0, 1, 2].map(function () { return { imageUrl: '', linkUrl: '', headline: '', description: '' }; });
     if (a.art && typeof a.art === 'object') ad.art = { concept: String(a.art.concept || ''), composition: String(a.art.composition || ''), palette: String(a.art.palette || ''), overlay: String(a.art.overlay || ''), prompt: String(a.art.prompt || '') };
@@ -139,7 +139,7 @@
           putFields(st.targeting, tgs[i] || {});
           (s._ads || []).slice(0, C.maxAdsPerSet === 1 ? 1 : 7).forEach(function (a) { st.ads.push(toAd2(a)); }); if (!st.ads.length) st.ads.push(X.newAd());
           D.adSets.push(st); });
-        d.close(); X.save(true); X.go('campaign'); fxToast(I.applied, 'success'); X.settle(D.adSets.map(function (x, i) { return i; })); if (missN) aiToast(fmt(P2.miss, missN)); }).catch(function () { btn.disabled = false; btn.textContent = I.apply; aiToast(I.netErr); });
+        X.fixFmt(); d.close(); X.save(true); X.go('campaign'); fxToast(I.applied, 'success'); X.settle(D.adSets.map(function (x, i) { return i; })); if (missN) aiToast(fmt(P2.miss, missN)); }).catch(function () { btn.disabled = false; btn.textContent = I.apply; aiToast(I.netErr); });
     }; }
 
   // ---- (2) جمهور لمجموعة: نطابق الاقتراح مع المنصة قبل عرضه، فلا يُطبَّق إلا ما وُجد فعلًا

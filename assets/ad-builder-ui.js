@@ -56,7 +56,7 @@
   // التوجيه الفني للإعلان + توليد الصورة/الكاروسيل + اللوجو
   function artCard() { var ed = document.getElementById('ab-editor'), s = X.sel(), P2 = A.ai2 || {}; if (!ed || s.t !== 'ad' || ed.querySelector('.abx-art')) return;
     var ad = X.D.adSets[s.s] && X.D.adSets[s.s].ads[s.a]; if (!ad) return; if (!ad.art) ad.art = { concept: '', composition: '', palette: '', overlay: '', prompt: '' }; var a = ad.art;
-    var isCar = ad.format === 'carousel', isVid = ad.format === 'video';
+    if (ad.format === 'catalog') return; var isCar = ad.format === 'carousel', isVid = ad.format === 'video';
     var sec = document.createElement('section'); sec.className = 'card p-5 abx-art';
     var meta = [['concept', P2.concept], ['composition', P2.composition], ['palette', P2.palette], ['overlay', P2.overlay]].filter(function (k) { return a[k[0]]; }).map(function (k) { return '<div class="rounded-xl bg-ink-50 p-3"><dt class="text-[11px] text-ink-500">' + esc(k[1]) + '</dt><dd class="text-ink-900 mt-0.5" dir="auto">' + esc(a[k[0]]) + '</dd></div>'; }).join('');
     var pth = 'adSets.' + s.s + '.ads.' + s.a + '.art.prompt';
@@ -96,7 +96,8 @@
       btn.disabled = false; if (!j.ok) { stat.textContent = fmt(P2.genErr, j.error || ''); return; } stat.textContent = '';
       var adObj = byId(ad.id); if (!adObj) return;
       if (kind === 'carousel') { if (!adObj.cards) adObj.cards = []; (j.urls || []).forEach(function (u, k) { if (!adObj.cards[k]) adObj.cards[k] = { imageUrl: '', linkUrl: '', headline: '', description: '' }; adObj.cards[k].imageUrl = u; }); }
-      else { adObj.imageUrl = (j.urls || [])[0] || ''; }
+      else if (adObj.format === 'flex') { adObj.assetKind = 'image'; adObj.assets = (adObj.assets || []).filter(function (u) { return /^https:/.test(u) && !/\.mp4/.test(u); }).concat(j.urls || []).slice(0, 10); }
+      else { if (adObj.format === 'placement' && adObj.assetKind === 'video') { adObj.assetKind = 'image'; adObj.storyUrl = ''; } adObj.imageUrl = (j.urls || [])[0] || ''; }
       X.save(); X.rerender();
     }).catch(function () { btn.disabled = false; stat.textContent = fmt(P2.genErr, ''); });
   }
