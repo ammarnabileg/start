@@ -6448,4 +6448,10 @@ return [
     "المزيد من الإجراءات على «%s»" => "More actions for “%s”",
     "القناة" => "Channel",
     "انتهت صلاحية ربط هذا الحساب. أعد ربطه من صفحة «الحسابات المرتبطة»." => "This account's connection has expired. Reconnect it from Connected accounts.",
+    "أُرسل المنشور إلى: %1\$s، ولم يُرسل إلى الباقي. أزِل الحسابات التي أُرسل إليها قبل إعادة المحاولة حتى لا يتكرر. السبب: %2\$s" => "The post was sent to: %1\$s, but not to the rest. Remove the accounts it was sent to before retrying, so it isn't duplicated. Reason: %2\$s",
+    "لا توجد مواعيد متاحة في الطابور. أضف مواعيد من «مواعيد الطابور»، أو اختر «جدولة» لوقت محدد." => "No free queue slots. Add slots in “Queue slots”, or choose “Schedule” for a specific time.",
+    "إقرار تيك توك" => "TikTok confirmation",
+    "يشترط تيك توك إقرارك قبل النشر: راجعتُ المحتوى، وهو يوافق سياسات تيك توك، ومنها سياسة استخدام الموسيقى." => "TikTok requires your confirmation before publishing: I have reviewed the content and it complies with TikTok's policies, including its music usage policy.",
+    "أقرّ وأتابع" => "I confirm, continue",
+    "رجوع" => "Back",
 ];

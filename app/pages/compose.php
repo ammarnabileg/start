@@ -502,11 +502,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         // ميديا جاهزة (روابط https): منشور معدّل (الموجود) أو فيديو مرفوع مباشرة على التخزين للمنشور الجديد
         { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? '')) && mb_strlen((string)($km['url'] ?? '')) <= 2048) { $k = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); $k['type'] = in_array((string)($k['type'] ?? ''), ['image', 'video', 'document'], true) ? $k['type'] : 'image'; $keep[] = $k; } } if ($keep) $media = array_merge($keep, $media); }
         { $uq = []; foreach ($media as $m0) { $k0 = (string)($m0['url'] ?? ''); if ($k0 === '' || !isset($uq[$k0])) $uq[$k0 === '' ? 'n' . count($uq) : $k0] = $m0; } $media = array_values($uq); } // الملف نفسه لا يُرسل مرتين (استرجاع المسودة مع إعادة الصفحة كان يكرره)
-        if ($old['content'] === '' && !$media) $errors[] = t('اكتب نص المنشور أو ارفع صورة/فيديو.');
+        $mSkip = $errors && !empty($vMore); // خطأ سابق أوقف رفع الملفات: لا نقول «يحتاج صورة» والصورة مرفقة
+        if ($old['content'] === '' && !$media && !$mSkip) $errors[] = t('اكتب نص المنشور أو ارفع صورة/فيديو.');
         // قواعد الوسائط لكل منصة (مشتركة مع أدوات النشر): تُطبَّق هنا وفي «افحص بس»
         $mTypes = array_map(function ($m) { return (string)($m['type'] ?? ''); }, $media); $hasVideo = in_array('video', $mTypes, true);
         $plNames = array_values(array_unique(array_map(function ($x) { return (string)($x['platform'] ?? ''); }, $platforms)));
-        if ($old['mode'] !== 'draft') {
+        if ($old['mode'] !== 'draft' && !$mSkip) {
             foreach (mcp_post_media_errors($mTypes, $plNames) as $e0) $errors[] = $e0;
             if (!$errors && $platforms && $media) { try { $v2 = pub_validate_post($z, ['content' => $old['content'], 'platforms' => $platforms, 'mediaItems' => $media]); if (is_array($v2) && empty($v2['valid']) && !empty($v2['errors'])) { $validation = $v2; $errors[] = t('خدمة النشر لقت مشاكل في المنشور، راجعها تحت.'); } } catch (Throwable $ex) { error_log('compose revalidate: ' . $ex->getMessage()); } }
         }
@@ -1309,6 +1310,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       'tooLong' => t('أطول من المسموح بـ %s حرف'), 'tags' => t('%s هاشتاج'), 'emoji' => t('إيموجي'), 'hashtag' => t('هاشتاج'), 'line' => t('سطر جديد'), 'tools' => t('الأدوات'), 'aiMenu' => t('الذكاء الاصطناعي'),
       'searchAcc' => t('ابحث في الحسابات...'), 'remove' => t('حذف'), 'drop' => t('اسحب الصور أو الفيديو هنا، أو اضغط للاختيار'), 'dropPage' => t('أفلت الملفات هنا لإضافتها إلى المنشور'), 'dropSub' => t('تقدر كمان تلصق صورة في خانة النص (Ctrl+V)'), 'dropUp' => t('رفع من جهازك'), 'dropLib' => t('مكتبة الوسائط'), 'dropLibSub' => t('اختر منها، أو أفلت ملفًا هنا ليُحفظ فيها'),
       'xMax' => t('X بيقبل 4 صور بس'), 'needVideo' => t('تيك توك ويوتيوب يحتاجان فيديو'), 'igMedia' => t('إنستجرام يحتاج صورة أو فيديو'), 'needMediaFor' => t('%s يحتاج صورة أو فيديو. أضف صورة، أو احفظه مسودة، أو أزِل الحساب.'), 'ttOne' => t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.'), 'ttAlone' => t('تيك توك لا يقبل صورًا أو ملفات مع الفيديو في المنشور نفسه. أبقِ الفيديو وحده، أو أزِل حساب تيك توك من هذا المنشور.'), 'vidFailed' => t('فشل رفع أحد الفيديوهات. أزِل بطاقته أو أعد رفعه ثم انشر.'), 'whenL' => t('ميعاد تاني'),
+      'ttAskT' => t('إقرار تيك توك'), 'ttAsk' => t('يشترط تيك توك إقرارك قبل النشر: راجعتُ المحتوى، وهو يوافق سياسات تيك توك، ومنها سياسة استخدام الموسيقى.'), 'ttYes' => t('أقرّ وأتابع'), 'back' => t('رجوع'),
       'composeUrl' => url('compose'), 'vidUploading' => t('جارٍ رفع الفيديو…'), 'vidDone' => t('اترفع ✓'), 'vidFail' => t('فشل رفع الفيديو'),
       'vidWait' => t('ما زال الفيديو يُرفع، انتظر حتى يكتمل (علامة ✓ خضراء) ثم انشر.'), 'publishing' => t('جارٍ النشر… ممكن ياخد لحظات'), 'saving' => t('جارٍ الحفظ…'),
       'preview' => t('معاينة'), 'pickAcc' => t('اختر حسابًا لعرض المعاينة'), 'more' => t('المزيد'), 'emptyText' => t('اكتب نص المنشور أو ضيف صورة'), 'like' => t('إعجاب'), 'repost' => t('إعادة نشر'), 'send' => t('إرسال'), 'now' => t('الآن'), 'kStory' => t('ستوري'), 'kReel' => t('ريلز'), 'needMedia' => t('الستوري والريلز يحتاجان صورة أو فيديو'), 'kNo' => t('%s لا يدعم هذا النوع، فسيُنشر منشورًا عاديًا'), 'comment' => t('تعليق'), 'share' => t('مشاركة'), 'customText' => t('هذا الحساب يستخدم نصًّا خاصًّا به'),

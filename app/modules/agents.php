@@ -273,7 +273,7 @@ function agent_today_card(int $wid): string
 #agent-today .at-dot{width:9px;height:9px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 20%,transparent)}
 #agent-today .at-tile:not(.on) .at-dot{background:rgb(var(--ink-300));box-shadow:none}
 #agent-today .at-n{font-size:26px;font-weight:800;line-height:1;color:var(--ac)}
-#agent-today .at-tile:not(.on) .at-n{color:rgb(var(--ink-300))}
+#agent-today .at-tile:not(.on) .at-n{color:rgb(var(--ink-500))}
 #agent-today .at-lines{display:flex;flex-direction:column;gap:2px;font-size:12px;color:rgb(var(--ink-700))}
 #agent-today .at-desc{font-size:12px;color:var(--at-mut)}
 #agent-today .at-bottom{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-top:14px}

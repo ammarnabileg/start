@@ -90,7 +90,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 <script>window.UIC = <?= json_encode(ui_icon_paths()) ?>; window.uic = function (n, c) { return '<svg class="' + (c || 'w-4 h-4') + ' shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (window.UIC[n] || window.UIC.chart) + '"/></svg>'; };</script>
 
 <!-- الشريط العلوي -->
-<header class="fixed top-0 inset-x-0 h-16 z-[56] bg-white/90 backdrop-blur border-b border-ink-200 flex items-center gap-3 px-4">
+<header class="fixed top-0 inset-x-0 h-16 z-[56] bg-white/90 backdrop-blur border-b border-ink-200 flex items-center gap-1.5 sm:gap-3 px-2.5 sm:px-4">
   <button id="menuBtn" class="lg:hidden p-2 rounded-lg hover:bg-ink-100" aria-label="<?= e(t('القائمة')) ?>"><?= $icon('M4 6h16M4 12h16M4 18h16', 'w-6 h-6') ?></button>
   <a href="<?= e(url('dashboard')) ?>" class="flex items-center gap-2.5">
     <span class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center font-bold"><?= e(mb_substr($siteName, 0, 1)) ?></span>
@@ -101,7 +101,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z', 'w-4 h-4') ?><span class="flex-1 text-start"><?= e(t('ابحث عن صفحة أو عميل أو إجراء…')) ?></span><kbd class="rounded border border-ink-200 bg-white px-1.5 text-[10px] font-mono" dir="ltr">Ctrl K</kbd></button>
     <button type="button" id="ck-open-m" class="md:hidden tb w-10 justify-center" aria-label="<?= e(t('بحث')) ?>"><?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z') ?></button><?php endif; ?>
   </div>
-  <div class="hidden sm:flex items-center gap-2"><?= pref_switch() ?></div>
+  <div class="hd-prefs flex items-center gap-2"><?= pref_switch() ?></div>
   <span class="hidden sm:block w-px h-6 bg-ink-200 mx-1"></span>
   <?php
     $alertsN = ($curWs && function_exists('alerts_unseen_count') && can('analytics.view') && module_enabled('analytics')) ? alerts_unseen_count((int)$curWs['id']) : 0;
@@ -151,7 +151,6 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     </summary>
     <div class="menu end-0 mt-2">
       <div class="px-3 py-2 text-xs text-ink-500" dir="ltr" style="text-align:start"><?= e($user['email'] ?? '') ?></div>
-      <div class="sm:hidden flex gap-2 px-3 py-2"><?= pref_switch() ?></div>
       <a href="<?= e(url('account')) ?>" class="menu-item"><?= e(t('حسابي')) ?></a>
       <?php if (is_admin()): ?><a href="<?= e(url('system')) ?>" class="menu-item"><?= e(t('إعدادات المنصة')) ?></a><?php endif; ?>
       <div class="border-t border-ink-200 my-1.5"></div>

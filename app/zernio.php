@@ -688,6 +688,7 @@ class ZernioMulti extends Zernio
                 $aid = is_array($pl['accountId'] ?? null) ? ($pl['accountId']['_id'] ?? '') : (string)($pl['accountId'] ?? '');
                 $groups[$this->connectionOf($aid) ?? $this->firstId()][] = $pl;
             }
+            if ($path === '/v1/posts') return $this->splitPost($groups, $query, $body);
             $results = [];
             foreach ($groups as $id => $pls) {
                 $results[] = $this->clients[$id]->request($method, $path, $this->q($id, $query), ['platforms' => $pls] + $body, $multipart);
@@ -725,6 +726,69 @@ class ZernioMulti extends Zernio
 
         $id = $this->firstId();
         return $this->clients[$id]->request($method, $path, $this->q($id, $query), $body, $multipart);
+    }
+
+    /**
+     * إنشاء منشور لحسابات من أكثر من اتصال.
+     * - الطابور محفوظ في اتصال واحد: بقية الاتصالات تأخذ الموعد نفسه مجدولًا، لأن خدمة النشر ترفض طابورًا ليس لها.
+     * - لو رفض اتصال جزأه نحذف الأجزاء التي أُنشئت قبله، فلا تتكرر عند إعادة المحاولة.
+     */
+    private function splitPost(array $groups, array $query, array $body): array
+    {
+        $qp = (string)($body['queuedFromProfile'] ?? ''); $owner = null; $slot = null;
+        if ($qp !== '') {
+            $owner = array_search($qp, $this->profiles, true);
+            $owner = $owner === false ? $this->firstId() : (int)$owner;
+            if (isset($groups[$owner])) $groups = [$owner => $groups[$owner]] + $groups; // صاحب الطابور أولًا ليحجز الموعد
+            if (count($groups) > 1 || !isset($groups[$owner])) $slot = $this->freeSlot($owner, $qp, array_keys($groups));
+        }
+        $results = []; $made = [];
+        foreach ($groups as $id => $pls) {
+            $b = ['platforms' => $pls] + $body;
+            if ($qp !== '' && $id !== $owner) {
+                unset($b['queuedFromProfile'], $b['queueId']);
+                $d = new DateTime((string)$slot); $d->setTimezone(new DateTimeZone((string)($body['timezone'] ?? 'UTC')));
+                $b['scheduledFor'] = $d->format('Y-m-d\TH:i:s'); $b['timezone'] = (string)($body['timezone'] ?? 'UTC');
+            }
+            try {
+                $r = $this->clients[$id]->request('POST', '/v1/posts', $this->q((int)$id, $query), $b);
+            } catch (ZernioException $e) {
+                if (!$made) throw $e;
+                $left = [];
+                foreach ($made as [$mid, $pid, $names]) {
+                    if (empty($body['publishNow']) && $pid !== '') { try { $this->clients[$mid]->request('DELETE', '/v1/posts/' . rawurlencode($pid)); continue; } catch (ZernioException $x) {} }
+                    $left[] = $names;
+                }
+                if (!$left) throw $e;
+                throw new ZernioException(t('أُرسل المنشور إلى: %1$s، ولم يُرسل إلى الباقي. أزِل الحسابات التي أُرسل إليها قبل إعادة المحاولة حتى لا يتكرر. السبب: %2$s', implode('، ', $left), $e->getMessage()), (int)$e->status);
+            }
+            $results[] = $r;
+            $made[] = [$id, (string)($r['post']['_id'] ?? ''), implode('، ', array_unique(array_map(function ($p) { return function_exists('platform_label') ? platform_label((string)($p['platform'] ?? '')) : (string)($p['platform'] ?? ''); }, $pls)))];
+            if ($qp !== '' && $id === $owner && !empty($r['post']['scheduledFor'])) $slot = (string)$r['post']['scheduledFor'];
+        }
+        $out = $results[0];
+        if (count($results) > 1) $out['posts'] = $results;
+        return $out;
+    }
+
+    /** أقرب موعد في الطابور ليس فيه منشور مجدول على الاتصالات المطلوبة */
+    private function freeSlot(int $owner, string $profileId, array $ids): string
+    {
+        $was = Zernio::$noCache; Zernio::$noCache = true;
+        try {
+            $slots = (array)($this->clients[$owner]->request('GET', '/v1/queue/preview', ['profileId' => $profileId, 'count' => 30])['slots'] ?? []);
+            $busy = [];
+            foreach ($ids as $id) foreach ((array)($this->clients[$id]->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'profileId' => null]))['posts'] ?? []) as $p) if (!empty($p['scheduledFor'])) $busy[(int)strtotime((string)$p['scheduledFor'])] = 1;
+        } finally { Zernio::$noCache = $was; }
+        $first = '';
+        foreach ($slots as $s) {
+            $s = is_array($s) ? (string)($s['scheduledFor'] ?? $s['time'] ?? '') : (string)$s; $ts = (int)strtotime($s);
+            if ($ts < time() + 120) continue;
+            if ($first === '') $first = $s;
+            if (!isset($busy[$ts])) return $s;
+        }
+        if ($first === '') throw new ZernioException(t('لا توجد مواعيد متاحة في الطابور. أضف مواعيد من «مواعيد الطابور»، أو اختر «جدولة» لوقت محدد.'), 403);
+        return $first;
     }
 
     private function fanOut(string $path, array $query): array

@@ -474,6 +474,17 @@
       e.preventDefault(); if (window.fxToast) fxToast(P.vidFailed, 'error'); else alert(P.vidFailed);
       return;
     }
+    var live = real && (!m || m.value !== 'draft'), mcS = mediaCount();
+    if (live && !(mcS.all || $$('input[name="keep_media[]"]').length)) { // نقص الوسائط يُقال هنا قبل إعادة تحميل الصفحة
+      var nd = []; sel().forEach(function (c) { var pn = P.plat[c.dataset.plat] || c.dataset.plat; if (['instagram', 'tiktok', 'pinterest'].indexOf(c.dataset.plat) > -1 && nd.indexOf(pn) < 0) nd.push(pn); });
+      if (nd.length) { e.preventDefault(); if (window.fxToast) fxToast(P.needMediaFor.replace('%s', nd.join('، ')), 'error'); var dz = document.getElementById('libMedia'); if (dz) (dz.closest('.card') || dz).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    }
+    var ttc = live ? sel().filter(function (c) { return c.dataset.plat === 'tiktok'; }).map(function (c) { return document.querySelector('.panel[data-acc="' + c.value + '"] input[name$="[consent]"]'); }).filter(function (i) { return i && !i.checked; }) : [];
+    if (ttc.length && window.fxAsk) { // إقرار تيك توك مخفي داخل لوحة الحساب: نسأل عنه عند النشر
+      e.preventDefault();
+      fxAsk(P.ttAsk, { title: P.ttAskT, ok: P.ttYes, cancel: P.back }).then(function (ok) { if (!ok) return; ttc.forEach(function (i) { i.checked = true; }); form.requestSubmit(a && a.form === form ? a : undefined); });
+      return;
+    }
     if (real && m && m.value === 'now' && !(window.fxGate ? fxGate(e, P.confirmNow, { danger: false }) : confirm(P.confirmNow))) { e.preventDefault(); return; }
     if (a && a.value === 'validate') { sending = true; clearTimeout(tm); var o1 = draftObj(); if (o1.t.trim() || o1.m.length || o1.nf || o1.k.length) { store.set(DK, JSON.stringify(o1)); if (filesDirty) { putFiles(files); filesDirty = false; } } } // الفحص تنقّل عادي، والنسخة المحلية تُحدَّث ليعود ما اختير بعده
     if (real) {
