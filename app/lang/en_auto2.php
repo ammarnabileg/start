@@ -7203,4 +7203,7 @@ return [
     'للمقارنة اختر من 2 إلى 5 جماهير جاهزة.' => 'To compare, choose 2 to 5 ready audiences.',
     'بينها جمهور لا يُحذف من هنا.' => 'One of them cannot be deleted here.',
     'الحذف 20 جمهورًا في المرة.' => 'You can delete 20 at a time.',
+    'لم تستطع المنصة قراءة %s منها.' => 'The platform could not read %s of them.',
+    'إضافة عملاء الشركة تتطلب صلاحية إدارة العملاء.' => 'Adding company customers needs the customer management permission.',
+    'جارٍ فتح الحساب...' => 'Opening the account...',
 ];

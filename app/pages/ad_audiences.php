@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
     $isCode = in_array($action, ['pixel_code', 'pixel_check', 'companies', 'people', 'camps'], true);
     $J = function (array $a) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode($a, JSON_UNESCAPED_UNICODE)); };
-    $goTo = url('ad_audiences', ['t' => $sel]);
+    $goTo = url('ad_audiences', array_filter(array_intersect_key($_GET, ['t' => 1, 'aq' => 1, 'at' => 1, 'as' => 1]), 'is_string')); if ($sel !== (string)($_GET['t'] ?? '')) $goTo = url('ad_audiences', ['t' => $sel]); // يبقى البحث والترتيب وموضع الصفحة بعد الحفظ
     try {
         if (!$z) throw new RuntimeException($err ?: t('خدمة الربط غير متاحة الآن.'));
         $tgt = null; foreach (aud_targets($z) as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $tgt = $t0; // حساب يملكه العضو فعلًا، لا ما يرسله المتصفح
@@ -153,11 +153,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'customer_list') $hit = $a;
             if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
             [$rows, $dropL, $unN0, $capd] = aud_people_collect($_POST, $_FILES, $plat); $sent = 0; @set_time_limit(120);
-            try { foreach (array_chunk(array_values($rows), 10000) as $ch) { $z->request('POST', '/v1/ads/audiences/' . rawurlencode($id) . '/users', [], ['users' => $ch]); $sent += count($ch); } }
+            try { $badN = aud_send_users($z, $id, $rows, $sent); }
             catch (ZernioException $ex) { throw new RuntimeException(t('أُضيف %s من %s فقط: %s يمكنك تكرار الإضافة بأمان، فالمكرر لا يُحسب مرتين.', ads_num($sent), ads_num(count($rows)), ads_err($ex))); }
             log_activity('ads.audience_add', ($hit['name'] ?? '') . ' (' . $sent . ')');
             if (!empty($_POST['from_crm']) && !empty($_POST['sync'])) aud_sync_on($connId, $adAccId, $plat, $id, (string)($hit['name'] ?? ''), aud_sync_seg($_POST), aud_people_crm($_POST, $plat));
-            flash('success', t('أُرسلت %s جهة اتصال إلى «%s». قد تستغرق المطابقة 48 ساعة.', ads_num($sent), (string)($hit['name'] ?? '')) . aud_people_notes($dropL, $unN0, $capd));
+            flash('success', t('أُرسلت %s جهة اتصال إلى «%s». قد تستغرق المطابقة 48 ساعة.', ads_num($sent), (string)($hit['name'] ?? '')) . aud_people_notes($dropL, $unN0, $capd, $badN));
         } elseif ($action === 'set_companies') { // LinkedIn تستبدل القائمة كاملة ولا تضيف إليها
             $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'company_list') $hit = $a;
             if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
@@ -254,7 +254,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else {
                 $aid = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? ''); $sent = 0;
                 if ($aid === '') throw new RuntimeException(t('أُنشئ الجمهور، لكن المنصة لم تُعد رقمه فلم تُرفع القائمة. حدّث الصفحة وراجعه.'));
-                try { foreach (array_chunk(array_values($rows), 10000) as $ch) { $z->request('POST', '/v1/ads/audiences/' . rawurlencode($aid) . '/users', [], ['users' => $ch]); $sent += count($ch); } }
+                try { $badN = aud_send_users($z, $aid, $rows, $sent); }
                 catch (ZernioException $ex) {
                     if ($sent === 0 && !ads_unknown($ex)) { // لا نترك جمهورًا فارغًا
                         try { ads_delete_audience($z, $aid); throw new RuntimeException(t('تعذّر رفع القائمة فحُذف الجمهور الفارغ: %s', ads_err($ex))); } catch (ZernioException $e2) {}
@@ -262,7 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (ads_unknown($ex)) throw new RuntimeException(t('أُنشئ الجمهور ووصل %s من %s جهة اتصال، ثم انقطع الاتصال ولم نتأكد من الباقي. راجع حجم الجمهور خلال 48 ساعة، ولا تنشئه مرة أخرى قبل ذلك.', ads_num($sent), ads_num(count($rows))));
                     throw new RuntimeException(t('أُنشئ الجمهور ورُفع %s من %s جهة اتصال فقط: %s', ads_num($sent), ads_num(count($rows)), ads_err($ex)));
                 }
-                flash('success', t('أُنشئ الجمهور وأُرسلت %s جهة اتصال للمطابقة. قد تستغرق المطابقة 48 ساعة، والعدد النهائي يكون أقل عادة.', ads_num($sent)) . aud_people_notes($dropL, $unN0, $capd) . (($mn = aud_min_match($plat)) && count($rows) < $mn ? ' ' . t('القائمة أقل من %s، وهو الحد الأدنى للإعلان عليها.', ads_num($mn)) : ''));
+                flash('success', t('أُنشئ الجمهور وأُرسلت %s جهة اتصال للمطابقة. قد تستغرق المطابقة 48 ساعة، والعدد النهائي يكون أقل عادة.', ads_num($sent)) . aud_people_notes($dropL, $unN0, $capd, $badN) . (($mn = aud_min_match($plat)) && count($rows) < $mn ? ' ' . t('القائمة أقل من %s، وهو الحد الأدنى للإعلان عليها.', ads_num($mn)) : ''));
             }
             if ($rows && !empty($_POST['from_crm']) && !empty($_POST['sync'])) aud_sync_on($connId, $adAccId, $plat, $aid, $name, aud_sync_seg($_POST), aud_people_crm($_POST, $plat));
             unset($_SESSION['aud_old']);
@@ -331,7 +331,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         <button type="button" class="af-btn on !h-11" aria-haspopup="dialog" onclick="document.getElementById('aud-acc').showModal()"><span class="af-ics"><span><?= platform_icon((string)($curT['conn']['platform'] ?? ''), 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curT ? ($curT['acc']['name'] ?? $curT['acc']['id']) : t('حساب الإعلانات')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
         <?php if (can('ads.spend') && !$needAds): ?><button type="button" class="btn-primary !h-11" onclick="audOpen()"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('جمهور جديد')) ?></button><?php endif; ?>
       </div>
-      <dialog id="aud-acc" class="af-dlg" aria-label="<?= e(t('حساب الإعلانات')) ?>" onclick="if(event.target===this)this.close()">
+      <dialog id="aud-acc" data-wait-t="<?= e(t('جارٍ فتح الحساب...')) ?>" class="af-dlg" aria-label="<?= e(t('حساب الإعلانات')) ?>" onclick="if(event.target===this)this.close()">
         <form method="get" class="af-form"><input type="hidden" name="p" value="ad_audiences">
           <header class="af-head"><div><b><?= e(t('حساب الإعلانات')) ?></b><small><?= e(t('اختر الحساب الذي تدير جماهيره')) ?></small></div><button type="button" class="af-x" aria-label="<?= e(t('إغلاق')) ?>" onclick="this.closest('dialog').close()">✕</button></header>
           <div class="af-body">
@@ -508,7 +508,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           <div data-aud="customer_list" class="space-y-2">
             <div class="rounded-xl border border-ink-200 p-3">
               <label class="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" name="from_crm" value="1" <?= $crmN && can('crm.manage') ? '' : 'disabled' ?>><span class="flex-1 font-medium"><?= e(t('عملاء الشركة المحفوظون')) ?></span><b class="text-brand-700 tabular-nums" id="aud-seg-n" role="status"></b></label>
-              <?php if (!can('crm.manage')): ?><p class="text-xs text-amber-800 mt-1"><?= e(t('إضافة عملاء الـ CRM تحتاج صلاحية إدارة العملاء.')) ?></p><?php elseif (!$crmN): ?><p class="text-xs text-ink-600 mt-1"><?= e(aud_phone_ok($plat) ? t('لا يوجد عملاء محفوظون لهم بريد أو جوال.') : t('لا يوجد عملاء محفوظون لهم بريد. هذه المنصة تطابق بالبريد وحده.')) ?></p>
+              <?php if (!can('crm.manage')): ?><p class="text-xs text-amber-800 mt-1"><?= e(t('إضافة عملاء الشركة تتطلب صلاحية إدارة العملاء.')) ?></p><?php elseif (!$crmN): ?><p class="text-xs text-ink-600 mt-1"><?= e(aud_phone_ok($plat) ? t('لا يوجد عملاء محفوظون لهم بريد أو جوال.') : t('لا يوجد عملاء محفوظون لهم بريد. هذه المنصة تطابق بالبريد وحده.')) ?></p>
               <?php else: $selS = function (string $id, string $nm, string $lb, array $op) use ($ov) { ?><div><label class="label" for="<?= $id ?>"><?= e($lb) ?></label><select id="<?= $id ?>" name="<?= $nm ?>" class="input"><option value=""><?= e(t('الكل')) ?></option><?php foreach ($op as $k => $v): ?><option value="<?= e((string)$k) ?>" <?= $ov($nm) === (string)$k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div><?php }; $dd = []; foreach ([30, 90, 180, 365] as $k) $dd[$k] = t('%s يوم', $k); ?>
               <div class="grid grid-cols-2 gap-3 mt-3" id="aud-seg" hidden><?php $selS('aud-s1', 'crm_stage', t('المرحلة'), crm_stages()); $selS('aud-s2', 'crm_src', t('المصدر'), crm_sources()); $selS('aud-s3', 'crm_new', t('أُضيفوا خلال آخر'), $dd); $selS('aud-s4', 'crm_idle', t('بلا تواصل منذ'), $dd); ?>
                 <label class="col-span-2 flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" name="sync" value="1" class="mt-0.5"><span><b class="font-medium"><?= e(t('حدّث القائمة يوميًا بهذه الشريحة')) ?></b><small class="block text-xs text-ink-600"><?= e(t('نضيف من يدخلها ونزيل من يخرج منها أو يلغي الاشتراك. تشمل عملاءك الجدد لاحقًا، ويمكنك إيقافها في أي وقت.')) ?></small></span></label></div><?php endif; ?>
