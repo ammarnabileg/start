@@ -61,6 +61,8 @@ try {
         } catch (Throwable $t) {
             $line .= ' ad_leads=error';
         }
+        // قوائم الجماهير التي فعّل المستخدم تحديثها اليومي
+        if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('aud_sync_tick') ? aud_sync_tick() : 0; }); if ($n) $line .= ' aud_sync+' . $n; } catch (Throwable $t) { $line .= ' aud_sync=error'; }
         // العملاء المستهدفين: كل اللي اتعاملوا معانا (رسائل، تعليقات، واتساب، إعلانات)، كل ساعتين
         try {
             if (strtotime(explode('|', (string)setting('tg_sync_' . $wid, ''))[0] ?: '2000-01-01') < time() - 2 * 3600) {
