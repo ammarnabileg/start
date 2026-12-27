@@ -2685,3 +2685,5 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 
 /* نص قارئات الشاشة داخل جدول قابل للتمرير: يبقى داخل خليته ولا يمدّ عرض الصفحة */
 :where(.overflow-x-auto *,.overflow-auto *,.mk-list *):where(:has(> .sr-only)){position:relative}
+
+.tnd-ix{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 .8rem;padding:.6rem .8rem;border-radius:12px;background:rgb(var(--brand-50));color:rgb(var(--ink-900));font-size:.84rem;line-height:1.6}.tnd-ix small{display:block;font-size:.74rem;color:rgb(var(--ink-600))}.tnd-ix button{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:9px;color:rgb(var(--ink-700))}.tnd-ix button:hover{background:rgb(var(--ink-900)/.07)}

@@ -230,7 +230,8 @@ $cfg = tnd_cfg(); $mine = 0; foreach ($rows as $i => $r) { $rows[$i]['mine'] = $
 if (lang() === 'en') { $x = []; foreach ($rows as $r) array_push($x, (string)$r['title'], (string)$r['client'], (string)$r['winner'], (string)$r['sector'], (string)$r['value_text']); $m = tnl_get($x);
     foreach ($rows as $i => $r) { $rows[$i]['q0'] = $r['title'] . ' ' . $r['client'] . ' ' . $r['winner']; foreach (['title', 'client', 'sector', 'value_text', 'winner'] as $k) if (($k !== 'winner' || $r['src'] !== 'etimad') && isset($m[(string)$r[$k]])) $rows[$i][$k] = $m[(string)$r[$k]]; $rows[$i]['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', (string)$rows[$i]['value_text']); } unset($x, $m); }
 
-render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, $co, $counts, $mgr, $mine, $q0, $sec0) {
+$ix = function_exists('mi_ix_awards') ? mi_ix_awards($_GET) : null; if ($ix) { $co = ''; $sec0 = ''; $q0 = ''; } // رابط من مركز المؤشرات: العقود نفسها التي يتكوّن منها الرقم
+render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $rows, $co, $counts, $mgr, $mine, $q0, $sec0) {
     // أحدث ترسية + إجمالي هذا الشهر
     $month = gmdate('Y-m'); $mNew = 0; foreach ($rows as $r) if (strpos((string)$r['awarded_at'], $month) === 0) $mNew++;
     $awAge = function_exists('tnd_pull_age') ? tnd_pull_age('awards_pulled_at') : null;
@@ -338,6 +339,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       </div>
       <?php endif; ?>
       <?php if ($rows): ?>
+      <?php if ($ix): ?><div class="tnd-ix" id="aw-ix"><span><small><?= e(t('من مركز المؤشرات')) ?></small><b><?= e($ix[1]) ?></b></span><button type="button" aria-label="<?= e(t('إلغاء هذا المرشح')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div><?php endif; ?>
       <div class="aw-tools">
         <label class="aw-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" id="aw-q" value="<?= e($q0) ?>" placeholder="<?= e(t('ابحث بالشركة، العميل، أو المشروع…')) ?>"></label>
         <select id="aw-sec" class="aw-sel"><option value=""><?= e(t('كل القطاعات')) ?></option><?php foreach ($secs as $sx => $n): ?><option value="<?= e($sx) ?>"<?= (string)$sx === $sec0 ? ' selected' : '' ?>><?= e($sx) ?> (<?= (int)$n ?>)</option><?php endforeach; ?></select>
@@ -360,7 +362,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
           $ts = strtotime((string)($r['awarded_at'] ?: $r['published_at'] ?: $r['first_seen'])) ?: 0;
           $vt = (string)$r['value_text']; $vn = 0; if (preg_match('/([\d][\d,\.]*)/u', $vt, $vm)) { $vn = (float)str_replace(',', '', $vm[1]); if (preg_match('/مليار|billion|bn/iu', $vt)) $vn *= 1e9; elseif (preg_match('/مليون|million|\bm\b/iu', $vt)) $vn *= 1e6; elseif (preg_match('/ألف|الف|thousand/iu', $vt)) $vn *= 1e3; } ?>
         <?php $SRC = ['gcc' => t('أخبار المناقصات الخليجية'), 'gnews' => t('أخبار Google'), 'etimad' => t('منصة اعتماد')]; $sk = (string)($r['src'] ?? 'gcc'); $wn = trim((string)$r['winner']); ?>
-        <article class="aw-card" data-mine="<?= (int)$r['mine'] ?>" data-src="<?= e($sk) ?>" data-co="<?= e(strtoupper((string)$r['country'])) ?>" data-sec="<?= e(($r['src'] ?? '') === 'gnews' ? '' : trim((string)$r['sector'])) ?>" data-ts="<?= (int)$ts ?>" data-val="<?= $vn ?>" data-q="<?= e(mb_strtolower($r['title'] . ' ' . $r['client'] . ' ' . $r['winner'] . ' ' . $r['sector'] . ' ' . ($r['q0'] ?? ''))) ?>">
+        <article class="aw-card" data-id="<?= (int)$r['id'] ?>" data-mine="<?= (int)$r['mine'] ?>" data-src="<?= e($sk) ?>" data-co="<?= e(strtoupper((string)$r['country'])) ?>" data-sec="<?= e(($r['src'] ?? '') === 'gnews' ? '' : trim((string)$r['sector'])) ?>" data-ts="<?= (int)$ts ?>" data-val="<?= $vn ?>" data-q="<?= e(mb_strtolower($r['title'] . ' ' . $r['client'] . ' ' . $r['winner'] . ' ' . $r['sector'] . ' ' . ($r['q0'] ?? ''))) ?>">
           <div class="aw-tags">
             <?php if ($r['country']): ?><span class="aw-tag"><?= tnd_flag_svg((string)$r['country'], 'aw-fl') ?><?= e(tnd_country_name((string)$r['country'], false)) ?></span><?php endif; ?>
             <span class="aw-srcb s-<?= e($sk) ?>"><?= e($SRC[$sk] ?? $sk) ?></span>
@@ -387,18 +389,20 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       var grid = document.querySelector('.aw-grid'); if (!grid) return;
       var cards = [].slice.call(grid.querySelectorAll('.aw-card')), PS = 24, pg = 0, co = <?= json_encode($co) ?>;
       var $ = function (i) { return document.getElementById(i); }, q = $('aw-q'), sec = $('aw-sec'), per = $('aw-per'), val = $('aw-val'), srt = $('aw-sort'), clr = $('aw-clr');
-      var now = Date.now() / 1000, src = '';
+      var now = Date.now() / 1000, src = '', ix = <?= json_encode($ix ? array_fill_keys($ix[0], 1) : null) ?>, ixb = $('aw-ix');
+      function ixOff() { if (ix) { ix = null; ixb.remove(); history.replaceState(history.state, '', <?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>); } }
+      if (ixb) ixb.querySelector('button').addEventListener('click', function () { ixOff(); run(); });
       function run(keep) {
         if (!keep) pg = 0;
         var v = (q.value || '').trim().toLowerCase(), d = +per.value, vv = val.value, hit = [];
-        cards.forEach(function (c) { var x = c.dataset, ok = (!co || x.co === co) && (!src || (src === 'mine' ? x.mine === '1' : x.src === src)) && (!sec.value || x.sec === sec.value) && (!d || (+x.ts && +x.ts >= now - d * 86400)) && (!v || x.q.indexOf(v) > -1)
+        cards.forEach(function (c) { var x = c.dataset, ok = (!ix || ix[x.id]) && (!co || x.co === co) && (!src || (src === 'mine' ? x.mine === '1' : x.src === src)) && (!sec.value || x.sec === sec.value) && (!d || (+x.ts && +x.ts >= now - d * 86400)) && (!v || x.q.indexOf(v) > -1)
           && (!vv || (vv === 'has' ? +x.val > 0 : +x.val >= +vv)); if (ok) hit.push(c); c.style.display = 'none'; });
         var k = srt.value; hit.sort(function (a, b) { return k === 'val' ? (+b.dataset.val - +a.dataset.val) : (k === 'old' ? (+a.dataset.ts - +b.dataset.ts) : (+b.dataset.ts - +a.dataset.ts)); });
         hit.forEach(function (c) { grid.appendChild(c); });
         var pages = Math.ceil(hit.length / PS); if (pg >= pages) pg = Math.max(0, pages - 1);
         hit.slice(pg * PS, pg * PS + PS).forEach(function (c) { c.style.display = ''; });
         $('aw-n').textContent = hit.length + ' / ' + cards.length; $('aw-none').classList.toggle('hidden', hit.length > 0);
-        clr.classList.toggle('hidden', !(v || sec.value || d || vv || co || src || k !== 'new'));
+        clr.classList.toggle('hidden', !(ix || v || sec.value || d || vv || co || src || k !== 'new'));
         var h = '', last = -1, btn = function (i, l, dis) { return '<button type="button"' + (dis ? ' disabled' : ' data-pg="' + i + '"') + (l == null && i === pg ? ' class="on"' : '') + '>' + (l == null ? i + 1 : l) + '</button>'; };
         if (pages > 1) { h = btn(pg - 1, '‹', pg === 0); for (var i = 0; i < pages; i++) if (i === 0 || i === pages - 1 || Math.abs(i - pg) <= 1) { if (last > -1 && i - last > 1) h += '<span>…</span>'; h += btn(i); last = i; } h += btn(pg + 1, '›', pg >= pages - 1); }
         $('aw-pg').innerHTML = h;
@@ -408,7 +412,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($rows, 
       var sb = $('aw-srcs'); if (sb) sb.addEventListener('click', function (e) { var b = e.target.closest('[data-src]'); if (!b) return; src = b.dataset.src; sb.querySelectorAll('[data-src]').forEach(function (x) { x.classList.toggle('on', x === b); }); run(); });
       document.querySelectorAll('.aw-w').forEach(function (b) { b.addEventListener('click', function () { q.value = b.dataset.w; run(); q.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); });
       q.addEventListener('input', function () { run(); }); [sec, per, val, srt].forEach(function (el) { el.addEventListener('change', function () { run(); }); });
-      clr.addEventListener('click', function () { q.value = ''; sec.value = ''; per.value = '0'; val.value = ''; srt.value = 'new'; co = ''; src = ''; if (sb) sb.querySelectorAll('[data-src]').forEach(function (x) { x.classList.toggle('on', x.dataset.src === ''); }); if (cb) cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x.dataset.co === ''); }); run(); });
+      clr.addEventListener('click', function () { ixOff(); q.value = ''; sec.value = ''; per.value = '0'; val.value = ''; srt.value = 'new'; co = ''; src = ''; if (sb) sb.querySelectorAll('[data-src]').forEach(function (x) { x.classList.toggle('on', x.dataset.src === ''); }); if (cb) cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x.dataset.co === ''); }); run(); });
       run();
     })();
     </script>
