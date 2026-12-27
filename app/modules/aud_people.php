@@ -133,6 +133,15 @@ function aud_usage(): array
     }
     return $o;
 }
+/** صفحات الشركة على LinkedIn التي يديرها حساب مربوط متاح للعضو: [رقمها => اسمها] */
+function aud_li_pages(Zernio $z): array
+{
+    $o = []; $er = null; $n = 0;
+    foreach (ads_connections($z) as $c) { if (!in_array($c['platform'] ?? '', ['linkedin', 'linkedinads'], true)) continue;
+        try { foreach ((array)($z->request('GET', '/v1/accounts/' . rawurlencode((string)$c['_id']) . '/linkedin-organizations')['organizations'] ?? []) as $x) { $id = preg_replace('/\D/', '', (string)($x['id'] ?? '')); if ($id !== '') $o[$id] = (string)($x['localizedName'] ?? '') ?: ((string)($x['name'] ?? '') ?: $id); } $n++; } catch (ZernioException $e) { $er = $e; } }
+    if (!$o && !$n && $er) throw $er;
+    return $o;
+}
 /** ما يُختار منه بدل كتابة الأرقام. رقم «الحملة» على LinkedIn وTikTok هو المجموعة الإعلانية هنا، وعلى Pinterest الحملة نفسها */
 function aud_camp_options(Zernio $z, string $plat, string $adAccId): array
 {

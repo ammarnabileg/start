@@ -7206,4 +7206,7 @@ return [
     'لم تستطع المنصة قراءة %s منها.' => 'The platform could not read %s of them.',
     'إضافة عملاء الشركة تتطلب صلاحية إدارة العملاء.' => 'Adding company customers needs the customer management permission.',
     'جارٍ فتح الحساب...' => 'Opening the account...',
+    'اختر من صفحاتك' => 'Choose from your pages',
+    'لا توجد صفحات شركة يديرها الحساب المربوط. اكتب الرقم بنفسك.' => 'The connected account manages no company pages. Type the number yourself.',
+    'تعذّر جلب الصفحات. اكتب الرقم بنفسك أو حاول بعد قليل.' => 'Could not load the pages. Type the number yourself or try again shortly.',
 ];
