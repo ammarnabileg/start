@@ -231,10 +231,20 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
             <button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></header>
           <div class="ucm-b">
             <div class="ucm-f">
-              <?php if (uc_ms_ready()): ?><button type="button" class="uc-ms" data-uc-ms><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg><?= e(t('سجّل الدخول بحساب Microsoft')) ?></button>
-              <div class="uc-or"><span><?= e(t('أو بكلمة مرور (SMTP)')) ?></span></div><?php endif; ?>
               <div class="ucm-lbl"><?= e(t('مزوّد البريد')) ?></div>
-              <div class="uc-presets ucm-pv"><?php $ucG = ['gmail' => ['G', '#ea4335'], 'outlook' => ['O', '#0a66c2'], 'zoho' => ['Z', '#e8a400'], 'custom' => ['@', '#64748b']]; foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= (($ucm['preset'] ?? 'gmail') === $k) ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>" data-steps="<?= e(json_encode(['s' => $p['steps'] ?? [], 'l' => $p['link'] ?? '', 'll' => $p['link_l'] ?? '', 'n' => $p['note'] ?? ''], JSON_UNESCAPED_UNICODE)) ?>"><span><i style="--c:<?= e($ucG[$k][1] ?? '#64748b') ?>"><?= e($ucG[$k][0] ?? '@') ?></i><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
+              <div class="uc-presets ucm-pv"><?php $ucG = ['gmail' => ['G', '#ea4335'], 'outlook' => ['O', '#0a66c2'], 'zoho' => ['Z', '#e8a400'], 'custom' => ['@', '#64748b']]; foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= (($ucm['preset'] ?? (($ucm['type'] ?? '') === 'ms' ? 'outlook' : 'gmail')) === $k) ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>" data-steps="<?= e(json_encode(['s' => $p['steps'] ?? [], 'l' => $p['link'] ?? '', 'll' => $p['link_l'] ?? '', 'n' => $p['note'] ?? '', 'ms' => $k !== 'outlook' ? [] : (uc_ms_ready() ? [t('اضغط «تسجيل الدخول بحساب Microsoft».'), t('اختر حسابك في صفحة Microsoft، ثم اضغط «قبول».'), t('تعود إلى هنا تلقائيًّا وبريدك مربوط.')] : (is_admin() ? [t('اضغط «تفعيل خطوة بخطوة» واتبع الدليل. تحتاج إليه مرة واحدة فقط.'), t('عُد إلى هنا واضغط «تسجيل الدخول بحساب Microsoft».'), t('اختر حسابك واضغط «قبول»، فيُربط بريدك.')] : []))], JSON_UNESCAPED_UNICODE)) ?>"><span><i style="--c:<?= e($ucG[$k][1] ?? '#64748b') ?>"><?= e($ucG[$k][0] ?? '@') ?></i><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
+              <div class="ucm-ms" id="ucm-ms" data-ready="<?= uc_ms_ready() ? 1 : 0 ?>" hidden>
+                <?php if (uc_ms_ready()): ?>
+                <b><?= e(t('اربط بريدك بضغطة واحدة')) ?></b><p><?= e(t('تفتح صفحة Microsoft الرسمية، فتختار حسابك وتوافق، ثم تعود إلى هنا. لا نرى كلمة مرورك ولا نحفظها.')) ?></p>
+                <button type="button" class="uc-ms" data-uc-ms><svg viewBox="0 0 23 23" width="18" height="18"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg><?= e(t('تسجيل الدخول بحساب Microsoft')) ?></button>
+                <?php elseif (is_admin()): ?>
+                <b><?= e(t('بقيت خطوة تفعيل واحدة للمنصة')) ?></b><p><?= e(t('فعّل تسجيل الدخول بحساب Microsoft مرة واحدة، وبعدها يربط كل مستخدم بريده بضغطة واحدة دون كلمة مرور.')) ?></p>
+                <a class="btn-primary justify-center" href="<?= e(url('admin_integrations')) ?>#ms"><?= e(t('تفعيل خطوة بخطوة')) ?></a>
+                <?php else: ?>
+                <b><?= e(t('الربط بحساب Microsoft غير متاح بعد')) ?></b><p><?= e(t('لم تفعّله إدارة المنصة حتى الآن. يمكنك المحاولة بكلمة المرور إن كان بريدك تابعًا لشركة.')) ?></p>
+                <?php endif; ?>
+                <button type="button" class="ucm-alt" id="ucm-alt"><?= e(t('لديّ بريد شركة وأريد استخدام كلمة المرور')) ?></button>
+              </div>
               <label class="block"><span class="label"><?= e(t('بريدك الإلكتروني')) ?></span><input name="email" type="email" dir="ltr" required class="input" autocomplete="email" value="<?= e($ucm['email'] ?? '') ?>"><small class="ucm-det" id="ucm-det" hidden></small></label>
               <label class="block"><span class="label"><?= e(t('كلمة المرور / كلمة مرور التطبيق')) ?></span><span class="ucm-pw"><input name="pass" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="<?= e(!empty($ucm['pass']) ? t('محفوظة. اتركها فارغة لإبقائها.') : '') ?>"><button type="button" class="ucm-eye" data-ucm-eye aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
               <label class="block"><span class="label"><?= e(t('الاسم الظاهر للمستلم')) ?></span><input name="name" class="input" value="<?= e($ucm['name'] ?? $me['name']) ?>"></label>
@@ -247,7 +257,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
             </div>
             <aside class="ucm-g"><div class="ucm-gt"><?= ui_icon('bulb', 'w-4 h-4') ?><b><?= e(t('خطوات الربط')) ?></b><span id="ucm-gn"></span></div>
               <div class="uc-help" id="uc-help"></div>
-              <p class="ucm-safe"><?= ui_icon('lock', 'w-4 h-4') ?><span><?= e(t('تُحفظ كلمة المرور مشفّرة، ونختبر الاتصال برسالة تجربة تصلك أنت فقط.')) ?></span></p></aside>
+              <p class="ucm-safe" id="ucm-safe"><?= ui_icon('lock', 'w-4 h-4') ?><span><?= e(t('تُحفظ كلمة المرور مشفّرة، ونختبر الاتصال برسالة تجربة تصلك أنت فقط.')) ?></span></p></aside>
           </div>
           <footer class="ucm-ft"><?php if ($ucm): ?><button type="button" class="btn-ghost text-red-600" data-uc-del="mail"><?= e(t('إلغاء الربط')) ?></button><?php endif; ?><span class="ucm-sp"></span><button type="button" class="btn-ghost" data-close><?= e(t('إلغاء')) ?></button><button class="btn-primary" id="ucm-go"><?= e(t('اختبار وحفظ')) ?></button></footer>
         </form></dialog>
