@@ -7209,4 +7209,11 @@ return [
     'اختر من صفحاتك' => 'Choose from your pages',
     'لا توجد صفحات شركة يديرها الحساب المربوط. اكتب الرقم بنفسك.' => 'The connected account manages no company pages. Type the number yourself.',
     'تعذّر جلب الصفحات. اكتب الرقم بنفسك أو حاول بعد قليل.' => 'Could not load the pages. Type the number yourself or try again shortly.',
+    'مواسم قريبة' => 'Upcoming seasons',
+    'نقترح البدء قبل الموسم بأسبوعين، ويمكنك تغيير التاريخين.' => 'We suggest starting two weeks before the season. You can change both dates.',
+    'تاريخ تقريبي حسب الرؤية' => 'Approximate date, depends on moon sighting',
+    'استبدال التاريخين الحاليين بموسم «%s»؟' => 'Replace the current dates with “%s”?',
+    'ضُبط الموعد على «%s».' => 'Dates set for “%s”.',
+    'اسم مقترح' => 'Suggested name',
+    'المنصة والهدف والدولة والشهر، ليسهل البحث والمقارنة لاحقًا.' => 'Platform, goal, country and month, so campaigns are easy to find and compare later.',
 ];

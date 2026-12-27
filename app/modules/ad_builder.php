@@ -32,6 +32,20 @@ function ab_default_data(string $platform, string $connId, string $adAccountId, 
     ];
 }
 
+/** أقرب المواسم خلال أربعة أشهر، مع موعد بدء مقترح قبلها بأسبوعين: [الاسم، يوم الموسم، البداية، النهاية، تقريبي] */
+function ab_seasons(): array
+{
+    if (!function_exists('ps_seasons')) return [];
+    $tz = new DateTimeZone(site_timezone()); $now = new DateTime('now', $tz); $o = [];
+    foreach (ps_seasons($now->modify('+1 day')->format('Y-m-d'), (clone $now)->modify('+120 days')->format('Y-m-d')) as $s) {
+        $d = new DateTime($s['d'], $tz); $st = (clone $d)->modify('-14 days'); if ($st < $now) $st = clone $now;
+        $en = in_array($s['n'], ['بداية رمضان', 'Ramadan begins'], true) ? (clone $d)->modify('+29 days') : $d; // رمضان شهر كامل لا يوم
+        $o[] = ['n' => $s['n'], 'd' => $s['d'], 'dl' => fmt_date($d->format('Y-m-d') . ' 12:00', 'd/m/Y'), 's' => $st->format('Y-m-d') . 'T09:00', 'e' => $en->format('Y-m-d') . 'T23:59', 'x' => !empty($s['approx'])];
+        if (count($o) >= 5) break;
+    }
+    return $o;
+}
+
 function ab_default_adset(string $country, int $n): array
 {
     return [
@@ -612,6 +626,7 @@ function ab_strings(): array
         ],
         'back' => (is_rtl() ? '→ ' : '← ') . t('المشاريع'), 'untitled' => t('حملة بدون اسم'), 'lockedTag' => t('اتطلقت - للعرض بس'), 'autosave' => t('بيتحفظ لوحده'), 'saving' => t('بيحفظ...'), 'savedAt' => t('اتحفظ %s'), 'saveErr' => t('ما اتحفظش، هنجرب تاني'),
         'campaign' => t('الحملة'), 'adset' => t('المجموعة الإعلانية'), 'ad' => t('الإعلان'), 'setN' => t('مجموعة %s'), 'adN' => t('إعلان %s'), 'addSet' => t('مجموعة إعلانية'), 'addAd' => t('إعلان'), 'duplicate' => t('نسخ'), 'del' => t('امسح'),
+        'seaT' => t('مواسم قريبة'), 'seaH' => t('نقترح البدء قبل الموسم بأسبوعين، ويمكنك تغيير التاريخين.'), 'seaA' => t('تاريخ تقريبي حسب الرؤية'), 'seaQ' => t('استبدال التاريخين الحاليين بموسم «%s»؟'), 'seaOk' => t('ضُبط الموعد على «%s».'), 'nameSug' => t('اسم مقترح'), 'nameSugH' => t('المنصة والهدف والدولة والشهر، ليسهل البحث والمقارنة لاحقًا.'),
         'adAll' => t('استخدمه في كل المجموعات'), 'adAllH' => t('ينسخ هذا الإعلان إلى المجموعات الأخرى. ما كتبته فيها يبقى.'), 'adAllOk' => t('نُسخ الإعلان إلى %s مجموعة.'), 'adAllNo' => t('الإعلان موجود في كل المجموعات.'),
         'delQ' => t('تمسح ده؟'), 'copySuffix' => t('(نسخة)'), 'campName' => t('اسم الحملة'), 'goal' => t('الهدف'), 'budgetBid' => t('الميزانية والمزايدة'), 'schedule' => t('المواعيد والفئات الخاصة'),
         'cbo' => t('ميزانية على الحملة (CBO)'), 'abo' => t('ميزانية لكل مجموعة (ABO)'), 'cboHint' => t('المنصة بتوزع الميزانية على المجموعات حسب الأداء. الأنسب لما تكون عارف الجمهور الكسبان.'),
