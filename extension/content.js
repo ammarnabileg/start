@@ -17,7 +17,7 @@
     ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>'
   };
   let panel, tab, st = {}, lastUrl = '', held = null;
-  const kind = () => { const p = location.pathname; if (/^\/in\/[^/]+\/?$/.test(p) || /^\/in\/[^/]+\/(overlay|details)?/.test(p) && !/\/recent-activity/.test(p)) return 'person'; if (/^\/company\/[^/]+\/people/.test(p)) return 'cpeople'; if (/^\/company\/[^/]+/.test(p)) return 'company'; if (/^\/search\/results\/people/.test(p)) return 'search'; return ''; };
+  const kind = () => { const p = location.pathname; if (/^\/in\/[^/]+\/?$/.test(p) || /^\/in\/[^/]+\/(overlay|details)?/.test(p) && !/\/recent-activity/.test(p)) return 'person'; if (/^\/company\/[^/]+\/people/.test(p)) return 'cpeople'; if (/^\/company\/[^/]+/.test(p)) return 'company'; if (/^\/search\/results\/people/.test(p)) return 'search'; if (/^\/(feed|posts)(\/|$)/.test(p) || /^\/in\/[^/]+\/recent-activity/.test(p)) return 'feed'; return ''; };
   const errText = e => e === 'NO_TOKEN' ? T('الإضافة غير مربوطة بحسابك بعد.', 'The extension is not connected to your account yet.') : e === 'BAD_TOKEN' ? T('مفتاح الربط أُلغي أو غير صحيح. أنشئ مفتاحًا جديدًا.', 'Your connection key was revoked or is invalid. Create a new one.') : e;
   // مشكلة المفتاح تُحل من هنا مباشرة: إنشاء مفتاح في المنصة، ثم لصقه في صفحة الإضافة (لا داخل لينكدإن)
   const errBox = e => '<p class="ap-err">' + esc(errText(e)) + '</p>' + (e === 'NO_TOKEN' || e === 'BAD_TOKEN' ? '<div class="ap-actions"><button class="ap-btn" data-open="/index.php?p=connect_ai">' + I.ext + T('أنشئ مفتاحًا', 'Create a key') + '</button><button class="ap-btn pri" data-setup>' + I.check + T('أدخل المفتاح', 'Enter key') + '</button></div>' : '');
@@ -36,24 +36,28 @@
   const C = h => { document.getElementById('ap-c').innerHTML = h; };
   const skel = () => '<div class="ap-sk" style="height:88px"></div><div class="ap-sk"></div><div class="ap-sk"></div>';
   function head() { document.getElementById('ap-ws').textContent = st.ws || ''; const c = document.getElementById('ap-cred'); c.textContent = st.reveals_left != null ? T('رصيد اليوم ', 'Today ') + st.reveals_left + '/' + st.daily_limit : ''; c.hidden = st.reveals_left == null; }
-  function pageName() { const h = document.querySelector('main h1, h1'); return h ? h.innerText.trim() : ''; }
-  function pagePhoto() { const im = document.querySelector('main img.pv-top-card-profile-picture__image--show, main img.pv-top-card-profile-picture__image, main .pv-top-card__photo img, main img[class*="profile-picture"], main img.org-top-card-primary-content__logo, main img[class*="logo"]'); return im && im.src && !/data:/.test(im.src) ? im.src : ''; }
-  function pageHeadline() { const h = document.querySelector('main .text-body-medium.break-words, main .text-body-medium'); return h ? h.innerText.trim() : ''; }
+  // تصميم لينكدإن يتغير: لكل معلومة أكثر من مصدر، وآخرها عنوان الصفحة ونصها
+  const titleName = () => (document.title || '').replace(/^\(\d+\+?\)\s*/, '').split(/\s[|:]\s|:\s/)[0].trim();
+  function pageName() { const h = document.querySelector('main h1, h1'), v = h ? h.innerText.trim() : ''; return v || (/^\/(in|company)\//.test(location.pathname) ? titleName().replace(/^LinkedIn$/i, '') : ''); }
+  function pagePhoto() { const im = document.querySelector('main img.pv-top-card-profile-picture__image--show, main img.pv-top-card-profile-picture__image, main .pv-top-card__photo img, main img[class*="profile-picture"], main img.org-top-card-primary-content__logo, main img[class*="logo"]'); const im2 = im || document.querySelector('main img[src*="profile-displayphoto"], main img[src*="company-logo"]'); return im2 && im2.src && !/data:/.test(im2.src) ? im2.src : ''; }
+  function pageHeadline() { const h = document.querySelector('main .text-body-medium.break-words, main .text-body-medium'); if (h) return h.innerText.trim(); const n = pageName(), m = document.querySelector('main'); if (!n || !m) return ''; const ls = m.innerText.split('\n').map(x => x.trim()).filter(Boolean), i = ls.findIndex(x => x.startsWith(n)); return i < 0 ? '' : ls.slice(i + 1, i + 6).find(x => x.length > 6 && !/^·|\b(1st|2nd|3rd)\b|^(he|she|they)\/|^\(/i.test(x)) || ''; }
   function pageDomain() { const a = [...document.querySelectorAll('main a[href^="http"]')].map(x => x.href).find(h => !/linkedin\.com|lnkd\.in|bing\.com|google\.|microsoft\./.test(h)); try { return a ? new URL(a).hostname.replace(/^www\./, '') : ''; } catch (e) { return ''; } }
   const avatar = (src, name) => src ? '<img class="ap-av" src="' + esc(src) + '" alt="">' : '<span class="ap-av">' + esc((name || '?').charAt(0)) + '</span>';
 
+  const X = window.__apx = { T, AR, esc, ask, toast, copy, I, C, errText, avatar, kind, pageName, pageHeadline, pageDomain, open: () => toggle(true), held: () => held, status: () => st };
+  const extra = k => { try { if (X.after) X.after(k); } catch (e) { console.warn('AIPush', e); } };
   async function render() {
-    const k = kind(); C(skel());
+    if (X.lock) return; const k = kind(); C(skel());
     if (k === 'person') return renderPerson();
     if (k === 'company' || k === 'cpeople') return renderCompany();
     if (k === 'search') { const r = await ask('ext_status', {}); if (r.error) return C(errBox(r.error)); st = r.data; head(); return C('<div class="ap-empty">' + I.check + '<b>' + T('الكشف بالجملة', 'Bulk reveal') + '</b><p>' + T('حدّد الأشخاص من مربعات الاختيار بجانب النتائج، ثم اضغط «اكشف المحدد» في الشريط السفلي.', 'Tick people in the results, then press “Reveal selected” in the bottom bar.') + '</p></div>' + recent()); }
-    const r = await ask('ext_status', {}); if (r.error) return C(errBox(r.error)); st = r.data; head(); C('<div class="ap-empty">' + I.spark + '<b>' + T('افتح حساب شخص أو صفحة شركة', 'Open a profile or a company page') + '</b><p>' + T('وستظهر هنا بياناته وأدوات الكشف والإضافة.', 'Its data and tools will appear here.') + '</p></div>' + recent());
+    const r = await ask('ext_status', {}); if (r.error) return C(errBox(r.error)); st = r.data; head(); C('<div class="ap-empty">' + I.spark + '<b>' + T('افتح حساب شخص أو صفحة شركة', 'Open a profile or a company page') + '</b><p>' + T('وستظهر هنا بياناته وأدوات الكشف والإضافة.', 'Its data and tools will appear here.') + '</p></div>' + recent()); extra(k);
   }
   function recent() { if (!st.recent || !st.recent.length) return ''; return '<h4 class="ap-sec">' + T('آخر ما كشفته', 'Recently revealed') + '</h4><div class="ap-list">' + st.recent.map(r => '<a class="ap-li" data-open="/index.php?p=prospects&lead=' + r.id + '">' + avatar('', r.name) + '<span><b>' + esc(r.name) + '</b><small>' + esc([r.title, r.company].filter(Boolean).join(' · ')) + '</small></span>' + I.ext + '</a>').join('') + '</div>'; }
 
   async function renderPerson() {
     const name = pageName(), photo = pagePhoto(), hl = pageHeadline();
-    const r = await ask('ext_status', { url: location.href }); if (r.error) return C(errBox(r.error)); st = r.data; head();
+    const at = location.href, r = await ask('ext_status', { url: at }); if (at !== location.href || X.lock) return; if (r.error) return C(errBox(r.error)); st = r.data; head();
     let h = '<div class="ap-card ap-hero">' + avatar(photo, name) + '<div class="ap-hi"><b>' + esc(name || T('حساب لينكدإن', 'LinkedIn profile')) + '</b><small>' + esc(hl) + '</small>';
     const p = st.person;
     h += p ? (p.lead_id ? '<a class="ap-badge ok" data-open="/index.php?p=prospects&lead=' + p.lead_id + '">' + I.check + T('في عملائك · ', 'In your leads · ') + esc(p.stage || '') + '</a>' : '<a class="ap-badge ok" data-open="/index.php?p=vendors">' + I.check + T('من أشخاص المورد ', 'Vendor contact · ') + esc(p.vendor) + '</a>') : '<span class="ap-badge new">' + T('جديد — غير موجود عندك', 'New — not in your workspace') + '</span>';
@@ -61,7 +65,7 @@
     if (!st.apollo) h += '<p class="ap-note">' + T('اربط Apollo من «التكاملات» في المنصة لتفعيل الكشف.', 'Connect Apollo in Integrations to enable reveals.') + '</p>';
     h += '<div id="ap-res">' + (held ? resHtml(held) : '<div class="ap-actions"><button class="ap-btn" data-rev="0">' + I.mail + T('اكشف الإيميل', 'Reveal email') + '</button><button class="ap-btn pri" data-rev="1">' + I.phone + T('اكشف الإيميل والرقم', 'Reveal email + phone') + '</button></div>' + (p ? '<p class="ap-hint">' + T('هذا الشخص موجود عندك، فالكشف سيصرف رصيدًا إضافيًّا.', 'Already in your workspace: revealing uses extra credit.') + '</p>' : '')) + '</div>';
     h += msgBox(name, hl);
-    C(h);
+    C(h); extra('person');
   }
   function resHtml(d) {
     const wa = String(d.phone || '').replace(/\D/g, '');
@@ -85,18 +89,18 @@
   }
   async function renderCompany() {
     const name = pageName(), dom = pageDomain(), logo = pagePhoto();
-    const r = await ask('ext_status', { name, domain: dom }); if (r.error) return C(errBox(r.error)); st = r.data; head();
+    const at = location.href, r = await ask('ext_status', { name, domain: dom }); if (at !== location.href || X.lock) return; if (r.error) return C(errBox(r.error)); st = r.data; head();
     const co = st.company || {};
     const chip = (o, lbl, tool) => o ? '<a class="ap-chip on" data-open="' + esc(o.url.replace(/^https?:\/\/[^/]+/, '')) + '">' + I.check + lbl + '</a>' : '<button class="ap-chip" data-co="' + tool + '">+ ' + lbl + '</button>';
     let h = '<div class="ap-card ap-hero">' + avatar(logo, name) + '<div class="ap-hi"><b>' + esc(name) + '</b><small dir="ltr">' + esc(dom || T('لم يُعثر على الموقع — افتح تبويب «نبذة»', 'Website not found — open the About tab')) + '</small></div></div>';
     h += '<div class="ap-stats"><div><b>' + (co.leads || 0) + '</b><small>' + T('أشخاص عندك منها', 'Your contacts there') + '</small></div><div><b>' + (co.last_contact ? esc(String(co.last_contact).slice(0, 10)) : '—') + '</b><small>' + T('آخر تواصل', 'Last contact') + '</small></div></div>';
     h += '<h4 class="ap-sec">' + T('في منصتك', 'In your workspace') + '</h4><div class="ap-chips">' + chip(co.target, T('شركة مستهدفة', 'Target'), 'add_target_company') + chip(co.vendor, T('مورد', 'Vendor'), 'save_vendor') + chip(co.competitor, T('منافس', 'Competitor'), 'add_competitor') + '</div>';
     h += '<p class="ap-hint">' + T('لكشف أشخاص الشركة افتح تبويب «الأشخاص» (People) وحدّدهم، أو افتح حساب أي شخص.', 'To reveal people, open the People tab and tick them, or open any profile.') + '</p>';
-    C(h);
+    C(h); extra('company');
   }
   async function onClick(e) {
     const t = e.target.closest('button, a, [data-open]'); if (!t) return;
-    if (t.matches('[data-close]')) return toggle(false);
+    if (t.matches('[data-close]')) { X.lock = 0; return toggle(false); }
     if (t.dataset.setup != null) { try { chrome.runtime.sendMessage({ setup: 1 }); } catch (x) { toast(T('أعد تحميل الصفحة (حُدّثت الإضافة).', 'Reload the page (extension updated).'), 1); } return; }
     if (t.dataset.open) { e.preventDefault(); return openApp(t.dataset.open); }
     if (t.dataset.copy) return copy(t.dataset.copy);
@@ -199,7 +203,7 @@
   }
 
   function sync() {
-    const k = kind(); if (location.href !== lastUrl) { lastUrl = location.href; held = null; if (panel && panel.classList.contains('open')) render(); }
+    const k = kind(); if (location.href !== lastUrl) { lastUrl = location.href; held = null; X.lock = 0; if (panel && panel.classList.contains('open')) render(); }
     if (k) { ensure(); tab.hidden = false; } else if (tab) { tab.hidden = true; if (panel) panel.classList.remove('open'); }
     inlineBtn(); bulk();
   }

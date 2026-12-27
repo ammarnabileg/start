@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AIPush",
-  "version": "2.2.1",
-  "description": "Reveal LinkedIn people and companies and add them to AIPush.",
+  "version": "3.0.0",
+  "description": "Your sales and personal-brand assistant on LinkedIn, Gmail and WhatsApp Web.",
   "permissions": [
     "storage",
     "activeTab",
@@ -11,7 +11,9 @@
   ],
   "host_permissions": [
     "https://shohad.com/*",
-    "https://www.linkedin.com/*"
+    "https://www.linkedin.com/*",
+    "https://mail.google.com/*",
+    "https://web.whatsapp.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -35,7 +37,21 @@
         "https://www.linkedin.com/*"
       ],
       "js": [
-        "content.js"
+        "content.js",
+        "tools.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://mail.google.com/*",
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "chat.js"
       ],
       "css": [
         "content.css"

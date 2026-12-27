@@ -312,6 +312,8 @@ function mcp_tools(): array
             'url' => ['type' => 'string'], 'with_phone' => ['type' => 'boolean'], 'peek' => ['type' => 'boolean', 'description' => 'Only read the held result (no credit).']], 'required' => ['url']]],
         ['name' => 'ext_status', 'description' => 'For the browser extension: workspace info, reveals left today, recent reveals, whether a LinkedIn person (url) is already a lead, whether a company (name/domain) is a target/competitor/vendor, and pipelines/stages/vendors to pick from.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string'], 'urls' => ['type' => 'array', 'items' => ['type' => 'string']], 'name' => ['type' => 'string'], 'domain' => ['type' => 'string']]]],
         ['name' => 'ext_message', 'description' => 'Write a short personalised first outreach message (WhatsApp or email) to a person, from this company profile.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'lang' => ['type' => 'string']], 'required' => ['name']]],
+        ['name' => 'ext_insight', 'description' => 'For the browser extension: AI help about the page the user has open. kind: fit (sales fit score), common (shared points with the user), meeting (one-page brief), post (why a post worked + an original version), card (personality card from the user\'s own posts), reply (3 reply drafts), who (match a registered customer, no AI). Read-only; page text is not stored.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['fit', 'common', 'meeting', 'post', 'card', 'reply', 'who']], 'text' => ['type' => 'string'], 'me' => ['type' => 'string'], 'url' => ['type' => 'string'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'thread' => ['type' => 'array', 'items' => ['type' => 'object']], 'goal' => ['type' => 'string'], 'stats' => ['type' => 'string'], 'lang' => ['type' => 'string']], 'required' => ['kind']]],
+        ['name' => 'ext_company', 'description' => 'For the browser extension: a company\'s top 3 decision makers with the reason, and its public contract awards, bids and open tenders. Read-only, uses no reveal credit.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'domain' => ['type' => 'string'], 'part' => ['type' => 'string', 'enum' => ['people', 'awards']], 'lang' => ['type' => 'string'], 'seen' => ['type' => 'array', 'items' => ['type' => 'object']]], 'required' => ['name']]],
         ['name' => 'linkedin_add', 'description' => 'Add a person revealed by linkedin_lookup as a lead (pass its pid). Optional pipeline, stage, note, next_at (YYYY-MM-DDTHH:MM). Or pass vendor_id to add them as a contact of a vendor instead.', 'inputSchema' => ['type' => 'object', 'properties' => ['pid' => ['type' => 'string'], 'pipeline' => ['type' => 'string'], 'stage' => ['type' => 'string'], 'note' => ['type' => 'string'], 'next_at' => ['type' => 'string'], 'vendor_id' => ['type' => 'integer']], 'required' => ['pid']]],
         ['name' => 'save_vendor_contact', 'description' => 'Add or edit a contact person inside a vendor (pass id to edit). vendor_id and an email or phone are required. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'linkedin' => ['type' => 'string']]]],
         ['name' => 'delete_vendor', 'description' => 'Delete a vendor and all its contacts, or only one contact (pass contact_id). Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'contact_id' => ['type' => 'integer']]]],
@@ -627,6 +629,14 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
                 ['role' => 'user', 'content' => 'Recipient: ' . (string)$args['name'] . ' — ' . (string)($args['title'] ?? '') . ' at ' . (string)($args['company'] ?? '')]], 400, 'assistant'); }
             catch (Throwable $e) { return $err($e->getMessage()); }
             return $text(trim((string)($r['text'] ?? $r['content'] ?? '')));
+        case 'ext_insight': case 'ext_company':
+            if (!function_exists($name)) return $err('Not available.');
+            if (in_array($args['lang'] ?? '', ['ar', 'en'], true)) $_COOKIE['lang'] = $args['lang']; // لغة متصفح المستخدم لهذا الطلب
+            // الطلب يعمل افتراضيًا بصلاحية صاحب الشركة: هنا نستخدم دور صاحب الرمز الحقيقي، فلا يرى الموظف عملاء غيره
+            if ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) $GLOBALS['__ws_override']['my_role'] = (string)mcp_user_role((int)ws('id'), $mu);
+            try { return $text(json_encode($name($args), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
+            catch (PDOException $e) { error_log($name . ': ' . $e->getMessage()); return $err(t('حدث خطأ. أعد المحاولة.')); }
+            catch (Throwable $e) { return $err($e->getMessage()); }
         case 'linkedin_lookup':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
             if (!function_exists('crm_li_pull') || !crm_has_key()) return $err('Connect Apollo.io in Integrations first.');
@@ -1574,7 +1584,7 @@ function mcp_tool_module(string $name): ?string
     $map = [
         '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'tenders',
         '/^(list_competitors|add_competitor|remove_competitor)$/' => 'competitors',
-        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message)/' => 'crm',
+        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message|ext_insight|ext_company)/' => 'crm',
         '/(ad_campaign|ad_performance)/' => 'ads',
         '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics',
         '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
@@ -1599,8 +1609,8 @@ function mcp_tool_perms(string $name): ?array
         // الأخص أولًا: أول تطابق هو المعتمد
         '/^(crm_update_lead|crm_delete_lead|delete_vendor|remove_target_company|backfill_tender_regions)$/' => ['crm.manage'],
         '/^linkedin_lookup$/' => ['crm.reveal'],
-        '/^ext_message$/' => ['crm.view', 'ai.use'],
-        '/^(crm_|list_target_companies|add_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|daily_brief|list_vendors|save_vendor|save_vendor_contact|list_rfq_quotes|record_rfq_quote|linkedin_add|ext_status)/' => ['crm.view'],
+        '/^(ext_message|ext_insight)$/' => ['crm.view', 'ai.use'],
+        '/^(crm_|list_target_companies|add_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|daily_brief|list_vendors|save_vendor|save_vendor_contact|list_rfq_quotes|record_rfq_quote|linkedin_add|ext_status|ext_company)/' => ['crm.view'],
         '/^(market_index|list_tender|tender_|mark_tender)/' => ['crm.view'],
         '/^workspace_overview$/' => ['crm.view', 'analytics.view'],
         '/^(list_competitors|analytics_summary|best_posting_times|goals_status)$/' => ['analytics.view'],
