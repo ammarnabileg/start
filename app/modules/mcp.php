@@ -5,10 +5,13 @@
  * الإصدار الأول: أدوات قراءة + إنشاء خطة محتوى (آمن: مفيش نشر ولا صرف إعلانات ولا حذف).
  */
 
+/** بداية رموز الربط الجديدة. الرموز الأقدم (wtd_) تبقى صالحة لأن التحقق بالهاش لا بالبداية */
+const MCP_KEY_PREFIX = 'sk-an-';
+
 /** ينشئ توكن جديد (يرجّع النص الصريح مرة واحدة فقط؛ نخزّن الهاش بس) */
 function mcp_token_create(int $wid, int $uid, string $name, string $scopes = 'read'): string
 {
-    $plain = 'wtd_' . bin2hex(random_bytes(24));
+    $plain = MCP_KEY_PREFIX . bin2hex(random_bytes(24));
     db()->prepare('INSERT INTO mcp_tokens (workspace_id, user_id, name, token_hash, scopes) VALUES (?, ?, ?, ?, ?)')
         ->execute([$wid, $uid ?: null, mb_substr(trim($name), 0, 120) ?: 'MCP', hash('sha256', $plain), in_array($scopes, ['read', 'write', 'publish', 'admin'], true) ? $scopes : 'read']);
     return $plain;
@@ -89,7 +92,7 @@ function mcp_token_set_scope(int $wid, int $id, string $scope): bool
 function mcp_token_regen(int $wid, int $id, int $uid): string
 {
     if ($uid <= 0) return '';
-    $plain = 'wtd_' . bin2hex(random_bytes(24));
+    $plain = MCP_KEY_PREFIX . bin2hex(random_bytes(24));
     $st = db()->prepare('UPDATE mcp_tokens SET token_hash = ?, last_used_at = NULL WHERE id = ? AND workspace_id = ? AND user_id = ?');
     $st->execute([hash('sha256', $plain), $id, $wid, $uid]);
     return $st->rowCount() > 0 ? $plain : '';
