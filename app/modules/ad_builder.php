@@ -310,9 +310,27 @@ function ab_errors(array $d, ?array $only = null): array
 }
 
 /** روابط الصور المحفوظة داخل المنصة لا تفتحها منصة الإعلانات: نستبدلها برابط عام قبل الإرسال */
+/** رابط مؤقت انتهى في مسودة: نعرض ملف المكتبة نفسه بدل صورة مكسورة، ويُرفع من جديد عند الإطلاق */
+function ab_show_media(array $d, int $wid): array
+{
+    $f = function ($u) use ($wid) { return is_string($u) && media_temp_old($u) && ($i = media_by_public($wid, $u)) ? base_url() . '/index.php?p=media&file=' . $i : $u; };
+    foreach ($d['adSets'] as $s => $st) foreach ($st['ads'] as $a => $ad) {
+        foreach (['imageUrl', 'videoUrl', 'thumbnailUrl', 'storyUrl'] as $k) if (isset($ad[$k])) $d['adSets'][$s]['ads'][$a][$k] = $f($ad[$k]);
+        if (!empty($ad['assets'])) $d['adSets'][$s]['ads'][$a]['assets'] = array_map($f, $ad['assets']);
+        foreach ((array)($ad['cards'] ?? []) as $c => $x) $d['adSets'][$s]['ads'][$a]['cards'][$c]['imageUrl'] = $f($x['imageUrl'] ?? '');
+    }
+    return $d;
+}
 function ab_public_media(array $set, Zernio $z, int $wid, int $id): array
 {
-    $fix = function ($u) use ($z, $wid, $id) { return is_string($u) && strpos($u, base_url() . '/') === 0 && preg_match('/[?&]p=media&(?:\w+=\w+&)*file=(\d+)/', $u, $m) ? media_public_url($z, $wid, (int)$m[1], 'ad', (string)$id) : $u; };
+    $fix = function ($u) use ($z, $wid, $id) {
+        if (!is_string($u) || $u === '') return $u;
+        if (strpos($u, base_url() . '/') === 0 && preg_match('/[?&]p=media&(?:\w+=\w+&)*file=(\d+)/', $u, $m)) return media_public_url($z, $wid, (int)$m[1], 'ad', (string)$id);
+        if (!media_temp_old($u)) return $u;
+        if ($mid = media_by_public($wid, $u)) return media_public_url($z, $wid, $mid, 'ad', (string)$id);
+        if (media_temp_old($u, 7)) throw new RuntimeException(t('انتهت صلاحية رابط «%s». اختر الملف من المكتبة من جديد.', preg_replace('~^.*/temp/\d{13}_[0-9a-f]+_~', '', $u)));
+        return $u;
+    };
     foreach ($set['ads'] as $i => $a) {
         foreach (['imageUrl', 'videoUrl', 'thumbnailUrl', 'storyUrl'] as $k) $set['ads'][$i][$k] = $fix($a[$k] ?? '');
         $set['ads'][$i]['assets'] = array_map($fix, (array)($a['assets'] ?? []));

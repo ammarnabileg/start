@@ -6864,6 +6864,7 @@ return [
     "منشورات محددة" => "Specific Pins",
     "النطاق أو الأرقام (واحد في كل سطر)" => "Domain or IDs (one per line)",
     "يجب أن يكون النطاق موثّقًا في حسابك على Pinterest." => "The domain must be claimed on your Pinterest account.",
+    'انتهت صلاحية رابط «%s». اختر الملف من المكتبة من جديد.' => 'The link to “%s” has expired. Choose the file from the library again.',
     "هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات." => "This platform doesn't allow editing the campaign budget from here. Edit it in its ads manager.",
     "هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة." => "This platform doesn't allow changing the budget type after the campaign is created.",
     "أنفقت %s من %s" => "Spent %s of %s",

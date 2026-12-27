@@ -507,7 +507,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     </div>
     <?php return; endif;
     // ---- المنشئ
-    $d = $build['data'];
+    $d = ab_show_media($build['data'], (int)ws('id'));
     ?>
     <?php
     $others = array_values(array_filter($targets, function ($t) use ($d) { return ab_platform_of((string)($t['conn']['platform'] ?? '')) === (string)$d['platform'] && ($t['conn']['_id'] . '|' . $t['acc']['id']) !== ($d['connId'] . '|' . $d['adAccountId']); }));
