@@ -1,5 +1,5 @@
 /* المصمم: هوية الشركة (لوجو، ألوان، خطوط العناوين والنص، خطوط مرفوعة، لوجو تلقائي)، تغيير المقاس الذكي (إعادة ترتيب حقيقية)،
- * صور مجانية من Pexels، وأيقونات ملونة (ملونة/مصمتة) وإيموجي */
+ * صور مجانية، وأيقونات ملونة (ملونة/مصمتة) وإيموجي */
 (function () {
   var X = window.DZX; if (!X) return; var cv = X.cv, L = X.L, C = X.C, $ = function (id) { return document.getElementById(id); };
   function kitLock() { if (C.kitEdit !== false) return; var box = $('dz-kit'); if (box) { box.querySelectorAll('input,select,[data-cmd=kitlogo],[data-cmd=kitsave],[data-cmd=kitlogodel],[data-kcadd],[data-kcx],[data-kfdel]').forEach(function (el) { el.disabled = true; }); } } // هوية الشركة للمدير بس
@@ -88,15 +88,14 @@
     return JSON.stringify({ w: W, h: H, name: src.name, c: c });
   };
 
-  /* ---------- 5) صور مجانية (Pexels) ---------- */
+  /* ---------- 5) صور مجانية ---------- */
   var sPage = 1, sQ = '';
-  function stockDraw(items, more, append) { var g = $('dz-stock'); var h = items.map(function (p) { return '<button type="button" class="dz-stk-i" data-px="' + p.id + '" style="aspect-ratio:' + p.w + '/' + p.h + '" title="' + esc(L.by + ': ' + p.by) + '"><img src="' + esc(p.thumb) + '" alt="' + esc(p.alt) + '" loading="lazy"></button>'; }).join('');
+  function stockDraw(items, more, append) { var g = $('dz-stock'); var h = items.map(function (p) { return '<button type="button" class="dz-stk-i" data-px="' + p.id + '" style="aspect-ratio:' + p.w + '/' + p.h + '" title="' + esc(p.alt) + '"><img src="' + esc(p.thumb) + '" alt="' + esc(p.alt) + '" loading="lazy"></button>'; }).join('');
     if (append) g.insertAdjacentHTML('beforeend', h); else g.innerHTML = h || '<p class="col-span-2 text-xs text-ink-400 text-center py-4">' + esc(L.nothing) + '</p>'; $('dz-stock-more').classList.toggle('hidden', !more); }
   var sSeq = 0;
   function stockLoad(append) { var s0 = ++sSeq, pgN = append ? sPage + 1 : 1, mb = $('dz-stock-more'), bad = function (m) { if (s0 !== sSeq) return; mb.disabled = false; if (append) return X.toast(m || L.err, 'error'); $('dz-stock').innerHTML = '<p class="col-span-2 text-xs text-red-600" role="alert">' + esc(m || L.err) + '</p>'; mb.classList.add('hidden'); };
     mb.disabled = true; post({ action: 'stock', q: sQ, page: pgN }).then(function (j) { if (s0 !== sSeq) return; if (!j.ok) return bad(j.error); mb.disabled = false; sPage = pgN; stockDraw(j.items, j.more, append); }).catch(function () { bad(); }); }
-  if (!C.pexels) $('dz-stock-box').innerHTML = '<p class="text-xs text-ink-500">' + esc(L.stockConnect) + ' <a class="link" href="' + esc(C.connectUrl) + '">' + esc(L.stockOpen) + '</a></p>';
-  else { $('dz-stock-f').addEventListener('submit', function (e) { e.preventDefault(); sQ = $('dz-stock-q').value.trim(); stockLoad(false); });
+  { $('dz-stock-f').addEventListener('submit', function (e) { e.preventDefault(); sQ = $('dz-stock-q').value.trim(); stockLoad(false); });
     $('dz-stock-more').addEventListener('click', function () { stockLoad(true); });
     document.querySelector('.dz-rail [data-tab="img"]').addEventListener('click', function () { if (!$('dz-stock').children.length) stockLoad(false); });
     $('dz-stock').addEventListener('click', function (e) { var b = e.target.closest('[data-px]'); if (!b || b.disabled) return; var target = cv.getActiveObject(); b.disabled = true; b.classList.add('animate-pulse'); X.toast(L.stockAdding, 'info');

@@ -191,7 +191,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
                 <?php if ($smc['scope'] !== 'workspace' && can('integrations.manage')): ?><a class="underline" href="<?= e(url('connectors')) ?>"><?= e(t('استخدم إيميل خاص بالشركة')) ?></a><?php endif; ?>
               <?php else: ?>
                 <?= e(t('الإيميلات بتتبعت من الاستضافة مباشرة، وممكن توصل الـ Spam أو ما توصلش. الأضمن تظبط SMTP.')) ?>
-                <?php if (is_admin()): ?><a class="underline" href="<?= e(url('system')) ?>#smtp"><?= e(t('اظبط SMTP')) ?></a><?php endif; ?>
+                <?php if (is_admin()): ?><a class="underline" href="<?= e(url('admin_integrations')) ?>#smtp"><?= e(t('اظبط SMTP')) ?></a><?php endif; ?>
               <?php endif; ?>
             </div>
           </div>

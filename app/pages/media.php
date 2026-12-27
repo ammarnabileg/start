@@ -53,6 +53,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!can('posts.create')) $json(['ok' => false, 'error' => t('مش مسموحلك تعدّل المكتبة.')]);
     $mdGone = t('الملف لم يعد موجودًا. حدّث الصفحة.');
     try {
+    // صور وفيديوهات مجانية توفّرها المنصة
+    if ($act === 'stock' || $act === 'stock_add') {
+        $k = ($_POST['kind'] ?? '') === 'video' ? 'video' : 'image';
+        if ($act === 'stock_add') { $row = stock_add($wid, $k, (string)($_POST['id'] ?? '')); $json(['ok' => true, 'item' => $row]); }
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        [$it, $more] = stock_search($k, mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80), max(1, min(50, (int)($_POST['page'] ?? 1)))); $json(['ok' => true, 'items' => $it, 'more' => $more]);
+    }
     if ($act === 'upload') {
         $items = []; $errs = []; $files = $_FILES['files'] ?? null; $dst = $fclean($_POST['folder'] ?? '');
         if (!$files || !is_array($files['name']) || !array_filter($files['name'], 'strlen')) $json(['ok' => false, 'items' => [], 'errors' => [t('لم يصل أي ملف إلى الخادم. قد يكون الملف أكبر من المسموح.')], 'error' => t('لم يصل أي ملف إلى الخادم. قد يكون الملف أكبر من المسموح.')]);
