@@ -6281,4 +6281,5 @@ return [
     "إلغاء ربط %s؟ ستتوقف الخدمة عند كل الشركات حتى تربطها من جديد." => "Disconnect %s? The service will stop for every company until you connect it again.",
     "فتح موقع الخدمة" => "Open the service website",
     "أُلغي ربط الخدمة." => "Service disconnected.",
+    "الرابط غير صحيح، أو حُذفت الصفحة." => "The link is wrong, or the page was removed.",
 ];
