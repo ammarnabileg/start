@@ -46,14 +46,14 @@
   });
   requestAnimationFrame(function () { $$('.ads-shr').forEach(function (b) { b.style.transition = 'width .6s'; b.style.width = b.dataset.w + '%'; }); });
 
-  // ---- (1) محتاج انتباهك: يحسبها الخادم من كل الحملات، والأهم أولًا، وأربع ظاهرة والباقي بزر
+  // ---- (1) محتاج انتباهك: يحسبها الخادم من كل الحملات، والأهم أولًا، وثلاث ظاهرة والباقي بزر
   var at = $('#ads-attn'), by = C.attn || [];
   if (at) {
     at.classList.remove('hidden');
     at.innerHTML = by.length
-      ? '<div class="flex items-center gap-2 mb-3"><span class="w-2 h-2 rounded-full bg-amber-500"></span><h2 class="text-sm font-bold text-ink-900">' + esc(S.attn) + '</h2><span class="text-xs text-ink-500">(' + (C.attnN > by.length ? esc(fmt(S.attnCut, by.length, C.attnN)) : by.length) + ')</span></div><div class="grid gap-2 md:grid-cols-2">'
-        + by.map(function (x, i) { return '<a href="' + esc(x.h) + '" data-id="' + esc(x.id) + '" class="ads-iss block text-start rounded-xl border px-3 py-2 text-sm hover:shadow-sm transition ' + (i > 3 ? 'hidden ' : '') + (x.red ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900') + '"><b class="block truncate" dir="auto">' + esc(x.n) + '</b>' + x.t.map(function (m) { return '<span class="block text-xs mt-0.5">' + esc(m) + '</span>'; }).join('') + '</a>'; }).join('') + '</div>'
-        + (by.length > 4 ? '<button type="button" class="btn-ghost text-sm mt-2 ads-more">' + esc(fmt(S.showAll, by.length)) + '</button>' : '')
+      ? '<div class="flex items-center gap-2 mb-3"><span class="w-2 h-2 rounded-full bg-amber-500"></span><h2 class="text-sm font-bold text-ink-900">' + esc(S.attn) + '</h2><span class="text-xs text-ink-500">(' + (C.attnN > by.length ? esc(fmt(S.attnCut, by.length, C.attnN)) : by.length) + ')</span></div><div class="grid gap-2 md:grid-cols-3">'
+        + by.map(function (x, i) { return '<a href="' + esc(x.h) + '" data-id="' + esc(x.id) + '" class="ads-iss block text-start rounded-xl border px-3 py-2 text-sm hover:shadow-sm transition ' + (i > 2 ? 'hidden ' : '') + (x.red ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900') + '"><b class="block truncate"><span class="tabular-nums">' + (i + 1) + '.</span> ' + esc(x.n) + '</b>' + x.t.map(function (m) { return '<span class="block text-xs mt-0.5">' + esc(m) + '</span>'; }).join('') + (x['do'] ? '<span class="block text-xs mt-1.5 font-semibold">' + esc(x['do']) + '</span>' : '') + '</a>'; }).join('') + '</div>'
+        + (by.length > 3 ? '<button type="button" class="btn-ghost text-sm mt-2 ads-more">' + esc(fmt(S.showAll, by.length)) + '</button>' : '')
       : '<div class="flex items-center gap-2 text-sm ' + (C.sure ? 'text-lime-800"><span class="w-2 h-2 rounded-full bg-lime-500">' : 'text-ink-600"><span class="w-2 h-2 rounded-full bg-amber-500">') + '</span>' + esc(C.sure ? S.attnNone : S.attnPart) + '</div>';
     at.addEventListener('click', function (e) {
       if (e.target.closest('.ads-more')) { $$('.ads-iss', at).forEach(function (x) { x.classList.remove('hidden'); }); e.target.closest('.ads-more').remove(); return; }
