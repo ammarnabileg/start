@@ -499,10 +499,13 @@ function ads_targeting_search(Zernio $z, string $accountId, string $q, string $d
 {
     $query = ['accountId' => $accountId, 'q' => $q, 'dimension' => $dimension, 'adAccountId' => $adAccountId, 'limit' => 15];
     if ($dimension === 'geo') {
-        $query['geoType'] = 'all';
+        $query['geoType'] = 'all'; $query['limit'] = 50;
     }
     if (preg_match('/\p{Arabic}/u', $q)) $query['locale'] = 'ar_AR'; // «القاهرة» لا تُطابق أسماء Meta الإنجليزية بلا هذا
-    return $z->request('GET', '/v1/ads/targeting/search', $query)['results'] ?? [];
+    $r = $z->request('GET', '/v1/ads/targeting/search', $query)['results'] ?? [];
+    // نحفظ الدول والمناطق والمدن فقط: الرموز البريدية والأحياء وغيرها لها حقول أخرى عند المنصة
+    if ($dimension === 'geo') $r = array_slice(array_values(array_filter($r, function ($x) { return !preg_match('/zip|metro|market|place|neighbo|subcity|group|postal/i', (string)($x['type'] ?? '')); })), 0, 15);
+    return $r;
 }
 
 /* ---------- الجماهير ---------- */

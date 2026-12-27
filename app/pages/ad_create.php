@@ -207,6 +207,7 @@ function adc_payload(array $f): array
         if ($f['media'] === 'video') $p['video'] = array_filter(['url' => $f['video_url'], 'thumbnailUrl' => $f['image_url']]); else $p['imageUrl'] = $f['image_url'];
         if ($f['link'] === '') unset($p['linkUrl']);
         if ($f['goal'] === 'lead_generation') $p['leadGenFormId'] = $f['lead_form'];
+        if ($f['goal'] === 'conversions') $p['goal'] = ab_goal('conversions', $f['event'], 'meta');
         if ($f['goal'] === 'conversions') $p['promotedObject'] = ['pixelId' => $f['pixel'], 'customEventType' => $f['event']];
         $p['targeting'] = $targeting;
     }

@@ -11,8 +11,13 @@ window.abAmt = function (s) {
   var S = A.s, C = A.caps, D = A.data, locked = !(A.state === 'draft' || A.state === 'failed') || !!(A.progress && A.progress.inflight != null);
   /** أُنشئ على المنصة بالفعل؟ (إطلاق توقف في منتصفه: الباقي فقط يُصحَّح) */
   var part = function () { return ((A.progress || {}).done || []).length > 0; };
+  // نسخة مطابقة لـ ab_batch وab_multi في الخادم
+  function multi(a) { var n = function (x, l) { return [x].concat(l || []).filter(Boolean).length; }; return a.format !== 'carousel' && (n(a.headline, a.headlines) > 1 || n(a.body, a.bodies) > 1); }
+  function bulk(s) { var g = D.campaign.goal, f = {}; if (C.multiAds !== 'creatives') return false; if (g === 'messages') return true; if (s.split || g === 'page_likes' || s.ads.length < 2) return false;
+    if (s.ads.some(function (a) { f[a.leadGenFormId || ''] = 1; return ['image', 'video'].indexOf(a.format) < 0 || multi(a); })) return false;
+    return g !== 'lead_generation' ? !Object.keys(f).some(Boolean) : Object.keys(f).length === 1; }
   function made(t, si, ai) { var d = (A.progress || {}).done || [], i = C.campaignsEndpoint ? 1 : 0, hit = false; if (!d.length) return false; if (t === 'campaign') return true;
-    D.adSets.forEach(function (st, s) { if (C.multiAds === 'creatives') { if (s === si) hit = d.indexOf(i) >= 0; i++; return; } st.ads.forEach(function (x, a) { if (C.multiAds === 'none' && a > 0) return; if (s === si && a === (t === 'ad' ? ai : 0)) hit = d.indexOf(i) >= 0; i++; }); }); return hit; }
+    D.adSets.forEach(function (st, s) { if (bulk(st)) { if (s === si) hit = d.indexOf(i) >= 0; i++; return; } st.ads.forEach(function (x, a) { if (C.multiAds === 'none' && a > 0) return; if (s === si && a === (t === 'ad' ? ai : 0)) hit = d.indexOf(i) >= 0; i++; }); }); return hit; }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var fmt = function (s) { var a = [].slice.call(arguments, 1); return String(s || '').replace(/%s/g, function () { return a.length ? a.shift() : ''; }); };
   var uid = function (p) { return p + Math.random().toString(16).slice(2, 8); };
@@ -420,6 +425,6 @@ window.abAmt = function (s) {
   if (C.targeting.audience) fetch(A.url + '&ajax=audiences&id=' + A.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { window.__abAud = j.audiences || []; if (!locked) { var ch = 0, mp = {}; window.__abAud.forEach(function (a) { if (a.zid) mp[a.zid] = a.id; }); // معرّفات قديمة
       D.adSets.forEach(function (st) { var t = st.targeting; if (mp[t.audienceId]) { t.audienceId = mp[t.audienceId]; ch++; } (t.audienceExclude || []).forEach(function (x) { if (x && mp[x.id]) { x.id = mp[x.id]; ch++; } }); }); if (ch && !part()) save(); } window.__abAudErr = j.error || ''; if (sel.t === 'adset') rerender(); }).catch(function () { window.__abAudErr = S.searchErr; if (sel.t === 'adset') rerender(); });
 
-  window.ABX = { D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked, askPlace: askPlace, settle: settle, addCountries: addCountries };
+  window.ABX = { bulk: bulk, D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked, askPlace: askPlace, settle: settle, addCountries: addCountries };
   render(); if (oldDates) { save(true); window.addEventListener('load', function () { if (window.fxToast) fxToast(S.oldDates, 'success'); }); }
 })();

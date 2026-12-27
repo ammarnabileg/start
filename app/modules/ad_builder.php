@@ -175,6 +175,7 @@ function ab_clean(array $in, array $old): array
     foreach (array_slice(array_values(array_filter((array)($in['adSets'] ?? []), 'is_array')), 0, 50) as $s) {
         $t = array_intersect_key((array)($s['targeting'] ?? []), $dt) + $dt;
         foreach ($t as $k => $v) { if (is_array($dt[$k])) $t[$k] = array_slice(array_values((array)$v), 0, 250); elseif (!is_scalar($v)) $t[$k] = $dt[$k]; }
+        foreach ($t['cities'] as $k => $g) if (is_array($g) && !empty($g['radius'])) $t['cities'][$k]['radius'] = max(17, min(80, (int)$g['radius'])); // أقل من 17 كم حول مدينة = جمهور صفر على Meta
         $t['pins'] = array_values(array_filter(array_map(function ($x) use ($str) { // دبابيس الخريطة: إحداثيات صالحة ونصف قطر تقبله Meta (1 إلى 80 كم)
             if (!is_array($x) || !is_numeric($x['lat'] ?? null) || !is_numeric($x['lng'] ?? null) || abs($x['lat']) > 90 || abs($x['lng']) > 180) return null;
             return ['lat' => round((float)$x['lat'], 5), 'lng' => round((float)$x['lng'], 5), 'radius' => max(1, min(80, (int)($x['radius'] ?? 15))), 'name' => $str($x['name'] ?? '', 100), 'cc' => preg_match('/^[A-Z]{2}$/', (string)($x['cc'] ?? '')) ? $x['cc'] : ''];
@@ -426,7 +427,7 @@ function ab_caps(string $p): array
             'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => true, 'work' => true, 'audience' => true, 'behaviors' => true, 'languages' => true, 'advantage' => true, 'pins' => true,
                 'placements' => ['facebook_feed', 'facebook_stories', 'facebook_reels', 'instagram_feed', 'instagram_stories', 'instagram_reels', 'messenger', 'audience_network'], 'devices' => false],
             'formats' => ['image', 'video', 'carousel'], 'multiText' => true, 'ctas' => $metaCta, 'maxHeadline' => 255, 'leadForm' => true, 'reach' => true, 'validate' => true, 'multiAds' => 'creatives', 'maxAdsPerSet' => 50],
-        'google' => ['goals' => ['traffic', 'awareness', 'engagement'], 'budgetTypes' => ['daily'], 'bid' => ['LOWEST_COST_WITHOUT_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'],
+        'google' => ['campaignsEndpoint' => false, 'goals' => ['traffic', 'awareness', 'engagement'], 'budgetTypes' => ['daily'], 'bid' => ['LOWEST_COST_WITHOUT_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'],
             'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false],
             'formats' => ['image'], 'ctas' => ['LEARN_MORE'], 'maxHeadline' => 30, 'maxBody' => 90, 'campaignsEndpoint' => false, 'maxAdsPerSet' => 3, 'notes' => ['googleSearch', 'googleBudget']],
         'linkedin' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'lead_generation'], 'formats' => ['image', 'video'],
@@ -682,10 +683,9 @@ function ab_multi(array $a): bool
     return count(array_filter(array_merge([$a['headline'] ?? ''], (array)($a['headlines'] ?? [])), 'strlen')) > 1 || count(array_filter(array_merge([$a['body'] ?? ''], (array)($a['bodies'] ?? [])), 'strlen')) > 1;
 }
 /** الهدف كما تسميه المنصة: أحداث العملاء المحتملين مرفوضة تحت conversions على Meta */
-function ab_api_goal(array $d): string
+function ab_goal(string $goal, string $event, string $p): string
 {
-    $c = $d['campaign'];
-    return $c['goal'] === 'conversions' && $d['platform'] === 'meta' && in_array(strtoupper((string)($c['event'] ?? '')), ['LEAD', 'SUBMIT_APPLICATION', 'SCHEDULE', 'CONTACT'], true) ? 'lead_conversion' : (string)$c['goal'];
+    return $goal === 'messages' ? 'engagement' : ($goal === 'conversions' && $p === 'meta' && in_array(strtoupper($event), ['LEAD', 'CONTACT', 'SCHEDULE', 'SUBMIT_APPLICATION'], true) ? 'lead_conversion' : $goal);
 }
 /** إطلاق بدأ بترتيب الخطوات القديم: ننقل ما اكتمل إلى الترتيب الحالي بدل أن نكرره */
 function ab_progress_now(array $d, array $pr): array
@@ -772,6 +772,7 @@ function ab_creative(array $ad, array $C, string $goal, string $p = ''): array
         if ($hs) $o['headlines'] = array_slice($hs, 0, 5); if ($bs) $o['bodies'] = array_slice($bs, 0, 5);
     }
     if ($goal === 'lead_generation' && !empty($ad['leadGenFormId'])) $o['leadGenFormId'] = (string)$ad['leadGenFormId'];
+    if ($p === 'x') unset($o['callToAction']); // المنصة ترفضه
     if ($goal === 'page_likes') unset($o['callToAction'], $o['linkUrl']); // المنصة تثبّت زر الإعجاب بالصفحة
     return $o;
 }
@@ -785,7 +786,7 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
     $ds = ab_date($c['startDate']); $de = ab_date($c['endDate']); // بتوقيت الشركة لا الخادم
     $dates = array_filter(['startDate' => $ds && $ds->getTimestamp() > time() ? $ds->format(DATE_ATOM) : '', 'endDate' => $de ? $de->format(DATE_ATOM) : '']);
     if ($step['k'] === 'campaign') {
-        $o = $base + ['name' => (string)$c['name'], 'goal' => $c['goal'] === 'messages' ? 'engagement' : ab_api_goal($d), 'status' => 'PAUSED'];
+        $o = $base + ['name' => (string)$c['name'], 'goal' => ab_goal((string)$c['goal'], (string)($c['event'] ?? ''), $p), 'status' => 'PAUSED'];
         if ($cbo) $o += ['budgetAmount' => $amt($c['budget']['amount']), 'budgetType' => $c['budget']['type']] + $bid();
         if (!empty($c['specialAdCategories'])) $o['specialAdCategories'] = array_values($c['specialAdCategories']);
         if ($validate) $o['validateOnly'] = true;
@@ -797,7 +798,7 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
         unset($o['name']); return $o;
     }
     $setName = trim((string)$st['name']) ?: ($c['name'] . ' - ' . ($step['si'] + 1));
-    $o = $base + ['goal' => ab_api_goal($d), 'adSetName' => $setName, 'status' => 'PAUSED', 'campaignStatus' => 'PAUSED', 'adSetStatus' => 'PAUSED', 'adStatus' => 'PAUSED', 'targeting' => ab_targeting($st['targeting'], $p)] + ab_delivery($st['targeting'], $p) + $dates;
+    $o = $base + ['goal' => ab_goal((string)$c['goal'], (string)($c['event'] ?? ''), $p), 'adSetName' => $setName, 'status' => 'PAUSED', 'campaignStatus' => 'PAUSED', 'adSetStatus' => 'PAUSED', 'adStatus' => 'PAUSED', 'targeting' => ab_targeting($st['targeting'], $p)] + ab_delivery($st['targeting'], $p) + $dates;
     if (in_array($st['optimizationGoal'] ?? '', $C['opt'][$c['goal']] ?? [], true)) $o['optimizationGoal'] = (string)$st['optimizationGoal'];
     if ($c['goal'] === 'conversions' && ($c['pixelId'] ?? '') !== '') $o['promotedObject'] = array_filter(['pixelId' => (string)$c['pixelId'], 'customEventType' => (string)($c['event'] ?? '')]);
     if ($c['goal'] === 'app_promotion' && ($c['appId'] ?? '') !== '') $o['promotedObject'] = array_filter(['applicationId' => (string)$c['appId'], 'objectStoreUrl' => (string)($c['appUrl'] ?? '')]);

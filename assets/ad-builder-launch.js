@@ -2,15 +2,10 @@
 (function () {
   var X = window.ABX; if (!X) return; var A = X.A, S = X.S, C = X.C, D = X.D, esc = X.esc, fmt = X.fmt, L = S.launch || {};
   var prog = A.progress || { done: [], errors: {}, inflight: null, ids: {} }, running = false, vres = null, ticked = false, mark = '';
-  // نسخة مطابقة لـ ab_batch وab_multi في الخادم
-  function multi(a) { var n = function (x, l) { return [x].concat(l || []).filter(Boolean).length; }; return a.format !== 'carousel' && (n(a.headline, a.headlines) > 1 || n(a.body, a.bodies) > 1); }
-  function batch(s) { var g = D.campaign.goal, f = {}; if (g === 'messages') return true; if (s.split || g === 'page_likes' || s.ads.length < 2) return false;
-    if (s.ads.some(function (a) { f[a.leadGenFormId || ''] = 1; return ['image', 'video'].indexOf(a.format) < 0 || multi(a); })) return false;
-    return g !== 'lead_generation' ? !Object.keys(f).some(Boolean) : Object.keys(f).length === 1; }
   function plan() {
     var st = []; if (C.campaignsEndpoint) st.push({ k: 'campaign' });
     D.adSets.forEach(function (s, si) {
-      if (C.multiAds === 'creatives' && batch(s)) { st.push({ k: 'set', si: si, ads: s.ads.length }); return; }
+      if (X.bulk(s)) { st.push({ k: 'set', si: si, ads: s.ads.length }); return; }
       s.ads.forEach(function (a, ai) { if (C.multiAds === 'none' && ai > 0) return; st.push(ai === 0 ? { k: 'set', si: si, ai: 0 } : { k: 'ad', si: si, ai: ai }); });
     });
     return st;

@@ -6790,4 +6790,6 @@ return [
     'أُرسلت خطوة ولم يصل ردها. إن أعدت المحاولة خلال 24 ساعة دون تعديل الحملة فلن تُنشأ نسخة ثانية.' => 'A step was sent but its reply never arrived. If you retry within 24 hours without editing the campaign, no second copy is created.',
     'الحد الأدنى اليومي على هذه المنصة نحو %s. قد ترفض المنصة مبلغًا أقل.' => 'The daily minimum on this platform is about %s. The platform may reject a lower amount.',
     'قرّب الخريطة أقل لاختيار دولة كاملة، أو أضف دبوسًا لهذا المكان.' => 'Zoom out to pick a whole country, or add a pin for this place.',
+    "دبوس على الخريطة خارج حدود أي دولة. حرّكه إلى داخل دولة أو احذفه." => "A map pin is outside every country. Move it inside a country or delete it.",
+    "«%s» و«%s» متطابقتان في الجمهور والإعلانات، فستتنافسان على المشاهد نفسه. غيّر إحداهما أو احذفها." => "“%s” and “%s” have the same audience and ads, so they will compete for the same people. Change one or delete it.",
 ];
