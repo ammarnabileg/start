@@ -338,7 +338,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           <footer class="af-foot"><button class="btn-primary ms-auto"><?= e(t('عرض الجماهير')) ?></button></footer>
         </form>
       </dialog>
-      <?php if (!$needAds): ?>
+      <?php if (!$needAds && ($audiences || $apiError)): ?>
       <div class="ui-kpis">
         <div class="ui-kpi"><span><?= e(t('الجماهير')) ?></span><b><?= $apiError ? '-' : count($audiences) ?></b></div>
         <div class="ui-kpi"><span><?= e(t('جاهز للإعلان')) ?></span><b><?= $apiError ? '-' : $nReady ?></b></div>
@@ -392,7 +392,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         <?php endif; ?>
       </details>
 
-      <?php $pxH = ob_get_clean(); if (!$audiences) echo $pxH; // القائمة أولًا متى وُجدت جماهير ?>
+      <?php $pxH = ob_get_clean(); ?>
       <?php if (can('ads.spend') && can('crm.manage')): ?>
       <dialog id="aud-erase" class="af-dlg" aria-labelledby="aud-er-t" onclick="if(event.target===this)this.close()"><form method="post" class="af-form" data-fx-reload>
         <?= csrf_field() ?><input type="hidden" name="action" value="erase"><input type="hidden" name="t" value="<?= e($sel) ?>">
@@ -418,7 +418,11 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           <?php endif; ?>
         </div>
         <?php if (!$audiences): ?>
-          <div class="ds-state m-4"><div class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($apiError ? t('تعذّر جلب الجماهير') : t('لا توجد جماهير على هذا الحساب')) ?></div><div class="ds-state-text"><?= e($apiError ? t('أعد المحاولة بعد قليل.') : t('ابدأ بجمهور من الذين تفاعلوا معك، ثم أنشئ جمهورًا مشابهًا له.')) ?></div></div>
+          <?php $st0 = $apiError || !can('ads.spend') ? [] : array_intersect_key(['meta_engagement' => ['heart', t('من تفاعلوا معك'), t('تابعوك أو تفاعلوا مع منشوراتك وإعلاناتك')], 'engagement' => ['heart', t('من تفاعلوا معك'), t('تابعوك أو تفاعلوا مع منشوراتك وإعلاناتك')], 'tiktok_engagement' => ['heart', t('من تفاعلوا معك'), t('تابعوك أو تفاعلوا مع منشوراتك وإعلاناتك')], 'pinterest_engagement' => ['heart', t('من تفاعلوا معك'), t('تابعوك أو تفاعلوا مع منشوراتك وإعلاناتك')],
+              'customer_list' => ['users', t('عملاؤك'), t('من عملائك المحفوظين أو من ملف')], 'company_list' => ['building', t('موظفو شركات تختارها'), t('من عملائك أو منافسيك أو الفائزين بالمنافسات')], 'website' => ['globe', t('زوار موقعك'), $pixels ? t('من فتحوا صفحات موقعك') : t('يحتاج تركيب البيكسل أولًا')], 'website_retargeting' => ['globe', t('زوار موقعك'), $pixels ? t('من فتحوا صفحات موقعك') : t('يحتاج تركيب البيكسل أولًا')]], array_flip($allowed)); ?>
+          <div class="ds-state<?= $st0 ? ' aud-start' : ' m-4' ?>"><div class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($apiError ? t('تعذّر جلب الجماهير') : t('لا توجد جماهير على هذا الحساب')) ?></div><div class="ds-state-text"><?= e($apiError ? t('أعد المحاولة بعد قليل.') : ($st0 ? t('ابدأ بمن يعرفونك، فهم الأقرب إلى الشراء. من أين تبدأ؟') . (in_array('lookalike', $allowed, true) ? ' ' . t('بعدها تنشئ جمهورًا يشبههم.') : '') : '')) ?></div>
+            <?php if ($st0): ?><div class="aud-st"><?php foreach ($st0 as $k0 => [$i0, $n0, $d0]): ?><button type="button" data-start="<?= e($k0) ?>"><?= ui_icon($i0, 'w-5 h-5') ?><span><b><?= e($n0) ?></b><small><?= e($d0) ?></small></span></button><?php endforeach; ?></div><?php endif; ?>
+          </div>
         <?php else: ?>
           <?php if ($audCut): ?><p class="px-4 py-2.5 text-sm bg-amber-50 text-amber-900" role="status"><?= e(t('تعرض Meta أول 1000 جمهور فقط، وفي هذا الحساب أكثر. البحث هنا لا يشمل الباقي.')) ?></p><?php endif; ?>
           <div class="divide-y divide-ink-100">
@@ -603,7 +607,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       </div></section></dialog>
       <?php else: ?><section class="card p-5 text-sm text-ink-600" id="aud-new"><?= e(t('إنشاء الجماهير يحتاج صلاحية الإعلانات. اطلبها من صاحب الشركة.')) ?></section><?php endif; ?>
       </div>
-      <?php if ($audiences) echo $pxH; ?>
+      <?= $pxH ?>
       <script>window.audOpen = function () { var d = document.getElementById('aud-dlg'); if (d && !d.open) d.showModal(); var f = document.querySelector('#audForm [name=name]'); if (f) f.focus(); };</script>
       <script>window.AUDX = <?= json_encode(['all' => t('الكل'), 'more' => t('عرض %s أخرى'), 'close' => t('إغلاق'), 'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الجماهير'), 'kNew' => t('جمهور جديد'),
         'hints' => ['company_list' => t('يظهر إعلانك لموظفي هذه الشركات. أضف المسمى الوظيفي في الحملة لتصل إلى صاحب القرار.'), 'website_retargeting' => t('يحتاج تركيب Insight Tag في موقعك، ويبدأ الامتلاء بعد أول زيارة.'), 'meta_engagement' => t('الأنسب للبداية: ناس عرفوك فعلًا، وغالبًا بيتحولوا أسرع.'), 'website' => t('محتاج Pixel متركّب على موقعك، وإلا الجمهور هيفضل فاضي.'), 'lookalike' => t('ابدأ بـ 1% لأدق تشابه، وكبّر الحجم لو عاوز وصول أكبر.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
@@ -614,7 +618,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         'csv' => [t('الاسم'), t('النوع'), t('الحالة'), t('الحجم'), t('رقم الجمهور')], 'csvN' => t('الجماهير'), 'pLoad' => t('جارٍ جلب الحملات…'), 'pNone' => t('لا توجد حملات على هذا الحساب بعد.'), 'pErr' => t('تعذّر جلب الحملات. اكتب الأرقام يدويًا.'), 'pQ' => t('ابحث في الحملات'), 'more' => t('عرض %s أخرى'), 'chk' => t('جارٍ التحقق…'), 'chkErr' => t('تعذّر التحقق. حاول مرة أخرى.'), 'sug' => ['customer_list' => t('عملاء الشركة'), 'website' => t('زوار الموقع'), 'website_retargeting' => t('زوار الموقع'), 'company_list' => t('شركات مستهدفة'), 'meta_engagement' => t('متفاعلون'), 'engagement' => t('متفاعلون'), 'tiktok_engagement' => t('متفاعلون'), 'pinterest_engagement' => t('متفاعلون'), 'lookalike' => t('جمهور مشابه')], 'sugD' => fmt_date(date('Y-m-d H:i:s'), 'm/Y'),
         'sortDef' => t('الترتيب الأصلي'), 'sortSize' => t('الأكبر الأول'), 'sortName' => t('بالاسم'),
         'ladT' => t('سلّم الجماهير'), 'ladD' => t('ابدأ بالناس اللي عرفوك، اعمل منهم مشابه، وبعدين وسّع.'), 'tWarm' => t('دافي'), 'tWarmD' => t('تفاعلوا أو زاروا أو عملاء'), 'tLook' => t('مشابه'), 'tLookD' => t('ناس شبه الدافيين'), 'tBroad' => t('واسع'), 'tBroadD' => t('استهداف محفوظ واهتمامات'),
-        'lookOk' => in_array('lookalike', $allowed, true), 'nWide' => t('لديك جمهور من يعرفونك. الجمهور المشابه غير متاح لهذه المنصة من هنا، فوسّع نطاقك بالاهتمامات والوظائف من منشئ الحملات.'), 'nHave' => t('%s جمهور'), 'none' => t('لسه مفيش'), 'nWarm' => t('أول خطوة: اعمل جمهور من الناس اللي اتفاعلوا معاك آخر 90 يوم.'), 'nLook' => t('الخطوة الجاية: اعمل جمهور مشابه 1% من «%s» عشان توصل لناس جديدة شبههم.'), 'nScale' => t('عندك دافي ومشابه. الواسع بيتعمل بالاهتمامات جوه منشئ الحملات: اعمل مجموعة لكل درجة عشان تقارن.'),
+        'lookOk' => in_array('lookalike', $allowed, true), 'nWarmC' => t('الخطوة الأولى: أنشئ جمهورًا من عملائك المحفوظين.'), 'nWide' => t('لديك جمهور من يعرفونك. الجمهور المشابه غير متاح لهذه المنصة من هنا، فوسّع نطاقك بالاهتمامات والوظائف من منشئ الحملات.'), 'nHave' => t('%s جمهور'), 'none' => t('لسه مفيش'), 'nWarm' => t('أول خطوة: اعمل جمهور من الناس اللي اتفاعلوا معاك آخر 90 يوم.'), 'nLook' => t('الخطوة الجاية: اعمل جمهور مشابه 1% من «%s» عشان توصل لناس جديدة شبههم.'), 'nScale' => t('عندك دافي ومشابه. الواسع بيتعمل بالاهتمامات جوه منشئ الحملات: اعمل مجموعة لكل درجة عشان تقارن.'),
         'doIt' => t('جهّزهولي'), 'toBuilder' => t('افتح منشئ الحملات'), 'warmName' => t('متفاعلين آخر 90 يوم'), 'dN' => t('%s يوم'), 'precise' => t('أدق'), 'wide' => t('أوسع'),
         'rTip1' => t('1-2%: أقرب ناس لجمهورك، الأفضل للمبيعات.'), 'rTip2' => t('3-5%: توازن بين الدقة والحجم.'), 'rTip3' => t('6-10%: وصول أكبر بدقة أقل، مناسب للانتشار.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
       <script src="assets/ad-aud-ui.js?v=<?= asset_v('assets/ad-aud-ui.js') ?>"></script>
