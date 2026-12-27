@@ -44,7 +44,7 @@ function taws_blank(?string $v): string
 }
 
 /** أسماء مصادر الترسيات كما تُعرض */
-function taws_src_names(): array { return ['gcc' => t('أخبار المناقصات الخليجية'), 'gnews' => t('أخبار Google'), 'etimad' => t('منصة اعتماد')]; }
+function taws_src_names(): array { return ['gcc' => t('أخبار المناقصات الخليجية'), 'gnews' => t('أخبار Google'), 'etimad' => t('منصة اعتماد'), 'bahrain' => t('مجلس المناقصات (البحرين)')]; }
 
 /** هل العنوان خبر ترسية أو فوز بعقد فعلًا؟ مصفاة أولى بلا ذكاء اصطناعي: فعل ترسية أو فوز + اسم عقد، مع استبعاد «إرساء السلام» وجوائز التكريم وأميال الطيران. */
 function taws_is_award(string $t): bool
@@ -240,6 +240,7 @@ function taws_pull_extra(): array
     $out = [];
     try { $out['gnews'] = tnd_awards_ingest(taws_only_new(taws_gnews_rows(), 'gnews'), 'gnews'); } catch (Throwable $e) { $out['gnews'] = ['error' => $e->getMessage()]; }
     try { $out['etimad'] = tnd_awards_ingest(taws_only_new(taws_etimad_rows(), 'etimad'), 'etimad'); $out['etimad']['new'] += taws_from_tenders(); } catch (Throwable $e) { $out['etimad'] = ['error' => $e->getMessage()]; }
+    try { $b = taws_bh_tick(); if ($b) $out['bahrain'] = $b; } catch (Throwable $e) { $out['bahrain'] = ['error' => $e->getMessage()]; }
     $out['enriched'] = taws_enrich();
     save_setting('awards_extra_at', gmdate('c'));
     return $out;
@@ -250,4 +251,98 @@ function taws_tick(): array
     $at = strtotime((string)setting('awards_extra_at', '')) ?: 0;
     if ($at > time() - 6 * 3600) { taws_enrich(30); return []; }
     return taws_pull_extra();
+}
+
+/* ---------- مجلس المناقصات البحريني: تقرير الترسيات الشهري الرسمي (PDF نصي) ---------- */
+
+/** نص عربي مأخوذ من PDF بترتيبه المرئي: يُعاد إلى ترتيب القراءة وحروفه العادية */
+function taws_bh_ar(string $s): string
+{
+    if (!preg_match('/[\x{0600}-\x{06FF}\x{FB50}-\x{FEFF}]/u', $s)) return $s;
+    $s = strtr(implode('', array_reverse(preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY))), ['(' => ')', ')' => '(']);
+    if (class_exists('Normalizer')) $s = (string)Normalizer::normalize($s, Normalizer::FORM_KC);
+    $s = strtr($s, ['ی' => 'ي', 'ھ' => 'ه', 'ک' => 'ك', 'ـ' => '']);
+    return preg_match('/^(?:\S{1,2} ){2,}\S{1,2}$/u', $s) ? str_replace(' ', '', $s) : $s; // حروف متباعدة: ع ر ا د
+}
+
+/** أسطر متقاربة من أعلى إلى أسفل كنص واحد. يتوقف عند أول فراغ كبير */
+function taws_bh_text(array $k, float $gap = 11.5): string
+{
+    usort($k, fn($a, $b) => $b[1] <=> $a[1]); $ln = []; $y = null;
+    foreach ($k as $t) { if ($y !== null && $y - $t[1] > $gap) break; if ($y === null || $y - $t[1] > 1.5) { $ln[] = []; $y = $t[1]; } if ($t[2] !== '.') $ln[count($ln) - 1][] = $t; }
+    $o = [];
+    foreach ($ln as $l) { $ar = (bool)array_filter($l, fn($t) => preg_match('/[\x{0600}-\x{06FF}\x{FB50}-\x{FEFF}]/u', $t[2])); usort($l, fn($a, $b) => $ar ? $b[0] <=> $a[0] : $a[0] <=> $b[0]); $o[] = implode(' ', array_map(fn($t) => taws_bh_ar($t[2]), $l)); }
+    return trim((string)preg_replace(['/\s+/u', '/ ([.,،)])/u', '/\(\s+/u', '/\((\d+) \(/u'], [' ', '$1', '(', '($1)'], implode(' ', $o)), " .\t");
+}
+
+/**
+ * صفوف التقرير من مواقع نصوصه: $pages = لكل صفحة قائمة [س، ص، نص].
+ * التمديد والتجديد وأوامر التغيير ليست ترسيات جديدة فلا تُؤخذ، وما لا يُقرأ بوضوح يُترك فارغًا ولا يُخمَّن.
+ */
+function taws_bh_rows(array $pages): array
+{
+    $rows = []; $cli = ''; $cur = null; $tail = '';
+    foreach ($pages as $toks) {
+        $lost = 0; foreach ($toks as $t) if ($t[1] < 1 && preg_match('/\p{Arabic}/u', $t[2])) $lost++; // نص عربي بلا موضع: عناوين الصفحة العربية قد تكون ناقصة
+        $toks = array_values(array_filter($toks, fn($t) => $t[1] > 20)); $ev = [];
+        foreach ($toks as $t) {
+            if ($t[0] > 545 && $t[2] === '#') $ev[] = [$t[1], 'h']; elseif ($t[0] > 545 && preg_match('/^\d{1,3}$/', $t[2])) $ev[] = [$t[1], 't']; elseif ($t[0] > 232 && $t[0] < 268 && preg_match('/^\d{1,2}$/', $t[2])) $ev[] = [$t[1], 'w'];
+        }
+        usort($ev, fn($a, $b) => $b[0] <=> $a[0]); $n = count($ev); $low = $n ? $ev[$n - 1][0] : 999;
+        foreach ($ev as $i => [$y, $k]) {
+            $end = 20; for ($j = $i + 1; $j < $n; $j++) if ($ev[$j][1] === $k || $ev[$j][1] === 'h') { $end = $ev[$j][0] + 5; break; }
+            $box = fn(float $x1, float $x2) => array_values(array_filter($toks, fn($t) => $t[0] >= $x1 && $t[0] < $x2 && $t[1] <= $y + 1 && $t[1] > $end));
+            if ($k === 'h') {
+                $c = array_values(array_filter($toks, fn($t) => $t[0] > 300 && $t[1] > $y + 10 && $t[1] < $y + 21 && $t[0] < 545));
+                if ($c) $cli = taws_bh_text($c); elseif ($tail !== '') $cli = $tail; $cur = null; $tail = '';
+            } elseif ($k === 't') {
+                $tt = taws_bh_text($box(300, 402)); $ty = taws_bh_text($box(405, 460)); $no = str_replace(' ', '', taws_bh_text($box(460, 545)));
+                if ($lost && preg_match('/\p{Arabic}/u', $tt)) $tt = '';
+                $cur = ['no' => $no, 'title' => $tt, 'type' => $ty, 'client' => $cli, 'sector' => $lost ? '' : taws_bh_text($box(250, 300))];
+            } elseif ($cur) {
+                $am = null; $usd = false; foreach ($toks as $t) if ($t[0] < 156 && abs($t[1] - $y) < 5) { if ($t[2] === 'USD') $usd = true; elseif (preg_match('/^([\d,]+\.\d{1,3})(\*?)$/', $t[2], $m) && (!$am || $m[2])) $am = [(float)str_replace(',', '', $m[1]), $m[2]]; }
+                $nm = taws_bh_text(array_values(array_filter($box(125, 232), fn($t) => !preg_match('/^[\d,]+\.\d{1,3}\*?$/', $t[2]))));
+                if (mb_strlen($nm) < 3 || $cur['no'] === '' || $cur['client'] === '') continue;
+                $rows[] = $cur + ['winner' => $nm, 'bhd' => $am && (!$usd || $am[1]) ? $am[0] : 0.0];
+            }
+        }
+        $b = array_values(array_filter($toks, fn($t) => $t[0] > 380 && $t[0] < 545 && $t[1] < 80 && $t[1] < $low - 10 && preg_match('/\p{Arabic}/u', $t[2]))); // اسم الجهة في آخر الصفحة وجدولها في التالية
+        $tail = $b && count(array_unique(array_map(fn($t) => (int)round($t[1]), $b))) === 1 ? taws_bh_text($b) : '';
+    }
+    return $rows;
+}
+
+/** تقارير الأشهر من صفحة المجلس: [رابط الملف => آخر يوم في شهره] */
+function taws_bh_reports(string $html): array
+{
+    $mo = array_flip(['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']); $o = [];
+    if (preg_match_all('#class="product-name">([^<]+)</td>.*?href="(/MediaHandler/[^"]+\.pdf)"#is', $html, $m, PREG_SET_ORDER)) foreach ($m as $x)
+        if (preg_match('/([a-z]+)\s+(20\d\d)\s*$/i', trim(html_entity_decode($x[1])), $d) && isset($mo[strtolower($d[1])])) $o[html_entity_decode($x[2])] = date('Y-m-t', mktime(12, 0, 0, $mo[strtolower($d[1])] + 1, 1, (int)$d[2]));
+    return $o;
+}
+
+/** مرة في اليوم: كل تقرير جديد من آخر 12 شهرًا، ثلاثة في الجولة. التقرير المقروء لا يُعاد سحبه */
+function taws_bh_tick(int $max = 3, bool $now = false): array
+{
+    if (!$now && strtotime((string)setting('taws_bh_at', '2000-01-01')) > time() - 20 * 3600) return [];
+    save_setting('taws_bh_at', gmdate('Y-m-d H:i:s')); $h = 'https://www.tenderboard.gov.bh'; $r = ['new' => 0, 'files' => 0, 'left' => 0];
+    $l = taws_bh_reports((string)(tdx_multi(['l' => $h . '/Tenders/AwardedTenders/'], 25)['l'] ?? '')); $done = json_decode((string)setting('taws_bh_done', '[]'), true) ?: [];
+    $l = array_filter($l, fn($d, $u) => $d >= date('Y-m-d', strtotime('-12 months')) && !isset($done[$u]), ARRAY_FILTER_USE_BOTH); arsort($l);
+    foreach (array_slice($l, 0, $max, true) as $u => $day) {
+        $url = $h . str_replace(' ', '%20', $u); $b = tdx_multi(['f' => $url], 40)['f'] ?? null; if (!$b || strncmp($b, '%PDF', 4)) continue; // تعذّر الآن: نعود إليه غدًا
+        $rows = []; $r['files']++;
+        if (strlen($b) < 4e6 && is_file(__DIR__ . '/../vendor/autoload.php')) try { // الأكبر من ذلك صفحات ممسوحة ضوئيًّا بلا نص
+            require_once __DIR__ . '/../vendor/autoload.php'; $pg = [];
+            foreach ((new \Smalot\PdfParser\Parser())->parseContent($b)->getPages() as $p) { $k = []; foreach ($p->getDataTm() as $x) if (($t = trim((string)$x[1])) !== '') $k[] = [(float)$x[0][4], (float)$x[0][5], $t]; $pg[] = $k; }
+            foreach (taws_bh_rows($pg) as $x) {
+                if (!preg_match('/مناقصة|ممارسة/u', $x['type'])) continue; $e = (int)sprintf('%u', crc32($day . '|' . $x['no'] . '|' . $x['client'] . '|' . mb_strtolower($x['winner'])));
+                if (isset($rows[$e])) { $rows[$e]['v'] += $x['bhd']; continue; }
+                $rows[$e] = ['ext' => $e, 'v' => $x['bhd'], 'country' => 'BH', 'title' => $x['title'] !== '' ? $x['title'] : 'منافسة رقم ' . $x['no'], 'client' => $x['client'], 'winner' => $x['winner'], 'sector' => $x['sector'], 'awarded' => $day, 'published' => $day, 'url' => $url, 'no' => $x['no']];
+            }
+        } catch (Throwable $e) { error_log('bahrain awards: ' . $e->getMessage()); $rows = []; }
+        foreach ($rows as &$x) $x['value'] = $x['v'] > 0 ? rtrim(rtrim(number_format($x['v'], 3), '0'), '.') . ' دينار بحريني' : ''; unset($x);
+        if ($rows) { $r['new'] += tnd_awards_ingest(array_values($rows), 'bahrain')['new']; $up = db()->prepare("UPDATE gcc_awards SET detail = ? WHERE src = 'bahrain' AND ext_id = ?"); foreach ($rows as $x) $up->execute([json_encode(['facts' => [], 'scope' => '', 'story' => [], 'sources' => [], 'ref' => $x['no']], JSON_UNESCAPED_UNICODE), $x['ext']]); }
+        $done[$u] = count($rows); save_setting('taws_bh_done', json_encode($done, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+    $r['left'] = max(0, count($l) - $r['files']); return $r;
 }

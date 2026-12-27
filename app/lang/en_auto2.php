@@ -6605,4 +6605,7 @@ return [
     "من منصة اعتماد ونحو 30 بوابة وموقعًا للمنافسات في 22 دولة عربية، وتُحدَّث يوميًا." => "From Etimad and about 30 tender portals and websites across 22 Arab countries, updated daily.",
     "من اعتماد ونحو 30 بوابة وموقعًا للمنافسات، مع آخر موعد للتقديم." => "From Etimad and about 30 tender portals and websites, with the submission deadline.",
     "نزّل الملف وفك ضغطه في مجلد ثابت، ولا تنقله أو تحذفه بعد التثبيت، لأن كروم يقرأ الإضافة منه." => "Download the file and unzip it into a permanent folder. Don't move or delete it after installing, because Chrome reads the extension from it.",
+    "شهر الترسية" => "Award month",
+    "التقرير الرسمي" => "Official report",
+    "مجلس المناقصات (البحرين)" => "Tender Board (Bahrain)",
 ];
