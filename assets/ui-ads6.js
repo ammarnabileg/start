@@ -97,12 +97,8 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
       r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('adx-flash'); setTimeout(function () { r.classList.remove('adx-flash'); }, 1600); }); }
 
   /* ---------- المقارنة ---------- */
-  var cmpB = document.createElement('button'); cmpB.type = 'button'; cmpB.className = 'adx-cmp hidden'; cmpB.innerHTML = ic('layers', 'w-4 h-4') + '<span></span>'; document.body.appendChild(cmpB);
-  function picked() { return rows.filter(function (r) { var c = r.querySelector('.ads-sel'); return c && c.checked; }); }
-  function syncCmp() { var n = picked().length; cmpB.classList.toggle('hidden', n < 2); cmpB.querySelector('span').textContent = T.compare + ' (' + n + ')'; cmpB.disabled = n > 4; cmpB.title = n > 4 ? T.pick2 : ''; }
-  document.addEventListener('change', function (e) { if (e.target.closest('.ads-sel') || e.target.id === 'ads-all' || e.target.closest('thead')) setTimeout(syncCmp, 0); });
-  cmpB.addEventListener('click', function () { pop.setAttribute('aria-label', T.compareT); var ps = picked().slice(0, 4); if (ps.length < 2) return toast(T.pick2, 'error'); var mixed = ps.some(function (r) { return r.dataset.cur !== ps[0].dataset.cur; });
-    var M = ps.map(function (r) { var m = J(r, 'm') || [0, 0, 0, 0, 0, 0]; return { r: r, v: { spend: m[0], imp: m[1], clicks: m[2], ctr: m[3], cpc: m[4], res: m[5], cpr: m[5] ? m[0] / m[5] : 0 } }; });
+  window.adsCompare = function (list) { pop.setAttribute('aria-label', T.compareT); var ps = list.slice(0, 4), mixed = ps.some(function (d) { return d.cur !== ps[0].cur; });
+    var M = ps.map(function (d) { var m = d.v; return { r: { dataset: { name: d.name, cur: d.cur } }, v: { spend: m[0], imp: m[1], clicks: m[2], ctr: m[3], cpc: m[4], res: m[5], cpr: m[5] ? m[0] / m[5] : 0 } }; });
     var K = [['spend', T.spend, 0, 1], ['imp', T.imp, 1, 0], ['clicks', T.clicks, 1, 0], ['ctr', T.ctr, 1, 0], ['cpc', T.cpc, -1, 1], ['res', T.res, 1, 0], ['cpr', T.cpr, -1, 1]], COL = ['#078A4C', '#2563EB', '#D97706', '#9333EA'];
     pop.innerHTML = '<div class="p-5 w-[min(720px,94vw)] space-y-4"><div class="flex items-center gap-2"><b class="text-lg text-ink-900 me-auto">' + esc(T.compareT) + '</b><button type="button" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100" data-x aria-label="' + esc(T.close) + '">' + ic('x', 'w-5 h-5') + '</button></div>' +
       '<div class="flex flex-wrap gap-2">' + M.map(function (x, i) { return '<span class="adx-cl"><i style="background:' + COL[i] + '"></i><span dir="auto">' + esc(x.r.dataset.name) + '</span></span>'; }).join('') + '</div>' + (mixed ? '<p class="text-xs text-amber-700">' + esc(T.mixed) + '</p>' : '') +
@@ -110,5 +106,5 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
           best = k[2] === 0 || !valid.length || (mixed && k[3]) ? -1 : vals.indexOf(k[2] > 0 ? Math.max.apply(null, valid) : Math.min.apply(null, valid));
         return '<div><small class="block text-xs font-semibold text-ink-500 mb-1">' + esc(k[1]) + '</small>' + M.map(function (x, i) { var v = vals[i];
           return '<div class="adx-crow"><span class="adx-cbar"><i style="--w:' + (v / mx * 100) + '%;background:' + COL[i] + '"></i></span><b dir="ltr">' + (k[0] === 'ctr' ? num(v, 2) + '%' : k[3] ? money(v, mixed ? '' : x.r.dataset.cur) : num(v)) + '</b>' + (i === best ? '<em>★ ' + esc(T.winner) + '</em>' : '<em></em>') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
-    pop.showModal(); requestAnimationFrame(function () { pop.querySelectorAll('.adx-cbar i').forEach(function (i) { i.classList.add('go'); }); }); });
+    pop.showModal(); requestAnimationFrame(function () { pop.querySelectorAll('.adx-cbar i').forEach(function (i) { i.classList.add('go'); }); }); };
 })();

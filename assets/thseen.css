@@ -3155,3 +3155,13 @@ body:has(#ab-app.ab-wz>.ab-nav)>.fixed.bottom-4.pointer-events-none{bottom:92px}
 .acp-sw.big,.acp-sw.big.on{color:rgb(var(--ink-800))!important;background:rgb(var(--ink-100))}.acp-sw.big i{background:rgb(var(--ink-300))}.acp-sw.on i,.acp-sw.big.on i{background-color:rgb(var(--brand-600))!important}
 .acp-pbar.over i{background:#d97706!important}
 @media (max-width:640px){.acp-dl span{display:none}.acp-in{flex-wrap:wrap}.acp-in>p{min-width:0;flex:1 1 70%}.acp-in>.acp-ia{margin-inline-start:auto}}
+
+.ads-dl{font-style:normal;font-size:.75rem;font-weight:600;color:rgb(var(--ink-500))}.ads-dl.up{color:#3f6212}.ads-dl.dn{color:#dc2626}.dark .ads-dl.up{color:#a3e635}.dark .ads-dl.dn{color:#f87171}
+.ads-pg{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem;padding:.6rem;font-size:.85rem;border-top:1px solid rgb(var(--ink-200))}.ads-pg.top{border-top:0;border-bottom:1px solid rgb(var(--ink-200));justify-content:flex-end}
+.ads-pg>*{min-width:2.25rem;height:2.25rem;padding:0 .6rem;display:inline-grid;place-items:center;border-radius:.6rem;color:rgb(var(--ink-700))}.ads-pg>a:hover{background:rgb(var(--ink-100))}.ads-pg>b{background:rgb(var(--brand-600));color:#fff}.ads-pg>.off{opacity:.4}
+.ads-cr{position:relative}.ads-cr>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:.4rem;height:2.25rem;padding:0 .75rem;border:1px solid rgb(var(--ink-200));border-radius:.7rem;font-size:.8rem;color:rgb(var(--ink-700));white-space:nowrap}.ads-cr>summary::-webkit-details-marker{display:none}.ads-cr>summary.on{border-color:rgb(var(--brand-500));color:rgb(var(--brand-700));font-weight:600}
+.ads-cr>form{position:absolute;inset-inline-start:0;top:calc(100% + .4rem);z-index:45;display:grid;gap:.6rem;width:15rem;padding:.9rem;border:1px solid rgb(var(--ink-200));border-radius:1rem;background:rgb(var(--surface));box-shadow:0 18px 40px rgb(0 0 0/.16)}.ads-cr label{font-size:.78rem;color:rgb(var(--ink-600))}
+.ads-rng{flex-wrap:wrap;height:auto!important}@media (min-width:1100px){#ads-kpi{grid-template-columns:repeat(5,minmax(0,1fr))}}#ads-kpi .ui-kpi b{font-size:clamp(1.05rem,1.5vw,1.6rem)}#ads-adv .chev{transition:transform .2s}#ads-adv[open] .chev{transform:rotate(180deg)}#ads-adv>summary::-webkit-details-marker{display:none}
+#ads-table thead th{white-space:nowrap}.ads-gl{position:relative}.ads-gl:after{content:"";position:absolute;inset:-10px}
+form.busy #ads-q{opacity:.6}
+@media (max-width:640px){.ads-card .acp-sw{transform:scale(1.15)}.ads-card input[type=checkbox]{width:1.35rem;height:1.35rem}}

@@ -359,16 +359,44 @@ function ads_connect_url(Zernio $z, string $platform, string $redirect, string $
 /* ---------- الحملات ---------- */
 
 /** فترات جاهزة للتاريخ → [from, to] بصيغة Y-m-d */
+/** فترة مخصصة بشكل 2026-01-01_2026-01-31: لا تتجاوز اليوم ولا سنة كاملة. null = ليست فترة صحيحة */
+function ads_custom_range(string $r): ?array
+{
+    if (!preg_match('/^(\d{4})-(\d\d)-(\d\d)_(\d{4})-(\d\d)-(\d\d)$/', $r, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]) || !checkdate((int)$m[5], (int)$m[6], (int)$m[4])) return null;
+    [$f, $t] = explode('_', $r); if ($f > $t) [$f, $t] = [$t, $f];
+    $now = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); if ($f > $now) return null; if ($t > $now) $t = $now;
+    $min = (new DateTime($t))->modify('-1 year')->format('Y-m-d'); if ($f < $min) $f = $min;
+    return [$f, $t];
+}
+/** فرق عن الفترة السابقة. $dir: 1 الأعلى أفضل، -1 الأقل أفضل، 0 بلا حكم */
+function ads_delta_html(float $now, float $was, int $dir): string
+{
+    if ($was <= 0) return $now > 0 ? '<em class="ads-dl">' . e(t('جديد')) . '</em>' : '';
+    $p = (int)round(($now - $was) / $was * 100); $c = !$dir || !$p ? '' : (($p > 0) === ($dir > 0) ? ' up' : ' dn');
+    return '<em class="ads-dl' . $c . '"><bdi dir="ltr">' . ($p > 0 ? '▲ ' : ($p < 0 ? '▼ ' : '')) . abs($p) . '%</bdi></em>';
+}
+function ads_range_ok(string $r): bool { return isset(ads_date_presets()[$r]) || ads_custom_range($r) !== null; }
+/** اختيار فترة مخصصة: يعمل في صفحتي القائمة والتفاصيل. $keep = بقية معاملات الصفحة */
+function ads_range_form(array $keep, string $range, string $from, string $to): string
+{
+    $on = ads_custom_range($range) !== null; $now = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); $h = '';
+    foreach ($keep as $k => $v) if ($v !== '' && $v !== null) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
+    return '<details class="ads-cr"><summary class="' . ($on ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . ($on ? '<bdi dir="ltr">' . e($from . ' – ' . $to) . '</bdi>' : e(t('فترة محددة'))) . '</span></summary><form method="get" onsubmit="var a=this.querySelectorAll(\'[type=date]\');this.r.value=a[0].value+\'_\'+a[1].value">' . $h
+        . '<input type="hidden" name="r" value=""><label>' . e(t('من')) . '<input type="date" class="input" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" class="input" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('عرض')) . '</button></form></details>';
+}
 function ads_date_presets(): array
 {
-    return ['7' => t('آخر 7 أيام'), '30' => t('آخر 30 يومًا'), '90' => t('آخر 90 يومًا'), 'month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي')];
+    return ['today' => t('اليوم'), 'yesterday' => t('أمس'), '7' => t('آخر 7 أيام'), '30' => t('آخر 30 يومًا'), '90' => t('آخر 90 يومًا'), 'month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي')];
 }
 
 function ads_date_range(string $preset): array
 {
     $tz = new DateTimeZone(site_timezone());
     $today = new DateTime('now', $tz);
+    if ($c = ads_custom_range($preset)) return $c;
     switch ($preset) {
+        case 'today': return [$today->format('Y-m-d'), $today->format('Y-m-d')];
+        case 'yesterday': $y = (clone $today)->modify('-1 day')->format('Y-m-d'); return [$y, $y];
         case 'month':
             return [$today->format('Y-m-01'), $today->format('Y-m-d')];
         case 'last_month':
@@ -433,6 +461,13 @@ function ads_prev_range(string $preset): array
 }
 
 /** نص الفترة للعرض */
+/** عدد الإعلانات بصيغة عربية سليمة */
+function ads_count(int $n, string $kind = 'ad'): string
+{
+    $w = $kind === 'camp' ? [t('حملة واحدة'), t('حملتان'), t('%s حملات'), t('%s حملة')] : [t('إعلان واحد'), t('إعلانان'), t('%s إعلانات'), t('%s إعلانًا')];
+    if ($n === 1) return $w[0]; if ($n === 2) return $w[1];
+    $r = $n % 100; return sprintf($r >= 3 && $r <= 10 ? $w[2] : ($n === 0 || $r < 3 ? ($kind === 'camp' ? t('%s حملة') : t('%s إعلان')) : $w[3]), number_format($n));
+}
 function ads_period_text(string $f, string $t): string
 {
     return $f === $t ? $f : t('من %s إلى %s', $f, $t);

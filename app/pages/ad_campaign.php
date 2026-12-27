@@ -8,7 +8,7 @@ $ret = is_string($_GET['ret'] ?? null) ? $_GET['ret'] : '';
 $retOk = (bool)preg_match('~^(/?index\.php)?\?p=(ads|ad_builder)(&[^\s/\\\\]*)?$~', $ret); // قائمة الحملات بمرشحاتها فقط، لا أي رابط آخر
 if ($pf !== '' && !in_array($pf, ads_campaign_platforms(), true)) $pf = '';
 $range = (string)($_GET['r'] ?? '30');
-if (!isset(ads_date_presets()[$range])) $range = '30';
+if (!ads_range_ok($range)) $range = '30';
 $back = url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $range, 'ret' => $retOk ? $ret : null]));
 
 if ($cid === '') {
@@ -167,7 +167,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
         <?php foreach ($camp['campaignIssuesInfo'] ?? [] as $iss): if (($it = $issue($iss)) === '') continue; $ih = ads_reject_help($it); ?><div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert"><?php if ($ih): ?><b class="block"><?= e($ih) ?></b><?php endif; ?><span dir="auto" class="block"><?= e($it) ?></span></div><?php endforeach; ?>
       </section>
 
-      <nav class="ui-tabs !mb-0" aria-label="<?= e(t('الفترة')) ?>"><?php foreach (ads_date_presets() as $k => $v): ?><a href="<?= e(url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $k, 'ret' => $retOk ? $ret : null]))) ?>" <?= (string)$k === $range ? 'aria-current="page"' : '' ?>><?= e($v) ?></a><?php endforeach; ?></nav>
+      <nav class="ui-tabs !mb-0" aria-label="<?= e(t('الفترة')) ?>"><?php foreach (ads_date_presets() as $k => $v): ?><a href="<?= e(url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $k, 'ret' => $retOk ? $ret : null]))) ?>" <?= (string)$k === $range ? 'aria-current="page"' : '' ?>><?= e($v) ?></a><?php endforeach; ?></nav><?= ads_range_form(['p' => 'ad_campaign', 'id' => $cid, 'pf' => $pf, 'ret' => $retOk ? $ret : ''], $range, $from, $to) ?>
       <p class="text-xs text-ink-500"><?= e(ads_period_text($from, $to)) ?><?php if (!empty($pr['fromDate']) || !empty($pr['from'])): ?> · <?= e(t('المقارنة بالفترة %s', ads_period_text((string)($pr['fromDate'] ?? $pr['from']), (string)($pr['toDate'] ?? $pr['to'] ?? '')))) ?><?php endif; ?></p>
 
       <div id="acp-kpi" class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-live="off"></div>
