@@ -6600,4 +6600,8 @@ return [
     "مواعيد إضافية: %s" => "Extra times: %s",
     "نسخة محفوظة على هذا الجهاز" => "Copy saved on this device",
     "تعذّرت متابعة التقدّم هنا. راجع التقويم لمعرفة المواعيد التي أُنشئت." => "Couldn't follow the progress here. Check the calendar to see which times were created.",
+    "أضف فيديو: يوتيوب لا يقبل النص وحده ولا الصور." => "Add a video: YouTube doesn't accept text alone or images.",
+    "اعتماد ونحو 30 بوابة وموقعًا للمنافسات كل يوم، مطابقة مع نشاطك، ووصف كل منافسة وموعدها قبل أن يفوت." => "Etimad and about 30 tender portals and websites every day, matched to your business, with each tender's description and deadline before it passes.",
+    "من منصة اعتماد ونحو 30 بوابة وموقعًا للمنافسات في 22 دولة عربية، وتُحدَّث يوميًا." => "From Etimad and about 30 tender portals and websites across 22 Arab countries, updated daily.",
+    "من اعتماد ونحو 30 بوابة وموقعًا للمنافسات، مع آخر موعد للتقديم." => "From Etimad and about 30 tender portals and websites, with the submission deadline.",
 ];
