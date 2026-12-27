@@ -43,6 +43,11 @@
     post(o).then(function (j) { if (!j.ok) { back(); say('bad', '<b>' + T('تعذّر الربط', 'Could not connect') + '</b><span>' + es(j.error || T('حدث خطأ', 'Error')) + '</span>'); msg.scrollIntoView({ block: 'nearest' }); return; }
       go.textContent = T('تم الربط', 'Connected'); go.classList.remove('busy'); say('ok', '<b>' + T('تم ربط بريدك', 'Your email is connected') + '</b><span>' + (j.test ? T('أرسلنا رسالة تجربة إلى ', 'We sent a test message to ') + es(o.email) : es(o.email)) + '</span>'); setTimeout(function () { location.reload(); }, 1400); })
       .catch(function () { back(); say('bad', '<b>' + T('تعذّر الربط', 'Could not connect') + '</b><span>' + T('انقطع الاتصال قبل وصول الرد. حاول مرة أخرى.', 'The connection dropped before a reply arrived. Try again.') + '</span>'); }); });
+  /* رقم فُصل من الهاتف يبقى محفوظًا هنا: نسأل عن حالته ونوضحها */
+  [].forEach.call(root.querySelectorAll('[data-uc-open=wa][data-id]:not([data-id=""]):not([disabled])'), function (b) {
+    post({ action: 'uc_wa_state', id: b.dataset.id }).then(function (s) { if (!s.ok || s.state === 'open' || s.state === 'connecting' || (s.state === 'none' && !s.gone)) return; // عدم رد الخدمة ليس فصلًا
+      var row = b.closest('.acx-ch'), n = document.createElement('span'); n.className = 'uc-off'; n.textContent = T('غير متصل', 'Disconnected'); row.classList.remove('on'); row.querySelector('small').prepend(n); b.textContent = T('إعادة الربط', 'Reconnect'); }).catch(function () {});
+  });
   var poll, dirty = false, line = '';
   function waBody(h) { document.getElementById('uc-wa-body').innerHTML = h; }
   var again = '<button type="button" class="btn-ghost mt-3" data-wa-refresh>' + T('إعادة المحاولة', 'Try again') + '</button>';
@@ -60,6 +65,6 @@
     if (e.target.closest('[data-wa-refresh]')) waStart();
     var ms = e.target.closest('[data-uc-ms]'); if (ms) { ms.disabled = true; post({ action: 'uc_ms_start' }).then(function (j) { if (!j.ok) { ms.disabled = false; return toast(j.error, 1); } location.href = j.url; }).catch(function () { ms.disabled = false; toast(CUT, 1); }); }
     var mn = e.target.closest('[data-uc-main]'); if (mn) { mn.disabled = true; post({ action: mn.dataset.ucMain === 'mail' ? 'uc_mail_main' : 'uc_wa_main', id: mn.dataset.id }).then(function (j) { if (!j.ok) { mn.disabled = false; return toast(j.error || CUT, 1); } toast(T('تغيّر الحساب الرئيسي', 'Primary account changed')); setTimeout(function () { location.reload(); }, 500); }).catch(function () { mn.disabled = false; toast(CUT, 1); }); }
-    var d = e.target.closest('[data-uc-del]'); if (d) (window.fxAsk ? fxAsk(T('إلغاء الربط؟', 'Disconnect?'), { danger: true, ok: T('إلغاء الربط', 'Disconnect') }) : Promise.resolve(confirm(T('إلغاء الربط؟', 'Disconnect?')))).then(function (ok) { if (ok) post({ action: d.dataset.ucDel === 'mail' ? 'uc_mail_del' : 'uc_wa_del', id: d.dataset.id || '' }).then(function (j) { if (!j.ok) return toast(j.error || CUT, 1); location.reload(); }).catch(function () { toast(CUT, 1); }); });
+    var d = e.target.closest('[data-uc-del]'); if (d) (window.fxAsk ? fxAsk(d.dataset.ucDel === 'mail' ? T('إلغاء ربط هذا البريد؟ لن تُرسل منه رسائلك وطلبات التسعير، ولن تُسحب ردود الموردين منه.', 'Disconnect this email? Your messages and price requests will stop going out from it, and vendor replies will stop being collected.') : T('إلغاء ربط هذا الرقم؟ ستختفي محادثاته من صفحة «واتساب الشخصي».', 'Disconnect this number? Its chats will disappear from “My WhatsApp”.'), { danger: true, ok: T('إلغاء الربط', 'Disconnect') }) : Promise.resolve(confirm(T('إلغاء الربط؟', 'Disconnect?')))).then(function (ok) { if (ok) post({ action: d.dataset.ucDel === 'mail' ? 'uc_mail_del' : 'uc_wa_del', id: d.dataset.id || '' }).then(function (j) { if (!j.ok) return toast(j.error || CUT, 1); location.reload(); }).catch(function () { toast(CUT, 1); }); });
   });
 })();
