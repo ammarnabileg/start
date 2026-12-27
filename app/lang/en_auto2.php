@@ -6217,4 +6217,5 @@ return [
     'الرقم غير معروف' => 'Number unknown',
     'لا يكشف واتساب رقم صاحب هذه المحادثة، فالرد عليها من هاتفك.' => 'WhatsApp does not reveal this person’s number, so reply from your phone.',
     'يخفي واتساب رقم صاحب هذه المحادثة. حين يُعرف تُضاف إلى محادثته تلقائيًا.' => 'WhatsApp hides this person’s number. Once it is known, this chat joins their conversation automatically.',
+    "اكتبها بلغة واحدة. تصل إلى العميل بلغته تلقائيًا، وتبقى الأرقام والبريد كما كتبتها." => "Write it in one language. Customers get it in their own language automatically, with phone numbers and emails kept as you wrote them.",
 ];
