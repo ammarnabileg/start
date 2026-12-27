@@ -368,8 +368,49 @@ class Zernio
         return $this->request('GET', '/v1/posts', $filters);
     }
 
+    /** بصمة الملف على التخزين (الحجم وetag) دون تنزيله، أو null إن تعذّرت */
+    protected static function fileMark(string $url): ?string
+    {
+        static $c = [];
+        if (array_key_exists($url, $c)) return $c[$url];
+        if (stripos($url, 'https://') !== 0) return $c[$url] = null;
+        $ip = gethostbyname((string)parse_url($url, PHP_URL_HOST)); // الرابط قد يأتي من النموذج: لا نتصل بعناوين داخلية
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return $c[$url] = null;
+        $h = [];
+        $ch = net_curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_HEADERFUNCTION => function ($x, $l) use (&$h) {
+                $p = explode(':', $l, 2);
+                if (count($p) === 2) $h[strtolower(trim($p[0]))] = trim($p[1]);
+                return strlen($l);
+            }]);
+        curl_exec($ch);
+        $ok = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200;
+        curl_close($ch);
+        return $c[$url] = $ok && !empty($h['etag']) && (int)($h['content-length'] ?? 0) > 0 ? $h['content-length'] . '|' . $h['etag'] : null;
+    }
+
+    /** الفيديو نفسه لا يُنشر مرتين في منشور واحد، ولو رُفع مرتين برابطين مختلفين */
+    public static function uniqueMedia(array $items): array
+    {
+        $isV = function ($m) { return is_array($m) && ($m['type'] ?? '') === 'video' && !empty($m['url']); };
+        if (count(array_filter($items, $isV)) < 2) return $items;
+        $seen = []; $out = [];
+        foreach ($items as $m) {
+            if ($isV($m)) {
+                $u = 'u' . $m['url']; $k = isset($seen[$u]) ? $u : self::fileMark((string)$m['url']);
+                if ($k !== null && isset($seen[$k])) continue;
+                $seen[$u] = 1;
+                if ($k !== null) $seen[$k] = 1;
+            }
+            $out[] = $m;
+        }
+        return $out;
+    }
+
     public function createPost(array $payload): array
     {
+        if (!empty($payload['mediaItems']) && is_array($payload['mediaItems'])) $payload['mediaItems'] = self::uniqueMedia($payload['mediaItems']);
         return $this->request('POST', '/v1/posts', [], $payload);
     }
 
