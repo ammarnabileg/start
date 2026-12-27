@@ -272,7 +272,35 @@ function taws_bh_text(array $k, float $gap = 11.5): string
     foreach ($k as $t) { if ($y !== null && $y - $t[1] > $gap) break; if ($y === null || $y - $t[1] > 1.5) { $ln[] = []; $y = $t[1]; } if ($t[2] !== '.') $ln[count($ln) - 1][] = $t; }
     $o = [];
     foreach ($ln as $l) { $ar = (bool)array_filter($l, fn($t) => preg_match('/[\x{0600}-\x{06FF}\x{FB50}-\x{FEFF}]/u', $t[2])); usort($l, fn($a, $b) => $ar ? $b[0] <=> $a[0] : $a[0] <=> $b[0]); $o[] = implode(' ', array_map(fn($t) => taws_bh_ar($t[2]), $l)); }
-    return trim((string)preg_replace(['/\s+/u', '/ ([.,،)])/u', '/\(\s+/u', '/\((\d+) \(/u'], [' ', '$1', '(', '($1)'], implode(' ', $o)), " .\t");
+    return trim((string)preg_replace(['/\s+/u', '/ ([.,،)])/u', '/\(\s+/u', '/\((\d+) \(/u', '/(^|\s)ا ل(?=\p{L})/u', '/(^|\s)(الإ|الأ|الا) (?=\p{L})/u'], [' ', '$1', '(', '($1)', '$1ال', '$1$2'], implode(' ', $o)), " .\t");
+}
+
+/** أسطر عربية كُتبت في الملف حرفًا حرفًا بلا موضع: نعرف مكانها من جيرانها في ترتيب الكتابة، ونعطيها موضعًا في خليتها */
+function taws_bh_place(array $toks): array
+{
+    $o = []; $run = null; // [س، ص، نص] أو سطر بلا موضع: [null, null, نص]
+    foreach ($toks as [$x, $y, $t]) {
+        if ($y >= 1) { if ($run) { $o[] = [null, null, $run]; $run = null; } if (trim($t) !== '' && $y > 20) $o[] = [$x, $y, trim($t)]; continue; }
+        if ($x == 0 && trim($t) === '') { if ($run) $o[] = [null, null, $run]; $run = []; continue; } $run[] = [$x, $t];
+    }
+    if ($run) $o[] = [null, null, $run]; $n = count($o); $out = [];
+    foreach ($o as &$l) if ($l[0] === null) { usort($l[2], fn($a, $b) => $a[0] <=> $b[0]); $l[2] = trim((string)preg_replace('/\s+/u', ' ', implode('', array_map(fn($c) => $c[1], $l[2])))); } unset($l);
+    $sec = '/^(?:الخدمات|والمزايدات|والاستثمار|المواد|والمعدات|المواد والمعدات|الإنشاءات|والاستشارات|الهندسية|النفط|الطيران)$/u'; $typ = '/^(?:مناقصة|ممارسة|مزايدة|تجديد|تمديد|أمر|تغييري|أمر تغييري)$/u'; $skip = '/^(?:عملات أخرى|دينار بحريني|العطاء الفائز|القطاع|الموضوع|النوع|رقم المناقصة|رقم|المناقصة|م المناقصة|#)$|^مجموع الترسيات|^المجموع|البحريني:|^بالدينار|^تقرير/u';
+    $col = fn($t) => $t[0] === null ? '' : ($t[0] > 545 ? 'ser' : ($t[0] >= 460 ? 'no' : ($t[0] >= 405 ? 'typ' : ($t[0] >= 300 ? 'sub' : (preg_match('/^\d{1,2}$|^#$/', $t[2]) ? 'idx' : ($t[0] >= 250 ? 'sec' : ($t[0] >= 125 && !preg_match('/^[\d,]+\.\d+/', $t[2]) ? 'win' : 'amt')))))));
+    for ($i = 0; $i < $n; $i++) {
+        if ($o[$i][0] !== null) { $out[] = $o[$i]; continue; }
+        $t = $o[$i][2]; $r = taws_bh_ar($t); if ($r === '' || preg_match($skip, $r) || preg_match($sec, $r)) continue;
+        $k = 1; for ($j = $i + 1; $j < $n && ($o[$j][0] === null); $j++) if (!preg_match($sec, taws_bh_ar($o[$j][2])) && !preg_match($typ, taws_bh_ar($o[$j][2])) && !preg_match($skip, taws_bh_ar($o[$j][2]))) $k++;
+        if ($j >= $n) continue; $nc = $col($o[$j]); $g = 8.7;
+        $b = 1; for ($h = $i - 1; $h >= 0 && $o[$h][0] === null; $h--) { $q = taws_bh_ar($o[$h][2]); if (!preg_match($sec, $q) && !preg_match($typ, $q) && !preg_match($skip, $q)) $b++; } $pv = $h >= 0 ? $o[$h] : null; $pc = $pv ? $col($pv) : '';
+        $sy = null; for ($h = $j; $h < $n; $h++) if ($o[$h][0] !== null && $col($o[$h]) === 'ser') { $sy = $o[$h][1]; break; }
+        if ($o[$j][2] === '#') { $out[] = [440, $o[$j][1] + 16, $t]; continue; } // اسم الجهة فوق جدولها
+        if (preg_match($typ, $r)) { if ($sy !== null) $out[] = [425, $sy - (str_starts_with($r, 'تغييري') ? $g : 0), $t]; continue; }
+        if ($nc === 'sub') $out[] = [350, $o[$j][1] + $g * $k, $t];
+        elseif ($nc === 'idx' || $nc === 'win') $out[] = [160, $nc === 'win' ? $o[$j][1] + $g * $k : ($pc === 'win' ? $pv[1] - $g * $b : $o[$j][1] - $g * ($b - 1)), $t];
+        elseif (in_array($nc, ['typ', 'no', 'ser'], true) && $sy !== null) $out[] = [350, $pc === 'sub' ? $pv[1] - $g * $b : $sy - $g * ($b - 1), $t];
+    }
+    return $out;
 }
 
 /**
@@ -283,8 +311,8 @@ function taws_bh_rows(array $pages): array
 {
     $rows = []; $cli = ''; $cur = null; $tail = '';
     foreach ($pages as $toks) {
-        $lost = 0; foreach ($toks as $t) if ($t[1] < 1 && preg_match('/\p{Arabic}/u', $t[2])) $lost++; // نص عربي بلا موضع: عناوين الصفحة العربية قد تكون ناقصة
-        $toks = array_values(array_filter($toks, fn($t) => $t[1] > 20)); $ev = [];
+        $lost = 0; foreach ($toks as $t) if ($t[1] < 1 && preg_match('/\p{Arabic}/u', $t[2])) $lost++;
+        $toks = taws_bh_place($toks); $ev = [];
         foreach ($toks as $t) {
             if ($t[0] > 545 && $t[2] === '#') $ev[] = [$t[1], 'h']; elseif ($t[0] > 545 && preg_match('/^\d{1,3}$/', $t[2])) $ev[] = [$t[1], 't']; elseif ($t[0] > 232 && $t[0] < 268 && preg_match('/^\d{1,2}$/', $t[2])) $ev[] = [$t[1], 'w'];
         }
@@ -297,7 +325,6 @@ function taws_bh_rows(array $pages): array
                 if ($c) $cli = taws_bh_text($c); elseif ($tail !== '') $cli = $tail; $cur = null; $tail = '';
             } elseif ($k === 't') {
                 $tt = taws_bh_text($box(300, 402)); $ty = taws_bh_text($box(405, 460)); $no = str_replace(' ', '', taws_bh_text($box(460, 545)));
-                if ($lost && preg_match('/\p{Arabic}/u', $tt)) $tt = '';
                 $cur = ['no' => $no, 'title' => $tt, 'type' => $ty, 'client' => $cli, 'sector' => $lost ? '' : taws_bh_text($box(250, 300))];
             } elseif ($cur) {
                 $am = null; $usd = false; foreach ($toks as $t) if ($t[0] < 156 && abs($t[1] - $y) < 5) { if ($t[2] === 'USD') $usd = true; elseif (preg_match('/^([\d,]+\.\d{1,3})(\*?)$/', $t[2], $m) && (!$am || $m[2])) $am = [(float)str_replace(',', '', $m[1]), $m[2]]; }
@@ -333,7 +360,7 @@ function taws_bh_tick(int $max = 3, bool $now = false): array
         $rows = []; $r['files']++;
         if (strlen($b) < 4e6 && is_file(__DIR__ . '/../vendor/autoload.php')) try { // الأكبر من ذلك صفحات ممسوحة ضوئيًّا بلا نص
             require_once __DIR__ . '/../vendor/autoload.php'; $pg = [];
-            foreach ((new \Smalot\PdfParser\Parser())->parseContent($b)->getPages() as $p) { $k = []; foreach ($p->getDataTm() as $x) if (($t = trim((string)$x[1])) !== '') $k[] = [(float)$x[0][4], (float)$x[0][5], $t]; $pg[] = $k; }
+            foreach ((new \Smalot\PdfParser\Parser())->parseContent($b)->getPages() as $p) { $k = []; foreach ($p->getDataTm() as $x) $k[] = [(float)$x[0][4], (float)$x[0][5], (string)$x[1]]; $pg[] = $k; }
             foreach (taws_bh_rows($pg) as $x) {
                 if (!preg_match('/مناقصة|ممارسة/u', $x['type'])) continue; $e = (int)sprintf('%u', crc32($day . '|' . $x['no'] . '|' . $x['client'] . '|' . mb_strtolower($x['winner'])));
                 if (isset($rows[$e])) { $rows[$e]['v'] += $x['bhd']; continue; }
