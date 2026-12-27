@@ -33,10 +33,53 @@ function uc_smtp_ip(string $host, int $port): string
     return $ips[0];
 }
 
-function uc_mail_get(int $uid): ?array
+const UC_MAX = 5; // أقصى عدد من صناديق البريد أو أرقام واتساب للمستخدم الواحد
+/** كل صناديق المستخدم، والرئيسي أولًا. الرئيسي محفوظ في uc_mail_{uid} والبقية في uc_mails_{uid} */
+function uc_mail_all(int $uid): array
 {
-    $j = json_decode((string)decrypt_secret((string)setting('uc_mail_' . $uid, '')), true);
-    return is_array($j) && (!empty($j['host']) || ($j['type'] ?? '') === 'ms') ? $j : null;
+    $ok = function ($j) { return is_array($j) && (!empty($j['host']) || ($j['type'] ?? '') === 'ms'); };
+    $m = json_decode((string)decrypt_secret((string)setting('uc_mail_' . $uid, '')), true); $r = json_decode((string)decrypt_secret((string)setting('uc_mails_' . $uid, '')), true);
+    return array_values(array_filter(array_merge([$m], is_array($r) ? $r : []), $ok));
+}
+/** بصمة عنوان الصندوق: تُحفظ مع طلب التسعير بدل العنوان نفسه */
+function uc_mail_key(string $em): string { return substr(sha1(mb_strtolower(trim($em))), 0, 12); }
+/** $which: عنوان الصندوق أو بصمته. فارغ = الرئيسي */
+function uc_mail_get(int $uid, string $which = ''): ?array
+{
+    $all = uc_mail_all($uid); if ($which === '') return $all[0] ?? null;
+    foreach ($all as $m) if (strcasecmp((string)($m['email'] ?? ''), $which) === 0 || uc_mail_key((string)($m['email'] ?? '')) === $which) return $m;
+    return null;
+}
+/** تعديل القائمة تحت قفل، بقراءة جديدة: $fn يعيد القائمة الجديدة والرئيسي أولها */
+function uc_mail_edit(int $uid, callable $fn): array
+{
+    ai_lock('uc_mail', $uid, 5);
+    try {
+        unset($GLOBALS['__settings']); $old = uc_mail_all($uid); $new = array_values($fn($old));
+        if ($old && $new && strcasecmp((string)$old[0]['email'], (string)$new[0]['email']) !== 0 && (string)setting('uc_mail0_' . $uid, '') === '') save_setting('uc_mail0_' . $uid, uc_mail_key((string)$old[0]['email'])); // طلبات أُرسلت قبل تعدد الصناديق تبقى ردودها في الصندوق القديم
+        save_setting('uc_mail_' . $uid, $new ? encrypt_secret(json_encode($new[0], JSON_UNESCAPED_UNICODE)) : '');
+        save_setting('uc_mails_' . $uid, count($new) > 1 ? encrypt_secret(json_encode(array_slice($new, 1), JSON_UNESCAPED_UNICODE)) : '');
+        return $new;
+    } finally { ai_unlock('uc_mail', $uid); }
+}
+/** حفظ صندوق: يحل محل $was إن عُدّل، أو محل العنوان نفسه، وإلا يُضاف */
+function uc_mail_put(int $uid, array $m, string $was = ''): void
+{
+    uc_mail_edit($uid, function ($l) use ($m, $was) {
+        $at = -1; foreach ($l as $i => $x) if (strcasecmp((string)$x['email'], $was !== '' ? $was : (string)$m['email']) === 0) $at = $i;
+        if ($at < 0 && count($l) >= UC_MAX) throw new RuntimeException(t('يمكنك ربط %s كحد أقصى. ألغِ ربط أحدها أولًا.', UC_MAX));
+        if ($at < 0) $l[] = $m; else $l[$at] = $m;
+        foreach ($l as $i => $x) if ($i !== ($at < 0 ? count($l) - 1 : $at) && strcasecmp((string)$x['email'], (string)$m['email']) === 0) unset($l[$i]);
+        return $l;
+    });
+}
+function uc_mail_main(int $uid, string $em): bool
+{
+    $hit = false; uc_mail_edit($uid, function ($l) use ($em, &$hit) { foreach ($l as $i => $x) if (strcasecmp((string)$x['email'], $em) === 0) { unset($l[$i]); array_unshift($l, $x); $hit = true; break; } return $l; }); return $hit;
+}
+function uc_mail_rm(int $uid, string $em): bool
+{
+    $hit = false; uc_mail_edit($uid, function ($l) use ($em, &$hit) { return array_filter($l, function ($x) use ($em, &$hit) { $k = strcasecmp((string)$x['email'], $em) !== 0; if (!$k) $hit = true; return $k; }); }); return $hit;
 }
 
 /* ---------- Microsoft 365 (OAuth + Graph) ---------- */
@@ -89,31 +132,31 @@ function uc_ms_save(int $uid, array $tok, int $wid): array
 {
     $me = uc_ms_graph('GET', '/me', $tok['access_token']); $em = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
     $m = ['type' => 'ms', 'ws' => $wid, 'email' => $em, 'name' => (string)($me['displayName'] ?? ''), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? ''), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120, 'scope' => (string)($tok['scope'] ?? '')];
-    save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); return $m;
+    uc_mail_put($uid, $m); return $m;
 }
-function uc_ms_access(int $uid): string
+function uc_ms_access(int $uid, string $which = ''): string
 {
-    $m = uc_mail_get($uid); if (!$m || ($m['type'] ?? '') !== 'ms') throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
+    $m = uc_mail_get($uid, $which); if (!$m || ($m['type'] ?? '') !== 'ms') throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
     if ((int)$m['exp'] > time()) return $m['access'];
     $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']], (int)($m['ws'] ?? 0)); if (empty($t['refresh_token'])) $t['refresh_token'] = $m['refresh'];
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120;
-    save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); return $m['access'];
+    uc_mail_edit($uid, function ($l) use ($m) { foreach ($l as $i => $x) if (strcasecmp((string)$x['email'], (string)$m['email']) === 0) $l[$i] = $m; return $l; }); return $m['access']; // يُحدَّث مكانه، ولا يعود إن أُلغي ربطه أثناء ذلك
 }
 
-function uc_mail_config(int $uid): ?array
+function uc_mail_config(int $uid, string $which = ''): ?array
 {
-    $m = uc_mail_get($uid); if (!$m || ($m['type'] ?? '') === 'ms') return null;
+    $m = uc_mail_get($uid, $which); if (!$m || ($m['type'] ?? '') === 'ms') return null;
     return ['host' => $m['host'], 'port' => (int)$m['port'], 'secure' => $m['secure'], 'user' => $m['user'], 'pass' => $m['pass'], 'from' => $m['email'], 'from_name' => $m['name'] ?? '', 'scope' => 'user'];
 }
 
 /** إرسال من إيميل المستخدم الشخصي. $cc: قائمة إيميلات */
-function uc_mail_send(int $uid, string $to, string $subject, string $html, array $cc = []): void
+function uc_mail_send(int $uid, string $to, string $subject, string $html, array $cc = [], string $which = ''): void
 {
-    $mm = uc_mail_get($uid);
+    $mm = uc_mail_get($uid, $which);
     if ($mm && ($mm['type'] ?? '') === 'ms') { $ccl = array_values(array_filter(array_unique(array_map('trim', $cc)), function ($e) use ($to) { return filter_var($e, FILTER_VALIDATE_EMAIL) && strcasecmp($e, $to) !== 0; }));
-        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => [['emailAddress' => ['address' => $to]]],
+        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid, $which), ['message' => ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => [['emailAddress' => ['address' => $to]]],
             'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $ccl)], 'saveToSentItems' => true]); return; }
-    $c = uc_mail_config($uid); if (!$c) throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
+    $c = uc_mail_config($uid, $which); if (!$c) throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
     $enc = function ($s) { return '=?UTF-8?B?' . base64_encode($s) . '?='; };
     $cc = array_values(array_filter(array_unique(array_map('trim', $cc)), function ($e) use ($to) { return filter_var($e, FILTER_VALIDATE_EMAIL) && strcasecmp($e, $to) !== 0; }));
     $h = ['MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', 'From: ' . ($c['from_name'] !== '' ? $enc($c['from_name']) . ' ' : '') . '<' . $c['from'] . '>',
@@ -125,7 +168,18 @@ function uc_mail_send(int $uid, string $to, string $subject, string $html, array
 
 /* ---------- واتساب شخصي ---------- */
 function uc_wa_ready(): bool { return function_exists('wa_agent_cfg') && wa_agent_cfg()['url'] !== '' && decrypt_secret((string)setting('wa_evo_global', '')) !== ''; }
-function uc_wa_instance(int $uid): string { return 'aipush_u' . $uid; }
+/** الخط: رقم المستخدم «12» لأول رقم، ثم «12_2» إلى «12_5» لبقية أرقامه. وأي نص آخر = اسم جلسة كما هو */
+function uc_wa_instance($line): string { return preg_match('/^\d+(_[2-9])?$/', (string)$line) ? 'aipush_u' . $line : (string)$line; }
+function uc_wa_slots(int $uid): array { $o = [(string)$uid]; for ($i = 2; $i <= UC_MAX; $i++) $o[] = $uid . '_' . $i; return $o; }
+/** أرقام المستخدم المربوطة، والرئيسي أولًا: [['id' => الخط, 'number' => .., 'main' => bool]] */
+function uc_wa_mine(int $uid): array
+{
+    $o = []; $main = (string)setting('uc_wa_main_' . $uid, '');
+    foreach (uc_wa_slots($uid) as $s) if (($n = (string)setting('uc_wa_num_' . $s, '')) !== '') $o[] = ['id' => $s, 'number' => $n, 'main' => $s === $main];
+    usort($o, function ($a, $b) { return $b['main'] <=> $a['main']; }); if ($o) $o[0]['main'] = true; return $o;
+}
+/** الخط المطلوب إن كان من أرقام هذا المستخدم، وإلا الرئيسي. '' = لا رقم مربوط */
+function uc_wa_own_line(int $uid, $want = ''): string { $l = uc_wa_mine($uid); foreach ($l as $x) if (is_string($want) && $x['id'] === $want) return $x['id']; return $l[0]['id'] ?? ''; }
 
 function uc_wa_api(string $method, string $path, ?array $body = null, ?string $key = null): array
 {
@@ -141,7 +195,7 @@ function uc_wa_api(string $method, string $path, ?array $body = null, ?string $k
 }
 
 /** يبدأ الربط ويرجع صورة QR (base64) أو 'open' لو متصل */
-function uc_wa_connect(int $uid): array
+function uc_wa_connect($uid): array
 {
     $inst = uc_wa_instance($uid);
     try { $s = uc_wa_api('GET', '/instance/connectionState/' . $inst); if (($s['instance']['state'] ?? '') === 'open') return ['state' => 'open']; }
@@ -150,7 +204,7 @@ function uc_wa_connect(int $uid): array
     return ['state' => 'qr', 'qr' => (string)($q['base64'] ?? ''), 'code' => (string)($q['pairingCode'] ?? '')];
 }
 
-function uc_wa_state(int $uid): array
+function uc_wa_state($uid): array
 {
     try { $s = uc_wa_api('GET', '/instance/connectionState/' . uc_wa_instance($uid)); $st = (string)($s['instance']['state'] ?? 'close'); }
     catch (Throwable $e) { return ['state' => 'none', 'gone' => (int)$e->getCode() === 404]; }
@@ -161,7 +215,7 @@ function uc_wa_state(int $uid): array
 }
 
 /** يفصل الرقم فعليًا. 404 = الجلسة غير موجودة أصلًا، وأي خطأ آخر يعني أن الرقم ما زال مربوطًا فلا نقول إنه فُصل */
-function uc_wa_disconnect(int $uid): void
+function uc_wa_disconnect($uid): void
 {
     $inst = uc_wa_instance($uid);
     foreach (glob(sys_get_temp_dir() . '/ucm/ucm_' . $inst . '_*') ?: [] as $f) @unlink($f); // ملفات المحادثات الشخصية لا تبقى بعد فصل الرقم
@@ -170,7 +224,7 @@ function uc_wa_disconnect(int $uid): void
     save_setting('uc_wa_num_' . $uid, ''); save_setting('uc_wa_lid_' . $uid, '');
 }
 
-function uc_wa_send(int $uid, string $phone, string $text): void
+function uc_wa_send($uid, string $phone, string $text): void
 {
     $n = preg_replace('/\D+/', '', $phone); if (strlen($n) < 8 || strlen($n) > 15) throw new RuntimeException(t('رقم واتساب غير صحيح.'));
     if (trim($text) === '' || mb_strlen($text) > 4096) throw new RuntimeException(t('نص الرسالة فارغ أو أطول من %s حرف.', 4096));
@@ -178,11 +232,11 @@ function uc_wa_send(int $uid, string $phone, string $text): void
 }
 
 /** صندوق صاحب الرقم: خطه وحده، دون جلب خطوط بقية المستخدمين. null = الخدمة لا ترد */
-function uc_wa_my_line(int $uid): ?array
+function uc_wa_my_line($uid): ?array
 {
     if (!uc_wa_ready()) return null;
     $s = uc_wa_state($uid); if ($s['state'] === 'none' && empty($s['gone'])) return null; // «غير موجود» = يحتاج إعادة ربط، أما عدم الرد فعطل مؤقت
-    return ['uid' => $uid, 'inst' => uc_wa_instance($uid), 'name' => (string)(current_user()['name'] ?? ''), 'ws' => '', 'number' => (string)($s['number'] ?? ''), 'open' => $s['state'] === 'open'];
+    return ['uid' => (string)$uid, 'inst' => uc_wa_instance($uid), 'name' => (string)(current_user()['name'] ?? ''), 'ws' => '', 'number' => (string)($s['number'] ?? ''), 'open' => $s['state'] === 'open'];
 }
 /** أنواع تُعرض داخل المتصفح بأمان. غيرها (HTML وSVG) يُنزَّل فقط: ملف من عميل لا يعمل كصفحة من المنصة */
 function uc_wa_inline_mime(string $mime): bool
@@ -196,11 +250,11 @@ function uc_wa_lines(): array
     if (!uc_wa_ready()) return [];
     try { $all = uc_wa_api('GET', '/instance/fetchInstances'); } catch (Throwable $e) { return []; }
     $out = [];
-    foreach ($all as $i) { $n = (string)($i['name'] ?? $i['instance']['instanceName'] ?? ''); if (!preg_match('/^aipush_u(\d+)$/', $n, $m)) continue;
-        $st = (string)($i['connectionStatus'] ?? $i['instance']['status'] ?? ''); $uid = (int)$m[1];
+    foreach ($all as $i) { $n = (string)($i['name'] ?? $i['instance']['instanceName'] ?? ''); if (!preg_match('/^aipush_u((\d+)(?:_[2-9])?)$/', $n, $m)) continue;
+        $st = (string)($i['connectionStatus'] ?? $i['instance']['status'] ?? ''); $uid = (int)$m[2]; $lid = $m[1];
         $u = db()->prepare('SELECT name, email FROM users WHERE id = ?'); $u->execute([$uid]); $u = $u->fetch() ?: ['name' => '#' . $uid, 'email' => ''];
         $w = db()->prepare('SELECT w.name FROM workspace_users m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = ? LIMIT 1'); try { $w->execute([$uid]); $wn = (string)$w->fetchColumn(); } catch (Throwable $e) { $wn = ''; }
-        $out[] = ['uid' => $uid, 'inst' => $n, 'name' => $u['name'], 'ws' => $wn, 'number' => preg_replace('/\D+/', '', (string)($i['ownerJid'] ?? '')) ?: (string)setting('uc_wa_num_' . $uid, ''), 'open' => $st === 'open'];
+        $out[] = ['uid' => $lid, 'inst' => $n, 'name' => $u['name'], 'ws' => $wn, 'number' => preg_replace('/\D+/', '', (string)($i['ownerJid'] ?? '')) ?: (string)setting('uc_wa_num_' . $lid, ''), 'open' => $st === 'open'];
     }
     return $out;
 }
@@ -252,7 +306,7 @@ function uc_wa_merge_chats(array $rows, array &$map, ?callable $lookup = null): 
     return $out;
 }
 
-function uc_wa_chats(int $uid, string $q = ''): array
+function uc_wa_chats($uid, string $q = ''): array
 {
     try { $r = uc_wa_api('POST', '/chat/findChats/' . uc_wa_instance($uid), []); } catch (Throwable $e) { $GLOBALS['uc_wa_err'] = true; return []; }
     $key = 'uc_wa_lid_' . $uid; $sv = json_decode((string)setting($key, ''), true) ?: []; $map = (array)($sv['map'] ?? []); $miss = (array)($sv['miss'] ?? []); $names = (array)($sv['names'] ?? []); $was = [$map, $miss, $names]; $left = 4;
@@ -273,7 +327,7 @@ function uc_wa_chats(int $uid, string $q = ''): array
 }
 
 /** رقم معرّف مخفي عُرف لاحقًا. '' = لم يُعرف بعد */
-function uc_wa_lid_phone(int $uid, string $jid): string { $sv = json_decode((string)setting('uc_wa_lid_' . $uid, ''), true) ?: []; return (string)($sv['map'][$jid] ?? ''); }
+function uc_wa_lid_phone($uid, string $jid): string { $sv = json_decode((string)setting('uc_wa_lid_' . $uid, ''), true) ?: []; return (string)($sv['map'][$jid] ?? ''); }
 
 /** رسائل الشخص من كل معرّفاته، مرتبة وبلا تكرار */
 function uc_wa_messages_all($uid, array $jids): array
@@ -287,7 +341,7 @@ function uc_wa_messages_all($uid, array $jids): array
 
 function uc_wa_messages($uid, string $phone): array
 {
-    $inst = is_string($uid) ? $uid : uc_wa_instance((int)$uid);
+    $inst = uc_wa_instance($uid);
     try { $r = uc_wa_api('POST', '/chat/findMessages/' . $inst, ['where' => ['key' => ['remoteJid' => strpos($phone, '@') !== false ? $phone : $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { $GLOBALS['uc_wa_err'] = true; return []; }
     $rec = $r['messages']['records'] ?? $r['records'] ?? (array_is_list($r) ? $r : []);
     $out = [];
@@ -306,7 +360,7 @@ function uc_wa_messages($uid, string $phone): array
 /** ملف وسائط رسالة (ملصق/صورة/صوت/فيديو/مستند) كبايتات + نوعه */
 function uc_wa_media($uid, string $msgId): ?array
 {
-    $inst = is_string($uid) ? $uid : uc_wa_instance((int)$uid);
+    $inst = uc_wa_instance($uid);
     $k = 'ucm_' . $inst . '_' . preg_replace('/[^A-Za-z0-9]/', '', $msgId); $dir = sys_get_temp_dir() . '/ucm'; @mkdir($dir, 0700, true); $f = $dir . '/' . $k;
     if ($msgId === '' || strlen($k) > 200) return null;
     if (mt_rand(1, 50) === 1) foreach (glob($dir . '/ucm_*') ?: [] as $o) if (@filemtime($o) < time() - 7 * 86400) @unlink($o);

@@ -32,10 +32,11 @@ function vi_open(?int $wid = null): array
     $q = db()->prepare("SELECT id, workspace_id, user_id, sender, results, created_at FROM vendor_rfqs WHERE status IN ('waiting', 'quoted') AND created_at > ?" . ($wid ? ' AND workspace_id = ?' : '') . ' ORDER BY id');
     $q->execute($wid ? [date('Y-m-d H:i:s', time() - 60 * 86400), $wid] : [date('Y-m-d H:i:s', time() - 60 * 86400)]); $boxes = [];
     foreach ($q->fetchAll() as $r) {
-        $k = (int)$r['workspace_id'] . ':' . ($r['sender'] === 'personal' ? 'u' . (int)$r['user_id'] : 'co');
+        $k0 = (int)$r['workspace_id'] . ':' . ($r['sender'] === 'personal' ? 'u' . (int)$r['user_id'] : 'co');
         foreach (json_decode((string)$r['results'], true) ?: [] as $c) {
             if (empty($c['ok']) || empty($c['ref'])) continue; $t = [(int)$r['id'], (int)$c['id']];
-            $boxes[$k] = $boxes[$k] ?? ['wid' => (int)$r['workspace_id'], 'uid' => $r['sender'] === 'personal' ? (int)$r['user_id'] : 0, 'since' => strtotime((string)$r['created_at']), 'codes' => [], 'mids' => []];
+            $bx = $r['sender'] === 'personal' ? (string)($c['box'] ?? '') : ''; $k = $k0 . ($bx !== '' ? ':' . $bx : ''); // لكل صندوق شخصي أُرسل منه فحصه
+            $boxes[$k] = $boxes[$k] ?? ['em' => $bx, 'wid' => (int)$r['workspace_id'], 'uid' => $r['sender'] === 'personal' ? (int)$r['user_id'] : 0, 'since' => strtotime((string)$r['created_at']), 'codes' => [], 'mids' => []];
             $boxes[$k]['since'] = min($boxes[$k]['since'], strtotime((string)$r['created_at'])); $boxes[$k]['codes'][strtoupper((string)$c['ref'])] = $t;
             if (!empty($c['mid'])) $boxes[$k]['mids'][vi_mid((string)$c['mid'])] = $t;
         }
@@ -168,8 +169,8 @@ function vi_imap_fetch(array $c, array $box): array
 /* ---------- Microsoft 365 (Graph) ---------- */
 function vi_ms_fetch(int $uid, array $box): array
 {
-    $m = uc_mail_get($uid); if (!$m || stripos((string)($m['scope'] ?? ''), 'Mail.Read') === false) throw new RuntimeException(t('أعد ربط بريد Microsoft من «حسابي» للسماح بقراءة الردود.'));
-    $tok = uc_ms_access($uid); $out = []; $path = '/me/mailFolders/inbox/messages?$top=50&$orderby=receivedDateTime%20desc&$select=id,subject,from,internetMessageId,receivedDateTime,hasAttachments,body,internetMessageHeaders&$filter=' . rawurlencode('receivedDateTime ge ' . gmdate('Y-m-d\TH:i:s\Z', $box['since'] - 86400));
+    $m = vi_box_mail($uid, (string)($box['em'] ?? '')); if (!$m || stripos((string)($m['scope'] ?? ''), 'Mail.Read') === false) throw new RuntimeException(t('أعد ربط بريد Microsoft من «حسابي» للسماح بقراءة الردود.'));
+    $tok = uc_ms_access($uid, (string)$m['email']); $out = []; $path = '/me/mailFolders/inbox/messages?$top=50&$orderby=receivedDateTime%20desc&$select=id,subject,from,internetMessageId,receivedDateTime,hasAttachments,body,internetMessageHeaders&$filter=' . rawurlencode('receivedDateTime ge ' . gmdate('Y-m-d\TH:i:s\Z', $box['since'] - 86400));
     for ($pg = 0; $pg < 6 && $path; $pg++) {
         $j = uc_ms_graph('GET', $path, $tok); $path = isset($j['@odata.nextLink']) ? (string)preg_replace('#^https://graph\.microsoft\.com/v1\.0#', '', (string)$j['@odata.nextLink']) : '';
         foreach ((array)($j['value'] ?? []) as $x) {
@@ -189,10 +190,16 @@ function vi_ms_fetch(int $uid, array $box): array
     return $out;
 }
 
-/** هل يمكن قراءة ردود هذا الصندوق؟ يعيد [type, cfg|null, label, سبب التعذّر] */
-function vi_box_how(int $wid, int $uid): array
+/** الصندوق الشخصي الذي أُرسل منه الطلب. بلا بصمة = طلب قديم: الصندوق الرئيسي وقتها */
+function vi_box_mail(int $uid, string $em): ?array
 {
-    if ($uid) { $m = uc_mail_get($uid); if (!$m) return ['', null, '', t('لا يوجد بريد شخصي مربوط.')];
+    if ($em !== '') return uc_mail_get($uid, $em);
+    $z = (string)setting('uc_mail0_' . $uid, ''); return ($z !== '' ? uc_mail_get($uid, $z) : null) ?: uc_mail_get($uid);
+}
+/** هل يمكن قراءة ردود هذا الصندوق؟ يعيد [type, cfg|null, label, سبب التعذّر] */
+function vi_box_how(int $wid, int $uid, string $em = ''): array
+{
+    if ($uid) { $m = vi_box_mail($uid, $em); if (!$m) return ['', null, '', $em !== '' && uc_mail_get($uid) ? t('أُلغي ربط البريد الذي أُرسل منه هذا الطلب. أعد ربطه من «حسابي».') : t('لا يوجد بريد شخصي مربوط.')];
         if (($m['type'] ?? '') === 'ms') return ['ms', null, (string)$m['email'], stripos((string)($m['scope'] ?? ''), 'Mail.Read') === false ? t('أعد ربط بريد Microsoft من «حسابي» للسماح بقراءة الردود.') : ''];
         return ['imap', ['host' => (string)$m['host'], 'user' => (string)$m['user'], 'pass' => (string)$m['pass']], (string)($m['email'] ?? $m['user']), '']; }
     $w = function_exists('connector') ? connector('smtp', $wid) : null; $cr = $w['credentials'] ?? [];
@@ -216,7 +223,7 @@ function vi_tick(?int $wid = null, bool $force = false, ?int $onlyUid = null): a
         if (!$force && !empty($last['err']) && (int)($last['at'] ?? 0) > time() - 86400) continue; // فشل الفتح (كلمة مرور مثلًا): لا نكرر المحاولة كل ساعة، بل مرة يوميًّا أو عند ضغط الزر
         $st = ['at' => time(), 'ok' => 0, 'n' => 0, 'err' => '', 'box' => ''];
         try {
-            [$type, $cfg, $label, $why] = vi_box_how($box['wid'], $box['uid']); $st['box'] = $label;
+            [$type, $cfg, $label, $why] = vi_box_how($box['wid'], $box['uid'], (string)($box['em'] ?? '')); $st['box'] = $label;
             if ($why !== '' || $type === '') throw new RuntimeException($why ?: t('لا يوجد بريد مربوط.'));
             $msgs = $type === 'ms' ? vi_ms_fetch($box['uid'], $box) : vi_imap_fetch($cfg, $box);
             $by = []; foreach ($msgs as $m) { try { $n1 = vi_store($box['wid'], $m['hit'][0], $m['hit'][1], $m); $st['n'] += $n1; if ($n1) $by[$m['hit'][0]] = ($by[$m['hit'][0]] ?? 0) + 1; } catch (Throwable $e) {} }
@@ -233,9 +240,9 @@ function vi_tick(?int $wid = null, bool $force = false, ?int $onlyUid = null): a
     return $sum;
 }
 /** حالة آخر فحص لصندوق طلب معيّن، لعرضها في نافذة الطلب */
-function vi_status(int $wid, int $uid, string $sender): array
+function vi_status(int $wid, int $uid, string $sender, string $em = ''): array
 {
-    $u = $sender === 'personal' ? $uid : 0; [$type, , $label, $why] = vi_box_how($wid, $u);
-    $last = json_decode((string)setting('rfq_inbox_' . $wid . '_' . ($u ? 'u' . $u : 'co'), ''), true) ?: [];
+    $u = $sender === 'personal' ? $uid : 0; [$type, , $label, $why] = vi_box_how($wid, $u, $u ? $em : '');
+    $last = json_decode((string)setting('rfq_inbox_' . $wid . '_' . ($u ? 'u' . $u . ($em !== '' ? '_' . $em : '') : 'co'), ''), true) ?: [];
     return ['can' => $type !== '' && $why === '', 'box' => $label, 'why' => $why, 'at' => (int)($last['at'] ?? 0), 'ok' => (int)($last['ok'] ?? 0), 'err' => (string)($last['err'] ?? '')];
 }
