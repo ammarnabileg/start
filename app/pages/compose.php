@@ -1325,7 +1325,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
     </div>
     <script>
     (function () {
-      var modal = document.getElementById('cp-bank'), btn = document.getElementById('cp-bank-btn'), listEl = document.getElementById('cp-bank-list'), q = document.getElementById('cp-bank-q');
+      var modal = document.getElementById('cp-bank'), btn = document.getElementById('cp-bank-btn'), listEl = document.getElementById('cp-bank-list'), q = document.getElementById('cp-bank-q'); document.body.appendChild(modal); // فوق الشريط العلوي والقائمة
       if (!btn || !modal) return;
       var form = document.getElementById('content').form, items = [], loaded = false;
       function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -1348,16 +1348,18 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         if (!vis.length) { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-ink-400 py-8">' + esc(items.length ? '<?= e(t('لا نتائج.')) ?>' : '<?= e(t('المخزون فارغ. اعتمد منشورات من «إنشاء المحتوى».')) ?>') + '</p>'; return; }
         listEl.innerHTML = vis.map(function (i) {
           var m = (i.media || [])[0];
-          return '<article class="rounded-xl border border-ink-200 p-3 flex flex-col gap-2" data-id="' + i.id + '">'
-            + '<div class="flex gap-2">'
-            + (m ? '<img src="' + esc(m.thumb || m.url) + '" class="w-14 h-14 rounded-lg object-cover border border-ink-200 shrink-0" alt="">' : '')
-            + '<div class="min-w-0"><b class="block text-sm truncate">' + esc(i.title || '-') + '</b><span class="text-[11px] text-ink-400">' + esc(i.plan || '') + (i.media && i.media.length ? ' · ' + i.media.length + ' <?= e(t('ملف')) ?>' : '') + '</span></div></div>'
-            + '<p class="text-xs text-ink-600 line-clamp-3 whitespace-pre-wrap break-words">' + esc((i.linkedin || i.x || '').slice(0, 240)) + '</p>'
-            + '<div class="flex flex-wrap gap-1.5 mt-auto pt-1">'
-            + '<button type="button" data-pick="linkedin" class="btn-primary !py-1 !px-3 text-xs"><?= e(t('استخدم النص الطويل')) ?></button>'
-            + (i.x ? '<button type="button" data-pick="x" class="btn-ghost !py-1 !px-3 text-xs"><?= e(t('النص القصير')) ?></button>' : '')
+          var v = m && m.kind === 'video', n = (i.media || []).length, txt = i.linkedin || i.x || '';
+          return '<article class="cpb" data-id="' + i.id + '">'
+            + '<div class="flex gap-3">'
+            + (m ? '<span class="cpb-th">' + (v ? '<video src="' + esc(m.url) + '#t=0.5" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video><i><?= ui_icon('play', 'w-3.5 h-3.5') ?></i>' : '<img src="' + esc(m.thumb || m.url) + '" alt="" loading="lazy">') + '</span>' : '')
+            + '<div class="min-w-0 flex-1"><b class="cpb-t" dir="auto">' + esc(i.title || txt.split('\n')[0].slice(0, 90) || '-') + '</b><div class="cpb-m">' + (n ? '<span>' + (n > 1 ? n + ' <?= e(t('ملفات')) ?>' : (v ? '<?= e(t('فيديو')) ?>' : '<?= e(t('صورة')) ?>')) + '</span>' : '') + (i.plan ? '<bdi title="' + esc(i.plan) + '">' + esc(i.plan) + '</bdi>' : '') + '</div></div></div>'
+            + '<p class="cpb-x" dir="auto">' + esc(txt.slice(0, 260)) + '</p>'
+            + '<div class="flex flex-wrap items-center gap-2 mt-auto pt-1">'
+            + (i.linkedin || !i.x ? '<button type="button" data-pick="linkedin" class="btn-primary !py-1.5 !px-3 text-xs"><?= e(t('استخدم النص الطويل')) ?></button>' : '')
+            + (i.x ? '<button type="button" data-pick="x" class="btn-ghost !py-1.5 !px-3 text-xs"><?= e(t('النص القصير')) ?></button>' : '')
             + '</div></article>';
         }).join('');
+        listEl.querySelectorAll('.cpb-th img, .cpb-th video').forEach(function (x) { x.addEventListener('error', function () { x.remove(); }, { once: true }); }); // ملف لا يُعرض: يبقى المربع الرمادي بلا صورة مكسورة
       }
       function pick(it, which) {
         var ta = document.getElementById('content');
