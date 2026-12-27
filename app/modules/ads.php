@@ -897,11 +897,7 @@ function ads_reject_help(string $why): string
         'housing|employment|special ad categor(?:y|ies)|credit (?:opportunit(?:y|ies)|ad|offer)s?' => t('الإعلان عن سكن أو توظيف أو تمويل، وله فئة خاصة يجب اختيارها عند إنشاء الحملة.'),
         'trademarks?|copyright(?:ed)?|intellectual property|third[- ]party (?:content|infringement|rights)' => t('في الإعلان علامة أو صورة أو موسيقى مملوكة لغيرك. استبدلها أو أرفق ما يثبت حقك فيها.'),
         'misleading|deceptive|false (?:claim|information|promise)s?|unrealistic|sensational' => t('ترى المنصة في الإعلان وعدًا مبالغًا فيه. خفف الأرقام والوعود واذكر ما تستطيع إثباته.'),
-<<<<<<< HEAD
         'payment method|payments? (?:failed|declined)|billing|unpaid|account (?:is )?(?:disabled|restricted)' => t('حساب الإعلانات أو الدفع، لا الإعلان نفسه. راجعه في مدير الإعلانات.'),
-=======
-        'payment method|payments? (?:failed|declined)|billing|unpaid|account (?:is )?(?:disabled|restricted)' => t('السبب في حساب الإعلانات أو الدفع لا في الإعلان نفسه. راجعه في مدير الإعلانات.'),
->>>>>>> main
         'grammar|punctuation|capitali[sz]ation|symbols?' => t('المشكلة في كتابة النص: رموز أو أحرف كبيرة أو علامات زائدة. اكتبه بصيغة عادية.'),
         'landing page|destination url|non[- ]functional|broken link|(?:page|url|link) (?:is )?(?:not working|not accessible|does not work|doesn\'t work)' => t('المشكلة في صفحة الهبوط: لا تفتح، أو لا تطابق الإعلان. افتح الرابط من جوالك وتأكد منه ثم أعد الإرسال.'),
     ] as $re => $m) if (preg_match('/\b(?:' . $re . ')\b/u', $w)) return $m;
