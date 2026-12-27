@@ -23,7 +23,7 @@
     rs[0].closest('label').before(box); rs.forEach(function (r) { r.closest('label').classList.add('abx-hide'); r.tabIndex = -1; r.addEventListener('change', function () { sy(); }); }); grp(box, LB[name]); var sy = function () { var c = rs.filter(function (x) { return x.checked; })[0]; mark(box, 0, c ? c.value : ''); }; syncs.push(sy); sy();
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; var r = rs.filter(function (x) { return x.value === b.dataset.v; })[0]; r.checked = true; fire(r); }); }
   // الحساب
-  cards(form.querySelector('#adcTarget'), { cls: 'acc', label: function (o) { return o.dataset.name || o.text; }, sub: function (o) { var c = o.value.split('|')[2]; return c ? U.cur + ' ' + c : ''; } });
+  cards(form.querySelector('#adcTarget'), { cls: 'acc', label: function (o) { return o.dataset.name || o.text; }, sub: function (o) { var c = o.value.split('|')[2]; return (c ? U.cur + ' ' + c + ' · ' : '') + (o.dataset.acc || ''); } });
   // الهدف
   var GM = { engagement: ['heart', '#078A4C'], traffic: ['pointer', '#078A4C'], awareness: ['eye', '#078A4C'], reach: ['eye', '#078A4C'], video_views: ['play', '#ea580c'], video: ['play', '#ea580c'], leads: ['users', '#147A4D'], lead_generation: ['users', '#147A4D'], messages: ['chat', '#078A4C'], conversions: ['target', '#147A4D'], sales: ['wallet', '#147A4D'], app_installs: ['grid', '#5C6862'] };
   cards(form.querySelector('select[name=goal]'), { cls: 'goal', map: GM });

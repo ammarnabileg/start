@@ -251,6 +251,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 // ---- «اقترح من عملائي»: استهداف لينكدإن من ملف عملاء الـ CRM
 if (($_GET['ajax'] ?? '') === 'icp') { header('Content-Type: application/json; charset=utf-8'); echo json_encode(ab_icp_targeting(), JSON_UNESCAPED_UNICODE); exit; }
 // ---- الجماهير المخصصة (قراءة بس)
+// النماذج والـ Pixel من الحساب نفسه: قراءة فقط
+if (in_array($_GET['ajax'] ?? '', ['forms', 'pixels'], true) && $z) {
+    header('Content-Type: application/json; charset=utf-8'); $b = ab_get($wid, (int)($_GET['id'] ?? 0)); $out = []; $er = ''; session_write_close();
+    if ($b && ab_allowed($b)) try {
+        $cn = (string)$b['data']['connId']; $ac = (string)$b['data']['adAccountId'];
+        foreach ($_GET['ajax'] === 'forms' ? (array)(ads_lead_forms($z, $cn, $b['data']['platform'] === 'linkedin' ? $ac : null)['forms'] ?? []) : ads_pixels($z, $cn, $ac) as $x) { $i = (string)($x['id'] ?? $x['pixelId'] ?? ''); if ($i !== '') $out[] = ['id' => $i, 'name' => (string)($x['name'] ?? $i)]; }
+    } catch (Throwable $e) { $er = ads_err($e); }
+    echo json_encode(['items' => $out, 'error' => $er], JSON_UNESCAPED_UNICODE); exit;
+}
 if (($_GET['ajax'] ?? '') === 'audiences' && $z) {
     header('Content-Type: application/json; charset=utf-8');
     $b = ab_get($wid, (int)($_GET['id'] ?? 0)); $out = []; $aErr = '';
@@ -360,7 +369,8 @@ $build = $id ? ab_get($wid, $id) : null;
 if ($id && (!$build || !ab_allowed($build))) { flash('error', t('المشروع مش موجود')); redirect(url('ad_builder')); }
 $list = $id ? [] : ab_list($wid);
 
-$abLink = $build && $targets ? ab_relink($wid, $build, $targets) : ($build && !$apiError && !$accErrs ? 'lost' : '');
+$abLink = $build && $targets ? ab_relink($wid, $build, $targets) : '';
+if ($build && $abLink === '' && $z && !$apiError) { try { if (!in_array((string)$build['data']['connId'], array_map(function ($c) { return (string)($c['_id'] ?? ''); }, ads_connections($z)), true)) $abLink = 'lost'; } catch (Throwable $ex) {} }
 render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiError, $accErrs, $targets, $build, $list, $abLink) {
     if (!$z) { no_api_box(); return; }
     if (!$build): ?>
@@ -370,7 +380,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
       <section class="card p-5">
         <div class="ui-head"><div><h2><?= e(t('حملة جديدة')) ?></h2>
           <p><?= e(t('ابني حملة فيها أكتر من مجموعة إعلانية، وفي كل مجموعة أكتر من إعلان. بيتحفظ لوحده، ومش بيتطلق غير بعد مراجعتك وموافقتك.')) ?></p></div></div>
-        <?php if (!$targets): ?><p class="text-sm text-ink-600"><?= e(t('مفيش حسابات إعلانات شغالة.')) ?> <a class="link" href="<?= e(url('ad_builder')) ?>"><?= e(t('اربط حساب')) ?></a></p>
+        <?php if (!$targets): ?><p class="text-sm text-ink-600"><?= e(t('مفيش حسابات إعلانات شغالة.')) ?> <a class="link" href="<?= e(url('connectors')) ?>"><?= e(t('اربط حساب')) ?></a></p>
         <?php else: ?>
         <form method="post" id="ab-new" data-aimsg="<?= e(t('الذكاء الاصطناعي يقرأ ملف شركتك…')) ?>" data-ai1="<?= e(t('يحلّل الجمهور')) ?>" data-ai2="<?= e(t('يكتب النصوص')) ?>" data-ai3="<?= e(t('يبني الإعلانات')) ?>" class="space-y-5" data-wizard>
           <?= csrf_field() ?><input type="hidden" name="action" value="new">
@@ -379,7 +389,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
             <?php foreach ($targets as $i => $t): $pf = ab_platform_of((string)($t['conn']['platform'] ?? '')); ?>
               <label class="cp-acc !flex-row !items-center !text-start gap-3"><input type="radio" name="target" class="sr-only" data-pf="<?= e($pf) ?>" <?= $i ? '' : 'checked' ?> required value="<?= e($t['conn']['_id'] . '|' . $t['acc']['id']) ?>">
                 <span class="w-10 h-10 rounded-xl bg-ink-50 grid place-items-center shrink-0"><?= platform_icon((string)($t['conn']['platform'] ?? ''), 'w-6 h-6') ?></span>
-                <span class="min-w-0 flex-1"><b class="block text-sm text-ink-900 truncate"><?= e($t['acc']['name'] ?? $t['acc']['id']) ?></b><span class="text-[11px] text-ink-500"><?= e(ab_platform_label($pf)) ?> · <span dir="ltr"><?= e($t['acc']['currency'] ?? '') ?></span></span><?php if (($via = ads_target_via($targets, $t)) !== ''): ?><span class="block text-[11px] text-ink-700"><?= e($via) ?></span><?php endif; ?></span>
+                <span class="min-w-0 flex-1"><b class="block text-sm text-ink-900 truncate"><?= e($t['acc']['name'] ?? $t['acc']['id']) ?></b><span class="text-[11px] text-ink-500"><?= e(ab_platform_label($pf)) ?> · <span dir="ltr"><?= e(trim(($t['acc']['currency'] ?? '') . ' · ' . $t['acc']['id'], ' ·')) ?></span></span><?php if (($via = ads_target_via($targets, $t)) !== ''): ?><span class="block text-[11px] text-ink-700"><?= e($via) ?></span><?php endif; ?></span>
                 <span class="cp-ok !static" aria-hidden="true">✓</span></label>
             <?php endforeach; ?></div></div>
           <div data-wz-step="2"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">2</span><?= e(t('هدف الحملة')) ?></b>
@@ -455,7 +465,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           foreach ($list as $r): $s = $stl[$r['state']] ?? [$r['state'], 'bg-ink-100']; if ($r['state'] === 'failed' && !$r['started']) $s = [t('فشل الإطلاق: لم يُنشأ شيء'), 'bg-red-50 text-red-700']; ?>
             <div class="ab-proj card p-4 flex flex-col gap-3 hover:shadow-md hover:border-brand-300 transition" data-id="<?= (int)$r['id'] ?>">
               <div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-ink-50 grid place-items-center shrink-0"><?= platform_icon($r['platform'] === 'meta' ? 'facebook' : (string)$r['platform'], 'w-5 h-5') ?></span>
-                <a href="<?= e(url('ad_builder', ['id' => $r['id']])) ?>" class="min-w-0 flex-1"><b class="block text-ink-900 truncate hover:underline"><?= e($r['name']) ?></b><span class="text-[11px] text-ink-500"><?= e(ab_platform_label($r['platform'])) ?> · <?= e(fmt_date($r['updated_at'], 'd/m h:i A')) ?></span></a>
+                <a href="<?= e(url('ad_builder', ['id' => $r['id']])) ?>" class="min-w-0 flex-1"><b class="block text-ink-900 truncate hover:underline"><?= e($r['name']) ?></b><span class="text-[11px] text-ink-500"><?= e(ab_platform_label(ab_platform_of((string)$r['platform']))) ?> · <?= e(fmt_date($r['updated_at'], 'd/m h:i A')) ?></span></a>
                 <span class="mk-pill <?= $s[1] ?>"><?= e($s[0]) ?></span></div>
               <div class="flex items-center gap-2 pt-2 border-t border-ink-100"><a href="<?= e(url('ad_builder', ['id' => $r['id']])) ?>" class="btn-primary !py-1 !text-xs"><?= e(t('افتح')) ?></a>
                 <button type="button" data-ab="duplicate" class="btn-ghost !py-1 !text-xs"><?= ui_icon('copy', 'w-3.5 h-3.5') ?><?= e(t('نسخ')) ?></button>
@@ -484,11 +494,11 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     $others = array_values(array_filter($targets, function ($t) use ($d) { return ab_platform_of((string)($t['conn']['platform'] ?? '')) === (string)$d['platform'] && ($t['conn']['_id'] . '|' . $t['acc']['id']) !== ($d['connId'] . '|' . $d['adAccountId']); }));
     if ($abLink === 'lost' && !ab_started($build)): $same = array_values(array_filter($targets, function ($t) use ($d) { return ab_platform_of((string)($t['conn']['platform'] ?? '')) === (string)$d['platform'] && (string)($t['acc']['currency'] ?? '') === (string)$d['currency']; })); ?>
       <div class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert"><b class="block"><?= e(t('حساب الإعلانات المحفوظ في هذه الحملة لم يعد متاحًا')) ?></b>
-        <p class="mt-1"><?= e(t('لذلك لا يعمل البحث عن المدن والاهتمامات. اختر حسابًا متاحًا لإكمال الحملة عليه، أو أعد ربط الحساب.')) ?></p>
+        <p class="mt-1"><?= e($same ? t('لذلك لا يعمل البحث عن المدن والاهتمامات. اختر حسابًا متاحًا لإكمال الحملة عليه، أو أعد ربط الحساب.') : t('لذلك لا يعمل البحث عن المدن والاهتمامات ولا الإطلاق. اربط الحساب من جديد وستعود الحملة إليه تلقائيًا، وكل ما كتبته محفوظ.')) ?></p>
         <?php if ($same): ?><form method="post" action="<?= e(url('ad_builder')) ?>" class="mt-3 flex flex-wrap gap-2" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="relink"><input type="hidden" name="id" value="<?= (int)$build['id'] ?>">
           <select name="target" class="input flex-1 min-w-[220px]" aria-label="<?= e(t('حساب الإعلانات')) ?>"><?php foreach ($same as $x): ?><option value="<?= e($x['conn']['_id'] . '|' . $x['acc']['id']) ?>"><?= e(($x['acc']['name'] ?? $x['acc']['id']) . ' · ' . $x['acc']['id'] . (($v = ads_target_via($targets, $x)) !== '' ? ' · ' . $v : '')) ?></option><?php endforeach; ?></select>
           <button class="btn-primary"><?= e(t('استخدم هذا الحساب')) ?></button></form><?php endif; ?>
-        <a class="link inline-block mt-3" href="<?= e(url('connectors')) ?>"><?= e(t('إدارة الحسابات المربوطة')) ?></a></div>
+        <a class="<?= $same ? 'link inline-block' : 'btn-primary inline-flex' ?> mt-3" href="<?= e(url('connectors')) ?>"><?= e($same ? t('إدارة الحسابات المربوطة') : t('اربط %s', ab_platform_label((string)$d['platform']))) ?></a></div>
     <?php endif;
     // النسخة نفسها مابتتنسخش (كانت هتعرض الحساب الأصلي وتعمل عليه حملة مكررة): بنوري رابط للأصل بس
     if (!empty($d['cloneOf'])) { $others = []; ?><p class="mb-3 text-xs text-ink-500"><?= ui_icon('layers', 'w-3.5 h-3.5 inline') ?> <?= e(t('دي نسخة من حملة على حساب تاني.')) ?> <a class="link" href="<?= e(url('ad_builder', ['id' => (int)$d['cloneOf']])) ?>"><?= e(t('افتح الحملة الأصلية')) ?></a></p><?php }
@@ -519,7 +529,8 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
         'csrf' => csrf_token(), 'url' => url('ad_builder'), 'listUrl' => url('ad_builder'),
         'logoUrl' => ($abLg = function_exists('kb_logo') ? kb_logo((int)ws('id')) : null) ? url('media', ['file' => $abLg['id']]) : '', 'logoOpts' => ab_logo_opts($d),
         'imgProvider' => function_exists('img_provider') ? img_provider() : '',
-        'geoUrl' => url('ad_create', ['ajax' => 1]), 'site' => ab_site(), 'myCountry' => ws_country(), 'lang' => lang(),
+        'geoUrl' => url('ad_create', ['ajax' => 1]), 'site' => ab_site(), 'lost' => $abLink === 'lost' && !ab_started($build), 'map' => ['js' => 'assets/leaflet/leaflet.js?v=' . asset_v('assets/leaflet/leaflet.js'), 'css' => 'assets/leaflet/leaflet.css?v=' . asset_v('assets/leaflet/leaflet.css'), 'geo' => 'assets/leaflet/countries.json?v=' . asset_v('assets/leaflet/countries.json'),
+            'search' => t('ابحث عن حي أو شارع أو معلم...'), 'searchView' => t('ابحث عن مكان على الخريطة...'), 'find' => t('بحث'), 'finding' => t('جارٍ البحث...'), 'none' => t('لا نتائج لهذا البحث.'), 'err' => t('تعذّر البحث الآن. أعد المحاولة بعد قليل.'), 'add' => t('أضف دبوسًا'), 'cancel' => t('إلغاء'), 'tap' => t('اضغط على المكان المطلوب في الخريطة.'), 'click' => t('اضغط على دولة لإضافتها أو إزالتها.'), 'tiles' => t('تعذّر تحميل تفاصيل الخريطة. الدول والدبابيس تعمل كالمعتاد.'), 'fail' => t('تعذّر تحميل الخريطة. حدّث الصفحة.'), 'pin' => t('دبوس %s'), 'km' => t('%s كم'), 'radius' => t('نصف القطر'), 'name' => t('اسم المكان'), 'show' => t('اعرض على الخريطة'), 'max' => t('الحد الأقصى 50 دبوسًا.')], 'myCountry' => ws_country(), 'lang' => lang(),
         'canSpend' => can('ads.spend'), 'kbProducts' => array_values(array_filter(array_map(function ($r) { return trim((string)($r['name'] ?? '')); }, (array)(kb_get((int)ws('id'))['services']['rows'] ?? [])))),
         's' => ab_strings(),
         'cases' => array_values(array_filter((array)require __DIR__ . '/../data/ad_cases.php', function ($x) use ($d) { return $x['p'] === $d['platform']; })),
@@ -549,6 +560,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     <script>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
     <script src="assets/ad-builder-ui.js?v=<?= asset_v('assets/ad-builder-ui.js') ?>"></script>
+    <script src="assets/ad-map.js?v=<?= asset_v('assets/ad-map.js') ?>"></script>
     <?php if (!empty($_GET['ai'])): ?><script>(function (n) { var t = setInterval(function () { var b = document.getElementById('ab-ai-build'); if (b) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150); })(0);</script><?php endif; ?>
     <?php
 }, ['full' => true]);

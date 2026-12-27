@@ -43,7 +43,7 @@
   function toTargeting(t, base, keepPlaces) {
     var o = X.clone(base || D.adSets[0].targeting); DIMAP.forEach(function (d) { if (d[2] !== 'places') o[d[2]] = []; }); // لا يختلط الاقتراح الجديد باستهداف قديم
     var cc = (t.countries || []).map(function (c) { return String(c).toUpperCase(); }).filter(function (c) { return /^[A-Z]{2}$/.test(c); });
-    var had = (o.regions || []).concat(o.cities || []); if (cc.length && !(keepPlaces && had.length)) { o.countries = cc; o.regions = []; o.cities = []; }
+    var had = (o.regions || []).concat(o.cities || [], o.pins || []); if (cc.length && !(keepPlaces && had.length)) { o.countries = cc; o.regions = []; o.cities = []; o.pins = []; }
     o.ageMin = clampAge(t.ageMin, 18); o.ageMax = clampAge(t.ageMax, 65); if (o.ageMax < o.ageMin) o.ageMax = 65;
     o.gender = ['all', 'male', 'female'].indexOf(t.gender) >= 0 ? t.gender : 'all'; o.interests = [];
     if (C.targeting.b2b) { var cs = (t.companySizes || []).map(function (c) { return String(c).toUpperCase(); }).filter(function (c) { return /^[A-I]$/.test(c); }); if (cs.length) o.companySizes = cs; }
@@ -72,12 +72,12 @@
       + '<div class="grid gap-3 sm:grid-cols-3"><label class="block"><span class="label">' + esc(I.product) + '</span>' + (prods.length ? '<select class="input pr"><option value="">' + esc(I.anyProduct) + '</option>' + prods.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('') + '</select>' : '<input class="input pr" placeholder="' + esc(I.productPh) + '">') + '</label>'
       + '<label class="block"><span class="label">' + esc(fmt(I.dailyBudget, D.currency)) + '</span><input class="input bu" type="text" inputmode="decimal" maxlength="20" dir="ltr"></label>'
       + '<label class="block"><span class="label">' + esc(P2.markets) + '</span><input class="input mk" placeholder="' + esc(P2.marketsPh) + '"></label></div>'
-      + '<div class="grid gap-3 sm:grid-cols-2"><div><span class="label">' + esc(P2.nSets) + '</span><div class="abx-seg ns">' + ['3', '4', '5'].map(function (n) { return '<button type="button" data-v="' + n + '" class="' + (n === '4' ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div></div>'
+      + '<div class="grid gap-3 sm:grid-cols-2"><div><span class="label">' + esc(P2.nSets) + '</span><div class="abx-seg ns">' + ['3', '4', '5'].map(function (n) { return '<button type="button" data-v="' + n + '" aria-pressed="' + (n === '4') + '" class="' + (n === '4' ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div></div>'
       + '<div><span class="label">' + esc(P2.nAds) + ' <b class="na-v">' + Math.min(4, maxAds) + '</b></span><input type="range" class="na w-full accent-brand-600" min="' + Math.min(3, maxAds) + '" max="' + maxAds + '" value="' + Math.min(4, maxAds) + '"' + (maxAds === 1 ? ' disabled' : '') + '></div></div>'
       + '<div class="grid gap-3 sm:grid-cols-2"><label class="block"><span class="label">' + esc(P2.lang) + '</span><select class="input lang">' + Object.keys(P2.langs).map(function (k) { return '<option value="' + k + '">' + esc(P2.langs[k]) + '</option>'; }).join('') + '</select></label>'
       + '<label class="block di-wrap"><span class="label">' + esc(P2.dialect) + '</span><select class="input di">' + Object.keys(P2.dialects).map(function (k) { return '<option value="' + k + '">' + esc(P2.dialects[k]) + '</option>'; }).join('') + '</select><input class="input dio mt-2 hidden" placeholder="' + esc(P2.dialectOtherPh) + '"></label></div>'
       + '<p class="text-[11px] text-ink-500">' + esc(P2.note) + '</p><div class="flex justify-end"><button type="button" class="btn-primary go">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + esc(I.buildGo) + '</button></div></div><div class="out"></div>', true);
-    $('.ns', d).onclick = function (e) { var b2 = e.target.closest('[data-v]'); if (!b2) return; $$('.ns button', d).forEach(function (x) { x.classList.toggle('on', x === b2); }); };
+    $('.ns', d).onclick = function (e) { var b2 = e.target.closest('[data-v]'); if (!b2) return; $$('.ns button', d).forEach(function (x) { x.classList.toggle('on', x === b2); x.setAttribute('aria-pressed', x === b2); }); };
     $('.na', d).oninput = function () { $('.na-v', d).textContent = this.value; };
     function diSync() { var en = $('.lang', d).value === 'en'; $('.di-wrap', d).classList.toggle('hidden', en); $('.dio', d).classList.toggle('hidden', en || $('.di', d).value !== 'other'); }
     $('.lang', d).onchange = diSync; $('.di', d).onchange = diSync; diSync();
@@ -108,7 +108,7 @@
           next(i + 1); });
       })(0);
       out.onclick = function (e) { var r = e.target.closest('[data-retry]'); if (!r) return; var i = +r.dataset.retry, box = r.closest('.ai-ads'); box.innerHTML = '<div class="ai-sk"></div>';
-        ai('ai_ads', { brief: inp.brief, product: inp.product, strategy: strategy, setPlan: JSON.stringify(sets[i]), nAds: inp.nAds, lang: inp.lang, dialect: inp.dialect, dialectOther: inp.dialectOther }).then(function (k) { if (k.ok && k.r && (k.r.ads || []).length) { sets[i]._ads = k.r.ads.slice(0, inp.nAds || 7); box.innerHTML = adsHtml(sets[i]._ads); } else box.innerHTML = '<p class="text-xs text-red-700">' + esc((k && k.error) || P2.empty) + '</p>'; }); };
+        ai('ai_ads', { brief: inp.brief, product: inp.product, strategy: strategy, setPlan: JSON.stringify(sets[i]), nAds: inp.nAds, lang: inp.lang, dialect: inp.dialect, dialectOther: inp.dialectOther }).then(function (k) { if (k.ok && k.r && (k.r.ads || []).length) { sets[i]._ads = k.r.ads.slice(0, inp.nAds || 7); box.innerHTML = adsHtml(sets[i]._ads); if (!d._busy) finish(d, plan, sets, inp); } else box.innerHTML = '<p class="text-xs text-red-700">' + esc((k && k.error) || P2.empty) + '</p>'; }); };
     });
   }
   function planHtml(plan, sets, inp) { var c = plan.campaign || {}, goal = C.goals.indexOf(c.goal) >= 0 ? c.goal : D.campaign.goal, daily = abAmt(inp.budget) || abAmt(c.dailyBudget), share = sets.reduce(function (n, s) { return n + (+s.budgetShare || 0); }, 0) || 100;
@@ -143,14 +143,14 @@
     }; }
 
   // ---- (2) جمهور لمجموعة: نطابق الاقتراح مع المنصة قبل عرضه، فلا يُطبَّق إلا ما وُجد فعلًا
-  function audienceFor(si) {
+  function audienceFor(si) { if (A.lost) return aiToast(S.lost);
     var st = D.adSets[si], d = dialog(fmt(I.audFor, st.name || fmt(S.setN, si + 1)), '<div class="out"></div>'), out = $('.out', d);
     function fail(msg, go) { out.innerHTML = '<p class="text-sm text-red-700" role="alert">' + esc(msg) + '</p><div class="flex justify-end mt-3"><button type="button" class="btn-ghost re">' + esc(P2.retry) + '</button></div>'; $('.re', d).onclick = go; }
     function ask() { wait(out, I.thinking); ai('ai_audience', { set: si + 1 }).then(function (j) { if (!d.open) return; if (!j.ok) return fail(j.error || I.netErr, ask); check(j.r || {}); }); }
     function check(r) { var t = r.targeting || {}; wait(out, P2.matching);
       resolveTargeting(t).then(function (m) { if (!d.open) return; if (m.err) return fail(fmt(P2.platErr, m.err), function () { check(r); });
-        var tg = toTargeting(t, st.targeting, true), any = Object.keys(m.f).some(function (k) { return k !== 'places'; }), kept = (st.targeting.regions || []).concat(st.targeting.cities || []).length; if (kept) delete m.f.places; putFields(tg, m.f);
-        var where = tg.countries.map(function (c) { return X.flag(c) + ' ' + X.cname(c); }).concat((tg.regions || []).concat(tg.cities || []).map(function (x) { return x.name; })).join('، ');
+        var tg = toTargeting(t, st.targeting, true), any = Object.keys(m.f).some(function (k) { return k !== 'places'; }), kept = (st.targeting.regions || []).concat(st.targeting.cities || [], st.targeting.pins || []).length; if (kept) delete m.f.places; putFields(tg, m.f);
+        var where = tg.countries.map(function (c) { return X.flag(c) + ' ' + X.cname(c); }).concat((tg.regions || []).concat(tg.cities || [], tg.pins || []).map(function (x) { return x.name; })).join('، ');
         out.innerHTML = '<div class="space-y-3 text-sm"><b class="text-ink-900">' + esc(r.name || '') + '</b><p class="text-ink-600">' + esc(r.why || '') + '</p>'
           + '<p class="text-xs text-ink-600">' + esc([where, tg.ageMin + '-' + tg.ageMax, tg.gender !== 'all' ? S['g' + tg.gender.charAt(0).toUpperCase() + tg.gender.slice(1)] : S.gAll].filter(Boolean).join(' · ')) + '</p>'
           + (any ? '<div><b class="block text-xs text-ink-700 mb-1.5">' + esc(P2.found) + '</b><div class="flex flex-wrap gap-1.5">' + fieldsHtml(m.f) + '</div></div>' : '<p class="text-xs text-amber-800 bg-amber-50 rounded-xl p-3">' + esc(DIMAP.length > 1 ? P2.noneFound : P2.geoOnly) + '</p>')

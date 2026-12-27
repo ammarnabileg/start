@@ -37,6 +37,11 @@ window.adcAmt = function (s) {
       cIn.value = h.join(', '); cIn.dispatchEvent(new Event('input', { bubbles: true }));
     });
     cIn.addEventListener('input', drawC); drawC();
+    // بحث باسم الدولة بدل كتابة الرموز؛ الحقل الأصلي يبقى للإرسال
+    var cq = document.createElement('input'), dl = document.createElement('datalist'), nm = {}; dl.id = 'adcCList'; Object.keys(X.cNames || {}).forEach(function (c) { nm[X.cNames[c]] = c; var o = document.createElement('option'); o.value = X.cNames[c]; dl.appendChild(o); });
+    cq.className = 'input'; cq.id = 'adcCSearch'; cq.setAttribute('list', dl.id); cq.placeholder = X.cSearch; cq.autocomplete = 'off'; cIn.hidden = true; cIn.before(cq, dl); var cl = form.querySelector('label[for=adcCountries]'); if (cl) cl.htmlFor = cq.id;
+    var pickC = function () { var c = nm[cq.value.trim()]; if (!c) return; var h = codes(); if (h.indexOf(c) < 0) h.push(c); cq.value = ''; cIn.value = h.join(', '); cIn.dispatchEvent(new Event('input', { bubbles: true })); };
+    cq.addEventListener('input', function (e) { e.stopPropagation(); pickC(); }); cq.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); var q = cq.value.trim().toLowerCase(), m = q && Object.keys(nm).filter(function (n) { return n.toLowerCase().indexOf(q) >= 0; })[0]; if (m) { cq.value = m; pickC(); } });
   }
 
   var objUrl = '';
@@ -85,7 +90,7 @@ window.adcAmt = function (s) {
       ? '<div class="text-sm font-semibold text-ink-900 mt-1">' + esc(fmt(P.reachTxt, Math.round(spendTot / cpm * 700).toLocaleString('en-US'), Math.round(spendTot / cpm * 1300).toLocaleString('en-US'))) + '</div><div class="text-[11px] text-ink-500">' + esc(fmt(P.reachBase, money(cpm, cur))) + '</div>'
       : '<div class="text-[11px] text-ink-500 mt-1">' + esc(P.reachNone) + '</div>') + '</div>';
     var ref = (X.ref || {})[cur]; var perDay = type === 'daily' ? amt : e ? amt / days : 0; if (ref > 0 && perDay >= ref * 3) h += '<div id="adcOver" role="alert" class="mt-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg p-2">' + esc(fmt(X.overWarn, (perDay / ref).toFixed(1), money(ref, cur))) + '</div>';
-    document.getElementById('adcBud').innerHTML = h;
+    document.getElementById('adcBud').innerHTML = amt > 0 ? h : '<p class="text-sm text-ink-500">' + esc(X.noBudget) + '</p>';
     // الملخص
     var cs = (val('countries') || '').split(/[\s,،;]+/).filter(Boolean).map(function (c) { c = c.toUpperCase(); return (X.flags[c] || '') + ' ' + (X.cNames[c] || c); }).join('، ');
     var act = val('launch') === 'active';
@@ -119,7 +124,7 @@ window.adcAmt = function (s) {
     + '<div class="flex flex-wrap gap-2"><button type="button" id="adcAiCopy" class="btn-ghost text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(A.copyBtn) + '</button><button type="button" id="adcAiAud" class="btn-ghost text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(A.audBtn) + '</button></div>'
     + '<div id="adcAiOut" class="hidden grid gap-2"></div>';
   var head = el.headline && el.headline.closest('[data-mode]'); (head || el.budget.closest('section')).insertAdjacentElement('beforebegin', focusBox);
-  var out = document.getElementById('adcAiOut');
+  var out = document.getElementById('adcAiOut'); var cpv = function () { document.getElementById('adcAiCopy').hidden = val('mode') === 'boost'; }; form.addEventListener('change', cpv); cpv(); // كتابة النص للإعلان الجديد فقط
   document.getElementById('adcAiCopy').onclick = function () {
     var b = this; b.disabled = true; out.classList.remove('hidden'); out.innerHTML = '<div class="text-sm text-ink-500">' + esc(A.wait) + '</div>';
     ai('ai_copy', { focus: document.getElementById('adcFocus').value }).then(function (j) {
@@ -154,7 +159,8 @@ window.adcAmt = function (s) {
       (j.interests || []).slice(0, 6).forEach(function (q) {
         fetch('index.php?p=ad_create&ajax=1&dim=interest&q=' + encodeURIComponent(q) + '&conn=' + encodeURIComponent(o.dataset.conn) + '&acc=' + encodeURIComponent(o.dataset.acc))
           .then(function (r) { return r.json(); }).then(function (d) {
-            if (d.results && d.results[0] && window.adcAddInterest) window.adcAddInterest(d.results[0]); else miss.insertAdjacentHTML('beforeend', '<div>' + esc(fmt(A.noInt, q)) + '</div>');
+            var w = q.toLowerCase().split(/\s+/).filter(function (x) { return x.length > 2; }), hit = (d.results || []).filter(function (r) { var n = String(r.name).toLowerCase(); return w.some(function (x) { return n.indexOf(x) >= 0; }); })[0]; // النتيجة الأولى قد لا تخص الكلمة
+            if (hit && window.adcAddInterest) window.adcAddInterest(hit); else miss.insertAdjacentHTML('beforeend', '<div>' + esc(fmt(A.noInt, q)) + '</div>');
           }).catch(function (er) { miss.insertAdjacentHTML('beforeend', '<div>' + esc(fmt(A.noInt, q)) + '</div>'); if (window.console) console.warn(er); });
       });
       form.dispatchEvent(new Event('input', { bubbles: true }));
