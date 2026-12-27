@@ -649,7 +649,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
             $rest = array_values(array_filter($models, function ($id) { return !preg_match('#deepseek|qwen#i', $id); }));
             foreach (array_slice(array_chunk($rest, 3), 0, 6 - count($bodies)) as $g) $bodies[] = $mk($g, true);
         }
-        [$r, $last] = ai_http_race($c['credentials']['api_key'], $bodies, 110, $GLOBALS['ai_race_ok'] ?? null, $first, !empty($c['settings']['or_model']) ? 40.0 : 8.0);
+        [$r, $last] = ai_http_race($c['credentials']['api_key'], $bodies, (int)($GLOBALS['ai_race_t'] ?? 110), $GLOBALS['ai_race_ok'] ?? null, $first, (float)($GLOBALS['ai_race_gap'] ?? (!empty($c['settings']['or_model']) ? 40.0 : 8.0)));
         if ($r) return ['text' => trim((string)$r['choices'][0]['message']['content']), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
         $groups = [];
     }
