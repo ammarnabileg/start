@@ -1480,6 +1480,7 @@ return [
     '093_kb_history' => [
         "CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "DELETE h FROM kb_history h LEFT JOIN workspaces w ON w.id = h.workspace_id WHERE w.id IS NULL",
+        "ALTER TABLE kb_history DROP FOREIGN KEY kb_history_ws", // غير موجود في المرة الأولى (1091 يُتجاهل)؛ يجعل الإعادة آمنة
         "ALTER TABLE kb_history ADD CONSTRAINT kb_history_ws FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
     ],
     '091_gcc_awards' => [
