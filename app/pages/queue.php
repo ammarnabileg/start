@@ -193,6 +193,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
       <div class="ui-kpi"><span><?= e(t('مواعيد أسبوعية')) ?></span><b><?= $slotN ?></b></div>
     </div>
     <?php if (!$on): ?><div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-3" role="status"><?= e(t('كل الطوابير متوقفة، فلن تُقبل منشورات جديدة في الطابور.')) ?></div><?php endif; ?>
+    <?php $t12 = function (string $v): string { return preg_match('/^(\d{1,2}):(\d{2})/', $v, $m) ? pub_time((new DateTime('2000-01-01'))->setTime((int)$m[1], (int)$m[2])) : $v; }; ?>
     <div class="grid md:grid-cols-2 gap-6">
       <?php foreach ($queues as $q): $qk = (string)$q['_id']; $tzq = $qTz($q); $qn = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم'); $act = !isset($q['active']) || $q['active']; ?>
         <article class="card p-5 space-y-3">
@@ -206,8 +207,8 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
             <?php foreach ($byD as $d => $ts): sort($ts); ?>
               <div class="rounded-lg <?= $ts ? 'bg-brand-50' : 'bg-ink-50' ?> p-1 min-h-[3.5rem]">
                 <div class="text-[10px] font-semibold <?= $ts ? 'text-brand-700' : 'text-ink-500' ?>"><?= e(is_rtl() ? preg_replace('/^ال/u', '', $days[$d]) : mb_substr($days[$d], 0, 3)) ?></div>
-                <?php foreach (array_slice($ts, 0, 6) as $tm): ?><div class="text-[11px] text-ink-700 mt-0.5" dir="ltr"><?= e($tm) ?></div><?php endforeach; ?>
-                <?php if (count($ts) > 6): ?><div class="text-[10px] text-ink-500" title="<?= e(implode(' ', $ts)) ?>">+<?= count($ts) - 6 ?></div><?php endif; ?>
+                <?php foreach (array_slice($ts, 0, 6) as $tm): ?><div class="q-tm text-[10px] sm:text-[11px] text-ink-700 mt-0.5 leading-tight"><?= e($t12($tm)) ?></div><?php endforeach; ?>
+                <?php if (count($ts) > 6): ?><div class="text-[10px] text-ink-500" title="<?= e(implode(is_rtl() ? '، ' : ', ', array_map($t12, $ts))) ?>">+<?= count($ts) - 6 ?></div><?php endif; ?>
               </div>
             <?php endforeach; ?>
           </div>

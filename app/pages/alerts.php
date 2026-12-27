@@ -111,6 +111,7 @@ foreach ($st->fetchAll() as $r) {
 }
 
 render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $rules, $catalog, $canManage, $hasApi, $unseen, $lastEval, $lastTry, $stats, $crmList, $crmMore, $canCrm, $canAn) {
+    echo '<div class="ui-head"><p class="!mt-0">' . e($canAn ? t('ما يحتاج انتباهك في الحسابات والعملاء، والقواعد التي تطلق كل تنبيه.') : t('إشعارات الفريق والموافقات في مكان واحد.')) . '</p></div>';
     if (can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . acc_approvals_sql((int)ws('id'), 'id', true)); $aq->execute([(int)ws('id')]); $apN = (int)$aq->fetchColumn(); if ($apN) echo '<a href="' . e(url('approvals')) . '" class="card p-4 mb-4 flex items-center gap-3 border-amber-200 bg-amber-50 text-amber-900">' . ui_icon('clock', 'w-5 h-5') . '<b class="flex-1">' . e(t('منشورات بانتظار موافقتك: %s', $apN)) . '</b><span class="text-sm">' . e(t('راجعها الآن')) . '</span></a>'; } catch (Throwable $e) {} } // الجرس بيعدّها: لازم تبان هنا
     try { $iv = db()->prepare("SELECT COUNT(*) FROM workspace_users WHERE user_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 30 DAY"); $iv->execute([(int)(current_user()['id'] ?? 0)]); $ivN = (int)$iv->fetchColumn(); if ($ivN) echo '<a href="' . e(url('workspaces')) . '" class="card p-4 mb-4 flex items-center gap-3 border-brand-200 bg-brand-50 text-brand-900">' . ui_icon('users', 'w-5 h-5') . '<b class="flex-1">' . e(t('دعوات بانتظار ردك: %s', $ivN)) . '</b><span class="text-sm">' . e(t('اعرضها')) . '</span></a>'; } catch (Throwable $e) {}
     if ($canCrm || $crmList || !$canAn): $cu = count(array_filter($crmList, function ($x) { return !(int)$x['seen']; })); ?>
@@ -209,7 +210,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
       <div class="card p-5">
         <h2 class="font-bold text-ink-900 mb-1"><?= e(t('القواعد')) ?></h2>
         <p class="text-xs text-ink-500 mb-4"><?= e(t('القواعد بتتراجع لما تفتح الصفحة دي (كل 15 دقيقة بالكتير) ومع كل تشغيل للـ Cron.')) ?></p>
-        <form method="post" data-fx-reload class="space-y-4">
+        <form method="post" data-fx-reload class="space-y-4" id="al-rules">
           <?= csrf_field() ?>
           <input type="hidden" name="action" value="rules">
           <?php foreach ($catalog as $k => $r): $cur = $rules[$k]; ?>
@@ -239,6 +240,14 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
       </div>
     </div>
     <script>
+    (function () { // قواعد عُدّلت ولم تُحفظ: لا تضيع بصمت
+      var f = document.getElementById('al-rules'); if (!f || !f.querySelector('.btn-primary')) return;
+      var snap = function () { return new URLSearchParams(new FormData(f)).toString(); }, was = snap(), sent = false;
+      var note = document.createElement('p'); note.className = 'text-xs text-amber-800 text-center'; note.setAttribute('role', 'status'); note.hidden = true; note.textContent = <?= json_encode(t('لديك تعديلات لم تُحفظ.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>; f.appendChild(note);
+      f.addEventListener('input', function () { sent = false; note.hidden = snap() === was; });
+      f.addEventListener('submit', function () { sent = true; });
+      window.addEventListener('beforeunload', function (e) { if (!sent && document.contains(f) && snap() !== was) { e.preventDefault(); e.returnValue = ''; } });
+    })();
     (function () {
       var list = document.getElementById('al-list'); if (!list) return;
       var mode = '', U = document.getElementById('al-unseen');

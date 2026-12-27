@@ -109,7 +109,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
     ?>
     <header class="ui-head"><div><h1><?= e(t('إعدادات المنصة')) ?></h1><p><?= e(t('تسري على كل الشركات. لكل قسم زر حفظ خاص به.')) ?></p></div><div><a href="setup.php" class="btn-ghost"><?= e(t('صفحة تحديث المنصة')) ?></a></div></header>
     <nav class="ui-tabs mb-5" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach ($secs as $k => $l): ?><a href="#<?= $k ?>"><?= e($l) ?></a><?php endforeach; ?></nav>
-    <div class="space-y-5 max-w-4xl">
+    <div class="grid xl:grid-cols-2 gap-5 items-start sys-grid">
     <?php $open('brand', t('الهوية والافتراضيات'), t('الاسم والأيقونة، وما يراه من لم يختر لغة أو مظهرًا بنفسه.'), 'enctype="multipart/form-data"'); ?>
       <?= $in('site_name', t('اسم المنصة'), $S('site_name'), 'required maxlength="100"') ?>
       <div class="flex items-center gap-4"><img src="<?= e(url('appicon', ['s' => 96, 'v' => $S('app_icon_v', '1')])) ?>" alt="<?= e(t('أيقونة التطبيق الحالية')) ?>" width="64" height="64" class="w-16 h-16 rounded-2xl border border-ink-200 object-cover">
@@ -143,7 +143,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
     <script>
       (function () { var l = document.querySelectorAll('.ui-tabs a[href^="#"]'); function s() { l.forEach(function (a) { var on = a.hash === (location.hash || '#brand'); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); } addEventListener('hashchange', s); s();
         // التبويب يتبع القسم الظاهر عند التمرير
-        if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) l.forEach(function (a) { var on = a.hash === '#' + x.target.id; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); }); }, { rootMargin: '-20% 0px -70% 0px' }); l.forEach(function (a) { var f = document.querySelector(a.hash); if (f) io.observe(f); }); }
+        if (window.IntersectionObserver && !matchMedia('(min-width:1280px)').matches) { var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) l.forEach(function (a) { var on = a.hash === '#' + x.target.id; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); }); }, { rootMargin: '-20% 0px -70% 0px' }); l.forEach(function (a) { var f = document.querySelector(a.hash); if (f) io.observe(f); }); }
         // لكل قسم زر حفظ: حفظ قسم أو مغادرة الصفحة لا يضيّع تعديلات قسم آخر بصمت
         var dirty = [], sent = null; document.querySelectorAll('form.card').forEach(function (f) { f.addEventListener('input', function () { if (dirty.indexOf(f) < 0) dirty.push(f); }); f.addEventListener('input', function () { sent = null; }); f.addEventListener('submit', function () { sent = f; }); });
         addEventListener('beforeunload', function (e) { if (dirty.some(function (f) { return f !== sent; })) { e.preventDefault(); e.returnValue = ''; } });

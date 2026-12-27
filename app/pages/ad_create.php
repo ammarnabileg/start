@@ -481,7 +481,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
                   <select id="adc-f9" name="cta" class="input"><?php foreach ($ctas as $k => $c): ?><option value="<?= e($k) ?>" <?= $v('cta') === $k ? 'selected' : '' ?>><?= e($c) ?></option><?php endforeach; ?></select></div>
               </div>
               <div class="grid sm:grid-cols-2 gap-3">
-                <div><label class="label" for="adc-f10"><?= e(t('صورة الإعلان (JPG/PNG)')) ?></label><input id="adc-f10" type="file" name="image" accept="image/jpeg,image/png" data-lib="image" class="input"></div>
+                <div><label class="label" for="adc-f10"><?= e(t('صورة الإعلان (JPG/PNG)')) ?></label><input id="adc-f10" type="file" name="image" accept="image/jpeg,image/png" class="input"></div>
                 <div><label class="label" for="adc-f11"><?= e(t('أو رابط صورة')) ?></label><input id="adc-f11" name="image_url" type="url" data-media="image" class="input" dir="ltr" value="<?= e($v('image_url')) ?>" placeholder="https://"></div>
               </div>
             </div>

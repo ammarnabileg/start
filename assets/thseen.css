@@ -3072,4 +3072,23 @@ html[dir=rtl] .fm-ed [dir=auto]:placeholder-shown{direction:rtl;text-align:right
 @media (max-width:767px){.sl-tb.min-w-\[860px\] tr{padding-inline:1rem}}
 .cap-src em{color:rgb(var(--ink-600))!important}
 
+/* البنود المفتوحة: ألوان مراحل العملاء متمايزة (كانت سبعة منها أخضر واحدًا) */
+span.stg-sky,.stg-sky.stg-sky{background:#D6EBFB!important;color:#0B4A72!important}html.dark .stg-sky.stg-sky{background:#0E3A56!important;color:#BFE1F8!important}
+span.stg-violet,.stg-violet.stg-violet{background:#E6DEFB!important;color:#4B2A94!important}html.dark .stg-violet.stg-violet{background:#35246B!important;color:#D8CBFA!important}
+span.stg-amber,.stg-amber.stg-amber{background:#FBEBC0!important;color:#6E4A00!important}html.dark .stg-amber.stg-amber{background:#4D3806!important;color:#F7DD96!important}
+span.stg-orange,.stg-orange.stg-orange{background:#FBDCC6!important;color:#80330A!important}html.dark .stg-orange.stg-orange{background:#5A2A10!important;color:#F9C7A6!important}
+span.stg-lime,.stg-lime.stg-lime{background:#CFF0DA!important;color:#0A5A32!important}html.dark .stg-lime.stg-lime{background:#0E4428!important;color:#B5EACB!important}
+span.stg-ink,.stg-ink.stg-ink{background:#E6EAE7!important;color:#46524C!important}html.dark .stg-ink.stg-ink{background:#2A3631!important;color:#CBD5CF!important}
+span.stg-rose,.stg-rose.stg-rose{background:#FAD7DE!important;color:#8C1D38!important}html.dark .stg-rose.stg-rose{background:#5C1A2B!important;color:#F7BECA!important}
+span.stg-teal,.stg-teal.stg-teal{background:#C9EEEA!important;color:#0B5450!important}html.dark .stg-teal.stg-teal{background:#0E4643!important;color:#A9E5DF!important}
+span.stg-fuchsia,.stg-fuchsia.stg-fuchsia{background:#F6D6F1!important;color:#7F1D73!important}html.dark .stg-fuchsia.stg-fuchsia{background:#551B4E!important;color:#F1BDE9!important}
+span.stg-cyan,.stg-cyan.stg-cyan{background:#C6E6EE!important;color:#0A5063!important}html.dark .stg-cyan.stg-cyan{background:#0D4050!important;color:#A6DCE9!important}
+span.stg-emerald,.stg-emerald.stg-emerald{background:#DDEFC0!important;color:#3B5510!important}html.dark .stg-emerald.stg-emerald{background:#33460F!important;color:#D0E8A6!important}
+span.stg-indigo,.stg-indigo.stg-indigo{background:#D9DEFA!important;color:#2C3A8C!important}html.dark .stg-indigo.stg-indigo{background:#262F69!important;color:#C6CDF8!important}
+.ui-kpis:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:639px){.adw-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.adw-acts>button{width:100%;justify-content:center;min-height:42px}.adw-acts>details{margin-inline-start:0}.adw-acts>details>summary{width:100%;min-height:42px;justify-content:center}}
+@media (max-width:639px){.gcp{font-size:.85rem;padding-inline:.6rem;text-overflow:ellipsis;min-width:0}}
+.cl-card{overflow:clip}
+/* محادثة الرسائل باللمس: أدوات الرسالة تظهر عند الضغط عليها وفي آخر رسالة، بدل فراغ بين كل رسالتين */
+@media (hover:none),(pointer:coarse){[data-mid] .mbx-tool{display:none}[data-mid].tp .mbx-tool,[data-mid]:focus-within .mbx-tool,[data-mid]:nth-last-child(2) .mbx-tool{display:flex}}
 .uc-off{display:inline-flex;align-items:center;border-radius:99px;background:rgb(254 226 226);color:rgb(153 27 27);font-size:.7rem;font-weight:600;padding:.05rem .5rem;margin-inline-end:.35rem}.dark .uc-off{background:rgb(127 29 29/.45);color:rgb(254 202 202)}

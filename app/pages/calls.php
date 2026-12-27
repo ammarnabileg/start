@@ -373,7 +373,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       <div class="ui-kpi"><b><?= $tot ?></b><span class="block"><?= e(t('المكالمات')) ?></span><span class="block"><?= e(t('%s واردة · %s صادرة', $inN, $tot - $inN)) ?></span></div>
       <div class="ui-kpi"><b><bdi dir="ltr"><?= round($ans / max(1, $tot) * 100) ?>%</bdi></b><span class="block"><?= e(t('نسبة الرد')) ?></span><span class="block"><?= e(t('%s من %s رُدّ عليها', $ans, $tot)) ?></span></div>
       <button type="button" data-kpi="long" class="ui-kpi text-start hover:border-brand-300 transition"><b><bdi dir="ltr"><?= e(ph_duration(intdiv($talk, max(1, $ans)))) ?></bdi></b><span class="block"><?= e(t('متوسط المكالمة')) ?></span><span class="block"><?= e(t('%s دقيقة كلام', round($talk / 60))) ?></span></button>
-      <button type="button" data-kpi="missed" class="ui-kpi text-start hover:border-brand-300 transition"><b<?= $missIn ? ' class="!text-red-600"' : '' ?>><?= count($missIn) ?></b><span class="block"><?= e(t('فايتة ومحدش رجعلها')) ?></span><span class="block"><?= e(t('%s مكالمة واردة فائتة إجمالًا', $missN)) ?></span></button>
+      <button type="button" data-kpi="back" class="ui-kpi text-start hover:border-brand-300 transition"><b<?= $missIn ? ' class="!text-red-600"' : '' ?>><?= count($missIn) ?></b><span class="block"><?= e(t('فايتة ومحدش رجعلها')) ?></span><span class="block"><?= e(t('%s مكالمة واردة فائتة إجمالًا', $missN)) ?></span></button>
     </div>
     <?php if ($scope !== ''): ?><p class="text-xs text-ink-500 -mt-2 mb-4"><?= e($scope) ?></p><?php endif; ?>
     <?php if ($missIn): ?>
@@ -388,19 +388,19 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
               <?php if ($owner && $voice && ($c['channel'] ?? '') !== 'whatsapp'): ?><a class="rounded-full bg-brand-600 text-white text-xs px-2.5 py-1 hover:bg-brand-700" href="<?= e(url('calls', ['dial' => 1, 'to' => $k])) ?>"><?= e(t('اتصل')) ?></a><?php endif; ?>
             </span>
           <?php endforeach; ?>
-          <?php if (count($missIn) > 8): ?><button type="button" data-kpi="missed" class="link text-sm"><?= e(t('عرض الباقي (%s)', count($missIn) - 8)) ?></button><?php endif; ?>
+          <?php if (count($missIn) > 8): ?><button type="button" data-kpi="back" class="link text-sm"><?= e(t('عرض الباقي (%s)', count($missIn) - 8)) ?></button><?php endif; ?>
         </div>
       </div>
     <?php endif; ?>
     <div id="cl-chart" class="card p-5 mb-5"></div>
     <?php endif; ?>
 
-    <div class="card overflow-hidden">
+    <div class="card cl-card">
       <?php if ($calls): ?>
       <div class="flex flex-wrap items-center gap-2 p-3 border-b border-ink-100">
         <input type="search" id="cl-q" class="input !mt-0 !py-1.5 flex-1 min-w-[12rem] text-sm" placeholder="<?= e(t('دوّر برقم أو اسم أو كلام من المكالمة...')) ?>" aria-label="<?= e(t('دوّر برقم أو اسم أو كلام من المكالمة...')) ?>">
         <div id="cl-chips" class="flex flex-wrap gap-1.5 text-xs">
-          <?php foreach (['' => t('الكل'), 'missed' => t('فايتة'), 'vm' => t('بريد صوتي'), 'rec' => t('متسجلة'), 'long' => t('أطول من 5 دقايق')] as $k => $l): ?>
+          <?php foreach (['' => t('الكل'), 'missed' => t('فايتة')] + ($missIn ? ['back' => t('لم يُعاود الاتصال بها')] : []) + ['vm' => t('بريد صوتي'), 'rec' => t('متسجلة'), 'long' => t('أطول من 5 دقايق')] as $k => $l): ?>
             <button type="button" data-f="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>" class="rounded-full px-3 min-h-[36px] <?= $k === '' ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700 hover:bg-ink-100' ?>"><?= e($l) ?></button>
           <?php endforeach; ?>
         </div>
@@ -410,9 +410,9 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       <div id="cl-list">
       <?php $curDay = null; $today = $dayOf('now'); $yest = $dayOf('-1 day'); $wd = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')];
       foreach ($calls as $c): $in = ($c['direction'] ?? '') === 'inbound'; $miss = $missed($c); $vm = !empty($c['isVoicemail']); $day = $dayOf($c['startedAt'] ?? '');
-        if ($day !== $curDay): $curDay = $day; ?><div class="cl-day sticky top-0 z-[1] bg-ink-50 px-4 py-1.5 text-xs font-medium text-ink-600 border-b border-ink-100" data-k="<?= e($day) ?>"><?= e($day === '' ? t('بلا تاريخ') : ($day === $today ? t('النهارده') : ($day === $yest ? t('امبارح') : $wd[(int)date('w', strtotime($day))] . ' ' . date('d/m/Y', strtotime($day))))) ?></div><?php endif; $other = (string)($in ? ($c['from'] ?? '') : ($c['to'] ?? '')); $dur = (int)($c['durationSeconds'] ?? 0); ?>
+        if ($day !== $curDay): $curDay = $day; ?><div class="cl-day sticky top-16 z-[1] bg-ink-50 px-4 py-1.5 text-xs font-medium text-ink-600 border-b border-ink-100" data-k="<?= e($day) ?>"><?= e($day === '' ? t('بلا تاريخ') : ($day === $today ? t('النهارده') : ($day === $yest ? t('امبارح') : $wd[(int)date('w', strtotime($day))] . ' ' . date('d/m/Y', strtotime($day))))) ?></div><?php endif; $other = (string)($in ? ($c['from'] ?? '') : ($c['to'] ?? '')); $dur = (int)($c['durationSeconds'] ?? 0); ?>
         <div class="cl-row group flex flex-wrap items-center gap-3 px-4 py-3 border-b border-ink-100 last:border-0 hover:bg-ink-50"
-             data-k="<?= e($day) ?>" data-in="<?= $in ? 1 : 0 ?>" data-miss="<?= $miss && $in ? 1 : 0 ?>" data-vm="<?= empty($c['isVoicemail']) ? 0 : 1 ?>" data-rec="<?= empty($c['recordingUrl']) && (empty($c['recordingEnabled']) || (int)($c['durationSeconds'] ?? 0) < 1) ? 0 : 1 ?>" data-dur="<?= $dur ?>"
+             data-k="<?= e($day) ?>" data-in="<?= $in ? 1 : 0 ?>" data-miss="<?= $miss && $in ? 1 : 0 ?>" data-back="<?php $mk = ph_e164((string)($c['from'] ?? '')) ?: (string)($c['from'] ?? ''); $isB = $miss && $in && isset($missIn[$mk]) && empty($bkSeen[$mk]) && (int)strtotime((string)($c['startedAt'] ?? '')) === $missIn[$mk]['_ts']; if ($isB) $bkSeen[$mk] = 1; echo $isB ? 1 : 0; ?>" data-vm="<?= empty($c['isVoicemail']) ? 0 : 1 ?>" data-rec="<?= empty($c['recordingUrl']) && (empty($c['recordingEnabled']) || (int)($c['durationSeconds'] ?? 0) < 1) ? 0 : 1 ?>" data-dur="<?= $dur ?>"
              data-q="<?= e(mb_strtolower(preg_replace('/\D/', '', $other) . ' ' . preg_replace('/\D/', '', (string)($in ? ($c['to'] ?? '') : ($c['from'] ?? ''))) . ' ' . ($c['contactName'] ?? '') . ' ' . ($c['lastTranscriptSnippet'] ?? ''))) ?>">
           <span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center <?= $miss ? 'bg-red-50 text-red-600' : ($in ? 'bg-lime-50 text-lime-700' : 'bg-brand-50 text-brand-700') ?>" title="<?= e($in ? t('واردة') : t('صادرة')) ?>"><?= $ico($miss, $in) ?></span>
           <a href="<?= e(url('calls', ['id' => $c['_id'] ?? ''])) ?>" class="min-w-0" style="flex:1 1 11rem">

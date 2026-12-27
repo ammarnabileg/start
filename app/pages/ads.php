@@ -252,6 +252,15 @@ $list = array_values(array_filter($all, function ($c) use ($status, $sq) {
     return ($status === '' || strtolower((string)($c['status'] ?? '')) === $status) && ($sq === '' || mb_stripos(($c['campaignName'] ?? '') . ' ' . ($c['platformAdAccountName'] ?? '') . ' ' . ($c['platformCampaignId'] ?? ''), $sq) !== false);
 }));
 if ($sort !== '') usort($list, function ($x, $y) use ($sort, $asc) { $v = function ($c) use ($sort) { return $sort === 'results' ? ads_results($c['metrics']) : (float)($c['metrics'][$sort] ?? 0); }; return ($v($x) <=> $v($y)) * ($asc ? 1 : -1); });
+if (($_GET['csv'] ?? '') === '1' && $z && !$apiError) { // كل الحملات المطابقة للتصفية، لا الصفحة المعروضة وحدها
+    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="campaigns-' . fmt_date('now', 'Y-m-d') . '.csv"'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
+    $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); $safe = function ($s) { return is_string($s) && preg_match('/^[=+\-@\t\r]/', $s) ? "'" . $s : $s; };
+    fputcsv($o, ['name', 'account', 'platform', 'status', 'currency', 'budget', 'budget_type', 'spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cost_per_result'], ',', '"', '');
+    foreach ($list as $c) { $m = $c['metrics']; $b = $c['campaignBudget'] ?? $c['budget'] ?? []; $sp = (float)($m['spend'] ?? 0); $im = (int)($m['impressions'] ?? 0); $rs = (float)ads_results($m); $ba = (float)($b['amount'] ?? 0);
+        fputcsv($o, array_map($safe, [(string)($c['campaignName'] ?? $c['platformCampaignId'] ?? ''), (string)($c['platformAdAccountName'] ?? $c['platformAdAccountId'] ?? ''), (string)($c['platform'] ?? ''), (string)($c['status'] ?? ''), (string)($c['currency'] ?? ''), $ba > 0 ? $ba : '', $ba > 0 ? (string)($b['type'] ?? 'daily') : '',
+            round($sp, 2), $im, (int)($m['clicks'] ?? 0), round((float)$m['ctr'], 4), round((float)$m['cpc'], 4), $rs, $im ? round($sp / $im * 1000, 2) : '', $rs > 0 ? round($sp / $rs, 2) : '']), ',', '"', ''); }
+    fclose($o); exit;
+}
 $perPage = 50; $pages = max(1, (int)ceil(count($list) / $perPage)); $pg = min($pg, $pages);
 $campaigns = array_slice($list, ($pg - 1) * $perPage, $perPage);
 $pagination = ['total' => count($list), 'pages' => $pages];
@@ -288,7 +297,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
           </div>
 <?php
             // فلتر واحد: المنصات والحسابات معًا في نافذة منبثقة
-            $grp = []; foreach ($adAccounts as $row) { $pfk = (string)($row['conn']['platform'] ?? ''); foreach ($row['accounts'] as $a) { if (!ads_account_usable($a) && !in_array((string)$a['id'], $accList, true)) continue; $grp[$pfk][] = $a; } }
+            $grp = []; $gSeen = []; foreach ($adAccounts as $row) { $pfk = (string)($row['conn']['platform'] ?? ''); foreach ($row['accounts'] as $a) { if (!ads_account_usable($a) && !in_array((string)$a['id'], $accList, true)) continue; if (isset($gSeen[(string)$a['id']])) continue; $gSeen[(string)$a['id']] = 1; $grp[$pfk][] = $a; } }
             $nAll = array_sum(array_map('count', $grp)); $nSel = count($accList);
             $selPf = []; foreach ($grp as $pfk => $as) foreach ($as as $a) if (in_array((string)$a['id'], $accList, true)) $selPf[$pfk] = 1;
             $lbl = !$nSel && !$platform ? t('كل الحسابات') : ($nSel ? t('%s من %s حسابات', $nSel, $nAll) : ads_platform_label($platform));
@@ -454,7 +463,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
       <?php endif; ?>
 
     </div>
-    <script>window.ADX2 = <?= json_encode(['csrf' => csrf_token(), 'canSpend' => can('ads.spend'), 'range' => $range, 'period' => ads_date_presets()[$range] ?? '',
+    <script>window.ADX2 = <?= json_encode(['pages' => (int)($pagination['pages'] ?? 1), 'csvUrl' => $q(['csv' => 1, 'pg' => null]), 'csrf' => csrf_token(), 'canSpend' => can('ads.spend'), 'range' => $range, 'period' => ads_date_presets()[$range] ?? '',
       'tot' => array_map(function ($x) { return ['s' => $x['spend'], 'i' => $x['impressions'], 'c' => $x['clicks']]; }, $totals) ?: new stdClass(), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
       'myCur' => countries()[ws_country()]['cur'] ?? 'USD', 'aiUrl' => url('ads'), 'bulkUrl' => url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range])), 'campUrl' => url('ad_campaign'),
       's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('محتاج انتباهك'), 'attnNone' => t('كل الحملات تمام في الفترة دي'), 'rejected' => t('مرفوضة من المنصة'), 'review' => t('لسه تحت المراجعة'),

@@ -374,7 +374,26 @@ function ads_date_range(string $preset): array
 
 function ads_campaigns(Zernio $z, array $filters): array
 {
-    return $z->request('GET', '/v1/ads/campaigns', $filters + ['profileId' => zernio_profile()]);
+    $r = $z->request('GET', '/v1/ads/campaigns', $filters + ['profileId' => zernio_profile()]);
+    if (is_array($r['campaigns'] ?? null)) { $r['_n'] = count($r['campaigns']); $r['campaigns'] = ads_unique($r['campaigns']); }
+    return $r;
+}
+
+/** حساب إعلانات مربوط عبر اتصالين يعيد حملاته مرتين: تُحسب كل حملة مرة واحدة.
+ *  حملة ميتا نفسها قد تصل باسم فيسبوك ومرة باسم إنستجرام: تُعد مكررة فقط إن تطابقت أرقامها، فلا يضيع إنفاق حقيقي مقسوم بين المنصتين */
+function ads_unique(array $list): array
+{
+    $seen = []; $out = [];
+    foreach ($list as $c) {
+        $id = is_array($c) ? (string)($c['platformCampaignId'] ?? '') : '';
+        if ($id === '') { $out[] = $c; continue; }
+        $p = (string)($c['platform'] ?? ''); $m = (array)($c['metrics'] ?? []); $fam = in_array($p, ['facebook', 'instagram', 'meta', 'metaads'], true);
+        $sig = round((float)($m['spend'] ?? 0), 2) . '/' . (int)($m['impressions'] ?? 0) . '/' . (int)($m['clicks'] ?? 0);
+        if (isset($seen[$p . '|' . $id]) || $fam && isset($seen['meta|' . $id . '|' . $sig])) continue;
+        $seen[$p . '|' . $id] = 1; if ($fam) $seen['meta|' . $id . '|' . $sig] = 1;
+        $out[] = $c;
+    }
+    return $out;
 }
 
 /** كل الحملات في الفترة لا صفحة واحدة، حتى تكون الإجماليات صحيحة. $more = يوجد أكثر مما جُلب */
@@ -383,11 +402,11 @@ function ads_campaigns_all(Zernio $z, array $filters, ?bool &$more = null, int $
     $out = []; $more = false;
     for ($p = 1; $p <= $maxPages; $p++) {
         $r = ads_campaigns($z, ['page' => $p, 'limit' => 100] + $filters); $list = (array)($r['campaigns'] ?? []);
-        foreach ($list as $c) $out[(string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? count($out))] = $c;
-        $pages = (int)($r['pagination']['pages'] ?? 0); $more = $pages ? $p < $pages : count($list) >= 100;
+        $out = array_merge($out, $list);
+        $pages = (int)($r['pagination']['pages'] ?? 0); $more = $pages ? $p < $pages : (int)($r['_n'] ?? count($list)) >= 100;
         if (!$list || !$more) { $more = false; break; }
     }
-    return array_values($out);
+    return ads_unique($out);
 }
 
 /** الفترة السابقة بالطول نفسه. الشهر الجاري يُقارن بالأيام نفسها من الشهر الماضي، والشهر الماضي بالذي قبله */
