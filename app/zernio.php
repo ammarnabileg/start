@@ -742,7 +742,7 @@ class ZernioMulti extends Zernio
             if (isset($groups[$owner])) $groups = [$owner => $groups[$owner]] + $groups; // صاحب الطابور أولًا ليحجز الموعد
             if (count($groups) > 1 || !isset($groups[$owner])) $slot = $this->freeSlot($owner, $qp, array_keys($groups));
         }
-        $results = []; $made = [];
+        $results = []; $made = []; $t0 = time();
         foreach ($groups as $id => $pls) {
             $b = ['platforms' => $pls] + $body;
             if ($qp !== '' && $id !== $owner) {
@@ -752,23 +752,56 @@ class ZernioMulti extends Zernio
             }
             try {
                 $r = $this->clients[$id]->request('POST', '/v1/posts', $this->q((int)$id, $query), $b);
-            } catch (ZernioException $e) {
-                if (!$made) throw $e;
-                $left = [];
-                foreach ($made as [$mid, $pid, $names]) {
-                    if (empty($body['publishNow']) && $pid !== '') { try { $this->clients[$mid]->request('DELETE', '/v1/posts/' . rawurlencode($pid)); continue; } catch (ZernioException $x) {} }
-                    $left[] = $names;
+            } catch (Throwable $e) {
+                $st = $e instanceof ZernioException ? (int)$e->status : 0; $r = null;
+                $maybe = $st === 0 || $st === 408 || $st >= 500; // لا رد مؤكد: ربما أُنشئ الجزء فعلًا
+                if ($maybe) $r = $this->findPart((int)$id, $b, $t0);
+                if ($r === null) {
+                    $who = self::partNames($pls); $left = [];
+                    foreach ($made as [$mid, $pid, $names]) {
+                        if (!$maybe && empty($body['publishNow']) && $pid !== '') { try { $this->clients[$mid]->request('DELETE', '/v1/posts/' . rawurlencode($pid)); continue; } catch (Throwable $x) {} }
+                        $left[] = $names;
+                    }
+                    // الحالة 0 تعني لكل من يستدعي الإنشاء: لا تُعد الإرسال تلقائيًّا
+                    if ($maybe) throw new ZernioException($left ? t('أُرسل المنشور إلى: %1$s، وقد يكون أُرسل إلى: %2$s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر.', implode('، ', $left), $who) : t('انقطع الاتصال أثناء الإرسال، وقد يكون المنشور أُرسل إلى: %s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر.', $who), 0);
+                    if (!$left) throw $e;
+                    throw new ZernioException(t('أُرسل المنشور إلى: %1$s، ولم يُرسل إلى الباقي. أزِل الحسابات التي أُرسل إليها قبل إعادة المحاولة حتى لا يتكرر. السبب: %2$s', implode('، ', $left), $e->getMessage()), 0);
                 }
-                if (!$left) throw $e;
-                throw new ZernioException(t('أُرسل المنشور إلى: %1$s، ولم يُرسل إلى الباقي. أزِل الحسابات التي أُرسل إليها قبل إعادة المحاولة حتى لا يتكرر. السبب: %2$s', implode('، ', $left), $e->getMessage()), (int)$e->status);
             }
             $results[] = $r;
-            $made[] = [$id, (string)($r['post']['_id'] ?? ''), implode('، ', array_unique(array_map(function ($p) { return function_exists('platform_label') ? platform_label((string)($p['platform'] ?? '')) : (string)($p['platform'] ?? ''); }, $pls)))];
+            $made[] = [$id, (string)($r['post']['_id'] ?? ''), self::partNames($pls)];
             if ($qp !== '' && $id === $owner && !empty($r['post']['scheduledFor'])) $slot = (string)$r['post']['scheduledFor'];
         }
         $out = $results[0];
         if (count($results) > 1) $out['posts'] = $results;
         return $out;
+    }
+
+    private static function partNames(array $pls): string
+    {
+        return implode('، ', array_unique(array_map(function ($p) { return function_exists('platform_label') ? platform_label((string)($p['platform'] ?? '')) : (string)($p['platform'] ?? ''); }, $pls)));
+    }
+
+    /** بعد انقطاع الرد: هل أُنشئ هذا الجزء فعلًا؟ المطابقة بالنص والحسابات ووقت الإنشاء */
+    private function findPart(int $id, array $b, int $t0): ?array
+    {
+        $aid = function ($p) { $a = $p['accountId'] ?? ''; return is_array($a) ? (string)($a['_id'] ?? '') : (string)$a; };
+        $want = array_map($aid, (array)$b['platforms']); sort($want);
+        $was = Zernio::$noCache; Zernio::$noCache = true;
+        try {
+            foreach ((array)($this->clients[$id]->request('GET', '/v1/posts', $this->q($id, ['limit' => 20, 'page' => 1, 'sortBy' => 'created-desc', 'profileId' => null]))['posts'] ?? []) as $x) {
+                $has = array_map($aid, array_filter((array)($x['platforms'] ?? []), 'is_array')); sort($has);
+                if ($has === $want && trim((string)($x['content'] ?? '')) === trim((string)($b['content'] ?? '')) && (int)strtotime((string)($x['createdAt'] ?? '')) >= $t0 - 5) return ['post' => $x];
+            }
+        } catch (Throwable $e) {
+        } finally { Zernio::$noCache = $was; }
+        return null;
+    }
+
+    /** مسودة طلب الموافقة تحتاج نسخة واحدة: يحذف الأجزاء الزائدة إن قُسّمت على أكثر من اتصال */
+    public static function keepFirst(Zernio $z, array $r): void
+    {
+        foreach (array_slice((array)($r['posts'] ?? []), 1) as $x) if (!empty($x['post']['_id'])) { try { $z->deletePost((string)$x['post']['_id']); } catch (Throwable $e) { error_log('keepFirst: ' . $e->getMessage()); } }
     }
 
     /** أقرب موعد في الطابور ليس فيه منشور مجدول على الاتصالات المطلوبة */
@@ -778,7 +811,11 @@ class ZernioMulti extends Zernio
         try {
             $slots = (array)($this->clients[$owner]->request('GET', '/v1/queue/preview', ['profileId' => $profileId, 'count' => 30])['slots'] ?? []);
             $busy = [];
-            foreach ($ids as $id) foreach ((array)($this->clients[$id]->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'profileId' => null]))['posts'] ?? []) as $p) if (!empty($p['scheduledFor'])) $busy[(int)strtotime((string)$p['scheduledFor'])] = 1;
+            foreach ($ids as $id) for ($pg = 1; $pg <= 5; $pg++) {
+                $l = (array)($this->clients[$id]->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);
+                foreach ($l as $p) if (!empty($p['scheduledFor'])) $busy[(int)strtotime((string)$p['scheduledFor'])] = 1;
+                if (count($l) < 100) break;
+            }
         } finally { Zernio::$noCache = $was; }
         $first = '';
         foreach ($slots as $s) {

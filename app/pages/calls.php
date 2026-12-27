@@ -229,7 +229,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
             <div class="rounded-xl bg-ink-50 p-3"><div class="text-xs text-ink-500"><?= e(t('من رقم')) ?></div><div class="font-bold text-ink-900 truncate" dir="ltr" style="text-align:start"><?= e((string)($in ? ($c['to'] ?? '') : ($c['from'] ?? ''))) ?></div></div>
           </div>
           <?php if (!empty($c['isVoicemail'])): ?><p class="text-sm text-amber-700 mt-3"><?= e(t('المكالمة راحت للبريد الصوتي.')) ?></p><?php endif; ?>
-          <?php if (!empty($c['recordingUrl']) || !empty($c['recordingEnabled'])): ?>
+          <?php if (!empty($c['recordingUrl']) || (!empty($c['recordingEnabled']) && (int)($c['durationSeconds'] ?? 0) > 0)): ?>
             <a class="btn-ghost mt-3 inline-block" href="<?= e(url('calls', ['rec' => $c['_id'] ?? ''])) ?>" target="_blank" rel="noopener noreferrer"><?= e(t('اسمع التسجيل')) ?></a>
           <?php endif; ?>
           <?php if (!empty($c['transcript'])): ?>
@@ -247,7 +247,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
           <?php elseif (!empty($c['lastTranscriptSnippet'])): ?>
             <p class="text-sm mt-3" dir="auto"><?= e($c['lastTranscriptSnippet']) ?></p>
           <?php endif; ?>
-          <?php if (ai_connection() && can('ai.use') && ai_feature_on('calls') && (!empty($c['transcript']) || !empty($c['recordingUrl']) || !empty($c['recordingEnabled']))): ?>
+          <?php if (ai_connection() && can('ai.use') && ai_feature_on('calls') && (!empty($c['transcript']) || !empty($c['recordingUrl']) || (!empty($c['recordingEnabled']) && (int)($c['durationSeconds'] ?? 0) > 0))): ?>
           <div class="mt-5 rounded-2xl border border-brand-200 bg-brand-50/40 p-4" id="call-ai" data-id="<?= e($c['_id'] ?? '') ?>">
             <div class="flex flex-wrap gap-2">
               <button type="button" data-mode="summary" class="btn-primary !py-1.5 !text-xs"><?= ai_icon('spark', 'w-3.5 h-3.5') ?> <?= e(t('لخّص واستخرج المهام')) ?></button>
@@ -412,7 +412,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       foreach ($calls as $c): $in = ($c['direction'] ?? '') === 'inbound'; $miss = $missed($c); $vm = !empty($c['isVoicemail']); $day = $dayOf($c['startedAt'] ?? '');
         if ($day !== $curDay): $curDay = $day; ?><div class="cl-day sticky top-0 z-[1] bg-ink-50 px-4 py-1.5 text-xs font-medium text-ink-600 border-b border-ink-100" data-k="<?= e($day) ?>"><?= e($day === '' ? t('بلا تاريخ') : ($day === $today ? t('النهارده') : ($day === $yest ? t('امبارح') : $wd[(int)date('w', strtotime($day))] . ' ' . date('d/m/Y', strtotime($day))))) ?></div><?php endif; $other = (string)($in ? ($c['from'] ?? '') : ($c['to'] ?? '')); $dur = (int)($c['durationSeconds'] ?? 0); ?>
         <div class="cl-row group flex flex-wrap items-center gap-3 px-4 py-3 border-b border-ink-100 last:border-0 hover:bg-ink-50"
-             data-k="<?= e($day) ?>" data-in="<?= $in ? 1 : 0 ?>" data-miss="<?= $miss && $in ? 1 : 0 ?>" data-vm="<?= empty($c['isVoicemail']) ? 0 : 1 ?>" data-rec="<?= empty($c['recordingUrl']) && empty($c['recordingEnabled']) ? 0 : 1 ?>" data-dur="<?= $dur ?>"
+             data-k="<?= e($day) ?>" data-in="<?= $in ? 1 : 0 ?>" data-miss="<?= $miss && $in ? 1 : 0 ?>" data-vm="<?= empty($c['isVoicemail']) ? 0 : 1 ?>" data-rec="<?= empty($c['recordingUrl']) && (empty($c['recordingEnabled']) || (int)($c['durationSeconds'] ?? 0) < 1) ? 0 : 1 ?>" data-dur="<?= $dur ?>"
              data-q="<?= e(mb_strtolower(preg_replace('/\D/', '', $other) . ' ' . preg_replace('/\D/', '', (string)($in ? ($c['to'] ?? '') : ($c['from'] ?? ''))) . ' ' . ($c['contactName'] ?? '') . ' ' . ($c['lastTranscriptSnippet'] ?? ''))) ?>">
           <span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center <?= $miss ? 'bg-red-50 text-red-600' : ($in ? 'bg-lime-50 text-lime-700' : 'bg-brand-50 text-brand-700') ?>" title="<?= e($in ? t('واردة') : t('صادرة')) ?>"><?= $ico($miss, $in) ?></span>
           <a href="<?= e(url('calls', ['id' => $c['_id'] ?? ''])) ?>" class="min-w-0" style="flex:1 1 11rem">
@@ -421,7 +421,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
           </a>
           <div class="flex flex-wrap justify-end items-center gap-1">
             <?php if ($vm): ?><span class="rounded-full bg-amber-50 text-amber-700 text-[11px] px-2 py-0.5"><?= e(t('بريد صوتي')) ?></span><?php endif; ?>
-            <?php if (!empty($c['recordingUrl']) || !empty($c['recordingEnabled'])): ?><a href="<?= e(url('calls', ['rec' => $c['_id'] ?? ''])) ?>" target="_blank" rel="noopener noreferrer" class="rounded-full bg-ink-100 text-ink-700 text-[11px] px-2 py-0.5 hover:bg-ink-200"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg> <?= e(t('متسجلة')) ?></a><?php endif; ?>
+            <?php if (!empty($c['recordingUrl']) || (!empty($c['recordingEnabled']) && (int)($c['durationSeconds'] ?? 0) > 0)): ?><a href="<?= e(url('calls', ['rec' => $c['_id'] ?? ''])) ?>" target="_blank" rel="noopener noreferrer" class="rounded-full bg-ink-100 text-ink-700 text-[11px] px-2 py-0.5 hover:bg-ink-200"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg> <?= e(t('متسجلة')) ?></a><?php endif; ?>
           </div>
           <span class="w-14 text-end text-sm tabular-nums <?= $miss ? 'text-red-600' : 'text-ink-700' ?>" dir="ltr"><?= $miss && !$vm ? '-' : e(ph_duration($dur)) ?></span>
           <span class="mbx-tool flex items-center gap-1 transition">

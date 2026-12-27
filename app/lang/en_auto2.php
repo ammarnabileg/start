@@ -6481,4 +6481,6 @@ return [
     "لم ترسل Meta بعد حالة الاسم وسرعة الإرسال لهذا الرقم." => "Meta has not sent the name status or sending speed for this number yet.",
     "اكتب نص الرسالة لترى شكلها هنا." => "Write the message text to see it here.",
     "القالب الأصلي يبدأ بصورة أو ملف، ولا تُنسخ هنا. النسخة الجديدة نصية فقط." => "The original template starts with an image or file, which is not copied. The new version is text only.",
+    "أُرسل المنشور إلى: %1\$s، وقد يكون أُرسل إلى: %2\$s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر." => "The post was sent to: %1\$s, and may have been sent to: %2\$s. Check the Posts page before retrying, so it isn't duplicated.",
+    "انقطع الاتصال أثناء الإرسال، وقد يكون المنشور أُرسل إلى: %s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر." => "The connection dropped while sending, and the post may have been sent to: %s. Check the Posts page before retrying, so it isn't duplicated.",
 ];
