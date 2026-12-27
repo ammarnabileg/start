@@ -10,7 +10,10 @@
   var msg = document.getElementById('ucm-msg'), go = document.getElementById('ucm-go'), det = document.getElementById('ucm-det'), gn = document.getElementById('ucm-gn'), picked = false;
   function say(kind, h) { if (!kind) { msg.hidden = true; return; } msg.hidden = false; msg.className = 'ucm-msg ' + kind; msg.innerHTML = h; }
   function count() { var a = help.querySelectorAll('li'), d = help.querySelectorAll('li.done'); gn.textContent = a.length ? d.length + ' ' + T('من', 'of') + ' ' + a.length : ''; }
+  var msb = document.getElementById('ucm-ms'), pwm = false; // Outlook: تسجيل دخول بحساب Microsoft، وكلمة المرور خيار ثانٍ
+  document.getElementById('ucm-alt').addEventListener('click', function () { pwm = true; preset(); mf.email.focus(); });
   function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; var st = {}; try { st = JSON.parse(r.dataset.steps || '{}'); } catch (e) {}
+    var oa = r.value === 'outlook' && !pwm; msb.hidden = !oa; mf.classList.toggle('is-ms', oa); if (oa) { st.s = st.ms; st.l = st.n = ''; r = { value: 'outlook', dataset: { help: msb.querySelector('p').textContent, host: r.dataset.host, port: r.dataset.port, sec: r.dataset.sec } }; }
     /* خطوات الربط بلغة الموقع، مع رابط الصفحة الرسمية. الضغط على الخطوة يعلّمها منجزة */
     help.innerHTML = (st.s && st.s.length ? '<ol class="uc-steps">' + st.s.map(function (x) { return '<li tabindex="0" role="checkbox" aria-checked="false">' + es(x) + '</li>'; }).join('') + '</ol>' : '<p>' + es(r.dataset.help) + '</p>')
       + (st.l ? '<a class="uc-steps-l" href="' + es(st.l) + '" target="_blank" rel="noopener">' + es(st.ll) + ' ↗</a>' : '') + (st.n ? '<p class="uc-steps-n">' + es(st.n) + '</p>' : ''); var cu = r.value === 'custom'; count();
@@ -18,7 +21,7 @@
   function tick(li) { var on = li.classList.toggle('done'); li.setAttribute('aria-checked', on ? 'true' : 'false'); count(); }
   help.addEventListener('click', function (e) { var li = e.target.closest('li'); if (li) tick(li); });
   help.addEventListener('keydown', function (e) { var li = e.target.closest('li'); if (li && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); tick(li); } });
-  mf.addEventListener('change', function (e) { if (e.target.name === 'preset') { picked = true; det.hidden = true; mf.host.value = ''; say(); preset(); } }); preset();
+  mf.addEventListener('change', function (e) { if (e.target.name === 'preset') { picked = true; pwm = false; det.hidden = true; mf.host.value = ''; say(); preset(); } }); preset();
   /* اختيار المزوّد تلقائيًّا من نطاق الإيميل، ما لم يختر المستخدم بنفسه */
   var DOM = { gmail: /@(gmail|googlemail)\.com$/i, outlook: /@(outlook|hotmail|live|msn)\.[a-z.]+$/i, zoho: /@zoho(mail)?\.[a-z.]+$/i };
   mf.email.addEventListener('input', function () { if (picked) return; var v = mf.email.value.trim(), k = Object.keys(DOM).filter(function (x) { return DOM[x].test(v); })[0], r = k && mf.querySelector('[name=preset][value=' + k + ']');

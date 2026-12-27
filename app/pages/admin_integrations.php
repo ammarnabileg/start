@@ -96,7 +96,17 @@ render(t('تكاملات المنصة'), 'admin_integrations', function () use (
             <details class="cn-guide"><summary><?= e(t('خيارات متقدمة')) ?></summary><div class="space-y-4 mt-3"><?= $sec('wa_evo_global', t('المفتاح العام للخادم (لربط واتساب كل مستخدم)'), $S('wa_evo_global') !== '', true) . $sec('wa_gemini', t('مفتاح Gemini لتحويل الصوت (اختياري)'), $S('wa_agent_gemini') !== '', true) . $in('wa_model', t('نموذج الذكاء الاصطناعي (OpenRouter)'), $S('wa_agent_model'), 'dir="ltr" maxlength="120"', t('اتركه فارغًا لاستخدام النموذج الافتراضي.')) . $copy(t('رابط استقبال الرسائل (سري)'), wa_agent_hook_url(), false) ?></div></details>
             <?= $btn('wa_save', t('حفظ')) . $btn('wa_hook', t('حفظ وربط الاستقبال'), 'btn-ghost w-full') ?>
           <?php elseif ($k === 'ms'): ?>
-            <?= $copy(t('عنوان إعادة التوجيه الذي تضعه في تطبيق Microsoft Entra:'), uc_ms_redirect(), true) . $in('ms_client_id', 'Application (client) ID', $S('ms_client_id'), 'dir="ltr" maxlength="80"') . $sec('ms_client_secret', 'Client secret (Value)', $S('ms_client_secret') !== '') . $in('ms_tenant', t('Tenant ID (اختياري)'), $S('ms_tenant'), 'dir="ltr" placeholder="common" maxlength="80"') . $btn('ms_save', t('حفظ')) ?>
+            <ol class="ig-steps">
+              <li><b><?= e(t('افتح صفحة تسجيل التطبيقات')) ?></b><p><?= e(t('سجّل الدخول بحساب عمل من Microsoft 365، ثم اضغط New registration.')) ?></p><a class="btn-ghost" target="_blank" rel="noopener" href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"><?= e(t('فتح Microsoft Entra')) ?></a></li>
+              <li><b><?= e(t('اكتب الاسم واختر نوع الحسابات')) ?></b><p><?= e(t('الاسم: اسم منصتك. وفي Supported account types اختر الخيار الذي يشمل كل المؤسسات والحسابات الشخصية (Personal Microsoft accounts).')) ?></p></li>
+              <li><b><?= e(t('أضف عنوان الرجوع')) ?></b><p><?= e(t('في Redirect URI اختر Web، والصق هذا العنوان، ثم اضغط Register.')) ?></p><?= $copy('Redirect URI', uc_ms_redirect(), true) ?></li>
+              <li><b><?= e(t('انسخ معرّف التطبيق')) ?></b><p><?= e(t('من صفحة Overview انسخ Application (client) ID.')) ?></p><?= $in('ms_client_id', 'Application (client) ID', $S('ms_client_id'), 'dir="ltr" maxlength="80" placeholder="00000000-0000-0000-0000-000000000000"') ?></li>
+              <li><b><?= e(t('أنشئ الرمز السري')) ?></b><p><?= e(t('من Certificates & secrets اضغط New client secret، ثم انسخ خانة Value فورًا لأنها تظهر مرة واحدة. لا تنسخ Secret ID.')) ?></p><?= $sec('ms_client_secret', 'Client secret (Value)', $S('ms_client_secret') !== '') ?></li>
+              <li><b><?= e(t('أضف صلاحيات البريد')) ?></b><p><?= e(t('من API permissions اختر Microsoft Graph ثم Delegated permissions، وأضف:')) ?> <code dir="ltr">Mail.Send, Mail.Read, User.Read, offline_access</code></p></li>
+            </ol>
+            <details class="cn-guide"><summary><?= e(t('خيارات متقدمة')) ?></summary><div class="mt-3"><?= $in('ms_tenant', t('Tenant ID (اختياري)'), $S('ms_tenant'), 'dir="ltr" placeholder="common" maxlength="80"', t('اتركه فارغًا ليعمل مع كل الحسابات.')) ?></div></details>
+            <p class="text-xs text-ink-500"><?= e(t('للرمز السري تاريخ انتهاء تختاره عند إنشائه. جدّده قبل ذلك حتى لا يتوقف الإرسال. وقد تطلب بعض الشركات موافقة مسؤولها قبل أول ربط.')) ?></p>
+            <?= $btn('ms_save', t('حفظ وتفعيل')) ?>
           <?php else: ?>
             <?= $in('fx_render_url', t('رابط الخدمة'), $S('fx_render_url'), 'dir="ltr" maxlength="190" placeholder="https://fx.example.com"') . $sec('fx_render_token', t('رمز الوصول'), $S('fx_render_token') !== '') . $btn('fx_save', t('حفظ')) ?>
           <?php endif; ?></form>
