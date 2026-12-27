@@ -12,6 +12,7 @@ async function call(name, args) {
   try { return { data: JSON.parse(txt) }; } catch (e) { return { data: txt }; }
 }
 chrome.runtime.onMessage.addListener((m, s, send) => {
+  if (m.setup) { chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') + '#key' }); return; }
   if (m.open) { cfg().then(c => chrome.tabs.create({ url: c.server + m.open })); return; }
   call(m.tool, m.args || {}).then(send).catch(e => send({ error: String(e.message || e) })); return true;
 });
