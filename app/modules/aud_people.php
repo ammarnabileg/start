@@ -24,6 +24,7 @@ function aud_people_file(array $f, string $plat, array &$rows, array &$drop): vo
     if ($ext === 'xlsx') { foreach (xlsx_sheets((string)$f['tmp_name'], AUD_CRM_MAX + 1) as $sh) foreach ((array)($sh['rows'] ?? $sh[1] ?? $sh) as $r) if (is_array($r)) $tab[] = $r; }
     elseif (in_array($ext, ['csv', 'txt'], true)) {
         $s = (string)file_get_contents((string)$f['tmp_name']); if (strncmp($s, "\xFF\xFE", 2) === 0) $s = mb_convert_encoding(substr($s, 2), 'UTF-8', 'UTF-16LE'); $s = preg_replace('/^\xEF\xBB\xBF/', '', $s);
+        if (!mb_check_encoding($s, 'UTF-8')) $s = (string)(@iconv('WINDOWS-1256', 'UTF-8//IGNORE', $s) ?: $s); // Excel بالعربية يحفظ CSV بهذا الترميز
         $l1 = strtok($s, "\r\n") ?: ''; $sep = ','; foreach ([';', "\t"] as $d) if (substr_count($l1, $d) > substr_count($l1, $sep)) $sep = $d;
         $h = fopen('php://temp', 'r+'); fwrite($h, $s); rewind($h); while (count($tab) <= AUD_CRM_MAX && ($r = fgetcsv($h, 0, $sep, '"', '')) !== false) $tab[] = $r; fclose($h);
     } else throw new RuntimeException(t('ارفع ملف CSV أو Excel بصيغة xlsx.'));
