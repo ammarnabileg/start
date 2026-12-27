@@ -298,11 +298,25 @@ function media_sync_ai(int $wid): int
 function media_file_path(int $wid, array $r): string { return media_dir($wid) . '/' . basename((string)$r['path']); }
 
 /** رابط عام للملف (للمنصات): بيترفع لزيرنيو أول مرة ويتحفظ */
+/** روابط خدمة النشر المؤقتة تُمسح بعد 7 أيام من الرفع، ووقت الرفع داخل الرابط. نجددها بعد 3 أيام ليبقى وقت كافٍ للاستخدام */
+function media_temp_old(string $u, int $days = 3): bool
+{
+    return preg_match('~/temp/(\d{13})_~', $u, $m) && (int)($m[1] / 1000) < time() - $days * 86400;
+}
+/** رابط مؤقت محفوظ في مسودة: يرجع رقم ملفه في المكتبة، بالرابط نفسه أو باسم الملف إن تجدد الرابط بعدها، أو 0 */
+function media_by_public(int $wid, string $u): int
+{
+    if (!preg_match('~/temp/\d{13}_[0-9a-f]+_([^/?#]+)$~', $u, $m)) return 0;
+    $q = db()->prepare('SELECT id FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND public_url = ? LIMIT 1'); $q->execute([$wid, $u]); if ($id = (int)$q->fetchColumn()) return $id;
+    $q = db()->prepare('SELECT id, public_url FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND public_url LIKE ?'); $q->execute([$wid, '%' . addcslashes($m[1], '%_\\')]);
+    $hit = array_filter($q->fetchAll(PDO::FETCH_ASSOC), function ($r) use ($m) { return preg_match('~/temp/\d{13}_[0-9a-f]+_' . preg_quote($m[1], '~') . '$~', (string)$r['public_url']); });
+    return count($hit) === 1 ? (int)reset($hit)['id'] : 0; // ملفان بالاسم نفسه: لا نخمّن
+}
 function media_public_url(Zernio $z, int $wid, int $id, string $ctx = '', string $ref = ''): string
 {
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود'));
     // رابط قديم من غير امتداد مطابق (اترفع قبل تصليح الامتداد): Zernio مش هيعرف إنه فيديو، فنرفعه تاني
-    if (!empty($r['public_url']) && (strpos((string)$r['mime'], 'video/') !== 0 || preg_match('~\.(mp4|mov|webm|m4v|mpeg|avi)(\?|$)~i', (string)$r['public_url']))) { if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); return (string)$r['public_url']; }
+    if (!empty($r['public_url']) && !media_temp_old((string)$r['public_url']) && (strpos((string)$r['mime'], 'video/') !== 0 || preg_match('~\.(mp4|mov|webm|m4v|mpeg|avi)(\?|$)~i', (string)$r['public_url']))) { if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); return (string)$r['public_url']; }
     $u = $z->uploadFile(media_file_path($wid, $r), (string)$r['name'], (string)$r['mime']);
     db()->prepare('UPDATE media_files SET public_url = ? WHERE id = ?')->execute([$u, $id]);
     if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); // بعد النجاح فقط
