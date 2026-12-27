@@ -16,7 +16,7 @@ function act_label(string $a): array
         'security.reset_link_sent' => ['أُرسل رابط تعيين كلمة مرور جديدة', 'A password reset link was sent', 'lock'],
         'account.password' => ['تغيير كلمة المرور', 'Changed the password', 'lock'], 'account.profile' => ['تعديل بياناتك الشخصية', 'Updated your profile', 'user'],
         'account.others_out' => ['إخراج بقية الأجهزة من حسابك', 'Signed out your other devices', 'lock'],
-        'account.mail_main' => ['غيّرت بريدك الرئيسي', 'Changed your primary email', 'mail'], 'account.wa_main' => ['غيّرت رقم واتساب الرئيسي', 'Changed your primary WhatsApp number', 'chat'],
+        'account.mail_main' => ['غيّرت بريدك الرئيسي', 'Changed your primary email', 'mail'], 'my_wa.join' => ['دمجت محادثتين في واتساب', 'Merged two WhatsApp chats', 'chat'], 'my_wa.split' => ['فصلت محادثة في واتساب', 'Separated a WhatsApp chat', 'chat'], 'account.wa_main' => ['غيّرت رقم واتساب الرئيسي', 'Changed your primary WhatsApp number', 'chat'],
         'account.mail_connect' => ['ربط بريدك الشخصي', 'Connected your personal email', 'mail'], 'account.connect' => ['ربط حساب', 'Connected an account', 'plug'], 'account.disconnect' => ['فصل حساب', 'Disconnected an account', 'plug'],
         'admin.wa_send' => ['إرسال رسالة واتساب', 'Sent a WhatsApp message', 'chat'], 'admin.wa_send_line' => ['إرسال رسالة واتساب', 'Sent a WhatsApp message', 'chat'], 'admin.impersonate' => ['الدخول بحساب مستخدم آخر', 'Signed in as another user', 'user'],
         'admin.user_password' => ['تعيين كلمة مرور لمستخدم', 'Set a user password', 'lock'], 'admin.workspace_owner' => ['تغيير مالك شركة', 'Changed a company owner', 'building'], 'admin.workspace_rename' => ['تغيير اسم شركة', 'Renamed a company', 'building'],

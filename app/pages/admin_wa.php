@@ -53,14 +53,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send'
     redirect(url($P, array_filter(['c' => $to, 'l' => $mine ? uc_wa_own_line($mine, $_POST['l'] ?? '') : $okL($_POST['l'] ?? '')])) . '#end');
 }
 
+$waGroups = $mine && ws('id') && can('crm.view') && module_enabled('crm') ? uc_wa_lead_groups((int)ws('id')) : []; // أرقام العميل نفسه في الشركة الحالية
+if ($mine && $_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['join', 'split'], true)) {
+    $id = function ($k) { $v = $_POST[$k] ?? ''; return is_string($v) && preg_match('/^(lid)?\d{1,30}$/', $v) ? $v : ''; };
+    $ll = uc_wa_own_line($mine, $_POST['l'] ?? ''); $a = $id('a'); $b = $id('b'); $go = $a;
+    if ($ll !== (string)($_POST['l'] ?? '')) flash('error', t('لم يعد هذا الرقم مربوطًا بحسابك. أعد تحميل الصفحة.'));
+    else {
+        $of = []; foreach (uc_wa_chats($ll, '', $waGroups) as $rc) foreach ($rc['members'] as $m) $of[$m] = $rc['phone'];
+        if (!isset($of[$a], $of[$b])) flash('error', t('لم تعد إحدى المحادثتين موجودة. أعد تحميل الصفحة.'));
+        elseif ($_POST['action'] === 'join') { if ($of[$a] !== $of[$b]) { $go = uc_wa_join($ll, (string)$of[$a], (string)$of[$b]); log_activity('my_wa.join'); flash('success', t('دُمجت المحادثتان. يمكنك فصلهما من معلومات جهة الاتصال.')); } }
+        elseif ($of[$b] === $b) flash('error', t('هذه هي المحادثة الأساسية. افصل الأرقام الأخرى عنها.'));
+        else { uc_wa_split($ll, $b); log_activity('my_wa.split'); flash('success', t('فُصلت المحادثة، وستظهر وحدها في القائمة.')); }
+    }
+    redirect(url($P, ['c' => $go, 'l' => $ll]));
+}
 $q = is_string($_GET['q'] ?? '') ? trim((string)($_GET['q'] ?? '')) : '';
-$onlyUnread = !empty($_GET['u']);
+$onlyUnread = !empty($_GET['u']); $members = []; $others = []; $replyTo = $phone;
 if ($line) {
-    $raw = uc_wa_chats($line, $q); if (strpos($phone, 'lid') === 0) $phone = uc_wa_lid_phone($line, substr($phone, 3) . '@lid') ?: $phone; $jidOf = []; foreach ($raw as $rc) $jidOf[$rc['phone']] = $rc['jids'];
-    if ($phone !== '' && !isset($jidOf[$phone])) foreach (uc_wa_chats($line) as $rc) $jidOf[$rc['phone']] = $rc['jids'];
-    $convs = array_map(function ($c) { return ['phone' => $c['phone'], 'name' => $c['name'], 'body' => $c['body'], 'role' => $c['fromMe'] ? 'staff' : 'user', 'failed' => 0, 'wss' => '', 'created_at' => date('Y-m-d H:i:s', $c['ts']), 'unread' => $c['unread']]; }, $raw);
+    $raw = uc_wa_chats($line, $q, $waGroups); if (strpos($phone, 'lid') === 0) $phone = uc_wa_lid_phone($line, substr($phone, 3) . '@lid') ?: $phone; $jidOf = []; $memOf = []; $full = $raw; if ($phone !== '' && $q !== '') $full = uc_wa_chats($line, '', $waGroups);
+    foreach ($full as $rc) { $jidOf[$rc['phone']] = $rc['jids']; $memOf[$rc['phone']] = $rc['members']; }
+    if ($phone !== '' && !isset($jidOf[$phone])) foreach ($memOf as $k0 => $ms) if (in_array($phone, $ms, true)) { $phone = (string)$k0; break; } // رابط لرقم دُمج في غيره يفتح المحادثة الكاملة
+    $members = $memOf[$phone] ?? []; if ($mine && $phone !== '') foreach ($full as $rc) if ($rc['phone'] !== $phone) $others[] = ['id' => $rc['phone'], 'name' => $rc['name']];
+    $convs = array_map(function ($c) { return ['phone' => $c['phone'], 'name' => $c['name'], 'body' => $c['body'], 'role' => $c['fromMe'] ? 'staff' : 'user', 'failed' => 0, 'wss' => '', 'created_at' => date('Y-m-d H:i:s', $c['ts']), 'unread' => $c['unread'], 'members' => $c['members']]; }, $raw);
     if ($onlyUnread) $convs = array_values(array_filter($convs, function ($c) { return $c['unread'] > 0; }));
     $thread = $phone !== '' ? array_map(function ($m) { return $m + ['failed' => 0, 'created_at' => date('Y-m-d H:i:s', $m['ts'] ?: time())]; }, uc_wa_messages_all($line, $jidOf[$phone] ?? [strpos($phone, 'lid') === 0 ? substr($phone, 3) . '@lid' : $phone])) : [];
+    $replyTo = $phone; $sendTo = array_values(array_filter($members, function ($p) { return strpos((string)$p, 'lid') !== 0; }));
+    if (count($sendTo) > 1) foreach (array_reverse($thread) as $m) if ($m['role'] === 'user') { $j0 = (string)($m['jid'] ?? ''); $p0 = uc_wa_jid_phone($j0) ?: uc_wa_lid_phone($line, $j0); if (in_array($p0, $sendTo, true)) $replyTo = $p0; break; } // الرد على الرقم الذي كتب منه آخر مرة
 } else {
 $convs = wa_agent_convs($q, $onlyUnread);
 $thread = $phone !== '' ? wa_agent_thread($phone) : [];
@@ -106,7 +124,7 @@ function waa_av(?string $name, string $phone): string
     return '<span class="waa-av" style="background:' . $c . '">' . e($ch) . '</span>';
 }
 
-render($mine ? t('واتساب الشخصي') : t('محادثات واتساب'), $P, function () use ($anon, $myLs, $mine, $P, $convs, $thread, $phone, $cur, $q, $onlyUnread, $cfg, $lines, $line, $curLine, $lead, $unreadAll) { $L = $line && (!$mine || count($myLs) > 1) ? ['l' => $line] : []; $title = ($cur['name'] ?? '') ?: ($lead['name'] ?? '') ?: ($anon ? t('جهة اتصال بلا رقم') : '+' . $phone); ?>
+render($mine ? t('واتساب الشخصي') : t('محادثات واتساب'), $P, function () use ($members, $others, $replyTo, $anon, $myLs, $mine, $P, $convs, $thread, $phone, $cur, $q, $onlyUnread, $cfg, $lines, $line, $curLine, $lead, $unreadAll) { $L = $line && (!$mine || count($myLs) > 1) ? ['l' => $line] : []; $title = ($cur['name'] ?? '') ?: ($lead['name'] ?? '') ?: ($anon ? t('جهة اتصال بلا رقم') : '+' . $phone); ?>
   <div class="wx<?= $phone !== '' ? ' has-c' : '' ?><?= $mine ? ' mine' : '' ?>" id="wx" data-line="<?= e((string)$line) ?>" data-u="<?= (int)(current_user()['id'] ?? 0) ?>" data-c="<?= e($phone) ?>">
     <?php if (!$mine): ?><nav class="wx-rail" aria-label="<?= e(t('الأرقام')) ?>">
       <a href="<?= e(url('admin_wa')) ?>" class="wx-ln<?= !$line ? ' on' : '' ?>" title="<?= e('AIPush' . ($cfg['number'] !== '' ? ' · +' . $cfg['number'] : '')) ?>"><span class="wx-lav wx-lav-ai">AI</span><i class="wx-dot on"></i></a>
@@ -131,7 +149,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
       <div class="wx-list" id="wx-list">
         <?php if (!$convs): ?><div class="wx-none"><?= ui_icon('chat', 'w-8 h-8') ?><p><?= e(!empty($GLOBALS['uc_wa_err']) ? t('تعذّر تحميل المحادثات. ستُعاد المحاولة تلقائيًا.') : ($onlyUnread ? t('لا توجد رسائل غير مقروءة.') : ($q !== '' ? t('لا توجد نتائج') : t('لا توجد محادثات بعد.')))) ?></p></div><?php endif; ?>
         <?php foreach ($convs as $c): ?>
-          <a href="<?= e(url($P, $L + ['c' => $c['phone']])) ?>" class="wx-it<?= $c['phone'] === $phone ? ' on' : '' ?><?= (int)$c['unread'] > 0 ? ' un' : '' ?>" data-k="<?= e(mb_strtolower(($c['name'] ?? '') . ' ' . (strpos((string)$c['phone'], 'lid') === 0 ? '' : $c['phone']) . ' ' . ($c['wss'] ?? ''))) ?>">
+          <a href="<?= e(url($P, $L + ['c' => $c['phone']])) ?>" class="wx-it<?= $c['phone'] === $phone ? ' on' : '' ?><?= (int)$c['unread'] > 0 ? ' un' : '' ?>" data-k="<?= e(mb_strtolower(($c['name'] ?? '') . ' ' . implode(' ', array_filter($c['members'] ?? [(string)$c['phone']], function ($p) { return strpos((string)$p, 'lid') !== 0; })) . ' ' . ($c['wss'] ?? ''))) ?>">
             <?= waa_av($c['name'], $c['phone']) ?>
             <span class="wx-mid">
               <span class="wx-r1"><b><?= e($c['name'] ?: (strpos((string)$c['phone'], 'lid') === 0 ? t('جهة اتصال بلا رقم') : '+' . $c['phone'])) ?></b><small><?= e(waa_time($c['created_at'])) ?></small></span>
@@ -200,12 +218,21 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
             <?php else: ?>
               <p class="wx-mut"><?= e($anon ? t('يخفي واتساب رقم صاحب هذه المحادثة. حين يُعرف تُضاف إلى محادثته تلقائيًا.') : t('هذا الرقم غير مسجّل في العملاء.')) ?></p>
             <?php endif; ?>
+            <?php $idN = function ($p) { return strpos((string)$p, 'lid') === 0 ? t('الرقم غير معروف') : '+' . $p; };
+            if (count($members) > 1): ?><div class="wx-jn"><b><?= e(t('محادثات الشخص نفسه')) ?></b>
+              <?php foreach ($members as $mb): ?><div><span dir="ltr"><?= e($idN($mb)) ?></span><?php if ((string)$mb === $phone): ?><small><?= e(t('الأساسية')) ?></small><?php elseif ($mine): ?><form method="post" data-no-ajax data-confirm="<?= e(t('ستظهر رسائل %s في محادثة وحدها. لا تُحذف أي رسالة.', $idN($mb))) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="split"><input type="hidden" name="l" value="<?= e((string)$line) ?>"><input type="hidden" name="a" value="<?= e($phone) ?>"><input type="hidden" name="b" value="<?= e((string)$mb) ?>"><button class="link"><?= e(t('فصل المحادثة')) ?></button></form><?php endif; ?></div><?php endforeach; ?></div><?php endif; ?>
+            <?php if ($mine && $others): ?><details class="wx-jn"><summary><?= e(t('دمج مع محادثة أخرى')) ?></summary>
+              <form method="post" data-no-ajax data-confirm="<?= e(t('ستظهر رسائل المحادثتين معًا هنا. واتساب على هاتفك لا يتغير، ويمكنك الفصل لاحقًا.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="join"><input type="hidden" name="l" value="<?= e((string)$line) ?>"><input type="hidden" name="a" value="<?= e($phone) ?>">
+                <p class="wx-mut"><?= e(t('ادمج محادثتين للشخص نفسه فقط.')) ?></p>
+                <input type="search" class="input" data-jq aria-label="<?= e(t('بحث بالاسم أو الرقم')) ?>" placeholder="<?= e(t('بحث بالاسم أو الرقم')) ?>">
+                <div class="wx-jl"><?php foreach ($others as $o): ?><label data-k="<?= e(mb_strtolower($o['name'] . ' ' . $o['id'])) ?>"><input type="radio" name="b" required value="<?= e((string)$o['id']) ?>"><span><b dir="auto"><?= e($o['name'] ?: t('جهة اتصال بلا اسم')) ?></b><small dir="ltr"><?= e($idN($o['id'])) ?></small></span></label><?php endforeach; ?></div>
+                <button class="btn-primary !text-sm"><?= e(t('دمج')) ?></button></form></details><?php endif; ?>
             <?php if (!empty($cur['wss'])): ?><p class="wx-mut"><?= e(t('مربوط بـ')) ?> <b><?= e($cur['wss']) ?></b></p><?php endif; ?>
           </aside>
         </div>
         <?php if ($anon): ?><p class="wx-cmp wx-noreply" role="note"><?= e(t('لا يكشف واتساب رقم صاحب هذه المحادثة، فالرد عليها من هاتفك.')) ?></p><?php else: ?>
         <form method="post" class="wx-cmp" id="wx-cmp">
-          <?= csrf_field() ?><input type="hidden" name="action" value="send"><input type="hidden" name="phone" value="<?= e($phone) ?>"><input type="hidden" name="l" value="<?= e((string)$line) ?>">
+          <?= csrf_field() ?><input type="hidden" name="action" value="send"><?php $sTo = array_values(array_filter($members, function ($p) { return strpos((string)$p, 'lid') !== 0; })); if (count($sTo) > 1): ?><label class="wx-to"><?= e(t('الرد إلى')) ?> <select name="phone" dir="ltr"><?php foreach ($sTo as $p): ?><option value="<?= e((string)$p) ?>"<?= (string)$p === (string)$replyTo ? ' selected' : '' ?>>+<?= e((string)$p) ?></option><?php endforeach; ?></select></label><?php else: ?><input type="hidden" name="phone" value="<?= e($phone) ?>"><?php endif; ?><input type="hidden" name="l" value="<?= e((string)$line) ?>">
           <div class="wx-qr" id="wx-qr"></div><div class="wx-emo" id="wx-emo"></div>
           <div class="wx-row">
             <button type="button" class="wx-ib" id="wx-ebtn" aria-label="<?= e(t('رموز تعبيرية')) ?>" title="<?= e(t('رموز تعبيرية')) ?>"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5a5.5 5.5 0 0 0 5-3.2H7a5.5 5.5 0 0 0 5 3.2z"/></svg></button>
