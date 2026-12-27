@@ -150,6 +150,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('ads.audience_add', ($hit['name'] ?? '') . ' (' . $sent . ')');
             if (!empty($_POST['from_crm']) && !empty($_POST['sync'])) aud_sync_on($connId, $adAccId, $plat, $id, (string)($hit['name'] ?? ''), aud_sync_seg($_POST), aud_people_crm($_POST, $plat));
             flash('success', t('أُرسلت %s جهة اتصال إلى «%s». قد تستغرق المطابقة 48 ساعة.', ads_num($sent), (string)($hit['name'] ?? '')) . aud_people_notes($dropL, $unN0, $capd));
+        } elseif ($action === 'set_companies') { // LinkedIn تستبدل القائمة كاملة ولا تضيف إليها
+            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'company_list') $hit = $a;
+            if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
+            $co = aud_company_form($_POST); $z->request('POST', '/v1/ads/audiences/' . rawurlencode($id) . '/companies', [], ['companies' => $co]);
+            log_activity('ads.audience_companies', ($hit['name'] ?? '') . ' (' . count($co) . ')');
+            flash('success', t('استُبدلت شركات «%s» بـ%s شركة. تستغرق المطابقة حتى 24 ساعة.', (string)($hit['name'] ?? ''), ads_num(count($co))));
         } elseif ($action === 'sync_off') {
             aud_sync_off((string)($_POST['audience_id'] ?? '')); log_activity('ads.audience_sync_off', (string)($_POST['audience_id'] ?? '')); flash('success', t('توقف التحديث اليومي. من في القائمة على المنصة باقٍ كما هو.'));
         } elseif ($action === 'erase') {
@@ -198,10 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $u = mb_substr(trim((string)($_POST['url_contains'] ?? '')), 0, 300);
                 if ($u !== '' && !in_array($plat, ['pinterestads', 'redditads'], true)) $p['urlContains'] = $u;
             } elseif ($type === 'company_list') {
-                $co = aud_company_lines((string)($_POST['companies'] ?? '')); $cs = (string)($_POST['co_source'] ?? '');
-                if ($cs !== '' && !isset(aud_company_sources()[$cs])) $bad = t('هذا المصدر غير متاح لك.');
-                elseif ($cs !== '') $co = aud_company_unique(array_merge($co, aud_company_from($cs, (int)($_POST['co_months'] ?? 12), (string)($_POST['co_country'] ?? ''), mb_substr(trim((string)($_POST['co_q'] ?? '')), 0, 80))));
-                if (!$bad && !$co) $bad = t('لا توجد شركات في القائمة. الصق أسماء أو نطاقات، أو اختر مصدرًا فيه شركات.');
+                $co = aud_company_form($_POST);
                 $p['companies'] = $co;
             } elseif ($type === 'website_retargeting') {
                 $mt = (string)($_POST['match_type'] ?? 'CONTAINS'); if (!isset(aud_url_match()[$mt])) $mt = 'CONTAINS';
@@ -435,6 +438,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
                   </form>
                 <?php endif; ?>
                 <?php if (can('ads.spend') && $ty === 'customer_list' && !empty($a['id'])): ?><button type="button" class="aud-act" data-aud-add><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إضافة أشخاص')) ?></button><?php endif; ?>
+                <?php if (can('ads.spend') && $ty === 'company_list' && !empty($a['id'])): ?><button type="button" class="aud-act" data-aud-add="co"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('تغيير الشركات')) ?></button><?php endif; ?>
                 <?php if ($unN && $ty === 'customer_list' && !empty($a['id'])): ?>
                   <form method="post" data-aud-unsub data-confirm="<?= e(t('إزالة %s ممن ألغوا الاشتراك من «%s» على المنصة؟', ads_num($unN), (string)($a['name'] ?? ''))) ?>">
                     <?= csrf_field() ?><input type="hidden" name="action" value="unsub_purge"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e($a['id']) ?>">
@@ -579,8 +583,8 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               fetch(location.pathname + '?p=ad_audiences', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) { if (my === sq) sn.textContent = d.ok ? d.n.toLocaleString('en-US') : '-'; }).catch(function () { if (my === sq) sn.textContent = '-'; }); };
             fc.addEventListener('change', function () { sg.hidden = !fc.checked; if (fc.checked) segN(); else { sq++; sn.textContent = ''; } }); sg.addEventListener('change', segN); }
           // إضافة أشخاص إلى جمهور موجود: النموذج نفسه بلا اسم ولا نوع
-          window.audAdd = function (id, name) { var f2 = document.getElementById('audForm'), d2 = document.getElementById('aud-dlg'); s.value = 'customer_list'; s.dispatchEvent(new Event('change', { bubbles: true })); f2.elements.action.value = 'add_people'; f2.elements.audience_id.value = id; f2.elements.name.value = name; d2.classList.add('aud-adding'); d2.querySelector('.af-head b').textContent = <?= $jt(t('إضافة أشخاص إلى «%s»')) ?>.replace('%s', name); d2.querySelector('.af-head small').textContent = <?= $jt(t('من هو موجود في القائمة لا يُضاف مرتين')) ?>; f2.querySelector('button.btn-primary').textContent = <?= $jt(t('إضافة')) ?>;
-            d2.addEventListener('close', function () { f2.reset(); f2.elements.action.value = 'create'; f2.elements.audience_id.value = ''; d2.classList.remove('aud-adding'); d2.querySelector('.af-head b').textContent = <?= $jt(t('جمهور جديد')) ?>; d2.querySelector('.af-head small').textContent = <?= $jt(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?>; f2.querySelector('button.btn-primary').textContent = <?= $jt(t('إنشاء الجمهور')) ?>; if (sg) sg.hidden = true; s.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); d2.showModal(); };
+          window.audAdd = function (id, name, co) { var f2 = document.getElementById('audForm'), d2 = document.getElementById('aud-dlg'); s.value = co ? 'company_list' : 'customer_list'; s.dispatchEvent(new Event('change', { bubbles: true })); f2.elements.action.value = co ? 'set_companies' : 'add_people'; if (co) f2.dataset.confirm = <?= $jt(t('استبدال شركات «%s» كلها بالقائمة الجديدة؟')) ?>.replace('%s', name); f2.elements.audience_id.value = id; f2.elements.name.value = name; d2.classList.add('aud-adding'); d2.querySelector('.af-head b').textContent = (co ? <?= $jt(t('تغيير شركات «%s»')) ?> : <?= $jt(t('إضافة أشخاص إلى «%s»')) ?>).replace('%s', name); d2.querySelector('.af-head small').textContent = co ? <?= $jt(t('تحل القائمة الجديدة محل القديمة كاملة، فأدخل كل الشركات')) ?> : <?= $jt(t('من هو موجود في القائمة لا يُضاف مرتين')) ?>; f2.querySelector('button.btn-primary').textContent = co ? <?= $jt(t('استبدال')) ?> : <?= $jt(t('إضافة')) ?>;
+            d2.addEventListener('close', function () { f2.reset(); delete f2.dataset.confirm; f2.elements.action.value = 'create'; f2.elements.audience_id.value = ''; d2.classList.remove('aud-adding'); d2.querySelector('.af-head b').textContent = <?= $jt(t('جمهور جديد')) ?>; d2.querySelector('.af-head small').textContent = <?= $jt(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?>; f2.querySelector('button.btn-primary').textContent = <?= $jt(t('إنشاء الجمهور')) ?>; if (sg) sg.hidden = true; s.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); d2.showModal(); };
           var ta = document.querySelector('#audForm textarea[name=list]'), lc = document.getElementById('aud-lc');
           if (ta) ta.addEventListener('input', function () { lc.textContent = new Set(ta.value.toLowerCase().split(/[\s,;،؛]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)<?= $isMeta || $plat === 'googleads' ? ' || /^\+?[\d٠-٩]{8,15}$/.test(x)' : '' ?>; })).size; });
         })();

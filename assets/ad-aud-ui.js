@@ -22,7 +22,7 @@
     ['[data-aud-unsub]', '[data-aud-add]', '[data-aud-camp]'].forEach(function (s) { var x = r.querySelector(s); if (x) act.prepend(x); });
     var del = r.querySelector('[data-aud-del]'); if (del) { del.before(act); act.appendChild(del); var db = del.querySelector('button'); db.className = 'aud-act ghost danger'; db.innerHTML = ic('trash', 'w-4 h-4'); db.title = U.del; } else r.appendChild(act); });
   document.addEventListener('click', function (e) { if (!mk.isConnected) return; var b = e.target.closest('[data-cp]'); if (b) { var bad = function () { fxToast(f(U.copyErr, b0), 'error'); }, b0 = b.dataset.cp; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(b0).then(function () { fxToast(U.copied, 'success'); }, bad); else bad(); }
-    b = e.target.closest('[data-aud-add]'); if (b && window.audAdd) { var ar = b.closest('.aud-row'); audAdd(ar.dataset.id, (ar._a || {}).name || ''); return; }
+    b = e.target.closest('[data-aud-add]'); if (b && window.audAdd) { var ar = b.closest('.aud-row'); audAdd(ar.dataset.id, (ar._a || {}).name || '', b.dataset.audAdd === 'co'); return; }
     b = e.target.closest('[data-look]'); if (b) prefill('lookalike', { source_audience: b.dataset.look, name: f(U.lookName, (A.filter(function (x) { return x.id === b.dataset.look; })[0] || {}).name || '') }); });
   // تصدير ما يظهر بعد البحث والتصفية
   var cx = document.getElementById('aud-csv'); if (cx) cx.addEventListener('click', function () { var q0 = document.getElementById('aud-q'), all = !q0.value && !new URLSearchParams(location.search).get('at');

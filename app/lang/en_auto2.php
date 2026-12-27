@@ -7112,4 +7112,10 @@ return [
     'نقص %s خلال %s يوم' => 'down %s in %s days',
     'تعرض Meta أول 1000 جمهور فقط، وفي هذا الحساب أكثر. البحث هنا لا يشمل الباقي.' => 'Meta returns only the first 1,000 audiences and this account has more. Search here does not cover the rest.',
     'رقم الجمهور' => 'Audience ID',
+    'حددنا أصحاب القرار في شركات القائمة: مدير إدارة فأعلى. غيّر المستويات من خطوة الجمهور إن أردت.' => 'We selected decision makers in the listed companies: director and above. Change the levels in the audience step if you want.',
+    'استُبدلت شركات «%s» بـ%s شركة. تستغرق المطابقة حتى 24 ساعة.' => 'The companies in “%s” were replaced with %s companies. Matching takes up to 24 hours.',
+    'تغيير الشركات' => 'Change companies',
+    'استبدال شركات «%s» كلها بالقائمة الجديدة؟' => 'Replace every company in “%s” with the new list?',
+    'تغيير شركات «%s»' => 'Change companies in “%s”',
+    'تحل القائمة الجديدة محل القديمة كاملة، فأدخل كل الشركات' => 'The new list replaces the old one completely, so enter every company',
 ];

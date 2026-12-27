@@ -68,3 +68,12 @@ function aud_company_from(string $src, int $months = 12, string $country = '', s
     }
     return aud_company_unique($rows);
 }
+/** شركات النموذج: الملصوقة ومعها المصدر المختار. رسالة الخطأ تُرمى */
+function aud_company_form(array $in): array
+{
+    $co = aud_company_lines((string)($in['companies'] ?? '')); $cs = (string)($in['co_source'] ?? '');
+    if ($cs !== '' && !isset(aud_company_sources()[$cs])) throw new RuntimeException(t('هذا المصدر غير متاح لك.'));
+    if ($cs !== '') $co = aud_company_unique(array_merge($co, aud_company_from($cs, (int)($in['co_months'] ?? 12), (string)($in['co_country'] ?? ''), mb_substr(trim((string)($in['co_q'] ?? '')), 0, 80))));
+    if (!$co) throw new RuntimeException(t('لا توجد شركات في القائمة. الصق أسماء أو نطاقات، أو اختر مصدرًا فيه شركات.'));
+    return $co;
+}

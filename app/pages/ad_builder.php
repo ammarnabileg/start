@@ -378,8 +378,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'new')
         $hit = null; try { foreach (ab_audiences($z, $data) as $a) if ((string)($a['zid'] ?? '') === $_POST['aud'] || (string)($a['id'] ?? '') === $_POST['aud']) $hit = $a; } catch (Throwable $ex) {}
         if (!$hit || empty(ab_caps($data['platform'])['targeting']['audience'])) { flash('error', t('هذا الجمهور لا يصلح لحملة الآن. راجع حالته في صفحة الجماهير.')); redirect(url('ad_audiences', ['t' => $connId . '|' . $accId])); }
         $data['adSets'][0]['targeting']['audienceId'] = (string)$hit['id'];
+        if (($hit['type'] ?? '') === 'company_list') { // قائمة شركات: كل موظفيها جمهور واسع، فنبدأ بأصحاب القرار ويستطيع المستخدم تغييرهم
+            $data['adSets'][0]['targeting']['seniorities'] = array_map(function ($i) { return ['id' => 'urn:li:seniority:' . $i, 'name' => ab_li_seniority()[$i]]; }, ['6', '7', '8', '9', '10']);
+            $aCo = true;
+        }
     }
     $nid = ab_create($wid, $data, $data['campaign']['name']);
+    if (!empty($aCo)) flash('info', t('حددنا أصحاب القرار في شركات القائمة: مدير إدارة فأعلى. غيّر المستويات من خطوة الجمهور إن أردت.'));
     redirect(url('ad_builder', array_filter(['id' => $nid, 'ai' => !empty($_POST['ai']) ? 1 : null])));
 }
 
