@@ -294,6 +294,7 @@ if ($z) {
         }
         $needAds = $current && !aud_ads_conn($current) && !ads_is_meta((string)($current['conn']['platform'] ?? ''));
         if ($current) $sel = $current['conn']['_id'] . '|' . $current['acc']['id'];
+        if ($current && !$needAds && method_exists($z, 'prefetch')) try { $z->prefetch([['/v1/accounts/' . rawurlencode((string)$current['conn']['_id']) . '/tracking-tags', ['adAccountId' => (string)$current['acc']['id']]], ['/v1/ads/audiences', ['accountId' => (string)$current['conn']['_id'], 'adAccountId' => (string)$current['acc']['id']]]]); } catch (Throwable $e) {} // معًا بدل واحد بعد الآخر
         if ($current && !$needAds) { try { $pixels = ads_pixels($z, $current['conn']['_id'], (string)$current['acc']['id']); } catch (ZernioException $ex) { $pixelErr = ads_err($ex); } }
         $fx = getenv('UI_FIXTURES') ? getenv('UI_FIXTURES') . '/ad_audiences.json' : '';
         if ($fx && is_file($fx)) {
