@@ -9,8 +9,8 @@ function uc_mail_presets(): array
             'link' => 'https://myaccount.google.com/apppasswords', 'link_l' => t('افتح كلمات مرور التطبيقات في Google'),
             'note' => t('في حسابات Google Workspace: إن لم تظهر الصفحة فاطلب من مسؤول الحساب السماح بكلمات مرور التطبيقات.')],
         'outlook' => ['label' => 'Outlook / Microsoft 365', 'host' => 'smtp.office365.com', 'port' => 587, 'secure' => 'tls', 'help' => t('تعمل كلمة المرور مع بعض حسابات الشركات فقط. الأسهل تسجيل الدخول بحساب Microsoft.'),
-            'steps' => [t('هذه الطريقة لحسابات الشركات (Microsoft 365) فقط. حسابات Outlook وHotmail الشخصية لا تقبلها.'), t('اطلب من مسؤول البريد تفعيل خيار «Authenticated SMTP» لحسابك.'), t('اكتب بريدك وكلمة مروره، ثم اضغط «اختبار وحفظ».')],
-            'link' => '', 'link_l' => '', 'note' => t('توقف Microsoft هذه الطريقة تدريجيًّا، وقد تتوقف عن العمل لاحقًا.')],
+            'steps' => [t('اكتب بريد شركتك وكلمة مروره المعتادة، ثم اضغط «اختبار وحفظ». إن نجح فقد انتهيت.'), t('إن ظهر خطأ: افتح مركز إدارة Microsoft 365 من الزر أدناه، أو اطلب ذلك من مسؤول البريد.'), t('اختر Users ثم Active users ثم اسمك، وافتح تبويب Mail ثم Manage email apps.'), t('فعّل Authenticated SMTP واحفظ، ثم انتظر دقائق وأعد «اختبار وحفظ» هنا.')],
+            'link' => 'https://admin.microsoft.com/#/users', 'link_l' => t('افتح مركز إدارة Microsoft 365'), 'note' => t('حسابات Outlook وHotmail الشخصية لا تقبل الربط بكلمة المرور، وهذا قرار من Microsoft.')],
         'zoho' => ['label' => 'Zoho Mail', 'host' => 'smtp.zoho.com', 'port' => 465, 'secure' => 'ssl', 'help' => t('استخدم إيميلك وكلمة مرور تطبيق من إعدادات أمان Zoho.'),
             'steps' => [t('افتح حساب Zoho ثم «الأمان» ثم «كلمات مرور خاصة بالتطبيقات» من الزر أدناه.'), t('اضغط «إنشاء كلمة مرور جديدة» واكتب اسمًا مثل AIPush.'), t('انسخ كلمة المرور والصقها في خانة كلمة المرور هنا.')],
             'link' => 'https://accounts.zoho.com/home#security/app_password', 'link_l' => t('افتح كلمات مرور التطبيقات في Zoho'),
@@ -40,18 +40,37 @@ function uc_mail_get(int $uid): ?array
 }
 
 /* ---------- Microsoft 365 (OAuth + Graph) ---------- */
-function uc_ms_cfg(): array { return ['id' => trim((string)setting('ms_client_id', '')), 'secret' => decrypt_secret((string)setting('ms_client_secret', '')), 'tenant' => trim((string)setting('ms_tenant', '')) ?: 'common']; }
-function uc_ms_ready(): bool { $c = uc_ms_cfg(); return $c['id'] !== '' && $c['secret'] !== ''; }
+/** بيانات تطبيق Microsoft الخاص بالشركة (التكاملات ← Microsoft). $wid فارغ = الشركة المفتوحة */
+function uc_ms_cfg(?int $wid = null): array
+{
+    $c = connector('microsoft', $wid)['credentials'] ?? [];
+    return ['id' => trim((string)($c['client_id'] ?? '')), 'secret' => (string)($c['client_secret'] ?? ''), 'tenant' => trim((string)($c['tenant'] ?? ''))];
+}
+function uc_ms_ready(?int $wid = null): bool { $c = uc_ms_cfg($wid); return $c['id'] !== '' && $c['secret'] !== '' && $c['tenant'] !== ''; }
+/** اختبار حقيقي لبيانات التطبيق: يطلب رمزًا باسم التطبيق نفسه، ولا يقرأ أي بريد */
+function uc_ms_test(array $c): string
+{
+    $id = trim((string)($c['client_id'] ?? '')); $tn = trim((string)($c['tenant'] ?? '')); $g = '/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i';
+    if (!preg_match($g, $id)) throw new MailException(t('معرّف التطبيق غير صحيح. انسخ Application (client) ID من صفحة Overview.'));
+    if (!preg_match($g, $tn) && !preg_match('/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i', $tn)) throw new MailException(t('معرّف المؤسسة غير صحيح. انسخ Directory (tenant) ID من صفحة Overview.'));
+    $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($tn) . '/oauth2/v2.0/token');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query(['grant_type' => 'client_credentials', 'client_id' => $id, 'client_secret' => (string)($c['client_secret'] ?? ''), 'scope' => 'https://graph.microsoft.com/.default'])]);
+    $raw = curl_exec($ch); curl_close($ch); if ($raw === false) throw new MailException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.'));
+    $j = json_decode((string)$raw, true) ?: []; if (!empty($j['access_token'])) return t('بيانات التطبيق صحيحة');
+    $d = (string)($j['error_description'] ?? '');
+    foreach (['AADSTS7000215' => t('الرمز السري غير صحيح. انسخ خانة Value وليس Secret ID.'), 'AADSTS7000222' => t('انتهت صلاحية الرمز السري. أنشئ رمزًا جديدًا.'), 'AADSTS700016' => t('التطبيق غير موجود في هذه المؤسسة. راجع معرّف التطبيق ومعرّف المؤسسة.'), 'AADSTS90002' => t('المؤسسة غير موجودة. راجع Directory (tenant) ID.')] as $k => $m) if (strpos($d, $k) !== false) throw new MailException($m);
+    throw new MailException(mb_substr((string)strtok($d !== '' ? $d : (string)($j['error'] ?? 'unknown'), "\r\n"), 0, 200));
+}
 function uc_ms_redirect(): string { return base_url() . '/index.php?p=ms_oauth'; }
 function uc_ms_auth_url(int $uid): string
 {
-    $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $c = uc_ms_cfg();
+    $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
         'response_mode' => 'query', 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
-function uc_ms_token(array $post): array
+function uc_ms_token(array $post, ?int $wid = null): array
 {
-    $c = uc_ms_cfg(); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
+    $c = uc_ms_cfg($wid); if ($c['id'] === '' || $c['tenant'] === '') throw new MailException(t('ألغت الشركة تكامل Microsoft الذي رُبط به بريدك. أعد ربط بريدك من «حسابي».')); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret'], 'redirect_uri' => uc_ms_redirect()] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط
     $j = json_decode((string)curl_exec($ch), true) ?: []; curl_close($ch);
     if (empty($j['access_token'])) throw new MailException(t('رفضت Microsoft الربط: %s', (string)($j['error_description'] ?? $j['error'] ?? 'unknown')));
@@ -66,17 +85,17 @@ function uc_ms_graph(string $method, string $path, string $tok, ?array $body = n
     if ($st < 200 || $st >= 300) throw new MailException('Microsoft ' . $st . ': ' . mb_substr((string)$raw, 0, 200));
     return json_decode((string)$raw, true) ?: [];
 }
-function uc_ms_save(int $uid, array $tok): array
+function uc_ms_save(int $uid, array $tok, int $wid): array
 {
     $me = uc_ms_graph('GET', '/me', $tok['access_token']); $em = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
-    $m = ['type' => 'ms', 'email' => $em, 'name' => (string)($me['displayName'] ?? ''), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? ''), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120, 'scope' => (string)($tok['scope'] ?? '')];
+    $m = ['type' => 'ms', 'ws' => $wid, 'email' => $em, 'name' => (string)($me['displayName'] ?? ''), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? ''), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120, 'scope' => (string)($tok['scope'] ?? '')];
     save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); return $m;
 }
 function uc_ms_access(int $uid): string
 {
     $m = uc_mail_get($uid); if (!$m || ($m['type'] ?? '') !== 'ms') throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
     if ((int)$m['exp'] > time()) return $m['access'];
-    $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']]); if (empty($t['refresh_token'])) $t['refresh_token'] = $m['refresh'];
+    $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']], (int)($m['ws'] ?? 0)); if (empty($t['refresh_token'])) $t['refresh_token'] = $m['refresh'];
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120;
     save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); return $m['access'];
 }

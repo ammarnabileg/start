@@ -13,7 +13,7 @@
   var msb = document.getElementById('ucm-ms'), pwm = false; // Outlook: تسجيل دخول بحساب Microsoft، وكلمة المرور خيار ثانٍ
   document.getElementById('ucm-alt').addEventListener('click', function () { pwm = true; preset(); mf.email.focus(); });
   function preset() { var r = mf.querySelector('[name=preset]:checked'); if (!r) return; var st = {}; try { st = JSON.parse(r.dataset.steps || '{}'); } catch (e) {}
-    var oa = r.value === 'outlook' && !pwm; msb.hidden = !oa; mf.classList.toggle('is-ms', oa); if (oa) { st.s = st.ms; st.l = st.n = ''; r = { value: 'outlook', dataset: { help: msb.querySelector('p').textContent, host: r.dataset.host, port: r.dataset.port, sec: r.dataset.sec } }; }
+    var oa = r.value === 'outlook' && !pwm && msb.dataset.ready === '1'; msb.hidden = !oa; document.getElementById('ucm-tip').hidden = r.value !== 'outlook' || msb.dataset.ready === '1'; mf.classList.toggle('is-ms', oa); if (oa) { st.s = st.ms; st.l = st.n = ''; r = { value: 'outlook', dataset: { help: msb.querySelector('p').textContent, host: r.dataset.host, port: r.dataset.port, sec: r.dataset.sec } }; }
     /* خطوات الربط بلغة الموقع، مع رابط الصفحة الرسمية. الضغط على الخطوة يعلّمها منجزة */
     help.innerHTML = (st.s && st.s.length ? '<ol class="uc-steps">' + st.s.map(function (x) { return '<li tabindex="0" role="checkbox" aria-checked="false">' + es(x) + '</li>'; }).join('') + '</ol>' : '<p>' + es(r.dataset.help) + '</p>')
       + (st.l ? '<a class="uc-steps-l" href="' + es(st.l) + '" target="_blank" rel="noopener">' + es(st.ll) + ' ↗</a>' : '') + (st.n ? '<p class="uc-steps-n">' + es(st.n) + '</p>' : ''); var cu = r.value === 'custom'; count();
@@ -24,6 +24,8 @@
   mf.addEventListener('change', function (e) { if (e.target.name === 'preset') { picked = true; pwm = false; det.hidden = true; mf.host.value = ''; say(); preset(); } }); preset();
   /* اختيار المزوّد تلقائيًّا من نطاق الإيميل، ما لم يختر المستخدم بنفسه */
   var DOM = { gmail: /@(gmail|googlemail)\.com$/i, outlook: /@(outlook|hotmail|live|msn)\.[a-z.]+$/i, zoho: /@zoho(mail)?\.[a-z.]+$/i };
+  /* حسابات Microsoft الشخصية: نبيّن السبب قبل المحاولة بدل خطأ بعدها */
+  mf.email.addEventListener('change', function () { if (DOM.outlook.test(mf.email.value.trim()) && msb.dataset.ready !== '1') say('bad', '<b>' + T('هذا حساب Microsoft شخصي', 'This is a personal Microsoft account') + '</b><span>' + T('لا تسمح Microsoft بربطه بكلمة المرور. استخدم بريد شركتك أو Gmail.', 'Microsoft does not allow connecting it with a password. Use your company email or Gmail.') + '</span>'); else if (msg.classList.contains('bad')) say(); });
   mf.email.addEventListener('input', function () { if (picked) return; var v = mf.email.value.trim(), k = Object.keys(DOM).filter(function (x) { return DOM[x].test(v); })[0], r = k && mf.querySelector('[name=preset][value=' + k + ']');
     if (!r || r.checked) { if (!k) det.hidden = true; return; } r.checked = true; mf.host.value = ''; preset(); det.hidden = false; det.textContent = T('اخترنا المزوّد تلقائيًّا من عنوانك: ', 'Provider picked from your address: ') + r.parentNode.textContent.trim().slice(1); });
   mf.addEventListener('click', function (e) { var b = e.target.closest('[data-ucm-eye]'); if (!b) return; var on = mf.pass.type === 'password'; mf.pass.type = on ? 'text' : 'password'; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? T('إخفاء كلمة المرور', 'Hide password') : T('إظهار كلمة المرور', 'Show password')); });
