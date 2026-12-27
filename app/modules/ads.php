@@ -377,6 +377,12 @@ function ads_delta_html(float $now, float $was, int $dir): string
     $p = (int)round(($now - $was) / $was * 100); $c = !$dir || !$p ? '' : (($p > 0) === ($dir > 0) ? ' up' : ' dn');
     return '<em class="ads-dl' . $c . '"><bdi dir="ltr">' . ($p > 0 ? '▲ ' : ($p < 0 ? '▼ ' : '')) . abs($p) . '%</bdi></em>';
 }
+/** تثبيت الحملات والتصفيات المحفوظة: لكل عضو داخل الشركة. لا يصل شيء إلى المنصة */
+function ads_me(?array $save = null): array
+{
+    $k = 'ads_me_' . (int)ws('id') . '_' . (int)($_SESSION['uid'] ?? 0); if ($save !== null) { save_setting($k, json_encode($save, JSON_UNESCAPED_UNICODE)); return $save; }
+    $v = json_decode((string)setting($k, ''), true); return ['pins' => array_values(array_filter((array)($v['pins'] ?? []), 'is_string')), 'views' => array_values(array_filter((array)($v['views'] ?? []), 'is_array'))];
+}
 function ads_range_ok(string $r): bool { return isset(ads_date_presets()[$r]) || ads_custom_range($r) !== null; }
 /** اختيار فترة مخصصة: يعمل في صفحتي القائمة والتفاصيل. $keep = بقية معاملات الصفحة */
 function ads_range_form(array $keep, string $range, string $from, string $to): string

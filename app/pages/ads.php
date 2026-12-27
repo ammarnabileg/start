@@ -102,6 +102,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (is_array($v)) { $keep['colkeys'] = array_values(array_intersect(['status', 'budget', 'spend', 'imp', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cpr', 'use'], array_filter((array)($v['colkeys'] ?? []), 'is_string')));
                 $keep['view'] = in_array($v['view'] ?? '', ['table', 'cards'], true) ? $v['view'] : ''; $keep['grp'] = in_array($v['grp'] ?? '', ['accn', 'pf', 'st'], true) ? $v['grp'] : ''; }
             save_setting('ads_ui_' . (int)($_SESSION['uid'] ?? 0), json_encode($keep)); $say(true, '');
+        } elseif ($action === 'pin') {
+            $me = ads_me(); $k = mb_substr(is_string($_POST['k'] ?? null) ? $_POST['k'] : '', 0, 120); $on = !empty($_POST['on']);
+            if (!preg_match('/^[a-z]+\|[\w:.\-]+$/', $k)) $say(false, t('طلب غير صحيح.'));
+            elseif ($on && !in_array($k, $me['pins'], true) && count($me['pins']) >= 20) $say(false, t('يمكنك تثبيت 20 حملة. أزل تثبيت واحدة أولًا.'));
+            else { $me['pins'] = array_values(array_diff($me['pins'], [$k])); if ($on) $me['pins'][] = $k; ads_me($me); $say(true, $on ? t('ثُبّتت الحملة. تظهر أول القائمة عند فتحها.') : t('أُزيل التثبيت.')); }
+        } elseif ($action === 'view_add') { // التصفية الحالية باسم يختاره العضو
+            $me = ads_me(); $n = mb_substr(trim(is_string($_POST['n'] ?? null) ? $_POST['n'] : ''), 0, 40); $v = array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range === '30' ? '' : $range, 'c' => $cmp, 'q' => $sq, 'sort' => $sort, 'dir' => $asc && $sort !== '' ? 'asc' : ''], 'strlen');
+            $old = array_values(array_filter($me['views'], function ($x) use ($n) { return ($x['n'] ?? '') !== $n; }));
+            if ($n === '') $say(false, t('اكتب اسمًا للتصفية.')); elseif (!$v) $say(false, t('اختر تصفية أولًا ثم احفظها.')); elseif (count($old) >= 12) $say(false, t('لديك 12 تصفية محفوظة. احذف واحدة أولًا.'));
+            else { $old[] = ['n' => $n, 'v' => $v]; $me['views'] = $old; ads_me($me); $say(true, t('حُفظت التصفية «%s».', $n)); }
+        } elseif ($action === 'view_del') {
+            $me = ads_me(); $n = is_string($_POST['n'] ?? null) ? $_POST['n'] : ''; $me['views'] = array_values(array_filter($me['views'], function ($x) use ($n) { return ($x['n'] ?? '') !== $n; })); ads_me($me); $say(true, t('حُذفت التصفية.'));
         } elseif ($action === 'fx_save' && can('ads.spend')) { // أسعار الصرف مشتركة بين أعضاء الشركة
             $fx = []; foreach (array_slice((array)(json_decode(is_string($_POST['v'] ?? null) ? $_POST['v'] : '', true) ?: []), 0, 30, true) as $k => $v) if (preg_match('/^[A-Z]{3}$/', (string)$k) && is_numeric($v) && $v > 0 && $v < 1e6) $fx[$k] = (float)$v;
             save_setting('ads_fx_' . (int)ws('id'), json_encode(['r' => $fx, 't' => time()])); $say(true, t('حُفظت أسعار الصرف.'));
@@ -280,6 +292,7 @@ if (($_GET['csv'] ?? '') === '1' && $z && !$apiError) { // كل الحملات �
             round($sp, 2), $im, (int)($m['clicks'] ?? 0), round((float)$m['ctr'], 4), round((float)$m['cpc'], 4), $rs, $im ? round($sp / $im * 1000, 2) : '', $rs > 0 ? round($sp / $rs, 2) : '', $read[(string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? '')]['score'] ?? '']), ',', '"', ''); }
     fclose($o); exit;
 }
+$pins = ads_me()['pins']; if ($pins) { $pk = function ($c) use ($pins) { return in_array(($c['platform'] ?? '') . '|' . ($c['platformCampaignId'] ?? ''), $pins, true); }; $list = array_merge(array_filter($list, $pk), array_filter($list, function ($c) use ($pk) { return !$pk($c); })); } // المثبتة أولًا مهما كان الترتيب
 $perPage = 50; $pages = max(1, (int)ceil(count($list) / $perPage)); $pg = min($pg, $pages);
 $campaigns = array_slice($list, ($pg - 1) * $perPage, $perPage);
 $pagination = ['total' => count($list), 'pages' => $pages];
@@ -306,7 +319,7 @@ foreach ($adAccounts as $row) {
     foreach ($row['accounts'] as $a) if (ads_account_usable($a)) $usableCount++;
 }
 
-render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot, $dataAt) {
+render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot, $dataAt, $pins, $back) {
     if (!$z) { no_api_box(); return; }
     $q = function (array $over = []) use ($platform, $adAcc, $status, $range, $cmp, $sq, $sort, $asc) {
         return url('ad_builder', array_filter($over + ['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'q' => $sq, 'sort' => $sort, 'dir' => $asc && $sort !== '' ? 'asc' : null], function ($v) { return $v !== '' && $v !== null; }));
@@ -326,6 +339,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
         <p class="!mt-0"><?= e(t('كل حملاتك على المنصات المربوطة: الإنفاق والنتائج والحالة في مكان واحد.')) ?></p>
         <div class="flex flex-wrap gap-2">
           <?php if ($all): ?><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
+          <button type="button" data-cp-toggle class="btn-ghost cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
           <a href="<?= e(url('leads')) ?>" class="btn-ghost"><?= e(t('العملاء المحتملون من الإعلانات')) ?></a>
           <?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?>
         </div>
@@ -372,6 +386,11 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
           </dialog>
           <?php endif; ?>
           <script>function afCount(f){var n=f.querySelectorAll('.af-acc input:checked').length,s=f.querySelector('.af-n');s.textContent=n?s.dataset.fmt.replace('%s',n):s.dataset.all;}(function(f){if(f)afCount(f);})(document.querySelector('#af-dlg form'));</script>
+          <?php $vw = ads_me()['views']; $has = $platform !== '' || $accList || $status !== '' || $sq !== '' || $cmp !== '' || $sort !== '' || $range !== '30'; if ($vw || $has): ?>
+          <details class="ads-cr ads-vw"><summary><?= ui_icon('filter', 'w-4 h-4') ?><span><?= e(t('تصفياتي')) ?><?= $vw ? ' (' . count($vw) . ')' : '' ?></span></summary><div>
+            <?php foreach ($vw as $x): $xn = (string)($x['n'] ?? ''); $xv = array_filter(array_intersect_key((array)($x['v'] ?? []), array_flip(['pf', 'acc', 'st', 'r', 'c', 'q', 'sort', 'dir'])), 'is_string'); ?><div class="flex items-center gap-1"><a href="<?= e(url('ad_builder', $xv)) ?>" dir="auto" class="flex-1 min-w-0 truncate rounded-lg px-2 py-2 text-sm hover:bg-ink-100"><?= e($xn) ?></a><form method="post" action="<?= e(str_replace('p=ad_builder', 'p=ads', $back)) ?>" data-no-ajax data-confirm="<?= e(t('حذف التصفية «%s»؟', $xn)) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="view_del"><input type="hidden" name="n" value="<?= e($xn) ?>"><button class="grid place-items-center w-9 h-9 rounded-lg text-ink-500 hover:bg-ink-100" aria-label="<?= e(t('حذف %s', $xn)) ?>">✕</button></form></div><?php endforeach; ?>
+            <?php if ($has): ?><form method="post" action="<?= e(str_replace('p=ad_builder', 'p=ads', $back)) ?>" data-no-ajax class="grid gap-2<?= $vw ? ' border-t border-ink-100 pt-3' : '' ?>"><?= csrf_field() ?><input type="hidden" name="action" value="view_add"><label><?= e(t('اسم التصفية الحالية')) ?><input name="n" class="input" maxlength="40" required></label><button class="btn-primary"><?= e(t('حفظ')) ?></button></form><?php else: ?><p class="text-xs text-ink-600"><?= e(t('اختر تصفية أو ترتيبًا، ثم عُد هنا لحفظه.')) ?></p><?php endif; ?>
+          </div></details><?php endif; ?>
           <span class="text-xs text-ink-500 ms-auto"><?= e(ads_period_text($from, $to)) ?></span>
           <span class="text-xs text-ink-500 inline-flex items-center gap-1" id="ads-upd" data-at="<?= (int)$dataAt ?>"><span><?= e(t('آخر تحديث: %s', fmt_date('@' . (int)$dataAt, 'H:i'))) ?></span><a href="<?= e($q(['refresh' => 1, 'pg' => $pg > 1 ? $pg : null])) ?>" class="inline-grid place-items-center w-8 h-8 rounded-lg hover:bg-ink-100" title="<?= e(t('تحديث الأرقام الآن')) ?>" aria-label="<?= e(t('تحديث الأرقام الآن')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></a></span>
           <button type="button" id="ads-help" class="tb !hidden lg:!inline-flex w-9 h-9 justify-center text-sm font-semibold text-ink-500" aria-label="<?= e(t('اختصارات لوحة المفاتيح')) ?>" title="<?= e(t('اختصارات لوحة المفاتيح')) ?> (?)">?</button>
@@ -462,7 +481,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
                   data-b="<?= e(json_encode($budget && $bAmt > 0 ? [$bAmt, $bT, !empty($c['campaignBudget']) && $bTs, $bTs, ads_budget_min($cpf, (string)$cur), !empty($c['campaignBudget'])] : null)) ?>" data-x="<?= e(json_encode(['score' => $rd['score'], 'ctr' => $rd['ctr'], 'cpc' => $rd['cpc'], 'hl' => $rd['hl'], 'g' => $rd['g'], 'life' => ads_whole_life($c, $from)])) ?>" data-p="<?= e(json_encode($pm ? [(float)($pm['spend'] ?? 0), (int)($pm['impressions'] ?? 0), (int)($pm['clicks'] ?? 0), (float)($pm['ctr'] ?? 0), (float)($pm['cpc'] ?? 0), ads_results($pm)] : null)) ?>" data-href="<?= e($detail) ?>" data-q="<?= e(mb_strtolower(($c['campaignName'] ?? '') . ' ' . ($c['platformAdAccountName'] ?? ''))) ?>" data-v="<?= e(json_encode([(float)($m['spend'] ?? 0), (int)($m['impressions'] ?? 0), (int)($m['clicks'] ?? 0), (float)($m['ctr'] ?? 0), (float)($m['cpc'] ?? 0), ads_results($m)])) ?>">
                   <td class="p-3"><input type="checkbox" class="ads-sel" value="<?= e($cid . '|' . $cpf) ?>" aria-label="<?= e(t('اختر %s', $c['campaignName'] ?? $cid)) ?>"></td>
                   <td class="p-3 min-w-[14rem]">
-                    <a href="<?= e($detail) ?>" class="font-semibold text-ink-900 hover:underline" dir="auto"><?= e($c['campaignName'] ?? $cid) ?></a>
+                    <?php $pn = in_array($cpf . '|' . $cid, $pins, true); ?><button type="button" class="ads-pin" data-pin="<?= e($cpf . '|' . $cid) ?>" aria-pressed="<?= $pn ? 'true' : 'false' ?>" aria-label="<?= e(t('تثبيت %s', $c['campaignName'] ?? $cid)) ?>" title="<?= e(t('تثبيت أول القائمة')) ?>"><?= ui_icon('star', 'w-4 h-4') ?></button><a href="<?= e($detail) ?>" class="font-semibold text-ink-900 hover:underline" dir="auto"><?= e($c['campaignName'] ?? $cid) ?></a>
                     <div class="text-xs text-ink-500 mt-0.5"><bdi><?= e(ads_platform_label($cpf)) ?></bdi> · <bdi><?= e($c['platformAdAccountName'] ?? $c['platformAdAccountId'] ?? '') ?></bdi> · <bdi><?= e(ads_count((int)($c['adCount'] ?? 0))) ?></bdi></div>
                   </td>
                   <td class="p-3"><?= ads_status_badge($st) ?></td>
