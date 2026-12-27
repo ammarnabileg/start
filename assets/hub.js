@@ -23,7 +23,7 @@
   function show(id, push) { var t = find(id); if (!t || t.go) return; clearTimeout(tmr); if (ro) { ro.disconnect(); ro = null; }
     if (cur && secs[cur]) store.appendChild(secs[cur]); if (cur === 'ov' && ov) store.appendChild(ov); cur = id; HX.dirty = false;
     var old = dr.querySelector('.hub-body'), body = old.cloneNode(false); old.replaceWith(body); // محتوى جديد: لا تبقى مستمعات القسم السابق
-    hub.querySelectorAll('.hub2-i').forEach(function (b) { var on = b.dataset.t === id; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    hub.querySelectorAll('.hub2-i').forEach(function (b) { var on = b.dataset.t === id; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); if (on && innerWidth < 900) { var nv = b.parentNode, nr = nv.getBoundingClientRect(), br = b.getBoundingClientRect(); nv.scrollLeft += br.left + br.width / 2 - nr.left - nr.width / 2; } }); // القسم المفتوح يبقى ظاهرًا في شريط الأقسام على الجوال
     dr.querySelector('.hub2-h b').textContent = t.n; dr.querySelector('.hub2-h small').textContent = t.d || ''; dr.querySelector('.hub2-h .hub-ic').innerHTML = ic(t.i);
     if (id === 'ov') { if (ov) body.appendChild(ov); }
     else if (t.u) frame(t, body);
@@ -31,7 +31,7 @@
     else if (secs[id]) { body.appendChild(secs[id]); var h = secs[id].querySelector('h2'); if (h) h.classList.add('hidden'); if (window.HubE && HubE[id]) HubE[id](secs[id]); }
     if (push) { try { history.pushState(null, '', '#' + id); } catch (e) {} dr.querySelector('h2').focus({ preventScroll: true }); if (innerWidth < 900) dr.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' }); } }
   function open(id, push) { if (id === cur) return; if (!HX.dirty) return show(id, push); var was = cur;
-    (window.fxAsk ? fxAsk(HX.leave, {}) : Promise.resolve(confirm(HX.leave))).then(function (ok) { if (ok) show(id, push); else if (!push) try { history.pushState(null, '', '#' + was); } catch (e) {} }); }
+    fxAsk(HX.leave, {}).then(function (ok) { if (ok) show(id, push); else if (!push) try { history.pushState(null, '', '#' + was); } catch (e) {} }); }
   hub.addEventListener('click', function (e) { var b = e.target.closest('.hub2-nav [data-t]'); if (b) open(b.dataset.t, true); });
   // تغيير غير محفوظ في لوحة لها زر حفظ
   dr.addEventListener('input', function (e) { var f = e.target.closest('form,[data-b],[data-n]'); if (e.target.closest('.hub-body') && f && f.id !== 'wa-form' && f.id !== 'card-form' && !e.target.matches('[type=search]') && !(cur === 'wa' || cur === 'card' || cur === 'ov')) HX.dirty = true; });

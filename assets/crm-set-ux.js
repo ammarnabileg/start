@@ -18,15 +18,21 @@
   if (fs) { fs.classList.add('cs-st');
     var steps = $$('#stages .st-step');
     var rows = $$('div.flex', fs).filter(function (r) { return r.querySelector('[name^="label["]'); });
-    function sw(sel, onPick) { sel.classList.add('hidden'); var box = document.createElement('div'); box.className = 'cs-sw';
-      box.innerHTML = [].map.call(sel.options, function (o) { return '<button type="button" data-c="' + o.value + '" class="' + esc(C.pal[o.value]) + (o.selected ? ' on' : '') + '" title="' + esc(C.cn[o.value] || o.value) + '" aria-label="' + esc(C.cn[o.value] || o.value) + '" aria-pressed="' + o.selected + '"></button>'; }).join('');
-      box.addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; sel.value = b.dataset.c; $$('[data-c]', box).forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); onPick && onPick(b.dataset.c); });
-      sel.after(box); return box; }
+    function sw(sel, onPick) { sel.classList.add('hidden'); var box = document.createElement('div'); box.className = 'sl-sw'; box.hidden = true;
+      // زر واحد باسم اللون يفتح لوحة الألوان، بدل 12 نقطة صغيرة في كل صف
+      var btn = document.createElement('button'), nm = sel.getAttribute('aria-label') || ''; btn.type = 'button'; btn.className = 'sl-cb'; btn.setAttribute('aria-expanded', 'false');
+      var face = function () { btn.innerHTML = '<i class="' + esc(C.pal[sel.value]) + '"></i><span>' + esc(C.cn[sel.value] || sel.value) + '</span>'; btn.setAttribute('aria-label', nm + ': ' + (C.cn[sel.value] || sel.value)); }; face();
+      var flip = function (open) { $$('.sl-sw', fs).forEach(function (x) { if (x !== box) { x.hidden = true; x.previousElementSibling.setAttribute('aria-expanded', 'false'); } }); box.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+      btn.addEventListener('click', function () { flip(box.hidden); if (!box.hidden) (box.querySelector('.on') || box.firstChild).focus(); });
+      box.addEventListener('keydown', function (e) { if (e.key === 'Escape') { flip(false); btn.focus(); } });
+      box.innerHTML = [].map.call(sel.options, function (o) { return '<button type="button" data-c="' + o.value + '" class="' + esc(C.pal[o.value]) + (o.selected ? ' on' : '') + '" title="' + esc(C.cn[o.value] || o.value) + '" aria-label="' + esc(C.cn[o.value] || o.value) + '" aria-pressed="' + o.selected + '">' + esc(C.cn[o.value] || o.value) + '</button>'; }).join('');
+      box.addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b) return; sel.value = b.dataset.c; $$('[data-c]', box).forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); face(); flip(false); btn.focus(); onPick && onPick(b.dataset.c); });
+      sel.after(btn); btn.after(box); return box; }
     // الشريط العلوي هو المعاينة نفسها: يتغير اسم المرحلة ولونها فيه أثناء الكتابة
     function paint() { rows.forEach(function (r, i) { var st = steps[i], p = r.querySelector('span.rounded-full'); if (!st || !p) return;
       st.querySelector('b').textContent = p.textContent; st.querySelector('.st-dot').className = 'st-dot ' + p.className.replace(/\b(rounded-full|hidden|st-pill|w-24|shrink-0|text-center|text-\[11px\]|px-2|py-0\.5)(?=\s|$)/g, ''); st.style.opacity = r.classList.contains('cs-gone') ? '.35' : ''; }); }
-    rows.forEach(function (r) { var p = r.querySelector('span.rounded-full'), inp = r.querySelector('[name^="label["]'), sel = r.querySelector('select');
-      p.classList.add('hidden'); r.classList.add('cs-row'); r.insertAdjacentHTML('afterbegin', '<span class="cs-grip">' + ic('grid', 'w-3.5 h-3.5') + '</span>');
+    rows.forEach(function (r, ri) { var p = r.querySelector('span.rounded-full'), inp = r.querySelector('[name^="label["]'), sel = r.querySelector('select');
+      p.classList.add('hidden'); r.classList.add('cs-row'); r.insertAdjacentHTML('afterbegin', '<span class="sl-no" aria-hidden="true">' + (ri + 1) + '</span>');
       sw(sel, function (c) { p.className = 'rounded-full hidden ' + C.pal[c]; paint(); });
       inp.addEventListener('input', function () { p.textContent = inp.value || '…'; paint(); });
       var n = r.querySelector('.w-10'); if (n) n.className = 'cs-cnt';
@@ -44,15 +50,16 @@
   var fm = form('mailtpl');
   if (fm) { var pvBox = $('#mt-pv');
     function mail() { if (!pvBox) return; var on = fm.on.checked, col = /^#[0-9a-f]{6}$/i.test(fm.color.value) ? fm.color.value : '#078A4C', lg = fm.logo.value.trim(), sig = fm.sig.value.trim(), ft2 = fm.footer.value.trim();
-      var body = '<div style="font-size:15px;line-height:1.8">' + esc(T.mailBody).replace(/\n/g, '<br>') + '</div>', un = '<a style="color:rgb(var(--ink-400))">' + esc(T.unsub) + '</a>';
-      pvBox.innerHTML = !on ? '<div style="padding:20px;font-family:Tahoma,Arial,sans-serif">' + body + '<p style="font-size:11px;color:rgb(var(--ink-400));margin-top:24px">' + un + '</p></div>' :
+      var body = '<div style="font-size:15px;line-height:1.8">' + esc(T.mailBody).replace(/\n/g, '<br>') + '</div>', un = '<a style="color:rgb(var(--ink-600))">' + esc(T.unsub) + '</a>';
+      pvBox.innerHTML = !on ? '<div style="padding:20px;font-family:Tahoma,Arial,sans-serif">' + body + '<p style="font-size:11px;color:rgb(var(--ink-600));margin-top:24px">' + un + '</p></div>' :
         '<div style="background:rgb(var(--ink-100));padding:20px 12px"><div style="max-width:600px;margin:0 auto;background:rgb(var(--surface));border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif;box-shadow:0 8px 24px -12px rgb(0 0 0/.2)">' +
         '<div style="background:' + col + ';padding:18px 24px;transition:background .3s">' + (/^https?:\/\//i.test(lg) ? '<img src="' + esc(lg) + '" alt="" style="max-height:44px;max-width:180px">' : '<b style="font-size:18px;color:#fff">' + esc(C.ws) + '</b>') + '</div>' +
         '<div style="padding:24px;color:rgb(var(--ink-900))">' + body + (sig ? '<div style="margin-top:20px;padding-top:14px;border-top:1px solid rgb(var(--ink-200));color:rgb(var(--ink-600));font-size:14px">' + esc(sig).replace(/\n/g, '<br>') + '</div>' : '') +
         '<p style="margin-top:18px"><a style="display:inline-block;background:' + col + ';color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;text-decoration:none">' + esc(T.cta) + '</a></p></div>' +
-        '<div style="padding:14px 24px;background:rgb(var(--ink-50));font-size:11px;color:rgb(var(--ink-400))">' + (ft2 ? esc(ft2) + '<br>' : '') + un + '</div></div></div>'; }
-    var cl = fm.color; if (cl) { var row = document.createElement('div'); row.className = 'cs-cols'; row.innerHTML = C.brand.map(function (c) { return '<button type="button" style="background:' + c + '" data-mc="' + c + '" aria-label="' + c + '"></button>'; }).join(''); cl.closest('div').after(row);
-      row.addEventListener('click', function (e) { var b = e.target.closest('[data-mc]'); if (!b) return; cl.value = b.dataset.mc; mail(); }); }
+        '<div style="padding:14px 24px;background:rgb(var(--ink-50));font-size:11px;color:rgb(var(--ink-600))">' + (ft2 ? esc(ft2) + '<br>' : '') + un + '</div></div></div>'; }
+    var cl = fm.color; if (cl) { var row = document.createElement('div'); row.className = 'cs-cols'; row.innerHTML = C.brand.map(function (c) { return '<button type="button" style="background:' + c + '" data-mc="' + c + '" aria-label="' + esc(String(T.colr).replace('%s', c)) + '"></button>'; }).join(''); cl.closest('div').after(row);
+      row.addEventListener('click', function (e) { var b = e.target.closest('[data-mc]'); if (!b) return; cl.value = b.dataset.mc; mail(); brand(); });
+      var brand = function () { $$('[data-mc]', row).forEach(function (x) { var on = x.dataset.mc.toLowerCase() === cl.value.toLowerCase(); x.setAttribute('aria-pressed', on); x.classList.toggle('sl-on', on); }); }; cl.addEventListener('input', brand); brand(); }
     // اللوجو: من مكتبة الوسائط (رفع أو اختيار) بدل ما يلصق رابط
     var lg = fm.logo; if (lg) { lg.classList.add('hidden'); var lb2 = lg.closest('label'), box2 = document.createElement('div'); box2.className = 'cs-logo';
       function drawLogo() { var u = lg.value.trim(); box2.innerHTML = (u ? '<img src="' + esc(u) + '" alt="">' : '<span class="cs-logo-ph">' + ic('image', 'w-6 h-6') + '</span>') +
