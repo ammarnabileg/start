@@ -3189,3 +3189,4 @@ form.busy #ads-q{opacity:.6}
 .aud-selbar[hidden]{display:none}.aud-selbar b{margin-inline-end:auto;color:rgb(var(--ink-900))}.aud-selbar small{flex-basis:100%;color:rgb(var(--ink-600))}.aud-selbar small:empty{display:none}
 .aud-row{position:relative}.aud-pick{position:absolute;top:8px;inset-inline-end:8px;padding:10px;z-index:2;cursor:pointer}.aud-pick input{width:20px;height:20px}.aud-on{border-color:rgb(var(--brand-500))!important}
 @media (hover:none){.ab-tact{display:flex!important}.ab-tact button{min-width:36px;min-height:36px}}
+.aud-busy{position:absolute;inset:0;display:grid;place-items:center;background:rgb(var(--surface)/.88);font-weight:600;color:rgb(var(--ink-900));z-index:5}
