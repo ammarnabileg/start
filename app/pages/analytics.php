@@ -32,8 +32,8 @@ if (isset($_GET['detail'])) {
     $pPl = preg_replace('/[^a-z]/', '', (string)($_GET['pl'] ?? ''));
     $ppid = preg_replace('/[^a-zA-Z0-9_:\-\.]/', '', (string)($_GET['ppid'] ?? ''));
     $out = ['timeline' => [], 'timelineError' => null, 'reactions' => null, 'reactionsError' => null];
-    if (!$z || $postId === '' || ($allowed !== null && !in_array($pAcc, $allowed, true))) {
-        $out['timelineError'] = $z && $postId !== '' ? t('هذا الحساب غير متاح لك.') : null;
+    if (!$z || $postId === '' || ($allowed !== null && (!in_array($pAcc, $allowed, true) || !hash_equals(an_post_sig($postId, $pAcc, $ppid), (string)($_GET['sg'] ?? ''))))) {
+        $out['timelineError'] = $z && $postId !== '' ? t('هذا المنشور غير متاح لك.') : t('لا يوجد اتصال بخدمة النشر.');
         echo json_encode($out);
         exit;
     }
@@ -161,7 +161,7 @@ if ($z) {
             $oz = an_other_workspace_client($cw, $oprof);
             $row = ['id' => $cw, 'error' => null];
             if (!$oz) {
-                $row['error'] = t('الشركة دي مش مربوطة بخدمة النشر.');
+                $row['error'] = an_other_ws_limited($cw) ? t('صلاحيتك في تلك الشركة مقيّدة بحسابات معينة، فلا يمكن عرض مجموعها.') : t('الشركة دي مش مربوطة بخدمة النشر.');
             } else {
                 $oq = ['profileId' => $oprof, 'fromDate' => $per['from'], 'toDate' => $per['to']];
                 [$row['fol'], $row['folError']] = an_try(function () use ($oz, $oq) { return an_follower_stats($oz, $oq); });
@@ -298,7 +298,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <span class="w-px h-6 bg-ink-200"></span>
           <div class="tb p-0.5 gap-0.5" role="group" aria-label="<?= e(t('الفترة')) ?>">
             <?php foreach (an_ranges() as $i => $r): $on = !$per['custom'] && $per['days'] === $r; ?>
-              <a href="<?= e($q(['d' => $r, 'from' => null, 'to' => null])) ?>" data-key="<?= $i + 1 ?>" <?= $on ? 'aria-current="true"' : '' ?> class="h-8 px-3 rounded-lg text-xs flex items-center whitespace-nowrap <?= $on ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('آخر %s يوم', $r)) ?></a>
+              <a href="<?= e($q(['d' => $r, 'from' => null, 'to' => null])) ?>" data-key="<?= $i + 1 ?>" <?= $on ? 'aria-current="true"' : '' ?> class="h-8 px-3 rounded-lg text-xs flex items-center whitespace-nowrap <?= $on ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($r <= 10 ? t('آخر %s أيام', $r) : t('آخر %s يوم', $r)) ?></a>
             <?php endforeach; ?>
           </div>
           <details class="relative" id="an-custom" >
@@ -659,7 +659,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   'icon' => platform_icon((string)($p['platform'] ?? ''), 'w-4 h-4'),
                   'account' => (string)($pl0['accountUsername'] ?? ($accMap[$aid]['displayName'] ?? '')),
                   'accountId' => $aid,
-                  'ppid' => (string)($pl0['platformPostId'] ?? ''),
+                  'ppid' => (string)($pl0['platformPostId'] ?? ''), 'sg' => an_post_sig((string)($p['_id'] ?? ''), $aid, (string)($pl0['platformPostId'] ?? '')),
                   'media' => (string)($p['mediaType'] ?? 'text') ?: 'text',
                   'thumb' => (string)($p['thumbnailUrl'] ?? ''),
                   'url' => an_safe_url($p['platformPostUrl'] ?? ''),
@@ -869,7 +869,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   [].some.call(body.querySelectorAll('tr[data-id]'), function (t) { if (t.dataset.id === id) { t.focus({preventScroll: true}); return true; } }); // إعادة الرسم كانت تضيّع مكان لوحة المفاتيح
                   if (open[id] && !cache[id]) {
                     var x = rows.filter(function (r) { return r.id === id; })[0];
-                    var u = D.detailUrl.replace('__ID__', encodeURIComponent(id)) + '&acc=' + encodeURIComponent(x.accountId) + '&pl=' + encodeURIComponent(x.platform) + '&ppid=' + encodeURIComponent(x.ppid);
+                    var u = D.detailUrl.replace('__ID__', encodeURIComponent(id)) + '&acc=' + encodeURIComponent(x.accountId) + '&pl=' + encodeURIComponent(x.platform) + '&ppid=' + encodeURIComponent(x.ppid) + '&sg=' + x.sg;
                     fetch(u, {credentials: 'same-origin'}).then(function (r) { if (!r.ok) throw 0; return r.json(); })
                       .then(function (j) { cache[id] = j; render(id); })
                       .catch(function () { cache[id] = {error: 1}; render(id); delete cache[id]; }); // إعادة الفتح تعيد المحاولة

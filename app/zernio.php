@@ -621,9 +621,9 @@ class ZernioMulti extends Zernio
     private $accMap = null;
     public $partial = false; // قراءة مجمّعة رجعت ناقصة اتصال (مثلاً 429 وقت الرفع الجماعي)
 
-    public static function forWorkspace(): self
+    public static function forWorkspace(?int $wid = null): self
     {
-        $conns = array_values(array_filter(connections('zernio'), function ($c) { return ($c['credentials']['api_key'] ?? '') !== ''; }));
+        $conns = array_values(array_filter(connections('zernio', $wid), function ($c) { return ($c['credentials']['api_key'] ?? '') !== ''; }));
         if (!$conns) {
             throw new ZernioException(t('الشركة دي لسه مش مربوطة بخدمة النشر. صاحب الشركة يربطها من صفحة التكاملات.'));
         }
