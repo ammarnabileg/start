@@ -27,7 +27,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos((string)($_POST['action'] ??
             'user' => $one('user', 190) ?: $em, 'pass' => ''];
         if ($m['host'] === '') $J(['ok' => false, 'error' => t('اكتب عنوان خادم SMTP.')]);
         // كلمة المرور المحفوظة لا تُرسل إلى خادم أو حساب غير الذي حُفظت له
-        $old = uc_mail_get($uid); $pass = (string)($_POST['pass'] ?? ''); if ($pk === 'gmail') $pass = str_replace(' ', '', $pass);
+        $was = mb_strtolower(trim((string)($_POST['was'] ?? ''))); if ($was !== '' && !uc_mail_get($uid, $was)) $was = ''; $old = $was !== '' ? uc_mail_get($uid, $was) : uc_mail_get($uid, $em); $n0 = count(uc_mail_all($uid));
+        if (!$old && $n0 >= UC_MAX) $J(['ok' => false, 'error' => t('يمكنك ربط %s كحد أقصى. ألغِ ربط أحدها أولًا.', UC_MAX)]);
+        $pass = (string)($_POST['pass'] ?? ''); if ($pk === 'gmail') $pass = str_replace(' ', '', $pass);
         if ($pass === '' && $old && ($old['host'] ?? '') === $m['host'] && ($old['user'] ?? '') === $m['user'] && ($m['secure'] === ($old['secure'] ?? ''))) $pass = (string)$old['pass'];
         if ($pass === '') $J(['ok' => false, 'error' => $old ? t('غيّرت بيانات البريد أو الخادم، فاكتب كلمة المرور من جديد.') : t('اكتب كلمة المرور.')]);
         $m['pass'] = $pass;
@@ -36,22 +38,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos((string)($_POST['action'] ??
         $tries[] = time(); $_SESSION[$rk] = array_values($tries); session_write_close(); // الاختبار قد يستغرق ثواني: لا يحجز بقية الصفحات
         $c = ['host' => $m['host'], 'port' => $m['port'], 'secure' => $m['secure'], 'user' => $m['user'], 'pass' => $m['pass'], 'from' => $em, 'from_name' => $m['name'], 'scope' => 'user'];
         try { smtp_check($c); } catch (Throwable $e) { $J(['ok' => false, 'error' => mb_substr($e->getMessage(), 0, 400)]); }
-        save_setting('uc_mail_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE)));
-        $sent = true; try { uc_mail_send($uid, $em, t('تم ربط بريدك بـ %s', (string)setting('site_name', 'AIPush')), '<p>' . e(t('تم ربط بريدك بنجاح، وستُرسل منه طلبات التسعير والرسائل.')) . '</p>'); } catch (Throwable $e) { $sent = false; }
+        try { uc_mail_put($uid, $m, $was); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+        $sent = true; try { uc_mail_send($uid, $em, t('تم ربط بريدك بـ %s', (string)setting('site_name', 'AIPush')), '<p>' . e(t('تم ربط بريدك بنجاح، وستُرسل منه طلبات التسعير والرسائل.')) . '</p>', [], $em); } catch (Throwable $e) { $sent = false; }
         log_activity('account.mail_connect', $em); $J(['ok' => true, 'email' => $em, 'test' => $sent]);
     }
     if ($a === 'uc_ms_start') { if (!uc_ms_ready()) $J(['ok' => false, 'error' => t('لم تفعّل شركتك تكامل Microsoft بعد.')]); $J(['ok' => true, 'url' => uc_ms_auth_url($uid)]); }
-    if ($a === 'uc_mail_del') { $o0 = uc_mail_get($uid); save_setting('uc_mail_' . $uid, ''); if ($o0) log_activity('account.mail_disconnect', (string)($o0['email'] ?? '')); $J(['ok' => true]); }
+    if ($a === 'uc_mail_del') { $em = trim((string)($_POST['id'] ?? '')); if ($em !== '' && uc_mail_rm($uid, $em)) log_activity('account.mail_disconnect', $em); $J(['ok' => true]); }
+    if ($a === 'uc_mail_main') { $em = trim((string)($_POST['id'] ?? '')); $ok = uc_mail_main($uid, $em); if ($ok) log_activity('account.mail_main', $em); $J($ok ? ['ok' => true] : ['ok' => false, 'error' => t('لم يعد هذا البريد مربوطًا. أعد تحميل الصفحة.')]); }
+    if ($a === 'uc_wa_main') { $ln = (string)($_POST['id'] ?? ''); foreach (uc_wa_mine($uid) as $x) if ($x['id'] === $ln) { save_setting('uc_wa_main_' . $uid, $ln); log_activity('account.wa_main', '+' . $x['number']); $J(['ok' => true]); } $J(['ok' => false, 'error' => t('لم يعد هذا الرقم مربوطًا. أعد تحميل الصفحة.')]); }
     if (strpos($a, 'uc_wa_') === 0) {
+        // الخط المطلوب، أو أول خط فارغ عند ربط رقم جديد
+        $ln = (string)($_POST['id'] ?? ''); $sl = uc_wa_slots($uid);
+        if ($ln === '') { foreach ($sl as $x) if ((string)setting('uc_wa_num_' . $x, '') === '') { $ln = $x; break; } if ($ln === '') $J(['ok' => false, 'error' => t('يمكنك ربط %s كحد أقصى. ألغِ ربط أحدها أولًا.', UC_MAX)]); }
+        if (!in_array($ln, $sl, true)) $J(['ok' => false, 'error' => t('إجراء غير معروف.')]);
         session_write_close();
         try {
-            if ($a === 'uc_wa_connect') $J(['ok' => true] + uc_wa_connect($uid));
+            if ($a === 'uc_wa_connect') { $r = uc_wa_connect($ln); if ($r['state'] !== 'open') $J(['ok' => true, 'id' => $ln] + $r); $a = 'uc_wa_state'; }
             if ($a === 'uc_wa_state') {
-                $had = (string)setting('uc_wa_num_' . $uid, ''); $s = uc_wa_state($uid);
-                if ($s['state'] === 'open' && $had === '' && !empty($s['number'])) log_activity('account.wa_connect', '+' . $s['number']);
-                $J(['ok' => true] + $s);
+                $had = (string)setting('uc_wa_num_' . $ln, ''); $s = uc_wa_state($ln);
+                if ($s['state'] === 'open' && $had === '' && !empty($s['number'])) {
+                    foreach (uc_wa_mine($uid) as $x) if ($x['id'] !== $ln && $x['number'] === $s['number']) { uc_wa_disconnect($ln); $J(['ok' => false, 'dup' => true, 'error' => t('الرقم %s مربوط بحسابك من قبل. امسح الرمز من هاتف الرقم الآخر.', '+' . $s['number'])]); }
+                    log_activity('account.wa_connect', '+' . $s['number']);
+                }
+                $J(['ok' => true, 'id' => $ln] + $s);
             }
-            if ($a === 'uc_wa_del') { $had = (string)setting('uc_wa_num_' . $uid, ''); uc_wa_disconnect($uid); log_activity('account.wa_disconnect', $had !== '' ? '+' . $had : ''); $J(['ok' => true]); }
+            if ($a === 'uc_wa_del') { $had = (string)setting('uc_wa_num_' . $ln, ''); uc_wa_disconnect($ln); if ((string)setting('uc_wa_main_' . $uid, '') === $ln) save_setting('uc_wa_main_' . $uid, ''); log_activity('account.wa_disconnect', $had !== '' ? '+' . $had : ''); $J(['ok' => true]); }
         } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
     }
     $J(['ok' => false, 'error' => t('إجراء غير معروف.')]);
@@ -122,7 +133,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
     ?>
     <script src="<?= e(base_url() . '/assets/user-channels.js?v=' . asset_v('assets/user-channels.js')) ?>" defer></script>
     <?php
-    $uid = (int)$me['id']; $ucm = uc_mail_get($uid); $ucw = (string)setting('uc_wa_num_' . $uid, ''); $waOn = uc_wa_ready();
+    $uid = (int)$me['id']; $ucms = uc_mail_all($uid); $ucm = $ucms[0] ?? null; $ucws = uc_wa_mine($uid); $ucw = $ucws[0]['number'] ?? ''; $waOn = uc_wa_ready();
     $cur = current_workspace(); $nw = count($mine);
     $todo = [
         [trim((string)$me['name']) !== '', t('اسمك مكتوب'), '#acx-me'],
@@ -165,18 +176,19 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         </section>
 
         <div class="acx-col">
-        <section class="card acx-c uc" id="uc" data-url="<?= e(url('account')) ?>" data-csrf="<?= e(csrf_token()) ?>">
+        <section class="card acx-c uc" id="uc" data-url="<?= e(url('account')) ?>" data-csrf="<?= e(csrf_token()) ?>" data-name="<?= e($me['name']) ?>" data-mails="<?= e(json_encode(array_map(function ($x) { return ['email' => $x['email'], 'name' => $x['name'] ?? '', 'preset' => $x['preset'] ?? (($x['type'] ?? '') === 'ms' ? 'outlook' : 'custom'), 'host' => $x['host'] ?? '', 'port' => (string)($x['port'] ?? ''), 'secure' => $x['secure'] ?? '', 'user' => $x['user'] ?? '', 'pw' => !empty($x['pass'])]; }, $ucms), JSON_UNESCAPED_UNICODE)) ?>">
           <header><span><?= ui_icon('plug', 'w-5 h-5') ?></span><div><h3><?= e(t('قنوات التواصل الخاصة بك')) ?></h3><p><?= e(t('اربط بريدك وواتسابك، فتخرج الرسائل وطلبات التسعير باسمك ومن حساباتك أنت.')) ?></p></div></header>
-          <div class="acx-ch<?= $ucm ? ' on' : '' ?>">
-            <span class="uc-ic uc-mail"><?= ui_icon('mail', 'w-5 h-5') ?></span>
-            <div class="uc-t"><b><?= e(t('البريد الإلكتروني')) ?></b><small<?= $ucm ? ' dir="ltr"' : '' ?>><?= $ucm ? e($ucm['email']) : e(t('غير متصل')) ?></small></div>
-            <button type="button" class="btn-<?= $ucm ? 'ghost' : 'primary' ?> !py-1.5 text-sm" data-uc-open="mail" aria-label="<?= e($ucm ? t('تعديل ربط البريد') : t('ربط البريد')) ?>" <?= $imp ? 'disabled' : '' ?>><?= e($ucm ? t('تعديل') : t('ربط')) ?></button>
-          </div>
-          <div class="acx-ch<?= $ucw !== '' ? ' on' : '' ?>">
-            <span class="uc-ic uc-wa"><?= ui_icon('chat', 'w-5 h-5') ?></span>
-            <div class="uc-t"><b><?= e(t('واتساب')) ?></b><small<?= $ucw !== '' ? ' dir="ltr"' : '' ?>><?= $ucw !== '' ? '+' . e($ucw) : e($waOn ? t('غير متصل') : t('غير مفعّل على المنصة بعد')) ?></small></div>
-            <?php if ($waOn): ?><button type="button" class="btn-<?= $ucw !== '' ? 'ghost' : 'primary' ?> !py-1.5 text-sm" data-uc-open="wa" aria-label="<?= e($ucw !== '' ? t('إدارة ربط واتساب') : t('ربط واتساب')) ?>" <?= $imp ? 'disabled' : '' ?>><?= e($ucw !== '' ? t('إدارة') : t('ربط')) ?></button><?php endif; ?>
-          </div>
+          <?php $ucDis = $imp ? ' disabled' : ''; $ucRow = function (string $k, string $id, string $txt, bool $main, bool $multi) use ($ucDis) { ?>
+            <div class="acx-ch on"><span class="uc-ic <?= $k === 'mail' ? 'uc-mail' : 'uc-wa' ?>"><?= ui_icon($k === 'mail' ? 'mail' : 'chat', 'w-5 h-5') ?></span>
+              <div class="uc-t"><b dir="ltr" class="uc-id"><?= e($txt) ?></b><small><?php if ($main): ?><span class="uc-main">★ <?= e($k === 'mail' ? t('البريد الرئيسي') : t('الرقم الرئيسي')) ?></span><?php elseif ($multi): ?><button type="button" class="uc-mk" data-uc-main="<?= $k ?>" data-id="<?= e($id) ?>"<?= $ucDis ?>><?= e(t('اجعله الرئيسي')) ?></button><?php endif; ?></small></div>
+              <button type="button" class="btn-ghost !py-1.5 text-sm" data-uc-open="<?= $k ?>" data-id="<?= e($id) ?>" aria-label="<?= e(t('إدارة %s', $txt)) ?>"<?= $ucDis ?>><?= e(t('إدارة')) ?></button></div>
+          <?php }; ?>
+          <div class="uc-g"><div class="uc-gh"><b><?= e(t('البريد الإلكتروني')) ?></b><small><?= e(count($ucms) > 1 ? t('تُرسل رسائلك وطلبات التسعير من البريد الرئيسي.') : t('تُرسل منه رسائلك وطلبات التسعير.')) ?></small></div>
+            <?php foreach ($ucms as $i => $x) $ucRow('mail', (string)$x['email'], (string)$x['email'], $i === 0, count($ucms) > 1); ?>
+            <?php if (count($ucms) < UC_MAX): ?><button type="button" class="uc-add" data-uc-open="mail" data-id=""<?= $ucDis ?>><?= ui_icon('plus', 'w-4 h-4') ?><?= e($ucms ? t('ربط بريد آخر') : t('ربط بريدك')) ?></button><?php endif; ?></div>
+          <div class="uc-g"><div class="uc-gh"><b><?= e(t('واتساب')) ?></b><small><?= e(!$waOn && !$ucws ? t('غير مفعّل على المنصة بعد') : (count($ucws) > 1 ? t('تُفتح محادثاتك على الرقم الرئيسي، ويمكنك التبديل بين أرقامك.') : t('تظهر محادثاته في صفحة «واتساب الشخصي».'))) ?></small></div>
+            <?php foreach ($ucws as $x) $ucRow('wa', $x['id'], '+' . $x['number'], $x['main'], count($ucws) > 1); ?>
+            <?php if ($waOn && count($ucws) < UC_MAX): ?><button type="button" class="uc-add" data-uc-open="wa" data-id=""<?= $ucDis ?>><?= ui_icon('plus', 'w-4 h-4') ?><?= e($ucws ? t('ربط رقم آخر') : t('ربط رقمك')) ?></button><?php endif; ?></div>
         </section>
 
         <details class="card acx-c acx-out"><summary><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h3><?= e(t('إخراج بقية الأجهزة')) ?></h3><p><?= e(t('يبقى هذا الجهاز وحده داخل حسابك.')) ?></p></div><?= ui_icon('chevron-down', 'w-4 h-4') ?></summary>
@@ -227,12 +239,12 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
     </div>
         <dialog id="uc-mail-dlg" class="mk-dlg uc-dlg ucm" aria-labelledby="uc-mail-h"><form id="uc-mf" data-no-ajax>
           <header class="ucm-h"><span class="ucm-hi"><?= ui_icon('mail', 'w-5 h-5') ?></span>
-            <div class="ucm-ht"><h3 id="uc-mail-h"><?= e(t('ربط بريدك الإلكتروني')) ?></h3><p><?= e($ucm ? t('مربوط الآن: %s', (string)($ucm['email'] ?? '')) : t('لتُرسَل رسائلك وطلبات التسعير من عنوانك وباسمك.')) ?></p></div>
+            <div class="ucm-ht"><h3 id="uc-mail-h"><?= e(t('ربط بريدك الإلكتروني')) ?></h3><p><?= e(t('لتُرسَل رسائلك وطلبات التسعير من عنوانك وباسمك.')) ?></p></div>
             <button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></header>
           <div class="ucm-b">
             <div class="ucm-f">
               <div class="ucm-lbl"><?= e(t('مزوّد البريد')) ?></div>
-              <div class="uc-presets ucm-pv"><?php $ucG = ['gmail' => ['G', '#ea4335'], 'outlook' => ['O', '#0a66c2'], 'zoho' => ['Z', '#e8a400'], 'custom' => ['@', '#64748b']]; foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= (($ucm['preset'] ?? (($ucm['type'] ?? '') === 'ms' ? 'outlook' : 'gmail')) === $k) ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>" data-steps="<?= e(json_encode(['s' => $p['steps'] ?? [], 'l' => $p['link'] ?? '', 'll' => $p['link_l'] ?? '', 'n' => $p['note'] ?? '', 'ms' => $k !== 'outlook' ? [] : (uc_ms_ready() ? [t('اضغط «تسجيل الدخول بحساب Microsoft».'), t('اختر حسابك في صفحة Microsoft، ثم اضغط «قبول».'), t('تعود إلى هنا تلقائيًّا وبريدك مربوط.')] : [])], JSON_UNESCAPED_UNICODE)) ?>"><span><i style="--c:<?= e($ucG[$k][1] ?? '#64748b') ?>"><?= e($ucG[$k][0] ?? '@') ?></i><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
+              <div class="uc-presets ucm-pv"><?php $ucG = ['gmail' => ['G', '#ea4335'], 'outlook' => ['O', '#0a66c2'], 'zoho' => ['Z', '#e8a400'], 'custom' => ['@', '#64748b']]; foreach (uc_mail_presets() as $k => $p): ?><label><input type="radio" name="preset" value="<?= e($k) ?>"<?= $k === 'gmail' ? ' checked' : '' ?> data-host="<?= e($p['host']) ?>" data-port="<?= (int)$p['port'] ?>" data-sec="<?= e($p['secure']) ?>" data-help="<?= e($p['help']) ?>" data-steps="<?= e(json_encode(['s' => $p['steps'] ?? [], 'l' => $p['link'] ?? '', 'll' => $p['link_l'] ?? '', 'n' => $p['note'] ?? '', 'ms' => $k !== 'outlook' ? [] : (uc_ms_ready() ? [t('اضغط «تسجيل الدخول بحساب Microsoft».'), t('اختر حسابك في صفحة Microsoft، ثم اضغط «قبول».'), t('تعود إلى هنا تلقائيًّا وبريدك مربوط.')] : [])], JSON_UNESCAPED_UNICODE)) ?>"><span><i style="--c:<?= e($ucG[$k][1] ?? '#64748b') ?>"><?= e($ucG[$k][0] ?? '@') ?></i><?= e($p['label']) ?></span></label><?php endforeach; ?></div>
               <div class="ucm-ms" id="ucm-ms" data-ready="<?= uc_ms_ready() ? 1 : 0 ?>" hidden>
                 <?php if (uc_ms_ready()): ?>
                 <b><?= e(t('اربط بريدك بضغطة واحدة')) ?></b><p><?= e(t('تفتح صفحة Microsoft الرسمية، فتختار حسابك وتوافق، ثم تعود إلى هنا. لا نرى كلمة مرورك ولا نحفظها.')) ?></p>
@@ -241,21 +253,21 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
                 <button type="button" class="ucm-alt" id="ucm-alt"><?= e(t('لديّ بريد شركة وأريد استخدام كلمة المرور')) ?></button>
               </div>
               <div class="ucm-tip" id="ucm-tip" hidden><b><?= e(t('تريد الربط بضغطة واحدة دون كلمة مرور؟')) ?></b> <?php if (can('integrations.manage')): ?><?= e(t('فعّل Microsoft مرة واحدة لشركتك، ثم يربط كل موظف بريده بضغطة.')) ?> <a href="<?= e(url('connectors')) ?>#microsoft"><?= e(t('فتح تكاملات الشركة')) ?></a><?php else: ?><?= e(t('اطلب من مدير شركتك تفعيل Microsoft من صفحة التكاملات.')) ?><?php endif; ?></div>
-              <label class="block"><span class="label"><?= e(t('بريدك الإلكتروني')) ?></span><input name="email" type="email" dir="ltr" required class="input" autocomplete="email" value="<?= e($ucm['email'] ?? '') ?>"><small class="ucm-det" id="ucm-det" hidden></small></label>
-              <label class="block"><span class="label"><?= e(t('كلمة المرور / كلمة مرور التطبيق')) ?></span><span class="ucm-pw"><input name="pass" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="<?= e(!empty($ucm['pass']) ? t('محفوظة. اتركها فارغة لإبقائها.') : '') ?>"><button type="button" class="ucm-eye" data-ucm-eye aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
-              <label class="block"><span class="label"><?= e(t('الاسم الظاهر للمستلم')) ?></span><input name="name" class="input" value="<?= e($ucm['name'] ?? $me['name']) ?>"></label>
+              <label class="block"><span class="label"><?= e(t('بريدك الإلكتروني')) ?></span><input name="email" type="email" dir="ltr" required class="input" autocomplete="email" value=""><small class="ucm-det" id="ucm-det" hidden></small></label>
+              <label class="block"><span class="label"><?= e(t('كلمة المرور / كلمة مرور التطبيق')) ?></span><span class="ucm-pw"><input name="pass" type="password" dir="ltr" autocomplete="new-password" class="input" data-kept="<?= e(t('محفوظة. اتركها فارغة لإبقائها.')) ?>"><button type="button" class="ucm-eye" data-ucm-eye aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
+              <label class="block"><span class="label"><?= e(t('الاسم الظاهر للمستلم')) ?></span><input name="name" class="input" value="<?= e($me['name']) ?>"></label>
               <details class="uc-adv" id="uc-adv"><summary><?= e(t('إعدادات متقدمة')) ?></summary><div class="grid grid-cols-2 gap-2 mt-2">
-                <label class="block col-span-2"><span class="label"><?= e(t('خادم الإرسال (SMTP)')) ?></span><input name="host" dir="ltr" class="input" value="<?= e($ucm['host'] ?? '') ?>"></label>
-                <label class="block"><span class="label"><?= e(t('المنفذ')) ?></span><input name="port" type="number" min="1" max="65535" list="uc-ports" dir="ltr" class="input" value="<?= e((string)($ucm['port'] ?? '')) ?>"></label>
-                <label class="block"><span class="label"><?= e(t('التشفير')) ?></span><select name="secure" class="input"><option value="ssl" <?= ($ucm['secure'] ?? '') === 'ssl' ? 'selected' : '' ?>>SSL</option><option value="tls" <?= in_array($ucm['secure'] ?? '', ['tls', 'none'], true) ? 'selected' : '' ?>>TLS (STARTTLS)</option></select></label><datalist id="uc-ports"><option value="465"><option value="587"><option value="2525"><option value="25"></datalist>
-                <label class="block col-span-2"><span class="label"><?= e(t('اسم المستخدم (إن اختلف عن البريد)')) ?></span><input name="user" dir="ltr" class="input" value="<?= e($ucm['user'] ?? '') ?>"></label></div></details>
+                <label class="block col-span-2"><span class="label"><?= e(t('خادم الإرسال (SMTP)')) ?></span><input name="host" dir="ltr" class="input" value=""></label>
+                <label class="block"><span class="label"><?= e(t('المنفذ')) ?></span><input name="port" type="number" min="1" max="65535" list="uc-ports" dir="ltr" class="input" value=""></label>
+                <label class="block"><span class="label"><?= e(t('التشفير')) ?></span><select name="secure" class="input"><option value="ssl">SSL</option><option value="tls">TLS (STARTTLS)</option></select></label><datalist id="uc-ports"><option value="465"><option value="587"><option value="2525"><option value="25"></datalist>
+                <label class="block col-span-2"><span class="label"><?= e(t('اسم المستخدم (إن اختلف عن البريد)')) ?></span><input name="user" dir="ltr" class="input" value=""></label></div></details>
               <div class="ucm-msg" id="ucm-msg" role="alert" hidden></div>
             </div>
             <aside class="ucm-g"><div class="ucm-gt"><?= ui_icon('bulb', 'w-4 h-4') ?><b><?= e(t('خطوات الربط')) ?></b><span id="ucm-gn"></span></div>
               <div class="uc-help" id="uc-help"></div>
               <p class="ucm-safe" id="ucm-safe"><?= ui_icon('lock', 'w-4 h-4') ?><span><?= e(t('تُحفظ كلمة المرور مشفّرة، ونختبر الاتصال برسالة تجربة تصلك أنت فقط.')) ?></span></p></aside>
           </div>
-          <footer class="ucm-ft"><?php if ($ucm): ?><button type="button" class="btn-ghost text-red-600" data-uc-del="mail"><?= e(t('إلغاء الربط')) ?></button><?php endif; ?><span class="ucm-sp"></span><button type="button" class="btn-ghost" data-close><?= e(t('إلغاء')) ?></button><button class="btn-primary" id="ucm-go"><?= e(t('اختبار وحفظ')) ?></button></footer>
+          <footer class="ucm-ft"><button type="button" class="btn-ghost text-red-600" id="ucm-del" data-uc-del="mail" hidden><?= e(t('إلغاء الربط')) ?></button><span class="ucm-sp"></span><button type="button" class="btn-ghost" data-close><?= e(t('إلغاء')) ?></button><button class="btn-primary" id="ucm-go"><?= e(t('اختبار وحفظ')) ?></button></footer>
         </form></dialog>
         <dialog id="uc-wa-dlg" class="mk-dlg uc-dlg" aria-labelledby="uc-wa-h"><div class="p-6 text-center">
           <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-lg" id="uc-wa-h"><?= e(t('ربط واتساب')) ?></h3><button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>

@@ -2,16 +2,18 @@
 /** إدارة المنصة: محادثات وكيل AIPush على واتساب (مثل صندوق واتساب في vital) */
 $phone = is_string($_GET['c'] ?? '') ? (preg_match('/^lid\d{1,30}$/', (string)($_GET['c'] ?? '')) ? (string)$_GET['c'] : preg_replace('/\D+/', '', (string)($_GET['c'] ?? ''))) : ''; // lid… = محادثة لا يكشف واتساب رقم صاحبها
 $mine = (int)($GLOBALS['wa_mine'] ?? 0); $P = $mine ? 'my_wa' : 'admin_wa';
-$line = $mine ?: (int)($_GET['l'] ?? 0); // 0 = رقم AIPush، وإلا رقم مستخدم مربوط
+$myLs = $mine ? uc_wa_mine($mine) : []; // أرقام صاحب الصفحة، والرئيسي أولها
+$okL = function ($v): string { return is_string($v) && preg_match('/^[1-9]\d*(_[2-9])?$/', $v) ? $v : ''; };
+$line = $mine ? uc_wa_own_line($mine, $_GET['l'] ?? '') : $okL($_GET['l'] ?? ''); // فارغ = رقم AIPush، وإلا خط مستخدم مربوط
 if ($mine) {
-    if ((string)setting('uc_wa_num_' . $mine, '') === '') { flash('error', t('اربط واتسابك من «حسابي» أولًا.')); redirect(url('account') . '#uc'); }
-    $my = uc_wa_my_line($mine); $lines = $my ? [$my] : [];
-    if ((!$my || !$my['open']) && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['media'])) render(t('واتساب الشخصي'), $P, function () use ($my) { // عطل أو انقطاع ليس «لم تربط رقمك»
+    if (!$myLs) { flash('error', t('اربط واتسابك من «حسابي» أولًا.')); redirect(url('account') . '#uc'); }
+    $my = uc_wa_my_line($line); $lines = $my ? [$my] : [];
+    if ((!$my || !$my['open']) && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['media'])) render(t('واتساب الشخصي'), $P, function () use ($my, $myLs, $line) { // عطل أو انقطاع ليس «لم تربط رقمك»
         wa_state_box('alert', $my ? t('انقطع اتصال رقمك بواتساب') : t('خدمة واتساب لا ترد الآن'), $my ? t('أعد مسح رمز QR من «حسابي» لتعود محادثاتك.') : t('محادثاتك محفوظة على هاتفك. أعد المحاولة بعد دقائق.'),
-            $my ? '<a class="btn-primary" href="' . e(url('account')) . '#uc">' . e(t('إعادة الربط')) . '</a>' : '<a class="btn-ghost" href="' . e(url('my_wa')) . '">' . e(t('إعادة المحاولة')) . '</a>');
+            $my ? '<a class="btn-primary" href="' . e(url('account')) . '#uc">' . e(t('إعادة الربط')) . '</a>' . implode('', array_map(function ($x) use ($line) { return $x['id'] === $line ? '' : ' <a class="btn-ghost" dir="ltr" href="' . e(url('my_wa', ['l' => $x['id']])) . '">+' . e($x['number']) . '</a>'; }, $myLs)) : '<a class="btn-ghost" href="' . e(url('my_wa')) . '">' . e(t('إعادة المحاولة')) . '</a>');
     });
 } else $lines = function_exists('uc_wa_lines') ? uc_wa_lines() : [];
-$curLine = null; foreach ($lines as $ln) if ($ln['uid'] === $line) $curLine = $ln; if (!$curLine && !$mine) $line = 0;
+$curLine = null; foreach ($lines as $ln) if ($ln['uid'] === $line) $curLine = $ln; if (!$curLine && !$mine) $line = '';
 
 $aiInst = (string)setting('wa_agent_instance', '');
 if (!empty($_GET['media']) && ($line || ($aiInst !== '' && !$mine))) {
@@ -27,7 +29,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send'
     $res = ['ok' => false, 'error' => t('اكتب رسالة وحدّد المحادثة.')];
     if (is_string($_POST['phone'] ?? '') && strpos((string)($_POST['phone'] ?? ''), 'lid') === 0) { $res['error'] = t('لا يكشف واتساب رقم صاحب هذه المحادثة، فالرد عليها من هاتفك.'); $to = ''; } // أرقام المعرّف ليست رقم هاتف: الإرسال إليها يصل إلى شخص آخر
     if ($to !== '' && $txt !== '') {
-        $ll = $mine ?: (int)($_POST['l'] ?? 0);
+        $ll = $mine ? uc_wa_own_line($mine, $_POST['l'] ?? '') : $okL($_POST['l'] ?? '');
+        if ($mine && $ll !== (string)($_POST['l'] ?? '')) { $ll = ''; $txt = ''; $res['error'] = t('لم يعد هذا الرقم مربوطًا بحسابك. أعد تحميل الصفحة.'); } // لا تُرسل من رقم غير المفتوح أمامك
+        if ($txt === '') { if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch') { header('Content-Type: application/json'); echo json_encode($res, JSON_UNESCAPED_UNICODE); exit; } flash('error', $res['error']); redirect(url($P)); }
         // المعرّف نفسه = إعادة محاولة للرسالة نفسها: لا تُرسل مرتين
         $cid = preg_replace('/[^A-Za-z0-9]/', '', is_string($_POST['cid'] ?? '') ? (string)($_POST['cid'] ?? '') : ''); $seen = (array)($_SESSION['wx_cid'] ?? []);
         if ($cid !== '' && isset($seen[$cid])) $res = $seen[$cid] === 'ok' ? ['ok' => true] : ['ok' => false, 'maybe' => true, 'error' => t('انقطع الاتصال أثناء الإرسال، وربما وصلت الرسالة. راجع المحادثة قبل إعادتها.')];
@@ -46,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send'
     }
     if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch') { header('Content-Type: application/json'); echo json_encode($res, JSON_UNESCAPED_UNICODE); exit; }
     if (!$res['ok']) flash('error', $res['error']);
-    redirect(url($P, array_filter(['c' => $to, 'l' => $mine ? 0 : (int)($_POST['l'] ?? 0)])) . '#end');
+    redirect(url($P, array_filter(['c' => $to, 'l' => $mine ? uc_wa_own_line($mine, $_POST['l'] ?? '') : $okL($_POST['l'] ?? '')])) . '#end');
 }
 
 $q = is_string($_GET['q'] ?? '') ? trim((string)($_GET['q'] ?? '')) : '';
@@ -102,8 +106,8 @@ function waa_av(?string $name, string $phone): string
     return '<span class="waa-av" style="background:' . $c . '">' . e($ch) . '</span>';
 }
 
-render($mine ? t('واتساب الشخصي') : t('محادثات واتساب'), $P, function () use ($anon, $mine, $P, $convs, $thread, $phone, $cur, $q, $onlyUnread, $cfg, $lines, $line, $curLine, $lead, $unreadAll) { $L = ($line && !$mine) ? ['l' => $line] : []; $title = ($cur['name'] ?? '') ?: ($lead['name'] ?? '') ?: ($anon ? t('جهة اتصال بلا رقم') : '+' . $phone); ?>
-  <div class="wx<?= $phone !== '' ? ' has-c' : '' ?><?= $mine ? ' mine' : '' ?>" id="wx" data-line="<?= (int)$line ?>" data-u="<?= (int)(current_user()['id'] ?? 0) ?>" data-c="<?= e($phone) ?>">
+render($mine ? t('واتساب الشخصي') : t('محادثات واتساب'), $P, function () use ($anon, $myLs, $mine, $P, $convs, $thread, $phone, $cur, $q, $onlyUnread, $cfg, $lines, $line, $curLine, $lead, $unreadAll) { $L = $line && (!$mine || count($myLs) > 1) ? ['l' => $line] : []; $title = ($cur['name'] ?? '') ?: ($lead['name'] ?? '') ?: ($anon ? t('جهة اتصال بلا رقم') : '+' . $phone); ?>
+  <div class="wx<?= $phone !== '' ? ' has-c' : '' ?><?= $mine ? ' mine' : '' ?>" id="wx" data-line="<?= e((string)$line) ?>" data-u="<?= (int)(current_user()['id'] ?? 0) ?>" data-c="<?= e($phone) ?>">
     <?php if (!$mine): ?><nav class="wx-rail" aria-label="<?= e(t('الأرقام')) ?>">
       <a href="<?= e(url('admin_wa')) ?>" class="wx-ln<?= !$line ? ' on' : '' ?>" title="<?= e('AIPush' . ($cfg['number'] !== '' ? ' · +' . $cfg['number'] : '')) ?>"><span class="wx-lav wx-lav-ai">AI</span><i class="wx-dot on"></i></a>
       <?php foreach ($lines as $ln): ?>
@@ -113,6 +117,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
 
     <aside class="wx-side">
       <div class="wx-sh">
+        <?php if (count($myLs) > 1): ?><nav class="wx-my" aria-label="<?= e(t('أرقامك')) ?>"><?php foreach ($myLs as $x): ?><a href="<?= e(url('my_wa', ['l' => $x['id']])) ?>" dir="ltr" class="<?= $x['id'] === $line ? 'on' : '' ?>"<?= $x['id'] === $line ? ' aria-current="page"' : '' ?>><?= $x['main'] ? '<i title="' . e(t('الرئيسي')) . '">★</i>' : '' ?>+<?= e($x['number']) ?></a><?php endforeach; ?></nav><?php endif; ?>
         <div class="wx-sh-t"><div><h2><?= e(t('المحادثات')) ?></h2><small><?= e($curLine ? $curLine['name'] . ($curLine['ws'] ? ' · ' . $curLine['ws'] : '') : 'AIPush') ?><?php $nn = $curLine ? $curLine['number'] : $cfg['number']; if ($nn): ?> · <span dir="ltr">+<?= e($nn) ?></span><?php endif; ?></small></div>
           <?php if ($unreadAll): ?><span class="wx-badge"><?= (int)$unreadAll ?></span><?php endif; ?></div>
         <form class="wx-search" method="get" onsubmit="return false">
@@ -200,7 +205,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
         </div>
         <?php if ($anon): ?><p class="wx-cmp wx-noreply" role="note"><?= e(t('لا يكشف واتساب رقم صاحب هذه المحادثة، فالرد عليها من هاتفك.')) ?></p><?php else: ?>
         <form method="post" class="wx-cmp" id="wx-cmp">
-          <?= csrf_field() ?><input type="hidden" name="action" value="send"><input type="hidden" name="phone" value="<?= e($phone) ?>"><input type="hidden" name="l" value="<?= (int)$line ?>">
+          <?= csrf_field() ?><input type="hidden" name="action" value="send"><input type="hidden" name="phone" value="<?= e($phone) ?>"><input type="hidden" name="l" value="<?= e((string)$line) ?>">
           <div class="wx-qr" id="wx-qr"></div><div class="wx-emo" id="wx-emo"></div>
           <div class="wx-row">
             <button type="button" class="wx-ib" id="wx-ebtn" aria-label="<?= e(t('رموز تعبيرية')) ?>" title="<?= e(t('رموز تعبيرية')) ?>"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5a5.5 5.5 0 0 0 5-3.2H7a5.5 5.5 0 0 0 5 3.2z"/></svg></button>

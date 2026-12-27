@@ -120,7 +120,7 @@ function nav_items(): array
     $owner = is_ws_owner();
     // القايمة مقسمة على رحلة المنصة: السوق ← المحتوى ← النشر ← التواصل مع العملاء ← النتائج، والإدارة في الآخر
     $s2 = t('السوق والفرص'); $sC = t('المحتوى'); $s3 = t('الوصول'); $s4 = t('التواصل مع العملاء'); $s6 = t('النتائج');
-    $myWa = false; $uidN = (int)(current_user()['id'] ?? 0); if ($uidN && function_exists('uc_wa_ready') && uc_wa_ready() && (string)setting('uc_wa_num_' . $uidN, '') !== '') $myWa = true;
+    $myWa = false; $uidN = (int)(current_user()['id'] ?? 0); if ($uidN && function_exists('uc_wa_ready') && uc_wa_ready() && uc_wa_mine($uidN)) $myWa = true;
     $items = [
         ['key' => 'dashboard', 'label' => t('الرئيسية'), 'section' => ''],
         ['key' => 'crm_brief', 'label' => t('البريفنج اليومي'), 'section' => $s2, 'module' => 'crm'],

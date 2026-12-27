@@ -65,10 +65,11 @@ if (isset($_GET['rfq_qfile'])) {
     header('Content-Type: application/octet-stream'); header('X-Content-Type-Options: nosniff'); header('Content-Disposition: attachment; filename="quote"; filename*=UTF-8\'\'' . rawurlencode($nm)); header('Content-Length: ' . filesize(UPLOADS_DIR . '/rfq/' . $r['file_path']));
     readfile(UPLOADS_DIR . '/rfq/' . $r['file_path']); exit;
 }
+$rfqBox = function ($res): string { foreach (json_decode((string)$res, true) ?: [] as $c) if (!empty($c['box'])) return (string)$c['box']; return ''; }; // بصمة الصندوق الشخصي الذي أُرسل منه الطلب
 if (($_GET['ajax'] ?? '') === 'rfq') {
     $q = db()->prepare('SELECT r.*, u.name AS by_name FROM vendor_rfqs r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ? AND r.workspace_id = ?'); $q->execute([(int)($_GET['id'] ?? 0), $wid]); $r = $q->fetch();
     if (!$r) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
-    $rib = vi_status($wid, (int)$r['user_id'], (string)$r['sender']); if ($r['sender'] === 'personal' && (int)$r['user_id'] !== $me) $rib['box'] = ''; // البريد الشخصي لعضو آخر لا يُعرض عنوانه
+    $rib = vi_status($wid, (int)$r['user_id'], (string)$r['sender'], $rfqBox($r['results'] ?? ($n['results'] ?? ''))); if ($r['sender'] === 'personal' && (int)$r['user_id'] !== $me) $rib['box'] = ''; // البريد الشخصي لعضو آخر لا يُعرض عنوانه
     $J(['ok' => true, 'can_del' => $mine($r['user_id']), 'r' => ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'client' => (string)$r['client'], 'deadline' => (string)$r['deadline'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'sender' => (string)$r['sender'], 'sent' => (int)$r['sent_n'], 'total' => (int)$r['total_n'], 'status' => (string)$r['status'], 'note' => (string)$r['note'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'],
         'items' => json_decode((string)$r['items'], true) ?: [], 'results' => json_decode((string)$r['results'], true) ?: [], 'quotes' => vendors_q_list($wid, (int)$r['id']), 'inbox' => $rib, 'dl' => url('vendors', ['rfq_file' => (int)$r['id']])]]);
 }
@@ -253,7 +254,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int)($_POST['id'] ?? 0); session_write_close(); @set_time_limit(120);
         $q = db()->prepare('SELECT user_id, sender FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
         $sum = vi_tick($wid, true, $r['sender'] === 'personal' ? (int)$r['user_id'] : 0); $q = db()->prepare('SELECT results, status FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $n = $q->fetch();
-        $J(['ok' => true, 'added' => $sum['added'], 'quotes' => vendors_q_list($wid, $id), 'results' => json_decode((string)$n['results'], true) ?: [], 'status' => (string)$n['status'], 'inbox' => ($r['sender'] === 'personal' && (int)$r['user_id'] !== $me ? ['box' => ''] : []) + vi_status($wid, (int)$r['user_id'], (string)$r['sender'])]);
+        $J(['ok' => true, 'added' => $sum['added'], 'quotes' => vendors_q_list($wid, $id), 'results' => json_decode((string)$n['results'], true) ?: [], 'status' => (string)$n['status'], 'inbox' => ($r['sender'] === 'personal' && (int)$r['user_id'] !== $me ? ['box' => ''] : []) + vi_status($wid, (int)$r['user_id'], (string)$r['sender'], $rfqBox($r['results'] ?? ($n['results'] ?? '')))]);
     }
     if ($a === 'rfq_q_gclr') { // اعتماد القراءة المعلّقة أو تجاهلها يزيلها
         db()->prepare('UPDATE vendor_rfq_quotes SET guess = NULL WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ?')->execute([$wid, (int)($_POST['id'] ?? 0), (int)($_POST['cid'] ?? 0)]);
@@ -324,7 +325,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $its = array_values(array_map(function ($x) { return mb_substr((string)($x['item'] ?? ''), 0, 200); }, array_slice((array)($p['items'] ?? []), 0, 80)));
             $an = array_map(function ($x) { return $x['name']; }, $atts);
             $ref = vi_code(); // رمز مرجعي في العنوان يعود مع ردّ المورد فنعرف طلبه وشركته
-            $GLOBALS['rfq_mail_bad'] = []; try { $mid = vendors_rfq_mail($sender, $uid, $wid, $to, [], $subject . ' [' . $ref . ']', $html, $atts, $logo); $to = array_values(array_diff($to, $GLOBALS['rfq_mail_bad'])); return ['bad' => $GLOBALS['rfq_mail_bad'], 'id' => (int)$v['id'], 'name' => $v['name'], 'ok' => true, 'to' => $to, 'atts' => count($atts), 'att_names' => $an, 'subject' => $subject, 'items' => $its, 'ref' => $ref, 'mid' => $mid]; }
+            $GLOBALS['rfq_mail_bad'] = []; try { $mid = vendors_rfq_mail($sender, $uid, $wid, $to, [], $subject . ' [' . $ref . ']', $html, $atts, $logo); $to = array_values(array_diff($to, $GLOBALS['rfq_mail_bad'])); return ['bad' => $GLOBALS['rfq_mail_bad'], 'id' => (int)$v['id'], 'name' => $v['name'], 'ok' => true, 'to' => $to, 'atts' => count($atts), 'att_names' => $an, 'subject' => $subject, 'items' => $its, 'ref' => $ref, 'mid' => $mid] + ($sender === 'personal' && ($bm = uc_mail_get($uid)) ? ['box' => uc_mail_key((string)$bm['email'])] : []); }
             catch (Throwable $e) { return ['id' => (int)$v['id'], 'name' => $v['name'], 'ok' => false, 'error' => mb_substr($e->getMessage(), 0, 200), 'to' => $to, 'subject' => $subject, 'items' => $its]; }
     };
     if ($a === 'rfq_send') $J(['ok' => false, 'error' => t('تحدّثت الصفحة. أعد تحميلها ثم أرسل مجددًا.')]); // تبويب مفتوح على النسخة القديمة
