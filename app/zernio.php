@@ -120,6 +120,7 @@ class Zernio
         try {
             $data = $this->send($method, $path, $query, $body, $multipart);
         } catch (ZernioException $ex) {
+            if ($method !== 'GET' && ((int)$ex->status === 0 || $ex->status >= 500 || $ex->status === 408)) $this->bumpCacheGen(); // ربما نُفّذ التعديل: القراءة التالية من المصدر لا من نسخة قديمة
             // كتر الطلبات أو مشكلة مؤقتة: نرجّع آخر نسخة محفوظة بدل الخطأ
             if ($cacheFile && in_array($ex->status, [429, 500, 502, 503, 504], true) && is_file($cacheFile)) {
                 $stale = json_decode((string)@file_get_contents($cacheFile), true);

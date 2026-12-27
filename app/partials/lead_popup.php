@@ -35,7 +35,7 @@ function lead_popup(): string
     $stages = crm_stages(); $kinds = crm_act_kinds(); $canManage = can('crm.manage') || is_ws_owner();
     $members = []; foreach (crm_members() as $m) $members[(int)$m['id']] = $m['name'];
     $nexts = ['today' => t('النهارده'), '1d' => t('بكرة'), '3d' => t('بعد 3 أيام'), 'week' => t('الأسبوع الجاي'), 'none' => t('من غير متابعة')];
-    $st = db()->prepare("SELECT DISTINCT tags FROM crm_leads WHERE workspace_id = ? AND tags IS NOT NULL AND tags <> '' LIMIT 2000"); $st->execute([(int)ws('id')]);
+    $st = db()->prepare("SELECT DISTINCT tags FROM crm_leads WHERE workspace_id = ?" . (can('crm.manage') ? '' : ' AND (owner_id = ' . (int)(current_user()['id'] ?? 0) . ' OR owner_id IS NULL)') . " AND tags IS NOT NULL AND tags <> '' LIMIT 2000"); $st->execute([(int)ws('id')]);
     $rows = array_map(function ($t) { return ['tags' => $t]; }, $st->fetchAll(PDO::FETCH_COLUMN));
     ob_start(); ?>
     <style>

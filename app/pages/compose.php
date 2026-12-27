@@ -713,7 +713,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
     <?php endif; ?>
     <header class="psx-hero cpx-hero">
       <div class="psx-hi"><?= ui_icon($editId !== '' ? 'edit' : 'plus', 'w-6 h-6') ?></div>
-      <div class="min-w-0"><h1><?= e($editId !== '' ? t('تعديل المنشور') : t('ماذا ستنشر اليوم؟')) ?></h1><p><?= e(t('اكتب مرة واحدة، وانشر على كل حساباتك بالصيغة المناسبة لكل منصة، الآن أو في الموعد الذي تختاره.')) ?></p></div>
+      <div class="min-w-0"><?php if ($editId !== ''): ?><h2><?= e(t('تعديل المنشور')) ?></h2><?php endif; ?><p><?= e(t('اكتب مرة واحدة، وانشر على كل حساباتك بالصيغة المناسبة لكل منصة، الآن أو في الموعد الذي تختاره.')) ?></p></div>
       <div class="psx-acts"><a href="<?= e(url('posts')) ?>" class="btn-ghost !h-10"><?= e(t('كل المنشورات')) ?></a><a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="btn-ghost !h-10"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e(t('التقويم')) ?></a></div>
     </header>
     <form method="post" enctype="multipart/form-data" data-no-ajax class="cpx grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] gap-6 pb-4">

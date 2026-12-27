@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
   // ---- (41) شرح المصطلحات على رؤوس الأعمدة
-  var G = S.gl || {}, gI = 0, gC = 0, gR = 0; D.forEach(function (d) { gI += d.v[1]; gC += d.v[2]; gR += d.v[5]; });
+  var G = S.gl || {}, gI = 0, gC = 0, gR = 0; Object.keys(Z.avg).forEach(function (k) { gI += Z.avg[k].i; gC += Z.avg[k].c; }); D.forEach(function (d) { gR += d.v[5]; });
   var cpcTxt = Object.keys(Z.avg).filter(Boolean).map(function (c) { return c + ' ' + money(Z.avg[c].cpc, c); }).join('، ');
   var tips = { 7: fmt(G.ctr, (gI ? (gC / gI * 100).toFixed(2) : 0) + '%'), 8: fmt(G.cpc, '', cpcTxt || '-'), 5: G.imp, 9: fmt(G.res, num(gR)) };
   var heads = $$('#ads-table thead th');
@@ -44,10 +44,11 @@
       var ok = [], bad = [];
       (j.moves || []).forEach(function (m) {
         var f = byId[m.from], t = byId[m.to], a = +m.amount, why = '';
-        if (!f || !t || f === t) why = 'id';
+        if (!f || !t || f === t) why = S.advGone;
         else if (f.cur !== t.cur) why = f.cur + '≠' + t.cur;
-        else if (!f.b || !t.b || !f.b[2] || !t.b[2]) why = 'budget level';
-        else if (f.b[1] !== t.b[1]) why = 'daily/lifetime';
+        else if (!f.b || !t.b || !f.b[2] || !t.b[2]) why = S.noCbo;
+        else if (f.st !== 'active' || !/^(active|paused)$/.test(t.st)) why = S.advGone;
+        else if (f.b[1] !== t.b[1]) why = S.advType;
         else if (f.v[1] < 1000 || t.v[1] < 1000) why = S.advData;
         else if (!(a > 0) || a > f.b[0] * 0.3 + 1e-9) why = money(a, f.cur) + ' > 30%';
         if (why) bad.push(fmt(S.advBad, why)); else ok.push({ f: f, t: t, a: Math.round(a * 100) / 100, why: m.why || '' });
@@ -63,7 +64,7 @@
         var dg = Z.dialog(S.advTitle, '<label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" class="cf mt-0.5"><span>' + esc(fmt(S.advConfirm, m.f.name, money(nf, m.f.cur), m.t.name, money(nt, m.t.cur))) + '</span></label>'
           + '<div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="btn-primary go" disabled>' + esc(S.save) + '</button></div>');
         $('.cf', dg).onchange = function () { $('.go', dg).disabled = !this.checked; }; $('.cn', dg).onclick = function () { dg.close(); };
-        $('.go', dg).onclick = function () { Z.postForm(C.bulkUrl, { action: 'bulk_budget', confirm_spend: '1', 'items[]': [[m.f.id, m.f.pf, nf.toFixed(2), m.f.b[1]].join('|'), [m.t.id, m.t.pf, nt.toFixed(2), m.t.b[1]].join('|')] }); };
+        $('.go', dg).onclick = function () { this.disabled = true; Z.postForm(C.bulkUrl, { action: 'bulk_budget', transfer: '1', confirm_big: '1', confirm_spend: '1', 'items[]': [[m.f.id, m.f.pf, nf.toFixed(2), m.f.b[1]].join('|'), [m.t.id, m.t.pf, nt.toFixed(2), m.t.b[1]].join('|')] }); };
       };
     }).catch(function () { $$('[data-m]', box).forEach(function (x) { x.disabled = false; }); out.innerHTML = '<p class="text-sm text-red-700">' + esc(S.aiErr) + '</p>'; });
   });

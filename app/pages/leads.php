@@ -2,31 +2,51 @@
 /** العملاء المحتملين (Lead Gen): الفورمات والـ Leads وتنزيلهم CSV */
 $err = null;
 $z = zernio_or_null($err);
-$connSel = (string)($_GET['c'] ?? '');
-$adAcc = (string)($_GET['acc'] ?? '');
-if (!empty($_GET['src'])) { $sp = explode('|', (string)$_GET['src'], 2); $connSel = $sp[0]; $adAcc = (string)($sp[1] ?? ''); }
-$formId = (string)($_GET['form'] ?? '');
-$cursor = (string)($_GET['cursor'] ?? '');
+$ldG = function (string $k): string { return is_string($_GET[$k] ?? null) ? mb_substr($_GET[$k], 0, 500) : ''; };
+$connSel = $ldG('c');
+$adAcc = $ldG('acc');
+if ($ldG('src') !== '') { $sp = explode('|', $ldG('src'), 2); $connSel = $sp[0]; $adAcc = (string)($sp[1] ?? ''); }
+$formId = $ldG('form');
+$cursor = $ldG('cursor');
 
+$canCrm = can('crm.view') || can('crm.manage');
+$canEdit = $canCrm || can('ads.spend');
+$ldKey = 'ld_known_' . (int)ws('id'); // العملاء الذين عُرضوا على هذا العضو: الحفظ والإضافة يقبلان هؤلاء فقط
+$ldRev = function (?array $m): string { return $m ? substr(md5($m['stage'] . '|' . (float)$m['deal_value'] . '|' . $m['note']), 0, 10) : '0'; };
 $stages = ['new' => t('جديد'), 'contacted' => t('اتكلمنا معاه'), 'qualified' => t('مهتم'), 'converted' => t('بقى عميل'), 'lost' => t('مش مناسب')];
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'lead_save') {
-    header('Content-Type: application/json; charset=utf-8');
-    if (!can('crm.view') && !can('crm.manage') && !can('ads.spend')) { echo json_encode(['ok' => false, 'error' => t('تعديل العملاء يتطلب صلاحية إدارة العملاء.')], JSON_UNESCAPED_UNICODE); exit; }
-    $lid = mb_substr((string)($_POST['lead_id'] ?? ''), 0, 120);
-    $stage = (string)($_POST['stage'] ?? 'new');
-    if ($lid === '' || !isset($stages[$stage])) { echo json_encode(['ok' => false, 'error' => t('بيانات ناقصة')]); exit; }
-    if (!can('crm.manage') && !can('ads.spend')) { $ow = db()->prepare('SELECT owner_id FROM crm_leads WHERE workspace_id = ? AND ext_id = ?'); $ow->execute([(int)ws('id'), 'ad:' . $lid]); $o = $ow->fetchColumn(); if ($o !== false && $o !== null && (int)$o !== (int)(current_user()['id'] ?? 0)) { echo json_encode(['ok' => false, 'error' => t('هذا العميل مسند لزميل آخر.')], JSON_UNESCAPED_UNICODE); exit; } }
-    $val = trim((string)($_POST['value'] ?? ''));
-    $val = $val === '' ? null : max(0, (float)str_replace(',', '.', $val));
-    $st = db()->prepare("INSERT INTO lead_meta (workspace_id, lead_id, campaign_id, stage, deal_value, note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE stage = VALUES(stage), deal_value = VALUES(deal_value), note = VALUES(note), campaign_id = COALESCE(VALUES(campaign_id), campaign_id), updated_by = VALUES(updated_by)");
-    $st->execute([(int)ws('id'), $lid, ($_POST['campaign_id'] ?? '') !== '' ? mb_substr((string)$_POST['campaign_id'], 0, 120) : null, $stage, $val, mb_substr(trim((string)($_POST['note'] ?? '')), 0, 500) ?: null, (int)(current_user()['id'] ?? 0) ?: null]);
-    log_activity('leads.stage', $lid . ' ' . $stage);
-    // نفس المرحلة في الـ Leads الموحدة
-    $st = db()->prepare('UPDATE crm_leads SET stage = ?, deal_value = COALESCE(?, deal_value) WHERE workspace_id = ? AND ext_id = ?');
-    $st->execute([crm_stage_from_ad($stage), $val, (int)ws('id'), mb_substr('ad:' . $lid, 0, 64)]);
-    echo json_encode(['ok' => true]);
-    exit;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $J = function (array $a, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
+    if (!$canEdit) $J(['ok' => false, 'error' => t('تعديل العملاء يتطلب صلاحية إدارة العملاء.')], 403);
+    if (($_POST['action'] ?? '') === 'import') { // كانت الإضافة تتم بمجرد فتح الصفحة (GET)
+        if (!module_enabled('crm')) $J(['ok' => true, 'n' => 0]);
+        $pg = (array)($_SESSION['ld_page_' . (int)ws('id')] ?? []); unset($_SESSION['ld_page_' . (int)ws('id')]); session_write_close();
+        try { $J(['ok' => true, 'n' => $pg ? crm_import_ad_leads($pg)[0] : 0]); } catch (Throwable $e) { error_log('leads import: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذّرت إضافة العملاء إلى قائمة العملاء الموحدة. حدّث الصفحة للمحاولة مرة أخرى.')]); }
+    }
+    if (($_POST['action'] ?? '') !== 'lead_save') $J(['ok' => false, 'error' => t('طلب غير معروف.')], 400);
+    $wid = (int)ws('id'); $s = function (string $k, int $n): string { return is_string($_POST[$k] ?? null) ? mb_substr(trim($_POST[$k]), 0, $n) : ''; };
+    $lid = $s('lead_id', 120); $stage = $s('stage', 20); $known = (array)($_SESSION[$ldKey] ?? []);
+    if ($lid === '' || !isset($stages[$stage])) $J(['ok' => false, 'error' => t('بيانات ناقصة')]);
+    if (!isset($known[$lid])) $J(['ok' => false, 'error' => t('هذا العميل لم يعد معروضًا. حدّث الصفحة ثم عدّله.')], 404);
+    $ow = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND ext_id = ?'); $ow->execute([$wid, mb_substr('ad:' . $lid, 0, 64)]); $crm = $ow->fetch() ?: null;
+    if (!can('crm.manage') && !can('ads.spend') && $crm && $crm['owner_id'] !== null && (int)$crm['owner_id'] !== (int)(current_user()['id'] ?? 0)) $J(['ok' => false, 'error' => t('هذا العميل مسند لزميل آخر.')], 403);
+    // قيمة الصفقة قد تتجاوز سقف ميزانيات الإعلانات: نقرؤها بالسقف الأعلى
+    $val = null; if ($stage === 'converted' && $s('value', 40) !== '' && (float)ads_amount($s('value', 40), 'INR', $er) == 0.0) { if (!preg_match('/^[0٠.,٫]+$/u', $s('value', 40))) $J(['ok' => false, 'error' => t('قيمة الصفقة: %s', $er)]); $val = 0.0; } elseif ($s('value', 40) !== '') $val = ads_amount($s('value', 40), 'INR');
+    $note = $s('note', 500);
+    db()->beginTransaction();
+    try {
+        $q = db()->prepare('SELECT stage, deal_value, note FROM lead_meta WHERE workspace_id = ? AND lead_id = ? FOR UPDATE'); $q->execute([$wid, $lid]); $old = $q->fetch() ?: null;
+        if ($s('rev', 20) !== $ldRev($old)) { db()->rollBack(); $J(['ok' => false, 'conflict' => true, 'error' => t('عدّل زميل هذا العميل بعد أن فتحت الصفحة. حدّث الصفحة لترى آخر نسخة.')], 409); }
+        $st = db()->prepare("INSERT INTO lead_meta (workspace_id, lead_id, campaign_id, stage, deal_value, note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE stage = VALUES(stage), deal_value = VALUES(deal_value), note = VALUES(note), campaign_id = COALESCE(VALUES(campaign_id), campaign_id), updated_by = VALUES(updated_by)");
+        $st->execute([$wid, $lid, $known[$lid]['c'] !== '' ? mb_substr($known[$lid]['c'], 0, 120) : null, $stage, $val, $note ?: null, (int)(current_user()['id'] ?? 0) ?: null]);
+        if ($crm) { // القائمة الموحدة: ما تغيّر فقط. حفظ ملاحظة لا يعيد «عرض سعر» إلى «مهتم»
+            if ((float)$val !== (float)($old['deal_value'] ?? 0) || ($val === null) !== (($old['deal_value'] ?? null) === null)) db()->prepare('UPDATE crm_leads SET deal_value = ? WHERE workspace_id = ? AND id = ?')->execute([$val, $wid, (int)$crm['id']]);
+            if ($stage !== ($old['stage'] ?? 'new')) { $crm['deal_value'] = $val; crm_stage_set($crm, crm_stage_from_ad($stage)); } // تاريخ المرحلة وسبب الخسارة يُسجلان من مكان واحد
+        }
+        db()->commit();
+    } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('lead_save: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('ما اتحفظش، جرّب تاني')], 500); }
+    if ($stage !== ($old['stage'] ?? 'new')) log_activity('leads.stage', $lid . ' ' . ($old['stage'] ?? 'new') . ' → ' . $stage); // لا سطر في السجل لكل حرف في الملاحظة
+    $J(['ok' => true, 'rev' => $ldRev(['stage' => $stage, 'deal_value' => $val, 'note' => $note])]);
 }
 
 $conns = [];
@@ -37,7 +57,7 @@ $campMap = [];
 $meta = [];
 $next = null;
 $apiError = null;
-$formsError = null;
+$formsError = null; $campErr = null; $accErrs = []; $partial = false;
 $current = null;
 $adAccounts = [];
 $srcTree = [];
@@ -46,39 +66,38 @@ if ($z) {
         foreach (ads_connections($z) as $c) {
             if (in_array($c['platform'] ?? '', ['facebook', 'metaads', 'linkedin', 'linkedinads'], true)) $conns[] = $c;
         }
-        foreach ($conns as $c) if ($c['_id'] === $connSel) $current = $c;
+        foreach ($conns as $c) if ((string)$c['_id'] === $connSel) $current = $c;
+        if (!$current && $connSel !== '') { $formId = ''; $cursor = ''; } // مصدر لم يعد متاحًا: فلاتره لا تنطبق على غيره
         if (!$current && $conns) $current = $conns[0];
         // شجرة المصادر للنافذة الموحّدة: كل حساب مربوط وتحته حسابات الإعلانات (لينكدإن)
         $srcTree = [];
         foreach ($conns as $c) { $acs = [];
-            if (strpos((string)$c['platform'], 'linkedin') === 0) { try { $acs = array_values(array_filter(ads_ad_accounts($z, $c['_id']), 'ads_account_usable')); } catch (ZernioException $ex) { $acs = []; } }
+            if (strpos((string)$c['platform'], 'linkedin') === 0) { try { $acs = array_values(array_filter(ads_ad_accounts($z, $c['_id']), 'ads_account_usable')); } catch (Throwable $ex) { $acs = []; $accErrs[] = ($c['displayName'] ?? '') . ': ' . ads_err($ex); } }
             $srcTree[] = ['c' => $c, 'acs' => $acs]; }
         if ($current) {
             $isLi = strpos((string)$current['platform'], 'linkedin') === 0;
             if ($isLi) {
-                try {
-                    $adAccounts = array_values(array_filter(ads_ad_accounts($z, $current['_id']), 'ads_account_usable'));
-                } catch (ZernioException $ex) {
-                    $adAccounts = [];
-                }
+                foreach ($srcTree as $sn) if ($sn['c']['_id'] === $current['_id']) $adAccounts = $sn['acs'];
                 $ids = array_map(function ($a) { return (string)$a['id']; }, $adAccounts);
                 if (!in_array($adAcc, $ids, true)) $adAcc = $ids[0] ?? '';
             } else {
                 $adAcc = '';
             }
-            try {
+            if (!isset($_GET['csv'])) try {
                 $forms = ads_lead_forms($z, $current['_id'], $adAcc ?: null)['forms'] ?? [];
-            } catch (ZernioException $ex) {
-                $formsError = $ex->getMessage();
+            } catch (Throwable $ex) {
+                $formsError = ads_err($ex);
             }
             $filters = ['accountId' => $current['_id'], 'adAccountId' => $adAcc ?: null, 'formId' => $formId ?: null,
                 'platform' => $isLi ? 'linkedin' : 'meta'];
 
             // تنزيل CSV
             if (isset($_GET['csv'])) {
+                if (!$canCrm) { flash('error', t('تنزيل بيانات العملاء يتطلب صلاحية العملاء.')); redirect(url('leads', array_filter(['c' => $current['_id'], 'acc' => $adAcc, 'form' => $formId]))); }
+                session_write_close(); @set_time_limit(180); // التنزيل الطويل لا يوقف باقي الصفحات
                 $all = [];
                 $cur = null;
-                for ($i = 0; $i < 50; $i++) {
+                for ($i = 0; $i < 200; $i++) {
                     $r = ads_leads($z, $filters + ['limit' => 100, 'cursor' => $cur]);
                     $all = array_merge($all, $r['leads'] ?? []);
                     $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null;
@@ -87,20 +106,23 @@ if ($z) {
                 $cols = [];
                 foreach ($all as $l) foreach (array_keys((array)($l['fields'] ?? [])) as $k) $cols[$k] = true;
                 $cols = array_keys($cols);
-                log_activity('ads.leads_export', count($all) . ' leads');
+                log_activity('ads.leads_export', count($all) . ' leads' . ($cur ? ' (partial)' : ''));
+                $tzl = new DateTimeZone(site_timezone());
                 header('Content-Type: text/csv; charset=utf-8');
-                header('Content-Disposition: attachment; filename="leads-' . date('Y-m-d') . '.csv"');
+                header('Content-Disposition: attachment; filename="leads-' . (new DateTime('now', $tzl))->format('Y-m-d') . ($cur ? '-partial' : '') . '.csv"'); header('Cache-Control: no-store');
                 $out = fopen('php://output', 'w');
                 fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, csv_safe(array_merge(['created_time', 'form', 'status', 'campaign_id', 'ad_id'], $cols)));
+                fputcsv($out, csv_safe(array_merge([t('التاريخ') . ' (' . site_timezone() . ')', t('الفورم'), t('حالة العميل'), t('رقم الحملة'), t('رقم الإعلان')], array_map(function ($k) { return str_replace('_', ' ', (string)$k); }, $cols))));
                 foreach ($all as $l) {
-                    $row = [(string)($l['createdTime'] ?? ''), (string)($l['formName'] ?? $l['formId'] ?? ''), (string)($l['status'] ?? ''), (string)($l['campaignId'] ?? ''), (string)($l['adId'] ?? '')];
+                    $ct = strtotime((string)($l['createdTime'] ?? '')); $row = [$ct ? (new DateTime('@' . $ct))->setTimezone($tzl)->format('Y-m-d H:i') : '', (string)($l['formName'] ?? $l['formId'] ?? ''), (string)($l['status'] ?? ''), (string)($l['campaignId'] ?? ''), (string)($l['adId'] ?? '')];
                     foreach ($cols as $k) {
                         $v = $l['fields'][$k] ?? '';
                         $row[] = is_scalar($v) ? (string)$v : json_encode($v, JSON_UNESCAPED_UNICODE);
                     }
-                    fputcsv($out, csv_safe($row));
+                    foreach ($row as $ri => $rv) if (preg_match('/^\+?\d{8,}$/', $rv)) $row[$ri] = "\t" . $rv; // Excel يحوّل أرقام الجوال والمعرّفات الطويلة إلى صيغة أسية
+                    fputcsv($out, array_map(function ($v) { return $v !== '' && $v[0] === "\t" && preg_match('/^\t\+?\d+$/', $v) ? $v : csv_safe([$v])[0]; }, $row));
                 }
+                if ($cur) fputcsv($out, [t('الملف يضم أحدث %s عميل فقط. نزّل كل نموذج وحده للحصول على الباقي.', count($all))]);
                 fclose($out);
                 exit;
             }
@@ -111,48 +133,55 @@ if ($z) {
                 $leads = array_values(array_filter($fx['leads'] ?? [], function ($l) use ($formId) { return !$formId || ($l['formId'] ?? '') === $formId; }));
                 $recent = $leads;
             } else {
-                $r = ads_leads($z, $filters + ['limit' => 25, 'cursor' => $cursor ?: null]);
+                $r = ads_leads($z, $filters + ['limit' => 50, 'cursor' => $cursor ?: null]);
                 $leads = $r['leads'] ?? [];
                 $next = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null;
-                // للتحليل حسب الحملة: آخر 300 lead (3 صفحات قراءة بس)، متخزنة 10 دقايق
-                $ck = 'leads_recent_' . md5(json_encode($filters));
+                // حسب الحملة: كل عملاء آخر 30 يومًا من كل النماذج، لأن الصرف المقابل لهم هو صرف الحملة كاملًا. مخزنة 10 دقائق
+                $all30 = ['formId' => null] + $filters; $ck = 'leads30_' . md5(ws('id') . json_encode($all30)); $edge = strtotime(ads_date_range('30')[0] . ' 00:00:00 ' . site_timezone());
                 if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 600 && !isset($_GET['refresh'])) {
-                    $recent = $_SESSION[$ck]['d'];
+                    $recent = $_SESSION[$ck]['d']; $partial = $_SESSION[$ck]['p'];
                 } else {
-                    $recent = $leads; $cur = $next;
-                    for ($i = 0; $i < 2 && $cur; $i++) { $r2 = ads_leads($z, $filters + ['limit' => 100, 'cursor' => $cur]); $recent = array_merge($recent, $r2['leads'] ?? []); $cur = ($r2['pagination']['hasMore'] ?? false) ? ($r2['pagination']['cursor'] ?? null) : null; }
-                    $_SESSION[$ck] = ['t' => time(), 'd' => array_map(function ($l) { return ['id' => $l['id'] ?? $l['leadId'] ?? '', 'campaignId' => $l['campaignId'] ?? '', 'createdTime' => $l['createdTime'] ?? '']; }, $recent)];
+                    $cur = null; $partial = true;
+                    for ($i = 0; $i < 10; $i++) {
+                        $r2 = ads_leads($z, $all30 + ['limit' => 100, 'cursor' => $cur]); $pg = (array)($r2['leads'] ?? []);
+                        foreach ($pg as $l) $recent[] = ['id' => $l['id'] ?? $l['leadId'] ?? '', 'campaignId' => $l['campaignId'] ?? '', 'createdTime' => $l['createdTime'] ?? '', 'isOrganic' => !empty($l['isOrganic'])];
+                        $cur = ($r2['pagination']['hasMore'] ?? false) ? ($r2['pagination']['cursor'] ?? null) : null; $lt = $pg ? strtotime((string)(end($pg)['createdTime'] ?? '')) : 0;
+                        if (!$cur || ($lt && $lt < $edge)) { $partial = false; break; }
+                    }
+                    foreach (array_keys($_SESSION) as $sk) if (strpos((string)$sk, 'leads30_') === 0 || strpos((string)$sk, 'leads_recent_') === 0) unset($_SESSION[$sk]); // نسخة واحدة في الجلسة
+                    $_SESSION[$ck] = ['t' => time(), 'd' => $recent, 'p' => $partial];
                 }
             }
             // صرف الحملات آخر 30 يوم (قراءة بس) عشان تكلفة الـ lead
             [$cFrom, $cTo] = ads_date_range('30');
             try {
-                $cr = ($fxd && is_file($fxd . '/ads.json')) ? json_decode((string)file_get_contents($fxd . '/ads.json'), true) : ads_campaigns($z, ['fromDate' => $cFrom, 'toDate' => $cTo, 'limit' => 100]);
+                $cr = ($fxd && is_file($fxd . '/ads.json')) ? json_decode((string)file_get_contents($fxd . '/ads.json'), true) : ['campaigns' => ads_campaigns_all($z, ['fromDate' => $cFrom, 'toDate' => $cTo], $cMore)];
                 foreach ($cr['campaigns'] ?? [] as $c) $campMap[(string)$c['platformCampaignId']] = ['name' => (string)($c['campaignName'] ?? ''), 'spend' => (float)($c['metrics']['spend'] ?? 0), 'cur' => (string)($c['currency'] ?? ''), 'pf' => (string)($c['platform'] ?? '')];
-            } catch (ZernioException $ex) { /* اختياري */ }
+            } catch (Throwable $ex) { $campErr = ads_err($ex); }
         }
-    } catch (ZernioException $ex) {
-        $apiError = $ex->getMessage();
+    } catch (Throwable $ex) {
+        if (isset($_GET['csv'])) { flash('error', t('لم يكتمل التنزيل: %s', ads_err($ex))); redirect(url('leads', array_filter(['c' => $connSel, 'acc' => $adAcc, 'form' => $formId]))); }
+        $apiError = ads_err($ex);
     }
 }
 
-// أي lead بيظهر هنا بيتضاف للـ Leads الموحدة (من غير طلبات زيادة على Zernio)
-$crmNew = 0;
-if ($leads && module_enabled('crm')) {
-    try { $crmNew = crm_import_ad_leads($leads)[0]; } catch (Throwable $t) { /* قبل التحديث */ }
-}
+// المعروض الآن يُضاف إلى قائمة العملاء الموحدة بطلب POST بعد فتح الصفحة، ويُسمح بتعديله
+$kn = (array)($_SESSION[$ldKey] ?? []);
+foreach ($leads as $l) if (($k = (string)($l['id'] ?? $l['leadId'] ?? '')) !== '') { unset($kn[$k]); $kn[$k] = ['c' => (string)($l['campaignId'] ?? ''), 'cur' => (string)($campMap[(string)($l['campaignId'] ?? '')]['cur'] ?? '')]; }
+$_SESSION[$ldKey] = array_slice($kn, -500, null, true);
+$doImport = $leads && $canEdit && module_enabled('crm'); if ($doImport) $_SESSION['ld_page_' . (int)ws('id')] = $leads;
 // حالات الـ leads المحفوظة عندنا
 $ids = array_values(array_unique(array_filter(array_merge(array_map(function ($l) { return (string)($l['id'] ?? $l['leadId'] ?? ''); }, $leads), array_map(function ($l) { return (string)($l['id'] ?? ''); }, $recent)))));
 if ($ids) {
     try {
-        $st = db()->prepare("SELECT lead_id, stage, deal_value, note, updated_at FROM lead_meta WHERE workspace_id = ? AND lead_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+        foreach (array_chunk($ids, 400) as $ids) { $st = db()->prepare("SELECT lead_id, stage, deal_value, note, updated_at FROM lead_meta WHERE workspace_id = ? AND lead_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
         $st->execute(array_merge([(int)ws('id')], $ids));
-        foreach ($st->fetchAll() as $r) $meta[$r['lead_id']] = $r;
+        foreach ($st->fetchAll() as $r) $meta[$r['lead_id']] = $r; }
     } catch (Throwable $e) { /* الجدول لسه ما اتعملش: شغّل setup.php */ }
 }
 // التحليل حسب الحملة (آخر 30 يوم)
 $attr = [];
-$since = strtotime('-30 days');
+$since = strtotime(ads_date_range('30')[0] . ' 00:00:00 ' . site_timezone()); // الأيام نفسها التي حُسب عليها الصرف
 foreach ($recent as $l) {
     $t = strtotime((string)($l['createdTime'] ?? '')) ?: 0; if ($t < $since) continue;
     $cid = (string)($l['campaignId'] ?? ''); $lid = (string)($l['id'] ?? $l['leadId'] ?? '');
@@ -160,102 +189,106 @@ foreach ($recent as $l) {
     $m = $meta[$lid] ?? null;
     if ($m && $m['stage'] === 'converted') { $a['won'] = ($a['won'] ?? 0) + 1; $a['value'] = ($a['value'] ?? 0) + (float)$m['deal_value']; }
     if ($m && in_array($m['stage'], ['qualified', 'converted'], true)) $a['qual'] = ($a['qual'] ?? 0) + 1;
+    if (!empty($l['isOrganic'])) $a['org'] = ($a['org'] ?? 0) + 1;
     unset($a);
 }
 uasort($attr, function ($x, $y) { return ($y['leads'] ?? 0) <=> ($x['leads'] ?? 0); });
 
-render(t('العملاء المحتملين'), 'leads', function () use ($stages, $meta, $attr, $campMap, $z, $apiError, $formsError, $conns, $current, $adAccounts, $srcTree, $adAcc, $forms, $formId, $leads, $next, $crmNew) {
+render(t('العملاء المحتملين'), 'leads', function () use ($stages, $meta, $attr, $campMap, $z, $apiError, $formsError, $conns, $current, $adAccounts, $srcTree, $adAcc, $forms, $formId, $leads, $next, $cursor, $campErr, $accErrs, $partial, $doImport, $canEdit, $canCrm, $ldRev) {
     if (!$z) { no_api_box(); return; }
     $base = ['c' => $current['_id'] ?? null, 'acc' => $adAcc ?: null, 'form' => $formId ?: null];
     $campUrl = function ($cid) use ($campMap) { return url('ad_campaign', ['id' => $cid, 'pf' => $campMap[$cid]['pf'] ?? 'facebook']); };
     $statuses = ['new' => t('جديد'), 'contacted' => t('اتكلمنا معاه'), 'unreachable' => t('مش بيرد'), 'qualified' => t('مهتم'), 'converted' => t('بقى عميل'), 'disqualified' => t('مش مناسب')];
     ?>
     <div class="space-y-5">
-      <?php if ($apiError) error_box($apiError); ?>
+      <?php if (!is_embed()): ?><div class="ui-head"><div><h2><?= e(t('عملاء الإعلانات')) ?></h2><p><?= e(t('من أرسلوا نماذج إعلاناتك على فيسبوك ولينكدإن: تواصل معهم وسجّل نتيجة كل واحد.')) ?></p></div></div><?php endif; ?>
+      <?php if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
       <?php if (module_enabled('crm') && can('crm.view') && $leads): ?>
         <div class="rounded-xl border border-lime-200 bg-lime-50/60 px-4 py-2.5 text-sm text-ink-700 flex flex-wrap items-center gap-2">
-          <span><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg> <?= e($crmNew ? t('اتضاف %s Lead جديد من هنا للـ Leads الموحدة.', $crmNew) : t('الـ Leads دي متربطة بالـ Leads الموحدة، والمرحلة بتتحدّث في المكانين.')) ?></span>
-          <a class="link ms-auto" target="_top" href="<?= e(url('prospects', ['stat' => 'ads'])) ?>"><?= e(t('عملاء الإعلانات في صفحة العملاء')) ?> ←</a>
+          <span id="ld-imp" role="status"><?= ui_icon('link', 'w-4 h-4 inline') ?> <?= e($canEdit ? t('هؤلاء العملاء مرتبطون بقائمة العملاء الموحدة، والمرحلة تتحدّث في المكانين.') : t('تتبّع هؤلاء العملاء من قائمة العملاء الموحدة.')) ?></span>
+          <a class="link ms-auto" target="_top" href="<?= e(url('prospects', ['stat' => 'ads'])) ?>"><?= e(t('عملاء الإعلانات في صفحة العملاء')) ?> <?= is_rtl() ? '←' : '→' ?></a>
         </div>
       <?php endif; ?>
       <?php if (!$conns && !$apiError): ?>
-        <div class="card p-6 text-center">
-          <h2 class="font-bold text-ink-900"><?= e(t('مفيش حساب فيسبوك أو لينكدإن مربوط')) ?></h2>
-          <p class="text-sm text-ink-600 mt-2"><?= e(t('الـ Leads بتيجي من فورمات الإعلانات على فيسبوك ولينكدإن. اربط الحساب من صفحة الحسابات أو صفحة الإعلانات.')) ?></p>
-          <a href="<?= e(url('ads')) ?>" class="btn-primary mt-4"><?= e(t('صفحة الإعلانات')) ?></a>
-        </div>
+        <div class="card p-6"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></div>
+          <div class="ds-state-title"><?= e(t('لا يوجد حساب فيسبوك أو لينكدإن متصل')) ?></div>
+          <div class="ds-state-text"><?= e(t('يصل العملاء هنا من نماذج إعلاناتك على فيسبوك ولينكدإن. صِل الحساب أولًا.')) ?></div>
+          <a href="<?= e(url('ad_builder')) ?>" target="_top" class="btn-primary mt-3"><?= e(t('صفحة الإعلانات')) ?></a></div></div>
       <?php elseif ($current): ?>
       <form method="get" class="card p-4 flex flex-wrap items-end gap-3">
         <input type="hidden" name="p" value="leads">
         <?php $curName = ($current['displayName'] ?? '') ; $curAcc = ''; foreach ($adAccounts as $a) if ((string)$a['id'] === $adAcc) $curAcc = (string)($a['name'] ?? $a['id']); ?>
         <div>
-          <label class="label"><?= e(t('المصدر')) ?></label>
-          <button type="button" class="af-btn on !h-11" onclick="document.getElementById('ld-src').showModal()"><span class="af-ics"><span><?= platform_icon((string)$current['platform'], 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curName . ($curAcc !== '' ? ' · ' . $curAcc : '')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
+          <span class="label block" id="ld-srcl"><?= e(t('المصدر')) ?></span>
+          <button type="button" class="af-btn on !h-11" aria-haspopup="dialog" aria-describedby="ld-srcl" onclick="document.getElementById('ld-src').showModal()"><span class="af-ics"><span><?= platform_icon((string)$current['platform'], 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curName . ($curAcc !== '' ? ' · ' . $curAcc : '')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
         </div>
-        <dialog id="ld-src" class="af-dlg" onclick="if(event.target===this)this.close()">
+        <dialog id="ld-src" class="af-dlg" aria-label="<?= e(t('مصدر العملاء')) ?>" onclick="if(event.target===this)this.close()">
           <div class="af-form">
-            <header class="af-head"><div><b><?= e(t('مصدر العملاء')) ?></b><small><?= e(t('اختر الحساب وحساب الإعلانات')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()">✕</button></header>
+            <header class="af-head"><div><b><?= e(t('مصدر العملاء')) ?></b><small><?= e(t('اختر الحساب وحساب الإعلانات')) ?></small></div><button type="button" class="af-x" aria-label="<?= e(t('إغلاق')) ?>" onclick="this.closest('dialog').close()">✕</button></header>
             <div class="af-body">
               <?php foreach ($srcTree as $n): $c = $n['c']; $isCur = $c['_id'] === $current['_id']; ?>
                 <section class="af-grp">
                   <?php if (!$n['acs']): ?>
-                    <label class="af-pf"><input type="radio" name="src" value="<?= e($c['_id']) ?>" <?= $isCur ? 'checked' : '' ?> onchange="if(this.form.elements.form)this.form.elements.form.value='';this.form.submit()"><span class="af-pfi"><?= platform_icon((string)$c['platform'], 'w-5 h-5') ?></span><b><?= e($c['displayName'] ?? '') ?></b><em><?= e(ads_platform_label($c['platform'] ?? '')) ?></em></label>
+                    <label class="af-pf"><input type="radio" name="src" value="<?= e($c['_id']) ?>" <?= $isCur ? 'checked' : '' ?>><span class="af-pfi"><?= platform_icon((string)$c['platform'], 'w-5 h-5') ?></span><b><?= e($c['displayName'] ?? '') ?></b><em><?= e(ads_platform_label($c['platform'] ?? '')) ?></em></label>
                   <?php else: ?>
                     <div class="af-pf"><span class="af-pfi"><?= platform_icon((string)$c['platform'], 'w-5 h-5') ?></span><b><?= e($c['displayName'] ?? '') ?></b><em><?= e(ads_platform_label($c['platform'] ?? '')) ?></em></div>
                     <?php foreach ($n['acs'] as $a): ?>
-                      <label class="af-acc"><input type="radio" name="src" value="<?= e($c['_id'] . '|' . $a['id']) ?>" <?= $isCur && (string)$a['id'] === $adAcc ? 'checked' : '' ?> onchange="if(this.form.elements.form)this.form.elements.form.value='';this.form.submit()"><span class="min-w-0"><b class="truncate"><?= e($a['name'] ?? $a['id']) ?></b><small dir="ltr"><?= e($a['id'] . (!empty($a['currency']) ? ' · ' . $a['currency'] : '')) ?></small></span></label>
+                      <label class="af-acc"><input type="radio" name="src" value="<?= e($c['_id'] . '|' . $a['id']) ?>" <?= $isCur && (string)$a['id'] === $adAcc ? 'checked' : '' ?>><span class="min-w-0"><b class="truncate"><?= e($a['name'] ?? $a['id']) ?></b><small dir="ltr"><?= e($a['id'] . (!empty($a['currency']) ? ' · ' . $a['currency'] : '')) ?></small></span></label>
                     <?php endforeach; ?>
                   <?php endif; ?>
                 </section>
               <?php endforeach; ?>
             </div>
+            <div class="p-4 flex justify-end"><button type="submit" class="btn-primary" onclick="if(this.form.elements.form)this.form.elements.form.value=''"><?= e(t('عرض')) ?></button></div>
           </div>
         </dialog>
         <div>
-          <label class="label"><?= e(t('الفورم')) ?></label>
-          <select name="form" class="input" onchange="this.form.submit()">
-            <option value=""><?= e(t('كل الفورمات')) ?></option>
+          <label class="label" for="ld-form"><?= e(t('الفورم')) ?></label>
+          <select id="ld-form" name="form" class="input" onchange="this.form.submit()">
+            <option value=""><?= e(t('كل الفورمات')) ?></option><?php if ($formId !== '' && !array_filter($forms, function ($f) use ($formId) { return (string)($f['id'] ?? $f['formId'] ?? '') === $formId; })): ?><option value="<?= e($formId) ?>" selected><?= e($formId) ?></option><?php endif; ?>
             <?php foreach ($forms as $f): $fid = (string)($f['id'] ?? $f['formId'] ?? ''); ?><option value="<?= e($fid) ?>" <?= $fid === $formId ? 'selected' : '' ?>><?= e($f['name'] ?? $fid) ?></option><?php endforeach; ?>
           </select>
         </div>
         <noscript><button class="btn-primary"><?= e(t('عرض')) ?></button></noscript>
-        <a href="<?= e(url('leads', array_filter($base + ['csv' => 1]))) ?>" class="btn-ghost ms-auto"><?= e(t('تنزيل CSV')) ?></a>
+        <?php if ($canCrm): ?><a href="<?= e(url('leads', array_filter($base + ['csv' => 1]))) ?>" class="btn-ghost ms-auto"><?= ui_icon('download', 'w-4 h-4') ?> <?= e(t('تنزيل CSV')) ?></a><?php endif; ?>
       </form>
 
       <section class="card p-5">
         <h2 class="font-bold text-ink-900 mb-3"><?= e(t('فورمات الـ Leads')) ?></h2>
-        <?php if ($formsError): ?><p class="text-sm text-ink-500"><?= e($formsError) ?></p>
+        <?php if ($formsError): ?><p class="text-sm text-red-700" role="alert"><?= e(t('تعذّر جلب النماذج: %s', $formsError)) ?></p>
         <?php elseif (!$forms): ?><p class="text-sm text-ink-500"><?= e(t('مفيش فورمات على الحساب ده. الفورمات بتتعمل من مدير الإعلانات في المنصة.')) ?></p>
         <?php else: ?>
           <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
             <?php foreach ($forms as $f): $fid = (string)($f['id'] ?? $f['formId'] ?? ''); ?>
-              <a href="<?= e(url('leads', array_filter(['form' => $fid] + $base))) ?>" class="rounded-lg border p-3 hover:bg-ink-50 <?= $fid === $formId ? 'border-brand-500 bg-brand-50' : 'border-ink-200' ?>">
+              <a href="<?= e(url('leads', array_filter(['form' => $fid] + $base))) ?>" class="rounded-lg border p-3 hover:bg-ink-50 <?= $fid === $formId ? 'border-brand-500 bg-brand-50' : 'border-ink-200' ?>"<?= $fid === $formId ? ' aria-current="true"' : '' ?>>
                 <div class="font-medium text-sm text-ink-900"><?= e($f['name'] ?? $fid) ?></div>
-                <div class="text-xs text-ink-500 mt-1"><?= e($f['status'] ?? '') ?><?php if (isset($f['leadsCount']) || isset($f['leads_count'])): ?> · <?= e(t('%s lead', ads_num($f['leadsCount'] ?? $f['leads_count']))) ?><?php endif; ?></div>
+                <div class="text-xs text-ink-500 mt-1"><?php $fs = strtoupper((string)($f['status'] ?? '')); echo e(['ACTIVE' => t('نشط'), 'PUBLISHED' => t('نشط'), 'ARCHIVED' => t('مؤرشف'), 'DELETED' => t('محذوف'), 'DRAFT' => t('مسودة'), 'PAUSED' => t('متوقف')][$fs] ?? ($f['status'] ?? '')); if (isset($f['leadsCount']) || isset($f['leads_count'])): ?> · <?= e(t('%s lead', ads_num($f['leadsCount'] ?? $f['leads_count']))) ?><?php endif; ?></div>
               </a>
             <?php endforeach; ?>
           </div>
         <?php endif; ?>
       </section>
 
-      <?php if ($attr): ?>
+      <?php if ($campErr): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(t('تعذّر جلب صرف الحملات، لذلك لا تظهر التكلفة: %s', $campErr)) ?></p><?php endif; ?>
+      <?php if ($attr): $tl = array_sum(array_column($attr, 'leads')); $tq = array_sum(array_column($attr, 'qual')); $tw = array_sum(array_column($attr, 'won')); ?>
+      <div class="ui-kpis"><div class="ui-kpi"><span><?= e(t('عملاء آخر 30 يومًا')) ?></span><b><?= $partial ? '+' : '' ?><?= ads_num($tl) ?></b></div><div class="ui-kpi"><span><?= e(t('مهتمين')) ?></span><b><?= ads_num($tq) ?></b></div><div class="ui-kpi"><span><?= e(t('بقوا عملاء')) ?></span><b><?= ads_num($tw) ?></b></div><div class="ui-kpi"><span><?= e(t('نسبة التحول إلى عملاء')) ?></span><b dir="ltr"><?= $tl ? round($tw / $tl * 100, 1) : 0 ?>%</b></div></div>
       <section class="card overflow-hidden" id="ld-attr">
         <div class="p-4 border-b border-ink-200 flex flex-wrap items-center gap-2">
           <h2 class="font-bold text-ink-900 me-auto"><?= e(t('العملاء حسب الحملة')) ?> <span class="text-xs font-normal text-ink-500"><?= e(t('آخر 30 يوم')) ?></span></h2>
-          <span class="text-xs text-ink-500"><?= e(t('العائد محسوب من قيمة الصفقات اللي سجلتها هنا للعملاء اللي "بقوا عملاء"')) ?></span>
+          <span class="text-xs text-ink-500"><?= e(($partial ? t('العدد أكبر مما حمّلناه، لذلك لا نعرض التكلفة ولا العائد حتى لا يكونا مضللين.') : t('كل نماذج هذا المصدر. العائد من قيمة الصفقات التي سجّلتها هنا، بعملة الحملة.'))) ?></span>
         </div>
-        <div class="overflow-x-auto"><table class="w-full text-sm">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="<?= e(t('العملاء حسب الحملة')) ?>"><table class="w-full text-sm">
           <thead class="bg-ink-50 text-ink-600 text-xs"><tr>
-            <th class="text-start p-3"><?= e(t('الحملة')) ?></th><th class="text-end p-3"><?= e(t('العملاء المحتملين')) ?></th><th class="text-end p-3"><?= e(t('الصرف')) ?></th>
-            <th class="text-end p-3"><?= e(t('تكلفة العميل المحتمل')) ?></th><th class="text-end p-3"><?= e(t('مهتمين')) ?></th><th class="text-end p-3"><?= e(t('بقوا عملاء')) ?></th><th class="text-end p-3"><?= e(t('قيمة الصفقات')) ?></th><th class="text-end p-3"><?= e(t('العائد على الصرف')) ?></th>
+            <th scope="col" class="text-start p-3"><?= e(t('الحملة')) ?></th><th scope="col" class="text-end p-3"><?= e(t('العملاء المحتملين')) ?></th><th scope="col" class="text-end p-3"><?= e(t('الصرف')) ?></th>
+            <th scope="col" class="text-end p-3"><?= e(t('تكلفة العميل المحتمل')) ?></th><th scope="col" class="text-end p-3"><?= e(t('مهتمين')) ?></th><th scope="col" class="text-end p-3"><?= e(t('بقوا عملاء')) ?></th><th scope="col" class="text-end p-3"><?= e(t('قيمة الصفقات')) ?></th><th scope="col" class="text-end p-3"><?= e(t('العائد على الصرف')) ?></th>
           </tr></thead>
           <tbody class="divide-y divide-ink-100">
-          <?php foreach ($attr as $cid => $a): $c = $campMap[$cid] ?? null; $sp = $c['spend'] ?? 0; $cur = $c['cur'] ?? ''; $roas = $sp > 0 && !empty($a['value']) ? $a['value'] / $sp : null; ?>
-            <tr class="ld-arow cursor-pointer hover:bg-ink-50" data-camp="<?= e($cid) ?>">
-              <td class="p-3"><?php if ($cid === ''): ?><span class="text-ink-500"><?= e(t('من غير حملة (مجاني)')) ?></span><?php else: ?><b class="text-ink-900"><?= e($c['name'] ?? $cid) ?></b><?php if ($c): ?> <a href="<?= e($campUrl($cid)) ?>" class="link text-xs"><?= e(t('التفاصيل')) ?></a><?php endif; ?><?php endif; ?></td>
+          <?php foreach ($attr as $cid => $a): $c = $campMap[$cid] ?? null; $sp = $c['spend'] ?? 0; $cur = $c['cur'] ?? ''; $paid = $a['leads'] - ($a['org'] ?? 0); $roas = !$partial && $sp > 0 && !empty($a['value']) ? $a['value'] / $sp : null; ?>
+            <tr class="ld-arow hover:bg-ink-50" data-camp="<?= e($cid) ?>">
+              <td class="p-3"><?php if ($cid === ''): ?><span class="text-ink-500"><?= e(t('بدون حملة معروفة')) ?></span><?php else: ?><b class="text-ink-900"><?= e($c['name'] ?? $cid) ?></b><?php if ($c): ?> <a href="<?= e($campUrl($cid)) ?>" class="link text-xs"><?= e(t('التفاصيل')) ?></a><?php endif; ?><?php endif; ?><?php if (!is_embed()): ?> <button type="button" class="ld-cf link text-xs" aria-pressed="false"><?= e(t('اعرض عملاءها')) ?></button><?php endif; ?></td>
               <td class="p-3 text-end tabular-nums font-semibold"><?= (int)$a['leads'] ?></td>
               <td class="p-3 text-end tabular-nums" dir="ltr" style="text-align:end"><?= $c ? e(ads_money($sp, $cur)) : '-' ?></td>
-              <td class="p-3 text-end tabular-nums font-semibold" dir="ltr" style="text-align:end"><?= $c && $sp > 0 ? e(ads_money($sp / $a['leads'], $cur)) : '-' ?></td>
+              <td class="p-3 text-end tabular-nums font-semibold" dir="ltr" style="text-align:end"><?= !$partial && $c && $sp > 0 && $paid > 0 ? e(ads_money($sp / $paid, $cur)) : '-' ?></td>
               <td class="p-3 text-end tabular-nums"><?= (int)($a['qual'] ?? 0) ?></td>
               <td class="p-3 text-end tabular-nums"><?= (int)($a['won'] ?? 0) ?><?php if (!empty($a['won'])): ?> <span class="text-xs text-ink-500">(<?= round($a['won'] / $a['leads'] * 100) ?>%)</span><?php endif; ?></td>
               <td class="p-3 text-end tabular-nums" dir="ltr" style="text-align:end"><?= !empty($a['value']) ? e(ads_money($a['value'], $cur ?: null)) : '-' ?></td>
@@ -269,24 +302,24 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
 
       <section class="card overflow-hidden<?= is_embed() ? ' hidden' : '' ?>" id="ld-list">
         <div class="p-4 border-b border-ink-200 flex flex-wrap items-center gap-2">
-          <h2 class="font-bold text-ink-900 me-auto"><?= e(t('الـ Leads')) ?> <span class="text-xs font-normal text-ink-500">(<span id="ld-count"><?= count($leads) ?></span>)</span></h2>
+          <h2 class="font-bold text-ink-900 me-auto"><?= e(t('الـ Leads')) ?> <span class="text-xs font-normal text-ink-500">(<span id="ld-count"><?= count($leads) ?></span><?= $next ? ' ' . e(t('في هذه الصفحة')) : '' ?>)</span></h2>
           <?php if ($leads): ?>
-          <input id="ld-q" type="search" class="input !mt-0 !h-9 !py-0 w-60 text-sm" placeholder="<?= e(t('ابحث بالاسم أو الرقم أو الإيميل...')) ?> (/)" aria-label="<?= e(t('ابحث بالاسم أو الرقم أو الإيميل...')) ?>">
+          <input id="ld-q" type="search" class="input !mt-0 !h-9 !py-0 w-60 text-sm" placeholder="<?= e(t('ابحث في هذه الصفحة')) ?> (/)" aria-label="<?= e(t('ابحث في عملاء هذه الصفحة بالاسم أو الرقم أو البريد')) ?>">
           <div id="ld-chips" class="w-full flex flex-wrap gap-1.5"></div>
           <?php endif; ?>
         </div>
         <?php if (!$leads): ?>
-          <p class="p-6 text-sm text-ink-500 text-center"><?= e(t('مفيش Leads لسه.')) ?></p>
+          <?php if (!$apiError): ?><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($formId !== '' ? t('لا يوجد عملاء من هذا النموذج') : t('لا يوجد عملاء بعد')) ?></div><div class="ds-state-text"><?= e($formId !== '' ? t('اختر «كل النماذج» لترى عملاء النماذج الأخرى.') : t('سيظهر هنا كل من يرسل نموذجًا من إعلاناتك.')) ?></div></div><?php endif; ?>
         <?php else: ?>
           <div class="divide-y divide-ink-100">
             <?php foreach ($leads as $l):
               $lid = (string)($l['id'] ?? $l['leadId'] ?? ''); $m = $meta[$lid] ?? null; $stage = $m['stage'] ?? 'new';
               $fl = []; foreach ((array)($l['fields'] ?? []) as $k => $v) $fl[mb_strtolower((string)$k)] = is_scalar($v) ? (string)$v : '';
-              $pick = function (array $keys) use ($fl) { foreach ($fl as $k => $v) foreach ($keys as $want) if ($v !== '' && strpos($k, $want) !== false) return $v; return ''; };
-              $name = $pick(['full_name', 'name', 'الاسم']); $phone = $pick(['phone', 'mobile', 'whatsapp', 'tel', 'رقم']); $mail = $pick(['email', 'mail']);
+              $dm = crm_ad_lead_map($l); $name = $dm['name'] === '-' ? '' : $dm['name']; $co = $dm['company']; // نفس قراءة القائمة الموحدة: «company_name» ليست اسم العميل
+              $phone = $dm['phone']; $mail = $dm['email'];
               $cid = (string)($l['campaignId'] ?? ''); $cur = $campMap[$cid]['cur'] ?? '';
               ?>
-              <div class="ld-row p-4" data-id="<?= e($lid) ?>" data-camp="<?= e($cid) ?>" data-stage="<?= e($stage) ?>" data-t="<?= e((string)($l['createdTime'] ?? '')) ?>" data-phone-raw="<?= e($phone) ?>" data-q="<?= e(mb_strtolower(implode(' ', $fl) . ' ' . ($l['formName'] ?? '') . ' ' . ($campMap[$cid]['name'] ?? ''))) ?>">
+              <div class="ld-row p-4" data-id="<?= e($lid) ?>" data-camp="<?= e($cid) ?>" data-stage="<?= e($stage) ?>" data-rev="<?= e($ldRev($m)) ?>" data-mail="<?= e($mail) ?>" data-t="<?= e((string)($l['createdTime'] ?? '')) ?>" data-phone-raw="<?= e($phone) ?>" data-q="<?= e(mb_strtolower(implode(' ', $fl) . ' ' . ($l['formName'] ?? '') . ' ' . ($campMap[$cid]['name'] ?? ''))) ?>">
                 <div class="flex flex-wrap items-start gap-3 mb-2">
                   <div class="w-10 h-10 shrink-0 rounded-full bg-brand-100 text-brand-700 grid place-items-center font-bold"><?= e(mb_substr($name ?: '?', 0, 1)) ?></div>
                   <div class="min-w-0 flex-1">
@@ -296,16 +329,16 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
                   </div>
                   <div class="ld-acts flex items-center gap-1.5"></div>
                   <div class="flex items-center gap-2">
-                    <select class="ld-stage input !mt-0 !h-9 !py-0 !w-auto text-sm" aria-label="<?= e(t('حالة العميل')) ?>"><?php foreach ($stages as $k => $lbl): ?><option value="<?= e($k) ?>" <?= $k === $stage ? 'selected' : '' ?>><?= e($lbl) ?></option><?php endforeach; ?></select>
-                    <input class="ld-val input !mt-0 !h-9 !py-0 !w-32 text-sm <?= $stage === 'converted' ? '' : 'hidden' ?>" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" placeholder="<?= e(t('قيمة الصفقة') . ($cur ? ' (' . $cur . ')' : '')) ?>" aria-label="<?= e(t('قيمة الصفقة')) ?>" value="<?= e($m['deal_value'] ?? '') ?>">
+                    <select <?= $canEdit ? '' : 'disabled' ?> class="ld-stage input !mt-0 !h-9 !py-0 !w-auto text-sm" aria-label="<?= e(t('حالة العميل')) ?>"><?php foreach ($stages as $k => $lbl): ?><option value="<?= e($k) ?>" <?= $k === $stage ? 'selected' : '' ?>><?= e($lbl) ?></option><?php endforeach; ?></select>
+                    <input class="ld-val input !mt-0 !h-9 !py-0 !w-32 text-sm <?= $stage === 'converted' ? '' : 'hidden' ?>" type="text" maxlength="20" inputmode="decimal" dir="ltr" <?= $canEdit ? '' : 'disabled' ?> placeholder="<?= e(t('قيمة الصفقة') . ($cur ? ' (' . $cur . ')' : '')) ?>" aria-label="<?= e(t('قيمة الصفقة') . ($cur ? ' (' . $cur . ')' : '')) ?>" value="<?= e(isset($m['deal_value']) ? (string)(float)$m['deal_value'] : '') ?>"><?php if ($cur): ?><span class="ld-cur text-xs text-ink-500 <?= $stage === 'converted' ? '' : 'hidden' ?>" dir="ltr"><?= e($cur) ?></span><?php endif; ?><span class="ld-sv text-xs" role="status"></span>
                   </div>
                 </div>
-                <input class="ld-note input !mt-0 !py-1.5 text-sm mb-2" maxlength="500" placeholder="<?= e(t('ملاحظة (اختياري): مثلاً كلمته وعاوز يتصل بكرة')) ?>" value="<?= e($m['note'] ?? '') ?>" aria-label="<?= e(t('ملاحظة')) ?>">
+                <input <?= $canEdit ? '' : 'disabled' ?> class="ld-note input !mt-0 !py-1.5 text-sm mb-2" maxlength="500" placeholder="<?= e(t('ملاحظة (اختياري)، مثال: طلب معاودة الاتصال غدًا')) ?>" value="<?= e($m['note'] ?? '') ?>" aria-label="<?= e(t('ملاحظة')) ?>">
                 <div class="flex flex-wrap items-center gap-2 text-xs text-ink-500">
                   <span><?= e(fmt_date($l['createdTime'] ?? null, 'd/m/Y h:i A')) ?></span>
                   <span>· <?= e($l['formName'] ?? $l['formId'] ?? '') ?></span>
-                  <?php if (!empty($l['status'])): ?><span class="badge"><?= e($statuses[$l['status']] ?? $l['status']) ?></span><?php endif; ?>
-                  <?php if (!empty($l['isOrganic'])): ?><span class="badge"><?= e(t('مجاني')) ?></span><?php endif; ?>
+                  <?php if (!empty($l['status'])): ?><span class="badge"><?= e($statuses[strtolower((string)$l['status'])] ?? $l['status']) ?></span><?php endif; ?>
+                  <?php if (!empty($l['isOrganic'])): ?><span class="badge"><?= e(t('بدون إعلان مدفوع')) ?></span><?php endif; ?>
                 </div>
                 <dl class="mt-2 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1 text-sm">
                   <?php foreach ((array)($l['fields'] ?? []) as $k => $v): if (is_scalar($v) && in_array((string)$v, array_filter([$name, $phone, $mail]), true)) continue; ?>
@@ -315,14 +348,14 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
               </div>
             <?php endforeach; ?>
           </div>
-          <?php if ($next): ?><a href="<?= e(url('leads', array_filter($base + ['cursor' => $next]))) ?>" class="block text-center p-3 text-sm link border-t border-ink-200"><?= e(t('أقدم ←')) ?></a><?php endif; ?>
         <?php endif; ?>
+        <?php if ($next || $cursor !== ''): ?><nav class="flex justify-between gap-3 p-3 text-sm border-t border-ink-200" aria-label="<?= e(t('صفحات العملاء')) ?>"><?php if ($cursor !== ''): ?><a href="<?= e(url('leads', array_filter($base))) ?>" class="link"><?= e(t('الأحدث')) ?></a><?php endif; ?><?php if ($next): ?><a href="<?= e(url('leads', array_filter($base + ['cursor' => $next]))) ?>" class="link ms-auto"><?= e(t('الأقدم')) ?></a><?php endif; ?></nav><?php endif; ?>
       </section>
       <?php endif; ?>
     </div>
     <script>window.LDX = <?= json_encode(['csrf' => csrf_token(), 'url' => url('leads'), 'stages' => $stages, 'all' => t('الكل'), 'saved' => t('اتحفظ'), 'err' => t('ما اتحفظش، جرّب تاني'),
-      'wa' => t('واتساب'), 'call' => t('اتصال'), 'mail' => t('إيميل'), 'copy' => t('انسخ الرقم'), 'copied' => t('اتنسخ'), 'fresh' => t('جديد النهارده'), 'empty' => t('مفيش نتايج'), 'campEmpty' => t('عملاء هذه الحملة خارج المعروض حاليًا. اضغط «أقدم ←» لتحميل المزيد، أو صدّر CSV لكل العملاء.'),
-      'filterCamp' => t('بيعرض عملاء حملة واحدة'), 'clear' => t('إلغاء'), 'ago' => ['m' => t('من %s دقيقة'), 'h' => t('من %s ساعة'), 'd' => t('من %s يوم')]], JSON_UNESCAPED_UNICODE) ?>;</script>
+      'wa' => t('واتساب'), 'call' => t('اتصال'), 'mail' => t('إيميل'), 'copy' => t('انسخ الرقم'), 'copied' => t('اتنسخ'), 'imp' => $doImport, 'impN' => t('أُضيف %s عميل جديد إلى قائمة العملاء الموحدة.'), 'unsaved' => t('لم يُحفظ'), 'saving' => t('جارٍ الحفظ…'), 'now' => t('الآن'), 'fresh' => t('آخر 24 ساعة'), 'empty' => t('مفيش نتايج'), 'campEmpty' => t('عملاء هذه الحملة ليسوا في هذه الصفحة. اضغط «الأقدم» لعرض المزيد.'),
+      'filterCamp' => t('بيعرض عملاء حملة واحدة'), 'clear' => t('إلغاء'), 'ago' => ['m' => t('من %s دقيقة'), 'h' => t('من %s ساعة'), 'd' => t('من %s يوم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script>window.__phoneLoad = 1;</script><script src="assets/vendor/libphonenumber-max.js?v=1.11.12"></script><script src="assets/phone.js?v=<?= asset_v('assets/phone.js') ?>"></script>
     <script src="assets/ui-leads.js?v=<?= asset_v('assets/ui-leads.js') ?>"></script>
     <script>(function () { var t = document.querySelector('#ld-attr table'); if (!t) return; var hs = [].map.call(t.querySelectorAll('thead th'), function (h) { return h.textContent.trim(); });

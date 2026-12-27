@@ -119,7 +119,7 @@ function connector_registry(): array
                 ['key' => 'from_name', 'label' => t('اسم المرسل'), 'optional' => true],
             ],
             'test' => function (array $c): string {
-                smtp_check(['host' => $c['host'], 'port' => (int)$c['port'], 'secure' => $c['secure'], 'user' => $c['user'], 'pass' => $c['pass']]);
+                smtp_check(['host' => $c['host'], 'port' => (int)$c['port'], 'secure' => $c['secure'], 'user' => $c['user'], 'pass' => $c['pass'], 'scope' => 'workspace']);
                 return t('الدخول شغال · %s', $c['host']);
             },
         ],

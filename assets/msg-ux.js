@@ -18,7 +18,7 @@
       '<div class="msg-grid">' + cats.map(function (c) { var l = live.filter(c[4]); return '<button type="button" class="msg-k' + (l.length ? '' : ' zero') + '" style="--c:' + c[3] + '" data-go="' + esc(l[0] ? href(l[0]) : '') + '"' + (l.length ? '' : ' disabled') + '><span>' + ic(c[2], 'w-4 h-4') + '</span><b>' + l.length + '</b><small>' + esc(c[1]) + '</small></button>'; }).join('') + '</div>' +
       (best ? '<a class="btn-primary mt-4" href="' + esc(href(best)) + '">' + ic('chevron-left', 'w-4 h-4') + esc(U.start) + '<small class="opacity-80 ms-1">· ' + esc((best.querySelector('.truncate') || {}).textContent || '') + '</small></a>' : '<p class="text-sm text-lime-700 mt-4">✓ ' + esc(U.clear) + '</p>') +
       '<p class="text-[11px] text-ink-400 mt-4"><kbd class="msg-kbd">J</kbd> <kbd class="msg-kbd">K</kbd> ' + esc(U.nav) + '</p></div>';
-    ie.addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (b && b.dataset.go) location.href = b.dataset.go; }); }
+    ie.addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (!b || !b.dataset.go) return; var l = document.querySelector('.ibx-item a[href="' + CSS.escape(b.dataset.go) + '"]') || [].filter.call(document.querySelectorAll('.ibx-item a'), function (a) { return a.href === b.dataset.go; })[0]; l ? l.click() : location.href = b.dataset.go; }); }
 
   /* ---------- التعليقات: الشاشة الفاضية ---------- */
   var ce = document.getElementById('cm-empty');
@@ -37,8 +37,9 @@
   function paint() { if (!nb) { nb = document.createElement('button'); nb.type = 'button'; nb.className = 'msg-next hidden'; document.body.appendChild(nb);
       nb.addEventListener('click', function () { var p = pending(); if (!p.length) return paint(); idx = (idx + 1) % p.length; var c = p[idx];
         c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('msg-flash'); setTimeout(function () { c.classList.remove('msg-flash'); }, 1500); var r = c.querySelector('[data-reply-to]'); if (r) setTimeout(function () { r.click(); }, 350); }); }
-    var n = pending().length; nb.classList.toggle('hidden', !n); nb.innerHTML = ic('chevron-left', 'w-4 h-4') + '<span>' + esc(U.next) + '</span><b>' + n + '</b>'; }
-  document.addEventListener('keydown', function (e) { if (e.key === 'n' && nb && !nb.classList.contains('hidden') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && !document.querySelector('dialog[open]')) { e.preventDefault(); nb.click(); } });
-  var t; new MutationObserver(function () { clearTimeout(t); t = setTimeout(init, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-answered'] });
+    var th = document.getElementById('thread'); if (th && nb.parentNode !== th) th.appendChild(nb); // داخل قائمة التعليقات: لا يغطي خانة الرد
+    var n = pending().length; nb.classList.toggle('hidden', !n); if (nb.dataset.n === String(n)) return; nb.dataset.n = n; nb.innerHTML = ic('chevron-left', 'w-4 h-4') + '<span>' + esc(U.next) + '</span><b>' + n + '</b>'; }
+  document.addEventListener('keydown', function (e) { if (e.key === 'n' && nb && !nb.classList.contains('hidden') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.target.isContentEditable && !e.altKey && !e.ctrlKey && !e.metaKey && !document.querySelector('dialog[open]')) { e.preventDefault(); nb.click(); } });
+  var t; new MutationObserver(function () { clearTimeout(t); t = setTimeout(init, 120); }).observe(document.querySelector('[data-live-root]') || document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-answered'] });
   init();
 })();

@@ -12,8 +12,8 @@ function ai_agent_log(int $wid): array
 }
 function ai_agent_log_add(int $wid, array $row): void
 {
-    $l = ai_agent_log($wid); array_unshift($l, $row + ['t' => time(), 'id' => substr(md5(uniqid('', true)), 0, 10)]);
-    save_setting('ai_agent_log_' . $wid, json_encode(array_slice($l, 0, 60), JSON_UNESCAPED_UNICODE));
+    // تحت قفل: ردّان في اللحظة نفسها يُسجّلان معًا
+    setting_json_edit('ai_agent_log_' . $wid, function ($l) use ($row) { array_unshift($l, $row + ['t' => time(), 'id' => bin2hex(random_bytes(5))]); return array_slice($l, 0, 60); });
 }
 /** المحادثات/المنشورات اللي الإيجنت ساكت فيها عشان رد بشري */
 function ai_agent_paused(int $wid): array
@@ -23,8 +23,7 @@ function ai_agent_paused(int $wid): array
 }
 function ai_agent_pause_set(int $wid, string $key, int $until, array $info): void
 {
-    $p = ai_agent_paused($wid); $p[$key] = $info + ['until' => $until];
-    save_setting('ai_paused_' . $wid, json_encode(array_slice($p, -80, null, true), JSON_UNESCAPED_UNICODE));
+    setting_json_edit('ai_paused_' . $wid, function ($p) use ($key, $until, $info) { $p = array_filter($p, function ($x) { return (int)($x['until'] ?? 0) > time(); }); $p[$key] = $info + ['until' => $until]; return array_slice($p, -80, null, true); });
 }
 /** استئناف: الإيجنت يتجاهل أي رد بشري قبل اللحظة دي على المحادثة دي */
 function ai_agent_resumed(int $wid, string $key): int
@@ -62,11 +61,14 @@ function ai_hook_sync(int $wid, bool $on): array
 /** طلبات الشاشة (JSON) */
 function ai_agent_ajax(string $a): void
 {
-    $wid = (int)ws('id'); $J = function ($d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
-    if ($a === 'agent_state' && !is_ws_owner() && !can('inbox.reply')) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
+    $wid = (int)ws('id'); $J = function ($d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); // التشغيل والتجربة يستغرقان ثواني: لا نوقف بقية صفحات المستخدم
+    $msg = function (Throwable $e) { if ($e instanceof PDOException || $e instanceof Error) { error_log('ai_agent: ' . $e->getMessage()); return t('تعذر إتمام الطلب. حاول مرة أخرى بعد قليل.'); } return mb_substr($e->getMessage(), 0, 400); };
+    if ($a === 'agent_state' && !is_ws_owner() && !can('inbox.reply')) $J(['ok' => false, 'error' => t('لا تملك صلاحية عرض الرد الذكي. اطلبها من مالك الشركة.')], 403);
     if (!is_ws_owner() && $a !== 'agent_test' && $a !== 'agent_state') $J(['ok' => false, 'error' => t('هذا الإعداد متاح لمالك الشركة فقط.')], 403);
     if ($a === 'agent_save') {
-        $c = ai_reply_cfg($wid); $in = $_POST;
+        $in = array_map(function ($v) { return is_string($v) ? $v : ''; }, $_POST); $old = ai_reply_cfg($wid);
+        setting_json_edit('ai_reply_cfg_' . $wid, function () use ($in, $wid, &$c) { $c = ai_reply_cfg($wid);
         $c['mode'] = ($in['mode'] ?? $c['mode']) === 'send' ? 'send' : 'draft';
         $c['when'] = 'always';
         if (isset($in['comments'])) $c['comments'] = $in['comments'] === '1';
@@ -78,35 +80,40 @@ function ai_agent_ajax(string $a): void
         foreach (['greet', 'faq', 'cache', 'route', 'batch', 'smart'] as $sk) if (isset($in['save_' . $sk])) $c['save'][$sk] = $in['save_' . $sk] === '1' ? 1 : 0;
         if (isset($in['cap'])) $c['save']['cap'] = max(0, min(5000, (int)$in['cap']));
         if (isset($in['greetText'])) $c['save']['greetText'] = mb_substr(trim((string)$in['greetText']), 0, 200);
-        if (isset($in['clearCache'])) save_setting('ai_cache_' . $wid, '');
         if (isset($in['from']) && preg_match('/^\d\d:\d\d$/', $in['from'])) $c['from'] = $in['from'];
         if (isset($in['to']) && preg_match('/^\d\d:\d\d$/', $in['to'])) $c['to'] = $in['to'];
         if (isset($in['days'])) $c['days'] = array_values(array_intersect(array_map('intval', array_filter(explode(',', (string)$in['days']), 'strlen')), range(0, 6)));
-        save_setting('ai_reply_cfg_' . $wid, json_encode(['when' => $c['when'], 'comments' => $c['comments'] ? 1 : 0, 'pause' => $c['pause'], 'mode' => $c['mode'], 'from' => $c['from'], 'to' => $c['to'], 'days' => $c['days'], 'platforms' => $c['platforms'], 'len' => $c['len'], 'tone' => $c['tone'], 'sig' => $c['sig'], 'save' => $c['save']], JSON_UNESCAPED_UNICODE));
-        if (isset($in['on'])) save_setting('ai_auto_reply_' . $wid, $in['on'] === '1' ? '1' : '0');
-        if (isset($in['on'])) ai_hook_sync($wid, $in['on'] === '1');
-        log_activity('ai.agent_cfg', json_encode($c));
-        $J(['ok' => true] + ai_agent_state($wid));
+        return ['when' => $c['when'], 'comments' => $c['comments'] ? 1 : 0, 'pause' => $c['pause'], 'mode' => $c['mode'], 'from' => $c['from'], 'to' => $c['to'], 'days' => $c['days'], 'platforms' => $c['platforms'], 'len' => $c['len'], 'tone' => $c['tone'], 'sig' => $c['sig'], 'save' => $c['save']]; });
+        if (isset($in['clearCache'])) { save_setting('ai_cache_' . $wid, ''); log_activity('ai.agent_cache'); }
+        $hk = null;
+        if (isset($in['on'])) {
+            $on = $in['on'] === '1';
+            if ($on && !ai_connection()) $J(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا.')] + ai_agent_state($wid));
+            if ($on && trim(ai_kb($wid)) === '') $J(['ok' => false, 'error' => t('اكتب معلومات الشركة أولًا. الرد التلقائي يرد منها فقط.')] + ai_agent_state($wid));
+            save_setting('ai_auto_reply_' . $wid, $on ? '1' : '0'); $hk = ai_hook_sync($wid, $on);
+            log_activity('ai.auto_reply', $on ? t('مفعّل') : t('متوقف'));
+        } elseif ($c != $old) log_activity('ai.agent_cfg', $c['mode'] !== $old['mode'] ? ($c['mode'] === 'send' ? t('إرسال مباشر') : t('مسودة للمراجعة')) : '');
+        $J(['ok' => true, 'warn' => $hk && !$hk['ok'] && $in['on'] === '1' ? t('تم الحفظ، لكن الرد الفوري لم يُفعّل: %s', $hk['error']) : ''] + ai_agent_state($wid));
     }
     if ($a === 'agent_resume') {
-        $k = (string)($_POST['key'] ?? ''); $r = json_decode((string)setting('ai_resume_' . $wid, ''), true) ?: []; $r[$k] = time();
-        save_setting('ai_resume_' . $wid, json_encode(array_slice($r, -200, null, true)));
-        $p = ai_agent_paused($wid); unset($p[$k]); save_setting('ai_paused_' . $wid, json_encode($p, JSON_UNESCAPED_UNICODE));
-        $h = json_decode((string)setting('ai_human_' . $wid, ''), true) ?: []; unset($h[$k]); save_setting('ai_human_' . $wid, json_encode($h));
+        $k = (string)($_POST['key'] ?? ''); if (!preg_match('/^[cp]:.{1,160}$/s', $k)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
+        setting_json_edit('ai_resume_' . $wid, function ($r) use ($k) { unset($r[$k]); $r[$k] = time(); return array_slice($r, -200, null, true); });
+        foreach (['ai_paused_', 'ai_human_'] as $n) setting_json_edit($n . $wid, function ($p) use ($k) { unset($p[$k]); return $p; });
+        log_activity('ai.agent_resume');
         $J(['ok' => true] + ai_agent_state($wid));
     }
     if ($a === 'agent_run') {
         if (!ai_connection()) $J(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا.')]);
-        try { $n = ai_auto_reply($wid, true); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+        try { $n = ai_auto_reply($wid, true); } catch (Throwable $e) { $J(['ok' => false, 'error' => $msg($e)]); }
         $J(['ok' => true, 'n' => $n] + ai_agent_state($wid));
     }
     if ($a === 'agent_test') {
-        if (!is_ws_owner() && (!ai_feature_on('auto_reply') || !can('settings.manage'))) $J(['ok' => false, 'error' => t('تجربة الوكيل متاحة لمدير الإعدادات عند تفعيل الرد الذكي.')], 403);
+        if (!is_ws_owner() && (!ai_feature_on('auto_reply') || !can('settings.manage'))) $J(['ok' => false, 'error' => t('تجربة الرد الذكي متاحة لمدير الإعدادات عند تفعيل الميزة.')], 403);
         $m = trim((string)($_POST['m'] ?? '')); if ($m === '') $J(['ok' => false, 'error' => t('اكتب رسالة للتجربة.')]);
         if (!ai_connection()) $J(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا.')]);
         if (ai_kb($wid) === '') $J(['ok' => false, 'error' => t('قاعدة المعرفة فارغة: لن يتمكن الرد الذكي من الرد.')]);
         try { $cf = ai_reply_cfg($wid); $t0 = microtime(true); $d = ai_decide($wid, $cf, mb_substr($m, 0, 1500), ($_POST['ch'] ?? '') === 'comment' ? 'comment' : 'message', '', true); $ms = (int)((microtime(true) - $t0) * 1000); $d['reply'] = ai_sign($cf, trim((string)$d['reply'], " \n\"'«»")); }
-        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+        catch (Throwable $e) { $J(['ok' => false, 'error' => $msg($e)]); }
         $J(['ok' => true, 'action' => $d['action'], 'reply' => trim((string)$d['reply'], " \n\"'«»"), 'reason' => (string)($d['reason'] ?? ''), 'src' => (string)($d['src'] ?? 'ai'),
             'look' => $d['look'] ?? null, 'routed' => !empty($d['routed']), 'smart' => (bool)$cf['save']['smart'], 'guard' => (string)($d['guard'] ?? ''), 'fast' => !empty($d['fast']), 'model' => (string)($d['model'] ?? ''),
             'cost' => isset($d['cost']) || isset($d['routeCost']) ? round((float)($d['cost'] ?? 0) + (float)($d['routeCost'] ?? 0), 5) : null, 'ms' => $ms]);
@@ -121,37 +128,39 @@ function ai_agent_ajax(string $a): void
         unset($dr[$id]); save_setting('ai_drafts_' . $wid, json_encode($dr, JSON_UNESCAPED_UNICODE)); if (function_exists('ai_unlock')) ai_unlock('reply', $wid);
         $restore = function () use ($wid, $id, $x) { if (function_exists('ai_lock')) ai_lock('reply', $wid, 20); $d2 = ai_drafts($wid); if (!isset($d2[$id])) { $d2[$id] = $x; save_setting('ai_drafts_' . $wid, json_encode($d2, JSON_UNESCAPED_UNICODE)); } if (function_exists('ai_unlock')) ai_unlock('reply', $wid); };
         if ($do === 'send') {
-            $text = trim((string)($_POST['text'] ?? $x['text'])); if ($text === '') { $restore(); $J(['ok' => false, 'error' => t('الرد فارغ.')]); }
+            $text = mb_substr(trim((string)($_POST['text'] ?? $x['text'])), 0, 4000); if ($text === '') { $restore(); $J(['ok' => false, 'error' => t('الرد فارغ.')]); }
             if (empty($x['acc'])) { $restore(); $J(['ok' => false, 'error' => t('افتح المحادثة وأرسلها من هناك.')]); }
             $z = zernio_or_null($err); if (!$z) { $restore(); $J(['ok' => false, 'error' => $err]); }
-            try { $z->sendMessage($id, (string)$x['acc'], $text); } catch (Throwable $e) { $restore(); $J(['ok' => false, 'error' => $e->getMessage()]); }
-            ai_sent_mark($wid, $text, 'c:' . $id); log_activity('ai.draft_sent', $id);
+            try { $z->sendMessage($id, (string)$x['acc'], $text); } catch (Throwable $e) { $restore(); $J(['ok' => false, 'error' => $msg($e)]); }
+            ai_sent_mark($wid, $text, 'c:' . $id); log_activity('ai.draft_sent', (string)($x['who'] ?? ''));
             ai_agent_log_add($wid, ['kind' => 'msg', 'who' => (string)($x['who'] ?? ''), 'platform' => (string)($x['platform'] ?? ''), 'in' => (string)($x['in'] ?? ''), 'out' => $text, 'edited' => $text !== $x['text'], 'link' => url('inbox', ['c' => $id, 'a' => $x['acc']])]);
         }
+        elseif ($do === 'drop') log_activity('ai.draft_drop', (string)($x['who'] ?? ''));
+        else { $restore(); $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400); } // إجراء غير معروف لا يحذف المسودة
         $J(['ok' => true] + ai_agent_state($wid));
     }
     if ($a === 'agent_rate') {
         $id = (string)($_POST['id'] ?? ''); $v = (string)($_POST['v'] ?? ''); $fix = mb_substr(trim((string)($_POST['fix'] ?? '')), 0, 1000);
-        if ($id === '') $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
-        $l = ai_agent_log($wid); $row = null;
-        foreach ($l as &$x) if (($x['id'] ?? '') === $id) { $x['rate'] = $v === 'up' ? 'up' : 'down'; if ($fix !== '') $x['fix'] = $fix; $row = $x; } unset($x);
-        if (!$row) $J(['ok' => false, 'error' => t('غير موجود.')]);
-        save_setting('ai_agent_log_' . $wid, json_encode($l, JSON_UNESCAPED_UNICODE));
-        if ($v !== 'up' && $fix !== '' && trim((string)($row['in'] ?? '')) !== '') { $sg = ai_agent_suggest($wid); $sg[$id] = ['q' => (string)$row['in'], 'a' => $fix, 't' => time()]; save_setting('ai_kb_suggest_' . $wid, json_encode(array_slice($sg, -40, null, true), JSON_UNESCAPED_UNICODE)); }
+        if ($id === '' || !in_array($v, ['up', 'down'], true)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
+        $row = null;
+        setting_json_edit('ai_agent_log_' . $wid, function ($l) use ($id, $v, $fix, &$row) { foreach ($l as &$x) if (($x['id'] ?? '') === $id) { $x['rate'] = $v; if ($fix !== '') $x['fix'] = $fix; $row = $x; } unset($x); return $l; });
+        if (!$row) $J(['ok' => false, 'error' => t('هذا العنصر لم يعد موجودًا. حدّث الصفحة.')]);
+        if ($v !== 'up' && $fix !== '' && trim((string)($row['in'] ?? '')) !== '') setting_json_edit('ai_kb_suggest_' . $wid, function ($sg) use ($id, $row, $fix) { $sg[$id] = ['q' => (string)$row['in'], 'a' => $fix, 't' => time()]; return array_slice($sg, -40, null, true); });
         $J(['ok' => true] + ai_agent_state($wid));
     }
     if ($a === 'agent_report') $J(['ok' => true, 'r' => ai_agent_report($wid, (int)($_POST['days'] ?? $_GET['days'] ?? 7))]);
     if ($a === 'agent_suggest') {
-        $id = (string)($_POST['id'] ?? ''); $sg = ai_agent_suggest($wid); $x = $sg[$id] ?? null; if (!$x) $J(['ok' => false, 'error' => t('غير موجود.')]);
+        $id = (string)($_POST['id'] ?? ''); $sg = ai_agent_suggest($wid); $x = $sg[$id] ?? null; if (!$x) $J(['ok' => false, 'error' => t('هذا العنصر لم يعد موجودًا. حدّث الصفحة.')]);
         if (($_POST['do'] ?? '') === 'add') {
+            if (trim((string)($_POST['q'] ?? $x['q'])) === '' || trim((string)($_POST['a'] ?? $x['a'])) === '') $J(['ok' => false, 'error' => t('اكتب السؤال والإجابة أولًا.')], 422);
             $kb = kb_get($wid); $rows = (array)($kb['faq']['rows'] ?? []);
             $rows[] = ['q' => mb_substr(trim((string)($_POST['q'] ?? $x['q'])), 0, 300), 'a' => mb_substr(trim((string)($_POST['a'] ?? $x['a'])), 0, 1500)];
-            kb_save($wid, 'faq', ['rows' => $rows] + (array)($kb['faq'] ?? [])); log_activity('kb.faq_from_agent', $id);
+            kb_save($wid, 'faq', ['rows' => $rows] + (array)($kb['faq'] ?? [])); log_activity('kb.faq_from_agent', mb_substr(trim((string)($_POST['q'] ?? $x['q'])), 0, 70));
         }
-        unset($sg[$id]); save_setting('ai_kb_suggest_' . $wid, json_encode($sg, JSON_UNESCAPED_UNICODE));
+        setting_json_edit('ai_kb_suggest_' . $wid, function ($sg) use ($id) { unset($sg[$id]); return $sg; });
         $J(['ok' => true] + ai_agent_state($wid));
     }
-    if ($a === 'agent_hook') { if (setting('ai_auto_reply_' . $wid, '0') !== '1') $J(['ok' => false, 'error' => t('الوكيل متوقف. شغّله أولًا.')] + ai_agent_state($wid)); $r = ai_hook_sync($wid, true); $J(['ok' => $r['ok'], 'error' => $r['error']] + ai_agent_state($wid)); }
+    if ($a === 'agent_hook') { if (setting('ai_auto_reply_' . $wid, '0') !== '1') $J(['ok' => false, 'error' => t('الرد الذكي متوقف. شغّله أولًا.')] + ai_agent_state($wid)); $r = ai_hook_sync($wid, true); $J(['ok' => $r['ok'], 'error' => $r['error']] + ai_agent_state($wid)); }
     if ($a === 'agent_state') $J(['ok' => true] + ai_agent_state($wid));
     $J(['ok' => false], 400);
 }
@@ -192,8 +201,14 @@ function ai_agent_suggest(int $wid): array { $s = json_decode((string)setting('a
 
 function ai_agent_state(int $wid): array
 {
-    $c = ai_reply_cfg($wid); $log = ai_agent_log($wid); $today = strtotime('today');
-    $tz = new DateTimeZone(site_timezone());
+    $c = ai_reply_cfg($wid);
+    // عضو مقيَّد بحسابات: لا يرى رسائل العملاء على غيرها، وما لا يُعرف حسابه لا يُعرض له
+    $al = is_ws_owner() ? null : acc_allowed(); $canMsg = is_ws_owner() || can('inbox.reply');
+    $okLink = function ($l) use ($al) { if ($al === null) return true; parse_str((string)parse_url((string)$l, PHP_URL_QUERY), $q); return in_array((string)($q['a'] ?? $q['acc'] ?? ''), $al, true); };
+    $log = $canMsg ? array_values(array_filter(ai_agent_log($wid), function ($x) use ($okLink) { return $okLink($x['link'] ?? ''); })) : [];
+    $drafts = $canMsg ? array_filter(ai_drafts($wid), function ($x) use ($al) { return $al === null || in_array((string)($x['acc'] ?? ''), $al, true); }) : [];
+    $paused = $canMsg && $al === null ? ai_agent_paused($wid) : []; $skips = $canMsg && $al === null ? (json_decode((string)setting('ai_skip_' . $wid, ''), true) ?: []) : []; $sugg = $al === null && $canMsg ? ai_agent_suggest($wid) : [];
+    $tz = new DateTimeZone(site_timezone()); $today = (new DateTime('today', $tz))->getTimestamp();
     $fmt = function ($t) use ($tz) { return (new DateTime('@' . (int)$t))->setTimezone($tz)->format('d/m H:i'); };
     $issues = [];
     if (!ai_connection()) $issues[] = t('لا يوجد مزود ذكاء اصطناعي مربوط.');
@@ -209,13 +224,13 @@ function ai_agent_state(int $wid): array
         'hook' => (function () use ($wid, $fmt) { $h = json_decode((string)setting('ai_hook_' . $wid, ''), true) ?: []; $l = json_decode((string)setting('ai_hook_last_' . $wid, ''), true) ?: []; return ['on' => !empty($h['on']), 'err' => (string)($h['err'] ?? ''), 'last' => !empty($l['t']) ? $fmt($l['t']) : '']; })(),
         'today' => ['replies' => count(array_filter($log, function ($x) use ($today) { return $x['t'] >= $today && in_array($x['kind'], ['msg', 'comment'], true); })),
             'handoffs' => count(array_filter($log, function ($x) use ($today) { return $x['t'] >= $today && !empty($x['handoff']); })),
-            'drafts' => count(ai_drafts($wid))],
+            'drafts' => count($drafts)],
         'skips' => array_reverse(array_map(function ($x) { return ['who' => (string)($x['who'] ?? ''), 'platform' => (string)($x['platform'] ?? ''), 'in' => (string)($x['in'] ?? ''), 'why' => t((string)($x['why'] ?? ''), ...array_values((array)($x['args'] ?? []))), 'ago' => (function ($t) { $s = time() - $t; return $s < 3600 ? t('منذ %s دقيقة', max(1, (int)($s / 60))) : ($s < 86400 ? t('منذ %s ساعة', (int)($s / 3600)) : t('منذ %s يوم', (int)($s / 86400))); })((int)($x['t'] ?? time())),
-            'link' => preg_match('/^c:(.+)$/', (string)($x['link'] ?? ''), $mm) ? url('inbox', ['c' => $mm[1]]) : '']; }, array_slice(json_decode((string)setting('ai_skip_' . $wid, ''), true) ?: [], -15))),
-        'paused' => array_map(function ($k, $x) use ($fmt) { return ['key' => $k, 'name' => (string)($x['name'] ?? ''), 'platform' => (string)($x['platform'] ?? ''), 'kind' => (string)($x['kind'] ?? ''), 'until' => $fmt($x['until']), 'mins' => max(1, (int)ceil(($x['until'] - time()) / 60))]; }, array_keys(ai_agent_paused($wid)), ai_agent_paused($wid)),
+            'link' => preg_match('/^c:(.+)$/', (string)($x['link'] ?? ''), $mm) ? url('inbox', ['c' => $mm[1]]) : '']; }, array_slice($skips, -15))),
+        'paused' => array_map(function ($k, $x) use ($fmt) { return ['key' => $k, 'name' => (string)($x['name'] ?? ''), 'platform' => (string)($x['platform'] ?? ''), 'kind' => (string)($x['kind'] ?? ''), 'until' => $fmt($x['until']), 'mins' => max(1, (int)ceil(($x['until'] - time()) / 60))]; }, array_keys($paused), $paused),
         'log' => array_map(function ($x) use ($fmt) { return $x + ['at' => $fmt($x['t'])]; }, array_slice($log, 0, 25)),
-        'drafts' => array_map(function ($k, $x) use ($fmt) { return ['id' => (string)$k, 'v' => md5((string)$x['text']), 'text' => (string)$x['text'], 'who' => (string)($x['who'] ?? ''), 'platform' => (string)($x['platform'] ?? ''), 'in' => (string)($x['in'] ?? ''), 'handoff' => !empty($x['handoff']), 'reason' => (string)($x['reason'] ?? ''), 'canSend' => !empty($x['acc']), 'at' => $fmt($x['t']), 'link' => url('inbox', ['c' => $k, 'a' => (string)($x['acc'] ?? '')])]; }, array_keys(ai_drafts($wid)), ai_drafts($wid)),
-        'suggest' => array_map(function ($k, $x) { return ['id' => (string)$k, 'q' => (string)$x['q'], 'a' => (string)$x['a'], 'human' => ($x['src'] ?? '') === 'human']; }, array_keys(ai_agent_suggest($wid)), ai_agent_suggest($wid)),
+        'drafts' => array_map(function ($k, $x) use ($fmt) { return ['id' => (string)$k, 'v' => md5((string)$x['text']), 'text' => (string)$x['text'], 'who' => (string)($x['who'] ?? ''), 'platform' => (string)($x['platform'] ?? ''), 'in' => (string)($x['in'] ?? ''), 'handoff' => !empty($x['handoff']), 'reason' => (string)($x['reason'] ?? ''), 'canSend' => !empty($x['acc']), 'at' => $fmt($x['t']), 'link' => url('inbox', ['c' => $k, 'a' => (string)($x['acc'] ?? '')])]; }, array_keys($drafts), $drafts),
+        'suggest' => array_map(function ($k, $x) { return ['id' => (string)$k, 'q' => (string)$x['q'], 'a' => (string)$x['a'], 'human' => ($x['src'] ?? '') === 'human']; }, array_keys($sugg), $sugg),
         'rated' => ['up' => count(array_filter($log, function ($x) { return ($x['rate'] ?? '') === 'up'; })), 'down' => count(array_filter($log, function ($x) { return ($x['rate'] ?? '') === 'down'; }))]];
 }
 
@@ -231,8 +246,9 @@ function ai_agent_render(): void
             <p class="ag-s" data-status></p></div>
           <button type="button" class="ag-sw" data-on role="switch" aria-label="<?= e(t('تشغيل الرد الذكي')) ?>" <?= $owner ? '' : 'disabled' ?>><i></i></button>
         </div>
+        <?php if (!$owner): ?><p class="text-xs text-amber-700"><?= e(t('هذا الإعداد متاح لمالك الشركة فقط.')) ?></p><?php endif; ?>
         <ul class="ag-issues" data-issues></ul>
-        <div class="ag-kpis">
+        <div class="ag-kpis" aria-live="polite">
           <div><small><?= e(t('ردود اليوم')) ?></small><b data-k="replies">0</b></div>
           <div><small><?= e(t('تحويلات للفريق')) ?></small><b data-k="handoffs">0</b></div>
           <div><small><?= e(t('مسودات بانتظار المراجعة')) ?></small><b data-k="drafts">0</b></div>
@@ -247,7 +263,7 @@ function ai_agent_render(): void
         <section class="card ag-card">
           <h3><?= ui_icon('sliders', 'w-4 h-4') ?><?= e(t('طريقة العمل')) ?><i class="ag-saved" data-saved><?= e(t('تم الحفظ ✓')) ?></i></h3>
           <div class="ag-seg" data-seg="mode"><button type="button" data-v="draft"><b><?= e(t('مسودة للمراجعة')) ?></b><small><?= e(t('يجهّز الرد وأنت ترسله')) ?></small></button><button type="button" data-v="send"><b><?= e(t('إرسال مباشر')) ?></b><small><?= e(t('يرد تلقائيًا دون مراجعة')) ?></small></button></div>
-          <label class="ag-row"><span><b><?= e(t('الرد على التعليقات')) ?></b><small><?= e(t('رد علني قصير، مع الإرسال المباشر فقط، للتعليقات الأحدث من 3 أيام')) ?></small></span><button type="button" class="ag-sw sm" data-f="comments"><i></i></button></label>
+          <div class="ag-row"><span><b><?= e(t('الرد على التعليقات')) ?></b><small><?= e(t('رد علني قصير، مع الإرسال المباشر فقط، للتعليقات الأحدث من 3 أيام')) ?></small></span><button type="button" class="ag-sw sm" role="switch" aria-label="<?= e(t('الرد على التعليقات')) ?>" data-f="comments"><i></i></button></div>
           <div class="ag-row"><span><b><?= e(t('يتوقف بعد رد بشري')) ?></b><small><?= e(t('من آخر رد يدوي على نفس المحادثة أو المنشور')) ?></small></span>
             <div class="ag-pause"><?php foreach ([15, 30, 60, 120] as $m): ?><button type="button" data-pause="<?= $m ?>"><?= $m < 60 ? e(t('%s د', $m)) : e(t('%s س', $m / 60)) ?></button><?php endforeach; ?></div></div>
         </section>
@@ -261,23 +277,22 @@ function ai_agent_render(): void
           <div class="ag-lbl"><?= e(t('النبرة')) ?></div>
           <div class="ag-pause" data-opt="tone"><button type="button" data-v="brand"><?= e(t('حسب قاعدة المعرفة')) ?></button><button type="button" data-v="friendly"><?= e(t('ودودة')) ?></button><button type="button" data-v="formal"><?= e(t('رسمية')) ?></button></div>
           <div class="ag-lbl"><?= e(t('توقيع في آخر الرد (اختياري)')) ?></div>
-          <input class="ag-sig" data-sig maxlength="80" dir="auto" placeholder="<?= e(t('مثلًا: فريق خدمة العملاء')) ?>">
+          <input class="ag-sig" data-sig aria-label="<?= e(t('توقيع في آخر الرد (اختياري)')) ?>" <?= $owner ? '' : 'disabled' ?> maxlength="80" dir="auto" placeholder="<?= e(t('مثلًا: فريق خدمة العملاء')) ?>">
         </section>
       </div>
 
       <section class="card ag-card">
         <h3><?= ui_icon('wallet', 'w-4 h-4') ?><?= e(t('توفير الرصيد')) ?><span class="ag-free" data-free></span></h3>
         <p class="ag-hint"><?= e(t('الردود البسيطة والمتكررة تُرسل بدون استدعاء الذكاء الاصطناعي، والأسئلة الجديدة فقط تستهلك رصيدًا.')) ?></p>
-        <label class="ag-row"><span><b><?= e(t('التحية والشكر بدون رصيد')) ?></b><small><?= e(t('«السلام عليكم» و«شكرًا» تُرد برسالة جاهزة، والإيموجي وحده لا يُرد عليه')) ?></small></span><button type="button" class="ag-sw sm" data-save="greet"><i></i></button></label>
-        <input class="ag-sig" data-greet maxlength="200" dir="auto" placeholder="<?= e(t('رسالة الترحيب (اختياري) - مثلًا: أهلًا بك في [اسم الشركة]! كيف نخدمك؟')) ?>">
-        <label class="ag-row"><span><b><?= e(t('الإجابة من الأسئلة الشائعة مباشرة')) ?></b><small><?= e(t('لو السؤال يطابق سؤالًا في قاعدة المعرفة، تُرسل الإجابة المعتمدة كما هي')) ?></small></span><button type="button" class="ag-sw sm" data-save="faq"><i></i></button></label>
-        <label class="ag-row"><span><b><?= e(t('إعادة استخدام الإجابات المتكررة')) ?></b><small data-cachen></small></span><button type="button" class="ag-sw sm" data-save="cache"><i></i></button></label>
-        <label class="ag-row"><span><b><?= e(t('البحث الذكي في قاعدة المعرفة')) ?></b><small><?= e(t('خطوتان: الذكاء الاصطناعي يقرأ خريطة أقسام قاعدة المعرفة ويحدد المدخلات التي فيها الإجابة، ثم يرد من محتواها فقط. أدق، ويستهلك توكنز أكثر قليلًا')) ?></small></span><button type="button" class="ag-sw sm" data-save="smart"><i></i></button></label>
-        <label class="ag-row"><span><b><?= e(t('موديل أرخص للأسئلة البسيطة')) ?></b><small><?= e(t('السؤال القصير الواضح يذهب لموديل «الردود البسيطة»، والشكاوى والأسئلة المركبة لموديل الردود الأقوى')) ?></small></span><button type="button" class="ag-sw sm" data-save="route"><i></i></button></label>
-        <label class="ag-row"><span><b><?= e(t('تجميع الرسائل المتتالية')) ?></b><small><?= e(t('لو أرسل العميل عدة رسائل وراء بعض، ينتظر ثواني ويرد ردًا واحدًا عليها كلها')) ?></small></span><button type="button" class="ag-sw sm" data-save="batch"><i></i></button></label>
+        <div class="ag-row"><span><b><?= e(t('التحية والشكر بدون رصيد')) ?></b><small><?= e(t('«السلام عليكم» و«شكرًا» تُرد برسالة جاهزة، والإيموجي وحده لا يُرد عليه')) ?></small></span><button type="button" class="ag-sw sm" role="switch" aria-label="<?= e(t('التحية والشكر بدون رصيد')) ?>" data-save="greet"><i></i></button></div>
+        <input class="ag-sig" data-greet aria-label="<?= e(t('رسالة الترحيب')) ?>" <?= $owner ? '' : 'disabled' ?> maxlength="200" dir="auto" placeholder="<?= e(t('رسالة الترحيب (اختياري) - مثلًا: أهلًا بك في [اسم الشركة]! كيف نخدمك؟')) ?>">
+        <div class="ag-row"><span><b><?= e(t('الإجابة من الأسئلة الشائعة مباشرة')) ?></b><small><?= e(t('إذا طابق السؤال سؤالًا في قاعدة المعرفة، تُرسل الإجابة المعتمدة كما هي')) ?></small></span><button type="button" class="ag-sw sm" role="switch" aria-label="<?= e(t('الإجابة من الأسئلة الشائعة مباشرة')) ?>" data-save="faq"><i></i></button></div>
+        <div class="ag-row"><span><b><?= e(t('إعادة استخدام الإجابات المتكررة')) ?></b><small data-cachen></small></span><button type="button" class="ag-sw sm" role="switch" aria-label="<?= e(t('إعادة استخدام الإجابات المتكررة')) ?>" data-save="cache"><i></i></button></div>
+        <div class="ag-row"><span><b><?= e(t('البحث الذكي في قاعدة المعرفة')) ?></b><small><?= e(t('خطوتان: الذكاء الاصطناعي يقرأ خريطة أقسام قاعدة المعرفة ويحدد المدخلات التي فيها الإجابة، ثم يرد من محتواها فقط. أدق، ويستهلك رصيدًا أكثر قليلًا')) ?></small></span><button type="button" class="ag-sw sm" role="switch" aria-label="<?= e(t('البحث الذكي في قاعدة المعرفة')) ?>" data-save="smart"><i></i></button></div>
+        <div class="ag-row"><span><b><?= e(t('موديل أرخص للأسئلة البسيطة')) ?></b><small><?= e(t('السؤال القصير الواضح يذهب إلى موديل «الردود البسيطة»، والشكاوى والأسئلة المركبة إلى موديل الردود الأقوى')) ?></small></span><button type="button" class="ag-sw sm" role="switch" aria-label="<?= e(t('موديل أرخص للأسئلة البسيطة')) ?>" data-save="route"><i></i></button></div>
+        <div class="ag-row"><span><b><?= e(t('تجميع الرسائل المتتالية')) ?></b><small><?= e(t('إذا أرسل العميل عدة رسائل متتالية، ينتظر ثواني ويرد ردًا واحدًا عليها كلها')) ?></small></span><button type="button" class="ag-sw sm" role="switch" aria-label="<?= e(t('تجميع الرسائل المتتالية')) ?>" data-save="batch"><i></i></button></div>
         <label class="ag-row"><span><b><?= e(t('حد يومي لردود الذكاء الاصطناعي')) ?></b><small><?= e(t('بعده تتحول الرسائل الجديدة للفريق بدل استهلاك الرصيد. 0 = بلا حد')) ?></small></span><input type="number" min="0" max="5000" class="ag-sig !w-24 !mt-0" data-cap></label>
-        <div class="ag-model"><span><?= e(t('موديل الردود الحالي:')) ?> <b data-model></b></span><a class="link" href="<?= e(url('assistant')) ?>"><?= e(t('اختر موديلًا أرخص')) ?> ←</a><?php if ($owner): ?><button type="button" class="link" data-clearcache><?= e(t('مسح الإجابات المحفوظة')) ?></button><?php endif; ?></div>
-      <p class="ag-hint !mt-2 !mb-0" dir="ltr" style="text-align:end;opacity:.6">v<?= e(APP_VERSION) ?></p>
+        <div class="ag-model"><span><?= e(t('موديل الردود الحالي:')) ?> <b data-model></b></span><a class="link" href="<?= e(url('assistant', ['tab' => 'models'])) ?>"><?= e(t('اختر موديلًا أرخص')) ?> ←</a><?php if ($owner): ?><button type="button" class="link" data-clearcache><?= e(t('مسح الإجابات المحفوظة')) ?></button><?php endif; ?></div>
       </section>
 
       <?php if ($owner): ?>
@@ -292,20 +307,20 @@ function ai_agent_render(): void
         <div class="ag-drafts" data-drafts></div>
       </section>
 
-      <div class="ag-grid">
+      <?php if ($owner || can('settings.manage')): ?><div class="ag-grid">
         <section class="card ag-card">
           <h3><?= ui_icon('chat', 'w-4 h-4') ?><?= e(t('تجربة الرد الذكي')) ?></h3>
           <p class="ag-hint"><?= e(t('اكتب رسالة كما سيكتبها العميل، وشاهد كيف سيرد الرد الذكي من قاعدة المعرفة. لن يُرسل شيء.')) ?></p>
           <form class="ag-test" data-test data-no-ajax>
             <div class="ag-ch"><button type="button" data-ch="message" class="on"><?= e(t('رسالة')) ?></button><button type="button" data-ch="comment"><?= e(t('تعليق')) ?></button></div>
-            <textarea name="m" rows="2" dir="auto" placeholder="<?= e(t('مثلًا: كم سعر الباقة؟ وأين توصلون؟')) ?>"></textarea>
+            <textarea name="m" rows="2" dir="auto" maxlength="1500" aria-label="<?= e(t('تجربة الرد الذكي')) ?>" placeholder="<?= e(t('مثلًا: كم سعر الباقة؟ وأين توصلون؟')) ?>"></textarea>
             <div class="ag-sug"><?php foreach ([t('كم الأسعار؟'), t('ما مواعيد العمل؟'), t('أريد التحدث مع الإدارة'), t('وصل المنتج تالفًا')] as $x): ?><button type="button" data-sug><?= e($x) ?></button><?php endforeach; ?></div>
             <button class="btn-primary !py-1.5 !text-sm"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('تجربة')) ?></button>
           </form>
           <div class="ag-out hidden" data-out></div>
           <a class="ag-kb" href="<?= e(url('knowledge')) ?>"><?= e(t('عدّل قاعدة المعرفة')) ?> ←</a>
         </section>
-      </div>
+      </div><?php endif; ?>
 
       <section class="card ag-card">
           <h3><?= ui_icon('bulb', 'w-4 h-4') ?><?= e(t('اقتراحات لقاعدة المعرفة')) ?><span class="ag-n" data-sn></span></h3>
@@ -336,15 +351,19 @@ function ai_agent_render(): void
       var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('assistant', ['tab' => 'agent']), 'inbox' => url('inbox'), 'comments' => url('comments'), 'owner' => $owner, 'st' => $st,
         'T' => ['openConv' => t('افتح المحادثة'), 'noSkips' => t('لا توجد رسائل فائتة. كل الرسائل الأخيرة تم الرد عليها أو تحويلها.'), 'tFree' => t('رد مجاني بدون ذكاء اصطناعي'), 'tLook' => t('بحث في'), 'tNoLook' => t('لا يحتاج معلومات من قاعدة المعرفة'), 'tFallback' => t('تعذّر التوجيه، استُخدم البحث بالكلمات'), 'tFast' => t('الموديل الأرخص'), 'tStrong' => t('موديل الردود'), 'tGuard' => t('سيُحفظ كمسودة'), 'tSafe' => t('اجتاز فحص ما قبل الإرسال'), 'rFree' => t('ردود بدون رصيد'), 'rAi' => t('ردود بالذكاء الاصطناعي'), 'rFast' => t('منها %s بالموديل الأرخص'), 'rCost' => t('التكلفة الفعلية'), 'rAvg' => t('متوسط الرد %s'), 'rMonth' => t('المتوقع شهريًا'), 'rSaved' => t('وفّرت حوالي %s'), 'rBreak' => t('بدون رصيد: تحية وشكر %1 · أسئلة شائعة %2 · إجابات متكررة %3 · تجاهل %4'), 'rModel' => t('الموديل'), 'rType' => t('النوع'), 'rN' => t('عدد'), 'rTok' => t('توكن داخل/خارج'), 'rCostH' => t('التكلفة'), 'rNone' => t('لا توجد ردود بالذكاء الاصطناعي في هذه الفترة.'), 'rSince' => t('عدّاد الردود المجانية يعمل منذ %s'), 'rCopy' => t('نسخ التقرير'), 'rCopied' => t('تم نسخ التقرير'), 'fromStaff' => t('من رد الموظف - اعتمده ليُجاب تلقائيًا بعد ذلك'), 'on' => t('يعمل 24 ساعة: يرد على الرسائل من قاعدة المعرفة.'), 'off' => t('متوقف: لا يرد على أحد.'), 'blocked' => t('مفعّل لكنه لن يعمل:'),
           'resume' => t('استئناف الآن'), 'left' => t('متبقٍ %s د'), 'noPaused' => t('لا توجد محادثات متوقف فيها حاليًا.'), 'noLog' => t('لم يقم بأي شيء بعد.'), 'reply' => t('رد'), 'handoff' => t('تحويل للفريق'), 'draft' => t('مسودة'),
-          'msg' => t('رسالة'), 'comment' => t('تعليق'), 'testing' => t('جارٍ التفكير…'), 'willReply' => t('سيرد هكذا'), 'willHand' => t('سيحوّل للفريق'), 'why' => t('السبب'), 'err' => t('حدثت مشكلة.'), 'ran' => t('تم التشغيل: %s رد'),
+          'msg' => t('رسالة'), 'comment' => t('تعليق'), 'testing' => t('جارٍ التفكير…'), 'willReply' => t('سيرد هكذا'), 'willHand' => t('سيحوّل للفريق'), 'why' => t('السبب'), 'err' => t('تعذر الاتصال. حدّث الصفحة وحاول مرة أخرى.'), 'ran' => t('تم التشغيل: %s رد'),
           'sendWarn' => t('الإرسال المباشر سيرسل ردودًا للعملاء دون مراجعة. هل أنت متأكد؟'), 'running' => t('جارٍ التشغيل…'), 'freeToday' => t('اليوم: %s رد بدون رصيد · %s بالذكاء الاصطناعي'), 'cacheN' => t('%s إجابة محفوظة، تُستخدم لنفس السؤال لمدة 14 يومًا'), 'clearQ' => t('مسح كل الإجابات المحفوظة؟'), 'free' => t('بدون رصيد'), 'hookOn' => t('الرد الفوري مفعّل: يرد خلال ثوانٍ من وصول الرسالة، حتى واللوحة مغلقة.'), 'hookLast' => t('آخر إشعار: %s'), 'hookOff' => t('الرد الفوري غير مفعّل، فيعمل الرد الذكي فقط أثناء فتح اللوحة.'), 'hookFix' => t('تفعيل الرد الفوري'), 'open' => t('فتح'), 'send' => t('إرسال'), 'discard' => t('تجاهل'), 'noDrafts' => t('لا توجد مسودات.'), 'handDraft' => t('يحتاج تدخل الفريق'), 'openToSend' => t('افتح المحادثة'), 'sent' => t('تم الإرسال ✓'), 'good' => t('رد جيد'), 'bad' => t('رد غير مناسب'), 'fixPh' => t('اكتب الرد الصحيح (سيُقترح إضافته لقاعدة المعرفة)'), 'saveFix' => t('حفظ'), 'thanks' => t('شكرًا، تم التقييم'), 'add' => t('أضف للأسئلة الشائعة'), 'noSug' => t('لا توجد اقتراحات.'), 'rated' => t('التقييمات: 👍 %s · 👎 %s'), 'added' => t('أضيف لقاعدة المعرفة ✓'), 'edited' => t('معدّل')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var root = document.getElementById('ag'), T = C.T, st = C.st, $ = function (s) { return root.querySelector(s); }, $$ = function (s) { return root.querySelectorAll(s); };
       function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
       function post(d) { var f = new FormData(); f.append('_csrf', C.csrf); Object.keys(d).forEach(function (k) { f.append(k, d[k]); }); return fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }); }
+      // حفظ متتابع: ردّ قديم لا يعيد إعدادًا غيّرته بعده
+      var chain = Promise.resolve();
+      function fail(b) { return function () { if (b) b.disabled = false; toast(T.err, 'error'); }; }
       function toast(m, t) { if (window.fxToast) fxToast(m, t); }
       var lf = '';
       var DE = {}; function paint() { var c = st.cfg;
-        $('[data-on]').classList.toggle('on', st.on);
+        var SE = {}; document.querySelectorAll('[data-sugs] [data-sid]').forEach(function (x) { var q = x.querySelector('[data-q]'), a = x.querySelector('[data-a]'); if (q.value !== q.defaultValue || a.value !== a.defaultValue) SE[x.dataset.sid] = [q.value, a.value]; });
+        $('[data-on]').classList.toggle('on', st.on); $('[data-on]').setAttribute('aria-checked', st.on);
         var s = $('[data-status]'); s.className = 'ag-s ' + (st.active ? 'ok' : st.on ? 'warn' : '');
         s.textContent = !st.on ? T.off : st.issues.length ? T.blocked : T.on;
         $('[data-issues]').innerHTML = st.on ? st.issues.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') : '';
@@ -367,7 +386,8 @@ function ai_agent_render(): void
           (d.in ? '<p class="ag-in" dir="auto">' + esc(d.in) + '</p>' : '') + '<textarea dir="auto" rows="2">' + esc(d.text) + '</textarea><div class="ag-dra">' + (d.canSend && C.owner ? '<button type="button" class="btn-primary !py-1 !text-xs" data-dsend>' + esc(T.send) + '</button>' : '<a class="btn-ghost !py-1 !text-xs" href="' + esc(d.link) + '">' + esc(T.openToSend) + '</a>') + (C.owner ? '<button type="button" class="btn-ghost !py-1 !text-xs" data-ddrop>' + esc(T.discard) + '</button>' : '') + '</div></div>'; }).join('') : '<p class="ag-empty">' + esc(T.noDrafts) + '</p>';
         $('[data-sn]').textContent = st.suggest.length || '';
         document.querySelectorAll('[data-drafts] [data-did]').forEach(function (x) { var k = x.dataset.did + '|' + x.dataset.v, ta = x.querySelector('textarea'); if (ta && DE[k] != null) ta.value = DE[k]; });
-        $('[data-sugs]').innerHTML = st.suggest.length ? st.suggest.map(function (x) { return '<div class="ag-sgi" data-sid="' + esc(x.id) + '">' + (x.human ? '<small class="ag-src">' + esc(T.fromStaff) + '</small>' : '') + '<input dir="auto" data-q value="' + esc(x.q) + '"><textarea dir="auto" rows="2" data-a>' + esc(x.a) + '</textarea><div class="ag-dra"><button type="button" class="btn-primary !py-1 !text-xs" data-sadd>' + esc(T.add) + '</button><button type="button" class="btn-ghost !py-1 !text-xs" data-sdrop>' + esc(T.discard) + '</button></div></div>'; }).join('') : '<p class="ag-empty">' + esc(T.noSug) + '</p>';
+        $('[data-sugs]').innerHTML = st.suggest.length ? st.suggest.map(function (x) { return '<div class="ag-sgi" data-sid="' + esc(x.id) + '">' + (x.human ? '<small class="ag-src">' + esc(T.fromStaff) + '</small>' : '') + '<input dir="auto" data-q value="' + esc(x.q) + '"><textarea dir="auto" rows="2" data-a>' + esc(x.a) + '</textarea>' + (!C.owner ? '' : '<div class="ag-dra"><button type="button" class="btn-primary !py-1 !text-xs" data-sadd>' + esc(T.add) + '</button><button type="button" class="btn-ghost !py-1 !text-xs" data-sdrop>' + esc(T.discard) + '</button></div>') + '</div>'; }).join('') : '<p class="ag-empty">' + esc(T.noSug) + '</p>';
+        $$('[data-sugs] [data-sid]').forEach(function (x) { var v = SE[x.dataset.sid]; if (v) { x.querySelector('[data-q]').value = v[0]; x.querySelector('[data-a]').value = v[1]; } });
         $('[data-rated]').textContent = T.rated.replace('%s', st.rated.up).replace('%s', st.rated.down);
         var hk = $('[data-hook]'); hk.className = 'ag-hook ' + (st.hook.on ? 'ok' : st.on ? 'warn' : '');
         hk.innerHTML = st.hook.on ? '⚡ ' + esc(T.hookOn) + (st.hook.last ? ' · ' + esc(T.hookLast.replace('%s', st.hook.last)) : '') : (st.on ? '⚠️ ' + esc(st.hook.err || T.hookOff) + (C.owner ? ' <button type="button" class="link" data-hookfix>' + esc(T.hookFix) + '</button>' : '') : '');
@@ -379,9 +399,12 @@ function ai_agent_render(): void
         $('[data-log]').innerHTML = L.length ? L.map(function (x) { var tag = x.handoff ? ['hand', T.handoff] : x.draft ? ['draft', T.draft] : ['ok', T.reply];
           return '<div class="ag-li"><div class="ag-lh"><span class="ag-tag ' + tag[0] + '">' + esc(tag[1]) + '</span><b>' + esc(x.who || '') + '</b><small>' + esc([x.kind === 'comment' ? T.comment : T.msg, x.platform, x.at].filter(Boolean).join(' · ')) + '</small>' + (x.link ? '<a href="' + esc(x.link) + '" class="ms-auto link text-xs">' + esc(T.open) + '</a>' : '') + '</div>' +
             '<p class="ag-in" dir="auto">' + esc(x.in || '') + '</p>' + (x.out ? '<p class="ag-o" dir="auto">' + esc(x.out) + (x.edited ? ' <i class="ag-ed">' + esc(T.edited) + '</i>' : '') + '</p>' : '') + (x.reason ? '<small class="ag-why">' + esc(T.why) + ': ' + esc(x.reason) + '</small>' : '') +
-            (x.out && x.id ? '<div class="ag-rate" data-lid="' + esc(x.id) + '"><button type="button" data-rate="up" class="' + (x.rate === 'up' ? 'on' : '') + '" title="' + esc(T.good) + '">👍</button><button type="button" data-rate="down" class="' + (x.rate === 'down' ? 'on' : '') + '" title="' + esc(T.bad) + '">👎</button>' + (x.fix ? '<small class="ag-fixd">✓ ' + esc(x.fix) + '</small>' : '') + '</div>' : '') + '</div>'; }).join('') : '<p class="ag-empty">' + esc(T.noLog) + '</p>'; }
+            (x.out && x.id && C.owner ? '<div class="ag-rate" data-lid="' + esc(x.id) + '"><button type="button" data-rate="up" aria-label="' + esc(T.good) + '" aria-pressed="' + (x.rate === 'up') + '" class="' + (x.rate === 'up' ? 'on' : '') + '" title="' + esc(T.good) + '">👍</button><button type="button" data-rate="down" aria-label="' + esc(T.bad) + '" aria-pressed="' + (x.rate === 'down') + '" class="' + (x.rate === 'down' ? 'on' : '') + '" title="' + esc(T.bad) + '">👎</button>' + (x.fix ? '<small class="ag-fixd">✓ ' + esc(x.fix) + '</small>' : '') + '</div>' : '') + '</div>'; }).join('') : '<p class="ag-empty">' + esc(T.noLog) + '</p>';
+        // حالة كل زر لقارئ الشاشة، وما لا يملك العضو تغييره لا يبدو قابلًا للضغط
+        $$('.ag-sw').forEach(function (b) { b.setAttribute('aria-checked', b.classList.contains('on')); });
+        $$('[data-seg] [data-v],[data-opt] [data-v],[data-pause],[data-pl]').forEach(function (b) { b.setAttribute('aria-pressed', b.classList.contains('on')); b.disabled = !C.owner; }); }
       paint();
-      var savedT; function save(d) { if (!C.owner) return; post(Object.assign({ action: 'agent_save' }, d)).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); st = j; paint(); var s = $('[data-saved]'); s.classList.add('show'); clearTimeout(savedT); savedT = setTimeout(function () { s.classList.remove('show'); }, 1400); }).catch(function () { toast(T.err, 'error'); }); }
+      var savedT; function save(d) { if (!C.owner) return; chain = chain.then(function () { return post(Object.assign({ action: 'agent_save' }, d)); }).then(function (j) { if (j.cfg) { st = j; paint(); } if (!j.ok) return toast(j.error || T.err, 'error'); if (j.warn) toast(j.warn, 'error'); var s = $('[data-saved]'); s.classList.add('show'); clearTimeout(savedT); savedT = setTimeout(function () { s.classList.remove('show'); }, 1400); }).catch(function () { toast(T.err, 'error'); }); }
       root.addEventListener('click', function (e) { var b;
         if ((b = e.target.closest('[data-on]'))) { save({ on: st.on ? '0' : '1' }); return; }
         if ((b = e.target.closest('[data-seg] [data-v]'))) { var g = b.closest('[data-seg]').dataset.seg; if (g === 'mode' && b.dataset.v === 'send' && st.cfg.mode !== 'send' && !(window.fxRe ? fxRe : confirm)(T.sendWarn, { danger: false })) return; var d = {}; d[g] = b.dataset.v; save(d); return; }
@@ -392,15 +415,15 @@ function ai_agent_render(): void
         if ((b = e.target.closest('[data-dsend],[data-ddrop]'))) { var dr = b.closest('[data-did]'), snd = b.hasAttribute('data-dsend'); b.disabled = true;
           post({ action: 'agent_draft', id: dr.dataset.did, v: dr.dataset.v || '', do: snd ? 'send' : 'drop', text: dr.querySelector('textarea').value }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } st = j; paint(); if (snd) toast(T.sent); }).catch(function () { b.disabled = false; toast(T.err, 'error'); }); return; }
         if ((b = e.target.closest('[data-rate]'))) { var rw = b.closest('[data-lid]'), v = b.dataset.rate;
-          if (v === 'up') { post({ action: 'agent_rate', id: rw.dataset.lid, v: 'up' }).then(function (j) { if (j.ok) { st = j; paint(); toast(T.thanks); } }); return; }
+          if (v === 'up') { post({ action: 'agent_rate', id: rw.dataset.lid, v: 'up' }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); st = j; paint(); toast(T.thanks); }).catch(fail()); return; }
           if (rw.querySelector('.ag-fix')) return; var fx = document.createElement('div'); fx.className = 'ag-fix'; fx.innerHTML = '<textarea dir="auto" rows="2" placeholder="' + esc(T.fixPh) + '"></textarea><button type="button" class="btn-primary !py-1 !text-xs">' + esc(T.saveFix) + '</button>'; rw.after(fx); fx.querySelector('textarea').focus();
-          fx.querySelector('button').addEventListener('click', function () { post({ action: 'agent_rate', id: rw.dataset.lid, v: 'down', fix: fx.querySelector('textarea').value }).then(function (j) { if (j.ok) { st = j; paint(); toast(T.thanks); } }); }); return; }
+          fx.querySelector('button').addEventListener('click', function () { post({ action: 'agent_rate', id: rw.dataset.lid, v: 'down', fix: fx.querySelector('textarea').value }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); fx.remove(); st = j; paint(); toast(T.thanks); }).catch(fail()); }); return; }
         if ((b = e.target.closest('[data-sadd],[data-sdrop]'))) { var si = b.closest('[data-sid]'), add = b.hasAttribute('data-sadd'); b.disabled = true;
-          post({ action: 'agent_suggest', id: si.dataset.sid, do: add ? 'add' : 'drop', q: si.querySelector('[data-q]').value, a: si.querySelector('[data-a]').value }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } st = j; paint(); if (add) toast(T.added); }); return; }
+          post({ action: 'agent_suggest', id: si.dataset.sid, do: add ? 'add' : 'drop', q: si.querySelector('[data-q]').value, a: si.querySelector('[data-a]').value }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } st = j; paint(); if (add) toast(T.added); }).catch(fail(b)); return; }
         if ((b = e.target.closest('[data-save]'))) { var o3 = {}; o3['save_' + b.dataset.save] = st.cfg.save[b.dataset.save] ? '0' : '1'; save(o3); return; }
         if ((b = e.target.closest('[data-clearcache]'))) { if (!(window.fxRe ? fxRe : confirm)(T.clearQ)) return; save({ clearCache: '1' }); return; }
-        if ((b = e.target.closest('[data-hookfix]'))) { b.disabled = true; post({ action: 'agent_hook' }).then(function (j) { st = j; paint(); if (!j.ok) toast(j.error || T.err, 'error'); }); return; }
-        if ((b = e.target.closest('[data-resume]'))) { b.disabled = true; post({ action: 'agent_resume', key: b.dataset.resume }).then(function (j) { if (j.ok) { st = j; paint(); } }); return; }
+        if ((b = e.target.closest('[data-hookfix]'))) { b.disabled = true; post({ action: 'agent_hook' }).then(function (j) { if (j.cfg) { st = j; paint(); } else b.disabled = false; if (!j.ok) toast(j.error || T.err, 'error'); }).catch(fail(b)); return; }
+        if ((b = e.target.closest('[data-resume]'))) { b.disabled = true; post({ action: 'agent_resume', key: b.dataset.resume }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } st = j; paint(); }).catch(fail(b)); return; }
         if ((b = e.target.closest('[data-lf]'))) { lf = b.dataset.lf; $$('[data-lf]').forEach(function (x) { x.classList.toggle('on', x === b); }); paint(); return; }
         if ((b = e.target.closest('[data-run]'))) { b.disabled = true; var o = b.innerHTML; b.textContent = T.running; post({ action: 'agent_run' }).then(function (j) { b.disabled = false; b.innerHTML = o; if (!j.ok) return toast(j.error || T.err, 'error'); st = j; paint(); toast(T.ran.replace('%s', j.n)); }).catch(function () { b.disabled = false; b.innerHTML = o; toast(T.err, 'error'); }); return; }
         if ((b = e.target.closest('[data-ch]'))) { $$('[data-ch]').forEach(function (x) { x.classList.toggle('on', x === b); }); return; }
@@ -408,7 +431,7 @@ function ai_agent_render(): void
       });
       var rDays = 7;
       function money(v) { return '$' + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2)); }
-      function rep() { var box = $('[data-rep]'); if (!box) return; post({ action: 'agent_report', days: rDays }).then(function (j) { if (!j.ok) return; var r = j.r;
+      function rep() { var box = $('[data-rep]'); if (!box) return; var want = rDays; post({ action: 'agent_report', days: rDays }).then(function (j) { if (want !== rDays) return; if (!j.ok) { box.innerHTML = '<p class="ag-empty">' + esc(j.error || T.err) + '</p>'; return; } var r = j.r;
         var tile = function (l, v, s) { return '<div class="ag-rt"><small>' + esc(l) + '</small><b>' + v + '</b>' + (s ? '<i>' + esc(s) + '</i>' : '') + '</div>'; };
         var h = '<div class="ag-rts">' + tile(T.rFree, r.free, r.freePct + '%') + tile(T.rAi, r.ai, r.fast ? T.rFast.replace('%s', r.fast) : '') + tile(T.rCost, money(r.cost), T.rAvg.replace('%s', money(r.avg))) + tile(T.rMonth, money(r.month), T.rSaved.replace('%s', money(r.saved))) + '</div>';
         h += '<p class="ag-rbr">' + esc(T.rBreak.replace('%1', r.byFree.greet).replace('%2', r.byFree.faq).replace('%3', r.byFree.cache).replace('%4', r.byFree.skip)) + '</p>';
@@ -417,11 +440,13 @@ function ai_agent_render(): void
         h += '<ul class="ag-tips">' + r.tips.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
         if (r.histStart) h += '<p class="ag-hint">' + esc(T.rSince.replace('%s', r.histStart)) + '</p>';
         h += '<button type="button" class="btn-ghost !py-1.5 !text-xs border border-ink-200" data-rcopy>' + esc(T.rCopy) + '</button>';
-        box.innerHTML = h; box._r = r; }); }
+        box.innerHTML = h; box._r = r; }).catch(function () { box.innerHTML = '<p class="ag-empty">' + esc(T.err) + '</p>'; }); }
       root.addEventListener('click', function (e) { var b = e.target.closest('[data-rdays]'); if (b) { rDays = +b.dataset.rdays; $$('[data-rdays]').forEach(function (x) { x.classList.toggle('on', x === b); }); rep(); return; }
         if (e.target.closest('[data-rcopy]')) { var r = $('[data-rep]')._r; if (!r) return; var t = 'Smart Reply report (' + r.days + 'd)\nfree: ' + r.free + ' (' + r.freePct + '%) greet ' + r.byFree.greet + ' faq ' + r.byFree.faq + ' cache ' + r.byFree.cache + ' skip ' + r.byFree.skip + '\nAI: ' + r.ai + ' (fast ' + r.fast + ') cap: ' + r.cap + '\ncost: ' + money(r.cost) + ' avg ' + money(r.avg) + ' month~' + money(r.month) + '\n' + r.models.map(function (m) { return m.model + ' [' + (m.fast ? 'fast' : 'reply') + '] n=' + m.n + ' tok=' + m.tin + '/' + m.tout + ' ' + money(m.cost); }).join('\n');
           (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast(T.rCopied); }, function () { window.prompt('', t); }); } });
-      rep();
+      // التقرير يُحمّل عند فتح التبويب فقط، لا مع كل زيارة لصفحة الإعدادات
+      var repDone = false; function shown() { return root.offsetParent !== null; } function first() { if (!repDone && shown()) { repDone = true; rep(); } }
+      document.addEventListener('ai-tab', function () { first(); }); first();
       var cpT; $('[data-cap]').addEventListener('input', function () { var v = this.value; clearTimeout(cpT); cpT = setTimeout(function () { save({ cap: v }); }, 700); });
       var grT; $('[data-greet]').addEventListener('input', function () { var v = this.value; clearTimeout(grT); grT = setTimeout(function () { save({ greetText: v }); }, 700); });
       var sgT; $('[data-sig]').addEventListener('input', function () { var v = this.value; clearTimeout(sgT); sgT = setTimeout(function () { save({ sig: v }); }, 700); });
@@ -436,14 +461,15 @@ function ai_agent_render(): void
         var meta = [j.cost != null ? '$' + (+j.cost).toFixed(5) : '', j.ms ? (j.ms / 1000).toFixed(1) + 's' : ''].filter(Boolean).join(' · ');
         return '<ol class="ag-trace">' + st.map(function (s) { return '<li><i>' + s[0] + '</i><span>' + esc(s[1]) + '</span></li>'; }).join('') + '</ol>' + (meta ? '<div class="ag-tmeta" dir="ltr">' + esc(meta) + '</div>' : '');
       }
-      $('[data-test]').addEventListener('submit', function (e) { e.preventDefault(); var f = this, m = f.m.value.trim(), out = $('[data-out]'), btn = f.querySelector('.btn-primary'); if (!m) return f.m.focus();
+      if ($('[data-test]')) $('[data-test]').addEventListener('submit', function (e) { e.preventDefault(); var f = this, m = f.m.value.trim(), out = $('[data-out]'), btn = f.querySelector('.btn-primary'); if (!m) return f.m.focus();
         btn.disabled = true; out.classList.remove('hidden'); out.className = 'ag-out'; out.innerHTML = '<span class="ag-dots">' + esc(T.testing) + '</span>';
         post({ action: 'agent_test', m: m, ch: (root.querySelector('[data-ch].on') || {}).dataset.ch || 'message' }).then(function (j) { btn.disabled = false;
           if (!j.ok) { out.className = 'ag-out err'; out.textContent = j.error || T.err; return; }
           out.className = 'ag-out ' + (j.action === 'handoff' ? 'hand' : 'ok'); out.innerHTML = '<b>' + esc(j.action === 'handoff' ? T.willHand : T.willReply) + (j.src && j.src !== 'ai' ? ' <i class="ag-freebadge">' + esc(T.free) + '</i>' : '') + '</b>' + (j.reply ? '<p dir="auto">' + esc(j.reply) + '</p>' : '') + (j.reason ? '<small>' + esc(T.why) + ': ' + esc(j.reason) + '</small>' : '') + trace(j); })
           .catch(function () { btn.disabled = false; out.className = 'ag-out err'; out.textContent = T.err; }); });
       // تحديث الحالة كل دقيقة
-      setInterval(function () { if (document.hidden) return; fetch(C.url + '&ajax=agent_state', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { st = j; paint(); } }).catch(function () {}); }, 60000);
+      setInterval(function () { var ae = document.activeElement; if (document.hidden || !shown() || root.querySelector('.ag-fix') || (ae && root.contains(ae) && /^(TEXTAREA|INPUT)$/.test(ae.tagName))) return; // لا تحديث أثناء الكتابة
+        fetch(C.url + '&ajax=agent_state', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) { st = j; paint(); } }).catch(function () {}); }, 60000);
     })();
     </script>
     <?php

@@ -13,9 +13,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$emails, $bad] = rp_parse_emails((string)($_POST['recipients'] ?? ''));
         $freq = in_array($_POST['frequency'] ?? '', ['off', 'weekly', 'monthly'], true) ? $_POST['frequency'] : 'off';
         $lang = ($_POST['lang'] ?? '') === 'ar' ? 'ar' : 'en';
-        $allIn = array_unique(array_filter(preg_split('/[\s,;]+/', strtolower((string)($_POST['recipients'] ?? ''))), function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL); }));
-        if (count($allIn) > 20) { flash('error', t('الحد الأقصى 20 مستلمًا للتقرير. قلّل القائمة.')); redirect(url('reports')); }
+        if (count($emails) > 20) { $_SESSION['rp_old'] = (string)$_POST['recipients']; flash('error', t('الحد الأقصى 20 مستلمًا للتقرير. قلّل القائمة.')); redirect(url('reports')); }
         if ($bad) {
+            $_SESSION['rp_old'] = (string)$_POST['recipients']; // لا نضيّع القائمة التي كتبها
             flash('error', t('الإيميلات دي مش صحيحة: %s', implode(', ', array_slice($bad, 0, 5))));
             redirect(url('reports'));
         }
@@ -25,19 +25,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         rp_save_schedule($wid, implode(', ', $emails), $freq, $lang);
         log_activity('reports.schedule', $freq . ' ' . implode(',', $emails));
-        flash('success', t('اتحفظ.'));
+        flash('success', $freq === 'off' ? t('حُفظت الإعدادات. الإرسال الدوري متوقف.') : t('حُفظت إعدادات التقرير الدوري.'));
     } elseif ($action === 'send_test') {
         $s = rp_schedule($wid);
-        [$emails] = rp_parse_emails((string)$s['recipients']);
-        if (!$emails) $emails = [(string)(current_user()['email'] ?? '')];
+        // التجربة لصاحب الطلب وحده: كانت تصل إلى كل المستلمين، ومنهم عملاء
+        $emails = array_filter([(string)(current_user()['email'] ?? '')]);
+        if (!$emails) { flash('error', t('لا يوجد بريد في حسابك لإرسال التجربة إليه.')); redirect(url('reports')); }
+        if ((int)setting('rp_test_' . $wid, 0) > time() - 60) { flash('error', t('أُرسلت تجربة قبل أقل من دقيقة. انتظر قليلًا ثم أعد المحاولة.')); redirect(url('reports')); }
+        save_setting('rp_test_' . $wid, (string)time());
         $kind = $s['frequency'] === 'monthly' ? 'last_month' : 'last_week';
         [$ok, $fail] = rp_send_report($wid, $emails, $kind, (string)$s['lang']);
         rp_mark_sent($wid, gmdate('Y-m-d H:i') . ' test ok=' . $ok . ' fail=' . $fail, false);
-        log_activity('reports.test_email', implode(',', $emails));
+        log_activity('reports.test_email', 'ok=' . $ok . ' fail=' . $fail);
         if ($fail === 0) {
             flash('success', t('السيرفر قبل الإيميل لـ %s. لو ما وصلش، راجع الـ Spam أو إعدادات الإيميل في الاستضافة.', implode(', ', $emails)));
         } else {
-            flash('error', t('ما اتبعتش %s إيميل: %s', $fail, (string)($GLOBALS['rp_last_mail_error'] ?? '')));
+            flash('error', t('لم تُرسل التجربة: %s', (string)($GLOBALS['rp_last_mail_error'] ?? t('سبب غير معروف'))));
         }
     }
     redirect(url('reports'));
@@ -45,19 +48,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $accErr = null;
 $accounts = rp_clients($wid) ? rp_accounts($wid, $accErr) : [];
+$limited = function_exists('acc_allowed') && acc_allowed() !== null; // عضو مقيّد بحسابات
+if ($limited) $accounts = acc_filter($accounts);
+$oldRc = $_SESSION['rp_old'] ?? null; unset($_SESSION['rp_old']);
 $sched = rp_schedule($wid);
 $token = function_exists('is_admin') && is_admin() ? rp_cron_token() : ''; // التوكن عام للمنصة كلها: لمدير المنصة بس
 
-$__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) {
+$__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, $limited, $oldRc) {
     $tz = rp_tz($wid);
     $w = rp_period('last_week', $tz);
     $m = rp_period('last_month', $tz);
     $cm = rp_period('this_month', $tz);
     $cw = rp_period('this_week', $tz);
+    // الفترات السريعة تُحسب هنا بتوقيت الشركة، لا بساعة جهاز المستخدم
+    $td = new DateTime($cm['today']); $D = function (DateTime $d, string $m) { return (clone $d)->modify($m)->format('Y-m-d'); };
+    $qm = intdiv((int)$td->format('n') - 1, 3) * 3 + 1; $qs = new DateTime($td->format('Y') . '-' . sprintf('%02d', $qm) . '-01');
+    $quick = ['d7' => [t('آخر 7 أيام'), $D($td, '-7 days'), $D($td, '-1 day')], 'd30' => [t('آخر 30 يوم'), $D($td, '-30 days'), $D($td, '-1 day')],
+        'q' => [t('الربع اللي فات'), $D($qs, '-3 months'), $D($qs, '-1 day')], 'ytd' => [t('السنة دي'), $td->format('Y') . '-01-01', $cm['today']]];
     $dmy = function ($d) { return date('d/m/Y', strtotime($d)); };
     ?>
     <div class="grid lg:grid-cols-5 gap-5">
-      <form method="get" action="index.php" target="_blank" class="card p-6 space-y-5 lg:col-span-3" id="rp-form">
+      <form method="get" action="index.php" target="_blank" rel="noopener" class="card p-6 space-y-5 lg:col-span-3" id="rp-form">
         <input type="hidden" name="p" value="report_print">
         <div>
           <h2 class="font-bold text-ink-900"><?= e(t('تقرير جاهز للطباعة')) ?></h2>
@@ -69,29 +80,29 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
             <label class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50">
               <input type="radio" name="period" value="<?= e($k) ?>" <?= $i === 0 ? 'checked' : '' ?> class="w-4 h-4 accent-brand-600">
               <span class="text-sm text-ink-800"><?= e($l) ?></span>
-              <span class="text-xs text-ink-500 ms-auto text-end"><bdi dir="ltr"><?= e($dmy($p['from']) . ' - ' . $dmy($p['to'])) ?></bdi><span class="block text-[11px] text-ink-400"><?= e(t('مقارنة بـ')) ?> <bdi dir="ltr"><?= e($dmy($p['pfrom']) . ' - ' . $dmy($p['pto'])) ?></bdi></span></span>
+              <span class="text-xs text-ink-500 ms-auto text-end"><bdi dir="ltr" data-n="<?= (int)$p['len'] ?>"><?= e($dmy($p['from']) . ' - ' . $dmy($p['to'])) ?></bdi><span class="block text-[11px] text-ink-400"><?= e(t('مقارنة بـ')) ?> <bdi dir="ltr"><?= e($p['cmp'] ? $dmy($p['cmp']['pfrom']) . ' - ' . $dmy($p['cmp']['pto']) : '-') ?></bdi></span></span>
             </label>
           <?php endforeach; ?>
           <label class="flex flex-wrap items-center gap-3 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50">
             <input type="radio" name="period" value="custom" class="w-4 h-4 accent-brand-600" id="rp-custom">
             <span class="text-sm text-ink-800"><?= e(t('فترة مخصصة')) ?></span>
             <span class="flex w-full sm:w-auto items-center gap-2 sm:ms-auto">
-              <input type="date" name="from" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['from']) ?>" max="<?= e(gmdate('Y-m-d')) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('من')) ?>">
+              <input type="date" name="from" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['from']) ?>" max="<?= e($cm['today']) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('من')) ?>">
               <span class="text-ink-400">-</span>
-              <input type="date" name="to" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['to']) ?>" max="<?= e(gmdate('Y-m-d')) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('إلى')) ?>">
+              <input type="date" name="to" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['to']) ?>" max="<?= e($cm['today']) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('إلى')) ?>">
             </span>
           </label>
           <div class="flex flex-wrap items-center gap-1.5 pt-1" id="rp-quick">
             <span class="text-xs text-ink-500"><?= e(t('فترات سريعة:')) ?></span>
-            <?php foreach (['d7' => t('آخر 7 أيام'), 'd30' => t('آخر 30 يوم'), 'mtd' => t('الشهر ده لحد النهارده'), 'q' => t('الربع اللي فات'), 'ytd' => t('السنة دي')] as $k => $l): ?>
-              <button type="button" data-q="<?= $k ?>" class="rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50"><?= e($l) ?></button>
+            <?php foreach ($quick as $k => [$l, $qf, $qt]): ?>
+              <button type="button" data-q="<?= $k ?>" data-f="<?= e($qf) ?>" data-t="<?= e($qt) ?>" aria-pressed="false" class="rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50"><?= e($l) ?></button>
             <?php endforeach; ?>
             <span id="rp-days" class="text-xs text-ink-500 ms-auto"></span>
           </div>
         </fieldset>
         <label class="block"><span class="label"><?= e(t('الحساب')) ?></span>
           <select name="a" class="input">
-            <option value=""><?= e(t('كل الحسابات')) ?></option>
+            <?php if (!$limited): ?><option value=""><?= e(t('كل الحسابات')) ?></option><?php endif; ?>
             <?php foreach ($accounts as $a): ?>
               <option value="<?= e((string)($a['_id'] ?? '')) ?>"><?= e(rp_acc_name($a) . ' · ' . platform_label((string)($a['platform'] ?? ''))) ?></option>
             <?php endforeach; ?>
@@ -119,11 +130,11 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
               <p class="text-sm text-ink-700 mt-2"><?= e($sched['frequency'] === 'weekly' ? t('بيتبعت كل اتنين.') : t('بيتبعت أول كل شهر.')) ?></p>
             <?php endif; ?>
           <?php else: ?>
-            <form method="post" action="<?= e(url('reports')) ?>" class="space-y-4 mt-4">
+            <form method="post" data-fx-reload action="<?= e(url('reports')) ?>" class="space-y-4 mt-4">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="save_schedule">
               <label class="block"><span class="label"><?= e(t('المستلمين')) ?></span>
-                <input name="recipients" class="input" dir="ltr" value="<?= e((string)$sched['recipients']) ?>" placeholder="name@company.com, boss@company.com">
+                <input name="recipients" class="input" dir="ltr" value="<?= e((string)($oldRc ?? $sched['recipients'])) ?>" placeholder="name@company.com, boss@company.com">
                 <span class="text-xs text-ink-400"><?= e(t('افصل بين الإيميلات بفاصلة.')) ?></span></label>
               <div class="grid grid-cols-2 gap-3">
                 <label class="block"><span class="label"><?= e(t('كل قد إيه')) ?></span>
@@ -139,22 +150,20 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
                   </select></label>
               </div>
               <?php
-              $nx = null; $nowL = new DateTime('now', new DateTimeZone($tz));
-              if ($sched['frequency'] === 'weekly') $nx = (clone $nowL)->modify('next monday');
-              elseif ($sched['frequency'] === 'monthly') $nx = (clone $nowL)->modify('first day of next month');
+              $nx = rp_next_send($sched, $tz); $dueNow = (bool)rp_due($sched, $tz);
               ?>
-              <?php if ($nx): ?><p class="text-xs rounded-xl bg-brand-50 text-brand-800 px-3 py-2"><?= e(t('الإرسال الجاي: %s (لو الـ Cron شغال).', $nx->format('d/m/Y'))) ?></p><?php endif; ?>
+              <?php if ($nx): ?><p class="text-xs rounded-xl bg-brand-50 text-brand-800 px-3 py-2"><?= e($dueNow ? t('التقرير مستحق الآن، وسيُرسل مع أول تشغيل تلقائي قادم.') : t('الإرسال الجاي: %s (لو الـ Cron شغال).', $nx->format('d/m/Y'))) ?></p><?php endif; ?>
               <div id="rp-rc" class="flex flex-wrap gap-1"></div>
               <button class="btn-primary"><?= e(t('حفظ')) ?></button>
             </form>
-            <form method="post" action="<?= e(url('reports')) ?>" class="mt-3" data-confirm="<?= e(t('نبعت تقرير تجريبي دلوقتي؟')) ?>">
+            <form method="post" data-fx-reload action="<?= e(url('reports')) ?>" class="mt-3" data-confirm="<?= e(t('إرسال تقرير تجريبي إلى بريدك %s؟', (string)(current_user()['email'] ?? ''))) ?>">
               <?= csrf_field() ?>
               <input type="hidden" name="action" value="send_test">
-              <button class="btn-ghost w-full"><?= e(t('ابعت تجربة دلوقتي')) ?></button>
+              <button class="btn-ghost w-full"><?= e(t('أرسل تجربة إلى بريدي')) ?></button>
             </form>
             <p class="text-xs text-ink-500 mt-3">
-              <?= e(t('آخر إرسال: %s', $sched['last_sent'] ? rp_fmt($sched['last_sent'] . 'Z', $tz, 'd/m/Y h:i A') : t('لسه'))) ?>
-              <?php if ($sched['last_result']): ?><br><span dir="ltr" class="text-ink-400"><?= e((string)$sched['last_result']) ?></span><?php endif; ?>
+              <?= e(t('آخر إرسال: %s', $sched['last_sent'] ? rp_fmt($sched['last_sent'] . ' UTC', $tz, 'd/m/Y h:i A') : t('لسه'))) ?>
+              <?php if ($sched['last_result']): ?><br><span class="text-ink-500"><?= e(rp_result_text((string)$sched['last_result'])) ?></span><?php endif; ?>
             </p>
           <?php endif; ?>
         </div>
@@ -164,17 +173,17 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
             <?php $cl = (string)setting('cron_last_run', ''); $age = $cl !== '' ? time() - strtotime($cl . ' UTC') : null; ?>
             <div class="flex items-center gap-2"><h2 class="font-bold text-ink-900 me-auto"><?= e(t('تشغيل تلقائي (Cron)')) ?></h2>
               <?php if ($age === null): ?><span class="rounded-full bg-red-50 text-red-700 text-[11px] px-2.5 py-0.5"><?= e(t('ما اشتغلش ولا مرة')) ?></span>
-              <?php elseif ($age < 7200): ?><span class="rounded-full bg-lime-50 text-lime-700 text-[11px] px-2.5 py-0.5"><?= e(t('شغال · آخر تشغيل من %s دقيقة', max(1, (int)round($age / 60)))) ?></span>
-              <?php else: ?><span class="rounded-full bg-amber-50 text-amber-700 text-[11px] px-2.5 py-0.5"><?= e(t('متوقف؟ آخر تشغيل من %s ساعة', (int)round($age / 3600))) ?></span><?php endif; ?></div>
+              <?php elseif ($age < 7200): ?><span class="rounded-full bg-lime-50 text-lime-700 text-[11px] px-2.5 py-0.5"><?= e(t('يعمل · آخر تشغيل منذ %s', an_duration((float)max(60, $age)))) ?></span>
+              <?php else: ?><span class="rounded-full bg-amber-50 text-amber-700 text-[11px] px-2.5 py-0.5"><?= e(t('متوقف؟ آخر تشغيل منذ %s', an_duration((float)$age))) ?></span><?php endif; ?></div>
             <?php if ($token !== ''): $cmd = 'curl -s "' . base_url() . '/index.php?p=cron&token=' . $token . '"'; ?>
             <p class="text-sm text-ink-600"><?= e(t('عشان التقارير تتبعت والتنبيهات تتحدث لوحدها، ضيف الأمر ده في Cron Jobs في لوحة الاستضافة يشتغل كل ساعة:')) ?></p>
             <div class="flex items-stretch gap-2">
               <code id="rp-cron" class="flex-1 min-w-0 block rounded-xl bg-ink-100 text-ink-800 text-xs p-3 break-all" dir="ltr"><?= e($cmd) ?></code>
-              <button type="button" class="btn-ghost shrink-0" onclick="navigator.clipboard.writeText(document.getElementById('rp-cron').textContent).then(()=>{this.textContent='<?= tjs('اتنسخ') ?>'})"><?= e(t('نسخ')) ?></button>
+              <button type="button" class="btn-ghost shrink-0" id="rp-cron-copy"><?= e(t('نسخ')) ?></button>
             </div>
             <p class="text-xs text-ink-500"><?= e(t('الرابط ده سري. أي حد معاه يقدر يشغل الإرسال، فما تشاركهوش.')) ?></p>
             <?php else: ?>
-            <p class="text-sm text-ink-600"><?= e(t('التشغيل التلقائي بيضبطه مدير المنصة. لو الحالة فوق «متوقف»، كلّمه عشان التقارير والتنبيهات تشتغل لوحدها.')) ?></p>
+            <p class="text-sm text-ink-600"><?= e(t('التشغيل التلقائي يضبطه مدير المنصة. إن كانت الحالة أعلاه «متوقف» فتواصل معه لتعمل التقارير والتنبيهات تلقائيًا.')) ?></p>
             <?php endif; ?>
             <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs">
               <?php $smc = smtp_config(); if ($smc): ?>
@@ -193,26 +202,18 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
     (function () {
       var f = document.getElementById('rp-form'); if (!f) return;
       var from = f.querySelector('[name=from]'), to = f.querySelector('[name=to]'), cus = document.getElementById('rp-custom'), days = document.getElementById('rp-days');
-      var T = <?= json_encode(['days' => t('%s يوم'), 'name' => t('اسم للإعداد ده؟'), 'del' => t('امسح'), 'bad' => t('إيميل مش صحيح')], JSON_UNESCAPED_UNICODE) ?>;
-      var iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+      var T = <?= json_encode(['days' => t('%s يوم'), 'name' => t('اسم للإعداد ده؟'), 'del' => t('امسح'), 'bad' => t('إيميل مش صحيح'), 'need' => t('اختر تاريخ البداية وتاريخ النهاية.'), 'order' => t('تاريخ النهاية يسبق تاريخ البداية.'), 'long' => t('أقصى فترة سنة واحدة.'), 'copied' => t('اتنسخ'), 'gone' => t('الحساب المحفوظ في هذا الإعداد لم يعد متاحًا.'), 'full' => t('تعذّر الحفظ على هذا المتصفح.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       function count() {
-        var r = f.querySelector('[name=period]:checked'), a, b;
-        if (r && r.value === 'custom') { a = new Date(from.value); b = new Date(to.value); }
-        else { var sp = r && r.closest('label').querySelector('bdi'); if (!sp) { days.textContent = ''; return; } var m = sp.textContent.match(/(\d\d)\/(\d\d)\/(\d{4}).*?(\d\d)\/(\d\d)\/(\d{4})/); if (!m) return; a = new Date(m[3], m[2] - 1, m[1]); b = new Date(m[6], m[5] - 1, m[4]); }
-        var n = Math.round((b - a) / 864e5) + 1; days.textContent = n > 0 ? T.days.replace('%s', n) : '';
+        var r = f.querySelector('[name=period]:checked'), n = 0;
+        if (r && r.value === 'custom') {
+          var a = Date.parse(from.value), b = Date.parse(to.value); n = a && b ? Math.round((b - a) / 864e5) + 1 : 0;
+          var msg = !a || !b ? T.need : (n < 1 ? T.order : (n > 366 ? T.long : '')); to.setCustomValidity(msg); days.textContent = msg || T.days.replace('%s', n); days.classList.toggle('text-red-600', !!msg);
+        } else { to.setCustomValidity(''); var sp = r && r.closest('label').querySelector('[data-n]'); days.classList.remove('text-red-600'); days.textContent = sp ? T.days.replace('%s', sp.dataset.n) : ''; }
+        f.querySelectorAll('#rp-quick [data-q]').forEach(function (x) { var on = !!r && r.value === 'custom' && x.dataset.f === from.value && x.dataset.t === to.value; x.classList.toggle('bg-brand-600', on); x.classList.toggle('text-white', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       }
       document.getElementById('rp-quick').addEventListener('click', function (e) {
         var b = e.target.closest('[data-q]'); if (!b) return;
-        var t = new Date(), y = new Date(t); y.setDate(t.getDate() - 1); var s, en = y;
-        switch (b.dataset.q) {
-          case 'd7': s = new Date(y); s.setDate(y.getDate() - 6); break;
-          case 'd30': s = new Date(y); s.setDate(y.getDate() - 29); break;
-          case 'mtd': s = new Date(t.getFullYear(), t.getMonth(), 1); en = t; break;
-          case 'q': var q = Math.floor(t.getMonth() / 3) - 1, yr = t.getFullYear(); if (q < 0) { q = 3; yr--; } s = new Date(yr, q * 3, 1); en = new Date(yr, q * 3 + 3, 0); break;
-          case 'ytd': s = new Date(t.getFullYear(), 0, 1); en = t; break;
-        }
-        from.value = iso(s); to.value = iso(en); cus.checked = true; count();
-        f.querySelectorAll('#rp-quick [data-q]').forEach(function (x) { x.classList.toggle('bg-brand-600', x === b); x.classList.toggle('text-white', x === b); });
+        from.value = b.dataset.f; to.value = b.dataset.t; cus.checked = true; count();
       });
       f.addEventListener('change', count); count();
       // إعدادات محفوظة (على الجهاز ده)
@@ -220,23 +221,35 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage) 
       function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
       function paint() {
         if (!box) return;
-        box.innerHTML = load().map(function (x, i) { return '<span class="inline-flex items-center rounded-full bg-ink-50 text-xs"><button type="button" data-i="' + i + '" class="ps-3 py-1 hover:text-brand-700">★ ' + x.n.replace(/[<>&"]/g, '') + '</button><button type="button" data-d="' + i + '" class="px-2 text-ink-400 hover:text-red-600" title="' + T.del + '">×</button></span>'; }).join('');
+        box.textContent = ''; // عناصر لا نص HTML: الاسم من المستخدم
+        load().forEach(function (x, i) {
+          var w = document.createElement('span'), a = document.createElement('button'), d = document.createElement('button');
+          w.className = 'inline-flex items-center rounded-full bg-ink-50 text-xs'; a.type = d.type = 'button';
+          a.className = 'ps-3 py-1.5 hover:text-brand-700'; a.dataset.i = i; a.textContent = x.n; d.className = 'px-2 py-1.5 text-ink-500 hover:text-red-600'; d.dataset.d = i; d.textContent = '×'; d.title = T.del; d.setAttribute('aria-label', T.del + ': ' + x.n);
+          w.append(a, d); box.appendChild(w);
+        });
       }
       if (box) box.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) return; var L = load();
         if (b.dataset.d != null) { L.splice(+b.dataset.d, 1); try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} return paint(); }
         var x = L[+b.dataset.i]; if (!x) return;
-        var r = f.querySelector('[name=period][value="' + x.p + '"]'); if (r) r.checked = true;
-        if (x.p === 'custom') { from.value = x.f; to.value = x.t; }
-        f.querySelector('[name=a]').value = x.a; count();
+        f.querySelectorAll('[name=period]').forEach(function (r) { r.checked = r.value === x.p; });
+        if (x.p === 'custom') { var qb = x.q && f.querySelector('#rp-quick [data-q="' + String(x.q).replace(/\W/g, '') + '"]'); from.value = qb ? qb.dataset.f : x.f; to.value = qb ? qb.dataset.t : x.t; } // «آخر 7 أيام» المحفوظة تتحرك مع التاريخ
+        var sl = f.querySelector('[name=a]'); sl.value = x.a; if (sl.selectedIndex < 0) { sl.selectedIndex = 0; alert(T.gone); } count();
       });
       var sv = document.getElementById('rp-save');
       if (sv) sv.onclick = function () {
-        var n = prompt(T.name); if (!n) return;
-        var L = load(); L.unshift({ n: n.slice(0, 30), p: f.querySelector('[name=period]:checked').value, f: from.value, t: to.value, a: f.querySelector('[name=a]').value });
-        try { localStorage.setItem(KEY, JSON.stringify(L.slice(0, 8))); } catch (e) {} paint();
+        var n = (prompt(T.name) || '').trim(); if (!n) return; var qa = f.querySelector('#rp-quick [aria-pressed=true]');
+        var L = load(); L = L.filter(function (x) { return x.n !== n.slice(0, 30); }); L.unshift({ n: n.slice(0, 30), q: qa ? qa.dataset.q : '', p: f.querySelector('[name=period]:checked').value, f: from.value, t: to.value, a: f.querySelector('[name=a]').value });
+        try { localStorage.setItem(KEY, JSON.stringify(L.slice(0, 8))); } catch (e) { alert(T.full); } paint();
       };
       paint();
+      var cc = document.getElementById('rp-cron-copy');
+      if (cc) cc.onclick = function () {
+        var el = document.getElementById('rp-cron'), ok = function () { cc.textContent = T.copied; };
+        var man = function () { var r = document.createRange(); r.selectNodeContents(el); var g = getSelection(); g.removeAllRanges(); g.addRange(r); if (document.execCommand('copy')) ok(); };
+        if (navigator.clipboard) navigator.clipboard.writeText(el.textContent).then(ok, man); else man();
+      };
       // المستلمين: عرض كل إيميل كـ chip وتعليم الغلط
       var rc = document.querySelector('[name=recipients]'), rb = document.getElementById('rp-rc');
       if (rc && rb) {

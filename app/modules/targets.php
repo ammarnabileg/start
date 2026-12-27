@@ -12,60 +12,82 @@ function tg_sources(): array
     return ['manual' => t('أضفتها'), 'inbound' => t('تواصلت معنا'), 'ai' => t('اقتراح الذكاء الاصطناعي'), 'apollo' => 'Apollo'];
 }
 
-/** دومين من إيميل شغل (مش جيميل وأمثاله) */
-function tg_email_domain(?string $email): string
+/** خدمات البريد العامة: نطاقها ليس نطاق شركة */
+function tg_free_mail(string $d): bool { return (bool)preg_match('/^(gmail|googlemail|hotmail|outlook|live|yahoo|ymail|rocketmail|icloud|me|mac|msn|aol|proton|protonmail|pm|yandex|mail|gmx|zoho|tutanota|fastmail|hey|qq|163|126)\.[a-z.]+$/', $d); }
+/** نطاق شركة سليم من نص أو رابط، أو '' (أرقام IP والأسماء المحلية وخدمات البريد العامة تُرفض) */
+function tg_domain(string $in): string
 {
-    $d = strtolower((string)substr(strrchr((string)$email, '@') ?: '', 1));
-    if ($d === '' || preg_match('/^(gmail|googlemail|hotmail|outlook|live|yahoo|icloud|me|msn|aol|proton|protonmail|yandex|mail|gmx)\./', $d)) return '';
+    $d = mb_strtolower(trim($in)); $d = (string)preg_replace('~^[a-z][a-z0-9+.-]*://~', '', $d); $d = (string)preg_replace('~[/?#].*$~s', '', $d); $d = (string)preg_replace('~^.*@~', '', $d); $d = (string)preg_replace('~:\d+$~', '', $d); $d = rtrim((string)preg_replace('~^www\.~', '', $d), '.');
+    if (preg_match('/[^\x20-\x7e]/', $d) && strpos($d, '.') && function_exists('idn_to_ascii')) $d = (string)(@idn_to_ascii($d, 0, INTL_IDNA_VARIANT_UTS46) ?: '');
+    if (strlen($d) > 190 || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})$/', $d) || preg_match('/\.(local|localhost|internal|test|example|invalid|lan)$/', $d)) return '';
     return $d;
 }
-
-/** الشركات اللي العملاء جايين منها من جوه المنصة ومش متسجلة لسه: بتتعمل وبتتربط بالعملاء. بيرجع عدد الشركات الجديدة */
-function tg_sync_inbound(int $max = 300): int
+/** نطاق من بريد عمل (ليس جيميل وأمثاله) */
+function tg_email_domain(?string $email): string
 {
-    $wid = (int)ws('id'); $pdo = db();
-    $st = $pdo->prepare("SELECT id, company, email FROM crm_leads WHERE workspace_id = ? AND company_id IS NULL AND ((company IS NOT NULL AND TRIM(company) <> '') OR email LIKE '%@%') ORDER BY id DESC LIMIT " . max(1, $max));
-    $st->execute([$wid]);
-    $find = $pdo->prepare('SELECT id FROM crm_companies WHERE workspace_id = ? AND (ext_id = ? OR (? <> \'\' AND domain = ?) OR LOWER(name) = LOWER(?)) LIMIT 1');
-    $ins = $pdo->prepare('INSERT INTO crm_companies (workspace_id, ext_id, name, domain, source, first_batch, last_batch) VALUES (?, ?, ?, ?, \'inbound\', 0, 0)');
-    $link = $pdo->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ?');
-    $new = 0;
-    foreach ($st->fetchAll() as $l) {
-        $name = trim((string)$l['company']); $dom = tg_email_domain($l['email']);
-        if ($name === '' && $dom === '') continue;
-        if ($name === '') $name = $dom;
-        $ext = $dom !== '' ? 'dom:' . $dom : 'name:' . md5(mb_strtolower($name));
-        $find->execute([$wid, $ext, $dom, $dom, $name]); $cid = (int)$find->fetchColumn();
-        if (!$cid) { $ins->execute([$wid, $ext, mb_substr($name, 0, 255), $dom ?: null]); $cid = (int)$pdo->lastInsertId(); $new++; }
-        $link->execute([$cid, (int)$l['id'], $wid]);
-    }
-    return $new;
+    $d = tg_domain((string)substr(strrchr((string)$email, '@') ?: '', 1)); return $d === '' || tg_free_mail($d) ? '' : $d;
 }
 
-/** إضافة يدوية: دومين (Apollo بيكمّل البيانات لو مربوط) أو اسم شركة مالهاش موقع. بيرجع ['id' => , 'dup' => bool] */
-function tg_add(string $in): array
+/** شركات العملاء الذين تواصلوا من داخل المنصة ولم تُسجَّل بعد: تُنشأ وتُربط بهم. يرجع عدد الشركات الجديدة. قفل واحد حتى لا تتكرر الشركات عند فتح صفحتين معًا. */
+function tg_sync_inbound(int $max = 300): int
 {
-    $wid = (int)ws('id'); $in = trim($in);
-    if ($in === '') throw new RuntimeException(t('اكتب دومين الشركة أو اسمها.'));
-    $d = strtolower(preg_replace('#[/?\#].*$#', '', preg_replace('#^(https?://)?(www\.)?#i', '', $in)));
-    if (preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) {
-        $st = db()->prepare('SELECT id FROM crm_companies WHERE workspace_id = ? AND (domain = ? OR ext_id = ?) LIMIT 1'); $st->execute([$wid, $d, 'dom:' . $d]);
-        if ($id = (int)$st->fetchColumn()) return ['id' => $id, 'dup' => true];
+    $wid = (int)ws('id'); $pdo = db(); $lk = 'tg_in_' . $wid;
+    try { $g = $pdo->prepare('SELECT GET_LOCK(?, 0)'); $g->execute([$lk]); if ((string)$g->fetchColumn() === '0') return 0; } catch (Throwable $e) {}
+    try {
+        $st = $pdo->prepare("SELECT id, company, email FROM crm_leads WHERE workspace_id = ? AND company_id IS NULL AND ((company IS NOT NULL AND TRIM(company) <> '') OR email LIKE '%@%') ORDER BY id DESC LIMIT " . max(1, $max));
+        $st->execute([$wid]);
+        // المطابقة بالاسم فقط إن لم يكن للشركتين نطاقان مختلفان: شركتان بنفس الاسم لا تندمجان
+        $find = $pdo->prepare("SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND (ext_id = ? OR (? <> '' AND domain = ?) OR (LOWER(name) = LOWER(?) AND (? = '' OR domain IS NULL OR domain = ''))) ORDER BY (domain = ?) DESC, id LIMIT 1");
+        $ins = $pdo->prepare("INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, source, first_batch, last_batch) VALUES (?, ?, ?, ?, 'inbound', 0, 0)");
+        $link = $pdo->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL');
+        $new = 0;
+        foreach ($st->fetchAll() as $l) {
+            $name = mb_substr(trim((string)$l['company']), 0, 255); $dom = tg_email_domain($l['email']);
+            if (mb_strlen($name) < 2 && $dom === '') continue;
+            if (mb_strlen($name) < 2) $name = $dom;
+            $ext = $dom !== '' ? tg_ext($dom) : 'name:' . md5(mb_strtolower($name)); $args = [$wid, $ext, $dom, $dom, $name, $dom, $dom];
+            $find->execute($args); $c = $find->fetch() ?: null;
+            if (!$c) { $ins->execute([$wid, $ext, $name, $dom ?: null]); if ($ins->rowCount()) $new++; $find->execute($args); $c = $find->fetch() ?: null; }
+            elseif ($dom !== '' && (string)$c['domain'] === '') $pdo->prepare('UPDATE crm_companies SET domain = ?, enriched_at = NULL WHERE id = ? AND workspace_id = ?')->execute([$dom, (int)$c['id'], $wid]);
+            if ($c) $link->execute([(int)$c['id'], (int)$l['id'], $wid]);
+        }
+        return $new;
+    } finally { try { $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lk]); } catch (Throwable $e) {} }
+}
+/** معرّف الشركة من نطاقها (الخانة 64 حرفًا: القص كان يخلط نطاقين طويلين) */
+function tg_ext(string $dom): string { return strlen($dom) <= 60 ? 'dom:' . $dom : 'dom:' . sha1($dom); }
+
+/** الشركة موجودة: لو كانت محذوفة من القائمة نعيدها */
+function tg_back(array $c): array
+{
+    if ((int)$c['hidden']) db()->prepare('UPDATE crm_companies SET hidden = 0 WHERE id = ? AND workspace_id = ?')->execute([(int)$c['id'], (int)ws('id')]);
+    return ['id' => (int)$c['id'], 'dup' => !(int)$c['hidden'], 'back' => (bool)(int)$c['hidden']];
+}
+/** إضافة يدوية: نطاق (Apollo يكمّل البيانات لو كان متصلًا و$apollo مسموح) أو اسم شركة بلا موقع. يرجع ['id', 'dup', 'back'] */
+function tg_add(string $in, bool $apollo = true): array
+{
+    $wid = (int)ws('id'); $in = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $in));
+    if ($in === '') throw new CrmException(t('اكتب نطاق الشركة أو اسمها.'));
+    if (mb_strlen($in) > 255) throw new CrmException(t('النص طويل جدًا. اكتب نطاق الشركة أو اسمها فقط.'));
+    $d = tg_domain($in); $by = function (string $w, array $a) use ($wid) { $st = db()->prepare("SELECT id, hidden FROM crm_companies WHERE workspace_id = ? AND ($w) ORDER BY hidden, id LIMIT 1"); $st->execute(array_merge([$wid], $a)); return $st->fetch() ?: null; };
+    if ($d === '' && preg_match('~^(https?://|www\.)|^\d{1,3}(\.\d{1,3}){3}$~i', $in)) throw new CrmException(t('هذا ليس نطاق شركة صحيحًا. اكتبه مثل: company.com'));
+    if ($d !== '') {
+        if (tg_free_mail($d)) throw new CrmException(t('هذا نطاق بريد عام، وليس نطاق شركة.'));
+        if ($c = $by('domain = ? OR ext_id = ?', [$d, tg_ext($d)])) return tg_back($c);
         $o = [];
-        if (function_exists('crm_has_key') && crm_has_key()) { try { $o = (array)(crm_api('/organizations/enrich', ['domain' => $d], null, 'GET')['organization'] ?? []); } catch (Throwable $e) { $o = []; } }
-        $ext = !empty($o['id']) ? (string)$o['id'] : 'dom:' . $d;
-        $st = db()->prepare('SELECT id FROM crm_companies WHERE workspace_id = ? AND ext_id = ? LIMIT 1'); $st->execute([$wid, $ext]);
-        if ($id = (int)$st->fetchColumn()) return ['id' => $id, 'dup' => true];
-        db()->prepare('INSERT INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, logo, linkedin, phone, source, first_batch, last_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'manual\', 0, 0)')
-            ->execute([$wid, mb_substr($ext, 0, 64), mb_substr((string)($o['name'] ?? $d), 0, 255), $d, ($o['industry'] ?? '') ?: null, isset($o['estimated_num_employees']) ? (int)$o['estimated_num_employees'] : null,
-                ($o['city'] ?? '') ?: null, ($o['country'] ?? '') ?: null, ($o['logo_url'] ?? '') ?: null, ($o['linkedin_url'] ?? '') ?: null, crm_org_phone($o) ?: null]);
-        return ['id' => (int)db()->lastInsertId(), 'dup' => false];
+        if ($apollo && function_exists('crm_has_key') && crm_has_key()) { try { $o = (array)(crm_api('/organizations/enrich', ['domain' => $d], null, 'GET')['organization'] ?? []); } catch (Throwable $e) { error_log('tg_add enrich: ' . $e->getMessage()); $o = []; } }
+        $ext = !empty($o['id']) ? mb_substr((string)$o['id'], 0, 64) : tg_ext($d);
+        if ($c = $by('ext_id = ?', [$ext])) return tg_back($c);
+        $s = function ($k, $n) use ($o) { return is_scalar($o[$k] ?? null) && (string)$o[$k] !== '' ? mb_substr((string)$o[$k], 0, $n) : null; };
+        db()->prepare('INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, logo, linkedin, phone, source, first_batch, last_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'manual\', 0, 0)')
+            ->execute([$wid, $ext, $s('name', 255) ?? $d, $d, $s('industry', 160), isset($o['estimated_num_employees']) ? max(0, (int)$o['estimated_num_employees']) : null, $s('city', 120), $s('country', 120), $s('logo_url', 500), $s('linkedin_url', 500), mb_substr((string)crm_org_phone($o), 0, 40) ?: null]);
+        $c = $by('ext_id = ?', [$ext]); if (!$c) throw new RuntimeException('tg insert'); return ['id' => (int)$c['id'], 'dup' => false, 'back' => false];
     }
-    $name = mb_substr(preg_replace('/\s+/u', ' ', $in), 0, 255);
-    $st = db()->prepare('SELECT id FROM crm_companies WHERE workspace_id = ? AND LOWER(name) = LOWER(?) LIMIT 1'); $st->execute([$wid, $name]);
-    if ($id = (int)$st->fetchColumn()) return ['id' => $id, 'dup' => true];
-    db()->prepare('INSERT INTO crm_companies (workspace_id, ext_id, name, source, first_batch, last_batch) VALUES (?, ?, ?, \'manual\', 0, 0)')->execute([$wid, 'name:' . md5(mb_strtolower($name)), $name]);
-    return ['id' => (int)db()->lastInsertId(), 'dup' => false];
+    $name = trim((string)preg_replace('/\s+/u', ' ', $in)); if (mb_strlen($name) < 2 || !preg_match('/[\p{L}\p{N}]{2}/u', $name)) throw new CrmException(t('اكتب اسم الشركة كاملًا.'));
+    if ($c = $by('LOWER(name) = LOWER(?)', [$name])) return tg_back($c);
+    $ext = 'name:' . md5(mb_strtolower($name));
+    db()->prepare('INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, source, first_batch, last_batch) VALUES (?, ?, ?, \'manual\', 0, 0)')->execute([$wid, $ext, $name]);
+    $c = $by('ext_id = ?', [$ext]); if (!$c) throw new RuntimeException('tg insert'); return ['id' => (int)$c['id'], 'dup' => false, 'back' => false];
 }
 
 /** ملخص قاعدة المعرفة اللي الذكاء الاصطناعي بيحلله */
@@ -87,10 +109,10 @@ function tg_kb_brief(): string
  */
 function tg_ai_suggest(int $page = 1): array
 {
-    if (!function_exists('crm_has_key') || !crm_has_key()) throw new RuntimeException(t('اقتراح الشركات محتاج Apollo مربوط من التكاملات.'));
-    if (!function_exists('ai_connection') || !ai_connection()) throw new RuntimeException(t('اقتراح الشركات محتاج مزود ذكاء اصطناعي مربوط من التكاملات.'));
+    if (!function_exists('crm_has_key') || !crm_has_key()) throw new CrmException(t('اقتراح الشركات يحتاج إلى ربط Apollo من التكاملات.'));
+    if (!function_exists('ai_connection') || !ai_connection()) throw new CrmException(t('اقتراح الشركات يحتاج إلى ربط مزوّد ذكاء اصطناعي من التكاملات.'));
     $brief = tg_kb_brief();
-    if (mb_strlen($brief) < 60) throw new RuntimeException(t('قاعدة المعرفة ناقصة. كمّل "عن الشركة" و"الخدمات" و"الجمهور المستهدف" الأول.'));
+    if (mb_strlen($brief) < 60) throw new CrmException(t('قاعدة المعرفة ناقصة. أكمل أقسام «عن الشركة» و«الخدمات» و«الجمهور المستهدف» أولًا.'));
     $wid = (int)ws('id');
     $icp = json_decode((string)setting('tg_icp_' . $wid, ''), true);
     if (!is_array($icp) || ($icp['kb'] ?? '') !== md5($brief)) {
@@ -98,9 +120,9 @@ function tg_ai_suggest(int $page = 1): array
             ['role' => 'user', 'content' => $brief]], 400, 'crm');
         $txt = (string)($r['text'] ?? ''); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
         $j = json_decode($txt, true);
-        if (!is_array($j) || empty($j['keywords'])) throw new RuntimeException(t('الذكاء الاصطناعي مارجّعش مواصفات واضحة. جرّب تاني.'));
+        if (!is_array($j) || empty($j['keywords'])) throw new CrmException(t('لم يُرجع الذكاء الاصطناعي مواصفات واضحة. حاول مرة أخرى.'));
         $icp = ['keywords' => implode(', ', array_slice(array_map('strval', (array)$j['keywords']), 0, 6)), 'locations' => array_slice(array_map('strval', (array)($j['locations'] ?? [])), 0, 5),
-            'sizes' => array_slice(array_map('strval', (array)($j['sizes'] ?? [])), 0, 4), 'why' => mb_substr((string)($j['why'] ?? ''), 0, 240), 'kb' => md5($brief), 'page' => 1];
+            'sizes' => array_slice(array_map('strval', (array)($j['sizes'] ?? [])), 0, 4), 'why' => mb_substr(is_scalar($j['why'] ?? '') ? (string)($j['why'] ?? '') : '', 0, 240), 'kb' => md5($brief), 'page' => 1];
         log_activity('ai.targets', $icp['keywords']);
     }
     $prefs = crm_prefs(); $batch = (int)$prefs['batch'] + 1;
@@ -119,9 +141,9 @@ function tg_ai_suggest(int $page = 1): array
  */
 function tg_ai_suggest_free(int $n = 10): array
 {
-    if (!function_exists('ai_connection') || !ai_connection()) throw new RuntimeException(t('اقتراح الشركات محتاج مزود ذكاء اصطناعي مربوط من التكاملات.'));
+    if (!function_exists('ai_connection') || !ai_connection()) throw new CrmException(t('اقتراح الشركات يحتاج إلى ربط مزوّد ذكاء اصطناعي من التكاملات.'));
     $brief = tg_kb_brief();
-    if (mb_strlen($brief) < 60) throw new RuntimeException(t('قاعدة المعرفة ناقصة. كمّل "عن الشركة" و"الخدمات" و"الجمهور المستهدف" الأول.'));
+    if (mb_strlen($brief) < 60) throw new CrmException(t('قاعدة المعرفة ناقصة. أكمل أقسام «عن الشركة» و«الخدمات» و«الجمهور المستهدف» أولًا.'));
     $wid = (int)ws('id'); $n = max(3, min(20, $n));
     // دومينات موجودة بالفعل عشان الـ AI مايكررهاش
     $have = [];
@@ -129,7 +151,7 @@ function tg_ai_suggest_free(int $n = 10): array
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $d) $have[strtolower((string)$d)] = 1;
     $country = function_exists('cx_name') ? cx_name() : '';
     $avoid = $have ? ("\nAvoid these already-known domains: " . implode(', ', array_slice(array_keys($have), 0, 40))) : '';
-    $sys = 'TARGET_COMPANIES_JSON. You are a B2B sales researcher. From the company profile below, list REAL, currently-operating companies that are likely CUSTOMERS (buyers) for this company - not competitors'
+    $st = null; $sys = 'TARGET_COMPANIES_JSON. You are a B2B sales researcher. From the company profile below, list REAL, currently-operating companies that are likely CUSTOMERS (buyers) for this company - not competitors'
         . ($country ? (', focused on the ' . $country . ' market') : '') . '. Each must have a real website. '
         . 'Return ONLY JSON: {"companies":[{"name":"...","domain":"example.com","why":"short Arabic reason"}]} with ' . $n . ' items. '
         . 'domain = bare registrable domain only (no https, no www, no path). No duplicates, no made-up domains.' . $avoid;
@@ -137,13 +159,11 @@ function tg_ai_suggest_free(int $n = 10): array
     $txt = (string)($r['text'] ?? ''); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
     $j = json_decode($txt, true);
     $items = is_array($j) ? (array)($j['companies'] ?? []) : [];
-    if (!$items) throw new RuntimeException(t('الذكاء الاصطناعي مارجّعش شركات واضحة. جرّب تاني أو كمّل قاعدة المعرفة.'));
+    if (!$items) throw new CrmException(t('لم يُرجع الذكاء الاصطناعي شركات واضحة. حاول مرة أخرى، أو أكمل قاعدة المعرفة.'));
     $added = 0; $seen = []; $why = '';
     foreach ($items as $it) {
         if (!is_array($it)) continue;
-        $dom = strtolower(trim((string)($it['domain'] ?? '')));
-        $dom = preg_replace('#^(https?://)?(www\.)?#i', '', (string)$dom); $dom = preg_replace('#[/?\#].*$#', '', (string)$dom);
-        if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', (string)$dom)) continue;
+        $dom = tg_domain(is_scalar($it['domain'] ?? '') ? (string)($it['domain'] ?? '') : ''); if ($dom === '' || tg_free_mail($dom)) continue;
         if (isset($have[$dom]) || isset($seen[$dom])) continue;
         $seen[$dom] = 1;
         try {
@@ -159,15 +179,27 @@ function tg_ai_suggest_free(int $n = 10): array
     return ['added' => $added, 'why' => $why];
 }
 
-/** كل الشركات المستهدفة مع عدد الأشخاص المعروفين وبياناتهم */
-function tg_list(): array
+/** الاقتراح مرة واحدة في الوقت نفسه: ضغطتان كانتا تصرفان الرصيد مرتين */
+function tg_suggest_once(): array
 {
-    $st = db()->prepare("SELECT c.*, COUNT(l.id) people_n, SUM(l.phone IS NOT NULL AND l.phone <> '') phones, SUM(l.email IS NOT NULL AND l.email <> '') emails,
-        SUM(l.stage = 'won') won_n, SUM(l.stage IN ('contacted','qualified')) warm_n, COALESCE(SUM(l.deal_value), 0) deal_sum, MAX(l.last_contact_at) last_at
-        FROM crm_companies c LEFT JOIN crm_leads l ON l.company_id = c.id AND l.workspace_id = c.workspace_id
-        WHERE c.workspace_id = ? AND c.hidden = 0 GROUP BY c.id ORDER BY c.id DESC LIMIT 1000");
+    $lk = 'tg_ai_' . (int)ws('id'); $g = db()->prepare('SELECT GET_LOCK(?, 0)'); $g->execute([$lk]);
+    if ((string)$g->fetchColumn() === '0') throw new CrmException(t('اقتراح آخر قيد التنفيذ الآن. انتظر حتى ينتهي.'));
+    try { return function_exists('crm_has_key') && crm_has_key() ? tg_ai_suggest() : tg_ai_suggest_free(); }
+    finally { try { db()->prepare('SELECT RELEASE_LOCK(?)')->execute([$lk]); } catch (Throwable $e) {} }
+}
+
+/** كل الشركات المستهدفة مع أشخاصها. $owner: أرقام عملاء هذا العضو وغير المسندين فقط (null = الكل) */
+function tg_list(?int $owner = null, int $max = 2000): array
+{
+    $own = $owner === null ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')';
+    $st = db()->prepare("SELECT c.id, c.name, c.domain, c.industry, c.employees, c.city, c.country, c.logo, c.source, c.enriched_at, COUNT(l.id) people_n, SUM(IF(l.phone IS NOT NULL AND l.phone <> '', 1, 0)) phones, SUM(IF(l.email IS NOT NULL AND l.email <> '', 1, 0)) emails,
+        SUM(IF(l.stage = 'won', 1, 0)) won_n, SUM(IF(l.stage = 'contacted', 1, 0)) talk_n, SUM(IF(l.stage = 'lost', 1, 0)) lost_n, SUM(IF(l.stage IS NOT NULL AND l.stage NOT IN ('new','contacted','won','lost'), 1, 0)) warm_n, COALESCE(SUM(IF(l.stage <> 'lost', l.deal_value, 0)), 0) deal_sum
+        FROM crm_companies c LEFT JOIN crm_leads l ON l.company_id = c.id AND l.workspace_id = c.workspace_id$own
+        WHERE c.workspace_id = ? AND c.hidden = 0 GROUP BY c.id ORDER BY c.id DESC LIMIT " . max(1, $max));
     $st->execute([(int)ws('id')]); return $st->fetchAll();
 }
+function tg_total(): int { $st = db()->prepare('SELECT COUNT(*) FROM crm_companies WHERE workspace_id = ? AND hidden = 0'); $st->execute([(int)ws('id')]); return (int)$st->fetchColumn(); }
+function tg_removed(int $n = 100): array { $st = db()->prepare('SELECT id, name, domain FROM crm_companies WHERE workspace_id = ? AND hidden = 1 ORDER BY id DESC LIMIT ' . $n); $st->execute([(int)ws('id')]); return $st->fetchAll(); }
 
 /** أهم الأشخاص في الشركة من Apollo (من غير كشف)، 5 في الصفحة */
 function tg_people(array $co, int $page = 1): array
@@ -289,18 +321,20 @@ function tg_capture_all(Zernio $z, int $max = 300): int
  * تكميل بيانات شركة: Apollo بالدومين (المجال، الحجم، المكان، اللوجو، لينكدإن، التليفون)، ولو مفيش: من موقع الشركة نفسه
  * (الاسم، اللوجو، الوصف). بيكمّل الفاضي بس، وبيسجل إنه اتجرب عشان مايتكررش. بيرجع الشركة بعد التحديث.
  */
-function tg_enrich(array $co): array
+function tg_enrich(array $co, bool $apollo = true): array
 {
     $wid = (int)ws('id'); $dom = trim((string)$co['domain']); $set = []; $v = [];
-    $fill = function (string $col, $val) use ($co, &$set, &$v) { if ($val === null || $val === '' || (isset($co[$col]) && $co[$col] !== null && $co[$col] !== '')) return; $set[] = "$col = ?"; $v[] = $val; };
-    if ($dom !== '' && function_exists('crm_has_key') && crm_has_key()) {
-        try { $o = (array)(crm_api('/organizations/enrich', ['domain' => $dom], null, 'GET')['organization'] ?? []); } catch (Throwable $e) { $o = []; }
+    $mx = ['industry' => 160, 'city' => 120, 'country' => 120, 'logo' => 500, 'linkedin' => 500, 'phone' => 40, 'about' => 500];
+    $fill = function (string $col, $val) use ($co, &$set, &$v, $mx) { if (is_string($val) && isset($mx[$col])) $val = mb_substr($val, 0, $mx[$col]); if ($val === null || $val === '' || (isset($co[$col]) && $co[$col] !== null && $co[$col] !== '')) return; $set[] = "$col = ?"; $v[] = $val; };
+    if ($apollo && $dom !== '' && function_exists('crm_has_key') && crm_has_key()) {
+        try { $o = (array)(crm_api('/organizations/enrich', ['domain' => $dom], null, 'GET')['organization'] ?? []); } catch (Throwable $e) { error_log('tg_enrich: ' . $e->getMessage()); $o = []; }
         if ($o) {
             if (($co['name'] === $dom || $co['name'] === '' ) && !empty($o['name'])) { $set[] = 'name = ?'; $v[] = mb_substr((string)$o['name'], 0, 255); }
             $fill('industry', $o['industry'] ?? null); $fill('employees', isset($o['estimated_num_employees']) ? (int)$o['estimated_num_employees'] : null);
             $fill('city', $o['city'] ?? null); $fill('country', $o['country'] ?? null); $fill('logo', $o['logo_url'] ?? null); $fill('linkedin', $o['linkedin_url'] ?? null);
             $fill('phone', crm_org_phone($o)); $fill('about', mb_substr(trim((string)($o['short_description'] ?? '')), 0, 500));
-            if (!empty($o['id']) && strpos((string)$co['ext_id'], 'dom:') === 0) { $set[] = 'ext_id = ?'; $v[] = mb_substr((string)$o['id'], 0, 64); }
+            $dq = db()->prepare('SELECT 1 FROM crm_companies WHERE workspace_id = ? AND ext_id = ? AND id <> ?'); if (!empty($o['id'])) $dq->execute([$wid, mb_substr((string)$o['id'], 0, 64), (int)$co['id']]); // المعرّف مستخدم لشركة أخرى: الحفظ كان يفشل كله
+            if (!empty($o['id']) && strpos((string)$co['ext_id'], 'dom:') === 0 && !$dq->fetchColumn()) { $set[] = 'ext_id = ?'; $v[] = mb_substr((string)$o['id'], 0, 64); }
         }
     }
     if ($dom !== '' && (empty($co['logo']) || empty($co['about'])) && !in_array('logo = ?', $set, true) && function_exists('safe_fetch')) {
@@ -328,14 +362,13 @@ function tg_enrich_due(int $max = 8): int
     return $n;
 }
 
-/** حالات الشركة المستهدفة حسب أشخاصها: [الاسم، لون] */
+/** حالات الشركة المستهدفة حسب مراحل أشخاصها: [الاسم، لون]. المراحل المخصصة تُحسب اهتمامًا */
 function tg_statuses(): array
 {
-    return ['won' => [t('عميل'), 'bg-lime-100 text-lime-800'], 'warm' => [t('مهتمة'), 'bg-amber-50 text-amber-800'], 'talk' => [t('اتواصلنا'), 'bg-brand-50 text-brand-700'], 'new' => [t('جديدة'), 'bg-ink-100 text-ink-600']];
+    return ['won' => [t('عميل'), 'bg-lime-100 text-lime-800'], 'warm' => [t('مهتمة'), 'bg-amber-50 text-amber-800'], 'talk' => [t('تم التواصل'), 'bg-brand-50 text-brand-700'], 'new' => [t('جديدة'), 'bg-ink-100 text-ink-600'], 'lost' => [t('غير مناسبة'), 'bg-ink-100 text-ink-500']];
 }
 function tg_status(array $r): string
 {
-    if ((int)$r['won_n']) return 'won';
-    if ((int)$r['warm_n']) return 'warm';
-    return (int)$r['people_n'] ? 'talk' : 'new';
+    if ((int)$r['won_n']) return 'won'; if ((int)$r['warm_n']) return 'warm'; if ((int)$r['talk_n']) return 'talk';
+    return (int)$r['people_n'] && (int)$r['lost_n'] === (int)$r['people_n'] ? 'lost' : 'new';
 }

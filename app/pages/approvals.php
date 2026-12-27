@@ -125,13 +125,13 @@ $apReject = function (array $r, string $note) use ($uid, $apDrop, $apTell, $apLo
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? ''); $back = url('approvals', array_filter(['st' => (string)($_GET['st'] ?? ''), 'n' => (int)($_GET['n'] ?? 0) > 1 ? (int)$_GET['n'] : '']));
-    $one = function (int $id, string $status) use ($wid) { $st = db()->prepare('SELECT * FROM post_approvals WHERE id = ? AND workspace_id = ? AND status = ?'); $st->execute([$id, $wid, $status]); return $st->fetch() ?: null; };
+    $one = function (int $id, string $status) use ($wid) { $st = db()->prepare('SELECT * FROM post_approvals WHERE id = ? AND workspace_id = ? AND status = ?' . acc_approvals_sql($wid)); $st->execute([$id, $wid, $status]); return $st->fetch() ?: null; };
     $custom = (array)($_POST['custom'] ?? []); $noDel = t('تعذّر حذف المسودة الأصلية؛ احذفها من صفحة المنشورات حتى لا تتكرر.');
     if ($a === 'toggle') {
         if (!$mgr) { flash('error', t('ليست لديك صلاحية.')); redirect($back); }
         $onNew = !empty($_POST['on']); $was = setting('post_approval_' . $wid, '0') === '1'; save_setting('post_approval_' . $wid, $onNew ? '1' : '0');
         if ($onNew !== $was) log_activity('settings.update', 'post approval: ' . ($was ? 'on' : 'off') . ' → ' . ($onNew ? 'on' : 'off'));
-        $pn = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status = 'pending'"); $pn->execute([$wid]); $pn = (int)$pn->fetchColumn();
+        $pn = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status = 'pending'" . acc_approvals_sql($wid, 'id', true)); $pn->execute([$wid]); $pn = (int)$pn->fetchColumn();
         flash('success', $onNew ? t('فُعّلت الموافقة المسبقة.') : ($pn ? t('أُوقفت الموافقة المسبقة. ما زالت هناك طلبات معلّقة (%s) تحتاج قرارك.', $pn) : t('أُوقفت الموافقة المسبقة.')));
         redirect($back);
     }
@@ -220,7 +220,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 if ($uid && (string)setting('u_lang_' . $uid, '') !== lang()) { try { save_setting('u_lang_' . $uid, lang()); } catch (Throwable $e) {} } // لغة إشعاراته
 $fst = (string)($_GET['st'] ?? ''); if (!in_array($fst, ['pending', 'approved', 'rejected', 'withdrawn'], true)) $fst = '';
-$scope = 'a.workspace_id = ?' . ($mgr ? '' : ' AND a.user_id = ' . $uid);
+$scope = 'a.workspace_id = ?' . ($mgr ? '' : ' AND a.user_id = ' . $uid) . acc_approvals_sql($wid, 'a.id');
 $cq = db()->prepare("SELECT a.status, COUNT(*) n FROM post_approvals a WHERE $scope GROUP BY a.status"); $cq->execute([$wid]);
 $cnt = ['pending' => 0, 'approved' => 0, 'rejected' => 0, 'withdrawn' => 0]; foreach ($cq->fetchAll() as $c) { $k = $c['status'] === 'approving' ? 'pending' : $c['status']; if (isset($cnt[$k])) $cnt[$k] += (int)$c['n']; }
 $lim = 30; $pages = max(1, (int)ceil(($fst === '' ? array_sum($cnt) : $cnt[$fst]) / $lim)); $pg = max(1, min($pages, (int)($_GET['n'] ?? 1)));

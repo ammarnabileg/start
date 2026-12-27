@@ -4,51 +4,65 @@ if (current_user()) {
 }
 
 $invRow = null;
-if (!empty($_SESSION['invite_token'])) { $ist = db()->prepare('SELECT email FROM workspace_invites WHERE token = ? AND expires_at > NOW()'); $ist->execute([(string)$_SESSION['invite_token']]); $invRow = $ist->fetch() ?: null; if (!$invRow) unset($_SESSION['invite_token']); }
-$open = (setting('allow_signup', '1') === '1' || $invRow) && setting('maintenance', '0') !== '1';
-$old = ['name' => '', 'email' => ''];
+if (!empty($_SESSION['invite_token'])) {
+    // دعوة شركة محذوفة أو موقوفة لا تفتح التسجيل المغلق
+    $ist = db()->prepare("SELECT i.email, w.name AS ws_name FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id AND COALESCE(w.status, 'active') = 'active' WHERE i.token = ? AND i.expires_at > NOW()");
+    $ist->execute([(string)$_SESSION['invite_token']]); $invRow = $ist->fetch() ?: null;
+    if (!$invRow) unset($_SESSION['invite_token']);
+}
+$maint = setting('maintenance', '0') === '1'; $openSignup = setting('allow_signup', '1') === '1';
+$open = ($openSignup || $invRow) && !$maint;
+$old = (array)($_SESSION['reg_old'] ?? []) + ['name' => '', 'email' => strtolower(trim((string)($invRow['email'] ?? '')))]; unset($_SESSION['reg_old']);
 
-if ($open && $_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$open) redirect(url('register'));
     $pdo = db();
-    $old['name'] = trim((string)($_POST['name'] ?? ''));
-    $old['email'] = strtolower(trim((string)($_POST['email'] ?? '')));
-    if (setting('allow_signup', '1') !== '1' && $invRow && trim((string)($invRow['email'] ?? '')) !== '' && strtolower(trim((string)$invRow['email'])) !== $old['email']) { flash('error', t('هذه الدعوة مخصصة لبريد إلكتروني آخر. سجّل بنفس البريد الذي وصلته الدعوة.')); redirect(url('register')); }
-    $pass = (string)($_POST['password'] ?? '');
+    $old = ['name' => trim(preg_replace('/[\p{C}<>\s]+/u', ' ', in_str($_POST, 'name', 120))), 'email' => strtolower(in_str($_POST, 'email', 200))];
+    $_SESSION['reg_old'] = $old;
+    $inviteMail = strtolower(trim((string)($invRow['email'] ?? '')));
+    $pass = in_pass('password');
     $errors = [];
-    if (too_many_attempts($pdo)) $errors[] = t('محاولات كتير. استنى 15 دقيقة.');
-    if ($old['name'] === '') $errors[] = t('اكتب اسمك.');
-    if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL)) $errors[] = t('الإيميل مش صحيح.');
-    if (mb_strlen($pass) < 8) $errors[] = t('كلمة السر لازم تكون 8 حروف على الأقل.');
-    elseif ($pwe = pwned_password_error($pass)) $errors[] = $pwe;
-    if ($pass !== (string)($_POST['password2'] ?? '')) $errors[] = t('كلمتين السر مش متطابقين.');
-    if (!$errors) {
-        $st = $pdo->prepare("SELECT 1 FROM users WHERE email = ?");
-        $st->execute([$old['email']]);
-        if ($st->fetchColumn()) {
-            // منحاولش نقول "الإيميل موجود" بشكل يسهّل التخمين، بس لازم نوجهه للدخول
-            record_failed_attempt($pdo);
-            $errors[] = t('فيه حساب بالإيميل ده. سجل دخول بدل ما تعمل حساب جديد.');
-        }
+    if (too_many_attempts($pdo) || throttle_count('reg', client_ip(), 60) >= 10) $errors[] = t('محاولات كتير. استنى 15 دقيقة.');
+    else {
+        if (!$openSignup && $inviteMail !== '' && $inviteMail !== $old['email']) $errors[] = t('هذه الدعوة مخصصة لبريد إلكتروني آخر. سجّل بنفس البريد الذي وصلته الدعوة.');
+        if ($old['name'] === '') $errors[] = t('اكتب اسمك.');
+        if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || strlen($old['email']) > 190) $errors[] = t('الإيميل مش صحيح.');
+        if ($pass !== in_pass('password2')) $errors[] = t('كلمتين السر مش متطابقين.');
+        elseif ($old['email'] !== '' && strcasecmp($pass, $old['email']) === 0) $errors[] = t('لا تستخدم بريدك الإلكتروني ككلمة مرور.');
+        elseif (!$errors && ($pe = password_rule_error($pass))) $errors[] = $pe; // الفحص الخارجي بعد صحة بقية البيانات فقط
+        elseif ($errors && mb_strlen($pass) < 8) $errors[] = t('كلمة السر لازم تكون 8 حروف على الأقل.');
     }
     if (!$errors) {
-        $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")
-            ->execute([mb_substr($old['name'], 0, 120), $old['email'], password_hash($pass, PASSWORD_DEFAULT)]);
-        $uid = (int)$pdo->lastInsertId();
-        // لا تُسلَّم الدعوات هنا: البريد لم يُثبت بعد. رابط الدعوة المرسل إلى البريد هو الإثبات، وتبقى الدعوة حتى يفتحه
-        session_regenerate_id(true);
-        $_SESSION['uid'] = $uid;
-        try { $pdo->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'register')")->execute([$uid]); } catch (Throwable $e) {} // current_user() متخزن null من أول الصفحة
-        if (empty($_SESSION['invite_token'])) {
-            redirect(url('workspaces'));
+        // رسالة لا تجزم بوجود حساب بهذا البريد، وكل محاولة على بريد مسجّل تُحسب على العنوان
+        $taken = t('تعذّر إنشاء حساب بهذا البريد. إن كان لديك حساب فسجّل الدخول، أو استعد كلمة المرور.');
+        $st = $pdo->prepare("SELECT 1 FROM users WHERE email = ?");
+        $st->execute([$old['email']]); $exists = (bool)$st->fetchColumn();
+        $hash = password_hash($pass, PASSWORD_DEFAULT); // قبل الفرع: زمن الرد واحد في الحالتين
+        $uid = 0;
+        if (!$exists) {
+            try {
+                $pdo->prepare("INSERT INTO users (name, email, password_hash, role, last_login_at) VALUES (?, ?, ?, 'user', NOW())")->execute([$old['name'], $old['email'], $hash]);
+                $uid = (int)$pdo->lastInsertId();
+            } catch (PDOException $e) { if ((string)$e->getCode() !== '23000') { error_log('register: ' . $e->getMessage()); $taken = t('تعذّر إنشاء الحساب. حاول مرة أخرى.'); } } // ضغطتان في اللحظة نفسها
         }
-        after_login_redirect();
+        if ($uid) {
+            throttle_hit('reg', client_ip());
+            // لا تُسلَّم الدعوات هنا: البريد لم يُثبت بعد. رابط الدعوة المرسل إلى البريد هو الإثبات، وتبقى الدعوة حتى يفتحه
+            unset($_SESSION['reg_old']); session_login($uid); device_remember($old['email']);
+            try { $pdo->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'register')")->execute([$uid]); } catch (Throwable $e) {} // current_user() متخزن null من أول الصفحة
+            if (empty($_SESSION['invite_token'])) redirect(url('workspaces'));
+            after_login_redirect();
+        }
+        record_failed_attempt($pdo);
+        $errors[] = $taken;
     }
     foreach ($errors as $m) flash('error', $m);
+    redirect(url('register'));
 }
 
-auth_page(t('حساب جديد'), function () use ($open, $old) {
+auth_page(t('حساب جديد'), function () use ($open, $old, $maint) {
     if (!$open): ?>
-      <div class="auth-alert auth-alert--warn" role="status"><?= ui_icon('lock', 'auth-alert-i') ?><p><?= e(setting('maintenance', '0') === '1' ? t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.') : t('التسجيل مقفول. اطلب لينك دعوة من صاحب الشركة.')) ?></p></div>
+      <div class="auth-alert auth-alert--warn" role="status"><?= ui_icon('lock', 'auth-alert-i') ?><p><?= e($maint ? ((string)setting('maintenance_message', '') ?: t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.')) : t('التسجيل مقفول. اطلب لينك دعوة من صاحب الشركة.')) ?></p></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('رجوع للدخول')) ?></a>
     <?php return; endif; ?>
     <form method="post">
@@ -61,4 +75,4 @@ auth_page(t('حساب جديد'), function () use ($open, $old) {
     </form>
     <p class="auth-alt"><?= e(t('عندك حساب؟')) ?> <a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('سجل دخول')) ?></a></p>
     <?php
-}, ['sub' => $open ? t('أنشئ حسابك، ثم اطلب إنشاء شركتك أو انضم إلى شركة دُعيت إليها.') : '', 'tall' => $open]);
+}, ['sub' => !$open ? '' : ($invRow ? t('أنشئ حسابك للانضمام إلى شركة %s.', (string)$invRow['ws_name']) : t('أنشئ حسابك، ثم اطلب إنشاء شركتك أو انضم إلى شركة دُعيت إليها.')), 'tall' => $open]);

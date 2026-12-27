@@ -8,17 +8,18 @@
 
   /* ---------- تفاصيل: المسجلين ---------- */
   var enQ = $('#en-q'), mode = '';
-  function enFilt() { var s = enQ ? enQ.value.trim().toLowerCase() : ''; $$('.en').forEach(function (r) { r.style.display = (!mode || r.dataset.s === mode) && (!s || r.dataset.q.indexOf(s) > -1) ? '' : 'none'; }); }
+  function enFilt() { var s = enQ ? enQ.value.trim().toLowerCase() : ''; var c = 0; $$('.en').forEach(function (r) { var on = (!mode || r.dataset.s === mode) && (!s || r.dataset.q.indexOf(s) > -1); r.style.display = on ? '' : 'none'; if (on) c++; }); var no = $('#en-none'); if (no) no.hidden = !!c || !$$('.en').length; }
   if (enQ) enQ.addEventListener('input', enFilt);
   var chips = $('#en-chips');
-  if (chips) chips.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; mode = b.dataset.s; $$('button', chips).forEach(function (x) { x.className = 'rounded-full px-2.5 py-1 ' + (x === b ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700 hover:bg-ink-100'); }); enFilt(); });
+  if (chips) chips.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; mode = b.dataset.s; $$('button', chips).forEach(function (x) { x.className = 'rounded-full px-2.5 py-1 ' + (x === b ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700 hover:bg-ink-100'); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); enFilt(); });
   var enr = $('#enroll');
   if (enr) {
     var q = $('#enr-q'), go = $('#enr-go'), n = $('#enr-n');
     var paint = function () { var k = $$('input[name="contacts[]"]:checked', enr).length; n.textContent = k ? f(X.n, k) : ''; go.disabled = !k; go.textContent = k ? f(X.go, k) : go.dataset.l || (go.dataset.l = go.textContent); if (!k) go.textContent = go.dataset.l; };
     go.dataset.l = go.textContent;
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     q.addEventListener('input', function () { var s = q.value.trim().toLowerCase(); $$('.enr', enr).forEach(function (l) { l.style.display = !s || l.dataset.q.indexOf(s) > -1 ? '' : 'none'; }); });
-    $('#enr-all').onclick = function () { var vis = $$('.enr', enr).filter(function (l) { return l.style.display !== 'none'; }), all = vis.every(function (l) { return $('input', l).checked; }); vis.forEach(function (l) { $('input', l).checked = !all; }); paint(); };
+    $('#enr-all').onclick = function () { var vis = $$('.enr', enr).filter(function (l) { return l.style.display !== 'none'; }), all = vis.length && vis.every(function (l) { return $('input', l).checked; }); vis.forEach(function (l) { $('input', l).checked = !all; }); paint(); };
     enr.addEventListener('change', paint); paint();
   }
 
@@ -37,6 +38,7 @@
   }
   function paint() {
     var cum = 0, out = [], used = 0;
+    steps.forEach(function (s, i) { var on = s.style.display !== 'none'; $('.sq-on', s).value = on ? '1' : ''; $('select.wa-tpl', s).required = on; $('.sq-d', s).min = i && $('.sq-u', s).value === 'm' ? 5 : (i ? 1 : 0); });
     vis().forEach(function (st, i) {
       var sel = $('select.wa-tpl', st), d = Math.max(0, +$('.sq-d', st).value || 0) * MUL[$('.sq-u', st).value];
       cum += d;
@@ -76,6 +78,7 @@
       // المواعيد في الزرار من وقت التسجيل → نحولها لفرق بين كل خطوة واللي قبلها
       var mins = p.map(function (m, i) { return i ? m - p[i - 1] : m; });
       steps.forEach(function (st, i) {
+        if (i >= mins.length && st.style.display !== 'none' && !$('select.wa-tpl', st).value) st.style.display = 'none';
         if (i < mins.length) { st.style.display = ''; var u = unitOf(mins[i]); $('.sq-u', st).value = mins[i] ? u[0] : 'd'; $('.sq-d', st).value = mins[i] ? u[1] : 0; }
       });
       paint();

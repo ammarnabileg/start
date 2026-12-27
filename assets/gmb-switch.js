@@ -20,9 +20,9 @@
       if (e.key === 'ArrowDown') { e.preventDefault(); hi(act + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); hi(act - 1); }
       else if (e.key === 'Enter') { var v = vis()[act < 0 ? 0 : act]; if (v) { e.preventDefault(); location.href = v.href; } }
-      else if (e.key === 'Escape') open(false);
+      
     });
-    document.addEventListener('click', function (e) { if (!sw.contains(e.target)) open(false); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'b' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); open(true); } });
+    sw.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop.style.display !== 'none') { open(false); swBtn.focus(); } });
+    document.addEventListener('click', function (e) { if (pop.style.display !== 'none' && !sw.contains(e.target)) open(false); });
   }
 })();

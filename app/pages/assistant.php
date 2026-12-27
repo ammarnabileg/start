@@ -1,137 +1,107 @@
 <?php
-/**
- * المساعد الذكي: تسأله عن أرقام الشركة ويرد من بياناتها الحقيقية.
- * عشان الرصيد: بنبعت ملخص صغير للبيانات (بيتحفظ 10 دقايق)، وآخر كام رسالة بس من المحادثة.
- */
+/** إعدادات الذكاء الاصطناعي: الموديلات والميزات والرد الذكي والاستهلاك. المحادثة نفسها في اللوحة الجانبية (ai_task). */
 $wid = (int)ws('id');
-$hist = &$_SESSION['ai_chat'][$wid];
-if (!is_array($hist)) $hist = [];
+unset($_SESSION['ai_chat']); // محادثات صفحة قديمة لم تعد تُعرض
 $connected = ai_connection() !== null;
-$tabs = ['models' => t('الموديلات والمهام'), 'agent' => t('الرد الذكي'), 'features' => t('الميزات'), 'usage' => t('الاستهلاك والإعدادات')];
 require_once __DIR__ . '/../views/ai_agent.php';
-if ($tab_req = (string)($_GET['ajax'] ?? '')) { if (strpos($tab_req, 'agent_') === 0) { if ($tab_req !== 'agent_state' && $_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); header('Content-Type: application/json; charset=utf-8'); exit('{"ok":false,"error":"POST required"}'); } ai_agent_ajax($tab_req); } }
-$tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : 'models';
-
+$tab_req = is_string($_GET['ajax'] ?? null) ? $_GET['ajax'] : '';
+if (strpos($tab_req, 'agent_') === 0) {
+    if ($tab_req !== 'agent_state') { http_response_code(405); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('طلب غير صحيح.')], JSON_UNESCAPED_UNICODE)); }
+    ai_agent_ajax($tab_req);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = (string)($_POST['action'] ?? 'ask');
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
     if (strpos($action, 'agent_') === 0) ai_agent_ajax($action);
-    // إعدادات الذكاء الاصطناعي
     if ($action === 'ai_feature') ai_feature_post();
-    if (strpos($action, 'ai_') === 0) { ai_settings_post($action); redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models'])); }
-    if (!ai_feature_on('assistant')) { flash('error', t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')); redirect(url('assistant', ['tab' => 'features'])); }
-    if ($action === 'clear') {
-        $hist = [];
-        foreach (['', 'x', 'n', 'xn'] as $sfx) unset($_SESSION['ai_ctx'][$wid . $sfx]);
-        redirect(url('assistant'));
-    }
-    $q = trim((string)($_POST['message'] ?? ''));
-    if ($q === '') {
-        flash('error', t('اكتب سؤالك الأول.'));
-        redirect(url('assistant'));
-    }
-    $q = mb_substr($q, 0, 1500);
-    $lang = lang() === 'ar' ? 'Arabic (Modern Standard Arabic)' : 'English';
-    $system = "You are the analytics assistant inside a social media management app for the company \"" . ws('name') . "\". "
-        . "Answer ONLY from the JSON data below; if the data doesn't contain the answer, say so briefly and suggest what to check. "
-        . "Be concise and practical: short paragraphs or bullet lists, concrete numbers, and 1-3 actionable recommendations when useful. "
-        . "Best-time hours are UTC; convert to the company timezone. Reply in $lang.\n\nDATA:\n" . assistant_context();
-    $msgs = [['role' => 'system', 'content' => $system]];
-    foreach (array_slice($hist, -6) as $h) $msgs[] = ['role' => $h['role'], 'content' => $h['content']];
-    $msgs[] = ['role' => 'user', 'content' => $q];
-    $hist[] = ['role' => 'user', 'content' => $q, 't' => time()];
-    try {
-        $r = ai_chat($msgs);
-        $hist[] = ['role' => 'assistant', 'content' => $r['text'], 'model' => $r['model'], 'tokens' => (int)($r['usage']['total_tokens'] ?? 0), 't' => time()];
-        log_activity('ai.ask', $r['model'] . ' · ' . (int)($r['usage']['total_tokens'] ?? 0) . ' tokens');
-    } catch (AiException $ex) {
-        array_pop($hist);
-        flash('error', $ex->getMessage());
-    }
-    $hist = array_slice($hist, -20);
-    redirect(url('assistant'));
+    if (strpos($action, 'ai_') === 0) ai_settings_post($action);
+    else flash('error', t('طلب غير صحيح.'));
+    redirect(ai_back());
 }
 
 render(t('الذكاء الاصطناعي'), 'assistant', function () use ($connected) {
     $wid = (int)ws('id');
     $reg = connector_registry();
-    $money = function ($v) { return '$' . ($v > 0 && $v < 0.01 ? number_format($v, 4) : number_format($v, 2)); };
-    $spend = ai_month_spend($wid);
+    $owner = is_ws_owner(); $kpi = ai_can_usage(); $budget = ai_budget($wid);
+    $spend = $kpi ? ai_month_spend($wid) : 0.0;
     $ftTotal = count(ai_presets()) + count(ai_insights()) + count(ai_special_features());
-    $ftOn = max(0, $ftTotal - count(ai_disabled($wid)));
-    $replyOn = (function_exists('ai_reply_cfg') ? (ai_reply_cfg($wid)['when'] ?? '') : '') === 'always';
+    $ftOn = $ftTotal - count(array_intersect(ai_feature_keys(), ai_disabled($wid)));
+    $agent = can('inbox.reply') || $owner; $replyOn = ai_auto_enabled($wid, 'reply') && ai_feature_on('auto_reply'); // المفتاح الفعلي، لا وجود الإعدادات
+    $kbEmpty = trim(ai_kb($wid)) === '';
     $conn = $connected ? ai_connection() : null;
     $provName = $conn ? ($reg[$conn['provider']]['name'] ?? $conn['provider']) : '';
-    $spaces = ['overview' => t('نظرة عامة'), 'models' => t('الموديلات والتوجيه'), 'features' => t('الميزات'), 'agent' => t('الرد الذكي'), 'usage' => t('الاستهلاك والتكاليف')];
+    $spaces = ['overview' => t('نظرة عامة'), 'models' => t('الموديلات والتوجيه'), 'features' => t('الميزات'), 'agent' => t('الرد الذكي'), 'usage' => t('الاستهلاك والإعدادات')];
+    if (!$agent) unset($spaces['agent']);
     ?>
-    <div class="grid lg:grid-cols-[15rem_1fr] gap-5 items-start">
-      <!-- تنقّل داخلي -->
-      <nav class="flex lg:flex-col gap-1 overflow-x-auto lg:sticky lg:top-20 -mx-1 px-1" aria-label="<?= e(t('أقسام الذكاء الاصطناعي')) ?>">
-        <?php foreach ($spaces as $k => $lbl): ?>
-          <button type="button" data-space="<?= $k ?>" class="ai-navbtn shrink-0 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-start text-ink-600 hover:bg-ink-100 transition whitespace-nowrap">
-            <span class="ai-navdot w-1.5 h-1.5 rounded-full bg-ink-300 shrink-0"></span><span class="flex-1"><?= e($lbl) ?></span>
-          </button>
-        <?php endforeach; ?>
-        <a href="<?= e(url('connectors')) ?>" class="shrink-0 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-ink-500 hover:bg-ink-100 transition whitespace-nowrap"><?= ui_icon('plug', 'w-4 h-4') ?><span class="lg:flex-1"><?= e(t('ربط المزودين')) ?></span></a>
-      </nav>
+    <div class="ui-head">
+      <div><h1><?= e(t('الذكاء الاصطناعي')) ?></h1><p><?= e(t('اختر الموديلات والميزات، وشغّل الرد الذكي، وتابع الاستهلاك.')) ?></p></div>
+      <div class="flex flex-wrap gap-2">
+        <?php if (can('integrations.manage')): ?><a href="<?= e(url('connectors')) ?>" class="btn-ghost border border-ink-200"><?= ui_icon('plug', 'w-4 h-4') ?><?= e(t('ربط المزودين')) ?></a><?php endif; ?>
+        <?php if ($connected && ai_feature_on('assistant')): ?><button type="button" data-cp-toggle class="btn-primary"><?= ai_icon('spark', 'w-4 h-4') ?><?= e(t('افتح المحادثة')) ?></button><?php endif; ?>
+      </div>
+    </div>
+      <div class="ui-tabs" role="tablist" aria-label="<?= e(t('أقسام الذكاء الاصطناعي')) ?>">
+        <?php foreach ($spaces as $k => $lbl): ?><button type="button" role="tab" id="ait-<?= $k ?>" aria-controls="aip-<?= $k ?>" aria-selected="<?= $k === 'overview' ? 'true' : 'false' ?>" data-space="<?= $k ?>" class="ai-navbtn"><?= e($lbl) ?></button><?php endforeach; ?>
+      </div>
 
       <div class="min-w-0">
         <!-- نظرة عامة -->
-        <section data-space-panel="overview" class="space-y-5">
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('المزود')) ?></div><div class="mt-1 font-semibold text-ink-900 truncate"><?= $connected ? e($provName) : '<span class="text-amber-700">' . e(t('غير مربوط')) . '</span>' ?></div><?php if ($connected): ?><div class="text-[11px] text-lime-700 mt-0.5"><?= e(ai_mode() === 'manual' ? t('توجيه يدوي') : t('توجيه تلقائي')) ?></div><?php endif; ?></div>
-            <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('استهلاك الشهر')) ?></div><div class="mt-1 font-semibold text-ink-900" dir="ltr"><?= e($money($spend)) ?></div><button type="button" data-space="usage" class="text-[11px] link mt-0.5"><?= e(t('التفاصيل')) ?> ←</button></div>
-            <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('الميزات المفعّلة')) ?></div><div class="mt-1 font-semibold text-ink-900"><?= (int)$ftOn ?> <span class="text-ink-400 text-sm font-normal">/ <?= (int)$ftTotal ?></span></div><button type="button" data-space="features" class="text-[11px] link mt-0.5"><?= e(t('إدارة')) ?> ←</button></div>
-            <div class="card p-4"><div class="text-xs text-ink-500"><?= e(t('الرد الذكي')) ?></div><div class="mt-1 font-semibold <?= $replyOn ? 'text-lime-700' : 'text-ink-900' ?>"><?= e($replyOn ? t('يعمل') : t('متوقف')) ?></div><button type="button" data-space="agent" class="text-[11px] link mt-0.5"><?= e(t('فتح') ) ?> ←</button></div>
+        <section data-space-panel="overview" id="aip-overview" role="tabpanel" aria-labelledby="ait-overview" class="space-y-5">
+          <div class="ui-kpis">
+            <button type="button" data-space="models" class="ui-kpi text-start"><b class="truncate"><?= $connected ? e($provName) : e(t('غير مربوط')) ?></b><span><?= e(t('المزود')) ?><?= $connected ? ' · ' . e(ai_mode() === 'manual' ? t('توجيه يدوي') : t('توجيه تلقائي')) : '' ?></span></button>
+            <?php if ($kpi): ?><button type="button" data-space="usage" class="ui-kpi text-start"><b><bdi dir="ltr"><?= e(ai_money($spend)) ?></bdi></b><span><?= e(t('استهلاك الشهر')) ?><?= $budget > 0 ? ' · ' . e(t('الحد %s', "\u{2066}" . ai_money($budget) . "\u{2069}")) : '' ?></span></button><?php endif; ?>
+            <button type="button" data-space="features" class="ui-kpi text-start"><b><bdi dir="ltr"><?= (int)$ftOn ?> / <?= (int)$ftTotal ?></bdi></b><span><?= e(t('الميزات المفعّلة')) ?></span></button>
+            <?php if ($agent): ?><button type="button" data-space="agent" class="ui-kpi text-start"><b><?= e($replyOn ? t('يعمل') : t('متوقف')) ?></b><span><?= e(t('الرد الذكي')) ?></span></button><?php endif; ?>
           </div>
+          <?php if ($connected && $kbEmpty): ?><div class="card p-4 flex flex-wrap items-center gap-3 border-amber-200 bg-amber-50/50"><p class="flex-1 min-w-[14rem] text-sm text-ink-700"><?= e(t('قاعدة المعرفة فارغة، فتأتي الردود عامة. أضف معلومات الشركة أولًا.')) ?></p><a class="btn-ghost border border-ink-200" href="<?= e(url('knowledge')) ?>"><?= e(t('افتح قاعدة المعرفة')) ?></a></div><?php endif; ?>
+          <?php if ($kpi && $budget > 0 && $spend >= $budget): ?><div class="card p-4 border-red-200 bg-red-50 text-sm text-red-700"><?= e(t('وصلت للحد. ميزات الذكاء الاصطناعي متوقفة حتى بداية الشهر أو حتى ترفع الحد.')) ?></div><?php endif; ?>
           <?php if (!$connected): ?>
           <div class="card p-6 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-start border-amber-200 bg-amber-50/50">
             <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center shrink-0"><?= ai_icon('spark', 'w-6 h-6') ?></div>
-            <div class="flex-1"><h3 class="font-semibold text-ink-900"><?= e(t('ابدأ بربط مزود ذكاء اصطناعي')) ?></h3><p class="text-sm text-ink-600 mt-0.5"><?= e(t('OpenRouter و Gemini فيهما استخدام مجاني. تقدّر تضبط باقي الإعدادات من هنا دلوقتي.')) ?></p></div>
-            <?php if (can('integrations.manage')): ?><a href="<?= e(url('connectors')) ?>" class="btn-primary shrink-0"><?= e(t('اربط الآن')) ?></a><?php endif; ?>
+            <div class="flex-1"><h3 class="font-semibold text-ink-900"><?= e(t('ابدأ بربط مزود ذكاء اصطناعي')) ?></h3><p class="text-sm text-ink-600 mt-0.5"><?= e(t('يوفر OpenRouter وGemini استخدامًا مجانيًا. يمكنك ضبط بقية الإعدادات من هنا الآن.')) ?></p></div>
+            <?php if (can('integrations.manage')): ?><a href="<?= e(url('connectors')) ?>" class="btn-primary shrink-0"><?= e(t('اربط الآن')) ?></a><?php else: ?><span class="text-xs text-ink-500 shrink-0"><?= e(t('اطلب من مالك الشركة ربط المزود.')) ?></span><?php endif; ?>
           </div>
           <?php endif; ?>
           <div class="card p-5">
             <h3 class="font-semibold text-ink-900 mb-1"><?= e(t('إجراءات سريعة')) ?></h3>
             <p class="text-xs text-ink-500 mb-3"><?= e(t('أكثر ما تحتاجه، على بُعد نقرة.')) ?></p>
             <div class="flex flex-wrap gap-2">
-              <?php if ($connected): ?><button type="button" data-cp-toggle class="btn-primary !py-1.5 !text-sm"><?= ai_icon('spark', 'w-4 h-4') ?><?= e(t('افتح المحادثة')) ?></button><?php endif; ?>
               <button type="button" data-space="models" class="btn-ghost !py-1.5 !text-sm"><?= e(t('اختيار الموديلات والتوجيه')) ?></button>
               <button type="button" data-space="features" class="btn-ghost !py-1.5 !text-sm"><?= e(t('تشغيل/إيقاف الميزات')) ?></button>
-              <button type="button" data-space="agent" class="btn-ghost !py-1.5 !text-sm"><?= e(t('إعداد الرد الذكي')) ?></button>
+              <?php if ($agent): ?><button type="button" data-space="agent" class="btn-ghost !py-1.5 !text-sm"><?= e(t('إعداد الرد الذكي')) ?></button><?php endif; ?>
               <a href="<?= e(url('knowledge')) ?>" class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('bulb', 'w-4 h-4') ?><?= e(t('قاعدة المعرفة')) ?></a>
             </div>
           </div>
         </section>
 
         <!-- الموديلات والتوجيه -->
-        <section data-space-panel="models" class="space-y-5" hidden><?php ai_settings_render('models'); ?></section>
+        <section data-space-panel="models" id="aip-models" role="tabpanel" aria-labelledby="ait-models" class="space-y-5" hidden><?php ai_settings_render('models'); ?></section>
         <!-- الميزات -->
-        <section data-space-panel="features" hidden><?php ai_features_render(); ?></section>
+        <section data-space-panel="features" id="aip-features" role="tabpanel" aria-labelledby="ait-features" hidden><?php ai_features_render(); ?></section>
         <!-- الرد الذكي -->
-        <section data-space-panel="agent" hidden><?php ai_agent_render(); ?></section>
+        <?php if ($agent): ?><section data-space-panel="agent" id="aip-agent" role="tabpanel" aria-labelledby="ait-agent" hidden><?php ai_agent_render(); ?></section><?php endif; ?>
         <!-- الاستهلاك والتكاليف -->
-        <section data-space-panel="usage" hidden><?php ai_settings_render('usage'); ?></section>
+        <section data-space-panel="usage" id="aip-usage" role="tabpanel" aria-labelledby="ait-usage" hidden><?php ai_settings_render('usage'); ?></section>
       </div>
-    </div>
     <script>
     (function () {
       var panels = [].slice.call(document.querySelectorAll('[data-space-panel]'));
       var navs = [].slice.call(document.querySelectorAll('.ai-navbtn'));
-      var valid = { overview: 1, models: 1, features: 1, agent: 1, usage: 1 };
       function show(key, push) {
-        if (!valid[key]) key = 'overview';
+        if (!panels.some(function (p) { return p.dataset.spacePanel === key; })) key = 'overview';
         panels.forEach(function (p) { p.hidden = p.dataset.spacePanel !== key; });
-        navs.forEach(function (n) {
-          var on = n.dataset.space === key;
-          n.classList.toggle('bg-brand-50', on); n.classList.toggle('text-brand-700', on); n.classList.toggle('font-semibold', on);
-          var d = n.querySelector('.ai-navdot'); if (d) { d.classList.toggle('bg-brand-500', on); d.classList.toggle('bg-ink-300', !on); }
-          n.setAttribute('aria-current', on ? 'page' : 'false');
-        });
-        if (push) { try { var u = new URL(location.href); if (key === 'overview') u.searchParams.delete('tab'); else u.searchParams.set('tab', key); history.replaceState(null, '', u); } catch (e) {} }
+        navs.forEach(function (n) { var on = n.dataset.space === key; n.setAttribute('aria-selected', on ? 'true' : 'false'); n.tabIndex = on ? 0 : -1; if (on && push) n.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+        if (push) { try { var u = new URL(location.href); if (key === 'overview') u.searchParams.delete('tab'); else u.searchParams.set('tab', key); history.pushState(null, '', u); } catch (e) {} }
+        document.dispatchEvent(new CustomEvent('ai-tab', { detail: key }));
       }
+      function cur() { return new URLSearchParams(location.search).get('tab') || 'overview'; }
+      window.addEventListener('popstate', function () { show(cur(), false); });
+      navs.forEach(function (n, i) { n.addEventListener('keydown', function (e) {
+        var rtl = document.documentElement.dir === 'rtl', d = e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0, j = e.key === 'Home' ? 0 : e.key === 'End' ? navs.length - 1 : d ? (i + d + navs.length) % navs.length : -1;
+        if (j > -1) { e.preventDefault(); show(navs[j].dataset.space, true); navs[j].focus(); } }); });
       document.addEventListener('click', function (e) { var n = e.target.closest('[data-space]'); if (n) { e.preventDefault(); show(n.dataset.space, true); window.scrollTo({ top: 0 }); } });
-      show(new URLSearchParams(location.search).get('tab') || 'overview', false);
+      show(cur(), false);
+      navs.forEach(function (n) { if (n.getAttribute('aria-selected') === 'true') n.scrollIntoView({ block: 'nearest', inline: 'center' }); }); // الجوال: التبويب المفتوح ظاهر
     })();
     </script>
     <?php
-});
+}, ['hideTitle' => true]);

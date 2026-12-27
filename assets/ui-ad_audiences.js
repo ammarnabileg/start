@@ -1,7 +1,8 @@
 // الجماهير: بحث، فلترة بالنوع، أشرطة الحجم، كروت أنواع، نصائح، اختصارات
 (function () {
   var X = window.AUDX || {};
-  if (document.body.dataset.audUx) return; document.body.dataset.audUx = '1';
+  var mk = document.getElementById('aud-q') || document.getElementById('audForm'); if (!mk || mk.dataset.audUx) return; mk.dataset.audUx = '1'; // على العنصر لا الصفحة، فيعمل بعد تبديل المحتوى
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var rows = [].slice.call(document.querySelectorAll('.aud-row')), q = document.getElementById('aud-q'), chips = document.getElementById('aud-chips'), cur = '';
   requestAnimationFrame(function () { [].forEach.call(document.querySelectorAll('.aud-bar'), function (b) { b.style.transition = 'width .6s'; b.style.width = b.dataset.w + '%'; }); });
   function apply() {
@@ -14,7 +15,7 @@
     var types = {}; rows.forEach(function (r) { types[r.dataset.type] = types[r.dataset.type] || { l: r.dataset.tl, n: 0 }; types[r.dataset.type].n++; });
     var draw = function () {
       chips.innerHTML = [['', X.all + ' ' + rows.length]].concat(Object.keys(types).map(function (k) { return [k, types[k].l + ' ' + types[k].n]; })).map(function (c) {
-        return '<button type="button" data-t="' + c[0] + '" class="rounded-full text-xs px-2.5 py-1 border ' + (c[0] === cur ? 'bg-brand-600 text-white border-brand-600' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '">' + c[1].replace(/</g, '&lt;') + '</button>';
+        return '<button type="button" data-t="' + esc(c[0]) + '" aria-pressed="' + (c[0] === cur) + '" class="rounded-full text-xs px-2.5 py-1 border ' + (c[0] === cur ? 'bg-brand-600 text-white border-brand-600' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '">' + esc(c[1]) + '</button>';
       }).join('');
     };
     chips.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; cur = b.dataset.t; draw(); apply(); });
@@ -28,10 +29,11 @@
     var hint = document.createElement('p'); hint.className = 'text-xs text-brand-700 bg-brand-50 rounded-lg px-3 py-2 mt-2';
     sel.style.display = 'none'; sel.parentNode.appendChild(box); sel.parentNode.appendChild(hint);
     var drawT = function () {
-      box.innerHTML = [].map.call(sel.options, function (o) { var on = o.value === sel.value; return '<button type="button" data-v="' + o.value + '" class="text-start rounded-xl border px-3 py-2 text-sm ' + (on ? 'border-brand-500 bg-brand-50 text-brand-800 font-semibold' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '" aria-pressed="' + on + '">' + o.textContent.replace(/</g, '&lt;') + '</button>'; }).join('');
+      box.innerHTML = [].map.call(sel.options, function (o) { var on = o.value === sel.value; return '<button type="button" data-v="' + o.value + '" class="text-start rounded-xl border px-3 py-2 text-sm ' + (on ? 'border-brand-500 bg-brand-50 text-brand-800 font-semibold' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '" aria-pressed="' + on + '">' + esc(o.textContent) + '</button>'; }).join('');
       hint.textContent = (X.hints || {})[sel.value] || ''; hint.hidden = !hint.textContent;
     };
-    box.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); drawT(); });
+    box.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); });
+    sel.addEventListener('change', drawT);
     sel.parentNode.parentNode.parentNode.classList.add('aud-typed'); drawT();
   }
   var help = function () {
@@ -41,6 +43,7 @@
   };
   var hb = document.getElementById('aud-help'); if (hb) hb.addEventListener('click', help);
   document.addEventListener('keydown', function (e) {
+    if (!mk.isConnected) return;
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
     if (e.key === '/' && q) { e.preventDefault(); q.focus(); } else if (e.key === 'n') { var f = document.querySelector('#audForm [name=name]'); if (f) { if (window.audOpen) audOpen(); f.focus(); } } else if (e.key === '?') help();
   });

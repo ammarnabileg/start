@@ -195,6 +195,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->beginTransaction();
             try {
+                owners_lock_count($wid); // يحجز صفوف المالكين: طلبا نقل متزامنان لا ينتجان مالكَين
+                $ow = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE"); $ow->execute([$wid, (int)$me['id']]);
+                if ($ow->fetchColumn() !== 'owner') throw new RuntimeException('not owner anymore');
                 $tk = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE"); $tk->execute([$wid, $uid]);
                 if ($tk->fetchColumn() === false) throw new RuntimeException('target gone'); // أُزيل العضو في الأثناء: لا تبقَ الشركة بلا مالك
                 $pdo->prepare("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = ? AND user_id = ? AND status = 'active'")->execute([$wid, $uid]);
@@ -316,6 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $eq = $pdo->prepare('SELECT email FROM users WHERE id = ?'); $eq->execute([$uid]); $rmEmail = (string)$eq->fetchColumn();
             $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$wid, $uid]);
             $pdo->prepare('DELETE FROM workspace_invites WHERE workspace_id = ? AND created_by = ?')->execute([$wid, $uid]); // دعواته وروابطه لا تبقى صالحة بعده
+            if (function_exists('mcp_tokens_delete_user')) mcp_tokens_delete_user($wid, $uid); // ولا رموز ربطه، حتى لو أُضيف من جديد
             $after = function () use ($wid, $uid, $me, $w, $rmEmail) {
             setting_json_edit('ws_removed_' . $wid, function (array $rm) use ($uid) { $rm[(string)$uid] = 1; return $rm; }); // رابط دعوة قديم لا يعيده
             setting_json_edit('acc_perm_' . $wid, function (array $m) use ($uid) { unset($m[$uid]); return $m; });

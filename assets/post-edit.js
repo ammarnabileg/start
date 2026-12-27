@@ -1,0 +1,51 @@
+/* تفاصيل المنشور: عدّاد الحروف لكل منصة، والمعاينة، والموعد بتوقيت الشركة، ومنع الإرسال المزدوج */
+(function () {
+  var X = window.PEX; if (!X) return; var T = X.t;
+  // المنشور قيد النشر: تحديث تلقائي متباعد حتى تتغير الحالة (دقيقتان على الأكثر)
+  var st = document.getElementById('pe-st');
+  try {
+    var k = 'pe-poll-' + location.search;
+    if (st && st.dataset.st === 'publishing') { var n = +(sessionStorage.getItem(k) || 0); if (n < 8) setTimeout(function () { if (!document.querySelector('details[open]')) { sessionStorage.setItem(k, n + 1); location.reload(); } }, 15000); } else sessionStorage.removeItem(k);
+  } catch (e) {}
+  var f = document.getElementById('pe-form'); if (!f) return;
+  var $ = function (i) { return document.getElementById(i); }, ta = $('pe-text'), when = $('pe-when'), lim = $('pe-lim'), rel = $('pe-rel');
+  function len(s, p) { if (p === 'twitter') s = s.replace(/https?:\/\/\S+/g, 'xxxxxxxxxxxxxxxxxxxxxxx'); return Array.from(s).length; } // الرابط في X يُحسب 23 حرفًا
+  function chip(cls, txt, val, title) { var s = document.createElement('span'); s.className = 'rounded-full px-2.5 py-0.5 text-[11px] ' + cls; if (title) s.title = title; s.textContent = txt + ' '; if (val) { var b = document.createElement('b'); b.dir = 'ltr'; b.textContent = val; s.appendChild(b); } return s; }
+  function boxes() { return [].slice.call(f.querySelectorAll('input[name="accounts[]"]:checked')); }
+  function paint() {
+    var t = ta.value, per = {}, cust = {}; lim.textContent = '';
+    f.querySelectorAll('[data-cust]').forEach(function (c) { cust[c.dataset.cust] = c.value.trim(); });
+    boxes().forEach(function (i) { var p = i.dataset.pl, x = cust[i.value] || t; per[p] = Math.max(per[p] || 0, len(x, p)); }); // يُقاس النص الذي سيُنشر فعلًا
+    Object.keys(per).forEach(function (p) { var L = X.lim[p], n = per[p]; if (!L) return;
+      lim.appendChild(chip(n > L ? 'bg-red-50 text-red-700' : n > L * 0.9 ? 'bg-amber-50 text-amber-700' : 'bg-ink-50 text-ink-600', X.names[p] || p, n + '/' + L)); });
+    var tags = (t.match(/#[^\s#]+/g) || []).length, many = tags > 30 && per.instagram != null;
+    if (tags) lim.appendChild(chip(many ? 'bg-red-50 text-red-700' : 'bg-ink-50 text-ink-600', many ? T.many : T.tags.replace('%s', tags)));
+    $('pe-prev').textContent = t;
+    var a = boxes()[0], nm = a ? a.dataset.nm : ''; $('pe-pnm').textContent = nm; $('pe-pav').textContent = nm ? Array.from(nm)[0] : '';
+    var d = WallClock.parse(when.value), txt = '', cls = 'text-ink-500';
+    if (d) { var df = (d - WallClock.now(X.tz)) / 60000;
+      if (df <= 0) { txt = T.past; cls = 'text-red-600 font-medium'; }
+      else { df = Math.max(1, Math.round(df)); var dd = Math.floor(df / 1440), h = Math.floor(df % 1440 / 60), m = df % 60; txt = T['in'].replace('%s', (dd ? [dd + ' ' + T.d, h ? h + ' ' + T.h : ''] : [h ? h + ' ' + T.h : '', m ? m + ' ' + T.m : '']).filter(Boolean).join(' ')); } }
+    rel.textContent = txt; rel.className = 'text-xs ms-auto ' + cls;
+    $('pe-pwhen').textContent = d ? when.value.replace('T', ' ') : T.none;
+  }
+  f.querySelectorAll('[data-w]').forEach(function (b) {
+    b.onclick = function () {
+      var d = WallClock.now(X.tz), w = b.dataset.w; d.setSeconds(0, 0);
+      if (w === 'h1') d.setHours(d.getHours() + 1);
+      else if (w === 'w') d.setDate(d.getDate() + 7);
+      else { d.setDate(d.getDate() + 1); d.setHours(w === 'tm10' ? 10 : 19, 0, 0, 0); }
+      when.value = WallClock.str(d); when.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+  });
+  var dirty = X.dirty, sending = false, mark = function () { $('pe-dirty').style.display = dirty ? '' : 'none'; };
+  f.addEventListener('input', function () { dirty = true; mark(); paint(); });
+  f.addEventListener('change', paint);
+  f.addEventListener('submit', function (e) {
+    if (sending) { e.preventDefault(); return; }
+    if (!X.draft && !boxes().length) { e.preventDefault(); rel.textContent = T.noacc; rel.className = 'text-xs ms-auto text-red-600 font-medium'; rel.scrollIntoView({ block: 'center' }); return; }
+    sending = true; var b = $('pe-save'); b.disabled = true; b.textContent = T.saving;
+  });
+  window.addEventListener('beforeunload', function (e) { if (dirty && !sending) { e.preventDefault(); e.returnValue = ''; } });
+  setInterval(paint, 60000); mark(); paint();
+})();

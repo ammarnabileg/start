@@ -21,16 +21,28 @@ function camp_list(int $wid, int $limit = 10): array
 /**
  * بينشئ حملة. $items = [[conv_id, account_id, name, platform, last_text], ...]
  */
-function camp_create(int $wid, string $name, string $message, array $items, bool $personalize, int $perMinute): int
+function camp_create(int $wid, string $name, string $message, array $items, bool $personalize, int $perMinute, bool $only24 = false): int
 {
-    $pdo = db();
+    $pdo = db(); $pdo->beginTransaction(); // إما الحملة بكل مستلميها أو لا شيء
+    try {
     $pdo->prepare("INSERT INTO msg_campaigns (workspace_id, user_id, name, message, personalize, per_minute, total) VALUES (?, ?, ?, ?, ?, ?, ?)")
         ->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, mb_substr($name, 0, 160), $message, $personalize ? 1 : 0, max(1, min(60, $perMinute)), count($items)]);
     $id = (int)$pdo->lastInsertId();
     $st = $pdo->prepare("INSERT INTO msg_campaign_items (campaign_id, conv_id, account_id, name, platform, last_text) VALUES (?, ?, ?, ?, ?, ?)");
     foreach ($items as $it) $st->execute([$id, mb_substr($it[0], 0, 120), mb_substr($it[1], 0, 120), mb_substr($it[2] ?? '', 0, 190), mb_substr($it[3] ?? '', 0, 30), mb_substr($it[4] ?? '', 0, 400)]);
+    if ($only24) save_setting('camp_only24_' . $id, '1');
+    $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
     log_activity('campaign.create', $name . ' (' . count($items) . ')');
     return $id;
+}
+
+/** آخر رسالة من العميل نفسه (لا ردودنا) خلال 24 ساعة؟ */
+function camp_in_window($z, array $it): bool
+{
+    $last = 0;
+    foreach ((array)($z->messages((string)$it['conv_id'], (string)$it['account_id'])['messages'] ?? []) as $m) if (($m['direction'] ?? '') === 'incoming') $last = max($last, strtotime((string)($m['createdAt'] ?? '')) ?: 0);
+    return $last > time() - 86400;
 }
 
 /** الرسالة لكل عميل: {name} بالاسم، ولو التخصيص شغال الذكاء الاصطناعي بيكتبها من رسالته الأخيرة */
@@ -79,6 +91,12 @@ function camp_tick(int $wid, int $max = 5): int
             $sti = $pdo->prepare('SELECT * FROM msg_campaign_items WHERE id = ?'); $sti->execute([(int)$iid]); $it = $sti->fetch(); if (!$it) continue;
             $sentOk = false;
             try {
+                // الشرط يُفحص لحظة الإرسال: النافذة قد تنتهي والرسالة في الطابور
+                if ($z && setting('camp_only24_' . $camp['id'], '') === '1' && !camp_in_window($z, $it)) {
+                    $pdo->prepare("UPDATE msg_campaign_items SET status = 'skipped', sent_at = UTC_TIMESTAMP(), error = '24h' WHERE id = ?")->execute([$it['id']]);
+                    $pdo->prepare("UPDATE msg_campaigns SET skipped = skipped + 1, last_tick = UTC_TIMESTAMP() WHERE id = ?")->execute([$camp['id']]);
+                    continue;
+                }
                 $text = camp_render($camp, $it);
                 if (getenv('CAMPAIGN_DRY_RUN')) { usleep(50000); }
                 elseif (!$z) throw new Exception('Zernio');
@@ -111,7 +129,7 @@ function camp_tick(int $wid, int $max = 5): int
 function camp_public(array $c): array
 {
     $left = max(0, (int)$c['total'] - (int)$c['sent'] - (int)$c['failed'] - (int)$c['skipped']);
-    return ['id' => (int)$c['id'], 'name' => $c['name'], 'status' => $c['status'], 'total' => (int)$c['total'], 'sent' => (int)$c['sent'], 'failed' => (int)$c['failed'],
+    return ['id' => (int)$c['id'], 'name' => $c['name'], 'status' => $c['status'], 'total' => (int)$c['total'], 'sent' => (int)$c['sent'], 'failed' => (int)$c['failed'], 'skipped' => (int)$c['skipped'],
         'left' => $left, 'per_minute' => (int)$c['per_minute'], 'eta_min' => $c['status'] === 'running' && $c['per_minute'] ? (int)ceil($left / (int)$c['per_minute']) : null,
         'created' => fmt_date($c['created_at'], 'd/m h:i A'), 'personalize' => (bool)$c['personalize']];
 }

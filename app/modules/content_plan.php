@@ -1424,7 +1424,7 @@ function cpl_region_score($im, int $x0, int $y0, int $x1, int $y1): float
 function cpl_fx_cfg(): array
 {
     $url = (string)(getenv('FX_RENDER_URL') ?: (function_exists('setting') ? setting('fx_render_url', '') : ''));
-    $tok = (string)(getenv('FX_RENDER_TOKEN') ?: (function_exists('setting') ? setting('fx_render_token', '') : ''));
+    $tok = (string)(getenv('FX_RENDER_TOKEN') ?: (function_exists('secret_setting') ? secret_setting('fx_render_token') : ''));
     return [rtrim(trim($url), '/'), trim($tok)];
 }
 

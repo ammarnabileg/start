@@ -2,13 +2,15 @@
 /** التنقل بين الشركات */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int)($_POST['id'] ?? 0);
-    foreach (user_workspaces() as $w) {
-        if ((int)$w['id'] === $id) {
-            $_SESSION['ws'] = $id;
-            $to = ($_POST['to'] ?? '') === 'settings' && $w['my_role'] === 'owner' ? 'settings' : 'dashboard';
-            redirect(url($to));
-        }
+    foreach (user_workspaces(true) as $w) {
+        if ((int)$w['id'] !== $id) continue;
+        $_SESSION['ws'] = $id;
+        unset($_SESSION['mcp_new_token'], $_SESSION['acc_before']); // ما يخص الشركة السابقة لا ينتقل معه
+        if (!ws_access_state($w)['ok']) redirect(url('ws_status', ['id' => $id]));
+        flash('success', t('فُتحت شركة %s.', $w['name']));
+        redirect(url(($_POST['to'] ?? '') === 'settings' && can('settings.manage') ? 'settings' : 'dashboard'));
     }
-    flash('error', t('مالكش صلاحية على الشركة دي.'));
+    flash('error', t('لست عضوًا في هذه الشركة، أو أُزيلت عضويتك منها.'));
+    redirect(url('workspaces'));
 }
 redirect(url('dashboard'));

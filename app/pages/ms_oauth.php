@@ -2,9 +2,11 @@
 /** رجوع تسجيل الدخول بحساب Microsoft: يحفظ ربط بريد المستخدم */
 $uid = (int)(current_user()['id'] ?? 0);
 if (!$uid) redirect(url('login'));
-if (!empty($_GET['error'])) { flash('error', t('ألغيت Microsoft الربط: %s', (string)($_GET['error_description'] ?? $_GET['error']))); redirect(url('account')); }
+$stUid = (int)($_SESSION['ms_oauth_uid'] ?? 0); unset($_SESSION['ms_oauth_uid']);
+if (!empty($_SESSION['impersonator'])) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect(url('account')); }
+if (!empty($_GET['error'])) { unset($_SESSION['ms_oauth_state']); flash('error', t('لم يكتمل الربط: أُلغي الطلب أو رفضته Microsoft.')); redirect(url('account')); } // نص الرابط لا يُعرض للمستخدم
 $st = (string)($_GET['state'] ?? ''); $ok = $st !== '' && hash_equals((string)($_SESSION['ms_oauth_state'] ?? ''), $st); unset($_SESSION['ms_oauth_state']);
-if (!$ok || empty($_GET['code'])) { flash('error', t('انتهت صلاحية طلب الربط. حاول مجددًا.')); redirect(url('account')); }
+if (!$ok || $stUid !== $uid || empty($_GET['code'])) { flash('error', t('انتهت صلاحية طلب الربط. حاول مجددًا.')); redirect(url('account')); }
 try { $m = uc_ms_save($uid, uc_ms_token(['grant_type' => 'authorization_code', 'code' => (string)$_GET['code']])); log_activity('account.mail_connect', 'microsoft ' . $m['email']); flash('success', t('تم ربط بريدك %s ✓', $m['email'])); }
 catch (Throwable $e) { flash('error', $e->getMessage()); }
 redirect(url('account'));

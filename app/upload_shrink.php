@@ -31,6 +31,7 @@ function upload_shrink_file(string $tmp): ?int
 function upload_shrink_all(): void
 {
     if (($_GET['p'] ?? '') === 'media' && !empty($_POST['orig'])) return; // اختار المستخدم في المكتبة رفع الصور بحجمها الأصلي
+    if (($_GET['p'] ?? '') === 'phone_kyc') return; // مستندات الهوية: تُرسل كما هي دون إعادة ضغط قد تجعلها غير مقروءة فتُرفض
     foreach ($_FILES as $key => $f) {
         if (!isset($f['tmp_name'])) continue;
         if (is_array($f['tmp_name'])) {

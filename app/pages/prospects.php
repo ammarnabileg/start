@@ -4,23 +4,25 @@ require_once __DIR__ . '/../partials/lead_popup.php';
 $wid = (int)ws('id');
 $uid = (int)(current_user()['id'] ?? 0);
 $canManage = can('crm.manage') || is_ws_owner();
-$J = function (array $a, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
+$J = function (array $a, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
+$err = function (Throwable $ex, string $msg) use ($J) { $own = $ex instanceof CrmException || $ex instanceof MailException || $ex instanceof ZernioException; if (!$own) error_log('prospects: ' . $ex->getMessage()); $J(['ok' => false, 'error' => $own ? $ex->getMessage() : $msg], 400); };
+$eodDb = crm_eod(); /* نهاية اليوم بتوقيت الشركة */
 $getLead = function (int $id) use ($wid, $uid, $canManage) { $st = db()->prepare('SELECT * FROM crm_leads WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); $l = $st->fetch();
     return $l && ($canManage || !$l['owner_id'] || (int)$l['owner_id'] === $uid) ? $l : null; };
 $kinds = crm_act_kinds();
 $actOut = function (array $a) use ($kinds) { return ['kind' => $a['kind'], 'label' => $kinds[$a['kind']][1] ?? $a['kind'], 'body' => (string)$a['body'], 'who' => (string)$a['who'], 'at' => fmt_date($a['created_at'], 'd/m/Y H:i')]; };
-$nextOut = function (array $l) { return ['next' => $l['next_at'] ? fmt_date($l['next_at'], 'd/m/Y H:i') : '', 'next_note' => (string)$l['next_note'], 'due' => $l['next_at'] && strtotime($l['next_at']) <= strtotime('today 23:59:59') ? 1 : 0]; };
+$nextOut = function (array $l) use ($eodDb) { return ['next' => $l['next_at'] ? fmt_date($l['next_at'], 'd/m/Y H:i') : '', 'next_note' => (string)$l['next_note'], 'due' => $l['next_at'] && (string)$l['next_at'] <= $eodDb ? 1 : 0]; };
 // تنبيهات المتابعة لأي صفحة مفتوحة (كل دقيقة): بيشغّل الفحص وبيرجع تنبيهات المتابعة الجديدة بتاعتي
 if (($_GET['ajax'] ?? '') === 'due') {
     try { crm_followup_tick(false); } catch (Throwable $e) {}
-    $st = db()->prepare("SELECT n.id, n.lead_id, n.body, l.name who FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? AND n.kind = 'followup' AND n.seen = 0 AND n.id > ? AND n.created_at > NOW() - INTERVAL 1 DAY ORDER BY n.id LIMIT 10");
+    $st = db()->prepare("SELECT n.id, n.lead_id, n.body, l.name who FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? AND n.kind = 'followup' AND n.seen = 0 AND n.id > ? AND n.created_at > NOW() - INTERVAL 1 DAY AND l.id IS NOT NULL" . ($canManage ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')') . " ORDER BY n.id LIMIT 10");
     $st->execute([$wid, $uid, max(0, (int)($_GET['after'] ?? 0))]);
     $J(['ok' => true, 'items' => array_map(function ($n) { return ['id' => (int)$n['id'], 'body' => (string)$n['body'], 'who' => (string)($n['who'] ?? ''), 'url' => url('prospects', ['lead' => (int)$n['lead_id']])]; }, $st->fetchAll()), 'unseen' => crm_notifs_unseen($wid, $uid)]);
 }
 // كارت العميل للنافذة المشتركة من أي صفحة
 if (($_GET['ajax'] ?? '') === 'card') {
     $l = $getLead((int)($_GET['id'] ?? 0)); if (!$l) $J(['ok' => false], 404);
-    $q = db()->prepare('SELECT COUNT(*) FROM crm_acts WHERE lead_id = ?'); $q->execute([(int)$l['id']]);
+    $q = db()->prepare('SELECT COUNT(*) FROM crm_acts WHERE lead_id = ? AND workspace_id = ?'); $q->execute([(int)$l['id'], $wid]);
     $J(['ok' => true, 'd' => crm_lead_card($l, (int)$q->fetchColumn())]);
 }
 // بوب أب العميل: سجل التواصل والمتابعة
@@ -32,27 +34,32 @@ if (($_GET['ajax'] ?? '') === 'lead') {
     $mails = array_map(function ($m) { return ['subject' => (string)$m['subject'], 'opens' => (int)$m['opens'], 'clicks' => (int)$m['clicks'], 'at' => fmt_date($m['created_at'], 'd/m/Y H:i'), 'opened' => $m['opened_at'] ? fmt_date($m['opened_at'], 'd/m/Y H:i') : '']; }, crm_mails($lid));
     $deals = array_map(function ($d) { return ['id' => (int)$d['id'], 'title' => (string)$d['title'], 'value' => (float)$d['value'], 'status' => (string)$d['status'], 'close' => (string)($d['close_at'] ?? '')]; }, crm_deals($lid));
     $J(['ok' => true, 'acts' => array_map($actOut, array_slice($raw, 0, 30)), 'note' => (string)$l['note'],
-        'deals' => $deals, 'mails' => $mails, 'tasks' => $tasks, 'run' => null, 'intel' => crm_intel($l, $raw), 'value' => $l['deal_value'] === null ? '' : rtrim(rtrim((string)$l['deal_value'], '0'), '.'),
+        'deals' => $deals, 'mails' => $mails, 'tasks' => $tasks, 'run' => null, 'intel' => crm_intel($l, $raw), 'value' => crm_num_out($l['deal_value']),
         'pl' => (string)($l['pipeline'] ?? 'sales'), 'cf' => json_decode((string)($l['custom'] ?? ''), true) ?: (object)[], 'lost' => (string)($l['lost_reason'] ?? ''), 'unsub' => (int)($l['unsub'] ?? 0),
         'company' => $l['company_id'] ? url('crm', ['open' => (int)$l['company_id']]) : ''] + $nextOut($l));
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
-    // تسجيل تواصل (مكالمة، واتساب، إيميل، اجتماع، ملاحظة)
+    /* عميل من لينكدإن (Apollo) */
     if ($a === 'li_pull') {
         if (!crm_has_key()) $J(['ok' => false, 'error' => t('اربط حساب Apollo.io من التكاملات أولًا.')], 400);
         if (!can('crm.reveal')) $J(['ok' => false, 'error' => t('ليست لديك صلاحية كشف البيانات.')], 403);
-        try { $r = crm_li_pull((string)($_POST['url'] ?? ''), ($_POST['what'] ?? '') === 'both', crm_prefs()); }
-        catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
+        $pf = crm_prefs(); try { $r = crm_reveal_guard($pf, function () use ($pf) { return crm_li_pull((string)($_POST['url'] ?? ''), ($_POST['what'] ?? '') === 'both', $pf); }); } /* كان يتجاوز الحد اليومي للكشف */
+        catch (Throwable $e) { $err($e, t('تعذّر جلب البيانات. حاول مرة أخرى.')); }
+        if (empty($r['id'])) $J(['ok' => false, 'error' => t('تعذّر جلب البيانات. حاول مرة أخرى.')], 400);
         $J(['ok' => true, 'open' => url('prospects', ['lead' => $r['id']])] + $r);
     }
+    /* تسجيل تواصل (مكالمة، واتساب، إيميل، اجتماع، ملاحظة) */
     if ($a === 'log') {
         $l = $getLead((int)($_POST['id'] ?? 0)); $k = (string)($_POST['kind'] ?? '');
         if (!$l || !isset($kinds[$k]) || $k === 'stage') $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         $body = trim((string)($_POST['body'] ?? '')); if ($k === 'note' && $body === '') $J(['ok' => false, 'error' => t('اكتب الملاحظة.')], 400);
         crm_act_add((int)$l['id'], $k, $body);
-        if ($k !== 'note') db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]);
-        $J(['ok' => true, 'last' => $k !== 'note' ? fmt_date(date('Y-m-d H:i:s'), 'd/m/Y') : '', 'acts' => array_map($actOut, array_slice(crm_acts((int)$l['id']), 0, 20))]);
+        if ($k === 'note') crm_mentions($body, (int)$l['id']);
+        $mv = in_array($k, ['call', 'wa', 'email', 'meet'], true) && $l['stage'] === 'new' && crm_stage_set($l, 'contacted'); /* نفس سلوك التسجيل من نافذة العميل */
+        if (!in_array($k, ['note', 'task'], true)) db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]);
+        if ($mv) crm_sync_won();
+        $J(['ok' => true, 'stage' => $mv ? 'contacted' : (string)$l['stage'], 'last' => !in_array($k, ['note', 'task'], true) ? fmt_date(date('Y-m-d H:i:s'), 'd/m/Y') : '', 'acts' => array_map($actOut, array_slice(crm_acts((int)$l['id']), 0, 20))]);
     }
     // تعديل سريع من البوب أب: الاسم والمسمى والشركة
     if ($a === 'edit') {
@@ -60,18 +67,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $n = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 190); if ($n === '') $J(['ok' => false, 'error' => t('اكتب الاسم.')], 422);
         $ti = mb_substr(trim((string)($_POST['title'] ?? '')), 0, 190); $co = mb_substr(trim((string)($_POST['company'] ?? '')), 0, 190);
         db()->prepare('UPDATE crm_leads SET name = ?, title = ?, company = ? WHERE id = ?')->execute([$n, $ti !== '' ? $ti : null, $co !== '' ? $co : null, (int)$l['id']]);
+        if ([$n, $ti, $co] !== [(string)$l['name'], (string)$l['title'], (string)$l['company']]) log_activity('crm.edit', (string)$l['id']);
         $J(['ok' => true, 'name' => $n, 'title' => $ti, 'company' => $co]);
     }
     // حقل واحد من تاب البيانات: قيمة الصفقة، الـ Pipeline، أو حقل مخصص (بيتحفظ لوحده)
     if ($a === 'field') {
         $l = $getLead((int)($_POST['id'] ?? 0)); if (!$l) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         $f = (string)($_POST['f'] ?? ''); $v = trim((string)($_POST['v'] ?? '')); $lid = (int)$l['id'];
-        if ($f === 'value') { $n = $v === '' ? null : max(0, (float)str_replace(',', '.', $v)); db()->prepare('UPDATE crm_leads SET deal_value = ? WHERE id = ?')->execute([$n, $lid]); }
-        elseif ($f === 'pipeline') { if (!isset(crm_pipelines()[$v])) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400); db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ?')->execute([$v, $lid]); }
+        if ($f === 'value') { $n = crm_num($v); if ($n === false) $J(['ok' => false, 'error' => t('اكتب القيمة رقمًا صحيحًا.')], 422); if (crm_deals($lid)) $J(['ok' => false, 'error' => t('القيمة محسوبة من الصفقات. عدّلها من الصفقات.')], 422);
+            db()->prepare('UPDATE crm_leads SET deal_value = ? WHERE id = ?')->execute([$n, $lid]); crm_push_ad_stage(crm_lead($lid)); }
+        elseif ($f === 'pipeline') { if (!isset(crm_pipelines()[$v])) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400); if ($v !== (string)($l['pipeline'] ?? 'sales')) { db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ?')->execute([$v, $lid]); crm_act_add($lid, 'note', t('نُقل إلى المسار: %s', (string)crm_pipelines()[$v])); } }
         elseif (strpos($f, 'cf.') === 0) { $cf = json_decode((string)($l['custom'] ?? ''), true) ?: []; $cf[substr($f, 3)] = $v; $cf = crm_custom_clean($cf);
             db()->prepare('UPDATE crm_leads SET custom = ? WHERE id = ?')->execute([$cf ? json_encode($cf, JSON_UNESCAPED_UNICODE) : null, $lid]); }
         else $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
-        $J(['ok' => true]);
+        log_activity('crm.field', $lid . ' ' . mb_substr($f, 0, 60)); $J(['ok' => true]);
     }
     // شيل تاج
     if ($a === 'untag') {
@@ -85,36 +94,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($a === 'contact') {
         $l = $getLead((int)($_POST['id'] ?? 0)); if (!$l) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         $em = mb_strtolower(trim((string)($_POST['email'] ?? ''))); if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('الإيميل مش صحيح.')], 422);
-        $ph = trim((string)($_POST['phone'] ?? '')) !== '' ? crm_norm_phone((string)$_POST['phone'], (string)$l['country']) : '';
+        $rp = trim((string)($_POST['phone'] ?? '')); $ph = $rp !== '' ? crm_norm_phone($rp, (string)$l['country']) : '';
+        if ($rp !== '' && $ph === '') $J(['ok' => false, 'error' => t('الرقم غير صحيح.')], 422);
         if ($ph === '' && $em === '') $J(['ok' => false, 'error' => t('اكتب رقم أو إيميل.')], 422);
-        $set = []; $v = []; if ($ph !== '') { $set[] = 'phone = ?'; $v[] = $ph; $set[] = 'phone_pending = 0'; } if ($em !== '') { $set[] = 'email = ?'; $v[] = $em; }
-        $v[] = (int)$l['id']; db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($v);
-        $J(['ok' => true, 'phone' => $ph ?: (string)$l['phone'], 'email' => $em ?: (string)$l['email'], 'wa' => function_exists('crm_wa_digits') ? crm_wa_digits($ph ?: (string)$l['phone']) : '']);
+        if (($dup = crm_dup_lead((int)$l['id'], $ph, $em))) $J(['ok' => false, 'error' => crm_dup_msg($dup)], 422);
+        /* الموجود لا يُستبدل: الجديد يصبح أساسيًا فقط إن لم يوجد أساسي، وإلا يُضاف إلى القائمة */
+        $set = []; $v = []; $main = ['phone' => (string)$l['phone'], 'email' => (string)$l['email']];
+        foreach (['phone' => $ph, 'email' => $em] as $k => $x) { if ($x === '') continue; $rest = array_values(array_filter(json_decode((string)($l[$k . 's'] ?? ''), true) ?: []));
+            if ($main[$k] === '') { $main[$k] = $x; $set[] = "$k = ?"; $v[] = $x; $set[] = $k === 'phone' ? 'phone_pending = 0' : 'email_status = NULL'; }
+            elseif ($main[$k] !== $x && !in_array($x, $rest, true)) { if (count($rest) >= 9) $J(['ok' => false, 'error' => t('الحد الأقصى 10.')], 422); $rest[] = $x; $set[] = $k . 's = ?'; $v[] = json_encode($rest); } }
+        if ($set) { $v[] = (int)$l['id']; db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($v); log_activity('crm.contact', (string)$l['id']); }
+        $J(['ok' => true, 'phone' => $main['phone'], 'email' => $main['email'], 'wa' => crm_wa_digits($main['phone'])]);
     }
     // إيميل جماعي: لكل إيميلات كل عميل محدد (دفعات صغيرة من المتصفح)
     if ($a === 'bmail') {
-        if (!can('crm.view')) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 403);
-        $sub = trim((string)($_POST['subject'] ?? '')); $body = trim((string)($_POST['body'] ?? ''));
+        $sub = mb_substr(trim((string)($_POST['subject'] ?? '')), 0, 255); $body = trim((string)($_POST['body'] ?? ''));
+        if ($sub === '') $J(['ok' => false, 'error' => t('اكتب عنوان الرسالة.')], 422);
         if ($body === '') $J(['ok' => false, 'error' => t('اكتب نص الرسالة.')], 422);
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+        if (!$ids) $J(['ok' => false, 'error' => t('لم تحدد أي عميل.')], 422);
+        if (count($ids) > 25) $J(['ok' => false, 'error' => t('الحد الأقصى 25 عميلًا في الدفعة الواحدة.')], 422);
         if (function_exists('smtp_config') && !smtp_config((int)ws('id'))) $J(['ok' => false, 'error' => t('لإرسال الإيميلات اربط بريدك (SMTP) أولًا، وGmail يصلح مجانًا.'), 'connect_url' => url('connectors')]);
         @set_time_limit(120);
         $sent = 0; $leads = 0; $skip = 0; $errs = [];
-        foreach (array_slice((array)($_POST['ids'] ?? []), 0, 25) as $id) { $l = $getLead((int)$id); if (!$l) continue;
-            if (!crm_can_edit($l) || (!$l['email'] && !$l['emails']) || !empty($l['unsub'])) { $skip++; continue; }
+        foreach ($ids as $id) { $l = $getLead($id); if (!$l) { $skip++; continue; }
+            if (!crm_can_edit($l) || !$l['email'] || !empty($l['unsub'])) { $skip++; continue; }
             try { $r = crm_send_email($l, crm_fill_vars($sub, $l), crm_fill_vars($body, $l)); $sent += (int)($r['sent'] ?? 1); $leads++; }
-            catch (Throwable $ex) { $errs[] = $ex->getMessage(); if ($ex instanceof MailException && !$sent && $ex->getCode() === 99) break; /* السيرفر مش بيرد: مانستناش 20 ثانية لكل عميل */ } }
+            catch (Throwable $ex) { if (!($ex instanceof CrmException) && !($ex instanceof MailException)) error_log('prospects bmail: ' . $ex->getMessage()); $errs[] = $ex instanceof CrmException || $ex instanceof MailException ? $ex->getMessage() : t('تعذّر إرسال الرسالة. راجع إعدادات البريد ثم حاول.'); if ($ex instanceof MailException && !$sent && $ex->getCode() === 99) break; /* السيرفر مش بيرد: مانستناش 20 ثانية لكل عميل */ } }
         if (!$sent && $errs) $J(['ok' => false, 'error' => $errs[0]]);
-        log_activity('crm.email_bulk', (string)$sent);
+        if ($sent) log_activity('crm.email_bulk', $sent . ' / ' . $leads . ' leads');
         $J(['ok' => true, 'sent' => $sent, 'leads' => $leads, 'skip' => $skip, 'fail' => count($errs)]);
     }
     // قايمة واتساب: كل أرقام العملاء المحددين
     if ($a === 'walist') {
-        $out = [];
-        foreach (array_slice((array)($_POST['ids'] ?? []), 0, 500) as $id) { $l = $getLead((int)$id); if (!$l) continue;
+        $out = []; $ids = array_values(array_unique(array_map('intval', (array)($_POST['ids'] ?? [])))); $over = max(0, count($ids) - 500);
+        foreach (array_slice($ids, 0, 500) as $id) { $l = $getLead((int)$id); if (!$l) continue;
             $ph = array_values(array_unique(array_filter(array_merge([(string)$l['phone']], json_decode((string)($l['phones'] ?? ''), true) ?: []))));
             $n = []; foreach ($ph as $p) { $w = crm_wa_digits($p); if ($w !== '') $n[] = ['n' => $p, 'wa' => $w]; }
             if ($n) $out[] = ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'first' => trim(explode(' ', trim((string)$l['name']))[0] ?? ''), 'company' => (string)$l['company'], 'nums' => $n]; }
-        $J(['ok' => true, 'list' => $out]);
+        $J(['ok' => true, 'list' => $out, 'over' => $over]);
     }
     // أكتر من رقم وأكتر من إيميل: الأساسي في phone/email والباقي في phones/emails
     if ($a === 'contacts') {
@@ -123,56 +141,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($k === 'email') { $v = mb_strtolower($v); if ($op === 'add' && !filter_var($v, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('البريد الإلكتروني غير صحيح.')], 422); }
         elseif ($op === 'add') { $v = crm_norm_phone($v, (string)$l['country']); if ($v === '') $J(['ok' => false, 'error' => t('الرقم غير صحيح.')], 422); }
         $all = array_values(array_unique(array_filter(array_merge([(string)$l[$k]], json_decode((string)($l[$k . 's'] ?? ''), true) ?: []))));
-        if ($op === 'add') { if (in_array($v, $all, true)) $J(['ok' => false, 'error' => t('موجود بالفعل.')], 422); if (count($all) >= 10) $J(['ok' => false, 'error' => t('الحد الأقصى 10.')], 422); $all[] = $v; }
-        elseif ($op === 'del') $all = array_values(array_filter($all, function ($x) use ($v) { return $x !== $v; }));
+        if ($op === 'add') { if (in_array($v, $all, true)) $J(['ok' => false, 'error' => t('موجود بالفعل.')], 422); if (count($all) >= 10) $J(['ok' => false, 'error' => t('الحد الأقصى 10.')], 422); if (($dup = crm_dup_lead((int)$l['id'], $k === 'phone' ? $v : '', $k === 'email' ? $v : ''))) $J(['ok' => false, 'error' => crm_dup_msg($dup)], 422); $all[] = $v; }
+        elseif ($op === 'del') { if (!in_array($v, $all, true)) $J(['ok' => false, 'error' => t('هذه البيانات لم تعد موجودة. حدّث الصفحة.')], 422); $all = array_values(array_filter($all, function ($x) use ($v) { return $x !== $v; })); }
         elseif ($op === 'main') { if (!in_array($v, $all, true)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400); $all = array_merge([$v], array_values(array_filter($all, function ($x) use ($v) { return $x !== $v; }))); }
         else $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         $main = $all[0] ?? null; $rest = array_slice($all, 1);
-        db()->prepare("UPDATE crm_leads SET $k = ?, {$k}s = ?" . ($k === 'phone' && $main ? ', phone_pending = 0' : '') . ' WHERE id = ?')->execute([$main, $rest ? json_encode($rest) : null, (int)$l['id']]);
+        db()->prepare("UPDATE crm_leads SET $k = ?, {$k}s = ?" . ($k === 'phone' && $main ? ', phone_pending = 0' : ($k === 'email' && (string)$main !== (string)$l['email'] ? ', email_status = NULL' : '')) . ' WHERE id = ?')->execute([$main, $rest ? json_encode($rest) : null, (int)$l['id']]); log_activity('crm.contacts', $l['id'] . ' ' . $op . ' ' . $k);
         $J(['ok' => true, 'list' => $all, 'main' => (string)$main, 'wa' => $k === 'phone' && $main ? crm_wa_digits($main) : '']);
     }
     // المتابعة الجاية: النهارده، بكرة، بعد 3 أيام، الأسبوع الجاي، تاريخ محدد، أو مفيش
     if ($a === 'view_save' || $a === 'view_del') {
-        $k = 'crm_views_' . $wid . '_' . $uid; $v = json_decode((string)setting($k, ''), true); $v = is_array($v) ? $v : [];
-        if ($a === 'view_del') $v = array_values(array_filter($v, function ($x) { return ($x['id'] ?? '') !== (string)($_POST['id'] ?? ''); }));
-        else { $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 40); $st = json_decode((string)($_POST['state'] ?? ''), true);
-            if ($name === '' || !is_array($st)) $J(['ok' => false, 'error' => t('اكتب اسم للفلتر.')]);
-            $clean = []; foreach (['q', 'stat', 'src', 'stage', 'owner', 'country', 'from', 'to', 'pl', 'sort', 'dir'] as $f) if (isset($st[$f]) && (string)$st[$f] !== '') $clean[$f] = mb_substr((string)$st[$f], 0, 120);
-            $v[] = ['id' => substr(bin2hex(random_bytes(4)), 0, 8), 'name' => $name, 's' => $clean]; $v = array_slice($v, -12); }
-        save_setting($k, json_encode($v, JSON_UNESCAPED_UNICODE)); $J(['ok' => true, 'views' => $v]);
+        $k = 'crm_views_' . $wid . '_' . $uid; $add = null; $vid = (string)($_POST['id'] ?? '');
+        if ($a === 'view_save') { $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 40); $st = json_decode((string)($_POST['state'] ?? ''), true);
+            if ($name === '' || !is_array($st)) $J(['ok' => false, 'error' => t('اكتب اسم للفلتر.')], 422);
+            $clean = []; foreach (['q', 'stat', 'src', 'stage', 'owner', 'country', 'from', 'to', 'pl', 'sort', 'dir'] as $f) if (isset($st[$f]) && is_scalar($st[$f]) && (string)$st[$f] !== '') $clean[$f] = mb_substr((string)$st[$f], 0, 120);
+            $add = ['id' => bin2hex(random_bytes(4)), 'name' => $name, 's' => $clean]; }
+        $why = ''; $v = setting_json_edit($k, function (array $v) use ($add, $vid, &$why) { /* تعديل ذرّي: تبويبان لا يمسح أحدهما فلتر الآخر */
+            if (!$add) return array_values(array_filter($v, function ($x) use ($vid) { return ($x['id'] ?? '') !== $vid; }));
+            foreach ($v as $x) if (mb_strtolower((string)($x['name'] ?? '')) === mb_strtolower($add['name'])) { $why = t('يوجد فلتر بهذا الاسم.'); return $v; }
+            if (count($v) >= 12) { $why = t('الحد الأقصى 12 فلترًا محفوظًا. احذف واحدًا أولًا.'); return $v; }
+            $v[] = $add; return $v; });
+        if ($why !== '') $J(['ok' => false, 'error' => $why], 422);
+        $J(['ok' => true, 'views' => $v]);
+    }
+    /* «ليسا مكررين»: لا يظهر الزوج مرة أخرى */
+    if ($a === 'nodup') {
+        $x = $getLead((int)($_POST['a'] ?? 0)); $y = $getLead((int)($_POST['b'] ?? 0)); if (!$x || !$y || $x['id'] === $y['id']) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
+        $pk = min((int)$x['id'], (int)$y['id']) . '-' . max((int)$x['id'], (int)$y['id']);
+        setting_json_edit('crm_nodup_' . $wid, function (array $v) use ($pk) { return array_slice(array_values(array_unique(array_merge($v, [$pk]))), -2000); }); $J(['ok' => true]);
     }
     if ($a === 'next') {
-        $w = (string)($_POST['when'] ?? ''); $tz = new DateTimeZone(site_timezone()); $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 255); $n = 0; $last = null;
+        $w = (string)($_POST['when'] ?? ''); $tz = new DateTimeZone(site_timezone()); $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 255); $n = 0; $last = null; $skip = 0;
         $d = null;
         if ($w === 'today') { $d = new DateTime('today 16:00', $tz); if ($d < new DateTime('now', $tz)) $d = (new DateTime('now', $tz))->modify('+1 hour'); }
         elseif (isset(['1d' => 1, '3d' => 1, 'week' => 1][$w])) $d = (new DateTime('today 11:00', $tz))->modify('+' . ['1d' => 1, '3d' => 3, 'week' => 7][$w] . ' days');
-        elseif ($w === 'at') { try { $d = new DateTime((string)($_POST['at'] ?? ''), $tz); } catch (Throwable $e) { $J(['ok' => false, 'error' => t('التاريخ مش صحيح.')], 400); } }
+        elseif ($w === 'at') { $x = crm_local_dt($_POST['at'] ?? ''); if (!$x) $J(['ok' => false, 'error' => t('التاريخ مش صحيح.')], 400); $d = new DateTime($x); if ($d->getTimestamp() < time() - 3600) $J(['ok' => false, 'error' => t('اختر موعدًا قادمًا.')], 422); }
         elseif ($w === 'note') { $l = $getLead((int)($_POST['ids'][0] ?? $_POST['id'] ?? 0)); if (!$l) $J(['ok' => false], 404);
+            if (!$l['next_at']) $J(['ok' => false, 'error' => t('حدّد موعد المتابعة أولًا.')], 422);
             db()->prepare('UPDATE crm_leads SET next_note = ? WHERE id = ? AND next_at IS NOT NULL')->execute([$note !== '' ? $note : null, (int)$l['id']]); $J(['ok' => true, 'n' => 1] + $nextOut($getLead((int)$l['id']))); }
         elseif ($w !== 'none') $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         $at = $d ? $d->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s') : null;
-        foreach (array_slice((array)($_POST['ids'] ?? [$_POST['id'] ?? 0]), 0, 500) as $id) { $l = $getLead((int)$id); if (!$l) continue;
-            db()->prepare('UPDATE crm_leads SET next_at = ?, next_note = ? WHERE id = ?')->execute([$at, $at ? ($note !== '' ? $note : $l['next_note']) : null, (int)$l['id']]); $n++; $last = (int)$l['id']; }
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [$_POST['id'] ?? 0])))));
+        if (count($ids) > 500) $J(['ok' => false, 'error' => t('الحد الأقصى 500 عميل في الطلب الواحد.')], 422);
+        foreach ($ids as $id) { $l = $getLead($id); if (!$l) { $skip++; continue; }
+            db()->prepare('UPDATE crm_leads SET next_at = ?, next_note = ? WHERE id = ?')->execute([$at, $at ? ($note !== '' ? $note : $l['next_note']) : null, (int)$l['id']]); if ((string)$l['next_at'] !== (string)$at) log_activity('crm.next', $l['id'] . ' ' . ($at ?? '-')); $n++; $last = (int)$l['id']; }
         $one = $last ? $getLead($last) : null;
-        $J(['ok' => true, 'n' => $n] + ($one ? $nextOut($one) : []));
+        if (!$n) $J(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')], 403);
+        $J(['ok' => true, 'n' => $n, 'skip' => $skip] + ($one ? $nextOut($one) : []));
     }
     // ملف Excel: السيرفر بيقرا الشيتات، والمتصفح بيكمّل ربط الأعمدة زي CSV
     if ($a === 'parse_xlsx') {
         $f = $_FILES['file'] ?? null;
         if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || $f['size'] > 10 * 1048576) $J(['ok' => false, 'error' => t('الملف كبير أو مارفعش (الحد 10 ميجا).')]);
-        try { $J(['ok' => true, 'sheets' => xlsx_sheets($f['tmp_name'])]); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+        try { $J(['ok' => true, 'sheets' => xlsx_sheets($f['tmp_name'])]); } catch (RuntimeException $e) { $J(['ok' => false, 'error' => $e->getMessage()], 422); } catch (Throwable $e) { $err($e, t('تعذّرت قراءة الملف. احفظه بصيغة CSV ثم حاول.')); }
     }
     // جمع كل اللي اتعاملوا معانا من الرسائل والتعليقات وواتساب والإعلانات
     if ($a === 'sync') {
+        $la = explode('|', (string)setting('tg_sync_' . $wid, ''))[0]; if ($la !== '' && strtotime($la) > time() - 20 * 60) $J(['ok' => true, 'new' => 0]); /* الخادم هو من يفرض المدة لا المتصفح */
+        $lk = null; try { $q = db()->prepare('SELECT GET_LOCK(?, 0)'); $q->execute(['tgs_' . $wid]); $lk = $q->fetchColumn(); } catch (Throwable $e) {} if ($lk !== null && (string)$lk === '0') $J(['ok' => true, 'new' => 0]);
+        session_write_close(); @set_time_limit(180);
         $fxd = getenv('UI_FIXTURES'); $z = $fxd && is_file($fxd . '/inbox_fake_z.php') ? require $fxd . '/inbox_fake_z.php' : zernio_or_null();
         if (!$z) $J(['ok' => true, 'new' => 0]);
-        try { $n = tg_capture_all($z); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+        try { $n = tg_capture_all($z); } catch (Throwable $e) { $err($e, t('تعذّر جلب الجديد من القنوات.')); }
         $J(['ok' => true, 'new' => $n]);
     }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
 crm_country_normalize($wid);
+if (setting('crm_ph_norm_' . $wid, '') !== '1') { try { if (crm_fix_stored_phones() === 0) save_setting('crm_ph_norm_' . $wid, '1'); } catch (Throwable $e) {} } /* أرقام محلية قديمة: مرة واحدة */
 $where = 'workspace_id = ?'; $args = [$wid];
 if (!$canManage) { $where .= ' AND (owner_id = ? OR owner_id IS NULL)'; $args[] = $uid; }
 // الـ Pipelines: كل واحد قايمته لوحده (تابات فوق الصفحة)
@@ -183,8 +220,8 @@ if (count($pipes) > 1) { $st = db()->prepare("SELECT COALESCE(NULLIF(pipeline, '
     if ($plSel) { $where .= " AND COALESCE(NULLIF(pipeline, ''), 'sales') IN (" . implode(',', array_fill(0, count($plSel), '?')) . ')'; array_push($args, ...$plSel); } }
 $sources = crm_sources(); $stages = crm_stages();
 $members = []; foreach (crm_members() as $m) $members[(int)$m['id']] = $m['name'];
-$week = date('Y-m-d', strtotime('-7 days')); $eodS = date('Y-m-d H:i:s', strtotime('today 23:59:59')); $coldS = date('Y-m-d H:i:s', time() - 7 * 86400);
-$eod = strtotime('today 23:59:59'); $open = function ($r) { return !in_array($r['stage'], ['won', 'lost'], true); };
+$week = date('Y-m-d H:i:s', time() - 7 * 86400); $eodS = $eodDb; $coldS = date('Y-m-d H:i:s', time() - 7 * 86400);
+$eod = strtotime($eodDb); $open = function ($r) { return !in_array($r['stage'], ['won', 'lost'], true); };
 $isDue = function ($r) use ($eod, $open) { return $open($r) && $r['next_at'] && strtotime($r['next_at']) <= $eod; };
 $isCold = function ($r) use ($open) { return $open($r) && !$r['next_at'] && strtotime($r['last_contact_at'] ?: $r['created_at']) < time() - 7 * 86400; };
 // الأرقام والقوايم كلها من SQL (مش بنحمّل كل العملاء في الذاكرة)
@@ -207,12 +244,12 @@ $buildWhere = function (array $g) use ($where, $args, $SQ) {
     // البحث بيتجاهل فروق الكتابة: أ/إ/آ=ا، ة=ه، ى=ي، ؤ=و، ئ=ي، والتشكيل؛ والأرقام بتتدوّر في الرقم من غير مسافات
     $q = trim((string)($g['q'] ?? '')); if ($q !== '') { $nq = crm_ar_norm($q); $col = "CONCAT_WS(' ', name, company, title, email, emails, tags)";
         foreach (['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ؤ' => 'و', 'ئ' => 'ي'] as $f => $r) $col = "REPLACE($col, '$f', '$r')";
-        $dg = preg_replace('/\D/', '', $q); $w .= " AND (LOWER($col) LIKE ?" . (strlen($dg) >= 3 ? " OR REPLACE(REPLACE(REPLACE(CONCAT_WS(' ', phone, phones), ' ', ''), '-', ''), '+', '') LIKE ?" : '') . ')';
-        $a[] = '%' . mb_strtolower($nq) . '%'; if (strlen($dg) >= 3) $a[] = '%' . ltrim($dg, '0') . '%'; }
+        $dg = ltrim(preg_replace('/\D/', '', strtr($q, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9'])), '0'); $w .= " AND (LOWER($col) LIKE ?" . (strlen($dg) >= 3 ? " OR REPLACE(REPLACE(REPLACE(CONCAT_WS(' ', phone, phones), ' ', ''), '-', ''), '+', '') LIKE ?" : '') . ')';
+        $a[] = '%' . addcslashes(mb_strtolower($nq), '%_\\') . '%'; if (strlen($dg) >= 3) $a[] = '%' . $dg . '%'; }
     foreach (['src' => 'source', 'stage' => 'stage', 'country' => 'country'] as $k => $col) { $v = trim((string)($g[$k] ?? '')); if ($v !== '') { $w .= " AND $col = ?"; $a[] = $v; } }
     if (($g['owner'] ?? '') !== '') { $w .= ' AND COALESCE(owner_id, 0) = ?'; $a[] = (int)$g['owner']; }
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($g['from'] ?? ''))) { $w .= ' AND created_at >= ?'; $a[] = $g['from'] . ' 00:00:00'; }
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($g['to'] ?? ''))) { $w .= ' AND created_at <= ?'; $a[] = $g['to'] . ' 23:59:59'; }
+    if (($fd = crm_local_dt($g['from'] ?? ''))) { $w .= ' AND created_at >= ?'; $a[] = $fd; } /* اليوم بتوقيت الشركة */
+    if (($td = crm_local_dt($g['to'] ?? ''))) { $w .= ' AND created_at < ?'; $a[] = date('Y-m-d H:i:s', strtotime($td . ' +1 day')); }
     $sorts = ['name' => 'name', 'company' => 'company', 'src' => 'source', 'stage' => 'stage', 'last' => 'COALESCE(last_contact_at, created_at)'];
     $ord = ($g['sort'] ?? '') === 'next' ? 'next_at IS NULL, next_at' . ((int)($g['dir'] ?? 1) < 0 ? ' DESC' : ' ASC') . ', id DESC'
         : (isset($sorts[$g['sort'] ?? '']) ? $sorts[$g['sort']] . ((int)($g['dir'] ?? 1) < 0 ? ' DESC' : ' ASC') . ', id DESC' : 'COALESCE(pinned, 0) DESC, id DESC');
@@ -234,11 +271,11 @@ $syncDue = $syncAt === '' || strtotime($syncAt) < time() - 20 * 60;
 $nexts = ['today' => t('النهارده'), '1d' => t('بكرة'), '3d' => t('بعد 3 أيام'), 'week' => t('الأسبوع الجاي'), 'none' => t('من غير متابعة')];
 $srcIcon = ['inbox' => 'chat', 'comments' => 'chat', 'form' => 'file', 'ads' => 'megaphone', 'whatsapp' => 'chat', 'reveal' => 'eye', 'import' => 'upload', 'manual' => 'pencil', 'tender' => 'file'];
 
-$ago = function ($d) { if (!$d) return ''; $n = (int)floor((strtotime('today') - strtotime(substr($d, 0, 10))) / 86400); return $n <= 0 ? t('النهارده') : ($n === 1 ? t('امبارح') : t('من %s يوم', $n)); };
+$ago = function ($d) { if (!$d) return ''; $n = (int)round((strtotime(fmt_date(date('Y-m-d H:i:s'), 'Y-m-d')) - strtotime(fmt_date($d, 'Y-m-d'))) / 86400); return $n <= 0 ? t('النهارده') : ($n === 1 ? t('امبارح') : t('من %s يوم', $n)); };
 $canReveal = $hasApollo && can('crm.reveal');
 // أيقونات الصفوف بتشاور على sprite واحد في الصفحة بدل ما كل صف يكرر الـ SVG (الصف بقى أخف بكتير)
 $ri = function (string $n, string $c = 'w-5 h-5') { $n = isset(ui_icon_paths()[$n]) ? $n : 'chat'; return '<svg class="pi ' . $c . '"><use href="#pi-' . $n . '"/></svg>'; };
-$rowsHtml = function (array $rows) use ($ri, $canReveal, $cols, $isDue, $isCold, $ago, $sources, $stages, $srcIcon, $wid, $lastVisit, $members, $canManage, $kinds) {
+$rowsHtml = function (array $rows) use ($week, $ri, $canReveal, $cols, $isDue, $isCold, $ago, $sources, $stages, $srcIcon, $wid, $lastVisit, $members, $canManage, $kinds) {
     if (!$rows) return '';
     $actN = []; $ids = array_map(function ($r) { return (int)$r['id']; }, $rows); $q = db()->prepare('SELECT lead_id, COUNT(*) FROM crm_acts WHERE workspace_id = ? AND lead_id IN (' . implode(',', $ids) . ') GROUP BY lead_id'); $q->execute([$wid]); foreach ($q->fetchAll(PDO::FETCH_NUM) as $x) $actN[(int)$x[0]] = (int)$x[1];
     $lastAct = []; $q = db()->prepare("SELECT a.lead_id, a.kind, a.body, a.created_at FROM crm_acts a JOIN (SELECT lead_id, MAX(id) mid FROM crm_acts WHERE workspace_id = ? AND kind <> 'stage' AND lead_id IN (" . implode(',', $ids) . ") GROUP BY lead_id) m ON m.mid = a.id"); $q->execute([$wid]);
@@ -246,11 +283,11 @@ $rowsHtml = function (array $rows) use ($ri, $canReveal, $cols, $isDue, $isCold,
     ob_start(); ?>
       <?php foreach ($rows as $r): $has = $r['phone'] || $r['email']; $wa = $r['phone'] ? crm_wa_digits($r['phone']) : '';
           $j = crm_lead_card($r, $actN[(int)$r['id']] ?? 0); ?>
-        <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-phone="<?= $r['phone'] ? 1 : 0 ?>" data-email="<?= $r['email'] ? 1 : 0 ?>" data-none="<?= $has ? 0 : 1 ?>" data-new="<?= substr((string)$r['created_at'], 0, 10) >= date('Y-m-d', strtotime('-7 days')) ? 1 : 0 ?>"
-          data-src="<?= e($r['source']) ?>" data-stage="<?= e($r['stage']) ?>" data-owner="<?= (int)$r['owner_id'] ?>" data-country="<?= e(crm_country_iso((string)$r['country']) ?: trim((string)$r['country'])) ?>" data-date="<?= e(substr((string)$r['created_at'], 0, 10)) ?>" data-due="<?= $isDue($r) ? 1 : 0 ?>" data-cold="<?= $isCold($r) ? 1 : 0 ?>" data-s-last="<?= e((string)($r['last_contact_at'] ?: '0')) ?>"
+        <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-phone="<?= $r['phone'] ? 1 : 0 ?>" data-email="<?= $r['email'] ? 1 : 0 ?>" data-none="<?= $has ? 0 : 1 ?>" data-new="<?= (string)$r['created_at'] >= $week ? 1 : 0 ?>"
+          data-src="<?= e($r['source']) ?>" data-stage="<?= e($r['stage']) ?>" data-owner="<?= (int)$r['owner_id'] ?>" data-country="<?= e(crm_country_iso((string)$r['country']) ?: trim((string)$r['country'])) ?>" data-date="<?= e(fmt_date((string)$r['created_at'], 'Y-m-d')) ?>" data-due="<?= $isDue($r) ? 1 : 0 ?>" data-cold="<?= $isCold($r) ? 1 : 0 ?>" data-s-last="<?= e((string)($r['last_contact_at'] ?: '0')) ?>"
           data-s-name="<?= e(mb_strtolower((string)$r['name'])) ?>" data-s-company="<?= e(mb_strtolower((string)$r['company'])) ?>" data-s-src="<?= e($r['source']) ?>" data-s-stage="<?= e($r['stage']) ?>" data-s-date="<?= e((string)$r['created_at']) ?>"
           data-q="<?= e(mb_strtolower($r['name'] . ' ' . $r['company'] . ' ' . $r['title'] . ' ' . $r['phone'] . ' ' . $r['email'] . ' ' . $r['tags'])) ?>" data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
-          <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>">
+          <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد') . ' ' . $r['name']) ?>">
           <?php $la = $lastAct[(int)$r['id']] ?? null; $due = $isDue($r); $tg = array_slice(array_filter(array_map('trim', explode(',', (string)$r['tags']))), 0, 2); $sub = array_filter([(string)$r['company'], $sources[$r['source']] ?? $r['source']]); ?>
           <span class="pr-cn min-w-0">
             <b class="pr-nm <?= $has ? '' : 'dim' ?>"><button type="button" class="pr-pin<?= !empty($r['pinned']) ? ' on' : '' ?>" data-qpin data-mk-stop title="<?= e(t('ثبّته فوق')) ?>"><?= $ri('star', 'w-3.5 h-3.5') ?></button><?php if ((string)$r['created_at'] > $lastVisit): ?><i class="pr-newdot" title="<?= e(t('جديد من آخر زيارة')) ?>"></i><?php endif; ?><?= e($r['name']) ?><span class="pr-ownw"><?php if ($canManage && $members): $on = (int)$r['owner_id']; $onm = $members[$on] ?? ''; ?><button type="button" class="pr-own<?= $onm ? '' : ' none' ?>" data-qown data-mk-stop title="<?= e($onm ?: t('عيّن مسؤول')) ?>"><?= $onm ? e(mb_strtoupper(mb_substr($onm, 0, 1))) : $ri('user_plus', 'w-3.5 h-3.5') ?></button><?php endif; ?></span><?php if ($r['company']): ?><small class="pr-co"><?= $ri('building', 'w-3.5 h-3.5') ?><?= e($r['company']) ?></small><?php endif; ?><small class="pr-sub"><?= e(implode(' · ', array_filter([(string)$r['title'], $sources[$r['source']] ?? $r['source']]))) ?></small></b>
@@ -258,17 +295,17 @@ $rowsHtml = function (array $rows) use ($ri, $canReveal, $cols, $isDue, $isCold,
             <span class="pr-ctx"><?php foreach ($tg as $x): ?><i>#<?= e($x) ?></i><?php endforeach; ?><button type="button" class="pr-tagadd" data-qtag data-mk-stop title="<?= e(t('ضيف تاج')) ?>">+ <?= e(t('تاج')) ?></button></span>
           </span>
           <span class="pr-cct"><?php $phs = array_values(array_filter(array_merge([(string)$r['phone']], json_decode((string)($r['phones'] ?? ''), true) ?: []))); $ems = array_values(array_filter(array_merge([(string)$r['email']], json_decode((string)($r['emails'] ?? ''), true) ?: []))); ?>
-            <?php foreach ($phs as $i => $ph): $w = crm_wa_digits($ph); ?><span class="pr-cl" dir="ltr"><span class="pr-num<?= $i ? ' x' : '' ?>"><?= e($ph) ?></span><a class="mk-act" data-log="call" href="tel:<?= e($ph) ?>" title="<?= e(t('اتصال')) ?>"><?= $ri('phone', 'w-3.5 h-3.5') ?></a><?php if ($w): ?><a class="mk-act" data-log="wa" href="https://wa.me/<?= e($w) ?>" target="_blank" rel="noopener" title="<?= e(t('واتساب')) ?>"><?= $ri('chat', 'w-3.5 h-3.5') ?></a><?php endif; ?><?php if ($i): ?><button type="button" class="pr-cdel pr-cmk" data-qcmain data-k="phone" data-v="<?= e($ph) ?>" data-mk-stop title="<?= e(t('اجعله الأساسي')) ?>"><?= $ri('star', 'w-3 h-3') ?></button><?php endif; ?><button type="button" class="pr-cdel" data-qcdel data-k="phone" data-v="<?= e($ph) ?>" data-mk-stop title="<?= e(t('حذف')) ?>"><?= $ri('x', 'w-3 h-3') ?></button></span><?php endforeach; ?>
+            <?php foreach ($phs as $i => $ph): $w = crm_wa_digits($ph); ?><span class="pr-cl" dir="ltr"><span class="pr-num<?= $i ? ' x' : '' ?>"><?= e($ph) ?></span><a class="mk-act" data-log="call" href="tel:<?= e($ph) ?>" title="<?= e(t('اتصال')) ?>" aria-label="<?= e(t('اتصال')) ?>"><?= $ri('phone', 'w-3.5 h-3.5') ?></a><?php if ($w): ?><a class="mk-act" data-log="wa" href="https://wa.me/<?= e($w) ?>" target="_blank" rel="noopener" title="<?= e(t('واتساب')) ?>" aria-label="<?= e(t('واتساب')) ?>"><?= $ri('chat', 'w-3.5 h-3.5') ?></a><?php endif; ?><?php if ($i): ?><button type="button" class="pr-cdel pr-cmk" data-qcmain data-k="phone" data-v="<?= e($ph) ?>" data-mk-stop title="<?= e(t('اجعله الأساسي')) ?>"><?= $ri('star', 'w-3 h-3') ?></button><?php endif; ?><button type="button" class="pr-cdel" data-qcdel data-k="phone" data-v="<?= e($ph) ?>" data-mk-stop title="<?= e(t('حذف')) ?>"><?= $ri('x', 'w-3 h-3') ?></button></span><?php endforeach; ?>
             <?php if (!$phs && !empty($r['phone_pending'])): ?><span class="pr-cl pend"><?= $ri('refresh', 'w-3.5 h-3.5') ?><?= e(t('بنجيب الرقم من Apollo…')) ?></span><?php endif; ?>
             <?php foreach ($ems as $i => $em): ?><span class="pr-cl" dir="ltr"><?= $ri('mail', 'w-3.5 h-3.5') ?><a class="truncate pr-em" data-log="email" href="mailto:<?= e($em) ?>" title="<?= e($em) ?>"><?= e($em) ?></a><?php if (!$i && ($r['email_status'] ?? '') === 'verified'): ?><i class="pr-ver" title="<?= e(t('متأكد منه (Apollo)')) ?>"><?= $ri('check', 'w-3 h-3') ?></i><?php endif; ?><?php if ($i): ?><button type="button" class="pr-cdel pr-cmk" data-qcmain data-k="email" data-v="<?= e($em) ?>" data-mk-stop title="<?= e(t('اجعله الأساسي')) ?>"><?= $ri('star', 'w-3 h-3') ?></button><?php endif; ?><button type="button" class="pr-cdel" data-qcdel data-k="email" data-v="<?= e($em) ?>" data-mk-stop title="<?= e(t('حذف')) ?>"><?= $ri('x', 'w-3 h-3') ?></button></span><?php endforeach; ?>
-            <?php if ($r['linkedin']): ?><a class="pr-cl pr-li" href="<?= e($r['linkedin']) ?>" target="_blank" rel="noopener" data-mk-stop>in · LinkedIn</a><?php endif; ?>
+            <?php if (preg_match('~^https?://~i', (string)$r['linkedin'])): ?><a class="pr-cl pr-li" href="<?= e($r['linkedin']) ?>" target="_blank" rel="noopener" data-mk-stop>in · LinkedIn</a><?php endif; ?>
             <span class="pr-cbtns"><button type="button" class="pr-cadd" data-qcadd data-mk-stop><?= $ri('plus', 'w-3.5 h-3.5') ?><?= e(t('رقم أو إيميل')) ?></button><?php if ((!$phs || !$ems) && empty($r['phone_pending']) && $canReveal): ?><button type="button" class="pr-reveal" data-qreveal data-mk-stop title="<?= e(t('اكشف البيانات من Apollo')) ?>"><?= $ri('spark', 'w-3.5 h-3.5') ?><?= e(!$phs && !$ems ? t('اكشف') : (!$phs ? t('اكشف الرقم') : t('اكشف الإيميل'))) ?></button><?php endif; ?></span>
           </span>
           <span><button type="button" class="pr-st pr-st-<?= e($r['stage']) ?>" data-stage-pill data-qstage data-mk-stop title="<?= e(t('غيّر المرحلة')) ?>"><?= e($stages[$r['stage']] ?? $r['stage']) ?></button></span>
           <span class="pr-notec"><span class="pr-note" data-c="note" dir="auto" title="<?= e($la['body'] ?? '') ?>"><?= $la ? e($la['body'] !== '' ? $la['body'] : ($kinds[$la['kind']][1] ?? $la['kind'])) : '<em>' . e(t('لسه مفيش')) . '</em>' ?></span><?php if ($la || $r['last_contact_at']): ?><small class="pr-nd"><?= $ri('calendar', 'w-3.5 h-3.5') ?><span data-c="ago"><?= $la ? e(fmt_date($la['created_at'], 'd/m/Y')) : e(fmt_date($r['last_contact_at'], 'd/m/Y')) ?></span></small><?php else: ?><small class="pr-nd hidden"><?= $ri('calendar', 'w-3.5 h-3.5') ?><span data-c="ago"></span></small><?php endif; ?></span>
-                    <button type="button" class="pr-ufbtn" data-qufo data-mk-stop><?= $ri('pencil', 'w-4 h-4') ?><?= e(t('إضافة متابعة')) ?></button><form class="pr-uf" data-no-ajax data-mk-stop><input name="note" dir="auto" autocomplete="off" placeholder="<?= e(t('ماذا حدث؟')) ?>"><div><input type="datetime-local" name="at" aria-required="true" title="<?= e(t('المتابعة الجاية')) ?>"><select name="stage" title="<?= e(t('المرحلة')) ?>"><?php foreach ($stages as $sk => $sl): ?><option value="<?= e($sk) ?>"<?= $sk === $r['stage'] ? ' selected' : '' ?>><?= e($sl) ?></option><?php endforeach; ?></select></div><div class="pr-uts"></div><div class="pr-ub"><button type="button" class="pr-utb" data-utadd data-ph="<?= e(t('عنوان المهمة')) ?>">+ <?= e(t('مهمة')) ?></button><button class="pr-us"><?= $ri('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button></div></form>
-          <span class="pr-acts2"><button type="button" class="pr-bview" data-qview data-mk-stop title="<?= e(t('عرض')) ?>"><?= $ri('eye', 'w-4 h-4') ?></button><button type="button" class="pr-bedit" data-qedit data-mk-stop title="<?= e(t('تعديل')) ?>"><?= $ri('pencil', 'w-4 h-4') ?></button>
-            <span class="pr-bsm"><button type="button" class="pr-bexp" data-qexp data-mk-stop title="<?= e(t('المتابعات السابقة')) ?>"><?= $ri('chevron-down', 'w-4 h-4') ?></button></span></span>
+                    <button type="button" class="pr-ufbtn" data-qufo data-mk-stop><?= $ri('pencil', 'w-4 h-4') ?><?= e(t('إضافة متابعة')) ?></button><form class="pr-uf" data-no-ajax data-mk-stop><input name="note" dir="auto" autocomplete="off" placeholder="<?= e(t('ماذا حدث؟')) ?>" aria-label="<?= e(t('ماذا حدث؟')) ?>" maxlength="2000"><div><input type="datetime-local" name="at" aria-required="true" title="<?= e(t('المتابعة الجاية')) ?>" aria-label="<?= e(t('المتابعة الجاية')) ?>"><select name="stage" title="<?= e(t('المرحلة')) ?>" aria-label="<?= e(t('المرحلة')) ?>"><?php foreach ($stages as $sk => $sl): ?><option value="<?= e($sk) ?>"<?= $sk === $r['stage'] ? ' selected' : '' ?>><?= e($sl) ?></option><?php endforeach; ?></select></div><div class="pr-uts"></div><div class="pr-ub"><button type="button" class="pr-utb" data-utadd data-ph="<?= e(t('عنوان المهمة')) ?>">+ <?= e(t('مهمة')) ?></button><button class="pr-us"><?= $ri('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button></div></form>
+          <span class="pr-acts2"><button type="button" class="pr-bview" data-qview data-mk-stop title="<?= e(t('عرض')) ?>" aria-label="<?= e(t('عرض')) ?>"><?= $ri('eye', 'w-4 h-4') ?></button><button type="button" class="pr-bedit" data-qedit data-mk-stop title="<?= e(t('تعديل')) ?>" aria-label="<?= e(t('تعديل')) ?>"><?= $ri('pencil', 'w-4 h-4') ?></button>
+            <span class="pr-bsm"><button type="button" class="pr-bexp" data-qexp data-mk-stop title="<?= e(t('المتابعات السابقة')) ?>" aria-label="<?= e(t('المتابعات السابقة')) ?>"><?= $ri('chevron-down', 'w-4 h-4') ?></button></span></span>
         </div>
       <?php endforeach; ?>
 <?php return ob_get_clean(); };
@@ -278,11 +315,12 @@ if (($_GET['ajax'] ?? '') === 'rows') { [$rs, $tot] = $fetchRows($_GET); $J(['ok
 if (($_GET['ajax'] ?? '') === 'ids') { [$w, $a, $ord] = $buildWhere($_GET); $st = db()->prepare("SELECT id FROM crm_leads WHERE $w ORDER BY $ord LIMIT 50000"); $st->execute($a); $J(['ok' => true, 'ids' => array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))]); }
 // تصدير كل اللي ماشيين على الفلتر (CSV بيتكتب على طول من غير ما يتحمّل في الذاكرة)
 if (($_GET['ajax'] ?? '') === 'export') {
-    [$w, $a, $ord] = $buildWhere($_GET); $st = db()->prepare("SELECT * FROM crm_leads WHERE $w ORDER BY $ord"); $st->execute($a);
-    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="leads-' . date('Y-m-d') . '.csv"'); $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
-    fputcsv($o, csv_safe([t('الاسم'), t('الرقم'), t('الإيميل'), t('أرقام إضافية'), t('إيميلات إضافية'), t('الشركة'), t('المسمى'), t('الدولة'), t('المصدر'), t('المرحلة'), t('التاجات'), t('القيمة'), t('اتضاف'), t('آخر تواصل'), t('المتابعة الجاية')]));
-    while ($r = $st->fetch()) fputcsv($o, csv_safe([$r['name'], $r['phone'], $r['email'], implode(' | ', json_decode((string)($r['phones'] ?? ''), true) ?: []), implode(' | ', json_decode((string)($r['emails'] ?? ''), true) ?: []), $r['company'], $r['title'], crm_country_label((string)$r['country']), $sources[$r['source']] ?? $r['source'], $stages[$r['stage']] ?? $r['stage'], $r['tags'], $r['deal_value'], $r['created_at'], $r['last_contact_at'], $r['next_at']]));
-    fclose($o); log_activity('crm.export', (string)$st->rowCount()); exit;
+    [$w, $a, $ord] = $buildWhere($_GET); $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE $w"); $q->execute($a); log_activity('crm.export', (string)(int)$q->fetchColumn()); /* يُسجَّل قبل البدء: إلغاء التنزيل كان يُسقط السجل */
+    $st = db()->prepare("SELECT * FROM crm_leads WHERE $w ORDER BY $ord"); $st->execute($a); session_write_close(); @set_time_limit(300); $dt = function ($v) { return $v ? fmt_date((string)$v, 'Y-m-d H:i') : ''; };
+    header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store'); header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="leads-' . fmt_date(date('Y-m-d H:i:s'), 'Y-m-d') . '.csv"'); $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
+    fputcsv($o, csv_safe([t('الاسم'), t('الرقم'), t('الإيميل'), t('أرقام إضافية'), t('إيميلات إضافية'), t('الشركة'), t('المسمى'), t('الدولة'), t('المصدر'), t('المرحلة'), t('المسؤول'), t('التاجات'), t('القيمة'), t('اتضاف'), t('آخر تواصل'), t('المتابعة الجاية')]));
+    while ($r = $st->fetch()) fputcsv($o, csv_safe([$r['name'], $r['phone'], $r['email'], implode(' | ', json_decode((string)($r['phones'] ?? ''), true) ?: []), implode(' | ', json_decode((string)($r['emails'] ?? ''), true) ?: []), $r['company'], $r['title'], crm_country_label((string)$r['country']), $sources[$r['source']] ?? $r['source'], $stages[$r['stage']] ?? $r['stage'], $members[(int)$r['owner_id']] ?? '', $r['tags'], $r['deal_value'], $dt($r['created_at']), $dt($r['last_contact_at']), $dt($r['next_at'])]));
+    fclose($o); exit;
 }
 // طابور الاتصال: كل اللي ليهم رقم ومش مقفولين (مش بس اللي اتحمّلوا في الصفحة)
 if (($_GET['ajax'] ?? '') === 'queue') {
@@ -291,14 +329,14 @@ if (($_GET['ajax'] ?? '') === 'queue') {
 }
 // المكررين على كل العملاء: نفس آخر 9 أرقام في الرقم أو نفس الإيميل
 if (($_GET['ajax'] ?? '') === 'dups') {
-    $pairs = []; $ids = [];
+    $pairs = []; $ids = []; $no = array_flip(json_decode((string)setting('crm_nodup_' . $wid, ''), true) ?: []);
     $st = db()->prepare("SELECT id, phone, phones, email, emails FROM crm_leads WHERE $where AND (phone <> '' OR email <> '' OR phones IS NOT NULL OR emails IS NOT NULL) ORDER BY id DESC LIMIT 20000"); $st->execute($args); // أحدث 20 ألف عميل بس: الكشف كان بيقرا الكل في الذاكرة
     $by = [];
     while ($r = $st->fetch()) { $id = (int)$r['id'];
         foreach (array_merge([(string)$r['phone']], json_decode((string)($r['phones'] ?? ''), true) ?: []) as $p) { $d = substr(preg_replace('/\D/', '', (string)$p), -9); if (strlen($d) >= 6) $by['p' . $d][$id] = 1; }
         foreach (array_merge([(string)$r['email']], json_decode((string)($r['emails'] ?? ''), true) ?: []) as $e) { $e = mb_strtolower(trim((string)$e)); if (strlen($e) >= 6) $by['e' . $e][$id] = 1; } }
     foreach ($by as $g) { if (count($g) < 2) continue; $x = array_keys($g);
-        for ($i = 1; $i < count($x) && count($pairs) < 100; $i++) { $pk = $x[0] . '-' . $x[$i]; if (!isset($pairs[$pk])) { $pairs[$pk] = [$x[0], $x[$i]]; $ids[$x[0]] = 1; $ids[$x[$i]] = 1; } }
+        for ($i = 1; $i < count($x) && count($pairs) < 100; $i++) { $pk = min($x[0], $x[$i]) . '-' . max($x[0], $x[$i]); if (!isset($pairs[$pk]) && !isset($no[$pk])) { $pairs[$pk] = [$x[0], $x[$i]]; $ids[$x[0]] = 1; $ids[$x[$i]] = 1; } }
         if (count($pairs) >= 100) break; }
     $leads = []; if ($ids) { $st = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND id IN (' . implode(',', array_keys($ids)) . ')'); $st->execute([$wid]); foreach ($st->fetchAll() as $r) $leads[(int)$r['id']] = crm_lead_card($r); }
     $J(['ok' => true, 'pairs' => array_values($pairs), 'leads' => $leads]);
@@ -317,34 +355,33 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
       <div id="pr-plm" popover class="pr-menu pr-plm"><form method="get" data-no-ajax><input type="hidden" name="p" value="prospects">
         <label class="pr-pla"><input type="checkbox" data-plall <?= $plSel ? '' : 'checked' ?>><span><?= e(t('الكل')) ?></span><b><?= number_format($plAll) ?></b></label>
         <?php foreach ($pipes as $k => $v): ?><label><input type="checkbox" value="<?= e($k) ?>" data-plk <?= !$plSel || in_array($k, $plSel, true) ? 'checked' : '' ?>><span><?= e($v) ?></span><b><?= number_format((int)($plCnt[$k] ?? 0)) ?></b></label><?php endforeach; ?>
-        <input type="hidden" name="pl" value="<?= e(implode(',', $plSel)) ?>"><div class="flex gap-2 mt-2"><button class="pr-plgo flex-1" style="background:linear-gradient(135deg,rgb(var(--brand-600)),rgb(var(--brand-600)));color:#fff;border:0;border-radius:.6rem;padding:.4rem .8rem;font-size:.8rem;font-weight:600;cursor:pointer;min-height:2rem"><?= e(t('عرض')) ?></button><?php if ($canManage): ?><a href="<?= e(url('crm_capture')) ?>#s-stages" class="btn-ghost !py-1.5 !text-xs" title="<?= e(t('إدارة الـ Pipelines')) ?>"><?= ui_icon('sliders', 'w-4 h-4') ?></a><?php endif; ?></div></form></div></div>
+        <input type="hidden" name="pl" value="<?= e(implode(',', $plSel)) ?>"><div class="flex gap-2 mt-2"><button class="pr-plgo btn-primary flex-1 !py-1.5 !text-xs"><?= e(t('عرض')) ?></button><?php if ($canManage): ?><a href="<?= e(url('crm_capture')) ?>#s-stages" class="btn-ghost !py-1.5 !text-xs" title="<?= e(t('إدارة الـ Pipelines')) ?>"><?= ui_icon('sliders', 'w-4 h-4') ?></a><?php endif; ?></div></form></div></div>
     <?php endif; ?>
     <button type="button" class="hidden" data-mk-stat="since" data-mk-test="" aria-hidden="true"></button>
-    <div class="mk-stats">
-      <?php foreach ([['_all', '', t('الكل'), $stat['all'], 'users', 'bg-ink-100 text-ink-700'], ['phone', 'phone=1', t('لديهم رقم'), $stat['phone'], 'phone', 'bg-lime-50 text-lime-700'],
-          ['email', 'email=1', t('لديهم بريد'), $stat['email'], 'mail', 'bg-brand-50 text-brand-700'], ['none', 'none=1', t('دون بيانات تواصل'), $stat['none'], 'user', 'bg-amber-50 text-amber-700'],
-          ['new', 'new=1', t('جدد آخر 7 أيام'), $stat['new'], 'new', 'bg-cyan-50 text-cyan-700'],
-          ['due', 'due=1', t('متابعة النهارده'), $stat['due'], 'calendar', 'bg-red-50 text-red-600'], ['cold', 'cold=1', t('محتاجين اهتمام'), $stat['cold'], 'alert', 'bg-orange-50 text-orange-700'], ['ads', 'src=ads', t('من الإعلانات'), $stat['ads'], 'megaphone', 'bg-amber-50 text-amber-700']] as [$k, $test, $l, $n, $ic, $cl]): ?>
-        <button type="button" class="mk-stat<?= $k === '_all' ? ' mk-on' : '' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>"><span class="mk-ic <?= $cl ?>"><?= ui_icon($ic, 'w-5 h-5') ?></span><span><b><?= number_format($n) ?></b><small><?= e($l) ?></small></span></button>
+    <div class="ui-kpis" role="group" aria-label="<?= e(t('أرقام العملاء')) ?>">
+      <?php foreach ([['_all', '', t('الكل'), $stat['all']], ['phone', 'phone=1', t('لديهم رقم'), $stat['phone']],
+          ['email', 'email=1', t('لديهم بريد'), $stat['email']], ['none', 'none=1', t('دون بيانات تواصل'), $stat['none']],
+          ['new', 'new=1', t('جدد آخر 7 أيام'), $stat['new']],
+          ['due', 'due=1', t('متابعة النهارده'), $stat['due']], ['cold', 'cold=1', t('محتاجين اهتمام'), $stat['cold']], ['ads', 'src=ads', t('من الإعلانات'), $stat['ads']]] as [$k, $test, $l, $n]): ?>
+        <button type="button" class="ui-kpi<?= $k === '_all' ? ' mk-on' : '' ?>" aria-pressed="<?= $k === '_all' ? 'true' : 'false' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>"><b><?= number_format($n) ?></b><span><?= e($l) ?></span></button>
       <?php endforeach; ?>
     </div>
 
     <div class="mk-tools">
-      <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e(t('اسم، شركة، رقم، إيميل، تاج…')) ?>"><kbd>/</kbd></label>
+      <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q maxlength="120" placeholder="<?= e(t('اسم، شركة، رقم، إيميل، تاج…')) ?>" aria-label="<?= e(t('اسم، شركة، رقم، إيميل، تاج…')) ?>"><kbd>/</kbd></label>
       <button type="button" popovertarget="pr-filters" class="btn-ghost"><?= ui_icon('filter', 'w-4 h-4') ?><?= e(t('فلاتر')) ?><span id="pr-fn" class="hidden rounded-full bg-brand-600 text-[#fff] text-[11px] px-1.5"></span></button>
       <span class="text-xs text-ink-500 tabular-nums" title="<?= e(t('معروض')) ?>"><span data-mk-shown></span></span>
       <span id="pr-sync" class="text-xs text-ink-400 hidden"><?= ui_icon('refresh', 'w-3.5 h-3.5 inline animate-spin') ?> <?= e(t('بنجيب الجديد…')) ?></span>
       <span class="ms-auto"></span>
       <button type="button" id="pr-dups" class="pr-pill hidden"><?= ui_icon('users', 'w-4 h-4') ?><span></span></button>
-      <div class="pr-view" role="group"><button type="button" data-view="list" class="on" title="<?= e(t('قايمة')) ?>"><?= ui_icon('list', 'w-4 h-4') ?><span><?= e(t('قايمة')) ?></span></button><button type="button" data-view="board" title="<?= e(t('لوحة المراحل')) ?>"><?= ui_icon('grid', 'w-4 h-4') ?><span><?= e(t('لوحة')) ?></span></button></div>
+      <div class="pr-view" role="group"><button type="button" data-view="list" aria-pressed="true" class="on" title="<?= e(t('قايمة')) ?>"><?= ui_icon('list', 'w-4 h-4') ?><span><?= e(t('قايمة')) ?></span></button><button type="button" data-view="board" aria-pressed="false" title="<?= e(t('لوحة المراحل')) ?>"><?= ui_icon('grid', 'w-4 h-4') ?><span><?= e(t('لوحة')) ?></span></button></div>
       <button type="button" id="pr-queue" class="btn-ghost"><?= ui_icon('phone', 'w-4 h-4') ?><?= e(t('طابور الاتصال')) ?><b class="pr-qn"></b></button>
       <button type="button" popovertarget="pr-add-menu" class="btn-ghost"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('عميل جديد')) ?><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
       <div id="pr-add-menu" popover class="pr-menu"><button type="button" id="pr-add-btn"><span style="--c:#078A4C"><?= ui_icon('plus', 'w-5 h-5') ?></span><b><?= e(t('إضافة يدوي')) ?><small><?= e(t('اكتب الاسم والرقم')) ?></small></b></button>
         <button type="button" id="pr-card-btn"><span style="--c:#ea580c"><?= ui_icon('image', 'w-5 h-5') ?></span><b><?= e(t('من بطاقة عمل')) ?><small><?= e(t('صوّرها وإحنا نقراها')) ?></small></b></button>
         <?php if ($canReveal): ?><button type="button" id="pr-li-btn"><span style="--c:#0a66c2"><?= ui_icon('link', 'w-5 h-5') ?></span><b><?= e(t('من لينكدإن')) ?><small><?= e(t('الصق الرابط ويجلب Apollo البيانات')) ?></small></b></button><?php endif; ?>
         <button type="button" id="pr-import-btn"><span style="--c:#147A4D"><?= ui_icon('upload', 'w-5 h-5') ?></span><b><?= e(t('استيراد ملف')) ?><small><?= e(t('Excel أو CSV، كذا عميل مرة واحدة')) ?></small></b></button></div>
-      <form method="post" action="<?= e(url('crm_leads')) ?>" class="m-0" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="sync_ads"><button class="btn-ghost" title="<?= e(t('هات عملاء فورمات الإعلانات الجداد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><?= e(t('مزامنة الإعلانات')) ?></button></form>
-      <button type="button" id="pr-find-btn" hidden style="display:none" class="<?= $hasApollo ? 'btn-primary' : 'btn-ghost' ?>"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('ابحث عن شخص')) ?></button>
+      <?php if ($canManage || can('ads.view')): ?><form method="post" action="<?= e(url('crm_leads')) ?>" class="m-0" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="sync_ads"><button class="btn-ghost" title="<?= e(t('هات عملاء فورمات الإعلانات الجداد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><?= e(t('مزامنة الإعلانات')) ?></button></form><?php endif; ?>
     </div>
 
     <div id="pr-filters" popover class="m-0 w-[min(560px,94vw)] rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl">
@@ -361,11 +398,12 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
 
     <div class="mk-table">
       <div class="mk-head <?= $cols ?>"><input type="checkbox" data-mk-all aria-label="<?= e(t('تحديد الكل')) ?>">
-        <span data-mk-sort="name"><?= e(t('العميل')) ?></span><span><?= e(t('التواصل')) ?></span><span data-mk-sort="stage"><?= e(t('الحالة')) ?></span><span data-mk-sort="last"><?= e(t('آخر ملاحظة')) ?></span><span data-mk-sort="next" title="<?= e(t('رتّب بالمتابعة الجاية')) ?>"><?= e(t('متابعة سريعة')) ?></span><span></span></div>
+        <span role="button" tabindex="0" data-mk-sort="name"><?= e(t('العميل')) ?></span><span><?= e(t('التواصل')) ?></span><span role="button" tabindex="0" data-mk-sort="stage"><?= e(t('الحالة')) ?></span><span role="button" tabindex="0" data-mk-sort="last"><?= e(t('آخر ملاحظة')) ?></span><span role="button" tabindex="0" data-mk-sort="next" title="<?= e(t('رتّب بالمتابعة الجاية')) ?>"><?= e(t('متابعة سريعة')) ?></span><span></span></div>
       <div data-mk-body>
       <?= $rowsHtml($rows) ?>
       </div>
-      <p data-mk-empty class="hidden p-8 text-center text-sm text-ink-500"><?= e($rows ? t('مفيش عملاء بالفلاتر دي.') : t('لسه مفيش عملاء. أي حد يكلمك من الرسائل أو التعليقات أو الفورم أو الإعلانات هيظهر هنا لوحده، أو استورد ملف، أو دوّر على شخص.')) ?></p>
+      <div data-mk-empty class="hidden"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($rows ? t('لا توجد نتائج مطابقة') : t('لا يوجد عملاء بعد')) ?></div>
+        <div class="ds-state-text"><?= e($rows ? t('غيّر البحث أو الفلاتر.') : t('يظهر هنا كل من يراسلك أو يعلّق أو يسجّل في نماذجك وإعلاناتك، ويمكنك أيضًا إضافة عميل أو استيراد ملف.')) ?></div></div></div>
     </div>
     <div id="pr-board" class="pr-board hidden"></div>
 
@@ -380,15 +418,15 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
       <button type="button" id="pb-mail"><?= ui_icon('mail', 'w-4 h-4 inline') ?> <?= e(t('إيميل')) ?></button>
       <button type="button" id="pb-wa"><?= ui_icon('chat', 'w-4 h-4 inline') ?> <?= e(t('واتساب')) ?></button>
       <button type="button" id="pb-csv"><?= ui_icon('download', 'w-4 h-4 inline') ?> <?= e(t('تصدير')) ?></button>
-      <button type="button" data-mk-clear class="!px-2" title="<?= e(t('إلغاء التحديد')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button>
+      <button type="button" data-mk-clear class="!px-2" title="<?= e(t('إلغاء التحديد')) ?>" aria-label="<?= e(t('إلغاء التحديد')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button>
     </div>
     </div>
 
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><?php foreach (ui_icon_paths() as $k => $d): ?><symbol id="pi-<?= e($k) ?>" viewBox="0 0 24 24"><path d="<?= e($d) ?>"/></symbol><?php endforeach; ?></svg>
     <?= lead_popup() ?>
 
-    <dialog id="pr-add" class="mk-dlg !w-[min(520px,96vw)]">
-      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('عميل جديد')) ?></b><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+    <dialog id="pr-add" aria-labelledby="pr-add-h" class="mk-dlg wsx-dlg !w-[min(520px,96vw)]">
+      <div class="mk-dlg-head"><b id="pr-add-h" class="flex-1 text-ink-900"><?= e(t('عميل جديد')) ?></b><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <form id="pr-add-f" class="p-5 grid grid-cols-2 gap-3 text-sm" data-no-ajax>
         <label class="col-span-2 pr-fl"><input name="name" required maxlength="255" placeholder=" " dir="auto"><span><?= e(t('الاسم')) ?> *</span></label>
         <label class="pr-fl"><input name="phone" maxlength="40" placeholder=" " dir="ltr" inputmode="tel"><span><?= e(t('الرقم')) ?></span></label>
@@ -402,70 +440,57 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
     </dialog>
 
     <?php if ($canReveal): ?>
-    <dialog id="pr-li" class="mk-dlg !w-[min(520px,96vw)]">
-      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('عميل من لينكدإن')) ?></b><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+    <dialog id="pr-li" aria-labelledby="pr-li-h" class="mk-dlg wsx-dlg !w-[min(520px,96vw)]">
+      <div class="mk-dlg-head"><b id="pr-li-h" class="flex-1 text-ink-900"><?= e(t('عميل من لينكدإن')) ?></b><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <form id="pr-li-f" class="p-5 space-y-4" data-no-ajax>
         <label class="pr-fl"><input name="url" type="text" inputmode="url" dir="ltr" required placeholder=" " autocomplete="off"><span><?= e(t('رابط حساب لينكدإن')) ?></span></label>
         <div class="li-what">
           <label><input type="radio" name="what" value="email" checked><b><?= ui_icon('mail', 'w-4 h-4') ?> <?= e(t('الإيميل فقط')) ?></b><small><?= e(t('أسرع، ويستهلك رصيدًا أقل')) ?></small></label>
           <label><input type="radio" name="what" value="both"><b><?= ui_icon('phone', 'w-4 h-4') ?> <?= e(t('الإيميل ورقم الجوال')) ?></b><small><?= e(t('الرقم يصل خلال دقائق إن توفر')) ?></small></label>
         </div>
-        <p class="li-msg hidden"></p>
+        <p class="li-msg hidden" role="alert"></p>
         <button type="submit" class="btn-primary w-full justify-center"><?= ui_icon('spark', 'w-4 h-4') ?> <?= e(t('اسحب البيانات بـ Apollo')) ?></button>
       </form>
     </dialog>
     <script>(function(){var d=document.getElementById('pr-li'),f=document.getElementById('pr-li-f'),b=document.getElementById('pr-li-btn');if(!d||!b)return;
       b.addEventListener('click',function(){var m=document.getElementById('pr-add-menu');if(m&&m.hidePopover)try{m.hidePopover()}catch(e){}f.reset();f.querySelector('.li-msg').classList.add('hidden');d.showModal();setTimeout(function(){f.url.focus()},50)});
       d.addEventListener('click',function(e){if(e.target===d||e.target.closest('[data-close]'))d.close()});
-      f.addEventListener('submit',function(e){e.preventDefault();var btn=f.querySelector('[type=submit]'),msg=f.querySelector('.li-msg'),old=btn.innerHTML;btn.disabled=true;btn.innerHTML=<?= json_encode(t('يبحث Apollo…')) ?>;msg.classList.add('hidden');
+      f.addEventListener('submit',function(e){e.preventDefault();var btn=f.querySelector('[type=submit]'),msg=f.querySelector('.li-msg'),old=btn.innerHTML;btn.disabled=true;btn.innerHTML=<?= json_encode(t('يبحث Apollo…'), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;msg.classList.add('hidden');
         var fd=new FormData(f);fd.append('action','li_pull');fd.append('_csrf',<?= json_encode(csrf_token()) ?>);
-        fetch(location.pathname+location.search,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':<?= json_encode(csrf_token()) ?>}}).then(function(r){return r.text()}).then(function(t){return JSON.parse(t.slice(t.indexOf('{')))}).then(function(j){
+        fetch(<?= json_encode(url('prospects'), JSON_HEX_TAG) ?>,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':<?= json_encode(csrf_token()) ?>}}).then(function(r){return r.text()}).then(function(t){return JSON.parse(t.slice(t.indexOf('{')))}).then(function(j){
           if(!j.ok)throw new Error(j.error||'');if(window.fxToast)fxToast(j.pending?<?= json_encode(t('أُضيف العميل، والرقم سيصل خلال دقائق إن توفر.')) ?>:<?= json_encode(t('أُضيف العميل ✓')) ?>,'success');location.href=j.open;
         }).catch(function(x){msg.textContent=x.message||<?= json_encode(t('تعذّر جلب البيانات.')) ?>;msg.classList.remove('hidden');btn.disabled=false;btn.innerHTML=old});});})();</script>
     <?php endif; ?>
-    <dialog id="pr-card" class="mk-dlg !w-[min(860px,96vw)]">
-      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('عميل من بطاقة عمل')) ?></b><span id="pc-n" class="text-xs text-ink-500 me-2"></span><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+    <dialog id="pr-card" aria-labelledby="pr-card-h" class="mk-dlg wsx-dlg !w-[min(860px,96vw)]">
+      <div class="mk-dlg-head"><b id="pr-card-h" class="flex-1 text-ink-900"><?= e(t('عميل من بطاقة عمل')) ?></b><span id="pc-n" class="text-xs text-ink-500 me-2"></span><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div id="pc-body" class="p-5"></div>
     </dialog>
-    <dialog id="pr-merge" class="mk-dlg !w-[min(760px,96vw)]">
-      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('دمج العملاء المكررين')) ?></b><span id="pr-mg-pos" class="text-xs text-ink-500 tabular-nums" dir="ltr"></span><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+    <dialog id="pr-merge" aria-labelledby="pr-merge-h" class="mk-dlg wsx-dlg !w-[min(760px,96vw)]">
+      <div class="mk-dlg-head"><b id="pr-merge-h" class="flex-1 text-ink-900"><?= e(t('دمج العملاء المكررين')) ?></b><span id="pr-mg-pos" class="text-xs text-ink-500 tabular-nums" dir="ltr"></span><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5"><p class="text-xs text-ink-500 mb-3"><?= e(t('اختار النسخة اللي هتفضل، واضغط على أي قيمة من التانية عشان تاخدها. السجل والصفقات والمهام بتتجمع في عميل واحد.')) ?></p><div id="pr-mg"></div>
         <div class="flex items-center gap-2 mt-4"><button type="button" id="pr-mg-skip" class="btn-ghost"><?= e(t('مش مكررين، اللي بعده')) ?></button><button type="button" id="pr-mg-go" class="btn-primary ms-auto"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('ادمجهم')) ?></button></div></div>
     </dialog>
 
-    <dialog id="pr-seq" class="mk-dlg !w-[min(480px,96vw)]">
-      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('أضفهم إلى تسلسل في Apollo')) ?></b><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+    <dialog id="pr-seq" aria-labelledby="pr-seq-h" class="mk-dlg wsx-dlg !w-[min(480px,96vw)]">
+      <div class="mk-dlg-head"><b id="pr-seq-h" class="flex-1 text-ink-900"><?= e(t('أضفهم إلى تسلسل في Apollo')) ?></b><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5 space-y-3 text-sm"><div id="pr-seq-l" class="space-y-1.5"></div><label class="block text-xs text-ink-600"><?= e(t('هيتبعت من')) ?><select id="pr-seq-acc" class="input !mt-1 text-sm"></select></label>
         <p class="text-[11px] text-ink-500"><?= e(t('اللي مالهوش إيميل هيتشال لوحده.')) ?></p><button type="button" id="pr-seq-go" class="btn-primary w-full" disabled><?= e(t('ضيفهم')) ?></button></div>
     </dialog>
 
-    <dialog id="pr-import" class="mk-dlg !w-[min(620px,96vw)]">
-      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('استيراد عملاء من ملف')) ?></b><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+    <dialog id="pr-import" aria-labelledby="pr-import-h" class="mk-dlg wsx-dlg !w-[min(620px,96vw)]">
+      <div class="mk-dlg-head"><b id="pr-import-h" class="flex-1 text-ink-900"><?= e(t('استيراد عملاء من ملف')) ?></b><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5 space-y-3 text-sm">
         <p class="text-xs text-ink-500"><?= e(t('ملف Excel (.xlsx أو .xls) أو CSV فيه سطر للعناوين. الأعمدة بتتعرف لوحدها: الاسم، الموبايل، الإيميل، الشركة، المسمى، الدولة، تاجات، ملاحظة. أي صف من غير رقم ولا إيميل بيتشال، والمكرر بيتدمج.')) ?></p>
-        <label class="block rounded-2xl border-2 border-dashed border-ink-200 p-6 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-50/40 transition"><input type="file" id="pr-file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden"><?= ui_icon('upload', 'w-6 h-6 mx-auto text-ink-400') ?><span class="block mt-2 text-ink-600" id="pr-file-l"><?= e(t('اختار الملف أو اسحبه هنا')) ?></span></label>
+        <label tabindex="0" class="block rounded-2xl border-2 border-dashed border-ink-200 p-6 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-50/40 transition"><input type="file" id="pr-file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden"><?= ui_icon('upload', 'w-6 h-6 mx-auto text-ink-400') ?><span class="block mt-2 text-ink-600" id="pr-file-l"><?= e(t('اختار الملف أو اسحبه هنا')) ?></span></label>
         <div id="pr-map" class="hidden space-y-2"></div>
         <button type="button" id="pr-import-go" class="btn-primary w-full hidden"></button>
       </div>
     </dialog>
 
-    <dialog id="pr-find" class="mk-dlg !w-[min(780px,96vw)]">
-      <div class="mk-dlg-head"><b class="flex-1 text-ink-900"><?= e(t('ابحث عن شخص في Apollo')) ?></b><button type="button" data-close class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
-      <div class="p-5 space-y-3 text-sm">
-        <?php if (!$hasApollo): ?><p class="text-ink-500"><?= e(t('اربط Apollo من التكاملات عشان تدوّر على أشخاص.')) ?> <a href="<?= e(url('connectors')) ?>" class="link"><?= e(t('فتح التكاملات')) ?></a></p>
-        <?php else: ?>
-        <form id="pr-find-f" class="grid sm:grid-cols-3 gap-2" data-no-ajax>
-          <input name="titles" class="input !mt-0 text-sm" dir="auto" placeholder="<?= e(t('المسمى (مثلًا: مدير تسويق)')) ?>">
-          <input name="keywords" class="input !mt-0 text-sm" dir="auto" placeholder="<?= e(t('الاسم أو الشركة أو المجال')) ?>">
-          <input name="locations" class="input !mt-0 text-sm" dir="auto" placeholder="<?= e(t('الدولة أو المدينة')) ?>">
-          <button class="btn-primary sm:col-span-3"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('ابحث')) ?></button>
-        </form>
-        <div id="pr-find-res" class="space-y-2"></div>
-        <div id="pr-find-bar" class="hidden sticky bottom-0 bg-white pt-2 flex items-center gap-2 border-t border-ink-100"><span id="pr-find-n" class="text-xs text-ink-500 flex-1"></span><button type="button" id="pr-find-more" class="btn-ghost !text-xs"><?= e(t('نتايج أكتر')) ?></button><button type="button" id="pr-reveal" class="btn-primary !text-xs" disabled><?= e(t('اكشف المحددين وضيفهم')) ?></button></div>
-        <?php endif; ?>
-      </div>
-    </dialog>
 <style>
+#pr .mk-head,#pr .mk-head span{color:rgb(var(--ink-600))}#pr .mk-row a[href^="mailto:"],#pr .mk-row a[href^="tel:"],#pr .mk-row [data-qreveal]{color:rgb(var(--brand-700))}#pr .mk-row [data-c=note],#pr .mk-row [data-c=note] em,#pr .mk-row .pr-nx{color:rgb(var(--ink-600))}#pr .ui-kpi{text-align:start;cursor:pointer}#pr .ui-kpi:hover{border-color:rgb(var(--brand-500))}#pr .ui-kpi.mk-on{border-color:rgb(var(--brand-600));background:rgb(var(--brand-50))}
+.pr-vw{display:inline-flex;align-items:center}.pr-views .pr-vx{padding-inline:.45rem;margin-inline-start:-.35rem}.mk-head [role=button]:focus-visible{outline:2px solid rgb(var(--brand-600));outline-offset:2px;border-radius:4px}
+.pr-cst{max-width:7rem;border:1px solid rgb(var(--ink-200));border-radius:.5rem;background:rgb(var(--surface));color:rgb(var(--ink-700));font-size:.7rem;padding:.15rem .3rem;min-height:1.75rem}
 .pr-uf .pr-uts{display:grid;gap:.35rem}.pr-uf .pr-uts:empty{display:none}.pr-uf .pr-ut{display:flex;gap:.3rem;align-items:center}.pr-uf .pr-ut button{flex:none;width:2rem!important;height:2rem!important;padding:0!important;display:grid;place-items:center;border-radius:9px;background:transparent!important;box-shadow:none!important;color:rgb(var(--ink-400));border:1px solid rgb(var(--ink-200));font-size:1rem}.pr-uf .pr-ut button:hover{color:#dc2626;border-color:#fca5a5}.pr-uf>div input[type=datetime-local],.pr-uf>div select{height:2rem!important}
 .pr-uf .pr-ut input{flex:1;min-width:0;height:2rem;border-radius:9px;border:1px solid rgb(var(--ink-200));background:rgb(var(--ink-50));font-size:.8rem;padding:0 .55rem;outline:none}
 .pr-uf .pr-ub{display:flex;gap:.4rem}
@@ -474,11 +499,11 @@ render(t('العملاء المستهدفين'), 'prospects', function () use ($
 .pr-uf .pr-ub .pr-us,.pr-uf .pr-ub .pr-us:hover{background:linear-gradient(135deg,rgb(var(--brand-600,37 99 235)),rgb(var(--brand-600)));box-shadow:0 2px 6px -2px rgb(37 235 136/.5)}.pr-uf .pr-ub .pr-us{flex:1;display:flex;align-items:center;justify-content:center;gap:.35rem;height:2rem;border-radius:9px;font-size:.85rem;font-weight:800;color:#fff}
 .dark .pr-uf .pr-ut input{background:rgb(var(--ink-50));border-color:rgba(255,255,255,.1);color:rgb(var(--ink-700))}.dark .pr-uf .pr-ub .pr-utb{color:rgb(var(--ink-600));border-color:rgba(255,255,255,.2)}
 </style>
-    <script>window.PR = <?= json_encode(['csrf' => csrf_token(), 'allTags' => (function () use ($wid) { $st = db()->prepare("SELECT tags FROM crm_leads WHERE workspace_id = ? AND tags IS NOT NULL AND tags <> '' ORDER BY id DESC LIMIT 1500"); $st->execute([$wid]); $c = []; foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) foreach (explode(',', $x) as $tg) { $tg = trim($tg); if ($tg !== '') $c[$tg] = ($c[$tg] ?? 0) + 1; } arsort($c); return array_slice(array_keys($c), 0, 30); })(), 'oc' => crm_call_outcomes(), 'sinceN' => $sinceN, 'members' => (object)$members, 'nexts' => $nexts, 'stages' => $stages, 'views' => (function () use ($wid, $uid) { $v = json_decode((string)setting('crm_views_' . $wid . '_' . $uid, ''), true); return is_array($v) ? $v : []; })(), 'plSel' => implode(',', $plSel), 'pl' => $pl, 'byStage' => (object)$byStage, 'qN' => $qN, 'importUrl' => url('crm_leads'), 'P' => ['api' => url('crm_leads'), 'stages' => $stages, 'queue' => !empty($_GET['queue']), 'T' => ['due' => t('متابعة النهارده'), 'drop' => t('اسحب هنا'), 'empty' => t('مفيش'), 'qNone' => t('مفيش عملاء ليهم رقم في القايمة المعروضة.'), 'dups' => t('%s مكررين'), 'more' => t('حمّل %s كمان'), 'ocQ' => t('المكالمة كانت إزاي؟'), 'bmT' => t('إيميل جماعي'), 'bmTo' => t('سيُرسل إلى كل عناوين البريد لـ %s عميل محدد'), 'bmSub' => t('العنوان'), 'bmBody' => t('الرسالة'), 'bmHint' => t('{name} الاسم الأول، {company} الشركة'), 'bmSend' => t('إرسال'), 'connect' => t('اربط الآن'), 'bmProg' => t('جارٍ الإرسال… %s من %s'), 'bmDone' => t('تم إرسال %s إيميل لـ %s عميل'), 'bmSkip' => t('تم تخطي %s (بلا بريد أو ألغى الاشتراك)'), 'bmFail' => t('فشل %s'),
+    <script>window.PR = <?= json_encode(['csrf' => csrf_token(), 'allTags' => (function () use ($wid, $uid, $canManage) { $st = db()->prepare('SELECT tags FROM crm_leads WHERE workspace_id = ?' . ($canManage ? '' : ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)') . " AND tags IS NOT NULL AND tags <> '' ORDER BY id DESC LIMIT 1500"); $st->execute([$wid]); $c = []; foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) foreach (explode(',', $x) as $tg) { $tg = trim($tg); if ($tg !== '') $c[$tg] = ($c[$tg] ?? 0) + 1; } arsort($c); return array_slice(array_keys($c), 0, 30); })(), 'oc' => crm_call_outcomes(), 'sinceN' => $sinceN, 'members' => (object)$members, 'nexts' => $nexts, 'stages' => $stages, 'views' => (function () use ($wid, $uid) { $v = json_decode((string)setting('crm_views_' . $wid . '_' . $uid, ''), true); return is_array($v) ? $v : []; })(), 'plSel' => implode(',', $plSel), 'pl' => $pl, 'byStage' => (object)$byStage, 'qN' => $qN, 'importUrl' => url('crm_leads'), 'P' => ['api' => url('crm_leads'), 'stages' => $stages, 'queue' => !empty($_GET['queue']), 'T' => ['due' => t('متابعة النهارده'), 'drop' => t('اسحب هنا'), 'empty' => t('مفيش'), 'qNone' => t('مفيش عملاء ليهم رقم في القايمة المعروضة.'), 'dups' => t('%s مكررين'), 'more' => t('حمّل %s كمان'), 'ocQ' => t('المكالمة كانت إزاي؟'), 'bmT' => t('إيميل جماعي'), 'bmTo' => t('سيُرسل إلى كل عناوين البريد لـ %s عميل محدد'), 'bmSub' => t('العنوان'), 'bmBody' => t('الرسالة'), 'bmHint' => t('{name} الاسم الأول، {company} الشركة'), 'bmSend' => t('إرسال'), 'connect' => t('اربط الآن'), 'bmProg' => t('جارٍ الإرسال… %s من %s'), 'bmDone' => t('تم إرسال %s إيميل لـ %s عميل'), 'bmSkip' => t('تم تخطي %s (بلا بريد أو ألغى الاشتراك)'), 'bmFail' => t('فشل %s'),
         'waT' => t('قائمة واتساب'), 'waMsg' => t('الرسالة (اختياري)'), 'waN' => t('%s رقم لـ %s عميل'), 'waOpen' => t('افتح'), 'waCopy' => t('انسخ كل الأرقام'), 'waNone' => t('لا توجد أرقام للعملاء المحددين.'), 'waNote' => t('لا يسمح واتساب بالإرسال الآلي من رقمك الشخصي، لذلك يُفتح كل رقم في محادثة والرسالة جاهزة.'), 'cAddQ' => t('أضف رقمًا أو بريدًا إلكترونيًا'), 'cPh' => t('رقم'), 'cEm' => t('إيميل'), 'cPhP' => t('مثال: 01001234567'), 'cEmP' => t('name@company.com'), 'cDelQ' => t('حذف %s؟'), 'cAdded' => t('تمت الإضافة ✓'), 'cMkDone' => t('تم تعيينه أساسيًا ✓'), 'cSave' => t('إضافة'), 'revealing' => t('بنكشف من Apollo…'), 'revealed' => t('اتكشفت البيانات ✓'), 'xNote' => t('ملاحظة سريعة…'), 'xWhen' => t('المتابعة الجاية'), 'xStage' => t('المرحلة'), 'xSave' => t('حفظ'), 'xNeedAt' => t('حدد موعد المتابعة القادمة'), 'xHist' => t('آخر المتابعات'), 'xPrev' => t('المتابعات السابقة'), 'xNone' => t('لسه مفيش متابعات.'), 'xOpen' => t('افتح ملفه'), 'xEmpty' => t('اكتب ملاحظة أو حدد ميعاد أو غيّر المرحلة'), 'tagQ' => t('ضيف تاج'), 'tagPh' => t('اكتب تاج واضغط Enter'), 'pinned' => t('اتثبّت فوق'), 'unpinned' => t('اتشال التثبيت'), 'waQ' => t('ابعت رسالة'), 'waEmpty' => t('رسالة فاضية'), 'waEdit' => t('عدّل القوالب'), 'waDone' => t('واتساب'), 'since' => t('%s جديد من آخر زيارة'), 'qOwn' => t('المسؤول'), 'noOwn' => t('من غير مسؤول'), 'qNext' => t('المتابعة'), 'qStage' => t('المرحلة'), 'qDone' => t('اتحدّث ✓'), 'vName' => t('اسم الفلتر (مثلًا: مهتمين من الإعلانات)'), 'vSaved' => t('اتحفظ الفلتر ⭐'), 'vDel' => t('امسح الفلتر ده؟'), 'vEmpty' => t('اختار فلتر أو اكتب بحث الأول'), 'vTitle' => t('فلاتر محفوظة'), 'working' => t('بنشتغل… %s / %s'), 'bigAsk' => t('هتتطبق على %s عميل. متأكد؟'),
         'keep' => t('دي اللي هتفضل'), 'merged' => t('اتدمج ✓'), 'mgDone' => t('خلصنا الدمج'), 'dupFound' => t('موجود قبل كده: %s - هيتدمج معاه.'), 'seqLoad' => t('بنجيب الـ Sequences…'), 'noSeq' => t('مفيش Sequences في Apollo.'), 'enriched' => t('اتكشف %s'), 'added' => t('اتضاف ✓'), 'f' => ['name' => t('الاسم'), 'phone' => t('الرقم'), 'email' => t('الإيميل'), 'company' => t('الشركة'), 'title' => t('المسمى'), 'stage' => t('المرحلة'), 'country' => t('الدولة')]]], 'selfUrl' => url('prospects'), 'findUrl' => url('crm_find'), 'leadUrl' => url('crm_leads'), 'syncDue' => $syncDue,
         'xlsLib' => 'assets/vendor/xlsx-0.20.3.full.min.js?v=' . APP_VERSION, 'stages' => $stages, 'members' => $members,
-        'L' => lead_popup_L()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        'L' => ['close' => t('إغلاق'), 'call' => t('اتصال'), 'wa' => t('واتساب'), 'moveTo' => t('انقل إلى مرحلة'), 'mailAsk' => t('سترسل الرسالة إلى %s من العملاء المحددين. هل تريد المتابعة؟'), 'mailCut' => t('انقطع الاتصال. لم يُرسل إلى %s بعد.'), 'badFile' => t('الملف غير مدعوم. استخدم CSV أو Excel.'), 'xNoMap' => t('اربط عمود الرقم أو البريد على الأقل.'), 'revAsk' => t('سيُستهلك رصيد Apollo لكشف بيانات %s من العملاء. هل تريد المتابعة؟'), 'revOver' => t('يُكشف 25 عميلًا في كل مرة. أكمل الباقي بعد التحديث.'), 'partial' => t('نُفّذ على %s، وتُخطّي %s.'), 'waOver' => t('عُرض أول 500 عميل فقط. المتبقي: %s.'), 'impOver' => t('استورد %s من %s…'), 'card' => t('افتح ملف %s'), 'seqOver' => t('أُضيف %s إلى التسلسل، وتُخطّي %s.'), 'vDelL' => t('احذف الفلتر')] + lead_popup_L()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
     <script src="assets/lead-popup.js?v=<?= asset_v('assets/lead-popup.js') ?>"></script>
     <script src="assets/prospects.js?v=<?= asset_v('assets/prospects.js') ?>"></script>

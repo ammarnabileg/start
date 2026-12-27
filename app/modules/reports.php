@@ -78,7 +78,7 @@ function rp_fmt(?string $iso, string $tz, string $format = 'd/m/Y'): string
 function rp_period(string $kind, string $tz, string $from = '', string $to = ''): array
 {
     $now = new DateTime('now', new DateTimeZone($tz));
-    $ok = function ($s) { return is_string($s) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) && strtotime($s) !== false; };
+    $ok = function ($s) { return is_string($s) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); };
     if ($kind === 'this_month') {
         // الوضع الحالي: من أول الشهر حتى اليوم، والمقارنة بالفترة المماثلة قبلها
         $f = (clone $now)->modify('first day of this month')->format('Y-m-d');
@@ -91,8 +91,8 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
         $t = (clone $now)->modify('last day of last month')->format('Y-m-d');
     } elseif ($kind === 'custom' && $ok($from) && $ok($to)) {
         $today = $now->format('Y-m-d');
-        $f = $from; $t = min($to, $today);
-        if ($f > $t) [$f, $t] = [$t, $f];
+        $f = min($from, $to); $t = max($from, $to);
+        $f = min($f, $today); $t = min($t, $today); // لا أيام مستقبلية في أي طرف
         if ((strtotime($t) - strtotime($f)) / 86400 > 365) $f = gmdate('Y-m-d', strtotime($t) - 365 * 86400);
     } else {
         $kind = 'last_week';
@@ -103,7 +103,8 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
     $len = (int)round((strtotime($t) - strtotime($f)) / 86400) + 1;
     $pto = gmdate('Y-m-d', strtotime($f) - 86400);
     $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
-    return ['kind' => $kind, 'from' => $f, 'to' => $t, 'pfrom' => $pfrom, 'pto' => $pto, 'len' => $len];
+    $today = $now->format('Y-m-d');
+    return ['kind' => $kind, 'from' => $f, 'to' => $t, 'pfrom' => $pfrom, 'pto' => $pto, 'len' => $len, 'today' => $today, 'cmp' => an_compare_range($f, $t, $pfrom, $pto, $today)];
 }
 
 /* ---------- جمع بيانات التقرير ---------- */
@@ -121,10 +122,12 @@ function rp_collect(int $wid, string $from, string $to, string $acc = '', array 
         'errors' => [],
     ];
     $clients = rp_clients($wid);
-    if (!$clients) { $R['errors']['all'] = t('مش مربوط'); return $R; }
+    if (!$clients) { $R['errors']['all'] = t('الشركة دي لسه مش مربوطة بخدمة النشر.'); return $R; }
     $accCi = null;
     if ($acc !== '') {
-        foreach (rp_accounts($wid) as $a) if ((string)($a['_id'] ?? '') === $acc) $accCi = $a['_ci'];
+        $aErr = null;
+        foreach (rp_accounts($wid, $aErr) as $a) if ((string)($a['_id'] ?? '') === $acc) $accCi = $a['_ci'];
+        if ($accCi === null) { $R['errors']['all'] = $aErr ?: t('الحساب المطلوب غير موجود ضمن حسابات هذه الشركة.'); return $R; }
     }
     $medians = [];
     foreach ($clients as $i => $c) {
@@ -198,8 +201,8 @@ function rp_build(int $wid, array $per, string $acc = ''): array
         'tz' => rp_tz($wid),
         'per' => $per,
         'acc' => $acc,
-        'cur' => rp_collect($wid, $per['from'], $per['to'], $acc),
-        'prev' => rp_collect($wid, $per['pfrom'], $per['pto'], $acc, ['daily', 'followers', 'inbox', 'response']),
+        'cur' => $cur = rp_collect($wid, $per['from'], $per['to'], $acc),
+        'prev' => empty($cur['errors']['all']) ? rp_collect($wid, $per['pfrom'], $per['pto'], $acc, ['daily', 'followers', 'inbox', 'response']) : ['errors' => $cur['errors']] + $cur,
         'ads' => $acc === '' ? rp_ads($wid, $per) : null,
         'generated' => gmdate('c'),
     ];
@@ -210,25 +213,30 @@ function rp_ads(int $wid, array $per): ?array
 {
     if (!function_exists('ads_campaigns') || !module_enabled('ads')) return null;
     $clients = rp_clients($wid); if (!$clients) return null;
-    $z = $clients[0]['z'];
     $fxd = getenv('UI_FIXTURES');
-    $get = function (string $from, string $to, string $fx) use ($z, $fxd) {
+    // كل الاتصالات لا الأول وحده، ومع كل اتصال ملفه هو
+    $get = function (string $from, string $to, string $fx) use ($clients, $fxd) {
         if ($fxd && is_file($fxd . '/' . $fx)) return json_decode((string)file_get_contents($fxd . '/' . $fx), true)['campaigns'] ?? [];
-        return ads_campaigns($z, ['fromDate' => $from, 'toDate' => $to, 'limit' => 100])['campaigns'] ?? [];
+        $all = [];
+        foreach ($clients as $c) $all = array_merge($all, (array)(ads_campaigns($c['z'], array_filter(['fromDate' => $from, 'toDate' => $to, 'limit' => 100, 'profileId' => $c['pid']]))['campaigns'] ?? []));
+        return $all;
     };
-    try { $cur = $get($per['from'], $per['to'], 'ads.json'); $prev = $get($per['pfrom'], $per['pto'], 'ads_prev.json'); }
-    catch (Throwable $e) { return ['error' => $e->getMessage()]; }
+    [$cur, $err] = an_try(function () use ($get, $per) { return $get($per['from'], $per['to'], 'ads.json'); });
+    if ($err) return ['error' => $err];
+    [$prev, $prevErr] = an_try(function () use ($get, $per) { return $get($per['pfrom'], $per['pto'], 'ads_prev.json'); });
+    $prev = $prevErr ? [] : (array)$prev; // تعذّر الفترة السابقة يخفي المقارنة فقط
     if (!$cur) return null;
     $agg = function (array $list) { $o = []; foreach ($list as $c) { $k = (string)($c['currency'] ?? ''); $m = $c['metrics'] ?? [];
         foreach (['spend', 'impressions', 'clicks'] as $f) $o[$k][$f] = ($o[$k][$f] ?? 0) + (float)($m[$f] ?? 0); $o[$k]['results'] = ($o[$k]['results'] ?? 0) + ads_results($m); } return $o; };
     usort($cur, function ($a, $b) { return ($b['metrics']['spend'] ?? 0) <=> ($a['metrics']['spend'] ?? 0); });
-    return ['tot' => $agg($cur), 'prev' => $agg($prev), 'top' => array_slice(array_filter($cur, function ($c) { return ($c['metrics']['spend'] ?? 0) > 0; }), 0, 5)];
+    return ['known' => !$prevErr && !empty($per['cmp']) && !$per['cmp']['partial'], 'tot' => $agg($cur), 'prev' => $agg($prev), 'top' => array_slice(array_filter($cur, function ($c) { return ($c['metrics']['spend'] ?? 0) > 0; }), 0, 5)];
 }
 
 /* ---------- عرض التقرير (للطباعة وللإيميل) ---------- */
 
-function rp_pct_badge(float $cur, float $prev, bool $lowerIsBetter = false): string
+function rp_pct_badge(float $cur, float $prev, bool $lowerIsBetter = false, bool $known = true): string
 {
+    if (!$known) return '<span style="color:#5C6862">' . e(t('المقارنة غير متاحة')) . '</span>'; // فشل جلب السابقة ليس صفرًا
     $c = an_change($cur, $prev);
     if ($c === null) return '<span style="color:#5C6862">' . e($cur > 0 ? t('جديد') : '-') . '</span>';
     if (abs($c) < 0.05) return '<span style="color:#5C6862" dir="ltr">0%</span>';
@@ -239,9 +247,15 @@ function rp_pct_badge(float $cur, float $prev, bool $lowerIsBetter = false): str
 /** رسم يومي: SVG للطباعة، أو جدول أعمدة للإيميل (برامج الإيميل كتير منها بيمنع SVG) */
 function rp_chart(array $dates, array $vals, bool $email): string
 {
-    $max = max(1, max($vals ?: [0]));
     $n = count($vals);
     if ($n === 0) return '';
+    // فترة طويلة: عمود لكل أسبوع (سنة كاملة في الإيميل كانت 365 عمودًا أرفع من أن تُرى)
+    if ($n > 92) {
+        $gd = []; $gv = [];
+        foreach (array_chunk($vals, 7) as $i => $ch) { $gd[] = $dates[$i * 7]; $gv[] = array_sum($ch); }
+        $dates = $gd; $vals = $gv; $n = count($vals);
+    }
+    $max = max(1, max($vals));
     if ($email) {
         $out = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;height:120px" dir="ltr"><tr>';
         foreach ($vals as $i => $v) {
@@ -255,7 +269,7 @@ function rp_chart(array $dates, array $vals, bool $email): string
     }
     $W = 680; $H = 170; $pad = 24;
     $bw = ($W - $pad) / $n;
-    $svg = '<svg viewBox="0 0 ' . $W . ' ' . ($H + 18) . '" width="100%" role="img" aria-label="' . e(t('مرات الظهور يوم بيوم')) . '" style="display:block;direction:ltr;unicode-bidi:isolate">';
+    $svg = '<svg viewBox="0 0 ' . $W . ' ' . ($H + 18) . '" width="100%" role="img" aria-label="' . e(t('مرات الظهور في الفترة')) . '" style="display:block;direction:ltr;unicode-bidi:isolate">';
     foreach ([0, 0.5, 1] as $g) {
         $y = $H - $g * ($H - 10);
         $svg .= '<line x1="' . $pad . '" x2="' . $W . '" y1="' . $y . '" y2="' . $y . '" stroke="#DDE5E0" stroke-width="1"/>';
@@ -283,7 +297,9 @@ function rp_render(array $R, bool $email = false): string
     $dmy = function ($d) { return date('d/m/Y', strtotime($d)); };
     $font = $rtl ? "'Segoe UI',Tahoma,Arial,sans-serif" : "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
     $card = 'border:1px solid #DDE5E0;border-radius:10px;padding:12px;';
-    $h2 = 'font-size:15px;font-weight:700;color:#081510;margin:22px 0 8px;';
+    $h2 = 'font-size:15px;font-weight:700;color:#081510;margin:22px 0 8px;page-break-after:avoid;';
+    $sec = function (string $key, string $title) use ($h2) { return '<h2 data-sec="' . $key . '" style="' . $h2 . '">' . e($title) . '</h2>'; };
+    $cmp = $per['cmp'] ?? null;
     $o = '<div dir="' . ($rtl ? 'rtl' : 'ltr') . '" style="font-family:' . $font . ';color:#081510;font-size:13px;line-height:1.5;text-align:' . $al . '">';
 
     // الرأس: اسم الشركة والفترة بس (من غير شعارات)
@@ -293,12 +309,12 @@ function rp_render(array $R, bool $email = false): string
         . '<div style="font-size:14px;color:#2C3A33">' . e($title) . '</div></td>'
         . '<td style="padding-bottom:10px;text-align:' . $ar . ';font-size:12px;color:#424E48;vertical-align:bottom">'
         . '<div><bdi dir="ltr">' . e($dmy($per['from']) . ' - ' . $dmy($per['to'])) . '</bdi></div>'
-        . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($dmy($per['pfrom']) . ' - ' . $dmy($per['pto'])) . '</bdi></div>'
+        . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($cmp ? $dmy($cmp['pfrom']) . ' - ' . $dmy($cmp['pto']) : '-') . '</bdi>' . ($cmp && $cmp['partial'] ? ' (' . e(t('دون اليوم الجاري')) . ')' : '') . '</div>'
         . (!empty($R['accName']) ? '<div>' . e(t('الحساب: %s', $R['accName'])) . '</div>' : '')
         . '</td></tr></table>';
 
     if (!empty($cur['errors']['all'])) {
-        return $o . '<p>' . e(t('الشركة دي لسه مش مربوطة بخدمة النشر.')) . '</p></div>';
+        return $o . '<p>' . e((string)$cur['errors']['all']) . '</p></div>';
     }
 
     // لو جزء أو أكتر من البيانات رجع بخطأ من خدمة النشر: نعرضه بوضوح بدل ما التقرير يبان فاضي بأصفار
@@ -312,22 +328,26 @@ function rp_render(array $R, bool $email = false): string
     }
 
     // ملخص الأرقام
-    $ct = $cur['totals']; $pt = $prev['totals'];
+    $ct = $cur['totals'];
+    // النسب من أيام مكتملة: «هذا الشهر حتى اليوم» كان يقارن يومًا ناقصًا بيوم كامل
+    $cc = $cmp ? an_sum_range($cur['daily'], $cmp['from'], $cmp['to']) : $ct;
+    $pt = $cmp ? an_sum_range($prev['daily'], $cmp['pfrom'], $cmp['pto']) : $prev['totals'];
+    $okD = $cmp && empty($prev['errors']['daily']); $okF = empty($prev['errors']['followers']);
 
     // كل الأرقام أصفار والخدمة ردّت من غير خطأ: مفيش نشاط في الفترة دي فعلاً - نقولها صراحة بدل صفحة أصفار تبان معطّلة
-    $anyData = $ct['impressions'] + $ct['reach'] + $ct['engagement'] + $ct['postCount'] + $cur['fol']['gain'] + $cur['inbox']['received'] + $cur['inbox']['sent'] + count($cur['top']);
+    $anyData = $ct['impressions'] + $ct['reach'] + $ct['engagement'] + $ct['postCount'] + abs($cur['fol']['gain']) + $cur['inbox']['received'] + $cur['inbox']['sent'] + count($cur['top']);
     if (!$errMsgs && $anyData <= 0) {
         $o .= '<div style="border:1px solid #fde68a;background:#fffbeb;color:#92400e;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px">'
             . '<b>' . e(t('مفيش نشاط مسجّل في الفترة دي.')) . '</b> '
-            . e(t('لو متوقع تلاقي أرقام، جرّب فترة أوسع (زي «السنة دي» أو «آخر 30 يوم») أو اختر الحساب نفسه. الفترة «الشهر اللي فات» بتعرض الشهر الميلادي السابق بس، فلو نشاطك في الشهر الحالي هيبان في التحليلات مش في التقرير ده.')) . '</div>';
+            . e(t('إن كنت تتوقع أرقامًا فجرّب فترة أطول أو حسابًا آخر. فترة «الشهر الماضي» تعرض الشهر الميلادي السابق وحده، ونشاط الشهر الحالي يظهر في «هذا الشهر حتى اليوم».')) . '</div>';
     }
     $kpis = [
-        [t('مرات الظهور'), an_num($ct['impressions']), rp_pct_badge($ct['impressions'], $pt['impressions']), !empty($cur['errors']['daily'])],
-        [t('الوصول'), an_num($ct['reach']), rp_pct_badge($ct['reach'], $pt['reach']), !empty($cur['errors']['daily'])],
-        [t('التفاعل'), an_num($ct['engagement']), rp_pct_badge($ct['engagement'], $pt['engagement']), !empty($cur['errors']['daily'])],
-        [t('معدل التفاعل'), number_format($ct['rate'], 2) . '%', rp_pct_badge($ct['rate'], $pt['rate']), !empty($cur['errors']['daily'])],
-        [t('متابعين جداد'), ($cur['fol']['gain'] > 0 ? '+' : '') . an_num($cur['fol']['gain']), rp_pct_badge($cur['fol']['gain'], $prev['fol']['gain']), !empty($cur['errors']['followers'])],
-        [t('منشورات اتنشرت'), an_num($ct['postCount']), rp_pct_badge($ct['postCount'], $pt['postCount']), !empty($cur['errors']['daily'])],
+        [t('مرات الظهور'), an_num($ct['impressions']), rp_pct_badge($cc['impressions'], $pt['impressions'], false, $okD), !empty($cur['errors']['daily'])],
+        [t('الوصول'), an_num($ct['reach']), rp_pct_badge($cc['reach'], $pt['reach'], false, $okD), !empty($cur['errors']['daily'])],
+        [t('التفاعل'), an_num($ct['engagement']), rp_pct_badge($cc['engagement'], $pt['engagement'], false, $okD), !empty($cur['errors']['daily'])],
+        [t('معدل التفاعل'), number_format($ct['rate'], 2) . '%', rp_pct_badge($cc['rate'], $pt['rate'], false, $okD), !empty($cur['errors']['daily'])],
+        [t('متابعين جداد'), ($cur['fol']['gain'] > 0 ? '+' : '') . an_num($cur['fol']['gain']), rp_pct_badge($cur['fol']['gain'], $prev['fol']['gain'], false, $okF), !empty($cur['errors']['followers'])],
+        [t('منشورات اتنشرت'), an_num($ct['postCount']), rp_pct_badge($cc['postCount'], $pt['postCount'], false, $okD), !empty($cur['errors']['daily'])],
     ];
     $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>';
     foreach ($kpis as $i => $k) {
@@ -339,22 +359,23 @@ function rp_render(array $R, bool $email = false): string
             . '</td>';
     }
     $o .= '</tr></table>';
+    if (empty($cur['errors']['daily'])) $o .= '<div style="font-size:10px;color:#5C6862">' . e(t('الوصول هو مجموع الوصول اليومي، ومعدل التفاعل = التفاعل ÷ مرات الظهور.')) . '</div>';
 
     // الرسم اليومي
     $dates = an_date_list($per['from'], $per['to']);
     $vals = array_map(function ($d) use ($cur) { return (float)($cur['daily'][$d]['impressions'] ?? 0); }, $dates);
-    $o .= '<div style="' . $h2 . '">' . e(t('مرات الظهور يوم بيوم')) . '</div><div style="' . $card . '">';
-    $o .= array_sum($vals) > 0 ? rp_chart($dates, $vals, $email) : '<div style="color:#5C6862;padding:16px 0;text-align:center">' . e(t('مفيش بيانات في الفترة دي.')) . '</div>';
+    $o .= $sec('daily', count($dates) > 92 ? t('مرات الظهور أسبوعًا بأسبوع') : t('مرات الظهور يوم بيوم')) . '<div style="' . $card . '">';
+    $o .= array_sum($vals) > 0 ? rp_chart($dates, $vals, $email) : '<div style="color:#5C6862;padding:16px 0;text-align:center">' . e($cur['errors']['daily'] ?? t('مفيش بيانات في الفترة دي.')) . '</div>';
     $o .= '</div>';
 
     // أفضل المنشورات
-    $o .= '<div style="' . $h2 . '">' . e(t('أفضل المنشورات')) . '</div>';
+    $o .= $sec('top', t('أفضل المنشورات'));
     if (!$cur['top']) {
         $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['top']) ? $cur['errors']['top'] : t('مفيش منشورات اتنشرت في الفترة دي.')) . '</div>';
     } else {
         $th = 'font-size:11px;color:#5C6862;font-weight:600;padding:6px;border-bottom:1px solid #DDE5E0;text-align:';
         $o .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr>'
-            . '<th style="' . $th . $al . '">' . e(t('المنشور')) . '</th><th style="' . $th . 'center">' . e(t('مرات الظهور')) . '</th><th style="' . $th . 'center">' . e(t('التفاعل')) . '</th><th style="' . $th . 'center">' . e(t('معدل التفاعل')) . '</th></tr>';
+            . '<th scope="col" style="' . $th . $al . '">' . e(t('المنشور')) . '</th><th style="' . $th . 'center">' . e(t('مرات الظهور')) . '</th><th style="' . $th . 'center">' . e(t('التفاعل')) . '</th><th style="' . $th . 'center">' . e(t('معدل التفاعل')) . '</th></tr>';
         foreach ($cur['top'] as $p) {
             $an = (array)($p['analytics'] ?? []);
             $eng = an_engagement($an);
@@ -365,13 +386,13 @@ function rp_render(array $R, bool $email = false): string
                 . '<div style="font-size:10px;color:#5C6862">' . e(platform_label((string)($p['platform'] ?? ''))) . ' · <bdi dir="ltr">' . e(rp_fmt($p['publishedAt'] ?? null, $R['tz'])) . '</bdi></div></td>'
                 . '<td style="' . $td . 'text-align:center" dir="ltr">' . e(an_num($an['impressions'] ?? 0)) . '</td>'
                 . '<td style="' . $td . 'text-align:center" dir="ltr">' . e(an_num($eng)) . '</td>'
-                . '<td style="' . $td . 'text-align:center" dir="ltr">' . e(number_format(an_rate($eng, (float)($an['impressions'] ?? 0)), 2)) . '%</td></tr>';
+                . '<td style="' . $td . 'text-align:center" dir="ltr">' . (($rt = an_post_rate($an)) === null ? '-' : e(number_format($rt, 2)) . '%') . '</td></tr>';
         }
         $o .= '</table>';
     }
 
     // المتابعين
-    $o .= '<div style="' . $h2 . '">' . e(t('المتابعين')) . '</div>';
+    $o .= $sec('followers', t('المتابعين'));
     if (!$cur['fol']['accounts']) {
         $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['followers']) ? $cur['errors']['followers'] : t('مفيش بيانات متابعين.')) . '</div>';
     } else {
@@ -379,7 +400,7 @@ function rp_render(array $R, bool $email = false): string
         foreach ($cur['fol']['accounts'] as $a) {
             $g = (float)($a['growth'] ?? 0);
             $o .= '<tr><td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $al . '"><b>' . e(rp_acc_name($a)) . '</b> <span style="color:#5C6862;font-size:11px">' . e(platform_label((string)($a['platform'] ?? ''))) . '</span></td>'
-                . '<td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $ar . '">' . e(t('%s متابع', an_num($a['currentFollowers'] ?? 0))) . '</td>'
+                . '<td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $ar . '">' . e(isset($a['currentFollowers']) ? t('%s متابع', an_num($a['currentFollowers'])) : '-') . '</td>'
                 . '<td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $ar . ';color:' . ($g > 0 ? '#15803d' : ($g < 0 ? '#dc2626' : '#5C6862')) . '" dir="ltr">' . e(($g > 0 ? '+' : '') . an_num($g)) . '</td></tr>';
         }
         $o .= '</table>';
@@ -387,16 +408,17 @@ function rp_render(array $R, bool $email = false): string
 
     // الرسائل
     if ($R['acc'] === '') {
-        $o .= '<div style="' . $h2 . '">' . e(t('ملخص الرسائل')) . '</div>';
+        $o .= $sec('inbox', t('ملخص الرسائل'));
         if (!empty($cur['errors']['inbox'])) {
             $o .= '<div style="' . $card . 'color:#5C6862">' . e($cur['errors']['inbox']) . '</div>';
         } else {
             $ib = $cur['inbox']; $pb = $prev['inbox'];
+            $okI = empty($prev['errors']['inbox']) && !($cmp && $cmp['partial']) && $cmp; // لا سلسلة يومية هنا: يوم ناقص يعني لا مقارنة
             $cells = [
-                [t('رسائل وصلت'), an_num($ib['received']), rp_pct_badge($ib['received'], $pb['received'])],
-                [t('رسائل اتبعتت'), an_num($ib['sent']), rp_pct_badge($ib['sent'], $pb['sent'])],
-                [t('محادثات'), an_num($ib['conversations']), rp_pct_badge($ib['conversations'], $pb['conversations'])],
-                [t('متوسط وقت الرد'), an_duration($cur['resp']['median']), $cur['resp']['median'] !== null && $prev['resp']['median'] !== null ? rp_pct_badge($cur['resp']['median'], $prev['resp']['median'], true) : ''],
+                [t('رسائل وصلت'), an_num($ib['received']), rp_pct_badge($ib['received'], $pb['received'], false, $okI)],
+                [t('رسائل اتبعتت'), an_num($ib['sent']), rp_pct_badge($ib['sent'], $pb['sent'], false, $okI)],
+                [t('محادثات'), an_num($ib['conversations']), rp_pct_badge($ib['conversations'], $pb['conversations'], false, $okI)],
+                [t('وقت الرد المعتاد'), !empty($cur['errors']['response']) ? t('مش متاح') : an_duration($cur['resp']['median']), $cur['resp']['median'] !== null && $prev['resp']['median'] !== null ? rp_pct_badge($cur['resp']['median'], $prev['resp']['median'], true) : ''],
             ];
             $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate"><tr>';
             foreach ($cells as $c) {
@@ -409,12 +431,12 @@ function rp_render(array $R, bool $email = false): string
     // الإعلانات
     if (!empty($R['ads'])) {
         $A = $R['ads'];
-        $o .= '<div style="' . $h2 . '">' . e(t('الإعلانات الممولة')) . '</div>';
+        $o .= $sec('ads', t('الإعلانات الممولة'));
         if (!empty($A['error'])) {
             $o .= '<div style="' . $card . 'color:#5C6862">' . e($A['error']) . '</div>';
         } else {
             foreach ($A['tot'] as $curr => $tt) {
-                $pp = $A['prev'][$curr] ?? ['spend' => 0, 'impressions' => 0, 'clicks' => 0, 'results' => 0];
+                $pp = (empty($A['known']) ? null : ($A['prev'][$curr] ?? null)) ?? ['spend' => 0, 'impressions' => 0, 'clicks' => 0, 'results' => 0];
                 $cpr = $tt['results'] > 0 ? $tt['spend'] / $tt['results'] : null; $pcpr = $pp['results'] > 0 ? $pp['spend'] / $pp['results'] : null;
                 $cells = [
                     [t('الصرف') . ($curr ? ' (' . $curr . ')' : ''), ads_money($tt['spend'], $curr ?: null), $pp['spend'] ? rp_pct_badge($tt['spend'], $pp['spend']) : ''],
@@ -447,7 +469,7 @@ function rp_render(array $R, bool $email = false): string
 
 function rp_schedule(int $wid): array
 {
-    $d = ['workspace_id' => $wid, 'recipients' => '', 'frequency' => 'off', 'lang' => 'en', 'last_sent' => null, 'last_result' => null];
+    $d = ['workspace_id' => $wid, 'recipients' => '', 'frequency' => 'off', 'lang' => lang(), 'last_sent' => null, 'last_result' => null];
     try {
         $st = db()->prepare("SELECT * FROM report_schedules WHERE workspace_id = ?");
         $st->execute([$wid]);
@@ -460,6 +482,8 @@ function rp_schedule(int $wid): array
 
 function rp_save_schedule(int $wid, string $recipients, string $freq, string $lang): void
 {
+    // تفعيل جديد أو تغيير التكرار: الموعد يُحسب من الآن، لا إرسال فوري لتقرير لم يطلبه أحد
+    if ($freq !== 'off' && rp_schedule($wid)['frequency'] !== $freq) save_setting('rp_from_' . $wid, (string)time());
     db()->prepare("INSERT INTO report_schedules (workspace_id, recipients, frequency, lang, updated_at) VALUES (?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE recipients = VALUES(recipients), frequency = VALUES(frequency), lang = VALUES(lang), updated_at = NOW()")
         ->execute([$wid, $recipients, $freq, $lang]);
@@ -474,7 +498,7 @@ function rp_parse_emails(string $s): array
         if ($x === '') continue;
         if (filter_var($x, FILTER_VALIDATE_EMAIL)) $ok[$x] = $x; else $bad[] = $x;
     }
-    return [array_values(array_slice($ok, 0, 20)), $bad];
+    return [array_values($ok), $bad];
 }
 
 /** لو التقرير مستحق دلوقتي يرجع نوع الفترة، وإلا null */
@@ -483,9 +507,27 @@ function rp_due(array $s, string $tz): ?string
     if (!in_array($s['frequency'], ['weekly', 'monthly'], true) || trim((string)$s['recipients']) === '') return null;
     $now = new DateTime('now', new DateTimeZone($tz));
     $boundary = $s['frequency'] === 'weekly' ? (clone $now)->modify('monday this week')->setTime(0, 0) : (clone $now)->modify('first day of this month')->setTime(0, 0);
-    if (!$s['last_sent']) return $s['frequency'] === 'weekly' ? 'last_week' : 'last_month';
-    $last = new DateTime((string)$s['last_sent'], new DateTimeZone('UTC'));
-    return $last < $boundary ? ($s['frequency'] === 'weekly' ? 'last_week' : 'last_month') : null;
+    // آخر إرسال أو لحظة التفعيل، أيهما أحدث: الشاشة تعد بالاثنين القادم، فلا يصح الإرسال فور الحفظ
+    $last = max($s['last_sent'] ? (int)strtotime($s['last_sent'] . ' UTC') : 0, (int)setting('rp_from_' . (int)($s['workspace_id'] ?? 0), 0));
+    return $last < $boundary->getTimestamp() ? ($s['frequency'] === 'weekly' ? 'last_week' : 'last_month') : null;
+}
+
+/** موعد الإرسال القادم للعرض، أو null لو متوقف. مستحق الآن = وقت مضى */
+function rp_next_send(array $s, string $tz): ?DateTime
+{
+    if (!in_array($s['frequency'], ['weekly', 'monthly'], true) || trim((string)$s['recipients']) === '') return null;
+    $now = new DateTime('now', new DateTimeZone($tz));
+    if (rp_due($s, $tz)) return $now;
+    return $s['frequency'] === 'weekly' ? $now->modify('next monday')->setTime(0, 0) : $now->modify('first day of next month')->setTime(0, 0);
+}
+
+/** نتيجة آخر إرسال بكلام مفهوم بدل «test ok=1 fail=0» */
+function rp_result_text(string $raw): string
+{
+    if (!preg_match('/ok=(\d+) fail=(\d+)/', $raw, $m)) return $raw;
+    $test = strpos($raw, ' test ') !== false;
+    if ((int)$m[2] === 0) return $test ? t('التجربة: أُرسل إلى %s', (int)$m[1]) : t('أُرسل إلى %s', (int)$m[1]);
+    return $test ? t('التجربة: أُرسل إلى %s وفشل %s', (int)$m[1], (int)$m[2]) : t('أُرسل إلى %s وفشل %s', (int)$m[1], (int)$m[2]);
 }
 
 /** يبعت التقرير لكل المستلمين. بيرجع [عدد اللي اتبعتلهم, عدد اللي فشل] */
@@ -496,7 +538,9 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang)
     try {
         $per = rp_period($kind, rp_tz($wid));
         $R = rp_build($wid, $per);
-        $subject = t('%s: تقرير الأداء %s', $R['ws'], date('d/m', strtotime($per['from'])) . ' - ' . date('d/m/Y', strtotime($per['to'])));
+        // لا نرسل للعملاء تقريرًا بأصفار سببها تعطل الخدمة: نُعدّه فشلًا فيُعاد لاحقًا
+        if ($bad = (string)($R['cur']['errors']['all'] ?? $R['cur']['errors']['daily'] ?? '')) { $GLOBALS['rp_last_mail_error'] = $bad; return [0, count($recipients)]; }
+        $subject = t('%s: تقرير الأداء %s', $R['ws'], date('d/m/Y', strtotime($per['from'])) . ' - ' . date('d/m/Y', strtotime($per['to'])));
         $html = '<!doctype html><html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>'
             . '<body style="margin:0;padding:16px;background:#F0F4F1"><div style="max-width:720px;margin:0 auto;background:#ffffff;border-radius:12px;padding:20px">'
             . rp_render($R, true) . '</div></body></html>';
@@ -509,9 +553,9 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang)
         try {
             send_mail($to, $subject, $html, null, $wid);
             $ok++;
-        } catch (MailException $e) {
+        } catch (Throwable $e) { // خطأ غير متوقع مع مستلم لا يوقف الباقين
             $fail++;
-            $GLOBALS['rp_last_mail_error'] = $e->getMessage();
+            $GLOBALS['rp_last_mail_error'] = $e instanceof MailException ? $e->getMessage() : t('حدث خطأ غير متوقع أثناء الإرسال.');
         }
     }
     return [$ok, $fail];
@@ -548,7 +592,7 @@ function rp_goal_metrics(): array
         'engagement' => ['label' => t('التفاعل'), 'lower' => false],
         'followers' => ['label' => t('متابعين جداد'), 'lower' => false],
         'posts' => ['label' => t('منشورات اتنشرت'), 'lower' => false],
-        'response' => ['label' => t('متوسط وقت الرد (بالدقايق)'), 'lower' => true],
+        'response' => ['label' => t('وقت الرد المعتاد (بالدقائق)'), 'lower' => true],
     ];
 }
 
@@ -561,6 +605,20 @@ function rp_goals(int $wid, string $month): array
     return $out;
 }
 
+/**
+ * حالة هدف: حكم واحد يستعمله الملخص والبطاقات والسجل.
+ * $elapsed = الجزء المنقضي من الشهر (0..1) محسوبًا بالساعة. ترجع: soon|nodata|hit|ok|late|miss
+ */
+function rp_goal_state(bool $lower, float $target, ?float $val, float $elapsed): string
+{
+    if ($elapsed <= 0) return 'soon';
+    if ($val === null || $target <= 0) return 'nodata';
+    if ($lower) return $val <= $target ? ($elapsed >= 1 ? 'hit' : 'ok') : ($elapsed >= 1 ? 'miss' : 'late');
+    if ($val >= $target) return 'hit';
+    if ($elapsed >= 1) return 'miss';
+    return $val >= $target * $elapsed * 0.95 ? 'ok' : 'late';
+}
+
 /** الأرقام الفعلية لشهر (Y-m) لحد النهارده */
 function rp_month_actuals(int $wid, string $month): array
 {
@@ -568,14 +626,18 @@ function rp_month_actuals(int $wid, string $month): array
     $from = $month . '-01';
     $to = date('Y-m-t', strtotime($from));
     $today = (new DateTime('now', new DateTimeZone($tz)))->format('Y-m-d');
+    if ($from > $today) return ['values' => ['impressions' => null, 'engagement' => null, 'followers' => null, 'posts' => null, 'response' => null], 'errors' => []];
     if ($to > $today) $to = $today;
     $R = rp_collect($wid, $from, $to, '', ['daily', 'followers', 'response']);
+    if (!empty($R['errors']['all'])) $R['errors'] += array_fill_keys(['daily', 'followers', 'response'], $R['errors']['all']);
+    // جزء فشل جلبه = غير معروف (null) لا صفر، حتى لا يظهر الهدف متأخرًا أو يُحفظ رقم ناقص
+    $d = empty($R['errors']['daily']); $fo = empty($R['errors']['followers']);
     return [
         'values' => [
-            'impressions' => (float)$R['totals']['impressions'],
-            'engagement' => (float)$R['totals']['engagement'],
-            'followers' => (float)$R['fol']['gain'],
-            'posts' => (float)$R['totals']['postCount'],
+            'impressions' => $d ? (float)$R['totals']['impressions'] : null,
+            'engagement' => $d ? (float)$R['totals']['engagement'] : null,
+            'followers' => $fo ? (float)$R['fol']['gain'] : null,
+            'posts' => $d ? (float)$R['totals']['postCount'] : null,
             'response' => $R['resp']['median'] !== null ? round($R['resp']['median'] / 60, 1) : null,
         ],
         'errors' => $R['errors'],
@@ -586,15 +648,40 @@ function rp_month_actuals(int $wid, string $month): array
 
 function rp_alert_rules(): array
 {
+    // min/max: حدود مقبولة لكل قاعدة (نزول أكثر من 100% مستحيل، وحد صفر يطلق التنبيه دائمًا)
     return [
-        'post_above' => ['label' => t('منشور أداؤه أعلى من المتوسط'), 'unit' => t('% فوق المتوسط'), 'default' => 50, 'hint' => t('منشور اتنشر في آخر 7 أيام ومرات ظهوره أعلى من متوسط منشورات آخر 30 يوم بالنسبة دي.')],
-        'impressions_drop' => ['label' => t('نزول مرات الظهور'), 'unit' => t('% نزول عن الأسبوع اللي قبله'), 'default' => 30, 'hint' => t('بنقارن آخر 7 أيام بالـ 7 أيام اللي قبلهم.')],
-        'follower_drop' => ['label' => t('نقص المتابعين'), 'unit' => t('متابع أو أكتر في أسبوع'), 'default' => 5, 'hint' => t('حساب خسر العدد ده من المتابعين أو أكتر في آخر 7 أيام.')],
-        'reconnect' => ['label' => t('حساب محتاج إعادة ربط'), 'unit' => '', 'default' => 0, 'hint' => t('حساب الصلاحية بتاعته انتهت أو اتوقف.')],
-        'post_below' => ['label' => t('منشور أداؤه ضعيف'), 'unit' => t('% تحت المتوسط'), 'default' => 50, 'hint' => t('منشور اتنشر من 2 لـ 48 ساعة وظهوره أقل من متوسط آخر 30 يوم بالنسبة دي. فرصة تعدّله أو تدعمه بإعلان.')],
-        'post_failed' => ['label' => t('النشر فشل'), 'unit' => '', 'default' => 0, 'hint' => t('منشور ماتنشرش في آخر يومين، ومعاه السبب والحل المقترح.')],
-        'unread_old' => ['label' => t('رسائل مستنية رد'), 'unit' => t('ساعة من غير قراءة'), 'default' => 24, 'hint' => t('محادثة فيها رسائل مش مقروءة بقالها أكتر من عدد الساعات ده.')],
+        'post_above' => ['label' => t('منشور أداؤه أعلى من المتوسط'), 'unit' => t('% فوق المتوسط'), 'default' => 50, 'min' => 5, 'max' => 10000, 'hint' => t('منشور نُشر في آخر 7 أيام ومرات ظهوره أعلى من متوسط منشورات المنصة نفسها في آخر 30 يومًا بهذه النسبة.')],
+        'impressions_drop' => ['label' => t('نزول مرات الظهور'), 'unit' => t('% نزول عن الأسبوع اللي قبله'), 'default' => 30, 'min' => 5, 'max' => 100, 'hint' => t('مقارنة آخر 7 أيام مكتملة بالأيام السبعة التي قبلها.')],
+        'follower_drop' => ['label' => t('نقص المتابعين'), 'unit' => t('متابع أو أكتر في أسبوع'), 'default' => 5, 'min' => 1, 'max' => 100000, 'hint' => t('حساب خسر العدد ده من المتابعين أو أكتر في آخر 7 أيام.')],
+        'reconnect' => ['label' => t('حساب محتاج إعادة ربط'), 'unit' => '', 'default' => 0, 'min' => 0, 'max' => 0, 'hint' => t('حساب الصلاحية بتاعته انتهت أو اتوقف.')],
+        'post_below' => ['label' => t('منشور أداؤه ضعيف'), 'unit' => t('% تحت المتوسط'), 'default' => 50, 'min' => 5, 'max' => 100, 'hint' => t('منشور مضى عليه من يوم إلى 3 أيام وظهوره أقل من متوسط منشورات المنصة نفسها بهذه النسبة. فرصة لتعديله أو دعمه بإعلان.')],
+        'post_failed' => ['label' => t('النشر فشل'), 'unit' => '', 'default' => 0, 'min' => 0, 'max' => 0, 'hint' => t('منشور ماتنشرش في آخر يومين، ومعاه السبب والحل المقترح.')],
+        'unread_old' => ['label' => t('رسائل مستنية رد'), 'unit' => t('ساعة من غير قراءة'), 'default' => 24, 'min' => 1, 'max' => 720, 'hint' => t('محادثة فيها رسائل مش مقروءة بقالها أكتر من عدد الساعات ده.')],
     ];
+}
+
+/** اسم نوع التنبيه، ومنه تنبيهات المساعد الذكي التي ليست قاعدة قابلة للضبط */
+function rp_alert_label(string $rule): string
+{
+    if ($rule === 'ai_anomaly') return t('ملاحظة من المساعد الذكي');
+    return (string)(rp_alert_rules()[$rule]['label'] ?? t('تنبيه أداء'));
+}
+
+/** العضو المقيّد بحسابات معينة لا يرى تنبيهات غيرها. تنبيه قديم بلا رقم حساب يُخفى عنه احتياطًا */
+function rp_alert_visible(array $d, ?array $allowed): bool
+{
+    return $allowed === null || in_array((string)($d['acc'] ?? ''), $allowed, true);
+}
+
+/** أحدث التنبيهات الظاهرة للمستخدم الحالي، ومعها البيانات مفكوكة في d */
+function rp_alerts_list(int $wid, int $limit = 100): array
+{
+    $al = function_exists('acc_allowed') ? acc_allowed() : null;
+    $st = db()->prepare("SELECT * FROM alerts WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT " . ($al === null ? max(1, $limit) : 500));
+    $st->execute([$wid]);
+    $out = [];
+    foreach ($st->fetchAll() as $a) { $a['d'] = json_decode((string)$a['data'], true) ?: []; if (rp_alert_visible($a['d'], $al)) $out[] = $a; }
+    return array_slice($out, 0, $limit);
 }
 
 function rp_rules_for(int $wid): array
@@ -605,127 +692,154 @@ function rp_rules_for(int $wid): array
         $st = db()->prepare("SELECT rule, enabled, threshold FROM alert_rules WHERE workspace_id = ?");
         $st->execute([$wid]);
         foreach ($st->fetchAll() as $r) {
-            if (isset($out[$r['rule']])) $out[$r['rule']] = ['enabled' => (int)$r['enabled'], 'threshold' => (float)$r['threshold']];
+            if (isset($out[$r['rule']])) { $df = rp_alert_rules()[$r['rule']]; $out[$r['rule']] = ['enabled' => (int)$r['enabled'], 'threshold' => max((float)$df['min'], min((float)$df['max'], (float)$r['threshold']))]; }
         }
     } catch (Throwable $t) {
     }
     return $out;
 }
 
-function rp_add_alert(int $wid, string $rule, string $fp, array $data): void
+function rp_add_alert(int $wid, string $rule, string $fp, array $data): int
 {
-    db()->prepare("INSERT IGNORE INTO alerts (workspace_id, rule, fingerprint, data, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())")
-        ->execute([$wid, $rule, mb_substr($fp, 0, 190), json_encode($data, JSON_UNESCAPED_UNICODE)]);
+    $st = db()->prepare("INSERT IGNORE INTO alerts (workspace_id, rule, fingerprint, data, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())");
+    $st->execute([$wid, $rule, mb_substr($fp, 0, 190), json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
+    return $st->rowCount() > 0 ? 1 : 0; // تنبيه جديد فعلًا، لا مكرر
 }
 
 /**
  * يقيّم قواعد التنبيه لشركة ويسجل الجديد. محدود بمرة كل 15 دقيقة إلا لو $force.
- * بيرجع عدد التنبيهات الجديدة.
+ * بيرجع عدد التنبيهات الجديدة. $errors: أسماء القواعد التي تعذّر فحصها (فلا نقول «لا جديد» والخدمة معطلة).
  */
-function rp_evaluate_alerts(int $wid, bool $force = false): int
+function rp_evaluate_alerts(int $wid, bool $force = false, ?array &$errors = null): int
 {
+    $errors = [];
     $key = 'alerts_eval_' . $wid;
     if (!$force && (int)setting($key, 0) > time() - 900) return 0;
-    save_setting($key, (string)time());
     $clients = rp_clients($wid);
     if (!$clients) return 0;
-    $rules = rp_rules_for($wid);
-    $st = db()->prepare("SELECT COUNT(*) FROM alerts WHERE workspace_id = ?");
-    $st->execute([$wid]);
-    $before = (int)$st->fetchColumn();
-    $today = gmdate('Y-m-d');
-    $d7 = gmdate('Y-m-d', time() - 6 * 86400);
+    // الكرون وفتح الصفحة معًا: واحد فقط يفحص
+    $lk = 'rp_alerts_' . $wid; $locked = true;
+    try { $q = db()->prepare('SELECT GET_LOCK(?, 0)'); $q->execute([$lk]); $locked = (int)$q->fetchColumn() === 1; } catch (Throwable $e) {}
+    if (!$locked) return 0;
+    try {
+        save_setting($key, (string)time());
+        $new = 0;
+        foreach ($clients as $c) $new += rp_evaluate_client($wid, $c, rp_rules_for($wid), $errors);
+        if (!$errors) save_setting('alerts_ok_' . $wid, (string)time());
+        return $new;
+    } finally {
+        try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {}
+    }
+}
 
-    foreach ($clients as $c) {
-        $z = $c['z'];
-        $pid = $c['pid'];
-        if ($rules['post_above']['enabled']) {
-            [$r] = an_try(function () use ($z, $pid, $today) { return an_posts($z, ['profileId' => $pid, 'fromDate' => gmdate('Y-m-d', time() - 29 * 86400), 'toDate' => $today, 'limit' => 100, 'page' => 1, 'sortBy' => 'date', 'order' => 'desc']); });
-            $posts = (array)($r['posts'] ?? []);
-            $imps = array_map(function ($p) { return (float)($p['analytics']['impressions'] ?? 0); }, $posts);
-            if (count($imps) >= 3 && ($avg = array_sum($imps) / count($imps)) > 0) {
-                foreach ($posts as $p) {
-                    $v = (float)($p['analytics']['impressions'] ?? 0);
-                    if (substr((string)($p['publishedAt'] ?? ''), 0, 10) < $d7) continue;
-                    $pct = ($v - $avg) / $avg * 100;
-                    if ($pct >= $rules['post_above']['threshold']) {
-                        rp_add_alert($wid, 'post_above', 'post_above:' . ($p['_id'] ?? md5((string)($p['content'] ?? ''))), [
-                            'pct' => round($pct), 'imp' => $v, 'text' => mb_substr(trim((string)($p['content'] ?? '')), 0, 90), 'url' => (string)($p['platformPostUrl'] ?? ''), 'platform' => (string)($p['platform'] ?? ''),
-                        ]);
-                    }
-                }
+/** ظهور منشور، أو null لو الأرقام لم تصل بعد (صفر من الخدمة يعني غالبًا لم تُزامَن) */
+function rp_post_imp(array $p): ?float
+{
+    $v = (float)($p['analytics']['impressions'] ?? 0);
+    return $v > 0 && ($p['syncStatus'] ?? '') !== 'pending' ? $v : null;
+}
+
+/** فحص القواعد على اتصال واحد. كل النوافذ أيام كاملة بتوقيت الشركة */
+function rp_evaluate_client(int $wid, array $c, array $rules, array &$errors): int
+{
+    $z = $c['z']; $pid = $c['pid']; $new = 0;
+    $now = new DateTime('now', new DateTimeZone(rp_tz($wid)));
+    $today = $now->format('Y-m-d');
+    $ago = function (int $n) use ($today) { return gmdate('Y-m-d', strtotime($today) - $n * 86400); };
+    $week = $now->format('o-W');
+    $on = function (string $k) use ($rules) { return !empty($rules[$k]['enabled']); };
+    $try = function (array $keys, callable $fn) use (&$errors) {
+        [$r, $err] = an_try($fn);
+        if ($err !== null) { foreach ($keys as $k) $errors[$k] = $err; return null; }
+        return $r;
+    };
+    $accOf = function (array $p) { return (string)($p['platforms'][0]['accountId']['_id'] ?? (is_string($p['platforms'][0]['accountId'] ?? null) ? $p['platforms'][0]['accountId'] : ($p['accountId'] ?? ''))); };
+
+    if ($on('post_above') || $on('post_below')) {
+        $keys = array_values(array_filter(['post_above', 'post_below'], $on));
+        // نداء واحد للقاعدتين، وكل منشورات الشهر (حتى 300) لا أول 100
+        $posts = $try($keys, function () use ($z, $pid, $today, $ago) {
+            $all = [];
+            for ($pg = 1; $pg <= 3; $pg++) {
+                $r = an_posts($z, ['profileId' => $pid, 'fromDate' => $ago(29), 'toDate' => $today, 'limit' => 100, 'page' => $pg, 'sortBy' => 'date', 'order' => 'desc']);
+                foreach ((array)($r['posts'] ?? []) as $p) if (!empty($p['_id'])) $all[(string)$p['_id']] = $p;
+                if ($pg >= (int)($r['pagination']['pages'] ?? 1)) break;
             }
-        }
-        // #29 منشور أداؤه ضعيف بعد ما اتنشر بساعتين
-        if (!empty($rules['post_below']['enabled'])) {
-            [$r2] = an_try(function () use ($z, $pid, $today) { return an_posts($z, ['profileId' => $pid, 'fromDate' => gmdate('Y-m-d', time() - 29 * 86400), 'toDate' => $today, 'limit' => 100, 'page' => 1, 'sortBy' => 'date', 'order' => 'desc']); });
-            $ps2 = (array)($r2['posts'] ?? []); $im2 = array_map(function ($p) { return (float)($p['analytics']['impressions'] ?? 0); }, $ps2);
-            if (count($im2) >= 5 && ($avg2 = array_sum($im2) / count($im2)) > 0) {
-                foreach ($ps2 as $p) {
-                    $age = time() - (int)strtotime((string)($p['publishedAt'] ?? ''));
-                    if ($age < 2 * 3600 || $age > 48 * 3600) continue;
-                    $v = (float)($p['analytics']['impressions'] ?? 0); $pct = ($avg2 - $v) / $avg2 * 100;
-                    if ($pct >= $rules['post_below']['threshold']) rp_add_alert($wid, 'post_below', 'post_below:' . ($p['_id'] ?? md5((string)($p['content'] ?? ''))), ['pct' => round($pct), 'imp' => $v, 'text' => mb_substr(trim((string)($p['content'] ?? '')), 0, 90), 'url' => (string)($p['platformPostUrl'] ?? ''), 'platform' => (string)($p['platform'] ?? '')]);
-                }
-            }
-        }
-        // #33 النشر فشل (مع الحل المقترح #34)
-        if (!empty($rules['post_failed']['enabled'])) {
-            [$fl] = an_try(function () use ($z, $pid) { return $z->request('GET', '/v1/posts', array_filter(['profileId' => $pid, 'status' => 'failed', 'limit' => 20])); });
-            foreach ((array)($fl['posts'] ?? []) as $p) {
-                $when = strtotime((string)($p['updatedAt'] ?? $p['scheduledFor'] ?? $p['createdAt'] ?? '')); if ($when && $when < time() - 2 * 86400) continue;
-                $err = ''; foreach ((array)($p['platforms'] ?? []) as $pl) if (!empty($pl['errorMessage'])) { $err = (string)$pl['errorMessage']; break; }
-                rp_add_alert($wid, 'post_failed', 'post_failed:' . ($p['_id'] ?? ''), ['text' => mb_substr(trim((string)($p['content'] ?? '')), 0, 80), 'err' => mb_substr($err, 0, 200), 'hint' => ps_fail_hint($err)]);
-            }
-        }
-        if ($rules['impressions_drop']['enabled']) {
-            $sum = function ($from, $to) use ($z, $pid) {
-                [$d, $err] = an_try(function () use ($z, $pid, $from, $to) { return an_daily_metrics($z, ['profileId' => $pid, 'fromDate' => $from, 'toDate' => $to]); });
-                if ($err) return null;
-                $s = 0; foreach ((array)$d as $row) $s += (float)($row['metrics']['impressions'] ?? 0);
-                return $s;
-            };
-            $cur = $sum($d7, $today);
-            $prev = $sum(gmdate('Y-m-d', time() - 13 * 86400), gmdate('Y-m-d', time() - 7 * 86400));
-            if ($cur !== null && $prev !== null && $prev > 0) {
-                $drop = ($prev - $cur) / $prev * 100;
-                if ($drop >= $rules['impressions_drop']['threshold']) {
-                    rp_add_alert($wid, 'impressions_drop', 'impressions_drop:' . $c['id'] . ':' . gmdate('o-W'), ['pct' => round($drop), 'cur' => $cur, 'prev' => $prev]);
-                }
-            }
-        }
-        if ($rules['follower_drop']['enabled']) {
-            [$f] = an_try(function () use ($z, $pid, $d7, $today) { return an_follower_stats($z, ['profileId' => $pid, 'fromDate' => $d7, 'toDate' => $today, 'granularity' => 'daily']); });
-            foreach ((array)($f['accounts'] ?? []) as $a) {
-                $g = (float)($a['growth'] ?? 0);
-                if ($g < 0 && -$g >= max(1, $rules['follower_drop']['threshold'])) {
-                    rp_add_alert($wid, 'follower_drop', 'follower_drop:' . ($a['_id'] ?? '') . ':' . gmdate('o-W'), ['n' => -$g, 'name' => rp_acc_name($a), 'platform' => (string)($a['platform'] ?? '')]);
-                }
-            }
-        }
-        if ($rules['reconnect']['enabled']) {
-            [$accs] = an_try(function () use ($z, $pid) { return $z->request('GET', '/v1/accounts', array_filter(['profileId' => $pid]))['accounts'] ?? []; });
-            foreach ((array)$accs as $a) {
-                if (!empty($a['needsReconnection']) || (isset($a['isActive']) && !$a['isActive'])) {
-                    rp_add_alert($wid, 'reconnect', 'reconnect:' . ($a['_id'] ?? '') . ':' . gmdate('o-W'), ['name' => rp_acc_name($a), 'platform' => (string)($a['platform'] ?? '')]);
-                }
-            }
-        }
-        if ($rules['unread_old']['enabled']) {
-            [$cv] = an_try(function () use ($z, $pid) { return $z->conversations(['limit' => 50, 'profileId' => $pid]); });
-            $limit = time() - max(1, $rules['unread_old']['threshold']) * 3600;
-            foreach ((array)($cv['data'] ?? []) as $conv) {
-                $ut = strtotime((string)($conv['updatedTime'] ?? ''));
-                if (!empty($conv['unreadCount']) && $ut && $ut < $limit) {
-                    rp_add_alert($wid, 'unread_old', 'unread_old:' . ($conv['id'] ?? '') . ':' . ($conv['updatedTime'] ?? ''), [
-                        'name' => (string)($conv['participantName'] ?? $conv['participantUsername'] ?? ''), 'n' => (int)$conv['unreadCount'], 'hours' => (int)floor((time() - $ut) / 3600), 'platform' => (string)($conv['platform'] ?? ''),
-                    ]);
-                }
-            }
+            return $all;
+        });
+        $byPl = [];
+        foreach ((array)$posts as $id => $p) if (($v = rp_post_imp($p)) !== null) $byPl[(string)($p['platform'] ?? '')][$id] = [$v, (int)strtotime((string)($p['publishedAt'] ?? ''))];
+        foreach ((array)$posts as $id => $p) {
+            $pl = (string)($p['platform'] ?? '');
+            if (!isset($byPl[$pl][$id])) continue;
+            [$v, $ts] = $byPl[$pl][$id];
+            if (!$ts) continue;
+            $age = time() - $ts;
+            // الأساس: منشورات المنصة نفسها دون المنشور نفسه، ومضى عليها 3 أيام فاستقرت أرقامها
+            $base = [];
+            foreach ($byPl[$pl] as $oid => [$ov, $ots]) if ((string)$oid !== (string)$id && $ots && $ots < time() - 3 * 86400) $base[] = $ov;
+            if (count($base) < 3) continue;
+            $avg = array_sum($base) / count($base);
+            $data = ['imp' => $v, 'text' => mb_substr(trim(an_plain_text((string)($p['content'] ?? ''))), 0, 90), 'url' => an_safe_url($p['platformPostUrl'] ?? ''), 'platform' => $pl, 'acc' => $accOf($p)];
+            $up = ($v - $avg) / $avg * 100;
+            if ($on('post_above') && $age <= 7 * 86400 && $up >= $rules['post_above']['threshold']) $new += rp_add_alert($wid, 'post_above', 'post_above:' . $id, ['pct' => round($up)] + $data);
+            if ($on('post_below') && count($base) >= 5 && $age >= 86400 && $age <= 3 * 86400 && -$up >= $rules['post_below']['threshold']) $new += rp_add_alert($wid, 'post_below', 'post_below:' . $id, ['pct' => round(-$up)] + $data);
         }
     }
-    $st->execute([$wid]);
-    return max(0, (int)$st->fetchColumn() - $before);
+    if ($on('post_failed')) {
+        $fl = $try(['post_failed'], function () use ($z, $pid) { return $z->request('GET', '/v1/posts', array_filter(['profileId' => $pid, 'status' => 'failed', 'limit' => 50])); });
+        foreach ((array)($fl['posts'] ?? []) as $p) {
+            $when = (int)strtotime((string)($p['scheduledFor'] ?? $p['updatedAt'] ?? $p['createdAt'] ?? ''));
+            if (!$when || $when < time() - 2 * 86400 || empty($p['_id'])) continue;
+            $err = ''; $pl0 = '';
+            foreach ((array)($p['platforms'] ?? []) as $pl) if (!empty($pl['errorMessage'])) { $err = (string)$pl['errorMessage']; $pl0 = (string)($pl['platform'] ?? ''); break; }
+            // الحل المقترح يُحسب وقت العرض بلغة القارئ، لا بلغة من شغّل الفحص
+            $new += rp_add_alert($wid, 'post_failed', 'post_failed:' . $p['_id'], ['text' => mb_substr(trim(an_plain_text((string)($p['content'] ?? ''))), 0, 80), 'err' => mb_substr($err, 0, 200), 'platform' => $pl0, 'acc' => $accOf($p)]);
+        }
+    }
+    if ($on('impressions_drop')) {
+        // 7 أيام مكتملة (حتى أمس) مقابل 7 قبلها: إدخال اليوم الناقص كان يضخّم النزول كل صباح
+        $sums = $try(['impressions_drop'], function () use ($z, $pid, $ago) {
+            $sum = function ($from, $to) use ($z, $pid) { $s = 0; foreach (an_daily_metrics($z, ['profileId' => $pid, 'fromDate' => $from, 'toDate' => $to]) as $row) $s += (float)($row['metrics']['impressions'] ?? 0); return $s; };
+            return [$sum($ago(7), $ago(1)), $sum($ago(14), $ago(8))];
+        });
+        if ($sums && $sums[1] >= 100) {
+            $drop = ($sums[1] - $sums[0]) / $sums[1] * 100;
+            if ($drop >= $rules['impressions_drop']['threshold']) $new += rp_add_alert($wid, 'impressions_drop', 'impressions_drop:' . $c['id'] . ':' . $week, ['pct' => round($drop), 'cur' => $sums[0], 'prev' => $sums[1]]);
+        }
+    }
+    if ($on('follower_drop')) {
+        $f = $try(['follower_drop'], function () use ($z, $pid, $ago, $today) { return an_follower_stats($z, ['profileId' => $pid, 'fromDate' => $ago(7), 'toDate' => $today, 'granularity' => 'daily']); });
+        foreach ((array)($f['accounts'] ?? []) as $a) {
+            $g = (float)($a['growth'] ?? 0);
+            if ($g < 0 && -$g >= $rules['follower_drop']['threshold']) $new += rp_add_alert($wid, 'follower_drop', 'follower_drop:' . ($a['_id'] ?? '') . ':' . $week, ['n' => -$g, 'name' => rp_acc_name($a), 'platform' => (string)($a['platform'] ?? ''), 'acc' => (string)($a['_id'] ?? '')]);
+        }
+    }
+    if ($on('reconnect')) {
+        $accs = $try(['reconnect'], function () use ($z, $pid) { return $z->request('GET', '/v1/accounts', array_filter(['profileId' => $pid]))['accounts'] ?? []; });
+        foreach ((array)$accs as $a) {
+            if (!empty($a['needsReconnection']) || (isset($a['isActive']) && !$a['isActive'])) $new += rp_add_alert($wid, 'reconnect', 'reconnect:' . ($a['_id'] ?? '') . ':' . $week, ['name' => rp_acc_name($a), 'platform' => (string)($a['platform'] ?? ''), 'acc' => (string)($a['_id'] ?? '')]);
+        }
+    }
+    if ($on('unread_old')) {
+        $limit = time() - $rules['unread_old']['threshold'] * 3600;
+        $convs = $try(['unread_old'], function () use ($z, $pid) { // حتى 3 صفحات: الأقدم (وهو المقصود) كان خارج أول 50
+            $all = []; $cur = null;
+            for ($i = 0; $i < 3; $i++) {
+                $r = $z->conversations(array_filter(['limit' => 50, 'profileId' => $pid, 'cursor' => $cur]));
+                $all = array_merge($all, (array)($r['data'] ?? []));
+                $cur = !empty($r['pagination']['hasMore']) ? ($r['pagination']['nextCursor'] ?? null) : null;
+                if (!$cur) break;
+            }
+            return $all;
+        });
+        foreach ((array)$convs as $conv) {
+            $ut = (int)strtotime((string)($conv['updatedTime'] ?? ''));
+            if (empty($conv['unreadCount']) || !$ut || $ut >= $limit || empty($conv['id'])) continue;
+            $new += rp_add_alert($wid, 'unread_old', 'unread_old:' . $conv['id'] . ':' . $ut, ['name' => (string)(($conv['participantName'] ?? '') ?: ($conv['participantUsername'] ?? '')), 'n' => (int)$conv['unreadCount'], 'since' => $ut, 'platform' => (string)($conv['platform'] ?? ''), 'acc' => (string)($conv['accountId'] ?? '')]);
+        }
+    }
+    return $new;
 }
 
 /** نص التنبيه بلغة المستخدم */
@@ -739,7 +853,8 @@ function rp_alert_text(string $rule, array $d): string
         case 'post_below':
             return t('منشور على %s ظهوره أقل من المتوسط بـ %s%% (%s مرة ظهور): %s', platform_label((string)($d['platform'] ?? '')), (int)($d['pct'] ?? 0), an_num($d['imp'] ?? 0), (string)($d['text'] ?? ''));
         case 'post_failed':
-            return t('منشور ماتنشرش: %s', (string)($d['text'] ?? '')) . (($d['err'] ?? '') !== '' ? ' - ' . $d['err'] : '') . (($d['hint'] ?? '') !== '' ? ' 💡 ' . $d['hint'] : '');
+            $hint = ($d['err'] ?? '') !== '' && function_exists('ps_fail_hint') ? ps_fail_hint((string)$d['err']) : (string)($d['hint'] ?? '');
+            return t('منشور ماتنشرش: %s', (string)($d['text'] ?? '') !== '' ? (string)$d['text'] : t('(منشور بدون نص)')) . (($d['err'] ?? '') !== '' ? ' - ' . $d['err'] : '') . ($hint !== '' ? ' - ' . t('الحل المقترح: %s', $hint) : '');
         case 'impressions_drop':
             return t('مرات الظهور نزلت %s%% في آخر 7 أيام (%s بدل %s).', (int)($d['pct'] ?? 0), an_num($d['cur'] ?? 0), an_num($d['prev'] ?? 0));
         case 'follower_drop':
@@ -747,20 +862,28 @@ function rp_alert_text(string $rule, array $d): string
         case 'reconnect':
             return t('الحساب %s (%s) محتاج يتربط تاني.', (string)($d['name'] ?? ''), platform_label((string)($d['platform'] ?? '')));
         case 'unread_old':
-            return t('%s رسالة من %s مستنية بقالها %s ساعة.', (int)($d['n'] ?? 0), (string)($d['name'] ?? ''), (int)($d['hours'] ?? 0));
+            // المدة تُحسب وقت القراءة: الرقم المخزَّن كان يبقى «24 ساعة» بعد أسبوع
+            $h = isset($d['since']) ? (int)floor((time() - (int)$d['since']) / 3600) : (int)($d['hours'] ?? 0);
+            return t('رسائل غير مقروءة من %s (العدد: %s)، بانتظار الرد منذ %s.', (string)($d['name'] ?? '') !== '' ? (string)$d['name'] : t('عميل بلا اسم'), (int)($d['n'] ?? 0), an_duration($h * 3600.0));
     }
     return $rule;
 }
 
 /** عدد التنبيهات اللي لسه ما اتشافتش (لجرس التنبيهات في الهيدر) */
-function alerts_unseen_count(int $workspaceId): int
+function alerts_unseen_count(int $workspaceId, bool $fresh = false): int
 {
     static $cache = [];
+    if ($fresh) unset($cache[$workspaceId]);
     if (!isset($cache[$workspaceId])) {
         try {
-            $st = db()->prepare("SELECT COUNT(*) FROM alerts WHERE workspace_id = ? AND seen = 0");
-            $st->execute([$workspaceId]);
-            $cache[$workspaceId] = (int)$st->fetchColumn();
+            $al = function_exists('acc_allowed') && (int)ws('id') === $workspaceId ? acc_allowed() : null;
+            if ($al === null) {
+                $st = db()->prepare("SELECT COUNT(*) FROM alerts WHERE workspace_id = ? AND seen = 0");
+                $st->execute([$workspaceId]);
+                $cache[$workspaceId] = (int)$st->fetchColumn();
+            } else { // نفس ما تعرضه الصفحة لهذا العضو، وإلا بقي الرقم على الجرس بلا تنبيه يفسّره
+                $cache[$workspaceId] = count(array_filter(rp_alerts_list($workspaceId), function ($a) { return !(int)$a['seen']; }));
+            }
         } catch (Throwable $t) {
             $cache[$workspaceId] = 0; // الجدول لسه ما اتعملش
         }

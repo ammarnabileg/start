@@ -22,6 +22,7 @@ $sec = in_array($_GET['sec'] ?? '', ['insights', 'facebook', 'youtube', 'ga'], t
 $per = an_period($_GET);
 $acc = preg_replace('/[^a-zA-Z0-9_\-]/', '', (string)($_GET['a'] ?? ''));
 $pid = zernio_profile();
+$allowed = function_exists('acc_allowed') ? acc_allowed() : null; // عضو مقيّد بحسابات معينة: لا يرى أرقام غيرها ولا مجموع الشركة
 
 /* ---------- تفاصيل منشور (JSON) لما المستخدم يفتح صف في الجدول ---------- */
 if (isset($_GET['detail'])) {
@@ -31,7 +32,8 @@ if (isset($_GET['detail'])) {
     $pPl = preg_replace('/[^a-z]/', '', (string)($_GET['pl'] ?? ''));
     $ppid = preg_replace('/[^a-zA-Z0-9_:\-\.]/', '', (string)($_GET['ppid'] ?? ''));
     $out = ['timeline' => [], 'timelineError' => null, 'reactions' => null, 'reactionsError' => null];
-    if (!$z || $postId === '') {
+    if (!$z || $postId === '' || ($allowed !== null && !in_array($pAcc, $allowed, true))) {
+        $out['timelineError'] = $z && $postId !== '' ? t('هذا الحساب غير متاح لك.') : null;
         echo json_encode($out);
         exit;
     }
@@ -40,7 +42,7 @@ if (isset($_GET['detail'])) {
     foreach ((array)$tl as $r) {
         $d = substr((string)($r['date'] ?? ''), 0, 10);
         if ($d === '') continue;
-        $byDate[$d] = $byDate[$d] ?? ['date' => $d, 'label' => date('d/m', strtotime($d)), 'impressions' => 0, 'reach' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'clicks' => 0];
+        $byDate[$d] = $byDate[$d] ?? ['date' => $d, 'label' => date('d/m', (int)strtotime($d)), 'impressions' => 0, 'reach' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'clicks' => 0];
         foreach (['impressions', 'reach', 'likes', 'comments', 'shares', 'clicks'] as $k) $byDate[$d][$k] += (float)($r[$k] ?? 0);
     }
     ksort($byDate);
@@ -65,7 +67,7 @@ if (isset($_GET['detail'])) {
                 $total = (int)($re['pagination']['total'] ?? array_sum($bd));
             }
             arsort($bd);
-            $out['reactions'] = ['total' => $total, 'breakdown' => $bd];
+            $out['reactions'] = ['total' => $total, 'breakdown' => $bd, 'sample' => array_sum($bd) < $total ? array_sum($bd) : 0];
         }
     }
     echo json_encode($out, JSON_UNESCAPED_UNICODE);
@@ -75,10 +77,14 @@ if (isset($_GET['detail'])) {
 /* ---------- حفظ وسوم منشور (محلي في قاعدة البيانات) ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tags') {
     $postId = preg_replace('/[^a-zA-Z0-9_\-]/', '', (string)($_POST['post_id'] ?? ''));
+    $saved = false;
     if ($postId !== '' && an_tags_available() && (can('posts.manage') || can('posts.create'))) {
-        an_set_tags($postId, explode(',', str_replace('،', ',', (string)($_POST['tags'] ?? ''))));
-        log_activity('analytics.tags', $postId);
-        flash('success', t('اتحفظت الوسوم.'));
+        $raw = array_unique(array_filter(array_map('an_clean_tag', explode(',', str_replace('،', ',', (string)($_POST['tags'] ?? ''))))));
+        try { an_set_tags($postId, $raw); $saved = true; } catch (Throwable $e) {}
+    }
+    if ($saved) {
+        log_activity('analytics.tags', $postId . ': ' . implode(', ', array_slice($raw, 0, 10)));
+        flash('success', count($raw) > 10 ? t('حُفظت أول 10 وسوم فقط؛ هذا هو الحد الأقصى للمنشور.') : t('اتحفظت الوسوم.'));
     } else {
         flash('error', t('مش قادرين نحفظ الوسوم دلوقتي.'));
     }
@@ -94,10 +100,12 @@ $accMap = [];
 if ($z) {
     [$accounts, $E['accounts']] = an_try(function () use ($z) { return an_accounts($z); });
     $accounts = (array)$accounts;
+    if ($allowed !== null) $accounts = acc_filter($accounts);
     foreach ($accounts as $a) $accMap[(string)($a['_id'] ?? '')] = $a;
-    if ($acc !== '' && !isset($accMap[$acc])) $acc = '';
+    if ($acc !== '' && !isset($accMap[$acc])) { if (empty($E['accounts'])) $E['gone'] = true; $acc = ''; }
 }
-$curAcc = $acc !== '' ? $accMap[$acc] : null;
+if ($allowed !== null && $acc === '') $acc = (string)(array_key_first($accMap) ?? $allowed[0]);
+$curAcc = $acc !== '' ? ($accMap[$acc] ?? null) : null;
 $base = ['profileId' => $pid, 'accountId' => $acc ?: null, 'fromDate' => $per['from'], 'toDate' => $per['to']];
 $prevBase = ['fromDate' => $per['pfrom'], 'toDate' => $per['pto']] + $base;
 $folQ = ['profileId' => $pid, 'accountIds' => $acc ?: null, 'fromDate' => $per['from'], 'toDate' => $per['to'], 'granularity' => 'daily'];
@@ -108,11 +116,11 @@ $collectPosts = function (int $maxPages = 3) use ($z, $base) {
     $total = 0;
     for ($pg = 1; $pg <= $maxPages; $pg++) {
         $r = an_posts($z, $base + ['limit' => 100, 'page' => $pg, 'sortBy' => 'date', 'order' => 'desc']);
-        $all = array_merge($all, $r['posts'] ?? []);
+        foreach ((array)($r['posts'] ?? []) as $p) $all[(string)($p['_id'] ?? count($all))] = $p; // منشور جديد أثناء التصفح يزيح الصفحات: لا نعدّه مرتين
         $total = (int)($r['pagination']['total'] ?? count($all));
         if ($pg >= (int)($r['pagination']['pages'] ?? 1)) break;
     }
-    return ['posts' => $all, 'total' => $total];
+    return ['posts' => array_values($all), 'total' => max($total, count($all))];
 };
 
 if ($z) {
@@ -123,12 +131,12 @@ if ($z) {
         [$D['folPrev'], $E['folPrev']] = an_try(function () use ($z, $folQ, $per) { return an_follower_stats($z, ['fromDate' => $per['pfrom'], 'toDate' => $per['pto']] + $folQ); });
         [$D['top'], $E['top']] = an_try(function () use ($z, $base) { return an_posts($z, $base + ['limit' => 10, 'page' => 1, 'sortBy' => 'engagement', 'order' => 'desc']); });
         // #26: ليه المنشورات الناجحة نجحت: مقارنة بالحسابات بين صفات المنشورات (صورة، طول، هاشتاجات، سؤال، وقت…)
-        [$D['p100'], $E['p100']] = an_try(function () use ($z, $base) { return (array)(an_posts($z, $base + ['limit' => 100, 'page' => 1, 'sortBy' => 'engagement', 'order' => 'desc'])['posts'] ?? []); });
+        [$D['p100'], $E['p100']] = an_try(function () use ($z, $base) { return (array)(an_posts($z, $base + ['limit' => 100, 'page' => 1, 'sortBy' => 'date', 'order' => 'desc'])['posts'] ?? []); }); // أحدث 100 لا أنجح 100: عيّنة الأنجح وحدها تُفسد المقارنة
         $D['ins'] = an_post_insights((array)($D['p100'] ?? [])); $E['ins'] = null;
         $D['tags'] = an_hashtag_stats((array)($D['p100'] ?? []));
         $D['camps'] = an_tags_available() ? an_campaign_stats((array)($D['p100'] ?? [])) : [];
         $D['ab'] = an_ab_results((array)($D['p100'] ?? []));
-        [$D['bottom'], $E['bottom']] = an_try(function () use ($z, $base) { return an_posts($z, $base + ['limit' => 5, 'page' => 1, 'sortBy' => 'engagement', 'order' => 'asc']); });
+        [$D['bottom'], $E['bottom']] = an_try(function () use ($z, $base) { return an_posts($z, $base + ['limit' => 30, 'page' => 1, 'sortBy' => 'engagement', 'order' => 'asc']); });
         [$D['freq'], $E['freq']] = an_try(function () use ($z, $pid, $acc) { return an_posting_frequency($z, ['profileId' => $pid, 'accountId' => $acc ?: null]); });
     } elseif ($tab === 'posts') {
         [$D['posts'], $E['posts']] = an_try(function () use ($collectPosts) { return $collectPosts(3); });
@@ -148,7 +156,7 @@ if ($z) {
         $budget = 6;
         $cw = (int)($_GET['cw'] ?? 0);
         $D['cw'] = null;
-        if ($cw && $cw !== (int)ws('id')) {
+        if ($cw && $allowed === null && $cw !== (int)ws('id')) {
             $oprof = null;
             $oz = an_other_workspace_client($cw, $oprof);
             $row = ['id' => $cw, 'error' => null];
@@ -241,7 +249,8 @@ if ($z) {
     }
 }
 
-render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $sec, $per, $acc, $curAcc, $accounts, $accMap, $D, $E) {
+render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $sec, $per, $acc, $curAcc, $accounts, $accMap, $D, $E, $allowed) {
+    $accGone = !empty($E['gone']);
     if (!$z && $tab !== 'reports') { no_api_box(); return; }
 
     $q = function (array $over = []) use ($tab, $sec, $per, $acc) {
@@ -254,7 +263,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
     };
     $dmy = function (string $ymd) { return date('d/m/Y', strtotime($ymd)); };
     $accName = function (?array $a) { return $a ? trim((string)($a['displayName'] ?? $a['username'] ?? '')) : ''; };
-    $mediaLabels = ['image' => t('صورة'), 'video' => t('فيديو'), 'carousel' => t('ألبوم صور'), 'text' => t('نص')];
+    $mediaLabels = ['image' => t('صورة'), 'video' => t('فيديو'), 'carousel' => t('ألبوم صور'), 'text' => t('نص'),
+        'reel' => t('ريل'), 'story' => t('قصة'), 'document' => t('مستند'), 'gif' => t('صورة متحركة'), 'link' => t('رابط')];
     $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
     $colors = [
         'impressions' => 'rgb(var(--brand-600))', 'reach' => 'rgb(var(--cyan-500))', 'likes' => 'rgb(var(--lime-500))',
@@ -266,13 +276,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
     <script src="assets/charts.js?v=<?= asset_v('assets/charts.js') ?>"></script>
     <div class="space-y-5 anp">
       <?php if (empty($_GET['solo'])): ?>
-      <header class="anp-hero">
-        <div class="anp-hi"><?= ui_icon('chart', 'w-6 h-6') ?></div>
-        <div class="min-w-0">
-          <h1><?= e(t('لوحة التحليلات')) ?></h1>
-          <p><?= e(t('أداء حساباتك كلها في مكان واحد: الوصول والتفاعل والجمهور وأفضل أوقات النشر والرسائل.')) ?></p>
-        </div>
-        <div class="anp-per"><span><?= e(t('الفترة')) ?></span><b dir="ltr"><?= e(($per['from'] ?? '') . ' → ' . ($per['to'] ?? '')) ?></b></div>
+      <header class="ui-head">
+        <p><?= e(t('أداء حساباتك كلها في مكان واحد: الوصول والتفاعل والجمهور وأفضل أوقات النشر والرسائل.')) ?></p>
       </header>
       <?php endif; ?>
 
@@ -283,28 +288,28 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <button type="button" popovertarget="an-sec" id="an-sec-btn" class="tb h-9 px-3 gap-2 text-sm font-semibold !text-ink-900"><?= ui_icon($secMeta[$tab][0] ?? 'chart', 'w-4 h-4 text-brand-600') ?><?= e($tabs[$tab]) ?><svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
           <div id="an-sec" popover class="m-0 w-[min(380px,92vw)] rounded-2xl border border-ink-200 bg-white p-2 shadow-2xl">
             <?php $si = 0; foreach ($tabs as $k => $label): $si++; $on = $k === $tab; ?>
-              <a href="<?= e($q(['tab' => $k])) ?>" data-sec-k="<?= $si ?>" class="flex items-center gap-3 rounded-xl px-2.5 py-2 <?= $on ? 'bg-brand-50' : 'hover:bg-ink-50' ?>">
+              <a href="<?= e($q(['tab' => $k])) ?>" data-sec-k="<?= $si ?>" <?= $on ? 'aria-current="page"' : '' ?> class="flex items-center gap-3 rounded-xl px-2.5 py-2 <?= $on ? 'bg-brand-50' : 'hover:bg-ink-50' ?>">
                 <span class="w-9 h-9 rounded-lg grid place-items-center <?= $on ? 'bg-brand-600 text-[#fff]' : 'bg-ink-100 text-ink-600' ?>"><?= ui_icon($secMeta[$k][0] ?? 'chart', 'w-4 h-4') ?></span>
                 <span class="flex-1 min-w-0"><span class="block text-sm <?= $on ? 'font-semibold text-brand-800' : 'font-medium text-ink-900' ?>"><?= e($label) ?></span><span class="block text-[11px] text-ink-500 truncate"><?= e($secMeta[$k][1] ?? '') ?></span></span>
-                <kbd class="text-[10px] font-mono text-ink-400 border border-ink-200 rounded px-1">⇧<?= $si ?></kbd>
+                <kbd class="text-[10px] font-mono text-ink-400 border border-ink-200 rounded px-1" dir="ltr">⇧<?= $si ?></kbd>
               </a>
             <?php endforeach; ?>
           </div>
           <span class="w-px h-6 bg-ink-200"></span>
           <div class="tb p-0.5 gap-0.5" role="group" aria-label="<?= e(t('الفترة')) ?>">
             <?php foreach (an_ranges() as $i => $r): $on = !$per['custom'] && $per['days'] === $r; ?>
-              <a href="<?= e($q(['d' => $r, 'from' => null, 'to' => null])) ?>" data-key="<?= $i + 1 ?>" class="h-8 px-3 rounded-lg text-xs flex items-center whitespace-nowrap <?= $on ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('آخر %s يوم', $r)) ?></a>
+              <a href="<?= e($q(['d' => $r, 'from' => null, 'to' => null])) ?>" data-key="<?= $i + 1 ?>" <?= $on ? 'aria-current="true"' : '' ?> class="h-8 px-3 rounded-lg text-xs flex items-center whitespace-nowrap <?= $on ? 'bg-white shadow-sm text-ink-900 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('آخر %s يوم', $r)) ?></a>
             <?php endforeach; ?>
           </div>
-          <details class="relative" id="an-custom" <?= $per['custom'] ? '' : '' ?>>
+          <details class="relative" id="an-custom" >
             <summary class="tb h-9 px-3 gap-1.5 text-xs cursor-pointer list-none <?= $per['custom'] ? '!border-brand-500 !bg-brand-50 !text-brand-700 font-medium' : '' ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4"/></svg><bdi dir="ltr"><?= e($dmy($per['from']) . ' - ' . $dmy($per['to'])) ?></bdi></summary>
             <form method="get" class="absolute z-40 mt-2 w-[min(22rem,90vw)] rounded-2xl border border-ink-200 bg-white shadow-xl p-4 space-y-3">
               <input type="hidden" name="p" value="analytics">
               <input type="hidden" name="tab" value="<?= e($tab) ?>">
               <?php if ($acc !== ''): ?><input type="hidden" name="a" value="<?= e($acc) ?>"><?php endif; ?>
               <div class="grid grid-cols-2 gap-2">
-                <label class="block"><span class="label"><?= e(t('تاريخ البداية')) ?></span><input id="an-from" type="date" name="from" class="input !mt-1 py-1.5" value="<?= e($per['from']) ?>" max="<?= e(gmdate('Y-m-d')) ?>"></label>
-                <label class="block"><span class="label"><?= e(t('تاريخ النهاية')) ?></span><input id="an-to" type="date" name="to" class="input !mt-1 py-1.5" value="<?= e($per['to']) ?>" max="<?= e(gmdate('Y-m-d')) ?>"></label>
+                <label class="block"><span class="label"><?= e(t('تاريخ البداية')) ?></span><input id="an-from" type="date" name="from" class="input !mt-1 py-1.5" value="<?= e($per['from']) ?>" max="<?= e($per['today']) ?>" required></label>
+                <label class="block"><span class="label"><?= e(t('تاريخ النهاية')) ?></span><input id="an-to" type="date" name="to" class="input !mt-1 py-1.5" value="<?= e($per['to']) ?>" max="<?= e($per['today']) ?>" required></label>
               </div>
               <div class="flex flex-wrap gap-1.5" id="an-presets"></div>
               <button class="btn-primary w-full !py-2"><?= e(t('تطبيق')) ?></button>
@@ -324,7 +329,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <span class="ms-1 text-ink-400" aria-hidden="true">▾</span>
             </summary>
             <div class="absolute end-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] max-h-80 overflow-auto rounded-xl border border-ink-200 bg-white shadow-xl p-1">
-              <a href="<?= e($q(['a' => null])) ?>" class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-ink-50 <?= $acc === '' ? 'font-semibold text-brand-700' : 'text-ink-800' ?>"><?= e(t('كل الحسابات')) ?></a>
+              <?php if ($allowed === null): ?><a href="<?= e($q(['a' => null])) ?>" class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-ink-50 <?= $acc === '' ? 'font-semibold text-brand-700' : 'text-ink-800' ?>"><?= e(t('كل الحسابات')) ?></a><?php endif; ?>
               <?php foreach ($accounts as $a): $id = (string)($a['_id'] ?? ''); ?>
                 <a href="<?= e($q(['a' => $id])) ?>" class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-ink-50 <?= $acc === $id ? 'font-semibold text-brand-700' : 'text-ink-800' ?>">
                   <?= avatar_with_platform($a['profilePicture'] ?? null, $accName($a), (string)($a['platform'] ?? ''), 'w-7 h-7') ?>
@@ -333,11 +338,13 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php endforeach; ?>
             </div>
           </details>
-          <span class="text-[11px] text-ink-500 ms-auto hidden md:inline"><?= e(t('بنقارن بالفترة اللي قبلها:')) ?> <bdi dir="ltr"><?= e($dmy($per['pfrom']) . ' - ' . $dmy($per['pto'])) ?></bdi></span>
-          <button type="button" id="an-help" class="tb w-9 h-9 justify-center text-sm font-semibold text-ink-500" title="<?= e(t('اختصارات الكيبورد')) ?> (?)">?</button>
+          <?php $cmp = $per['cmp']; ?><span class="text-[11px] text-ink-500 ms-auto" <?= $cmp && $cmp['partial'] ? 'title="' . e(t('اليوم لم يكتمل بعد، لذلك تُستبعد أرقامه من نسب التغيير.')) . '"' : '' ?>><?php if ($cmp): ?><?= e(t('بنقارن بالفترة اللي قبلها:')) ?> <bdi dir="ltr"><?= e($dmy($cmp['pfrom']) . ' - ' . $dmy($cmp['pto'])) ?></bdi><?php if ($cmp['partial']): ?> · <?= e(t('دون اليوم الجاري')) ?><?php endif; ?><?php else: ?><?= e(t('اليوم لم يكتمل بعد، فلا توجد مقارنة.')) ?><?php endif; ?></span>
+          <button type="button" id="an-help" class="tb w-9 h-9 justify-center text-sm font-semibold text-ink-500" title="<?= e(t('اختصارات الكيبورد')) ?> (?)" aria-label="<?= e(t('اختصارات الكيبورد')) ?>">?</button>
         </div>
       </div>
       <?php if (!empty($E['accounts'])): ?><?= an_notice($E['accounts']) ?><?php endif; ?>
+      <?php if ($accGone): ?><?= an_notice(t('الحساب المطلوب غير موجود أو لم يعد مربوطًا، فعُرضت أرقام كل الحسابات.')) ?><?php endif; ?>
+      <?php if (!empty($z->partial)): ?><?= an_notice(t('لم تصل بيانات أحد الاتصالات، فالأرقام المعروضة ناقصة. حدّث الصفحة بعد قليل.')) ?><?php endif; ?>
       <?php $merged = $tab === 'overview' && empty($_GET['solo']); ?>
       <?php if ($merged): ?><h2 class="anx-h" id="an-s-overview"><?= ui_icon($secMeta['overview'][0], 'w-5 h-5') ?><?= e($tabs['overview']) ?><small><?= e($secMeta['overview'][1]) ?></small></h2><?php endif; ?>
       <div id="an-main" class="space-y-5">
@@ -352,20 +359,11 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       elseif ($tab === 'overview'):
           $dates = an_date_list($per['from'], $per['to']);
           $pdates = an_date_list($per['pfrom'], $per['pto']);
-          $sumDaily = function ($resp) {
-              $t = ['impressions' => 0, 'reach' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'saves' => 0, 'clicks' => 0, 'views' => 0, 'postCount' => 0];
-              $by = [];
-              foreach ((array)($resp['dailyData'] ?? []) as $d) {
-                  $m = (array)($d['metrics'] ?? []);
-                  foreach ($t as $k => $_) $t[$k] += $k === 'postCount' ? (int)($d['postCount'] ?? 0) : (float)($m[$k] ?? 0);
-                  $by[substr((string)($d['date'] ?? ''), 0, 10)] = $m + ['postCount' => (int)($d['postCount'] ?? 0)];
-              }
-              $t['engagement'] = an_engagement($t);
-              $t['rate'] = an_rate($t['engagement'], $t['impressions']);
-              return [$t, $by];
-          };
-          [$cur, $curBy] = $sumDaily($D['cur']);
-          [$prev, $prevBy] = $sumDaily($D['prev']);
+          [$cur, $curBy] = an_sum_daily($D['cur']);
+          [$prev, $prevBy] = an_sum_daily($D['prev']);
+          // نسب التغيير من أيام مكتملة فقط
+          $cmp = $per['cmp'];
+          $cc = $cmp ? an_sum_range($curBy, $cmp['from'], $cmp['to']) : $cur; $cp = $cmp ? an_sum_range($prevBy, $cmp['pfrom'], $cmp['pto']) : $prev;
           $series = function ($by, $dates, $fn) { return array_map(function ($d) use ($by, $fn) { return $fn($by[$d] ?? []); }, $dates); };
           // المتابعين: الصافي من growth، والمنحنى من فرق الأيام
           $folGain = function ($resp, $dates) {
@@ -385,12 +383,12 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           [$fg, $fgDaily] = $folGain($D['fol'], $dates);
           [$fgPrev] = $folGain($D['folPrev'], $pdates);
           $kpis = [
-              ['m' => 'impressions', 'label' => t('مرات الظهور'), 'cur' => $cur['impressions'], 'prev' => $prev['impressions'], 'spark' => $series($curBy, $dates, function ($m) { return $m['impressions'] ?? 0; }), 'color' => 'text-brand-600', 'err' => $E['cur']],
-              ['m' => 'reach', 'label' => t('الوصول'), 'cur' => $cur['reach'], 'prev' => $prev['reach'], 'spark' => $series($curBy, $dates, function ($m) { return $m['reach'] ?? 0; }), 'color' => 'text-cyan-500', 'err' => $E['cur']],
-              ['m' => 'likes,comments,shares', 'label' => t('التفاعل'), 'cur' => $cur['engagement'], 'prev' => $prev['engagement'], 'spark' => $series($curBy, $dates, function ($m) { return an_engagement($m); }), 'color' => 'text-lime-500', 'err' => $E['cur'], 'hint' => t('إعجابات + تعليقات + مشاركات + حفظ')],
-              ['label' => t('معدل التفاعل'), 'cur' => $cur['rate'], 'prev' => $prev['rate'], 'spark' => $series($curBy, $dates, function ($m) { return an_rate(an_engagement($m), (float)($m['impressions'] ?? 0)); }), 'color' => 'text-amber-500', 'err' => $E['cur'], 'pct' => true, 'hint' => t('التفاعل ÷ مرات الظهور')],
-              ['label' => t('متابعين جداد'), 'cur' => $fg, 'prev' => $fgPrev, 'spark' => $fgDaily, 'color' => 'text-brand-500', 'err' => $E['fol'], 'signed' => true],
-              ['label' => t('منشورات اتنشرت'), 'cur' => $cur['postCount'], 'prev' => $prev['postCount'], 'spark' => $series($curBy, $dates, function ($m) { return $m['postCount'] ?? 0; }), 'color' => 'text-ink-500', 'err' => $E['cur']],
+              ['m' => 'impressions', 'label' => t('مرات الظهور'), 'cur' => $cur['impressions'], 'cc' => $cc['impressions'], 'prev' => $cp['impressions'], 'spark' => $series($curBy, $dates, function ($m) { return $m['impressions'] ?? 0; }), 'color' => 'text-brand-600', 'err' => $E['cur']],
+              ['m' => 'reach', 'label' => t('الوصول'), 'cur' => $cur['reach'], 'cc' => $cc['reach'], 'prev' => $cp['reach'], 'spark' => $series($curBy, $dates, function ($m) { return $m['reach'] ?? 0; }), 'color' => 'text-cyan-500', 'err' => $E['cur'], 'hint' => t('مجموع الوصول اليومي: الشخص الذي شاهد في أكثر من يوم يُحسب أكثر من مرة.')],
+              ['m' => 'likes,comments,shares', 'label' => t('التفاعل'), 'cur' => $cur['engagement'], 'cc' => $cc['engagement'], 'prev' => $cp['engagement'], 'spark' => $series($curBy, $dates, function ($m) { return an_engagement($m); }), 'color' => 'text-lime-500', 'err' => $E['cur'], 'hint' => t('إعجابات + تعليقات + مشاركات + حفظ')],
+              ['label' => t('معدل التفاعل'), 'cur' => $cur['rate'], 'cc' => $cc['rate'], 'prev' => $cp['rate'], 'spark' => $series($curBy, $dates, function ($m) { return an_rate(an_engagement($m), (float)($m['impressions'] ?? 0)); }), 'color' => 'text-amber-500', 'err' => $E['cur'], 'pct' => true, 'hint' => t('التفاعل ÷ مرات الظهور')],
+              ['label' => t('متابعين جداد'), 'fol' => true, 'cur' => $fg, 'prev' => $fgPrev, 'spark' => $fgDaily, 'color' => 'text-brand-500', 'err' => $E['fol'], 'signed' => true],
+              ['label' => t('منشورات اتنشرت'), 'cur' => $cur['postCount'], 'cc' => $cc['postCount'], 'prev' => $cp['postCount'], 'spark' => $series($curBy, $dates, function ($m) { return $m['postCount'] ?? 0; }), 'color' => 'text-ink-500', 'err' => $E['cur']],
           ];
           ?>
           <?php
@@ -401,12 +399,12 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           $bad = count(array_filter($scope, function ($a) { return !empty($a['needsReconnection']) || (isset($a['isActive']) && !$a['isActive']); }));
           $bestF = $E['freq'] ? null : an_best_frequency((array)$D['freq']);
           $ppw = $cur['postCount'] / max(1, $per['len'] / 7);
-          $health = an_health_score(['followers' => $folNow['current'], 'growth' => $fg, 'rate' => $cur['rate'], 'ratePrev' => $prev['rate'],
-              'postsPerWeek' => $ppw, 'bestFrequency' => $bestF, 'accounts' => max(1, count($scope)), 'needsReconnect' => $bad]);
-          $drops = ($E['cur'] || $E['prev']) ? [] : an_drop_signals_from($cur, $prev, $E['fol'] ? [] : $folNow, $E['folPrev'] ? [] : $folBefore);
+          $health = an_health_score(['followers' => $folNow['current'], 'growth' => $E['fol'] ? null : $fg, 'rate' => $E['cur'] ? null : $cc['rate'], 'ratePrev' => $E['prev'] ? null : $cp['rate'],
+              'postsPerWeek' => $E['cur'] || $per['len'] < 7 ? null : $ppw, 'bestFrequency' => $bestF, 'accounts' => $E['accounts'] ? 0 : count($scope), 'needsReconnect' => $bad]);
+          $drops = ($E['cur'] || $E['prev'] || !$cmp) ? [] : an_drop_signals_from($cc, $cp, $E['fol'] ? [] : $folNow, $E['folPrev'] ? [] : $folBefore);
           $dropNames = ['impressions' => t('مرات الظهور'), 'followers' => t('المتابعون'), 'followers_gained' => t('المتابعين الجداد')];
           $hs = $health['score'];
-          $hc = $hs >= 70 ? 'lime' : ($hs >= 40 ? 'amber' : 'red');
+          $hc = $hs === null ? 'ink' : ($hs >= 70 ? 'lime' : ($hs >= 40 ? 'amber' : 'red'));
           $partNames = ['growth' => t('نمو المتابعين'), 'engagement' => t('معدل التفاعل مقارنة بالفترة السابقة'), 'consistency' => t('انتظام النشر'), 'connection' => t('حالة ربط الحسابات')];
           $partHint = function ($p) {
               switch ($p[0]) {
@@ -432,15 +430,15 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <?php endif; ?>
           <section class="card p-5 flex flex-col sm:flex-row gap-5 sm:items-start">
             <div class="flex items-center gap-4 shrink-0">
-              <div class="relative w-20 h-20" role="img" aria-label="<?= e(t('درجة صحة الحساب %s من 100', $hs)) ?>">
+              <div class="relative w-20 h-20" role="img" aria-label="<?= e($hs === null ? t('البيانات غير كافية لحساب الدرجة') : t('درجة صحة الحساب %s من 100', $hs)) ?>">
                 <svg viewBox="0 0 36 36" class="w-20 h-20 -rotate-90"><circle cx="18" cy="18" r="15.9" fill="none" stroke="rgb(var(--ink-200))" stroke-width="3.5"/>
-                  <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgb(var(--<?= $hc ?>-500))" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="<?= $hs ?> 100" pathLength="100"/></svg>
-                <span class="absolute inset-0 flex items-center justify-center text-xl font-bold text-ink-900 tabular-nums"><?= $hs ?></span>
+                  <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgb(var(--<?= $hc ?>-500))" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="<?= (int)$hs ?> 100" pathLength="100"/></svg>
+                <span class="absolute inset-0 flex items-center justify-center text-xl font-bold text-ink-900 tabular-nums"><?= $hs ?? '-' ?></span>
               </div>
               <div>
                 <h2 class="font-bold text-ink-900"><?= e(t('صحة الحساب')) ?></h2>
                 <p class="text-xs text-ink-500"><?= e($curAcc ? $accName($curAcc) : t('كل الحسابات')) ?></p>
-                <p class="text-sm font-semibold text-<?= $hc ?>-700 mt-1"><?= e($hs >= 70 ? t('ممتازة') : ($hs >= 40 ? t('محتاجة اهتمام') : t('ضعيفة'))) ?></p>
+                <p class="text-sm font-semibold text-<?= $hc ?>-700 mt-1"><?= e($hs === null ? t('البيانات غير كافية لحساب الدرجة') : ($hs >= 70 ? t('ممتازة') : ($hs >= 40 ? t('محتاجة اهتمام') : t('ضعيفة')))) ?></p>
               </div>
             </div>
             <details class="flex-1 min-w-0" open>
@@ -459,13 +457,13 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
 
           <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <?php foreach ($kpis as $k): ?>
-              <div class="an-kpi card p-4 flex flex-col transition <?= !empty($k['m']) && !$k['err'] ? 'cursor-pointer hover:border-brand-300 hover:shadow-md hover:-translate-y-0.5' : '' ?>" <?= !empty($k['m']) && !$k['err'] ? 'data-metric="' . e($k['m']) . '" role="button" tabindex="0"' : '' ?> <?= !empty($k['hint']) ? 'title="' . e($k['hint']) . '"' : '' ?>>
+              <div class="an-kpi card p-4 flex flex-col transition <?= !empty($k['m']) && !$k['err'] ? 'cursor-pointer hover:border-brand-300 hover:shadow-md hover:-translate-y-0.5' : '' ?>" <?= !empty($k['m']) && !$k['err'] ? 'data-metric="' . e($k['m']) . '" role="button" tabindex="0" aria-pressed="false"' : '' ?> <?= !empty($k['hint']) ? 'title="' . e($k['hint']) . '"' : '' ?>>
                 <p class="text-xs text-ink-500"><?= e($k['label']) ?></p>
                 <?php if ($k['err']): ?>
                   <p class="text-sm text-ink-400 mt-2"><?= e(t('غير متاح')) ?></p>
                 <?php else: ?>
                   <p class="text-2xl font-bold text-ink-900 tabular-nums mt-1 text-start"><bdi dir="ltr"><?= !empty($k['pct']) ? e(number_format($k['cur'], 2)) . '%' : e((!empty($k['signed']) && $k['cur'] > 0 ? '+' : '') . an_num($k['cur'])) ?></bdi></p>
-                  <div class="flex items-center gap-1.5 whitespace-nowrap"><?= (!empty($k['label']) && $k['label'] === t('متابعين جداد') ? !empty($E['folPrev']) : !empty($E['prev'])) ? '<span class="text-[11px] text-ink-400">' . e(t('المقارنة غير متاحة')) . '</span>' : an_delta((float)$k['cur'], (float)$k['prev'], !empty($k['pct'])) ?><span class="sr-only"><?= e(t('عن الفترة السابقة')) ?></span></div>
+                  <div class="flex items-center gap-1.5 whitespace-nowrap"><?= (!empty($k['fol']) ? !empty($E['folPrev']) : (!empty($E['prev']) || !$cmp)) ? '<span class="text-[11px] text-ink-400">' . e(t('المقارنة غير متاحة')) . '</span>' : an_delta((float)($k['cc'] ?? $k['cur']), (float)$k['prev'], !empty($k['pct'])) ?><span class="sr-only"><?= e(t('عن الفترة السابقة')) ?></span></div>
                   <div class="mt-auto pt-2"><?= an_sparkline($k['spark'], $k['color']) ?></div>
                 <?php endif; ?>
               </div>
@@ -475,13 +473,13 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <?php /* الرسائل في النظرة العامة: نفس الفترة، وتفاصيلها في قسم الرسائل */
           $fxd = getenv('UI_FIXTURES'); $mfx = $fxd && is_file($fxd . '/inbox_analytics.json') ? json_decode((string)file_get_contents($fxd . '/inbox_analytics.json'), true) : null;
           $mq = ['fromDate' => $per['from'], 'toDate' => $per['to'], 'profileId' => zernio_profile()];
-          [$mv] = $mfx ? [$mfx['volume'] ?? null] : an_try(function () use ($z, $mq) { return an_inbox($z, 'volume', $mq); });
-          [$mr] = $mfx ? [$mfx['response-time'] ?? null] : an_try(function () use ($z, $mq) { return an_inbox($z, 'response-time', $mq); });
+          [$mv] = $mfx ? [$mfx['volume'] ?? null] : ($acc !== '' ? [null] : an_try(function () use ($z, $mq) { return an_inbox($z, 'volume', $mq); }));
+          [$mr] = $mfx ? [$mfx['response-time'] ?? null] : ($acc !== '' ? [null] : an_try(function () use ($z, $mq) { return an_inbox($z, 'response-time', $mq); }));
           $ms = (array)($mv['summary'] ?? []); $mrs = (array)($mr['summary'] ?? []);
-          if ($ms || $mrs): ?>
+          if ($acc === '' && ($ms || $mrs)): // أرقام الرسائل للشركة كلها: لا تظهر تحت فلتر حساب واحد ?>
         <a href="<?= e($q(['tab' => 'messages'])) ?>" class="card p-4 flex flex-wrap items-center gap-x-6 gap-y-3 hover:border-brand-300 transition">
           <b class="flex items-center gap-2 text-sm text-ink-900"><?= ui_icon('chat', 'w-4 h-4 text-brand-600') ?><?= e(t('الرسائل')) ?></b>
-          <?php foreach ([[t('واردة'), number_format((int)($ms['received'] ?? 0))], [t('مُرسلة'), number_format((int)($ms['sent'] ?? 0))], [t('فشلت'), number_format((int)($ms['failed'] ?? 0))], [t('الرد المعتاد'), !empty($mrs['medianSeconds']) ? an_duration((float)$mrs['medianSeconds']) : '-']] as $k): ?>
+          <?php foreach ([[t('واردة'), number_format((int)($ms['received'] ?? 0))], [t('مُرسلة'), number_format((int)($ms['sent'] ?? 0))], [t('فشلت'), number_format((int)($ms['failed'] ?? 0))], [t('الرد المعتاد'), !empty($mrs['sampleSize']) || !empty($mrs['medianSeconds']) ? an_duration((float)($mrs['medianSeconds'] ?? 0)) : '-']] as $k): ?>
             <span class="flex flex-col"><small class="text-[11px] text-ink-500"><?= e($k[0]) ?></small><b class="text-lg text-ink-900 tabular-nums"><?= e($k[1]) ?></b></span>
           <?php endforeach; ?>
           <span class="ms-auto text-xs text-brand-700 flex items-center gap-1"><?= e(t('التفاصيل')) ?><?= ui_icon('chevron-left', 'w-3.5 h-3.5') ?></span>
@@ -511,7 +509,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             <?php elseif (!$curBy): ?>
               <?= an_empty(t('مفيش بيانات في الفترة دي.'), t('جرب فترة أطول أو حساب تاني.')) ?>
             <?php else:
-              $chart = ['labels' => array_map(function ($d) { return date('d/m', strtotime($d)); }, $dates), 'series' => []];
+              $chart = ['labels' => array_map(function ($d) { return date('d/m', strtotime($d)); }, $dates), 'iso' => $dates, 'series' => []];
               foreach ($metricNames as $k => $label) {
                   $chart['series'][] = ['key' => $k, 'label' => $label, 'color' => $colors[$k], 'hidden' => !in_array($k, ['impressions', 'reach'], true), 'values' => $series($curBy, $dates, function ($m) use ($k) { return (float)($m[$k] ?? 0); })];
               }
@@ -564,7 +562,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                       <?= platform_icon((string)$r['platform'], 'w-4 h-4') ?>
                       <span class="font-medium text-ink-800"><?= e(platform_label((string)$r['platform'])) ?></span>
                       <span class="ms-auto text-xs text-ink-500 tabular-nums" dir="ltr"><?= e(an_num($imp)) ?> · <?= e($ti > 0 ? number_format($imp / $ti * 100, 1) : 0) ?>%</span>
-                      <span class="text-xs text-ink-500 tabular-nums w-20 text-end" dir="ltr"><?= e(t('%s تفاعل', an_num($eng))) ?></span>
+                      <span class="text-xs text-ink-500 tabular-nums w-20 text-end"><?= e(t('%s تفاعل', an_num($eng))) ?></span>
                     </li>
                   <?php endforeach; ?>
                 </ul>
@@ -574,7 +572,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             <?php
             $topList = (array)($D['top']['posts'] ?? []);
             $topIds = array_map(function ($p) { return $p['_id'] ?? ''; }, $topList);
-            $botList = array_values(array_filter((array)($D['bottom']['posts'] ?? []), function ($p) use ($topIds) { return !in_array($p['_id'] ?? '', $topIds, true); }));
+            // الأضعف: منشور وصلت أرقامه ومضى عليه يوم على الأقل، وإلا ظهرت المنشورات الجديدة كأنها الأسوأ
+            $botList = array_slice(array_values(array_filter((array)($D['bottom']['posts'] ?? []), function ($p) use ($topIds) { return !in_array($p['_id'] ?? '', $topIds, true) && an_post_rate((array)($p['analytics'] ?? [])) !== null && (int)strtotime((string)($p['publishedAt'] ?? '')) < time() - 86400; })), 0, 5);
             $postItem = function (array $p, int $i, bool $good) use ($accMap) {
                 $an = (array)($p['analytics'] ?? []);
                 $pl = (string)($p['platform'] ?? '');
@@ -583,13 +582,13 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   <span class="w-6 h-6 shrink-0 rounded-full <?= $good ? 'bg-lime-100 text-lime-800' : 'bg-red-50 text-red-700' ?> text-xs font-bold flex items-center justify-center"><?= $i + 1 ?></span>
                   <?php if (!empty($p['thumbnailUrl'])): ?><img src="<?= e($p['thumbnailUrl']) ?>" alt="" class="w-11 h-11 rounded-lg object-cover bg-ink-100 shrink-0" loading="lazy" referrerpolicy="no-referrer"><?php endif; ?>
                   <div class="min-w-0 flex-1">
-                    <p class="text-sm text-ink-800 line-clamp-2"><?= e(mb_substr((string)($p['content'] ?? ''), 0, 140)) ?: e(t('(منشور بدون نص)')) ?></p>
+                    <p class="text-sm text-ink-800 line-clamp-2"><?= e(mb_substr(trim(an_plain_text((string)($p['content'] ?? ''))), 0, 140)) ?: e(t('(منشور بدون نص)')) ?></p>
                     <p class="text-[11px] text-ink-500 mt-1 flex flex-wrap items-center gap-x-1.5">
                       <?= platform_icon($pl, 'w-3.5 h-3.5') ?>
                       <span><?= e(fmt_date($p['publishedAt'] ?? null, 'd/m/Y')) ?></span> ·
-                      <span class="font-semibold text-ink-700"><?= e(t('تفاعل %s%%', number_format((float)($an['engagementRate'] ?? 0), 2))) ?></span> ·
+                      <span class="font-semibold text-ink-700"><?php $rt = an_post_rate($an); ?><?= e($rt === null ? t('الأرقام لم تصل بعد') : t('تفاعل %s%%', number_format($rt, 2))) ?></span> ·
                       <span><?= e(t('%s ظهور', an_num($an['impressions'] ?? 0))) ?></span>
-                      <?php if (!empty($p['platformPostUrl'])): ?> · <a class="link" href="<?= e($p['platformPostUrl']) ?>" target="_blank" rel="noopener"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
+                      <?php if ($pu = an_safe_url($p['platformPostUrl'] ?? '')): ?> · <a class="link" href="<?= e($pu) ?>" target="_blank" rel="noopener"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
                       <?php $pl0 = (array)(($p['platforms'] ?? [])[0] ?? []); if ($good && ($bu = ads_boost_url($pl, (string)($pl0['accountId'] ?? ''), (string)($pl0['platformPostId'] ?? '')))): ?> · <a class="link !text-amber-700 inline-flex items-center gap-1" href="<?= e($bu) ?>"><?= ui_icon('zap', 'w-3.5 h-3.5') ?><?= e(t('روّجه كإعلان')) ?></a><?php endif; ?>
                     </p>
                   </div>
@@ -598,7 +597,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             };
             ?>
             <section class="card p-5">
-              <h2 class="font-bold text-ink-900 mb-3"><?= e(t('أفضل 10 منشورات')) ?></h2>
+              <h2 class="font-bold text-ink-900 mb-3"><?= e(count($topList) >= 10 ? t('أفضل 10 منشورات') : t('أفضل المنشورات')) ?></h2>
               <?php if ($E['top']): ?><?= an_notice($E['top']) ?>
               <?php elseif (!$topList): ?><?= an_empty(t('مفيش منشورات في الفترة دي.')) ?>
               <?php else: ?><ol class="space-y-3 an-top"><?php foreach ($topList as $i => $p) $postItem($p, $i, true); ?></ol><?php if (count($topList) > 5): ?><button type="button" class="an-more" onclick="this.previousElementSibling.classList.add('all');this.remove()"><?= e(t('اعرض الكل (%s)', count($topList))) ?></button><?php endif; ?><?php endif; ?>
@@ -625,15 +624,15 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php $ab = (array)($D['ab'] ?? []); if ($ab): ?>
                 <div class="mt-4 rounded-xl border border-violet-200 bg-violet-50/40 p-3"><div class="text-sm font-semibold text-ink-900 mb-2"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4 19a1 1 0 001 2h14a1 1 0 001-2l-6-10V3M7 15h10"/></svg> <?= e(t('تجارب A/B')) ?></div>
                   <?php foreach ($ab as $x): ?><div class="grid grid-cols-2 gap-2 text-xs mb-2">
-                    <?php foreach (['a', 'b'] as $k): $v = $x[$k]; $win = $x['win'] === $k; ?><div class="rounded-lg border p-2 <?= $win ? 'border-lime-300 bg-lime-50' : 'border-ink-200 bg-white' ?>"><b><?= strtoupper($k) ?><?= $win ? ' ' . ui_icon('trophy', 'w-4 h-4 inline-block align-[-3px] text-lime-600') : '' ?></b> <span class="text-ink-500"><?= $v ? e(t('تفاعل %s%% · %s ظهور', number_format($v['er'], 2), an_num($v['imp']))) : e(t('لسه مااتنشرش')) ?></span>
-                      <p class="text-ink-700 mt-1 line-clamp-2" dir="auto"><?= e($x[$k . 't'] ?? '') ?></p></div><?php endforeach; ?></div><?php endforeach; ?>
+                    <?php foreach (['a', 'b'] as $k): $v = $x[$k]; $win = $x['win'] === $k; ?><div class="rounded-lg border p-2 <?= $win ? 'border-lime-300 bg-lime-50' : 'border-ink-200 bg-white' ?>"><b><?= strtoupper($k) ?><?= $win ? ' ' . ui_icon('trophy', 'w-4 h-4 inline-block align-[-3px] text-lime-600') : '' ?></b> <span class="text-ink-500"><?= $v ? e(t('تفاعل %s%% · %s ظهور', number_format($v['er'], 2), an_num($v['imp']))) : e(t('لا توجد أرقام له في هذه الفترة')) ?></span>
+                      <p class="text-ink-700 mt-1 line-clamp-2" dir="auto"><?= e($x[$k . 't'] ?? '') ?></p></div><?php endforeach; ?></div><?php if ($x['win'] === ''): ?><p class="text-[11px] text-ink-500 -mt-1 mb-2"><?= e(!empty($x['few']) ? t('لا يمكن الحكم بعد: كل نسخة تحتاج 100 ظهور على الأقل.') : t('لا فرق واضح بين النسختين (أقل من 10%).')) ?></p><?php endif; ?><?php endforeach; ?>
                 </div>
               <?php endif; ?>
             </section>
             <section class="card p-5">
               <h2 class="font-bold text-ink-900 mb-3"><?= e(t('أضعف 5 منشورات')) ?></h2>
               <?php if ($E['bottom']): ?><?= an_notice($E['bottom']) ?>
-              <?php elseif (!$botList): ?><?= an_empty(t('مفيش منشورات كفاية للمقارنة.'), t('القائمة دي بتظهر لما يكون عندك أكتر من 5 منشورات في الفترة.')) ?>
+              <?php elseif (!$botList): ?><?= an_empty(t('مفيش منشورات كفاية للمقارنة.'), t('تظهر هذه القائمة عندما يزيد عدد منشورات الفترة على 10، وبعد يوم من النشر.')) ?>
               <?php else: ?><ol class="space-y-3"><?php foreach ($botList as $i => $p) $postItem($p, $i, false); ?></ol><?php endif; ?>
             </section>
           </div>
@@ -654,7 +653,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               }
               $rows[] = [
                   'id' => (string)($p['_id'] ?? ''),
-                  'text' => mb_substr(trim((string)($p['content'] ?? '')), 0, 280),
+                  'text' => mb_substr(trim(an_plain_text((string)($p['content'] ?? ''))), 0, 280),
                   'platform' => (string)($p['platform'] ?? ''),
                   'platformLabel' => platform_label((string)($p['platform'] ?? '')),
                   'icon' => platform_icon((string)($p['platform'] ?? ''), 'w-4 h-4'),
@@ -663,13 +662,13 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   'ppid' => (string)($pl0['platformPostId'] ?? ''),
                   'media' => (string)($p['mediaType'] ?? 'text') ?: 'text',
                   'thumb' => (string)($p['thumbnailUrl'] ?? ''),
-                  'url' => (string)($p['platformPostUrl'] ?? ''),
+                  'url' => an_safe_url($p['platformPostUrl'] ?? ''),
                   'date' => substr(fmt_date($p['publishedAt'] ?? null, 'Y-m-d'), 0, 10),
-                  'dateLabel' => fmt_date($p['publishedAt'] ?? null, 'd/m/Y h:i A'),
+                  'dateLabel' => fmt_date($p['publishedAt'] ?? null, 'd/m/Y h:i A'), 'ts' => (int)strtotime((string)($p['publishedAt'] ?? '')), 'dateIso' => fmt_date($p['publishedAt'] ?? null, 'Y-m-d H:i'),
                   'impressions' => (float)($an['impressions'] ?? 0), 'reach' => (float)($an['reach'] ?? 0),
                   'likes' => (float)($an['likes'] ?? 0), 'comments' => (float)($an['comments'] ?? 0),
                   'shares' => (float)($an['shares'] ?? 0), 'clicks' => (float)($an['clicks'] ?? 0),
-                  'engagement' => an_engagement($an), 'rate' => (float)($an['engagementRate'] ?? an_rate(an_engagement($an), (float)($an['impressions'] ?? 0))),
+                  'engagement' => an_engagement($an), 'rate' => ($rt = an_post_rate($an)) === null ? null : round($rt, 4),
                   'extra' => $extra,
                   'sync' => (string)($p['syncStatus'] ?? ''),
                   'tags' => $tagsMap[(string)($p['_id'] ?? '')] ?? [],
@@ -681,7 +680,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               'post' => t('المنشور'), 'date' => t('التاريخ'), 'impressions' => t('مرات الظهور'), 'reach' => t('الوصول'),
               'likes' => t('إعجابات'), 'comments' => t('تعليقات'), 'shares' => t('مشاركات'), 'clicks' => t('نقرات'),
               'engagement' => t('التفاعل'), 'rate' => t('معدل التفاعل'), 'platform' => t('المنصة'), 'account' => t('الحساب'), 'media' => t('النوع'),
-              'noText' => t('(منشور بدون نص)'), 'open' => t('فتح ↗'), 'loading' => t('بنحمّل التفاصيل...'),
+              'noText' => t('(منشور بدون نص)'), 'sample' => t('من عيّنة %s تفاعل'), 'comments4' => t('الحد الأقصى 4 منشورات للمقارنة.'), 'open' => t('فتح ↗'), 'loading' => t('بنحمّل التفاصيل...'),
               'growth' => t('نمو المنشور مع الوقت'), 'noTimeline' => t('لسه مفيش تاريخ يومي للمنشور ده.'),
               'reactions' => t('التفاعلات حسب النوع'), 'noReactions' => t('مفيش تفاصيل تفاعلات للمنصة دي.'),
               'breakdown' => t('تفاصيل المقاييس'), 'shown' => t('معروض %s من %s منشور'), 'more' => t('عرض المزيد'),
@@ -759,13 +758,16 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 var head = document.querySelector('#an-table thead tr'), body = document.querySelector('#an-table tbody');
                 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
                 function num(v) { return AnCharts.fmt(v); }
+                function pct(v) { return v == null ? '-' : v.toFixed(2) + '%'; }
                 function filtered() {
                   var q = $('an-q').value.trim().toLowerCase(), pl = $('an-fpl').value, m = $('an-fm').value, df = $('an-df').value, dt = $('an-dt').value, tg = $('an-ft') ? $('an-ft').value : '';
                   var r = rows.filter(function (x) {
                     return (!tg || x.tags.indexOf(tg) >= 0) && (!q || (x.text + ' ' + x.account).toLowerCase().indexOf(q) >= 0) && (!pl || x.platform === pl) && (!m || x.media === m) && (!df || x.date >= df) && (!dt || x.date <= dt);
                   });
                   r.sort(function (a, b) {
-                    var k = sort === 'post' ? 'text' : sort, va = a[k], vb = b[k];
+                    if (sort === 'post') return a.text.localeCompare(b.text) * dir;
+                    var k = sort === 'date' ? 'ts' : sort, va = a[k], vb = b[k];
+                    if (va == null || vb == null) return va == null && vb == null ? 0 : (va == null ? 1 : -1); // بلا أرقام: في الآخر دائمًا
                     return (va > vb ? 1 : va < vb ? -1 : 0) * dir;
                   });
                   return r;
@@ -782,14 +784,14 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   var r = filtered(), h = '';
                   r.slice(0, limit).forEach(function (x) {
                     h += '<tr class="border-b border-ink-100 align-top cursor-pointer hover:bg-ink-50" data-id="' + esc(x.id) + '" tabindex="0" aria-expanded="' + (open[x.id] ? 'true' : 'false') + '">' +
-                      '<td class="py-2 ps-2 align-top"><input type="checkbox" class="an-sel mt-1" data-id="' + esc(x.id) + '"' + (sel[x.id] ? ' checked' : '') + (!sel[x.id] && Object.keys(sel).length >= 4 ? ' disabled' : '') + ' aria-label="' + esc(L.select) + '"></td>' +
+                      '<td class="py-2 ps-2 align-top"><input type="checkbox" class="an-sel mt-1" data-id="' + esc(x.id) + '"' + (sel[x.id] ? ' checked' : '') + (!sel[x.id] && Object.keys(sel).length >= 4 ? ' disabled' : '') + (!sel[x.id] && Object.keys(sel).length >= 4 ? ' title="' + esc(L.comments4) + '"' : '') + ' aria-label="' + esc(L.select) + ': ' + esc((x.text || L.noText).slice(0, 60)) + '"></td>' +
                       '<td class="py-2 px-2 min-w-[16rem] max-w-md"><div class="flex gap-2">' +
                       (x.thumb ? '<img src="' + esc(x.thumb) + '" alt="" class="w-10 h-10 rounded-lg object-cover bg-ink-100 shrink-0" loading="lazy" referrerpolicy="no-referrer">' : '') +
                       '<div class="min-w-0"><p class="line-clamp-2 text-ink-800">' + (x.text ? esc(x.text) : '<span class="text-ink-400">' + esc(L.noText) + '</span>') + '</p>' +
                       '<p class="text-[11px] text-ink-500 flex flex-wrap items-center gap-1 mt-0.5">' + x.icon + '<span>' + esc(x.account || x.platformLabel) + '</span> · <span>' + esc(L.medias[x.media] || x.media) + '</span>' + x.tags.map(function (t) { return '<span class="badge !py-0 !text-[10px]">#' + esc(t) + '</span>'; }).join('') + '</p></div></div></td>' +
-                      '<td class="py-2 px-2 whitespace-nowrap text-ink-600 text-xs">' + esc(x.dateLabel) + '</td>' +
-                      ['impressions', 'reach', 'likes', 'comments', 'shares', 'clicks', 'engagement'].map(function (k) { return '<td class="py-2 px-2 tabular-nums">' + num(x[k]) + '</td>'; }).join('') +
-                      '<td class="py-2 px-2 tabular-nums font-semibold" dir="ltr">' + x.rate.toFixed(2) + '%</td></tr>';
+                      '<td class="py-2 px-2 whitespace-nowrap text-ink-600 text-xs"><bdi dir="ltr">' + esc(x.dateLabel) + '</bdi></td>' +
+                      ['impressions', 'reach', 'likes', 'comments', 'shares', 'clicks', 'engagement'].map(function (k) { return '<td class="py-2 px-2 tabular-nums">' + (x.rate == null && !x[k] ? '-' : num(x[k])) + '</td>'; }).join('') +
+                      '<td class="py-2 px-2 tabular-nums font-semibold" dir="ltr">' + pct(x.rate) + '</td></tr>';
                     if (open[x.id]) h += '<tr class="bg-ink-50/60 border-b border-ink-200"><td colspan="11" class="p-4" id="an-d-' + esc(x.id) + '">' + detail(x) + '</td></tr>';
                   });
                   body.innerHTML = h || '<tr><td colspan="11" class="py-8 text-center text-ink-500">' + esc(L.none) + '</td></tr>';
@@ -812,16 +814,16 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   h += '<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))">';
                   list.forEach(function (x, i) {
                     h += '<div class="rounded-lg bg-white border border-ink-200 p-3 min-w-0"><div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:' + col[i] + '"></span>' + x.icon + '<span class="text-xs text-ink-500 truncate">' + esc(L.medias[x.media] || x.media) + '</span></div>' +
-                      '<p class="text-xs text-ink-800 line-clamp-3 mt-1">' + esc(x.text || L.noText) + '</p><p class="text-[11px] text-ink-500 mt-1">' + esc(L.published) + ': ' + esc(x.dateLabel) + '</p>' +
-                      '<p class="text-lg font-bold text-ink-900 mt-1" dir="ltr">' + x.rate.toFixed(2) + '%</p><p class="text-[11px] text-ink-500">' + esc(L.rate) + '</p></div>';
+                      '<p class="text-xs text-ink-800 line-clamp-3 mt-1">' + esc(x.text || L.noText) + '</p><p class="text-[11px] text-ink-500 mt-1">' + esc(L.published) + ': <bdi dir="ltr">' + esc(x.dateLabel) + '</bdi></p>' +
+                      '<p class="text-lg font-bold text-ink-900 mt-1" dir="ltr">' + pct(x.rate) + '</p><p class="text-[11px] text-ink-500">' + esc(L.rate) + '</p></div>';
                   });
                   h += '</div><div class="mt-4 space-y-3">';
                   ms.forEach(function (k) {
-                    var mx = Math.max.apply(null, list.map(function (x) { return x[k]; }).concat([0.0001]));
+                    var mx = Math.max.apply(null, list.map(function (x) { return x[k] || 0; }).concat([0.0001]));
                     h += '<div><p class="text-xs font-semibold text-ink-700 mb-1">' + esc(L[k]) + '</p>';
                     list.forEach(function (x, i) {
                       var v = x[k];
-                      h += '<div class="flex items-center gap-2 text-[11px]"><div class="flex-1 h-2.5 rounded-full bg-ink-100 overflow-hidden" dir="ltr"><div class="h-full rounded-full" style="width:' + (v / mx * 100) + '%;background:' + col[i] + '"></div></div><span class="w-14 text-end tabular-nums text-ink-700" dir="ltr">' + (k === 'rate' ? v.toFixed(2) + '%' : num(v)) + (v === mx && v > 0 && list.length > 1 ? ' ★' : '') + '</span></div>';
+                      h += '<div class="flex items-center gap-2 text-[11px]"><div class="flex-1 h-2.5 rounded-full bg-ink-100 overflow-hidden" dir="ltr"><div class="h-full rounded-full" style="width:' + (v / mx * 100) + '%;background:' + col[i] + '"></div></div><span class="w-14 text-end tabular-nums text-ink-700" dir="ltr">' + (k === 'rate' ? pct(v) : num(v)) + (v === mx && v > 0 && list.length > 1 ? ' ★' : '') + '</span></div>';
                     });
                     h += '</div>';
                   });
@@ -857,19 +859,20 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     var bd = d.reactions.breakdown, tot = 0, k; for (k in bd) tot += bd[k];
                     var h = '<div class="flex flex-wrap gap-2">';
                     for (k in bd) h += '<span class="badge">' + esc(k) + ' <b class="ms-1 tabular-nums">' + bd[k] + '</b> <span class="text-ink-400 ms-1" dir="ltr">' + Math.round(bd[k] / tot * 100) + '%</span></span>';
-                    re.innerHTML = h + '</div>';
+                    re.innerHTML = h + '</div>' + (d.reactions.sample ? '<p class="mt-2">' + esc(L.sample.replace('%s', d.reactions.sample)) + '</p>' : '');
                   } else re.textContent = d.reactionsError || L.noReactions;
                 }
                 function toggle(id) {
                   open[id] = open[id] ? 0 : 2;
                   if (!open[id]) delete open[id];
                   draw();
+                  [].some.call(body.querySelectorAll('tr[data-id]'), function (t) { if (t.dataset.id === id) { t.focus({preventScroll: true}); return true; } }); // إعادة الرسم كانت تضيّع مكان لوحة المفاتيح
                   if (open[id] && !cache[id]) {
                     var x = rows.filter(function (r) { return r.id === id; })[0];
                     var u = D.detailUrl.replace('__ID__', encodeURIComponent(id)) + '&acc=' + encodeURIComponent(x.accountId) + '&pl=' + encodeURIComponent(x.platform) + '&ppid=' + encodeURIComponent(x.ppid);
-                    fetch(u, {credentials: 'same-origin'}).then(function (r) { return r.json(); })
+                    fetch(u, {credentials: 'same-origin'}).then(function (r) { if (!r.ok) throw 0; return r.json(); })
                       .then(function (j) { cache[id] = j; render(id); })
-                      .catch(function () { cache[id] = {error: 1}; render(id); });
+                      .catch(function () { cache[id] = {error: 1}; render(id); delete cache[id]; }); // إعادة الفتح تعيد المحاولة
                   } else if (open[id]) render(id);
                 }
                 head.addEventListener('click', function (ev) {
@@ -893,15 +896,15 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 $('an-more').addEventListener('click', function () { limit += 25; draw(); });
                 $('an-cmp-btn').addEventListener('click', function () { if (Object.keys(sel).length >= 2) { compare(); $('an-cmp').scrollIntoView({behavior: 'smooth', block: 'nearest'}); } });
                 $('an-csv').addEventListener('click', function () {
-                  var keys = ['dateLabel', 'platformLabel', 'account', 'media', 'text', 'impressions', 'reach', 'likes', 'comments', 'shares', 'clicks', 'engagement', 'rate', 'url'];
-                  var hd = [L.date, L.platform, L.account, L.media, L.post, L.impressions, L.reach, L.likes, L.comments, L.shares, L.clicks, L.engagement, L.rate, L.url];
+                  var keys = ['dateIso', 'platformLabel', 'account', 'media', 'text', 'impressions', 'reach', 'likes', 'comments', 'shares', 'clicks', 'engagement', 'rate', 'tags', 'url'];
+                  var hd = [L.date, L.platform, L.account, L.media, L.post, L.impressions, L.reach, L.likes, L.comments, L.shares, L.clicks, L.engagement, L.rate + ' %', L.tags, L.url];
                   var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v) && isNaN(+v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; // نص المنشور مايشتغلش كمعادلة في الإكسل
                   var lines = [hd.map(q).join(',')];
-                  filtered().forEach(function (x) { lines.push(keys.map(function (k) { return q(k === 'media' ? (L.medias[x.media] || x.media) : k === 'rate' ? x.rate.toFixed(2) : x[k]); }).join(',')); });
+                  filtered().forEach(function (x) { lines.push(keys.map(function (k) { return q(k === 'media' ? (L.medias[x.media] || x.media) : k === 'rate' ? (x.rate == null ? '' : x.rate.toFixed(2)) : k === 'tags' ? x.tags.join(' | ') : x[k]); }).join(',')); });
                   var a = document.createElement('a');
                   a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'}));
                   a.download = 'posts-<?= e($per['from']) ?>-<?= e($per['to']) ?>.csv';
-                  document.body.appendChild(a); a.click(); a.remove();
+                  document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
                 });
                 draw();
               })();
@@ -921,8 +924,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php else:
                 $ts = [];
                 foreach ($tagStats as $tg => $list) {
-                    $n = count($list); $imp = array_sum(array_column($list, 'impressions')); $rt = array_sum(array_column($list, 'rate'));
-                    $ts[] = [$tg, $n, $imp / $n, $rt / $n];
+                    $n = count($list); $imp = array_sum(array_column($list, 'impressions')); $rts = array_filter(array_column($list, 'rate'), function ($v) { return $v !== null; });
+                    $ts[] = [$tg, $n, $imp / $n, $rts ? array_sum($rts) / count($rts) : 0];
                 }
                 usort($ts, function ($a, $b) { return $b[3] <=> $a[3]; });
                 $mxr = max(array_column($ts, 3)) ?: 1;
@@ -953,7 +956,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   $bd = [];
                   if (is_array($r['data'])) {
                       if (($r['post']['platform'] ?? '') === 'facebook') { foreach ((array)($r['data']['breakdown'] ?? []) as $k => $v) if ((int)$v > 0) $bd[$rl[$k] ?? $k] = (int)$v; }
-                      else foreach ((array)($r['data']['reactions'] ?? []) as $x) { $k = (string)($x['reactionType'] ?? ''); $l = $rl[$k] ?? $k; $bd[$l] = ($bd[$l] ?? 0) + 1; }
+                      else foreach ((array)($r['data']['reactions'] ?? []) as $x) { $k = (string)($x['reactionType'] ?? ''); $l = $rl[$k] ?? ($x['reactionLabel'] ?? $k); $bd[$l] = ($bd[$l] ?? 0) + 1; }
                   }
                   foreach ($bd as $k => $_) $types[$k] = true;
                   $bars[] = [$r['post'], $bd, $r['error']];
@@ -1005,7 +1008,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                       $v = (float)($p['followers'] ?? 0);
                       if ($last !== null) { $dlt = $v - $last; if ($dlt > 0) $gain += $dlt; else $lost += -$dlt; }
                       $last = $v;
-                      $labels[] = date('d/m', strtotime((string)($p['date'] ?? 'now')));
+                      $labels[] = date('d/m', (int)strtotime(substr((string)($p['date'] ?? ''), 0, 10)));
                       $vals[] = $v;
                   }
                   $net = (float)($a['growth'] ?? ($gain - $lost));
@@ -1096,14 +1099,15 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                         <div class="mt-5">
                           <p class="text-xs font-semibold text-ink-700 mb-2"><?= e(t('المتابعين أونلاين إمتى (بتوقيت الشركة)')) ?></p>
                           <?php
-                          $grid = [];
+                          $grid = []; $gn = [];
                           foreach ((array)($row['online']['days'] ?? []) as $day) {
                               $dow = ((int)gmdate('N', strtotime((string)($day['endTime'] ?? 'now'))) + 6) % 7;
                               foreach ((array)($day['hours'] ?? []) as $h => $v) {
                                   [$ld, $lh] = an_local_slot($dow, (int)$h);
-                                  $grid[$ld][$lh] = ($grid[$ld][$lh] ?? 0) + (float)$v;
+                                  $grid[$ld][$lh] = ($grid[$ld][$lh] ?? 0) + (float)$v; $gn[$ld][$lh] = ($gn[$ld][$lh] ?? 0) + 1;
                               }
                           }
+                          foreach ($grid as $gd => $gr) foreach ($gr as $gh => $gv) $grid[$gd][$gh] = $gv / $gn[$gd][$gh]; // متوسط لا مجموع: يومان من نفس الاسم كانا يضاعفان الرقم
                           if (!empty($row['onlineError'])): ?><?= an_notice($row['onlineError']) ?>
                           <?php elseif (!$grid): ?><?= an_empty(t('إنستجرام لسه مارجعش بيانات المتابعين أونلاين.')) ?>
                           <?php else: $dn = an_day_names(); ?>
@@ -1118,7 +1122,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             <?php endif; ?>
           </section>
 
-          <?php $others = array_values(array_filter(user_workspaces(), function ($w) { return (int)$w['id'] !== (int)ws('id'); })); ?>
+          <?php $others = $allowed !== null ? [] : array_values(array_filter(user_workspaces(), function ($w) { return (int)$w['id'] !== (int)ws('id'); })); ?>
           <section class="card p-5">
             <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
               <div>
@@ -1190,7 +1194,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   $cnt[$d][$h] = (int)($s['post_count'] ?? 0);
                   $slots[] = [$d, $h, (float)($s['avg_engagement'] ?? 0), (int)($s['post_count'] ?? 0)];
               }
-              usort($slots, function ($a, $b) { return $b[2] <=> $a[2] ?: $b[3] <=> $a[3]; });
+              // الأوقات المعتمدة على منشور واحد لا تتقدم على غيرها
+              usort($slots, function ($a, $b) { return ($b[3] >= 2) <=> ($a[3] >= 2) ?: ($b[2] <=> $a[2] ?: $b[3] <=> $a[3]); });
               ?>
               <div class="grid xl:grid-cols-4 gap-5 [&>*]:min-w-0">
                 <div class="xl:col-span-3">
@@ -1236,8 +1241,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     $agg[$k]['e'] += (float)($f['avg_engagement'] ?? 0) * $w;
                 }
                 ksort($agg);
-                $mxr = 0; $best = null;
-                foreach ($agg as $k => $v) { $r = $v['r'] / $v['w']; if ($r > $mxr) { $mxr = $r; $best = $k; } }
+                $mxr = 0; $best = an_best_frequency((array)$D['freq']);
+                foreach ($agg as $k => $v) $mxr = max($mxr, $v['r'] / $v['w']);
                 ?>
                 <div class="flex items-end gap-2 h-44 border-b border-ink-200" dir="ltr" role="img" aria-label="<?= e(t('عدد المنشورات في الأسبوع مقابل التفاعل')) ?>">
                   <?php foreach ($agg as $k => $v): $r = $v['r'] / $v['w']; ?>
@@ -1292,7 +1297,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
 
           <section class="card p-5">
             <h2 class="font-bold text-ink-900 mb-1"><?= e(t('مقارنة أنواع المحتوى')) ?></h2>
-            <p class="text-xs text-ink-500 mb-4"><?= e(t('محسوبة من منشورات الفترة المختارة.')) ?></p>
+            <p class="text-xs text-ink-500 mb-4"><?= e(t('محسوبة من منشورات الفترة المختارة.')) ?><?php if ((int)($D['posts']['total'] ?? 0) > count($D['posts']['posts'] ?? [])): ?> <?= e(t('الحساب على أحدث %s منشور من %s.', count($D['posts']['posts']), (int)$D['posts']['total'])) ?><?php endif; ?></p>
             <?php if ($E['posts']): ?>
               <?= an_notice($E['posts']) ?>
             <?php elseif (empty($D['posts']['posts'])): ?>
@@ -1302,14 +1307,14 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               foreach ($D['posts']['posts'] as $p) {
                   $k = (string)($p['mediaType'] ?? '') ?: 'text';
                   $an = (array)($p['analytics'] ?? []);
-                  $mt[$k] = $mt[$k] ?? ['n' => 0, 'imp' => 0, 'eng' => 0, 'rate' => 0];
+                  $mt[$k] = $mt[$k] ?? ['n' => 0, 'imp' => 0, 'eng' => 0, 'rate' => 0, 'rn' => 0];
                   $mt[$k]['n']++;
                   $mt[$k]['imp'] += (float)($an['impressions'] ?? 0);
                   $mt[$k]['eng'] += an_engagement($an);
-                  $mt[$k]['rate'] += (float)($an['engagementRate'] ?? 0);
+                  if (($prt = an_post_rate($an)) !== null) { $mt[$k]['rate'] += $prt; $mt[$k]['rn']++; }
               }
-              uasort($mt, function ($a, $b) { return $b['rate'] / $b['n'] <=> $a['rate'] / $a['n']; });
-              $mxr = max(array_map(function ($v) { return $v['rate'] / $v['n']; }, $mt)) ?: 1;
+              uasort($mt, function ($a, $b) { return $b['rate'] / max(1, $b['rn']) <=> $a['rate'] / max(1, $a['rn']); });
+              $mxr = max(array_map(function ($v) { return $v['rate'] / max(1, $v['rn']); }, $mt)) ?: 1;
               ?>
               <div class="overflow-x-auto">
                 <table class="w-full text-sm">
@@ -1321,7 +1326,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     <th class="text-start py-2 px-2 font-semibold w-1/3"><?= e(t('متوسط معدل التفاعل')) ?></th>
                   </tr></thead>
                   <tbody>
-                    <?php foreach ($mt as $k => $v): $r = $v['rate'] / $v['n']; ?>
+                    <?php foreach ($mt as $k => $v): $r = $v['rate'] / max(1, $v['rn']); ?>
                       <tr class="border-b border-ink-100">
                         <td class="py-2 pe-3 font-medium text-ink-800"><?= e($mediaLabels[$k] ?? $k) ?></td>
                         <td class="py-2 px-2 tabular-nums"><?= (int)$v['n'] ?></td>
@@ -1347,8 +1352,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               foreach ($stats as $st) $mx = max($mx, $st[1][2]);
               $h = '<ul class="space-y-2.5">';
               foreach ($stats as $st) {
-                  [$n, , $r] = $st[1];
-                  $h .= '<li><div class="flex justify-between gap-2 text-xs mb-0.5"><span class="text-ink-800">' . e($st[0]) . ' <span class="text-ink-400">(' . e(t('%s منشور', $n)) . ')</span></span><span class="tabular-nums font-semibold text-ink-700" dir="ltr">' . ($n ? e(number_format($r, 2)) . '%' : '-') . '</span></div>'
+                  [$n, , $r, $rn] = $st[1];
+                  $h .= '<li><div class="flex justify-between gap-2 text-xs mb-0.5"><span class="text-ink-800">' . e($st[0]) . ' <span class="text-ink-400">(' . e(t('%s منشور', $n)) . ')</span></span><span class="tabular-nums font-semibold text-ink-700" dir="ltr">' . ($rn ? e(number_format($r, 2)) . '%' : '-') . '</span></div>'
                       . an_hbar($r, $mx ?: 1, $n ? 'bg-brand-500' : 'bg-ink-200') . '</li>';
               }
               return $h . '</ul>';
@@ -1369,7 +1374,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 $feat['question'][preg_match('/[?؟]/u', $txt) ? 0 : 1][] = $p;
                 if (!empty($p['publishedAt'])) {
                     $dow = ((int)fmt_date($p['publishedAt'], 'N') + 6) % 7;
-                    $byDay[(string)($p['platform'] ?? '')][$dow][] = (float)($p['analytics']['engagementRate'] ?? 0);
+                    if (($prt = an_post_rate((array)($p['analytics'] ?? []))) !== null) $byDay[(string)($p['platform'] ?? '')][$dow][] = $prt;
                 }
                 $created = $p['createdAt'] ?? null;
                 if ($created) {
@@ -1416,6 +1421,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <section class="card p-5">
                 <h2 class="font-bold text-ink-900 mb-1"><?= e(t('أفضل يوم في الأسبوع لكل منصة')) ?></h2>
                 <p class="text-xs text-ink-500 mb-4"><?= e(t('متوسط معدل التفاعل حسب يوم النشر بتوقيت الشركة.')) ?></p>
+                <?php if (!$byDay): ?><?= an_empty(t('لسه مفيش بيانات كفاية.'), '', '📅') ?><?php endif; ?>
                 <div class="space-y-5">
                   <?php foreach ($byDay as $pl => $days):
                     $avg = []; foreach ($days as $d => $vals) $avg[$d] = array_sum($vals) / count($vals);
@@ -1455,11 +1461,11 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       elseif ($tab === 'platforms'):
           $secs = ['insights' => t('إحصائيات الحسابات'), 'facebook' => t('فيسبوك: إشارات وأرباح'), 'youtube' => t('يوتيوب: الفيديوهات'), 'ga' => t('جوجل أناليتكس')];
           ?>
-          <div class="flex flex-wrap gap-2" role="tablist">
+          <nav class="ui-tabs" aria-label="<?= e(t('المنصات')) ?>">
             <?php foreach ($secs as $k => $l): ?>
-              <a href="<?= e($q(['sec' => $k === 'insights' ? null : $k, 'v' => null])) ?>" class="px-3 py-1.5 rounded-full text-xs font-semibold border <?= $sec === $k ? 'bg-brand-600 text-white border-brand-600' : 'border-ink-200 text-ink-700 hover:bg-ink-50' ?>" <?= $sec === $k ? 'aria-current="page"' : '' ?>><?= e($l) ?></a>
+              <a href="<?= e($q(['sec' => $k === 'insights' ? null : $k, 'v' => null])) ?>" <?= $sec === $k ? 'aria-current="page"' : '' ?>><?= e($l) ?></a>
             <?php endforeach; ?>
-          </div>
+          </nav>
           <?php if ($sec === 'insights'):
           $mLabels = [
               'page_media_view' => t('مرات ظهور المحتوى'), 'page_total_media_view_unique' => t('المشاهدين الفريدين'), 'page_post_engagements' => t('التفاعل مع المنشورات'),
@@ -1513,10 +1519,11 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                           <div class="rounded-xl bg-ink-50 p-3">
                             <p class="text-[11px] text-ink-500 leading-tight min-h-[1.75rem]"><?= e($mLabels[$mk] ?? ucwords(str_replace('_', ' ', strtolower((string)$mk)))) ?></p>
                             <p class="text-lg font-bold text-ink-900 tabular-nums" dir="ltr"><?= $isRate ? e(number_format($c, 2)) . '%' : e(an_num($c)) ?></p>
-                            <?= $row['prevError'] ? '' : an_delta($c, $p, $isRate) ?>
+                            <?= $row['prevError'] || !isset($pm[$mk]['total']) ? '' : an_delta($c, $p, $isRate, in_array($mk, ['followers_lost', 'subscribersLost'], true)) ?>
                           </div>
                         <?php endforeach; ?>
                       </div>
+                      <?php if ($per['to'] >= $per['today']): ?><p class="text-[11px] text-ink-500 mt-2"><?= e(t('تشمل الأرقام اليوم الجاري وهو غير مكتمل، فقد تبدو نسب التغيير أقل من الواقع.')) ?></p><?php endif; ?>
                     <?php endif; ?>
                     <?php if (!empty($row['cur']['unavailableMetrics'])): ?>
                       <p class="text-[11px] text-ink-500 mt-3">
@@ -1532,7 +1539,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                         <?php if (!empty($row['keywordsError'])): ?><?= an_notice($row['keywordsError']) ?>
                         <?php elseif (empty($row['keywords']['keywords'])): ?><?= an_empty(t('لسه مفيش كلمات بحث للفترة دي.')) ?>
                         <?php else: ?>
-                          <?= an_hbars(array_map(function ($k) { return [(string)($k['keyword'] ?? ''), (float)($k['impressions'] ?? $k['impressionsThreshold'] ?? 0)]; }, $row['keywords']['keywords']), 'bg-cyan-500', 10) ?>
+                          <?= an_hbars(array_map(function ($k) { return [(string)($k['keyword'] ?? '') . (isset($k['impressions']) ? '' : ' (' . t('أقل من العدد المذكور') . ')'), (float)($k['impressions'] ?? $k['impressionsThreshold'] ?? 0)]; }, $row['keywords']['keywords']), 'bg-cyan-500', 10) ?>
                         <?php endif; ?>
                       </div>
                     <?php endif; ?>
@@ -1553,6 +1560,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <?php endif; ?>
         <?php else:
           $sa = $D['secAccounts'][0] ?? null;
+          if ($sa && count($D['secAccounts']) > 1) echo an_notice(t('المعروض هنا حساب «%s» فقط. لعرض حساب آخر اختره من قائمة الحسابات بالأعلى.', $accName($sa)));
           $connect = can('accounts.view') ? ' ' . t('تقدر تربطه من صفحة الحسابات المرتبطة.') : '';
           if (!$sa): ?>
             <div class="card p-5">
@@ -1594,7 +1602,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                         <li class="py-2.5">
                           <p class="text-xs text-ink-500"><b class="text-ink-800"><?= e($fp['from']['name'] ?? t('مستخدم')) ?></b> · <?= e(fmt_date($fp['taggedTime'] ?? $fp['createdTime'] ?? null, 'd/m/Y h:i A')) ?></p>
                           <p class="text-sm text-ink-800 line-clamp-2 mt-0.5"><?= e((string)($fp['message'] ?? '')) ?: e(t('(منشور بدون نص)')) ?></p>
-                          <?php if (!empty($fp['permalinkUrl'])): ?><a class="link text-xs" href="<?= e($fp['permalinkUrl']) ?>" target="_blank" rel="noopener"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
+                          <?php if (!empty($fp['permalinkUrl'])): ?><a class="link text-xs" href="<?= e(an_safe_url($fp['permalinkUrl'])) ?>" target="_blank" rel="noopener"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
                         </li>
                       <?php endforeach; ?>
                     </ul>
@@ -1645,7 +1653,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                       <p class="text-2xl font-bold text-ink-900 tabular-nums mb-2"><?= e(an_num($D['dviews']['totalViews'] ?? array_sum(array_column($dv, 'views')))) ?> <span class="text-xs font-normal text-ink-500"><?= e(t('مشاهدة')) ?></span></p>
                       <div id="an-dv"></div>
                       <script>AnCharts.line(document.getElementById('an-dv'), {height: 170, aria: <?= json_encode(t('المشاهدات اليومية'), $jsonFlags) ?>,
-                        labels: <?= json_encode(array_map(function ($r) { return date('d/m', strtotime((string)$r['date'])); }, $dv)) ?>,
+                        labels: <?= json_encode(array_map(function ($r) { return date('d/m', (int)strtotime((string)($r['date'] ?? ''))); }, $dv)) ?>,
                         series: [{key: 'v', label: <?= json_encode(t('مشاهدات'), $jsonFlags) ?>, color: 'rgb(var(--brand-600))', values: <?= json_encode(array_map(function ($r) { return (int)($r['views'] ?? 0); }, $dv)) ?>},
                                  {key: 'm', label: <?= json_encode(t('دقائق المشاهدة'), $jsonFlags) ?>, color: 'rgb(var(--cyan-500))', values: <?= json_encode(array_map(function ($r) { return round((float)($r['estimatedMinutesWatched'] ?? 0), 1); }, $dv)) ?>}]});</script>
                     <?php endif; ?>
@@ -1673,7 +1681,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php else: $g = $gaSum($D['ga']); $gp = empty($E['gaPrev']) ? $gaSum($D['gaPrev']) : null; ?>
                 <div class="grid grid-cols-2 gap-3 mb-5 max-w-md">
                   <?php foreach (['sessions' => t('الجلسات'), 'activeUsers' => t('المستخدمين')] as $k => $l): ?>
-                    <div class="rounded-xl bg-ink-50 p-3"><p class="text-xs text-ink-500"><?= e($l) ?></p><p class="text-2xl font-bold text-ink-900 tabular-nums"><?= e(an_num($g[$k])) ?></p><?= $gp ? an_delta($g[$k], $gp[$k]) : '' ?></div>
+                    <div class="rounded-xl bg-ink-50 p-3"><p class="text-xs text-ink-500"><?= e($l) ?></p><p class="text-2xl font-bold text-ink-900 tabular-nums"><?= e(an_num($g[$k])) ?></p><?= $gp ? an_delta($g[$k], $gp[$k]) : '' ?><?php if ($k === 'activeUsers'): ?><p class="text-[11px] text-ink-500"><?= e(t('مجموع المصادر: من جاء من أكثر من مصدر يُحسب أكثر من مرة.')) ?></p><?php endif; ?></div>
                   <?php endforeach; ?>
                 </div>
                 <?php if ($g['rows']): ?><?= an_hbars($g['rows'], 'bg-lime-500', 10) ?>
@@ -1687,7 +1695,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       <?php if ($merged): foreach ($tabs as $k => $label): if ($k === 'overview') continue; ?>
       <section class="anx-sec" id="an-s-<?= e($k) ?>" data-src="<?= e($q(['tab' => $k])) ?>">
         <h2 class="anx-h"><?= ui_icon($secMeta[$k][0] ?? 'chart', 'w-5 h-5') ?><?= e($label) ?><small><?= e($secMeta[$k][1] ?? '') ?></small><a href="<?= e($q(['tab' => $k])) ?>" class="anx-open"><?= e(t('فتح منفصلًا')) ?> ↗</a></h2>
-        <div class="anx-body"><div class="anx-skel"><i></i><i></i><i></i></div></div>
+        <div class="anx-body" aria-live="polite"><div class="anx-skel" role="status" aria-label="<?= e(t('بنحمّل التفاصيل...')) ?>"><i></i><i></i><i></i></div></div>
       </section>
       <?php endforeach; endif; ?>
     </div>
@@ -1701,7 +1709,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       document.getElementById('an-bar').appendChild(nav);
       nav.addEventListener('click', function (e) { var a = e.target.closest('a'); if (!a) return; e.preventDefault(); var t = document.querySelector(a.getAttribute('href')); if (t) { load(t); window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 150, behavior: 'smooth' }); } });
       function runScripts(box) {
-        var list = [].slice.call(box.querySelectorAll('script')), i = 0;
+        var list = [].filter.call(box.querySelectorAll('script'), function (x) { return !x.type || /javascript|module/.test(x.type); }), i = 0; // بيانات JSON ليست سكربتًا: تشغيلها كان يوقف جدول المنشورات في الصفحة الموحدة
         (function next() { if (i >= list.length) return; var o = list[i++], n = document.createElement('script');
           if (o.src) { if (document.querySelector('script[src="' + o.getAttribute('src') + '"]') && !/analytics-ux/.test(o.src)) return next(); if (/analytics-ux/.test(o.src)) return next(); n.src = o.src; n.onload = n.onerror = next; o.replaceWith(n); }
           else { if (/window\.ANX\s*=/.test(o.textContent)) { o.remove(); return next(); } n.textContent = o.textContent; o.replaceWith(n); next(); } })();
@@ -1709,12 +1717,17 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       function load(sec, cb) {
         cb = cb || function () {};
         if (!sec.dataset.src || sec.dataset.st) return cb(); sec.dataset.st = '1';
-        fetch(sec.dataset.src + '&solo=1', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
+        fetch(sec.dataset.src + '&solo=1', { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
           var d = new DOMParser().parseFromString(h, 'text/html'), m = d.getElementById('an-main'), b = sec.querySelector('.anx-body');
-          if (!m) { cb(); b.innerHTML = '<p class="anx-err">' + <?= json_encode(t('تعذّر تحميل هذا القسم.'), JSON_UNESCAPED_UNICODE) ?> + '</p>'; return; }
-          m.querySelectorAll('[id]').forEach(function (x) { if (x.id !== 'an-main' && document.getElementById(x.id) && !/^an-(dv|ret)/.test(x.id)) { /* keep */ } });
+          if (!m) throw 0;
           b.innerHTML = ''; b.appendChild(document.importNode(m, true)); b.firstChild.removeAttribute('id'); runScripts(b); cb();
-        }).catch(function () { delete sec.dataset.st; cb(); });
+        }).catch(function () {
+          // كان الهيكل الرمادي يبقى للأبد عند انقطاع الاتصال: نعرض السبب وزر إعادة
+          var b = sec.querySelector('.anx-body'); b.innerHTML = '';
+          var p = document.createElement('p'), x = document.createElement('button'); p.className = 'anx-err'; p.setAttribute('role', 'alert'); p.textContent = <?= json_encode(t('تعذّر تحميل هذا القسم.'), $jsonFlags) ?> + ' ';
+          x.type = 'button'; x.className = 'link'; x.textContent = <?= json_encode(t('إعادة المحاولة'), $jsonFlags) ?>; x.onclick = function () { b.innerHTML = '<div class="anx-skel"><i></i><i></i></div>'; delete sec.dataset.st; load(sec); };
+          p.appendChild(x); b.appendChild(p); cb();
+        });
       }
       var secs = [].slice.call(document.querySelectorAll('.anx-sec'));
       var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) load(x.target); }); }, { rootMargin: '800px 0px' });
@@ -1724,19 +1737,25 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
         function go() { while (run < 3 && q.length) { var s = q.shift(); if (s.dataset.st) continue; run++; load(s, function () { run--; go(); }); } }
         if (document.readyState === 'complete') setTimeout(go, 300); else addEventListener('load', function () { setTimeout(go, 300); }); })();
       var all = [document.getElementById('an-s-overview')].concat(secs);
-      var spy = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { var k = x.target.id.replace('an-s-', ''); nav.querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.dataset.k === k); }); } }); }, { rootMargin: '-35% 0px -60% 0px' });
-      all.forEach(function (s) { s && spy.observe(s); });
-      nav.querySelector('a').classList.add('on');
+      // القسم النشط = آخر قسم تجاوز أعلى الشاشة (المراقب السابق كان يبقى على القسم الأخير بعد القفز لأعلى)
+      var tick = 0;
+      function mark() {
+        tick = 0; var k = 'overview'; all.forEach(function (x) { if (x && x.getBoundingClientRect().top <= 190) k = x.id.replace('an-s-', ''); });
+        nav.querySelectorAll('a').forEach(function (a) { var on = a.dataset.k === k; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+      }
+      addEventListener('scroll', function () { if (!tick) tick = requestAnimationFrame(mark); }, { passive: true }); mark();
     })();
     </script>
     <?php endif; ?>
     <script>
       // يقفل قايمة الحسابات لما تدوس برّاها
       document.addEventListener('click', function (ev) { ['an-acc', 'an-custom'].forEach(function (id) { var d = document.getElementById(id); if (d && d.open && !d.contains(ev.target)) d.open = false; }); });
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') ['an-acc', 'an-custom'].forEach(function (id) { var d = document.getElementById(id); if (d && d.open) { d.open = false; d.querySelector('summary').focus(); } }); });
     </script>
     <script>window.ANX = <?= json_encode(['tabs' => array_map(function ($k) use ($q) { return $q(['tab' => $k]); }, array_keys($tabs)), 'tab' => array_search($tab, array_keys($tabs), true),
       'presets' => [[t('الشهر ده'), 'month'], [t('الشهر اللي فات'), 'lastmonth'], [t('السنة دي'), 'year']], 'date' => t('التاريخ'), 'keysTitle' => t('اختصارات الكيبورد'),
-      'keys' => [['1 2 3', t('آخر 7 / 30 / 90 يوم')], ['[ ]', t('القسم السابق / التالي')], ['a', t('اختيار الحساب')], ['?', t('الاختصارات')]], 'chart' => t('الأداء يومًا بيوم'), 'compose' => can('posts.create') ? url('compose') : null, 'schedHint' => t('اضغط عشان تجدول منشور في الوقت ده')], JSON_UNESCAPED_UNICODE) ?>;</script>
+      'now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'period' => $per['from'] . '_' . $per['to'], 'close' => t('اقفل'), 'prevLabel' => t('مرات الظهور في الفترة السابقة'),
+      'keys' => [['1 2 3', t('آخر 7 / 30 / 90 يوم')], ['[ ]', t('القسم السابق / التالي')], ['⇧1-7', t('فتح القسم رقم')], ['a', t('اختيار الحساب')], ['?', t('الاختصارات')]], 'chart' => t('الأداء يومًا بيوم'), 'compose' => can('posts.create') ? url('compose') : null, 'schedHint' => t('اضغط عشان تجدول منشور في الوقت ده')], $jsonFlags) ?>;</script>
     <script src="assets/analytics-ux.js?v=<?= asset_v('assets/analytics-ux.js') ?>"></script>
     <?php
 }, ['full' => true]);

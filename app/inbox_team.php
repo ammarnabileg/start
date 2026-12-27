@@ -1,6 +1,35 @@
 <?php
 /** أدوات الفريق في الرسائل والتعليقات: إسناد المحادثات، حالتها، ملاحظات داخلية، وردود محفوظة */
 
+/** قيمة نصية من الطلب (المصفوفات تُهمل) */
+function msg_in(array $src, string $k, string $d = ''): string
+{
+    return isset($src[$k]) && is_scalar($src[$k]) ? (string)$src[$k] : $d;
+}
+
+/** نص خطأ مفهوم للمستخدم؛ التفاصيل التقنية في سجل الخادم وحده */
+function msg_err(Throwable $e): string
+{
+    if (!$e instanceof ZernioException) { error_log('inbox: ' . get_class($e) . ' ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine()); return $e instanceof RuntimeException && preg_match('/\p{Arabic}/u', $e->getMessage()) ? $e->getMessage() : t('حدثت مشكلة غير متوقعة. حاول مرة أخرى.'); }
+    $st = (int)($e->status ?? 0);
+    if ($st === 429) return t('الطلبات كثيرة الآن. انتظر دقيقة ثم حاول مرة أخرى.');
+    if ($st === 401) return t('انتهت صلاحية ربط الحساب. أعد ربطه من صفحة الحسابات.');
+    if ($st >= 500) return t('خدمة الرسائل لا تستجيب الآن. حاول بعد قليل.');
+    return trim(str_ireplace('Zernio', t('خدمة النشر'), pub_err_text($e->getMessage())));
+}
+
+/** أقصى طول للرسالة في كل منصة */
+function msg_limit(string $platform): int
+{
+    return ['instagram' => 1000, 'facebook' => 2000, 'twitter' => 10000, 'bluesky' => 1000, 'whatsapp' => 4096, 'telegram' => 4096, 'sms' => 1600][$platform] ?? 4000;
+}
+
+/** تعليم كمقروء مع إظهار الفشل (markRead في العميل تخفيه) */
+function msg_mark_read($z, string $conv, string $acc): void
+{
+    $z->request('POST', '/v1/inbox/conversations/' . rawurlencode($conv) . '/read', [], ['accountId' => $acc]);
+}
+
 function conv_states(): array
 {
     return ['open' => t('مفتوحة'), 'pending' => t('بانتظار العميل'), 'closed' => t('مغلقة')];
@@ -18,11 +47,21 @@ function conv_meta_all(int $wid): array
 
 function conv_meta_set(int $wid, string $conv, array $vals): void
 {
-    $cur = conv_meta_all($wid)[$conv] ?? ['assignee_id' => null, 'state' => 'open'];
-    $a = array_key_exists('assignee_id', $vals) ? ($vals['assignee_id'] ?: null) : $cur['assignee_id'];
-    $s = isset($vals['state'], conv_states()[$vals['state']]) ? $vals['state'] : $cur['state'];
-    db()->prepare("INSERT INTO conv_meta (workspace_id, conv_id, assignee_id, state) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE assignee_id = VALUES(assignee_id), state = VALUES(state)")
-        ->execute([$wid, $conv, $a, $s]);
+    // كل خانة تُحدَّث وحدها: تغيير الحالة لا يرجّع إسنادًا قديمًا غيّره زميل في اللحظة نفسها
+    $setA = array_key_exists('assignee_id', $vals); $setS = isset($vals['state'], conv_states()[$vals['state']]);
+    if (!$setA && !$setS) return;
+    $up = array_filter([$setA ? 'assignee_id = VALUES(assignee_id)' : '', $setS ? 'state = VALUES(state)' : '']);
+    db()->prepare("INSERT INTO conv_meta (workspace_id, conv_id, assignee_id, state) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE " . implode(', ', $up))
+        ->execute([$wid, $conv, $setA ? ($vals['assignee_id'] ?: null) : null, $setS ? $vals['state'] : 'open']);
+}
+
+/** الأعضاء القادرون على الرد على الرسائل فقط: لا تُسند محادثة لمن لا يستطيع فتحها */
+function inbox_members(int $wid): array
+{
+    $st = db()->prepare("SELECT u.id, u.name, wu.role FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' ORDER BY u.name");
+    $st->execute([$wid]); $o = [];
+    foreach ($st->fetchAll() as $r) if (in_array('inbox.reply', role_permissions((string)$r['role'], $wid), true)) $o[(int)$r['id']] = (string)$r['name'];
+    return $o;
 }
 
 /** أعضاء الشركة النشطين [id => name] */
@@ -59,15 +98,22 @@ function team_post(string $act): void
     if ($conv !== '' && !preg_match('/^[\w.:@-]{1,120}$/', $conv)) $J(['error' => t('طلب غير صحيح.')], 400);
     if ((strpos($act, 'team_') === 0 || strpos($act, 'reply_') === 0) && !can('inbox.reply') && !can('inbox.manage') && !can('comments.reply') && !is_ws_owner()) $J(['error' => t('ليست لديك صلاحية.')], 403);
     $uid = (int)(current_user()['id'] ?? 0);
+    if (strpos($act, 'team_') === 0) {
+        if (!can('inbox.reply') && !can('inbox.manage')) $J(['error' => t('ليست لديك صلاحية.')], 403);
+        if (!acc_ok(msg_in($_POST, 'a'))) $J(['error' => t('هذا الحساب غير متاح لك.')], 403);
+    }
     if ($act === 'team_assign' || $act === 'team_state') {
         if ($conv === '') $J(['error' => t('طلب غير صحيح.')], 400);
         if ($act === 'team_assign') {
             $to = (int)($_POST['user'] ?? 0);
-            if ($to && !isset(ws_members($wid)[$to])) $J(['error' => t('طلب غير صحيح.')], 400);
+            if ($to && !isset(inbox_members($wid)[$to])) $J(['error' => t('هذا العضو لا يملك صلاحية الرد على الرسائل.')], 422);
             conv_meta_set($wid, $conv, ['assignee_id' => $to]);
+            if ($to && $to !== $uid && function_exists('crm_notify')) { try { crm_notify($to, null, 'team', t('أسند إليك %s محادثة في الرسائل.', (string)(current_user()['name'] ?? ''))); } catch (Throwable $e) { error_log('inbox assign notify: ' . $e->getMessage()); } }
             log_activity('inbox.assign', $conv . ' → ' . $to);
         } else {
-            conv_meta_set($wid, $conv, ['state' => (string)($_POST['state'] ?? 'open')]);
+            $s = msg_in($_POST, 'state'); if (!isset(conv_states()[$s])) $J(['error' => t('طلب غير صحيح.')], 400);
+            conv_meta_set($wid, $conv, ['state' => $s]);
+            log_activity('inbox.state', $conv . ' → ' . $s);
         }
         $J(['ok' => true]);
     }
@@ -78,14 +124,20 @@ function team_post(string $act): void
         $J(['ok' => true, 'id' => (int)db()->lastInsertId(), 'name' => (string)(current_user()['name'] ?? ''), 'time' => fmt_date(gmdate('c'), 'd/m h:i A')]);
     }
     if ($act === 'team_note_del') {
-        db()->prepare("DELETE FROM conv_notes WHERE id = ? AND workspace_id = ? AND (user_id = ? OR ? = 1)")->execute([(int)($_POST['id'] ?? 0), $wid, $uid, is_ws_owner() ? 1 : 0]);
+        $st = db()->prepare("DELETE FROM conv_notes WHERE id = ? AND workspace_id = ? AND conv_id = ? AND (user_id = ? OR ? = 1)");
+        $st->execute([(int)($_POST['id'] ?? 0), $wid, $conv, $uid, is_ws_owner() ? 1 : 0]);
+        if (!$st->rowCount()) $J(['error' => t('لا يحذف الملاحظة إلا كاتبها أو مالك الشركة.')], 403);
         $J(['ok' => true]);
     }
     if ($act === 'reply_save') {
         $sc = preg_replace('/[^\p{L}\p{N}_-]+/u', '', (string)($_POST['shortcut'] ?? ''));
         $body = mb_substr(trim((string)($_POST['body'] ?? '')), 0, 2000);
         if ($sc === '' || $body === '') $J(['error' => t('اكتب الاختصار والرد.')], 422);
-        db()->prepare("INSERT INTO saved_replies (workspace_id, shortcut, body) VALUES (?, ?, ?)")->execute([$wid, mb_substr($sc, 0, 40), $body]);
+        $sc = mb_substr($sc, 0, 40);
+        $st = db()->prepare("SELECT id FROM saved_replies WHERE workspace_id = ? AND shortcut = ?"); $st->execute([$wid, $sc]); $old = (int)$st->fetchColumn();
+        if ($old && msg_in($_POST, 'replace') !== '1') $J(['error' => t('الاختصار #%s مستخدم. اختر اختصارًا آخر.', $sc), 'dup' => true], 409);
+        if ($old) db()->prepare("UPDATE saved_replies SET body = ? WHERE id = ? AND workspace_id = ?")->execute([$body, $old, $wid]);
+        else db()->prepare("INSERT INTO saved_replies (workspace_id, shortcut, body) VALUES (?, ?, ?)")->execute([$wid, $sc, $body]);
         $J(['ok' => true, 'items' => saved_replies($wid)]);
     }
     if ($act === 'reply_del') {

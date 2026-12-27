@@ -78,48 +78,7 @@ function ps_repost(Zernio $z, string $id, DateTime $dt): string
     $r = $z->createPost($copy);
     return (string)($r['post']['_id'] ?? '');
 }
-function ps_duplicate(Zernio $z, string $id): string
-{
-    $p = pub_get_post($z, $id);
-    $copy = ['content' => (string)($p['content'] ?? ''), 'isDraft' => true, 'timezone' => site_timezone()];
-    if ($m = ps_media($p)) $copy['mediaItems'] = $m;
-    if ($pl = ps_platforms($p)) $copy['platforms'] = $pl;
-    $r = $z->createPost($copy);
-    return (string)($r['post']['_id'] ?? '');
-}
 
-/** نص خطأ للمستخدم: رسائل خدمة النشر تُعرض مفهومة، وما عداها يُسجَّل ولا يُكشف */
-function ps_err(Throwable $e): string
-{
-    if ($e instanceof ZernioException) return pub_err_text($e->getMessage());
-    error_log('posts: ' . $e->getMessage());
-    return t('حدث خطأ. حاول مرة أخرى.');
-}
-/** مسودات تنتظر موافقة المدير [رقم المسودة => 1]: التصرف فيها يكون من صفحة الموافقات فقط */
-function ps_pending(): array
-{
-    static $m = null; if ($m !== null) return $m; $m = [];
-    try { $s = db()->prepare("SELECT draft_id FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving') AND draft_id <> ''"); $s->execute([(int)ws('id')]); foreach ($s->fetchAll() as $r) $m[(string)$r['draft_id']] = 1; } catch (Throwable $e) {}
-    return $m;
-}
-/** هل يظهر المنشور للعضو؟ المقيَّد بحسابات محددة يرى منشوراتها وحدها ($all: كل حسابات المنشور يجب أن تكون مسموحة) */
-function ps_allowed(array $p, bool $all = false): bool
-{
-    static $al = false; if ($al === false) $al = acc_allowed();
-    if ($al === null || empty($p['platforms'])) return true;
-    $in = 0; foreach ((array)$p['platforms'] as $pl) if (in_array(pub_acc_id($pl['accountId'] ?? ''), $al, true)) $in++;
-    return $all ? $in === count((array)$p['platforms']) : $in > 0;
-}
-/** منشور من هذه الشركة ومسموح للعضو بتعديله، وليس مسودة تنتظر الموافقة ($write). يُرمى خطأ مفهوم غير ذلك */
-function ps_own(Zernio $z, string $id, bool $write = true, bool $pendOk = false): array
-{
-    if ($write && !$pendOk && isset(ps_pending()[$id])) throw new ZernioException(t('هذه المسودة تنتظر موافقة المدير. وافق عليها أو ارفضها من صفحة «الموافقات».'));
-    try { $p = pub_get_post($z, $id); } catch (ZernioException $e) { if ((int)$e->status === 404) throw new ZernioException(t('المنشور غير موجود في هذه الشركة.'), 404); throw $e; }
-    $pf = is_array($p['profileId'] ?? null) ? (string)($p['profileId']['_id'] ?? '') : (string)($p['profileId'] ?? ''); $me = (string)zernio_profile();
-    if ($pf !== '' && $me !== '' && $pf !== $me) throw new ZernioException(t('المنشور غير موجود في هذه الشركة.'), 404);
-    if (!ps_allowed($p, $write)) throw new ZernioException(t('في هذا المنشور حساب لا تملك صلاحية إدارته.'));
-    return $p;
-}
 /** حذف ما يخص منشورًا محذوفًا في قاعدتنا */
 function ps_forget(string $id): void
 {
@@ -602,7 +561,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
       $allN = $counts ? array_sum(array_map('intval', $counts)) : null; ?>
     <header class="psx-hero">
       <div class="psx-hi"><?= ui_icon('calendar', 'w-6 h-6') ?></div>
-      <div class="min-w-0"><h1><?= e(t('المنشورات')) ?></h1><p><?= e(t('كل منشوراتك المجدولة والمنشورة والمسودات في مكان واحد، بالقائمة أو بالتقويم.')) ?></p></div>
+      <div class="min-w-0"><p><?= e(t('كل منشوراتك المجدولة والمنشورة والمسودات في مكان واحد، بالقائمة أو بالتقويم.')) ?></p></div>
       <div class="psx-acts">
         <?php if ($may('content_plan')): ?><a href="<?= e(url('content_plan')) ?>" class="btn-ghost !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a><?php endif; ?>
         <?php if ($mk): ?><a href="<?= e(url('compose')) ?>" class="btn-primary !h-10"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('منشور جديد')) ?></a><?php endif; ?>

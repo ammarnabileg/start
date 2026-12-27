@@ -4,15 +4,60 @@
  * كل الدوال بتاخد Zernio $z وبتنادي $z->request مباشرة.
  */
 
+/** خطأ في مدخلات المستخدم: نصه يُعرض كما هو (بعكس أخطاء الخدمة) */
+class GmbInputException extends RuntimeException {}
+
+/** رسالة خطأ من Google للمستخدم. رفض البيانات يعرض ملاحظة الخدمة لأنها تحدد الحقل */
+function gmb_err(Throwable $ex, bool $write = false): string
+{
+    if ($ex instanceof GmbInputException) return $ex->getMessage();
+    $s = $ex instanceof ZernioException ? (int)$ex->status : 0; $m = ph_err($ex, $write);
+    if ($s === 401 || $s === 403) return t('رفضت Google الطلب لأن ربط الحساب يحتاج إلى مراجعة. أعد ربط حساب Google Business من صفحة الحسابات.');
+    if ($s !== 400 && $s !== 422) return $m;
+    $note = trim((string)preg_replace('/^[^:]{0,60}\(\d+\):\s*/u', '', $ex->getMessage()));
+    return $m . ($note !== '' && $note[0] !== '{' && $note[0] !== '[' ? ' ' . t('ملاحظة المزود: %s', mb_substr($note, 0, 200)) : '');
+}
+
+/** توقيع عنصر عرضناه للعضو (تقييم، صورة، رابط): يمنع إرسال معرّف لم يظهر له */
+function gmb_sig(string ...$parts): string
+{
+    if (empty($_SESSION['gmb_sk'])) $_SESSION['gmb_sk'] = bin2hex(random_bytes(16));
+    return substr(hash_hmac('sha256', (int)ws('id') . '|' . implode('|', $parts), $_SESSION['gmb_sk']), 0, 32);
+}
+
+/** بصمة قسم من بيانات الفرع: لو تغيّرت على Google بعد فتح الصفحة لا نكتب فوقها */
+function gmb_base($data): string
+{
+    return substr(sha1((string)json_encode($data, JSON_UNESCAPED_UNICODE)), 0, 20);
+}
+
+/** سعر من نص: null فارغ، false غير صحيح، أو ['units','nanos']. يقبل الأرقام العربية و1,250.50 */
+function gmb_price_parse(string $s)
+{
+    $s = strtr(trim(ph_digits($s)), ['٫' => '.', '٬' => ',', ' ' => '']);
+    if ($s === '') return null;
+    if (preg_match('/^\d{1,3}(,\d{3})+(\.\d{1,3})?$/', $s)) $s = str_replace(',', '', $s); // 1,250.50 = ألف ومئتان وخمسون
+    $s = str_replace(',', '.', $s);
+    if (!preg_match('/^(\d{1,12})(?:\.(\d{1,3}))?$/', $s, $m)) return false;
+    return ['units' => (string)(int)$m[1], 'nanos' => (int)str_pad($m[2] ?? '', 9, '0')]; // بلا كسور عشرية: لا تقريب
+}
+
+function gmb_money(?array $p): string
+{
+    if (!$p || (!isset($p['units']) && !isset($p['nanos']))) return '';
+    $f = rtrim(str_pad((string)(int)($p['nanos'] ?? 0), 9, '0', STR_PAD_LEFT), '0');
+    return (string)(int)($p['units'] ?? 0) . ($f !== '' ? '.' . str_pad($f, 2, '0') : '');
+}
+
 /* ---------- الحسابات والفروع ---------- */
 
 /** حسابات جوجل بيزنس المربوطة في الـ Profile الحالي */
 function gmb_accounts(Zernio $z): array
 {
     $r = $z->request('GET', '/v1/accounts', ['profileId' => zernio_profile(), 'platform' => 'googlebusiness']);
-    return array_values(array_filter($r['accounts'] ?? [], function ($a) {
+    return acc_filter(array_values(array_filter($r['accounts'] ?? [], function ($a) {
         return ($a['platform'] ?? '') === 'googlebusiness';
-    }));
+    })));
 }
 
 /** فروع (Locations) حساب جوجل بيزنس */
@@ -31,16 +76,16 @@ function gmb_location_options(Zernio $z, array $accounts): array
     foreach ($accounts as $a) {
         $accId = (string)($a['_id'] ?? '');
         $accName = trim((string)($a['displayName'] ?? $a['username'] ?? $accId));
-        $locs = [];
+        $locs = []; $bad = false;
         try {
             $r = gmb_locations($z, $accId);
             $locs = $r['locations'] ?? [];
             $sel = (string)($r['selectedLocationId'] ?? '');
         } catch (ZernioException $ex) {
-            $sel = '';
+            $sel = ''; $bad = true; error_log('gmb locations: ' . mb_substr($ex->getMessage(), 0, 300));
         }
         if (!$locs) {
-            $out[] = ['key' => $accId . '|', 'account' => $accId, 'location' => $sel, 'label' => $accName];
+            $out[] = ['key' => $accId . '|', 'account' => $accId, 'location' => $sel, 'label' => $accName, 'failed' => $bad];
             continue;
         }
         foreach ($locs as $l) {
@@ -57,14 +102,24 @@ function gmb_location_options(Zernio $z, array $accounts): array
 function gmb_pick_location(array $options, bool $allowAll = false): ?array
 {
     if (!$options) return null;
-    $want = (string)($_GET['loc'] ?? $_POST['loc'] ?? ($allowAll ? '' : ($_SESSION['gmb_loc'] ?? '')));
+    $post = $_SERVER['REQUEST_METHOD'] === 'POST';
+    $want = $post ? ($_POST['loc'] ?? ($_GET['loc'] ?? '')) : ($_GET['loc'] ?? ($allowAll ? '' : ($_SESSION['gmb_loc'] ?? '')));
+    $want = is_string($want) ? $want : '';
     foreach ($options as $o) {
         if ($o['key'] === $want) {
             if (session_status() === PHP_SESSION_ACTIVE) $_SESSION['gmb_loc'] = $o['key'];
             return $o;
         }
     }
-    return $allowAll ? null : $options[0];
+    // الكتابة على فرع غير معروف لا تتحول إلى الفرع الأول
+    return $allowAll || $post ? null : $options[0];
+}
+
+/** تنبيه: فروع حساب لم تُحمّل، فالقائمة ناقصة */
+function gmb_options_note(array $options): void
+{
+    $bad = array_filter($options, function ($o) { return !empty($o['failed']); });
+    if ($bad) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4" role="status">' . e(t('تعذّر تحميل فروع هذه الحسابات، فالقائمة قد تكون ناقصة: %s', implode('، ', array_column($bad, 'label')))) . '</div>';
 }
 
 /** قائمة اختيار الفرع */
@@ -76,12 +131,13 @@ function gmb_location_picker(array $options, ?array $current, string $page, bool
       <input type="hidden" name="p" value="<?= e($page) ?>">
       <?php foreach ($keep as $k => $v): if ($v === '' || $v === null) continue; ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach; ?>
       <span class="label !mb-0"><?= e(t('الفرع:')) ?></span>
-      <select name="loc" class="input !mt-0 !w-auto max-w-full" onchange="this.form.submit()">
+      <select name="loc" class="input !mt-0 !w-auto max-w-full" aria-label="<?= e(t('الفرع:')) ?>" onchange="this.form.submit()">
         <?php if ($allowAll): ?><option value=""><?= e(t('كل الحسابات والفروع')) ?></option><?php endif; ?>
         <?php foreach ($options as $o): ?>
           <option value="<?= e($o['key']) ?>" <?= $current && $o['key'] === $current['key'] ? 'selected' : '' ?>><?= e($o['label']) ?></option>
         <?php endforeach; ?>
       </select>
+      <noscript><button class="btn-ghost"><?= e(t('عرض')) ?></button></noscript>
     </form>
     <?php
 }
@@ -90,12 +146,12 @@ function gmb_location_picker(array $options, ?array $current, string $page, bool
 function gmb_no_account_box(): void
 {
     ?>
-    <div class="card p-8 text-center">
-      <div class="w-14 h-14 mx-auto rounded-full bg-brand-50 text-brand-600 flex items-center justify-center mb-3">
+    <div class="ds-state">
+      <div class="ds-state-ico">
         <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1-5h16l1 5M3 9h18M3 9v11h18V9M9 20v-6h6v6"/></svg>
       </div>
-      <p class="font-bold text-ink-900 mb-1"><?= e(t('مفيش حساب جوجل بيزنس مربوط')) ?></p>
-      <p class="text-sm text-ink-500 mb-4"><?= e(t('اربط Google Business Profile عشان تدير التقييمات وبيانات الفرع والصور من هنا.')) ?></p>
+      <p class="ds-state-title"><?= e(t('مفيش حساب جوجل بيزنس مربوط')) ?></p>
+      <p class="ds-state-text"><?= e(t('اربط Google Business Profile عشان تدير التقييمات وبيانات الفرع والصور من هنا.')) ?></p>
       <?php if (can('accounts.manage')): ?>
         <form method="post" action="<?= e(url('accounts')) ?>" class="inline" data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="googlebusiness">
@@ -173,7 +229,7 @@ function gmb_normalize_review(array $r, string $accountId, string $locationId): 
 /** نجوم */
 function gmb_stars(int $n, string $cls = 'w-4 h-4'): string
 {
-    $o = '<span class="inline-flex" aria-label="' . e(t('%s من 5', $n)) . '">';
+    $o = '<span class="inline-flex" role="img" aria-label="' . e(t('%s من 5', $n)) . '">';
     for ($i = 1; $i <= 5; $i++) {
         $o .= '<svg class="' . $cls . ' ' . ($i <= $n ? 'text-amber-500' : 'text-ink-200') . '" viewBox="0 0 20 20" fill="currentColor"><path d="M10 1.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L10 14.9l-5.3 2.7 1-5.8L1.5 7.7l5.9-.9z"/></svg>';
     }
@@ -346,17 +402,17 @@ function gmb_switcher(array $options, ?array $loc, string $page): void
     $splitLabel = function (string $l) { $p = explode(' · ', $l, 2); return [$p[0], $p[1] ?? '']; };
     ?>
         <div class="relative w-full sm:w-auto" id="gl-sw">
-          <button type="button" id="gl-sw-btn" class="w-full sm:w-auto flex items-center gap-2 rounded-xl border border-ink-200 bg-white hover:border-brand-400 hover:shadow-sm px-3 py-2 text-sm transition" aria-haspopup="listbox" aria-expanded="false">
+          <button type="button" id="gl-sw-btn" class="w-full sm:w-auto flex items-center gap-2 rounded-xl border border-ink-200 bg-white hover:border-brand-400 hover:shadow-sm px-3 py-2 text-sm transition" aria-controls="gl-sw-pop" aria-expanded="false">
             <svg class="w-4 h-4 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.7 16.7L13.4 21a2 2 0 01-2.8 0l-4.3-4.3a8 8 0 1111.4 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span class="font-medium text-ink-800"><?= e(t('%s فروع', count($options))) ?></span>
-            <span class="text-ink-400 text-xs"><?= e(t('بدّل')) ?></span>
+            <span class="text-ink-500 text-xs"><?= e(t('بدّل')) ?></span>
             <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
           </button>
           <div id="gl-sw-pop" class="absolute end-0 top-full mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-ink-200 bg-white shadow-xl z-40 p-2" style="display:none">
-            <input id="gl-sw-q" type="search" class="input !mt-0 mb-2" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" autocomplete="off">
-            <div id="gl-sw-list" class="max-h-80 overflow-y-auto space-y-0.5" role="listbox">
+            <input id="gl-sw-q" type="search" class="input !mt-0 mb-2" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" aria-label="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" autocomplete="off">
+            <div id="gl-sw-list" class="max-h-80 overflow-y-auto space-y-0.5">
               <?php foreach ($options as $o): [$n, $a] = $splitLabel($o['label']); $cur = $loc && $o['key'] === $loc['key']; ?>
-                <a role="option" href="<?= e(url($page, ['loc' => $o['key']])) ?>" data-q="<?= e(mb_strtolower($o['label'])) ?>"
+                <a <?= $cur ? 'aria-current="page"' : '' ?> href="<?= e(url($page, ['loc' => $o['key']])) ?>" data-q="<?= e(mb_strtolower($o['label'])) ?>"
                    class="gl-sw-it flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-ink-50 <?= $cur ? 'bg-brand-50' : '' ?>">
                   <span class="w-9 h-9 shrink-0 rounded-lg <?= $cur ? 'bg-brand-600 text-white' : 'bg-ink-100 text-ink-600' ?> flex items-center justify-center font-bold"><?= e(mb_substr($n, 0, 1)) ?></span>
                   <span class="min-w-0 flex-1"><span class="block text-sm font-medium text-ink-900 truncate"><?= e($n) ?></span><?php if ($a !== ''): ?><span class="block text-xs text-ink-500 truncate"><?= e($a) ?></span><?php endif; ?></span>

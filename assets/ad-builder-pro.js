@@ -19,12 +19,12 @@
       nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
       st = [['campaign', P.s1, 'target', S.campaign, errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', P.review, errs('launch')]],
       done = st.filter(function (x) { return !x[4]; }).length, pct = Math.round(done / 4 * 100);
-    return '<nav class="ab-steps" aria-label="steps"><div class="ab-ring" style="--p:' + pct + '"><b>' + pct + '%</b></div>' + st.map(function (x, i) { var on = LV ? x[0] === 'launch' : cur.t === x[0], ok = !x[4];
-      return '<button type="button" class="ab-step' + (on ? ' on' : '') + (ok ? ' ok' : ' bad') + '" data-step="' + x[0] + '"><span class="ab-si">' + (ok && !on ? '✓' : ic(x[2], 'w-4 h-4')) + '</span><span class="min-w-0 text-start"><small>' + esc(fmt(P.stepN, i + 1)) + '</small><b>' + esc(x[1]) + '</b><em>' + (x[4] ? '<i>' + esc(fmt(P.nErr, x[4])) + '</i>' : esc(x[3])) + '</em></span></button>' + (i < 3 ? '<span class="ab-line' + (ok ? ' ok' : '') + '"></span>' : ''); }).join('') + '</nav>'; }
+    return '<nav class="ab-steps" aria-label="' + esc(P.steps) + '"><div class="ab-ring" style="--p:' + pct + '"><b>' + pct + '%</b></div>' + st.map(function (x, i) { var on = LV ? x[0] === 'launch' : cur.t === x[0], ok = !x[4];
+      return '<button type="button" class="ab-step' + (on ? ' on' : '') + (ok ? ' ok' : ' bad') + '" data-step="' + x[0] + '"' + (on ? ' aria-current="step"' : '') + '><span class="ab-si">' + (ok && !on ? '✓' : ic(x[2], 'w-4 h-4')) + '</span><span class="min-w-0 text-start"><small>' + esc(fmt(P.stepN, i + 1)) + '</small><b>' + esc(x[1]) + '</b><em>' + (x[4] ? '<i>' + esc(fmt(P.nErr, x[4])) + '</i>' : esc(x[3])) + '</em></span></button>' + (i < 3 ? '<span class="ab-line' + (ok ? ' ok' : '') + '"></span>' : ''); }).join('') + '</nav>'; }
   function navBar() { var q = seq(), i = idx(X.sel()), pv = q[i - 1], nx = q[i + 1];
-    return '<div class="ab-nav">' + (pv ? '<button type="button" class="btn-ghost" data-nav="' + (i - 1) + '">' + ic('chevron-right', 'w-4 h-4') + '<span class="truncate max-w-[22ch]">' + esc(label(pv)) + '</span></button>' : '<span></span>') +
+    var RT = document.documentElement.dir === 'rtl'; return '<div class="ab-nav">' + (pv ? '<button type="button" class="btn-ghost" data-nav="' + (i - 1) + '">' + ic(RT ? 'chevron-right' : 'chevron-left', 'w-4 h-4') + '<span class="truncate max-w-[22ch]">' + esc(label(pv)) + '</span></button>' : '<span></span>') +
       '<span class="text-[11px] text-ink-400 tabular-nums">' + (i + 1) + ' / ' + q.length + '</span>' +
-      (nx ? '<button type="button" class="btn-primary" data-nav="' + (i + 1) + '"><span class="truncate max-w-[26ch]">' + esc(fmt(P.next, label(nx))) + '</span>' + ic('chevron-left', 'w-4 h-4') + '</button>' : '<span></span>') + '</div>'; }
+      (nx ? '<button type="button" class="btn-primary" data-nav="' + (i + 1) + '"><span class="truncate max-w-[26ch]">' + esc(fmt(P.next, label(nx))) + '</span>' + ic(RT ? 'chevron-left' : 'chevron-right', 'w-4 h-4') + '</button>' : '<span></span>') + '</div>'; }
   root.addEventListener('click', function (e) { var b = e.target.closest('[data-step]'), n = e.target.closest('[data-nav]'), g = e.target.closest('[data-go],[data-x]'), v;
     if (g && !b && !n) LV = false;
     if (n) return go(seq()[+n.dataset.nav]);
@@ -41,6 +41,9 @@
       if (cur.t === 'ad' && on) st.ads.forEach(function (ad, ai) { h += '<button type="button" class="ab-chip sub' + (cur.a === ai ? ' on' : '') + '" data-go="ad|' + si + '|' + ai + '">' + ic('image', 'w-3.5 h-3.5') + '<span>' + esc(adName(si, ai)) + '</span></button>'; });
       if (cur.t === 'ad' && on && !lk()) h += '<button type="button" class="ab-chip add" data-x="addad|' + si + '">＋ ' + esc(P.s3) + '</button>'; });
     if (cur.t === 'adset' && !lk()) h += '<button type="button" class="ab-chip add" data-x="addset">＋ ' + esc(P.s2) + '</button>';
+    // الشجرة القديمة مخفية: بلا هذين الزرين لا يمكن نسخ مجموعة أو إعلان ولا حذفهما
+    if (!lk()) { var ref = cur.t + '|' + cur.s + '|' + (cur.t === 'ad' ? cur.a : ''), nmx = cur.t === 'ad' ? adName(cur.s, cur.a) : setName(cur.s);
+      h += '<span class="ms-auto flex gap-1"><button type="button" class="ab-chip" data-x="dup|' + ref + '" aria-label="' + esc(S.duplicate + ' ' + nmx) + '">' + ic('copy', 'w-3.5 h-3.5') + '<span>' + esc(S.duplicate) + '</span></button><button type="button" class="ab-chip" data-x="del|' + ref + '" aria-label="' + esc(S.del + ' ' + nmx) + '">' + ic('trash', 'w-3.5 h-3.5') + '<span>' + esc(S.del) + '</span></button></span>'; }
     return h + '</div>'; }
 
   /* ---------- المعاينة الحية ---------- */
@@ -74,9 +77,9 @@
     var pls = PL[D.platform] || [['fb', P.feed]]; if (!place || !pls.some(function (x) { return x[0] === place; })) place = pls[0][0];
     var c = pick(ad); if (vi >= c.n) vi = 0; var w = checks(ad, c);
     box.innerHTML = '<section class="card ab-pv"><div class="flex items-center gap-2 mb-3"><b class="text-sm text-ink-900 me-auto">' + ic('eye', 'w-4 h-4 inline') + ' ' + esc(P.live) + '</b>' +
-      (pls.length > 1 ? '<div class="ab-seg">' + pls.map(function (x) { return '<button type="button" data-pl="' + x[0] + '" class="' + (x[0] === place ? 'on' : '') + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' : '<span class="text-[11px] text-ink-500">' + esc(pls[0][1]) + '</span>') + '</div>' +
+      (pls.length > 1 ? '<div class="ab-seg">' + pls.map(function (x) { return '<button type="button" data-pl="' + x[0] + '" aria-pressed="' + (x[0] === place) + '" class="' + (x[0] === place ? 'on' : '') + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' : '<span class="text-[11px] text-ink-500">' + esc(pls[0][1]) + '</span>') + '</div>' +
       '<div class="ab-stage"><div class="ab-phone' + (place === 'story' || place === 'tt' ? ' tall' : '') + '">' + frame(ad, place) + '</div></div>' +
-      (c.n > 1 ? '<div class="ab-var"><button type="button" data-vi="-1">‹</button><span>' + esc(fmt(P.variant, vi + 1, c.n)) + '</span><button type="button" data-vi="1">›</button></div>' : '') +
+      (c.n > 1 ? '<div class="ab-var"><button type="button" data-vi="-1" aria-label="' + esc(P.prev) + '">‹</button><span>' + esc(fmt(P.variant, vi + 1, c.n)) + '</span><button type="button" data-vi="1" aria-label="' + esc(P.nextV) + '">›</button></div>' : '') +
       (w.length ? '<ul class="ab-warn">' + w.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="ab-good">✓ ' + esc(P.looksGood) + '</p>') + '</section>';
     var car = box.querySelector('[data-car]'); if (car) car.addEventListener('scroll', function () { var k = Math.round(Math.abs(car.scrollLeft) / (car.firstChild.offsetWidth + 8)); box.querySelectorAll('.ab-dots i').forEach(function (d, j) { d.classList.toggle('on', j === k); }); }); }
   root.addEventListener('click', function (e) { var b = e.target.closest('#ab-preview [data-pl]'), v = e.target.closest('#ab-preview [data-vi]');

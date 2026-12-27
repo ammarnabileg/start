@@ -50,37 +50,236 @@ function ab_default_ad(): array
 
 function ab_list(int $wid): array
 {
-    $st = db()->prepare("SELECT id, name, platform, state, updated_at, created_by FROM ad_builds WHERE workspace_id = ? ORDER BY updated_at DESC LIMIT 100");
-    $st->execute([$wid]);
-    return $st->fetchAll();
+    $st = db()->prepare("SELECT id, name, platform, state, progress, updated_at, created_by" . (acc_allowed() === null ? '' : ', data') . " FROM ad_builds WHERE workspace_id = ? ORDER BY updated_at DESC LIMIT 100");
+    $st->execute([$wid]); $out = [];
+    foreach ($st->fetchAll() as $r) {
+        if (isset($r['data'])) { if (!ab_allowed(['data' => json_decode((string)$r['data'], true) ?: []])) continue; unset($r['data']); }
+        $pr = json_decode((string)$r['progress'], true) ?: []; unset($r['progress']);
+        $r['started'] = !empty($pr['done']) || ($pr['inflight'] ?? null) !== null;
+        $out[] = $r;
+    }
+    return $out;
 }
 
+/** هل يُسمح لهذا العضو بحساب هذا المشروع؟ */
+function ab_allowed(array $b): bool { return acc_ok((string)($b['data']['connId'] ?? '')); }
+
+/** بدأ إرسال المشروع إلى المنصة: لا تعديل ولا حذف بعدها */
+function ab_started(array $b): bool { return !in_array($b['state'], ['draft', 'failed'], true) || !empty($b['progress']['done']) || ($b['progress']['inflight'] ?? null) !== null; }
+
+/** تاريخ محلي (datetime-local) بتوقيت الشركة، أو null */
+function ab_date($s): ?DateTime
+{
+    $s = is_string($s) ? trim($s) : ''; if (!preg_match('/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/', $s)) return null;
+    try { return new DateTime($s, new DateTimeZone(site_timezone())); } catch (Throwable $e) { return null; }
+}
+
+/** مدة الحملة بالأيام. 0 = بلا نهاية */
+function ab_days(array $d): int
+{
+    $e = ab_date($d['campaign']['endDate'] ?? ''); if (!$e) return 0;
+    $now = new DateTime('now', new DateTimeZone(site_timezone())); $s = ab_date($d['campaign']['startDate'] ?? ''); if (!$s || $s < $now) $s = $now;
+    return max(1, (int)ceil(($e->getTimestamp() - $s->getTimestamp()) / 86400));
+}
+
+/** كل الميزانيات الفعلية التي ستُرسل: [[المبلغ, النوع], ...] (الحملة وحدها مع CBO، وإلا كل المجموعات) */
+function ab_budgets(array $d): array
+{
+    if (($d['campaign']['budgetLevel'] ?? '') === 'campaign' && ab_caps((string)($d['platform'] ?? ''))['cbo']) return [[(float)($d['campaign']['budget']['amount'] ?? 0), (string)($d['campaign']['budget']['type'] ?? 'daily')]];
+    return array_map(function ($s) { return [(float)($s['budget']['amount'] ?? 0), (string)($s['budget']['type'] ?? 'daily')]; }, array_values((array)($d['adSets'] ?? [])));
+}
 /** نسخ حملة على حسابات تانية (cloneOf): [adAccountId => ['id','name','state']] - عشان مانعملش نسختين لنفس الحساب */
 function ab_copies(int $wid, int $srcId): array
 {
-    $st = db()->prepare("SELECT id, name, state, JSON_UNQUOTE(JSON_EXTRACT(data, '$.adAccountId')) AS acc FROM ad_builds WHERE workspace_id = ? AND JSON_EXTRACT(data, '$.cloneOf') = ?");
+    $st = db()->prepare("SELECT id, name, state, JSON_UNQUOTE(JSON_EXTRACT(data, '$.adAccountId')) AS acc FROM ad_builds WHERE workspace_id = ? AND CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.cloneOf')) AS UNSIGNED) = ?"); // MySQL لا يساوي رقم JSON بالنص المُرسل، فكانت النسخ الموجودة لا تظهر
     $st->execute([$wid, $srcId]);
     $out = []; foreach ($st->fetchAll() as $r) $out[(string)$r['acc']] = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'state' => (string)$r['state']];
     return $out;
 }
 
-/** الميزانية الأساسية: ميزانية الحملة لو على مستوى الحملة، وإلا ميزانية أول مجموعة */
+/** إجمالي الصرف اليومي المتوقع: مجموع كل المجموعات لا أولاها، والإجمالية تُقسم على الأيام. يعتمد عليه حد الصرف في الإطلاق الآلي */
 function ab_main_budget(array $d): float
 {
-    if (($d['campaign']['budgetLevel'] ?? '') === 'campaign') return (float)($d['campaign']['budget']['amount'] ?? 0);
-    return (float)($d['adSets'][0]['budget']['amount'] ?? 0);
+    $n = 0.0; $days = max(1, ab_days($d) ?: 1);
+    foreach (ab_budgets($d) as [$a, $t]) $n += $t === 'lifetime' ? $a / $days : $a;
+    return round($n, 2);
 }
 
-/** تغيير ميزانية نسخة: كل الميزانيات بتتضرب في نفس النسبة (المجموعات بتحافظ على نسبها لبعض) */
+/** مجموع المبالغ كما أُدخلت (لتعديل ميزانية النسخ) */
+function ab_total_budget(array $d): float { return round(array_sum(array_column(ab_budgets($d), 0)), 3); }
+
+/** تغيير ميزانية نسخة: المبلغ هو الإجمالي، ويُوزع على المجموعات بنسبها */
 function ab_scale_budget(array $d, float $amount): array
 {
-    $main = ab_main_budget($d); if ($amount <= 0) return $d;
-    $r = $main > 0 ? $amount / $main : null;
-    $set = function ($v) use ($r, $amount) { return $r === null ? $amount : round((float)$v * $r, 2); };
-    if (isset($d['campaign']['budget']['amount']) && ($d['campaign']['budget']['amount'] !== '' || ($d['campaign']['budgetLevel'] ?? '') === 'campaign')) $d['campaign']['budget']['amount'] = $set($d['campaign']['budget']['amount'] ?: 0);
-    foreach ((array)($d['adSets'] ?? []) as $i => $st) if (isset($st['budget']) && (($st['budget']['amount'] ?? '') !== '' || ($d['campaign']['budgetLevel'] ?? '') !== 'campaign')) $d['adSets'][$i]['budget']['amount'] = $set($st['budget']['amount'] ?: 0);
+    if ($amount <= 0) return $d;
+    $cbo = ($d['campaign']['budgetLevel'] ?? '') === 'campaign' && ab_caps((string)($d['platform'] ?? ''))['cbo'];
+    if ($cbo) { $d['campaign']['budget']['amount'] = $amount; return $d; }
+    $dec = ads_cur_decimals((string)($d['currency'] ?? '')); $w = array_column(ab_budgets($d), 0);
+    if (array_sum($w) <= 0) $w = array_values((array)($d['shares'] ?? [])); // نسخة بعملة أخرى: النِّسب محفوظة والمبالغ فارغة
+    if (count($w) !== count((array)$d['adSets']) || array_sum($w) <= 0) $w = array_fill(0, count((array)$d['adSets']), 1);
+    $left = $amount; $sum = array_sum($w); $n = count($w); $k = 0;
+    foreach ($d['adSets'] as $i => $st) { $v = $k === $n - 1 ? round($left, $dec) : floor($amount * $w[$k] / $sum * pow(10, $dec)) / pow(10, $dec); $left -= $v; $d['adSets'][$i]['budget']['amount'] = $v; $k++; }
     return $d;
 }
+
+/** يفرغ المبالغ ويحفظ نسبها (عند النسخ إلى حساب بعملة أخرى: 500 جنيه ليست 500 دولار) */
+function ab_blank_budget(array $d): array
+{
+    $d['shares'] = array_column(array_map(function ($s) { return [(float)($s['budget']['amount'] ?? 0)]; }, array_values((array)$d['adSets'])), 0);
+    $d['campaign']['budget']['amount'] = ''; $d['campaign']['bidAmount'] = '';
+    foreach ((array)$d['adSets'] as $i => $s) $d['adSets'][$i]['budget']['amount'] = '';
+    return $d;
+}
+
+/** شكل المشروع القادم من المتصفح: الحقول المعروفة فقط وبأنواعها. الحساب والعملة والنسخة تبقى من المحفوظ */
+function ab_clean(array $in, array $old): array
+{
+    $def = ab_default_data((string)$old['platform'], '', '', '', ''); $str = function ($v, int $n = 5000) { return is_scalar($v) ? mb_substr(trim((string)$v), 0, $n) : ''; };
+    $bud = function ($b) use ($str) { return ['amount' => is_scalar($b['amount'] ?? '') ? (is_string($b['amount'] ?? '') ? $str($b['amount'] ?? '', 30) : $b['amount']) : '', 'type' => ($b['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily']; };
+    $c = array_intersect_key((array)($in['campaign'] ?? []), $def['campaign']) + $def['campaign'];
+    foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'status' => 10] as $k => $n) $c[$k] = $str($c[$k], $n);
+    $c['budget'] = $bud((array)$c['budget']); $c['specialAdCategories'] = array_values(array_filter((array)$c['specialAdCategories'], 'is_string'));
+    $sets = []; $dt = $def['adSets'][0]['targeting'];
+    foreach (array_slice(array_values(array_filter((array)($in['adSets'] ?? []), 'is_array')), 0, 50) as $s) {
+        $t = array_intersect_key((array)($s['targeting'] ?? []), $dt) + $dt;
+        foreach ($t as $k => $v) { if (is_array($dt[$k])) $t[$k] = array_slice(array_values((array)$v), 0, 250); elseif (!is_scalar($v)) $t[$k] = $dt[$k]; }
+        $ads = [];
+        foreach (array_slice(array_values(array_filter((array)($s['ads'] ?? []), 'is_array')), 0, 50) as $a) {
+            $da = ab_default_ad(); $x = array_intersect_key($a, $da) + $da;
+            foreach ($da as $k => $v) $x[$k] = is_array($v) ? array_slice(array_values((array)$x[$k]), 0, 10) : $str($x[$k]);
+            $x['headlines'] = array_map($str, $x['headlines']); $x['bodies'] = array_map($str, $x['bodies']);
+            $x['cards'] = array_map(function ($cd) use ($str) { $o = []; foreach (['imageUrl', 'linkUrl', 'headline', 'description'] as $k) $o[$k] = $str(is_array($cd) ? ($cd[$k] ?? '') : '', 2000); return $o; }, $x['cards']);
+            if (is_array($a['art'] ?? null)) $x['art'] = array_map($str, array_intersect_key($a['art'], array_flip(['concept', 'composition', 'palette', 'overlay', 'prompt'])));
+            if (isset($a['angle'])) $x['angle'] = $str($a['angle'], 200);
+            $ads[] = $x;
+        }
+        $sets[] = ['id' => $str($s['id'] ?? '', 20), 'name' => $str($s['name'] ?? '', 200), 'budget' => $bud((array)($s['budget'] ?? [])), 'optimizationGoal' => $str($s['optimizationGoal'] ?? '', 60), 'targeting' => $t, 'ads' => $ads];
+    }
+    return array_merge($old, ['campaign' => $c, 'adSets' => $sets]);
+}
+
+/** إطلاق توقف في منتصفه: يُسمح بتصحيح ما لم يُنشأ بعد فقط. ما أُنشئ على المنصة وترتيب الخطوات يبقيان كما هما. null = تغيّر الهيكل */
+function ab_merge_partial(array $new, array $old, array $done): ?array
+{
+    $plan = ab_plan($old); if (ab_plan($new) != $plan) return null;
+    $new['campaign'] = $old['campaign'];
+    foreach ($done as $i) { $s = $plan[$i] ?? null; if (!isset($s['si'])) continue; $si = $s['si'];
+        if (!isset($s['ai'])) { $new['adSets'][$si] = $old['adSets'][$si]; continue; }
+        if ($s['ai'] === 0) $new['adSets'][$si] = ['ads' => $new['adSets'][$si]['ads']] + $old['adSets'][$si];
+        $new['adSets'][$si]['ads'][$s['ai']] = $old['adSets'][$si]['ads'][$s['ai']]; }
+    return $new;
+}
+
+/** فحص الخادم قبل الإطلاق: لا نعتمد على فحص المتصفح. يرجع قائمة أخطاء. $only = أرقام المجموعات الباقية عند استكمال إطلاق توقف */
+function ab_errors(array $d, ?array $only = null): array
+{
+    $S = ab_strings(); $C = ab_caps((string)$d['platform']); $c = $d['campaign']; $cur = (string)($d['currency'] ?? ''); $E = [];
+    $https = function ($u) { return is_string($u) && filter_var($u, FILTER_VALIDATE_URL) && stripos($u, 'https://') === 0; };
+    $cbo = $C['cbo'] && ($c['budgetLevel'] ?? '') === 'campaign'; $min = $cur === 'USD' ? (float)$C['minDaily'] : 0.0; $days = ab_days($d); // الحد الأدنى المعروف بالدولار فقط
+    $bud = function (array $b, string $w) use (&$E, $cur, $C, $min, $c, $days, $S) {
+        $ty = (string)($b['type'] ?? 'daily'); if (!in_array($ty, $C['budgetTypes'], true)) { $E[] = $w . t('نوع الميزانية غير مدعوم على هذه المنصة'); return; }
+        $n = ads_amount($b['amount'] ?? '', $cur, $er, $ty === 'daily' ? $min : $min * max(1, $days)); if ($n === null) $E[] = $w . t('الميزانية: %s', $er);
+        if ($ty === 'lifetime' && ($c['endDate'] ?? '') === '') $E[] = $w . t('الميزانية الإجمالية محتاجة تاريخ نهاية.');
+    };
+    if (trim((string)$c['name']) === '') $E[] = $S['iName'];
+    if (!in_array($c['goal'], $C['goals'], true)) $E[] = $S['iGoal'];
+    if ($cbo) $bud($c['budget'], '');
+    $now = new DateTime('now', new DateTimeZone(site_timezone())); $s = ab_date($c['startDate']); $e = ab_date($c['endDate']);
+    if (($c['startDate'] !== '' && !$s) || ($c['endDate'] !== '' && !$e)) $E[] = t('صيغة التاريخ غير صحيحة.');
+    if ($e && $e <= $now) $E[] = t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'); elseif ($e && $s && $e <= $s) $E[] = $S['iDates'];
+    if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true) && ads_amount($c['bidAmount'], $cur) === null) $E[] = $S['iBid'];
+    if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS' && !((float)$c['roasFloor'] > 0)) $E[] = $S['iRoas'];
+    if ($only !== null) $E = []; // الحملة نفسها أُنشئت بالفعل
+    if (!$d['adSets']) $E[] = $S['iNoSets'];
+    foreach ($d['adSets'] as $si => $st) {
+        if ($only !== null && !in_array($si, $only, true)) continue;
+        $w = (trim((string)$st['name']) ?: t('مجموعة %s', $si + 1)) . ': '; $tg = $st['targeting'];
+        if (!$cbo) $bud($st['budget'], $w);
+        if (empty($tg['countries']) && empty($tg['regions']) && empty($tg['cities'])) $E[] = $w . $S['iGeo'];
+        if (array_diff((array)($tg['countries'] ?? []), ads_iso())) $E[] = $w . $S['iGeo'];
+        if (!$st['ads']) $E[] = $w . $S['iNoAds'];
+        if ($C['multiAds'] === 'creatives' && $C['maxAdsPerSet'] && count($st['ads']) > $C['maxAdsPerSet']) $E[] = $w . t('المنصة دي بتقبل %s إعلان بس في المجموعة', $C['maxAdsPerSet']);
+        foreach (array_slice($st['ads'], 0, $C['multiAds'] === 'none' ? 1 : 50) as $ai => $ad) {
+            $x = $w . (trim((string)$ad['name']) ?: t('إعلان %s', $ai + 1)) . ': ';
+            if (trim((string)$ad['body']) === '' && !array_filter((array)$ad['bodies'])) $E[] = $x . $S['iBody'];
+            foreach (array_merge([$ad['headline']], (array)$ad['headlines']) as $h) if (mb_strlen((string)$h) > $C['maxHeadline']) { $E[] = $x . t('العنوان أطول من %s حرف', $C['maxHeadline']); break; }
+            if ($C['maxBody'] && mb_strlen((string)$ad['body']) > $C['maxBody']) $E[] = $x . t('النص أطول من %s حرف', $C['maxBody']);
+            if (!in_array($ad['format'], $C['formats'], true)) $E[] = $x . t('شكل الإعلان غير مدعوم على هذه المنصة');
+            if ($ad['format'] === 'image' && !$https($ad['imageUrl'])) $E[] = $x . $S['iImg'];
+            if ($ad['format'] === 'video' && !$https($ad['videoUrl'])) $E[] = $x . $S['iVid'];
+            if ($ad['format'] === 'carousel') { if (count((array)$ad['cards']) < 2) $E[] = $x . $S['iCards']; else foreach ($ad['cards'] as $cd) if (!$https($cd['imageUrl'] ?? '') || (($cd['linkUrl'] ?? '') !== '' && !$https($cd['linkUrl']))) { $E[] = $x . t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'); break; } }
+            $noLink = $c['goal'] === 'lead_generation' || in_array($ad['cta'], ['MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW'], true) || !empty($ad['leadGenFormId']);
+            if (($ad['linkUrl'] !== '' || !$noLink) && !$https($ad['linkUrl'])) $E[] = $x . $S['iLink'];
+            if ($c['goal'] === 'lead_generation' && $C['leadForm'] && empty($ad['leadGenFormId'])) $E[] = $x . $S['iLeadForm'];
+        }
+    }
+    return $E;
+}
+
+/** روابط الصور المحفوظة داخل المنصة لا تفتحها منصة الإعلانات: نستبدلها برابط عام قبل الإرسال */
+function ab_public_media(array $set, Zernio $z, int $wid, int $id): array
+{
+    $fix = function ($u) use ($z, $wid, $id) { return is_string($u) && strpos($u, base_url() . '/') === 0 && preg_match('/[?&]p=media&(?:\w+=\w+&)*file=(\d+)/', $u, $m) ? media_public_url($z, $wid, (int)$m[1], 'ad', (string)$id) : $u; };
+    foreach ($set['ads'] as $i => $a) {
+        foreach (['imageUrl', 'videoUrl', 'thumbnailUrl'] as $k) $set['ads'][$i][$k] = $fix($a[$k] ?? '');
+        foreach ((array)($a['cards'] ?? []) as $j => $c) $set['ads'][$i]['cards'][$j]['imageUrl'] = $fix($c['imageUrl'] ?? '');
+    }
+    return $set;
+}
+
+/**
+ * الخطوة التالية من الإطلاق. طريق واحد للصفحة وللمساعد: حجز ذري قبل الإرسال، فلا يرسل طلبان الخطوة نفسها ولو ضُغط الزر مرتين أو من جهازين.
+ * يرجع ['ok', 'finished', 'unknown', 'busy', 'step', 'error', 'warn', 'progress']
+ */
+function ab_launch_next(Zernio $z, int $wid, int $id, ?float $cap = null): array
+{
+    $b = ab_get($wid, $id); if (!$b || !ab_allowed($b)) return ['ok' => false, 'error' => t('المشروع مش موجود')];
+    $pr = $b['progress'] ?: ['ids' => ['campaign' => null, 'sets' => []], 'done' => [], 'inflight' => null, 'errors' => [], 'log' => []];
+    if (($pr['inflight'] ?? null) !== null) {
+        if ($b['state'] === 'launching' && time() - (int)($pr['at'] ?? 0) < 180) return ['ok' => false, 'busy' => true, 'error' => t('الإطلاق يعمل الآن من نافذة أخرى. انتظر لحظات ثم حدّث الصفحة.')];
+        return ['ok' => false, 'unknown' => true, 'step' => $pr['inflight'], 'error' => t('خطوة أُرسلت ولم يصل ردها. افتح صفحة الحملات وتأكد هل أُنشئت قبل أن تكمل، حتى لا تتكرر.')];
+    }
+    $d = $b['data'];
+    // حد الصرف يُفحص هنا مع كل خطوة: قد يغيّر زميل الميزانية بعد أن وافق المستخدم على الحد
+    if ($cap !== null && ab_main_budget($d) > $cap + 0.001) return ['ok' => false, 'error' => t('لم تُطلق الحملة: ميزانيتها اليومية %s أكبر من الحد المسموح %s.', ads_money(ab_main_budget($d), (string)$d['currency']), ads_money($cap, (string)$d['currency']))];
+    if (empty($pr['done'])) {
+        if ($er = ab_errors($d)) return ['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5)) . (count($er) > 5 ? "\n+" . (count($er) - 5) : '')];
+        try { $tg = ads_target(ads_usable_accounts($z, ads_connections($z)), (string)$d['connId'], (string)$d['adAccountId']); } catch (Throwable $ex) { return ['ok' => false, 'error' => ads_err($ex)]; }
+        if (!$tg) return ['ok' => false, 'error' => t('حساب الإعلانات غير متاح لك أو متوقف.')];
+        $real = (string)($tg['acc']['currency'] ?? ''); if ($real !== '' && $real !== (string)$d['currency']) return ['ok' => false, 'error' => t('عملة الحساب الآن %s بينما كُتبت الميزانية بـ %s. أنشئ مشروعًا جديدًا على هذا الحساب.', $real, (string)$d['currency'])];
+    }
+    else { $only = []; foreach (ab_plan($d) as $k => $x) if (!in_array($k, (array)$pr['done'], true) && isset($x['si'])) $only[] = $x['si']; if ($er = ab_errors($d, $only)) return ['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5))]; }
+    $plan = ab_plan($d); $i = null; foreach ($plan as $k => $x) if (!in_array($k, (array)$pr['done'], true)) { $i = $k; break; }
+    if ($i === null) { ab_set_progress($wid, $id, 'launched', $pr); return ['ok' => true, 'finished' => true, 'progress' => $pr]; }
+    $pr['inflight'] = $i; $pr['at'] = time();
+    if (!ab_claim($wid, $id, $b, $pr)) return ['ok' => false, 'busy' => true, 'error' => t('الإطلاق يعمل الآن من نافذة أخرى. انتظر لحظات ثم حدّث الصفحة.')];
+    ignore_user_abort(true); // إغلاق الصفحة لا يقطع تسجيل النتيجة
+    $d = ab_get($wid, $id)['data']; // الحفظ مقفول منذ الحجز: نقرأ آخر نسخة محفوظة
+    if ($d != $b['data']) { $pr['inflight'] = null; ab_set_progress($wid, $id, $b['state'], $b['progress']); return ['ok' => false, 'error' => t('تغيّرت الحملة أثناء الإطلاق. راجعها ثم حاول مرة أخرى.')]; }
+    try {
+        if (isset($plan[$i]['si'])) { try { $d['adSets'][$plan[$i]['si']] = ab_public_media($d['adSets'][$plan[$i]['si']], $z, $wid, $id); } catch (Throwable $me) { throw new RuntimeException(t('تعذّر رفع صورة الإعلان: %s', ads_err($me))); } }
+        [, $warn, $pr['ids']] = ab_run_step($z, $d, $plan[$i], (array)($pr['ids'] ?? []) + ['campaign' => null, 'sets' => []]);
+        $pr['done'][] = $i; unset($pr['errors'][$i]); $pr['log'][] = ['i' => $i, 't' => date('H:i:s'), 'warn' => $warn]; $pr['inflight'] = null;
+        $fin = count($pr['done']) >= count($plan); ab_set_progress($wid, $id, $fin ? 'launched' : 'launching', $pr);
+        log_activity('ads.builder_step', $id . ' #' . $i . ($i === 0 ? ' ' . $b['name'] . ' ' . ab_main_budget($d) . ' ' . $d['currency'] . '/day ' . $d['adAccountId'] : ''));
+        return ['ok' => true, 'step' => $i, 'warn' => $warn, 'finished' => $fin, 'progress' => $pr];
+    } catch (Throwable $ex) {
+        $unk = $ex instanceof AbCreatedNoId || ads_unknown($ex); $msg = $ex instanceof AbCreatedNoId ? $ex->getMessage() : ads_err($ex, true);
+        $pr['inflight'] = $unk ? $i : null; $pr['errors'][$i] = $msg; ab_set_progress($wid, $id, 'failed', $pr);
+        return ['ok' => false, 'unknown' => $unk, 'step' => $i, 'error' => $msg, 'progress' => $pr];
+    }
+}
+
+/** حجز الخطوة: ينجح لطلب واحد فقط، لأن الشرط هو الحالة التي قرأها هذا الطلب */
+function ab_claim(int $wid, int $id, array $b, array $pr): bool
+{
+    $st = db()->prepare("UPDATE ad_builds SET state = 'launching', progress = ? WHERE workspace_id = ? AND id = ? AND state = ? AND COALESCE(progress, '') = ?");
+    $st->execute([json_encode($pr, JSON_UNESCAPED_UNICODE), $wid, $id, $b['state'], (string)$b['progress_raw']]);
+    return $st->rowCount() === 1;
+}
+
+/** بصمة نسخة البيانات: حفظ من نافذة قديمة لا يمحو تعديل زميل */
+function ab_rev(string $json): string { return substr(sha1($json), 0, 12); }
 
 function ab_get_raw(int $wid, int $id): ?array
 {
@@ -88,6 +287,7 @@ function ab_get_raw(int $wid, int $id): ?array
     $st->execute([$wid, $id]);
     $r = $st->fetch();
     if (!$r) return null;
+    $r['rev'] = ab_rev((string)$r['data']); $r['progress_raw'] = (string)$r['progress'];
     $r['data'] = json_decode((string)$r['data'], true) ?: [];
     $r['progress'] = $r['progress'] ? (json_decode((string)$r['progress'], true) ?: null) : null;
     return $r;
@@ -109,11 +309,15 @@ function ab_create(int $wid, array $data, string $name): int
     return (int)db()->lastInsertId();
 }
 
-function ab_save(int $wid, int $id, array $data): void
+/** يحفظ المشروع ما لم يبدأ إطلاقه. يرجع بصمة النسخة الجديدة، أو '' إن كان مقفولًا */
+function ab_save(int $wid, int $id, array $data, bool $partial = false): string
 {
-    $name = trim((string)($data['campaign']['name'] ?? '')) ?: t('حملة بدون اسم');
-    $st = db()->prepare("UPDATE ad_builds SET name = ?, data = ? WHERE workspace_id = ? AND id = ? AND state IN ('draft','failed')");
-    $st->execute([mb_substr($name, 0, 200), json_encode($data, JSON_UNESCAPED_UNICODE), $wid, $id]);
+    $name = trim((string)($data['campaign']['name'] ?? '')) ?: t('حملة بدون اسم'); $js = json_encode($data, JSON_UNESCAPED_UNICODE); if ($js === false) return '';
+    $w = "workspace_id = ? AND id = ? AND state IN ('draft','failed') AND (progress IS NULL OR progress = '' OR (progress LIKE '%\"done\":[]%' AND progress LIKE '%\"inflight\":null%'))"; // الإطلاق قد يبدأ بين القراءة والحفظ
+    if ($partial) $w = "workspace_id = ? AND id = ? AND state = 'failed' AND progress LIKE '%\"inflight\":null%'"; // استكمال إطلاق توقف
+    $st = db()->prepare("UPDATE ad_builds SET name = ?, data = ? WHERE $w"); $st->execute([mb_substr($name, 0, 200), $js, $wid, $id]);
+    if (!$st->rowCount()) { $q = db()->prepare("SELECT data FROM ad_builds WHERE $w"); $q->execute([$wid, $id]); if ((string)$q->fetchColumn() !== $js) return ''; } // لا تغيير ≠ مقفول
+    return ab_rev($js);
 }
 
 function ab_set_progress(int $wid, int $id, string $state, ?array $progress): void
@@ -248,7 +452,7 @@ function ab_strings(): array
             'arabic' => t('الجمهور في دولة عربية ولا يوجد نص عربي: الإعلانات العربية (بلهجة السوق) تحقق تفاعلًا أعلى في المنطقة.'),
             'afterLaunch' => t('بعد الإطلاق: لا تحكم قبل 7 أيام (مرحلة التعلّم)، وزِد الميزانية بنحو 20% كل بضعة أيام، وقِس تكلفة العميل المؤهَّل لا تكلفة أي عميل.'),
         ],
-        'back' => t('→ المشاريع'), 'untitled' => t('حملة بدون اسم'), 'lockedTag' => t('اتطلقت - للعرض بس'), 'autosave' => t('بيتحفظ لوحده'), 'saving' => t('بيحفظ...'), 'savedAt' => t('اتحفظ %s'), 'saveErr' => t('ما اتحفظش، هنجرب تاني'),
+        'back' => (is_rtl() ? '→ ' : '← ') . t('المشاريع'), 'untitled' => t('حملة بدون اسم'), 'lockedTag' => t('اتطلقت - للعرض بس'), 'autosave' => t('بيتحفظ لوحده'), 'saving' => t('بيحفظ...'), 'savedAt' => t('اتحفظ %s'), 'saveErr' => t('ما اتحفظش، هنجرب تاني'),
         'campaign' => t('الحملة'), 'adset' => t('المجموعة الإعلانية'), 'ad' => t('الإعلان'), 'setN' => t('مجموعة %s'), 'adN' => t('إعلان %s'), 'addSet' => t('مجموعة إعلانية'), 'addAd' => t('إعلان'), 'duplicate' => t('نسخ'), 'del' => t('امسح'),
         'delQ' => t('تمسح ده؟'), 'copySuffix' => t('(نسخة)'), 'campName' => t('اسم الحملة'), 'goal' => t('الهدف'), 'budgetBid' => t('الميزانية والمزايدة'), 'schedule' => t('المواعيد والفئات الخاصة'),
         'cbo' => t('ميزانية على الحملة (CBO)'), 'abo' => t('ميزانية لكل مجموعة (ABO)'), 'cboHint' => t('المنصة بتوزع الميزانية على المجموعات حسب الأداء. الأنسب لما تكون عارف الجمهور الكسبان.'),
@@ -283,7 +487,7 @@ function ab_strings(): array
             'VIEW_QUOTE' => t('شوف العرض'), 'APPLY' => t('قدّم'), 'WATCH_NOW' => t('شاهد الآن')],
         'summary' => t('الملخص'), 'structure' => t('الهيكل'), 'structTxt' => t('%s مجموعة · %s إعلان'), 'dailyTotal' => t('الميزانية اليومية'), 'monthly' => t('تقريبًا في الشهر'),
         'checks' => t('الفحص'), 'nErr' => t('%s لازم يتصلح'), 'allOk' => t('جاهزة'), 'noIssues' => t('مفيش ملاحظات.'), 'noRes' => t('مفيش نتايج'), 'searching' => t('بيدوّر...'), 'searchErr' => t('البحث فشل'),
-        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية من غير تاريخ نهاية بتخلص بعد 7 أيام'), 'iDates' => t('تاريخ النهاية قبل البداية'),
+        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'iPast' => t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'), 'iMinDaily' => t('أقل ميزانية يومية على هذه المنصة %s'), 'iAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'), 'iBodyLen' => t('النص أطول من %s حرف'), 'iCardMedia' => t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'), 'lifeTotal' => t('الإجمالي الثابت'), 'forDays' => t('خلال %s يوم'), 'partOnly' => t('أُنشئ جزء من هذه الحملة على المنصة. يمكنك تصحيح المجموعات والإعلانات الباقية فقط، دون إضافة أو حذف.'), 'conflict' => t('عُدّلت هذه الحملة من نافذة أخرى. حدّث الصفحة لترى آخر نسخة، ولن نحفظ فوقها.'), 'audErr' => t('تعذّر جلب الجماهير المخصصة'), 'kept' => t('جمهور محفوظ'), 'ok' => t('تم'), 'cancel' => t('إلغاء'), 'iDates' => t('تاريخ النهاية قبل البداية'),
         'iBid' => t('حط المبلغ المستهدف للمزايدة'), 'iRoas' => t('حط أقل عائد مقبول'), 'iNoSets' => t('ضيف مجموعة إعلانية واحدة على الأقل'), 'iSetBudget' => t('حط ميزانية للمجموعة'), 'iGeo' => t('اختار دولة أو مدينة'),
         'iNarrowAge' => t('السن ضيق جدًا، الإعلان ممكن ما يوصلش'), 'iNoAds' => t('ضيف إعلان واحد على الأقل'), 'iMaxAds' => t('المنصة دي بتقبل %s إعلان بس في المجموعة'), 'iBody' => t('اكتب نص الإعلان'),
         'iHeadLen' => t('العنوان أطول من %s حرف'), 'iImg' => t('حط رابط صورة يبدأ بـ https'), 'iVid' => t('حط رابط الفيديو'), 'iCards' => t('الكاروسيل محتاج كارتين على الأقل'), 'iLink' => t('حط رابط يبدأ بـ https://'),
@@ -301,7 +505,7 @@ function ab_strings(): array
             'dailyReach' => t('حوالي %s في اليوم'), 'notReady' => t('(تقدير مبدئي)'), 'noReach' => t('المنصة دي مش بتدي تقدير للوصول قبل الإطلاق.'), 'netErr' => t('الاتصال وقع')],
         'launch' => ['title' => t('الإطلاق'), 'stCamp' => t('إنشاء الحملة "%s"'), 'stSet' => t('إنشاء "%s" وأول إعلان'), 'stSetAds' => t('إنشاء "%s" و%s إعلان'), 'stAd' => t('إضافة "%s" لـ "%s"'),
             'pausedNote' => t('كل حاجة بتتعمل متوقفة. بعد ما تراجعها على المنصة، شغّلها من صفحة الحملات.'), 'validate' => t('افحص على المنصة (من غير إنشاء)'), 'validating' => t('بيفحص...'), 'vOk' => t('المنصة قبلتها'),
-            'confirm' => t('موافق إن %s خطوة هتتبعت للمنصة وهتعمل الحملة متوقفة.'), 'go' => t('اطلق الحملة (متوقفة)'), 'resume' => t('كمّل الإطلاق من حيث وقف'), 'fixFirst' => t('صلّح الأخطاء الحمرا الأول.'),
+            'confirm' => t('أوافق على إرسال %s خطوة إلى المنصة. ستُنشأ الحملة متوقفة، وميزانيتها عند التشغيل: %s'), 'spDay' => t('%s يوميًا'), 'spLife' => t('%s إجمالي'), 'resetErr' => t('تعذّر فتح الخطوة. حدّث الصفحة.'), 'go' => t('اطلق الحملة (متوقفة)'), 'resume' => t('كمّل الإطلاق من حيث وقف'), 'fixFirst' => t('صلّح الأخطاء الحمرا الأول.'),
             'done' => t('الحملة اتعملت على المنصة ومتوقفة.'), 'openCamps' => t('افتح الحملات'), 'noPerm' => t('الإطلاق لصاحب صلاحية الصرف.'), 'lastQ' => t('هنبعت الحملة للمنصة دلوقتي (متوقفة، من غير صرف). نكمل؟'),
             'unknown' => t('فيه خطوة اتبعتت وما وصلش ردها. اتأكد من صفحة الحملات هي اتعملت ولا لأ.'), 'markRetry' => t('اتأكدت إنها ما اتعملتش، جرّب تاني'), 'markRetryQ' => t('متأكد إنها ما اتعملتش على المنصة؟ لو اتعملت هتتكرر.'),
             'netErr' => t('الاتصال وقع. هنحمّل الصفحة عشان نشوف وصلنا لفين.'), 'skipped' => t('المنصة دي إعلان واحد بس في كل مجموعة: %s إعلان زيادة مش هيتبعت.')],
@@ -344,7 +548,7 @@ function ab_brand_visual(): string
 /** تطبيع استهداف جاية من الـ AI: أسماء الدول → ISO2، أعمار/جنس صالحة، اهتمامات نصية نظيفة */
 function ab_normalize_targeting(array $t): array
 {
-    $valid = function_exists('countries') ? array_change_key_case(countries(), CASE_UPPER) : [];
+    $valid = array_flip(ads_iso()); // كل دول العالم، لا دول دليل الشركة وحدها: وإلا حُذفت أمريكا وألمانيا من الاقتراح بصمت
     $cc = [];
     foreach ((array)($t['countries'] ?? []) as $c) {
         $c = trim((string)$c); if ($c === '') continue;
@@ -391,7 +595,8 @@ function ab_targeting(array $tg, string $p): array
         $o['ageMin'] = max($p === 'tiktok' ? 18 : 13, (int)($tg['ageMin'] ?? 18)); $o['ageMax'] = min(65, (int)($tg['ageMax'] ?? 65));
         if ($p !== 'tiktok' && ($tg['gender'] ?? 'all') !== 'all') $o['gender'] = $tg['gender'];
     }
-    if (!empty($tg['interests'])) $o['interests'] = array_map(function ($x) { return ['id' => (string)$x['id'], 'name' => (string)$x['name']]; }, $tg['interests']);
+    $tg['interests'] = array_filter((array)($tg['interests'] ?? []), function ($x) { return is_array($x) && !empty($x['id']); });
+    if ($tg['interests']) $o['interests'] = array_map(function ($x) { return ['id' => (string)$x['id'], 'name' => (string)$x['name']]; }, array_values($tg['interests']));
     // اللغات والجماهير (المخصصة/المشابهة): include + exclude
     $ids = function ($l) { return array_values(array_filter(array_map(function ($x) { return is_array($x) ? (string)($x['id'] ?? '') : (string)$x; }, (array)$l))); };
     if (!empty($tg['languages']) && in_array($p, ['meta', 'linkedin', 'google'], true)) $o['languages'] = array_values(array_map('strval', (array)$tg['languages']));
@@ -442,15 +647,16 @@ function ab_creative(array $ad, array $C, string $goal, string $p = ''): array
 /** جسم الطلب لخطوة. $ids = ['campaign' => ..., 'sets' => [si => adSetId]] */
 function ab_payload(array $d, array $step, array $ids, bool $validate = false): array
 {
-    $p = (string)$d['platform']; $C = ab_caps($p); $c = $d['campaign']; $cbo = $C['cbo'] && $c['budgetLevel'] === 'campaign';
+    $p = (string)$d['platform']; $C = ab_caps($p); $c = $d['campaign']; $amt = function ($v) use ($d) { return (float)ads_amount($v, (string)$d['currency']); }; $cbo = $C['cbo'] && $c['budgetLevel'] === 'campaign';
     $base = ['accountId' => (string)$d['connId'], 'adAccountId' => (string)$d['adAccountId']];
-    $bid = function () use ($c, $C) { $o = []; if (count($C['bid']) > 1 && ($c['bidStrategy'] ?? '') !== '' && $c['bidStrategy'] !== 'LOWEST_COST_WITHOUT_CAP') { $o['bidStrategy'] = $c['bidStrategy']; if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true)) $o['bidAmount'] = (float)$c['bidAmount']; if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS') $o['roasAverageFloor'] = (float)$c['roasFloor']; } return $o; };
-    $dates = array_filter(['startDate' => $c['startDate'] ? date('c', strtotime($c['startDate'])) : '', 'endDate' => $c['endDate'] ? date('c', strtotime($c['endDate'])) : '']);
+    $bid = function () use ($c, $C, $amt) { $o = []; if (count($C['bid']) > 1 && ($c['bidStrategy'] ?? '') !== '' && $c['bidStrategy'] !== 'LOWEST_COST_WITHOUT_CAP') { $o['bidStrategy'] = $c['bidStrategy']; if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true)) $o['bidAmount'] = $amt($c['bidAmount']); if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS') $o['roasAverageFloor'] = (float)$c['roasFloor']; } return $o; };
+    $ds = ab_date($c['startDate']); $de = ab_date($c['endDate']); // بتوقيت الشركة لا الخادم
+    $dates = array_filter(['startDate' => $ds && $ds->getTimestamp() > time() ? $ds->format(DATE_ATOM) : '', 'endDate' => $de ? $de->format(DATE_ATOM) : '']);
     if ($step['k'] === 'campaign') {
         $o = $base + ['name' => (string)$c['name'], 'goal' => (string)$c['goal'], 'status' => 'PAUSED'];
-        if ($cbo) $o += ['budgetAmount' => (float)$c['budget']['amount'], 'budgetType' => $c['budget']['type']] + $bid();
+        if ($cbo) $o += ['budgetAmount' => $amt($c['budget']['amount']), 'budgetType' => $c['budget']['type']] + $bid();
         if (!empty($c['specialAdCategories'])) $o['specialAdCategories'] = array_values($c['specialAdCategories']);
-        if ($p === 'x' || $p === 'openai') $o += ['budgetAmount' => (float)($cbo ? $c['budget']['amount'] : ($d['adSets'][0]['budget']['amount'] ?? 0)), 'budgetType' => $cbo ? $c['budget']['type'] : ($d['adSets'][0]['budget']['type'] ?? 'daily')];
+        if ($p === 'x' || $p === 'openai') $o += ['budgetAmount' => $amt($cbo ? $c['budget']['amount'] : ($d['adSets'][0]['budget']['amount'] ?? 0)), 'budgetType' => $cbo ? $c['budget']['type'] : ($d['adSets'][0]['budget']['type'] ?? 'daily')];
         if ($validate) $o['validateOnly'] = true;
         return $o;
     }
@@ -463,8 +669,8 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
     $o = $base + ['goal' => (string)$c['goal'], 'adSetName' => $setName, 'status' => 'PAUSED', 'campaignStatus' => 'PAUSED', 'adSetStatus' => 'PAUSED', 'adStatus' => 'PAUSED', 'targeting' => ab_targeting($st['targeting'], $p)] + $dates;
     if (!empty($ids['campaign']) && !$validate) $o['existingCampaignId'] = (string)$ids['campaign'];
     else $o['campaignName'] = $C['campaignsEndpoint'] ? (string)$c['name'] : (count($d['adSets']) > 1 ? $c['name'] . ' - ' . $setName : (string)$c['name']);
-    if (!$cbo) $o += ['budgetAmount' => (float)$st['budget']['amount'], 'budgetType' => $st['budget']['type']] + $bid();
-    elseif (empty($ids['campaign']) || $validate) { $o += ['budgetAmount' => (float)$c['budget']['amount'], 'budgetType' => $c['budget']['type'], 'budgetLevel' => 'campaign'] + $bid(); }
+    if (!$cbo) $o += ['budgetAmount' => $amt($st['budget']['amount']), 'budgetType' => $st['budget']['type']] + $bid();
+    elseif (empty($ids['campaign']) || $validate) { $o += ['budgetAmount' => $amt($c['budget']['amount']), 'budgetType' => $c['budget']['type'], 'budgetLevel' => 'campaign'] + $bid(); }
     if (!empty($c['specialAdCategories']) && empty($o['existingCampaignId'])) $o['specialAdCategories'] = array_values($c['specialAdCategories']);
     if ($C['multiAds'] === 'creatives') {
         $o['creatives'] = array_map(function ($ad) use ($C, $c, $p) { return ab_creative($ad, $C, $c['goal'], $p); }, array_values($st['ads']));
@@ -531,11 +737,8 @@ function ab_json(string $txt): ?array
 /** منشئ الحملات بطريقتين في مكان واحد (اتلغت «الحملة السريعة» كصفحة منفصلة): حملة كاملة، أو ترويج منشور / إعلان واحد */
 function ab_mode_switch(string $cur): void
 {
-    echo '<div class="mb-4 inline-flex rounded-xl bg-ink-100 p-1 text-sm" role="tablist">';
-    foreach (['ad_builder' => t('حملة كاملة'), 'ad_create' => t('ترويج منشور')] as $k => $l) {
-        $on = $k === $cur;
-        echo '<a role="tab" aria-selected="' . ($on ? 'true' : 'false') . '" href="' . e(url($k)) . '" class="px-4 py-1.5 rounded-lg ' . ($on ? 'bg-white shadow-sm font-semibold text-ink-900' : 'text-ink-600 hover:text-ink-900') . '">' . e($l) . '</a>';
-    }
-    echo '</div>';
+    echo '<nav class="ui-tabs" aria-label="' . e(t('نوع الحملة')) . '">';
+    foreach (['ad_builder' => [t('حملة كاملة'), ['new' => 1]], 'ad_create' => [t('ترويج منشور أو إعلان واحد'), ['edit' => 1]]] as $k => [$l, $q])
+        echo '<a href="' . e(url($k, $q)) . '"' . ($k === $cur ? ' aria-current="page"' : '') . '>' . e($l) . '</a>';
+    echo '</nav>';
 }
-

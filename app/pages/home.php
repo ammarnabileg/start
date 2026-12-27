@@ -2,7 +2,7 @@
 /* الصفحة الرئيسية العامة (لاندنج): عربي/إنجليزي، فاتح/داكن */
 if (current_user()) redirect(url('dashboard'));
 $siteName = setting('site_name', t('لوحة النشر'));
-$canReg = setting('allow_signup', '1') === '1';
+$canReg = setting('allow_signup', '1') === '1' && setting('maintenance', '0') !== '1'; $growOn = grow_cfg()['on']; $start = $growOn ? '#start' : url($canReg ? 'register' : 'login');
 $ic = function (string $d, string $c = 'w-6 h-6') { return '<svg class="' . $c . '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' . $d . '"/></svg>'; };
 $groups = [
     ['M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', t('السوق والفرص'), [
@@ -40,18 +40,18 @@ $groups = [
         ['M4 4h16v16H4zM8 9h8M8 13h5', t('تقارير جاهزة'), t('تقارير دورية تُرسل للمديرين بالبريد، قابلة للطباعة.')],
     ]],
     ['M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', t('الأساس'), [
-        ['M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5zM4 19.5A2.5 2.5 0 006.5 22H20v-5', t('قاعدة المعرفة'), t('نقرأ موقعك كله (حتى 10,000 صفحة) وملفاتك مهما كبر حجمها، والنص المكتوب على الصور، دون ذكاء اصطناعي.')],
+        ['M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5zM4 19.5A2.5 2.5 0 006.5 22H20v-5', t('قاعدة المعرفة'), t('نقرأ صفحات موقعك وملفاتك، ونبني منها مرجعًا واحدًا تستخدمه الكتابة والردود.')],
         ['M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', t('الفريق والصلاحيات'), t('دعوة الموظفين وأدوار بصلاحيات دقيقة لكل صفحة، وسجل نشاط كامل.')],
         ['M4 7h16v13H4zM9 7V4h6v3', t('عدة شركات'), t('أدر أكثر من شركة أو عميل من حساب واحد، ولكل منها بياناتها المنفصلة.')],
         ['M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6z', t('Claude وChatGPT داخل شركتك'), t('اسأل مساعدك المفضّل عن منافساتك وعملائك ومحتواك، ودعه ينفّذ، بصلاحيات تحددها أنت.')],
         ['M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1', t('التكاملات'), t('Apollo وApify وZernio ومزوّدو الذكاء الاصطناعي، مع حد استهلاك شهري تضعه أنت.')],
     ]],
 ];
-$steps = [[t('اكتب رابط موقعك'), t('بدون تسجيل. نقرأ موقعك وملف شركتك لو رفعته.')], [t('خد تقريرك المجاني'), t('منافسات مفتوحة في مجالك، وشركات محتمل تشتري منك، وأصحاب القرار، وتموضع ومنشورات.')],
-    [t('افتح حسابك واشتغل عليه'), t('التقرير بيتحفظ في حسابك: تابع المنافسات، وكلّم أصحاب القرار، وانشر من نفس المكان.')], [t('قِس اللي بيجيب فلوس'), t('أي منافسة كسبتها، وأي منشور جاب عملاء، وفين بتروح الميزانية.')]];
-$faq = [[t('التحليل مجاني فعلًا؟'), t('أيوه. التقرير الأول مجاني بالكامل ومن غير تسجيل ولا بطاقة. بتسجّل بس لو عاوز تحفظه وتشتغل عليه.')],
+$steps = [[t('اكتب رابط موقعك'), t('دون تسجيل. نقرأ صفحتك الرئيسية وملف شركتك إن رفعته.')], [t('خد تقريرك المجاني'), t('تموضع مقترح، وفحص لموقعك، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')],
+    [t('افتح حسابك واشتغل عليه'), t('تابع المنافسات، وتواصل مع العملاء، وانشر محتواك من مكان واحد.')], [t('قِس اللي بيجيب فلوس'), t('أي منافسة كسبتها، وأي منشور جاب عملاء، وفين بتروح الميزانية.')]];
+$faq = [[t('التحليل مجاني فعلًا؟'), t('نعم، دون تسجيل ولا بطاقة، وبعدد محدود من التحليلات في اليوم. يظهر التقرير في متصفحك ولا يُحفظ في حساب.')],
     [t('من أين تأتي بيانات المنافسات؟'), t('من منصة اعتماد وأكثر من 70 مصدرًا رسميًا ودوليًا في 22 دولة عربية، وتُحدَّث يوميًا.')],
-    [t('الشركات وأصحاب القرار حقيقيين؟'), t('أيوه، من قواعد بيانات شركات عالمية للسوق اللي تختاره. بنعرض الأسماء والمناصب، والتواصل المباشر من جوه حسابك.')],
+    [t('من أين تأتي الشركات المقترحة؟'), t('من قواعد بيانات شركات ومن اقتراحات الذكاء الاصطناعي حسب نشاطك. هي اقتراحات للبحث لا طلبات شراء، فتحقق منها قبل التواصل.')],
     [t('هل أحتاج حسابًا في اعتماد؟'), t('لمتابعة المنافسات لا. التقديم نفسه وشراء الكراسة يتمان من حسابك في اعتماد.')],
     [t('هل يعمل مع Claude وChatGPT؟'), t('نعم. تربط مساعدك من حسابك، فيقرأ بيانات شركتك وينفّذ بالصلاحيات التي تحددها، ويمكنك إيقافه في أي لحظة.')],
     [t('هل أحتاج كل الخدمات؟'), t('لا. فعّل ما تحتاجه فقط، وتختفي باقي الأقسام من القائمة.')],
@@ -59,19 +59,9 @@ $faq = [[t('التحليل مجاني فعلًا؟'), t('أيوه. التقري�
 $svcCount = array_sum(array_map(function ($g) { return count($g[2]); }, $groups));
 $stats = [
     [count($groups), '', t('أقسام متكاملة')],
-    [$svcCount, '+', t('خدمة في منصة واحدة')],
+    [$svcCount, '', t('خدمة في منصة واحدة')],
 ];
 $replaces = [t('مساعد ذكاء اصطناعي منفصل'), t('أداة جدولة'), t('أداة تصميم'), t('نظام CRM'), t('صندوق رسائل'), t('أداة إعلانات'), t('مراقبة منافسين'), t('قراءة منافسات'), t('لوحة تحليلات'), t('واتساب API'), t('صفحات هبوط'), t('ردود تلقائية'), t('قاعدة معرفة')];
-$rotate = [t('عملاء جُدد'), t('منافسات مطابقة'), t('محتوى ينشر نفسه'), t('ردود فورية'), t('نتائج تُقاس')];
-// تدفّق المحادثة التفاعلية في الهيرو (5 أسئلة + نتيجة = 6 خطوات)
-$heroFlow = [
-    ['q' => t('أهلًا بك 👋 إيش نشاط شركتك؟'), 'a' => [t('مقاولات وتوريدات'), t('خدمات'), t('تجارة تجزئة'), t('أخرى')]],
-    ['q' => t('كم حجم فريقك؟'), 'a' => [t('لوحدي'), t('٢-١٠'), t('١١-٥٠'), t('أكثر من ٥٠')]],
-    ['q' => t('أكبر تحدٍّ عندك الآن؟'), 'a' => [t('إيجاد عملاء'), t('منافسات اعتماد'), t('المحتوى والنشر'), t('الرد على الرسائل')]],
-    ['q' => t('على أي قنوات تتواصل مع عملائك؟'), 'a' => [t('واتساب'), t('إنستجرام'), t('مكالمات'), t('كلها')]],
-    ['q' => t('تحب نبدأ معك من إيش؟'), 'a' => [t('الفرص والمبيعات'), t('المحتوى والنشر'), t('التواصل والردود'), t('كل شيء')]],
-];
-$heroDone = t('تمام! جهّزنا لك منصّتك على مقاس شركتك - ابدأ مجانًا وشوفها شغالة على نشاطك.');
 // مواضع عُقد المخطط الدائري (بيضاوي حول المركز)
 $cx = 300; $cy = 205; $rx = 212; $ry = 150; $diag = [];
 foreach ($groups as $gi => $g) {
@@ -83,7 +73,14 @@ foreach ($groups as $gi => $g) {
 <head>
 <?php page_head($siteName . ' · ' . t('الفرص والمبيعات والتسويق والتواصل في منصة واحدة')); ?>
 <meta name="description" content="<?= e(t('منصة واحدة للمنافسات والعملاء والمحتوى والنشر والإعلانات والرسائل وواتساب والهاتف والتحليلات.')) ?>">
+<?php if ($hb = site_base()): ?><link rel="canonical" href="<?= e($hb . '/') ?>"><meta property="og:url" content="<?= e($hb . '/') ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
+<meta property="og:type" content="website"><meta property="og:title" content="<?= e($siteName) ?>"><meta property="og:description" content="<?= e(t('منصة واحدة للفرص والعملاء والمحتوى والنشر والتواصل والنتائج.')) ?>">
+<script>document.documentElement.classList.add('js');</script>
 <style>
+.lp-ex{display:inline-block;font-size:.72rem;font-weight:700;padding:.2rem .6rem;border-radius:99px;background:#F0F4F1;color:#424E48;border:1px solid #CCD7D0}
+.h-auto{height:auto}.mt-7{margin-top:1.75rem}.mt-9{margin-top:2.25rem}.mt-14{margin-top:3.5rem}.pb-8{padding-bottom:2rem}.pt-12{padding-top:3rem}.px-7{padding-inline:1.75rem}.py-7{padding-block:1.75rem}.overflow-x-hidden{overflow-x:hidden;overflow-x:clip}.tracking-tight{letter-spacing:-.02em}@media(min-width:1024px){.lg\:flex-row{flex-direction:row}.lg\:flex-1{flex:1}.lg\:justify-start{justify-content:flex-start}.lg\:pt-8{padding-top:2rem}}
+.lp-skip{position:absolute;inset-inline-start:-999px}.lp-skip:focus{inset-inline-start:1rem;top:1rem;z-index:99;background:#fff;color:#081510;padding:.6rem 1rem;border-radius:10px}
+.h-file:focus-within,.sx-jump a:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 /* =========================================================
    محرّك البهجة والحركة - ~50 تقنية (hero داكن جريء + أقسام حيّة)
    يحترم prefers-reduced-motion بالكامل في آخر الملف
@@ -170,11 +167,11 @@ html{scroll-behavior:smooth}
 @keyframes typing{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
 
 /* 10) ظهور عند التمرير (عدة اتجاهات) */
-[data-reveal]{opacity:0;transform:translateY(30px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
-[data-reveal="left"]{transform:translateX(-36px)}
-[data-reveal="right"]{transform:translateX(36px)}
-[data-reveal="scale"]{transform:scale(.9)}
-[data-reveal].in{opacity:1;transform:none}
+.js [data-reveal]{opacity:0;transform:translateY(30px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
+.js [data-reveal="left"]{transform:translateX(-36px)}
+.js [data-reveal="right"]{transform:translateX(36px)}
+.js [data-reveal="scale"]{transform:scale(.9)}
+.js [data-reveal].in{opacity:1;transform:none}
 
 /* 11) ماركي الشعارات */
 .marq{display:flex;gap:2.75rem;width:max-content;animation:marq 28s linear infinite}
@@ -191,15 +188,12 @@ html{scroll-behavior:smooth}
 .card:hover .cic{transform:translateY(-3px) rotate(-6deg) scale(1.1)}
 .pulse{animation:pls 1.8s ease-in-out infinite}@keyframes pls{0%,100%{box-shadow:0 0 0 0 rgba(132,204,22,.6)}50%{box-shadow:0 0 0 7px rgba(132,204,22,0)}}
 
-/* 13) تبويبات بمؤشّر منزلق */
-.tabs{position:relative}
-.tab-ind{display:none!important;position:absolute;inset-block-start:0;height:100%;border-radius:9999px;background:linear-gradient(90deg,var(--b1),var(--b2));box-shadow:0 10px 24px -8px rgba(7,138,76,.6);transition:transform .4s cubic-bezier(.22,1,.36,1),width .4s cubic-bezier(.22,1,.36,1);z-index:0}
 
 /* 14) المخطّط الدائري SVG */
-.diag .spoke{stroke-dashoffset:1;transition:stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1)}
-.diag.in .spoke{stroke-dashoffset:0}
-.diag .node{opacity:0;transform:translateY(10px) scale(.7);transform-box:fill-box;transform-origin:center;transition:opacity .55s,transform .55s cubic-bezier(.34,1.56,.64,1)}
-.diag.in .node{opacity:1;transform:none}
+.js .diag .spoke{stroke-dashoffset:1;transition:stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1)}
+.js .diag.in .spoke{stroke-dashoffset:0}
+.js .diag .node{opacity:0;transform:translateY(10px) scale(.7);transform-box:fill-box;transform-origin:center;transition:opacity .55s,transform .55s cubic-bezier(.34,1.56,.64,1)}
+.js .diag.in .node{opacity:1;transform:none}
 .diag .node:hover{transform:scale(1.08)}
 .nlabel{fill:#2C3A33;font-size:13px;font-weight:700}.dark .nlabel{fill:#CCD7D0}
 .hub{animation:hub 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes hub{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
@@ -235,24 +229,14 @@ html{scroll-behavior:smooth}
 .dark .bub-in{background:#1B2A24;color:#DDE5E0;border-color:rgba(255,255,255,.08)}
 .cta input[name=u]{background:#fff!important;color:#081510!important}
 .lp-head nav a,.lp-head .btn-primary,.lp-head .btn-ghost,.hd-logo{white-space:nowrap}
-.msg{opacity:0;transform:translateY(14px) scale(.98);transition:opacity .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1)}
-.msg.show{opacity:1;transform:none}
+.js .msg{opacity:0;transform:translateY(14px) scale(.98);transition:opacity .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1)}
+.js .msg.show{opacity:1;transform:none}
 .bub{max-width:82%;border-radius:18px;padding:10px 13px;font-size:14px;line-height:1.6;box-shadow:0 8px 24px -16px rgba(8,21,16,.4)}
 .bub-in{background:#fff;border:1px solid #DDE5E0;color:#1B2A24;border-start-start-radius:6px}
 .bub-out{background:linear-gradient(135deg,#078A4C,#0CD273);color:#fff;border-start-end-radius:6px}
-.chip-deal{opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s cubic-bezier(.34,1.56,.64,1)}
-.chip-deal.show{opacity:1;transform:none}
+.js .chip-deal{opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s cubic-bezier(.34,1.56,.64,1)}
+.js .chip-deal.show{opacity:1;transform:none}
 .typwrap{opacity:0;transition:opacity .3s}.typwrap.show{opacity:1}
-/* محادثة الهيرو */
-#hcBody::-webkit-scrollbar{width:0}
-.hc-chip{cursor:pointer;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#fff;border-radius:9999px;padding:8px 14px;font-size:13px;font-weight:600;transition:transform .2s,background .2s,border-color .2s;opacity:0;transform:translateY(8px);animation:hcIn .35s forwards}
-.hc-chip:hover{background:rgba(7,138,76,.5);border-color:transparent;transform:translateY(-2px)}
-@keyframes hcIn{to{opacity:1;transform:none}}
-.hc-msg{display:flex;animation:hcPop .4s cubic-bezier(.22,1,.36,1) both}
-@keyframes hcPop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
-.hc-bot .bub{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);color:#fff;border-start-start-radius:6px}
-.hc-you{justify-content:flex-end}
-.hc-you .bub{background:linear-gradient(135deg,#078A4C,#0CD273);color:#fff;border-start-end-radius:6px}
 
 
 .h-fg{color:var(--hfg)}.h-mute{color:var(--hmute)}
@@ -263,11 +247,11 @@ html{scroll-behavior:smooth}
 .h-in{background:#F6F8F6;border:1px solid #DDE5E0;color:#081510;outline:none}.h-in:focus{border-color:#078A4C;box-shadow:0 0 0 3px rgba(7,138,76,.15)}
 .dark .h-in{background:#fff!important;color:#081510!important;border-color:transparent}
 .h-lbl{display:block;font-size:12px;font-weight:600;color:var(--hmute);margin-bottom:.3rem}
-.h-opts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.h-opts .gcp{min-width:0}.h-opts .gcp-b{height:2.9rem;border-color:#DDE5E0;background:#F6F8F6}
+.h-opts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.h-opts .gcp{margin-top:0;min-width:0;height:2.9rem;min-height:0;padding-block:0;border-color:#DDE5E0;background:#F6F8F6}
 .h-sel{height:2.9rem}
-.dark .h-in,.dark .h-opts .gcp-b{background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.16)!important;color:#F0F4F1!important}
+.dark .h-in,.dark .h-opts .gcp{background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.16)!important;color:#F0F4F1!important}
 .dark .h-in::placeholder{color:rgba(226,240,233,.45)}.dark .h-in:focus{border-color:#5EDE9B!important;box-shadow:0 0 0 3px rgba(103,243,173,.2)}
-.dark .h-sel option{background:#081510;color:#F0F4F1}
+.dark .h-sel option,.dark .h-opts .gcp option{background:#081510;color:#F0F4F1}
 .h-more summary{color:var(--hmute)}.h-file{border:1px dashed #CCD7D0;color:var(--hmute)}.dark .h-file{border-color:rgba(255,255,255,.25)}
 .h-stat{border-radius:16px;padding:12px;background:rgba(255,255,255,.7);border:1px solid #DDE5E0}.dark .h-stat{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
 .h-stat b{display:block;font-size:1.6rem;font-weight:800;color:var(--hfg);line-height:1.1}.h-stat span{font-size:12px;color:var(--hmute)}
@@ -277,7 +261,7 @@ html{scroll-behavior:smooth}
 .sx-jump{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}.sx-jump a{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;font-weight:600;padding:.45rem .9rem;border-radius:99px;border:1px solid #DDE5E0;background:#fff;color:#2C3A33}.sx-jump a:hover{border-color:#078A4C;color:#078A4C}.dark .sx-jump a{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12);color:#CCD7D0}
 .h-h1{font-size:clamp(1.55rem,6.6vw,2.2rem);line-height:1.34}.h-h1 span{white-space:nowrap}[dir=ltr] .h-h1{font-size:clamp(1.3rem,5.9vw,2rem)}@media(max-width:340px){[dir=ltr] .h-h1 span{white-space:normal}}@media(min-width:1024px){.h-h1{font-size:clamp(2rem,3.25vw,2.75rem)}[dir=ltr] .h-h1{font-size:clamp(1.6rem,2.5vw,2.15rem)}}
 .sx-jump a.on{background:#078A4C;border-color:#078A4C;color:#fff}.dark .sx-jump a.on{background:#0CD273;border-color:#0CD273;color:#04130c}
-.sx-tabbed .sx{display:none;background:none}.sx-tabbed .sx.on{display:block;animation:sxIn .45s cubic-bezier(.22,1,.36,1)}.sx-tabbed .sx-in{padding-block:2.5rem 4rem}.sx-tabbed .sx-vis{order:0}.sx-tabbed .sx [data-reveal]{opacity:1;transform:none}@media(min-width:1024px){.sx-tabbed .sx-in{padding-block:3.5rem 4.5rem}}
+.sx-tabbed .sx{display:none;background:none}.sx-tabbed .sx.on{display:block;animation:sxIn .45s cubic-bezier(.22,1,.36,1)}.sx-tabbed .sx-in{padding-block:2.5rem 4rem}.sx-tabbed .sx-vis{order:0}.js .sx-tabbed .sx [data-reveal]{opacity:1;transform:none}@media(min-width:1024px){.sx-tabbed .sx-in{padding-block:3.5rem 4.5rem}}
 @keyframes sxIn{from{opacity:0;transform:translateY(14px)}}@media(max-width:767px){.sx-tabbed .sx-jump{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-inline:-1rem;padding-inline:1rem;scroll-snap-type:x proximity}.sx-tabbed .sx-jump::-webkit-scrollbar{display:none}.sx-tabbed .sx-jump a{flex:none;scroll-snap-align:center}}
 .lp-foot{border-top:1px solid #E6ECE8;background:#F6F8F6}.dark .lp-foot{border-color:rgba(255,255,255,.08);background:rgba(255,255,255,.02)}
 .lp-foot-g{display:grid;gap:2rem;grid-template-columns:1fr 1fr}@media(min-width:768px){.lp-foot-g{grid-template-columns:1.6fr 1fr 1fr 1fr}}.lp-foot-b{grid-column:1/-1}@media(min-width:768px){.lp-foot-b{grid-column:auto}}
@@ -307,14 +291,12 @@ html{scroll-behavior:smooth}
 .mk-kpi{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-top:.9rem}.mk-kpi>div{border-radius:14px;padding:.8rem;background:#F6F8F6;border:1px solid #F0F4F1}.dark .mk-kpi>div{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.07)}
 .mk-kpi b{display:block;font-size:1.4rem;font-weight:800;background:linear-gradient(90deg,var(--c1),var(--c2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}.mk-kpi small{font-size:.72rem;color:#5C6862}
 .mk-bars{display:flex;align-items:flex-end;gap:.5rem;height:150px}.mk-bars i{flex:1;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,var(--c2),var(--c1))}
-.lp-tab[aria-selected=true]{background:linear-gradient(90deg,var(--b1),var(--b2));color:#fff!important}
 .logos{background:#F6F8F6;border-block:1px solid #F0F4F1;color:#5C6862}.dark .logos{background:var(--navy2);border-color:transparent;color:rgba(226,240,233,.6)}
 .ai-sec{background:radial-gradient(60% 70% at 80% 30%,rgba(58,237,148,.35),transparent 60%),radial-gradient(50% 60% at 10% 90%,rgba(35,237,136,.2),transparent 60%),#05160E}
 .ai-glow{position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,rgba(163,230,53,.08),transparent 30%,rgba(58,237,148,.12),transparent 60%);animation:aiSpin 24s linear infinite;pointer-events:none}
 @keyframes aiSpin{to{transform:rotate(1turn)}}
 .ai-grad{background:linear-gradient(90deg,#B9F9D9,#2DD680,#5EDE9B);-webkit-background-clip:text;background-clip:text;color:transparent}
 .ai-chip{font-size:12px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:9999px;padding:.3rem .8rem}
-.ai-on{display:inline-flex;align-items:center;gap:.4rem;color:#bef264}.ai-on i{width:7px;height:7px;border-radius:9999px;background:#5EDE9B;box-shadow:0 0 10px #5EDE9B;animation:pulse 1.6s infinite}
 .ai-dot{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:rgba(163,230,53,.15);color:#bef264;margin-top:2px}
 .ai-win{border-radius:24px;border:1px solid rgba(255,255,255,.12);background:rgba(8,21,16,.75);backdrop-filter:blur(14px);box-shadow:0 40px 90px -30px rgba(58,237,148,.6)}
 .ai-grid{display:grid;gap:3rem;align-items:center;padding-block:6rem}@media(min-width:1024px){.ai-grid{grid-template-columns:1fr 1fr}}
@@ -332,17 +314,17 @@ html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){.ai-glow{animation:none}}
 .lp-btn{padding:.95rem 2rem!important;justify-content:center;line-height:1.2;white-space:nowrap}
 /* 19) زر العودة للأعلى */
-.totop{position:fixed;inset-block-end:22px;inset-inline-end:22px;z-index:40;opacity:0;transform:translateY(16px) scale(.9);pointer-events:none;transition:opacity .3s,transform .3s}
-.totop.on{opacity:1;transform:none;pointer-events:auto}
+.totop{position:fixed;inset-block-end:22px;inset-inline-end:22px;z-index:40;opacity:0;visibility:hidden;transform:translateY(16px) scale(.9);pointer-events:none;transition:opacity .3s,transform .3s}
+.totop.on{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 
 /* sparkle على الـCTA */
 .spark{position:absolute;width:6px;height:6px;border-radius:9999px;background:#fff;opacity:0;pointer-events:none}
 
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important}
-  [data-reveal],.diag .node{opacity:1!important;transform:none!important;transition:none!important}
+  [data-reveal],.diag .node,.msg,.chip-deal{opacity:1!important;transform:none!important;transition:none!important}
   .diag .spoke{stroke-dashoffset:0!important}
-  .lp-net,.hero-spot{display:none}
+  .hero-spot,.typwrap{display:none!important}
   .bar{height:var(--rh,40%)!important;transition:none}
   html{scroll-behavior:auto}
 }
@@ -350,52 +332,56 @@ html{scroll-behavior:smooth}
 <?= grow_picker_css() ?>
 </head>
 <body class="bg-white text-ink-800 antialiased overflow-x-hidden">
-<div class="lp-progress" id="lpProg"></div>
+<a class="lp-skip" href="#main"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
+<div class="lp-progress" id="lpProg" aria-hidden="true"></div>
 
 <header class="lp-head border-b border-transparent">
   <div class="max-w-6xl mx-auto px-4 h-16 flex items-center gap-4">
     <a href="<?= e(url('home')) ?>" class="hd-logo flex items-center gap-2 font-bold text-ink-900"><span class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white grid place-items-center shadow-lg shadow-brand-600/30"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?></a>
-    <nav class="hidden lg:flex items-center gap-5 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><a href="#ai" class="lp-navlink hover:text-brand-600">Claude · ChatGPT</a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
+    <nav aria-label="<?= e(t('أقسام الصفحة')) ?>" class="hidden lg:flex items-center gap-5 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><?php if ($growOn): ?><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><?php endif; ?><a href="#ai" class="lp-navlink hover:text-brand-600">Claude · ChatGPT</a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
     <div class="ms-auto flex items-center gap-2"><div class="hidden sm:flex gap-2"><?= pref_switch() ?></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost !py-2"><?= e(t('دخول')) ?></a>
       <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="btn-primary btn-shine mag !py-2 hidden sm:inline-flex"><?= e(t('سجّل الآن')) ?></a><?php endif; ?></div>
   </div>
 </header>
+<main id="main">
 
 <!-- ============ HERO = أول خطوة في الفانل: عرض واحد، فورم واحد، والخريطة الحية جنبه ============ -->
-<?php $amN = 0; $amCo = []; $amFeed = [];
-try {
-    $pdo = db();
-    foreach ($pdo->query("SELECT country, COUNT(*) n FROM tenders WHERE deadline >= NOW() AND country <> '' GROUP BY country") as $r) { $amCo[$r['country']] = (int)$r['n']; $amN += (int)$r['n']; }
-    // آخر منافسات مفتوحة حقيقية (عنوان + دولة بس) للكروت اللي بتطلع على الخريطة - بحد 3 لكل دولة
-    foreach ($pdo->query("SELECT country, name FROM tenders WHERE deadline >= NOW() AND country <> '' AND name <> '' ORDER BY id DESC LIMIT 400") as $r) {
-        if (count(array_filter($amFeed, fn($f) => $f[0] === $r['country'])) >= 3) continue;
-        $amFeed[] = [$r['country'], mb_substr(trim(preg_replace('/\s+/u', ' ', $r['name'])), 0, 70)];
-        if (count($amFeed) >= 36) break;
-    }
-} catch (Throwable $e) {}
-if ($amN > 0) $stats[] = [$amN, '', t('منافسة مفتوحة الآن')];
-$stats[] = [count($amCo) ?: 22, '', t('سوقًا عربيًّا نرصد منافساته')];
+<?php $amN = 0; $am = mi_cache_get('home_tenders', 600); // الأرقام تُحسب مرة كل 10 دقائق لا مع كل زائر
+if (!is_array($am)) {
+    $am = ['co' => [], 'feed' => []];
+    try {
+        $pdo = db(); $per = [];
+        foreach ($pdo->query("SELECT country, COUNT(*) n FROM tenders WHERE deadline >= NOW() AND country <> '' GROUP BY country") as $r) $am['co'][$r['country']] = (int)$r['n'];
+        foreach ($pdo->query("SELECT country, name FROM tenders WHERE deadline >= NOW() AND country <> '' AND name <> '' ORDER BY id DESC LIMIT 400") as $r) { // عنوان ودولة فقط، وبحد 3 لكل دولة
+            if (($per[$r['country']] = ($per[$r['country']] ?? 0) + 1) > 3) continue;
+            $am['feed'][] = [$r['country'], mb_substr(trim((string)preg_replace('/\s+/u', ' ', $r['name'])), 0, 70)]; if (count($am['feed']) >= 36) break;
+        }
+        mi_cache_put('home_tenders', $am);
+    } catch (Throwable $e) { error_log('home: ' . $e->getMessage()); }
+}
+$amCo = (array)$am['co']; $amFeed = (array)$am['feed']; $amN = array_sum($amCo);
+if ($amN > 0) { $stats[] = [$amN, '', t('منافسة مفتوحة الآن')]; $stats[] = [count($amCo), '', t('سوقًا فيها منافسات مفتوحة الآن')]; }
 $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 <section class="hero" id="hero">
   <div class="glow g1" data-parallax="24"></div><div class="glow g2" data-parallax="-18"></div>
   <div class="hero-spot" id="heroSpot"></div>
   <div class="relative max-w-6xl mx-auto px-4 h-grid" style="padding-block:3rem 5rem">
     <div data-reveal="right" class="min-w-0 relative z-10">
-      <?php if ($amN > 0): ?><a href="#hero-map" class="h-pill inline-flex items-center gap-2 rounded-full text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(sprintf(t('%s منافسة مفتوحة الآن في 22 دولة عربية'), number_format($amN))) ?></a><?php endif; ?>
+      <?php if ($amN > 0): ?><a href="#hero-map" class="h-pill inline-flex items-center gap-2 rounded-full text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(number_format($amN) . ' ' . t('منافسة مفتوحة الآن')) ?></a><?php endif; ?>
       <h1 class="h-fg h-h1 mt-5 font-extrabold"><span><?= e(t('اعرف مين هيشتري منك')) ?></span><br><span class="h-grad"><?= e(t('قبل ما منافسك يعرف')) ?></span></h1>
-      <p class="h-mute mt-5 text-lg leading-relaxed max-w-xl"><?= e(t('منصة واحدة تجيب لك الفرص والعملاء، وتكتب محتواك وتنشره وتدير إعلاناتك، وترد على رسائلك وتقيس نتائجك. ابدأ بتحليل مجاني لشركتك خلال دقيقة.')) ?></p>
-      <form id="start" method="post" action="/grow" enctype="multipart/form-data" class="h-form mt-7 max-w-xl rounded-2xl p-3 scroll-mt-24">
+      <p class="h-mute mt-5 text-lg leading-relaxed max-w-xl"><?= e(t('منصة واحدة للمنافسات والعملاء والمحتوى والنشر والإعلانات والرسائل والنتائج. ابدأ بتحليل مجاني لشركتك.')) ?></p>
+      <?php if ($growOn): ?><form id="start" method="post" action="<?= e(url('grow')) ?>" enctype="multipart/form-data" class="h-form mt-7 max-w-xl rounded-2xl p-3 scroll-mt-24">
         <?= csrf_field() ?>
-        <label class="h-lbl"><?= e(t('رابط موقع شركتك')) ?></label>
-        <input name="u" required dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="h-in w-full rounded-xl px-4 py-3.5 text-base">
+        <label class="h-lbl" for="lp-u"><?= e(t('رابط موقع شركتك')) ?></label>
+        <input id="lp-u" name="u" required maxlength="300" dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com" class="h-in w-full rounded-xl px-4 py-3.5 text-base">
         <div class="h-opts mt-2.5">
           <div><span class="h-lbl"><?= e(t('السوق المستهدف')) ?></span><?= grow_country_picker('SA', 'light') ?></div>
-          <div><span class="h-lbl"><?= e(t('لغة التقرير')) ?></span><select name="l" class="h-in h-sel w-full rounded-xl px-3"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= $k ?>"<?= $k === $lgDef ? ' selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
+          <div><label class="h-lbl" for="lp-l"><?= e(t('لغة التقرير')) ?></label><select id="lp-l" name="l" class="h-in h-sel w-full rounded-xl px-3"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= $k ?>"<?= $k === $lgDef ? ' selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
         </div>
-        <label class="h-file mt-2.5 flex items-center gap-2 text-sm rounded-xl px-3 py-2.5 cursor-pointer"><?= $ic('M12 16V4M7 9l5-5 5 5M4 20h16', 'w-4 h-4 shrink-0') ?><span class="truncate"><?= e(t('ملف الشركة PDF/Word (اختياري، لنتيجة أدق)')) ?></span><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="sr-only" onchange="if(this.files[0])this.previousElementSibling.textContent=this.files[0].name"></label>
+        <label class="h-file mt-2.5 flex items-center gap-2 text-sm rounded-xl px-3 py-2.5 cursor-pointer"><?= $ic('M12 16V4M7 9l5-5 5 5M4 20h16', 'w-4 h-4 shrink-0') ?><span class="truncate"><?= e(t('ملف الشركة PDF/Word (اختياري، لنتيجة أدق)')) ?></span><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="sr-only" data-file data-msg="<?= e(t('حجم الملف أكبر من 15 ميجابايت.')) ?>"></label>
         <button class="btn-shine mag mt-3 w-full rounded-xl font-bold px-6 py-3.5 text-white text-base" style="background:linear-gradient(90deg,#147A4D,#0CD273)"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
-      </form>
+      </form><?php else: ?><a class="btn-primary mt-7" href="<?= e($start) ?>"><?= e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) ?></a><?php endif; ?>
     </div>
     <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" title="<?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?>" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
       </div>
@@ -406,18 +392,18 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 <script src="assets/arab-map.js?v=<?= asset_v('assets/arab-map.js') ?>" defer></script>
 
 <!-- ============ إيه اللي هتاخده مجانًا (القيمة قبل التسجيل) ============ -->
-<section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20" style="padding-bottom:4.5rem">
+<?php if ($growOn): ?><section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20" style="padding-bottom:4.5rem">
   <div data-reveal class="text-center max-w-2xl mx-auto">
     <span class="inline-flex items-center gap-2 rounded-full border border-lime-300 bg-lime-50 text-lime-800 dark:bg-lime-500/10 dark:border-lime-500/30 dark:text-lime-300 text-xs font-semibold px-3 py-1"><?= e(t('تحليل مجاني · بدون تسجيل')) ?></span>
-    <h2 class="mt-4 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('في دقيقة واحدة هتعرف عن سوقك أكثر من شهر بحث')) ?></h2>
+    <h2 class="mt-4 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('ماذا ستعرف عن سوقك؟')) ?></h2>
     <p class="mt-3 text-ink-600"><?= e(t('تقرير مبني على موقعك أنت، مش قالب عام.')) ?></p>
   </div>
   <div class="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
     <?php foreach ([
       ['M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', t('منافسات مفتوحة في مجالك'), t('من اعتماد ومن 70+ مصدر عربي ودولي، مع آخر موعد للتقديم.')],
-      ['M4 21V8l8-5 8 5v13M9 21v-6h6v6', t('5 شركات محتمل تشتري منك'), t('شركات حقيقية في السوق اللي تختاره، وسبب احتياجها لخدمتك.')],
-      ['M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', t('أصحاب القرار فيها'), t('أسماء ومناصب اللي بيوقّعوا على الصفقة.')],
-      ['M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z', t('تموضع ومنشورات جاهزة'), t('جملة تموضع حادة، و3 نقاط تميّز، ومنشورين بلغة شركتك.')],
+      ['M4 21V8l8-5 8 5v13M9 21v-6h6v6', t('حتى 5 شركات قد تشتري منك'), t('مقترحة حسب نشاطك والسوق الذي تختاره.')],
+      ['M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', t('المسؤولون فيها'), t('مناصبهم وأسماؤهم مختصرة. والبحث الكامل من داخل الحساب.')],
+      ['M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z', t('تموضع مقترح وفحص لموقعك'), t('جملة توضّح من تخدم ولماذا يختارك العميل، و50 فحصًا لصفحتك الرئيسية.')],
     ] as $fi => $f): ?>
       <div data-reveal data-reveal-delay="<?= $fi * 80 ?>" class="card rounded-3xl border border-ink-200 bg-white p-6" data-tilt data-spotlight>
         <span class="w-12 h-12 rounded-2xl bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300 grid place-items-center"><?= $ic($f[0]) ?></span>
@@ -425,8 +411,8 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
       </div>
     <?php endforeach; ?>
   </div>
-  <div class="mt-8 text-center"><a href="#start" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-white" style="background:linear-gradient(90deg,#078A4C,#0CD273)"><?= e(t('جرّبه على موقعك الآن')) ?></a></div>
-</section>
+  <div class="mt-8 text-center"><a href="<?= e($start) ?>" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-white" style="background:linear-gradient(90deg,#078A4C,#0CD273)"><?= e(t('جرّبه على موقعك الآن')) ?></a></div>
+</section><?php endif; ?>
 
 
 <!-- ============ Claude و ChatGPT (الرهبة: قوة من غير شرح التقنية) ============ -->
@@ -434,24 +420,24 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
   <div class="ai-glow"></div>
   <div class="relative max-w-6xl mx-auto px-4 ai-grid">
     <div data-reveal="right">
-      <div class="flex items-center gap-2"><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#D97757" stroke-width="2.2" stroke-linecap="round"><path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M5.3 5.3l4.2 4.2M14.5 14.5l4.2 4.2M18.7 5.3l-4.2 4.2M9.5 14.5l-4.2 4.2"/></g></svg>Claude</span><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#10A37F" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l7.6 4.4v8.8L12 20.8l-7.6-4.4V7.6z"/><path d="M12 3.2v8.8l7.6 4.4M12 12l-7.6 4.4M4.4 7.6L12 12"/></g></svg>ChatGPT</span><span class="ai-chip ai-on"><i></i><?= e(t('متصل')) ?></span></div>
-      <h2 class="font-extrabold leading-[1.15] text-white" style="margin-top:1.2rem;font-size:clamp(1.8rem,3.2vw,2.6rem);line-height:1.25"><?= e(t('أقوى عقلين في العالم')) ?> <span class="ai-grad"><?= e(t('يعملان الآن لشركتك')) ?></span></h2>
+      <div class="flex items-center gap-2"><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#D97757" stroke-width="2.2" stroke-linecap="round"><path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M5.3 5.3l4.2 4.2M14.5 14.5l4.2 4.2M18.7 5.3l-4.2 4.2M9.5 14.5l-4.2 4.2"/></g></svg>Claude</span><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#10A37F" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l7.6 4.4v8.8L12 20.8l-7.6-4.4V7.6z"/><path d="M12 3.2v8.8l7.6 4.4M12 12l-7.6 4.4M4.4 7.6L12 12"/></g></svg>ChatGPT</span></div>
+      <h2 class="font-extrabold text-white" style="margin-top:1.2rem;font-size:clamp(1.8rem,3.2vw,2.6rem);line-height:1.25"><?= e(t('Claude وChatGPT')) ?> <span class="ai-grad"><?= e(t('داخل شركتك')) ?></span></h2>
       <p class="mt-5 text-lg leading-relaxed" style="color:rgba(226,240,233,.78)"><?= e(t('مساعدك من Claude أو ChatGPT يرى ما تراه: منافساتك، وعملاءك، ومحتواك، ونتائجك. اسأله بلغتك فيجيبك من بيانات شركتك الحقيقية، ثم ينفّذ.')) ?></p>
       <ul class="mt-7 space-y-3">
         <?php foreach ([t('يحلل كل منافسة مفتوحة ويخبرك أيها تستحق التقديم'), t('يكتب العرض والإيميل والمنشور بأسلوب شركتك'), t('أنت تحدد ما يقرؤه وما ينفّذه، وتوقفه بضغطة')] as $b): ?>
           <li class="ai-li"><span class="ai-dot"><?= $ic('M20 6L9 17l-5-5', 'w-3.5 h-3.5') ?></span><span><?= e($b) ?></span></li>
         <?php endforeach; ?>
       </ul>
-      <a href="#start" class="btn-shine mag mt-9 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-ink-900" style="background:linear-gradient(90deg,#5EDE9B,#2DD680)"><?= e(t('ابدأ بتحليل شركتك مجانًا')) ?></a>
+      <a href="<?= e($start) ?>" class="btn-shine mag mt-9 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-ink-900" style="background:linear-gradient(90deg,#5EDE9B,#2DD680)"><?= e(t('ابدأ بتحليل شركتك مجانًا')) ?></a>
     </div>
     <div data-reveal="left" class="min-w-0">
       <div class="ai-win">
-        <div class="ai-bar"><i></i><i></i><i></i><span><?= e(t('محادثة مع مساعدك')) ?></span></div>
+        <div class="ai-bar"><i></i><i></i><i></i><span><?= e(t('محادثة مع مساعدك')) ?> · <?= e(t('مثال توضيحي')) ?></span></div>
         <div class="p-5 space-y-4 text-sm">
           <div class="ai-me"><?= e(t('ما أهم 3 منافسات تناسبنا هذا الأسبوع؟ ومن العملاء الذين يجب أن أتصل بهم اليوم؟')) ?></div>
           <div class="ai-bot">
-            <div class="ai-tool"><?= $ic('M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', 'w-3.5 h-3.5') ?><?= e(sprintf(t('قرأ %s منافسة مفتوحة'), number_format(max($amN, 2000)))) ?></div>
-            <div class="ai-tool"><?= $ic('M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', 'w-3.5 h-3.5') ?><?= e(t('راجع 184 عميلًا في مسار المبيعات')) ?></div>
+            <div class="ai-tool"><?= $ic('M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', 'w-3.5 h-3.5') ?><?= e(t('قرأ المنافسات المفتوحة')) ?></div>
+            <div class="ai-tool"><?= $ic('M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', 'w-3.5 h-3.5') ?><?= e(t('راجع العملاء في مسار المبيعات')) ?></div>
             <p class="mt-3"><?= e(t('3 منافسات تطابق نشاطكم، أقربها يُغلق بعد 6 أيام. و4 عملاء طلبوا عرض سعر ولم يتابعهم أحد منذ أسبوع، جهّزت لك رسالة لكل واحد منهم.')) ?></p>
             <div class="mt-3 flex flex-wrap gap-2"><span class="ai-act"><?= e(t('أرسل الرسائل')) ?></span><span class="ai-act"><?= e(t('أضفها لطابور المكالمات')) ?></span></div>
           </div>
@@ -467,7 +453,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
     <span class="shrink-0 font-semibold text-sm"><?= e(t('يعمل مع')) ?></span>
     <div class="relative flex-1 overflow-hidden" style="-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)">
       <div class="marq py-1 text-sm">
-        <?php for ($k = 0; $k < 2; $k++): foreach ([t('منصة اعتماد'), 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X', 'YouTube', t('واتساب'), 'Google Business', 'Apollo', 'Meta Ads', 'Claude', 'ChatGPT'] as $s): ?><span class="whitespace-nowrap font-medium transition-colors hover:text-brand-600"><?= e($s) ?></span><?php endforeach; endfor; ?>
+        <?php for ($k = 0; $k < 2; $k++): foreach ([t('منصة اعتماد'), 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X', 'YouTube', t('واتساب'), 'Google Business', 'Apollo', 'Meta Ads', 'Claude', 'ChatGPT'] as $s): ?><span<?= $k ? ' aria-hidden="true"' : '' ?> class="whitespace-nowrap font-medium"><?= e($s) ?></span><?php endforeach; endfor; ?>
       </div>
     </div>
   </div>
@@ -477,7 +463,7 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 <section id="live" class="chat-wrap border-b border-ink-100 scroll-mt-20">
   <div class="max-w-6xl mx-auto px-4 py-20 grid lg:grid-cols-2 gap-12 items-center">
     <div data-reveal="right">
-      <span class="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold px-3 py-1"><span class="w-1.5 h-1.5 rounded-full bg-lime-500 pulse"></span><?= e(t('شغّال الآن')) ?></span>
+      <span class="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold px-3 py-1"><?= e(t('الوكيل الذكي')) ?></span>
       <h2 class="mt-5 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('الوكيل الذكي يرد على عميلك… ويحوّله لصفقة')) ?></h2>
       <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('رسالة على أي قناة تدخل صندوقًا واحدًا، يرد عليها الوكيل من ملف شركتك فقط، ويحوّل للموظف عند الحاجة - وكل محادثة تُسجَّل في ملف العميل.')) ?></p>
       <ul class="mt-6 space-y-3">
@@ -491,14 +477,14 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
         <div class="flex items-center gap-3 px-4 py-3 text-white" style="background:linear-gradient(135deg,#0B301E,#078A4C)">
           <span class="w-9 h-9 rounded-full bg-white/15 grid place-items-center"><?= $ic('M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z', 'w-4 h-4') ?></span>
           <div class="flex-1 min-w-0"><div class="text-sm font-bold"><?= e(t('صندوق الرسائل الموحّد')) ?></div><div class="text-[11px]" style="color:rgba(255,255,255,.7)"><?= e(t('واتساب · إنستجرام · تيك توك · X')) ?></div></div>
-          <span class="inline-flex items-center gap-1 text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(t('مباشر')) ?></span>
+          <span class="inline-flex items-center gap-1 text-[10px]"><?= e(t('مثال توضيحي')) ?></span>
         </div>
         <div class="p-4 space-y-3" style="background:#F0F4F1;min-height:330px">
-          <div class="msg flex justify-start" data-seq="0"><div><span class="block text-[10px] text-ink-400 mb-1 ms-1"><?= e(t('عميل · واتساب')) ?></span><div class="bub bub-in"><?= e(t('السلام عليكم، عندكم توريد أثاث مكاتب لـ50 موظف؟')) ?></div></div></div>
+          <div class="msg flex justify-start" data-seq="0"><div><span class="block text-[10px] text-ink-400 mb-1 ms-1"><?= e(t('عميل · واتساب')) ?></span><div class="bub bub-in"><?= e(t('السلام عليكم، هل لديكم توريد أثاث مكاتب لخمسين موظفًا؟')) ?></div></div></div>
           <div class="typwrap flex justify-end" data-typ="1"><div class="bub bub-out inline-flex items-center gap-2 py-3"><span class="typing inline-flex gap-1"><span></span><span></span><span></span></span></div></div>
-          <div class="msg flex justify-end" data-seq="2"><div><span class="block text-[10px] text-ink-400 mb-1 text-end me-1"><?= e(t('الوكيل الذكي')) ?></span><div class="bub bub-out"><?= e(t('وعليكم السلام 👋 أيوه عندنا باقات أثاث مكاتب جاهزة. أرسل لك عرض سعر مطابق لعددكم؟')) ?></div></div></div>
-          <div class="msg flex justify-start" data-seq="3"><div><div class="bub bub-in"><?= e(t('أيوه من فضلك')) ?></div></div></div>
-          <div class="chip-deal flex justify-center pt-1" data-chip="4"><div class="inline-flex items-center gap-2 rounded-full bg-lime-50 border border-lime-200 text-lime-800 text-xs font-semibold px-3 py-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?><?= e(t('تحوّلت لصفقة · عرض 48,000 ﷼ · أُسندت لأحمد')) ?></div></div>
+          <div class="msg flex justify-end" data-seq="2"><div><span class="block text-[10px] text-ink-400 mb-1 text-end me-1"><?= e(t('الوكيل الذكي')) ?></span><div class="bub bub-out"><?= e(t('وعليكم السلام. نعم، لدينا باقات أثاث مكاتب جاهزة. هل أرسل لك عرض سعر يناسب عددكم؟')) ?></div></div></div>
+          <div class="msg flex justify-start" data-seq="3"><div><div class="bub bub-in"><?= e(t('نعم، من فضلك')) ?></div></div></div>
+          <div class="chip-deal flex justify-center pt-1" data-chip="4"><div class="inline-flex items-center gap-2 rounded-full bg-lime-50 border border-lime-200 text-lime-800 text-xs font-semibold px-3 py-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?><?= e(t('أصبحت صفقة وأُسندت إلى موظف المبيعات')) ?></div></div>
         </div>
       </div>
     </div>
@@ -518,14 +504,14 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
 </section>
 
 <!-- ============ المزايا (تبويبات + كروت tilt/spotlight) ============ -->
-<section id="features" class="scroll-mt-20 sx-wrap">
+<section id="features" class="scroll-mt-20">
   <div data-reveal class="text-center max-w-2xl mx-auto px-4 pt-20"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كل خدمات شركتك في منصة واحدة')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('من أول فرصة إلى المحتوى والنشر والتواصل والنتائج، دون التنقل بين أدوات متفرقة.')) ?></p>
-    <div class="sx-jump mt-6" id="sxTabs" role="tablist"><?php foreach ($groups as $gi => $g): ?><a href="#sx-<?= $gi ?>" role="tab" data-sx="<?= $gi ?>"<?= $gi ? '' : ' class="on" aria-selected="true"' ?>><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?></a><?php endforeach; ?></div></div>
+    <div class="sx-jump mt-6" id="sxTabs" role="tablist" aria-label="<?= e(t('أقسام المنصة')) ?>"><?php foreach ($groups as $gi => $g): ?><a href="#sx-<?= $gi ?>" role="tab" id="sxt-<?= $gi ?>" aria-controls="sx-<?= $gi ?>" data-sx="<?= $gi ?>"<?= $gi ? ' aria-selected="false" tabindex="-1"' : ' class="on" aria-selected="true"' ?>><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?></a><?php endforeach; ?></div></div>
 <?php
 $sx = [
   [t('لا تنتظر العميل. اعرف من يحتاجك الآن'), t('منافسات حكومية وشركات تُظهر إشارات شراء وصنّاع قرار بأرقامهم، كلها مطابقة لنشاطك وتصل إليك كل صباح قبل منافسيك.'), '#078A4C', '#0CD273'],
   [t('محتوى يبيع، بصوت شركتك، في دقائق'), t('منشورات وإعلانات وصور وفيديو تُكتب من ملف شركتك الحقيقي، فلا عبارات عامة ولا معلومات مختلقة.'), '#078A4C', '#0CD273'],
-  [t('انشر في كل مكان من شاشة واحدة'), t('تسع منصات وتقويم واحد وحملات ميتا بميزانيات تحت السيطرة، مع موافقة المدير قبل أن يخرج أي شيء باسم شركتك.'), '#ea580c', '#f59e0b'],
+  [t('انشر في كل مكان من شاشة واحدة'), t('منصات التواصل وتقويم واحد وحملات ميتا، مع موافقة المدير قبل النشر إن فعّلتها.'), '#ea580c', '#f59e0b'],
   [t('لا رسالة تضيع، ولا عميل ينتظر'), t('واتساب وإنستجرام وفيسبوك والتعليقات وتقييمات جوجل والمكالمات في صندوق واحد، ووكيل ذكي يرد فورًا من ملف شركتك.'), '#147A4D', '#0CD273'],
   [t('اعرف ما الذي يجلب المال فعلًا'), t('من أي منشور جاء العميل، وكم كلّف، ومن في فريقك يغلق الصفقات. أرقام واضحة بدل التخمين.'), '#078A4C', '#078A4C'],
   [t('أساس متين لشركة تكبر'), t('منصة تقرأ موقعك وملفاتك كلها، وصلاحيات دقيقة لكل موظف، وأكثر من شركة في حساب واحد، وClaude وChatGPT متصلان ببياناتك.'), '#2C3A33', '#078A4C'],
@@ -538,11 +524,11 @@ $mock = function ($i) use ($ic) {
     case 2: $d=''; foreach ([['FB',1],['IG',2],['in',0],['TT',3],['X',1],['YT',2],['G',0]] as $k=>$x) $d.='<div class="mk-day"><small>'.($k+1).'</small>'.str_repeat('<i class="c'.$x[1].'">'.$x[0].'</i>',1+($k%2)).'</div>'; return '<div class="mk-t">' . e(t('أسبوع النشر')) . '</div><div class="mk-cal">'.$d.'</div><div class="mk-kpi"><div><b>4.2x</b><small>'.e(t('عائد الإعلانات')).'</small></div><div><b>63</b><small>'.e(t('منشورًا مجدولًا')).'</small></div></div>';
     case 3: return '<div class="mk-t">' . e(t('صندوق الرسائل')) . '</div>' . $r(t('واتساب · أحمد'), t('كم سعر الباقة السنوية؟'), t('رُدّ تلقائيًا')) . $r(t('إنستجرام · سارة'), t('هل يوجد توصيل للرياض؟'), t('رُدّ تلقائيًا')) . $r(t('تقييم جوجل ★★★★★'), t('خدمة ممتازة وسرعة في التنفيذ'), t('جديد'));
     case 4: $bars=''; foreach ([38,52,45,68,61,80,92] as $h) $bars.='<i style="height:'.$h.'%"></i>'; return '<div class="mk-t">' . e(t('أداء الشهر')) . '</div><div class="mk-bars">'.$bars.'</div><div class="mk-kpi"><div><b>+38%</b><small>'.e(t('عملاء جدد')).'</small></div><div><b>27%</b><small>'.e(t('نسبة الإغلاق')).'</small></div></div>';
-    default: return '<div class="mk-t">' . e(t('الفريق والصلاحيات')) . '</div>' . $r(t('المدير'), t('كل الصلاحيات'), '') . $r(t('المبيعات'), t('العملاء والمنافسات فقط'), '') . $r(t('التسويق'), t('المحتوى والنشر بموافقة'), '') . '<div class="mk-tags"><span>Claude</span><span>ChatGPT</span><span>' . e(t('10,000 صفحة')) . '</span></div>';
+    default: return '<div class="mk-t">' . e(t('الفريق والصلاحيات')) . '</div>' . $r(t('المدير'), t('كل الصلاحيات'), '') . $r(t('المبيعات'), t('العملاء والمنافسات فقط'), '') . $r(t('التسويق'), t('المحتوى والنشر بموافقة'), '') . '<div class="mk-tags"><span>Claude</span><span>ChatGPT</span><span>' . e(t('قاعدة المعرفة')) . '</span></div>';
   }
 };
 foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
-  <div id="sx-<?= $gi ?>" role="tabpanel" class="sx scroll-mt-20<?= $gi % 2 ? ' sx-alt' : '' ?><?= $gi ? '' : ' on' ?>" style="--c1:<?= $x[2] ?>;--c2:<?= $x[3] ?>">
+  <div id="sx-<?= $gi ?>" role="tabpanel" aria-labelledby="sxt-<?= $gi ?>" class="sx scroll-mt-20<?= $gi % 2 ? ' sx-alt' : '' ?><?= $gi ? '' : ' on' ?>" style="--c1:<?= $x[2] ?>;--c2:<?= $x[3] ?>">
     <div class="max-w-6xl mx-auto px-4 sx-in">
       <div data-reveal class="min-w-0">
         <span class="sx-eye"><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?> · <?= count($g[2]) ?></span>
@@ -550,7 +536,7 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
         <p class="sx-p"><?= e($x[1]) ?></p>
         <div class="sx-list"><?php foreach ($g[2] as $f): ?><div><span class="sx-ic"><?= $ic($f[0], 'w-4 h-4') ?></span><div><b><?= e($f[1]) ?></b><small><?= e($f[2]) ?></small></div></div><?php endforeach; ?></div>
       </div>
-      <div data-reveal class="sx-vis"><div class="sx-glow"></div><div class="mk"><?= $mock($gi) ?></div></div>
+      <div data-reveal class="sx-vis"><div class="sx-glow"></div><div class="mk" role="img" aria-label="<?= e(t('مثال توضيحي لقسم %s', $g[1])) ?>"><div aria-hidden="true"><span class="lp-ex"><?= e(t('مثال توضيحي')) ?></span><?= $mock($gi) ?></div></div></div>
     </div>
   </div>
 <?php endforeach; ?>
@@ -605,7 +591,7 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
       <?php endforeach; ?>
     </div>
     <div data-reveal data-reveal-delay="200" class="arrow hidden lg:flex items-center justify-center text-brand-400 shrink-0"><?= $ic('M5 12h14M13 6l6 6-6 6', 'w-9 h-9') ?></div>
-    <div data-reveal="scale" data-reveal-delay="300" class="card rounded-3xl p-6 text-center text-white shadow-2xl shadow-brand-900/20 mx-auto" data-tilt style="background:linear-gradient(135deg,#078A4C,#0CD273)">
+    <div data-reveal="scale" data-reveal-delay="300" class="card rounded-3xl p-6 text-center text-white shadow-2xl mx-auto" data-tilt style="background:linear-gradient(135deg,#078A4C,#0CD273)">
       <span class="cic inline-grid w-14 h-14 rounded-2xl bg-white/15 place-items-center mx-auto mb-3"><?= $ic('M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', 'w-7 h-7') ?></span>
       <div class="text-xl font-extrabold"><?= e($siteName) ?></div>
       <div class="mt-1 text-sm" style="color:rgba(255,255,255,.85)"><?= e(t('اشتراك واحد · حساب واحد')) ?></div>
@@ -616,7 +602,7 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
 <!-- ============ كيف يعمل (خط تقدّم مربوط بالتمرير) ============ -->
 <section id="how" class="bg-ink-50/60 border-y border-ink-100 scroll-mt-20">
   <div class="max-w-6xl mx-auto px-4 py-20">
-    <div data-reveal class="text-center max-w-2xl mx-auto"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كيف يعمل')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('من رابط موقعك لأول فرصة بيع في دقائق.')) ?></p></div>
+    <div data-reveal class="text-center max-w-2xl mx-auto"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كيف يعمل')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('أربع خطوات من رابط موقعك إلى قياس النتائج.')) ?></p></div>
     <div class="relative mt-14" id="stepsBox">
       <div class="steps-line hidden lg:block"><i id="stepsFill"></i></div>
       <ol class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:pt-8">
@@ -643,24 +629,25 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
 <section class="max-w-6xl mx-auto px-4 pb-20">
   <div data-reveal class="cta rounded-[2rem] p-8 sm:p-14 text-center relative" id="ctaBox" style="color:#fff">
     <div class="absolute inset-0 opacity-20" style="background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.4) 1px,transparent 0);background-size:22px 22px"></div>
-    <h2 class="relative text-3xl sm:text-5xl font-extrabold"><?= e(t('منافسك بيقدّم على منافسات النهارده')) ?></h2>
-    <p class="relative mt-4 max-w-xl mx-auto text-lg" style="color:rgba(255,255,255,.88)"><?= e(t('اعرف إيه المفتوح في مجالك ومين ممكن يشتري منك، في دقيقة ومجانًا.')) ?></p>
-    <form method="post" action="/grow" enctype="multipart/form-data" class="relative mt-8 max-w-xl mx-auto flex flex-col sm:flex-row gap-2 rounded-2xl p-2" style="background:rgba(255,255,255,.14)">
+    <h2 class="relative text-3xl sm:text-5xl font-extrabold"><?= e(t('ابدأ بتحليل مجاني لشركتك')) ?></h2>
+    <p class="relative mt-4 max-w-xl mx-auto text-lg" style="color:rgba(255,255,255,.88)"><?= e(t('اعرف المنافسات المفتوحة في مجالك والشركات التي قد تشتري منك.')) ?></p>
+    <?php if ($growOn): ?><form method="post" action="<?= e(url('grow')) ?>" enctype="multipart/form-data" class="relative mt-8 max-w-xl mx-auto flex flex-col sm:flex-row gap-2 rounded-2xl p-2" style="background:rgba(255,255,255,.14)">
       <?= csrf_field() ?><input type="hidden" name="l" value="<?= $lgDef ?>"><input type="hidden" name="c" value="SA">
-      <input name="u" required dir="ltr" inputmode="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="flex-1 min-w-0 rounded-xl px-4 py-3.5 text-ink-900 bg-white border-0">
+      <input name="u" required maxlength="300" dir="ltr" inputmode="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="flex-1 min-w-0 rounded-xl px-4 py-3.5 text-ink-900 bg-white border-0">
       <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 whitespace-nowrap" style="background:#fff;color:#078A4C"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
-    </form>
+    </form><?php endif; ?>
     <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="relative mt-5 inline-block text-sm underline underline-offset-4" style="color:rgba(255,255,255,.85)"><?= e(t('أو افتح حسابك مباشرة')) ?></a><?php endif; ?>
   </div>
 </section>
 
+</main>
 <footer class="lp-foot">
   <div class="max-w-6xl mx-auto px-4 pt-12 pb-8">
     <div class="lp-foot-g">
       <div class="lp-foot-b"><a href="<?= e(url('home')) ?>" class="flex items-center gap-2 font-bold text-ink-900"><span class="w-9 h-9 rounded-xl bg-brand-600 text-white grid place-items-center"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?></a>
         <p class="mt-3 text-sm leading-relaxed text-ink-600 max-w-xs"><?= e(t('منصة واحدة للفرص والعملاء والمحتوى والنشر والتواصل والنتائج.')) ?></p></div>
       <div><h3><?= e(t('المنصة')) ?></h3><ul><li><a href="#features"><?= e(t('المزايا')) ?></a></li><li><a href="#ai">Claude · ChatGPT</a></li><li><a href="#how"><?= e(t('كيف يعمل')) ?></a></li><li><a href="#faq"><?= e(t('الأسئلة الشائعة')) ?></a></li></ul></div>
-      <div><h3><?= e(t('ابدأ مجانًا')) ?></h3><ul><li><a href="#start"><?= e(t('حلّل شركتي مجانًا')) ?></a></li><li><a href="#free"><?= e(t('ماذا يتضمن التحليل؟')) ?></a></li><li><a href="#hero-map"><?= e(t('خريطة المنافسات المفتوحة')) ?></a></li></ul></div>
+      <div><h3><?= e(t('ابدأ مجانًا')) ?></h3><ul><li><a href="<?= e($start) ?>"><?= e(t('حلّل شركتي مجانًا')) ?></a></li><?php if ($growOn): ?><li><a href="#free"><?= e(t('ماذا يتضمن التحليل؟')) ?></a></li><?php endif; ?><li><a href="#hero-map"><?= e(t('خريطة المنافسات المفتوحة')) ?></a></li></ul></div>
       <div><h3><?= e(t('الحساب')) ?></h3><ul><li><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a></li><?php if ($canReg): ?><li><a href="<?= e(url('register')) ?>"><?= e(t('سجّل الآن')) ?></a></li><?php endif; ?><li><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></li></ul></div>
     </div>
     <div class="lp-foot-e"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><span class="ms-auto flex gap-2"><?= pref_switch() ?></span></div>
@@ -689,8 +676,9 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
   (function () {
     var wrap = doc.getElementById('features'), tabs = $all('#sxTabs a');
     if (!wrap || !tabs.length) return; wrap.classList.add('sx-tabbed');
-    function show(i) { tabs.forEach(function (a) { var on = a.getAttribute('data-sx') === String(i); a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false'); }); $all('.sx', wrap).forEach(function (p) { p.classList.toggle('on', p.id === 'sx-' + i); }); }
+    function show(i) { tabs.forEach(function (a) { var on = a.getAttribute('data-sx') === String(i); a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false'); a.tabIndex = on ? 0 : -1; }); $all('.sx', wrap).forEach(function (p) { p.classList.toggle('on', p.id === 'sx-' + i); }); }
     tabs.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); show(a.getAttribute('data-sx')); if (a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduce ? 'auto' : 'smooth' }); }); });
+    tabs.forEach(function (a, i) { a.addEventListener('keydown', function (e) { var r = doc.documentElement.dir === 'rtl' ? -1 : 1, n = e.key === 'ArrowRight' ? i + r : e.key === 'ArrowLeft' ? i - r : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null; if (n === null) return; e.preventDefault(); n = (n + tabs.length) % tabs.length; show(n); tabs[n].focus(); }); });
     $all('a[href^="#sx-"]').forEach(function (a) { if (a.hasAttribute('data-sx')) return; a.addEventListener('click', function (e) { e.preventDefault(); show(a.getAttribute('href').slice(4)); wrap.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); }); });
     var m = /^#sx-(\d)$/.exec(location.hash); if (m) show(m[1]);
   })();
@@ -706,20 +694,8 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
       es.forEach(function (en) { if (!en.isIntersecting || once.has(en.target)) return; once.add(en.target); var el = en.target; if (el.classList.contains('lp-count')) count(el); else bars(el); });
     }, { threshold: 0.5 });
     $all('.lp-count').forEach(function (el) { io2.observe(el); });
-    $all('.tilt, .glass').forEach(function (el) { if ($all('.bar', el).length) io2.observe(el); });
     $all('.card').forEach(function (el) { if ($all('.bar', el).length) io2.observe(el); });
   } else { $all('.lp-count').forEach(count); bars(doc); }
-
-  /* ---- 4) rotator الكلمات ---- */
-  (function () {
-    var host = doc.querySelector('.rot'); if (!host) return;
-    var words = []; try { words = JSON.parse(host.getAttribute('data-rotate') || '[]'); } catch (e) {}
-    if (!words.length) return;
-    words.forEach(function (w, i) { var s = doc.createElement('span'); s.textContent = w; if (i === 0) s.className = 'on'; host.appendChild(s); });
-    if (reduce) return;
-    var items = $all('span', host), i = 0;
-    setInterval(function () { var cur = items[i], nx = items[(i + 1) % items.length]; cur.className = 'off'; nx.className = 'on'; i = (i + 1) % items.length; }, 2300);
-  })();
 
   /* ---- 5) شريط التقدّم + هيدر يصغّر + زر للأعلى ---- */
   var prog = doc.getElementById('lpProg'), head = doc.querySelector('.lp-head'), toTop = doc.getElementById('toTop');
@@ -768,20 +744,6 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
     players.forEach(function (p) { var d = +(p.getAttribute('data-parallax') || 0); p.style.transform = 'translate(' + (x * d) + 'px,' + (y * d) + 'px)'; });
   });
 
-  /* ---- 11) تبويبات بمؤشّر منزلق ---- */
-  (function () {
-    var tabs = $all('[data-lpt]'), panes = $all('[data-lpp]'), ind = doc.getElementById('tabInd');
-    function moveInd(btn) { if (!ind || !btn) return; ind.style.width = btn.offsetWidth + 'px'; ind.style.transform = 'translateX(' + (btn.offsetLeft) + 'px)'; }
-    function on(k, btn) {
-      tabs.forEach(function (t) { var a = t.dataset.lpt === k; t.setAttribute('aria-selected', a); t.className = 'lp-tab relative z-10 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ' + (a ? 'text-[#fff]' : 'text-ink-700 hover:text-brand-600'); });
-      panes.forEach(function (p) { p.classList.toggle('hidden', p.dataset.lpp !== k); });
-      moveInd(btn);
-    }
-    tabs.forEach(function (t) { t.addEventListener('click', function () { on(t.dataset.lpt, t); }); });
-    if (tabs[0]) { on('0', tabs[0]); setTimeout(function () { moveInd(tabs[0]); }, 60); }
-    window.addEventListener('resize', function () { var a = tabs.filter(function (t) { return t.getAttribute('aria-selected') === 'true'; })[0]; moveInd(a); });
-  })();
-
   /* ---- 12) sparkles على الـCTA عند الـhover ---- */
   var cta = doc.getElementById('ctaBox');
   if (cta && !reduce) cta.addEventListener('mouseenter', function () {
@@ -793,81 +755,8 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
     })(i);
   });
 
-  /* ---- 13) كانفاس شبكة النقاط التفاعلية ---- */
-  var cv = doc.querySelector('.lp-net');
-  if (cv && !reduce && cv.getContext) {
-    var ctx = cv.getContext('2d'), DPR = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0, pts = [], mx = -999, my = -999, rid = 0;
-    function resize() { var r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); var n = Math.max(22, Math.min(60, Math.round(W * H / 16000))); pts = []; for (var i = 0; i < n; i++) pts.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .35, vy: (Math.random() - .5) * .35 }); }
-    cv.parentNode.addEventListener('mousemove', function (e) { var r = cv.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; });
-    cv.parentNode.addEventListener('mouseleave', function () { mx = my = -999; });
-    function frame() {
-      ctx.clearRect(0, 0, W, H);
-      for (var i = 0; i < pts.length; i++) { var a = pts[i]; a.x += a.vx; a.y += a.vy; if (a.x < 0 || a.x > W) a.vx *= -1; if (a.y < 0 || a.y > H) a.vy *= -1; var ddx = a.x - mx, ddy = a.y - my, dm = ddx * ddx + ddy * ddy; if (dm < 14000) { a.x += ddx / dm * 120; a.y += ddy / dm * 120; }
-        for (var j = i + 1; j < pts.length; j++) { var b = pts[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy; if (d2 < 16000) { ctx.globalAlpha = (1 - d2 / 16000) * .5; ctx.strokeStyle = '#5EDE9B'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); } } }
-      ctx.globalAlpha = .9; ctx.fillStyle = '#84F5BD'; for (var k = 0; k < pts.length; k++) { ctx.beginPath(); ctx.arc(pts[k].x, pts[k].y, 1.7, 0, 6.283); ctx.fill(); }
-      ctx.globalAlpha = 1; rid = raf(frame);
-    }
-    doc.addEventListener('visibilitychange', function () { if (doc.hidden) cancelAnimationFrame(rid); else rid = raf(frame); });
-    var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(resize, 200); });
-    resize(); frame();
-  }
-
-  /* ---- 13ب) محادثة الهيرو التفاعلية ---- */
-  (function () {
-    var box = doc.getElementById('heroChat'); if (!box) return;
-    var body = doc.getElementById('hcBody'), chips = doc.getElementById('hcChips'), bar = doc.getElementById('hcBar'), stepEl = doc.getElementById('hcStep');
-    var flow = []; try { flow = JSON.parse(box.getAttribute('data-flow') || '[]'); } catch (e) {}
-    var total = flow.length + 1, step = 0, answers = [];
-    var lblBot = box.getAttribute('data-l-bot'), href = box.getAttribute('data-href');
-    function scrollDown() { body.scrollTop = body.scrollHeight; }
-    function setProg() { if (stepEl) stepEl.textContent = Math.min(step + 1, total); if (bar) bar.style.width = ((step + 1) / total * 100) + '%'; }
-    function botMsg(text, cb) {
-      var typ = doc.createElement('div'); typ.className = 'hc-msg hc-bot';
-      typ.innerHTML = '<div class="bub inline-flex items-center gap-2 py-3"><span class="typing inline-flex gap-1"><span></span><span></span><span></span></span></div>';
-      body.appendChild(typ); scrollDown();
-      var wait = reduce ? 0 : 650;
-      setTimeout(function () {
-        typ.remove();
-        var m = doc.createElement('div'); m.className = 'hc-msg hc-bot';
-        m.innerHTML = '<div><span class="block text-[10px] mb-1 ms-1" style="color:rgba(226,240,233,.55)">' + lblBot + '</span><div class="bub">' + text + '</div></div>';
-        body.appendChild(m); scrollDown(); cb && cb();
-      }, wait);
-    }
-    function youMsg(text) { var m = doc.createElement('div'); m.className = 'hc-msg hc-you'; m.innerHTML = '<div class="bub">' + text + '</div>'; body.appendChild(m); scrollDown(); }
-    function esc(s) { var d = doc.createElement('div'); d.textContent = s; return d.innerHTML; }
-    function renderChips(opts, onPick) {
-      chips.innerHTML = '';
-      opts.forEach(function (o, i) { var c = doc.createElement('button'); c.type = 'button'; c.className = 'hc-chip'; c.style.animationDelay = (i * 60) + 'ms'; c.textContent = o; c.addEventListener('click', function () { onPick(o); }); chips.appendChild(c); });
-    }
-    function ask() {
-      setProg();
-      if (step >= flow.length) { finish(); return; }
-      var cur = flow[step];
-      botMsg(esc(cur.q), function () {
-        renderChips(cur.a, function (choice) {
-          answers.push(choice); youMsg(esc(choice)); chips.innerHTML = ''; step++; setProg(); setTimeout(ask, reduce ? 0 : 450);
-        });
-      });
-    }
-    function finish() {
-      if (stepEl) stepEl.textContent = total; if (bar) bar.style.width = '100%';
-      botMsg(esc(box.getAttribute('data-done')), function () {
-        chips.innerHTML = '';
-        var a = doc.createElement('a'); a.href = href + (href.indexOf('?') < 0 ? '?' : '&') + 'from=hero';
-        a.className = 'btn-shine mag inline-flex items-center gap-2 rounded-xl font-bold px-6 py-3 text-sm text-white shadow-xl';
-        a.style.background = 'linear-gradient(90deg,#078A4C,#0CD273)';
-        a.innerHTML = esc(box.getAttribute('data-cta')) + '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
-        chips.appendChild(a);
-        if (!reduce) a.addEventListener('mousemove', function (e) { var r = a.getBoundingClientRect(); a.style.transform = 'translate(' + ((e.clientX - r.left) / r.width - .5) * 8 + 'px,' + ((e.clientY - r.top) / r.height - .5) * 8 + 'px)'; });
-        a.addEventListener('mouseleave', function () { a.style.transform = ''; });
-      });
-    }
-    // ابدأ عند الظهور
-    if ('IntersectionObserver' in window && !reduce) {
-      var started = false, io = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting && !started) { started = true; ask(); } }); }, { threshold: 0.3 });
-      io.observe(box);
-    } else { ask(); }
-  })();
+  /* ---- ملف الشركة: الاسم والحجم ---- */
+  $all('input[data-file]').forEach(function (f) { f.addEventListener('change', function () { var x = f.files[0], big = x && x.size > 15 * 1048576; f.setCustomValidity(big ? f.getAttribute('data-msg') : ''); if (big) f.reportValidity(); if (x) f.previousElementSibling.textContent = x.name; }); });
 
   /* ---- 14) تايم-لاين المحادثة الحيّة ---- */
   (function () {
@@ -884,7 +773,6 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
       at(2500, function () { typ[0] && typ[0].classList.remove('show'); seq[1] && seq[1].classList.add('show'); });
       at(3400, function () { seq[2] && seq[2].classList.add('show'); });
       at(4300, function () { chip[0] && chip[0].classList.add('show'); });
-      at(8000, play); /* إعادة تلقائية */
     }
     if (reduce) { showAll(); return; }
     if ('IntersectionObserver' in window) {

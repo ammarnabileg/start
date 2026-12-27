@@ -16,17 +16,19 @@ function wa_accounts(Zernio $z): array
         if (($a['platform'] ?? '') !== 'whatsapp') continue;
         if (!empty($a['metadata']['isSandbox'])) $sandbox[] = $a; else $real[] = $a;
     }
-    return array_merge($real, $sandbox);
+    return acc_filter(array_merge($real, $sandbox)); // العضو المقيّد بحسابات لا يرى ولا يرسل من غيرها
 }
 
-/** يختار حساب واتساب: من ?wa= أو آخر اختيار في الجلسة أو أول حساب */
+/** يختار حساب واتساب: من النموذج أو ?wa= أو آخر اختيار في الجلسة أو أول حساب. نموذج برقم لم يعد متاحًا لا يتحول إلى رقم آخر */
 function wa_pick_account(array $accounts): ?string
 {
     if (!$accounts) {
         return null;
     }
     $ids = array_map(function ($a) { return (string)($a['_id'] ?? ''); }, $accounts);
-    $want = (string)($_GET['wa'] ?? $_POST['wa'] ?? ($_SESSION['wa_account'] ?? ''));
+    $post = $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['wa']);
+    $want = $post ? (string)$_POST['wa'] : (string)($_GET['wa'] ?? ($_SESSION['wa_account'] ?? ''));
+    if ($post && !in_array($want, $ids, true)) return null;
     $id = in_array($want, $ids, true) ? $want : $ids[0];
     if (session_status() === PHP_SESSION_ACTIVE) {
         $_SESSION['wa_account'] = $id;
@@ -52,8 +54,8 @@ function wa_account_picker(array $accounts, ?string $current, string $page): voi
     ?>
     <form method="get" class="flex items-center gap-2 mb-4 text-sm">
       <input type="hidden" name="p" value="<?= e($page) ?>">
-      <span class="label"><?= e(t('رقم الواتساب:')) ?></span>
-      <select name="wa" class="input !mt-0 !w-auto" onchange="this.form.submit()">
+      <label class="label !mb-0" for="wa-pick"><?= e(t('رقم الواتساب:')) ?></label>
+      <select name="wa" id="wa-pick" class="input !mt-0 !w-auto max-w-full" onchange="this.form.submit()">
         <?php foreach ($accounts as $a): ?>
           <option value="<?= e($a['_id']) ?>" <?= $a['_id'] === $current ? 'selected' : '' ?>><?= e(wa_account_label($a)) ?></option>
         <?php endforeach; ?>
@@ -65,10 +67,8 @@ function wa_account_picker(array $accounts, ?string $current, string $page): voi
 /** صندوق: مفيش رقم واتساب مربوط */
 function wa_no_account_box(): void
 {
-    echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-5 text-sm">';
-    echo '<p class="font-bold mb-1">' . e(t('مفيش رقم واتساب بيزنس مربوط')) . '</p>';
-    echo '<a class="underline font-semibold" href="' . e(url('accounts')) . '">' . e(t('اربط رقم واتساب من صفحة الحسابات.')) . '</a>';
-    echo '</div>';
+    wa_state_box('chat', t('لا يوجد رقم واتساب أعمال متاح لك'), can('accounts.view') ? t('اربط رقم واتساب من صفحة الحسابات لتبدأ.') : t('اطلب من مالك الشركة ربط رقم واتساب أو إتاحته لك.'),
+        can('accounts.view') ? '<a class="btn-primary" href="' . e(url('accounts')) . '">' . e(t('ربط رقم واتساب')) . '</a>' : '');
 }
 
 /* ---------- القوالب ---------- */
@@ -119,12 +119,12 @@ function wa_template_status_badge(string $s): string
     $s = strtoupper($s);
     $map = [
         'APPROVED' => [t('مقبول'), 'badge badge-green'],
-        'PENDING' => [t('مستني موافقة Meta'), 'badge bg-amber-100 text-amber-800'],
+        'PENDING' => [t('بانتظار موافقة Meta'), 'badge bg-amber-100 text-amber-800'],
         'REJECTED' => [t('مرفوض'), 'badge bg-red-100 text-red-700'],
         'PAUSED' => [t('متوقف'), 'badge bg-amber-100 text-amber-800'],
         'DISABLED' => [t('معطل'), 'badge bg-red-100 text-red-700'],
         'IN_APPEAL' => [t('في استئناف'), 'badge'],
-        'PENDING_DELETION' => [t('بيتمسح'), 'badge'],
+        'PENDING_DELETION' => [t('قيد الحذف'), 'badge'],
     ];
     [$l, $c] = $map[$s] ?? [$s, 'badge'];
     return '<span class="' . $c . '">' . e($l) . '</span>';
@@ -140,34 +140,36 @@ function wa_category_label(string $c): string
 /** القوالب المقبولة كخيارات <option> فيها عدد المتغيرات ونص البودي (لـ JavaScript) */
 function wa_template_options(array $templates, string $selected = ''): string
 {
-    $html = '<option value="">' . e(t('- اختار قالب -')) . '</option>';
+    $html = '<option value="">' . e(t('- اختر قالبًا -')) . '</option>';
     foreach ($templates as $tpl) {
         if (strtoupper((string)($tpl['status'] ?? '')) !== 'APPROVED') {
             continue;
         }
         $val = ($tpl['name'] ?? '') . '|' . ($tpl['language'] ?? '');
         $body = (string)(wa_component($tpl, 'body')['text'] ?? '');
-        $html .= '<option value="' . e($val) . '" data-vars="' . e(implode(',', wa_template_var_keys($tpl))) . '" data-body="' . e($body) . '"' . ($val === $selected ? ' selected' : '') . '>'
+        if (count(wa_template_var_keys($tpl)) > WA_MAX_VARS) continue; // لا يمكن ملء كل متغيراته هنا
+        $html .= '<option value="' . e($val) . '" data-vars="' . e(implode(',', wa_template_var_keys($tpl))) . '" data-warn="' . e(wa_template_warning($tpl)) . '" data-body="' . e($body) . '"' . ($val === $selected ? ' selected' : '') . '>'
             . e(($tpl['name'] ?? '') . ' (' . ($tpl['language'] ?? '') . ')') . '</option>';
     }
     return $html;
 }
 
 /** حقول ربط المتغيرات (تتعرض حسب القالب المختار بالـ JavaScript في wa_mapping_script) */
-function wa_mapping_fields(string $prefix, int $max = 8): string
+function wa_mapping_fields(string $prefix, int $max = WA_MAX_VARS, array $old = []): string
 {
-    $fields = ['name' => t('اسم جهة الاتصال'), 'phone' => t('رقم التليفون'), 'email' => t('الإيميل'), 'company' => t('الشركة'), 'custom' => t('قيمة ثابتة')];
+    $fields = ['name' => t('اسم جهة الاتصال'), 'phone' => t('رقم الهاتف'), 'email' => t('البريد الإلكتروني'), 'company' => t('الشركة'), 'custom' => t('قيمة ثابتة')];
     $h = '<div class="wa-map space-y-2 mt-2" data-prefix="' . e($prefix) . '">';
+    $h .= '<p class="wa-warn hidden text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3" role="status"></p>';
     $h .= '<p class="wa-preview hidden text-xs bg-lime-50 border border-lime-200 rounded-xl p-3 whitespace-pre-line"></p>';
     for ($i = 0; $i < $max; $i++) {
         $h .= '<div class="wa-map-row hidden flex flex-wrap items-center gap-2 text-sm" data-i="' . $i . '">'
             . '<input type="hidden" name="' . e($prefix) . '[' . $i . '][key]" value="">'
             . '<span class="wa-key badge font-mono"></span>'
-            . '<select name="' . e($prefix) . '[' . $i . '][field]" class="input !mt-0 !w-auto wa-field">';
+            . '<select name="' . e($prefix) . '[' . $i . '][field]" class="input !mt-0 !w-auto wa-field" aria-label="' . e(t('مصدر قيمة المتغير')) . '">';
         foreach ($fields as $k => $l) {
-            $h .= '<option value="' . $k . '">' . e($l) . '</option>';
+            $h .= '<option value="' . $k . '"' . (($old[$i]['field'] ?? '') === $k ? ' selected' : '') . '>' . e($l) . '</option>';
         }
-        $h .= '</select><input name="' . e($prefix) . '[' . $i . '][value]" class="input !mt-0 flex-1 min-w-[10rem] wa-custom hidden" placeholder="' . e(t('القيمة')) . '"></div>';
+        $h .= '</select><input name="' . e($prefix) . '[' . $i . '][value]" maxlength="300" value="' . e((string)($old[$i]['value'] ?? '')) . '" class="input !mt-0 flex-1 min-w-[10rem] wa-custom' . (($old[$i]['field'] ?? '') === 'custom' ? '' : ' hidden') . '" aria-label="' . e(t('القيمة')) . '" placeholder="' . e(t('القيمة')) . '"></div>';
     }
     return $h . '</div>';
 }
@@ -177,12 +179,13 @@ function wa_mapping_from_post($rows): array
 {
     $out = [];
     foreach ((array)$rows as $r) {
+        if (!is_array($r)) continue;
         $k = trim((string)($r['key'] ?? ''));
         if ($k === '') continue;
         $f = (string)($r['field'] ?? 'name');
         if (!in_array($f, ['name', 'phone', 'email', 'company', 'custom'], true)) $f = 'name';
         $m = ['field' => $f];
-        if ($f === 'custom') $m['customValue'] = (string)($r['value'] ?? '');
+        if ($f === 'custom') $m['customValue'] = mb_substr(trim((string)($r['value'] ?? '')), 0, 300);
         $out[$k] = $m;
     }
     return $out;
@@ -199,7 +202,8 @@ function wa_mapping_script(): string
     var map = box.querySelector('.wa-map'); if (!map) return;
     var opt = sel.options[sel.selectedIndex];
     var vars = opt && opt.dataset.vars ? opt.dataset.vars.split(',').filter(Boolean) : [];
-    var pv = map.querySelector('.wa-preview');
+    var pv = map.querySelector('.wa-preview'), wn = map.querySelector('.wa-warn'), wt = opt && opt.dataset.warn || '';
+    if (wn) { wn.textContent = wt; wn.classList.toggle('hidden', !wt); }
     if (opt && opt.dataset.body) { pv.textContent = opt.dataset.body; pv.classList.remove('hidden'); } else { pv.classList.add('hidden'); }
     map.querySelectorAll('.wa-map-row').forEach(function (row) {
       var i = +row.dataset.i, k = vars[i];
@@ -269,9 +273,9 @@ function wa_broadcast(Zernio $z, string $id): array
     return $z->request('GET', '/v1/broadcasts/' . rawurlencode($id))['broadcast'] ?? [];
 }
 
-function wa_broadcast_recipients(Zernio $z, string $id, int $limit = 50): array
+function wa_broadcast_recipients(Zernio $z, string $id, int $limit = 50, int $skip = 0): array
 {
-    return $z->request('GET', '/v1/broadcasts/' . rawurlencode($id) . '/recipients', ['limit' => $limit]);
+    return $z->request('GET', '/v1/broadcasts/' . rawurlencode($id) . '/recipients', ['limit' => $limit, 'skip' => $skip ?: null]);
 }
 
 function wa_create_broadcast(Zernio $z, array $payload): array
@@ -299,11 +303,11 @@ function wa_broadcast_status_badge(string $s): string
 {
     $map = [
         'draft' => [t('مسودة'), 'badge'],
-        'scheduled' => [t('مجدول'), 'badge bg-brand-100 text-brand-700'],
-        'sending' => [t('بيتبعت'), 'badge bg-amber-100 text-amber-800'],
-        'completed' => [t('اتبعت'), 'badge badge-green'],
-        'failed' => [t('فشل'), 'badge bg-red-100 text-red-700'],
-        'cancelled' => [t('اتلغى'), 'badge'],
+        'scheduled' => [t('مجدولة'), 'badge bg-brand-100 text-brand-700'],
+        'sending' => [t('قيد الإرسال'), 'badge bg-amber-100 text-amber-800'],
+        'completed' => [t('أُرسلت'), 'badge badge-green'],
+        'failed' => [t('فشلت'), 'badge bg-red-100 text-red-700'],
+        'cancelled' => [t('ملغاة'), 'badge'],
     ];
     [$l, $c] = $map[$s] ?? [$s, 'badge'];
     return '<span class="' . $c . '">' . e($l) . '</span>';
@@ -347,15 +351,15 @@ function wa_unenroll(Zernio $z, string $id, string $contactId): void
     $z->request('DELETE', '/v1/sequences/' . rawurlencode($id) . '/enroll/' . rawurlencode($contactId));
 }
 
-function wa_enrollments(Zernio $z, string $id, int $limit = 50): array
+function wa_enrollments(Zernio $z, string $id, int $limit = 50, int $skip = 0): array
 {
-    return $z->request('GET', '/v1/sequences/' . rawurlencode($id) . '/enrollments', ['limit' => $limit])['enrollments'] ?? [];
+    return $z->request('GET', '/v1/sequences/' . rawurlencode($id) . '/enrollments', ['limit' => $limit, 'skip' => $skip ?: null]);
 }
 
 /** دقائق => نص مقروء (يوم/ساعة/دقيقة) */
 function wa_delay_label(int $min): string
 {
-    if ($min <= 0) return t('فوراً');
+    if ($min <= 0) return t('فورًا');
     if ($min % 1440 === 0) return t('بعد %s يوم', $min / 1440);
     if ($min % 60 === 0) return t('بعد %s ساعة', $min / 60);
     return t('بعد %s دقيقة', $min);
@@ -400,5 +404,5 @@ function wa_is_sandbox(array $accounts, ?string $acc): bool
 
 function wa_sandbox_note(): void
 {
-    echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4">' . e(t('ده الرقم التجريبي المشترك (Sandbox). تقدر تتفرج بس، والتعديل والحذف مقفولين. اربط رقمك الحقيقي من صفحة الحسابات.')) . '</div>';
+    echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4">' . e(t('هذا رقم تجريبي مشترك للعرض فقط، ولا يمكن التعديل عليه أو الحذف منه. اربط رقمك من صفحة الحسابات.')) . '</div>';
 }

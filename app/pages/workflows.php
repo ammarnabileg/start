@@ -3,369 +3,307 @@ $err = null;
 $z = zernio_or_null($err);
 $viewId = (string)($_GET['id'] ?? '');
 $isNew = !empty($_GET['new']);
-$statusFilter = (string)($_GET['status'] ?? '');
-if (!in_array($statusFilter, ['', 'draft', 'active', 'paused'], true)) $statusFilter = '';
+$wid0 = (int)ws('id');
 
-// تشغيل/إيقاف من غير تحميل الصفحة
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_json') {
-    header('Content-Type: application/json; charset=utf-8');
-    if (!$z) { http_response_code(422); exit(json_encode(['error' => 'Zernio'])); }
-    $id = (string)($_POST['id'] ?? ''); $on = ($_POST['on'] ?? '') === '1';
-    try {
-        ip_workflow_action($z, $id, $on ? 'activate' : 'pause');
-        log_activity('workflow.' . ($on ? 'activate' : 'pause'), $id);
-        exit(json_encode(['ok' => true, 'status' => $on ? 'active' : 'paused']));
-    } catch (ZernioException $ex) { http_response_code(502); exit(json_encode(['error' => $ex->getMessage()], JSON_UNESCAPED_UNICODE)); }
+/** المتغيرات التي يستبدلها المزوّد؛ غيرها يصل إلى العميل كما هو */
+function wf_bad_vars(string $text): array
+{
+    preg_match_all('/\{\{\s*([^{}]*?)\s*\}\}/u', $text, $m);
+    return array_values(array_unique(array_filter($m[1], function ($v) { return $v !== 'contact.name'; })));
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
-    $action = (string)($_POST['action'] ?? '');
-    $id = (string)($_POST['id'] ?? '');
-    $back = url('workflows');
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = (string)($_POST['action'] ?? ''); $id = (string)($_POST['id'] ?? ''); $json = $action === 'toggle_json'; $home = url('workflows');
+    $J = function (array $d, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
+    $fail = function (string $m, ?string $to = null, int $code = 422) use ($json, $J, $home) { if ($json) $J(['ok' => false, 'error' => $m], $code); flash('error', $m); redirect($to ?? $home); };
+    if (!can('automations.manage')) $fail(t('ليست لديك صلاحية إدارة الردود التلقائية.'), null, 403);
+    if (!$z) $fail(t('اربط حساب النشر من صفحة التكاملات أولًا.'));
+    $back = $action === 'create' ? url('workflows', ['new' => 1]) : ($id !== '' ? url('workflows', ['id' => $id]) : $home);
     try {
-        if ($action === 'create') {
-            $back = url('workflows', ['new' => 1]);
-            $accountId = (string)($_POST['account_id'] ?? '');
-            $account = null;
-            foreach (ip_accounts($z, ip_workflow_platforms()) as $a) {
-                if ($a['_id'] === $accountId) $account = $a;
-            }
-            $name = trim((string)($_POST['name'] ?? ''));
-            $trigger = (string)($_POST['trigger'] ?? 'inbound_message');
-            if (!in_array($trigger, ['inbound_message', 'comment'], true)) $trigger = 'inbound_message';
-            $match = (string)($_POST['match_type'] ?? 'contains');
-            if (!in_array($match, ['contains', 'exact'], true)) $match = 'contains';
-            $text = trim((string)($_POST['text'] ?? ''));
-            $keywords = ip_split_keywords((string)($_POST['keywords'] ?? ''));
-            if (!$account) {
-                flash('error', t('اختار الحساب.'));
-            } elseif ($name === '' || $text === '') {
-                flash('error', t('الاسم والرسالة مطلوبين.'));
-            } elseif ($trigger === 'comment' && !in_array($account['platform'], ['instagram', 'facebook'], true)) {
-                flash('error', t('التشغيل بالتعليقات متاح لإنستجرام وفيسبوك بس.'));
-            } else {
-                $profileId = is_string($account['profileId'] ?? null) ? $account['profileId'] : (string)($account['profileId']['_id'] ?? '');
-                $body = ip_simple_workflow_body($profileId !== '' ? $profileId : current_profile_id($z), $account, mb_substr($name, 0, 100), $trigger, $keywords, $match, $text);
-                $r = $z->request('POST', '/v1/workflows', [], $body);
-                $newId = (string)($r['workflow']['id'] ?? '');
-                log_activity('workflow.create', $name);
-                flash('success', t('اتعمل الـ Workflow كمسودة. دوس (تشغيل) عشان يبدأ يشتغل.'));
-                $back = $newId !== '' ? url('workflows', ['id' => $newId]) : url('workflows');
-            }
-        } elseif (($action === 'activate' || $action === 'pause') && $id !== '') {
-            ip_workflow_action($z, $id, $action);
-            log_activity('workflow.' . $action, $id);
-            flash('success', $action === 'activate' ? t('الـ Workflow اشتغل.') : t('الـ Workflow اتوقف.'));
-            $back = !empty($_POST['from_view']) ? url('workflows', ['id' => $id]) : url('workflows');
-        } elseif ($action === 'delete' && $id !== '') {
-            if (!can('automations.manage')) {
-                flash('error', t('الحذف لصاحب الشركة بس.'));
-            } else {
-                ip_delete_workflow($z, $id);
-                log_activity('workflow.delete', $id);
-                flash('success', t('تم حذف الـ Workflow.'));
-            }
+        $name = $id;
+        if ($id !== '' && ($action === 'delete' || (function_exists('acc_allowed') && acc_allowed() !== null))) {
+            $cur = ip_workflow($z, $id); if (!$cur) $fail(t('هذا الرد التلقائي لم يعد موجودًا.'), $home, 404);
+            if (!acr_acc_ok(acr_item_acc($cur))) $fail(t('هذا الحساب غير متاح لك. اطلب الصلاحية من مدير الشركة.'), $home, 403);
+            $name = (string)($cur['name'] ?? $id);
         }
-    } catch (ZernioException $ex) {
-        flash('error', $ex->getMessage());
-        if ($id !== '' && !empty($_POST['from_view'])) $back = url('workflows', ['id' => $id]);
-    }
-    redirect($back);
+        if ($json && $id !== '') {
+            $on = ($_POST['on'] ?? '') === '1'; $r = ip_workflow_action($z, $id, $on ? 'activate' : 'pause');
+            $name = (string)($r['workflow']['name'] ?? $name); $now = (string)($r['workflow']['status'] ?? '');
+            log_activity('workflow.' . ($on ? 'activate' : 'pause'), $name);
+            $J(['ok' => true, 'on' => $on, 'status' => in_array($now, ['active', 'paused', 'draft'], true) ? $now : ($on ? 'active' : 'paused')]);
+        }
+        if ($action === 'delete' && $id !== '') {
+            ip_delete_workflow($z, $id); log_activity('workflow.delete', $name);
+            flash('success', t('تم حذف المحادثة التلقائية.')); redirect($home);
+        }
+        if ($action === 'create') {
+            $accountId = (string)($_POST['account_id'] ?? ''); $account = null;
+            foreach (ip_accounts($z, ip_workflow_platforms()) as $a) if ((string)$a['_id'] === $accountId && acr_acc_ok($accountId)) $account = $a;
+            $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100); $text = trim((string)($_POST['text'] ?? ''));
+            $match = ($_POST['match_type'] ?? '') === 'exact' ? 'exact' : 'contains';
+            if (!$account) $fail(t('اختر الحساب.'), $back);
+            if ($name === '' || $text === '') $fail(t('الاسم ونص الرسالة مطلوبان.'), $back);
+            if (mb_strlen($text) > 1000) $fail(t('نص الرسالة أطول من 1000 حرف.'), $back);
+            if ($bad = wf_bad_vars($text)) $fail(t('هذا المتغير غير مدعوم وسيصل إلى العميل كما هو: %s', '{{' . implode('}}، {{', $bad) . '}}'), $back);
+            $profileId = is_string($account['profileId'] ?? null) ? $account['profileId'] : (string)($account['profileId']['_id'] ?? '');
+            $r = $z->request('POST', '/v1/workflows', [], ip_simple_workflow_body($profileId !== '' ? $profileId : current_profile_id($z), $account, $name, 'inbound_message', acr_keywords((string)($_POST['keywords'] ?? '')), $match, $text));
+            $newId = (string)($r['workflow']['id'] ?? $r['workflow']['_id'] ?? ''); $to = $newId !== '' ? url('workflows', ['id' => $newId]) : $home;
+            log_activity('workflow.create', $name);
+            if (!empty($_POST['run']) && $newId !== '') {
+                try { ip_workflow_action($z, $newId, 'activate'); log_activity('workflow.activate', $name); flash('success', t('تم إنشاء المحادثة التلقائية وتشغيلها.')); }
+                catch (ZernioException $ex) { flash('success', t('حُفظت المحادثة التلقائية مسودةً، لكن تعذّر تشغيلها. %s', acr_error_text($ex))); } // حُفظت: لا نعرضها خطأً حتى لا تُنشأ مرتين
+                redirect($to);
+            }
+            flash('success', t('حُفظت المحادثة التلقائية مسودةً. اضغط «تشغيل» لتبدأ العمل.')); redirect($to);
+        }
+        $fail(t('إجراء غير معروف.'), $home, 400);
+    } catch (ZernioException $ex) { $fail(acr_error_text($ex), $back, 502); }
 }
 
-$list = [];
-$cms = [];
-$wf = null;
-$runs = [];
-$accounts = [];
-$apiError = null;
+$list = []; $cms = []; $wf = null; $runs = []; $runsErr = ''; $accounts = []; $apiErrors = []; $missing = false; $copy = null;
 $fixture = getenv('WORKFLOWS_FIXTURE'); // بيئة الاختبار فقط
 if ($z) {
-    try {
-        if ($fixture && is_file($fixture)) {
-            $fx = json_decode((string)file_get_contents($fixture), true) ?: [];
-            $list = $fx['workflows'] ?? [];
-            foreach ($list as $it) if (($it['id'] ?? '') === $viewId) { $wf = $it; $runs = $it['runs'] ?? []; }
-            $accounts = $fx['accounts'] ?? []; $cms = $fx['automations'] ?? [];
-        } else {
-            $list = ip_workflows($z, null);
-            try { $cms = ip_automations($z); } catch (ZernioException $ex) { $cms = []; } // الردود على التعليقات: نفس القائمة
-            if ($viewId !== '') {
-                $wf = ip_workflow($z, $viewId);
-                try { $runs = ip_workflow_runs($z, $viewId)['executions'] ?? []; } catch (ZernioException $ex) { $runs = []; }
-            }
-            if ($isNew) $accounts = ip_accounts($z, ip_workflow_platforms());
+    $fromId = $isNew ? (string)($_GET['from'] ?? '') : '';
+    if ($fixture && is_file($fixture)) {
+        $fx = json_decode((string)file_get_contents($fixture), true) ?: [];
+        $list = $fx['workflows'] ?? []; $accounts = $fx['accounts'] ?? []; $cms = $fx['automations'] ?? []; if (!empty($fx['error'])) $apiErrors[] = (string)$fx['error'];
+        foreach ($list as $it) { if (($it['id'] ?? '') === $viewId) { $wf = $it; $runs = $it['runs'] ?? []; } if ($fromId !== '' && ($it['id'] ?? '') === $fromId) $copy = $it; }
+    } else {
+        try { $list = ip_workflows($z, null); } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
+        try { $cms = ip_automations($z); } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
+        if ($viewId !== '') {
+            try { $wf = ip_workflow($z, $viewId) ?: null; } catch (ZernioException $ex) { if ((int)$ex->status !== 404) $apiErrors[] = acr_error_text($ex); }
+            if ($wf) try { $runs = ip_workflow_runs($z, $viewId)['executions'] ?? []; } catch (ZernioException $ex) { $runsErr = acr_error_text($ex); }
         }
-    } catch (ZernioException $ex) {
-        $apiError = $ex->getMessage();
+        if ($isNew) {
+            try { $accounts = ip_accounts($z, ip_workflow_platforms()); } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
+            if ($fromId !== '') try { $copy = ip_workflow($z, $fromId) ?: null; } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
+        }
     }
+    foreach (acr_all($wid0) as $r0) $cms[] = acr_as_item($r0); // القواعد المحفوظة لدينا: القائمة نفسها في الصفحتين
+    $ok = function ($i) { return acr_acc_ok(acr_item_acc((array)$i)); };
+    $list = array_values(array_filter($list, $ok)); $cms = array_values(array_filter($cms, $ok));
+    $accounts = array_values(array_filter($accounts, function ($a) { return acr_acc_ok((string)($a['_id'] ?? '')); }));
+    if ($wf && !$ok($wf)) { $wf = null; $runs = []; } if ($copy && !$ok($copy)) $copy = null;
+    $missing = $viewId !== '' && !$wf;
 }
 
-function wf_status_badge(string $s): string
+/** مدة الانتظار بصيغة مقروءة */
+function wf_duration(array $c): string
 {
-    $labels = ['active' => t('شغال'), 'paused' => t('متوقف'), 'draft' => t('مسودة')];
-    $cls = ['active' => 'bg-lime-100 text-lime-700', 'paused' => 'bg-amber-100 text-amber-800', 'draft' => 'bg-ink-100 text-ink-600'][$s] ?? 'bg-ink-100 text-ink-600';
-    return '<span class="wf-badge rounded-md px-1.5 py-0.5 text-[10px] font-medium ' . $cls . '">' . e($labels[$s] ?? $s) . '</span>';
+    $d = (float)($c['duration'] ?? $c['seconds'] ?? $c['delaySeconds'] ?? $c['amount'] ?? 0); $u = strtolower((string)($c['unit'] ?? ''));
+    if (strncmp($u, 'min', 3) === 0) $d *= 60; elseif (strncmp($u, 'hour', 4) === 0) $d *= 3600; elseif (strncmp($u, 'day', 3) === 0) $d *= 86400;
+    if ($d <= 0) return t('مدة محددة في لوحة التكامل');
+    foreach ([86400 => t('يوم'), 3600 => t('ساعة'), 60 => t('دقيقة')] as $s => $l) if ($d >= $s) return rtrim(rtrim(number_format($d / $s, 1), '0'), '.') . ' ' . $l;
+    return (int)$d . ' ' . t('ثانية');
 }
 
+function wf_node_label(string $type): string
+{
+    return ['trigger' => t('يبدأ عندما'), 'send_message' => t('يرسل رسالة'), 'delay' => t('ينتظر'), 'wait' => t('ينتظر'), 'wait_for_reply' => t('ينتظر رد العميل'), 'condition' => t('شرط'), 'branch' => t('شرط'), 'webhook' => t('يرسل البيانات إلى نظام آخر'), 'http_request' => t('يرسل البيانات إلى نظام آخر'),
+        'add_tag' => t('يضيف وسمًا'), 'remove_tag' => t('يزيل وسمًا'), 'handoff' => t('يحوّل إلى الفريق'), 'assign' => t('يحوّل إلى الفريق'), 'end' => t('النهاية')][$type] ?? t('خطوة مخصصة');
+}
+
+/** وصف الخطوة بكلام مفهوم؛ وما لا نعرفه نقول إنه من لوحة التكامل بدل عرض بيانات خام */
 function wf_node_summary(array $n): string
 {
-    $c = $n['config'] ?? [];
+    $c = (array)($n['config'] ?? []); $str = function ($v): string { return is_scalar($v) ? trim((string)$v) : ''; };
     switch ($n['type'] ?? '') {
         case 'trigger':
-            $tt = $c['triggerType'] ?? 'inbound_message';
-            $kw = $tt === 'comment' ? ($c['comment']['keywords'] ?? []) : ($c['keywords'] ?? []);
-            $types = ['inbound_message' => t('رسالة واردة'), 'comment' => t('تعليق'), 'api_call' => t('استدعاء API'), 'referral' => t('إعلان أو رابط'), 'story_mention' => t('منشن في ستوري'), 'reaction' => t('تفاعل'), 'whatsapp_event' => t('حالة رسالة واتساب')];
-            return ($types[$tt] ?? $tt) . ($kw ? ' · ' . implode('، ', $kw) : ' · ' . t('أي رسالة'));
+            $tt = (string)($c['triggerType'] ?? 'inbound_message'); $src = $tt === 'comment' ? (array)($c['comment'] ?? []) : $c; $kw = array_filter(array_map($str, (array)($src['keywords'] ?? [])));
+            $types = ['inbound_message' => t('تصل رسالة خاصة'), 'comment' => t('يُكتب تعليق'), 'api_call' => t('يطلبه نظام آخر'), 'referral' => t('يأتي العميل من إعلان أو رابط'), 'story_mention' => t('يُذكر الحساب في قصة'), 'reaction' => t('يتفاعل العميل'), 'whatsapp_event' => t('تتغير حالة رسالة واتساب')];
+            $o = $types[$tt] ?? t('يقع حدث محدد في لوحة التكامل');
+            if ($kw) return $o . "\n" . (($src['matchType'] ?? '') === 'exact' ? t('النص يطابق: %s', implode('، ', $kw)) : t('النص يحتوي: %s', implode('، ', $kw)));
+            return $o . ($tt === 'inbound_message' ? ' · ' . t('أي رسالة') : ($tt === 'comment' ? ' · ' . t('أي تعليق') : ''));
         case 'send_message':
-            return (string)($c['text'] ?? $c['template']['name'] ?? $c['messageType'] ?? '');
-        case 'delay':
-            $d = (int)($c['duration'] ?? $c['seconds'] ?? 0);
-            return $d ? t('انتظار %s', $d >= 3600 ? round($d / 3600, 1) . ' ' . t('ساعة') : ($d >= 60 ? round($d / 60) . ' ' . t('دقيقة') : $d . ' ' . t('ثانية'))) : json_encode($c, JSON_UNESCAPED_UNICODE);
-        default:
-            return $c ? mb_substr(json_encode($c, JSON_UNESCAPED_UNICODE), 0, 140) : '';
+            $x = $str($c['text'] ?? ''); if ($x !== '') return $x;
+            if (($x = $str($c['template']['name'] ?? '')) !== '') return t('قالب واتساب: %s', $x);
+            return ['image' => t('صورة'), 'video' => t('فيديو'), 'audio' => t('مقطع صوتي'), 'file' => t('ملف'), 'interactive' => t('رسالة بأزرار')][$str($c['messageType'] ?? '')] ?? t('محتوى محدد في لوحة التكامل');
+        case 'delay': case 'wait': return wf_duration($c);
+        case 'condition': case 'branch':
+            $p = array_filter([$str($c['field'] ?? $c['variable'] ?? ''), $str($c['operator'] ?? ''), $str($c['value'] ?? '')], 'strlen');
+            return $p ? implode(' ', $p) : t('شرط محدد في لوحة التكامل');
+        case 'add_tag': case 'remove_tag': return $str($c['tag'] ?? $c['name'] ?? '');
+        default: return $str($n['label'] ?? '') !== '' ? $str($n['label']) : t('إعداداتها في لوحة التكامل');
     }
 }
 
-/** ترتيب الخطوات حسب الأسهم (entry ← ... ) عشان الرسم يمشي صح */
-function wf_ordered_nodes(array $wf): array
+/** الخطوات شجرةً: كل مخرج من الشرط فرع مستقل؛ وما زاره الرسم مرة لا يتكرر */
+function wf_tree(array $wf): array
 {
-    $nodes = []; foreach ((array)($wf['nodes'] ?? []) as $n) $nodes[(string)($n['id'] ?? '')] = $n;
-    $next = []; foreach ((array)($wf['edges'] ?? []) as $e) $next[(string)($e['source'] ?? '')][] = (string)($e['target'] ?? '');
+    $nodes = []; foreach ((array)($wf['nodes'] ?? []) as $n) $nodes[(string)($n['id'] ?? '')] = (array)$n;
+    $next = []; foreach ((array)($wf['edges'] ?? []) as $e) $next[(string)($e['source'] ?? '')][] = [(string)($e['target'] ?? ''), trim((string)($e['label'] ?? $e['sourceHandle'] ?? $e['condition']['label'] ?? ''))];
     $start = (string)($wf['entryNodeId'] ?? ''); if (!isset($nodes[$start])) $start = (string)array_key_first($nodes);
-    $out = []; $seen = []; $queue = [$start];
-    while ($queue) { $id = array_shift($queue); if ($id === '' || isset($seen[$id]) || !isset($nodes[$id])) continue; $seen[$id] = 1; $out[] = $nodes[$id]; foreach ($next[$id] ?? [] as $t) $queue[] = $t; }
-    foreach ($nodes as $id => $n) if (!isset($seen[$id])) $out[] = $n;
-    return $out;
+    $seen = [];
+    $walk = function (string $id) use (&$walk, &$seen, $nodes, $next): array {
+        $line = [];
+        while ($id !== '' && isset($nodes[$id])) {
+            if (isset($seen[$id])) { $line[] = ['back' => (string)(wf_node_label((string)($nodes[$id]['type'] ?? '')))]; break; }
+            $seen[$id] = 1; $out = $next[$id] ?? []; $step = ['node' => $nodes[$id], 'branches' => []];
+            if (count($out) > 1) { foreach ($out as $i => [$t, $l]) $step['branches'][] = [in_array(strtolower($l), ['true', 'yes'], true) ? t('إذا تحقق الشرط') : (in_array(strtolower($l), ['false', 'no', 'else'], true) ? t('إذا لم يتحقق الشرط') : ($l !== '' ? $l : t('المسار %s', $i + 1))), $walk($t)]; $line[] = $step; break; }
+            $line[] = $step; $id = $out[0][0] ?? '';
+        }
+        return $line;
+    };
+    $tree = $nodes ? $walk($start) : []; $rest = [];
+    foreach ($nodes as $id => $n) if (!isset($seen[$id])) $rest[] = ['node' => $n, 'branches' => []];
+    return [$tree, $rest];
 }
 
-render(t('الردود التلقائية'), 'workflows', function () use ($z, $list, $cms, $wf, $runs, $accounts, $isNew, $viewId, $apiError) {
-    if (!$z) { no_api_box(); return; }
-    if ($apiError) { error_box($apiError); }
-    $cnt = ['active' => 0, 'paused' => 0, 'draft' => 0]; foreach ($list as $w) { $s = (string)($w['status'] ?? ''); if (isset($cnt[$s])) $cnt[$s]++; }
-    $viewing = $viewId !== '' && $wf;
-    $nodeIco = ['trigger' => 'M13 3L4 14h7l-1 7 9-11h-7z', 'send_message' => 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', 'delay' => 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', 'condition' => 'M6 3v6a3 3 0 003 3h6a3 3 0 013 3v6M18 3v3M6 21v-3'];
-    $nodeLbl = ['trigger' => t('يبدأ لما'), 'send_message' => t('يبعت رسالة'), 'delay' => t('ينتظر'), 'condition' => t('شرط')];
-    ?>
-    <div class="flex flex-wrap items-center gap-2 mb-4">
-      <div class="relative flex-1 min-w-[14rem] max-w-md">
-        <svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
-        <input type="search" id="wf-q" class="input !mt-0 !h-10 !py-0 ps-9 text-sm" placeholder="<?= e(t('ابحث بالاسم...')) ?> (/)" dir="auto">
-      </div>
-      <div class="tb p-0.5 gap-0.5" id="wf-f">
-        <?php foreach (['all' => [t('الكل'), count($list)], 'active' => [t('شغال'), $cnt['active']], 'paused' => [t('متوقف'), $cnt['paused']], 'draft' => [t('مسودة'), $cnt['draft']]] as $fk => [$fl, $fn]): ?>
-          <button type="button" data-f="<?= $fk ?>" class="h-9 px-3 rounded-lg text-xs <?= $fk === 'all' ? 'on bg-white shadow-sm text-ink-900 font-medium' : '' ?>"><?= e($fl) ?> <span class="wf-n tabular-nums text-ink-400" data-n="<?= $fk ?>"><?= $fn ?></span></button>
-        <?php endforeach; ?>
-      </div>
-      <button type="button" id="wf-help" class="tb w-10 justify-center text-sm font-semibold text-ink-500" title="<?= e(t('اختصارات الكيبورد')) ?> (?)">?</button>
-      <a href="<?= e(url('automations', ['new' => 1])) ?>" class="btn-primary ms-auto"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><?= e(t('رد تلقائي على التعليقات')) ?></a>
-    </div>
+function wf_steps_html(array $steps): string
+{
+    $ico = ['trigger' => 'zap', 'send_message' => 'chat', 'delay' => 'clock', 'wait' => 'clock', 'wait_for_reply' => 'clock']; $h = '<ol>';
+    foreach ($steps as $i => $s) {
+        $h .= '<li>' . ($i ? '<div class="wf-link" aria-hidden="true"></div>' : '');
+        if (isset($s['back'])) { $h .= '<p class="text-xs text-ink-500 text-center">' . e(t('يعود إلى خطوة سابقة: %s', $s['back'])) . '</p></li>'; continue; }
+        $tp = (string)($s['node']['type'] ?? '');
+        $tx = preg_replace('/\{\{\s*contact\.name\s*\}\}/', '<span class="wf-var">' . e(t('اسم العميل')) . '</span>', e(wf_node_summary($s['node'])));
+        $h .= '<div class="rounded-2xl border ' . ($tp === 'trigger' ? 'border-brand-300 bg-brand-50' : 'border-ink-200 bg-white') . ' p-4"><div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-xl bg-ink-100 text-ink-600 flex items-center justify-center shrink-0" aria-hidden="true">' . ui_icon($ico[$tp] ?? 'puzzle', 'w-4 h-4') . '</span><b class="text-sm text-ink-900">' . e(wf_node_label($tp)) . '</b></div>'
+            . '<p class="text-sm text-ink-700 mt-2.5 whitespace-pre-wrap break-words" dir="auto">' . $tx . '</p></div>';
+        foreach ($s['branches'] as [$l, $sub]) $h .= '<div class="wf-br"><p dir="auto">' . e($l) . '</p>' . ($sub ? wf_steps_html($sub) : '<span class="text-xs text-ink-500">' . e(t('ينتهي هنا')) . '</span>') . '</div>';
+        $h .= '</li>';
+    }
+    return $h . '</ol>';
+}
 
-    <div class="grid lg:grid-cols-[22rem_1fr] xl:grid-cols-[20rem_1fr_18rem] gap-4 lg:h-[calc(100vh-13rem)] min-h-[560px]" id="wf">
+/** محادثة بسيطة (رسالة خاصة ثم رد نصي) يمكن نسخها إلى نموذج الإنشاء */
+function wf_simple(?array $wf): ?array
+{
+    $n = array_values((array)($wf['nodes'] ?? [])); if (count($n) !== 2) return null;
+    $t = null; $m = null; foreach ($n as $x) { if (($x['type'] ?? '') === 'trigger') $t = (array)($x['config'] ?? []); if (($x['type'] ?? '') === 'send_message') $m = (array)($x['config'] ?? []); }
+    if ($t === null || $m === null || ($t['triggerType'] ?? 'inbound_message') !== 'inbound_message' || !is_string($m['text'] ?? null) || $m['text'] === '') return null;
+    return ['name' => (string)($wf['name'] ?? ''), 'acc' => acr_item_acc($wf), 'kw' => implode(', ', array_map('strval', (array)($t['keywords'] ?? []))), 'match' => ($t['matchType'] ?? '') === 'exact' ? 'exact' : 'contains', 'text' => $m['text']];
+}
+
+render(t('الردود التلقائية'), 'workflows', function () use ($z, $list, $cms, $wf, $runs, $runsErr, $accounts, $isNew, $viewId, $apiErrors, $missing, $copy) {
+    if (!$z) { no_api_box(); return; }
+    $rows = array_merge(array_map(function ($w) use ($viewId) { return au_row_flow((array)$w, $viewId); }, $list), array_map(function ($i) { return au_row_rule((array)$i); }, $cms));
+    $total = count($rows); $c = array_count_values(array_column($rows, 'st')) + ['active' => 0, 'paused' => 0, 'draft' => 0]; $msg = array_count_values(array_column($rows, 'kind'))['msg'] ?? 0;
+    $viewing = !$isNew && $viewId !== '' && $wf; $open = $isNew || $viewing; $newUrl = url('workflows', ['new' => 1]); $old = wf_simple($copy) ?? ['name' => '', 'acc' => '', 'kw' => '', 'match' => 'contains', 'text' => ''];
+    if ($old['name'] !== '') $old['name'] = mb_substr(t('نسخة من %s', $old['name']), 0, 100);
+    $newBtn = '<a href="' . e($newUrl) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('محادثة تلقائية جديدة')) . '</a>';
+    $step = function (int $n, string $l) { return '<div class="flex items-center gap-2"><span class="au-step" aria-hidden="true">' . $n . '</span><h3 class="text-sm font-semibold text-ink-900">' . e($l) . '</h3></div>'; };
+    $backLink = '<a href="' . e(url('workflows')) . '" class="lg:hidden p-2 -ms-2 rounded-lg hover:bg-ink-100" aria-label="' . e(t('العودة إلى القائمة')) . '"><svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>';
+    ?>
+    <div class="ui-head">
+      <div><p><?= e(t('محادثات تبدأ تلقائيًا عندما يرسل العميل رسالة خاصة، ومعها كل الردود على التعليقات في قائمة واحدة.')) ?></p></div>
+      <div class="flex flex-wrap gap-2"><?= $newBtn ?><a href="<?= e(url('automations', ['new' => 1])) ?>" class="btn-ghost"><?= e(t('رد تلقائي على التعليقات')) ?></a></div>
+    </div>
+    <?php foreach (array_unique($apiErrors) as $er): ?><div class="mb-4"><?= au_state('alert', t('تعذّر تحميل جزء من الردود التلقائية'), $er, '<a class="btn-ghost" href="' . e(url('workflows', $viewId !== '' ? ['id' => $viewId] : [])) . '">' . e(t('إعادة المحاولة')) . '</a>', true) ?></div><?php endforeach; ?>
+    <?php if ($missing && !$apiErrors): ?><div class="mb-4"><?= au_state('search', t('هذه المحادثة التلقائية غير موجودة'), t('ربما حُذفت، أو أن حسابها غير متاح لك. اختر من القائمة.'), '<a class="btn-ghost" href="' . e(url('workflows')) . '">' . e(t('كل الردود التلقائية')) . '</a>') ?></div><?php endif; ?>
+    <?php if (!$open && $rows): ?><?= au_kpis([[$total, t('ردود تلقائية')], [$c['active'], t('تعمل الآن')], [$c['draft'], t('مسودات')], [(int)array_sum(array_column($rows, 'runs')), t('مرات التشغيل')]]) ?><?php endif; ?>
+    <?php if ($rows): ?><div class="<?= $open ? 'hidden lg:block' : '' ?>"><?= au_kind_tabs($total - $msg, $msg) ?><?= au_toolbar(['all' => [t('الكل'), $total], 'active' => [t('تعمل'), $c['active']], 'paused' => [t('متوقفة'), $c['paused']], 'draft' => [t('مسودات'), $c['draft']]]) ?></div><?php endif; ?>
+
+    <div class="au-grid" id="wf">
       <!-- القائمة -->
-      <div class="card flex flex-col min-h-0 overflow-hidden <?= ($isNew || $viewing) ? 'hidden lg:flex' : 'flex' ?>">
-        <div class="flex items-center gap-2 px-4 h-12 border-b border-ink-200 shrink-0"><b class="text-sm text-ink-900"><?= e(t('الأتمتة')) ?></b><span class="text-xs text-ink-400" id="wf-vis"></span></div>
-        <div class="flex-1 min-h-0 overflow-y-auto" id="wf-list">
-          <?php if (!$list): ?>
-            <div class="p-8 text-center">
-              <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-brand-600/10 to-cyan-500/10 text-brand-600 flex items-center justify-center"><svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 4h4v4H5zM15 16h4v4h-4zM7 8v4a2 2 0 002 2h6a2 2 0 012 2"/></svg></div>
-              <p class="text-sm font-medium text-ink-900"><?= e(t('مفيش Workflows لسه')) ?></p>
-              <p class="text-xs text-ink-500 mt-1"><?= e(t('اعمل أول واحد: لما حد يبعت رسالة فيها "أهلاً"، يوصله رد ترحيب تلقائي.')) ?></p>
-            </div>
-          <?php endif; ?>
-          <?php foreach ($list as $w): $st = (string)($w['status'] ?? ''); $sel = ($w['id'] ?? '') === $viewId; $bs = (int)($w['totalStarted'] ?? 0); $bc = (int)($w['totalCompleted'] ?? 0); $rate = $bs ? round(100 * $bc / $bs) : 0; ?>
-            <div class="wf-item group relative border-b border-ink-100 transition <?= $sel ? 'bg-brand-50/70' : 'hover:bg-ink-50' ?>" data-id="<?= e($w['id'] ?? '') ?>" data-st="<?= e($st) ?>" data-q="<?= e(mb_strtolower(($w['name'] ?? '') . ' ' . ($w['accountName'] ?? ''))) ?>">
-              <?php if ($sel): ?><span class="absolute inset-y-0 start-0 w-1 bg-brand-600 rounded-e"></span><?php endif; ?>
-              <a href="<?= e(url('workflows', ['id' => $w['id'] ?? ''])) ?>" class="flex gap-3 p-3.5 pe-16">
-                <span class="relative shrink-0 w-10 h-10 rounded-xl <?= $st === 'active' ? 'bg-brand-50 text-brand-600' : 'bg-ink-100 text-ink-400' ?> flex items-center justify-center">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 4h4v4H5zM15 16h4v4h-4zM7 8v4a2 2 0 002 2h6a2 2 0 012 2"/></svg>
-                  <span class="absolute -bottom-1 -end-1"><?= platform_icon((string)($w['platform'] ?? ''), 'w-[16px] h-[16px]', 'badge') ?></span>
-                </span>
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2"><span class="au-kind msg"><?= e(t('رسالة')) ?></span><span class="text-sm font-medium text-ink-900 truncate"><?= e($w['name'] ?? '') ?></span><?= wf_status_badge($st) ?></div>
-                  <p class="text-[11px] text-ink-500 mt-0.5 truncate"><?= e($w['accountName'] ?? platform_label((string)($w['platform'] ?? ''))) ?> · <?= e(t('%s خطوة', (int)($w['nodeCount'] ?? count($w['nodes'] ?? [])))) ?></p>
-                  <div class="flex items-center gap-2 mt-1.5"><div class="flex-1 h-1 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-lime-500 to-brand-600" style="width:<?= $rate ?>%"></div></div><span class="text-[10px] text-ink-500 tabular-nums" title="<?= e(t('بدأ %s مرة · خلص %s', $bs, $bc)) ?>"><?= $bc ?>/<?= $bs ?></span></div>
-                </div>
-              </a>
-              <?php if ($st !== 'draft' || true): ?>
-              <label class="absolute top-4 end-3.5 inline-flex cursor-pointer" title="<?= e($st === 'active' ? t('إيقاف') : t('تشغيل')) ?>">
-                <input type="checkbox" class="wf-toggle sr-only peer" <?= $st === 'active' ? 'checked' : '' ?>>
-                <span class="w-9 h-5 rounded-full bg-ink-300 peer-checked:bg-lime-500 transition relative after:absolute after:top-0.5 after:start-0.5 after:w-4 after:h-4 after:rounded-full after:bg-[#fff] after:shadow after:transition peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4"></span>
-              </label>
-              <?php endif; ?>
-            </div>
-          <?php endforeach; ?>
-          <?php foreach ($cms as $it): $io = !empty($it['isActive']); $kw = (array)($it['keywords'] ?? []); ?>
-            <div class="wf-item group relative border-b border-ink-100 transition hover:bg-ink-50" data-id="<?= e($it['id'] ?? '') ?>" data-st="<?= $io ? 'active' : 'paused' ?>" data-url="index.php?p=automations" data-q="<?= e(mb_strtolower(($it['name'] ?? '') . ' ' . implode(' ', $kw) . ' ' . t('تعليق'))) ?>">
-              <a href="<?= e(url('automations', ['id' => $it['id'] ?? ''])) ?>" class="flex gap-3 p-3.5 pe-16">
-                <span class="relative shrink-0 w-10 h-10 rounded-xl <?= $io ? 'bg-brand-50 text-brand-600' : 'bg-ink-100 text-ink-400' ?> flex items-center justify-center">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M13 3L4 14h7l-1 7 9-11h-7z"/></svg>
-                  <span class="absolute -bottom-1 -end-1"><?= platform_icon((string)($it['platform'] ?? ''), 'w-[16px] h-[16px]', 'badge') ?></span>
-                </span>
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2"><span class="au-kind cmt"><?= e(t('تعليق')) ?></span><span class="text-sm font-medium text-ink-900 truncate"><?= e($it['name'] ?? '') ?></span><?= wf_status_badge($io ? 'active' : 'paused') ?></div>
-                  <p class="text-[11px] text-ink-500 mt-0.5 truncate"><?= e($kw ? implode('، ', array_slice($kw, 0, 4)) : t('أي تعليق')) ?> · <?= e(!empty($it['platformPostId']) ? t('منشور واحد') : t('كل المنشورات')) ?></p>
-                </div>
-              </a>
-              <label class="absolute top-4 end-3.5 inline-flex cursor-pointer" title="<?= e($io ? t('إيقاف') : t('تشغيل')) ?>">
-                <input type="checkbox" class="wf-toggle sr-only peer" <?= $io ? 'checked' : '' ?>>
-                <span class="w-9 h-5 rounded-full bg-ink-300 peer-checked:bg-lime-500 transition relative after:absolute after:top-0.5 after:start-0.5 after:w-4 after:h-4 after:rounded-full after:bg-[#fff] after:shadow after:transition peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4"></span>
-              </label>
-            </div>
-          <?php endforeach; ?>
-          <div id="wf-empty" class="hidden p-8 text-center text-sm text-ink-500"><?= e(t('مفيش نتائج.')) ?></div>
+      <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $open ? 'hidden lg:flex' : 'flex' ?>">
+        <div class="flex items-center gap-2 px-4 h-12 border-b border-ink-200 shrink-0"><h2 class="text-sm font-semibold text-ink-900"><?= e(t('الردود التلقائية')) ?></h2><span class="text-xs text-ink-500 tabular-nums" id="au-vis" dir="ltr" aria-live="polite"></span></div>
+        <div class="flex-1 min-h-0 overflow-y-auto">
+          <?php if (!$rows && !$apiErrors): ?><div class="p-4"><?= au_state('chat', t('لا توجد محادثات تلقائية بعد'), t('مثال: عندما يرسل العميل كلمة «مرحبًا»، يصله رد ترحيب تلقائي.'), $isNew ? '' : $newBtn) ?></div><?php endif; ?>
+          <?php foreach ($rows as $r) echo au_row_html($r); ?>
+          <div id="au-empty" class="hidden p-4"><?= au_state('search', t('لا توجد نتائج'), t('غيّر كلمة البحث أو امسح التصفية.'), '<button type="button" class="btn-ghost" id="au-clear">' . e(t('مسح التصفية')) . '</button>') ?></div>
         </div>
       </div>
 
       <!-- الوسط -->
-      <div class="card flex flex-col min-h-0 overflow-hidden <?= ($isNew || $viewing) ? 'flex' : 'hidden lg:flex' ?>">
+      <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $open ? 'flex' : 'hidden lg:flex' ?>">
         <?php if ($isNew): ?>
-          <form method="post" id="wf-form" class="flex flex-col min-h-0 flex-1">
+          <form method="post" id="wf-form" class="flex flex-col min-h-0 flex-1" data-fx-reload novalidate>
             <?= csrf_field() ?><input type="hidden" name="action" value="create">
-            <div class="px-4 h-14 border-b border-ink-200 flex items-center gap-3 shrink-0">
-              <a href="<?= e(url('workflows')) ?>" class="lg:hidden p-2 -ms-2 rounded-lg hover:bg-ink-100"><svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></a>
-              <input name="name" required maxlength="100" class="flex-1 min-w-0 bg-transparent border-0 p-0 text-base font-semibold text-ink-900 focus:ring-0 focus:outline-none placeholder:text-ink-400" placeholder="<?= e(t('اسم الـ Workflow، مثلًا: رد الترحيب')) ?>" dir="auto">
-              <span class="rounded-md bg-ink-100 text-ink-600 px-2 py-0.5 text-[11px]"><?= e(t('هيتعمل كمسودة')) ?></span>
+            <div class="px-4 min-h-[3.5rem] py-2 border-b border-ink-200 flex flex-wrap items-center gap-3 shrink-0"><?= $backLink ?>
+              <label for="wf-name" class="shrink-0 text-xs text-ink-500"><?= e(t('الاسم')) ?> <span class="text-red-600" aria-hidden="true">*</span></label>
+              <input id="wf-name" name="name" required maxlength="100" value="<?= e($old['name']) ?>" class="au-nm-in flex-1 min-w-0 bg-transparent border-0 p-0 text-base font-semibold text-ink-900 focus:ring-0 focus:outline-none placeholder:text-ink-400" placeholder="<?= e(t('مثال: رد الترحيب')) ?>" dir="auto">
             </div>
-            <div class="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
-              <section class="space-y-2">
-                <b class="text-sm text-ink-900"><?= e(t('يبدأ عندما…')) ?></b>
-                <div class="grid sm:grid-cols-2 gap-2">
-                  <a class="au-kc" href="<?= e(url('automations', ['new' => 1])) ?>"><b><?= e(t('يعلّق شخص على منشور')) ?></b><small><?= e(t('رد عام تحت التعليق و/أو رسالة خاصة · إنستجرام، فيسبوك، لينكدإن، تيك توك، ثريدز، يوتيوب')) ?></small></a>
-                  <span class="au-kc on"><b><?= e(t('يرسل شخص رسالة خاصة')) ?></b><small><?= e(t('رد تلقائي في المحادثة · واتساب، إنستجرام، فيسبوك، تيليجرام، X وغيرها (لينكدإن لا يدعم الرسائل)')) ?></small></span>
-                  
-                </div>
-              </section>
+            <div class="au-scroll flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
               <section class="space-y-3">
-                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">1</span><b class="text-sm text-ink-900"><?= e(t('على أنهي حساب؟')) ?></b></div>
-                <div class="grid sm:grid-cols-2 gap-2" id="wf-accs">
-                  <?php foreach ($accounts as $i => $acc): ?>
-                    <label class="flex items-center gap-2.5 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:ring-2 has-[:checked]:ring-brand-500/20 transition">
-                      <input type="radio" name="account_id" value="<?= e($acc['_id']) ?>" data-plat="<?= e($acc['platform'] ?? '') ?>" class="sr-only" <?= $i === 0 ? 'checked' : '' ?> required>
-                      <?= platform_icon((string)($acc['platform'] ?? ''), 'w-5 h-5') ?><span class="text-sm truncate"><?= e(ip_account_label($acc)) ?></span>
-                    </label>
+                <?= $step(1, t('الحساب')) ?>
+                <div class="grid sm:grid-cols-2 gap-2" id="wf-accs" role="radiogroup" aria-label="<?= e(t('الحساب')) ?>">
+                  <?php $has = in_array($old['acc'], array_map('strval', array_column($accounts, '_id')), true); foreach ($accounts as $i => $acc): $aid = (string)$acc['_id']; ?>
+                    <label class="au-acc"><input type="radio" name="account_id" value="<?= e($aid) ?>" class="sr-only" <?= ($has ? $aid === $old['acc'] : $i === 0) ? 'checked' : '' ?>><?= platform_icon((string)($acc['platform'] ?? ''), 'w-5 h-5') ?><span class="text-sm truncate" dir="auto"><?= e(ip_account_label($acc)) ?></span></label>
                   <?php endforeach; ?>
                 </div>
-                <?php if (!$accounts): ?><div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs text-amber-900 leading-relaxed"><?= e(t('لا يوجد حساب مربوط يدعم الرسائل الخاصة. لينكدإن لا يسمح بالرسائل الخاصة عبر الـ API، لذلك لا تظهر حساباته هنا. يمكنك الرد تلقائيًا على تعليقات لينكدإن من نوع «يعلّق شخص على منشور»، أو اربط واتساب أو إنستجرام أو فيسبوك للرسائل.')) ?> <a class="link font-semibold" href="<?= e(url('automations', ['new' => 1])) ?>"><?= e(t('أنشئ ردًا على التعليقات')) ?> ←</a></div><?php endif; ?>
+                <?php if (!$accounts && !$apiErrors): ?><?= au_state('plug', t('لا يوجد حساب مربوط يدعم الرسائل الخاصة'), t('اربط واتساب أو إنستجرام أو فيسبوك. أما لينكدإن فلا يسمح بالرد على الرسائل الخاصة، ويمكنك الرد على تعليقاته.'), '<a class="btn-primary" href="' . e(url('accounts')) . '">' . e(t('ربط حساب')) . '</a><a class="btn-ghost" href="' . e(url('automations', ['new' => 1])) . '">' . e(t('أنشئ ردًا على التعليقات')) . '</a>') ?><?php endif; ?>
               </section>
-              <input type="hidden" name="trigger" id="wf-trig" value="inbound_message">
-              <div id="wf-trigs" class="hidden"><button type="button" data-t="inbound_message"></button></div>
               <section class="space-y-3">
-                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">2</span><b class="text-sm text-ink-900"><?= e(t('وفيها الكلمات دي (اختياري)')) ?></b></div>
-                <input type="hidden" name="keywords" id="wf-kw" value="">
-                <div id="wf-chips" class="flex flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-2 py-2 min-h-[2.75rem] focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition cursor-text">
-                  <input id="wf-kwin" class="flex-1 min-w-[8rem] border-0 bg-transparent p-1 text-sm focus:ring-0 focus:outline-none" placeholder="<?= e(t('اكتب كلمة واضغط Enter')) ?>" dir="auto">
-                </div>
-                <p class="text-xs text-ink-500" id="wf-kwhint"></p>
-                <input type="hidden" name="match_type" id="wf-mt" value="contains">
-                <div class="grid sm:grid-cols-2 gap-2" id="wf-mts">
-                  <button type="button" data-m="contains" class="text-start rounded-xl border border-ink-200 px-3 py-2 hover:bg-ink-50 transition"><b class="block text-xs text-ink-900"><?= e(t('الرسالة فيها الكلمة')) ?></b><span class="block text-[11px] text-ink-500 mt-0.5"><?= e(t('"عاوز أعرف السعر" بتشغّل كلمة "السعر"')) ?></span></button>
-                  <button type="button" data-m="exact" class="text-start rounded-xl border border-ink-200 px-3 py-2 hover:bg-ink-50 transition"><b class="block text-xs text-ink-900"><?= e(t('الرسالة هي الكلمة بالظبط')) ?></b><span class="block text-[11px] text-ink-500 mt-0.5"><?= e(t('لازم يكتب "السعر" بس')) ?></span></button>
+                <?= $step(2, t('الكلمات التي تشغّل الرد (اختياري)')) ?>
+                <input type="hidden" name="keywords" id="au-kw" value="<?= e($old['kw']) ?>">
+                <div id="au-chips" class="flex flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-2 py-2 min-h-[2.75rem] focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition cursor-text"><input id="au-kwin" maxlength="300" class="flex-1 min-w-[8rem] border-0 bg-transparent p-1 text-sm focus:ring-0 focus:outline-none" aria-label="<?= e(t('إضافة كلمة')) ?>" aria-describedby="au-kwhint" placeholder="<?= e(t('اكتب كلمة ثم اضغط Enter')) ?>" dir="auto"></div>
+                <div class="flex flex-wrap gap-1.5" id="au-sugg"></div>
+                <p class="text-xs text-ink-500" id="au-kwhint" aria-live="polite"></p>
+                <input type="hidden" name="match_type" id="wf-mt" value="<?= e($old['match']) ?>">
+                <div class="grid sm:grid-cols-2 gap-2" id="wf-mts" role="group" aria-label="<?= e(t('طريقة المطابقة')) ?>">
+                  <button type="button" data-m="contains" class="au-kc text-start"><b><?= e(t('الرسالة تحتوي الكلمة')) ?></b><small><?= e(t('«أريد معرفة السعر» تشغّل كلمة «السعر»')) ?></small></button>
+                  <button type="button" data-m="exact" class="au-kc text-start"><b><?= e(t('الرسالة هي الكلمة تمامًا')) ?></b><small><?= e(t('يجب أن يكتب العميل «السعر» فقط')) ?></small></button>
                 </div>
               </section>
               <section class="space-y-3">
-                <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-brand-600 text-[#fff] text-xs font-semibold flex items-center justify-center">3</span><b class="text-sm text-ink-900"><?= e(t('يرد بالرسالة دي')) ?></b></div>
-                <div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] text-ink-500"><?= e(t('إدراج:')) ?></span><button type="button" data-var="{{contact.name}}" class="rounded-lg border border-brand-200 bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100"><?= e(t('اسم الشخص')) ?></button><span class="ms-auto wf-cnt text-[11px] text-ink-400 tabular-nums"></span></div>
-                <textarea data-ai="auto_msg,improve" name="text" required rows="4" maxlength="1000" class="input" dir="auto" placeholder="<?= e(t('أهلاً {{contact.name}}! إزاي نقدر نساعدك؟')) ?>"></textarea>
-                <p class="text-[11px] text-ink-500"><?= e(t('الرسائل بتتبعت بس جوه نافذة الـ 24 ساعة بتاعة المنصة.')) ?></p>
+                <?= $step(3, t('الرد')) ?>
+                <div class="flex flex-wrap items-center gap-2"><label for="wf-text" class="text-xs text-ink-600"><?= e(t('نص الرسالة')) ?></label><button type="button" data-var="{{contact.name}}" class="au-sg">+ <?= e(t('اسم العميل')) ?></button><span class="ms-auto au-cnt text-xs text-ink-500 tabular-nums" data-for="text" dir="ltr"></span></div>
+                <textarea id="wf-text" data-ai="auto_msg,improve" name="text" required rows="4" maxlength="1000" class="input" dir="auto" placeholder="<?= e(t('أهلًا {{contact.name}}! كيف نساعدك؟')) ?>"><?= e($old['text']) ?></textarea>
+                <p id="wf-badvar" class="hidden text-xs text-red-600" role="alert"></p>
+                <p class="text-xs text-ink-500"><?= e(t('تسمح معظم المنصات بالرد خلال 24 ساعة من آخر رسالة للعميل.')) ?></p>
               </section>
             </div>
-            <div class="px-4 py-3 border-t border-ink-200 flex items-center gap-3 shrink-0 bg-white">
-              <span id="wf-dirty" class="hidden text-xs text-amber-700">● <?= e(t('تعديلات مش محفوظة')) ?></span>
-              <span id="wf-err" class="text-xs text-red-600"></span>
-              <button class="btn-primary ms-auto"><?= e(t('إنشاء كمسودة')) ?> <kbd class="hidden sm:inline text-[10px] opacity-70">Ctrl S</kbd></button>
+            <div class="px-4 py-3 border-t border-ink-200 flex flex-wrap items-center gap-3 shrink-0 bg-white">
+              <span id="au-dirty" class="hidden text-xs text-amber-700" role="status"><?= e(t('تعديلات غير محفوظة')) ?></span><span id="au-err" class="text-xs text-red-600" role="alert"></span>
+              <span class="ms-auto flex flex-wrap gap-2"><button class="btn-ghost"><?= e(t('حفظ مسودة')) ?></button><button class="btn-primary" name="run" value="1"><?= e(t('إنشاء وتشغيل')) ?></button></span>
             </div>
           </form>
-        <?php elseif ($viewing): $st = (string)($wf['status'] ?? ''); $nodes = wf_ordered_nodes($wf); ?>
-          <div class="px-4 h-14 border-b border-ink-200 flex items-center gap-3 shrink-0">
-            <a href="<?= e(url('workflows')) ?>" class="lg:hidden p-2 -ms-2 rounded-lg hover:bg-ink-100"><svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></a>
-            <?= platform_icon((string)($wf['platform'] ?? ''), 'w-5 h-5') ?>
-            <div class="min-w-0 flex-1"><p class="text-sm font-semibold text-ink-900 truncate"><?= e($wf['name'] ?? '') ?> <span id="wf-stbadge"><?= wf_status_badge($st) ?></span></p><p class="text-[11px] text-ink-500 truncate"><?= e(platform_label((string)($wf['platform'] ?? ''))) ?><?php if (!empty($wf['description'])): ?> · <?= e($wf['description']) ?><?php endif; ?></p></div>
-            <button type="button" id="wf-run" data-id="<?= e($wf['id'] ?? $viewId) ?>" data-st="<?= e($st) ?>" class="<?= $st === 'active' ? 'btn-ghost' : 'btn-primary' ?> !py-1.5 !text-xs"><?= e($st === 'active' ? t('إيقاف') : t('تشغيل')) ?></button>
-            <?php if (can('automations.manage')): ?>
-              <form method="post" data-confirm="<?= e(t('حذف الـ Workflow ده؟')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($wf['id'] ?? $viewId) ?>"><button class="tb w-9 !h-9 justify-center text-red-600" title="<?= e(t('حذف')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button></form>
-            <?php endif; ?>
+        <?php elseif ($viewing): $st = (string)($wf['status'] ?? ''); [$tree, $rest] = wf_tree($wf); $wid = (string)($wf['id'] ?? $viewId); ?>
+          <div class="px-4 min-h-[3.5rem] py-2 border-b border-ink-200 flex flex-wrap items-center gap-3 shrink-0"><?= $backLink ?><?= platform_icon((string)($wf['platform'] ?? ''), 'w-5 h-5') ?>
+            <div class="min-w-0 flex-1"><h2 class="text-sm font-semibold text-ink-900 truncate" dir="auto"><?= e($wf['name'] ?? '') ?></h2><p class="text-xs text-ink-500 truncate"><span id="wf-stbadge"><?= wf_status_badge($st) ?></span> <bdi><?= e(platform_label((string)($wf['platform'] ?? '')) . (!empty($wf['accountName']) ? ' · ' . $wf['accountName'] : '') . (!empty($wf['description']) ? ' · ' . $wf['description'] : '')) ?></bdi></p></div>
+            <button type="button" id="wf-run" data-id="<?= e($wid) ?>" data-st="<?= e($st) ?>" class="<?= $st === 'active' ? 'btn-ghost' : 'btn-primary' ?>"><?= e($st === 'active' ? t('إيقاف') : t('تشغيل')) ?></button>
+            <?php if (wf_simple($wf)): ?><a class="btn-ghost" href="<?= e(url('workflows', ['new' => 1, 'from' => $wid])) ?>"><?= e(t('نسخ وتعديل')) ?></a><?php endif; ?>
+            <form method="post" data-fx-reload data-confirm="<?= e(t('حذف «%s»؟ لا يمكن التراجع عن الحذف.', (string)($wf['name'] ?? ''))) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($wid) ?>"><button class="btn-danger-ghost"><?= e(t('حذف')) ?></button></form>
           </div>
-          <div class="flex-1 min-h-0 overflow-y-auto p-6 bg-ink-50/70" style="background-image:radial-gradient(rgb(var(--ink-200)/.6) 1px,transparent 1px);background-size:18px 18px">
-            <div class="max-w-md mx-auto" id="wf-flow">
-              <?php foreach ($nodes as $i => $n): $tp = (string)($n['type'] ?? ''); ?>
-                <?php if ($i): ?><div class="wf-edge flex justify-center"><span class="block w-0.5 h-8 bg-gradient-to-b from-brand-300 to-brand-500"></span></div><div class="flex justify-center -mt-1.5 mb-0.5"><svg class="w-3 h-3 text-brand-500" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L1 4h10z"/></svg></div><?php endif; ?>
-                <div class="wf-node group rounded-2xl border <?= $tp === 'trigger' ? 'border-brand-300 bg-gradient-to-br from-brand-50 to-cyan-50' : 'border-ink-200 bg-white' ?> shadow-sm p-4 transition hover:shadow-md hover:-translate-y-0.5" style="animation:wfIn .35s ease-out <?= $i * 0.08 ?>s both">
-                  <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-xl <?= $tp === 'trigger' ? 'bg-brand-600 text-[#fff]' : 'bg-ink-100 text-ink-600' ?> flex items-center justify-center shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="<?= $nodeIco[$tp] ?? 'M5 5h14v14H5z' ?>"/></svg></span>
-                    <div class="min-w-0 flex-1"><b class="block text-xs text-ink-900"><?= e($nodeLbl[$tp] ?? ($n['label'] ?? $tp)) ?></b><span class="text-[10px] text-ink-400" dir="ltr"><?= e($tp) ?></span></div>
-                    <span class="text-[10px] text-ink-400 tabular-nums"><?= $i + 1 ?></span>
-                  </div>
-                  <p class="text-sm text-ink-700 mt-2.5 whitespace-pre-wrap break-words" dir="auto"><?= preg_replace('/\{\{\s*contact\.name\s*\}\}/', '<span class="rounded-md bg-brand-100 text-brand-700 px-1.5 py-0.5 text-xs font-medium">' . e(t('اسم الشخص')) . '</span>', e(wf_node_summary($n))) ?></p>
-                </div>
-              <?php endforeach; ?>
-              <?php if (!$nodes): ?><p class="text-sm text-ink-500 text-center"><?= e(t('مفيش خطوات.')) ?></p><?php endif; ?>
-              <p class="text-[11px] text-ink-400 text-center mt-6"><?= e(t('لو عايز فروع وشروط وانتظار رد، اعمله من لوحة التكامل وهيظهر هنا.')) ?></p>
+          <div class="flex-1 min-h-0 overflow-y-auto p-5 bg-ink-50">
+            <div class="max-w-md mx-auto">
+              <?= $tree ? wf_steps_html($tree) : au_state('puzzle', t('لا توجد خطوات'), t('أضف الخطوات من لوحة التكامل.')) ?>
+              <?php if ($rest): ?><div class="wf-br"><p><?= e(t('خطوات غير متصلة بالبداية، ولن تعمل')) ?></p><?= wf_steps_html($rest) ?></div><?php endif; ?>
+              <p class="text-xs text-ink-500 text-center mt-6"><?= e(t('الفروع والشروط وانتظار الرد تُعدّ من لوحة التكامل، ثم تظهر هنا.')) ?></p>
             </div>
           </div>
         <?php else: ?>
-          <div class="flex-1 flex flex-col items-center justify-center text-center p-8">
-            <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-brand-600/10 to-cyan-500/10 text-brand-600 flex items-center justify-center mb-4"><svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 4h4v4H5zM15 16h4v4h-4zM7 8v4a2 2 0 002 2h6a2 2 0 012 2"/></svg></div>
-            <p class="font-medium text-ink-900"><?= e(t('اختار Workflow عشان تشوف خطواته، أو اعمل واحد جديد')) ?></p>
-            <p class="text-xs text-ink-500 mt-1 max-w-sm"><?= e(t('محادثات أوتوماتيك: لما حد يبعت رسالة أو يكتب تعليق فيه كلمة معينة، البرنامج يرد عليه بالخطوات اللي حددتها.')) ?></p>
-            <a href="<?= e(url('workflows', ['new' => 1])) ?>" class="btn-primary mt-4"><?= e(t('محادثة تلقائية جديدة (رسائل)')) ?></a>
-          </div>
+          <div class="flex-1 flex flex-col items-center justify-center p-6"><?= au_state('chat', t('اختر محادثة تلقائية لعرض خطواتها، أو أنشئ واحدة'), t('عندما يرسل العميل رسالة فيها كلمة معيّنة، يصله الرد الذي حددته.'), $newBtn) ?></div>
         <?php endif; ?>
       </div>
 
-      <!-- اليمين -->
-      <aside class="hidden xl:flex card flex-col min-h-0 overflow-y-auto">
+      <!-- التجربة أو السجل -->
+      <aside class="card au-side flex flex-col min-h-0" aria-label="<?= e($isNew ? t('التجربة والمعاينة') : ($viewing ? t('الإحصائيات') : t('طريقة العمل'))) ?>">
         <?php if ($isNew): ?>
-          <div class="p-4 border-b border-ink-100">
-            <b class="text-sm text-ink-900"><?= e(t('جرّب رسالة')) ?></b>
-            <input id="wf-try" class="input mt-2 text-sm" dir="auto" placeholder="<?= e(t('اكتب رسالة زي ما العميل هيكتبها...')) ?>">
-            <div id="wf-res" class="mt-2 rounded-xl px-3 py-2 text-xs hidden"></div>
-          </div>
+          <div class="p-4 border-b border-ink-100"><label class="text-sm font-semibold text-ink-900" for="wf-try"><?= e(t('جرّب رسالة')) ?></label><input id="wf-try" class="input mt-2 text-sm" dir="auto" placeholder="<?= e(t('اكتب رسالة كما سيكتبها العميل')) ?>"><div id="wf-res" class="hidden" role="status"></div></div>
           <div class="p-4 space-y-3">
-            <b class="text-sm text-ink-900"><?= e(t('هيظهر كده')) ?></b>
+            <h3 class="text-sm font-semibold text-ink-900"><?= e(t('المعاينة')) ?></h3>
             <div class="rounded-2xl bg-ink-50 border border-ink-200 p-3 space-y-2 text-sm">
-              <div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-se-md bg-white border border-ink-200 px-3 py-1.5 text-ink-800" id="pv-in" dir="auto"></div></div>
-              <div class="flex justify-start"><div class="max-w-[85%] rounded-2xl rounded-ss-md bg-gradient-to-br from-brand-600 to-brand-700 text-[#fff] px-3 py-1.5 whitespace-pre-wrap" id="pv-out" dir="auto"></div></div>
+              <div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-se-md bg-white border border-ink-200 px-3 py-1.5 text-ink-800 break-words" id="pv-in" dir="auto"></div></div>
+              <div class="flex justify-start" id="pv-ow"><div class="max-w-[85%] rounded-2xl rounded-ss-md bg-brand-600 text-[#fff] px-3 py-1.5 whitespace-pre-wrap break-words" id="pv-out" dir="auto"></div></div>
             </div>
-            <p class="text-[11px] text-ink-500"><?= e(t('الاسم في المعاينة مثال. في الحقيقة بيتحط اسم الشخص.')) ?></p>
+            <p id="pv-none" class="hidden text-xs text-ink-500"><?= e(t('هذا النص لا يشغّل الرد، فلن يُرسل شيء.')) ?></p>
+            <p class="text-xs text-ink-500"><?= e(t('التجربة تقريبية: المطابقة النهائية تجريها خدمة الرد. والاسم في المعاينة مثال.')) ?></p>
           </div>
-        <?php elseif ($viewing): $bs = (int)($wf['totalStarted'] ?? 0); $bc = (int)($wf['totalCompleted'] ?? 0); $fails = 0; foreach ($runs as $r) if (!empty($r['lastError']) || in_array($r['status'] ?? '', ['failed', 'error'], true)) $fails++; ?>
-          <div class="p-4 border-b border-ink-100">
-            <b class="text-sm text-ink-900"><?= e(t('الإحصائيات')) ?></b>
-            <div class="grid grid-cols-2 gap-2 mt-3">
-              <div class="rounded-xl bg-ink-50 border border-ink-200 p-3"><div class="text-xl font-bold tabular-nums" data-count="<?= $bs ?>">0</div><div class="text-[11px] text-ink-500"><?= e(t('بدأ')) ?></div></div>
-              <div class="rounded-xl bg-ink-50 border border-ink-200 p-3"><div class="text-xl font-bold tabular-nums text-lime-700" data-count="<?= $bc ?>">0</div><div class="text-[11px] text-ink-500"><?= e(t('خلص')) ?></div></div>
-            </div>
-            <?php if ($bs): $rate = round(100 * $bc / $bs); ?><div class="mt-3"><div class="flex justify-between text-[11px] text-ink-500"><span><?= e(t('نسبة الإكمال')) ?></span><b class="text-ink-900"><?= $rate ?>%</b></div><div class="h-1.5 rounded-full bg-ink-100 mt-1 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-lime-500 to-brand-600" style="width:<?= $rate ?>%"></div></div></div><?php endif; ?>
-          </div>
+        <?php elseif ($viewing): $bs = (int)($wf['totalStarted'] ?? 0); $bc = (int)($wf['totalCompleted'] ?? 0); $rate = $bs ? min(100, (int)round(100 * $bc / $bs)) : 0;
+            $rows2 = array_map(function ($r) { $e0 = $r['lastError'] ?? ''; $e0 = is_array($e0) ? (string)($e0['message'] ?? t('خطأ غير محدد')) : (string)$e0; $s0 = (string)($r['status'] ?? '');
+                return ['st' => $e0 !== '' && acr_status_label($s0)[1] !== 'bad' && $s0 !== 'completed' ? 'failed' : $s0, 'who' => au_mask((string)($r['contactName'] ?? $r['platformIdentifier'] ?? '')), 'in' => '', 'out' => $s0 === 'completed' ? '' : $e0, 'at' => $r['createdAt'] ?? $r['startedAt'] ?? null]; }, $runs);
+            $bad = count(array_filter($rows2, function ($l) { return acr_status_label($l['st'])[1] === 'bad'; })); ?>
+          <div class="p-4 border-b border-ink-100"><h3 class="text-sm font-semibold text-ink-900"><?= e(t('الإحصائيات')) ?></h3>
+            <dl class="grid grid-cols-2 gap-2 mt-3"><?php foreach ([[$bs, t('بدأت')], [$bc, t('اكتملت')]] as [$v, $l]): ?><div class="ui-kpi au-dl"><dt><span><?= e($l) ?></span></dt><dd class="text-xl font-bold tabular-nums text-ink-900"><?= number_format($v) ?></dd></div><?php endforeach; ?></dl>
+            <?php if ($bs): ?><p class="flex justify-between text-xs text-ink-500 mt-3"><span><?= e(t('نسبة الاكتمال')) ?></span><b class="text-ink-900"><?= $rate ?>%</b></p><div class="h-1.5 rounded-full bg-ink-100 mt-1 overflow-hidden" aria-hidden="true"><div class="h-full rounded-full bg-lime-500" style="width:<?= $rate ?>%"></div></div><?php endif; ?></div>
           <div class="p-4">
-            <div class="flex items-center gap-2"><b class="text-sm text-ink-900 flex-1"><?= e(t('آخر التشغيلات')) ?></b><?php if ($fails): ?><button type="button" id="wf-onlyfail" class="rounded-md bg-red-50 text-red-700 px-2 py-0.5 text-[11px] font-medium"><?= e(t('الفاشلة فقط (%s)', $fails)) ?></button><?php endif; ?></div>
-            <?php if (!$runs): ?><p class="text-xs text-ink-500 mt-2"><?= e(t('لسه ماشتغلش.')) ?></p><?php endif; ?>
-            <ul class="mt-2 space-y-2">
-              <?php foreach ($runs as $r): $rs = (string)($r['status'] ?? ''); $bad = !empty($r['lastError']) || in_array($rs, ['failed', 'error'], true); ?>
-                <li class="wf-runrow rounded-xl border <?= $bad ? 'border-red-200 bg-red-50/40' : 'border-ink-200' ?> p-2.5" data-bad="<?= $bad ? 1 : 0 ?>">
-                  <div class="flex items-center gap-2"><span class="rounded-md px-1.5 py-0.5 text-[10px] <?= $rs === 'completed' ? 'bg-lime-100 text-lime-700' : ($bad ? 'bg-red-100 text-red-700' : 'bg-ink-100 text-ink-600') ?>"><?= e($rs) ?></span><span class="flex-1 truncate text-[11px] text-ink-500" dir="ltr"><?= e($r['platformIdentifier'] ?? '') ?></span><span class="text-[10px] text-ink-400"><?= e(fmt_date($r['createdAt'] ?? null, 'd/m h:i A')) ?></span></div>
-                  <?php if (!empty($r['lastError'])): ?><details class="mt-1"><summary class="cursor-pointer text-[11px] text-red-700"><?= e(t('سبب الفشل')) ?></summary><p class="text-[11px] text-red-700 mt-1 break-words" dir="ltr"><?= e($r['lastError']) ?></p></details><?php endif; ?>
-                </li>
-              <?php endforeach; ?>
-            </ul>
+            <div class="flex items-center gap-2"><h3 class="text-sm font-semibold text-ink-900 flex-1"><?= e(t('آخر التشغيلات')) ?></h3><?php if ($bad): ?><button type="button" id="au-onlyfail" aria-pressed="false" class="au-tag bg-red-50 text-red-700"><?= e(t('الفاشلة فقط (%s)', $bad)) ?></button><?php endif; ?></div>
+            <?php if ($runsErr !== ''): ?><p class="text-xs text-red-600 mt-2" role="alert"><?= e(t('تعذّر تحميل السجل.')) ?> <?= e($runsErr) ?></p><?php elseif (!$rows2): ?><p class="text-xs text-ink-500 mt-2"><?= e(t('لم تعمل بعد.')) ?></p><?php endif; ?>
+            <ul class="mt-2 space-y-2"><?php foreach ($rows2 as $l) echo au_log_html($l); ?></ul>
           </div>
         <?php else: ?>
-          <div class="p-5 text-sm text-ink-600 space-y-2">
-            <b class="text-ink-900"><?= e(t('ملاحظات')) ?></b>
-            <p><?= e(t('الـ Workflow بيتعمل كمسودة، ومش هيشتغل غير لما تدوس تشغيل.')) ?></p>
-            <p><?= e(t('الرسائل بتتبعت بس جوه نافذة الـ 24 ساعة بتاعة المنصة.')) ?></p>
-            <p><?= e(t('لو عايز فروع وشروط وانتظار رد، اعمله من لوحة التكامل وهيظهر هنا.')) ?></p>
-          </div>
+          <div class="p-5 text-sm text-ink-600 space-y-2"><h3 class="font-semibold text-ink-900"><?= e(t('طريقة العمل')) ?></h3>
+            <p><?= e(t('المسودة لا ترسل شيئًا إلى أن تشغّلها.')) ?></p><p><?= e(t('تسمح معظم المنصات بالرد خلال 24 ساعة من آخر رسالة للعميل.')) ?></p><p><?= e(t('الفروع والشروط وانتظار الرد تُعدّ من لوحة التكامل، ثم تظهر هنا.')) ?></p></div>
         <?php endif; ?>
       </aside>
     </div>
-    <style>@keyframes wfIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}</style>
-    <script>window.WFX = <?= json_encode(['commentPlats' => ['instagram', 'facebook'], 'st' => ['active' => t('شغال'), 'paused' => t('متوقف'), 'draft' => t('مسودة')], 'run' => t('تشغيل'), 'stop' => t('إيقاف'),
-      'on' => t('الـ Workflow اشتغل.'), 'off' => t('الـ Workflow اتوقف.'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'kwN' => t('%s كلمة · أي رسالة فيها واحدة منهم تشغّله'), 'kwAny' => t('فاضي = أي رسالة تشغّله'),
-      'match' => t('هيشتغل ✓ - اتطابقت مع: %s'), 'nomatch' => t('مش هيشتغل - مفيش كلمة مطابقة'), 'any' => t('هيشتغل ✓ - أي رسالة بتشغّله'), 'sampleIn' => t('أهلاً، عاوز أعرف التفاصيل'), 'sampleName' => t('أحمد'), 'emptyOut' => t('(اكتب الرسالة)'),
-      'needName' => t('الاسم والرسالة مطلوبين.'), 'noComment' => t('التشغيل بالتعليقات متاح لإنستجرام وفيسبوك بس.'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج من غير حفظ؟'), 'keysTitle' => t('اختصارات الكيبورد'),
-      'keys' => [['j k', t('الـ Workflow التالي / السابق')], ['n', t('Workflow جديد')], ['/', t('البحث')], ['t', t('تشغيل / إيقاف')], ['Ctrl S', t('حفظ')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
+    <script>window.WFX = <?= au_json(['id' => $viewing ? $viewId : '', 'st' => ['active' => wf_status_badge('active'), 'paused' => wf_status_badge('paused'), 'draft' => wf_status_badge('draft')], 'run' => t('تشغيل'), 'stop' => t('إيقاف'),
+      'toggled_on' => t('تم تشغيل الرد التلقائي.'), 'toggled_off' => t('تم إيقاف الرد التلقائي.'), 'err' => t('تعذّر الاتصال. أعد المحاولة.'), 'kwN' => t('عدد الكلمات: %s. أي رسالة تحتوي إحداها تشغّل الرد.'), 'kwAny' => t('إذا تركتها فارغة، فسيعمل الرد على كل رسالة جديدة.'), 'kwMax' => t('الحد الأقصى 30 كلمة، و60 حرفًا للكلمة.'), 'rm' => t('حذف الكلمة %s'),
+      'sugg' => lang() === 'en' ? ['price', 'order', 'hello', 'support', 'details', 'available'] : ['سعر', 'طلب', 'مرحبا', 'استفسار', 'تفاصيل', 'متاح'], 'match' => t('سيعمل: تطابق مع «%s»'), 'nomatch' => t('لن يعمل: لا توجد كلمة مطابقة'), 'any' => t('سيعمل: أي رسالة تشغّله'), 'sampleIn' => t('مرحبًا، أريد معرفة التفاصيل'), 'sampleName' => t('أحمد'), 'emptyOut' => t('(اكتب الرسالة)'),
+      'needName' => t('الاسم ونص الرسالة مطلوبان.'), 'needAcc' => t('اختر الحساب.'), 'badVar' => t('هذا المتغير غير مدعوم وسيصل إلى العميل كما هو: %s'), 'leave' => t('لديك تعديلات غير محفوظة. هل تريد المغادرة من دون حفظ؟'), 'keysTitle' => t('اختصارات لوحة المفاتيح'), 'close' => t('إغلاق'), 'keys' => au_keys()]) ?>;</script>
+    <script src="assets/automation-common.js?v=<?= asset_v('assets/automation-common.js') ?>"></script>
     <script src="assets/workflows.js?v=<?= asset_v('assets/workflows.js') ?>"></script>
     <?php
 }, ['full' => true]);

@@ -28,12 +28,16 @@ if ($ev === 'sms:received') {
     $from = (string)($p['sender'] ?? $p['phoneNumber'] ?? '');
     $text = (string)($p['message'] ?? $p['text'] ?? '');
     if ($from !== '' && $text !== '') {
+        // التطبيق يعيد المحاولة لو تأخر الرد: القفل يمنع حفظ الرسالة نفسها مرتين من طلبين متزامنين
+        $lk = 'smsg_' . substr(sha1($wid . '|' . $mid), 0, 40);
+        if ($mid !== '') { try { $q = db()->prepare('SELECT GET_LOCK(?, 5)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} }
         $dup = false;
         if ($mid !== '') { $st = db()->prepare('SELECT 1 FROM sms_gate_messages WHERE workspace_id = ? AND ext_id = ? AND direction = \'in\' LIMIT 1'); $st->execute([$wid, $mid]); $dup = (bool)$st->fetchColumn(); }
         if (!$dup) {
-            $at = !empty($p['receivedAt']) && strtotime((string)$p['receivedAt']) ? date('Y-m-d H:i:s', strtotime((string)$p['receivedAt'])) : null;
+            $at = !empty($p['receivedAt']) && strtotime((string)$p['receivedAt']) && strtotime((string)$p['receivedAt']) <= time() + 300 ? date('Y-m-d H:i:s', strtotime((string)$p['receivedAt'])) : null;
             smsgate_log($wid, 'in', $from, $text, $mid, 'received', isset($p['simNumber']) ? (int)$p['simNumber'] : null, null, $at);
         }
+        if ($mid !== '') { try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} }
     }
 } elseif (in_array($ev, ['sms:sent', 'sms:delivered', 'sms:failed'], true) && $mid !== '') {
     $state = substr($ev, 4);

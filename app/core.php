@@ -274,7 +274,13 @@ function e($v): string
 
 function client_ip(): string
 {
-    return substr((string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 0, 64);
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+    // خلف خادم وسيط يكون العنوان داخليًا وواحدًا لكل الزوار: نأخذ آخر عنوان أضافه الوسيط نفسه. اتصال مباشر من الإنترنت لا تُقرأ ترويسته لأن المرسل يكتبها كما يشاء
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $l = explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']); $x = trim((string)end($l));
+        if (filter_var($x, FILTER_VALIDATE_IP)) $ip = $x;
+    }
+    return substr($ip, 0, 64);
 }
 
 /** يمنع تخمين كلمة السر: 5 محاولات فاشلة كل 15 دقيقة لكل IP */
@@ -372,11 +378,9 @@ function current_workspace(): ?array
 {
     // التشغيل الدوري (cron) بيشتغل باسم شركة معينة من غير مستخدم
     if (isset($GLOBALS['__ws_override'])) return $GLOBALS['__ws_override'];
-    $list = user_workspaces();
-    if (!$list) {
-        return null;
-    }
+    $list = user_workspaces(); // قد تكون فارغة لمدير منصة ليس عضوًا في أي شركة، ودخوله المؤقت يُفحص بالأسفل
     $id = (int)($_SESSION['ws'] ?? 0);
+    if ($id && !empty($_SESSION['admin_enter'][$id]) && time() - (int)$_SESSION['admin_enter'][$id] > 7200) unset($_SESSION['admin_enter'][$id]); // الدخول المؤقت للدعم ساعتان
     foreach ($list as $w) {
         if ((int)$w['id'] === $id) {
             return $w;
@@ -456,7 +460,7 @@ function pending_invites(): array
     $st = db()->prepare("SELECT w.id, w.name, wu.role, inv.name AS invited_by_name FROM workspace_users wu
         JOIN workspaces w ON w.id = wu.workspace_id
         LEFT JOIN users inv ON inv.id = wu.invited_by
-        WHERE wu.user_id = ? AND wu.status = 'pending' AND wu.created_at > NOW() - INTERVAL 30 DAY ORDER BY wu.created_at");
+        WHERE wu.user_id = ? AND wu.status = 'pending' AND COALESCE(w.status, 'active') <> 'deleted' AND wu.created_at > NOW() - INTERVAL 30 DAY ORDER BY wu.created_at");
     $st->execute([$u['id']]);
     return $st->fetchAll();
 }
@@ -481,9 +485,9 @@ function owners_count(int $workspaceId): int
     return (int)$st->fetchColumn();
 }
 
-function role_label(string $r): string
+function role_label(string $r, ?int $wid = null): string // $wid: دور في شركة غير المفتوحة (الأدوار المخصصة تختلف بين الشركات)
 {
-    $o = function_exists('role_options') ? role_options() : [];
+    $o = function_exists('role_options') ? role_options($wid) : [];
     return $o[$r] ?? ($r === 'owner' ? t('صاحب الشركة') : ($r === 'editor' ? t('محرر') : t('دور محذوف')));
 }
 

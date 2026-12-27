@@ -21,6 +21,19 @@ function uc_mail_presets(): array
     ];
 }
 
+/** عنوان IP عام لخادم بريد كتبه المستخدم، وإلا خطأ: لا يُستعمل النموذج لفحص شبكة الخادم الداخلية */
+function uc_smtp_ip(string $host, int $port): string
+{
+    $bad = t('عنوان خادم البريد أو منفذه غير مقبول. استخدم خادمًا عامًا ومنفذًا من: 465 أو 587 أو 2525 أو 25.');
+    $fx = getenv('UI_FIXTURES') && $host === '127.0.0.1';
+    if (!$fx && (!in_array($port, [25, 465, 587, 2525], true) || !preg_match('/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/i', $host))) throw new MailException($bad);
+    if ($fx) return $host;
+    $ips = @gethostbynamel($host) ?: [];
+    if (!$ips) throw new MailException(t('لم نجد خادم البريد %s. راجع العنوان.', $host));
+    foreach ($ips as $ip) if (!safe_fetch_public_ip($ip)) throw new MailException($bad);
+    return $ips[0];
+}
+
 function uc_mail_get(int $uid): ?array
 {
     $j = json_decode((string)decrypt_secret((string)setting('uc_mail_' . $uid, '')), true);
@@ -33,7 +46,7 @@ function uc_ms_ready(): bool { $c = uc_ms_cfg(); return $c['id'] !== '' && $c['s
 function uc_ms_redirect(): string { return base_url() . '/index.php?p=ms_oauth'; }
 function uc_ms_auth_url(int $uid): string
 {
-    $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $c = uc_ms_cfg();
+    $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
         'response_mode' => 'query', 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
@@ -103,9 +116,9 @@ function uc_wa_api(string $method, string $path, ?array $body = null, ?string $k
     $ch = net_curl_init($url . $path);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => ['apikey: ' . $key, 'Content-Type: application/json']]);
     if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE));
-    $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); $GLOBALS['uc_wa_http'] = $st; // 0 = انقطع الاتصال ولا نعرف هل نُفّذ الطلب
     $d = json_decode((string)$raw, true);
-    if ($st < 200 || $st >= 300) throw new RuntimeException('WhatsApp ' . $st . ': ' . mb_substr((string)$raw, 0, 200));
+    if ($st < 200 || $st >= 300) { error_log('uc_wa ' . $method . ' ' . $st); throw new RuntimeException($st === 0 ? t('خدمة واتساب لا ترد الآن. حاول بعد قليل.') : t('رفضت خدمة واتساب الطلب (%s). حاول مرة أخرى.', $st), $st); }
     return is_array($d) ? $d : [];
 }
 
@@ -122,25 +135,41 @@ function uc_wa_connect(int $uid): array
 function uc_wa_state(int $uid): array
 {
     try { $s = uc_wa_api('GET', '/instance/connectionState/' . uc_wa_instance($uid)); $st = (string)($s['instance']['state'] ?? 'close'); }
-    catch (Throwable $e) { return ['state' => 'none']; }
+    catch (Throwable $e) { return ['state' => 'none', 'gone' => (int)$e->getCode() === 404]; }
     $num = '';
     if ($st === 'open') { try { foreach (uc_wa_api('GET', '/instance/fetchInstances?instanceName=' . uc_wa_instance($uid)) as $i) { $num = preg_replace('/\D+/', '', (string)($i['ownerJid'] ?? $i['instance']['owner'] ?? '')); break; } } catch (Throwable $e) {} 
         if ($num !== '') save_setting('uc_wa_num_' . $uid, $num); }
     return ['state' => $st, 'number' => $num ?: (string)setting('uc_wa_num_' . $uid, '')];
 }
 
+/** يفصل الرقم فعليًا. 404 = الجلسة غير موجودة أصلًا، وأي خطأ آخر يعني أن الرقم ما زال مربوطًا فلا نقول إنه فُصل */
 function uc_wa_disconnect(int $uid): void
 {
     $inst = uc_wa_instance($uid);
+    foreach (glob(sys_get_temp_dir() . '/ucm/ucm_' . $inst . '_*') ?: [] as $f) @unlink($f); // ملفات المحادثات الشخصية لا تبقى بعد فصل الرقم
     try { uc_wa_api('DELETE', '/instance/logout/' . $inst); } catch (Throwable $e) {}
-    try { uc_wa_api('DELETE', '/instance/delete/' . $inst); } catch (Throwable $e) {}
+    try { uc_wa_api('DELETE', '/instance/delete/' . $inst); } catch (Throwable $e) { if ((int)$e->getCode() !== 404) throw $e; }
     save_setting('uc_wa_num_' . $uid, '');
 }
 
 function uc_wa_send(int $uid, string $phone, string $text): void
 {
-    $n = preg_replace('/\D+/', '', $phone); if (strlen($n) < 8) throw new RuntimeException(t('رقم واتساب غير صحيح.'));
+    $n = preg_replace('/\D+/', '', $phone); if (strlen($n) < 8 || strlen($n) > 15) throw new RuntimeException(t('رقم واتساب غير صحيح.'));
+    if (trim($text) === '' || mb_strlen($text) > 4096) throw new RuntimeException(t('نص الرسالة فارغ أو أطول من %s حرف.', 4096));
     uc_wa_api('POST', '/message/sendText/' . uc_wa_instance($uid), ['number' => $n, 'text' => $text]);
+}
+
+/** صندوق صاحب الرقم: خطه وحده، دون جلب خطوط بقية المستخدمين. null = الخدمة لا ترد */
+function uc_wa_my_line(int $uid): ?array
+{
+    if (!uc_wa_ready()) return null;
+    $s = uc_wa_state($uid); if ($s['state'] === 'none' && empty($s['gone'])) return null; // «غير موجود» = يحتاج إعادة ربط، أما عدم الرد فعطل مؤقت
+    return ['uid' => $uid, 'inst' => uc_wa_instance($uid), 'name' => (string)(current_user()['name'] ?? ''), 'ws' => '', 'number' => (string)($s['number'] ?? ''), 'open' => $s['state'] === 'open'];
+}
+/** أنواع تُعرض داخل المتصفح بأمان. غيرها (HTML وSVG) يُنزَّل فقط: ملف من عميل لا يعمل كصفحة من المنصة */
+function uc_wa_inline_mime(string $mime): bool
+{
+    return (bool)preg_match('~^(image/(jpeg|png|gif|webp)|video/(mp4|3gpp|webm)|audio/(ogg|mpeg|mp4|aac|amr|wav|webm|opus)|application/pdf)$~i', $mime);
 }
 
 /* ---------- صندوق مدير المنصة: واتسابات المستخدمين المربوطة ---------- */
@@ -160,15 +189,15 @@ function uc_wa_lines(): array
 
 function uc_wa_chats(int $uid, string $q = ''): array
 {
-    try { $r = uc_wa_api('POST', '/chat/findChats/' . uc_wa_instance($uid), []); } catch (Throwable $e) { return []; }
+    try { $r = uc_wa_api('POST', '/chat/findChats/' . uc_wa_instance($uid), []); } catch (Throwable $e) { $GLOBALS['uc_wa_err'] = true; return []; }
     $out = [];
-    foreach ($r as $c) { $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); $lm0 = $c['lastMessage']['key'] ?? [];
+    foreach ($r as $c) { if (!is_array($c)) continue; $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); $lm0 = $c['lastMessage']['key'] ?? [];
         if (strpos($jid, '@lid') !== false) { $alt = (string)($lm0['remoteJidAlt'] ?? $c['remoteJidAlt'] ?? ''); if (strpos($alt, '@s.whatsapp.net') === false) continue; $ph = preg_replace('/\D+/', '', strstr($alt, '@', true)); }
         elseif (strpos($jid, '@s.whatsapp.net') !== false) $ph = preg_replace('/\D+/', '', strstr($jid, '@', true)); else continue;
         $nm = (string)($c['pushName'] ?? $c['name'] ?? '');
         $lm = $c['lastMessage'] ?? []; $body = (string)($lm['message']['conversation'] ?? $lm['message']['extendedTextMessage']['text'] ?? (isset($lm['message']) ? '📎' : ''));
         $ts = (int)($lm['messageTimestamp'] ?? 0) ?: strtotime((string)($c['updatedAt'] ?? 'now'));
-        if ($q !== '' && stripos($ph . ' ' . $nm, $q) === false) continue;
+        if ($q !== '' && mb_stripos($ph . ' ' . $nm, $q) === false) continue;
         $out[] = ['phone' => $ph, 'jid' => $jid, 'name' => $nm, 'body' => $body, 'fromMe' => !empty($lm['key']['fromMe']), 'ts' => $ts, 'unread' => (int)($c['unreadCount'] ?? 0)];
     }
     usort($out, function ($a, $b) { return $b['ts'] <=> $a['ts']; });
@@ -178,7 +207,7 @@ function uc_wa_chats(int $uid, string $q = ''): array
 function uc_wa_messages($uid, string $phone): array
 {
     $inst = is_string($uid) ? $uid : uc_wa_instance((int)$uid);
-    try { $r = uc_wa_api('POST', '/chat/findMessages/' . $inst, ['where' => ['key' => ['remoteJid' => strpos($phone, '@') !== false ? $phone : $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { return []; }
+    try { $r = uc_wa_api('POST', '/chat/findMessages/' . $inst, ['where' => ['key' => ['remoteJid' => strpos($phone, '@') !== false ? $phone : $phone . '@s.whatsapp.net']], 'limit' => 120]); } catch (Throwable $e) { $GLOBALS['uc_wa_err'] = true; return []; }
     $rec = $r['messages']['records'] ?? $r['records'] ?? (array_is_list($r) ? $r : []);
     $out = [];
     foreach ($rec as $m) { $msg = $m['message'] ?? []; $type = 'text'; $mime = ''; $dur = 0;
@@ -198,6 +227,8 @@ function uc_wa_media($uid, string $msgId): ?array
 {
     $inst = is_string($uid) ? $uid : uc_wa_instance((int)$uid);
     $k = 'ucm_' . $inst . '_' . preg_replace('/[^A-Za-z0-9]/', '', $msgId); $dir = sys_get_temp_dir() . '/ucm'; @mkdir($dir, 0700, true); $f = $dir . '/' . $k;
+    if ($msgId === '' || strlen($k) > 200) return null;
+    if (mt_rand(1, 50) === 1) foreach (glob($dir . '/ucm_*') ?: [] as $o) if (@filemtime($o) < time() - 7 * 86400) @unlink($o);
     if (is_file($f . '.bin') && is_file($f . '.t')) return ['bytes' => file_get_contents($f . '.bin'), 'mime' => file_get_contents($f . '.t')];
     try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . $inst, ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { return null; }
     $b = base64_decode((string)($r['base64'] ?? ''), true); if ($b === false || $b === '') return null;

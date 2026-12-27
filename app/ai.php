@@ -228,8 +228,20 @@ function ai_budget(int $wid): float
 function ai_month_spend(int $wid): float
 {
     $st = db()->prepare("SELECT COALESCE(SUM(cost), 0) FROM ai_usage WHERE workspace_id = ? AND created_at >= ?");
-    $st->execute([$wid, gmdate('Y-m-01 00:00:00')]);
+    $st->execute([$wid, ai_month_start()]);
     return (float)$st->fetchColumn();
+}
+/** أول الشهر بتوقيت الشركة، مكتوبًا بتوقيت UTC كما هو مخزّن في السجل */
+function ai_month_start(): string
+{
+    try { $z = new DateTimeZone(function_exists('site_timezone') ? site_timezone() : 'UTC'); } catch (Throwable $e) { $z = new DateTimeZone('UTC'); }
+    return (new DateTime('first day of this month 00:00:00', $z))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+}
+/** يوقف أي استدعاء مدفوع بعد بلوغ الحد الشهري. تُستدعى قبل كل طلب */
+function ai_budget_guard(int $wid): void
+{
+    $b = ai_budget($wid);
+    if ($b > 0 && ai_month_spend($wid) >= $b) throw new AiException(t('بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$). يستطيع مالك الشركة رفعه من صفحة المساعد الذكي.', number_format($b, 2)));
 }
 
 /** بيسجل الطلب وتكلفته، وبيرجع التكلفة (أو null لو السعر مش معروف) */
@@ -587,10 +599,7 @@ function ai_chat_direct(array $c, array $messages, int $maxTokens): array
 function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistant', ?callable $onDelta = null): array
 {
     $wid = (int)ws('id');
-    $budget = ai_budget($wid);
-    if ($budget > 0 && ai_month_spend($wid) >= $budget) {
-        throw new AiException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر ($%s). صاحب الشركة يقدر يرفعه من صفحة التكاملات.', number_format($budget, 2)));
-    }
+    ai_budget_guard($wid);
     $messages = ai_with_style(ai_with_kb($messages, $task), $task);
     $conns = ai_task_chain($task);
     if (!$conns) throw new AiException(t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).'));

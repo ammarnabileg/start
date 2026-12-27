@@ -230,7 +230,7 @@ html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at
 #ai-workforce .aw-tag .aw-tst{font-size:11px;font-weight:850;letter-spacing:.4px;color:#D97706}
 #ai-workforce .aw-tag.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 6px 18px -6px var(--accent)}
 #ai-workforce .aw-tag.on .aw-tdot{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 24%,transparent);animation:awBlink 1.4s infinite}
-#ai-workforce .aw-tag.on .aw-tst{color:var(--accent)}
+#ai-workforce .aw-tag.on .aw-tst{color:var(--awm)}
 @keyframes awBlink{0%,100%{opacity:1}50%{opacity:.35}}
 #ai-workforce .aw-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--awm);font-size:11px;padding:6px 11px 12px;flex-wrap:wrap}
 #ai-workforce .aw-cap .mark{color:#52D091;font-weight:750}

@@ -1,9 +1,19 @@
 /* منشئ الحملات: حملة ← مجموعات ← إعلانات. الحالة كلها في AB.data، وبتتحفظ لوحدها.
    كل حقل بيظهر حسب AB.caps (قدرات المنصة في زيرنيو)، عشان مفيش اختيار يفشل وقت الإطلاق. */
+/** مبلغ كما يكتبه الناس: أرقام عربية، 1,250، 12,5 */
+window.abAmt = function (s) {
+  s = String(s || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/[\s\u00a0\u200e\u200f]/g, '');
+  s = s.indexOf('.') >= 0 || /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(/,/g, '.');
+  return /^\d+(\.\d+)?$/.test(s) ? +s : 0;
+};
 (function () {
   var A = window.AB, root = document.getElementById('ab-app'); if (!A || !root) return;
-  var S = A.s, C = A.caps, D = A.data, locked = !(A.state === 'draft' || A.state === 'failed') || !!(A.progress && (A.progress.done || []).length);
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var S = A.s, C = A.caps, D = A.data, locked = !(A.state === 'draft' || A.state === 'failed') || !!(A.progress && A.progress.inflight != null);
+  /** أُنشئ على المنصة بالفعل؟ (إطلاق توقف في منتصفه: الباقي فقط يُصحَّح) */
+  var part = function () { return ((A.progress || {}).done || []).length > 0; };
+  function made(t, si, ai) { var d = (A.progress || {}).done || [], i = C.campaignsEndpoint ? 1 : 0, hit = false; if (!d.length) return false; if (t === 'campaign') return true;
+    D.adSets.forEach(function (st, s) { if (C.multiAds === 'creatives') { if (s === si) hit = d.indexOf(i) >= 0; i++; return; } st.ads.forEach(function (x, a) { if (C.multiAds === 'none' && a > 0) return; if (s === si && a === (t === 'ad' ? ai : 0)) hit = d.indexOf(i) >= 0; i++; }); }); return hit; }
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var fmt = function (s) { var a = [].slice.call(arguments, 1); return String(s || '').replace(/%s/g, function () { return a.length ? a.shift() : ''; }); };
   var uid = function (p) { return p + Math.random().toString(16).slice(2, 8); };
   var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
@@ -19,16 +29,16 @@
   var GROUPS = { gulf: ['SA', 'AE', 'KW', 'QA', 'BH', 'OM'], mena: ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG', 'JO', 'LB', 'IQ', 'MA', 'DZ', 'TN', 'LY', 'PS', 'SD', 'YE', 'SY', 'MR'], levant: ['JO', 'LB', 'PS', 'SY', 'IQ'], maghreb: ['MA', 'DZ', 'TN', 'LY', 'MR'], eu: ['DE', 'FR', 'IT', 'ES', 'NL', 'BE', 'AT', 'SE', 'DK', 'FI', 'IE', 'PT', 'PL', 'CZ', 'GR', 'RO', 'HU'], na: ['US', 'CA'] };
 
   // ---- الحفظ التلقائي
-  var saveT, saving = false, dirty = false, seq = 0, chain = Promise.resolve(true);
+  var saveT, saving = false, dirty = false, dead = false, retryT, seq = 0, chain = Promise.resolve(true), waiters = []; // حفظ أُلغي لصالح أحدث منه: من ينتظره يأخذ نتيجة الأحدث
   // الحفظ بيرجع Promise (الإطلاق بيستناه)، والطلبات بتمشي ورا بعض بالترتيب، و«اتحفظ» بيتعلّم بس لو آخر تعديل هو اللي اتحفظ ونجح
   function save(now) {
-    if (locked) return Promise.resolve(true); dirty = true; clearTimeout(saveT); var my = ++seq;
-    return new Promise(function (res) { saveT = setTimeout(function () {
-      chain = chain.then(function () { saving = true; paintSave(S.saving);
-        var fd = new FormData(); fd.append('_csrf', A.csrf); fd.append('action', 'save'); fd.append('id', A.id); fd.append('data', JSON.stringify(D));
+    if (locked) return Promise.resolve(true); if (dead) return Promise.resolve(false); dirty = true; clearTimeout(saveT); clearTimeout(retryT); var my = ++seq;
+    return new Promise(function (res) { var olds = waiters; waiters = []; waiters.push(res); olds.forEach(function (o) { waiters.push(o); }); var mine = waiters; res = function (v) { mine.splice(0).forEach(function (w) { w(v); }); }; saveT = setTimeout(function () {
+      waiters = []; chain = chain.then(function () { saving = true; paintSave(S.saving);
+        var fd = new FormData(); fd.append('_csrf', A.csrf); fd.append('action', 'save'); fd.append('id', A.id); fd.append('rev', A.rev || ''); fd.append('data', JSON.stringify(D));
         return fetch(A.url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
-          saving = false; if (j.ok && my === seq) dirty = false; paintSave(j.ok ? fmt(S.savedAt, j.at) : (j.error || S.saveErr), !j.ok); res(!!j.ok); return true;
-        }).catch(function () { saving = false; paintSave(S.saveErr, true); res(false); return true; }); });
+          saving = false; if (j.ok) A.rev = j.rev; if (j.conflict) { dead = true; dirty = false; aiToast(j.error); } if (j.ok && my === seq) dirty = false; paintSave(j.ok ? fmt(S.savedAt, j.at) : (j.error || S.saveErr), !j.ok); res(!!j.ok); return true;
+        }).catch(function () { saving = false; paintSave(S.saveErr, true); retryT = setTimeout(function () { if (dirty) save(true); }, 5000); res(false); return true; }); });
     }, now ? 0 : 700); });
   }
   function paintSave(t, bad) { var e = $('#ab-save'); if (e) { e.textContent = t; e.className = 'text-xs ' + (bad ? 'text-red-600' : 'text-ink-500'); } }
@@ -40,15 +50,15 @@
     var add = function (lvl, msg, t, s, a) { out.push({ lvl: lvl, msg: msg, t: t, s: s, a: a }); };
     if (!String(c.name || '').trim()) add('err', S.iName, 'campaign');
     if (C.goals.indexOf(c.goal) < 0) add('err', S.iGoal, 'campaign');
-    if (cbo && !(+c.budget.amount > 0)) add('err', S.iBudget, 'campaign');
-    if (c.budget.type === 'lifetime' && cbo && !c.endDate) add('warn', S.iLifeEnd, 'campaign');
-    if (c.startDate && c.endDate && c.endDate < c.startDate) add('err', S.iDates, 'campaign');
-    if ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') && !(+c.bidAmount > 0)) add('err', S.iBid, 'campaign');
+    var bud = function (b, m, t, s) { var n = abAmt(b.amount), mn = D.currency === 'USD' ? C.minDaily || 0 : 0; if (b.amount === '' || b.amount == null) add('err', m, t, s); else if (!(n > 0)) add('err', S.iAmt, t, s); else if (mn && (b.type === 'lifetime' ? n / span() : n) < mn) add('err', fmt(S.iMinDaily, money(mn, D.currency)), t, s); if (b.type === 'lifetime' && !c.endDate) add('err', S.iLifeEnd, t, s); };
+    if (cbo) bud(c.budget, S.iBudget, 'campaign');
+    if (c.endDate && c.endDate <= A.now) add('err', S.iPast, 'campaign'); else if (c.startDate && c.endDate && c.endDate <= c.startDate) add('err', S.iDates, 'campaign');
+    if ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') && !(abAmt(c.bidAmount) > 0)) add('err', S.iBid, 'campaign');
     if (c.bidStrategy === 'LOWEST_COST_WITH_MIN_ROAS' && !(+c.roasFloor > 0)) add('err', S.iRoas, 'campaign');
     if (!D.adSets.length) add('err', S.iNoSets, 'campaign');
     D.adSets.forEach(function (st, si) {
       var tg = st.targeting;
-      if (!cbo && !(+st.budget.amount > 0)) add('err', S.iSetBudget, 'adset', si);
+      if (!cbo) bud(st.budget, S.iSetBudget, 'adset', si);
       if (!(tg.countries || []).length && !(tg.regions || []).length && !(tg.cities || []).length) add('err', S.iGeo, 'adset', si);
       if (+tg.ageMax - +tg.ageMin < 5) add('warn', S.iNarrowAge, 'adset', si);
       if (!st.ads.length) add('err', S.iNoAds, 'adset', si);
@@ -56,12 +66,13 @@
       st.ads.forEach(function (ad, ai) {
         var txt = (ad.headline + ' ' + ad.body + ' ' + (ad.headlines || []).join(' ') + ' ' + (ad.bodies || []).join(' ')).toLowerCase();
         if (!String(ad.body || '').trim() && !(ad.bodies || []).filter(Boolean).length) add('err', S.iBody, 'ad', si, ai);
-        if (C.maxHeadline && String(ad.headline || '').length > C.maxHeadline) add('err', fmt(S.iHeadLen, C.maxHeadline), 'ad', si, ai);
-        if (ad.format === 'image' && !/^https?:\/\//.test(ad.imageUrl || '')) add('err', S.iImg, 'ad', si, ai);
-        if (ad.format === 'video' && !/^https?:\/\//.test(ad.videoUrl || '')) add('err', S.iVid, 'ad', si, ai);
-        if (ad.format === 'carousel' && (ad.cards || []).length < 2) add('err', S.iCards, 'ad', si, ai);
+        if (C.maxBody && String(ad.body || '').length > C.maxBody) add('err', fmt(S.iBodyLen, C.maxBody), 'ad', si, ai);
+        if (C.maxHeadline && [ad.headline].concat(ad.headlines || []).some(function (h) { return String(h || '').length > C.maxHeadline; })) add('err', fmt(S.iHeadLen, C.maxHeadline), 'ad', si, ai);
+        if (ad.format === 'image' && !/^https:\/\//.test(ad.imageUrl || '')) add('err', S.iImg, 'ad', si, ai);
+        if (ad.format === 'video' && !/^https:\/\//.test(ad.videoUrl || '')) add('err', S.iVid, 'ad', si, ai);
+        if (ad.format === 'carousel' && (ad.cards || []).length < 2) add('err', S.iCards, 'ad', si, ai); else if (ad.format === 'carousel' && ad.cards.some(function (k) { return !/^https:\/\//.test(k.imageUrl || '') || (k.linkUrl && !/^https:\/\//.test(k.linkUrl)); })) add('err', S.iCardMedia, 'ad', si, ai);
         var needLink = ['lead_generation', 'page_visits'].indexOf(c.goal) < 0 && ['WHATSAPP_MESSAGE', 'MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW', 'LIKE_PAGE'].indexOf(ad.cta) < 0 && !ad.leadGenFormId;
-        if (needLink && !/^https:\/\//.test(ad.linkUrl || '')) add('err', S.iLink, 'ad', si, ai);
+        if ((needLink || ad.linkUrl) && !/^https:\/\//.test(ad.linkUrl || '')) add('err', S.iLink, 'ad', si, ai);
         if (c.goal === 'lead_generation' && C.leadForm && !ad.leadGenFormId) add('err', S.iLeadForm, 'ad', si, ai);
         if (ad.cta === 'WHATSAPP_MESSAGE' && !/^\+\d{8,15}$/.test(ad.whatsappPhoneNumber || '')) add('err', S.iWa, 'ad', si, ai);
         var rw = (S.riskWords || []).filter(function (w) { return txt.indexOf(w) >= 0; })[0]; if (rw) add('warn', fmt(S.iRisk, rw), 'ad', si, ai);
@@ -74,7 +85,7 @@
     }
     // ---- مستشار الحملة: قواعد مبنية على توصيات المنصات ودراسات حالة B2B (مش أخطاء: مابتمنعش الإطلاق)
     var A2 = S.adv || {}, pf = D.platform, tip = function (key, t, s2, a2) { if (A2[key]) add('tip', A2[key], t, s2, a2); };
-    var dailyOf = function (st) { return cbo ? (+c.budget.amount || 0) / Math.max(1, D.adSets.length) : (+st.budget.amount || 0); };
+    var dailyOf = function (st) { return cbo ? abAmt(c.budget.amount) / Math.max(1, D.adSets.length) : abAmt(st.budget.amount); };
     if ((pf === 'linkedin' || pf === 'meta') && ['traffic', 'engagement'].indexOf(c.goal) >= 0 && C.goals.indexOf('lead_generation') >= 0) tip('leadGoal', 'campaign');
     if (pf === 'meta' && D.adSets.length > 3) tip('consolidate', 'campaign');
     if ((pf === 'meta' || pf === 'tiktok') && ['lead_generation', 'conversions'].indexOf(c.goal) >= 0) tip('learning', 'campaign');
@@ -100,6 +111,10 @@
     if (out.length && !out.some(function (x) { return x.lvl === 'err'; })) tip('afterLaunch', 'campaign');
     return out;
   }
+  /** أيام الحملة من الآن (أو البداية) حتى النهاية. 1 إن لم تُحدد نهاية */
+  function span() { var c = D.campaign, s = c.startDate > A.now ? c.startDate : A.now; return c.endDate ? Math.max(1, Math.ceil((new Date(c.endDate) - new Date(s)) / 864e5)) : 1; }
+  /** [يومي, إجمالي ثابت] لكل ما سيُصرف فعلًا */
+  function spend() { var cbo = D.campaign.budgetLevel === 'campaign' && C.cbo, r = [0, 0]; (cbo ? [D.campaign] : D.adSets).forEach(function (x) { r[x.budget.type === 'lifetime' ? 1 : 0] += abAmt(x.budget.amount); }); return r; }
   var setName = function (si) { return D.adSets[si].name || fmt(S.setN, si + 1); };
   var adName = function (si, ai) { return D.adSets[si].ads[ai].name || fmt(S.adN, ai + 1); };
 
@@ -117,7 +132,7 @@
       + '<aside class="card p-3 xl:sticky xl:top-4" id="ab-tree">' + tree(iss) + '</aside>'
       + '<main id="ab-editor" class="space-y-4">' + editor() + '</main>'
       + '<aside class="space-y-4 xl:sticky xl:top-4" id="ab-side">' + side(iss, errs) + '</aside></div>';
-    if (locked) $$('#ab-editor input, #ab-editor select, #ab-editor textarea, #ab-editor button[data-x]').forEach(function (x) { x.disabled = true; });
+    if (locked || made(sel.t, sel.s, sel.a)) $$('#ab-editor input, #ab-editor select, #ab-editor textarea, #ab-editor button[data-x]').forEach(function (x) { x.disabled = true; });
     document.dispatchEvent(new CustomEvent('ab:render', { detail: { issues: iss } }));
   }
   function badge(iss, t, s, a) { var n = iss.filter(function (x) { return x.lvl === 'err' && x.t === t && (s == null || x.s === s) && (a == null || x.a === a); }).length; return n ? '<span class="ms-auto text-[10px] rounded-full bg-red-600 text-white px-1.5">' + n + '</span>' : ''; }
@@ -129,9 +144,9 @@
         + (t === 'campaign' || locked ? '' : '<span class="hidden group-hover:flex shrink-0"><button type="button" data-x="dup|' + t + '|' + s + '|' + (a == null ? '' : a) + '" class="p-1 text-ink-400 hover:text-ink-900" title="' + esc(S.duplicate) + '">⧉</button><button type="button" data-x="del|' + t + '|' + s + '|' + (a == null ? '' : a) + '" class="p-1 text-ink-400 hover:text-red-600" title="' + esc(S.del) + '">✕</button></span>') + '</div>';
     };
     var cbo = D.campaign.budgetLevel === 'campaign' && C.cbo;
-    var h = item('campaign', null, null, D.campaign.name || S.untitled, cbo && D.campaign.budget.amount ? money(D.campaign.budget.amount, D.currency) : '', '▣', 0);
+    var h = item('campaign', null, null, D.campaign.name || S.untitled, cbo && D.campaign.budget.amount ? money(abAmt(D.campaign.budget.amount), D.currency) : '', '▣', 0);
     D.adSets.forEach(function (st, si) {
-      h += item('adset', si, null, setName(si), !cbo && st.budget.amount ? money(st.budget.amount, D.currency) : '', '◫', 1);
+      h += item('adset', si, null, setName(si), !cbo && st.budget.amount ? money(abAmt(st.budget.amount), D.currency) : '', '◫', 1);
       st.ads.forEach(function (ad, ai) { h += item('ad', si, ai, adName(si, ai), ad.format === 'video' ? '▶' : ad.format === 'carousel' ? '⧉' : '', '▭', 2); });
       if (!locked) h += '<button type="button" data-x="addad|' + si + '" class="text-xs link py-1" style="padding-inline-start:' + (2 * 14 + 10) + 'px">+ ' + esc(S.addAd) + '</button>';
     });
@@ -139,8 +154,11 @@
     return h;
   }
 
+  var big = function (n) { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n); };
   // ---- حقول مساعدة
   var field = function (label, inner, hint) { return '<label class="block"><span class="label">' + esc(label) + '</span>' + inner + (hint ? '<span class="block text-[11px] text-ink-500 mt-1">' + esc(hint) + '</span>' : '') + '</label>'; };
+  // مجموعة أزرار أو خانات: ليست <label> حتى لا يضغط العنوان أول زر فيها
+  var fieldG = function (label, inner, hint) { return '<div role="group" aria-label="' + esc(label) + '"><span class="label">' + esc(label) + '</span>' + inner + (hint ? '<span class="block text-[11px] text-ink-500 mt-1">' + esc(hint) + '</span>' : '') + '</div>'; };
   var inp = function (path, val, attrs) { return '<input class="input" data-p="' + path + '" value="' + esc(val == null ? '' : val) + '" ' + (attrs || '') + '>'; };
   var selBox = function (path, val, opts) { return '<select class="input" data-p="' + path + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
   var card = function (title, body, extra) { return '<section class="card p-5 space-y-4"><div class="flex items-center gap-2"><h3 class="font-bold text-ink-900 me-auto">' + esc(title) + '</h3>' + (extra || '') + '</div>' + body + '</section>'; };
@@ -154,31 +172,31 @@
   function campEditor() {
     var c = D.campaign, cbo = c.budgetLevel === 'campaign';
     var goals = '<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">' + C.goals.map(function (g) { var on = c.goal === g; return '<button type="button" data-set="campaign.goal" data-v="' + g + '" class="text-start rounded-xl border p-3 transition ' + (on ? 'border-brand-500 bg-brand-50' : 'border-ink-200 hover:border-ink-300') + '"><b class="block text-sm text-ink-900">' + esc((S.goals[g] || [g])[0]) + '</b><span class="text-[11px] text-ink-500">' + esc((S.goals[g] || ['', ''])[1]) + '</span></button>'; }).join('') + '</div>';
-    var bud = (C.cbo ? '<div class="seg w-max">' + ['adset', 'campaign'].map(function (l) { return '<a href="#" data-set="campaign.budgetLevel" data-v="' + l + '" class="' + (c.budgetLevel === l ? 'on' : '') + '">' + esc(l === 'campaign' ? S.cbo : S.abo) + '</a>'; }).join('') + '</div><p class="text-[11px] text-ink-500">' + esc(cbo ? S.cboHint : S.aboHint) + '</p>' : '<p class="text-[11px] text-ink-500">' + esc(S.aboOnly) + '</p>')
-      + (cbo && C.cbo ? '<div class="grid gap-3 sm:grid-cols-2">' + field(S.amount + ' (' + D.currency + ')', inp('campaign.budget.amount', c.budget.amount, 'type="number" min="1" step="0.01" dir="ltr"')) + field(S.budgetType, selBox('campaign.budget.type', c.budget.type, C.budgetTypes.map(function (t) { return [t, S[t]]; }))) + '</div>' : '');
+    var bud = (C.cbo ? '<div class="seg w-max">' + ['adset', 'campaign'].map(function (l) { return '<button type="button" data-set="campaign.budgetLevel" data-v="' + l + '" class="' + (c.budgetLevel === l ? 'on' : '') + '" aria-pressed="' + (c.budgetLevel === l) + '">' + esc(l === 'campaign' ? S.cbo : S.abo) + '</button>'; }).join('') + '</div><p class="text-[11px] text-ink-500">' + esc(cbo ? S.cboHint : S.aboHint) + '</p>' : '<p class="text-[11px] text-ink-500">' + esc(S.aboOnly) + '</p>')
+      + (cbo && C.cbo ? '<div class="grid gap-3 sm:grid-cols-2">' + field(S.amount + ' (' + D.currency + ')', inp('campaign.budget.amount', c.budget.amount, 'type="text" inputmode="decimal" maxlength="20" dir="ltr"')) + field(S.budgetType, selBox('campaign.budget.type', c.budget.type, C.budgetTypes.map(function (t) { return [t, S[t]]; }))) + '</div>' : '');
     var bid = C.bid.length > 1 ? '<div class="grid gap-3 sm:grid-cols-2">' + field(S.bidStrategy, selBox('campaign.bidStrategy', c.bidStrategy, C.bid.map(function (b) { return [b, (S.bids[b] || b)]; })), (S.bidHints || {})[c.bidStrategy])
-      + ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') ? field(S.bidAmount + ' (' + D.currency + ')', inp('campaign.bidAmount', c.bidAmount, 'type="number" min="0" step="0.01" dir="ltr"')) : '')
+      + ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') ? field(S.bidAmount + ' (' + D.currency + ')', inp('campaign.bidAmount', c.bidAmount, 'type="text" inputmode="decimal" maxlength="20" dir="ltr"')) : '')
       + (c.bidStrategy === 'LOWEST_COST_WITH_MIN_ROAS' ? field(S.roasFloor, inp('campaign.roasFloor', c.roasFloor, 'type="number" min="0" step="0.01" dir="ltr" placeholder="2.5"')) : '') + '</div>' : '';
     var dates = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.start, inp('campaign.startDate', c.startDate, 'type="datetime-local"')) + field(S.end, inp('campaign.endDate', c.endDate, 'type="datetime-local"')) + '</div>';
-    var special = C.special && C.special.length ? field(S.special, '<div class="flex flex-wrap gap-2">' + C.special.map(function (x) { var on = (c.specialAdCategories || []).indexOf(x) >= 0; return '<label class="chip ' + (on ? 'on' : '') + '"><input type="checkbox" class="hidden" data-toggle="campaign.specialAdCategories" value="' + x + '"' + (on ? ' checked' : '') + '>' + esc(S.specials[x] || x) + '</label>'; }).join('') + '</div>', S.specialHint) : '';
+    var special = C.special && C.special.length ? fieldG(S.special, '<div class="flex flex-wrap gap-2">' + C.special.map(function (x) { var on = (c.specialAdCategories || []).indexOf(x) >= 0; return '<label class="chip ' + (on ? 'on' : '') + '"><input type="checkbox" class="sr-only" data-toggle="campaign.specialAdCategories" value="' + x + '"' + (on ? ' checked' : '') + '>' + esc(S.specials[x] || x) + '</label>'; }).join('') + '</div>', S.specialHint) : '';
     var notes = (C.notes || []).map(function (n) { return '<p class="text-xs rounded-lg bg-amber-50 text-amber-900 px-3 py-2">' + esc((S.notesT || {})[n] || n) + '</p>'; }).join('');
     return card(S.campaign, notes + field(S.campName, inp('campaign.name', c.name, 'maxlength="200"'))) + card(S.goal, goals) + card(S.budgetBid, bud + bid) + card(S.schedule, dates + special);
   }
   function setEditor(si) {
     var st = D.adSets[si], tg = st.targeting, cbo = D.campaign.budgetLevel === 'campaign' && C.cbo, T = C.targeting, P = 'adSets.' + si;
     var head = card(S.adset, '<div class="grid gap-3 sm:grid-cols-2">' + field(S.setName, inp(P + '.name', st.name, 'maxlength="200" placeholder="' + esc(fmt(S.setN, si + 1)) + '"'))
-      + (cbo ? '<p class="text-xs text-ink-500 self-end">' + esc(S.usesCbo) + '</p>' : field(S.amount + ' (' + D.currency + ')', inp(P + '.budget.amount', st.budget.amount, 'type="number" min="1" step="0.01" dir="ltr"')) + field(S.budgetType, selBox(P + '.budget.type', st.budget.type, C.budgetTypes.map(function (t) { return [t, S[t]]; })))) + '</div>');
+      + (cbo ? '<p class="text-xs text-ink-500 self-end">' + esc(S.usesCbo) + '</p>' : field(S.amount + ' (' + D.currency + ')', inp(P + '.budget.amount', st.budget.amount, 'type="text" inputmode="decimal" maxlength="20" dir="ltr"')) + field(S.budgetType, selBox(P + '.budget.type', st.budget.type, C.budgetTypes.map(function (t) { return [t, S[t]]; })))) + '</div>');
     // الأماكن
     var geo = '<div class="flex flex-wrap gap-1.5">' + Object.keys(GROUPS).map(function (g) { return '<button type="button" data-x="grp|' + si + '|' + g + '" class="rounded-full border border-dashed border-ink-300 text-xs px-2.5 py-1 hover:bg-ink-50">+ ' + esc(S.groups[g]) + '</button>'; }).join('') + '</div>'
-      + '<div class="relative"><input class="input ab-cty" data-si="' + si + '" data-k="countries" placeholder="' + esc(S.searchCountry) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>'
+      + '<div class="relative"><input class="input ab-cty" data-si="' + si + '" data-k="countries" placeholder="' + esc(S.searchCountry) + '" aria-label="' + esc(S.searchCountry) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>'
       + chips(tg.countries.map(function (c) { return [flag(c) + ' ' + esc(cname(c))]; }), P + '.targeting.countries')
       + (T.regions || T.cities ? '<div class="relative">' + field(S.regionsCities, '<input class="input ab-geo" data-si="' + si + '" placeholder="' + esc(S.searchGeo) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div>', S.geoHint) + '</div>'
         + chips(tg.regions.concat(tg.cities).map(function (g) { return [esc(g.name) + ' <span class="opacity-60">' + esc(g.type === 'city' ? S.city : S.region) + (g.radius ? ' · ' + g.radius + 'km' : '') + '</span>']; }), P + '.targeting.geo') : '')
-      + (T.excludeCountries ? '<details class="text-sm"><summary class="cursor-pointer text-ink-600">' + esc(S.exclude) + ' (' + tg.excludeCountries.length + ')</summary><div class="mt-2 space-y-2"><div class="relative"><input class="input ab-cty" data-si="' + si + '" data-k="excludeCountries" placeholder="' + esc(S.searchCountry) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>' + chips(tg.excludeCountries.map(function (c) { return [flag(c) + ' ' + esc(cname(c))]; }), P + '.targeting.excludeCountries') + '</div></details>' : '');
+      + (T.excludeCountries ? '<details class="text-sm"><summary class="cursor-pointer text-ink-600">' + esc(S.exclude) + ' (' + tg.excludeCountries.length + ')</summary><div class="mt-2 space-y-2"><div class="relative"><input class="input ab-cty" data-si="' + si + '" data-k="excludeCountries" placeholder="' + esc(S.searchCountry) + '" aria-label="' + esc(S.searchCountry) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>' + chips(tg.excludeCountries.map(function (c) { return [flag(c) + ' ' + esc(cname(c))]; }), P + '.targeting.excludeCountries') + '</div></details>' : '');
     // الناس
     var people = '<div class="grid gap-3 sm:grid-cols-3">' + field(S.ageMin, inp(P + '.targeting.ageMin', tg.ageMin, 'type="number" min="13" max="65"')) + field(S.ageMax, inp(P + '.targeting.ageMax', tg.ageMax, 'type="number" min="13" max="65"'))
       + field(S.gender, selBox(P + '.targeting.gender', tg.gender, [['all', S.gAll], ['male', S.gMale], ['female', S.gFemale]])) + '</div>'
-      + (T.interests ? field(S.interests, '<div class="relative"><input class="input ab-int" data-si="' + si + '" data-dim="interest" placeholder="' + esc(S.searchInterest) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>', S.interestHint) + chips(tg.interests.map(function (x) { return [esc(x.name) + (x.size ? ' <span class="opacity-60">' + Math.round(x.size / 1e6) + 'M</span>' : '')]; }), P + '.targeting.interests') : '')
+      + (T.interests ? field(S.interests, '<div class="relative"><input class="input ab-int" data-si="' + si + '" data-dim="interest" placeholder="' + esc(S.searchInterest) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>', S.interestHint) + chips(tg.interests.map(function (x) { return [esc(x.name) + (x.size ? ' <span class="opacity-60">' + big(x.size) + '</span>' : '')]; }), P + '.targeting.interests') : '')
 
       + (function () {
         // بحث بالشرايح لأي بُعد استهداف (المنصة بتدور عند Zernio)
@@ -188,31 +206,31 @@
           + srch(S.workPositions, 'workPosition', 'workPositions', S.searchWork) + srch(S.workEmployers || '', 'workEmployer', 'workEmployers') + srch(S.workIndustries || '', 'workIndustry', 'workIndustries') + '</div>';
         if (T.behaviors) h += srch(S.behaviors || '', 'behavior', 'behaviors');
         if (T.b2b) h += '<div class="rounded-xl border border-ink-200 p-3 space-y-3"><b class="block text-xs text-ink-700">' + esc(S.b2bLi || '') + '</b><p class="text-[11px] text-ink-500">' + esc(S.b2bLiHint || '') + '</p>'
-          + field(S.presetsL || '', '<div class="flex flex-wrap gap-1.5">' + (S.presets || []).map(function (pr, i) { return '<button type="button" class="rounded-full border border-ink-200 px-2.5 py-1 text-xs hover:border-brand-400" data-preset="' + si + '|' + i + '">' + esc(pr.name) + '</button>'; }).join('') + '<button type="button" class="rounded-full border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs text-brand-800" data-icp="' + si + '">' + esc(S.icpBtn || '') + '</button></div>', S.presetHint)
+          + fieldG(S.presetsL || '', '<div class="flex flex-wrap gap-1.5">' + (S.presets || []).map(function (pr, i) { return '<button type="button" class="rounded-full border border-ink-200 px-2.5 py-1 text-xs hover:border-brand-400" data-preset="' + si + '|' + i + '">' + esc(pr.name) + '</button>'; }).join('') + '<button type="button" class="rounded-full border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs text-brand-800" data-icp="' + si + '">' + esc(S.icpBtn || '') + '</button></div>', S.presetHint)
           + srch(S.industries || '', 'industry', 'industries') + srch(S.seniorities || '', 'seniority', 'seniorities', S.typeOne) + srch(S.jobFunctions || '', 'jobFunction', 'jobFunctions', S.typeOne) + srch(S.skills || '', 'skill', 'skills')
-          + field(S.companySizes || '', '<div class="flex flex-wrap gap-1.5">' + ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].map(function (c) { var on = (tg.companySizes || []).indexOf(c) >= 0; return '<label class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs cursor-pointer ' + (on ? 'border-brand-400 bg-brand-50 text-brand-800' : 'border-ink-200 text-ink-600') + '"><input type="checkbox" class="sr-only" data-toggle="' + P + '.targeting.companySizes" value="' + c + '"' + (on ? ' checked' : '') + '>' + esc((S.sizes || {})[c] || c) + '</label>'; }).join('') + '</div>') + '</div>';
-        if (T.languages) h += field(S.languages || '', '<div class="flex flex-wrap gap-1.5">' + [['ar', S.langAr || 'العربية'], ['en', S.langEn || 'English']].map(function (l) { var on = (tg.languages || []).indexOf(l[0]) >= 0; return '<label class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs cursor-pointer ' + (on ? 'border-brand-400 bg-brand-50 text-brand-800' : 'border-ink-200 text-ink-600') + '"><input type="checkbox" class="sr-only" data-toggle="' + P + '.targeting.languages" value="' + l[0] + '"' + (on ? ' checked' : '') + '>' + esc(l[1]) + '</label>'; }).join('') + '</div>', S.langHint);
+          + fieldG(S.companySizes || '', '<div class="flex flex-wrap gap-1.5">' + ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].map(function (c) { var on = (tg.companySizes || []).indexOf(c) >= 0; return '<label class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs cursor-pointer ' + (on ? 'border-brand-400 bg-brand-50 text-brand-800' : 'border-ink-200 text-ink-600') + '"><input type="checkbox" class="sr-only" data-toggle="' + P + '.targeting.companySizes" value="' + c + '"' + (on ? ' checked' : '') + '>' + esc((S.sizes || {})[c] || c) + '</label>'; }).join('') + '</div>') + '</div>';
+        if (T.languages) h += fieldG(S.languages || '', '<div class="flex flex-wrap gap-1.5">' + [['ar', S.langAr || 'العربية'], ['en', S.langEn || 'English']].map(function (l) { var on = (tg.languages || []).indexOf(l[0]) >= 0; return '<label class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs cursor-pointer ' + (on ? 'border-brand-400 bg-brand-50 text-brand-800' : 'border-ink-200 text-ink-600') + '"><input type="checkbox" class="sr-only" data-toggle="' + P + '.targeting.languages" value="' + l[0] + '"' + (on ? ' checked' : '') + '>' + esc(l[1]) + '</label>'; }).join('') + '</div>', S.langHint);
         if (T.advantage) h += '<label class="flex items-start gap-2 text-sm rounded-xl border border-ink-200 px-3 py-2"><input type="checkbox" class="mt-1" data-bool="' + P + '.targeting.advantage"' + (tg.advantage ? ' checked' : '') + '><span><b class="block text-xs text-ink-900">' + esc(S.advantage || '') + '</b><span class="block text-[11px] text-ink-500">' + esc(S.advantageHint || '') + '</span></span></label>';
         return h;
       })();
     // الجمهور المخصص
-    var aud = (T.audience ? field(S.customAud, '<select class="input ab-aud" data-p="' + P + '.targeting.audienceId"><option value="">' + esc(S.none) + '</option>' + (window.__abAud || []).map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === tg.audienceId ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select>', S.audHint) : '')
+    var aud = (T.audience ? field(S.customAud, '<select class="input ab-aud" data-p="' + P + '.targeting.audienceId"><option value="">' + esc(S.none) + '</option>' + (tg.audienceId && !(window.__abAud || []).some(function (a) { return a.id === tg.audienceId; }) ? '<option value="' + esc(tg.audienceId) + '" selected>' + esc(S.kept + ' (' + tg.audienceId + ')') + '</option>' : '') + (window.__abAud || []).map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === tg.audienceId ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select>', window.__abAudErr ? S.audErr + ': ' + window.__abAudErr : S.audHint) : '')
       + (T.audience && (window.__abAud || []).length ? field(S.excludeAud || '', '<select class="input ab-aud" data-p="' + P + '.targeting.audienceExclude" data-arr="1"><option value="">' + esc(S.none) + '</option>' + (window.__abAud || []).map(function (a) { return '<option value="' + esc(a.id) + '"' + ((tg.audienceExclude || []).indexOf(a.id) >= 0 ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select>', S.excludeAudHint) : '');
     // أماكن الظهور
-    var pl = T.placements && T.placements.length ? '<div class="seg w-max">' + ['auto', 'manual'].map(function (m) { return '<a href="#" data-set="' + P + '.targeting.placementsMode" data-v="' + m + '" class="' + (tg.placementsMode === m ? 'on' : '') + '">' + esc(m === 'auto' ? S.plAuto : S.plManual) + '</a>'; }).join('') + '</div>'
+    var pl = T.placements && T.placements.length ? '<div class="seg w-max">' + ['auto', 'manual'].map(function (m) { return '<button type="button" data-set="' + P + '.targeting.placementsMode" data-v="' + m + '" class="' + (tg.placementsMode === m ? 'on' : '') + '" aria-pressed="' + (tg.placementsMode === m) + '">' + esc(m === 'auto' ? S.plAuto : S.plManual) + '</button>'; }).join('') + '</div>'
       + (tg.placementsMode === 'manual' ? '<div class="grid gap-2 sm:grid-cols-2">' + T.placements.map(function (p) { var on = tg.placements.indexOf(p) >= 0; return '<label class="flex items-center gap-2 text-sm rounded-lg border border-ink-200 px-3 py-2"><input type="checkbox" data-toggle="' + P + '.targeting.placements" value="' + esc(p) + '"' + (on ? ' checked' : '') + '>' + esc(S.placementsL[p] || p) + '</label>'; }).join('') + '</div>' : '<p class="text-[11px] text-ink-500">' + esc(S.plAutoHint) + '</p>') : '';
-    var dev = T.devices ? field(S.devices, '<div class="flex flex-wrap gap-2">' + ['mobile', 'desktop'].map(function (x) { var on = tg.userDevice.indexOf(x) >= 0; return '<label class="chip ' + (on ? 'on' : '') + '"><input type="checkbox" class="hidden" data-toggle="' + P + '.targeting.userDevice" value="' + x + '"' + (on ? ' checked' : '') + '>' + esc(S['dev_' + x]) + '</label>'; }).join('') + '</div>', S.devHint) : '';
+    var dev = T.devices ? fieldG(S.devices, '<div class="flex flex-wrap gap-2">' + ['mobile', 'desktop'].map(function (x) { var on = tg.userDevice.indexOf(x) >= 0; return '<label class="chip ' + (on ? 'on' : '') + '"><input type="checkbox" class="sr-only" data-toggle="' + P + '.targeting.userDevice" value="' + x + '"' + (on ? ' checked' : '') + '>' + esc(S['dev_' + x]) + '</label>'; }).join('') + '</div>', S.devHint) : '';
     return head + card(S.locations, geo) + card(S.people, people + aud) + (pl || dev ? card(S.placementsT, pl + dev) : '') + '<div id="ab-reach"></div>';
   }
   function adEditor(si, ai) {
     var ad = D.adSets[si].ads[ai], P = 'adSets.' + si + '.ads.' + ai;
-    var fmts = '<div class="seg w-max">' + C.formats.map(function (f) { return '<a href="#" data-set="' + P + '.format" data-v="' + f + '" class="' + (ad.format === f ? 'on' : '') + '">' + esc(S.formats[f]) + '</a>'; }).join('') + '</div>';
+    var fmts = '<div class="seg w-max">' + C.formats.map(function (f) { return '<button type="button" data-set="' + P + '.format" data-v="' + f + '" class="' + (ad.format === f ? 'on' : '') + '" aria-pressed="' + (ad.format === f) + '">' + esc(S.formats[f]) + '</button>'; }).join('') + '</div>';
     var media = ad.format === 'image' ? field(S.imageUrl, inp(P + '.imageUrl', ad.imageUrl, 'type="url" dir="ltr" placeholder="https://" data-media="image"'), S.imgHint)
       : ad.format === 'video' ? '<div class="grid gap-3 sm:grid-cols-2">' + field(S.videoUrl, inp(P + '.videoUrl', ad.videoUrl, 'type="url" dir="ltr" placeholder="https://" data-media="video"')) + field(S.thumbUrl, inp(P + '.thumbnailUrl', ad.thumbnailUrl, 'type="url" dir="ltr" placeholder="https://" data-media="image"')) + '</div>'
-      : '<div class="space-y-3">' + (ad.cards || []).map(function (cd, k) { var Q = P + '.cards.' + k; return '<div class="rounded-xl border border-ink-200 p-3 grid gap-2 sm:grid-cols-2"><b class="text-xs text-ink-500 sm:col-span-2 flex">' + esc(fmt(S.cardN, k + 1)) + (locked ? '' : '<button type="button" data-x="rmcard|' + si + '|' + ai + '|' + k + '" class="ms-auto text-red-600">✕</button>') + '</b>' + field(S.imageUrl, inp(Q + '.imageUrl', cd.imageUrl, 'type="url" dir="ltr" data-media="image"')) + field(S.linkUrl, inp(Q + '.linkUrl', cd.linkUrl, 'type="url" dir="ltr"')) + field(S.headline, inp(Q + '.headline', cd.headline, 'maxlength="' + (C.maxHeadline || 255) + '"')) + field(S.cardDesc, inp(Q + '.description', cd.description)) + '</div>'; }).join('')
+      : '<div class="space-y-3">' + (ad.cards || []).map(function (cd, k) { var Q = P + '.cards.' + k; return '<div class="rounded-xl border border-ink-200 p-3 grid gap-2 sm:grid-cols-2"><b class="text-xs text-ink-500 sm:col-span-2 flex">' + esc(fmt(S.cardN, k + 1)) + (locked ? '' : '<button type="button" data-x="rmcard|' + si + '|' + ai + '|' + k + '" aria-label="' + esc(S.del + ' ' + fmt(S.cardN, k + 1)) + '" class="ms-auto text-red-600">✕</button>') + '</b>' + field(S.imageUrl, inp(Q + '.imageUrl', cd.imageUrl, 'type="url" dir="ltr" data-media="image"')) + field(S.linkUrl, inp(Q + '.linkUrl', cd.linkUrl, 'type="url" dir="ltr"')) + field(S.headline, inp(Q + '.headline', cd.headline, 'maxlength="' + (C.maxHeadline || 255) + '"')) + field(S.cardDesc, inp(Q + '.description', cd.description)) + '</div>'; }).join('')
         + (locked || (ad.cards || []).length >= 10 ? '' : '<button type="button" data-x="addcard|' + si + '|' + ai + '" class="btn-ghost text-sm">+ ' + esc(S.addCard) + '</button>') + '</div>';
     var variants = function (k, label, max) {
-      var list = ad[k] || []; return C.multiText ? field(label, '<div class="space-y-2">' + list.map(function (v, i) { return '<div class="flex gap-2">' + (k === 'bodies' ? '<textarea rows="2" class="input" data-ai="ad_copy,improve,shorten" data-p="' + P + '.' + k + '.' + i + '">' + esc(v) + '</textarea>' : '<input class="input" data-p="' + P + '.' + k + '.' + i + '" value="' + esc(v) + '" maxlength="' + (max || 255) + '">') + (locked ? '' : '<button type="button" data-x="rmvar|' + si + '|' + ai + '|' + k + '|' + i + '" class="text-ink-400 hover:text-red-600 px-2">✕</button>') + '</div>'; }).join('') + (locked || list.length >= 5 ? '' : '<button type="button" data-x="addvar|' + si + '|' + ai + '|' + k + '" class="link text-xs">+ ' + esc(S.addVariant) + '</button>') + '</div>', S.variantHint) : '';
+      var list = ad[k] || []; return C.multiText ? fieldG(label, '<div class="space-y-2">' + list.map(function (v, i) { return '<div class="flex gap-2">' + (k === 'bodies' ? '<textarea rows="2" class="input" data-ai="ad_copy,improve,shorten" aria-label="' + esc(label + ' ' + (i + 1)) + '" data-p="' + P + '.' + k + '.' + i + '">' + esc(v) + '</textarea>' : '<input class="input" aria-label="' + esc(label + ' ' + (i + 1)) + '" data-p="' + P + '.' + k + '.' + i + '" value="' + esc(v) + '" maxlength="' + (max || 255) + '">') + (locked ? '' : '<button type="button" data-x="rmvar|' + si + '|' + ai + '|' + k + '|' + i + '" aria-label="' + esc(S.del) + '" class="text-ink-500 hover:text-red-600 px-2">✕</button>') + '</div>'; }).join('') + (locked || list.length >= 5 ? '' : '<button type="button" data-x="addvar|' + si + '|' + ai + '|' + k + '" class="link text-xs">+ ' + esc(S.addVariant) + '</button>') + '</div>', S.variantHint) : '';
     };
     var copy = field(S.headline, inp(P + '.headline', ad.headline, 'maxlength="' + (C.maxHeadline || 255) + '"'), C.maxHeadline ? fmt(S.maxChars, C.maxHeadline) : '')
       + field(S.body, '<textarea rows="4" class="input" data-ai="ad_copy,improve,shorten" data-p="' + P + '.body">' + esc(ad.body) + '</textarea>', S.bodyHint) + variants('headlines', S.moreHeadlines, C.maxHeadline) + variants('bodies', S.moreBodies);
@@ -224,13 +242,13 @@
   }
   var casesAll = false;
   function side(iss, errs) {
-    var c = D.campaign, cbo = c.budgetLevel === 'campaign' && C.cbo, nAds = 0, daily = 0;
-    D.adSets.forEach(function (st) { nAds += st.ads.length; if (!cbo && st.budget.type === 'daily') daily += +st.budget.amount || 0; });
-    if (cbo && c.budget.type === 'daily') daily = +c.budget.amount || 0;
+    var c = D.campaign, cbo = c.budgetLevel === 'campaign' && C.cbo, nAds = 0, sp = spend(), daily = sp[0], days = c.endDate ? span() : 0;
+    D.adSets.forEach(function (st) { nAds += st.ads.length; });
     var sum = '<section class="card p-4 text-sm space-y-1.5"><b class="block text-ink-900 mb-1">' + esc(S.summary) + '</b>'
       + '<div class="flex justify-between"><span class="text-ink-500">' + esc(S.structure) + '</span><span>' + esc(fmt(S.structTxt, D.adSets.length, nAds)) + '</span></div>'
       + '<div class="flex justify-between"><span class="text-ink-500">' + esc(S.goal) + '</span><span>' + esc((S.goals[c.goal] || [c.goal])[0]) + '</span></div>'
-      + (daily ? '<div class="flex justify-between"><span class="text-ink-500">' + esc(S.dailyTotal) + '</span><b dir="ltr">' + esc(money(daily, D.currency)) + '</b></div><div class="flex justify-between"><span class="text-ink-500">' + esc(S.monthly) + '</span><span dir="ltr">' + esc(money(daily * 30, D.currency)) + '</span></div>' : '')
+      + (daily ? '<div class="flex justify-between"><span class="text-ink-500">' + esc(S.dailyTotal) + '</span><b dir="ltr">' + esc(money(daily, D.currency)) + '</b></div><div class="flex justify-between"><span class="text-ink-500">' + esc(days ? fmt(S.forDays, days) : S.monthly) + '</span><span dir="ltr">' + esc(money(daily * (days || 30), D.currency)) + '</span></div>' : '')
+      + (sp[1] ? '<div class="flex justify-between"><span class="text-ink-500">' + esc(S.lifeTotal) + '</span><b dir="ltr">' + esc(money(sp[1], D.currency)) + '</b></div>' : '')
       + '</section>';
     var chk = '<section class="card p-4"><div class="flex items-center gap-2 mb-2"><b class="text-sm text-ink-900 me-auto">' + esc(S.checks) + '</b><span class="text-xs ' + (errs ? 'text-red-600' : 'text-lime-700') + '">' + esc(errs ? fmt(S.nErr, errs) : S.allOk) + '</span></div>'
       + (iss.length ? '<ul class="space-y-1.5 max-h-80 overflow-y-auto">' + iss.map(function (x) { var where = x.t === 'campaign' ? S.campaign : x.t === 'adset' ? setName(x.s) : setName(x.s) + ' › ' + adName(x.s, x.a); return '<li><button type="button" data-go="' + x.t + '|' + (x.s == null ? '' : x.s) + '|' + (x.a == null ? '' : x.a) + '" class="w-full text-start rounded-lg px-2.5 py-1.5 text-xs ' + (x.lvl === 'err' ? 'bg-red-50 text-red-800' : x.lvl === 'tip' ? 'bg-brand-50 text-brand-900' : 'bg-amber-50 text-amber-900') + '"><b>' + esc(where) + ':</b> ' + esc(x.msg) + '</button></li>'; }).join('') + '</ul>' : '<p class="text-xs text-ink-500">' + esc(S.noIssues) + '</p>') + '</section>';
@@ -241,7 +259,7 @@
         return '<li class="ab-case rounded-lg border border-ink-100 p-2.5' + (i >= 3 && !casesAll ? ' hidden' : '') + '"><div class="flex flex-wrap items-center gap-1.5 text-xs"><b class="text-ink-900">' + esc(x.c) + '</b><span class="text-ink-400">' + esc(x.r) + '</span>'
           + '<span class="ms-auto rounded bg-ink-100 text-ink-700 px-1.5 py-0.5 text-[10px]">' + esc((S.stages || {})[x.s] || x.s) + '</span></div>'
           + '<p class="text-xs font-semibold text-lime-700 mt-1">' + esc(x.res) + '</p><p class="text-xs text-ink-700 mt-0.5">' + esc(x.l) + '</p>'
-          + '<a class="link text-[11px]" href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(S.casesSrc) + ' ↗</a></li>'; }).join('') + '</ul>'
+          + '<a class="link text-[11px]" href="' + esc(x.u) + '" target="_blank" rel="noopener noreferrer">' + esc(S.casesSrc) + ' ↗</a></li>'; }).join('') + '</ul>'
       + (cs.length > 3 ? '<button type="button" class="link text-xs mt-2" data-cases-all>' + esc(casesAll ? S.casesLess : fmt(S.casesMore, cs.length)) + '</button>' : '') + '</section>' : '';
     return '<div id="ab-preview"></div>' + sum + chk + cas + '<div id="ab-launch"></div>';
   }
@@ -267,8 +285,10 @@
     if (go) { var g = go.dataset.go.split('|'); sel = { t: g[0], s: g[1] === '' ? 0 : +g[1], a: g[2] === '' ? 0 : +g[2] }; render(); window.scrollTo({ top: root.offsetTop - 10, behavior: 'smooth' }); return; }
     if (st && !locked) { e.preventDefault(); setP(st.dataset.set, st.dataset.v); if (st.dataset.set.slice(-7) === '.format') { var ad = getP(st.dataset.set.replace(/\.format$/, '')); if (st.dataset.v === 'carousel' && !(ad.cards || []).length) ad.cards = [{ imageUrl: '', linkUrl: '', headline: '', description: '' }, { imageUrl: '', linkUrl: '', headline: '', description: '' }]; } save(); rerender(); return; }
     if (!x || locked) return; var a = x.dataset.x.split('|'), cmd = a[0];
-    if (cmd === 'addset') { var base = D.adSets[D.adSets.length - 1]; var ns = base ? clone(base) : null; if (ns) { ns.id = uid('s'); ns.name = ''; ns.ads = [newAd()]; } D.adSets.push(ns || { id: uid('s'), name: '', budget: { amount: '', type: 'daily' }, targeting: { countries: [A.myCountry], excludeCountries: [], regions: [], cities: [], ageMin: 18, ageMax: 65, gender: 'all', languages: [], interests: [], behaviors: [], workPositions: [], workIndustries: [], audienceId: '', audienceExclude: [], placementsMode: 'auto', placements: [], userDevice: [], userOs: [] }, ads: [newAd()] }); sel = { t: 'adset', s: D.adSets.length - 1, a: 0 }; }
-    else if (cmd === 'addad') { var si = +a[1]; var prev = D.adSets[si].ads[D.adSets[si].ads.length - 1]; var na = prev ? clone(prev) : newAd(); na.id = uid('a'); na.name = ''; D.adSets[si].ads.push(na); sel = { t: 'ad', s: si, a: D.adSets[si].ads.length - 1 }; }
+    if (part() && (cmd === 'dup' || cmd === 'del' || cmd === 'addset' || cmd === 'addad')) return aiToast(S.partOnly);
+    if (cmd === 'addset') { var base = D.adSets[D.adSets.length - 1]; var ns = base ? clone(base) : null; if (ns) { ns.id = uid('s'); ns.name = ''; ns.ads = [newAd()]; ns.budget.amount = ''; // ميزانية جديدة يكتبها المستخدم: نسخها كان يضاعف الصرف بصمت
+      } D.adSets.push(ns || { id: uid('s'), name: '', budget: { amount: '', type: 'daily' }, targeting: { countries: [A.myCountry], excludeCountries: [], regions: [], cities: [], ageMin: 18, ageMax: 65, gender: 'all', languages: [], interests: [], behaviors: [], workPositions: [], workIndustries: [], workEmployers: [], industries: [], seniorities: [], jobFunctions: [], skills: [], companySizes: [], advantage: 0, audienceId: '', audienceExclude: [], placementsMode: 'auto', placements: [], userDevice: [], userOs: [] }, ads: [newAd()] }); sel = { t: 'adset', s: D.adSets.length - 1, a: 0 }; }
+    else if (cmd === 'addad') { var si = +a[1]; var prev = D.adSets[si].ads[D.adSets[si].ads.length - 1]; var na = prev ? clone(prev) : newAd(); na.id = uid('a'); na.name = ''; delete na.art; delete na.angle; D.adSets[si].ads.push(na); sel = { t: 'ad', s: si, a: D.adSets[si].ads.length - 1 }; }
     else if (cmd === 'dup') { if (a[1] === 'adset') { var c2 = clone(D.adSets[+a[2]]); c2.id = uid('s'); c2.name = (c2.name || setName(+a[2])) + ' ' + S.copySuffix; c2.ads.forEach(function (q) { q.id = uid('a'); }); D.adSets.splice(+a[2] + 1, 0, c2); sel = { t: 'adset', s: +a[2] + 1, a: 0 }; } else { var c3 = clone(D.adSets[+a[2]].ads[+a[3]]); c3.id = uid('a'); c3.name = (c3.name || adName(+a[2], +a[3])) + ' ' + S.copySuffix; D.adSets[+a[2]].ads.splice(+a[3] + 1, 0, c3); sel = { t: 'ad', s: +a[2], a: +a[3] + 1 }; } }
     else if (cmd === 'del') { if (!(window.fxRe ? fxRe : confirm)(S.delQ)) return; if (a[1] === 'adset') { D.adSets.splice(+a[2], 1); sel = { t: 'campaign', s: 0, a: 0 }; } else { D.adSets[+a[2]].ads.splice(+a[3], 1); sel = { t: 'adset', s: +a[2], a: 0 }; } }
     else if (cmd === 'rm') { var key = a[1], i = +a[2]; if (/\.targeting\.geo$/.test(key)) { var tgt = getP(key.replace(/\.geo$/, '')); var all = tgt.regions.concat(tgt.cities); var it = all[i]; tgt.regions = tgt.regions.filter(function (q) { return q !== it; }); tgt.cities = tgt.cities.filter(function (q) { return q !== it; }); } else getP(key).splice(i, 1); }
@@ -280,10 +300,16 @@
     else return;
     save(); rerender();
   });
+  /** رقم من 0 إلى حد أقصى في نافذة صغيرة (بدل prompt) */
+  function askNum(q, max, cb) {
+    var d = document.createElement('dialog'); d.className = 'w-[min(420px,94vw)] p-5 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-ink-900/40'; d.setAttribute('aria-label', q);
+    d.innerHTML = '<form method="dialog" class="space-y-3"><label class="block"><span class="label">' + esc(q) + '</span><input class="input" type="number" min="0" max="' + max + '" value="0" dir="ltr"></label><div class="flex justify-end gap-2"><button value="" class="btn-ghost">' + esc(S.cancel) + '</button><button value="1" class="btn-primary">' + esc(S.ok) + '</button></div></form>';
+    document.body.appendChild(d); d.addEventListener('close', function () { if (d.returnValue) cb(Math.max(0, Math.min(max, Math.round(+d.querySelector('input').value || 0)))); d.remove(); }); d.showModal(); d.querySelector('input').select();
+  }
   function newAd() { return { id: uid('a'), name: '', format: C.formats[0] || 'image', headline: '', body: '', headlines: [], bodies: [], cta: C.ctas[0] || 'LEARN_MORE', linkUrl: '', imageUrl: '', videoUrl: '', thumbnailUrl: '', cards: [], leadGenFormId: '', whatsappPhoneNumber: '' }; }
 
   // ---- القوائم المنسدلة: دول (محلي)، مناطق/مدن واهتمامات (من المنصة، قراءة بس)
-  var ddT;
+  var ddT, ddN = 0;
   root.addEventListener('input', function (e) {
     var el = e.target, dd = el.parentNode.querySelector('.ab-dd'); if (!dd) return;
     var q = el.value.trim().toLowerCase();
@@ -296,13 +322,14 @@
     if (el.classList.contains('ab-geo') || el.classList.contains('ab-int')) {
       var dim = el.classList.contains('ab-geo') ? 'geo' : (el.dataset.dim || 'interest');
       // جداول صغيرة (الأقدمية، الوظيفة، مجال العمل): حرف واحد كفاية
-      clearTimeout(ddT); if (q.length < (['seniority', 'jobFunction', 'workIndustry'].indexOf(dim) >= 0 ? 1 : 2)) { dd.classList.add('hidden'); return; }
+      clearTimeout(ddT); var my = ++ddN; if (q.length < (['seniority', 'jobFunction', 'workIndustry'].indexOf(dim) >= 0 ? 1 : 2)) { dd.classList.add('hidden'); return; }
       ddT = setTimeout(function () {
         dd.innerHTML = '<p class="p-3 text-xs text-ink-500">' + esc(S.searching) + '</p>'; dd.classList.remove('hidden');
         fetch(A.geoUrl + '&dim=' + encodeURIComponent(dim) + '&q=' + encodeURIComponent(el.value.trim()) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+          if (my !== ddN) return; // رد بحث أقدم
           var list = (j.results || []).slice(0, 25); el._res = list;
-          dd.innerHTML = j.error ? '<p class="p-3 text-xs text-red-700">' + esc(j.error) + '</p>' : list.length ? list.map(function (r, i) { return '<button type="button" data-rpick="' + i + '" class="block w-full text-start px-3 py-2 text-sm hover:bg-ink-50">' + esc(r.name) + ' <span class="text-ink-400 text-xs">' + esc([r.type, r.cc, r.path, r.size ? Math.round(r.size / 1e6) + 'M' : ''].filter(Boolean).join(' · ')) + '</span></button>'; }).join('') : '<p class="p-3 text-xs text-ink-500">' + esc(S.noRes) + '</p>';
-        }).catch(function () { dd.innerHTML = '<p class="p-3 text-xs text-red-700">' + esc(S.searchErr) + '</p>'; });
+          dd.innerHTML = j.error ? '<p class="p-3 text-xs text-red-700">' + esc(j.error) + '</p>' : list.length ? list.map(function (r, i) { return '<button type="button" data-rpick="' + i + '" class="block w-full text-start px-3 py-2 text-sm hover:bg-ink-50">' + esc(r.name) + ' <span class="text-ink-400 text-xs">' + esc([r.type, r.cc, r.path, r.size ? big(r.size) : ''].filter(Boolean).join(' · ')) + '</span></button>'; }).join('') : '<p class="p-3 text-xs text-ink-500">' + esc(S.noRes) + '</p>';
+        }).catch(function () { if (my === ddN) dd.innerHTML = '<p class="p-3 text-xs text-red-700">' + esc(S.searchErr) + '</p>'; });
       }, 300);
     }
   });
@@ -313,23 +340,23 @@
     var pb = e.target.closest('[data-preset]'), ib = e.target.closest('[data-icp]');
     if (pb) { var q = pb.dataset.preset.split('|'), pr = (S.presets || [])[+q[1]], t1 = D.adSets[+q[0]].targeting; if (!pr) return; ['seniorities', 'jobFunctions'].forEach(function (k) { t1[k] = JSON.parse(JSON.stringify(pr[k])); }); t1.companySizes = pr.companySizes.slice(); save(); rerender(); return; }
     if (ib) { var si2 = +ib.dataset.icp; ib.disabled = true; fetch(A.url + '&ajax=icp', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
-        if (!j.ok || !(j.seniorities.length || j.jobFunctions.length || j.companySizes.length || j.countries.length)) { alert(S.icpNone); ib.disabled = false; return; } var t2 = D.adSets[si2].targeting;
+        if (!j.ok || !(j.seniorities.length || j.jobFunctions.length || j.companySizes.length || j.countries.length)) { aiToast(S.icpNone); ib.disabled = false; return; } var t2 = D.adSets[si2].targeting;
         if (j.seniorities.length) t2.seniorities = j.seniorities; if (j.jobFunctions.length) t2.jobFunctions = j.jobFunctions; if (j.companySizes.length) t2.companySizes = j.companySizes;
         j.countries.forEach(function (c) { if (t2.countries.indexOf(c) < 0) t2.countries.push(c); }); save(); rerender(); var n = root.querySelector('[data-icp="' + si2 + '"]'); if (n) n.textContent = (S.icpDone || '%d').replace('%d', j.n);
-      }).catch(function () { ib.disabled = false; }); return; }
+      }).catch(function () { ib.disabled = false; aiToast(S.searchErr); }); return; }
     if (cp) { var a = cp.dataset.cpick.split('|'); var arr = D.adSets[+a[0]].targeting[a[1]]; if (arr.indexOf(a[2]) < 0) arr.push(a[2]); save(); rerender(); var el2 = root.querySelector('.ab-cty[data-k="' + a[1] + '"]'); if (el2) el2.focus(); return; }
     if (rp) {
       var box = rp.closest('.relative'), el = box.querySelector('input'), r = (el._res || [])[+rp.dataset.rpick], tg = D.adSets[+el.dataset.si].targeting; if (!r) return;
-      if (el.classList.contains('ab-geo')) { var item = { key: r.id, name: r.name + (r.cc ? ' (' + r.cc + ')' : ''), type: /city/i.test(r.type) ? 'city' : 'region', cc: r.cc }; if (item.type === 'city') { var rad = prompt(S.radiusQ, '0'); if (rad && +rad > 0) item.radius = Math.min(80, +rad); tg.cities.push(item); } else tg.regions.push(item); }
-      else { var k = el.dataset.k || 'interests'; if (!tg[k].some(function (x) { return x.id === r.id; })) tg[k].push({ id: r.id, name: r.name, size: r.size || null }); }
+      if (el.classList.contains('ab-geo')) { var item = { key: r.id, name: r.name + (r.cc ? ' (' + r.cc + ')' : ''), type: /city/i.test(r.type) ? 'city' : 'region', cc: r.cc }; if (item.type === 'city') { if (tg.cities.some(function (x) { return x.key === item.key; })) return; tg.cities.push(item); if (D.platform === 'meta') askNum(S.radiusQ, 80, function (v) { if (v > 0) item.radius = v < 17 ? 17 : v; save(); rerender(); }); } else if (!tg.regions.some(function (x) { return x.key === item.key; })) tg.regions.push(item); }
+      else { var k = el.dataset.k || 'interests'; if (!(tg[k] = tg[k] || []).some(function (x) { return x.id === r.id; })) tg[k].push({ id: r.id, name: r.name, size: r.size || null }); }
       save(); rerender(); return;
     }
     if (!e.target.closest('.relative')) $$('.ab-dd').forEach(function (d) { d.classList.add('hidden'); });
   });
 
   // ---- الجماهير المخصصة (قراءة بس)
-  if (C.targeting.audience) fetch(A.url + '&ajax=audiences&id=' + A.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { window.__abAud = j.audiences || []; if (sel.t === 'adset') rerender(); }).catch(function () {});
+  if (C.targeting.audience) fetch(A.url + '&ajax=audiences&id=' + A.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { window.__abAud = j.audiences || []; window.__abAudErr = j.error || ''; if (sel.t === 'adset') rerender(); }).catch(function () { window.__abAudErr = S.searchErr; if (sel.t === 'adset') rerender(); });
 
-  window.ABX = { D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, cname: cname, flag: flag, locked: locked };
+  window.ABX = { D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked };
   render();
 })();
