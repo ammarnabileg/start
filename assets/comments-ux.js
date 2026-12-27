@@ -128,10 +128,15 @@
   function setupThread() {
     var t = $('#thread'); if (!t || t.__ux) return; t.__ux = true; th = t; unseen = 0; finder = null;
     jump = document.createElement('button'); jump.type = 'button';
-    jump.className = 'hidden absolute start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-10 inline-flex items-center gap-1.5 rounded-full bg-ink-900 text-ink-50 dark:bg-ink-800 shadow-lg px-3 py-1.5 text-xs font-medium hover:scale-105 transition';
+    jump.className = 'cm-jump hidden';
     th.parentNode.style.position = 'relative'; th.parentNode.appendChild(jump);
     var near = function () { return th.scrollHeight - th.scrollTop - th.clientHeight < 80; };
-    var paint = function () { var pr = th.parentNode.getBoundingClientRect(), tr = th.getBoundingClientRect(); jump.style.bottom = Math.max(12, pr.bottom - tr.bottom + 12) + 'px'; jump.classList.toggle('hidden', near() || th.scrollHeight <= th.clientHeight + 80); jump.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' + esc(unseen ? U.newC.replace('%s', unseen) : U.latest); jump.classList.toggle('!bg-brand-600', !!unseen); };
+    var paint = function () { var pr = th.parentNode.getBoundingClientRect(), tr = th.getBoundingClientRect(); jump.style.bottom = Math.max(12, pr.bottom - tr.bottom + 12) + 'px'; jump.classList.toggle('hidden', near() || th.scrollHeight <= th.clientHeight + 80); jump.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' + (unseen ? '<b>' + unseen + '</b>' : ''); jump.title = unseen ? U.newC.replace('%s', unseen) : U.latest; jump.setAttribute('aria-label', jump.title); jump.classList.toggle('new', !!unseen); };
+    // خانة الرد سطر واحد حتى يبدأ الموظف بالكتابة: المساحة للتعليقات. تُطوى بالضغط خارجها وهي فارغة، لا عند فقد التركيز كي لا يتحرك زر تحت المؤشر
+    var rf = $('#replyForm'), rt = rf && rf.querySelector('textarea'), fold = function () { rf.classList.toggle('mini', !rt.value.trim() && !$('#replyTo').value && document.activeElement !== rt); };
+    if (rt) { fold(); rt.addEventListener('focus', function () { rf.classList.remove('mini'); }); rt.addEventListener('input', function () { rf.classList.remove('mini'); });
+      if (window.MutationObserver) new MutationObserver(function () { if ($('#replyTo') && $('#replyTo').value) rf.classList.remove('mini'); }).observe($('#replyHint'), { attributes: true, subtree: true, childList: true });
+      if (!document.__cmFold) { document.__cmFold = 1; document.addEventListener('click', function (e) { var f = $('#replyForm'), x = f && f.querySelector('textarea'); if (!x || f.contains(e.target) || !e.target.closest('#thread') || e.target.closest('button,a,input,label')) return; if (!x.value.trim() && !$('#replyTo').value) f.classList.add('mini'); }); } }
     th.addEventListener('scroll', function () { if (near()) unseen = 0; paint(); });
     if (window.ResizeObserver) new ResizeObserver(paint).observe(th);
     jump.onclick = function () { th.scrollTo({ top: th.scrollHeight, behavior: 'smooth' }); unseen = 0; paint(); };
