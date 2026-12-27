@@ -53,14 +53,15 @@ if (isset($_GET['ajax'])) {
     $q = trim((string)($_GET['q'] ?? ''));
     $out = []; $conn = is_string($_GET['conn'] ?? null) ? $_GET['conn'] : '';
     if (!$z || ($conn !== '' && !acc_ok($conn))) exit(json_encode(['error' => $err ?: t('هذا الحساب غير متاح لك.')], JSON_UNESCAPED_UNICODE));
+    session_write_close(); // البحث المتوازي لا ينتظر بعضه
     if (mb_strlen($q) >= ($wholeTable ? 1 : 2) && $conn !== '') {
         try {
             foreach (ads_targeting_search($z, $conn, mb_substr($q, 0, 100), $dim, (string)($_GET['acc'] ?? '') ?: null) as $r) {
                 $out[] = ['id' => (string)$r['id'], 'name' => (string)$r['name'], 'type' => (string)($r['type'] ?? ''),
                     'size' => $r['audienceSize'] ?? null, 'path' => implode(' › ', (array)($r['path'] ?? [])), 'cc' => (string)($r['countryCode'] ?? '')];
             }
-        } catch (ZernioException $ex) {
-            echo json_encode(['error' => ads_err($ex)], JSON_UNESCAPED_UNICODE);
+        } catch (Throwable $ex) {
+            echo json_encode(['error' => (int)($ex->status ?? 0) === 404 ? t('حساب الإعلانات غير متاح، فتعذّر البحث. حدّث الصفحة.') : ads_err($ex)], JSON_UNESCAPED_UNICODE);
             exit;
         }
     }
@@ -500,8 +501,8 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
             <details class="group rounded-xl border border-ink-200"<?= $v('start') || $v('end') ? ' open' : '' ?>>
               <summary class="flex items-center gap-2 cursor-pointer select-none px-3 py-2 text-sm text-ink-600 hover:text-ink-900"><?= ui_icon('chevron-left', 'w-4 h-4 transition group-open:-rotate-90') ?><?= e(t('تواريخ البدء والانتهاء (اختياري)')) ?></summary>
               <div class="grid sm:grid-cols-2 gap-3 px-3 pb-3">
-                <div><label class="label" for="adc-f14"><?= e(t('تبدأ')) ?></label><input id="adc-f14" name="start" type="date" min="<?= e((new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d')) ?>" class="input" value="<?= e($v('start')) ?>"></div>
-                <div><label class="label" for="adc-f15"><?= e(t('تنتهي (إلزامي مع الميزانية الإجمالية)')) ?></label><input id="adc-f15" name="end" type="date" min="<?= e((new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d')) ?>" class="input" value="<?= e($v('end')) ?>"></div>
+                <div><label class="label" for="adc-f14"><?= e(t('تبدأ')) ?></label><input id="adc-f14" data-dp="start" data-dp-to="#adc-f15" name="start" type="date" min="<?= e((new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d')) ?>" class="input" value="<?= e($v('start')) ?>"></div>
+                <div><label class="label" for="adc-f15"><?= e(t('تنتهي (إلزامي مع الميزانية الإجمالية)')) ?></label><input id="adc-f15" data-dp="end" data-dp-from="#adc-f14" name="end" type="date" min="<?= e((new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d')) ?>" class="input" value="<?= e($v('end')) ?>"></div>
               </div>
             </details>
             <p class="text-xs text-ink-500"><?= e(t('العملة هي عملة حساب الإعلانات اللي اخترته.')) ?></p>
@@ -577,6 +578,8 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
         <script>window.ADCU = <?= json_encode(['d1' => t('من أنهي حساب هتدفع، وعاوز الناس تعمل إيه.'), 'd2' => t('روّج منشور نجح، أو اعمل إعلان جديد بصورة ورابط.'), 'd3' => t('هتصرف كام وإمتى.'), 'd4' => t('مين اللي هيشوف الإعلان.'), 'd5' => t('تبدأ تصرف فورًا ولا تراجعها الأول.'),
           'boostD' => t('أسرع طريقة: المنشور بتفاعله اللي عليه بيوصل لناس أكتر.'), 'newD' => t('صورة وعنوان وزرار بيودّي على موقعك أو واتساب.'), 'pausedD' => t('مفيش أي صرف لحد ما تشغّلها بنفسك. مُستحسن.'), 'activeD' => t('هتبدأ تصرف أول ما تتراجع من المنصة.'),
           'noPosts' => t('مفيش منشورات منشورة على الحساب ده. اكتب رقم المنشور تحت أو اعمل إعلان جديد.'), 'age' => t('السن'), 'cur' => t('العملة'), 'less' => t('أقل'), 'more' => t('أكثر'), 'from' => t('من سن'), 'to' => t('لحد سن'), 'lab' => ['target' => t('حساب الإعلانات'), 'goal' => t('الهدف'), 'mode' => t('نوع الإعلان'), 'launch' => t('بعد الإنشاء'), 'post' => t('المنشور'), 'budget_type' => t('نوع الميزانية'), 'gender' => t('النوع')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        <script>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
         <script src="assets/ad-create-ui.js?v=<?= asset_v('assets/ad-create-ui.js') ?>"></script>
         <script>
         (function () {

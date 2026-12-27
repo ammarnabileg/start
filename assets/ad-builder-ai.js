@@ -3,7 +3,7 @@
 (function () {
   var X = window.ABX; if (!X) return; var A = X.A, S = X.S, C = X.C, D = X.D, esc = X.esc, fmt = X.fmt, I = S.ai || {};
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
-  function post(f) { var fd = new FormData(); fd.append('_csrf', A.csrf); fd.append('id', A.id); Object.keys(f).forEach(function (k) { fd.append(k, typeof f[k] === 'object' ? JSON.stringify(f[k]) : f[k]); }); return fetch(A.url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+  function post(f) { var ac = new AbortController(), tm = setTimeout(function () { ac.abort(); }, 240000), fd = new FormData(); fd.append('_csrf', A.csrf); fd.append('id', A.id); Object.keys(f).forEach(function (k) { fd.append(k, typeof f[k] === 'object' ? JSON.stringify(f[k]) : f[k]); }); return fetch(A.url, { method: 'POST', body: fd, credentials: 'same-origin', signal: ac.signal }).then(function (r) { return r.json(); }).finally(function () { clearTimeout(tm); }); }
   function ai(action, input) { return Promise.resolve(X.save(true)).then(function () { return post({ action: action, input: input || {} }); }).catch(function () { return { ok: false, error: I.netErr }; }); } // ينتظر الحفظ فعلًا بدل مهلة ثابتة
   function dialog(title, html, wide) {
     var d = document.createElement('dialog'); d.className = (wide ? 'w-[min(900px,96vw)]' : 'w-[min(520px,94vw)]') + ' p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-ink-900/40';
@@ -13,37 +13,48 @@
   var wait = function (el, t) { el.innerHTML = '<div class="flex items-center gap-3 text-sm text-ink-600 py-6 justify-center"><span class="inline-block w-4 h-4 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></span>' + esc(t) + '</div>'; };
   var clampAge = function (v, d) { v = +v; return v >= 13 && v <= 65 ? Math.round(v) : d; };
   // بحث بُعد استهداف في المنصة (أول نتيجة لكل كلمة) - قراءة بس
-  var missed = 0; // عناصر اقترحها الذكاء ولم تجدها المنصة
-  function resolveDim(queries, dim) {
-    if (!queries || !queries.length) return Promise.resolve([]);
-    return Promise.all(queries.slice(0, 8).map(function (q) {
-      return fetch(A.geoUrl + '&dim=' + dim + '&q=' + encodeURIComponent(q) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); })
-        .then(function (j) { var rs = j.results || [], qn = String(q).toLowerCase().trim(), sc = function (x) { var n = String(x.name || '').toLowerCase(); return (n === qn ? 100 : n.indexOf(qn) === 0 ? 60 : n.indexOf(qn) >= 0 ? 40 : qn.indexOf(n) >= 0 ? 30 : 0) + (x.size ? Math.min(20, Math.log10(+x.size || 1) * 2) : 0) - (x.size && +x.size < 1000 ? 50 : 0); };
-          var x = rs.slice(0, 8).sort(function (a, b) { return sc(b) - sc(a); })[0]; return x && sc(x) > -20 ? { id: x.id, name: x.name, size: x.size || null } : (missed++, null); }).catch(function () { missed++; return null; });
-    })).then(function (l) { var seen = {}; return l.filter(function (x) { if (!x || seen[x.id]) return false; seen[x.id] = 1; return true; }); });
-  }
-  function resolveInterests(queries) { return C.targeting.interests ? resolveDim(queries, 'interest') : Promise.resolve([]); }
+  // كل كلمة تُبحث في المنصة، ولا يُقبل إلا اسم يطابقها فعلًا. خطأ المنصة يُعرض كما هو ولا يُحسب «غير موجود»
+  var GEN = /^(and|of|the|in|for|industry|industries|services?|company|companies|sector|field)$/;
+  function toks(v) { return String(v || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim().split(' ').filter(Boolean).map(function (w) { return w.length > 4 && /[^s]s$/.test(w) ? w.slice(0, -1) : w; }); }
+  function score(q, name) { var a = toks(q), b = toks(name), as = a.join(' '), bs = b.join(' '); if (!as || !bs) return 0; if (as === bs) return 100;
+    var ka = a.filter(function (w) { return !GEN.test(w); }), kb = b.filter(function (w) { return !GEN.test(w); }); if (!ka.length) ka = a; if (!kb.length) kb = b; if (ka.join(' ') === kb.join(' ')) return 90;
+    if (ka.every(function (w) { return kb.indexOf(w) >= 0; })) return 70 - Math.min(20, (kb.length - ka.length) * 5);
+    if (kb.length > 1 && kb.every(function (w) { return ka.indexOf(w) >= 0; })) return 50;
+    return 0; }
+  function look(q, dim) { return fetch(A.geoUrl + '&dim=' + dim + '&q=' + encodeURIComponent(q) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return j.results || []; }, function () { throw new Error(I.netErr); }); }
+  function best(q, rs) { return rs.map(function (x) { return { x: x, s: score(q, x.name) + (x.size ? Math.min(8, Math.log10(+x.size || 1)) : 0) - (x.size && +x.size < 1000 ? 30 : 0) }; }).filter(function (o) { return score(q, o.x.name) > 0; }).sort(function (a, b) { return b.s - a.s; })[0]; }
+  function resolveDim(queries, dim) { var res = { ok: [], miss: [], err: '', near: [] };
+    return Promise.all((queries || []).slice(0, 8).map(function (q) { q = String(q).trim(); var short = toks(q).filter(function (w) { return !GEN.test(w); }).join(' ');
+      return look(q, dim).then(function (rs) { var b = best(q, rs); if (b || !short || short === toks(q).join(' ')) return [b, rs]; return look(short, dim).then(function (r2) { return [best(q, r2), rs.concat(r2)]; }); })
+        .then(function (o) { if (o[0]) res.ok.push({ id: o[0].x.id, name: o[0].x.name, size: o[0].x.size || null, cc: o[0].x.cc, type: o[0].x.type }); else { res.miss.push(q); o[1].slice(0, 5).forEach(function (x) { res.near.push(x.name); }); } }, function (e) { res.err = e.message || I.netErr; }); }))
+      .then(function () { var seen = {}; res.ok = res.ok.filter(function (x) { if (seen[x.id]) return false; return seen[x.id] = 1; }); return res; }); }
   // كل أبعاد الاستهداف المدعومة في المنصة: من مصفوفات الـ AI للحقول الفعلية
-  var DIMAP = [['interestQueries', 'interest', 'interests', C.targeting.interests], ['industryQueries', 'industry', 'industries', C.targeting.b2b], ['seniorityQueries', 'seniority', 'seniorities', C.targeting.b2b], ['jobFunctionQueries', 'jobFunction', 'jobFunctions', C.targeting.b2b], ['skillQueries', 'skill', 'skills', C.targeting.b2b], ['workQueries', 'workPosition', 'workPositions', C.targeting.work]];
-  function resolveTargeting(t) {
-    var jobs = DIMAP.filter(function (d) { return d[3] && (t[d[0]] || []).length; });
-    return Promise.all(jobs.map(function (d) { return resolveDim(t[d[0]], d[1]).then(function (res) { return { field: d[2], res: res }; }); }))
-      .then(function (list) { var out = {}; list.forEach(function (x) { if (x.res.length) out[x.field] = x.res; }); return out; });
+  var T = C.targeting, DIMAP = [['interestQueries', 'interest', 'interests', T.interests], ['behaviorQueries', 'behavior', 'behaviors', T.behaviors], ['industryQueries', 'industry', 'industries', T.b2b], ['seniorityQueries', 'seniority', 'seniorities', T.b2b], ['jobFunctionQueries', 'jobFunction', 'jobFunctions', T.b2b], ['skillQueries', 'skill', 'skills', T.b2b], ['workQueries', 'workPosition', 'workPositions', T.work], ['placeQueries', 'geo', 'places', T.regions || T.cities]].filter(function (d) { return d[3]; });
+  // يرجع {f: الحقول المطابقة، miss: ما لم يوجد، err: خطأ المنصة}. ما لم يوجد نطلب له بديلًا مرة واحدة
+  function resolveTargeting(t, noAlt) {
+    var out = { f: {}, miss: [], err: '' }, retry = {};
+    return Promise.all(DIMAP.filter(function (d) { return (t[d[0]] || []).length; }).map(function (d) { return resolveDim(t[d[0]], d[1]).then(function (r) { if (r.ok.length) out.f[d[2]] = r.ok; if (r.err) out.err = r.err; if (r.miss.length) { out.miss = out.miss.concat(r.miss); if (d[2] !== 'places') retry[d[0]] = { missing: r.miss, near: r.near.slice(0, 15) }; } }); })).then(function () {
+      if (noAlt || out.err || !Object.keys(retry).length) return out;
+      return post({ action: 'ai_alt', input: retry }).then(function (j) { if (!j.ok) return out; return resolveTargeting(j.r || {}, true).then(function (o2) { Object.keys(o2.f).forEach(function (k) { var h = out.f[k] = out.f[k] || []; o2.f[k].forEach(function (x) { if (h.length < 8 && !h.some(function (y) { return y.id === x.id; })) h.push(x); }); }); return out; }); }).catch(function () { return out; }); });
   }
-  function toTargeting(t, base) {
-    var o = X.clone(base || D.adSets[0].targeting);
+  function putFields(tg, f) { Object.keys(f).forEach(function (k) { if (k !== 'places') tg[k] = f[k].map(function (x) { return { id: x.id, name: x.name, size: x.size }; }); });
+    (f.places || []).forEach(function (x) { var city = /city/i.test(x.type), k = city ? 'cities' : 'regions'; if (!/city|region|state|province/i.test(x.type) || !T[k]) return; if (!(tg[k] = tg[k] || []).some(function (y) { return y.key === x.id; })) tg[k].push({ key: x.id, name: x.name + (x.cc ? ' (' + x.cc + ')' : ''), type: city ? 'city' : 'region', cc: x.cc }); tg.countries = tg.countries.filter(function (c) { return c !== x.cc; }); }); }
+  function fieldsHtml(f) { return Object.keys(f).map(function (k) { return f[k].map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-brand-50 text-brand-800 px-2.5 py-1 text-xs" dir="auto">✓ ' + esc(x.name) + (x.size ? ' <span class="opacity-60">' + esc((+x.size).toLocaleString('en-US')) + '</span>' : '') + '</span>'; }).join(' '); }).join(' '); }
+  function toTargeting(t, base, keepPlaces) {
+    var o = X.clone(base || D.adSets[0].targeting); DIMAP.forEach(function (d) { if (d[2] !== 'places') o[d[2]] = []; }); // لا يختلط الاقتراح الجديد باستهداف قديم
     var cc = (t.countries || []).map(function (c) { return String(c).toUpperCase(); }).filter(function (c) { return /^[A-Z]{2}$/.test(c); });
-    if (cc.length) { o.countries = cc; o.regions = []; o.cities = []; }
+    var had = (o.regions || []).concat(o.cities || []); if (cc.length && !(keepPlaces && had.length)) { o.countries = cc; o.regions = []; o.cities = []; }
     o.ageMin = clampAge(t.ageMin, 18); o.ageMax = clampAge(t.ageMax, 65); if (o.ageMax < o.ageMin) o.ageMax = 65;
     o.gender = ['all', 'male', 'female'].indexOf(t.gender) >= 0 ? t.gender : 'all'; o.interests = [];
     if (C.targeting.b2b) { var cs = (t.companySizes || []).map(function (c) { return String(c).toUpperCase(); }).filter(function (c) { return /^[A-I]$/.test(c); }); if (cs.length) o.companySizes = cs; }
     return o;
   }
+  function cut(v, n) { v = String(v || '').trim(); if (!n || v.length <= n) return v; var c = v.slice(0, n), k = c.lastIndexOf(' '); return (k > n * .5 ? c.slice(0, k) : c).trim(); } // لا نقطع وسط الكلمة
   function toAd(a) {
     var ad = X.newAd(); ad.name = String(a.name || a.angle || '').slice(0, 200);
-    ad.headline = String(a.headline || '').slice(0, C.maxHeadline || 255); ad.body = String(a.body || ''); if (C.maxBody) ad.body = ad.body.slice(0, C.maxBody);
-    if (C.multiText) { ad.headlines = (a.headlines || []).map(String).filter(Boolean).slice(0, 4).map(function (h) { return h.slice(0, C.maxHeadline || 255); }); ad.bodies = (a.bodies || []).map(String).filter(Boolean).slice(0, 4); }
-    if (C.ctas.indexOf(a.cta) >= 0) ad.cta = a.cta;
+    ad.headline = String(a.headline || '').slice(0, 9999); ad.headline = cut(ad.headline, C.maxHeadline || 255); ad.body = cut(a.body, C.maxBody);
+    if (C.multiText) { ad.headlines = (a.headlines || []).map(String).filter(Boolean).slice(0, 4).map(function (h) { return cut(h, C.maxHeadline || 255); }); ad.bodies = (a.bodies || []).map(function (b) { return cut(b, C.maxBody); }).filter(Boolean).slice(0, 4); }
+    if (C.ctas.indexOf(a.cta) >= 0) ad.cta = a.cta; if (A.site) ad.linkUrl = A.site; // رابط موقع الشركة بداية، ويظهر في الحقل للتعديل
     return ad;
   }
 
@@ -71,7 +82,7 @@
     function diSync() { var en = $('.lang', d).value === 'en'; $('.di-wrap', d).classList.toggle('hidden', en); $('.dio', d).classList.toggle('hidden', en || $('.di', d).value !== 'other'); }
     $('.lang', d).onchange = diSync; $('.di', d).onchange = diSync; diSync();
     $('.go', d).onclick = function () {
-      var brief = $('.br', d).value.trim(); if (brief.length < 5) { $('.br', d).focus(); return; }
+      var brief = $('.br', d).value.trim(); if (brief.length < 5) { $('.br', d).focus(); aiToast(P2.briefShort); return; }
       var inp = { brief: brief, product: $('.pr', d).value, budget: $('.bu', d).value, markets: $('.mk', d).value, nSets: +$('.ns .on', d).dataset.v, nAds: +$('.na', d).value, lang: $('.lang', d).value, dialect: $('.di', d).value, dialectOther: $('.dio', d).value };
       $('.ai-in', d).classList.add('hidden'); runBuild(d, inp);
     };
@@ -116,37 +127,40 @@
     $('.again', d).onclick = function () { $('.out', d).innerHTML = ''; $('.ai-in', d).classList.remove('hidden'); };
     $('.apply', d).onclick = function () {
       if (D.adSets.some(function (s) { return s.ads.some(function (a) { return a.body; }); }) && !(window.fxRe ? fxRe : confirm)(I.replaceQ)) return;
-      var btn = this; btn.disabled = true; btn.textContent = I.resolving; missed = 0;
-      Promise.all(sets.map(function (s) { return resolveTargeting(s.targeting || {}); })).then(function (tgs) {
-        var used = {}; tgs.forEach(function (tg) { Object.keys(tg || {}).forEach(function (f) { if (f === 'seniorities' || f === 'jobFunctions' || f === 'companySizes') return; var kept = tg[f].filter(function (x) { return !used[f + ':' + x.id]; }); if (kept.length) tg[f] = kept; tg[f].forEach(function (x) { used[f + ':' + x.id] = 1; }); }); });
+      var btn = this; btn.disabled = true; btn.textContent = I.resolving;
+      Promise.all(sets.map(function (s) { return resolveTargeting(s.targeting || {}); })).then(function (rr) { var er = rr.map(function (x) { return x.err; }).filter(Boolean)[0], tgs = rr.map(function (x) { return x.f; }), missN = rr.reduce(function (n, x) { return n + x.miss.length; }, 0);
+        if (er) { btn.disabled = false; btn.textContent = I.apply; var w = $('.ai-err', d); if (!w) { foot.insertAdjacentHTML('afterbegin', '<p class="ai-err text-sm text-red-700 mb-2" role="alert"></p>'); w = $('.ai-err', d); } w.textContent = fmt(P2.platErr, er); return; }
+        var used = {}; tgs.forEach(function (tg) { Object.keys(tg || {}).forEach(function (f) { if (f === 'places' || f === 'seniorities' || f === 'jobFunctions' || f === 'companySizes') return; var kept = tg[f].filter(function (x) { return !used[f + ':' + x.id]; }); if (kept.length) tg[f] = kept; tg[f].forEach(function (x) { used[f + ':' + x.id] = 1; }); }); });
         if (c.name) D.campaign.name = String(c.name).slice(0, 200); D.campaign.goal = goal;
         D.campaign.budgetLevel = cbo ? 'campaign' : 'adset'; if (cbo && daily) D.campaign.budget = { amount: daily, type: 'daily' };
-        var base = D.adSets[0] ? D.adSets[0].targeting : null; D.adSets.splice(0, D.adSets.length);
+        var base = D.adSets[0] ? X.clone(D.adSets[0].targeting) : null; if (base) { base.audienceId = ''; base.audienceExclude = []; } D.adSets.splice(0, D.adSets.length);
         sets.forEach(function (s, i) { var amt = daily ? Math.round(daily * (+s.budgetShare || 100 / sets.length) / share * 100) / 100 : '';
           var st = { id: X.uid('s'), name: String(s.name || '').slice(0, 200), budget: { amount: cbo ? '' : amt, type: 'daily' }, targeting: toTargeting(s.targeting || {}, base), ads: [] };
-          Object.keys(tgs[i] || {}).forEach(function (fld) { st.targeting[fld] = tgs[i][fld]; });
+          putFields(st.targeting, tgs[i] || {});
           (s._ads || []).slice(0, C.maxAdsPerSet === 1 ? 1 : 7).forEach(function (a) { st.ads.push(toAd2(a)); }); if (!st.ads.length) st.ads.push(X.newAd());
           D.adSets.push(st); });
-        d.close(); X.save(true); X.go('campaign'); fxToast(I.applied, 'success'); if (missed) aiToast(fmt(P2.miss, missed)); });
+        d.close(); X.save(true); X.go('campaign'); fxToast(I.applied, 'success'); if (missN) aiToast(fmt(P2.miss, missN)); }).catch(function () { btn.disabled = false; btn.textContent = I.apply; aiToast(I.netErr); });
     }; }
 
-  // ---- (2) جمهور لمجموعة
+  // ---- (2) جمهور لمجموعة: نطابق الاقتراح مع المنصة قبل عرضه، فلا يُطبَّق إلا ما وُجد فعلًا
   function audienceFor(si) {
-    var d = dialog(fmt(I.audFor, D.adSets[si].name || fmt(S.setN, si + 1)), '<div class="out"></div>'); wait($('.out', d), I.thinking);
-    ai('ai_audience', { set: si + 1 }).then(function (j) {
-      var out = $('.out', d); if (!j.ok) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(j.error) + '</p>'; return; }
-      var r = j.r || {}, t = r.targeting || {};
-      out.innerHTML = '<div class="space-y-3 text-sm"><b class="text-ink-900">' + esc(r.name || '') + '</b><p class="text-ink-600">' + esc(r.why || '') + '</p>'
-        + '<p class="text-xs text-ink-500">' + esc([(t.countries || []).map(function (c2) { return X.flag(c2) + ' ' + X.cname(c2); }).join('، '), (t.ageMin || 18) + '-' + (t.ageMax || 65), t.gender && t.gender !== 'all' ? S['g' + t.gender.charAt(0).toUpperCase() + t.gender.slice(1)] : '', (t.interestQueries || []).join(', ')].filter(Boolean).join(' · ')) + '</p>'
-        + '<div class="flex justify-end"><button type="button" class="btn-primary apply">' + esc(I.applyAud) + '</button></div></div>';
-      $('.apply', d).onclick = function () {
-        this.disabled = true; this.textContent = I.resolving; missed = 0;
-        resolveTargeting(t).then(function (tg) {
-          var st = D.adSets[si]; st.targeting = toTargeting(t, st.targeting); Object.keys(tg).forEach(function (fld) { st.targeting[fld] = tg[fld]; }); if (!st.name && r.name) st.name = String(r.name).slice(0, 200);
-          d.close(); X.save(true); X.go('adset', si); if (missed) aiToast(fmt(P2.miss, missed));
-        });
-      };
-    });
+    var st = D.adSets[si], d = dialog(fmt(I.audFor, st.name || fmt(S.setN, si + 1)), '<div class="out"></div>'), out = $('.out', d);
+    function fail(msg, go) { out.innerHTML = '<p class="text-sm text-red-700" role="alert">' + esc(msg) + '</p><div class="flex justify-end mt-3"><button type="button" class="btn-ghost re">' + esc(P2.retry) + '</button></div>'; $('.re', d).onclick = go; }
+    function ask() { wait(out, I.thinking); ai('ai_audience', { set: si + 1 }).then(function (j) { if (!d.open) return; if (!j.ok) return fail(j.error || I.netErr, ask); check(j.r || {}); }); }
+    function check(r) { var t = r.targeting || {}; wait(out, P2.matching);
+      resolveTargeting(t).then(function (m) { if (!d.open) return; if (m.err) return fail(fmt(P2.platErr, m.err), function () { check(r); });
+        var tg = toTargeting(t, st.targeting, true), any = Object.keys(m.f).some(function (k) { return k !== 'places'; }), kept = (st.targeting.regions || []).concat(st.targeting.cities || []).length; if (kept) delete m.f.places; putFields(tg, m.f);
+        var where = tg.countries.map(function (c) { return X.flag(c) + ' ' + X.cname(c); }).concat((tg.regions || []).concat(tg.cities || []).map(function (x) { return x.name; })).join('، ');
+        out.innerHTML = '<div class="space-y-3 text-sm"><b class="text-ink-900">' + esc(r.name || '') + '</b><p class="text-ink-600">' + esc(r.why || '') + '</p>'
+          + '<p class="text-xs text-ink-600">' + esc([where, tg.ageMin + '-' + tg.ageMax, tg.gender !== 'all' ? S['g' + tg.gender.charAt(0).toUpperCase() + tg.gender.slice(1)] : S.gAll].filter(Boolean).join(' · ')) + '</p>'
+          + (any ? '<div><b class="block text-xs text-ink-700 mb-1.5">' + esc(P2.found) + '</b><div class="flex flex-wrap gap-1.5">' + fieldsHtml(m.f) + '</div></div>' : '<p class="text-xs text-amber-800 bg-amber-50 rounded-xl p-3">' + esc(DIMAP.length > 1 ? P2.noneFound : P2.geoOnly) + '</p>')
+          + (m.miss.length ? '<p class="text-xs text-ink-500" dir="auto">' + esc(fmt(P2.dropped, m.miss.join('، '))) + '</p>' : '') + (C.reach ? '<p class="rch text-xs text-ink-600" role="status"></p>' : '')
+          + '<div class="flex justify-end gap-2"><button type="button" class="btn-ghost re">' + esc(P2.other) + '</button><button type="button" class="btn-primary apply">' + esc(I.applyAud) + '</button></div></div>';
+        $('.re', d).onclick = ask;
+        if (C.reach) { var rc = $('.rch', d); rc.textContent = I.reachT + ': ' + I.estimating; post({ action: 'reach', si: si, targeting: tg }).then(function (j) { var f = function (n) { return n == null ? '?' : (+n).toLocaleString('en-US'); }; rc.innerHTML = esc(I.reachT) + ': ' + (j.ok && j.available ? '<b dir="ltr">' + esc(f(j.lower) + ' - ' + f(j.upper)) + '</b> ' + esc(I.people) : esc(j.error || I.reachNA)); }).catch(function () { rc.textContent = I.reachT + ': ' + I.reachErr; }); }
+        $('.apply', d).onclick = function () { var now = D.adSets.indexOf(st); if (now < 0) { d.close(); return; } st.targeting = tg; if (!st.name && r.name) st.name = String(r.name).slice(0, 200); d.close(); X.save(true); X.go('adset', now); fxToast(P2.audDone, 'success'); };
+      }); }
+    ask();
   }
 
   // ---- (3) نسخ لإعلان
@@ -162,7 +176,7 @@
       out.onclick = function (e) {
         var u = e.target.closest('[data-use]'), n = e.target.closest('[data-new]'); if (!u && !n) return;
         var v = vs[+(u || n).dataset[u ? 'use' : 'new']], ad = toAd(v), st = D.adSets[si];
-        if (u) { var cur = st.ads[ai2]; ['headline', 'body', 'headlines', 'bodies', 'cta'].forEach(function (k) { cur[k] = ad[k]; }); if (!cur.name) cur.name = ad.name; d.close(); X.save(true); X.go('ad', si, ai2); }
+        if (u) { var cur = st.ads[ai2]; ['headline', 'body', 'headlines', 'bodies', 'cta'].forEach(function (k) { cur[k] = ad[k]; }); if (!cur.linkUrl) cur.linkUrl = ad.linkUrl; if (!cur.name) cur.name = ad.name; d.close(); X.save(true); X.go('ad', si, ai2); }
         else { var base = st.ads[ai2]; ['format', 'imageUrl', 'videoUrl', 'thumbnailUrl', 'linkUrl', 'cards', 'leadGenFormId'].forEach(function (k) { ad[k] = X.clone(base[k]); }); st.ads.splice(ai2 + 1, 0, ad); d.close(); X.save(true); X.go('ad', si, ai2 + 1); }
       };
     });

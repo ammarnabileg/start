@@ -37,6 +37,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         'ar_en' => 'Write each ad in Arabic as the primary language, with a short English secondary line where it helps.', 'en_ar' => 'Write each ad in English as the primary language, with a short Arabic secondary line where it helps.'];
     $langNote = ' اللغة واللهجة: ' . ($langMap[$langV] ?? $langMap['ar']) . ($dialectV !== '' && $langV !== 'en' ? ' Use this Arabic dialect/tone: ' . $dialectV . '.' : '') . ' التزم بها حرفيًا في كل العناوين والنصوص وأزرار الإجراء.';
     $rules = ' قواعد صارمة: استخدم معلومات الشركة المتاحة لك فقط ولا تخترع أسعارًا أو خصومات أو أرقامًا أو شهادات. تجنب العبارات التي ترفضها المنصات (الأفضل، الأرخص، مضمون 100%، مخاطبة صفات شخصية حساسة مثل "هل أنت...؟").' . $langNote . ' أعد JSON فقط بدون أي شرح خارجه.';
+    $tgKeys = [];
+    if ($C['targeting']['interests']) $tgKeys[] = '"interestQueries":["4 إلى 8 اهتمامات"]';
+    if (!empty($C['targeting']['behaviors'])) $tgKeys[] = '"behaviorQueries":["0 إلى 3 سلوكيات، فقط إن كانت مناسبة"]';
+    if (!empty($C['targeting']['work'])) $tgKeys[] = '"workQueries":["مسميات وظيفية، للجمهور المهني فقط، مثل Chief Information Security Officer"]';
+    if (!empty($C['targeting']['b2b'])) array_push($tgKeys, '"industryQueries":["2 إلى 5 صناعات"]', '"seniorityQueries":["مثل Director، CXO"]', '"jobFunctionQueries":["مثل Information Technology"]', '"skillQueries":["مهارات"]', '"companySizes":["D"]');
+    if ($C['targeting']['regions'] || $C['targeting']['cities']) $tgKeys[] = '"placeQueries":["مدن أو مناطق بالإنجليزية، فقط إن طُلب مكان أضيق من الدولة"]';
+    $tgShape = $tgKeys ? ',' . implode(',', $tgKeys) : '';
     $tasks = [
         'ai_plan' => ['أنت ميديا باير بخبرة 35 سنة أدرت ميزانيات بالملايين لشركات كبيرة ومتوسطة في الخليج ومصر والعالم، وفي نفس الوقت بيّاع شاطر بيفهم نفسية المشتري وبيكتب Direct Response، وآرت دايركتور بيبني مفاهيم بصرية بتوقف الإسكرول. بتفكر بالأرقام: مرحلة التعلم، تكلفة النتيجة المتوقعة، تداخل الجماهير، وإجهاد الإعلان. المطلوب الآن: استراتيجية الحملة وهيكلها فقط (بدون كتابة الإعلانات نفسها). '
             . 'لكل مجموعة لازم تملأ الاستهداف بالكامل: countries بأكواد ISO2 فقط (SA وليس "السعودية")، وسن واقعي (ageMin/ageMax)، وجنس. وحسب المنصة (' . ab_platform_label($p) . ') املأ مصفوفات الاستهداف المناسبة بكلمات بحث إنجليزية دقيقة (مش جمل): '
@@ -46,11 +53,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             . (!empty($C['targeting']['b2b']) ? 'في LinkedIn: كل مجموعة تجمع jobFunctionQueries مع seniorityQueries (معيار الوظيفة + الأقدمية)، وأضف industryQueries من 2 إلى 5، وcompanySizes بحروف لينكدإن (A=1، B=2-10، C=11-50، D=51-200، E=201-500، F=501-1000، G=1001-5000، H=5001-10000، I=10000+) حسب حجم عملاء الشركة. لا تكدّس أكثر من 3 معايير حتى لا يضيق الجمهور. ' : '')
             . 'واكتب targetingWhy: سطر يشرح لماذا هذه الشريحة تحديدًا ستشتري. '
             . 'اعمل من 3 إلى 5 مجموعات إعلانية بجماهير مختلفة فعلًا وغير متداخلة: نوّع الأماكن (دول أو أسواق مختلفة لو منطقي للشركة)، والفئات (سن/نوع/اهتمامات/مسميات)، ومرحلة الوعي (بارد/دافئ). لكل مجموعة حدد شخصية المشتري وألمه ورغبته، ومن 3 إلى 7 مفاهيم إبداعية مختلفة الزاوية والشكل (صورة/فيديو/كاروسيل). وزّع الميزانية بنسب منطقية بحيث كل مجموعة تقدر تطلع من مرحلة التعلم، واذكر لو الميزانية مش كفاية. '
-            . 'الشكل: {"campaign":{"name":"","goal":"","budgetLevel":"adset|campaign","dailyBudget":رقم,"why":"سطرين","kpis":"تكلفة النتيجة ونسبة النقر المتوقعة بالأرقام"},"adSets":[{"name":"","why":"","persona":"مين ده وبيوجعه إيه وعاوز إيه","stage":"cold|warm","budgetShare":نسبة,"targeting":{"countries":["ISO2"],"ageMin":18,"ageMax":65,"gender":"all|male|female","interestQueries":["English"],"industryQueries":["English"],"seniorityQueries":["English"],"jobFunctionQueries":["English"],"skillQueries":["English"],"workQueries":["English"],"companySizes":["D"]},"targetingWhy":"","concepts":[{"angle":"","format":"image|video|carousel","hook":"فكرة أول ثانية/أول سطر"}]}],"tips":["نصيحة تنفيذية بالأرقام"]}', 3800],
+            . 'الشكل: {"campaign":{"name":"","goal":"","budgetLevel":"adset|campaign","dailyBudget":رقم,"why":"سطرين","kpis":"تكلفة النتيجة ونسبة النقر المتوقعة بالأرقام"},"adSets":[{"name":"","why":"","persona":"مين ده وبيوجعه إيه وعاوز إيه","stage":"cold|warm","budgetShare":نسبة,"targeting":{"countries":["ISO2"],"ageMin":18,"ageMax":65,"gender":"all|male|female","interestQueries":["English"],"industryQueries":["English"],"seniorityQueries":["English"],"jobFunctionQueries":["English"],"skillQueries":["English"],"workQueries":["English"],"companySizes":["D"],"behaviorQueries":["English"],"placeQueries":["مدن أو مناطق بالإنجليزية فقط إن طُلب مكان أضيق من الدولة"]},"targetingWhy":"","concepts":[{"angle":"","format":"image|video|carousel","hook":"فكرة أول ثانية/أول سطر"}]}],"tips":["نصيحة تنفيذية بالأرقام"]}', 3800],
         'ai_ads' => ['أنت ميديا باير بخبرة 35 سنة أدرت ميزانيات بالملايين لشركات كبيرة ومتوسطة في الخليج ومصر والعالم، وفي نفس الوقت بيّاع شاطر بيفهم نفسية المشتري وبيكتب Direct Response، وآرت دايركتور بيبني مفاهيم بصرية بتوقف الإسكرول. بتفكر بالأرقام: مرحلة التعلم، تكلفة النتيجة المتوقعة، تداخل الجماهير، وإجهاد الإعلان. المطلوب: اكتب الإعلانات الكاملة لمجموعة واحدة بناءً على مفاهيمها، إعلان لكل مفهوم. كبيّاع: هوك قوي في أول سطر، فائدة واضحة، اعتراض متوقع ورده، دعوة لإجراء محددة. كآرت دايركتور: لكل إعلان توجيه فني دقيق يقدر مصمم ينفذه أو أداة توليد صور تطلّعه. '
             . 'اكتب حقل prompt كآرت دايركتور محترف: فقرة إنجليزية واحدة متكاملة جاهزة للإنتاج بقيم محددة لا صفات مبهمة، بالترتيب: (1) فكرة الإعلان في جملة ونوع المفهوم؛ (2) الموضوع بالضبط: مين/إيه، السن والدور والملابس المناسبة للسوق، الوضعية والتعبير، أو المنتج وخامته وحالته؛ (3) البيئة الحقيقية المحددة (مش "مكتب" بل مثلًا "غرفة تحكم محطة ليلًا بشاشات SCADA")، الوقت والجو؛ (4) التكوين: التأطير (قاعدة الأثلاث)، ارتفاع الكاميرا، طبقات أمامية/خلفية، والمساحة الفاضية للعنوان كمنطقة أغمق طبيعية؛ (5) الكاميرا: العدسة بالمليمتر، فتحة العدسة، الزاوية؛ (6) الإضاءة: مفتاحية/ملء/حافة باتجاه ودرجة حرارة كلفن والجودة والظلال؛ (7) الألوان والمعالجة: ألوان الهوية كأكواد hex والتباين؛ (8) الواقعية: ملمس بشرة/قماش/معدن، عيوب طبيعية، لا بلاستيكية ولا AI؛ (9) المخرج: 4:5، 1080x1350، جودة حملة تجارية فوتوغرافية. وممنوع في الصورة: أي نص أو لوجو أو علامة مائية (العنوان واللوجو بيتحطوا بعدين)، وجوه AI مزيفة، أصابع زيادة، أيادي مشوهة، أيقونات عائمة، زحمة. اكتب prompt مختلف لكل إعلان حسب مفهومه. '
             . 'الشكل: {"ads":[{"name":"","angle":"","format":"image|video|carousel","headline":"","body":"","headlines":["بديلان"],"bodies":["بديل"],"cta":"","art":{"concept":"الفكرة البصرية","composition":"التكوين واللقطة","palette":"ألوان الهوية hex","overlay":"النص المقترح على التصميم (قصير)","prompt":"full professional production-ready English image-generation prompt, detailed, NO text/logo in image"},"cards":[{"headline":"","description":""}]}]}. cards فقط لو الشكل كاروسيل (3-5 كروت).', 4200],
-        'ai_audience' => ['أنت خبير استهداف. اقترح جمهورًا لهذه المجموعة الإعلانية يكون مختلفًا عن جماهير المجموعات الأخرى المذكورة حتى لا تتنافس. الشكل: {"name":"اسم قصير للجمهور","why":"سطرين","targeting":{"countries":["ISO2"],"ageMin":18,"ageMax":65,"gender":"all|male|female","interestQueries":["إنجليزي"]}}', 700],
+        'ai_audience' => ['أنت خبير استهداف إعلانات. اقترح جمهورًا لهذه المجموعة الإعلانية تحديدًا يطابق اسمها وإعلاناتها وهدف الحملة وما تبيعه الشركة، ويختلف عن جماهير المجموعات الأخرى. '
+            . 'كل كلمة استهداف بالإنجليزية وبالاسم الرسمي القصير كما يظهر في أداة الاستهداف بالمنصة، من كلمة إلى ثلاث، بلا وصف ولا جمل. تجنب الأسماء النادرة جدًا والاهتمامات العامة التي لا صلة لها بمن يشتري. إن كان الجمهور مهنيًا فالمسميات الوظيفية أهم من الاهتمامات. '
+            . 'السن يناسب الشريحة ولا يضيق بلا سبب. احترم أماكن المجموعة الحالية إن وُجدت. ولا تذكر في why أن عنصرًا موجود في المنصة أو أرقام وصول. اكتب name وwhy بلغة الواجهة: ' . (lang() === 'ar' ? 'العربية الفصحى' : 'English') . '. '
+            . 'الشكل: {"name":"اسم قصير للجمهور","why":"سطران","targeting":{"countries":["ISO2"],"ageMin":18,"ageMax":65,"gender":"all|male|female"' . $tgShape . '}}', 900],
         'ai_copy' => ['أنت كاتب إعلانات ممولة وخبير علم نفس البيع. اكتب 3 نسخ مختلفة الزاوية لهذا الإعلان تناسب جمهور مجموعته. الشكل: {"variants":[{"angle":"","headline":"","body":"","headlines":["بديلان"],"bodies":["بديل"],"cta":""}]}', 1400],
         'ai_review' => ['أنت ميديا باير كبير تراجع حملة قبل إطلاقها لعميل. انتقدها بصراحة: تداخل الجماهير، ميزانية غير كافية لعدد المجموعات (القاعدة: كل مجموعة تحتاج ميزانية تكفي 50 نتيجة في الأسبوع تقريبًا لتخرج من مرحلة التعلم)، جماهير ضيقة أو واسعة جدًا، تشابه الإعلانات داخل المجموعة، ضعف الهوك في أول سطر، زر إجراء لا يناسب الهدف، الهدف لا يناسب الغاية. '
             . 'الشكل: {"score":رقم من 100,"verdict":"سطر","findings":[{"level":"high|medium|low","where":"campaign|set:رقم|ad:رقم المجموعة.رقم الإعلان","msg":"المشكلة بالأرقام","fix":"التصحيح المقترح"}]}. رتب حسب الخطورة، ولا تتجاوز 10 ملاحظات.', 1500],
@@ -63,13 +73,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $sum = ['campaign' => ['name' => $d['campaign']['name'], 'goal' => $d['campaign']['goal'], 'budgetLevel' => $d['campaign']['budgetLevel'], 'budget' => $d['campaign']['budget']]];
     foreach ($d['adSets'] as $si => $st) {
         $sum['adSets'][] = ['n' => $si + 1, 'name' => $st['name'], 'budget' => $st['budget'], 'countries' => $st['targeting']['countries'], 'age' => [$st['targeting']['ageMin'], $st['targeting']['ageMax']], 'gender' => $st['targeting']['gender'],
-            'interests' => array_map(function ($x) { return $x['name']; }, $st['targeting']['interests'] ?? []), 'cities' => array_map(function ($x) { return $x['name']; }, $st['targeting']['cities'] ?? []),
+            'interests' => array_map(function ($x) { return $x['name']; }, $st['targeting']['interests'] ?? []), 'cities' => array_map(function ($x) { return $x['name']; }, array_merge($st['targeting']['regions'] ?? [], $st['targeting']['cities'] ?? [])),
+            'other' => array_filter(array_map(function ($k) use ($st) { return implode(', ', array_map(function ($x) { return is_array($x) ? (string)($x['name'] ?? '') : (string)$x; }, (array)($st['targeting'][$k] ?? []))); }, ['work' => 'workPositions', 'behaviors' => 'behaviors', 'industries' => 'industries', 'seniorities' => 'seniorities', 'functions' => 'jobFunctions', 'skills' => 'skills'])),
             'ads' => array_map(function ($a) { return ['headline' => mb_substr($a['headline'], 0, 120), 'body' => mb_substr($a['body'], 0, 300), 'cta' => $a['cta'], 'format' => $a['format'], 'hasMedia' => (bool)($a['imageUrl'] || $a['videoUrl'] || $a['cards'])]; }, $st['ads'])];
     }
     $user = "طلب المستخدم: " . $clip($in['brief'] ?? '', 1200) . (!empty($in['nSets']) ? "\nعدد المجموعات المطلوب: " . max(3, min(5, (int)$in['nSets'])) : '') . (!empty($in['nAds']) ? "\nعدد الإعلانات في كل مجموعة: " . max(3, min(7, (int)$in['nAds'])) : '') . (!empty($in['markets']) ? "\nالأسواق/الأماكن المطلوبة: " . $clip($in['markets'], 200) : '') . "\nالمنتج/الخدمة: " . $clip($in['product'] ?? '', 300) . "\nالميزانية اليومية المتاحة: " . $clip($in['budget'] ?? '', 30) . ' ' . $d['currency']
         . ($act === 'ai_ads' ? "\nالاستراتيجية: " . $clip($in['strategy'] ?? '', 1500) . "\nالمجموعة المطلوب كتابة إعلاناتها: " . $clip($in['setPlan'] ?? '', 2500) . (($vdna = ab_brand_visual()) !== '' ? "\nهوية الشركة البصرية (استخدم ألوانها وأسلوبها في حقل prompt): " . $vdna : '') : '')
-        . ($act === 'ai_plan' && ($icp = ab_icp_targeting()) && !empty($icp['ok']) ? "\nعملاء الشركة الفعليون من الـ CRM (استند إليهم في الاستهداف): المسميات: " . $clip($icp['titles'] ?? '', 300) . ' | المجال: ' . $clip($icp['industry'] ?? '', 200) . ' | الدول: ' . implode(',', (array)($icp['countries'] ?? [])) . ' | أحجام الشركات: ' . implode(',', (array)($icp['companySizes'] ?? [])) : '')
+        . (in_array($act, ['ai_plan', 'ai_audience'], true) && ($icp = ab_icp_targeting()) && !empty($icp['ok']) ? "\nعملاء الشركة الفعليون من الـ CRM (استند إليهم في الاستهداف): المسميات: " . $clip($icp['titles'] ?? '', 300) . ' | المجال: ' . $clip($icp['industry'] ?? '', 200) . ' | الدول: ' . implode(',', (array)($icp['countries'] ?? [])) . ' | أحجام الشركات: ' . implode(',', (array)($icp['companySizes'] ?? [])) : '')
         . "\nالمجموعة المقصودة: " . $clip($in['set'] ?? '', 10) . "\nالإعلان المقصود: " . $clip($in['ad'] ?? '', 10) . "\nالحملة الحالية: " . json_encode($sum, JSON_UNESCAPED_UNICODE);
+    // المستخدم ينتظر أمام النافذة: نموذج بديل إن تأخر الأول
+    if (in_array($act, ['ai_audience', 'ai_copy', 'ai_review'], true)) { $GLOBALS['ai_race'] = 3; $GLOBALS['ai_race_t'] = 75; $GLOBALS['ai_race_gap'] = 10.0; $GLOBALS['ai_race_ok'] = function ($t) { return ab_json((string)$t) !== null; }; }
     try {
         $msgs = [['role' => 'system', 'content' => $sys . ' ' . $capTxt . $rules . ai_country_note()], ['role' => 'user', 'content' => $user]];
         $r = ai_chat($msgs, $max, 'ads_builder'); $j = ab_json((string)$r['text']);
@@ -96,6 +109,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     }
     ai_unlock('adb' . (int)$b['id'], $wid);
     exit;
+}
+
+// ---- بدائل لعناصر استهداف لم توجد في المنصة: من الأسماء القريبة التي رجعت فعلًا، أو أسماء أشهر
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_alt') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!can('ai.use') || !ai_connection()) $abJ(['ok' => false]);
+    $b = ab_get($wid, (int)($_POST['id'] ?? 0)); if (!$b || !ab_allowed($b)) $abJ(['ok' => false], 404);
+    $in = array_intersect_key((array)json_decode((string)($_POST['input'] ?? ''), true), array_flip(['interestQueries', 'behaviorQueries', 'industryQueries', 'seniorityQueries', 'jobFunctionQueries', 'skillQueries', 'workQueries'])); if (!$in) $abJ(['ok' => false]);
+    session_write_close();
+    try { $r = ext_ai_json('You fix ad targeting terms for ' . ab_platform_label((string)$b['data']['platform']) . '. For each key, "missing" terms do not exist on the platform and "near" are real names the platform returned. Return the same keys, each an array of up to 4 short English names that keep the same buyer: copy a relevant "near" name exactly, or give a more common official name. Skip anything irrelevant. Empty array if nothing fits.', "Campaign: " . mb_substr((string)$b['data']['campaign']['name'], 0, 200) . "\n" . mb_substr(json_encode($in, JSON_UNESCAPED_UNICODE), 0, 4000), 500);
+        $o = []; foreach ($in as $k => $_) $o[$k] = ext_list($r[$k] ?? [], 4, 80); $abJ(['ok' => true, 'r' => $o]);
+    } catch (Throwable $ex) { $abJ(['ok' => false]); }
 }
 
 // ---- توليد صورة/كاروسيل للإعلان من البرومبت، مع ختم اللوجو (نفس منطق مخزون المحتوى)
@@ -169,6 +194,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ad_lo
     $J(['ok' => true, 'rev' => $rv, 'logo' => $lo, 'logoUrl' => $lg ? url('media', ['file' => $lg['id']]) : null]);
 }
 
+// ---- نقل حملة لم تُطلق إلى حساب متاح بعد أن فُقد حسابها
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'relink') {
+    $b = ab_get($wid, (int)($_POST['id'] ?? 0)); if (!$b || !ab_allowed($b) && ab_started($b)) redirect(url('ad_builder'));
+    $bk = url('ad_builder', ['id' => (int)$b['id']]); [$cn, $ac] = array_pad(explode('|', is_string($_POST['target'] ?? null) ? $_POST['target'] : ''), 2, '');
+    try { $tg = $z ? ads_target(ads_usable_accounts($z, ads_connections($z)), $cn, $ac) : null; } catch (Throwable $ex) { flash('error', ads_err($ex)); redirect($bk); }
+    $d = $b['data']; if (!$tg || ab_platform_of((string)($tg['conn']['platform'] ?? '')) !== (string)$d['platform'] || (string)($tg['acc']['currency'] ?? '') !== (string)$d['currency']) { flash('error', t('حساب الإعلانات غير متاح لك أو متوقف.')); redirect($bk); }
+    if ((string)$d['adAccountId'] !== $ac) foreach ($d['adSets'] as $k => $_) { $d['adSets'][$k]['targeting']['audienceId'] = ''; $d['adSets'][$k]['targeting']['audienceExclude'] = []; } // الجماهير المخصصة تخص الحساب القديم
+    $d['connId'] = $cn; $d['adAccountId'] = $ac; $d['accName'] = (string)($tg['acc']['name'] ?? $ac);
+    $ok = ab_save($wid, (int)$b['id'], $d) !== ''; flash($ok ? 'success' : 'error', $ok ? t('انتقلت الحملة إلى الحساب المختار.') : t('الحملة اتطلقت، مينفعش تتعدل.')); redirect($bk);
+}
+
 // ---- تقدير الوصول من المنصة (تقدير بس، مفيش إنشاء)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reach') {
     header('Content-Type: application/json; charset=utf-8');
@@ -218,7 +254,7 @@ if (($_GET['ajax'] ?? '') === 'icp') { header('Content-Type: application/json; c
 if (($_GET['ajax'] ?? '') === 'audiences' && $z) {
     header('Content-Type: application/json; charset=utf-8');
     $b = ab_get($wid, (int)($_GET['id'] ?? 0)); $out = []; $aErr = '';
-    if ($b && ab_allowed($b)) { try { foreach (ads_audiences($z, $b['data']['connId'], $b['data']['adAccountId']) as $a) { $aid = (string)($a['id'] ?? $a['platformAudienceId'] ?? ''); if ($aid !== '') $out[] = ['id' => $aid, 'name' => (string)($a['name'] ?? $aid)]; } } catch (Throwable $e) { $aErr = ads_err($e); } }
+    if ($b && ab_allowed($b)) { try { foreach (ads_audiences($z, $b['data']['connId'], $b['data']['adAccountId']) as $a) { $aid = (string)($a['id'] ?? $a['platformAudienceId'] ?? ''); if ($aid !== '') $out[] = ['id' => $aid, 'name' => (string)($a['name'] ?? $aid)]; } } catch (Throwable $e) { $aErr = (int)($e->status ?? 0) === 404 ? t('حساب الإعلانات غير متاح. حدّث الصفحة.') : ads_err($e); } }
     echo json_encode(['audiences' => $out, 'error' => $aErr], JSON_UNESCAPED_UNICODE); exit;
 }
 
@@ -294,7 +330,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         log_activity('ads.builder_delete', $b['id'] . ' ' . $b['name']);
         echo json_encode(['ok' => true]); exit;
     }
-    $d = $b['data']; unset($d['cloneOf']); $d['campaign']['name'] = mb_substr(t('نسخة من %s', $b['name']), 0, 200);
+    $d = $b['data']; unset($d['cloneOf']); $d['campaign']['startDate'] = $d['campaign']['endDate'] = ''; // النسخة لا ترث مواعيد قديمة
+    $d['campaign']['name'] = mb_substr(t('نسخة من %s', $b['name']), 0, 200);
     echo json_encode(['ok' => true, 'id' => ab_create($wid, $d, $d['campaign']['name'])]); exit;
 }
 
@@ -323,7 +360,8 @@ $build = $id ? ab_get($wid, $id) : null;
 if ($id && (!$build || !ab_allowed($build))) { flash('error', t('المشروع مش موجود')); redirect(url('ad_builder')); }
 $list = $id ? [] : ab_list($wid);
 
-render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiError, $accErrs, $targets, $build, $list) {
+$abLink = $build && $targets ? ab_relink($wid, $build, $targets) : ($build && !$apiError && !$accErrs ? 'lost' : '');
+render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiError, $accErrs, $targets, $build, $list, $abLink) {
     if (!$z) { no_api_box(); return; }
     if (!$build): ?>
     <div class="space-y-5">
@@ -444,6 +482,14 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     ?>
     <?php
     $others = array_values(array_filter($targets, function ($t) use ($d) { return ab_platform_of((string)($t['conn']['platform'] ?? '')) === (string)$d['platform'] && ($t['conn']['_id'] . '|' . $t['acc']['id']) !== ($d['connId'] . '|' . $d['adAccountId']); }));
+    if ($abLink === 'lost' && !ab_started($build)): $same = array_values(array_filter($targets, function ($t) use ($d) { return ab_platform_of((string)($t['conn']['platform'] ?? '')) === (string)$d['platform'] && (string)($t['acc']['currency'] ?? '') === (string)$d['currency']; })); ?>
+      <div class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert"><b class="block"><?= e(t('حساب الإعلانات المحفوظ في هذه الحملة لم يعد متاحًا')) ?></b>
+        <p class="mt-1"><?= e(t('لذلك لا يعمل البحث عن المدن والاهتمامات. اختر حسابًا متاحًا لإكمال الحملة عليه، أو أعد ربط الحساب.')) ?></p>
+        <?php if ($same): ?><form method="post" action="<?= e(url('ad_builder')) ?>" class="mt-3 flex flex-wrap gap-2" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="relink"><input type="hidden" name="id" value="<?= (int)$build['id'] ?>">
+          <select name="target" class="input flex-1 min-w-[220px]" aria-label="<?= e(t('حساب الإعلانات')) ?>"><?php foreach ($same as $x): ?><option value="<?= e($x['conn']['_id'] . '|' . $x['acc']['id']) ?>"><?= e(($x['acc']['name'] ?? $x['acc']['id']) . ' · ' . $x['acc']['id'] . (($v = ads_target_via($targets, $x)) !== '' ? ' · ' . $v : '')) ?></option><?php endforeach; ?></select>
+          <button class="btn-primary"><?= e(t('استخدم هذا الحساب')) ?></button></form><?php endif; ?>
+        <a class="link inline-block mt-3" href="<?= e(url('connectors')) ?>"><?= e(t('إدارة الحسابات المربوطة')) ?></a></div>
+    <?php endif;
     // النسخة نفسها مابتتنسخش (كانت هتعرض الحساب الأصلي وتعمل عليه حملة مكررة): بنوري رابط للأصل بس
     if (!empty($d['cloneOf'])) { $others = []; ?><p class="mb-3 text-xs text-ink-500"><?= ui_icon('layers', 'w-3.5 h-3.5 inline') ?> <?= e(t('دي نسخة من حملة على حساب تاني.')) ?> <a class="link" href="<?= e(url('ad_builder', ['id' => (int)$d['cloneOf']])) ?>"><?= e(t('افتح الحملة الأصلية')) ?></a></p><?php }
     $copies = $others && can('ads.spend') ? ab_copies((int)ws('id'), (int)$build['id']) : [];
@@ -473,7 +519,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
         'csrf' => csrf_token(), 'url' => url('ad_builder'), 'listUrl' => url('ad_builder'),
         'logoUrl' => ($abLg = function_exists('kb_logo') ? kb_logo((int)ws('id')) : null) ? url('media', ['file' => $abLg['id']]) : '', 'logoOpts' => ab_logo_opts($d),
         'imgProvider' => function_exists('img_provider') ? img_provider() : '',
-        'geoUrl' => url('ad_create', ['ajax' => 1]), 'myCountry' => ws_country(), 'lang' => lang(),
+        'geoUrl' => url('ad_create', ['ajax' => 1]), 'site' => ab_site(), 'myCountry' => ws_country(), 'lang' => lang(),
         'canSpend' => can('ads.spend'), 'kbProducts' => array_values(array_filter(array_map(function ($r) { return trim((string)($r['name'] ?? '')); }, (array)(kb_get((int)ws('id'))['services']['rows'] ?? [])))),
         's' => ab_strings(),
         'cases' => array_values(array_filter((array)require __DIR__ . '/../data/ad_cases.php', function ($x) use ($d) { return $x['p'] === $d['platform']; })),
@@ -483,7 +529,8 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           'dialect' => t('اللهجة'), 'dialects' => ['msa' => t('الفصحى'), 'saudi' => t('سعودية'), 'gulf' => t('خليجية'), 'emirati' => t('إماراتية'), 'kuwaiti' => t('كويتية'), 'egyptian' => t('مصرية'), 'levantine' => t('شامية'), 'maghrebi' => t('مغاربية'), 'white' => t('بيضاء'), 'other' => t('أخرى')], 'dialectOtherPh' => t('اكتب اللهجة أو الأسلوب'),
           'note' => t('الصور والفيديوهات مش بتتعمل هنا: كل إعلان بييجي معاه توجيه فني ووصف صورة جاهز تستخدمه في المصمم أو توليد الصور.'), 'planning' => t('بيحلل السوق ويبني الاستراتيجية والمجموعات…'), 'writing' => t('بيكتب إعلانات المجموعة %s من %s…'),
           'ready' => t('جاهز للمراجعة'), 'empty' => t('الرد رجع فاضي. جرّب تاني.'), 'warm' => t('دافي'), 'cold' => t('بارد'), 'summary' => t('%s مجموعة و%s إعلان'),
-          'artT' => t('التوجيه الفني'), 'concept' => t('الفكرة'), 'composition' => t('التكوين'), 'palette' => t('الألوان'), 'overlay' => t('النص على التصميم'), 'prompt' => t('وصف الصورة لأداة التوليد'), 'copy' => t('نسخ'), 'copied' => t('اتنسخ ✓'), 'design' => t('صمّمه في المصمم'), 'designUrl' => url('designer'), 'miss' => t('لم تجد المنصة %s من عناصر الاستهداف المقترحة. راجع الجمهور قبل الإطلاق.'), 'noPrompt' => t('اكتب وصف الصورة أولًا.'), 'timeout' => t('طال الانتظار. قد يكتمل الفيديو لاحقًا في مكتبة الوسائط.'), 'stop' => t('إغلاق النافذة يوقف كتابة باقي الإعلانات. تغلقها؟'), 'posL' => t('مكان اللوجو %s'), 'x' => t('إغلاق'),
+          'artT' => t('التوجيه الفني'), 'concept' => t('الفكرة'), 'composition' => t('التكوين'), 'palette' => t('الألوان'), 'overlay' => t('النص على التصميم'), 'prompt' => t('وصف الصورة لأداة التوليد'), 'copy' => t('نسخ'), 'copied' => t('اتنسخ ✓'), 'design' => t('صمّمه في المصمم'), 'designUrl' => url('designer'), 'miss' => t('استُبعد %s من العناصر المقترحة لأنها غير موجودة في المنصة.'), 'platErr' => t('رفضت منصة الإعلانات البحث: %s'), 'matching' => t('جارٍ مطابقة الاقتراح مع المنصة...'), 'retry' => t('أعد المحاولة'), 'other' => t('اقتراح آخر'), 'found' => t('موجود في المنصة وسيُطبَّق'), 'dropped' => t('استُبعد لعدم وجوده في المنصة: %s'),
+          'noneFound' => t('لم نجد أيًا من العناصر المقترحة في المنصة. سيُطبَّق المكان والسن والنوع فقط، أو اطلب اقتراحًا آخر.'), 'geoOnly' => t('هذه المنصة تستهدف بالمكان والسن والنوع فقط.'), 'audDone' => t('طُبِّق الجمهور.'), 'briefShort' => t('اكتب الهدف والتفاصيل أولًا.'), 'noPrompt' => t('اكتب وصف الصورة أولًا.'), 'timeout' => t('طال الانتظار. قد يكتمل الفيديو لاحقًا في مكتبة الوسائط.'), 'stop' => t('إغلاق النافذة يوقف كتابة باقي الإعلانات. تغلقها؟'), 'posL' => t('مكان اللوجو %s'), 'x' => t('إغلاق'),
           'gen' => t('ولّد الصورة'), 'genCar' => t('ولّد الكاروسيل (%s صور)'), 'genVidBtn' => t('ولّد الفيديو'), 'genning' => t('جارٍ التوليد… قد يأخذ دقيقة'), 'genVidWait' => t('جارٍ توليد الفيديو… قد يأخذ عدة دقائق، سيبها مفتوحة'), 'genErr' => t('فشل التوليد: %s'), 'genVid' => t('توليد الفيديو من التكاملات (OpenRouter)'), 'regen' => t('أعد التوليد'), 'promptEdit' => t('وصف الصورة (قابل للتعديل)'),
           'logoT' => t('اللوجو على الصورة'), 'logoOn' => t('ركّب اللوجو'), 'logoPos' => t('المكان'), 'logoSize' => t('الحجم'), 'logoOp' => t('الشفافية'), 'logoTint' => t('اللون'), 'logoPlate' => t('خلفية اللوجو'), 'saved' => t('اتحفظ'), 'noLogoKb' => t('لا يوجد لوجو في ملف الشركة.'),
           'tOrig' => t('الأصلي'), 'tWhite' => t('أبيض'), 'tBlack' => t('أسود'), 'pNone' => t('بدون'), 'pLight' => t('فاتحة'), 'pDark' => t('داكنة')],
@@ -499,6 +546,8 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     <script src="assets/ad-builder-launch.js?v=<?= asset_v('assets/ad-builder-launch.js') ?>"></script>
     <script src="assets/ad-builder-ai.js?v=<?= asset_v('assets/ad-builder-ai.js') ?>"></script>
     <script src="assets/ad-builder-pro.js?v=<?= asset_v('assets/ad-builder-pro.js') ?>"></script>
+    <script>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
     <script src="assets/ad-builder-ui.js?v=<?= asset_v('assets/ad-builder-ui.js') ?>"></script>
     <?php if (!empty($_GET['ai'])): ?><script>(function (n) { var t = setInterval(function () { var b = document.getElementById('ab-ai-build'); if (b) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150); })(0);</script><?php endif; ?>
     <?php

@@ -1,0 +1,80 @@
+/* نافذة اختيار التاريخ لصفحات الإعلانات: <input data-dp="start|end" data-dp-from="..."> من نوع date أو datetime-local.
+   الحقل الأصلي يبقى مصدر القيمة ويُطلق input/change. الأيام والساعات الماضية مقفلة، بتوقيت الشركة لا الجهاز. */
+(function () {
+  if (window.DPick) return;
+  var C = window.DPICK || {}, ar = document.documentElement.lang === 'ar', rtl = document.documentElement.dir === 'rtl', loc = ar ? 'ar-EG-u-nu-latn-ca-gregory' : 'en-US';
+  var T = ar ? { now: 'فور التشغيل', none: 'بلا تاريخ نهاية', start: 'اختيار موعد البداية', end: 'اختيار موعد النهاية', time: 'الوقت', hour: 'الساعة', min: 'الدقيقة', ok: 'تأكيد', clearS: 'ابدأ فور التشغيل', clearE: 'بلا نهاية', cancel: 'إلغاء', prev: 'الشهر السابق', next: 'الشهر التالي', today: 'اليوم', tmr: 'غدًا', week: 'بعد أسبوع', d: 'بعد %s يومًا', wk: 'بعد أسبوع', dur: 'مدة الحملة: %s', dur1: 'مدة الحملة: يوم واحد', tz: 'بتوقيت %s', am: 'ص', pm: 'م', past: 'هذا الموعد مضى. اختر موعدًا قادمًا.', before: 'يجب أن تكون النهاية بعد البداية.', from: 'البداية: %s' }
+    : { now: 'As soon as it is turned on', none: 'No end date', start: 'Choose start time', end: 'Choose end time', time: 'Time', hour: 'Hour', min: 'Minute', ok: 'Confirm', clearS: 'Start when turned on', clearE: 'No end date', cancel: 'Cancel', prev: 'Previous month', next: 'Next month', today: 'Today', tmr: 'Tomorrow', week: 'In a week', d: 'After %s days', wk: 'After a week', dur: 'Runs for %s days', dur1: 'Runs for 1 day', tz: '%s time', am: 'AM', pm: 'PM', past: 'This time has passed. Choose a later one.', before: 'The end must be after the start.', from: 'Start: %s' };
+  var DAY = 864e5, t0 = Date.now(), base = parse(C.now) || Date.now();
+  // كل الحساب على وقت الشركة كأنه UTC، فلا يتدخل توقيت الجهاز
+  function parse(v) { var m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d))?/.exec(v || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) : 0; }
+  function now() { return base + (Date.now() - t0); }
+  function out(t, dt) { return new Date(t).toISOString().slice(0, dt ? 16 : 10); }
+  function day(t) { return Math.floor(t / DAY) * DAY; }
+  function f(t, o) { o.timeZone = 'UTC'; return new Intl.DateTimeFormat(loc, o).format(t); }
+  function clock(t) { var d = new Date(t), h = d.getUTCHours(), m = d.getUTCMinutes(); return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + ' ' + (h < 12 ? T.am : T.pm); }
+  function show(t, dt) { return f(t, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) + (dt ? ' · ' + clock(t) : ''); }
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (tag === 'button') e.type = 'button'; return e; }
+  function fire(i) { i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }
+  function other(inp) { var q = inp.dataset.dpFrom; return q ? parse((document.querySelector(q) || {}).value) : 0; }
+
+  function enhance(root) { (root || document).querySelectorAll('input[data-dp]').forEach(function (inp) { if (inp._dp) return; inp._dp = 1;
+    var dt = inp.type === 'datetime-local', end = inp.dataset.dp === 'end', b = el('button', 'dp-btn'), lab = inp.labels && inp.labels[0], nm = lab ? ((lab.querySelector('.label') || lab).textContent.trim()) : (end ? T.end : T.start);
+    b.innerHTML = '<span></span>' + (window.uic ? uic('calendar', 'w-5 h-5') : ''); b.setAttribute('aria-haspopup', 'dialog'); inp.classList.add('abx-hide'); inp.tabIndex = -1; inp.after(b);
+    var paint = function () { var t = parse(inp.value), bad = t && (dt ? t <= now() : t < day(now())); b.firstChild.textContent = t ? show(t, dt) : end ? T.none : T.now; b.classList.toggle('empty', !t); b.classList.toggle('bad', !!bad); b.disabled = inp.disabled; b.setAttribute('aria-label', nm + ': ' + b.firstChild.textContent); };
+    inp.addEventListener('change', paint); inp.addEventListener('input', paint); inp._dpPaint = paint; paint();
+    if (lab) lab.addEventListener('click', function (e) { if (!b.contains(e.target)) { e.preventDefault(); if (!b.disabled) b.focus(); } });
+    b.addEventListener('click', function (e) { e.preventDefault(); open(inp, b, dt, end); }); }); }
+
+  function open(inp, btn, dt, end) {
+    var from = end ? other(inp) : 0, lo = Math.max(now(), from), minDay = day(lo) + (end && !dt && from >= day(now()) ? DAY : !dt && end ? DAY : 0);
+    var val = parse(inp.value); if (val && (dt ? val <= lo : val < minDay)) val = 0;
+    var sel = val || (end ? day(lo) + 7 * DAY + (from ? from % DAY : 23 * 36e5) : dt ? Math.ceil((lo + 6e4) / 36e5) * 36e5 : minDay); if (!dt) sel = day(sel);
+    var cur = day(sel), view = month(sel);
+    function month(t) { var d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); }
+    function add(t, n) { var d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1); }
+    var d = el('dialog', 'dp'); d.setAttribute('aria-label', end ? T.end : T.start);
+    var side = el('div', 'dp-quick'), head = el('div', 'dp-head'), prev = el('button', 'dp-nav', rtl ? '›' : '‹'), next = el('button', 'dp-nav', rtl ? '‹' : '›'), ttl = el('b'), grid = el('div', 'dp-grid'), foot = el('div', 'dp-foot'), info = el('p', 'dp-info'), msg = el('p', 'dp-msg');
+    prev.setAttribute('aria-label', T.prev); next.setAttribute('aria-label', T.next); ttl.setAttribute('aria-live', 'polite'); info.setAttribute('role', 'status'); msg.setAttribute('role', 'alert'); head.append(prev, ttl, next);
+    var tod = sel % DAY, tm = null, hS, mS, pS;
+    if (dt) { tm = el('div', 'dp-time'); tm.append(el('span', '', T.time)); hS = el('select'); mS = el('select'); pS = el('div', 'dp-ap'); hS.setAttribute('aria-label', T.hour); mS.setAttribute('aria-label', T.min);
+      for (var h = 0; h < 24; h++) hS.append(new Option((h % 12 || 12) + ' ' + (h < 12 ? T.am : T.pm), h)); 
+      for (var m = 0; m < 60; m += 15) mS.append(new Option((m < 10 ? '0' : '') + m, m)); var om = Math.floor(tod / 6e4) % 60; if (om % 15) mS.append(new Option((om < 10 ? '0' : '') + om, om));
+      hS.value = Math.floor(tod / 36e5); mS.value = om; tm.append(hS, el('i', '', ':'), mS); hS.onchange = mS.onchange = function () { sel = day(sel) + hS.value * 36e5 + mS.value * 6e4; paint(); }; }
+    function setT(t) { sel = t; cur = day(t); view = month(t); if (dt) { hS.value = Math.floor(t % DAY / 36e5); var mm = Math.floor(t / 6e4) % 60; mS.value = mm; if (mS.value !== String(mm)) { mS.append(new Option(mm, mm)); mS.value = mm; } } paint(); }
+    var today = day(now()), quick = end ? [[T.wk, 7], [T.d.replace('%s', 14), 14], [T.d.replace('%s', 30), 30]].map(function (q) { return [q[0], day(lo) + q[1] * DAY + (dt ? (from ? from % DAY : 23 * 36e5) : 0)]; })
+      : (dt ? [[T.tmr, today + DAY + 9 * 36e5], [T.week, today + 7 * DAY + 9 * 36e5]] : [[T.today, today], [T.tmr, today + DAY], [T.week, today + 7 * DAY]]);
+    quick.forEach(function (q) { var b = el('button', '', q[0]); b.dataset.t = q[1]; b.onclick = function () { setT(q[1]); }; side.append(b); });
+    var clr = el('button', '', end ? T.clearE : T.clearS); clr.onclick = function () { put(''); }; side.append(clr);
+    function err() { if (dt ? sel <= now() : sel < today) return T.past; return end && from && sel <= from ? T.before : ''; }
+    function paint(foc) {
+      ttl.textContent = f(view, { month: 'long', year: 'numeric' }); prev.disabled = add(view, 1) <= minDay; grid.textContent = ''; grid.setAttribute('role', 'grid');
+      var sun = Date.UTC(2023, 0, 1), r = el('div', 'dp-row'); r.setAttribute('role', 'row'); for (var i = 0; i < 7; i++) { var w = el('span', 'dp-wd', f(sun + i * DAY, { weekday: ar ? 'narrow' : 'short' })); w.setAttribute('role', 'columnheader'); w.setAttribute('aria-label', f(sun + i * DAY, { weekday: 'long' })); r.append(w); } grid.append(r);
+      var x = view - new Date(view).getUTCDay() * DAY, last = add(view, 1);
+      while (x < last) { r = el('div', 'dp-row'); r.setAttribute('role', 'row'); for (i = 0; i < 7; i++, x += DAY) { if (x < view || x >= last) { r.append(el('span')); continue; }
+        var b = el('button', 'dp-day', new Date(x).getUTCDate()), on = x === day(sel); b.setAttribute('role', 'gridcell'); b.dataset.d = x; b.disabled = x < minDay; b.tabIndex = x === cur ? 0 : -1; b.setAttribute('aria-label', f(x, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })); b.setAttribute('aria-selected', on);
+        if (on) b.classList.add('on'); if (x === today) b.classList.add('today'); if (end && from && x >= day(from) && x < day(sel)) b.classList.add('in'); r.append(b); } grid.append(r); }
+      if (dt) [].forEach.call(hS.options, function (o) { o.disabled = day(sel) + o.value * 36e5 + 45 * 6e4 <= lo && +o.value !== +hS.value; });
+      [].forEach.call(side.children, function (b) { b.classList.toggle('on', +b.dataset.t === sel); });
+      var e = err(), n = end ? Math.max(1, Math.ceil((sel - (from > now() ? from : dt ? now() : today)) / DAY) + (dt ? 0 : 1)) : 0; msg.textContent = e; ok.disabled = !!e;
+      info.textContent = show(sel, dt) + (n && !e ? ' · ' + (n === 1 ? T.dur1 : T.dur.replace('%s', ar ? (n === 2 ? 'يومان' : n + (n % 100 >= 3 && n % 100 <= 10 ? ' أيام' : ' يومًا')) : n)) : '');
+      if (foc) { var c = grid.querySelector('[data-d="' + cur + '"]'); if (c) c.focus(); } }
+    function put(v) { inp.value = v; d.close(); fire(inp); var o = inp.dataset.dpTo && document.querySelector(inp.dataset.dpTo); // بداية بعد النهاية: نمسح النهاية بدل حفظ موعد مستحيل
+      if (o && v && o.value && parse(o.value) <= parse(v)) { o.value = ''; fire(o); } }
+    prev.onclick = function () { view = add(view, -1); cur = Math.max(minDay, view); paint(); }; next.onclick = function () { view = add(view, 1); cur = view; paint(); };
+    grid.onclick = function (e) { var b = e.target.closest('[data-d]'); if (!b) return; cur = +b.dataset.d; sel = cur + (dt ? hS.value * 36e5 + mS.value * 6e4 : 0);
+      if (dt && sel <= lo && cur === day(lo)) { var nx = Math.ceil((lo + 6e4) / 9e5) * 9e5; if (day(nx) === cur) { setT(nx); paint(true); return; } } paint(true); };
+    grid.onkeydown = function (e) { var k = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[e.key]; if (!k) return; e.preventDefault(); cur = Math.max(minDay, cur + k * DAY); view = month(cur); paint(true); };
+    var ok = el('button', 'btn-primary', T.ok), no = el('button', 'btn-ghost', T.cancel); ok.onclick = function () { if (!err()) put(out(sel, dt)); else paint(); }; no.onclick = function () { d.close(); };
+    foot.append(info, msg, no, ok); var main = el('div', 'dp-main'); main.append(head, grid); if (tm) main.append(tm);
+    main.append(el('p', 'dp-tz', (end && from ? T.from.replace('%s', show(from, dt)) + ' · ' : '') + (C.tz ? T.tz.replace('%s', C.tz) : ''))); var bd = el('div', 'dp-bd'); bd.append(side, main); d.append(bd, foot);
+    document.body.append(d); d.addEventListener('click', function (e) { if (e.target === d) d.close(); }); d.addEventListener('close', function () { d.remove(); var b = document.contains(btn) ? btn : (document.querySelector('[data-p="' + inp.dataset.p + '"]') || {}).nextElementSibling; if (b && b.focus) b.focus(); });
+    paint(); d.showModal(); place(); addEventListener('resize', place); d.addEventListener('close', function () { removeEventListener('resize', place); });
+    function place() { if (innerWidth < 640) { d.style.cssText = ''; return; } var q = btn.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, left = rtl ? q.right - w : q.left, top = q.bottom + 6; if (top + h > innerHeight - 8) top = Math.max(8, q.top - h - 6 > 8 ? q.top - h - 6 : innerHeight - h - 8);
+      d.style.cssText = 'margin:0;inset:auto;left:' + Math.max(8, Math.min(innerWidth - w - 8, left)) + 'px;top:' + top + 'px'; }
+    var c0 = grid.querySelector('[data-d="' + cur + '"]'); if (c0) c0.focus({ preventScroll: true });
+  }
+  window.DPick = { enhance: enhance, now: function (len) { return new Date(now()).toISOString().slice(0, len || 16); } };
+  document.addEventListener('ab:render', function (e) { if (!(e.detail && e.detail.soft)) enhance(); });
+  enhance();
+})();
