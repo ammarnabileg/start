@@ -488,6 +488,12 @@ function ads_create(Zernio $z, array $payload): array
     return $z->request('POST', '/v1/ads/create', [], $payload);
 }
 
+/** إعلان يفتح محادثة واتساب أو ماسنجر أو إنستجرام */
+function ads_messaging(Zernio $z, array $payload): array
+{
+    return $z->request('POST', '/v1/ads/messaging', [], $payload);
+}
+
 /** بحث في خيارات الاستهداف (اهتمامات، أماكن) */
 function ads_targeting_search(Zernio $z, string $accountId, string $q, string $dimension = 'interest', ?string $adAccountId = null): array
 {

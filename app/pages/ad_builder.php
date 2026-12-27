@@ -237,7 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         session_write_close(); $res = [];
         foreach ($plan as $i => $step) {
             if ($step['k'] === 'ad') continue;
-            try { if (isset($step['si'])) $d['adSets'][$step['si']] = ab_public_media($d['adSets'][$step['si']], $z, $wid, (int)$b['id']); $z->request('POST', $step['k'] === 'campaign' ? '/v1/ads/campaigns' : '/v1/ads/create', [], ab_payload($d, $step, [], true)); $res[] = ['i' => $i, 'ok' => true]; }
+            try { if (isset($step['si'])) $d['adSets'][$step['si']] = ab_public_media($d['adSets'][$step['si']], $z, $wid, (int)$b['id']); $z->request('POST', $step['k'] === 'campaign' ? '/v1/ads/campaigns' : ab_create_path($d), [], ab_payload($d, $step, [], true)); $res[] = ['i' => $i, 'ok' => true]; }
             catch (Throwable $ex) { $res[] = ['i' => $i, 'ok' => false, 'error' => ads_err($ex)]; }
         }
         log_activity('ads.builder_validate', (string)$b['id']);
@@ -376,7 +376,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     if (!$build): ?>
     <div class="space-y-5">
       <?php ab_mode_switch('ad_builder'); if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
-      <?php $gl = ab_strings()['goals'] ?? []; $goalIc = ['traffic' => 'pointer', 'engagement' => 'heart', 'awareness' => 'eye', 'video_views' => 'film', 'lead_generation' => 'users', 'conversions' => 'money', 'app_promotion' => 'zap', 'page_likes' => 'star']; ?>
+      <?php $gl = ab_strings()['goals'] ?? []; $goalIc = ['traffic' => 'pointer', 'engagement' => 'heart', 'awareness' => 'eye', 'video_views' => 'film', 'lead_generation' => 'users', 'conversions' => 'money', 'app_promotion' => 'zap', 'page_likes' => 'star', 'messages' => 'chat']; ?>
       <section class="card p-5">
         <div class="ui-head"><div><h2><?= e(t('حملة جديدة')) ?></h2>
           <p><?= e(t('ابني حملة فيها أكتر من مجموعة إعلانية، وفي كل مجموعة أكتر من إعلان. بيتحفظ لوحده، ومش بيتطلق غير بعد مراجعتك وموافقتك.')) ?></p></div></div>

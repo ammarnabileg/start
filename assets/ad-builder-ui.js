@@ -34,7 +34,7 @@
       el.addEventListener('input', mo); mo(); });
     // العمر: شريط بمقبضين
     var mn = ed.querySelector('input[data-p$="targeting.ageMin"]'), mx = ed.querySelector('input[data-p$="targeting.ageMax"]');
-    if (mn && mx && !mn.dataset.rg) { mn.dataset.rg = 1; var lo = +mn.min || 13, hi = +mn.max || 65, box = document.createElement('div'); box.className = 'abx-age';
+    if (mn && mx && !mn.dataset.rg) { mn.dataset.rg = 1; var lo = Math.min(+mn.min || 18, +mn.value || 18), hi = +mn.max || 65, box = document.createElement('div'); box.className = 'abx-age';
       box.innerHTML = '<div class="flex items-center justify-between mb-1"><span class="label !mb-0">' + esc(U.age) + '</span><b data-al></b></div><div class="abx-rg"><i></i><input type="range" min="' + lo + '" max="' + hi + '" data-r="min" aria-label="' + esc(U.from) + '"><input type="range" min="' + lo + '" max="' + hi + '" data-r="max" aria-label="' + esc(U.to) + '"></div>' +
         '<div class="abx-quick">' + [[18, 24], [25, 34], [35, 44], [45, 65], [18, 65]].map(function (r) { return '<button type="button" data-ag="' + r[0] + '-' + r[1] + '">' + r[0] + '-' + r[1] + (r[1] === 65 ? '+' : '') + '</button>'; }).join('') + '</div>';
       var l1 = mn.closest('label'), l2 = mx.closest('label'); box.classList.add('col-span-full'); l1.parentNode.insertBefore(box, l1); l1.classList.add('abx-hide'); l2.classList.add('abx-hide');
