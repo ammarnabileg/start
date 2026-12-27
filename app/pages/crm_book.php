@@ -71,7 +71,7 @@ main{max-width:600px;margin:0 auto;padding:28px 16px 48px}.co{font-size:14px;col
 :is(.slots label:has(input:focus-visible),.day:focus-visible,button:focus-visible){outline:3px solid var(--c);outline-offset:2px}
 input.t,textarea{width:100%;border:1px solid var(--ln);border-radius:10px;padding:11px 12px;font:inherit;font-size:16px;background:var(--sf);color:var(--ink)}input.t:focus,textarea:focus{outline:2px solid var(--c);outline-offset:0;border-color:transparent}[aria-invalid=true]{border-color:var(--er)!important}.two{display:grid;gap:0 12px}@media (min-width:520px){.two{grid-template-columns:1fr 1fr}}
 .go{width:100%;border:0;border-radius:12px;min-height:48px;padding:12px;font:inherit;font-weight:700;color:var(--ci);background:var(--c);cursor:pointer}.go:disabled{opacity:.6;cursor:wait}.err{border:1px solid var(--er);color:var(--er);border-radius:12px;font-size:14px;font-weight:600;padding:10px 14px;margin:0 0 14px}
-.pick{font-size:14px;margin:12px 0 0;font-weight:600}.done{text-align:center;padding:36px 20px}.done svg{width:56px;height:56px;padding:14px;border-radius:50%;background:var(--c);color:var(--ci);margin-bottom:10px}.hp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);top:0}.none{text-align:center;color:var(--mut)}
+.pick{font-size:14px;margin:12px 0 0;font-weight:600}.pick.bad{color:var(--er)}.done{text-align:center;padding:36px 20px}.done svg{width:56px;height:56px;padding:14px;border-radius:50%;background:var(--c);color:var(--ci);margin-bottom:10px}.hp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);top:0}.none{text-align:center;color:var(--mut)}
 @media (prefers-color-scheme:dark){:root{--bg:#0B1511;--sf:#13201A;--ink:#E8EFEA;--mut:#A6B4AC;--ln:#31443A;--er:#fca5a5}}</style></head><body><main>
 <?php if ($co !== ''): ?><p class="co"><?= e($co) ?></p><?php endif; ?>
 <?php if ($done): ?><div class="card done" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><h1><?= e(t('تم حجز موعدك')) ?></h1><p><b><?= e(pub_when($done)) ?></b><br><span class="sub"><?= e(t('بتوقيت %s', $tzn)) ?></span></p><p class="sub"><?= e(t('سنتواصل معك في الموعد. لتغييره أو إلغائه تواصل معنا.')) ?></p></div>
@@ -96,10 +96,10 @@ input.t,textarea{width:100%;border:1px solid var(--ln);border-radius:10px;paddin
     </div>
   </form>
   <script>(function(){var f=document.getElementById('bf'),dy=document.getElementById('days'),pk=document.getElementById('pick'),go=document.getElementById('go'),T=<?= json_encode(['pick' => t('الموعد المختار:'), 'need' => t('اختر موعدًا من القائمة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-function show(){var c=f.querySelector('[name=slot]:checked');pk.textContent=c?T.pick+' '+c.dataset.l:'';}
+function show(){var c=f.querySelector('[name=slot]:checked');pk.classList.remove('bad');pk.textContent=c?T.pick+' '+c.dataset.l:'';}
 dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.setAttribute('aria-pressed',x===d?'true':'false');});f.querySelectorAll('.slots').forEach(function(s){s.hidden=s.dataset.for!==d.dataset.d;});});
 f.addEventListener('change',function(e){if(e.target.name==='slot')show();});show();
-f.addEventListener('submit',function(e){if(!f.querySelector('[name=slot]:checked')){e.preventDefault();pk.textContent=T.need;dy.querySelector('[aria-pressed=true]').focus();return;}if(go.disabled){e.preventDefault();return;}go.disabled=true;});
+f.addEventListener('submit',function(e){if(!f.querySelector('[name=slot]:checked')){e.preventDefault();pk.textContent=T.need;pk.classList.add('bad');dy.scrollIntoView({block:'center'});dy.querySelector('[aria-pressed=true]').focus();return;}if(go.disabled){e.preventDefault();return;}go.disabled=true;});
 window.addEventListener('pageshow',function(){go.disabled=false;});var er=document.getElementById('err');if(er)er.focus();})();</script>
   <?php endif; ?>
 <?php endif; ?>

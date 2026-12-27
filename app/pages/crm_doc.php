@@ -32,9 +32,9 @@ $title = ($isInv ? t('فاتورة') : t('عرض سعر')) . ' ' . $no;
 <html lang="<?= is_rtl() ? 'ar' : 'en' ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?= e($title . ' - ' . $d['lname']) ?></title>
 <style>
 @font-face{font-family:Alexandria;src:url(assets/fonts/alexandria.ttf) format('truetype');font-weight:400 700;font-display:swap}
-:root{--c:<?= e($col) ?>}*{box-sizing:border-box}body{margin:0;background:#EEF6F2;font-family:Alexandria,Tahoma,Arial,sans-serif;color:#081510;font-size:14px}
+:root{--c:<?= e($col) ?>;--ci:<?= function_exists('pub_ink') ? pub_ink($col) : '#fff' ?>}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#EEF6F2;font-family:Alexandria,Tahoma,Arial,sans-serif;color:#081510;font-size:14px}
 .bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px;background:#081510;color:#DDE5E0;font-size:13px}
-.bar button,.bar a{border:0;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer;background:#1B2A24;color:#DDE5E0;text-decoration:none}.bar button,.bar a{min-height:36px}.bar :focus-visible,.sheet button:focus-visible{outline:2px solid #F59E0B;outline-offset:2px}.bar .p{background:var(--c);color:#fff;font-weight:600}
+.bar button,.bar a{border:0;border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer;background:#1B2A24;color:#DDE5E0;text-decoration:none}.bar button,.bar a{min-height:36px}.bar :focus-visible,.sheet button:focus-visible{outline:2px solid #F59E0B;outline-offset:2px}.bar .p{background:var(--c);color:var(--ci);font-weight:600}
 .bar input{width:72px;min-height:36px;border-radius:8px;border:1px solid #2C3A33;background:#0B2217;color:#fff;padding:6px 8px;font:inherit;text-align:center}
 .sheet{max-width:820px;margin:24px auto;background:#fff;border-radius:16px;box-shadow:0 10px 40px -15px rgba(8,21,16,.3);overflow:hidden}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:28px 32px;border-top:6px solid var(--c)}
@@ -46,6 +46,7 @@ table{width:calc(100% - 64px);margin:0 32px;border-collapse:collapse}th{backgrou
 .add{margin:8px 32px 0;border:1px dashed #CCD7D0;background:none;border-radius:10px;padding:6px 12px;color:#424E48;cursor:pointer;font:inherit}
 .tot{margin-block:18px 0;margin-inline:auto 32px;width:300px;max-width:calc(100% - 64px)}.tot div{display:flex;justify-content:space-between;padding:6px 0}.tot .g{border-top:2px solid var(--c);margin-top:4px;padding-top:10px;font-size:18px;font-weight:700;color:var(--c)}
 .ft{padding:22px 32px 28px;color:#5C6862;font-size:12px;white-space:pre-line}
+dialog{border:0;border-radius:16px;padding:22px;max-width:min(380px,calc(100vw - 32px));font:inherit;color:#081510;background:#fff;box-shadow:0 20px 60px rgba(8,21,16,.35)}dialog::backdrop{background:rgba(8,21,16,.5)}dialog p{margin:0 0 18px;font-size:15px;line-height:1.7}dialog div{display:flex;gap:8px;justify-content:flex-end}dialog button{min-height:40px;border-radius:10px;padding:8px 16px;font:inherit;cursor:pointer;border:1px solid #CCD7D0;background:#fff;color:#081510}dialog .d{border-color:#b91c1c;background:#b91c1c;color:#fff;font-weight:600}
 @page{size:A4;margin:12mm}@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr,.tot,.ft{break-inside:avoid}thead{display:table-header-group}[contenteditable]:empty:before{content:none}body{background:#fff}.bar,.x,.add{display:none!important}.sheet{box-shadow:none;margin:0;border-radius:0;max-width:none}td[contenteditable]:hover,span[contenteditable]:hover{background:none;box-shadow:none}}
 @media (max-width:640px){.two{grid-template-columns:1fr}.hd{flex-direction:column}.hd>div{text-align:start!important}.hd,.two{padding-inline:16px}table{width:calc(100% - 16px);margin:0 8px}td,th{padding:8px 4px}.add,.tot{margin-inline:16px}.tot{width:auto;max-width:none}.ft{padding-inline:16px}}
 </style></head><body>
@@ -77,9 +78,10 @@ table{width:calc(100% - 64px);margin:0 32px;border-collapse:collapse}th{backgrou
   <div class="tot"><div><span><?= e(t('المجموع')) ?></span><span id="sub" class="num"></span></div><div><span><?= e(t('الضريبة')) ?> (<span id="taxp"></span>%)</span><span id="taxv" class="num"></span></div><div class="g"><span><?= e(t('الإجمالي المطلوب')) ?></span><span id="grand" class="num"></span></div></div>
   <div class="ft" contenteditable="true" data-k="ft"><?= e($isInv ? t("شكرًا لتعاملك معنا.\nطريقة الدفع: تحويل بنكي.") : t("الأسعار صالحة لمدة 14 يومًا من تاريخ العرض.\nلأي استفسار تواصل معنا.")) ?></div>
 </div>
+<dialog id="rdlg" aria-labelledby="rq"><p id="rq"><?= e(t('هل تريد حذف تعديلاتك واستعادة المستند الأصلي؟')) ?></p><div><button type="button" id="rno"><?= e(t('إلغاء')) ?></button><button type="button" class="d" id="ryes"><?= e(t('استعادة الأصل')) ?></button></div></dialog>
 <script>
 (function () {
-  var C = <?= json_encode(['csrf' => csrf_token(), 'save' => $canSave, 'k' => 'crmdoc-' . $wid . '-' . (int)($_SESSION['uid'] ?? current_user()['id'] ?? 0) . '-' . (int)$d['id'], 't' => $isInv ? 'i' : 'q', 'saved' => t('حُفظ ✓'), 'err' => t('تعذّر الحفظ. حاول مرة أخرى.'), 'bad' => t('راجع الأرقام المظللة: الكمية والسعر والضريبة أرقام موجبة فقط.'), 'ask' => t('هل تريد حذف تعديلاتك واستعادة المستند الأصلي؟')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;
+  var C = <?= json_encode(['csrf' => csrf_token(), 'save' => $canSave, 'k' => 'crmdoc-' . $wid . '-' . (int)($_SESSION['uid'] ?? current_user()['id'] ?? 0) . '-' . (int)$d['id'], 't' => $isInv ? 'i' : 'q', 'saved' => t('حُفظ ✓'), 'err' => t('تعذّر الحفظ. حاول مرة أخرى.'), 'bad' => t('راجع الأرقام المظللة: الكمية والسعر والضريبة أرقام موجبة فقط.')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;
   var $ = function (i) { return document.getElementById(i); }, tb = document.querySelector('#items tbody'), tax = $('tax'), cur = $('cur'), msg = $('msg'), mt, tpl = tb.rows[0].cloneNode(true);
   tpl.cells[0].textContent = ''; tpl.querySelector('[data-q]').textContent = '1'; tpl.querySelector('[data-p]').textContent = '0';
   function say(m) { msg.textContent = m; clearTimeout(mt); mt = setTimeout(function () { msg.textContent = ''; }, 5000); }
@@ -104,7 +106,8 @@ table{width:calc(100% - 64px);margin:0 32px;border-collapse:collapse}th{backgrou
   if (txt) document.querySelectorAll('[data-k]').forEach(function (x) { if (txt[x.dataset.k] != null) x.innerText = txt[x.dataset.k]; });
   if (mny) { tax.value = mny.tax; cur.value = mny.cur; }
   $('reset').hidden = !(rows || txt || mny);
-  $('reset').addEventListener('click', function () { if (!confirm(C.ask)) return; try { ['-rows', '-i', '-q', '-m'].forEach(function (k) { localStorage.removeItem(C.k + k); }); } catch (e) {} location.reload(); });
+  $('reset').addEventListener('click', function () { $('rdlg').showModal(); $('rno').focus(); }); $('rno').addEventListener('click', function () { $('rdlg').close(); });
+  $('ryes').addEventListener('click', function () { try { ['-rows', '-i', '-q', '-m'].forEach(function (k) { localStorage.removeItem(C.k + k); }); } catch (e) {} location.reload(); });
   document.querySelector('.sheet').addEventListener('input', function () { calc(); keep(); });
   tax.addEventListener('input', calc); cur.addEventListener('input', calc);
   document.addEventListener('paste', function (e) { var x = e.target.closest && e.target.closest('[contenteditable]'); if (!x) return; e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(x.matches('td,span') ? /\s*\n\s*/g : /\r/g, x.matches('td,span') ? ' ' : '')); }); // نص فقط: اللصق المنسّق كان يكسر الورقة

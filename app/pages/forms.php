@@ -106,22 +106,24 @@ if ($cur) {
 
 render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp, $st4, $counts, $mgr, $wid, $names, $me) {
     $IC = function ($n) { return ui_icon($n, 'w-4 h-4'); };
-    $TYPES = ['name' => t('الاسم'), 'phone' => t('رقم الجوال'), 'slot' => t('موعد'), 'text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('رقم'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'file' => t('رفع ملف')];
+    $TYPES = ['name' => t('الاسم'), 'phone' => t('رقم الجوال'), 'slot' => t('موعد'), 'text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('قيمة رقمية'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'file' => t('رفع ملف')];
     if (!$cur): ?>
   <header class="ui-head">
     <div><p><?= e(t('أنشئ نماذج بأي أسئلة، وشارك رابطها، واستقبل الردود هنا وفي سجل العملاء.')) ?></p></div>
     <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary"><?= $IC('plus') ?> <?= e(t('نموذج جديد')) ?></button></form>
   </header>
-  <?php if (!$forms): ?><div class="ds-state"><span class="ds-state-ico"><?= ui_icon('file', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('لا توجد نماذج بعد')) ?></b><p class="ds-state-text"><?= e(t('ابدأ نموذجًا فارغًا وأضف أسئلتك: استبيان، تسجيل فعالية، طلب عرض سعر، حجز موعد، أو أي استخدام آخر.')) ?></p></div><?php endif; ?>
+  <?php if (!$forms): ?><div class="ds-state"><span class="ds-state-ico"><?= ui_icon('file', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('لا توجد نماذج بعد')) ?></b><p class="ds-state-text"><?= e(t('ابدأ نموذجًا فارغًا وأضف أسئلتك: استبيان، تسجيل فعالية، طلب عرض سعر، حجز موعد، أو أي استخدام آخر.')) ?></p><form method="post" data-no-ajax class="ds-state-actions"><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary"><?= $IC('plus') ?> <?= e(t('نموذج جديد')) ?></button></form></div><?php endif; ?>
+  <?php if (count($forms) > 6): ?><div class="sl-fbar"><label class="mk-search"><input type="search" id="fm-find" aria-label="<?= e(t('ابحث باسم النموذج أو المالك')) ?>" placeholder="<?= e(t('ابحث باسم النموذج أو المالك')) ?>"></label><span class="text-xs text-ink-500" id="fm-fn" role="status"><?= e(t('عدد النماذج: %s', count($forms))) ?></span></div>
+  <div class="ds-state" id="fm-none" hidden><b class="ds-state-title"><?= e(t('لا توجد نتائج مطابقة.')) ?></b><div class="ds-state-actions"><button type="button" class="btn-ghost" id="fm-clr"><?= e(t('مسح البحث')) ?></button></div></div><?php endif; ?>
   <div class="fm-grid">
     <?php foreach ($forms as $f): $f = frm_norm($f); $u = frm_url($wid, $f['id']); $ce = frm_can_edit($f); $on = (string)($names[(int)$f['owner']] ?? ''); $cr = frm_closed_reason($wid, $f); $go = $ce ? url('forms', ['id' => $f['id']]) : $u; $nw = $ce ? '' : ' target="_blank" rel="noopener"'; ?>
-    <div class="fm-card">
+    <div class="fm-card" data-q="<?= e(mb_strtolower($f['title'] . ' ' . $on)) ?>">
       <a class="fm-cover" href="<?= e($go) ?>"<?= $nw ?> style="--fc:<?= e($f['color']) ?>"><b dir="auto"><?= e($f['title']) ?></b><span><?= e(t('عدد الأسئلة: %s', count($f['q']))) ?></span></a>
       <div class="fm-meta">
         <span class="fm-st <?= $cr === '' ? 'on' : '' ?>"<?= $cr !== '' ? ' title="' . e($cr) . '"' : '' ?>><i></i><?= e($cr === '' ? t('يستقبل الردود') : ($f['on'] ? t('مغلق') : t('متوقف'))) ?></span>
-        <span class="fm-n"><small><?= e(t('الردود')) ?></small> <?= number_format((int)($counts[$f['id']] ?? 0)) ?></span>
+        <?php if ($ce): ?><a class="fm-n sl-n" href="<?= e($go) ?>#fm-res"><small><?= e(t('الردود')) ?></small> <?= number_format((int)($counts[$f['id']] ?? 0)) ?></a><?php else: ?><span class="fm-n"><small><?= e(t('الردود')) ?></small> <?= number_format((int)($counts[$f['id']] ?? 0)) ?></span><?php endif; ?>
       </div>
-      <div class="fm-own"><span class="fm-qr" data-qr="<?= e($u) ?>" role="img" aria-label="<?= e(t('رمز QR لنموذج %s', $f['title'])) ?>"></span><div><small><?= e(t('المالك')) ?></small><b><?= e($on !== '' ? $on : t('غير محدد')) ?></b><small><?= e(t('آخر تعديل: %s', fmt_date(gmdate('c', (int)$f['updated']), 'Y-m-d'))) ?></small></div></div>
+      <div class="fm-own"><span class="fm-qr" data-qr="<?= e($u) ?>" role="img" aria-label="<?= e(t('رمز QR لنموذج %s', $f['title'])) ?>"></span><div><small><?= e(t('المالك')) ?></small><b><?= e($on !== '' ? $on : t('غير محدد')) ?></b><small><?= e(t('آخر تعديل: %s', fmt_date(gmdate('c', (int)$f['updated']), 'd/m/Y'))) ?></small></div></div>
       <div class="fm-acts">
         <?php if ($ce): ?><a class="btn-ghost !py-1 !text-xs" href="<?= e($go) ?>"><?= e(t('تعديل')) ?></a><?php endif; ?>
         <button type="button" class="btn-ghost !py-1 !text-xs" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button>
@@ -156,7 +158,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
         <textarea name="desc" class="fm-desc" dir="auto" aria-label="<?= e(t('وصف النموذج (اختياري)')) ?>" rows="2" maxlength="1500" placeholder="<?= e(t('وصف النموذج (اختياري)')) ?>"><?= e($f['desc']) ?></textarea>
       </div>
       <div id="fm-qs" class="fm-qs" role="tabpanel" aria-labelledby="tab-fm-qs"></div>
-      <?php if (true): ?><div class="fm-addrow"><?php foreach (['name', 'phone', 'slot', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'email', 'file'] as $tk): $pre = in_array($tk, ['name', 'phone', 'slot'], true); ?><button type="button" data-add="<?= $tk ?>"<?= $pre ? ' class="fm-pre" title="' . e(t('سؤال جاهز بإعداد مسبق')) . '"' : '' ?>><?= $IC('plus') ?> <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
+      <div class="fm-addrow" role="group" aria-label="<?= e(t('إضافة سؤال')) ?>"><?php foreach (['name', 'phone', 'slot', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'email', 'file'] as $tk): $pre = in_array($tk, ['name', 'phone', 'slot'], true); ?><button type="button" data-add="<?= $tk ?>"<?= $pre ? ' class="fm-pre" title="' . e(t('سؤال جاهز بإعداد مسبق')) . '"' : '' ?>><?= $IC('plus') ?> <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div>
 
       <section id="fm-set" class="fs-wrap" role="tabpanel" aria-labelledby="tab-fm-set" hidden>
         <?php $isMgr = can('crm.manage') || is_ws_owner(); $own = (string)($names[(int)$f['owner']] ?? '');
@@ -166,7 +168,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
           <div class="fs-qr"><span class="fm-qr fm-qr-lg" data-qr="<?= e($u) ?>" role="img" aria-label="<?= e(t('رمز QR للنموذج')) ?>"></span></div>
           <div class="fs-sh">
             <div class="fs-hd"><span class="fs-ic"><?= $SV('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>') ?></span><div><b><?= e(t('المشاركة')) ?></b><small><?= e(t('شارك الرابط أو اطبع رمز QR ليصل الناس إلى النموذج مباشرة.')) ?></small></div>
-              <span class="fs-pill <?= $f['on'] ? 'on' : '' ?>"><i></i><?= e($f['on'] ? t('يستقبل الردود') : t('متوقف')) ?></span></div>
+              <span class="fs-pill <?= $f['on'] ? 'on' : '' ?>" data-on="<?= e(t('يستقبل الردود')) ?>" data-off="<?= e(t('متوقف')) ?>"><i></i><span><?= e($f['on'] ? t('يستقبل الردود') : t('متوقف')) ?></span></span></div>
             <div class="fs-url"><code dir="ltr"><?= e($u) ?></code><button type="button" class="fs-btn fs-pri" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button></div>
             <div class="fs-acts"><button type="button" class="fs-btn" data-qrdl="<?= e($f['title']) ?>"><?= e(t('تنزيل QR')) ?></button><a class="fs-btn" href="<?= e($u) ?>" target="_blank" rel="noopener"><?= e(t('فتح النموذج')) ?></a>
               <a class="fs-btn" href="https://wa.me/?text=<?= rawurlencode($f['title'] . ' ' . $u) ?>" target="_blank" rel="noopener"><?= e(t('مشاركة عبر واتساب')) ?></a>

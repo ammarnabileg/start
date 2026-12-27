@@ -44,7 +44,7 @@ render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $
     }; ?>
   <div class="bf">
   <header class="ui-head">
-    <div><h2><?= e($greet . ($fname ? '، ' . $fname : '')) ?></h2>
+    <div><h2><?= e($greet . ($fname ? (lang() === 'ar' ? '، ' : ', ') . $fname : '')) ?></h2>
       <p><?= e(is_rtl() ? fmt_date_loc($dn = new DateTime('now', new DateTimeZone(site_timezone())), 'D') . '، ' . $dn->format('j') . ' ' . fmt_date_loc($dn, 'M') . ' ' . $dn->format('Y') : fmt_date(gmdate('Y-m-d H:i:s'), 'l, j F Y')) ?> · <?= e(!$B ? t('تعذّر تحميل الموجز الآن.') : ($B['count'] ? t('عدد البنود التي تحتاج إلى متابعة اليوم: %s. ابدأ بالأهم.', number_format($B['count'])) : t('لا شيء عاجل اليوم.'))) ?></p></div>
   </header>
   <?php if ($canAll): ?><nav class="ui-tabs" aria-label="<?= e(t('نطاق العرض')) ?>"><a href="<?= e(url('crm_brief', ['scope' => 'me'])) ?>"<?= !$scopeAll ? ' class="on" aria-current="page"' : '' ?>><?= e(t('عملائي')) ?></a><a href="<?= e(url('crm_brief', ['scope' => 'all'])) ?>"<?= $scopeAll ? ' class="on" aria-current="page"' : '' ?>><?= e(t('الشركة كلها')) ?></a></nav><?php endif; ?>
@@ -52,11 +52,11 @@ render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $
   <div class="ds-state ds-state--error" role="alert"><span class="ds-state-ico"><?= ui_icon('alert', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('تعذّر تحميل الموجز')) ?></b><p class="ds-state-text"><?= e(t('حدث خطأ أثناء قراءة بيانات العملاء. حاول مرة أخرى بعد قليل.')) ?></p><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('crm_brief', $scopeAll ? ['scope' => 'all'] : [])) ?>"><?= e(t('إعادة المحاولة')) ?></a></div></div>
   </div><?php return; endif;
     $f = function ($v) { return $v === null ? '—' : number_format($v); }; ?>
-  <div class="ui-kpis">
+  <div class="ui-kpis sl-k6">
     <a href="#bf-meet" class="ui-kpi"><b><?= $f($T['meetings']) ?></b><span><?= e(t('اجتماعات اليوم')) ?></span></a>
     <a href="#bf-late" class="ui-kpi"><b class="<?= $nO ? 'text-red-600' : '' ?>"><?= $f($nO) ?></b><span><?= e(t('متابعات ومهام متأخرة')) ?></span></a>
     <a href="#bf-stuck" class="ui-kpi"><b><?= $f($T['stuck']) ?></b><span><?= e(t('صفقات متوقفة')) ?></span></a>
-    <a href="<?= e(url('prospects')) ?>" class="ui-kpi"><b><?= $f($xtra['new']) ?></b><span><?= e(t('عملاء جدد اليوم')) ?></span></a>
+    <a href="<?= e(url('prospects', ['from' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d')])) ?>" class="ui-kpi"><b><?= $f($xtra['new']) ?></b><span><?= e(t('عملاء جدد اليوم')) ?></span></a>
     <a href="<?= e(url('forms')) ?>" class="ui-kpi"><b><?= $f($xtra['forms']) ?></b><span><?= e(t('ردود النماذج اليوم')) ?></span></a>
     <div class="ui-kpi"><b><bdi><?= e($xtra['pipe'] === null ? '—' : $cur($xtra['pipe'])) ?></bdi></b><span><?= e(t('قيمة الصفقات المفتوحة')) ?></span></div>
   </div>

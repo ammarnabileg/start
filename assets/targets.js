@@ -10,7 +10,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function ic(n, c) { return window.uic ? uic(n, c || 'w-4 h-4') : ''; }
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
-  function ask(m) { return window.fxAsk ? fxAsk(m, { danger: true, ok: L.rm }) : Promise.resolve(confirm(m)); }
+  function ask(m) { return fxAsk(m, { danger: true, ok: L.rm }); }
   function fmt(s) { var a = [].slice.call(arguments, 1); return s.replace(/%s/g, function () { return a.shift(); }); }
   // الرد دائمًا كائن: أي عطل في الشبكة أو الخادم يصبح {ok:false,error}
   function read(p) { return p.then(function (r) { return r.json(); }).then(function (j) { return j && typeof j === 'object' ? j : { ok: false, error: L.err }; }).catch(function () { return { ok: false, error: L.err }; }); }
@@ -29,22 +29,34 @@
   var fpop = $('tg-fpop'), fbtn = $('tg-fbtn'), fn = $('tg-fn');
   function pop(on) { fpop.classList.toggle('hidden', !on); fbtn.setAttribute('aria-expanded', on); }
   fbtn.addEventListener('click', function (e) { e.stopPropagation(); pop(fpop.classList.contains('hidden')); });
-  fpop.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); pop(false); fbtn.focus(); } });
+  fpop.parentNode.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !fpop.classList.contains('hidden')) { e.stopPropagation(); pop(false); fbtn.focus(); } });
   if (!docBound) { docBound = true; document.addEventListener('click', function (e) { var fp = $('tg-fpop'), b = $('tg-fbtn'); if (fp && !fp.contains(e.target)) { fp.classList.add('hidden'); if (b) b.setAttribute('aria-expanded', 'false'); } }); }
   function fchg() { var n = [F.ind.value, F.cty.value, F.st.value, F.ppl.checked].filter(Boolean).length; fn.textContent = n; fn.classList.toggle('hidden', !n); mk.apply(); }
   [F.ind, F.cty, F.st, F.ppl].forEach(function (x) { x.addEventListener('change', fchg); });
-  $('tf-reset').addEventListener('click', function () { F.ind.value = F.cty.value = F.st.value = ''; F.ppl.checked = false; fchg(); });
+  function fclear() { F.ind.value = F.cty.value = F.st.value = ''; F.ppl.checked = false; fchg(); }
+  $('tf-reset').addEventListener('click', fclear);
+  // الحالة الفارغة: مسح البحث والبطاقة والتصفية معًا، أو الانتقال إلى إضافة أول شركة
+  root.querySelector('[data-tg-clear]').addEventListener('click', function () { var q = root.querySelector('[data-mk-q]'), all = root.querySelector('[data-mk-stat="_all"]'); q.value = ''; if (all) all.click(); fclear(); q.focus(); });
+  root.querySelector('[data-tg-first]').addEventListener('click', function () { var i = root.querySelector('#tg-add [name=q]'); i.scrollIntoView({ block: 'center' }); i.focus(); });
+  // أرقام البطاقات والمصادر تتبع الصفوف بعد كل إزالة أو إكمال أو إضافة شخص
+  function recount() {
+    var rs = mk.rows(); root.querySelectorAll('[data-mk-stat]').forEach(function (b) { var t = (b.dataset.mkTest || '').split('|').map(function (c) { return c.split('='); }), n = rs.filter(function (r) { return !b.dataset.mkTest || t.some(function (p) { return r.getAttribute('data-' + p[0]) === p[1]; }); }).length, el = b.querySelector('b'); if (el) el.textContent = n.toLocaleString('en-US'); });
+    var none = !rs.length; root.classList.toggle('sl-none', none); root.querySelector('[data-tg-first]').hidden = !none; root.querySelector('[data-tg-clear]').hidden = none;
+  }
+  function addPpl(id, p) { var r = rowOf(id); if (!r) return; var n = (+r.getAttribute('data-s-ppl') || 0) + 1, c = r.querySelector('[data-c=ppl]'); r.setAttribute('data-s-ppl', n); c.classList.remove('sl-nil'); c.querySelector('b').textContent = n; if (p.phone) c.querySelector('[data-h=phone]').hidden = false; if (p.email) c.querySelector('[data-h=mail]').hidden = false; if (p.phone || p.email) r.dataset.reach = '1'; recount(); }
   list.addEventListener('click', function (e) { var b = e.target.closest('[data-open-co]'); if (b) open(b.closest('[data-mk-row]').dataset.id); });
 
   // إكمال البيانات
   function paintRow(r, c) {
-    var d = r.dataset; d.name = c.name; d.industry = c.industry; d.ind = (c.industry || '').toLowerCase(); d.cty = (c.country || '').toLowerCase(); d.emp = c.employees || 0; d.loc = c.loc; d.logo = c.logo; d.bare = c.industry ? '0' : '1';
+    var d = r.dataset; d.name = c.name; d.industry = c.industry; d.ind = (c.industry || '').toLowerCase(); d.cty = c.cty || ''; d.emp = c.employees || 0; d.loc = c.loc; d.logo = c.logo; d.bare = c.industry ? '0' : '1';
     d.linkedin = c.linkedin; d.phone = c.phone; d.about = c.about;
     d.sub = [c.industry, c.loc, c.employees ? Number(c.employees).toLocaleString('en-US') + ' ' + L.emp : ''].filter(Boolean).join(' · ');
-    r.querySelector('[data-c=ind]').textContent = c.industry || '-'; r.querySelector('[data-c=emp]').textContent = c.employees ? Number(c.employees).toLocaleString('en-US') : '-'; r.querySelector('[data-c=loc]').textContent = c.loc || '-';
-    r.querySelector('[data-nm]').textContent = c.name; r.setAttribute('data-s-name', c.name.toLowerCase()); r.setAttribute('data-s-ind', d.ind); r.setAttribute('data-s-emp', d.emp); r.setAttribute('data-s-loc', (c.loc || '').toLowerCase());
+    var put = function (k, v) { var x = r.querySelector('[data-c=' + k + ']'); x.textContent = v || '-'; if (k !== 'emp') x.title = v || ''; x.classList.toggle('sl-nil', !v); };
+    put('ind', c.industry); put('emp', c.employees ? Number(c.employees).toLocaleString('en-US') : ''); put('loc', c.loc);
+    [[F.ind, d.ind, c.industry], [F.cty, d.cty, c.ctyn]].forEach(function (o) { if (o[1] && ![].some.call(o[0].options, function (x) { return x.value === o[1]; })) o[0].add(new Option(o[2] || o[1], o[1])); });
+    r.querySelector('[data-nm]').textContent = c.name; r.querySelector('[data-nm]').title = c.name; r.setAttribute('data-s-name', c.name.toLowerCase()); r.setAttribute('data-s-ind', d.ind); r.setAttribute('data-s-emp', d.emp); r.setAttribute('data-s-loc', (c.loc || '').toLowerCase());
     logo(r.querySelector('.mk-av'), c.logo, c.name);
-    d.q = (c.name + ' ' + (d.domain || '') + ' ' + (c.industry || '') + ' ' + (c.loc || '')).toLowerCase();
+    d.q = (c.name + ' ' + (d.domain || '') + ' ' + (c.industry || '') + ' ' + (c.loc || '')).toLowerCase(); recount();
   }
   function enrich(id) { return post({ action: 'enrich', id: id }).then(function (j) { var r = rowOf(id); if (j.ok && r) paintRow(r, j.co); return j; }); }
   function enrichMsg(j) { if (!j.ok) return toast(j.error || L.err, 'error'); toast(j.changed ? L.enDone : (L.enNone + (L.enApollo ? ' ' + L.enApollo : '')), j.changed ? 'success' : 'info'); }
@@ -62,14 +74,15 @@
     })(); });
   $('tg-csv').addEventListener('click', function () {
     var s = mk.selected(); if (!s.length) return; var q = function (v) { v = String(v == null ? '' : v); if (/^\s*[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var lines = [L.csv.map(q).join(',')].concat(s.map(function (r) { var d = r.dataset; return [d.name, d.domain, d.industry, d.emp > 0 ? d.emp : '', d.loc, r.getAttribute('data-s-ppl'), d.stt, d.srct].map(q).join(','); }));
+    var lines = [L.csv.map(q).join(',')].concat(s.map(function (r) { var d = r.dataset; return [d.name, d.domain, d.industry, d.emp > 0 ? d.emp : '', d.loc, r.getAttribute('data-s-ppl'), d.stt, d.srct, d.deal].map(q).join(','); }));
     var a = document.createElement('a'), u = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = 'target-companies.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); });
 
   // الإزالة والاستعادة
+  function gone(id, name) { var g = $('tg-gone'); if (!g) return; var li = document.createElement('li'), s = g.querySelector('summary'); li.className = 'flex items-center gap-2 text-sm'; li.innerHTML = '<span class="me-auto min-w-0 truncate" dir="auto">' + esc(name) + '</span><button type="button" class="btn-ghost !py-1 !text-xs" data-back="' + (+id) + '">' + esc(L.back) + '</button>'; g.querySelector('ul').prepend(li); g.hidden = false; s.textContent = fmt(s.dataset.t, g.querySelectorAll('li').length); }
   function rm(ids, msg) {
     return ask(msg).then(function (yes) { if (!yes) return false; var ok = 0, i = 0;
-      return new Promise(function (done) { (function next() { if (i >= ids.length) return done(); var id = ids[i++]; post({ action: 'remove', id: id }).then(function (j) { if (j.ok) { ok++; var r = rowOf(id); if (r) mk.remove(r); } next(); }); })(); })
-        .then(function () { if (ok === ids.length) toast(fmt(L.rmDone, ok)); else toast(fmt(L.rmFail, ok, ids.length - ok), 'error'); return ok === ids.length; }); });
+      return new Promise(function (done) { (function next() { if (i >= ids.length) return done(); var id = ids[i++]; post({ action: 'remove', id: id }).then(function (j) { if (j.ok) { ok++; var r = rowOf(id); if (r) { gone(id, r.dataset.name); mk.remove(r); } } next(); }); })(); })
+        .then(function () { recount(); if (ok === ids.length) toast(fmt(L.rmDone, ok)); else toast(fmt(L.rmFail, ok, ids.length - ok), 'error'); return ok === ids.length; }); });
   }
   root.addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (b) { rm([b.closest('[data-mk-row]').dataset.id], L.confirmRm); return; }
     var k = e.target.closest('[data-back]'); if (!k || k.disabled) return; k.disabled = true; post({ action: 'restore', id: k.dataset.back }).then(function (j) { if (j.ok) location.href = C.url; else { k.disabled = false; toast(j.error || L.err, 'error'); } }); });
@@ -133,7 +146,7 @@
     if (d.domain) { site.href = 'https://' + d.domain; site.textContent = d.domain; } site.classList.toggle('hidden', !d.domain);
     var cells = [[L.iInd, d.industry], [L.iEmp, d.emp > 0 ? Number(d.emp).toLocaleString('en-US') : ''], [L.iLoc, d.loc], [L.iPhone, d.phone ? '<a dir="ltr" class="link" href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a>' : '', 1],
       [L.iIn, li ? '<a class="link" target="_blank" rel="noopener noreferrer" href="' + esc(li) + '">' + esc(L.iInOpen) + '</a>' : '', 1]];
-    box.innerHTML = cells.map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 truncate">' + (x[1] ? (x[2] ? x[1] : esc(x[1])) : '<span class="text-ink-400">-</span>') + '</dd></div>'; }).join('');
+    box.innerHTML = cells.map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 break-words" dir="auto">' + (x[1] ? (x[2] ? x[1] : esc(x[1])) : '<span class="text-ink-400">-</span>') + '</dd></div>'; }).join('');
     $('tg-dom').classList.toggle('hidden', !!d.domain);
     ab.textContent = d.about || ''; ab.classList.toggle('hidden', !d.about); $('tg-enrich').classList.toggle('hidden', !d.domain);
   }
@@ -141,12 +154,12 @@
   $('tg-enrich').addEventListener('click', function () { var b = this, id = cur, sp = b.querySelector('span'), old = sp.textContent; if (b.disabled) return; b.disabled = true; sp.textContent = L.enOne;
     enrich(id).then(function (j) { b.disabled = false; sp.textContent = old; enrichMsg(j); if (j.ok) refresh(id); }); });
   $('tg-dom').addEventListener('submit', function (e) { e.preventDefault(); var f = this, b = f.querySelector('button'), id = cur; if (b.disabled) return; b.disabled = true;
-    post({ action: 'domain', id: id, domain: f.elements.domain.value }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); var r = rowOf(id); if (r) r.dataset.domain = j.domain; f.reset(); toast(L.domDone); if (cur === id) open(id);
+    post({ action: 'domain', id: id, domain: f.elements.domain.value }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); var r = rowOf(id); if (r) { r.dataset.domain = j.domain; r.querySelector('[data-c=dom]').textContent = j.domain; r.querySelector('[data-enrich]').hidden = false; var s = r.querySelector('[data-site]'); s.hidden = false; s.href = 'https://' + j.domain; r.dataset.q += ' ' + j.domain; } f.reset(); toast(L.domDone); if (cur === id) open(id);
       enrich(id).then(function (k) { if (k.ok) refresh(id); }); }); });
   var addp = $('tg-addp'), pf = addp.querySelector('form');
   pf.addEventListener('submit', function (e) { e.preventDefault(); var b = pf.querySelector('button'), id = cur, o = { action: 'person', id: id }; if (b.disabled) return; ['name', 'title', 'phone', 'email'].forEach(function (k) { o[k] = pf.elements[k].value.trim(); });
     if (!o.phone && !o.email) { toast(L.ppl, 'error'); pf.elements.phone.focus(); return; } b.disabled = true;
-    post(o).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); toast(j.merged ? L.pMerged : L.pAdded); pf.reset(); addp.open = false; if (cur === id) addKnown(j.person); }); });
+    post(o).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); toast(j.merged ? L.pMerged : L.pAdded); if (!known.querySelector('[data-lid="' + (+j.person.id || 0) + '"]') || cur !== id) addPpl(id, j.person); pf.reset(); addp.open = false; if (cur === id) addKnown(j.person); }); });
   function renderAp(a, append) {
     var end = function (h) { ap.innerHTML = h; more.classList.add('hidden'); };
     if (!C.apollo || !a) return end('<p class="text-sm text-ink-500">' + esc(L.noApollo) + ' <a class="link" href="' + esc(C.connectUrl) + '">' + esc(L.goConn) + '</a></p>');
@@ -163,7 +176,7 @@
     var b = e.target.closest('[data-reveal]'); if (!b || b.disabled) return; var row = b.closest('[data-pid]'), id = cur, html = b.innerHTML; b.disabled = true; b.textContent = L.busy;
     post({ action: 'reveal', id: id, pid: row.dataset.pid }).then(function (j) {
       if (!j.ok) { b.disabled = false; b.innerHTML = html; return toast(j.error || L.err, 'error'); }
-      if (cur !== id) return; row.remove(); addKnown(j.person);
+      addPpl(id, j.person); if (cur !== id) return; row.remove(); addKnown(j.person);
       var n = known.firstElementChild; n.classList.add('bg-lime-50'); setTimeout(function () { n.classList.remove('bg-lime-50'); }, 1500);
     });
   });

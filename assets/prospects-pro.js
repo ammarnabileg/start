@@ -14,7 +14,7 @@
   function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if ((e.target === d && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(d.getBoundingClientRect())) || e.target.closest('[data-close]')) d.close(); }); return d; }
   var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#A52E3B', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
-  function num(v) { return Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 }); }
+  function num(v) { return Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
 
   /* ---------- لوحة المراحل ---------- */
   var board = $('pr-board'), table = root.querySelector('.mk-table'), view = 'list';
@@ -112,7 +112,7 @@
   function ids() { return list.selected().map(function (r) { return jd(r).id; }); }
   if ($('pb-enrich')) $('pb-enrich').addEventListener('click', function () { var s = ids(), b = this; if (!s.length) return; b.disabled = true; b.classList.add('pd-busy');
     var n0 = Math.min(25, s.length), off = function () { b.disabled = false; b.classList.remove('pd-busy'); };
-    (window.fxAsk ? fxAsk(L.revAsk.replace('%s', n0)) : Promise.resolve(confirm(L.revAsk.replace('%s', n0)))).then(function (ok) { if (ok === false || ok === null) return off();
+    fxAsk(L.revAsk.replace('%s', n0)).then(function (ok) { if (ok === false || ok === null) return off();
       return LP.bulk(s.slice(0, 25), 'enrich', {}).then(function (j) { off(); if (!j.ok) return toast(j.error || L.err, 'error');
         toast(T.enriched.replace('%s', j.done) + (s.length > 25 ? ' ' + L.revOver : '') + (j.error ? ' ' + j.error : ''), j.error ? 'info' : 'success'); setTimeout(function () { location.reload(); }, 1800); }); }).catch(function () { off(); no(); }); });
   var sq = $('pr-seq') ? dlg('pr-seq') : null, seqPick = null;

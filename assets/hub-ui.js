@@ -7,7 +7,7 @@
   function f(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.shift(); }); }
   function num(v) { return (+v || 0).toLocaleString('en-US'); }
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
-  function ask(m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promise.resolve(confirm(m)); }
+  function ask(m, o) { return fxAsk(m, o || {}); }
   function send(u, d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); Object.keys(d).forEach(function (k) { [].concat(d[k]).forEach(function (v) { fd.append(k, v); }); });
     return fetch(u, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-Token': X.csrf } }).then(function (r) { return r.text(); }).then(function (t) { var i = t.indexOf('{'); if (i < 0) throw new Error('bad'); return JSON.parse(t.slice(i)); }); }
   function api(d) { return send(X.api, d); }
@@ -38,7 +38,7 @@
   /* ---------- الالتقاط من الرسائل ---------- */
   B.auto = function (body) { body.innerHTML = '<div class="hx-card space-y-4">' + sw('on', X.auto, T.autoT, T.autoD) + '<div><b class="hx-l">' + esc(T.ctaT) + '</b><p class="hx-d">' + esc(T.ctaD) + '</p>' + chips('cta', X.cta || [], T.ctaT) + '</div><div class="hx-demo"><small>' + esc(T.demo) + '</small><p></p></div></div>';
     var on = body.querySelector('[name=on]'), box = body.querySelector('[data-chips]'), demo = body.querySelector('.hx-demo p');
-    var paint = function () { var w = chipVals(box); demo.innerHTML = esc(T.demoMsg).replace(/\{w\}/g, function () { return '<mark>' + esc(w[0] || '…') + '</mark>'; }) + ' ← <b class="text-lime-700">' + esc(T.captured) + '</b>'; }; paint();
+    var paint = function () { var w = chipVals(box); demo.innerHTML = esc(T.demoMsg).replace(/\{w\}/g, function () { return '<mark>' + esc(w[0] || '…') + '</mark>'; }) + (document.documentElement.dir === 'rtl' ? ' ← ' : ' → ') + '<b class="text-lime-700">' + esc(T.captured) + '</b>'; }; paint();
     on.addEventListener('change', function () { var v = on.checked; save(on, function () { return api({ action: 'auto_capture', on: v ? 1 : '' }); }, function (j) { X.auto = v; B.mark('auto', v ? 1 : 0); toast(v ? f(T.autoOn, j.n || 0) : T.saved); }, '').then(function (ok) { if (!ok) on.checked = !v; }); });
     var tm, seq = 0; box.addEventListener('change', function () { paint(); clearTimeout(tm); tm = setTimeout(function () { var me = ++seq; api({ action: 'cta_save', words: chipVals(box).join(', ') }).then(function (j) { if (me !== seq) return; if (!j.ok) return toast(j.error || T.err, 'error');
       X.cta = j.words || []; toast(T.saved); if (!chipVals(box).length) { box.querySelector('input').insertAdjacentHTML('beforebegin', X.cta.map(chip).join('')); paint(); } }, function () { toast(T.err, 'error'); }); }, 600); }); };

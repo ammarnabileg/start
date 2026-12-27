@@ -2,7 +2,7 @@
 (function () {
   var C = window.CAP || {}, HX = window.HubX || {}, $ = function (s, r) { return (r || document).querySelector(s); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function note(m, k) { if (window.fxToast) fxToast(m, k || 'error'); else alert(m); }
+  function note(m, k) { if (window.fxToast) fxToast(m, k || 'error'); }
   function post(d) { var fd = d instanceof FormData ? d : new FormData(); if (d !== fd) Object.keys(d).forEach(function (k) { fd.append(k, d[k]); }); fd.set('_csrf', C.csrf); fd.set('ajax', '1');
     return fetch(C.self, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-Token': C.csrf } }).then(function (r) { return r.text(); }).then(function (t) { var i = t.indexOf('{'); if (i < 0) throw new Error('bad'); return JSON.parse(t.slice(i)); }); }
   /** زر واحد يعمل مرة واحدة، والخطأ يظهر برسالته */
@@ -32,7 +32,11 @@
   });
   if (f) f.addEventListener('submit', function (e) { e.preventDefault(); run(e.submitter || f.querySelector('button.btn-primary'), new FormData(f), function (j) { return again('lp', j.msg); }); });
   var wf = $('#wa-form');
-  if (wf) wf.addEventListener('submit', function (e) { e.preventDefault(); run($('#wa-go'), { action: 'wa_make', phone: $('#wa-ph').value, msg: $('#wa-msg').value, label: $('#wa-lb').value }, function (j) { $('#wa-out').innerHTML = (j.dup ? '<p class="text-xs text-ink-500 mb-1">' + esc(C.dup) + '</p>' : '') + linkRow(j.short); }); });
+  if (wf) wf.addEventListener('submit', function (e) { e.preventDefault(); run($('#wa-go'), { action: 'wa_make', phone: $('#wa-ph').value, msg: $('#wa-msg').value, label: $('#wa-lb').value }, function (j) { $('#wa-out').innerHTML = (j.dup ? '<p class="text-xs text-ink-500 mb-1">' + esc(C.dup) + '</p>' : '') + linkRow(j.short);
+    if (j.dup) return; var sec = $('#wa'), old = sec.querySelector('.cap-row'), box = old ? old.parentNode : sec.querySelector('[data-wa-list]'), em = sec.querySelector('.ds-state'); // الرابط الجديد يظهر في القائمة فورًا، لا بعد تحديث الصفحة
+    if (!box) { box = document.createElement('div'); box.className = 'mt-3 divide-y divide-ink-100 text-sm'; box.setAttribute('data-wa-list', ''); sec.appendChild(box); } if (em) em.remove();
+    var nm = $('#wa-lb').value.trim() || j.short, r = document.createElement('div'); r.className = 'cap-row flex flex-wrap items-center gap-2 py-2'; r.innerHTML = '<span class="flex-1 min-w-[140px] truncate" dir="auto">' + esc(nm) + '</span><span class="text-xs text-ink-500">' + esc(String(C.hits).replace('%s', '0')) + '</span><button type="button" class="btn-ghost !py-1 !text-xs" data-copy="' + esc(j.short) + '">' + esc(C.copy) + '</button><button type="button" class="btn-ghost !py-1 !text-xs" data-qr="' + esc(j.short) + '" data-qrn="' + esc(nm) + '">QR</button>';
+    box.insertBefore(r, box.firstChild); $('#wa-lb').value = ''; }); });
 
   /* بطاقة العمل: آخر صورة فقط هي التي تملأ النموذج */
   var cf = $('#card-f'), form = $('#card-form'), st = $('#card-st'), seq = 0;
@@ -55,7 +59,7 @@
     var pull = function (b, d) { run(b, d, function (j) { return again('sheet', j.msg); }); };
     var rn = $('[data-sheet-run]', sf), off = $('[data-sheet-off]', sf);
     if (rn) rn.addEventListener('click', function () { note(C.pull, 'success'); pull(rn, { action: 'sheet_run' }); });
-    if (off) off.addEventListener('click', function () { (window.fxAsk ? fxAsk(C.offQ, { danger: true }) : Promise.resolve(confirm(C.offQ))).then(function (ok) { if (ok) pull(off, { action: 'sheet_save', url: '' }); }); }); }
+    if (off) off.addEventListener('click', function () { fxAsk(C.offQ, { danger: true }).then(function (ok) { if (ok) pull(off, { action: 'sheet_save', url: '' }); }); }); }
 
   /* صفحة الهبوط من خدمة في ملف الشركة */
   var K = window.LPKB, sel = $('#lp-from'); if (!K || !sel) return;

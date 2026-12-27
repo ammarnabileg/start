@@ -94,7 +94,8 @@
       end();
       if (r.conflict) { bad(r.error); fxAsk(L.conf, { ok: L.confOk }).then(function (ok) { if (ok) save(true); }); return; }
       if (!r.ok) { bad(r.error || L.fail); return; }
-      rev.value = r.rev; var h = document.getElementById('fm-h1'); if (h) h.textContent = form.elements.title.value;
+      rev.value = r.rev; var pl = document.querySelector('.fs-pill'), on = form.elements.on && form.elements.on.checked; if (pl) { pl.classList.toggle('on', on); pl.lastElementChild.textContent = on ? pl.dataset.on : pl.dataset.off; } // الشارة كانت تبقى على حالتها القديمة بعد الحفظ
+      var h = document.getElementById('fm-h1'); if (h) h.textContent = form.elements.title.value;
       if (my === ver) { dirty = false; saved.textContent = L.saved; saved.className = 'fm-saved ok'; var inBox = box.contains(document.activeElement); if (Array.isArray(r.q)) { if (inBox) r.q.forEach(function (n, i) { if (Q[i]) Q[i].k = n.k; }); else { Q = r.q; draw(); } sync(); } }
       else { saved.textContent = L.unsaved; saved.className = 'fm-saved warn'; }
       if (r.warn) fxToast(r.warn, 'error'); rl();
@@ -122,6 +123,11 @@
   });
 })();
 
+/* البحث في قائمة النماذج */
+(function () { var q = document.getElementById('fm-find'); if (!q) return; var cards = [].slice.call(document.querySelectorAll('.fm-card')), no = document.getElementById('fm-none'), n = document.getElementById('fm-fn'), tpl = n.textContent;
+  function go() { var t = q.value.trim().toLowerCase(), c = 0; cards.forEach(function (x) { var hit = !t || x.dataset.q.indexOf(t) > -1; x.hidden = !hit; if (hit) c++; }); no.hidden = c > 0; n.textContent = tpl.replace(/\d+/, c); }
+  q.addEventListener('input', go); document.getElementById('fm-clr').addEventListener('click', function () { q.value = ''; go(); q.focus(); }); })();
+
 /* تبويبات المحرر: الأسئلة / الإعدادات / الردود */
 (function () {
   var nav = document.querySelector('.fm-nav'); if (!nav) return; var tabs = [].slice.call(nav.querySelectorAll('[data-tab]'));
@@ -141,7 +147,7 @@
 /* ألوان جاهزة في الإعدادات */
 (function () { var inp = document.querySelector('.fs-cc input'); if (!inp) return;
   document.querySelectorAll('[data-sc]').forEach(function (b) { b.addEventListener('click', function () { inp.value = b.dataset.sc; inp.dispatchEvent(new Event('input', { bubbles: true })); document.querySelectorAll('[data-sc]').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); }); });
-  inp.addEventListener('input', function () { document.querySelectorAll('[data-sc]').forEach(function (x) { x.classList.toggle('on', x.dataset.sc.toLowerCase() === inp.value.toLowerCase()); }); });
+  inp.addEventListener('input', function () { document.querySelectorAll('[data-sc]').forEach(function (x) { var on = x.dataset.sc.toLowerCase() === inp.value.toLowerCase(); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); var hd = document.querySelector('.fm-head'); if (hd) hd.style.setProperty('--fc', inp.value); });
 })();
 
 /* الردود: ملخص / فردي / جدول */
@@ -176,8 +182,8 @@
   }
   function tbl(list) {
     if (!list.length) return '<div class="fr-mut fr-pad">' + esc(L.none) + '</div>';
-    return '<div class="fr-tbl"><table><thead><tr><th>#</th><th>' + esc(L.date) + '</th>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' +
-      list.map(function (r, i) { return '<tr data-i="' + i + '"><td class="fr-mut"><button type="button" class="link" data-open="' + i + '" aria-label="' + esc(L.open) + ' ' + (list.length - i) + '">' + (list.length - i) + '</button></td><td class="fr-d">' + esc(r.at) + '</td>' + cols.map(function (c) { return '<td>' + val(r.a[c]) + '</td>'; }).join('') + '<td>' + (r.lead ? '<a href="' + esc(r.lead) + '" class="fr-file">' + esc(L.lead) + '</a>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    return '<div class="fr-tbl" tabindex="0" role="region" aria-label="' + esc(L.resp) + '"><table><thead><tr><th scope="col">#</th><th scope="col">' + esc(L.date) + '</th>' + cols.map(function (c) { return '<th scope="col">' + esc(c) + '</th>'; }).join('') + '<th scope="col"></th></tr></thead><tbody>' +
+      list.map(function (r, i) { var no = D.total - R.indexOf(r); return '<tr data-i="' + i + '"><td class="fr-mut"><button type="button" class="link" data-open="' + i + '" aria-label="' + esc(L.open) + ' ' + no + '">' + no + '</button></td><td class="fr-d">' + esc(r.at) + '</td>' + cols.map(function (c) { return '<td>' + val(r.a[c]) + '</td>'; }).join('') + '<td>' + (r.lead ? '<a href="' + esc(r.lead) + '" class="fr-file">' + esc(L.lead) + '</a>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
   }
   function setMode(m) { mode = m; document.querySelectorAll('#fr-seg button').forEach(function (x) { var on = x.dataset.v === m; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); draw(); }
   function draw() { var l = rows(); view.innerHTML = mode === 'sum' ? sum(l) : mode === 'one' ? one(l) : tbl(l); }

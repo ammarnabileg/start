@@ -199,7 +199,16 @@ function tg_list(?int $owner = null, int $max = 2000): array
     $st->execute([(int)ws('id')]); return $st->fetchAll();
 }
 function tg_total(): int { $st = db()->prepare('SELECT COUNT(*) FROM crm_companies WHERE workspace_id = ? AND hidden = 0'); $st->execute([(int)ws('id')]); return (int)$st->fetchColumn(); }
-function tg_removed(int $n = 100): array { $st = db()->prepare('SELECT id, name, domain FROM crm_companies WHERE workspace_id = ? AND hidden = 1 ORDER BY id DESC LIMIT ' . $n); $st->execute([(int)ws('id')]); return $st->fetchAll(); }
+/** اسم الدولة بلغة الواجهة، بلا علم. «SA» و«Saudi Arabia» و«السعودية» دولة واحدة */
+function tg_country(?string $raw): string
+{
+    $iso = crm_country_iso($raw); $x = $iso !== '' ? (countries()[$iso] ?? null) : null;
+    return $x ? (string)($x[lang() === 'ar' ? 'ar' : 'en'] ?? $iso) : trim((string)$raw);
+}
+/** المدينة والدولة بلغة الواجهة وفاصلتها */
+function tg_place(array $r): string { return implode(lang() === 'ar' ? '، ' : ', ', array_filter([trim((string)($r['city'] ?? '')), tg_country((string)($r['country'] ?? ''))], 'strlen')); }
+
+function tg_removed(int $n = 500): array { $st = db()->prepare('SELECT id, name, domain FROM crm_companies WHERE workspace_id = ? AND hidden = 1 ORDER BY id DESC LIMIT ' . $n); $st->execute([(int)ws('id')]); return $st->fetchAll(); }
 
 /** أهم الأشخاص في الشركة من Apollo (من غير كشف)، 5 في الصفحة */
 function tg_people(array $co, int $page = 1): array
