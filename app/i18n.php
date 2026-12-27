@@ -55,6 +55,24 @@ function t(string $s, ...$args): string
     return $args ? vsprintf($s, $args) : $s;
 }
 
+/** رسالة محفوظة بلغة من أنشأها: تُعرض بلغة القارئ إن عرفنا أصلها، وإلا بنص عام بدل خلط اللغتين */
+function t_stored(string $m, string $else): string
+{
+    $isAr = (bool)preg_match('/\p{Arabic}/u', $m); if ($m === '' || lang() === 'ar' || !$isAr) return $m;
+    static $en = null, $ar = [];
+    if ($en === null) { $en = []; foreach (glob(__DIR__ . '/lang/en*.php') ?: [] as $f) $en += (array)(require $f); foreach (glob(__DIR__ . '/lang/ar*.php') ?: [] as $f) $ar += (array)(require $f); }
+    if (isset($en[$m])) return $en[$m];
+    foreach ($ar as $k => $v) if ($v === $m && isset($en[$k])) return $en[$k];
+    $hit = function (string $p) use ($m): ?array { // نص بقيم متغيرة: نستخرج القيم ونضعها في الترجمة
+        $r = str_replace(['%%', '%s', '%d'], ['%', '(.+?)', '(\d+)'], preg_quote($p, '~')); return preg_match('~^' . $r . '$~us', $m, $x) ? array_slice($x, 1) : null;
+    };
+    foreach ($en as $k => $v) {
+        if (strpos((string)$k, '%s') === false && strpos((string)$k, '%d') === false) continue;
+        foreach (array_unique([$k, $ar[$k] ?? $k]) as $p) if (mb_strlen(str_replace(['%s', '%d'], '', $p)) >= 8 && ($a = $hit($p)) !== null && !preg_match('/\p{Arabic}/u', implode('', $a))) { try { return vsprintf($v, $a); } catch (Throwable $e) { return $else; } }
+    }
+    return $else;
+}
+
 /** نص مترجم جاهز يتحط جوه JavaScript في attribute (زي confirm) */
 function tjs(string $s, ...$args): string
 {

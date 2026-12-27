@@ -14,6 +14,10 @@
     try { if (sessionStorage.getItem('ads_qf')) { sessionStorage.removeItem('ads_qf'); q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); q.form.scrollIntoView({ block: 'center' }); } } catch (e) {}
   }
 
+  // العودة إلى الصفحة بعد ربع ساعة: نحدّث الأرقام بهدوء، إلا إن كان العضو في منتصف عمل
+  var up = document.getElementById('ads-upd'), t0 = Date.now(), hid = 0;
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { hid = Date.now(); return; }
+    var a = document.activeElement; if (!up || !hid || Date.now() - t0 < 9e5 || Date.now() - hid < 6e4 || document.querySelector('dialog[open], .ads-drawer, .ads-sel:checked, details.ads-cr[open]') || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return; location.reload(); });
   // بعد التحديث اليدوي: لا يبقى أمر التحديث في الرابط، وإلا أعاد كل فتح للصفحة جلب الأرقام
   if (/[?&]refresh=/.test(location.search)) { var ru = new URL(location.href); ru.searchParams.delete('refresh'); history.replaceState(null, '', ru.href); }
   var up = $('#ads-upd'); if (up && window.ADX2) { var ago = function () { var m = Math.floor((Date.now() / 1000 - up.dataset.at) / 60); up.firstElementChild.textContent = m < 1 ? ADX2.s.updNow : ADX2.s.updAgo.replace('%s', m); }; ago(); setInterval(ago, 30000); }

@@ -70,7 +70,7 @@ function ads_country_name(string $c): string
 function ads_unknown(Throwable $ex): bool
 {
     $st = $ex instanceof ZernioException ? (int)($ex->status ?? 0) : -1;
-    return $st === 0 || $st >= 500 || $st === 408;
+    return $st === 0 || ($st >= 500 && $st !== 501) || $st === 408; // 501: المنصة لا تدعم الطلب، فلم يُنشأ شيء
 }
 
 /** تنفيذ إنشاء مدفوع مرة واحدة لكل رمز نموذج، حتى مع الضغط المزدوج أو نافذتين. يعيد [الحالة، البيانات]: ok | busy | done | unknown */
@@ -386,6 +386,15 @@ function ads_range_form(array $keep, string $range, string $from, string $to): s
     return '<details class="ads-cr"><summary class="' . ($on ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . ($on ? '<bdi dir="ltr">' . e($from . ' – ' . $to) . '</bdi>' : e(t('فترة محددة'))) . '</span></summary><form method="get" onsubmit="var a=this.querySelectorAll(\'[type=date]\');this.r.value=a[0].value+\'_\'+a[1].value">' . $h
         . '<input type="hidden" name="r" value=""><label>' . e(t('من')) . '<input type="date" id="rng-f" class="input" data-dp="start" data-dp-past data-dp-to="#rng-t" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" id="rng-t" class="input" data-dp="end" data-dp-past data-dp-from="#rng-f" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('عرض')) . '</button></form></details><script>window.DPICK = ' . json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script><script src="assets/date-pick.js?v=' . asset_v('assets/date-pick.js') . '"></script>';
 }
+/** مقارنة بفترة يختارها العضو بدل السابقة. بلا فترة: العودة إلى السابقة */
+function ads_cmp_form(array $keep, string $cmp, string $from, string $to, string $reset): string
+{
+    $now = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); $h = '';
+    foreach ($keep as $k => $v) if ($v !== '' && $v !== null) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
+    return '<details class="ads-cr"><summary class="' . ($cmp !== '' ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . e($cmp !== '' ? t('تغيير المقارنة') : t('قارن بفترة أخرى')) . '</span></summary><form method="get" onsubmit="var a=this.querySelectorAll(\'[type=date]\');this.c.value=a[0].value+\'_\'+a[1].value">' . $h
+        . '<input type="hidden" name="c" value=""><label>' . e(t('من')) . '<input type="date" id="cmp-f" class="input" data-dp="start" data-dp-past data-dp-to="#cmp-t" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" id="cmp-t" class="input" data-dp="end" data-dp-past data-dp-from="#cmp-f" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('قارن')) . '</button>'
+        . ($cmp !== '' ? '<a class="btn-ghost" href="' . e($reset) . '">' . e(t('الفترة السابقة')) . '</a>' : '') . '</form></details><script>window.DPick && DPick.enhance()</script>';
+}
 function ads_date_presets(): array
 {
     return ['today' => t('اليوم'), 'yesterday' => t('أمس'), '7' => t('آخر 7 أيام'), '30' => t('آخر 30 يومًا'), '90' => t('آخر 90 يومًا'), 'month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي')];
@@ -498,8 +507,9 @@ function ads_set_campaign_status(Zernio $z, string $campaignId, string $platform
 /** المنصات التي تنسخ الحملة بمجموعاتها وإعلاناتها. Google تنسخ Performance Max وحدها ولا تصلنا نوع الحملة، فلا نعرضه لها */
 function ads_can_copy(string $platform): bool { return in_array($platform, ['facebook', 'instagram', 'tiktok', 'linkedin'], true); }
 /** نسخ حملة كاملة، والنسخة متوقفة دائمًا. يعيد رقم النسخة أو '' إن لم تذكره المنصة */
-function ads_copy_campaign(Zernio $z, string $campaignId, string $platform, string $suffix): string
+function ads_copy_campaign(Zernio $z, string $campaignId, string $platform, string $suffix, string $idem): string
 {
+    Zernio::$idem = $idem; // إن أُعيد الطلب بالمفتاح نفسه أعاد المزود نتيجة النسخة الأولى
     $r = $z->request('POST', '/v1/ads/campaigns/' . rawurlencode($campaignId) . '/duplicate', [], ['platform' => $platform, 'deepCopy' => true, 'statusOption' => 'PAUSED', 'renameStrategy' => 'ONLY_TOP_LEVEL_RENAME', 'renameSuffix' => $suffix]);
     return (string)($r['copiedCampaignId'] ?? '');
 }
