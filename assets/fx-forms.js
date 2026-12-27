@@ -73,8 +73,10 @@
   }
   // الجزء اللي بيتحدث: أقرب منطقة معلّمة، أو section، أو card، أو الفورم نفسه
   function region(el) { return el.closest('[data-fx-region]') || el.closest('section') || el.closest('.card') || el; }
-  function pathTo(el, root) { var p = []; while (el && el !== root) { var par = el.parentElement; if (!par) return null; p.unshift(Array.prototype.indexOf.call(par.children, el)); el = par; } return el === root ? p : null; }
-  function byPath(root, p) { var el = root; for (var i = 0; i < p.length && el; i++) el = el.children[p[i]]; return el; }
+  function pathTo(el, root) { var p = []; while (el && el !== root) { var par = el.parentElement; if (!par) return null; p.unshift(kids(par).indexOf(el)); el = par; } return el === root ? p : null; }
+  // رسالة الحفظ عنصر زائد في الصفحة الراجعة: لا تُحسب في الترتيب، وإلا تحدّث جزء آخر وبقي المفتاح على حالته القديمة
+  function kids(el) { return Array.prototype.filter.call(el.children, function (x) { return !x.hasAttribute('data-flash'); }); }
+  function byPath(root, p) { var el = root; for (var i = 0; i < p.length && el; i++) el = kids(el)[p[i]]; return el; }
   function noScripts(el) { return !el.querySelector('script'); }
 
   document.addEventListener('submit', function (e) {
@@ -104,7 +106,8 @@
         if (f.hasAttribute('data-fx-reload')) { setTimeout(function () { var base = location.href.split('#')[0]; if (r.url.split('#')[0] === base) { if (r.url.indexOf('#') > -1) location.hash = r.url.split('#')[1]; location.reload(); } else location.href = r.url; }, 450); return; } /* نفس الصفحة: إعادة تحميل حقيقية مع بقاء النافذة المفتوحة (#) */ // إعدادات بتغيّر القايمة أو اللغة
         // تحديث الجزء بتاع الفورم + أي قسم ليه id مطابق ومافيهوش سكربتات
         var nr = reg.id ? nm.querySelector('#' + CSS.escape(reg.id)) : (regPath ? byPath(nm, regPath) : null);
-        if (nr && nr.tagName === reg.tagName && noScripts(nr) && noScripts(reg)) reg.replaceWith(document.importNode(nr, true));
+        if (nr && nr.tagName === reg.tagName && noScripts(nr) && noScripts(reg)) { var nw = document.importNode(nr, true); if (reg.getAttribute('role') === 'tabpanel') nw.hidden = reg.hidden; reg.replaceWith(nw); } /* التبويب المفتوح يبقى مفتوحًا */
+        else if (btn && btn.getAttribute('role') === 'switch') { setTimeout(function () { location.reload(); }, 600); return; } // مفتاح تعذر تحديث جزئه: تُعاد الصفحة بدل بقائه على حالته القديمة
         Array.prototype.forEach.call(nm.querySelectorAll('section[id], .card[id], [data-fx-region][id]'), function (n) {
           var o = document.getElementById(n.id); if (!o || o === reg || o.contains(f) || !noScripts(n) || !noScripts(o) || o.innerHTML === n.innerHTML) return;
           o.innerHTML = n.innerHTML;

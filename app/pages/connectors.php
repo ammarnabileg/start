@@ -591,7 +591,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
       /* ---------- الربط داخل النافذة ---------- */
       var D = <?= json_encode(['names' => array_map(function ($d) { return $d['name']; }, $registry), 'uses' => array_map(function ($d) { return $d['uses'] ?? []; }, $registry), 'con' => t('متصل'), 'req' => t('هذه الخانة مطلوبة.'), 'ing' => t('جارٍ اختبار الاتصال…'), 'bad' => t('لم يكتمل الربط'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'ok' => t('تم ربط %s'), 'saved' => t('حُفظ الاتصال.'), 'now' => t('يعمل الآن:'), 'done' => t('تم'), 'other' => t('هذا يبدو مفتاح %s.'), 'go' => t('افتح %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var es = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, dirtyClose = false;
-      var PF = [['anthropic', /^sk-ant-/], ['openrouter', /^sk-or-/], ['gemini', /^AIza/], ['zernio', /^sk_/], ['openai', /^sk-/]];
+      var PF = [['anthropic', /^sk-ant-/], ['openrouter', /^sk-or-/], ['gemini', /^AIza/], ['zernio', /^sk_/], ['openai', /^sk-(?!an-)/]];
       document.querySelectorAll('[data-cn-save]').forEach(function (f) {
         var pv = f.elements.provider.value, msg = f.querySelector('[data-msg]'), hint = f.querySelector('[data-hint]'), btn = f.querySelector('button.btn-primary'), key = f.elements['f[api_key]'], txt = btn.textContent;
         function say(k, h) { msg.hidden = !k; msg.className = 'cnd-msg ' + (k || ''); msg.innerHTML = h || ''; }
