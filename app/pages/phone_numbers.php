@@ -367,7 +367,7 @@ render(t('أرقام التليفون'), 'phone_numbers', function () use ($z, $
                 $tag = $href ? 'a href="' . e($href) . '"' : 'div';
                 echo '<' . $tag . ' class="rounded-xl border ' . $cls . ' px-3 py-2 ' . ($href ? 'hover:shadow-sm transition' : '') . '"><div class="text-[11px] opacity-80">' . e($label) . '</div><div class="text-sm font-medium">' . e($txt) . '</div></' . ($href ? 'a' : 'div') . '>';
             };
-            $cap(t('مكالمات'), $st === 'active' && !empty($n['pstnVoiceEnabled']) ? 'on' : 'off', $st === 'active' && !empty($n['pstnVoiceEnabled']) ? t('شغالة') : t('مقفولة'), !empty($n['pstnVoiceEnabled']) ? url('calls') : null);
+            $cap(t('مكالمات'), $st === 'active' && !empty($n['pstnVoiceEnabled']) ? 'on' : 'off', $st === 'active' && !empty($n['pstnVoiceEnabled']) ? t('شغالة') : t('مقفولة'), $st === 'active' && !empty($n['pstnVoiceEnabled']) ? url('calls') : null);
             $cap('SMS', $smsState, ['on' => t('شغال'), 'wait' => t('مستني تسجيل'), 'off' => t('مش متاح')][$smsState], $smsState === 'on' ? url('sms') : null);
             $cap(t('واتساب'), !empty($n['socialAccountId']) ? 'on' : 'off', !empty($n['socialAccountId']) ? t('مربوط') : t('مش مربوط'), !empty($n['socialAccountId']) ? (can('inbox.reply') ? url('inbox') : null) : (can('accounts.manage') ? url('accounts') : null));
             ?>

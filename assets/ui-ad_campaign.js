@@ -70,7 +70,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
       yAxis: { type: 'value', splitLine: { lineStyle: { color: gc } }, axisLabel: { color: tc, fontSize: 10, formatter: function (x) { return num(x, 0); } } },
       series: [{ type: 'line', smooth: true, symbol: 'circle', symbolSize: 7, showSymbol: v.length < 20, data: v, lineStyle: { width: 3, color: mt[2] }, itemStyle: { color: mt[2] },
         areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: mt[2] + '55' }, { offset: 1, color: mt[2] + '00' }]) },
-        markLine: { silent: true, symbol: 'none', label: { color: tc, fontSize: 10, formatter: function () { return '⌀ ' + fm(avg); } }, lineStyle: { type: 'dashed', color: tc }, data: [{ yAxis: avg }] } }] }, true); }
+        markLine: { silent: true, symbol: 'none', label: { color: tc, fontSize: 10, position: 'insideStartTop', distance: 4, formatter: function () { return '⌀ ' + fm(avg); } }, lineStyle: { type: 'dashed', color: tc }, data: [{ yAxis: avg }] } }] }, true); }
   $('acp-mt').addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (b) { metric = b.dataset.m; chart(); } });
   window.addEventListener('resize', function () { if (ec) ec.resize(); });
 

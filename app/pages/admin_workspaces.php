@@ -215,19 +215,20 @@ render(t('الشركات والطلبات'), 'admin_workspaces', function () use
             <?php if ($ap === 'rejected' && !empty($w['reject_reason'])): ?><p class="text-xs text-red-700 mt-2"><?= e(t('سبب الرفض:')) ?> <?= e($w['reject_reason']) ?></p><?php endif; ?>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-ink-100">
+        <div class="adw-acts flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-ink-100">
           <?php if ($ap === 'pending_review' || $ap === 'rejected'): ?><button type="button" class="<?= $ap === 'rejected' ? 'btn-ghost' : 'btn-primary' ?> !py-1.5" data-dlg="dw-ok" <?= $d ?>><?= e($ap === 'rejected' ? t('إعادة النظر والاعتماد') : t('اعتماد الطلب')) ?></button><?php endif; ?>
           <?php if ($ap === 'pending_review'): ?><button type="button" class="btn-danger-ghost !py-1.5" data-dlg="dw-no" <?= $d ?>><?= e(t('رفض')) ?></button><?php endif; ?>
           <?php if ($ap === 'approved'): ?>
             <button type="button" class="btn-ghost !py-1.5 text-xs" data-dlg="dw-bill" <?= $d ?> data-v-plan="<?= e($w['plan']) ?>" data-v-sub_status="<?= e($w['sub_status']) ?>" data-v-sub_start="<?= e($w['sub_start']) ?>" data-v-sub_end="<?= e($w['sub_end']) ?>" data-v-payment_verified="<?= (int)!empty($w['payment_verified']) ?>" data-v-admin_override="<?= (int)!empty($w['admin_override']) ?>"><?= e(t('الاشتراك والدفع')) ?></button>
             <button type="button" class="btn-ghost !py-1.5 text-xs" data-dlg="dw-ext" <?= $d ?>><?= e(t('تمديد الاشتراك')) ?></button>
             <button type="button" class="btn-ghost !py-1.5 text-xs" data-dlg="dw-in" <?= $d ?>><?= e(t('دخول مؤقت للدعم')) ?></button><?php endif; ?>
-          <?php if ($susp): ?><button type="button" class="btn-ghost !py-1.5 text-xs" data-dlg="dw-on" <?= $d ?>><?= e(t('إعادة التشغيل')) ?></button><?php elseif ($ap === 'approved'): ?><button type="button" class="btn-ghost !py-1.5 text-xs" data-dlg="dw-off" <?= $d ?>><?= e(t('إيقاف')) ?></button><?php endif; ?>
+          <?php if ($susp): ?><button type="button" class="btn-ghost !py-1.5 text-xs" data-dlg="dw-on" <?= $d ?>><?= e(t('إعادة التشغيل')) ?></button><?php endif; ?>
           <details class="relative ms-auto" data-dropdown><summary class="btn-ghost !py-1.5 text-xs cursor-pointer" aria-label="<?= e(t('إجراءات أخرى لشركة %s', $w['name'])) ?>">⋯</summary><div class="menu end-0 mt-2 !w-64 p-2">
             <button type="button" class="menu-item w-full text-start" data-dlg="dw-name" <?= $d ?> data-v-new_name="<?= e($w['name']) ?>"><?= e(t('تغيير الاسم')) ?></button>
             <button type="button" class="menu-item w-full text-start" data-dlg="dw-own" <?= $d ?>><?= e(t('إضافة مالك')) ?></button>
             <?php if ($hasCap): ?><button type="button" class="menu-item w-full text-start" data-dlg="dw-cap" <?= $d ?> data-v-cap="<?= apify_cap($wid) ?>"><?= e(t('حد البحث الشهري')) ?></button><?php endif; ?>
             <a class="menu-item w-full text-start block" href="<?= e(url('admin_activity', ['w' => $wid])) ?>"><?= e(t('سجل نشاط الشركة')) ?></a>
+            <?php if ($ap === 'approved' && !$susp): ?><button type="button" class="menu-item w-full text-start" data-dlg="dw-off" <?= $d ?>><?= e(t('إيقاف الشركة')) ?></button><?php endif; ?>
             <button type="button" class="menu-item w-full text-start text-red-600" data-dlg="dw-del" <?= $d ?>><?= e(t('حذف الشركة')) ?></button></div></details>
         </div>
         <?php if (!empty($decisions[$wid])): ?><details class="mt-3 text-xs"><summary class="cursor-pointer text-ink-600"><?= e(t('سجل القرارات')) ?></summary><ul class="mt-2 space-y-1.5">

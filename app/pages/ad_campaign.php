@@ -58,13 +58,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $moved = '';
             try {
                 [$lf, $lt] = ads_date_range('7'); $lc = $amount === null ? null : ads_fresh($z, function () use ($z, $cid, $k, $lf, $lt) { return ads_campaign_tree($z, $cid, $lf, $lt, $k['p'] ?: null); });
+                if ($amount !== null && !$lc) throw new RuntimeException(t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.')); // لا نكتب فوق رقم لا نعرفه
                 if ($lc) {
-                    ads_remember([$lc + ['platformCampaignId' => $cid]]); $seen = $sid !== '' ? $kid['s'][$sid] : $k; $k = ads_known($z, $cid, $pf) ?: $k;
-                    foreach ($lc['adSets'] ?? [] as $x) if ($sid !== '' && (string)($x['platformAdSetId'] ?? '') === $sid) { $xb = $x['adSetBudget'] ?? $x['budget'] ?? []; $kid['s'][$sid] = ['b' => (float)($xb['amount'] ?? 0), 'bt' => (string)($xb['type'] ?? 'daily')] + $kid['s'][$sid]; }
+                    $hit = $sid === ''; ads_remember([$lc + ['platformCampaignId' => $cid]]); $seen = $sid !== '' ? $kid['s'][$sid] : $k; $k = ads_known($z, $cid, $pf) ?: $k;
+                    foreach ($lc['adSets'] ?? [] as $x) if ($sid !== '' && (string)($x['platformAdSetId'] ?? '') === $sid) { $xb = $x['adSetBudget'] ?? $x['budget'] ?? []; $kid['s'][$sid] = ['b' => (float)($xb['amount'] ?? 0), 'bt' => (string)($xb['type'] ?? 'daily')] + $kid['s'][$sid]; $hit = true; }
+                    if (!$hit) throw new RuntimeException(t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.'));
                     $nowB = $sid !== '' ? $kid['s'][$sid] : $k;
                     if (abs((float)$nowB['b'] - (float)$seen['b']) >= 0.005 || $nowB['bt'] !== $seen['bt']) $moved = t('تغيّرت الميزانية بعد أن فتحت الصفحة، وهي الآن %s. ستصبح %s.', ads_budget_text(['amount' => $nowB['b'], 'type' => $nowB['bt']], $k['c']), ads_budget_text(['amount' => $amount, 'type' => $type], $k['c']));
                 }
-            } catch (ZernioException $e) { /* تعذّرت القراءة: نقارن بآخر ما عُرض */ }
+            } catch (ZernioException $e) { error_log('ad budget read: ' . $e->getMessage()); throw new RuntimeException(t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.')); }
             $old = $sid !== '' ? $kid['s'][$sid] : $k; $big = $amount === null ? '' : ads_big_change((float)$old['b'], (string)$old['bt'], $amount, $type, $k['c']);
             if ($amount === null) $say(false, (string)$why);
             elseif ($sid === '' && !$k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى المجموعات. عدّلها من المجموعة.'));

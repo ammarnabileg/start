@@ -6539,4 +6539,9 @@ return [
     "أهلًا أحمد،\nهذا مثال لشكل البريد الذي يصل إلى عملائك." => "Hello Ahmed,\nThis is an example of the email your customers receive.",
     "الأسعار صالحة لمدة 14 يومًا من تاريخ العرض.\nلأي استفسار تواصل معنا." => "Prices are valid for 14 days from the quote date.\nContact us with any questions.",
     "تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل." => "Its current budget could not be read, so it was not changed. Try again shortly.",
+    "ما يحتاج انتباهك في الحسابات والعملاء، والقواعد التي تطلق كل تنبيه." => "What needs your attention across accounts and leads, and the rules behind each alert.",
+    "إشعارات الفريق والموافقات في مكان واحد." => "Team and approval notifications in one place.",
+    "لديك تعديلات لم تُحفظ." => "You have unsaved changes.",
+    "إيقاف الشركة" => "Suspend company",
+    "لم يُعاود الاتصال بها" => "Not called back",
 ];

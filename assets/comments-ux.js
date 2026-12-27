@@ -13,6 +13,11 @@
   function copy(t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(); }
   var post = function () { return new URLSearchParams(location.search).get('post') || ''; };
   var DK = 'cm_draft_' + (U.ws || '') + '_';
+  // مسودات الجهاز تنتهي بعد 14 يومًا كمسودات الرسائل. مسودة قديمة بلا تاريخ تبدأ مدتها الآن
+  var TK = 'cm_dts_' + (U.ws || ''), DT = {}; try { DT = JSON.parse(localStorage.getItem(TK) || '{}') || {};
+    Object.keys(localStorage).forEach(function (k) { if (k.indexOf(DK) !== 0) return; if (!DT[k]) DT[k] = Date.now(); else if (Date.now() - DT[k] > 12096e5) localStorage.removeItem(k); });
+    Object.keys(DT).forEach(function (k) { if (localStorage.getItem(k) === null) delete DT[k]; }); localStorage.setItem(TK, JSON.stringify(DT)); } catch (e) {}
+  function stamp(k, on) { if (on) DT[k] = Date.now(); else delete DT[k]; store.set(TK, JSON.stringify(DT)); }
   var BODY = '.cm-item p.whitespace-pre-line';
 
   /* ---------- 1) مسودة لكل منشور + إيموجي + عدّاد ---------- */
@@ -31,7 +36,7 @@
     function upd() {
       grow(t); var v = t.value; meta.querySelector('.cm-len').textContent = t.maxLength > 0 && t.maxLength - v.length <= 100 ? U.near.replace('%s', t.maxLength - v.length) : (v.length ? v.length + ' ' + U.chars : '');
       var dr = meta.querySelector('.cm-dr'); dr.classList.toggle('hidden', !v.trim()); dr.textContent = '✎ ' + U.draftSaved;
-      if (pid) store.set(DK + pid, v.trim() ? v : ''); markDrafts();
+      if (pid && v !== (store.get(DK + pid) || '')) { store.set(DK + pid, v.trim() ? v : ''); stamp(DK + pid, !!v.trim()); } markDrafts();
     }
     t.addEventListener('input', upd); upd();
     t.closest('form').addEventListener('submit', function () { if (pid) store.set(DK + pid, ''); setTimeout(markDrafts, 50); });

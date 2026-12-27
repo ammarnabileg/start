@@ -305,9 +305,11 @@ function an_duration(?float $s): string
 {
     if ($s === null) return '-';
     if ($s < 60) return t('%s ثانية', (int)round($s));
-    if ($s < 3600) return t('%s دقيقة', (int)round($s / 60));
-    if ($s < 86400) return t('%s ساعة', round($s / 3600, 1));
-    return t('%s يوم', round($s / 86400, 1));
+    // «ساعتين» لا «2 ساعة»؛ والكسور تبقى رقمًا
+    $u = function (float $n, string $k, string $f) { return $n == (int)$n ? comp_pl((int)$n, comp_pl_forms($k)) : t($f, $n); };
+    if ($s < 3570) return $u((float)round($s / 60), 'minute', '%s دقيقة');
+    if ($s < 86400) return $u(round($s / 3600, 1), 'hour', '%s ساعة');
+    return $u(round($s / 86400, 1), 'day', '%s يوم');
 }
 
 /** رسم أعمدة بسيط بالـ CSS. $items = [[label, value, title], ...] */

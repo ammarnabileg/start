@@ -335,8 +335,8 @@ function cap_sheet_import(string $csv, array &$c): int
 function crm_stage_palette(): array
 {
     // الأسماء الكاملة مكتوبة هنا عشان Tailwind يلقطها
-    return ['sky' => 'bg-sky-100 text-sky-700', 'violet' => 'bg-violet-100 text-violet-700', 'amber' => 'bg-amber-100 text-amber-800', 'orange' => 'bg-orange-100 text-orange-800', 'lime' => 'bg-lime-100 text-lime-800', 'ink' => 'bg-ink-100 text-ink-500',
-        'rose' => 'bg-rose-100 text-rose-700', 'teal' => 'bg-teal-100 text-teal-700', 'fuchsia' => 'bg-fuchsia-100 text-fuchsia-700', 'cyan' => 'bg-cyan-100 text-cyan-700', 'emerald' => 'bg-emerald-100 text-emerald-700', 'indigo' => 'bg-indigo-100 text-indigo-700'];
+    return ['sky' => 'bg-sky-100 text-sky-700 stg-sky', 'violet' => 'bg-violet-100 text-violet-700 stg-violet', 'amber' => 'bg-amber-100 text-amber-800 stg-amber', 'orange' => 'bg-orange-100 text-orange-800 stg-orange', 'lime' => 'bg-lime-100 text-lime-800 stg-lime', 'ink' => 'bg-ink-100 text-ink-500 stg-ink',
+        'rose' => 'bg-rose-100 text-rose-700 stg-rose', 'teal' => 'bg-teal-100 text-teal-700 stg-teal', 'fuchsia' => 'bg-fuchsia-100 text-fuchsia-700 stg-fuchsia', 'cyan' => 'bg-cyan-100 text-cyan-700 stg-cyan', 'emerald' => 'bg-emerald-100 text-emerald-700 stg-emerald', 'indigo' => 'bg-indigo-100 text-indigo-700 stg-indigo'];
 }
 function crm_stage_cfg(): array
 {
