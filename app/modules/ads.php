@@ -391,7 +391,7 @@ function ads_cmp_form(array $keep, string $cmp, string $from, string $to, string
     foreach ($keep as $k => $v) if ($v !== '' && $v !== null) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
     return '<details class="ads-cr"><summary class="' . ($cmp !== '' ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . e($cmp !== '' ? t('تغيير المقارنة') : t('قارن بفترة أخرى')) . '</span></summary><form method="get" onsubmit="var a=this.querySelectorAll(\'[type=date]\');this.c.value=a[0].value+\'_\'+a[1].value">' . $h
         . '<input type="hidden" name="c" value=""><label>' . e(t('من')) . '<input type="date" id="cmp-f" class="input" data-dp="start" data-dp-past data-dp-to="#cmp-t" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" id="cmp-t" class="input" data-dp="end" data-dp-past data-dp-from="#cmp-f" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('قارن')) . '</button>'
-        . ($cmp !== '' ? '<a class="btn-ghost" href="' . e($reset) . '">' . e(t('الفترة السابقة')) . '</a>' : '') . '</form></details>';
+        . ($cmp !== '' ? '<a class="btn-ghost" href="' . e($reset) . '">' . e(t('الفترة السابقة')) . '</a>' : '') . '</form></details><script>window.DPick && DPick.enhance()</script>';
 }
 function ads_date_presets(): array
 {

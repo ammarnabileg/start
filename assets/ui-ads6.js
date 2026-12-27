@@ -52,6 +52,11 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
       post(r, { action: 'campaign_status', to: 'active', confirm_spend: '1' }).then(function (j) { btn.classList.remove('busy'); if (!j.ok) { go.disabled = false; go.textContent = T.resume; return toast(j.msg || T.err, 'error'); } r.dataset.st = 'active'; paintRow(r); pop.close(); toast(j.msg || T.saved); r.classList.add('adx-flash'); setTimeout(function () { r.classList.remove('adx-flash'); }, 1200); })
         .catch(function () { btn.classList.remove('busy'); go.disabled = false; go.textContent = T.resume; toast(T.err, 'error'); }); });
     pop.showModal(); }
+  function setB(r, a, ty) { var b = J(r, 'b'); r.dataset.b = JSON.stringify([a, ty, true, b[3], b[4], true]); paintRow(r); }
+  // التراجع عن الميزانية: بتأكيد، والخادم يرفضه إن غيّرها أحد بعدنا
+  function back(r, old) { var d = { action: 'budget', amount: old[0], type: old[1], confirm_spend: '1', undo: '1' };
+    var fire = function () { post(r, d).then(function (j) { if (j.need === 'big') return fxOk(j.msg, function () { d.confirm_big = '1'; fire(); }, { danger: true, ok: T.undo }); if (!j.ok) return toast(j.msg || T.err, 'error'); setB(r, +old[0], old[1]); toast(j.msg || T.saved); }).catch(function () { toast(T.err, 'error'); }); };
+    fxOk(f(T.undoB, money(old[0], r.dataset.cur) + (old[1] === 'lifetime' ? ' ' + T.lifetime : T.perDay)), fire, { ok: T.undo }); }
   function budget(r) { pop.setAttribute('aria-label', T.budgetT); var b = J(r, 'b'), cur0 = b[0], cur = r.dataset.cur, types = b[3] || ['daily', 'lifetime'], mn = +b[4] || 0, low = mn || 0.01, dis = function (k) { return types.indexOf(k) < 0 ? ' disabled' : ''; };
     pop.innerHTML = '<form method="dialog" class="p-5 space-y-3 w-[min(420px,92vw)]"><b class="block text-ink-900">' + esc(T.budgetT) + ' · <span dir="auto">' + esc(r.dataset.name) + '</span></b><p class="text-xs text-ink-500">' + esc(f(T.now, bText(r))) + '</p>' +
       '<div class="acp-step"><button type="button" data-st="-0.1" aria-label="-10%">−</button><input name="amount" type="text" inputmode="decimal" autocomplete="off" aria-label="' + esc(T.budgetT) + '" value="' + esc(cur0) + '" dir="ltr"><span>' + esc(cur) + '</span><button type="button" data-st="0.1" aria-label="+10%">+</button></div>' +
@@ -67,7 +72,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     fm.addEventListener('submit', function (e) { e.preventDefault(); go.disabled = true; go.textContent = T.loading; var d = { action: 'budget', amount: amt(), type: fm.querySelector('[name=type]:checked').value, confirm_spend: '1' };
       var fire = function () { post(r, d).then(function (j) {
         if (j.need === 'big') { go.disabled = false; go.textContent = T.save; pop.close(); return fxOk(j.msg, function () { d.confirm_big = '1'; fire(); }, { danger: true, ok: T.save }); }
-        if (!j.ok) { go.disabled = false; go.textContent = T.save; return toast(j.msg || T.err, 'error'); } r.dataset.b = JSON.stringify([+d.amount, d.type, true, types, mn, true]); paintRow(r); pop.close(); toast(j.msg || T.saved); })
+        if (!j.ok) { go.disabled = false; go.textContent = T.save; return toast(j.msg || T.err, 'error'); } setB(r, +d.amount, d.type); pop.close(); undo(j.msg || T.saved, function () { back(r, b); }); })
         .catch(function () { go.disabled = false; go.textContent = T.save; toast(T.err, 'error'); }); }; fire(); });
     pop.showModal(); fm.amount.select(); }
   // البطاقات (الهاتف) تستخدم المفتاح والميزانية نفسيهما: نصل من البطاقة إلى صفها
