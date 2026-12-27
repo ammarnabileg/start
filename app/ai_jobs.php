@@ -224,8 +224,8 @@ function ai_cheap_answer(int $wid, array $cfg, string $msg, string $channel): ?a
     // إيموجي/ملصق/علامات بس: مفيش رد
     if ($n === '') return ['action' => 'reply', 'reply' => '', 'reason' => t('رسالة بلا نص'), 'src' => 'skip'];
     if ($channel === 'comment') {
-        // منشن لصاحب بس (@sara @ali): الكلام مش لينا
-        if (preg_match('/^(\s*@[\p{L}\p{N}._]+)+\s*$/u', trim($msg))) return ['action' => 'reply', 'reply' => '', 'reason' => t('منشن لأشخاص فقط'), 'src' => 'skip'];
+        // منشن لصاحب بس (@sara @ali، أو صيغة لينكدإن @[الاسم](urn:li:…)): الكلام مش لينا
+        if (preg_match('/^([\s,،&]*(@\[[^\]]+\]\([^)]*\)|@[\p{L}\p{N}._-]+))+[\s,،.!]*$/u', trim($msg))) return ['action' => 'reply', 'reply' => '', 'reason' => t('منشن لأشخاص فقط'), 'src' => 'skip'];
         // مدح قصير من غير سؤال: شكر جاهز
         if ($sv['greet'] && !preg_match('/[?؟]/u', $msg) && preg_match('/^((ما ?شاء ?الله|تبارك الله|جميل|جميله|روعه|رائع|تحفه|حلو|حلوه|احسنتم|ابداع|مبدعين|عظيم|فخم|wow|nice|amazing|beautiful|great|love it|perfect|awesome)\s*){1,3}$/u', $n))
             return ['action' => 'reply', 'reply' => $ar ? 'شكرًا لك، كلامك يسعدنا 🤍' : 'Thank you so much! 🤍', 'reason' => t('مدح'), 'src' => 'greet'];
@@ -245,10 +245,19 @@ function ai_cheap_answer(int $wid, array $cfg, string $msg, string $channel): ?a
         if ($best !== null && $bs >= 0.7) return ['action' => 'reply', 'reply' => $best, 'reason' => t('من الأسئلة الشائعة'), 'src' => 'faq'];
     }
     if ($sv['cache'] && count($qw) >= 2) {
-        $c = json_decode((string)setting('ai_cache_' . $wid, ''), true) ?: []; $k = $channel . ':' . implode(' ', $qw);
+        $c = json_decode((string)setting('ai_cache_' . $wid, ''), true) ?: []; $k = ($channel === 'comment' ? 'cm2' : $channel) . ':' . implode(' ', $qw);
         if (isset($c[$k]) && (int)$c[$k]['t'] > time() - 14 * 86400) return ['action' => 'reply', 'reply' => (string)$c[$k]['r'], 'reason' => t('سؤال متكرر'), 'src' => 'cache'];
     }
     return null;
+}
+/** رد يرحّب باسم مكتوب داخل تعليق قصير: الاسم لشخص أُشير إليه لا لكاتب التعليق، فالرد عليه خطأ */
+function ai_greets_tagged(string $msg, string $reply): bool
+{
+    if (preg_match('/[?؟\d]/u', $msg) || count(preg_split('/\s+/u', trim($msg))) > 4) return false;
+    // الاسم يلي التحية مباشرة (Hello Omer) أو بعد «يا». «Hello, please…» ليست اسمًا، واللاتيني يبدأ بحرف كبير
+    $r = (string)preg_replace('/[\x{064B}-\x{0652}]/u', '', trim($reply));
+    if (!preg_match('/^(?i:hello|hi|hey|dear|welcome)\s+(?:(?:Mr|Ms|Mrs|Dr)\.?\s+)?(\p{Lu}\p{L}+)/u', $r, $m) && !preg_match('/^(?:أهلا|اهلا|مرحبا|هلا|حياك الله)(?:(?:\s+وسهلا)?(?:\s+(?:بك|بكم|فيك))?\s+يا)?\s+(?:أستاذ\s+|استاذ\s+)?(\p{Arabic}{2,})/u', $r, $m)) return false;
+    return in_array(ai_norm_q($m[1]), explode(' ', ai_norm_q($msg)), true);
 }
 /** قرار الرد: الأرخص الأول، وبعدين الذكاء الاصطناعي بسياق أقصر، وحفظ الإجابة للأسئلة المتكررة */
 function ai_decide(int $wid, array $cfg, string $msg, string $channel, string $history = '', bool $test = false): array
@@ -262,6 +271,7 @@ function ai_decide(int $wid, array $cfg, string $msg, string $channel, string $h
     if (!empty($d['look']) && !$test) $d['reason'] = trim((string)$d['reason']) . ' · 🔎 ' . implode('، ', $d['look']);
     if (!$test) ai_save_stat($wid, $fast ? 'fast' : 'ai');
     $d['fast'] = $fast;
+    if ($channel === 'comment' && $d['action'] === 'reply' && (!empty($d['skip']) || ai_greets_tagged($msg, (string)$d['reply']))) return ['reply' => '', 'reason' => !empty($d['skip']) ? $d['reason'] : t('منشن لأشخاص فقط'), 'src' => 'skip'] + $d;
     if ($d['action'] === 'reply' && ($g = ai_reply_guard($wid, $msg, (string)$d['reply'])) !== '') {
         // تعليق عام: منردش خالص. رسالة خاصة: تتحفظ مسودة للمراجعة حتى لو الوضع «إرسال تلقائي»
         if ($channel === 'comment') return ['action' => 'handoff', 'reply' => '', 'reason' => $g, 'confidence' => 0, 'src' => 'guard', 'model' => $d['model'] ?? '', 'cost' => $d['cost'] ?? null];
@@ -271,7 +281,7 @@ function ai_decide(int $wid, array $cfg, string $msg, string $channel, string $h
     if (!$test && $cfg['save']['cache'] && trim($history) === '' && $d['action'] === 'reply' && trim((string)$d['reply']) !== '') {
         $qw = ai_words(ai_norm_q($msg));
         // بنحفظ الأسئلة العامة بس (مش لو المحادثة فيها سياق خاص)
-        if (count($qw) >= 2 && count($qw) <= 12) { $cc = json_decode((string)setting('ai_cache_' . $wid, ''), true) ?: []; $cc[$channel . ':' . implode(' ', $qw)] = ['r' => trim((string)$d['reply'], " \n\"'«»"), 't' => time()]; save_setting('ai_cache_' . $wid, json_encode(array_slice($cc, -400, null, true), JSON_UNESCAPED_UNICODE)); }
+        if (count($qw) >= 2 && count($qw) <= 12) { $cc = json_decode((string)setting('ai_cache_' . $wid, ''), true) ?: []; $cc[($channel === 'comment' ? 'cm2' : $channel) . ':' . implode(' ', $qw)] = ['r' => trim((string)$d['reply'], " \n\"'«»"), 't' => time()]; save_setting('ai_cache_' . $wid, json_encode(array_slice($cc, -400, null, true), JSON_UNESCAPED_UNICODE)); }
     }
     return $d + ['src' => 'ai'];
 }
