@@ -253,7 +253,7 @@ Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[
       <?php wa_state_box($filtered ? 'search' : 'users', $filtered ? t('لا توجد نتائج') : t('لا توجد جهات اتصال بعد'), $filtered ? t('غيّر البحث أو امسح التصفية.') : t('أضف أول جهة اتصال أو استورد قائمتك من ملف CSV.'), $filtered ? '<a class="btn-ghost" href="' . e(url('contacts')) . '">' . e(t('مسح التصفية')) . '</a>' : $add); ?>
     <?php else: ?>
     <div class="card overflow-x-auto">
-      <table data-no-search class="w-full text-sm">
+      <table data-no-search class="t-stack w-full text-sm">
         <thead class="text-ink-500 text-xs border-b border-ink-200"><tr>
           <th scope="col" class="text-start p-3"><?= e(t('الاسم')) ?></th><th scope="col" class="text-start p-3"><?= e(t('الرقم')) ?></th>
           <th scope="col" class="text-start p-3"><?= e(t('الوسوم')) ?></th><th scope="col" class="text-start p-3"><?= e(t('الاشتراك')) ?></th>
@@ -262,10 +262,10 @@ Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[
         <?php foreach ($contacts as $c): $last = max((string)($c['lastMessageSentAt'] ?? ''), (string)($c['lastMessageReceivedAt'] ?? '')); $cid = wa_id($c); $nm = (string)($c['name'] ?? '') ?: t('بلا اسم'); ?>
           <tr class="border-b border-ink-100 last:border-0 hover:bg-ink-50 transition">
             <td class="p-3"><div class="flex items-center gap-2"><?= avatar($c['avatarUrl'] ?? null, $nm, 'w-8 h-8') ?><div class="min-w-0"><div class="font-medium truncate" dir="auto"><?= e($nm) ?></div><div class="text-xs text-ink-500 truncate"><?= e(implode(' · ', array_filter([(string)($c['email'] ?? ''), (string)($c['company'] ?? '')], 'strlen'))) ?></div></div></div></td>
-            <td class="p-3 text-xs whitespace-nowrap"><span dir="ltr"><?= e($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? '') ?></span><?php if (!empty($c['platform']) && $c['platform'] !== 'whatsapp'): ?> <span class="text-ink-500"><?= e(platform_label((string)$c['platform'])) ?></span><?php endif; ?></td>
-            <td class="p-3"><?= $tagLinks($c['tags'] ?? []) ?></td>
-            <td class="p-3"><?php if (!empty($c['isBlocked'])): ?><span class="badge badge-red"><?= e(t('محظور')) ?></span><?php elseif (wa_can_message($c, $outs)): ?><span class="badge badge-green"><?= e(t('مشترك')) ?></span><?php else: ?><span class="badge"><?= e(t('ألغى الاشتراك')) ?></span><?php endif; ?></td>
-            <td class="p-3 text-xs text-ink-500 whitespace-nowrap"><?= $last ? e(fmt_date($last, 'd/m/Y h:i A')) : '-' ?></td>
+            <td data-l="<?= e(t('الرقم')) ?>" class="p-3 text-xs whitespace-nowrap"><span dir="ltr"><?= e($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? '') ?></span><?php if (!empty($c['platform']) && $c['platform'] !== 'whatsapp'): ?> <span class="text-ink-500"><?= e(platform_label((string)$c['platform'])) ?></span><?php endif; ?></td>
+            <td data-l="<?= e(t('الوسوم')) ?>" class="p-3"><?= $tagLinks($c['tags'] ?? []) ?></td>
+            <td data-l="<?= e(t('الاشتراك')) ?>" class="p-3"><?php if (!empty($c['isBlocked'])): ?><span class="badge badge-red"><?= e(t('محظور')) ?></span><?php elseif (wa_can_message($c, $outs)): ?><span class="badge badge-green"><?= e(t('مشترك')) ?></span><?php else: ?><span class="badge"><?= e(t('ألغى الاشتراك')) ?></span><?php endif; ?></td>
+            <td data-l="<?= e(t('آخر رسالة')) ?>" class="p-3 text-xs text-ink-500 whitespace-nowrap"><?= $last ? e(fmt_date($last, 'd/m/Y h:i A')) : '-' ?></td>
             <?php if ($canEdit): ?><td class="p-3 text-end whitespace-nowrap">
               <a class="btn-ghost !py-1 !px-2.5 !text-xs" href="<?= e(url('contacts', $keep + ['edit' => $cid])) ?>" aria-label="<?= e(t('تعديل %s', $nm)) ?>"><?= e(t('تعديل')) ?></a>
               <form method="post" data-no-ajax class="inline ms-1" data-confirm="<?= e(t('حذف «%s» نهائيًا من جهات الاتصال؟', $nm)) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="wa" value="<?= e((string)$acc) ?>"><input type="hidden" name="id" value="<?= e($cid) ?>"><button class="btn-danger-ghost !py-1 !px-2.5 !text-xs" aria-label="<?= e(t('حذف %s', $nm)) ?>"><?= e(t('حذف')) ?></button></form>

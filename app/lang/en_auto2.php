@@ -6445,4 +6445,7 @@ return [
     "لكل الشركات بمفتاح واحد" => "For all companies with one key",
     "ثلاث خدمات تحتاجها كل الشركات على المنصة." => "Three services every company on the platform needs.",
     "خدمات المنصة المربوطة" => "Connected platform services",
+    "المزيد من الإجراءات على «%s»" => "More actions for “%s”",
+    "القناة" => "Channel",
+    "انتهت صلاحية ربط هذا الحساب. أعد ربطه من صفحة «الحسابات المرتبطة»." => "This account's connection has expired. Reconnect it from Connected accounts.",
 ];

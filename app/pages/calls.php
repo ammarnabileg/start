@@ -289,7 +289,9 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       <?php foreach (['' => t('الكل'), 'inbound' => t('واردة'), 'outbound' => t('صادرة')] as $k => $l): ?>
         <a <?= $direction === $k ? 'class="on" aria-current="page"' : '' ?> href="<?= e(url('calls', array_filter(['direction' => $k, 'channel' => $channel]))) ?>"><?= e($l) ?></a>
       <?php endforeach; ?>
-      <span class="ms-auto seg self-center">
+    </nav>
+    <nav class="mb-4" aria-label="<?= e(t('القناة')) ?>">
+      <span class="seg">
         <?php foreach (['' => t('كل القنوات'), 'pstn' => t('تليفون'), 'whatsapp' => t('واتساب')] as $k => $l): ?>
           <a <?= $channel === $k ? 'class="on" aria-current="true"' : '' ?> href="<?= e(url('calls', array_filter(['direction' => $direction, 'channel' => $k]))) ?>"><?= e($l) ?></a>
         <?php endforeach; ?>

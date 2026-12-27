@@ -313,6 +313,7 @@ class Zernio
         if (is_string($msg) && strpos($msg, '133010') !== false) {
             return t('رقم الواتساب ده مش متسجل عند Meta للإرسال، فمش هيبعت أي رسالة (نص أو صورة). سجّله من صفحة بروفايل واتساب ← "تسجيل الرقم للإرسال" بكود PIN من 6 أرقام.');
         }
+        if ($status === 422 && is_string($msg) && preg_match('/token (has )?(expired|been revoked)|expired token|reconnect/i', $msg)) return t('انتهت صلاحية ربط هذا الحساب. أعد ربطه من صفحة «الحسابات المرتبطة».');
         if (is_string($msg) && function_exists('pub_err_text') && ($nice = pub_err_text($msg)) !== $msg) return $nice;
         return t('خطأ من Zernio (%s): %s', $status, $msg ?: t('غير معروف'));
     }

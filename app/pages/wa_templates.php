@@ -267,7 +267,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
           <div class="rounded-xl p-3 flex-1" style="background:#e5ddd5;background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1px);background-size:14px 14px"><div class="rounded-lg rounded-tl-none bg-[#fff] shadow-sm px-3 py-2 text-[13px] text-[#112119] max-w-[95%]" dir="auto">
             <?php if ($h && !empty($h['text'])): ?><p class="font-semibold mb-1"><?= e($h['text']) ?></p>
             <?php elseif ($h): ?><p class="text-xs text-ink-500 mb-1">[<?= e(strtolower((string)($h['format'] ?? ''))) ?>]</p><?php endif; ?>
-            <p class="wa-body whitespace-pre-line break-words"><?= preg_replace('/\{\{(\w+)\}\}/', '<span class="rounded bg-brand-100 text-brand-700 px-1 text-[11px] font-mono">{{$1}}</span>', e($b['text'] ?? '')) ?></p>
+            <p class="wa-body whitespace-pre-line break-words"><?= preg_replace('/\{\{(\w+)\}\}/', '<span class="wt-var rounded px-1 text-[11px] font-mono">{{$1}}</span>', e($b['text'] ?? '')) ?></p>
             <?php if ($f && !empty($f['text'])): ?><p class="text-xs text-ink-500 mt-2"><?= e($f['text']) ?></p><?php endif; ?>
           </div>
             <?php if ($bt): ?><div class="grid gap-1 mt-1 max-w-[95%]"><?php foreach ($bt['buttons'] ?? [] as $x): ?><span class="rounded-lg bg-[#fff] shadow-sm text-center text-[12px] text-[#0b7a4b] font-medium py-1.5"><?= e($x['text'] ?? ($x['type'] ?? '')) ?></span><?php endforeach; ?></div><?php endif; ?>

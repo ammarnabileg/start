@@ -46,14 +46,14 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
       <div><button type="button" class="btn-ghost" id="cm-re"<?= $on ? '' : ' hidden' ?>><?= ui_icon('refresh', 'w-4 h-4') ?> <?= e(t('تحديث الأرقام')) ?></button></div></header>
     <?php if (!$rows) { echo '<div class="card">' . ui_empty(t('لا توجد شركات نشطة للمقارنة'), t('اعتمد شركة من صفحة الشركات، ثم ارجع إلى هنا.'), 'building') . '</div>'; return; } ?>
     <p id="cm-st" class="text-sm text-ink-500 mb-3" role="status"><?= e(t('عدد الشركات: %s · مربوطة بخدمة النشر: %s', count($rows), $on)) ?></p>
-    <div class="card overflow-x-auto" tabindex="0" role="region" aria-label="<?= e(t('جدول المقارنة')) ?>"><table class="w-full text-sm" id="cm">
+    <div class="card overflow-x-auto" tabindex="0" role="region" aria-label="<?= e(t('جدول المقارنة')) ?>"><table class="t-stack w-full text-sm" id="cm">
       <thead class="text-xs text-ink-500 border-b border-ink-200"><tr><th scope="col" class="text-start py-3 px-4" aria-sort="ascending"><button type="button" data-s="name"><?= e(t('الشركة')) ?></button></th>
         <?php foreach ($cols as $k => $l): ?><th scope="col" class="text-end py-3 px-3 whitespace-nowrap"><button type="button" data-s="<?= $k ?>"><?= e($l) ?></button></th><?php endforeach; ?><th scope="col" class="text-end py-3 px-4 whitespace-nowrap"><button type="button" data-s="last"><?= e(t('آخر نشاط')) ?></button></th></tr></thead>
       <tbody class="divide-y divide-ink-100"><?php foreach ($rows as $r): ?>
         <tr data-id="<?= (int)$r['id'] ?>" data-on="<?= (int)((int)$r['conns'] > 0) ?>" data-name="<?= e($r['name']) ?>" data-team="<?= (int)$r['team'] ?>" data-last="<?= (int)strtotime((string)$r['last_activity'] . ' UTC') ?>">
           <th scope="row" class="py-3 px-4 text-start font-semibold text-ink-900"><?= e($r['name']) ?><span class="block text-xs font-normal text-ink-500" data-st><?= e((int)$r['conns'] > 0 ? t('جارٍ التحميل…') : t('غير مربوطة بخدمة النشر')) ?></span></th>
-          <?php foreach ($cols as $k => $l): ?><td class="py-3 px-3 text-end tabular-nums text-ink-800" data-c="<?= $k ?>"><?php if ($k === 'team') echo (int)$r['team']; elseif ((int)$r['conns'] > 0) echo '<span class="ds-skel" style="display:inline-block;width:3rem;height:.9rem"></span>'; else echo '<span class="text-ink-500">' . e(t('لا بيانات')) . '</span>'; ?></td><?php endforeach; ?>
-          <td class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= e(adm_time($r['last_activity'])) ?></td></tr>
+          <?php foreach ($cols as $k => $l): ?><td data-l="<?= e($l) ?>" class="py-3 px-3 text-end tabular-nums text-ink-800" data-c="<?= $k ?>"><?php if ($k === 'team') echo (int)$r['team']; elseif ((int)$r['conns'] > 0) echo '<span class="ds-skel" style="display:inline-block;width:3rem;height:.9rem"></span>'; else echo '<span class="text-ink-500">' . e(t('لا بيانات')) . '</span>'; ?></td><?php endforeach; ?>
+          <td data-l="<?= e(t('آخر نشاط')) ?>" class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= e(adm_time($r['last_activity'])) ?></td></tr>
       <?php endforeach; ?></tbody></table></div>
     <script>
     (function () {

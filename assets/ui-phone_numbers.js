@@ -45,7 +45,7 @@
     var opts = [{ t: '', cents: c ? c.cents : null, label: S.def }].concat(ts.map(function (t) { return { t: t.t, cents: t.cents, sms: t.sms, kyc: t.kyc, label: B.types[t.t] || t.t }; }));
     tBox.innerHTML = opts.map(function (o) {
       return '<label class="cursor-pointer"><input type="radio" name="numberType" value="' + esc(o.t) + '" class="peer sr-only"' + (o.t === cur ? ' checked' : '') + '>'
-        + '<span class="inline-flex flex-col rounded-xl border border-ink-200 px-3 py-2 text-sm hover:border-brand-400 peer-checked:border-brand-600 peer-checked:bg-brand-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 transition">'
+        + '<span class="inline-flex flex-col rounded-xl border border-ink-200 px-3 py-2 text-sm hover:border-brand-400 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-700 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 transition">'
         + '<span class="font-medium">' + esc(o.label) + '</span><span class="text-[11px]">' + esc(f(S.perMonth, '\u2066' + money(o.cents) + '\u2069')) + '</span></span></label>';
     }).join('');
     var note = function () {

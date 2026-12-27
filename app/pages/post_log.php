@@ -138,7 +138,7 @@ render(t('سجل النشر'), 'post_log', function () use ($rows, $users, $F, $
             <?php if ($x['x'] > 1): ?><span class="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[11px] font-semibold" title="<?= e(t('عدد المنشورات في العملية')) ?>">×<?= $x['x'] ?></span><?php endif; ?>
             <?php if ($x['media'] > 0): ?><span class="inline-flex items-center gap-1 text-[11px] text-ink-500" title="<?= e(t('صور أو فيديو')) ?>"><?= ui_icon('image', 'w-3.5 h-3.5') ?> <?= $x['media'] ?></span><?php endif; ?>
           </div>
-          <?php if (trim($x['text']) !== ''): ?><p class="mt-1 text-ink-700 line-clamp-2 break-words"><bdi><?= e(mb_substr($x['text'], 0, 300)) ?></bdi></p><?php endif; ?>
+          <?php if (trim($x['text']) !== '' && !ctype_digit(trim($x['text']))): ?><p class="mt-1 text-ink-700 line-clamp-2 break-words"><bdi><?= e(mb_substr($x['text'], 0, 300)) ?></bdi></p><?php endif; ?>
           <?php if ($at !== ''): ?><p class="mt-0.5 text-[11px] text-sky-700"><?= e(t('موعد النشر: %s', $at)) ?></p><?php endif; ?>
         </div>
         <div class="flex flex-col items-end gap-1 shrink-0">

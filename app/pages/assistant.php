@@ -47,7 +47,7 @@ render(t('الذكاء الاصطناعي'), 'assistant', function () use ($conn
         <!-- نظرة عامة -->
         <section data-space-panel="overview" id="aip-overview" role="tabpanel" aria-labelledby="ait-overview" class="space-y-5">
           <div class="ui-kpis">
-            <button type="button" data-space="models" class="ui-kpi text-start"><b class="truncate"><?= $connected ? e($provName) : e(t('غير مربوط')) ?></b><span><?= e(t('المزود')) ?><?= $connected ? ' · ' . e(ai_mode() === 'manual' ? t('توجيه يدوي') : t('توجيه تلقائي')) : '' ?></span></button>
+            <button type="button" data-space="models" class="ui-kpi text-start"><b class="ax-prov"><?= $connected ? e($provName) : e(t('غير مربوط')) ?></b><span><?= e(t('المزود')) ?><?= $connected ? ' · ' . e(ai_mode() === 'manual' ? t('توجيه يدوي') : t('توجيه تلقائي')) : '' ?></span></button>
             <?php if ($kpi): ?><button type="button" data-space="usage" class="ui-kpi text-start"><b><bdi dir="ltr"><?= e(ai_money($spend)) ?></bdi></b><span><?= e(t('استهلاك الشهر')) ?><?= $budget > 0 ? ' · ' . e(t('الحد %s', "\u{2066}" . ai_money($budget) . "\u{2069}")) : '' ?></span></button><?php endif; ?>
             <button type="button" data-space="features" class="ui-kpi text-start"><b><bdi dir="ltr"><?= (int)$ftOn ?> / <?= (int)$ftTotal ?></bdi></b><span><?= e(t('الميزات المفعّلة')) ?></span></button>
             <?php if ($agent): ?><button type="button" data-space="agent" class="ui-kpi text-start"><b><?= e($replyOn ? t('يعمل') : t('متوقف')) ?></b><span><?= e(t('الرد الذكي')) ?></span></button><?php endif; ?>
