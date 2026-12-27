@@ -32,6 +32,25 @@ function ab_default_data(string $platform, string $connId, string $adAccountId, 
     ];
 }
 
+/** يفتح روابط الإعلانات قبل الإطلاق: هل تعمل، وكم تستغرق، وهل تناسب الجوال، وهل عليها بيكسل الحملة. لا يمنع الإطلاق */
+function ab_check_links(array $d): array
+{
+    $us = [];
+    foreach ($d['adSets'] ?? [] as $st) foreach ($st['ads'] ?? [] as $ad) foreach (array_merge([$ad['linkUrl'] ?? ''], ($ad['format'] ?? '') === 'carousel' ? array_column((array)($ad['cards'] ?? []), 'linkUrl') : []) as $u) if (preg_match('~^https://~i', $u = trim((string)$u))) $us[$u] = 1;
+    $px = (string)($d['campaign']['pixelId'] ?? ''); $o = []; $all = count($us);
+    foreach (array_slice(array_keys($us), 0, 6) as $u) {
+        $t0 = microtime(true); $r = safe_fetch($u, ['max' => 1500000, 'timeout' => 8]); $ms = (int)round((microtime(true) - $t0) * 1000); $w = [];
+        if (!empty($r['err']) && preg_match('~\((401|403|405|429|503)\)~', (string)$r['err'], $mm)) { $o[] = ['u' => $u, 'ok' => true, 'q' => true, 'msg' => [t('يمنع الموقع الفحص الآلي (%s). افتح الصفحة بنفسك للتأكد.', $mm[1])]]; continue; }
+        if (!empty($r['err'])) { $o[] = ['u' => $u, 'ok' => false, 'msg' => [(string)$r['err']]]; continue; }
+        $h = (string)($r['body'] ?? ''); $html = stripos((string)$r['type'], 'html') !== false;
+        if ($ms > 4000) $w[] = t('بطيئة: استغرق فتحها %s ثانية.', round($ms / 1000, 1));
+        if ($html && !preg_match('~<meta[^>]+name=["\']?viewport~i', $h)) $w[] = t('قد لا تكون مناسبة للجوال.');
+        if (strtolower(preg_replace('~^www\.~i', '', (string)parse_url($u, PHP_URL_HOST))) !== strtolower(preg_replace('~^www\.~i', '', (string)parse_url($r['url'], PHP_URL_HOST)))) $w[] = t('تحوّل الزائر إلى موقع آخر: %s', (string)parse_url($r['url'], PHP_URL_HOST));
+        if ($px !== '' && $html && strpos($h, $px) === false) $w[] = stripos($h, 'googletagmanager.com') !== false ? t('لم نجد البيكسل في الصفحة، وقد يكون مضافًا عبر Google Tag Manager.') : t('لم نجد بيكسل الحملة في الصفحة، فقد لا تُحتسب النتائج.');
+        $o[] = ['u' => $u, 'ok' => true, 'msg' => $w];
+    }
+    return ['list' => $o, 'more' => max(0, $all - 6)];
+}
 /** أقرب المواسم خلال أربعة أشهر، مع موعد بدء مقترح قبلها بأسبوعين: [الاسم، يوم الموسم، البداية، النهاية، تقريبي] */
 function ab_seasons(): array
 {
@@ -690,6 +709,7 @@ function ab_strings(): array
             'reachT' => t('حجم الجمهور المتوقع'), 'reachBtn' => t('احسب من المنصة'), 'estimating' => t('بيحسب...'), 'reachErr' => t('ما قدرناش نحسب'), 'reachNA' => t('المنصة ما رجعتش تقدير للاستهداف ده'), 'people' => t('شخص'),
             'dailyReach' => t('حوالي %s في اليوم'), 'notReady' => t('(تقدير مبدئي)'), 'noReach' => t('المنصة دي مش بتدي تقدير للوصول قبل الإطلاق.'), 'netErr' => t('الاتصال وقع')],
         'launch' => ['title' => t('الإطلاق'), 'stCamp' => t('إنشاء الحملة "%s"'), 'stSet' => t('إنشاء "%s" وأول إعلان'), 'stSetAds' => t('إنشاء "%s" و%s إعلان'), 'stAd' => t('إضافة "%s" لـ "%s"'),
+            'lkGo' => t('افحص صفحات الهبوط'), 'lkBusy' => t('جارٍ فتح الصفحات...'), 'lkOk' => t('تعمل'), 'lkBad' => t('لا تعمل'), 'lkQ' => t('لم نتأكد'), 'lkNo' => t('لا توجد روابط في الإعلانات.'), 'lkMore' => t('فحصنا أول 6 روابط، وبقي %s.'), 'lkH' => t('نفتح كل صفحة مرة واحدة كما يفتحها الزائر. النتيجة للتنبيه ولا تمنع الإطلاق.'),
             'pausedNote' => t('كل حاجة بتتعمل متوقفة. بعد ما تراجعها على المنصة، شغّلها من صفحة الحملات.'), 'validate' => t('افحص على المنصة (من غير إنشاء)'), 'validating' => t('بيفحص...'), 'vOk' => t('المنصة قبلتها'),
             'confirm' => t('أوافق على إرسال %s خطوة إلى المنصة. ستُنشأ الحملة متوقفة، وميزانيتها عند التشغيل: %s'), 'spDay' => t('%s يوميًا'), 'spLife' => t('%s إجمالي'), 'resetErr' => t('تعذّر فتح الخطوة. حدّث الصفحة.'), 'go' => t('اطلق الحملة (متوقفة)'), 'resume' => t('كمّل الإطلاق من حيث وقف'), 'fixFirst' => t('صلّح الأخطاء الحمرا الأول.'),
             'done' => t('الحملة اتعملت على المنصة ومتوقفة.'), 'openCamps' => t('افتح الحملات'), 'noPerm' => t('الإطلاق لصاحب صلاحية الصرف.'), 'lastQ' => t('هنبعت الحملة للمنصة دلوقتي (متوقفة، من غير صرف). نكمل؟'),

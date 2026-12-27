@@ -207,6 +207,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'relin
 }
 
 // ---- تقدير الوصول من المنصة (تقدير بس، مفيش إنشاء)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'links') { // فحص صفحات الهبوط قبل الإطلاق
+    $lkW = (int)ws('id'); session_write_close(); // لا نحجز بقية الصفحات أثناء الفحص
+    if (!ai_lock('ab_links', $lkW)) $abJ(['ok' => false, 'error' => t('هناك فحص جارٍ الآن. انتظر انتهاءه.')]);
+    @set_time_limit(90); $abJ(['ok' => true] + ab_check_links($abB['data']));
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reach') {
     header('Content-Type: application/json; charset=utf-8');
     $b = ab_get($wid, (int)($_POST['id'] ?? 0)); $si = (int)($_POST['si'] ?? 0);
