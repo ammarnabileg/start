@@ -11,7 +11,7 @@
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
 const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
-const MI_V = 13;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 16;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -175,36 +175,86 @@ function mi_org(string $s, string $co = '', bool $award = false): array
 function mi_tokens(string $s): array
 {
     static $stop = null; if ($stop === null) $stop = array_flip(explode(' ', 'تعلن اعلن اعلان ترسيه ترسي تفوز فوز يفوز فازت مشروع مشاريع مشروعين عقد عقدا عقود عقدين قيمه مليون ملايين مليار مليارات ريال ريالات دولار دولارا درهم دينار سعوديه سعودي امارات اماراتي اماراتيه قطر قطري كويت كويتي عمان عماني بحرين مصر رياض دبي جده شركه مجموعه مع من الى على في عن بعد قبل خلال عام لمده سنوات سنه اشهر توقع توقيع يوقع تمنح يمنح منح تحصل تحصد تسند جديد جديده اكبر اول ثاني ثالث رئيسي رئيسيه تنفيذ انشاء لتنفيذ اعمال ضمن بحسب امريكي نحو تقارب تتجاوز لم تعلن معلن خاص تابع تابعه يضم بقياده تحالف خدمات توريد لتوريد تفاصيل قدرها اجمالي اجماليه مجال قطاع هذا هذه التي الذي the and for with from contract contracts award awards awarded wins win signs sign saudi million billion sar aed usd riyal dirham worth project projects group company main its over new gulf uae qatar oman kuwait bahrain dubai riyadh value combined exceeding services مشروط مشروطه خطاب مرحله منطقه عبر غير متعدد'));
-    $s = preg_replace(['/المعمر|[إا]م [آأا]ي [إا]س|إم إيه إس|\bMIS\b/u', '/[إا]يرث/u'], ['معمرميس', 'إرث'], $s); // أسماء تُكتب بعدة صيغ
+    $s = preg_replace(['/المعمر|[إا]م [آأا]ي [إا]س|إم إيه إس|\bMIS\b/u', '/[إا]يرث/u', '/\bAl[ -]?Moammar\b/iu', '/\bBin ?ladin\b/iu', '/\bDammam\b/iu', '/\bAramco\b/iu', '/\bRoyal Development\b|الملكية للتطوير/iu'], ['معمرميس', 'إرث', 'معمرميس', 'لادن', 'دمام', 'أرامكو', 'رويال تطوير'], $s); // أسماء تُكتب بعدة صيغ
     $o = []; foreach (explode(' ', tnd_key($s)) as $w) { $w = preg_replace('/^(?:[وبفك]|لل)(?=\p{Arabic}{4})/u', '', $w); $w = preg_replace('/^ال(?=\p{L}{3})/u', '', $w); if (mb_strlen($w) < 3 || preg_match('/\d/', $w) || isset($stop[$w])) continue; $o[$w] = 1; }
     return $o;
 }
-/** هل الخبران عن العقد نفسه؟ القيمة وحدها لا تكفي: لا بد من اسم أو كلمات مشتركة */
+/** بصمة الخبر للمقارنة: كلمات الجهة والفائز والموضوع، والمبلغ المذكور، والمرحلة أو الحزمة */
+function mi_deal_sig(array $x): array
+{
+    $ti = (string)($x['ti'] ?? ''); $w = mi_tokens((string)($x['wn'] ?? '')); $c = mi_tokens((string)($x['cn'] ?? '')); $t = $ti !== '' ? mi_tokens($ti) : (array)($x['tk'] ?? []); $ph = [];
+    if (preg_match_all('/(المرحلة|الحزمة|حزمة|المنطقة|phase|package)\s+(?:رقم\s+)?([\p{L}\d]+)/iu', $ti, $m, PREG_SET_ORDER)) foreach ($m as $y) if (preg_match('/^(?:ال)?(?:أول|اول|ثاني|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر)|^\d|^[A-Z]\d*$/iu', $y[2])) $ph[preg_replace('/^ال/u', '', mb_strtolower($y[1]))] = tnd_key($y[2]);
+    $w = mi_name_core($w); $c = mi_name_core($c);
+    $u = (float)$x['usd']; if (!$u && $ti !== '' && ($v = mi_value($ti, (string)$x['co'], $ti))) $u = (float)$v[0];
+    return ['w' => $w, 'c' => $c, 't' => $t, 'u' => $u, 'ph' => $ph, 'd' => $x['d'], 'co' => $x['co'], 'al' => (bool)preg_match('/تحالف|ائتلاف|اتحاد|consortium/iu', $ti . ' ' . ($x['wn'] ?? '')), 'agg' => !empty($x['agg'])];
+}
+/** اسم الجهة أو الشركة بلا الكلمات العامة التي تتكرر بين شركات مختلفة */
+function mi_name_core(array $n): array
+{
+    static $g = null; if ($g === null) $g = array_flip(explode(' ', 'عربيه عربي سعوديه سعودي وطنيه دوليه عالميه قطريه كويتيه عمانيه عمان كويت اماراتيه بحرينيه متحده عامه هيئه وزاره موسسه امانه محافظه بلديه حكوميه جهات مقاولات مقاولون هندسه هندسيه استشارات تجاره تجاريه خدمات لخدمات صناعه صناعات صناعيه تقنيه لتقنيه تطوير ادارات اداره لاداره مرافق صيانه تشغيل نظافه مياه طاقه كهرباء نفط غاز نقل لنقل انشاءات عامه قابضه محدوده وشركاه وشركاهم اولاده مشترك مشتركه المشروع الشرق الاوسط اوسط شرق العامه limited ltd llc co company arabia arabian national international general contracting engineering trading energy petroleum holding construction real estate industries'));
+    $k = array_diff_key($n, $g); return $k ?: $n;
+}
+/** مبلغ غير مستدير بأي من العملات الشائعة: تطابقه بين خبرين ليس مصادفة */
+function mi_odd_amount(float $u): bool { foreach ([1, 3.75, 3.6725] as $k) { $m = $u * $k / 1e8; if (abs($m - round($m)) < .012 * $m / 10 && (int)round($m) % 5 === 0) return false; } return true; }
+/** اسمان مشتركان في كلمة، مع التسامح في حرف واحد (برينسا وبراينسا) */
+function mi_name_hit(array $a, array $b): bool
+{
+    if (array_intersect_key($a, $b)) return true;
+    foreach ($a as $x => $_) foreach ($b as $y => $_2) { $x = (string)$x; $y = (string)$y; $l = min(mb_strlen($x), mb_strlen($y)); if ($l >= 5 && abs(mb_strlen($x) - mb_strlen($y)) <= 1 && mb_substr($x, 0, 2) === mb_substr($y, 0, 2)) { similar_text($x, $y, $pc); if ($pc >= 88) return true; } }
+    return false;
+}
+/** اسمان معروفان بالحروف نفسها ولا يجمعهما شيء: جهتان مختلفتان. الاسم العربي والإنجليزي لا يُقارنان */
+function mi_name_clash(array $a, array $b, array $other): bool
+{
+    if (!$a || !$b) return false; $ar = function (array $n) { return (bool)preg_match('/\p{Arabic}/u', implode(' ', array_keys($n))); };
+    return $ar($a) === $ar($b) && !mi_name_hit($a, $b) && !mi_name_hit($a, $other) && !mi_name_hit($b, $other);
+}
+/** هل الخبران عن عقدين مختلفين حتمًا؟ */
+function mi_deal_conflict(array $a, array $b): bool
+{
+    if ($a['co'] !== $b['co'] || $a['agg'] !== $b['agg']) return true;
+    if ($a['u'] && $b['u'] && abs($a['u'] / $b['u'] - 1) >= .03) return true;
+    foreach ($a['ph'] as $k => $v) if (isset($b['ph'][$k]) && $b['ph'][$k] !== $v) return true;
+    if ($a['u'] >= 5e8 && $b['u'] && abs($a['u'] / $b['u'] - 1) < .003 && abs($a['d'] - $b['d']) <= 7 && mi_odd_amount($a['u'])) return false; // مبلغ ضخم غير مستدير: أسماء أطراف التحالف تختلف بين الأخبار
+    // المصدر قد يكتب المُرسي في خانة الفائز، لذلك نقارن الفائز بجهة الخبر الآخر أيضًا
+    return !($a['al'] && $b['al']) && mi_name_clash($a['w'], $b['w'], array_intersect_key($a['w'] + $a['c'], $b['w'] + $b['c']));
+}
+/** هل الخبران عن العقد نفسه؟ المبلغ والجهة لا يكفيان: لا بد من موضوع مشترك أو خبرين في الأيام نفسها */
 function mi_same_deal(array $a, array $b): bool
 {
-    if ($a['co'] !== $b['co'] || abs($a['d'] - $b['d']) > ($a['usd'] && $b['usd'] ? 45 : 14)) return false;
-    $cm = count(array_intersect_key($a['tk'], $b['tk'])); $org = ($a['wk'] !== '' && $a['wk'] === $b['wk']) || ($a['ck'] !== '' && $a['ck'] === $b['ck']) || array_intersect_key($a['wt'], $b['tk']) || array_intersect_key($b['wt'], $a['tk']);
-    if ($a['usd'] && $b['usd']) { $r = abs($a['usd'] / $b['usd'] - 1); $id = ($a['wk'] !== '' && $a['wk'] === $b['wk']) || ($a['ck'] !== '' && $a['ck'] === $b['ck']);
-        return ($r < .012 && ($org || $cm >= 2)) || ($r < .03 && $id && $cm >= 2) || ($r < .003 && $a['usd'] >= 1e8 && $cm >= 1 && abs($a['d'] - $b['d']) <= 14) || ($r < .03 && $a['usd'] >= 5e8 && $cm >= 2 && abs($a['d'] - $b['d']) <= 7); } // خبران بعملتين: يختلف المبلغ قليلًا بالتقريب
-    return $cm >= 3 && $cm >= .6 * min(count($a['tk']), count($b['tk']));
+    $days = abs($a['d'] - $b['d']); if ($days > ($a['u'] && $b['u'] ? 45 : 14) || mi_deal_conflict($a, $b)) return false;
+    $n = $a['w'] + $a['c'] + $b['w'] + $b['c']; $all = array_intersect_key($a['t'], $b['t']); $sc = count(array_diff_key($all, $n)); // كلمات الموضوع دون أسماء الأطراف
+    $win = ($a['w'] && $b['w'] && mi_name_hit($a['w'], $b['w'])) || mi_name_hit($a['w'], $b['t']) || mi_name_hit($b['w'], $a['t']);
+    $cl = ($a['c'] && $b['c'] && mi_name_hit($a['c'], $b['c'])) || mi_name_hit($a['c'], $b['t']) || mi_name_hit($b['c'], $a['t']);
+    $cc = mi_name_clash($a['c'], $b['c'], []); // جهتان معلومتان لا يجمعهما اسم
+    if ($a['u'] && $b['u'] && $a['u'] >= 5e8 && $days <= 7 && abs($a['u'] / $b['u'] - 1) < .003 && mi_odd_amount($a['u'])) return true;
+    if ($cc && !($win && $sc >= 1 && $a['u'] && $b['u'])) return false;
+    if ($a['u'] && $b['u']) {
+        $r = abs($a['u'] / $b['u'] - 1); $min = $r < .012 ? 1 : 2;
+        if ($win && $cl) return $sc >= $min || $days <= 3; if ($win || $cl) return $sc >= $min || ($days <= 3 && count($all) >= 2);
+        return $r < .012 && $days <= 7 && $sc >= 2;
+    }
+    return ($win && $cl && $sc >= 1) || (($win || $cl) && $sc >= 2) || (count($all) >= 3 && count($all) >= .6 * min(count($a['t']), count($b['t'])));
 }
 
-/** دمج الأخبار المكررة: نعيد المرور حتى لا يبقى تطابق، لأن خبرًا ثالثًا قد يربط خبرين لا كلمة مشتركة بينهما */
+/** دمج الأخبار المكررة. كل خبر يُقارن بالأخبار الأصلية في المجموعة لا بكلماتها المتراكمة: يكفي أن يطابق واحدًا منها، بشرط ألا يناقض أيًّا منها */
 function mi_merge_deals(array $aw): array
 {
+    $gs = []; foreach ($aw as $x) $gs[] = ['x' => $x, 'm' => [mi_deal_sig($x)]];
+    $fit = function (array $a, array $b): bool { $ok = false; foreach ($a as $p) foreach ($b as $q) { if (mi_deal_conflict($p, $q)) return false; $ok = $ok || mi_same_deal($p, $q); } return $ok; };
     do {
         $ch = false; $out = [];
-        foreach ($aw as $x) {
-            foreach ($out as &$o) if (mi_same_deal($o, $x)) {
-                if (!$o['usd'] && $x['usd']) foreach (['usd', 'multi', 'est', 'vt'] as $k) $o[$k] = $x[$k];
-                foreach ([['ck', 'cn'], ['wk', 'wn']] as [$k, $n]) if ($o[$k] === '' && $x[$k] !== '') { $o[$k] = $x[$k]; $o[$n] = $x[$n]; }
-                $o['cond'] |= $x['cond']; $o['multi'] |= $x['multi']; $o['wt'] += $x['wt']; $o['tk'] += $x['tk']; if ($o['sec'] === 'other') $o['sec'] = $x['sec']; $ch = true; unset($o); continue 2;
+        foreach ($gs as $g) {
+            foreach ($out as &$o) if ($fit($o['m'], $g['m'])) {
+                $x = $g['x']; $y = &$o['x']; if (!$y['usd'] && $x['usd']) foreach (['usd', 'multi', 'est', 'vt', 'id', 'ti'] as $k) $y[$k] = $x[$k]; // العنوان من الخبر الذي ذكر القيمة
+                foreach ([['ck', 'cn'], ['wk', 'wn']] as [$k, $n]) if ($y[$k] === '' && $x[$k] !== '') { $y[$k] = $x[$k]; $y[$n] = $x[$n]; }
+                $y['cond'] |= $x['cond']; $y['multi'] |= $x['multi']; if ($y['sec'] === 'other') $y['sec'] = $x['sec']; unset($y); $o['m'] = array_merge($o['m'], $g['m']); $ch = true; unset($o); continue 2;
             }
-            unset($o); $out[] = $x;
+            unset($o); $out[] = $g;
         }
-        $aw = $out;
+        $gs = $out;
     } while ($ch);
-    return $aw;
+    return array_column($gs, 'x');
 }
 
 /** اسم جامع إعلانات وليس جهة مشترية */
@@ -294,9 +344,9 @@ function mi_rows(): array
             $news = $a['src'] === 'gnews'; if ($news) $gn++;
             // خبر يجمع عقود سوق أو سنة كاملة ليس عقدًا واحدًا: يبقى في العدّ بلا قيمة
             $ti = (string)$a['title'];
-            $v = preg_match('/في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|المناقصات الحكومية|\d+ مناقصة|في اجتماعه|عقود المنطقة|الشرق الأوسط وشمال|إجمالي (?:ال)?(?:عقود|ترسيات|مشاريع)|ترفع عقود|government tenders|awards? \d+ tenders/iu', $ti) ? null : mi_value($a['value_text'], $co, $ti);
+            $agg = (bool)preg_match('/في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|المناقصات الحكومية|\d+ مناقصة|في اجتماعه|عقود المنطقة|الشرق الأوسط وشمال|إجمالي (?:ال)?(?:عقود|ترسيات|مشاريع)|ترفع عقود|government tenders|awards? \d+ tenders/iu', $ti); $v = $agg ? null : mi_value($a['value_text'], $co, $ti);
             $cl = (string)$a['client']; $wi = (string)$a['winner'];
-            $x = ['id' => (int)$a['id'], 'co' => $co, 'sec' => $news ? mi_sector($ti, '', $cl) : mi_award_sector((string)$a['sector'], $ti, $cl), 'd' => $d, 'usd' => $v ? round($v[0]) : 0, 'multi' => $v && $v[1] ? 1 : 0, 'est' => $v && $v[2] ? 1 : 0, 'cond' => $v ? (int)$v[3] : (int)preg_match('/مشروط|conditional/iu', $ti), 'ck' => $c1[0], 'cn' => $c1[1], 'wk' => $w1[0], 'wn' => $w1[1], 'ti' => $ti, 'vt' => (string)$a['value_text'], 'tk' => mi_tokens($ti . ' ' . $cl . ' ' . $wi . ' ' . $w1[1] . ' ' . $c1[1]), 'wt' => $w1[0] === '' ? [] : mi_tokens($wi . ' ' . $w1[1])];
+            $x = ['id' => (int)$a['id'], 'agg' => $agg, 'co' => $co, 'sec' => $news ? mi_sector($ti, '', $cl) : mi_award_sector((string)$a['sector'], $ti, $cl), 'd' => $d, 'usd' => $v ? round($v[0]) : 0, 'multi' => $v && $v[1] ? 1 : 0, 'est' => $v && $v[2] ? 1 : 0, 'cond' => $v ? (int)$v[3] : (int)preg_match('/مشروط|conditional/iu', $ti), 'ck' => $c1[0], 'cn' => $c1[1], 'wk' => $w1[0], 'wn' => $w1[1], 'ti' => $ti, 'vt' => (string)$a['value_text'], 'tk' => mi_tokens($ti . ' ' . $cl . ' ' . $wi . ' ' . $w1[1] . ' ' . $c1[1]), 'wt' => $w1[0] === '' ? [] : mi_tokens($wi . ' ' . $w1[1])];
             $aw[] = $x;
         }
         $aw = mi_merge_deals($aw);
