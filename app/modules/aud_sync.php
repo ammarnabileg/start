@@ -5,6 +5,7 @@
 function aud_sync_seg(array $in): array { $o = []; foreach (['crm_stage', 'crm_src', 'crm_new', 'crm_idle'] as $k) { $v = is_scalar($in[$k] ?? null) ? mb_substr(trim((string)$in[$k]), 0, 40) : ''; if ($v !== '') $o[$k] = $v; } return $o; }
 function aud_sync_label(array $g): string
 {
+    if (!empty($g['co_source'])) return (aud_company_sources()[$g['co_source']] ?? $g['co_source']) . (!empty($g['co_q']) ? ' (' . $g['co_q'] . ')' : '');
     $o = []; if (!empty($g['crm_stage'])) $o[] = crm_stages()[$g['crm_stage']] ?? $g['crm_stage']; if (!empty($g['crm_src'])) $o[] = crm_sources()[$g['crm_src']] ?? $g['crm_src'];
     if (!empty($g['crm_new'])) $o[] = t('أُضيفوا خلال آخر %s يوم', (int)$g['crm_new']); if (!empty($g['crm_idle'])) $o[] = t('بلا تواصل منذ %s يوم', (int)$g['crm_idle']);
     return $o ? implode(lang() === 'ar' ? '، ' : ', ', $o) : t('كل العملاء');
@@ -38,6 +39,7 @@ function aud_sync_run(Zernio $z, array $s): array
 {
     $sid = (int)$s['id']; $stop = function (string $why) use ($sid) { db()->prepare('UPDATE ad_aud_sync SET state = 0, last_err = ?, last_at = NOW() WHERE id = ?')->execute([mb_substr($why, 0, 300), $sid]); return [0, 0]; };
     if (!aud_sync_allowed($s)) return $stop(t('توقف التحديث لأن من فعّله لم يعد يملك الصلاحية. فعّله من حسابك إن أردت.'));
+    $seg = (array)json_decode((string)$s['seg'], true); if (!empty($seg['co_source'])) return aud_sync_companies($z, $s, $seg, $stop);
     $add = $rem = 0;
     try {
         $hit = false; foreach (ads_audiences($z, (string)$s['conn_id'], (string)$s['acc_id']) as $a) if ((string)($a['id'] ?? '') === (string)$s['audience_id'] && ($a['type'] ?? '') === 'customer_list') $hit = true;
@@ -59,10 +61,30 @@ function aud_sync_run(Zernio $z, array $s): array
     }
     return [$add, $rem];
 }
+/** حقول مصدر الشركات المحفوظة مع التحديث الأسبوعي */
+function aud_sync_co(array $in, array $rows): array
+{
+    $o = []; foreach (['co_source' => 30, 'co_months' => 3, 'co_country' => 2, 'co_q' => 80, 'companies' => 20000] as $k => $n) { $v = is_scalar($in[$k] ?? null) ? mb_substr(trim((string)$in[$k]), 0, $n) : ''; if ($v !== '') $o[$k] = $v; }
+    return $o + ['n' => count($rows), 'h' => md5(json_encode($rows, JSON_UNESCAPED_UNICODE))];
+}
+/** قائمة الشركات مرة كل أسبوع. LinkedIn تستبدلها كاملة، فلا نرسل قائمة انكمشت فجأة لأن المصدر تعطل */
+function aud_sync_companies(Zernio $z, array $s, array $g, callable $stop): array
+{
+    $up = function (string $err, int $a = 0, int $b = 0, ?array $g2 = null) use ($s, $g) { db()->prepare('UPDATE ad_aud_sync SET last_at = NOW(), last_add = ?, last_rem = ?, last_err = ?, seg = ?, fails = IF(? = \'\', 0, fails + 1), state = IF(fails >= 5, 0, 1) WHERE id = ?')->execute([$a, $b, $err !== '' ? mb_substr($err, 0, 300) : null, json_encode($g2 ?? $g, JSON_UNESCAPED_UNICODE), $err, (int)$s['id']]); return [$a, $b]; };
+    try {
+        $hit = false; foreach (ads_audiences($z, (string)$s['conn_id'], (string)$s['acc_id']) as $a) if ((string)($a['id'] ?? '') === (string)$s['audience_id'] && ($a['type'] ?? '') === 'company_list') $hit = true;
+        if (!$hit) return $stop(t('توقف التحديث لأن الجمهور لم يعد في هذا الحساب.'));
+        $co = aud_company_form($g); $n = count($co); $was = (int)($g['n'] ?? 0);
+        if ($n < $was / 2) return $up(t('لم نحدّث القائمة لأن عدد الشركات نزل من %s إلى %s. راجع المصدر.', ads_num($was), ads_num($n)));
+        $new = aud_sync_co($g, $co); if ($new['h'] === ($g['h'] ?? '')) return $up('');
+        $z->request('POST', '/v1/ads/audiences/' . rawurlencode((string)$s['audience_id']) . '/companies', [], ['companies' => $co]);
+        return $up('', max(0, $n - $was), max(0, $was - $n), $new);
+    } catch (ZernioException $ex) { return $up(ads_err($ex)); } catch (RuntimeException $ex) { return $up($ex->getMessage()); }
+}
 /** من المهمة الدورية: كل قائمة مرة كل 24 ساعة، بحد وقت للشركة */
 function aud_sync_tick(): int
 {
-    $st = db()->prepare('SELECT * FROM ad_aud_sync WHERE workspace_id = ? AND state = 1 AND last_at < DATE_SUB(NOW(), INTERVAL 23 HOUR) ORDER BY last_at LIMIT 10'); $st->execute([(int)ws('id')]); $l = $st->fetchAll(PDO::FETCH_ASSOC);
+    $st = db()->prepare('SELECT * FROM ad_aud_sync WHERE workspace_id = ? AND state = 1 AND last_at < DATE_SUB(NOW(), INTERVAL 23 HOUR) AND (seg NOT LIKE \'%"co_source"%\' OR last_at < DATE_SUB(NOW(), INTERVAL 167 HOUR)) ORDER BY last_at LIMIT 10'); $st->execute([(int)ws('id')]); $l = $st->fetchAll(PDO::FETCH_ASSOC);
     if (!$l || !module_enabled('ads') || !module_enabled('crm') || !($z = zernio_or_null())) return 0;
     $n = 0; $t0 = microtime(true); foreach ($l as $s) { if (microtime(true) - $t0 > 40) break; [$a, $b] = aud_sync_run($z, $s); $n += $a + $b; } return $n;
 }
