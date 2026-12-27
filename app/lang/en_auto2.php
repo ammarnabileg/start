@@ -7166,4 +7166,6 @@ return [
     "تأكد أن الزيادة مقصودة، وقارنها بعدد النتائج." => "Make sure the increase is intended and compare it with results.",
     "ابدأ بهذه الحملات" => "Start with these campaigns",
     "قرّر الآن: تمددها أم تتركها تنتهي." => "Decide now: extend it or let it end.",
+    'تصدير القائمة' => 'Export the list',
+    'لديك جمهور من يعرفونك. الجمهور المشابه غير متاح لهذه المنصة من هنا، فوسّع نطاقك بالاهتمامات والوظائف من منشئ الحملات.' => 'You have an audience of people who know you. Lookalikes are not available for this platform here, so widen your reach with interests and job titles in the campaign builder.',
 ];
