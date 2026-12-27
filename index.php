@@ -173,8 +173,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($page, $noWorkspacePages,
 $file = __DIR__ . '/app/pages/' . $page . '.php';
 if (!is_file($file)) {
     http_response_code(404);
-    $page = 'dashboard';
-    $file = __DIR__ . '/app/pages/dashboard.php';
+    $page = 'not_found';
+    $file = __DIR__ . '/app/pages/not_found.php';
 }
 
 if (!empty($_FILES)) { require_once __DIR__ . '/app/upload_shrink.php'; try { upload_shrink_all(); } catch (Throwable $e) {} }
