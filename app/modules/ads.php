@@ -276,7 +276,13 @@ function ads_ad_accounts(Zernio $z, string $accountId, bool $fresh = false): arr
     if (!$fresh && is_array($c) && ($c['t'] ?? 0) > time() - 600) {
         return $c['d'];
     }
-    $r = $z->request('GET', '/v1/ads/accounts', ['accountId' => $accountId]);
+    try {
+        $r = $z->request('GET', '/v1/ads/accounts', ['accountId' => $accountId]);
+    } catch (ZernioException $e) {
+        // حساب مربوط للنشر فقط بلا إضافة إعلانات (مثل X): وضع طبيعي، ليس فيه حسابات إعلانات، وليس خطأ يُعرض للمستخدم
+        if ((int)($e->status ?? 0) !== 422 || !preg_match('/ads\b.{0,20}not connected|connect .{0,30}\bads\b.{0,10}first/i', $e->getMessage())) throw $e;
+        $r = ['accounts' => []];
+    }
     $list = $r['accounts'] ?? [];
     if (session_status() === PHP_SESSION_ACTIVE) {
         $_SESSION[$key] = ['t' => time(), 'd' => $list];
