@@ -1,85 +1,90 @@
 <?php
-/** البريفنج اليومي للمبيعات: ما الذي يحتاج انتباهك اليوم (صفقات واقفة، متابعات متأخرة، قيم شاذة، ميتينجات) */
+/** الموجز اليومي للمبيعات: ما يحتاج إلى انتباهك اليوم (صفقات متوقفة، ومتابعات متأخرة، وقيم غير معتادة، واجتماعات) */
 $wid = (int)ws('id');
 $me = (int)(current_user()['id'] ?? 0);
-// صاحب الشركة/المدير يشوف الكل افتراضيًا؛ المندوب يشوف عملاءه. ومتاح تبديل العرض.
-$scopeAll = is_ws_owner() && (($_GET['scope'] ?? 'me') !== 'me');
+$canAll = is_ws_owner() || can('crm.manage');
+$scopeAll = $canAll && ($_GET['scope'] ?? '') === 'all';
 $uid = $scopeAll ? 0 : $me;
-$B = crm_brief_data($wid, $uid);
-$sum = function_exists('crm_brief_summary') ? crm_brief_summary($wid, $uid, $B) : '';
+$B = null;
+try { $B = crm_brief_data($wid, $uid); } catch (Throwable $e) { error_log('crm_brief: ' . $e->getMessage()); }
 
-$cur = function ($v) { return number_format((float)$v) . ' ' . (lang() === 'en' ? '' : 'ر.س'); };
+// الملخص يُطلب بعد ظهور الصفحة، فلا ينتظر المستخدم رد مزوّد الذكاء الاصطناعي
+if (($_GET['ajax'] ?? '') === 'sum') {
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+    if (function_exists('session_write_close')) session_write_close();
+    $txt = ''; if ($B) { try { $txt = (string)crm_brief_summary($wid, $uid, $B); } catch (Throwable $e) { error_log('crm_brief sum: ' . $e->getMessage()); } }
+    echo json_encode(['ok' => true, 'text' => $txt], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit;
+}
+$sum = $B ? crm_brief_summary($wid, $uid, $B, true) : '';
+$curName = (string)setting('crm_currency_' . $wid, '');
+$cur = function ($v) use ($curName) { return trim(number_format((float)$v) . ' ' . $curName); };
 $leadUrl = function ($id) { return url('prospects', ['lead' => (int)$id]); };
-$stageLabel = function ($s) { $st = function_exists('crm_stages') ? crm_stages() : []; return $st[$s] ?? $s; };
-$fname = trim((string)(current_user()['name'] ?? ''));
-$fname = preg_split('/\s+/u', $fname)[0] ?? '';
+$stages = crm_stages();
+$fname = preg_split('/\s+/u', trim((string)(current_user()['name'] ?? '')))[0] ?? '';
 
-// أرقام إضافية للوحة: عملاء جدد اليوم، وردود النماذج اليوم، وقيمة الصفقات المفتوحة
-$xtra = ['new' => 0, 'forms' => 0, 'pipe' => 0.0];
+// أرقام اليوم بتوقيت الشركة: عملاء جدد، وردود النماذج، وقيمة الصفقات المفتوحة. null = تعذّر الحساب (لا نعرض صفرًا كاذبًا)
+$xtra = ['new' => null, 'forms' => null, 'pipe' => null];
+$day0 = (new DateTime('today', new DateTimeZone(site_timezone())))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+$own = $uid ? ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)' : '';
 try {
-    $own = $uid ? ' AND owner_id = ' . (int)$uid : '';
-    $xtra['new'] = (int)db()->query("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = $wid AND DATE(created_at) = CURDATE()" . $own)->fetchColumn();
-    $xtra['pipe'] = (float)db()->query("SELECT COALESCE(SUM(deal_value),0) FROM crm_leads WHERE workspace_id = $wid AND stage NOT IN ('won','lost')" . $own)->fetchColumn();
-    if (function_exists('frm_db')) { frm_db(); $xtra['forms'] = (int)db()->query("SELECT COUNT(*) FROM frm_responses WHERE workspace_id = $wid AND DATE(created_at) = CURDATE()")->fetchColumn(); }
-} catch (Throwable $e) {}
+    $st = db()->prepare("SELECT SUM(IF(created_at >= ?, 1, 0)) n, COALESCE(SUM(IF(stage NOT IN ('won','lost'), deal_value, 0)), 0) v FROM crm_leads WHERE workspace_id = ?$own"); $st->execute([$day0, $wid]); $r = $st->fetch(); $xtra['new'] = (int)$r['n']; $xtra['pipe'] = (float)$r['v'];
+    frm_db(); $ids = [];
+    foreach (frm_all($wid) as $f) if ($scopeAll || (int)($f['owner'] ?? 0) === $me || $canAll) $ids[] = (string)$f['id']; // العضو المحدود يرى ردود نماذجه فقط، كما في صفحة النماذج
+    $xtra['forms'] = 0;
+    if ($ids) { $st = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND created_at >= ? AND form_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $st->execute(array_merge([$wid, $day0], $ids)); $xtra['forms'] = (int)$st->fetchColumn(); }
+} catch (Throwable $e) { error_log('crm_brief x: ' . $e->getMessage()); }
 
-render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $cur, $leadUrl, $stageLabel, $fname, $scopeAll, $xtra) {
-    $hr = (int)date('G'); $greet = $hr < 12 ? t('صباح الخير') : ($hr < 18 ? t('مساء الخير') : t('مساء النور'));
+render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $cur, $leadUrl, $stages, $fname, $scopeAll, $canAll, $xtra) {
+    $nowL = new DateTime('now', new DateTimeZone(site_timezone())); $hr = (int)$nowL->format('G'); $greet = $hr >= 4 && $hr < 12 ? t('صباح الخير') : t('مساء الخير');
     $ini = function ($n) { $n = trim((string)$n); return $n === '' ? '?' : mb_strtoupper(mb_substr($n, 0, 1)); };
-    $nO = count($B['overdue']) + count($B['tasks']);
-    $sec = function ($id, $icon, $tone, $title, $sub, $n, $body, $empty) {
-        return '<section id="' . $id . '" class="bf-card"><header><span class="bf-ic ' . $tone . '">' . $icon . '</span><div><b>' . e($title) . '</b><small>' . e($sub) . '</small></div><span class="bf-n ' . $tone . '">' . $n . '</span></header>'
-            . ($n ? '<div class="bf-list">' . $body . '</div>' : '<div class="bf-empty"><span>✓</span>' . e($empty) . '</div>') . '</section>';
+    $T = $B['totals'] ?? []; $nO = ($T['overdue'] ?? 0) + ($T['tasks'] ?? 0);
+    $sec = function ($id, $icon, $tone, $title, $sub, $n, $shown, $body, $empty) {
+        return '<section id="' . $id . '" class="bf-card" aria-labelledby="' . $id . '-h"><header><span class="bf-ic ' . $tone . '" aria-hidden="true">' . ui_icon($icon, 'w-5 h-5') . '</span><div><h2 id="' . $id . '-h" class="text-base font-bold">' . e($title) . '</h2><small>' . e($sub) . '</small></div><span class="bf-n ' . $tone . '">' . number_format($n) . '</span></header>'
+            . ($n ? '<div class="bf-list">' . $body . ($n > $shown ? '<p class="text-xs text-ink-500 p-2">' . e(t('يظهر أول %s من أصل %s.', $shown, number_format($n))) . ' <a class="link" href="' . e(url('prospects')) . '">' . e(t('فتح العملاء')) . '</a></p>' : '') . '</div>' : '<div class="bf-empty"><span aria-hidden="true">' . ui_icon('check', 'w-4 h-4') . '</span>' . e($empty) . '</div>') . '</section>';
     }; ?>
   <div class="bf">
-  <div class="bf-hero">
-    <div class="bf-hi">
-      <small><?= e(fmt_date(date('Y-m-d'), 'l، d F Y')) ?></small>
-      <h1><?= e($greet . ($fname ? '، ' . $fname : '')) ?> 👋</h1>
-      <p><?= e($B['count'] ? t('عندك %s بند يحتاج متابعة اليوم. ابدأ بالأهم.', $B['count']) : t('لا شيء عاجل اليوم، يوم هادئ 👌')) ?></p>
-    </div>
-    <?php if (is_ws_owner()): ?>
-    <div class="bf-seg"><a href="<?= e(url('crm_brief', ['scope' => 'me'])) ?>" class="<?= !$scopeAll ? 'on' : '' ?>"><?= e(t('عملائي')) ?></a><a href="<?= e(url('crm_brief', ['scope' => 'all'])) ?>" class="<?= $scopeAll ? 'on' : '' ?>"><?= e(t('الشركة كلها')) ?></a></div>
-    <?php endif; ?>
-  </div>
-
-  <div class="bf-kpis">
-    <a href="#bf-meet" class="bf-k"><span class="bf-ic g">📅</span><div><b><?= count($B['meetings']) ?></b><small><?= e(t('اجتماعات اليوم')) ?></small></div></a>
-    <a href="#bf-late" class="bf-k <?= $nO ? 'warn' : '' ?>"><span class="bf-ic r">⏰</span><div><b><?= $nO ?></b><small><?= e(t('متابعات ومهام متأخرة')) ?></small></div></a>
-    <a href="#bf-stuck" class="bf-k"><span class="bf-ic b">🧊</span><div><b><?= count($B['stuck']) ?></b><small><?= e(t('صفقات متوقفة')) ?></small></div></a>
-    <a href="<?= e(url('prospects')) ?>" class="bf-k"><span class="bf-ic g">✨</span><div><b><?= (int)$xtra['new'] ?></b><small><?= e(t('عملاء جدد اليوم')) ?></small></div></a>
-    <a href="<?= e(url('forms')) ?>" class="bf-k"><span class="bf-ic p">📝</span><div><b><?= (int)$xtra['forms'] ?></b><small><?= e(t('ردود النماذج اليوم')) ?></small></div></a>
-    <div class="bf-k"><span class="bf-ic a">💰</span><div><b dir="ltr"><?= e($cur($xtra['pipe'])) ?></b><small><?= e(t('قيمة الصفقات المفتوحة')) ?></small></div></div>
+  <header class="ui-head">
+    <div><h2><?= e($greet . ($fname ? '، ' . $fname : '')) ?></h2>
+      <p><?= e(is_rtl() ? fmt_date_loc($dn = new DateTime('now', new DateTimeZone(site_timezone())), 'D') . '، ' . $dn->format('j') . ' ' . fmt_date_loc($dn, 'M') . ' ' . $dn->format('Y') : fmt_date(gmdate('Y-m-d H:i:s'), 'l, j F Y')) ?> · <?= e(!$B ? t('تعذّر تحميل الموجز الآن.') : ($B['count'] ? t('عدد البنود التي تحتاج إلى متابعة اليوم: %s. ابدأ بالأهم.', number_format($B['count'])) : t('لا شيء عاجل اليوم.'))) ?></p></div>
+  </header>
+  <?php if ($canAll): ?><nav class="ui-tabs" aria-label="<?= e(t('نطاق العرض')) ?>"><a href="<?= e(url('crm_brief', ['scope' => 'me'])) ?>"<?= !$scopeAll ? ' class="on" aria-current="page"' : '' ?>><?= e(t('عملائي')) ?></a><a href="<?= e(url('crm_brief', ['scope' => 'all'])) ?>"<?= $scopeAll ? ' class="on" aria-current="page"' : '' ?>><?= e(t('الشركة كلها')) ?></a></nav><?php endif; ?>
+  <?php if (!$B): ?>
+  <div class="ds-state ds-state--error" role="alert"><span class="ds-state-ico"><?= ui_icon('alert', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('تعذّر تحميل الموجز')) ?></b><p class="ds-state-text"><?= e(t('حدث خطأ أثناء قراءة بيانات العملاء. حاول مرة أخرى بعد قليل.')) ?></p><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('crm_brief', $scopeAll ? ['scope' => 'all'] : [])) ?>"><?= e(t('إعادة المحاولة')) ?></a></div></div>
+  </div><?php return; endif;
+    $f = function ($v) { return $v === null ? '—' : number_format($v); }; ?>
+  <div class="ui-kpis">
+    <a href="#bf-meet" class="ui-kpi"><b><?= $f($T['meetings']) ?></b><span><?= e(t('اجتماعات اليوم')) ?></span></a>
+    <a href="#bf-late" class="ui-kpi"><b class="<?= $nO ? 'text-red-600' : '' ?>"><?= $f($nO) ?></b><span><?= e(t('متابعات ومهام متأخرة')) ?></span></a>
+    <a href="#bf-stuck" class="ui-kpi"><b><?= $f($T['stuck']) ?></b><span><?= e(t('صفقات متوقفة')) ?></span></a>
+    <a href="<?= e(url('prospects')) ?>" class="ui-kpi"><b><?= $f($xtra['new']) ?></b><span><?= e(t('عملاء جدد اليوم')) ?></span></a>
+    <a href="<?= e(url('forms')) ?>" class="ui-kpi"><b><?= $f($xtra['forms']) ?></b><span><?= e(t('ردود النماذج اليوم')) ?></span></a>
+    <div class="ui-kpi"><b><bdi><?= e($xtra['pipe'] === null ? '—' : $cur($xtra['pipe'])) ?></bdi></b><span><?= e(t('قيمة الصفقات المفتوحة')) ?></span></div>
   </div>
 
   <?php if ($sum !== ''): ?>
-  <div class="bf-ai"><span class="bf-aii">✦</span><div><b><?= e(t('اليوم باختصار')) ?></b><p dir="auto"><?= e($sum) ?></p></div></div>
+  <div class="bf-ai" id="bf-ai"<?= $sum === null ? ' data-load="' . e(url('crm_brief', ['ajax' => 'sum'] + ($scopeAll ? ['scope' => 'all'] : []))) . '"' : '' ?> aria-live="polite"><span class="bf-aii" aria-hidden="true"><?= ui_icon('spark', 'w-4 h-4') ?></span><div><b><?= e(t('اليوم باختصار')) ?></b><p dir="auto"><?= e($sum ?? t('جارٍ تجهيز الملخص…')) ?></p></div></div>
+  <?php if ($sum === null): ?><script>(function(){var b=document.getElementById('bf-ai');if(!b||!b.dataset.load)return;fetch(b.dataset.load,{credentials:'same-origin',headers:{Accept:'application/json'}}).then(function(r){return r.json()}).then(function(j){if(j&&j.text)b.querySelector('p').textContent=j.text;else b.remove()}).catch(function(){b.remove()})})();</script><?php endif; ?>
   <?php endif; ?>
 
   <div class="bf-grid">
     <?php
-    // اجتماعات اليوم: خط زمني
-    $now = time(); $rows = '';
-    foreach ($B['meetings'] as $m) { $ts = strtotime((string)$m['start_at']); $st = $ts < $now - 1800 ? 'past' : ($ts <= $now + 3600 ? 'soon' : '');
-        $rows .= '<a href="' . e($leadUrl($m['lead_id'])) . '" class="bf-tl ' . $st . '"><span class="bf-tm" dir="ltr">' . e(fmt_date($m['start_at'], 'h:i A')) . '</span><i></i><div class="bf-tx"><b>' . e($m['lead'] ?: t('اجتماع')) . '</b><small>' . e(trim(($m['company'] ?: '') . ($m['next_note'] ? ' · ' . $m['next_note'] : ''), ' ·')) . '</small></div>' . ($st === 'soon' ? '<span class="bf-tag g">' . e(t('قريبًا')) . '</span>' : '') . '</a>'; }
-    echo $sec('bf-meet', '📅', 'g', t('اجتماعات اليوم'), t('مرتّبة حسب الوقت'), count($B['meetings']), $rows, t('لا توجد اجتماعات اليوم.'));
+    $now = time(); $rows = ''; $row = function ($id, $cls, $in) use ($leadUrl) { return $id ? '<a href="' . e($leadUrl($id)) . '" class="' . $cls . '">' . $in . '</a>' : '<div class="' . $cls . '">' . $in . '</div>'; };
+    foreach ($B['meetings'] as $m) { $ts = strtotime((string)$m['start_at']); $st = $ts < $now - 1800 ? 'past' : ($ts <= $now ? 'now' : ($ts <= $now + 3600 ? 'soon' : ''));
+        $rows .= $row((int)$m['lead_id'], 'bf-tl ' . ($st === 'now' ? 'soon' : $st), '<span class="bf-tm">' . e(fmt_date($m['start_at'], 'h:i A')) . '</span><i></i><div class="bf-tx"><b dir="auto">' . e($m['lead'] ?: t('اجتماع')) . '</b><small dir="auto">' . e(trim($m['company'] . ($m['next_note'] ? ' · ' . t((string)$m['next_note']) : ''), ' ·')) . '</small></div>' . ($st === 'soon' || $st === 'now' ? '<span class="bf-tag g">' . e($st === 'now' ? t('الآن') : t('قريبًا')) . '</span>' : '')); }
+    echo $sec('bf-meet', 'calendar', 'g', t('اجتماعات اليوم'), t('مرتّبة حسب الوقت'), $T['meetings'], count($B['meetings']), $rows, t('لا توجد اجتماعات اليوم.'));
 
-    // متأخرة
-    $rows = '';
-    foreach ($B['overdue'] as $l) { $d = max(0, (int)floor(($now - strtotime((string)$l['next_at'])) / 86400));
-        $rows .= '<a href="' . e($leadUrl($l['id'])) . '" class="bf-row"><span class="bf-av r">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b>' . e($l['name']) . '</b><small>' . e($l['next_note'] ?: ($l['company'] ?: t('متابعة'))) . '</small></div><span class="bf-tag r">' . e($d ? t('متأخرة %s يوم', $d) : t('اليوم')) . '</span></a>'; }
-    foreach ($B['tasks'] as $tk) $rows .= '<' . ($tk['lead_id'] ? 'a href="' . e($leadUrl($tk['lead_id'])) . '"' : 'div') . ' class="bf-row"><span class="bf-av a">✓</span><div class="bf-tx"><b>' . e($tk['title']) . '</b><small>' . e($tk['lead'] ?: t('مهمة')) . '</small></div><span class="bf-tag a">' . e($tk['due_at'] ? fmt_date($tk['due_at'], 'd/m') : t('مهمة')) . '</span></' . ($tk['lead_id'] ? 'a' : 'div') . '>';
-    echo $sec('bf-late', '⏰', 'r', t('متابعات ومهام متأخرة'), t('ابدأ بها قبل أي شيء'), $nO, $rows, t('كل المتابعات في وقتها 👌'));
+    $rows = ''; $days = function ($at) use ($nowL) { return (int)(new DateTime(fmt_date($at, 'Y-m-d')))->diff(new DateTime($nowL->format('Y-m-d')))->days; }; $late = function ($at) use ($days) { $d = $days($at); return $d ? t('متأخرة منذ %s يوم', $d) : t('موعدها اليوم'); };
+    foreach ($B['overdue'] as $l) $rows .= $row((int)$l['id'], 'bf-row', '<span class="bf-av r" aria-hidden="true">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b dir="auto">' . e($l['name']) . '</b><small dir="auto">' . e($l['next_note'] ? t((string)$l['next_note']) : ($l['company'] ?: t('متابعة'))) . '</small></div><span class="bf-tag r">' . e($late($l['next_at'])) . '</span>');
+    foreach ($B['tasks'] as $tk) $rows .= $row((int)$tk['lead_id'], 'bf-row', '<span class="bf-av a" aria-hidden="true">' . ui_icon('check', 'w-4 h-4') . '</span><div class="bf-tx"><b dir="auto">' . e($tk['title']) . '</b><small dir="auto">' . e($tk['lead'] ? t('مهمة') . ' · ' . $tk['lead'] : t('مهمة')) . '</small></div><span class="bf-tag a">' . e($late($tk['due_at'])) . '</span>');
+    echo $sec('bf-late', 'clock', 'r', t('متابعات ومهام متأخرة'), t('ابدأ بها أولًا'), $nO, count($B['overdue']) + count($B['tasks']), $rows, t('كل المتابعات في موعدها.'));
 
-    // متوقفة
     $rows = ''; $mxI = 1; foreach ($B['stuck'] as $l) $mxI = max($mxI, (int)$l['idle_days']);
-    foreach ($B['stuck'] as $l) $rows .= '<a href="' . e($leadUrl($l['id'])) . '" class="bf-row"><span class="bf-av b">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b>' . e($l['name']) . '</b><small>' . e($stageLabel($l['stage'])) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</small><span class="bf-bar"><i style="width:' . round((int)$l['idle_days'] / $mxI * 100) . '%"></i></span></div><span class="bf-tag b">' . e(t('%s يوم بلا حركة', (int)$l['idle_days'])) . '</span></a>';
-    echo $sec('bf-stuck', '🧊', 'b', t('صفقات متوقفة'), t('لم يحدث فيها تواصل منذ مدة'), count($B['stuck']), $rows, t('لا توجد صفقات متوقفة، كل شيء يتحرك.'));
+    foreach ($B['stuck'] as $l) $rows .= $row((int)$l['id'], 'bf-row', '<span class="bf-av b" aria-hidden="true">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b dir="auto">' . e($l['name']) . '</b><small>' . e($stages[$l['stage']] ?? $l['stage']) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</small><span class="bf-bar" aria-hidden="true"><i style="width:' . round((int)$l['idle_days'] / $mxI * 100) . '%"></i></span></div><span class="bf-tag b">' . e(t('بلا حركة منذ %s يوم', (int)$l['idle_days'])) . '</span>');
+    echo $sec('bf-stuck', 'alert', 'b', t('صفقات متوقفة'), t('مرّ 14 يومًا أو أكثر دون تواصل'), $T['stuck'], count($B['stuck']), $rows, t('لا توجد صفقات متوقفة.'));
 
-    // قيم غير معتادة
     $rows = '';
-    foreach ($B['anomaly'] as $l) $rows .= '<a href="' . e($leadUrl($l['id'])) . '" class="bf-row"><span class="bf-av ' . ($l['kind'] === 'high' ? 'g' : 'a') . '">' . ($l['kind'] === 'high' ? '↑' : '↓') . '</span><div class="bf-tx"><b>' . e($l['name']) . '</b><small>' . e($stageLabel($l['stage'])) . '</small></div><span class="bf-tag ' . ($l['kind'] === 'high' ? 'g' : 'a') . '" dir="ltr">' . e($cur($l['deal_value'])) . '</span></a>';
-    echo $sec('bf-anom', '⚖️', 'a', t('صفقات بقيمة غير معتادة'), $B['avg'] > 0 ? t('متوسط الصفقات المكسوبة ≈ %s', $cur($B['avg'])) : t('مقارنة بمتوسط صفقاتك'), count($B['anomaly']), $rows, t('كل القيم طبيعية.'));
+    foreach ($B['anomaly'] as $l) { $h = $l['kind'] === 'high'; $rows .= $row((int)$l['id'], 'bf-row', '<span class="bf-av ' . ($h ? 'g' : 'a') . '" aria-hidden="true">' . ($h ? '↑' : '↓') . '</span><div class="bf-tx"><b dir="auto">' . e($l['name']) . '</b><small>' . e(($h ? t('أعلى من المعتاد') : t('أقل من المعتاد')) . ' · ' . ($stages[$l['stage']] ?? $l['stage'])) . '</small></div><span class="bf-tag ' . ($h ? 'g' : 'a') . '"><bdi>' . e($cur($l['deal_value'])) . '</bdi></span>'); }
+    echo $sec('bf-anom', 'chart', 'a', t('صفقات بقيمة غير معتادة'), $B['avg'] > 0 ? t('متوسط الصفقات المكسوبة: %s', $cur($B['avg'])) : t('تظهر بعد 3 صفقات مكسوبة لها قيمة'), $T['anomaly'], count($B['anomaly']), $rows, $B['avg'] > 0 ? t('كل القيم ضمن المعتاد.') : t('لا توجد صفقات مكسوبة كافية للمقارنة.'));
     ?>
   </div>
   </div>

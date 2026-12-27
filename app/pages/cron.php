@@ -24,6 +24,7 @@ try {
     // والخطوات اللي محتاجة Zernio (تنبيهات الأداء، الرد الآلي، الحملات، تقارير التحليلات) بتتعدى للي مش رابطه
     $rows = db()->query("SELECT w.id, w.name, EXISTS (SELECT 1 FROM connectors c WHERE c.workspace_id = w.id AND c.provider = 'zernio') has_z
         FROM workspaces w WHERE " . ws_access_where('w') . " ORDER BY w.id")->fetchAll();
+    try { $out[] = function_exists('wa_sched_tick_all') ? wa_sched_tick_all($rows) : ''; } catch (Throwable $t) { $out[] = 'wa_sched=error'; } // حملات واتساب المجدولة: استبعاد من ألغى الاشتراك قبل الموعد
     foreach ($rows as $w) {
         $wid = (int)$w['id']; $hasZ = (bool)$w['has_z'];
         $line = 'ws ' . $wid . ($hasZ ? '' : ' (no zernio)') . ':';

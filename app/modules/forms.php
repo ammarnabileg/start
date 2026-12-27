@@ -5,43 +5,74 @@
  * الرابط العام: index.php?p=lead_form&w=ID&t=TOKEN&f=FORM_ID
  */
 
-function frm_all(int $wid): array
+function frm_raw(int $wid): array
 {
     $l = json_decode((string)setting('frm_list_' . $wid, ''), true);
-    return is_array($l) ? array_values(array_filter($l, 'is_array')) : [];
+    return is_array($l) ? array_values(array_filter($l, function ($f) { return is_array($f) && !empty($f['id']); })) : [];
 }
-
-function frm_save_all(int $wid, array $list): void
-{
-    save_setting('frm_list_' . $wid, json_encode(array_values($list), JSON_UNESCAPED_UNICODE));
-}
+/** النماذج الحالية (المحذوفة لا تظهر) */
+function frm_all(int $wid): array { return array_values(array_filter(frm_raw($wid), function ($f) { return empty($f['del']); })); }
+/** النماذج المحذوفة، ويمكن استعادتها مع ردودها */
+function frm_deleted(int $wid): array { return array_values(array_filter(frm_raw($wid), function ($f) { return !empty($f['del']); })); }
 
 function frm_get(int $wid, string $id): ?array
 {
-    foreach (frm_all($wid) as $f) if ((string)($f['id'] ?? '') === $id) return frm_norm($f);
+    if ($id !== '') foreach (frm_all($wid) as $f) if ((string)$f['id'] === $id) return frm_norm($f);
     return null;
 }
 
-function frm_put(int $wid, array $f): array
+/** تعديل القائمة تحت قفل مع قراءة القيمة الحالية من القاعدة: حفظ نموذجين معًا لا يُضيّع أحدهما */
+function frm_edit_list(int $wid, callable $fn): void
 {
-    $f = frm_norm($f); $f['updated'] = time();
-    $all = frm_all($wid); $done = false;
-    foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $f['id']) { $all[$i] = $f; $done = true; }
-    if (!$done) $all[] = $f;
-    frm_save_all($wid, $all);
+    setting_json_edit('frm_list_' . $wid, function (array $cur) use ($fn) {
+        $new = array_values($fn(array_values(array_filter($cur, 'is_array'))));
+        if (strlen(json_encode($new, JSON_UNESCAPED_UNICODE)) > 2000000) throw new CrmException(t('امتلأت مساحة النماذج. احذف نموذجًا قديمًا نهائيًا أو قلّل عدد الأسئلة، ثم احفظ مرة أخرى.')); // خانة الإعدادات 64KB، والقص يُتلف كل النماذج
+        return $new;
+    });
+}
+
+/** $rev: رقم النسخة التي فتحها المستخدم. لو حفظ غيره بعدها يرمي CrmException برمز 409 */
+function frm_put(int $wid, array $f, ?int $rev = null): array
+{
+    $f = frm_norm($f); $f['updated'] = time(); unset($f['del']);
+    frm_edit_list($wid, function (array $all) use (&$f, $rev) {
+        foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $f['id']) {
+            if (!empty($x['del'])) throw new CrmException(t('حُذف هذا النموذج. استعده من صفحة النماذج أولًا.'));
+            if ($rev !== null && (int)($x['rev'] ?? 0) !== $rev) throw new CrmException(t('حفظ شخص آخر تعديلًا على هذا النموذج بعد أن فتحته.'), 409);
+            $f['rev'] = (int)($x['rev'] ?? 0) + 1; $all[$i] = $f; return $all;
+        }
+        if (count(array_filter($all, function ($x) { return empty($x['del']); })) >= 100) throw new CrmException(t('وصلت إلى الحد الأقصى وهو 100 نموذج.'));
+        $f['rev'] = 1; $all[] = $f; return $all;
+    });
     return $f;
 }
 
+/** حذف مؤقت: الردود والملفات تبقى، ويمكن الاستعادة */
 function frm_delete(int $wid, string $id): void
 {
-    frm_save_all($wid, array_values(array_filter(frm_all($wid), function ($x) use ($id) { return (string)($x['id'] ?? '') !== $id; })));
+    frm_edit_list($wid, function (array $all) use ($id) { foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $id) $all[$i]['del'] = time(); return $all; });
+}
+function frm_restore(int $wid, string $id): void
+{
+    frm_edit_list($wid, function (array $all) use ($id) { foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $id) unset($all[$i]['del']); return $all; });
+}
+/** حذف نهائي للنموذج المحذوف: الردود والملفات المرفوعة معه */
+function frm_purge(int $wid, string $id): int
+{
+    $hit = array_filter(frm_deleted($wid), function ($x) use ($id) { return (string)$x['id'] === $id; }); if (!$hit) return 0;
+    frm_db(); $st = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $id]);
+    while (($a = $st->fetchColumn()) !== false) if (preg_match_all('/\b([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$a, $m)) foreach ($m[1] as $fn) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
+    $d = db()->prepare('DELETE FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $d->execute([$wid, $id]);
+    frm_edit_list($wid, function (array $all) use ($id) { return array_filter($all, function ($x) use ($id) { return (string)($x['id'] ?? '') !== $id || empty($x['del']); }); });
+    return $d->rowCount();
 }
 
 /** القيم الافتراضية لكل نموذج */
 function frm_norm(array $f): array
 {
     $f += ['id' => 'f' . bin2hex(random_bytes(4)), 'title' => '', 'desc' => '', 'color' => '#078A4C', 'thanks' => '', 'on' => 1,
-        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'created' => time(), 'updated' => time()];
+        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
+    if (!preg_match('/^[A-Za-z0-9]{1,20}$/', (string)$f['id'])) $f['id'] = 'f' . bin2hex(random_bytes(4)); // المعرّف يدخل في الروابط والاستعلامات
     if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078A4C';
     if (!in_array($f['contact'], ['req', 'opt', 'off'], true)) $f['contact'] = 'req';
     $f['q'] = cap_questions(['questions' => (array)$f['q']]);
@@ -58,52 +89,57 @@ function frm_url(int $wid, string $id): string
     return crm_form_url() . '&f=' . rawurlencode($id);
 }
 
-/** النموذج الافتراضي: يُنشأ مرة واحدة من إعدادات النموذج القديم وأسئلته */
-function frm_bootstrap(int $wid): void
-{
-    return; // أُلغي: النماذج تُنشأ من الصفر من صفحة النماذج
-    if (!frm_all($wid)) {
-        $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
-        frm_put($wid, ['title' => (string)($cfg['title'] ?? '') ?: t('نموذج التواصل'), 'thanks' => (string)($cfg['thanks'] ?? ''), 'color' => (string)($cfg['color'] ?? '#078A4C'),
-            'company' => (int)!empty($cfg['company']), 'message' => (int)!empty($cfg['message']), 'book' => 1, 'on' => setting('crm_form_on_' . $wid, '1') === '1' ? 1 : 0,
-            'q' => !empty($cfg['qualify']) ? cap_questions($cfg) : []]);
-    }
-    save_setting('frm_boot_' . $wid, '1');
-}
-
 function frm_db(): void
 {
-    static $ok = false; if ($ok) return; $ok = true;
+    static $ok = false; if ($ok) return;
+    try { db()->query('SELECT 1 FROM frm_responses LIMIT 1'); $ok = true; return; } catch (Throwable $e) {} // CREATE يُنهي أي معاملة مفتوحة، فلا نشغّله إلا عند الحاجة
     db()->exec('CREATE TABLE IF NOT EXISTS frm_responses (
         id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, lead_id INT NULL,
         answers MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX (workspace_id, form_id, created_at)) DEFAULT CHARSET=utf8mb4');
+    $ok = true;
 }
 
-function frm_add_response(int $wid, string $fid, ?int $leadId, array $answers): void
+/** الإجابات بأسماء الأسئلة، و _k يربط كل سؤال بمعرّفه الثابت فلا تنفصل ردوده لو تغيّر نصه. الخطأ يصل إلى من ناداها: لا نقول للزائر «وصلنا ردك» وهو لم يُحفظ. */
+function frm_add_response(int $wid, string $fid, ?int $leadId, array $answers, array $keys = []): int
 {
-    try { frm_db(); db()->prepare('INSERT INTO frm_responses (workspace_id, form_id, lead_id, answers) VALUES (?, ?, ?, ?)')->execute([$wid, $fid, $leadId ?: null, json_encode($answers, JSON_UNESCAPED_UNICODE)]); }
-    catch (Throwable $e) { error_log('frm: ' . $e->getMessage()); }
+    frm_db(); if ($keys) $answers['_k'] = $keys;
+    db()->prepare('INSERT INTO frm_responses (workspace_id, form_id, lead_id, answers) VALUES (?, ?, ?, ?)')->execute([$wid, $fid, $leadId ?: null, json_encode($answers, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
+    return (int)db()->lastInsertId();
 }
 
 function frm_count(int $wid, string $fid): int
 {
     try { frm_db(); $s = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $s->execute([$wid, $fid]); return (int)$s->fetchColumn(); }
-    catch (Throwable $e) { return 0; }
+    catch (Throwable $e) { error_log('frm count: ' . $e->getMessage()); return 0; }
 }
-
-function frm_responses(int $wid, string $fid, int $limit = 500): array
+/** عدد ردود كل النماذج باستعلام واحد */
+function frm_counts(int $wid): array
 {
-    try { frm_db(); $s = db()->prepare('SELECT id, lead_id, answers, created_at FROM frm_responses WHERE workspace_id = ? AND form_id = ? ORDER BY id DESC LIMIT ' . max(1, min(5000, $limit))); $s->execute([$wid, $fid]);
-        return array_map(function ($r) { $r['answers'] = json_decode((string)$r['answers'], true) ?: []; return $r; }, $s->fetchAll(PDO::FETCH_ASSOC)); }
-    catch (Throwable $e) { return []; }
+    try { frm_db(); $s = db()->prepare('SELECT form_id, COUNT(*) n FROM frm_responses WHERE workspace_id = ? GROUP BY form_id'); $s->execute([$wid]); return array_map('intval', array_column($s->fetchAll(), 'n', 'form_id')); }
+    catch (Throwable $e) { error_log('frm counts: ' . $e->getMessage()); return []; }
 }
 
-/** هل النموذج مفتوح لاستقبال ردود؟ يرجع سبب الإغلاق أو '' */
+function frm_responses(int $wid, string $fid, int $limit = 500, int $before = 0): array
+{
+    try {
+        frm_db(); $s = db()->prepare('SELECT id, lead_id, answers, created_at FROM frm_responses WHERE workspace_id = ? AND form_id = ?' . ($before > 0 ? ' AND id < ' . $before : '') . ' ORDER BY id DESC LIMIT ' . max(1, min(5000, $limit))); $s->execute([$wid, $fid]);
+        $rows = $s->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { error_log('frm list: ' . $e->getMessage()); return []; }
+    $now = []; foreach (frm_raw($wid) as $f) if ((string)$f['id'] === $fid) foreach (frm_norm($f)['q'] as $q) $now[$q['k']] = $q['q'];
+    foreach ($rows as &$r) {
+        $a = json_decode((string)$r['answers'], true) ?: []; $k = (array)($a['_k'] ?? []); unset($a['_k']); $out = [];
+        foreach ($a as $q => $v) { $id = $k[$q] ?? substr(sha1((string)$q), 0, 8); $out[(string)($now[$id] ?? $q)] = $v; }
+        $r['answers'] = $out;
+    }
+    return $rows;
+}
+
+/** هل النموذج مفتوح لاستقبال ردود؟ يرجع سبب الإغلاق أو ''. يوم الإغلاق بتوقيت الشركة */
 function frm_closed_reason(int $wid, array $f): string
 {
     if (empty($f['on'])) return t('هذا النموذج لا يستقبل ردودًا حاليًا.');
-    if (!empty($f['close_at']) && strtotime((string)$f['close_at'] . ' 23:59:59') < time()) return t('انتهى موعد استقبال الردود على هذا النموذج.');
+    if (!empty($f['close_at']) && (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d') > (string)$f['close_at']) return t('انتهى موعد استقبال الردود على هذا النموذج.');
     if ((int)$f['limit'] > 0 && frm_count($wid, (string)$f['id']) >= (int)$f['limit']) return t('اكتمل العدد المطلوب من الردود على هذا النموذج.');
     return '';
 }
@@ -111,7 +147,7 @@ function frm_closed_reason(int $wid, array $f): string
 /** إعدادات حجز النموذج بصيغة crm_book_slots */
 function frm_book_cfg(array $f): array
 {
-    $tm = function ($v, $d) { return preg_match('/^\d{2}:\d{2}$/', (string)$v) ? (string)$v : $d; };
+    $tm = function ($v, $d) { return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$v) ? (string)$v : $d; };
     return ['days' => array_values(array_map('intval', (array)($f['bk_days'] ?? [0, 1, 2, 3, 4]))), 'from' => $tm($f['bk_from'] ?? '', '10:00'), 'to' => $tm($f['bk_to'] ?? '', '17:00'),
         'len' => max(15, min(240, (int)($f['bk_len'] ?? 30))), 'ahead' => max(1, min(60, (int)($f['bk_ahead'] ?? 14))), 'notice' => max(0, min(168, (int)($f['bk_notice'] ?? 3))), 'title' => '', 'color' => (string)($f['color'] ?? '#078A4C')];
 }
@@ -141,16 +177,120 @@ function frm_slot_cfg(array $q, string $color = '#078A4C'): array
 
 /** رفع ملف من سؤال «رفع ملف»: يُحفظ في مجلد غير متاح للعامة، ويُنزَّل من صفحة النماذج فقط */
 function frm_file_exts(): array { return ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip']; }
+/** يفحص الملف دون حفظه: '' سليم، أو سبب الرفض. نقارن المحتوى الفعلي بالامتداد */
+function frm_check_file(array $fl): string
+{
+    $er = (int)($fl['error'] ?? 4); if (is_array($fl['name'] ?? '')) return t('نوع الملف غير مسموح.');
+    if ($er === UPLOAD_ERR_INI_SIZE || $er === UPLOAD_ERR_FORM_SIZE || (int)($fl['size'] ?? 0) > 10 * 1024 * 1024) return t('حجم الملف أكبر من 10 ميجابايت.');
+    if ($er !== UPLOAD_ERR_OK || !is_uploaded_file((string)$fl['tmp_name'])) return t('لم يكتمل رفع الملف. حاول مرة أخرى.');
+    if ((int)$fl['size'] === 0) return t('الملف فارغ.');
+    $ext = strtolower(pathinfo((string)$fl['name'], PATHINFO_EXTENSION)); if (!in_array($ext, frm_file_exts(), true)) return t('نوع الملف غير مسموح.');
+    if (!class_exists('finfo')) return '';
+    $mime = (string)(new finfo(FILEINFO_MIME_TYPE))->file((string)$fl['tmp_name']);
+    $img = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif', 'pdf' => 'application/pdf'];
+    if (isset($img[$ext]) && $mime !== $img[$ext]) return t('محتوى الملف لا يطابق نوعه.');
+    return preg_match('~html|php|javascript|x-executable|x-dosexec|x-sharedlib|x-mach|x-shellscript|svg~i', $mime) ? t('محتوى الملف لا يطابق نوعه.') : '';
+}
 function frm_store_file(int $wid, array $fl): string
 {
-    if (($fl['error'] ?? 4) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$fl['tmp_name'])) return '';
-    if ((int)$fl['size'] > 10 * 1024 * 1024) return '!' . t('حجم الملف أكبر من 10 ميجابايت.');
-    $orig = mb_substr(basename((string)$fl['name']), 0, 120); $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
-    if (!in_array($ext, frm_file_exts(), true)) return '!' . t('نوع الملف غير مسموح.');
+    if (($er = frm_check_file($fl)) !== '') return '!' . $er;
+    $orig = trim(mb_substr((string)preg_replace('/[\x00-\x1F\x7F<>"]+|\s+—\s+/u', ' ', basename((string)$fl['name'])), -120)) ?: 'file'; $ext = strtolower(pathinfo((string)$fl['name'], PATHINFO_EXTENSION));
     $base = UPLOADS_DIR . '/forms'; $dir = $base . '/' . $wid;
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     if (!is_file($base . '/.htaccess')) @file_put_contents($base . '/.htaccess', "Require all denied\nDeny from all\n");
     $nm = bin2hex(random_bytes(16)) . '.' . $ext;
-    if (!move_uploaded_file((string)$fl['tmp_name'], $dir . '/' . $nm)) return '';
+    if (!move_uploaded_file((string)$fl['tmp_name'], $dir . '/' . $nm)) return '!' . t('تعذّر حفظ الملف. حاول مرة أخرى.');
     return $orig . ' — ' . base_url() . '/index.php?p=forms&file=' . $wid . '/' . $nm;
+}
+/** الرد الذي يحوي هذا الملف (لمعرفة من يحق له تنزيله) */
+function frm_file_row(int $wid, string $name): ?array
+{
+    try { frm_db(); $s = db()->prepare('SELECT form_id, lead_id, answers FROM frm_responses WHERE workspace_id = ? AND answers LIKE ? LIMIT 1'); $s->execute([$wid, '%' . $name . '%']); return $s->fetch() ?: null; } catch (Throwable $e) { return null; }
+}
+
+/* ---------- الصفحات العامة (النموذج، الحجز، صفحة الهبوط): حماية ومواعيد مشتركة ---------- */
+/** نص من طلب عام: يقبل نصًا فقط (المصفوفات تُرفض)، ويحذف رموز التحكم */
+function pub_str(array $src, string $k, int $max): string
+{
+    $v = $src[$k] ?? ''; if (!is_scalar($v)) return '';
+    $v = (string)$v; if (!mb_check_encoding($v, 'UTF-8')) return '';
+    return mb_substr(trim((string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $v)), 0, $max);
+}
+/** رؤوس كل صفحة عامة: لا تخزين، ولا فهرسة، ولا تسريب للرابط (فيه رمز الشركة) إلى المواقع الأخرى */
+function pub_headers(bool $index = false): void
+{
+    header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store, private'); header('Referrer-Policy: strict-origin-when-cross-origin'); header('X-Content-Type-Options: nosniff');
+    if (!$index) header('X-Robots-Tag: noindex, nofollow');
+}
+/** صفحة قصيرة موحّدة لحالات الإغلاق والخطأ */
+function pub_notice(int $code, string $title, string $text = ''): void
+{
+    http_response_code($code); pub_headers(); $rtl = is_rtl();
+    exit('<!doctype html><html lang="' . ($rtl ? 'ar' : 'en') . '" dir="' . ($rtl ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . e($title) . '</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F6F8F6;color:#081510;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:20px;margin:0 0 8px}p{margin:0;color:#5C6862;line-height:1.7}@media (prefers-color-scheme:dark){body{background:#0B1511;color:#E8EFEA}p{color:#A6B4AC}}</style></head><body><main><h1>' . e($title) . '</h1>' . ($text !== '' ? '<p>' . e($text) . '</p>' : '') . '</main></body></html>');
+}
+/** لون نص مقروء فوق لون الشركة */
+function pub_ink(string $hex): string
+{
+    $c = array_map(function ($h) { $v = hexdec($h) / 255; return $v <= 0.03928 ? $v / 12.92 : pow(($v + 0.055) / 1.055, 2.4); }, str_split(substr($hex, 1), 2));
+    return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2] > 0.4 ? '#081510' : '#ffffff';
+}
+/** «الأحد 4 يناير 2027، 10:30 ص» */
+function pub_when(DateTime $d): string
+{
+    if (!is_rtl()) return $d->format('l j F Y, g:i A');
+    return fmt_date_loc($d, 'D') . ' ' . $d->format('j') . ' ' . fmt_date_loc($d, 'M') . ' ' . $d->format('Y') . '، ' . pub_time($d);
+}
+function pub_time(DateTime $d): string { return is_rtl() ? $d->format('g:i ') . ($d->format('A') === 'AM' ? 'ص' : 'م') : $d->format('g:i A'); }
+/** توقيع وقت فتح الصفحة: الإرسال الآلي الفوري أو المتأخر جدًا يُرفض */
+function pub_ts(int $wid): string { $t = time(); return $t . '.' . substr(hash_hmac('sha256', 'ts:' . $wid . ':' . $t, crm_link_key($wid)), 0, 16); }
+/** '' سليم، أو fast / old */
+function pub_ts_bad(int $wid, string $v): string
+{
+    if (!preg_match('/^(\d{9,11})\.([0-9a-f]{16})$/', $v, $m) || !hash_equals(substr(hash_hmac('sha256', 'ts:' . $wid . ':' . $m[1], crm_link_key($wid)), 0, 16), $m[2])) return 'old';
+    $age = time() - (int)$m[1]; return $age < 2 ? 'fast' : ($age > 12 * 3600 ? 'old' : '');
+}
+/** هل تجاوز هذا المصدر الحد؟ بحد لكل عنوان IP ولكل وسيلة تواصل وللشركة كلها. العدّ والتسجيل تحت قفل فلا يتجاوزه إرسالان متزامنان. */
+function pub_rate(int $wid, array $contacts, int $perIp = 8): bool
+{
+    $pdo = db(); $lk = 'pubrate_' . $wid; try { $g = $pdo->prepare('SELECT GET_LOCK(?, 3)'); $g->execute([$lk]); $g->fetchColumn(); } catch (Throwable $e) {}
+    try {
+        $keys = [substr(client_ip(), 0, 45) => $perIp]; foreach ($contacts as $c) if ((string)$c !== '') $keys['c:' . substr(sha1(mb_strtolower((string)$c)), 0, 40)] = 4;
+        $since = date('Y-m-d H:i:s', time() - 3600);
+        $st = $pdo->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?');
+        foreach ($keys as $k => $max) { $st->execute([$wid, (string)$k, $since]); if ((int)$st->fetchColumn() >= $max) return true; }
+        $all = $pdo->prepare("SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND created_at > ? AND ip NOT LIKE 'c:%'"); $all->execute([$wid, $since]); if ((int)$all->fetchColumn() >= 300) return true;
+        $in = $pdo->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)'); foreach ($keys as $k => $_) $in->execute([$wid, (string)$k]);
+        if (random_int(1, 50) === 1) $pdo->prepare('DELETE FROM crm_form_log WHERE created_at < ? LIMIT 2000')->execute([date('Y-m-d H:i:s', time() - 2 * 86400)]); // السجل للحد فقط، ولا يلزم الاحتفاظ بعناوين الزوار
+        return false;
+    } finally { try { $g = $pdo->prepare('SELECT RELEASE_LOCK(?)'); $g->execute([$lk]); $g->fetchColumn(); } catch (Throwable $e) {} }
+}
+/** حجز موعد بلا تعارض: قفل لكل شركة، ثم إعادة فحص المواعيد الفعلية، ثم الإدراج. يرجع رقم الحجز، أو 0 إن لم يعد الموعد متاحًا. $fn تعمل داخل المعاملة نفسها. */
+function pub_reserve(int $wid, array $cfg, string $slot, callable $fn): int
+{
+    $pdo = db(); $lk = 'book_' . $wid; $g = $pdo->prepare('SELECT GET_LOCK(?, 8)'); $g->execute([$lk]); if ((int)$g->fetchColumn() !== 1) return 0;
+    try {
+        $all = crm_book_slots($cfg); if (!in_array($slot, $all ? array_merge(...array_values($all)) : [], true)) return 0;
+        $start = (new DateTime($slot, new DateTimeZone(site_timezone())))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('INSERT INTO crm_bookings (workspace_id, start_at, len) VALUES (?, ?, ?)')->execute([$wid, $start, max(15, min(240, (int)($cfg['len'] ?? 30)))]);
+            $bid = (int)$pdo->lastInsertId(); $fn($bid, $start); $pdo->commit(); return $bid;
+        } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); if ($e instanceof PDOException && (string)$e->getCode() === '23000') return 0; throw $e; }
+    } finally { try { $g = $pdo->prepare('SELECT RELEASE_LOCK(?)'); $g->execute([$lk]); $g->fetchColumn(); } catch (Throwable $e) {} }
+}
+/** عدد المواعيد القادمة لصاحب هذا الرقم أو البريد (شخص واحد لا يملأ الجدول) */
+function pub_upcoming(int $wid, string $phone, string $email): int
+{
+    $c = []; $a = [$wid, date('Y-m-d H:i:s')]; if ($phone !== '') { $c[] = 'l.phone = ?'; $a[] = $phone; } if ($email !== '') { $c[] = 'l.email = ?'; $a[] = mb_strtolower($email); } if (!$c) return 0;
+    $st = db()->prepare('SELECT COUNT(DISTINCT b.id) FROM crm_bookings b JOIN crm_leads l ON l.id = b.lead_id AND l.workspace_id = b.workspace_id WHERE b.workspace_id = ? AND b.start_at > ? AND (' . implode(' OR ', $c) . ')'); $st->execute($a); return (int)$st->fetchColumn();
+}
+/** ما يُسجَّل على العميل بعد حجز موعد من رابط عام (داخل معاملة الحجز) */
+function pub_book_lead(int $wid, int $bid, array $l, string $start, DateTime $local, int $len, string $note = ''): void
+{
+    $id = (int)$l['id']; $when = pub_when($local);
+    db()->prepare('UPDATE crm_bookings SET lead_id = ? WHERE id = ? AND workspace_id = ?')->execute([$id, $bid, $wid]);
+    db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > ?, ?, next_note), next_at = IF(next_at IS NULL OR next_at > ?, ?, next_at) WHERE id = ? AND workspace_id = ?')->execute([$start, mb_substr('🤝 ' . t('اجتماع محجوز %s', $when), 0, 255), $start, $start, $id, $wid]);
+    crm_act_add($id, 'meet', '📅 ' . t('حجز اجتماع: %s (%s دقيقة)', $when, $len) . ($note !== '' ? "\n“" . $note . '”' : ''));
+    if (empty($l['merged'])) db()->prepare("UPDATE crm_leads SET stage = IF(stage IN ('new','contacted'), 'qualified', stage) WHERE id = ? AND workspace_id = ?")->execute([$id, $wid]); // العميل الموجود: الحجز من رابط عام ليس إثباتًا
+    try { crm_notify(!empty($l['owner_id']) ? (int)$l['owner_id'] : null, $id, 'meet', t('📅 حجز جديد: %s، %s', (string)$l['name'], $when)); } catch (Throwable $e) { error_log('book notify: ' . $e->getMessage()); }
 }

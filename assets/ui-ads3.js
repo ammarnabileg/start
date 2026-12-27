@@ -3,11 +3,11 @@
 (function () {
   var Z = window.ADS2, C = window.ADX2; if (!Z || !C) return; var S = C.s, D = Z.D, esc = Z.esc, fmt = Z.fmt, money = Z.money, num = Z.num;
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
-  var store = { get: function (k, d) { try { var v = localStorage.getItem('ads_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem('ads_' + k, JSON.stringify(v)); } catch (e) {} } };
+  var store = { get: function (k, d) { try { var v = localStorage.getItem('ads_' + C.ws + '_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem('ads_' + C.ws + '_' + k, JSON.stringify(v)); } catch (e) {} } };
   var table = $('#ads-table'), tb = table.tBodies[0], headRow = table.tHead.rows[0];
 
   // ---- (2) درجة الصحة - نسبة الضغط مقارنة بكل الحملات (مش مرتبطة بالعملة)، وتكلفة الضغطة بنفس العملة بس
-  var gI = 0, gC = 0; D.forEach(function (d) { gI += d.v[1]; gC += d.v[2]; }); var gCtr = gI ? gC / gI * 100 : 0;
+  var gI = 0, gC = 0; Object.keys(Z.avg).forEach(function (k) { gI += Z.avg[k].i; gC += Z.avg[k].c; }); var gCtr = gI ? gC / gI * 100 : 0;
   D.forEach(function (d) {
     var a = Z.avg[d.cur], sc, same = D.filter(function (x) { return x.cur === d.cur && x.v[2] > 0; }).length;
     if (d.st === 'rejected' || d.st === 'error') sc = 0;
@@ -39,17 +39,18 @@
   var bar = document.createElement('div'); bar.className = 'w-full flex flex-wrap items-center gap-2 mt-3 text-sm'; hdr.classList.add('flex-wrap', 'gap-2'); hdr.appendChild(bar);
   bar.innerHTML = '<label class="flex items-center gap-1.5 text-ink-600">' + esc(S.group) + ' <select id="ads-grp" class="input !h-8 !py-0 !w-auto text-sm"><option value="">' + esc(S.gNone) + '</option><option value="accn">' + esc(S.gAcc) + '</option><option value="pf">' + esc(S.gPf) + '</option><option value="st">' + esc(S.gSt) + '</option></select></label>'
     + '<div class="inline-flex rounded-lg border border-ink-200 overflow-hidden" role="group" aria-label="' + esc(S.view) + '"><button type="button" data-view="table" class="px-3 h-8">' + esc(S.vTable) + '</button><button type="button" data-view="cards" class="px-3 h-8 border-s border-ink-200">' + esc(S.vCards) + '</button></div>'
-    + '<div class="relative"><button type="button" id="ads-colbtn" class="btn-ghost !h-8 !py-0 text-sm">' + esc(S.colsBtn) + ' ▾</button><div id="ads-cols" class="hidden absolute z-30 mt-1 w-56 card p-2 space-y-1"></div></div>'
+    + '<div class="relative"><button type="button" id="ads-colbtn" aria-expanded="false" class="btn-ghost !h-8 !py-0 text-sm">' + esc(S.colsBtn) + ' ▾</button><div id="ads-cols" class="hidden absolute z-30 mt-1 w-56 card p-2 space-y-1"></div></div>'
     + '<button type="button" id="ads-csv" class="btn-ghost !h-8 !py-0 text-sm">⤓ ' + esc(S.csv) + '</button>'
-    + '<button type="button" id="ads-stop" class="ms-auto rounded-lg border border-red-300 text-red-700 hover:bg-red-50 px-3 h-8 text-sm font-semibold">■ ' + esc(S.stopAll) + '</button>';
+    + (!C.canSpend ? '' : '<button type="button" id="ads-stop" class="ms-auto rounded-lg border border-red-300 text-red-700 hover:bg-red-50 px-3 h-8 text-sm font-semibold">■ ' + esc(S.stopAll) + '</button>');
 
   // ---- (7) اختيار الأعمدة
-  var heads = [].slice.call(headRow.children), hidden = store.get('cols', []);
+  var KEYS = ['sel', 'name', 'status', 'budget', 'spend', 'imp', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cpr', 'use', 'act'];
+  var heads = [].slice.call(headRow.children), hidden = store.get('colkeys', []); // بالاسم لا بالرقم، حتى لا يختفي عمود آخر إن تغيّر الترتيب
   var colBox = $('#ads-cols');
-  heads.forEach(function (th, i) { if (i < 2 || i === heads.length - 1) return; colBox.insertAdjacentHTML('beforeend', '<label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-ink-50"><input type="checkbox" data-col="' + i + '"' + (hidden.indexOf(i) < 0 ? ' checked' : '') + '> ' + esc(th.textContent.replace(/[↕↑↓]/g, '').trim()) + '</label>'); });
-  function applyCols() { $$('tr', table).forEach(function (tr) { [].forEach.call(tr.children, function (c, i) { if (tr.classList.contains('ads-grow')) return; c.style.display = hidden.indexOf(i) >= 0 ? 'none' : ''; }); }); }
-  colBox.addEventListener('change', function (e) { var i = +e.target.dataset.col; hidden = hidden.filter(function (x) { return x !== i; }); if (!e.target.checked) hidden.push(i); store.set('cols', hidden); applyCols(); });
-  $('#ads-colbtn').onclick = function (e) { e.stopPropagation(); colBox.classList.toggle('hidden'); };
+  heads.forEach(function (th, i) { if (i < 2 || i === heads.length - 1) return; colBox.insertAdjacentHTML('beforeend', '<label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-ink-50"><input type="checkbox" data-col="' + KEYS[i] + '"' + (hidden.indexOf(KEYS[i]) < 0 ? ' checked' : '') + '> ' + esc(th.textContent.replace(/[↕↑↓]/g, '').trim()) + '</label>'); });
+  function applyCols() { $$('tr', table).forEach(function (tr) { [].forEach.call(tr.children, function (c, i) { if (tr.classList.contains('ads-grow')) return; c.style.display = hidden.indexOf(KEYS[i]) >= 0 ? 'none' : ''; }); }); }
+  colBox.addEventListener('change', function (e) { var i = e.target.dataset.col; hidden = hidden.filter(function (x) { return x !== i; }); if (!e.target.checked) hidden.push(i); store.set('colkeys', hidden); applyCols(); });
+  $('#ads-colbtn').onclick = function (e) { e.stopPropagation(); this.setAttribute('aria-expanded', !colBox.classList.toggle('hidden')); };
   document.addEventListener('click', function (e) { if (!e.target.closest('#ads-cols')) colBox.classList.add('hidden'); });
   applyCols();
 
@@ -70,9 +71,6 @@
     });
   }
   grp.addEventListener('change', applyGroup); applyGroup();
-  // إعادة التجميع بعد الترتيب
-  $$('#ads-table [data-sort]').forEach(function (th) { th.addEventListener('click', function () { setTimeout(applyGroup, 0); }); });
-
   // ---- (6) عرض كروت
   var cards = document.createElement('div'); cards.id = 'ads-cards'; cards.className = 'hidden p-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3';
   table.parentNode.insertAdjacentElement('afterend', cards);
@@ -106,15 +104,16 @@
     var rows = D.filter(function (d) { return d.r.style.display !== 'none'; }).map(function (d) {
       return [d.name, d.accn, d.pf, d.st, d.cur, d.b ? d.b[0] : '', d.b ? d.b[1] : '', d.v[0], d.v[1], d.v[2], d.v[3], d.v[4], d.v[5], d.x0 == null ? '' : d.x0.toFixed(2), d.x1 == null ? '' : d.x1.toFixed(2), d.score == null ? '' : d.score];
     });
-    var csv = '﻿' + [cols].concat(rows).map(function (r) { return r.map(function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n');
-    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'campaigns-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    var csv = '﻿' + [cols].concat(rows).map(function (r) { return r.map(function (v) { v = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v); // نص يبدأ بـ = لا يُنفَّذ كمعادلة في Excel
+      return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'campaigns-' + C.today + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   };
 
   // ---- (26) إيقاف طوارئ
-  $('#ads-stop').onclick = function () {
-    var d = Z.dialog(S.stopTitle, '<p class="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3">' + esc(S.stopText) + '</p><input class="input mt-3 st" dir="ltr" placeholder="STOP" autocomplete="off"><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="go rounded-xl bg-red-600 text-white font-semibold px-4 py-2 disabled:opacity-40" disabled>' + esc(S.stopAll) + '</button></div>');
+  if ($('#ads-stop')) $('#ads-stop').onclick = function () {
+    var d = Z.dialog(S.stopTitle, '<p class="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3">' + esc(S.stopText) + '</p><input class="input mt-3 st" aria-label="STOP" dir="ltr" placeholder="STOP" autocomplete="off"><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="go rounded-xl bg-red-600 text-white font-semibold px-4 py-2 disabled:opacity-40" disabled>' + esc(S.stopAll) + '</button></div>');
     var st = $('.st', d), go = $('.go', d); st.oninput = function () { go.disabled = st.value !== 'STOP'; }; $('.cn', d).onclick = function () { d.close(); }; st.focus();
-    go.onclick = function () { Z.postForm(C.bulkUrl, { action: 'stop_all', confirm_text: st.value }); };
+    go.onclick = function () { go.disabled = true; go.textContent = S.loading; Z.postForm(C.bulkUrl, { action: 'stop_all', confirm_text: st.value }); };
   };
 
   // ---- (18) ميزانية جماعية بالنسبة - زرار في شريط الاختيار
@@ -139,7 +138,7 @@
     };
     $$('[data-p]', dg).forEach(function (b) { b.onclick = function () { pct = +b.dataset.p; draw(); }; });
     $('.cf', dg).onchange = function () { $('.go', dg).disabled = !this.checked || !ok.length; }; $('.cn', dg).onclick = function () { dg.close(); };
-    $('.go', dg).onclick = function () { Z.postForm(C.bulkUrl, { action: 'bulk_budget', confirm_spend: '1', 'items[]': ok.map(function (d) { return [d.id, d.pf, (d.b[0] * (1 + pct / 100)).toFixed(2), d.b[1]].join('|'); }) }); };
+    $('.go', dg).onclick = function () { this.disabled = true; Z.postForm(C.bulkUrl, { action: 'bulk_budget', confirm_spend: '1', 'items[]': ok.map(function (d) { return [d.id, d.pf, (d.b[0] * (1 + pct / 100)).toFixed(2), d.b[1]].join('|'); }) }); };
     draw();
   });
 

@@ -492,6 +492,7 @@ function wa_agent_handle(array $msg): void
 /** نموذج قوي للوكيل (يستدعي الأدوات بدقة): OpenRouter بنموذج محدد، ثم احتياطي، ثم سلسلة المهمة العادية */
 function wa_agent_llm(array $m, int $max): array
 {
+    ai_budget_guard((int)ws('id')); // حد الشركة الشهري يسري على واتساب أيضًا، وقبل كل خطوة
     $models = array_values(array_unique(array_filter([(string)setting('wa_agent_model', ''), 'anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'])));
     foreach (ai_connections() as $c) {
         if ($c['provider'] !== 'openrouter') continue;

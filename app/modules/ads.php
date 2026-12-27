@@ -2,8 +2,220 @@
 /**
  * الإعلانات المدفوعة: حسابات الإعلانات، الحملات، الجماهير، وفورمات الـ Leads.
  * كل الدوال بتاخد Zernio $z وبتنادي $z->request مباشرة.
- * أي حاجة ممكن تصرف فلوس (تشغيل حملة، رفع ميزانية، إنشاء حملة شغالة) لازم تكون لصاحب الشركة بس + تأكيد.
+ * كل ما قد يصرف مالًا (تشغيل حملة، تعديل ميزانية، إنشاء حملة) يتطلب صلاحية ads.spend وتأكيدًا صريحًا.
  */
+
+/* ---------- حماية المال: المبالغ، والملكية، ومنع التكرار ---------- */
+
+/** عدد خانات الكسور التي تقبلها منصات الإعلانات لهذه العملة */
+function ads_cur_decimals(string $cur): int
+{
+    return in_array(strtoupper($cur), ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'ISK', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'TWD', 'CRC'], true) ? 0 : 2;
+}
+
+/** حد أعلى يمنع خطأ الكتابة (أصفار زائدة)، لا سياسة إنفاق */
+function ads_budget_cap(string $cur): float
+{
+    return in_array(strtoupper($cur), ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'IQD', 'LBP', 'SYP', 'NGN', 'PKR', 'INR'], true) ? 100000000.0 : 1000000.0;
+}
+
+/** قراءة مبلغ كما يكتبه الناس: أرقام عربية، و1,000 تعني ألفًا، و12,5 تعني اثني عشر ونصفًا. يعيد null مع سبب واضح إن لم يصح */
+function ads_amount($raw, string $cur = '', ?string &$err = null, float $min = 0.0): ?float
+{
+    $err = null; $v = is_scalar($raw) ? trim((string)$raw) : '';
+    $v = strtr($v, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٫' => '.', '٬' => ',', '،' => ',']);
+    $v = (string)preg_replace('/[\s\x{00A0}\x{200E}\x{200F}]+/u', '', $v);
+    if ($v === '') { $err = t('اكتب المبلغ.'); return null; }
+    if (strpos($v, '.') !== false || preg_match('/^\d{1,3}(,\d{3})+$/', $v)) $v = str_replace(',', '', $v);
+    else $v = str_replace(',', '.', $v);
+    if (!preg_match('/^\d+(\.\d+)?$/', $v)) { $err = t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'); return null; }
+    $n = round((float)$v, ads_cur_decimals($cur));
+    if ($n <= 0) { $err = t('اكتب مبلغًا أكبر من صفر.'); return null; }
+    if ($min > 0 && $n < $min) { $err = t('أقل مبلغ تقبله المنصة هو %s.', ads_money($min, $cur)); return null; }
+    if ($n > ads_budget_cap($cur)) { $err = t('المبلغ أكبر من الحد المسموح به هنا (%s). راجع عدد الأصفار.', ads_money(ads_budget_cap($cur), $cur)); return null; }
+    return $n;
+}
+
+/** رسالة خطأ مفهومة. النتيجة المجهولة (انقطاع أو خطأ خادم) تُذكر صراحة حتى لا يعيد المستخدم الإرسال فيتكرر الصرف */
+function ads_err(Throwable $ex, bool $write = false): string
+{
+    if ((class_exists('AiException', false) && $ex instanceof AiException) || get_class($ex) === 'RuntimeException') return $ex->getMessage(); // رسائلنا نحن
+    if (!$ex instanceof ZernioException) { error_log('ads: ' . $ex->getMessage()); return t('حدثت مشكلة غير متوقعة. حاول مرة أخرى.'); }
+    $st = (int)($ex->status ?? 0);
+    if ($write && ads_unknown($ex)) return t('انقطع الاتصال قبل أن تؤكد المنصة النتيجة. راجع الحملة قبل أن تكرر الطلب، فقد يكون نُفّذ.');
+    if ($st === 401) return t('انتهت صلاحية الربط. أعد ربط الحساب من التكاملات.');
+    if ($st === 429) return t('الطلبات كثيرة الآن. انتظر دقيقة ثم حاول.');
+    if ($st === 404) return t('لم نجد هذا العنصر في المنصة. ربما حُذف. حدّث الصفحة.');
+    return $ex->getMessage();
+}
+
+/** كل رموز الدول المقبولة في الاستهداف */
+function ads_iso(): array
+{
+    return explode(' ', 'AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CD CF CG CH CI CK CL CM CN CO CR CU CV CW CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW');
+}
+
+/** اسم الدولة بلغة الواجهة */
+function ads_country_name(string $c): string
+{
+    $x = countries()[$c] ?? null; if ($x) return (string)($x[lang() === 'ar' ? 'ar' : 'en'] ?? $c);
+    if (class_exists('Locale')) { $n = Locale::getDisplayRegion('-' . $c, lang() === 'ar' ? 'ar' : 'en'); if ($n !== '') return $n; }
+    return $c;
+}
+
+/** هل انتهى الطلب دون أن نعرف إن كانت المنصة نفّذته؟ */
+function ads_unknown(Throwable $ex): bool
+{
+    $st = $ex instanceof ZernioException ? (int)($ex->status ?? 0) : -1;
+    return $st === 0 || $st >= 500 || $st === 408;
+}
+
+/** تنفيذ إنشاء مدفوع مرة واحدة لكل رمز نموذج، حتى مع الضغط المزدوج أو نافذتين. يعيد [الحالة، البيانات]: ok | busy | done | unknown */
+function ads_once(string $token, callable $fn): array
+{
+    $key = 'ads_once_' . (int)ws('id'); $state = 'new'; $old = [];
+    if (!preg_match('/^[a-f0-9]{16,64}$/', $token)) return ['bad', []];
+    setting_json_edit($key, function (array $m) use ($token, &$state, &$old) {
+        foreach ($m as $k => $x) if ((int)($x['t'] ?? 0) < time() - 172800) unset($m[$k]);
+        if (isset($m[$token])) { $old = $m[$token]; $state = (string)$old['s']; return $m; }
+        $m[$token] = ['s' => 'busy', 't' => time()];
+        return $m;
+    });
+    // طلب بدأ ولم يُسجّل له ختام بعد ثلاث دقائق: نتيجته مجهولة
+    if ($state === 'busy') return [(int)($old['t'] ?? 0) < time() - 180 ? 'unknown' : 'busy', $old];
+    if ($state !== 'new') return [$state, $old];
+    $end = function (?array $v) use ($key, $token) { setting_json_edit($key, function (array $m) use ($token, $v) { if ($v === null) unset($m[$token]); else $m[$token] = $v + ['t' => time()]; return $m; }); };
+    try { $r = (array)$fn(); }
+    catch (Throwable $ex) { $end(ads_unknown($ex) ? ['s' => 'unknown'] : null); throw $ex; }
+    $end(['s' => 'done']);
+    return ['ok', $r];
+}
+
+/** معرّفات حسابات الإعلانات المسموحة لهذا العضو. null = كل الحسابات */
+function ads_allowed_ids(Zernio $z, ?array &$errs = null): ?array
+{
+    $errs = []; if (acc_allowed() === null) return null;
+    static $memo = []; $w = (int)ws('id'); if (isset($memo[$w])) { [$ids, $errs] = $memo[$w]; return $ids; }
+    $ids = [];
+    foreach (ads_connections($z) as $c) { try { foreach (ads_ad_accounts($z, (string)$c['_id']) as $a) $ids[] = (string)($a['id'] ?? ''); } catch (ZernioException $e) { $errs[] = '«' . ($c['displayName'] ?? $c['username'] ?? ads_platform_label((string)($c['platform'] ?? ''))) . '»: ' . ads_err($e); } }
+    $ids = array_values(array_unique($ids)); $memo[$w] = [$ids, $errs];
+    return $ids;
+}
+
+/** قراءة مباشرة من المنصة قبل قرار مالي: لا نسخة محفوظة، ولا نسخة قديمة تُعاد بصمت عند العطل */
+function ads_fresh(Zernio $z, callable $fn)
+{
+    $was = Zernio::$noCache; Zernio::$noCache = true; $z->freshen();
+    try { return $fn(); } finally { Zernio::$noCache = $was; }
+}
+
+/** الحملة كما هي على المنصة الآن، بشكل ads_known. null = تعذّرت القراءة */
+function ads_live(Zernio $z, string $cid, string $pf): ?array
+{
+    try {
+        [$f, $t] = ads_date_range('7');
+        $x = ads_fresh($z, function () use ($z, $cid, $pf, $f, $t) { return ads_campaign_tree($z, $cid, $f, $t, $pf ?: null); });
+        if (!$x) return null;
+        ads_remember([$x + ['platformCampaignId' => $cid]]); return $_SESSION['ads_known_' . (int)ws('id')][$cid] ?? null;
+    } catch (ZernioException $e) { return null; }
+}
+
+/** «الحملة» مبلغها الآن، لحملتي النقل. ما لم نستطع قراءته يُذكر أنه غير مؤكد */
+function ads_transfer_now(Zernio $z, array $x, array $y): array
+{
+    $sum = 0.0; $sure = true; $txt = [];
+    foreach ([$x, $y] as $c) {
+        $l = ads_live($z, $c['id'], $c['pf']); if (!$l) $sure = false; else $sum += $l['b'];
+        $txt[] = '«' . $c['n'] . '»: ' . ($l ? ads_budget_text(['amount' => $l['b'], 'type' => $l['bt']], $l['c']) : t('غير مؤكدة، تعذّرت قراءتها'));
+    }
+    return [t('الميزانية الآن: %s.', implode(t('، و'), $txt)), $sure ? $sum : null];
+}
+
+/**
+ * نقل ميزانية بين حملتين: خفض مؤكد أولًا، ثم رفع. لا يزيد المجموع في أي حالة، وكل نتيجة غير النجاح تذكر الحملتين وميزانيتهما الآن.
+ * $rows: صفّان [id, pf, a (المبلغ الجديد), t (النوع), k (آخر ما رآه العضو), n (الاسم)]. يرجع [نجح، الرسالة]
+ */
+function ads_transfer(Zernio $z, array $rows): array
+{
+    [$x, $y] = array_values($rows); $wid = (int)ws('id');
+    if (!ai_lock('adtransfer', $wid, 20)) return [false, t('نقل آخر قيد التنفيذ الآن. انتظر لحظات ثم راجع الميزانيات.')];
+    try {
+        // الأساس هو ميزانية المنصة الآن، لا ما كان معروضًا في الصفحة
+        foreach ([&$x, &$y] as &$c) { $c['l'] = ads_live($z, $c['id'], $c['pf']); if (!$c['l']) return [false, t('لم يُنفَّذ النقل ولم يتغيّر شيء: تعذّرت قراءة الميزانية الحالية لحملة «%s». حاول بعد قليل.', $c['n'])]; }
+        unset($c); $lx = $x['l']; $ly = $y['l']; $cur = $lx['c']; $eq = function (float $a, float $b) { return abs($a - $b) < 0.005; };
+        $now = t('الميزانية الآن: %s.', implode(t('، و'), array_map(function ($c) { return '«' . $c['n'] . '»: ' . ads_budget_text(['amount' => $c['l']['b'], 'type' => $c['l']['bt']], $c['l']['c']); }, [$x, $y])));
+        $no = function (string $why) use ($now) { return [false, t('لم يُنفَّذ النقل ولم يتغيّر شيء: %s', $why) . ' ' . $now]; };
+        if (!$lx['cbo'] || !$ly['cbo']) return $no(t('ميزانية إحدى الحملتين على مستوى المجموعات.'));
+        if ($lx['c'] !== $ly['c']) return $no(t('عملة الحملتين مختلفة.'));
+        if ($lx['bt'] !== $ly['bt'] || $x['t'] !== $lx['bt'] || $y['t'] !== $ly['bt']) return $no(t('إحدى الميزانيتين يومية والأخرى إجمالية.'));
+        if ($eq($x['a'], $lx['b']) && $eq($y['a'], $ly['b'])) return [true, t('نُفّذ هذا النقل من قبل، ولم نكرره.') . ' ' . $now];
+        if (!$eq($lx['b'], $x['k']['b']) || !$eq($ly['b'], $y['k']['b'])) return $no(t('تغيّرت الميزانية بعد أن فتحت الصفحة. حدّثها ثم أعد النقل.'));
+        if (($x['a'] - $lx['b']) * ($y['a'] - $ly['b']) >= 0 || $x['a'] + $y['a'] > $lx['b'] + $ly['b'] + 0.011) return $no(t('النقل يخفض حملة ويرفع الأخرى دون أن يزيد المجموع.'));
+        if ($x['a'] > $lx['b']) [$x, $y] = [$y, $x]; // $x تُخفض و$y تُرفع
+        $before = $lx['b'] + $ly['b'];
+        $log = function (array $c, float $from, float $to) use ($cur) { ads_known_budget($c['id'], $to, $c['t']); log_activity('ads.budget', $c['n'] . ' (' . $c['id'] . '): ' . ads_money($from, $cur) . ' ' . $c['t'] . ' => ' . ads_money($to, $cur) . ' ' . $c['t']); };
+        $end = function (string $m) use ($z, $x, $y, $before) { [$n, $s] = ads_transfer_now($z, $x, $y); return [false, $m . ' ' . $n . ($s !== null && $s > $before + 0.011 ? ' ' . t('المجموع أعلى مما كان قبل النقل. عدّله الآن.') : '')]; };
+        try { ads_update_campaign_budget($z, $x['id'], $x['pf'], $x['a'], $x['t']); $log($x, $x['l']['b'], $x['a']); }
+        catch (ZernioException $ex) {
+            return $end(ads_unknown($ex) ? t('توقف النقل: انقطع الاتصال أثناء خفض «%s»، فلم نرفع «%s».', $x['n'], $y['n']) : t('لم يُنفَّذ النقل: رفضت المنصة خفض «%s»، فلم نرفع «%s». %s', $x['n'], $y['n'], ads_err($ex)));
+        }
+        try { ads_update_campaign_budget($z, $y['id'], $y['pf'], $y['a'], $y['t']); $log($y, $y['l']['b'], $y['a']); }
+        catch (ZernioException $ex) {
+            // نتيجة مجهولة: الرفع قد يكون نُفّذ، فإعادة الخفض كما كان قد تزيد المجموع
+            if (ads_unknown($ex)) return $end(t('خُفضت «%s»، ثم انقطع الاتصال أثناء رفع «%s». لم نُعد الأولى حتى لا يزيد المجموع إن كان الرفع نُفّذ. راجعهما بعد دقائق.', $x['n'], $y['n']));
+            $why = ads_err($ex);
+            try { ads_update_campaign_budget($z, $x['id'], $x['pf'], $x['l']['b'], $x['t']); $log($x, $x['a'], $x['l']['b']); }
+            catch (ZernioException $e2) { return $end(ads_unknown($e2) ? t('رفضت المنصة رفع «%s»: %s أعدنا ميزانية «%s» لكن انقطع الاتصال قبل التأكيد. راجعها.', $y['n'], $why, $x['n']) : t('رفضت المنصة رفع «%s»: %s ثم تعذّرت إعادة ميزانية «%s» كما كانت. أعدها بنفسك إن لزم.', $y['n'], $why, $x['n'])); }
+            return $end(t('لم يُنفَّذ النقل: رفضت المنصة رفع «%s»، فأعدنا «%s» كما كانت. %s', $y['n'], $x['n'], $why));
+        }
+        return [true, t('تم النقل. ميزانية «%s» الآن %s، و«%s» %s.', $x['n'], ads_budget_text(['amount' => $x['a'], 'type' => $x['t']], $cur), $y['n'], ads_budget_text(['amount' => $y['a'], 'type' => $y['t']], $cur))];
+    } finally { ai_unlock('adtransfer', $wid); }
+}
+
+/** يحفظ في الجلسة الحملات التي ظهرت لهذا العضو في هذه الشركة (الحساب والعملة والميزانية)، للتحقق عند التعديل دون طلب إضافي لكل حملة */
+function ads_remember(array $campaigns): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) return;
+    $k = 'ads_known_' . (int)ws('id'); $m = (array)($_SESSION[$k] ?? []);
+    foreach ($campaigns as $c) {
+        $id = (string)($c['platformCampaignId'] ?? ''); if ($id === '') continue;
+        $b = $c['campaignBudget'] ?? $c['budget'] ?? null; unset($m[$id]);
+        $m[$id] = ['a' => (string)($c['platformAdAccountId'] ?? ''), 'p' => (string)($c['platform'] ?? ''), 'c' => (string)($c['currency'] ?? ''), 'n' => mb_substr((string)($c['campaignName'] ?? ''), 0, 120),
+            'b' => (float)($b['amount'] ?? 0), 'bt' => (string)($b['type'] ?? 'daily'), 'cbo' => !empty($c['campaignBudget']) || ($c['budgetLevel'] ?? '') === 'campaign'];
+    }
+    $_SESSION[$k] = array_slice($m, -600, null, true);
+}
+
+/** الحملة إن كانت تخص هذه الشركة ومسموحة لهذا العضو، وإلا null */
+function ads_known(Zernio $z, string $cid, string $platform): ?array
+{
+    if ($cid === '') return null;
+    $k = 'ads_known_' . (int)ws('id'); $c = $_SESSION[$k][$cid] ?? null;
+    if (!$c) {
+        [$f, $t] = ads_date_range('90');
+        $x = ads_campaign_tree($z, $cid, $f, $t, $platform ?: null); if (!$x) return null;
+        ads_remember([$x + ['platformCampaignId' => $cid]]); $c = $_SESSION[$k][$cid] ?? null;
+    }
+    if (!$c || ($platform !== '' && $c['p'] !== '' && $c['p'] !== $platform)) return null;
+    $al = ads_allowed_ids($z);
+    return $al === null || in_array($c['a'], $al, true) ? $c : null;
+}
+
+/** يحدّث الميزانية المحفوظة بعد تعديل ناجح */
+function ads_known_budget(string $cid, float $amount, string $type): void
+{
+    $k = 'ads_known_' . (int)ws('id');
+    if (isset($_SESSION[$k][$cid])) { $_SESSION[$k][$cid]['b'] = $amount; $_SESSION[$k][$cid]['bt'] = $type; }
+}
+
+/** زيادة كبيرة (ثلاثة أضعاف فأكثر على النوع نفسه، أو تغيير النوع) تحتاج موافقة ثانية. يعيد نص التنبيه أو '' */
+function ads_big_change(float $old, string $oldType, float $new, string $newType, string $cur): string
+{
+    if ($old <= 0) return '';
+    if ($oldType !== $newType) return t('ستغيّر نوع الميزانية من %s إلى %s.', ads_budget_text(['amount' => $old, 'type' => $oldType], $cur), ads_budget_text(['amount' => $new, 'type' => $newType], $cur));
+    return $new >= $old * 3 ? t('المبلغ الجديد (%s) يساوي %s أضعاف الميزانية الحالية (%s).', ads_money($new, $cur), rtrim(rtrim(number_format($new / $old, 1), '0'), '.'), ads_money($old, $cur)) : '';
+}
 
 /* ---------- المنصات ---------- */
 
@@ -53,13 +265,13 @@ function ads_connections(Zernio $z): array
             $out[] = $a;
         }
     }
-    return $out;
+    return acc_filter($out); // العضو المقيّد بحسابات معيّنة لا يرى غيرها
 }
 
 /** حسابات الإعلانات اللي حساب مربوط يقدر يديرها (متخزنة في الجلسة 10 دقايق عشان السرعة) */
 function ads_ad_accounts(Zernio $z, string $accountId, bool $fresh = false): array
 {
-    $key = 'ads_acc_' . $accountId;
+    $key = 'ads_acc_' . (int)ws('id') . '_' . $accountId;
     $c = $_SESSION[$key] ?? null;
     if (!$fresh && is_array($c) && ($c['t'] ?? 0) > time() - 600) {
         return $c['d'];
@@ -88,9 +300,9 @@ function ads_account_usable(array $a): bool
 }
 
 /** كل حسابات الإعلانات الشغالة (مع الحساب المربوط بتاعها) - للاختيار في الفورمات */
-function ads_usable_accounts(Zernio $z, array $connections, bool $metaOnly = false): array
+function ads_usable_accounts(Zernio $z, array $connections, bool $metaOnly = false, ?array &$errors = null): array
 {
-    $out = [];
+    $out = []; $errors = [];
     foreach ($connections as $c) {
         if ($metaOnly && !ads_is_meta($c['platform'] ?? '')) continue;
         try {
@@ -100,10 +312,17 @@ function ads_usable_accounts(Zernio $z, array $connections, bool $metaOnly = fal
                 }
             }
         } catch (ZernioException $e) {
-            // حساب مش متاح له إعلانات: نتجاهله هنا
+            $errors[] = ($c['displayName'] ?? $c['username'] ?? ads_platform_label((string)($c['platform'] ?? ''))) . ': ' . ads_err($e);
         }
     }
     return $out;
+}
+
+/** يطابق اختيار النموذج مع حساب إعلانات يملكه العضو فعلًا، ومنه تُؤخذ العملة لا من المتصفح */
+function ads_target(array $targets, string $conn, string $acc): ?array
+{
+    foreach ($targets as $t) if ((string)($t['conn']['_id'] ?? '') === $conn && (string)($t['acc']['id'] ?? '') === $acc && $acc !== '') return $t;
+    return null;
 }
 
 /** رابط ربط حساب إعلانات (Zernio بيرجع authUrl) */
@@ -119,7 +338,7 @@ function ads_connect_url(Zernio $z, string $platform, string $redirect, string $
 /** فترات جاهزة للتاريخ → [from, to] بصيغة Y-m-d */
 function ads_date_presets(): array
 {
-    return ['7' => t('آخر 7 أيام'), '30' => t('آخر 30 يوم'), '90' => t('آخر 90 يوم'), 'month' => t('الشهر ده'), 'last_month' => t('الشهر اللي فات')];
+    return ['7' => t('آخر 7 أيام'), '30' => t('آخر 30 يومًا'), '90' => t('آخر 90 يومًا'), 'month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي')];
 }
 
 function ads_date_range(string $preset): array
@@ -145,6 +364,38 @@ function ads_campaigns(Zernio $z, array $filters): array
     return $z->request('GET', '/v1/ads/campaigns', $filters + ['profileId' => zernio_profile()]);
 }
 
+/** كل الحملات في الفترة لا صفحة واحدة، حتى تكون الإجماليات صحيحة. $more = يوجد أكثر مما جُلب */
+function ads_campaigns_all(Zernio $z, array $filters, ?bool &$more = null, int $maxPages = 6): array
+{
+    $out = []; $more = false;
+    for ($p = 1; $p <= $maxPages; $p++) {
+        $r = ads_campaigns($z, ['page' => $p, 'limit' => 100] + $filters); $list = (array)($r['campaigns'] ?? []);
+        foreach ($list as $c) $out[(string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? count($out))] = $c;
+        $pages = (int)($r['pagination']['pages'] ?? 0); $more = $pages ? $p < $pages : count($list) >= 100;
+        if (!$list || !$more) { $more = false; break; }
+    }
+    return array_values($out);
+}
+
+/** الفترة السابقة بالطول نفسه. الشهر الجاري يُقارن بالأيام نفسها من الشهر الماضي، والشهر الماضي بالذي قبله */
+function ads_prev_range(string $preset): array
+{
+    [$f, $t] = ads_date_range($preset); $df = new DateTime($f); $dt = new DateTime($t);
+    if ($preset === 'month' || $preset === 'last_month') {
+        $pf = (clone $df)->modify('first day of last month'); $last = (int)$pf->format('t');
+        $d = $preset === 'last_month' ? $last : min($last, (int)$dt->format('j'));
+        return [$pf->format('Y-m-d'), $pf->format('Y-m-') . str_pad((string)$d, 2, '0', STR_PAD_LEFT)];
+    }
+    $n = (int)$df->diff($dt)->days;
+    return [(clone $df)->modify('-' . ($n + 1) . ' days')->format('Y-m-d'), (clone $df)->modify('-1 day')->format('Y-m-d')];
+}
+
+/** نص الفترة للعرض */
+function ads_period_text(string $f, string $t): string
+{
+    return $f === $t ? $f : t('من %s إلى %s', $f, $t);
+}
+
 /** حملة واحدة بمجموعاتها وإعلاناتها، ومعاها أرقام يوم بيوم */
 function ads_campaign_tree(Zernio $z, string $campaignId, string $from, string $to, ?string $platform = null): ?array
 {
@@ -157,7 +408,7 @@ function ads_campaign_tree(Zernio $z, string $campaignId, string $from, string $
             return $c;
         }
     }
-    return $r['campaigns'][0] ?? null;
+    return null; // لا نعرض حملة أخرى مكان المطلوبة
 }
 
 function ads_set_campaign_status(Zernio $z, string $campaignId, string $platform, string $status): array
@@ -261,7 +512,8 @@ function ads_leads(Zernio $z, array $filters): array
 function ads_money($v, ?string $cur = null): string
 {
     $n = (float)$v;
-    $s = number_format($n, $n >= 1000 ? 0 : 2);
+    $d = ads_cur_decimals((string)$cur);
+    $s = number_format($n, $d === 0 || $n == floor($n) && abs($n) >= 1000 ? 0 : 2); // الكسور تبقى ظاهرة في المبالغ الكبيرة
     return $cur ? $s . ' ' . $cur : $s;
 }
 
@@ -275,19 +527,26 @@ function ads_status_badge(string $s): string
 {
     // شارات الحالة الموحّدة (ds.css .st-*): أخضر=شغّال · كهرماني=متوقف · أزرق=مراجعة · أحمر=مشكلة · رمادي=منتهية
     $map = [
-        'active' => [t('شغالة'), 'st-active'],
+        'active' => [t('نشطة'), 'st-active'],
         'paused' => [t('متوقفة'), 'st-pending'],
-        'pending_review' => [t('تحت المراجعة'), 'st-done'],
+        'pending_review' => [t('قيد المراجعة'), 'st-done'],
         'rejected' => [t('مرفوضة'), 'st-failed'],
-        'completed' => [t('خلصت'), 'st-muted'],
-        'cancelled' => [t('ملغية'), 'st-muted'],
-        'error' => [t('فيها مشكلة'), 'st-failed'],
+        'completed' => [t('منتهية'), 'st-muted'],
+        'cancelled' => [t('ملغاة'), 'st-muted'],
+        'error' => [t('بها خطأ'), 'st-failed'],
     ];
-    $m = $map[strtolower($s)] ?? [$s ?: '-', 'st-muted'];
+    $map += ['draft' => [t('مسودة'), 'st-muted'], 'archived' => [t('مؤرشفة'), 'st-muted'], 'deleted' => [t('محذوفة'), 'st-muted'], 'disapproved' => $map['rejected'], 'in_review' => $map['pending_review'], 'with_issues' => $map['error']];
+    $m = $map[strtolower($s)] ?? [t('حالة غير معروفة'), 'st-muted'];
     return '<span class="st ' . $m[1] . '">' . e($m[0]) . '</span>';
 }
 
-/** "النتايج": التحويلات لو موجودة، وإلا التفاعل */
+/** نوع الرقم الذي تعيده ads_results: 'conversions' أو 'engagement'. لا يُجمع النوعان في رقم واحد */
+function ads_result_kind(array $m): string
+{
+    return (float)($m['conversions'] ?? 0) > 0 ? 'conversions' : ((float)($m['engagement'] ?? 0) > 0 ? 'engagement' : 'conversions');
+}
+
+/** النتائج: التحويلات إن وُجدت، وإلا التفاعل */
 function ads_results(array $m): float
 {
     return (float)($m['conversions'] ?? 0) ?: (float)($m['engagement'] ?? 0);
@@ -301,49 +560,49 @@ function ads_budget_text(?array $b, ?string $cur = null): string
     }
     return ($b['type'] ?? 'daily') === 'lifetime'
         ? t('%s إجمالي', ads_money($b['amount'], $cur))
-        : t('%s يومياً', ads_money($b['amount'], $cur));
+        : t('%s يوميًا', ads_money($b['amount'], $cur));
 }
 
-/** صندوق "مفيش حساب إعلانات" مع زرار الربط لصاحب الشركة */
-function ads_empty_state(): void
+/** حالة «لا يوجد حساب إعلانات» مع زر الربط لمن يملك الصلاحية */
+function ads_empty_state(?array $connections = null): void
 {
     ?>
-    <div class="adx-empty">
-      <div class="adx-hd">
-        <span class="adx-ic"><?= ui_icon('megaphone', 'w-7 h-7') ?></span>
-        <div>
-          <h2><?= e(t('اربط حساب إعلاناتك وابدأ أول حملة')) ?></h2>
-          <p><?= e(t('اختر المنصة، فتُفتح صفحتها للموافقة، ثم تعود إلى هنا تلقائيًا وتظهر حساباتك وحملاتك.')) ?></p>
-        </div>
+    <div class="card p-6 space-y-4">
+      <div class="ui-head !mb-0">
+        <span class="w-11 h-11 rounded-xl grid place-items-center bg-brand-50 text-brand-700 shrink-0" aria-hidden="true"><?= ui_icon('megaphone', 'w-6 h-6') ?></span>
+        <div class="min-w-0 flex-1"><h2><?= e(t('اربط حساب إعلاناتك وابدأ أول حملة')) ?></h2>
+        <p><?= e(t('اختر المنصة، فتُفتح صفحتها للموافقة، ثم تعود إلى هنا تلقائيًا وتظهر حساباتك وحملاتك.')) ?></p></div>
       </div>
-      <ol class="adx-steps"><li><b>1</b><?= e(t('اختر المنصة')) ?></li><li><b>2</b><?= e(t('وافق على الصلاحيات في صفحتها')) ?></li><li><b>3</b><?= e(t('عد إلى هنا وأنشئ حملتك')) ?></li></ol>
-      <?php ads_connect_buttons(); ?>
-      <p class="adx-note"><?= e(t('إن كان حسابك على لينكدإن أو فيسبوك مربوطًا للنشر وله صلاحية على حساب إعلانات، فستظهر حساباته الإعلانية هنا دون ربط جديد، بشرط أن يكون حساب الإعلانات نشطًا.')) ?></p>
+      <?php ads_connect_buttons($connections); ?>
+      <p class="text-xs text-ink-500"><?= e(t('إن كان حسابك على لينكدإن أو فيسبوك مربوطًا للنشر وله صلاحية على حساب إعلانات، فستظهر حساباته الإعلانية هنا دون ربط جديد، بشرط أن يكون حساب الإعلانات نشطًا.')) ?></p>
     </div>
     <?php
 }
 
-function ads_connect_buttons(): void
+function ads_connect_buttons(?array $connections = null): void
 {
     if (!can('ads.spend')) {
-        echo '<p class="text-sm text-ink-500 mt-4">' . e(t('اطلب من صاحب الشركة ربط حساب الإعلانات.')) . '</p>';
+        echo '<p class="text-sm text-ink-600">' . e(t('ربط حساب الإعلانات يتطلب صلاحية إدارة الإنفاق الإعلاني. اطلبها من مدير الشركة.')) . '</p>';
         return;
     }
+    $failed = false;
+    if ($connections === null) { $connections = []; try { if ($zz = zernio_or_null()) $connections = ads_connections($zz); } catch (Throwable $e) { $failed = true; } }
+    $fam = ['facebook' => ['facebook', 'instagram', 'metaads'], 'linkedin' => ['linkedin', 'linkedinads'], 'tiktok' => ['tiktok', 'tiktokads'], 'twitter' => ['twitter', 'xads'], 'pinterest' => ['pinterest', 'pinterestads']];
     ?>
-    <form method="post" action="<?= e(url('ads')) ?>" class="adx-form" data-no-ajax>
+    <form method="post" action="<?= e(url('ads')) ?>" class="adx-form space-y-4" data-no-ajax>
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="connect">
-      <div class="adx-plats">
+      <?php if ($failed): ?><p class="text-sm text-amber-800" role="alert"><?= e(t('تعذّر جلب الحسابات المربوطة. حدّث الصفحة قبل الربط إن كان لديك أكثر من حساب على المنصة نفسها.')) ?></p><?php endif; ?>
+      <fieldset class="adx-plats"><legend class="sr-only"><?= e(t('منصة الإعلانات')) ?></legend>
         <?php $i = 0; foreach (ads_connect_platforms() as $k => $v): ?>
           <label class="adx-pl"><input type="radio" name="platform" value="<?= e($k) ?>" class="sr-only" <?= $i++ === 0 ? 'checked' : '' ?>><?= platform_icon($k === 'googleads' ? 'google' : ($k === 'redditads' ? 'reddit' : ($k === 'microsoftads' ? 'bing' : $k)), 'w-6 h-6') ?><span><?= e($v) ?></span></label>
         <?php endforeach; ?>
-      </div>
-      <?php $soc = []; try { $zz = zernio_or_null(); if ($zz) foreach (ads_connections($zz) as $a) $soc[] = ['id' => (string)$a['_id'], 'p' => (string)($a['platform'] ?? ''), 'n' => (string)($a['displayName'] ?? $a['username'] ?? ''), 'u' => (string)($a['username'] ?? ''), 'img' => (string)($a['profilePicture'] ?? $a['avatar'] ?? '')]; } catch (Throwable $e) {} ?>
-      <input type="hidden" name="account_id" value="" data-socs="<?= e(json_encode($soc, JSON_UNESCAPED_UNICODE)) ?>">
+      </fieldset>
+      <?php foreach ($fam as $k => $ps): $L = array_values(array_filter($connections, function ($a) use ($ps) { return in_array($a['platform'] ?? '', $ps, true); })); if (count($L) < 2) continue; // أكثر من حساب على المنصة: المستخدم يختار، لا نختار عنه ?>
+        <label class="block max-w-md hidden" data-soc="<?= e($k) ?>"><span class="label"><?= e(t('اربط الإعلانات من خلال حساب')) ?></span><select class="input" name="account_id" disabled><?php foreach ($L as $a): ?><option value="<?= e((string)$a['_id']) ?>"><?= e(($a['displayName'] ?? $a['username'] ?? $a['_id']) . ' · ' . ads_platform_label((string)$a['platform'])) ?></option><?php endforeach; ?></select></label>
+      <?php endforeach; ?>
       <button class="btn-primary adx-go"><?= e(t('ربط حساب إعلانات')) ?></button>
-      <script>(function(){var f=document.currentScript.closest('form'),h=f.querySelector('[name=account_id]'),S=JSON.parse(h.dataset.socs||'[]');var m={facebook:['facebook','instagram','metaads'],linkedin:['linkedin','linkedinads'],tiktok:['tiktok','tiktokads'],twitter:['twitter','xads'],pinterest:['pinterest','pinterestads']};
-      // الحساب المربوط للنشر يُختار تلقائيًا (Zernio يطلبه فقط ليعرف أي ربط يستخدم)؛ اختيار حساب الإعلانات نفسه يتم في صفحة المنصة
-      var up=function(){var p=(f.querySelector('[name=platform]:checked')||{}).value,ok=m[p]||[p],L=S.filter(function(a){return ok.indexOf(a.p)>-1;});h.value=L.length>1?L[0].id:'';};
+      <script>(function(){var f=document.currentScript.closest('form');var up=function(){var p=(f.querySelector('[name=platform]:checked')||{}).value;f.querySelectorAll('[data-soc]').forEach(function(l){var on=l.dataset.soc===p;l.classList.toggle('hidden',!on);l.querySelector('select').disabled=!on;});};
       f.addEventListener('change',function(e){if(e.target.name==='platform')up();});up();})();</script>
     </form>
     <?php
@@ -361,7 +620,7 @@ function ads_spend_confirm(string $text): string
 function ads_bar_chart(array $points, string $title, callable $fmt): string
 {
     if (!$points) {
-        return '<p class="text-sm text-ink-500">' . e(t('مفيش أرقام في الفترة دي.')) . '</p>';
+        return '<p class="text-sm text-ink-500">' . e(t('لا توجد أرقام في هذه الفترة.')) . '</p>';
     }
     $max = max(array_map(function ($p) { return (float)$p['value']; }, $points)) ?: 1;
     $n = count($points);

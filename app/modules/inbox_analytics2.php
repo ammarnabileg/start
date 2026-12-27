@@ -3,24 +3,31 @@
  * تحليلات الفريق وخدمة العملا (جزء من صفحة تحليلات الرسائل)
  */
 
-/** ردود الأعضاء من سجل النشاط في الفترة: [rows => [[user_id, name, convs, replies]], recent => [[conv_id, user_id, ts]]] */
-function ia2_member_replies(int $days): array
+const IA2_SAMPLE = 8; // محادثات العينة: كل واحدة طلب قراءة، وتُجلب معًا
+
+/** ردود الأعضاء من سجل النشاط بين وقتين: [rows => [[user_id, name, convs, replies]], recent => [[conv_id, user_id, ts]]] */
+function ia2_member_replies(int $fromTs, int $toTs): array
 {
     $w = current_workspace();
     if (!$w) return ['rows' => [], 'recent' => []];
-    $since = gmdate('Y-m-d H:i:s', time() - $days * 86400);
-    $st = db()->prepare("SELECT a.user_id, u.name, COUNT(DISTINCT a.details) AS convs, COUNT(*) AS replies
-        FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
-        WHERE a.workspace_id = ? AND a.action = 'inbox.reply' AND a.created_at >= ? AND a.user_id IS NOT NULL
-        GROUP BY a.user_id, u.name ORDER BY convs DESC, replies DESC");
-    $st->execute([$w['id'], $since]);
-    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    // كل رد بتوقيته (آخر 500) عشان نقارن بعينة المحادثات
-    $st = db()->prepare("SELECT user_id, details AS conv_id, UNIX_TIMESTAMP(created_at) AS ts FROM activity_log
-        WHERE workspace_id = ? AND action = 'inbox.reply' AND created_at >= ? AND user_id IS NOT NULL
-        ORDER BY id DESC LIMIT 500");
-    $st->execute([$w['id'], $since]);
-    return ['rows' => $rows, 'recent' => $st->fetchAll(PDO::FETCH_ASSOC)];
+    $sql = "FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
+        WHERE a.workspace_id = ? AND a.action = 'inbox.reply' AND a.created_at BETWEEN FROM_UNIXTIME(?) AND FROM_UNIXTIME(?) AND a.user_id IS NOT NULL";
+    try {
+        $st = db()->prepare("SELECT a.user_id, u.name, COUNT(DISTINCT a.details) AS convs, COUNT(*) AS replies $sql GROUP BY a.user_id, u.name ORDER BY convs DESC, replies DESC LIMIT 100");
+        $st->execute([$w['id'], $fromTs, $toTs]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        // كل رد بتوقيته، للمقارنة بعينة المحادثات
+        $st = db()->prepare("SELECT a.user_id, a.details AS conv_id, UNIX_TIMESTAMP(a.created_at) AS ts $sql ORDER BY a.id DESC LIMIT 500");
+        $st->execute([$w['id'], $fromTs, $toTs]);
+        return ['rows' => $rows, 'recent' => $st->fetchAll(PDO::FETCH_ASSOC)];
+    } catch (Throwable $e) { error_log('ia2 replies: ' . $e->getMessage()); return ['rows' => [], 'recent' => []]; }
+}
+
+/** اسم شريحة زمن الرد بلغة الواجهة بدل الرمز الخام من المصدر */
+function ia2_bucket_label(array $h): string
+{
+    if (isset($h['upperSeconds'])) return t('خلال %s', an_duration((float)$h['upperSeconds']));
+    return isset($h['lowerSeconds']) ? t('أكثر من %s', an_duration((float)$h['lowerSeconds'])) : t('أطول من ذلك');
 }
 
 function ia2_ts($iso): ?int
@@ -37,7 +44,8 @@ function ia2_ts($iso): ?int
  */
 function ia2_response_sample(array $recent, array $messagesByConv): array
 {
-    $byUser = []; $n = 0; $fast = 0;
+    $byUser = []; $n = 0; $fast = 0; $firstAt = [];
+    usort($recent, function ($a, $b) { return $a['ts'] <=> $b['ts']; }); // من الأقدم: أول رد هو المحسوب
     foreach ($recent as $r) {
         $msgs = $messagesByConv[$r['conv_id']] ?? null;
         if (!$msgs) continue;
@@ -57,6 +65,10 @@ function ia2_response_sample(array $recent, array $messagesByConv): array
             if (($m['direction'] ?? '') === 'outgoing' && $t !== null && $t > $lastIn && $t < $replyTs - 120) { $prevOut = $t; break; }
         }
         if ($prevOut !== null) continue;
+        // رسالتان متتاليتان من العضو على السؤال نفسه = رد واحد
+        $key = $r['conv_id'] . '|' . $lastIn; $firstAt[$key] = $firstAt[$key] ?? null;
+        if ($firstAt[$key] !== null && $firstAt[$key] <= $replyTs) continue;
+        $firstAt[$key] = $replyTs;
         $sec = max(0, $replyTs - $lastIn);
         $uid = (int)$r['user_id'];
         $byUser[$uid] = $byUser[$uid] ?? ['sum' => 0, 'n' => 0, 'fast' => 0];
@@ -106,7 +118,8 @@ function ia2_top_words(array $texts, int $limit = 20): array
     foreach (ia2_stopwords() as $k => $_) $stop[ia2_norm($k)] = true;
     $words = []; $bi = [];
     foreach ($texts as $txt) {
-        $txt = preg_replace('~https?://\S+~u', ' ', (string)$txt);
+        $txt = preg_replace('~https?://\S+|\S+@\S+|@\S+|[+]?[\p{N}][\p{N}\s().-]{6,}~u', ' ', mb_substr((string)$txt, 0, 2000)); // بلا روابط ولا إيميلات ولا أرقام هواتف
+        $seen = [];
         $toks = preg_split('/[^\p{L}\p{N}\p{Mn}]+/u', $txt, -1, PREG_SPLIT_NO_EMPTY);
         $prev = null;
         foreach ($toks as $t) {
@@ -118,12 +131,12 @@ function ia2_top_words(array $texts, int $limit = 20): array
                 if (mb_strlen($t) > mb_strlen($pre) + 2 && mb_substr($t, 0, mb_strlen($pre)) === $pre) { $base = mb_substr($t, mb_strlen($pre)); break; }
             }
             if (mb_strlen($base) < 2 || isset($stop[$t]) || isset($stop[$base])) { $prev = null; continue; }
-            $words[$base] = ($words[$base] ?? 0) + 1;
+            if (!isset($seen[$base])) { $seen[$base] = 1; $words[$base] = ($words[$base] ?? 0) + 1; } // عدد الرسائل لا عدد التكرار داخل الرسالة
             if ($prev !== null) { $k = $prev . ' ' . $base; $bi[$k] = ($bi[$k] ?? 0) + 1; }
             $prev = $base;
         }
     }
-    $all = $words;
+    $all = array_filter($words, function ($c) { return $c >= 2; }); // كلمة من عميل واحد ليست نمطًا
     foreach ($bi as $k => $c) if ($c >= 2) $all[$k] = $c;
     arsort($all);
     $out = [];
@@ -132,7 +145,7 @@ function ia2_top_words(array $texts, int $limit = 20): array
 }
 
 /** المحادثات اللي جت من إعلانات */
-function ia2_ad_conversations(array $convs, int $fromTs): array
+function ia2_ad_conversations(array $convs, int $fromTs, int $toTs): array
 {
     $out = [];
     foreach ($convs as $c) {
@@ -141,7 +154,7 @@ function ia2_ad_conversations(array $convs, int $fromTs): array
         $isAd = is_array($ad) || (is_array($meta) && (isset($meta['meta_ad_id']) || isset($meta['ctwa_source_id']) || isset($meta['ctwa_clid']) || isset($meta['meta_ad_ref'])));
         if (!$isAd) continue;
         $t = ia2_ts($c['updatedTime'] ?? null);
-        if ($t !== null && $t < $fromTs) continue;
+        if ($t === null || $t < $fromTs || $t > $toTs) continue;
         $name = is_array($ad) ? ($ad['name'] ?? null) : null;
         if (!$name && is_array($meta)) $name = $meta['ctwa_headline'] ?? $meta['meta_ad_title'] ?? null;
         $out[] = ['conv' => $c, 'adName' => $name, 'campaign' => is_array($ad) ? ($ad['campaignName'] ?? null) : null];
@@ -149,32 +162,30 @@ function ia2_ad_conversations(array $convs, int $fromTs): array
     return $out;
 }
 
-/** قسم "الفريق وخدمة العملا" */
-function ia2_section(array $team, array $sample, int $sampleConvs, bool $fromReplies, array $words, array $ads, ?string $convErr, ?array $rt, ?string $rtErr): void
+/** قسم «الفريق وخدمة العملاء». $m: team, sample, convs, timed, words, ads, err, plat */
+function ia2_section(array $m, callable $none): void
 {
-    $rows = $team['rows'];
-    $maxC = 0; foreach ($rows as $r) $maxC = max($maxC, (int)$r['convs']);
-    $hour = $rt && !$rtErr ? ia2_within_hour_from_histogram($rt['histogram'] ?? []) : null;
+    $rows = $m['team']['rows']; $sample = $m['sample']; $names = [];
+    $maxC = 0; foreach ($rows as $r) { $maxC = max($maxC, (int)$r['convs']); $names[(int)$r['user_id']] = $r['name'] ?: t('عضو محذوف'); }
     ?>
-      <section class="space-y-4">
+      <section class="space-y-4" aria-labelledby="ia-team">
         <div>
-          <h2 class="text-lg font-bold text-ink-900"><?= e(t('الفريق وخدمة العملا')) ?></h2>
-          <p class="text-xs text-ink-500 mt-0.5"><?= e(t('أرقام الأعضاء محسوبة من الردود اللي اتبعتت من البرنامج ده بس، مش من تطبيقات المنصات نفسها.')) ?></p>
+          <h2 id="ia-team" class="text-lg font-bold text-ink-900"><?= e(t('الفريق وخدمة العملا')) ?></h2>
+          <p class="text-xs text-ink-500 mt-0.5"><?= e(t('أرقام الأعضاء محسوبة من الردود اللي اتبعتت من البرنامج ده بس، مش من تطبيقات المنصات نفسها.')) ?><?= $m['plat'] !== '' ? ' ' . e(t('أعداد ردود الأعضاء تشمل كل المنصات، ولا تتأثر بفلتر المنصة.')) : '' ?></p>
         </div>
-
+        <?php if ($m['err']): ?><?= an_notice($m['err']) ?><?php endif; ?>
         <div class="grid lg:grid-cols-2 gap-4">
           <div class="card p-5">
             <h3 class="font-bold text-ink-900 mb-3"><?= e(t('المحادثات اللي كل عضو رد عليها')) ?></h3>
-            <?php if (!$rows): ?>
-              <?= an_empty(t('لسه محدش من الفريق رد من هنا في الفترة دي'), t('أول ما حد يرد على عميل من صفحة الرسائل هيظهر هنا.'), '👥') ?>
+            <?php if (!$rows): ?><?= $none(t('لسه محدش من الفريق رد من هنا في الفترة دي'), t('أول ما حد يرد على عميل من صفحة الرسائل هيظهر هنا.'), 'users') ?>
             <?php else: ?>
               <ul class="space-y-3">
-                <?php foreach ($rows as $r): $name = $r['name'] ?: t('عضو محذوف'); $w = $maxC > 0 ? max(2, (int)$r['convs'] / $maxC * 100) : 0; ?>
+                <?php foreach ($rows as $r): $name = $r['name'] ?: t('عضو محذوف'); ?>
                   <li class="flex items-center gap-3">
                     <?= avatar(null, $name, 'w-8 h-8 text-sm') ?>
                     <div class="flex-1 min-w-0">
                       <div class="flex justify-between gap-2 text-sm mb-1"><span class="text-ink-800 truncate" dir="auto"><?= e($name) ?></span><span class="text-xs text-ink-500 shrink-0"><?= e(t('%s محادثة · %s رد', (int)$r['convs'], (int)$r['replies'])) ?></span></div>
-                      <div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-brand-500" style="width:<?= round($w, 1) ?>%"></div></div>
+                      <?= an_hbar((float)$r['convs'], $maxC) ?>
                     </div>
                   </li>
                 <?php endforeach; ?>
@@ -184,12 +195,11 @@ function ia2_section(array $team, array $sample, int $sampleConvs, bool $fromRep
 
           <div class="card p-5">
             <h3 class="font-bold text-ink-900 mb-1"><?= e(t('متوسط وقت أول رد لكل عضو')) ?></h3>
-            <p class="text-xs text-ink-500 mb-3"><?= e(t('عينة من آخر %s محادثات اترد عليها من هنا: الوقت من آخر رسالة للعميل لحد رد العضو.', $sampleConvs)) ?></p>
-            <?php if (!$sample['samples']): ?>
-              <?= an_empty(t('مفيش عينة كفاية لسه'), t('محتاجين ردود من البرنامج على رسايل عملا في الفترة دي عشان نحسب الوقت.'), '⏱️') ?>
+            <?php if (!$sample['samples']): ?><?= $none(t('مفيش عينة كفاية لسه'), t('محتاجين ردود من البرنامج على رسايل عملا في الفترة دي عشان نحسب الوقت.'), 'clock') ?>
             <?php else: ?>
+              <p class="text-xs text-ink-500 mb-3"><?= e(t('عيّنة من أحدث %s محادثات رد عليها الفريق: الوقت من رسالة العميل حتى أول رد. %s من %s رد خلال ساعة.', $m['timed'], $sample['within1h'], $sample['samples'])) ?></p>
               <ul class="divide-y divide-ink-100">
-                <?php foreach ($sample['byUser'] as $uid => $s): $name = t('عضو محذوف'); foreach ($rows as $r) if ((int)$r['user_id'] === $uid) $name = $r['name'] ?: $name; ?>
+                <?php foreach ($sample['byUser'] as $uid => $s): $name = $names[$uid] ?? t('عضو محذوف'); ?>
                   <li class="flex items-center gap-3 py-2">
                     <?= avatar(null, $name, 'w-8 h-8 text-sm') ?>
                     <span class="flex-1 text-sm text-ink-800 truncate" dir="auto"><?= e($name) ?></span>
@@ -202,68 +212,41 @@ function ia2_section(array $team, array $sample, int $sampleConvs, bool $fromRep
           </div>
 
           <div class="card p-5">
-            <h3 class="font-bold text-ink-900 mb-3"><?= e(t('نسبة الردود خلال ساعة')) ?></h3>
-            <div class="grid grid-cols-2 gap-3">
-              <div class="rounded-xl bg-ink-50 p-3">
-                <p class="text-xs text-ink-500"><?= e(t('كل الردود في الفترة')) ?></p>
-                <?php if ($hour): ?>
-                  <p class="text-2xl font-bold text-ink-900" dir="ltr"><?= e(number_format($hour['pct'], 0)) ?>%</p>
-                  <p class="text-xs text-ink-500"><?= e(t('%s من %s رد', $hour['fast'], $hour['total'])) ?></p>
-                <?php else: ?>
-                  <p class="text-sm text-ink-500 mt-1"><?= e($rtErr ?: t('مفيش ردود نحسب منها.')) ?></p>
-                <?php endif; ?>
-              </div>
-              <div class="rounded-xl bg-ink-50 p-3">
-                <p class="text-xs text-ink-500"><?= e(t('عينة ردود الفريق من هنا')) ?></p>
-                <?php if ($sample['samples']): ?>
-                  <p class="text-2xl font-bold text-ink-900" dir="ltr"><?= e(number_format($sample['within1h'] / $sample['samples'] * 100, 0)) ?>%</p>
-                  <p class="text-xs text-ink-500"><?= e(t('%s من %s رد', $sample['within1h'], $sample['samples'])) ?></p>
-                <?php else: ?>
-                  <p class="text-sm text-ink-500 mt-1"><?= e(t('مفيش عينة لسه.')) ?></p>
-                <?php endif; ?>
-              </div>
-            </div>
-          </div>
-
-          <div class="card p-5">
             <h3 class="font-bold text-ink-900 mb-1"><?= e(t('أكتر كلمات بيكتبها العملا')) ?></h3>
-            <p class="text-xs text-ink-500 mb-3"><?= e($fromReplies ? t('من الرسايل الواردة في عينة %s محادثات، من غير الكلمات الشائعة زي "في" و"the".', $sampleConvs) : t('من الرسايل الواردة في أحدث %s محادثات، من غير الكلمات الشائعة زي "في" و"the".', $sampleConvs)) ?></p>
-            <?php if (!$words): ?>
-              <?= an_empty(t('مفيش كلام كفاية نحلله'), t('هتظهر الكلمات هنا لما يوصل رسايل نصية من العملا.'), '💬') ?>
+            <?php if (!$m['words']): ?><?= $none(t('مفيش كلام كفاية نحلله'), t('تظهر الكلمات التي تكررت في رسالتين على الأقل.')) ?>
             <?php else: ?>
+              <p class="text-xs text-ink-500 mb-3"><?= e(t('من الرسائل الواردة في عيّنة %s محادثات. الرقم هو عدد الرسائل التي وردت فيها الكلمة.', $m['convs'])) ?></p>
               <ol class="grid sm:grid-cols-2 gap-x-4 gap-y-1">
-                <?php foreach ($words as $i => $w): ?>
-                  <li class="flex justify-between gap-2 text-sm border-b border-ink-100 py-1"><span class="text-ink-800 truncate" dir="auto"><span class="text-ink-400 me-1"><?= $i + 1 ?>.</span><?= e($w[0]) ?></span><span class="badge shrink-0"><?= (int)$w[1] ?></span></li>
+                <?php foreach ($m['words'] as $i => $w): ?>
+                  <li class="flex justify-between gap-2 text-sm border-b border-ink-100 py-1"><span class="text-ink-800 truncate" dir="auto"><span class="text-ink-500 me-1"><?= $i + 1 ?>.</span><?= e($w[0]) ?></span><span class="badge shrink-0"><?= (int)$w[1] ?></span></li>
                 <?php endforeach; ?>
               </ol>
             <?php endif; ?>
           </div>
-        </div>
 
-        <div class="card p-5">
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <h3 class="font-bold text-ink-900"><?= e(t('محادثات جت من إعلانات')) ?></h3>
-            <span class="badge"><?= e(t('%s محادثة', count($ads))) ?></span>
+          <div class="card p-5">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <h3 class="font-bold text-ink-900"><?= e(t('محادثات جت من إعلانات')) ?></h3>
+              <span class="badge"><?= e(t('%s محادثة', count($m['ads']))) ?></span>
+            </div>
+            <p class="text-xs text-ink-500 mb-3"><?= e(t('من آخر 100 محادثة، اللي العميل بدأها بالضغط على إعلان أو لينك.')) ?></p>
+            <?php if (!$m['ads']): ?><?= $none(t('مفيش محادثات من إعلانات في الفترة دي'), t('لما عميل يبعتلك من إعلان على فيسبوك أو إنستجرام أو واتساب هيظهر هنا مع اسم الإعلان.'), 'megaphone') ?>
+            <?php else: ?>
+              <ul class="divide-y divide-ink-100">
+                <?php foreach (array_slice($m['ads'], 0, 30) as $a): $c = $a['conv']; $nm = ($c['participantName'] ?? '') ?: (($c['whatsappUsername'] ?? '') ?: t('عميل')); ?>
+                  <li class="flex items-center gap-3 py-2">
+                    <?= avatar_with_platform($c['participantPicture'] ?? null, $nm, (string)($c['platform'] ?? ''), 'w-9 h-9') ?>
+                    <div class="flex-1 min-w-0">
+                      <a class="link text-sm font-semibold truncate block" dir="auto" href="<?= e(url('inbox', ['c' => $c['id'], 'a' => $c['accountId'] ?? ''])) ?>"><?= e($nm) ?></a>
+                      <p class="text-xs text-ink-500 truncate" dir="auto"><?= e($a['adName'] ? t('الإعلان: %s', $a['adName']) : t('إعلان من غير اسم')) ?><?= $a['campaign'] ? ' · ' . e($a['campaign']) : '' ?></p>
+                    </div>
+                    <span class="text-xs text-ink-500 shrink-0"><?= e(fmt_date($c['updatedTime'] ?? '', 'd/m h:i A')) ?></span>
+                  </li>
+                <?php endforeach; ?>
+              </ul>
+              <?php if (count($m['ads']) > 30): ?><p class="text-xs text-ink-500 mt-2"><?= e(t('يظهر أحدث %s منها.', 30)) ?></p><?php endif; ?>
+            <?php endif; ?>
           </div>
-          <p class="text-xs text-ink-500 mb-3"><?= e(t('من آخر 100 محادثة، اللي العميل بدأها بالضغط على إعلان أو لينك.')) ?></p>
-          <?php if ($convErr): ?>
-            <?= an_notice($convErr) ?>
-          <?php elseif (!$ads): ?>
-            <?= an_empty(t('مفيش محادثات من إعلانات في الفترة دي'), t('لما عميل يبعتلك من إعلان على فيسبوك أو إنستجرام أو واتساب هيظهر هنا مع اسم الإعلان.'), '📣') ?>
-          <?php else: ?>
-            <ul class="divide-y divide-ink-100">
-              <?php foreach (array_slice($ads, 0, 30) as $a): $c = $a['conv']; $nm = $c['participantName'] ?? ($c['whatsappUsername'] ?? t('عميل')); ?>
-                <li class="flex items-center gap-3 py-2">
-                  <?= avatar_with_platform($c['participantPicture'] ?? null, $nm, (string)($c['platform'] ?? ''), 'w-9 h-9') ?>
-                  <div class="flex-1 min-w-0">
-                    <a class="link text-sm font-semibold truncate block" dir="auto" href="<?= e(url('inbox', ['c' => $c['id'], 'a' => $c['accountId'] ?? ''])) ?>"><?= e($nm) ?></a>
-                    <p class="text-xs text-ink-500 truncate" dir="auto"><?= e($a['adName'] ? t('الإعلان: %s', $a['adName']) : t('إعلان من غير اسم')) ?><?= $a['campaign'] ? ' · ' . e($a['campaign']) : '' ?></p>
-                  </div>
-                  <span class="text-xs text-ink-500 shrink-0"><?= e(fmt_date($c['updatedTime'] ?? '', 'd/m h:i A')) ?></span>
-                </li>
-              <?php endforeach; ?>
-            </ul>
-          <?php endif; ?>
         </div>
       </section>
     <?php

@@ -42,6 +42,7 @@ function ai_classify_conversations(int $wid, int $max = 20, ?array $onlyIds = nu
     $z = zernio_or_null();
     if (!$z) return 0;
     $conv = $z->conversations(['limit' => $onlyIds ? 100 : 40, 'profileId' => zernio_profile()])['data'] ?? [];
+    $conv = array_values(array_filter($conv, function ($c) { return acc_ok((string)($c['accountId'] ?? '')); })); // عضو مقيَّد بحسابات: لا يصنّف محادثات غيرها
     if ($onlyIds !== null) { $onlyIds = array_map('strval', $onlyIds); $conv = array_values(array_filter($conv, function ($c) use ($onlyIds) { return in_array((string)($c['id'] ?? ''), $onlyIds, true); })); }
     $known = $force ? [] : ai_labels($wid);
     $todo = [];

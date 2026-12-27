@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$mgr) { flash('error', t('ليست لديك صلاحية.')); redirect($back); }
         $onNew = !empty($_POST['on']); $was = setting('post_approval_' . $wid, '0') === '1'; save_setting('post_approval_' . $wid, $onNew ? '1' : '0');
         if ($onNew !== $was) log_activity('settings.update', 'post approval: ' . ($was ? 'on' : 'off') . ' → ' . ($onNew ? 'on' : 'off'));
-        $pn = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status = 'pending'"); $pn->execute([$wid]); $pn = (int)$pn->fetchColumn();
+        $pn = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status = 'pending'" . acc_approvals_sql($wid, 'id', true)); $pn->execute([$wid]); $pn = (int)$pn->fetchColumn();
         flash('success', $onNew ? t('فُعّلت الموافقة المسبقة.') : ($pn ? t('أُوقفت الموافقة المسبقة. ما زالت هناك طلبات معلّقة (%s) تحتاج قرارك.', $pn) : t('أُوقفت الموافقة المسبقة.')));
         redirect($back);
     }

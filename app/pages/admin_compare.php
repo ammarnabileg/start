@@ -1,128 +1,84 @@
 <?php
-/** مقارنة كل الشركات جنب بعض (لمدير النظام بس) */
-if (!is_admin()) {
-    redirect(url('dashboard'));
+/** مقارنة كل الشركات جنب بعض (لمدير النظام بس). بيانات خدمة النشر تُجلب شركةً شركةً بعد فتح الصفحة وتُحفظ 30 دقيقة */
+admin_only();
+$pdo = db();
+$tz = new DateTimeZone(site_timezone());
+// 30 يومًا كاملة تنتهي بالأمس: اليوم الجاري لم يكتمل
+$to = (new DateTime('yesterday', $tz))->format('Y-m-d'); $from = (new DateTime('-30 days', $tz))->format('Y-m-d');
+$key = function (int $wid) use ($from, $to) { return 'cmp_' . $wid . '_' . md5($from . $to); };
+
+if (isset($_GET['one'])) {
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+    $wid = (int)in_str($_GET, 'one', 12); $out = function (array $d) { echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
+    $st = $pdo->prepare('SELECT id FROM workspaces w WHERE id = ? AND ' . ws_access_where('w')); $st->execute([$wid]);
+    if (!$st->fetchColumn()) { http_response_code(404); $out(['ok' => false]); }
+    if (!isset($_GET['fresh']) && is_array($c = mi_cache_get($key($wid), 1800))) $out($c);
+    session_write_close(); set_time_limit(60); $t0 = microtime(true);
+    $r = ['ok' => true, 'accounts' => null, 'posts' => null, 'impressions' => null, 'engagement' => null, 'unread' => null, 'unread_min' => false, 'part' => false, 'at' => time()];
+    $seen = []; $n = 0;
+    foreach (rp_clients($wid) as $c) {
+        $z = $c['z']; $pid = $c['pid']; $k = $pid ?: 'all'; // اتصالان على الملف نفسه يُعدّان مرة واحدة
+        if (isset($seen[$k])) continue; $seen[$k] = 1;
+        if (++$n > 5 || microtime(true) - $t0 > 40) { $r['part'] = true; break; }
+        [$acc, $e1] = an_try(function () use ($z, $pid) { return $z->request('GET', '/v1/accounts', array_filter(['profileId' => $pid]))['accounts'] ?? []; });
+        if (!$e1) $r['accounts'] = (int)$r['accounts'] + count((array)$acc);
+        [$d, $e2] = an_try(function () use ($z, $pid, $from, $to) { return an_daily_metrics($z, array_filter(['profileId' => $pid, 'fromDate' => $from, 'toDate' => $to])); });
+        if (!$e2) { foreach (['impressions', 'engagement', 'posts'] as $f) $r[$f] = (float)$r[$f];
+            foreach ((array)$d as $row) { $m = (array)($row['metrics'] ?? []); $r['impressions'] += (float)($m['impressions'] ?? 0); $r['engagement'] += an_engagement($m); $r['posts'] += (int)($row['postCount'] ?? 0); } }
+        [$cv, $e3] = an_try(function () use ($z, $pid) { return $z->conversations(array_filter(['limit' => 50, 'profileId' => $pid])); });
+        if (!$e3) { $r['unread'] = (int)$r['unread']; $l = (array)($cv['data'] ?? []); foreach ($l as $x) $r['unread'] += (int)($x['unreadCount'] ?? 0); if (count($l) >= 50) $r['unread_min'] = true; } // أحدث 50 محادثة فقط: الرقم حد أدنى
+        if ($e1 || $e2 || $e3) $r['part'] = true;
+    }
+    if (!$r['part']) mi_cache_put($key($wid), $r);
+    $out($r);
 }
 
-$maxApi = 30;     // أقصى عدد شركات بنكلم الـ API بتاعها في الفتحة الواحدة
-$maxConn = 3;     // أقصى عدد اتصالات لكل شركة
-$from = gmdate('Y-m-d', time() - 29 * 86400);
-$to = gmdate('Y-m-d');
-
-$ws = db()->query("SELECT w.id, w.name, COALESCE(w.status, 'active') AS status,
-    (SELECT COUNT(*) FROM workspace_users wu WHERE wu.workspace_id = w.id AND wu.status = 'active') AS team,
+$rows = $pdo->query("SELECT w.id, w.name, (SELECT COUNT(*) FROM workspace_users wu WHERE wu.workspace_id = w.id AND wu.status = 'active') AS team,
     (SELECT MAX(created_at) FROM activity_log a WHERE a.workspace_id = w.id) AS last_activity,
     (SELECT COUNT(*) FROM connectors c WHERE c.workspace_id = w.id AND c.provider = 'zernio') AS conns
-    FROM workspaces w ORDER BY w.name")->fetchAll();
+    FROM workspaces w WHERE " . ws_access_where('w') . ' ORDER BY w.name')->fetchAll();
 
-$rows = [];
-$apiUsed = 0;
-foreach ($ws as $w) {
-    $wid = (int)$w['id'];
-    $r = $w + ['connected' => false, 'skipped' => false, 'accounts' => null, 'posts' => null, 'impressions' => null, 'engagement' => null, 'unread' => null, 'error' => null];
-    $clients = (int)$w['conns'] > 0 ? array_slice(rp_clients($wid), 0, $maxConn) : [];
-    if ($clients) {
-        $r['connected'] = true;
-        if ($apiUsed >= $maxApi) {
-            $r['skipped'] = true;
-        } else {
-            $apiUsed++;
-            foreach ($clients as $c) {
-                $z = $c['z']; $pid = $c['pid'];
-                [$acc, $e1] = an_try(function () use ($z, $pid) { return $z->request('GET', '/v1/accounts', array_filter(['profileId' => $pid]))['accounts'] ?? []; });
-                if (!$e1) $r['accounts'] = (int)$r['accounts'] + count((array)$acc);
-                [$d, $e2] = an_try(function () use ($z, $pid, $from, $to) { return an_daily_metrics($z, ['profileId' => $pid, 'fromDate' => $from, 'toDate' => $to]); });
-                if (!$e2) {
-                    foreach ((array)$d as $row) {
-                        $m = (array)($row['metrics'] ?? []);
-                        $r['impressions'] = (float)$r['impressions'] + (float)($m['impressions'] ?? 0);
-                        $r['engagement'] = (float)$r['engagement'] + an_engagement($m);
-                        $r['posts'] = (int)$r['posts'] + (int)($row['postCount'] ?? 0);
-                    }
-                    if ($r['impressions'] === null) { $r['impressions'] = 0; $r['engagement'] = 0; $r['posts'] = 0; }
-                }
-                [$cv, $e3] = an_try(function () use ($z, $pid) { return $z->conversations(['limit' => 50, 'profileId' => $pid]); });
-                if (!$e3) {
-                    $r['unread'] = (int)$r['unread'];
-                    foreach ((array)($cv['data'] ?? []) as $conv) $r['unread'] += (int)($conv['unreadCount'] ?? 0);
-                }
-                $r['error'] = $r['error'] ?: ($e1 ?: ($e2 ?: $e3));
-            }
-        }
-    }
-    $rows[] = $r;
-}
-
-render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows, $from, $to, $maxApi) {
-    $cols = [
-        'accounts' => [t('حسابات مربوطة'), 'bg-cyan-500'],
-        'posts' => [t('منشورات (30 يوم)'), 'bg-ink-500'],
-        'impressions' => [t('مرات الظهور (30 يوم)'), 'bg-brand-600'],
-        'engagement' => [t('التفاعل (30 يوم)'), 'bg-lime-500'],
-        'unread' => [t('رسائل غير مقروءة'), 'bg-red-500'],
-        'team' => [t('أعضاء الفريق'), 'bg-amber-500'],
-    ];
-    $skipped = count(array_filter($rows, function ($r) { return $r['skipped']; }));
+render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows, $from, $to) {
+    $cols = ['accounts' => t('حسابات مربوطة'), 'posts' => t('المنشورات'), 'impressions' => t('مرات الظهور'), 'engagement' => t('التفاعل'), 'unread' => t('رسائل غير مقروءة'), 'team' => t('أعضاء الفريق')];
+    $on = count(array_filter($rows, function ($r) { return (int)$r['conns'] > 0; }));
     ?>
-    <p class="text-sm text-ink-500 mb-4"><?= e(t('آخر 30 يوم:')) ?> <bdi dir="ltr"><?= e(date('d/m/Y', strtotime($from)) . ' - ' . date('d/m/Y', strtotime($to))) ?></bdi> · <?= e(t('%s شركة', count($rows))) ?></p>
-    <?php if ($skipped): ?>
-      <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4"><?= e(t('عشان الصفحة ما تتقلش، بنجيب بيانات أول %s شركة مربوطة بس. %s شركة اتسابت.', $maxApi, $skipped)) ?></div>
-    <?php endif; ?>
-
-    <div class="card overflow-x-auto mb-6">
-      <table class="w-full text-sm">
-        <thead class="text-xs text-ink-500 border-b border-ink-200">
-          <tr>
-            <th class="text-start py-3 px-4"><?= e(t('الشركة')) ?></th>
-            <?php foreach ($cols as $k => $c): ?><th class="text-end py-3 px-3 whitespace-nowrap"><?= e($c[0]) ?></th><?php endforeach; ?>
-            <th class="text-end py-3 px-4 whitespace-nowrap"><?= e(t('آخر نشاط')) ?></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-ink-100">
-          <?php foreach ($rows as $r): ?>
-            <tr>
-              <td class="py-3 px-4">
-                <p class="font-semibold text-ink-900"><?= e($r['name']) ?></p>
-                <p class="text-[11px]">
-                  <?php if (!$r['connected']): ?><span class="text-ink-400"><?= e(t('مش مربوط')) ?></span>
-                  <?php elseif ($r['skipped']): ?><span class="text-amber-700"><?= e(t('ما اتجابتش البيانات')) ?></span>
-                  <?php elseif ($r['error']): ?><span class="text-red-600" title="<?= e($r['error']) ?>"><?= e(t('بيانات ناقصة')) ?></span>
-                  <?php else: ?><span class="text-lime-700"><?= e(t('مربوط')) ?></span><?php endif; ?>
-                  <?php if ($r['status'] !== 'active'): ?> · <span class="text-red-600"><?= e(t('موقوفة')) ?></span><?php endif; ?>
-                </p>
-              </td>
-              <?php foreach ($cols as $k => $c): $v = $r[$k]; ?>
-                <td class="py-3 px-3 text-end tabular-nums text-ink-800"><?= $v === null ? '<span class="text-ink-400">-</span>' : e(an_num($v)) ?></td>
-              <?php endforeach; ?>
-              <td class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= $r['last_activity'] ? e(fmt_date($r['last_activity'] . 'Z', 'd/m/Y h:i A')) : '-' ?></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
-      <?php foreach ($cols as $k => $c):
-          $list = array_filter($rows, function ($r) use ($k) { return $r[$k] !== null; });
-          usort($list, function ($a, $b) use ($k) { return $b[$k] <=> $a[$k]; });
-          $list = array_slice($list, 0, 10);
-          $mx = 0; foreach ($list as $r) $mx = max($mx, (float)$r[$k]); ?>
-        <div class="card p-5">
-          <h3 class="font-semibold text-ink-900 mb-3"><?= e($c[0]) ?></h3>
-          <?php if (!$list): ?>
-            <p class="text-sm text-ink-500"><?= e(t('مفيش بيانات.')) ?></p>
-          <?php else: ?>
-            <div class="space-y-2.5">
-              <?php foreach ($list as $r): ?>
-                <div>
-                  <div class="flex justify-between text-xs mb-1"><span class="text-ink-700 truncate"><?= e($r['name']) ?></span><span class="text-ink-500 tabular-nums"><?= e(an_num($r[$k])) ?></span></div>
-                  <?= an_hbar((float)$r[$k], $mx, $c[1]) ?>
-                </div>
-              <?php endforeach; ?>
-            </div>
-          <?php endif; ?>
-        </div>
-      <?php endforeach; ?>
-    </div>
+    <header class="ui-head"><div><h1><?= e(t('مقارنة الشركات')) ?></h1><p><?= e(t('الشركات النشطة فقط. المنشورات والظهور والتفاعل خلال 30 يومًا كاملة:')) ?> <bdi dir="ltr"><?= e(adm_day($from) . ' - ' . adm_day($to)) ?></bdi></p></div>
+      <div><button type="button" class="btn-ghost" id="cm-re"<?= $on ? '' : ' hidden' ?>><?= ui_icon('refresh', 'w-4 h-4') ?> <?= e(t('تحديث الأرقام')) ?></button></div></header>
+    <?php if (!$rows) { echo '<div class="card">' . ui_empty(t('لا توجد شركات نشطة للمقارنة'), t('اعتمد شركة من صفحة الشركات، ثم ارجع إلى هنا.'), 'building') . '</div>'; return; } ?>
+    <p id="cm-st" class="text-sm text-ink-500 mb-3" role="status"><?= e(t('عدد الشركات: %s · مربوطة بخدمة النشر: %s', count($rows), $on)) ?></p>
+    <div class="card overflow-x-auto" tabindex="0" role="region" aria-label="<?= e(t('جدول المقارنة')) ?>"><table class="w-full text-sm" id="cm">
+      <thead class="text-xs text-ink-500 border-b border-ink-200"><tr><th scope="col" class="text-start py-3 px-4" aria-sort="ascending"><button type="button" data-s="name"><?= e(t('الشركة')) ?></button></th>
+        <?php foreach ($cols as $k => $l): ?><th scope="col" class="text-end py-3 px-3 whitespace-nowrap"><button type="button" data-s="<?= $k ?>"><?= e($l) ?></button></th><?php endforeach; ?><th scope="col" class="text-end py-3 px-4 whitespace-nowrap"><button type="button" data-s="last"><?= e(t('آخر نشاط')) ?></button></th></tr></thead>
+      <tbody class="divide-y divide-ink-100"><?php foreach ($rows as $r): ?>
+        <tr data-id="<?= (int)$r['id'] ?>" data-on="<?= (int)((int)$r['conns'] > 0) ?>" data-name="<?= e($r['name']) ?>" data-team="<?= (int)$r['team'] ?>" data-last="<?= (int)strtotime((string)$r['last_activity'] . ' UTC') ?>">
+          <th scope="row" class="py-3 px-4 text-start font-semibold text-ink-900"><?= e($r['name']) ?><span class="block text-xs font-normal text-ink-500" data-st><?= e((int)$r['conns'] > 0 ? t('جارٍ التحميل…') : t('غير مربوطة بخدمة النشر')) ?></span></th>
+          <?php foreach ($cols as $k => $l): ?><td class="py-3 px-3 text-end tabular-nums text-ink-800" data-c="<?= $k ?>"><?php if ($k === 'team') echo (int)$r['team']; elseif ((int)$r['conns'] > 0) echo '<span class="ds-skel" style="display:inline-block;width:3rem;height:.9rem"></span>'; else echo '<span class="text-ink-500">' . e(t('لا بيانات')) . '</span>'; ?></td><?php endforeach; ?>
+          <td class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= e(adm_time($r['last_activity'])) ?></td></tr>
+      <?php endforeach; ?></tbody></table></div>
+    <script>
+    (function () {
+      var tb = document.querySelector('#cm tbody'), st = document.getElementById('cm-st'), T = <?= json_encode(['none' => t('لا بيانات'), 'part' => t('بيانات ناقصة. حدّث الأرقام لاحقًا'), 'fail' => t('تعذّر جلب البيانات'), 'ok' => t('مكتملة'), 'load' => t('جارٍ التحميل…'), 'prog' => t('جُلبت بيانات %1 من %2 شركة'), 'min' => t('%s على الأقل')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var U = <?= json_encode(url('admin_compare'), JSON_HEX_TAG) ?>, F = ['accounts', 'posts', 'impressions', 'engagement', 'unread'], nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }), busy = 0;
+      function one(tr, fresh) {
+        var s = tr.querySelector('[data-st]'); s.textContent = T.load;
+        return fetch(U + '&one=' + tr.dataset.id + (fresh ? '&fresh=1' : ''), { headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+          F.forEach(function (k) { var v = d[k], c = tr.querySelector('[data-c="' + k + '"]'); tr.dataset[k] = v == null ? '' : v; c.textContent = v == null ? T.none : (k === 'unread' && d.unread_min ? T.min.replace('%s', nf.format(v)) : nf.format(v)); });
+          s.textContent = d.part ? T.part : T.ok;
+        }).catch(function () { F.forEach(function (k) { tr.dataset[k] = ''; tr.querySelector('[data-c="' + k + '"]').textContent = T.none; }); s.textContent = T.fail; });
+      }
+      function all(fresh) {
+        if (busy) return; var q = [].slice.call(tb.querySelectorAll('tr[data-on="1"]')), n = q.length, k = 0; if (!n) return; busy = 1; document.getElementById('cm-re').disabled = true;
+        function next() { var tr = q.shift(); if (!tr) return Promise.resolve(); return one(tr, fresh).then(function () { st.textContent = T.prog.replace('%1', ++k).replace('%2', n); return next(); }); }
+        Promise.all([next(), next(), next()]).then(function () { busy = 0; document.getElementById('cm-re').disabled = false; });
+      }
+      document.getElementById('cm-re').onclick = function () { all(true); };
+      document.querySelectorAll('#cm [data-s]').forEach(function (b) { b.onclick = function () {
+        var th = b.closest('th'), k = b.dataset.s, up = k === 'name' ? th.getAttribute('aria-sort') !== 'ascending' : th.getAttribute('aria-sort') === 'descending';
+        document.querySelectorAll('#cm thead th').forEach(function (x) { x.removeAttribute('aria-sort'); }); th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
+        [].slice.call(tb.rows).sort(function (a, c) { var x = a.dataset[k], y = c.dataset[k]; if (k === 'name') return (up ? 1 : -1) * x.localeCompare(y); if (!x) return 1; if (!y) return -1; return (up ? 1 : -1) * (x - y); }).forEach(function (r) { tb.appendChild(r); }); // بلا بيانات تبقى آخرًا دائمًا
+      }; });
+      all(false);
+    })();
+    </script>
     <?php
-});
+}, ['hideTitle' => true]);

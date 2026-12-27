@@ -24,9 +24,10 @@ function mcp_scope_allows(string $have, string $need): bool
 /** دور صاحب الرمز الآن في الشركة. null = لم يعد عضوًا */
 function mcp_user_role(int $wid, int $uid): ?string
 {
-    $q = db()->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $q->execute([$wid, $uid]);
+    // حساب موقوف: رموزه تتوقف معه
+    $q = db()->prepare("SELECT wu.role FROM workspace_users wu JOIN users u ON u.id = wu.user_id AND COALESCE(u.status, 'active') = 'active' WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'active'"); $q->execute([$wid, $uid]);
     $r = $q->fetchColumn(); if ($r !== false) return (string)$r;
-    $q = db()->prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin'"); $q->execute([$uid]);
+    $q = db()->prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND COALESCE(status, 'active') = 'active'"); $q->execute([$uid]);
     return $q->fetchColumn() ? 'owner' : null;
 }
 /** نطاق الرمز لا يتجاوز دور صاحبه الحالي: تخفيض الدور يخفّض الرمز معه */
@@ -64,10 +65,18 @@ function mcp_token_resolve(string $plain): ?array
 
 function mcp_tokens_list(int $wid): array
 {
-    $st = db()->prepare('SELECT id, name, scopes, last_used_at, created_at FROM mcp_tokens WHERE workspace_id = ? ORDER BY id DESC'); $st->execute([$wid]);
+    $st = db()->prepare('SELECT t.id, t.name, t.scopes, t.last_used_at, t.created_at, t.user_id, u.name AS user_name FROM mcp_tokens t LEFT JOIN users u ON u.id = t.user_id WHERE t.workspace_id = ? ORDER BY t.id DESC'); $st->execute([$wid]);
     return $st->fetchAll();
 }
-function mcp_token_delete(int $wid, int $id): void { db()->prepare('DELETE FROM mcp_tokens WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); }
+/** صف رمز واحد في هذه الشركة، أو null */
+function mcp_token_row(int $wid, int $id): ?array
+{
+    $st = db()->prepare('SELECT id, name, scopes, user_id FROM mcp_tokens WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]);
+    return $st->fetch() ?: null;
+}
+function mcp_token_delete(int $wid, int $id): bool { $st = db()->prepare('DELETE FROM mcp_tokens WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); return $st->rowCount() > 0; }
+/** رموز عضو في شركة: تُحذف عند خروجه منها أو إزالته */
+function mcp_tokens_delete_user(int $wid, int $uid): int { $st = db()->prepare('DELETE FROM mcp_tokens WHERE workspace_id = ? AND user_id = ?'); $st->execute([$wid, $uid]); return $st->rowCount(); }
 function mcp_tokens_delete_all(int $wid): int { $st = db()->prepare('DELETE FROM mcp_tokens WHERE workspace_id = ?'); $st->execute([$wid]); return $st->rowCount(); }
 /** تغيير صلاحية توكن قائم (بدون تغيير قيمته). */
 function mcp_token_set_scope(int $wid, int $id, string $scope): bool
@@ -76,12 +85,13 @@ function mcp_token_set_scope(int $wid, int $id, string $scope): bool
     $st = db()->prepare('UPDATE mcp_tokens SET scopes = ? WHERE id = ? AND workspace_id = ?');
     $st->execute([$scope, $id, $wid]); return $st->rowCount() > 0;
 }
-/** إعادة توليد قيمة توكن قائم: بترجّع القيمة الجديدة (القديمة بتبطل فورًا)، أو '' لو مش موجود. */
-function mcp_token_regen(int $wid, int $id): string
+/** إعادة توليد قيمة رمز قائم لصاحبه فقط: الرمز يعمل باسم من أنشأه، فلا يستلم قيمته عضو آخر. '' = غير موجود أو ليس له */
+function mcp_token_regen(int $wid, int $id, int $uid): string
 {
+    if ($uid <= 0) return '';
     $plain = 'wtd_' . bin2hex(random_bytes(24));
-    $st = db()->prepare('UPDATE mcp_tokens SET token_hash = ?, last_used_at = NULL WHERE id = ? AND workspace_id = ?');
-    $st->execute([hash('sha256', $plain), $id, $wid]);
+    $st = db()->prepare('UPDATE mcp_tokens SET token_hash = ?, last_used_at = NULL WHERE id = ? AND workspace_id = ? AND user_id = ?');
+    $st->execute([hash('sha256', $plain), $id, $wid, $uid]);
     return $st->rowCount() > 0 ? $plain : '';
 }
 
@@ -565,7 +575,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             $try = function (string $k, callable $f) use (&$o) { try { $o[$k] = $f(); } catch (Throwable $ex) { $o[$k] = ['error' => mb_substr($ex->getMessage(), 0, 120)]; } };
             $try('pipeline', function () use ($wid) { $st = db()->prepare("SELECT stage, COUNT(*) n FROM crm_leads WHERE workspace_id = ? GROUP BY stage"); $st->execute([$wid]); return array_column($st->fetchAll(), 'n', 'stage'); });
             $try('leads_last_7_days', function () use ($wid) { $st = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= NOW() - INTERVAL 7 DAY"); $st->execute([$wid]); return (int)$st->fetchColumn(); });
-            $try('followups', function () use ($wid) { if (!function_exists('crm_brief_data')) return null; $B = crm_brief_data($wid, 0); $c = []; foreach ($B as $k => $v) if (is_array($v)) $c[$k] = count($v); elseif (is_scalar($v)) $c[$k] = $v; return $c; });
+            $try('followups', function () use ($wid) { if (!function_exists('crm_brief_data')) return null; $B = crm_brief_data($wid, can('crm.manage') || is_ws_owner() ? 0 : (int)(current_user()['id'] ?? 0)); return $B['totals'] + ['count' => $B['count']]; });
             $try('competitors', function () { return function_exists('comp_list') ? count(comp_list()) : null; });
             $try('form_responses_7d', function () use ($wid) { if (!function_exists('frm_all')) return null; $n = 0; foreach (frm_all($wid) as $f) foreach (frm_responses($wid, (string)$f['id'], 500) as $r) if (strtotime((string)($r['created_at'] ?? $r['at'] ?? '')) > time() - 604800) $n++; return $n; });
             $try('tenders', function () use ($wid) { if (!function_exists('tnd_list')) return null; $wk = time() - 604800; $new = 0; $open = 0; $soon = 0;
@@ -581,7 +591,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $text($o);
         case 'daily_brief':
             if (!function_exists('crm_brief_data')) return $err('Not available.');
-            $B = crm_brief_data((int)ws('id'), 0);
+            $B = crm_brief_data((int)ws('id'), can('crm.manage') || is_ws_owner() ? 0 : (int)(current_user()['id'] ?? 0));
             array_walk_recursive($B, function (&$v) { if (is_string($v) && mb_strlen($v) > 200) $v = mb_substr($v, 0, 200); });
             foreach ($B as $k => $v) if (is_array($v) && array_is_list($v)) $B[$k] = array_slice($v, 0, 15);
             return $text($B);
@@ -728,8 +738,7 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $d->rowCount() ? $text(['ok' => true]) : $err('Lead not found.');
         case 'delete_automation':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); if (!function_exists('acr_all')) return $err('Not available.');
-            $wid = (int)ws('id'); $rules = acr_all($wid); $n = count($rules); $rules = array_values(array_filter($rules, function ($r) use ($args) { return (string)($r['id'] ?? '') !== (string)($args['id'] ?? ''); }));
-            if (count($rules) === $n) return $err('Rule not found.'); acr_save($wid, $rules); return $text(['ok' => true]);
+            if (!acr_delete((int)ws('id'), (string)($args['id'] ?? ''))) return $err('Rule not found.'); return $text(['ok' => true]);
         case 'get_form':
             if (!function_exists('frm_get')) return $err('Not available.'); $f = frm_get((int)ws('id'), (string)($args['form_id'] ?? '')); if (!$f) return $err('Form not found.');
             return $text(['form' => $f, 'link' => frm_url((int)ws('id'), $f['id']), 'responses' => frm_count((int)ws('id'), $f['id'])]);
@@ -830,14 +839,12 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $text(['ok' => true, 'month' => $m, 'metric' => $metric, 'target' => $tg]);
         case 'list_automations':
             if (!function_exists('acr_all')) return $err('Not available.');
-            return $text(array_map(function ($r) { return array_intersect_key($r, array_flip(['id', 'name', 'trigger', 'enabled', 'keywords', 'match', 'mode', 'dmode', 'platform', 'account_id', 'reply', 'dm'])); }, acr_all((int)ws('id'))));
+            return $text(array_map(function ($r) { $i = acr_as_item($r); return ['id' => $i['id'], 'name' => $i['name'], 'trigger' => $i['trigger'], 'enabled' => $i['isActive'], 'keywords' => $i['keywords'], 'match' => $i['matchMode'], 'mode' => $i['ai'] ? 'ai' : 'fixed', 'platform' => $i['platform'], 'account_id' => $i['accountId'], 'reply' => $i['commentReply'], 'dm' => $i['dmMessage'], 'dm_mode' => $i['trigger'] === 'dm' ? '' : (string)($r['dmode'] ?? 'none'), 'stats' => $i['stats']]; }, acr_all((int)ws('id'))));
         case 'toggle_automation':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
             if (!function_exists('acr_all')) return $err('Not available.');
-            $wid = (int)ws('id'); $rules = acr_all($wid); $hit = false;
-            foreach ($rules as &$r) if ((string)($r['id'] ?? '') === (string)($args['id'] ?? '')) { $r['enabled'] = !empty($args['enabled']); $hit = true; } unset($r);
-            if (!$hit) return $err('Rule not found.');
-            acr_save($wid, $rules); return $text(['ok' => true]);
+            if (!acr_set_on((int)ws('id'), (string)($args['id'] ?? ''), !empty($args['enabled']))) return $err('Rule not found.');
+            return $text(['ok' => true]);
         case 'list_integrations':
             $st = db()->prepare("SELECT provider, label, settings, checked_at, created_at FROM connectors WHERE workspace_id = ?"); $st->execute([(int)ws('id')]);
             return $text(array_map(function ($c) { $s2 = json_decode((string)$c['settings'], true) ?: []; return ['service' => $c['provider'], 'name' => $c['label'], 'enabled' => empty($s2['disabled']), 'last_checked' => $c['checked_at'], 'since' => $c['created_at']]; }, $st->fetchAll()));
@@ -936,9 +943,9 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             if (!$build) return $err('Ad campaign not found.');
             $d = (array)($build['data'] ?? []);
             $budget = ab_main_budget($d); $curr = (string)($d['currency'] ?? '');
-            if ($budget <= 0) return $err('مفيش ميزانية يومية محددة على الحملة. حدّد الميزانية في اللوحة الأول.');
-            if ($budget > $cap) return $text('مش هطلقها: الميزانية اليومية ' . rtrim(rtrim(number_format($budget, 2), '0'), '.') . ' ' . $curr . ' أكبر من الحد اللي سمحت بيه (' . rtrim(rtrim(number_format($cap, 2), '0'), '.') . ' ' . $curr . '). اطلب من المستخدم يرفع الحد أو يقلّل ميزانية الحملة.');
-            return mcp_do_admin($tokenId, 'ad_launch', 'Auto-launch ad build #' . $cid . ' (budget ' . $budget . ' ≤ cap ' . $cap . ' ' . $curr . ')', ['campaign_id' => $cid], $text, $err);
+            if ($budget <= 0) return $err(t('لا توجد ميزانية يومية محددة لهذه الحملة. حدّدها في المنصة أولًا.'));
+            if ($budget > $cap) return $text(t('لن تُطلق الحملة: ميزانيتها اليومية %s أكبر من الحد المسموح به %s. اطلب من المستخدم رفع الحد أو خفض ميزانية الحملة.', ads_money($budget, $curr), ads_money($cap, $curr)));
+            return mcp_do_admin($tokenId, 'ad_launch', 'Auto-launch ad build #' . $cid . ' (budget ' . $budget . ' ≤ cap ' . $cap . ' ' . $curr . ')', ['campaign_id' => $cid, 'max_daily' => $cap], $text, $err);
 
         case 'create_ad_campaign':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Building ad campaigns needs a token with "write" permission.');
@@ -1541,11 +1548,9 @@ function mcp_admin_execute(int $wid, string $type, array $payload): string
         if ($type === 'ad_launch') {
             $z = zernio_or_null($e); if (!$z) throw new RuntimeException(t('اربط مزود النشر أولًا.'));
             $b = ab_get($wid, (int)$payload['campaign_id']); if (!$b) throw new RuntimeException(t('الحملة غير موجودة.'));
-            $d = $b['data']; $plan = ab_plan($d); $pr = $b['progress'] ?: ['done' => [], 'ids' => [], 'log' => []];
-            $done = (array)($pr['done'] ?? []); $ids = (array)($pr['ids'] ?? []); $ran = 0;
-            foreach ($plan as $i => $step) { if (in_array($i, $done, true)) continue; [$ok, $warn, $ids, $raw] = ab_run_step($z, $d, $step, $ids); $done[] = $i; $ran++; }
-            $pr['done'] = $done; $pr['ids'] = $ids; ab_set_progress($wid, (int)$b['id'], count($done) === count($plan) ? 'launched' : 'launching', $pr);
-            return t('تم إطلاق الحملة (%s خطوة).', $ran);
+            // نفس مسار الصفحة: حجز ذري وفحص للخطوة المعلقة، فلا تتكرر حملة أطلقها زميل
+            for ($ran = 0; $ran < 2000; $ran++) { $r = ab_launch_next($z, $wid, (int)$b['id'], isset($payload['max_daily']) ? (float)$payload['max_daily'] : null); if (empty($r['ok'])) throw new RuntimeException((string)($r['error'] ?? '')); if (!empty($r['finished'])) { if (isset($r['step'])) $ran++; break; } }
+            return $ran ? t('تم إطلاق الحملة (%s خطوة).', $ran) : t('هذه الحملة مطلقة من قبل، ولم نكررها.');
         }
         throw new RuntimeException('unknown admin action');
     });
@@ -1668,6 +1673,8 @@ function copilot_agent_loop(array $m, string $scopes, ?callable $onStep = null):
 {
     $used = []; $last = ['model' => '', 'cost' => 0.0];
     for ($i = 0; $i < 8; $i++) {
+        if (function_exists('ai_budget_guard')) ai_budget_guard((int)ws('id')); // كل خطوة استدعاء مدفوع: لا تتجاوز الحد الشهري
+        if ($i && connection_aborted()) throw new AiException(t('توقف الطلب قبل اكتماله.')); // أغلق المستخدم الصفحة أو أوقف الطلب: لا ندفع ثمن خطوات أخرى
         $r = function_exists('wa_agent_llm') ? wa_agent_llm($m, 1800) : ai_chat($m, 1800, 'assistant');
         $last['model'] = (string)($r['model'] ?? ''); $last['cost'] += (float)($r['cost'] ?? 0);
         $raw = trim((string)$r['text']);

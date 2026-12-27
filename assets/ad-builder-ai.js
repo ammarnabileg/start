@@ -4,21 +4,22 @@
   var X = window.ABX; if (!X) return; var A = X.A, S = X.S, C = X.C, D = X.D, esc = X.esc, fmt = X.fmt, I = S.ai || {};
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   function post(f) { var fd = new FormData(); fd.append('_csrf', A.csrf); fd.append('id', A.id); Object.keys(f).forEach(function (k) { fd.append(k, typeof f[k] === 'object' ? JSON.stringify(f[k]) : f[k]); }); return fetch(A.url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
-  function ai(action, input) { X.save(true); return new Promise(function (res) { setTimeout(function () { post({ action: action, input: input || {} }).then(res).catch(function () { res({ ok: false, error: I.netErr }); }); }, 700); }); }
+  function ai(action, input) { return Promise.resolve(X.save(true)).then(function () { return post({ action: action, input: input || {} }); }).catch(function () { return { ok: false, error: I.netErr }; }); } // ينتظر الحفظ فعلًا بدل مهلة ثابتة
   function dialog(title, html, wide) {
     var d = document.createElement('dialog'); d.className = (wide ? 'w-[min(900px,96vw)]' : 'w-[min(520px,94vw)]') + ' p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-ink-900/40';
-    d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm">✦ ' + esc(title) + '</b><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="✕">✕</button></div><div class="bd p-5 max-h-[75vh] overflow-y-auto">' + html + '</div>';
-    d.querySelector('.x').onclick = function () { d.close(); }; d.addEventListener('close', function () { d.remove(); }); document.body.appendChild(d); d.showModal(); return d;
+    d.setAttribute('aria-label', title); d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm">✦ ' + esc(title) + '</b><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="' + esc((A.ai2 || {}).x) + '">✕</button></div><div class="bd p-5 max-h-[75vh] overflow-y-auto">' + html + '</div>';
+    var shut = function () { if (d._busy && window.fxOk) return fxOk((A.ai2 || {}).stop, function () { d._busy = false; d.close(); }, { danger: false }); d.close(); }; d.querySelector('.x').onclick = shut; d.addEventListener('cancel', function (e) { if (d._busy) { e.preventDefault(); shut(); } }); d.addEventListener('close', function () { d.remove(); }); document.body.appendChild(d); d.showModal(); return d;
   }
   var wait = function (el, t) { el.innerHTML = '<div class="flex items-center gap-3 text-sm text-ink-600 py-6 justify-center"><span class="inline-block w-4 h-4 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></span>' + esc(t) + '</div>'; };
   var clampAge = function (v, d) { v = +v; return v >= 13 && v <= 65 ? Math.round(v) : d; };
   // بحث بُعد استهداف في المنصة (أول نتيجة لكل كلمة) - قراءة بس
+  var missed = 0; // عناصر اقترحها الذكاء ولم تجدها المنصة
   function resolveDim(queries, dim) {
     if (!queries || !queries.length) return Promise.resolve([]);
     return Promise.all(queries.slice(0, 8).map(function (q) {
       return fetch(A.geoUrl + '&dim=' + dim + '&q=' + encodeURIComponent(q) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); })
         .then(function (j) { var rs = j.results || [], qn = String(q).toLowerCase().trim(), sc = function (x) { var n = String(x.name || '').toLowerCase(); return (n === qn ? 100 : n.indexOf(qn) === 0 ? 60 : n.indexOf(qn) >= 0 ? 40 : qn.indexOf(n) >= 0 ? 30 : 0) + (x.size ? Math.min(20, Math.log10(+x.size || 1) * 2) : 0) - (x.size && +x.size < 1000 ? 50 : 0); };
-          var x = rs.slice(0, 8).sort(function (a, b) { return sc(b) - sc(a); })[0]; return x && sc(x) > -20 ? { id: x.id, name: x.name, size: x.size || null } : null; }).catch(function () { return null; });
+          var x = rs.slice(0, 8).sort(function (a, b) { return sc(b) - sc(a); })[0]; return x && sc(x) > -20 ? { id: x.id, name: x.name, size: x.size || null } : (missed++, null); }).catch(function () { missed++; return null; });
     })).then(function (l) { var seen = {}; return l.filter(function (x) { if (!x || seen[x.id]) return false; seen[x.id] = 1; return true; }); });
   }
   function resolveInterests(queries) { return C.targeting.interests ? resolveDim(queries, 'interest') : Promise.resolve([]); }
@@ -58,7 +59,7 @@
     var d = dialog(I.build, '<div class="ai-in space-y-4 text-sm"><p class="text-ink-600">' + esc(P2.intro) + '</p>'
       + '<label class="block"><span class="label">' + esc(I.brief) + '</span><textarea class="input br" rows="3" placeholder="' + esc(P2.briefPh) + '"></textarea></label>'
       + '<div class="grid gap-3 sm:grid-cols-3"><label class="block"><span class="label">' + esc(I.product) + '</span>' + (prods.length ? '<select class="input pr"><option value="">' + esc(I.anyProduct) + '</option>' + prods.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('') + '</select>' : '<input class="input pr" placeholder="' + esc(I.productPh) + '">') + '</label>'
-      + '<label class="block"><span class="label">' + esc(fmt(I.dailyBudget, D.currency)) + '</span><input class="input bu" type="number" min="1" step="1" dir="ltr" placeholder="100"></label>'
+      + '<label class="block"><span class="label">' + esc(fmt(I.dailyBudget, D.currency)) + '</span><input class="input bu" type="text" inputmode="decimal" maxlength="20" dir="ltr"></label>'
       + '<label class="block"><span class="label">' + esc(P2.markets) + '</span><input class="input mk" placeholder="' + esc(P2.marketsPh) + '"></label></div>'
       + '<div class="grid gap-3 sm:grid-cols-2"><div><span class="label">' + esc(P2.nSets) + '</span><div class="abx-seg ns">' + ['3', '4', '5'].map(function (n) { return '<button type="button" data-v="' + n + '" class="' + (n === '4' ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div></div>'
       + '<div><span class="label">' + esc(P2.nAds) + ' <b class="na-v">' + Math.min(4, maxAds) + '</b></span><input type="range" class="na w-full accent-brand-600" min="' + Math.min(3, maxAds) + '" max="' + maxAds + '" value="' + Math.min(4, maxAds) + '"' + (maxAds === 1 ? ' disabled' : '') + '></div></div>'
@@ -86,8 +87,9 @@
       var total = sets.length + 1; stage(d, 1, total, fmt(P2.writing, 1, sets.length));
       out.insertAdjacentHTML('beforeend', planHtml(plan, sets, inp));
       var strategy = JSON.stringify({ campaign: plan.campaign, sets: sets.map(function (s) { return { name: s.name, persona: s.persona, stage: s.stage }; }) });
-      (function next(i) {
-        if (i >= sets.length) { stage(d, total, total, P2.ready); finish(d, plan, sets, inp); return; }
+      d._busy = true; (function next(i) {
+        if (!d.open) return; // أُغلقت النافذة: لا نطلب إعلانات لن يراها أحد
+        if (i >= sets.length) { d._busy = false; stage(d, total, total, P2.ready); finish(d, plan, sets, inp); return; }
         stage(d, i + 1, total, fmt(P2.writing, i + 1, sets.length)); var box = $('[data-set="' + i + '"] .ai-ads', d); box.innerHTML = '<div class="ai-sk"></div><div class="ai-sk"></div>';
         ai('ai_ads', { brief: inp.brief, product: inp.product, strategy: strategy, setPlan: JSON.stringify(sets[i]), nAds: inp.nAds, lang: inp.lang, dialect: inp.dialect, dialectOther: inp.dialectOther }).then(function (k) {
           if (!k.ok || !(k.r && (k.r.ads || []).length)) { box.innerHTML = '<p class="text-xs text-red-700">' + esc((k && k.error) || P2.empty) + ' <button type="button" class="underline" data-retry="' + i + '">' + esc(I.again) + '</button></p>'; sets[i]._ads = []; }
@@ -98,9 +100,9 @@
         ai('ai_ads', { brief: inp.brief, product: inp.product, strategy: strategy, setPlan: JSON.stringify(sets[i]), nAds: inp.nAds, lang: inp.lang, dialect: inp.dialect, dialectOther: inp.dialectOther }).then(function (k) { if (k.ok && k.r && (k.r.ads || []).length) { sets[i]._ads = k.r.ads.slice(0, inp.nAds || 7); box.innerHTML = adsHtml(sets[i]._ads); } else box.innerHTML = '<p class="text-xs text-red-700">' + esc((k && k.error) || P2.empty) + '</p>'; }); };
     });
   }
-  function planHtml(plan, sets, inp) { var c = plan.campaign || {}, goal = C.goals.indexOf(c.goal) >= 0 ? c.goal : D.campaign.goal, daily = +c.dailyBudget || +inp.budget || 0, share = sets.reduce(function (n, s) { return n + (+s.budgetShare || 0); }, 0) || 100;
+  function planHtml(plan, sets, inp) { var c = plan.campaign || {}, goal = C.goals.indexOf(c.goal) >= 0 ? c.goal : D.campaign.goal, daily = abAmt(inp.budget) || abAmt(c.dailyBudget), share = sets.reduce(function (n, s) { return n + (+s.budgetShare || 0); }, 0) || 100;
     return '<div class="ai-plan space-y-3 mt-3"><div class="ai-hero"><b>' + esc(c.name || D.campaign.name) + '</b><span>' + esc((S.goals[goal] || [goal])[0]) + ' · ' + esc(c.budgetLevel === 'campaign' && C.cbo ? S.cbo : S.abo) + (daily ? ' · ' + esc(X.money(daily, D.currency)) + '/' + esc(I.day) : '') + '</span>' + (c.why ? '<p>' + esc(c.why) + '</p>' : '') + (c.kpis ? '<p class="ai-kpi">🎯 ' + esc(c.kpis) + '</p>' : '') + '</div>'
-      + sets.map(function (s, i) { var t = s.targeting || {}, amt = daily ? Math.round(daily * (+s.budgetShare || 100 / sets.length) / share) : 0;
+      + sets.map(function (s, i) { var t = s.targeting || {}, amt = daily ? Math.round(daily * (+s.budgetShare || 100 / sets.length) / share * 100) / 100 : 0;
         return '<div class="ai-set" data-set="' + i + '"><div class="flex flex-wrap items-center gap-2"><span class="ai-n">' + (i + 1) + '</span><b class="text-ink-900">' + esc(s.name || fmt(S.setN, i + 1)) + '</b>' + (s.stage ? '<span class="ai-tag ' + (s.stage === 'warm' ? 'w' : '') + '">' + esc(s.stage === 'warm' ? P2.warm : P2.cold) + '</span>' : '') + (amt ? '<span class="ms-auto text-xs font-bold text-ink-700" dir="ltr">' + esc(X.money(amt, D.currency)) + '/' + esc(I.day) + '</span>' : '') + '</div>'
           + (s.persona ? '<p class="ai-per">👤 ' + esc(s.persona) + '</p>' : '') + (s.targetingWhy ? '<p class="text-[11px] text-brand-700 mt-1">🎯 ' + esc(s.targetingWhy) + '</p>' : '') + '<p class="text-[11px] text-ink-500 mt-1">' + esc([(t.countries || []).map(function (c2) { return X.flag(c2) + ' ' + X.cname(c2); }).join('، '), (t.ageMin || 18) + '-' + (t.ageMax || 65), t.gender && t.gender !== 'all' ? S['g' + t.gender.charAt(0).toUpperCase() + t.gender.slice(1)] : '', (t.interestQueries || []).join(', ')].filter(Boolean).join(' · ')) + '</p>'
           + '<div class="ai-ads mt-2"></div></div>'; }).join('')
@@ -108,13 +110,13 @@
   function adsHtml(ads) { return '<div class="grid gap-2 md:grid-cols-2">' + ads.map(function (a) { var art = a.art || {};
     return '<div class="ai-ad"><div class="flex items-center gap-2"><span class="ai-fmt">' + esc((S.formats || {})[a.format] || a.format || '') + '</span><span class="text-[11px] font-semibold text-brand-700 truncate">' + esc(a.angle || '') + '</span></div><b class="block text-sm text-ink-900 mt-1" dir="auto">' + esc(a.headline || '') + '</b><p class="text-xs text-ink-700 mt-0.5 whitespace-pre-line line-clamp-4" dir="auto">' + esc(a.body || '') + '</p>'
       + (art.concept ? '<p class="ai-art">🎨 ' + esc(art.concept) + (art.overlay ? ' · <b>"' + esc(art.overlay) + '"</b>' : '') + '</p>' : '') + '</div>'; }).join('') + '</div>'; }
-  function finish(d, plan, sets, inp) { var foot = $('.ai-foot', d), c = plan.campaign || {}, goal = C.goals.indexOf(c.goal) >= 0 ? c.goal : D.campaign.goal, daily = +c.dailyBudget || +inp.budget || 0, cbo = C.cbo && c.budgetLevel === 'campaign', share = sets.reduce(function (n, s) { return n + (+s.budgetShare || 0); }, 0) || 100;
+  function finish(d, plan, sets, inp) { var foot = $('.ai-foot', d), c = plan.campaign || {}, goal = C.goals.indexOf(c.goal) >= 0 ? c.goal : D.campaign.goal, daily = abAmt(inp.budget) || abAmt(c.dailyBudget), cbo = C.cbo && c.budgetLevel === 'campaign', share = sets.reduce(function (n, s) { return n + (+s.budgetShare || 0); }, 0) || 100;
     var nAds = sets.reduce(function (n, s) { return n + (s._ads || []).length; }, 0);
     foot.innerHTML = '<p class="text-[11px] text-ink-500">' + esc(fmt(P2.summary, sets.length, nAds)) + ' · ' + esc(I.applyNote) + '</p><div class="flex justify-end gap-2 mt-2"><button type="button" class="btn-ghost again">' + esc(I.again) + '</button><button type="button" class="btn-primary apply">' + esc(I.apply) + '</button></div>';
     $('.again', d).onclick = function () { $('.out', d).innerHTML = ''; $('.ai-in', d).classList.remove('hidden'); };
     $('.apply', d).onclick = function () {
       if (D.adSets.some(function (s) { return s.ads.some(function (a) { return a.body; }); }) && !(window.fxRe ? fxRe : confirm)(I.replaceQ)) return;
-      var btn = this; btn.disabled = true; btn.textContent = I.resolving;
+      var btn = this; btn.disabled = true; btn.textContent = I.resolving; missed = 0;
       Promise.all(sets.map(function (s) { return resolveTargeting(s.targeting || {}); })).then(function (tgs) {
         var used = {}; tgs.forEach(function (tg) { Object.keys(tg || {}).forEach(function (f) { if (f === 'seniorities' || f === 'jobFunctions' || f === 'companySizes') return; var kept = tg[f].filter(function (x) { return !used[f + ':' + x.id]; }); if (kept.length) tg[f] = kept; tg[f].forEach(function (x) { used[f + ':' + x.id] = 1; }); }); });
         if (c.name) D.campaign.name = String(c.name).slice(0, 200); D.campaign.goal = goal;
@@ -125,7 +127,7 @@
           Object.keys(tgs[i] || {}).forEach(function (fld) { st.targeting[fld] = tgs[i][fld]; });
           (s._ads || []).slice(0, C.maxAdsPerSet === 1 ? 1 : 7).forEach(function (a) { st.ads.push(toAd2(a)); }); if (!st.ads.length) st.ads.push(X.newAd());
           D.adSets.push(st); });
-        d.close(); X.save(true); X.go('campaign'); if (window.fxToast) fxToast(I.applied, 'success'); else if (window.aiToast) aiToast(I.applied, 'ok'); });
+        d.close(); X.save(true); X.go('campaign'); fxToast(I.applied, 'success'); if (missed) aiToast(fmt(P2.miss, missed)); });
     }; }
 
   // ---- (2) جمهور لمجموعة
@@ -138,10 +140,10 @@
         + '<p class="text-xs text-ink-500">' + esc([(t.countries || []).map(function (c2) { return X.flag(c2) + ' ' + X.cname(c2); }).join('، '), (t.ageMin || 18) + '-' + (t.ageMax || 65), t.gender && t.gender !== 'all' ? S['g' + t.gender.charAt(0).toUpperCase() + t.gender.slice(1)] : '', (t.interestQueries || []).join(', ')].filter(Boolean).join(' · ')) + '</p>'
         + '<div class="flex justify-end"><button type="button" class="btn-primary apply">' + esc(I.applyAud) + '</button></div></div>';
       $('.apply', d).onclick = function () {
-        this.disabled = true; this.textContent = I.resolving;
+        this.disabled = true; this.textContent = I.resolving; missed = 0;
         resolveTargeting(t).then(function (tg) {
           var st = D.adSets[si]; st.targeting = toTargeting(t, st.targeting); Object.keys(tg).forEach(function (fld) { st.targeting[fld] = tg[fld]; }); if (!st.name && r.name) st.name = String(r.name).slice(0, 200);
-          d.close(); X.save(true); X.go('adset', si);
+          d.close(); X.save(true); X.go('adset', si); if (missed) aiToast(fmt(P2.miss, missed));
         });
       };
     });
@@ -152,7 +154,7 @@
     var d = dialog(I.copyT, '<div class="out"></div>', true); wait($('.out', d), I.writing);
     ai('ai_copy', { set: si + 1, ad: ai2 + 1 }).then(function (j) {
       var out = $('.out', d); if (!j.ok) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(j.error) + '</p>'; return; }
-      var vs = (j.r.variants || []).slice(0, 3);
+      var vs = ((j.r || {}).variants || []).slice(0, 3); if (!vs.length) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(P2.empty) + '</p>'; return; }
       out.innerHTML = '<div class="grid gap-3 md:grid-cols-3">' + vs.map(function (v, i) {
         return '<div class="rounded-xl border border-ink-200 p-3 flex flex-col text-sm"><span class="text-[11px] font-semibold text-brand-700">' + esc(v.angle || '') + '</span><b class="text-ink-900 mt-1">' + esc(v.headline || '') + '</b><p class="text-ink-700 mt-1 whitespace-pre-line flex-1">' + esc(v.body || '') + '</p>'
           + '<div class="flex gap-2 mt-3"><button type="button" data-use="' + i + '" class="btn-primary text-xs flex-1">' + esc(I.useThis) + '</button>' + (C.maxAdsPerSet === 1 ? '' : '<button type="button" data-new="' + i + '" class="btn-ghost text-xs">' + esc(I.asNew) + '</button>') + '</div></div>';
@@ -182,36 +184,20 @@
     });
   }
 
-  // ---- (5) معاينة الإعلان
-  function preview() {
-    var box = document.getElementById('ab-preview'), s = X.sel(); if (!box) return;
-    if (s.t !== 'ad') { box.innerHTML = ''; return; }
-    var ad = D.adSets[s.s] && D.adSets[s.s].ads[s.a]; if (!ad) return;
-    var img = ad.format === 'carousel' ? ((ad.cards || [])[0] || {}).imageUrl : ad.format === 'video' ? ad.thumbnailUrl : ad.imageUrl, host = ''; try { host = ad.linkUrl ? new URL(ad.linkUrl).hostname : ''; } catch (e) {}
-    var cta = (S.ctas || {})[ad.cta] || ad.cta;
-    box.innerHTML = '<section class="card p-4"><div class="text-xs font-semibold text-ink-500 mb-3">' + esc(I.preview) + ' · ' + esc(A.platformLabel) + '</div><div class="rounded-xl border border-ink-200 overflow-hidden text-sm">'
-      + '<div class="flex items-center gap-2 p-3"><span class="w-8 h-8 rounded-full bg-brand-100 grid place-items-center font-bold text-brand-700">' + esc((D.accName || '?').charAt(0)) + '</span><div><b class="block text-ink-900 text-xs">' + esc(D.accName) + '</b><span class="text-[10px] text-ink-500">' + esc(I.sponsored) + '</span></div></div>'
-      + '<p class="px-3 pb-2 text-ink-800 whitespace-pre-line line-clamp-4">' + esc(ad.body || I.noBody) + '</p>'
-      + '<div class="relative aspect-square bg-ink-100">' + (img ? '<img src="' + esc(img) + '" alt="" class="w-full h-full object-cover" onerror="this.remove()">' : '') + (ad.format === 'video' ? '<span class="absolute inset-0 grid place-items-center text-4xl text-white/90">▶</span>' : '') + (ad.format === 'carousel' ? '<span class="absolute bottom-2 end-2 text-[10px] rounded bg-black/60 text-white px-1.5">1/' + (ad.cards || []).length + '</span>' : '') + '</div>'
-      + '<div class="flex items-center gap-2 p-3 bg-ink-50"><div class="min-w-0 flex-1"><div class="text-[10px] uppercase text-ink-500 truncate" dir="ltr">' + esc(host) + '</div><b class="block text-ink-900 truncate">' + esc(ad.headline || I.noHead) + '</b></div><span class="shrink-0 rounded-md bg-ink-200 text-ink-800 text-xs font-semibold px-3 py-1.5">' + esc(cta) + '</span></div></div>'
-      + (ad.headlines && ad.headlines.filter(Boolean).length || ad.bodies && ad.bodies.filter(Boolean).length ? '<p class="text-[11px] text-ink-500 mt-2">' + esc(fmt(I.combos, (1 + (ad.headlines || []).filter(Boolean).length) * (1 + (ad.bodies || []).filter(Boolean).length))) + '</p>' : '')
-      + '</section>';
-  }
-
   // ---- (6) تقدير الوصول (بضغطة، عشان ما نستهلكش حدود المنصة)
   function reachBox() {
     var box = document.getElementById('ab-reach'), s = X.sel(); if (!box || s.t !== 'adset') return;
     if (!C.reach) { box.innerHTML = '<p class="text-xs text-ink-500 px-1">' + esc(I.noReach) + '</p>'; return; }
-    box.innerHTML = '<section class="card p-4 flex flex-wrap items-center gap-3"><b class="text-sm text-ink-900 me-auto">' + esc(I.reachT) + '</b><span class="rv text-sm text-ink-700"></span><button type="button" class="btn-ghost text-sm rb">' + esc(I.reachBtn) + '</button></section>';
+    box.innerHTML = '<section class="card p-4 flex flex-wrap items-center gap-3"><b class="text-sm text-ink-900 me-auto">' + esc(I.reachT) + '</b><span role="status" class="rv text-sm text-ink-700"></span><button type="button" class="btn-ghost text-sm rb">' + esc(I.reachBtn) + '</button></section>';
     $('.rb', box).onclick = function () {
-      var b = this, rv = $('.rv', box); b.disabled = true; rv.textContent = I.estimating;
+      var b = this, rv = $('.rv', box); b.disabled = true; rv.className = 'rv text-sm text-ink-700'; rv.textContent = I.estimating;
       post({ action: 'reach', si: s.s, targeting: D.adSets[s.s].targeting }).then(function (j) {
         b.disabled = false;
         if (!j.ok) { rv.textContent = j.error || I.reachErr; rv.className = 'rv text-sm text-red-700'; return; }
         if (!j.available) { rv.textContent = I.reachNA; return; }
         var f = function (n) { return n == null ? '?' : (+n).toLocaleString('en-US'); };
         rv.innerHTML = '<b dir="ltr">' + esc(f(j.lower) + ' - ' + f(j.upper)) + '</b> ' + esc(I.people) + (j.daily ? ' <span class="text-xs text-ink-500">· ' + esc(fmt(I.dailyReach, f(j.daily))) + '</span>' : '') + (j.ready === false ? ' <span class="text-xs text-amber-700">' + esc(I.notReady) + '</span>' : '');
-      });
+      }).catch(function () { b.disabled = false; rv.textContent = I.netErr; rv.className = 'rv text-sm text-red-700'; });
     };
   }
 
@@ -219,7 +205,6 @@
   document.addEventListener('ab:render', function (e) {
     var tools = document.getElementById('ab-tools');
     if (tools && !X.locked && !tools.dataset.on) { tools.dataset.on = '1'; tools.innerHTML = '<button type="button" id="ab-ai-build" class="btn-primary text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.build) + '</button><button type="button" id="ab-ai-review" class="btn-ghost text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.reviewT) + '</button>'; }
-    preview();
     if (e.detail && e.detail.soft) return;
     reachBox();
     var s = X.sel(), head = $('#ab-editor section .flex.items-center'); if (!head || X.locked) return;

@@ -103,7 +103,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     if ($cbMore) { try { $nq = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE workspace_id = ? AND status = "approved" AND media_id IS NULL AND (media_ids IS NULL OR media_ids IN ("", "[]"))'); $nq->execute([$wid]); $cbNoM = (int)$nq->fetchColumn(); } catch (Throwable $e) {} } ?>
     <header class="psx-hero">
       <div class="psx-hi"><?= ui_icon('layers', 'w-6 h-6') ?></div>
-      <div class="min-w-0"><h1><?= e(t('منشورات جاهزة للنشر')) ?></h1><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من وصفها بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
+      <div class="min-w-0"><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من وصفها بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
       <div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div>
     </header>
     <div class="wsx-kpis mb-4">

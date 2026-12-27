@@ -106,7 +106,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   <?php
     $alertsN = ($curWs && function_exists('alerts_unseen_count') && can('analytics.view') && module_enabled('analytics')) ? alerts_unseen_count((int)$curWs['id']) : 0;
     $crmN = ($curWs && function_exists('crm_notifs_unseen') && module_enabled('crm') && can('crm.view')) ? crm_notifs_unseen((int)$curWs['id'], (int)(current_user()['id'] ?? 0)) : (($curWs && function_exists('sys_notifs_unseen')) ? sys_notifs_unseen((int)$curWs['id'], (int)(current_user()['id'] ?? 0)) : 0);
-    $apN = 0; if ($curWs && can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . acc_approvals_sql((int)$curWs['id'])); $aq->execute([(int)$curWs['id']]); $apN = (int)$aq->fetchColumn(); } catch (Throwable $e) {} } // منشورات مستنية موافقتك
+    $apN = 0; if ($curWs && can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . acc_approvals_sql((int)$curWs['id'], 'id', true)); $aq->execute([(int)$curWs['id']]); $apN = (int)$aq->fetchColumn(); } catch (Throwable $e) {} } // منشورات مستنية موافقتك
     $bellN = count($invites) + $alertsN + $crmN + $apN;
     // وجهة الجرس: الموافقات المستنية أولًا (محتاجة قرارك)، وإلا مركز التنبيهات، وإلا الدعوات، ومن غير ما يودّي لصفحة مش مفتوحة
     $hasAlerts = can('analytics.view') && module_enabled('analytics'); $hasCrm = can('crm.view') && module_enabled('crm');
@@ -263,7 +263,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <?php if ($hasPop): ?>
         <button type="button" id="pg-sw-btn" popovertarget="pg-sw" class="group flex items-center gap-2 min-w-0 rounded-xl -ms-2 px-2 py-1 hover:bg-ink-100 transition text-start" aria-haspopup="menu">
           <span class="min-w-0"><?php if ($sibs && ($navActive['label'] ?? '') !== $title): ?><span class="block text-xs text-ink-500"><?= e($navActive['label']) ?></span><?php endif; ?>
-            <span class="flex items-center gap-2"><h1 class="text-2xl sm:text-3xl font-semibold text-ink-900 truncate"><?= e($title) ?></h1><?= $icon('M6 9l6 6 6-6', 'w-5 h-5 text-ink-400 group-hover:text-ink-700 transition') ?></span></span>
+            <span class="flex items-center gap-2"><h1 class="pg-t truncate"><?= e($title) ?></h1><?= $icon('M6 9l6 6 6-6', 'w-5 h-5 text-ink-400 group-hover:text-ink-700 transition') ?></span></span>
         </button>
         <div id="pg-sw" popover class="m-0 w-[min(560px,94vw)] rounded-2xl border border-ink-200 bg-white p-0 shadow-2xl text-ink-900 backdrop:bg-transparent">
           <div class="grid <?= $sibs && $rel ? 'sm:grid-cols-[1.3fr_1fr]' : '' ?>">
@@ -281,7 +281,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
           <div class="flex items-center gap-3 border-t border-ink-100 px-4 py-2 text-[11px] text-ink-400"><?php if ($sibs): ?><span>1-<?= min(9, count($sibs)) ?> <?= e(t('للتنقل')) ?></span><span>[ ] <?= e(t('اللي قبلها واللي بعدها')) ?></span><?php endif; ?><span class="ms-auto">Ctrl K <?= e(t('للبحث في كل حاجة')) ?></span></div>
         </div>
       <?php else: ?>
-        <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900"><?= e($title) ?></h1>
+        <h1 class="pg-t"><?= e($title) ?></h1>
       <?php endif; ?>
       <?php if (!empty($opts['actions'])): ?><div class="ms-auto flex items-center gap-2 shrink-0"><?= $opts['actions'] ?></div><?php endif; ?>
     </div>
@@ -373,7 +373,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   $ckPages = []; foreach ($navItems as $it) { if ($it['key'] === 'admin') continue; foreach (($it['tabs'] ?? [$it['key'] => $it['label']]) as $tk => $tl) $ckPages[] = ['l' => $tl, 'g' => $it['label'] !== $tl ? $it['label'] : '', 's' => $it['section'], 'u' => url($tk), 'i' => $I[$it['key']] ?? $I['dashboard']]; }
   $ckAct = [];
   if (can('posts.create')) { $ckAct[] = ['l' => t('اكتب منشور جديد'), 'u' => url('compose'), 'k' => 'n']; $ckAct[] = ['l' => t('رفع منشورات من Excel'), 'u' => url('bulk')]; }
-  if (module_enabled('crm') && can('crm.view')) { $ckAct[] = ['l' => t('ضيف عميل جديد'), 'u' => url('prospects') . '#AADDC3', 'k' => 'l']; $ckAct[] = ['l' => t('شغل النهارده (المتابعات المستحقة)'), 'u' => url('prospects', ['stat' => 'due'])]; $ckAct[] = ['l' => t('اعمل صفحة هبوط أو QR'), 'u' => url('crm_capture') . '#lp']; }
+  if (module_enabled('crm') && can('crm.view')) { $ckAct[] = ['l' => t('ضيف عميل جديد'), 'u' => url('prospects') . '#add', 'k' => 'l']; $ckAct[] = ['l' => t('شغل النهارده (المتابعات المستحقة)'), 'u' => url('prospects', ['stat' => 'due'])]; $ckAct[] = ['l' => t('اعمل صفحة هبوط أو QR'), 'u' => url('crm_capture') . '#lp']; }
   $ckAct[] = ['l' => t('الرسائل اللي مستنية رد'), 'u' => url('inbox')];
 ?>
 <div id="ck" class="fixed inset-0 z-[90] hidden items-start justify-center bg-ink-900/40 backdrop-blur-sm p-4 pt-[12vh]" aria-hidden="true">

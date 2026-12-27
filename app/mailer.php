@@ -90,7 +90,9 @@ function send_mail(string $to, string $subject, string $html, ?array $config = n
 function smtp_send(array $c, string $from, string $to, array $headers, string $body, bool $checkOnly = false): void
 {
     if (defined('DEMO_MODE') && DEMO_MODE) return;
-    $remote = ($c['secure'] === 'ssl' ? 'ssl://' : 'tcp://') . $c['host'] . ':' . $c['port'];
+    // خادم كتبه مستخدم لبريده الشخصي أو لبريد شركته: عنوان عام ومنفذ بريد فقط، والاتصال على العنوان نفسه الذي فُحص
+    $dial = in_array($c['scope'] ?? '', ['user', 'workspace'], true) && function_exists('uc_smtp_ip') ? uc_smtp_ip((string)$c['host'], (int)$c['port']) : $c['host'];
+    $remote = ($c['secure'] === 'ssl' ? 'ssl://' : 'tcp://') . $dial . ':' . $c['port'];
     $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'SNI_enabled' => true, 'peer_name' => $c['host']]]);
     $fp = @stream_socket_client($remote, $errno, $errstr, 20, STREAM_CLIENT_CONNECT, $ctx);
     if (!$fp) throw new MailException(t('مقدرناش نوصل لسيرفر SMTP (%s): %s', $c['host'] . ':' . $c['port'], $errstr ?: $errno), 99);

@@ -1,32 +1,54 @@
 <?php
 /** إدارة المنصة: محادثات وكيل AIPush على واتساب (مثل صندوق واتساب في vital) */
-$phone = preg_replace('/\D+/', '', (string)($_GET['c'] ?? ''));
+$phone = is_string($_GET['c'] ?? '') ? preg_replace('/\D+/', '', (string)($_GET['c'] ?? '')) : '';
 $mine = (int)($GLOBALS['wa_mine'] ?? 0); $P = $mine ? 'my_wa' : 'admin_wa';
 $line = $mine ?: (int)($_GET['l'] ?? 0); // 0 = رقم AIPush، وإلا رقم مستخدم مربوط
-$lines = function_exists('uc_wa_lines') ? uc_wa_lines() : [];
-if ($mine) $lines = array_values(array_filter($lines, function ($l) use ($mine) { return $l['uid'] === $mine; }));
-$curLine = null; foreach ($lines as $ln) if ($ln['uid'] === $line) $curLine = $ln; if (!$curLine) { if ($mine) { flash('error', t('اربط واتسابك من «حسابي» أولًا.')); redirect(url('account') . '#uc'); } $line = 0; }
+if ($mine) {
+    if ((string)setting('uc_wa_num_' . $mine, '') === '') { flash('error', t('اربط واتسابك من «حسابي» أولًا.')); redirect(url('account') . '#uc'); }
+    $my = uc_wa_my_line($mine); $lines = $my ? [$my] : [];
+    if ((!$my || !$my['open']) && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['media'])) render(t('واتساب الشخصي'), $P, function () use ($my) { // عطل أو انقطاع ليس «لم تربط رقمك»
+        wa_state_box('alert', $my ? t('انقطع اتصال رقمك بواتساب') : t('خدمة واتساب لا ترد الآن'), $my ? t('أعد مسح رمز QR من «حسابي» لتعود محادثاتك.') : t('محادثاتك محفوظة على هاتفك. أعد المحاولة بعد دقائق.'),
+            $my ? '<a class="btn-primary" href="' . e(url('account')) . '#uc">' . e(t('إعادة الربط')) . '</a>' : '<a class="btn-ghost" href="' . e(url('my_wa')) . '">' . e(t('إعادة المحاولة')) . '</a>');
+    });
+} else $lines = function_exists('uc_wa_lines') ? uc_wa_lines() : [];
+$curLine = null; foreach ($lines as $ln) if ($ln['uid'] === $line) $curLine = $ln; if (!$curLine && !$mine) $line = 0;
 
 $aiInst = (string)setting('wa_agent_instance', '');
 if (!empty($_GET['media']) && ($line || ($aiInst !== '' && !$mine))) {
-    $md = uc_wa_media($line ?: $aiInst, (string)$_GET['media']);
+    $md = uc_wa_media($line ?: $aiInst, is_string($_GET['media']) ? $_GET['media'] : '');
     if (!$md) { http_response_code(404); exit; }
     while (ob_get_level()) ob_end_clean();
-    header('Content-Type: ' . $md['mime']); header('Content-Length: ' . strlen($md['bytes'])); header('Cache-Control: private, max-age=604800'); header('Accept-Ranges: none'); echo $md['bytes']; exit;
+    $inl = uc_wa_inline_mime($md['mime']);
+    header('Content-Type: ' . ($inl ? $md['mime'] : 'application/octet-stream')); header('X-Content-Type-Options: nosniff'); if ($md['mime'] !== 'application/pdf') header("Content-Security-Policy: sandbox; default-src 'none'; media-src 'self'; img-src 'self'"); header('Content-Disposition: ' . ($inl ? 'inline' : 'attachment')); header('Content-Length: ' . strlen($md['bytes'])); header('Cache-Control: private, max-age=604800'); header('Accept-Ranges: none'); echo $md['bytes']; exit;
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send') {
     $to = preg_replace('/\D+/', '', (string)($_POST['phone'] ?? ''));
     $txt = trim((string)($_POST['text'] ?? ''));
+    $res = ['ok' => false, 'error' => t('اكتب رسالة وحدّد المحادثة.')];
     if ($to !== '' && $txt !== '') {
         $ll = $mine ?: (int)($_POST['l'] ?? 0);
-        try { if ($ll) { uc_wa_send($ll, $to, $txt); log_activity('admin.wa_send_line', $ll . ' ' . $to); } else { wa_agent_send($to, $txt, 'staff'); log_activity('admin.wa_send', $to); } }
-        catch (Throwable $e) { flash('error', t('تعذّر الإرسال:') . ' ' . mb_substr($e->getMessage(), 0, 200)); }
+        // المعرّف نفسه = إعادة محاولة للرسالة نفسها: لا تُرسل مرتين
+        $cid = preg_replace('/[^A-Za-z0-9]/', '', is_string($_POST['cid'] ?? '') ? (string)($_POST['cid'] ?? '') : ''); $seen = (array)($_SESSION['wx_cid'] ?? []);
+        if ($cid !== '' && isset($seen[$cid])) $res = $seen[$cid] === 'ok' ? ['ok' => true] : ['ok' => false, 'maybe' => true, 'error' => t('انقطع الاتصال أثناء الإرسال، وربما وصلت الرسالة. راجع المحادثة قبل إعادتها.')];
+        else {
+            unset($GLOBALS['uc_wa_http']);
+            try {
+                if ($ll) { uc_wa_send($ll, $to, $txt); $mine ? log_activity('my_wa.send') : log_activity('admin.wa_send_line', $ll . ' ' . $to); } else { wa_agent_send($to, $txt, 'staff'); log_activity('admin.wa_send', $to); }
+                $res = ['ok' => true]; $mk = 'ok';
+            } catch (Throwable $e) {
+                $mb = $ll && in_array($GLOBALS['uc_wa_http'] ?? -1, [0, 502, 504], true); $mk = $mb ? 'maybe' : '';
+                error_log('wa send: ' . mb_substr($e->getMessage(), 0, 200));
+                $res = $mb ? ['ok' => false, 'maybe' => true, 'error' => t('انقطع الاتصال أثناء الإرسال، وربما وصلت الرسالة. راجع المحادثة قبل إعادتها.')] : ['ok' => false, 'error' => $ll && isset($GLOBALS['uc_wa_http']) ? t('لم تُرسل الرسالة. تأكد أن الرقم على واتساب وأن رقمك متصل.') : t('لم تُرسل الرسالة: %s', mb_substr($e->getMessage(), 0, 200))];
+            }
+            if ($cid !== '' && $mk !== '') $_SESSION['wx_cid'] = array_slice($seen, -50, null, true) + [$cid => $mk];
+        }
     }
-    if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch') { header('Content-Type: application/json'); $f = $_SESSION['flash'] ?? null; unset($_SESSION['flash']); echo json_encode(['ok' => !$f || ($f['type'] ?? '') !== 'error', 'error' => $f['msg'] ?? ($f['message'] ?? '')], JSON_UNESCAPED_UNICODE); exit; }
+    if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch') { header('Content-Type: application/json'); echo json_encode($res, JSON_UNESCAPED_UNICODE); exit; }
+    if (!$res['ok']) flash('error', $res['error']);
     redirect(url($P, array_filter(['c' => $to, 'l' => $mine ? 0 : (int)($_POST['l'] ?? 0)])) . '#end');
 }
 
-$q = trim((string)($_GET['q'] ?? ''));
+$q = is_string($_GET['q'] ?? '') ? trim((string)($_GET['q'] ?? '')) : '';
 $onlyUnread = !empty($_GET['u']);
 if ($line) {
     $raw = uc_wa_chats($line, $q); $jidOf = []; foreach ($raw as $rc) $jidOf[$rc['phone']] = $rc['jid'];
@@ -54,15 +76,23 @@ if ($phone !== '' && !$cur && !$line) { $all = wa_agent_convs(); foreach ($all a
 $cfg = wa_agent_cfg();
 // بطاقة العميل: من العملاء في أي شركة على المنصة
 $lead = null;
-if ($phone !== '') { try { $st = db()->prepare("SELECT l.id, l.name, l.title, l.company, l.email, l.country, l.workspace_id, w.name AS ws FROM crm_leads l LEFT JOIN workspaces w ON w.id = l.workspace_id WHERE REPLACE(REPLACE(REPLACE(l.phone,'+',''),' ',''),'-','') LIKE ? ORDER BY l.id DESC LIMIT 1"); $st->execute(['%' . substr($phone, -9)]); $lead = $st->fetch() ?: null; } catch (Throwable $e) {} }
+// الصندوق الشخصي يعرض عملاء الشركة الحالية فقط: البحث في كل الشركات كشف بيانات عملاء شركات أخرى
+$inWs = $mine ? ' AND l.workspace_id = ' . (int)ws('id') : '';
+if (strlen($phone) >= 8 && (!$mine || (ws('id') && can('crm.view') && module_enabled('crm')))) { try { $st = db()->prepare("SELECT l.id, l.name, l.title, l.company, l.email, l.country, l.workspace_id, w.name AS ws FROM crm_leads l LEFT JOIN workspaces w ON w.id = l.workspace_id WHERE REPLACE(REPLACE(REPLACE(l.phone,'+',''),' ',''),'-','') LIKE ?" . $inWs . " ORDER BY l.id DESC LIMIT 1"); $st->execute(['%' . substr($phone, -9)]); $lead = $st->fetch() ?: null; } catch (Throwable $e) {} }
+if ($line) foreach ($convs as &$c0) if ($c0['phone'] === $phone) $c0['unread'] = 0; unset($c0); // المفتوحة أمامك ليست غير مقروءة
 $unreadAll = 0; foreach ($convs as $c) $unreadAll += (int)$c['unread'];
 
+/** الخادم يعمل بتوقيت UTC: نعرض بتوقيت الشركة */
+function waa_date(string $dt, string $f): string
+{
+    try { return (new DateTime($dt, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone(site_timezone()))->format($f); } catch (Throwable $e) { return ''; }
+}
 function waa_time(string $dt): string
 {
-    $ts = strtotime($dt); if (!$ts) return '';
-    if (date('Y-m-d', $ts) === date('Y-m-d')) return date('H:i', $ts);
-    if (date('Y-m-d', $ts) === date('Y-m-d', strtotime('-1 day'))) return t('أمس');
-    return date('Y/m/d', $ts);
+    $d = waa_date($dt, 'Y-m-d'); if ($d === '') return '';
+    if ($d === waa_date('now', 'Y-m-d')) return waa_date($dt, 'H:i');
+    if ($d === waa_date('-1 day', 'Y-m-d')) return t('أمس');
+    return waa_date($dt, 'Y/m/d');
 }
 function waa_av(?string $name, string $phone): string
 {
@@ -72,7 +102,7 @@ function waa_av(?string $name, string $phone): string
 }
 
 render($mine ? t('واتساب الشخصي') : t('محادثات واتساب'), $P, function () use ($mine, $P, $convs, $thread, $phone, $cur, $q, $onlyUnread, $cfg, $lines, $line, $curLine, $lead, $unreadAll) { $L = ($line && !$mine) ? ['l' => $line] : []; $title = ($cur['name'] ?? '') ?: ($lead['name'] ?? '') ?: '+' . $phone; ?>
-  <div class="wx<?= $phone !== '' ? ' has-c' : '' ?><?= $mine ? ' mine' : '' ?>" id="wx" data-line="<?= (int)$line ?>">
+  <div class="wx<?= $phone !== '' ? ' has-c' : '' ?><?= $mine ? ' mine' : '' ?>" id="wx" data-line="<?= (int)$line ?>" data-u="<?= (int)(current_user()['id'] ?? 0) ?>" data-c="<?= e($phone) ?>">
     <?php if (!$mine): ?><nav class="wx-rail" aria-label="<?= e(t('الأرقام')) ?>">
       <a href="<?= e(url('admin_wa')) ?>" class="wx-ln<?= !$line ? ' on' : '' ?>" title="<?= e('AIPush' . ($cfg['number'] !== '' ? ' · +' . $cfg['number'] : '')) ?>"><span class="wx-lav wx-lav-ai">AI</span><i class="wx-dot on"></i></a>
       <?php foreach ($lines as $ln): ?>
@@ -82,10 +112,10 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
 
     <aside class="wx-side">
       <div class="wx-sh">
-        <div class="wx-sh-t"><div><h1><?= e(t('المحادثات')) ?></h1><small><?= e($curLine ? $curLine['name'] . ($curLine['ws'] ? ' · ' . $curLine['ws'] : '') : 'AIPush') ?><?php $nn = $curLine ? $curLine['number'] : $cfg['number']; if ($nn): ?> · <span dir="ltr">+<?= e($nn) ?></span><?php endif; ?></small></div>
+        <div class="wx-sh-t"><div><h2><?= e(t('المحادثات')) ?></h2><small><?= e($curLine ? $curLine['name'] . ($curLine['ws'] ? ' · ' . $curLine['ws'] : '') : 'AIPush') ?><?php $nn = $curLine ? $curLine['number'] : $cfg['number']; if ($nn): ?> · <span dir="ltr">+<?= e($nn) ?></span><?php endif; ?></small></div>
           <?php if ($unreadAll): ?><span class="wx-badge"><?= (int)$unreadAll ?></span><?php endif; ?></div>
         <form class="wx-search" method="get" onsubmit="return false">
-          <?= ui_icon('search', 'w-4 h-4') ?><input id="wx-q" value="<?= e($q) ?>" placeholder="<?= e(t('بحث بالاسم أو الرقم')) ?>" autocomplete="off">
+          <?= ui_icon('search', 'w-4 h-4') ?><input id="wx-q" aria-label="<?= e(t('بحث بالاسم أو الرقم')) ?>" value="<?= e($q) ?>" placeholder="<?= e(t('بحث بالاسم أو الرقم')) ?>" autocomplete="off">
         </form>
         <div class="wx-tabs">
           <a href="<?= e(url($P, $L)) ?>" class="<?= !$onlyUnread ? 'on' : '' ?>"><?= e(t('الكل')) ?></a>
@@ -93,7 +123,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
         </div>
       </div>
       <div class="wx-list" id="wx-list">
-        <?php if (!$convs): ?><div class="wx-none"><?= ui_icon('chat', 'w-8 h-8') ?><p><?= e(t('لا توجد محادثات بعد.')) ?></p></div><?php endif; ?>
+        <?php if (!$convs): ?><div class="wx-none"><?= ui_icon('chat', 'w-8 h-8') ?><p><?= e(!empty($GLOBALS['uc_wa_err']) ? t('تعذّر تحميل المحادثات. ستُعاد المحاولة تلقائيًا.') : ($onlyUnread ? t('لا توجد رسائل غير مقروءة.') : ($q !== '' ? t('لا توجد نتائج') : t('لا توجد محادثات بعد.')))) ?></p></div><?php endif; ?>
         <?php foreach ($convs as $c): ?>
           <a href="<?= e(url($P, $L + ['c' => $c['phone']])) ?>" class="wx-it<?= $c['phone'] === $phone ? ' on' : '' ?><?= (int)$c['unread'] > 0 ? ' un' : '' ?>" data-k="<?= e(mb_strtolower(($c['name'] ?? '') . ' ' . $c['phone'] . ' ' . ($c['wss'] ?? ''))) ?>">
             <?= waa_av($c['name'], $c['phone']) ?>
@@ -111,41 +141,42 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
       <?php if ($phone === ''): ?>
         <div class="wx-empty">
           <span class="wx-big"><?= ui_icon('chat', 'w-10 h-10') ?></span>
-          <h2><?= e($curLine ? t('واتساب %s', $curLine['name']) : t('واتساب AIPush')) ?></h2>
+          <h2><?= e($mine ? t('واتساب الشخصي') : ($curLine ? t('واتساب %s', $curLine['name']) : t('واتساب AIPush'))) ?></h2>
+          <?php if ($mine): ?><p><?= e(t('هذه محادثاتك أنت من رقمك المربوط، ولا تظهر لزملائك في الشركة.')) ?></p><?php endif; ?>
           <p><?= e(t('اختر محادثة من القائمة لعرض الرسائل والرد عليها. الرسائل الجديدة تظهر هنا تلقائيًا.')) ?></p>
           <?php if ($nn): ?><span class="wx-num" dir="ltr">+<?= e($nn) ?></span><?php endif; ?>
           <div class="wx-keys"><span><kbd>/</kbd> <?= e(t('بحث')) ?></span><span><kbd>Esc</kbd> <?= e(t('إغلاق المحادثة')) ?></span><span><kbd>Enter</kbd> <?= e(t('إرسال')) ?></span></div>
         </div>
       <?php else: ?>
         <header class="wx-hd">
-          <a href="<?= e(url($P, $L)) ?>" class="wx-back" aria-label="<?= e(t('رجوع')) ?>">→</a>
+          <a href="<?= e(url($P, $L)) ?>" class="wx-back" aria-label="<?= e(t('رجوع')) ?>"><svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
           <button type="button" class="wx-who" data-info><?= waa_av($title, $phone) ?><span><b><?= e($title) ?></b><small><span dir="ltr">+<?= e($phone) ?></span> · <?= e(t('انقر لمعلومات جهة الاتصال')) ?></small></span></button>
           <div class="wx-acts">
-            <a class="wx-ib" target="_blank" rel="noopener" href="https://wa.me/<?= e($phone) ?>" title="<?= e(t('فتح في واتساب')) ?>"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14zM5 5h6v2H5v12h12v-6h2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></a>
-            <button type="button" class="wx-ib" data-copy="+<?= e($phone) ?>" title="<?= e(t('نسخ الرقم')) ?>"><?= ui_icon('copy', 'w-4 h-4') ?></button>
-            <button type="button" class="wx-ib" data-info title="<?= e(t('بيانات العميل')) ?>"><?= ui_icon('user', 'w-4 h-4') ?></button>
+            <a class="wx-ib" target="_blank" rel="noopener" href="https://wa.me/<?= e($phone) ?>" aria-label="<?= e(t('فتح في واتساب')) ?>" title="<?= e(t('فتح في واتساب')) ?>"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14zM5 5h6v2H5v12h12v-6h2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></a>
+            <button type="button" class="wx-ib" data-copy="+<?= e($phone) ?>" aria-label="<?= e(t('نسخ الرقم')) ?>" title="<?= e(t('نسخ الرقم')) ?>"><?= ui_icon('copy', 'w-4 h-4') ?></button>
+            <button type="button" class="wx-ib" data-info aria-label="<?= e(t('بيانات العميل')) ?>" title="<?= e(t('بيانات العميل')) ?>"><?= ui_icon('user', 'w-4 h-4') ?></button>
           </div>
         </header>
         <div class="wx-body">
           <div class="wx-msgs" id="wx-msgs">
-            <?php $lastDay = ''; $prevRole = ''; foreach ($thread as $m): $first = $m['role'] !== $prevRole; $prevRole = $m['role']; $d = date('Y-m-d', strtotime($m['created_at'])); if ($d !== $lastDay): $lastDay = $d; ?>
-              <div class="wx-day"><span><?= e($d === date('Y-m-d') ? t('اليوم') : ($d === date('Y-m-d', strtotime('-1 day')) ? t('أمس') : $d)) ?></span></div>
+            <?php $lastDay = ''; $prevRole = ''; foreach ($thread as $m): $first = $m['role'] !== $prevRole; $prevRole = $m['role']; $d = waa_date($m['created_at'], 'Y-m-d'); if ($d !== $lastDay): $lastDay = $d; ?>
+              <div class="wx-day"><span><?= e($d === waa_date('now', 'Y-m-d') ? t('اليوم') : ($d === waa_date('-1 day', 'Y-m-d') ? t('أمس') : $d)) ?></span></div>
             <?php $first = true; endif; ?>
               <div class="wx-b <?= $first ? 'first ' : '' ?><?= $m['role'] === 'user' ? 'in' : 'out' ?><?= in_array($m['type'] ?? '', ['sticker'], true) ? ' bare' : '' ?><?= $m['role'] === 'staff' && !$line ? ' staff' : '' ?>">
                 <?php if ($m['role'] !== 'user' && !$line): ?><span class="wx-bw"><?= e($m['role'] === 'staff' ? t('فريق الدعم') : t('الوكيل')) ?></span><?php endif; ?>
                 <?php $tp = $m['type'] ?? 'text'; $mu = ($tp !== 'text' && !empty($m['id'])) ? url($P, $L + ($line ? ['l' => $line] : []) + ['media' => $m['id']]) : ''; ?>
-                <?php if ($tp === 'sticker' && $mu): ?><img class="wx-stk" src="<?= e($mu) ?>" loading="lazy" alt="sticker">
-                <?php elseif ($tp === 'image' && $mu): ?><a href="<?= e($mu) ?>" data-zoom><img class="wx-img" src="<?= e($mu) ?>" loading="lazy" alt=""></a>
+                <?php if ($tp === 'sticker' && $mu): ?><img class="wx-stk" src="<?= e($mu) ?>" loading="lazy" alt="<?= e(t('ملصق')) ?>">
+                <?php elseif ($tp === 'image' && $mu): ?><a href="<?= e($mu) ?>" data-zoom><img class="wx-img" src="<?= e($mu) ?>" loading="lazy" alt="<?= e(t('صورة في المحادثة')) ?>"></a>
                 <?php elseif ($tp === 'video' && $mu): ?><video class="wx-img" src="<?= e($mu) ?>" preload="none" controls playsinline></video>
-                <?php elseif ($tp === 'audio' && $mu): ?><div class="wx-au" data-src="<?= e($mu) ?>"><button type="button" class="wx-play" aria-label="play"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button><span class="wx-wave"><i style="--p:0%"></i></span><small class="wx-dur"><?= (int)($m['dur'] ?? 0) ? sprintf('%d:%02d', intdiv((int)$m['dur'], 60), (int)$m['dur'] % 60) : '0:00' ?></small><span class="wx-mic">🎤</span></div>
+                <?php elseif ($tp === 'audio' && $mu): ?><div class="wx-au" data-src="<?= e($mu) ?>"><button type="button" class="wx-play" aria-label="<?= e(t('تشغيل الرسالة الصوتية')) ?>"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button><span class="wx-wave"><i style="--p:0%"></i></span><small class="wx-dur"><?= (int)($m['dur'] ?? 0) ? sprintf('%d:%02d', intdiv((int)$m['dur'], 60), (int)$m['dur'] % 60) : '0:00' ?></small><span class="wx-mic">🎤</span></div>
                 <?php elseif ($tp === 'document' && $mu): ?><a class="wx-doc" href="<?= e($mu) ?>" target="_blank" rel="noopener"><span>📄</span><b dir="auto"><?= e(($m['file'] ?? '') ?: t('ملف')) ?></b></a>
                 <?php endif; ?>
                 <?php if (!empty($m['transcript'])): ?><div class="wx-tr" dir="auto"><?= e($m['transcript']) ?></div><?php endif; ?>
                 <?php $cap = $tp === 'text' ? $m['body'] : (in_array($tp, ['image', 'video'], true) ? (string)$m['body'] : ''); if ($cap !== '' && !($tp !== 'text' && preg_match('/^(🎤|🖼️|📄|📎)/u', $cap))): ?><div dir="auto"><?= nl2br(e($cap)) ?></div><?php endif; ?>
-                <small><?= e(date('H:i', strtotime($m['created_at']))) ?><?php if ($m['role'] !== 'user'): ?> <?= uc_wa_tick((int)($m['ack'] ?? 2), !empty($m['failed'])) ?><?php endif; ?></small>
+                <small><?= e(waa_date($m['created_at'], 'H:i')) ?><?php if ($m['role'] !== 'user'): ?> <?= uc_wa_tick((int)($m['ack'] ?? 2), !empty($m['failed'])) ?><?php endif; ?></small>
               </div>
             <?php endforeach; ?>
-            <?php if (!$thread): ?><div class="wx-day"><span><?= e(t('لا توجد رسائل بعد.')) ?></span></div><?php endif; ?>
+            <?php if (!$thread): ?><div class="wx-day"><span><?= e(!empty($GLOBALS['uc_wa_err']) ? t('تعذّر تحميل الرسائل. ستُعاد المحاولة تلقائيًا.') : t('لا توجد رسائل بعد.')) ?></span></div><?php endif; ?>
             <span id="end"></span>
           </div>
           <button type="button" class="wx-down" id="wx-down" hidden aria-label="<?= e(t('إلى الأسفل')) ?>"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
@@ -169,9 +200,9 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
           <?= csrf_field() ?><input type="hidden" name="action" value="send"><input type="hidden" name="phone" value="<?= e($phone) ?>"><input type="hidden" name="l" value="<?= (int)$line ?>">
           <div class="wx-qr" id="wx-qr"></div><div class="wx-emo" id="wx-emo"></div>
           <div class="wx-row">
-            <button type="button" class="wx-ib" id="wx-ebtn" title="<?= e(t('رموز تعبيرية')) ?>"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5a5.5 5.5 0 0 0 5-3.2H7a5.5 5.5 0 0 0 5 3.2z"/></svg></button>
-            <button type="button" class="wx-ib" id="wx-qbtn" title="<?= e(t('ردود سريعة')) ?>">⚡</button>
-            <textarea name="text" rows="1" dir="auto" required placeholder="<?= e($curLine ? t('اكتب ردًّا يُرسل من رقم %s…', $curLine['name']) : t('اكتب ردًّا يُرسل من رقم AIPush…')) ?>"></textarea>
+            <button type="button" class="wx-ib" id="wx-ebtn" aria-label="<?= e(t('رموز تعبيرية')) ?>" title="<?= e(t('رموز تعبيرية')) ?>"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5a5.5 5.5 0 0 0 5-3.2H7a5.5 5.5 0 0 0 5 3.2z"/></svg></button>
+            <button type="button" class="wx-ib" id="wx-qbtn" aria-label="<?= e(t('ردود سريعة')) ?>" title="<?= e(t('ردود سريعة')) ?>"><?= ui_icon('zap', 'w-5 h-5') ?></button>
+            <textarea name="text" rows="1" dir="auto" required maxlength="4096" aria-label="<?= e(t('نص الرسالة')) ?>" placeholder="<?= e($mine ? t('اكتب ردًّا يُرسل من رقمك الشخصي…') : ($curLine ? t('اكتب ردًّا يُرسل من رقم %s…', $curLine['name']) : t('اكتب ردًّا يُرسل من رقم AIPush…'))) ?>"></textarea>
             <button class="wx-send" aria-label="<?= e(t('إرسال')) ?>"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12 2-12 2z"/></svg></button>
           </div>
         </form>

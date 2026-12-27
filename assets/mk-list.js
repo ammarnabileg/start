@@ -83,6 +83,8 @@ window.MKList = function (root, o) {
   // كيبورد
   function focus(i) { rows.forEach(function (r) { r.classList.remove('mk-focus'); }); var v = visible(); if (i >= 0 && v[i]) { v[i].classList.add('mk-focus'); v[i].scrollIntoView({ block: 'nearest' }); } }
   document.addEventListener('keydown', function (e) {
+    if (!root.isConnected) return; // القائمة استُبدلت: المستمع القديم لا يعمل
+    if (e.key === 'Enter' && /BUTTON|A/.test((document.activeElement || {}).tagName || '')) return;
     if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
     var typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
     if (e.key === '/' && !typing && q) { e.preventDefault(); q.focus(); return; }

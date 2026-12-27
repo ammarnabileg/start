@@ -1,11 +1,11 @@
 <?php
 /** تحليل إضافي من الصفحة الرئيسية نفسها: سيو، سرعة، تقنيات، سوشيال، بكسلات إعلانات */
-function anl_extra(string $u): array
+function anl_extra(string $u, ?string &$html = null): array
 {
     $t0 = microtime(true);
     $r = safe_fetch($u, ['max' => 2500000, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36']);
     if (!empty($r['err'])) return [];
-    $ms = (int)round((microtime(true) - $t0) * 1000); $h = (string)$r['body']; $final = (string)($r['url'] ?? $u);
+    $ms = (int)round((microtime(true) - $t0) * 1000); $h = $html = (string)$r['body']; $final = (string)($r['url'] ?? $u);
     $m1 = function ($re) use ($h) { return preg_match($re, $h, $m) ? trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES, 'UTF-8')) : ''; };
     $title = $m1('#<title[^>]*>(.*?)</title>#is'); $desc = $m1('#<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']*)#i');
     $h1 = preg_match_all('#<h1[\s>]#i', $h); $imgs = preg_match_all('#<img\b[^>]*>#i', $h, $im); $noalt = 0; foreach ($im[0] as $x) if (!preg_match('#\balt=["\'][^"\']+#i', $x)) $noalt++;
@@ -14,17 +14,17 @@ function anl_extra(string $u): array
         [t('عنوان الصفحة مناسب للبحث'), mb_strlen($title) >= 10 && mb_strlen($title) <= 70],
         [t('وصف الصفحة لجوجل موجود'), mb_strlen($desc) >= 50],
         [t('عنوان رئيسي واحد (H1)'), $h1 === 1],
-        [t('مناسب للموبايل'), (bool)preg_match('#name=["\']viewport#i', $h)],
-        [t('شكل الرابط لما يتشارك (OG)'), (bool)preg_match('#property=["\']og:image#i', $h)],
-        [t('الصور عليها وصف (alt)'), $imgs > 0 && $noalt / max(1, $imgs) < .2],
-        [t('سرعة التحميل كويسة'), $ms < 1500],
+        [t('ملائم للجوال'), (bool)preg_match('#name=["\']viewport#i', $h)],
+        [t('صورة عند مشاركة الرابط (OG)'), (bool)preg_match('#property=["\']og:image#i', $h)],
+        [t('الصور لها وصف بديل (alt)'), $imgs === 0 || $noalt / $imgs < .2],
+        [t('زمن الاستجابة جيد'), $ms < 1500],
         [t('بيانات منظمة لجوجل (Schema)'), stripos($h, 'application/ld+json') !== false],
         [t('أيقونة الموقع'), (bool)preg_match('#rel=["\'][^"\']*icon#i', $h)],
     ];
     $tech = []; foreach (['WordPress' => 'wp-content', 'WooCommerce' => 'woocommerce', 'Shopify' => 'cdn.shopify', 'Salla' => 'salla', 'Zid' => 'zid.store', 'Wix' => 'wix.com', 'Squarespace' => 'squarespace', 'Webflow' => 'webflow', 'Next.js' => '__next', 'React' => 'react', 'Vue' => 'vue', 'Bootstrap' => 'bootstrap', 'Tailwind' => 'tailwind', 'Cloudflare' => 'cloudflare', 'Elementor' => 'elementor', 'HubSpot' => 'hs-scripts', 'Intercom' => 'intercom', 'Tawk.to' => 'tawk.to', 'Hotjar' => 'hotjar', 'Google Tag Manager' => 'googletagmanager.com/gtm', 'Google Analytics' => 'gtag(', 'Clarity' => 'clarity.ms'] as $n => $k) if (stripos($h, $k) !== false) $tech[] = $n;
     $ads = []; foreach (['Meta (Facebook/Instagram)' => 'connect.facebook.net', 'TikTok' => 'analytics.tiktok.com', 'Snapchat' => 'sc-static.net', 'Google Ads' => 'googleadservices', 'X (Twitter)' => 'static.ads-twitter', 'LinkedIn' => 'snap.licdn.com'] as $n => $k) if (stripos($h, $k) !== false) $ads[] = $n;
     $soc = []; foreach (['Instagram' => 'instagram.com/', 'Facebook' => 'facebook.com/', 'X' => '(?:twitter|x)\.com/', 'TikTok' => 'tiktok.com/@', 'Snapchat' => 'snapchat.com/add', 'LinkedIn' => 'linkedin.com/(?:company|in)/', 'YouTube' => 'youtube.com/', 'WhatsApp' => '(?:wa\.me|api\.whatsapp\.com)/'] as $n => $re) if (preg_match('#href=["\'][^"\']*' . $re . '#i', $h)) $soc[] = $n;
-    $txt = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(preg_replace('#<(script|style)\b.*?</\1>#is', '', $h)), ENT_QUOTES, 'UTF-8'))); $words = $txt === '' ? 0 : count(explode(' ', $txt));
+    $txt = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(str_replace('<', ' <', (string)preg_replace('#<(script|style)\b.*?</\1>#is', '', $h))), ENT_QUOTES, 'UTF-8'))); $words = $txt === '' ? 0 : count(explode(' ', $txt));
     $links = preg_match_all('#<a\s#i', $h);
     $seo = []; try { $seo = seo50($h, $final, $ms, $title, $desc, $txt, $words, $imgs, $noalt); } catch (Throwable $e) {}
     return ['seo' => $seo, 'ms' => $ms, 'kb' => (int)round(strlen($h) / 1024), 'chk' => $chk, 'tech' => $tech, 'ads' => $ads, 'soc' => $soc, 'title' => $title, 'desc' => $desc, 'imgs' => $imgs, 'noalt' => $noalt, 'words' => $words, 'links' => $links, 'lang' => $m1('#<html[^>]+lang=["\']([^"\']+)#i')];
@@ -47,20 +47,29 @@ function grow_ai_conn(): ?array
     return $list[0] ?? null;
 }
 
+/** يحجز وحدة من حد يومي (تشغيل، ذكاء اصطناعي، Apollo) تحت قفل: طلبان في اللحظة نفسها لا يتجاوزان الحد */
+function grow_take(string $k, int $max, array $also = []): bool
+{
+    $ok = false;
+    day_state_edit('grow_state', function (array $st) use ($k, $max, $also, &$ok) {
+        unset($st['ip']); // الصيغة القديمة: كانت تحفظ بصمة كل زائر في جدول يُحمّل مع كل طلب
+        if ((int)($st[$k] ?? 0) < $max) { $ok = true; foreach (array_merge([$k], $also) as $x) $st[$x] = (int)($st[$x] ?? 0) + 1; }
+        return $st;
+    });
+    return $ok;
+}
+
 /** طلب ذكاء اصطناعي واحد بحد يومي؛ null لو مقفول أو الحد خلص أو حصل خطأ (والأداة بترجع للنسخة المجانية) */
 function grow_ai(string $sys, string $user, int $max = 900): ?array
 {
     $cfg = grow_cfg(); if (!$cfg['ai']) return null;
-    $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0, 'ai' => 0];
-    if ((int)($st['ai'] ?? 0) >= $cfg['ai_daily']) return null;
-    $c = grow_ai_conn(); if (!$c) return null;
-    $st['ai'] = (int)($st['ai'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
+    $c = grow_ai_conn(); if (!$c || !grow_take('ai', $cfg['ai_daily'])) return null;
     try {
         $msgs = [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $user]];
         $r = $c['provider'] === 'openrouter' ? ai_chat_openrouter($c, $msgs, $max) : ai_chat_direct($c, $msgs, $max);
         $txt = (string)($r['text'] ?? ''); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
         $j = json_decode($txt, true); return is_array($j) ? $j : null;
-    } catch (Throwable $e) { return null; }
+    } catch (Throwable $e) { error_log('grow_ai: ' . $e->getMessage()); return null; }
 }
 
 /** إحصائيات اليوم للوحة المالك */
@@ -68,31 +77,37 @@ function grow_stats(): array
 {
     $st = json_decode((string)setting('grow_state', ''), true);
     if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) return ['runs' => 0, 'visitors' => 0, 'ai' => 0, 'apollo' => 0];
-    return ['runs' => array_sum((array)($st['ip'] ?? [])), 'visitors' => count((array)($st['ip'] ?? [])), 'ai' => (int)($st['ai'] ?? 0), 'apollo' => (int)($st['ap'] ?? 0)];
+    return ['runs' => (int)($st['run'] ?? 0), 'visitors' => (int)($st['vis'] ?? 0), 'ai' => (int)($st['ai'] ?? 0), 'apollo' => (int)($st['ap'] ?? 0)];
 }
 
-/** مفتاح Apollo بتاع المنصة (أول شركة ربطته) */
+/** مفتاح Apollo للأداة العامة: من الشركة التي اختارها مدير المنصة فقط. لا نستهلك حصة أي عميل آخر في خدمة الزوار */
 function grow_apollo_key(): string
 {
-    // أي شركة نشطة عندها اتصال Apollo شغّال (مش أول صف بس: ممكن يكون متوقف أو شركته مقفولة)
-    try {
-        $pref = (int)setting('grow_ws', '0');
-        $ids = db()->query("SELECT DISTINCT workspace_id FROM connectors WHERE provider = 'apollo' ORDER BY workspace_id")->fetchAll(PDO::FETCH_COLUMN);
-        if ($pref) array_unshift($ids, $pref);
-        foreach (array_unique(array_map('intval', $ids)) as $wid) foreach (connections('apollo', $wid) as $c) { $k = trim((string)($c['credentials']['api_key'] ?? '')); if ($k !== '') return $k; }
-    } catch (Throwable $e) {}
+    $wid = grow_cfg()['ws']; if (!$wid) return '';
+    try { foreach (connections('apollo', $wid) as $c) { $k = trim((string)($c['credentials']['api_key'] ?? '')); if ($k !== '') return $k; } } catch (Throwable $e) {}
     return '';
 }
 
 /** بحث أشخاص في Apollo (مجاني، من غير كشف) بحد يومي من لوحة المالك */
 function grow_people(array $body): ?array
 {
-    $st = json_decode((string)setting('grow_state', ''), true); if (!is_array($st) || ($st['d'] ?? '') !== date('Ymd')) $st = ['d' => date('Ymd'), 'ip' => [], 'ap' => 0, 'ai' => 0];
-    if ((int)($st['ap'] ?? 0) >= grow_cfg()['apollo_daily']) return null;
-    $key = grow_apollo_key(); if ($key === '') { save_setting('grow_apollo_err', date('H:i') . ' ' . t('مفيش مفتاح Apollo شغّال في أي شركة.')); return null; }
-    $st['ap'] = (int)($st['ap'] ?? 0) + 1; save_setting('grow_state', json_encode($st));
-    try { $r = (array)(crm_api('/mixed_people/api_search', $body + ['person_seniorities' => crm_seniorities(), 'page' => 1], $key)['people'] ?? []); save_setting('grow_apollo_err', ''); return $r; }
-    catch (Throwable $e) { save_setting('grow_apollo_err', date('H:i') . ' ' . mb_substr($e->getMessage(), 0, 200)); return null; }
+    if (!grow_cfg()['ws']) return null;
+    $note = function (string $m) { if ((string)setting('grow_apollo_err', '') !== $m) save_setting('grow_apollo_err', $m); };
+    $key = grow_apollo_key(); if ($key === '') { $note(t('الشركة المختارة للأداة غير مربوطة بـ Apollo.')); return null; }
+    if (!grow_take('ap', grow_cfg()['apollo_daily'])) return null;
+    try { $r = (array)(crm_api('/mixed_people/api_search', $body + ['person_seniorities' => crm_seniorities(), 'page' => 1], $key)['people'] ?? []); $note(''); return $r; }
+    catch (Throwable $e) { error_log('grow_people: ' . $e->getMessage()); $note(t('تعذّر البحث في Apollo. راجع الربط في الشركة المختارة. التفاصيل في سجل أخطاء الخادم.')); return null; }
+}
+/** اسم شخص للعرض العام: الأول والحرف الأول من العائلة فقط */
+function grow_mask_name(string $first, string $last): string { $l = mb_substr(trim($last), 0, 1); return trim(trim($first) . ($l !== '' && $l !== '*' ? ' ' . mb_strtoupper($l) . '.' : '')); }
+/** نتيجة الفحص (رقم ووحدة) بلغة الصفحة */
+function seo50_value(string $v): string { return preg_match('/^(\d+) chars$/', $v, $m) ? t('%s حرفًا', $m[1]) : $v; }
+/** أسماء أول 15 فحصًا (المعروضة للزائر) بلغة الصفحة */
+function seo50_name(string $n): string
+{
+    $m = ['HTTPS' => t('اتصال آمن (HTTPS)'), 'Title tag length' => t('طول عنوان الصفحة'), 'Meta description length' => t('طول وصف الصفحة'), 'Single H1 heading' => t('عنوان رئيسي واحد (H1)'), 'H2 subheadings' => t('عناوين فرعية (H2)'), 'H3 headings' => t('عناوين تفصيلية (H3)'), 'Mobile viewport tag' => t('ملاءمة الجوال'), 'Page language set' => t('تحديد لغة الصفحة'),
+        'Text direction (dir)' => t('تحديد اتجاه النص'), 'UTF-8 encoding' => t('ترميز UTF-8'), 'Canonical URL' => t('الرابط الأساسي (Canonical)'), 'hreflang tags' => t('وسوم اللغات (hreflang)'), 'Indexable (no noindex)' => t('السماح بالظهور في البحث'), 'og:title' => t('عنوان المشاركة (og:title)'), 'og:description' => t('وصف المشاركة (og:description)')];
+    return $m[$n] ?? $n;
 }
 
 /** 50 فحصًا لتحسين الظهور في محركات البحث: [العنوان، ناجح؟، التفاصيل] */
@@ -104,7 +119,7 @@ function seo50(string $h, string $u, int $ms, string $title, string $desc, strin
     $host = (string)parse_url($u, PHP_URL_HOST); $path = (string)parse_url($u, PHP_URL_PATH);
     $tl = mb_strlen($title); $dl = mb_strlen($desc); $kb = (int)round(strlen($h) / 1024);
     $h1 = $c('#<h1[\s>]#i'); $h2 = $c('#<h2[\s>]#i'); $h3 = $c('#<h3[\s>]#i');
-    $a = preg_match_all('#<a\b[^>]*href=["\']([^"\'#]+)#i', $h, $am) ? $am[1] : []; $int = 0; $ext = 0;
+    $a = preg_match_all('~<a\b[^>]*href=["\']([^"\'#]+)~i', $h, $am) ? $am[1] : []; $int = 0; $ext = 0;
     foreach ($a as $l) { $lh = parse_url($l, PHP_URL_HOST); if (!$lh || stripos($lh, preg_replace('/^www\./', '', $host)) !== false) $int++; else $ext++; }
     $scripts = $c('#<script\b[^>]*\bsrc=#i'); $css = $c('#<link[^>]+stylesheet#i'); $inl = $c('#<script\b(?![^>]*\bsrc=)#i');
     $lazy = $c('#<img\b[^>]*loading=["\']lazy#i'); $wh = $c('#<img\b[^>]*\bwidth=#i'); $modern = $c('#\.(webp|avif)\b#i');
@@ -170,27 +185,18 @@ function grow_countries(): array { return ['SA'=>'Saudi Arabia','AE'=>'United Ar
 /** لغات التقرير */
 function grow_langs(): array { return ['ar' => ['العربية', 'Modern Standard Arabic (فصحى)'], 'en' => ['English', 'English'], 'fr' => ['Français', 'French']]; }
 
-/** منتقي الدولة التفاعلي (بحث + أعلام) */
+/** اختيار الدولة: قائمة المتصفح الأصلية (بحث بالكتابة، ولوحة مفاتيح، وقارئ شاشة) دون أي طلب إلى مواقع خارجية */
 function grow_country_picker(string $sel = 'SA', string $theme = 'light', string $ph = ''): string
 {
-    $all = grow_countries(); if (!isset($all[$sel])) $sel = 'SA';
-    $id = 'cp' . substr(md5(uniqid('', true)), 0, 6);
-    $items = ''; foreach ($all as $k => $v) $items .= '<li data-c="' . $k . '" data-en="' . e($v) . '"><img src="https://flagcdn.com/w40/' . strtolower($k) . '.png" alt="" loading="lazy"><span>' . e($v) . '</span></li>';
-    return '<div class="gcp gcp-' . $theme . '" id="' . $id . '"><input type="hidden" name="c" value="' . $sel . '"><button type="button" class="gcp-b"><img src="https://flagcdn.com/w40/' . strtolower($sel) . '.png" alt=""><span>' . e($all[$sel]) . '</span><i>▾</i></button>'
-        . '<div class="gcp-d"><input type="search" class="gcp-s" placeholder="' . e($ph !== '' ? $ph : t('ابحث عن دولة…')) . '"><ul>' . $items . '</ul></div></div>'
-        . '<script>(function(){var r=document.getElementById("' . $id . '"),b=r.querySelector(".gcp-b"),d=r.querySelector(".gcp-d"),s=r.querySelector(".gcp-s"),h=r.querySelector("input[name=c]"),N;try{N=new Intl.DisplayNames([document.documentElement.lang||"ar"],{type:"region"});}catch(e){}'
-        . 'r.querySelectorAll("li").forEach(function(li){var a=N?N.of(li.dataset.c):"";if(a)li.querySelector("span").textContent=a;li.dataset.q=(a+" "+li.dataset.en+" "+li.dataset.c).toLowerCase();if(li.dataset.c===h.value){li.classList.add("on");b.querySelector("span").textContent=a||li.dataset.en;}'
-        . 'li.onclick=function(){h.value=li.dataset.c;b.querySelector("img").src=li.querySelector("img").src;b.querySelector("span").textContent=li.querySelector("span").textContent;r.querySelectorAll("li.on").forEach(function(x){x.classList.remove("on")});li.classList.add("on");r.classList.remove("open");b.classList.add("pop");setTimeout(function(){b.classList.remove("pop")},400);};});'
-        . 'b.onclick=function(){r.classList.toggle("open");if(r.classList.contains("open")){s.value="";s.oninput();setTimeout(function(){s.focus()},50);var o=r.querySelector("li.on");o&&o.scrollIntoView({block:"nearest"});}};'
-        . 's.oninput=function(){var q=s.value.trim().toLowerCase();r.querySelectorAll("li").forEach(function(li){li.style.display=!q||li.dataset.q.indexOf(q)>-1?"":"none";});};'
-        . 's.onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();var f=[].find.call(r.querySelectorAll("li"),function(li){return li.style.display!=="none"});f&&f.click();}if(e.key==="Escape")r.classList.remove("open");};'
-        . 'document.addEventListener("click",function(e){if(!r.contains(e.target))r.classList.remove("open");});})();</script>';
+    $all = grow_countries(); if (!isset($all[$sel])) $sel = 'SA'; $ar = lang() === 'ar'; $known = countries();
+    $name = function (string $k) use ($all, $ar, $known) { if (!$ar) return $all[$k]; if (class_exists('Locale') && ($n = Locale::getDisplayRegion('-' . $k, 'ar')) && $n !== $k) return $n; return (string)($known[$k]['ar'] ?? $all[$k]); };
+    $l = []; foreach ($all as $k => $v) $l[$k] = $name($k);
+    if ($ar && class_exists('Collator')) { $c = new Collator('ar'); uasort($l, function ($a, $b) use ($c) { return $c->compare($a, $b); }); } else asort($l);
+    $o = ''; foreach ($l as $k => $v) $o .= '<option value="' . $k . '"' . ($k === $sel ? ' selected' : '') . '>' . e($v) . '</option>';
+    return '<select name="c" class="gcp gcp-' . $theme . '" aria-label="' . e(t('السوق المستهدف')) . '">' . $o . '</select>';
 }
 
 function grow_picker_css(): string
 {
-    return '<style>.gcp{position:relative;min-width:11rem}.gcp-b{display:flex;align-items:center;gap:.5rem;width:100%;height:100%;border-radius:12px;padding:.65rem .8rem;background:#fff;color:#081510;border:1px solid #CCD7D0;font-weight:600;transition:transform .2s,box-shadow .2s}.gcp-b:hover{box-shadow:0 8px 20px -10px #078A4C}.gcp-b img{width:24px;height:17px;border-radius:3px;object-fit:cover;box-shadow:0 0 0 1px rgb(0 0 0/.08)}.gcp-b span{flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gcp-b i{font-style:normal;transition:transform .25s}.gcp.open .gcp-b i{transform:rotate(180deg)}.gcp-b.pop img{animation:gcpPop .4s}'
-        . '.gcp-d{position:absolute;z-index:60;top:calc(100% + 6px);inset-inline-start:0;width:min(300px,86vw);background:#fff;border:1px solid #DDE5E0;border-radius:16px;box-shadow:0 24px 50px -15px rgb(15 42 29/.35);padding:.5rem;opacity:0;transform:translateY(-8px) scale(.97);pointer-events:none;transition:opacity .2s,transform .2s}.gcp.open .gcp-d{opacity:1;transform:none;pointer-events:auto}'
-        . '.gcp-s{width:100%;border:1px solid #DDE5E0;border-radius:10px;padding:.55rem .7rem;margin-bottom:.4rem;color:#081510;background:#F6F8F6}.gcp ul{max-height:280px;overflow:auto}.gcp li{display:flex;align-items:center;gap:.6rem;padding:.45rem .55rem;border-radius:10px;cursor:pointer;color:#081510;font-size:.9rem;transition:background .15s,transform .15s}.gcp li:hover{background:#EAFBF2;transform:translateX(-3px)}.gcp li.on{background:#CFF6E1;font-weight:700}.gcp li img{width:26px;height:18px;border-radius:3px;object-fit:cover;box-shadow:0 0 0 1px rgb(0 0 0/.08)}'
-        . '.gcp-dark .gcp-b{border:0}@keyframes gcpPop{50%{transform:scale(1.35) rotate(-6deg)}}</style>';
+    return '<style>.gcp{width:100%;margin-top:.375rem;min-width:11rem;height:46px;border-radius:12px;padding:0 .8rem;background:rgb(var(--surface));color:rgb(var(--ink-900));border:1px solid rgb(var(--ink-300));font-weight:600}.gcp:focus-visible{outline:2px solid rgb(var(--brand-600));outline-offset:2px}</style>';
 }

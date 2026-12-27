@@ -121,6 +121,29 @@ function ai_special_features(): array
     ];
 }
 
+/** يكفي واحد من هذه الصلاحيات لتشغيل الأمر أو التحليل. قائمة فارغة = يكفي «استخدام الذكاء الاصطناعي» */
+function ai_key_perms(string $key, string $group, bool $insight): array
+{
+    static $m = [
+        'help' => [], 'workflow_design' => ['automations.manage'], 'role_suggest' => ['team.manage'], 'team_perf' => ['team.manage', 'inbox.manage'], 'admin_ask' => [],
+        'ads_analyze' => ['ads.view'], 'budget_advice' => ['ads.view'], 'audience' => ['ads.view'], 'ad_copy' => ['ads.view', 'posts.create'],
+        'leads_score' => ['crm.view'], 'leads_followup' => ['crm.view'], 'segments' => ['whatsapp.view', 'crm.view'], 'contacts_clean' => ['whatsapp.view', 'crm.view'],
+        'reviews_analyze' => ['gmb.view'], 'gmb_posts' => ['gmb.view', 'posts.create'], 'reply_review' => ['gmb.manage', 'inbox.reply', 'comments.reply'],
+        'tpl_rejects' => ['whatsapp.view'], 'wa_template' => ['whatsapp.manage'], 'wa_about' => ['whatsapp.manage'], 'sms_short' => ['phone.spend', 'whatsapp.manage', 'crm.view'],
+        'kw_suggest' => ['automations.manage'], 'rule_test' => ['automations.manage'], 'rules_conflict' => ['automations.manage'], 'sequence_write' => ['automations.manage'], 'auto_msg' => ['automations.manage', 'whatsapp.manage'],
+        'canned' => ['inbox.reply'], 'faq' => ['inbox.reply'], 'best_time' => ['analytics.view', 'posts.create'], 'queue_check' => ['posts.view'], 'bulk_check' => ['posts.create'],
+    ];
+    if (isset($m[$key])) return $m[$key];
+    if ($insight) return $group === 'compose' ? ['posts.create'] : ($group === 'classify' ? ['inbox.reply', 'comments.reply', 'crm.view'] : ['analytics.view']);
+    return $group === 'reply' || $group === 'classify' ? ['inbox.reply', 'comments.reply', 'gmb.manage', 'crm.view'] : ($group === 'compose' ? ['posts.create', 'automations.manage', 'whatsapp.manage', 'inbox.reply', 'comments.reply', 'crm.view', 'ads.view', 'gmb.manage', 'phone.spend'] : []);
+}
+function ai_key_allowed(string $key, string $group, bool $insight): bool
+{
+    $p = ai_key_perms($key, $group, $insight); if (!$p) return true;
+    foreach ($p as $x) if (can($x)) return true;
+    return false;
+}
+
 /** الميزات المقفولة في الشركة دي */
 function ai_disabled(?int $wid = null): array
 {
@@ -164,7 +187,7 @@ function ai_page_insights(string $page): array
         'workflows' => ['kw_suggest', 'rules_conflict', 'workflow_design'],
     ];
     $keys = $map[$page] ?? ['dash_summary', 'help'];
-    return array_values(array_filter($keys, function ($k) { return isset(ai_insights()[$k]) && ai_feature_on($k); }));
+    return array_values(array_filter($keys, function ($k) { $i = ai_insights()[$k] ?? null; return $i && ai_feature_on($k) && ai_key_allowed($k, (string)$i['group'], true) && (empty($i['admin']) || is_admin()); }));
 }
 
 /** أيقونات الأوامر بنفس ستايل أيقونات السايد بار (خط رفيع 1.6) */

@@ -1,9 +1,10 @@
 <?php
+/** الحسابات المربوطة: عرضها وربطها وإعادة ربطها وفصلها */
 $err = null;
 $z = zernio_or_null($err);
 
 /**
- * كل طرق الربط المتاحة، متقسمة لمجموعات.
+ * كل طرق الربط المتاحة، مقسمة إلى مجموعات.
  * mode: oauth = صفحة المنصة نفسها، ads = حساب إعلانات، service = موقع/متجر/أداة، apikey = مفتاح
  */
 function connect_catalog(): array
@@ -17,12 +18,12 @@ function connect_catalog(): array
         return $out;
     };
     return [
-        'social' => [t('السوشيال ميديا'), $o(['facebook', 'instagram', 'twitter', 'linkedin', 'tiktok', 'youtube', 'threads', 'pinterest', 'reddit', 'bluesky', 'googlebusiness', 'snapchat'], 'oauth')],
+        'social' => [t('التواصل الاجتماعي'), $o(['facebook', 'instagram', 'twitter', 'linkedin', 'tiktok', 'youtube', 'threads', 'pinterest', 'reddit', 'bluesky', 'googlebusiness', 'snapchat'], 'oauth')],
         'messaging' => [t('المراسلة'), $o(['whatsapp', 'telegram', 'discord', 'slack'], 'oauth')],
         'ads' => [t('الإعلانات'), $o(['metaads' => 'facebook', 'googleads' => 'googleads', 'tiktokads' => 'tiktok', 'linkedinads' => 'linkedin', 'xads' => 'twitter', 'pinterestads' => 'pinterest', 'redditads' => 'redditads', 'microsoftads' => 'microsoftads'], 'ads')
             + ['openaiads' => ['mode' => 'apikey', 'api' => 'openai-ads']]],
         'sites' => [t('المواقع والمتاجر'), $o(['shopify', 'wordpress', 'wix', 'webflow'], 'service', ['shopify' => ['field' => 'shop']])],
-        'crm' => [t('CRM والتحليلات'), $o(['hubspot', 'googleanalytics'], 'service')],
+        'crm' => [t('العملاء والتحليلات'), $o(['hubspot', 'googleanalytics'], 'service')],
         'email' => [t('البريد والتقويم'), $o(['google', 'microsoft'], 'oauth')],
     ];
 }
@@ -35,20 +36,40 @@ function connect_item(string $key): ?array
     return null;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
+/** يقبل mystore أو mystore.myshopify.com أو رابطًا كاملًا، ويرجع العنوان الصحيح أو '' */
+function acc_shop_host(string $s): string
+{
+    $s = strtolower(trim($s)); $s = (string)preg_replace('#^https?://#', '', $s); $s = (string)preg_replace('#[/?\#].*$#', '', $s);
+    if ($s !== '' && strpos($s, '.') === false) $s .= '.myshopify.com';
+    return preg_match('/^[a-z0-9][a-z0-9-]{0,80}\.myshopify\.com$/', $s) ? $s : '';
+}
+function acc_is_bad(array $a): bool { return !empty($a['needsReconnection']) || (isset($a['isActive']) && !$a['isActive']); }
+function acc_name(array $a): string { $n = trim((string)($a['displayName'] ?? '')); return $n !== '' ? $n : (trim((string)($a['username'] ?? '')) ?: platform_label(plat_canon((string)($a['platform'] ?? '')))); }
+/** حسابات هذه الشركة المسموحة للعضو الحالي، بالمعرّف */
+function acc_mine($z, bool $fresh = false): array
+{
+    $prev = Zernio::$noCache; if ($fresh) Zernio::$noCache = true;
+    try { $l = $z->allAccounts(zernio_profile()); } finally { Zernio::$noCache = $prev; }
+    $o = []; foreach (acc_filter($l) as $a) if (!empty($a['_id'])) $o[(string)$a['_id']] = $a;
+    return $o;
+}
+$limited = acc_allowed() !== null; // عضو مقيَّد بحسابات معينة: يعيد ربط حساباته، ولا يضيف حسابات جديدة
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
+    if (!can('accounts.manage')) { flash('error', t('لا تملك صلاحية إدارة الحسابات. اطلبها من مالك الشركة.')); redirect(url('accounts')); }
+    if (!$z) { flash('error', t('اربط خدمة النشر أولًا من صفحة التكاملات.')); redirect(url('accounts')); }
     try {
         if ($action === 'connect') {
-            if (!can('accounts.manage')) {
-                throw new ZernioException(t('مالكش صلاحية تربط حسابات. اطلبها من صاحب الشركة.'));
-            }
             $key = (string)($_POST['platform'] ?? '');
             $item = connect_item($key);
-            if (!$item) {
-                throw new ZernioException(t('منصة غير مدعومة.'));
+            if (!$item) throw new ZernioException(t('هذه المنصة غير مدعومة.'));
+            $mine = acc_mine($z, true);
+            if ($limited && !array_filter($mine, function ($a) use ($key) { return acc_is_bad($a) && plat_canon((string)($a['platform'] ?? '')) === $key; })) {
+                throw new ZernioException(t('حسابك مقيَّد بحسابات محددة، فيمكنك إعادة ربطها فقط. لإضافة حساب جديد تواصل مع مالك الشركة.'));
             }
             $back = base_url() . '/' . url('accounts', ['connected' => 1]);
-            // مع أكتر من اتصال: الحساب الجديد بيتربط على الاتصال اللي اخترته
+            // مع أكثر من اتصال: الحساب الجديد يُربط على الاتصال المختار
             $conn = (int)($_POST['conn'] ?? 0);
             $target = ($z instanceof ZernioMulti && $z->isMulti() && in_array($conn, $z->connectionIds(), true)) ? $z->client($conn) : $z;
             $profile = ($z instanceof ZernioMulti && $target !== $z) ? ($z->profileOf($conn) ?: current_profile_id($target)) : current_profile_id($z);
@@ -59,57 +80,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                 $auth = $target->connectUrl($api, $profile, $back);
             } elseif ($item['mode'] === 'ads') {
                 $q = ['profileId' => $profile, 'redirect_url' => $back];
-                // إعلانات X محتاجة حساب X مربوط، وباقي منصات Meta/لينكدإن/بنترست بتستخدم الحساب الموجود لو فيه
+                // إعلانات X تحتاج حساب X مربوطًا، وبقية المنصات تستخدم الحساب الموجود إن وُجد
                 if (in_array($api, ['twitter', 'facebook', 'linkedin', 'pinterest', 'tiktok'], true)) {
                     $pick = null;
                     foreach ($target->accounts($profile) as $a) {
-                        if (($a['platform'] ?? '') === $api) { $pick = $a['_id']; break; }
+                        if (($a['platform'] ?? '') === $api && acc_ok((string)($a['_id'] ?? ''))) { $pick = $a['_id']; if (!acc_is_bad($a)) break; }
                     }
-                    if ($api === 'twitter' && !$pick) {
-                        throw new ZernioException(t('اربط حساب X الأول من تاب السوشيال ميديا، وبعدها اربط إعلاناته.'));
-                    }
+                    if ($api === 'twitter' && !$pick) throw new ZernioException(t('اربط حساب X أولًا من مجموعة «التواصل الاجتماعي»، ثم اربط إعلاناته.'));
                     if ($pick) $q['accountId'] = $pick;
                 }
                 $r = $target->request('GET', '/v1/connect/' . rawurlencode($api) . '/ads', $q);
                 if (!empty($r['alreadyConnected'])) {
-                    // الإعلانات مربوطة بالفعل على نفس الحساب
-                    flash('success', t('إعلانات %s مربوطة بالفعل (%s).', platform_label($key), trim((string)($r['displayName'] ?? $r['username'] ?? ''))));
+                    $who = trim((string)($r['displayName'] ?? $r['username'] ?? ''));
+                    flash('info', $who !== '' ? t('%s مربوطة بالفعل (%s).', platform_label($key), $who) : t('%s مربوطة بالفعل.', platform_label($key)));
                     redirect(url('accounts'));
                 }
                 $auth = (string)($r['authUrl'] ?? '');
             } elseif ($item['mode'] === 'service') {
                 $q = ['profileId' => $profile, 'redirect_url' => $back];
                 if (($item['field'] ?? '') === 'shop') {
-                    $shop = strtolower(trim((string)($_POST['shop'] ?? '')));
-                    $shop = preg_replace('#^https?://#', '', rtrim($shop, '/'));
-                    if ($shop === '') throw new ZernioException(t('اكتب عنوان متجر Shopify (مثلاً: mystore.myshopify.com).'));
-                    $q['shop'] = $shop;
+                    $q['shop'] = acc_shop_host((string)($_POST['shop'] ?? ''));
+                    if ($q['shop'] === '') throw new ZernioException(t('اكتب عنوان متجر Shopify الذي ينتهي بـ myshopify.com (مثال: mystore.myshopify.com).'));
                 }
                 $auth = (string)($target->request('GET', '/v1/connect/' . rawurlencode($api), $q)['authUrl'] ?? '');
             } elseif ($item['mode'] === 'apikey') {
                 $key2 = trim((string)($_POST['api_key'] ?? ''));
-                if ($key2 === '') throw new ZernioException(t('اكتب مفتاح الـ API.'));
+                if (!preg_match('/^[\x21-\x7E]{16,400}$/', $key2)) throw new ZernioException(t('مفتاح الـ API غير صحيح. انسخه كاملًا دون مسافات.'));
                 $target->request('POST', '/v1/connect/' . $api . '/credentials', [], ['apiKey' => $key2, 'profileId' => $profile]);
-                log_activity('account.connect', $key);
-                flash('success', t('اتربط %s.', platform_label($key)));
-                redirect(url('accounts'));
+                log_activity('account.connect', platform_label($key));
+                flash('success', t('تم ربط %s.', platform_label($key)));
+                redirect(url('accounts', ['refresh' => 1]));
             }
-            if (!$auth) {
-                throw new ZernioException(t('خدمة النشر لم ترجع رابط الربط.'));
-            }
-            log_activity('account.connect', $key);
+            // لا نحوّل المستخدم إلا إلى صفحة https كاملة
+            if (!preg_match('#^https://[^/\s]+#i', $auth)) throw new ZernioException(t('تعذر فتح صفحة الربط. حاول مرة أخرى بعد قليل.'));
+            // نحفظ الحالة قبل المغادرة لنعرف عند العودة: هل أُضيف حساب فعلًا؟
+            $_SESSION['acc_before'] = ['ws' => (int)ws('id'), 'platform' => $key, 'at' => time(), 'ids' => array_map('acc_is_bad', $mine)];
             redirect($auth);
         }
-        if ($action === 'disconnect' && can('accounts.manage')) {
+        if ($action === 'disconnect') {
+            $id = (string)($_POST['id'] ?? ''); $mine = acc_mine($z, true);
+            // المعرّف من حسابات هذه الشركة المسموحة لي فقط: مفتاح الخدمة قد يخدم أكثر من شركة
+            if ($id === '' || !isset($mine[$id])) { flash('error', t('هذا الحساب غير موجود في شركتك، أو فُصل من قبل.')); redirect(url('accounts', ['refresh' => 1])); }
+            $a = $mine[$id]; $lbl = platform_label(plat_canon((string)($a['platform'] ?? ''))) . ' · ' . acc_name($a);
             try {
-                $z->disconnect((string)$_POST['id']);
+                $z->disconnect($id);
             } catch (ZernioException $ex) {
-                // 404 = الحساب مش موجود في خدمة النشر أصلاً، يبقى اتفصل خلاص - نكمل بدل ما نطلّع خطأ
-                if ((int)$ex->status !== 404) throw $ex;
+                if ((int)$ex->status !== 404) throw $ex; // 404: فُصل بين القراءة والحذف
             }
-            log_activity('account.disconnect', (string)$_POST['id']);
-            flash('success', t('تم فصل الحساب.'));
-            // نبطّل كاش قايمة الحسابات عشان الكارت يختفي فورًا (مسار 404 مابيعملش bump لوحده)
+            log_activity('account.disconnect', $lbl);
+            flash('success', t('فُصل الحساب: %s', $lbl));
             redirect(url('accounts', ['refresh' => 1]));
         }
     } catch (ZernioException $ex) {
@@ -118,16 +137,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
     redirect(url('accounts'));
 }
 
-// إعادة الربط بتستخدم نفس طريقة الربط
+// إعادة الربط تستخدم طريقة الربط نفسها
 $connectable = [];
 foreach (connect_catalog() as $g) { $connectable = array_merge($connectable, array_keys($g[1])); }
 
-if (isset($_GET['connected'])) {
-    flash('success', t('لو كملت خطوات الربط، الحساب هيظهر في القائمة تحت.'));
-}
-// الرجوع من الربط (OAuth): الربط بيحصل على سيرفر النشر مش بـ POST من هنا، فكاش قايمة الحسابات
-// بيفضل قديم والحساب الجديد مبيظهرش إلا بعد ما الكاش يخلص. نجيب طازة مرة واحدة هنا.
-if (isset($_GET['connected']) || isset($_GET['refresh'])) { Zernio::$noCache = true; }
+// العودة من الربط أو الفصل: القائمة المخزنة قديمة، فنقرأها من جديد مرة واحدة
+$fresh = isset($_GET['connected']) || isset($_GET['refresh']);
+if ($fresh) Zernio::$noCache = true;
 
 $accounts = [];
 $apiError = null;
@@ -141,224 +157,199 @@ if ($fx) {
         $apiError = $ex->getMessage();
     }
 }
-// توحيد مفاتيح المنصة (جوجل بيزنس بيجي أحيانًا باسم gmb) عشان الإحصاء والربط يتعرفوا عليها
+$accounts = acc_filter($accounts); // العضو المقيَّد يرى حساباته فقط
+// توحيد اسم المنصة (Google Business يأتي أحيانًا باسم gmb)
 foreach ($accounts as &$__a) { if (isset($__a['platform'])) $__a['platform'] = plat_canon((string)$__a['platform']); } unset($__a);
+usort($accounts, function ($a, $b) { return [(int)acc_is_bad($b), (string)($a['platform'] ?? ''), mb_strtolower(acc_name($a))] <=> [(int)acc_is_bad($a), (string)($b['platform'] ?? ''), mb_strtolower(acc_name($b))]; }); // المتوقفة أولًا
 
-render(t('الحسابات المربوطة'), 'accounts', function () use ($z, $fx, $accounts, $apiError, $connectable) {
-    if (!$z && !$fx) { no_api_box(); return; }
-    if ($apiError) { error_box($apiError); return; }
-    $multi = $z instanceof ZernioMulti && $z->isMulti();
-    $isBad = function ($a) { return !empty($a['needsReconnection']) || (isset($a['isActive']) && !$a['isActive']); };
-    $byPlat = [];
-    $bad = 0;
-    foreach ($accounts as $a) {
-        $byPlat[$a['platform'] ?? ''] = ($byPlat[$a['platform'] ?? ''] ?? 0) + 1;
-        if ($isBad($a)) $bad++;
+if (isset($_GET['connected'])) {
+    $bf = $_SESSION['acc_before'] ?? null; unset($_SESSION['acc_before']);
+    if (is_array($bf) && (int)$bf['ws'] === (int)ws('id') && time() - (int)$bf['at'] < 3600 && !$apiError) {
+        $pl = platform_label((string)$bf['platform']); $new = []; $fixed = [];
+        foreach ($accounts as $a) { $aid = (string)($a['_id'] ?? ''); if (!isset($bf['ids'][$aid])) $new[] = acc_name($a); elseif ($bf['ids'][$aid] && !acc_is_bad($a)) $fixed[] = acc_name($a); }
+        if ($new) { log_activity('account.connect', $pl . ' · ' . implode('، ', array_slice($new, 0, 10))); flash('success', t('تم ربط: %s', implode('، ', array_slice($new, 0, 5)) . (count($new) > 5 ? '…' : ''))); }
+        elseif ($fixed) { log_activity('account.connect', $pl . ' · ' . implode('، ', array_slice($fixed, 0, 10))); flash('success', t('عاد للعمل: %s', implode('، ', array_slice($fixed, 0, 5)))); }
+        elseif (isset($_GET['error']) || isset($_GET['error_description'])) flash('error', t('لم يكتمل ربط %s: رفضت المنصة الطلب أو أُلغي.', $pl));
+        else flash('info', t('لم يظهر حساب %s جديد. إن لم تكمل الخطوات فأعد المحاولة، وإن أكملتها فحدّث الصفحة بعد دقيقة.', $pl));
     }
-    ?>
-    <!-- ملخص -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-      <?php // الكروت هي الفلتر نفسه (بدل كروت + أزرار فلتر مكررة)
-      foreach ([['', 'layers', t('كل الحسابات'), count($accounts), 'text-ink-900'], ['ok', 'check', t('شغالة'), count($accounts) - $bad, 'text-lime-700'], ['bad', 'alert', t('محتاجة إعادة ربط'), $bad, $bad ? 'text-red-600' : 'text-ink-900']] as [$k, $ic, $l, $v, $c]): ?>
-        <button type="button" data-st-card="<?= $k ?>" class="acc-sumcard text-start rounded-2xl border px-5 py-4 transition hover:-translate-y-0.5 hover:shadow-md <?= $k === '' ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-500/15' : ($k === 'bad' && $bad ? 'border-red-200 bg-red-50/60' : 'border-ink-200 bg-white') ?>">
-          <div class="flex items-center gap-1.5 text-xs text-ink-500"><?= ui_icon($ic, 'w-4 h-4') ?><?= e($l) ?></div><div class="text-2xl font-semibold mt-1 <?= $c ?>"><?= (int)$v ?></div></button>
+}
+
+render(t('الحسابات المربوطة'), 'accounts', function () use ($z, $fx, $accounts, $apiError, $connectable, $limited, $fresh) {
+    $manage = can('accounts.manage'); $canAdd = $manage && !$limited;
+    $head = function () use ($canAdd, $z, $apiError) { ?>
+    <div class="ui-head">
+      <div><h1><?= e(t('الحسابات المربوطة')) ?></h1><p><?= e(t('الصفحات والحسابات التي تنشر عليها الشركة وتستقبل رسائلها، وحالة كل منها.')) ?></p></div>
+      <?php if ($canAdd && $z && !$apiError): ?><button type="button" class="btn-primary" data-add><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('ربط حساب')) ?></button><?php endif; ?>
+    </div><?php };
+    if (!$z && !$fx) { $head(); no_api_box(); return; }
+    if ($apiError) { $head(); error_box($apiError); ?><a class="btn-ghost mt-3" href="<?= e(url('accounts', ['refresh' => 1])) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><?= e(t('إعادة المحاولة')) ?></a><?php return; }
+    $multi = $z instanceof ZernioMulti && $z->isMulti();
+    $cat = connect_catalog(); $social = array_keys($cat['social'][1]);
+    $byPlat = []; $badList = [];
+    foreach ($accounts as $a) { $p0 = (string)($a['platform'] ?? ''); $byPlat[$p0] = ($byPlat[$p0] ?? 0) + 1; if (acc_is_bad($a)) $badList[] = $a; }
+    $bad = count($badList);
+    $reForm = function (array $a) use ($multi, $connectable, $manage) { $pl = (string)($a['platform'] ?? ''); if (!$manage) return; if (!in_array($pl, $connectable, true)) return; ?>
+      <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($pl) ?>"><?php if ($multi && !empty($a['_connectionId'])): ?><input type="hidden" name="conn" value="<?= (int)$a['_connectionId'] ?>"><?php endif; ?>
+        <button class="btn-primary" aria-label="<?= e(t('إعادة ربط %s', acc_name($a))) ?>"><?= e(t('إعادة ربط')) ?></button></form><?php };
+    $head(); ?>
+    <?php if ($accounts): ?>
+    <div class="ui-kpis" id="accKpi" role="group" aria-label="<?= e(t('تصفية حسب الحالة')) ?>" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <?php foreach ([['', t('كل الحسابات'), count($accounts)], ['ok', t('تعمل'), count($accounts) - $bad], ['bad', t('تحتاج إعادة ربط'), $bad]] as [$k, $l, $v]): ?>
+        <button type="button" data-st="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>" class="ui-kpi wsx-k text-start <?= $k === '' ? 'on' : '' ?>"><b <?= $k === 'bad' && $v ? 'class="!text-red-700"' : '' ?>><?= (int)$v ?></b><span><?= e($l) ?></span></button>
       <?php endforeach; ?>
-        <div class="card px-5 py-4"><div class="flex items-center gap-1.5 text-xs text-ink-500"><?= ui_icon('grid', 'w-4 h-4') ?><?= e(t('المنصات')) ?></div><div class="text-2xl font-semibold mt-1 text-ink-900"><?= (int)count($byPlat) ?></div></div>
     </div>
-
-    <?php if ($bad): $badList = array_values(array_filter($accounts, $isBad)); ?>
-      <div class="rounded-2xl border border-red-200 bg-red-50/60 p-4 mb-5">
-        <div class="font-bold text-red-800"><?= e(t('%s حساب وقف - المنشورات والرسايل عليهم مش شغالة', $bad)) ?></div>
-        <p class="text-xs text-red-700 mt-1 mb-3"><?= e(t('ده بيحصل لما تغير كلمة السر أو الصلاحية تخلص. إعادة الربط بتاخد دقيقة ومش بتمسح أي حاجة.')) ?></p>
-        <div class="flex flex-wrap gap-2">
-          <?php foreach ($badList as $a): $pl = (string)($a['platform'] ?? ''); ?>
-            <form method="post" class="inline-flex items-center gap-2 rounded-full bg-white border border-red-200 ps-1.5 pe-1 py-1" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($pl) ?>"><?php if ($multi && !empty($a['_connectionId'])): ?><input type="hidden" name="conn" value="<?= (int)$a['_connectionId'] ?>"><?php endif; ?>
-              <?= platform_icon($pl, 'w-5 h-5') ?><span class="text-sm text-ink-800"><?= e(trim($a['displayName'] ?? $a['username'] ?? '')) ?></span>
-              <?php if (in_array($pl, $connectable, true)): ?><button class="btn-primary !py-1 !px-3 !text-xs"><?= e(t('إعادة ربط')) ?></button><?php endif; ?>
-            </form>
-          <?php endforeach; ?>
-        </div>
-      </div>
     <?php endif; ?>
-    <?php
-    $key = ['facebook', 'instagram', 'whatsapp', 'tiktok', 'googlebusiness', 'youtube', 'linkedin'];
-    $missing = array_values(array_filter($key, function ($p) use ($byPlat) { return empty($byPlat[$p]); }));
-    if ($accounts && $missing && can('accounts.manage')): ?>
-      <div class="rounded-2xl border border-dashed border-ink-200 p-4 mb-5 flex flex-wrap items-center gap-2">
-        <span class="text-sm text-ink-600 me-2"><?= e(t('منصات مهمة لسه مش مربوطة:')) ?></span>
+
+    <?php if ($bad): ?>
+      <section class="rounded-2xl border border-red-200 bg-red-50 p-4 mb-5" aria-labelledby="accBadH">
+        <h2 id="accBadH" class="font-bold text-red-800"><?= e(t('حسابات متوقفة: %s. لا يعمل عليها النشر ولا الرسائل.', $bad)) ?></h2>
+        <p class="text-sm text-red-700 mt-1"><?= e(t('يحدث هذا عند تغيير كلمة المرور أو انتهاء الصلاحية. إعادة الربط لا تحذف شيئًا.')) ?><?= $manage ? '' : ' ' . e(t('اطلب إعادة ربطها ممن يدير الحسابات في شركتك.')) ?></p>
+      </section>
+    <?php endif; ?>
+    <?php $missing = array_values(array_filter(['facebook', 'instagram', 'whatsapp', 'tiktok', 'googlebusiness', 'youtube', 'linkedin'], function ($p) use ($byPlat) { return empty($byPlat[$p]); }));
+    if ($accounts && $missing && $canAdd): ?>
+      <div class="rounded-2xl border border-dashed border-ink-200 p-4 mb-5 flex flex-wrap items-center gap-2" id="accMiss" data-k="acc-miss-<?= (int)ws('id') ?>" hidden>
+        <span class="text-sm text-ink-600 me-2"><?= e(t('منصات لم تربطها بعد:')) ?></span>
         <?php foreach ($missing as $p): ?>
-          <form method="post" class="contents" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($p) ?>"><?php if ($multi): ?><input type="hidden" name="conn" value="<?= (int)$z->connectionIds()[0] ?>"><?php endif; ?>
-            <button class="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-3 py-1.5 text-sm hover:border-brand-400 hover:shadow-sm transition"><?= platform_icon($p, 'w-4 h-4') ?><?= e(platform_label($p)) ?> <span class="text-brand-600">+</span></button>
-          </form>
+          <button type="button" class="chip" data-add="<?= e($p) ?>"><?= platform_icon($p, 'w-4 h-4') ?><?= e(platform_label($p)) ?></button>
         <?php endforeach; ?>
+        <button type="button" class="ms-auto text-sm text-ink-500 hover:text-ink-900 px-2 min-h-[40px]" data-miss-x><?= e(t('إخفاء')) ?></button>
       </div>
     <?php endif; ?>
 
-    <!-- أدوات البحث والفلترة -->
-    <div class="flex flex-wrap items-center gap-3 mb-4">
-      <div class="relative flex-1 min-w-[14rem]">
-        <svg class="w-4 h-4 text-ink-400 absolute top-1/2 -translate-y-1/2 start-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z"/></svg>
-        <input type="search" id="accSearch" class="input !mt-0 ps-9" placeholder="<?= e(t('دور على حساب بالاسم...')) ?>">
-      </div>
-      <div class="seg hidden" id="accStatus">
-        <a href="#" data-st="" class="on"><?= e(t('الكل')) ?></a>
-        <a href="#" data-st="ok"><?= e(t('شغالة')) ?></a>
-        <a href="#" data-st="bad"><?= e(t('محتاجة إعادة ربط')) ?><?= $bad ? ' (' . $bad . ')' : '' ?></a>
-      </div>
-      <button type="button" class="btn-primary" onclick="document.getElementById('addAcc').showModal()"><?= e(t('+ ربط حساب')) ?></button>
-    </div>
-    <script>document.querySelectorAll('.acc-sumcard').forEach(function (c) { c.addEventListener('click', function () { var a = document.querySelector('#accStatus a[data-st="' + c.dataset.stCard + '"]'); if (a) a.click();
-      document.querySelectorAll('.acc-sumcard').forEach(function (o) { var on = o === c; o.classList.toggle('ring-2', on); o.classList.toggle('ring-brand-500/15', on); o.classList.toggle('border-brand-400', on); o.classList.toggle('bg-brand-50', on); }); }); });</script>
+    <?php if (count($accounts) > 1): ?>
+    <div class="wsx-tools mb-4"><label class="wsx-q"><?= ui_icon('search', 'w-4 h-4') ?><span class="sr-only"><?= e(t('ابحث عن حساب بالاسم')) ?></span><input type="search" id="accSearch" placeholder="<?= e(t('ابحث عن حساب بالاسم')) ?>" autocomplete="off"></label></div>
+    <?php endif; ?>
     <?php if (count($byPlat) > 1): ?>
-      <div class="flex gap-2 overflow-x-auto pb-1 mb-5" id="accPlat" style="scrollbar-width:none">
-        <button type="button" data-pf="" class="chip on"><?= e(t('كل المنصات')) ?></button>
+      <div class="flex gap-2 overflow-x-auto pb-1 mb-5" id="accPlat" role="group" aria-label="<?= e(t('تصفية حسب المنصة')) ?>" style="scrollbar-width:none">
+        <button type="button" data-pf="" aria-pressed="true" class="chip on"><?= e(t('كل المنصات')) ?></button>
         <?php foreach ($byPlat as $pp => $n): ?>
-          <button type="button" data-pf="<?= e($pp) ?>" class="chip"><?= platform_icon($pp, 'w-4 h-4') ?><?= e(platform_label($pp)) ?> <span class="text-xs text-ink-400"><?= (int)$n ?></span></button>
+          <button type="button" data-pf="<?= e($pp) ?>" aria-pressed="false" class="chip"><?= platform_icon($pp, 'w-4 h-4') ?><?= e(platform_label($pp)) ?> <span class="text-xs text-ink-500"><?= (int)$n ?></span></button>
         <?php endforeach; ?>
       </div>
     <?php endif; ?>
 
     <?php if (!$accounts): ?>
-      <div class="card p-10 text-center">
-        <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-50 text-brand-700 flex items-center justify-center mb-4">
-          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1m1 3.7a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg>
-        </div>
-        <h2 class="text-lg font-semibold text-ink-900"><?= e(t('مفيش حسابات مربوطة لسه')) ?></h2>
-        <p class="text-sm text-ink-500 mt-1 mb-5"><?= e(t('اربط صفحات وحسابات الشركة عشان تقدر تنشر وترد على الرسائل من هنا.')) ?></p>
-        <button type="button" class="btn-primary" onclick="document.getElementById('addAcc').showModal()"><?= e(t('+ ربط حساب')) ?></button>
+      <div class="ds-state card p-10 text-center">
+        <span class="inline-grid place-items-center w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 mb-3"><?= ui_icon('link', 'w-6 h-6') ?></span>
+        <h2 class="text-lg font-bold text-ink-900"><?= e($limited ? t('لا توجد حسابات متاحة لك') : t('لا توجد حسابات مربوطة بعد')) ?></h2>
+        <p class="text-sm text-ink-500 mt-1"><?= e($limited ? t('الحسابات المسموحة لك لم تعد مربوطة. تواصل مع مالك الشركة.') : ($canAdd ? t('اربط صفحات الشركة وحساباتها لتنشر عليها وترد على رسائلها من هنا.') : t('اطلب ربط الحسابات ممن يدير الحسابات في شركتك.'))) ?></p>
+        <?php if ($canAdd): ?><button type="button" class="btn-primary mt-4" data-add><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('ربط حساب')) ?></button><?php endif; ?>
       </div>
     <?php endif; ?>
 
-    <!-- كروت الحسابات -->
     <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4" id="accGrid">
-      <?php foreach ($accounts as $a): $b = $isBad($a); $pl = (string)($a['platform'] ?? ''); $name = trim($a['displayName'] ?? $a['username'] ?? ''); $color = platform_icons()[$pl][0] ?? '#5C6862'; ?>
-        <div class="card overflow-hidden group transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-ink-900/5 acc-card"
-             data-name="<?= e(mb_strtolower($name . ' ' . ($a['username'] ?? ''))) ?>" data-pf="<?= e($pl) ?>" data-st="<?= $b ? 'bad' : 'ok' ?>">
-          <div class="h-1.5" style="background:<?= e($color === '#000000' ? '#424E48' : $color) ?>"></div>
-          <div class="p-5">
+      <?php foreach ($accounts as $a): $b = acc_is_bad($a); $pl = (string)($a['platform'] ?? ''); $aid = (string)($a['_id'] ?? ''); $name = acc_name($a); $un = ltrim(trim((string)($a['username'] ?? '')), '@');
+          $purl = preg_match('#^https://#i', (string)($a['profileUrl'] ?? '')) ? (string)$a['profileUrl'] : ''; ?>
+        <article class="card p-5 acc-card flex flex-col" data-name="<?= e(mb_strtolower($name . ' ' . $un . ' ' . $pl . ' ' . platform_label($pl))) ?>" data-pf="<?= e($pl) ?>" data-st="<?= $b ? 'bad' : 'ok' ?>" aria-label="<?= e(platform_label($pl) . ': ' . $name) ?>">
             <div class="flex items-start gap-3">
               <?= avatar_with_platform($a['profilePicture'] ?? null, $name, $pl, 'w-12 h-12') ?>
               <div class="flex-1 min-w-0">
-                <div class="font-semibold text-ink-900 truncate"><?= e($name) ?></div>
-                <div class="text-xs text-ink-500 truncate"><?= e(platform_label($pl)) ?><?php if (!empty($a['username']) && trim($a['username']) !== $name): ?> · <span dir="ltr">@<?= e(trim($a['username'])) ?></span><?php endif; ?></div>
+                <h2 class="font-semibold text-ink-900 truncate" title="<?= e($name) ?>"><?= e($name) ?></h2>
+                <div class="text-xs text-ink-500 truncate"><?= e(platform_label($pl)) ?><?php if ($un !== '' && $un !== $name): ?> · <span dir="ltr">@<?= e($un) ?></span><?php endif; ?></div>
               </div>
-              <span class="inline-flex items-center gap-1.5 text-xs rounded-full px-2 py-1 whitespace-nowrap <?= $b ? 'bg-red-50 text-red-700' : 'bg-lime-50 text-lime-700' ?>">
-                <span class="w-1.5 h-1.5 rounded-full <?= $b ? 'bg-red-500' : 'bg-lime-500' ?>"></span><?= e($b ? t('محتاج إعادة ربط') : t('شغال')) ?>
-              </span>
+              <span class="text-xs font-semibold rounded-full px-2 py-1 whitespace-nowrap <?= $b ? 'bg-red-50 text-red-700' : 'bg-lime-50 text-lime-700' ?>"><?= e($b ? t('متوقف') : t('يعمل')) ?></span>
             </div>
-            <div class="flex flex-wrap gap-2 mt-4 text-xs text-ink-500">
-              <?php if (isset($a['followersCount'])): ?><span class="badge"><?= e(t('%s متابع', number_format((int)$a['followersCount']))) ?></span><?php endif; ?>
+            <?php if (isset($a['followersCount']) || ($multi && !empty($a['_connection']))): ?><div class="flex flex-wrap gap-2 mt-4 text-xs text-ink-500">
+              <?php if (isset($a['followersCount'])): ?><span class="badge"><?= e(t('المتابعون: %s', number_format((int)$a['followersCount']))) ?></span><?php endif; ?>
               <?php if ($multi && !empty($a['_connection'])): ?><span class="badge"><?= e($a['_connection']) ?></span><?php endif; ?>
-            </div>
-            <?php if (!$b && $pl === 'linkedin'): ?><p class="mt-3 text-[11px] leading-5 text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5"><?= e(t('لينكدإن لا يسمح بقراءة الرسائل الخاصة لأي تطبيق خارجي. التعليقات تصل فقط إذا كان الحساب المربوط صفحة شركة (وليس بروفايل شخصي)، وقد تتأخر حتى 10-15 دقيقة.')) ?></p><?php endif; ?>
-            <div class="flex items-center gap-2 mt-4 pt-4 border-t border-ink-100">
-              <?php if (!$b && !in_array($pl, ['whatsapp', 'telegram', 'discord', 'slack', 'google', 'microsoft', 'googleanalytics', 'hubspot'], true)): ?><a class="btn-ghost !py-1.5 text-xs" href="<?= e(url('compose', ['dup_text' => '', 'dup_acc' => $a['_id']])) ?>"><?= e(t('انشر عليه')) ?></a><?php endif; ?>
-              <?php if (!$b && in_array($pl, ['facebook', 'instagram', 'whatsapp', 'telegram', 'twitter', 'tiktok', 'googlebusiness'], true)): ?><a class="btn-ghost !py-1.5 text-xs" href="<?= e(url('inbox', ['acct' => $a['_id']])) ?>"><?= e(t('رسايله')) ?></a><?php endif; ?>
-              <?php if (!$b && $pl === 'linkedin'): ?><a class="btn-ghost !py-1.5 text-xs" href="<?= e(url('comments', ['acct' => $a['_id']])) ?>"><?= e(t('تعليقاته')) ?></a><?php endif; ?>
-              <?php if (!empty($a['profileUrl'])): ?><a class="btn-ghost !py-1.5 text-xs" href="<?= e($a['profileUrl']) ?>" target="_blank" rel="noopener" title="<?= e(t('فتح الصفحة ↗')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"/></svg></a><?php endif; ?>
-              <?php if ($b && in_array($pl, $connectable, true)): ?>
-                <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($pl) ?>"><?php if ($multi && !empty($a['_connectionId'])): ?><input type="hidden" name="conn" value="<?= (int)$a['_connectionId'] ?>"><?php endif; ?>
-                  <button class="btn-primary !py-1.5 text-xs"><?= e(t('إعادة ربط')) ?></button></form>
+            </div><?php endif; ?>
+            <?php if (!$b && $pl === 'linkedin'): ?><details class="mt-3 text-xs text-ink-600"><summary class="cursor-pointer font-semibold"><?= e(t('حدود لينكدإن')) ?></summary><p class="mt-1 leading-5"><?= e(t('لا يسمح لينكدإن لأي تطبيق خارجي بقراءة الرسائل الخاصة. وتصل التعليقات لصفحات الشركات فقط لا للحسابات الشخصية، وقد تتأخر 10 إلى 15 دقيقة.')) ?></p></details><?php endif; ?>
+            <div class="flex flex-wrap items-center gap-2 mt-auto pt-4">
+              <?php if ($b): $reForm($a); else: ?>
+              <?php if (in_array($pl, $social, true) && can('posts.create')): ?><a class="btn-ghost" href="<?= e(url('compose', ['dup_text' => '', 'dup_acc' => $aid])) ?>"><?= e(t('نشر')) ?></a><?php endif; ?>
+              <?php if (in_array($pl, ['facebook', 'instagram', 'whatsapp', 'telegram', 'twitter', 'tiktok', 'googlebusiness'], true) && can('inbox.reply')): ?><a class="btn-ghost" href="<?= e(url('inbox', ['acct' => $aid])) ?>"><?= e(t('الرسائل')) ?></a><?php endif; ?>
+              <?php if ($pl === 'linkedin' && can('comments.reply')): ?><a class="btn-ghost" href="<?= e(url('comments', ['acct' => $aid])) ?>"><?= e(t('التعليقات')) ?></a><?php endif; ?>
               <?php endif; ?>
-              <?php if (can('accounts.manage')): ?>
-                <form method="post" class="ms-auto" data-confirm="<?= e(t('فصل الحساب ده؟ مش هتقدر تنشر عليه لحد ما تربطه تاني.')) ?>"><?= csrf_field() ?>
-                  <input type="hidden" name="action" value="disconnect"><input type="hidden" name="id" value="<?= e($a['_id']) ?>">
-                  <button class="text-xs text-ink-400 hover:text-red-600 px-2 py-1.5 rounded-lg hover:bg-red-50 transition"><?= e(t('فصل')) ?></button></form>
+              <?php if ($purl !== ''): ?><a class="btn-ghost" href="<?= e($purl) ?>" target="_blank" rel="noopener noreferrer" title="<?= e(t('فتح الحساب على المنصة')) ?>" aria-label="<?= e(t('فتح %s على المنصة في نافذة جديدة', $name)) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a><?php endif; ?>
+              <?php if ($manage): ?>
+                <form method="post" class="ms-auto" data-confirm="<?= e(t('فصل %s؟ لن يُنشر ما جُدول عليه، وتتوقف رسائله وتعليقاته هنا حتى تربطه من جديد.', $name)) ?>"><?= csrf_field() ?>
+                  <input type="hidden" name="action" value="disconnect"><input type="hidden" name="id" value="<?= e($aid) ?>">
+                  <button class="text-sm text-ink-600 hover:text-red-700 px-2.5 min-h-[40px] rounded-lg hover:bg-red-50" aria-label="<?= e(t('فصل %s', $name)) ?>"><?= e(t('فصل')) ?></button></form>
               <?php endif; ?>
             </div>
-          </div>
-        </div>
+        </article>
       <?php endforeach; ?>
     </div>
-    <p id="accNone" class="hidden text-center text-sm text-ink-500 py-10"><?= e(t('مفيش حسابات بالبحث ده.')) ?></p>
+    <p id="accNone" role="status" class="ds-state card p-8 text-center text-sm text-ink-500" hidden><?= e(t('لا توجد حسابات تطابق البحث.')) ?></p>
 
-    <!-- نافذة ربط حساب -->
-    <dialog id="addAcc" class="w-[min(820px,95vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-black/50">
-      <div class="flex items-center justify-between px-6 h-14 border-b border-ink-200">
-        <b class="text-ink-900"><?= e(t('اربط حساب جديد')) ?></b>
-        <button type="button" onclick="this.closest('dialog').close()" class="p-2 rounded-lg hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>">✕</button>
-      </div>
+    <?php if ($canAdd && $z): ?>
+    <dialog id="addAcc" class="wsx-dlg" style="width:min(820px,95vw)" aria-labelledby="addAccH">
       <div class="p-6">
-        <p class="text-sm text-ink-500 mb-5"><?= e(t('اختار المنصة. هتتنقل لصفحتها، تسجل دخول وتوافق، وبعدها هترجع هنا تلقائياً.')) ?></p>
+        <button type="button" class="wsx-x" data-x aria-label="<?= e(t('إغلاق')) ?>">✕</button>
+        <h2 id="addAccH" class="font-bold text-ink-900"><?= e(t('ربط حساب جديد')) ?></h2>
+        <p class="text-sm text-ink-500 mt-1 mb-4"><?= e(t('اختر المنصة، وسجّل الدخول في صفحتها ووافق على الصلاحيات، ثم تعود إلى هنا. قد تطلب المنصة اختيار الصفحة أو حساب الإعلانات.')) ?></p>
         <?php if ($multi): ?>
-          <label class="block mb-5 max-w-sm"><span class="label"><?= e(t('اربطه على أنهي اتصال؟')) ?></span>
+          <label class="block mb-4 max-w-sm"><span class="label"><?= e(t('الاتصال الذي يُربط عليه الحساب')) ?></span>
             <select id="connPick" class="input"><?php foreach ($z->connectionIds() as $cid): ?><option value="<?= (int)$cid ?>"><?= e($z->label($cid)) ?></option><?php endforeach; ?></select></label>
         <?php endif; ?>
-        <?php $cat = connect_catalog(); ?>
-        <input type="search" id="connQ" class="input !mt-0 mb-4" placeholder="<?= e(t('دوّر على منصة… (فيسبوك، Shopify، واتساب)')) ?>" autocomplete="off">
-        <div class="flex gap-1 border-b border-ink-200 mb-5 overflow-x-auto" style="scrollbar-width:none" id="connTabs">
+        <label class="wsx-q mb-3"><?= ui_icon('search', 'w-4 h-4') ?><span class="sr-only"><?= e(t('ابحث عن منصة')) ?></span><input type="search" id="connQ" placeholder="<?= e(t('ابحث عن منصة')) ?>" autocomplete="off"></label>
+        <div class="ui-tabs" id="connTabs" role="tablist" aria-label="<?= e(t('أنواع المنصات')) ?>">
           <?php $first = true; foreach ($cat as $gk => [$gl, $items]): ?>
-            <button type="button" data-tab="<?= e($gk) ?>" class="whitespace-nowrap px-3 py-2 text-sm border-b-2 -mb-px <?= $first ? 'border-brand-600 text-brand-700 font-medium' : 'border-transparent text-ink-500 hover:text-ink-900' ?>"><?= e($gl) ?> <span class="text-xs text-ink-400"><?= count($items) ?></span></button>
+            <button type="button" role="tab" id="cnt-<?= e($gk) ?>" aria-controls="cnp-<?= e($gk) ?>" aria-selected="<?= $first ? 'true' : 'false' ?>" tabindex="<?= $first ? 0 : -1 ?>"><?= e($gl) ?></button>
           <?php $first = false; endforeach; ?>
         </div>
         <?php $first = true; foreach ($cat as $gk => [$gl, $items]): ?>
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 <?= $first ? '' : 'hidden' ?>" data-panel="<?= e($gk) ?>">
-            <?php foreach ($items as $p => $it): $col = platform_icons()[$p][0] ?? '#5C6862'; $needsInput = !empty($it['field']) || $it['mode'] === 'apikey'; $have = (int)($byPlat[$p] ?? 0); ?>
-              <form method="post" data-no-ajax class="conn-it contents" data-q="<?= e(mb_strtolower($p . ' ' . platform_label($p))) ?>" data-have="<?= $have ?>"><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($p) ?>">
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 conn-panel <?= $first ? '' : 'hidden' ?>" role="tabpanel" id="cnp-<?= e($gk) ?>" aria-labelledby="cnt-<?= e($gk) ?>">
+            <?php foreach ($items as $p => $it): $needsInput = !empty($it['field']) || $it['mode'] === 'apikey'; $have = (int)($byPlat[$p] ?? 0); ?>
+              <form method="post" data-no-ajax class="conn-it min-w-0" data-p="<?= e($p) ?>" data-q="<?= e(mb_strtolower($p . ' ' . platform_label($p))) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($p) ?>">
                 <?php if ($multi): ?><input type="hidden" name="conn" class="connField" value="<?= (int)$z->connectionIds()[0] ?>"><?php endif; ?>
                 <?php if ($needsInput): ?>
-                  <details class="rounded-xl border border-ink-200 hover:shadow-md transition">
-                    <summary class="flex flex-col items-center gap-2 py-4 text-sm text-ink-700 cursor-pointer"><?= platform_icon($p, 'w-8 h-8') ?><span><?= e(platform_label($p)) ?></span></summary>
+                  <details class="rounded-xl border border-ink-200">
+                    <summary class="flex flex-col items-center gap-2 py-4 text-sm text-ink-700 cursor-pointer list-none"><?= platform_icon($p, 'w-8 h-8') ?><span><?= e(platform_label($p)) ?></span></summary>
                     <div class="px-3 pb-3 space-y-2">
-                      <?php if (($it['field'] ?? '') === 'shop'): ?><input name="shop" class="input !mt-0 text-xs" dir="ltr" placeholder="mystore.myshopify.com" required aria-label="<?= e(t('رابط المتجر')) ?>">
-                      <?php else: ?><input name="api_key" type="password" class="input !mt-0 text-xs" dir="ltr" placeholder="API Key" required aria-label="API Key"><?php endif; ?>
-                      <button class="btn-primary w-full !py-1.5 text-xs"><?= e(t('ربط')) ?></button>
+                      <?php if (($it['field'] ?? '') === 'shop'): ?><input name="shop" class="input !mt-0" dir="ltr" placeholder="mystore.myshopify.com" required maxlength="120" aria-label="<?= e(t('عنوان متجر Shopify')) ?>">
+                      <?php else: ?><input name="api_key" type="password" class="input !mt-0" dir="ltr" placeholder="API Key" required maxlength="400" autocomplete="off" aria-label="API Key"><?php endif; ?>
+                      <button class="btn-primary w-full"><?= e(t('ربط')) ?></button>
                     </div>
                   </details>
                 <?php else: ?>
-                  <button class="w-full flex flex-col items-center gap-2 rounded-xl border border-ink-200 py-4 text-sm text-ink-700 hover:-translate-y-0.5 hover:shadow-md transition" style="--c:<?= e($col) ?>" onmouseover="this.style.borderColor=this.style.getPropertyValue('--c')" onmouseout="this.style.borderColor=''">
+                  <button class="w-full h-full flex flex-col items-center gap-2 rounded-xl border border-ink-200 hover:border-brand-500 py-4 text-sm text-ink-700 transition">
                     <?= platform_icon($p, 'w-8 h-8') ?><span class="text-center leading-tight px-1"><?= e(platform_label($p)) ?></span>
-                    <?php if ($have): ?><span class="text-[10px] rounded-full bg-lime-50 text-lime-700 px-2 py-0.5"><?= e(t('مربوط %s', $have)) ?></span><?php endif; ?>
+                    <?php if ($have): ?><span class="text-xs text-lime-700"><?= e(t('المربوط: %s', $have)) ?></span><?php endif; ?>
                   </button>
                 <?php endif; ?>
               </form>
             <?php endforeach; ?>
           </div>
         <?php $first = false; endforeach; ?>
-        <p id="connNone" class="hidden text-center text-sm text-ink-500 py-6"><?= e(t('مفيش منصة بالاسم ده.')) ?></p>
-        <p class="text-xs text-ink-400 mt-5"><?= e(t('بعض المنصات بتطلب خطوة اختيار (زي اختيار الصفحة أو حساب الإعلانات) قبل ما ترجع هنا.')) ?></p>
+        <p id="connNone" role="status" class="text-center text-sm text-ink-500 py-6" hidden><?= e(t('لا توجد منصة بهذا الاسم.')) ?></p>
       </div>
     </dialog>
+    <?php endif; ?>
 
     <script>
     (function () {
-      var q = document.getElementById('accSearch'), st = '', pf = '';
+      var $ = function (i) { return document.getElementById(i); }, all = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+      var q = $('accSearch'), st = '', pf = '';
       function apply() {
-        var term = (q.value || '').trim().toLowerCase(), shown = 0;
-        document.querySelectorAll('.acc-card').forEach(function (c) {
-          var ok = (!term || c.dataset.name.indexOf(term) > -1) && (!st || c.dataset.st === st) && (!pf || c.dataset.pf === pf);
-          c.classList.toggle('hidden', !ok); if (ok) shown++;
-        });
-        var none = document.getElementById('accNone'); if (none) none.classList.toggle('hidden', shown > 0 || !document.querySelector('.acc-card'));
+        var term = q ? q.value.trim().toLowerCase() : '', shown = 0, cards = all('.acc-card');
+        cards.forEach(function (c) { var ok = (!term || c.dataset.name.indexOf(term) > -1) && (!st || c.dataset.st === st) && (!pf || c.dataset.pf === pf); c.classList.toggle('hidden', !ok); if (ok) shown++; });
+        $('accNone').hidden = shown > 0 || !cards.length;
       }
+      function press(list, b) { list.forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); }
       if (q) q.addEventListener('input', apply);
-      document.querySelectorAll('#accStatus a').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); st = a.dataset.st; document.querySelectorAll('#accStatus a').forEach(function (x) { x.classList.toggle('on', x === a); }); apply(); }); });
-      document.querySelectorAll('#accPlat .chip').forEach(function (b) { b.addEventListener('click', function () { pf = b.dataset.pf; document.querySelectorAll('#accPlat .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); apply(); }); });
-      document.querySelectorAll('#connTabs [data-tab]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          document.querySelectorAll('#connTabs [data-tab]').forEach(function (x) { var on = x === b; x.classList.toggle('border-brand-600', on); x.classList.toggle('text-brand-700', on); x.classList.toggle('font-medium', on); x.classList.toggle('border-transparent', !on); x.classList.toggle('text-ink-500', !on); });
-          document.querySelectorAll('[data-panel]').forEach(function (p) { p.classList.toggle('hidden', p.dataset.panel !== b.dataset.tab); });
-        });
-      });
-      // بحث في كل المنصات (بيعرض كل التبويبات وقت البحث)
-      var cq = document.getElementById('connQ');
-      if (cq) cq.addEventListener('input', function () {
-        var s = cq.value.trim().toLowerCase(), n = 0;
-        document.getElementById('connTabs').style.display = s ? 'none' : '';
-        document.querySelectorAll('[data-panel]').forEach(function (p) {
-          var any = false;
-          p.querySelectorAll('.conn-it').forEach(function (f) { var ok = !s || f.dataset.q.indexOf(s) > -1; Array.prototype.forEach.call(f.children, function (c) { if (c.tagName !== 'INPUT') c.style.display = ok ? '' : 'none'; }); if (ok) { any = true; n++; } });
-          p.classList.toggle('hidden', s ? !any : p.dataset.panel !== (document.querySelector('#connTabs .border-brand-600') || {}).dataset.tab);
-        });
-        document.getElementById('connNone').classList.toggle('hidden', n > 0);
-      });
-      document.getElementById('addAcc').addEventListener('close', function () { if (cq && cq.value) { cq.value = ''; cq.dispatchEvent(new Event('input')); } });
-      document.getElementById('addAcc').addEventListener('click', function (e) { if (e.target === this) this.close(); });
-      document.addEventListener('keydown', function (e) { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q && q.focus(); } });
-      var pick = document.getElementById('connPick');
-      if (pick) pick.addEventListener('change', function () { document.querySelectorAll('.connField').forEach(function (i) { i.value = pick.value; }); });
-      <?php if (isset($_GET['connected'])): ?>history.replaceState(null, '', location.href.replace(/&connected=1/, ''));<?php endif; ?>
+      var ks = all('#accKpi [data-st]'); ks.forEach(function (b) { b.addEventListener('click', function () { st = b.dataset.st; press(ks, b); apply(); }); });
+      var ps = all('#accPlat .chip'); ps.forEach(function (b) { b.addEventListener('click', function () { pf = b.dataset.pf; press(ps, b); apply(); }); });
+      document.addEventListener('keydown', function (e) { if (e.key === '/' && q && !document.querySelector('dialog[open]') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); q.focus(); } });
+      var ms = $('accMiss'); if (ms) { var off = null; try { off = localStorage.getItem(ms.dataset.k); } catch (e) {} ms.hidden = !!off; ms.querySelector('[data-miss-x]').addEventListener('click', function () { ms.hidden = true; try { localStorage.setItem(ms.dataset.k, '1'); } catch (e) {} }); }
+      <?php if ($fresh): ?>(function () { var u = new URL(location.href); ['connected', 'refresh', 'error', 'error_description', 'platform', 'accountId', 'username', 'profileId'].forEach(function (k) { u.searchParams.delete(k); }); history.replaceState(null, '', u); })();<?php endif; ?>
+      var dl = $('addAcc'); if (!dl) return;
+      var cq = $('connQ'), tabs = all('#connTabs [role=tab]'), cur = tabs[0];
+      function show() {
+        var s = cq.value.trim().toLowerCase(), n = 0; $('connTabs').style.display = s ? 'none' : '';
+        all('.conn-panel').forEach(function (p) { var any = false; all('.conn-it', p).forEach(function (f) { var ok = !s || f.dataset.q.indexOf(s) > -1; f.classList.toggle('hidden', !ok); if (ok) { any = true; n++; } }); p.classList.toggle('hidden', s ? !any : p.id !== cur.getAttribute('aria-controls')); });
+        $('connNone').hidden = n > 0;
+      }
+      function pick(b, focus) { cur = b; tabs.forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); x.tabIndex = x === b ? 0 : -1; }); show(); if (focus) b.focus(); }
+      tabs.forEach(function (b, i) { b.addEventListener('click', function () { pick(b); }); b.addEventListener('keydown', function (e) { var r = document.dir === 'rtl' ? -1 : 1, d = { ArrowRight: r, ArrowLeft: -r }[e.key]; if (!d) return; e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length], true); }); });
+      cq.addEventListener('input', show);
+      dl.addEventListener('close', function () { cq.value = ''; show(); });
+      dl.addEventListener('mousedown', function (e) { if (e.target === dl) dl.close(); });
+      dl.querySelector('[data-x]').addEventListener('click', function () { dl.close(); });
+      all('[data-add]').forEach(function (b) { b.addEventListener('click', function () { dl.showModal(); if (b.dataset.add) { var f = dl.querySelector('[data-p="' + b.dataset.add + '"]'); if (f) { pick($(f.closest('.conn-panel').getAttribute('aria-labelledby'))); var t = f.querySelector('button,summary'); t && t.focus(); } } else cq.focus(); }); });
+      var pk = $('connPick'); if (pk) pk.addEventListener('change', function () { all('.connField').forEach(function (i) { i.value = pk.value; }); });
     })();
     </script>
     <?php
-});
+}, ['hideTitle' => true]);

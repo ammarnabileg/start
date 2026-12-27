@@ -6,31 +6,62 @@ $metrics = rp_goal_metrics();
 $tz = rp_tz($wid);
 $now = new DateTime('now', new DateTimeZone($tz));
 $thisMonth = $now->format('Y-m');
-$month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($_GET['m'] ?? '')) ? (string)$_GET['m'] : $thisMonth;
+// نطاق معقول للتصفح: سنتان للخلف وسنة للأمام
+$minMonth = (clone $now)->modify('first day of this month')->modify('-24 months')->format('Y-m');
+$maxMonth = (clone $now)->modify('first day of this month')->modify('+12 months')->format('Y-m');
+$pick = function ($m) use ($thisMonth, $minMonth, $maxMonth) {
+    return is_string($m) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) && $m >= $minMonth && $m <= $maxMonth ? $m : $thisMonth;
+};
+$month = $pick($_GET['m'] ?? '');
+$nf = function ($v) { return rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.'); };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $m = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string)($_POST['month'] ?? '')) ? (string)$_POST['month'] : $thisMonth;
+    $m = $pick($_POST['month'] ?? '');
     if (!$canManage) {
         flash('error', t('مالكش صلاحية تعدل الأهداف.'));
         redirect(url('goals', ['m' => $m]));
     }
+    if ($m < $thisMonth) { // تعديل هدف شهر انتهى يغيّر سجله بأثر رجعي
+        flash('error', t('هذا الشهر انتهى، ولا يمكن تعديل أهدافه.'));
+        redirect(url('goals', ['m' => $m]));
+    }
+    // نتحقق من كل الخانات أولًا: قيمة خاطئة كانت تحذف الهدف بصمت
+    $in = (array)($_POST['target'] ?? []); $new = []; $bad = [];
+    foreach ($metrics as $k => $mt) {
+        $v = strtr(trim(is_string($in[$k] ?? null) ? $in[$k] : ''), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => '', ',' => '', ' ' => '']);
+        if ($v === '') { $new[$k] = null; continue; }
+        if (!is_numeric($v) || (float)$v <= 0 || (float)$v > 1e12 || ($k !== 'response' && floor((float)$v) != (float)$v)) { $bad[] = $mt['label']; continue; }
+        $new[$k] = (float)$v;
+    }
+    if ($bad) {
+        $_SESSION['goals_old'] = ['m' => $m, 'v' => array_map('strval', array_filter($in, 'is_scalar'))];
+        flash('error', t('لم يُحفظ شيء. اكتب رقمًا صحيحًا أكبر من صفر في: %s', implode(is_rtl() ? '، ' : ', ', $bad)));
+        redirect(url('goals', ['m' => $m]));
+    }
+    $old = rp_goals($wid, $m); $log = [];
     $ins = db()->prepare("INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE target = VALUES(target), updated_at = NOW()");
     $del = db()->prepare("DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = ?");
-    foreach ($metrics as $k => $_) {
-        $v = trim((string)($_POST['target'][$k] ?? ''));
-        if ($v === '' || !is_numeric($v) || (float)$v <= 0) {
-            $del->execute([$wid, $m, $k]);
-        } else {
-            $ins->execute([$wid, $m, $k, min(1e12, (float)$v)]);
+    db()->beginTransaction();
+    try {
+        foreach ($new as $k => $v) {
+            $was = isset($old[$k]) ? (float)$old[$k]['target'] : null;
+            if ($v === $was) continue;
+            if ($v === null) $del->execute([$wid, $m, $k]); else $ins->execute([$wid, $m, $k, $v]);
+            $log[] = $k . ': ' . ($was === null ? '-' : $nf($was)) . ' → ' . ($v === null ? '-' : $nf($v));
         }
+        db()->commit();
+    } catch (Throwable $e) {
+        db()->rollBack();
+        flash('error', t('تعذّر حفظ الأهداف. أعد المحاولة.'));
+        redirect(url('goals', ['m' => $m]));
     }
-    log_activity('goals.update', $m);
-    flash('success', t('اتحفظ.'));
+    if ($log) log_activity('goals.update', $m . ' | ' . implode('; ', $log));
+    flash('success', $log ? t('حُفظت أهداف الشهر.') : t('لا تغييرات لحفظها.'));
     redirect(url('goals', ['m' => $m]));
 }
 
-$goals = rp_goals($wid, $month);
+$goals = array_intersect_key(rp_goals($wid, $month), $metrics); // مقياس غير معروف (أُضيف من أداة خارجية) لا يدخل في العدد
 $hasApi = (bool)rp_clients($wid);
 $act = null;
 $fxd = getenv('UI_FIXTURES'); $fx = $fxd && is_file($fxd . '/goals.json') ? json_decode((string)file_get_contents($fxd . '/goals.json'), true) : null;
@@ -38,140 +69,138 @@ if ($fx && $month === $thisMonth) { $hasApi = true; $act = ['values' => $fx['val
 elseif ($hasApi && $month <= $thisMonth && $goals) {
     $act = rp_month_actuals($wid, $month);
 }
+// شهر سابق تعذّر جلب أرقامه الآن: نستعمل النتيجة المحفوظة
+foreach ($goals as $k => $g) if (($act['values'][$k] ?? null) === null && $g['achieved'] !== null && $month < $thisMonth) $act['values'][$k] = (float)$g['achieved'];
 // الشهر اللي قبله: أهدافه ونتيجته - للاقتراحات في الفورم
-$prevMonth = date('Y-m', strtotime($month . '-01 -1 month'));
-$prevGoals = rp_goals($wid, $prevMonth);
+$prevGoals = array_intersect_key(rp_goals($wid, date('Y-m', strtotime($month . '-01 -1 month'))), $metrics);
+$oldIn = $_SESSION['goals_old'] ?? null; unset($_SESSION['goals_old']);
+$oldIn = is_array($oldIn) && ($oldIn['m'] ?? '') === $month ? $oldIn['v'] : null;
 
-// السجل: آخر 6 شهور قبل الشهر ده اللي فيها أهداف. الشهور اللي خلصت بنحفظ نتيجتها مرة واحدة.
-$history = [];
-$st = db()->prepare("SELECT DISTINCT month FROM report_goals WHERE workspace_id = ? AND month < ? ORDER BY month DESC LIMIT 6");
+// السجل: آخر 6 شهور قبل الشهر ده اللي فيها أهداف. النتيجة تُحفظ مرة واحدة بعد أن تستقر أرقام المنصات
+$history = []; $fetches = 0;
+$st = db()->prepare("SELECT DISTINCT month FROM report_goals WHERE workspace_id = ? AND month < ? ORDER BY month DESC LIMIT 7");
 $st->execute([$wid, $thisMonth]);
-$upd = db()->prepare("UPDATE report_goals SET achieved = ? WHERE workspace_id = ? AND month = ? AND metric = ?");
-foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $hm) {
-    $g = rp_goals($wid, $hm);
+$hMonths = $st->fetchAll(PDO::FETCH_COLUMN);
+$moreHist = count($hMonths) > 6;
+$upd = db()->prepare("UPDATE report_goals SET achieved = ? WHERE workspace_id = ? AND month = ? AND metric = ? AND achieved IS NULL");
+foreach (array_slice($hMonths, 0, 6) as $hm) {
+    $g = array_intersect_key(rp_goals($wid, $hm), $metrics);
     $missing = array_filter($g, function ($r) { return $r['achieved'] === null; });
-    if ($missing && $hasApi) {
-        $a = rp_month_actuals($wid, $hm);
-        foreach ($missing as $k => $r) {
-            $v = $a['values'][$k] ?? null;
-            if ($v !== null && !isset($a['errors'][$k === 'response' ? 'response' : ($k === 'followers' ? 'followers' : 'daily')])) {
-                $upd->execute([$v, $wid, $hm, $k]);
-                $g[$k]['achieved'] = $v;
-            }
-        }
+    $settled = strtotime($now->format('Y-m-d')) >= strtotime($hm . '-01 +1 month') + 3 * 86400;
+    if ($missing && $hasApi && $settled && $fetches < 2) { // شهران كحد أقصى في الفتحة الواحدة حتى لا تتأخر الصفحة
+        $fetches++;
+        $a = $hm === $month && $act && empty($act['errors']) ? $act : rp_month_actuals($wid, $hm);
+        foreach ($missing as $k => $r) if (($v = $a['values'][$k] ?? null) !== null) { $upd->execute([$v, $wid, $hm, $k]); $g[$k]['achieved'] = $v; }
     }
-    $history[$hm] = $g;
+    if ($g) $history[$hm] = ['g' => $g, 'settled' => $settled];
 }
 
-render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $goals, $act, $month, $thisMonth, $now, $history, $canManage, $hasApi, $prevGoals) {
-    $mLabel = function ($m) { return date('m/Y', strtotime($m . '-01')); };
+render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $goals, $act, $month, $thisMonth, $minMonth, $maxMonth, $now, $history, $moreHist, $canManage, $hasApi, $prevGoals, $oldIn, $nf) {
+    $mLabel = function ($m) { $d = new DateTime($m . '-01'); return (function_exists('fmt_date_loc') && is_rtl() ? fmt_date_loc($d, 'F') : $d->format('F')) . ' ' . $d->format('Y'); };
     $daysIn = (int)date('t', strtotime($month . '-01'));
-    $day = $month === $thisMonth ? (int)$now->format('j') : ($month < $thisMonth ? $daysIn : 0);
-    $elapsed = $daysIn ? $day / $daysIn : 0;
+    $day = (int)$now->format('j');
+    // الجزء المنقضي بالساعة: احتساب اليوم الجاري كاملًا كان يُظهر الهدف «متأخرًا» كل صباح
+    $elapsed = $month === $thisMonth ? ($day - 1 + ((int)$now->format('G') * 60 + (int)$now->format('i')) / 1440) / $daysIn : ($month < $thisMonth ? 1.0 : 0.0);
+    if ($month === $thisMonth) $elapsed = max(0.0001, min(0.9999, $elapsed));
     $prevM = date('Y-m', strtotime($month . '-01 -1 month'));
     $nextM = date('Y-m', strtotime($month . '-01 +1 month'));
-    $fmtVal = function ($k, $v) { return $v === null ? '-' : ($k === 'response' ? t('%s دقيقة', an_num($v)) : an_num($v)); };
+    $fmtVal = function ($k, $v) { return $v === null ? '-' : ($k === 'response' ? an_duration((float)$v * 60) : an_num($v)); };
+    $errOf = function ($k) use ($act) { return $act['errors'][$k === 'response' ? 'response' : ($k === 'followers' ? 'followers' : 'daily')] ?? null; };
+    $editable = $canManage && $month >= $thisMonth;
+    $states = []; $sum = ['hit' => 0, 'ok' => 0, 'late' => 0, 'nodata' => 0];
+    foreach ($goals as $k => $g) {
+        $v = $act['values'][$k] ?? null;
+        $states[$k] = rp_goal_state($metrics[$k]['lower'], (float)$g['target'], $v === null ? null : (float)$v, $elapsed);
+        $b = ['hit' => 'hit', 'ok' => 'ok', 'late' => 'late', 'miss' => 'late', 'nodata' => 'nodata'][$states[$k]] ?? null;
+        if ($b) $sum[$b]++;
+    }
+    $names = ['soon' => [t('لم يبدأ بعد'), 'badge', 'bg-ink-300'], 'nodata' => [t('لا توجد بيانات'), 'badge', 'bg-ink-300'], 'hit' => [t('تحقّق'), 'badge badge-green', 'bg-lime-500'],
+        'ok' => [t('على المسار'), 'badge badge-green', 'bg-brand-600'], 'late' => [t('متأخر'), 'badge bg-red-50 text-red-700', 'bg-amber-500'], 'miss' => [t('لم يتحقق'), 'badge bg-red-50 text-red-700', 'bg-amber-500']];
     ?>
     <div class="glx">
-    <div class="glx-bar">
-      <a class="btn-ghost" href="<?= e(url('goals', ['m' => $prevM])) ?>" aria-label="<?= e(t('الشهر السابق')) ?>"><?= is_rtl() ? '→' : '←' ?></a>
-      <span class="glx-m" dir="ltr"><?= e($mLabel($month)) ?></span>
-      <a class="btn-ghost" href="<?= e(url('goals', ['m' => $nextM])) ?>" aria-label="<?= e(t('الشهر التالي')) ?>"><?= is_rtl() ? '←' : '→' ?></a>
-      <?php if ($month !== $thisMonth): ?><a class="glx-now" href="<?= e(url('goals')) ?>"><?= e(t('الشهر الحالي')) ?></a><?php endif; ?>
-      <?php if ($month === $thisMonth): ?><span class="glx-day"><b><?= $day ?></b> / <?= $daysIn ?> <?= e(t('يوم')) ?><i style="width:<?= (int)round($elapsed*100) ?>%"></i></span><?php endif; ?>
-    </div>
+    <nav class="glx-bar" aria-label="<?= e(t('اختيار الشهر')) ?>">
+      <?php if ($prevM >= $minMonth): ?><a class="btn-ghost" href="<?= e(url('goals', ['m' => $prevM])) ?>" aria-label="<?= e(t('الشهر السابق')) ?>"><?= is_rtl() ? '→' : '←' ?></a><?php endif; ?>
+      <h2 class="glx-m"><?= e($mLabel($month)) ?></h2>
+      <?php if ($nextM <= $maxMonth): ?><a class="btn-ghost" href="<?= e(url('goals', ['m' => $nextM])) ?>" aria-label="<?= e(t('الشهر التالي')) ?>"><?= is_rtl() ? '←' : '→' ?></a><?php endif; ?>
+      <?php if ($month !== $thisMonth): ?><a class="glx-now" href="<?= e(url('goals')) ?>"><?= e(t('الشهر الحالي')) ?></a>
+      <?php else: ?><span class="glx-day"><?= e(t('اليوم %s من %s', $day, $daysIn)) ?><i style="width:<?= (int)round($elapsed * 100) ?>%"></i></span><?php endif; ?>
+    </nav>
 
+    <?php if (function_exists('acc_allowed') && acc_allowed() !== null): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('الأهداف وأرقامها على مستوى الشركة كلها، لا على حساباتك وحدها.')) ?></p><?php endif; ?>
     <?php if (!$hasApi): ?><div class="mb-5"><?php no_api_box(); ?></div><?php endif; ?>
 
-    <?php
-    // حالة كل هدف (نفس منطق الكروت تحت) للملخص
-    $sum = ['hit' => 0, 'ok' => 0, 'late' => 0];
-    foreach ($metrics as $k => $mt) {
-        if (!isset($goals[$k]) || $month > $thisMonth) continue;
-        $tg = (float)$goals[$k]['target']; $v = $act['values'][$k] ?? null; if ($v === null) continue;
-        if ($mt['lower']) { $v <= $tg ? ($month < $thisMonth ? $sum['hit']++ : $sum['ok']++) : $sum['late']++; continue; } // شهر خلص وتحقق = «اتحقق»
-        if ($v >= $tg) $sum['hit']++; elseif ($v >= $tg * $elapsed * 0.95) $sum['ok']++; else $sum['late']++;
-    }
-    $totG = count($goals);
-    ?>
     <?php if ($goals && $month <= $thisMonth): ?>
-    <div class="wsx-kpis glx-k">
-      <div class="wsx-k"><div class="text-xs text-ink-500"><?= e(t('أهداف الشهر')) ?></div><div class="text-2xl font-bold text-ink-900 mt-1"><?= $totG ?></div></div>
-      <div class="wsx-k glx-hit"><div class="text-xs text-ink-500"><?= e(t('تحقّقت')) ?></div><div class="text-2xl font-bold text-lime-700 mt-1"><?= $sum['hit'] ?></div></div>
-      <div class="wsx-k glx-ok"><div class="text-xs text-ink-500"><?= e(t('على المسار')) ?></div><div class="text-2xl font-bold text-brand-700 mt-1"><?= $sum['ok'] ?></div></div>
-      <div class="wsx-k<?= $sum['late'] ? ' glx-late' : '' ?>"><div class="text-xs text-ink-500"><?= e($month < $thisMonth ? t('لم تتحقق') : t('متأخرة')) ?></div><div class="text-2xl font-bold mt-1 <?= $sum['late'] ? 'text-red-600' : 'text-ink-900' ?>"><?= $sum['late'] ?></div></div>
+    <div class="ui-kpis">
+      <div class="ui-kpi"><b><?= count($goals) ?></b><span><?= e(t('أهداف الشهر')) ?><?= $sum['nodata'] ? ' · ' . e(t('بلا بيانات: %s', $sum['nodata'])) : '' ?></span></div>
+      <div class="ui-kpi"><b class="!text-lime-700"><?= $sum['hit'] ?></b><span><?= e(t('تحقّقت')) ?></span></div>
+      <div class="ui-kpi"><b class="!text-brand-700"><?= $sum['ok'] ?></b><span><?= e(t('على المسار')) ?></span></div>
+      <div class="ui-kpi"><b class="<?= $sum['late'] ? '!text-red-600' : '' ?>"><?= $sum['late'] ?></b><span><?= e($month < $thisMonth ? t('لم تتحقق') : t('متأخرة')) ?></span></div>
     </div>
     <?php endif; ?>
     <div class="grid lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 space-y-3 glx-cards">
         <?php if (!$goals): ?>
-          <?= an_empty(t('لا توجد أهداف لهذا الشهر'), $canManage ? t('حدّد أرقامًا مستهدفة من النموذج المجاور.') : t('يستطيع صاحب الشركة تحديد أهداف الشهر.'), '🎯') ?>
+          <div class="ds-state"><div class="ds-state-ico"><?= ui_icon('target', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('لا توجد أهداف لهذا الشهر')) ?></div>
+            <div class="ds-state-text"><?= e($editable ? t('اكتب الأرقام المستهدفة في نموذج أهداف الشهر.') : ($month < $thisMonth ? t('هذا الشهر انتهى دون أهداف محددة.') : t('يستطيع صاحب الشركة تحديد أهداف الشهر.'))) ?></div></div>
         <?php endif; ?>
         <?php foreach ($metrics as $k => $mt): if (!isset($goals[$k])) continue;
             $target = (float)$goals[$k]['target'];
             $val = $act['values'][$k] ?? null;
-            $errKey = $k === 'response' ? 'response' : ($k === 'followers' ? 'followers' : 'daily');
-            $err = $act['errors'][$errKey] ?? null;
-            $pct = ($val !== null && $target > 0) ? ($mt['lower'] ? ($val <= $target ? 100 : $target / $val * 100) : $val / $target * 100) : 0;
-            if ($month > $thisMonth) { $status = ['badge', t('لم يبدأ بعد')]; }
-            elseif ($val === null) { $status = ['badge', t('لا توجد بيانات')]; }
-            elseif ($mt['lower']) { $status = $val <= $target ? ['badge badge-green', $month < $thisMonth ? t('تحقّق') : t('على المسار')] : ['badge bg-red-50 text-red-700', t('متأخر')]; }
-            else {
-                $expected = $target * $elapsed;
-                if ($val >= $target) $status = ['badge badge-green', t('تحقّق')];
-                elseif ($val >= $expected * 0.95) $status = ['badge badge-green', t('على المسار')];
-                else $status = ['badge bg-red-50 text-red-700', $month < $thisMonth ? t('لم يتحقق') : t('متأخر')];
-            }
+            $state = $states[$k]; [$stL, $stC, $barC] = $names[$state];
+            $err = $val === null ? $errOf($k) : null;
+            $pct = $val !== null && $target > 0 ? ($mt['lower'] ? ($val <= $target ? 100 : $target / $val * 100) : max(0, $val / $target * 100)) : 0;
+            $open = !$mt['lower'] && $month === $thisMonth && $val !== null;
             ?>
-          <div class="card p-5 glx-card">
+          <article class="card p-5 glx-card">
             <div class="flex items-center gap-3">
               <h3 class="font-semibold text-ink-900"><?= e($mt['label']) ?></h3>
-              <span class="<?= e($status[0]) ?> ms-auto"><?= e($status[1]) ?></span>
+              <span class="<?= e($stC) ?> ms-auto"><?= e($stL) ?></span>
             </div>
             <?php if ($err): ?>
-              <p class="text-sm text-ink-500 mt-2"><?= e($err) ?></p>
+              <p class="text-sm text-ink-500 mt-2"><?= e($err) ?> <?= e(t('الهدف: %s', $fmtVal($k, $target))) ?></p>
+            <?php elseif ($state === 'soon'): ?>
+              <p class="text-sm text-ink-600 mt-2"><?= e($mt['lower'] ? t('الهدف: أقل من %s', $fmtVal($k, $target)) : t('الهدف: %s', $fmtVal($k, $target))) ?></p>
             <?php else: ?>
-              <div class="flex items-baseline gap-2 mt-2">
-                <span class="text-2xl font-bold text-ink-900 tabular-nums"><bdi dir="ltr"><?= e($fmtVal($k, $val)) ?></bdi></span>
-                <span class="text-sm text-ink-500"><?= e($mt['lower'] ? t('الهدف: أقل من %s', $fmtVal($k, $target)) : t('من %s', $fmtVal($k, $target))) ?></span>
-                <span class="text-sm font-semibold text-ink-700 ms-auto tabular-nums" dir="ltr"><?= e(number_format(min(999, $pct), 0)) ?>%</span>
+              <div class="flex flex-wrap items-baseline gap-2 mt-2">
+                <span class="text-2xl font-bold text-ink-900 tabular-nums"><bdi><?= e($fmtVal($k, $val)) ?></bdi></span>
+                <span class="text-sm text-ink-500"><?= e($mt['lower'] ? t('الهدف: أقل من %s', $fmtVal($k, $target)) : t('الهدف: %s', $fmtVal($k, $target))) ?></span>
+                <?php if ($val !== null): ?><span class="text-sm font-semibold text-ink-700 ms-auto tabular-nums" dir="ltr"><?= e(number_format(floor($pct))) ?>%</span><?php endif; ?>
               </div>
-              <div class="relative h-3 rounded-full bg-ink-100 mt-3 overflow-hidden" role="progressbar" aria-valuenow="<?= (int)min(100, $pct) ?>" aria-valuemin="0" aria-valuemax="100">
-                <div class="absolute inset-y-0 start-0 rounded-full <?= strpos($status[0], 'red') !== false ? 'bg-amber-500' : 'bg-brand-600' ?>" style="width:<?= e(number_format(min(100, $pct), 1, '.', '')) ?>%"></div>
-                <?php if (!$mt['lower'] && $month === $thisMonth): ?>
-                  <div class="absolute inset-y-0 w-0.5 bg-ink-900/60" style="inset-inline-start:<?= e(number_format($elapsed * 100, 1, '.', '')) ?>%" title="<?= e(t('المفترض أن تصل إلى هنا اليوم')) ?>"></div>
-                <?php endif; ?>
+              <?php if ($val !== null): ?>
+              <div class="relative h-3 rounded-full bg-ink-100 mt-3 overflow-hidden" role="progressbar" aria-label="<?= e($mt['label']) ?>" aria-valuenow="<?= (int)min(100, floor($pct)) ?>" aria-valuemin="0" aria-valuemax="100" aria-valuetext="<?= e($fmtVal($k, $val) . ' / ' . $fmtVal($k, $target) . ' · ' . $stL) ?>">
+                <div class="absolute inset-y-0 start-0 rounded-full <?= $barC ?>" style="<?= in_array($state, ['late', 'miss'], true) ? 'background:#f59e0b !important;' : '' ?>width:<?= e(number_format(min(100, $pct), 1, '.', '')) ?>%"></div>
+                <?php if ($open): ?><div class="absolute inset-y-0 w-0.5 bg-ink-900/60" style="inset-inline-start:<?= e(number_format($elapsed * 100, 1, '.', '')) ?>%" title="<?= e(t('المفترض أن تصل إلى هنا اليوم')) ?>"></div><?php endif; ?>
               </div>
-              <?php if (!$mt['lower'] && $month === $thisMonth && $val !== null && $val < $target): ?>
-                <p class="text-xs text-ink-500 mt-2"><?= e(t('المتوقع حتى اليوم: %s · تحتاج %s يوميًا لبلوغ الهدف.', an_num(round($target * $elapsed)), an_num(ceil(($target - $val) / max(1, $daysIn - $day + 1))))) ?></p>
               <?php endif; ?>
-              <?php if (!$mt['lower'] && $month === $thisMonth && $val !== null && $elapsed > 0.05): $proj = $val / $elapsed; $pp = $target > 0 ? $proj / $target * 100 : 0; ?>
-                <div class="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-xs <?= $pp >= 100 ? 'bg-lime-50 text-lime-800' : ($pp >= 85 ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-800') ?>">
-                  <span><?= $pp >= 100 ? '🎯' : ($pp >= 85 ? '⏳' : '⚠️') ?></span>
-                  <span><?= e(t('بهذه الوتيرة ستُنهي الشهر عند %s (%s%% من الهدف).', an_num($proj), number_format(min(999, $pp), 0))) ?></span>
-                </div>
+              <?php if ($open && $val < $target): ?>
+                <p class="text-xs text-ink-500 mt-2"><?= e(t('المتوقع حتى الآن: %s · تحتاج %s يوميًا في الأيام المتبقية لبلوغ الهدف.', an_num(round($target * $elapsed)), an_num(ceil(($target - $val) / max(1, $daysIn * (1 - $elapsed)))))) ?></p>
+              <?php endif; ?>
+              <?php if ($open && $val > 0 && $elapsed >= 0.1 && $state !== 'hit'): $proj = $val / $elapsed; $pp = $proj / $target * 100; ?>
+                <p class="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-xs <?= $pp >= 100 ? 'bg-lime-50 text-lime-800' : ($pp >= 85 ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-800') ?>">
+                  <?= ui_icon($pp >= 100 ? 'target' : ($pp >= 85 ? 'clock' : 'alert'), 'w-4 h-4 shrink-0') ?>
+                  <span><?= e(t('بهذه الوتيرة ستُنهي الشهر عند %s (%s%% من الهدف).', an_num(round($proj)), number_format(floor($pp)))) ?></span>
+                </p>
               <?php endif; ?>
             <?php endif; ?>
-          </div>
+          </article>
         <?php endforeach; ?>
       </div>
 
       <div class="space-y-5">
-        <?php if ($canManage): ?>
-          <form method="post" class="card p-5 space-y-3 glx-form">
+        <?php if ($editable): ?>
+          <form method="post" class="card p-5 space-y-3 glx-form" id="gl-form" data-fx-reload>
             <?= csrf_field() ?>
             <input type="hidden" name="month" value="<?= e($month) ?>">
             <h2 class="font-bold text-ink-900"><?= e(t('أهداف شهر %s', $mLabel($month))) ?></h2>
             <?php if ($prevGoals): ?>
             <div class="flex flex-wrap gap-1.5">
-              <button type="button" class="gl-copy rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50"><?= e(t('مثل الشهر الماضي')) ?></button>
-              <button type="button" class="gl-up rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50" data-f="1.1" dir="ltr">+10%</button>
-              <button type="button" class="gl-up rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50" data-f="1.2" dir="ltr">+20%</button>
+              <button type="button" class="gl-up rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50" data-f="1"><?= e(t('مثل الشهر الماضي')) ?></button>
+              <?php foreach ([10, 20] as $up): ?><button type="button" class="gl-up rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50" data-f="<?= 1 + $up / 100 ?>" title="<?= e(t('هدف الشهر الماضي أصعب بنسبة %s%%', $up)) ?>" aria-label="<?= e(t('هدف الشهر الماضي أصعب بنسبة %s%%', $up)) ?>"><bdi dir="ltr">+<?= $up ?>%</bdi></button><?php endforeach; ?>
             </div>
             <?php endif; ?>
-            <?php foreach ($metrics as $k => $mt): $pg = $prevGoals[$k] ?? null; $nf = function ($v) { return rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.'); }; ?>
+            <?php foreach ($metrics as $k => $mt): $pg = $prevGoals[$k] ?? null; ?>
               <label class="block"><span class="label"><?= e($mt['label']) ?></span>
-                <input type="number" min="0" step="any" name="target[<?= e($k) ?>]" class="input gl-in" dir="ltr" data-prev="<?= $pg ? e($nf($pg['target'])) : '' ?>" data-lower="<?= $mt['lower'] ? 1 : 0 ?>" value="<?= isset($goals[$k]) ? e($nf($goals[$k]['target'])) : '' ?>" placeholder="-">
+                <input type="number" min="<?= $k === 'response' ? '0.1' : '1' ?>" max="1000000000000" step="<?= $k === 'response' ? '0.1' : '1' ?>" inputmode="<?= $k === 'response' ? 'decimal' : 'numeric' ?>" name="target[<?= e($k) ?>]" class="input gl-in" dir="ltr" data-prev="<?= $pg ? e($nf($pg['target'])) : '' ?>" data-lower="<?= $mt['lower'] ? 1 : 0 ?>" value="<?= e($oldIn[$k] ?? (isset($goals[$k]) ? $nf($goals[$k]['target']) : '')) ?>" placeholder="<?= e(t('بلا هدف')) ?>">
                 <?php if ($pg): ?><span class="text-[11px] text-ink-500"><?= e(t('الشهر الماضي: الهدف %s', $fmtVal($k, (float)$pg['target']))) ?><?= $pg['achieved'] !== null ? ' · ' . e(t('المُنجَز %s', $fmtVal($k, (float)$pg['achieved']))) : '' ?></span><?php endif; ?></label>
             <?php endforeach; ?>
             <p class="text-xs text-ink-500"><?= e(t('اترك الخانة فارغة إن لم ترد هدفًا لهذا المقياس.')) ?></p>
@@ -179,39 +208,52 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
           </form>
           <script>
           (function () {
-            var ins = document.querySelectorAll('.gl-in');
-            var c = document.querySelector('.gl-copy'); if (c) c.onclick = function () { ins.forEach(function (i) { if (i.dataset.prev) i.value = i.dataset.prev; }); };
-            document.querySelectorAll('.gl-up').forEach(function (b) { b.onclick = function () { var f = +b.dataset.f; ins.forEach(function (i) { var base = +(i.dataset.prev || i.value || 0); if (!base) return; var r = function (x) { return x >= 10 ? Math.round(x) : Math.round(x * 100) / 100; }; var nv = i.dataset.lower === '1' ? r(base / f) : r(base * f); if (nv > 0) i.value = nv; /* من هدف الشهر اللي فات، ومن غير ما يتقرب لصفر */ }); }; });
+            var form = document.getElementById('gl-form'), ins = form.querySelectorAll('.gl-in'), dirty = false;
+            form.querySelectorAll('.gl-up').forEach(function (b) {
+              b.onclick = function () {
+                var f = +b.dataset.f;
+                ins.forEach(function (i) { // من هدف الشهر الماضي دائمًا: الضغط مرتين لا يضاعف الزيادة
+                  var base = +i.dataset.prev; if (!base) return;
+                  var low = i.dataset.lower === '1', v = low ? base / f : base * f; v = low ? Math.max(0.1, Math.round(v * 10) / 10) : Math.max(1, Math.round(v));
+                  i.value = v; dirty = true;
+                });
+              };
+            });
+            form.addEventListener('input', function () { dirty = true; });
+            form.addEventListener('submit', function (e) {
+              var gone = [].filter.call(ins, function (i) { return i.defaultValue && !i.value; });
+              if (gone.length && !e.defaultPrevented && !confirm(<?= json_encode(t('ستُحذف الأهداف التي أفرغتَ خانتها. متابعة؟'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>)) { e.preventDefault(); return; }
+              dirty = false;
+            });
+            addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
           })();
           </script>
         <?php endif; ?>
 
-        <div class="card p-5">
+        <section class="card p-5">
           <h2 class="font-bold text-ink-900 mb-3"><?= e(t('الشهور السابقة')) ?></h2>
-          <?php if (!$history): ?>
-            <p class="text-sm text-ink-500"><?= e(t('لا يوجد سجل بعد.')) ?></p>
-          <?php endif; ?>
+          <?php if (!$history): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد سجل بعد.')) ?></p><?php endif; ?>
           <div class="space-y-4">
-            <?php foreach ($history as $hm => $g): ?>
-              <?php $hitN = 0; $known = 0; foreach ($metrics as $k => $mt) { if (!isset($g[$k]) || $g[$k]['achieved'] === null) continue; $known++; $tg = (float)$g[$k]['target']; $a = (float)$g[$k]['achieved']; if ($mt['lower'] ? $a <= $tg : $a >= $tg) $hitN++; } ?>
+            <?php foreach ($history as $hm => $h): $g = $h['g']; $hitN = 0; $known = 0; $rows = [];
+              foreach ($metrics as $k => $mt) { if (!isset($g[$k])) continue; $a = $g[$k]['achieved'] === null ? null : (float)$g[$k]['achieved']; $s = rp_goal_state($mt['lower'], (float)$g[$k]['target'], $a, 1.0); $rows[$k] = [$a, $s]; if ($a !== null) { $known++; if ($s === 'hit') $hitN++; } } ?>
               <div>
-                <div class="flex items-center gap-2"><a class="link text-sm" href="<?= e(url('goals', ['m' => $hm])) ?>" dir="ltr"><?= e($mLabel($hm)) ?></a>
-                  <?php if ($known): ?><span class="ms-auto text-[11px] rounded-full px-2 py-0.5 <?= $hitN === $known ? 'bg-lime-50 text-lime-700' : ($hitN ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700') ?>"><?= e(t('%s من %s', $hitN, $known)) ?></span><?php endif; ?></div>
+                <div class="flex items-center gap-2"><a class="link text-sm" href="<?= e(url('goals', ['m' => $hm])) ?>"><?= e($mLabel($hm)) ?></a>
+                  <?php if ($known): ?><span class="ms-auto text-[11px] rounded-full px-2 py-0.5 <?= $hitN === $known ? 'bg-lime-50 text-lime-700' : ($hitN ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700') ?>"><?= e(t('تحقّق %s من %s', $hitN, $known)) ?></span><?php endif; ?></div>
+                <?php if (!$h['settled']): ?><p class="text-[11px] text-ink-500"><?= e(t('تُحفظ النتيجة النهائية بعد 3 أيام من نهاية الشهر.')) ?></p><?php endif; ?>
                 <ul class="mt-1 space-y-1">
-                  <?php foreach ($metrics as $k => $mt): if (!isset($g[$k])) continue;
-                      $a = $g[$k]['achieved']; $tg = (float)$g[$k]['target'];
-                      $hit = $a !== null && ($mt['lower'] ? (float)$a <= $tg : (float)$a >= $tg); ?>
+                  <?php foreach ($rows as $k => [$a, $s]): ?>
                     <li class="flex items-center gap-2 text-xs">
-                      <span class="<?= $a === null ? 'text-ink-400' : ($hit ? 'text-lime-700' : 'text-red-600') ?>" aria-hidden="true"><?= $a === null ? '•' : ($hit ? '✓' : '✗') ?></span>
-                      <span class="text-ink-700"><?= e($mt['label']) ?></span>
-                      <span class="ms-auto text-ink-500 tabular-nums"><bdi dir="ltr"><?= e($fmtVal($k, $a === null ? null : (float)$a) . ' / ' . $fmtVal($k, $tg)) ?></bdi></span>
+                      <span class="<?= $a === null ? 'text-ink-400' : ($s === 'hit' ? 'text-lime-700' : 'text-red-600') ?>"><span aria-hidden="true"><?= $a === null ? '•' : ($s === 'hit' ? '✓' : '✗') ?></span><span class="sr-only"><?= e($names[$s][0]) ?></span></span>
+                      <span class="text-ink-700"><?= e($metrics[$k]['label']) ?></span>
+                      <span class="ms-auto text-ink-500 tabular-nums"><bdi><?= e($a === null ? '-' : $fmtVal($k, $a)) ?></bdi> / <bdi><?= e($fmtVal($k, (float)$g[$k]['target'])) ?></bdi></span>
                     </li>
                   <?php endforeach; ?>
                 </ul>
               </div>
             <?php endforeach; ?>
           </div>
-        </div>
+          <?php if ($moreHist): ?><p class="text-[11px] text-ink-500 mt-3"><?= e(t('المعروض آخر 6 أشهر فيها أهداف. لما قبلها استعمل سهم الشهر السابق.')) ?></p><?php endif; ?>
+        </section>
       </div>
     </div>
     </div>

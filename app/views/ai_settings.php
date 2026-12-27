@@ -10,82 +10,73 @@ function connector_logo(array $def, string $size = 'w-12 h-12 text-lg'): string
     return '<div class="' . $size . ' shrink-0 rounded-2xl text-[#fff] font-semibold flex items-center justify-center shadow-sm" style="background:linear-gradient(135deg,' . e($def['color']) . ',' . e($def['color']) . 'cc)">' . e($def['logo']) . '</div>';
 }
 
-/** حفظ إعدادات الذكاء الاصطناعي (POST من صفحة المساعد) */
+/** الرجوع إلى التبويب الذي حُفظ منه، بقيمة معروفة فقط */
+function ai_back(): string
+{
+    $b = (string)($_POST['back'] ?? 'models');
+    return url('assistant', ['tab' => in_array($b, ['models', 'features', 'agent', 'usage'], true) ? $b : 'models']);
+}
+/** أرقام التكلفة لمن يدير الشركة، لا لكل من يستخدم الذكاء الاصطناعي */
+function ai_can_usage(): bool { return is_ws_owner() || can('settings.manage') || can('integrations.manage'); }
+function ai_money(float $v): string { return '$' . ($v > 0 && $v < 0.01 ? number_format($v, 4) : number_format($v, 2)); }
+function ai_feature_keys(): array { return array_merge(array_keys(ai_presets()), array_keys(ai_insights()), array_keys(ai_special_features())); }
+
+/** حفظ إعدادات الذكاء الاصطناعي (POST من صفحة المساعد). الرجوع إلى الصفحة مسؤولية الصفحة نفسها. */
 function ai_settings_post(string $action): void
 {
-    $pdo = db();
     $wid = (int)ws('id');
-    $provider = 'openrouter';
-    if (in_array($action, ['ai_reply_cfg', 'ai_call_consent'], true)) {
-        if (!is_ws_owner()) { flash('error', t('هذا الإعداد متاح لمالك الشركة فقط.')); return; }
-        if ($action === 'ai_call_consent') {
-            save_setting('ai_call_consent_' . $wid, !empty($_POST['consent']) ? '1' : '0');
-            flash('success', t('تم الحفظ.'));
-            return;
-        }
-        $days = array_values(array_intersect(array_map('intval', (array)($_POST['days'] ?? [])), range(0, 6)));
-        save_setting('ai_reply_cfg_' . $wid, json_encode(['when' => ($_POST['when'] ?? '') === 'always' ? 'always' : 'off', 'comments' => !empty($_POST['comments']) ? 1 : 0, 'pause' => max(5, min(240, (int)($_POST['pause'] ?? 30))), 'mode' => ($_POST['mode'] ?? '') === 'send' ? 'send' : 'draft', 'from' => (string)($_POST['from'] ?? '09:00'), 'to' => (string)($_POST['to'] ?? '21:00'), 'days' => $days]));
-        flash('success', t('تم حفظ إعدادات الرد التلقائي.'));
-        return;
-    }
-    if ($action === 'ai_kbmode') {
-        if (!is_ws_owner()) { flash('error', t('هذا الإعداد متاح لمالك الشركة فقط.')); redirect(url('assistant', ['tab' => 'usage'])); }
-        save_setting('ai_kb_mode_' . $wid, ($_POST['mode'] ?? '') === 'simple' ? 'simple' : 'extended');
-        flash('success', t('تم حفظ وضع قراءة قاعدة المعرفة.'));
-        redirect(url('assistant', ['tab' => 'usage']));
-    }
     if ($action === 'ai_pick') {
         header('Content-Type: application/json; charset=utf-8');
         if (!is_ws_owner()) { http_response_code(403); exit(json_encode(['error' => t('هذا الإعداد متاح لمالك الشركة فقط.')], JSON_UNESCAPED_UNICODE)); }
-        $key = (string)($_POST['key'] ?? '');
-        $task = (string)($_POST['task'] ?? '');
-        $on = ($_POST['on'] ?? '') === '1';
-        if (!isset(ai_tasks()[$task]) || !preg_match('/^(openrouter|anthropic|openai|gemini)\|[\w.:\/@-]{1,160}$/', $key)) { http_response_code(400); exit('{}'); }
-        $picks = ai_picks();
-        $list = array_values(array_diff($picks[$key] ?? [], [$task]));
-        if ($on) $list[] = $task;
-        if ($list) $picks[$key] = $list; else unset($picks[$key]);
-        save_setting('ai_picks_' . $wid, json_encode($picks));
+        $key = (string)($_POST['key'] ?? ''); $task = (string)($_POST['task'] ?? ''); $on = ($_POST['on'] ?? '') === '1';
+        if (!isset(ai_tasks()[$task]) || !preg_match('/^(openrouter|anthropic|openai|gemini)\|[\w.:\/@-]{1,160}$/', $key)) { http_response_code(400); exit(json_encode(['error' => t('طلب غير صحيح.')], JSON_UNESCAPED_UNICODE)); }
+        $picks = setting_json_edit('ai_picks_' . $wid, function ($p) use ($key, $task, $on) { // تحت قفل: علامتان متتاليتان لا تمحو إحداهما الأخرى
+            $l = array_values(array_diff((array)($p[$key] ?? []), [$task])); if ($on) $l[] = $task;
+            if ($l) $p[$key] = $l; else unset($p[$key]);
+            return $p;
+        });
+        log_activity('ai.models', $key . ' · ' . $task . ($on ? ' +' : ' -'));
         $count = [];
-        foreach (array_keys(ai_tasks()) as $tk) $count[$tk] = count(array_filter($picks, function ($l) use ($tk) { return in_array($tk, $l, true); }));
+        foreach (array_keys(ai_tasks()) as $tk) $count[$tk] = count(array_filter($picks, function ($l) use ($tk) { return in_array($tk, (array)$l, true); }));
         exit(json_encode(['ok' => true, 'count' => $count], JSON_UNESCAPED_UNICODE));
     }
+    if (!is_ws_owner()) { flash('error', t('هذا الإعداد متاح لمالك الشركة فقط.')); return; }
+    if ($action === 'ai_call_consent') {
+        $on = !empty($_POST['consent']); save_setting('ai_call_consent_' . $wid, $on ? '1' : '0'); log_activity('ai.call_consent', $on ? t('مفعّل') : t('متوقف'));
+        flash('success', $on ? t('تم التفعيل. يمكن الآن تحليل جودة المكالمات المسجلة.') : t('تم الإيقاف.')); return;
+    }
+    if ($action === 'ai_kbmode') {
+        $m = ($_POST['mode'] ?? '') === 'simple' ? 'simple' : 'extended'; save_setting('ai_kb_mode_' . $wid, $m); log_activity('ai.kb_mode', $m === 'simple' ? t('مختصر') : t('موسّع'));
+        flash('success', t('تم حفظ وضع قراءة قاعدة المعرفة.')); return;
+    }
     if ($action === 'ai_auto') {
-        if (!is_ws_owner()) { flash('error', t('هذا الإعداد متاح لمالك الشركة فقط.')); redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models'])); }
-        $what = in_array($_POST['what'] ?? '', ['alerts', 'reply'], true) ? $_POST['what'] : 'alerts';
-        if ($what === 'reply' && !ai_auto_enabled($wid, 'reply') && ai_kb($wid) === '') { flash('error', t('اكتب معلومات الشركة أولًا. الرد التلقائي يرد منها فقط.')); redirect(url('assistant', ['tab' => 'usage'])); }
-        $on = !ai_auto_enabled($wid, $what);
-        save_setting('ai_auto_' . $what . '_' . $wid, $on ? '1' : '0');
-        flash('success', $on ? t('تم التفعيل. يعمل مع التشغيل الدوري للمنصة.') : t('تم الإيقاف.'));
-        redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models']));
+        $what = (string)($_POST['what'] ?? '');
+        if (!in_array($what, ['alerts', 'reply'], true)) { flash('error', t('طلب غير صحيح.')); return; }
+        $on = ($_POST['on'] ?? '') === '1'; // الحالة المطلوبة صريحة: صفحة قديمة أو ضغطتان لا تعكسانها
+        if ($what === 'reply' && $on && trim(ai_kb($wid)) === '') { flash('error', t('اكتب معلومات الشركة أولًا. الرد التلقائي يرد منها فقط.')); return; }
+        save_setting('ai_auto_' . $what . '_' . $wid, $on ? '1' : '0'); log_activity('ai.auto_' . $what, $on ? t('مفعّل') : t('متوقف'));
+        if ($what === 'reply' && function_exists('ai_hook_sync')) { $h = ai_hook_sync($wid, $on); if ($on && !$h['ok']) flash('info', t('تم الحفظ، لكن الرد الفوري لم يُفعّل: %s', $h['error'])); } // كما يفعل مفتاح تبويب الرد الذكي
+        flash('success', $on ? t('تم التفعيل. يعمل مع التشغيل الدوري للمنصة.') : t('تم الإيقاف.')); return;
     }
     if ($action === 'ai_humanize') {
-        if (!is_ws_owner()) { flash('error', t('هذا الإعداد متاح لمالك الشركة فقط.')); redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models'])); }
-        save_setting('ai_humanize_' . $wid, !empty($_POST['on']) ? '1' : '0'); flash('success', !empty($_POST['on']) ? t('تم التفعيل: كل ما يكتبه الذكاء الاصطناعي يتبع قواعد الكتابة البشرية.') : t('تم الإيقاف.'));
-        redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models']));
+        $on = !empty($_POST['on']); save_setting('ai_humanize_' . $wid, $on ? '1' : '0'); log_activity('ai.humanize', $on ? t('مفعّل') : t('متوقف'));
+        flash('success', $on ? t('تم التفعيل: كل ما يكتبه الذكاء الاصطناعي يتبع قواعد الكتابة البشرية.') : t('تم الإيقاف.')); return;
     }
-    if (in_array($action, ['ai_budget', 'ai_kb'], true)) {
-        if (!is_ws_owner()) { flash('error', t('هذا الإعداد متاح لمالك الشركة فقط.')); redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models'])); }
-        if ($action === 'ai_budget') {
-            $b = max(0, min(100000, round((float)str_replace(',', '.', (string)($_POST['budget'] ?? '0')), 2)));
-            save_setting('ai_budget_' . $wid, (string)$b);
-            flash('success', $b > 0 ? t('حد الاستهلاك الشهري: $%s.', number_format($b, 2)) : t('تم إلغاء حد الاستهلاك.'));
-        } else {
-            save_setting('ai_kb_' . $wid, mb_substr(trim((string)($_POST['kb'] ?? '')), 0, 6000));
-            flash('success', t('تم حفظ معلومات الشركة.'));
-        }
-        redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models']));
-    }
-    if (in_array($action, ['primary', 'ai_mode', 'ai_task'], true) && !is_ws_owner()) {
-        flash('error', t('هذا الإعداد متاح لمالك الشركة فقط.'));
-        redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models']));
+    if ($action === 'ai_budget') {
+        $raw = strtr(trim((string)($_POST['budget'] ?? '')), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => '', '$' => '', ' ' => '']);
+        if (preg_match('/^\d{1,3}(,\d{3})+(\.\d+)?$/', $raw)) $raw = str_replace(',', '', $raw); $raw = str_replace(',', '.', $raw);
+        // قيمة غير مفهومة كانت تلغي الحد بصمت
+        if ($raw !== '' && (!is_numeric($raw) || (float)$raw < 0 || (float)$raw > 100000)) { flash('error', t('اكتب الحد رقمًا بين 0 و100000 دولار، أو اتركه فارغًا لإلغائه.')); return; }
+        $b = round((float)$raw, 2); $old = ai_budget($wid);
+        if ($b === round($old, 2)) { flash('info', t('لم يتغير شيء.')); return; }
+        save_setting('ai_budget_' . $wid, (string)$b); log_activity('ai.budget', ($old > 0 ? ai_money($old) : t('بدون حد')) . ' ← ' . ($b > 0 ? ai_money($b) : t('بدون حد')));
+        flash('success', $b > 0 ? t('حد الاستهلاك الشهري: $%s.', number_format($b, 2)) : t('تم إلغاء حد الاستهلاك.')); return;
     }
     if ($action === 'ai_mode') {
-        $manual = ($_POST['mode'] ?? '') === 'manual';
-        save_setting('ai_mode_' . $wid, $manual ? 'manual' : 'auto');
-        flash('success', $manual ? t('تم إيقاف التشغيل التلقائي. كل مهمة ستستخدم الموديل الذي تختاره لها.') : t('تم تفعيل التشغيل التلقائي: كل المهام تبدأ بالمزود الأرخص، ثم الأغلى إذا فشل.'));
-        redirect(url('assistant', ['tab' => $_POST['back'] ?? 'models']));
+        $manual = ($_POST['mode'] ?? '') === 'manual'; save_setting('ai_mode_' . $wid, $manual ? 'manual' : 'auto'); log_activity('ai.mode', $manual ? t('توجيه يدوي') : t('توجيه تلقائي'));
+        flash('success', $manual ? t('تم إيقاف التشغيل التلقائي. كل مهمة ستستخدم الموديل الذي تختاره لها.') : t('تم تفعيل التشغيل التلقائي: كل المهام تبدأ بالمزود الأرخص، ثم الأغلى إذا فشل.')); return;
     }
+    flash('error', t('طلب غير صحيح.'));
 }
 
 /** محتوى تبويب معين: models | usage */
@@ -93,7 +84,7 @@ function ai_settings_render(string $tab): void
 {
     $registry = connector_registry();
     $all = [];
-    foreach ($registry as $key => $def) $all[$key] = connections($key, null, true);
+    foreach (ai_provider_keys() as $key) $all[$key] = connections($key, null, true);
     $aiConns = ai_connections();
     $aiMode = ai_mode();
     $owner = is_ws_owner();
@@ -116,8 +107,8 @@ function ai_settings_render(string $tab): void
             <?php endif; ?>
           </div>
           <form method="post" title="<?= $owner ? '' : e(t('هذا الإعداد متاح لمالك الشركة فقط.')) ?>">
-            <?= csrf_field() ?><input type="hidden" name="provider" value="openrouter"><input type="hidden" name="back" value="<?= e($tab) ?>"><input type="hidden" name="action" value="ai_mode"><input type="hidden" name="mode" value="<?= $manual ? 'auto' : 'manual' ?>">
-            <button type="submit" role="switch" aria-checked="<?= $manual ? 'false' : 'true' ?>" data-switch id="ai-auto" <?= $owner ? '' : 'disabled' ?> class="relative inline-flex w-14 h-8 rounded-full transition disabled:opacity-50 disabled:cursor-not-allowed <?= !$manual ? 'bg-lime-500' : 'bg-ink-300' ?>">
+            <?= csrf_field() ?><input type="hidden" name="back" value="<?= e($tab) ?>"><input type="hidden" name="action" value="ai_mode"><input type="hidden" name="mode" value="<?= $manual ? 'auto' : 'manual' ?>">
+            <button type="submit" role="switch" aria-checked="<?= $manual ? 'false' : 'true' ?>" data-switch id="ai-auto" aria-label="<?= e(t('التشغيل التلقائي من خلال المنصة')) ?>" <?= $owner ? '' : 'disabled' ?> class="relative inline-flex w-14 h-8 rounded-full transition disabled:opacity-50 disabled:cursor-not-allowed <?= !$manual ? 'bg-lime-500' : 'bg-ink-300' ?>">
               <span class="absolute top-1 start-1 w-6 h-6 rounded-full bg-[#fff] shadow transition-transform <?= !$manual ? 'translate-x-6 rtl:-translate-x-6' : '' ?>"></span></button>
           </form>
         </div>
@@ -125,48 +116,52 @@ function ai_settings_render(string $tab): void
         <?php endif; ?>
         <?php if ($tab === 'usage'): // الاستهلاك والإعدادات ?>
         <?php
+          $seeCost = ai_can_usage(); $byTask = $byModel = [];
           $spend = ai_month_spend((int)ws('id')); $budget = ai_budget((int)ws('id'));
           $st = db()->prepare("SELECT task, COUNT(*) n, COALESCE(SUM(cost),0) c FROM ai_usage WHERE workspace_id = ? AND created_at >= ? GROUP BY task ORDER BY c DESC");
-          $st->execute([(int)ws('id'), gmdate('Y-m-01 00:00:00')]); $byTask = $st->fetchAll();
+          $st->execute([(int)ws('id'), ai_month_start()]); $byTask = $st->fetchAll();
           $st = db()->prepare("SELECT provider, model, COUNT(*) n, COALESCE(SUM(cost),0) c, SUM(cost IS NULL) unk FROM ai_usage WHERE workspace_id = ? AND created_at >= ? GROUP BY provider, model ORDER BY c DESC, n DESC LIMIT 8");
-          $st->execute([(int)ws('id'), gmdate('Y-m-01 00:00:00')]); $byModel = $st->fetchAll();
+          $st->execute([(int)ws('id'), ai_month_start()]); $byModel = $st->fetchAll();
           $calls = array_sum(array_column($byTask, 'n')); $pct = $budget > 0 ? min(100, $spend / $budget * 100) : 0;
-          $money = function ($v) { return '$' . ($v > 0 && $v < 0.01 ? number_format($v, 4) : number_format($v, 2)); };
+          $money = function ($v) { return ai_money((float)$v); };
         ?>
         <?php
           $hum = setting('ai_humanize_' . (int)ws('id'), '1') === '1';
           $kbMode = ai_kb_mode((int)ws('id'));
-          $swBtn = function (bool $on, string $action, array $extra = [], bool $owner = true) {
+          $swBtn = function (bool $on, string $action, array $extra, bool $owner, string $label) {
             $h = csrf_field() . '<input type="hidden" name="back" value="usage">';
             foreach ($extra as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
             $h .= '<input type="hidden" name="action" value="' . e($action) . '">';
-            return '<form method="post" class="shrink-0">' . $h . '<button type="submit" role="switch" aria-checked="' . ($on ? 'true' : 'false') . '" data-switch ' . ($owner ? '' : 'disabled') . ' class="relative inline-flex w-11 h-6 rounded-full transition disabled:opacity-50 ' . ($on ? 'bg-lime-500' : 'bg-ink-300') . '"><span class="absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-[#fff] shadow transition-transform ' . ($on ? 'translate-x-5 rtl:-translate-x-5' : '') . '"></span></button></form>';
+            return '<form method="post" class="shrink-0">' . $h . '<button type="submit" role="switch" aria-checked="' . ($on ? 'true' : 'false') . '" aria-label="' . e($label) . '" data-switch ' . ($owner ? '' : 'disabled') . ' class="relative inline-flex w-11 h-6 rounded-full transition disabled:opacity-50 ' . ($on ? 'bg-lime-500' : 'bg-ink-300') . '"><span class="absolute top-0.5 start-0.5 w-5 h-5 rounded-full bg-[#fff] shadow transition-transform ' . ($on ? 'translate-x-5 rtl:-translate-x-5' : '') . '"></span></button></form>';
           };
         ?>
         <div class="max-w-3xl space-y-4">
+          <?php if (!$owner): ?><p class="text-xs text-amber-700"><?= e(t('هذا الإعداد متاح لمالك الشركة فقط.')) ?></p><?php endif; ?>
 
           <!-- الاستهلاك -->
+          <?php if ($seeCost): ?>
           <div class="card p-5 sm:p-6">
             <div class="flex items-start justify-between gap-3">
               <div>
                 <h3 class="font-semibold text-ink-900"><?= e(t('الاستهلاك هذا الشهر')) ?></h3>
                 <div class="mt-2 flex items-end gap-2"><span class="text-3xl font-semibold text-ink-900" dir="ltr"><?= e($money($spend)) ?></span><?php if ($budget > 0): ?><span class="text-sm text-ink-500 mb-1" dir="ltr">/ <?= e($money($budget)) ?></span><?php endif; ?></div>
               </div>
-              <span class="text-xs text-ink-400 whitespace-nowrap"><?= e(t('%s طلب هذا الشهر', $calls)) ?></span>
+              <span class="text-xs text-ink-400 whitespace-nowrap"><?= e(t('%s طلب هذا الشهر', number_format($calls))) ?></span>
             </div>
             <?php if ($budget > 0): ?>
-              <div class="mt-4 h-2.5 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full <?= $pct >= 90 ? 'bg-red-500' : ($pct >= 70 ? 'bg-amber-500' : 'bg-gradient-to-l from-brand-600 to-lime-500') ?>" style="width:<?= round($pct, 1) ?>%"></div></div>
-              <?php if ($pct >= 100): ?><p class="text-xs text-red-600 mt-2"><?= e(t('وصلت للحد. ميزات الذكاء الاصطناعي متوقفة حتى بداية الشهر أو حتى ترفع الحد.')) ?></p><?php endif; ?>
+              <div class="mt-4 h-2.5 rounded-full bg-ink-100 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= (int)round($pct) ?>" aria-label="<?= e(t('الاستهلاك هذا الشهر')) ?>"><div class="h-full rounded-full <?= $pct >= 90 ? 'bg-red-500' : ($pct >= 70 ? 'bg-amber-500' : 'bg-gradient-to-l from-brand-600 to-lime-500') ?>" style="width:<?= round($pct, 1) ?>%"></div></div>
+              <?php if ($spend >= $budget): ?><p class="text-xs text-red-600 mt-2"><?= e(t('وصلت للحد. ميزات الذكاء الاصطناعي متوقفة حتى بداية الشهر أو حتى ترفع الحد.')) ?></p><?php endif; ?>
             <?php endif; ?>
             <div class="mt-4 flex flex-wrap items-end gap-2">
               <form method="post" class="flex items-end gap-2">
                 <?= csrf_field() ?><input type="hidden" name="back" value="usage"><input type="hidden" name="action" value="ai_budget">
-                <label class="block"><span class="label"><?= e(t('حد شهري بالدولار')) ?></span><input name="budget" type="number" min="0" step="0.01" dir="ltr" class="input !mt-0 !w-40" value="<?= $budget > 0 ? e((string)$budget) : '' ?>" placeholder="<?= e(t('بدون حد')) ?>" <?= $owner ? '' : 'disabled' ?>></label>
+                <label class="block"><span class="label"><?= e(t('حد شهري بالدولار')) ?></span><input name="budget" type="number" min="0" max="100000" step="0.01" inputmode="decimal" dir="ltr" class="input !mt-0 !w-40" value="<?= $budget > 0 ? e((string)$budget) : '' ?>" placeholder="<?= e(t('بدون حد')) ?>" <?= $owner ? '' : 'disabled' ?>></label>
                 <button class="btn-ghost" <?= $owner ? '' : 'disabled' ?>><?= e(t('حفظ')) ?></button>
               </form>
               <?php if ($byTask || $byModel): ?><button type="button" id="usage-details" class="btn-ghost ms-auto"><?= ui_icon('chart', 'w-4 h-4') ?><?= e(t('تفاصيل الاستهلاك')) ?></button><?php endif; ?>
             </div>
           </div>
+          <?php endif; ?>
 
           <!-- الإعدادات -->
           <div class="card divide-y divide-ink-100">
@@ -177,12 +172,12 @@ function ai_settings_render(string $tab): void
                 <div class="flex items-center gap-2"><b class="text-sm text-ink-900"><?= e(t('كتابة بأسلوب بشري')) ?></b><span class="badge <?= $hum ? 'badge-green' : '' ?>"><?= e($hum ? t('مفعّل') : t('متوقف')) ?></span></div>
                 <p class="text-xs text-ink-500 mt-1"><?= e(t('يكتب الذكاء الاصطناعي بلا مبالغة وبلا عبارات جاهزة مثل «في عالم اليوم»، ولا يذكر معلومات ليست في ملف الشركة. يسري على المنشورات والردود والإعلانات والتقارير.')) ?></p>
               </div>
-              <?= $swBtn($hum, 'ai_humanize', ['on' => $hum ? '' : '1'], $owner) ?>
+              <?= $swBtn($hum, 'ai_humanize', ['on' => $hum ? '' : '1'], $owner, t('كتابة بأسلوب بشري')) ?>
             </div>
 
             <form method="post" class="px-5 py-4">
-              <?= csrf_field() ?><input type="hidden" name="action" value="ai_kbmode">
-              <b class="text-sm text-ink-900"><?= e(t('قدر المعلومات اللي يقرأها')) ?></b>
+              <?= csrf_field() ?><input type="hidden" name="action" value="ai_kbmode"><input type="hidden" name="back" value="usage">
+              <b class="text-sm text-ink-900"><?= e(t('قدر المعلومات التي يقرؤها')) ?></b>
               <p class="text-xs text-ink-500 mt-1 mb-2.5"><?= e(t('يسري على المنصة كلها: المنشورات والردود والتحليلات.')) ?></p>
               <div class="grid sm:grid-cols-2 gap-2">
                 <label class="flex items-start gap-2 rounded-xl border p-3 cursor-pointer <?= $kbMode === 'simple' ? 'border-brand-400 bg-brand-50' : 'border-ink-200 hover:border-ink-300' ?>">
@@ -198,20 +193,20 @@ function ai_settings_render(string $tab): void
             </form>
 
             <div class="px-5 py-4">
-              <b class="text-sm text-ink-900"><?= e(t('شغل تلقائي في الخلفية')) ?></b>
-              <p class="text-xs text-ink-500 mt-1 mb-1"><?= e(t('يشتغل مع التشغيل الدوري للمنصة، ويُحتسب من حد الاستهلاك.')) ?></p>
-              <?php foreach (['alerts' => [t('تنبيهات يومية'), t('مرة في اليوم يكتشف أي هبوط أو ارتفاع غير طبيعي ويضيفه للتنبيهات.')], 'reply' => [t('رد تلقائي خارج مواعيد العمل'), t('يرد من معلومات الشركة فقط، مسودة للمراجعة أو إرسال مباشر.')]] as $wk => [$wl, $wd]): $won = ai_auto_enabled((int)ws('id'), $wk); ?>
+              <b class="text-sm text-ink-900"><?= e(t('عمل تلقائي في الخلفية')) ?></b>
+              <p class="text-xs text-ink-500 mt-1 mb-1"><?= e(t('يعمل مع التشغيل الدوري للمنصة، ويُحتسب من حد الاستهلاك.')) ?></p>
+              <?php foreach (['alerts' => [t('تنبيهات يومية'), t('مرة في اليوم يكتشف أي هبوط أو ارتفاع غير طبيعي ويضيفه للتنبيهات.')], 'reply' => [t('الرد الذكي على الرسائل'), t('يرد من معلومات الشركة فقط، مسودة للمراجعة أو إرسال مباشر.')]] as $wk => [$wl, $wd]): $won = ai_auto_enabled((int)ws('id'), $wk); ?>
                 <div class="flex items-start gap-3 mt-3">
                   <div class="flex-1 min-w-0"><div class="text-sm text-ink-800"><?= e($wl) ?></div><div class="text-xs text-ink-500"><?= e($wd) ?></div></div>
-                  <?= $swBtn($won, 'ai_auto', ['what' => $wk], $owner) ?>
+                  <?= $swBtn($won, 'ai_auto', ['what' => $wk, 'on' => $won ? '0' : '1'], $owner, $wl) ?>
                 </div>
               <?php endforeach; ?>
             </div>
 
             <form method="post" class="flex items-start gap-3 px-5 py-4">
               <?= csrf_field() ?><input type="hidden" name="action" value="ai_call_consent"><input type="hidden" name="back" value="usage">
-              <div class="flex-1 min-w-0"><b class="text-sm text-ink-900"><?= e(t('تحليل جودة المكالمات')) ?></b><p class="text-xs text-ink-500 mt-1"><?= e(t('فعّلها فقط لو الموظفون يعلمون ووافقوا على تحليل مكالماتهم.')) ?></p></div>
-              <input type="checkbox" name="consent" value="1" class="mt-1 w-4 h-4 shrink-0" onchange="this.form.requestSubmit()" <?= setting('ai_call_consent_' . (int)ws('id'), '0') === '1' ? 'checked' : '' ?> <?= $owner ? '' : 'disabled' ?>>
+              <div class="flex-1 min-w-0"><b class="text-sm text-ink-900"><?= e(t('تحليل جودة المكالمات')) ?></b><p class="text-xs text-ink-500 mt-1"><?= e(t('فعّل هذا الخيار فقط إذا كان الموظفون على علم ووافقوا على تحليل مكالماتهم.')) ?></p></div>
+              <input type="checkbox" name="consent" value="1" aria-label="<?= e(t('تحليل جودة المكالمات')) ?>" class="mt-1 w-4 h-4 shrink-0" onchange="this.form.requestSubmit()" <?= setting('ai_call_consent_' . (int)ws('id'), '0') === '1' ? 'checked' : '' ?> <?= $owner ? '' : 'disabled' ?>>
             </form>
           </div>
 
@@ -230,9 +225,9 @@ function ai_settings_render(string $tab): void
           </div>
         </div>
 
-        <?php if ($byTask || $byModel): ?>
-        <dialog id="usage-dlg" class="w-[min(560px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40">
-          <div class="flex items-center gap-3 px-5 h-14 border-b border-ink-200"><b class="flex-1 text-ink-900"><?= e(t('تفاصيل الاستهلاك هذا الشهر')) ?></b><button type="button" id="usage-x" class="p-2 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+        <?php if ($seeCost && ($byTask || $byModel)): ?>
+        <dialog id="usage-dlg" aria-label="<?= e(t('تفاصيل الاستهلاك هذا الشهر')) ?>" class="w-[min(560px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40">
+          <div class="flex items-center gap-3 px-5 h-14 border-b border-ink-200"><b class="flex-1 text-ink-900"><?= e(t('تفاصيل الاستهلاك هذا الشهر')) ?></b><button type="button" id="usage-x" aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
           <div class="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
             <?php if ($byTask): ?>
             <div class="space-y-2">
@@ -260,10 +255,10 @@ function ai_settings_render(string $tab): void
         <?php endif; ?>
         <?php if ($tab !== 'usage'): // كتالوج الموديلات ?>
         <?php if (!$aiProviders): ?>
-          <div class="card p-8 text-center">
+          <div class="ds-state">
             <p class="text-ink-900 font-medium"><?= e(t('لا يوجد مزود ذكاء اصطناعي متصل')) ?></p>
-            <p class="text-sm text-ink-500 mt-1 mb-4"><?= e(t('اربط مزودًا واحدًا على الأقل لتشغيل المهام. OpenRouter و Gemini فيهما استخدام مجاني.')) ?></p>
-            <div class="flex flex-wrap justify-center gap-2"><?php foreach (ai_provider_keys() as $p): ?><button type="button" data-href-open="<?= $p ?>" class="chip"><?= e($registry[$p]['name']) ?></button><?php endforeach; ?></div>
+            <p class="text-sm text-ink-500 mt-1 mb-4"><?= e(t('اربط مزودًا واحدًا على الأقل لتشغيل المهام. يوفر OpenRouter وGemini استخدامًا مجانيًا.')) ?></p>
+            <?php if (can('integrations.manage')): ?><div class="flex flex-wrap justify-center gap-2"><?php foreach (ai_provider_keys() as $p): ?><a href="<?= e(url('connectors')) ?>#<?= e($p) ?>" class="chip"><?= e($registry[$p]['name']) ?></a><?php endforeach; ?></div><?php else: ?><p class="text-xs text-ink-500"><?= e(t('اطلب من مالك الشركة ربط المزود.')) ?></p><?php endif; ?>
           </div>
         <?php endif; ?>
 
@@ -297,17 +292,17 @@ function ai_settings_render(string $tab): void
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div><h3 class="font-semibold text-ink-900"><?= e(t('كل الموديلات المتاحة')) ?> <span class="text-ink-400 font-normal text-sm" id="mdl-n"><?= count($catalog) ?></span></h3>
                 <p class="text-xs text-ink-500 mt-0.5"><?= $canPick ? e(t('علّم على المهام التي يمكن لكل موديل أن يعمل عليها. المنصة تبدأ بالأرخص من بين الموديلات المختارة لكل مهمة.')) : ($manual ? e(t('هذا الإعداد متاح لمالك الشركة فقط.')) : e(t('أوقف التشغيل التلقائي لتختار الموديلات بنفسك.'))) ?></p></div>
-              <span id="mdl-saved" class="text-xs text-lime-700 opacity-0 transition">✓ <?= e(t('تم الحفظ')) ?></span>
+              <span id="mdl-saved" role="status" class="text-xs text-lime-700 opacity-0 transition">✓ <?= e(t('تم الحفظ')) ?></span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <div class="relative flex-1 min-w-[200px] max-w-sm"><svg class="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="mdl-q" type="search" class="input !mt-0 !py-2 ps-9 text-sm" dir="ltr" placeholder="claude, gpt, gemini, llama..."></div>
+              <div class="relative flex-1 min-w-[200px] max-w-sm"><svg class="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="mdl-q" type="search" aria-label="<?= e(t('ابحث عن موديل')) ?>" class="input !mt-0 !py-2 ps-9 text-sm" dir="ltr" placeholder="claude, gpt, gemini, llama..."></div>
               <div class="flex gap-1.5 overflow-x-auto" id="mdl-prov">
-                <button type="button" class="chip on !py-1 text-xs" data-p=""><?= e(t('الكل')) ?></button>
+                <button type="button" aria-pressed="true" class="chip on !py-1 text-xs" data-p=""><?= e(t('الكل')) ?></button>
                 <?php foreach ($provCount as $pk => $pn): ?><button type="button" class="chip !py-1 text-xs" data-p="<?= e($pk) ?>"><?= e($registry[$pk]['name']) ?> <span class="text-ink-400"><?= $pn ?></span></button><?php endforeach; ?>
               </div>
               <label class="chip !py-1 text-xs cursor-pointer"><input type="checkbox" id="mdl-free" class="w-3.5 h-3.5"> <?= e(t('المجاني فقط')) ?></label>
               <label class="chip !py-1 text-xs cursor-pointer"><input type="checkbox" id="mdl-mine" class="w-3.5 h-3.5"> <?= e(t('المختار فقط')) ?></label>
-              <select id="mdl-sort" class="input !mt-0 !py-1.5 !w-auto text-xs"><option value="cost"><?= e(t('الأرخص أولًا')) ?></option><option value="costd"><?= e(t('الأغلى أولًا')) ?></option><option value="name"><?= e(t('الاسم')) ?></option></select>
+              <select id="mdl-sort" aria-label="<?= e(t('الترتيب')) ?>" class="input !mt-0 !py-1.5 !w-auto text-xs"><option value="cost"><?= e(t('الأرخص أولًا')) ?></option><option value="costd"><?= e(t('الأغلى أولًا')) ?></option><option value="name"><?= e(t('الاسم')) ?></option></select>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -338,6 +333,7 @@ function ai_settings_render(string $tab): void
               </tbody>
             </table>
           </div>
+          <p id="mdl-none" class="ds-state hidden"><?= e(t('لا يوجد موديل مطابق. غيّر البحث أو عوامل التصفية.')) ?></p>
           <div class="p-3 border-t border-ink-200 flex items-center justify-between text-xs text-ink-500">
             <span id="mdl-shown"></span>
             <button type="button" id="mdl-more" class="btn-ghost !py-1.5 !px-3 !text-xs hidden"><?= e(t('عرض المزيد')) ?></button>
@@ -345,8 +341,8 @@ function ai_settings_render(string $tab): void
         </div>
         <?php endif; ?>
         <?php if ($catalog): ?>
-        <dialog id="mdl-detail" class="w-[min(440px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40">
-          <div class="flex items-center gap-3 px-5 h-14 border-b border-ink-200"><b id="mdld-name" class="flex-1 text-ink-900 truncate" dir="ltr"></b><button type="button" id="mdld-x" class="p-2 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+        <dialog id="mdl-detail" aria-labelledby="mdld-name" class="w-[min(440px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40">
+          <div class="flex items-center gap-3 px-5 h-14 border-b border-ink-200"><b id="mdld-name" class="flex-1 text-ink-900 truncate" dir="ltr"></b><button type="button" id="mdld-x" aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
           <div class="p-5 space-y-4">
             <div class="text-xs text-ink-500" id="mdld-prov"></div>
             <div class="grid grid-cols-3 gap-2 text-center">
@@ -361,14 +357,15 @@ function ai_settings_render(string $tab): void
         <p class="text-xs text-ink-400"><?= e(t('الأسعار الرسمية لكل مزود، من كتالوج OpenRouter العام، وتتحدث كل 12 ساعة. OpenRouter محسوب مجانيًا لأنه يبدأ بالموديلات المجانية. الحصة المجانية في Gemini غير محسوبة.')) ?></p>
     <script>
     (function () {
-      document.addEventListener('click', function (e) { var b = e.target.closest('[data-href-open]'); if (b) location.href = 'index.php?p=connectors#' + b.dataset.hrefOpen; });
       (function () {
+        var ERR = <?= json_encode(t('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, chain = Promise.resolve();
         var body = document.getElementById('mdl-body'); if (!body) return;
         var rows = [].slice.call(body.querySelectorAll('.mdl-row')), q = document.getElementById('mdl-q'), prov = '', limit = 50;
         var free = document.getElementById('mdl-free'), mine = document.getElementById('mdl-mine'), more = document.getElementById('mdl-more');
         function apply(reset) {
           if (reset) limit = 50;
           var term = q.value.trim().toLowerCase(), n = 0, shown = 0;
+          var none = document.getElementById('mdl-none');
           rows.forEach(function (r) {
             var ok = (!prov || r.dataset.p === prov) && (!free.checked || r.dataset.free === '1') && (!mine.checked || r.dataset.mine === '1') && (!term || r.dataset.q.indexOf(term) > -1);
             if (ok) n++;
@@ -376,27 +373,27 @@ function ai_settings_render(string $tab): void
           });
           document.getElementById('mdl-n').textContent = n;
           document.getElementById('mdl-shown').textContent = shown + ' / ' + n;
-          more.classList.toggle('hidden', n <= limit);
+          more.classList.toggle('hidden', n <= limit); none.classList.toggle('hidden', n > 0);
         }
         q.addEventListener('input', function () { apply(true); });
         free.addEventListener('change', function () { apply(true); }); mine.addEventListener('change', function () { apply(true); });
         more.addEventListener('click', function () { limit += 100; apply(); });
         document.querySelectorAll('#mdl-prov [data-p]').forEach(function (b) { b.addEventListener('click', function () {
-          prov = b.dataset.p; document.querySelectorAll('#mdl-prov .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); apply(true); }); });
+          prov = b.dataset.p; document.querySelectorAll('#mdl-prov .chip').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); apply(true); }); });
         var saved = document.getElementById('mdl-saved'), tmr;
         body.addEventListener('change', function (e) {
           var c = e.target.closest('.mdl-pick'); if (!c) return;
           var fd = new FormData(); fd.append('action', 'ai_pick'); fd.append('key', c.dataset.key); fd.append('task', c.dataset.task); fd.append('on', c.checked ? '1' : '0');
           var tr = c.closest('tr');
-          fetch('index.php?p=assistant', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content } })
+          chain = chain.then(function () { return fetch('index.php?p=assistant', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content } }); }) // بالترتيب: الأعداد المعروضة من آخر حفظ
             .then(function (r) { return r.json(); })
             .then(function (d) {
-              if (!d.ok) throw 0;
+              if (!d.ok) throw new Error(d.error || ERR);
               var any = tr.querySelector('.mdl-pick:checked'); tr.dataset.mine = any ? '1' : '0'; tr.classList.toggle('bg-brand-50/40', !!any);
               Object.keys(d.count).forEach(function (k) { var el = document.querySelector('[data-count=' + k + ']'); if (el) el.textContent = el.textContent.replace(/\d+/, d.count[k]); });
               saved.classList.remove('opacity-0'); clearTimeout(tmr); tmr = setTimeout(function () { saved.classList.add('opacity-0'); }, 1500);
             })
-            .catch(function () { c.checked = !c.checked; alert((window.T && T.liveFailed) || 'Error'); });
+            .catch(function (x) { c.checked = !c.checked; fxToast(x instanceof SyntaxError || x instanceof TypeError ? ERR : x.message, 'error'); });
         });
         // فرز
         var sortSel = document.getElementById('mdl-sort');
@@ -443,13 +440,11 @@ function ai_feature_post(): void
 {
     header('Content-Type: application/json; charset=utf-8');
     if (!is_ws_owner()) { http_response_code(403); exit(json_encode(['error' => t('هذا الإعداد متاح لمالك الشركة فقط.')], JSON_UNESCAPED_UNICODE)); }
-    $valid = array_merge(array_keys(ai_presets()), array_keys(ai_insights()), array_keys(ai_special_features()));
-    $keys = array_values(array_intersect((array)($_POST['keys'] ?? []), $valid));
+    $keys = array_values(array_intersect((array)($_POST['keys'] ?? []), ai_feature_keys()));
+    if (!$keys) { http_response_code(400); exit(json_encode(['error' => t('طلب غير صحيح.')], JSON_UNESCAPED_UNICODE)); }
     $on = ($_POST['on'] ?? '') === '1';
-    $wid = (int)ws('id');
-    $off = ai_disabled($wid);
-    $off = $on ? array_values(array_diff($off, $keys)) : array_values(array_unique(array_merge($off, $keys)));
-    save_setting('ai_off_' . $wid, json_encode($off));
+    $off = setting_json_edit('ai_off_' . (int)ws('id'), function ($o) use ($on, $keys) { return $on ? array_values(array_diff($o, $keys)) : array_values(array_unique(array_merge($o, $keys))); });
+    log_activity($on ? 'ai.feature_on' : 'ai.feature_off', implode('، ', array_slice($keys, 0, 6)) . (count($keys) > 6 ? ' +' . (count($keys) - 6) : ''));
     exit(json_encode(['ok' => true, 'off' => count($off)]));
 }
 
@@ -471,7 +466,7 @@ function ai_features_render(): void
         <p class="text-sm text-ink-500 mt-0.5"><?= e(t('أوقف أي ميزة لا تحتاجها: تختفي من المنصة كلها ولا تستهلك أي رصيد.')) ?></p>
       </div>
       <div class="text-sm"><b class="text-ink-900" id="ft-on"><?= $total - count(array_intersect($off, array_merge(...array_map('array_keys', array_values($groups))))) ?></b> <span class="text-ink-500">/ <?= $total ?> <?= e(t('مفعّلة')) ?></span></div>
-      <input id="ft-q" type="search" class="input !mt-0 !w-64" placeholder="<?= e(t('ابحث عن ميزة...')) ?>">
+      <input id="ft-q" type="search" aria-label="<?= e(t('ابحث عن ميزة...')) ?>" class="input !mt-0 !w-64" placeholder="<?= e(t('ابحث عن ميزة...')) ?>">
       <?php if (!$owner): ?><p class="w-full text-xs text-amber-700"><?= e(t('هذا الإعداد متاح لمالك الشركة فقط.')) ?></p><?php endif; ?>
     </div>
     <div class="grid lg:grid-cols-2 gap-4" id="ft">
@@ -484,7 +479,7 @@ function ai_features_render(): void
         <?php foreach ($items as $k => [$l, $d]): $on = !in_array($k, $off, true); ?>
           <label class="ft-item flex items-center gap-3 px-4 py-2.5 border-b border-ink-100 last:border-0 hover:bg-ink-50/60 <?= $owner ? 'cursor-pointer' : '' ?>" data-q="<?= e(mb_strtolower($l . ' ' . $d)) ?>">
             <span class="flex-1 min-w-0"><span class="block text-sm text-ink-800"><?= e($l) ?></span><?php if ($d): ?><span class="block text-xs text-ink-500"><?= e($d) ?></span><?php endif; ?></span>
-            <input type="checkbox" class="ft-box sr-only peer" data-k="<?= e($k) ?>" <?= $on ? 'checked' : '' ?> <?= $owner ? '' : 'disabled' ?>>
+            <input type="checkbox" role="switch" class="ft-box sr-only peer" data-k="<?= e($k) ?>" <?= $on ? 'checked' : '' ?> <?= $owner ? '' : 'disabled' ?>>
             <span class="relative inline-flex w-10 h-6 shrink-0 rounded-full bg-ink-300 peer-checked:bg-lime-500 transition peer-disabled:opacity-50 after:absolute after:top-0.5 after:start-0.5 after:w-5 after:h-5 after:rounded-full after:bg-[#fff] after:shadow after:transition-transform peer-checked:after:translate-x-4 rtl:peer-checked:after:-translate-x-4"></span>
           </label>
         <?php endforeach; ?>
@@ -493,6 +488,7 @@ function ai_features_render(): void
     </div>
     <script>
     (function () {
+      var ERR = <?= json_encode(t('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, NONE = <?= json_encode(t('لا توجد ميزة بهذا الاسم.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, OFFQ = <?= json_encode(t('إيقاف %s ميزة؟ ستختفي من المنصة لكل الفريق.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, chain = Promise.resolve();
       var root = document.getElementById('ft'), csrf = document.querySelector('meta[name=csrf-token]').content;
       function count() {
         var on = 0; root.querySelectorAll('.ft-group').forEach(function (g) { var b = g.querySelectorAll('.ft-box'), c = g.querySelectorAll('.ft-box:checked').length; on += c; g.querySelector('.ft-count').textContent = c + '/' + b.length; });
@@ -500,9 +496,9 @@ function ai_features_render(): void
       }
       function save(keys, on, boxes) {
         var fd = new FormData(); fd.append('action', 'ai_feature'); fd.append('on', on ? '1' : '0'); keys.forEach(function (k) { fd.append('keys[]', k); });
-        fetch('index.php?p=assistant', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf } }).then(function (r) { return r.json(); })
-          .then(function (d) { if (!d.ok) throw 0; count(); })
-          .catch(function () { boxes.forEach(function (b) { b.checked = !on; }); count(); alert((window.T && T.liveFailed) || 'Error'); });
+        chain = chain.then(function () { return fetch('index.php?p=assistant', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf } }); }).then(function (r) { return r.json(); })
+          .then(function (d) { if (!d.ok) throw new Error(d.error || ERR); count(); })
+          .catch(function (x) { boxes.forEach(function (b) { b.checked = !on; }); count(); fxToast(x instanceof SyntaxError || x instanceof TypeError ? ERR : x.message, 'error'); });
       }
       root.addEventListener('change', function (e) { var b = e.target.closest('.ft-box'); if (b) save([b.dataset.k], b.checked, [b]); });
       root.addEventListener('click', function (e) {
@@ -511,7 +507,7 @@ function ai_features_render(): void
         if (!boxes.length) return;
         var apply = function () { boxes.forEach(function (b) { b.checked = on; }); save(boxes.map(function (b) { return b.dataset.k; }), on, boxes); };
         // إيقاف مجموعة كاملة إجراء مؤثّر: نستأذن أولًا
-        if (!on) { (window.fxAsk ? fxAsk((window.T && T.ftOffQ) || 'إيقاف ' + boxes.length + ' ميزة؟') : Promise.resolve(confirm('إيقاف ' + boxes.length + ' ميزة؟'))).then(function (ok) { if (ok) apply(); }); }
+        if (!on) { fxAsk(OFFQ.replace('%s', boxes.length), { danger: true }).then(function (ok) { if (ok) apply(); }); }
         else apply();
       });
       document.getElementById('ft-q').addEventListener('input', function () {
@@ -519,7 +515,7 @@ function ai_features_render(): void
         root.querySelectorAll('.ft-item').forEach(function (i) { i.classList.toggle('hidden', !!q && i.dataset.q.indexOf(q) < 0); });
         root.querySelectorAll('.ft-group').forEach(function (g) { g.classList.toggle('hidden', !g.querySelector('.ft-item:not(.hidden)')); });
         var em = document.getElementById('ft-empty');
-        if (!em) { em = document.createElement('p'); em.id = 'ft-empty'; em.className = 'text-sm text-ink-500 text-center py-8 lg:col-span-2'; em.textContent = (window.T && T.ftNone) || 'لا توجد ميزة بهذا الاسم.'; root.appendChild(em); }
+        if (!em) { em = document.createElement('p'); em.id = 'ft-empty'; em.className = 'text-sm text-ink-500 text-center py-8 lg:col-span-2'; em.textContent = NONE; root.appendChild(em); }
         em.classList.toggle('hidden', !q || !!root.querySelector('.ft-group:not(.hidden)'));
       });
     })();

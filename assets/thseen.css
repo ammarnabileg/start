@@ -346,7 +346,7 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .hx-site-body{padding:14px;display:grid;gap:8px}.hx-site-body u{display:block;height:10px;border-radius:6px;background:rgb(var(--ink-200))}.hx-site-body u.sh{width:60%}
 .hx-site-pro>i{position:absolute;bottom:12px;inset-inline-end:12px;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;color:#fff;font-style:normal;font-size:12px}
 .hx-sl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.hx-sl .hx-range b{font-size:28px;color:rgb(var(--brand-600))}
+.hx-sl .hx-range b{font-size:20px;white-space:nowrap;color:rgb(var(--brand-600))}
 .hx-sl .hx-prob{display:grid;grid-template-columns:120px 1fr 52px;align-items:center;gap:12px;padding:8px 0;border-bottom:1px dashed rgb(var(--ink-200))}
 .hx-sl .hx-prob:last-child{border-bottom:0}
 .hx-savebar{position:sticky;bottom:12px;z-index:5;display:flex;justify-content:flex-end;padding:10px;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));grid-column:1/-1}
@@ -1318,7 +1318,7 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 .wx-dot{position:absolute;bottom:1px;inset-inline-end:1px;width:11px;height:11px;border-radius:99px;background:rgb(var(--ink-400));border:2px solid rgb(var(--ink-900))}.wx-dot.on{background:#25d366}
 .wx-side{display:flex;flex-direction:column;min-height:0;border-inline-end:1px solid rgb(var(--ink-200))}
 .wx-sh{padding:1rem 1rem .5rem;display:flex;flex-direction:column;gap:.6rem}.wx-sh-t{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem}
-.wx-sh h1{font-size:1.3rem;font-weight:800;color:rgb(var(--ink-900));line-height:1.2}.wx-sh small{font-size:.75rem;color:rgb(var(--ink-500))}
+.wx-sh :is(h1,h2){font-size:1.3rem;font-weight:800;color:rgb(var(--ink-900));line-height:1.2}.wx-sh small{font-size:.75rem;color:rgb(var(--ink-500))}
 .wx-badge{min-width:26px;height:26px;padding:0 .45rem;border-radius:99px;background:#25d366;color:#fff;font-size:.75rem;font-weight:800;display:grid;place-items:center}
 .wx-search{display:flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border-radius:12px;background:rgb(var(--ink-100));color:rgb(var(--ink-500))}.wx-search input{flex:1;min-width:0;border:0;background:none;outline:none;font:inherit;font-size:.87rem;color:rgb(var(--ink-900))}
 .wx-tabs{display:flex;gap:.35rem}.wx-tabs a{font-size:.8rem;font-weight:700;padding:.32rem .85rem;border-radius:99px;color:rgb(var(--ink-600));background:rgb(var(--ink-100))}.wx-tabs a.on{background:rgb(var(--brand-50));color:rgb(var(--brand-800))}.wx-tabs b{background:#25d366;color:#fff;border-radius:99px;padding:0 .4rem;font-size:.68rem}
@@ -2581,3 +2581,104 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .dz-pg-d:focus-visible,.dz-pg-x:focus-visible,.dz-pg:focus-within .dz-pg-d,.dz-pg:focus-within .dz-pg-x{opacity:1}
 .dz-pg-n:focus-visible,.dz-pj-th:focus-visible{outline:2px solid rgb(var(--brand-600));outline-offset:1px}
 .mx-items:focus-visible{outline:2px solid rgb(var(--brand-500)/.45);outline-offset:-3px;border-radius:10px}
+/* الرسائل والتعليقات: ارتفاع يتبع الشاشة الفعلية (لوحة مفاتيح الجوال)، وأدوات تظهر باللمس ولوحة المفاتيح لا بالمرور وحده */
+.mbx-h{height:calc(100vh - 16rem);height:calc(100dvh - 16rem);min-height:30rem}
+@media(hover:hover) and (pointer:fine){.mbx-tool{opacity:0}.group:hover>.mbx-tool,.group:hover .mbx-tool,:hover>.mbx-tool,.mbx-tool:focus-within,.mbx-tool:focus-visible{opacity:1}}
+@media(max-width:1023px){.mbx-h{height:calc(100dvh - 7rem);min-height:32rem}}
+.ds-state.hidden{display:none}
+#thread>.msg-next{position:sticky;bottom:.25rem;inset-inline:auto;transform:none;margin:0 auto;display:flex;width:max-content}#thread>.msg-next.hidden{display:none}
+@media(max-width:639px){.cmx-hd{height:auto;flex-wrap:wrap;padding-block:.6rem;row-gap:.5rem}.cmx-hd>.min-w-0{flex:1 1 60%}}
+/* الردود التلقائية والمحادثات التلقائية: ثلاثة أعمدة على الشاشة العريضة، والتجربة والسجل تحت المحرر على الأصغر */
+.au-grid{display:grid;gap:1rem;align-items:stretch}
+.au-side{overflow:visible}
+@media(min-width:1024px){.au-grid{grid-template-columns:22rem minmax(0,1fr)}.au-col{height:calc(100vh - 13rem);min-height:560px}.au-side{grid-column:1/-1}}
+@media(min-width:1280px){.au-grid{grid-template-columns:20rem minmax(0,1fr) 18rem}.au-side{grid-column:auto;height:calc(100vh - 13rem);min-height:560px;overflow-y:auto}}
+.au-tag,.au-badge{border-radius:6px;padding:.1rem .4rem;font-size:.72rem;font-weight:600;line-height:1.5}
+.au-item .au-kind{font-size:.72rem}
+.au-ico{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}.au-item[data-on="1"] .au-ico{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
+.au-step{display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:rgb(var(--brand-600));color:#fff;font-size:.75rem;font-weight:700;flex:none}
+.au-kc small{font-size:.75rem}
+.au-acc{display:flex;align-items:center;gap:.6rem;min-height:44px;border:1.5px solid rgb(var(--ink-200));border-radius:12px;padding:.55rem .75rem;cursor:pointer}
+.au-acc:has(input:checked){border-color:rgb(var(--brand-500));background:rgb(var(--brand-50))}
+.au-acc.hidden{display:none}
+.au-kc:has(input:focus-visible),.au-kc:focus-visible,.au-acc:has(input:focus-visible),.peer:focus-visible+.au-sw,.au-item>a:focus-visible,.au-chip button:focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
+.au-item>a:focus-visible{outline-offset:-3px}
+.au-chip{display:inline-flex;align-items:center;gap:.25rem;border-radius:8px;border:1px solid rgb(var(--brand-200));background:rgb(var(--brand-50));color:rgb(var(--brand-800));padding:.1rem .25rem .1rem .5rem;font-size:.78rem}
+[dir=rtl] .au-chip{padding:.1rem .5rem .1rem .25rem}
+.au-chip button{width:24px;height:24px;border-radius:6px;line-height:1}
+.au-sg{border:1px dashed rgb(var(--ink-300));border-radius:99px;padding:.25rem .7rem;font-size:.75rem;color:rgb(var(--ink-600))}.au-sg:hover{border-color:rgb(var(--brand-500));color:rgb(var(--brand-700))}
+.au-res{margin-top:.5rem;border-radius:12px;padding:.5rem .75rem;font-size:.78rem;border:1px solid}
+.au-res.ok{background:rgb(var(--lime-50));border-color:rgb(var(--lime-200));color:rgb(var(--lime-800))}.au-res.no{background:rgb(var(--red-50));border-color:rgb(var(--red-200));color:rgb(var(--red-700))}
+.au-keys{width:min(440px,94vw);padding:1rem 1.25rem}.au-keys-h,.au-keys-r{display:flex;align-items:center;justify-content:space-between;gap:1rem}.au-keys-h{margin-bottom:.5rem}.au-keys-r{padding:.4rem 0;font-size:.875rem}
+.au-keys kbd{display:inline-block;min-width:1.6rem;text-align:center;border:1px solid rgb(var(--ink-300));border-bottom-width:2px;border-radius:6px;padding:.1rem .4rem;margin-inline-start:.25rem;font-size:.75rem;background:rgb(var(--ink-50))}
+.wf-br{border-inline-start:2px solid rgb(var(--brand-200));margin-inline-start:1rem;padding-inline-start:1rem;margin-top:.75rem}
+.wf-br>p{font-size:.78rem;font-weight:600;color:rgb(var(--ink-600));margin-bottom:.4rem}
+.wf-link{width:2px;height:1.5rem;margin:0 auto;background:rgb(var(--brand-300))}
+.wf-var{border-radius:6px;padding:.05rem .4rem;font-size:.78rem;font-weight:600;background:rgb(var(--brand-100));color:rgb(var(--brand-700))}
+.au-dl{display:flex;flex-direction:column-reverse}
+#au-f [aria-pressed=true]{background:rgb(var(--brand-50));color:rgb(var(--brand-700));font-weight:600}.au-dl{justify-content:flex-end}.au-item[data-on] .au-badge{flex:none}
+#ibx #thread [data-who=agent] .bg-gradient-to-br,#ibx #thread [data-who=agent] .bg-gradient-to-br p{color:#fff}
+#ibx-states [aria-pressed=true],#ibx-states [aria-pressed=true]:hover{background:rgb(var(--brand-600));color:#fff}
+#cmx label:has(#cm-all),#cmx [data-cm-filter]{flex:none;white-space:nowrap}#cmx div:has(>label #cm-all){overflow-x:auto;scrollbar-width:none}
+.acp-top .acp-budget{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}.acp-top .acp-budget:hover{background:rgb(var(--ink-200))}.acp-top .acp-budget:hover:disabled{background:rgb(var(--ink-100))}.acp-top .acp-pbar{background:rgb(var(--ink-100))}.acp-top .acp-pf{background:rgb(var(--ink-100));color:rgb(var(--ink-700))}
+
+/* مساحات لمس صغيرة لصفحات الهاتف وGoogle Business: غير مولّدة في app.css */
+.min-h-\[28px\]{min-height:28px}.min-h-\[30px\]{min-height:30px}.min-h-\[32px\]{min-height:32px}.min-h-\[36px\]{min-height:36px}.m-4{margin:1rem}
+
+/* ألوان مستخدمة في الصفحات ولم تولَّد في app.css، فكانت لا تظهر (نص أبيض بلا خلفية، ونوافذ بلا تعتيم) */
+.hover\:bg-white\/70:hover{background-color:rgb(255 255 255/.7)}
+.dark .dark\:hover\:bg-ink-800:hover{background-color:rgb(var(--ink-800))}
+.ring-brand-500\/10{--tw-ring-color:rgb(var(--brand-500)/.1)}
+.text-blue-600{color:rgb(var(--brand-600))}
+.dark .dark\:text-white{color:rgb(255 255 255)}
+.bg-ink-900\/50{background-color:rgb(var(--ink-900)/.5)}
+.border-red-600{border-color:rgb(var(--red-600))}
+.border-red-400{border-color:rgb(var(--red-400))}
+.bg-blue-50{background-color:rgb(var(--brand-50))}
+.bg-black\/50{background-color:rgb(0 0 0/.5)}
+.dark .dark\:bg-lime-500\/10{background-color:rgb(var(--lime-500)/.1)}
+.dark .dark\:text-lime-300{color:rgb(var(--lime-300))}
+.bg-lime-700{background-color:rgb(var(--lime-700))}
+.hover\:bg-rose-50:hover{background-color:rgb(var(--red-50))}
+.bg-amber-50\/50{background-color:rgb(var(--amber-50)/.5)}
+.bg-red-700{background-color:rgb(var(--red-700))}
+.border-blue-200{border-color:rgb(var(--brand-200))}
+.text-blue-900{color:rgb(var(--brand-900))}
+.bg-brand-50\/95{background-color:rgb(var(--brand-50)/.95)}
+.dark .dark\:bg-ink-900\/95{background-color:rgb(var(--ink-900)/.95)}
+.dark .dark\:text-ink-100{color:rgb(var(--ink-100))}
+.dark .dark\:border-ink-700{border-color:rgb(var(--ink-700))}
+.bg-sky-50{background-color:rgb(var(--brand-50))}
+.text-sky-900{color:rgb(var(--brand-900))}
+.border-rose-200{border-color:rgb(var(--red-200))}
+.from-rose-50{--tw-gradient-from:rgb(var(--red-50)) var(--tw-gradient-from-position);--tw-gradient-to:rgb(255 255 255/0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}
+.hover\:border-rose-400:hover{border-color:rgb(var(--red-400))}
+.bg-violet-600{background-color:rgb(var(--brand-600))}
+.border-violet-600{border-color:rgb(var(--brand-600))}
+.ring-lime-200{--tw-ring-color:rgb(var(--lime-200))}
+.dark .dark\:border-lime-500\/30{border-color:rgb(var(--lime-500)/.3)}
+.text-brand-400{color:rgb(var(--brand-400))}
+.hover\:border-brand-200:hover{border-color:rgb(var(--brand-200))}
+.bg-blue-600{background-color:rgb(var(--brand-600))}
+.text-green-600{color:rgb(var(--lime-600))}
+.text-blue-700{color:rgb(var(--brand-700))}
+.bg-black\/30{background-color:rgb(0 0 0/.3)}
+.hover\:text-rose-600:hover{color:rgb(var(--red-600))}
+.bg-amber-600{background-color:rgb(var(--amber-600))}
+.hover\:bg-amber-700:hover{background-color:rgb(var(--amber-700))}
+.hover\:border-brand-500:hover{border-color:rgb(var(--brand-500))}
+.border-ink-200\/60{border-color:rgb(var(--ink-200)/.6)}
+.bg-brand-50\/30{background-color:rgb(var(--brand-50)/.3)}
+.bg-black\/80{background-color:rgb(0 0 0/.8)}
+.bg-ink-900\/45{background-color:rgb(var(--ink-900)/.45)}
+.border-brand-200\/60{border-color:rgb(var(--brand-200)/.6)}
+.border-emerald-300{border-color:rgb(var(--lime-300))}
+.ring-emerald-200{--tw-ring-color:rgb(var(--lime-200))}
+/* جداول الإدارة على الجوال: كل صف بطاقة بدل التمرير الأفقي */
+@media(max-width:640px){.adm-tbl thead{display:none}.adm-tbl tbody tr{display:block;padding:.75rem 1rem;border-bottom:1px solid var(--ui-line)}.adm-tbl tbody td{display:block;padding:.2rem 0}.adm-tbl td .menu{inset-inline:0 auto}}
+
+/* توحيد: عنوان الصفحة الرئيسي بمقاس واحد، والرقم فوق اسمه في كل البطاقات، وبلا أيقونة زينة بجوار الوصف */
+.pg-t,.ui-head h1{font-size:1.7rem;line-height:1.35;font-weight:700;color:rgb(var(--ink-900))}
+.psx-hero>.psx-hi{display:none}.psx-hero p{margin-top:0}
+.ui-kpi,.wsx-k,button.wsx-k{display:flex;flex-direction:column;align-items:flex-start}.ui-kpi>b,.wsx-k>b{order:-1;font-size:1.5rem;line-height:1.3}
+@media (max-width:820px){.pg-t,.ui-head h1{font-size:1.4rem}.wx:not(.mine){grid-template-rows:auto minmax(0,1fr)}}

@@ -160,7 +160,11 @@
       var failed = pending && doc.querySelector('[data-flash=error]');
       swap(doc, 'submit');
       flashesFrom(doc);
-      if (failed) { var ta2 = document.querySelector('#' + (f.id || '_') + ' textarea, [data-live-root] form[data-optimistic] textarea'); if (ta2 && !ta2.value) ta2.value = pending.dataset.text || ''; } // الإرسال اترفض: النص يرجع
+      if (failed) { var ta2 = document.querySelector('#' + (f.id || '_') + ' textarea, [data-live-root] form[data-optimistic] textarea'); if (ta2 && !ta2.value) { ta2.value = pending.dataset.text || ''; var rc = fd.get('comment_id'), rb = rc && document.querySelector('[data-reply-to="' + CSS.escape(rc) + '"]'); if (rb) rb.click(); ta2.dispatchEvent(new Event('input', { bubbles: true })); } } // الإرسال اترفض: النص يرجع، والرد يبقى على التعليق نفسه
+      else if (!pending && doc.querySelector('[data-flash=error]')) { // فورم عادي (قبول طلب، رسالة خاصة، تعديل): ما كتبته يرجع في مكانه
+        var same = [].slice.call(root.querySelectorAll('form')).filter(function (g) { return ['action', 'comment_id', 'message_id'].every(function (k) { var i = g.querySelector('input[type=hidden][name="' + k + '"]'); return (i ? i.value : null) === fd.get(k); }); })[0];
+        if (same) [].forEach.call(same.querySelectorAll('textarea[name],input:not([type]):not([type=hidden])[name]'), function (i) { if (fd.get(i.name)) i.value = fd.get(i.name); var dt = i.closest('details'); if (dt) dt.open = true; });
+      }
       if (res.url && res.url !== location.href && sameScreen(res.url)) history.replaceState({ live: 1 }, '', res.url);
     }).catch(function () {
       if (pending) {
@@ -170,7 +174,7 @@
         (pending.querySelector('.rounded-2xl') || pending).classList.add('ring-2', 'ring-red-400');
         // نرجّع النص للخانة عشان ميضيعش
         var ta = f.querySelector('textarea');
-        if (ta && !ta.value) ta.value = pending.dataset.text || '';
+        if (ta && !ta.value) { ta.value = pending.dataset.text || ''; ta.dispatchEvent(new Event('input', { bubbles: true })); }
       }
       toast(T.liveFailed || 'Failed. Try again.', 'error');
       btns.forEach(function (b) { b.disabled = false; });

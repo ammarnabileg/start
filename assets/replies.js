@@ -3,7 +3,8 @@
   var R = window.SAVED_REPLIES; if (!R) return;
   var csrf = function () { return (document.querySelector('meta[name=csrf-token]') || {}).content || ''; };
   var menu = null, ta = null, idx = 0, list = [], start = -1;
-  function post(data) { var fd = new FormData(); for (var k in data) fd.append(k, data[k]); return fetch(location.pathname + location.search.replace(/&.*/, ''), { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }); }
+  function post(data) { var fd = new FormData(); for (var k in data) fd.append(k, data[k]); return fetch(location.pathname + '?p=' + encodeURIComponent(new URLSearchParams(location.search).get('p') || 'inbox'), { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }); }
+  function say(m) { if (window.fxToast) fxToast(m, 'error'); else alert(m); }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function close() { if (menu) menu.remove(); menu = null; start = -1; }
   function query() { var v = ta.value.slice(0, ta.selectionStart), m = v.match(/(^|\s)#([^\s#]*)$/); return m ? { q: m[2].toLowerCase(), at: v.length - m[2].length - 1 } : null; }
@@ -56,13 +57,13 @@
       R.items.forEach(function (it) {
         var row = document.createElement('div'); row.className = 'flex items-start gap-2 rounded-xl border border-ink-200 p-2.5';
         row.innerHTML = '<div class="flex-1 min-w-0"><div class="text-xs font-semibold text-ink-900">#' + esc(it.shortcut) + '</div><div class="text-xs text-ink-600 whitespace-pre-wrap">' + esc(it.body) + '</div></div><button type="button" class="text-xs text-red-600 hover:underline">' + esc(R.del) + '</button>';
-        var db = row.querySelector('button'); if (R.canDel === false) db.remove(); else db.onclick = function () { if (!(window.fxRe ? fxRe : confirm)(R.delQ || '?')) return; post({ action: 'reply_del', id: it.id }).then(function (r) { if (r.items) { R.items = r.items; draw(); } else if (r.error) alert(r.error); }); };
+        var db = row.querySelector('button'); if (R.canDel === false) db.remove(); else db.onclick = function () { if (!(window.fxRe ? fxRe : confirm)(R.delQ || '?')) return; post({ action: 'reply_del', id: it.id }).then(function (r) { if (r.items) { R.items = r.items; draw(); } else if (r.error) say(r.error); }); };
         l.appendChild(row);
       });
     }
     d.querySelector('.add').onclick = function () {
       var sc = d.querySelector('.sc'), bd = d.querySelector('.bd');
-      post({ action: 'reply_save', shortcut: sc.value, body: bd.value }).then(function (r) { if (r.error) { alert(r.error); return; } R.items = r.items; sc.value = ''; bd.value = ''; draw(); sc.focus(); }).catch(function () { alert((window.T && T.liveFailed) || 'Error'); });
+      post({ action: 'reply_save', shortcut: sc.value, body: bd.value }).then(function (r) { if (r.error) { say(r.error); sc.focus(); return; } R.items = r.items; sc.value = ''; bd.value = ''; draw(); sc.focus(); }).catch(function () { say((window.T && T.liveFailed) || 'Error'); });
     };
     d.querySelector('.x').onclick = function () { d.close(); };
     d.addEventListener('close', function () { d.remove(); });

@@ -1,39 +1,69 @@
 <?php
-/** شركاتي: إنشاء شركة، والرد على الدعوات */
+/** شركاتي: إنشاء شركة، والرد على الدعوات، والمغادرة والحذف */
 $pdo = db();
 $me = current_user();
+
+/** سجل نشاط شركة بعينها، لا الشركة المفتوحة الآن */
+$wsLog = function (int $wid, string $a, string $d = '') use ($pdo, $me) {
+    try { $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $wid, $a, mb_substr($d, 0, 2000)]); } catch (Throwable $e) {}
+};
+/** بريد قصير بلغة تلك الشركة. فشل البريد لا يوقف الإجراء */
+$wsMail = function (int $wid, string $to, callable $txt) {
+    try {
+        with_lang((string)setting('ws_lang_' . $wid, '') ?: lang(), function () use ($to, $txt) {
+            [$sub, $line] = $txt();
+            send_mail($to, $sub, '<div dir="' . (lang() === 'ar' ? 'rtl' : 'ltr') . '" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#1f2937"><p>' . e($line) . '</p></div>');
+        });
+    } catch (Throwable $e) {}
+};
+/** مغادرة الشركة المفتوحة أو حذفها: لا يبقى في الجلسة شيء منها */
+$wsForget = function (int $wid) {
+    if ((int)($_SESSION['ws'] ?? 0) === $wid) unset($_SESSION['ws'], $_SESSION['mcp_new_token'], $_SESSION['acc_before']);
+    user_workspaces(true);
+};
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
     $id = (int)($_POST['id'] ?? 0);
 
     if ($action === 'add') {
-        $name = trim((string)($_POST['name'] ?? ''));
-        if ($name === '') {
-            flash('error', t('اكتب اسم الشركة.'));
-            redirect(url('workspaces'));
+        $name = mb_substr(trim(preg_replace('/\s+/u', ' ', (string)($_POST['name'] ?? ''))), 0, 120);
+        $adminCreate = is_admin(); // إنشاء من مدير المنصة: يُعتمد مباشرة ويُسجَّل إجراءً إداريًا
+        $cc = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['country'] ?? ''))); $cAll = countries(); if (!isset($cAll[$cc])) $cc = '';
+        $mail = mb_substr(trim((string)($_POST['email'] ?? '')), 0, 160); if ($mail === '') $mail = (string)$me['email'];
+        $contact = mb_substr(trim((string)($_POST['contact'] ?? '')), 0, 120);
+        $err = '';
+        if (mb_strlen($name) < 2) $err = t('اكتب اسم الشركة.');
+        elseif (!$adminCreate && !filter_var($mail, FILTER_VALIDATE_EMAIL)) $err = t('بريد التواصل غير صحيح.');
+        elseif (!$adminCreate && $contact !== '' && strlen(preg_replace('/\D/', '', $contact)) < 7) $err = t('رقم التواصل غير صحيح. اكتبه مع رمز الدولة.');
+        elseif (!$adminCreate && $cc === '') $err = t('اختر الدولة.');
+        if ($err === '') {
+            $dq = $pdo->prepare("SELECT w.id, w.name, w.approval_status FROM workspaces w JOIN workspace_users wu ON wu.workspace_id = w.id WHERE wu.user_id = ? AND wu.role = 'owner' AND COALESCE(w.status, 'active') <> 'deleted'"); $dq->execute([$me['id']]);
+            $pend = 0; foreach ($dq->fetchAll() as $dr) { if ($dr['approval_status'] === 'pending_review') $pend++; if (mb_strtolower(trim((string)$dr['name'])) === mb_strtolower($name)) $err = t('لديك شركة أو طلب بالاسم نفسه.'); }
+            if ($err === '' && !$adminCreate && $pend >= 3) $err = t('لديك 3 طلبات قيد المراجعة. انتظر الرد عليها أو ألغِ أحدها أولًا.');
         }
-        // التوقيت من متصفح المستخدم (شركة في الرياض تاخد توقيت الرياض، مش القاهرة الافتراضي) - المنشورات المجدولة بتعتمد عليه
-        $tz = (string)($_POST['tz'] ?? ''); if (!in_array($tz, timezone_identifiers_list(), true)) $tz = 'Africa/Cairo';
-        $cc = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['country'] ?? '')));
+        if ($err !== '') {
+            $_SESSION['ws_add_old'] = array_map(function ($v) { return mb_substr((string)$v, 0, 160); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'admin_name', 'email', 'contact', 'country', 'biz_type'])), 'is_string'));
+            flash('error', $err); redirect(url('workspaces', ['new' => 1]));
+        }
+        // التوقيت من متصفح المستخدم، ثم من الدولة: المنشورات المجدولة تعتمد عليه
+        $tz = (string)($_POST['tz'] ?? ''); if (!in_array($tz, timezone_identifiers_list(), true)) $tz = (string)($cAll[$cc]['tz'] ?? 'Africa/Cairo');
         $meta = [
-            'admin_name' => mb_substr(trim((string)($_POST['admin_name'] ?? $me['name'])), 0, 120),
-            'email' => mb_substr(trim((string)($_POST['email'] ?? $me['email'])), 0, 160),
-            'contact' => mb_substr(trim((string)($_POST['contact'] ?? '')), 0, 120),
+            'admin_name' => mb_substr(trim((string)($_POST['admin_name'] ?? '')), 0, 120) ?: (string)$me['name'],
+            'email' => $mail,
+            'contact' => $contact,
             'country' => $cc,
             'timezone' => $tz,
             'biz_type' => mb_substr(trim((string)($_POST['biz_type'] ?? '')), 0, 120),
-            'plan' => mb_substr(trim((string)($_POST['plan'] ?? '')), 0, 40),
+            'plan' => '', // الباقة تحددها إدارة المنصة عند الاعتماد
             'submitted_at' => gmdate('Y-m-d H:i:s'),
         ];
-        // مدير المنصة لو أنشأ شركة بنفسه: تتعتمد ضمن إجراء إداري صريح ومسجّل (مش قيد المراجعة)
-        $adminCreate = is_admin();
-        // الإنشاء كله في معاملة واحدة عشان ميحصلش صف شركة بدون مالك عند أي خطأ
+        // الإنشاء كله في معاملة واحدة: لا شركة بلا مالك عند أي خطأ
         $pdo->beginTransaction();
         try {
             $pdo->prepare("INSERT INTO workspaces (name, created_by, timezone, approval_status, sub_status, plan, legacy, reviewed_by, reviewed_at, request_meta)
                 VALUES (?, ?, ?, ?, ?, ?, 0, ?, " . ($adminCreate ? 'NOW()' : 'NULL') . ", ?)")
-                ->execute([mb_substr($name, 0, 120), $me['id'], $tz,
+                ->execute([$name, $me['id'], $tz,
                     $adminCreate ? 'approved' : 'pending_review',
                     $adminCreate ? 'active' : 'pending_payment',
                     $meta['plan'], $adminCreate ? $me['id'] : null,
@@ -47,238 +77,280 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->commit();
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            flash('error', t('حصلت مشكلة أثناء إنشاء الطلب. حاول تاني.'));
-            redirect(url('workspaces'));
+            error_log('workspace.add: ' . $ex->getMessage());
+            flash('error', t('تعذر إنشاء الطلب، ولم يُحفظ شيء. حاول مرة أخرى.'));
+            redirect(url('workspaces', ['new' => 1]));
         }
+        unset($_SESSION['ws_add_old']);
         user_workspaces(true);
-        log_activity('workspace.add', $name);
+        $wsLog($wid, 'workspace.add', $name);
+        $_SESSION['ws'] = $wid; unset($_SESSION['mcp_new_token'], $_SESSION['acc_before']);
         if ($adminCreate) {
-            $_SESSION['ws'] = $wid;
-            flash('success', t('اتعملت شركة "%s" ومعتمدة (إجراء إداري). اربطها من صفحة التكاملات عشان تبدأ.', $name));
+            flash('success', t('أُنشئت شركة «%s» واعتُمدت. اربطها من صفحة التكاملات لتبدأ.', $name));
             redirect(url('connectors'));
         }
-        $_SESSION['ws'] = $wid; // عشان صفحة الحالة تفتح على الطلب الجديد
-        flash('success', t('تم استلام طلب شركة "%s" وهو قيد المراجعة.', $name));
+        flash('success', t('استلمنا طلب شركة «%s»، وهو قيد المراجعة.', $name));
         redirect(url('ws_status', ['id' => $wid]));
     }
 
+    // أثناء دخول مدير المنصة بحساب مستخدم: لا مغادرة ولا حذف ولا رد على دعوات باسمه
+    if (!empty($_SESSION['impersonator']) && in_array($action, ['cancel_request', 'accept', 'decline', 'leave', 'delete'], true)) {
+        flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect(url('workspaces'));
+    }
+
     if ($action === 'cancel_request') {
-        // المستخدم يقدر يلغي طلبه طول ما هو قيد المراجعة (بيحذف الشركة والعضوية نهائيًا)
+        // إلغاء الطلب متاح ما دام قيد المراجعة
         $st = $pdo->prepare("SELECT w.name, w.approval_status FROM workspaces w
             JOIN workspace_users wu ON wu.workspace_id = w.id
-            WHERE w.id = ? AND wu.user_id = ? AND wu.role = 'owner' AND wu.status = 'active'");
+            WHERE w.id = ? AND wu.user_id = ? AND wu.role = 'owner' AND wu.status = 'active' AND COALESCE(w.status, 'active') <> 'deleted'");
         $st->execute([$id, $me['id']]);
         $row = $st->fetch();
-        if (!$row) { flash('error', t('الطلب ده مش موجود.')); redirect(url('workspaces')); }
-        if (($row['approval_status'] ?? '') !== 'pending_review') { flash('error', t('مينفعش تلغي الطلب في حالته الحالية.')); redirect(url('ws_status', ['id' => $id])); }
-        require_once ROOT_DIR . '/app/ws_purge.php'; ws_purge((int)$id);
-        log_activity('workspace.cancel_request', (string)$row['name']);
-        user_workspaces(true);
-        flash('success', t('تم إلغاء الطلب.'));
+        if (!$row) { flash('error', t('هذا الطلب غير موجود.')); redirect(url('workspaces')); }
+        if (($row['approval_status'] ?? '') !== 'pending_review') { flash('error', t('لا يمكن إلغاء الطلب بعد مراجعته.')); redirect(url('ws_status', ['id' => $id])); }
+        require_once ROOT_DIR . '/app/ws_purge.php';
+        try { ws_purge($id); } catch (Throwable $ex) { error_log('workspace.cancel: ' . $ex->getMessage()); flash('error', t('تعذر إلغاء الطلب، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('workspaces')); }
+        $wsLog($id, 'workspace.cancel_request', (string)$row['name']);
+        $wsForget($id);
+        flash('success', t('أُلغي الطلب.'));
         redirect(url('workspaces'));
     }
 
     if ($action === 'accept' || $action === 'decline') {
-        $st = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending' AND (created_at > NOW() - INTERVAL 30 DAY OR ? = 'decline')"); // المنتهية تُرفض ولا تُقبل
-        $st->execute([$id, $me['id'], $action]);
-        $wlog = function (string $a) use ($pdo, $id, $me) { try { $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $id, $a, (string)$me['email']]); } catch (Throwable $e) {} }; // سجل فريق تلك الشركة لا الشركة المفتوحة
-        if (!$st->fetchColumn()) { flash('error', t('الدعوة دي مبقتش موجودة.')); redirect(url('workspaces')); }
-        {
-            if ($action === 'accept') {
-                $rq = $pdo->prepare('SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ?'); $rq->execute([$id, $me['id']]);
-                if (!valid_role((string)$rq->fetchColumn(), $id)) { flash('error', t('دور هذه الدعوة لم يعد موجودًا. اطلب دعوة جديدة.')); redirect(url('workspaces')); }
-                $pdo->prepare("UPDATE workspace_users SET status = 'active' WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
-                $wlog('invite.accept');
-                setting_json_edit('ws_removed_' . $id, function (array $r) use ($me) { unset($r[(string)$me['id']]); return $r; });
-                $_SESSION['ws'] = $id; user_workspaces(true); // القائمة كانت متخزنة قبل الإضافة
-                flash('success', t('انضميت للشركة.'));
-                redirect(url('dashboard'));
-            }
+        $st = $pdo->prepare("SELECT wu.role, wu.invited_by, w.name, COALESCE(w.status, 'active') AS wst, (wu.created_at > NOW() - INTERVAL 30 DAY) AS fresh
+            FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'pending'");
+        $st->execute([$id, $me['id']]); $inv = $st->fetch();
+        if (!$inv) { flash('error', t('هذه الدعوة لم تعد موجودة.')); redirect(url('workspaces')); }
+        if ($action === 'decline') {
             $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending'")->execute([$id, $me['id']]);
-            $wlog('invite.decline');
-            flash('success', t('رفضت الدعوة.'));
+            $wsLog($id, 'invite.decline', (string)$me['email']);
+            flash('success', t('رُفضت دعوة شركة %s.', $inv['name']));
+            redirect(url('workspaces'));
         }
-        redirect(url('workspaces'));
+        if ($inv['wst'] === 'deleted') { flash('error', t('هذه الشركة لم تعد موجودة.')); redirect(url('workspaces')); }
+        if (!(int)$inv['fresh']) { flash('error', t('انتهت صلاحية هذه الدعوة. اطلب دعوة جديدة.')); redirect(url('workspaces')); }
+        if (!valid_role((string)$inv['role'], $id)) { flash('error', t('دور هذه الدعوة لم يعد موجودًا. اطلب دعوة جديدة.')); redirect(url('workspaces')); }
+        // الشرط داخل التحديث نفسه: دعوة سُحبت أو تغيّر دورها في اللحظة نفسها لا تُقبل
+        $up = $pdo->prepare("UPDATE workspace_users SET status = 'active' WHERE workspace_id = ? AND user_id = ? AND status = 'pending' AND role = ?"); $up->execute([$id, $me['id'], $inv['role']]);
+        if (!$up->rowCount()) { flash('error', t('هذه الدعوة لم تعد موجودة.')); redirect(url('workspaces')); }
+        $wsLog($id, 'invite.accept', (string)$me['email']);
+        setting_json_edit('ws_removed_' . $id, function (array $r) use ($me) { unset($r[(string)$me['id']]); return $r; });
+        $_SESSION['ws'] = $id; unset($_SESSION['mcp_new_token'], $_SESSION['acc_before']); user_workspaces(true); // القائمة كانت مخزنة قبل الإضافة
+        if ((int)$inv['invited_by'] > 0) with_lang((string)setting('ws_lang_' . $id, '') ?: lang(), function () use ($inv, $me) { try { crm_notify((int)$inv['invited_by'], null, 'team', t('قبل %s دعوتك وانضم إلى الشركة.', $me['name'])); } catch (Throwable $e) {} });
+        flash('success', t('انضممت إلى شركة %s.', $inv['name']));
+        redirect(url('dashboard'));
     }
 
     if ($action === 'leave') {
-        $pdo->beginTransaction(); $ownN = owners_lock_count($id);
-        $st = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'");
-        $st->execute([$id, $me['id']]);
-        $role = $st->fetchColumn();
-        if ($role === 'owner' && $ownN <= 1) {
-            flash('error', t('انت صاحب الشركة الوحيد. اعمل حد تاني صاحب شركة الأول، أو احذف الشركة.'));
-        } elseif ($role !== false) {
-            $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
-            try { $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $id, 'team.leave', (string)$me['email']]); } catch (Throwable $e) {}
-            flash('success', t('خرجت من الشركة.'));
+        $wn = $pdo->prepare("SELECT name FROM workspaces WHERE id = ? AND COALESCE(status, 'active') <> 'deleted'"); $wn->execute([$id]); $wName = (string)$wn->fetchColumn();
+        $left = false;
+        $pdo->beginTransaction();
+        try {
+            $ownN = owners_lock_count($id);
+            $st = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE");
+            $st->execute([$id, $me['id']]);
+            $role = $st->fetchColumn();
+            if ($role === false || $wName === '') {
+                flash('error', t('لست عضوًا في هذه الشركة، أو أُزيلت عضويتك منها.'));
+            } elseif ($role === 'owner' && $ownN <= 1) {
+                flash('error', t('أنت مالك الشركة الوحيد. عيّن مالكًا آخر أولًا، أو احذف الشركة.'));
+            } else {
+                $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
+                $pdo->prepare('DELETE FROM workspace_invites WHERE workspace_id = ? AND created_by = ?')->execute([$id, $me['id']]); // دعواته وروابطه لا تبقى صالحة بعده
+                if (function_exists('mcp_tokens_delete_user')) mcp_tokens_delete_user($id, (int)$me['id']); // رموزه الخارجية: لا تعود للعمل إن انضم من جديد
+                $left = true;
+            }
+            $pdo->commit();
+        } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); $left = false; error_log('team.leave: ' . $ex->getMessage()); flash('error', t('تعذرت المغادرة، ولم يتغير شيء. حاول مرة أخرى.')); }
+        if ($left) {
+            setting_json_edit('acc_perm_' . $id, function (array $m) use ($me) { unset($m[$me['id']]); return $m; });
+            $wsLog($id, 'team.leave', (string)$me['email']);
+            $wsForget($id);
+            flash('success', t('غادرت شركة %s.', $wName));
         }
-        $pdo->commit();
         redirect(url('workspaces'));
     }
 
     if ($action === 'delete') {
         $st = $pdo->prepare("SELECT w.name FROM workspaces w JOIN workspace_users wu ON wu.workspace_id = w.id
-            WHERE w.id = ? AND wu.user_id = ? AND wu.role = 'owner' AND wu.status = 'active'");
+            WHERE w.id = ? AND wu.user_id = ? AND wu.role = 'owner' AND wu.status = 'active' AND COALESCE(w.status, 'active') <> 'deleted'");
         $st->execute([$id, $me['id']]);
         $name = $st->fetchColumn();
+        $pwq = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $pwq->execute([$me['id']]);
         if ($name === false) {
-            flash('error', t('صاحب الشركة بس هو اللي يقدر يحذفها.'));
-        } elseif (trim((string)($_POST['confirm'] ?? '')) !== $name) {
-            flash('error', t('عشان تحذف، اكتب اسم الشركة بالظبط زي ما هو.'));
+            flash('error', t('حذف الشركة متاح لمالكها فقط.'));
+        } elseif (trim((string)($_POST['confirm'] ?? '')) !== trim((string)$name)) {
+            flash('error', t('لم تُحذف الشركة: اكتب اسمها مطابقًا تمامًا للتأكيد.'));
+        } elseif (too_many_attempts($pdo)) {
+            flash('error', t('محاولات كثيرة بكلمة مرور خاطئة. حاول بعد 15 دقيقة.'));
+        } elseif (!password_verify((string)($_POST['current'] ?? ''), (string)$pwq->fetchColumn())) {
+            record_failed_attempt($pdo);
+            flash('error', t('لم تُحذف الشركة: كلمة المرور غير صحيحة.'));
         } else {
-            require_once ROOT_DIR . '/app/ws_purge.php'; $purged = ws_purge((int)$id); // كل بيانات الشركة وملفاتها، مش صف الشركة بس
-            log_activity('workspace.delete', $name);
-            flash('success', t('اتحذفت "%s" من البرنامج. حساباتها ومنشوراتها في خدمة النشر زي ما هي.', $name));
+            $oq = $pdo->prepare("SELECT u.email FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' AND wu.role = 'owner' AND wu.user_id <> ? LIMIT 10"); $oq->execute([$id, $me['id']]); $others = $oq->fetchAll(PDO::FETCH_COLUMN);
+            require_once ROOT_DIR . '/app/ws_purge.php';
+            try { ws_purge($id); } catch (Throwable $ex) { error_log('workspace.delete: ' . $ex->getMessage()); flash('error', t('تعذر حذف الشركة، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('workspaces')); }
+            $wsLog($id, 'workspace.delete', (string)$name);
+            foreach ($others as $to) $wsMail($id, (string)$to, function () use ($name, $me) { return [t('حُذفت شركة %s', $name), t('حذف %s شركة %s من المنصة، فلم يعد الوصول إليها متاحًا لأي عضو.', $me['name'], $name)]; });
+            $wsForget($id);
+            flash('success', t('حُذفت شركة «%s» من المنصة. المنشورات المنشورة والمجدولة في خدمة النشر باقية كما هي.', $name));
         }
         redirect(url('workspaces'));
     }
+    redirect(url('workspaces'));
 }
 
 $list = user_workspaces(true);
 $invites = pending_invites();
 $cur = current_workspace();
-// عدد الأعضاء لكل شركة
-$members = [];
+// أعضاء كل شركة وربطها ودولتها: استعلام واحد لكل نوع بدل استعلام لكل بطاقة
+$members = []; $linkedW = []; $ccW = []; $people = 0;
 if ($list) {
-    $ids = array_map(function ($w) { return (int)$w['id']; }, $list);
-    $st = $pdo->query("SELECT workspace_id, COUNT(*) n FROM workspace_users WHERE status = 'active' AND workspace_id IN (" . implode(',', $ids) . ") GROUP BY workspace_id");
-    foreach ($st->fetchAll() as $r) $members[(int)$r['workspace_id']] = (int)$r['n'];
+    $in = implode(',', array_map(function ($w) { return (int)$w['id']; }, $list));
+    foreach ($pdo->query("SELECT workspace_id, COUNT(*) n FROM workspace_users WHERE status = 'active' AND workspace_id IN ($in) GROUP BY workspace_id")->fetchAll() as $r) $members[(int)$r['workspace_id']] = (int)$r['n'];
+    $people = (int)$pdo->query("SELECT COUNT(DISTINCT user_id) FROM workspace_users WHERE status = 'active' AND workspace_id IN ($in)")->fetchColumn();
+    foreach ($list as $w) { $linkedW[(int)$w['id']] = (bool)connector('zernio', (int)$w['id']); $ccW[(int)$w['id']] = strtoupper((string)setting('country_' . (int)$w['id'], '')); }
 }
+$xq = $pdo->prepare("SELECT w.id, w.name FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id WHERE wu.user_id = ? AND wu.status = 'pending' AND wu.created_at <= NOW() - INTERVAL 30 DAY AND COALESCE(w.status, 'active') <> 'deleted' ORDER BY w.name"); $xq->execute([$me['id']]); $expired = $xq->fetchAll();
+$old = (array)($_SESSION['ws_add_old'] ?? []); unset($_SESSION['ws_add_old']);
 
-render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $cur, $members) {
-    $cs = countries(); $meU = current_user(); $isAdmin = is_admin(); ?>
-    <?php $nOwn = 0; $nMem = 0; foreach ($list as $w0) { if ($w0['my_role'] === 'owner') $nOwn++; $nMem += $members[(int)$w0['id']] ?? 1; } ?>
-    <div class="wsx-hero">
-      <div><h2><?= e(t('شركاتك ومساحات العمل')) ?></h2><p><?= e(t('انتقل بين شركاتك، وتابع فرقها وحالة ربطها، وأنشئ شركة جديدة.')) ?></p></div>
+render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expired, $cur, $members, $linkedW, $ccW, $people, $old) {
+    $cs = countries(); $meU = current_user(); $isAdmin = is_admin(); $imp = !empty($_SESSION['impersonator']);
+    $nOwn = count(array_filter($list, function ($w) { return $w['my_role'] === 'owner'; })); ?>
+    <div class="ui-head">
+      <div><h1><?= e(t('شركاتي')) ?></h1><p><?= e(t('انتقل بين شركاتك، وتابع فرقها وحالة ربطها، وأنشئ شركة جديدة.')) ?></p></div>
       <button type="button" class="btn-primary" data-wsx-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e($isAdmin ? t('شركة جديدة') : t('طلب شركة جديدة')) ?></button>
     </div>
-    <div class="wsx-kpis">
-      <div class="wsx-k"><b><?= count($list) ?></b><span><?= e(t('الشركات')) ?></span></div>
-      <div class="wsx-k"><b><?= $nOwn ?></b><span><?= e(t('تملكها')) ?></span></div>
-      <div class="wsx-k"><b><?= $nMem ?></b><span><?= e(t('أعضاء الفرق')) ?></span></div>
-      <div class="wsx-k <?= $invites ? 'warn' : '' ?>"><b><?= count($invites) ?></b><span><?= e(t('دعوات معلّقة')) ?></span></div>
+    <?php if ($list || $invites): ?>
+    <div class="ui-kpis">
+      <div class="ui-kpi"><b><?= count($list) ?></b><span><?= e(t('الشركات')) ?></span></div>
+      <div class="ui-kpi"><b><?= $nOwn ?></b><span><?= e(t('تملكها')) ?></span></div>
+      <div class="ui-kpi"><b><?= $people ?></b><span><?= e(t('أشخاص في فرقك')) ?></span></div>
+      <div class="ui-kpi"><b><?= count($invites) ?></b><span><?= e(t('دعوات معلّقة')) ?></span></div>
     </div>
-    <?php if ($invites): ?>
-      <div class="wsx-inv">
-        <h2 class="font-bold text-ink-900 mb-3"><?= e(t('دعوات بانتظار ردّك')) ?> <span class="ms-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5"><?= count($invites) ?></span></h2>
+    <?php endif; ?>
+    <?php if ($invites || $expired): ?>
+      <section class="wsx-inv" aria-labelledby="wsx-inv-h">
+        <h2 id="wsx-inv-h" class="font-bold text-ink-900 mb-3"><?= e(t('دعوات بانتظار ردّك')) ?></h2>
         <div class="space-y-2">
         <?php foreach ($invites as $inv): ?>
           <div class="flex flex-wrap items-center gap-3 rounded-xl bg-white border border-amber-100 p-3">
-            <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white font-bold flex items-center justify-center"><?= e(mb_strtoupper(mb_substr($inv['name'], 0, 1))) ?></span>
-            <div class="flex-1 min-w-[200px] text-sm">
-              <b><?= e($inv['invited_by_name'] ?: t('أحد الأعضاء')) ?></b> <?= e(t('أضافك إلى شركة')) ?> <b><?= e($inv['name']) ?></b> <?= e(t('بصفة')) ?> <?= e(role_label($inv['role'])) ?>
-            </div>
+            <div class="flex-1 min-w-[200px] text-sm text-ink-800"><?= e(t('دعاك %s للانضمام إلى شركة %s بدور: %s', $inv['invited_by_name'] ?: t('أحد الأعضاء'), $inv['name'], role_label($inv['role'], (int)$inv['id']))) ?></div>
+            <?php if (!$imp): ?>
             <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="accept"><input type="hidden" name="id" value="<?= (int)$inv['id'] ?>">
-              <button class="btn-primary !py-1.5"><?= e(t('موافق')) ?></button></form>
-            <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="decline"><input type="hidden" name="id" value="<?= (int)$inv['id'] ?>">
-              <button class="btn-ghost !py-1.5"><?= e(t('رفض')) ?></button></form>
-          </div>
-        <?php endforeach; ?>
-        </div>
-      </div>
-    <?php endif; ?>
-
-    <div>
-      <div class="space-y-4">
-        <?php if ($list): ?><div class="wsx-tools"><label class="wsx-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" id="ws-q" placeholder="<?= e(t('ابحث عن شركة…')) ?>"></label>
-          <div class="wsx-seg" id="ws-seg"><button type="button" class="on" data-f=""><?= e(t('الكل')) ?></button><button type="button" data-f="owner"><?= e(t('أملكها')) ?></button><button type="button" data-f="member"><?= e(t('عضو فيها')) ?></button></div></div><?php endif; ?>
-        <?php if (!$list): ?>
-          <div class="card p-10 text-center">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center text-2xl mb-3">🏢</div>
-            <p class="font-bold text-lg text-ink-900 mb-1"><?= e(t('ليست لديك شركات بعد')) ?></p>
-            <p class="text-sm text-ink-500"><?= e(t('أنشئ شركة جديدة، أو اطلب من صاحب شركة أن يرسل إليك رابط دعوة.')) ?></p><button type="button" class="btn-primary mt-4" data-wsx-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('شركة جديدة')) ?></button>
-          </div>
-        <?php endif; ?>
-        <div class="wsx-grid" id="ws-list">
-        <?php foreach ($list as $w): $wid = (int)$w['id']; $isCur = $cur && (int)$cur['id'] === $wid; $owner = $w['my_role'] === 'owner';
-            $cc = strtoupper((string)setting('country_' . $wid, '')); $flag = isset($cs[$cc]) ? $cs[$cc]['flag'] : '';
-            $linked = (bool)connector('zernio', $wid); $n = $members[$wid] ?? 1;
-            $gate = ws_access_state($w); $gated = !$gate['ok'];
-            $stChip = ['pending_review' => ['bg-amber-100 text-amber-800', t('قيد المراجعة')], 'rejected' => ['bg-red-100 text-red-700', t('مرفوضة')], 'suspended' => ['bg-red-100 text-red-700', t('موقوفة')], 'expired' => ['bg-orange-100 text-orange-800', t('اشتراك منتهي')], 'pending_payment' => ['bg-indigo-100 text-indigo-800', t('بانتظار الدفع')]][$gate['reason']] ?? null; ?>
-          <div class="ws wsx-card <?= $isCur ? 'cur' : '' ?> <?= $gated ? 'opacity-90' : '' ?>" data-q="<?= e(mb_strtolower($w['name'])) ?>" data-r="<?= $owner ? 'owner' : 'member' ?>">
-            <div class="flex items-start gap-3">
-              <span class="relative w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br <?= $gated ? 'from-ink-300 to-ink-400' : 'from-brand-500 to-brand-700' ?> text-white text-lg font-bold flex items-center justify-center"><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?>
-                <?php if ($cc !== '' && function_exists('tnd_flag_svg')): ?><span class="wsx-fl"><?= tnd_flag_svg($cc, 'wsx-fls') ?></span><?php endif; ?></span>
-              <div class="min-w-0 flex-1">
-                <div class="font-bold text-ink-900 truncate"><?= e($w['name']) ?></div>
-                <div class="flex flex-wrap gap-1 mt-1 text-[11px]">
-                  <?php if ($stChip): ?><span class="rounded-full <?= $stChip[0] ?> px-2 py-0.5"><?= e($stChip[1]) ?></span>
-                  <?php elseif ($isCur): ?><span class="rounded-full bg-brand-600 text-white px-2 py-0.5"><?= e(t('المفتوحة الآن')) ?></span><?php endif; ?>
-                  <span class="rounded-full <?= $owner ? 'bg-amber-50 text-amber-700' : 'bg-ink-100 text-ink-700' ?> px-2 py-0.5"><?= e(role_label($w['my_role'])) ?></span>
-                </div>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2 mt-4 text-xs">
-              <div class="rounded-xl bg-ink-50 px-3 py-2"><div class="text-ink-500"><?= e(t('الفريق')) ?></div><div class="font-bold text-ink-900"><?= e(t('%s عضو', $n)) ?></div></div>
-              <div class="rounded-xl px-3 py-2 <?= $linked ? 'bg-lime-50' : 'bg-red-50' ?>"><div class="text-ink-500"><?= e(t('خدمة النشر')) ?></div><div class="font-bold <?= $linked ? 'text-lime-700' : 'text-red-700' ?>"><?= e($linked ? t('مربوطة') : t('غير مربوطة')) ?></div></div>
-            </div>
-            <div class="flex items-center gap-2 mt-4 pt-4 border-t border-ink-100">
-              <?php if ($gated): ?>
-                <a class="btn-ghost !py-1.5" href="<?= e(url('ws_status', ['id' => $wid])) ?>"><?= e(t('متابعة الحالة')) ?></a>
-              <?php elseif (!$isCur): ?>
-                <form method="post" action="<?= e(url('switch')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $wid ?>">
-                  <button class="btn-primary !py-1.5"><?= e(t('افتح')) ?></button></form>
-              <?php else: ?>
-                <a class="btn-ghost !py-1.5" href="<?= e(url('settings')) ?>"><?= e(t('الإعدادات')) ?></a>
-                <?php if (!$linked): ?><a class="btn-primary !py-1.5" href="<?= e(url('connectors')) ?>"><?= e(t('اربطها الآن')) ?></a><?php endif; ?>
-              <?php endif; ?>
-              <form method="post" class="ms-auto" data-confirm="<?= e(t('هل تريد الخروج من هذه الشركة؟')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="leave"><input type="hidden" name="id" value="<?= $wid ?>">
-                <button class="text-xs text-ink-500 hover:bg-ink-100 rounded-lg px-2.5 py-1.5"><?= e(t('خروج')) ?></button></form>
-            </div>
-            <?php if ($owner): ?>
-            <details class="mt-2 group">
-              <summary class="text-xs text-ink-400 hover:text-red-600 cursor-pointer list-none"><?= e(t('حذف الشركة')) ?> ⌄</summary>
-              <form method="post" class="ws-del mt-2 rounded-xl bg-red-50 border border-red-200 p-3 space-y-2"><?= csrf_field() ?>
-                <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $wid ?>">
-                <p class="text-xs text-red-800"><?= e(t('ستُحذف الشركة من المنصة لكل الفريق، ولن تُحذف حساباتها ومنشوراتها في خدمة النشر.')) ?></p>
-                <input name="confirm" data-name="<?= e($w['name']) ?>" placeholder="<?= e(t('اكتب: %s', $w['name'])) ?>" class="input !mt-0 !py-1.5 text-sm" autocomplete="off">
-                <button class="w-full rounded-xl bg-red-600 hover:bg-red-700 text-white font-medium py-1.5 disabled:opacity-40 disabled:cursor-not-allowed" disabled><?= e(t('حذف نهائي')) ?></button>
-              </form>
-            </details>
+              <button class="btn-primary" aria-label="<?= e(t('قبول دعوة %s', $inv['name'])) ?>"><?= e(t('قبول')) ?></button></form>
+            <form method="post" data-confirm="<?= e(t('هل ترفض دعوة شركة %s؟', $inv['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="decline"><input type="hidden" name="id" value="<?= (int)$inv['id'] ?>">
+              <button class="btn-ghost" aria-label="<?= e(t('رفض دعوة %s', $inv['name'])) ?>"><?= e(t('رفض')) ?></button></form>
             <?php endif; ?>
           </div>
         <?php endforeach; ?>
+        <?php foreach ($expired as $inv): ?>
+          <div class="flex flex-wrap items-center gap-3 rounded-xl bg-white border border-ink-200 p-3">
+            <div class="flex-1 min-w-[200px] text-sm text-ink-600"><?= e(t('انتهت صلاحية دعوة شركة %s. اطلب من مالكها دعوة جديدة.', $inv['name'])) ?></div>
+            <?php if (!$imp): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="decline"><input type="hidden" name="id" value="<?= (int)$inv['id'] ?>"><button class="btn-ghost"><?= e(t('إخفاء')) ?></button></form><?php endif; ?>
+          </div>
+        <?php endforeach; ?>
         </div>
-      </div>
+      </section>
+    <?php endif; ?>
 
-      <dialog id="wsx-dlg" class="wsx-dlg"><form method="post" class="p-6 space-y-3">
-        <button type="button" class="wsx-x" data-wsx-close aria-label="<?= e(t('إغلاق')) ?>">✕</button>
-        <?= csrf_field() ?><input type="hidden" name="action" value="add"><input type="hidden" name="tz" data-tz><script>document.querySelectorAll('[data-tz]').forEach(function (i) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} });</script>
-        <h2 class="font-bold text-ink-900"><?= e($isAdmin ? t('شركة جديدة') : t('طلب شركة جديدة')) ?></h2>
-        <?php if (!$isAdmin): ?><p class="text-xs text-ink-500"><?= e(t('تراجع إدارة المنصة الطلب قبل تفعيله، ونجمع أقل قدر ممكن من البيانات.')) ?></p><?php endif; ?>
-        <label class="block"><span class="label"><?= e(t('اسم الشركة')) ?></span><input name="name" placeholder="<?= e(t('اسم الشركة')) ?>" required maxlength="120" class="input !mt-0"></label>
-        <?php if (!$isAdmin): ?>
-        <label class="block"><span class="label"><?= e(t('اسم المسؤول')) ?></span><input name="admin_name" value="<?= e($meU['name'] ?? '') ?>" maxlength="120" class="input !mt-0"></label>
-        <label class="block"><span class="label"><?= e(t('بريد التواصل')) ?></span><input name="email" type="email" value="<?= e($meU['email'] ?? '') ?>" maxlength="160" class="input !mt-0" dir="ltr"></label>
-        <label class="block"><span class="label"><?= e(t('وسيلة تواصل (واتساب/هاتف)')) ?></span><input name="contact" maxlength="120" class="input !mt-0" dir="ltr" placeholder="+20…"></label>
-        <label class="block"><span class="label"><?= e(t('الدولة')) ?></span>
-          <select name="country" class="input !mt-0">
-            <option value=""><?= e(t('اختر الدولة')) ?></option>
-            <?php foreach ($cs as $code => $cData): ?><option value="<?= e($code) ?>"><?= e(trim(($cData['flag'] ?? '') . ' ' . (lang() === 'en' ? ($cData['en'] ?? '') : ($cData['ar'] ?? $cData['en'] ?? $code)))) ?></option><?php endforeach; ?>
-          </select></label>
-        <label class="block"><span class="label"><?= e(t('نوع النشاط')) ?></span><input name="biz_type" maxlength="120" class="input !mt-0" placeholder="<?= e(t('مثال: تجارة تجزئة، عقارات، خدمات…')) ?>"></label>
-        <?php endif; ?>
-        <button class="btn-primary w-full"><?= e($isAdmin ? t('إنشاء') : t('إرسال الطلب')) ?></button>
-      </form></dialog>
-    </div>
+    <?php if (!$list): ?>
+      <div class="ds-state card p-10 text-center">
+        <span class="inline-grid place-items-center w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 mb-3"><?= ui_icon('building', 'w-6 h-6') ?></span>
+        <h2 class="font-bold text-lg text-ink-900 mb-1"><?= e(t('ليست لديك شركات بعد')) ?></h2>
+        <p class="text-sm text-ink-500"><?= e(t('أنشئ شركة جديدة، أو اطلب من مالك شركة أن يرسل إليك دعوة.')) ?></p>
+        <button type="button" class="btn-primary mt-4" data-wsx-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e($isAdmin ? t('شركة جديدة') : t('طلب شركة جديدة')) ?></button>
+      </div>
+    <?php else: ?>
+      <?php if (count($list) > 1): ?><div class="wsx-tools mb-4"><label class="wsx-q"><?= ui_icon('search', 'w-4 h-4') ?><span class="sr-only"><?= e(t('ابحث عن شركة…')) ?></span><input type="search" id="ws-q" placeholder="<?= e(t('ابحث عن شركة…')) ?>"></label>
+        <div class="wsx-seg" id="ws-seg" role="group" aria-label="<?= e(t('تصفية الشركات')) ?>"><button type="button" class="on" aria-pressed="true" data-f=""><?= e(t('الكل')) ?></button><button type="button" aria-pressed="false" data-f="owner"><?= e(t('أملكها')) ?></button><button type="button" aria-pressed="false" data-f="member"><?= e(t('عضو فيها')) ?></button></div></div><?php endif; ?>
+      <div class="wsx-grid" id="ws-list">
+      <?php foreach ($list as $w): $wid = (int)$w['id']; $isCur = $cur && (int)$cur['id'] === $wid; $owner = $w['my_role'] === 'owner';
+          $cc = $ccW[$wid] ?? ''; $linked = $linkedW[$wid] ?? false; $n = $members[$wid] ?? 1; $rl = role_label($w['my_role'], $wid);
+          $gate = ws_access_state($w); $gated = !$gate['ok'];
+          $stChip = ['pending_review' => ['bg-amber-100 text-amber-800', t('قيد المراجعة')], 'rejected' => ['bg-red-100 text-red-700', t('مرفوضة')], 'suspended' => ['bg-red-100 text-red-700', t('موقوفة')], 'expired' => ['bg-orange-100 text-orange-800', t('اشتراك منتهي')], 'pending_payment' => ['bg-indigo-100 text-indigo-800', t('بانتظار الدفع')]][$gate['reason']] ?? null; ?>
+        <article class="ws wsx-card <?= $isCur ? 'cur' : '' ?>" data-q="<?= e(mb_strtolower($w['name'])) ?>" data-r="<?= $owner ? 'owner' : 'member' ?>" aria-label="<?= e($w['name']) ?>">
+          <div class="flex items-start gap-3">
+            <span class="relative w-12 h-12 shrink-0 rounded-2xl <?= $gated ? 'bg-ink-100 text-ink-600' : 'bg-brand-50 text-brand-700' ?> text-lg font-bold flex items-center justify-center" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?>
+              <?php if ($cc !== '' && function_exists('tnd_flag_svg')): ?><span class="wsx-fl"><?= tnd_flag_svg($cc, 'wsx-fls') ?></span><?php endif; ?></span>
+            <div class="min-w-0 flex-1">
+              <h2 class="font-bold text-ink-900 truncate" title="<?= e($w['name']) ?>"><?= e($w['name']) ?></h2>
+              <div class="flex flex-wrap gap-1 mt-1 text-xs">
+                <?php if ($isCur): ?><span class="rounded-full bg-brand-600 text-[#fff] px-2 py-0.5"><?= e(t('المفتوحة الآن')) ?></span><?php endif; ?>
+                <?php if ($stChip): ?><span class="rounded-full <?= $stChip[0] ?> px-2 py-0.5"><?= e($stChip[1]) ?></span><?php endif; ?>
+                <span class="rounded-full bg-ink-100 text-ink-700 px-2 py-0.5"><?= e($rl) ?></span>
+              </div>
+            </div>
+          </div>
+          <dl class="grid grid-cols-2 gap-2 mt-4 text-xs">
+            <div class="rounded-xl bg-ink-50 px-3 py-2"><dt class="text-ink-500"><?= e(t('الفريق')) ?></dt><dd class="font-bold text-ink-900"><?= e($n === 1 ? t('عضو واحد') : ($n === 2 ? t('عضوان') : t($n <= 10 ? '%s أعضاء' : '%s عضوًا', $n))) ?></dd></div>
+            <div class="rounded-xl bg-ink-50 px-3 py-2"><dt class="text-ink-500"><?= e(t('خدمة النشر')) ?></dt><dd class="font-bold <?= $linked ? 'text-lime-700' : 'text-red-700' ?>"><?= e($linked ? t('مربوطة') : t('غير مربوطة')) ?></dd></div>
+          </dl>
+          <div class="flex flex-wrap items-center gap-2 mt-auto pt-4">
+            <?php if ($gated): ?>
+              <a class="btn-ghost" href="<?= e(url('ws_status', ['id' => $wid])) ?>"><?= e(t('متابعة الحالة')) ?></a>
+            <?php elseif (!$isCur): ?>
+              <form method="post" action="<?= e(url('switch')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $wid ?>">
+                <button class="btn-primary" aria-label="<?= e(t('فتح شركة %s', $w['name'])) ?>"><?= e(t('فتح')) ?></button></form>
+            <?php else: ?>
+              <?php if (can('settings.manage')): ?><a class="btn-ghost" href="<?= e(url('settings')) ?>"><?= e(t('الإعدادات')) ?></a><?php else: ?><a class="btn-ghost" href="<?= e(url('dashboard')) ?>"><?= e(t('لوحة التحكم')) ?></a><?php endif; ?>
+              <?php if (!$linked && can('integrations.manage')): ?><a class="btn-primary" href="<?= e(url('connectors')) ?>"><?= e(t('ربط خدمة النشر')) ?></a><?php endif; ?>
+            <?php endif; ?>
+            <?php if (!$imp): ?><span class="ms-auto flex items-center gap-1">
+              <form method="post" data-confirm="<?= e(t('هل تغادر شركة %s؟ ستفقد الوصول إليها، وتتوقف رموز الربط التي أنشأتها فيها.', $w['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="leave"><input type="hidden" name="id" value="<?= $wid ?>">
+                <button class="text-sm text-ink-600 hover:bg-ink-100 rounded-lg px-2.5 min-h-[40px]" aria-label="<?= e(t('مغادرة شركة %s', $w['name'])) ?>"><?= e(t('مغادرة')) ?></button></form>
+              <?php if ($owner): ?><button type="button" class="text-sm text-red-700 hover:bg-red-50 rounded-lg px-2.5 min-h-[40px]" data-ws-del="<?= $wid ?>" data-name="<?= e(trim($w['name'])) ?>" aria-label="<?= e(t('حذف شركة %s', $w['name'])) ?>"><?= e(t('حذف')) ?></button><?php endif; ?></span><?php endif; ?>
+          </div>
+        </article>
+      <?php endforeach; ?>
+      </div>
+      <p id="ws-none" class="ds-state card p-8 text-center text-sm text-ink-500 mt-4" role="status" hidden><?= e(t('لا توجد شركة تطابق البحث.')) ?></p>
+    <?php endif; ?>
+
+    <dialog id="wsd-dlg" class="wsx-dlg" aria-labelledby="wsd-h"><form method="post" class="p-6 space-y-3">
+      <button type="button" class="wsx-x" data-x aria-label="<?= e(t('إغلاق')) ?>">✕</button>
+      <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="">
+      <h2 id="wsd-h" class="font-bold text-ink-900"><?= e(t('حذف الشركة')) ?></h2>
+      <p class="text-sm text-ink-600"><?= e(t('تُغلق الشركة على كل الفريق، وتتوقف تكاملاتها وروابط دعوتها ورموز ربطها. المنشورات المجدولة في خدمة النشر لا تتوقف: أوقفها أولًا إن لم تعد تريدها.')) ?></p>
+      <label class="block"><span class="label"><?= e(t('اكتب اسم الشركة للتأكيد')) ?>: <b data-n></b></span><input name="confirm" class="input !mt-0" autocomplete="off" required></label>
+      <label class="block"><span class="label"><?= e(t('كلمة مرور حسابك')) ?></span><input name="current" type="password" class="input !mt-0" autocomplete="current-password" required></label>
+      <button class="w-full rounded-xl bg-red-600 hover:bg-red-700 text-[#fff] font-medium min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed" disabled><?= e(t('حذف الشركة')) ?></button>
+    </form></dialog>
+
+    <dialog id="wsx-dlg" class="wsx-dlg" aria-labelledby="wsx-h"><form method="post" class="p-6 space-y-3">
+      <button type="button" class="wsx-x" data-x aria-label="<?= e(t('إغلاق')) ?>">✕</button>
+      <?= csrf_field() ?><input type="hidden" name="action" value="add"><input type="hidden" name="tz" data-tz>
+      <h2 id="wsx-h" class="font-bold text-ink-900"><?= e($isAdmin ? t('شركة جديدة') : t('طلب شركة جديدة')) ?></h2>
+      <?php if (!$isAdmin): ?><p class="text-xs text-ink-500"><?= e(t('تراجع إدارة المنصة الطلب قبل تفعيله، ونجمع أقل قدر ممكن من البيانات.')) ?></p><?php endif; ?>
+      <label class="block"><span class="label"><?= e(t('اسم الشركة')) ?></span><input name="name" value="<?= e($old['name'] ?? '') ?>" required minlength="2" maxlength="120" class="input !mt-0"></label>
+      <?php if (!$isAdmin): ?>
+      <label class="block"><span class="label"><?= e(t('اسم المسؤول')) ?></span><input name="admin_name" value="<?= e($old['admin_name'] ?? $meU['name'] ?? '') ?>" maxlength="120" class="input !mt-0" autocomplete="name"></label>
+      <label class="block"><span class="label"><?= e(t('بريد التواصل')) ?></span><input name="email" type="email" required value="<?= e($old['email'] ?? $meU['email'] ?? '') ?>" maxlength="160" class="input !mt-0" dir="ltr" autocomplete="email"></label>
+      <label class="block"><span class="label"><?= e(t('رقم واتساب أو هاتف (اختياري)')) ?></span><input name="contact" type="tel" value="<?= e($old['contact'] ?? '') ?>" maxlength="120" class="input !mt-0" dir="ltr" placeholder="+966…" autocomplete="tel"></label>
+      <?php endif; ?>
+      <label class="block"><span class="label"><?= e(t('الدولة')) ?></span>
+        <select name="country" class="input !mt-0" <?= $isAdmin ? '' : 'required' ?>>
+          <option value=""><?= e(t('اختر الدولة')) ?></option>
+          <?php foreach ($cs as $code => $cData): ?><option value="<?= e($code) ?>" <?= ($old['country'] ?? '') === $code ? 'selected' : '' ?>><?= e(lang() === 'en' ? ($cData['en'] ?? $code) : ($cData['ar'] ?? $cData['en'] ?? $code)) ?></option><?php endforeach; ?>
+        </select></label>
+      <?php if (!$isAdmin): ?><label class="block"><span class="label"><?= e(t('نوع النشاط')) ?></span><input name="biz_type" value="<?= e($old['biz_type'] ?? '') ?>" maxlength="120" class="input !mt-0" placeholder="<?= e(t('مثال: تجارة تجزئة، عقارات، خدمات…')) ?>"></label><?php endif; ?>
+      <button class="btn-primary w-full"><?= e($isAdmin ? t('إنشاء') : t('إرسال الطلب')) ?></button>
+    </form></dialog>
     <script>
     (function () {
-      var q = document.getElementById('ws-q'), seg = document.getElementById('ws-seg'), f = '';
-      function run() { var s = q ? q.value.trim().toLowerCase() : ''; document.querySelectorAll('.ws').forEach(function (c) { c.style.display = (!s || c.dataset.q.indexOf(s) > -1) && (!f || c.dataset.r === f) ? '' : 'none'; }); }
+      var $ = function (i) { return document.getElementById(i); }, q = $('ws-q'), seg = $('ws-seg'), none = $('ws-none'), f = '';
+      document.querySelectorAll('[data-tz]').forEach(function (i) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} });
+      function run() { var s = q ? q.value.trim().toLowerCase() : '', n = 0; document.querySelectorAll('.ws').forEach(function (c) { var ok = (!s || c.dataset.q.indexOf(s) > -1) && (!f || c.dataset.r === f); c.style.display = ok ? '' : 'none'; if (ok) n++; }); if (none) none.hidden = n > 0; }
       if (q) q.addEventListener('input', run);
-      if (seg) seg.addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); run(); });
-      var dl = document.getElementById('wsx-dlg');
-      document.querySelectorAll('[data-wsx-new]').forEach(function (b) { b.addEventListener('click', function () { dl.showModal(); var i = dl.querySelector('[name=name]'); i && i.focus(); }); });
-      dl.querySelector('[data-wsx-close]').addEventListener('click', function () { dl.close(); });
-      dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(); });
-      if (!document.querySelector('.ws') && <?= $list ? 'false' : 'true' ?>) {}
-      document.querySelectorAll('.ws-del').forEach(function (f) {
-        var i = f.querySelector('[name=confirm]'), b = f.querySelector('button');
-        i.addEventListener('input', function () { b.disabled = i.value.trim() !== i.dataset.name; });
-        f.addEventListener('submit', function (e) { var q = <?= json_encode(t('حذف نهائي؟ لا يمكن التراجع عن ذلك.'), JSON_UNESCAPED_UNICODE) ?>; if (b.disabled || !(window.fxGate ? fxGate(e, q, { danger: true }) : confirm(q))) e.preventDefault(); });
-      });
+      if (seg) seg.addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); run(); });
+      var dl = $('wsx-dlg'), dd = $('wsd-dlg');
+      [dl, dd].forEach(function (d) { d.querySelector('[data-x]').addEventListener('click', function () { d.close(); }); d.addEventListener('mousedown', function (e) { if (e.target === d) d.close(); }); });
+      function openNew() { dl.showModal(); dl.querySelector('[name=name]').focus(); }
+      document.querySelectorAll('[data-wsx-new]').forEach(function (b) { b.addEventListener('click', openNew); });
+      var u = new URL(location.href); if (u.searchParams.has('new')) { u.searchParams.delete('new'); history.replaceState(null, '', u); openNew(); }
+      var df = dd.querySelector('form'), ci = df.elements.confirm, cp = df.elements.current, cb = df.querySelector('button:not([type])'), nm = '';
+      function chk() { cb.disabled = ci.value.trim() !== nm || !cp.value; } ci.addEventListener('input', chk); cp.addEventListener('input', chk);
+      document.querySelectorAll('[data-ws-del]').forEach(function (b) { b.addEventListener('click', function () { df.reset(); nm = b.dataset.name; df.elements.id.value = b.dataset.wsDel; dd.querySelector('[data-n]').textContent = nm; chk(); dd.showModal(); ci.focus(); }); });
     })();
     </script>
     <?php
-});
+}, ['hideTitle' => true]);

@@ -1,204 +1,233 @@
 <?php
-/** النماذج: بناء نماذج كاملة (بديل نماذج جوجل) + ردودها */
+/** النماذج: بناء نماذج كاملة (بديل نماذج جوجل) وردودها. الردود يراها مالك النموذج ومدير العملاء فقط. */
 $wid = (int)ws('id');
 $mgr = can('crm.manage') || is_ws_owner();
 $me = (int)(current_user()['id'] ?? 0);
-$id = (string)($_GET['id'] ?? '');
-// تنزيل ملف مرفوع في رد (لأعضاء مساحة العمل فقط)
+$id = is_scalar($_GET['id'] ?? '') ? (string)($_GET['id'] ?? '') : '';
+// تنزيل ملف مرفوع في رد: لمالك النموذج أو مدير العملاء، أو لمن يحق له فتح العميل صاحب الرد
 if (isset($_GET['file'])) {
-    $fp = (string)$_GET['file'];
+    $fp = is_scalar($_GET['file']) ? (string)$_GET['file'] : '';
     if (!preg_match('#^(\d+)/([a-f0-9]{32}\.[a-z0-9]{2,5})$#', $fp, $m) || (int)$m[1] !== $wid || !is_file(UPLOADS_DIR . '/forms/' . $fp)) { http_response_code(404); exit(t('الملف غير موجود.')); }
+    $row = frm_file_row($wid, $m[2]); $ok = $mgr;
+    if (!$ok && $row) { $ff = frm_get($wid, (string)$row['form_id']); $ld = (int)$row['lead_id'] ? crm_lead((int)$row['lead_id']) : null; $ok = ($ff && frm_can_edit($ff)) || ($ld && crm_can_edit($ld)); }
+    if (!$ok) { http_response_code(403); exit(t('ليس لديك صلاحية على هذا الملف.')); }
     $ext = pathinfo($m[2], PATHINFO_EXTENSION); $mime = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif'][$ext] ?? 'application/octet-stream';
-    header('Content-Type: ' . $mime); header('X-Content-Type-Options: nosniff'); header('Content-Disposition: ' . (strpos($mime, 'image/') === 0 || $ext === 'pdf' ? 'inline' : 'attachment') . '; filename="file.' . $ext . '"');
+    $nm = 'file.' . $ext; if ($row) foreach (json_decode((string)$row['answers'], true) ?: [] as $av) if (is_string($av) && strpos($av, $m[2]) !== false && ($x = mb_strpos($av, ' — ')) !== false) $nm = mb_substr($av, 0, $x);
+    header('Content-Type: ' . $mime); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store'); header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"); header('Content-Length: ' . filesize(UPLOADS_DIR . '/forms/' . $fp));
+    header('Content-Disposition: ' . ($mime !== 'application/octet-stream' ? 'inline' : 'attachment') . '; filename="file.' . $ext . "\"; filename*=UTF-8''" . rawurlencode($nm));
     readfile(UPLOADS_DIR . '/forms/' . $fp); exit;
 }
 
+/** صف الردود كما تعرضه الصفحة: الوقت بتوقيت الشركة، ورابط العميل لمن يحق له فتحه فقط */
+$rowsJson = function (array $rows) use ($wid, $mgr, $me) {
+    $own = []; $ids = array_values(array_unique(array_filter(array_map(function ($r) { return (int)$r['lead_id']; }, $rows))));
+    if ($ids) { $st = db()->prepare('SELECT id, owner_id FROM crm_leads WHERE workspace_id = ? AND id IN (' . implode(',', $ids) . ')'); $st->execute([$wid]); foreach ($st->fetchAll() as $l) $own[(int)$l['id']] = (int)$l['owner_id']; }
+    return array_map(function ($r) use ($own, $mgr, $me) { $l = (int)$r['lead_id']; $see = isset($own[$l]) && ($mgr || !$own[$l] || $own[$l] === $me);
+        return ['id' => (int)$r['id'], 'at' => fmt_date((string)$r['created_at'], 'Y-m-d H:i'), 'lead' => $see ? url('crm_leads', ['lead' => $l]) : '', 'a' => (object)$r['answers']]; }, $rows);
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $a = (string)($_POST['action'] ?? '');
-    $tgt = $a === 'new' ? null : frm_get($wid, $a === 'save' ? $id : (string)($_POST['id'] ?? ''));
-    if ($a !== 'new' && $a !== 'dup' && (!$tgt || !frm_can_edit($tgt))) { flash('error', t('ليس لديك صلاحية على هذا النموذج.')); redirect(url('forms')); }
-    if ($a === 'new') {
-        $f = frm_put($wid, ['owner' => $me, 'title' => t('نموذج بدون عنوان'), 'q' => [['q' => t('سؤال بدون عنوان'), 't' => 'choice', 'o' => [t('الخيار 1')], 'r' => true]]]);
-        log_activity('form.create', $f['id']); redirect(url('forms', ['id' => $f['id']]));
-    }
-    if ($a === 'dup' && ($src = frm_get($wid, (string)($_POST['id'] ?? '')))) {
-        unset($src['id']); $src['title'] = t('نسخة من %s', $src['title']); $src['created'] = time(); $src['owner'] = $me;
-        $f = frm_put($wid, $src); flash('success', t('تم نسخ النموذج.')); redirect(url('forms', ['id' => $f['id']]));
-    }
-    if ($a === 'delete' && frm_get($wid, (string)($_POST['id'] ?? ''))) {
-        frm_delete($wid, (string)$_POST['id']); log_activity('form.delete', (string)$_POST['id']); flash('success', t('تم حذف النموذج.')); redirect(url('forms'));
-    }
-    if ($a === 'toggle' && ($f = frm_get($wid, (string)($_POST['id'] ?? '')))) {
-        $f['on'] = empty($f['on']) ? 1 : 0; frm_put($wid, $f); redirect(url('forms'));
-    }
-    if ($a === 'save' && ($f = frm_get($wid, $id))) {
-        $P = $_POST;
+    $P = array_filter($_POST, 'is_scalar'); $a = (string)($P['action'] ?? ''); $ajax = !empty($P['_ajax']);
+    $out = function (bool $ok, string $msg, string $to = '', array $more = []) use ($ajax) {
+        if ($ajax) { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode(['ok' => $ok] + ($ok ? ['message' => $msg] : ['error' => $msg]) + $more, JSON_UNESCAPED_UNICODE)); }
+        if ($msg !== '') flash($ok ? 'success' : 'error', $msg); redirect($to !== '' ? $to : url('forms'));
+    };
+    $tid = $a === 'save' ? $id : (string)($P['id'] ?? '');
+    $find = function (array $l) use ($tid) { foreach ($l as $x) if ((string)$x['id'] === $tid) return frm_norm($x); return null; };
+    $tgt = $a === 'new' ? null : $find(in_array($a, ['restore', 'purge'], true) ? frm_deleted($wid) : frm_all($wid));
+    if (!in_array($a, ['new', 'dup', 'save', 'delete', 'restore', 'purge', 'toggle'], true)) $out(false, t('طلب غير صحيح.'));
+    if ($a !== 'new' && !$tgt) $out(false, t('هذا النموذج غير موجود. ربما حُذف من نافذة أخرى.'));
+    if (!in_array($a, ['new', 'dup'], true) && !frm_can_edit($tgt)) $out(false, t('ليس لديك صلاحية على هذا النموذج.'));
+    if ($a === 'purge' && !$mgr) $out(false, t('الحذف النهائي لمدير العملاء فقط.'));
+    try {
+        if ($a === 'new') {
+            foreach (frm_all($wid) as $x) if ((int)($x['owner'] ?? 0) === $me && (int)($x['rev'] ?? 0) === 1 && time() - (int)($x['created'] ?? 0) < 10) redirect(url('forms', ['id' => $x['id']])); // ضغطتان متتاليتان لا تنشئان نموذجين
+            $f = frm_put($wid, ['owner' => $me, 'title' => t('نموذج بدون عنوان'), 'q' => [['q' => t('سؤال بدون عنوان'), 't' => 'choice', 'o' => [t('الخيار 1')], 'r' => true]]]);
+            log_activity('form.create', $f['title']); redirect(url('forms', ['id' => $f['id']]));
+        }
+        if ($a === 'dup') {
+            $src = $tgt; unset($src['id'], $src['rev']); $src['title'] = mb_substr(t('نسخة من %s', $src['title']), 0, 150); $src['created'] = time(); $src['owner'] = $me; if ((string)$src['close_at'] !== '' && $src['close_at'] < gmdate('Y-m-d')) $src['close_at'] = '';
+            $f = frm_put($wid, $src); log_activity('form.create', $f['title']); flash('success', t('تم نسخ النموذج.')); redirect(url('forms', ['id' => $f['id']]));
+        }
+        if ($a === 'delete') { frm_delete($wid, $tid); log_activity('form.delete', $tgt['title']); $out(true, t('حُذف النموذج «%s»، ويمكنك استعادته من النماذج المحذوفة.', $tgt['title'])); }
+        if ($a === 'restore') { frm_restore($wid, $tid); log_activity('form.restore', $tgt['title']); $out(true, t('استُعيد النموذج «%s» مع ردوده.', $tgt['title'])); }
+        if ($a === 'purge') { $n = frm_purge($wid, $tid); log_activity('form.purge', $tgt['title'] . ' (' . $n . ')'); $out(true, t('حُذف النموذج نهائيًا مع %s من ردوده.', $n)); }
+        if ($a === 'toggle') { $tgt['on'] = empty($tgt['on']) ? 1 : 0; frm_put($wid, $tgt, (int)$tgt['rev']); log_activity('form.update', $tgt['title']); $out(true, $tgt['on'] ? t('عاد النموذج «%s» لاستقبال الردود.', $tgt['title']) : t('توقف النموذج «%s» عن استقبال الردود.', $tgt['title'])); }
+        // حفظ المحرر
+        $f = $tgt; $back = url('forms', ['id' => $tid]);
+        $q = json_decode((string)($P['questions'] ?? ''), true);
+        if (!is_array($q)) $out(false, t('لم تصل الأسئلة كاملة، فلم يُحفظ شيء. حاول مرة أخرى.'), $back);
+        if (count($q) > 40) $out(false, t('الحد الأقصى 40 سؤالًا في النموذج الواحد. احذف %s منها ثم احفظ.', count($q) - 40), $back);
+        $ns = 0; foreach ($q as $x) { if (!is_array($x)) $out(false, t('طلب غير صحيح.'), $back);
+            if (in_array($x['t'] ?? '', ['choice', 'multi', 'select'], true) && !array_filter(array_map(function ($v) { return is_scalar($v) ? trim((string)$v) : ''; }, (array)($x['o'] ?? [])), 'strlen')) $out(false, t('أضف خيارًا واحدًا على الأقل في السؤال: %s', mb_substr((string)($x['q'] ?? ''), 0, 80)), $back);
+            if (($x['t'] ?? '') === 'slot') { if ($ns++) $out(false, t('يكفي سؤال موعد واحد في النموذج.'), $back); $b = frm_slot_cfg($x); if (strtotime('2000-01-01 ' . $b['from'] . ' +' . $b['len'] . ' minutes') > strtotime('2000-01-01 ' . $b['to'])) $out(false, t('في سؤال الموعد: وقت النهاية يجب أن يكون بعد البداية بمدة موعد واحد على الأقل.'), $back); } }
+        if ($ns && empty($P['lead'])) $out(false, t('حجز الموعد يحتاج تفعيل «إضافة المُرسِل إلى العملاء».'), $back);
         $f['title'] = mb_substr(trim((string)($P['title'] ?? '')), 0, 150) ?: t('نموذج بدون عنوان');
-        $f['desc'] = mb_substr(trim((string)($P['desc'] ?? '')), 0, 1500);
-        $f['thanks'] = mb_substr(trim((string)($P['thanks'] ?? '')), 0, 500);
-        $f['color'] = (string)($P['color'] ?? '#078A4C');
-        $f['on'] = !empty($P['on']) ? 1 : 0;
-        $f['contact'] = (string)($P['contact'] ?? 'req');
-        $f['lead'] = !empty($P['lead']) ? 1 : 0;
-        $f['company'] = !empty($P['company']) ? 1 : 0;
-        $f['message'] = !empty($P['message']) ? 1 : 0;
-        $f['book'] = !empty($P['book']) ? 1 : 0;
-        $f['bk_days'] = array_values(array_filter(array_map('intval', (array)($P['bk_days'] ?? [])), function ($d) { return $d >= 0 && $d <= 6; })) ?: [0, 1, 2, 3, 4];
-        foreach (['bk_from' => '10:00', 'bk_to' => '17:00'] as $k => $d) $f[$k] = preg_match('/^\d{2}:\d{2}$/', (string)($P[$k] ?? '')) ? (string)$P[$k] : $d;
-        $f['bk_len'] = max(15, min(240, (int)($P['bk_len'] ?? 30))); $f['bk_ahead'] = max(1, min(60, (int)($P['bk_ahead'] ?? 14))); $f['bk_notice'] = max(0, min(168, (int)($P['bk_notice'] ?? 3)));
-        if ($mgr && isset($P['owner'])) $f['owner'] = (int)$P['owner'];
+        $f['desc'] = mb_substr(trim((string)($P['desc'] ?? '')), 0, 1500); $f['thanks'] = mb_substr(trim((string)($P['thanks'] ?? '')), 0, 500);
+        $f['color'] = (string)($P['color'] ?? '#078A4C'); $f['on'] = !empty($P['on']) ? 1 : 0; $f['lead'] = !empty($P['lead']) ? 1 : 0;
+        if ($mgr && isset($P['owner'])) { $ow = (int)$P['owner']; if ($ow && !isset(frm_user_names()[$ow])) $out(false, t('هذا الشخص لم يعد عضوًا في الفريق.'), $back); $f['owner'] = $ow; }
         $f['limit'] = max(0, min(100000, (int)($P['limit'] ?? 0)));
-        $f['close_at'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($P['close_at'] ?? '')) ? (string)$P['close_at'] : '';
-        $q = json_decode((string)($P['questions'] ?? '[]'), true);
-        $f['q'] = is_array($q) ? $q : $f['q'];
-        frm_put($wid, $f); log_activity('form.update', $f['id']);
-        if (!empty($P['_ajax'])) { header('Content-Type: application/json'); exit(json_encode(['ok' => true])); }
-        flash('success', t('تم حفظ النموذج.')); redirect(url('forms', ['id' => $f['id']]));
-    }
-    redirect(url('forms'));
+        $cl = (string)($P['close_at'] ?? ''); if ($cl !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $cl, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]))) $out(false, t('تاريخ الإغلاق غير صحيح.'), $back); $f['close_at'] = $cl;
+        $f['q'] = $q; $f = frm_put($wid, $f, empty($P['force']) ? (int)($P['rev'] ?? 0) : null); log_activity('form.update', $f['title']);
+        $warn = $f['on'] ? frm_closed_reason($wid, $f) : '';
+        $out(true, t('تم حفظ النموذج.'), $back, ['rev' => (int)$f['rev'], 'q' => $f['q'], 'warn' => $warn]);
+    } catch (CrmException $e) { $out(false, $e->getMessage(), $a === 'save' ? url('forms', ['id' => $tid]) : '', ['conflict' => $e->getCode() === 409]); }
+    catch (Throwable $e) { error_log('forms ' . $a . ': ' . $e->getMessage()); $out(false, t('تعذّر الحفظ الآن. حاول مرة أخرى.'), $a === 'save' ? url('forms', ['id' => $tid]) : ''); }
 }
 
-// تصدير الردود CSV
-if ($id !== '' && ($_GET['export'] ?? '') === 'csv' && ($f = frm_get($wid, $id))) {
-    $rows = frm_responses($wid, $id, 5000); $cols = [];
-    foreach ($f['q'] as $qq) $cols[$qq['q']] = 1; foreach ($rows as $r) foreach (array_keys($r['answers']) as $k) $cols[$k] = 1; $cols = array_keys($cols);
-    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="form-' . $id . '.csv"');
-    $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); fputcsv($o, array_merge([t('التاريخ')], $cols));
-    foreach ($rows as $r) { $line = [(string)$r['created_at']]; foreach ($cols as $c) $line[] = (string)($r['answers'][$c] ?? ''); fputcsv($o, $line); }
+$cur = $id !== '' ? frm_get($wid, $id) : null;
+if ($id !== '' && !$cur) { flash('error', t('هذا النموذج غير موجود.')); redirect(url('forms')); }
+$edit = $cur ? frm_can_edit($cur) : false;
+if ($cur && !$edit) { flash('error', t('هذا النموذج لزميل آخر. يمكنك فتح رابطه أو نسخه.')); redirect(url('forms')); }
+// المزيد من الردود
+if ($cur && ($_GET['ajax'] ?? '') === 'more') { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode(['ok' => true, 'rows' => $rowsJson(frm_responses($wid, $id, 300, max(1, (int)($_GET['before'] ?? 1))))], JSON_UNESCAPED_UNICODE)); }
+// تصدير كل الردود CSV (على دفعات، بلا حد)
+if ($cur && ($_GET['export'] ?? '') === 'csv') {
+    log_activity('form.export', $cur['title']); @set_time_limit(120); $cols = []; $bf = 0;
+    foreach ($cur['q'] as $qq) $cols[$qq['q']] = 1; while ($rows = frm_responses($wid, $id, 2000, $bf)) { foreach ($rows as $r) foreach (array_keys($r['answers']) as $k) $cols[$k] = 1; $bf = (int)end($rows)['id']; } $cols = array_map('strval', array_keys($cols));
+    $fn = trim((string)preg_replace('/[^\p{L}\p{N}_-]+/u', '-', $cur['title']), '-') ?: 'form';
+    header('Content-Type: text/csv; charset=utf-8'); header('Cache-Control: private, no-store'); header('Content-Disposition: attachment; filename="form.csv"; filename*=UTF-8\'\'' . rawurlencode($fn . '-' . fmt_date(gmdate('c'), 'Y-m-d') . '.csv'));
+    $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); fputcsv($o, csv_safe(array_merge([t('التاريخ')], $cols))); $bf = 0;
+    while ($rows = frm_responses($wid, $id, 2000, $bf)) { foreach ($rows as $r) { $line = [fmt_date((string)$r['created_at'], 'Y-m-d H:i')]; foreach ($cols as $c) $line[] = (string)($r['answers'][$c] ?? ''); fputcsv($o, csv_safe($line)); } $bf = (int)end($rows)['id']; }
     fclose($o); exit;
 }
 
-$forms = frm_all($wid);
-$cur = $id !== '' ? frm_get($wid, $id) : null;
-if ($id !== '' && !$cur) { flash('error', t('هذا النموذج غير موجود.')); redirect(url('forms')); }
-$resp = $cur ? frm_responses($wid, $id, 300) : [];
-$counts = []; foreach ($forms as $x) $counts[$x['id']] = frm_count($wid, (string)$x['id']);
-$bookGlobal = true; $names = frm_user_names();
-if ($cur) { $mgr = frm_can_edit($cur); }
+$forms = frm_all($wid); usort($forms, function ($a, $b) { return (int)($b['updated'] ?? 0) <=> (int)($a['updated'] ?? 0); });
+$gone = $cur ? [] : array_values(array_filter(frm_deleted($wid), function ($f) { return frm_can_edit(frm_norm($f)); }));
+$counts = frm_counts($wid); $names = frm_user_names(); $resp = []; $st4 = null;
+if ($cur) {
+    $resp = $rowsJson(frm_responses($wid, $id, 300)); $tz = new DateTimeZone(site_timezone()); $now = new DateTime('now', $tz); $days = [];
+    for ($i = 13; $i >= 0; $i--) $days[(clone $now)->modify("-$i days")->format('Y-m-d')] = 0;
+    $q = db()->prepare('SELECT COUNT(*) n, SUM(IF(lead_id IS NULL, 0, 1)) l FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $q->execute([$wid, $id]); $tt = $q->fetch() ?: [];
+    $q = db()->prepare('SELECT created_at FROM frm_responses WHERE workspace_id = ? AND form_id = ? AND created_at >= ?'); $q->execute([$wid, $id, gmdate('Y-m-d H:i:s', time() - 15 * 86400)]);
+    while (($c = $q->fetchColumn()) !== false) { $dk = fmt_date((string)$c, 'Y-m-d'); if (isset($days[$dk])) $days[$dk]++; }
+    $st4 = ['n' => (int)($tt['n'] ?? 0), 'l' => (int)($tt['l'] ?? 0), 'today' => end($days), 'w' => array_sum(array_slice($days, -7)), 'days' => $days];
+}
 
-render(t('النماذج'), 'forms', function () use ($forms, $cur, $resp, $counts, $mgr, $wid, $bookGlobal, $names, $me) {
+render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp, $st4, $counts, $mgr, $wid, $names, $me) {
+    $IC = function ($n) { return ui_icon($n, 'w-4 h-4'); };
     $TYPES = ['name' => t('الاسم'), 'phone' => t('رقم الجوال'), 'slot' => t('موعد'), 'text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('رقم'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'file' => t('رفع ملف')];
     if (!$cur): ?>
-  <div class="fm-top">
-    <div><h2 class="fm-h"><?= e(t('النماذج')) ?></h2><p class="fm-sub"><?= e(t('أنشئ نماذج بأي أسئلة، وشارك رابطها، واستقبل الردود هنا وفي سجل العملاء.')) ?></p></div>
-    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary">＋ <?= e(t('نموذج جديد')) ?></button></form>
-  </div>
+  <header class="ui-head">
+    <div><p><?= e(t('أنشئ نماذج بأي أسئلة، وشارك رابطها، واستقبل الردود هنا وفي سجل العملاء.')) ?></p></div>
+    <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary"><?= $IC('plus') ?> <?= e(t('نموذج جديد')) ?></button></form>
+  </header>
+  <?php if (!$forms): ?><div class="ds-state"><span class="ds-state-ico"><?= ui_icon('file', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('لا توجد نماذج بعد')) ?></b><p class="ds-state-text"><?= e(t('ابدأ نموذجًا فارغًا وأضف أسئلتك: استبيان، تسجيل فعالية، طلب عرض سعر، حجز موعد، أو أي استخدام آخر.')) ?></p></div><?php endif; ?>
   <div class="fm-grid">
-    <?php if (!$forms): ?><div class="fm-blank"><b><?= e(t('لا توجد نماذج بعد')) ?></b><p><?= e(t('ابدأ نموذجًا فارغًا وأضف أسئلتك كما في نماذج جوجل: استبيان، تسجيل فعالية، طلب عرض سعر، حجز موعد، أو أي استخدام آخر.')) ?></p><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary">＋ <?= e(t('نموذج فارغ')) ?></button></form></div><?php endif; ?>
-    <?php foreach ($forms as $f): $f = frm_norm($f); $u = frm_url($wid, $f['id']); $ce = frm_can_edit($f); $on = (string)($names[(int)$f['owner']] ?? ''); ?>
+    <?php foreach ($forms as $f): $f = frm_norm($f); $u = frm_url($wid, $f['id']); $ce = frm_can_edit($f); $on = (string)($names[(int)$f['owner']] ?? ''); $cr = frm_closed_reason($wid, $f); $go = $ce ? url('forms', ['id' => $f['id']]) : $u; $nw = $ce ? '' : ' target="_blank" rel="noopener"'; ?>
     <div class="fm-card">
-      <a class="fm-cover" href="<?= e(url('forms', ['id' => $f['id']])) ?>" style="--fc:<?= e($f['color']) ?>"><b><?= e($f['title']) ?></b><span><?= e(t('%s سؤال', count($f['q']))) ?></span></a>
+      <a class="fm-cover" href="<?= e($go) ?>"<?= $nw ?> style="--fc:<?= e($f['color']) ?>"><b dir="auto"><?= e($f['title']) ?></b><span><?= e(t('عدد الأسئلة: %s', count($f['q']))) ?></span></a>
       <div class="fm-meta">
-        <span class="fm-st <?= $f['on'] ? 'on' : '' ?>"><i></i><?= e($f['on'] ? t('يستقبل الردود') : t('متوقف')) ?></span>
-        <b class="fm-n"><?= (int)($counts[$f['id']] ?? 0) ?> <small><?= e(t('رد')) ?></small></b>
+        <span class="fm-st <?= $cr === '' ? 'on' : '' ?>"<?= $cr !== '' ? ' title="' . e($cr) . '"' : '' ?>><i></i><?= e($cr === '' ? t('يستقبل الردود') : ($f['on'] ? t('مغلق') : t('متوقف'))) ?></span>
+        <span class="fm-n"><small><?= e(t('الردود')) ?></small> <?= number_format((int)($counts[$f['id']] ?? 0)) ?></span>
       </div>
-      <div class="fm-own"><span class="fm-qr" data-qr="<?= e($u) ?>"></span><div><small><?= e(t('المالك')) ?></small><b><?= e($on !== '' ? $on : t('غير محدد')) ?></b><small><?= e(date('Y-m-d', (int)$f['updated'])) ?></small></div></div>
+      <div class="fm-own"><span class="fm-qr" data-qr="<?= e($u) ?>" role="img" aria-label="<?= e(t('رمز QR لنموذج %s', $f['title'])) ?>"></span><div><small><?= e(t('المالك')) ?></small><b><?= e($on !== '' ? $on : t('غير محدد')) ?></b><small><?= e(t('آخر تعديل: %s', fmt_date(gmdate('c', (int)$f['updated']), 'Y-m-d'))) ?></small></div></div>
       <div class="fm-acts">
-        <a class="btn-ghost !py-1 !text-xs" href="<?= e(url('forms', ['id' => $f['id']])) ?>"><?= e(t('تعديل')) ?></a>
+        <?php if ($ce): ?><a class="btn-ghost !py-1 !text-xs" href="<?= e($go) ?>"><?= e(t('تعديل')) ?></a><?php endif; ?>
         <button type="button" class="btn-ghost !py-1 !text-xs" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button>
-        <a class="btn-ghost !py-1 !text-xs" href="<?= e($u) ?>" target="_blank"><?= e(t('فتح')) ?> ↗</a>
-        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="dup"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e(t('نسخ')) ?></button></form>
-        <?php if ($ce): ?><form method="post" data-confirm="<?= e(t('حذف هذا النموذج؟ الردود المحفوظة لن تظهر بعد الحذف.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('حذف')) ?></button></form>
-        <?php endif; ?>
+        <a class="btn-ghost !py-1 !text-xs" href="<?= e($u) ?>" target="_blank" rel="noopener"><?= e(t('فتح')) ?></a>
+        <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="dup"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e(t('إنشاء نسخة')) ?></button></form>
+        <?php if ($ce): ?><form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e($f['on'] ? t('إيقاف الاستقبال') : t('تشغيل الاستقبال')) ?></button></form>
+        <form method="post" data-no-ajax data-confirm-danger data-confirm="<?= e(t('حذف النموذج «%s»؟ رابطه يتوقف فورًا، وتبقى ردوده محفوظة ويمكنك استعادته.', $f['title'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('حذف')) ?></button></form><?php endif; ?>
       </div>
     </div>
     <?php endforeach; ?>
   </div>
+  <?php if ($gone): ?><details class="card p-4 mt-5"><summary class="cursor-pointer font-semibold text-sm"><?= e(t('النماذج المحذوفة (%s)', count($gone))) ?></summary>
+    <ul class="mt-3 space-y-2"><?php foreach ($gone as $f): $f = frm_norm($f); ?><li class="flex flex-wrap items-center gap-2 text-sm"><b dir="auto" class="me-auto"><?= e($f['title']) ?> <small class="font-normal text-ink-500"><?= e(t('الردود: %s', (int)($counts[$f['id']] ?? 0))) ?></small></b>
+      <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="restore"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e(t('استعادة')) ?></button></form>
+      <?php if ($mgr): ?><form method="post" data-no-ajax data-confirm-danger data-confirm="<?= e(t('حذف «%s» نهائيًا مع كل ردوده وملفاته؟ لا يمكن التراجع.', $f['title'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="purge"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('حذف نهائي')) ?></button></form><?php endif; ?></li><?php endforeach; ?></ul></details><?php endif; ?>
 <?php else: $f = $cur; $u = frm_url($wid, $f['id']); ?>
-  <form method="post" id="fm-ed" class="fm-ed"><?= csrf_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="questions" id="fm-q" value="<?= e(json_encode($f['q'], JSON_UNESCAPED_UNICODE)) ?>">
-  <div class="fm-bar">
-    <a href="<?= e(url('forms')) ?>" class="btn-ghost !py-1.5 !text-xs">→ <?= e(t('كل النماذج')) ?></a>
-    <nav class="fm-nav"><a href="#fm-qs"><?= e(t('الأسئلة')) ?></a><a href="#fm-set"><?= e(t('الإعدادات')) ?></a><a href="#fm-res"><?= e(t('الردود')) ?> <b><?= count($resp) ?></b></a></nav>
-    <span class="fm-saved" id="fm-saved"></span>
-    <button type="button" class="btn-ghost !py-1.5 !text-xs" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button>
-    <a class="btn-ghost !py-1.5 !text-xs" href="<?= e($u) ?>" target="_blank"><?= e(t('معاينة')) ?> ↗</a>
-    <?php if ($mgr): ?><button class="btn-primary !py-1.5"><?= e(t('حفظ')) ?></button><?php endif; ?>
-  </div>
+  <form method="post" id="fm-ed" class="fm-ed" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="rev" id="fm-rev" value="<?= (int)$f['rev'] ?>"><input type="hidden" name="questions" id="fm-q" value="<?= e(json_encode($f['q'], JSON_UNESCAPED_UNICODE)) ?>">
+  <header class="ui-head">
+    <div><h2 dir="auto" id="fm-h1"><?= e($f['title']) ?></h2><p><a class="link" href="<?= e(url('forms')) ?>"><?= e(t('كل النماذج')) ?></a> <span class="fm-saved" id="fm-saved" role="status" aria-live="polite"></span></p></div>
+    <div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button>
+    <a class="btn-ghost" href="<?= e($u) ?>" target="_blank" rel="noopener"><?= e(t('معاينة')) ?></a>
+    <button class="btn-primary" id="fm-save"><?= e(t('حفظ')) ?></button></div>
+  </header>
+  <nav class="ui-tabs fm-nav" role="tablist" aria-label="<?= e(t('أقسام النموذج')) ?>"><?php foreach (['fm-qs' => t('الأسئلة'), 'fm-set' => t('الإعدادات'), 'fm-res' => t('الردود') . ' (' . number_format($st4['n']) . ')'] as $tk => $tl): ?><button type="button" role="tab" id="tab-<?= $tk ?>" data-tab="<?= $tk ?>" aria-controls="<?= $tk ?>" aria-selected="<?= $tk === 'fm-qs' ? 'true' : 'false' ?>"><?= e($tl) ?></button><?php endforeach; ?></nav>
   <div class="fm-layout">
     <div class="fm-col">
       <div class="fm-head" style="--fc:<?= e($f['color']) ?>">
-        <input name="title" class="fm-title" dir="auto" maxlength="150" value="<?= e($f['title']) ?>" placeholder="<?= e(t('عنوان النموذج')) ?>">
-        <textarea name="desc" class="fm-desc" dir="auto" rows="2" maxlength="1500" placeholder="<?= e(t('وصف النموذج (اختياري)')) ?>"><?= e($f['desc']) ?></textarea>
+        <input name="title" class="fm-title" dir="auto" aria-label="<?= e(t('عنوان النموذج')) ?>" maxlength="150" value="<?= e($f['title']) ?>" placeholder="<?= e(t('عنوان النموذج')) ?>">
+        <textarea name="desc" class="fm-desc" dir="auto" aria-label="<?= e(t('وصف النموذج (اختياري)')) ?>" rows="2" maxlength="1500" placeholder="<?= e(t('وصف النموذج (اختياري)')) ?>"><?= e($f['desc']) ?></textarea>
       </div>
-      <div id="fm-qs" class="fm-qs"></div>
-      <?php if ($mgr): ?><div class="fm-addrow"><?php foreach (['name', 'phone', 'slot', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'email', 'file'] as $tk): $pre = in_array($tk, ['name', 'phone', 'slot'], true); ?><button type="button" data-add="<?= $tk ?>"<?= $pre ? ' class="fm-pre" title="' . e(t('سؤال جاهز بإعداد مسبق')) . '"' : '' ?>><?= $pre ? '★' : '＋' ?> <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
+      <div id="fm-qs" class="fm-qs" role="tabpanel" aria-labelledby="tab-fm-qs"></div>
+      <?php if (true): ?><div class="fm-addrow"><?php foreach (['name', 'phone', 'slot', 'choice', 'text', 'bool', 'multi', 'select', 'para', 'number', 'date', 'email', 'file'] as $tk): $pre = in_array($tk, ['name', 'phone', 'slot'], true); ?><button type="button" data-add="<?= $tk ?>"<?= $pre ? ' class="fm-pre" title="' . e(t('سؤال جاهز بإعداد مسبق')) . '"' : '' ?>><?= $IC('plus') ?> <?= e($TYPES[$tk]) ?></button><?php endforeach; ?></div><?php endif; ?>
 
-      <section id="fm-set" class="fs-wrap">
+      <section id="fm-set" class="fs-wrap" role="tabpanel" aria-labelledby="tab-fm-set" hidden>
         <?php $isMgr = can('crm.manage') || is_ws_owner(); $own = (string)($names[(int)$f['owner']] ?? '');
-          $IC = function ($d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' . $d . '</svg>'; };
+          $SV = function ($d) { return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' . $d . '</svg>'; };
           $sw = function ($n, $on, $title, $hint) { return '<label class="fs-tg"><span class="fs-tgt"><b>' . e($title) . '</b><small>' . e($hint) . '</small></span><input type="checkbox" name="' . $n . '" value="1"' . ($on ? ' checked' : '') . '><i></i></label>'; }; ?>
         <div class="fs-card fs-share">
-          <div class="fs-qr"><span class="fm-qr fm-qr-lg" data-qr="<?= e($u) ?>"></span></div>
+          <div class="fs-qr"><span class="fm-qr fm-qr-lg" data-qr="<?= e($u) ?>" role="img" aria-label="<?= e(t('رمز QR للنموذج')) ?>"></span></div>
           <div class="fs-sh">
-            <div class="fs-hd"><span class="fs-ic"><?= $IC('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>') ?></span><div><b><?= e(t('المشاركة')) ?></b><small><?= e(t('شارك الرابط أو اطبع رمز QR ليصل الناس إلى النموذج مباشرة.')) ?></small></div>
+            <div class="fs-hd"><span class="fs-ic"><?= $SV('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>') ?></span><div><b><?= e(t('المشاركة')) ?></b><small><?= e(t('شارك الرابط أو اطبع رمز QR ليصل الناس إلى النموذج مباشرة.')) ?></small></div>
               <span class="fs-pill <?= $f['on'] ? 'on' : '' ?>"><i></i><?= e($f['on'] ? t('يستقبل الردود') : t('متوقف')) ?></span></div>
             <div class="fs-url"><code dir="ltr"><?= e($u) ?></code><button type="button" class="fs-btn fs-pri" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button></div>
-            <div class="fs-acts"><button type="button" class="fs-btn" data-qrdl="<?= e($f['title']) ?>">⬇ <?= e(t('تنزيل QR')) ?></button><a class="fs-btn" href="<?= e($u) ?>" target="_blank">↗ <?= e(t('فتح النموذج')) ?></a>
-              <a class="fs-btn" href="https://wa.me/?text=<?= rawurlencode($f['title'] . ' ' . $u) ?>" target="_blank">💬 <?= e(t('واتساب')) ?></a>
-              <button type="button" class="fs-btn" data-copy="<?= e('<iframe src="' . $u . '" style="width:100%;height:720px;border:0" loading="lazy"></iframe>') ?>">&lt;/&gt; <?= e(t('نسخ كود التضمين')) ?></button></div>
+            <div class="fs-acts"><button type="button" class="fs-btn" data-qrdl="<?= e($f['title']) ?>"><?= e(t('تنزيل QR')) ?></button><a class="fs-btn" href="<?= e($u) ?>" target="_blank" rel="noopener"><?= e(t('فتح النموذج')) ?></a>
+              <a class="fs-btn" href="https://wa.me/?text=<?= rawurlencode($f['title'] . ' ' . $u) ?>" target="_blank" rel="noopener"><?= e(t('مشاركة عبر واتساب')) ?></a>
+              <button type="button" class="fs-btn" data-copy="<?= e('<iframe src="' . e($u) . '" title="' . e($f['title']) . '" style="width:100%;height:720px;border:0" loading="lazy"></iframe>') ?>"><?= e(t('نسخ كود التضمين')) ?></button></div>
           </div>
         </div>
 
         <div class="fs-grid">
           <div class="fs-card">
-            <div class="fs-hd"><span class="fs-ic"><?= $IC('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>') ?></span><div><b><?= e(t('الملكية')) ?></b><small><?= e(t('المالك يعدّل النموذج ويحذفه، ويتابع ردوده.')) ?></small></div></div>
-            <?php if ($isMgr): ?><select name="owner" class="input"><option value="0"><?= e(t('غير محدد')) ?></option><?php foreach ($names as $ui => $un): ?><option value="<?= (int)$ui ?>" <?= (int)$f['owner'] === (int)$ui ? 'selected' : '' ?>><?= e($un) ?></option><?php endforeach; ?></select>
+            <div class="fs-hd"><span class="fs-ic"><?= $SV('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>') ?></span><div><b><?= e(t('الملكية')) ?></b><small><?= e(t('المالك ومدير العملاء فقط يعدّلان النموذج ويريان ردوده.')) ?></small></div></div>
+            <?php if ($isMgr): ?><select name="owner" class="input" aria-label="<?= e(t('مالك النموذج')) ?>"><option value="0"><?= e(t('غير محدد')) ?></option><?php foreach ($names as $ui => $un): ?><option value="<?= (int)$ui ?>" <?= (int)$f['owner'] === (int)$ui ? 'selected' : '' ?>><?= e($un) ?></option><?php endforeach; ?></select>
             <?php else: ?><div class="fs-own"><span><?= e(mb_substr($own !== '' ? $own : '?', 0, 1)) ?></span><b><?= e($own !== '' ? $own : t('غير محدد')) ?></b></div><?php endif; ?>
           </div>
           <div class="fs-card">
-            <div class="fs-hd"><span class="fs-ic"><?= $IC('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 22a10 10 0 110-20c5.5 0 10 4 10 9a5 5 0 01-5 5h-1.8a1.7 1.7 0 00-1.2 2.9A1.7 1.7 0 0112 22z"/>') ?></span><div><b><?= e(t('المظهر')) ?></b><small><?= e(t('لون الشريط والأزرار في النموذج.')) ?></small></div></div>
-            <div class="fs-sw"><?php foreach (['#078A4C', '#0F766E', '#1D4ED8', '#7C3AED', '#DB2777', '#EA580C', '#111827'] as $sc): ?><button type="button" data-sc="<?= $sc ?>" style="--s:<?= $sc ?>" class="<?= strcasecmp($sc, $f['color']) === 0 ? 'on' : '' ?>"></button><?php endforeach; ?><label class="fs-cc" title="<?= e(t('لون مخصص')) ?>"><input type="color" name="color" value="<?= e($f['color']) ?>"><span>＋</span></label></div>
+            <div class="fs-hd"><span class="fs-ic"><?= $SV('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 22a10 10 0 110-20c5.5 0 10 4 10 9a5 5 0 01-5 5h-1.8a1.7 1.7 0 00-1.2 2.9A1.7 1.7 0 0112 22z"/>') ?></span><div><b><?= e(t('المظهر')) ?></b><small><?= e(t('لون الشريط والأزرار في النموذج.')) ?></small></div></div>
+            <div class="fs-sw"><?php foreach (['#078A4C', '#0F766E', '#1D4ED8', '#7C3AED', '#DB2777', '#EA580C', '#111827'] as $sc): ?><button type="button" data-sc="<?= $sc ?>" style="--s:<?= $sc ?>" aria-label="<?= e(t('اللون %s', $sc)) ?>" aria-pressed="<?= strcasecmp($sc, $f['color']) === 0 ? 'true' : 'false' ?>" class="<?= strcasecmp($sc, $f['color']) === 0 ? 'on' : '' ?>"></button><?php endforeach; ?><label class="fs-cc" title="<?= e(t('لون مخصص')) ?>"><input type="color" name="color" aria-label="<?= e(t('لون مخصص')) ?>" value="<?= e($f['color']) ?>"><span>＋</span></label></div>
           </div>
         </div>
 
         <div class="fs-card">
-          <div class="fs-hd"><span class="fs-ic"><?= $IC('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.7 4H7.3a2 2 0 00-1.8 1.1z"/>') ?></span><div><b><?= e(t('استقبال الردود')) ?></b><small><?= e(t('تحكّم في متى يتوقف النموذج عن الاستقبال.')) ?></small></div></div>
+          <div class="fs-hd"><span class="fs-ic"><?= $SV('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.7 4H7.3a2 2 0 00-1.8 1.1z"/>') ?></span><div><b><?= e(t('استقبال الردود')) ?></b><small><?= e(t('تحكّم في متى يتوقف النموذج عن الاستقبال.')) ?></small></div></div>
           <?= $sw('on', $f['on'], t('يستقبل الردود'), t('عند إيقافه يرى الزائر رسالة بأن النموذج مغلق.')) ?>
           <div class="fs-row">
-            <label class="fs-f"><span><?= e(t('أقصى عدد للردود')) ?></span><input type="number" name="limit" min="0" class="input" value="<?= (int)$f['limit'] ?>"><small><?= e(t('0 = بلا حد')) ?></small></label>
-            <label class="fs-f"><span><?= e(t('يُغلق تلقائيًا في')) ?></span><input type="date" name="close_at" class="input" value="<?= e($f['close_at']) ?>"><small><?= e(t('اتركه فارغًا ليبقى مفتوحًا')) ?></small></label>
+            <label class="fs-f"><span><?= e(t('أقصى عدد للردود')) ?></span><input type="number" name="limit" min="0" max="100000" step="1" class="input" value="<?= (int)$f['limit'] ?>"><small><?= e(t('0 = بلا حد')) ?></small></label>
+            <label class="fs-f"><span><?= e(t('يُغلق تلقائيًا في')) ?></span><input type="date" name="close_at" class="input" value="<?= e($f['close_at']) ?>"><small><?= e(t('بنهاية هذا اليوم بتوقيت الشركة. اتركه فارغًا ليبقى مفتوحًا')) ?></small></label>
           </div>
         </div>
 
         <div class="fs-card">
-          <div class="fs-hd"><span class="fs-ic"><?= $IC('<path d="M20 6L9 17l-5-5"/>') ?></span><div><b><?= e(t('بعد الإرسال')) ?></b><small><?= e(t('ماذا يحدث عندما يرسل أحدهم النموذج.')) ?></small></div></div>
+          <div class="fs-hd"><span class="fs-ic"><?= $SV('<path d="M20 6L9 17l-5-5"/>') ?></span><div><b><?= e(t('بعد الإرسال')) ?></b><small><?= e(t('ماذا يحدث عندما يرسل أحدهم النموذج.')) ?></small></div></div>
           <?= $sw('lead', $f['lead'], t('إضافة المُرسِل إلى العملاء'), t('يُنشأ عميل من أسئلة الاسم والجوال والبريد، وتُحفظ إجاباته في سجله.')) ?>
           <label class="fs-f"><span><?= e(t('رسالة الشكر')) ?></span><textarea name="thanks" class="input" rows="2" dir="auto" maxlength="500" placeholder="<?= e(t('شكرًا! سنتواصل معك قريبًا.')) ?>"><?= e($f['thanks']) ?></textarea></label>
         </div>
       </section>
 
-      <section id="fm-res" class="fr-wrap">
-        <?php $now = time(); $n7 = 0; $nT = 0; $nL = 0; $days = [];
-          for ($i = 13; $i >= 0; $i--) $days[date('Y-m-d', $now - $i * 86400)] = 0;
-          foreach ($resp as $r) { $ts = strtotime((string)$r['created_at']); if ($ts >= $now - 7 * 86400) $n7++; if (date('Y-m-d', $ts) === date('Y-m-d', $now)) $nT++; if ((int)$r['lead_id']) $nL++; $dk = date('Y-m-d', $ts); if (isset($days[$dk])) $days[$dk]++; }
-          $mx = max(1, max($days));
-          $RJ = array_map(function ($r) { return ['id' => (int)$r['id'], 'at' => substr((string)$r['created_at'], 0, 16), 'lead' => (int)$r['lead_id'] ? url('crm_leads', ['lead' => (int)$r['lead_id']]) : '', 'a' => $r['answers']]; }, $resp); ?>
-        <div class="fr-kpis">
-          <div class="fr-k"><small><?= e(t('إجمالي الردود')) ?></small><b><?= count($resp) ?></b></div>
-          <div class="fr-k"><small><?= e(t('اليوم')) ?></small><b><?= $nT ?></b></div>
-          <div class="fr-k"><small><?= e(t('آخر 7 أيام')) ?></small><b><?= $n7 ?></b></div>
-          <div class="fr-k"><small><?= e(t('تحوّلوا إلى عملاء')) ?></small><b><?= $nL ?><em><?= $resp ? round($nL / count($resp) * 100) : 0 ?>%</em></b></div>
-          <div class="fr-k fr-spark"><small><?= e(t('آخر 14 يومًا')) ?></small><div><?php foreach ($days as $dk => $dn): ?><i style="height:<?= max(6, round($dn / $mx * 100)) ?>%" title="<?= e($dk . ': ' . $dn) ?>" class="<?= $dn ? 'on' : '' ?>"></i><?php endforeach; ?></div></div>
+      <section id="fm-res" class="fr-wrap" role="tabpanel" aria-labelledby="tab-fm-res" hidden>
+        <?php $days = $st4['days']; $mx = max(1, max($days)); ?>
+        <div class="ui-kpis">
+          <div class="ui-kpi"><b><?= number_format($st4['n']) ?></b><span><?= e(t('إجمالي الردود')) ?></span></div>
+          <div class="ui-kpi"><b><?= number_format($st4['today']) ?></b><span><?= e(t('اليوم')) ?></span></div>
+          <div class="ui-kpi"><b><?= number_format($st4['w']) ?></b><span><?= e(t('آخر 7 أيام')) ?></span></div>
+          <div class="ui-kpi"><b><?= number_format($st4['l']) ?></b><span><?= e(t('سُجّلوا في العملاء (%s%%)', $st4['n'] ? round($st4['l'] / $st4['n'] * 100) : 0)) ?></span></div>
         </div>
+        <?php if ($st4['n']): ?><div class="fr-k fr-spark mb-3"><small><?= e(t('الردود في آخر 14 يومًا')) ?></small><div role="img" aria-label="<?= e(t('الردود في آخر 14 يومًا: %s', implode('، ', $days))) ?>"><?php foreach ($days as $dk => $dn): ?><i style="height:<?= max(6, round($dn / $mx * 100)) ?>%" title="<?= e($dk . ': ' . $dn) ?>" class="<?= $dn ? 'on' : '' ?>"></i><?php endforeach; ?></div></div><?php endif; ?>
         <?php if (!$resp): ?>
-        <div class="fr-empty"><span>📭</span><b><?= e(t('لا توجد ردود بعد')) ?></b><p><?= e(t('شارك رابط النموذج أو رمز QR من تبويب الإعدادات، وستظهر الردود هنا لحظة وصولها.')) ?></p><button type="button" class="fs-btn fs-pri" data-copy="<?= e($u) ?>"><?= e(t('نسخ رابط النموذج')) ?></button></div>
+        <div class="ds-state"><span class="ds-state-ico"><?= ui_icon('inbox', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('لا توجد ردود بعد')) ?></b><p class="ds-state-text"><?= e(t('شارك رابط النموذج أو رمز QR من قسم الإعدادات، وستظهر الردود هنا.')) ?></p><div class="ds-state-actions"><button type="button" class="btn-primary" data-copy="<?= e($u) ?>"><?= e(t('نسخ رابط النموذج')) ?></button></div></div>
         <?php else: ?>
         <div class="fr-bar">
-          <div class="fr-seg" id="fr-seg"><button type="button" data-v="sum" class="on"><?= e(t('ملخص')) ?></button><button type="button" data-v="one"><?= e(t('فردي')) ?></button><button type="button" data-v="tbl"><?= e(t('جدول')) ?></button></div>
-          <input type="search" id="fr-q" class="input fr-search" placeholder="<?= e(t('ابحث في الردود…')) ?>">
-          <a class="fs-btn" href="<?= e(url('forms', ['id' => $f['id'], 'export' => 'csv'])) ?>">⬇ <?= e(t('تصدير CSV')) ?></a>
+          <div class="fr-seg" id="fr-seg" role="group" aria-label="<?= e(t('طريقة العرض')) ?>"><button type="button" data-v="sum" class="on" aria-pressed="true"><?= e(t('ملخص')) ?></button><button type="button" data-v="one" aria-pressed="false"><?= e(t('فردي')) ?></button><button type="button" data-v="tbl" aria-pressed="false"><?= e(t('جدول')) ?></button></div>
+          <input type="search" id="fr-q" class="input fr-search" aria-label="<?= e(t('ابحث في الردود…')) ?>" placeholder="<?= e(t('ابحث في الردود…')) ?>">
+          <a class="fs-btn" href="<?= e(url('forms', ['id' => $f['id'], 'export' => 'csv'])) ?>"><?= e(t('تصدير كل الردود CSV')) ?></a>
         </div>
-        <div id="fr-view"></div>
-        <script>window.FR = <?= json_encode(['R' => $RJ, 'Q' => array_map(function ($q) { return ['q' => $q['q'], 't' => $q['t'], 'o' => $q['o']]; }, $f['q']),
-          'L' => ['of' => t('من'), 'resp' => t('رد'), 'prev' => t('السابق'), 'next' => t('التالي'), 'lead' => t('فتح العميل'), 'none' => t('لا توجد نتائج'), 'empty' => t('بدون إجابة'), 'answers' => t('إجابة'), 'date' => t('التاريخ'), 'latest' => t('أحدث الإجابات'), 'file' => t('ملف')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        <div id="fr-view" aria-live="polite"></div><?php if ($st4['n'] > count($resp)): ?><div class="text-center mt-3 text-sm"><span id="fr-mn"></span> <button type="button" class="btn-ghost" id="fr-more"><?= e(t('تحميل ردود أقدم')) ?></button></div><?php endif; ?>
+        <script>window.FR = <?= json_encode(['R' => $resp, 'total' => $st4['n'], 'more' => url('forms', ['id' => $f['id'], 'ajax' => 'more']), 'fp' => base_url() . '/index.php?p=forms&file=' . $wid . '/', 'Q' => array_map(function ($q) { return ['q' => $q['q'], 't' => $q['t'], 'o' => $q['o']]; }, $f['q']),
+          'L' => ['of' => t('من'), 'resp' => t('رد'), 'prev' => t('السابق'), 'next' => t('التالي'), 'lead' => t('فتح العميل'), 'none' => t('لا توجد نتائج'), 'empty' => t('بدون إجابة'), 'answers' => t('إجابة'), 'date' => t('التاريخ'), 'latest' => t('أحدث الإجابات'), 'file' => t('ملف'), 'shown' => t('المعروض %s من %s'), 'fail' => t('تعذّر التحميل. حاول مرة أخرى.'), 'all' => t('عرض كل الإجابات (%s)'), 'open' => t('عرض الرد')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
         <?php endif; ?>
       </section>
     </div>
-    <aside class="fm-pv"><div class="fm-pvh"><b><?= e(t('معاينة حية')) ?></b><button type="button" class="btn-ghost !py-1 !text-xs" id="fm-rl"><?= e(t('تحديث')) ?></button></div><div class="fm-phone"><iframe id="fm-if" src="<?= e($u . '&pv=1') ?>" title="preview"></iframe></div></aside>
+    <aside class="fm-pv"><div class="fm-pvh"><b><?= e(t('معاينة حية')) ?></b><button type="button" class="btn-ghost !py-1 !text-xs" id="fm-rl"><?= e(t('تحديث')) ?></button></div><div class="fm-phone"><iframe id="fm-if" src="<?= e($u . '&pv=1') ?>" title="<?= e(t('معاينة النموذج')) ?>"></iframe></div></aside>
   </div>
   </form>
-  <script>window.FM = <?= json_encode(['types' => $TYPES, 'ro' => !$mgr, 'L' => ['pre' => t('إعداد مسبق'), 'days' => [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')], 'bf' => t('من'), 'bt' => t('إلى'), 'blen' => t('مدة الموعد (دقيقة)'), 'bah' => t('متاح لعدد أيام قادمة'), 'bnt' => t('أقل مهلة قبل الموعد (ساعات)'), 'bhint' => t('يختار الزائر يومًا ووقتًا من المواعيد المتاحة، ولا تتعارض مع مواعيد النماذج الأخرى.'), 'q' => t('السؤال'), 'h' => t('وصف السؤال (اختياري)'), 'o' => t('الخيار'), 'addO' => t('إضافة خيار'), 'req' => t('إجابة مطلوبة'), 'up' => t('أعلى'), 'down' => t('أسفل'), 'dup' => t('نسخ'), 'del' => t('حذف'), 'none' => t('لا توجد أسئلة بعد. أضف سؤالك الأول من الأزرار بالأسفل.'), 'saved' => t('تم الحفظ ✓'), 'unsaved' => t('تعديلات غير محفوظة'), 'yes' => t('نعم'), 'no' => t('لا'), 'ans' => t('إجابة المستخدم'), 'untitled' => t('سؤال بدون عنوان')]], JSON_UNESCAPED_UNICODE) ?>;</script>
+  <script>window.FM = <?= json_encode(['types' => $TYPES, 'ro' => false, 'L' => ['pre' => t('إعداد مسبق'), 'days' => [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')], 'bf' => t('من'), 'bt' => t('إلى'), 'blen' => t('مدة الموعد (دقيقة)'), 'bah' => t('متاح لعدد أيام قادمة'), 'bnt' => t('أقل مهلة قبل الموعد (ساعات)'), 'bhint' => t('يختار الزائر يومًا ووقتًا من المواعيد المتاحة، ولا تتعارض مع مواعيد النماذج الأخرى.'), 'q' => t('السؤال'), 'h' => t('وصف السؤال (اختياري)'), 'o' => t('الخيار'), 'addO' => t('إضافة خيار'), 'req' => t('إجابة مطلوبة'), 'up' => t('أعلى'), 'down' => t('أسفل'), 'dup' => t('نسخ'), 'del' => t('حذف'), 'none' => t('لا توجد أسئلة بعد. أضف سؤالك الأول من الأزرار بالأسفل.'), 'saved' => t('تم الحفظ'), 'unsaved' => t('تعديلات غير محفوظة'), 'yes' => t('نعم'), 'no' => t('لا'), 'ans' => t('إجابة المستخدم'), 'untitled' => t('سؤال بدون عنوان'), 'saving' => t('جارٍ الحفظ…'), 'fail' => t('لم يُحفظ التعديل. تحقق من الاتصال ثم اضغط «حفظ» مرة أخرى، وما كتبته باقٍ كما هو.'), 'conf' => t('حفظ شخص آخر تعديلًا على هذا النموذج بعد أن فتحته. هل تحفظ نسختك فوق نسخته؟'), 'confOk' => t('حفظ نسختي'), 'delQ' => t('حذف السؤال «%s»؟ إجاباته السابقة تبقى محفوظة في الردود.'), 'delO' => t('حذف الخيار %s'), 'max' => t('الحد الأقصى 40 سؤالًا.'), 'oneSlot' => t('يكفي سؤال موعد واحد في النموذج.'), 'type' => t('نوع السؤال')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <?php endif; ?>
+  <script>window.FMC = <?= json_encode(['copied' => t('تم النسخ'), 'copyFail' => t('تعذّر النسخ. انسخ الرابط يدويًا: ')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/vendor/qrcode-generator-1.4.4.js"></script>
   <script src="assets/forms.js?v=<?= asset_v('assets/forms.js') ?>"></script>
 <?php

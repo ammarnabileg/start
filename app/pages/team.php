@@ -319,6 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $eq = $pdo->prepare('SELECT email FROM users WHERE id = ?'); $eq->execute([$uid]); $rmEmail = (string)$eq->fetchColumn();
             $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$wid, $uid]);
             $pdo->prepare('DELETE FROM workspace_invites WHERE workspace_id = ? AND created_by = ?')->execute([$wid, $uid]); // دعواته وروابطه لا تبقى صالحة بعده
+            if (function_exists('mcp_tokens_delete_user')) mcp_tokens_delete_user($wid, $uid); // ولا رموز ربطه، حتى لو أُضيف من جديد
             $after = function () use ($wid, $uid, $me, $w, $rmEmail) {
             setting_json_edit('ws_removed_' . $wid, function (array $rm) use ($uid) { $rm[(string)$uid] = 1; return $rm; }); // رابط دعوة قديم لا يعيده
             setting_json_edit('acc_perm_' . $wid, function (array $m) use ($uid) { unset($m[$uid]); return $m; });

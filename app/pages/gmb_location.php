@@ -10,188 +10,231 @@ if ($z) {
         $accounts = gmb_accounts($z);
         $options = gmb_location_options($z, $accounts);
     } catch (ZernioException $ex) {
-        $apiError = $ex->getMessage();
+        $apiError = gmb_err($ex);
     }
 }
-$fxd = getenv('UI_FIXTURES'); $fx = $fxd && is_file($fxd . '/gmb_location.json') ? json_decode((string)file_get_contents($fxd . '/gmb_location.json'), true) : null;
+$fxd = getenv('UI_FIXTURES'); $fx = $fxd && PHP_SAPI === 'cli-server' && is_file($fxd . '/gmb_location.json') ? json_decode((string)file_get_contents($fxd . '/gmb_location.json'), true) : null;
 if ($fx && is_file($fxd . '/gmb_fake_z.php')) $z = require $fxd . '/gmb_fake_z.php'; // اختبارات بس: بيسجّل الكتابات بدل ما يبعتها
 if ($fx) { $accounts = $accounts ?: [['id' => 'acc_gmb_demo']]; $options = $fx['locations'] ?? [$fx['location']]; $apiError = null; }
 $loc = gmb_pick_location($options);
 
-/** يحول سطور "اسم | سعر" لـ serviceItems */
-function gmb_parse_services(string $text, string $currency): array
+/** الجزء الذي يعدّله قسم البيانات الأساسية */
+function gmb_basic_part($d): array { return [$d['phoneNumbers']['primaryPhone'] ?? '', $d['websiteUri'] ?? '', $d['profile']['description'] ?? '']; }
+
+/** أيام العمل: يوم => فترات [['from','to'], ...]. $odd: مواعيد لا تعرضها الصفحة (فترة أطول من يوم) */
+function gmb_hours_by_day(array $periods, bool &$odd = false): array
 {
-    $items = [];
-    foreach (preg_split('/\R/', $text) as $line) {
-        $parts = array_map('trim', explode('|', $line));
-        if (($parts[0] ?? '') === '') continue;
-        $it = ['freeFormServiceItem' => ['category' => '', 'label' => ['displayName' => mb_substr($parts[0], 0, 140)]]];
-        $price = str_replace(',', '.', (string)($parts[1] ?? ''));
-        if ($price !== '' && is_numeric($price)) {
-            $it['price'] = ['currencyCode' => $currency, 'units' => (string)(int)floor((float)$price), 'nanos' => (int)round(((float)$price - floor((float)$price)) * 1e9)];
-        }
+    $keys = array_keys(gmb_days()); $by = [];
+    foreach ($periods as $p) {
+        $d = (string)($p['openDay'] ?? ''); $c = (string)($p['closeDay'] ?? $d);
+        $o = gmb_time($p['openTime'] ?? []) ?: '00:00'; $e = gmb_time($p['closeTime'] ?? []) ?: '00:00'; if ($e === '24:00') $e = '00:00';
+        $i = array_search($d, $keys, true); if ($i === false) { $odd = true; continue; }
+        if ($c !== $d && ($c !== $keys[($i + 1) % 7] || $e > $o)) $odd = true;
+        $by[$d][] = ['from' => $o, 'to' => $e];
+    }
+    foreach ($by as &$l) usort($l, function ($x, $y) { return strcmp($x['from'], $y['from']); });
+    return $by;
+}
+
+/** سطور "اسم | سعر" إلى خدمات. $old: الخدمات الحالية على Google، نحافظ منها على الوصف والتصنيف */
+function gmb_parse_services(string $text, string $currency, array $old): array
+{
+    $items = []; $by = [];
+    foreach ($old as $s) {
+        if (!empty($s['structuredServiceItem']['serviceTypeId'])) { $items[] = $s; continue; } // خدمات جوجل الجاهزة كما هي بوصفها وسعرها
+        $by[mb_strtolower((string)($s['freeFormServiceItem']['label']['displayName'] ?? ''))][] = $s;
+    }
+    foreach (preg_split('/\R/', $text) as $n => $line) {
+        if (trim($line) === '') continue;
+        $parts = array_map('trim', explode('|', $line)); $pr = count($parts) > 1 ? (string)array_pop($parts) : ''; $name = implode(' / ', $parts);
+        if ($name === '') throw new GmbInputException(t('السطر %s بلا اسم.', $n + 1));
+        if (mb_strlen($name) > 140) throw new GmbInputException(t('اسم الخدمة «%s» أطول من 140 حرفًا.', mb_substr($name, 0, 40) . '…'));
+        $price = gmb_price_parse($pr); if ($price === false) throw new GmbInputException(t('سعر «%1$s» غير صحيح: %2$s', $name, $pr));
+        $k = mb_strtolower($name); $it = !empty($by[$k]) ? array_shift($by[$k]) : ['freeFormServiceItem' => ['category' => '', 'label' => []]];
+        $it['freeFormServiceItem']['label']['displayName'] = $name;
+        if ($price) $it['price'] = ['currencyCode' => $currency] + $price; else unset($it['price']);
         $items[] = $it;
     }
     return $items;
 }
 
-function gmb_money(?array $p): string
-{
-    if (!$p || (!isset($p['units']) && !isset($p['nanos']))) return '';
-    $v = (float)($p['units'] ?? 0) + ((int)($p['nanos'] ?? 0)) / 1e9;
-    return rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && $loc && !can('gmb.manage')) {
-    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) || strpos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('تعديل الفرع يحتاج صلاحية إدارة Google Business.')], JSON_UNESCAPED_UNICODE)); }
-    flash('error', t('تعديل الفرع يحتاج صلاحية إدارة Google Business.')); redirect($_SERVER['REQUEST_URI'] ?? url('gmb_location'));
-}
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && $loc) {
-    $action = (string)($_POST['action'] ?? '');
-    $acc = $loc['account'];
-    $lid = $loc['location'];
-    // تطبيق نفس التعديل على فروع تانية مختارة (بس من الفروع اللي المستخدم يقدر يشوفها)
-    $applyAll = function (array $body, string $logKey, string $okMsg) use ($z, $acc, $lid, $loc, $options) {
-        gmb_update_location($z, $acc, $lid, $body);
-        log_activity($logKey, $lid);
-        $want = array_map('strval', (array)($_POST['also'] ?? []));
-        $ok = 1; $fail = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $ajax = !empty($_POST['ajax']);
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
+    $done = function (bool $ok, string $msg, string $anchor = '') use ($ajax, $loc) {
+        if ($ajax) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode($ok ? ['ok' => true, 'message' => $msg] : ['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE)); }
+        flash($ok ? 'success' : 'error', $msg); redirect(url('gmb_location', $loc ? ['loc' => $loc['key']] : []) . ($anchor !== '' ? '#' . $anchor : ''));
+    };
+    if (!can('gmb.manage')) $done(false, t('تعديل الفرع يحتاج صلاحية إدارة Google Business.'));
+    if (!$z || !$loc) $done(false, $apiError ?: t('لم نتعرف على الفرع المطلوب، فلم يُحفظ شيء. اختر الفرع ثم أعد المحاولة.'));
+    $anchor = strpos($action, 'action_') === 0 ? 'action_add' : preg_replace('/[^a-z_]/', '', $action);
+    $acc = $loc['account']; $lid = $loc['location']; $where = mb_substr($loc['label'], 0, 120);
+    $in = function (string $k): string { return is_string($_POST[$k] ?? null) ? trim($_POST[$k]) : ''; };
+    $cell = function (string $k, $i, $j = null): string { $v = $_POST[$k][$i] ?? ''; if ($j !== null) $v = is_array($v) ? ($v[$j] ?? '') : ''; return is_string($v) ? trim($v) : ''; };
+    // نقرأ النسخة الحالية من Google قبل الكتابة: لو تغيّرت بعد فتح الصفحة، أو لم تُحمّل، لا نحفظ فوقها
+    $fresh = function (callable $read, ?callable $part = null) use ($in) {
+        Zernio::$noCache = true;
+        try { $x = $read(); if (Zernio::$lastStale) throw new ZernioException('stale copy', 503); } catch (ZernioException $ex) { throw new GmbInputException(t('تعذّرت قراءة البيانات الحالية من Google، فلم نحفظ حتى لا تُمسح. حاول مرة أخرى.')); }
+        if (!hash_equals(gmb_base($part ? $part($x) : $x), $in('base'))) throw new GmbInputException(t('تغيّرت هذه البيانات على Google بعد أن فتحت الصفحة. حدّث الصفحة وراجعها ثم أعد التعديل حتى لا يضيع تغيير غيرك.'));
+        return $x;
+    };
+    $okMsg = ''; $warn = '';
+    // نفس التعديل على فروع أخرى مختارة، من الفروع المسموحة للعضو فقط
+    $applyAll = function (array $body, string $logKey, string $msg) use ($z, $acc, $lid, $loc, $options, $where, &$okMsg, &$warn) {
+        gmb_update_location($z, $acc, $lid, $body); log_activity($logKey, $where);
+        $want = array_filter((array)($_POST['also'] ?? []), 'is_string'); $ok = 1; $fail = [];
+        if ($want) @set_time_limit(300);
         foreach ($options as $o) {
             if (!in_array($o['key'], $want, true) || $o['key'] === $loc['key'] || $o['location'] === '') continue;
-            try { gmb_update_location($z, $o['account'], $o['location'], $body); log_activity($logKey, $o['location']); $ok++; }
-            catch (ZernioException $ex) { $fail[] = $o['label'] . ': ' . $ex->getMessage(); }
+            try { gmb_update_location($z, $o['account'], $o['location'], $body); log_activity($logKey, mb_substr($o['label'], 0, 120)); $ok++; }
+            catch (ZernioException $ex) { $fail[] = $o['label'] . ': ' . gmb_err($ex, true); }
         }
-        flash('success', $ok > 1 ? t('%s - اتحفظ على %s فروع.', $okMsg, $ok) : $okMsg);
-        if ($fail) flash('error', t('ما اتحفظش على الفروع دي:') . ' ' . implode(' · ', $fail));
+        $okMsg = $ok > 1 ? t('%s - اتحفظ على %s فروع.', $msg, $ok) : $msg;
+        if ($fail) $warn = t('ما اتحفظش على الفروع دي:') . ' ' . implode(' · ', $fail);
+    };
+    $cur = function () use ($in): string {
+        $c = strtoupper($in('currency')); if (!preg_match('/^[A-Z]{3}$/', $c)) throw new GmbInputException(t('اكتب رمز العملة من ثلاثة حروف، مثل SAR.')); return $c;
+    };
+    $actionUri = function () use ($in): string {
+        $u = $in('uri'); if (mb_strlen($u) > 2000 || !filter_var($u, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $u)) throw new GmbInputException(t('الرابط لازم يبدأ بـ https://')); return $u;
     };
     try {
         if ($action === 'basic') {
-            $web = trim((string)($_POST['website'] ?? ''));
-            if ($web !== '' && (!filter_var($web, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $web))) throw new ZernioException(t('رابط الموقع مش صحيح.'));
-            $desc = trim((string)($_POST['description'] ?? ''));
-            if (mb_strlen($desc) > 750) throw new ZernioException(t('الوصف لازم يكون 750 حرف أو أقل.'));
-            $body = [
-                'updateMask' => 'phoneNumbers.primaryPhone,websiteUri,profile.description',
-                'phoneNumbers' => ['primaryPhone' => trim((string)($_POST['phone'] ?? ''))],
-                'websiteUri' => $web,
-                'profile' => ['description' => $desc],
-            ];
-            if (isset($_POST['title'])) {
-                $title = trim((string)$_POST['title']);
-                if ($title === '') throw new ZernioException(t('اسم النشاط مينفعش يبقى فاضي.'));
-                $body['title'] = $title;
-                $body['updateMask'] .= ',title';
+            $now = $fresh(function () use ($z, $acc, $lid) { return gmb_location_details($z, $acc, $lid); }, 'gmb_basic_part');
+            $mask = []; $body = [];
+            $phone = $in('phone'); $curPhone = (string)($now['phoneNumbers']['primaryPhone'] ?? '');
+            if ($phone !== $curPhone) {
+                if ($phone === '') throw new GmbInputException(t('اكتب رقم الهاتف. لحذف الرقم نهائيًا استخدم صفحة Google Business.'));
+                if (($ph = ph_e164($phone)) === '') throw new GmbInputException(t('رقم الهاتف غير صحيح. اكتبه بالصيغة الدولية، مثل +966500000000.'));
+                $mask[] = 'phoneNumbers.primaryPhone'; $body['phoneNumbers'] = ['primaryPhone' => $ph];
             }
-            gmb_update_location($z, $acc, $lid, $body);
-            log_activity('gmb.location_update', $lid);
-            flash('success', t('تم حفظ بيانات الفرع.'));
+            $web = $in('website');
+            if ($web !== (string)($now['websiteUri'] ?? '')) {
+                if ($web !== '' && (!filter_var($web, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $web))) throw new GmbInputException(t('رابط الموقع مش صحيح.'));
+                $mask[] = 'websiteUri'; $body['websiteUri'] = $web;
+            }
+            $desc = str_replace("\r\n", "\n", $in('description'));
+            if (mb_strlen($desc) > 750) throw new GmbInputException(t('الوصف لازم يكون 750 حرف أو أقل.'));
+            if ($desc !== trim((string)($now['profile']['description'] ?? ''))) { $mask[] = 'profile.description'; $body['profile'] = ['description' => $desc]; }
+            if (!$mask) throw new GmbInputException(t('لم يتغير شيء حتى يُحفظ.'));
+            gmb_update_location($z, $acc, $lid, ['updateMask' => implode(',', $mask)] + $body); // ما تغيّر فقط: لا نعيد مراجعة Google لبيانات لم تتغير
+            log_activity('gmb.location_update', $where . ' · ' . implode(',', $mask));
+            $okMsg = t('تم حفظ بيانات الفرع.');
         } elseif ($action === 'hours') {
-            $periods = [];
-            foreach (array_keys(gmb_days()) as $day) {
+            $now = $fresh(function () use ($z, $acc, $lid) { return gmb_location_details($z, $acc, $lid); }, function ($d) { return $d['regularHours'] ?? null; });
+            $odd = false; gmb_hours_by_day((array)($now['regularHours']['periods'] ?? []), $odd);
+            if ($odd) throw new GmbInputException(t('مواعيد هذا الفرع على Google مركّبة ولا تعرضها هذه الصفحة كاملة. عدّلها من Google Business.'));
+            $periods = []; $keys = array_keys(gmb_days());
+            foreach ($keys as $di => $day) {
                 if (empty($_POST['open'][$day])) continue;
-                $o = (string)($_POST['from'][$day] ?? '');
-                $c = (string)($_POST['to'][$day] ?? '');
-                if (!preg_match('/^\d{2}:\d{2}$/', $o) || !preg_match('/^\d{2}:\d{2}$/', $c)) throw new ZernioException(t('اكتب مواعيد الفتح والقفل لكل يوم شغال.'));
-                // لو القفل بعد نص الليل يبقى اليوم اللي بعده
-                $closeDay = $day;
-                if ($c <= $o && $c !== '00:00') { // 00:00 = آخر نفس اليوم (24:00) مش اليوم اللي بعده
-                    $keys = array_keys(gmb_days());
-                    $closeDay = $keys[(array_search($day, $keys, true) + 1) % 7];
+                $sh = [];
+                foreach (array_slice(array_keys((array)($_POST['from'][$day] ?? [])), 0, 4) as $j) {
+                    $o = $cell('from', $day, $j); $c = $cell('to', $day, $j); if ($o === '' && $c === '') continue;
+                    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $o) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $c)) throw new GmbInputException(t('اكتب مواعيد الفتح والقفل لكل يوم شغال.'));
+                    $sh[] = [$o, $c];
                 }
-                $periods[] = ['openDay' => $day, 'openTime' => gmb_time_obj($o), 'closeDay' => $closeDay, 'closeTime' => gmb_time_obj($c === '00:00' ? '24:00' : $c)];
+                if (!$sh) throw new GmbInputException(t('اكتب مواعيد الفتح والقفل لكل يوم شغال.'));
+                usort($sh, function ($x, $y) { return strcmp($x[0], $y[0]); });
+                foreach ($sh as $j => [$o, $c]) {
+                    $last = $j === count($sh) - 1;
+                    if (!$last && ($c <= $o || $c > $sh[$j + 1][0])) throw new GmbInputException(t('فترات يوم %s متداخلة. راجع مواعيدها.', gmb_days()[$day]));
+                    // الإغلاق بعد منتصف الليل يُسجل على اليوم التالي، و00:00 تعني نهاية اليوم نفسه (24:00)
+                    $periods[] = ['openDay' => $day, 'openTime' => gmb_time_obj($o), 'closeDay' => $c <= $o && $c !== '00:00' ? $keys[($di + 1) % 7] : $day, 'closeTime' => gmb_time_obj($c === '00:00' ? '24:00' : $c)];
+                }
             }
+            if (!$periods && empty($_POST['all_closed'])) throw new GmbInputException(t('كل الأيام مغلقة. أكّد ذلك قبل الحفظ لأن Google سيعرض الفرع بلا مواعيد عمل.'));
             $applyAll(['updateMask' => 'regularHours', 'regularHours' => ['periods' => $periods]], 'gmb.hours_update', t('تم حفظ مواعيد العمل.'));
         } elseif ($action === 'special') {
-            $list = [];
-            foreach ((array)($_POST['sp_date'] ?? []) as $i => $date) {
-                $date = (string)$date;
-                if ($date === '') continue;
-                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) throw new ZernioException(t('تاريخ مش صحيح.'));
+            $fresh(function () use ($z, $acc, $lid) { return gmb_location_details($z, $acc, $lid); }, function ($d) { return $d['specialHours'] ?? null; });
+            $list = []; $seen = [];
+            foreach (array_keys((array)($_POST['sp_date'] ?? [])) as $i) {
+                $date = $cell('sp_date', $i); if ($date === '') continue;
+                $isD = function (string $x): bool { return (bool)preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $x, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); };
+                if (!$isD($date)) throw new GmbInputException(t('تاريخ مش صحيح.'));
                 $closed = !empty($_POST['sp_closed'][$i]);
-                $end = (string)($_POST['sp_end'][$i] ?? ''); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $end) || $end < $date) $end = $date; // فترة أكتر من يوم تفضل زي ما هي
+                $end = $cell('sp_end', $i); if (!$isD($end) || $end < $date) $end = $date; // فترة أكثر من يوم تبقى كما هي
+                if (isset($seen[$date]) && ($closed || $seen[$date] === 'closed')) throw new GmbInputException(t('التاريخ %s مكرر، وأحد السطرين مغلق. اترك سطرًا واحدًا.', $date));
+                $seen[$date] = $closed ? 'closed' : 'open';
                 $p = ['startDate' => gmb_date_obj($date), 'endDate' => gmb_date_obj($end), 'closed' => $closed];
                 if (!$closed) {
-                    $o = (string)($_POST['sp_from'][$i] ?? '');
-                    $c = (string)($_POST['sp_to'][$i] ?? '');
-                    if ($o === '' || $c === '') throw new ZernioException(t('حدد مواعيد اليوم الخاص أو علّم إنه مقفول.'));
-                    if (!preg_match('/^\d{2}:\d{2}$/', $o) || !preg_match('/^\d{2}:\d{2}$/', $c)) throw new ZernioException(t('الوقت لازم يكون بالشكل HH:MM'));
-                    if ($c <= $o && $end === $date) { $p['endDate'] = gmb_date_obj((new DateTime($date))->modify('+1 day')->format('Y-m-d')); } // بيقفل بعد نص الليل
-                    $p['openTime'] = gmb_time_obj($o);
-                    $p['closeTime'] = gmb_time_obj($c);
+                    if ($end !== $date) throw new GmbInputException(t('الفترة التي تمتد لأكثر من يوم يمكن حفظها مغلقة فقط. أضف كل يوم مفتوح في سطر.'));
+                    $o = $cell('sp_from', $i); $c = $cell('sp_to', $i);
+                    if ($o === '' || $c === '') throw new GmbInputException(t('حدد مواعيد اليوم الخاص أو علّم إنه مقفول.'));
+                    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $o) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $c)) throw new GmbInputException(t('الوقت لازم يكون بالشكل HH:MM'));
+                    if ($c <= $o) $p['endDate'] = gmb_date_obj((new DateTime($date))->modify('+1 day')->format('Y-m-d')); // يغلق بعد منتصف الليل
+                    $p['openTime'] = gmb_time_obj($o); $p['closeTime'] = gmb_time_obj($c);
                 }
                 $list[] = $p;
             }
             $applyAll(['updateMask' => 'specialHours', 'specialHours' => ['specialHourPeriods' => $list]], 'gmb.special_hours_update', t('تم حفظ المواعيد الخاصة.'));
         } elseif ($action === 'attributes') {
-            $names = array_values(array_filter(array_map('strval', (array)($_POST['attr_names'] ?? [])), function ($n) { return preg_match('/^[a-z0-9_]+$/', $n); }));
-            if (!$names) throw new ZernioException(t('مفيش خصائص تتحفظ.'));
-            $attrs = [];
-            foreach ($names as $n) {
-                $attrs[] = ['name' => 'attributes/' . $n, 'valueType' => 'BOOL', 'values' => [!empty($_POST['attr'][$n])]];
+            $now = $fresh(function () use ($z, $acc, $lid) { return gmb_attributes($z, $acc, $lid); });
+            $known = []; foreach (gmb_attribute_metadata($z, $acc, $lid) as $k => $m) if (($m['valueType'] ?? '') === 'BOOL') $known[$k] = null;
+            foreach ($now as $a) if (($a['valueType'] ?? '') === 'BOOL') $known[preg_replace('#^attributes/#', '', (string)($a['name'] ?? ''))] = !empty($a['values'][0]);
+            $attrs = []; $names = [];
+            foreach (array_filter((array)($_POST['attr_names'] ?? []), 'is_string') as $n) {
+                if (!array_key_exists($n, $known)) continue;
+                $v = !empty($_POST['attr'][$n]); if ($v === (bool)$known[$n]) continue; // ما لم يتغير لا يُرسل: كان الحفظ ينشر «لا» لكل خاصية لم تُحدد
+                $attrs[] = ['name' => 'attributes/' . $n, 'valueType' => 'BOOL', 'values' => [$v]]; $names[] = $n;
             }
+            if (!$names) throw new GmbInputException(t('لم يتغير شيء حتى يُحفظ.'));
             gmb_update_attributes($z, $acc, $lid, $attrs, implode(',', $names));
-            log_activity('gmb.attributes_update', $lid);
-            flash('success', t('تم حفظ الخصائص.'));
+            log_activity('gmb.attributes_update', $where . ' · ' . mb_substr(implode(',', $names), 0, 150));
+            $okMsg = t('تم حفظ الخصائص.');
         } elseif ($action === 'services') {
-            $cur = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['currency'] ?? cx('cur')))) ?: cx('cur');
-            $items = gmb_parse_services((string)($_POST['services'] ?? ''), $cur);
-            // نحافظ على الخدمات المنظمة (structured) اللي اتعملت من جوجل
-            foreach ((array)($_POST['keep_structured'] ?? []) as $sid) {
-                $items[] = ['structuredServiceItem' => ['serviceTypeId' => (string)$sid]];
-            }
+            $now = $fresh(function () use ($z, $acc, $lid) { return gmb_services($z, $acc, $lid); });
+            $items = gmb_parse_services($in('services'), $cur(), $now);
+            if (!$items && $now && empty($_POST['all_closed'])) throw new GmbInputException(t('ستُحذف كل الخدمات من Google. أكّد الحذف قبل الحفظ.'));
             gmb_update_services($z, $acc, $lid, $items);
-            log_activity('gmb.services_update', $lid);
-            flash('success', t('تم حفظ الخدمات.'));
+            log_activity('gmb.services_update', $where . ' · ' . count($items));
+            $okMsg = t('تم حفظ الخدمات.');
         } elseif ($action === 'menu') {
-            $cur = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['currency'] ?? cx('cur')))) ?: cx('cur');
-            $menuName = trim((string)($_POST['menu_name'] ?? '')) ?: 'Menu';
-            $sections = [];
-            // المنيو الحالي لازم يتقري الأول: لو فشل مانكتبش فوقه (كان ممكن يمسح المنيو كله)، وبنحافظ على الوصف والصور وباقي المنيوهات
-            try { $curMenus = gmb_food_menus($z, $acc, $lid); } catch (Throwable $e) { throw new ZernioException(t('تعذّر قراءة المنيو الحالي من Google، فلم نحفظ حتى لا يُمسح. حاول مرة أخرى.')); }
-            $old = []; foreach ((array)(($curMenus[0]['sections'] ?? [])) as $sx) { $sl = (string)($sx['labels'][0]['displayName'] ?? ''); foreach ((array)($sx['items'] ?? []) as $ix) $old[mb_strtolower($sl . '|' . (string)($ix['labels'][0]['displayName'] ?? ''))] = $ix; }
-            foreach (preg_split('/\R/', (string)($_POST['menu'] ?? '')) as $line) {
+            $curMenus = $fresh(function () use ($z, $acc, $lid) { return gmb_food_menus($z, $acc, $lid); });
+            $cc = $cur(); $menuName = mb_substr($in('menu_name'), 0, 140) ?: 'Menu';
+            $sections = []; $oldSec = []; $old = [];
+            foreach ((array)($curMenus[0]['sections'] ?? []) as $sx) {
+                $sl = (string)($sx['labels'][0]['displayName'] ?? ''); $oldSec[mb_strtolower($sl)] = $sx;
+                foreach ((array)($sx['items'] ?? []) as $ix) $old[mb_strtolower($sl . '|' . (string)($ix['labels'][0]['displayName'] ?? ''))][] = $ix;
+            }
+            foreach (preg_split('/\R/', $in('menu')) as $n => $line) {
+                if (trim($line) === '') continue;
                 $parts = array_map('trim', explode('|', $line));
-                if (count($parts) < 2 || $parts[0] === '' || $parts[1] === '') continue;
-                if (count($parts) > 3) { $parts = [$parts[0], implode(' | ', array_slice($parts, 1, -1)), end($parts)]; } // | جوه اسم الصنف
-                $item = $old[mb_strtolower($parts[0] . '|' . $parts[1])] ?? []; $item['labels'] = $item['labels'] ?? [['displayName' => $parts[1]]]; $item['labels'][0]['displayName'] = $parts[1]; if (trim((string)($parts[2] ?? '')) === '') unset($item['attributes']['price']); // السعر اتشال
-                $pr = strtr((string)($parts[2] ?? ''), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => ',']); $pr = trim((string)preg_replace('/[^\d.,]/', '', $pr)); $price = preg_match('/^\d{1,3}(,\d{3})+(\.\d+)?$/', $pr) ? str_replace(',', '', $pr) : str_replace(',', '.', $pr); // 1,250.50 = ألف ومتين
-                if ($price !== '' && is_numeric($price)) {
-                    $item['attributes'] = (array)($item['attributes'] ?? []); $item['attributes']['price'] = ( ['currencyCode' => $cur, 'units' => (string)(int)floor((float)$price), 'nanos' => (int)round(((float)$price - floor((float)$price)) * 1e9)]);
-                }
+                if (count($parts) < 2 || $parts[0] === '' || $parts[1] === '') throw new GmbInputException(t('السطر %s ناقص. اكتب القسم والصنف.', $n + 1));
+                if (count($parts) > 3) $parts = [$parts[0], implode(' | ', array_slice($parts, 1, -1)), end($parts)]; // | داخل اسم الصنف
+                $k = mb_strtolower($parts[0] . '|' . $parts[1]); $item = !empty($old[$k]) ? array_shift($old[$k]) : [];
+                $item['labels'] = $item['labels'] ?? [[]]; $item['labels'][0]['displayName'] = $parts[1];
+                $price = gmb_price_parse($parts[2] ?? ''); if ($price === false) throw new GmbInputException(t('سعر «%1$s» غير صحيح: %2$s', $parts[1], $parts[2]));
+                if ($price) { $item['attributes'] = (array)($item['attributes'] ?? []); $item['attributes']['price'] = ['currencyCode' => $cc] + $price; }
+                else unset($item['attributes']['price']);
                 $sections[$parts[0]][] = $item;
             }
-            if (!$sections) throw new ZernioException(t('اكتب صنف واحد على الأقل بالشكل: القسم | الصنف | السعر'));
+            if (!$sections) throw new GmbInputException(t('اكتب صنف واحد على الأقل بالشكل: القسم | الصنف | السعر'));
             $secs = [];
-            foreach ($sections as $sn => $its) $secs[] = ['labels' => [['displayName' => (string)$sn]], 'items' => $its];
-            $first = array_merge((array)($curMenus[0] ?? []), ['labels' => [['displayName' => $menuName]], 'sections' => $secs]);
-            gmb_update_food_menus($z, $acc, $lid, array_merge([$first], array_slice((array)$curMenus, 1))); // المنيوهات التانية تفضل
-            log_activity('gmb.menu_update', $lid);
-            flash('success', t('تم حفظ المنيو.'));
+            foreach ($sections as $sn => $its) { $sx = $oldSec[mb_strtolower((string)$sn)] ?? []; $sx['labels'] = $sx['labels'] ?? [[]]; $sx['labels'][0]['displayName'] = (string)$sn; $sx['items'] = $its; $secs[] = $sx; }
+            $first = (array)($curMenus[0] ?? []); $first['labels'] = $first['labels'] ?? [[]]; $first['labels'][0]['displayName'] = $menuName; $first['sections'] = $secs;
+            gmb_update_food_menus($z, $acc, $lid, array_merge([$first], array_slice($curMenus, 1))); // المنيوهات الأخرى تبقى
+            log_activity('gmb.menu_update', $where);
+            $okMsg = t('تم حفظ المنيو.');
         } elseif ($action === 'action_add') {
-            $type = (string)($_POST['type'] ?? '');
-            $uri = trim((string)($_POST['uri'] ?? ''));
-            if (!isset(gmb_place_action_types()[$type])) throw new ZernioException(t('اختار نوع الرابط.'));
-            if (!filter_var($uri, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $uri)) throw new ZernioException(t('الرابط لازم يبدأ بـ https://'));
+            $type = $in('type'); $uri = $actionUri();
+            if (!isset(gmb_place_action_types()[$type])) throw new GmbInputException(t('اختار نوع الرابط.'));
+            Zernio::$noCache = true;
+            foreach (gmb_place_actions($z, $acc, $lid) as $a) if (($a['placeActionType'] ?? '') === $type && rtrim((string)($a['uri'] ?? ''), '/') === rtrim($uri, '/')) throw new GmbInputException(t('هذا الرابط مضاف بالفعل.'));
             gmb_create_place_action($z, $acc, $lid, $type, $uri);
-            log_activity('gmb.place_action_add', $type);
-            flash('success', t('تم إضافة الرابط.'));
-        } elseif ($action === 'action_edit') {
-            $uri = trim((string)($_POST['uri'] ?? ''));
-            if (!filter_var($uri, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $uri)) throw new ZernioException(t('الرابط لازم يبدأ بـ https://'));
-            gmb_update_place_action($z, $acc, $lid, (string)($_POST['name'] ?? ''), $uri);
-            log_activity('gmb.place_action_edit', (string)($_POST['name'] ?? ''));
-            flash('success', t('تم تعديل الرابط.'));
-        } elseif ($action === 'action_delete' && can('gmb.manage')) {
-            gmb_delete_place_action($z, $acc, $lid, (string)($_POST['name'] ?? ''));
-            log_activity('gmb.place_action_delete', (string)($_POST['name'] ?? ''));
-            flash('success', t('تم حذف الرابط.'));
-        }
-    } catch (ZernioException $ex) {
-        flash('error', $ex->getMessage());
+            log_activity('gmb.place_action_add', $where . ' · ' . $type);
+            $okMsg = t('تم إضافة الرابط.');
+        } elseif ($action === 'action_edit' || $action === 'action_delete') {
+            $name = $in('name');
+            if (!hash_equals(gmb_sig('place', $loc['key'], $name), $in('sig'))) throw new GmbInputException(t('لم نتعرف على هذا الرابط. حدّث الصفحة ثم حاول مرة أخرى.'));
+            if ($action === 'action_edit') { $uri = $actionUri(); gmb_update_place_action($z, $acc, $lid, $name, $uri); $okMsg = t('تم تعديل الرابط.'); }
+            else { gmb_delete_place_action($z, $acc, $lid, $name); $okMsg = t('تم حذف الرابط.'); }
+            log_activity($action === 'action_edit' ? 'gmb.place_action_edit' : 'gmb.place_action_delete', $where . ' · ' . mb_substr($action === 'action_edit' ? $uri : basename($name), 0, 150));
+        } else throw new GmbInputException(t('طلب غير معروف.'));
+    } catch (GmbInputException | ZernioException $ex) {
+        $done(false, gmb_err($ex, true), $anchor);
     }
-    $anchor = preg_replace('/[^a-z_]/', '', $action);
-    if (strpos($anchor, 'action_') === 0) $anchor = 'action_add';
-    redirect(url('gmb_location', ['loc' => $loc['key']]) . '#' . $anchor);
+    if ($warn !== '' && !$ajax) { flash('success', $okMsg); $done(false, $warn, $anchor); }
+    $done(true, $okMsg . ($warn !== '' ? "\n" . $warn : ''), $anchor);
 }
 
 $d = null;
@@ -210,11 +253,11 @@ if ($fx) {
     try {
         $d = gmb_location_details($z, $acc, $lid);
     } catch (ZernioException $ex) {
-        $apiError = $ex->getMessage();
+        $apiError = gmb_err($ex);
     }
     // الأجزاء التانية: لو واحد فشل نكمل الباقي
     $try = function (string $k, callable $fn) use (&$errors) {
-        try { return $fn(); } catch (ZernioException $ex) { $errors[$k] = $ex->getMessage(); return null; }
+        try { return $fn(); } catch (ZernioException $ex) { $errors[$k] = gmb_err($ex); return null; }
     };
     $verif = $try('verif', function () use ($z, $acc, $lid) { return gmb_verifications($z, $acc, $lid); });
     $attrs = $try('attrs', function () use ($z, $acc, $lid) { return gmb_attributes($z, $acc, $lid); }) ?: [];
@@ -225,19 +268,24 @@ if ($fx) {
 }
 
 render(t('بيانات الفرع على جوجل'), 'gmb_location', function () use ($z, $accounts, $options, $loc, $d, $attrs, $meta, $services, $menus, $actions, $verif, $errors, $apiError) {
-    if (!$z && !getenv('UI_FIXTURES')) { no_api_box(); return; }
+    if (!$z) { no_api_box(); return; }
     if (!$accounts && !$apiError) { gmb_no_account_box(); return; }
-    if ($apiError) { error_box($apiError); echo '<div class="h-4"></div>'; }
+    if ($apiError && !$loc) { ph_error_state($apiError); return; }
+    gmb_options_note($options);
+    $canEdit = can('gmb.manage');
+    // الحقول مقفلة للمشاهد، ولا يُعرض نموذج لقسم لم يُحمّل حتى لا يُحفظ فارغًا فوق بيانات Google
+    $open = function () use ($canEdit) { echo '<fieldset class="min-w-0" ' . ($canEdit ? '' : 'disabled') . '>'; };
+    $base = function ($data) { echo '<input type="hidden" name="base" value="' . gmb_base($data) . '">'; };
 
     $hidden = '<input type="hidden" name="loc" value="' . e($loc['key'] ?? '') . '">';
     $location = $d['location'] ?? [];
     $cats = $d['categories'] ?? [];
     $catText = strtolower(json_encode($cats));
-    $isFood = $menus || preg_match('/restaurant|cafe|food|bakery|pizza|coffee|meal|diner|bar/', $catText);
-    $byDay = [];
-    foreach ($d['regularHours']['periods'] ?? [] as $p) $byDay[$p['openDay'] ?? ''] = $p;
+    // كلمة كاملة: barber_shop ليس bar
+    $isFood = $menus || preg_match('/(?<![a-z])(restaurants?|cafe|cafeteria|foods?|bakery|pizza|pizzeria|coffee|meals?|diner|bar)(?![a-z])/', $catText);
+    $odd = false; $byDay = gmb_hours_by_day((array)($d['regularHours']['periods'] ?? []), $odd);
     $err = function (string $k) use ($errors) {
-        if (!empty($errors[$k])) echo '<p class="text-xs text-red-600 mb-3 rounded-lg bg-red-50 px-3 py-2">' . e($errors[$k]) . '</p>';
+        if (!empty($errors[$k])) echo '<p class="text-xs text-red-700 mb-3 rounded-lg bg-red-50 px-3 py-2" role="alert">' . e($errors[$k]) . '</p>';
     };
     $ico = [
         'basic' => 'M3 9l1-5h16l1 5M3 9h18M3 9v11h18V9M9 20v-6h6v6',
@@ -253,23 +301,25 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
             . '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="' . $ico[$id] . '"/></svg></span>'
             . '<div class="min-w-0 flex-1"><h2 id="' . e($id) . '" class="font-bold text-ink-900 scroll-mt-24">' . e($title) . '</h2>'
             . ($sub !== '' ? '<p class="text-xs text-ink-500 mt-0.5">' . e($sub) . '</p>' : '') . '</div>'
-            . '<span class="gl-dot hidden w-2.5 h-2.5 mt-2 rounded-full bg-amber-500" title="' . e(t('فيه تعديلات مش محفوظة')) . '"></span></div>';
+            . '<span class="gl-dot hidden w-2.5 h-2.5 mt-2 rounded-full bg-amber-500" role="img" aria-label="' . e(t('فيه تعديلات مش محفوظة')) . '" title="' . e(t('فيه تعديلات مش محفوظة')) . '"></span></div>';
     };
-    $saveBtn = function (string $label) {
+    $saveBtn = function (string $label) use ($canEdit) {
+        if (!$canEdit) return;
         echo '<div class="flex justify-end mt-5 pt-4 border-t border-ink-100"><button class="btn-primary">' . e($label) . '</button></div>';
     };
     $vom = $verif['voiceOfMerchantState'] ?? [];
     $verified = !empty($vom['hasVoiceOfMerchant']) || (!$verif && !empty($location['isVerified']));
+    $verUnknown = !$verified && !empty($errors['verif']);
     $pending = !empty($vom['verify']['hasPendingVerification']);
     $title = $d['title'] ?? ($loc['label'] ?? '');
     $initial = mb_substr(trim($title) ?: '?', 0, 1);
     $splitLabel = function (string $l) { $p = explode(' · ', $l, 2); return [$p[0], $p[1] ?? '']; };
     $otherLocs = array_values(array_filter($options, function ($o) use ($loc) { return $o['key'] !== $loc['key'] && $o['location'] !== ''; }));
     $also = function (string $what) use ($otherLocs, $splitLabel) {
-        if (!$otherLocs) return;
+        if (!$otherLocs || !can('gmb.manage')) return;
         ?>
         <div class="gl-also mt-5 rounded-xl border border-ink-200">
-          <button type="button" class="gl-also-t w-full flex items-center gap-2 px-4 py-3 text-sm text-start">
+          <button type="button" aria-expanded="false" class="gl-also-t w-full flex items-center gap-2 px-4 py-3 text-sm text-start">
             <svg class="w-4 h-4 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/></svg>
             <span class="font-medium text-ink-800"><?= e(t('طبّق نفس المواعيد على فروع تانية')) ?></span>
             <span class="gl-also-n rounded-full bg-brand-600 text-white text-xs px-2 py-0.5" style="display:none"></span>
@@ -277,7 +327,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
           </button>
           <div class="gl-also-b px-4 pb-4" style="display:none">
             <div class="flex flex-wrap items-center gap-2 mb-3">
-              <input type="search" class="gl-also-q input !mt-0 !py-1.5 flex-1 min-w-[10rem] text-sm" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>">
+              <input type="search" class="gl-also-q input !mt-0 !py-1.5 flex-1 min-w-[10rem] text-sm" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" aria-label="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>">
               <button type="button" class="gl-also-all text-xs link"><?= e(t('اختار الكل')) ?></button>
               <button type="button" class="gl-also-none text-xs link"><?= e(t('شيل الكل')) ?></button>
             </div>
@@ -294,42 +344,39 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
     };
     ?>
     <?php /* ================= الهيدر + مبدّل الفروع ================= */ ?>
-    <div class="relative rounded-2xl border border-ink-200 bg-white overflow-visible mb-6">
-      <div class="h-20 rounded-t-2xl bg-gradient-to-l from-brand-600 via-brand-500 to-cyan-500"></div>
-      <div class="px-5 pb-5 -mt-8 flex flex-wrap items-end gap-4">
-        <div class="w-16 h-16 rounded-2xl bg-white shadow-md ring-4 ring-white flex items-center justify-center text-2xl font-bold text-brand-600"><?= e($initial) ?></div>
-        <div class="min-w-0 flex-1 pt-9">
+      <div class="ui-head">
+        <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h2 class="text-xl font-bold text-ink-900 truncate"><?= e($title) ?></h2>
+            <h2 class="break-words"><?= e($title) ?></h2>
             <?php if ($d): ?>
               <?php if ($verified): ?><span class="inline-flex items-center gap-1 rounded-full bg-lime-50 text-lime-700 text-xs px-2.5 py-1 whitespace-nowrap"><svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.7-9.3a1 1 0 00-1.4-1.4L9 10.6 7.7 9.3a1 1 0 00-1.4 1.4l2 2a1 1 0 001.4 0l4-4z" clip-rule="evenodd"/></svg><?= e(t('متحقق ومنشور')) ?></span>
+              <?php elseif ($verUnknown): ?><span class="rounded-full bg-ink-100 text-ink-600 text-xs px-2.5 py-1"><?= e(t('تعذّرت معرفة حالة التحقق')) ?></span>
               <?php elseif ($pending): ?><a href="#verif" class="rounded-full bg-amber-50 text-amber-700 text-xs px-2.5 py-1"><?= e(t('في انتظار التحقق')) ?></a>
               <?php else: ?><a href="#verif" class="rounded-full bg-red-50 text-red-700 text-xs px-2.5 py-1"><?= e(t('مش متحقق')) ?></a><?php endif; ?>
               <span id="gl-open" class="rounded-full text-xs px-2.5 py-1 hidden"></span>
             <?php endif; ?>
           </div>
-          <div class="text-sm text-ink-500 mt-0.5 truncate"><?= e(implode(' · ', array_filter([$cats['primaryCategory']['displayName'] ?? '', $splitLabel($loc['label'] ?? '')[1]]))) ?></div>
+          <p><?= e(implode(' · ', array_filter([$cats['primaryCategory']['displayName'] ?? '', $splitLabel($loc['label'] ?? '')[1]]))) ?></p>
         </div>
         <?php gmb_switcher($options, $loc, 'gmb_location'); ?>
       </div>
-      <?php if ($d): ?>
-      <div class="px-5 pb-4 flex flex-wrap gap-2 text-sm">
-        <?php if (!empty($location['mapsUri'])): ?><a class="btn-ghost !py-1.5" href="<?= e($location['mapsUri']) ?>" target="_blank" rel="noopener"><?= e(t('على الخريطة ↗')) ?></a><?php endif; ?>
-        <?php if (!empty($location['reviewUrl'])): ?><button type="button" id="gl-copy-review" class="btn-ghost !py-1.5"><?= e(t('انسخ رابط التقييم')) ?></button><?php endif; ?>
+      <?php if ($d): $maps = ph_https($location['mapsUri'] ?? ''); $revUrl = ph_https($location['reviewUrl'] ?? ''); ?>
+      <div class="mb-5 flex flex-wrap gap-2 text-sm">
+        <?php if ($maps !== ''): ?><a class="btn-ghost !py-1.5" href="<?= e($maps) ?>" target="_blank" rel="noopener"><?= e(t('على الخريطة ↗')) ?></a><?php endif; ?>
+        <?php if ($revUrl !== ''): ?><button type="button" id="gl-copy-review" class="btn-ghost !py-1.5"><?= e(t('انسخ رابط التقييم')) ?></button><?php endif; ?>
         <a class="btn-ghost !py-1.5" href="<?= e(url('gmb_media', ['loc' => $loc['key']])) ?>"><?= e(t('الصور')) ?></a>
         <a class="btn-ghost !py-1.5" href="<?= e(url('gmb_reviews', ['loc' => $loc['key']])) ?>"><?= e(t('التقييمات')) ?></a>
       </div>
       <?php endif; ?>
-    </div>
-    <?php if (!$d) return; ?>
+    <?php if (!$d) { ph_error_state($apiError ?: t('لم تصل بيانات هذا الفرع من Google.')); return; } ?>
+    <?php if (!$canEdit): ?><p class="rounded-xl bg-ink-50 border border-ink-200 p-3 text-sm text-ink-700 mb-4"><?= e(t('تشاهد بيانات الفرع فقط. التعديل يحتاج صلاحية إدارة Google Business.')) ?></p><?php endif; ?>
 
     <div class="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
       <div id="gl-main" class="space-y-6 min-w-0">
 
-      <?php if (!$verified): ?>
+      <?php if (!$verified && !$verUnknown): ?>
       <div id="verif" class="rounded-2xl border <?= $pending ? 'border-amber-200 bg-amber-50/60' : 'border-red-200 bg-red-50/60' ?> p-5">
         <div class="font-bold text-ink-900 mb-2"><?= e($pending ? t('في انتظار التحقق') : t('الفرع مش متحقق')) ?></div>
-        <?php $err('verif'); ?>
         <?php if ($pending): ?>
           <p class="text-sm text-ink-700"><?= e(t('فيه طلب تحقق مفتوح. لو اخترت التحقق بالبريد، استنى الكارت اللي فيه الكود (ممكن ياخد لحد 14 يوم)، ولو بالتليفون أو الإيميل هيوصلك كود. دخّل الكود من حساب Google Business Profile.')) ?></p>
         <?php else: ?>
@@ -346,10 +393,10 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       <?php /* ---------- البيانات الأساسية ---------- */ ?>
       <form method="post" class="card p-6" data-gl="basic">
         <?php $head('basic', t('البيانات الأساسية'), t('اللي الناس بتشوفه أول ما تلاقيك على جوجل')); ?>
-        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="basic">
+        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="basic"><?php $base(gmb_basic_part($d)); $open(); ?>
         <div class="grid sm:grid-cols-2 gap-4">
           <label class="block"><span class="label"><?= e(t('التليفون')) ?></span>
-            <input name="phone" data-phone="any" data-phone-req class="input" dir="ltr" value="<?= e($d['phoneNumbers']['primaryPhone'] ?? '') ?>"></label>
+            <input name="phone" data-phone="any" <?= !empty($d['phoneNumbers']['primaryPhone']) ? 'data-phone-req' : '' ?> class="input" dir="ltr" value="<?= e($d['phoneNumbers']['primaryPhone'] ?? '') ?>"></label>
           <label class="block"><span class="label"><?= e(t('الموقع الإلكتروني')) ?></span>
             <input name="website" type="url" class="input" dir="ltr" value="<?= e($d['websiteUri'] ?? '') ?>" placeholder="https://"></label>
         </div>
@@ -365,35 +412,43 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
           </div>
           <p class="text-[11px] text-ink-500 w-full"><?= e(t('الاسم والتصنيفات بيتعدلوا من Google Business Profile لأنهم محتاجين مراجعة جوجل.')) ?></p>
         </div>
-        <?php $saveBtn(t('حفظ')); ?>
+        <?php $saveBtn(t('حفظ')); ?></fieldset>
       </form>
 
       <?php /* ---------- مواعيد العمل ---------- */ ?>
       <form method="post" class="card p-6" data-gl="hours">
         <?php $head('hours', t('مواعيد العمل'), t('دوس على المفتاح عشان تفتح أو تقفل اليوم')); ?>
-        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="hours">
+        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="hours"><?php $base($d['regularHours'] ?? null); ?>
+        <?php if ($odd): ?><p class="text-sm rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-3 mb-4"><?= e(t('مواعيد هذا الفرع على Google مركّبة ولا تعرضها هذه الصفحة كاملة. عدّلها من Google Business.')) ?></p><?php endif; ?>
+        <fieldset class="min-w-0" <?= $canEdit && !$odd ? '' : 'disabled' ?>>
         <div id="gl-presets" class="flex flex-wrap items-center gap-1.5 mb-4"></div>
         <div class="divide-y divide-ink-100">
-          <?php foreach (gmb_days() as $day => $label): $p = $byDay[$day] ?? null; ?>
+          <?php foreach (gmb_days() as $day => $label): $ps = $byDay[$day] ?? []; $rows = $ps ?: [['from' => '09:00', 'to' => '17:00']]; ?>
             <div class="gl-day group flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" data-day="<?= e($day) ?>">
               <label class="relative inline-flex items-center gap-3 w-32 cursor-pointer select-none">
-                <input type="checkbox" name="open[<?= $day ?>]" value="1" class="peer sr-only" <?= $p ? 'checked' : '' ?>>
+                <input type="checkbox" name="open[<?= $day ?>]" value="1" class="peer sr-only" <?= $ps ? 'checked' : '' ?>>
                 <span class="relative w-10 h-6 shrink-0 rounded-full bg-ink-200 peer-checked:bg-brand-600 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 transition-colors after:content-[''] after:absolute after:top-1 after:start-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:after:start-5"></span>
                 <span class="text-sm font-medium text-ink-800"><?= e($label) ?></span>
               </label>
-              <span class="gl-times flex items-center gap-1.5">
-                <input type="time" name="from[<?= $day ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e($p ? gmb_time($p['openTime'] ?? '') : '09:00') ?>">
-                <span class="text-ink-400">-</span>
-                <input type="time" name="to[<?= $day ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e($p ? (gmb_time($p['closeTime'] ?? '') === '24:00' ? '00:00' : gmb_time($p['closeTime'] ?? '')) : '17:00') ?>">
+              <span class="gl-times flex flex-col gap-1.5">
+                <?php foreach ($rows as $j => $w): ?>
+                <span class="gl-shift flex items-center gap-1.5">
+                  <input type="time" name="from[<?= $day ?>][<?= $j ?>]" aria-label="<?= e($label . ' - ' . t('يفتح')) ?>" class="input !mt-0 !py-1.5" style="width:7.6rem;padding-inline:.5rem" value="<?= e($w['from']) ?>">
+                  <span class="text-ink-500">-</span>
+                  <input type="time" name="to[<?= $day ?>][<?= $j ?>]" aria-label="<?= e($label . ' - ' . t('يغلق')) ?>" class="input !mt-0 !py-1.5" style="width:7.6rem;padding-inline:.5rem" value="<?= e($w['to']) ?>">
+                  <button type="button" class="gl-shift-del w-8 h-8 rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-700 <?= $j ? '' : 'invisible' ?>" aria-label="<?= e(t('إزالة هذه الفترة')) ?>">✕</button>
+                </span>
+                <?php endforeach; ?>
               </span>
+              <button type="button" class="gl-shift-add text-xs text-brand-700 hover:underline min-h-[32px]"><?= e(t('+ فترة ثانية')) ?></button>
               <span class="gl-tag text-xs text-ink-500"></span>
-              <button type="button" class="gl-copy ms-auto opacity-0 group-hover:opacity-100 focus:opacity-100 text-xs text-brand-700 hover:underline transition"><?= e(t('انسخ لكل الأيام')) ?></button>
+              <button type="button" class="gl-copy ms-auto min-h-[32px] text-xs text-brand-700 hover:underline transition"><?= e(t('انسخ لكل الأيام')) ?></button>
               <div class="gl-bar w-full h-1.5 rounded-full bg-ink-100 relative overflow-hidden" dir="ltr"></div>
             </div>
           <?php endforeach; ?>
         </div>
         <?php $also('hours'); ?>
-        <div class="flex justify-end mt-5 pt-4 border-t border-ink-100 items-center gap-3"><span class="gl-week text-xs text-ink-500 me-auto"></span><button class="btn-primary"><?= e(t('حفظ المواعيد')) ?></button></div>
+        <div class="flex justify-end mt-5 pt-4 border-t border-ink-100 items-center gap-3"><span class="gl-week text-xs text-ink-500 me-auto"></span><?php if ($canEdit && !$odd): ?><button class="btn-primary"><?= e(t('حفظ المواعيد')) ?></button><?php endif; ?></div></fieldset>
       </form>
 
       <?php /* ---------- المواعيد الخاصة ---------- */
@@ -402,38 +457,39 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       ?>
       <form method="post" class="card p-6" data-gl="special">
         <?php $head('special', t('مواعيد خاصة (أجازات ومناسبات)'), t('الأيام اللي مواعيدها مختلفة عن العادي - جوجل بيعرضها للناس بدل المواعيد العادية')); ?>
-        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="special">
+        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="special"><?php $base($d['specialHours'] ?? null); $open(); $t24 = function ($x) { $x = gmb_time($x); return $x === '24:00' ? '00:00' : $x; }; ?>
         <div class="space-y-2" id="gl-sp">
           <?php foreach ($sp as $i => $p): ?>
             <div class="gl-sp flex flex-wrap items-center gap-2 rounded-xl border border-ink-200 p-2.5">
-              <input type="date" name="sp_date[<?= $i ?>]" class="input !mt-0 !w-40 !py-1.5" value="<?= e(gmb_date_str($p['startDate'] ?? null)) ?>"><?php $sd0 = gmb_date_str($p['startDate'] ?? null); $ed0 = gmb_date_str($p['endDate'] ?? null); if ($ed0 !== '' && $ed0 !== $sd0 && empty($p['closeTime']['hours'])) : ?><input type="hidden" name="sp_end[<?= $i ?>]" value="<?= e($ed0) ?>"><span class="text-[11px] text-ink-500"><?= e(t('حتى %s', $ed0)) ?></span><?php endif; ?>
+              <input type="date" name="sp_date[<?= $i ?>]" aria-label="<?= e(t('التاريخ')) ?>" class="input !mt-0 !w-40 !py-1.5" value="<?= e(gmb_date_str($p['startDate'] ?? null)) ?>"><?php $sd0 = gmb_date_str($p['startDate'] ?? null); $ed0 = gmb_date_str($p['endDate'] ?? null); if ($ed0 !== '' && $ed0 !== $sd0 && !empty($p['closed'])) : ?><input type="hidden" name="sp_end[<?= $i ?>]" value="<?= e($ed0) ?>"><span class="gl-sp-end text-[11px] text-ink-500"><?= e(t('حتى %s', $ed0)) ?></span><?php endif; ?>
               <label class="cursor-pointer"><input type="checkbox" name="sp_closed[<?= $i ?>]" value="1" class="peer sr-only" <?= !empty($p['closed']) ? 'checked' : '' ?>><span class="inline-block rounded-full border border-ink-200 px-3 py-1 text-xs peer-checked:bg-red-600 peer-checked:border-red-600 peer-checked:text-white transition"><?= e(t('مقفول')) ?></span></label>
-              <input type="time" name="sp_from[<?= $i ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e(isset($p['openTime']) ? gmb_time($p['openTime']) : '') ?>">
-              <span class="text-ink-400">-</span>
-              <input type="time" name="sp_to[<?= $i ?>]" class="input !mt-0 !w-[7.5rem] !py-1.5" value="<?= e(isset($p['closeTime']) ? gmb_time($p['closeTime']) : '') ?>">
-              <button type="button" class="gl-sp-del ms-auto w-8 h-8 rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" title="<?= e(t('شيل')) ?>">✕</button>
+              <input type="time" name="sp_from[<?= $i ?>]" aria-label="<?= e(t('يفتح')) ?>" class="input !mt-0 !py-1.5" style="width:7.6rem;padding-inline:.5rem" value="<?= e(isset($p['openTime']) ? $t24($p['openTime']) : (empty($p['closed']) && $p ? '00:00' : '')) ?>">
+              <span class="text-ink-500">-</span>
+              <input type="time" name="sp_to[<?= $i ?>]" aria-label="<?= e(t('يغلق')) ?>" class="input !mt-0 !py-1.5" style="width:7.6rem;padding-inline:.5rem" value="<?= e(isset($p['closeTime']) ? $t24($p['closeTime']) : (empty($p['closed']) && $p ? '00:00' : '')) ?>">
+              <button type="button" class="gl-sp-del ms-auto w-8 h-8 rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-700" title="<?= e(t('شيل')) ?>" aria-label="<?= e(t('شيل')) ?>">✕</button>
             </div>
           <?php endforeach; ?>
         </div>
         <div id="gl-hol" class="mt-3 flex flex-wrap gap-1.5"></div>
         <?php $also('special'); ?>
-        <?php $saveBtn(t('حفظ المواعيد الخاصة')); ?>
+        <?php $saveBtn(t('حفظ المواعيد الخاصة')); ?></fieldset>
       </form>
 
       <?php /* ---------- الخصائص ---------- */ ?>
       <form method="post" class="card p-6" data-gl="attributes">
         <?php $head('attributes', t('خصائص النشاط'), t('دوس على الخاصية عشان تفعّلها - بتظهر للناس كعلامات على ملفك')); ?>
         <?php $err('attrs'); $err('meta'); ?>
-        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="attributes">
+        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="attributes"><?php $base($attrs); $open(); $attrBad = !empty($errors['attrs']) || !empty($errors['meta']); ?>
         <?php
         $current = [];
         foreach ($attrs as $a) $current[preg_replace('#^attributes/#', '', (string)($a['name'] ?? ''))] = $a;
         $bools = [];
         foreach ($meta as $k => $m) if (($m['valueType'] ?? '') === 'BOOL') $bools[$k] = $m;
-        foreach ($current as $k => $a) if (($a['valueType'] ?? '') === 'BOOL' && !isset($bools[$k])) $bools[$k] = ['displayName' => $k];
+        foreach ($current as $k => $a) if (($a['valueType'] ?? '') === 'BOOL' && !isset($bools[$k])) $bools[$k] = ['displayName' => ucfirst(str_replace('_', ' ', $k))];
+        if ($attrBad) $bools = [];
         $others = array_filter($current, function ($a) { return ($a['valueType'] ?? '') !== 'BOOL'; });
         ?>
-        <?php if (!$bools && !$others): ?><p class="text-sm text-ink-500"><?= e(t('مفيش خصائص متاحة للتصنيف ده.')) ?></p><?php endif; ?>
+        <?php if (!$bools && !$others && !$attrBad): ?><p class="text-sm text-ink-500"><?= e(t('مفيش خصائص متاحة للتصنيف ده.')) ?></p><?php endif; ?>
         <div id="gl-attrs" class="flex flex-wrap gap-2 max-h-80 overflow-y-auto p-0.5">
           <?php foreach ($bools as $k => $m): $on = !empty($current[$k]['values'][0]); ?>
             <label class="gl-attr cursor-pointer select-none"><input type="hidden" name="attr_names[]" value="<?= e($k) ?>"><input type="checkbox" name="attr[<?= e($k) ?>]" value="1" class="peer sr-only" <?= $on ? 'checked' : '' ?>>
@@ -443,7 +499,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
         <?php foreach ($others as $k => $a): ?>
           <p class="text-xs text-ink-500 mt-2"><?= e($meta[$k]['displayName'] ?? $k) ?>: <?= e(implode(', ', array_map(function ($v) { return is_scalar($v) ? (string)$v : ''; }, array_merge($a['values'] ?? [], $a['repeatedEnumValue']['setValues'] ?? [], array_column($a['uriValues'] ?? [], 'uri'))))) ?></p>
         <?php endforeach; ?>
-        <?php if ($bools) $saveBtn(t('حفظ الخصائص')); ?>
+        <?php if ($bools) $saveBtn(t('حفظ الخصائص')); ?></fieldset>
       </form>
 
       <?php /* ---------- الخدمات ---------- */
@@ -461,15 +517,14 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       ?>
       <form method="post" class="card p-6" data-gl="services">
         <?php $head('services', t('الخدمات'), t('الخدمات وأسعارها بتظهر في تبويب الخدمات على ملفك')); ?>
-        <?php $err('services'); ?>
-        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="services">
-        <?php foreach ($structured as $sid): ?><input type="hidden" name="keep_structured[]" value="<?= e($sid) ?>"><?php endforeach; ?>
+        <?php $err('services'); if (empty($errors['services'])): ?>
+        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="services"><?php $base($services); $open(); ?>
         <?php if ($structured): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('%s خدمة من قايمة جوجل الجاهزة هتفضل زي ما هي.', count($structured))) ?></p><?php endif; ?>
-        <textarea name="services" rows="7" class="input font-mono text-sm" data-rows="<?= e(t('اسم الخدمة')) ?>|<?= e(t('السعر')) ?>" placeholder="<?= e(t('خدمة واحدة في كل سطر: اسم الخدمة | السعر')) ?>"><?= e(implode("\n", $lines)) ?></textarea>
+        <textarea name="services" aria-label="<?= e(t('الخدمات')) ?>" rows="7" class="input font-mono text-sm" data-rows="<?= e(t('اسم الخدمة')) ?>|<?= e(t('السعر')) ?>" placeholder="<?= e(t('خدمة واحدة في كل سطر: اسم الخدمة | السعر')) ?>"><?= e(implode("\n", $lines)) ?></textarea>
         <div class="flex justify-end items-center gap-3 mt-5 pt-4 border-t border-ink-100">
-          <label class="text-sm me-auto flex items-center gap-2"><?= e(t('العملة')) ?> <input name="currency" class="input !mt-0 !w-20 !py-1.5" dir="ltr" maxlength="3" value="<?= e($currency) ?>"></label>
-          <button class="btn-primary"><?= e(t('حفظ الخدمات')) ?></button>
-        </div>
+          <label class="text-sm me-auto flex items-center gap-2"><?= e(t('العملة')) ?> <input name="currency" required pattern="[A-Za-z]{3}" title="<?= e(t('اكتب رمز العملة من ثلاثة حروف، مثل SAR.')) ?>" class="input !mt-0 !w-20 !py-1.5" dir="ltr" maxlength="3" value="<?= e($currency) ?>"></label>
+          <?php if ($canEdit): ?><button class="btn-primary"><?= e(t('حفظ الخدمات')) ?></button><?php endif; ?>
+        </div></fieldset><?php endif; ?>
       </form>
 
       <?php /* ---------- روابط الحجز والطلب ---------- */ $types = gmb_place_action_types(); ?>
@@ -477,32 +532,31 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
         <?php $head('action_add', t('روابط الحجز والطلب'), t('زراير "احجز" و"اطلب" اللي بتظهر على ملفك وبتودّي لموقعك')); ?>
         <?php $err('actions'); ?>
         <div class="space-y-2 mb-4">
-          <?php if (!$actions): ?><div class="rounded-xl border border-dashed border-ink-200 p-5 text-center text-sm text-ink-500"><?= e(t('مفيش روابط لسه. ضيف رابط حجز أو طلب عشان العميل يتحول لعميل فعلي من جوجل مباشرة.')) ?></div><?php endif; ?>
-          <?php foreach ($actions as $a): ?>
+          <?php if (!$actions && empty($errors['actions'])): ?><div class="ds-state"><div class="ds-state-text"><?= e(t('مفيش روابط لسه. ضيف رابط حجز أو طلب عشان العميل يتحول لعميل فعلي من جوجل مباشرة.')) ?></div></div><?php endif; ?>
+          <?php foreach ($actions as $a): $asig = gmb_sig('place', $loc['key'], (string)($a['name'] ?? '')); $aEdit = $canEdit && ($a['isEditable'] ?? true) !== false; ?>
             <div class="flex flex-wrap items-center gap-2 rounded-xl border border-ink-200 p-2.5">
-              <span class="rounded-full bg-brand-50 text-brand-700 text-xs px-2.5 py-1"><?= e($types[$a['placeActionType'] ?? ''] ?? ($a['placeActionType'] ?? '')) ?></span>
-              <form method="post" class="flex flex-1 gap-2 min-w-0">
-                <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="action_edit"><input type="hidden" name="name" value="<?= e($a['name'] ?? '') ?>">
-                <input name="uri" type="url" class="input !mt-0 !py-1.5 flex-1 min-w-0" dir="ltr" value="<?= e($a['uri'] ?? '') ?>" required>
+              <span class="rounded-full bg-brand-50 text-brand-700 text-xs px-2.5 py-1"><?= e($types[$a['placeActionType'] ?? ''] ?? t('رابط آخر')) ?></span>
+              <?php if (!$aEdit): ?><bdi dir="ltr" class="text-sm text-ink-700 truncate min-w-0 flex-1"><?= e($a['uri'] ?? '') ?></bdi></div><?php continue; endif; ?>
+              <form method="post" data-fx-reload class="flex flex-1 gap-2 min-w-0">
+                <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="action_edit"><input type="hidden" name="name" value="<?= e($a['name'] ?? '') ?>"><input type="hidden" name="sig" value="<?= e($asig) ?>">
+                <input name="uri" type="url" aria-label="<?= e(t('الرابط')) ?>" class="input !mt-0 !py-1.5 flex-1 min-w-0" dir="ltr" value="<?= e($a['uri'] ?? '') ?>" required>
                 <button class="btn-ghost !py-1.5"><?= e(t('حفظ')) ?></button>
               </form>
-              <?php if (can('gmb.manage')): ?>
-              <form method="post" data-confirm="<?= e(t('حذف الرابط ده؟')) ?>">
-                <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="action_delete"><input type="hidden" name="name" value="<?= e($a['name'] ?? '') ?>">
-                <button class="w-8 h-8 rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" title="<?= e(t('حذف')) ?>">✕</button>
+              <form method="post" data-fx-reload data-confirm="<?= e(t('حذف الرابط ده؟')) ?>">
+                <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="action_delete"><input type="hidden" name="name" value="<?= e($a['name'] ?? '') ?>"><input type="hidden" name="sig" value="<?= e($asig) ?>">
+                <button class="w-8 h-8 rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-700" title="<?= e(t('حذف')) ?>" aria-label="<?= e(t('حذف')) ?>">✕</button>
               </form>
-              <?php endif; ?>
             </div>
           <?php endforeach; ?>
         </div>
-        <form method="post" class="flex flex-wrap gap-2 items-center rounded-xl bg-ink-50 p-3">
+        <?php if ($canEdit): ?><form method="post" data-fx-reload class="flex flex-wrap gap-2 items-center rounded-xl bg-ink-50 p-3">
           <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="action_add">
-          <select name="type" class="input !mt-0 !w-auto !py-1.5" required>
+          <select name="type" aria-label="<?= e(t('نوع الرابط')) ?>" class="input !mt-0 !w-auto !py-1.5" required>
             <?php foreach ($types as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?>
           </select>
-          <input name="uri" type="url" class="input !mt-0 !py-1.5 flex-1 min-w-[12rem]" dir="ltr" placeholder="https://" required>
+          <input name="uri" type="url" class="input !mt-0 !py-1.5 flex-1 min-w-[12rem]" dir="ltr" placeholder="https://" aria-label="<?= e(t('الرابط')) ?>" required>
           <button class="btn-primary"><?= e(t('إضافة')) ?></button>
-        </form>
+        </form><?php endif; ?>
       </div>
 
       <?php /* ---------- المنيو ---------- */
@@ -525,15 +579,15 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       ?>
       <form method="post" class="card p-6" data-gl="menu">
         <?php $head('menu', t('منيو الأكل'), t('الأصناف بتظهر في تبويب المنيو على جوجل')); ?>
-        <?php $err('menus'); ?>
-        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="menu">
+        <?php $err('menus'); if (empty($errors['menus'])): ?>
+        <?= csrf_field() ?><?= $hidden ?><input type="hidden" name="action" value="menu"><?php $base($menus); $open(); ?>
         <?php if (count($menus) > 1): ?><p class="text-xs text-amber-700 mb-3"><?= e(t('يوجد %s منيو. المعروض هنا الأول فقط، وباقي المنيوهات تبقى كما هي عند الحفظ.', count($menus))) ?></p><?php endif; ?>
-        <label class="block mb-4"><span class="label"><?= e(t('اسم المنيو')) ?></span><input name="menu_name" class="input sm:!w-64" value="<?= e($menuName) ?>"></label>
-        <textarea name="menu" rows="8" class="input font-mono text-sm" data-rows="<?= e(t('القسم')) ?>|<?= e(t('الصنف')) ?>|<?= e(t('السعر')) ?>" placeholder="<?= e(t('القسم | الصنف | السعر')) ?>"><?= e(implode("\n", $mlines)) ?></textarea>
+        <label class="block mb-4"><span class="label"><?= e(t('اسم المنيو')) ?></span><input name="menu_name" maxlength="140" class="input sm:!w-64" value="<?= e($menuName) ?>"></label>
+        <textarea name="menu" aria-label="<?= e(t('منيو الأكل')) ?>" rows="8" class="input font-mono text-sm" data-rows="<?= e(t('القسم')) ?>|<?= e(t('الصنف')) ?>|<?= e(t('السعر')) ?>" placeholder="<?= e(t('القسم | الصنف | السعر')) ?>"><?= e(implode("\n", $mlines)) ?></textarea>
         <div class="flex justify-end items-center gap-3 mt-5 pt-4 border-t border-ink-100">
-          <label class="text-sm me-auto flex items-center gap-2"><?= e(t('العملة')) ?> <input name="currency" class="input !mt-0 !w-20 !py-1.5" dir="ltr" maxlength="3" value="<?= e($mcur) ?>"></label>
-          <button class="btn-primary"><?= e(t('حفظ المنيو')) ?></button>
-        </div>
+          <label class="text-sm me-auto flex items-center gap-2"><?= e(t('العملة')) ?> <input name="currency" required pattern="[A-Za-z]{3}" title="<?= e(t('اكتب رمز العملة من ثلاثة حروف، مثل SAR.')) ?>" class="input !mt-0 !w-20 !py-1.5" dir="ltr" maxlength="3" value="<?= e($mcur) ?>"></label>
+          <?php if ($canEdit): ?><button class="btn-primary"><?= e(t('حفظ المنيو')) ?></button><?php endif; ?>
+        </div></fieldset><?php endif; ?>
       </form>
       <?php endif; ?>
       </div>
@@ -552,8 +606,8 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       </div>
     </div>
 
-    <script>window.GLX = <?= json_encode(['title' => $d['title'] ?? '', 'cat' => $cats['primaryCategory']['displayName'] ?? '', 'review' => $location['reviewUrl'] ?? '', 'verified' => $verified, 'food' => (bool)$isFood, 'cur' => (string)$currency, 's' => [
-      'score' => t('اكتمال الملف'), 'scoreHint' => t('الملفات الكاملة بتظهر أكتر في بحث جوجل والخرايط.'), 'left' => t('فاضل %s خطوات'), 'allDone' => t('الملف كامل 👌'),
+    <script>window.GLX = <?= json_encode(['title' => $d['title'] ?? '', 'cat' => $cats['primaryCategory']['displayName'] ?? '', 'review' => $revUrl, 'edit' => $canEdit, 'tz' => site_timezone(), 'menuCur' => (string)($mcur ?? $currency), 'verified' => $verified || $verUnknown, 'food' => (bool)$isFood, 'cur' => (string)$currency, 's' => [
+      'score' => t('اكتمال الملف'), 'scoreHint' => t('الملفات الكاملة بتظهر أكتر في بحث جوجل والخرايط.'), 'left' => t('فاضل %s خطوات'), 'allDone' => t('الملف كامل'),
       'c_phone' => t('رقم تليفون'), 'c_site' => t('موقع إلكتروني'), 'c_desc' => t('وصف 250 حرف على الأقل'), 'c_hours' => t('مواعيد العمل'), 'c_special' => t('مواعيد الأجازات الجاية'), 'c_attrs' => t('3 خصائص على الأقل'), 'c_services' => t('الخدمات'), 'c_actions' => t('رابط حجز أو طلب'), 'c_menu' => t('المنيو'), 'c_verif' => t('التحقق'),
       'openNow' => t('مفتوح دلوقتي'), 'closedNow' => t('مقفول دلوقتي'), 'closesAt' => t('بيقفل %s'), 'opensAt' => t('بيفتح %s'), 'closed' => t('مقفول'), 'h24' => t('24 ساعة'), 'overnight' => t('لحد تاني يوم'),
       'p_95' => t('9ص-5م أيام الشغل'), 'p_all' => t('كل يوم 12ظ-12ص'), 'p_247' => t('24/7'), 'p_fri' => t('الجمعة أجازة'), 'weekHours' => t('%s ساعة في الأسبوع'),
@@ -562,7 +616,8 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       'preview' => t('معاينة الظهور على جوجل'), 'previewNote' => t('تقريبية - شكل جوجل الحقيقي ممكن يختلف.'), 'call' => t('اتصال'), 'site' => t('الموقع'), 'dir' => t('الاتجاهات'),
       'badPrice' => t('السعر لازم يكون رقم'), 'addItem' => t('+ ضيف سطر'), 'del' => t('شيل'), 'items' => t('%s عنصر'),
       'dirtyN' => t('تعديلات مش محفوظة في %s'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'copied' => t('اتنسخ'), 'saveN' => t('حفظ على %s فروع'), 'confirmN' => t('هتستبدل المواعيد في %s فروع تانية غير الفرع ده:'), 'confirmEnd' => t('متأكد؟'),
-      'hol' => ws_country() !== 'EG' ? [] : [['12-31', t('ليلة رأس السنة')], ['01-01', t('رأس السنة')], ['01-07', t('عيد الميلاد (شرقي)')], ['04-25', t('تحرير سينا')], ['05-01', t('عيد العمال')], ['07-23', t('ثورة يوليو')], ['10-06', t('6 أكتوبر')]],
+      'allClosed' => t('كل الأيام مغلقة، وسيعرض Google الفرع بلا مواعيد عمل. هل تريد الحفظ؟'), 'allGone' => t('ستُحذف كل الخدمات من Google. هل تريد المتابعة؟'), 'overlap' => t('الفترات متداخلة'), 'fromL' => t('يفتح'), 'toL' => t('يغلق'), 'price' => t('السعر'), 'fail' => t('تعذّر الحفظ. تحقق من الاتصال ثم أعد المحاولة.'), 'saving' => t('جارٍ الحفظ…'), 'copyFail' => t('انسخ الرابط يدويًا:'),
+      'hol' => ['SA' => [['02-22', t('يوم التأسيس')], ['09-23', t('اليوم الوطني')]], 'AE' => [['01-01', t('رأس السنة')], ['12-02', t('اليوم الوطني')], ['12-03', t('اليوم الوطني (اليوم الثاني)')]], 'KW' => [['01-01', t('رأس السنة')], ['02-25', t('اليوم الوطني')], ['02-26', t('يوم التحرير')]], 'QA' => [['12-18', t('اليوم الوطني')]], 'BH' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['12-16', t('اليوم الوطني')], ['12-17', t('اليوم الوطني (اليوم الثاني)')]], 'JO' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['05-25', t('عيد الاستقلال')]]][ws_country()] ?? (ws_country() !== 'EG' ? [] : [['12-31', t('ليلة رأس السنة')], ['01-01', t('رأس السنة')], ['01-07', t('عيد الميلاد (شرقي)')], ['04-25', t('تحرير سينا')], ['05-01', t('عيد العمال')], ['07-23', t('ثورة يوليو')], ['10-06', t('6 أكتوبر')]]),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-gmb_location.js?v=<?= asset_v('assets/ui-gmb_location.js') ?>"></script>
     <?php

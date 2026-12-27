@@ -140,10 +140,10 @@
   function upd(r, k, v) { var d = jd(r); d[k] = v; r.dataset.j = JSON.stringify(d); if (k === 'stage' || k === 'owner') r.dataset[k] = String(v); if (r === cur) heatPaint(d); }
   function bulk(ids, op, extra) { var d = { action: 'bulk', op: op, 'ids[]': ids }; Object.keys(extra).forEach(function (k) { d[k] = extra[k]; }); return post(C.importUrl, d); }
   $('pd-stage').addEventListener('change', function () { var v = this.value, r = cur; bulk([jd(r).id], 'stage', { stage: v }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error');
-    upd(r, 'stage', v); q(r, '[data-stage-pill]').textContent = C.stages[v] || v; r.dataset.sStage = v; if (v === 'won') { confetti(); toast(L.won); } else toast(L.saved); loadActs(r, jd(r)); }); });
+    upd(r, 'stage', v); var sp = q(r, '[data-stage-pill]'); if (sp) { (sp.firstChild || sp).textContent = C.stages[v] || v; sp.className = sp.className.replace(/pr-st-\S+/, 'pr-st-' + v); } r.dataset.sStage = v; if (v === 'won') { confetti(); toast(L.won); } else toast(L.saved); loadActs(r, jd(r)); }); });
   if ($('pd-owner')) $('pd-owner').addEventListener('change', function () { var v = this.value, r = cur; bulk([jd(r).id], 'owner', { owner: v }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); upd(r, 'owner', +v); toast(L.saved); }); });
   $('pd-tag-f').addEventListener('submit', function (e) { e.preventDefault(); var t = this.t.value.trim(), r = cur, f = this; if (!t) return;
-    bulk([jd(r).id], 'tag', { tag: t }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); var d = jd(r), nt = (d.tags ? d.tags + ', ' : '') + t; upd(r, 'tags', nt); r.dataset.q += ' ' + t.toLowerCase(); tags(nt); f.t.value = ''; }); });
+    bulk([jd(r).id], 'tag', { tag: t }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); if (j.done === 0) { f.t.value = ''; return; } var d = jd(r), nt = (d.tags ? d.tags + ', ' : '') + t; upd(r, 'tags', nt); r.dataset.q += ' ' + t.toLowerCase(); tags(nt); f.t.value = ''; }); });
 
   /* ---------- تفاعل إضافي في البوب أب ---------- */
   function idEdit(on) { $('pd-idv').classList.toggle('hidden', on); $('pd-sub').classList.toggle('hidden', on); $('pd-idf').classList.toggle('hidden', !on);

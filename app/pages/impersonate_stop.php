@@ -4,9 +4,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_SESSION['impersonator'])) 
     $back = (int)$_SESSION['impersonator'];
     $as = current_user();
     if (!$as || empty($_SESSION['impersonator'])) { redirect(url('login')); } // الأدمن نفسه اتوقف أو اتشال: مايرجعش
-    unset($_SESSION['impersonator'], $_SESSION['ws']);
-    session_regenerate_id(true);
-    $_SESSION['uid'] = $back;
+    session_login($back); // جلسة جديدة: لا تبقى بصمات أو شركات من حساب المستخدم
     db()->prepare("INSERT INTO activity_log (user_id, action, details) VALUES (?, 'admin.impersonate_stop', ?)")
         ->execute([$back, (string)($as['email'] ?? '')]);
     redirect(url('admin_users'));

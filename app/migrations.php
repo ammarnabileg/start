@@ -1483,6 +1483,10 @@ return [
         "ALTER TABLE kb_history DROP FOREIGN KEY kb_history_ws", // غير موجود في المرة الأولى (1091 يُتجاهل)؛ يجعل الإعادة آمنة
         "ALTER TABLE kb_history ADD CONSTRAINT kb_history_ws FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
     ],
+    // النماذج تُحفظ في settings، وحد TEXT (64 كيلوبايت) كان يمنع حفظها عند كثرتها. التوسيع لا يمس البيانات
+    '094_settings_mediumtext' => [
+        "ALTER TABLE settings MODIFY value MEDIUMTEXT NULL",
+    ],
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

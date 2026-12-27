@@ -4,7 +4,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var sel = $('select.wa-tpl', form);
-  $$('.wa-preview', form).forEach(function (x) { x.style.display = 'none'; x.classList.add('!hidden'); });
+  $$('.wa-preview', form).forEach(function (x) { x.style.display = 'none'; });
 
   /* ---------- تخطيط: الفورم + عمود المعاينة ---------- */
   var wrap = document.createElement('div'); wrap.className = 'grid lg:grid-cols-[1fr_22rem] gap-4 items-start';
@@ -23,11 +23,11 @@
     sel.classList.add('hidden'); sel.removeAttribute('required');
     var g = document.createElement('div'); g.className = 'space-y-2';
     g.innerHTML = '<input type="search" class="input !mt-0 !h-9 !py-0 text-sm" dir="auto"><div class="grid sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto p-0.5" id="wa-tpls"></div>';
-    g.querySelector('input').placeholder = W.searchTpl;
+    g.querySelector('input').placeholder = W.searchTpl; g.querySelector('input').setAttribute('aria-label', W.searchTpl);
     sel.after(g);
     var grid = $('#wa-tpls', g);
     opts.forEach(function (o) {
-      var c = document.createElement('button'); c.type = 'button'; c.dataset.v = o.value;
+      var c = document.createElement('button'); c.type = 'button'; c.dataset.v = o.value; c.setAttribute('aria-pressed', 'false');
       c.className = 'wa-tc text-start rounded-xl border border-ink-200 p-3 hover:border-brand-300 hover:bg-ink-50 transition';
       var nm = o.value.split('|'), cat = W.tplCats[o.value] || '';
       c.innerHTML = '<div class="flex items-center gap-2"><b class="text-xs text-ink-900 truncate flex-1" dir="ltr"></b><span class="text-[10px] text-ink-500 uppercase">' + esc(nm[1] || '') + '</span>' + (cat ? '<span class="rounded-md bg-ink-100 text-ink-600 px-1.5 text-[10px]">' + esc(W.cat[cat] || cat) + '</span>' : '') + '</div><p class="text-[11px] text-ink-600 mt-1 line-clamp-3 whitespace-pre-line" dir="auto"></p>';
@@ -36,27 +36,30 @@
       c.onclick = function () { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); paintTpl(); };
       grid.appendChild(c);
     });
+    g.querySelector('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     g.querySelector('input').addEventListener('input', function () { var v = this.value.trim().toLowerCase(); $$('.wa-tc', grid).forEach(function (c) { c.style.display = !v || c.dataset.q.indexOf(v) > -1 ? '' : 'none'; }); });
   }
-  function paintTpl() { $$('.wa-tc').forEach(function (c) { var on = c.dataset.v === sel.value; ['border-brand-500', 'bg-brand-50', 'ring-2', 'ring-brand-500/20'].forEach(function (k) { c.classList.toggle(k, on); }); }); }
+  function paintTpl() { $$('.wa-tc').forEach(function (c) { var on = c.dataset.v === sel.value; ['border-brand-500', 'bg-brand-50', 'ring-2', 'ring-brand-500/20'].forEach(function (k) { c.classList.toggle(k, on); }); c.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
 
   /* ---------- المستلمين ---------- */
   var cBox = $('#modeContacts'), tBox = $('#modeTags');
   if (cBox && $$('.wa-crow', cBox).length > 3) {
     var tools = document.createElement('div'); tools.className = 'flex items-center gap-2 mb-2 sticky top-0 bg-white pb-2';
     tools.innerHTML = '<input type="search" class="input !mt-0 !h-8 !py-0 text-xs flex-1" dir="auto"><button type="button" class="link text-xs whitespace-nowrap"></button>';
-    tools.querySelector('input').placeholder = W.searchC; tools.querySelector('button').textContent = W.selAll;
+    tools.querySelector('input').placeholder = W.searchC; tools.querySelector('input').setAttribute('aria-label', W.searchC); tools.querySelector('button').textContent = W.selAll;
     cBox.prepend(tools);
+    tools.querySelector('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     tools.querySelector('input').addEventListener('input', function () { var v = this.value.trim().toLowerCase(); $$('.wa-crow', cBox).forEach(function (r) { r.style.display = !v || r.dataset.q.indexOf(v) > -1 ? '' : 'none'; }); });
     tools.querySelector('button').onclick = function () { var vis = $$('.wa-crow', cBox).filter(function (r) { return r.style.display !== 'none'; }), on = vis.some(function (r) { return !r.querySelector('input').checked; }); vis.forEach(function (r) { r.querySelector('input').checked = on; }); update(); };
   }
-  if (tBox) $$('label', tBox).forEach(function (l) { var i = l.querySelector('input'); if (!i) return; var n = W.contacts.filter(function (c) { return c.tags.indexOf(i.value) > -1; }).length; l.className = 'inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-2.5 py-1 text-xs cursor-pointer has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-700'; i.classList.add('accent-brand-600'); var s = document.createElement('span'); s.className = 'tabular-nums text-ink-400'; s.textContent = n; l.appendChild(s); });
+  if (tBox) $$('label', tBox).forEach(function (l) { var i = l.querySelector('input'); if (!i) return; var n = W.contacts.filter(function (c) { return c.tags.indexOf(i.value) > -1; }).length; l.className = 'inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-2.5 py-1 text-xs cursor-pointer has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-700'; i.classList.add('accent-brand-600'); var s = document.createElement('span'); s.className = 'tabular-nums text-ink-400'; s.textContent = n + (W.more ? '+' : ''); l.appendChild(s); });
   function audience() {
     var mode = ($('input[name=mode]:checked', form) || {}).value || 'tags';
     if (mode === 'contacts') { var ids = $$('input[name="contacts[]"]:checked', form).map(function (i) { return i.value; }); return { n: ids.length, exact: true, list: W.contacts.filter(function (c) { return ids.indexOf(c.id) > -1; }) }; }
+    if (mode === 'all') return { n: W.contacts.length, exact: !W.more, list: W.contacts, all: true, more: W.more };
     var tags = $$('input[name="tags[]"]:checked', form).map(function (i) { return i.value; });
-    var list = tags.length ? W.contacts.filter(function (c) { return c.tags.some(function (t) { return tags.indexOf(t) > -1; }); }) : W.contacts;
-    return { n: list.length, exact: false, list: list, all: !tags.length, more: W.contacts.length >= 200 };
+    var list = W.contacts.filter(function (c) { return c.tags.some(function (t) { return tags.indexOf(t) > -1; }); });
+    return { n: list.length, exact: !W.more, list: list, any: tags.length > 0, more: W.more };
   }
 
   /* ---------- المعاينة ---------- */
@@ -78,7 +81,7 @@
   /* ---------- الملخص ---------- */
   function summary() {
     var a = audience(), o = sel.options[sel.selectedIndex], nm = (form.elements['name'] || {}).value || '-';
-    var to = a.exact ? W.exact.replace('%s', a.n) : (a.all ? W.allSubs.replace('%s', a.n + (a.more ? '+' : '')) : W.approx.replace('%s', a.n + (a.more ? '+' : '')));
+    var to = !a.n && !(a.more && a.any) ? W.none : (a.all ? W.allSubs : (a.exact ? W.exact : W.approx)).replace('%s', a.n + (a.more ? '+' : ''));
     $('#wa-sum').innerHTML = '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumName) + '</span><b class="text-ink-900 truncate">' + esc(nm) + '</b></div>'
       + '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumTpl) + '</span><b class="text-ink-900 truncate" dir="ltr">' + esc(o && o.value ? o.value.split('|')[0] : W.noTpl) + '</b></div>'
       + '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumTo) + '</span><b class="' + (a.n ? 'text-brand-700' : 'text-red-600') + '">' + esc(to) + '</b></div>'
@@ -86,5 +89,13 @@
   }
   function update() { paintTpl(); preview(); summary(); }
   form.addEventListener('input', update); form.addEventListener('change', function () { setTimeout(update, 0); });
+  /* قائمة القوالب المخفية لا يتحقق منها المتصفح: نتحقق هنا حتى لا يضيع النموذج */
+  form.addEventListener('submit', function (e) {
+    var a = audience(), msg = !sel.value ? W.needTpl : (!a.n && !(a.more && a.any) ? W.needTo : ''), box = $('#wa-err', form);
+    if (!msg) { if (box) box.remove(); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!box) { box = document.createElement('p'); box.id = 'wa-err'; box.className = 'text-sm text-red-600'; box.setAttribute('role', 'alert'); form.appendChild(box); }
+    box.textContent = msg; box.scrollIntoView({ block: 'center' });
+  }, true);
   update();
 })();

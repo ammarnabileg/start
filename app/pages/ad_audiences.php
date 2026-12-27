@@ -9,110 +9,139 @@ function aud_types_for(string $plat): array
     if (isset($m[$plat])) return $m[$plat];
     return ads_is_meta($plat) ? $m['metaads'] : ['customer_list'];
 }
+/** أحداث TikTok المقبولة لجمهور الزوار */
+function aud_tt_events(): array
+{
+    return ['' => t('تصفح الصفحات'), 'PRODUCT DETAIL PAGE BROWSE' => t('شاهد منتج'), 'PIXEL ADD TO CART' => t('أضاف للسلة'), 'INITIATE CHECKOUT' => t('بدأ الدفع'), 'COMPLETE PAYMENT' => t('دفع'), 'PIXEL SUBMIT FORM' => t('أرسل نموذج'), 'CONTACT' => t('تواصل')];
+}
 $err = null;
 $z = zernio_or_null($err);
-$sel = (string)($_GET['t'] ?? $_POST['t'] ?? '');
+$sel = $_POST['t'] ?? $_GET['t'] ?? ''; $sel = is_string($sel) ? $sel : '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
+/** حسابات الإعلانات المتاحة لهذا العضو، بلا تكرار: إضافة الإعلانات تُقدَّم على حساب النشر لأن البيكسل والجماهير لا يقبلان غيرها */
+function aud_targets(Zernio $z, ?array &$errs = null): array
+{
+    $fxT = getenv('UI_FIXTURES') ? getenv('UI_FIXTURES') . '/ad_targets.json' : ''; // للاختبار فقط
+    $errs = []; $all = $fxT && is_file($fxT) ? (json_decode((string)file_get_contents($fxT), true)['targets'] ?? []) : ads_usable_accounts($z, ads_connections($z), false, $errs);
+    $by = [];
+    foreach ($all as $t) { $k = (string)$t['acc']['id']; if (!isset($by[$k]) || (!aud_ads_conn($by[$k]) && aud_ads_conn($t))) $by[$k] = $t; }
+    return array_values($by);
+}
+function aud_ads_conn(array $t): bool { return (bool)preg_match('/ads$/', (string)($t['conn']['platform'] ?? '')); }
+/** الشرط المشترك لعملاء الشركة: لهم بريد ولم يلغوا الاشتراك */
+function aud_crm_where(): string { return "workspace_id = ? AND email IS NOT NULL AND email <> '' AND COALESCE(unsub, 0) = 0"; }
+const AUD_CRM_MAX = 50000;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
-    [$connId, $adAccId] = array_pad(explode('|', $sel), 2, '');
+    $isCode = $action === 'pixel_code';
+    $J = function (array $a) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode($a, JSON_UNESCAPED_UNICODE)); };
+    $goTo = url('ad_audiences', ['t' => $sel]);
     try {
-        if ($action === 'pixel_code') {
-            header('Content-Type: application/json; charset=utf-8');
-            if ($connId === '' || $adAccId === '') exit(json_encode(['ok' => false, 'error' => t('اختار حساب الإعلانات.')], JSON_UNESCAPED_UNICODE));
-            try { $tg = ads_pixel($z, $connId, (string)($_POST['tag'] ?? ''), $adAccId); } catch (Throwable $ex) { exit(json_encode(['ok' => false, 'error' => $ex->getMessage()], JSON_UNESCAPED_UNICODE)); }
-            exit(json_encode(['ok' => true, 'code' => (string)($tg['code'] ?? ''), 'events' => array_values((array)($tg['events'] ?? []))], JSON_UNESCAPED_UNICODE));
+        if (!$z) throw new RuntimeException($err ?: t('خدمة الربط غير متاحة الآن.'));
+        $tgt = null; foreach (aud_targets($z) as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $tgt = $t0; // حساب يملكه العضو فعلًا، لا ما يرسله المتصفح
+        if (!$tgt) throw new RuntimeException(t('اختر حساب إعلانات متاحًا لك.'));
+        $connId = (string)$tgt['conn']['_id']; $adAccId = (string)$tgt['acc']['id']; $plat = (string)($tgt['conn']['platform'] ?? '');
+        if ($isCode) {
+            $tag = (string)($_POST['tag'] ?? ''); if ($tag === '') throw new RuntimeException(t('اختر البيكسل.'));
+            $tg = ads_pixel($z, $connId, $tag, $adAccId); $code = (string)($tg['code'] ?? '');
+            $J($code !== '' ? ['ok' => true, 'code' => $code] : ['ok' => false, 'error' => t('لم ترسل المنصة كود تركيب لهذا البيكسل. انسخه من مدير الإعلانات.')]);
         }
+        if (!can('ads.spend')) throw new RuntimeException(t('إدارة الجماهير والبيكسل تتطلب صلاحية إدارة الإنفاق الإعلاني.'));
         if ($action === 'pixel_create') {
             $pname = mb_substr(trim((string)($_POST['pixel_name'] ?? '')), 0, 100);
-            if (!can('ads.spend')) flash('error', t('إنشاء البيكسل لصاحب صلاحية الإعلانات بس.'));
-            elseif ($connId === '' || $adAccId === '') flash('error', t('اختار حساب الإعلانات.'));
-            elseif (mb_strlen($pname) < 3) flash('error', t('اكتب اسم للبيكسل (3 حروف على الأقل).'));
-            else {
-                // Zernio مش بيمنع التكرار على Meta وTikTok، والبيكسل مابيتحذفش: نتأكد إن الاسم مش موجود قبل الإنشاء
-                $exists = array_filter(ads_pixels($z, $connId, $adAccId), function ($x) use ($pname) { return mb_strtolower(trim((string)($x['name'] ?? ''))) === mb_strtolower($pname); });
-                if ($exists) flash('error', t('فيه بيكسل بنفس الاسم بالفعل على الحساب ده.'));
-                else { $tg = ads_pixel_create($z, $connId, $adAccId, $pname); log_activity('ads.pixel_create', $pname); flash('success', t('تم إنشاء البيكسل. انسخ كود التركيب وحطه في موقعك.')); redirect(url('ad_audiences', ['t' => $sel, 'px' => (string)($tg['id'] ?? '')])); }
-            }
-            redirect(url('ad_audiences', ['t' => $sel]));
-        }
-        if ($connId === '' || $adAccId === '') {
-            flash('error', t('اختار حساب الإعلانات.'));
+            if (mb_strlen($pname) < 3) throw new RuntimeException(t('اكتب اسمًا للبيكسل من ثلاثة أحرف على الأقل.'));
+            // المنصة لا تمنع تكرار الاسم، والبيكسل لا يُحذف: نتحقق قبل الإنشاء، والرمز يمنع الضغط المزدوج
+            if (array_filter(ads_pixels($z, $connId, $adAccId), function ($x) use ($pname) { return mb_strtolower(trim((string)($x['name'] ?? ''))) === mb_strtolower($pname); })) throw new RuntimeException(t('يوجد بيكسل بالاسم نفسه على هذا الحساب.'));
+            [$s0] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $connId, $adAccId, $pname) { return ads_pixel_create($z, $connId, $adAccId, $pname); });
+            if ($s0 === 'ok') { log_activity('ads.pixel_create', $pname); flash('success', t('تم إنشاء البيكسل. انسخ كود التركيب وضعه في موقعك.')); }
+            else flash('error', $s0 === 'unknown' ? t('لم نتأكد من نتيجة الإنشاء السابق. راجع القائمة قبل المحاولة مرة أخرى.') : ($s0 === 'bad' ? t('انتهت صلاحية هذا النموذج ولم يُرسل شيء. حدّث الصفحة ثم أعد الإرسال.') : t('أُرسل هذا الطلب من قبل. راجع القائمة.')));
         } elseif ($action === 'delete') {
-            if (!can('ads.spend')) {
-                flash('error', t('الحذف لصاحب الشركة بس.'));
-            } else {
-                $id = (string)($_POST['audience_id'] ?? '');
-                ads_delete_audience($z, $id);
-                log_activity('ads.audience_delete', $id);
-                flash('success', t('تم حذف الجمهور.'));
-            }
-        } elseif ($action === 'create' && !can('ads.spend')) {
-            flash('error', t('إنشاء الجماهير لصاحب صلاحية الإعلانات فقط.'));
+            $id = (string)($_POST['audience_id'] ?? ''); $hit = null;
+            foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id) $hit = $a; // ضمن هذا الحساب فقط
+            if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
+            ads_delete_audience($z, $id);
+            log_activity('ads.audience_delete', ($hit['name'] ?? '') . ' (' . $id . ')');
+            flash('success', t('حُذف الجمهور «%s».', (string)($hit['name'] ?? $id)));
         } elseif ($action === 'create') {
-            $type = (string)($_POST['type'] ?? '');
-            $plat = '';
-            foreach ((getenv('UI_FIXTURES') && is_file(getenv('UI_FIXTURES') . '/ad_targets.json')) ? (json_decode((string)file_get_contents(getenv('UI_FIXTURES') . '/ad_targets.json'), true)['targets'] ?? []) : ads_usable_accounts($z, ads_connections($z)) as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $plat = (string)($t0['conn']['platform'] ?? '');
-            $allowed = aud_types_for($plat);
-            $name = trim((string)($_POST['name'] ?? ''));
-            $days = max(1, min(180, (int)($_POST['days'] ?? 30)));
+            // القيم تُحفظ حتى لا تضيع إن رُفض الطلب
+            $_SESSION['aud_old'] = ['w' => (int)ws('id'), 't' => $sel] + array_map(function ($v) { return mb_substr((string)$v, 0, 20000); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'type', 'days', 'pixel_id', 'event', 'url_contains', 'list', 'crm_stage', 'source', 'source_id', 'source_audience', 'country', 'ratio', 'size'])), 'is_scalar'));
+            $type = (string)($_POST['type'] ?? ''); $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 200); $isM = ads_is_meta($plat);
+            $days = (int)($_POST['days'] ?? 30); $maxD = $plat === 'googleads' ? 540 : 180;
             $p = ['accountId' => $connId, 'adAccountId' => $adAccId, 'name' => $name, 'type' => $type];
-            $bad = null;
-            $rows = [];
-            if (mb_strlen($name) < 3) {
-                $bad = t('اكتب اسم للجمهور (3 حروف على الأقل).');
-            } elseif (!in_array($type, $allowed, true)) {
-                $bad = t('نوع الجمهور ده مش مدعوم على المنصة دي.');
-            } elseif ($type === 'website') {
+            $bad = null; $rows = []; $dropped = 0;
+            if (!aud_ads_conn($tgt) && !$isM) $bad = t('هذا الحساب مربوط للنشر فقط. اربط إضافة الإعلانات أولًا.');
+            elseif (mb_strlen($name) < 3) $bad = t('اكتب اسمًا للجمهور من ثلاثة أحرف على الأقل.');
+            elseif (!in_array($type, aud_types_for($plat), true)) $bad = t('هذه المنصة لا تدعم هذا النوع من الجماهير.');
+            elseif (in_array($type, ['website', 'meta_engagement'], true) && ($days < 1 || $days > $maxD)) $bad = t('عدد الأيام يجب أن يكون بين 1 و%s.', $maxD);
+            elseif ($type === 'website') {
                 $p['retentionDays'] = $days;
-                if ($plat !== 'googleads') { $p['pixelId'] = trim((string)($_POST['pixel_id'] ?? '')); if ($p['pixelId'] === '') $bad = t('اختار البيكسل.'); }
-                if ($plat === 'tiktokads') { $ok = [7, 14, 30, 60, 90, 180]; $best = 7; foreach ($ok as $o) if (abs($o - $days) < abs($best - $days)) $best = $o; $p['retentionDays'] = $best; $ev = (string)($_POST['event'] ?? ''); if ($ev !== '') $p['event'] = $ev; }
-                $u = trim((string)($_POST['url_contains'] ?? ''));
+                if ($plat !== 'googleads') {
+                    $p['pixelId'] = trim((string)($_POST['pixel_id'] ?? ''));
+                    if (!in_array($p['pixelId'], array_map(function ($x) { return (string)($x['id'] ?? ''); }, ads_pixels($z, $connId, $adAccId)), true)) $bad = t('اختر بيكسل من هذا الحساب.');
+                }
+                if ($plat === 'tiktokads') {
+                    $ok = [7, 14, 30, 60, 90, 180]; $best = 7; foreach ($ok as $o) if (abs($o - $days) < abs($best - $days)) $best = $o; $p['retentionDays'] = $best;
+                    $ev = (string)($_POST['event'] ?? ''); if ($ev !== '') { if (isset(aud_tt_events()[$ev])) $p['event'] = $ev; else $bad = t('اختر حدثًا من القائمة.'); }
+                }
+                $u = mb_substr(trim((string)($_POST['url_contains'] ?? '')), 0, 300);
                 if ($u !== '' && $plat !== 'pinterestads') $p['urlContains'] = $u;
-            } elseif (in_array($type, ['engagement', 'tiktok_engagement', 'pinterest_engagement'], true)) {
-                // بتتملي من تفاعل الناس مع حسابك على المنصة: مفيش حقول زيادة
             } elseif ($type === 'customer_list') {
-                $raw = preg_split('/[\s,;]+/u', (string)($_POST['list'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
-                foreach ($raw as $x) { $x = trim($x); if (filter_var($x, FILTER_VALIDATE_EMAIL)) $rows[mb_strtolower($x)] = ['email' => mb_strtolower($x)]; elseif (ads_is_meta($plat) && preg_match('/^\+?\d{8,15}$/', $x)) $rows[$x] = ['phone' => $x]; }
-                if (!empty($_POST['from_crm']) && !can('crm.manage')) $bad = t('إضافة عملاء الـ CRM تحتاج صلاحية إدارة العملاء.');
+                foreach (preg_split('/[\s,;،؛]+/u', (string)($_POST['list'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $x) {
+                    if (filter_var($x, FILTER_VALIDATE_EMAIL)) { $x = mb_strtolower($x); $rows[$x] = ['email' => $x]; }
+                    elseif ($isM && ($ph = ph_e164(crm_norm_phone($x))) !== '' && strlen($ph) >= 9) $rows[$ph] = ['phone' => $ph];
+                    else $dropped++;
+                }
+                if (empty($_POST['consent'])) $bad = t('أكّد أن لديك الحق في استخدام بيانات هؤلاء العملاء في الإعلانات.');
+                elseif (!empty($_POST['from_crm']) && !can('crm.manage')) $bad = t('استخدام بيانات عملاء الشركة يتطلب صلاحية إدارة العملاء.');
                 elseif (!empty($_POST['from_crm'])) {
                     $stg = (string)($_POST['crm_stage'] ?? '') === 'won' ? " AND stage = 'won'" : '';
-                    $st = db()->prepare("SELECT email, phone FROM crm_leads WHERE workspace_id = ? AND email IS NOT NULL AND email <> ''" . $stg . ' LIMIT 50000'); $st->execute([(int)ws('id')]);
-                    foreach ($st->fetchAll() as $r) { $em = mb_strtolower(trim((string)$r['email'])); if (filter_var($em, FILTER_VALIDATE_EMAIL)) $rows[$em] = array_filter(['email' => $em, 'phone' => ads_is_meta($plat) ? (string)$r['phone'] : '']); }
+                    $st = db()->prepare('SELECT email, phone FROM crm_leads WHERE ' . aud_crm_where() . $stg . ' ORDER BY id DESC LIMIT ' . (AUD_CRM_MAX + 1)); $st->execute([(int)ws('id')]); $crm = $st->fetchAll();
+                    if (count($crm) > AUD_CRM_MAX) { array_pop($crm); flash('info', t('رُفع أحدث %s عميل فقط، وهو الحد لكل جمهور.', ads_num(AUD_CRM_MAX))); }
+                    foreach ($crm as $r) { $em = mb_strtolower(trim((string)$r['email'])); if (filter_var($em, FILTER_VALIDATE_EMAIL)) $rows[$em] = array_filter(['email' => $em, 'phone' => $isM ? ph_e164(crm_norm_phone((string)$r['phone'])) : '']); }
                 }
-                if (!$rows) $bad = t('مفيش إيميلات صالحة. الصق قائمة أو اختار عملاء الـ CRM.');
+                if (!$bad && !$rows) $bad = t('لا توجد جهات اتصال صالحة. الصق قائمة أو اختر عملاء الشركة.');
             } elseif ($type === 'meta_engagement') {
                 $p['engagementSource'] = ($_POST['source'] ?? '') === 'instagram' ? 'instagram' : 'page';
                 $p['sourceId'] = trim((string)($_POST['source_id'] ?? ''));
                 $p['retentionDays'] = $days;
-                if ($p['sourceId'] === '') $bad = t('اكتب رقم الصفحة أو حساب انستجرام.');
+                if (!preg_match('/^\d{5,25}$/', $p['sourceId'])) $bad = t('رقم الصفحة أو الحساب أرقام فقط، وتجده في إعدادات الصفحة.');
             } elseif ($type === 'lookalike') {
-                $p['sourceAudienceId'] = trim((string)($_POST['source_audience'] ?? ''));
-                $p['country'] = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($_POST['country'] ?? '')), 0, 2));
+                $p['sourceAudienceId'] = trim((string)($_POST['source_audience'] ?? '')); $p['country'] = strtoupper(trim((string)($_POST['country'] ?? '')));
                 if (in_array($plat, ['tiktokads', 'googleads'], true)) $p['size'] = in_array($_POST['size'] ?? '', ['narrow', 'balanced', 'broad'], true) ? $_POST['size'] : 'narrow';
-                else $p['ratio'] = max(0.01, min($plat === 'pinterestads' ? 0.1 : 0.2, ((int)($_POST['ratio'] ?? 1)) / 100));
-                if ($p['sourceAudienceId'] === '' || strlen($p['country']) !== 2) $bad = t('اختار الجمهور الأصلي واكتب كود الدولة.');
-            } else {
-                $bad = t('نوع جمهور مش مدعوم.');
+                else $p['ratio'] = max(1, min($plat === 'pinterestads' ? 10 : 20, (int)($_POST['ratio'] ?? 1))) / 100;
+                $src = array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($p) { return $p['sourceAudienceId'] !== '' && (string)($a['id'] ?? $a['platformAudienceId'] ?? '') === $p['sourceAudienceId']; });
+                if (!$src) $bad = t('اختر جمهورًا أصليًا من هذا الحساب.');
+                elseif (!in_array($p['country'], ads_iso(), true)) $bad = t('اختر الدولة من القائمة.');
             }
-            if ($bad) {
-                flash('error', $bad);
-            } else {
-                $res = ads_create_audience($z, $p);
-                log_activity('ads.audience_create', $type . ': ' . $name);
-                if ($rows) {
-                    // الإيميلات بتتبعت نص عادي وZernio بيعمل لها تشفير SHA256 قبل ما يبعتها للمنصة
-                    $aid = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? ''); $sent = 0;
-                    try { if ($aid !== '') foreach (array_chunk(array_values($rows), 10000) as $ch) { $z->request('POST', '/v1/ads/audiences/' . rawurlencode($aid) . '/users', [], ['users' => $ch]); $sent += count($ch); } }
-                    catch (ZernioException $ex) { flash('error', t('الجمهور اتعمل، لكن رفع القائمة فشل: %s', $ex->getMessage())); redirect(url('ad_audiences', ['t' => $sel])); }
-                    flash('success', t('تم إنشاء الجمهور ورفع %s جهة اتصال. المطابقة بتاخد لحد 48 ساعة.', ads_num($sent)));
-                } else flash('success', t('تم إنشاء الجمهور. ممكن ياخد شوية وقت لحد ما يتملي.'));
+            // بعد انقطاع قد يكون الجمهور أُنشئ: الاسم نفسه يمنع نسخة ثانية ورفع القائمة مرتين
+            if (!$bad && array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($name) { return mb_strtolower(trim((string)($a['name'] ?? ''))) === mb_strtolower($name); })) $bad = t('يوجد جمهور بالاسم نفسه على هذا الحساب. راجعه في القائمة أو اختر اسمًا آخر.');
+            if ($bad) throw new RuntimeException($bad);
+            [$s0, $res] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $p) { return ads_create_audience($z, $p); });
+            if ($s0 !== 'ok') throw new RuntimeException($s0 === 'unknown' ? t('لم نتأكد من نتيجة الإنشاء السابق. راجع القائمة قبل المحاولة مرة أخرى.') : ($s0 === 'bad' ? t('انتهت صلاحية هذا النموذج ولم يُرسل شيء. حدّث الصفحة ثم أعد الإرسال.') : t('أُرسل هذا الطلب من قبل. راجع القائمة.')));
+            log_activity('ads.audience_create', $type . ': ' . $name . ($rows ? ' (' . count($rows) . ')' : ''));
+            if (!$rows) flash('success', t('أُنشئ الجمهور. قد يستغرق امتلاؤه بعض الوقت.'));
+            else {
+                $aid = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? ''); $sent = 0;
+                if ($aid === '') throw new RuntimeException(t('أُنشئ الجمهور، لكن المنصة لم تُعد رقمه فلم تُرفع القائمة. حدّث الصفحة وراجعه.'));
+                try { foreach (array_chunk(array_values($rows), 10000) as $ch) { $z->request('POST', '/v1/ads/audiences/' . rawurlencode($aid) . '/users', [], ['users' => $ch]); $sent += count($ch); } }
+                catch (ZernioException $ex) {
+                    if ($sent === 0 && !ads_unknown($ex)) { // لا نترك جمهورًا فارغًا
+                        try { ads_delete_audience($z, $aid); throw new RuntimeException(t('تعذّر رفع القائمة فحُذف الجمهور الفارغ: %s', ads_err($ex))); } catch (ZernioException $e2) {}
+                    }
+                    if (ads_unknown($ex)) throw new RuntimeException(t('أُنشئ الجمهور ووصل %s من %s جهة اتصال، ثم انقطع الاتصال ولم نتأكد من الباقي. راجع حجم الجمهور خلال 48 ساعة، ولا تنشئه مرة أخرى قبل ذلك.', ads_num($sent), ads_num(count($rows))));
+                    throw new RuntimeException(t('أُنشئ الجمهور ورُفع %s من %s جهة اتصال فقط: %s', ads_num($sent), ads_num(count($rows)), ads_err($ex)));
+                }
+                flash('success', t('أُنشئ الجمهور وأُرسلت %s جهة اتصال للمطابقة. قد تستغرق المطابقة 48 ساعة، والعدد النهائي يكون أقل عادة.', ads_num($sent)) . ($dropped ? ' ' . t('تجاوزنا %s قيمة غير صالحة.', ads_num($dropped)) : ''));
             }
-        }
-    } catch (ZernioException $ex) {
-        flash('error', $ex->getMessage());
+            unset($_SESSION['aud_old']);
+        } else throw new RuntimeException(t('طلب غير صحيح.'));
+    } catch (Throwable $ex) {
+        $m = !$isCode && $ex instanceof ZernioException && ads_unknown($ex) ? t('انقطع الاتصال قبل أن تؤكد المنصة النتيجة. راجع القائمة أدناه قبل أن تكرر الطلب، فقد يكون نُفّذ.') : ads_err($ex);
+        if ($isCode) $J(['ok' => false, 'error' => $m]);
+        flash('error', $m);
     }
-    redirect(url('ad_audiences', ['t' => $sel]));
+    redirect($goTo);
 }
 
 $targets = [];
@@ -120,17 +149,10 @@ $audiences = [];
 $needAds = false;
 $pixels = []; $pixelErr = null;
 $apiError = null;
-$current = null;
+$current = null; $accErrs = [];
 if ($z) {
     try {
-        $fxT = getenv('UI_FIXTURES') ? getenv('UI_FIXTURES') . '/ad_targets.json' : ''; // اختبارات بس
-        $targets = $fxT && is_file($fxT) ? (json_decode((string)file_get_contents($fxT), true)['targets'] ?? []) : ads_usable_accounts($z, ads_connections($z));
-        // نفس حساب الإعلانات بيظهر مرتين: من حساب النشر (linkedin) ومن إضافة الإعلانات (linkedinads).
-        // البيكسل والجماهير في Zernio بيقبلوا حساب الإعلانات بس، فنفضّله ونشيل التكرار.
-        $isAdsConn = function ($t) { return (bool)preg_match('/ads$/', (string)($t['conn']['platform'] ?? '')); };
-        $by = [];
-        foreach ($targets as $t) { $k = (string)$t['acc']['id']; if (!isset($by[$k]) || (!$isAdsConn($by[$k]) && $isAdsConn($t))) $by[$k] = $t; }
-        $targets = array_values($by);
+        $targets = aud_targets($z, $accErrs);
         foreach ($targets as $t) {
             if ($t['conn']['_id'] . '|' . $t['acc']['id'] === $sel) $current = $t;
         }
@@ -139,9 +161,9 @@ if ($z) {
             $current = $targets[0];
             $sel = $current['conn']['_id'] . '|' . $current['acc']['id'];
         }
-        $needAds = $current && !$isAdsConn($current) && !ads_is_meta((string)($current['conn']['platform'] ?? ''));
+        $needAds = $current && !aud_ads_conn($current) && !ads_is_meta((string)($current['conn']['platform'] ?? ''));
         if ($current) $sel = $current['conn']['_id'] . '|' . $current['acc']['id'];
-        if ($current && !$needAds) { try { $pixels = ads_pixels($z, $current['conn']['_id'], (string)$current['acc']['id']); } catch (ZernioException $ex) { $pixelErr = $ex->getMessage(); } }
+        if ($current && !$needAds) { try { $pixels = ads_pixels($z, $current['conn']['_id'], (string)$current['acc']['id']); } catch (ZernioException $ex) { $pixelErr = ads_err($ex); } }
         $fx = getenv('UI_FIXTURES') ? getenv('UI_FIXTURES') . '/ad_audiences.json' : '';
         if ($fx && is_file($fx)) {
             $audiences = json_decode((string)file_get_contents($fx), true) ?: [];
@@ -149,50 +171,53 @@ if ($z) {
             $audiences = ads_audiences($z, $current['conn']['_id'], (string)$current['acc']['id']);
         }
     } catch (ZernioException $ex) {
-        $apiError = $ex->getMessage();
+        $apiError = ads_err($ex);
     }
 }
 
-render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $targets, $current, $sel, $audiences, $pixels, $pixelErr, $needAds) {
+render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $targets, $current, $sel, $audiences, $pixels, $pixelErr, $needAds, $accErrs) {
     if (!$z) { no_api_box(); return; }
     $types = ['customer_list' => t('قائمة عملاء'), 'website' => t('زوار الموقع'), 'lookalike' => t('جمهور مشابه'),
         'meta_engagement' => t('اتفاعلوا مع الصفحة'), 'engagement' => t('تفاعل'), 'saved_targeting' => t('استهداف محفوظ'),
-        'company_list' => t('قائمة شركات'), 'website_retargeting' => t('زوار الموقع')];
+        'company_list' => t('قائمة شركات'), 'website_retargeting' => t('زوار الموقع'), 'tiktok_engagement' => t('تفاعل'), 'pinterest_engagement' => t('تفاعل')];
+    $old = $_SESSION['aud_old'] ?? null; unset($_SESSION['aud_old']); if (!is_array($old) || ($old['w'] ?? 0) !== (int)ws('id') || ($old['t'] ?? '') !== $sel) $old = null;
     $isMeta = $current && ads_is_meta($current['conn']['platform'] ?? '');
     $plat = (string)($current['conn']['platform'] ?? ''); $allowed = aud_types_for($plat);
-    $crmN = 0; $crmW = 0; try { $st = db()->prepare("SELECT COUNT(*), SUM(stage = 'won') FROM crm_leads WHERE workspace_id = ? AND email IS NOT NULL AND email <> ''"); $st->execute([(int)ws('id')]); [$crmN, $crmW] = array_map('intval', $st->fetch(PDO::FETCH_NUM)); } catch (Throwable $e) {}
+    $crmN = 0; $crmW = 0; if (can('crm.manage')) try { $st = db()->prepare("SELECT COUNT(*), SUM(CASE WHEN stage = 'won' THEN 1 ELSE 0 END) FROM crm_leads WHERE " . aud_crm_where()); $st->execute([(int)ws('id')]); [$crmN, $crmW] = array_map('intval', $st->fetch(PDO::FETCH_NUM)); } catch (Throwable $e) { error_log('aud crm count: ' . $e->getMessage()); }
     ?>
     <div class="space-y-5">
 
       <?php if ($apiError) error_box($apiError); ?>
-      <?php if (!$targets && !$apiError): ads_empty_state(); else: ?>
+      <?php foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
+      <?php if (!$targets && !$apiError): ads_empty_state(); elseif ($targets): ?>
 <?php $curT = null; foreach ($targets as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $curT = $t0; $byPf = []; foreach ($targets as $t0) $byPf[(string)($t0['conn']['platform'] ?? '')][] = $t0;
-        $nReady = 0; $reach = 0; foreach ($audiences as $a0) { if (($a0['status'] ?? '') === 'ready') $nReady++; $reach += (float)($a0['size'] ?? 0); } ?>
-      <div class="aud-top">
-        <button type="button" class="af-btn on !h-11" onclick="document.getElementById('aud-acc').showModal()"><span class="af-ics"><span><?= platform_icon((string)($curT['conn']['platform'] ?? ''), 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curT ? ($curT['acc']['name'] ?? $curT['acc']['id']) : t('حساب الإعلانات')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
-        <?php if (can('ads.spend') && !$needAds): ?><button type="button" class="btn-primary !h-11 ms-auto" onclick="audOpen()"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('جمهور جديد')) ?></button><?php endif; ?>
+        $nReady = 0; $maxA = 0; foreach ($audiences as $a0) { if (($a0['status'] ?? '') === 'ready') $nReady++; $maxA = max($maxA, (float)($a0['size'] ?? 0)); } ?>
+      <div class="ui-head">
+        <button type="button" class="af-btn on !h-11" aria-haspopup="dialog" onclick="document.getElementById('aud-acc').showModal()"><span class="af-ics"><span><?= platform_icon((string)($curT['conn']['platform'] ?? ''), 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curT ? ($curT['acc']['name'] ?? $curT['acc']['id']) : t('حساب الإعلانات')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
+        <?php if (can('ads.spend') && !$needAds): ?><button type="button" class="btn-primary !h-11" onclick="audOpen()"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('جمهور جديد')) ?></button><?php endif; ?>
       </div>
-      <dialog id="aud-acc" class="af-dlg" onclick="if(event.target===this)this.close()">
+      <dialog id="aud-acc" class="af-dlg" aria-label="<?= e(t('حساب الإعلانات')) ?>" onclick="if(event.target===this)this.close()">
         <form method="get" class="af-form"><input type="hidden" name="p" value="ad_audiences">
-          <header class="af-head"><div><b><?= e(t('حساب الإعلانات')) ?></b><small><?= e(t('اختر الحساب الذي تدير جماهيره')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()">✕</button></header>
+          <header class="af-head"><div><b><?= e(t('حساب الإعلانات')) ?></b><small><?= e(t('اختر الحساب الذي تدير جماهيره')) ?></small></div><button type="button" class="af-x" aria-label="<?= e(t('إغلاق')) ?>" onclick="this.closest('dialog').close()">✕</button></header>
           <div class="af-body">
             <?php foreach ($byPf as $pfk => $ts): ?>
               <section class="af-grp">
                 <div class="af-pf"><span class="af-pfi"><?= platform_icon($pfk, 'w-5 h-5') ?></span><b><?= e(ads_platform_label($pfk)) ?></b><em><?= e(t('%s حساب', count($ts))) ?></em></div>
                 <?php foreach ($ts as $t0): $val = $t0['conn']['_id'] . '|' . $t0['acc']['id']; ?>
-                  <label class="af-acc"><input type="radio" name="t" value="<?= e($val) ?>" <?= $val === $sel ? 'checked' : '' ?> onchange="this.form.submit()"><span class="min-w-0"><b class="truncate"><?= e($t0['acc']['name'] ?? $t0['acc']['id']) ?></b><small dir="ltr"><?= e($t0['acc']['id'] . (!empty($t0['acc']['currency']) ? ' · ' . $t0['acc']['currency'] : '')) ?></small></span></label>
+                  <label class="af-acc"><input type="radio" name="t" value="<?= e($val) ?>" <?= $val === $sel ? 'checked' : '' ?> ><span class="min-w-0"><b class="truncate"><?= e($t0['acc']['name'] ?? $t0['acc']['id']) ?></b><small dir="ltr"><?= e($t0['acc']['id'] . (!empty($t0['acc']['currency']) ? ' · ' . $t0['acc']['currency'] : '')) ?></small></span></label>
                 <?php endforeach; ?>
               </section>
             <?php endforeach; ?>
           </div>
+          <footer class="af-foot"><button class="btn-primary ms-auto"><?= e(t('عرض الجماهير')) ?></button></footer>
         </form>
       </dialog>
       <?php if (!$needAds): ?>
-      <div class="aud-stats">
-        <div><span><?= ui_icon('users', 'w-4 h-4') ?></span><b><?= count($audiences) ?></b><small><?= e(t('جمهور')) ?></small></div>
-        <div><span><?= ui_icon('check', 'w-4 h-4') ?></span><b><?= $nReady ?></b><small><?= e(t('جاهز للإعلان')) ?></small></div>
-        <div><span><?= ui_icon('eye', 'w-4 h-4') ?></span><b dir="ltr"><?= e(ads_num($reach)) ?></b><small><?= e(t('إجمالي الوصول')) ?></small></div>
-        <div><span><?= ui_icon('target', 'w-4 h-4') ?></span><b><?= count($pixels) ?></b><small><?= e(t('بيكسل')) ?></small></div>
+      <div class="ui-kpis">
+        <div class="ui-kpi"><span><?= e(t('الجماهير')) ?></span><b><?= count($audiences) ?></b></div>
+        <div class="ui-kpi"><span><?= e(t('جاهز للإعلان')) ?></span><b><?= $nReady ?></b></div>
+        <div class="ui-kpi"><span><?= e(t('أكبر جمهور')) ?></span><b dir="ltr" class="text-start"><?= e(ads_num($maxA)) ?></b><span><?= e(t('لا نجمع الأحجام لأن الجماهير تتداخل')) ?></span></div>
+        <div class="ui-kpi"><span><?= e(t('البيكسل')) ?></span><b><?= $pixelErr ? '-' : count($pixels) ?></b></div>
       </div>
       <?php endif; ?>
 
@@ -200,15 +225,15 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       <section class="card p-6 text-center">
         <h2 class="font-bold text-ink-900"><?= e(t('هذا الحساب مربوط للنشر فقط')) ?></h2>
         <p class="text-sm text-ink-600 mt-2 max-w-xl mx-auto"><?= e(t('البيكسل والجماهير المخصصة تحتاج ربط إضافة الإعلانات للمنصة نفسها (مثل LinkedIn Ads)، وليس حساب النشر. اربطها مرة واحدة من هنا ثم ارجع لهذه الصفحة.')) ?></p>
-        <?php ads_connect_buttons(); ?>
+        <div class="mt-4 text-start"><?php ads_connect_buttons(); ?></div>
       </section>
       <?php else: ?>
       <!-- البيكسل: تتبع زوار موقعك (أساس جمهور «زوار الموقع» وقياس التحويلات) -->
-      <details class="card p-5 aud-px" id="px-card"<?= !$pixels ? ' open' : '' ?>>
+      <details class="card p-5 aud-px" id="px-card" data-t="<?= e($sel) ?>"<?= !$pixels ? ' open' : '' ?>>
         <summary class="flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none">
           <h2 class="font-bold text-ink-900"><?= e(t('البيكسل')) ?> <span class="text-xs font-normal text-ink-500"><?= e(t('يتتبع زوار موقعك عشان تعمل لهم جمهور وتقيس نتايج إعلاناتك')) ?></span></h2>
-          <?php if (can('ads.spend')): ?><button type="button" class="btn-ghost !text-xs border border-ink-200" data-px-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إنشاء Pixel جديد')) ?></button><?php endif; ?>
-        </summary><div class="mt-3"></div>
+        </summary>
+        <?php if (can('ads.spend') && !$pixelErr): ?><button type="button" class="btn-ghost !text-sm mt-3" data-px-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إنشاء Pixel جديد')) ?></button><?php endif; ?>
         <?php if ($pixelErr): ?><p class="text-xs text-amber-700"><?= e(t('تعذّر جلب البيكسلات: %s', $pixelErr)) ?></p><?php endif; ?>
         <?php if (!$pixels && !$pixelErr): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد Pixel على حساب الإعلانات ده. أنشئ واحدًا من هنا وركّب كوده في موقعك.')) ?></p><?php endif; ?>
         <div class="divide-y divide-ink-100">
@@ -217,17 +242,18 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               <span class="w-2 h-2 rounded-full <?= $st === 'active' ? 'bg-lime-500' : 'bg-ink-300' ?>" title="<?= e($st === 'active' ? t('نشط') : t('غير نشط')) ?>"></span>
               <div class="min-w-0 flex-1"><b class="text-sm text-ink-900"><?= e((string)($px['name'] ?? $pid)) ?></b>
                 <span class="block text-[11px] text-ink-500" dir="ltr" style="text-align:start"><?= e($pid) ?></span></div>
+              <span class="text-xs text-ink-600"><?= e($st === 'active' ? t('نشط') : t('غير نشط')) ?></span>
               <span class="text-xs <?= $lf !== '' ? 'text-ink-600' : 'text-amber-700' ?>"><?= $lf !== '' ? e(t('آخر نشاط: %s', fmt_date($lf, 'd/m H:i'))) : e(t('لم يسجّل أي زيارة بعد')) ?></span>
               <button type="button" class="btn-ghost !text-xs" data-px-code="<?= e($pid) ?>"><?= e(t('كود التركيب')) ?></button>
             </div>
           <?php endforeach; ?>
         </div>
-        <div id="px-codebox" class="hidden mt-3"><textarea readonly rows="7" class="input font-mono text-[11px]" dir="ltr" id="px-code"></textarea>
+        <div id="px-codebox" class="hidden mt-3"><textarea readonly rows="7" aria-label="<?= e(t('كود التركيب')) ?>" class="input font-mono text-[11px]" dir="ltr" id="px-code"></textarea>
           <div class="flex items-center gap-2 mt-2"><button type="button" class="btn-primary !text-xs" id="px-copy"><?= e(t('انسخ الكود')) ?></button><span class="text-[11px] text-ink-500"><?= e(t('حطّه في <head> في كل صفحات موقعك.')) ?></span></div></div>
         <?php if (can('ads.spend')): ?>
         <form method="post" id="px-newform" class="hidden mt-3 flex flex-wrap items-end gap-2" data-confirm="<?= e(t('البيكسل لا يمكن حذفه بعد إنشائه على أي منصة. تريد المتابعة؟')) ?>">
-          <?= csrf_field() ?><input type="hidden" name="action" value="pixel_create"><input type="hidden" name="t" value="<?= e($sel) ?>">
-          <div class="flex-1 min-w-[12rem]"><label class="label"><?= e(t('اسم البيكسل')) ?></label><input name="pixel_name" class="input" required minlength="3" maxlength="100" value="<?= e(ws('name') . ' - ' . t('الموقع')) ?>"></div>
+          <?= csrf_field() ?><input type="hidden" name="action" value="pixel_create"><input type="hidden" name="once" value="<?= bin2hex(random_bytes(12)) ?>"><input type="hidden" name="t" value="<?= e($sel) ?>">
+          <div class="flex-1 min-w-[12rem]"><label class="label" for="px-name"><?= e(t('اسم البيكسل')) ?></label><input id="px-name" name="pixel_name" class="input" required minlength="3" maxlength="100" value="<?= e(ws('name') . ' - ' . t('الموقع')) ?>"></div>
           <button class="btn-primary"><?= e(t('إنشاء')) ?></button>
           <p class="basis-full text-[11px] text-amber-700"><?= e(t('تنبيه: البيكسل لا يُحذف بعد إنشائه (قيد من المنصات نفسها). لو مش هتستخدمه، شيل كوده من موقعك.')) ?></p>
         </form>
@@ -239,31 +265,31 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         <div class="p-4 border-b border-ink-200 flex flex-wrap items-center gap-2">
           <h2 class="font-bold text-ink-900 me-auto"><?= e(t('الجماهير المخصصة')) ?> <span class="text-ink-500 font-normal text-sm">(<span id="aud-count"><?= count($audiences) ?></span>)</span></h2>
           <?php if ($audiences): ?>
-          <input id="aud-q" class="input !py-1.5 w-52 text-sm" placeholder="<?= e(t('ابحث في الجماهير...')) ?>" aria-label="<?= e(t('ابحث في الجماهير...')) ?>">
-          <button type="button" id="aud-help" class="btn-ghost text-sm" aria-label="?">?</button>
+          <input id="aud-q" type="search" class="input !py-1.5 w-52 text-sm" placeholder="<?= e(t('ابحث في الجماهير...')) ?>" aria-label="<?= e(t('ابحث في الجماهير...')) ?>">
+          <button type="button" id="aud-help" class="btn-ghost text-sm" aria-label="<?= e(t('اختصارات لوحة المفاتيح')) ?>">?</button>
           <div id="aud-chips" class="w-full flex flex-wrap gap-1.5"></div>
           <?php endif; ?>
         </div>
         <?php if (!$audiences): ?>
-          <div class="ds-empty"><div class="ds-empty-ico"><?= ui_icon('users', 'w-6 h-6') ?></div><?= e(t('مفيش جماهير على الحساب ده لسه.')) ?></div>
+          <div class="ds-state m-4"><div class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($apiError ? t('تعذّر جلب الجماهير') : t('لا توجد جماهير على هذا الحساب')) ?></div><div class="ds-state-text"><?= e($apiError ? t('أعد المحاولة بعد قليل.') : t('ابدأ بجمهور من الذين تفاعلوا معك، ثم أنشئ جمهورًا مشابهًا له.')) ?></div></div>
         <?php else: ?>
           <div class="divide-y divide-ink-100">
             <?php $maxSize = max(array_map(function ($a) { return (float)($a['size'] ?? 0); }, $audiences ?: [['size' => 0]])) ?: 1; foreach ($audiences as $a): $ty = (string)($a['type'] ?? ''); $stt = (string)($a['status'] ?? ''); ?>
-              <div class="aud-row p-4 flex flex-wrap items-center gap-3" data-type="<?= e($ty) ?>" data-tl="<?= e($types[$ty] ?? $ty) ?>" data-q="<?= e(mb_strtolower(($a['name'] ?? '') . ' ' . ($types[$ty] ?? $ty))) ?>">
+              <div class="aud-row p-4 flex flex-wrap items-center gap-3" data-type="<?= e($ty) ?>" data-id="<?= e((string)($a['id'] ?? $a['platformAudienceId'] ?? '')) ?>" data-tl="<?= e($types[$ty] ?? t('نوع آخر')) ?>" data-q="<?= e(mb_strtolower(($a['name'] ?? '') . ' ' . ($types[$ty] ?? $ty))) ?>">
                 <div class="flex-1 min-w-0">
                   <div class="font-medium text-ink-900 flex flex-wrap items-center gap-2"><?= e($a['name'] ?? '') ?>
                     <?php if ($stt !== ''): $sc = ['ready' => 'st-active', 'populating' => 'st-pending', 'too_small' => 'st-failed'][$stt] ?? 'st-muted'; ?>
-                      <span class="st <?= $sc ?>"><?= e(['ready' => t('جاهز'), 'populating' => t('بيتجهّز'), 'too_small' => t('صغير جدًا للإعلان')][$stt] ?? $stt) ?></span>
+                      <span class="st <?= $sc ?>"><?= e(['ready' => t('جاهز'), 'populating' => t('بيتجهّز'), 'too_small' => t('صغير جدًا للإعلان'), 'error' => t('به خطأ'), 'expired' => t('منتهٍ')][$stt] ?? t('حالة غير معروفة')) ?></span>
                     <?php endif; ?></div>
-                  <?php if (isset($a['size'])): ?><div class="mt-2 h-1.5 rounded-full bg-ink-100 overflow-hidden max-w-xs" title="<?= e(t('حوالي %s شخص', ads_num($a['size']))) ?>"><div class="aud-bar h-full bg-brand-500 rounded-full" style="width:0" data-w="<?= e(max(2, round(log10(max(1, $a['size'])) / log10(max(10, $maxSize)) * 100))) ?>"></div></div><?php endif; ?>
-                  <div class="text-xs text-ink-500 mt-0.5"><?= e($types[$a['type'] ?? ''] ?? ($a['type'] ?? '')) ?>
-                    <?php if (isset($a['size'])): ?> · <?= e(t('حوالي %s شخص', ads_num($a['size']))) ?><?php endif; ?>
+                  <?php if ((float)($a['size'] ?? 0) > 0): ?><div class="mt-2 h-1.5 rounded-full bg-ink-100 overflow-hidden max-w-xs" title="<?= e(t('حوالي %s شخص', ads_num($a['size']))) ?>"><div class="aud-bar h-full bg-brand-500 rounded-full" style="width:0" data-w="<?= e(max(2, round(log10(max(1, $a['size'])) / log10(max(10, $maxSize)) * 100))) ?>"></div></div><?php endif; ?>
+                  <div class="text-xs text-ink-500 mt-0.5"><?= e($types[$ty] ?? t('نوع آخر')) ?>
+                    <?php if ((float)($a['size'] ?? 0) > 0): ?> · <?= e(t('حوالي %s شخص', ads_num($a['size']))) ?><?php endif; ?>
 </div>
                 </div>
                 <?php if (can('ads.spend') && !empty($a['id'])): ?>
                   <form method="post" data-confirm="<?= e(t('حذف الجمهور ده من المنصة نهائياً؟ أي إعلان بيستخدمه ممكن يتأثر.')) ?>">
                     <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e($a['id']) ?>">
-                    <button class="btn-danger-ghost !py-1.5 !px-3 !text-sm"><?= e(t('حذف')) ?></button>
+                    <button class="btn-danger-ghost !py-1.5 !px-3 !text-sm" aria-label="<?= e(t('حذف «%s»', (string)($a['name'] ?? ''))) ?>"><?= e(t('حذف')) ?></button>
                   </form>
                 <?php endif; ?>
               </div>
@@ -274,13 +300,13 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       </section>
 
       <?php if (can('ads.spend')): ?>
-      <dialog id="aud-dlg" class="af-dlg aud-dlg" onclick="if(event.target===this)this.close()"><section id="aud-new" class="af-form">
-        <header class="af-head"><div><b><?= e(t('جمهور جديد')) ?></b><small><?= e(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()">✕</button></header><div class="af-body">
+      <dialog id="aud-dlg" class="af-dlg aud-dlg" aria-label="<?= e(t('جمهور جديد')) ?>" onclick="if(event.target===this)this.close()"><section id="aud-new" class="af-form">
+        <header class="af-head"><div><b><?= e(t('جمهور جديد')) ?></b><small><?= e(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?></small></div><button type="button" class="af-x" aria-label="<?= e(t('إغلاق')) ?>" onclick="this.closest('dialog').close()">✕</button></header><div class="af-body">
         <form method="post" class="space-y-3" id="audForm">
-          <?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="t" value="<?= e($sel) ?>">
+          <?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="once" value="<?= bin2hex(random_bytes(12)) ?>"><input type="hidden" name="t" value="<?= e($sel) ?>">
           <div class="grid sm:grid-cols-2 gap-3">
-            <div><label class="label"><?= e(t('الاسم')) ?></label><input name="name" class="input" required minlength="3" maxlength="200"></div>
-            <div><label class="label"><?= e(t('النوع')) ?></label>
+            <div><label class="label" for="aud-f1"><?= e(t('الاسم')) ?></label><input id="aud-f1" name="name" class="input" required minlength="3" maxlength="200"></div>
+            <div><label class="label" for="audType"><?= e(t('النوع')) ?></label>
               <select name="type" class="input" id="audType">
                 <?php $lbl = ['meta_engagement' => t('ناس اتفاعلوا مع صفحتك / انستجرام'), 'engagement' => t('ناس اتفاعلوا مع صفحتك وإعلاناتك على لينكدإن'), 'tiktok_engagement' => t('ناس اتفاعلوا مع حسابك على تيك توك'), 'pinterest_engagement' => t('ناس اتفاعلوا مع حسابك على بنترست'),
                   'customer_list' => t('قائمة عملائك (إيميلات من الـ CRM أو ملف)'), 'website' => $plat === 'googleads' ? t('زوار موقعك (Google tag)') : t('زوار موقعك (محتاج Pixel)'), 'lookalike' => t('جمهور مشابه لجمهور عندك')];
@@ -288,35 +314,36 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               </select></div>
           </div>
           <div data-aud="meta_engagement" class="grid sm:grid-cols-2 gap-3">
-            <div><label class="label"><?= e(t('المصدر')) ?></label>
-              <select name="source" class="input"><option value="page"><?= e(t('صفحة فيسبوك')) ?></option><option value="instagram"><?= e(t('حساب انستجرام')) ?></option></select></div>
-            <div><label class="label"><?= e(t('رقم الصفحة / الحساب')) ?></label><input name="source_id" class="input" dir="ltr" value="<?= e($current['conn']['metadata']['selectedPageId'] ?? '') ?>"></div>
+            <div><label class="label" for="aud-f3"><?= e(t('المصدر')) ?></label>
+              <select id="aud-f3" name="source" class="input"><option value="page"><?= e(t('صفحة فيسبوك')) ?></option><option value="instagram"><?= e(t('حساب انستجرام')) ?></option></select></div>
+            <div><label class="label" for="aud-f4"><?= e(t('رقم الصفحة / الحساب')) ?></label><input id="aud-f4" name="source_id" class="input" dir="ltr" value="<?= e($current['conn']['metadata']['selectedPageId'] ?? '') ?>"></div>
           </div>
           <div data-aud="customer_list" class="space-y-2">
             <label class="flex items-center gap-2 text-sm rounded-xl border border-ink-200 p-3 cursor-pointer"><input type="checkbox" name="from_crm" value="1" <?= $crmN && can('crm.manage') ? '' : 'disabled' ?>>
-              <span class="flex-1"><?= e(t('ضيف عملاء الـ CRM اللي ليهم إيميل')) ?> <b class="text-brand-700">(<?= ads_num($crmN) ?>)</b></span><?php if ($crmN && !can('crm.manage')): ?><span class="basis-full text-[11px] text-amber-700"><?= e(t('إضافة عملاء الـ CRM تحتاج صلاحية إدارة العملاء.')) ?></span><?php endif; ?>
-              <select name="crm_stage" class="input !w-auto !py-1 text-xs"><option value=""><?= e(t('كلهم')) ?></option><option value="won"><?= e(t('اللي اشتروا بس (%s)', ads_num($crmW))) ?></option></select></label>
-            <div><label class="label"><?= e(t('أو الصق إيميلات (واحد في كل سطر)')) ?><?= $isMeta ? ' ' . e(t('أو أرقام موبايل بكود الدولة')) : '' ?></label>
-              <textarea name="list" rows="4" class="input font-mono text-xs" dir="ltr" placeholder="name@company.com"></textarea>
+              <span class="flex-1"><?= e(t('ضيف عملاء الـ CRM اللي ليهم إيميل')) ?> <?php if (can('crm.manage')): ?><b class="text-brand-700">(<?= ads_num($crmN) ?>)</b><?php endif; ?></span><?php if (!can('crm.manage')): ?><span class="basis-full text-[11px] text-amber-700"><?= e(t('إضافة عملاء الـ CRM تحتاج صلاحية إدارة العملاء.')) ?></span><?php endif; ?>
+              <select name="crm_stage" aria-label="<?= e(t('أي العملاء')) ?>" class="input !w-auto !py-1 text-xs"><option value=""><?= e(t('كلهم')) ?></option><option value="won"><?= e(t('اللي اشتروا بس (%s)', ads_num($crmW))) ?></option></select></label>
+            <div><label class="label" for="aud-f5"><?= e(t('أو الصق إيميلات (واحد في كل سطر)')) ?><?= $isMeta ? ' ' . e(t('أو أرقام موبايل بكود الدولة')) : '' ?></label>
+              <textarea id="aud-f5" name="list" rows="4" class="input font-mono text-xs" dir="ltr" placeholder="name@company.com"></textarea>
               <p class="text-[11px] text-ink-500 mt-1"><span id="aud-lc">0</span> <?= e(t('صالح')) ?> · <?= e(t('بيتشفّر (SHA256) قبل ما يوصل للمنصة. المنصة محتاجة 300 مطابقة على الأقل عشان تقدر تعلن عليه.')) ?></p></div>
+            <label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" name="consent" value="1" class="mt-0.5"><span><?= e(t('أؤكد أن لدي الحق في استخدام بيانات هؤلاء الأشخاص في الإعلانات. من ألغى الاشتراك لا يُرسَل.')) ?></span></label>
           </div>
           <div data-aud="engagement tiktok_engagement pinterest_engagement" class="rounded-xl bg-brand-50 p-3 text-xs text-brand-800"><?= e(t('بيتملي لوحده من الناس اللي اتفاعلوا مع حسابك وإعلاناتك على المنصة. مفيش حاجة تجهزها.')) ?></div>
           <div data-aud="website" class="grid sm:grid-cols-2 gap-3">
-            <?php if ($plat !== 'googleads'): ?><div><label class="label"><?= e(t('البيكسل')) ?></label>
-              <?php if ($pixels): ?><select name="pixel_id" class="input"><?php foreach ($pixels as $px): ?><option value="<?= e((string)($px['id'] ?? '')) ?>"><?= e((string)($px['name'] ?? '') . ' · ' . ($px['id'] ?? '')) ?></option><?php endforeach; ?></select>
+            <?php if ($plat !== 'googleads'): ?><div><label class="label" for="aud-f6"><?= e(t('البيكسل')) ?></label>
+              <?php if ($pixels): ?><select id="aud-f6" name="pixel_id" class="input"><?php foreach ($pixels as $px): ?><option value="<?= e((string)($px['id'] ?? '')) ?>"><?= e((string)($px['name'] ?? '') . ' · ' . ($px['id'] ?? '')) ?></option><?php endforeach; ?></select>
               <?php else: ?><p class="text-xs text-amber-700 rounded-lg bg-amber-50 p-2"><?= e(t('لا يوجد Pixel على الحساب ده.')) ?> <button type="button" class="link" data-px-new><?= e(t('أنشئ واحدًا')) ?></button></p><?php endif; ?></div><?php endif; ?>
-            <?php if ($plat === 'tiktokads'): ?><div><label class="label"><?= e(t('الحدث')) ?></label><select name="event" class="input"><?php foreach (['' => t('تصفح الصفحات'), 'PRODUCT DETAIL PAGE BROWSE' => t('شاهد منتج'), 'PIXEL ADD TO CART' => t('أضاف للسلة'), 'INITIATE CHECKOUT' => t('بدأ الدفع'), 'COMPLETE PAYMENT' => t('دفع'), 'PIXEL SUBMIT FORM' => t('أرسل نموذج'), 'CONTACT' => t('تواصل')] as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></div><?php endif; ?>
-            <?php if ($plat !== 'pinterestads'): ?><div><label class="label"><?= e(t('الرابط بيحتوي على (اختياري)')) ?></label><input name="url_contains" class="input" dir="ltr" placeholder="/products"></div><?php endif; ?>
+            <?php if ($plat === 'tiktokads'): ?><div><label class="label" for="aud-f7"><?= e(t('الحدث')) ?></label><select id="aud-f7" name="event" class="input"><?php foreach (aud_tt_events() as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></div><?php endif; ?>
+            <?php if ($plat !== 'pinterestads'): ?><div><label class="label" for="aud-f8"><?= e(t('الرابط بيحتوي على (اختياري)')) ?></label><input id="aud-f8" name="url_contains" class="input" dir="ltr" placeholder="/products"></div><?php endif; ?>
           </div>
           <div data-aud="meta_engagement website">
-            <label class="label"><?= e(t('آخر كام يوم')) ?></label><input name="days" type="number" min="1" max="180" value="30" class="input !w-32">
+            <label class="label" for="aud-f9"><?= e(t('آخر كام يوم')) ?></label><input id="aud-f9" name="days" type="number" min="1" max="<?= $plat === 'googleads' ? 540 : 180 ?>" value="30" class="input !w-32">
           </div>
           <div data-aud="lookalike" class="grid sm:grid-cols-3 gap-3">
-            <div><label class="label"><?= e(t('الجمهور الأصلي')) ?></label>
-              <select name="source_audience" class="input"><?php foreach ($audiences as $a): if (empty($a['id'] ?? $a['platformAudienceId'] ?? null)) continue; ?><option value="<?= e($a['id'] ?? $a['platformAudienceId']) ?>"><?= e($a['name'] ?? '') ?></option><?php endforeach; ?></select></div>
-            <div><label class="label"><?= e(t('الدولة (كود من حرفين)')) ?></label><input name="country" class="input" dir="ltr" maxlength="2" value="<?= e(ws_country()) ?>"></div>
-            <?php if (in_array($plat, ['tiktokads', 'googleads'], true)): ?><div><label class="label"><?= e(t('الحجم')) ?></label><select name="size" class="input"><option value="narrow"><?= e(t('ضيق (أدق)')) ?></option><option value="balanced"><?= e(t('متوازن')) ?></option><option value="broad"><?= e(t('واسع')) ?></option></select></div>
-            <?php else: ?><div><label class="label"><?= e(t('الحجم %')) ?></label><input name="ratio" type="number" min="1" max="<?= $plat === 'pinterestads' ? 10 : 20 ?>" value="1" class="input"></div><?php endif; ?>
+            <div><label class="label" for="aud-f10"><?= e(t('الجمهور الأصلي')) ?></label>
+              <select id="aud-f10" name="source_audience" class="input"><?php foreach ($audiences as $a): if (empty($a['id'] ?? $a['platformAudienceId'] ?? null)) continue; ?><option value="<?= e($a['id'] ?? $a['platformAudienceId']) ?>"><?= e($a['name'] ?? '') ?></option><?php endforeach; ?></select></div>
+            <div><label class="label" for="aud-cc"><?= e(t('الدولة')) ?></label><select id="aud-cc" name="country" class="input"><?php $ccs = []; foreach (ads_iso() as $cc) $ccs[$cc] = ads_country_name($cc); asort($ccs); foreach ($ccs as $cc => $cn): ?><option value="<?= e($cc) ?>" <?= $cc === ws_country() ? 'selected' : '' ?>><?= e($cn) ?></option><?php endforeach; ?></select></div>
+            <?php if (in_array($plat, ['tiktokads', 'googleads'], true)): ?><div><label class="label" for="aud-f12"><?= e(t('الحجم')) ?></label><select id="aud-f12" name="size" class="input"><option value="narrow"><?= e(t('ضيق (أدق)')) ?></option><option value="balanced"><?= e(t('متوازن')) ?></option><option value="broad"><?= e(t('واسع')) ?></option></select></div>
+            <?php else: ?><div><label class="label" for="aud-f13"><?= e(t('الحجم %')) ?></label><input id="aud-f13" name="ratio" type="number" min="1" max="<?= $plat === 'pinterestads' ? 10 : 20 ?>" value="1" class="input"></div><?php endif; ?>
           </div>
           <p class="text-xs text-ink-500"><?= e(t('الجمهور بيتعمل على المنصة نفسها، ومش بيصرف فلوس لوحده.')) ?></p>
           <button class="btn-primary"><?= e(t('إنشاء الجمهور')) ?></button>
@@ -335,9 +362,9 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       </div>
       <script>window.audOpen = function () { var d = document.getElementById('aud-dlg'); if (d && !d.open) d.showModal(); var f = document.querySelector('#audForm [name=name]'); if (f) f.focus(); };</script>
       <script>window.AUDX = <?= json_encode(['all' => t('الكل'), 'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الجماهير'), 'kNew' => t('جمهور جديد'),
-        'hints' => ['meta_engagement' => t('الأنسب للبداية: ناس عرفوك فعلًا، وغالبًا بيتحولوا أسرع.'), 'website' => t('محتاج Pixel متركّب على موقعك، وإلا الجمهور هيفضل فاضي.'), 'lookalike' => t('ابدأ بـ 1% لأدق تشابه، وكبّر الحجم لو عاوز وصول أكبر.')]], JSON_UNESCAPED_UNICODE) ?>;</script>
+        'hints' => ['meta_engagement' => t('الأنسب للبداية: ناس عرفوك فعلًا، وغالبًا بيتحولوا أسرع.'), 'website' => t('محتاج Pixel متركّب على موقعك، وإلا الجمهور هيفضل فاضي.'), 'lookalike' => t('ابدأ بـ 1% لأدق تشابه، وكبّر الحجم لو عاوز وصول أكبر.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
       <script src="assets/ui-ad_audiences.js?v=<?= asset_v('assets/ui-ad_audiences.js') ?>"></script>
-      <script>window.AUDU = <?= json_encode(['list' => array_map(function ($a) { return ['id' => (string)($a['id'] ?? $a['platformAudienceId'] ?? ''), 'name' => (string)($a['name'] ?? ''), 'type' => (string)($a['type'] ?? ''), 'size' => (float)($a['size'] ?? 0), 'status' => (string)($a['status'] ?? '')]; }, $audiences),
+      <script>window.AUDU = <?= json_encode(['old' => $old, 'copyErr' => t('تعذّر النسخ. انسخ الرقم يدويًا: %s'), 'sortL' => t('ترتيب الجماهير'), 'daysL' => t('عدد الأيام'), 'ratioL' => t('نسبة التشابه'), 'maxDays' => $plat === 'googleads' ? 540 : 180, 'maxRatio' => $plat === 'pinterestads' ? 10 : 20, 'rTip4' => t('11-20%: أوسع وصول وأقل دقة.'), 'list' => array_map(function ($a) { return ['id' => (string)($a['id'] ?? $a['platformAudienceId'] ?? ''), 'name' => (string)($a['name'] ?? ''), 'type' => (string)($a['type'] ?? ''), 'size' => (float)($a['size'] ?? 0), 'status' => (string)($a['status'] ?? '')]; }, $audiences),
         'canLook' => (bool)$audiences, 'isMeta' => (bool)$isMeta, 'warmType' => array_values(array_intersect(['meta_engagement', 'engagement', 'tiktok_engagement', 'pinterest_engagement', 'customer_list', 'website'], $allowed))[0] ?? 'customer_list', 'builder' => url('ad_builder'), 'people' => t('حوالي %s شخص'),
         'fSmall' => t('صغير جدًا'), 'fNiche' => t('متخصص'), 'fGood' => t('حجم ممتاز'), 'fBroad' => t('واسع'), 'makeLook' => t('مشابه منه'), 'copyId' => t('انسخ الـ ID'), 'copied' => t('اتنسخ ✓'), 'del' => t('حذف'), 'lookName' => t('مشابه 1% - %s'),
         'sortDef' => t('الترتيب الأصلي'), 'sortSize' => t('الأكبر الأول'), 'sortName' => t('بالاسم'),
@@ -357,16 +384,16 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
     var nb = e.target.closest('[data-px-new]'); if (nb && !nb.closest('#px-card')) document.getElementById('px-card').scrollIntoView({ behavior: 'smooth' });
     if (nb) { var nf = document.getElementById('px-newform'); if (nf) { nf.classList.toggle('hidden'); var i = nf.querySelector('input[name=pixel_name]'); if (i) i.focus(); } return; }
     var cp = e.target.closest('#px-copy');
-    if (cp) { var t0 = document.getElementById('px-code'); t0.select(); try { navigator.clipboard.writeText(t0.value); } catch (x) { document.execCommand('copy'); } if (!cp.dataset.orig) cp.dataset.orig = cp.textContent; cp.textContent = '✓'; clearTimeout(cp._t); cp._t = setTimeout(function () { cp.textContent = cp.dataset.orig; }, 1500); return; }
+    if (cp) { var t0 = document.getElementById('px-code'); t0.select(); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t0.value).catch(function () { document.execCommand('copy'); }); else document.execCommand('copy'); if (!cp.dataset.orig) cp.dataset.orig = cp.textContent; cp.textContent = '✓'; clearTimeout(cp._t); cp._t = setTimeout(function () { cp.textContent = cp.dataset.orig; }, 1500); return; }
     var b = e.target.closest('#px-card [data-px-code]'); if (!b) return;
     var fd = new FormData(); fd.append('action', 'pixel_code'); fd.append('tag', b.dataset.pxCode);
-    var tsel = document.querySelector('select[name=t]'); fd.append('t', tsel ? tsel.value : '');
+    fd.append('t', document.getElementById('px-card').dataset.t || '');
     var tk = document.querySelector('input[name=_csrf]'); if (tk) fd.append('_csrf', tk.value);
     b.disabled = true;
     fetch(location.pathname + '?p=ad_audiences', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) {
-      b.disabled = false; if (!d.ok) { alert(d.error || <?= json_encode(t('تعذّر جلب كود التركيب. حاول مرة أخرى.')) ?>); return; }
+      b.disabled = false; if (!d.ok) { aiToast(d.error); return; }
       var ta = document.getElementById('px-code'), box = document.getElementById('px-codebox'); ta.value = d.code || ''; box.classList.remove('hidden'); ta.focus(); ta.select();
-    }).catch(function () { b.disabled = false; alert(<?= json_encode(t('تعذّر جلب كود التركيب. حاول مرة أخرى.'), JSON_UNESCAPED_UNICODE) ?>); });
+    }).catch(function () { b.disabled = false; aiToast(<?= json_encode(t('تعذّر جلب كود التركيب. حاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>); });
   });
 })();
 </script>

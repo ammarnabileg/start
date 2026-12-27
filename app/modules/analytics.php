@@ -19,7 +19,15 @@ function an_range_days($v): int
 /** [fromDate, toDate] بصيغة Y-m-d */
 function an_dates(int $days): array
 {
-    return [gmdate('Y-m-d', time() - $days * 86400), gmdate('Y-m-d')];
+    // عدد الأيام شامل اليوم، وبتوقيت الشركة لا بتوقيت الخادم
+    $to = an_today();
+    return [gmdate('Y-m-d', strtotime($to) - ($days - 1) * 86400), $to];
+}
+
+/** تاريخ اليوم بتوقيت الشركة */
+function an_today(): string
+{
+    return (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
 }
 
 /**
@@ -44,19 +52,74 @@ function an_try(callable $fn): array
     }
 }
 
+/**
+ * نداء قراءة يعيد رد كل اتصال على حدة، ليُجمع كل نوع بيانات بالطريقة الصحيحة له.
+ * الطلب الخاص بحساب يذهب إلى اتصاله فقط. اتصال فشل بينما نجح غيره: partial = true.
+ */
+function an_fan(Zernio $z, string $path, array $q): array
+{
+    if ((defined('DEMO_MODE') && DEMO_MODE) || !($z instanceof ZernioMulti) || !$z->isMulti()) return [$z->request('GET', $path, $q)];
+    $ids = $z->connectionIds();
+    $acc = (string)($q['accountId'] ?? $q['accountIds'] ?? '');
+    if ($acc !== '' && strpos($acc, ',') === false && ($cid = $z->connectionOf($acc)) !== null) $ids = [$cid];
+    $out = []; $error = null;
+    foreach ($ids as $id) {
+        $qq = $q;
+        if (empty($qq['profileId'])) $qq['profileId'] = $z->profileOf($id);
+        try { $out[] = $z->client($id)->request('GET', $path, $qq); }
+        catch (ZernioException $e) { $error = $error ?: $e; $z->partial = true; }
+    }
+    if (!$out) throw $error ?: new ZernioException(t('غير معروف'));
+    return $out;
+}
+
+/** معدل تفاعل منشور = التفاعل ÷ مرات الظهور. null لو لا توجد أرقام بعد (وليس صفرًا) */
+function an_post_rate(array $an): ?float
+{
+    $imp = (float)($an['impressions'] ?? 0);
+    if ($imp > 0) return an_engagement($an) / $imp * 100;
+    return isset($an['engagementRate']) && (float)$an['engagementRate'] > 0 ? (float)$an['engagementRate'] : null;
+}
+
+/** رابط خارجي آمن للعرض (http/https فقط)، وإلا نص فارغ */
+function an_safe_url($u): string
+{
+    $u = trim((string)$u);
+    return preg_match('~^https?://~i', $u) ? $u : '';
+}
+
 function an_posts(Zernio $z, array $q): array
 {
-    return $z->request('GET', '/v1/analytics', $q);
+    $rs = an_fan($z, '/v1/analytics', $q);
+    $out = $rs[0];
+    if (count($rs) < 2) return $out;
+    // أكثر من اتصال: نجمع ثم نعيد الترتيب والحد، وإلا ظهرت قائمتان ملصوقتان
+    $posts = []; $total = 0; $pages = 1;
+    foreach ($rs as $x) { $posts = array_merge($posts, (array)($x['posts'] ?? [])); $total += (int)($x['pagination']['total'] ?? count((array)($x['posts'] ?? []))); $pages = max($pages, (int)($x['pagination']['pages'] ?? 1)); }
+    $by = (string)($q['sortBy'] ?? 'date'); $dir = ($q['order'] ?? 'desc') === 'asc' ? 1 : -1;
+    $key = function ($p) use ($by) { $an = (array)($p['analytics'] ?? []); return $by === 'engagement' ? an_engagement($an) : ($by === 'date' ? (int)strtotime((string)($p['publishedAt'] ?? '')) : (float)($an[$by] ?? 0)); };
+    usort($posts, function ($a, $b) use ($key, $dir) { return ($key($a) <=> $key($b)) * $dir; });
+    // الحد يُطبّق على القوائم القصيرة (الأفضل/الأضعف) فقط؛ القوائم المقسّمة صفحات تحتاج كل ما وصل
+    if (!empty($q['limit']) && (int)$q['limit'] < 50) $posts = array_slice($posts, 0, (int)$q['limit']);
+    $out['posts'] = $posts;
+    $out['pagination'] = ['total' => $total, 'pages' => $pages] + (array)($out['pagination'] ?? []);
+    return $out;
 }
 
 function an_daily_metrics(Zernio $z, array $q): array
 {
-    return $z->request('GET', '/v1/analytics/daily-metrics', $q)['dailyData'] ?? [];
+    return an_daily_full($z, $q)['dailyData'] ?? [];
 }
 
 function an_follower_stats(Zernio $z, array $q): array
 {
-    return $z->request('GET', '/v1/accounts/follower-stats', $q);
+    $rs = an_fan($z, '/v1/accounts/follower-stats', $q);
+    $out = $rs[0];
+    foreach (array_slice($rs, 1) as $x) { // stats مفهرسة برقم الحساب: بدون هذا كانت منحنيات الاتصال الثاني تضيع
+        $out['accounts'] = array_merge((array)($out['accounts'] ?? []), (array)($x['accounts'] ?? []));
+        $out['stats'] = (array)($out['stats'] ?? []) + (array)($x['stats'] ?? []);
+    }
+    return $out;
 }
 
 /**
@@ -69,8 +132,7 @@ function an_post_insights(array $posts): array
     $rows = [];
     foreach ($posts as $p) {
         $an = (array)($p['analytics'] ?? []);
-        $imp = (float)($an['impressions'] ?? 0); $int = (float)($an['likes'] ?? 0) + (float)($an['comments'] ?? 0) * 2 + (float)($an['shares'] ?? 0) * 3 + (float)($an['saves'] ?? 0) * 2;
-        $er = isset($an['engagementRate']) ? (float)$an['engagementRate'] : ($imp > 0 ? $int / $imp * 100 : null);
+        $er = an_post_rate($an); // نفس تعريف معدل التفاعل في باقي الصفحة
         if ($er === null) continue;
         $txt = (string)($p['content'] ?? '');
         $h = null; if (!empty($p['publishedAt'])) { try { $h = (int)(new DateTime((string)$p['publishedAt']))->setTimezone($tz)->format('G'); } catch (Exception $e) {} }
@@ -119,7 +181,7 @@ function an_campaign_stats(array $posts): array
     foreach ($posts as $p) {
         foreach ($tm[(string)($p['_id'] ?? '')] ?? [] as $tg) {
             $an = (array)($p['analytics'] ?? []); $o = $out[$tg] ?? ['tag' => $tg, 'n' => 0, 'imp' => 0, 'eng' => 0, 'clicks' => 0];
-            $o['n']++; $o['imp'] += (float)($an['impressions'] ?? 0); $o['eng'] += (float)($an['likes'] ?? 0) + (float)($an['comments'] ?? 0) + (float)($an['shares'] ?? 0); $o['clicks'] += (float)($an['clicks'] ?? 0);
+            $o['n']++; $o['imp'] += (float)($an['impressions'] ?? 0); $o['eng'] += an_engagement($an); $o['clicks'] += (float)($an['clicks'] ?? 0);
             $out[$tg] = $o;
         }
     }
@@ -132,11 +194,9 @@ function an_hashtag_stats(array $posts): array
 {
     $by = []; $all = [];
     foreach ($posts as $p) {
-        $an = (array)($p['analytics'] ?? []); $imp = (float)($an['impressions'] ?? 0);
-        $er = isset($an['engagementRate']) ? (float)$an['engagementRate'] : ($imp > 0 ? ((float)($an['likes'] ?? 0) + (float)($an['comments'] ?? 0) + (float)($an['shares'] ?? 0)) / $imp * 100 : null);
+        $er = an_post_rate((array)($p['analytics'] ?? []));
         if ($er === null) continue; $all[] = $er;
-        preg_match_all('/#[^\s#.,،!?؟]+/u', (string)($p['content'] ?? ''), $m);
-        foreach (array_unique(array_map('mb_strtolower', $m[0])) as $tg) $by[$tg][] = $er;
+        foreach (an_hashtags((string)($p['content'] ?? '')) as $tg) $by['#' . $tg][] = $er; // يفهم صيغة لينكدإن أيضًا
     }
     if (!$all) return [];
     $avg = array_sum($all) / count($all); $out = [];
@@ -153,12 +213,14 @@ function an_ab_results(array $posts): array
     $pick = function ($id, $txt) use ($by) {
         $p = $by[$id] ?? null; if (!$p) return ['text' => $txt, 'er' => 0, 'imp' => 0, 'none' => true];
         $an = (array)($p['analytics'] ?? []); $imp = (float)($an['impressions'] ?? 0);
-        return ['text' => (string)($p['content'] ?? $txt), 'imp' => $imp, 'er' => isset($an['engagementRate']) ? (float)$an['engagementRate'] : ($imp > 0 ? ((float)($an['likes'] ?? 0) + (float)($an['comments'] ?? 0) + (float)($an['shares'] ?? 0)) / $imp * 100 : 0)];
+        return ['text' => (string)($p['content'] ?? $txt), 'imp' => $imp, 'er' => (float)(an_post_rate($an) ?? 0)];
     };
     foreach ($rows as $r) {
         $a = $pick((string)$r['a_id'], (string)$r['a_text']); $b = $pick((string)$r['b_id'], (string)$r['b_text']);
-        $win = (empty($a['none']) && empty($b['none'])) ? ($a['er'] >= $b['er'] ? 'a' : 'b') : '';
-        $out[] = ['a' => empty($a['none']) ? $a : null, 'b' => empty($b['none']) ? $b : null, 'at' => $a['text'], 'bt' => $b['text'], 'win' => $win];
+        // لا نعلن فائزًا من عيّنة صغيرة أو فرق لا يُذكر (أقل من 10%)
+        $few = !empty($a['none']) || !empty($b['none']) || min($a['imp'], $b['imp']) < 100;
+        $win = !$few && abs($a['er'] - $b['er']) > 0.1 * max($a['er'], $b['er']) ? ($a['er'] > $b['er'] ? 'a' : 'b') : '';
+        $out[] = ['few' => $few, 'a' => empty($a['none']) ? $a : null, 'b' => empty($b['none']) ? $b : null, 'at' => $a['text'], 'bt' => $b['text'], 'win' => $win];
     }
     return $out;
 }
@@ -174,7 +236,28 @@ function an_inbox(Zernio $z, string $what, array $q): array
     if (!in_array($what, $allowed, true)) {
         throw new ZernioException('bad endpoint');
     }
-    return $z->request('GET', '/v1/analytics/inbox/' . $what, $q);
+    $rs = an_fan($z, '/v1/analytics/inbox/' . $what, $q);
+    $out = $rs[0];
+    if (count($rs) < 2) return $out;
+    // أكثر من اتصال: القوائم تُضم، والسلسلة اليومية تُجمع باليوم، والملخص يُجمع (كان ملخص الاتصال الأول وحده هو الذي يظهر)
+    foreach (array_slice($rs, 1) as $x) foreach ($x as $k => $v) {
+        if ($k === 'summary' || !is_array($v) || ($v !== [] && array_keys($v) !== range(0, count($v) - 1))) continue;
+        $out[$k] = array_merge((array)($out[$k] ?? []), $v);
+    }
+    if (!empty($out['timeseries'])) {
+        $by = [];
+        foreach ($out['timeseries'] as $row) { $d = (string)($row['date'] ?? ''); if (!isset($by[$d])) { $by[$d] = $row; continue; } foreach ($row as $k => $v) if ($k !== 'date' && is_numeric($v)) $by[$d][$k] = ($by[$d][$k] ?? 0) + $v; }
+        ksort($by); $out['timeseries'] = array_values($by);
+    }
+    $sum = []; $n = 0;
+    foreach ($rs as $x) {
+        $s = (array)($x['summary'] ?? []);
+        if ($what === 'response-time') { $w = (int)($s['sampleSize'] ?? 0); if ($w <= 0) continue; $n += $w; foreach ($s as $k => $v) if ($k !== 'sampleSize' && is_numeric($v)) $sum[$k] = ($sum[$k] ?? 0) + $v * $w; }
+        else foreach ($s as $k => $v) if (is_numeric($v)) $sum[$k] = ($sum[$k] ?? 0) + $v;
+    }
+    if ($what === 'response-time') { foreach ($sum as $k => $v) $sum[$k] = $v / max(1, $n); $sum['sampleSize'] = $n; }
+    if ($sum) $out['summary'] = $sum + (array)($out['summary'] ?? []);
+    return $out;
 }
 
 /** فرق توقيت الشركة عن UTC بالساعات (لتحويل ساعات Zernio) */
@@ -211,9 +294,10 @@ function an_hour_label(int $h): string
 
 function an_num($n): string
 {
-    $n = (float)$n;
-    if ($n >= 1000000) return round($n / 1000000, 1) . 'M';
-    if ($n >= 10000) return round($n / 1000, 1) . 'K';
+    $n = (float)$n; $a = abs($n); // السالب يُختصر مثل الموجب، و999,950 تصبح 1M لا 1000K
+    if ($a >= 999950) return round($n / 1000000, 1) . 'M';
+    if ($a >= 10000) return round($n / 1000, 1) . 'K';
+    if ($n != (int)$n && round($n, 1) == round($n)) $n = round($n);
     return number_format($n, ($n == (int)$n) ? 0 : 1);
 }
 
@@ -248,7 +332,7 @@ function an_bars(array $items, string $color = 'bg-brand-500', string $height = 
 /** شريط أفقي بنسبة */
 function an_hbar(float $value, float $max, string $color = 'bg-brand-500'): string
 {
-    $pct = $max > 0 ? round($value / $max * 100) : 0;
+    $pct = $max > 0 ? max(0, min(100, round($value / $max * 100))) : 0;
     return '<div class="h-2 rounded-full bg-ink-200 overflow-hidden"><div class="h-full ' . $color . ' rounded-full" style="width:' . $pct . '%"></div></div>';
 }
 
@@ -268,7 +352,7 @@ function an_notice(string $msg): string
  */
 function an_period(array $g): array
 {
-    $today = gmdate('Y-m-d');
+    $today = an_today(); // يوم الشركة: بتوقيت UTC كان اليوم الجديد يتأخر أو يسبق ساعات
     $ok = function ($s) { return is_string($s) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); };
     $from = $g['from'] ?? '';
     $to = $g['to'] ?? '';
@@ -288,7 +372,32 @@ function an_period(array $g): array
     }
     $pto = gmdate('Y-m-d', strtotime($from) - 86400);
     $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
-    return compact('from', 'to', 'pfrom', 'pto', 'len', 'days', 'custom');
+    $cmp = an_compare_range($from, $to, $pfrom, $pto, $today);
+    return compact('from', 'to', 'pfrom', 'pto', 'len', 'days', 'custom', 'today', 'cmp');
+}
+
+/**
+ * مدى المقارنة العادلة: اليوم الجاري ناقص، فلا يُقارن بيوم كامل.
+ * نستبعد اليوم من الفترة الحالية ونُسقط يومًا من السابقة: من آخرها لو الفترة أسابيع كاملة (فتبقى أيام
+ * الأسبوع متقابلة: الاثنين مع الاثنين)، ومن أولها فيما عدا ذلك. null لو الفترة هي اليوم وحده.
+ */
+function an_compare_range(string $from, string $to, string $pfrom, string $pto, string $today): ?array
+{
+    if ($to < $today) return ['from' => $from, 'to' => $to, 'pfrom' => $pfrom, 'pto' => $pto, 'partial' => false];
+    if ($from >= $today) return null;
+    $weeks = ((int)round((strtotime($pto) - strtotime($pfrom)) / 86400) + 1) % 7 === 0;
+    return ['from' => $from, 'to' => gmdate('Y-m-d', strtotime($today) - 86400), 'pfrom' => $weeks ? $pfrom : gmdate('Y-m-d', strtotime($pfrom) + 86400),
+        'pto' => $weeks ? gmdate('Y-m-d', strtotime($pto) - 86400) : $pto, 'partial' => true];
+}
+
+/** مجموع المقاييس بين يومين من صفوف مفهرسة باليوم، مع التفاعل ومعدله */
+function an_sum_range(array $by, string $from, string $to): array
+{
+    $t = ['impressions' => 0, 'reach' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'saves' => 0, 'clicks' => 0, 'views' => 0, 'postCount' => 0];
+    foreach ($by as $d => $m) if ($d >= $from && $d <= $to) foreach ($t as $k => $_) $t[$k] += (float)($m[$k] ?? 0);
+    $t['engagement'] = an_engagement($t);
+    $t['rate'] = an_rate($t['engagement'], $t['impressions']);
+    return $t;
 }
 
 /** كل الأيام بين تاريخين (Y-m-d) */
@@ -307,14 +416,15 @@ function an_change(float $cur, float $prev): ?float
 }
 
 /** شارة ▲/▼ بنسبة التغيير عن الفترة السابقة */
-function an_delta(float $cur, float $prev, bool $points = false): string
+function an_delta(float $cur, float $prev, bool $points = false, bool $lowerIsBetter = false): string
 {
+    $tone = function (bool $up) use ($lowerIsBetter) { return $up !== $lowerIsBetter ? 'text-lime-700' : 'text-red-600'; }; // «متابعون فُقدوا» الزيادة فيها سيئة
     $title = e(t('مقارنة بالفترة السابقة: %s', an_num($prev)));
     if ($points) {
         $d = $cur - $prev;
         if (abs($d) < 0.005) return '<span class="text-xs text-ink-500" title="' . $title . '">- 0</span>';
         $up = $d > 0;
-        return '<span class="text-xs font-semibold ' . ($up ? 'text-lime-700' : 'text-red-600') . '" dir="ltr" title="' . $title . '">' . ($up ? '▲ +' : '▼ ') . e(number_format($d, 2)) . ' pp</span>';
+        return '<span class="text-xs font-semibold ' . $tone($up) . '" dir="ltr" title="' . $title . '">' . ($up ? '▲ +' : '▼ ') . e(number_format($d, 2)) . ' ' . e(t('نقطة')) . '</span>';
     }
     $c = an_change($cur, $prev);
     if ($c === null) {
@@ -324,7 +434,7 @@ function an_delta(float $cur, float $prev, bool $points = false): string
     }
     if (abs($c) < 0.05) return '<span class="text-xs text-ink-500" dir="ltr" title="' . $title . '">- 0%</span>';
     $up = $c > 0;
-    return '<span class="text-xs font-semibold ' . ($up ? 'text-lime-700' : 'text-red-600') . '" dir="ltr" title="' . $title . '"><span aria-hidden="true">' . ($up ? '▲' : '▼') . '</span> ' . e(($up ? '+' : '') . number_format($c, abs($c) >= 100 ? 0 : 1)) . '%</span>';
+    return '<span class="text-xs font-semibold ' . $tone($up) . '" dir="ltr" title="' . $title . '"><span aria-hidden="true">' . ($up ? '▲' : '▼') . '</span> ' . e(($up ? '+' : '') . number_format($c, abs($c) >= 100 ? 0 : 1)) . '%</span>';
 }
 
 /** التفاعل = إعجابات + تعليقات + مشاركات + حفظ */
@@ -395,7 +505,7 @@ function an_heatmap(array $grid, callable $tip): string
     $mx = 0;
     foreach ($grid as $row) foreach ($row as $v) $mx = max($mx, (float)$v);
     $dn = an_day_names();
-    $out = '<div class="overflow-x-auto"><table class="border-separate text-[10px] text-ink-500" style="border-spacing:2px" dir="ltr" role="grid">';
+    $out = '<div class="overflow-x-auto"><table class="border-separate text-[10px] text-ink-500" style="border-spacing:2px" dir="ltr">';
     $out .= '<thead><tr><th></th>';
     for ($h = 0; $h < 24; $h++) $out .= '<th class="font-normal w-6">' . ($h % 3 === 0 ? e(date('ga', mktime($h, 0, 0, 1, 1, 2000))) : '') . '</th>';
     $out .= '</tr></thead><tbody>';
@@ -420,7 +530,18 @@ function an_accounts(Zernio $z): array
 
 function an_daily_full(Zernio $z, array $q): array
 {
-    return $z->request('GET', '/v1/analytics/daily-metrics', $q);
+    $rs = an_fan($z, '/v1/analytics/daily-metrics', $q);
+    $out = $rs[0];
+    foreach (array_slice($rs, 1) as $x) $out['dailyData'] = array_merge((array)($out['dailyData'] ?? []), (array)($x['dailyData'] ?? []));
+    // نفس المنصة من أكثر من اتصال: صف واحد لا صفّان
+    $pb = [];
+    foreach ($rs as $x) foreach ((array)($x['platformBreakdown'] ?? []) as $row) {
+        $k = (string)($row['platform'] ?? '');
+        if (!isset($pb[$k])) { $pb[$k] = $row; continue; }
+        foreach ($row as $f => $v) if ($f !== 'platform' && is_numeric($v)) $pb[$k][$f] = ($pb[$k][$f] ?? 0) + $v;
+    }
+    if ($pb) $out['platformBreakdown'] = array_values($pb);
+    return $out;
 }
 
 function an_dashboard(Zernio $z, array $q): array
@@ -504,8 +625,11 @@ function an_sum_daily($resp): array
     foreach ((array)($resp['dailyData'] ?? []) as $d) {
         $m = (array)($d['metrics'] ?? []);
         foreach ($t as $k => $_) $t[$k] += $k === 'postCount' ? (int)($d['postCount'] ?? 0) : (float)($m[$k] ?? 0);
-        $by[substr((string)($d['date'] ?? ''), 0, 10)] = $m + ['postCount' => (int)($d['postCount'] ?? 0)];
+        // نجمع ولا نستبدل: اليوم الواحد قد يأتي من أكثر من اتصال
+        $day = substr((string)($d['date'] ?? ''), 0, 10);
+        foreach ($t as $k => $_) $by[$day][$k] = ($by[$day][$k] ?? 0) + ($k === 'postCount' ? (int)($d['postCount'] ?? 0) : (float)($m[$k] ?? 0));
     }
+    ksort($by);
     $t['engagement'] = an_engagement($t);
     $t['rate'] = an_rate($t['engagement'], $t['impressions']);
     return [$t, $by];
@@ -530,7 +654,7 @@ function an_drop_signals_from(array $cur, array $prev, array $folCur, array $fol
 {
     $out = [];
     $c = an_change((float)($cur['impressions'] ?? 0), (float)($prev['impressions'] ?? 0));
-    if ($c !== null && $c <= -$threshold) {
+    if ($c !== null && $c <= -$threshold && (float)($prev['impressions'] ?? 0) >= 100) { // أرقام صغيرة جدًا: النسبة وحدها إنذار كاذب
         $out[] = ['metric' => 'impressions', 'current' => (float)$cur['impressions'], 'previous' => (float)$prev['impressions'], 'change' => round($c, 1)];
     }
     // المتابعين: بنقارن صافي الزيادة، أو العدد الحالي لو العدد نزل فعلاً
@@ -540,38 +664,12 @@ function an_drop_signals_from(array $cur, array $prev, array $folCur, array $fol
         $out[] = ['metric' => 'followers', 'current' => $fc, 'previous' => $fp, 'change' => round($c2, 1)];
     } else {
         $gc = (float)($folCur['growth'] ?? 0); $gp = (float)($folPrev['growth'] ?? 0);
-        $c3 = $gp > 0 ? an_change($gc, $gp) : null;
+        $c3 = $gp >= 5 ? an_change($gc, $gp) : null;
         if ($c3 !== null && $c3 <= -$threshold) {
             $out[] = ['metric' => 'followers_gained', 'current' => $gc, 'previous' => $gp, 'change' => round($c3, 1)];
         }
     }
     return $out;
-}
-
-/**
- * للاستخدام من أي موديول (زي التنبيهات): بيجيب البيانات ويرجع الانخفاضات.
- * $q: profileId?, accountId?, fromDate, toDate (Y-m-d)، threshold? (افتراضي 30).
- * بيرجع [['metric' => impressions|followers|followers_gained, 'current', 'previous', 'change'], ...]
- * 4 نداءات قراءة. لو حصل خطأ بيرجع [] (مفيش إنذار كاذب).
- */
-function an_drop_signals(Zernio $z, array $q): array
-{
-    $from = (string)($q['fromDate'] ?? gmdate('Y-m-d', time() - 29 * 86400));
-    $to = (string)($q['toDate'] ?? gmdate('Y-m-d'));
-    $len = max(1, (int)round((strtotime($to) - strtotime($from)) / 86400) + 1);
-    $pto = gmdate('Y-m-d', strtotime($from) - 86400);
-    $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
-    $acc = $q['accountId'] ?? null;
-    $pid = $q['profileId'] ?? null;
-    try {
-        [$cur] = an_sum_daily(an_daily_full($z, ['profileId' => $pid, 'accountId' => $acc, 'fromDate' => $from, 'toDate' => $to]));
-        [$prev] = an_sum_daily(an_daily_full($z, ['profileId' => $pid, 'accountId' => $acc, 'fromDate' => $pfrom, 'toDate' => $pto]));
-        $fc = an_follower_totals(an_follower_stats($z, ['profileId' => $pid, 'accountIds' => $acc, 'fromDate' => $from, 'toDate' => $to]));
-        $fp = an_follower_totals(an_follower_stats($z, ['profileId' => $pid, 'accountIds' => $acc, 'fromDate' => $pfrom, 'toDate' => $pto]));
-    } catch (Throwable $e) {
-        return [];
-    }
-    return an_drop_signals_from($cur, $prev, $fc, $fp, (float)($q['threshold'] ?? 30));
 }
 
 /** أفضل عدد منشورات في الأسبوع من posting-frequency (موزون بعدد الأسابيع) */
@@ -585,8 +683,8 @@ function an_best_frequency(array $freq): ?int
         $agg[$k]['w'] += $w;
         $agg[$k]['r'] += (float)($f['avg_engagement_rate'] ?? 0) * $w;
     }
-    $best = null; $mx = -1;
-    foreach ($agg as $k => $v) { $r = $v['r'] / $v['w']; if ($r > $mx) { $mx = $r; $best = $k; } }
+    $best = null; $mx = 0;
+    foreach ($agg as $k => $v) { if ($k < 1 || $v['w'] < 2) continue; /* أسبوع واحد لا يكفي للحكم */ $r = $v['r'] / $v['w']; if ($r > $mx) { $mx = $r; $best = $k; } }
     return $best;
 }
 
@@ -596,56 +694,51 @@ function an_best_frequency(array $freq): ?int
  */
 function an_health_score(array $in): array
 {
+    // جزء بلا بيانات (null) لا يُحسب صفرًا: يُستبعد وتُعاد الدرجة إلى 100 من الأجزاء المتاحة
     $parts = [];
-    // النمو: 12.5 = ثابت، 25 = نمو 2% أو أكتر، 0 = خسارة 2% أو أكتر
-    $cur = (float)($in['followers'] ?? 0); $g = (float)($in['growth'] ?? 0);
-    $gp = $cur - $g > 0 ? $g / ($cur - $g) * 100 : ($g > 0 ? 2 : 0);
-    $parts[] = ['growth', round(max(0, min(25, 12.5 + $gp / 2 * 12.5)), 1), 25, $gp];
-    // التفاعل: 15 = زي الفترة السابقة، 30 = ضعفها، 0 = صفر
-    $r = (float)($in['rate'] ?? 0); $rp = (float)($in['ratePrev'] ?? 0);
-    $er = $rp > 0 ? min(30, $r / $rp * 15) : ($r > 0 ? 22.5 : 0);
-    $parts[] = ['engagement', round(max(0, $er), 1), 30, $rp > 0 ? ($r - $rp) : null];
-    // الانتظام: منشورات في الأسبوع ÷ أفضل عدد (لو مش معروف: 3)
-    $ppw = (float)($in['postsPerWeek'] ?? 0); $best = (float)($in['bestFrequency'] ?? 0) ?: 3;
-    $parts[] = ['consistency', round(max(0, min(30, $ppw / $best * 30)), 1), 30, [$ppw, $best]];
-    // الاتصال: 15 لو كل الحسابات شغالة
-    $tot = max(1, (int)($in['accounts'] ?? 1)); $bad = (int)($in['needsReconnect'] ?? 0);
-    $parts[] = ['connection', round(15 * (1 - $bad / $tot), 1), 15, $bad];
-    $score = 0;
-    foreach ($parts as $p) $score += $p[1];
-    return ['score' => (int)round($score), 'parts' => $parts];
-}
-
-/** انحدار خطي بسيط: بيرجع [slope, intercept] أو null */
-function an_linreg(array $ys): ?array
-{
-    $n = count($ys);
-    if ($n < 2) return null;
-    $sx = $sy = $sxy = $sxx = 0;
-    foreach (array_values($ys) as $x => $y) { $sx += $x; $sy += $y; $sxy += $x * $y; $sxx += $x * $x; }
-    $den = $n * $sxx - $sx * $sx;
-    if ($den == 0) return null;
-    $m = ($n * $sxy - $sx * $sy) / $den;
-    return [$m, ($sy - $m * $sx) / $n];
+    // النمو: 12.5 = ثابت، 25 = نمو 2% أو أكثر، 0 = خسارة 2% أو أكثر
+    if (($in['growth'] ?? null) !== null && (float)($in['followers'] ?? 0) > 0) {
+        $cur = (float)$in['followers']; $g = (float)$in['growth'];
+        $gp = $cur - $g > 0 ? $g / ($cur - $g) * 100 : 2.0;
+        $parts[] = ['growth', round(max(0, min(25, 12.5 + $gp / 2 * 12.5)), 1), 25, $gp];
+    }
+    // التفاعل: 15 = مثل الفترة السابقة، 30 = ضعفها، 0 = صفر. بلا فترة سابقة: لا حكم
+    if (($in['rate'] ?? null) !== null && (float)($in['ratePrev'] ?? 0) > 0) {
+        $r = (float)$in['rate']; $rp = (float)$in['ratePrev'];
+        $parts[] = ['engagement', round(max(0, min(30, $r / $rp * 15)), 1), 30, $r - $rp];
+    }
+    // الانتظام: منشورات في الأسبوع ÷ أفضل عدد (لو غير معروف: 3)
+    if (($in['postsPerWeek'] ?? null) !== null) {
+        $ppw = (float)$in['postsPerWeek']; $best = (float)($in['bestFrequency'] ?? 0) ?: 3;
+        $parts[] = ['consistency', round(max(0, min(30, $ppw / $best * 30)), 1), 30, [$ppw, $best]];
+    }
+    // الاتصال: 15 لو كل الحسابات تعمل
+    $tot = (int)($in['accounts'] ?? 0); $bad = (int)($in['needsReconnect'] ?? 0);
+    if ($tot > 0) $parts[] = ['connection', round(15 * (1 - min($bad, $tot) / $tot), 1), 15, $bad];
+    $got = 0; $max = 0;
+    foreach ($parts as $p) { $got += $p[1]; $max += $p[2]; }
+    // أقل من نصف الدرجة متاح: لا نعرض رقمًا مضللًا
+    return ['score' => $max >= 50 ? (int)round($got / $max * 100) : null, 'max' => $max, 'parts' => $parts];
 }
 
 /** توقع المتابعين بعد $days يوم من نقاط follower-stats (null لو أقل من 7 نقط) */
 function an_follower_forecast(array $points, int $days = 30): ?array
 {
-    $ys = [];
-    $dates = [];
-    foreach ($points as $p) { $ys[] = (float)($p['followers'] ?? 0); $dates[] = substr((string)($p['date'] ?? ''), 0, 10); }
-    if (count($ys) < 7) return null;
-    $lr = an_linreg($ys);
-    if (!$lr) return null;
-    [$m, $b] = $lr;
+    // المحور السيني = عدد الأيام الفعلي منذ أول نقطة: الأيام الناقصة كانت تضاعف معدل النمو
+    $xs = []; $ys = []; $t0 = null;
+    foreach ($points as $p) {
+        $ts = strtotime(substr((string)($p['date'] ?? ''), 0, 10));
+        if (!$ts) continue;
+        $t0 = $t0 ?? $ts; $xs[] = ($ts - $t0) / 86400; $ys[] = (float)($p['followers'] ?? 0);
+    }
     $n = count($ys);
-    // المسافة بالأيام بين النقط (لو weekly مثلاً)
-    $span = max(1, (strtotime(end($dates)) - strtotime($dates[0])) / 86400 / max(1, $n - 1));
-    $steps = $days / $span;
-    $future = [];
-    for ($i = 1; $i <= (int)ceil($steps); $i++) $future[] = max(0, $m * ($n - 1 + $i) + $b);
-    return ['perDay' => $m / $span, 'value' => max(0, $m * ($n - 1 + $steps) + $b), 'fitted' => array_map(function ($x) use ($m, $b) { return $m * $x + $b; }, range(0, $n - 1)), 'future' => $future, 'last' => end($ys)];
+    if ($n < 7) return null;
+    $mx = array_sum($xs) / $n; $my = array_sum($ys) / $n; $num = 0; $den = 0;
+    foreach ($xs as $i => $x) { $num += ($x - $mx) * ($ys[$i] - $my); $den += ($x - $mx) ** 2; }
+    if ($den <= 0) return null;
+    $m = $num / $den; $last = end($ys);
+    // نبدأ من آخر عدد فعلي حتى لا يخالف التوقع العدد المعروض فوقه
+    return ['perDay' => $m, 'value' => max(0, $last + $m * $days), 'last' => $last];
 }
 
 /** الهاشتاجات من النص (عربي ولاتيني). صيغة لينكدإن {hashtag|\#|X} مدعومة */
@@ -673,9 +766,10 @@ function an_has_emoji(string $s): bool
 /** مجموعة من المنشورات: [count, avgImpressions, avgRate] */
 function an_group_stats(array $posts): array
 {
-    $n = count($posts); $imp = 0; $rate = 0;
-    foreach ($posts as $p) { $an = (array)($p['analytics'] ?? []); $imp += (float)($an['impressions'] ?? 0); $rate += (float)($an['engagementRate'] ?? 0); }
-    return [$n, $n ? $imp / $n : 0, $n ? $rate / $n : 0];
+    // منشور بلا أرقام بعد لا يُحسب صفرًا في متوسط المعدل
+    $n = count($posts); $imp = 0; $rate = 0; $k = 0;
+    foreach ($posts as $p) { $an = (array)($p['analytics'] ?? []); $imp += (float)($an['impressions'] ?? 0); $r = an_post_rate($an); if ($r !== null) { $rate += $r; $k++; } }
+    return [$n, $n ? $imp / $n : 0, $k ? $rate / $k : 0, $k];
 }
 
 /* ---------- وسوم المنشورات المحلية (جدول post_tags) ---------- */
@@ -711,9 +805,13 @@ function an_set_tags(string $postId, array $tags): void
 {
     $wid = (int)ws('id');
     $pdo = db();
+    $own = !$pdo->inTransaction(); if ($own) $pdo->beginTransaction(); // فشل الإضافة لا يمسح الوسوم القديمة
+    try {
     $pdo->prepare("DELETE FROM post_tags WHERE workspace_id = ? AND post_id = ?")->execute([$wid, $postId]);
     $ins = $pdo->prepare("INSERT IGNORE INTO post_tags (workspace_id, post_id, tag) VALUES (?, ?, ?)");
     foreach (array_slice(array_unique(array_filter(array_map('an_clean_tag', $tags))), 0, 10) as $t) $ins->execute([$wid, $postId, $t]);
+    if ($own) $pdo->commit();
+    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
 }
 
 /* ---------- نداءات المرحلة التانية ---------- */
@@ -762,6 +860,6 @@ function an_ga_social(Zernio $z, string $accountId, string $from, string $to): a
         'dateRanges' => [['startDate' => $from, 'endDate' => $to]],
         'dimensionFilter' => ['filter' => ['fieldName' => 'sessionDefaultChannelGroup', 'stringFilter' => ['matchType' => 'CONTAINS', 'value' => 'Social', 'caseSensitive' => false]]],
         'orderBys' => [['metric' => ['metricName' => 'sessions'], 'desc' => true]],
-        'limit' => 15,
+        'limit' => 250, // المجموع يُحسب من الصفوف: 15 صفًا كانت تنقص الإجمالي
     ]);
 }

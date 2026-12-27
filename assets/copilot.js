@@ -8,15 +8,19 @@
   var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   var loaded = false, busy = false, wide = store.get('cp-wide') === '1', lastField = null, ctrl = null, lastQ = '', stick = true;
   var SVG = function (d, c) { return '<svg class="' + (c || 'w-3.5 h-3.5') + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="' + d + '"/></svg>'; };
-  var IC = { copy: 'M8 8h11v11H8zM5 16V5h11', ins: 'M4 12h12M12 6l6 6-6 6M20 4v16', regen: 'M4 4v6h6M20 20v-6h-6M5.6 15a7 7 0 0012.3 2M18.4 9A7 7 0 006.1 7', up: 'M7 10v11H4V10zM7 10l4-7a2 2 0 012 2v4h6a2 2 0 012 2.3l-1.2 7A2 2 0 0117.8 21H7', down: 'M17 14V3h3v11zM17 14l-4 7a2 2 0 01-2-2v-4H5a2 2 0 01-2-2.3l1.2-7A2 2 0 016.2 3H17', send: 'M5 12h14M13 6l6 6-6 6', stop: 'M7 7h10v10H7z', mic: 'M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3' };
+  var IC = { copy: 'M8 8h11v11H8zM5 16V5h11', ins: 'M4 12h12M12 6l6 6-6 6M20 4v16', regen: 'M4 4v6h6M20 20v-6h-6M5.6 15a7 7 0 0012.3 2M18.4 9A7 7 0 006.1 7', send: 'M5 12h14M13 6l6 6-6 6', stop: 'M7 7h10v10H7z', mic: 'M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3' };
 
   // آخر خانة نص كان المستخدم فيها (عشان "إدراج في الخانة")
   document.addEventListener('focusin', function (e) { var t = e.target; if ((t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text')) && !panel.contains(t)) lastField = t; });
 
-  function post(data) {
+  function post(data, sig) {
     var fd = new FormData(); for (var k in data) fd.append(k, data[k]);
-    return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); });
+    return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() }, signal: sig }).then(asJson);
   }
+  // انتهاء الجلسة أو خطأ الخادم يعود صفحة HTML لا JSON: رسالة واضحة بدل فشل صامت
+  function asJson(r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return { error: C.err }; } }); }
+  function toast(m) { if (window.fxToast) fxToast(m, 'error'); }
+  function must(d) { if (d && d.error) throw new Error(d.error); return d || {}; }
   function pageText() {
     var m = (main || document.body).cloneNode(true);
     m.querySelectorAll('script,style,nav,#sidebar,dialog').forEach(function (x) { x.remove(); });
@@ -35,7 +39,7 @@
     ctrl = window.AbortController ? new AbortController() : null;
     return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() }, signal: ctrl ? ctrl.signal : undefined }).then(function (r) {
       var ct = r.headers.get('content-type') || '';
-      if (ct.indexOf('text/event-stream') < 0 || !r.body || !window.TextDecoder) return r.json();
+      if (ct.indexOf('text/event-stream') < 0 || !r.body || !window.TextDecoder) return asJson(r);
       var reader = r.body.getReader(), dec = new TextDecoder(), buf = '', final = null;
       function pump() {
         return reader.read().then(function (x) {
@@ -94,9 +98,9 @@
   function fill(box, d) {
     if (d.error) { box.className = box.className.replace('bg-ink-50 border-ink-200', 'bg-red-50 border-red-200'); box.innerHTML = '<p class="text-red-700"></p>'; box.firstChild.textContent = d.error; scroll(); return; }
     var text = d.csv != null ? d.csv : (d.text || '');
-    var btn = function (cls, ic, tip) { return '<button type="button" class="' + cls + ' w-7 h-7 rounded-lg flex items-center justify-center text-ink-400 hover:text-ink-900 hover:bg-ink-200/60 transition" title="' + tip + '">' + SVG(IC[ic]) + '</button>'; };
+    var btn = function (cls, ic, tip) { return '<button type="button" class="' + cls + ' w-7 h-7 rounded-lg flex items-center justify-center text-ink-400 hover:text-ink-900 hover:bg-ink-200/60 transition" title="' + tip + '" aria-label="' + tip + '">' + SVG(IC[ic]) + '</button>'; };
     box.innerHTML = '<div class="cp-md leading-relaxed space-y-2 break-words"></div>'
-      + '<div class="flex flex-wrap items-center gap-0.5 mt-2.5 pt-2 border-t border-ink-200/70">' + btn('cp-copy', 'copy', C.copy) + btn('cp-ins', 'ins', C.insert) + btn('cp-regen', 'regen', C.regen) + btn('cp-up', 'up', C.good) + btn('cp-down', 'down', C.bad)
+      + '<div class="flex flex-wrap items-center gap-0.5 mt-2.5 pt-2 border-t border-ink-200/70">' + btn('cp-copy', 'copy', C.copy) + btn('cp-ins', 'ins', C.insert) + btn('cp-regen', 'regen', C.regen)
       + '<span class="ms-auto text-[10px] text-ink-400" dir="ltr"></span></div>'
       + '<div class="cp-refine flex flex-wrap gap-1.5 mt-2"></div>';
     var md = box.querySelector('.cp-md');
@@ -106,10 +110,9 @@
       a.href = URL.createObjectURL(new Blob(['﻿' + d.csv], { type: 'text/csv;charset=utf-8' })); a.download = 'ai-posts.csv'; md.appendChild(a);
     } else md.innerHTML = d.html || '';
     box.querySelector('span[dir]').textContent = d.meta || '';
-    var cp = box.querySelector('.cp-copy'), ins = box.querySelector('.cp-ins'), rg = box.querySelector('.cp-regen'), q = box.dataset.q || lastQ;
-    cp.onclick = function () { navigator.clipboard && navigator.clipboard.writeText(text); cp.innerHTML = SVG('M5 12l5 5L20 7'); cp.classList.add('text-lime-600'); setTimeout(function () { cp.innerHTML = SVG(IC.copy); cp.classList.remove('text-lime-600'); }, 1200); };
-    if (q && C.chat) rg.onclick = function () { ask(q); }; else rg.remove();
-    ['cp-up', 'cp-down'].forEach(function (k) { var b = box.querySelector('.' + k); b.onclick = function () { box.querySelectorAll('.cp-up,.cp-down').forEach(function (x) { x.classList.remove('text-brand-600', 'bg-brand-50'); }); b.classList.add('text-brand-600', 'bg-brand-50'); }; });
+    var cp = box.querySelector('.cp-copy'), ins = box.querySelector('.cp-ins'), rg = box.querySelector('.cp-regen'), q = box.dataset.q || '', ql = box.dataset.l || '', ik = box.dataset.i || '';
+    cp.onclick = function () { if (!navigator.clipboard) { toast(C.err); return; } navigator.clipboard.writeText(text).then(function () { cp.innerHTML = SVG('M5 12l5 5L20 7'); cp.classList.add('text-lime-600'); setTimeout(function () { cp.innerHTML = SVG(IC.copy); cp.classList.remove('text-lime-600'); }, 1200); }, function () { toast(C.err); }); };
+    if (ik) rg.onclick = function () { insight(ik, box.dataset.x || null); }; else if (q && C.chat) rg.onclick = function () { ask(q, ql); }; else rg.remove();
     // اقتراحات تعديل سريعة على الرد
     var rf = box.querySelector('.cp-refine');
     if (C.chat && text && d.csv == null) (C.refine || []).forEach(function (r) {
@@ -134,15 +137,18 @@
   }
   function clearWelcome() { var w = thread.querySelector('.cp-welcome'); if (w) w.remove(); }
 
+  function draw(items) {
+    var last = null;
+    (items || []).forEach(function (h) {
+      if (h.role === 'user') { bubbleUser(h.html, !!h.label); last = h.label ? null : el('<div>' + h.html + '</div>').innerText; if (last) lastQ = last; }
+      else { var box = bubbleAI(); if (last) box.dataset.q = last; fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta }); }
+    });
+    if (!thread.children.length) welcome(); scroll(true);
+  }
   function load() {
     if (loaded) return; loaded = true;
-    post({ task: 'chat_log' }).then(function (d) {
-      (d.items || []).forEach(function (h) {
-        if (h.role === 'user') bubbleUser(h.html, !!h.label);
-        else { var box = bubbleAI(); fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta }); }
-      });
-      welcome(); scroll();
-    }).catch(welcome);
+    if (!C.chat) { welcome(); return; }
+    post({ task: 'chat_log' }).then(must).then(function (d) { if (!thread.children.length) draw(d.items); }).catch(function () { loaded = false; if (!thread.children.length) welcome(); }); // يعاد التحميل عند الفتح التالي
   }
   function setBusy(on) {
     busy = on;
@@ -154,7 +160,7 @@
     bubbleUser((label || q).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }).replace(/\n/g, '<br>'), !!label);
     lastQ = label ? lastQ : q;
     var box = bubbleAI(), withPage = document.getElementById('cp-page');
-    box.dataset.q = q;
+    box.dataset.q = q; if (label) box.dataset.l = label;
     var data = { task: 'chat', message: q, page_title: C.title };
     if (withPage && withPage.checked) data.page = pageText();
     streamInto(box, data).catch(function () { fill(box, { error: C.err }); })
@@ -171,13 +177,15 @@
       card.querySelector('.cp-run').onclick = function () { if (!ta.value.trim()) { ta.focus(); return; } card.remove(); insight(key, ta.value); };
       thread.appendChild(card); scroll(); ta.focus(); return;
     }
-    busy = true;
+    setBusy(true); stick = true;
     var lbl = document.createElement('span'); lbl.textContent = it.label;
     bubbleUser('<span class="inline-flex items-center gap-1.5 align-middle">' + it.icon + lbl.outerHTML + '</span>' + (extra ? '<div class="text-xs opacity-75 mt-1 line-clamp-2"></div>' : ''), true);
     if (extra) thread.lastChild.querySelector('.line-clamp-2').textContent = extra;
     var box = bubbleAI(), data = { task: 'insight', insight: key, text: extra || '' };
+    box.dataset.i = key; if (extra) box.dataset.x = extra;
     if (it.page) data.page = pageText();
-    (it.csv ? post(data).then(function (d) { fill(box, d); }) : streamInto(box, data)).catch(function () { fill(box, { error: C.err }); }).finally(function () { busy = false; });
+    if (it.csv && window.AbortController) ctrl = new AbortController();
+    (it.csv ? post(data, ctrl ? ctrl.signal : undefined).then(function (d) { fill(box, d); }) : streamInto(box, data)).catch(function (e) { fill(box, { error: e && e.name === 'AbortError' ? C.stopped : C.err }); }).finally(function () { setBusy(false); ctrl = null; });
   }
 
   function setOpen(on) {
@@ -210,25 +218,24 @@
     ov.innerHTML = '<div class="cp-hh"><b>' + (C.histT || '') + '</b><button type="button" data-hx>' + (C.histBack || '') + '</button></div><div class="cp-hl"><div class="nt-sk"></div><div class="nt-sk"></div></div>';
     panel.appendChild(ov);
     function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-    post({ task: 'chat_list' }).then(function (d) {
+    post({ task: 'chat_list' }).then(must).then(function (d) {
       var L = ov.querySelector('.cp-hl'), it = d.items || [];
-      L.innerHTML = it.length ? it.map(function (c) { return '<div class="cp-hi' + (c.cur ? ' on' : '') + '" data-hid="' + c.id + '"><span><b>' + esc(c.title) + '</b><small>' + esc(c.when) + ' · ' + c.n + '</small></span><button type="button" data-hdel="' + c.id + '" aria-label="delete">×</button></div>'; }).join('') : '<p class="cp-he">' + esc(C.histEmpty) + '</p>';
-    });
+      L.innerHTML = it.length ? it.map(function (c) { return '<div role="button" tabindex="0" class="cp-hi' + (c.cur ? ' on' : '') + '" data-hid="' + c.id + '"><span><b>' + esc(c.title) + '</b><small>' + esc(c.when) + ' · ' + c.n + '</small></span><button type="button" data-hdel="' + c.id + '" aria-label="' + esc(C.histDel) + '">×</button></div>'; }).join('') : '<p class="cp-he">' + esc(C.histEmpty) + '</p>';
+    }).catch(function (e) { ov.querySelector('.cp-hl').innerHTML = '<p class="cp-he">' + esc(e.message || C.err) + '</p>'; });
+    ov.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-hid]')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') { e.stopPropagation(); ov.remove(); hb.focus(); } });
     ov.addEventListener('click', function (e) {
       if (e.target.closest('[data-hx]')) return ov.remove();
       var del = e.target.closest('[data-hdel]');
-      if (del) { e.stopPropagation(); (window.fxAsk ? fxAsk(C.histDel, { danger: true }) : Promise.resolve(confirm(C.histDel))).then(function (ok) { if (!ok) return; var row = del.closest('.cp-hi'), wasCur = row.classList.contains('on'); post({ task: 'chat_del', id: del.dataset.hdel }); row.remove(); if (wasCur) { thread.innerHTML = ''; welcome(); } }); return; }
-      var row = e.target.closest('[data-hid]'); if (!row) return;
-      post({ task: 'chat_open', id: row.dataset.hid }).then(function (d) {
-        thread.innerHTML = ''; ov.remove();
-        (d.items || []).forEach(function (h) { if (h.role === 'user') bubbleUser(h.html, !!h.label); else { var box = bubbleAI(); fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta }); } });
-        if (!thread.children.length) welcome(); scroll(true);
-      });
+      if (del) { e.stopPropagation(); (window.fxAsk ? fxAsk(C.histDel, { danger: true }) : Promise.resolve(confirm(C.histDel))).then(function (ok) { if (!ok) return; var row = del.closest('.cp-hi'), wasCur = row.classList.contains('on'); post({ task: 'chat_del', id: del.dataset.hdel }).then(must).then(function () { row.remove(); if (wasCur) { thread.innerHTML = ''; welcome(); } }).catch(function (e) { toast(e.message || C.err); }); }); return; }
+      var row = e.target.closest('[data-hid]'); if (!row || busy) return;
+      post({ task: 'chat_open', id: row.dataset.hid }).then(must).then(function (d) {
+        thread.innerHTML = ''; ov.remove(); draw(d.items);
+      }).catch(function (e) { toast(e.message || C.err); });
     });
   };
   document.getElementById('cp-wide').onclick = function () { setWide(!wide); };
-  document.getElementById('cp-clear').onclick = function () { (window.fxAsk ? fxAsk(C.confirmClear, { danger: true }) : Promise.resolve(confirm(C.confirmClear))).then(function (ok) { if (!ok) return; post({ task: 'chat_clear' }); thread.innerHTML = ''; welcome(); });
-};
+  document.getElementById('cp-clear').onclick = function () { (window.fxAsk ? fxAsk(C.confirmClear, { danger: true }) : Promise.resolve(confirm(C.confirmClear))).then(function (ok) { if (!ok) return; if (ctrl) ctrl.abort(); post({ task: 'chat_clear' }).then(must).then(function () { thread.innerHTML = ''; lastQ = ''; welcome(); }).catch(function (e) { toast(e.message || C.err); }); });
+  };
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); setOpen(!isOpen()); }
     if (e.key === 'Escape' && isOpen() && !document.querySelector('dialog[open]')) setOpen(false);
@@ -292,6 +299,7 @@
       rec = new SR(); rec.lang = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-US'; rec.interimResults = true; rec.continuous = false;
       var base = input.value ? input.value + ' ' : '';
       rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; input.value = base + t; input.dispatchEvent(new Event('input')); };
+      rec.onerror = function (e) { if (e.error && e.error !== 'aborted' && e.error !== 'no-speech') toast(C.err); };
       rec.onend = function () { rec = null; mic.classList.remove('text-red-600', 'bg-red-50', 'animate-pulse'); input.focus(); };
       mic.classList.add('text-red-600', 'bg-red-50', 'animate-pulse'); rec.start();
     };
@@ -317,8 +325,8 @@
 
   setWide(wide);
   if (store.get('cp-open') === '1' && innerWidth >= 1024) setOpen(true);
-  // ?ask=… (من إضافة كروم): افتح المساعد وأرسل السؤال
+  // ?ask=… (من إضافة كروم): افتح المساعد واكتب السؤال. الإرسال بيد المستخدم، فالرابط قد يأتي من أي مكان والمساعد ينفّذ إجراءات
   (function () { var q = new URLSearchParams(location.search).get('ask'); if (!q) return; setOpen(true); var inp = document.getElementById('cp-input');
-    if (inp) { inp.value = q.slice(0, 2000); setTimeout(function () { if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true })); }, 400); }
+    if (inp) { inp.value = q.slice(0, 2000); inp.dispatchEvent(new Event('input')); inp.focus(); }
     try { var u = new URL(location.href); u.searchParams.delete('ask'); history.replaceState(null, '', u); } catch (e) {} })();
 })();

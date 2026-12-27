@@ -2,67 +2,85 @@
 /** تفاصيل حملة: المجموعات والإعلانات، رسم يومي، تعديل الميزانية، إيقاف/تشغيل */
 $err = null;
 $z = zernio_or_null($err);
-$cid = (string)($_GET['id'] ?? '');
-$pf = (string)($_GET['pf'] ?? '');
+$cid = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
+$pf = is_string($_GET['pf'] ?? null) ? $_GET['pf'] : '';
+$ret = is_string($_GET['ret'] ?? null) ? $_GET['ret'] : '';
+$retOk = (bool)preg_match('~^(/?index\.php)?\?p=(ads|ad_builder)(&[^\s/\\\\]*)?$~', $ret); // قائمة الحملات بمرشحاتها فقط، لا أي رابط آخر
 if ($pf !== '' && !in_array($pf, ads_campaign_platforms(), true)) $pf = '';
 $range = (string)($_GET['r'] ?? '30');
 if (!isset(ads_date_presets()[$range])) $range = '30';
-$back = url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $range]));
+$back = url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $range, 'ret' => $retOk ? $ret : null]));
 
 if ($cid === '') {
-    redirect(url('ads'));
+    redirect(url('ad_builder'));
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$z && getenv('UI_FIXTURES')) { header('Content-Type: application/json'); echo '{"ok":true,"msg":"fixture"}'; exit; }
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
-    $ajax = !empty($_POST['ajax']); $res = ['error', t('طلب غير صحيح.')];
-    $say = function (string $k, string $m) use (&$res, $ajax) { $res = [$k, $m]; if (!$ajax) flash($k, $m); };
-    if (($_POST['return'] ?? '') === 'ads') $back = url('ads', ['r' => $range]);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $ajax = !empty($_POST['ajax']); $out = ['ok' => false, 'msg' => t('طلب غير صحيح.')];
+    $say = function (bool $ok, string $m, array $more = []) use (&$out, $ajax) { $out = ['ok' => $ok, 'msg' => $m] + $more; if (!$ajax) flash($ok ? 'success' : 'error', $m); };
     $action = (string)($_POST['action'] ?? '');
-    $platform = (string)($_POST['platform'] ?? $pf);
-    $to = ($_POST['to'] ?? '') === 'active' ? 'active' : 'paused';
-    $needsOwner = ($action === 'budget') || (in_array($action, ['campaign_status', 'adset_status', 'ad_status'], true) && $to === 'active');
+    $toS = in_array($_POST['to'] ?? '', ['active', 'paused'], true) ? $_POST['to'] : '';
+    $kid = $_SESSION['ads_kids_' . (int)ws('id')][$cid] ?? ['s' => [], 'a' => []]; // مجموعات الحملة وإعلاناتها كما عُرضت لهذا العضو
     try {
-        if (!in_array($platform, ads_campaign_platforms(), true)) {
-            $say('error', t('بيانات الحملة ناقصة.'));
-        } elseif (($needsOwner || in_array($action, ['campaign_status', 'adset_status', 'ad_status'], true)) && !can('ads.spend')) { // الإيقاف كمان بيأثر على الحملة
-            $say('error', $needsOwner ? t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.') : t('تشغيل الحملات وإيقافها متاح لمن لديه صلاحية الإنفاق.'));
-        } elseif ($needsOwner && empty($_POST['confirm_spend'])) {
-            $say('error', t('لازم تعلّم على خانة التأكيد الأول.'));
+        $k = null; $sid = (string)($_POST['adset_id'] ?? ''); $aid = (string)($_POST['ad_id'] ?? '');
+        if (!$z) {
+            $say(false, $err ?: t('خدمة الربط غير متاحة الآن.'));
+        } elseif (!in_array($action, ['campaign_status', 'adset_status', 'ad_status', 'budget'], true) || ($action !== 'budget' && $toS === '')) {
+            $say(false, t('طلب غير صحيح.'));
+        } elseif (!can('ads.spend')) { // الإيقاف أيضًا يغيّر الحملة
+            $say(false, t('تشغيل الحملات وإيقافها وتعديل ميزانيتها يتطلب صلاحية إدارة الإنفاق الإعلاني.'));
+        } elseif (($action === 'budget' || $toS === 'active') && empty($_POST['confirm_spend'])) {
+            $say(false, t('أكّد موافقتك على الإنفاق أولًا.'));
+        } elseif (!($k = ads_known($z, $cid, $pf))) {
+            $say(false, t('هذه الحملة غير متاحة لك.'));
+        } elseif (($action === 'adset_status' || ($action === 'budget' && $sid !== '')) && !isset($kid['s'][$sid])) {
+            $say(false, t('هذه المجموعة ليست ضمن الحملة المعروضة. حدّث الصفحة.')); // معرّف فارغ كان يُطبَّق على الحملة كلها
+        } elseif ($action === 'ad_status' && !isset($kid['a'][$aid])) {
+            $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
         } elseif ($action === 'campaign_status') {
-            $r = ads_set_campaign_status($z, $cid, $platform, $to);
-            log_activity('ads.campaign_' . $to, $cid);
-            $say('success', !empty($r['skipped']) ? t('الحملة كانت أصلاً في الحالة دي.') : ($to === 'active' ? t('تم تشغيل الحملة.') : t('تم إيقاف الحملة.')));
+            $r = ads_set_campaign_status($z, $cid, $k['p'], $toS);
+            log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')');
+            $say(true, !empty($r['skipped']) ? t('الحملة في هذه الحالة أصلًا.') : ($toS === 'active' ? t('تم تشغيل الحملة.') : t('تم إيقاف الحملة.')));
         } elseif ($action === 'adset_status') {
-            $sid = (string)($_POST['adset_id'] ?? '');
-            ads_set_adset_status($z, $sid, $platform, $to);
-            log_activity('ads.adset_' . $to, $sid);
-            $say('success', $to === 'active' ? t('تم تشغيل المجموعة.') : t('تم إيقاف المجموعة.'));
+            $r = ads_set_adset_status($z, $sid, $k['p'], $toS);
+            log_activity('ads.adset_' . $toS, $k['n'] . ' / ' . $kid['s'][$sid]['n'] . ' (' . $sid . ')');
+            $say(true, !empty($r['skipped']) ? t('المجموعة في هذه الحالة أصلًا.') : ($toS === 'active' ? t('تم تشغيل المجموعة.') : t('تم إيقاف المجموعة.')));
         } elseif ($action === 'ad_status') {
-            $aid = (string)($_POST['ad_id'] ?? '');
-            $r = ads_set_ad_status($z, $aid, $to);
-            log_activity('ads.ad_' . $to, $aid);
-            $say('success', !empty($r['skipped']) ? ($r['message'] ?? t('الإعلان كان أصلاً في الحالة دي.')) : ($to === 'active' ? t('تم تشغيل الإعلان.') : t('تم إيقاف الإعلان.')));
-        } elseif ($action === 'budget') {
-            $amount = (float)str_replace(',', '.', (string)($_POST['amount'] ?? ''));
-            $type = ($_POST['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily';
-            $sid = (string)($_POST['adset_id'] ?? '');
-            if ($amount <= 0) {
-                $say('error', t('اكتب ميزانية أكبر من صفر.'));
-            } else {
-                if ($sid !== '') {
-                    ads_update_adset_budget($z, $sid, $platform, $amount, $type);
-                } else {
-                    ads_update_campaign_budget($z, $cid, $platform, $amount, $type);
+            $r = ads_set_ad_status($z, $aid, $toS);
+            log_activity('ads.ad_' . $toS, $k['n'] . ' / ' . $kid['a'][$aid] . ' (' . $aid . ')');
+            $say(true, !empty($r['skipped']) ? t('الإعلان في هذه الحالة أصلًا.') : ($toS === 'active' ? t('تم تشغيل الإعلان.') : t('تم إيقاف الإعلان.')));
+        } else {
+            $why = null; $amount = ads_amount($_POST['amount'] ?? '', $k['c'], $why); $type = ($_POST['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily';
+            // تعديلان في اللحظة نفسها (أو نقل ميزانية): الثاني ينتظر الأول ثم يقارن بنتيجته. القفل يُفك مع نهاية الطلب
+            if (!ai_lock('adtransfer', (int)ws('id'), 20)) throw new RuntimeException(t('تعديل آخر للميزانية قيد التنفيذ الآن. انتظر لحظات ثم راجعها.'));
+            // المقارنة بميزانية المنصة الآن: قد يكون زميل غيّرها بعد فتح الصفحة
+            $moved = '';
+            try {
+                [$lf, $lt] = ads_date_range('7'); $lc = $amount === null ? null : ads_fresh($z, function () use ($z, $cid, $k, $lf, $lt) { return ads_campaign_tree($z, $cid, $lf, $lt, $k['p'] ?: null); });
+                if ($lc) {
+                    ads_remember([$lc + ['platformCampaignId' => $cid]]); $seen = $sid !== '' ? $kid['s'][$sid] : $k; $k = ads_known($z, $cid, $pf) ?: $k;
+                    foreach ($lc['adSets'] ?? [] as $x) if ($sid !== '' && (string)($x['platformAdSetId'] ?? '') === $sid) { $xb = $x['adSetBudget'] ?? $x['budget'] ?? []; $kid['s'][$sid] = ['b' => (float)($xb['amount'] ?? 0), 'bt' => (string)($xb['type'] ?? 'daily')] + $kid['s'][$sid]; }
+                    $nowB = $sid !== '' ? $kid['s'][$sid] : $k;
+                    if (abs((float)$nowB['b'] - (float)$seen['b']) >= 0.005 || $nowB['bt'] !== $seen['bt']) $moved = t('تغيّرت الميزانية بعد أن فتحت الصفحة، وهي الآن %s. ستصبح %s.', ads_budget_text(['amount' => $nowB['b'], 'type' => $nowB['bt']], $k['c']), ads_budget_text(['amount' => $amount, 'type' => $type], $k['c']));
                 }
-                log_activity('ads.budget', ($sid ?: $cid) . ' ' . $type . ' ' . $amount);
-                $say('success', t('تم تعديل الميزانية.'));
+            } catch (ZernioException $e) { /* تعذّرت القراءة: نقارن بآخر ما عُرض */ }
+            $old = $sid !== '' ? $kid['s'][$sid] : $k; $big = $amount === null ? '' : ads_big_change((float)$old['b'], (string)$old['bt'], $amount, $type, $k['c']);
+            if ($amount === null) $say(false, (string)$why);
+            elseif ($sid === '' && !$k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى المجموعات. عدّلها من المجموعة.'));
+            elseif ($sid !== '' && $k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى الحملة. عدّلها من أعلى الصفحة.'));
+            elseif (($big !== '' || $moved !== '') && empty($_POST['confirm_big'])) $say(false, trim($moved . ' ' . $big), ['need' => 'big']);
+            else {
+                if ($sid !== '') { ads_update_adset_budget($z, $sid, $k['p'], $amount, $type); $_SESSION['ads_kids_' . (int)ws('id')][$cid]['s'][$sid] = ['b' => $amount, 'bt' => $type, 'n' => $old['n']]; }
+                else { ads_update_campaign_budget($z, $cid, $k['p'], $amount, $type); ads_known_budget($cid, $amount, $type); }
+                log_activity('ads.budget', $k['n'] . ($sid !== '' ? ' / ' . $old['n'] : '') . ' (' . ($sid ?: $cid) . '): ' . ads_money($old['b'], $k['c']) . ' ' . $old['bt'] . ' => ' . ads_money($amount, $k['c']) . ' ' . $type);
+                $say(true, t('أصبحت الميزانية %s.', ads_budget_text(['amount' => $amount, 'type' => $type], $k['c'])), ['amount' => $amount, 'type' => $type]);
             }
         }
-    } catch (ZernioException $ex) {
-        $say('error', $ex->getMessage());
+    } catch (ZernioException | RuntimeException $ex) {
+        $say(false, ads_err($ex, true));
     }
-    if ($ajax) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => $res[0] === 'success', 'msg' => $res[1]], JSON_UNESCAPED_UNICODE); exit; }
+    if ($ajax) { header('Content-Type: application/json; charset=utf-8'); echo json_encode($out, JSON_UNESCAPED_UNICODE); exit; }
     redirect($back);
 }
 
@@ -76,67 +94,76 @@ if ($fx && is_file($fx)) {
     try {
         $camp = ads_campaign_tree($z, $cid, $from, $to, $pf ?: null);
     } catch (ZernioException $ex) {
-        $apiError = $ex->getMessage();
+        $apiError = ads_err($ex);
     }
 }
+if ($camp) {
+    $camp += ['platformCampaignId' => $cid]; $al = $z ? ads_allowed_ids($z) : null;
+    if ($al !== null && !in_array((string)($camp['platformAdAccountId'] ?? ''), $al, true)) $camp = null; // حساب غير مسموح لهذا العضو
+}
+if ($camp) {
+    ads_remember([$camp]); $kid = ['s' => [], 'a' => []];
+    foreach ($camp['adSets'] ?? [] as $x) {
+        $xb = $x['adSetBudget'] ?? $x['budget'] ?? []; $xid = (string)($x['platformAdSetId'] ?? '');
+        if ($xid !== '') $kid['s'][$xid] = ['b' => (float)($xb['amount'] ?? 0), 'bt' => (string)($xb['type'] ?? 'daily'), 'n' => mb_substr((string)($x['adSetName'] ?? ''), 0, 80)];
+        foreach ($x['ads'] ?? [] as $xa) if (!empty($xa['_id'])) $kid['a'][(string)$xa['_id']] = mb_substr((string)($xa['name'] ?? ''), 0, 80);
+    }
+    $kk = 'ads_kids_' . (int)ws('id'); $all = (array)($_SESSION[$kk] ?? []); unset($all[$cid]); $all[$cid] = $kid; $_SESSION[$kk] = array_slice($all, -15, null, true);
+}
 
-render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $camp, $cid, $pf, $range, $from, $to) {
+render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $camp, $cid, $pf, $range, $from, $to, $ret, $retOk) {
     if (!$z && !getenv('UI_FIXTURES')) { no_api_box(); return; }
-    // رابط الرجوع يحافظ على فلاتر القائمة اللي المستخدم كان فيها (ret)، بشرط إنه رابط قائمة حملات محلّي آمن
-    $ret = (string)($_GET['ret'] ?? '');
-    $back = (preg_match('~^index\.php\?p=ads(&|$)~', $ret) && strpos($ret, '//') === false) ? $ret : url('ads', ['r' => $range]);
+    $back = $retOk ? $ret : url('ad_builder', ['r' => $range]);
+    $safe = function ($u) { return is_string($u) && preg_match('~^https?://~i', $u) ? $u : ''; }; // روابط المنصة لا تُستعمل إلا إن كانت http(s)
+    $issue = function ($x) { if (is_string($x) && ($j = json_decode($x, true)) && is_array($j)) $x = $j; if (is_string($x)) return $x; if (!is_array($x)) return ''; foreach (['error_summary', 'error_message', 'message', 'summary', 'reason'] as $k) if (!empty($x[$k]) && is_string($x[$k])) return $x[$k]; $v = array_filter($x, 'is_string'); return $v ? implode(' · ', array_slice($v, 0, 4)) : t('رفضت المنصة الإعلان دون ذكر سبب. راجعه في مدير الإعلانات.'); };
     $cname = (string)($camp['campaignName'] ?? $cid); ?>
     <div class="acp space-y-5">
-      <nav class="flex items-center gap-1.5 text-sm" aria-label="breadcrumb">
-        <a href="<?= e($back) ?>" class="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-ink-100 text-ink-700 font-medium hover:bg-ink-200 transition"><?= ui_icon('chevron-right', 'w-4 h-4') ?><?= e(t('الحملات')) ?></a>
-        <?= ui_icon('chevron-left', 'w-4 h-4 text-ink-300') ?>
+      <nav class="flex items-center gap-1.5 text-sm" aria-label="<?= e(t('مسار الصفحة')) ?>">
+        <a href="<?= e($back) ?>" class="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-ink-100 text-ink-700 font-medium hover:bg-ink-200 transition"><?= ui_icon(is_rtl() ? 'chevron-right' : 'chevron-left', 'w-4 h-4') ?><?= e(t('الحملات')) ?></a>
+        <span class="text-ink-400" aria-hidden="true">/</span>
         <span class="text-ink-900 font-semibold truncate max-w-[50vw]" dir="auto"><?= e($cname) ?></span>
       </nav>
       <?php if ($apiError) error_box($apiError); ?>
-      <?php if (!$camp && !$apiError): ?><div class="card p-10 text-center text-ink-500 text-sm"><?= e(t('الحملة دي مش موجودة أو مالهاش بيانات في الفترة دي.')) ?></div><?php endif; ?>
+      <?php if (!$camp && !$apiError): ?><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('megaphone', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('لا توجد بيانات لهذه الحملة')) ?></div><div class="ds-state-text"><?= e(t('قد تكون حُذفت، أو ليست ضمن حساباتك، أو لا أرقام لها في الفترة %s.', ads_period_text($from, $to))) ?></div>
+        <div class="mt-3 flex flex-wrap justify-center gap-2"><?php if ($range !== '90'): ?><a class="btn-ghost" href="<?= e(url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => '90', 'ret' => $retOk ? $ret : null]))) ?>"><?= e(t('جرّب آخر 90 يومًا')) ?></a><?php endif; ?><a class="btn-primary" href="<?= e($back) ?>"><?= e(t('العودة إلى الحملات')) ?></a></div></div><?php endif; ?>
       <?php if ($camp):
         $platform = (string)($camp['platform'] ?? $pf); $cur = (string)($camp['currency'] ?? ''); $cBudget = $camp['campaignBudget'] ?? null;
         $isCbo = ($camp['budgetLevel'] ?? '') === 'campaign' || $cBudget; $pi = platform_icons()[$platform] ?? null;
-        $sets = array_map(function ($set) {
+        $sets = array_map(function ($set) use ($safe, $issue) {
             return ['id' => (string)($set['platformAdSetId'] ?? ''), 'name' => (string)($set['adSetName'] ?? ''), 'status' => (string)($set['status'] ?? ''), 'budget' => $set['adSetBudget'] ?? $set['budget'] ?? null, 'm' => $set['metrics'] ?? [],
-                'ads' => array_map(function ($ad) { $cr = $ad['creative'] ?? [];
+                'ads' => array_map(function ($ad) use ($safe, $issue) { $cr = $ad['creative'] ?? [];
                     return ['id' => (string)($ad['_id'] ?? ''), 'name' => (string)($ad['name'] ?? ''), 'status' => (string)($ad['status'] ?? ''), 'm' => $ad['metrics'] ?? [],
-                        'img' => (string)($cr['thumbnailUrl'] ?? $cr['imageUrl'] ?? ($cr['mediaUrls'][0] ?? '')), 'head' => (string)($cr['headline'] ?? ''), 'body' => (string)($cr['body'] ?? ''), 'link' => (string)($cr['linkUrl'] ?? ''),
-                        'post' => (string)($cr['instagramPermalinkUrl'] ?? ''), 'cta' => (string)($cr['callToActionType'] ?? ''), 'video' => !empty($cr['videoId']) || !empty($cr['videoUrl']),
-                        'reject' => empty($ad['rejectionReason']) ? '' : (is_string($ad['rejectionReason']) ? $ad['rejectionReason'] : json_encode($ad['rejectionReason'], JSON_UNESCAPED_UNICODE))]; }, $set['ads'] ?? [])];
+                        'img' => $safe($cr['thumbnailUrl'] ?? $cr['imageUrl'] ?? ($cr['mediaUrls'][0] ?? '')), 'head' => (string)($cr['headline'] ?? ''), 'body' => (string)($cr['body'] ?? ''), 'link' => $safe($cr['linkUrl'] ?? ''),
+                        'post' => $safe($cr['instagramPermalinkUrl'] ?? ''), 'cta' => (string)($cr['callToActionType'] ?? ''), 'video' => !empty($cr['videoId']) || !empty($cr['videoUrl']),
+                        'reject' => empty($ad['rejectionReason']) ? '' : $issue($ad['rejectionReason'])]; }, $set['ads'] ?? [])];
         }, $camp['adSets'] ?? []); ?>
-      <section class="acp-hero">
-        <div class="acp-hero-bg" aria-hidden="true"></div>
-        <div class="relative flex flex-wrap items-start gap-4">
-          <span class="acp-pf"<?= $pi ? ' style="background:' . e($pi[0]) . '"' : '' ?>><?php if ($pi): ?><svg viewBox="0 0 24 24" class="w-7 h-7" fill="#fff"><path d="<?= e($pi[1]) ?>"/></svg><?php else: ?><?= ui_icon('megaphone', 'w-7 h-7') ?><?php endif; ?></span>
+      <?php $obj = ['OUTCOME_TRAFFIC' => t('الزيارات'), 'OUTCOME_LEADS' => t('العملاء المحتملون'), 'OUTCOME_SALES' => t('المبيعات'), 'OUTCOME_ENGAGEMENT' => t('التفاعل'), 'OUTCOME_AWARENESS' => t('الوعي بالعلامة'), 'OUTCOME_APP_PROMOTION' => t('التطبيقات'), 'LEAD_GENERATION' => t('العملاء المحتملون'), 'WEBSITE_VISIT' => t('الزيارات'), 'WEBSITE_CONVERSION' => t('التحويلات'), 'WEBSITE_VISITS' => t('الزيارات'), 'WEBSITE_CONVERSIONS' => t('التحويلات'), 'BRAND_AWARENESS' => t('الوعي بالعلامة'), 'ENGAGEMENT' => t('التفاعل'), 'VIDEO_VIEWS' => t('مشاهدات الفيديو'), 'VIDEO_VIEW' => t('مشاهدات الفيديو'), 'TRAFFIC' => t('الزيارات'), 'CONVERSIONS' => t('التحويلات'), 'REACH' => t('الوصول')];
+        $o = strtoupper((string)($camp['platformObjective'] ?? '')); ?>
+      <section class="card p-5 acp-top">
+        <div class="ui-head !mb-0">
+          <span class="acp-pf"<?= $pi ? ' style="background:' . e($pi[0]) . '"' : '' ?>><?php if ($pi): ?><svg viewBox="0 0 24 24" class="w-7 h-7" fill="#fff" aria-hidden="true"><path d="<?= e($pi[1]) ?>"/></svg><?php else: ?><?= ui_icon('megaphone', 'w-7 h-7') ?><?php endif; ?></span>
           <div class="min-w-0 flex-1">
-            <h2 class="text-2xl font-black text-[#fff] leading-tight" dir="auto"><?= e($camp['campaignName'] ?? $cid) ?></h2>
-            <div class="flex flex-wrap items-center gap-1.5 mt-2">
-              <span class="acp-chip"><?= e(ads_platform_label($platform)) ?></span>
-              <?php if (!empty($camp['platformAdAccountName'] ?? $camp['platformAdAccountId'] ?? '')): ?><span class="acp-chip"><?= ui_icon('building', 'w-3.5 h-3.5') ?><?= e($camp['platformAdAccountName'] ?? $camp['platformAdAccountId']) ?></span><?php endif; ?>
-              <?php if (!empty($camp['platformObjective'])): ?><span class="acp-chip"><?= ui_icon('target', 'w-3.5 h-3.5') ?><span data-obj="<?= e($camp['platformObjective']) ?>"><?= e($camp['platformObjective']) ?></span></span><?php endif; ?>
-            </div>
+            <h2 dir="auto" id="acp-name"><?= e($cname) ?></h2>
+            <p><?= e(implode(' · ', array_filter([ads_platform_label($platform), (string)($camp['platformAdAccountName'] ?? $camp['platformAdAccountId'] ?? ''), $o !== '' ? t('الهدف: %s', $obj[$o] ?? ucfirst(strtolower(str_replace(['OUTCOME_', '_'], ['', ' '], $o)))) : '']))) ?></p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" class="acp-budget" data-budget="" title="<?= e(t('تعديل الميزانية')) ?>"></button>
             <button type="button" class="acp-sw big" data-sw="campaign_status" data-id="" role="switch"></button>
           </div>
         </div>
-        <div class="relative mt-4" id="acp-pace"></div>
-        <?php foreach ($camp['campaignIssuesInfo'] ?? [] as $iss): ?><div class="relative mt-3 rounded-xl bg-[#7f1d1d]/60 p-3 text-sm text-[#fff]"><?= e($iss['error_summary'] ?? $iss['error_message'] ?? json_encode($iss)) ?></div><?php endforeach; ?>
+        <div class="mt-4" id="acp-pace"></div>
+        <?php foreach ($camp['campaignIssuesInfo'] ?? [] as $iss): if (($it = $issue($iss)) === '') continue; ?><div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert"><?= e($it) ?></div><?php endforeach; ?>
       </section>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="acp-seg"><?php foreach (ads_date_presets() as $k => $v): ?><a href="<?= e(url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $k, 'ret' => $ret], function ($x) { return $x !== '' && $x !== null; }))) ?>" class="<?= (string)$k === $range ? 'on' : '' ?>"><?= e($v) ?></a><?php endforeach; ?></div>
-        <span class="text-xs text-ink-500 tabular-nums" dir="ltr"><?= e($from . ' → ' . $to) ?></span>
-      </div>
+      <nav class="ui-tabs !mb-0" aria-label="<?= e(t('الفترة')) ?>"><?php foreach (ads_date_presets() as $k => $v): ?><a href="<?= e(url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $k, 'ret' => $retOk ? $ret : null]))) ?>" <?= (string)$k === $range ? 'aria-current="page"' : '' ?>><?= e($v) ?></a><?php endforeach; ?></nav>
+      <p class="text-xs text-ink-500"><?= e(ads_period_text($from, $to)) ?></p>
 
-      <div id="acp-kpi" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      <div id="acp-kpi" class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-live="off"></div>
 
       <div class="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
         <section class="card p-5">
-          <div class="flex flex-wrap items-center gap-2 mb-3"><b class="text-ink-900"><?= e(t('الأداء يوم بيوم')) ?></b><div id="acp-mt" class="acp-seg ms-auto !p-0.5"></div></div>
-          <div id="acp-chart" class="h-64"></div>
+          <div class="flex flex-wrap items-center gap-2 mb-3"><b class="text-ink-900"><?= e(t('الأداء اليومي')) ?></b><div id="acp-mt" class="acp-seg ms-auto !p-0.5"></div></div>
+          <div id="acp-chart" class="h-64" role="img" aria-label="<?= e(t('الأداء اليومي')) ?>"></div>
         </section>
         <section class="card p-5"><b class="block text-ink-900 mb-3"><?= e(t('القمع')) ?></b><div id="acp-funnel" class="space-y-2"></div></section>
       </div>
@@ -147,32 +174,32 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
         <div class="flex flex-wrap items-center gap-2">
           <h3 class="font-black text-lg text-ink-900 me-auto"><?= e(t('المجموعات والإعلانات')) ?></h3>
           <div id="acp-fst" class="acp-seg !p-0.5"></div>
-          <select id="acp-sort" class="input !mt-0 !py-1.5 !h-9 text-sm !w-auto"><option value="spend"><?= e(t('الأعلى صرفًا')) ?></option><option value="ctr"><?= e(t('أعلى نسبة ضغط')) ?></option><option value="clicks"><?= e(t('الأكتر ضغطات')) ?></option><option value="cpc"><?= e(t('الأرخص ضغطة')) ?></option></select>
-          <label class="mk-search !w-56"><?= ui_icon('search') ?><input type="search" id="acp-q" placeholder="<?= e(t('ابحث في الإعلانات...')) ?>"><kbd>/</kbd></label>
+          <select id="acp-sort" aria-label="<?= e(t('ترتيب الإعلانات')) ?>" class="input !mt-0 !py-1.5 !h-9 text-sm !w-auto"><option value="spend"><?= e(t('الأعلى صرفًا')) ?></option><option value="ctr"><?= e(t('أعلى نسبة ضغط')) ?></option><option value="clicks"><?= e(t('الأكتر ضغطات')) ?></option><option value="cpc"><?= e(t('الأرخص ضغطة')) ?></option></select>
+          <label class="mk-search !w-56"><?= ui_icon('search') ?><input type="search" id="acp-q" aria-label="<?= e(t('ابحث في الإعلانات')) ?>" placeholder="<?= e(t('ابحث في الإعلانات...')) ?>"><kbd>/</kbd></label>
         </div>
         <div id="acp-sets" class="space-y-3"></div>
       </section>
     </div>
 
-    <dialog id="acp-pop" class="acp-pop"></dialog>
-    <dialog id="acp-prev" class="mk-dlg !w-[min(820px,96vw)] !p-0"></dialog>
-    <script>window.ACP = <?= json_encode(['csrf' => csrf_token(), 'url' => url('ad_campaign', ['id' => $cid, 'pf' => $pf, 'r' => $range]), 'back' => $back, 'platform' => $platform, 'cur' => $cur, 'cbo' => (bool)$isCbo,
+    <dialog id="acp-pop" class="acp-pop" aria-label="<?= e(t('تعديل الحملة')) ?>"></dialog>
+    <dialog id="acp-prev" aria-label="<?= e(t('معاينة الإعلان')) ?>" class="mk-dlg !w-[min(820px,96vw)] !p-0"></dialog>
+    <script>window.ACP = <?= json_encode(['csrf' => csrf_token(), 'url' => url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $range])), 'back' => $back, 'platform' => $platform, 'cur' => $cur, 'cbo' => (bool)$isCbo,
         'budget' => $cBudget, 'status' => (string)($camp['status'] ?? ''), 'm' => $camp['metrics'] ?? [], 'daily' => $camp['daily'] ?? [], 'sets' => $sets, 'spend' => can('ads.spend'), 'acc' => (string)($camp['platformAdAccountName'] ?? ''),
         'days' => max(1, (int)round((strtotime($to) - strtotime($from)) / 86400) + 1),
         'T' => ['active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'ended' => t('انتهت'), 'all' => t('الكل'),
           'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'reach' => t('الوصول'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpm' => t('تكلفة الألف ظهور'), 'cpr' => t('تكلفة النتيجة'), 'freq' => t('التكرار'),
           'daily' => t('يومي'), 'lifetime' => t('إجمالي'), 'perDay' => t('/يوم'), 'byAdsets' => t('على مستوى المجموعات'), 'noBudget' => t('من غير ميزانية'),
           'pace' => t('متوسط الصرف اليومي %s من ميزانية %s'), 'paceLife' => t('اتصرف %s من %s'), 'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'),
-          'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'), 'ownerOnly' => t('التشغيل وتعديل الميزانية لصاحب الشركة بس.'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'),
+          'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'), 'ownerOnly' => t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.'), 'unknown' => t('حالة غير معروفة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'eng' => t('التفاعلات'), 'conv' => t('التحويلات'), 'cpe' => t('تكلفة التفاعل'), 'noData' => t('لا توجد أرقام في هذه الفترة.'), 'close' => t('إغلاق'), 'fold' => t('طي المجموعة'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'),
           'budgetT' => t('تعديل الميزانية'), 'budgetOk' => t('راجعت المبلغ الجديد وموافق إنه ممكن يزوّد الصرف.'), 'delta' => t('%s عن الحالية'), 'perMonth' => t('≈ %s في الشهر'), 'now' => t('الحالية: %s'),
           'ads' => t('%s إعلان'), 'share' => t('%s من صرف الحملة'), 'best' => t('الأفضل'), 'worst' => t('الأضعف'), 'noAds' => t('مفيش إعلانات مطابقة'), 'noSets' => t('مفيش مجموعات.'), 'preview' => t('معاينة'),
           'sponsored' => t('ممول'), 'learn' => t('اعرف أكتر'), 'open' => t('افتح الرابط'), 'post' => t('المنشور'), 'reject' => t('سبب الرفض'), 'video' => t('فيديو'),
-          'insT' => t('ملاحظات على الحملة'), 'iBest' => t('«%s» أعلى نسبة نقر (%s). ادعمه بميزانية أكبر.'), 'iWorst' => t('«%s» صرف %s ونسبة النقر %s بس. وقفه ووفّر الفلوس.'), 'iRej' => t('%s إعلان مرفوض محتاج تعديل.'),
+          'insT' => t('ملاحظات على الحملة'), 'iBest' => t('«%s» صاحب أعلى نسبة نقر (%s). قارن تكلفة نتيجته قبل زيادة ميزانيته.'), 'iWorst' => t('«%s» صرف %s ونسبة النقر %s بس. وقفه ووفّر الفلوس.'), 'iRej' => t('%s إعلان مرفوض محتاج تعديل.'),
           'iConc' => t('«%s» واخدة %s من الصرف. وزّع على مجموعات تانية عشان تقارن.'), 'iLowCtr' => t('نسبة النقر %s أقل من 1%%. جرّب صورة أو عنوان أقوى.'), 'iPace' => t('الصرف ماشي أقل من الميزانية (%s). ممكن الجمهور ضيق.'),
           'doPause' => t('وقّفه'), 'doView' => t('شوفه'), 'doBudget' => t('زوّد الميزانية'), 'saved' => t('اتحفظ ✓'), 'pausedMsg' => t('اتوقف ✓'), 'err' => t('حصلت مشكلة.'), 'loading' => t('جاري التنفيذ…'),
           'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الإعلانات'), 'kBack' => t('رجوع للحملات'), 'kMetric' => t('غيّر مقياس الرسم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <?php endif; ?>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
     <script src="assets/ui-ad_campaign.js?v=<?= asset_v('assets/ui-ad_campaign.js') ?>"></script>
+    <?php endif; ?>
     <?php
 }, ['full' => true]);
