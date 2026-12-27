@@ -44,7 +44,7 @@ function connector_registry(): array
             },
         ],
         'apollo' => [
-            'name' => 'Apollo.io', 'category' => 'sales', 'single' => true, 'owner_only' => true,
+            'name' => 'Apollo.io', 'category' => 'sales', 'pool_note' => t('الحسابات تعمل معًا: يُستخدم الأول، وإذا انتهى رصيده أو رفض الطلب ينتقل النظام إلى التالي. حملات Apollo البريدية تبقى على الحساب الأول.'), 'owner_only' => true,
             'logo' => 'A', 'color' => '#4F46E5',
             'description' => t('قاعدة بيانات الشركات والأشخاص: البحث عن الشركات المستهدفة وكشف إيميلات وأرقام صناع القرار فيها.'),
             'docs' => 'https://docs.apollo.io/docs/create-api-key',

@@ -363,7 +363,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2">
                   <b class="text-ink-900 truncate"><?= e(mb_strtolower(trim((string)$c['label'])) === mb_strtolower((string)$key) ? $def['name'] : $c['label']) ?></b>
-                  <?php if ($isAi ? !empty($c['settings']['primary']) : ($i === 0 && count($conns) > 1)): ?><span class="badge !bg-brand-50 !text-brand-700" title="<?= e(t('المزود المختار للمساعد')) ?>">★ <?= e(t('الأساسي')) ?></span><?php endif; ?>
+                  <?php if ($isAi ? !empty($c['settings']['primary']) : ($c['id'] === (array_values(array_filter($conns, function ($x) { return empty($x['settings']['disabled']); }))[0]['id'] ?? 0) && count($conns) > 1)): ?><span class="badge !bg-brand-50 !text-brand-700" title="<?= e($isAi ? t('المزود المختار للمساعد') : t('يُستخدم أولًا')) ?>">★ <?= e(t('الأساسي')) ?></span><?php endif; ?>
                   
                   <?php if (!empty($c['settings']['disabled'])): ?><span class="badge !bg-amber-100 !text-amber-700"><?= e(t('متوقف')) ?></span><?php endif; ?>
                 </div>
@@ -497,7 +497,8 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         <?php elseif (!$locked && (empty($def['single']) || !$conns)): ?>
           <form method="post" autocomplete="off" data-fx-reload class="rounded-2xl border border-dashed border-ink-300 p-5 space-y-3 border-dashed">
             <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="action" value="save">
-            <b class="text-ink-900"><?= $conns ? e(t('اتصال جديد')) : e(t('ربط %s', $def['name'])) ?></b>
+            <?php if (!empty($def['pool_note'])): ?><p class="text-xs leading-6 text-ink-500"><?= e($def['pool_note']) ?></p><?php endif; ?>
+            <b class="text-ink-900"><?= $conns ? e(!empty($def['pool_note']) ? t('ربط حساب آخر') : t('اتصال جديد')) : e(t('ربط %s', $def['name'])) ?></b>
             <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?> <span class="text-ink-400 font-normal"><?= e(t('(اختياري)')) ?></span></span>
               <input name="label" class="input" maxlength="120" placeholder="<?= e(t('مثال: الحساب الرئيسي')) ?>"></label>
             <div class="<?= count($def['fields']) > 2 ? 'grid sm:grid-cols-2 gap-3' : 'space-y-3' ?>">
