@@ -74,8 +74,7 @@ function kb_logo(int $wid): ?array
 
 function kb_get(int $wid): array
 {
-    static $cache = [];
-    if (isset($cache[$wid])) return $cache[$wid];
+    if (isset($GLOBALS['__kb_cache'][$wid])) return $GLOBALS['__kb_cache'][$wid]; // يُفرَّغ بعد كل حفظ
     $out = [];
     try {
         $st = db()->prepare("SELECT section, data FROM kb_sections WHERE workspace_id = ?");
@@ -83,37 +82,74 @@ function kb_get(int $wid): array
         foreach ($st->fetchAll() as $r) $out[$r['section']] = json_decode($r['data'], true);
     } catch (Throwable $e) {
     }
+    return $GLOBALS['__kb_cache'][$wid] = kb_normalize($wid, $out);
+}
+
+/** يوحّد شكل الأقسام المخزّنة بصيغ قديمة */
+function kb_normalize(int $wid, array $out): array
+{
     // الإصدار القديم: نص واحد في الإعدادات
     if (empty($out['company']['text']) && ($old = trim((string)setting('ai_kb_' . $wid, ''))) !== '') $out['company'] = ['text' => $old];
     foreach (['company' => 'about', 'audience' => 'who', 'frame_ref' => 'category'] as $sk => $fk) if (isset($out[$sk]['text']) && !isset($out[$sk][$fk])) { $out[$sk][$fk] = $out[$sk]['text']; unset($out[$sk]['text']); }
-    return $cache[$wid] = $out;
+    if (isset($out['company']['logo']) && (int)$out['company']['logo'] <= 0) $out['company']['logo'] = ''; // «0» قديمة كانت تجعل القسم الفارغ يبدو مكتملًا
+    return $out;
 }
 
 function kb_hist_table(): void
 {
     static $ok = false; if ($ok) return; $ok = true;
+    // الجدول من الترحيل 093_kb_history. هنا احتياط فقط لخادم لم تُشغَّل ترحيلاته بعد (لا أمر إنشاء في كل طلب).
+    try { db()->query('SELECT 1 FROM kb_history LIMIT 1'); return; } catch (Throwable $e) {}
     db()->exec("CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
+/** رقم نسخة القسم: بصمة محتواه، فلا يتساوى رقمان لمحتويين مختلفين حُفظا في الثانية نفسها */
+function kb_rev($stored): string { return $stored === false || $stored === null || $stored === '' ? '' : substr(sha1((string)$stored), 0, 20); }
+
+/**
+ * قراءة القسم ثم تعديله ثم كتابته في معاملة واحدة مع قفل الصف، فلا يضيع تعديل متزامن من نافذة أو أداة أخرى.
+ * $fn يستلم المحتوى الحالي ويعيد الجديد. $base: رقم النسخة التي فتحها المستخدم (null = بلا فحص تعارض).
+ * يعيد ['conflict' => bool, 'rev' => رقم النسخة الجديد].
+ */
+function kb_update(int $wid, string $section, callable $fn, ?string $base = null, bool $snap = false): array
+{
+    try { kb_hist_table(); } catch (Throwable $e) { error_log('kb_history: ' . $e->getMessage()); } // قبل المعاملة: أمر الإنشاء ينهيها في MySQL
+    $pdo = db(); $own = !$pdo->inTransaction(); if ($own) $pdo->beginTransaction();
+    try {
+        $o = $pdo->prepare('SELECT data FROM kb_sections WHERE workspace_id = ? AND section = ? FOR UPDATE'); $o->execute([$wid, $section]); $old = $o->fetchColumn();
+        if ($base !== null && $old !== false && $base !== kb_rev($old)) { if ($own) $pdo->rollBack(); return ['conflict' => true, 'rev' => kb_rev($old)]; }
+        $cur = kb_normalize($wid, $old === false ? [] : [$section => json_decode((string)$old, true)])[$section] ?? [];
+        $data = $fn((array)$cur); $new = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        // نسخة سابقة قبل الكتابة: واحدة كل 10 دقائق على الأكثر، وآخر 20 نسخة لكل قسم
+        if ($old !== false && (string)$old !== $new && trim((string)$old, "[]{} \n") !== '') {
+            $l = $pdo->prepare('SELECT COUNT(*) FROM kb_history WHERE workspace_id = ? AND section = ? AND created_at > NOW() - INTERVAL 10 MINUTE'); $l->execute([$wid, $section]); // المقارنة بساعة قاعدة البيانات نفسها
+            if ($snap || !(int)$l->fetchColumn()) {
+                $uid = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
+                $pdo->prepare('INSERT INTO kb_history (workspace_id, section, data, user_id) VALUES (?, ?, ?, ?)')->execute([$wid, $section, (string)$old, $uid]);
+                $k = $pdo->prepare('SELECT id FROM kb_history WHERE workspace_id = ? AND section = ? ORDER BY id DESC LIMIT 1 OFFSET 20'); $k->execute([$wid, $section]); $cut = $k->fetchColumn();
+                if ($cut !== false) $pdo->prepare('DELETE FROM kb_history WHERE workspace_id = ? AND section = ? AND id <= ?')->execute([$wid, $section, (int)$cut]);
+            }
+        }
+        if ($old === false || (string)$old !== $new) $pdo->prepare("INSERT INTO kb_sections (workspace_id, section, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")->execute([$wid, $section, $new]);
+        if ($own) $pdo->commit();
+    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    unset($GLOBALS['__kb_cache'][$wid]);
+    return ['conflict' => false, 'rev' => kb_rev($new)];
 }
 
 function kb_save(int $wid, string $section, array $data, bool $snap = false): void
 {
-    // نسخة سابقة من القسم قبل الكتابة فوقه: واحدة كل 10 دقائق على الأكثر، وآخر 20 نسخة لكل قسم
-    try {
-        $new = json_encode($data, JSON_UNESCAPED_UNICODE);
-        $o = db()->prepare('SELECT data FROM kb_sections WHERE workspace_id = ? AND section = ?'); $o->execute([$wid, $section]); $old = $o->fetchColumn();
-        if ($old !== false && (string)$old !== $new && trim((string)$old, "[]{} \n") !== '') {
-            kb_hist_table();
-            $l = db()->prepare('SELECT COUNT(*) FROM kb_history WHERE workspace_id = ? AND section = ? AND created_at > NOW() - INTERVAL 10 MINUTE'); $l->execute([$wid, $section]); // المقارنة بساعة قاعدة البيانات نفسها
-            if ($snap || !(int)$l->fetchColumn()) {
-                $uid = function_exists('current_user') && !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
-                db()->prepare('INSERT INTO kb_history (workspace_id, section, data, user_id) VALUES (?, ?, ?, ?)')->execute([$wid, $section, (string)$old, $uid]);
-                $k = db()->prepare('SELECT id FROM kb_history WHERE workspace_id = ? AND section = ? ORDER BY id DESC LIMIT 1 OFFSET 20'); $k->execute([$wid, $section]); $cut = $k->fetchColumn();
-                if ($cut !== false) db()->prepare('DELETE FROM kb_history WHERE workspace_id = ? AND section = ? AND id <= ?')->execute([$wid, $section, (int)$cut]);
-            }
-        }
-    } catch (Throwable $e) { error_log('kb_history: ' . $e->getMessage()); }
-    db()->prepare("INSERT INTO kb_sections (workspace_id, section, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")
-        ->execute([$wid, $section, json_encode($data, JSON_UNESCAPED_UNICODE)]);
+    kb_update($wid, $section, function () use ($data) { return $data; }, null, $snap);
+}
+
+/** محتوى قسم كنص مقروء (لمعاينة نسخة سابقة وعدّ أحرفها) */
+function kb_plain(string $section, array $data): string
+{
+    $def = kb_schema()[$section] ?? []; $opts = kb_tone_options() + kb_lang_options() + kb_antihype_rules() + kb_trigger_options(); $l = [];
+    $val = function ($v) use ($opts) { if (is_array($v)) $v = implode('، ', array_map(function ($x) use ($opts) { return is_scalar($x) ? (string)($opts[$x] ?? $x) : ''; }, $v)); return trim((string)$v); };
+    foreach ((array)($data['rows'] ?? []) as $r) { $c = []; foreach ((array)$r as $k => $v) if ($k !== 'scope' && ($v = $val($v)) !== '') $c[] = $v; if ($c) $l[] = '- ' . implode(' | ', $c); }
+    foreach ($data as $k => $v) { if ($k === 'rows' || ($def['fields'][$k][1] ?? '') === 'media' || ($v = $val($v)) === '') continue; $l[] = isset($def['fields'][$k]) ? $def['fields'][$k][0] . ': ' . $v : $v; }
+    return implode("\n", $l);
 }
 
 /** القسم ده متعبّي؟ */
@@ -284,11 +320,21 @@ function kb_terms(string $s): array
 }
 
 /* ---------- الملفات الضخمة (حتى 1 جيجا): المتصفح بيقرا ويبعت النص على دفعات، ويتخزن أجزاء مفهرسة ---------- */
+const KB_FILES_MAX = 1000;       // أقصى عدد ملفات للشركة
+const KB_FILE_CHARS_MAX = 30000000; // أقصى نص لملف واحد (نحو 10 آلاف صفحة)
 const KB_BIG_PREVIEW = 1000000; // أول مليون حرف في content (للمعاينة والملء الذكي)، والباقي في kb_chunks
+/** عدد الملفات لا يتجاوز الحد */
+function kb_files_room(int $wid): void
+{
+    $n = db()->prepare('SELECT COUNT(*) FROM kb_files WHERE workspace_id = ?'); $n->execute([$wid]);
+    if ((int)$n->fetchColumn() >= KB_FILES_MAX) throw new RuntimeException(t('بلغت الحد الأقصى لعدد الملفات (%s). احذف ملفات لا تحتاجها ثم حاول مرة أخرى.', KB_FILES_MAX));
+}
 function kb_big_start(int $wid, string $name, string $mime, int $size, string $fp, int $total): array
 {
+    $size = max(0, min(4294967295, $size)); $total = max(1, min(5000000, $total)); $name = trim((string)preg_replace('/[\x00-\x1f\/\\\\]+/u', '_', $name)) ?: 'file';
     $st = db()->prepare("SELECT id, read_done, chars FROM kb_files WHERE workspace_id = ? AND read_fp = ? AND read_state = 'reading' ORDER BY id DESC LIMIT 1"); $st->execute([$wid, $fp]);
     if ($r = $st->fetch()) { db()->prepare('UPDATE kb_files SET read_total = ? WHERE id = ?')->execute([$total, (int)$r['id']]); return ['id' => (int)$r['id'], 'done' => (int)$r['read_done'], 'chars' => (int)$r['chars'], 'resumed' => true]; }
+    kb_files_room($wid);
     db()->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, read_state, read_fp, read_total, chunked) VALUES (?, ?, ?, ?, 'big', '', 'reading', ?, ?, 1)")
         ->execute([$wid, mb_substr($name, 0, 190), mb_substr($mime, 0, 100), $size, $fp, $total]);
     return ['id' => (int)db()->lastInsertId(), 'done' => 0, 'chars' => 0, 'resumed' => false];
@@ -300,6 +346,7 @@ function kb_big_append(int $wid, int $id, int $from, int $to, string $text): arr
     if (!$f) return ['ok' => false, 'error' => t('طلب غير صحيح.')];
     if ($to <= (int)$f['read_done']) return ['ok' => true, 'done' => (int)$f['read_done'], 'chars' => (int)$f['chars'], 'dup' => true]; // اتبعتت قبل كده
     $text = kb_clean($text); $n = mb_strlen($text);
+    if ((int)$f['chars'] + $n > KB_FILE_CHARS_MAX) return ['ok' => false, 'error' => t('نص الملف أطول من الحد المسموح (%s حرف). قسّمه إلى ملفات أصغر.', number_format(KB_FILE_CHARS_MAX))];
     if ($n) {
         $seq = (int)db()->query('SELECT COALESCE(MAX(seq), 0) FROM kb_chunks WHERE file_id = ' . $id)->fetchColumn();
         $ins = db()->prepare('INSERT INTO kb_chunks (workspace_id, file_id, seq, body) VALUES (?, ?, ?, ?)');
@@ -312,9 +359,29 @@ function kb_big_append(int $wid, int $id, int $from, int $to, string $text): arr
     db()->prepare('UPDATE kb_files SET read_done = ?, chars = chars + ? WHERE id = ?')->execute([$to, $n, $id]);
     return ['ok' => true, 'done' => $to, 'chars' => (int)$f['chars'] + $n];
 }
-function kb_big_finish(int $wid, int $id, string $method): void
+/** يُنهي القراءة. $replace: معرّف ملف قديم يحلّ النص الجديد محلّه (إعادة قراءة ملف كبير)، ويبقى القديم كما هو حتى تكتمل القراءة. يعيد معرّف الملف النهائي. */
+function kb_big_finish(int $wid, int $id, string $method, int $replace = 0, bool $keepName = false): int
 {
-    db()->prepare("UPDATE kb_files SET read_state = 'done', method = ? WHERE id = ? AND workspace_id = ?")->execute([mb_substr(preg_replace('/[^a-z+]/', '', $method) ?: 'big', 0, 30), $id, $wid]);
+    $method = mb_substr(preg_replace('/[^a-z+]/', '', $method) ?: 'big', 0, 30); $pdo = db();
+    $q = $pdo->prepare("SELECT name, mime, size, content, chars FROM kb_files WHERE id = ? AND workspace_id = ? AND read_state = 'reading'"); $q->execute([$id, $wid]); $f = $q->fetch();
+    if (!$f) return $id; // مكتمل من قبل، أو ليس ملفًا قيد القراءة
+    if ($replace > 0 && $replace !== $id) {
+        $q = $pdo->prepare('SELECT method, name FROM kb_files WHERE id = ? AND workspace_id = ?'); $q->execute([$replace, $wid]); $o = $q->fetch();
+        if ($o && $o['method'] === 'auto_brief') throw new RuntimeException(t('هذا الملف مرجع تلقائي للذكاء الاصطناعي؛ لا يمكن تعديله.'));
+        if ($o) {
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('DELETE FROM kb_chunks WHERE file_id = ? AND workspace_id = ?')->execute([$replace, $wid]);
+                $pdo->prepare('UPDATE kb_chunks SET file_id = ? WHERE file_id = ? AND workspace_id = ?')->execute([$replace, $id, $wid]);
+                $pdo->prepare("UPDATE kb_files SET name = ?, mime = ?, size = ?, content = ?, chars = ?, method = ?, chunked = 1, read_state = 'done' WHERE id = ? AND workspace_id = ?")->execute([$keepName ? $o['name'] : $f['name'], $f['mime'], (int)$f['size'], $f['content'], (int)$f['chars'], $method, $replace, $wid]);
+                $pdo->prepare('DELETE FROM kb_files WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]);
+                $pdo->commit();
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+            return $replace;
+        }
+    }
+    $pdo->prepare("UPDATE kb_files SET read_state = 'done', method = ? WHERE id = ? AND workspace_id = ? AND read_state = 'reading'")->execute([$method, $id, $wid]);
+    return $id;
 }
 
 /** أنسب أجزاء الملفات لسؤال معين (بحث بالكلمات المشتركة) */
@@ -644,17 +711,40 @@ function kb_upload_limit(): int
 }
 
 /** يحفظ ملف جديد، أو يبدّل نص ملف موجود لو جاي replace (إعادة قراءة) */
-function kb_file_store(int $wid, string $name, string $mime, int $size, string $method, string $text): void
+function kb_file_store(int $wid, string $name, string $mime, int $size, string $method, string $text, int $rid = 0, bool $keepName = false): void
 {
-    $rid = (int)($_POST['replace'] ?? 0);
     if ($rid > 0) {
-        if (($_POST['keep_name'] ?? '') === '1') { $st = db()->prepare("UPDATE kb_files SET method = ?, content = ? WHERE id = ? AND workspace_id = ?"); $st->execute([$method, $text, $rid, $wid]); }
-        else { $st = db()->prepare("UPDATE kb_files SET name = ?, mime = ?, size = ?, method = ?, content = ? WHERE id = ? AND workspace_id = ?"); $st->execute([$name, $mime, $size, $method, $text, $rid, $wid]); }
-        if ($st->rowCount() || db()->query("SELECT 1 FROM kb_files WHERE id = " . $rid . " AND workspace_id = " . $wid)->fetchColumn()) { $GLOBALS['kb_last_id'] = $rid; return; }
-        throw new RuntimeException(t('الملف اتحذف أثناء التحديث. أعد تحميل الصفحة.')); // مانرجعش ملف محذوف
+        $ex = db()->prepare('SELECT method FROM kb_files WHERE id = ? AND workspace_id = ?'); $ex->execute([$rid, $wid]); $em = $ex->fetchColumn();
+        if ($em === false) throw new RuntimeException(t('الملف اتحذف أثناء التحديث. أعد تحميل الصفحة.')); // مانرجعش ملف محذوف
+        if ($em === 'auto_brief') throw new RuntimeException(t('هذا الملف مرجع تلقائي للذكاء الاصطناعي؛ لا يمكن تعديله.'));
+        if (!$keepName) db()->prepare('UPDATE kb_files SET name = ?, mime = ?, size = ? WHERE id = ? AND workspace_id = ?')->execute([$name, $mime, $size, $rid, $wid]);
+        kb_file_set_text($wid, $rid, $text, $method); // يحدّث العدّ ويعيد تجزئة الملف المجزّأ حتى يصل النص الجديد إلى الذكاء الاصطناعي
+        $GLOBALS['kb_last_id'] = $rid; return;
     }
-    db()->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content) VALUES (?, ?, ?, ?, ?, ?)")->execute([$wid, $name, $mime, $size, $method, $text]);
+    kb_files_room($wid);
+    db()->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, chars) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute([$wid, $name, $mime, max(0, $size), $method, $text, mb_strlen($text)]);
     $GLOBALS['kb_last_id'] = (int)db()->lastInsertId();
+}
+
+/** يبدّل نص ملف موجود: المحتوى وعدد الأحرف، ومع الملف المجزّأ تُعاد تجزئته (الذكاء الاصطناعي يقرأ الأجزاء لا المعاينة). في معاملة واحدة. */
+function kb_file_set_text(int $wid, int $id, string $text, ?string $method = null): void
+{
+    $pdo = db();
+    $st = $pdo->prepare('SELECT chunked FROM kb_files WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); $ch = $st->fetchColumn();
+    if ($ch === false) return;
+    $own = !$pdo->inTransaction(); if ($own) $pdo->beginTransaction();
+    try {
+        $content = $text;
+        if ((int)$ch) {
+            $pdo->prepare('DELETE FROM kb_chunks WHERE file_id = ? AND workspace_id = ?')->execute([$id, $wid]);
+            $ins = $pdo->prepare('INSERT INTO kb_chunks (workspace_id, file_id, seq, body) VALUES (?, ?, ?, ?)'); $seq = 0;
+            foreach (kb_chunks($text, 1500) as $c) $ins->execute([$wid, $id, ++$seq, $c]);
+            $content = mb_substr($text, 0, KB_BIG_PREVIEW);
+        }
+        if ($method !== null) $pdo->prepare('UPDATE kb_files SET content = ?, chars = ?, method = ? WHERE id = ? AND workspace_id = ?')->execute([$content, mb_strlen($text), $method, $id, $wid]);
+        else $pdo->prepare('UPDATE kb_files SET content = ?, chars = ? WHERE id = ? AND workspace_id = ?')->execute([$content, mb_strlen($text), $id, $wid]);
+        if ($own) $pdo->commit();
+    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
 }
 
 /** نسخة الملف الأصلي على السيرفر (عشان إعادة القراءة من غير ما المستخدم يختاره تاني) */
@@ -665,7 +755,15 @@ function kb_orig(int $wid, int $id): ?string
     return null;
 }
 function kb_orig_del(int $wid, int $id): void { foreach ((array)glob(kb_orig_dir($wid) . '/' . $id . '.*') as $f) @unlink($f); }
-function kb_orig_ext(string $name): string { $e = strtolower(pathinfo($name, PATHINFO_EXTENSION)); return in_array($e, ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'csv', 'txt', 'md', 'pptx', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'rtf', 'odt'], true) ? $e : 'bin'; } // امتدادات معروفة بس (مفيش php/html على السيرفر)
+function kb_orig_ext(string $name): string { $e = strtolower(pathinfo($name, PATHINFO_EXTENSION)); if ($e === 'html' || $e === 'htm') return 'hbin'; /* صفحة HTML: امتداد لا يعرضه الخادم كصفحة، ويبقى نوعها معروفًا بعد تغيير الاسم */ return in_array($e, ['pdf', 'docx', 'xlsx', 'csv', 'tsv', 'json', 'txt', 'md', 'pptx', 'png', 'jpg', 'jpeg', 'webp', 'bmp'], true) ? $e : 'bin'; } // امتدادات معروفة بس (مفيش php/html على السيرفر)
+/** الامتداد الحقيقي لنسخة محفوظة بامتداد bin (HTML مثلًا): من اسم الملف، ثم من نوعه لو غيّر المستخدم الاسم */
+function kb_orig_real_ext(string $path, string $name, string $mime): string
+{
+    $e = strtolower(pathinfo($path, PATHINFO_EXTENSION)); if ($e === 'hbin') return 'html'; if ($e !== 'bin') return $e;
+    $n = strtolower(pathinfo($name, PATHINFO_EXTENSION)); if (in_array($n, ['html', 'htm', 'bmp', 'tsv', 'json'], true)) return $n;
+    $m = strtolower(trim((string)strtok($mime, ';')));
+    return ['text/html' => 'html', 'application/json' => 'json', 'image/bmp' => 'bmp', 'image/x-ms-bmp' => 'bmp', 'text/tab-separated-values' => 'tsv'][$m] ?? (strpos($m, 'text/') === 0 ? 'txt' : 'bin');
+}
 function kb_orig_save(int $wid, int $id, string $tmp, string $name): void
 {
     $d = kb_orig_dir($wid); if (!is_dir($d)) @mkdir($d, 0750, true);
@@ -831,7 +929,16 @@ function kb_export(int $wid, string $fmt = 'md', bool $withFiles = true): string
         if ($items) $out[$key] = ['label' => (string)$def['label'], 'items' => $items];
     }
     $files = [];
-    if ($withFiles) { try { $st = db()->prepare('SELECT name, content FROM kb_files WHERE workspace_id = ? ORDER BY id'); $st->execute([$wid]); foreach ($st->fetchAll() as $f) if (trim((string)$f['content']) !== '') $files[] = ['name' => (string)$f['name'], 'content' => mb_substr((string)$f['content'], 0, 200000)]; } catch (Throwable $e) {} }
+    if ($withFiles) { try { // ما يستعمله الذكاء الاصطناعي فعلًا: بلا الملفات الموقوفة ولا التي لم تكتمل قراءتها ولا الملخص التلقائي (مشتقّ من الأقسام نفسها)
+        $st = db()->prepare("SELECT id, name, IF(chunked = 1, '', content) content, chunked FROM kb_files WHERE workspace_id = ? AND enabled = 1 AND method <> 'auto_brief' AND (read_state IS NULL OR read_state <> 'reading') ORDER BY id"); $st->execute([$wid]);
+        $cs = db()->prepare('SELECT body FROM kb_chunks WHERE file_id = ? AND workspace_id = ? ORDER BY seq'); $cap = 1000000;
+        foreach ($st->fetchAll() as $f) {
+            $txt = (string)$f['content'];
+            if (!empty($f['chunked'])) { $txt = ''; $len = 0; $cs->execute([(int)$f['id'], $wid]); while (($b = $cs->fetchColumn()) !== false) { $txt .= ($txt !== '' ? "\n\n" : '') . $b; $len += mb_strlen($b); if ($len > $cap) break; } $cs->closeCursor(); }
+            if (trim($txt) === '') continue;
+            if (mb_strlen($txt) > $cap) $txt = mb_substr($txt, 0, $cap) . "\n\n[" . t('قُصّ النص هنا: الملف أطول من %s حرف.', number_format($cap)) . ']';
+            $files[] = ['name' => (string)$f['name'], 'content' => $txt];
+        } } catch (Throwable $e) {} }
     $name = (string)(ws('name') ?? '');
     if ($fmt === 'json') {
         $j = ['company' => $name, 'exported_at' => gmdate('c'), 'sections' => []];

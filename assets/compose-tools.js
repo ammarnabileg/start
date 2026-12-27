@@ -90,8 +90,10 @@
       '<div class="mt-4 rounded-2xl border border-dashed border-ink-300 p-3"><div class="text-xs font-semibold text-ink-700 mb-2">' + esc(T.newSet) + '</div><div class="flex flex-wrap gap-2"><input id="cpt-tn" class="input !py-1.5 text-sm !mt-0 w-40" maxlength="30" placeholder="' + esc(T.tagName) + '"><input id="cpt-tv" class="input !py-1.5 text-sm !mt-0 flex-1 min-w-[200px]" dir="auto" placeholder="#عروض #خصومات" value="' + esc(cur) + '"><button type="button" class="btn-primary !py-1.5 !text-sm" data-x="savetags">' + esc(T.save) + '</button></div>' +
       '<p class="text-[11px] text-ink-400 mt-2">' + esc(T.tagsHint) + '</p></div>', 'tags');
   }
-  function saveTags(msg) { return post({ action: 'cpt_save', kind: 'tags', data: JSON.stringify(X.tags) }).then(function (r) { if (r.ok) { toast(msg || T.saved); tagEdit = -1; tagsPane(); } }); }
-  function saveTpl(msg, ind) { return post({ action: 'cpt_save', kind: 'tpl', data: JSON.stringify(X.mine) }).then(function (r) { if (r.ok) { toast(msg || T.saved); q = ''; tplPane(ind); } }); }
+  // الحفظ يرسل نسخة القائمة التي حُمّلت: لو غيّرها زميل يرفض الخادم بدل الكتابة فوقه
+  function cptSave(kind, list) { var d = { action: 'cpt_save', kind: kind, data: JSON.stringify(list) }; if (X.ver && X.ver[kind]) d.base = X.ver[kind]; return post(d).then(function (r) { if (r && r.ok && r.ver && X.ver) X.ver[kind] = r.ver; else if (r && !r.ok && r.error) toast(r.error, 'error'); return r; }); }
+  function saveTags(msg) { return cptSave('tags', X.tags).then(function (r) { if (r.ok) { toast(msg || T.saved); tagEdit = -1; tagsPane(); } }); }
+  function saveTpl(msg, ind) { return cptSave('tpl', X.mine).then(function (r) { if (r.ok) { toast(msg || T.saved); q = ''; tplPane(ind); } }); }
 
   /* ---------- #3 نسخة لكل منصة (بالقواعد) ---------- */
   var LIM = { twitter: 280, x: 280, threads: 500, bluesky: 300, instagram: 2200, tiktok: 2200, linkedin: 3000, facebook: 63206, pinterest: 500, youtube: 5000, googlebusiness: 1500 };
@@ -290,7 +292,7 @@
       if (!ta.value.trim()) return toast(T.empty);
       (window.fxAsk ? fxAsk(T.tplName, { input: '' }) : Promise.resolve(prompt(T.tplName))).then(function (n) { n = (n || '').trim(); if (!n) return;
         X.mine = (X.mine || []).concat([{ n: n.slice(0, 40), b: ta.value.slice(0, 3000) }]).slice(-30);
-        post({ action: 'cpt_save', kind: 'tpl', data: JSON.stringify(X.mine) }).then(function (r) { if (r.ok) { toast(T.saved); tplPane(); } }); }); return;
+        cptSave('tpl', X.mine).then(function (r) { if (r.ok) { toast(T.saved); tplPane(); } }); }); return;
     }
     if (x.dataset.addtags !== undefined) { var s = X.tags[+x.dataset.addtags], add = (s.t.match(/#[^\s#]+/g) || []).filter(function (h) { return !inPost(h); }).join(' '); if (add) { var v = ta.value.replace(/\s+$/, ''); ta.value = (v ? v + '\n\n' : '') + add; ta.dispatchEvent(new Event('input', { bubbles: true })); } toast(T.added); return tagsPane(); }
     if (x.dataset.ptag !== undefined) { var h = x.dataset.ptag;

@@ -2,12 +2,15 @@
 /** استوديو المحتوى: المصمم (زي كانفا). مقاسات جاهزة، قوالب بألوان الشركة، نصوص وأشكال وصور، وحفظ في مكتبة الوسائط أو نشر على طول */
 $wid = (int)ws('id');
 $fontDir = UPLOADS_DIR . '/brandfonts/' . $wid;
+$fonts = ['Cairo', 'Tajawal', 'Almarai', 'Alexandria', 'Changa', 'El Messiri', 'Lalezar', 'Amiri', 'Reem Kufi', 'Inter', 'Poppins', 'Playfair Display']; // الخطوط المدمجة
 $fontTypes = ['ttf' => 'font/ttf', 'otf' => 'font/otf', 'woff' => 'font/woff', 'woff2' => 'font/woff2'];
 // خطوط الشركة المرفوعة (المجلد مقفول للعامة، بتتقري من هنا بس)
 if (isset($_GET['font'])) {
     $fn = basename((string)$_GET['font']); $ext = strtolower(pathinfo($fn, PATHINFO_EXTENSION));
     if (!preg_match('/^[\w-]{1,60}\.(ttf|otf|woff2?)$/', $fn) || !is_file($fontDir . '/' . $fn)) { http_response_code(404); exit; }
-    header('Content-Type: ' . $fontTypes[$ext]); header('Cache-Control: private, max-age=604800'); readfile($fontDir . '/' . $fn); exit;
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); // لا نحجز بقية طلبات الصفحة أثناء إرسال الخط
+    while (ob_get_level() > 0) ob_end_clean();
+    header('Content-Type: ' . $fontTypes[$ext]); header('X-Content-Type-Options: nosniff'); header('Content-Length: ' . (int)filesize($fontDir . '/' . $fn)); header('Cache-Control: private, max-age=604800'); readfile($fontDir . '/' . $fn); exit;
 }
 $kit = json_decode((string)setting('dz_kit_' . $wid, ''), true) ?: [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -23,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $f['name'] = preg_replace('/[^\p{L}\p{N} _-]+/u', '', mb_substr(trim((string)($_POST['name'] ?? '')), 0, 80)) ?: t('تصميم');
         $f['name'] .= (($_POST['fmt'] ?? '') === 'jpg' ? '.jpg' : '.png');
         try { if (preg_match('/[^\x20-\x7E]/', (string)$f['name'])) { $fx = pathinfo((string)$f['name'], PATHINFO_EXTENSION) ?: 'png'; $lat = function_exists('transliterator_transliterate') ? trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower((string)transliterator_transliterate('Any-Latin; Latin-ASCII', pathinfo((string)$f['name'], PATHINFO_FILENAME)))), '-') : ''; $f['name'] = (strlen($lat) >= 3 ? substr($lat, 0, 50) . '-' . date('md-Hi') : 'design-' . date('Ymd-His')) . '.' . $fx; } // اسم الملف لاتيني ويحتفظ بمعنى الاسم
-        $row = media_store_upload($wid, $f, 'Designs'); } catch (Throwable $e) { $J(['error' => $e->getMessage()], 422); }
+        $row = media_store_upload($wid, $f, 'Designs'); } catch (Throwable $e) { $J(['error' => $dzErr($e, 'save')], 422); }
         log_activity('designer.save', (string)$row['id']);
         $J(['ok' => true, 'id' => $row['id'], 'url' => $row['url'], 'compose' => url('compose', ['lib' => $row['id']])]);
     }
@@ -33,11 +36,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (in_array($act, ['kit_save', 'kit_font'], true) && !can('settings.manage') && !is_ws_owner()) $J(['ok' => false, 'error' => t('هوية الشركة البصرية يعدّلها المدير فقط.')], 403);
     if ($act === 'kit_save') {
         $cols = array_values(array_slice(array_unique(array_filter(array_map(function ($c) { $c = strtolower(trim((string)$c)); return preg_match('/^#[0-9a-f]{6}$/', $c) ? $c : ''; }, (array)json_decode((string)($_POST['colors'] ?? '[]'), true)))), 0, 10));
-        $logo = (string)($_POST['logo'] ?? ''); if (!preg_match('~^index\.php\?p=(media&file=\d+|ai_task&img=[\w.-]+)$~', $logo)) $logo = '';
+        $logo = (string)($_POST['logo'] ?? ''); if (!preg_match('~^index\.php\?p=(?:media&file=(\d+)|ai_task&img=[\w.-]+)$~', $logo, $lm)) $logo = '';
+        if (!empty($lm[1])) { $lf = media_get($wid, (int)$lm[1]); if (!$lf || !empty($lf['deleted_at']) || media_kind((string)$lf['mime']) !== 'image') $J(['ok' => false, 'error' => t('صورة الشعار غير موجودة في مكتبة الوسائط. اختر شعارًا آخر.')], 422); }
         $font = function ($f) { $f = trim((string)$f); return preg_match('/^[\p{L}\p{N} _-]{1,60}$/u', $f) ? $f : ''; };
         $colsIn = count(array_filter((array)json_decode((string)($_POST['colors'] ?? '[]'), true)));
-        $new = ['colors' => $cols, 'head' => $font($_POST['head'] ?? ''), 'body' => $font($_POST['body'] ?? ''), 'logo' => $logo, 'auto' => !empty($_POST['auto']), 'fonts' => array_values(array_filter((array)($kit['fonts'] ?? []), 'is_array'))];
-        save_setting('dz_kit_' . $wid, json_encode($new, JSON_UNESCAPED_UNICODE)); log_activity('designer.kit', '');
+        $new = ['colors' => $cols, 'head' => $font($_POST['head'] ?? ''), 'body' => $font($_POST['body'] ?? ''), 'logo' => $logo, 'auto' => !empty($_POST['auto'])];
+        $new = setting_json_edit('dz_kit_' . $wid, function (array $k) use ($new) { return $new + ['fonts' => array_values(array_filter((array)($k['fonts'] ?? []), 'is_array'))]; }); // الخطوط تُقرأ لحظة الحفظ حتى لا يضيع خط رُفع للتو
+        log_activity('designer.kit', '');
         $J(['ok' => true, 'kit' => $new, 'note' => $colsIn > count($cols) ? t('حُفظت %s ألوان فقط؛ الحد الأقصى 10 والألوان المكررة تُدمج.', count($cols)) : '']);
     }
     if ($act === 'rembg') { // إزالة الخلفية بالذكاء الاصطناعي
@@ -55,18 +60,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = mb_substr($name, 0, 40); $fn = substr(preg_replace('/[^a-z0-9]+/', '-', strtolower((function_exists('transliterator_transliterate') ? transliterator_transliterate('Any-Latin; Latin-ASCII', $name) : '') ?: 'font')), 0, 30) . '-' . bin2hex(random_bytes(3)) . '.' . $ext;
         if (!is_dir($fontDir)) @mkdir($fontDir, 0750, true);
         if (!move_uploaded_file($f['tmp_name'], $fontDir . '/' . $fn)) $J(['error' => t('ما قدرناش نحفظ الملف على السيرفر.')], 500);
-        $allF = array_merge((array)($kit['fonts'] ?? []), [['name' => $name, 'file' => $fn]]);
-        foreach (array_slice($allF, 0, max(0, count($allF) - 12)) as $of) { $op = $fontDir . '/' . basename((string)($of['file'] ?? '')); if (!empty($of['file']) && is_file($op)) @unlink($op); } // الخط الأقدم يُحذف ملفه أيضًا
-        $kit['fonts'] = array_values(array_slice($allF, -12));
-        save_setting('dz_kit_' . $wid, json_encode($kit, JSON_UNESCAPED_UNICODE));
+        $full = false; // اسم فريد لكل خط، و12 خطًا بحد أقصى دون حذف خط مستخدم بصمت
+        setting_json_edit('dz_kit_' . $wid, function (array $k) use (&$name, &$full, $fn, $fonts) { $all = array_values(array_filter((array)($k['fonts'] ?? []), 'is_array')); if (count($all) >= 12) { $full = true; return $k; }
+            $have = array_map('mb_strtolower', array_merge(array_column($all, 'name'), $fonts)); $b = $name; for ($i = 2; in_array(mb_strtolower($name), $have, true); $i++) $name = $b . ' ' . $i;
+            $k['fonts'] = array_merge($all, [['name' => $name, 'file' => $fn]]); return $k; });
+        if ($full) { @unlink($fontDir . '/' . $fn); $J(['error' => t('بلغت الحد الأقصى (12 خطًا). احذف خطًا لا تستخدمه ثم أعد الرفع.')], 422); }
+        log_activity('designer.font', $name);
         $J(['ok' => true, 'font' => ['name' => $name, 'url' => url('designer', ['font' => $fn])]]);
     }
     if ($act === 'kit_font_del') {
         if (!can('settings.manage') && !is_ws_owner()) $J(['ok' => false, 'error' => t('هوية الشركة البصرية يعدّلها المدير فقط.')], 403);
-        $nm = (string)($_POST['name'] ?? ''); $keep = [];
-        foreach ((array)($kit['fonts'] ?? []) as $of) { if (is_array($of) && (string)($of['name'] ?? '') === $nm) { $op = $fontDir . '/' . basename((string)($of['file'] ?? '')); if (!empty($of['file']) && is_file($op)) @unlink($op); } else $keep[] = $of; }
-        $kit['fonts'] = array_values($keep); if (($kit['head'] ?? '') === $nm) $kit['head'] = ''; if (($kit['body'] ?? '') === $nm) $kit['body'] = '';
-        save_setting('dz_kit_' . $wid, json_encode($kit, JSON_UNESCAPED_UNICODE)); $J(['ok' => true]);
+        $nm = (string)($_POST['name'] ?? ''); $gone = [];
+        setting_json_edit('dz_kit_' . $wid, function (array $k) use ($nm, &$gone) { $keep = [];
+            foreach ((array)($k['fonts'] ?? []) as $of) { if (is_array($of) && (string)($of['name'] ?? '') === $nm) $gone[] = (string)($of['file'] ?? ''); else $keep[] = $of; }
+            $k['fonts'] = array_values($keep); if (($k['head'] ?? '') === $nm) $k['head'] = ''; if (($k['body'] ?? '') === $nm) $k['body'] = ''; return $k; });
+        foreach ($gone as $gf) { $op = $fontDir . '/' . basename($gf); if ($gf !== '' && is_file($op)) @unlink($op); }
+        if ($gone) log_activity('designer.font_del', $nm);
+        $J(['ok' => true]);
     }
     // صور مجانية من Pexels: البحث، والصورة المختارة بتتحفظ في المكتبة (عشان التصدير يشتغل)
     if ($act === 'stock' || $act === 'stock_add') {
@@ -88,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $J(['ok' => true, 'url' => $row['url'], 'by' => (string)($ph['photographer'] ?? '')]);
         } catch (Throwable $e) { $J(['error' => $dzErr($e, 'stock')], 502); }
     }
+    $revSql = "MD5(CONCAT(name, '|', data))"; // بصمة المحتوى بدل وقت التعديل: تكشف تعديلين في الثانية نفسها
     // تصميماتي: حفظ التصميم نفسه (كل الصفحات) عشان يتفتح ويتعدل تاني
     if ($act === 'dsave') {
         $data = (string)($_POST['data'] ?? ''); $thumb = (string)($_POST['thumb'] ?? '');
@@ -96,20 +107,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120) ?: t('تصميم بدون اسم');
         $w = max(50, min(5000, (int)($_POST['w'] ?? 1080))); $h = max(50, min(5000, (int)($_POST['h'] ?? 1080))); $pg = max(1, min(30, (int)($_POST['pages'] ?? 1)));
         $id = (int)($_POST['id'] ?? 0); $base = (string)($_POST['base'] ?? '');
-        if ($id && $base !== '' && empty($_POST['force'])) { $cq = db()->prepare('SELECT d.updated_at, u.name FROM designs d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ? AND d.workspace_id = ?'); $cq->execute([$id, $wid]); $cr = $cq->fetch();
-            if ($cr && (string)$cr['updated_at'] !== $base) $J(['ok' => false, 'conflict' => true, 'error' => t('عُدّل هذا المشروع من نافذة أو جهاز آخر بعد أن فتحته.')]); }
-        if ($id) { $st = db()->prepare('UPDATE designs SET name = ?, w = ?, h = ?, pages = ?, data = ?, thumb = ? WHERE id = ? AND workspace_id = ?' . (can('posts.manage') ? '' : ' AND user_id = ' . (int)(current_user()['id'] ?? 0))); /* تصميم زميل: يتحفظ كنسخة جديدة ليك */ $st->execute([$name, $w, $h, $pg, $data, $thumb ?: null, $id, $wid]); if (!$st->rowCount()) { $c = db()->prepare('SELECT user_id FROM designs WHERE id = ? AND workspace_id = ?'); $c->execute([$id, $wid]); $own = $c->fetchColumn(); if ($own === false || (!can('posts.manage') && (int)$own !== (int)(current_user()['id'] ?? 0))) $id = 0; } }
-        if (!$id) { db()->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $name, $w, $h, $pg, $data, $thumb ?: null]); $id = (int)db()->lastInsertId(); }
-        $rq = db()->prepare('SELECT updated_at FROM designs WHERE id = ?'); $rq->execute([$id]);
-        $J(['ok' => true, 'id' => $id, 'rev' => (string)$rq->fetchColumn()]);
+        // الفحص والحفظ داخل معاملة واحدة تحجز الصف: لا يمر حفظان متزامنان دون كشف التعارض
+        $pdo = db(); $pdo->beginTransaction();
+        try {
+            $new = !$id; $bad = null;
+            if ($id) { $cq = $pdo->prepare("SELECT user_id, $revSql AS rev FROM designs WHERE id = ? AND workspace_id = ? FOR UPDATE"); $cq->execute([$id, $wid]); $cr = $cq->fetch();
+                if (!$cr) $bad = ['ok' => false, 'gone' => true, 'error' => t('حُذف هذا المشروع من مكان آخر.')];
+                elseif (!can('posts.manage') && (int)$cr['user_id'] !== $uid) $new = true; // مشروع زميل: يُحفظ نسخة خاصة بك
+                elseif ($base !== '' && empty($_POST['force']) && (string)$cr['rev'] !== $base) $bad = ['ok' => false, 'conflict' => true, 'error' => t('عُدّل هذا المشروع من نافذة أو جهاز آخر بعد أن فتحته.')]; }
+            if ($bad) { $pdo->rollBack(); $J($bad); }
+            if ($new) { $pdo->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $name, $w, $h, $pg, $data, $thumb ?: null]); $id = (int)$pdo->lastInsertId(); }
+            else $pdo->prepare('UPDATE designs SET name = ?, w = ?, h = ?, pages = ?, data = ?, thumb = ? WHERE id = ? AND workspace_id = ?')->execute([$name, $w, $h, $pg, $data, $thumb ?: null, $id, $wid]);
+            $rq = $pdo->prepare("SELECT $revSql FROM designs WHERE id = ?"); $rq->execute([$id]); $rv = (string)$rq->fetchColumn(); $pdo->commit();
+        } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); $J(['ok' => false, 'error' => $dzErr($e, 'dsave')], 500); }
+        if ($new) log_activity('designer.create', $name);
+        $J(['ok' => true, 'id' => $id, 'rev' => $rv]);
     }
     if ($act === 'drename' || $act === 'ddup') { // مشاريعي: إعادة تسمية ونسخة
-        $id = (int)($_POST['id'] ?? 0); $mine = can('posts.manage') ? '' : ' AND user_id = ' . (int)(current_user()['id'] ?? 0);
+        $id = (int)($_POST['id'] ?? 0);
         if ($act === 'drename') { $nm = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120); if ($nm === '') $J(['error' => t('اكتب اسمًا للمشروع.')], 400);
-            $st = db()->prepare('UPDATE designs SET name = ? WHERE id = ? AND workspace_id = ?' . $mine); $st->execute([$nm, $id, $wid]); $rq = db()->prepare('SELECT updated_at FROM designs WHERE id = ? AND workspace_id = ?'); $rq->execute([$id, $wid]); $rv = (string)$rq->fetchColumn(); $J($st->rowCount() ? ['ok' => true, 'rev' => $rv] : ['ok' => false, 'error' => t('يمكنك تعديل مشاريعك فقط.')]); }
+            $pdo = db(); $pdo->beginTransaction(); $bad = '';
+            try { $cq = $pdo->prepare("SELECT user_id, name, $revSql AS rev FROM designs WHERE id = ? AND workspace_id = ? FOR UPDATE"); $cq->execute([$id, $wid]); $cr = $cq->fetch();
+                if (!$cr) $bad = t('التصميم مش موجود.'); elseif (!can('posts.manage') && (int)$cr['user_id'] !== $uid) $bad = t('يمكنك تعديل مشاريعك فقط.');
+                else { $pdo->prepare('UPDATE designs SET name = ? WHERE id = ? AND workspace_id = ?')->execute([$nm, $id, $wid]); $rq = $pdo->prepare("SELECT $revSql FROM designs WHERE id = ?"); $rq->execute([$id]); $rv = (string)$rq->fetchColumn(); }
+                $pdo->commit();
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); $J(['ok' => false, 'error' => $dzErr($e, 'drename')], 500); }
+            if ($bad !== '') $J(['ok' => false, 'error' => $bad]);
+            if ((string)$cr['name'] !== $nm) log_activity('designer.rename', $nm);
+            $base = (string)($_POST['base'] ?? ''); $J(['ok' => true, 'rev' => $rv, 'stale' => $base !== '' && $base !== (string)$cr['rev']]); } // stale: عدّله زميل بعد فتحه، فالحفظ التالي يجب أن يسأل
         $st = db()->prepare('SELECT * FROM designs WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); $r = $st->fetch(); if (!$r) $J(['error' => t('التصميم مش موجود.')], 404);
-        db()->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, (int)(current_user()['id'] ?? 0), mb_substr($r['name'] . ' - ' . t('نسخة'), 0, 120), $r['w'], $r['h'], $r['pages'], $r['data'], $r['thumb']]);
-        $J(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+        $nm = mb_substr($r['name'], 0, 120 - mb_strlen(' - ' . t('نسخة'))) . ' - ' . t('نسخة');
+        db()->prepare('INSERT INTO designs (workspace_id, user_id, name, w, h, pages, data, thumb) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $nm, $r['w'], $r['h'], $r['pages'], $r['data'], $r['thumb']]); $nid = (int)db()->lastInsertId();
+        log_activity('designer.duplicate', $nm);
+        $J(['ok' => true, 'id' => $nid]);
     }
     if ($act === 'dlist') {
         $q = mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80); $off = max(0, (int)($_POST['offset'] ?? 0)); $per = 24;
@@ -121,10 +151,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($act === 'dget' || $act === 'ddel') {
         $id = (int)($_POST['id'] ?? 0);
-        if ($act === 'ddel') { $q = 'DELETE FROM designs WHERE id = ? AND workspace_id = ?' . (can('posts.manage') ? '' : ' AND user_id = ' . (int)(current_user()['id'] ?? 0)); $st = db()->prepare($q); $st->execute([$id, $wid]); $J($st->rowCount() ? ['ok' => true] : ['ok' => false, 'error' => t('يمكنك حذف تصاميمك فقط.')]); }
-        $st = db()->prepare('SELECT d.id, d.user_id, d.name, d.data, d.updated_at, u.name uname FROM designs d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ? AND d.workspace_id = ?'); $st->execute([$id, $wid]); $r = $st->fetch();
+        if ($act === 'ddel') { $c = db()->prepare('SELECT user_id, name FROM designs WHERE id = ? AND workspace_id = ?'); $c->execute([$id, $wid]); $r = $c->fetch();
+            if (!$r) $J(['ok' => true]); // محذوف مسبقًا: النتيجة المطلوبة متحققة
+            if (!can('posts.manage') && (int)$r['user_id'] !== $uid) $J(['ok' => false, 'error' => t('يمكنك حذف تصاميمك فقط.')]);
+            db()->prepare('DELETE FROM designs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); log_activity('designer.delete', (string)$r['name']); $J(['ok' => true]); }
+        $st = db()->prepare("SELECT d.id, d.user_id, d.name, d.data, MD5(CONCAT(d.name, '|', d.data)) AS rev, u.name uname FROM designs d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ? AND d.workspace_id = ?"); $st->execute([$id, $wid]); $r = $st->fetch();
         if (!$r) $J(['error' => t('التصميم مش موجود.')], 404);
-        $J(['ok' => true, 'id' => (int)$r['id'], 'name' => $r['name'], 'data' => $r['data'], 'rev' => (string)$r['updated_at'], 'by' => (int)$r['user_id'] === $uid ? '' : (string)($r['uname'] ?? ''), 'canSave' => (int)$r['user_id'] === $uid || can('posts.manage')]);
+        $J(['ok' => true, 'id' => (int)$r['id'], 'name' => $r['name'], 'data' => $r['data'], 'rev' => (string)$r['rev'], 'by' => (int)$r['user_id'] === $uid ? '' : (string)($r['uname'] ?? ''), 'canSave' => (int)$r['user_id'] === $uid || can('posts.manage')]);
     }
     // الذكاء الاصطناعي جوه المصمم: عناوين لنص محدد، أو نصوص تصميم كامل لخدمة
     if ($act === 'ai') {
@@ -170,7 +203,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $kb = function_exists('kb_get') ? kb_get($wid) : [];
 $co = (array)($kb['company'] ?? []);
 preg_match_all('/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/i', (string)($kb['visual_style']['colors'] ?? ''), $m);
-$brand = array_values(array_unique(array_map('strtolower', $m[0])));
+$brand = array_values(array_unique(array_map(function ($c) { $c = strtolower($c); return strlen($c) === 4 ? '#' . $c[1] . $c[1] . $c[2] . $c[2] . $c[3] . $c[3] : $c; }, $m[0]))); // ‎#abc → ‎#aabbcc
 $ct = (array)($kb['contact'] ?? []); $hrs = (array)($kb['hours'] ?? []);
 // المواعيد: الميعاد الأكتر تكرار "يوميًا"، والأيام المختلفة باسمها
 $dn = ['sat' => t('السبت'), 'sun' => t('الأحد'), 'mon' => t('الاثنين'), 'tue' => t('الثلاثاء'), 'wed' => t('الأربعاء'), 'thu' => t('الخميس'), 'fri' => t('الجمعة')];
@@ -197,19 +230,20 @@ $cpItem = (int)($_GET['cpitem'] ?? 0); $cpPlan = (int)($_GET['cpplan'] ?? 0); //
 $kitOut = $kit + ['colors' => [], 'head' => '', 'body' => '', 'logo' => '', 'auto' => false, 'fonts' => []];
 if ($kitOut['logo'] === '' && function_exists('kb_logo') && ($kl = kb_logo($wid))) { $kitOut['logo'] = 'index.php?p=media&file=' . (int)$kl['id']; if (!isset($kit['auto'])) $kitOut['auto'] = true; } // شعار قاعدة المعرفة يتحط تلقائيًا في القوالب
 $kitOut['fonts'] = array_map(function ($f) { return ['name' => (string)$f['name'], 'url' => url('designer', ['font' => (string)$f['file']])]; }, array_filter((array)$kitOut['fonts'], function ($f) { return is_array($f) && !empty($f['file']); }));
-render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, $kitOut, $cpItem, $cpPlan) {
-    $fonts = ['Cairo', 'Tajawal', 'Almarai', 'Alexandria', 'Changa', 'El Messiri', 'Lalezar', 'Amiri', 'Reem Kufi', 'Inter', 'Poppins', 'Playfair Display'];
+render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, $kitOut, $cpItem, $cpPlan, $fonts) {
     ?>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Tajawal:wght@400;700;900&family=Almarai:wght@400;700;800&family=Changa:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Amiri:wght@400;700&family=Reem+Kufi:wght@400;700&family=Inter:wght@400;700;900&family=Poppins:wght@400;700;900&family=Playfair+Display:wght@400;700&display=swap">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script>/* خطوط اللوحة: تُحمَّل دون حجب رسم الصفحة، والمصمم ينتظرها 5 ثوانٍ بحد أقصى */
+  window.dzFontCss = new Promise(function (done) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Tajawal:wght@400;700;900&family=Almarai:wght@400;700;800&family=Changa:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Amiri:wght@400;700&family=Reem+Kufi:wght@400;700&family=Inter:wght@400;700;900&family=Poppins:wght@400;700;900&family=Playfair+Display:wght@400;700&display=swap'; l.onload = l.onerror = done; setTimeout(done, 5000); document.head.appendChild(l); });</script>
   <div id="dz" class="dz-shell">
     <!-- شريط أعلى -->
     <div class="dz-top">
       <input id="dz-name" class="dz-name" dir="auto" maxlength="120" aria-label="<?= e(t('اسم التصميم')) ?>" value="<?= e(t('تصميم بدون اسم')) ?>">
-      <select id="dz-size" class="dz-sel" title="<?= e(t('المقاس')) ?>">
+      <select id="dz-size" class="dz-sel" aria-label="<?= e(t('المقاس')) ?>" title="<?= e(t('المقاس')) ?>">
         <?php foreach (['1080x1080' => t('بوست مربع 1080×1080'), '1080x1350' => t('بوست طولي 1080×1350'), '1080x1920' => t('ستوري / ريلز 1080×1920'), '1200x628' => t('لينك / فيسبوك 1200×628'), '1500x500' => t('غلاف X ‏1500×500'), '1584x396' => t('غلاف لينكدإن 1584×396')] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?>
         <option value="custom"><?= e(t('مقاس مخصص…')) ?></option>
       </select>
-      <span id="dz-custom" class="hidden items-center gap-1 text-xs"><input id="dz-cw" type="number" min="50" max="5000" value="1080" class="dz-sel !w-20"> × <input id="dz-ch" type="number" min="50" max="5000" value="1080" class="dz-sel !w-20"><button type="button" class="btn-primary !py-1 !px-2 !text-xs" data-cmd="custom"><?= e(t('تطبيق')) ?></button></span>
+      <span id="dz-custom" class="hidden items-center gap-1 text-xs"><input id="dz-cw" aria-label="<?= e(t('العرض')) ?>" type="number" min="50" max="5000" value="1080" class="dz-sel !w-20"> × <input id="dz-ch" aria-label="<?= e(t('الارتفاع')) ?>" type="number" min="50" max="5000" value="1080" class="dz-sel !w-20"><button type="button" class="btn-primary !py-1 !px-2 !text-xs" data-cmd="custom"><?= e(t('تطبيق')) ?></button></span>
       <span class="dz-div"></span>
       <button type="button" class="dz-ib" data-cmd="new" title="<?= e(t('تصميم جديد')) ?>"><?= ui_icon('plus', 'w-4 h-4') ?></button>
       <button type="button" class="dz-ib" data-cmd="undo" title="<?= e(t('تراجع')) ?> (Ctrl+Z)"><?= ui_icon('undo', 'w-4 h-4') ?></button>
@@ -220,7 +254,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       <div class="dz-grp">
         <button type="button" class="dz-ib dz-ibl" data-cmd="dsave" title="<?= e(t('حفظ التصميم')) ?> (Ctrl+S)"><?= ui_icon('check', 'w-4 h-4') ?><span><?= e(t('حفظ')) ?></span></button>
         <button type="button" class="dz-ib dz-ibl" data-cmd="save" title="<?= e(t('حفظ في المكتبة')) ?>"><?= ui_icon('folder', 'w-4 h-4') ?><span><?= e(t('إلى المكتبة')) ?></span></button>
-        <div class="relative"><button type="button" class="dz-ib !w-auto px-2 gap-0.5 !flex items-center" id="dz-exp-b" title="<?= e(t('تحميل')) ?>" aria-haspopup="true"><?= ui_icon('download', 'w-4 h-4') ?><span class="dz-lbl"><?= e(t('تنزيل')) ?></span><span class="text-[10px]">▾</span></button>
+        <div class="relative"><button type="button" class="dz-ib !w-auto px-2 gap-0.5 !flex items-center" id="dz-exp-b" title="<?= e(t('تحميل')) ?>" aria-haspopup="true" aria-expanded="false" aria-controls="dz-exp"><?= ui_icon('download', 'w-4 h-4') ?><span class="dz-lbl"><?= e(t('تنزيل')) ?></span><span class="text-[10px]">▾</span></button>
         <div id="dz-exp" class="hidden absolute z-40 top-full mt-1 end-0 w-56 rounded-xl border border-ink-200 bg-white shadow-xl p-1 text-sm">
           <button type="button" class="dz-mi" data-exp="png">PNG <small><?= e(t('الصفحة الحالية، أعلى جودة')) ?></small></button>
           <button type="button" class="dz-mi" data-exp="jpg">JPG <small><?= e(t('حجم أصغر')) ?></small></button>
@@ -238,19 +272,19 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       <aside class="dz-side">
         <nav class="dz-rail">
           <?php foreach (['mine' => [t('مشاريعي'), 'folder'], 'ai' => [t('ذكاء'), 'spark'], 'tpl' => [t('قوالب'), 'layers'], 'el' => [t('عناصر'), 'shapes'], 'text' => [t('نص'), 'type'], 'shape' => [t('أشكال'), 'shapes'], 'img' => [t('صور'), 'image'], 'bg' => [t('خلفية'), 'palette'], 'brand' => [t('هويتك'), 'star']] as $k => [$l, $ic]): ?>
-            <button type="button" data-tab="<?= $k ?>" class="<?= $k === 'tpl' ? 'on' : '' ?>"><?= ui_icon($ic, 'w-5 h-5') ?><span><?= e($l) ?></span></button>
+            <button type="button" data-tab="<?= $k ?>" aria-pressed="<?= $k === 'tpl' ? 'true' : 'false' ?>" class="<?= $k === 'tpl' ? 'on' : '' ?>"><?= ui_icon($ic, 'w-5 h-5') ?><span><?= e($l) ?></span></button>
           <?php endforeach; ?>
         </nav>
         <div class="dz-panel">
-          <section data-pane="mine" hidden><div class="flex items-center justify-between mb-2"><h3 class="!mb-0"><?= e(t('مشاريعي')) ?> <span id="dz-mine-n" class="ms-1 rounded-full bg-ink-100 px-1.5 text-[10px] text-ink-600"></span></h3><button type="button" class="text-[11px] font-semibold text-brand-700 hover:underline" data-cmd="new">+ <?= e(t('مشروع جديد')) ?></button></div><input id="dz-mine-q" type="search" class="dz-sel w-full mb-3" placeholder="<?= e(t('ابحث في مشاريعك…')) ?>"><div id="dz-mine" class="grid grid-cols-2 gap-2"></div></section>
+          <section data-pane="mine" hidden><div class="flex items-center justify-between mb-2"><h3 class="!mb-0"><?= e(t('مشاريعي')) ?> <span id="dz-mine-n" class="ms-1 rounded-full bg-ink-100 px-1.5 text-[10px] text-ink-600"></span></h3><button type="button" class="text-[11px] font-semibold text-brand-700 hover:underline" data-cmd="new">+ <?= e(t('مشروع جديد')) ?></button></div><input id="dz-mine-q" aria-label="<?= e(t('ابحث في مشاريعك…')) ?>" type="search" class="dz-sel w-full mb-3" placeholder="<?= e(t('ابحث في مشاريعك…')) ?>"><div id="dz-mine" class="grid grid-cols-2 gap-2"></div></section>
           <section data-pane="ai" hidden>
             <h3><?= e(t('أدوات الذكاء الاصطناعي')) ?></h3>
             <div class="flex items-center gap-2 mb-3 text-xs">
               <span class="text-ink-500 shrink-0"><?= e(t('لغة النص')) ?>:</span>
               <div class="inline-flex rounded-xl bg-ink-50 p-0.5" role="radiogroup" aria-label="<?= e(t('لغة النص المولّد')) ?>" id="dz-ai-lang">
-                <button type="button" class="dz-ailang px-2.5 py-1 rounded-lg font-semibold" data-lang=""><?= e(t('تلقائي')) ?></button>
-                <button type="button" class="dz-ailang px-2.5 py-1 rounded-lg font-semibold" data-lang="ar"><?= e(t('عربي')) ?></button>
-                <button type="button" class="dz-ailang px-2.5 py-1 rounded-lg font-semibold" data-lang="en">English</button>
+                <button type="button" role="radio" aria-checked="false" class="dz-ailang px-2.5 py-1 rounded-lg font-semibold" data-lang=""><?= e(t('تلقائي')) ?></button>
+                <button type="button" role="radio" aria-checked="false" class="dz-ailang px-2.5 py-1 rounded-lg font-semibold" data-lang="ar"><?= e(t('عربي')) ?></button>
+                <button type="button" role="radio" aria-checked="false" class="dz-ailang px-2.5 py-1 rounded-lg font-semibold" data-lang="en">English</button>
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2 mb-3" id="dz-ai-tabs">
@@ -259,35 +293,35 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
               <?php endforeach; ?>
             </div>
             <div class="dz-aiform" data-aiform="layout"><b class="dz-aiform-t"><?= e(t('صمّم من جملة')) ?></b>
-              <textarea id="dz-ai-brief" rows="3" class="input !mt-0 text-sm" dir="auto" maxlength="300" placeholder="<?= e(t('مثلًا: بوست لعرض المشويات في الويك إند بشكل فخم')) ?>"></textarea>
+              <textarea id="dz-ai-brief" aria-label="<?= e(t('صمّم من جملة')) ?>" rows="3" class="input !mt-0 text-sm" dir="auto" maxlength="300" placeholder="<?= e(t('مثلًا: بوست لعرض المشويات في الويك إند بشكل فخم')) ?>"></textarea>
               <label class="flex items-center gap-2 text-xs text-ink-600 mt-2"><?php $imgOn = connector('higgsfield') || (function_exists('img_provider') && img_provider() !== ''); ?><input type="checkbox" id="dz-ai-withimg" class="rounded" <?= $imgOn ? 'checked' : 'disabled' ?>> <?= e($imgOn ? ((function_exists('img_provider') && img_provider() !== '') ? (img_provider() === 'openai' ? t('ولّد الصورة أيضًا (OpenAI GPT)') : t('ولّد الصورة أيضًا (OpenRouter)')) : t('ولّد الصورة كمان (Higgsfield)')) : t('اربط OpenRouter أو OpenAI لتوليد الصورة تلقائيًا')) ?></label>
               <button type="button" class="btn-primary w-full mt-3" data-cmd="ailayout"><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('صمّم')) ?></span></button></div>
             <div class="dz-aiform" data-aiform="design" hidden><b class="dz-aiform-t"><?= e(t('تصميم تلقائي')) ?></b><p class="dz-aiform-h"><?= e(t('يكتب العنوان والنص من خدماتك ويختار القالب المناسب.')) ?></p>
-              <input id="dz-ai-topic" class="input !mt-0 text-sm" dir="auto" maxlength="300" placeholder="<?= e(t('الموضوع أو الخدمة (اختياري)')) ?>">
+              <input id="dz-ai-topic" aria-label="<?= e(t('الموضوع أو الخدمة (اختياري)')) ?>" class="input !mt-0 text-sm" dir="auto" maxlength="300" placeholder="<?= e(t('الموضوع أو الخدمة (اختياري)')) ?>">
               <button type="button" class="btn-primary w-full mt-3" data-cmd="aidesign"><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('اعمل تصميم')) ?></span></button></div>
             <div class="dz-aiform" data-aiform="car" hidden><b class="dz-aiform-t"><?= e(t('كاروسيل كامل')) ?></b><p class="dz-aiform-h"><?= e(t('اكتب موضوعًا، ويتولد كاروسيل بعدة شرائح جاهزة للنشر.')) ?></p>
-              <input id="dz-ai-car" class="input !mt-0 text-sm" dir="auto" maxlength="300" placeholder="<?= e(t('مثلًا: 5 أسباب تطلب من عندنا')) ?>">
+              <input id="dz-ai-car" aria-label="<?= e(t('مثلًا: 5 أسباب تطلب من عندنا')) ?>" class="input !mt-0 text-sm" dir="auto" maxlength="300" placeholder="<?= e(t('مثلًا: 5 أسباب تطلب من عندنا')) ?>">
               <button type="button" class="btn-primary w-full mt-3" data-cmd="aicarousel"><?= ui_icon('layers', 'w-4 h-4') ?><span><?= e(t('اعمل الكاروسيل')) ?></span></button></div>
             <div class="dz-aiform" data-aiform="img" hidden><b class="dz-aiform-t"><?= e(t('ولّد صورة')) ?></b><p class="dz-aiform-h"><?= e(t('تُوضع في مكان الصورة المحدد أو على اللوحة.')) ?></p>
-              <textarea id="dz-ai-img" data-ai="img_prompt,improve" rows="3" class="input !mt-0 text-sm" dir="auto" maxlength="1200" placeholder="<?= e(t('صِف الصورة بالتفصيل')) ?>"></textarea>
+              <textarea id="dz-ai-img" aria-label="<?= e(t('صِف الصورة بالتفصيل')) ?>" data-ai="img_prompt,improve" rows="3" class="input !mt-0 text-sm" dir="auto" maxlength="1200" placeholder="<?= e(t('صِف الصورة بالتفصيل')) ?>"></textarea>
               <button type="button" class="btn-primary w-full mt-3" data-cmd="aiimg"><?= ui_icon('image', 'w-4 h-4') ?><span><?= e(t('ولّد')) ?></span></button></div>
             <div class="dz-aiform" data-aiform="head" hidden><b class="dz-aiform-t"><?= e(t('عناوين جذابة')) ?></b><p class="dz-aiform-h"><?= e(t('حدّد نصًا على اللوحة، ثم اختر من العناوين المقترحة.')) ?></p>
               <button type="button" class="btn-primary w-full" data-cmd="aihead"><?= ui_icon('type', 'w-4 h-4') ?><span><?= e(t('اقترح عناوين')) ?></span></button><div id="dz-heads" class="space-y-1.5 mt-2"></div></div>
             <div class="dz-aiform" data-aiform="sizes" hidden><b class="dz-aiform-t"><?= e(t('كل المقاسات')) ?></b><p class="dz-aiform-h"><?= e(t('ينشئ نسخة من التصميم الحالي بمقاس البوست والطولي والستوري والعرضي، ويحفظها في مشاريعي.')) ?></p>
               <button type="button" class="btn-primary w-full" data-cmd="resizeall"><?= ui_icon('copy', 'w-4 h-4') ?><span><?= e(t('اعمل كل المقاسات')) ?></span></button></div>
-            <p id="dz-ai-st" class="text-[11px] text-ink-500 mt-2"></p>
-            <script>(function () { var t = document.getElementById('dz-ai-tabs'); if (!t) return; function on(k) { t.querySelectorAll('[data-aitool]').forEach(function (b) { b.classList.toggle('on', b.dataset.aitool === k); }); document.querySelectorAll('[data-aiform]').forEach(function (f) { f.hidden = f.dataset.aiform !== k; }); }
+            <p id="dz-ai-st" role="status" class="text-[11px] text-ink-500 mt-2"></p>
+            <script>(function () { var t = document.getElementById('dz-ai-tabs'); if (!t) return; function on(k) { t.querySelectorAll('[data-aitool]').forEach(function (b) { b.classList.toggle('on', b.dataset.aitool === k); b.setAttribute('aria-pressed', b.dataset.aitool === k ? 'true' : 'false'); }); document.querySelectorAll('[data-aiform]').forEach(function (f) { f.hidden = f.dataset.aiform !== k; }); }
               t.addEventListener('click', function (e) { var b = e.target.closest('[data-aitool]'); if (b) { on(b.dataset.aitool); var i = document.querySelector('[data-aiform="' + b.dataset.aitool + '"] textarea, [data-aiform="' + b.dataset.aitool + '"] input:not([type=checkbox])'); if (i) i.focus(); } }); on('layout'); })();</script>
           </section>
           <section data-pane="tpl"><h3><?= e(t('قوالب من قاعدة المعرفة بألوانك')) ?></h3><div id="dz-tcat" class="dz-chips"></div><div id="dz-tpls" class="grid grid-cols-2 gap-2 items-start"></div></section>
           <section data-pane="el" hidden>
-            <label class="mk-search !w-full mb-3"><?= ui_icon('search') ?><input type="search" id="dz-el-q" placeholder="<?= e(t('ابحث في العناصر…')) ?>"></label>
+            <label class="mk-search !w-full mb-3"><?= ui_icon('search') ?><input type="search" id="dz-el-q" aria-label="<?= e(t('ابحث في العناصر…')) ?>" placeholder="<?= e(t('ابحث في العناصر…')) ?>"></label>
             <h3><?= e(t('ملصقات')) ?></h3><div id="dz-stk" class="grid grid-cols-2 gap-2 mb-4"></div>
             <h3><?= e(t('إطارات صور')) ?></h3><div id="dz-frm" class="grid grid-cols-3 gap-2 mb-4"></div>
             <h3><?= e(t('فواصل وأسهم')) ?></h3><div id="dz-lns" class="grid grid-cols-3 gap-2 mb-4"></div>
             <h3><?= e(t('خلفيات بنقوش')) ?></h3><div id="dz-pat" class="grid grid-cols-4 gap-1.5 mb-4"></div>
             <h3><?= e(t('إيموجي ملونة')) ?></h3><div id="dz-emo" class="grid grid-cols-6 gap-1 mb-4"></div>
-            <h3 class="flex items-center gap-2"><?= e(t('أيقونات')) ?><span id="dz-ico-st" class="ms-auto inline-flex rounded-lg bg-ink-100 p-0.5 text-[10px] font-normal"><button type="button" data-ist="line" class="on"><?= e(t('خطوط')) ?></button><button type="button" data-ist="duo"><?= e(t('ملونة')) ?></button><button type="button" data-ist="solid"><?= e(t('مصمتة')) ?></button></span></h3><div id="dz-ico" class="grid grid-cols-5 gap-1.5"></div></section>
+            <h3 class="flex items-center gap-2"><?= e(t('أيقونات')) ?><span id="dz-ico-st" class="ms-auto inline-flex rounded-lg bg-ink-100 p-0.5 text-[10px] font-normal"><button type="button" data-ist="line" aria-pressed="true" class="on"><?= e(t('خطوط')) ?></button><button type="button" data-ist="duo" aria-pressed="false"><?= e(t('ملونة')) ?></button><button type="button" data-ist="solid" aria-pressed="false"><?= e(t('مصمتة')) ?></button></span></h3><div id="dz-ico" class="grid grid-cols-5 gap-1.5"></div></section>
           <section data-pane="text" hidden><h3><?= e(t('أضف نص')) ?></h3>
             <button type="button" class="dz-add text-2xl font-black" data-add="h1"><?= e(t('عنوان كبير')) ?></button>
             <button type="button" class="dz-add text-lg font-bold" data-add="h2"><?= e(t('عنوان فرعي')) ?></button>
@@ -300,15 +334,15 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
           </section>
           <section data-pane="shape" hidden><h3><?= e(t('أشكال')) ?></h3>
             <div class="grid grid-cols-3 gap-2">
-              <?php foreach (['rect' => '<rect x="4" y="6" width="16" height="12" rx="1"/>', 'round' => '<rect x="4" y="6" width="16" height="12" rx="5"/>', 'circle' => '<circle cx="12" cy="12" r="8"/>', 'tri' => '<path d="M12 4l9 16H3z"/>', 'line' => '<path d="M3 12h18"/>', 'star' => '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', 'arrow' => '<path d="M4 12h14M13 6l6 6-6 6"/>', 'blob' => '<path d="M6 7c3-4 10-3 12 1s1 9-4 10-11 0-11-5 1-3 3-6z"/>', 'frame' => '<rect x="4" y="4" width="16" height="16" rx="2" fill="none"/>'] as $k => $svg): ?>
-                <button type="button" class="dz-shape" data-add="<?= $k ?>"><svg viewBox="0 0 24 24" class="w-8 h-8" fill="currentColor" stroke="currentColor" stroke-width="<?= in_array($k, ['line', 'arrow', 'frame'], true) ? 2 : 0 ?>"><?= $svg ?></svg></button>
+              <?php foreach (['rect' => '<rect x="4" y="6" width="16" height="12" rx="1"/>', 'round' => '<rect x="4" y="6" width="16" height="12" rx="5"/>', 'circle' => '<circle cx="12" cy="12" r="8"/>', 'tri' => '<path d="M12 4l9 16H3z"/>', 'line' => '<path d="M3 12h18"/>', 'star' => '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', 'arrow' => '<path d="M4 12h14M13 6l6 6-6 6"/>', 'blob' => '<path d="M6 7c3-4 10-3 12 1s1 9-4 10-11 0-11-5 1-3 3-6z"/>', 'frame' => '<rect x="4" y="4" width="16" height="16" rx="2" fill="none"/>'] as $k => $svg): $shN = ['rect' => t('مستطيل'), 'round' => t('أركان مستديرة'), 'circle' => t('دائرة'), 'tri' => t('مثلث'), 'line' => t('خط'), 'star' => t('نجمة'), 'arrow' => t('سهم'), 'blob' => t('شكل حر'), 'frame' => t('إطار')][$k]; ?>
+                <button type="button" class="dz-shape" data-add="<?= $k ?>" title="<?= e($shN) ?>" aria-label="<?= e($shN) ?>"><svg viewBox="0 0 24 24" class="w-8 h-8" fill="currentColor" stroke="currentColor" stroke-width="<?= in_array($k, ['line', 'arrow', 'frame'], true) ? 2 : 0 ?>"><?= $svg ?></svg></button>
               <?php endforeach; ?></div></section>
           <section data-pane="img" hidden><h3><?= e(t('صور')) ?></h3>
             <button type="button" class="btn-primary w-full" data-cmd="lib"><?= ui_icon('folder', 'w-4 h-4') ?><?= e(t('من مكتبة الوسائط')) ?></button>
             <label class="btn-ghost w-full mt-2 cursor-pointer"><?= ui_icon('upload', 'w-4 h-4') ?><?= e(t('ارفع من جهازك')) ?><input type="file" id="dz-up" accept="image/*" class="hidden"></label>
             <p class="text-[11px] text-ink-400 mt-3"><?= e(t('اسحب أي صورة من جهازك على اللوحة مباشرة.')) ?></p>
             <h3 class="!mt-5 flex items-center gap-1"><?= e(t('صور مجانية')) ?> <span class="text-[10px] font-normal text-ink-400">Pexels</span></h3>
-            <div id="dz-stock-box"><form id="dz-stock-f" class="flex gap-1.5" data-no-ajax><input id="dz-stock-q" class="input !mt-0 !py-1.5 text-sm flex-1" dir="auto" placeholder="<?= e(t('ابحث بالإنجليزي أفضل: food, coffee…')) ?>"><button class="btn-primary !py-1.5 !px-2.5"><?= ui_icon('search', 'w-4 h-4') ?></button></form>
+            <div id="dz-stock-box"><form id="dz-stock-f" class="flex gap-1.5" data-no-ajax><input id="dz-stock-q" aria-label="<?= e(t('صور مجانية')) ?>" class="input !mt-0 !py-1.5 text-sm flex-1" dir="auto" placeholder="<?= e(t('ابحث بالإنجليزي أفضل: food, coffee…')) ?>"><button class="btn-primary !py-1.5 !px-2.5" aria-label="<?= e(t('بحث')) ?>"><?= ui_icon('search', 'w-4 h-4') ?></button></form>
               <div id="dz-stock" class="grid grid-cols-2 gap-1.5 mt-2"></div><button type="button" id="dz-stock-more" class="btn-ghost w-full !py-1 !text-xs mt-2 hidden"><?= e(t('صور كمان')) ?></button></div></section>
           <section data-pane="bg" hidden><h3><?= e(t('لون الخلفية')) ?></h3><div id="dz-bgc" class="grid grid-cols-6 gap-1.5"></div>
             <h3 class="!mt-5"><?= e(t('تدرجات')) ?></h3><div id="dz-bgg" class="grid grid-cols-4 gap-1.5"></div>
@@ -334,48 +368,49 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       </aside>
       <!-- اللوحة -->
       <div class="dz-center"><div class="dz-stage" id="dz-stage"><div id="dz-wrap" class="dz-wrap"><canvas id="dz-c"></canvas></div><div id="dz-drop" class="dz-drop hidden"><?= e(t('سيب الصورة هنا')) ?></div></div>
-        <div class="dz-pages"><div id="dz-pages" class="flex items-center gap-2 overflow-x-auto"></div><button type="button" class="dz-padd" data-cmd="addpage" title="<?= e(t('صفحة جديدة')) ?>">+</button><span class="text-[11px] text-ink-400 whitespace-nowrap"><?= e(t('صفحات للكاروسيل')) ?></span></div>
+        <div class="dz-pages"><div id="dz-pages" class="flex items-center gap-2 overflow-x-auto"></div><button type="button" class="dz-padd" data-cmd="addpage" title="<?= e(t('صفحة جديدة')) ?>" aria-label="<?= e(t('صفحة جديدة')) ?>">+</button><span class="text-[11px] text-ink-400 whitespace-nowrap"><?= e(t('صفحات للكاروسيل')) ?></span></div>
         <div class="dz-status"><span id="dz-saved" role="status"></span><details class="dz-keys ms-auto"><summary><?= e(t('اختصارات لوحة المفاتيح')) ?></summary><p>Ctrl+Z <?= e(t('تراجع')) ?> · Ctrl+D <?= e(t('نسخة')) ?> · Del <?= e(t('حذف')) ?> · Ctrl+S <?= e(t('حفظ')) ?> · <?= e(t('الأسهم للتحريك')) ?></p></details></div></div>
       <!-- الخصائص -->
+      <?php $alN = ['left' => t('محاذاة لليسار'), 'hcenter' => t('توسيط أفقي'), 'right' => t('محاذاة لليمين'), 'top' => t('محاذاة للأعلى'), 'vcenter' => t('توسيط رأسي'), 'bottom' => t('محاذاة للأسفل')]; ?>
       <aside class="dz-props" id="dz-props">
         <div id="dz-none" class="text-center text-sm text-ink-400 py-6 px-4"><?= ui_icon('pointer', 'w-6 h-6 mx-auto mb-2') ?><?= e(t('اختار عنصر على اللوحة عشان تعدّله')) ?></div>
         <div id="dz-multi" hidden class="p-3"><b class="block text-xs text-ink-500 mb-2"><span id="dz-mn"></span> <?= e(t('عناصر محددة')) ?></b>
-          <div class="grid grid-cols-6 gap-1 mb-2"><?php foreach (['left' => '⇤', 'hcenter' => '↔', 'right' => '⇥', 'top' => '⤒', 'vcenter' => '↕', 'bottom' => '⤓'] as $k => $g): ?><button type="button" class="dz-tg" data-align="<?= $k ?>"><?= $g ?></button><?php endforeach; ?></div>
+          <div class="grid grid-cols-6 gap-1 mb-2"><?php foreach (['left' => '⇤', 'hcenter' => '↔', 'right' => '⇥', 'top' => '⤒', 'vcenter' => '↕', 'bottom' => '⤓'] as $k => $g): ?><button type="button" class="dz-tg" data-align="<?= $k ?>" title="<?= e($alN[$k]) ?>" aria-label="<?= e($alN[$k]) ?>"><?= $g ?></button><?php endforeach; ?></div>
           <div class="grid grid-cols-2 gap-1 mb-2"><button type="button" class="dz-ib2" data-align="dh"><?= e(t('توزيع أفقي')) ?></button><button type="button" class="dz-ib2" data-align="dv"><?= e(t('توزيع رأسي')) ?></button></div>
           <button type="button" class="dz-ib2 w-full" data-cmd="group"><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('اجمعهم')) ?></button></div>
         <div id="dz-p" hidden>
-          <div class="dz-row" data-for="any"><label><?= e(t('الموضع والحجم')) ?></label><div class="grid grid-cols-2 gap-1.5 w-full"><?php foreach (['x' => 'X', 'y' => 'Y', 'w' => t('العرض'), 'h' => t('الارتفاع'), 'r' => t('الدوران °')] as $k => $l): ?><label class="dz-num"><span><?= e($l) ?></span><input type="number" data-geo="<?= $k ?>" step="1" dir="ltr"></label><?php endforeach; ?><label class="dz-num"><span>🔒</span><select data-geo="lockr" class="bg-transparent text-[11px]"><option value="1"><?= e(t('بنسبة ثابتة')) ?></option><option value="0"><?= e(t('حر')) ?></option></select></label></div></div>
-          <div class="dz-row" data-for="any"><label><?= e(t('دمج الطبقة')) ?></label><select id="pp-blend" class="dz-sel w-full"><?php foreach (['source-over' => t('عادي'), 'multiply' => t('ضرب (Multiply)'), 'screen' => t('تفتيح (Screen)'), 'overlay' => t('تراكب (Overlay)'), 'darken' => t('تغميق'), 'lighten' => t('تفتيح فقط'), 'color-dodge' => t('مراوغة لونية'), 'color-burn' => t('حرق لوني'), 'soft-light' => t('ضوء ناعم'), 'hard-light' => t('ضوء قوي'), 'difference' => t('فرق'), 'luminosity' => t('إضاءة'), 'color' => t('لون')] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
-          <div class="grid grid-cols-6 gap-1 mb-3"><?php foreach (['left' => '⇤', 'hcenter' => '↔', 'right' => '⇥', 'top' => '⤒', 'vcenter' => '↕', 'bottom' => '⤓'] as $k => $g): ?><button type="button" class="dz-tg" data-align="<?= $k ?>" title="<?= e(t('محاذاة على اللوحة')) ?>"><?= $g ?></button><?php endforeach; ?></div>
+          <div class="dz-row" data-for="any"><span class="dz-lb"><?= e(t('الموضع والحجم')) ?></span><div class="grid grid-cols-2 gap-1.5 w-full"><?php foreach (['x' => 'X', 'y' => 'Y', 'w' => t('العرض'), 'h' => t('الارتفاع'), 'r' => t('الدوران °')] as $k => $l): ?><label class="dz-num"><span><?= e($l) ?></span><input type="number" data-geo="<?= $k ?>" step="1" dir="ltr"></label><?php endforeach; ?><label class="dz-num"><span>🔒</span><select data-geo="lockr" aria-label="<?= e(t('بنسبة ثابتة')) ?>" class="bg-transparent text-[11px]"><option value="1"><?= e(t('بنسبة ثابتة')) ?></option><option value="0"><?= e(t('حر')) ?></option></select></label></div></div>
+          <div class="dz-row" data-for="any"><label for="pp-blend"><?= e(t('دمج الطبقة')) ?></label><select id="pp-blend" class="dz-sel w-full"><?php foreach (['source-over' => t('عادي'), 'multiply' => t('ضرب (Multiply)'), 'screen' => t('تفتيح (Screen)'), 'overlay' => t('تراكب (Overlay)'), 'darken' => t('تغميق'), 'lighten' => t('تفتيح فقط'), 'color-dodge' => t('مراوغة لونية'), 'color-burn' => t('حرق لوني'), 'soft-light' => t('ضوء ناعم'), 'hard-light' => t('ضوء قوي'), 'difference' => t('فرق'), 'luminosity' => t('إضاءة'), 'color' => t('لون')] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+          <div class="grid grid-cols-6 gap-1 mb-3"><?php foreach (['left' => '⇤', 'hcenter' => '↔', 'right' => '⇥', 'top' => '⤒', 'vcenter' => '↕', 'bottom' => '⤓'] as $k => $g): ?><button type="button" class="dz-tg" data-align="<?= $k ?>" title="<?= e($alN[$k]) ?>" aria-label="<?= e($alN[$k]) ?>"><?= $g ?></button><?php endforeach; ?></div>
           <button type="button" class="dz-ib2 w-full mb-3 hidden" data-cmd="ungroup" id="dz-ungroup"><?= e(t('فك التجميع')) ?></button>
           <div id="dz-phbox" hidden class="mb-3 rounded-xl bg-brand-50 p-3 text-xs text-brand-800"><p class="mb-2"><?= e(t('ده مكان صورة. بدّله بصورتك وهتتقص على نفس الشكل.')) ?></p>
             <button type="button" class="btn-primary w-full !py-1.5 !text-xs" data-cmd="phlib"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('بدّل بصورة')) ?></button>
-            <label class="btn-ghost w-full !py-1.5 !text-xs mt-1.5 cursor-pointer"><?= ui_icon('upload', 'w-4 h-4') ?><?= e(t('من جهازك')) ?><input type="file" accept="image/*" class="hidden" onchange="document.getElementById('dz-up').files=this.files;document.getElementById('dz-up').dispatchEvent(new Event('change'))"></label></div>
-          <div class="dz-row" data-for="text"><label><?= e(t('الخط')) ?></label><select id="pp-font" class="dz-sel w-full"><?php foreach ($fonts as $f): ?><option value="<?= e($f) ?>" style="font-family:'<?= e($f) ?>'"><?= e($f) ?></option><?php endforeach; ?></select></div>
-          <div class="dz-row" data-for="text"><label><?= e(t('الحجم')) ?></label><input type="range" id="pp-size" min="12" max="260"><span id="pp-size-v" class="w-9 text-end tabular-nums text-xs"></span></div>
+            <label class="btn-ghost w-full !py-1.5 !text-xs mt-1.5 cursor-pointer"><?= ui_icon('upload', 'w-4 h-4') ?><?= e(t('من جهازك')) ?><input type="file" accept="image/*" class="hidden" onchange="if(this.files[0]&&window.DZX)DZX.addFile(this.files[0]);this.value=''"></label></div>
+          <div class="dz-row" data-for="text"><label for="pp-font"><?= e(t('الخط')) ?></label><select id="pp-font" class="dz-sel w-full"><?php foreach ($fonts as $f): ?><option value="<?= e($f) ?>" style="font-family:'<?= e($f) ?>'"><?= e($f) ?></option><?php endforeach; ?></select></div>
+          <div class="dz-row" data-for="text"><label for="pp-size"><?= e(t('الحجم')) ?></label><input type="range" id="pp-size" min="12" max="260"><span id="pp-size-v" class="w-9 text-end tabular-nums text-xs"></span></div>
           <div class="dz-row flex gap-1" data-for="text">
-            <button type="button" class="dz-tg" data-tg="bold" title="<?= e(t('عريض')) ?>"><b>B</b></button><button type="button" class="dz-tg" data-tg="italic" title="<?= e(t('مائل')) ?>"><i>I</i></button><button type="button" class="dz-tg" data-tg="underline"><u>U</u></button>
-            <span class="dz-div"></span><button type="button" class="dz-tg" data-al="right">⇥</button><button type="button" class="dz-tg" data-al="center">≡</button><button type="button" class="dz-tg" data-al="left">⇤</button></div>
-          <div class="dz-row" data-for="text"><label><?= e(t('تباعد الأسطر')) ?></label><input type="range" id="pp-lh" min="0.8" max="2.4" step="0.05"></div>
-          <div class="dz-row" data-for="text"><label><?= e(t('تأثيرات النص')) ?></label>
+            <button type="button" class="dz-tg" data-tg="bold" title="<?= e(t('عريض')) ?>"><b>B</b></button><button type="button" class="dz-tg" data-tg="italic" title="<?= e(t('مائل')) ?>"><i>I</i></button><button type="button" class="dz-tg" data-tg="underline" title="<?= e(t('تحته خط')) ?>" aria-label="<?= e(t('تحته خط')) ?>"><u>U</u></button>
+            <span class="dz-div"></span><button type="button" class="dz-tg" data-al="right" title="<?= e(t('محاذاة لليمين')) ?>" aria-label="<?= e(t('محاذاة لليمين')) ?>">⇥</button><button type="button" class="dz-tg" data-al="center" title="<?= e(t('توسيط أفقي')) ?>" aria-label="<?= e(t('توسيط أفقي')) ?>">≡</button><button type="button" class="dz-tg" data-al="left" title="<?= e(t('محاذاة لليسار')) ?>" aria-label="<?= e(t('محاذاة لليسار')) ?>">⇤</button></div>
+          <div class="dz-row" data-for="text"><label for="pp-lh"><?= e(t('تباعد الأسطر')) ?></label><input type="range" id="pp-lh" min="0.8" max="2.4" step="0.05"></div>
+          <div class="dz-row" data-for="text"><span class="dz-lb"><?= e(t('تأثيرات النص')) ?></span>
             <div class="grid grid-cols-2 gap-1 w-full"><?php foreach (['none' => t('بدون'), 'outline' => t('حدود'), 'box' => t('خلفية'), 'grad' => t('تدرج')] as $k => $l): ?><button type="button" class="dz-ib2" data-fx="<?= $k ?>"><?= e($l) ?></button><?php endforeach; ?></div></div>
-          <div class="dz-row" data-for="text" id="dz-ls"><label><?= e(t('تباعد الحروف (إنجليزي)')) ?></label><input type="range" id="pp-cs" min="-100" max="800" step="10"></div>
-          <div class="dz-row" data-for="image"><label><?= e(t('شكل الصورة')) ?></label><div class="grid grid-cols-3 gap-1 w-full"><button type="button" class="dz-ib2" data-mask="none">▭</button><button type="button" class="dz-ib2" data-mask="round">▢</button><button type="button" class="dz-ib2" data-mask="circle">◯</button></div></div>
-          <div class="dz-row" data-for="image"><label><?= e(t('قلب')) ?></label><div class="grid grid-cols-2 gap-1 w-full"><button type="button" class="dz-ib2" data-cmd="flipx">⇋ <?= e(t('أفقي')) ?></button><button type="button" class="dz-ib2" data-cmd="flipy">⇵ <?= e(t('رأسي')) ?></button></div></div>
+          <div class="dz-row" data-for="text" id="dz-ls"><label for="pp-cs"><?= e(t('تباعد الحروف (إنجليزي)')) ?></label><input type="range" id="pp-cs" min="-100" max="800" step="10"></div>
+          <div class="dz-row" data-for="image"><span class="dz-lb"><?= e(t('شكل الصورة')) ?></span><div class="grid grid-cols-3 gap-1 w-full"><button type="button" class="dz-ib2" data-mask="none" title="<?= e(t('بدون')) ?>" aria-label="<?= e(t('بدون')) ?>">▭</button><button type="button" class="dz-ib2" data-mask="round" title="<?= e(t('أركان مستديرة')) ?>" aria-label="<?= e(t('أركان مستديرة')) ?>">▢</button><button type="button" class="dz-ib2" data-mask="circle" title="<?= e(t('دائرة')) ?>" aria-label="<?= e(t('دائرة')) ?>">◯</button></div></div>
+          <div class="dz-row" data-for="image"><span class="dz-lb"><?= e(t('قلب')) ?></span><div class="grid grid-cols-2 gap-1 w-full"><button type="button" class="dz-ib2" data-cmd="flipx">⇋ <?= e(t('أفقي')) ?></button><button type="button" class="dz-ib2" data-cmd="flipy">⇵ <?= e(t('رأسي')) ?></button></div></div>
           <details class="dz-acc" data-for="image"><summary><?= e(t('تعديلات الألوان والحدّة')) ?></summary>
           <?php foreach (['br' => [t('السطوع'), -0.6, 0.6, 0.02], 'ct' => [t('التباين'), -0.6, 0.6, 0.02], 'sa' => [t('التشبع'), -1, 1, 0.05], 'bl' => [t('التغبيش'), 0, 0.5, 0.01], 'vb' => [t('الحيوية'), -1, 1, 0.05], 'hu' => [t('درجة اللون'), -1, 1, 0.02], 'sh' => [t('الحدّة'), 0, 1, 0.05], 'no' => [t('الحبيبات'), 0, 300, 5], 'px' => [t('البكسلة'), 1, 30, 1]] as $k => [$l, $mn, $mx, $st]): ?>
-            <div class="dz-row" data-for="image"><label><?= e($l) ?></label><input type="range" data-flt="<?= $k ?>" min="<?= $mn ?>" max="<?= $mx ?>" step="<?= $st ?>" value="0"></div>
+            <div class="dz-row" data-for="image"><label for="flt-<?= $k ?>"><?= e($l) ?></label><input type="range" id="flt-<?= $k ?>" data-flt="<?= $k ?>" min="<?= $mn ?>" max="<?= $mx ?>" step="<?= $st ?>" value="0"></div>
           <?php endforeach; ?>
           </details>
-          <div class="dz-row" data-for="image"><label><?= e(t('فلاتر جاهزة')) ?></label><div class="grid grid-cols-3 gap-1 w-full"><?php foreach (['none' => t('أصلي'), 'gray' => t('أبيض وأسود'), 'sepia' => t('كلاسيك'), 'warm' => t('دافي'), 'cool' => t('بارد'), 'vivid' => t('زاهي'), 'vintage' => t('عتيق'), 'polaroid' => t('بولارويد'), 'kodachrome' => t('كوداك'), 'technicolor' => t('سينمائي'), 'brownie' => t('بني'), 'bw' => t('تباين حاد'), 'invert' => t('معكوس')] as $k => $l): ?><button type="button" class="dz-ib2" data-preset="<?= $k ?>"><?= e($l) ?></button><?php endforeach; ?></div></div>
-          <div class="dz-row" data-for="image"><label><?= e(t('إزالة الخلفية')) ?></label><div class="grid grid-cols-2 gap-1 w-full"><button type="button" class="dz-ib2" data-cmd="rembg-quick" title="<?= e(t('مجانية وفورية: للخلفيات السادة (أبيض أو لون واحد)')) ?>">⚡ <?= e(t('إزالة سريعة')) ?></button><button type="button" class="dz-ib2 !border-brand-300 !text-brand-700" data-cmd="rembg-ai" title="<?= e(t('بالذكاء الاصطناعي: لأي خلفية، تُحسب من رصيد OpenAI')) ?>">✦ <?= e(t('بالذكاء الاصطناعي')) ?></button></div><p id="dz-rembg-st" class="text-[10px] text-ink-400 mt-1"></p></div>
-          <div class="dz-row" data-for="image"><label><?= e(t('قص الصورة')) ?></label><div class="grid grid-cols-2 gap-x-3 gap-y-1 w-full text-[10px] text-ink-500"><?php foreach (['l' => t('يسار'), 'r' => t('يمين'), 't' => t('أعلى'), 'b' => t('أسفل')] as $k => $l): ?><label class="flex items-center gap-1"><span class="w-7"><?= e($l) ?></span><input type="range" class="flex-1 accent-brand-600" data-crop="<?= $k ?>" min="0" max="45" step="1" value="0"></label><?php endforeach; ?></div></div>
+          <div class="dz-row" data-for="image"><span class="dz-lb"><?= e(t('فلاتر جاهزة')) ?></span><div class="grid grid-cols-3 gap-1 w-full"><?php foreach (['none' => t('أصلي'), 'gray' => t('أبيض وأسود'), 'sepia' => t('كلاسيك'), 'warm' => t('دافي'), 'cool' => t('بارد'), 'vivid' => t('زاهي'), 'vintage' => t('عتيق'), 'polaroid' => t('بولارويد'), 'kodachrome' => t('كوداك'), 'technicolor' => t('سينمائي'), 'brownie' => t('بني'), 'bw' => t('تباين حاد'), 'invert' => t('معكوس')] as $k => $l): ?><button type="button" class="dz-ib2" data-preset="<?= $k ?>"><?= e($l) ?></button><?php endforeach; ?></div></div>
+          <div class="dz-row" data-for="image"><span class="dz-lb"><?= e(t('إزالة الخلفية')) ?></span><div class="grid grid-cols-2 gap-1 w-full"><button type="button" class="dz-ib2" data-cmd="rembg-quick" title="<?= e(t('مجانية وفورية: للخلفيات السادة (أبيض أو لون واحد)')) ?>">⚡ <?= e(t('إزالة سريعة')) ?></button><button type="button" class="dz-ib2 !border-brand-300 !text-brand-700" data-cmd="rembg-ai" title="<?= e(t('بالذكاء الاصطناعي: لأي خلفية، تُحسب من رصيد OpenAI')) ?>">✦ <?= e(t('بالذكاء الاصطناعي')) ?></button></div><p id="dz-rembg-st" role="status" class="text-[10px] text-ink-400 mt-1"></p></div>
+          <div class="dz-row" data-for="image"><span class="dz-lb"><?= e(t('قص الصورة')) ?></span><div class="grid grid-cols-2 gap-x-3 gap-y-1 w-full text-[10px] text-ink-500"><?php foreach (['l' => t('يسار'), 'r' => t('يمين'), 't' => t('أعلى'), 'b' => t('أسفل')] as $k => $l): ?><label class="flex items-center gap-1"><span class="w-7"><?= e($l) ?></span><input type="range" class="flex-1 accent-brand-600" data-crop="<?= $k ?>" min="0" max="45" step="1" value="0"></label><?php endforeach; ?></div></div>
           <div class="dz-row" data-for="image"><button type="button" class="dz-ib2 w-full" data-cmd="replaceimg"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('بدّل الصورة')) ?></button></div>
-          <div class="dz-row" data-for="fill"><label><?= e(t('اللون')) ?></label><input type="color" id="pp-fill" class="h-8 w-12 rounded border border-ink-200"><div id="pp-sw" class="flex flex-wrap gap-1"></div></div>
-          <div class="dz-row" data-for="shape"><label><?= e(t('الحدود')) ?></label><input type="color" id="pp-stroke" class="h-8 w-12 rounded border border-ink-200"><input type="range" id="pp-sw2" min="0" max="40"></div>
-          <div class="dz-row" data-for="round"><label><?= e(t('استدارة الأركان')) ?></label><input type="range" id="pp-rx" min="0" max="300"></div>
-          <div class="dz-row" data-for="any"><label><?= e(t('الشفافية')) ?></label><input type="range" id="pp-op" min="0.05" max="1" step="0.05"></div>
-          <div class="dz-row" data-for="any"><label><?= e(t('ظل')) ?></label><input type="checkbox" id="pp-shadow" class="rounded"></div>
+          <div class="dz-row" data-for="fill"><label for="pp-fill"><?= e(t('اللون')) ?></label><input type="color" id="pp-fill" class="h-8 w-12 rounded border border-ink-200"><div id="pp-sw" class="flex flex-wrap gap-1"></div></div>
+          <div class="dz-row" data-for="shape"><label for="pp-stroke"><?= e(t('الحدود')) ?></label><input type="color" id="pp-stroke" class="h-8 w-12 rounded border border-ink-200"><input type="range" aria-label="<?= e(t('سمك الحدود')) ?>" id="pp-sw2" min="0" max="40"></div>
+          <div class="dz-row" data-for="round"><label for="pp-rx"><?= e(t('استدارة الأركان')) ?></label><input type="range" id="pp-rx" min="0" max="300"></div>
+          <div class="dz-row" data-for="any"><label for="pp-op"><?= e(t('الشفافية')) ?></label><input type="range" id="pp-op" min="0.05" max="1" step="0.05"></div>
+          <div class="dz-row" data-for="any"><label for="pp-shadow"><?= e(t('ظل')) ?></label><input type="checkbox" id="pp-shadow" class="rounded"></div>
           <div class="grid grid-cols-4 gap-1 mt-3" data-for="any">
             <button type="button" class="dz-ib2" data-cmd="front" title="<?= e(t('لقدام')) ?>"><?= ui_icon('up', 'w-4 h-4') ?></button><button type="button" class="dz-ib2" data-cmd="back" title="<?= e(t('لورا')) ?>"><?= ui_icon('down', 'w-4 h-4') ?></button>
             <button type="button" class="dz-ib2" data-cmd="center" title="<?= e(t('في النص')) ?>">⊕</button><button type="button" class="dz-ib2" data-cmd="lock" title="<?= e(t('قفل')) ?>"><?= ui_icon('lock', 'w-4 h-4') ?></button>
@@ -385,10 +420,14 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       </aside>
     </div>
   </div>
-  <script>window.DZ = <?= json_encode(['kitEdit' => can('settings.manage') || is_ws_owner(), 'ws' => (int)ws('id'), 'uid' => (int)(current_user()['id'] ?? 0), 'tl' => ['a1' => t('عرض رئيسي'), 'offer' => t('عرض خاص'), 'learnMore' => t('اعرف المزيد'), 'a2' => t('خدمة مميزة'), 'service' => t('خدماتنا'), 'a3' => t('لماذا نحن'), 'whyUs' => t('لماذا يختارنا عملاؤنا؟'), 'a4' => t('حلولنا'), 'solutions' => t('حلول متكاملة لأعمالك'), 'a5' => t('رسالتنا'), 'a6' => t('رأي عميل'), 'clientQuote' => t('تعاملنا معهم كان تجربة مختلفة: احترافية في التنفيذ، والتزام بالمواعيد، ونتائج واضحة.'), 'clientName' => t('اسم العميل · المنصب، الشركة'), 'a7' => t('معلومة تهمّك'), 'insight' => t('معلومة تهمّك'), 'a8' => t('أسئلة شائعة'), 'faq' => t('أسئلة شائعة'), 'faqH' => t('إجابات سريعة على أهم أسئلتكم'), 'a9' => t('ندوة أو فعالية'), 'webinar' => t('ندوة عبر الإنترنت'), 'eventDate' => t('الخميس 10 أكتوبر · 7:00 مساءً'), 'eventWhere' => t('أونلاين عبر Zoom · الدخول مجاني'), 'register' => t('سجّل الآن'), 'a10' => t('نحن نوظّف'), 'hiring' => t('نحن نوظّف'), 'joinTeam' => t('انضم إلى فريق يصنع الفرق. نبحث عن كفاءات شغوفة بالتميّز.'), 'role1' => t('مهندس أمن سيبراني'), 'role2' => t('أخصائي مبيعات B2B'), 'role3' => t('مدير مشاريع'), 'apply' => t('قدّم الآن'), 'a11' => t('ستوري احترافية'), 'a12' => t('غلاف كاروسيل'), 'swipe' => t('اسحب للمزيد'), 'a13' => t('شريحة كاروسيل'), 'a14' => t('رقم وإنجاز'), 'stat' => t('مشروع ناجح لعملاء في القطاعين الحكومي والخاص'), 'a15' => t('بانر لينكدإن'), 'a16' => t('تهنئة بمناسبة'), 'greet' => t('كل عام وأنتم بخير'), 'greetSub' => t('نتمنى لكم ولعائلاتكم أيامًا مليئة بالخير والنجاح'), 'a17' => t('إعلان بصورة'), 'a18' => t('مزايا الخدمة'), 'features' => t('لماذا هذه الخدمة؟'), 'a19' => t('خطوات العمل'), 'steps' => t('كيف نعمل معك؟'), 'st1' => t('نفهم احتياجك'), 'st2' => t('نصمم الحل'), 'st3' => t('ننفذ ونتابع'), 'contact' => t('تواصل معنا'), 'a20' => t('كلمة القيادة'), 'ceo' => t('الرئيس التنفيذي'), 'a21' => t('عدّ تنازلي'), 'soon' => t('قريبًا'), 'days' => t('يوم'), 'hours' => t('ساعة'), 'mins' => t('دقيقة'), 'a22' => t('إعلان ستوري'), 'news' => t('جديدنا'), 'a23' => t('رمضان والعيد'), 'ramadan' => t('رمضان كريم'), 'ramadanSub' => t('أعاده الله علينا وعليكم بالخير واليُمن والبركات'), 'a24' => t('إعلان أنيق'), 'announce' => t('إعلان'), 'a25' => t('المشكلة والحل'), 'psH' => t('من التحدي إلى النتيجة'), 'problem' => t('التحدي'), 'problemT' => t('أنظمة متفرقة، ومخاطر غير مرئية، وقرارات بلا بيانات واضحة.'), 'solution' => t('الحل'), 'solutionT' => t('منصة موحّدة تمنحك رؤية كاملة وتحكمًا فوريًا.'), 'a26' => t('ختام كاروسيل'), 'likedIt' => t('أعجبك المحتوى؟'), 'follow' => t('تابعنا لمزيد من الحلول والنصائح، وشاركه مع فريقك.'), 'vSwap' => t('ألوان معكوسة'), 'vInv' => t('فاتح / داكن'), 'vAlt' => t('نسخة بديلة'), 'vStory' => t('ستوري'), 'vTall' => t('طولي')], 'kit' => $kitOut, 'pexels' => (bool)connector('pexels'), 'connectUrl' => url('connectors'), 'icons' => ui_icon_paths(), 'hf' => (bool)connector('higgsfield') || (function_exists('img_provider') && img_provider() !== ''), 'kb' => $kbd, 'csrf' => csrf_token(), 'url' => url('designer'), 'brand' => $brand, 'company' => (string)($co['name'] ?? ''), 'tagline' => (string)($co['tagline'] ?? ''), 'img' => $img, 'cpitem' => $cpItem, 'cpplan' => $cpPlan, 'cpurl' => url('content_plan'),
+  <script>window.DZ = <?= json_encode(['open' => (int)($_GET['open'] ?? 0), 'kitEdit' => can('settings.manage') || is_ws_owner(), 'ws' => (int)ws('id'), 'uid' => (int)(current_user()['id'] ?? 0), 'tl' => ['a1' => t('عرض رئيسي'), 'offer' => t('عرض خاص'), 'learnMore' => t('اعرف المزيد'), 'a2' => t('خدمة مميزة'), 'service' => t('خدماتنا'), 'a3' => t('لماذا نحن'), 'whyUs' => t('لماذا يختارنا عملاؤنا؟'), 'a4' => t('حلولنا'), 'solutions' => t('حلول متكاملة لأعمالك'), 'a5' => t('رسالتنا'), 'a6' => t('رأي عميل'), 'clientQuote' => t('تعاملنا معهم كان تجربة مختلفة: احترافية في التنفيذ، والتزام بالمواعيد، ونتائج واضحة.'), 'clientName' => t('اسم العميل · المنصب، الشركة'), 'a7' => t('معلومة تهمّك'), 'insight' => t('معلومة تهمّك'), 'a8' => t('أسئلة شائعة'), 'faq' => t('أسئلة شائعة'), 'faqH' => t('إجابات سريعة على أهم أسئلتكم'), 'a9' => t('ندوة أو فعالية'), 'webinar' => t('ندوة عبر الإنترنت'), 'eventDate' => t('الخميس 10 أكتوبر · 7:00 مساءً'), 'eventWhere' => t('أونلاين عبر Zoom · الدخول مجاني'), 'register' => t('سجّل الآن'), 'a10' => t('نحن نوظّف'), 'hiring' => t('نحن نوظّف'), 'joinTeam' => t('انضم إلى فريق يصنع الفرق. نبحث عن كفاءات شغوفة بالتميّز.'), 'role1' => t('مهندس أمن سيبراني'), 'role2' => t('أخصائي مبيعات B2B'), 'role3' => t('مدير مشاريع'), 'apply' => t('قدّم الآن'), 'a11' => t('ستوري احترافية'), 'a12' => t('غلاف كاروسيل'), 'swipe' => t('اسحب للمزيد'), 'a13' => t('شريحة كاروسيل'), 'a14' => t('رقم وإنجاز'), 'stat' => t('مشروع ناجح لعملاء في القطاعين الحكومي والخاص'), 'a15' => t('بانر لينكدإن'), 'a16' => t('تهنئة بمناسبة'), 'greet' => t('كل عام وأنتم بخير'), 'greetSub' => t('نتمنى لكم ولعائلاتكم أيامًا مليئة بالخير والنجاح'), 'a17' => t('إعلان بصورة'), 'a18' => t('مزايا الخدمة'), 'features' => t('لماذا هذه الخدمة؟'), 'a19' => t('خطوات العمل'), 'steps' => t('كيف نعمل معك؟'), 'st1' => t('نفهم احتياجك'), 'st2' => t('نصمم الحل'), 'st3' => t('ننفذ ونتابع'), 'contact' => t('تواصل معنا'), 'a20' => t('كلمة القيادة'), 'ceo' => t('الرئيس التنفيذي'), 'a21' => t('عدّ تنازلي'), 'soon' => t('قريبًا'), 'days' => t('يوم'), 'hours' => t('ساعة'), 'mins' => t('دقيقة'), 'a22' => t('إعلان ستوري'), 'news' => t('جديدنا'), 'a23' => t('رمضان والعيد'), 'ramadan' => t('رمضان كريم'), 'ramadanSub' => t('أعاده الله علينا وعليكم بالخير واليُمن والبركات'), 'a24' => t('إعلان أنيق'), 'announce' => t('إعلان'), 'a25' => t('المشكلة والحل'), 'psH' => t('من التحدي إلى النتيجة'), 'problem' => t('التحدي'), 'problemT' => t('أنظمة متفرقة، ومخاطر غير مرئية، وقرارات بلا بيانات واضحة.'), 'solution' => t('الحل'), 'solutionT' => t('منصة موحّدة تمنحك رؤية كاملة وتحكمًا فوريًا.'), 'a26' => t('ختام كاروسيل'), 'likedIt' => t('أعجبك المحتوى؟'), 'follow' => t('تابعنا لمزيد من الحلول والنصائح، وشاركه مع فريقك.'), 'vSwap' => t('ألوان معكوسة'), 'vInv' => t('فاتح / داكن'), 'vAlt' => t('نسخة بديلة'), 'vStory' => t('ستوري'), 'vTall' => t('طولي')], 'kit' => $kitOut, 'pexels' => (bool)connector('pexels'), 'connectUrl' => url('connectors'), 'icons' => ui_icon_paths(), 'hf' => (bool)connector('higgsfield') || (function_exists('img_provider') && img_provider() !== ''), 'kb' => $kbd, 'csrf' => csrf_token(), 'url' => url('designer'), 'brand' => $brand, 'company' => (string)($co['name'] ?? ''), 'tagline' => (string)($co['tagline'] ?? ''), 'img' => $img, 'cpitem' => $cpItem, 'cpplan' => $cpPlan, 'cpurl' => url('content_plan'),
     'title' => mb_substr((string)($_GET['title'] ?? ''), 0, 120), 'text' => mb_substr((string)($_GET['text'] ?? ''), 0, 160), 'fonts' => $fonts,
     'L' => ['h1' => t('عنوان كبير'), 'h2' => t('عنوان فرعي'), 'p' => t('اكتب النص هنا'), 'cta' => t('اطلب الآن'), 'quote' => t('«خدمة ممتازة وسرعة في التنفيذ»'), 'quoteBy' => t('- عميل سعيد'), 'company' => t('اسم الشركة'),
-      'saved' => t('اتحفظ في المكتبة ✓'), 'saving' => t('بنحفظ…'), 'err' => t('حصلت مشكلة.'), 'draft' => t('مسودة محفوظة في هذا المتصفح'), 'cloud' => t('محفوظ في مشاريعي'), 'cloudAt' => t('حُفظ في مشاريعي %s'), 'unsaved' => t('تغييرات لم تُحفظ في مشاريعي'), 'conflictQ' => t('عُدّل هذا المشروع من نافذة أو جهاز آخر بعد أن فتحته. هل تريد الكتابة فوق تلك التعديلات؟'), 'conflictT' => t('تعارض في الحفظ'), 'overwrite' => t('اكتب فوقها'), 'otherQ' => t('هذا المشروع أنشأه %s. حفظك سيغيّر مشروعه. هل تريد المتابعة؟'), 'otherT' => t('مشروع زميل'), 'copyNote' => t('هذا مشروع %s؛ سيُحفظ تعديلك نسخةً خاصة بك.'), 'undoDel' => t('تراجع'), 'deleting' => t('سيُحذف «%s»'), 'moreP' => t('عرض المزيد'), 'byU' => t('بواسطة %s'), 'lyRect' => t('مستطيل'), 'lyCircle' => t('دائرة'), 'lyLine' => t('خط'), 'lyTri' => t('مثلث'), 'lyPath' => t('شكل'), 'lyImg' => t('صورة'), 'lyGroup' => t('مجموعة'), 'lyDots' => t('زخرفة (%s عنصر)'), 'fontDelQ' => t('حذف الخط «%s» من هوية الشركة؟'), 'fontDel' => t('حذف الخط'), 'pdfLoad' => t('جارٍ تجهيز ملف PDF…'), 'lSave' => t('حفظ'), 'lLib' => t('إلى المكتبة'), 'lDl' => t('تنزيل'), 'restore' => t('لديك تصميم لم يُحفظ من آخر مرة. هل تريد إكماله؟'), 'replace' => t('سيحل القالب محل التصميم الحالي على اللوحة.'),
+      'saved' => t('اتحفظ في المكتبة ✓'), 'saving' => t('بنحفظ…'), 'err' => t('حصلت مشكلة.'), 'draft' => t('مسودة محفوظة في هذا المتصفح'), 'draftFail' => t('المسودة أكبر من مساحة المتصفح. اضغط «حفظ» حتى لا تفقد عملك.'), 'autoFail' => t('تعذّر الحفظ التلقائي. ستُعاد المحاولة، أو اضغط «حفظ».'),
+      'badImg' => t('الملف ليس صورة مدعومة. استخدم PNG أو JPG أو WebP أو GIF.'), 'lockedT' => t('الطبقة مقفلة. افتح قفلها من زر القفل لتعديلها.'), 'lPost' => t('انشره'), 'post10' => t('يقبل المنشور 10 صور بحد أقصى، وستُرسل أول 10 صفحات.'), 'go' => t('متابعة'), 'asJpg' => t('الصورة كبيرة، فحُفظت بصيغة JPG.'),
+      'goneT' => t('المشروع محذوف'), 'goneQ' => t('حُذف هذا المشروع من مكان آخر. هل تريد حفظ ما على اللوحة مشروعًا جديدًا؟'), 'goneOk' => t('احفظه مشروعًا جديدًا'), 'pageGone' => t('حُذفت الصفحة'), 'pageN' => t('الصفحة %s'), 'maxPages' => t('الحد الأقصى 30 صفحة للمشروع.'), 'mineErr' => t('تعذّر تحميل مشاريعك.'), 'retry' => t('إعادة المحاولة'), 'expErr' => t('تعذّر تجهيز الملف. قد تكون إحدى الصور من موقع لا يسمح بالتصدير؛ احفظها في المكتبة ثم أضفها من جديد.'),
+      'aiQ' => t('سيحل التصميم الجديد محل ما على هذه الصفحة. يمكنك الرجوع إليه بزر التراجع.'), 'aiOk' => t('صمّم'), 'genPut' => t('أضف الصورة إلى التصميم'), 'genFail' => t('تعذّر توليد الصورة. حاول مرة أخرى.'),
+      'fsUp' => t('تكبير الخط'), 'fsDown' => t('تصغير الخط'), 'bold' => t('عريض'), 'alignT' => t('محاذاة النص'), 'patT' => t('نقش'), 'frm' => ['polaroid' => t('بولارويد'), 'circle' => t('دائري'), 'round' => t('أركان مستديرة'), 'arch' => t('قوس'), 'stack' => t('متراكب'), 'ring' => t('حلقة')], 'lns' => ['line' => t('خط مستقيم'), 'dash' => t('خط متقطع'), 'wave' => t('خط متموج'), 'arrow' => t('سهم'), 'curve' => t('خط منحنٍ'), 'double' => t('خط مزدوج')], 'cloud' => t('محفوظ في مشاريعي'), 'cloudAt' => t('حُفظ في مشاريعي %s'), 'unsaved' => t('تغييرات لم تُحفظ في مشاريعي'), 'conflictQ' => t('عُدّل هذا المشروع من نافذة أو جهاز آخر بعد أن فتحته. هل تريد الكتابة فوق تلك التعديلات؟'), 'conflictT' => t('تعارض في الحفظ'), 'overwrite' => t('اكتب فوقها'), 'otherQ' => t('هذا المشروع أنشأه %s. حفظك سيغيّر مشروعه. هل تريد المتابعة؟'), 'otherT' => t('مشروع زميل'), 'copyNote' => t('هذا مشروع %s؛ سيُحفظ تعديلك نسخةً خاصة بك.'), 'undoDel' => t('تراجع'), 'deleting' => t('سيُحذف «%s»'), 'moreP' => t('عرض المزيد'), 'byU' => t('بواسطة %s'), 'lyRect' => t('مستطيل'), 'lyCircle' => t('دائرة'), 'lyLine' => t('خط'), 'lyTri' => t('مثلث'), 'lyPath' => t('شكل'), 'lyImg' => t('صورة'), 'lyGroup' => t('مجموعة'), 'lyDots' => t('زخرفة (%s عنصر)'), 'fontDelQ' => t('حذف الخط «%s» من هوية الشركة؟'), 'fontDel' => t('حذف الخط'), 'pdfLoad' => t('جارٍ تجهيز ملف PDF…'), 'lSave' => t('حفظ'), 'lLib' => t('إلى المكتبة'), 'lDl' => t('تنزيل'), 'restore' => t('لديك تصميم لم يُحفظ من آخر مرة. هل تريد إكماله؟'), 'replace' => t('سيحل القالب محل التصميم الحالي على اللوحة.'),
       'tpl' => [t('عرض وخصم'), t('خدمة جديدة'), t('نصيحة'), t('رأي عميل'), t('إعلان حدث'), t('ستوري عرض')], 'offer' => t('عرض خاص'), 'off' => t('خصم 30%'), 'limited' => t('لفترة محدودة'), 'newSvc' => t('خدمة جديدة'), 'tip' => t('نصيحة اليوم'), 'tipTxt' => t('اكتب النصيحة هنا في سطرين'), 'event' => t('انضم لنا'), 'date' => t('الخميس 8 م'), 'swipe' => t('اسحب لفوق'),
       'ph' => t('حط صورتك'), 'sub' => t('اكتب التفاصيل هنا'), 's1' => t('السؤال الأول'), 's2' => t('السؤال التاني'), 's3' => t('السؤال التالت'), 'faqT' => t('أسئلة بتوصلنا كتير'), 'why' => t('ليه تختارنا؟'), 'hoursT' => t('مواعيدنا'),
       'before' => t('قبل'), 'after' => t('بعد'), 'month' => t('الشهر'), 'evTitle' => t('اسم الفعالية'), 'place' => t('المكان'), 'register' => t('سجّل دلوقتي'), 'hiring' => t('بنوظّف!'), 'role' => t('اسم الوظيفة'), 'full' => t('دوام كامل'), 'city' => t('المدينة'), 'apply' => t('قدّم الآن'),
@@ -418,7 +457,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
     window.dzAiLang=function(){ return cur; };
     var wrap=document.getElementById('dz-ai-lang'); if(!wrap) return;
     var btns=wrap.querySelectorAll('.dz-ailang');
-    function paint(){ btns.forEach(function(b){ b.classList.toggle('on', (b.getAttribute('data-lang')||'')===cur); }); }
+    function paint(){ btns.forEach(function(b){ var on=(b.getAttribute('data-lang')||'')===cur; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); }); }
     wrap.addEventListener('click', function(e){ var b=e.target.closest('.dz-ailang'); if(!b) return; cur=b.getAttribute('data-lang')||''; try{ localStorage.setItem(KEY,cur); }catch(e2){} paint(); });
     paint();
   })();</script>
@@ -432,28 +471,23 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
 <?php if ($cpItem): ?>
   <script>/* محرّر مدمج لخطة المحتوى: تحميل اللوجو تلقائيًا + حفظ التصميم على المنشور */
   (function(){
-    function boot(){
-      var X = window.DZX; if (!X || !window.fabric) { return setTimeout(boot, 200); }
-      // اللوجو تلقائيًا كطبقة مباشرة فوق التصميم (أضمن من زر addlogo)
-      try {
-        var lu = window.DZ.kit && window.DZ.kit.logo;
-        if (lu) setTimeout(function(){
-          fabric.Image.fromURL(lu, function(lg){ if(!lg||!lg.width) return; var W=X.W,H=X.H, k=(W*0.18)/lg.width;
-            lg.set({ scaleX:k, scaleY:k, left: W*0.06, top: H*0.035 }); lg.dzLogoAuto=true; X.cv.add(lg); lg.bringToFront(); X.cv.requestRenderAll(); if(X.snap) X.snap(); }, { crossOrigin:'anonymous' });
-        }, 1000);
-      } catch(e){}
+    // شعار الهوية مرة واحدة، وفقط إن كان «تلقائيًا» مفعّلًا ولم يضعه القالب
+    function boot(n){
+      if (!window.dzKit || !window.dzPro || window.dzPro.isBusy()) { if (n < 60) setTimeout(function(){ boot(n + 1); }, 250); return; }
+      var k = window.dzKit.kit(); if (!k.auto || !k.logo) return;
+      setTimeout(function(){ if (!DZX.cv.getObjects().some(function(o){ return o.dzRole === 'logo'; })) window.dzKit.addLogo(false); }, 1000);
     }
-    document.addEventListener('dz:ready', boot); if (window.DZX) boot();
+    document.addEventListener('dz:ready', function(){ boot(0); });
     var btn = document.getElementById('dz-cpsave');
     if (btn) btn.addEventListener('click', function(){
-      var X = window.DZX; if (!X) return; btn.disabled = true; var old = btn.innerHTML; btn.textContent = '...';
-      var data = X.exportURL();
+      var X = window.DZX; if (!X) return; btn.disabled = true; var old = btn.innerHTML; btn.textContent = '…';
+      var done = function(m, bad){ btn.disabled=false; btn.innerHTML=old; X.toast(m, bad ? 'error' : undefined); }, data;
+      try { data = X.exportURL(); } catch (e) { return done(X.L.expErr, true); }
       var fd = new FormData(); fd.append('_csrf', window.DZ.csrf); fd.append('action','savecanvas'); fd.append('id', window.DZ.cpitem); fd.append('img', data);
       fetch(window.DZ.cpurl + '&plan=' + window.DZ.cpplan, { method:'POST', body: fd, credentials:'same-origin' })
-        .then(function(r){ return r.json(); }).then(function(j){ btn.disabled=false; btn.innerHTML=old;
-          if (!j.ok) { if(window.fxToast) fxToast(window.DZX.L.err||'خطأ','error'); return; }
-          window.dzDirty=false; if(window.fxToast) fxToast(<?= json_encode(t('تم الحفظ'), JSON_UNESCAPED_UNICODE) ?>); try{ window.parent.postMessage({ dzSaved:true }, '*'); }catch(e){} })
-        .catch(function(){ btn.disabled=false; btn.innerHTML=old; if(window.fxToast) fxToast('تعذّر الحفظ','error'); });
+        .then(function(r){ return r.json(); }).then(function(j){ if (!j.ok) return done(j.error || X.L.err, true);
+          window.dzDirty=false; X.clearDraft(); done(<?= json_encode(t('تم الحفظ'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>); try{ window.parent.postMessage({ dzSaved:true }, location.origin); }catch(e){} })
+        .catch(function(){ done(X.L.err, true); });
     });
   })();
   </script>

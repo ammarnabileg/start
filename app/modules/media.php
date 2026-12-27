@@ -33,28 +33,54 @@ function media_row(array $r): array
 {
     return ['id' => (int)$r['id'], 'folder' => (string)$r['folder'], 'name' => (string)$r['name'], 'mime' => (string)$r['mime'], 'kind' => media_kind((string)$r['mime']),
         'size' => (int)$r['size'], 'w' => $r['width'] !== null ? (int)$r['width'] : null, 'h' => $r['height'] !== null ? (int)$r['height'] : null,
-        'url' => url('media', ['file' => $r['id']]), 'thumb' => url('media', ['file' => $r['id'], 'thumb' => 1]), 'public' => $r['public_url'] ?: null, 'tags' => (string)($r['tags'] ?? ''), 'at' => (string)$r['created_at'],
-        'desc' => (string)($r['ai_desc'] ?? ''), 'ai' => !empty($r['ai_at']), 'star' => !empty($r['starred']), 'del' => !empty($r['deleted_at']) ? (string)$r['deleted_at'] : null];
+        'url' => url('media', ['file' => $r['id']]), 'thumb' => url('media', ['file' => $r['id'], 'thumb' => 1, 'v' => 3]), 'public' => $r['public_url'] ?: null, 'tags' => (string)($r['tags'] ?? ''), 'at' => (string)$r['created_at'], 'ts' => (int)strtotime((string)$r['created_at']),
+        'desc' => (string)($r['ai_desc'] ?? ''), 'ai' => !empty($r['ai_at']), 'star' => !empty($r['starred']), 'del' => !empty($r['deleted_at']) ? (string)$r['deleted_at'] : null, 'delTs' => !empty($r['deleted_at']) ? (int)strtotime((string)$r['deleted_at']) : 0];
 }
 
 function media_list(int $wid, array $f = []): array
 {
     $w = ['workspace_id = ?', !empty($f['trash']) ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL']; $a = [$wid];
-    if (isset($f['folder']) && $f['folder'] !== '*') { $w[] = 'folder = ?'; $a[] = (string)$f['folder']; }
+    if (isset($f['folder']) && $f['folder'] !== '*') { $w[] = 'BINARY folder = ?'; $a[] = (string)$f['folder']; }
     if (!empty($f['kind'])) { $m = ['image' => 'image/%', 'video' => 'video/%', 'audio' => 'audio/%'][$f['kind']] ?? null; if ($m) { $w[] = 'mime LIKE ?'; $a[] = $m; } elseif ($f['kind'] === 'doc') { $w[] = "mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%' AND mime NOT LIKE 'audio/%'"; } }
     if (!empty($f['q'])) { $w[] = '(name LIKE ? OR tags LIKE ? OR ai_desc LIKE ?)'; $qq = '%' . addcslashes((string)$f['q'], '%_\\') . '%'; array_push($a, $qq, $qq, $qq); }
-    $st = db()->prepare('SELECT * FROM media_files WHERE ' . implode(' AND ', $w) . ' ORDER BY created_at DESC, id DESC LIMIT 500');
+    $st = db()->prepare('SELECT * FROM media_files WHERE ' . implode(' AND ', $w) . ' ORDER BY created_at DESC, id DESC LIMIT ' . max(1, min(5000, (int)($f['limit'] ?? 500))));
     $st->execute($a);
     return array_map('media_row', $st->fetchAll());
 }
 
 function media_folders(int $wid): array
 {
-    $st = db()->prepare("SELECT folder, COUNT(*) n FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL GROUP BY folder ORDER BY folder");
+    $st = db()->prepare("SELECT MIN(folder) folder, COUNT(*) n FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL GROUP BY BINARY folder");
     $st->execute([$wid]);
     $out = []; foreach ($st->fetchAll() as $r) $out[(string)$r['folder']] = (int)$r['n'];
     foreach ((array)json_decode((string)setting('media_folders_' . $wid, '[]'), true) as $f) if (!isset($out[$f])) $out[$f] = 0; // فولدرات فاضية
     ksort($out); return $out;
+}
+
+/** فولدرات الشركة المسجلة (تبقى ظاهرة ولو فرغت). التعديل بقفل حتى لا يضيع مجلد عند حفظين متزامنين */
+function media_folders_edit(int $wid, callable $fn): void
+{
+    setting_json_edit('media_folders_' . $wid, function (array $k) use ($fn) { return array_values(array_unique(array_filter(array_map('strval', (array)$fn($k)), 'strlen'))); });
+}
+function media_folders_keep(int $wid, array $folders): void
+{
+    $folders = array_values(array_unique(array_filter(array_map('strval', $folders), 'strlen'))); if (!$folders) return;
+    $have = array_map('strval', (array)json_decode((string)setting('media_folders_' . $wid, '[]'), true)); if (!array_diff($folders, $have)) return;
+    media_folders_edit($wid, function (array $k) use ($folders) { return array_merge($k, $folders); });
+}
+function media_folder_exists(int $wid, string $f): bool
+{
+    if ($f === '') return true;
+    foreach (array_keys(media_folders($wid)) as $x) if ((string)$x === $f || strpos((string)$x, $f . '/') === 0) return true;
+    $st = db()->prepare('SELECT 1 FROM media_files WHERE workspace_id = ? AND (BINARY folder = ? OR BINARY folder LIKE ?) LIMIT 1'); $st->execute([$wid, $f, addcslashes($f, '%_\\') . '/%']); return (bool)$st->fetchColumn();
+}
+/** اسم غير مكرر داخل المجلد: «صورة (2).jpg» */
+function media_free_name(int $wid, string $folder, string $name, int $except = 0): string
+{
+    $st = db()->prepare('SELECT 1 FROM media_files WHERE workspace_id = ? AND BINARY folder = ? AND name = ? AND id <> ? AND deleted_at IS NULL LIMIT 1');
+    $e = pathinfo($name, PATHINFO_EXTENSION); $e = $e !== '' && mb_strlen($e) <= 5 ? '.' . $e : ''; $b = $e !== '' ? mb_substr($name, 0, mb_strlen($name) - mb_strlen($e)) : $name; $n = $name;
+    for ($i = 2; $i < 1000; $i++) { $st->execute([$wid, $folder, $n, $except]); if (!$st->fetchColumn()) return $n; $n = mb_substr($b, 0, 240) . ' (' . $i . ')' . $e; }
+    return mb_substr($b, 0, 230) . ' ' . bin2hex(random_bytes(3)) . $e;
 }
 
 function media_get(int $wid, int $id): ?array
@@ -94,9 +120,24 @@ function media_store_upload(int $wid, array $file, string $folder = ''): array
 function media_store_path(int $wid, string $src, string $name, string $mime, string $folder = '', bool $uploaded = false): array
 {
     $dir = media_dir($wid); if (!is_dir($dir)) @mkdir($dir, 0750, true);
-    // نفس الملف اترفع قبل كده؟ نرجّع القديم بدل نسخة مكررة
-    $hash = @sha1_file($src);
-    if ($hash) { $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND sha1 = ? LIMIT 1'); $st->execute([$wid, $hash]); if (($old = $st->fetch()) && !is_file(media_file_path($wid, $old))) { db()->prepare('DELETE FROM media_files WHERE id = ?')->execute([(int)$old['id']]); $old = false; } /* السجل ملفه ضايع: نحفظ النسخة الجديدة */ if ($old) { if ($uploaded) @unlink($src); if (!empty($old['deleted_at'])) { db()->prepare('UPDATE media_files SET deleted_at = NULL, folder = ? WHERE id = ?')->execute([mb_substr(trim($folder), 0, 120), $old['id']]); $old = media_get($wid, (int)$old['id']); } return media_row($old) + ['dup' => true, 'dupElse' => (string)$old['folder'] !== mb_substr(trim($folder), 0, 120)]; } }
+    $folder = mb_substr(trim($folder), 0, 120); $hash = @sha1_file($src); $lk = $hash ? 'md_' . $wid . '_' . substr($hash, 0, 32) : '';
+    if ($lk) { try { $q = db()->prepare('SELECT GET_LOCK(?, 10)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} } // الملف نفسه من نافذتين في اللحظة نفسها: نسخة واحدة
+    try { return media_store_path_do($wid, $src, $name, $mime, $folder, $uploaded, $hash ?: ''); }
+    finally { if ($lk) { try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} } }
+}
+function media_store_path_do(int $wid, string $src, string $name, string $mime, string $folder, bool $uploaded, string $hash): array
+{
+    $dir = media_dir($wid); $lost = 0;
+    // نفس الملف اترفع قبل كده؟ نرجّع القديم بدل نسخة مكررة (الموجود أولى من اللي في السلة)
+    if ($hash !== '') {
+        $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND sha1 = ? ORDER BY (deleted_at IS NULL) DESC, id LIMIT 1'); $st->execute([$wid, $hash]); $old = $st->fetch();
+        if ($old && !is_file(media_file_path($wid, $old))) $lost = (int)$old['id']; // السجل ملفه ضايع: نرجّع الملف لنفس السجل عشان اللي بيستخدمه يفضل شغال
+        elseif ($old) {
+            if ($uploaded) @unlink($src);
+            if (!empty($old['deleted_at'])) { $nn = media_free_name($wid, $folder, (string)$old['name'], (int)$old['id']); db()->prepare('UPDATE media_files SET deleted_at = NULL, folder = ?, name = ? WHERE id = ?')->execute([$folder, $nn, $old['id']]); media_folders_keep($wid, [$folder]); return media_row(media_get($wid, (int)$old['id'])) + ['dup' => true, 'back' => true, 'dupElse' => false]; }
+            return media_row($old) + ['dup' => true, 'dupElse' => (string)$old['folder'] !== $folder];
+        }
+    }
     $ext = media_types()[$mime] ?? 'bin';
     $fn = date('Ymd') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
     $dest = $dir . '/' . $fn;
@@ -104,11 +145,112 @@ function media_store_path(int $wid, string $src, string $name, string $mime, str
     if (!$ok) throw new RuntimeException(t('ما قدرناش نحفظ الملف على السيرفر.'));
     @chmod($dest, 0640);
     $w = $h = null;
-    if (media_kind($mime) === 'image' && ($sz = @getimagesize($dest))) { $w = (int)$sz[0]; $h = (int)$sz[1]; }
-    $clean = trim(preg_replace('/[\x00-\x1f\/\\\\]+/u', '', $name)) ?: $fn;
-    $st = db()->prepare('INSERT INTO media_files (workspace_id, folder, name, mime, size, width, height, path, uploaded_by, sha1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $st->execute([$wid, mb_substr(trim($folder), 0, 120), mb_substr($clean, 0, 255), $mime, (int)filesize($dest), $w, $h, $fn, function_exists('current_user') ? ((int)(current_user()['id'] ?? 0) ?: null) : null, $hash ?: null]);
-    return media_row(media_get($wid, (int)db()->lastInsertId()));
+    if (media_kind($mime) === 'image' && ($sz = @getimagesize($dest))) { $w = (int)$sz[0]; $h = (int)$sz[1]; if (media_orient($dest, $mime) >= 5) [$w, $h] = [$h, $w]; } // المقاس كما يظهر، لا كما خزنته الكاميرا
+    $clean = trim((string)preg_replace('/[\x00-\x1f\/\\\\]+/u', '', $name)) ?: $fn;
+    try {
+        if ($lost) { db()->prepare('UPDATE media_files SET path = ?, mime = ?, size = ?, width = ?, height = ?, folder = ?, deleted_at = NULL WHERE id = ?')->execute([$fn, $mime, (int)filesize($dest), $w, $h, $folder, $lost]); $nid = $lost; }
+        else {
+            $st = db()->prepare('INSERT INTO media_files (workspace_id, folder, name, mime, size, width, height, path, uploaded_by, sha1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $st->execute([$wid, $folder, media_free_name($wid, $folder, mb_substr($clean, 0, 255)), $mime, (int)filesize($dest), $w, $h, $fn, function_exists('current_user') ? ((int)(current_user()['id'] ?? 0) ?: null) : null, $hash ?: null]);
+            $nid = (int)db()->lastInsertId();
+        }
+    } catch (Throwable $e) { @unlink($dest); throw $e; } // لا نترك ملفًا بلا سجل
+    return media_row(media_get($wid, $nid));
+}
+
+/** اتجاه الصورة من بيانات الكاميرا (EXIF): 1 = كما هي، 5 فأكثر = العرض والارتفاع متبادلان */
+function media_orient(string $path, string $mime): int
+{
+    if ($mime !== 'image/jpeg' || !function_exists('exif_read_data')) return 1;
+    $x = @exif_read_data($path); $o = (int)($x['Orientation'] ?? 1); return $o >= 1 && $o <= 8 ? $o : 1;
+}
+/** تدوير صورة GD لتظهر معتدلة */
+function media_turn($im, int $o)
+{
+    $deg = [3 => 180, 4 => 180, 5 => -90, 6 => -90, 7 => 90, 8 => 90][$o] ?? 0;
+    if ($deg) { $r = imagerotate($im, $deg, 0); if ($r) { imagedestroy($im); $im = $r; } }
+    if (in_array($o, [2, 4, 5, 7], true)) imageflip($im, IMG_FLIP_HORIZONTAL);
+    return $im;
+}
+/** نوع محتوى الملف المرسل فعلًا: المصغرة قد تكون WebP أو PNG أو JPEG مهما كان نوع الأصل */
+function media_thumb_mime(string $p, array $r): string
+{
+    if (strpos($p, '/thumbs/') === false) return (string)$r['mime'];
+    return ['png' => 'image/png', 'webp' => 'image/webp'][pathinfo($p, PATHINFO_EXTENSION)] ?? 'image/jpeg';
+}
+
+/** إرسال ملف من المكتبة (الصفحة والرابط العام): جزئي للفيديو، دون حجز الجلسة ودون مخازن مؤقتة */
+function media_send(string $p, array $r, bool $thumb, bool $attach, int $age): void
+{
+    $size = (int)filesize($p); $etag = '"' . (int)$r['id'] . '-' . substr(md5(basename($p) . $size . (int)@filemtime($p)), 0, 14) . '"';
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    header('ETag: ' . $etag); header('Cache-Control: private, max-age=' . $age); header('X-Content-Type-Options: nosniff');
+    header_remove('Pragma'); header_remove('Expires');
+    if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); exit; }
+    $kind = media_kind((string)$r['mime']); $inline = $kind !== 'doc' || $r['mime'] === 'application/pdf';
+    header('Content-Type: ' . media_thumb_mime($p, $r));
+    header('Content-Disposition: ' . ($inline && !$attach ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode((string)$r['name']));
+    if (!$inline) header('Content-Security-Policy: sandbox');
+    header('Accept-Ranges: bytes'); $from = 0; $to = $size - 1;
+    if (!$thumb && $size > 0 && preg_match('/^bytes=(\d*)-(\d*)$/', (string)($_SERVER['HTTP_RANGE'] ?? ''), $m) && ($m[1] !== '' || $m[2] !== '')) {
+        if ($m[1] === '') $from = max(0, $size - (int)$m[2]); else { $from = (int)$m[1]; if ($m[2] !== '') $to = min($to, (int)$m[2]); }
+        if ($from > $to || $from >= $size) { http_response_code(416); header('Content-Range: bytes */' . $size); exit; }
+        http_response_code(206); header('Content-Range: bytes ' . $from . '-' . $to . '/' . $size);
+    }
+    header('Content-Length: ' . ($to - $from + 1)); @set_time_limit(0);
+    while (ob_get_level() > 0) @ob_end_clean();
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') exit;
+    $fh = fopen($p, 'rb'); if (!$fh) exit; fseek($fh, $from); $left = $to - $from + 1;
+    while ($left > 0 && !feof($fh)) { $buf = fread($fh, (int)min(262144, $left)); if ($buf === false || $buf === '') break; echo $buf; $left -= strlen($buf); flush(); if (connection_aborted()) break; }
+    fclose($fh); exit;
+}
+
+/** أسماء ومسارات ملفات الـ ZIP مع الفحص المسبق (العدد والحجم والمساحة) قبل كتابة أي شيء. $strip: مجلد يُحذف من أول المسار */
+function media_zip_plan(int $wid, array $rows, int $max, string $strip = ''): array
+{
+    $out = []; $miss = []; $used = []; $tot = 0;
+    foreach ($rows as $r) {
+        $p = media_file_path($wid, $r); if (!is_file($p)) { $miss[] = (string)$r['name']; continue; }
+        $tot += (int)filesize($p); $f = (string)$r['folder']; if ($strip !== '') $f = ltrim((string)substr($f, strlen($strip)), '/');
+        $n = $base = ($f !== '' ? $f . '/' : '') . (preg_replace('/[\x00-\x1f\/\\\\]+/u', '_', (string)$r['name']) ?: 'file-' . (int)$r['id']); $k = 2;
+        while (isset($used[mb_strtolower($n)])) $n = preg_replace('/(\.[^.\/]+)?$/', ' (' . $k++ . ')$1', $base, 1);
+        $used[mb_strtolower($n)] = 1; $out[] = [$p, $n, media_kind((string)$r['mime'])];
+    }
+    $err = '';
+    if (!class_exists('ZipArchive')) $err = t('تحميل الملفات المضغوطة غير متاح على الخادم.');
+    elseif (!$out) $err = t('لا توجد ملفات صالحة للتحميل.');
+    elseif ($tot > $max) $err = t('حجم الملفات %s، والحد الأقصى للتحميل دفعة واحدة %s. نزّلها على دفعات أصغر.', media_fmt_size($tot), media_fmt_size($max));
+    elseif (($fr = @disk_free_space(sys_get_temp_dir())) && $fr < $tot * 1.1) $err = t('لا توجد مساحة كافية على الخادم لتجهيز الملف الآن. نزّل عددًا أقل من الملفات.');
+    return ['files' => $out, 'missing' => $miss, 'size' => $tot, 'error' => $err];
+}
+function media_zip_send(array $plan, string $fname): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    @set_time_limit(0); ignore_user_abort(true); $tmp = (string)tempnam(sys_get_temp_dir(), 'mz'); register_shutdown_function(function () use ($tmp) { if (is_file($tmp)) @unlink($tmp); });
+    $z = new ZipArchive(); $ok = $z->open($tmp, ZipArchive::OVERWRITE) === true;
+    if ($ok) { foreach ($plan['files'] as $f) { $z->addFile($f[0], $f[1]); if ($f[2] !== 'doc') $z->setCompressionName($f[1], ZipArchive::CM_STORE); } // الصور والفيديو مضغوطة أصلًا
+        if ($plan['missing']) $z->addFromString('_missing.txt', t('ملفات لم تُضف لأنها غير موجودة على الخادم:') . "\n" . implode("\n", $plan['missing'])); $ok = $z->close(); }
+    if (!$ok || !is_file($tmp)) media_msg_page(500, t('تعذّر تجهيز الملف المضغوط. حاول مرة أخرى.'));
+    while (ob_get_level() > 0) @ob_end_clean();
+    header('Content-Type: application/zip'); header('Content-Length: ' . filesize($tmp)); header('Content-Disposition: attachment; filename="' . $fname . '.zip"');
+    readfile($tmp); exit;
+}
+/** صفحة رسالة بسيطة (رابط منتهٍ، تحميل غير ممكن) */
+function media_msg_page(int $code, string $msg): void
+{
+    while (ob_get_level() > 0) @ob_end_clean();
+    http_response_code($code); header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store');
+    echo '<!doctype html>' . html_open() . '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . e($msg) . '</title></head>'
+        . '<body style="margin:0;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;color:#424E48;background:#F6F8F6"><p role="alert" style="max-width:32rem;padding:2rem;text-align:center;line-height:1.8">' . e($msg) . '</p></body></html>';
+    exit;
+}
+
+/** رسالة خطأ آمنة للعرض: دون روابط أو تفاصيل تقنية، والأصل في سجل الخادم */
+function media_err(Throwable $e): string
+{
+    error_log('media: ' . $e->getMessage());
+    $m = trim((string)preg_replace('~https?://\S+|\b(sk|key|pk)[-_][\w-]{8,}|\{.*\}~su', '', $e->getMessage()));
+    return $m !== '' && mb_strlen($m) <= 260 && !preg_match('/cURL|SQLSTATE|Stack trace|line \d+|undefined|Argument #/i', $m) ? $m : t('حدث خطأ، حاول مرة أخرى.');
 }
 
 /** صورة مصغرة 480px (JPEG) متخزنة جنب الملف. لو GD مش موجود بيرجع الأصل */
@@ -116,18 +258,23 @@ function media_thumb_path(int $wid, array $r): string
 {
     $src = media_file_path($wid, $r);
     if (media_kind((string)$r['mime']) !== 'image' || !function_exists('imagecreatetruecolor') || (int)$r['size'] < 40000) return $src;
+    $dir = media_dir($wid) . '/thumbs'; $id = (int)$r['id']; $t = $dir . '/' . $id . 'c.jpg'; $wp = function_exists('imagewebp'); $tp = $dir . '/' . $id . ($wp ? 'c.webp' : 'c.png');
+    foreach ([$t, $dir . '/' . $id . 'c.webp', $dir . '/' . $id . 'c.png'] as $have) if (is_file($have)) return $have;
     $gi = @getimagesize($src); if (!$gi || $gi[0] * $gi[1] > 40000000) return $src; // صورة أبعادها ضخمة تقفل الذاكرة
-    $alpha = in_array($r['mime'], ['image/png', 'image/webp', 'image/gif'], true);
-    $dir = media_dir($wid) . '/thumbs'; $t = $dir . '/' . (int)$r['id'] . 'b.jpg'; $wp = function_exists('imagewebp'); $tp = $dir . '/' . (int)$r['id'] . ($wp ? 'b.webp' : 'b.png');
-    if (is_file($t)) return $t; if (is_file($tp)) return $tp;
+    if ($gi[0] * $gi[1] > 12000000) @ini_set('memory_limit', '512M'); // صور الكاميرا الكبيرة تحتاج أكثر من الحد المعتاد
+    $alpha = in_array($r['mime'], ['image/png', 'image/webp', 'image/gif'], true); $turn = media_orient($src, (string)$r['mime']);
     if (!is_dir($dir)) @mkdir($dir, 0750, true);
     $fn = ['image/jpeg' => 'imagecreatefromjpeg', 'image/png' => 'imagecreatefrompng', 'image/webp' => 'imagecreatefromwebp', 'image/gif' => 'imagecreatefromgif'][$r['mime']] ?? null;
     if (!$fn || !function_exists($fn) || !($im = @$fn($src))) return $src;
+    if ($turn > 1) $im = media_turn($im, $turn);
     $w = imagesx($im); $h = imagesy($im); $k = min(1, 480 / max($w, $h)); $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k));
     $out = imagecreatetruecolor($nw, $nh);
     if ($alpha) { imagealphablending($out, false); imagesavealpha($out, true); imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127)); } else imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255));
     imagecopyresampled($out, $im, 0, 0, 0, 0, $nw, $nh, $w, $h); if ($alpha) { $seeThru = false; for ($y = 0; $y < $nh && !$seeThru; $y += 3) for ($x = 0; $x < $nw; $x += 3) if (((imagecolorat($out, $x, $y) >> 24) & 0x7F) > 8) { $seeThru = true; break; } if ($seeThru) { if ($wp) imagewebp($out, $tp, 80); else imagepng($out, $tp, 7); $t = $tp; } else imagejpeg($out, $t, 80); } /* PNG بلا شفافية يُحفظ JPEG أخف */ else imagejpeg($out, $t, 80); imagedestroy($im); imagedestroy($out);
-    return is_file($t) ? $t : $src;
+    if (!is_file($t)) return $src;
+    foreach (['.jpg', 'b.jpg', 'b.png', 'b.webp'] as $sx) if (is_file($dir . '/' . $id . $sx)) @unlink($dir . '/' . $id . $sx); // مصغرات النسخ السابقة
+    if ($turn >= 5 && (int)$r['width'] === (int)$gi[0]) { try { db()->prepare('UPDATE media_files SET width = ?, height = ? WHERE id = ?')->execute([(int)$gi[1], (int)$gi[0], $id]); } catch (Throwable $e) {} } // ملفات قديمة سُجل مقاسها قبل التدوير
+    return $t;
 }
 
 /** ضم صور الذكاء الاصطناعي المولدة (uploads/ai/{wid}) للمكتبة في فولدر لوحده */
@@ -154,29 +301,48 @@ function media_file_path(int $wid, array $r): string { return media_dir($wid) . 
 function media_public_url(Zernio $z, int $wid, int $id, string $ctx = '', string $ref = ''): string
 {
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود'));
-    if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref);
     // رابط قديم من غير امتداد مطابق (اترفع قبل تصليح الامتداد): Zernio مش هيعرف إنه فيديو، فنرفعه تاني
-    if (!empty($r['public_url']) && (strpos((string)$r['mime'], 'video/') !== 0 || preg_match('~\.(mp4|mov|webm|m4v|mpeg|avi)(\?|$)~i', (string)$r['public_url']))) return (string)$r['public_url'];
+    if (!empty($r['public_url']) && (strpos((string)$r['mime'], 'video/') !== 0 || preg_match('~\.(mp4|mov|webm|m4v|mpeg|avi)(\?|$)~i', (string)$r['public_url']))) { if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); return (string)$r['public_url']; }
     $u = $z->uploadFile(media_file_path($wid, $r), (string)$r['name'], (string)$r['mime']);
     db()->prepare('UPDATE media_files SET public_url = ? WHERE id = ?')->execute([$u, $id]);
+    if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); // بعد النجاح فقط
     return $u;
 }
 
 /** حذف مؤقت (للسلة) - بيترجع بـ media_restore، وبيتمسح نهائي بعد 30 يوم */
-function media_trash(int $wid, array $ids): void { foreach ($ids as $id) db()->prepare('UPDATE media_files SET deleted_at = NOW() WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$wid, (int)$id]); }
-function media_restore(int $wid, array $ids): void { foreach ($ids as $id) db()->prepare('UPDATE media_files SET deleted_at = NULL WHERE workspace_id = ? AND id = ?')->execute([$wid, (int)$id]); }
+function media_trash(int $wid, array $ids): int
+{
+    $n = 0; $dirs = []; $st = db()->prepare('UPDATE media_files SET deleted_at = NOW() WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL');
+    foreach ($ids as $id) { $r = media_get($wid, (int)$id); if (!$r) continue; $st->execute([$wid, (int)$id]); if ($st->rowCount()) { $n++; $dirs[] = (string)$r['folder']; } }
+    media_folders_keep($wid, $dirs); return $n; // المجلد لا يختفي لأن آخر ملف فيه حُذف
+}
+function media_restore(int $wid, array $ids): int
+{
+    $n = 0; $st = db()->prepare('UPDATE media_files SET deleted_at = NULL, name = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NOT NULL');
+    foreach ($ids as $id) { $r = media_get($wid, (int)$id); if (!$r || empty($r['deleted_at'])) continue; $st->execute([media_free_name($wid, (string)$r['folder'], (string)$r['name'], (int)$id), $wid, (int)$id]); $n += $st->rowCount(); }
+    return $n;
+}
+/** نقل إلى مجلد، والاسم المكرر هناك يأخذ رقمًا بدل ملفين بالاسم نفسه */
+function media_move(int $wid, array $ids, string $folder): int
+{
+    $n = 0; $dirs = [$folder]; $st = db()->prepare('UPDATE media_files SET folder = ?, name = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL');
+    foreach ($ids as $id) { $r = media_get($wid, (int)$id); if (!$r || !empty($r['deleted_at'])) continue; $n++; if ((string)$r['folder'] === $folder) continue; $dirs[] = (string)$r['folder']; $st->execute([$folder, media_free_name($wid, $folder, (string)$r['name'], (int)$id), $wid, (int)$id]); }
+    if ($n) media_folders_keep($wid, $dirs); return $n;
+}
 function media_purge_old(int $wid): void
 {
     $st = db()->prepare('SELECT id FROM media_files WHERE workspace_id = ? AND deleted_at IS NOT NULL AND deleted_at < (NOW() - INTERVAL 30 DAY) LIMIT 100'); $st->execute([$wid]);
     foreach ($st->fetchAll() as $r) media_delete($wid, (int)$r['id']);
 }
 
-function media_delete(int $wid, int $id): void
+function media_delete(int $wid, int $id): bool
 {
-    $r = media_get($wid, $id); if (!$r) return;
-    $p = media_file_path($wid, $r); if (is_file($p)) @unlink($p);
-    foreach (['.jpg', 'b.jpg', 'b.png', 'b.webp'] as $sx) { $t = media_dir($wid) . '/thumbs/' . (int)$r['id'] . $sx; if (is_file($t)) @unlink($t); }
-    db()->prepare('DELETE FROM media_files WHERE workspace_id = ? AND id = ?')->execute([$wid, $id]);
+    $r = media_get($wid, $id); if (!$r) return false;
+    $q = db()->prepare('DELETE FROM media_files WHERE workspace_id = ? AND id = ?'); $q->execute([$wid, $id]); if (!$q->rowCount()) return false;
+    try { db()->prepare('DELETE FROM media_usage WHERE workspace_id = ? AND file_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
+    $p = media_file_path($wid, $r); if (is_file($p) && !@unlink($p)) error_log('media: file left on disk ' . basename($p));
+    foreach (['.jpg', 'b.jpg', 'b.png', 'b.webp', 'c.jpg', 'c.png', 'c.webp'] as $sx) { $t = media_dir($wid) . '/thumbs/' . (int)$r['id'] . $sx; if (is_file($t)) @unlink($t); }
+    return true;
 }
 
 function media_fmt_size(int $b): string
@@ -220,8 +386,8 @@ function media_log_use(int $wid, int $id, string $ctx, string $ref = ''): void
 function media_uses(int $wid, int $id): array
 {
     $st = db()->prepare('SELECT ctx, ref, used_at FROM media_usage WHERE workspace_id = ? AND file_id = ? ORDER BY used_at DESC LIMIT 30'); $st->execute([$wid, $id]);
-    $lab = ['post' => t('منشور'), 'message' => t('رسالة'), 'ad' => t('إعلان'), 'gmb' => 'Google Business', 'builder' => t('منشئ الحملات'), 'link' => t('رابط عام اتنسخ'), 'wa_profile' => t('بروفايل واتساب')];
-    return array_map(function ($r) use ($lab) { return ['what' => $lab[$r['ctx']] ?? $r['ctx'], 'ref' => (string)($r['ref'] ?? ''), 'at' => (string)$r['used_at']]; }, $st->fetchAll());
+    $lab = ['post' => t('منشور'), 'message' => t('رسالة'), 'ad' => t('إعلان'), 'gmb' => 'Google Business', 'builder' => t('منشئ الحملات'), 'link' => t('رابط عام اتنسخ'), 'wa_profile' => t('بروفايل واتساب'), 'mcp_post' => t('منشور')];
+    return array_map(function ($r) use ($lab) { return ['what' => $lab[$r['ctx']] ?? $r['ctx'], 'ref' => (string)($r['ref'] ?? ''), 'at' => (string)$r['used_at'], 'ts' => (int)strtotime((string)$r['used_at'])]; }, $st->fetchAll());
 }
 
 /* ---------- مشاركة فولدر برابط ---------- */
@@ -235,8 +401,8 @@ function media_share_create(int $wid, string $folder, int $days, bool $download)
 function media_share_url(string $tok): string { return rtrim(base_url(), '/') . '/' . url('share', ['t' => $tok]); }
 function media_shares(int $wid, string $folder): array
 {
-    $st = db()->prepare('SELECT id, token, expires_at, allow_download, views, created_at FROM media_shares WHERE workspace_id = ? AND folder = ? ORDER BY id DESC'); $st->execute([$wid, $folder]);
-    return array_map(function ($r) { return ['id' => (int)$r['id'], 'url' => media_share_url($r['token']), 'exp' => $r['expires_at'], 'expired' => $r['expires_at'] && strtotime($r['expires_at']) < time(), 'dl' => (bool)$r['allow_download'], 'views' => (int)$r['views'], 'at' => $r['created_at']]; }, $st->fetchAll());
+    $st = db()->prepare('SELECT id, token, expires_at, allow_download, views, created_at FROM media_shares WHERE workspace_id = ? AND BINARY folder = ? ORDER BY id DESC'); $st->execute([$wid, $folder]);
+    return array_map(function ($r) { return ['id' => (int)$r['id'], 'url' => media_share_url($r['token']), 'exp' => $r['expires_at'], 'expTs' => $r['expires_at'] ? (int)strtotime((string)$r['expires_at']) : 0, 'expired' => $r['expires_at'] && strtotime($r['expires_at']) < time(), 'dl' => (bool)$r['allow_download'], 'views' => (int)$r['views'], 'at' => $r['created_at']]; }, $st->fetchAll());
 }
 /** مشاركة صالحة من التوكن أو null */
 function media_share_get(string $tok): ?array
@@ -259,9 +425,9 @@ function media_ai_tag(int $wid, int $id, bool $rename): array
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود'));
     if (media_kind((string)$r['mime']) !== 'image') throw new RuntimeException(t('الذكاء الاصطناعي بيقرا الصور بس'));
     $p = media_thumb_path($wid, $r); if (!is_file($p) || filesize($p) > 4 * 1048576) throw new RuntimeException(t('الصورة كبيرة جدًا للقراءة'));
-    $mime = strpos($p, '/thumbs/') !== false ? (substr($p, -4) === '.png' ? 'image/png' : (substr($p, -5) === '.webp' ? 'image/webp' : 'image/jpeg')) : (string)$r['mime'];
+    $mime = media_thumb_mime($p, $r);
     $res = ai_chat([
-        ['role' => 'system', 'content' => 'You label images for a marketing team\'s media library. Look at the image and return ONLY JSON: {"name":"short descriptive file name in ' . (lang() === 'en' ? 'English' : 'Arabic') . ' (2-5 words, no extension)","tags":["5 to 8 short tags: mix Arabic and English, e.g. منتج, product, شعار, logo, خلفية بيضاء, people, outdoor, text overlay"],"desc":"one Arabic sentence describing what is in the image and whether it suits an ad (e.g. clear product photo on white background)"}. Never invent brand names you cannot read in the image.'],
+        ['role' => 'system', 'content' => 'You label images for a marketing team\'s media library. Look at the image and return ONLY JSON: {"name":"short descriptive file name in ' . (lang() === 'en' ? 'English' : 'Arabic') . ' (2-5 words, no extension)","tags":["5 to 8 short tags: mix Arabic and English, e.g. منتج, product, شعار, logo, خلفية بيضاء, people, outdoor, text overlay"],"desc":"one ' . (lang() === 'en' ? 'English' : 'Arabic') . ' sentence describing what is in the image and whether it suits an ad (e.g. clear product photo on white background)"}. Never invent brand names you cannot read in the image.'],
         ['role' => 'user', 'content' => [['type' => 'text', 'text' => 'File: ' . $r['name']], ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($p))]]]],
     ], 300, 'media_tag');
     $txt = (string)$res['text']; if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
@@ -271,7 +437,7 @@ function media_ai_tag(int $wid, int $id, bool $rename): array
     $tags = implode(', ', array_slice(array_values(array_unique(array_merge($old, $new))), 0, 16));
     $name = (string)$r['name'];
     if ($rename && !empty($j['name']) && media_name_is_generic($name)) {
-        $ext = pathinfo($name, PATHINFO_EXTENSION); $nn = trim(preg_replace('/[\x00-\x1f\/\\\\.]+/u', ' ', (string)$j['name'])); if ($nn !== '') $name = mb_substr($nn, 0, 200) . ($ext ? '.' . $ext : '');
+        $ext = pathinfo($name, PATHINFO_EXTENSION); $nn = trim(preg_replace('/[\x00-\x1f\/\\\\.]+/u', ' ', (string)$j['name'])); if ($nn !== '') $name = media_free_name($wid, (string)$r['folder'], mb_substr($nn, 0, 200) . ($ext ? '.' . $ext : ''), $id);
     }
     db()->prepare('UPDATE media_files SET tags = ?, ai_desc = ?, ai_at = NOW(), name = ? WHERE workspace_id = ? AND id = ?')->execute([mb_substr($tags, 0, 500), mb_substr(trim((string)($j['desc'] ?? '')), 0, 500) ?: null, $name, $wid, $id]);
     return media_row(media_get($wid, $id));
@@ -280,22 +446,24 @@ function media_ai_tag(int $wid, int $id, bool $rename): array
 
 /**
  * قائمة مكان واحد في المكتبة (بالصفحات، الترتيب والفلترة على السيرفر) - للسرعة مع آلاف الملفات.
- * loc: all (جذر المكتبة، أو كل الملفات لو فيه بحث) | folder | recent | star | image | video | doc | trash
+ * loc: all (جذر المكتبة، أو كل الملفات لو فيه بحث) | folder | recent | star | image | video | audio | doc | trash
+ * $after: آخر ملف ظاهر، والصفحة التالية تبدأ بعده مباشرة (لا يتكرر ملف ولا يسقط لو تغيرت المكتبة أثناء التمرير)
  */
-function media_query(int $wid, string $loc, string $folder, string $q, string $sort, int $dir, int $offset, int $limit): array
+function media_query(int $wid, string $loc, string $folder, string $q, string $sort, int $dir, int $offset, int $limit, int $after = 0): array
 {
     $w = ['workspace_id = ?', $loc === 'trash' ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL']; $a = [$wid];
     if ($loc === 'folder') {
-        if ($q !== '') { $w[] = '(BINARY folder = ? OR BINARY folder LIKE ?)'; array_push($a, $folder, addcslashes($folder, '%_\\') . '/%'); } else { $w[] = 'folder = ?'; $a[] = $folder; }
+        if ($q !== '') { $w[] = '(BINARY folder = ? OR BINARY folder LIKE ?)'; array_push($a, $folder, addcslashes($folder, '%_\\') . '/%'); } else { $w[] = 'BINARY folder = ?'; $a[] = $folder; }
     } elseif ($loc === 'all' && $q === '') { $w[] = "folder = ''"; }
     elseif ($loc === 'recent') $w[] = 'created_at > (NOW() - INTERVAL 7 DAY)';
     elseif ($loc === 'star') $w[] = 'starred = 1';
-    elseif ($loc === 'image' || $loc === 'video') { $w[] = 'mime LIKE ?'; $a[] = $loc . '/%'; }
+    elseif (in_array($loc, ['image', 'video', 'audio'], true)) { $w[] = 'mime LIKE ?'; $a[] = $loc . '/%'; }
     elseif ($loc === 'doc') $w[] = "mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%' AND mime NOT LIKE 'audio/%'";
     if ($q !== '') { $w[] = '(name LIKE ? OR tags LIKE ? OR ai_desc LIKE ?)'; $qq = '%' . addcslashes($q, '%_\\') . '%'; array_push($a, $qq, $qq, $qq); }
     $col = ['name' => 'name', 'size' => 'size', 'type' => 'mime', 'date' => $loc === 'trash' ? 'deleted_at' : 'created_at'][$sort] ?? 'created_at';
     $where = implode(' AND ', $w);
     $st = db()->prepare("SELECT COUNT(*) FROM media_files WHERE $where"); $st->execute($a); $total = (int)$st->fetchColumn();
+    if ($after && ($c = media_get($wid, $after)) && $c[$col] !== null) { $op = $dir > 0 ? '>' : '<'; $where .= " AND ($col $op ? OR ($col = ? AND id $op ?))"; array_push($a, $c[$col], $c[$col], $after); $offset = 0; }
     $st = db()->prepare("SELECT * FROM media_files WHERE $where ORDER BY $col " . ($dir > 0 ? 'ASC' : 'DESC') . ", id " . ($dir > 0 ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(500, $limit)) . " OFFSET " . max(0, $offset));
     $st->execute($a);
     return [array_map('media_row', $st->fetchAll()), $total];
@@ -305,8 +473,8 @@ function media_query(int $wid, string $loc, string $folder, string $q, string $s
 function media_counts(int $wid): array
 {
     $st = db()->prepare("SELECT SUM(deleted_at IS NULL) a, SUM(deleted_at IS NULL AND created_at > (NOW() - INTERVAL 7 DAY)) r, SUM(deleted_at IS NULL AND starred = 1) s,
-        SUM(deleted_at IS NULL AND mime LIKE 'image/%') i, SUM(deleted_at IS NULL AND mime LIKE 'video/%') v, SUM(deleted_at IS NULL AND mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%' AND mime NOT LIKE 'audio/%') d, SUM(deleted_at IS NOT NULL) t
+        SUM(deleted_at IS NULL AND mime LIKE 'image/%') i, SUM(deleted_at IS NULL AND mime LIKE 'video/%') v, SUM(deleted_at IS NULL AND mime LIKE 'audio/%') u, SUM(deleted_at IS NULL AND mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%' AND mime NOT LIKE 'audio/%') d, SUM(deleted_at IS NOT NULL) t
         FROM media_files WHERE workspace_id = ?");
     $st->execute([$wid]); $r = $st->fetch() ?: [];
-    return ['all' => (int)($r['a'] ?? 0), 'recent' => (int)($r['r'] ?? 0), 'star' => (int)($r['s'] ?? 0), 'image' => (int)($r['i'] ?? 0), 'video' => (int)($r['v'] ?? 0), 'doc' => (int)($r['d'] ?? 0), 'trash' => (int)($r['t'] ?? 0)];
+    return ['all' => (int)($r['a'] ?? 0), 'recent' => (int)($r['r'] ?? 0), 'star' => (int)($r['s'] ?? 0), 'image' => (int)($r['i'] ?? 0), 'video' => (int)($r['v'] ?? 0), 'audio' => (int)($r['u'] ?? 0), 'doc' => (int)($r['d'] ?? 0), 'trash' => (int)($r['t'] ?? 0)];
 }

@@ -110,9 +110,6 @@ if (current_user() && !is_admin() && empty($_SESSION['impersonator']) && setting
     });
 }
 
-// نفتكر لغة فريق الشركة عشان الإيميلات اللي بتطلع من التشغيل الدوري تبقى بنفس اللغة
-if (!empty($_COOKIE['lang']) && current_user() && ($cw = current_workspace()) && (is_ws_owner() || can('settings'))) { $lk = 'ws_lang_' . (int)$cw['id']; $lv = $_COOKIE['lang'] === 'ar' ? 'ar' : 'en'; if ((string)setting($lk, '') === '') save_setting($lk, $lv); } // لغة الشركة تُضبط من الإعدادات؛ تبديل لغة الواجهة لا يغيّرها
-
 // الويبهوك جاي من موبايل/سيرفر بره ومحمي بتوكن وتوقيع، مش بـ CSRF
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page !== 'smsgate_hook' && $page !== 'zernio_hook' && $page !== 'crm_hook' && $page !== 'crm_t' && $page !== 'lead_form' && $page !== 'crm_book' && $page !== 'lp' && $page !== 'mcp' && $page !== 'wa_agent_hook') {
     check_csrf();
@@ -165,6 +162,12 @@ $need = page_permission($page);
 if ($need !== null && current_workspace() && !can($need)) {
     flash('error', t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
     redirect(url('dashboard'));
+}
+
+// لغة الشركة الأولى (للنماذج العامة والمهام التلقائية): تُثبَّت مرة واحدة، مع طلب حفظ اجتاز CSRF وبوابة الشركة والصلاحيات، لا مع فتح صفحة.
+// بعدها تُغيَّر من الإعدادات فقط. دخول مدير المنصة أو الدخول بحساب مستخدم آخر لا يثبّتها
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($page, $noWorkspacePages, true) && $page !== 'settings' && !empty($_COOKIE['lang']) && current_user() && ($cw = current_workspace()) && empty($cw['__admin_enter']) && empty($_SESSION['impersonator']) && can('settings.manage')) {
+    if ((string)setting('ws_lang_' . (int)$cw['id'], '') === '') save_setting('ws_lang_' . (int)$cw['id'], $_COOKIE['lang'] === 'ar' ? 'ar' : 'en');
 }
 
 $file = __DIR__ . '/app/pages/' . $page . '.php';

@@ -11,6 +11,8 @@ $labels = [
     'post.create_pro' => t('أنشأ منشورًا'), 'post.bulk' => t('رفع جماعي'), 'post.bulk_direct' => t('رفع جماعي'), 'post.duplicate' => t('نسخ منشورًا'), 'post.reschedule_failed' => t('أعاد جدولة منشور فشل'),
     'post.approval_request' => t('طلب موافقة'), 'post.approve' => t('وافق على منشور'), 'post.reject' => t('رفض منشورًا'), 'post.evergreen' => t('ضبط إعادة النشر'), 'post.evergreen_run' => t('إعادة نشر تلقائية'),
     'post.tags' => t('أضاف وسومًا'), 'post.note' => t('أضاف ملاحظة على منشور'), 'post.goals' => t('عدّل الأهداف'), 'post.delete' => t('حذف منشورًا'), 'post.edit' => t('عدّل منشورًا'),
+    'post.approval_withdrawn' => t('سحب طلب موافقة'), 'post.approved' => t('وافق على منشور'), 'post.rejected' => t('رفض منشورًا'), 'post.reschedule' => t('غيّر موعد منشور'), 'post.shift' => t('أزاح مواعيد منشورات'), 'post.replace' => t('استبدل نصًّا في منشورات'),
+    'post.update' => t('عدّل منشورًا'), 'post.edit_published' => t('عدّل منشورًا بعد نشره'), 'post.unpublish' => t('حذف منشورًا من المنصة'), 'post.repost' => t('أعاد نشر منشور'), 'post.retry' => t('أعاد محاولة النشر'), 'post.copy_week' => t('نسخ منشورات أسبوع'), 'post.fill_gap' => t('ملأ موعدًا فارغًا'),
     'comment.reply' => t('ردّ على تعليق'), 'comment.reply_bulk' => t('ردّ على تعليقات'), 'comment.delete' => t('حذف تعليقًا'), 'comment.hide_bulk' => t('أخفى تعليقات'), 'comment.autohide' => t('إخفاء تلقائي لتعليقات'),
 ];
 $modes = ['now' => [t('نُشر فورًا'), 'bg-lime-100 text-lime-800'], 'schedule' => [t('مجدول'), 'bg-sky-100 text-sky-800'], 'queue' => [t('في الطابور'), 'bg-violet-100 text-violet-800'], 'draft' => [t('مسودة'), 'bg-ink-100 text-ink-700']];

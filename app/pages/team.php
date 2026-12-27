@@ -25,6 +25,18 @@ function team_notify(int $uid, string $body): void
     try { if (function_exists('crm_notify')) crm_notify($uid, null, 'team', $body); } catch (Throwable $e) {}
 }
 
+/** لغة الشركة للرسائل التي يستلمها غيري */
+function team_lang(int $wid): string
+{
+    $l = (string)setting('ws_lang_' . $wid, '');
+    return $l !== '' ? $l : lang();
+}
+/** دور لا يُعطى برابط عام: يدير الفريق أو إعدادات الشركة */
+function role_public_ok(string $role, int $wid): bool
+{
+    return $role !== 'owner' && !array_intersect(['team.manage', 'settings.manage'], role_permissions($role, $wid));
+}
+
 function invite_url(string $token): string
 {
     return base_url() . '/' . url('invite', ['t' => $token]);
@@ -45,7 +57,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'breac
     $st = $pdo->prepare("SELECT u.email FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND u.id = ? AND wu.status = 'active'");
     $st->execute([$wid, (int)($_POST['uid'] ?? 0)]); $em = (string)$st->fetchColumn();
     if ($em === '') exit(json_encode(['ok' => false, 'error' => t('العضو غير موجود.')], JSON_UNESCAPED_UNICODE));
-    $r = xon_email_breaches($em, !empty($_POST['fresh']));
+    $bh = array_values(array_filter((array)($_SESSION['breach_t'] ?? []), function ($x) { return $x > time() - 3600; }));
+    if (count($bh) >= 200) exit(json_encode(['ok' => false, 'error' => t('أجريت فحوصات كثيرة. حاول بعد ساعة.')], JSON_UNESCAPED_UNICODE));
+    $bh[] = time(); $_SESSION['breach_t'] = $bh;
+    $r = xon_email_breaches($em); // النتيجة محفوظة 7 أيام
     exit(json_encode($r['ok'] ? ['ok' => true, 'breaches' => $r['breaches']] : ['ok' => false, 'error' => t('تعذر الوصول إلى خدمة الفحص الآن. حاول لاحقًا.')], JSON_UNESCAPED_UNICODE));
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -64,46 +79,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $uid = (int)($_POST['user_id'] ?? 0);
     $above = function ($r) use ($wid) { return !is_ws_owner() && ($r === 'owner' || ($r !== false && array_diff(role_permissions((string)$r, $wid), role_permissions((string)ws('my_role'), $wid)))); };
     // حد أقصى للدعوات في الساعة حتى لا تُستعمل المنصة للإرسال العشوائي
-    if (in_array($action, ['invite_email', 'invite_link', 'resend'], true)) {
-        try { $rq = $pdo->prepare("SELECT COUNT(*) FROM activity_log WHERE workspace_id = ? AND action IN ('team.invite','team.invite_link','team.resend') AND created_at > NOW() - INTERVAL 1 HOUR"); $rq->execute([$wid]);
-            if ((int)$rq->fetchColumn() >= 30) { flash('error', t('وصلت إلى حد الدعوات في الساعة (30). حاول بعد قليل.')); redirect(url('team')); } } catch (Throwable $ex) {}
+    if (in_array($action, ['invite_email', 'resend'], true)) { // ما يرسل بريدًا فقط، ويُحسب للشركة ولصاحب الحساب معًا
+        try { $rq = $pdo->prepare("SELECT COUNT(*) FROM activity_log WHERE (workspace_id = ? OR user_id = ?) AND action IN ('team.invite','team.resend') AND created_at > NOW() - INTERVAL 1 HOUR"); $rq->execute([$wid, (int)$me['id']]);
+            if ((int)$rq->fetchColumn() >= 30) { flash('error', t('وصلت إلى حد الدعوات في الساعة (30). حاول بعد قليل.')); redirect(url('team') . '#inv'); } } catch (Throwable $ex) { flash('error', t('تعذر التحقق من حد الدعوات الآن. حاول بعد قليل.')); redirect(url('team') . '#inv'); }
     }
     // إعادة إرسال دعوة معلّقة: تجدّد مهلتها وتُرسل بالبريد
+    if ($action === 'resend' && !empty($_POST['invite_id'])) { // دعوة بريد لمن ليس له حساب: يُعاد إرسال الرابط نفسه
+        $iq = $pdo->prepare('SELECT id, role, email, token FROM workspace_invites WHERE id = ? AND workspace_id = ? AND email IS NOT NULL AND expires_at > NOW()'); $iq->execute([(int)$_POST['invite_id'], $wid]); $ir = $iq->fetch();
+        if (!$ir || $above($ir['role'])) { flash('error', t('مالكش صلاحية.')); redirect(url('team') . '#inv'); }
+        $sent = team_mail((string)$ir['email'], t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s. أنشئ حسابًا بهذا البريد نفسه من الرابط.', $me['name'], $w['name']), invite_url((string)$ir['token']), t('قبول الدعوة'));
+        log_activity('team.resend', (string)$ir['email']);
+        flash($sent ? 'success' : 'error', $sent ? t('أُعيد إرسال الدعوة بالبريد.') : t('تعذر إرسال البريد. انسخ الرابط وأرسله بنفسك.'));
+        redirect(url('team') . '#inv');
+    }
     if ($action === 'resend') {
         $iq = $pdo->prepare("SELECT wu.role, u.email FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'pending'"); $iq->execute([$wid, $uid]); $ir = $iq->fetch();
         if (!$ir || $above($ir['role'])) { flash('error', t('مالكش صلاحية.')); redirect(url('team') . '#inv'); }
         $pdo->prepare("UPDATE workspace_users SET created_at = NOW() WHERE workspace_id = ? AND user_id = ? AND status = 'pending'")->execute([$wid, $uid]);
         $sent = team_mail((string)$ir['email'], t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('عرض الدعوة'));
-        log_activity('team.resend', (string)$uid);
+        log_activity('team.resend', (string)$ir['email']);
         flash('success', $sent ? t('جُدّدت الدعوة وأُرسلت بالبريد.') : t('جُدّدت الدعوة داخل المنصة. تعذر إرسال البريد، فأخبره بنفسك.'));
         redirect(url('team') . '#inv');
     }
     // تمديد رابط دعوة أسبوعًا
     if ($action === 'extend') {
-        $iq = $pdo->prepare('SELECT role FROM workspace_invites WHERE id = ? AND workspace_id = ?'); $iq->execute([(int)($_POST['invite_id'] ?? 0), $wid]); $ir = $iq->fetchColumn();
+        $xid = (int)($_POST['invite_id'] ?? 0);
+        $iq = $pdo->prepare('SELECT role, email FROM workspace_invites WHERE id = ? AND workspace_id = ? AND expires_at > NOW()'); $iq->execute([$xid, $wid]); $ix = $iq->fetch(); $ir = $ix ? $ix['role'] : false;
         if ($ir === false || $above($ir)) { flash('error', t('مالكش صلاحية.')); redirect(url('team') . '#inv'); }
-        $pdo->prepare('UPDATE workspace_invites SET expires_at = expires_at + INTERVAL 7 DAY WHERE id = ? AND workspace_id = ? AND expires_at < NOW() + INTERVAL 60 DAY')->execute([(int)$_POST['invite_id'], $wid]);
-        log_activity('team.extend', (string)(int)$_POST['invite_id']);
+        $xu = $pdo->prepare('UPDATE workspace_invites SET expires_at = expires_at + INTERVAL 7 DAY WHERE id = ? AND workspace_id = ? AND expires_at > NOW() AND expires_at < NOW() + INTERVAL 60 DAY'); $xu->execute([$xid, $wid]);
+        if (!$xu->rowCount()) { flash('error', t('لا يمكن تمديد هذا الرابط أكثر: أقصى مدة 60 يومًا من الآن.')); redirect(url('team') . '#inv'); }
+        log_activity('team.extend', '#' . $xid . ($ix['email'] ? ' ' . $ix['email'] : ''));
         flash('success', t('مُدّد الرابط 7 أيام.'));
         redirect(url('team') . '#inv');
     }
 
     // إنشاء أو تعديل دور مخصص
     if ($action === 'acc_perm') {
-        $uid = (int)($_POST['user_id'] ?? 0); $m = acc_perm_map();
+        $uid = (int)($_POST['user_id'] ?? 0);
         if ($uid === (int)$me['id']) { flash('error', t('لا يمكنك تعديل الحسابات المسموحة لنفسك.')); redirect(url('team')); }
         $tm = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $tm->execute([$wid, $uid]); $trole = $tm->fetchColumn();
         if ($trole === false || (!is_ws_owner() && ($trole === 'owner' || array_diff(role_permissions((string)$trole, $wid), role_permissions((string)ws('my_role'), $wid))))) { flash('error', t('مالكش صلاحية.')); redirect(url('team')); }
         $ids = array_values(array_filter(array_map('strval', (array)($_POST['accs'] ?? [])), function ($x) { return preg_match('/^[\w-]{1,64}$/', $x); }));
-        if ($ids) $m[$uid] = $ids; else unset($m[$uid]);
-        save_setting('acc_perm_' . $wid, json_encode($m));
+        if ($ids) { // نقبل فقط حسابات موجودة فعلًا في الشركة
+            $known = null; try { $zt = zernio_or_null(); if ($zt) $known = array_map('strval', array_column($zt->accounts(zernio_profile()), '_id')); } catch (Throwable $ex) {}
+            if ($known === null) { flash('error', t('تعذر التحقق من الحسابات الآن، ولم يُحفظ شيء. حاول مرة أخرى.')); redirect(url('team')); }
+            $ids = array_values(array_intersect($ids, $known));
+            if (!$ids) { flash('error', t('الحسابات المختارة لم تعد مربوطة. حدّث الصفحة واختر من جديد.')); redirect(url('team')); }
+        }
+        setting_json_edit('acc_perm_' . $wid, function (array $m) use ($uid, $ids) { if ($ids) $m[$uid] = $ids; else unset($m[$uid]); return $m; });
         log_activity('team.acc_perm', $uid . ' ' . count($ids));
         flash('success', t('اتحفظت الحسابات المسموحة.'));
         redirect(url('team'));
     }
     if ($action === 'role_save') {
         $name = trim((string)($_POST['name'] ?? ''));
-        $perms = array_values(array_intersect((array)($_POST['perms'] ?? []), all_permissions()));
+        $perms = array_values(array_intersect(array_filter((array)($_POST['perms'] ?? []), 'is_string'), all_permissions()));
         if (!is_ws_owner()) $perms = array_values(array_intersect($perms, role_permissions((string)ws('my_role'), $wid))); // مفيش ترقية لنفسك عن طريق دور جديد
         $rid = (int)($_POST['role_id'] ?? 0);
         $dq = $pdo->prepare('SELECT COUNT(*) FROM workspace_roles WHERE workspace_id = ? AND LOWER(name) = ? AND id <> ?'); $dq->execute([$wid, mb_strtolower($name), $rid]);
@@ -111,12 +141,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اكتب اسم الدور.'));
         } elseif (!$perms) {
             flash('error', t('اختر صلاحية واحدة على الأقل لهذا الدور.'));
-        } elseif ((int)$dq->fetchColumn() || in_array(mb_strtolower($name), array_map('mb_strtolower', [t('صاحب الشركة'), t('محرر')]), true)) {
+        } elseif ((int)$dq->fetchColumn() || in_array(mb_strtolower($name), array_map('mb_strtolower', [t('صاحب الشركة'), t('محرر'), 'صاحب الشركة', 'محرر', 'المالك', 'owner', 'editor', 'company owner']), true)) {
             flash('error', t('يوجد دور بهذا الاسم. اختر اسمًا آخر.'));
+        } elseif ($rid && !(function () use ($pdo, $rid, $wid, &$oldPerms) { $q = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $v = $q->fetchColumn(); $oldPerms = $v === false ? null : (array)json_decode((string)$v, true); return $v !== false; })()) {
+            flash('error', t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.'));
         } elseif ($rid) {
             if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff((array)json_decode((string)$rp->fetchColumn(), true), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
             $pdo->prepare("UPDATE workspace_roles SET name = ?, permissions = ? WHERE id = ? AND workspace_id = ?")->execute([mb_substr($name, 0, 80), json_encode($perms), $rid, $wid]);
-            log_activity('team.role_update', $name);
+            $pAdd = array_diff($perms, (array)$oldPerms); $pDel = array_diff((array)$oldPerms, $perms);
+            log_activity('team.role_update', $name . ($pAdd ? ' +' . implode(',', $pAdd) : '') . ($pDel ? ' -' . implode(',', $pDel) : ''));
             flash('success', t('اتحفظ الدور "%s".', $name));
         } else {
             $pdo->prepare("INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)")->execute([$wid, mb_substr($name, 0, 80), json_encode($perms)]);
@@ -130,9 +163,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff((array)json_decode((string)$rp->fetchColumn(), true), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
         // دور مستخدم لا يُحذف: تحويل أصحابه إلى «محرر» قد يمنحهم صلاحيات لم تكن لهم
         $uq = $pdo->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND role = ?) + (SELECT COUNT(*) FROM workspace_invites WHERE workspace_id = ? AND role = ? AND expires_at > NOW())"); $uq->execute([$wid, 'r' . $rid, $wid, 'r' . $rid]); $inUse = (int)$uq->fetchColumn();
-        if ($inUse) { flash('error', t('هذا الدور مستخدم لدى %s من الأعضاء والدعوات. انقلهم إلى دور آخر أولًا ثم احذفه.', $inUse)); redirect(url('team') . '#roles'); }
+        if ($inUse) { flash('error', t('الدور مستخدم، فلا يُحذف. الأعضاء والدعوات عليه: %s. انقلهم إلى دور آخر أولًا.', $inUse)); redirect(url('team') . '#roles'); }
+        $rn = $pdo->prepare('SELECT name FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rn->execute([$rid, $wid]); $rnm = $rn->fetchColumn();
+        if ($rnm === false) { flash('error', t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.')); redirect(url('team') . '#roles'); }
         $pdo->prepare("DELETE FROM workspace_roles WHERE id = ? AND workspace_id = ?")->execute([$rid, $wid]);
-        log_activity('team.role_delete', (string)$rid);
+        log_activity('team.role_delete', (string)$rnm);
         flash('success', t('حُذف الدور.'));
         redirect(url('team') . '#roles');
     }
@@ -141,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'transfer') {
         $myNew = (string)($_POST['my_role'] ?? 'editor');
         if (!valid_role($myNew) || $myNew === 'owner') $myNew = 'editor';
-        $st = $pdo->prepare("SELECT u.name, wu.role FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'active'");
+        $st = $pdo->prepare("SELECT u.name, u.email, wu.role FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'active'");
         $st->execute([$wid, $uid]);
         $target = $st->fetch();
         if (!is_ws_owner()) {
@@ -152,19 +187,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('علّم على مربع التأكيد الأول.'));
         } elseif (!empty($_SESSION['impersonator'])) {
             flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.'));
+        } elseif (too_many_attempts($pdo)) {
+            flash('error', t('محاولات كثيرة بكلمة مرور خاطئة. حاول بعد 15 دقيقة.'));
         } elseif (!(function () use ($pdo, $me) { $q = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([$me['id']]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); })()) {
+            record_failed_attempt($pdo);
             flash('error', t('كلمة المرور غير صحيحة.'));
         } else {
             $pdo->beginTransaction();
             try {
-                $no = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE"); $no->execute([$wid, $uid]);
-                if (!$no->fetchColumn()) throw new RuntimeException('target left');
+                $tk = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE"); $tk->execute([$wid, $uid]);
+                if ($tk->fetchColumn() === false) throw new RuntimeException('target gone'); // أُزيل العضو في الأثناء: لا تبقَ الشركة بلا مالك
                 $pdo->prepare("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = ? AND user_id = ? AND status = 'active'")->execute([$wid, $uid]);
                 $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$myNew, $wid, $me['id']]);
                 $pdo->commit();
             } catch (Throwable $ex) { $pdo->rollBack(); flash('error', t('تعذر نقل الملكية، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('team') . '#transfer'); }
             log_activity('team.transfer_ownership', $target['name'] . ' (' . $uid . ')');
-            team_notify($uid, t('نقل %s ملكية الشركة إليك. أنت الآن مالكها.', $me['name']));
+            with_lang(team_lang($wid), function () use ($pdo, $wid, $uid, $me, $w, $target) {
+                team_notify($uid, t('نقل %s ملكية الشركة إليك. أنت الآن مالكها.', $me['name']));
+                team_mail((string)$target['email'], t('أصبحت مالك %s', $w['name']), t('نقل %s ملكية شركة %s إليك. أنت الآن مالكها.', $me['name'], $w['name']), base_url() . '/' . url('team'), t('فتح المنصة'));
+                team_mail((string)$me['email'], t('نُقلت ملكية %s', $w['name']), t('نُقلت ملكية شركة %s من حسابك إلى %s. إن لم تفعل ذلك بنفسك فغيّر كلمة مرورك وتواصل مع الدعم فورًا.', $w['name'], $target['name']), base_url() . '/' . url('account'), t('فتح المنصة'));
+                $oq = $pdo->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active' AND user_id NOT IN (?, ?)"); $oq->execute([$wid, $uid, (int)$me['id']]);
+                foreach ($oq->fetchAll(PDO::FETCH_COLUMN) as $o) team_notify((int)$o, t('نقل %s ملكيته في الشركة إلى %s.', $me['name'], $target['name']));
+            });
             flash('success', t('الملكية اتنقلت لـ %s.', $target['name']));
             redirect(url(can_after_transfer($myNew) ? 'team' : 'dashboard'));
         }
@@ -188,30 +232,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($status === 'active') {
                 flash('error', t('الشخص ده عضو في الشركة أصلاً.'));
             } elseif ($status === 'pending') {
-                flash('error', t('اتبعتله دعوة قبل كده ولسه ما ردش.'));
+                flash('error', t('له دعوة سابقة لم يردّ عليها. أعد إرسالها أو ألغها من تبويب «الدعوات».'));
             } else {
                 $pdo->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status, invited_by) VALUES (?, ?, ?, 'pending', ?)")
                     ->execute([$wid, $existing, $role, $me['id']]);
                 log_activity('team.invite', $email);
                 $sent = team_mail($email, t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('عرض الدعوة'));
-                flash('success', $sent ? t('أُرسلت الدعوة بالبريد، وتظهر له أيضًا داخل المنصة ليقبلها أو يرفضها.') : t('ظهرت له الدعوة داخل المنصة. تعذر إرسال البريد، فأخبره بنفسك.'));
+                flash($sent ? 'success' : 'error', $sent ? t('أُرسلت الدعوة إلى %s. تجدها في تبويب «الدعوات».', $email) : t('أُنشئت الدعوة إلى %s، وتعذر إرسال البريد. تجدها في تبويب «الدعوات».', $email));
             }
         } else {
-            $oi = $pdo->prepare('SELECT role FROM workspace_invites WHERE workspace_id = ? AND email = ? AND expires_at > NOW()'); $oi->execute([$wid, $email]);
-            foreach ($oi->fetchAll(PDO::FETCH_COLUMN) as $or) if ($above($or)) { flash('error', t('لهذا البريد دعوة بصلاحيات أعلى من صلاحياتك، فلا يمكنك استبدالها.')); redirect(url('team') . '#inv'); }
+            $oq = $pdo->prepare('SELECT role FROM workspace_invites WHERE workspace_id = ? AND email = ?'); $oq->execute([$wid, $email]);
+            foreach ($oq->fetchAll(PDO::FETCH_COLUMN) as $or) if ($above($or)) { flash('error', t('لهذا البريد دعوة بدور أعلى من دورك. اطلب من المالك تعديلها.')); redirect(url('team') . '#inv'); }
             $pdo->prepare("DELETE FROM workspace_invites WHERE workspace_id = ? AND email = ?")->execute([$wid, $email]);
             $token = make_invite($pdo, $wid, $email, $role, (int)$me['id'], 14);
-            $_SESSION['new_invite_link'] = ['url' => invite_url($token), 'for' => $email];
             log_activity('team.invite', $email);
             $sent = team_mail($email, t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s. أنشئ حسابًا بهذا البريد نفسه من الرابط.', $me['name'], $w['name']), invite_url($token), t('قبول الدعوة'));
-            flash('success', $sent ? t('ليس لهذا البريد حساب، فأرسلنا إليه رابط الدعوة. الرابط أدناه أيضًا إن أردت إرساله بنفسك.') : t('ليس لهذا البريد حساب، وتعذر إرسال البريد. أرسل إليه الرابط أدناه بنفسك.'));
+            flash($sent ? 'success' : 'error', $sent ? t('أُرسلت الدعوة إلى %s. تجدها في تبويب «الدعوات».', $email) : t('أُنشئت الدعوة إلى %s، وتعذر إرسال البريد. تجدها في تبويب «الدعوات».', $email));
         }
-        redirect(url('team'));
+        redirect(url('team') . '#inv');
     }
 
     if ($action === 'invite_link') {
         $days = in_array((int)($_POST['days'] ?? 7), [1, 3, 7, 14, 30], true) ? (int)$_POST['days'] : 7;
-        if ($role === 'owner') { flash('error', t('لا يمكن إنشاء رابط عام بدور المالك. ادعُ الشخص ببريده ثم انقل الملكية إليه.')); redirect(url('team')); }
+        if (!role_public_ok($role, $wid)) { flash('error', t('لا يُعطى دور يدير الفريق أو إعدادات الشركة برابط عام. ادعُ الشخص ببريده.')); redirect(url('team') . '#inv'); }
         $max = in_array((int)($_POST['max'] ?? 10), [1, 5, 10, 25, 100], true) ? (int)$_POST['max'] : 10;
         $token = make_invite($pdo, $wid, null, $role, (int)$me['id'], $days, $max);
         $_SESSION['new_invite_link'] = ['url' => invite_url($token), 'for' => null];
@@ -220,23 +263,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'revoke') {
-        $iq = $pdo->prepare('SELECT role FROM workspace_invites WHERE id = ? AND workspace_id = ?'); $iq->execute([(int)$_POST['invite_id'], $wid]); $ir = $iq->fetchColumn(); if (!is_ws_owner() && ($ir === 'owner' || ($ir !== false && array_diff(role_permissions((string)$ir, $wid), role_permissions((string)ws('my_role'), $wid))))) { flash('error', t('مالكش صلاحية.')); redirect(url('team')); }
-        $pdo->prepare("DELETE FROM workspace_invites WHERE id = ? AND workspace_id = ?")->execute([(int)$_POST['invite_id'], $wid]);
-        log_activity('team.revoke', (string)(int)$_POST['invite_id']);
+        $iq = $pdo->prepare('SELECT role FROM workspace_invites WHERE id = ? AND workspace_id = ?'); $xid = (int)($_POST['invite_id'] ?? 0); $iq = $pdo->prepare('SELECT role, email FROM workspace_invites WHERE id = ? AND workspace_id = ?'); $iq->execute([$xid, $wid]); $ix = $iq->fetch(); $ir = $ix ? $ix['role'] : false; if ($above($ir)) { flash('error', t('مالكش صلاحية.')); redirect(url('team') . '#inv'); }
+        if ($ir === false) { flash('error', t('هذه الدعوة لم تعد موجودة.')); redirect(url('team') . '#inv'); }
+        $pdo->prepare("DELETE FROM workspace_invites WHERE id = ? AND workspace_id = ?")->execute([$xid, $wid]);
+        log_activity('team.revoke', '#' . $xid . ($ix['email'] ? ' ' . $ix['email'] : ''));
         flash('success', t('اتلغت الدعوة.'));
-        redirect(url('team'));
+        redirect(url('team') . '#inv');
     }
 
     if ($action === 'cancel_pending') {
-        $iq = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending'"); $iq->execute([$wid, $uid]); $ir = $iq->fetchColumn(); if (!is_ws_owner() && ($ir === 'owner' || ($ir !== false && array_diff(role_permissions((string)$ir, $wid), role_permissions((string)ws('my_role'), $wid))))) { flash('error', t('مالكش صلاحية.')); redirect(url('team')); }
+        $iq = $pdo->prepare("SELECT wu.role, u.email FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'pending'"); $iq->execute([$wid, $uid]); $ix = $iq->fetch(); $ir = $ix ? $ix['role'] : false; if ($above($ir)) { flash('error', t('مالكش صلاحية.')); redirect(url('team') . '#inv'); }
+        if ($ir === false) { flash('error', t('هذه الدعوة لم تعد موجودة.')); redirect(url('team') . '#inv'); }
         $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending'")->execute([$wid, $uid]);
-        log_activity('team.cancel_invite', (string)$uid);
+        log_activity('team.cancel_invite', (string)$ix['email']);
         flash('success', t('اتلغت الدعوة.'));
-        redirect(url('team'));
+        redirect(url('team') . '#inv');
     }
 
     if ($action === 'role' || $action === 'remove') {
-        $st = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'");
+        $pdo->beginTransaction(); $ownN = owners_lock_count($wid); // الفحص والتعديل في معاملة واحدة
+        try {
+        $after = function () {};
+        $st = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE");
         $st->execute([$wid, $uid]);
         $current = $st->fetchColumn();
         $losingOwner = $current === 'owner' && ($action === 'remove' || $role !== 'owner');
@@ -244,7 +292,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('مالك الشركة بس يقدر يغيّر دور مالك تاني أو يشيله.'));
         } elseif ($current === false) {
             flash('error', t('العضو ده مش موجود.'));
-        } elseif ($losingOwner && owners_count($wid) <= 1) {
+        } elseif ($losingOwner && $ownN <= 1) {
             flash('error', t('لازم يفضل صاحب شركة واحد على الأقل.'));
         } elseif (!is_ws_owner() && $current !== false && array_diff(role_permissions((string)$current, $wid), $myPerms)) {
             flash('error', t('لا يمكنك تعديل أو إزالة عضو لديه صلاحيات أكثر منك.'));
@@ -252,21 +300,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('لا يمكنك منح دور فيه صلاحيات أكثر من صلاحياتك.'));
         } elseif ($action === 'role' && $role === $current) {
             flash('info', t('هذا هو دوره الحالي، فلم يتغير شيء.'));
+        } elseif ($action === 'role' && $role === 'owner' && too_many_attempts($pdo)) {
+            flash('error', t('محاولات كثيرة بكلمة مرور خاطئة. حاول بعد 15 دقيقة.'));
         } elseif ($action === 'role' && $role === 'owner' && !$pwOk()) {
+            if (empty($_SESSION['impersonator'])) record_failed_attempt($pdo);
             flash('error', !empty($_SESSION['impersonator']) ? t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.') : t('كلمة المرور غير صحيحة.'));
         } elseif ($action === 'role') {
             $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$role, $wid, $uid]);
             log_activity('team.role', $uid . ' ' . $current . ' -> ' . $role);
-            if ($uid !== (int)$me['id']) team_notify($uid, t('غيّر %s دورك في الشركة إلى: %s', $me['name'], role_label($role)));
-            flash('success', t('اتغيرت الصلاحية.'));
+            $after = function () use ($wid, $uid, $me, $role) {
+                if ($uid !== (int)$me['id']) with_lang(team_lang($wid), function () use ($uid, $me, $role) { team_notify($uid, t('غيّر %s دورك في الشركة إلى: %s', $me['name'], role_label($role))); });
+                flash('success', t('اتغيرت الصلاحية.'));
+            };
         } else {
-            $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$wid, $uid]); $rm = json_decode((string)setting('ws_removed_' . $wid, '[]'), true) ?: []; $rm[(string)$uid] = 1; save_setting('ws_removed_' . $wid, json_encode($rm)); // لينك دعوة قديم مايرجعوش
-            $apm = acc_perm_map(); if (isset($apm[$uid])) { unset($apm[$uid]); save_setting('acc_perm_' . $wid, json_encode($apm)); }
-            log_activity('team.remove', (string)$uid);
-            if ($uid !== (int)$me['id']) { $eq = $pdo->prepare('SELECT email FROM users WHERE id = ?'); $eq->execute([$uid]); team_mail((string)$eq->fetchColumn(), t('أُزيلت عضويتك من %s', $w['name']), t('أزال %s عضويتك من شركة %s. إن كان ذلك خطأ فتواصل معه.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('فتح المنصة')); }
+            $eq = $pdo->prepare('SELECT email FROM users WHERE id = ?'); $eq->execute([$uid]); $rmEmail = (string)$eq->fetchColumn();
+            $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$wid, $uid]);
+            $pdo->prepare('DELETE FROM workspace_invites WHERE workspace_id = ? AND created_by = ?')->execute([$wid, $uid]); // دعواته وروابطه لا تبقى صالحة بعده
+            $after = function () use ($wid, $uid, $me, $w, $rmEmail) {
+            setting_json_edit('ws_removed_' . $wid, function (array $rm) use ($uid) { $rm[(string)$uid] = 1; return $rm; }); // رابط دعوة قديم لا يعيده
+            setting_json_edit('acc_perm_' . $wid, function (array $m) use ($uid) { unset($m[$uid]); return $m; });
+            log_activity('team.remove', $rmEmail);
+            if ($uid !== (int)$me['id']) with_lang(team_lang($wid), function () use ($rmEmail, $me, $w) { team_mail($rmEmail, t('أُزيلت عضويتك من %s', $w['name']), t('أزال %s عضويتك من شركة %s. إن كان ذلك خطأ فتواصل معه.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('فتح المنصة')); });
             flash('success', t('اتشال من الشركة.'));
+            };
         }
-        redirect(url($uid === (int)$me['id'] ? 'workspaces' : 'team'));
+        $pdo->commit();
+        } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); flash('error', t('تعذر الحفظ، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('team')); }
+        $after(); // البريد والإشعارات بعد تثبيت التغيير
+        if ($uid === (int)$me['id'] && $action === 'role') user_workspaces(true); // دوري قد تغيّر: اقرأه من جديد قبل اختيار الوجهة
+        redirect(url($uid !== (int)$me['id'] ? 'team' : ($action === 'remove' ? 'workspaces' : (can('team.manage') ? 'team' : 'dashboard'))));
     }
 }
 
@@ -276,21 +338,23 @@ $members = $st->fetchAll();
 $st = $pdo->prepare("SELECT * FROM workspace_invites WHERE workspace_id = ? AND expires_at > NOW() ORDER BY created_at DESC");
 $st->execute([$wid]);
 $links = $st->fetchAll();
-$pdo->prepare("DELETE FROM workspace_invites WHERE workspace_id = ? AND expires_at < NOW() - INTERVAL 1 DAY")->execute([$wid]);
+if (mt_rand(1, 20) === 1) $pdo->prepare("DELETE FROM workspace_invites WHERE workspace_id = ? AND expires_at < NOW() - INTERVAL 1 DAY")->execute([$wid]); // تنظيف دوري لا مع كل فتح
 $tlog = []; if (can('team.manage')) { try { $lq = $pdo->prepare("SELECT a.action, a.details, a.created_at, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND (a.action LIKE 'team.%' OR a.action LIKE 'invite.%') ORDER BY a.id DESC LIMIT 25"); $lq->execute([$wid]); $tlog = $lq->fetchAll(); } catch (Throwable $ex) {} }
 $act = [];
 try {
-    $st = $pdo->prepare("SELECT user_id, MAX(created_at) last_at, SUM(created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)) n7 FROM activity_log WHERE workspace_id = ? AND user_id IS NOT NULL GROUP BY user_id");
+    $st = $pdo->prepare("SELECT user_id, MAX(created_at) last_at, SUM(created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)) n7 FROM activity_log WHERE workspace_id = ? AND user_id IS NOT NULL AND created_at > NOW() - INTERVAL 90 DAY GROUP BY user_id");
     $st->execute([$wid]);
     foreach ($st->fetchAll() as $r) $act[(int)$r['user_id']] = $r;
 } catch (Throwable $ex) { $act = []; }
 
 $zAccs = []; if (can('team.manage')) { try { $zt = zernio_or_null(); if ($zt) $zAccs = $zt->accounts(zernio_profile()); } catch (Throwable $e) {} }
 render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, $me, $newLink, $w, $act, $zAccs, $tlog) {
-    $select = function (bool $pub = false) { // true = بلا دور المالك
+    $select = function (bool $noOwner = false, bool $pub = false) { // المالك لا يُدعى، والرابط العام لا يحمل دورًا إداريًّا
         $h = '<select name="role" class="input" aria-label="' . e(t('الدور')) . '">';
         foreach (role_options() as $k => $l) {
-            if ($k === 'owner' && ($pub || !is_ws_owner())) continue;
+            if ($k === 'owner' && ($noOwner || $pub || !is_ws_owner())) continue;
+            if ($pub && !role_public_ok((string)$k, (int)ws('id'))) continue;
+            if (!is_ws_owner() && array_diff(role_permissions((string)$k), array_filter(all_permissions(), 'can'))) continue; // دور أعلى من صلاحياتي: الخادم يرفضه
             $h .= '<option value="' . e($k) . '"' . ($k === 'editor' ? ' selected' : '') . '>' . e($l) . '</option>';
         }
         return $h . '</select>';
@@ -311,14 +375,16 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     $activeN = count(array_filter($members, function ($m) { return $m['status'] === 'active'; }));
     $pend = array_values(array_filter($members, function ($m) { return $m['status'] !== 'active'; }));
     $mailInv = count(array_filter($links, function ($l) { return (bool)$l['email']; }));
-    $pendN = count($pend) + $mailInv;
+    $pendN = count(array_filter($pend, function ($m) { return strtotime((string)$m['joined_at']) > time() - 30 * 86400; })) + $mailInv;
+    $myPermsV = array_filter(all_permissions(), 'can');
+    $aboveV = function (string $r) use ($myPermsV) { return !is_ws_owner() && ($r === 'owner' || array_diff(role_permissions($r), $myPermsV)); };
     $live7 = count(array_filter($members, function ($m) use ($act) { return !empty($act[(int)$m['id']]['n7']); }));
     $plu = function (int $n, array $f) { // [مفرد، مثنى، جمع قلة، جمع كثرة، en one، en many]
         if (lang() !== 'ar') return $n . ' ' . ($n === 1 ? $f[4] : $f[5]);
         return $n === 1 ? $f[0] : ($n === 2 ? $f[1] : ($n <= 10 ? $n . ' ' . $f[2] : $n . ' ' . $f[3]));
     };
     $ago = function (?string $at) use ($plu) {
-        if (!$at) return t('لم ينفّذ أي عملية بعد');
+        if (!$at) return t('لا عمليات في آخر 90 يومًا');
         $m = max(0, (int)round((time() - strtotime($at)) / 60));
         if ($m < 60) return t('آخر عملية: قبل %s', $plu(max(1, $m), ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة', 'minute', 'minutes']));
         if ($m < 1440) return t('آخر عملية: قبل %s', $plu((int)round($m / 60), ['ساعة', 'ساعتين', 'ساعات', 'ساعة', 'hour', 'hours']));
@@ -329,16 +395,16 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       <button type="button" class="btn-primary" data-tmx-inv><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('دعوة عضو')) ?></button></div>
     <div class="wsx-kpis">
       <?php foreach ([[t('أعضاء'), $activeN, ''], [t('بانتظار الموافقة'), $pendN, $pendN ? 'text-amber-700' : ''], [t('نشطون آخر 7 أيام'), $live7 . ' / ' . $activeN, ''], [t('روابط دعوة فعّالة'), count($links), count(array_filter($links, function ($l) { return !$l['email']; })) ? 'text-amber-700' : '']] as [$l, $v, $c]): ?>
-        <div class="wsx-k"><b class="<?= $c ?>"><?= e((string)$v) ?></b><span><?= e($l) ?></span></div>
+        <div class="wsx-k"><b class="<?= $c ?>"><bdi dir="ltr"><?= e((string)$v) ?></bdi></b><span><?= e($l) ?></span></div>
       <?php endforeach; ?>
     </div>
 
-    <div class="tmx-tabwrap"><nav class="tmx-tabs" id="tmx-tabs">
-      <button type="button" class="on" data-t="mem"><?= e(t('الأعضاء')) ?><em><?= $activeN ?></em></button>
-      <button type="button" data-t="roles"><?= e(t('الأدوار والصلاحيات')) ?></button>
-      <button type="button" data-t="inv"><?= e(t('الدعوات')) ?><em><?= count($links) + count($pend) ?></em></button>
-      <?php if (can('team.manage')): ?><button type="button" data-t="sec"><?= e(t('الأمان')) ?></button><?php endif; ?>
-      <?php if (is_ws_owner()): ?><button type="button" data-t="own"><?= e(t('الملكية')) ?></button><?php endif; ?>
+    <div class="tmx-tabwrap"><nav class="tmx-tabs" id="tmx-tabs" role="tablist" aria-label="<?= e(t('أقسام صفحة الفريق')) ?>">
+      <button type="button" class="on" data-t="mem" role="tab" aria-selected="true"><?= e(t('الأعضاء')) ?><em><?= $activeN ?></em></button>
+      <button type="button" data-t="roles" role="tab" aria-selected="false"><?= e(t('الأدوار والصلاحيات')) ?></button>
+      <button type="button" data-t="inv" role="tab" aria-selected="false"><?= e(t('الدعوات')) ?><em><?= count($links) + count($pend) ?></em></button>
+      <?php if (can('team.manage')): ?><button type="button" data-t="sec" role="tab" aria-selected="false"><?= e(t('الأمان')) ?></button><?php endif; ?>
+      <?php if (is_ws_owner()): ?><button type="button" data-t="own" role="tab" aria-selected="false"><?= e(t('الملكية')) ?></button><?php endif; ?>
     </nav></div>
     <div>
       <div class="space-y-6">
@@ -349,39 +415,34 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <select id="tm-sort" class="input !mt-0 !py-1.5 !w-auto text-sm" aria-label="<?= e(t('ترتيب الأعضاء')) ?>"><option value="name"><?= e(t('الترتيب: الاسم')) ?></option><option value="last"><?= e(t('الترتيب: آخر عملية')) ?></option><option value="role"><?= e(t('الترتيب: الدور')) ?></option></select>
             <input type="search" id="tm-q" aria-label="<?= e(t('بحث في الأعضاء')) ?>" class="input !mt-0 !py-1.5 text-sm w-full sm:w-56" placeholder="<?= e(t('ابحث بالاسم أو البريد…')) ?>">
           </div>
-          <?php foreach ($members as $m): if ($m['status'] !== 'active') continue; $self = (int)$m['id'] === (int)$me['id']; $a = $act[(int)$m['id']] ?? null; ?>
+          <?php $apAll = acc_perm_map(); foreach ($members as $m): if ($m['status'] !== 'active') continue; $self = (int)$m['id'] === (int)$me['id']; $a = $act[(int)$m['id']] ?? null; ?>
             <div class="tm-row px-5 py-4 border-b last:border-0 border-ink-100 flex flex-wrap items-center gap-3" data-q="<?= e(mb_strtolower($m['name'] . ' ' . $m['email'])) ?>" data-role="<?= e($m['role']) ?>" data-name="<?= e(mb_strtolower($m['name'])) ?>" data-last="<?= $a ? (int)strtotime((string)$a['last_at']) : 0 ?>" data-rl="<?= e(role_label($m['role'])) ?>">
               <span class="relative"><?= avatar(null, $m['name']) ?><?php if ($a && strtotime((string)$a['last_at']) > time() - 900): ?><span class="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-lime-500 ring-2 ring-white" title="<?= e(t('نفّذ عملية خلال آخر 15 دقيقة')) ?>"></span><?php endif; ?></span>
               <div class="flex-1 min-w-[150px]">
                 <div class="font-semibold text-ink-900"><?= e($m['name']) ?> <?= $self ? '<span class="text-xs text-ink-400">' . e(t('(أنت)')) . '</span>' : '' ?>
                   <?php if ($m['role'] === 'owner'): ?><span class="ms-1 rounded-full bg-amber-50 text-amber-700 text-[11px] px-2 py-0.5"><?= e(t('المالك')) ?></span><?php endif; ?></div>
                 <div class="text-xs text-ink-500" dir="ltr" style="text-align:start"><?= e($m['email']) ?></div>
-                <?php if ($m['status'] === 'active'): ?><div class="text-[11px] text-ink-400 mt-0.5"><?= e($ago($a['last_at'] ?? null)) ?><?php if (!empty($a['n7'])): ?> · <?= e(t('%s في 7 أيام', $plu((int)$a['n7'], ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية', 'action', 'actions']))) ?><?php endif; ?> · <?= e(!empty($m['last_login_at']) ? t('آخر دخول: %s', date('Y-m-d', strtotime((string)$m['last_login_at']))) : t('لم يسجّل الدخول بعد')) ?></div><?php endif; ?>
+                <div class="text-[11px] text-ink-500 mt-0.5"><?= e($ago($a['last_at'] ?? null)) ?><?php if (!empty($a['n7'])): ?> · <?= e(t('%s في 7 أيام', $plu((int)$a['n7'], ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية', 'action', 'actions']))) ?><?php endif; ?> · <?= e(!empty($m['last_login_at']) ? t('آخر دخول: %s', fmt_date($m['last_login_at'] . ' UTC', 'Y-m-d')) : t('لم يسجّل الدخول بعد')) ?></div>
               </div>
-              <?php if ($m['status'] === 'pending'): ?>
-                <span class="text-xs bg-amber-100 text-amber-800 rounded-full px-2 py-1"><?= e(t('بانتظار الموافقة')) ?></span>
-                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="cancel_pending"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
-                  <button class="text-sm text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء الدعوة')) ?></button></form>
-              <?php else: ?>
                 <form method="post" class="flex gap-1"><?= csrf_field() ?><input type="hidden" name="action" value="role"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
-                  <select name="role" data-rsel data-prev="<?= e($m['role']) ?>" data-n="<?= e($m['name']) ?>" data-self="<?= $self ? 1 : 0 ?>" aria-label="<?= e(t('دور %s', $m['name'])) ?>" class="input !mt-0 !py-1.5 text-sm" <?= $m['role'] === 'owner' && !is_ws_owner() ? 'disabled' : '' ?>>
-                    <?php foreach (role_options() as $rk => $rl): if ($rk === 'owner' && !is_ws_owner() && $m['role'] !== 'owner') continue; ?>
+                  <select name="role" data-rsel data-prev="<?= e($m['role']) ?>" data-n="<?= e($m['name']) ?>" data-self="<?= $self ? 1 : 0 ?>" aria-label="<?= e(t('دور %s', $m['name'])) ?>" class="input !mt-0 !py-1.5 text-sm" <?= $aboveV((string)$m['role']) ? 'disabled title="' . e(t('دور هذا العضو أعلى من دورك، فلا تستطيع تعديله.')) . '"' : '' ?>>
+                    <?php if (!valid_role((string)$m['role'])): ?><option value="" selected disabled><?= e(t('دور محذوف')) ?></option><?php endif; ?>
+                    <?php foreach (role_options() as $rk => $rl): if ($m['role'] !== $rk && $aboveV((string)$rk)) continue; ?>
                       <option value="<?= e($rk) ?>" <?= $m['role'] === $rk ? 'selected' : '' ?>><?= e($rl) ?></option>
                     <?php endforeach; ?>
                   </select></form>
-                <?php if (!$self && $m['role'] !== 'owner' && $zAccs): $ap = acc_perm_map()[(int)$m['id']] ?? []; ?>
-                <details class="relative"><summary class="list-none cursor-pointer text-sm rounded-lg px-3 py-1.5 border border-ink-200 hover:bg-ink-50"><?= $ap ? e(t('%s حساب', count($ap))) : e(t('كل الحسابات')) ?> ▾</summary>
+                <?php if (!$self && $m['role'] !== 'owner' && $zAccs && !$aboveV((string)$m['role']) && !in_array('team.manage', role_permissions((string)$m['role']), true)): $ap = $apAll[(int)$m['id']] ?? []; // من يدير الفريق لا يُقيَّد بحسابات (acc_allowed) ?>
+                <details class="relative"><summary class="list-none cursor-pointer text-sm rounded-lg px-3 py-1.5 border border-ink-200 hover:bg-ink-50"><?= $ap ? e($plu(count($ap), ['حساب واحد', 'حسابان', 'حسابات', 'حسابًا', 'account', 'accounts'])) : e(t('كل الحسابات')) ?> ▾</summary>
                   <form method="post" class="absolute end-0 z-20 mt-1 w-72 rounded-xl border border-ink-200 bg-white p-3 shadow-xl space-y-1.5"><?= csrf_field() ?><input type="hidden" name="action" value="acc_perm"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
                     <p class="text-[11px] text-ink-500"><?= e(t('ينشر على هذه الحسابات فقط. اتركها كلها فارغة للسماح بكل الحسابات.')) ?></p>
                     <?php if (count($zAccs) > 8): ?><input type="search" class="input !mt-0 !py-1 text-xs" data-accq placeholder="<?= e(t('ابحث في الحسابات…')) ?>" aria-label="<?= e(t('ابحث في الحسابات…')) ?>"><?php endif; ?>
                     <div class="max-h-56 overflow-y-auto space-y-1"><?php foreach ($zAccs as $za): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="accs[]" value="<?= e($za['_id']) ?>" <?= in_array((string)$za['_id'], $ap, true) ? 'checked' : '' ?>><?= platform_icon((string)($za['platform'] ?? ''), 'w-4 h-4') ?><span class="truncate"><?= e($za['displayName'] ?? $za['username'] ?? '') ?></span></label><?php endforeach; ?></div>
                     <button class="btn-primary !py-1.5 !text-xs w-full"><?= e(t('حفظ')) ?></button></form></details>
                 <?php endif; ?>
-                <?php if (!$self): ?>
+                <?php if (!$self && !$aboveV((string)$m['role'])): ?>
                 <form method="post" data-confirm="<?= e(t('تشيل %s من الشركة؟', $m['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
                   <button class="text-sm text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إزالة')) ?></button></form>
                 <?php endif; ?>
-              <?php endif; ?>
             </div>
           <?php endforeach; ?>
           <p id="tm-none" class="p-6 text-center text-sm text-ink-500" style="display:none"><?= e(t('لا يوجد أعضاء مطابقون.')) ?> <button type="button" class="link" id="tm-clear"><?= e(t('امسح البحث والتصفية')) ?></button></p>
@@ -408,7 +469,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <script>
         (function () {
           var go = document.getElementById('tm-br-go'); if (!go) return;
-          var T = <?= json_encode(['csrf' => csrf_token(), 'url' => url('team'), 'wait' => t('جارٍ الفحص…'), 'clean' => t('✓ لم يظهر في أي تسريب'), 'hit' => t('⚠ ظهر في %s تسريب'), 'err' => t('تعذر الفحص'), 'ask' => t('سيُرسل بريد كل عضو (العنوان فقط، بلا كلمات مرور) إلى خدمة XposedOrNot الخارجية للفحص. هل تتابع؟'), 'askOk' => t('افحص'), 'stopped' => t('أُوقف')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+          var T = <?= json_encode(['csrf' => csrf_token(), 'url' => url('team'), 'wait' => t('جارٍ الفحص…'), 'clean' => t('✓ لم يظهر في أي تسريب'), 'hit' => t('⚠ ظهر في تسريبات عددها: %s'), 'err' => t('تعذر الفحص'), 'ask' => t('سيُرسل بريد كل عضو (العنوان فقط، بلا كلمات مرور) إلى خدمة XposedOrNot الخارجية للفحص. هل تتابع؟'), 'askOk' => t('افحص'), 'stopped' => t('أُوقف')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
           var stopB = document.getElementById('tm-br-stop'), halt = false;
           stopB.onclick = function () { halt = true; };
           go.onclick = function () { (window.fxAsk ? window.fxAsk(T.ask, { ok: T.askOk }) : Promise.resolve(true)).then(function (y) { if (!y) return;
@@ -428,13 +489,15 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         </script>
         <div class="card overflow-hidden" data-tp="sec" hidden>
           <div class="px-5 py-4 border-b border-ink-100"><b class="text-ink-900"><?= e(t('سجل تغييرات الفريق')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('آخر 25 تغييرًا: الدعوات والأدوار والإزالة ونقل الملكية.')) ?></p></div>
-          <?php $tl = ['team.invite' => t('دعوة بالبريد'), 'team.invite_link' => t('إنشاء رابط عام'), 'team.resend' => t('إعادة إرسال دعوة'), 'team.extend' => t('تمديد رابط'), 'team.revoke' => t('إلغاء رابط أو دعوة'), 'team.cancel_invite' => t('إلغاء دعوة معلّقة'), 'team.role' => t('تغيير دور عضو'), 'team.remove' => t('إزالة عضو'), 'team.role_create' => t('إنشاء دور'), 'team.role_update' => t('تعديل دور'), 'team.role_delete' => t('حذف دور'), 'team.transfer_ownership' => t('نقل الملكية'), 'team.acc_perm' => t('تحديد حسابات عضو'), 'invite.accept' => t('قبول دعوة')];
+          <?php $tl = ['team.invite' => t('دعوة بالبريد'), 'team.invite_link' => t('إنشاء رابط عام'), 'team.resend' => t('إعادة إرسال دعوة'), 'team.extend' => t('تمديد رابط'), 'team.revoke' => t('إلغاء رابط أو دعوة'), 'team.cancel_invite' => t('إلغاء دعوة معلّقة'), 'team.role' => t('تغيير دور عضو'), 'team.remove' => t('إزالة عضو'), 'team.role_create' => t('إنشاء دور'), 'team.role_update' => t('تعديل دور'), 'team.role_delete' => t('حذف دور'), 'team.transfer_ownership' => t('نقل الملكية'), 'team.acc_perm' => t('تحديد حسابات عضو'), 'invite.accept' => t('قبول دعوة'), 'invite.decline' => t('رفض دعوة'), 'team.leave' => t('مغادرة عضو')];
             $nm = []; foreach ($members as $mm) $nm[(int)$mm['id']] = $mm['name'];
             if (!$tlog): ?><p class="p-6 text-center text-sm text-ink-500"><?= e(t('لا توجد تغييرات مسجّلة بعد.')) ?></p><?php endif;
-            foreach ($tlog as $lg): $det = (string)$lg['details']; if (preg_match('/^(\d+)\b(.*)$/', $det, $mm2) && isset($nm[(int)$mm2[1]])) $det = $nm[(int)$mm2[1]] . $mm2[2]; $det = preg_replace_callback('/\b(r\d+|owner|editor)\b/', function ($x) { return role_label($x[1]); }, $det); ?>
+            foreach ($tlog as $lg): $det = (string)$lg['details']; $byUid = in_array($lg['action'], ['team.role', 'team.remove', 'team.acc_perm', 'team.resend', 'team.cancel_invite'], true); // هذه فقط تبدأ تفاصيلها برقم مستخدم
+              if ($byUid && preg_match('/^(\d+)\b(.*)$/', $det, $mm2) && isset($nm[(int)$mm2[1]])) $det = $nm[(int)$mm2[1]] . $mm2[2];
+              if (in_array($lg['action'], ['team.role', 'team.invite_link'], true)) $det = preg_replace_callback('/(?<![\w@.])(r\d+|owner|editor)(?![\w@.])/', function ($x) { return role_label($x[1]); }, $det); ?>
             <div class="px-5 py-2.5 border-b last:border-0 border-ink-100 flex flex-wrap items-center gap-2 text-sm">
               <b class="text-ink-900"><?= e($tl[$lg['action']] ?? $lg['action']) ?></b><span class="text-ink-600" dir="auto"><?= e(mb_substr($det, 0, 90)) ?></span>
-              <span class="ms-auto text-xs text-ink-500"><?= e((string)($lg['name'] ?: t('النظام'))) ?> · <span dir="ltr"><?= e(substr((string)$lg['created_at'], 0, 16)) ?></span></span>
+              <span class="ms-auto text-xs text-ink-500"><?= e((string)($lg['name'] ?: t('النظام'))) ?> · <span dir="ltr"><?= e(fmt_date($lg['created_at'] . ' UTC', 'Y-m-d H:i')) ?></span></span>
             </div>
           <?php endforeach; ?>
         </div>
@@ -463,7 +526,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 <span class="w-8 h-8 rounded-lg <?= $rk === 'owner' ? 'bg-amber-50 text-amber-700' : 'bg-brand-50 text-brand-700' ?> flex items-center justify-center text-sm font-semibold"><?= e(mb_substr($rname, 0, 1)) ?></span>
                 <span class="flex-1 min-w-0">
                   <span class="block font-medium text-ink-900"><?= e($rname) ?> <?php if ($builtin): ?><span class="badge ms-1"><?= e(t('جاهز')) ?></span><?php endif; ?></span>
-                  <span class="block text-xs text-ink-500"><?= e(t('%s صلاحية · %s عضو', count($rperms), (int)($counts[$rk] ?? 0))) ?></span>
+                  <span class="block text-xs text-ink-500"><?= e($plu(count($rperms), ['صلاحية واحدة', 'صلاحيتان', 'صلاحيات', 'صلاحية', 'permission', 'permissions']) . ' · ' . (($cn = (int)($counts[$rk] ?? 0)) ? $plu($cn, ['عضو واحد', 'عضوان', 'أعضاء', 'عضوًا', 'member', 'members']) : t('بلا أعضاء'))) ?></span>
                 </span>
                 <svg class="w-4 h-4 text-ink-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
               </summary>
@@ -487,8 +550,8 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 </div>
                 <?php if (!$builtin): ?>
                   <div class="flex items-center gap-3">
-                    <button class="btn-primary" <?php if (!empty($counts[$rk])): ?>data-confirm="<?= e(t('يسري التعديل فورًا على %s من الأعضاء أصحاب هذا الدور. هل تحفظ؟', (int)$counts[$rk])) ?>"<?php endif; ?>><?= e(t('حفظ الدور')) ?></button>
-                    <button formaction="<?= e(url('team')) ?>" name="action" value="role_delete" class="text-sm text-red-600 hover:underline" data-confirm="<?= e(t('حذف الدور "%s"؟ الأعضاء اللي عليه هيبقوا محررين.', $rname)) ?>"><?= e(t('حذف الدور')) ?></button>
+                    <button class="btn-primary" <?php if (!empty($counts[$rk])): ?>data-confirm="<?= e(t('يسري التعديل فورًا على أصحاب هذا الدور (%s). هل تحفظ؟', $plu((int)$counts[$rk], ['عضو واحد', 'عضوان', 'أعضاء', 'عضوًا', 'member', 'members']))) ?>"<?php endif; ?>><?= e(t('حفظ الدور')) ?></button>
+                    <button formaction="<?= e(url('team')) ?>" name="action" value="role_delete" class="text-sm text-red-600 hover:underline" data-confirm="<?= e(t('حذف الدور "%s"؟ لا يُحذف الدور إن كان لدى عضو أو في دعوة.', $rname)) ?>"><?= e(t('حذف الدور')) ?></button>
                   </div>
                 <?php else: ?>
                   <p class="text-xs text-ink-500"><?= e($rk === 'owner' ? t('للمالك كل الصلاحيات دائمًا.') : t('لا يمكن تعديل الدور الجاهز. أنشئ دورًا جديدًا إن احتجت صلاحيات مختلفة.')) ?></p>
@@ -562,13 +625,13 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
 
         <?php if ($pend): ?>
         <div class="card overflow-hidden" data-tp="inv" hidden>
-          <div class="px-5 py-4 border-b border-ink-100"><b class="text-ink-900"><?= e(t('دعوات بانتظار الموافقة')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('أشخاص لهم حساب ودعوتَهم داخل المنصة. تنتهي الدعوة بعد 30 يومًا إن لم يُرَدّ عليها.')) ?></p></div>
+          <div class="px-5 py-4 border-b border-ink-100"><b class="text-ink-900"><?= e(t('دعوات بانتظار الموافقة')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('دعوات أُرسلت بالبريد. تنتهي الدعوة بعد 30 يومًا إن لم يُردّ عليها.')) ?></p></div>
           <?php foreach ($pend as $m): $left = 30 - (int)floor((time() - strtotime((string)$m['joined_at'])) / 86400); ?>
             <div class="px-5 py-3 border-b last:border-0 border-ink-100 flex flex-wrap items-center gap-2 text-sm">
-              <div class="flex-1 min-w-[180px]"><b class="text-ink-900"><?= e($m['name']) ?></b> · <?= e(role_label($m['role'])) ?>
-                <div class="text-xs text-ink-500"><span dir="ltr"><?= e($m['email']) ?></span> · <span class="<?= $left <= 3 ? 'text-amber-700' : '' ?>"><?= e($left > 0 ? t('تنتهي بعد %s', $plu($left, ['يوم', 'يومين', 'أيام', 'يومًا', 'day', 'days'])) : t('انتهت مهلتها. أعد إرسالها لتجديدها.')) ?></span></div></div>
+              <div class="flex-1 min-w-[180px]"><b class="text-ink-900" dir="ltr"><?= e($m['email']) ?></b> · <?= e(role_label($m['role'])) ?>
+                <div class="text-xs text-ink-500"><span class="<?= $left <= 3 ? 'text-amber-700' : '' ?>"><?= e($left > 0 ? t('تنتهي بعد %s', $plu($left, ['يوم', 'يومين', 'أيام', 'يومًا', 'day', 'days'])) : t('انتهت مهلتها. أعد إرسالها لتجديدها.')) ?></span></div></div>
               <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="resend"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>"><button class="btn-ghost !py-1.5 text-xs"><?= e(t('إعادة الإرسال')) ?></button></form>
-              <form method="post" data-confirm="<?= e(t('إلغاء دعوة %s؟', $m['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="cancel_pending"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>"><button class="text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء الدعوة')) ?></button></form>
+              <form method="post" data-confirm="<?= e(t('إلغاء دعوة %s؟', $m['email'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="cancel_pending"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>"><button class="text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء الدعوة')) ?></button></form>
             </div>
           <?php endforeach; ?>
         </div>
@@ -577,17 +640,17 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <?php if ($links): ?>
         <div class="card overflow-hidden" data-tp="inv" hidden>
           <div class="px-5 py-4 border-b border-slate-200 font-bold"><?= e(t('روابط الدعوة الفعّالة')) ?></div>
-          <?php foreach ($links as $l): $id = 'inv' . (int)$l['id']; if (strtotime($l['expires_at']) <= time()) continue; ?>
+          <?php foreach ($links as $l): $id = 'inv' . (int)$l['id']; $dl = max(1, (int)ceil((strtotime($l['expires_at']) - time()) / 86400)); // الروابط هنا غير منتهية بحكم الاستعلام ?>
             <div class="px-5 py-3 border-b last:border-0 border-slate-100 flex flex-wrap items-center gap-2 text-sm">
               <div class="flex-1 min-w-[180px]">
                 <?= $l['email'] ? t('لـ <span dir="ltr">') . e($l['email']) . '</span>' : t('رابط عام (لأي شخص لديه الرابط)') ?> · <?= e(role_label($l['role'])) ?>
-                <?php $dl = max(0, (int)ceil((strtotime($l['expires_at']) - time()) / 86400)); ?>
-                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('متبقٍّ %s', $plu($dl, ['يوم واحد', 'يومان', 'أيام', 'يومًا', 'day', 'days']))) ?> · <?= e(substr($l['expires_at'], 0, 10)) ?><?php if (!$l['email']): ?> · <?= e($l['max_uses'] ? t('انضم %s من %s', (int)$l['uses'], (int)$l['max_uses']) : t('انضم %s · بلا حد', (int)$l['uses'])) ?> · <span class="text-amber-700"><?= e(t('يدخل أي شخص لديه الرابط')) ?></span><?php endif; ?></div>
+                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('متبقٍّ %s', $plu($dl, ['يوم واحد', 'يومان', 'أيام', 'يومًا', 'day', 'days']))) ?> · <?= e(fmt_date($l['expires_at'] . ' UTC', 'Y-m-d')) ?><?php if (!$l['email']): ?> · <?= e($l['max_uses'] ? t('انضم %s من %s', (int)$l['uses'], (int)$l['max_uses']) : t('انضم %s · بلا حد', (int)$l['uses'])) ?> · <span class="text-amber-700"><?= e(t('يدخل أي شخص لديه الرابط')) ?></span><?php endif; ?></div>
               </div>
               <?php $lOk = is_ws_owner() || ($l['role'] !== 'owner' && !array_diff(role_permissions((string)$l['role'], (int)ws('id')), array_filter(all_permissions(), 'can'))); if (!$lOk): ?><span class="text-xs text-ink-500"><?= e(t('دور هذا الرابط أعلى من دورك، فلا يظهر لك.')) ?></span></div><?php continue; endif; ?>
               <input type="hidden" id="<?= $id ?>" value="<?= e(invite_url($l['token'])) ?>">
               <button type="button" data-copy="#<?= $id ?>" class="btn-ghost !py-1.5 text-xs"><?= e(t('نسخ الرابط')) ?></button>
               <a class="btn-ghost !py-1.5 text-xs" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode(t('انضم إلى فريق %s على المنصة من هذا الرابط:', $w['name']) . ' ' . invite_url($l['token'])) ?>"><?= e(t('واتساب')) ?></a>
+              <?php if ($l['email']): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="resend"><input type="hidden" name="invite_id" value="<?= (int)$l['id'] ?>"><button class="btn-ghost !py-1.5 text-xs"><?= e(t('إعادة الإرسال')) ?></button></form><?php endif; ?>
               <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="extend"><input type="hidden" name="invite_id" value="<?= (int)$l['id'] ?>"><button class="btn-ghost !py-1.5 text-xs"><?= e(t('تمديد أسبوعًا')) ?></button></form>
               <form method="post" data-confirm="<?= e(t('إلغاء هذا الرابط؟ لن يستطيع أحد الانضمام به بعد ذلك.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="invite_id" value="<?= (int)$l['id'] ?>">
                 <button class="text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء')) ?></button></form>
@@ -597,27 +660,27 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <?php endif; ?>
       </div>
 
-      <dialog id="tmx-dlg" class="wsx-dlg"><div class="p-6 space-y-4"><button type="button" class="wsx-x" data-tmx-close aria-label="<?= e(t('إغلاق')) ?>">✕</button>
-        <h2 class="font-bold text-lg text-ink-900"><?= e(t('دعوة عضو جديد')) ?></h2>
-        <div class="wsx-seg" id="tmx-iseg"><button type="button" class="on" data-i="e"><?= e(t('بالبريد')) ?></button><button type="button" data-i="l"><?= e(t('رابط عام')) ?></button></div>
+      <dialog id="tmx-dlg" class="wsx-dlg" aria-labelledby="tmx-dlg-h"><div class="p-6 space-y-4"><button type="button" class="wsx-x" data-tmx-close aria-label="<?= e(t('إغلاق')) ?>">✕</button>
+        <h2 class="font-bold text-lg text-ink-900" id="tmx-dlg-h"><?= e(t('دعوة عضو جديد')) ?></h2>
+        <div class="wsx-seg" id="tmx-iseg"><button type="button" class="on" data-i="e" aria-pressed="true"><?= e(t('بالبريد')) ?></button><button type="button" data-i="l" aria-pressed="false"><?= e(t('رابط عام')) ?></button></div>
         <form method="post" class="space-y-3" data-i="e" data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_email">
           <input name="email" type="email" required placeholder="<?= e(t('البريد الإلكتروني')) ?>" aria-label="<?= e(t('البريد الإلكتروني')) ?>" class="input" dir="ltr">
           <?= $select(true) ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <button class="btn-primary w-full"><?= e(t('إرسال الدعوة')) ?></button>
-          <p class="text-xs text-ink-500"><?= e(t('نرسل إليه الدعوة بالبريد. إن كان له حساب ظهرت له داخل المنصة أيضًا، وإلا عُرض لك الرابط لترسله بنفسك إن أردت.')) ?></p>
+          <p class="text-xs text-ink-500"><?= e(t('نرسل إليه الدعوة بالبريد، وتتابعها من تبويب «الدعوات».')) ?></p>
         </form>
 
         <form method="post" class="space-y-3" data-i="l" hidden data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
-          <?= $select(true) ?>
+          <?= $select(true, true) ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <select name="days" class="input" aria-label="<?= e(t('مدة صلاحية الرابط')) ?>">
             <option value="1"><?= e(t('صالح يوم واحد')) ?></option><option value="3"><?= e(t('صالح 3 أيام')) ?></option><option value="7" selected><?= e(t('صالح أسبوع')) ?></option><option value="14"><?= e(t('صالح أسبوعين')) ?></option><option value="30"><?= e(t('صالح شهر')) ?></option>
           </select>
           <select name="max" class="input" aria-label="<?= e(t('أقصى عدد للمنضمين')) ?>">
-            <?php foreach ([1, 5, 10, 25, 100] as $mx): ?><option value="<?= $mx ?>" <?= $mx === 10 ? 'selected' : '' ?>><?= e(t('حتى %s منضم', $mx)) ?></option><?php endforeach; ?>
+            <?php foreach ([1, 5, 10, 25, 100] as $mx): ?><option value="<?= $mx ?>" <?= $mx === 10 ? 'selected' : '' ?>><?= e(t('أقصى عدد: %s', $plu($mx, ['منضم واحد', 'منضمان', 'منضمين', 'منضمًّا', 'person', 'people']))) ?></option><?php endforeach; ?>
           </select>
           <button class="btn-ghost w-full"><?= e(t('إنشاء الرابط')) ?></button>
           <p class="text-xs text-ink-500"><?= e(t('يستطيع أي شخص لديه الرابط الانضمام إلى الشركة، فأرسله لمن تثق بهم فقط وألغِه عند الانتهاء.')) ?></p>
@@ -663,13 +726,16 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       try { var st = JSON.parse(sessionStorage.getItem(SK) || 'null'); sessionStorage.removeItem(SK); if (st && st.y != null) { if (st.q) q.value = st.q; if (st.r) rl.value = st.r; window.scrollTo(0, st.y); } } catch (e) {}
       f();
       var tb = document.getElementById('tmx-tabs');
-      function tab(k) { tb.querySelectorAll('[data-t]').forEach(function (b) { b.classList.toggle('on', b.dataset.t === k); }); document.querySelectorAll('[data-tp]').forEach(function (x) { x.hidden = x.dataset.tp !== k; }); try { history.replaceState(null, '', '#' + k); } catch (e) {} }
+      function tab(k) { tb.querySelectorAll('[data-t]').forEach(function (b) { b.classList.toggle('on', b.dataset.t === k); b.setAttribute('aria-selected', b.dataset.t === k ? 'true' : 'false'); }); tb.querySelectorAll('[data-t]').forEach(function (b) { b.tabIndex = b.dataset.t === k ? 0 : -1; }); document.querySelectorAll('[data-tp]').forEach(function (x) { x.hidden = x.dataset.tp !== k; }); try { history.replaceState(null, '', '#' + k); } catch (e) {} }
       tb.addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) tab(b.dataset.t); });
+      // إمكانية الوصول: ربط كل تبويب بلوحاته، والتنقل بالأسهم
+      tb.querySelectorAll('[data-t]').forEach(function (b, i) { b.id = 'tmx-t-' + b.dataset.t; b.tabIndex = i ? -1 : 0; var ids = []; document.querySelectorAll('[data-tp="' + b.dataset.t + '"]').forEach(function (p, j) { if (!p.id) p.id = 'tmx-p-' + b.dataset.t + j; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id); ids.push(p.id); }); if (ids.length) b.setAttribute('aria-controls', ids.join(' ')); });
+      tb.addEventListener('keydown', function (e) { var L = [].slice.call(tb.querySelectorAll('[data-t]')), i = L.indexOf(document.activeElement), rtl = document.documentElement.dir === 'rtl', d = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key]; if (i < 0 || (!d && e.key !== 'Home' && e.key !== 'End')) return; e.preventDefault(); var n = e.key === 'Home' ? 0 : e.key === 'End' ? L.length - 1 : (i + d + L.length) % L.length; tab(L[n].dataset.t); L[n].focus(); });
       var h = (location.hash || '').slice(1); if (h === 'roles' || h === 'transfer') { if (h === 'transfer' && !tb.querySelector('[data-t="own"]')) h = ''; else tab(h === 'transfer' ? 'own' : 'roles'); } else if (tb.querySelector('[data-t="' + h + '"]')) tab(h);
       var dl = document.getElementById('tmx-dlg');
       document.querySelectorAll('[data-tmx-inv]').forEach(function (b) { b.addEventListener('click', function () { dl.showModal(); }); });
       dl.querySelector('[data-tmx-close]').addEventListener('click', function () { dl.close(); });
-      var is = document.getElementById('tmx-iseg'); is.addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; is.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); dl.querySelectorAll('form[data-i]').forEach(function (f) { f.hidden = f.dataset.i !== b.dataset.i; }); });
+      var is = document.getElementById('tmx-iseg'); is.addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; is.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); dl.querySelectorAll('form[data-i]').forEach(function (f) { f.hidden = f.dataset.i !== b.dataset.i; }); });
       document.querySelectorAll('.tm-grp').forEach(function (g) {
         g.addEventListener('click', function () {
           var open = g.dataset.open !== '1'; g.dataset.open = open ? '1' : '';

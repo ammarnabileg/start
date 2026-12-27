@@ -286,7 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'caption
             if ($lid && ($mr = media_get($wid, $lid)) && media_kind((string)$mr['mime']) === 'image') {
                 $pth = media_thumb_path($wid, $mr);
                 if (is_file($pth) && filesize($pth) <= 4 * 1048576) {
-                    $mime = strpos($pth, '/thumbs/') !== false ? 'image/jpeg' : (string)$mr['mime'];
+                    $mime = media_thumb_mime($pth, $mr);
                     $part = ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($pth))]];
                     $libIds[$k] = $lid;
                 }
