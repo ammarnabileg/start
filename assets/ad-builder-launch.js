@@ -13,7 +13,10 @@
   var nm = function (si) { return D.adSets[si].name || fmt(S.setN, si + 1); };
   function label(s) { return s.k === 'campaign' ? fmt(L.stCamp, D.campaign.name) : s.k === 'set' ? (s.ads ? fmt(L.stSetAds, nm(s.si), s.ads) : fmt(L.stSet, nm(s.si))) : fmt(L.stAd, D.adSets[s.si].ads[s.ai].name || fmt(S.adN, s.ai + 1), nm(s.si)); }
   function moneyTxt() { var s = X.spend(), o = []; if (s[0]) o.push(fmt(L.spDay, X.money(s[0], D.currency))); if (s[1]) o.push(fmt(L.spLife, X.money(s[1], D.currency))); return o.join(' + ') || '-'; }
+  var lk = null, lkB = false, lkK = '', urls = function () { return JSON.stringify(D.adSets.map(function (s) { return s.ads.map(function (a) { return [a.linkUrl, (a.cards || []).map(function (c) { return c.linkUrl; })]; }); }).concat(D.campaign.pixelId || '')); };
+  function links() { lkB = true; lk = null; var k = lkK = urls(); draw(); Promise.resolve(X.save(true)).then(function (ok) { if (ok === false) throw 0; return post({ action: 'links' }); }).then(function (j) { lkB = false; if (!j.ok) aiToast(j.error); else if (k === urls()) lk = j; draw(); }).catch(function () { lkB = false; aiToast(L.netErr); draw(); }); }
   function draw(iss) {
+    if (lk && lkK !== urls()) lk = null; // تغيّر رابط بعد الفحص
     if (document.getElementById('ab-cf')) ticked = document.getElementById('ab-cf').checked && mark === moneyTxt();
     var box = document.getElementById('ab-launch'); if (!box) return;
     var P = plan(), errs = (iss || X.issues()).filter(function (x) { return x.lvl === 'err'; }).length, done = prog.done || [], fin = done.length === P.length && P.length;
@@ -31,6 +34,7 @@
     else {
       if (prog.inflight !== null && prog.inflight !== undefined) h += '<div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">' + esc(L.unknown) + ' <button type="button" id="ab-inflight" class="underline font-semibold">' + esc(L.markRetry) + '</button></div>';
       if ((C.validate || X.gk()) && !done.length) h += '<button type="button" id="ab-validate" class="btn-ghost w-full text-sm"' + (errs || running ? ' disabled' : '') + '>' + esc(L.validate) + '</button>';
+      if (!done.length) h += '<button type="button" id="ab-links" class="btn-ghost w-full text-sm"' + (lkB ? ' disabled' : '') + '>' + esc(lkB ? L.lkBusy : L.lkGo) + '</button>' + (lk ? '<div role="status" class="text-xs space-y-1.5">' + (lk.list.length ? lk.list.map(function (x) { var w = x.ok && x.msg.length; return '<div class="rounded-lg p-2 ' + (!x.ok ? 'bg-red-50 text-red-700' : w ? 'bg-amber-50 text-amber-900' : 'bg-lime-50 text-lime-800') + '"><b>' + (x.q ? '? ' + esc(L.lkQ) : x.ok ? '✓ ' + esc(L.lkOk) : '✕ ' + esc(L.lkBad)) + '</b> <span dir="ltr" class="break-all">' + esc(x.u.replace(/^https:\/\//, '').slice(0, 90)) + '</span>' + x.msg.map(function (m) { return '<span class="block">' + esc(m) + '</span>'; }).join('') + '</div>'; }).join('') : '<p class="text-ink-600">' + esc(L.lkNo) + '</p>') + (lk.more ? '<p class="text-ink-600">' + esc(fmt(L.lkMore, lk.more)) + '</p>' : '') + '</div>' : '<p class="text-xs text-ink-600">' + esc(L.lkH) + '</p>');
       h += '<label class="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5"><input type="checkbox" id="ab-cf" class="mt-0.5"' + (errs ? ' disabled' : '') + '><span>' + esc(fmt(L.confirm, P.length, moneyTxt())) + '</span></label>'
         + '<button type="button" id="ab-go" class="btn-primary w-full" disabled>' + esc(done.length ? L.resume : L.go) + '</button>'
         + (errs ? '<p class="text-[11px] text-red-700">' + esc(L.fixFirst) + '</p>' : '');
@@ -39,6 +43,7 @@
     var cf = document.getElementById('ab-cf'), go = document.getElementById('ab-go');
     if (cf) { cf.checked = ticked && !errs; go.disabled = !cf.checked || running; cf.onchange = function () { mark = moneyTxt(); go.disabled = !cf.checked || running; }; } // تغيّر المبلغ يلغي الموافقة
     if (go) go.onclick = function () { launch(); };
+    var lb = document.getElementById('ab-links'); if (lb) lb.onclick = links;
     var v = document.getElementById('ab-validate'); if (v) v.onclick = validate;
     var r = document.getElementById('ab-inflight'); if (r) r.onclick = function () { fxOk(L.markRetryQ, function () { post({ action: 'reset_inflight' }).then(function (j) { if (!j.ok) return aiToast(j.error || L.resetErr); prog.inflight = null; draw(); }).catch(function () { aiToast(L.netErr); }); }); };
   }
