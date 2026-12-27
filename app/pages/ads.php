@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach ($rows as $x) {
                     try {
                         ads_update_campaign_budget($z, $x['id'], $x['pf'], $x['a'], $x['t']); ads_known_budget($x['id'], $x['a'], $x['t']); $ok++;
-                        log_activity('ads.budget', $x['n'] . ' (' . $x['id'] . '): ' . ads_money($x['k']['b'], $x['k']['c']) . ' ' . $x['k']['bt'] . ' => ' . ads_money($x['a'], $x['k']['c']) . ' ' . $x['t']);
+                        log_activity('ads.budget', $x['n'] . ' (' . $x['id'] . '): ' . ads_money($x['k']['b'], $x['k']['c']) . ' ' . $x['k']['bt'] . ' => ' . ads_money($x['a'], $x['k']['c']) . ' ' . $x['t']); $_SESSION['ads_done'][] = $x['id'] . '|' . $x['pf'];
                     } catch (ZernioException $ex) { $bad($fail, $x['n'], $x['id'], ads_err($ex, true)); }
                 }
                 $sum($ok, $fail, t('عُدّلت ميزانية %s حملة.', $ok));
@@ -177,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach ($ids as $pair) {
                     [$cid, $cpf] = array_pad(explode('|', $pair, 2), 2, '');
                     if (!in_array($cpf, ads_campaign_platforms(), true) || !($k = ads_known($z, $cid, $cpf))) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
-                    try { ads_set_campaign_status($z, $cid, $cpf, $toS); log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; }
+                    try { ads_set_campaign_status($z, $cid, $cpf, $toS); log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; $_SESSION['ads_done'][] = $cid . '|' . $cpf; }
                     catch (ZernioException $ex) { $bad($fail, $k['n'] ?: $cid, $cid, ads_err($ex, true)); }
                 }
                 $sum($ok, $fail, $toS === 'active' ? t('شُغّلت %s حملة.', $ok) : t('أُوقفت %s حملة.', $ok));
@@ -511,13 +511,13 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
       <?php endif; ?>
 
     </div>
-    <script>window.ADX2 = <?= json_encode(['pages' => (int)($pagination['pages'] ?? 1), 'csvUrl' => $q(['csv' => 1, 'pg' => null]), 'csrf' => csrf_token(), 'canSpend' => can('ads.spend'), 'ui' => json_decode((string)setting('ads_ui_' . (int)($_SESSION['uid'] ?? 0), ''), true) ?: null, 'fx' => (json_decode((string)setting('ads_fx_' . (int)ws('id'), ''), true) ?: [])['r'] ?? null, 'pageN' => count($campaigns), 'range' => $range, 'period' => ads_date_presets()[$range] ?? ads_period_text($from, $to),
+    <script><?php $dn = (array)($_SESSION['ads_done'] ?? []); unset($_SESSION['ads_done']); ?>window.ADX2 = <?= json_encode(['done' => $dn, 'pages' => (int)($pagination['pages'] ?? 1), 'csvUrl' => $q(['csv' => 1, 'pg' => null]), 'csrf' => csrf_token(), 'canSpend' => can('ads.spend'), 'ui' => json_decode((string)setting('ads_ui_' . (int)($_SESSION['uid'] ?? 0), ''), true) ?: null, 'fx' => (json_decode((string)setting('ads_fx_' . (int)ws('id'), ''), true) ?: [])['r'] ?? null, 'pageN' => count($campaigns), 'range' => $range, 'period' => ads_date_presets()[$range] ?? ads_period_text($from, $to),
       'tot' => array_map(function ($x) { return ['s' => $x['spend'], 'i' => $x['impressions'], 'c' => $x['clicks'], 'r' => $x[$kindC]]; }, $totals) ?: new stdClass(),
       'attn' => $attn, 'attnN' => $attnN, 'allN' => count($all), 'sure' => !$more && !$apiError && !array_filter(array_column($adAccounts, 'error')), 'grp' => $grpT ?: new stdClass(), 'adv' => $advRows, 'advTot' => $advTot, 'n' => count($list), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
       'myCur' => countries()[ws_country()]['cur'] ?? 'USD', 'aiUrl' => url('ads'), 'bulkUrl' => url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range])), 'campUrl' => url('ad_campaign'),
       's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('محتاج انتباهك'), 'attnNone' => $all && !array_filter($all, function ($c) { return ($c['metrics']['impressions'] ?? 0) > 0 || strtolower((string)($c['status'] ?? '')) === 'active'; }) ? t('حملاتك متوقفة ولم تظهر لأحد في هذه الفترة. افتح الحملة لمراجعتها ثم شغّلها.') : t('لا ملاحظات على حملاتك (%s) في هذه الفترة', count($all)), 'attnPart' => t('لا ملاحظات على الحملات التي وصلتنا (%s). بعض الحملات لم تُجلب.', count($all)), 'attnCut' => t('أهم %s من %s'), 'grpN' => t('%s حملة'), 'grpHere' => t('%s في هذه الصفحة'), 'advPart' => t('الإجماليات لكل الحملات (%s)، والتفاصيل لأعلى %s إنفاقًا.'), 'useNo' => t('بدأت الحملة قبل هذه الفترة، فإنفاق الفترة وحده لا يكفي لحساب النسبة.'),
         'selected' => t('%s مختارة'), 'selPage' => t('اخترت حملات هذه الصفحة (%s من %s). انتقل بين الصفحات لتضيف غيرها، فالاختيار يبقى.'), 'selOther' => t('منها %s في صفحات أخرى'), 'selMax' => t('الحد 50 حملة في المرة الواحدة.'), 'moreCards' => t('عرض المزيد (%s)'), 'isNew' => t('جديد'), 'updAgo' => t('آخر تحديث قبل %s دقيقة'), 'updNow' => t('آخر تحديث الآن'), 'fxShared' => t('السعر محفوظ لكل أعضاء شركتك.'), 'pause' => t('إيقاف'), 'activate' => t('تشغيل…'), 'compare' => t('قارن'), 'clear' => t('إلغاء الاختيار'),
-        'pauseQ' => t('إيقاف %s حملة؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('موافق إن %s حملة هتبدأ تصرف فلوس فعلاً.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
+        'pauseOff' => t('خارج الصفحة الحالية:'), 'pauseQ' => t('إيقاف %s حملة؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('موافق إن %s حملة هتبدأ تصرف فلوس فعلاً.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
         'cmpTitle' => t('مقارنة الحملات'), 'cmpMax' => t('اختار من 2 لـ 4 حملات للمقارنة'), 'metric' => t('المؤشر'),
         'cols' => [t('الصرف'), t('الظهور'), t('النقرات'), t('نسبة النقر'), t('تكلفة النقرة'), t('النتائج')], 'costRes' => t('تكلفة النتيجة'),
         'vsPrev' => t('مقارنة بالفترة اللي قبلها'), 'share' => t('%s من صرف حملات %s'),

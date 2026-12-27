@@ -25,7 +25,7 @@
   // نوع الجمهور كروت + نصيحة
   var sel = document.getElementById('audType');
   if (sel && sel.options.length) {
-    var box = document.createElement('div'); box.className = 'grid gap-2 mt-1'; box.id = 'aud-types';
+    var box = document.createElement('div'); box.className = 'grid sm:grid-cols-2 gap-2 mt-1'; box.id = 'aud-types';
     var hint = document.createElement('p'); hint.className = 'text-xs text-brand-700 bg-brand-50 rounded-lg px-3 py-2 mt-2';
     sel.style.display = 'none'; sel.parentNode.appendChild(box); sel.parentNode.appendChild(hint);
     var drawT = function () {

@@ -63,12 +63,13 @@
   // ---- (16) اختيار جماعي + (4) مقارنة
   var bulk = $('#ads-bulk'), all = $('#ads-all');
   // الاختيار يبقى عند الانتقال بين الصفحات (في هذا التبويب وحده)، والحد 50 كما في الخادم
-  var SK = 'ads_sel_' + C.ws, keep = {}; try { keep = JSON.parse(sessionStorage.getItem(SK) || '{}') || {}; } catch (e) {}
+  var SK = 'ads_sel_' + C.ws, keep = {}; try { var kp = JSON.parse(sessionStorage.getItem(SK) || '{}') || {}; if (kp.t && Date.now() - kp.t < 36e5) keep = kp.o || {}; } catch (e) {} // اختيار أقدم من ساعة يُهمل
+  (C.done || []).forEach(function (k) { delete keep[k]; }); // ما نجح يخرج من الاختيار، وما فشل يبقى
   if (C.pages < 2) keep = {};
   D.forEach(function (d) { var k = d.id + '|' + d.pf, c = $('.ads-sel', d.r); if (keep[k]) { delete keep[k]; if (c) c.checked = true; } });
   function here() { return D.filter(function (d) { var c = $('.ads-sel', d.r); return c && c.checked; }); }
   function sel() { return here().concat(Object.keys(keep).map(function (k) { return keep[k]; })); }
-  function saveSel() { var o = {}; sel().forEach(function (d) { o[d.id + '|' + d.pf] = { id: d.id, pf: d.pf, st: d.st, cur: d.cur, name: d.name, accn: d.accn, v: d.v, b: d.b }; }); try { sessionStorage.setItem(SK, JSON.stringify(o)); } catch (e) {} }
+  function saveSel() { var o = {}; sel().forEach(function (d) { o[d.id + '|' + d.pf] = { id: d.id, pf: d.pf, st: d.st, cur: d.cur, name: d.name, accn: d.accn, v: d.v, b: d.b }; }); try { sessionStorage.setItem(SK, JSON.stringify({ t: Date.now(), o: o })); } catch (e) {} }
   function endSel() { keep = {}; try { sessionStorage.removeItem(SK); } catch (e) {} }
   function drawBulk() {
     saveSel(); var s = sel(), h = here().length, oth = s.length - h; if (all) { all.checked = h === D.length; all.indeterminate = h > 0 && h < D.length; }
@@ -89,13 +90,15 @@
     var b = e.target.closest('[data-b]'); if (!b) return; var s = sel(), ids = s.map(function (d) { return d.id + '|' + d.pf; });
     if (s.length > 50 && b.dataset.b !== 'clr') { if (window.fxToast) fxToast(S.selMax, 'info'); return; }
     if (b.dataset.b === 'clr') { endSel(); $$('.ads-sel').forEach(function (c) { c.checked = false; }); drawBulk(); }
-    else if (b.dataset.b === 'pause') { fxOk(fmt(S.pauseQ, s.length), function () { endSel(); postForm(C.bulkUrl, { action: 'bulk_status', to: 'paused', 'ids[]': ids }); }, { danger: true, ok: S.pause }); }
+    else if (b.dataset.b === 'pause') { var hr = here(), off = s.filter(function (x) { return hr.indexOf(x) < 0; }), li = function (x) { return '<li dir="auto">• ' + esc(x.name) + '</li>'; }, ul = '<ul class="text-sm text-ink-700 space-y-1">';
+      var pd = dialog(fmt(S.pauseQ, s.length), '<div class="max-h-[50vh] overflow-y-auto">' + (hr.length ? ul + hr.map(li).join('') + '</ul>' : '') + (off.length ? '<p class="text-sm font-semibold text-amber-800 mt-3 mb-1">' + esc(S.pauseOff) + '</p>' + ul + off.map(li).join('') + '</ul>' : '') + '</div><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="btn-primary go">' + esc(S.pause) + '</button></div>');
+      $('.cn', pd).onclick = function () { pd.close(); }; $('.go', pd).onclick = function () { this.disabled = true; postForm(C.bulkUrl, { action: 'bulk_status', to: 'paused', 'ids[]': ids }); }; }
     else if (b.dataset.b === 'act') {
       var d = dialog(S.actTitle, '<ul class="text-sm text-ink-700 mb-3 space-y-1">' + s.map(function (x) { return '<li>• ' + esc(x.name) + (x.b ? ' <span class="text-ink-500">(' + esc(money(x.b[0], x.cur)) + ')</span>' : '') + '</li>'; }).join('') + '</ul>'
         + '<label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" class="cf mt-0.5"><span>' + esc(fmt(S.actConfirm, s.length)) + '</span></label>'
         + '<div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="btn-primary go" disabled>' + esc(S.run) + '</button></div>');
       var cf = $('.cf', d), go = $('.go', d); cf.onchange = function () { go.disabled = !cf.checked; }; $('.cn', d).onclick = function () { d.close(); };
-      go.onclick = function () { go.disabled = true; endSel(); postForm(C.bulkUrl, { action: 'bulk_status', to: 'active', confirm_spend: '1', 'ids[]': ids }); };
+      go.onclick = function () { go.disabled = true; postForm(C.bulkUrl, { action: 'bulk_status', to: 'active', confirm_spend: '1', 'ids[]': ids }); };
     } else if (b.dataset.b === 'cmp') compare(s);
   });
   function compare(s) { if (s.length < 2 || s.length > 4) { if (window.fxToast) fxToast(S.cmpMax, 'info'); return; } if (window.adsCompare) window.adsCompare(s); }
