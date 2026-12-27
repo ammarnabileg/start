@@ -428,7 +428,7 @@ function wa_agent_handle(array $msg): void
     // بعد عرض البيانات: «أضف» لإضافته إلى العملاء
     if ($liPend && ($liPend['step'] ?? '') === 'add' && preg_match('/^(اضف|اضفه|نعم|ايوه|اه|add|yes|1|١)$/u', $norm)) {
         save_setting($liKey, ''); if (!$liNeed('linkedin_add')) return;
-        $res = ai_as_workspace($wid, function () use ($liPend) { try { $r = crm_li_hold_add((string)$liPend['pid']); } catch (Throwable $e) { return '⚠️ ' . $e->getMessage(); }
+        $res = ai_as_workspace($wid, function () use ($liPend) { if ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) $GLOBALS['__ws_override']['my_role'] = (string)mcp_user_role((int)ws('id'), $mu); try { $r = crm_li_hold_add((string)$liPend['pid']); } catch (Throwable $e) { return '⚠️ ' . $e->getMessage(); }
             return "✅ أضفتُه إلى عملائك:\n" . base_url() . '/index.php?p=prospects&lead=' . $r['id']; });
         wa_agent_send($phone, (string)$res); return;
     }
