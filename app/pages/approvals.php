@@ -161,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($want !== 'now' && $want !== 'queue') { $dt = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $apTz); if (!$dt || $dt->getTimestamp() < time()) throw new ZernioException(t('اختر موعد نشر في المستقبل.'));
                 $xs = array_values(array_filter((array)json_decode((string)$r['extra'], true), function ($f) use ($apTs, $p) { return $apTs($f, $p) > time(); })); $ptz = $apPTz($p); $dt->setTimezone($ptz); $want = $p['scheduledFor'] = $dt->format('Y-m-d\TH:i:s'); $p['timezone'] = $ptz->getName(); }
             $ed = $apEdit($p, isset($_POST['content']) ? (string)$_POST['content'] : null, $custom); $apCheck($p, $ed); $apReady($p, $want);
-            $draft = $p; unset($draft['publishNow'], $draft['scheduledFor'], $draft['queuedFromProfile'], $draft['recycling']); $draft['isDraft'] = true;
+            $draft = $p; unset($draft['publishNow'], $draft['scheduledFor'], $draft['queuedFromProfile'], $draft['queueId'], $draft['recycling']); $draft['isDraft'] = true;
             $nr = $z->createPost($draft); ZernioMulti::keepFirst($z, $nr); $nd = (string)($nr['post']['_id'] ?? $nr['_id'] ?? '');
             db()->prepare('INSERT INTO post_approvals (workspace_id, user_id, draft_id, payload, extra, want) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $nd, json_encode($p, JSON_UNESCAPED_UNICODE), json_encode($xs ?? []), $want]);
         } catch (Throwable $ex) {

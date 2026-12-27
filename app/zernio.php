@@ -793,7 +793,7 @@ class ZernioMulti extends Zernio
             $owner = array_search($qp, $this->profiles, true);
             $owner = $owner === false ? $this->firstId() : (int)$owner;
             if (isset($groups[$owner])) $groups = [$owner => $groups[$owner]] + $groups; // صاحب الطابور أولًا ليحجز الموعد
-            if (count($groups) > 1 || !isset($groups[$owner])) $slot = $this->freeSlot($owner, $qp, array_keys($groups));
+            if (count($groups) > 1 || !isset($groups[$owner])) $slot = $this->freeSlot($owner, $qp, array_keys($groups), (string)($body['queueId'] ?? ''));
         }
         $results = []; $made = []; $t0 = time();
         foreach ($groups as $id => $pls) {
@@ -858,11 +858,11 @@ class ZernioMulti extends Zernio
     }
 
     /** أقرب موعد في الطابور ليس فيه منشور مجدول على الاتصالات المطلوبة */
-    private function freeSlot(int $owner, string $profileId, array $ids): string
+    private function freeSlot(int $owner, string $profileId, array $ids, string $queueId = ''): string
     {
         $was = Zernio::$noCache; Zernio::$noCache = true;
         try {
-            $slots = (array)($this->clients[$owner]->request('GET', '/v1/queue/preview', ['profileId' => $profileId, 'count' => 30])['slots'] ?? []);
+            $slots = (array)($this->clients[$owner]->request('GET', '/v1/queue/preview', ['profileId' => $profileId, 'count' => 30] + ($queueId !== '' ? ['queueId' => $queueId] : []))['slots'] ?? []);
             $busy = [];
             foreach ($ids as $id) for ($pg = 1; $pg <= 5; $pg++) {
                 $l = (array)($this->clients[$id]->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);

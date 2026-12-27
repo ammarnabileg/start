@@ -3092,3 +3092,4 @@ span.stg-indigo,.stg-indigo.stg-indigo{background:#D9DEFA!important;color:#2C3A8
 /* محادثة الرسائل باللمس: أدوات الرسالة تظهر عند الضغط عليها وفي آخر رسالة، بدل فراغ بين كل رسالتين */
 @media (hover:none),(pointer:coarse){[data-mid] .mbx-tool{display:none}[data-mid].tp .mbx-tool,[data-mid]:focus-within .mbx-tool,[data-mid]:nth-last-child(2) .mbx-tool{display:flex}}
 .uc-off{display:inline-flex;align-items:center;border-radius:99px;background:rgb(254 226 226);color:rgb(153 27 27);font-size:.7rem;font-weight:600;padding:.05rem .5rem;margin-inline-end:.35rem}.dark .uc-off{background:rgb(127 29 29/.45);color:rgb(254 202 202)}
+.cp-x>input{flex:1 1 0!important;width:auto!important;min-width:0}

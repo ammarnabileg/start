@@ -77,6 +77,33 @@ function pub_queue_preview(Zernio $z, string $profileId, ?string $queueId = null
     return $z->request('GET', '/v1/queue/preview', ['profileId' => $profileId, 'queueId' => $queueId, 'count' => $count])['slots'] ?? [];
 }
 
+/** طابور يصلح للنشر: مفعّل وله مواعيد. الأساسي أولًا. null = لا يوجد */
+function pub_queue_ready(array $queues): ?array
+{
+    $ok = array_values(array_filter($queues, function ($q) { return is_array($q) && (!isset($q['active']) || $q['active']) && !empty($q['slots']); }));
+    foreach ($ok as $q) if (!empty($q['isDefault'])) return $q;
+    return $ok[0] ?? null;
+}
+
+/** بصمة نص قصيرة، تُحسب بالطريقة نفسها في compose-ux.js للتنبيه إلى تكرار النشر */
+function pub_text_hash(string $t): string
+{
+    $t = trim(preg_replace('/\s+/u', ' ', $t) ?? $t); if ($t === '') return '';
+    $h = 2166136261; foreach (unpack('n*', mb_convert_encoding($t, 'UTF-16BE', 'UTF-8')) as $c) $h = (($h ^ $c) * 16777619) & 0xffffffff;
+    return dechex($h);
+}
+
+/** حالة كل منصة من رد خدمة النشر (منشور واحد أو أجزاء موزعة على أكثر من اتصال) */
+function pub_result_rows(array $r): array
+{
+    $rows = [];
+    foreach (!empty($r['posts']) ? (array)$r['posts'] : [$r] as $x) { $p = (array)($x['post'] ?? $x);
+        foreach ((array)($p['platforms'] ?? []) as $pl) { if (!is_array($pl)) continue; $a = $pl['accountId'] ?? '';
+            $u = (string)($pl['platformPostUrl'] ?? '');
+            $rows[] = ['p' => (string)($pl['platform'] ?? ''), 'a' => pub_acc_id($a), 's' => (string)($pl['status'] ?? ($p['status'] ?? '')), 'u' => preg_match('~^https://~i', $u) ? $u : '', 'e' => mb_substr((string)($pl['errorMessage'] ?? ($pl['error'] ?? '')), 0, 300)]; } }
+    return $rows;
+}
+
 /** أيام الأسبوع بترتيب Zernio (0 = الأحد) */
 function pub_weekdays(): array
 {

@@ -227,8 +227,8 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
         elseif ($when === 'queue') {
             $prof = current_profile_id($z); if (!$prof) throw new RuntimeException(t('الشركة دي لسه مش مربوطة بخدمة النشر، فمش ممكن استخدام الطابور.'));
             $qs = null; try { $qs = pub_queues($z, (string)$prof); } catch (Throwable $e) { $qs = null; }
-            if ($qs !== null && !$qs) throw new RuntimeException(t('لا توجد مواعيد محددة لقائمة الانتظار بعد. حدّد المواعيد أولًا أو اختر «جدولة».'));
-            $p['queuedFromProfile'] = $prof;
+            $rq = $qs === null ? null : pub_queue_ready($qs); if ($qs !== null && !$rq) throw new RuntimeException(t('لا يوجد طابور مفعّل له مواعيد. فعّل الطابور أو أضف مواعيده، أو اختر «جدولة».'));
+            $p['queuedFromProfile'] = $prof; if ($rq && empty($rq['isDefault']) && !empty($rq['_id'])) $p['queueId'] = (string)$rq['_id'];
         } else {
             $at = (string)($payload['time'] ?? ''); $tz = new DateTimeZone(site_timezone());
             $dt = preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/', $at) ? DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz) : false;
