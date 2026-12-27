@@ -494,7 +494,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
       </div>
 
       <aside class="space-y-4 h-fit lg:sticky lg:top-20">
-        <details class="card p-4">
+        <details class="card p-4" open>
           <summary class="cursor-pointer font-semibold text-ink-900 text-sm"><?= e(t('دليل الأعمدة')) ?></summary>
           <ul class="space-y-2 text-sm mt-3">
             <?php foreach ($cols as [$c, $desc, $req]): ?>

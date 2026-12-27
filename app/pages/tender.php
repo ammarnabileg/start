@@ -1,95 +1,104 @@
 <?php
 /** صفحة عامة لمنافسة واحدة (من غير تسجيل): نص البيانات ظاهر والنص التاني متموّه، والزائر يتوجّه للتسجيل.
  *  النص المتموّه بيتولّد عشوائي على السيرفر — البيانات الحقيقية مش موجودة في الـ HTML أصلًا فمحدش يقدر يفكّها من الكود. */
-$id = (int)($_GET['id'] ?? 0);
+$id = is_scalar($_GET['id'] ?? 0) ? (int)($_GET['id'] ?? 0) : 0;
 $st = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $st->execute([$id]); $t = $st->fetch();
-if (!$t) { http_response_code(404); echo '<!doctype html><meta charset="utf-8"><title>404</title><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;color:rgb(var(--ink-600))">' . e(t('المنافسة دي مش موجودة.')) . '</body>'; exit; }
-if (current_user()) redirect(url('tenders'));
-$_SESSION['after_login'] = 'index.php?p=tenders';
-$siteName = setting('site_name', 'Shohad');
+if (!$t) { http_response_code(404); echo '<!doctype html>' . html_open() . '<head>'; page_head(t('المنافسة غير موجودة')); echo '<meta name="robots" content="noindex"></head><body class="font-sans"><main style="max-width:32rem;margin:12vh auto;padding:0 1rem">' . '<h1 class="sr-only">' . e(t('المنافسة غير موجودة')) . '</h1>'
+    . ui_empty(t('المنافسة غير موجودة'), t('ربما حُذفت أو كان الرابط غير مكتمل.'), 'search', '<a class="btn-primary" href="' . e(url('home')) . '">' . e(t('الصفحة الرئيسية')) . '</a>') . '</main></body></html>'; exit; }
+if (current_user()) redirect(url('tenders', ['open' => $id, 'all' => 1])); // المنافسة نفسها، لا القائمة العامة
+$_SESSION['after_login'] = 'index.php?p=tenders&open=' . $id . '&all=1';
+if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (preg_match('/^f_(bd|ti|ct|tc|cs)_/', (string)$fk)) foreach (['agency', 'branch'] as $k) if (mb_strtolower(trim((string)$t[$k])) === mb_strtolower(trim((string)$ff['name']))) $t[$k] = ''; // اسم موقع تجميع ليس جهة
+$siteName = trim((string)setting('site_name', '')) ?: (string)parse_url(base_url(), PHP_URL_HOST);
 $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
-$d = []; try { $d = tnd_detail($id, false); } catch (Throwable $e) {}
+$d = json_decode((string)($t['detail'] ?? ''), true) ?: []; // المحفوظ فقط: زائر أو روبوت لا يجعلنا نطلب موقع المصدر
 $facts = (array)($d['facts'] ?? []);
 $story = trim(implode(' ', array_map(function ($x) { return is_array($x) ? (string)end($x) : (string)$x; }, (array)($d['story'] ?? []))));
-$dl = $t['deadline'] ? strtotime((string)$t['deadline']) : 0; $left = $dl ? (int)ceil(($dl - time()) / 86400) : null;
-$self = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'shohad.com') . '/index.php?p=tender&id=' . $id;
-$fake = function (int $len) { $w = ['المشروع', 'توريد', 'الجهة', 'تنفيذ', 'أعمال', 'الخدمات', 'المرحلة', 'العقد', 'المواصفات', 'التسليم', 'الضمان', 'الكميات', 'الموقع', 'التشغيل', 'الصيانة']; $o = ''; while (mb_strlen($o) < $len) $o .= $w[random_int(0, count($w) - 1)] . ' '; return trim($o); };
-$reg = url('register'); $desc = mb_substr(($t['agency'] ? $t['agency'] . ' — ' : '') . $t['name'], 0, 155);
-$wa = 'https://wa.me/?text=' . rawurlencode($t['name'] . "\n" . $self);
+$dl = $t['deadline'] ? strtotime((string)$t['deadline']) : 0; $over = $dl && $dl <= time(); $left = !$dl ? null : ($over ? -1 : max(0, (int)round((strtotime((new DateTime('@' . $dl))->setTimezone(new DateTimeZone('Asia/Riyadh'))->format('Y-m-d')) - strtotime((new DateTime('now', new DateTimeZone('Asia/Riyadh')))->format('Y-m-d'))) / 86400)));
+$lt = $left === null ? '' : ($over ? t('انتهى موعد التقديم') : ($left === 0 ? t('ينتهي اليوم') : ($left === 1 ? t('بقي يوم واحد') : ($left === 2 ? t('بقي يومان') : t($left % 100 >= 3 && $left % 100 <= 10 ? 'بقي %s أيام' : 'بقي %s يومًا', $left)))));
+$ri = fn($v) => (new DateTime((string)$v))->setTimezone(new DateTimeZone('Asia/Riyadh'))->format('d/m/Y');
+$nm = (string)$t['name']; $V = ['agency' => (string)$t['agency'], 'type' => (string)$t['type'], 'activity' => (string)$t['activity']]; // بالإنجليزية: الترجمة المحفوظة إن وُجدت
+if (lang() === 'en') { $m = tnl_get(array_merge([$nm], array_values($V))); $nm = $m[$nm] ?? $nm; foreach ($V as $k => $v) $V[$k] = $m[$v] ?? $v; }
+$base = site_base() ?: base_url(); $self = $base . '/' . url('tender', ['id' => $id]);
+$fake = function (int $len) { $w = lang() === 'en' ? ['project', 'supply', 'entity', 'delivery', 'works', 'services', 'phase', 'contract', 'scope', 'warranty', 'site'] : ['المشروع', 'توريد', 'الجهة', 'تنفيذ', 'أعمال', 'الخدمات', 'المرحلة', 'العقد', 'المواصفات', 'التسليم', 'الضمان', 'الكميات', 'الموقع', 'التشغيل', 'الصيانة']; $o = ''; while (mb_strlen($o) < $len) $o .= $w[random_int(0, count($w) - 1)] . ' '; return trim($o); };
+$reg = url('register'); $desc = mb_substr(($V['agency'] ? $V['agency'] . ' · ' : '') . $nm . ($lt !== '' ? ' · ' . $lt : ''), 0, 155);
+$wa = 'https://wa.me/?text=' . rawurlencode($nm . "\n" . $self);
 $li = 'https://www.linkedin.com/sharing/share-offsite/?url=' . rawurlencode($self);
-$xx = 'https://twitter.com/intent/tweet?text=' . rawurlencode($t['name']) . '&url=' . rawurlencode($self);
+$xx = 'https://x.com/intent/post?text=' . rawurlencode($nm) . '&url=' . rawurlencode($self);
 $row = function ($k, $v, $blur = false) use ($fake) { return '<div class="tp-f"><dt>' . e($k) . '</dt><dd' . ($blur ? ' class="tp-blur" aria-hidden="true"' : '') . '>' . e($blur ? $fake(max(8, mb_strlen((string)$v))) : $v) . '</dd></div>'; };
 ?><!doctype html>
 <?= html_open() ?>
 <head>
-<?php page_head(mb_substr($t['name'], 0, 70) . ' · ' . $siteName); ?>
+<?php page_head(mb_substr($nm, 0, 70) . ' · ' . $siteName); ?>
 <meta name="description" content="<?= e($desc) ?>">
-<meta property="og:title" content="<?= e($t['name']) ?>"><meta property="og:description" content="<?= e($desc) ?>"><meta property="og:url" content="<?= e($self) ?>"><meta property="og:type" content="article">
+<meta property="og:title" content="<?= e($nm) ?>"><meta property="og:site_name" content="<?= e($siteName) ?>"><meta property="og:image" content="<?= e($base . '/assets/icon-512.png') ?>"><meta name="twitter:card" content="summary"><meta property="og:description" content="<?= e($desc) ?>"><meta property="og:url" content="<?= e($self) ?>"><meta property="og:type" content="article">
 <link rel="canonical" href="<?= e($self) ?>">
 <style>
-body{background:#F6FBF8}.dark body{background:#0B2016}
+body{background:rgb(var(--ink-50))}
 .tp{max-width:760px;margin:0 auto;padding:1.25rem 1rem 4rem}
 .tp-card{background:rgb(var(--surface));border:1px solid rgb(var(--ink-100));border-radius:20px;padding:1.4rem;box-shadow:0 10px 30px -20px rgb(15 42 29/.25)}.dark .tp-card{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.08)}
 .tp-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}
 .tp-chip{display:inline-flex;align-items:center;gap:.35rem;font-size:.78rem;font-weight:700;padding:.25rem .65rem;border-radius:999px;background:rgb(var(--brand-50));color:rgb(var(--brand-600))}
-.tp-chip.red{background:rgb(var(--red-50));color:#b91c1c}
+.tp-chip.red{background:rgb(var(--red-50));color:#b91c1c}.dark .tp-chip.red{color:#fca5a5}.tp-chip.off{background:rgb(var(--ink-100));color:rgb(var(--ink-600))}.tp-l{color:rgb(var(--brand-700));font-weight:600}.tp-l:hover{text-decoration:underline}
 .tp h1{font-size:1.35rem;font-weight:800;line-height:1.6;color:rgb(var(--ink-900));margin:.7rem 0}.dark .tp h1{color:rgb(var(--ink-800))}
 .tp-fs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin:1rem 0}@media(max-width:560px){.tp-fs{grid-template-columns:1fr}}
 .tp-f{border:1px solid rgb(var(--ink-100));border-radius:12px;padding:.6rem .8rem}.dark .tp-f{border-color:rgb(255 255 255/.07)}
-.tp-f dt{font-size:.72rem;color:rgb(var(--ink-500));font-weight:700}.tp-f dd{font-size:.9rem;color:rgb(var(--ink-900));margin-top:.15rem;overflow-wrap:anywhere}.dark .tp-f dd{color:rgb(var(--ink-700))}
+.tp-f dt{display:block;font-size:.72rem;color:rgb(var(--ink-500));font-weight:700}.tp-f dd{font-size:.9rem;color:rgb(var(--ink-900));margin-top:.15rem;overflow-wrap:anywhere}.dark .tp-f dd{color:rgb(var(--ink-700))}
 .tp-blur{filter:blur(6px);user-select:none;pointer-events:none}
 .tp-lock{position:relative;margin-top:.5rem}
-.tp-lock-o{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,rgb(246 251 248/0),rgb(246 251 248/.85) 35%);border-radius:14px}.dark .tp-lock-o{background:linear-gradient(180deg,rgb(11 32 22/0),rgb(11 32 22/.85) 35%)}
+.tp-lock-o{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,rgb(var(--surface)/0),rgb(var(--surface)/.85) 35%);border-radius:14px}
 .tp-cta{background:rgb(var(--surface));border:1px solid rgb(var(--brand-100));border-radius:16px;padding:1.1rem 1.2rem;text-align:center;box-shadow:0 18px 40px -20px rgb(37 235 136/.45);max-width:420px}.dark .tp-cta{background:rgb(var(--ink-50));border-color:rgb(37 235 136/.4)}
 .tp-cta b{display:block;font-size:1.05rem;color:rgb(var(--ink-900));margin-bottom:.3rem}.dark .tp-cta b{color:rgb(var(--ink-800))}
 .tp-cta p{font-size:.84rem;color:rgb(var(--ink-500));margin-bottom:.8rem}
-.tp-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;font-weight:700;border-radius:12px;padding:.65rem 1.2rem;background:rgb(var(--brand-600));color:#fff}.tp-btn:hover{background:rgb(var(--brand-600))}
+.tp-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;font-weight:700;border-radius:12px;padding:.65rem 1.2rem;background:rgb(var(--brand-600));color:#fff}.tp-btn:hover{background:rgb(var(--brand-700))}.tp a:focus-visible,.tp button:focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
 .tp-sh{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.2rem;padding-top:1rem;border-top:1px solid rgb(var(--ink-100))}.dark .tp-sh{border-color:rgb(255 255 255/.07)}
-.tp-sh a,.tp-sh button{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;font-weight:700;border-radius:10px;padding:.5rem .85rem;border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-700));background:rgb(var(--surface))}.dark .tp-sh a,.dark .tp-sh button{background:rgb(var(--ink-50));color:rgb(var(--ink-600));border-color:rgb(255 255 255/.1)}
+.tp-sh a,.tp-sh button{min-height:40px;display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;font-weight:700;border-radius:10px;padding:.5rem .85rem;border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-700));background:rgb(var(--surface))}.dark .tp-sh a,.dark .tp-sh button{background:rgb(var(--ink-50));color:rgb(var(--ink-600));border-color:rgb(255 255 255/.1)}
 .tp-sh .wa{background:rgb(var(--brand-700));border-color:rgb(var(--brand-700));color:#fff}
 .tp-flag{display:inline-block;width:1.2rem;height:.85rem;border-radius:2px;vertical-align:-1px}
 </style>
 </head>
 <body class="font-sans">
-<div class="tp">
-  <div class="tp-top"><a href="<?= e(url('home')) ?>" class="font-extrabold text-lg text-ink-900 dark:text-white"><?= e($siteName) ?></a><a href="<?= e(url('login')) ?>" class="text-sm font-semibold text-blue-600"><?= e(t('تسجيل الدخول')) ?></a></div>
+<main class="tp">
+  <div class="tp-top"><a href="<?= e(url('home')) ?>" class="font-extrabold text-lg text-ink-900"><?= e($siteName) ?></a><a href="<?= e(url('login')) ?>" class="text-sm tp-l"><?= e(t('تسجيل الدخول')) ?></a></div>
   <article class="tp-card">
     <div class="flex flex-wrap gap-2">
       <span class="tp-chip"><?= tnd_flag_svg($co, 'tp-flag') ?> <?= e(tnd_country_name($co, false)) ?></span>
-      <?php if ($left !== null): ?><span class="tp-chip <?= $left <= 5 ? 'red' : '' ?>"><?= e($left > 0 ? t('باقي %s يوم', $left) : t('انتهت')) ?></span><?php endif; ?>
+      <?php if ($left !== null): ?><span class="tp-chip <?= $over ? 'off' : ($left <= 5 ? 'red' : '') ?>"><?= e($lt) ?></span><?php endif; ?>
     </div>
-    <h1 dir="auto"><?= e($t['name']) ?></h1>
+    <h1 dir="auto"><?= e($nm) ?></h1>
     <dl class="tp-fs">
-      <?php if ($t['agency']) echo $row(t('الجهة'), $t['agency']); ?>
-      <?php if ($t['type']) echo $row(t('النوع'), $t['type']); ?>
-      <?php if ($t['activity']) echo $row(t('النشاط'), $t['activity']); ?>
-      <?php if ($t['published_at']) echo $row(t('تاريخ النشر'), date('Y-m-d', strtotime((string)$t['published_at']))); ?>
-      <?php if ($dl) echo $row(t('آخر موعد لتقديم العروض'), date('Y-m-d', $dl)); ?>
+      <?php if ($V['agency'] !== '') echo $row(t('الجهة'), $V['agency']); ?>
+      <?php if ($V['type'] !== '') echo $row(t('النوع'), $V['type']); ?>
+      <?php if ($V['activity'] !== '') echo $row(t('النشاط'), $V['activity']); ?>
+      <?php if ($t['published_at']) echo $row(t('تاريخ النشر'), $ri($t['published_at'])); ?>
+      <?php if ($dl) echo $row(t('آخر موعد لتقديم العروض'), preg_replace('/ (?:00:00|23:59)$/', '', (new DateTime((string)$t['deadline']))->setTimezone(new DateTimeZone('Asia/Riyadh'))->format('d/m/Y H:i'))); // الزائر بلا شركة: توقيت الرياض دائمًا ?>
     </dl>
     <div class="tp-lock">
       <dl class="tp-fs" style="margin-top:0">
-        <?php echo $row(t('الرقم المرجعي'), (string)($t['ref'] ?: '000000000000'), true); ?>
-        <?php echo $row(t('قيمة الكراسة'), '00000 ريال', true); ?>
+        <?php // لا نعرض مموّهًا إلا ما نملكه فعلًا
+          if ($t['ref']) echo $row(t('الرقم المرجعي'), (string)$t['ref'], true); ?>
+        <?php if ($t['booklet'] !== null) echo $row(t('قيمة الكراسة'), '00000000', true); if ($t['inquiry_at']) echo $row(t('آخر موعد للاستفسارات'), '00/00/0000', true); ?>
         <?php $i = 0; foreach ($facts as $f) { if (!is_array($f) || count($f) < 2) continue; if ($i++ >= 6) break; echo $row((string)$f[0], (string)$f[1], true); } ?>
-        <?php if (!$facts) { echo $row(t('مكان التنفيذ'), str_repeat('x', 18), true); echo $row(t('آخر موعد للاستفسارات'), '0000-00-00', true); } ?>
       </dl>
       <p class="tp-blur text-sm leading-7 text-ink-700" aria-hidden="true"><?= e($fake(max(260, min(600, mb_strlen($story))))) ?></p>
       <div class="tp-lock-o"><div class="tp-cta">
-        <b><?= e(t('شوف كل تفاصيل المنافسة ببلاش')) ?></b>
-        <p><?= e(t('الرقم المرجعي، قيمة الكراسة، المواصفات، ورابط التقديم. وكمان تنبيه بكل منافسة جديدة في مجالك.')) ?></p>
-        <a class="tp-btn" href="<?= e($reg) ?>"><?= e(t('اعمل حساب ببلاش')) ?></a>
-        <div class="text-xs text-ink-500 mt-2"><?= e(t('عندك حساب؟')) ?> <a class="text-blue-600 font-semibold" href="<?= e(url('login')) ?>"><?= e(t('ادخل')) ?></a></div>
+        <b><?= e($over ? t('انتهى موعد هذه المنافسة') : t('اطّلع على تفاصيل المنافسة كاملة مجانًا')) ?></b>
+        <p><?= e($over ? t('أنشئ حسابًا لترى المنافسات المفتوحة في مجالك، وتصلك الجديدة فور نشرها.') : t('ما نشره المصدر من تفاصيل، ورابط التقديم، وتنبيه بكل منافسة جديدة في مجالك.')) ?></p>
+        <a class="tp-btn" href="<?= e($reg) ?>"><?= e(t('أنشئ حسابًا مجانيًّا')) ?></a>
+        <div class="text-xs text-ink-500 mt-2"><?= e(t('لديك حساب؟')) ?> <a class="tp-l" href="<?= e(url('login')) ?>"><?= e(t('سجّل الدخول')) ?></a></div>
       </div></div>
     </div>
     <div class="tp-sh">
-      <span class="text-sm font-bold text-ink-500 self-center"><?= e(t('ابعتها لزميلك:')) ?></span>
+      <span class="text-sm font-bold text-ink-500 self-center"><?= e(t('أرسلها إلى زميلك:')) ?></span>
       <a class="wa" href="<?= e($wa) ?>" target="_blank" rel="noopener">WhatsApp</a>
       <a href="<?= e($li) ?>" target="_blank" rel="noopener">LinkedIn</a>
       <a href="<?= e($xx) ?>" target="_blank" rel="noopener">X</a>
-      <button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText(<?= e(json_encode($self)) ?>).then(()=>{this.textContent=<?= e(json_encode(t('اتنسخ ✓'))) ?>})"><?= e(t('انسخ الرابط')) ?></button>
+      <button type="button" id="tp-cp" data-u="<?= e($self) ?>" data-ok="<?= e(t('نُسخ الرابط')) ?>" data-bad="<?= e(t('تعذّر النسخ')) ?>"><?= e(t('انسخ الرابط')) ?></button><span class="sr-only" role="status" id="tp-st"></span>
     </div>
   </article>
-  <p class="text-center text-xs text-ink-400 mt-6"><?= e(t('منافسات السعودية والخليج كل يوم في مكان واحد')) ?> · <a class="text-blue-600" href="<?= e($reg) ?>"><?= e($siteName) ?></a></p>
-</div>
+  <p class="text-center text-xs text-ink-500 mt-6"><?= e(t('منافسات السعودية والخليج كل يوم في مكان واحد')) ?> · <a class="tp-l" href="<?= e(url('home')) ?>"><?= e($siteName) ?></a></p>
+</main>
+<script>(function () { var b = document.getElementById('tp-cp'), o = b.textContent, st = document.getElementById('tp-st'); function say(k) { b.textContent = st.textContent = b.dataset[k]; setTimeout(function () { b.textContent = o; }, 2000); }
+  function old() { var t = document.createElement('textarea'), r = false; t.value = b.dataset.u; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { r = document.execCommand('copy'); } catch (e) {} t.remove(); say(r ? 'ok' : 'bad'); }
+  b.addEventListener('click', function () { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(b.dataset.u).then(function () { say('ok'); }, old); else old(); }); })();</script>
 </body></html>
 <?php exit;

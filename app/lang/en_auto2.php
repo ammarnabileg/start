@@ -6009,4 +6009,5 @@ return [
     'جدول مثال' => 'Example table',
     'خطوط موحّدة من ui_icon. لا تستخدم الرموز التعبيرية أيقونات.' => 'Consistent line icons from ui_icon. Do not use emoji as icons.',
     'بلا اشتراك' => 'No subscription',
+    'المحادثات التلقائية' => 'Automated conversations',
 ];

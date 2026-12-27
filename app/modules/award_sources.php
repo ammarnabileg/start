@@ -43,6 +43,9 @@ function taws_blank(?string $v): string
     return $v;
 }
 
+/** أسماء مصادر الترسيات كما تُعرض */
+function taws_src_names(): array { return ['gcc' => t('أخبار المناقصات الخليجية'), 'gnews' => t('أخبار Google'), 'etimad' => t('منصة اعتماد')]; }
+
 /** هل العنوان خبر ترسية أو فوز بعقد فعلًا؟ مصفاة أولى بلا ذكاء اصطناعي: فعل ترسية أو فوز + اسم عقد، مع استبعاد «إرساء السلام» وجوائز التكريم وأميال الطيران. */
 function taws_is_award(string $t): bool
 {
@@ -154,7 +157,7 @@ function taws_from_tender(array $t): int
     $w = []; foreach ($rows as $b) { $k = $b['ckey']; if (!isset($w[$k])) $w[$k] = ['n' => trim((string)$b['company']), 'v' => 0.0]; $w[$k]['v'] += (float)($b['awarded'] ?? $b['amount'] ?? 0); }
     $it = []; $ref = trim((string)$t['ref']) !== '' ? (string)$t['ref'] : 't' . (int)$t['id'];
     foreach ($w as $x) $it[] = ['ext' => (int)sprintf('%u', crc32($ref . '|' . mb_strtolower($x['n']))), 'country' => strtoupper((string)($t['country'] ?? 'SA')) ?: 'SA', 'title' => (string)$t['name'], 'client' => (string)$t['agency'], 'winner' => $x['n'], 'sector' => (string)$t['activity'],
-        'value' => $x['v'] > 0 ? rtrim(rtrim(number_format($x['v'], 2), '0'), '.') . ' ريال' : '', 'awarded' => (string)$t['deadline'], 'published' => (string)($t['published_at'] ?? ''), 'url' => tnd_url($t)];
+        'value' => $x['v'] > 0 ? rtrim(rtrim(number_format($x['v'], 2), '0'), '.') . ' ريال' : '', 'awarded' => (string)$t['deadline'], 'published' => (string)($t['published_at'] ?? ''), 'url' => tnd_src_url($t)];
     $r = tnd_awards_ingest($it, 'etimad'); $d = json_encode(['facts' => [], 'scope' => '', 'story' => [], 'sources' => [], 'tid' => (int)$t['id']]);
     $u = db()->prepare("UPDATE gcc_awards SET detail = ? WHERE src = 'etimad' AND ext_id = ?"); foreach ($it as $x) $u->execute([$d, $x['ext']]);
     return (int)$r['new'];
@@ -197,12 +200,12 @@ function taws_enrich_clean(array $a, string $orig, string $cc0): array
 }
 
 /** يعرّب أخبار Google بالذكاء الاصطناعي: عنوان عربي، الدولة، الجهة، الفائز، القيمة، وملخص للخبر. */
-function taws_enrich(int $max = 60): int
+function taws_enrich(int $max = 60, int $first = 0): int // $first: الخبر المفتوح الآن يُعالج قبل غيره
 {
     if (!function_exists('tnd_ai_on') || !tnd_ai_on()) return 0; // مفتاح الذكاء الاصطناعي في صفحة المنافسات مغلق: لا نصرف من رصيد الشركة شيئًا
     $done = 0;
     tnd_awards_ensure();
-    try { $rows = db()->query("SELECT id, title, sector, country FROM gcc_awards WHERE src = 'gnews' AND hidden = 0 AND (detail IS NULL OR detail = '') ORDER BY id DESC LIMIT " . (int)$max)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return 0; }
+    try { $rows = db()->query("SELECT id, title, sector, country FROM gcc_awards WHERE src = 'gnews' AND hidden = 0 AND (detail IS NULL OR detail = '') ORDER BY id = " . $first . " DESC, id DESC LIMIT " . (int)$max)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return 0; }
     foreach (array_chunk($rows, 15) as $chunk) {
         $list = [];
         foreach ($chunk as $r) $list[] = ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'source' => (string)$r['sector']];

@@ -60,7 +60,7 @@ function tdx_etd_pairs(?string $html): array
 /** يجلب حقائق المنافسة من مصدرها. null = تعذّر الجلب (نُبقي ما عندنا) */
 function tdx_fetch(array $t): ?array
 {
-    $src = (string)$t['src']; $url = tnd_url($t); $x = []; $desc = ''; $part = false;
+    $src = (string)$t['src']; $url = tnd_src_url($t); $x = []; $desc = ''; $part = false;
     $yn = fn($s) => $s === '' ? '' : (preg_match('/^(نعم|yes)/iu', $s) ? 'yes' : (preg_match('/^(لا|no)(\s|$)/iu', $s) ? 'no' : $s));
     if ($src === 'etimad') {
         if (trim((string)$t['id_str']) === '') return null;

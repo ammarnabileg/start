@@ -20,6 +20,25 @@ function tnd_dt($v): ?string
     try { $d = new DateTime($v, new DateTimeZone('Asia/Riyadh')); return $d->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'); } catch (Throwable $e) { return null; }
 }
 
+/** آخر موعد منشور كتاريخ بلا ساعة يعني نهاية ذلك اليوم، لا بدايته */
+function tnd_dt_end($v): ?string
+{
+    $d = tnd_dt($v); if ($d === null || (new DateTime($d))->setTimezone(new DateTimeZone('Asia/Riyadh'))->format('H:i:s') !== '00:00:00') return $d;
+    return (new DateTime($d))->modify('+86340 seconds')->format('Y-m-d H:i:s');
+}
+/** نص الموعد: التاريخ وحده إن لم ينشر المصدر ساعة (بتوقيت الجهة)، وإلا التاريخ والساعة بتوقيت الشركة */
+function tnd_dl_txt(?string $iso): string
+{
+    if (!$iso) return '';
+    $r = (new DateTime($iso))->setTimezone(new DateTimeZone('Asia/Riyadh'));
+    if (in_array($r->format('H:i'), ['00:00', '23:59'], true)) return $r->format('d/m/Y');
+    $x = fmt_date($iso, 'd/m/Y h:i A'); return lang() === 'en' ? $x : strtr($x, ['AM' => 'ص', 'PM' => 'م']);
+}
+/** قيمة إعداد من القاعدة مباشرة: القيم المحفوظة في الذاكرة قديمة إن غيّرها طلب آخر أثناء انتظار القفل */
+function tnd_live(string $name): string { $st = db()->prepare('SELECT value FROM settings WHERE name = ?'); $st->execute([$name]); $v = (string)$st->fetchColumn(); if (isset($GLOBALS['__settings'])) $GLOBALS['__settings'][$name] = $v; return $v; }
+/** عملة كراسة المنافسة حسب دولتها */
+function tnd_co_cur(string $co): string { return ['SA' => 'SAR', 'AE' => 'AED', 'QA' => 'QAR', 'KW' => 'KWD', 'BH' => 'BHD', 'OM' => 'OMR', 'EG' => 'EGP', 'JO' => 'JOD', 'IQ' => 'IQD', 'MA' => 'MAD', 'TN' => 'TND', 'DZ' => 'DZD', 'LB' => 'LBP', 'YE' => 'YER', 'SY' => 'SYP', 'LY' => 'LYD', 'SD' => 'SDG'][strtoupper($co)] ?? 'USD'; }
+
 /**
  * مناطق السعودية الـ13 + أهم مدن كل منطقة. بنستنبط المنطقة من حقل اعتماد الصريح (لو موجود)
  * وإلا من اسم الفرع ثم الجهة (اعتماد بيكتب "فرع منطقة الرياض"... أو اسم مدينة). القيم مطبّعة بـ tnd_norm.
@@ -29,7 +48,7 @@ function tnd_region_map(): array
     static $m = null; if ($m !== null) return $m;
     $raw = [
         'الرياض' => ['الرياض', 'الخرج', 'الدوادمي', 'المجمعة', 'الزلفي', 'وادي الدواسر', 'الافلاج', 'حوطة بني تميم', 'شقراء', 'الغاط', 'عفيف', 'القويعية', 'الدرعية', 'ضرماء', 'حريملاء', 'المزاحمية'],
-        'مكة المكرمة' => ['مكة', 'جدة', 'الطائف', 'القنفذة', 'الليث', 'رابغ', 'خليص', 'الجموم', 'تربة', 'الكامل', 'رنية', 'العرضيات'],
+        'مكة المكرمة' => ['مكة', 'ام القرى', 'جدة', 'الطائف', 'القنفذة', 'الليث', 'رابغ', 'خليص', 'الجموم', 'تربة', 'الكامل', 'رنية', 'العرضيات'],
         'المدينة المنورة' => ['المدينة المنورة', 'المدينة', 'ينبع', 'العلا', 'بدر', 'مهد الذهب', 'خيبر', 'الحناكية', 'العيص'],
         'القصيم' => ['القصيم', 'بريدة', 'عنيزة', 'الرس', 'البكيرية', 'البدائع', 'رياض الخبراء', 'المذنب', 'عيون الجواء', 'النبهانية', 'الاسياح'],
         'الشرقية' => ['الشرقية', 'الدمام', 'الخبر', 'الظهران', 'الاحساء', 'الهفوف', 'الجبيل', 'القطيف', 'حفر الباطن', 'الخفجي', 'بقيق', 'راس تنورة', 'النعيرية', 'قرية العليا', 'العديد'],
@@ -47,13 +66,22 @@ function tnd_region_map(): array
     return $m;
 }
 
+/** نمط لكل منطقة: الاسم كلمة كاملة، مع حروف الجر والعطف فقط قبلها («بالرياض»، «لجدة»). جزء من كلمة لا يكفي: «الآثار» ليست «ثار» */
+function tnd_region_re(): array
+{
+    static $o = null; if ($o !== null) return $o; $o = [];
+    foreach (tnd_region_map() as $region => $needles) { $p = [];
+        foreach ($needles as $n) $p[] = str_starts_with($n, 'ال') ? '(?:[وبفك]?ال|لل)' . preg_quote(mb_substr($n, 2), '/') : '[وبلفك]?' . preg_quote($n, '/');
+        $o[$region] = '/ (?:' . implode('|', $p) . ') /u'; }
+    return $o;
+}
+
 /** استنباط المنطقة من نصوص مرشّحة (حقل اعتماد الصريح، الفرع، الجهة). بيرجّع اسم المنطقة أو null. */
 function tnd_region(array $texts): ?string
 {
-    $map = tnd_region_map();
     foreach ($texts as $txt) {
         $h = ' ' . tnd_norm((string)$txt) . ' '; if (trim($h) === '') continue;
-        foreach ($map as $region => $needles) foreach ($needles as $n) if (strpos($h, ' ' . $n) !== false || strpos($h, $n . ' ') !== false) return $region;
+        foreach (tnd_region_re() as $region => $re) if (preg_match($re, $h)) return $region;
     }
     return null;
 }
@@ -153,8 +181,8 @@ function tnd_ingest(string $src, array $items): array
         $v = [mb_substr((string)($x['referenceNumber'] ?? ''), 0, 40) ?: null, mb_substr((string)($x['tenderIdString'] ?? ''), 0, 80) ?: null, mb_substr($name, 0, 500),
             mb_substr($agency, 0, 255) ?: null, mb_substr($branch, 0, 255) ?: null, mb_substr(trim((string)($x['tenderTypeName'] ?? '')), 0, 80) ?: null,
             mb_substr(trim((string)($x['tenderActivityName'] ?? '')), 0, 255) ?: null, is_numeric($x['condetionalBookletPrice'] ?? null) ? (float)$x['condetionalBookletPrice'] : null,
-            tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt($x['lastOfferPresentationDate'] ?? ''), $region,
-            mb_substr(trim((string)($x['url'] ?? '')), 0, 500) ?: null];
+            tnd_dt($x['submitionDate'] ?? ''), tnd_dt($x['lastEnqueriesDate'] ?? ''), tnd_dt_end($x['lastOfferPresentationDate'] ?? ''), $region,
+            tnd_http((string)($x['url'] ?? '')) ?: null];
         if ($src === 'bahrain' && ($v[12] ?? '') !== '') { // رقم الصف في موقعهم يتغير مع كل سحب، فالهوية هي رابط المنافسة
             $bh = $bh ?? $pdo->prepare("SELECT MIN(id) FROM tenders WHERE src = 'bahrain' AND url = ?"); $bh->execute([$v[12]]); $id = $bh->fetchColumn(); $ext = crc32((string)$v[12]);
         } else { $sel->execute([$src, $ext]); $id = $sel->fetchColumn(); }
@@ -164,13 +192,20 @@ function tnd_ingest(string $src, array $items): array
     return ['new' => $new, 'updated' => $up, 'skipped' => $skip];
 }
 
-/** رابط المنافسة على اعتماد (صفحة الزوار، من غير تسجيل) */
-function tnd_url(array $t): string
+/** رابط ويب سليم من نص المصدر، أو فراغ: لا يُقبل javascript: ولا غيره */
+function tnd_http(string $u): string { $u = trim($u); return mb_strlen($u) <= 500 && preg_match('~^https?://[^\s/]+~i', $u) ? $u : ''; }
+
+/** رابط المنافسة في مصدرها، أو صفحتها العامة عندنا إن لم ينشر المصدر رابطًا */
+function tnd_url(array $t): string { return tnd_src_url($t) ?: (!empty($t['id']) ? base_url() . '/' . url('tender', ['id' => (int)$t['id']]) : ''); }
+
+/** رابط المنافسة في مصدرها (اعتماد: صفحة الزوار، دون تسجيل)، أو فراغ */
+function tnd_src_url(array $t): string
 {
     // المصادر غير اعتماد بتخزّن رابطها الأصلي؛ واعتماد يُبنى من المعرّف المشفّر أو الرقم المرجعي
     // فرصة: المسار الصح /marketplace/ مش /opportunity/ — نصلّح الروابط القديمة المخزّنة وقت العرض
-    if (trim((string)($t['url'] ?? '')) !== '') return str_replace('forsah.sa/opportunity/', 'forsah.sa/marketplace/', (string)$t['url']);
-    return $t['id_str'] ? 'https://tenders.etimad.sa/Tender/DetailsForVisitor?STenderId=' . rawurlencode((string)$t['id_str']) : 'https://tenders.etimad.sa/Tender/AllTendersForVisitor?TenderRefNo=' . rawurlencode((string)$t['ref']);
+    if (($u = tnd_http((string)($t['url'] ?? ''))) !== '') return str_replace('forsah.sa/opportunity/', 'forsah.sa/marketplace/', $u);
+    if (($t['src'] ?? 'etimad') !== 'etimad' || (empty($t['id_str']) && empty($t['ref']))) return '';
+    return !empty($t['id_str']) ? 'https://tenders.etimad.sa/Tender/DetailsForVisitor?STenderId=' . rawurlencode((string)$t['id_str']) : 'https://tenders.etimad.sa/Tender/AllTendersForVisitor?TenderRefNo=' . rawurlencode((string)$t['ref']);
 }
 
 /** نشاطات اعتماد الموجودة فعلًا في المنافسات النشطة، الأكتر الأول */
@@ -191,7 +226,7 @@ function tnd_act_group(string $a): string
 /** كل النشاطات اللي ظهرت في أي منافسة (نشطة أو قديمة): [نشاط => ['act' => النشطة, 'all' => الكل]]، الأكتر نشاطًا الأول */
 function tnd_activity_catalog(int $limit = 600): array
 {
-    try { $st = db()->query("SELECT TRIM(activity) a, SUM(deadline >= NOW()) act, COUNT(*) n FROM tenders WHERE activity IS NOT NULL AND TRIM(activity) <> '' GROUP BY TRIM(activity) ORDER BY act DESC, n DESC LIMIT " . max(1, $limit * 3));
+    try { $st = db()->query("SELECT TRIM(activity) a, SUM(deadline IS NULL OR deadline >= NOW()) act, COUNT(*) n FROM tenders WHERE activity IS NOT NULL AND TRIM(activity) <> '' GROUP BY TRIM(activity) ORDER BY act DESC, n DESC LIMIT " . max(1, $limit * 3));
         $o = []; foreach ($st->fetchAll() as $r) { $g = tnd_act_group((string)$r['a']); $o[$g]['act'] = ($o[$g]['act'] ?? 0) + (int)$r['act']; $o[$g]['all'] = ($o[$g]['all'] ?? 0) + (int)$r['n']; }
         uasort($o, function ($x, $y) { return [$y['act'], $y['all']] <=> [$x['act'], $x['all']]; }); return $o; } catch (Throwable $e) { return []; }
 }
@@ -223,15 +258,15 @@ function tnd_kb_words(): array
 function tnd_word_counts(array $words, array $co = [], array $noEn = []): array
 {
     $out = array_fill_keys($words, 0);
-    try { $rows = db()->query('SELECT name, activity, country FROM tenders WHERE deadline >= NOW() OR deadline IS NULL LIMIT 9000')->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return $out; }
+    try { $rows = db()->query('SELECT name, activity, country FROM tenders WHERE deadline >= NOW() OR deadline IS NULL ORDER BY deadline IS NULL, deadline LIMIT ' . TND_MAX)->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return $out; }
     foreach ($rows as $t) foreach (tnd_hits($t, $words, [], $co, $noEn) as $w) $out[$w]++;
     return $out;
 }
 
 /** إعدادات الشركة: كلمات من المعرفة (auto) + كلمات زودها المستخدم (add) - اللي قفلها (off)، واستبعاد، وأقل أيام متبقية */
-function tnd_cfg(): array
+function tnd_cfg(?array $v = null): array
 {
-    $v = json_decode((string)setting('tnd_cfg_' . (int)ws('id'), ''), true); $v = is_array($v) ? $v : [];
+    if ($v === null) { $v = json_decode((string)setting('tnd_cfg_' . (int)ws('id'), ''), true); $v = is_array($v) ? $v : []; }
     $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2), 'co' => array_values(array_filter(array_map('strval', (array)($v['co'] ?? [])), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))];
     $c['add'] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,،;\n]+/u', implode("\n", array_map('strval', $c['add'])))), 'strlen'))); // كلمات قديمة محفوظة مع فواصل تتقسم
     $off = array_flip(array_map('tnd_norm', $c['off'])); $c['auto'] = tnd_kb_words(); $words = [];
@@ -240,9 +275,12 @@ function tnd_cfg(): array
     $ai = json_decode((string)setting('tnd_ai_' . (int)ws('id'), ''), true); $c['noen'] = is_array($ai) && (int)($ai['v'] ?? 0) >= 2 ? (array)$ai['keywords'] : []; // كلمات الاقتراح الجديد لها مقابلها الإنجليزي الصريح، فلا تُترجم آليًا
     return $c;
 }
-function tnd_cfg_save(array $c): void
+function tnd_cfg_save(array $c): void { save_setting('tnd_cfg_' . (int)ws('id'), json_encode(tnd_cfg_pack($c), JSON_UNESCAPED_UNICODE)); }
+/** تعديل الإعدادات على آخر نسخة محفوظة، بقفل: كلمتان تُضافان معًا من جهازين لا تضيع إحداهما */
+function tnd_cfg_edit(callable $fn): void { setting_json_edit('tnd_cfg_' . (int)ws('id'), fn(array $v) => tnd_cfg_pack($fn(tnd_cfg($v)))); }
+function tnd_cfg_pack(array $c): array
 {
-    save_setting('tnd_cfg_' . (int)ws('id'), json_encode(['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'co' => array_values((array)($c['co'] ?? []))], JSON_UNESCAPED_UNICODE));
+    return ['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'co' => array_values((array)($c['co'] ?? []))];
 }
 
 function tnd_words_clean($raw, int $max = 60): array
@@ -300,6 +338,7 @@ function tnd_hits(array $t, array $words, array $not, array $co = [], array $noE
 
 /** المنافسات اللي انتهى تقديمها خلال آخر كام يوم بتتعرض باهتة كـ"تحت التقييم" (اعتماد بيعدّها نشطة) */
 const TND_EVAL_DAYS = 60;
+const TND_MAX = 8000; // أقصى ما تحمّله القائمة، وتُحسب منه أرقام الكلمات أيضًا
 const TND_ONE = "(t.src <> 'bahrain' OR t.id IN (SELECT MIN(id) FROM tenders WHERE src = 'bahrain' GROUP BY url))"; // نسخة واحدة من كل منافسة بحرينية
 
 /** المنافسات النشطة المطابقة (أو كلها لو $all) مع حالة الشركة. الأقرب ميعادًا الأول */
@@ -307,7 +346,7 @@ function tnd_list(bool $all = false, int $limit = 400): array
 {
     $cfg = tnd_cfg(); $wid = (int)ws('id'); if (function_exists('tb_db')) tb_db();
     $from = date('Y-m-d H:i:s', $all ? time() - 86400 * TND_EVAL_DAYS : time() + 86400 * max(0, (int)$cfg['min_days'])); // في عرض الكل: اللي انتهى تقديمها قريب = تحت التقييم
-    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY COALESCE(t.deadline < NOW(), 0), t.deadline IS NULL, t.deadline LIMIT 8000'); // النشطة الأول، وبعدها اللي تحت التقييم
+    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY COALESCE(t.deadline < NOW(), 0), t.deadline IS NULL, t.deadline LIMIT ' . TND_MAX); // النشطة الأول، وبعدها اللي تحت التقييم
     $st->execute([$wid, $from]); $out = [];
     foreach ($st->fetchAll() as $t) {
         $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']);
@@ -319,7 +358,7 @@ function tnd_list(bool $all = false, int $limit = 400): array
 }
 
 /** منافسات أُغلقت، تطابق مجال الشركة، وعُرف المتقدمون إليها. الأحدث أولًا وبلا حد زمني */
-function tnd_with_bids(int $limit = 400): array
+function tnd_with_bids(int $limit = 1000): array
 {
     $cfg = tnd_cfg(); tb_db(); $out = [];
     $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND t.bids_st IN (1, 2) AND t.bids_n > 0 AND t.deadline < ? ORDER BY t.deadline DESC LIMIT 6000');
@@ -331,7 +370,7 @@ function tnd_with_bids(int $limit = 400): array
 /** المنافسات اللي الشركة علّمت عليها (حتى لو ميعادها فات) */
 function tnd_marked(string $status): array
 {
-    $st = db()->prepare('SELECT t.*, m.status mark, m.note mnote, m.lead_id FROM tender_marks m JOIN tenders t ON t.id = m.tender_id WHERE m.workspace_id = ? AND m.status = ? ORDER BY t.deadline DESC LIMIT 200');
+    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tender_marks m JOIN tenders t ON t.id = m.tender_id WHERE m.workspace_id = ? AND m.status = ? ORDER BY t.deadline DESC LIMIT 2000');
     $st->execute([(int)ws('id'), $status]); return array_map(function ($t) { $t['hits'] = []; return $t; }, $st->fetchAll());
 }
 
@@ -346,24 +385,25 @@ function tnd_mark(int $tid, string $status, ?string $note = null, ?int $leadId =
 /** حالة السحّاب: آخر مرة وصلت بيانات، ومتأخرة ولا لأ */
 function tnd_health(): array
 {
-    $last = (string)setting('tenders_last_ingest', '');
+    $last = max((string)setting('tenders_last_ingest', ''), (string)setting('tenders_pulled_at', '')); // سحب ناجح بلا جديد يعني أن البيانات حديثة
     $age = $last !== '' ? time() - strtotime($last . ' UTC') : null;
-    $n = 0; try { $n = (int)db()->query('SELECT COUNT(*) FROM tenders WHERE deadline >= NOW()')->fetchColumn(); } catch (Throwable $e) {}
+    $n = 0; try { $n = (int)db()->query('SELECT COUNT(*) FROM tenders WHERE deadline IS NULL OR deadline >= NOW()')->fetchColumn(); } catch (Throwable $e) {}
     return ['last' => $last, 'age' => $age, 'stale' => $age === null || $age > 8 * 3600, 'active' => $n, 'stats' => json_decode((string)setting('tenders_last_stats', ''), true) ?: []];
 }
 
 /** التشغيل الدوري: تنبيه واحد بعدد المنافسات الجديدة المطابقة من آخر مرة */
 function tnd_tick(): int
 {
-    if (!function_exists('crm_notify') || !module_enabled('crm')) return 0;
+    if (!function_exists('crm_notify') || !module_enabled('crm') || !module_enabled('tenders')) return 0;
     $wid = (int)ws('id'); $cfg = tnd_cfg(); if (!$cfg['words']) return 0;
     $since = (string)setting('tnd_seen_' . $wid, '');
     if ($since === '') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // أول مرة: من دلوقتي، من غير ما نغرق الناس بالقديم
-    $st = db()->prepare('SELECT * FROM tenders WHERE first_seen > ? AND deadline >= ? ORDER BY first_seen'); $st->execute([$since, date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
+    $now = date('Y-m-d H:i:s'); // قبل القراءة: ما يصل أثناءها يدخل في التنبيه التالي ولا يضيع
+    $st = db()->prepare('SELECT t.id, t.name, t.activity, t.country FROM tenders t WHERE ' . TND_ONE . ' AND t.first_seen >= ? AND t.first_seen < ? AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.first_seen'); $st->execute([$since, $now, date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
     $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); }));
-    save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s'));
+    save_setting('tnd_seen_' . $wid, $now);
     if (!$hit) return 0;
-    crm_notify(null, null, 'tender', '🏛️ ' . (count($hit) === 1 ? t('منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120)) : t('%s منافسة جديدة تناسبك على اعتماد، أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100))));
+    crm_notify(null, null, 'tender', '🏛️ ' . (count($hit) === 1 ? t('منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120)) : t('منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100))));
     return count($hit);
 }
 
@@ -399,13 +439,16 @@ function apify_used(int $wid): int { return (int)setting('apify_runs_' . $wid . 
 function apify_charge(): void
 {
     $wid = (int)(function_exists('ws') ? ws('id') : 0); if ($wid <= 0) return;
-    $used = apify_used($wid); $cap = apify_cap($wid);
+    ai_lock('apify', $wid, 5); // العدّ والحفظ معًا: تشغيلتان في اللحظة نفسها تُحسبان اثنتين
+    try {
+    $used = (int)tnd_live('apify_runs_' . $wid . '_' . date('Ym')); $cap = apify_cap($wid);
     if ($used >= $cap) {
         $k = 'apify_cap_hit_' . $wid . '_' . date('Ym');
         if (setting($k, '') === '' && function_exists('crm_notify')) { save_setting($k, '1'); try { crm_notify(null, null, 'apify', t('بلغت متابعة المنافسين حدّها الشهري (%s تشغيلة). المتابعة متوقفة حتى بداية الشهر القادم أو رفع الحد.', $cap)); } catch (Throwable $e) {} }
         throw new RuntimeException(t('بلغت متابعة المنافسين حدّها الشهري (%s تشغيلة). تواصل مع إدارة المنصة لرفع الحد.', $cap));
     }
     save_setting('apify_runs_' . $wid . '_' . date('Ym'), (string)($used + 1));
+    } finally { ai_unlock('apify', $wid); }
 }
 
 function tnd_apify_req(string $method, string $path, ?array $body = null, ?string $tok = null): array
@@ -428,7 +471,7 @@ function tnd_apify_req(string $method, string $path, ?array $body = null, ?strin
             $msg = is_array($d) ? (string)($d['error']['message'] ?? $d['error']['type'] ?? $code) : (string)$code;
             $isConc = stripos($msg, 'concurrent') !== false; // "exceed your limit of N concurrent Actor runs"
             if ($isLaunch && $isConc && $att < count($waits)) { sleep($waits[$att]); continue; }
-            if ($isConc) throw new RuntimeException(t('Apify مشغّل أقصى عدد تشغيلات في نفس الوقت دلوقتي. استنى دقيقة وجرّب تاني، أو ارفع باقة Apify لعدد تشغيلات أكبر.'));
+            if ($isConc) throw new RuntimeException(t('بلغت Apify أقصى عدد من التشغيلات المتزامنة. حاول بعد دقيقة، أو ارفع باقة Apify.'));
             throw new RuntimeException('Apify: ' . $msg);
         }
         return is_array($d) ? $d : [];
@@ -620,7 +663,7 @@ function tnd_etimad_backfill(int $win = 5, int $maxPages = 400): array
 /** سحب فوري عند الطلب (زرار «اسحب الآن» للمالك) - نافذة اليومين. بيرجّع نتيجة tnd_ingest. */
 function tnd_etimad_pull_now(): array
 {
-    if (!tnd_apify_lock()) throw new RuntimeException(t('فيه سحب شغّال دلوقتي، استنى شوية.'));
+    if (!tnd_apify_lock()) throw new RuntimeException(t('يوجد سحب جارٍ الآن. حاول بعد قليل.'));
     try {
         $rows = tnd_etimad_pull_rows(2, 25);
         $res = tnd_ingest('etimad', $rows);
@@ -1243,8 +1286,13 @@ function tnd_awards_pull_now(): array
 /** تشغيل يومي للترسيات (كرون). */
 function tnd_awards_tick(): string
 {
+    if (!ai_lock('aw_src', 0)) return '';
+    try { return tnd_awards_tick_run(); } finally { ai_unlock('aw_src', 0); }
+}
+function tnd_awards_tick_run(): string
+{
     $xn = 0; if (function_exists('taws_tick')) { try { foreach (taws_tick() as $x) $xn += (int)($x['new'] ?? 0); } catch (Throwable $e) {} }
-    if (!tnd_gcc_on() || !tnd_pull_due('awards_gcc')) return $xn ? 'awards+' . $xn . '/' . $xn : '';
+    if (!tnd_gcc_on() || !tnd_pull_due('awards_gcc') || !tnd_try('awards_gcc')) return $xn ? 'awards+' . $xn . '/' . $xn : '';
     $first = (string)setting('awards_gcc_full_v2', '') === '';
     $rows = tnd_gcc_awards_pull_rows($first ? 16 : 3);
     if (!$rows) return $xn ? 'awards+' . $xn . '/' . $xn : 'awards:empty';
@@ -1260,10 +1308,10 @@ function tnd_awards_list(string $country = '', int $limit = 400): array
 {
     tnd_awards_ensure();
     try {
-        $sql = 'SELECT * FROM gcc_awards WHERE hidden = 0';
+        $sql = 'SELECT id, src, country, title, client, winner, sector, value_text, awarded_at, published_at, first_seen, url FROM gcc_awards WHERE hidden = 0';
         $args = [];
         if ($country !== '') { $sql .= ' AND country = ?'; $args[] = strtoupper($country); }
-        $sql .= ' ORDER BY awarded_at IS NULL, awarded_at DESC, id DESC LIMIT ' . max(1, (int)$limit);
+        $sql .= ' ORDER BY COALESCE(awarded_at, published_at, first_seen) DESC, id DESC LIMIT ' . max(1, (int)$limit);
         $st = db()->prepare($sql); $st->execute($args);
         return $st->fetchAll();
     } catch (Throwable $e) { return []; }
@@ -1274,10 +1322,12 @@ function tnd_awards_counts(): array
 {
     tnd_awards_ensure();
     try {
+        $z = new DateTimeZone(site_timezone()); $ut = new DateTimeZone('UTC'); $m0 = (new DateTime('first day of this month 00:00', $z))->setTimezone($ut)->format('Y-m-d H:i:s'); // الشهر بتوقيت الشركة
+        $mq = db()->prepare('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0 AND COALESCE(awarded_at, published_at) >= ? AND COALESCE(awarded_at, published_at) <= ?'); $mq->execute([$m0, gmdate('Y-m-d H:i:s')]);
         $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0')->fetchColumn();
         $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE hidden = 0 AND country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
-        return ['all' => $all, 'by' => array_column($by, 'n', 'country')];
-    } catch (Throwable $e) { return ['all' => 0, 'by' => []]; }
+        return ['all' => $all, 'month' => (int)$mq->fetchColumn(), 'by' => array_column($by, 'n', 'country')];
+    } catch (Throwable $e) { return ['all' => 0, 'month' => 0, 'by' => []]; }
 }
 
 /** يرد على المتصفح فورًا ويكمّل الشغل في الخلفية (لو السيرفر PHP-FPM). بيرجّع true لو الرد اتبعت. */
@@ -1296,10 +1346,16 @@ function tnd_bg_respond(array $payload): bool
 /** هل حان وقت سحب هذا المصدر؟ النافذة الافتراضية ساعة. */
 function tnd_pull_due(string $key, int $secs = 3600): bool
 {
-    $last = (string)setting('tenders_' . $key . '_at', '');
+    $last = tnd_live('tenders_' . $key . '_at');
     if ($last === '') return true;
     $ts = strtotime($last . ' UTC');
     return $ts === false || (time() - $ts) >= $secs;
+}
+/** محاولة واحدة كل ربع ساعة لمصدر لا يستجيب أو يرجع فارغًا، بدل طلب جديد مع كل فتح للصفحة */
+function tnd_try(string $key, int $secs = 900): bool
+{
+    $k = 'tenders_' . $key . '_try'; if ((int)tnd_live($k) > time() - $secs) return false;
+    save_setting($k, (string)time()); return true;
 }
 /** يسجّل وقت آخر سحب لهذا المصدر + وقت آخر تحديث عام للعرض. */
 function tnd_pull_stamp(string $key, string $display = 'tenders_pulled_at'): void
@@ -1363,6 +1419,8 @@ function tnd_pull_all_now(): array
     try { if (function_exists('tnd_awards_pull_now')) { $aw = tnd_awards_pull_now(); $tot['awards_new'] = (int)($aw['new'] ?? 0); } } catch (Throwable $e) { $errs[] = 'awards: ' . mb_substr($e->getMessage(), 0, 120); }
     if ($tot['sources'] > 0 || isset($tot['awards_new'])) save_setting('tenders_pulled_at', gmdate('Y-m-d H:i:s'));
     $tot['errors'] = $errs;
+    save_setting('tenders_refresh_last', json_encode(['at' => time(), 'new' => $tot['new'], 'awards' => (int)($tot['awards_new'] ?? 0), 'bad' => count($errs)])); // تقرؤه الصفحة لتخبر من ضغط الزر بالنتيجة
+    if ($errs) error_log('tenders refresh: ' . implode(' | ', $errs));
     return $tot;
 }
 
@@ -1370,16 +1428,26 @@ function tnd_pull_all_now(): array
 function tnd_sources_tick(): array
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي
-    $out = [];
+    $out = []; if (!ai_lock('tnd_src', 0)) return []; // سحب آخر يعمل الآن (الكرون أو صفحة أخرى)
+    try {
     foreach (tnd_sources_on() as $key => $src) {
         if (empty($src['free'])) continue;
-        $fn = $src['tick']; if (!function_exists($fn)) continue;
+        $fn = $src['tick']; if (!function_exists($fn) || !tnd_pull_due($key) || !tnd_try($key)) continue;
         try { $r = (string)$fn(); if ($r !== '') $out[] = $key . ': ' . $r; } catch (Throwable $e) { $out[] = $key . ': error'; }
     }
     // ترسيات العقود (جدول مستقل) تتحدّث يوميًا كمان
     if (function_exists('tnd_awards_tick')) { try { $r = tnd_awards_tick(); if ($r !== '') $out[] = $r; } catch (Throwable $e) { $out[] = 'awards: error'; } }
-    try { tnd_feed_export(true); } catch (Throwable $e) {}
+    if ($out) { try { tnd_feed_export(true); } catch (Throwable $e) {} }
+    } finally { ai_unlock('tnd_src', 0); }
     return $out;
+}
+
+/** عمود التفاصيل يُفحص مرة واحدة، لا بأمر ALTER يحجز الجدول مع كل فتح */
+function tnd_detail_col(): void
+{
+    if ((string)setting('tenders_detail_col', '') === '1') return;
+    if (!db()->query("SHOW COLUMNS FROM tenders LIKE 'detail'")->fetch()) { try { db()->exec('ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL'); } catch (Throwable $e) {} }
+    save_setting('tenders_detail_col', '1');
 }
 
 /** ملف المنافسات الحقيقية (للقراءة بس) اللي الديمو بيعرضه. الديمو ما عندوش أي وصول لقاعدة الإنتاج، ده الجسر الوحيد. */
@@ -1389,8 +1457,7 @@ function tnd_feed_export(bool $force = false): void
     if (defined('DEMO_MODE') && DEMO_MODE) return;
     $f = tnd_feed_file();
     if (!$force && is_file($f) && filemtime($f) > time() - 1800) return;
-    $pdo = db();
-    try { $pdo->exec("ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL"); } catch (Throwable $e) {}
+    $pdo = db(); tnd_detail_col();
     $t = $pdo->query("SELECT src, ext_id, ref, id_str, name, agency, branch, type, activity, booklet, published_at, inquiry_at, deadline, first_seen, last_seen, region, country, url, detail FROM tenders WHERE deadline >= NOW() - INTERVAL 7 DAY ORDER BY deadline LIMIT 6000")->fetchAll(PDO::FETCH_ASSOC);
     $a = [];
     try { tnd_awards_ensure(); $a = $pdo->query("SELECT src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, url, detail FROM gcc_awards WHERE hidden = 0 ORDER BY COALESCE(awarded_at, published_at) DESC LIMIT 3000")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) {}
@@ -1403,8 +1470,7 @@ function tnd_feed_export(bool $force = false): void
 /** تفاصيل منافسة كاملة من صفحة مصدرها (تتخزن أول مرة). بيرجّع ['facts'=>[[k,v]],'story'=>[[h|p, text]],'sources'=>[[name,url]]]. */
 function tnd_detail(int $id, bool $fresh = true): array
 {
-    $pdo = db();
-    try { $pdo->exec("ALTER TABLE tenders ADD COLUMN detail MEDIUMTEXT NULL"); } catch (Throwable $e) {}
+    $pdo = db(); tnd_detail_col();
     $st = $pdo->prepare('SELECT * FROM tenders WHERE id=?'); $st->execute([$id]); $t = $st->fetch();
     if (!$t) return [];
     $old = !empty($t['detail']) ? json_decode((string)$t['detail'], true) : null; $old = is_array($old) ? $old : null;
@@ -1420,7 +1486,7 @@ function tnd_detail(int $id, bool $fresh = true): array
         }
     }
     if ($old !== null) return $old;
-    $url = tnd_url($t); $d = [];
+    $url = tnd_src_url($t); $d = [];
     $clean = fn($s) => trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$s), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
     if (preg_match('#gcctendernews\.com/ar/(opportunities/[a-z0-9\-]+)/#', $url, $m)) {
         $h = tnd_gcc_req($m[1], 1);

@@ -175,7 +175,7 @@ function wf_simple(?array $wf): ?array
     return ['name' => (string)($wf['name'] ?? ''), 'acc' => acr_item_acc($wf), 'kw' => implode(', ', array_map('strval', (array)($t['keywords'] ?? []))), 'match' => ($t['matchType'] ?? '') === 'exact' ? 'exact' : 'contains', 'text' => $m['text']];
 }
 
-render(t('الردود التلقائية'), 'workflows', function () use ($z, $list, $cms, $wf, $runs, $runsErr, $accounts, $isNew, $viewId, $apiErrors, $missing, $copy) {
+render(t('المحادثات التلقائية'), 'workflows', function () use ($z, $list, $cms, $wf, $runs, $runsErr, $accounts, $isNew, $viewId, $apiErrors, $missing, $copy) {
     if (!$z) { no_api_box(); return; }
     $rows = array_merge(array_map(function ($w) use ($viewId) { return au_row_flow((array)$w, $viewId); }, $list), array_map(function ($i) { return au_row_rule((array)$i); }, $cms));
     $total = count($rows); $c = array_count_values(array_column($rows, 'st')) + ['active' => 0, 'paused' => 0, 'draft' => 0]; $msg = array_count_values(array_column($rows, 'kind'))['msg'] ?? 0;
@@ -197,7 +197,7 @@ render(t('الردود التلقائية'), 'workflows', function () use ($z, $
     <div class="au-grid" id="wf">
       <!-- القائمة -->
       <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $open ? 'hidden lg:flex' : 'flex' ?>">
-        <div class="flex items-center gap-2 px-4 h-12 border-b border-ink-200 shrink-0"><h2 class="text-sm font-semibold text-ink-900"><?= e(t('الردود التلقائية')) ?></h2><span class="text-xs text-ink-500 tabular-nums" id="au-vis" dir="ltr" aria-live="polite"></span></div>
+        <div class="flex items-center gap-2 px-4 h-12 border-b border-ink-200 shrink-0"><h2 class="text-sm font-semibold text-ink-900"><?= e(t('المحادثات التلقائية')) ?></h2><span class="text-xs text-ink-500 tabular-nums" id="au-vis" dir="ltr" aria-live="polite"></span></div>
         <div class="flex-1 min-h-0 overflow-y-auto">
           <?php if (!$rows && !$apiErrors): ?><div class="p-4"><?= au_state('chat', t('لا توجد محادثات تلقائية بعد'), t('مثال: عندما يرسل العميل كلمة «مرحبًا»، يصله رد ترحيب تلقائي.'), $isNew ? '' : $newBtn) ?></div><?php endif; ?>
           <?php foreach ($rows as $r) echo au_row_html($r); ?>

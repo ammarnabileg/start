@@ -51,11 +51,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send'
 $q = is_string($_GET['q'] ?? '') ? trim((string)($_GET['q'] ?? '')) : '';
 $onlyUnread = !empty($_GET['u']);
 if ($line) {
-    $raw = uc_wa_chats($line, $q); $jidOf = []; foreach ($raw as $rc) $jidOf[$rc['phone']] = $rc['jid'];
-    if ($phone !== '' && !isset($jidOf[$phone])) foreach (uc_wa_chats($line) as $rc) $jidOf[$rc['phone']] = $rc['jid'];
+    $raw = uc_wa_chats($line, $q); $jidOf = []; foreach ($raw as $rc) $jidOf[$rc['phone']] = $rc['jids'];
+    if ($phone !== '' && !isset($jidOf[$phone])) foreach (uc_wa_chats($line) as $rc) $jidOf[$rc['phone']] = $rc['jids'];
     $convs = array_map(function ($c) { return ['phone' => $c['phone'], 'name' => $c['name'], 'body' => $c['body'], 'role' => $c['fromMe'] ? 'staff' : 'user', 'failed' => 0, 'wss' => '', 'created_at' => date('Y-m-d H:i:s', $c['ts']), 'unread' => $c['unread']]; }, $raw);
     if ($onlyUnread) $convs = array_values(array_filter($convs, function ($c) { return $c['unread'] > 0; }));
-    $thread = $phone !== '' ? array_map(function ($m) { return $m + ['failed' => 0, 'created_at' => date('Y-m-d H:i:s', $m['ts'] ?: time())]; }, uc_wa_messages($line, $jidOf[$phone] ?? $phone)) : [];
+    $thread = $phone !== '' ? array_map(function ($m) { return $m + ['failed' => 0, 'created_at' => date('Y-m-d H:i:s', $m['ts'] ?: time())]; }, uc_wa_messages_all($line, $jidOf[$phone] ?? [$phone])) : [];
 } else {
 $convs = wa_agent_convs($q, $onlyUnread);
 $thread = $phone !== '' ? wa_agent_thread($phone) : [];

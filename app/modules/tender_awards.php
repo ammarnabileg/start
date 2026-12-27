@@ -225,7 +225,7 @@ function taw_ingest_award(array $t, array $award): int
         'referenceNumber' => (string)($t['ref'] ?? ''), 'tenderName' => (string)($t['name'] ?? ''),
         'agencyName' => (string)($t['agency'] ?? ''), 'branchName' => (string)($t['branch'] ?? ''),
         'tenderActivityName' => (string)($t['activity'] ?? ''), 'tenderTypeName' => (string)($t['type'] ?? ''),
-        'url' => function_exists('tnd_url') ? tnd_url($t) : '', 'publishedAt' => (string)($t['published_at'] ?? ''),
+        'url' => function_exists('tnd_src_url') ? tnd_src_url($t) : '', 'publishedAt' => (string)($t['published_at'] ?? ''),
         'supplier' => (string)$award['winner'], 'awardedValue' => (float)$award['award'],
         'bidders' => array_map(function ($b) { return ['supplier' => $b['s'], 'offerValue' => $b['v'], 'technicalResult' => $b['r']]; }, (array)$award['bidders']),
     ];
