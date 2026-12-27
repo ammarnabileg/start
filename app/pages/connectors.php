@@ -240,42 +240,84 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         $registryS = []; foreach ($ordK as $k0) $registryS[$k0] = $registry[$k0];
         $nice = 'connector_when';
         ?>
+      <?php $waC = wa_agent_cfg(); $waLinks = wa_agent_links_ws((int)ws('id')); $waCode = $_SESSION['wa_agent_code'] ?? ''; unset($_SESSION['wa_agent_code']);
+        $waDef = ['name' => t('AIPush على واتساب'), 'ic' => 'whatsapp', 'color' => '#25D366', 'logo' => 'W', 'category' => 'social', 'description' => t('اسأل وكيل AIPush عن أرقامك وأنشئ المنشورات وتابع العملاء، بالنص أو بالصوت.')];
+        $stOf['wa-agent'] = $waLinks ? 'ok' : 'off'; $stN[$stOf['wa-agent']]++; $cards = ['wa-agent' => $waDef] + $registryS; $nl = count($waLinks);
+        $stL = ['ok' => t('متصل'), 'err' => t('يحتاج مراجعة'), 'paused' => t('متوقف يدويًّا'), 'off' => t('غير متصل')];
+        $q = function ($d) use ($cats) { return e(mb_strtolower($d['name'] . ' ' . $d['description'] . ' ' . ($cats[$d['category'] ?? ''] ?? '') . ' ' . implode(' ', $d['uses'] ?? []))); };
+        $isAiK = ai_provider_keys(); $aiOn = (bool)array_filter($isAiK, function ($k) use ($stOf) { return ($stOf[$k] ?? '') === 'ok'; });
+        $base = [['zernio', t('حسابات التواصل'), t('للنشر والرد على الرسائل'), ($stOf['zernio'] ?? '') === 'ok'], ['openrouter', t('الذكاء الاصطناعي'), t('للكتابة والردود والتحليل'), $aiOn], ['apollo', t('بيانات العملاء'), t('للبحث عن الشركات وأرقامها'), ($stOf['apollo'] ?? '') === 'ok'], ['wa-agent', t('واتساب'), t('لتدير عملك من هاتفك'), (bool)$waLinks]];
+        $bn = count(array_filter($base, function ($x) { return $x[3]; })); $errs = array_filter($cards, function ($k) use ($stOf) { return $stOf[$k] === 'err'; }, ARRAY_FILTER_USE_KEY); ?>
       <div class="ui-head">
         <p><?= e(t('اربط خدماتك بالمنصة من مكان واحد. المفاتيح تُخزَّن مشفّرة، ويُختبر كل اتصال تلقائيًا.')) ?></p>
         <a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="btn-ghost"><?= ai_icon('spark', 'w-4 h-4') ?> <?= e(t('إعدادات الذكاء الاصطناعي')) ?></a>
       </div>
-      <div class="ui-kpis" role="group" aria-label="<?= e(t('تصفية حسب الحالة')) ?>">
-        <button type="button" class="ui-kpi" aria-pressed="false" data-kst="ok"><span><?= e(t('تعمل')) ?></span><b><?= $stN['ok'] ?></b></button>
-        <button type="button" class="ui-kpi<?= $stN['err'] ? ' ix-bad' : '' ?>" aria-pressed="false" data-kst="err"><span><?= e(t('تحتاج انتباهًا')) ?></span><b><?= $stN['err'] ?></b></button>
-        <button type="button" class="ui-kpi" aria-pressed="false" data-kst="paused" title="<?= e(t('اتصال محفوظ لكنه موقوف يدويًّا، ولا يُستخدم حتى تعيد تشغيله من «إدارة».')) ?>"><span><?= e(t('متوقفة')) ?></span><b><?= $stN['paused'] ?></b></button>
-        <button type="button" class="ui-kpi" aria-pressed="false" data-kst="off"><span><?= e(t('غير مربوطة')) ?></span><b><?= $stN['off'] ?></b></button>
+
+      <?php foreach ($errs as $k => $d): ?>
+      <div class="cnx-err" role="alert"><?= connector_logo($d, 'w-9 h-9 text-xs') ?><div><b><?= e(t('%s يحتاج مراجعة', $d['name'])) ?></b><span><bdi><?= e(mb_strimwidth($stErr[$k], 0, 160, '…')) ?></bdi></span></div><button type="button" class="btn-ghost" data-open="<?= e($k) ?>"><?= e(t('إصلاح')) ?></button></div>
+      <?php endforeach; ?>
+
+      <?php if ($bn < count($base)): ?>
+      <section class="cnx-base" aria-labelledby="cnx-bh">
+        <header><div><h2 id="cnx-bh"><?= e(t('أكمل الأساسيات')) ?></h2><p><?= e(t('أربع خدمات تشغّل معظم مزايا المنصة.')) ?></p></div><span><?= e(t('%s من %s', $bn, count($base))) ?></span></header>
+        <div class="cnx-bar" role="progressbar" aria-valuemin="0" aria-valuemax="<?= count($base) ?>" aria-valuenow="<?= $bn ?>" aria-labelledby="cnx-bh"><i style="width:<?= round($bn / count($base) * 100) ?>%"></i></div>
+        <div class="cnx-steps"><?php foreach ($base as [$k, $l, $w, $done]): ?><button type="button" data-open="<?= e($k) ?>" class="<?= $done ? 'done' : '' ?>"><i><?= $done ? ui_icon('check', 'w-3.5 h-3.5') : ui_icon('plus', 'w-3.5 h-3.5') ?></i><span><b><?= e($l) ?></b><small><?= e($done ? t('مربوط') : $w) ?></small></span></button><?php endforeach; ?></div>
+      </section>
+      <?php endif; ?>
+
+      <div class="cnx" data-pane="services">
+        <nav class="cnx-side" aria-label="<?= e(t('تصنيفات الخدمات')) ?>"><b><?= e(t('التصنيفات')) ?></b><div id="intg-cats">
+          <button type="button" class="on" aria-pressed="true" data-cat=""><?= e(t('كل الخدمات')) ?><span><?= count($cards) ?></span></button>
+          <?php foreach ($cats as $ck => $cl): $n = count(array_filter($cards, function ($d) use ($ck) { return ($d['category'] ?? '') === $ck; })); if (!$n) continue; ?>
+            <button type="button" aria-pressed="false" data-cat="<?= e($ck) ?>"><?= e($cl) ?><span><?= $n ?></span></button>
+          <?php endforeach; ?></div></nav>
+        <div class="cnx-main">
+          <div class="cnx-tools">
+            <div class="cnx-q"><?= ui_icon('search', 'w-4 h-4') ?><input id="intg-q" type="search" aria-label="<?= e(t('ابحث عن خدمة...')) ?>" class="input" placeholder="<?= e(t('ابحث باسم الخدمة أو بما تريد فعله…')) ?>"></div>
+            <div class="cnx-seg" role="group" aria-label="<?= e(t('تصفية حسب الحالة')) ?>">
+              <button type="button" class="on" aria-pressed="true" data-kst=""><?= e(t('الكل')) ?></button>
+              <?php foreach (['ok' => t('تعمل'), 'err' => t('تحتاج انتباهًا'), 'paused' => t('متوقفة'), 'off' => t('غير مربوطة')] as $k => $l): ?><button type="button" aria-pressed="false" data-kst="<?= $k ?>" class="k-<?= $k ?>"<?= !$stN[$k] && $k !== 'ok' && $k !== 'off' ? ' hidden' : '' ?>><?= e($l) ?><b><?= $stN[$k] ?></b></button><?php endforeach; ?>
+            </div>
+          </div>
+          <div id="intg-grid">
+            <?php $on = array_filter($cards, function ($k) use ($stOf) { return $stOf[$k] !== 'off'; }, ARRAY_FILTER_USE_KEY); if ($on): ?>
+            <section class="cnx-sec"><h2><?= e(t('خدماتك المربوطة')) ?></h2><div class="cnx-rows">
+              <?php foreach ($on as $k => $d): $cs = $all[$k] ?? []; $act = array_values(array_filter($cs, function ($c) { return empty($c['settings']['disabled']); })); $isPrimary = $primaryId && in_array($primaryId, array_map(function ($c) { return (int)$c['id']; }, $act), true);
+                $chk = max(array_merge([''], array_map(function ($c) { return (string)($c['checked_at'] ?? ''); }, $act))); $lbs = array_filter(array_map(function ($c) { return trim((string)$c['label']); }, $cs), function ($x) use ($k, $d) { return $x !== '' && !in_array(mb_strtolower($x), [mb_strtolower($k), mb_strtolower($d['name'])], true); });
+                $sub = $k === 'wa-agent' ? ($nl === 1 ? t('رقم واحد مربوط') : ($nl === 2 ? t('رقمان مربوطان') : t('%s أرقام مربوطة', $nl))) : ($stOf[$k] === 'err' ? $stErr[$k] : ($lbs ? implode('، ', array_slice($lbs, 0, 3)) . (count($lbs) > 3 ? ' +' . (count($lbs) - 3) : '') : ($k === 'zernio' && $act ? t('%s حساب مربوط', (int)($details[(int)$act[0]['id']]['accounts'] ?? 0)) : (string)($act[0]['info'] ?? '')))); ?>
+              <button type="button" data-open="<?= e($k) ?>" aria-haspopup="dialog" data-cat="<?= e($d['category'] ?? '') ?>" data-st="<?= $stOf[$k] ?>" data-q="<?= $q($d) ?>" class="intg-card cnx-row">
+                <?= connector_logo($d, 'w-11 h-11 text-base') ?>
+                <span class="cnx-t"><b><?= e($d['name']) ?><?php if ($isPrimary): ?><i title="<?= e(t('المزود الأساسي للمساعد')) ?>"><?= e(t('أساسي')) ?></i><?php endif; ?><?php if (count($cs) > 1): ?><i><?= e(t('%s اتصالات', count($cs))) ?></i><?php endif; ?></b><small><bdi><?= e(mb_strimwidth($sub !== '' ? $sub : $d['description'], 0, 110, '…')) ?></bdi></small></span>
+                <span class="cnx-s <?= $stOf[$k] ?>" data-cs><?= e($stL[$stOf[$k]]) ?></span>
+                <span class="cnx-at"><?= $chk !== '' ? e(t('آخر فحص: %s', $nice($chk))) : '' ?></span>
+                <span class="intg-go"><?= e(t('إدارة')) ?></span>
+              </button>
+              <?php endforeach; ?></div></section>
+            <?php endif; ?>
+            <?php $off = array_filter($cards, function ($k) use ($stOf) { return $stOf[$k] === 'off'; }, ARRAY_FILTER_USE_KEY); if ($off): $co = array_flip(array_keys($cats)); uasort($off, function ($a, $b) use ($co) { return ($co[$a['category'] ?? ''] ?? 99) <=> ($co[$b['category'] ?? ''] ?? 99); }); ?>
+            <section class="cnx-sec"><h2><?= e(t('خدمات يمكنك ربطها')) ?></h2><div class="cnx-grid">
+              <?php foreach ($off as $k => $d): ?>
+              <button type="button" data-open="<?= e($k) ?>" aria-haspopup="dialog" data-cat="<?= e($d['category'] ?? '') ?>" data-st="off" data-q="<?= $q($d) ?>" class="intg-card cnx-card">
+                <span class="cnx-ch"><?= connector_logo($d, 'w-11 h-11 text-base') ?><span><b><?= e($d['name']) ?></b><i><?= e($cats[$d['category'] ?? ''] ?? '') ?></i></span></span>
+                <small><?= e($d['description']) ?></small>
+                <span class="intg-go"><?= e(t('ربط')) ?></span>
+              </button>
+              <?php endforeach; ?></div></section>
+            <?php endif; ?>
+          </div>
+          <div id="intg-empty" class="hidden" role="status"><?= ui_empty(t('لا توجد خدمات مطابقة.'), t('غيّر كلمة البحث أو أزل التصفية.'), 'search', '<button type="button" class="btn-ghost" data-clear>' . e(t('عرض كل الخدمات')) . '</button>') ?></div>
+        </div>
       </div>
 
-      <div data-pane="services" class="space-y-6">
-      <!-- البحث والفلاتر -->
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="relative flex-1 min-w-[220px] max-w-md">
-          <svg class="w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-          <input id="intg-q" type="search" aria-label="<?= e(t('ابحث عن خدمة...')) ?>" class="input !mt-0 ps-10" placeholder="<?= e(t('ابحث عن خدمة...')) ?>">
-        </div>
-        <div class="flex gap-2 overflow-x-auto" id="intg-cats">
-          <button type="button" class="chip on" aria-pressed="true" data-cat=""><?= e(t('الكل')) ?> <span class="text-ink-400"><?= count($registry) ?></span></button>
-          <?php foreach ($cats as $ck => $cl): $n = count(array_filter($registry, function ($d) use ($ck) { return ($d['category'] ?? '') === $ck; })); if (!$n) continue; ?>
-            <button type="button" class="chip" aria-pressed="false" data-cat="<?= e($ck) ?>"><?= e($cl) ?> <span class="text-ink-400"><?= $n ?></span></button>
-          <?php endforeach; ?>
-        </div>
-      </div>
+    </div>
 
-      <!-- وكيل AIPush على واتساب -->
-      <?php $waC = wa_agent_cfg(); $waLinks = wa_agent_links_ws((int)ws('id')); $waCode = $_SESSION['wa_agent_code'] ?? ''; unset($_SESSION['wa_agent_code']); ?>
-      <details id="wa-agent" class="wag"<?= !$waLinks || $waCode !== '' || !wa_agent_ready() ? ' open' : '' ?>>
-        <summary class="wag-h">
-          <span class="wag-ic"><?= ui_icon('chat', 'w-6 h-6') ?></span>
-          <div class="flex-1 min-w-0"><h2><?= e(t('AIPush على واتساب')) ?></h2>
-            <p><?= e(t('تحدّث مع وكيل AIPush من واتساب بالنص أو بالرسائل الصوتية: اسأل عن أرقامك، وأنشئ منشورات، وتابع العملاء والمنافسات.')) ?></p></div>
-          <?php if ($waLinks): $nl = count($waLinks); ?><span class="wag-on"><?= e($nl === 1 ? t('رقم واحد مربوط') : ($nl === 2 ? t('رقمان مربوطان') : t('%s أرقام مربوطة', $nl))) ?></span><?php endif; ?>
-          <?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 wag-chev') ?>
-        </summary>
+    <!-- اللوحة الجانبية -->
+    <div id="intg-overlay" class="fixed inset-0 z-[55] bg-ink-900/40 backdrop-blur-[2px] opacity-0 pointer-events-none transition-opacity duration-200"></div>
+    <aside id="drawer-wa-agent" data-drawer="wa-agent" role="dialog" aria-modal="true" aria-labelledby="dh-wa-agent" tabindex="-1" inert
+      class="intg-drawer fixed top-0 bottom-0 end-0 z-[60] w-full max-w-lg bg-white border-s border-ink-200 flex flex-col translate-x-full rtl:-translate-x-full transition-transform duration-300 ease-out">
+      <div class="p-5 border-b border-ink-200 flex items-start gap-3.5"><?= connector_logo($waDef) ?><div class="flex-1 min-w-0"><h3 id="dh-wa-agent" class="font-semibold text-lg text-ink-900"><?= e($waDef['name']) ?></h3><p class="text-sm text-ink-500"><?= e($waDef['description']) ?></p></div>
+        <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+      <div class="flex-1 overflow-y-auto p-5 space-y-4 wag-dr">
         <?php if (!wa_agent_ready()): ?>
           <p class="wag-note"><?= e(t('لم يُضبط رقم واتساب الدعم بعد في إعدادات المنصة.')) ?></p>
         <?php elseif ($waCode !== ''): ?>
@@ -286,7 +328,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <a class="btn-primary" target="_blank" rel="noopener" href="https://wa.me/<?= e($waC['number']) ?>?text=<?= rawurlencode($waCode) ?>"><?= e(t('افتح واتساب وأرسل الكود')) ?></a>
           </div>
         <?php else: ?>
-          <form method="post" class="wag-form">
+          <form method="post" class="wag-form" data-no-ajax>
             <?= csrf_field() ?><input type="hidden" name="action" value="wa_code">
             <span class="label"><?= e(t('صلاحية الرقم الجديد: ما الذي يستطيع الوكيل فعله؟')) ?></span>
             <div class="wag-sc">
@@ -309,42 +351,8 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
           </div>
         <?php endif; ?>
         <p class="wag-tip"><?= e(t('من المحادثة نفسها: «شركاتي» لعرض الشركات المربوطة، و«شركة 2» للتبديل، و«إلغاء الربط» لفصل الشركة الحالية.')) ?></p>
-      </details>
-
-      <!-- الكروت -->
-      <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4" id="intg-grid">
-        <?php foreach ($registryS as $key => $def): $conns = $all[$key]; $active = array_filter($conns, function ($c) { return empty($c['settings']['disabled']); }); $err = false; foreach ($active as $c) if (!empty($details[(int)$c['id']]['error'])) $err = true; $isPrimary = $primaryId && in_array($primaryId, array_map(function ($c) { return (int)$c['id']; }, $active), true); ?>
-          <button type="button" data-open="<?= e($key) ?>" aria-haspopup="dialog" data-cat="<?= e($def['category'] ?? '') ?>" data-st="<?= $stOf[$key] ?>" data-q="<?= e(mb_strtolower($def['name'] . ' ' . $def['description'] . ' ' . ($cats[$def['category'] ?? ''] ?? ''))) ?>"
-            class="intg-card group card p-5 text-start transition duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-ink-900/5 hover:border-brand-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20 relative">
-            <div class="flex items-start gap-3.5">
-              <?= connector_logo($def) ?>
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <b class="text-ink-900 intg-nm" dir="auto"><?= e($def['name']) ?></b>
-                  <?php if ($isPrimary): ?><span class="badge !bg-brand-50 !text-brand-700" title="<?= e(t('المزود الأساسي للمساعد')) ?>">★ <?= e(t('أساسي')) ?></span><?php endif; ?>
-                </div>
-                <div class="text-xs text-ink-400 mt-0.5"><?= e($cats[$def['category'] ?? ''] ?? '') ?></div>
-              </div>
-              <svg class="w-5 h-5 text-ink-300 group-hover:text-brand-600 transition rtl:rotate-180 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
-            </div>
-            <p class="text-sm text-ink-500 mt-3 line-clamp-2 min-h-[2.5rem]"><?= e($def['description']) ?></p>
-            <div class="mt-4 pt-3 border-t border-ink-100 flex items-center justify-between text-xs">
-              <?php if ($conns && !$active): ?><span class="inline-flex items-center gap-1.5 text-amber-700" title="<?= e(t('اتصال محفوظ لكنه موقوف يدويًّا، ولا يُستخدم حتى تعيد تشغيله من «إدارة».')) ?>"><span class="w-2 h-2 rounded-full bg-amber-500"></span><?= e(t('متوقف يدويًّا')) ?></span>
-              <?php elseif ($err): ?><span class="inline-flex items-center gap-1.5 text-red-600 min-w-0" title="<?= e($stErr[$key]) ?>"><span class="w-2 h-2 rounded-full bg-red-500 shrink-0"></span><span class="truncate"><?= e(t('يحتاج مراجعة')) ?><?= $stErr[$key] !== '' ? ': ' . e(mb_strimwidth($stErr[$key], 0, 46, '…')) : '' ?></span></span>
-              <?php elseif ($conns): ?><span class="text-lime-700"><?= $ok(count($conns) > 1 ? t('%s اتصال', count($conns)) : t('متصل')) ?></span>
-              <?php else: ?><span class="text-ink-400"><?= e(t('غير متصل')) ?></span><?php endif; ?>
-              <span class="intg-go <?= $conns ? '' : 'pri' ?>"><?= $conns ? e(t('إدارة')) : e(t('ربط')) ?></span>
-            </div>
-          </button>
-        <?php endforeach; ?>
       </div>
-      <div id="intg-empty" class="hidden" role="status"><?= ui_empty(t('لا توجد خدمات مطابقة.'), t('غيّر كلمة البحث أو أزل التصفية.'), 'search', '<button type="button" class="btn-ghost" data-clear>' . e(t('عرض كل الخدمات')) . '</button>') ?></div>
-      </div>
-
-    </div>
-
-    <!-- اللوحة الجانبية -->
-    <div id="intg-overlay" class="fixed inset-0 z-[55] bg-ink-900/40 backdrop-blur-[2px] opacity-0 pointer-events-none transition-opacity duration-200"></div>
+    </aside>
     <?php foreach ($registry as $key => $def): $conns = $all[$key]; $locked = !empty($def['owner_only']) && !is_ws_owner(); ?>
     <aside id="drawer-<?= e($key) ?>" data-drawer="<?= e($key) ?>" role="dialog" aria-modal="true" aria-labelledby="dh-<?= e($key) ?>" tabindex="-1" inert
       class="intg-drawer fixed top-0 bottom-0 end-0 z-[60] w-full max-w-lg bg-white border-s border-ink-200 flex flex-col translate-x-full rtl:-translate-x-full transition-transform duration-300 ease-out">
@@ -357,6 +365,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="flex-1 overflow-y-auto p-5 space-y-4">
+        <?php if (!$conns && !empty($def['uses'])): ?><div class="cnx-uses"><b><?= e(t('ما الذي يعمل بعد الربط؟')) ?></b><ul><?php foreach ($def['uses'] as $u): ?><li><?= ui_icon('check', 'w-3.5 h-3.5') ?><?= e($u) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
         <?php foreach ($conns as $i => $c): $d = $details[(int)$c['id']] ?? ['profiles' => [], 'accounts' => null, 'error' => null]; $isAi = !empty($def['ai_models']); ?>
           <div class="rounded-2xl border border-ink-200 p-4 space-y-4">
             <div class="flex items-start gap-3">
@@ -536,15 +545,16 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
           
           c.classList.toggle('hidden', !show); if (show) n++;
         });
+        grid.querySelectorAll('.cnx-sec').forEach(function (x) { x.hidden = !x.querySelector('.intg-card:not(.hidden)'); });
         document.getElementById('intg-empty').classList.toggle('hidden', n > 0);
       }
       q.addEventListener('input', filter);
-      document.querySelectorAll('[data-kst]').forEach(function (k) { k.addEventListener('click', function () { st = st === k.dataset.kst ? '' : k.dataset.kst; document.querySelectorAll('[data-kst]').forEach(function (x) { x.classList.toggle('on', x.dataset.kst === st); x.setAttribute('aria-pressed', String(x.dataset.kst === st)); }); filter(); }); });
-      document.querySelector('[data-clear]').addEventListener('click', function () { q.value = ''; cat = ''; st = ''; document.querySelectorAll('[data-kst],#intg-cats .chip').forEach(function (x) { var on = x.dataset.cat === ''; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }); filter(); q.focus(); });
+      function mark(sel, v, at) { document.querySelectorAll(sel).forEach(function (x) { var on = x.dataset[at] === v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }); }
+      document.querySelectorAll('[data-kst]').forEach(function (k) { k.addEventListener('click', function () { st = k.dataset.kst; mark('[data-kst]', st, 'kst'); filter(); }); });
+      document.querySelector('[data-clear]').addEventListener('click', function () { q.value = ''; cat = ''; st = ''; mark('[data-kst]', '', 'kst'); mark('#intg-cats [data-cat]', '', 'cat'); filter(); q.focus(); });
       (function () { var fab = document.querySelector('button.fixed.bottom-5.end-5.rounded-full'); if (!fab || window.matchMedia('(min-width:1024px)').matches) return; var y = window.scrollY, tm; fab.style.transition = 'transform .2s,opacity .2s';
         window.addEventListener('scroll', function () { var n = window.scrollY, down = n > y + 6 && n > 200; if (down || n < y - 6) { fab.style.transform = down ? 'translateY(90px)' : ''; fab.style.opacity = down ? '0' : ''; } y = n; clearTimeout(tm); tm = setTimeout(function () { fab.style.transform = ''; fab.style.opacity = ''; }, 1400); }, { passive: true }); })();
-      document.querySelectorAll('#intg-cats [data-cat]').forEach(function (b) { b.addEventListener('click', function () {
-        cat = b.dataset.cat; document.querySelectorAll('#intg-cats .chip').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); filter(); }); });
+      document.querySelectorAll('#intg-cats [data-cat]').forEach(function (b) { b.addEventListener('click', function () { cat = b.dataset.cat; mark('#intg-cats [data-cat]', cat, 'cat'); filter(); }); });
 
       var cur = null, back = null;
       function open(key, push) {
@@ -561,7 +571,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         ov.classList.add('opacity-0', 'pointer-events-none'); document.body.style.overflow = '';
         if (!keepHash) history.replaceState(null, '', location.pathname + location.search);
       }
-      grid.addEventListener('click', function (e) { var b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
+      document.getElementById('intg').addEventListener('click', function (e) { var b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
       ov.addEventListener('click', function () { close(); });
       document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { close(); }); });
       document.addEventListener('keydown', function (e) {
@@ -583,13 +593,17 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
     <script>
     // اختبار الاتصال تلقائيًا: كل اتصال لم يُفحص منذ 30 دقيقة يُختبر عند فتح الصفحة (واحدًا بعد واحد)
     (function () {
-      var L = <?= json_encode(['ing' => t('جارٍ اختبار الاتصال…'), 'ok' => t('يعمل'), 'bad' => t('الاختبار فشل: %s'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'at' => t('آخر فحص: %s')], JSON_UNESCAPED_UNICODE) ?>;
+      var L = <?= json_encode(['con' => t('متصل'), 'rev' => t('يحتاج مراجعة'), 'ing' => t('جارٍ اختبار الاتصال…'), 'ok' => t('يعمل'), 'bad' => t('الاختبار فشل: %s'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'at' => t('آخر فحص: %s')], JSON_UNESCAPED_UNICODE) ?>;
       function run(f, force) {
         var id = f.dataset.autotest, st = document.querySelector('[data-ct-st="' + id + '"]'), at = document.querySelector('[data-ct-at="' + id + '"]'), old = st ? st.innerHTML : '', cls0 = st ? st.className : '';
         if (st) { st.className = 'text-xs mt-1 text-ink-500'; st.textContent = '⟳ ' + L.ing; }
         var fd = new FormData(f); fd.append('ajax', '1');
         return fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
           if (st) { if (j.ok) { st.className = 'text-xs mt-1 text-lime-700'; st.textContent = '✓ ' + (j.info || L.ok); } else { st.className = 'text-xs mt-1 text-red-600'; st.textContent = '✕ ' + L.bad.replace('%s', function () { return j.error || ''; }); } }
+          /* حالة الصف في القائمة تتبع نتيجة الاختبار دون إعادة تحميل */
+          var row = document.querySelector('.cnx-row[data-open="' + f.elements.provider.value + '"]'), cs = row && row.querySelector('[data-cs]');
+          if (cs && !j.ok) { cs.className = 'cnx-s err'; cs.textContent = L.rev; row.dataset.st = 'err'; } else if (cs && j.ok && row.dataset.st === 'err' && document.querySelectorAll('[data-drawer="' + f.elements.provider.value + '"] form[data-autotest]').length === 1) { cs.className = 'cnx-s ok'; cs.textContent = L.con; row.dataset.st = 'ok'; }
+          if (cs) ['ok', 'err'].forEach(function (k) { var b = document.querySelector('[data-kst=' + k + ']'), n = document.querySelectorAll('.intg-card[data-st=' + k + ']').length; b.querySelector('b').textContent = n; if (k === 'err') b.hidden = !n; });
           if (at && j.at) at.textContent = L.at.replace('%s', function () { return j.at; }); f.dataset.age = 0;
         }).catch(function () { if (!st) return; if (force) { st.className = 'text-xs mt-1 text-red-600'; st.textContent = '✕ ' + L.net; } else { st.className = cls0; st.innerHTML = old; } });
       }
