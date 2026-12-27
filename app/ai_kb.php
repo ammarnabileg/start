@@ -699,6 +699,8 @@ function kb_decide(int $wid, string $message, string $channel = 'message', strin
         . 'Hand off when ANY of these is true: ' . implode('; ', $trig) . ($trig ? '' : 'never') . '. Also hand off if answering would require facts not in the knowledge base.' . "\n"
         . 'If you answer: follow TONE, NEVER SAY and ANTI-HYPE rules, use only knowledge-base facts, keep it short' . ($channel === 'comment' ? ' and public-safe (no personal details; invite to DM for specifics)' : '') . '.' . "\n"
         . 'Return ONLY compact JSON: {"action":"reply"|"handoff","reply":"' . ($esc['message'] !== '' ? 'the reply text (empty string if handoff)' : 'the reply text (if handoff: one short polite line saying a team member will follow up)') . '","lang":"ISO 639-1 code of the language the customer writes in","reason":"max 6 words in ' . (lang() === 'ar' ? 'Arabic' : 'English') . '"}';
+    // لينكدإن وفيسبوك يرسلان المنشن اسمًا عاديًا بلا @: الاسم داخل التعليق شخص أُشير إليه، وليس كاتب التعليق
+    if ($channel === 'comment') $sys .= "\nTAGS (check this first): commenters often tag other people, and the tag arrives as a plain name without @. If the comment is only the name(s) of people or pages, or is addressed to a tagged person and not to the business (e.g. \"Omer Saidahmed\", \"Sara look at this\", \"محمد علي شوف ده\"), return {\"action\":\"skip\",\"reply\":\"\",\"reason\":\"...\"}. Never skip a question, request, complaint or opinion meant for the business, even when it is one word such as a product, a service or \"price\". A name inside the comment is never the commenter's own name: do not greet anyone by it.";
     if ($style !== '') $sys .= "\nREPLY STYLE: " . $style;
     // لغة العميل أولًا: آخر سطر في التعليمات = الأولوية الأعلى، وبيغلب لغة قاعدة المعرفة وإعداد «اللغة الافتراضية»
     $cl = function_exists('ai_text_lang') ? ai_text_lang($message) : '';
@@ -717,6 +719,7 @@ function kb_decide(int $wid, string $message, string $channel = 'message', strin
             if (preg_match('/"reply"\s*:\s*"((?:[^"\\\\]|\\\\.)*)"\s*[,}]/u', $raw, $mm)) { $t = json_decode('"' . $mm[1] . '"'); if (is_string($t) && trim($t) !== '' && !preg_match('/handoff/', $raw)) $d = ['action' => 'reply', 'reply' => $t, 'reason' => '', 'confidence' => 0.5]; }
         }
     }
+    if ($channel === 'comment' && ($d['action'] ?? '') === 'skip') return ['action' => 'reply', 'reply' => '', 'skip' => 1, 'reason' => trim((string)(is_scalar($d['reason'] ?? null) ? $d['reason'] : '')) ?: t('منشن لأشخاص فقط'), 'confidence' => 1, 'model' => $r['model'], 'cost' => $r['cost'] ?? null, 'look' => null, 'routed' => $route !== null, 'routeCost' => $route['cost'] ?? null];
     $d['action'] = ($d['action'] ?? '') === 'handoff' ? 'handoff' : 'reply';
     $ho = $d['action'] === 'handoff' && $esc['message'] !== '' ? kb_handoff_text($wid, $esc['message'], $message, $history, is_string($d['lang'] ?? null) ? $d['lang'] : '') : '';
     if ($ho !== '') $d['reply'] = $ho;

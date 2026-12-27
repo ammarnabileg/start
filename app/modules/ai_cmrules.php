@@ -133,6 +133,7 @@ function acr_ai_text(int $wid, array $cfg, string $tx, string $channel, string $
     $ctx = trim($ins) !== '' ? t('تعليمات صاحب الصفحة للرد: %s', trim($ins)) : '';
     $d = ai_decide($wid, $cfg, $tx, $channel, trim($ctx . "\n" . $hist));
     $x = trim((string)($d['reply'] ?? ''), " \n\"'«»");
+    if ($channel === 'comment' && ($d['src'] ?? '') === 'skip') return ['', false, (string)($d['reason'] ?? ''), true]; // منشن أو بلا نص: لا رد ولا تنبيه للفريق
     if (($d['action'] ?? '') === 'handoff' || $x === '') return ['', true, (string)($d['reason'] ?? '')];
     return [function_exists('ai_sign') ? ai_sign($cfg, $x) : $x, false, ''];
 }
@@ -197,18 +198,18 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
             $link = url('comments', ['post' => $pid]); $pmDone = !empty($done['pm:' . $cid]);
             try {
                 // النصوص أولًا، ثم الحجز، ثم الإرسال: انقطاع التشغيل بعد الحجز لا يكرر الرد
-                $hand = false; $why = '';
+                $hand = false; $why = ''; $tag = false;
                 if (($rule['mode'] ?? 'ai') === 'fixed') $rt = trim((string)($rule['reply'] ?? ''));
-                else [$rt, $hand, $why] = acr_ai_text($wid, $cfg, $tx, 'comment', (string)($rule['ins'] ?? ''));
+                else { $ar = acr_ai_text($wid, $cfg, $tx, 'comment', (string)($rule['ins'] ?? '')); [$rt, $hand, $why] = $ar; $tag = !empty($ar[3]); }
                 $dt = ''; $dmode = (string)($rule['dmode'] ?? 'none');
-                if (!$hand && !$pmDone && ip_automation_dm_platform((string)($rule['plat'] ?? ''))) {
+                if (!$hand && !$tag && !$pmDone && ip_automation_dm_platform((string)($rule['plat'] ?? ''))) {
                     if ($dmode === 'fixed') $dt = trim((string)($rule['dtext'] ?? ''));
                     elseif ($dmode === 'ai' && $aiOk) $dt = acr_ai_text($wid, $cfg, $tx, 'message', (string)($rule['dins'] ?? ''))[0];
                 }
                 $done[$k] = 1; $save();
                 if ($hand || ($rt === '' && $dt === '' && !$pmDone)) {
                     if ($hand) acr_handoff($wid, $rule, $who, $tx, $why, $link);
-                    acr_note($wid, $rid, $who, $contact, $tx, $hand ? $why : '', $hand ? 'handoff' : 'skipped'); continue;
+                    acr_note($wid, $rid, $who, $contact, $tx, $hand || $tag ? $why : '', $hand ? 'handoff' : 'skipped'); continue;
                 }
                 if ($dt !== '') {
                     try { ip_private_reply($z, $pid, $cid, $acc, $dt); $done['pm:' . $cid] = 1; $pmDone = true; acr_note($wid, $rid, $who, $contact, $tx, $dt, 'dm_sent', ['ds' => 1] + ($rt === '' ? ['n' => 1] : [])); }
