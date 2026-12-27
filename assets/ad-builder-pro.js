@@ -19,7 +19,7 @@
       nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
       st = [['campaign', P.s1, 'target', S.campaign, errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', P.review, errs('launch')]];
     var gone = A.state === 'launched';
-    if (gone) return '<nav class="ab-steps" hidden></nav>'; // أُطلقت: لا معنى لسؤال «جاهز للإطلاق؟»
+    if (gone) return '<nav class="ab-steps" style="display:none"></nav>'; // أُطلقت: لا معنى لسؤال «جاهز للإطلاق؟»
     var done = st.filter(function (x) { return !x[4]; }).length, pct = Math.round(done / 4 * 100);
     return '<nav class="ab-steps" aria-label="' + esc(P.steps) + '"><div class="ab-ring" style="--p:' + pct + '"><b>' + pct + '%</b></div>' + st.map(function (x, i) { var on = LV ? x[0] === 'launch' : cur.t === x[0], ok = !x[4];
       return '<button type="button" class="ab-step' + (on ? ' on' : '') + (ok ? ' ok' : ' bad') + '" data-step="' + x[0] + '"' + (on ? ' aria-current="step"' : '') + '><span class="ab-si">' + (ok && !on ? '✓' : ic(x[2], 'w-4 h-4')) + '</span><span class="min-w-0 text-start"><small>' + esc(fmt(P.stepN, i + 1)) + '</small><b>' + esc(x[1]) + '</b><em>' + (x[4] ? '<i>' + esc(fmt(P.nErr, x[4])) + '</i>' : esc(x[3])) + '</em></span></button>' + (i < 3 ? '<span class="ab-line' + (ok ? ' ok' : '') + '"></span>' : ''); }).join('') + '</nav>'; }
