@@ -85,6 +85,15 @@ function pub_queue_ready(array $queues): ?array
     return $ok[0] ?? null;
 }
 
+/** يوجّه المنشور إلى طابور مفعّل: الأساسي، أو البديل المفعّل إن كان الأساسي متوقفًا. خطأ واضح إن لم يوجد. تعذّر القراءة لا يمنع الإرسال */
+function pub_queue_use(Zernio $z, array &$p, ?string $profileId): void
+{
+    static $memo = []; unset($p['queueId']); $p['queuedFromProfile'] = $profileId; $pid = (string)$profileId; if ($pid === '') return;
+    if (!array_key_exists($pid, $memo)) { try { $memo[$pid] = pub_queues($z, $pid); } catch (Throwable $e) { error_log('queue pick: ' . $e->getMessage()); return; } }
+    $q = pub_queue_ready($memo[$pid]); if (!$q) throw new ZernioException(t('لا يوجد طابور مفعّل له مواعيد. فعّل الطابور أو أضف مواعيده، أو اختر «جدولة».'), 400);
+    if (empty($q['isDefault']) && !empty($q['_id'])) $p['queueId'] = (string)$q['_id'];
+}
+
 /** بصمة نص قصيرة، تُحسب بالطريقة نفسها في compose-ux.js للتنبيه إلى تكرار النشر */
 function pub_text_hash(string $t): string
 {

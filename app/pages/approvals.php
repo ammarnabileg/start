@@ -55,15 +55,16 @@ $apCheck = function (array $p, bool $edited) use ($z) {
         throw new ZernioException($edited ? t('النص المعدَّل لا يناسب إحدى المنصات: %s', $why) : t('لم يعد المنشور مناسبًا لإحدى المنصات: %s', $why)); }
 };
 /** الحسابات ما زالت مربوطة ومسموحة لمن يوافق، والطابور ما زالت له مواعيد */
-$apReady = function (array $p, string $want) use ($z, $apAccs, $apAid) {
+$apReady = function (array &$p, string $want) use ($z, $apAccs, $apAid) {
     $m = $apAccs(); $al = acc_allowed(); $gone = []; $no = [];
     foreach ((array)($p['platforms'] ?? []) as $pl) { $id = $apAid($pl); $a = $m[$id] ?? null; $nm = platform_label((string)($pl['platform'] ?? '')) . ($a ? ' (' . (string)($a['displayName'] ?? $a['username'] ?? '') . ')' : '');
         if ($m !== null && (!$a || !($a['isActive'] ?? true) || !empty($a['needsReconnection']))) $gone[] = $nm;
         elseif ($al !== null && !in_array($id, $al, true)) $no[] = $nm; }
     if ($gone) throw new ZernioException(t('هذه الحسابات لم تعد مربوطة أو تحتاج إعادة ربط: %s. اربطها من «الحسابات المربوطة» ثم وافق.', implode('، ', $gone)));
     if ($no) throw new ZernioException(t('لا تملك صلاحية النشر على: %s. اطلب الموافقة من مدير يملكها.', implode('، ', $no)));
-    if ($want === 'queue' && function_exists('pub_queues') && !empty($p['queuedFromProfile'])) { $qs = null; try { $qs = pub_queues($z, (string)$p['queuedFromProfile']); } catch (Throwable $e) {}
-        if ($qs === []) throw new ZernioException(t('لم تعد للطابور مواعيد محددة. أضفها من «مواعيد الطابور» ثم وافق على الطلب.')); }
+    if ($want === 'queue' && function_exists('pub_queues') && !empty($p['queuedFromProfile'])) { 
+        try { pub_queue_use($z, $p, (string)$p['queuedFromProfile']); } // الطابور المفعّل الآن، لا وقت إرسال الطلب
+        catch (ZernioException $e) { throw new ZernioException(t('لم تعد للطابور مواعيد محددة. أضفها من «مواعيد الطابور» ثم وافق على الطلب.')); } }
 };
 
 /** اعتماد طلب واحد: يُرجع [نجح؟، رسالة، يحتاج مراجعة؟] */

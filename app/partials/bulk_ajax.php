@@ -123,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
         if (!$platforms && !$errs) $errs[] = t('اختر حسابًا واحدًا على الأقل.');
         if ($content === '' && !$media) $errs[] = t('اكتب نص المنشور أو أضف صورة.');
         if ($intent !== 'is_draft') foreach (mcp_post_media_errors(array_column($media, 'type'), array_values(array_unique($names))) as $e) $errs[] = $e;
-        if ($intent === 'use_queue' && !$errs) { try { $pid = $pid ?? current_profile_id($z); $payload['queuedFromProfile'] = $pid; } catch (Throwable $e) { $errs[] = $bkErrMsg($e); } }
+        if ($intent === 'use_queue' && !$errs) { try { $pid = $pid ?? current_profile_id($z); pub_queue_use($z, $payload, $pid); } catch (Throwable $e) { $errs[] = $bkErrMsg($e); } }
         if ($intent === 'is_draft') $payload['isDraft'] = true;
         if ($intent === 'publish_now') $payload['publishNow'] = true;
         $payload['platforms'] = $platforms;
@@ -191,7 +191,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
             $pl = $m['payload'];
             foreach ($m['media'] as $mi) { if (isset($mi['_lib'])) $mi['url'] = media_public_url($z, $wid, $mi['_lib'], 'bulk'); unset($mi['_lib']); $pl['mediaItems'][] = $mi; }
             $send = $pl;
-            if ($needAp && $m['intent'] !== 'is_draft') { unset($send['publishNow'], $send['scheduledFor'], $send['queuedFromProfile']); foreach ($send['platforms'] as &$sp) unset($sp['scheduledFor']); unset($sp); $send['isDraft'] = true; }
+            if ($needAp && $m['intent'] !== 'is_draft') { unset($send['publishNow'], $send['scheduledFor'], $send['queuedFromProfile'], $send['queueId']); foreach ($send['platforms'] as &$sp) unset($sp['scheduledFor']); unset($sp); $send['isDraft'] = true; }
             elseif (!empty($send['publishNow']) && in_array('video', array_column($m['media'], 'type'), true)) { unset($send['publishNow']); $send['scheduledFor'] = (new DateTime('now +1 minute', $tz))->format('Y-m-d\TH:i:s'); } // الفيديو الفوري يعلّق الطلب: يُجدول بعد دقيقة
             if ($c[0] === 'check') {
                 $lk = $send; if ($m['intent'] === 'publish_now') unset($lk['scheduledFor']);
