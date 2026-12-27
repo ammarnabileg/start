@@ -1,8 +1,26 @@
 <?php
 /** أشخاص الجماهير المرفوعة: من نص أو ملف أو شريحة من عملاء الشركة. من ألغى الاشتراك يُستبعد دائمًا */
 
+const AUD_CRM_MAX = 50000;
+/** الأنواع اللي Zernio بيقدر ينشئها على كل منصة (من التوثيق) */
+function aud_types_for(string $plat): array
+{
+    $m = ['metaads' => ['meta_engagement', 'website', 'customer_list', 'lookalike'], 'facebookads' => ['meta_engagement', 'website', 'customer_list', 'lookalike'], 'instagramads' => ['meta_engagement', 'website', 'customer_list', 'lookalike'],
+        'linkedinads' => ['engagement', 'company_list', 'website_retargeting', 'customer_list'], 'redditads' => ['website', 'customer_list'], 'microsoftads' => ['website', 'customer_list'], 'tiktokads' => ['tiktok_engagement', 'website', 'customer_list', 'lookalike'], 'googleads' => ['website', 'customer_list', 'lookalike'],
+        'pinterestads' => ['pinterest_engagement', 'website', 'customer_list', 'lookalike'], 'xads' => ['customer_list'], 'twitterads' => ['customer_list']];
+    if (isset($m[$plat])) return $m[$plat];
+    return ads_is_meta($plat) ? $m['metaads'] : ['customer_list'];
+}
+/** من ألغى الاشتراك من عملاء الشركة، بالحقول التي تطابق بها المنصة */
+function aud_unsub_rows(string $plat): array
+{
+    $ph = aud_phone_ok($plat); $o = [];
+    $st = db()->prepare('SELECT email, phone FROM crm_leads WHERE workspace_id = ? AND unsub = 1 ORDER BY id DESC LIMIT ' . AUD_CRM_MAX); $st->execute([(int)ws('id')]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $em = mb_strtolower(trim((string)$r['email'])); $x = array_filter(['email' => filter_var($em, FILTER_VALIDATE_EMAIL) ? $em : '', 'phone' => $ph && $r['phone'] ? ph_e164(crm_norm_phone((string)$r['phone'])) : '']); if ($x) $o[implode('|', $x)] = $x; }
+    return array_values($o);
+}
 /** المنصات التي تطابق برقم الجوال. البقية بالبريد وحده */
-function aud_phone_ok(string $plat): bool { return ads_is_meta($plat) || $plat === 'googleads'; }
+function aud_phone_ok(string $plat): bool { return ads_is_meta($plat) || in_array($plat, ['googleads', 'snapchatads'], true); }
 function aud_phone(string $x): string { $p = ph_e164(crm_norm_phone($x)); return strlen($p) >= 9 ? $p : ''; }
 
 /** @param string[] $vals */
@@ -54,8 +72,8 @@ function aud_seg(array $in, string $plat): array
 /** أشخاص الشريحة بعد التنقية. $capped = تجاوزت الحد فأُخذ الأحدث */
 function aud_people_crm(array $in, string $plat, ?bool &$capped = null): array
 {
-    [$w, $p] = aud_seg($in, $plat); $st = db()->prepare("SELECT email, phone FROM crm_leads WHERE $w ORDER BY id DESC LIMIT " . (AUD_CRM_MAX + 1)); $st->execute($p); $o = []; $n = 0;
-    while ($r = $st->fetch(PDO::FETCH_ASSOC)) { if (++$n > AUD_CRM_MAX) { $capped = true; break; } $em = mb_strtolower(trim((string)$r['email'])); if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $em = ''; $ph = aud_phone_ok($plat) && $r['phone'] ? aud_phone((string)$r['phone']) : ''; if ($em !== '' || $ph !== '') $o[$em ?: $ph] = array_filter(['email' => $em, 'phone' => $ph]); }
+    [$w, $p] = aud_seg($in, $plat); $st = db()->prepare("SELECT email, phone FROM crm_leads WHERE $w ORDER BY id DESC LIMIT " . (AUD_CRM_MAX + 1)); $st->execute($p); $o = []; $n = 0; $no = []; foreach (aud_unsub_rows($plat) as $u) foreach ($u as $v) $no[$v] = 1; // العميل المكرر: إلغاؤه في سجل يسري على بقية سجلاته
+    while ($r = $st->fetch(PDO::FETCH_ASSOC)) { if (++$n > AUD_CRM_MAX) { $capped = true; break; } $em = mb_strtolower(trim((string)$r['email'])); if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $em = ''; $ph = aud_phone_ok($plat) && $r['phone'] ? aud_phone((string)$r['phone']) : ''; if (($em !== '' || $ph !== '') && !isset($no[$em]) && !isset($no[$ph])) $o[$em ?: $ph] = array_filter(['email' => $em, 'phone' => $ph]); }
     return $o;
 }
 /** كل الأشخاص من النموذج: [الأشخاص، القيم المتروكة، عدد من ألغوا الاشتراك، تجاوز الحد] */

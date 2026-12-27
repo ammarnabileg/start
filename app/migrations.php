@@ -1487,6 +1487,10 @@ return [
     '094_settings_mediumtext' => [
         "ALTER TABLE settings MODIFY value MEDIUMTEXT NULL",
     ],
+    '096_ad_aud_sync' => [
+        "CREATE TABLE IF NOT EXISTS ad_aud_sync (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, conn_id VARCHAR(64) NOT NULL, acc_id VARCHAR(64) NOT NULL, platform VARCHAR(30) NOT NULL, audience_id VARCHAR(64) NOT NULL, name VARCHAR(200) NOT NULL, seg TEXT NULL, created_by INT UNSIGNED NOT NULL DEFAULT 0, state TINYINT(1) NOT NULL DEFAULT 1, fails SMALLINT UNSIGNED NOT NULL DEFAULT 0, last_at DATETIME NULL, last_add INT UNSIGNED NOT NULL DEFAULT 0, last_rem INT UNSIGNED NOT NULL DEFAULT 0, last_err VARCHAR(300) NULL, UNIQUE KEY ws_aud (workspace_id, audience_id), FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS ad_aud_people (sync_id INT UNSIGNED NOT NULL, h CHAR(32) NOT NULL, email VARCHAR(255) NOT NULL DEFAULT '', phone VARCHAR(40) NOT NULL DEFAULT '', PRIMARY KEY (sync_id, h), FOREIGN KEY (sync_id) REFERENCES ad_aud_sync(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
