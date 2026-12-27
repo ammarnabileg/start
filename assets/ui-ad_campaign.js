@@ -188,9 +188,17 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     fm.addEventListener('submit', function (e) { e.preventDefault(); go.disabled = true; go.textContent = T.loading; var d = { action: 'budget', amount: amt(), type: fm.querySelector('[name=type]:checked').value, confirm_spend: '1' }; if (set) d.adset_id = set.id;
       var fire = function () { post(d).then(function (j) {
         if (j.need === 'big') { go.disabled = false; go.textContent = T.save; pop.close(); return fxOk(j.msg, function () { d.confirm_big = '1'; fire(); }, { danger: true, ok: T.save }); }
-        if (!j.ok) { go.disabled = false; go.textContent = T.save; return toast(j.msg || T.err, 'error'); } var nb = { amount: j.amount == null ? +d.amount : +j.amount, type: d.type }; if (set) set.budget = nb; else A.budget = nb; pop.close(); toast(j.msg || T.saved); hero(); sets(); insights(); })
+        if (!j.ok) { go.disabled = false; go.textContent = T.save; return toast(j.msg || T.err, 'error'); } var nb = { amount: j.amount == null ? +d.amount : +j.amount, type: d.type }; if (set) set.budget = nb; else A.budget = nb; pop.close(); undoBudget(toast(j.msg || T.saved), set, b); hero(); sets(); insights(); })
         .catch(function () { go.disabled = false; go.textContent = T.save; toast(T.err, 'error'); }); }; fire(); });
     pop.showModal(); fm.amount.focus(); fm.amount.select(); }
+  // تراجع عن آخر تعديل: يعيد المبلغ السابق بعد تأكيد، ويمر بفحوص الخادم نفسها
+  function undoBudget(tt, set, old) { if (!tt || !(+old.amount > 0)) return; var ub = document.createElement('button'); ub.type = 'button'; ub.className = 'ms-2 underline font-semibold'; ub.textContent = T.undo; tt.appendChild(ub);
+    ub.onclick = function () { tt.remove(); var d = { action: 'budget', amount: +old.amount, type: old.type || 'daily', confirm_spend: '1', undo: '1' }; if (set) d.adset_id = set.id;
+      var fire = function () { post(d).then(function (j) { if (j.need === 'big') return fxOk(j.msg, function () { d.confirm_big = '1'; fire(); }, { danger: true, ok: T.undo }); if (!j.ok) return toast(j.msg || T.err, 'error');
+        var nb = { amount: d.amount, type: d.type }; if (set) set.budget = nb; else A.budget = nb; toast(j.msg || T.saved); hero(); sets(); insights(); }).catch(function () { toast(T.err, 'error'); }); };
+      fxOk(f(T.undoB, budgetText(old)), fire, { ok: T.undo }); }; }
+  var cp = $('acp-copy'); if (cp) cp.addEventListener('click', function () { fxOk(f(T.copyQ, camp.name), function () { var sp = cp.querySelector('span'), w = sp.textContent; cp.disabled = true; sp.textContent = T.loading;
+    post({ action: 'copy' }).then(function (j) { toast(j.msg || T.err, j.ok ? 'success' : 'error'); }).catch(function () { toast(T.copyU, 'error'); }).then(function () { cp.disabled = false; sp.textContent = w; }); }, { ok: T.copyB }); });
   document.querySelector('.acp-budget').addEventListener('click', function () { if (A.cbo && A.spend && A.types.length) budget(null); });
 
   /* ---------- معاينة الإعلان ---------- */
