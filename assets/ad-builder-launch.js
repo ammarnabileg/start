@@ -22,7 +22,7 @@
       + '<ol class="space-y-1 text-xs">' + P.map(function (s, i) {
         var st = done.indexOf(i) >= 0 ? ['✓', 'text-lime-700'] : (prog.errors || {})[i] ? ['✕', 'text-red-600'] : prog.inflight === i ? ['?', 'text-amber-700'] : ['○', 'text-ink-400'];
         var vr = vres && vres.filter(function (r) { return r.i === i; })[0];
-        return '<li class="flex gap-2"><span class="' + st[1] + ' font-bold w-3">' + st[0] + '</span><span class="flex-1">' + esc(label(s)) + ((prog.errors || {})[i] ? '<span class="block text-red-700 whitespace-pre-line">' + esc(prog.errors[i]) + '</span>' : '') + (vr ? '<span class="block ' + (vr.ok ? 'text-lime-700' : 'text-red-700') + '">' + esc(vr.ok ? L.vOk : vr.error) + '</span>' : '') + '</span></li>';
+        return '<li class="flex gap-2"><span class="' + st[1] + ' font-bold w-3">' + st[0] + '</span><span class="flex-1">' + esc(label(s)) + ((prog.errors || {})[i] ? '<span class="block text-red-700 whitespace-pre-line">' + esc(prog.errors[i]) + '</span>' : '') + (vres && !vr && s.k === 'ad' ? '<span class="block text-ink-500">' + esc(L.vSkip) + '</span>' : '') + (vr ? '<span class="block ' + (vr.ok ? 'text-lime-700' : 'text-red-700') + '">' + esc(vr.ok ? L.vOk : vr.error) + '</span>' : '') + '</span></li>';
       }).join('') + '</ol>'
       + (skipped ? '<p class="text-[11px] text-amber-800 bg-amber-50 rounded-lg p-2">' + esc(fmt(L.skipped, skipped)) + '</p>' : '')
       + '<p class="text-[11px] text-ink-500">' + esc(L.pausedNote) + '</p>';

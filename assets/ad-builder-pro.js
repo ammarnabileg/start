@@ -17,7 +17,7 @@
   /* ---------- شريط الخطوات ---------- */
   function steps(iss) { var cur = X.sel(), errs = function (t) { return iss.filter(function (x) { return x.lvl === 'err' && (t === 'launch' || x.t === t); }).length; },
       nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
-      st = [['campaign', P.s1, 'target', S.campaign, errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', P.review, errs('launch')]];
+      st = [['campaign', P.s1, 'target', (S.goals[D.campaign.goal] || [''])[0], errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', P.review, errs('launch')]];
     var gone = A.state === 'launched';
     if (gone) return '<nav class="ab-steps" style="display:none"></nav>'; // أُطلقت: لا معنى لسؤال «جاهز للإطلاق؟»
     var done = st.filter(function (x) { return !x[4]; }).length, pct = Math.round(done / 4 * 100);
@@ -28,22 +28,29 @@
       '<span class="text-[11px] text-ink-400 tabular-nums">' + (i + 1) + ' / ' + q.length + '</span>' +
       (nx ? '<button type="button" class="btn-primary" data-nav="' + (i + 1) + '"><span class="truncate max-w-[26ch]">' + esc(fmt(P.next, label(nx))) + '</span>' + ic(RT ? 'chevron-left' : 'chevron-right', 'w-4 h-4') + '</button>' : '<span></span>') + '</div>'; }
   root.addEventListener('click', function (e) { var b = e.target.closest('[data-step]'), n = e.target.closest('[data-nav]'), g = e.target.closest('[data-go],[data-x]'), v;
-    if (g && !b && !n) LV = false;
+    if (g && !b && !n) LV = false; if (e.target.closest('[data-pvgo]')) { document.getElementById('ab-preview').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (n) return go(seq()[+n.dataset.nav]);
     if (!b) return; v = b.dataset.step; var iss = X.issues().filter(function (x) { return x.lvl === 'err' && x.t === v; })[0];
     if (v === 'launch') return go({ t: 'launch' }); if (iss) return go({ t: iss.t, s: iss.s || 0, a: iss.a || 0 }); go({ t: v, s: 0, a: 0 }); });
 
 
   /* ---------- شريط المجموعات/الإعلانات المضغوط (بديل الشجرة) ---------- */
+  // الخطوة في العنوان: التحديث يبقيك مكانك، وزر الرجوع يعيدك خطوة
+  function hash() { var c = X.sel(); return LV ? '#launch' : c.t === 'campaign' ? '#campaign' : '#' + c.t + '-' + c.s + (c.t === 'ad' ? '-' + c.a : ''); }
+  function fromHash() { var m = /^#(campaign|launch|adset|ad)(?:-(\d+))?(?:-(\d+))?$/.exec(location.hash); if (!m) return false; if (m[1] === 'launch') { LV = true; X.rerender(); return true; } var s = +m[2] || 0, a = +m[3] || 0; if (m[1] !== 'campaign' && (!D.adSets[s] || m[1] === 'ad' && !D.adSets[s].ads[a])) return false; LV = false; X.go(m[1], s, a); return true; }
+  window.addEventListener('popstate', fromHash); var ready = false;
+  document.addEventListener('ab:render', function (e) { if (!ready || e.detail && e.detail.soft) return; var h = hash(); if (location.hash !== h) history.pushState(history.state, '', h); var m = document.getElementById('ab-multi'); if (m) m.hidden = !LV && X.sel().t !== 'campaign'; });
+  window.addEventListener('load', function () { fromHash(); ready = true; if (!location.hash) history.replaceState(history.state, '', hash()); });
   function lk() { return !(A.state === 'draft' || A.state === 'failed') || !!(A.progress && (A.progress.done || []).length); }
   function chips() { var cur = X.sel(); if (LV || cur.t === 'campaign') return '';
     var h = '<div class="ab-chips">';
     D.adSets.forEach(function (st, si) { var on = cur.s === si;
       h += '<button type="button" class="ab-chip' + (on && cur.t === 'adset' ? ' on' : on ? ' cur' : '') + '" data-go="adset|' + si + '|">' + ic('users', 'w-3.5 h-3.5') + '<span>' + esc(setName(si)) + '</span></button>';
       if (cur.t === 'ad' && on) st.ads.forEach(function (ad, ai) { h += '<button type="button" class="ab-chip sub' + (cur.a === ai ? ' on' : '') + '" data-go="ad|' + si + '|' + ai + '">' + ic('image', 'w-3.5 h-3.5') + '<span>' + esc(adName(si, ai)) + '</span></button>'; });
-      if (cur.t === 'ad' && on && !lk()) h += '<button type="button" class="ab-chip add" data-x="addad|' + si + '">＋ ' + esc(P.s3) + '</button>'; });
-    if (cur.t === 'adset' && !lk()) h += '<button type="button" class="ab-chip add" data-x="addset">＋ ' + esc(P.s2) + '</button>';
+      if (cur.t === 'ad' && on && !lk()) h += '<button type="button" class="ab-chip add" data-x="addad|' + si + '">' + esc('+ ' + S.addAd) + '</button>'; });
+    if (cur.t === 'adset' && !lk()) h += '<button type="button" class="ab-chip add" data-x="addset">' + esc('+ ' + S.addSet) + '</button>';
     // الشجرة القديمة مخفية: بلا هذين الزرين لا يمكن نسخ مجموعة أو إعلان ولا حذفهما
+    if (cur.t === 'ad') h += '<button type="button" class="ab-chip lg:hidden" data-pvgo>' + ic('eye', 'w-3.5 h-3.5') + '<span>' + esc(S.seePv) + '</span></button>';
     if (!lk()) { var ref = cur.t + '|' + cur.s + '|' + (cur.t === 'ad' ? cur.a : ''), nmx = cur.t === 'ad' ? adName(cur.s, cur.a) : setName(cur.s);
       h += '<span class="ms-auto flex gap-1"><button type="button" class="ab-chip" data-x="dup|' + ref + '" aria-label="' + esc(S.duplicate + ' ' + nmx) + '">' + ic('copy', 'w-3.5 h-3.5') + '<span>' + esc(S.duplicate) + '</span></button><button type="button" class="ab-chip" data-x="del|' + ref + '" aria-label="' + esc(S.del + ' ' + nmx) + '">' + ic('trash', 'w-3.5 h-3.5') + '<span>' + esc(S.del) + '</span></button></span>'; }
     return h + '</div>'; }
@@ -56,9 +63,9 @@
     return { n: n, h: hs.length ? hs[vi % hs.length] : '', b: bs.length ? bs[vi % bs.length] : '' }; }
   function media(ad, tall) { var src = ad.format === 'video' ? ad.thumbnailUrl : ad.imageUrl, cls = tall ? 'ab-pm tall' : 'ab-pm';
     if (ad.format === 'carousel') { var cs = (ad.cards || []).length ? ad.cards : [{}];
-      return '<div class="ab-car" data-car>' + cs.map(function (c, k) { return '<div class="ab-cc"><div class="ab-pm sq">' + (c.imageUrl ? '<img src="' + esc(c.imageUrl) + '" alt="" onerror="this.remove()">' : '<span class="ab-ph">' + ic('image', 'w-8 h-8') + '</span>') + '</div><div class="ab-cct"><b dir="auto">' + esc(c.headline || P.noHead) + '</b>' + (c.description ? '<small dir="auto">' + esc(c.description) + '</small>' : '') + '</div></div>'; }).join('') + '</div>' +
+      return '<div class="ab-car" data-car>' + cs.map(function (c, k) { return '<div class="ab-cc"><div class="ab-pm sq">' + (c.imageUrl ? '<img src="' + esc(c.imageUrl) + '" alt="" onerror="this.outerHTML=\'<span class=ab-imgbad>' + esc(S.imgBad) + '</span>\'">' : '<span class="ab-ph">' + ic('image', 'w-8 h-8') + '</span>') + '</div><div class="ab-cct"><b dir="auto">' + esc(c.headline || P.noHead) + '</b>' + (c.description ? '<small dir="auto">' + esc(c.description) + '</small>' : '') + '</div></div>'; }).join('') + '</div>' +
         (cs.length > 1 ? '<div class="ab-dots">' + cs.map(function (_, k) { return '<i class="' + (k === 0 ? 'on' : '') + '"></i>'; }).join('') + '</div>' : ''); }
-    return '<div class="' + cls + '">' + (src ? '<img src="' + esc(src) + '" alt="" onerror="this.remove()">' : '<span class="ab-ph">' + ic(ad.format === 'video' ? 'play' : 'image', 'w-10 h-10') + '<small>' + esc(ad.format === 'video' ? P.noVideo : P.noImg) + '</small></span>') + (ad.format === 'video' ? '<span class="ab-play">▶</span>' : '') + '</div>'; }
+    return '<div class="' + cls + '">' + (ad.format === 'video' && !src && /^https:\/\//.test(ad.videoUrl || '') ? '<video src="' + esc(ad.videoUrl) + '" muted playsinline controls preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>' : src ? '<img src="' + esc(src) + '" alt="" onerror="this.outerHTML=\'<span class=ab-imgbad>' + esc(S.imgBad) + '</span>\'">' : '<span class="ab-ph">' + ic(ad.format === 'video' ? 'play' : 'image', 'w-10 h-10') + '<small>' + esc(ad.format === 'video' ? P.noVideo : P.noImg) + '</small></span>') + (ad.format === 'video' && src ? '<span class="ab-play">▶</span>' : '') + '</div>'; }
   function more(t, n) { t = String(t || ''); return t.length > n ? esc(t.slice(0, n).trim()) + '… <b class="ab-more">' + esc(P.seeMore) + '</b>' : esc(t); }
   function frame(ad, pl) { var c = pick(ad), cta = (S.ctas || {})[ad.cta] || ad.cta, nm = D.accName || A.platformLabel, av = '<span class="ab-av">' + esc((nm || '?').charAt(0)) + '</span>', h = host(ad.linkUrl);
     if (pl === 'story' || pl === 'tt') return '<div class="ab-ph9">' + media(ad, true) + '<div class="ab-sto-top">' + av + '<b>' + esc(nm) + '</b><small>' + esc(P.sponsored) + '</small></div>' +

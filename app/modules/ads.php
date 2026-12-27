@@ -495,6 +495,7 @@ function ads_targeting_search(Zernio $z, string $accountId, string $q, string $d
     if ($dimension === 'geo') {
         $query['geoType'] = 'all';
     }
+    if (preg_match('/\p{Arabic}/u', $q)) $query['locale'] = 'ar_AR'; // «القاهرة» لا تُطابق أسماء Meta الإنجليزية بلا هذا
     return $z->request('GET', '/v1/ads/targeting/search', $query)['results'] ?? [];
 }
 

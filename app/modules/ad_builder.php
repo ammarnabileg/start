@@ -26,7 +26,7 @@ function ab_default_data(string $platform, string $connId, string $adAccountId, 
     return [
         'v' => 1, 'platform' => $platform, 'connId' => $connId, 'adAccountId' => $adAccountId, 'currency' => $currency, 'accName' => $accName,
         'campaign' => ['name' => '', 'goal' => 'traffic', 'budgetLevel' => 'adset', 'budget' => ['amount' => '', 'type' => 'daily'], 'bidStrategy' => 'LOWEST_COST_WITHOUT_CAP',
-            'bidAmount' => '', 'roasFloor' => '', 'startDate' => '', 'endDate' => '', 'specialAdCategories' => [], 'status' => 'PAUSED'],
+            'bidAmount' => '', 'roasFloor' => '', 'startDate' => '', 'endDate' => '', 'specialAdCategories' => [], 'pixelId' => '', 'event' => '', 'appId' => '', 'appUrl' => '', 'beneficiary' => '', 'status' => 'PAUSED'],
         'adSets' => [ab_default_adset($country, 1)],
     ];
 }
@@ -35,7 +35,7 @@ function ab_default_adset(string $country, int $n): array
 {
     return [
         'id' => 's' . bin2hex(random_bytes(3)), 'name' => '', 'budget' => ['amount' => '', 'type' => 'daily'], 'optimizationGoal' => '',
-        'targeting' => ['countries' => [$country], 'excludeCountries' => [], 'regions' => [], 'cities' => [], 'ageMin' => 18, 'ageMax' => 65, 'gender' => 'all',
+        'targeting' => ['countries' => [$country], 'excludeCountries' => [], 'regions' => [], 'cities' => [], 'pins' => [], 'ageMin' => 18, 'ageMax' => 65, 'gender' => 'all',
             'languages' => [], 'interests' => [], 'behaviors' => [], 'workPositions' => [], 'workIndustries' => [], 'workEmployers' => [], 'industries' => [], 'seniorities' => [], 'jobFunctions' => [], 'skills' => [], 'companySizes' => [], 'advantage' => 0, 'audienceId' => '', 'audienceExclude' => [],
             'placementsMode' => 'auto', 'placements' => [], 'userDevice' => [], 'userOs' => []],
         'ads' => [ab_default_ad()],
@@ -169,12 +169,16 @@ function ab_clean(array $in, array $old): array
     $def = ab_default_data((string)$old['platform'], '', '', '', ''); $str = function ($v, int $n = 5000) { return is_scalar($v) ? mb_substr(trim((string)$v), 0, $n) : ''; };
     $bud = function ($b) use ($str) { return ['amount' => is_scalar($b['amount'] ?? '') ? (is_string($b['amount'] ?? '') ? $str($b['amount'] ?? '', 30) : $b['amount']) : '', 'type' => ($b['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily']; };
     $c = array_intersect_key((array)($in['campaign'] ?? []), $def['campaign']) + $def['campaign'];
-    foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'status' => 10] as $k => $n) $c[$k] = $str($c[$k], $n);
+    foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'status' => 10, 'pixelId' => 60, 'event' => 60, 'appId' => 60, 'appUrl' => 500, 'beneficiary' => 200] as $k => $n) $c[$k] = $str($c[$k], $n);
     $c['budget'] = $bud((array)$c['budget']); $c['specialAdCategories'] = array_values(array_filter((array)$c['specialAdCategories'], 'is_string'));
     $sets = []; $dt = $def['adSets'][0]['targeting'];
     foreach (array_slice(array_values(array_filter((array)($in['adSets'] ?? []), 'is_array')), 0, 50) as $s) {
         $t = array_intersect_key((array)($s['targeting'] ?? []), $dt) + $dt;
         foreach ($t as $k => $v) { if (is_array($dt[$k])) $t[$k] = array_slice(array_values((array)$v), 0, 250); elseif (!is_scalar($v)) $t[$k] = $dt[$k]; }
+        $t['pins'] = array_values(array_filter(array_map(function ($x) use ($str) { // دبابيس الخريطة: إحداثيات صالحة ونصف قطر تقبله Meta (1 إلى 80 كم)
+            if (!is_array($x) || !is_numeric($x['lat'] ?? null) || !is_numeric($x['lng'] ?? null) || abs($x['lat']) > 90 || abs($x['lng']) > 180) return null;
+            return ['lat' => round((float)$x['lat'], 5), 'lng' => round((float)$x['lng'], 5), 'radius' => max(1, min(80, (int)($x['radius'] ?? 15))), 'name' => $str($x['name'] ?? '', 100), 'cc' => preg_match('/^[A-Z]{2}$/', (string)($x['cc'] ?? '')) ? $x['cc'] : ''];
+        }, array_slice($t['pins'], 0, 50))));
         $ads = [];
         foreach (array_slice(array_values(array_filter((array)($s['ads'] ?? []), 'is_array')), 0, 50) as $a) {
             $da = ab_default_ad(); $x = array_intersect_key($a, $da) + $da;
@@ -222,15 +226,19 @@ function ab_errors(array $d, ?array $only = null): array
     if ($e && $e <= $now) $E[] = t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'); elseif ($e && $s && $e <= $s) $E[] = $S['iDates'];
     if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true) && ads_amount($c['bidAmount'], $cur) === null) $E[] = $S['iBid'];
     if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS' && !((float)$c['roasFloor'] > 0)) $E[] = $S['iRoas'];
+    if ($c['goal'] === 'conversions' && trim((string)($c['pixelId'] ?? '')) === '') $E[] = $S['iPixel']; elseif ($c['goal'] === 'conversions' && (string)$d['platform'] === 'meta' && ($c['event'] ?? '') === '') $E[] = $S['iEvent'];
+    if ($c['goal'] === 'app_promotion' && (trim((string)($c['appId'] ?? '')) === '' || !$https($c['appUrl'] ?? ''))) $E[] = $S['iApp'];
     if ($only !== null) $E = []; // الحملة نفسها أُنشئت بالفعل
     if (!$d['adSets']) $E[] = $S['iNoSets'];
     foreach ($d['adSets'] as $si => $st) {
         if ($only !== null && !in_array($si, $only, true)) continue;
         $w = (trim((string)$st['name']) ?: t('مجموعة %s', $si + 1)) . ': '; $tg = $st['targeting'];
         if (!$cbo) $bud($st['budget'], $w);
-        if (empty($tg['countries']) && empty($tg['regions']) && empty($tg['cities'])) $E[] = $w . $S['iGeo'];
+        if (empty($tg['countries']) && empty($tg['regions']) && empty($tg['cities']) && (empty($tg['pins']) || empty($C['targeting']['pins']))) $E[] = $w . $S['iGeo'];
         if (array_diff((array)($tg['countries'] ?? []), ads_iso())) $E[] = $w . $S['iGeo'];
         if ((int)($tg['ageMin'] ?? 18) > (int)($tg['ageMax'] ?? 65)) $E[] = $w . t('أصغر سن أكبر من أكبر سن.');
+        if (!empty($tg['advantage']) && !empty($C['targeting']['advantage']) && ((int)$tg['ageMin'] < 18 || (int)$tg['ageMin'] > 25 || (int)$tg['ageMax'] < 65)) $E[] = $w . $S['iAdv'];
+        if ((string)$d['platform'] === 'meta' && trim((string)($c['beneficiary'] ?? '')) === '' && ab_eu($tg)) $E[] = $w . $S['iEu'];
         if (!empty($C['targeting']['placements']) && ($tg['placementsMode'] ?? 'auto') === 'manual' && empty($tg['placements'])) $E[] = $w . t('اختر موضع ظهور واحدًا على الأقل، أو اجعلها تلقائية.');
         if (!$st['ads']) $E[] = $w . $S['iNoAds'];
         if ($C['multiAds'] === 'creatives' && $C['maxAdsPerSet'] && count($st['ads']) > $C['maxAdsPerSet']) $E[] = $w . t('المنصة دي بتقبل %s إعلان بس في المجموعة', $C['maxAdsPerSet']);
@@ -377,7 +385,7 @@ function ab_caps(string $p): array
     $c = [
         'meta' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'lead_generation', 'conversions', 'app_promotion', 'page_likes'], 'cbo' => true,
             'bid' => ['LOWEST_COST_WITHOUT_CAP', 'LOWEST_COST_WITH_BID_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'], 'special' => ['HOUSING', 'EMPLOYMENT', 'CREDIT', 'ISSUES_ELECTIONS_POLITICS'],
-            'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => true, 'work' => true, 'audience' => true, 'behaviors' => true, 'languages' => true, 'advantage' => true,
+            'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => true, 'work' => true, 'audience' => true, 'behaviors' => true, 'languages' => true, 'advantage' => true, 'pins' => true,
                 'placements' => ['facebook_feed', 'facebook_stories', 'facebook_reels', 'instagram_feed', 'instagram_stories', 'instagram_reels', 'messenger', 'audience_network'], 'devices' => false],
             'formats' => ['image', 'video', 'carousel'], 'multiText' => true, 'ctas' => $metaCta, 'maxHeadline' => 255, 'leadForm' => true, 'reach' => true, 'validate' => true, 'multiAds' => 'creatives', 'maxAdsPerSet' => 50],
         'google' => ['goals' => ['traffic', 'awareness', 'engagement'], 'budgetTypes' => ['daily'], 'bid' => ['LOWEST_COST_WITHOUT_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'],
@@ -504,7 +512,7 @@ function ab_strings(): array
             'app_promotion' => [t('تحميل تطبيق'), t('تثبيت تطبيقك')], 'page_likes' => [t('إعجابات الصفحة'), t('متابعين للصفحة')]],
         'setName' => t('اسم المجموعة'), 'locations' => t('الأماكن'), 'people' => t('الجمهور'), 'searchCountry' => t('ابحث عن دولة...'), 'exclude' => t('استبعد دول'),
         'groups' => ['gulf' => t('الخليج'), 'mena' => t('الشرق الأوسط وشمال أفريقيا'), 'levant' => t('الشام والعراق'), 'maghreb' => t('المغرب العربي'), 'eu' => t('أوروبا'), 'na' => t('أمريكا الشمالية')],
-        'regionsCities' => t('مناطق ومدن'), 'searchGeo' => t('اكتب اسم مدينة أو منطقة...'), 'geoHint' => t('عند إضافة مدينة تُزال دولتها تلقائيًا، فيظهر الإعلان في المدينة فقط.'), 'city' => t('مدينة'), 'region' => t('منطقة'),
+        'regionsCities' => t('مناطق ومدن'), 'searchGeo' => t('اكتب اسم مدينة أو منطقة...'), 'geoHint' => t('اكتب بالعربية أو الإنجليزية. إن كانت المدينة داخل دولة اخترتها، سنسألك أيهما تريد.'), 'city' => t('مدينة'), 'region' => t('منطقة'),
         'radiusQ' => t('نصف قطر حوالين المدينة بالكيلو (0 = المدينة نفسها، حتى 80):'), 'ageMin' => t('من سن'), 'ageMax' => t('لحد سن'), 'gender' => t('النوع'), 'gAll' => t('الكل'), 'gMale' => t('رجالة'), 'gFemale' => t('ستات'),
         'interests' => t('الاهتمامات'), 'searchInterest' => t('اكتب اهتمام وابحث (بالإنجليزي غالبًا أدق)...'), 'interestHint' => t('الاهتمامات بتتجاب من المنصة نفسها، والرقم جنبها حجم الجمهور.'),
         'workPositions' => t('المسميات الوظيفية'), 'searchWork' => t('مثلاً: Marketing Manager'), 'customAud' => t('جمهور مخصص'), 'audHint' => t('من صفحة الجماهير.'), 'none' => t('مفيش'),
@@ -512,7 +520,7 @@ function ab_strings(): array
         'placementsL' => ['facebook_feed' => t('فيد فيسبوك'), 'facebook_stories' => t('ستوري فيسبوك'), 'facebook_reels' => t('ريلز فيسبوك'), 'instagram_feed' => t('فيد انستجرام'), 'instagram_stories' => t('ستوري انستجرام'), 'instagram_reels' => t('ريلز انستجرام'), 'messenger' => t('ماسنجر'), 'audience_network' => t('شبكة الجمهور')],
         'devices' => t('الأجهزة'), 'devHint' => '', 'dev_mobile' => t('موبايل'), 'dev_desktop' => t('كمبيوتر'),
         'adName' => t('اسم الإعلان'), 'format' => t('الشكل'), 'formats' => ['image' => t('صورة'), 'video' => t('فيديو'), 'carousel' => t('كاروسيل')], 'media' => t('الصورة / الفيديو'),
-        'imageUrl' => t('رابط الصورة'), 'imgHint' => t('JPG أو PNG برابط عام. المقاس المربع 1080×1080 بيشتغل في أغلب الأماكن.'), 'videoUrl' => t('رابط الفيديو'), 'thumbUrl' => t('صورة الغلاف'),
+        'imageUrl' => t('رابط الصورة'), 'imgHint' => t('JPG أو PNG برابط عام. الأفضل 1080×1350 (4:5) أو 1080×1080.'), 'videoUrl' => t('رابط الفيديو'), 'thumbUrl' => t('صورة الغلاف'),
         'cardN' => t('كارت %s'), 'addCard' => t('كارت'), 'cardDesc' => t('وصف'), 'copy' => t('النص'), 'headline' => t('العنوان'), 'body' => t('النص الأساسي'), 'bodyHint' => t('أول 125 حرف هي اللي بتبان قبل "عرض المزيد".'),
         'maxChars' => t('حد أقصى %s حرف'), 'moreHeadlines' => t('عناوين إضافية للاختبار'), 'moreBodies' => t('نصوص إضافية للاختبار'), 'variantHint' => t('المنصة بتجرب التوليفات وبتعرض الأحسن لكل شخص.'), 'addVariant' => t('نسخة'),
         'ctaT' => t('زر الإجراء والرابط'), 'cta' => t('زر الإجراء'), 'linkUrl' => t('الرابط'), 'waNumber' => t('رقم واتساب'), 'waHint' => t('لازم يكون مربوط بالصفحة على فيسبوك.'), 'leadForm' => t('رقم فورم العملاء المحتملين'), 'leadFormHint' => t('من صفحة العملاء المحتملين أو مدير الإعلانات.'),
@@ -523,7 +531,7 @@ function ab_strings(): array
             'VIEW_QUOTE' => t('شوف العرض'), 'APPLY' => t('قدّم'), 'WATCH_NOW' => t('شاهد الآن')],
         'summary' => t('الملخص'), 'structure' => t('الهيكل'), 'structTxt' => t('%s مجموعة · %s إعلان'), 'dailyTotal' => t('الميزانية اليومية'), 'monthly' => t('تقريبًا في الشهر'),
         'checks' => t('الفحص'), 'nErr' => t('%s لازم يتصلح'), 'allOk' => t('جاهزة'), 'noIssues' => t('مفيش ملاحظات.'), 'noRes' => t('مفيش نتايج'), 'searching' => t('بيدوّر...'), 'searchErr' => t('البحث فشل'),
-        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'geoNarrow' => t('أُزيلت %s من الدول، فالإعلان سيظهر في %s فقط.'), 'linkAll' => t('استخدم هذا الرابط في كل الإعلانات'), 'linkDone' => t('وُضع الرابط في %s إعلان.'), 'oldDates' => t('أُزيلت مواعيد قديمة من هذه الحملة. اختر مواعيد جديدة إن أردت.'), 'iPast' => t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'), 'iMinDaily' => t('أقل ميزانية يومية على هذه المنصة %s'), 'iAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'), 'iBodyLen' => t('النص أطول من %s حرف'), 'iCardMedia' => t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'), 'lifeTotal' => t('الإجمالي الثابت'), 'forDays' => t('خلال %s يوم'), 'partOnly' => t('أُنشئ جزء من هذه الحملة على المنصة. يمكنك تصحيح المجموعات والإعلانات الباقية فقط، دون إضافة أو حذف.'), 'conflict' => t('عُدّلت هذه الحملة من نافذة أخرى. حدّث الصفحة لترى آخر نسخة، ولن نحفظ فوقها.'), 'audErr' => t('تعذّر جلب الجماهير المخصصة'), 'kept' => t('جمهور محفوظ'), 'ok' => t('تم'), 'cancel' => t('إلغاء'), 'iDates' => t('تاريخ النهاية قبل البداية'),
+        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'iAdv' => t('مع Advantage+ يجب أن يكون أصغر سن بين 18 و25، وأكبر سن 65.'), 'iEu' => t('اكتب اسم الجهة المعلنة في خطوة الحملة. يلزم للإعلان في الاتحاد الأوروبي.'), 'iPixel' => t('اختر Pixel لقياس التحويلات.'), 'iEvent' => t('اختر الحدث الذي تريد زيادته.'), 'iApp' => t('أدخل رقم التطبيق ورابطه في المتجر.'), 'iPlace' => t('اختر موضع ظهور واحدًا على الأقل، أو اجعلها تلقائية.'), 'iAges' => t('أصغر سن أكبر من أكبر سن.'), 'pixel' => t('Pixel الموقع'), 'pixelNone' => t('اختر Pixel'), 'pixelId' => t('رقم الـ Pixel'), 'pixelEmpty' => t('لم نجد Pixel على هذا الحساب. اكتب رقمه، أو أنشئه من مدير الأحداث.'), 'event' => t('الحدث المطلوب'), 'events' => ['PURCHASE' => t('شراء'), 'LEAD' => t('عميل محتمل'), 'COMPLETE_REGISTRATION' => t('إكمال تسجيل'), 'ADD_TO_CART' => t('إضافة إلى السلة'), 'INITIATED_CHECKOUT' => t('بدء الدفع'), 'CONTACT' => t('تواصل'), 'SCHEDULE' => t('حجز موعد')], 'appId' => t('رقم التطبيق (App ID)'), 'appUrl' => t('رابط التطبيق في المتجر'), 'beneficiary' => t('الجهة المعلنة (للاتحاد الأوروبي)'), 'beneficiaryH' => t('الاسم القانوني للشركة التي يخصها الإعلان وتدفع ثمنه.'), 'formPick' => t('اختر نموذجًا'), 'formEmpty' => t('لم نجد نماذج على الصفحة. اكتب رقم النموذج.'), 'loadingL' => t('جارٍ التحميل...'), 'askT' => t('أين يظهر الإعلان؟'), 'askQ' => t('%s داخل %s، والمنصة لا تقبل الاثنين معًا.'), 'askSmall' => t('%s فقط'), 'askBig' => t('كل %s'), 'askSmallH' => t('تُزال %s من الدول.'), 'askBigH' => t('يظهر الإعلان في الدولة كاملة.'), 'imgBad' => t('تعذّر فتح الصورة من هذا الرابط'), 'mapT' => t('الخريطة'), 'pinsN' => t('دبوس'), 'seePv' => t('شاهد المعاينة'), 'lost' => t('اربط حساب الإعلانات أولًا، ثم أعد المحاولة.'), 'linkAll' => t('استخدم هذا الرابط في كل الإعلانات'), 'linkDone' => t('وُضع الرابط في %s إعلان.'), 'oldDates' => t('أُزيلت مواعيد قديمة من هذه الحملة. اختر مواعيد جديدة إن أردت.'), 'iPast' => t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'), 'iMinDaily' => t('أقل ميزانية يومية على هذه المنصة %s'), 'iAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'), 'iBodyLen' => t('النص أطول من %s حرف'), 'iCardMedia' => t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'), 'lifeTotal' => t('الإجمالي الثابت'), 'forDays' => t('خلال %s يوم'), 'partOnly' => t('أُنشئ جزء من هذه الحملة على المنصة. يمكنك تصحيح المجموعات والإعلانات الباقية فقط، دون إضافة أو حذف.'), 'conflict' => t('عُدّلت هذه الحملة من نافذة أخرى. حدّث الصفحة لترى آخر نسخة، ولن نحفظ فوقها.'), 'audErr' => t('تعذّر جلب الجماهير المخصصة'), 'kept' => t('جمهور محفوظ'), 'ok' => t('تم'), 'cancel' => t('إلغاء'), 'iDates' => t('تاريخ النهاية قبل البداية'),
         'iBid' => t('حط المبلغ المستهدف للمزايدة'), 'iRoas' => t('حط أقل عائد مقبول'), 'iNoSets' => t('ضيف مجموعة إعلانية واحدة على الأقل'), 'iSetBudget' => t('حط ميزانية للمجموعة'), 'iGeo' => t('اختار دولة أو مدينة'),
         'iNarrowAge' => t('السن ضيق جدًا، الإعلان ممكن ما يوصلش'), 'iNoAds' => t('ضيف إعلان واحد على الأقل'), 'iMaxAds' => t('المنصة دي بتقبل %s إعلان بس في المجموعة'), 'iBody' => t('اكتب نص الإعلان'),
         'iHeadLen' => t('العنوان أطول من %s حرف'), 'iImg' => t('حط رابط صورة يبدأ بـ https'), 'iVid' => t('حط رابط الفيديو'), 'iCards' => t('الكاروسيل محتاج كارتين على الأقل'), 'iLink' => t('حط رابط يبدأ بـ https://'),
@@ -544,7 +552,7 @@ function ab_strings(): array
             'confirm' => t('أوافق على إرسال %s خطوة إلى المنصة. ستُنشأ الحملة متوقفة، وميزانيتها عند التشغيل: %s'), 'spDay' => t('%s يوميًا'), 'spLife' => t('%s إجمالي'), 'resetErr' => t('تعذّر فتح الخطوة. حدّث الصفحة.'), 'go' => t('اطلق الحملة (متوقفة)'), 'resume' => t('كمّل الإطلاق من حيث وقف'), 'fixFirst' => t('صلّح الأخطاء الحمرا الأول.'),
             'done' => t('الحملة اتعملت على المنصة ومتوقفة.'), 'openCamps' => t('افتح الحملات'), 'noPerm' => t('الإطلاق لصاحب صلاحية الصرف.'), 'lastQ' => t('هنبعت الحملة للمنصة دلوقتي (متوقفة، من غير صرف). نكمل؟'),
             'unknown' => t('فيه خطوة اتبعتت وما وصلش ردها. اتأكد من صفحة الحملات هي اتعملت ولا لأ.'), 'markRetry' => t('اتأكدت إنها ما اتعملتش، جرّب تاني'), 'markRetryQ' => t('متأكد إنها ما اتعملتش على المنصة؟ لو اتعملت هتتكرر.'),
-            'netErr' => t('الاتصال وقع. هنحمّل الصفحة عشان نشوف وصلنا لفين.'), 'skipped' => t('المنصة دي إعلان واحد بس في كل مجموعة: %s إعلان زيادة مش هيتبعت.')],
+            'vSkip' => t('يُفحص عند إنشائه، بعد إنشاء مجموعته.'), 'netErr' => t('الاتصال وقع. هنحمّل الصفحة عشان نشوف وصلنا لفين.'), 'skipped' => t('المنصة دي إعلان واحد بس في كل مجموعة: %s إعلان زيادة مش هيتبعت.')],
         'notesT' => ['googleSearch' => t('جوجل: الإعلان بيتعمل إعلان بحث. العنوان حتى 30 حرف والنص حتى 90.'), 'linkedinOrg' => t('لينكدإن: الإعلان بينزل باسم صفحة الشركة، والميزانية أقل حاجة 10 دولار في اليوم.'),
             'tiktokVideo' => t('تيك توك: فيديو بس.'), 'tiktokGender' => t('تيك توك ما بيقبلش استهداف النوع ولا سن تحت 18 من هنا.'), 'oneAdPerSet' => t('المنصة دي إعلان واحد بس في كل مجموعة. اعمل مجموعات أكتر بدل إعلانات أكتر.'),
             'xCard' => t('X: النص حتى 280 حرف، وكارت الموقع محتاج صورة وعنوان ورابط.'), 'countriesOnly' => t('المنصة دي بتستهدف بالدول بس.'), 'msKeywords' => t('مايكروسوفت: إعلان بحث بكلمات مفتاحية.')],
@@ -618,15 +626,36 @@ function ab_plan(array $d): array
 }
 
 /** الاستهداف بصيغة زيرنيو */
+/** حقول Meta التي مكانها جسم الطلب لا داخل targeting: المواضع اليدوية وجمهور Advantage+ */
+function ab_delivery(array $tg, string $p): array
+{
+    if ($p !== 'meta') return [];
+    $o = ['advantageAudience' => !empty($tg['advantage']) ? 1 : 0];
+    if (($tg['placementsMode'] ?? 'auto') !== 'manual' || empty($tg['placements'])) return $o;
+    $map = ['facebook_feed' => ['facebook', 'facebookPositions', 'feed'], 'facebook_stories' => ['facebook', 'facebookPositions', 'story'], 'facebook_reels' => ['facebook', 'facebookPositions', 'facebook_reels'],
+        'instagram_feed' => ['instagram', 'instagramPositions', 'stream'], 'instagram_stories' => ['instagram', 'instagramPositions', 'story'], 'instagram_reels' => ['instagram', 'instagramPositions', 'reels'],
+        'messenger' => ['messenger', 'messengerPositions', 'messenger_home'], 'audience_network' => ['audience_network', 'audienceNetworkPositions', 'classic']];
+    $pp = ['publisherPlatforms' => []];
+    foreach ($tg['placements'] as $k) if (isset($map[$k])) { [$pub, $pos, $v] = $map[$k]; $pp['publisherPlatforms'][] = $pub; $pp[$pos][] = $v; }
+    $pp['publisherPlatforms'] = array_values(array_unique($pp['publisherPlatforms'])); if ($pp['publisherPlatforms']) $o['placements'] = $pp;
+    return $o;
+}
+/** دول الاتحاد الأوروبي: الإعلان فيها يلزمه اسم الجهة المستفيدة (DSA) */
+function ab_eu(array $tg): bool
+{
+    $cc = array_merge((array)($tg['countries'] ?? []), array_map(function ($g) { return (string)($g['cc'] ?? ''); }, array_merge((array)($tg['regions'] ?? []), (array)($tg['cities'] ?? []), (array)($tg['pins'] ?? []))));
+    return (bool)array_intersect($cc, explode(' ', 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'));
+}
 function ab_targeting(array $tg, string $p): array
 {
     $o = [];
-    $geo = array_merge($tg['regions'] ?? [], $tg['cities'] ?? []);
+    $pins = $p === 'meta' ? (array)($tg['pins'] ?? []) : []; $geo = array_merge($tg['regions'] ?? [], $tg['cities'] ?? [], $pins);
     $coveredCc = array_values(array_unique(array_filter(array_map(function ($g) { return $g['cc'] ?? ''; }, $geo))));
     $cc = array_values(array_diff($tg['countries'] ?? [], $coveredCc)); // ميتا بترفض دولة ومدينة جواها مع بعض
     if ($cc) $o['countries'] = $cc;
+    if ($pins) $o['customLocations'] = array_map(function ($x) { return array_filter(['latitude' => (float)$x['lat'], 'longitude' => (float)$x['lng'], 'radius' => (int)$x['radius'], 'distanceUnit' => 'kilometer', 'name' => (string)$x['name']], function ($v) { return $v !== ''; }); }, $pins);
     if (!empty($tg['regions'])) $o['regions'] = array_map(function ($g) { return ['key' => (string)$g['key']]; }, $tg['regions']);
-    if (!empty($tg['cities'])) $o['cities'] = array_map(function ($g) use ($p) { $x = ['key' => (string)$g['key']]; if ($p === 'meta' && !empty($g['radius'])) { $x['radius'] = (int)$g['radius']; $x['distance_unit'] = 'kilometer'; } return $x; }, $tg['cities']);
+    if (!empty($tg['cities'])) $o['cities'] = array_map(function ($g) use ($p) { $x = ['key' => (string)$g['key']]; if ($p === 'meta' && !empty($g['radius'])) { $x['radius'] = (int)$g['radius']; $x['distanceUnit'] = 'kilometer'; } return $x; }, $tg['cities']);
     if ($p !== 'openai' && $p !== 'microsoft') {
         $o['ageMin'] = max($p === 'tiktok' ? 18 : 13, (int)($tg['ageMin'] ?? 18)); $o['ageMax'] = min(65, (int)($tg['ageMax'] ?? 65));
         if ($p !== 'tiktok' && ($tg['gender'] ?? 'all') !== 'all') $o['gender'] = $tg['gender'];
@@ -643,22 +672,12 @@ function ab_targeting(array $tg, string $p): array
     if ($p === 'meta') {
         $pair = function ($l) { return array_values(array_map(function ($x) { return ['id' => (string)$x['id'], 'name' => (string)($x['name'] ?? '')]; }, (array)$l)); };
         foreach (['behaviors', 'workPositions', 'workEmployers', 'workIndustries'] as $k) if (!empty($tg[$k])) $o[$k] = $pair($tg[$k]);
-        $o['advantageAudience'] = !empty($tg['advantage']) ? 1 : 0;
     }
     if ($p === 'linkedin') {
         // B2B: الصناعة، حجم الشركة، الأقدمية، الوظيفة، المهارات (المسمى الوظيفي مايتجمعش مع الأقدمية/الوظيفة عند لينكدإن)
         foreach (['industries', 'seniorities', 'jobFunctions', 'skills'] as $k) if ($v = $ids($tg[$k] ?? [])) $o[$k] = $v;
         if (!empty($tg['companySizes'])) $o['companySizes'] = array_values(array_intersect(array_map('strval', (array)$tg['companySizes']), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']));
         if (!empty($tg['behaviors'])) $o['behaviors'] = array_map(function ($x) { return ['id' => (string)$x['id']]; }, (array)$tg['behaviors']);
-    }
-    if ($p === 'meta' && ($tg['placementsMode'] ?? 'auto') === 'manual' && !empty($tg['placements'])) {
-        $pp = ['publisher_platforms' => [], 'facebook_positions' => [], 'instagram_positions' => [], 'messenger_positions' => [], 'audience_network_positions' => []];
-        $map = ['facebook_feed' => ['facebook', 'facebook_positions', 'feed'], 'facebook_stories' => ['facebook', 'facebook_positions', 'story'], 'facebook_reels' => ['facebook', 'facebook_positions', 'facebook_reels'],
-            'instagram_feed' => ['instagram', 'instagram_positions', 'stream'], 'instagram_stories' => ['instagram', 'instagram_positions', 'story'], 'instagram_reels' => ['instagram', 'instagram_positions', 'reels'],
-            'messenger' => ['messenger', 'messenger_positions', 'messenger_home'], 'audience_network' => ['audience_network', 'audience_network_positions', 'classic']];
-        foreach ($tg['placements'] as $k) if (isset($map[$k])) { [$pub, $pos, $v] = $map[$k]; $pp['publisher_platforms'][] = $pub; $pp[$pos][] = $v; }
-        $pp['publisher_platforms'] = array_values(array_unique($pp['publisher_platforms']));
-        $o['placements'] = array_filter($pp);
     }
     return $o;
 }
@@ -674,7 +693,7 @@ function ab_creative(array $ad, array $C, string $goal, string $p = ''): array
     if ($ad['format'] === 'carousel') $o['carouselCards'] = array_map(function ($c) { return array_filter(['imageUrl' => $c['imageUrl'] ?? '', 'linkUrl' => $c['linkUrl'] ?? '', 'headline' => $c['headline'] ?? '', 'description' => $c['description'] ?? '']); }, $ad['cards'] ?? []);
     if ($C['multiText']) {
         $hs = array_values(array_filter(array_merge([$ad['headline']], $ad['headlines'] ?? []), 'strlen')); $bs = array_values(array_filter(array_merge([$ad['body']], $ad['bodies'] ?? []), 'strlen'));
-        if (count($hs) > 1) $o['headlines'] = array_slice($hs, 0, 5); if (count($bs) > 1) $o['bodies'] = array_slice($bs, 0, 5);
+        if (count($hs) > 1 || count($bs) > 1) { $o['headlines'] = array_slice($hs, 0, 5); $o['bodies'] = array_slice($bs, 0, 5); } // المنصة تشترط الاثنين معًا
     }
     if ($goal === 'lead_generation' && !empty($ad['leadGenFormId'])) $o['leadGenFormId'] = (string)$ad['leadGenFormId'];
     return $o;
@@ -698,20 +717,23 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
     }
     $st = $d['adSets'][$step['si']];
     if ($step['k'] === 'ad') {
-        $o = $base + ['adSetId' => (string)($ids['sets'][$step['si']] ?? ''), 'adStatus' => 'PAUSED', 'adName' => (string)($st['ads'][$step['ai']]['name'] ?? '')] + ab_creative($st['ads'][$step['ai']], $C, $c['goal'], $p);
+        $o = $base + ['adSetId' => (string)($ids['sets'][$step['si']] ?? ''), 'adStatus' => 'PAUSED', 'adName' => trim((string)($st['ads'][$step['ai']]['name'] ?? '')) ?: ($st['name'] ?: $c['name']) . ' - ' . t('إعلان %s', $step['ai'] + 1)] + ab_creative($st['ads'][$step['ai']], $C, $c['goal'], $p);
         unset($o['name']); return $o;
     }
     $setName = trim((string)$st['name']) ?: ($c['name'] . ' - ' . ($step['si'] + 1));
-    $o = $base + ['goal' => (string)$c['goal'], 'adSetName' => $setName, 'status' => 'PAUSED', 'campaignStatus' => 'PAUSED', 'adSetStatus' => 'PAUSED', 'adStatus' => 'PAUSED', 'targeting' => ab_targeting($st['targeting'], $p)] + $dates;
+    $o = $base + ['goal' => (string)$c['goal'], 'adSetName' => $setName, 'status' => 'PAUSED', 'campaignStatus' => 'PAUSED', 'adSetStatus' => 'PAUSED', 'adStatus' => 'PAUSED', 'targeting' => ab_targeting($st['targeting'], $p)] + ab_delivery($st['targeting'], $p) + $dates;
+    if ($c['goal'] === 'conversions' && ($c['pixelId'] ?? '') !== '') $o['promotedObject'] = array_filter(['pixelId' => (string)$c['pixelId'], 'customEventType' => (string)($c['event'] ?? '')]);
+    if ($c['goal'] === 'app_promotion' && ($c['appId'] ?? '') !== '') $o['promotedObject'] = array_filter(['applicationId' => (string)$c['appId'], 'objectStoreUrl' => (string)($c['appUrl'] ?? '')]);
+    if ($p === 'meta' && trim((string)($c['beneficiary'] ?? '')) !== '' && ab_eu($st['targeting'])) $o += ['dsaBeneficiary' => trim((string)$c['beneficiary']), 'dsaPayor' => trim((string)$c['beneficiary'])];
     if (!empty($ids['campaign']) && !$validate) $o['existingCampaignId'] = (string)$ids['campaign'];
     else $o['campaignName'] = $C['campaignsEndpoint'] ? (string)$c['name'] : (count($d['adSets']) > 1 ? $c['name'] . ' - ' . $setName : (string)$c['name']);
     if (!$cbo) $o += ['budgetAmount' => $amt($st['budget']['amount']), 'budgetType' => $st['budget']['type']] + $bid();
     elseif (empty($ids['campaign']) || $validate) { $o += ['budgetAmount' => $amt($c['budget']['amount']), 'budgetType' => $c['budget']['type'], 'budgetLevel' => 'campaign'] + $bid(); }
     if (!empty($c['specialAdCategories']) && empty($o['existingCampaignId'])) $o['specialAdCategories'] = array_values($c['specialAdCategories']);
     if ($C['multiAds'] === 'creatives') {
-        $o['creatives'] = array_map(function ($ad) use ($C, $c, $p) { return ab_creative($ad, $C, $c['goal'], $p); }, array_values($st['ads']));
+        $o['creatives'] = array_map(function ($ad, $k) use ($C, $c, $p, $setName) { $x = ab_creative($ad, $C, $c['goal'], $p); if (trim($x['name']) === '') $x['name'] = $setName . ' - ' . t('إعلان %s', $k + 1); return $x; }, array_values($st['ads']), array_keys(array_values($st['ads'])));
     } else {
-        $first = ab_creative($st['ads'][0], $C, $c['goal'], $p); $o['adName'] = $first['name']; unset($first['name']); $o += $first;
+        $first = ab_creative($st['ads'][0], $C, $c['goal'], $p); $o['adName'] = trim($first['name']) ?: $setName . ' - ' . t('إعلان %s', 1); unset($first['name']); $o += $first;
     }
     if ($validate) $o['validateOnly'] = true;
     return $o;
