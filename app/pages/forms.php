@@ -125,14 +125,17 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
       <div class="fm-acts">
         <?php if ($ce): ?><a class="btn-ghost !py-1 !text-xs" href="<?= e($go) ?>"><?= e(t('تعديل')) ?></a><?php endif; ?>
         <button type="button" class="btn-ghost !py-1 !text-xs" data-copy="<?= e($u) ?>"><?= e(t('نسخ الرابط')) ?></button>
-        <a class="btn-ghost !py-1 !text-xs" href="<?= e($u) ?>" target="_blank" rel="noopener"><?= e(t('فتح')) ?></a>
-        <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="dup"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e(t('إنشاء نسخة')) ?></button></form>
-        <?php if ($ce): ?><form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e($f['on'] ? t('إيقاف الاستقبال') : t('تشغيل الاستقبال')) ?></button></form>
-        <form method="post" data-no-ajax data-confirm-danger data-confirm="<?= e(t('حذف النموذج «%s»؟ رابطه يتوقف فورًا، وتبقى ردوده محفوظة ويمكنك استعادته.', $f['title'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('حذف')) ?></button></form><?php endif; ?>
+        <details class="fm-more"><summary class="btn-ghost !py-1 !px-2" aria-label="<?= e(t('المزيد من الإجراءات على «%s»', $f['title'])) ?>"><?= $IC('dots') ?></summary><div class="fm-menu">
+        <a class="fm-mi" href="<?= e($u) ?>" target="_blank" rel="noopener"><?= e(t('فتح')) ?></a>
+        <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="dup"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi"><?= e(t('إنشاء نسخة')) ?></button></form>
+        <?php if ($ce): ?><form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi"><?= e($f['on'] ? t('إيقاف الاستقبال') : t('تشغيل الاستقبال')) ?></button></form>
+        <form method="post" data-no-ajax data-confirm-danger data-confirm="<?= e(t('حذف النموذج «%s»؟ رابطه يتوقف فورًا، وتبقى ردوده محفوظة ويمكنك استعادته.', $f['title'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi fm-del"><?= e(t('حذف')) ?></button></form><?php endif; ?>
+        </div></details>
       </div>
     </div>
     <?php endforeach; ?>
   </div>
+  <script>document.addEventListener('click', function (e) { document.querySelectorAll('.fm-more[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); }); document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.fm-more[open]').forEach(function (d) { d.open = false; d.firstElementChild.focus(); }); });</script>
   <?php if ($gone): ?><details class="card p-4 mt-5"><summary class="cursor-pointer font-semibold text-sm"><?= e(t('النماذج المحذوفة (%s)', count($gone))) ?></summary>
     <ul class="mt-3 space-y-2"><?php foreach ($gone as $f): $f = frm_norm($f); ?><li class="flex flex-wrap items-center gap-2 text-sm"><b dir="auto" class="me-auto"><?= e($f['title']) ?> <small class="font-normal text-ink-500"><?= e(t('الردود: %s', (int)($counts[$f['id']] ?? 0))) ?></small></b>
       <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="restore"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="btn-ghost !py-1 !text-xs"><?= e(t('استعادة')) ?></button></form>
