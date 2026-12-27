@@ -104,11 +104,19 @@ function aud_people_collect(array $in, array $files, string $plat): array
     if (!$rows) throw new RuntimeException($un ? t('كل من في القائمة ألغوا الاشتراك، فلم يُرسل أحد.') : t('لا توجد جهات اتصال صالحة. الصق قائمة أو اختر عملاء الشركة.'));
     return [$rows, $drop, $un, $cap];
 }
+/** يرسل القائمة دفعات. $sent ما وصل فعلًا حتى لو انقطع، ويعيد عدد ما لم تستطع المنصة قراءته */
+function aud_send_users(Zernio $z, string $id, array $rows, int &$sent): int
+{
+    $bad = 0; $sent = 0;
+    foreach (array_chunk(array_values($rows), 10000) as $ch) { $r = $z->request('POST', '/v1/ads/audiences/' . rawurlencode($id) . '/users', [], ['users' => $ch]); $sent += count($ch); $bad += max(0, (int)($r['numInvalid'] ?? 0)); }
+    return min($bad, $sent);
+}
 /** ما يُعرض بعد الرفع: ما تُرك ولماذا */
-function aud_people_notes(array $drop, int $un, bool $cap): string
+function aud_people_notes(array $drop, int $un, bool $cap, int $bad = 0): string
 {
     $o = [];
     if ($drop) $o[] = t('تجاوزنا %s قيمة غير صالحة، مثل: %s.', ads_num(count($drop)), implode(lang() === 'ar' ? '، ' : ', ', array_slice($drop, 0, 5)));
+    if ($bad) $o[] = t('لم تستطع المنصة قراءة %s منها.', ads_num($bad));
     if ($un) $o[] = t('استبعدنا %s ممن ألغوا الاشتراك.', ads_num($un));
     if ($cap) $o[] = t('رُفع أحدث %s عميل فقط، وهو الحد لكل جمهور.', ads_num(AUD_CRM_MAX));
     return $o ? ' ' . implode(' ', $o) : '';
@@ -123,6 +131,15 @@ function aud_usage(): array
         if (!empty($t['audienceId'])) $o[(string)$t['audienceId']][(int)$b['id']] = [(string)$b['name'], false, $l];
         foreach ((array)($t['audienceExclude'] ?? []) as $x) { $x = (string)(is_array($x) ? ($x['id'] ?? '') : $x); if ($x !== '') $o[$x][(int)$b['id']] = $o[$x][(int)$b['id']] ?? [(string)$b['name'], true, $l]; }
     }
+    return $o;
+}
+/** صفحات الشركة على LinkedIn التي يديرها حساب مربوط متاح للعضو: [رقمها => اسمها] */
+function aud_li_pages(Zernio $z): array
+{
+    $o = []; $er = null; $n = 0;
+    foreach (ads_connections($z) as $c) { if (!in_array($c['platform'] ?? '', ['linkedin', 'linkedinads'], true)) continue;
+        try { foreach ((array)($z->request('GET', '/v1/accounts/' . rawurlencode((string)$c['_id']) . '/linkedin-organizations')['organizations'] ?? []) as $x) { $id = preg_replace('/\D/', '', (string)($x['id'] ?? '')); if ($id !== '') $o[$id] = (string)($x['localizedName'] ?? '') ?: ((string)($x['name'] ?? '') ?: $id); } $n++; } catch (ZernioException $e) { $er = $e; } }
+    if (!$o && !$n && $er) throw $er;
     return $o;
 }
 /** ما يُختار منه بدل كتابة الأرقام. رقم «الحملة» على LinkedIn وTikTok هو المجموعة الإعلانية هنا، وعلى Pinterest الحملة نفسها */
