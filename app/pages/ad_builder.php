@@ -382,9 +382,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'new')
             $data['adSets'][0]['targeting']['seniorities'] = array_map(function ($i) { return ['id' => 'urn:li:seniority:' . $i, 'name' => ab_li_seniority()[$i]]; }, ['6', '7', '8', '9', '10']);
             $aCo = true;
         }
+    } elseif (is_array($_POST['auds'] ?? null) && $_POST['auds']) { // عدة جماهير: مجموعة إعلانية لكل جمهور لتقارن بينها
+        $want = array_values(array_unique(array_filter($_POST['auds'], 'is_string'))); $hits = []; try { foreach (ab_audiences($z, $data) as $a) if (in_array((string)($a['zid'] ?? ''), $want, true) || in_array((string)($a['id'] ?? ''), $want, true)) $hits[] = $a; } catch (Throwable $ex) {}
+        if (count($want) < 2 || count($want) > 5 || count($hits) !== count($want) || empty(ab_caps($data['platform'])['targeting']['audience'])) { flash('error', count($want) > 5 ? t('اختر 5 جماهير على الأكثر لحملة واحدة.') : t('أحد الجماهير المختارة لا يصلح لحملة الآن. راجع حالتها.')); redirect(url('ad_audiences', ['t' => $connId . '|' . $accId])); }
+        $b0 = $data['adSets'][0]; $data['adSets'] = [];
+        foreach ($hits as $a) { $s1 = $b0; $s1['id'] = 's' . bin2hex(random_bytes(3)); $s1['name'] = mb_substr((string)($a['name'] ?? ''), 0, 200); $s1['targeting']['audienceId'] = (string)$a['id']; foreach ($s1['ads'] as &$d1) $d1['id'] = 'a' . bin2hex(random_bytes(3)); unset($d1);
+            if (($a['type'] ?? '') === 'company_list') { $s1['targeting']['seniorities'] = array_map(function ($i) { return ['id' => 'urn:li:seniority:' . $i, 'name' => ab_li_seniority()[$i]]; }, ['6', '7', '8', '9', '10']); $aCo = true; }
+            $data['adSets'][] = $s1; }
+        $mNote = t('أنشأنا مجموعة إعلانية لكل جمهور. جهّز الإعلان في الأولى، ثم انسخه إلى الباقي بزر «استخدمه في كل المجموعات».');
     }
     $nid = ab_create($wid, $data, $data['campaign']['name']);
-    if (!empty($aCo)) flash('info', t('حددنا أصحاب القرار في شركات القائمة: مدير إدارة فأعلى. غيّر المستويات من خطوة الجمهور إن أردت.'));
+    $aNote = trim(($mNote ?? '') . ' ' . (!empty($aCo) ? t('حددنا أصحاب القرار في شركات القائمة: مدير إدارة فأعلى. غيّر المستويات من خطوة الجمهور إن أردت.') : '')); if ($aNote !== '') flash('info', $aNote);
     redirect(url('ad_builder', array_filter(['id' => $nid, 'ai' => !empty($_POST['ai']) ? 1 : null])));
 }
 

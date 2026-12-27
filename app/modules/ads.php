@@ -317,6 +317,8 @@ function ads_account_usable(array $a): bool
 /** كل حسابات الإعلانات الشغالة (مع الحساب المربوط بتاعها) - للاختيار في الفورمات */
 function ads_usable_accounts(Zernio $z, array $connections, bool $metaOnly = false, ?array &$errors = null): array
 {
+    // كل الحسابات غير المحفوظة في الجلسة تُجلب معًا بدل واحد بعد الآخر
+    if (method_exists($z, 'prefetch')) { $pf = []; foreach ($connections as $c) if ((!$metaOnly || ads_is_meta($c['platform'] ?? '')) && (int)(($_SESSION['ads_acc_' . (int)ws('id') . '_' . $c['_id']] ?? [])['t'] ?? 0) <= time() - 600) $pf[] = ['/v1/ads/accounts', ['accountId' => $c['_id']]]; if (count($pf) > 1) try { $z->prefetch($pf); } catch (Throwable $e) {} }
     $out = []; $errors = [];
     foreach ($connections as $c) {
         if ($metaOnly && !ads_is_meta($c['platform'] ?? '')) continue;
