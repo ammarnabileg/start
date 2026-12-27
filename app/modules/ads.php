@@ -795,12 +795,12 @@ function ads_read(array $all): array
         if ($g !== 'aware') { if ($i > 0) { $x['i'] -= $i; $x['c'] -= $k; } if ($k > 0) { $y['s'] -= $s; $y['c'] -= $k; } } elseif ($i > 0) { $y['as'] -= $s; $y['ai'] -= $i; }
         $ctr = $i > 0 ? $k / $i * 100 : 0.0; $cpc = $k > 0 ? $s / $k : 0.0; $actr = $x['i'] > 0 ? $x['c'] / $x['i'] * 100 : 0.0; $acpc = $y['c'] > 0 ? $y['s'] / $y['c'] : 0.0;
         $cpm = $i > 0 ? $s / $i * 1000 : 0.0; $acpm = $y['ai'] > 0 ? $y['as'] / $y['ai'] * 1000 : 0.0; $iss = [];
-        if ($st === 'rejected') $iss[] = [1, t('مرفوضة من المنصة')]; elseif ($st === 'error') $iss[] = [1, t('بها خطأ')]; elseif ($st === 'pending_review') $iss[] = [0, t('ما زالت قيد المراجعة')];
+        if ($st === 'rejected') $iss[] = [1, t('مرفوضة من المنصة'), t('افتح الحملة واقرأ سبب الرفض، ثم عدّل الإعلان وأعد إرساله.')]; elseif ($st === 'error') $iss[] = [1, t('بها خطأ'), t('افتح الحملة وراجع سبب الخطأ في مدير الإعلانات.')]; elseif ($st === 'pending_review') $iss[] = [0, t('ما زالت قيد المراجعة')];
         if ($g !== 'aware') {
-            if ($i >= 1000 && $x['n'] > 1 && $actr > 0 && $ctr < $actr * 0.6) $iss[] = [0, t('نسبة النقر %s أقل من متوسط حملات %s (%s)', number_format($ctr, 2) . '%', ads_family_label($f), number_format($actr, 2) . '%')];
-            if ($k >= 20 && $y['n'] > 1 && $acpc > 0 && $cpc > $acpc * 1.5) $iss[] = [0, t('تكلفة النقرة %s أعلى من متوسط حملات %s بنسبة %s', ads_money($cpc, $cur ?: null), ads_family_label($f), round(($cpc / $acpc - 1) * 100) . '%')];
+            if ($i >= 1000 && $x['n'] > 1 && $actr > 0 && $ctr < $actr * 0.6) $iss[] = [0, t('نسبة النقر %s أقل من متوسط حملات %s (%s)', number_format($ctr, 2) . '%', ads_family_label($f), number_format($actr, 2) . '%'), t('جرّب صورة أو عنوانًا مختلفًا.')];
+            if ($k >= 20 && $y['n'] > 1 && $acpc > 0 && $cpc > $acpc * 1.5) $iss[] = [0, t('تكلفة النقرة %s أعلى من متوسط حملات %s بنسبة %s', ads_money($cpc, $cur ?: null), ads_family_label($f), round(($cpc / $acpc - 1) * 100) . '%'), t('راجع الجمهور والإعلان الأضعف داخلها.')];
             // حملة الزيارات نتيجتها النقرة نفسها، والهدف المجهول لا نحكم عليه إلا إن لم يأتِ بنقرة ولا نتيجة
-            if ($s > 0 && $i >= 1000 && !$r && ($g === 'result' || !$k) && $st !== 'rejected') $iss[] = [1, t('أنفقت %s من غير أي نتيجة', ads_money($s, $cur ?: null))];
+            if ($s > 0 && $i >= 1000 && !$r && ($g === 'result' || !$k) && $st !== 'rejected') $iss[] = [1, t('أنفقت %s من غير أي نتيجة', ads_money($s, $cur ?: null)), t('راجع صفحة الهبوط وتتبع النتائج، وأوقفها إن كان التتبع سليمًا.')];
         }
         $sc = null;
         if (in_array($st, ['rejected', 'error'], true)) $sc = 0;
@@ -832,11 +832,11 @@ function ads_watch(array $R, array $all, array $prev, string $from, string $to):
         $m = $c['metrics'] ?? []; $p = $prev[(string)($c['platformCampaignId'] ?? '')] ?? null; $cur = (string)($c['currency'] ?? '') ?: null;
         $s = (float)($m['spend'] ?? 0); $i = (float)($m['impressions'] ?? 0); $b = $c['campaignBudget'] ?? null; $first = strtotime((string)($c['earliestAd'] ?? ''));
         if ($i <= 0 && $days > 1 && $to >= date('Y-m-d', time() - 2 * 86400) && $first && $first < strtotime($to) - 86400) /* الحالة حالة اليوم، فلا نحكم بها على فترة ماضية */ $R[$k]['iss'][] = [1, t('نشطة لكنها لم تظهر لأحد في هذه الفترة. راجع موعد البداية والميزانية والجمهور وحالة الدفع.')];
-        if ($b && ($b['type'] ?? '') === 'lifetime' && ($a = (float)($b['amount'] ?? 0)) > 0 && $s >= $a * 0.85) $R[$k]['iss'][] = [1, ads_whole_life($c, $from) ? t('أنفقت %s من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%') : t('أنفقت %s على الأقل من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%')];
+        if ($b && ($b['type'] ?? '') === 'lifetime' && ($a = (float)($b['amount'] ?? 0)) > 0 && $s >= $a * 0.85) $R[$k]['iss'][] = [1, ads_whole_life($c, $from) ? t('أنفقت %s من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%') : t('أنفقت %s على الأقل من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%'), t('قرّر الآن: تمددها أم تتركها تنتهي.')];
         if (!$p || $days < 7) continue;
         $ps = (float)($p['spend'] ?? 0); $pi = (float)($p['impressions'] ?? 0); $pc = (float)($p['ctr'] ?? 0); $ct = (float)($m['ctr'] ?? 0);
         if ($first && $first > strtotime($from . ' -' . $days . ' days')) continue; // لم تعمل الفترة السابقة كاملة، فالمقارنة غير عادلة
-        if ($ps > 0 && $s > $ps * 1.5) $R[$k]['iss'][] = [0, t('زاد إنفاقها %s عن الفترة السابقة (%s مقابل %s).', round(($s / $ps - 1) * 100) . '%', ads_money($s, $cur), ads_money($ps, $cur))];
+        if ($ps > 0 && $s > $ps * 1.5) $R[$k]['iss'][] = [0, t('زاد إنفاقها %s عن الفترة السابقة (%s مقابل %s).', round(($s / $ps - 1) * 100) . '%', ads_money($s, $cur), ads_money($ps, $cur)), t('تأكد أن الزيادة مقصودة، وقارنها بعدد النتائج.')];
         if (($R[$k]['g'] ?? '') !== 'aware' && $i >= 1000 && $pi >= 1000 && $pc > 0 && $ct < $pc * 0.7) $R[$k]['iss'][] = [0, t('انخفضت نسبة النقر من %s إلى %s. ربما ملّ الجمهور الإعلان، فجرّب صورة أو نصًا جديدًا.', number_format($pc, 2) . '%', number_format($ct, 2) . '%')];
     }
     return $R;

@@ -7158,4 +7158,12 @@ return [
     "نسخ «%s» بمجموعاتها وإعلاناتها وجمهورها؟ تُنشأ النسخة متوقفة ولا تنفق حتى تشغّلها. قد يستغرق النسخ دقائق." => "Copy “%s” with its ad sets, ads and audience? The copy is created paused and won’t spend until you turn it on. Copying may take a few minutes.",
     "نسخ لم تؤكده المنصة" => "Copy not confirmed by the platform",
     "لم نتراجع: تغيّرت الميزانية بعد تعديلك وهي الآن %s، ولم نعدها إلى %s. حدّث الصفحة وعدّلها إن أردت." => "Not undone: the budget changed after your edit and is now %s, so we didn’t set it back to %s. Refresh the page and edit it if you want.",
+    "افتح الحملة واقرأ سبب الرفض، ثم عدّل الإعلان وأعد إرساله." => "Open the campaign, read the rejection reason, then fix the ad and resubmit it.",
+    "افتح الحملة وراجع سبب الخطأ في مدير الإعلانات." => "Open the campaign and check the error in the ads manager.",
+    "جرّب صورة أو عنوانًا مختلفًا." => "Try a different image or headline.",
+    "راجع الجمهور والإعلان الأضعف داخلها." => "Review the audience and its weakest ad.",
+    "راجع صفحة الهبوط وتتبع النتائج، وأوقفها إن كان التتبع سليمًا." => "Check the landing page and result tracking; pause it if tracking works.",
+    "تأكد أن الزيادة مقصودة، وقارنها بعدد النتائج." => "Make sure the increase is intended and compare it with results.",
+    "ابدأ بهذه الحملات" => "Start with these campaigns",
+    "قرّر الآن: تمددها أم تتركها تنتهي." => "Decide now: extend it or let it end.",
 ];
