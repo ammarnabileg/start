@@ -5,7 +5,7 @@
   function plan() {
     var st = []; if (C.campaignsEndpoint) st.push({ k: 'campaign' });
     D.adSets.forEach(function (s, si) {
-      if (C.multiAds === 'creatives') { st.push({ k: 'set', si: si, ads: s.ads.length }); return; }
+      if (X.bulk(s)) { st.push({ k: 'set', si: si, ads: s.ads.length }); return; }
       s.ads.forEach(function (a, ai) { if (C.multiAds === 'none' && ai > 0) return; st.push(ai === 0 ? { k: 'set', si: si, ai: 0 } : { k: 'ad', si: si, ai: ai }); });
     });
     return st;

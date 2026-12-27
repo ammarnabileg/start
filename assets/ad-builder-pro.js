@@ -16,8 +16,8 @@
 
   /* ---------- شريط الخطوات ---------- */
   function steps(iss) { var cur = X.sel(), errs = function (t) { return iss.filter(function (x) { return x.lvl === 'err' && (t === 'launch' || x.t === t); }).length; },
-      nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
-      st = [['campaign', P.s1, 'target', (S.goals[D.campaign.goal] || [''])[0], errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', P.review, errs('launch')]];
+      tips = iss.filter(function (x) { return x.lvl !== 'err'; }).length, nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
+      st = [['campaign', P.s1, 'target', (S.goals[D.campaign.goal] || [''])[0], errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', tips ? fmt(S.nTips, tips) : P.review, errs('launch')]];
     var gone = A.state === 'launched';
     if (gone) return '<nav class="ab-steps" style="display:none"></nav>'; // أُطلقت: لا معنى لسؤال «جاهز للإطلاق؟»
     var done = st.filter(function (x) { return !x[4]; }).length, pct = Math.round(done / 4 * 100);
@@ -67,7 +67,7 @@
         (cs.length > 1 ? '<div class="ab-dots">' + cs.map(function (_, k) { return '<i class="' + (k === 0 ? 'on' : '') + '"></i>'; }).join('') + '</div>' : ''); }
     return '<div class="' + cls + '">' + (ad.format === 'video' && !src && /^https:\/\//.test(ad.videoUrl || '') ? '<video src="' + esc(ad.videoUrl) + '" muted playsinline controls preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>' : src ? '<img src="' + esc(src) + '" alt="" onerror="this.outerHTML=\'<span class=ab-imgbad>' + esc(S.imgBad) + '</span>\'">' : '<span class="ab-ph">' + ic(ad.format === 'video' ? 'play' : 'image', 'w-10 h-10') + '<small>' + esc(ad.format === 'video' ? P.noVideo : P.noImg) + '</small></span>') + (ad.format === 'video' && src ? '<span class="ab-play">▶</span>' : '') + '</div>'; }
   function more(t, n) { t = String(t || ''); return t.length > n ? esc(t.slice(0, n).trim()) + '… <b class="ab-more">' + esc(P.seeMore) + '</b>' : esc(t); }
-  function frame(ad, pl) { var c = pick(ad), cta = (S.ctas || {})[ad.cta] || ad.cta, nm = D.accName || A.platformLabel, av = '<span class="ab-av">' + esc((nm || '?').charAt(0)) + '</span>', h = host(ad.linkUrl);
+  function frame(ad, pl) { var c = pick(ad), cta = { messages: S.chatCta, page_likes: S.likeCta }[D.campaign.goal] || (S.ctas || {})[ad.cta] || ad.cta, nm = D.accName || A.platformLabel, av = '<span class="ab-av">' + esc((nm || '?').charAt(0)) + '</span>', h = host(ad.linkUrl);
     if (pl === 'story' || pl === 'tt') return '<div class="ab-ph9">' + media(ad, true) + '<div class="ab-sto-top">' + av + '<b>' + esc(nm) + '</b><small>' + esc(P.sponsored) + '</small></div>' +
       '<div class="ab-sto-bot"><p dir="auto">' + more(c.b, 90) + '</p><span class="ab-sto-cta">' + esc(pl === 'tt' ? cta : '⌃ ' + cta) + '</span></div>' + (pl === 'tt' ? '<div class="ab-tt-side"><i>♥</i><i>💬</i><i>↗</i></div>' : '') + '</div>';
     if (pl === 'ig') return '<div class="ab-feed"><div class="ab-fh">' + av + '<div><b>' + esc(nm) + '</b><small>' + esc(P.sponsored) + '</small></div><span class="ms-auto">⋯</span></div>' + media(ad) +
@@ -79,7 +79,7 @@
       '<div class="ab-react">' + (li ? '<span>👍 ' + esc(P.like) + '</span><span>💬 ' + esc(P.comment) + '</span><span>↗ ' + esc(P.share) + '</span>' : '<span>👍</span><span>💬</span><span>↗</span>') + '</div></div>'; }
   function checks(ad, c) { var o = [], lim = { fb: [125, 40], ig: [125, 40], li: [150, 70], x: [280, 70], tt: [100, 40], story: [90, 40] }[place] || [125, 40];
     if (c.b.length > lim[0]) o.push(fmt(P.cutBody, lim[0])); if (c.h.length > lim[1]) o.push(fmt(P.cutHead, lim[1]));
-    if (ad.format === 'image' && !ad.imageUrl) o.push(P.noImg); if (!ad.linkUrl && ad.cta !== 'WHATSAPP_MESSAGE') o.push(P.noLink);
+    if (ad.format === 'image' && !ad.imageUrl) o.push(P.noImg); if (!ad.linkUrl && ['messages', 'page_likes', 'lead_generation'].indexOf(D.campaign.goal) < 0) o.push(P.noLink);
     return o; }
   function preview() { var box = document.getElementById('ab-preview'), s = X.sel(); if (!box) return;
     if (s.t !== 'ad') { box.innerHTML = ''; return; } var ad = D.adSets[s.s] && D.adSets[s.s].ads[s.a]; if (!ad) return;
@@ -98,7 +98,7 @@
   document.addEventListener('ab:render', function (e) { var iss = (e.detail && e.detail.issues) || X.issues();
     var top = root.firstElementChild; if (!top) return; var old = root.querySelector('.ab-steps'); if (old) old.outerHTML = steps(iss); else top.insertAdjacentHTML('afterend', steps(iss));
     root.classList.add('ab-wz'); root.dataset.cur = LV ? 'launch' : X.sel().t;
-    var ed = document.getElementById('ab-editor'); if (ed && !(e.detail && e.detail.soft)) { var nb = root.querySelector('.ab-nav'); if (nb) nb.remove(); var oc = ed.querySelector('.ab-chips'); if (oc) oc.remove(); ed.insertAdjacentHTML('afterbegin', chips()); root.insertAdjacentHTML('beforeend', navBar()); }
+    var ed = document.getElementById('ab-editor'); if (ed && !(e.detail && e.detail.soft)) { var nb = root.querySelector('.ab-nav'); if (nb) nb.remove(); var oc = ed.querySelector('.ab-chips'); if (oc) oc.remove(); ed.insertAdjacentHTML('afterbegin', chips()); root.insertAdjacentHTML('beforeend', navBar()); } var sb = root.querySelector('.ab-steps'), so = sb && sb.querySelector('.ab-step.on'); if (so && sb.scrollWidth > sb.clientWidth) { var r1 = so.getBoundingClientRect(), r0 = sb.getBoundingClientRect(); sb.scrollLeft += (r1.left + r1.width / 2) - (r0.left + r0.width / 2); }
     preview(); });
   X.rerender();
 })();
