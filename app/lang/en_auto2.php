@@ -6599,4 +6599,5 @@ return [
     "سيُرسل المنشور إلى المدير، ويُنشر فور موافقته على هذه الحسابات:" => "The post goes to the manager and publishes on these accounts once approved:",
     "مواعيد إضافية: %s" => "Extra times: %s",
     "نسخة محفوظة على هذا الجهاز" => "Copy saved on this device",
+    "تعذّرت متابعة التقدّم هنا. راجع التقويم لمعرفة المواعيد التي أُنشئت." => "Couldn't follow the progress here. Check the calendar to see which times were created.",
 ];

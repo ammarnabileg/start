@@ -523,7 +523,7 @@
       if (mv === 'now' || w.length || ttc.length) {
         e.preventDefault();
         var msg2 = (mv === 'now' ? [(P.appr ? P.confirmAppr : P.confirmNow) + '\n' + names.join('\n')] : []).concat(w.length ? [w.map(function (x) { return '⚠ ' + x; }).join('\n')] : [], ttc.length ? [P.ttAsk] : []).join('\n\n');
-        fxAsk(msg2, { title: ttc.length && mv !== 'now' && !w.length ? P.ttAskT : P.askT, ok: ttc.length ? P.ttYes : P.appr ? P.apprGo : mv === 'now' ? P.goT.now : P.goOn, cancel: P.back }).then(function (ok) { if (!ok) return; ttc.forEach(function (i) { i.checked = true; }); form.dataset.cpOk = '1'; form.requestSubmit(a && a.form === form ? a : undefined); });
+        fxAsk(msg2, { title: ttc.length && mv !== 'now' && !w.length ? P.ttAskT : P.askT, ok: ttc.length ? P.ttYes : P.appr ? P.apprGo : mv === 'now' ? P.goT.now : P.goOn, cancel: P.back }).then(function (ok) { if (!ok) return; ttc.forEach(function (i) { i.checked = true; }); form.dataset.cpOk = '1'; form.requestSubmit(a && a.form === form ? a : undefined); delete form.dataset.cpOk; /* لو أوقف المتصفح الإرسال لا تبقى الموافقة لمحاولة لاحقة */ });
         return;
       }
     }
@@ -573,9 +573,9 @@
       function again2() { n++; if (n < 24 && fails < 4) return poll(); var p = document.createElement('p'); p.className = 'basis-full text-ink-600'; p.textContent = P.stSlow; box.appendChild(p); } })();
   })();
   (function () { var el = $('#cp-xrun'); if (!el) return; var bad = 0;
-    (function poll() { setTimeout(function () { fetch(location.pathname + '?p=compose&ajax=xrun').then(function (r) { return r.json(); }).then(function (r) { var x = r.run; if (!x || x.id !== el.dataset.run) throw 0;
+    (function poll() { setTimeout(function () { fetch(location.pathname + '?p=compose&ajax=xrun').then(function (r) { return r.json(); }).then(function (r) { var x = r.run; if (!x || x.id !== el.dataset.run) { bad = 5; throw 0; }
       el.textContent = (x.end ? P.xEnd : P.xProg).replace('%1$s', x.ok).replace('%2$s', x.n) + ((x.bad || []).length ? ' · ' + P.xBad + ' ' + x.bad.join('، ') : '');
-      el.classList.toggle('!text-red-600', !!(x.bad || []).length); if (x.end) return; if (r.now - x.at > 150) { el.textContent = P.xStop; el.classList.add('!text-red-600'); return; } poll(); }).catch(function () { if (++bad < 5) poll(); }); }, 2000); })();
+      el.classList.toggle('!text-red-600', !!(x.bad || []).length); if (x.end) return; if (r.now - x.at > 150) { el.textContent = P.xStop; el.classList.add('!text-red-600'); return; } poll(); }).catch(function () { if (++bad < 5) return poll(); el.textContent = P.xCheck; }); }, 2000); })();
   })();
 
   /* ---------- مواعيد إضافية لنفس المنشور ---------- */
