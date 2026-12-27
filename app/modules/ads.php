@@ -493,6 +493,15 @@ function ads_set_campaign_status(Zernio $z, string $campaignId, string $platform
     return $z->request('PUT', '/v1/ads/campaigns/' . rawurlencode($campaignId) . '/status', [], ['status' => $status, 'platform' => $platform]);
 }
 
+/** المنصات التي تنسخ الحملة بمجموعاتها وإعلاناتها. Google تنسخ Performance Max وحدها ولا تصلنا نوع الحملة، فلا نعرضه لها */
+function ads_can_copy(string $platform): bool { return in_array($platform, ['facebook', 'instagram', 'tiktok', 'linkedin'], true); }
+/** نسخ حملة كاملة، والنسخة متوقفة دائمًا. يعيد رقم النسخة أو '' إن لم تذكره المنصة */
+function ads_copy_campaign(Zernio $z, string $campaignId, string $platform, string $suffix): string
+{
+    $r = $z->request('POST', '/v1/ads/campaigns/' . rawurlencode($campaignId) . '/duplicate', [], ['platform' => $platform, 'deepCopy' => true, 'statusOption' => 'PAUSED', 'renameStrategy' => 'ONLY_TOP_LEVEL_RENAME', 'renameSuffix' => $suffix]);
+    return (string)($r['copiedCampaignId'] ?? '');
+}
+
 function ads_set_adset_status(Zernio $z, string $adSetId, string $platform, string $status): array
 {
     return $z->request('PUT', '/v1/ads/ad-sets/' . rawurlencode($adSetId) . '/status', [], ['status' => $status, 'platform' => $platform]);
@@ -842,7 +851,7 @@ function ads_changes(array $ids, int $n = 30): array
     foreach ($st->fetchAll() as $r) {
         $d = (string)$r['details']; $hit = false; foreach ($ids as $x) if (strpos($d, '(' . $x . ')') !== false) { $hit = true; break; } if (!$hit) continue;
         $a = substr((string)$r['action'], 4); $v = preg_match('/\): (.+)$/u', $d, $q) ? strtr($q[1], ['daily' => t('يوميًا'), 'lifetime' => t('إجمالي'), '=>' => lang() === 'ar' ? '←' : '→']) : '';
-        $w = ['budget' => t('تعديل الميزانية'), 'budget_shift' => t('تعديل الميزانية'), 'campaign_active' => t('تشغيل الحملة'), 'campaign_paused' => t('إيقاف الحملة'), 'adset_active' => t('تشغيل مجموعة'), 'adset_paused' => t('إيقاف مجموعة'), 'ad_active' => t('تشغيل إعلان'), 'ad_paused' => t('إيقاف إعلان')][$a] ?? ''; if ($w === '') continue;
+        $w = ['budget' => t('تعديل الميزانية'), 'budget_shift' => t('تعديل الميزانية'), 'campaign_active' => t('تشغيل الحملة'), 'campaign_copy' => t('نسخ الحملة'), 'campaign_copy_unknown' => t('نسخ لم تؤكده المنصة'), 'campaign_paused' => t('إيقاف الحملة'), 'adset_active' => t('تشغيل مجموعة'), 'adset_paused' => t('إيقاف مجموعة'), 'ad_active' => t('تشغيل إعلان'), 'ad_paused' => t('إيقاف إعلان')][$a] ?? ''; if ($w === '') continue;
         $o[] = ['w' => $w, 'n' => strpos($a, 'campaign_') === 0 ? '' : trim((string)preg_replace('/ \([\w.:\-]+\)(?:: .*)?$/u', '', preg_replace('~^.*? / ~u', '', $d))), 'v' => $v, 'by' => (string)($r['name'] ?? ''), 'at' => (string)$r['created_at']]; if (count($o) >= $n) break;
     }
     return $o;

@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $k = null; $sid = (string)($_POST['adset_id'] ?? ''); $aid = (string)($_POST['ad_id'] ?? '');
         if (!$z) {
             $say(false, $err ?: t('خدمة الربط غير متاحة الآن.'));
-        } elseif (!in_array($action, ['campaign_status', 'adset_status', 'ad_status', 'budget'], true) || ($action !== 'budget' && $toS === '')) {
+        } elseif (!in_array($action, ['campaign_status', 'adset_status', 'ad_status', 'budget', 'copy'], true) || (!in_array($action, ['budget', 'copy'], true) && $toS === '')) {
             $say(false, t('طلب غير صحيح.'));
         } elseif (!can('ads.spend')) { // الإيقاف أيضًا يغيّر الحملة
             $say(false, t('تشغيل الحملات وإيقافها وتعديل ميزانيتها يتطلب صلاحية إدارة الإنفاق الإعلاني.'));
@@ -38,6 +38,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $say(false, t('هذه المجموعة ليست ضمن الحملة المعروضة. حدّث الصفحة.')); // معرّف فارغ كان يُطبَّق على الحملة كلها
         } elseif ($action === 'ad_status' && !isset($kid['a'][$aid])) {
             $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
+        } elseif ($action === 'copy') {
+            if (!ads_can_copy((string)$k['p'])) throw new RuntimeException(t('لا تتيح هذه المنصة نسخ الحملات من هنا.'));
+            $ck = 'ads_copy_' . (int)ws('id') . '_' . substr(md5($k['p'] . $cid), 0, 16); $msgU = t('لم يصلنا تأكيد من المنصة، وقد تكون النسخة أُنشئت. راجع قائمة الحملات بعد دقائق قبل أن تنسخ مرة أخرى.');
+            if (!ai_lock('adcopy', (int)ws('id'), 1)) throw new RuntimeException(t('نسخ آخر قيد التنفيذ الآن. انتظر حتى يكتمل.'));
+            if ((int)(db()->query("SELECT value FROM settings WHERE name = " . db()->quote($ck))->fetchColumn() ?: 0) > time() - 600) throw new RuntimeException(t('نُسخت هذه الحملة قبل دقائق. راجع قائمة الحملات، ويمكنك نسخها مرة أخرى بعد عشر دقائق.'));
+            save_setting($ck, (string)time()); @set_time_limit(180); @ignore_user_abort(true); session_write_close(); // النسخ قد يستغرق دقائق، فلا نحجز بقية صفحات العضو
+           
+            try { $nid = ads_copy_campaign($z, $cid, (string)$k['p'], ' - ' . t('نسخة')); }
+            catch (ZernioException $ex) { if (ads_unknown($ex)) { log_activity('ads.campaign_copy_unknown', ($k['n'] ?: $cid) . ' (' . $cid . ')'); throw new RuntimeException($msgU); } save_setting($ck, '0'); throw $ex; }
+            log_activity('ads.campaign_copy', ($k['n'] ?: $cid) . ' (' . $cid . ')' . ($nid !== '' ? ' (' . $nid . ')' : ''));
+            $say(true, t('أُنشئت نسخة متوقفة لا تنفق شيئًا. تظهر في قائمة الحملات خلال دقائق، فراجعها ثم شغّلها.'));
         } elseif ($action === 'campaign_status') {
             $r = ads_set_campaign_status($z, $cid, $k['p'], $toS);
             log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')');
@@ -67,6 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (abs((float)$nowB['b'] - (float)$seen['b']) >= 0.005 || $nowB['bt'] !== $seen['bt']) $moved = t('تغيّرت الميزانية بعد أن فتحت الصفحة، وهي الآن %s. ستصبح %s.', ads_budget_text(['amount' => $nowB['b'], 'type' => $nowB['bt']], $k['c']), ads_budget_text(['amount' => $amount, 'type' => $type], $k['c']));
                 }
             } catch (ZernioException $e) { error_log('ad budget read: ' . $e->getMessage()); throw new RuntimeException(t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.')); }
+            // التراجع يعيد ما غيّره العضو وحده: إن غيّرها غيره بعده فلا نكتب فوقه
+            if ($moved !== '' && !empty($_POST['undo'])) throw new RuntimeException(t('لم نتراجع: تغيّرت الميزانية بعد تعديلك وهي الآن %s، ولم نعدها إلى %s. حدّث الصفحة وعدّلها إن أردت.', ads_budget_text(['amount' => $nowB['b'], 'type' => $nowB['bt']], $k['c']), ads_budget_text(['amount' => $amount, 'type' => $type], $k['c'])));
             $old = $sid !== '' ? $kid['s'][$sid] : $k; $big = $amount === null ? '' : ads_big_change((float)$old['b'], (string)$old['bt'], $amount, $type, $k['c']);
             if ($amount === null) $say(false, (string)$why);
             elseif ($sid === '' && !$k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى المجموعات. عدّلها من المجموعة.'));
@@ -161,6 +174,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
           <?php if ($cWhen !== ''): ?><span class="inline-flex items-center gap-1.5 text-ink-600"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e($cWhen) ?></span><?php endif; ?>
           <?php if ($lUrl): ?><a class="link inline-flex items-center gap-1.5 min-h-[32px]" href="<?= e($lUrl) ?>"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('عملاء هذه الحملة')) ?></a><?php endif; ?>
           <?php if ($mUrl): ?><a class="link inline-flex items-center gap-1.5 min-h-[32px]" target="_blank" rel="noopener" href="<?= e($mUrl) ?>"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('فتح في مدير الإعلانات')) ?></a><?php endif; ?>
+          <?php if (can('ads.spend') && ads_can_copy($platform)): ?><button type="button" id="acp-copy" class="link inline-flex items-center gap-1.5 min-h-[32px]"><?= ui_icon('copy', 'w-4 h-4') ?><span><?= e(t('نسخ الحملة')) ?></span></button><?php endif; ?>
         </div>
         <p class="mt-2 text-xs text-ink-600 hidden" id="acp-lock"></p>
         <div class="mt-3" id="acp-pace"></div>
@@ -207,7 +221,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
         'T' => ['active' => t('نشطة'), 'new' => t('جديد'), 'vsPrev' => t('عن الفترة السابقة'), 'learnS' => t('في مرحلة التعلم'), 'learnF' => t('تعلّم محدود'), 'learnFH' => ads_family($platform) === 'meta' ? t('لم تجمع المجموعة نتائج كافية (نحو 50 في الأسبوع)، فقد تبقى التكلفة أعلى. دمج المجموعات أو توسيع الجمهور يساعد.') : t('لم تجمع المجموعة نتائج كافية للتعلم، فقد تبقى التكلفة أعلى. دمج المجموعات الصغيرة يساعد.'), 'lockSt' => t('لا يمكن تشغيل الحملة أو إيقافها من هنا وهي في هذه الحالة.'), 'aud' => t('الجمهور'), 'iFreq' => t('يرى الشخص الواحد الإعلان %s مرات في المتوسط. قد يمل الجمهور منه. جدّد الصورة أو وسّع الجمهور.'), 'doSets' => t('عرض المجموعات'), 'doWeak' => t('عرض الأضعف'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'ended' => t('انتهت'), 'all' => t('الكل'),
           'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'reach' => t('الوصول'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpm' => t('تكلفة الألف ظهور'), 'cpr' => t('تكلفة النتيجة'), 'freq' => t('التكرار'),
           'daily' => t('يومي'), 'lifetime' => t('إجمالي'), 'perDay' => t('/يوم'), 'byAdsets' => t('على مستوى المجموعات'), 'noBudget' => t('من غير ميزانية'),
-          'pace' => t('متوسط الصرف اليومي %s من ميزانية %s'), 'paceLife' => t('أنفقت %s من %s'), 'paceTot' => t('الميزانية الإجمالية %s. بدأت الحملة قبل هذه الفترة، فلا تُحسب النسبة من إنفاق الفترة وحده.'), 'undo' => t('تراجع'), 'noType' => t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'), 'noEdit' => t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.'), 'lifeWarn' => t('الميزانية الإجمالية تحتاج تاريخ نهاية للحملة. إن لم يكن لها تاريخ نهاية فسترفضها المنصة.'), 'min' => t('أقل مبلغ: %s'), 'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'),
+          'pace' => t('متوسط الصرف اليومي %s من ميزانية %s'), 'paceLife' => t('أنفقت %s من %s'), 'paceTot' => t('الميزانية الإجمالية %s. بدأت الحملة قبل هذه الفترة، فلا تُحسب النسبة من إنفاق الفترة وحده.'), 'undo' => t('تراجع'), 'undoB' => t('إعادة الميزانية إلى %s؟'), 'copyQ' => t('نسخ «%s» بمجموعاتها وإعلاناتها وجمهورها؟ تُنشأ النسخة متوقفة ولا تنفق حتى تشغّلها. قد يستغرق النسخ دقائق.'), 'copyB' => t('نسخ'), 'copyU' => t('لم يصلنا تأكيد من المنصة، وقد تكون النسخة أُنشئت. راجع قائمة الحملات بعد دقائق قبل أن تنسخ مرة أخرى.'), 'noType' => t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'), 'noEdit' => t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.'), 'lifeWarn' => t('الميزانية الإجمالية تحتاج تاريخ نهاية للحملة. إن لم يكن لها تاريخ نهاية فسترفضها المنصة.'), 'min' => t('أقل مبلغ: %s'), 'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'),
           'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'), 'ownerOnly' => t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.'), 'unknown' => t('حالة غير معروفة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'eng' => t('التفاعلات'), 'conv' => t('التحويلات'), 'cpe' => t('تكلفة التفاعل'), 'noData' => t('لا توجد أرقام في هذه الفترة.'), 'close' => t('إغلاق'), 'fold' => t('طي المجموعة'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'),
           'budgetT' => t('تعديل الميزانية'), 'budgetOk' => t('راجعت المبلغ الجديد وموافق إنه ممكن يزوّد الصرف.'), 'delta' => t('%s عن الحالية'), 'perMonth' => t('≈ %s في الشهر'), 'now' => t('الحالية: %s'),
           'likely' => t('السبب المرجّح:'), 'share' => t('%s من صرف الحملة'), 'best' => t('الأفضل'), 'worst' => t('الأضعف'), 'noAds' => t('مفيش إعلانات مطابقة'), 'noSets' => t('مفيش مجموعات.'), 'preview' => t('معاينة'),
