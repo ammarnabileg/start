@@ -329,16 +329,20 @@ function media_move(int $wid, array $ids, string $folder): int
     foreach ($ids as $id) { $r = media_get($wid, (int)$id); if (!$r || !empty($r['deleted_at'])) continue; $n++; if ((string)$r['folder'] === $folder) continue; $dirs[] = (string)$r['folder']; $st->execute([$folder, media_free_name($wid, $folder, (string)$r['name'], (int)$id), $wid, (int)$id]); }
     if ($n) media_folders_keep($wid, $dirs); return $n;
 }
-function media_purge_old(int $wid): void
+/** مسح نهائي لما مضى على نقله إلى السلة 30 يومًا: من المهمة الدورية، وعند فتح صفحة الوسائط. يعيد عدد ما مُسح */
+function media_purge_old(int $wid): int
 {
-    $st = db()->prepare('SELECT id FROM media_files WHERE workspace_id = ? AND deleted_at IS NOT NULL AND deleted_at < (NOW() - INTERVAL 30 DAY) LIMIT 100'); $st->execute([$wid]);
-    foreach ($st->fetchAll() as $r) media_delete($wid, (int)$r['id']);
+    $old = 'workspace_id = ? AND deleted_at IS NOT NULL AND deleted_at < (NOW() - INTERVAL 30 DAY)'; $n = 0;
+    $st = db()->prepare("SELECT id FROM media_files WHERE $old ORDER BY id LIMIT 100"); $st->execute([$wid]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) if (media_delete($wid, (int)$id, $old)) $n++;
+    return $n;
 }
 
-function media_delete(int $wid, int $id): bool
+/** $if: شرط يُعاد فحصه لحظة الحذف، فلا يُمسح ملف استُرجع للتو (أول معامل فيه workspace_id) */
+function media_delete(int $wid, int $id, string $if = 'workspace_id = ?'): bool
 {
     $r = media_get($wid, $id); if (!$r) return false;
-    $q = db()->prepare('DELETE FROM media_files WHERE workspace_id = ? AND id = ?'); $q->execute([$wid, $id]); if (!$q->rowCount()) return false;
+    $q = db()->prepare("DELETE FROM media_files WHERE $if AND id = ?"); $q->execute([$wid, $id]); if (!$q->rowCount()) return false;
     try { db()->prepare('DELETE FROM media_usage WHERE workspace_id = ? AND file_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
     $p = media_file_path($wid, $r); if (is_file($p) && !@unlink($p)) error_log('media: file left on disk ' . basename($p));
     foreach (['.jpg', 'b.jpg', 'b.png', 'b.webp', 'c.jpg', 'c.png', 'c.webp'] as $sx) { $t = media_dir($wid) . '/thumbs/' . (int)$r['id'] . $sx; if (is_file($t)) @unlink($t); }
