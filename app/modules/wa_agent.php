@@ -437,7 +437,7 @@ function wa_agent_handle(array $msg): void
         save_setting($liKey, ''); if (!$liNeed('linkedin_lookup')) return;
         $res = ai_as_workspace($wid, function () use ($liPend, $liChoice, $phone, $liKey) {
             if (!function_exists('crm_li_pull') || !crm_has_key()) return 'خدمة كشف البيانات غير مفعّلة لهذه الشركة. فعّلها من صفحة التكاملات أولًا.';
-            try { $h = crm_li_pull((string)$liPend['url'], $liChoice === 'both', crm_prefs(), false); }
+            try { $pf = crm_prefs(); $h = crm_reveal_guard($pf, fn() => crm_li_pull((string)$liPend['url'], $liChoice === 'both', $pf, false)); }
             catch (Throwable $e) { return '⚠️ تعذّر جلب البيانات: ' . trim(preg_replace('/\s*\(?\b(Apollo(\.io)?|Kaspr|Zernio|Apify)\b\)?/i', '', $e->getMessage())); }
             $hk = 'crm_hold_' . $h['pid'];
             for ($i = 0; $liChoice === 'both' && $h['pending'] && $i < 20; $i++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h = json_decode((string)$q->fetchColumn(), true) ?: $h; } // الرقم يصل عادةً خلال ثوانٍ

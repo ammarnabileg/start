@@ -465,6 +465,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
     $err = function ($s) { return ['content' => [['type' => 'text', 'text' => $s]], 'isError' => true]; };
     if (function_exists('module_enabled') && current_workspace() && !module_enabled(mcp_tool_module($name))) return $err('This section is switched off in the company settings.');
     if (is_array($GLOBALS['__mcp_actor'] ?? null) && !mcp_perms_allow($name, $GLOBALS['__mcp_actor'])) return $err('This user\'s role has no permission for this action.');
+    if (!is_array($GLOBALS['__mcp_actor'] ?? null) && ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) > 0 && !mcp_user_tool_ok((int)ws('id'), $mu, $name)) return $err('Your role in this company does not allow this tool.'); // يشمل خطوات المهام
     switch ($name) {
         case 'list_social_accounts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
@@ -663,7 +664,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 foreach (db()->query("SELECT value FROM settings WHERE name LIKE 'crm\\_hold\\_%' LIMIT 200")->fetchAll(PDO::FETCH_COLUMN) as $v) { $h = json_decode((string)$v, true);
                     if (is_array($h) && $slug !== '' && stripos((string)($h['linkedin'] ?? ''), '/in/' . $slug) !== false && crm_hold_get((string)($h['pid'] ?? ''))) return $text(json_encode($h, JSON_UNESCAPED_UNICODE)); }
                 return $err('Nothing held for this profile yet.'); }
-            try { $h = crm_li_pull((string)($args['url'] ?? ''), !empty($args['with_phone']), crm_prefs(), false); } catch (Throwable $e) { return $err($e->getMessage()); }
+            $pf = crm_prefs(); // حد الكشف اليومي يسري على الإضافة أيضًا
+            try { $h = crm_reveal_guard($pf, fn() => crm_li_pull((string)($args['url'] ?? ''), !empty($args['with_phone']), $pf, false)); } catch (Throwable $e) { return $err($e->getMessage()); }
             if (!empty($args['with_phone']) && empty($h['phone'])) for ($k = 0; $k < 12; $k++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute(['crm_hold_' . $h['pid']]); $n = json_decode((string)$q->fetchColumn(), true); if (is_array($n) && !empty($n['phone'])) { $h = $n; break; } }
             return $text(json_encode($h, JSON_UNESCAPED_UNICODE));
         case 'linkedin_add':
@@ -772,7 +774,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text(['form' => $f, 'link' => frm_url((int)ws('id'), $f['id']), 'responses' => frm_count((int)ws('id'), $f['id'])]);
         case 'save_form':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('frm_put')) return $err('Not available.');
-            $wid = (int)ws('id'); $fid = (string)($args['form_id'] ?? ''); $f = $fid !== '' ? frm_get($wid, $fid) : ['owner' => (int)(current_user()['id'] ?? 0)];
+            $wid = (int)ws('id'); $fid = (string)($args['form_id'] ?? ''); $f = $fid !== '' ? frm_get($wid, $fid) : ['owner' => mcp_actor_id()];
             if ($f === null) return $err('Form not found.');
             if ($fid !== '' && !mcp_form_editable($f)) return $err('Only the form owner or someone who manages leads can edit this form.');
             foreach (['title' => 200, 'desc' => 2000, 'thanks' => 500, 'close_at' => 10, 'color' => 7] as $k => $mx) if (array_key_exists($k, $args)) $f[$k] = mb_substr(trim((string)$args[$k]), 0, $mx);
@@ -841,6 +843,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'list_form_responses':
             if (!function_exists('frm_responses')) return $err('Not available.');
             $wid = (int)ws('id'); $f = frm_get($wid, (string)($args['form_id'] ?? '')); if (!$f) return $err('Form not found.');
+            if (!mcp_form_editable($f)) return $err(t('هذا النموذج لزميل آخر. يمكنك فتح رابطه أو نسخه.'));
             return $text(['form' => (string)($f['title'] ?? ''), 'responses' => array_slice(frm_responses($wid, (string)$f['id'], max(1, min(200, (int)($args['limit'] ?? 50)))), 0, 200)]);
         case 'sales_report':
             if (!function_exists('crm_team_report')) return $err('Not available.');
@@ -1310,19 +1313,19 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!mcp_scope_allows($scopes, 'write')) return $err('Running agent tasks needs a token with "write" permission.');
             $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required (from create_task / list_tasks).');
             $own = db()->prepare("SELECT workspace_id FROM agent_tasks WHERE id=?"); $own->execute([$tid]); $ow = $own->fetchColumn();
-            if ($ow === false || (int)$ow !== (int)ws('id')) return $err('Task not found.');
+            if ($ow === false || (int)$ow !== (int)ws('id') || !mcp_task_ok($tid)) return $err('Task not found.');
             return $text(agent_task_run($tid, $scopes, $tokenId));
         case 'get_task':
             $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required.');
             $own = db()->prepare("SELECT workspace_id FROM agent_tasks WHERE id=?"); $own->execute([$tid]); $ow = $own->fetchColumn();
-            if ($ow === false || (int)$ow !== (int)ws('id')) return $err('Task not found.');
+            if ($ow === false || (int)$ow !== (int)ws('id') || !mcp_task_ok($tid)) return $err('Task not found.');
             return $text(agent_task_state($tid));
         case 'list_tasks':
-            return $text(agent_task_list((int)ws('id'), (int)($args['limit'] ?? 20)));
+            return $text(array_values(array_filter(agent_task_list((int)ws('id'), (int)($args['limit'] ?? 20)), fn($x) => mcp_task_ok((int)$x['task_id']))));
         case 'cancel_task':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Canceling tasks needs a token with "write" permission.');
             $tid = (int)($args['task_id'] ?? 0); if ($tid <= 0) return $err('task_id is required.');
-            return agent_task_cancel($tid, (int)ws('id')) ? $text('Task canceled.') : $err('Task not found or already closed.');
+            return mcp_task_ok($tid) && agent_task_cancel($tid, (int)ws('id')) ? $text('Task canceled.') : $err('Task not found or already closed.');
     }
     return $err('Unknown tool: ' . $name);
 }
@@ -1440,8 +1443,8 @@ function mcp_result_text(array $res): array
 function agent_task_create(int $wid, string $goal, array $steps, ?int $tokenId = null, bool $autonomous = true): int
 {
     $db = db();
-    $db->prepare("INSERT INTO agent_tasks (workspace_id, token_id, goal, status, autonomous) VALUES (?,?,?,'open',?)")
-        ->execute([$wid, $tokenId ?: null, mb_substr($goal, 0, 1000), $autonomous ? 1 : 0]);
+    $db->prepare("INSERT INTO agent_tasks (workspace_id, token_id, goal, status, autonomous, context) VALUES (?,?,?,'open',?,?)")
+        ->execute([$wid, $tokenId ?: null, mb_substr($goal, 0, 1000), $autonomous ? 1 : 0, json_encode(['uid' => mcp_actor_id()])]); // صاحب المهمة: نتائجها قد تحوي عملاءه
     $taskId = (int)$db->lastInsertId();
     $ins = $db->prepare("INSERT INTO agent_task_steps (task_id, seq, action, args, note, requires_approval) VALUES (?,?,?,?,?,?)");
     $seq = 1;
@@ -1658,9 +1661,7 @@ function mcp_tool_perms(string $name): ?array
 /** قاعدة frm_can_edit نفسها بصلاحيات من يستدعي الأداة (داخل ai_as_workspace يظهر الجميع كمالكين) */
 function mcp_form_editable(array $f): bool
 {
-    $a = $GLOBALS['__mcp_actor'] ?? null; if (!is_array($a)) return true; // رمز خارجي: يحكمه مستوى صلاحيته
-    $me = mcp_actor_id();
-    return in_array('crm.manage', $a, true) || ($me > 0 && (int)($f['owner'] ?? 0) === $me);
+    $me = mcp_actor_id(); return mcp_actor_manages() || ($me > 0 && (int)($f['owner'] ?? 0) === $me);
 }
 
 /** هل تكفي هذه الصلاحيات لاستعمال الأداة؟ */
@@ -1680,6 +1681,20 @@ function mcp_tool_usable(string $name): bool
 }
 
 /** المستخدم الذي يُنفَّذ الاستدعاء باسمه: الجلسة، أو صاحب رمز الربط (current_user مخزّنة قبل معرفته في طلبات الربط) */
+/** يدير من يستدعي الأداة كل عملاء الشركة؟ (داخل ai_as_workspace تظهر can() بصلاحية المالك، فنقرأ الدور الحقيقي) */
+function mcp_actor_manages(): bool
+{
+    $a = $GLOBALS['__mcp_actor'] ?? null; if (is_array($a)) return in_array('crm.manage', $a, true);
+    $me = mcp_actor_id(); if ($me <= 0) return true; // رمز الشركة: يحكمه مستوى صلاحيته
+    $role = mcp_user_role((int)ws('id'), $me); return $role !== null && in_array('crm.manage', role_permissions($role, (int)ws('id')), true);
+}
+/** مهام العضو نفسه، أو كل المهام لمن يدير كل العملاء (نتائج المهام قد تحوي بيانات عملاء) */
+function mcp_task_ok(int $tid): bool
+{
+    if (mcp_actor_manages()) return true; $me = mcp_actor_id(); if ($me <= 0) return false;
+    $q = db()->prepare('SELECT t.context, k.user_id FROM agent_tasks t LEFT JOIN mcp_tokens k ON k.id = t.token_id WHERE t.id = ?'); $q->execute([$tid]); $r = $q->fetch(); if (!$r) return false;
+    return (int)(json_decode((string)$r['context'], true)['uid'] ?? $r['user_id'] ?? 0) === $me;
+}
 function mcp_actor_id(): int { return (int)($GLOBALS['__mcp_uid'] ?? 0) ?: (int)(current_user()['id'] ?? 0); }
 
 /** ينفّذ $fn وكل أدوات MCP داخله (بما فيها خطوات المهام) مقيّدة بهذه الصلاحيات */
