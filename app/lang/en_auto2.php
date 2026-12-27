@@ -7133,4 +7133,6 @@ return [
     'نرسل القائمة كاملة كل أسبوع إن تغيرت، ومعها ما لصقته هنا. يمكنك إيقافها في أي وقت.' => 'We send the full list every week if it changed, together with what you pasted here. You can stop it any time.',
     'تُحدّث أسبوعيًا: %s' => 'Updates weekly: %s',
     'لم نحدّث القائمة لأن عدد الشركات نزل من %s إلى %s. راجع المصدر.' => 'We did not update the list because the number of companies fell from %s to %s. Check the source.',
+    'تصدير القائمة' => 'Export the list',
+    'لديك جمهور من يعرفونك. الجمهور المشابه غير متاح لهذه المنصة من هنا، فوسّع نطاقك بالاهتمامات والوظائف من منشئ الحملات.' => 'You have an audience of people who know you. Lookalikes are not available for this platform here, so widen your reach with interests and job titles in the campaign builder.',
 ];
