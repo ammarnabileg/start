@@ -191,6 +191,11 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
         </div>
         <div id="acp-sets" class="space-y-3"></div>
       </section>
+      <?php $chg = ads_changes(array_merge([$cid], array_column($sets, 'id'), ...array_map(function ($x) { return array_column($x['ads'], 'id'); }, $sets))); ?>
+      <details class="card p-4 acp-chg" <?= $chg ? '' : 'hidden' ?>><summary class="cursor-pointer font-bold text-ink-900"><?= e(t('سجل التغييرات')) ?> <span class="text-xs font-normal text-ink-500"><?= count($chg) ?></span></summary>
+        <p class="text-xs text-ink-500 mt-2"><?= e(t('ما غيّره فريقك من هنا خلال آخر ستة أشهر. التعديلات من مدير الإعلانات لا تظهر.')) ?></p>
+        <ul class="mt-2"><?php foreach ($chg as $x): ?><li><b><?= e($x['w']) ?></b><?php if ($x['n'] !== '' && $x['n'] !== $cname): ?><span dir="auto"><?= e($x['n']) ?></span><?php endif; ?><?php if ($x['v'] !== ''): ?><span><?= e($x['v']) ?></span><?php endif; ?><span class="text-ink-600" dir="auto"><?= e($x['by']) ?></span><time><?= e(fmt_date($x['at'], 'Y-m-d h:i A')) ?></time></li><?php endforeach; ?></ul>
+      </details>
     </div>
 
     <dialog id="acp-pop" class="acp-pop" aria-label="<?= e(t('تعديل الحملة')) ?>"></dialog>

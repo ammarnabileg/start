@@ -247,7 +247,7 @@ $dataAt = Zernio::$oldest ?: time(); if ($fresh) Zernio::$noCache = false;
 // النسب تُحسب من الأرقام نفسها، فلا تعتمد على طريقة تقريب كل منصة
 foreach ($all as &$c) { $m = $c['metrics'] ?? []; $im = (float)($m['impressions'] ?? 0); $ck = (float)($m['clicks'] ?? 0); $m['ctr'] = $im > 0 ? $ck / $im * 100 : 0; $m['cpc'] = $ck > 0 ? (float)($m['spend'] ?? 0) / $ck : 0; $c['metrics'] = $m; } unset($c);
 
-$wk = (int)ws('id'); $ref = []; $read = ads_read($all);
+$wk = (int)ws('id'); $ref = []; $read = ads_watch(ads_read($all), $all, $prevOk && !$prevMore ? $prev : [], $from, $to);
 $sumOf = function (array $l) use ($prev, $read): array { $T = []; foreach ($l as $c) {
     $m = $c['metrics']; $cur = (string)($c['currency'] ?? '');
     $x = $T[$cur] ?? ['spend' => 0.0, 'impressions' => 0, 'clicks' => 0, 'conversions' => 0.0, 'engagement' => 0.0, 'prev' => 0.0, 'p' => ['impressions' => 0.0, 'clicks' => 0.0, 'conversions' => 0.0, 'engagement' => 0.0], 'rs' => 0.0, 'rn' => 0.0, 'prs' => 0.0, 'prn' => 0.0];
@@ -435,7 +435,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
                   <th class="text-start p-3"><?= e(t('الحالة')) ?></th>
                   <th class="text-start p-3"><?= e(t('الميزانية')) ?></th>
                   <?php foreach (['spend' => t('الإنفاق'), 'impressions' => t('الظهور'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'results' => t('النتائج')] as $k => $l): $on = $sort === $k; ?>
-                  <th class="text-end p-3 whitespace-nowrap" <?= $on ? 'aria-sort="' . ($asc ? 'ascending' : 'descending') . '"' : '' ?>><a class="hover:text-ink-900 <?= $on ? 'text-brand-700' : '' ?>" href="<?= e($q(['sort' => $k, 'dir' => $on && !$asc ? 'asc' : null, 'pg' => null])) ?>"><?= e($l) ?><span aria-hidden="true"> <?= $on ? ($asc ? '↑' : '↓') : '↕' ?></span></a></th>
+                  <th class="text-end p-3 whitespace-nowrap ads-th" <?= $on ? 'aria-sort="' . ($asc ? 'ascending' : 'descending') . '"' : '' ?>><a class="hover:text-ink-900 <?= $on ? 'text-brand-700' : '' ?>" href="<?= e($q(['sort' => $k, 'dir' => $on && !$asc ? 'asc' : null, 'pg' => null])) ?>"><?= e($l) ?><span aria-hidden="true"> <?= $on ? ($asc ? '↑' : '↓') : '↕' ?></span></a></th>
                   <?php endforeach; ?>
                   <th class="p-3"><span class="sr-only"><?= e(t('إجراءات')) ?></span></th>
                 </tr>
