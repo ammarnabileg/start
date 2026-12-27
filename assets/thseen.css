@@ -3183,3 +3183,7 @@ form.busy #ads-q{opacity:.6}
 .aud-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;width:100%;max-width:820px;margin:18px auto 0}
 .aud-st button{display:flex;align-items:flex-start;gap:10px;text-align:start;padding:14px 16px;border:1px solid rgb(var(--ink-200));border-radius:14px;background:rgb(var(--surface));color:rgb(var(--ink-900))}
 .aud-st button:hover,.aud-st button:focus-visible{border-color:rgb(var(--brand-500))}.aud-st svg{flex:none;margin-top:2px;color:rgb(var(--brand-600))}.aud-st b{display:block;font-size:.95rem}.aud-st small{display:block;margin-top:2px;font-size:.8rem;color:rgb(var(--ink-600))}
+.aud-selbar{position:sticky;bottom:12px;z-index:55;display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1;padding:10px 14px;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));box-shadow:0 10px 30px rgb(0 0 0/.12)}
+.aud-selbar[hidden]{display:none}.aud-selbar b{margin-inline-end:auto;color:rgb(var(--ink-900))}.aud-selbar small{flex-basis:100%;color:rgb(var(--ink-600))}.aud-selbar small:empty{display:none}
+.aud-row{position:relative}.aud-pick{position:absolute;top:8px;inset-inline-end:8px;padding:10px;z-index:2;cursor:pointer}.aud-pick input{width:20px;height:20px}.aud-on{border-color:rgb(var(--brand-500))!important}
+@media (hover:none){.ab-tact{display:flex!important}.ab-tact button{min-width:36px;min-height:36px}}
