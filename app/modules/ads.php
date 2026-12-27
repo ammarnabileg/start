@@ -821,8 +821,8 @@ function ads_watch(array $R, array $all, array $prev, string $from, string $to):
         $k = (string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? ''); if (!isset($R[$k]) || strtolower((string)($c['status'] ?? '')) !== 'active') continue;
         $m = $c['metrics'] ?? []; $p = $prev[(string)($c['platformCampaignId'] ?? '')] ?? null; $cur = (string)($c['currency'] ?? '') ?: null;
         $s = (float)($m['spend'] ?? 0); $i = (float)($m['impressions'] ?? 0); $b = $c['campaignBudget'] ?? null; $first = strtotime((string)($c['earliestAd'] ?? ''));
-        if ($i <= 0 && $days > 1 && $first && $first < time() - 86400) $R[$k]['iss'][] = [1, t('نشطة لكنها لم تظهر لأحد في هذه الفترة. راجع الميزانية والجمهور وحالة الدفع.')];
-        if ($b && ($b['type'] ?? '') === 'lifetime' && ($a = (float)($b['amount'] ?? 0)) > 0 && $s >= $a * 0.85) $R[$k]['iss'][] = [1, t('أنفقت %s من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%')]; // إنفاق الفترة لا يزيد على الإنفاق الكلي، فالتنبيه لا يبالغ
+        if ($i <= 0 && $days > 1 && $to >= date('Y-m-d', time() - 2 * 86400) && $first && $first < strtotime($to) - 86400) /* الحالة حالة اليوم، فلا نحكم بها على فترة ماضية */ $R[$k]['iss'][] = [1, t('نشطة لكنها لم تظهر لأحد في هذه الفترة. راجع موعد البداية والميزانية والجمهور وحالة الدفع.')];
+        if ($b && ($b['type'] ?? '') === 'lifetime' && ($a = (float)($b['amount'] ?? 0)) > 0 && $s >= $a * 0.85) $R[$k]['iss'][] = [1, ads_whole_life($c, $from) ? t('أنفقت %s من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%') : t('أنفقت %s على الأقل من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%')];
         if (!$p || $days < 7) continue;
         $ps = (float)($p['spend'] ?? 0); $pi = (float)($p['impressions'] ?? 0); $pc = (float)($p['ctr'] ?? 0); $ct = (float)($m['ctr'] ?? 0);
         if ($first && $first > strtotime($from . ' -' . $days . ' days')) continue; // لم تعمل الفترة السابقة كاملة، فالمقارنة غير عادلة
@@ -836,12 +836,12 @@ function ads_watch(array $R, array $all, array $prev, string $from, string $to):
 function ads_changes(array $ids, int $n = 30): array
 {
     $ids = array_slice(array_values(array_unique(array_filter($ids, function ($x) { return is_string($x) && preg_match('/^[\w.:\-]{2,80}$/', $x); }))), 0, 200); if (!$ids) return [];
-    $st = db()->prepare("SELECT a.action, a.details, a.created_at, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.action LIKE 'ads.%' AND a.created_at > DATE_SUB(NOW(), INTERVAL 180 DAY) ORDER BY a.id DESC LIMIT 1000");
-    $st->execute([(int)ws('id')]); $o = [];
+    $st = db()->prepare("SELECT a.action, a.details, a.created_at, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.action LIKE 'ads.%' AND a.created_at > DATE_SUB(NOW(), INTERVAL 180 DAY) AND a.details REGEXP ? ORDER BY a.id DESC LIMIT 200");
+    $st->execute([(int)ws('id'), '[(](' . str_replace('.', '[.]', implode('|', $ids)) . ')[)]']); $o = [];
     foreach ($st->fetchAll() as $r) {
         $d = (string)$r['details']; $hit = false; foreach ($ids as $x) if (strpos($d, '(' . $x . ')') !== false) { $hit = true; break; } if (!$hit) continue;
         $a = substr((string)$r['action'], 4); $v = preg_match('/\): (.+)$/u', $d, $q) ? strtr($q[1], ['daily' => t('يوميًا'), 'lifetime' => t('إجمالي'), '=>' => lang() === 'ar' ? '←' : '→']) : '';
-        $w = ['budget' => t('تعديل الميزانية'), 'campaign_active' => t('تشغيل الحملة'), 'campaign_paused' => t('إيقاف الحملة'), 'adset_active' => t('تشغيل مجموعة'), 'adset_paused' => t('إيقاف مجموعة'), 'ad_active' => t('تشغيل إعلان'), 'ad_paused' => t('إيقاف إعلان')][$a] ?? ''; if ($w === '') continue;
+        $w = ['budget' => t('تعديل الميزانية'), 'budget_shift' => t('تعديل الميزانية'), 'campaign_active' => t('تشغيل الحملة'), 'campaign_paused' => t('إيقاف الحملة'), 'adset_active' => t('تشغيل مجموعة'), 'adset_paused' => t('إيقاف مجموعة'), 'ad_active' => t('تشغيل إعلان'), 'ad_paused' => t('إيقاف إعلان')][$a] ?? ''; if ($w === '') continue;
         $o[] = ['w' => $w, 'n' => strpos($a, 'campaign_') === 0 ? '' : trim((string)preg_replace('/ \([\w.:\-]+\)(?:: .*)?$/u', '', preg_replace('~^.*? / ~u', '', $d))), 'v' => $v, 'by' => (string)($r['name'] ?? ''), 'at' => (string)$r['created_at']]; if (count($o) >= $n) break;
     }
     return $o;

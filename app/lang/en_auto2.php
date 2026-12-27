@@ -7013,7 +7013,7 @@ return [
     "يظهر إعلانك لموظفي هذه الشركات. أضف المسمى الوظيفي في الحملة لتصل إلى صاحب القرار." => "Your ad shows to people at these companies. Add job titles in the campaign to reach decision makers.",
     "يحتاج تركيب Insight Tag في موقعك، ويبدأ الامتلاء بعد أول زيارة." => "Needs the Insight Tag on your site. It starts filling after the first visit.",
     "خارج الصفحة الحالية:" => "Not on this page:",
-    "نشطة لكنها لم تظهر لأحد في هذه الفترة. راجع الميزانية والجمهور وحالة الدفع." => "Active, but nobody saw it in this period. Check the budget, audience and payment status.",
+    "نشطة لكنها لم تظهر لأحد في هذه الفترة. راجع موعد البداية والميزانية والجمهور وحالة الدفع." => "Active, but nobody saw it in this period. Check the start date, budget, audience and payment status.",
     "أنفقت %s من ميزانيتها الكلية، وستتوقف عند نفادها." => "Spent %s of its total budget and will stop when it runs out.",
     "زاد إنفاقها %s عن الفترة السابقة (%s مقابل %s)." => "Spend is up %s on the previous period (%s vs %s).",
     "انخفضت نسبة النقر من %s إلى %s. ربما ملّ الجمهور الإعلان، فجرّب صورة أو نصًا جديدًا." => "CTR fell from %s to %s. People may be tired of the ad; try a new image or text.",
@@ -7069,4 +7069,5 @@ return [
     "من هو موجود في القائمة لا يُضاف مرتين" => "Anyone already in the list is not added twice",
     "إضافة أشخاص" => "Add people",
     "قائمة عملائك (من المحفوظين أو ملف أو لصق)" => "Your customer list (saved, file or paste)",
+    "أنفقت %s على الأقل من ميزانيتها الكلية، وستتوقف عند نفادها." => "Spent at least %s of its total budget and will stop when it runs out.",
 ];

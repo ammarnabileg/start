@@ -156,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($more) $miss[] = t('يوجد أكثر من %s حملة. أعد الإيقاف مرة أخرى.', 5000);
                 }
                 if (!empty($z->partial)) $miss[] = t('أحد حسابات الربط لم يرد.');
-                $stop = function (array $c) use ($z): ?ZernioException { try { ads_set_campaign_status($z, (string)$c['platformCampaignId'], (string)$c['platform'], 'paused'); return null; } catch (ZernioException $ex) { return $ex; } };
+                $stop = function (array $c) use ($z): ?ZernioException { try { ads_set_campaign_status($z, (string)$c['platformCampaignId'], (string)$c['platform'], 'paused'); log_activity('ads.campaign_paused', ($c['campaignName'] ?? $c['platformCampaignId']) . ' (' . $c['platformCampaignId'] . ')'); return null; } catch (ZernioException $ex) { return $ex; } };
                 $left = []; foreach ($list as $c) { $ex = $stop($c); if (!$ex) $ok++; else $left[] = [$c, $ex]; }
                 if (array_filter($left, function ($x) { return ads_unknown($x[1]) || (int)$x[1]->status === 429; })) sleep(2);
                 foreach ($left as [$c, $ex]) { // الإيقاف لا يضر تكراره: محاولة ثانية بعد انقطاع أو ازدحام
@@ -413,12 +413,12 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
           <h2 class="font-bold text-ink-900"><?= e(t('الحملات')) ?> <span class="text-xs font-normal text-ink-500"><?= e(ads_count((int)($pagination['total'] ?? count($campaigns)), 'camp')) ?></span></h2>
           <?php if ($campaigns || $sq !== ''): ?><form method="get" class="relative w-64 max-w-full" role="search"><?php foreach (['p' => 'ad_builder', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'sort' => $sort, 'dir' => $asc ? 'asc' : ''] as $k => $v) if ($v !== ''): ?><input type="hidden" name="<?= $k ?>" value="<?= e($v) ?>"><?php endif; ?><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="ads-q" name="q" value="<?= e($sq) ?>" maxlength="100" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" aria-label="<?= e(t('ابحث في كل الحملات')) ?>" placeholder="<?= e(t('ابحث ثم اضغط Enter')) ?> (/)"></form><?php endif; ?>
         </div>
-        <?php if (!$campaigns): ?>
-          <?php $fil = $status !== '' || $platform !== '' || $accList || $sq !== ''; ?>
           <?php $newC = []; if (!$apiError) { $st = db()->prepare("SELECT name, platform, progress, data FROM ad_builds WHERE workspace_id = ? AND state = 'launched' AND updated_at > DATE_SUB(NOW(), INTERVAL 1 HOUR) ORDER BY updated_at DESC LIMIT 5"); $st->execute([(int)ws('id')]);
             $have = array_flip(array_map(function ($c) { return (string)($c['platformCampaignId'] ?? ''); }, $all)); $alw = acc_allowed() === null ? null : ads_allowed_ids($z);
             foreach ($st->fetchAll() as $r) { $id = (string)((json_decode((string)$r['progress'], true) ?: [])['ids']['campaign'] ?? ''); if ($alw !== null && !in_array((string)((json_decode((string)$r['data'], true) ?: [])['adAccountId'] ?? ''), $alw, true)) continue; if ($id !== '' && !isset($have[$id])) $newC[] = [$r['name'], url('ad_campaign', ['id' => $id] + ($r['platform'] === 'meta' ? [] : ['pf' => $r['platform'] === 'x' ? 'twitter' : $r['platform']]))]; } } ?>
           <?php foreach ($newC as $n): ?><p class="m-4 rounded-xl border border-brand-200 bg-brand-50 text-brand-800 px-4 py-3 text-sm" role="status"><?= e(t('أُطلقت «%s» وتظهر في القائمة خلال دقائق.', "\u{2068}" . $n[0] . "\u{2069}")) ?> <a class="link font-semibold" href="<?= e($n[1]) ?>"><?= e(t('افتحها الآن')) ?></a></p><?php endforeach; ?>
+        <?php if (!$campaigns): ?>
+          <?php $fil = $status !== '' || $platform !== '' || $accList || $sq !== ''; ?>
           <div class="ds-state m-4"><div class="ds-state-ico"><?= ui_icon('megaphone', 'w-7 h-7') ?></div>
             <div class="ds-state-title"><?= e($apiError ? t('تعذّر جلب الحملات') : ($fil ? t('لا توجد حملات تطابق التصفية') : t('لا توجد حملات في هذه الفترة'))) ?></div>
             <div class="ds-state-text"><?= e($apiError ? t('لا يعني هذا أن حملاتك توقفت. أعد المحاولة بعد قليل.') : t('الفترة: %s', ads_period_text($from, $to))) ?></div>

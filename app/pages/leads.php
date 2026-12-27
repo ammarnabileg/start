@@ -133,9 +133,9 @@ if ($z) {
                 $leads = array_values(array_filter($fx['leads'] ?? [], function ($l) use ($formId, $campId) { return (!$formId || ($l['formId'] ?? '') === $formId) && ($campId === '' || (string)($l['campaignId'] ?? '') === $campId); }));
                 $recent = $leads;
             } else {
-                if ($campId !== '') { // الخدمة لا تصفّي بالحملة: نقرأ أحدث 1000 عميل ونُبقي عملاءها
+                if ($campId !== '') { // Meta تصفّي بالحملة في الخدمة. LinkedIn لا: نقرأ الأحدث ونُبقي عملاءها
                     $cur = null;
-                    for ($i = 0; $i < 10; $i++) { $r = ads_leads($z, $filters + ['limit' => 100, 'cursor' => $cur]); $old = false; foreach ((array)($r['leads'] ?? []) as $l) { if ((string)($l['campaignId'] ?? '') === $campId) $leads[] = $l; $lt = strtotime((string)($l['createdAt'] ?? $l['createdTime'] ?? '')); if ($campSince && $lt && $lt < $campSince) $old = true; } if ($old) { $cur = null; break; } $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null; if (!$cur) break; }
+                    for ($i = 0; $i < 10; $i++) { $r = ads_leads($z, $filters + (empty($filters['adAccountId']) ? ['campaignId' => $campId] : []) + ['limit' => 100, 'cursor' => $cur]); $old = false; foreach ((array)($r['leads'] ?? []) as $l) { if ((string)($l['campaignId'] ?? '') === $campId) $leads[] = $l; $lt = strtotime((string)($l['createdAt'] ?? $l['createdTime'] ?? '')); if ($campSince && $lt && $lt < $campSince) $old = true; } if ($old) { $cur = null; break; } $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null; if (!$cur) break; }
                     $campCut = (bool)$cur; $next = null;
                 } else {
                 $r = ads_leads($z, $filters + ['limit' => 50, 'cursor' => $cursor ?: null]);
