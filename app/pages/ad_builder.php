@@ -341,7 +341,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
             <?php foreach ($targets as $i => $t): $pf = ab_platform_of((string)($t['conn']['platform'] ?? '')); ?>
               <label class="cp-acc !flex-row !items-center !text-start gap-3"><input type="radio" name="target" class="sr-only" data-pf="<?= e($pf) ?>" <?= $i ? '' : 'checked' ?> required value="<?= e($t['conn']['_id'] . '|' . $t['acc']['id']) ?>">
                 <span class="w-10 h-10 rounded-xl bg-ink-50 grid place-items-center shrink-0"><?= platform_icon((string)($t['conn']['platform'] ?? ''), 'w-6 h-6') ?></span>
-                <span class="min-w-0 flex-1"><b class="block text-sm text-ink-900 truncate"><?= e($t['acc']['name'] ?? $t['acc']['id']) ?></b><span class="text-[11px] text-ink-500"><?= e(ab_platform_label($pf)) ?> · <span dir="ltr"><?= e($t['acc']['currency'] ?? '') ?></span></span></span>
+                <span class="min-w-0 flex-1"><b class="block text-sm text-ink-900 truncate"><?= e($t['acc']['name'] ?? $t['acc']['id']) ?></b><span class="text-[11px] text-ink-500"><?= e(ab_platform_label($pf)) ?> · <span dir="ltr"><?= e($t['acc']['currency'] ?? '') ?></span></span><?php if (($via = ads_target_via($targets, $t)) !== ''): ?><span class="block text-[11px] text-ink-700"><?= e($via) ?></span><?php endif; ?></span>
                 <span class="cp-ok !static" aria-hidden="true">✓</span></label>
             <?php endforeach; ?></div></div>
           <div data-wz-step="2"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">2</span><?= e(t('هدف الحملة')) ?></b>

@@ -331,6 +331,14 @@ function ads_usable_accounts(Zernio $z, array $connections, bool $metaOnly = fal
     return $out;
 }
 
+/** الحساب نفسه عبر أكثر من ربط: الربط يحدد الصفحة التي يظهر الإعلان باسمها، فنذكر اسمه بدل صفين متطابقين. '' إن لم يتكرر */
+function ads_target_via(array $targets, array $t): string
+{
+    $k = function (array $x) { $p = (string)($x['conn']['platform'] ?? ''); return (ads_is_meta($p) ? 'meta' : $p) . '|' . (string)($x['acc']['id'] ?? ''); };
+    $n = 0; foreach ($targets as $x) if ($k($x) === $k($t)) $n++;
+    return $n > 1 ? t('عبر %s', trim(ads_platform_label((string)($t['conn']['platform'] ?? '')) . ' ' . (string)($t['conn']['displayName'] ?? $t['conn']['username'] ?? ''))) : '';
+}
+
 /** يطابق اختيار النموذج مع حساب إعلانات يملكه العضو فعلًا، ومنه تُؤخذ العملة لا من المتصفح */
 function ads_target(array $targets, string $conn, string $acc): ?array
 {

@@ -3093,3 +3093,9 @@ span.stg-indigo,.stg-indigo.stg-indigo{background:#D9DEFA!important;color:#2C3A8
 @media (hover:none),(pointer:coarse){[data-mid] .mbx-tool{display:none}[data-mid].tp .mbx-tool,[data-mid]:focus-within .mbx-tool,[data-mid]:nth-last-child(2) .mbx-tool{display:flex}}
 .uc-off{display:inline-flex;align-items:center;border-radius:99px;background:rgb(254 226 226);color:rgb(153 27 27);font-size:.7rem;font-weight:600;padding:.05rem .5rem;margin-inline-end:.35rem}.dark .uc-off{background:rgb(127 29 29/.45);color:rgb(254 202 202)}
 .cp-x>input{flex:1 1 0!important;width:auto!important;min-width:0}
+.wx-jn{border-top:1px solid rgb(var(--ink-200));padding-top:.8rem;font-size:.8rem;display:grid;gap:.45rem}.wx-jn>div{display:flex;align-items:center;justify-content:space-between;gap:.5rem}.wx-jn small{color:rgb(var(--ink-500))}.wx-jn summary{cursor:pointer;font-weight:600;color:rgb(var(--brand-700))}.wx-jn form{display:grid;gap:.5rem}.wx-jl{max-height:220px;overflow-y:auto;border:1px solid rgb(var(--ink-200));border-radius:.75rem}.wx-jl label{display:flex;gap:.55rem;align-items:center;padding:.5rem .65rem;min-height:44px;cursor:pointer}.wx-jl label[hidden]{display:none}.wx-jl label:hover{background:rgb(var(--ink-50))}.wx-jl b{display:block}
+.wx-to{display:flex;align-items:center;gap:.4rem;font-size:.75rem;color:rgb(var(--ink-600));padding:.15rem .4rem .35rem}.wx-to select{border:1px solid rgb(var(--ink-200));border-radius:.5rem;background:rgb(var(--surface));padding:.2rem .5rem;font-size:.8rem;min-height:32px}
+/* زر المساعد على الهاتف: يختفي عند النزول ويعود عند الصعود، وآخر الصفحة لا يقع تحته */
+#cp-fab{transition:transform .25s,opacity .25s}#cp-fab.off:not(:focus-visible){transform:translateY(180%);opacity:0;pointer-events:none}
+@media (max-width:1023px){body:has(#cp-fab) #main{padding-bottom:5.5rem}body:has(#cp-fab) #main:has(#wx){padding-bottom:0}}
+@media (prefers-reduced-motion:reduce){#cp-fab{transition:none}}

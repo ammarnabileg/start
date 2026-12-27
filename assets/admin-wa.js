@@ -53,7 +53,7 @@
     if (au._a.paused) { au._a.play(); au.classList.add('on'); cur = au; } else { au._a.pause(); au.classList.remove('on'); }
   }
 
-  document.addEventListener('input', function (e) { if (e.target.id === 'wx-q') filter(); if (e.target.matches('#wx-cmp textarea')) grow(e.target); });
+  document.addEventListener('input', function (e) { if (e.target.matches('[data-jq]')) { var jv = e.target.value.trim().toLowerCase(), jd = /^[\d\s+().-]+$/.test(jv) ? jv.replace(/\D/g, '').replace(/^0+/, '') : ''; e.target.parentNode.querySelectorAll('.wx-jl label').forEach(function (l) { l.hidden = !!jv && l.dataset.k.indexOf(jv) < 0 && !(jd && l.dataset.k.indexOf(jd) >= 0); }); } if (e.target.id === 'wx-q') filter(); if (e.target.matches('#wx-cmp textarea')) grow(e.target); });
   document.addEventListener('keydown', function (e) {
     var typing = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '');
     if (e.target.matches && e.target.matches('#wx-cmp textarea') && e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('wx-cmp').requestSubmit(); }
@@ -114,7 +114,7 @@
     fetch(at, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
       if (busy || location.href !== at || document.querySelector('.wx-b.pending')) return; // انتقل المستخدم إلى محادثة أخرى: لا نعرض رسائل شخص مكان شخص
       var d = new DOMParser().parseFromString(h, 'text/html'), nw = d.getElementById('wx'); if (!nw) return; var was = $('wx').dataset.c || '';
-      if ((nw.dataset.c || '') !== was) { if (was.indexOf('lid') === 0) setTimeout(function () { go(at, false); }, 0); return; } // عُرف رقم صاحبها: تُفتح محادثته الكاملة
+      if ((nw.dataset.c || '') !== was) { setTimeout(function () { go(at, false); }, 0); return; } // عُرف رقم صاحبها: تُفتح محادثته الكاملة
       var nl = d.getElementById('wx-list'), nm = d.getElementById('wx-msgs'), l = $('wx-list'), m = msgs();
       if (nl && l && sig(nl) !== sigL) { sigL = sig(nl); var st = l.scrollTop; l.innerHTML = nl.innerHTML; l.scrollTop = st; filter(); }
       if (nm && m && sig(nm) !== sigM) { var b = atBottom(), bad = [].slice.call(m.querySelectorAll('.wx-b.fail')); if (bad.length && nm.querySelectorAll('.wx-b').length === m.querySelectorAll('.wx-b:not(.fail)').length) return; sigM = sig(nm); m.innerHTML = nm.innerHTML; bad.forEach(function (x) { m.insertBefore(x, $('end')); }); if (b) toBottom(); }

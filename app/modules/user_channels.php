@@ -221,7 +221,7 @@ function uc_wa_disconnect($uid): void
     foreach (glob(sys_get_temp_dir() . '/ucm/ucm_' . $inst . '_*') ?: [] as $f) @unlink($f); // ملفات المحادثات الشخصية لا تبقى بعد فصل الرقم
     try { uc_wa_api('DELETE', '/instance/logout/' . $inst); } catch (Throwable $e) {}
     try { uc_wa_api('DELETE', '/instance/delete/' . $inst); } catch (Throwable $e) { if ((int)$e->getCode() !== 404) throw $e; }
-    save_setting('uc_wa_num_' . $uid, ''); save_setting('uc_wa_lid_' . $uid, '');
+    save_setting('uc_wa_num_' . $uid, ''); save_setting('uc_wa_lid_' . $uid, ''); save_setting('uc_wa_join_' . $uid, '');
 }
 
 function uc_wa_send($uid, string $phone, string $text): void
@@ -306,7 +306,65 @@ function uc_wa_merge_chats(array $rows, array &$map, ?callable $lookup = null): 
     return $out;
 }
 
-function uc_wa_chats($uid, string $q = ''): array
+/** دمج يدوي حفظه صاحب الرقم: j = تابع => أساسي، x = أرقام فصلها بنفسه فلا يعيدها الدمج التلقائي */
+function uc_wa_join_get($uid): array { $v = json_decode((string)setting('uc_wa_join_' . $uid, ''), true) ?: []; return ['j' => (array)($v['j'] ?? []), 'x' => (array)($v['x'] ?? [])]; }
+function uc_wa_join_put($uid, array $v): void { save_setting('uc_wa_join_' . $uid, $v['j'] || $v['x'] ? json_encode(['j' => array_slice($v['j'], -500, null, true), 'x' => array_slice($v['x'], -500, null, true)]) : ''); }
+/** معرّف المحادثة كما يظهر الآن: «lid…» الذي عُرف رقمه يصير الرقم */
+function uc_wa_join_id(string $id, array $map): string { return strpos($id, 'lid') === 0 ? ((string)($map[substr($id, 3) . '@lid'] ?? '') ?: $id) : $id; }
+
+/** يدمج b في a. الأساسي هو الرقم المعروف إن كان الآخر بلا رقم. يعيد معرّف المحادثة بعد الدمج */
+function uc_wa_join($uid, string $a, string $b): string
+{
+    if (strpos($a, 'lid') === 0 && strpos($b, 'lid') !== 0) [$a, $b] = [$b, $a];
+    if ($a === $b) return $a;
+    $v = uc_wa_join_get($uid); unset($v['j'][$a], $v['x'][$b], $v['x'][$a]);
+    foreach ($v['j'] as $c => $p) if ((string)$p === $b) $v['j'][$c] = $a;
+    $v['j'][$b] = $a; uc_wa_join_put($uid, $v); return $a;
+}
+function uc_wa_split($uid, string $id): void
+{
+    $v = uc_wa_join_get($uid); $map = (array)((json_decode((string)setting('uc_wa_lid_' . $uid, ''), true) ?: [])['map'] ?? []);
+    foreach (array_keys($v['j']) as $c) if (uc_wa_join_id((string)$c, $map) === $id) unset($v['j'][$c]);
+    $v['x'][$id] = 1; uc_wa_join_put($uid, $v);
+}
+
+/** أرقام العميل الواحد في عملاء الشركة: [[الرقم الأساسي، رقم إضافي…]…]. الرقم المسجل لأكثر من عميل لا يدل على شخص واحد فيُستبعد */
+function uc_wa_lead_groups(int $wid): array
+{
+    $g = []; $n = [];
+    try { $st = db()->prepare("SELECT phone, phones FROM crm_leads WHERE workspace_id = ? AND phones IS NOT NULL AND phones NOT IN ('', '[]') ORDER BY id DESC LIMIT 3000"); $st->execute([$wid]); $rows = $st->fetchAll(); } catch (Throwable $e) { return []; }
+    foreach ($rows as $r) {
+        $l = []; foreach (array_merge([(string)$r['phone']], (array)json_decode((string)$r['phones'], true)) as $p) { if (is_array($p)) $p = $p['phone'] ?? ($p['number'] ?? ''); $d = is_scalar($p) ? preg_replace('/\D+/', '', (string)$p) : ''; if (strpos($d, '00') === 0) $d = substr($d, 2); if (strlen($d) >= 10 && strlen($d) <= 15) $l[$d] = 1; }
+        foreach ($l as $d => $_) $n[$d] = ($n[$d] ?? 0) + 1;
+        $g[] = array_map('strval', array_keys($l));
+    }
+    $o = []; foreach ($g as $l) { $l = array_values(array_filter($l, function ($d) use ($n) { return $n[$d] === 1; })); if (count($l) > 1) $o[] = $l; }
+    return $o;
+}
+
+/** يجمع محادثات الشخص الواحد: ما دمجه صاحب الرقم، ثم أرقام العميل نفسه. كل صف يحمل members */
+function uc_wa_join_apply(array $rows, array $jn, array $map, array $groups = []): array
+{
+    $have = []; foreach ($rows as $r) $have[$r['phone']] = 1;
+    $to = []; foreach ($jn['j'] as $c => $p) { $c = uc_wa_join_id((string)$c, $map); $p = uc_wa_join_id((string)$p, $map); if ($c !== $p) $to[$c] = $p; }
+    $root = function (string $id) use (&$to): string { for ($i = 0, $s = []; $i < 20 && isset($to[$id]) && !isset($s[$id]); $i++) { $s[$id] = 1; $id = (string)$to[$id]; } return $id; };
+    foreach ($groups as $g) { $g = array_values(array_filter($g, function ($p) use ($have, $jn) { return isset($have[$p]) && empty($jn['x'][$p]); }));
+        for ($i = 1; $i < count($g); $i++) { $a = $root($g[0]); $b = $root($g[$i]); if ($a !== $b) $to[$b] = $a; } }
+    $by = []; foreach ($rows as $r) $by[$root((string)$r['phone'])][] = $r;
+    $out = [];
+    foreach ($by as $id => $l) { $id = (string)$id;
+        if (count($l) === 1 && $l[0]['phone'] === $id) { $out[] = $l[0] + ['members' => [$id]]; continue; }
+        usort($l, function ($x, $y) { return $y['ts'] <=> $x['ts']; }); $n = $l[0]; $m = array_map(function ($r) { return (string)$r['phone']; }, $l);
+        if (!in_array($id, $m, true) || strpos($id, 'lid') === 0) foreach ($m as $p) if (strpos($p, 'lid') !== 0) { $id = $p; break; } // الأساسي رقم معروف له محادثة
+        $n['name'] = ''; foreach ($l as $r) if ($r['phone'] === $id && $r['name'] !== '') $n['name'] = $r['name'];
+        $n['unread'] = 0; $n['jids'] = []; foreach ($l as $r) { if ($n['name'] === '') $n['name'] = $r['name']; $n['unread'] += $r['unread']; $n['jids'] = array_merge($n['jids'], $r['jids']); }
+        $n['phone'] = $id; $n['anon'] = strpos($id, 'lid') === 0; $n['members'] = array_values(array_unique(array_merge([$id], $m))); $out[] = $n;
+    }
+    usort($out, function ($x, $y) { return $y['ts'] <=> $x['ts']; });
+    return $out;
+}
+
+function uc_wa_chats($uid, string $q = '', array $groups = []): array
 {
     try { $r = uc_wa_api('POST', '/chat/findChats/' . uc_wa_instance($uid), []); } catch (Throwable $e) { $GLOBALS['uc_wa_err'] = true; return []; }
     $key = 'uc_wa_lid_' . $uid; $sv = json_decode((string)setting($key, ''), true) ?: []; $map = (array)($sv['map'] ?? []); $miss = (array)($sv['miss'] ?? []); $names = (array)($sv['names'] ?? []); $was = [$map, $miss, $names]; $left = 4;
@@ -321,8 +379,9 @@ function uc_wa_chats($uid, string $q = ''): array
     });
     foreach ($rows as &$rw) if ($rw['name'] === '') foreach ($rw['jids'] as $j) if (!empty($names[$j])) { $rw['name'] = (string)$names[$j]; break; } unset($rw);
     if ([$map, $miss, $names] !== $was) save_setting($key, json_encode(['names' => array_slice($names, -3000, null, true), 'map' => array_slice($map, -3000, null, true), 'miss' => array_slice($miss, -500, null, true)]));
+    $rows = uc_wa_join_apply($rows, uc_wa_join_get($uid), $map, $groups);
     if ($q !== '') { $qd = preg_replace('/\D+/', '', $q); $qd = strpos($q, '00') === 0 ? substr($qd, 2) : ltrim($qd, '0'); // «010…» و«0020…» و«+20 10…» تجد الرقم نفسه
-        $rows = array_values(array_filter($rows, function ($c) use ($q, $qd) { return mb_stripos($c['name'], $q) !== false || ($qd !== '' && preg_match('/^[\d\s+().-]+$/', $q) && empty($c['anon']) && strpos($c['phone'], $qd) !== false); })); }
+        $rows = array_values(array_filter($rows, function ($c) use ($q, $qd) { return mb_stripos($c['name'], $q) !== false || ($qd !== '' && preg_match('/^[\d\s+().-]+$/', $q) && array_filter($c['members'], function ($p) use ($qd) { return strpos($p, 'lid') !== 0 && strpos($p, $qd) !== false; })); })); }
     return array_slice($rows, 0, 400);
 }
 
@@ -333,7 +392,7 @@ function uc_wa_lid_phone($uid, string $jid): string { $sv = json_decode((string)
 function uc_wa_messages_all($uid, array $jids): array
 {
     $by = []; $n = 0;
-    foreach (array_slice(array_unique($jids), 0, 4) as $j) foreach (uc_wa_messages($uid, (string)$j) as $m) { $k = $m['id'] !== '' ? $m['id'] : '#' . $n++;
+    foreach (array_slice(array_unique($jids), 0, 8) as $j) foreach (uc_wa_messages($uid, (string)$j) as $m) { $m['jid'] = (string)$j; $k = $m['id'] !== '' ? $m['id'] : '#' . $n++;
         if (isset($by[$k])) $by[$k]['ack'] = max($by[$k]['ack'], $m['ack']); else $by[$k] = $m; }
     $by = array_values($by); usort($by, function ($a, $b) { return $a['ts'] <=> $b['ts']; });
     return $by;
