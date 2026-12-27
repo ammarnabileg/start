@@ -5,13 +5,18 @@
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var rows = $$('.ads-row');
 
-  // بحث
-  var q = $('#ads-q');
-  if (q) q.addEventListener('input', function () {
-    var v = q.value.trim().toLowerCase(), n = 0;
-    rows.forEach(function (r) { var hit = !v || r.dataset.q.indexOf(v) > -1; r.style.display = hit ? '' : 'none'; if (hit) n++; });
-    $('#ads-empty').classList.toggle('hidden', n > 0);
-  });
+  // بحث واحد في كل الحملات: يرسل إلى الخادم بعد توقف الكتابة، ويعود المؤشر إلى مكانه
+  var q = $('#ads-q'), qt = 0, was = q ? q.value.trim() : '';
+  if (q) {
+    var go = function () { var v = q.value.trim(); if (v === was) return; was = v; try { sessionStorage.setItem('ads_qf', '1'); } catch (e) {} q.form.classList.add('busy'); q.form.requestSubmit ? q.form.requestSubmit() : q.form.submit(); };
+    q.addEventListener('input', function (e) { clearTimeout(qt); if (e.isComposing) return; var v = q.value.trim(); if (v.length === 1) return; qt = setTimeout(go, 700); });
+    q.addEventListener('search', function () { clearTimeout(qt); go(); });
+    try { if (sessionStorage.getItem('ads_qf')) { sessionStorage.removeItem('ads_qf'); q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); q.form.scrollIntoView({ block: 'center' }); } } catch (e) {}
+  }
+
+  // بعد التحديث اليدوي: لا يبقى أمر التحديث في الرابط، وإلا أعاد كل فتح للصفحة جلب الأرقام
+  if (/[?&]refresh=/.test(location.search)) { var ru = new URL(location.href); ru.searchParams.delete('refresh'); history.replaceState(null, '', ru.href); }
+  var up = $('#ads-upd'); if (up && window.ADX2) { var ago = function () { var m = Math.floor((Date.now() / 1000 - up.dataset.at) / 60); up.firstElementChild.textContent = m < 1 ? ADX2.s.updNow : ADX2.s.updAgo.replace('%s', m); }; ago(); setInterval(ago, 30000); }
 
   // أعلى وأضعف نسبة ضغط (بين الحملات اللي ليها ظهور)
   // الخادم يحددهما من كل الحملات لا من هذه الصفحة، وداخل المنصة الواحدة، ولا فائز عند التعادل
@@ -31,8 +36,8 @@
   var hb = $('#ads-help'); if (hb) hb.onclick = help;
   document.addEventListener('keydown', function (e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
-    if (e.key === '/' && q) { e.preventDefault(); q.focus(); }
-    else if (e.key === 'n' && A.create) location.href = A.create;
-    else if (e.key === '?') { e.preventDefault(); help(); }
+    if ((e.key === '/' || e.code === 'Slash' && !e.shiftKey) && q) { e.preventDefault(); q.focus(); }
+    else if (e.code === 'KeyN' && A.create) location.href = A.create;
+    else if (e.key === '?' || e.key === '؟') { e.preventDefault(); help(); }
   });
 })();

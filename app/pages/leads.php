@@ -57,7 +57,7 @@ $campMap = [];
 $meta = [];
 $next = null;
 $apiError = null;
-$formsError = null; $campErr = null; $accErrs = []; $partial = false;
+$campId = preg_match('/^[\w:.\-]{1,80}$/', $ldG('camp')) ? $ldG('camp') : ''; $campCut = false; $campSince = (int)strtotime($ldG('since')); /* لا عملاء قبل بدء الحملة */ $formsError = null; $campErr = null; $accErrs = []; $partial = false;
 $current = null;
 $adAccounts = [];
 $srcTree = [];
@@ -130,12 +130,18 @@ if ($z) {
             $fxd = getenv('UI_FIXTURES'); $fx = $fxd && is_file($fxd . '/leads.json') ? json_decode((string)file_get_contents($fxd . '/leads.json'), true) : null;
             if ($fx) {
                 $forms = $fx['forms'] ?? [];
-                $leads = array_values(array_filter($fx['leads'] ?? [], function ($l) use ($formId) { return !$formId || ($l['formId'] ?? '') === $formId; }));
+                $leads = array_values(array_filter($fx['leads'] ?? [], function ($l) use ($formId, $campId) { return (!$formId || ($l['formId'] ?? '') === $formId) && ($campId === '' || (string)($l['campaignId'] ?? '') === $campId); }));
                 $recent = $leads;
             } else {
+                if ($campId !== '') { // الخدمة لا تصفّي بالحملة: نقرأ أحدث 1000 عميل ونُبقي عملاءها
+                    $cur = null;
+                    for ($i = 0; $i < 10; $i++) { $r = ads_leads($z, $filters + ['limit' => 100, 'cursor' => $cur]); $old = false; foreach ((array)($r['leads'] ?? []) as $l) { if ((string)($l['campaignId'] ?? '') === $campId) $leads[] = $l; $lt = strtotime((string)($l['createdAt'] ?? $l['createdTime'] ?? '')); if ($campSince && $lt && $lt < $campSince) $old = true; } if ($old) { $cur = null; break; } $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null; if (!$cur) break; }
+                    $campCut = (bool)$cur; $next = null;
+                } else {
                 $r = ads_leads($z, $filters + ['limit' => 50, 'cursor' => $cursor ?: null]);
                 $leads = $r['leads'] ?? [];
                 $next = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null;
+                }
                 // حسب الحملة: كل عملاء آخر 30 يومًا من كل النماذج، لأن الصرف المقابل لهم هو صرف الحملة كاملًا. مخزنة 10 دقائق
                 $all30 = ['formId' => null] + $filters; $ck = 'leads30_' . md5(ws('id') . json_encode($all30)); $edge = strtotime(ads_date_range('30')[0] . ' 00:00:00 ' . site_timezone());
                 if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 600 && !isset($_GET['refresh'])) {
@@ -194,7 +200,7 @@ foreach ($recent as $l) {
 }
 uasort($attr, function ($x, $y) { return ($y['leads'] ?? 0) <=> ($x['leads'] ?? 0); });
 
-render(t('العملاء المحتملين'), 'leads', function () use ($stages, $meta, $attr, $campMap, $z, $apiError, $formsError, $conns, $current, $adAccounts, $srcTree, $adAcc, $forms, $formId, $leads, $next, $cursor, $campErr, $accErrs, $partial, $doImport, $canEdit, $canCrm, $ldRev) {
+render(t('العملاء المحتملين'), 'leads', function () use ($stages, $meta, $attr, $campMap, $z, $apiError, $formsError, $conns, $current, $adAccounts, $srcTree, $adAcc, $forms, $formId, $leads, $next, $cursor, $campErr, $accErrs, $partial, $doImport, $canEdit, $canCrm, $ldRev, $campId, $campCut) {
     if (!$z) { no_api_box(); return; }
     $base = ['c' => $current['_id'] ?? null, 'acc' => $adAcc ?: null, 'form' => $formId ?: null];
     $campUrl = function ($cid) use ($campMap) { return url('ad_campaign', ['id' => $cid, 'pf' => $campMap[$cid]['pf'] ?? 'facebook']); };
@@ -217,6 +223,7 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
           <div class="ds-state-text"><?= e(t('يصل العملاء هنا من نماذج إعلاناتك على فيسبوك ولينكدإن. صِل الحساب أولًا.')) ?></div>
           <a href="<?= e(url('ad_builder')) ?>" target="_top" class="btn-primary mt-3"><?= e(t('صفحة الإعلانات')) ?></a></div></div>
       <?php elseif ($current): ?>
+      <?php if ($campId !== ''): ?><p class="rounded-xl border border-ink-200 bg-ink-50 px-4 py-2.5 text-sm text-ink-700 flex flex-wrap items-center gap-2" role="status"><?= e(t('عملاء حملة «%s» فقط: %s', $campMap[$campId]['name'] ?? $campId, count($leads))) ?><?php if ($campCut): ?> · <?= e(t('من أحدث 1000 عميل')) ?><?php endif; ?><a class="link ms-auto" href="<?= e(url('leads', array_filter($base))) ?>"><?= e(t('عرض كل العملاء')) ?></a></p><?php endif; ?>
       <form method="get" class="card p-4 flex flex-wrap items-end gap-3">
         <input type="hidden" name="p" value="leads">
         <?php $curName = ($current['displayName'] ?? '') ; $curAcc = ''; foreach ($adAccounts as $a) if ((string)$a['id'] === $adAcc) $curAcc = (string)($a['name'] ?? $a['id']); ?>

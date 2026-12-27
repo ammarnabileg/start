@@ -4,6 +4,10 @@
   var Z = window.ADS2, C = window.ADX2; if (!Z || !C) return; var S = C.s, D = Z.D, esc = Z.esc, fmt = Z.fmt, money = Z.money, num = Z.num;
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var store = { get: function (k, d) { try { var v = localStorage.getItem('ads_' + C.ws + '_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem('ads_' + C.ws + '_' + k, JSON.stringify(v)); } catch (e) {} } };
+  // تفضيلات العضو من الخادم، فتتبعه على كل أجهزته. وما كان محفوظًا في المتصفح يُنقل مرة واحدة
+  var UI = C.ui || { colkeys: store.get('colkeys', null), view: store.get('view', ''), grp: store.get('grp', '') }, ut = 0;
+  function saveUi(k, v) { if (JSON.stringify(UI[k]) === JSON.stringify(v)) return; UI[k] = v; clearTimeout(ut); ut = setTimeout(function () { post('ui_pref', UI); }, 600); }
+  function post(a, v) { var fd = new FormData(); fd.append('_csrf', C.csrf); fd.append('action', a); fd.append('ajax', '1'); fd.append('v', JSON.stringify(v)); return fetch(C.aiUrl, { method: 'POST', body: fd, credentials: 'same-origin', keepalive: true }).then(function (r) { return r.json(); }).catch(function () { return { ok: false }; }); }
   var table = $('#ads-table'), tb = table.tBodies[0], headRow = table.tHead.rows[0];
 
   // ---- (2) درجة الصحة: من الخادم، بمقارنة الحملة بحملات منصتها وحسب هدفها
@@ -37,21 +41,21 @@
 
   // ---- (7) اختيار الأعمدة
   var KEYS = ['sel', 'name', 'status', 'budget', 'spend', 'imp', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cpr', 'use', 'act'];
-  var heads = [].slice.call(headRow.children), hidden = store.get('colkeys', ['cpm', 'cpr', 'use']); // بالاسم لا بالرقم، حتى لا يختفي عمود آخر إن تغيّر الترتيب
+  var heads = [].slice.call(headRow.children), hidden = UI.colkeys || ['cpm', 'cpr', 'use']; // بالاسم لا بالرقم، حتى لا يختفي عمود آخر إن تغيّر الترتيب
   var colBox = $('#ads-cols');
   heads.forEach(function (th, i) { if (i < 2 || i === heads.length - 1) return; colBox.insertAdjacentHTML('beforeend', '<label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-ink-50"><input type="checkbox" data-col="' + KEYS[i] + '"' + (hidden.indexOf(KEYS[i]) < 0 ? ' checked' : '') + '> ' + esc(th.textContent.replace(/[↕↑↓]/g, '').trim()) + '</label>'); });
   function applyCols() { $$('tr', table).forEach(function (tr) { [].forEach.call(tr.children, function (c, i) { if (tr.classList.contains('ads-grow')) return; c.style.display = hidden.indexOf(KEYS[i]) >= 0 ? 'none' : ''; }); }); }
-  colBox.addEventListener('change', function (e) { var i = e.target.dataset.col; hidden = hidden.filter(function (x) { return x !== i; }); if (!e.target.checked) hidden.push(i); store.set('colkeys', hidden); applyCols(); });
+  colBox.addEventListener('change', function (e) { var i = e.target.dataset.col; hidden = hidden.filter(function (x) { return x !== i; }); if (!e.target.checked) hidden.push(i); saveUi('colkeys', hidden.slice()); applyCols(); });
   $('#ads-colbtn').onclick = function (e) { e.stopPropagation(); this.setAttribute('aria-expanded', !colBox.classList.toggle('hidden')); };
   document.addEventListener('click', function (e) { if (!e.target.closest('#ads-cols')) colBox.classList.add('hidden'); });
   applyCols();
 
   // ---- (5) تجميع
-  var grp = $('#ads-grp'); grp.value = store.get('grp', '');
+  var grp = $('#ads-grp'); grp.value = UI.grp || '';
   var stLabel = function (d) { var b = d.r.children[2]; return b ? b.textContent.trim() : d.st; };
   function applyGroup() {
     $$('.ads-grow', tb).forEach(function (r) { r.remove(); });
-    var k = grp.value; store.set('grp', k);
+    var k = grp.value; saveUi('grp', k);
     if (!k) return;
     var groups = {}, order = [];
     $$('.ads-row', tb).forEach(function (r) { var d = D.filter(function (x) { return x.r === r; })[0]; var key = k === 'st' ? stLabel(d) : k === 'pf' ? (d.r.children[1].querySelector('.text-xs') || {}).textContent.split('·')[0].trim() : (d.accn || '-'); if (!groups[key]) { groups[key] = []; order.push(key); } groups[key].push(d); });
@@ -66,35 +70,37 @@
   // ---- (6) عرض كروت
   var cards = document.createElement('div'); cards.id = 'ads-cards'; cards.className = 'hidden p-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3';
   table.parentNode.insertAdjacentElement('afterend', cards);
+  var shown = innerWidth < 768 ? 20 : 1e9;
   function drawCards() {
-    cards.innerHTML = D.filter(function (d) { return d.r.style.display !== 'none'; }).map(function (d) {
+    var left = D.length - shown;
+    cards.innerHTML = D.slice(0, shown).map(function (d) {
       var i = D.indexOf(d), sel = $('.ads-sel', d.r).checked;
       return '<div class="ads-card rounded-2xl border ' + (sel ? 'border-brand-500 bg-brand-50' : 'border-ink-200') + ' p-4 cursor-pointer hover:shadow-md transition" data-i="' + i + '">'
-        + '<div class="flex items-start gap-2"><input type="checkbox" class="ads-csel mt-1" data-i="' + i + '"' + (sel ? ' checked' : '') + ' aria-label="' + esc(d.name) + '"><div class="min-w-0 flex-1"><b class="block truncate text-ink-900">' + esc(d.name) + '</b><div class="text-xs text-ink-500 truncate">' + esc(d.accn) + '</div></div></div><div class="mt-2">' + d.r.children[2].innerHTML + '</div>'
-        + '<div class="grid grid-cols-3 gap-2 mt-3 text-center"><div><div class="text-[11px] text-ink-500">' + esc(S.cols[0]) + '</div><b class="text-sm tabular-nums" dir="ltr">' + esc(money(d.v[0], d.cur)) + '</b></div><div><div class="text-[11px] text-ink-500">CTR</div><b class="text-sm tabular-nums" dir="ltr">' + num(d.v[3]) + '%</b></div><div><div class="text-[11px] text-ink-500">' + esc(S.cols[5]) + '</div><b class="text-sm tabular-nums">' + num(d.v[5]) + '</b></div></div>'
+        + '<div class="flex items-start gap-2"><input type="checkbox" class="ads-csel mt-1" data-i="' + i + '"' + (sel ? ' checked' : '') + ' aria-label="' + esc(d.name) + '"><div class="min-w-0 flex-1"><b class="block truncate text-ink-900" dir="auto">' + esc(d.name) + '</b><div class="text-xs text-ink-500 truncate">' + esc(d.accn) + '</div></div></div><div class="mt-2">' + d.r.children[2].innerHTML + '</div>'
+        + '<div class="grid grid-cols-3 gap-2 mt-3 text-center"><div><div class="text-[11px] text-ink-500">' + esc(S.cols[0]) + '</div><b class="text-sm tabular-nums" dir="ltr">' + esc(money(d.v[0], d.cur)) + '</b></div><div><div class="text-[11px] text-ink-500">' + esc(S.cols[3]) + '</div><b class="text-sm tabular-nums" dir="ltr">' + num(d.v[3]) + '%</b></div><div><div class="text-[11px] text-ink-500">' + esc(S.cols[5]) + '</div><b class="text-sm tabular-nums">' + num(d.v[5]) + '</b></div></div>'
         + '<div class="mt-3 flex items-center justify-between text-xs"><span class="text-ink-600">' + esc(($('.ads-budget', d.r) || d.r.children[3]).textContent.trim()) + (d.b && d.b[2] && C.canSpend ? ' <button type="button" data-bedit class="btn-ghost !py-1 !px-2 text-xs">' + esc(S.edit) + '</button>' : '') + '</span>' + ($('.ads-score', d.r) ? $('.ads-score', d.r).outerHTML : '') + '</div></div>';
-    }).join('');
+    }).join('') + (left > 0 ? '<button type="button" class="btn-ghost col-span-full ads-cmore">' + esc(fmt(S.moreCards, left)) + '</button>' : '');
   }
   cards.addEventListener('click', function (e) {
+    if (e.target.closest('.ads-cmore')) { var at = shown; shown += 20; drawCards(); var nx = $('.ads-card[data-i="' + at + '"] input', cards); if (nx) nx.focus({ preventScroll: true }); return; }
     var cb = e.target.closest('.ads-csel'), c = e.target.closest('.ads-card'); if (!c) return; var d = D[+c.dataset.i];
     if (e.target.closest('[data-rsw], [data-bedit]')) return; // يتولاهما ui-ads6
     if (cb) { $('.ads-sel', d.r).checked = cb.checked; $('.ads-sel', d.r).dispatchEvent(new Event('change', { bubbles: true })); drawCards(); return; }
     Z.quick(d);
   });
   Z.redraw = function () { if (!cards.classList.contains('hidden')) drawCards(); };
-  function setView(v) {
-    store.set('view', v); var cv = v === 'cards';
-    table.parentNode.classList.toggle('hidden', cv); cards.classList.toggle('hidden', !cv); grp.disabled = cv;
+  function setView(v, byUser) {
+    var cv = v === 'cards'; if (byUser) saveUi('view', v); grp.parentNode.classList.toggle('hidden', cv); $('#ads-colbtn').parentNode.classList.toggle('hidden', cv); // لا أثر لهما في البطاقات
+    table.parentNode.classList.toggle('hidden', cv); cards.classList.toggle('hidden', !cv);
     $$('[data-view]', bar).forEach(function (b) { var on = b.dataset.view === v; b.className = b.className.replace(/ ?(bg-brand-600 text-white|text-ink-700)/g, '') + (on ? ' bg-brand-600 text-white' : ' text-ink-700'); b.setAttribute('aria-pressed', on); });
     if (cv) drawCards();
   }
-  $$('[data-view]', bar).forEach(function (b) { b.onclick = function () { setView(b.dataset.view); }; });
-  setView(store.get('view', innerWidth < 768 ? 'cards' : 'table'));
-  var q = $('#ads-q'); if (q) q.addEventListener('input', function () { if (!cards.classList.contains('hidden')) drawCards(); });
+  $$('[data-view]', bar).forEach(function (b) { b.onclick = function () { setView(b.dataset.view, true); }; });
+  setView(innerWidth < 768 ? 'cards' : UI.view || 'table');
 
   // ---- (11) تصدير CSV للي ظاهر
   $('#ads-csv').onclick = function () {
-    var u = new URL(C.csvUrl, location.href), qv = q ? q.value.trim() : ''; if (qv) u.searchParams.set('q', qv); location.href = u.href; // الخادم يصدّر كل الحملات المطابقة بالأعمدة نفسها دائمًا
+    location.href = C.csvUrl; // الخادم يصدّر كل الحملات المطابقة بالأعمدة نفسها دائمًا
   };
 
   // ---- (26) إيقاف طوارئ
@@ -106,14 +112,14 @@
 
   // ---- (18) ميزانية جماعية بالنسبة - زرار في شريط الاختيار
   var bulk = $('#ads-bulk');
-  new MutationObserver(function () {
+  var addBud = function () {
     if (!C.canSpend || bulk.classList.contains('hidden') || $('[data-b=bud]', bulk)) return;
     var cmp = $('[data-b=cmp]', bulk); if (!cmp) return;
     cmp.insertAdjacentHTML('beforebegin', '<button type="button" data-b="bud" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5">' + esc(S.bBudget) + '</button>');
-  }).observe(bulk, { childList: true });
+  }; new MutationObserver(addBud).observe(bulk, { childList: true }); addBud(); // قد يكون الاختيار باقيًا من صفحة سابقة
   bulk.addEventListener('click', function (e) {
     if (!e.target.closest('[data-b=bud]')) return;
-    var sel = D.filter(function (d) { return $('.ads-sel', d.r).checked; }), ok = sel.filter(function (d) { return d.b && d.b[2]; }), skip = sel.length - ok.length, pct = 10;
+    var sel = Z.sel(), ok = sel.filter(function (d) { return d.b && d.b[2]; }), skip = sel.length - ok.length, pct = 10; if (sel.length > 50) { if (window.fxToast) fxToast(S.selMax, 'info'); return; }
     var dg = Z.dialog(S.bBudTitle, (skip ? '<p class="text-xs text-amber-800 bg-amber-50 rounded-lg p-2 mb-3">' + esc(fmt(S.bBudSkip, skip)) + '</p>' : '')
       + '<div class="flex flex-wrap gap-1.5 mb-3">' + [-30, -20, -10, 10, 20, 30].map(function (p) { return '<button type="button" data-p="' + p + '" class="rounded-full border px-3 py-1 text-sm" dir="ltr">' + (p > 0 ? '+' : '') + p + '%</button>'; }).join('') + '</div>'
       + '<ul class="lst text-sm space-y-1 max-h-60 overflow-y-auto"></ul>'
@@ -134,7 +140,7 @@
   var curs = Object.keys(Z.avg).filter(Boolean), base = C.myCur;
   var totCard = document.getElementById('ads-totals'); // كارت الأرقام بكل عملة (مش كروت الملخص اللي فوق)
   if (totCard && curs.length > 1) {
-    var rates = store.get('fx', {}), box = document.createElement('div'); box.className = 'border-t border-ink-100 p-4 text-sm';
+    var rates = C.fx || store.get('fx', {}), box = document.createElement('div'); box.className = 'border-t border-ink-100 p-4 text-sm';
     totCard.appendChild(box);
     var drawFx = function () {
       var miss = false, total = 0;
@@ -143,7 +149,7 @@
         + curs.filter(function (c) { return c !== base; }).map(function (c) { return '<label class="flex items-center gap-1.5 text-ink-600">' + esc(fmt(S.fxRate, c, base)) + ' <input type="number" step="any" min="0" data-fx="' + c + '" value="' + (rates[c] || '') + '" class="input !h-8 !py-0 !w-24" dir="ltr"></label>'; }).join('')
         + '</div>' + (miss ? '' : '<div class="mt-2"><span class="text-ink-500">' + esc(S.fxTotal) + ':</span> <b class="text-lg tabular-nums" dir="ltr">' + esc(money(total, base)) + '</b> <span class="text-[11px] text-ink-500">' + esc(S.fxNote) + '</span></div>');
     };
-    box.addEventListener('change', function (e) { if (e.target.dataset.fx) { rates[e.target.dataset.fx] = parseFloat(e.target.value) || 0; store.set('fx', rates); drawFx(); } });
+    box.addEventListener('change', function (e) { if (e.target.dataset.fx) { rates[e.target.dataset.fx] = parseFloat(e.target.value) || 0; store.set('fx', rates); drawFx(); if (C.canSpend) post('fx_save', rates).then(function (j) { if (j.ok && window.fxToast) fxToast(S.fxShared, 'success'); }); } });
     drawFx();
   }
 })();

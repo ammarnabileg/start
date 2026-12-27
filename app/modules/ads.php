@@ -359,16 +359,44 @@ function ads_connect_url(Zernio $z, string $platform, string $redirect, string $
 /* ---------- الحملات ---------- */
 
 /** فترات جاهزة للتاريخ → [from, to] بصيغة Y-m-d */
+/** فترة مخصصة بشكل 2026-01-01_2026-01-31: لا تتجاوز اليوم ولا سنة كاملة. null = ليست فترة صحيحة */
+function ads_custom_range(string $r): ?array
+{
+    if (!preg_match('/^(\d{4})-(\d\d)-(\d\d)_(\d{4})-(\d\d)-(\d\d)$/', $r, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]) || !checkdate((int)$m[5], (int)$m[6], (int)$m[4])) return null;
+    [$f, $t] = explode('_', $r); if ($f > $t) [$f, $t] = [$t, $f];
+    $now = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); if ($f > $now) return null; if ($t > $now) $t = $now;
+    $min = (new DateTime($t))->modify('-1 year')->format('Y-m-d'); if ($f < $min) $f = $min;
+    return [$f, $t];
+}
+/** فرق عن الفترة السابقة. $dir: 1 الأعلى أفضل، -1 الأقل أفضل، 0 بلا حكم */
+function ads_delta_html(float $now, float $was, int $dir): string
+{
+    if ($was <= 0) return $now > 0 ? '<em class="ads-dl">' . e(t('جديد')) . '</em>' : '';
+    $p = (int)round(($now - $was) / $was * 100); $c = !$dir || !$p ? '' : (($p > 0) === ($dir > 0) ? ' up' : ' dn');
+    return '<em class="ads-dl' . $c . '"><bdi dir="ltr">' . ($p > 0 ? '▲ ' : ($p < 0 ? '▼ ' : '')) . abs($p) . '%</bdi></em>';
+}
+function ads_range_ok(string $r): bool { return isset(ads_date_presets()[$r]) || ads_custom_range($r) !== null; }
+/** اختيار فترة مخصصة: يعمل في صفحتي القائمة والتفاصيل. $keep = بقية معاملات الصفحة */
+function ads_range_form(array $keep, string $range, string $from, string $to): string
+{
+    $on = ads_custom_range($range) !== null; $now = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); $h = '';
+    foreach ($keep as $k => $v) if ($v !== '' && $v !== null) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
+    return '<details class="ads-cr"><summary class="' . ($on ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . ($on ? '<bdi dir="ltr">' . e($from . ' – ' . $to) . '</bdi>' : e(t('فترة محددة'))) . '</span></summary><form method="get" onsubmit="var a=this.querySelectorAll(\'[type=date]\');this.r.value=a[0].value+\'_\'+a[1].value">' . $h
+        . '<input type="hidden" name="r" value=""><label>' . e(t('من')) . '<input type="date" id="rng-f" class="input" data-dp="start" data-dp-past data-dp-to="#rng-t" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" id="rng-t" class="input" data-dp="end" data-dp-past data-dp-from="#rng-f" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('عرض')) . '</button></form></details><script>window.DPICK = ' . json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script><script src="assets/date-pick.js?v=' . asset_v('assets/date-pick.js') . '"></script>';
+}
 function ads_date_presets(): array
 {
-    return ['7' => t('آخر 7 أيام'), '30' => t('آخر 30 يومًا'), '90' => t('آخر 90 يومًا'), 'month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي')];
+    return ['today' => t('اليوم'), 'yesterday' => t('أمس'), '7' => t('آخر 7 أيام'), '30' => t('آخر 30 يومًا'), '90' => t('آخر 90 يومًا'), 'month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي')];
 }
 
 function ads_date_range(string $preset): array
 {
     $tz = new DateTimeZone(site_timezone());
     $today = new DateTime('now', $tz);
+    if ($c = ads_custom_range($preset)) return $c;
     switch ($preset) {
+        case 'today': return [$today->format('Y-m-d'), $today->format('Y-m-d')];
+        case 'yesterday': $y = (clone $today)->modify('-1 day')->format('Y-m-d'); return [$y, $y];
         case 'month':
             return [$today->format('Y-m-01'), $today->format('Y-m-d')];
         case 'last_month':
@@ -433,21 +461,28 @@ function ads_prev_range(string $preset): array
 }
 
 /** نص الفترة للعرض */
+/** عدد الإعلانات بصيغة عربية سليمة */
+function ads_count(int $n, string $kind = 'ad'): string
+{
+    $w = $kind === 'camp' ? [t('حملة واحدة'), t('حملتان'), t('%s حملات'), t('%s حملة')] : [t('إعلان واحد'), t('إعلانان'), t('%s إعلانات'), t('%s إعلانًا')];
+    if ($n === 1) return $w[0]; if ($n === 2) return $w[1];
+    $r = $n % 100; return sprintf($r >= 3 && $r <= 10 ? $w[2] : ($n === 0 || $r < 3 ? ($kind === 'camp' ? t('%s حملة') : t('%s إعلان')) : $w[3]), number_format($n));
+}
 function ads_period_text(string $f, string $t): string
 {
     return $f === $t ? $f : t('من %s إلى %s', $f, $t);
 }
 
 /** حملة واحدة بمجموعاتها وإعلاناتها، ومعاها أرقام يوم بيوم */
-function ads_campaign_tree(Zernio $z, string $campaignId, string $from, string $to, ?string $platform = null): ?array
+function ads_campaign_tree(Zernio $z, string $campaignId, string $from, string $to, ?string $platform = null, bool $prev = false): ?array
 {
     $r = $z->request('GET', '/v1/ads/tree', [
         'campaignId' => $campaignId, 'platform' => $platform, 'fromDate' => $from, 'toDate' => $to,
-        'timeIncrement' => 1, 'dailyLevel' => 'campaign', 'limit' => 1, 'profileId' => zernio_profile(),
+        'timeIncrement' => 1, 'dailyLevel' => 'campaign', 'limit' => 1, 'profileId' => zernio_profile(), 'compare' => $prev ? 'previous' : null,
     ]);
     foreach ($r['campaigns'] ?? [] as $c) {
         if ((string)($c['platformCampaignId'] ?? '') === $campaignId) {
-            return $c;
+            return $c + ['_prevRange' => (array)($r['previousRange'] ?? [])];
         }
     }
     return null; // لا نعرض حملة أخرى مكان المطلوبة
@@ -746,6 +781,8 @@ function ads_read(array $all): array
     foreach ($all as $c) {
         $m = $c['metrics'] ?? []; $f = ads_family((string)($c['platform'] ?? '')); $cur = (string)($c['currency'] ?? ''); $g = ads_goal_class($c); $st = strtolower((string)($c['status'] ?? ''));
         $i = (float)($m['impressions'] ?? 0); $k = (float)($m['clicks'] ?? 0); $s = (float)($m['spend'] ?? 0); $r = ads_results($m); $x = $F[$f]; $y = $M[$f . '|' . $cur];
+        // المتوسط لبقية حملات المنصة من دون الحملة نفسها، وإلا اقترب من الحملة الأكبر فأخفى ملاحظتها
+        if ($g !== 'aware') { if ($i > 0) { $x['i'] -= $i; $x['c'] -= $k; } if ($k > 0) { $y['s'] -= $s; $y['c'] -= $k; } } elseif ($i > 0) { $y['as'] -= $s; $y['ai'] -= $i; }
         $ctr = $i > 0 ? $k / $i * 100 : 0.0; $cpc = $k > 0 ? $s / $k : 0.0; $actr = $x['i'] > 0 ? $x['c'] / $x['i'] * 100 : 0.0; $acpc = $y['c'] > 0 ? $y['s'] / $y['c'] : 0.0;
         $cpm = $i > 0 ? $s / $i * 1000 : 0.0; $acpm = $y['ai'] > 0 ? $y['as'] / $y['ai'] * 1000 : 0.0; $iss = [];
         if ($st === 'rejected') $iss[] = [1, t('مرفوضة من المنصة')]; elseif ($st === 'error') $iss[] = [1, t('بها خطأ')]; elseif ($st === 'pending_review') $iss[] = [0, t('ما زالت قيد المراجعة')];
@@ -793,4 +830,59 @@ function ads_budget_min(string $pf, string $cur): float
 {
     if ($pf === 'openai') return 1.0;
     return $cur === 'USD' && function_exists('ab_caps') ? (float)(ab_caps(ads_family($pf))['minDaily'] ?? 0) : 0.0;
+}
+
+/** ملخص الجمهور كما وصل من المنصة: حقولنا الموحدة أو حقول Meta الخام. فارغ إن لم تُذكر */
+function ads_aud_text($t): string
+{
+    if (!is_array($t) || !$t) return '';
+    $g = (array)($t['geo_locations'] ?? []); $o = [];
+    $nm = function ($l): array { return array_values(array_filter(array_map(function ($x) { return is_array($x) ? (string)($x['name'] ?? $x['key'] ?? $x['id'] ?? '') : (string)$x; }, (array)$l), 'strlen')); };
+    $cut = function (array $l, int $n = 3): string { return implode(lang() === 'ar' ? '، ' : ', ', array_slice($l, 0, $n)) . (count($l) > $n ? ' +' . (count($l) - $n) : ''); };
+    $loc = array_merge(array_map('country_name', array_map('strtoupper', array_filter((array)($t['countries'] ?? $g['countries'] ?? []), 'is_string'))), $nm($t['regions'] ?? $g['regions'] ?? []), $nm($t['cities'] ?? $g['cities'] ?? []));
+    if ($loc) $o[] = $cut($loc);
+    $mn = (int)($t['ageMin'] ?? $t['age_min'] ?? 0); $mx = (int)($t['ageMax'] ?? $t['age_max'] ?? 0);
+    if ($mn && $mx) $o[] = t('من %s إلى %s سنة', $mn, $mx >= 65 ? '65+' : $mx); elseif ($mn) $o[] = t('من %s سنة', $mn);
+    $s = $t['gender'] ?? $t['genders'] ?? ''; $s = is_array($s) ? (count($s) === 1 ? (string)reset($s) : '') : (string)$s;
+    if (in_array(strtolower($s), ['1', 'male'], true)) $o[] = t('رجال'); elseif (in_array(strtolower($s), ['2', 'female'], true)) $o[] = t('نساء');
+    $in = $nm($t['interests'] ?? []); foreach ((array)($t['flexible_spec'] ?? []) as $f) if (is_array($f)) $in = array_merge($in, $nm($f['interests'] ?? [])); if ($in) $o[] = t('مهتمون بـ %s', $cut($in));
+    if (!empty($t['audienceId']) || !empty($t['custom_audiences'])) $o[] = t('جمهور مخصص');
+    return implode(' · ', $o);
+}
+
+/** شرح عربي مختصر لسبب رفض المنصة حسب كلماته. فارغ إن لم نعرفه */
+function ads_reject_help(string $why): string
+{
+    $w = mb_strtolower($why);
+    // كلمات كاملة وعبارات محددة. الأصناف المقيدة والصحة أولًا، وصفحة الهبوط آخر الاحتمالات
+    foreach ([
+        'personal attributes?|personal_attributes?' => t('يخاطب النص صفة شخصية في القارئ، مثل دينه أو صحته أو وضعه المالي. تحدث عن خدمتك بدلًا منها.'),
+        'alcohol|tobacco|vap(?:e|ing)|drugs?|weapons?|gambling|adult (?:content|product|website)|nudity|sexual(?:ly)?' => t('المنتج أو الصورة من الأصناف المقيدة على هذه المنصة. راجع سياستها قبل إعادة المحاولة.'),
+        'before[- ]and[- ]after|weight[- ]loss|personal health|health (?:claim|condition|product)s?|medical|prescription' => t('للإعلانات الصحية قيود: لا صور قبل وبعد، ولا وعد بنتيجة علاجية.'),
+        'crypto(?:currency)?|financial (?:product|service)s?|loans?|investments?' => t('الإعلانات المالية تحتاج ترخيصًا أو موافقة مسبقة من المنصة.'),
+        'housing|employment|special ad categor(?:y|ies)|credit (?:opportunit(?:y|ies)|ad|offer)s?' => t('الإعلان عن سكن أو توظيف أو تمويل، وله فئة خاصة يجب اختيارها عند إنشاء الحملة.'),
+        'trademarks?|copyright(?:ed)?|intellectual property|third[- ]party (?:content|infringement|rights)' => t('في الإعلان علامة أو صورة أو موسيقى مملوكة لغيرك. استبدلها أو أرفق ما يثبت حقك فيها.'),
+        'misleading|deceptive|false (?:claim|information|promise)s?|unrealistic|sensational' => t('ترى المنصة في الإعلان وعدًا مبالغًا فيه. خفف الأرقام والوعود واذكر ما تستطيع إثباته.'),
+        'payment method|payments? (?:failed|declined)|billing|unpaid|account (?:is )?(?:disabled|restricted)' => t('السبب في حساب الإعلانات أو الدفع لا في الإعلان نفسه. راجعه في مدير الإعلانات.'),
+        'grammar|punctuation|capitali[sz]ation|symbols?' => t('المشكلة في كتابة النص: رموز أو أحرف كبيرة أو علامات زائدة. اكتبه بصيغة عادية.'),
+        'landing page|destination url|non[- ]functional|broken link|(?:page|url|link) (?:is )?(?:not working|not accessible|does not work|doesn\'t work)' => t('المشكلة في صفحة الهبوط: لا تفتح، أو لا تطابق الإعلان. افتح الرابط من جوالك وتأكد منه ثم أعد الإرسال.'),
+    ] as $re => $m) if (preg_match('/\b(?:' . $re . ')\b/u', $w)) return $m;
+    return '';
+}
+
+/** رابط الحملة في مدير الإعلانات الأصلي. فارغ إن لم نعرف رابطًا ثابتًا للمنصة */
+function ads_manager_url(string $pf, string $acc, string $cid): string
+{
+    $n = preg_replace('/\D/', '', $acc); $c = preg_replace('/\D/', '', $cid);
+    switch (ads_family($pf)) {
+        case 'meta': return $n && $c ? 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=' . $n . '&selected_campaign_ids=' . $c : '';
+        case 'linkedin': return $n ? 'https://www.linkedin.com/campaignmanager/accounts/' . $n . '/campaign-groups' : '';
+        case 'tiktok': return $n ? 'https://ads.tiktok.com/i18n/perf/campaign?aadvid=' . $n : '';
+        case 'google': return 'https://ads.google.com/aw/campaigns';
+        case 'x': case 'twitter': return 'https://ads.x.com/';
+        case 'pinterest': return 'https://ads.pinterest.com/';
+        case 'reddit': return 'https://ads.reddit.com/';
+        case 'microsoft': return 'https://ads.microsoft.com/';
+    }
+    return '';
 }

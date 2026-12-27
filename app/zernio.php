@@ -54,6 +54,7 @@ class Zernio
 
     /** تقدر تقفل الكاش لطلب معين (مثلاً زرار "تحديث") */
     public static $noCache = false;
+    public static $oldest = 0; // أقدم نسخة محفوظة استُخدمت في هذا الطلب، لعرض «آخر تحديث»
 
     /** آخر طلب GET اترجّع من نسخة قديمة بسبب 429/5xx (مش بيانات طازة). بيتصفّر مع كل طلب GET مكاش. */
     public static $lastStale = false;
@@ -76,6 +77,7 @@ class Zernio
             '#^/v1/profiles#' => 600,
             '#^/v1/posts#' => 30,
             '#^/v1/queue#' => 60,
+            '#^/v1/ads/(campaigns|tree)$#' => 300, // أي تعديل يصفّر الكاش، وزر التحديث يتجاوزه
             '#^/v1/ads#' => 120,
             '#^/v1/connect/#' => 0, // روابط الربط لازم تكون جديدة كل مرة
             '#^/v1/media#' => 0,
@@ -126,7 +128,7 @@ class Zernio
             $cacheFile = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
             if (!self::$noCache && is_file($cacheFile) && filemtime($cacheFile) > time() - $ttl) {
                 $hit = json_decode((string)@file_get_contents($cacheFile), true);
-                if (is_array($hit)) return $hit;
+                if (is_array($hit)) { if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $hit; }
             }
         }
         try {
