@@ -44,12 +44,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!ai_lock('adcopy', (int)ws('id'), 1)) throw new RuntimeException(t('نسخ آخر قيد التنفيذ الآن. انتظر حتى يكتمل.'));
             if ((int)(db()->query("SELECT value FROM settings WHERE name = " . db()->quote($ck))->fetchColumn() ?: 0) > time() - 600) throw new RuntimeException(t('نُسخت هذه الحملة قبل دقائق. راجع قائمة الحملات، ويمكنك نسخها مرة أخرى بعد عشر دقائق.'));
             // محاولة سابقة بلا رد: نعيدها بمفتاحها نفسه خلال يوم، فلا تُنشأ نسخة ثانية
-            $ik = (string)(db()->query("SELECT value FROM settings WHERE name = " . db()->quote($ck . '_k'))->fetchColumn() ?: ''); [$ikT, $ikV] = array_pad(explode('|', $ik, 2), 2, '');
-            if ($ikV === '' || (int)$ikT < time() - 72000) { $ikV = 'copy-' . bin2hex(random_bytes(12)); save_setting($ck . '_k', time() . '|' . $ikV); }
+            $ik = (string)(db()->query("SELECT value FROM settings WHERE name = " . db()->quote($ck . '_k'))->fetchColumn() ?: ''); [$ikT, $ikV, $sfx] = array_pad(explode('|', $ik, 3), 3, '');
+            if ($ikV === '' || (int)$ikT < time() - 72000) { $ikV = 'copy-' . bin2hex(random_bytes(12)); $sfx = ' - ' . t('نسخة'); save_setting($ck . '_k', time() . '|' . $ikV . '|' . $sfx); } // اللاحقة تُحفظ مع المفتاح: جسم مختلف بلغة عضو آخر يرفضه المزود
             save_setting($ck, (string)time()); @set_time_limit(180); @ignore_user_abort(true); session_write_close(); // النسخ قد يستغرق دقائق، فلا نحجز بقية صفحات العضو
            
-            try { $nid = ads_copy_campaign($z, $cid, (string)$k['p'], ' - ' . t('نسخة'), $ikV); }
-            catch (ZernioException $ex) { if (ads_unknown($ex)) { log_activity('ads.campaign_copy_unknown', ($k['n'] ?: $cid) . ' (' . $cid . ')'); throw new RuntimeException($msgU); } save_setting($ck, '0'); save_setting($ck . '_k', ''); throw $ex; }
+            try { $nid = ads_copy_campaign($z, $cid, (string)$k['p'], $sfx, $ikV); }
+            catch (ZernioException $ex) { if (ads_unknown($ex) || (int)($ex->status ?? 0) === 409) { // 409: الطلب الأول ما زال قيد التنفيذ
+                log_activity('ads.campaign_copy_unknown', ($k['n'] ?: $cid) . ' (' . $cid . ')'); throw new RuntimeException($msgU); } save_setting($ck, '0'); save_setting($ck . '_k', ''); throw $ex; }
             save_setting($ck . '_k', '');
             log_activity('ads.campaign_copy', ($k['n'] ?: $cid) . ' (' . $cid . ')' . ($nid !== '' ? ' (' . $nid . ')' : ''));
             $say(true, t('أُنشئت نسخة متوقفة لا تنفق شيئًا. تظهر في قائمة الحملات خلال دقائق، فراجعها ثم شغّلها.'));

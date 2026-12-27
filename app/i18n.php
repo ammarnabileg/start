@@ -59,9 +59,8 @@ function t(string $s, ...$args): string
 function t_stored(string $m, string $else): string
 {
     $isAr = (bool)preg_match('/\p{Arabic}/u', $m); if ($m === '' || lang() === 'ar' || !$isAr) return $m;
-    $en = []; $ar = [];
-    foreach (glob(__DIR__ . '/lang/en*.php') ?: [] as $f) $en += (array)(require $f);
-    foreach (glob(__DIR__ . '/lang/ar*.php') ?: [] as $f) $ar += (array)(require $f);
+    static $en = null, $ar = [];
+    if ($en === null) { $en = []; foreach (glob(__DIR__ . '/lang/en*.php') ?: [] as $f) $en += (array)(require $f); foreach (glob(__DIR__ . '/lang/ar*.php') ?: [] as $f) $ar += (array)(require $f); }
     if (isset($en[$m])) return $en[$m];
     foreach ($ar as $k => $v) if ($v === $m && isset($en[$k])) return $en[$k];
     $hit = function (string $p) use ($m): ?array { // نص بقيم متغيرة: نستخرج القيم ونضعها في الترجمة
