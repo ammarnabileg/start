@@ -6539,4 +6539,6 @@ return [
     "أهلًا أحمد،\nهذا مثال لشكل البريد الذي يصل إلى عملائك." => "Hello Ahmed,\nThis is an example of the email your customers receive.",
     "الأسعار صالحة لمدة 14 يومًا من تاريخ العرض.\nلأي استفسار تواصل معنا." => "Prices are valid for 14 days from the quote date.\nContact us with any questions.",
     "تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل." => "Its current budget could not be read, so it was not changed. Try again shortly.",
+    "رُفع الفيديو نفسه أكثر من مرة، فأبقينا نسخة واحدة منه." => "The same video was uploaded more than once, so we kept one copy.",
+    "يوتيوب يقبل الفيديو فقط (فيديو أو شورتس). منشورات «المجتمع» تُنشر من يوتيوب نفسه، لأنه لا يتيحها للتطبيقات." => "YouTube accepts videos only (videos or Shorts). Community posts are published from YouTube itself, because it doesn't open them to apps.",
 ];

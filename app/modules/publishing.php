@@ -9,6 +9,7 @@ function pub_get_post(Zernio $z, string $id): array
 
 function pub_update_post(Zernio $z, string $id, array $payload): array
 {
+    if (!empty($payload['mediaItems']) && is_array($payload['mediaItems'])) $payload['mediaItems'] = Zernio::uniqueMedia($payload['mediaItems']);
     return $z->request('PUT', '/v1/posts/' . rawurlencode($id), [], $payload);
 }
 
