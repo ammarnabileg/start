@@ -30,14 +30,15 @@
   // نوع الجمهور كروت + نصيحة
   var sel = document.getElementById('audType');
   if (sel && sel.options.length) {
-    var box = document.createElement('div'); box.className = 'grid sm:grid-cols-2 gap-2 mt-1'; box.id = 'aud-types';
+    var box = document.createElement('div'); box.className = 'grid sm:grid-cols-2 gap-2 mt-1'; box.id = 'aud-types'; box.setAttribute('role', 'radiogroup'); var tl = document.querySelector('label[for=audType]'); if (tl) { tl.id = 'aud-types-l'; tl.removeAttribute('for'); box.setAttribute('aria-labelledby', tl.id); }
     var hint = document.createElement('p'); hint.className = 'text-xs text-brand-700 bg-brand-50 rounded-lg px-3 py-2 mt-2';
     sel.style.display = 'none'; sel.parentNode.appendChild(box); sel.parentNode.appendChild(hint);
     var drawT = function () {
-      box.innerHTML = [].map.call(sel.options, function (o) { var on = o.value === sel.value; return '<button type="button" data-v="' + o.value + '" class="text-start rounded-xl border px-3 py-2 text-sm ' + (on ? 'border-brand-500 bg-brand-50 text-brand-800 font-semibold' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '" aria-pressed="' + on + '">' + esc(o.textContent) + '</button>'; }).join('');
+      box.innerHTML = [].map.call(sel.options, function (o) { var on = o.value === sel.value; return '<button type="button" role="radio" tabindex="' + (on ? 0 : -1) + '" data-v="' + o.value + '" class="text-start rounded-xl border px-3 py-2 text-sm ' + (on ? 'border-brand-500 bg-brand-50 text-brand-800 font-semibold' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '" aria-checked="' + on + '">' + esc(o.textContent) + '</button>'; }).join('');
       hint.textContent = (X.hints || {})[sel.value] || ''; hint.hidden = !hint.textContent;
     };
     box.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); });
+    box.addEventListener('keydown', function (e) { var d = { ArrowDown: 1, ArrowUp: -1, ArrowRight: document.documentElement.dir === 'rtl' ? -1 : 1, ArrowLeft: document.documentElement.dir === 'rtl' ? 1 : -1 }[e.key]; if (!d) return; e.preventDefault(); var n = sel.options.length; sel.selectedIndex = (sel.selectedIndex + d + n) % n; sel.dispatchEvent(new Event('change')); box.querySelector('[aria-checked=true]').focus(); });
     sel.addEventListener('change', drawT);
     sel.parentNode.parentNode.parentNode.classList.add('aud-typed'); drawT();
   }
