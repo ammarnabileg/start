@@ -227,7 +227,15 @@ function an_ab_results(array $posts): array
 
 function an_best_time(Zernio $z, array $q): array
 {
-    return $z->request('GET', '/v1/analytics/best-time', $q)['slots'] ?? [];
+    // الشركة ذات الاتصالين يصلها لكل ساعة صفّان: متوسط واحد موزون بعدد المنشورات، لا الأخير وحده
+    $by = [];
+    foreach (an_fan($z, '/v1/analytics/best-time', $q) as $r) foreach ((array)($r['slots'] ?? []) as $s) {
+        $k = (int)($s['day_of_week'] ?? 0) . '-' . (int)($s['hour'] ?? 0); $n = max(1, (int)($s['post_count'] ?? 0));
+        if (!isset($by[$k])) { $by[$k] = $s; continue; }
+        $m = max(1, (int)($by[$k]['post_count'] ?? 0));
+        $by[$k]['avg_engagement'] = ((float)($by[$k]['avg_engagement'] ?? 0) * $m + (float)($s['avg_engagement'] ?? 0) * $n) / ($m + $n); $by[$k]['post_count'] = (int)($by[$k]['post_count'] ?? 0) + (int)($s['post_count'] ?? 0);
+    }
+    return array_values($by);
 }
 
 function an_inbox(Zernio $z, string $what, array $q): array
@@ -553,12 +561,19 @@ function an_dashboard(Zernio $z, array $q): array
 
 function an_content_decay(Zernio $z, array $q): array
 {
-    return $z->request('GET', '/v1/analytics/content-decay', $q)['buckets'] ?? [];
+    $by = [];
+    foreach (an_fan($z, '/v1/analytics/content-decay', $q) as $r) foreach ((array)($r['buckets'] ?? []) as $s) {
+        $k = (string)($s['bucket_label'] ?? $s['bucket_order'] ?? ''); $n = max(1, (int)($s['post_count'] ?? 0));
+        if (!isset($by[$k])) { $by[$k] = $s; continue; }
+        $m = max(1, (int)($by[$k]['post_count'] ?? 0));
+        $by[$k]['avg_pct_of_final'] = ((float)($by[$k]['avg_pct_of_final'] ?? 0) * $m + (float)($s['avg_pct_of_final'] ?? 0) * $n) / ($m + $n); $by[$k]['post_count'] = (int)($by[$k]['post_count'] ?? 0) + (int)($s['post_count'] ?? 0);
+    }
+    return array_values($by);
 }
 
 function an_posting_frequency(Zernio $z, array $q): array
 {
-    return $z->request('GET', '/v1/analytics/posting-frequency', $q)['frequency'] ?? [];
+    $o = []; foreach (an_fan($z, '/v1/analytics/posting-frequency', $q) as $r) $o = array_merge($o, (array)($r['frequency'] ?? [])); return $o; // من يقرؤها يوزنها بعدد الأسابيع
 }
 
 function an_post_timeline(Zernio $z, string $postId): array
@@ -818,17 +833,27 @@ function an_set_tags(string $postId, array $tags): void
 
 /* ---------- نداءات المرحلة التانية ---------- */
 
+/** عضو مقيّد بحسابات معينة في الشركة الأخرى: لا يرى مجموعها من هنا أيضًا */
+function an_other_ws_limited(int $wid): bool
+{
+    $uid = (int)(current_user()['id'] ?? 0);
+    foreach (user_workspaces() as $w) if ((int)$w['id'] === $wid) { $r = (string)($w['my_role'] ?? $w['role'] ?? ''); if ($r === 'owner' || in_array('team.manage', (array)role_permissions($r, $wid), true)) return false; }
+    $m = json_decode((string)setting('acc_perm_' . $wid, ''), true) ?: []; return !empty($m[$uid]);
+}
+
+/** توقيع المنشور مع حسابه: طلب التفاصيل يُقبل لمنشور ظهر في جدول هذا المستخدم فقط */
+function an_post_sig(string $id, string $acc, string $ppid): string { return substr(hash_hmac('sha256', 'an|' . (int)ws('id') . '|' . $id . '|' . $acc . '|' . $ppid, thumb_key()), 0, 20); }
+
 /** عميل لشركة تانية المستخدم عضو فيها (للمقارنة)، أو null */
 function an_other_workspace_client(int $wid, ?string &$profile = null): ?Zernio
 {
     $mine = false;
     foreach (user_workspaces() as $w) if ((int)$w['id'] === $wid) { $role = (string)($w['my_role'] ?? $w['role'] ?? ''); $mine = $role === 'owner' || (function_exists('role_permissions') && in_array('analytics.view', (array)role_permissions($role, $wid), true)); }
-    if (!$mine) return null;
-    foreach (connections('zernio', $wid) as $c) {
-        $key = (string)($c['credentials']['api_key'] ?? '');
-        if ($key !== '') { $profile = $c['settings']['profile_id'] ?? null; return new Zernio($key); }
-    }
-    return null;
+    if (!$mine || an_other_ws_limited($wid)) return null;
+    $cs = array_values(array_filter(connections('zernio', $wid), function ($c) { return (string)($c['credentials']['api_key'] ?? '') !== ''; }));
+    if (!$cs) return null;
+    if (count($cs) === 1) $profile = $cs[0]['settings']['profile_id'] ?? null; // أكثر من اتصال: لكل اتصال ملفه، وتُجمع أرقامها كلها
+    return ZernioMulti::forWorkspace($wid);
 }
 
 function an_yt_retention(Zernio $z, string $accountId, string $videoId): array
