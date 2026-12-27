@@ -7,6 +7,9 @@
 /** شعار الخدمة: مربع بلونها */
 function connector_logo(array $def, string $size = 'w-12 h-12 text-lg'): string
 {
+    static $svg = null; if ($svg === null) $svg = require __DIR__ . '/../brand_icons.php'; $ic = (string)($def['ic'] ?? '');
+    $in = $ic === 'microsoft' ? '<svg viewBox="0 0 23 23"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>' : (isset($svg[$ic]) ? '<svg viewBox="0 0 24 24" fill="' . e($def['color']) . '"><path d="' . $svg[$ic] . '"/></svg>' : '');
+    if ($in !== '') return '<div class="' . $size . ' shrink-0 rounded-2xl cn-logo" aria-hidden="true">' . $in . '</div>';
     return '<div class="' . $size . ' shrink-0 rounded-2xl text-[#fff] font-semibold flex items-center justify-center shadow-sm" style="background:linear-gradient(135deg,' . e($def['color']) . ',' . e($def['color']) . 'cc)">' . e($def['logo']) . '</div>';
 }
 

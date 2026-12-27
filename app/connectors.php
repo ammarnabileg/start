@@ -9,6 +9,7 @@ function connector_registry(): array
 {
     return [
         'zernio' => [
+            'uses' => [t('نشر المنشورات وجدولتها'), t('الرسائل والتعليقات في مكان واحد'), t('التحليلات والإعلانات')],
             'name' => 'Zernio', 'category' => 'social',
             'logo' => 'Z',
             'description' => t('النشر والجدولة والرسائل والتعليقات على السوشيال ميديا.'),
@@ -25,8 +26,9 @@ function connector_registry(): array
             },
         ],
         'sms_gate' => [
+            'uses' => [t('إرسال الرسائل النصية من رقمك'), t('استقبال ردود العملاء')],
             'name' => t('رقمي من موبايل أندرويد'), 'category' => 'phone', 'single' => true, 'owner_only' => true,
-            'logo' => 'SIM', 'color' => '#16A34A',
+            'ic' => 'android', 'logo' => 'SIM', 'color' => '#34A853',
             'description' => t('ابعت واستقبل SMS من رقمك نفسه (أي شبكة، أي دولة) عن طريق موبايل أندرويد عليه تطبيق SMS Gateway المفتوح المصدر.'),
             'docs' => 'https://docs.sms-gate.app/',
             'help' => t('نزّل تطبيق SMS Gateway for Android على الموبايل اللي فيه الخط، افتح Settings ← Cloud server وسجّل، وانسخ اليوزر والباسورد من هناك.'),
@@ -44,8 +46,9 @@ function connector_registry(): array
             },
         ],
         'microsoft' => [
+            'uses' => [t('ربط بريد كل موظف بضغطة واحدة'), t('إرسال طلبات التسعير من بريدهم'), t('قراءة ردود الموردين على طلباتك')],
             'name' => 'Microsoft 365', 'category' => 'email', 'single' => true,
-            'logo' => 'M', 'color' => '#0F6CBD',
+            'ic' => 'microsoft', 'logo' => 'M', 'color' => '#0F6CBD',
             'description' => t('يربط كل موظف بريده في Outlook بضغطة واحدة من «حسابي»، دون كلمة مرور.'),
             'docs' => 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
             'help' => t('تُضبط مرة واحدة لشركتك. تحتاج إلى حساب عمل في Microsoft 365 يُسمح له بتسجيل التطبيقات، أو أرسل الخطوات إلى مسؤول البريد.'),
@@ -66,6 +69,7 @@ function connector_registry(): array
             'test' => function (array $c): string { return uc_ms_test($c); },
         ],
         'apollo' => [
+            'uses' => [t('البحث عن الشركات المستهدفة'), t('كشف البريد وأرقام الهاتف'), t('أشخاص الموردين والموزعين')],
             'name' => 'Apollo.io', 'category' => 'sales', 'pool_note' => t('الحسابات تعمل معًا: يُستخدم الأول، وإذا انتهى رصيده أو رفض الطلب ينتقل النظام إلى التالي. حملات Apollo البريدية تبقى على الحساب الأول.'), 'owner_only' => true,
             'logo' => 'A', 'color' => '#4F46E5',
             'description' => t('قاعدة بيانات الشركات والأشخاص: البحث عن الشركات المستهدفة وكشف إيميلات وأرقام صناع القرار فيها.'),
@@ -89,6 +93,7 @@ function connector_registry(): array
             },
         ],
         'apify' => [
+            'uses' => [t('مسار احتياطي لمنافسات اعتماد')],
             'name' => t('منافسات اعتماد (Apify) — اختياري'), 'category' => 'sales', 'single' => true, 'owner_only' => true,
             'logo' => 'E', 'color' => '#0E7C3A',
             'description' => t('مش محتاجه: المنافسات بتتسحب من اعتماد مباشرةً ومجانًا. ده احتياطي بس لو اعتماد حجب سحبنا المباشر.'),
@@ -103,6 +108,7 @@ function connector_registry(): array
             'test' => function (array $c): string { tnd_apify_req('GET', '/v2/users/me', null, (string)$c['api_key']); return t('المفتاح شغال. المنافسات هتتسحب في التشغيل اليومي، أو من زرار "اسحب الآن" في صفحة المنافسات.'); },
         ],
         'smtp' => [
+            'uses' => [t('التقارير والتنبيهات من بريد شركتك'), t('إرسال طلبات التسعير RFQ')],
             'name' => t('الإيميل (SMTP)'), 'category' => 'email',
             'owner_only' => true, 'single' => true,
             'logo' => '@',
@@ -146,8 +152,9 @@ function connector_registry(): array
             },
         ],
         'openrouter' => [
+            'uses' => [t('المساعد الذكي والوكلاء'), t('كتابة المحتوى والردود'), t('تحليل ملفات التسعير')],
             'name' => 'OpenRouter', 'category' => 'ai',
-            'logo' => 'AI',
+            'ic' => 'openrouter', 'logo' => 'AI',
             'description' => t('الذكاء الاصطناعي للمساعد الذكي. بيبدأ بالموديلات المجانية وبعدها الأرخص.'),
             'docs' => 'https://openrouter.ai/settings/keys',
             'help' => t('هتلاقي المفتاح في openrouter.ai ← Keys.'),
@@ -162,8 +169,9 @@ function connector_registry(): array
             },
         ],
         'anthropic' => [
+            'uses' => [t('المساعد الذكي والوكلاء'), t('كتابة المحتوى والردود'), t('تحليل ملفات التسعير')],
             'name' => 'Anthropic (Claude)', 'category' => 'ai', 'ai_models' => true,
-            'logo' => 'A', 'color' => '#D97757',
+            'ic' => 'claude', 'logo' => 'A', 'color' => '#D97757',
             'description' => t('موديلات Claude للمساعد الذكي. الافتراضي Haiku لأنه الأسرع والأرخص.'),
             'docs' => 'https://console.anthropic.com/settings/keys',
             'help' => t('المفتاح من console.anthropic.com ← API Keys. يتطلب رصيدًا مدفوعًا.'),
@@ -173,8 +181,9 @@ function connector_registry(): array
             },
         ],
         'openai' => [
+            'uses' => [t('المساعد الذكي والوكلاء'), t('كتابة المحتوى والردود'), t('تحليل ملفات التسعير')],
             'name' => 'OpenAI', 'category' => 'ai', 'ai_models' => true,
-            'logo' => 'O', 'color' => '#10A37F',
+            'ic' => 'openai', 'logo' => 'O', 'color' => '#10A37F',
             'description' => t('موديلات GPT للمساعد الذكي. الافتراضي موديل mini لأنه الأرخص.'),
             'docs' => 'https://platform.openai.com/api-keys',
             'help' => t('المفتاح من platform.openai.com ← API keys. يتطلب رصيدًا مدفوعًا.'),
@@ -184,8 +193,9 @@ function connector_registry(): array
             },
         ],
         'gemini' => [
+            'uses' => [t('المساعد الذكي والوكلاء'), t('كتابة المحتوى والردود'), t('تحليل ملفات التسعير')],
             'name' => 'Google Gemini', 'category' => 'ai', 'ai_models' => true,
-            'logo' => 'G', 'color' => '#4285F4',
+            'ic' => 'gemini', 'logo' => 'G', 'color' => '#4285F4',
             'description' => t('موديلات Gemini للمساعد الذكي. فيه حصة مجانية يومية.'),
             'docs' => 'https://aistudio.google.com/apikey',
             'help' => t('المفتاح من aistudio.google.com ← Get API key. الخطة المجانية كافية للاستخدام الخفيف.'),
@@ -195,6 +205,7 @@ function connector_registry(): array
             },
         ],
         'higgsfield' => [
+            'uses' => [t('توليد الصور من وصف مكتوب'), t('توليد الفيديو')],
             'name' => 'Higgsfield', 'category' => 'creative', 'single' => true,
             'logo' => 'H', 'color' => '#0B0B0F',
             'description' => t('توليد الصور بالذكاء الاصطناعي من وصف مكتوب، وإضافتها للمنشور مباشرة.'),
