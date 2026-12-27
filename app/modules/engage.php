@@ -706,7 +706,7 @@ function crm_bshift_apply(array $changes, string $kind = 'apply', ?array $now = 
         try {
             if ($fxd) file_put_contents($fxd . '/../budget_calls.log', date('c') . ' PUT ' . $ch['id'] . ' ' . $ch['pf'] . ' ' . $ch['to'] . "\n", FILE_APPEND);
             else ads_update_campaign_budget($z, (string)$ch['id'], (string)$ch['pf'], (float)$ch['to'], 'daily');
-            $free[$cur] = ($free[$cur] ?? 0) + $ch['from'] - $ch['to']; $ok[] = $ch; log_activity('ads.budget_shift', $ch['id'] . ' ' . $ch['from'] . '->' . $ch['to']);
+            $free[$cur] = ($free[$cur] ?? 0) + $ch['from'] - $ch['to']; $ok[] = $ch; log_activity('ads.budget_shift', '(' . $ch['id'] . '): ' . $ch['from'] . ' => ' . $ch['to']);
         } catch (Throwable $e) { error_log('bshift: ' . $e->getMessage()); $fail[] = $ch['name'] . ': ' . t('رفضت المنصة التعديل'); }
     }
     save_setting('crm_camp_c_' . $wid, '');
