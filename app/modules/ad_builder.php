@@ -23,11 +23,12 @@ function ab_platform_label(string $p): string
 function ab_default_data(string $platform, string $connId, string $adAccountId, string $currency, string $accName): array
 {
     $country = function_exists('ws_country') ? ws_country() : 'EG';
+    $set = ab_default_adset($country, 1); $fm = ab_formats('traffic', ab_caps($platform)); if ($fm && !in_array($set['ads'][0]['format'] ?? '', $fm, true)) $set['ads'][0]['format'] = $fm[0]; // TikTok يقبل الفيديو فقط
     return [
         'v' => 1, 'platform' => $platform, 'connId' => $connId, 'adAccountId' => $adAccountId, 'currency' => $currency, 'accName' => $accName,
         'campaign' => ['name' => '', 'goal' => 'traffic', 'budgetLevel' => 'adset', 'budget' => ['amount' => '', 'type' => 'daily'], 'bidStrategy' => 'LOWEST_COST_WITHOUT_CAP',
-            'bidAmount' => '', 'roasFloor' => '', 'startDate' => '', 'endDate' => '', 'specialAdCategories' => [], 'pixelId' => '', 'event' => '', 'appId' => '', 'appUrl' => '', 'dest' => 'whatsapp', 'waNumber' => '', 'greet' => '', 'prefill' => '', 'beneficiary' => '', 'productSetId' => '', 'productSetName' => '', 'status' => 'PAUSED'],
-        'adSets' => [ab_default_adset($country, 1)],
+            'bidAmount' => '', 'roasFloor' => '', 'startDate' => '', 'endDate' => '', 'specialAdCategories' => [], 'pixelId' => '', 'event' => '', 'appId' => '', 'appUrl' => '', 'dest' => 'whatsapp', 'waNumber' => '', 'greet' => '', 'prefill' => '', 'beneficiary' => '', 'productSetId' => '', 'productSetName' => '', 'kind' => '', 'status' => 'PAUSED'],
+        'adSets' => [$set],
     ];
 }
 
@@ -46,7 +47,8 @@ function ab_default_ad(): array
 {
     return ['id' => 'a' . bin2hex(random_bytes(3)), 'name' => '', 'format' => 'image', 'headline' => '', 'body' => '', 'headlines' => [], 'bodies' => [],
         'cta' => 'LEARN_MORE', 'linkUrl' => '', 'imageUrl' => '', 'videoUrl' => '', 'thumbnailUrl' => '', 'cards' => [], 'leadGenFormId' => '', 'whatsappPhoneNumber' => '',
-        'assets' => [], 'assetKind' => 'image', 'storyUrl' => '', 'catFmt' => ''];
+        'assets' => [], 'assetKind' => 'image', 'storyUrl' => '', 'catFmt' => '',
+        'longHeadline' => '', 'bizName' => '', 'squareUrl' => '', 'logoUrl' => '', 'ytId' => ''];
 }
 
 function ab_list(int $wid): array
@@ -166,6 +168,11 @@ function ab_blank_budget(array $d): array
 
 /** شكل المشروع القادم من المتصفح: الحقول المعروفة فقط وبأنواعها. الحساب والعملة والنسخة تبقى من المحفوظ */
 /** أشكال الإعلان المتاحة مع هدف الحملة: الكتالوج شكل وحيد لهدفه، والرسائل وإعجابات الصفحة بلا مرن ولا تخصيص أماكن */
+/** نوع حملة خاص بالمنصة: pmax وdemand_gen في Google، وsmart في TikTok، أو '' للعادية */
+function ab_kind(array $d): string
+{
+    $k = (string)($d['campaign']['kind'] ?? ''); return in_array($k, ab_caps((string)$d['platform'])['kinds'] ?? [], true) ? $k : '';
+}
 function ab_formats(string $goal, array $C): array
 {
     if ($goal === 'catalog_sales') return ['catalog'];
@@ -176,7 +183,7 @@ function ab_clean(array $in, array $old): array
     $def = ab_default_data((string)$old['platform'], '', '', '', ''); $str = function ($v, int $n = 5000) { return is_scalar($v) ? mb_substr(trim((string)$v), 0, $n) : ''; };
     $bud = function ($b) use ($str) { return ['amount' => is_scalar($b['amount'] ?? '') ? (is_string($b['amount'] ?? '') ? $str($b['amount'] ?? '', 30) : $b['amount']) : '', 'type' => ($b['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily']; };
     $c = array_intersect_key((array)($in['campaign'] ?? []), $def['campaign']) + $def['campaign'];
-    foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'status' => 10, 'pixelId' => 60, 'event' => 60, 'appId' => 60, 'appUrl' => 500, 'dest' => 20, 'waNumber' => 20, 'greet' => 300, 'prefill' => 300, 'beneficiary' => 200, 'productSetId' => 40, 'productSetName' => 200] as $k => $n) $c[$k] = $str($c[$k], $n);
+    foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'status' => 10, 'pixelId' => 60, 'event' => 60, 'appId' => 60, 'appUrl' => 500, 'dest' => 20, 'waNumber' => 20, 'greet' => 300, 'prefill' => 300, 'beneficiary' => 200, 'productSetId' => 40, 'productSetName' => 200, 'kind' => 20] as $k => $n) $c[$k] = $str($c[$k], $n);
     $c['budget'] = $bud((array)$c['budget']); $c['specialAdCategories'] = array_values(array_filter((array)$c['specialAdCategories'], 'is_string'));
     $sets = []; $dt = $def['adSets'][0]['targeting'];
     foreach (array_slice(array_values(array_filter((array)($in['adSets'] ?? []), 'is_array')), 0, 50) as $s) {
@@ -193,7 +200,7 @@ function ab_clean(array $in, array $old): array
         foreach (array_slice(array_values(array_filter((array)($s['ads'] ?? []), 'is_array')), 0, 50) as $a) {
             $da = ab_default_ad(); $x = array_intersect_key($a, $da) + $da;
             foreach ($da as $k => $v) $x[$k] = is_array($v) ? array_slice(array_values((array)$x[$k]), 0, 10) : $str($x[$k]);
-            $x['assets'] = array_map($str, $x['assets']); $x['assetKind'] = $x['assetKind'] === 'video' ? 'video' : 'image';
+            if (preg_match('~(?:youtu\.be/|[?&]v=|/shorts/|/embed/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])~', $x['ytId'], $ym)) $x['ytId'] = $ym[1]; $x['assets'] = array_map($str, $x['assets']); $x['assetKind'] = $x['assetKind'] === 'video' ? 'video' : 'image';
             if ($old['platform'] === 'meta' && !in_array($x['format'], ab_formats($c['goal'], ab_caps('meta')), true) && in_array($x['format'], ['flex', 'placement', 'catalog', 'image', 'video', 'carousel'], true)) $x['format'] = ab_formats($c['goal'], ab_caps('meta'))[0];
             $x['headlines'] = array_map($str, $x['headlines']); $x['bodies'] = array_map($str, $x['bodies']);
             $x['cards'] = array_map(function ($cd) use ($str) { $o = []; foreach (['imageUrl', 'linkUrl', 'headline', 'description'] as $k) $o[$k] = $str(is_array($cd) ? ($cd[$k] ?? '') : '', 2000); return $o; }, $x['cards']);
@@ -244,6 +251,23 @@ function ab_chat_fields(array $c): array
     $o = ['destination' => (string)$c['dest']]; if ($o['destination'] === 'whatsapp' && ($n = ab_phone($c['waNumber'] ?? '')) !== '') $o['whatsappPhoneNumber'] = $n;
     return $o;
 }
+/** شروط مواد Performance Max وDemand Gen. نسخة مطابقة منها في ad-builder.js (gErr) */
+function ab_google_errors(array $ad, string $kind): array
+{
+    $S = ab_strings(); $E = []; $pm = $kind === 'pmax'; $yt = (string)($ad['ytId'] ?? ''); $hm = $pm ? 30 : 40;
+    $h = ab_texts($ad, 'headline', 'headlines'); $b = ab_texts($ad, 'body', 'bodies'); $len = function (array $l) { return $l ? max(array_map('mb_strlen', $l)) : 0; }; $u = function ($v) { return (bool)preg_match('~^https://.~', (string)$v); };
+    if (count($h) < ($pm ? 3 : 1)) $E[] = $pm ? $S['iG3H'] : $S['iHead']; if ($len($h) > $hm) $E[] = t('العنوان أطول من %s حرف', $hm);
+    if (count($b) < ($pm ? 2 : 1)) $E[] = $pm ? $S['iG2D'] : $S['iBody']; if ($len($b) > 90) $E[] = t('النص أطول من %s حرف', 90);
+    if ($pm && $b && min(array_map('mb_strlen', $b)) > 60) $E[] = $S['iG60'];
+    if (($pm || $yt !== '') && (trim((string)($ad['longHeadline'] ?? '')) === '' || mb_strlen((string)$ad['longHeadline']) > 90)) $E[] = $S['iGLong'];
+    if (trim((string)($ad['bizName'] ?? '')) === '' || mb_strlen((string)$ad['bizName']) > 25) $E[] = $S['iGBiz'];
+    if ($yt !== '' && !preg_match('/^[A-Za-z0-9_-]{11}$/', $yt)) $E[] = $S['iGYt'];
+    if (!$u($ad['logoUrl'] ?? '')) $E[] = $S['iGLogo'];
+    foreach (['imageUrl', 'squareUrl'] as $k) if (($ad[$k] ?? '') !== '' && !$u($ad[$k])) { $E[] = $S['iImg']; break; }
+    if ($pm ? !($u($ad['imageUrl']) && $u($ad['squareUrl'] ?? '')) : ($yt === '' && !$u($ad['imageUrl']) && !$u($ad['squareUrl'] ?? ''))) $E[] = $pm ? $S['iGImg2'] : $S['iGImg1'];
+    if (!$u($ad['linkUrl'])) $E[] = $S['iLink'];
+    return $E;
+}
 function ab_errors(array $d, ?array $only = null): array
 {
     $S = ab_strings(); $C = ab_caps((string)$d['platform']); $c = $d['campaign']; $cur = (string)($d['currency'] ?? ''); $E = [];
@@ -263,6 +287,15 @@ function ab_errors(array $d, ?array $only = null): array
     if ($e && $e <= $now) $E[] = t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'); elseif ($e && $s && $e <= $s) $E[] = $S['iDates'];
     if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true) && ads_amount($c['bidAmount'], $cur) === null) $E[] = $S['iBid'];
     if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS' && !((float)$c['roasFloor'] > 0)) $E[] = $S['iRoas'];
+    $kind = ab_kind($d); $gk = in_array($kind, ['pmax', 'demand_gen'], true);
+    if ($gk && (count($d['adSets']) > 1 || count($d['adSets'][0]['ads'] ?? []) > 1)) $E[] = $S['iKindOne'];
+    if ($kind === 'smart') {
+        if (count($d['adSets']) > 1) $E[] = $S['iSmartOne'];
+        if (!in_array($c['goal'], ['conversions', 'lead_generation', 'app_promotion'], true)) $E[] = $S['iSmartGoal'];
+        elseif ($c['goal'] === 'lead_generation' && trim((string)$c['pixelId']) === '') $E[] = $S['iPixel'];
+        if ($c['goal'] !== 'app_promotion' && !isset($S['eventsP']['tiktok'][$c['event'] ?? ''])) $E[] = $S['iEvent'];
+    }
+    if ($d['platform'] === 'reddit' && $c['goal'] === 'conversions' && !isset($S['eventsP']['reddit'][$c['event'] ?? ''])) $E[] = $S['iEvent'];
     $cat = $c['goal'] === 'catalog_sales'; if ($cat && !preg_match('/^\d{5,30}$/', (string)($c['productSetId'] ?? ''))) $E[] = $S['iPset'];
     if (($cat || $c['goal'] === 'conversions') && trim((string)($c['pixelId'] ?? '')) === '') $E[] = $S['iPixel']; elseif (($cat || $c['goal'] === 'conversions') && (string)$d['platform'] === 'meta' && ($c['event'] ?? '') === '') $E[] = $S['iEvent'];
     if ($c['goal'] === 'app_promotion' && (trim((string)($c['appId'] ?? '')) === '' || !$https($c['appUrl'] ?? ''))) $E[] = $S['iApp'];
@@ -290,6 +323,7 @@ function ab_errors(array $d, ?array $only = null): array
         if ($C['multiAds'] !== 'none' && $C['maxAdsPerSet'] && count($st['ads']) > $C['maxAdsPerSet']) $E[] = $w . t('المنصة دي بتقبل %s إعلان بس في المجموعة', $C['maxAdsPerSet']);
         foreach (array_slice($st['ads'], 0, $C['multiAds'] === 'none' ? 1 : 50) as $ai => $ad) {
             $x = $w . (trim((string)$ad['name']) ?: t('إعلان %s', $ai + 1)) . ': ';
+            if ($gk) { foreach (ab_google_errors($ad, $kind) as $ge) $E[] = $x . $ge; continue; }
             if (trim((string)$ad['body']) === '') $E[] = $x . $S['iBody'];
             if (!in_array($ad['cta'], $C['ctas'], true)) $E[] = $x . t('زر الإجراء غير مدعوم على هذه المنصة.');
             foreach (array_merge([$ad['headline']], (array)$ad['headlines']) as $h) if (mb_strlen((string)$h) > $C['maxHeadline']) { $E[] = $x . t('العنوان أطول من %s حرف', $C['maxHeadline']); break; }
@@ -301,7 +335,7 @@ function ab_errors(array $d, ?array $only = null): array
             if ($ad['format'] === 'carousel') { if (count((array)$ad['cards']) < 2) $E[] = $x . $S['iCards']; else foreach ($ad['cards'] as $cd) if (!$https($cd['imageUrl'] ?? '') || (($cd['linkUrl'] ?? '') !== '' && !$https($cd['linkUrl']))) { $E[] = $x . t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'); break; } }
             if (!in_array($ad['format'], ab_formats((string)$c['goal'], $C), true)) $E[] = $x . $S['iFormat'];
             if ($c['goal'] !== 'page_likes' && in_array((string)$d['platform'], ['meta', 'google', 'pinterest', 'linkedin', 'openai', 'reddit', 'microsoft'], true) && ($ad['format'] !== 'carousel' || $d['platform'] !== 'meta') && trim((string)$ad['headline']) === '') $E[] = $x . $S['iHead'];
-            $noLink = in_array($c['goal'], ['lead_generation', 'page_likes', 'messages'], true) || in_array($ad['cta'], ['MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW'], true) || !empty($ad['leadGenFormId']);
+            $noLink = in_array($c['goal'], ['lead_generation', 'page_likes', 'messages'], true) || in_array($ad['cta'], ['MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW'], true) || !empty($ad['leadGenFormId']); if ($kind === 'smart') $noLink = $c['goal'] === 'app_promotion';
             if (($ad['linkUrl'] !== '' || !$noLink) && !in_array($c['goal'], ['page_likes', 'messages'], true) && !$https($ad['linkUrl'])) $E[] = $x . $S['iLink'];
             if ($c['goal'] === 'lead_generation' && $C['leadForm'] && empty($ad['leadGenFormId'])) $E[] = $x . $S['iLeadForm'];
         }
@@ -315,7 +349,7 @@ function ab_show_media(array $d, int $wid): array
 {
     $f = function ($u) use ($wid) { return is_string($u) && media_temp_old($u) && ($i = media_by_public($wid, $u)) ? base_url() . '/index.php?p=media&file=' . $i : $u; };
     foreach ($d['adSets'] as $s => $st) foreach ($st['ads'] as $a => $ad) {
-        foreach (['imageUrl', 'videoUrl', 'thumbnailUrl', 'storyUrl'] as $k) if (isset($ad[$k])) $d['adSets'][$s]['ads'][$a][$k] = $f($ad[$k]);
+        foreach (['imageUrl', 'videoUrl', 'thumbnailUrl', 'storyUrl', 'squareUrl', 'logoUrl'] as $k) if (isset($ad[$k])) $d['adSets'][$s]['ads'][$a][$k] = $f($ad[$k]);
         if (!empty($ad['assets'])) $d['adSets'][$s]['ads'][$a]['assets'] = array_map($f, $ad['assets']);
         foreach ((array)($ad['cards'] ?? []) as $c => $x) $d['adSets'][$s]['ads'][$a]['cards'][$c]['imageUrl'] = $f($x['imageUrl'] ?? '');
     }
@@ -332,7 +366,7 @@ function ab_public_media(array $set, Zernio $z, int $wid, int $id): array
         return $u;
     };
     foreach ($set['ads'] as $i => $a) {
-        foreach (['imageUrl', 'videoUrl', 'thumbnailUrl', 'storyUrl'] as $k) $set['ads'][$i][$k] = $fix($a[$k] ?? '');
+        foreach (['imageUrl', 'videoUrl', 'thumbnailUrl', 'storyUrl', 'squareUrl', 'logoUrl'] as $k) $set['ads'][$i][$k] = $fix($a[$k] ?? '');
         $set['ads'][$i]['assets'] = array_map($fix, (array)($a['assets'] ?? []));
         foreach ((array)($a['cards'] ?? []) as $j => $c) $set['ads'][$i]['cards'][$j]['imageUrl'] = $fix($c['imageUrl'] ?? '');
     }
@@ -465,13 +499,13 @@ function ab_caps(string $p): array
             'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => true, 'work' => true, 'audience' => true, 'behaviors' => true, 'languages' => true, 'advantage' => true, 'pins' => true,
                 'placements' => ['facebook_feed', 'facebook_stories', 'facebook_reels', 'instagram_feed', 'instagram_stories', 'instagram_reels', 'messenger', 'audience_network'], 'devices' => false],
             'formats' => ['image', 'video', 'carousel', 'flex', 'placement', 'catalog'], 'multiText' => true, 'ctas' => $metaCta, 'maxHeadline' => 255, 'leadForm' => true, 'reach' => true, 'validate' => true, 'multiAds' => 'creatives', 'maxAdsPerSet' => 50],
-        'google' => ['campaignsEndpoint' => false, 'goals' => ['traffic', 'awareness', 'engagement'], 'budgetTypes' => ['daily'], 'bid' => ['LOWEST_COST_WITHOUT_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'],
+        'google' => ['kinds' => ['', 'pmax', 'demand_gen'], 'campaignsEndpoint' => false, 'goals' => ['traffic', 'awareness', 'engagement'], 'budgetTypes' => ['daily'], 'bid' => ['LOWEST_COST_WITHOUT_CAP', 'COST_CAP', 'LOWEST_COST_WITH_MIN_ROAS'],
             'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false],
             'formats' => ['image'], 'ctas' => ['LEARN_MORE'], 'maxHeadline' => 30, 'maxBody' => 90, 'campaignsEndpoint' => false, 'maxAdsPerSet' => 3, 'notes' => ['googleSearch', 'googleBudget']],
         'linkedin' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'lead_generation'], 'formats' => ['image', 'video'],
             'ctas' => ['LEARN_MORE', 'SIGN_UP', 'DOWNLOAD', 'SUBSCRIBE', 'REGISTER', 'JOIN', 'ATTEND', 'REQUEST_DEMO', 'VIEW_QUOTE', 'APPLY', 'SEE_MORE', 'SHOP_NOW', 'BUY_NOW'],
             'maxHeadline' => 400, 'leadForm' => true, 'reach' => true, 'minDaily' => 10, 'targeting' => ['regions' => true, 'cities' => false, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => true, 'b2b' => true, 'languages' => true, 'placements' => [], 'devices' => false], 'notes' => ['linkedinOrg']],
-        'tiktok' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'lead_generation', 'conversions', 'app_promotion'], 'opt' => ['video_views' => ['ENGAGED_VIEW', 'ENGAGED_VIEW_FIFTEEN']], 'formats' => ['video'],
+        'tiktok' => ['kinds' => ['', 'smart'], 'goals' => ['traffic', 'engagement', 'awareness', 'video_views', 'lead_generation', 'conversions', 'app_promotion'], 'opt' => ['video_views' => ['ENGAGED_VIEW', 'ENGAGED_VIEW_FIFTEEN']], 'formats' => ['video'],
             'ctas' => ['LEARN_MORE', 'SHOP_NOW', 'SIGN_UP', 'CONTACT_US', 'DOWNLOAD', 'BOOK_NOW', 'ORDER_NOW', 'APPLY_NOW', 'WATCH_NOW'], 'validate' => true, 'maxAdsPerSet' => 0,
             'targeting' => ['regions' => true, 'cities' => true, 'excludeCountries' => false, 'interests' => false, 'work' => false, 'audience' => false, 'placements' => [], 'devices' => false], 'notes' => ['tiktokVideo', 'tiktokGender']],
         'pinterest' => ['goals' => ['traffic', 'engagement', 'awareness', 'video_views'], 'maxHeadline' => 100, 'maxBody' => 500, 'reach' => true, 'campaignsEndpoint' => false, 'multiAds' => 'none', 'minDaily' => 5,
@@ -606,6 +640,11 @@ function ab_strings(): array
         'catTags' => t('يمكنك كتابة {{product.name}} أو {{product.price}} داخل النص، وتضع ميتا بيانات كل منتج مكانها.'),
         'pset' => t('مجموعة المنتجات'), 'psetId' => t('رقم مجموعة المنتجات'), 'psetPick' => t('اختر مجموعة'), 'psetH' => t('تجده في مدير التجارة على ميتا: الكتالوج، ثم المجموعات. الرقم للمجموعة وليس للكتالوج.'), 'psetNo' => t('تعذر تحميل الكتالوجات من هذا الربط. اكتب الرقم يدويًا.'),
         'iPset' => t('اكتب رقم مجموعة المنتجات (أرقام فقط)'), 'iFlex' => t('أضف صورة أو فيديو واحدًا على الأقل، وكل رابط يبدأ بـ https'), 'iFlexOne' => t('الإعلان المرن يعمل وحده في المجموعة. انقل الإعلانات الأخرى إلى مجموعة ثانية.'), 'iPlaceMedia' => t('أضف ملف صفحة المنشورات وملف الستوري، وكل رابط يبدأ بـ https'),
+        'kindT' => t('نوع الحملة'), 'kinds' => ['' => [t('عادية'), t('تتحكم في المجموعات والإعلانات')], 'pmax' => ['Performance Max', t('إعلان واحد يوزعه Google على البحث ويوتيوب وGmail وDiscover والخرائط')], 'demand_gen' => ['Demand Gen', t('إعلان مرئي على يوتيوب وDiscover وGmail لمن لم يبحث عنك بعد')], 'smart' => ['Smart+', t('يدير TikTok الاستهداف والمزايدة والتوزيع بنفسه')]],
+        'pmAud' => t('يختار Google الأشخاص في Performance Max بنفسه، فلا يُطبَّق السن ولا النوع. المكان واللغة يُطبَّقان.'), 'pmBidH' => t('يعمل هذا النوع لزيادة التحويلات، فيلزم أن يكون تتبع التحويلات مفعّلًا في حساب Google Ads.'), 'eventsP' => ['tiktok' => ['SHOPPING' => t('شراء'), 'FORM' => t('عميل محتمل'), 'ON_WEB_REGISTER' => t('إكمال تسجيل'), 'ON_WEB_CART' => t('إضافة إلى السلة'), 'INITIATE_ORDER' => t('بدء الدفع'), 'ON_WEB_DETAIL' => t('مشاهدة المحتوى')], 'reddit' => ['PURCHASE' => t('شراء'), 'LEAD' => t('عميل محتمل'), 'SIGN_UP' => t('إكمال تسجيل'), 'ADD_TO_CART' => t('إضافة إلى السلة'), 'PAGE_VISIT' => t('مشاهدة المحتوى')]],
+        'longHead' => t('عنوان طويل'), 'longHeadH' => t('حتى 90 حرفًا.'), 'biz' => t('اسم النشاط'), 'bizH' => t('حتى 25 حرفًا، ويظهر بجانب الشعار.'), 'landUrl' => t('صورة عرضية (1.91:1)'), 'landH' => t('600×314 بكسل على الأقل.'), 'sqUrl' => t('صورة مربعة (1:1)'), 'sqH' => t('300×300 بكسل على الأقل.'), 'logoUrl' => t('الشعار (مربع)'), 'logoH' => t('128×128 بكسل على الأقل.'), 'yt' => t('فيديو يوتيوب (اختياري)'), 'ytH' => t('الصق رابط الفيديو.'), 'desc' => t('الوصف'), 'moreDesc' => t('أوصاف إضافية'), 'gTexts' => t('حتى 90 حرفًا لكل وصف.'),
+        'iKindOne' => t('هذا النوع يقبل مجموعة واحدة وإعلانًا واحدًا. احذف الباقي أو اختر النوع العادي.'), 'iSmartOne' => t('Smart+ يقبل مجموعة واحدة. احذف الباقي أو اختر النوع العادي.'), 'iSmartGoal' => t('Smart+ يعمل مع ثلاثة أهداف فقط: المبيعات، والعملاء المحتملون، وتحميل التطبيق.'),
+        'iG3H' => t('اكتب 3 عناوين مختلفة على الأقل'), 'iG2D' => t('اكتب وصفين مختلفين على الأقل'), 'iG60' => t('اجعل وصفًا واحدًا على الأقل 60 حرفًا أو أقل'), 'iGLong' => t('اكتب عنوانًا طويلًا حتى 90 حرفًا'), 'iGBiz' => t('اكتب اسم النشاط حتى 25 حرفًا'), 'iGYt' => t('رابط يوتيوب غير صحيح'), 'iGLogo' => t('أضف الشعار'), 'iGImg2' => t('أضف الصورة العرضية والصورة المربعة'), 'iGImg1' => t('أضف صورة عرضية أو مربعة، أو فيديو يوتيوب'),
         'vSkip' => t('ميتا لا تفحص هذا الشكل قبل الإنشاء'), 'media' => t('الصورة / الفيديو'),
         'imageUrl' => t('رابط الصورة'), 'imgHint' => t('JPG أو PNG برابط عام. الأفضل 1080×1350 (4:5) أو 1080×1080.'), 'videoUrl' => t('رابط الفيديو'), 'thumbUrl' => t('صورة الغلاف'),
         'cardN' => t('كارت %s'), 'addCard' => t('كارت'), 'cardDesc' => t('وصف'), 'copy' => t('النص'), 'headline' => t('العنوان'), 'body' => t('النص الأساسي'), 'bodyHint' => t('أول 125 حرف هي اللي بتبان قبل "عرض المزيد".'),
@@ -701,7 +740,7 @@ function ab_normalize_targeting(array $t): array
 function ab_plan(array $d, bool $legacy = false): array
 {
     $C = ab_caps((string)$d['platform']); $steps = []; $goal = (string)($d['campaign']['goal'] ?? '');
-    if ($legacy ? !in_array($d['platform'], ['pinterest', 'microsoft'], true) : $C['campaignsEndpoint']) $steps[] = ['k' => 'campaign'];
+    if ($legacy ? !in_array($d['platform'], ['pinterest', 'microsoft'], true) : $C['campaignsEndpoint'] && ab_kind($d) !== 'smart') $steps[] = ['k' => 'campaign'];
     foreach ($d['adSets'] as $si => $st) {
         if ($C['multiAds'] === 'creatives' && ($legacy || ab_batch($st, $goal))) { $steps[] = ['k' => 'set', 'si' => $si, 'ads' => count($st['ads'])]; continue; }
         foreach (array_values($st['ads']) as $ai => $ad) {
@@ -803,6 +842,25 @@ function ab_targeting(array $tg, string $p): array
     return $o;
 }
 
+/** مواد Performance Max وDemand Gen، وفئات السن والنوع والاهتمامات لـ Demand Gen */
+function ab_google_assets(array $st, string $kind): array
+{
+    $ad = $st['ads'][0]; $tg = $st['targeting']; $one = function ($k) use ($ad) { return array_values(array_filter([(string)($ad[$k] ?? '')], 'strlen')); };
+    $yt = (string)($ad['ytId'] ?? ''); $video = $kind === 'demand_gen' && $yt !== '';
+    $o = ['finalUrl' => (string)$ad['linkUrl'], 'headlines' => ab_texts($ad, 'headline', 'headlines'), 'descriptions' => ab_texts($ad, 'body', 'bodies'), 'businessName' => (string)($ad['bizName'] ?? ''),
+        'images' => array_filter(['landscape' => $video ? [] : $one('imageUrl'), 'square' => $video ? [] : $one('squareUrl'), 'logo' => $one('logoUrl')])];
+    if ($kind === 'pmax') return ['assetGroup' => $o + ['longHeadline' => (string)($ad['longHeadline'] ?? '')] + ($yt !== '' ? ['youtubeVideoId' => $yt] : [])];
+    if ($video) $o += ['youtubeVideoIds' => [$yt], 'longHeadlines' => [(string)($ad['longHeadline'] ?? '')]];
+    if (trim((string)$st['name']) !== '') $o['adGroupName'] = trim((string)$st['name']);
+    $au = []; $a = (int)($tg['ageMin'] ?? 18); $z = (int)($tg['ageMax'] ?? 65);
+    if ($a > 18 || $z < 65) { // Google يقبل فئات ثابتة: نأخذ أقرب فئة تشمل السن المطلوب
+        $lo = 18; foreach ([25, 35, 45, 55, 65] as $v) if ($v <= $a) $lo = $v; $hi = null; if ($z < 65) foreach ([64, 54, 44, 34, 24] as $v) if ($v >= $z && $v > $lo) $hi = $v;
+        $au['ageRanges'] = [array_filter(['min' => $lo, 'max' => $hi])];
+    }
+    if (in_array($tg['gender'] ?? 'all', ['male', 'female'], true)) $au['genders'] = [$tg['gender']];
+    if ($in = array_values(array_filter(array_map(function ($x) { return is_array($x) && ctype_digit((string)($x['id'] ?? '')) ? (string)$x['id'] : ''; }, (array)($tg['interests'] ?? [])), 'strlen'))) $au['userInterests'] = array_slice($in, 0, 20);
+    return ['demandGen' => $o + ($au ? ['audience' => $au] : [])];
+}
 /** النص الأساسي وبدائله بلا فراغات ولا تكرار: خمسة على الأكثر */
 function ab_texts(array $ad, string $one, string $many): array
 {
@@ -844,7 +902,7 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
 {
     $p = (string)$d['platform']; $C = ab_caps($p); $c = $d['campaign']; $amt = function ($v) use ($d) { return (float)ads_amount($v, (string)$d['currency']); }; $cbo = $C['cbo'] && $c['budgetLevel'] === 'campaign';
     $base = ['accountId' => (string)$d['connId'], 'adAccountId' => (string)$d['adAccountId']];
-    $bid = function () use ($c, $C, $amt) { $o = []; if (count($C['bid']) > 1 && ($c['bidStrategy'] ?? '') !== '' && $c['bidStrategy'] !== 'LOWEST_COST_WITHOUT_CAP') { $o['bidStrategy'] = $c['bidStrategy']; if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true)) $o['bidAmount'] = $amt($c['bidAmount']); if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS') $o['roasAverageFloor'] = (float)$c['roasFloor']; } return $o; };
+    $bid = function () use ($c, $C, $amt, $d) { $o = []; if (ab_kind($d) === 'smart') return $o; if (count($C['bid']) > 1 && ($c['bidStrategy'] ?? '') !== '' && $c['bidStrategy'] !== 'LOWEST_COST_WITHOUT_CAP') { $o['bidStrategy'] = $c['bidStrategy']; if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true)) $o['bidAmount'] = $amt($c['bidAmount']); if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS') $o['roasAverageFloor'] = (float)$c['roasFloor']; } return $o; };
     $ds = ab_date($c['startDate']); $de = ab_date($c['endDate']); // بتوقيت الشركة لا الخادم
     $dates = array_filter(['startDate' => $ds && $ds->getTimestamp() > time() ? $ds->format(DATE_ATOM) : '', 'endDate' => $de ? $de->format(DATE_ATOM) : '']);
     if ($step['k'] === 'campaign') {
@@ -854,11 +912,19 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
         if ($validate) $o['validateOnly'] = true;
         return $o;
     }
-    $st = $d['adSets'][$step['si']];
+    $st = $d['adSets'][$step['si']]; $kind = ab_kind($d);
+    if ($kind === 'pmax' || $kind === 'demand_gen') { // طلب واحد ينشئ الحملة كلها متوقفة
+        $o = $base + ['name' => (string)$c['name'], 'campaignName' => (string)$c['name'], 'campaignType' => $kind, 'status' => 'PAUSED', 'budgetAmount' => $amt($st['budget']['amount']), 'budgetType' => 'daily',
+            'targeting' => array_intersect_key(ab_targeting($st['targeting'], $p), array_flip(['countries', 'regions', 'cities', 'languages']))] + $dates + $bid() + ab_google_assets($st, $kind);
+        if ($validate) $o['validateOnly'] = true;
+        return $o;
+    }
+    $own = !in_array($p, ['meta', 'google', 'reddit'], true); // هذه الثلاث تقبل اسم الحملة والمجموعة صراحة، وغيرها يشتق الأسماء من name وحده
     if ($step['k'] === 'ad') {
         $o = $base + ['adSetId' => (string)($ids['sets'][$step['si']] ?? ''), 'adStatus' => 'PAUSED', 'adName' => trim((string)($st['ads'][$step['ai']]['name'] ?? '')) ?: ($st['name'] ?: $c['name']) . ' - ' . t('إعلان %s', $step['ai'] + 1)] + ab_creative($st['ads'][$step['ai']], $C, $c['goal'], $p);
         if ($c['goal'] === 'catalog_sales') $o['promotedObject'] = ['productSetId' => (string)($c['productSetId'] ?? '')];
-        unset($o['name']); return $o;
+        if ($kind === 'smart') { $o += ['smartPlus' => true, 'status' => 'PAUSED']; unset($o['adStatus']); }
+        unset($o['name']); if ($own) $o['name'] = $o['adName']; return $o;
     }
     $setName = trim((string)$st['name']) ?: ($c['name'] . ' - ' . ($step['si'] + 1));
     $o = $base + ['goal' => ab_goal((string)$c['goal'], (string)($c['event'] ?? ''), $p), 'adSetName' => $setName, 'status' => 'PAUSED', 'campaignStatus' => 'PAUSED', 'adSetStatus' => 'PAUSED', 'adStatus' => 'PAUSED', 'targeting' => ab_targeting($st['targeting'], $p)] + ab_delivery($st['targeting'], $p) + $dates;
@@ -866,9 +932,14 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
     if ($c['goal'] === 'conversions' && ($c['pixelId'] ?? '') !== '') $o['promotedObject'] = array_filter(['pixelId' => (string)$c['pixelId'], 'customEventType' => (string)($c['event'] ?? '')]);
     if ($c['goal'] === 'catalog_sales') $o['promotedObject'] = array_filter(['productSetId' => (string)($c['productSetId'] ?? ''), 'pixelId' => (string)$c['pixelId'], 'customEventType' => (string)($c['event'] ?? '')]);
     if ($c['goal'] === 'app_promotion' && ($c['appId'] ?? '') !== '') $o['promotedObject'] = array_filter(['applicationId' => (string)$c['appId'], 'objectStoreUrl' => (string)($c['appUrl'] ?? '')]);
+    if ($kind === 'smart') { // TikTok يدير الاستهداف والمزايدة، والميزانية للحملة
+        $o['smartPlus'] = true; unset($o['optimizationGoal'], $o['campaignStatus'], $o['adSetStatus'], $o['adStatus']); $o['name'] = (string)$c['name'];
+        $o['promotedObject'] = $c['goal'] === 'app_promotion' ? ['applicationId' => (string)$c['appId']] : ['pixelId' => (string)$c['pixelId'], 'customEventType' => (string)$c['event']];
+    }
     if ($p === 'meta' && trim((string)($c['beneficiary'] ?? '')) !== '' && ab_eu($st['targeting'])) $o += ['dsaBeneficiary' => trim((string)$c['beneficiary']), 'dsaPayor' => trim((string)$c['beneficiary'])];
     if (!empty($ids['campaign']) && !$validate) $o['existingCampaignId'] = (string)$ids['campaign'];
     else $o['campaignName'] = $C['campaignsEndpoint'] || $p === 'google' ? (string)$c['name'] : (count($d['adSets']) > 1 ? $c['name'] . ' - ' . $setName : (string)$c['name']);
+    if ($own && !isset($o['name'])) $o['name'] = $o['campaignName'] ?? $setName;
     // Google: الميزانية للحملة كلها، تُرسل مع أول مجموعة وترثها البقية
     if ($p === 'google' && !empty($o['existingCampaignId'])) unset($o['campaignStatus'], $o['startDate'], $o['endDate']);
     elseif ($p === 'google') $o += ['budgetAmount' => array_sum(array_map(function ($x) use ($amt) { return $amt($x['budget']['amount']); }, $d['adSets'])), 'budgetType' => 'daily'] + $bid();
@@ -938,7 +1009,7 @@ function ab_run_step(Zernio $z, array $d, array $step, array $ids, string $nonce
     }
     $r = $z->request('POST', ab_create_path($d), [], $body);
     if ($step['k'] === 'set') {
-        $sid = ab_find_id($r, ['platformAdSetId', 'adSetId']) ?? ab_find_id($r['adSet'] ?? [], ['id', '_id']);
+        $sid = ab_find_id($r, ['platformAdSetId', 'adSetId']) ?? ab_find_id($r['adSet'] ?? [], ['id', '_id']) ?? (ab_kind($d) === 'pmax' ? ab_find_id($r, ['platformCampaignId', 'campaignId']) : null); // Performance Max بلا مجموعات إعلانية
         if (!$sid) throw new AbCreatedNoId(t('مجموعة الإعلانات اتعملت بس ما رجعش رقمها. افتح صفحة الحملات قبل ما تكمل.'));
         $ids['sets'][$step['si']] = $sid;
         if (empty($ids['campaign'])) { $cid = ab_find_id($r, ['platformCampaignId', 'campaignId']); if ($cid && (ab_caps((string)$d['platform'])['campaignsEndpoint'] || $d['platform'] === 'google')) $ids['campaign'] = $cid; }

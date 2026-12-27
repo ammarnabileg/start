@@ -29,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         . '. أقصى طول للعنوان: ' . $C['maxHeadline'] . ($C['maxBody'] ? '. أقصى طول للنص: ' . $C['maxBody'] : '') . '. ميزانية على مستوى الحملة متاحة: ' . ($C['cbo'] ? 'نعم' : 'لا')
         . '. إعلانات أكثر من واحد في المجموعة: ' . ($C['maxAdsPerSet'] === 1 ? 'لا (إعلان واحد فقط)' : 'نعم') . '. استهداف الاهتمامات متاح: ' . ($C['targeting']['interests'] ? 'نعم' : 'لا')
         . '. العملة: ' . $d['currency'] . '. دولة الشركة: ' . ws_country() . '.';
+    if (in_array(ab_kind($d), ['pmax', 'demand_gen'], true)) $capTxt .= ' نوع الحملة ' . ab_kind($d) . ': مجموعة إعلانية واحدة فقط وإعلان واحد فقط، 3 عناوين مختلفة أو أكثر حتى 30 حرفًا، ووصفان أو أكثر حتى 90 حرفًا أحدهما أقصر من 60 حرفًا.';
     // اللغة واللهجة اللي اختارها المستخدم (زي منشئ المحتوى)
     $dk = ['msa' => 'Modern Standard Arabic (Fus-ha)', 'saudi' => 'Saudi Arabic (light Najdi/Hijazi)', 'gulf' => 'Gulf Arabic', 'emirati' => 'Emirati Arabic', 'kuwaiti' => 'Kuwaiti Arabic', 'egyptian' => 'Egyptian Arabic', 'levantine' => 'Levantine Arabic', 'maghrebi' => 'simplified Maghrebi Arabic', 'white' => 'neutral "white" Arabic understood across the Arab world'];
     $langV = (string)($in['lang'] ?? 'ar');
@@ -231,7 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         $pr['inflight'] = null; ab_set_progress($wid, (int)$b['id'], 'failed', $pr); log_activity('ads.builder_retry', (string)$b['id']); $abJ(['ok' => true]);
     }
     if ($_POST['action'] === 'validate') {
-        if (!$C['validate']) { echo json_encode(['ok' => false, 'error' => t('المنصة دي مفيهاش فحص من غير إنشاء.')]); exit; }
+        if (!$C['validate'] && !in_array(ab_kind($d), ['pmax', 'demand_gen'], true)) { echo json_encode(['ok' => false, 'error' => t('المنصة دي مفيهاش فحص من غير إنشاء.')]); exit; }
         if (ab_started($b)) $abJ(['ok' => false, 'error' => t('الحملة اتطلقت، مينفعش تتعدل.')]);
         if ($er = ab_errors($d)) $abJ(['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5))]);
         session_write_close(); $res = []; try { $d = ab_fix_audiences($z, $d); } catch (Throwable $ex) { $abJ(['ok' => false, 'error' => ads_err($ex)]); }
@@ -544,7 +545,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     <div id="ab-app" class="min-h-[60vh]" data-id="<?= (int)$build['id'] ?>"><div class="card p-8 text-center text-sm text-ink-500"><?= e(t('بيحمّل...')) ?></div></div>
     <script>window.AB = <?= json_encode(['mt' => ['partial' => t('توقفت في المنتصف: ستُستكمل'), 'badBudget' => t('ميزانية إحدى النسخ لم تُحفظ. صحّحها أولًا.'), 'pick' => t('اختار حساب واحد على الأقل.'), 'cur' => t('العملة %s: راجع الميزانية'), 'stripped' => t('اتشال الجمهور المخصص/النموذج'), 'ready' => t('جاهزة'), 'open' => t('افتح'), 'confirm' => t('أوافق على إنشاء %s حملات متوقفة على حساباتها، بميزانيات: %s'), 'unknown' => t('لم يصل الرد: راجع الحملات قبل الإعادة'), 'net' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'noBudget' => t('اكتب ميزانية كل نسخة أولًا.'), 'launchAll' => t('أطلق الكل'), 'launching' => t('بيتطلق…'), 'launched' => t('اتطلقت'), 'failed' => t('فشل الإطلاق'), 'done' => t('خلصت كلها ✓'), 'doneErr' => t('خلصت، و%s فشلت: افتحها وصلّحها'), 'budget' => t('الميزانية'), 'saved' => t('اتحفظت'), 'skipped' => t('فيه نسخة بالفعل على: %s'), 'existing' => t('النسخ الموجودة'), 'launchedAlready' => t('اتطلقت قبل كده')], 
         'id' => (int)$build['id'], 'state' => $build['state'], 'progress' => $build['progress'], 'data' => $d, 'rev' => $build['rev'], 'now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'),
-        'caps' => ab_caps($d['platform']), 'plan' => ab_plan($d), 'campaignsUrl' => url('ad_builder', ['refresh' => 1]), 'platformLabel' => ab_platform_label($d['platform']),
+        'caps' => ab_caps($d['platform']), 'plan' => ab_plan($d), 'campUrl' => url('ad_campaign', ['id' => '__ID__'] + ($d['platform'] === 'meta' ? [] : ['pf' => $d['platform'] === 'x' ? 'twitter' : $d['platform']])), 'campaignsUrl' => url('ad_builder', ['refresh' => 1]), 'platformLabel' => ab_platform_label($d['platform']),
         'csrf' => csrf_token(), 'url' => url('ad_builder'), 'listUrl' => url('ad_builder'),
         'logoUrl' => ($abLg = function_exists('kb_logo') ? kb_logo((int)ws('id')) : null) ? url('media', ['file' => $abLg['id']]) : '', 'logoOpts' => ab_logo_opts($d),
         'imgProvider' => function_exists('img_provider') ? img_provider() : '',
