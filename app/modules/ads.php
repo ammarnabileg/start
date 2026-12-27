@@ -813,6 +813,40 @@ function ads_read(array $all): array
     }
     return $R;
 }
+/** تنبيهات المتابعة فوق ads_read: ميزانية تقترب من النهاية، ونشطة بلا ظهور، وإنفاق غير معتاد، وتراجع النقر */
+function ads_watch(array $R, array $all, array $prev, string $from, string $to): array
+{
+    $days = 1 + (int)(new DateTime($from))->diff(new DateTime($to))->days;
+    foreach ($all as $c) {
+        $k = (string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? ''); if (!isset($R[$k]) || strtolower((string)($c['status'] ?? '')) !== 'active') continue;
+        $m = $c['metrics'] ?? []; $p = $prev[(string)($c['platformCampaignId'] ?? '')] ?? null; $cur = (string)($c['currency'] ?? '') ?: null;
+        $s = (float)($m['spend'] ?? 0); $i = (float)($m['impressions'] ?? 0); $b = $c['campaignBudget'] ?? null; $first = strtotime((string)($c['earliestAd'] ?? ''));
+        if ($i <= 0 && $days > 1 && $to >= date('Y-m-d', time() - 2 * 86400) && $first && $first < strtotime($to) - 86400) /* الحالة حالة اليوم، فلا نحكم بها على فترة ماضية */ $R[$k]['iss'][] = [1, t('نشطة لكنها لم تظهر لأحد في هذه الفترة. راجع موعد البداية والميزانية والجمهور وحالة الدفع.')];
+        if ($b && ($b['type'] ?? '') === 'lifetime' && ($a = (float)($b['amount'] ?? 0)) > 0 && $s >= $a * 0.85) $R[$k]['iss'][] = [1, ads_whole_life($c, $from) ? t('أنفقت %s من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%') : t('أنفقت %s على الأقل من ميزانيتها الكلية، وستتوقف عند نفادها.', min(100, (int)floor($s / $a * 100)) . '%')];
+        if (!$p || $days < 7) continue;
+        $ps = (float)($p['spend'] ?? 0); $pi = (float)($p['impressions'] ?? 0); $pc = (float)($p['ctr'] ?? 0); $ct = (float)($m['ctr'] ?? 0);
+        if ($first && $first > strtotime($from . ' -' . $days . ' days')) continue; // لم تعمل الفترة السابقة كاملة، فالمقارنة غير عادلة
+        if ($ps > 0 && $s > $ps * 1.5) $R[$k]['iss'][] = [0, t('زاد إنفاقها %s عن الفترة السابقة (%s مقابل %s).', round(($s / $ps - 1) * 100) . '%', ads_money($s, $cur), ads_money($ps, $cur))];
+        if (($R[$k]['g'] ?? '') !== 'aware' && $i >= 1000 && $pi >= 1000 && $pc > 0 && $ct < $pc * 0.7) $R[$k]['iss'][] = [0, t('انخفضت نسبة النقر من %s إلى %s. ربما ملّ الجمهور الإعلان، فجرّب صورة أو نصًا جديدًا.', number_format($pc, 2) . '%', number_format($ct, 2) . '%')];
+    }
+    return $R;
+}
+
+/** ما غيّره الفريق في حملة من هذه المنصة. الاسم قد يحتوي أي نص، فنطابق المعرف بين قوسين */
+function ads_changes(array $ids, int $n = 30): array
+{
+    $ids = array_slice(array_values(array_unique(array_filter($ids, function ($x) { return is_string($x) && preg_match('/^[\w.:\-]{2,80}$/', $x); }))), 0, 200); if (!$ids) return [];
+    $st = db()->prepare("SELECT a.action, a.details, a.created_at, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.action LIKE 'ads.%' AND a.created_at > DATE_SUB(NOW(), INTERVAL 180 DAY) AND a.details REGEXP ? ORDER BY a.id DESC LIMIT 200");
+    $st->execute([(int)ws('id'), '[(](' . str_replace('.', '[.]', implode('|', $ids)) . ')[)]']); $o = [];
+    foreach ($st->fetchAll() as $r) {
+        $d = (string)$r['details']; $hit = false; foreach ($ids as $x) if (strpos($d, '(' . $x . ')') !== false) { $hit = true; break; } if (!$hit) continue;
+        $a = substr((string)$r['action'], 4); $v = preg_match('/\): (.+)$/u', $d, $q) ? strtr($q[1], ['daily' => t('يوميًا'), 'lifetime' => t('إجمالي'), '=>' => lang() === 'ar' ? '←' : '→']) : '';
+        $w = ['budget' => t('تعديل الميزانية'), 'budget_shift' => t('تعديل الميزانية'), 'campaign_active' => t('تشغيل الحملة'), 'campaign_paused' => t('إيقاف الحملة'), 'adset_active' => t('تشغيل مجموعة'), 'adset_paused' => t('إيقاف مجموعة'), 'ad_active' => t('تشغيل إعلان'), 'ad_paused' => t('إيقاف إعلان')][$a] ?? ''; if ($w === '') continue;
+        $o[] = ['w' => $w, 'n' => strpos($a, 'campaign_') === 0 ? '' : trim((string)preg_replace('/ \([\w.:\-]+\)(?:: .*)?$/u', '', preg_replace('~^.*? / ~u', '', $d))), 'v' => $v, 'by' => (string)($r['name'] ?? ''), 'at' => (string)$r['created_at']]; if (count($o) >= $n) break;
+    }
+    return $o;
+}
+
 function ads_family_label(string $f): string { return $f === 'meta' ? 'Meta' : ads_platform_label($f); }
 
 /** أنواع ميزانية الحملة التي يمكن التحويل إليها من نوعها الحالي. فارغة: المنصة لا تسمح بتعديلها من خارجها */
@@ -863,7 +897,7 @@ function ads_reject_help(string $why): string
         'housing|employment|special ad categor(?:y|ies)|credit (?:opportunit(?:y|ies)|ad|offer)s?' => t('الإعلان عن سكن أو توظيف أو تمويل، وله فئة خاصة يجب اختيارها عند إنشاء الحملة.'),
         'trademarks?|copyright(?:ed)?|intellectual property|third[- ]party (?:content|infringement|rights)' => t('في الإعلان علامة أو صورة أو موسيقى مملوكة لغيرك. استبدلها أو أرفق ما يثبت حقك فيها.'),
         'misleading|deceptive|false (?:claim|information|promise)s?|unrealistic|sensational' => t('ترى المنصة في الإعلان وعدًا مبالغًا فيه. خفف الأرقام والوعود واذكر ما تستطيع إثباته.'),
-        'payment method|payments? (?:failed|declined)|billing|unpaid|account (?:is )?(?:disabled|restricted)' => t('السبب في حساب الإعلانات أو الدفع لا في الإعلان نفسه. راجعه في مدير الإعلانات.'),
+        'payment method|payments? (?:failed|declined)|billing|unpaid|account (?:is )?(?:disabled|restricted)' => t('حساب الإعلانات أو الدفع، لا الإعلان نفسه. راجعه في مدير الإعلانات.'),
         'grammar|punctuation|capitali[sz]ation|symbols?' => t('المشكلة في كتابة النص: رموز أو أحرف كبيرة أو علامات زائدة. اكتبه بصيغة عادية.'),
         'landing page|destination url|non[- ]functional|broken link|(?:page|url|link) (?:is )?(?:not working|not accessible|does not work|doesn\'t work)' => t('المشكلة في صفحة الهبوط: لا تفتح، أو لا تطابق الإعلان. افتح الرابط من جوالك وتأكد منه ثم أعد الإرسال.'),
     ] as $re => $m) if (preg_match('/\b(?:' . $re . ')\b/u', $w)) return $m;
