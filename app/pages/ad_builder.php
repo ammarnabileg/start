@@ -374,6 +374,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'new')
     $data = ab_default_data(ab_platform_of((string)($tg['conn']['platform'] ?? '')), $connId, $accId, (string)($tg['acc']['currency'] ?? ''), (string)($tg['acc']['name'] ?? $accId));
     $data['campaign']['name'] = mb_substr(trim(is_string($_POST['name'] ?? null) ? $_POST['name'] : ''), 0, 200) ?: t('حملة جديدة %s', (new DateTime('now', new DateTimeZone(site_timezone())))->format('d/m'));
     $goal = (string)($_POST['goal'] ?? ''); if (in_array($goal, ab_caps($data['platform'])['goals'], true)) $data['campaign']['goal'] = $goal;
+    if (is_string($_POST['aud'] ?? null) && $_POST['aud'] !== '') { // من صفحة الجماهير: تُستهدف في المجموعة الأولى، بشرط أن تكون من الحساب نفسه
+        $hit = null; try { foreach (ab_audiences($z, $data) as $a) if ((string)($a['zid'] ?? '') === $_POST['aud'] || (string)($a['id'] ?? '') === $_POST['aud']) $hit = $a; } catch (Throwable $ex) {}
+        if (!$hit || empty(ab_caps($data['platform'])['targeting']['audience'])) { flash('error', t('هذا الجمهور لا يصلح لحملة الآن. راجع حالته في صفحة الجماهير.')); redirect(url('ad_audiences', ['t' => $connId . '|' . $accId])); }
+        $data['adSets'][0]['targeting']['audienceId'] = (string)$hit['id'];
+    }
     $nid = ab_create($wid, $data, $data['campaign']['name']);
     redirect(url('ad_builder', array_filter(['id' => $nid, 'ai' => !empty($_POST['ai']) ? 1 : null])));
 }
