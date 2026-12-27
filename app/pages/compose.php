@@ -576,7 +576,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             try {
                 $want = $old['mode'] === 'now' ? 'now' : ($old['mode'] === 'queue' ? 'queue' : (string)($payload['scheduledFor'] ?? ''));
                 $draft = $payload; unset($draft['publishNow'], $draft['scheduledFor'], $draft['queuedFromProfile'], $draft['recycling']); $draft['isDraft'] = true;
-                $r = $z->createPost($draft);
+                $r = $z->createPost($draft); ZernioMulti::keepFirst($z, $r);
                 db()->prepare('INSERT INTO post_approvals (workspace_id, user_id, draft_id, payload, extra, want) VALUES (?, ?, ?, ?, ?, ?)')->execute([(int)ws('id'), (int)(current_user()['id'] ?? 0) ?: null,
                     (string)($r['post']['_id'] ?? ''), json_encode($payload, JSON_UNESCAPED_UNICODE), json_encode($extraAt), $want]);
                 if ($pn !== '') $_SESSION['cp_pn'] = array_slice(array_merge((array)($_SESSION['cp_pn'] ?? []), [$pn]), -20);

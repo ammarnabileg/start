@@ -199,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
                 catch (Throwable $e) { db()->prepare("UPDATE bulk_dedup SET created_at = FROM_UNIXTIME(?) WHERE workspace_id = ? AND dkey = ? AND post_id = ''")->execute([$c[1], $wid, $m['key']]); $res[] = ['errors' => [$bkErrMsg($e)], 'retry' => true] + $row; continue; }
                 $npid = $tw ? (string)($tw['_id'] ?? '') : ''; if ($tw) $row['skipped'] = true;
             } else $tw = null;
-            if (!$tw) { usleep(250000); $sent = true; $r = $z->createPost($send); $npid = (string)($r['post']['_id'] ?? $r['_id'] ?? ''); }
+            if (!$tw) { usleep(250000); $sent = true; $r = $z->createPost($send); if ($needAp && $m['intent'] !== 'is_draft') ZernioMulti::keepFirst($z, $r); $npid = (string)($r['post']['_id'] ?? $r['_id'] ?? ''); }
             if ($needAp && $m['intent'] !== 'is_draft') {
                 $has = db()->prepare('SELECT 1 FROM post_approvals WHERE workspace_id = ? AND draft_id = ? LIMIT 1'); $has->execute([$wid, $npid]);
                 if (!$has->fetchColumn()) {
