@@ -207,6 +207,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'relin
 }
 
 // ---- تقدير الوصول من المنصة (تقدير بس، مفيش إنشاء)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'links') { // فحص صفحات الهبوط قبل الإطلاق
+    $lkW = (int)ws('id'); session_write_close(); // لا نحجز بقية الصفحات أثناء الفحص
+    if (!ai_lock('ab_links', $lkW)) $abJ(['ok' => false, 'error' => t('هناك فحص جارٍ الآن. انتظر انتهاءه.')]);
+    @set_time_limit(90); $abJ(['ok' => true] + ab_check_links($abB['data']));
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reach') {
     header('Content-Type: application/json; charset=utf-8');
     $b = ab_get($wid, (int)($_POST['id'] ?? 0)); $si = (int)($_POST['si'] ?? 0);
@@ -563,7 +568,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     <div id="ab-app" class="min-h-[60vh]" data-id="<?= (int)$build['id'] ?>"><div class="card p-8 text-center text-sm text-ink-500"><?= e(t('بيحمّل...')) ?></div></div>
     <script>window.AB = <?= json_encode(['mt' => ['partial' => t('توقفت في المنتصف: ستُستكمل'), 'badBudget' => t('ميزانية إحدى النسخ لم تُحفظ. صحّحها أولًا.'), 'pick' => t('اختار حساب واحد على الأقل.'), 'cur' => t('العملة %s: راجع الميزانية'), 'stripped' => t('اتشال الجمهور المخصص/النموذج'), 'ready' => t('جاهزة'), 'open' => t('افتح'), 'confirm' => t('أوافق على إنشاء %s حملات متوقفة على حساباتها، بميزانيات: %s'), 'unknown' => t('لم يصل الرد: راجع الحملات قبل الإعادة'), 'net' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'noBudget' => t('اكتب ميزانية كل نسخة أولًا.'), 'launchAll' => t('أطلق الكل'), 'launching' => t('بيتطلق…'), 'launched' => t('اتطلقت'), 'failed' => t('فشل الإطلاق'), 'done' => t('خلصت كلها ✓'), 'doneErr' => t('خلصت، و%s فشلت: افتحها وصلّحها'), 'budget' => t('الميزانية'), 'saved' => t('اتحفظت'), 'skipped' => t('فيه نسخة بالفعل على: %s'), 'existing' => t('النسخ الموجودة'), 'launchedAlready' => t('اتطلقت قبل كده')], 
         'id' => (int)$build['id'], 'state' => $build['state'], 'progress' => $build['progress'], 'data' => $d, 'rev' => $build['rev'], 'now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'),
-        'caps' => ab_caps($d['platform']), 'plan' => ab_plan($d), 'campUrl' => url('ad_campaign', ['id' => '__ID__'] + ($d['platform'] === 'meta' ? [] : ['pf' => $d['platform'] === 'x' ? 'twitter' : $d['platform']])), 'campaignsUrl' => url('ad_builder', ['refresh' => 1]), 'platformLabel' => ab_platform_label($d['platform']),
+        'seasons' => ab_seasons(), 'caps' => ab_caps($d['platform']), 'plan' => ab_plan($d), 'campUrl' => url('ad_campaign', ['id' => '__ID__'] + ($d['platform'] === 'meta' ? [] : ['pf' => $d['platform'] === 'x' ? 'twitter' : $d['platform']])), 'campaignsUrl' => url('ad_builder', ['refresh' => 1]), 'platformLabel' => ab_platform_label($d['platform']),
         'csrf' => csrf_token(), 'url' => url('ad_builder'), 'listUrl' => url('ad_builder'),
         'logoUrl' => ($abLg = function_exists('kb_logo') ? kb_logo((int)ws('id')) : null) ? url('media', ['file' => $abLg['id']]) : '', 'logoOpts' => ab_logo_opts($d),
         'imgProvider' => function_exists('img_provider') ? img_provider() : '',
