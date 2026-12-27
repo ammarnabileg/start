@@ -249,7 +249,7 @@ function taws_pull_extra(): array
 function taws_tick(): array
 {
     $at = strtotime((string)setting('awards_extra_at', '')) ?: 0;
-    if ($at > time() - 6 * 3600) { taws_enrich(30); return []; }
+    if ($at > time() - 6 * 3600) { taws_enrich(30); $b = taws_bh_scan_finish(); return $b ? ['bahrain' => $b] : []; }
     return taws_pull_extra();
 }
 
@@ -373,19 +373,25 @@ function taws_bh_scan_rows(array $in, string $day, string $url): array
         $ty = (string)($x['type'] ?? ''); if ($ty !== '' && !preg_match('/مناقص|ممارس/u', $ty)) continue; // تجديد أو تمديد أو مزايدة
         $no = trim((string)$x['no']); $v = round((float)$x['bhd'], 3);
         if ($ty === '' || empty($x['client_known']) || empty($x['ok']) || !empty($x['odd']) || $v <= 0 || !preg_match('/\d{2}/', $no) || strlen($no) < 5 || strlen($no) > 26 || mb_strlen((string)$x['title']) < 8 || !preg_match('/\p{L}{3}/u', (string)$x['winner'])) { $held++; continue; }
+        foreach ($rows as $q) if ($q['no'] === $no && $q['client'] === $x['client'] && $q['winner'] !== $x['winner']) { similar_text(mb_strtolower($q['winner']), mb_strtolower($x['winner']), $pc); if ($pc >= 95) { $x['winner'] = $q['winner']; break; } } // الفائز نفسه بحرف قُرئ خطأ
         $e = (int)sprintf('%u', crc32($day . '|' . $no . '|' . $x['client'] . '|' . mb_strtolower($x['winner']))); if (isset($rows[$e])) { $rows[$e]['v'] += $v; continue; }
         $rows[$e] = ['ext' => $e, 'v' => $v, 'country' => 'BH', 'title' => $x['title'], 'client' => $x['client'], 'winner' => $x['winner'], 'sector' => '', 'awarded' => $day, 'published' => $day, 'url' => $url, 'no' => $no];
     }
     return [$rows, $held];
 }
 
+function taws_bh_scan_note(string $day, string $url, int $n, int $held, bool $fail = false): void
+{
+    if ($fail) error_log('bahrain scan failed: ' . $day);
+    save_setting('taws_bh_scan_last', json_encode(['day' => $day, 'url' => $url, 'n' => $n, 'held' => $held, 'fail' => $fail ? 1 : 0, 'at' => time()], JSON_UNESCAPED_SLASHES));
+}
 function taws_bh_scan_dir(): string { return UPLOADS_DIR . '/cache/bh_scan'; }
 /** يبدأ قراءة تقرير مصوّر في الخلفية (نحو دقيقتين)، وتُحفظ النتيجة في التشغيل التالي. false إن لم تكن الأدوات مثبتة */
 function taws_bh_scan_start(string $pdf, string $u, string $day, string $url, int $try = 1): bool
 {
     if (!function_exists('shell_exec') || in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true)) return false;
     if (count(array_filter(explode("\n", (string)@shell_exec('which python3 tesseract pdfimages setsid 2>/dev/null')))) < 4) return false;
-    $d = taws_bh_scan_dir(); if (!is_dir($d) && !@mkdir($d, 0750, true)) return false; foreach (glob($d . '/*') ?: [] as $f) @unlink($f);
+    $d = taws_bh_scan_dir(); if (!is_dir($d) && !@mkdir($d, 0750, true)) return false; foreach (glob($d . '/*') ?: [] as $f) if (strncmp(basename($f), 'done-', 5)) @unlink($f);
     $k = ['clients' => [], 'winners' => []]; foreach (['client' => 'clients', 'winner' => 'winners'] as $c => $n) $k[$n] = db()->query("SELECT DISTINCT $c FROM gcc_awards WHERE src = 'bahrain' AND hidden = 0 AND $c <> '' AND (detail IS NULL OR detail NOT LIKE '%طريقة القراءة%') LIMIT 5000")->fetchAll(PDO::FETCH_COLUMN);
     if (!file_put_contents("$d/r.pdf", $pdf) || !file_put_contents("$d/known.json", json_encode($k, JSON_UNESCAPED_UNICODE))) return false;
     save_setting('taws_bh_scan', json_encode(['u' => $u, 'day' => $day, 'url' => $url, 'at' => time(), 'try' => $try], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
@@ -394,16 +400,17 @@ function taws_bh_scan_start(string $pdf, string $u, string $day, string $url, in
 /** يحفظ نتيجة القراءة إن انتهت. يعيد null إن لم تكن هناك قراءة جارية */
 function taws_bh_scan_finish(): ?array
 {
-    $p = json_decode((string)setting('taws_bh_scan', ''), true); if (!$p) return null; $d = taws_bh_scan_dir(); $o = is_file("$d/out.json") ? json_decode((string)file_get_contents("$d/out.json"), true) : null;
+    $p = json_decode((string)setting('taws_bh_scan', ''), true); if (!$p) return null; $d = taws_bh_scan_dir(); $o = is_file("$d/out.json") ? json_decode((string)file_get_contents("$d/out.json"), true) : null; $fail = false;
     if (!$o) {
         if ($p['at'] > time() - 1800) return ['new' => 0, 'files' => 0, 'left' => 1]; // ما زالت تعمل
         error_log('bahrain scan: ' . mb_substr((string)@file_get_contents("$d/log.txt"), -300)); $pdf = $p['try'] < 2 ? (string)@file_get_contents("$d/r.pdf") : '';
         if ($pdf !== '' && taws_bh_scan_start($pdf, $p['u'], $p['day'], $p['url'], 2)) return ['new' => 0, 'files' => 0, 'left' => 1];
-        $o = ['rows' => []];
+        $fail = true; $o = ['rows' => []];
     }
     [$rows, $held] = taws_bh_scan_rows((array)$o['rows'], $p['day'], $p['url']); $n = taws_bh_save($rows, $p['u'], true);
-    save_setting('taws_bh_scan_last', json_encode(['day' => $p['day'], 'url' => $p['url'], 'n' => count($rows), 'held' => $held, 'at' => time()], JSON_UNESCAPED_SLASHES)); save_setting('taws_bh_scan', '');
-    foreach (glob($d . '/*') ?: [] as $f) if (is_file($f)) @unlink($f); return ['new' => $n, 'files' => 1, 'left' => 0];
+    taws_bh_scan_note($p['day'], $p['url'], count($rows), $held, $fail || !$o['rows']); save_setting('taws_bh_scan', '');
+    if ($o['rows']) @rename("$d/out.json", "$d/done-" . $p['day'] . '.json'); // يبقى ما لم يُقبل للمراجعة
+    foreach (glob($d . '/*') ?: [] as $f) if (is_file($f) && strncmp(basename($f), 'done-', 5)) @unlink($f); return ['new' => $n, 'files' => 1, 'left' => 0];
 }
 
 function taws_bh_tick(int $max = 3, bool $now = false): array
@@ -425,7 +432,10 @@ function taws_bh_tick(int $max = 3, bool $now = false): array
                 $rows[$e] = ['ext' => $e, 'v' => $x['bhd'], 'country' => 'BH', 'title' => $x['title'] !== '' ? $x['title'] : 'منافسة رقم ' . $x['no'], 'client' => $x['client'], 'winner' => $x['winner'], 'sector' => $x['sector'], 'awarded' => $day, 'published' => $day, 'url' => $url, 'no' => $x['no']];
             }
         } catch (Throwable $e) { error_log('bahrain awards: ' . $e->getMessage()); $rows = []; }
-        if (!$rows && taws_bh_scan_start($b, $u, $day, $url)) { $r['left'] = 1; return $r; } // بلا نص: صفحات مصوّرة
+        if (!$rows) { // بلا نص: صفحات مصوّرة
+            if (taws_bh_scan_start($b, $u, $day, $url)) { $r['left'] = 1; return $r; }
+            taws_bh_scan_note($day, $url, 0, 0, true); continue; // لا يُسجَّل مقروءًا، فتُعاد المحاولة غدًا
+        }
         $r['new'] += taws_bh_save($rows, $u);
     }
     $r['left'] = max(0, count($l) - $r['files']); return $r;
