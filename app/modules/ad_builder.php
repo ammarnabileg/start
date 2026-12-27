@@ -346,7 +346,8 @@ function ab_launch_next(Zernio $z, int $wid, int $id, ?float $cap = null): array
         log_activity('ads.builder_step', $id . ' #' . $i . ($i === 0 ? ' ' . $b['name'] . ' ' . ab_main_budget($d) . ' ' . $d['currency'] . '/day ' . $d['adAccountId'] : ''));
         return ['ok' => true, 'step' => $i, 'warn' => $warn, 'finished' => $fin, 'progress' => $pr];
     } catch (Throwable $ex) {
-        $unk = $ex instanceof AbCreatedNoId || ads_unknown($ex) || (int)($ex->status ?? 0) === 409; // 409: الطلب الأول ما زال قيد التنفيذ $msg = $ex instanceof AbCreatedNoId ? $ex->getMessage() : ads_err($ex, true);
+        $unk = $ex instanceof AbCreatedNoId || ads_unknown($ex) || (int)($ex->status ?? 0) === 409; // 409: الطلب الأول ما زال قيد التنفيذ
+        $msg = $ex instanceof AbCreatedNoId ? $ex->getMessage() : ads_err($ex, true);
         $pr['inflight'] = $unk ? $i : null; $pr['errors'][$i] = $msg; if (!$unk) unset($pr['key'][$i]); ab_set_progress($wid, $id, 'failed', $pr);
         return ['ok' => false, 'unknown' => $unk, 'step' => $i, 'error' => $msg, 'progress' => $pr];
     }
