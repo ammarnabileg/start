@@ -286,7 +286,7 @@ function taws_bh_place(array $toks): array
     if ($run) $o[] = [null, null, $run]; $n = count($o); $out = [];
     foreach ($o as &$l) if ($l[0] === null) { usort($l[2], fn($a, $b) => $a[0] <=> $b[0]); $l[2] = trim((string)preg_replace('/\s+/u', ' ', implode('', array_map(fn($c) => $c[1], $l[2])))); } unset($l);
     $sec = '/^(?:الخدمات|والمزايدات|والاستثمار|المواد|والمعدات|المواد والمعدات|الإنشاءات|والاستشارات|الهندسية|النفط|الطيران)$/u'; $typ = '/^(?:مناقصة|ممارسة|مزايدة|تجديد|تمديد|أمر|تغييري|أمر تغييري)$/u'; $skip = '/^(?:عملات أخرى|دينار بحريني|العطاء الفائز|القطاع|الموضوع|النوع|رقم المناقصة|رقم|المناقصة|م المناقصة|#)$|^مجموع الترسيات|^المجموع|البحريني:|^بالدينار|^تقرير/u';
-    $col = fn($t) => $t[0] === null ? '' : ($t[0] > 545 ? 'ser' : ($t[0] >= 460 ? 'no' : ($t[0] >= 405 ? 'typ' : ($t[0] >= 300 ? 'sub' : (preg_match('/^\d{1,2}$|^#$/', $t[2]) ? 'idx' : ($t[0] >= 250 ? 'sec' : ($t[0] >= 125 && !preg_match('/^[\d,]+\.\d+/', $t[2]) ? 'win' : 'amt')))))));
+    $col = fn($t) => $t[0] === null ? '' : ($t[0] > 530 ? 'ser' : ($t[0] >= 460 ? 'no' : ($t[0] >= 405 ? 'typ' : ($t[0] >= 300 ? 'sub' : (preg_match('/^\d{1,2}$|^#$/', $t[2]) ? 'idx' : ($t[0] >= 250 ? 'sec' : ($t[0] >= 125 && !preg_match('/^[\d,]+\.\d+/', $t[2]) ? 'win' : 'amt')))))));
     for ($i = 0; $i < $n; $i++) {
         if ($o[$i][0] !== null) { $out[] = $o[$i]; continue; }
         $t = $o[$i][2]; $r = taws_bh_ar($t); if ($r === '' || preg_match($skip, $r) || preg_match($sec, $r)) continue;
@@ -314,17 +314,17 @@ function taws_bh_rows(array $pages): array
         $lost = 0; foreach ($toks as $t) if ($t[1] < 1 && preg_match('/\p{Arabic}/u', $t[2])) $lost++;
         $toks = taws_bh_place($toks); $ev = [];
         foreach ($toks as $t) {
-            if ($t[0] > 545 && $t[2] === '#') $ev[] = [$t[1], 'h']; elseif ($t[0] > 545 && preg_match('/^\d{1,3}$/', $t[2])) $ev[] = [$t[1], 't']; elseif ($t[0] > 232 && $t[0] < 268 && preg_match('/^\d{1,2}$/', $t[2])) $ev[] = [$t[1], 'w'];
+            if ($t[0] > 530 && $t[2] === '#') $ev[] = [$t[1], 'h']; elseif ($t[0] > 530 && preg_match('/^\d{1,3}$/', $t[2])) $ev[] = [$t[1], 't']; elseif ($t[0] > 232 && $t[0] < 268 && preg_match('/^\d{1,2}$/', $t[2])) $ev[] = [$t[1], 'w'];
         }
         usort($ev, fn($a, $b) => $b[0] <=> $a[0]); $n = count($ev); $low = $n ? $ev[$n - 1][0] : 999;
         foreach ($ev as $i => [$y, $k]) {
             $end = 20; for ($j = $i + 1; $j < $n; $j++) if ($ev[$j][1] === $k || $ev[$j][1] === 'h') { $end = $ev[$j][0] + 5; break; }
             $box = fn(float $x1, float $x2) => array_values(array_filter($toks, fn($t) => $t[0] >= $x1 && $t[0] < $x2 && $t[1] <= $y + 1 && $t[1] > $end));
             if ($k === 'h') {
-                $c = array_values(array_filter($toks, fn($t) => $t[0] > 300 && $t[1] > $y + 10 && $t[1] < $y + 21 && $t[0] < 545));
+                $c = array_values(array_filter($toks, fn($t) => $t[0] > 300 && $t[1] > $y + 10 && $t[1] < $y + 21 && $t[0] < 530));
                 if ($c) $cli = taws_bh_text($c); elseif ($tail !== '') $cli = $tail; $cur = null; $tail = '';
             } elseif ($k === 't') {
-                $tt = taws_bh_text($box(300, 402)); $ty = taws_bh_text($box(405, 460)); $no = str_replace(' ', '', taws_bh_text($box(460, 545)));
+                $tt = taws_bh_text($box(300, 402)); $ty = taws_bh_text($box(405, 460)); $no = str_replace(' ', '', taws_bh_text($box(460, 530)));
                 $cur = ['no' => $no, 'title' => $tt, 'type' => $ty, 'client' => $cli, 'sector' => $lost ? '' : taws_bh_text($box(250, 300))];
             } elseif ($cur) {
                 $am = null; $usd = false; foreach ($toks as $t) if ($t[0] < 156 && abs($t[1] - $y) < 5) { if ($t[2] === 'USD') $usd = true; elseif (preg_match('/^([\d,]+\.\d{1,3})(\*?)$/', $t[2], $m) && (!$am || $m[2])) $am = [(float)str_replace(',', '', $m[1]), $m[2]]; }
@@ -333,7 +333,7 @@ function taws_bh_rows(array $pages): array
                 $rows[] = ['client' => taws_bh_client($cur['client'])] + $cur + ['winner' => $nm, 'bhd' => $am && (!$usd || $am[1]) ? $am[0] : 0.0];
             }
         }
-        $b = array_values(array_filter($toks, fn($t) => $t[0] > 380 && $t[0] < 545 && $t[1] < 80 && $t[1] < $low - 10 && preg_match('/\p{Arabic}/u', $t[2]))); // اسم الجهة في آخر الصفحة وجدولها في التالية
+        $b = array_values(array_filter($toks, fn($t) => $t[0] > 380 && $t[0] < 530 && $t[1] < 80 && $t[1] < $low - 10 && preg_match('/\p{Arabic}/u', $t[2]))); // اسم الجهة في آخر الصفحة وجدولها في التالية
         $tail = $b && count(array_unique(array_map(fn($t) => (int)round($t[1]), $b))) === 1 ? taws_bh_text($b) : '';
     }
     return $rows;
