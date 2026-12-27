@@ -441,6 +441,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
                 </tr>
               </thead>
               <tbody class="divide-y divide-ink-100">
+              <?php $sal = []; if (ads_sales_ok()) try { [$sal] = ads_sales(array_column($campaigns, 'platformCampaignId'), $from, $to); } catch (Throwable $ex) { error_log('ads sales: ' . $ex->getMessage()); } ?>
               <?php foreach ($campaigns as $c):
                 $m = $c['metrics'] ?? [];
                 $cur = $c['currency'] ?? null;
@@ -466,7 +467,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
                   <td class="p-3 text-end"><?= e(ads_num($m['clicks'] ?? 0)) ?></td>
                   <td class="p-3 text-end"><span class="ads-ctr rounded-md px-1.5 py-0.5" data-ctr="<?= (float)($m['ctr'] ?? 0) ?>"><?= e(number_format((float)($m['ctr'] ?? 0), 2)) ?>%</span></td>
                   <td class="p-3 text-end whitespace-nowrap"><?= (float)$m['cpc'] > 0 ? e(ads_money($m['cpc'], $cur)) : '-' ?></td>
-                  <td class="p-3 text-end"><?= e(ads_num(ads_results($m))) ?><?php if (ads_result_kind($m) === 'engagement'): ?><div class="text-[11px] text-ink-500"><?= e(t('تفاعل')) ?></div><?php endif; ?></td>
+                  <td class="p-3 text-end"><?= e(ads_num(ads_results($m))) ?><?php if (ads_result_kind($m) === 'engagement'): ?><div class="text-[11px] text-ink-500"><?= e(t('تفاعل')) ?></div><?php endif; ?><?php if ($sx = $sal[$cid] ?? null): ?><div class="text-xs text-ink-600 whitespace-nowrap"><?= e(t('محفوظون %s · مؤهلون %s · صفقات %s', $sx['n'], $sx['q'], $sx['w'])) ?></div><?php endif; ?></td>
                   <td class="p-3 whitespace-nowrap">
                     <?php if (($st === 'active' || $st === 'pending_review') && can('ads.spend')): ?>
                       <form method="post" data-confirm="<?= e(t('إيقاف هذه الحملة؟')) ?>">
