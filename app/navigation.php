@@ -119,7 +119,7 @@ function nav_items(): array
 {
     $owner = is_ws_owner();
     // القايمة مقسمة على رحلة المنصة: السوق ← المحتوى ← النشر ← التواصل مع العملاء ← النتائج، والإدارة في الآخر
-    $s2 = t('السوق والفرص'); $sC = t('المحتوى'); $s3 = t('النشر والوصول'); $s4 = t('التواصل مع العملاء'); $s6 = t('النتائج');
+    $s2 = t('السوق والفرص'); $sC = t('المحتوى'); $s3 = t('الوصول'); $s4 = t('التواصل مع العملاء'); $s6 = t('النتائج');
     $myWa = false; $uidN = (int)(current_user()['id'] ?? 0); if ($uidN && function_exists('uc_wa_ready') && uc_wa_ready() && (string)setting('uc_wa_num_' . $uidN, '') !== '') $myWa = true;
     $items = [
         ['key' => 'dashboard', 'label' => t('الرئيسية'), 'section' => ''],
@@ -135,13 +135,13 @@ function nav_items(): array
         ['key' => 'forms', 'label' => t('النماذج'), 'section' => $s2, 'module' => 'crm'],
         ['key' => 'crm_reports', 'label' => t('تقارير المبيعات'), 'section' => $s2, 'module' => 'crm'],
         // استوديو المحتوى
+        ['key' => 'compose', 'module' => 'publishing', 'label' => t('منشور جديد'), 'section' => $sC],
         ['key' => 'content_plan', 'module' => 'studio', 'label' => t('إنشاء المحتوى'), 'section' => $sC],
         ['key' => 'content_bank', 'module' => 'studio', 'label' => t('مخزون المحتوى'), 'section' => $sC],
-        ['key' => 'designer', 'module' => 'studio', 'label' => t('المصمم'), 'section' => $sC],
-        ['key' => 'compose', 'module' => 'publishing', 'label' => t('منشور جديد'), 'section' => $s3],
-        ['key' => 'posts', 'module' => 'publishing', 'label' => t('المنشورات'), 'section' => $s3,
+        ['key' => 'posts', 'module' => 'publishing', 'label' => t('المنشورات'), 'section' => $sC,
             // التقويم مش صفحة لوحده: هو طريقة عرض جوه «المنشورات». والموافقات وسجل النشر بيتفتحوا نافذة منبثقة من جوه الصفحة
             'also' => ['post_edit', 'queue', 'bulk', 'calendar', 'approvals', 'post_log']],
+        ['key' => 'designer', 'module' => 'studio', 'label' => t('المصمم'), 'section' => $sC],
         // الإعلانات: بندين رئيسيين من غير قائمة منسدلة. منشئ الحملات والحملة السريعة جوه «الحملات الإعلانية»
         ['key' => 'ad_builder', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ads', 'ad_campaign', 'ad_create', 'leads']],
         ['key' => 'ad_audiences', 'label' => t('الجماهير'), 'section' => $s3, 'module' => 'ads'],
