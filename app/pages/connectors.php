@@ -28,16 +28,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', t('هذا الاتصال يعدّله مالك الشركة فقط.'));
         redirect(url('connectors') . '#' . $provider);
     }
+    $aj = $action === 'save' && !empty($_POST['ajax']); // الربط من النافذة: النتيجة تظهر داخلها بلا إعادة تحميل
+    $jx = function (array $a) { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
+    $bad = function (string $m) use ($aj, $jx, $provider) { if ($aj) $jx(['ok' => false, 'error' => $m]); flash('error', $m); redirect(url('connectors') . '#' . $provider); };
     $existing = null;
     foreach (connections($provider, null, true) as $c) {
         if ((int)$c['id'] === $cid) $existing = $c;
     }
 
     $znDrop = function (int $id) { save_setting('zn_det_' . $id, ''); };
-    if ($cid && !$existing) { flash('error', t('هذا الاتصال حُذف أو لم يعد متاحًا. حدّث الصفحة.')); redirect(url('connectors') . '#' . $provider); }
-    if ($action === 'save' && !ai_lock('conn_' . $provider, $wid, 15)) { flash('error', t('يُحفظ اتصال آخر الآن. أعد المحاولة بعد لحظات.')); redirect(url('connectors') . '#' . $provider); }
+    if ($cid && !$existing) { $bad(t('هذا الاتصال حُذف أو لم يعد متاحًا. حدّث الصفحة.')); }
+    if ($action === 'save' && !ai_lock('conn_' . $provider, $wid, 15)) { $bad(t('يُحفظ اتصال آخر الآن. أعد المحاولة بعد لحظات.')); }
     if ($action === 'save') $GLOBALS['conn_cache_drop'] = true; // بعد القفل: نرى ما حفظه الطلب السابق
-    if ($action === 'save' && !$existing && !empty($def['single']) && connections($provider, null, true)) { flash('error', t('هذا التكامل يقبل اتصالًا واحدًا فقط. عدّل الاتصال الموجود.')); redirect(url('connectors') . '#' . $provider); }
+    if ($action === 'save' && !$existing && !empty($def['single']) && connections($provider, null, true)) { $bad(t('هذا التكامل يقبل اتصالًا واحدًا فقط. عدّل الاتصال الموجود.')); }
     if ($action === 'save') {
         $label = trim((string)($_POST['label'] ?? ''));
         $creds = [];
@@ -48,8 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if (($f['type'] ?? '') === 'select' && !isset($f['options'][$v])) $v = (string)($f['default'] ?? array_key_first($f['options']));
             if ($v === '' && empty($f['optional'])) {
-                flash('error', t('اكتب %s.', $f['label']));
-                redirect(url('connectors') . '#' . $provider);
+                $bad(t('اكتب %s.', $f['label']));
             }
             $creds[$f['key']] = $v;
         }
@@ -57,8 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($creds as $v) if (strlen((string)$v) >= 12 && $label !== '' && strpos($label, (string)$v) !== false) $label = (string)$def['name'];
         foreach (connections($provider, null, true) as $c) {
             if ((int)$c['id'] !== $cid && $c['credentials'] == $creds) {
-                flash('error', t('هذا المفتاح مضاف بالفعل باسم «%s».', $c['label']));
-                redirect(url('connectors') . '#' . $provider);
+                $bad(t('هذا المفتاح مضاف بالفعل باسم «%s».', $c['label']));
             }
         }
         $models = null;
@@ -70,11 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $info = (string)$def['test']($creds);
             }
         } catch (Throwable $ex) {
-            flash('error', t('لم يقبل %s بيانات الربط، ولم يُحفظ شيء: %s', $def['name'], connector_err_clean($ex->getMessage(), $creds)));
-            redirect(url('connectors') . '#' . $provider);
+            $bad(t('لم يقبل %s بيانات الربط، ولم يُحفظ شيء: %s', $def['name'], connector_err_clean($ex->getMessage(), $creds)));
         }
         // إعدادات الاتصال كما هي الآن في القاعدة: الاختبار قد يستغرق ثواني غيّر خلالها عضو آخر شيئًا
-        if ($existing) { $fq = $pdo->prepare('SELECT settings FROM connectors WHERE id = ? AND workspace_id = ?'); $fq->execute([(int)$existing['id'], $wid]); $fr = $fq->fetchColumn(); if ($fr === false) { flash('error', t('هذا الاتصال حُذف أو لم يعد متاحًا. حدّث الصفحة.')); redirect(url('connectors') . '#' . $provider); } $existing['settings'] = json_decode((string)$fr, true) ?: []; }
+        if ($existing) { $fq = $pdo->prepare('SELECT settings FROM connectors WHERE id = ? AND workspace_id = ?'); $fq->execute([(int)$existing['id'], $wid]); $fr = $fq->fetchColumn(); if ($fr === false) { $bad(t('هذا الاتصال حُذف أو لم يعد متاحًا. حدّث الصفحة.')); } $existing['settings'] = json_decode((string)$fr, true) ?: []; }
         $same = $existing && $existing['credentials'] == $creds;
         $settings = $same ? $existing['settings'] : array_intersect_key((array)($existing['settings'] ?? []), array_flip(['primary', 'disabled', 'tier', 'profile_id', 'or_model', 'model', 'hook_token'])); // المفاتيح تغيّرت: تُجلب الموديلات من جديد ويبقى غيرها
         unset($settings['last_error']);
@@ -85,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $nid = save_connector($pdo, $wid, $provider, $creds, $settings, $info, $label !== '' ? mb_substr($label, 0, 120) : ($existing ? null : $def['name']), $existing ? (int)$existing['id'] : null);
         $znDrop($nid); log_activity('connector.save', $provider . ' ' . $label);
+        if ($aj) $jx(['ok' => true, 'info' => $info, 'edit' => (bool)$existing]);
         flash('success', $existing ? t('حُفظ الاتصال.') : t('أُضيف الاتصال وهو يعمل.'));
     }
 
@@ -359,7 +360,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
       <div class="p-5 border-b border-ink-200 flex items-start gap-3.5">
         <?= connector_logo($def) ?>
         <div class="flex-1 min-w-0">
-          <h3 id="dh-<?= e($key) ?>" class="font-semibold text-lg text-ink-900"><?= e($def['name']) ?></h3>
+          <div class="cnd-hd"><h3 id="dh-<?= e($key) ?>" class="font-semibold text-lg text-ink-900"><?= e($def['name']) ?></h3><span class="cnx-s <?= $stOf[$key] ?>"><?= e($stL[$stOf[$key]]) ?></span></div>
           <p class="text-sm text-ink-500"><?= e($def['description']) ?></p>
         </div>
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -487,14 +488,15 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <?php if ($locked): ?><p class="text-xs text-ink-500"><?= e(t('هذا الاتصال يعدّله مالك الشركة فقط.')) ?></p><?php else: ?>
             <details class="group/d">
               <summary class="text-sm link cursor-pointer inline-flex items-center gap-1"><svg class="w-3.5 h-3.5 transition group-open/d:rotate-90 rtl:rotate-180 rtl:group-open/d:rotate-90" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><?= e(t('تعديل الاسم أو المفتاح')) ?></summary>
-              <form method="post" class="mt-3 space-y-3" autocomplete="off" data-fx-reload>
+              <form method="post" class="mt-3 space-y-3" autocomplete="off" data-no-ajax data-cn-save>
                 <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="save">
                 <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?></span>
                   <input name="label" class="input" value="<?= e($c['label']) ?>" maxlength="120"></label>
                 <?php foreach ($def['fields'] as $f): ?>
                   <label class="block"><span class="label"><?= e($f['label']) ?></span><?= connector_field($f, $c, false) ?></label>
                 <?php endforeach; ?>
-                <button class="btn-ghost"><?= e(t('حفظ')) ?></button>
+                <div class="cnd-msg" data-msg role="alert" hidden></div>
+                <button class="btn-primary"><?= e(t('اختبار وحفظ')) ?></button>
               </form>
             </details>
             <?php endif; ?>
@@ -504,32 +506,33 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         <?php if ($locked && !$conns): ?>
           <div class="rounded-2xl border border-dashed border-ink-300 p-5 text-sm text-ink-500"><?= e(t('هذا الاتصال يعدّله مالك الشركة فقط.')) ?></div>
         <?php elseif (!$locked && (empty($def['single']) || !$conns)): ?>
-          <form method="post" autocomplete="off" data-fx-reload class="rounded-2xl border border-dashed border-ink-300 p-5 space-y-3 border-dashed">
+          <?php $req = array_filter($def['fields'], function ($f) { return empty($f['optional']); }); $opt = array_filter($def['fields'], function ($f) { return !empty($f['optional']); }); $gds = isset($def['guide']['title']) ? [$def['guide']] : ($def['guide'] ?? []); $fid = 'cnf-' . $key; ?>
+          <?php if ($conns): ?><details class="cnd-add"><summary><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('ربط حساب آخر')) ?></summary><?php endif; ?>
+          <form method="post" id="<?= e($fid) ?>" autocomplete="off" data-no-ajax data-cn-save class="cnd-form" novalidate>
             <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="action" value="save">
-            <?php if (!empty($def['pool_note'])): ?><p class="text-xs leading-6 text-ink-500"><?= e($def['pool_note']) ?></p><?php endif; ?>
-            <b class="text-ink-900"><?= $conns ? e(!empty($def['pool_note']) ? t('ربط حساب آخر') : t('اتصال جديد')) : e(t('ربط %s', $def['name'])) ?></b>
-            <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?> <span class="text-ink-400 font-normal"><?= e(t('(اختياري)')) ?></span></span>
-              <input name="label" class="input" maxlength="120" placeholder="<?= e(t('مثال: الحساب الرئيسي')) ?>"></label>
-            <div class="<?= count($def['fields']) > 2 ? 'grid sm:grid-cols-2 gap-3' : 'space-y-3' ?>">
-            <?php foreach ($def['fields'] as $f): ?>
-              <label class="block"><span class="label"><?= e($f['label']) ?><?= !empty($f['optional']) ? ' <span class="text-ink-400 font-normal">' . e(t('(اختياري)')) . '</span>' : '' ?></span><?= connector_field($f, null, true) ?></label>
-            <?php endforeach; ?>
-            </div>
-            <p class="text-xs text-ink-400"><?= e($def['help']) ?></p>
-            <?php foreach ((isset($def['guide']['title']) ? [$def['guide']] : ($def['guide'] ?? [])) as $gd): ?>
-            <details class="cn-guide"<?= !empty($gd['open']) ? ' open' : '' ?>>
-              <summary><?= e($gd['title']) ?></summary>
-              <ol>
-              <?php foreach ($gd['steps'] as $st): ?><li><?= $st ?></li><?php endforeach; ?>
-              </ol>
-            </details>
-            <?php endforeach; ?>
-            <button class="btn-primary w-full"><?= e(t('اختبار وربط')) ?></button>
+            <?php if ($conns && !empty($def['pool_note'])): ?><p class="cnd-note"><?= e($def['pool_note']) ?></p><?php endif; ?>
+            <ol class="cnd-steps">
+              <li><b><?= e($def['docs'] ? t('احصل على المفتاح') : t('جهّز بيانات الربط')) ?></b><p><?= e($def['help']) ?></p>
+                <?php if ($def['docs']): ?><a class="btn-ghost" href="<?= e($def['docs']) ?>" target="_blank" rel="noopener"><?= e(t('فتح صفحة %s', $def['name'])) ?> <span aria-hidden="true">↗</span></a><?php endif; ?>
+                <?php foreach ($gds as $gd): ?><details class="cn-guide"<?= !empty($gd['open']) ? ' open' : '' ?>><summary><?= e($gd['title']) ?></summary><ol><?php foreach ($gd['steps'] as $st): ?><li><?= $st ?></li><?php endforeach; ?></ol></details><?php endforeach; ?></li>
+              <li><b><?= e(count($req) > 1 ? t('أدخل البيانات') : t('الصق المفتاح هنا')) ?></b>
+                <?php if ($key === 'smtp'): ?><div class="cnd-ps" role="group" aria-label="<?= e(t('مزوّد البريد')) ?>"><?php foreach ([['Gmail', 'smtp.gmail.com', 465, 'ssl'], ['Microsoft 365', 'smtp.office365.com', 587, 'tls'], ['Zoho', 'smtp.zoho.com', 465, 'ssl'], [t('استضافة أخرى'), '', 465, 'ssl']] as [$pl, $ph, $pp, $ps]): ?><button type="button" aria-pressed="false" data-ps="<?= e(json_encode(['host' => $ph, 'port' => $pp, 'secure' => $ps])) ?>"><?= e($pl) ?></button><?php endforeach; ?></div><?php endif; ?>
+                <?php foreach ($req as $f): ?><label class="block"><span class="label"><?= e($f['label']) ?></span><?= connector_field($f, null, true) ?></label><?php endforeach; ?>
+                <div class="cnd-hint" data-hint role="status" hidden></div>
+                <details class="cnd-opt"><summary><?= e(t('خيارات إضافية')) ?></summary>
+                  <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?></span><input name="label" class="input" maxlength="120" placeholder="<?= e(t('مثال: الحساب الرئيسي')) ?>"></label>
+                  <?php foreach ($opt as $f): ?><label class="block"><span class="label"><?= e($f['label']) ?></span><?= connector_field($f, null, true) ?></label><?php endforeach; ?></details></li>
+              <li><b><?= e(t('اختبر واربط')) ?></b><p><?= e(t('نجرّب الاتصال أولًا، ولا يُحفظ شيء إن لم ينجح.')) ?></p>
+                <div class="cnd-msg" data-msg role="alert" hidden></div>
+                <button class="btn-primary"><?= e(t('اختبار وربط')) ?></button>
+                <small class="cnd-safe"><?= ui_icon('lock', 'w-3.5 h-3.5') ?><?= e(t('تُحفظ المفاتيح مشفّرة ولا تظهر لأحد بعد الحفظ.')) ?></small></li>
+            </ol>
           </form>
+          <?php if ($conns): ?></details><?php endif; ?>
         <?php endif; ?>
       </div>
-      <?php if ($def['docs']): ?>
-      <div class="p-4 border-t border-ink-200 text-sm"><a href="<?= e($def['docs']) ?>" target="_blank" rel="noopener" class="link inline-flex items-center gap-1.5"><?= e(t('احصل على المفتاح')) ?><svg class="w-3.5 h-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5"/></svg></a></div>
+      <?php if ($def['docs'] && $conns): ?>
+      <div class="p-4 border-t border-ink-200 text-sm"><a href="<?= e($def['docs']) ?>" target="_blank" rel="noopener" class="link inline-flex items-center gap-1.5"><?= e(t('إدارة المفاتيح لدى %s', $def['name'])) ?><svg class="w-3.5 h-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5"/></svg></a></div>
       <?php endif; ?>
     </aside>
     <?php endforeach; ?>
@@ -564,12 +567,13 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         cur = d; d.inert = false; d.classList.remove('translate-x-full', 'rtl:-translate-x-full'); d.classList.add('shadow-2xl');
         ov.classList.remove('opacity-0', 'pointer-events-none'); document.body.style.overflow = 'hidden';
         if (push !== false) history.replaceState(null, '', '#' + key);
-        setTimeout(function () { var f = d.querySelector('form.border-dashed input:not([type=hidden])') || d.querySelector('[data-close]'); f && f.focus({ preventScroll: true }); }, 260);
+        setTimeout(function () { var f = [].filter.call(d.querySelectorAll('.cnd-form input:not([type=hidden])'), function (x) { return x.offsetParent && window.innerWidth > 640 && !d.querySelector('.cnd-add'); })[0] || d.querySelector('[data-close]'); f && f.focus({ preventScroll: true }); }, 260);
       }
       function close(keepHash) {
         if (!cur) return; cur.inert = true; if (!keepHash && back && back.isConnected) back.focus({ preventScroll: true }); cur.classList.add('translate-x-full', 'rtl:-translate-x-full'); cur.classList.remove('shadow-2xl'); cur = null;
         ov.classList.add('opacity-0', 'pointer-events-none'); document.body.style.overflow = '';
         if (!keepHash) history.replaceState(null, '', location.pathname + location.search);
+        if (dirtyClose) location.reload(); // رُبطت خدمة: تُحدَّث القائمة
       }
       document.getElementById('intg').addEventListener('click', function (e) { var b = e.target.closest('[data-open]'); if (b) open(b.dataset.open); });
       ov.addEventListener('click', function () { close(); });
@@ -582,8 +586,34 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
       document.querySelectorAll('[data-reveal]').forEach(function (b) { b.addEventListener('click', function () {
         var i = b.parentNode.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; b.setAttribute('aria-pressed', String(i.type === 'text')); b.classList.toggle('text-brand-600'); }); });
       // زرار الحفظ: حالة انتظار عشان الاختبار بياخد ثواني
-      document.querySelectorAll('.intg-drawer form').forEach(function (f) { f.addEventListener('submit', function () {
+      document.querySelectorAll('.intg-drawer form').forEach(function (f) { if (f.hasAttribute('data-cn-save')) return; f.addEventListener('submit', function () {
         var b = f.querySelector('button:not([type=button])'); if (b && b.hasAttribute('data-switch')) { b.classList.toggle('bg-lime-500'); b.classList.toggle('bg-ink-300'); var k = b.id === 'ai-auto' ? '6' : '5'; b.firstElementChild.classList.toggle('translate-x-' + k); b.firstElementChild.classList.toggle('rtl:-translate-x-' + k); return; } if (b && b.name === 'mode') return; if (b && !b.disabled) { setTimeout(function () { b.disabled = true; b.innerHTML = '<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/><path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>' + (window.T ? T.working : ''); }, 0); } }); });
+      /* ---------- الربط داخل النافذة ---------- */
+      var D = <?= json_encode(['names' => array_map(function ($d) { return $d['name']; }, $registry), 'uses' => array_map(function ($d) { return $d['uses'] ?? []; }, $registry), 'con' => t('متصل'), 'req' => t('هذه الخانة مطلوبة.'), 'ing' => t('جارٍ اختبار الاتصال…'), 'bad' => t('لم يكتمل الربط'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'ok' => t('تم ربط %s'), 'saved' => t('حُفظ الاتصال.'), 'now' => t('يعمل الآن:'), 'done' => t('تم'), 'other' => t('هذا يبدو مفتاح %s.'), 'go' => t('افتح %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var es = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, dirtyClose = false;
+      var PF = [['anthropic', /^sk-ant-/], ['openrouter', /^sk-or-/], ['gemini', /^AIza/], ['zernio', /^sk_/], ['openai', /^sk-/]];
+      document.querySelectorAll('[data-cn-save]').forEach(function (f) {
+        var pv = f.elements.provider.value, msg = f.querySelector('[data-msg]'), hint = f.querySelector('[data-hint]'), btn = f.querySelector('button.btn-primary'), key = f.elements['f[api_key]'], txt = btn.textContent;
+        function say(k, h) { msg.hidden = !k; msg.className = 'cnd-msg ' + (k || ''); msg.innerHTML = h || ''; }
+        f.addEventListener('input', function (e) { var x = e.target; if (x.removeAttribute) { x.removeAttribute('aria-invalid'); var m = x.closest('label') && x.closest('label').querySelector('.cnd-req'); if (m) m.remove(); } if (msg.className.indexOf('bad') > -1) say();
+          if (key && hint && x === key) { var v = key.value.trim(), h = PF.filter(function (q) { return q[1].test(v); })[0], other = h && h[0] !== pv && D.names[h[0]] && PF.some(function (q) { return q[0] === pv; }); hint.hidden = !other; hint.innerHTML = other ? es(D.other.replace('%s', D.names[h[0]])) + ' <button type="button" data-swap="' + h[0] + '">' + es(D.go.replace('%s', D.names[h[0]])) + '</button>' : ''; } });
+        f.addEventListener('click', function (e) {
+          var sw = e.target.closest('[data-swap]'); if (sw) { var t = document.querySelector('#cnf-' + sw.dataset.swap), v = key.value; key.value = ''; hint.hidden = true; open(sw.dataset.swap); if (t && t.elements['f[api_key]']) { var ad = t.closest('.cnd-add'); if (ad) ad.open = true; t.elements['f[api_key]'].value = v; } return; }
+          var ps = e.target.closest('[data-ps]'); if (ps) { var o = JSON.parse(ps.dataset.ps); f.querySelectorAll('[data-ps]').forEach(function (x) { x.classList.toggle('on', x === ps); x.setAttribute('aria-pressed', String(x === ps)); }); Object.keys(o).forEach(function (k) { f.elements['f[' + k + ']'].value = o[k]; }); f.elements[o.host ? 'f[user]' : 'f[host]'].focus(); } });
+        f.addEventListener('submit', function (e) { e.preventDefault(); if (btn.disabled) return; say();
+          var miss = [].filter.call(f.querySelectorAll('[required]'), function (x) { return !x.value.trim(); }); f.querySelectorAll('.cnd-req').forEach(function (x) { x.remove(); });
+          if (miss.length) { miss.forEach(function (x) { x.setAttribute('aria-invalid', 'true'); x.closest('label').insertAdjacentHTML('beforeend', '<span class="cnd-req">' + es(D.req) + '</span>'); }); miss[0].focus(); return; }
+          var fd = new FormData(f); fd.append('ajax', '1'); btn.disabled = true; btn.innerHTML = '<i class="ucm-spin"></i> ' + es(D.ing);
+          var back = function (m) { btn.disabled = false; btn.textContent = txt; say('bad', '<b>' + es(D.bad) + '</b><span><bdi>' + es(m) + '</bdi></span>'); msg.scrollIntoView({ block: 'nearest' }); };
+          fetch(location.href.split('#')[0], { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+            if (!j.ok) return back(j.error || D.net); dirtyClose = true; var f0 = f.closest('.intg-drawer'); btn.disabled = false; btn.textContent = txt;
+            var bd = f.closest('.intg-drawer').querySelector('.overflow-y-auto'), u = D.uses[pv] || [];
+            bd.innerHTML = '<div class="cnd-ok" role="status" tabindex="-1"><i><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><h4>' + es(j.edit ? D.saved : D.ok.replace('%s', D.names[pv])) + '</h4>' + (j.info ? '<p><bdi>' + es(j.info) + '</bdi></p>' : '') + (!j.edit && u.length ? '<div class="cnx-uses"><b>' + es(D.now) + '</b><ul>' + u.map(function (x) { return '<li>✓ ' + es(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<button type="button" class="btn-primary" data-fin>' + es(D.done) + '</button></div>';
+            var hs = f0.querySelector('.cnd-hd .cnx-s'); if (hs && !j.edit) { hs.className = 'cnx-s ok'; hs.textContent = D.con; }
+            bd.scrollTop = 0; bd.querySelector('[data-fin]').addEventListener('click', function () { close(); }); bd.firstChild.focus({ preventScroll: true });
+          }).catch(function () { back(D.net); }); });
+      });
+
       if (location.hash.length > 1) open(decodeURIComponent(location.hash.slice(1)), false);
       window.addEventListener('hashchange', function () { if (location.hash.length > 1) open(location.hash.slice(1), false); });
     })();
