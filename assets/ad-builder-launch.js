@@ -26,7 +26,7 @@
       }).join('') + '</ol>'
       + (skipped ? '<p class="text-[11px] text-amber-800 bg-amber-50 rounded-lg p-2">' + esc(fmt(L.skipped, skipped)) + '</p>' : '')
       + '<p class="text-[11px] text-ink-500">' + esc(L.pausedNote) + '</p>';
-    if (fin) h += '<p role="status" class="text-sm text-lime-800 bg-lime-50 rounded-lg p-3">' + esc(L.done) + ' <a class="link" href="' + esc(A.campaignsUrl) + '">' + esc(L.openCamps) + '</a></p>';
+    if (fin) h += '<p role="status" class="text-sm text-lime-800 bg-lime-50 rounded-lg p-3">' + esc(L.done) + ' <a class="link" href="' + esc(prog.ids && prog.ids.campaign && A.campUrl ? A.campUrl.replace('__ID__', encodeURIComponent(prog.ids.campaign)) : A.campaignsUrl) + '">' + esc(L.openCamps) + '</a></p>';
     else if (!A.canSpend) h += '<p class="text-xs text-ink-500">' + esc(L.noPerm) + '</p>';
     else {
       if (prog.inflight !== null && prog.inflight !== undefined) h += '<div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">' + esc(L.unknown) + ' <button type="button" id="ab-inflight" class="underline font-semibold">' + esc(L.markRetry) + '</button></div>';

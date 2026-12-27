@@ -919,11 +919,12 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
         if ($validate) $o['validateOnly'] = true;
         return $o;
     }
+    $own = !in_array($p, ['meta', 'google', 'reddit'], true); // هذه الثلاث تقبل اسم الحملة والمجموعة صراحة، وغيرها يشتق الأسماء من name وحده
     if ($step['k'] === 'ad') {
         $o = $base + ['adSetId' => (string)($ids['sets'][$step['si']] ?? ''), 'adStatus' => 'PAUSED', 'adName' => trim((string)($st['ads'][$step['ai']]['name'] ?? '')) ?: ($st['name'] ?: $c['name']) . ' - ' . t('إعلان %s', $step['ai'] + 1)] + ab_creative($st['ads'][$step['ai']], $C, $c['goal'], $p);
         if ($c['goal'] === 'catalog_sales') $o['promotedObject'] = ['productSetId' => (string)($c['productSetId'] ?? '')];
         if ($kind === 'smart') { $o += ['smartPlus' => true, 'status' => 'PAUSED']; unset($o['adStatus']); }
-        unset($o['name']); return $o;
+        unset($o['name']); if ($own) $o['name'] = $o['adName']; return $o;
     }
     $setName = trim((string)$st['name']) ?: ($c['name'] . ' - ' . ($step['si'] + 1));
     $o = $base + ['goal' => ab_goal((string)$c['goal'], (string)($c['event'] ?? ''), $p), 'adSetName' => $setName, 'status' => 'PAUSED', 'campaignStatus' => 'PAUSED', 'adSetStatus' => 'PAUSED', 'adStatus' => 'PAUSED', 'targeting' => ab_targeting($st['targeting'], $p)] + ab_delivery($st['targeting'], $p) + $dates;
@@ -938,6 +939,7 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
     if ($p === 'meta' && trim((string)($c['beneficiary'] ?? '')) !== '' && ab_eu($st['targeting'])) $o += ['dsaBeneficiary' => trim((string)$c['beneficiary']), 'dsaPayor' => trim((string)$c['beneficiary'])];
     if (!empty($ids['campaign']) && !$validate) $o['existingCampaignId'] = (string)$ids['campaign'];
     else $o['campaignName'] = $C['campaignsEndpoint'] || $p === 'google' ? (string)$c['name'] : (count($d['adSets']) > 1 ? $c['name'] . ' - ' . $setName : (string)$c['name']);
+    if ($own && !isset($o['name'])) $o['name'] = $o['campaignName'] ?? $setName;
     // Google: الميزانية للحملة كلها، تُرسل مع أول مجموعة وترثها البقية
     if ($p === 'google' && !empty($o['existingCampaignId'])) unset($o['campaignStatus'], $o['startDate'], $o['endDate']);
     elseif ($p === 'google') $o += ['budgetAmount' => array_sum(array_map(function ($x) use ($amt) { return $amt($x['budget']['amount']); }, $d['adSets'])), 'budgetType' => 'daily'] + $bid();
