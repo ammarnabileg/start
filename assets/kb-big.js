@@ -10,15 +10,19 @@
   var ZIPJS = 'https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.7.52/index.min.js';
   var K = function () { return window.extractKit; };
   function csrf() { var m = document.querySelector('meta[name=csrf-token]'); return m ? m.content : ''; }
+  function hard(m) { var e = new Error(m || (window.KB && KB.bigFail) || 'error'); e.kb = true; return e; } // خطأ نهائي برسالة من الخادم
   function post(d) {
     var fd = new FormData(); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); }); fd.append('_csrf', csrf());
-    return fetch(location.pathname + '?p=knowledge', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
-      .then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); });
+    return fetch(location.pathname + '?p=knowledge', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) {
+      if (r.ok) return r.text().then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); });
+      // رفض من الخادم (صلاحية، جلسة منتهية، حجم): إعادة المحاولة لن تغيّره، فلا ندور إلى ما لا نهاية
+      if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) return r.json().catch(function () { return {}; }).then(function (j) { throw hard(j.error || (r.status === 419 && window.KB && KB.expired) || ''); });
+      throw new Error('http ' + r.status); });
   }
   // إعادة المحاولة لحد ما النت يرجع (بتأخير متزايد لحد دقيقة)
   function postRetry(d, onWait) {
     var n = 0;
-    return (function go() { return post(d).catch(function (e) { n++; if (onWait) onWait(n); return new Promise(function (r) { setTimeout(r, Math.min(60000, 1000 * Math.pow(2, Math.min(n, 6)))); }).then(go); }); })();
+    return (function go() { return post(d).catch(function (e) { if (e && e.kb) throw e; n++; if (onWait) onWait(n); return new Promise(function (r) { setTimeout(r, Math.min(60000, 1000 * Math.pow(2, Math.min(n, 6)))); }).then(go); }); })();
   }
   function decode(s) { var t = document.createElement('textarea'); t.innerHTML = s; return t.value; }
   function kind(file) {
@@ -120,15 +124,15 @@
       var open = k === 'pdf' ? openPdf(file) : k === 'text' ? openText(file) : k === 'img' ? Promise.resolve({ total: 1, unit: function () { opt.stage('ocr'); used.ocr = true; return ocrBlob(file); } }) : openZip(file, k);
       return open.then(function (src) {
         return postRetry({ action: 'kb_big_start', name: file.name, mime: file.type || '', size: file.size, fp: fp, total: src.total }).then(function (s) {
-          if (!s.ok) throw new Error(s.error || 'start');
+          if (!s.ok) throw hard(s.error);
           chars = s.chars || 0; var id = s.id, buf = '', from = s.done + 1, i = s.done + 1;
           var tell = function () { if (o.onProgress) o.onProgress({ done: i - 1, total: src.total, chars: chars + buf.length, stage: stage, resumed: s.resumed }); };
           var flush = function (to) { if (to < from) return Promise.resolve(); var d = { action: 'kb_big_append', id: id, from: from, to: to, text: buf };
-            return postRetry(d, function () { if (o.onProgress) o.onProgress({ done: i - 1, total: src.total, chars: chars + buf.length, stage: 'offline' }); }).then(function (r) { if (r.ok) chars = r.chars; buf = ''; from = to + 1; }); };
+            return postRetry(d, function () { if (o.onProgress) o.onProgress({ done: i - 1, total: src.total, chars: chars + buf.length, stage: 'offline' }); }).then(function (r) { if (!r.ok) throw hard(r.error); chars = r.chars; buf = ''; from = to + 1; }); };
           tell();
           return (function next() {
-            if (i > src.total) return flush(src.total).then(function () { if (src.close) src.close(); return postRetry({ action: 'kb_big_finish', id: id, method: k === 'pdf' ? (used.ocr ? 'pdfjs+ocr' : 'pdfjs') : k === 'img' ? 'ocr' : k + (used.ocr ? '+ocr' : '') }); })
-              .then(function () { return { id: id, chars: chars, method: k }; });
+            if (i > src.total) return flush(src.total).then(function () { if (src.close) src.close(); return postRetry({ action: 'kb_big_finish', id: id, replace: o.replace || 0, method: k === 'pdf' ? (used.ocr ? 'pdfjs+ocr' : 'pdfjs') : k === 'img' ? 'ocr' : k + (used.ocr ? '+ocr' : '') }); })
+              .then(function (r) { if (!r.ok) throw hard(r.error); return { id: r.id || id, chars: chars, method: k }; });
             stage = 'read';
             return Promise.resolve(src.unit(i, opt)).catch(function () { return ''; }).then(function (t) {
               t = K().clean(t || ''); if (t) buf += (buf ? '\n\n' : '') + t; i++; tell();

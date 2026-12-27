@@ -772,7 +772,9 @@ function ps_seasons(string $from, string $to): array
 function ws_approvers(): array
 {
     $out = [];
-    foreach (crm_members() as $m) { $r = (string)($m['role'] ?? ''); if ($r === 'owner' || (function_exists('role_permissions') && in_array('posts.manage', role_permissions($r), true))) $out[] = (int)$m['id']; }
+    // من أعضاء الشركة كلهم: مدير النشر قد لا يملك قسم العملاء
+    $st = db()->prepare("SELECT user_id, role FROM workspace_users WHERE workspace_id = ? AND status = 'active' ORDER BY user_id"); $st->execute([(int)ws('id')]);
+    foreach ($st->fetchAll() as $m) if ($m['role'] === 'owner' || in_array('posts.manage', role_permissions((string)$m['role']), true)) $out[] = (int)$m['user_id'];
     return $out;
 }
 /** #1 قوالب منشورات جاهزة حسب المجال؛ [ ] = خانة تتملي */
@@ -881,11 +883,11 @@ function crm_notifs_unseen(int $wid, int $uid): int
 /** إشعارات النظام (الفريق والإعدادات): تظهر في الجرس لكل عضو ولو كان قسم العملاء متوقفًا أو بلا صلاحية */
 function sys_notifs_unseen(int $wid, int $uid): int
 {
-    try { $st = db()->prepare("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind IN ('team','settings')"); $st->execute([$wid, $uid]); return (int)$st->fetchColumn(); } catch (Throwable $e) { return 0; }
+    try { $st = db()->prepare("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind IN ('team','settings','approval')"); $st->execute([$wid, $uid]); return (int)$st->fetchColumn(); } catch (Throwable $e) { return 0; }
 }
 function sys_notifs(int $uid, int $limit = 15): array
 {
-    try { $st = db()->prepare("SELECT id, kind, body, seen, created_at FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings') ORDER BY id DESC LIMIT " . (int)$limit); $st->execute([(int)ws('id'), $uid]); return $st->fetchAll(); } catch (Throwable $e) { return []; }
+    try { $st = db()->prepare("SELECT id, kind, body, seen, created_at FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval') ORDER BY id DESC LIMIT " . (int)$limit); $st->execute([(int)ws('id'), $uid]); return $st->fetchAll(); } catch (Throwable $e) { return []; }
 }
 function crm_notifs(int $uid, int $limit = 30): array
 {

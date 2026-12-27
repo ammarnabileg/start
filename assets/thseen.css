@@ -2488,7 +2488,7 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .kb-head>.flex-1{flex:1 1 calc(100% - 6rem)}
 .kb-head>details>summary{width:100%;justify-content:center}
 #kb .text-\[10px\]{font-size:11px}
-.kb-undobar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem .75rem;border-radius:.75rem;background:#111827;color:#fff;font-size:.8rem}
+.kb-undobar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem .75rem;border-radius:.75rem;background:rgb(var(--ink-900));color:rgb(var(--surface));font-size:.8rem}
 .kb-undobar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kb-undobar button{font-weight:700;text-decoration:underline;flex:none}
 .kb-hdlg{width:min(480px,94vw);max-height:80vh;padding:0;border:1px solid rgb(var(--ink-200));border-radius:1rem;background:rgb(var(--surface));color:rgb(var(--ink-900));overflow:auto}
@@ -2498,6 +2498,8 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .kb-hdlg-h button:hover{background:rgb(var(--ink-100))}
 .kb-hdlg-n,.kb-hdlg-e{padding:.7rem 1rem;font-size:.78rem;color:rgb(var(--ink-500))}
 .kb-hdlg ul{padding:0 1rem 1rem}
+@media(max-width:640px){.kb-file>div:first-child{flex-wrap:wrap}.kb-file>div:first-child>.flex-1{flex:1 1 calc(100% - 3.5rem)}}
+.kb-hbtns{display:flex;gap:.25rem;flex:none}.kb-hdlg li.kb-hpre{display:block;border-top:0;padding-top:0}.kb-hpre pre{max-height:14rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:.6rem .75rem;border-radius:.6rem;background:rgb(var(--ink-100));color:rgb(var(--ink-900));font:inherit;font-size:.78rem}
 .kb-hdlg li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.55rem 0;border-top:1px solid rgb(var(--ink-100));font-size:.82rem}
 @media (min-width:1024px){#kb-nav .kb-tab>span.flex-1{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}}
 #kb-sel{display:none}
@@ -2519,13 +2521,15 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 
 .st-own{display:flex;flex-direction:column;gap:.2rem;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.8rem .9rem}
 .st-own:hover{background:rgb(var(--ink-50))}.st-own b{font-size:.875rem;color:rgb(var(--ink-900))}.st-own span{font-size:.75rem;color:rgb(var(--ink-500))}
-.st-own-d b{color:rgb(185 28 28)}
+.st-own-d b{color:rgb(185 28 28)}.dark .st-own-d b{color:rgb(248 113 113)}
+.st-mod input:focus-visible+span{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
 
 /* الفريق: مراجعة */
 .tmx-tabwrap{position:relative}
 @media (max-width:640px){.tmx-tabwrap::after{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:2.2rem;pointer-events:none;background:linear-gradient(to right,rgb(255 255 255/0),#fff)}[dir=rtl] .tmx-tabwrap::after{background:linear-gradient(to left,rgb(255 255 255/0),#fff)}.tmx-tabs{padding-inline-end:1.6rem}}
 .dark .tmx-tabwrap::after{display:none}
 .tm-mx th:first-child,.tm-mx td:first-child{position:sticky;inset-inline-start:0;background:#fff;z-index:1}
+.tm-mx thead th:first-child{background:rgb(var(--ink-50))}
 .dark .tm-mx th:first-child,.dark .tm-mx td:first-child{background:rgb(var(--ink-50))}
 .tm-mxd>summary{list-style:none}.tm-mxd>summary::-webkit-details-marker{display:none}
 .tm-an{font-weight:400;margin-inline-start:auto}
@@ -2538,3 +2542,42 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 @media(max-width:640px){#dash-week{gap:3px}#dash-week>div{padding:8px 0}#dash-week .wk-l{display:none}}
 @media(min-width:641px){#dash-week .wk-s{display:none}}
 #dash-refresh[aria-busy=true]{pointer-events:none;opacity:.6}#dash-refresh[aria-busy=true] svg{animation:dash-spin .8s linear infinite}@keyframes dash-spin{to{transform:rotate(360deg)}}.dash-busy main [data-w]{opacity:.6;transition:opacity .2s}@media(prefers-reduced-motion:reduce){#dash-refresh[aria-busy=true] svg{animation:none}}
+
+/* ===== الطبقة الموحدة: شكل واحد لرأس الصفحة والتبويبات والأرقام والنوافذ والفراغ في كل الصفحات =====
+   صفحة جديدة: استعمل ui-head / ui-tabs / ui-kpi، ولا تضف أنماطًا خاصة بها. */
+:root{--ui-r:16px;--ui-line:rgb(var(--ink-200))}
+/* رأس الصفحة */
+.ui-head,.tmx-hero,.psx-hero{display:flex;flex-wrap:wrap;align-items:center;gap:.9rem 1rem;justify-content:flex-start;padding:0;margin:0 0 1.1rem;border:0;border-radius:0;background:none}
+.ui-head h1,.ui-head h2,.tmx-hero h2,.psx-hero h1,.psx-hero h2{font-size:1.35rem;line-height:1.35;font-weight:800;color:rgb(var(--ink-900))}
+.ui-head p,.tmx-hero p,.psx-hero p{font-size:.86rem;line-height:1.6;color:rgb(var(--ink-500));margin-top:.15rem;max-width:44rem}
+.ui-head>:last-child:not(:first-child),.tmx-hero>:last-child:not(:first-child),.psx-hero>.psx-acts{margin-inline-start:auto}
+/* التبويبات */
+.ui-tabs,.tmx-tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--ui-line);margin:0 0 1.1rem;overflow-x:auto;scrollbar-width:none}
+.ui-tabs>a,.ui-tabs>button,.tmx-tabs>button,.tmx-tabs>a{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:.6rem .9rem;font-size:.88rem;font-weight:600;color:rgb(var(--ink-600));border-bottom:2px solid transparent;margin-bottom:0;white-space:nowrap}
+.ui-tabs>:hover,.tmx-tabs>:hover{color:rgb(var(--ink-900))}
+.ui-tabs>.on,.ui-tabs>[aria-selected=true],.ui-tabs>[aria-current=page],.tmx-tabs>.on{color:rgb(var(--brand-700));border-bottom-color:rgb(var(--brand-600))}
+/* الأرقام */
+.ui-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-bottom:1.1rem}
+.ui-kpi,.wsx-k,.psx-st>a{border:1px solid var(--ui-line);border-radius:var(--ui-r)!important;background:rgb(var(--surface));padding:.9rem 1rem;box-shadow:none}
+.ui-kpi b,.wsx-k b,.psx-st>a b{font-weight:800;font-variant-numeric:tabular-nums;color:rgb(var(--ink-900))}
+.ui-kpi b{display:block;font-size:1.5rem;line-height:1.2}.ui-kpi span{font-size:.78rem;color:rgb(var(--ink-500))}
+/* النوافذ والفراغ */
+.wsx-dlg,.psx-dlg{border-radius:20px;border:1px solid var(--ui-line);background:rgb(var(--surface));color:rgb(var(--ink-900));max-height:min(88vh,56rem)}
+.ds-state{border-radius:var(--ui-r)}
+/* التركيز بلوحة المفاتيح واحد في كل المكونات */
+:is(.ui-tabs,.tmx-tabs,.wsx-seg,.stx-nav,.cpx-tabs,.ap-tabs) :is(a,button):focus-visible,:is(.ui-kpi,.wsx-k,.psx-st>a):focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:-2px}
+@media(max-width:700px){
+  .ui-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ui-head h1,.ui-head h2,.tmx-hero h2,.psx-hero h1,.psx-hero h2{font-size:1.15rem}
+  .ui-head>:last-child:not(:first-child),.tmx-hero>:last-child:not(:first-child),.psx-hero>.psx-acts{margin-inline-start:0}
+  .psx-hero>.psx-acts{width:100%}
+}
+/* تبويبات الاعتمادات بالشكل نفسه */
+.ap-tabs{gap:.25rem!important;border-bottom:1px solid var(--ui-line);padding-bottom:0!important;scrollbar-width:none}
+.ap-tabs .ap-tab{min-height:44px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:.6rem .9rem;margin-bottom:0;font-size:.88rem;font-weight:600}
+.ap-tabs .ap-tab.on{background:none;border-bottom-color:rgb(var(--brand-600));color:rgb(var(--brand-700))}
+/* المصمم: عناوين صفوف الخصائص، وأزرار الصفحة تظهر عند التنقل بلوحة المفاتيح */
+.dz-row>.dz-lb{font-size:11px;font-weight:600;width:100%;color:rgb(var(--ink-500))}
+.dz-pg-d:focus-visible,.dz-pg-x:focus-visible,.dz-pg:focus-within .dz-pg-d,.dz-pg:focus-within .dz-pg-x{opacity:1}
+.dz-pg-n:focus-visible,.dz-pj-th:focus-visible{outline:2px solid rgb(var(--brand-600));outline-offset:1px}
+.mx-items:focus-visible{outline:2px solid rgb(var(--brand-500)/.45);outline-offset:-3px;border-radius:10px}

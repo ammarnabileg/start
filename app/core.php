@@ -184,6 +184,33 @@ function save_setting(string $name, ?string $value, ?PDO $pdo = null): void
     if (isset($GLOBALS['__settings'])) $GLOBALS['__settings'][$name] = $value;
 }
 
+/** تعديل قيمة JSON في الإعدادات بلا ضياع عند حفظين متزامنين: قفل، ثم قراءة القيمة الحالية من القاعدة، ثم الحفظ */
+function setting_json_edit(string $name, callable $fn): array
+{
+    $pdo = db(); $lk = substr('sj_' . sha1($name), 0, 60);
+    try { $q = $pdo->prepare('SELECT GET_LOCK(?, 5)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {}
+    try {
+        $st = $pdo->prepare('SELECT value FROM settings WHERE name = ?'); $st->execute([$name]);
+        $v = $fn(json_decode((string)$st->fetchColumn(), true) ?: []);
+        save_setting($name, json_encode($v, JSON_UNESCAPED_UNICODE));
+        return $v;
+    } finally { try { $q = $pdo->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} }
+}
+/** ينفّذ دالة بلغة معيّنة (نصوص تصل إلى شخص آخر: بلغة الشركة لا بلغة من ضغط الزر) */
+function with_lang(string $l, callable $fn)
+{
+    $had = array_key_exists('lang', $_COOKIE); $prev = $_COOKIE['lang'] ?? null;
+    $_COOKIE['lang'] = $l === 'ar' ? 'ar' : 'en';
+    try { return $fn(); } finally { if ($had) $_COOKIE['lang'] = $prev; else unset($_COOKIE['lang']); }
+}
+/** حجز صفوف المالكين داخل معاملة ثم عدّهم: يمنع مالكَين من تخفيض أحدهما الآخر في اللحظة نفسها */
+function owners_lock_count(int $workspaceId): int
+{
+    $st = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active' FOR UPDATE");
+    $st->execute([$workspaceId]);
+    return count($st->fetchAll());
+}
+
 /* ---------- الجلسة والحماية ---------- */
 
 function start_session(): void
@@ -457,7 +484,7 @@ function owners_count(int $workspaceId): int
 function role_label(string $r): string
 {
     $o = function_exists('role_options') ? role_options() : [];
-    return $o[$r] ?? ($r === 'owner' ? t('صاحب الشركة') : t('محرر'));
+    return $o[$r] ?? ($r === 'owner' ? t('صاحب الشركة') : ($r === 'editor' ? t('محرر') : t('دور محذوف')));
 }
 
 function ws(string $field)
