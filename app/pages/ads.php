@@ -99,15 +99,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $say(false, $action === 'connect' ? t('ربط حساب الإعلانات يتطلب صلاحية إدارة الإنفاق الإعلاني.') : t('تشغيل الحملات وإيقافها وتعديل ميزانيتها يتطلب صلاحية إدارة الإنفاق الإعلاني.'));
         } elseif ($action === 'bulk_budget') {
             // items[] = "id|platform|amount|type". مع transfer=1 يتولى ads_transfer الحملتين معًا
+            // تعديلان في اللحظة نفسها: الثاني ينتظر الأول ثم يقارن بنتيجته
+            if ($confirmed && empty($_POST['transfer']) && !ai_lock('adtransfer', (int)ws('id'), 20)) throw new ZernioException(t('تعديل آخر للميزانية قيد التنفيذ الآن. انتظر لحظات ثم راجعها.'), 409);
             $rows = []; $fail = [];
             foreach (array_slice(array_filter((array)($_POST['items'] ?? []), 'is_string'), 0, 50) as $it) {
-                [$cid, $cpf, $amt, $bt, $seen] = array_pad(explode('|', $it, 5), 5, ''); $bt = $bt === 'lifetime' ? 'lifetime' : 'daily';
+                [$cid, $cpf, $amt, $bt, $seen, $seenT] = array_pad(explode('|', $it, 6), 6, ''); $bt = $bt === 'lifetime' ? 'lifetime' : 'daily';
                 if (!in_array($cpf, ads_campaign_platforms(), true) || !($k = ads_known($z, $cid, $cpf))) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
+                // القرار من ميزانية المنصة الآن لا من نسخة الجلسة: قد يكون زميل أو مدير الإعلانات غيّرها. النقل يقرؤها بنفسه
+                $was = $k;
+                if ($confirmed && empty($_POST['transfer'])) { @set_time_limit(60); $k = ads_live($z, $cid, $cpf); if (!$k) { $bad($fail, $was['n'] ?: $cid, $cid, t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.')); continue; } }
                 $n = $k['n'] ?: $cid;
                 if (!$k['cbo']) { $bad($fail, $n, $cid, t('ميزانيتها على مستوى المجموعات.')); continue; }
                 $why = null; $a = ads_amount($amt, $k['c'], $why); if ($a === null) { $bad($fail, $n, $cid, (string)$why); continue; }
-                // النسبة حُسبت من ميزانية معروضة: إن تغيّرت من نافذة أخرى فالمبلغ الناتج خاطئ
-                if ($seen !== '' && abs((float)$seen - (float)$k['b']) > 0.005) { $bad($fail, $n, $cid, t('تغيّرت ميزانيتها بعد فتح الصفحة. حدّث الصفحة ثم أعد التعديل.')); continue; }
+                $sb = $seen !== '' ? (float)$seen : (float)$was['b']; $st0 = $seenT !== '' ? $seenT : $was['bt']; // ما رآه العضو حين قرر
+                if (abs($sb - (float)$k['b']) > 0.005 || ($st0 === 'lifetime') !== ($k['bt'] === 'lifetime')) { $bad($fail, $n, $cid, t('تغيّرت ميزانيتها بعد فتح الصفحة. حدّث الصفحة ثم أعد التعديل.')); continue; }
                 $rows[$cid] = ['id' => $cid, 'pf' => $cpf, 'a' => $a, 't' => $bt, 'k' => $k, 'n' => $n, 'big' => ads_big_change($k['b'], $k['bt'], $a, $bt, $k['c'])];
             }
             $big = array_filter(array_map(function ($x) { return $x['big'] !== '' ? '«' . $x['n'] . '»: ' . $x['big'] : ''; }, $rows));

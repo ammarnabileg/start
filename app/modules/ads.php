@@ -117,7 +117,7 @@ function ads_live(Zernio $z, string $cid, string $pf): ?array
         [$f, $t] = ads_date_range('7');
         $x = ads_fresh($z, function () use ($z, $cid, $pf, $f, $t) { return ads_campaign_tree($z, $cid, $f, $t, $pf ?: null); });
         if (!$x) return null;
-        ads_remember([$x + ['platformCampaignId' => $cid]]); return $_SESSION['ads_known_' . (int)ws('id')][$cid] ?? null;
+        ads_remember([$x + ['platformCampaignId' => $cid]]); return ads_rec($x); // من الرد نفسه: الجلسة قد تكون مغلقة فتعيد القديم
     } catch (ZernioException $e) { return null; }
 }
 
@@ -173,6 +173,14 @@ function ads_transfer(Zernio $z, array $rows): array
     } finally { ai_unlock('adtransfer', $wid); }
 }
 
+/** الحملة كما نحتاجها عند التعديل: الحساب والعملة والميزانية */
+function ads_rec(array $c): array
+{
+    $b = $c['campaignBudget'] ?? $c['budget'] ?? null;
+    return ['a' => (string)($c['platformAdAccountId'] ?? ''), 'p' => (string)($c['platform'] ?? ''), 'c' => (string)($c['currency'] ?? ''), 'n' => mb_substr((string)($c['campaignName'] ?? ''), 0, 120),
+        'b' => (float)($b['amount'] ?? 0), 'bt' => (string)($b['type'] ?? 'daily'), 'cbo' => !empty($c['campaignBudget']) || ($c['budgetLevel'] ?? '') === 'campaign'];
+}
+
 /** يحفظ في الجلسة الحملات التي ظهرت لهذا العضو في هذه الشركة (الحساب والعملة والميزانية)، للتحقق عند التعديل دون طلب إضافي لكل حملة */
 function ads_remember(array $campaigns): void
 {
@@ -180,9 +188,8 @@ function ads_remember(array $campaigns): void
     $k = 'ads_known_' . (int)ws('id'); $m = (array)($_SESSION[$k] ?? []);
     foreach ($campaigns as $c) {
         $id = (string)($c['platformCampaignId'] ?? ''); if ($id === '') continue;
-        $b = $c['campaignBudget'] ?? $c['budget'] ?? null; unset($m[$id]);
-        $m[$id] = ['a' => (string)($c['platformAdAccountId'] ?? ''), 'p' => (string)($c['platform'] ?? ''), 'c' => (string)($c['currency'] ?? ''), 'n' => mb_substr((string)($c['campaignName'] ?? ''), 0, 120),
-            'b' => (float)($b['amount'] ?? 0), 'bt' => (string)($b['type'] ?? 'daily'), 'cbo' => !empty($c['campaignBudget']) || ($c['budgetLevel'] ?? '') === 'campaign'];
+        unset($m[$id]);
+        $m[$id] = ads_rec($c);
     }
     $_SESSION[$k] = array_slice($m, -600, null, true);
 }
