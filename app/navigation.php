@@ -136,12 +136,12 @@ function nav_items(): array
         ['key' => 'crm_reports', 'label' => t('تقارير المبيعات'), 'section' => $s2, 'module' => 'crm'],
         // استوديو المحتوى
         ['key' => 'compose', 'module' => 'publishing', 'label' => t('منشور جديد'), 'section' => $sC],
+        ['key' => 'designer', 'module' => 'studio', 'label' => t('المصمم'), 'section' => $sC],
         ['key' => 'content_plan', 'module' => 'studio', 'label' => t('إنشاء المحتوى'), 'section' => $sC],
         ['key' => 'content_bank', 'module' => 'studio', 'label' => t('مخزون المحتوى'), 'section' => $sC],
         ['key' => 'posts', 'module' => 'publishing', 'label' => t('المنشورات'), 'section' => $sC,
             // التقويم مش صفحة لوحده: هو طريقة عرض جوه «المنشورات». والموافقات وسجل النشر بيتفتحوا نافذة منبثقة من جوه الصفحة
             'also' => ['post_edit', 'queue', 'bulk', 'calendar', 'approvals', 'post_log']],
-        ['key' => 'designer', 'module' => 'studio', 'label' => t('المصمم'), 'section' => $sC],
         // الإعلانات: بندين رئيسيين من غير قائمة منسدلة. منشئ الحملات والحملة السريعة جوه «الحملات الإعلانية»
         ['key' => 'ad_builder', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ads', 'ad_campaign', 'ad_create', 'leads']],
         ['key' => 'ad_audiences', 'label' => t('الجماهير'), 'section' => $s3, 'module' => 'ads'],
