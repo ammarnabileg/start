@@ -3165,3 +3165,4 @@ body:has(#ab-app.ab-wz>.ab-nav)>.fixed.bottom-4.pointer-events-none{bottom:92px}
 #ads-table thead th{white-space:nowrap}.ads-gl{position:relative}.ads-gl:after{content:"";position:absolute;inset:-10px}
 form.busy #ads-q{opacity:.6}
 @media (max-width:640px){.ads-card .acp-sw{transform:scale(1.15)}.ads-card input[type=checkbox]{width:1.35rem;height:1.35rem}}
+@media (max-width:640px){.acp-seth{flex-wrap:wrap}.acp-seth>div{flex:1 1 calc(100% - 3rem)}.acp-seth>div b.truncate{white-space:normal;flex:1 1 100%}.acp-seth>.acp-bchip{margin-inline-start:2.5rem}.acp-seth>.acp-sw{margin-inline-start:auto}}

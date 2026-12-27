@@ -6946,4 +6946,9 @@ return [
     "إعلانان" => "2 ads",
     "%s إعلانات" => "%s ads",
     "%s إعلانًا" => "%s ads",
+    "السبب المرجّح:" => "Likely reason:",
+    "أُطلقت «%s» وتظهر في القائمة خلال دقائق." => "“%s” is launched and will appear in the list within minutes.",
+    "افتحها الآن" => "Open it now",
+    "حملاتك متوقفة ولم تظهر لأحد في هذه الفترة. افتح الحملة لمراجعتها ثم شغّلها." => "Your campaigns are paused and nobody saw them in this period. Open a campaign to review it, then turn it on.",
+    "لم تجمع المجموعة نتائج كافية للتعلم، فقد تبقى التكلفة أعلى. دمج المجموعات الصغيرة يساعد." => "The ad set hasn’t gathered enough results to learn, so costs may stay higher. Merging small ad sets helps.",
 ];

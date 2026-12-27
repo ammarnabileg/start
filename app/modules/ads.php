@@ -854,18 +854,19 @@ function ads_aud_text($t): string
 function ads_reject_help(string $why): string
 {
     $w = mb_strtolower($why);
+    // كلمات كاملة وعبارات محددة. الأصناف المقيدة والصحة أولًا، وصفحة الهبوط آخر الاحتمالات
     foreach ([
-        'personal attribute|personal_attribute' => t('يخاطب النص صفة شخصية في القارئ، مثل دينه أو صحته أو وضعه المالي. تحدث عن خدمتك بدلًا منها.'),
-        'landing page|destination|non-functional|broken|url|website' => t('المشكلة في صفحة الهبوط: لا تفتح، أو لا تطابق الإعلان. افتح الرابط من جوالك وتأكد منه ثم أعد الإرسال.'),
-        'mislead|decepti|false|unrealistic|sensational' => t('ترى المنصة في الإعلان وعدًا مبالغًا فيه. خفف الأرقام والوعود واذكر ما تستطيع إثباته.'),
-        'trademark|copyright|intellectual|third party|third-party' => t('في الإعلان علامة أو صورة أو موسيقى مملوكة لغيرك. استبدلها أو أرفق ما يثبت حقك فيها.'),
-        'housing|employment|credit|special ad' => t('الإعلان عن سكن أو توظيف أو تمويل، وله فئة خاصة يجب اختيارها عند إنشاء الحملة.'),
-        'alcohol|tobacco|drug|weapon|gambl|adult|nudity|sexual' => t('المنتج أو الصورة من الأصناف المقيدة على هذه المنصة. راجع سياستها قبل إعادة المحاولة.'),
-        'health|before and after|weight|medical' => t('للإعلانات الصحية قيود: لا صور قبل وبعد، ولا وعد بنتيجة علاجية.'),
-        'crypto|financial|loan|invest' => t('الإعلانات المالية تحتاج ترخيصًا أو موافقة مسبقة من المنصة.'),
-        'payment|billing' => t('السبب في حساب الإعلانات أو الدفع لا في الإعلان نفسه. راجعه في مدير الإعلانات.'),
-        'grammar|punctuation|capitaliz|symbol' => t('المشكلة في كتابة النص: رموز أو أحرف كبيرة أو علامات زائدة. اكتبه بصيغة عادية.'),
-    ] as $re => $m) if (preg_match('/' . $re . '/u', $w)) return $m;
+        'personal attributes?|personal_attributes?' => t('يخاطب النص صفة شخصية في القارئ، مثل دينه أو صحته أو وضعه المالي. تحدث عن خدمتك بدلًا منها.'),
+        'alcohol|tobacco|vap(?:e|ing)|drugs?|weapons?|gambling|adult (?:content|product|website)|nudity|sexual(?:ly)?' => t('المنتج أو الصورة من الأصناف المقيدة على هذه المنصة. راجع سياستها قبل إعادة المحاولة.'),
+        'before[- ]and[- ]after|weight[- ]loss|personal health|health (?:claim|condition|product)s?|medical|prescription' => t('للإعلانات الصحية قيود: لا صور قبل وبعد، ولا وعد بنتيجة علاجية.'),
+        'crypto(?:currency)?|financial (?:product|service)s?|loans?|investments?' => t('الإعلانات المالية تحتاج ترخيصًا أو موافقة مسبقة من المنصة.'),
+        'housing|employment|special ad categor(?:y|ies)|credit (?:opportunit(?:y|ies)|ad|offer)s?' => t('الإعلان عن سكن أو توظيف أو تمويل، وله فئة خاصة يجب اختيارها عند إنشاء الحملة.'),
+        'trademarks?|copyright(?:ed)?|intellectual property|third[- ]party (?:content|infringement|rights)' => t('في الإعلان علامة أو صورة أو موسيقى مملوكة لغيرك. استبدلها أو أرفق ما يثبت حقك فيها.'),
+        'misleading|deceptive|false (?:claim|information|promise)s?|unrealistic|sensational' => t('ترى المنصة في الإعلان وعدًا مبالغًا فيه. خفف الأرقام والوعود واذكر ما تستطيع إثباته.'),
+        'payment method|payments? (?:failed|declined)|billing|unpaid|account (?:is )?(?:disabled|restricted)' => t('السبب في حساب الإعلانات أو الدفع لا في الإعلان نفسه. راجعه في مدير الإعلانات.'),
+        'grammar|punctuation|capitali[sz]ation|symbols?' => t('المشكلة في كتابة النص: رموز أو أحرف كبيرة أو علامات زائدة. اكتبه بصيغة عادية.'),
+        'landing page|destination url|non[- ]functional|broken link|(?:page|url|link) (?:is )?(?:not working|not accessible|does not work|doesn\'t work)' => t('المشكلة في صفحة الهبوط: لا تفتح، أو لا تطابق الإعلان. افتح الرابط من جوالك وتأكد منه ثم أعد الإرسال.'),
+    ] as $re => $m) if (preg_match('/\b(?:' . $re . ')\b/u', $w)) return $m;
     return '';
 }
 

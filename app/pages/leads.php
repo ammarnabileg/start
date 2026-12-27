@@ -57,7 +57,7 @@ $campMap = [];
 $meta = [];
 $next = null;
 $apiError = null;
-$campId = preg_match('/^[\w:.\-]{1,80}$/', $ldG('camp')) ? $ldG('camp') : ''; $campCut = false; $formsError = null; $campErr = null; $accErrs = []; $partial = false;
+$campId = preg_match('/^[\w:.\-]{1,80}$/', $ldG('camp')) ? $ldG('camp') : ''; $campCut = false; $campSince = (int)strtotime($ldG('since')); // لا عملاء قبل بدء الحملة $formsError = null; $campErr = null; $accErrs = []; $partial = false;
 $current = null;
 $adAccounts = [];
 $srcTree = [];
@@ -135,7 +135,7 @@ if ($z) {
             } else {
                 if ($campId !== '') { // الخدمة لا تصفّي بالحملة: نقرأ أحدث 1000 عميل ونُبقي عملاءها
                     $cur = null;
-                    for ($i = 0; $i < 10; $i++) { $r = ads_leads($z, $filters + ['limit' => 100, 'cursor' => $cur]); foreach ((array)($r['leads'] ?? []) as $l) if ((string)($l['campaignId'] ?? '') === $campId) $leads[] = $l; $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null; if (!$cur) break; }
+                    for ($i = 0; $i < 10; $i++) { $r = ads_leads($z, $filters + ['limit' => 100, 'cursor' => $cur]); $old = false; foreach ((array)($r['leads'] ?? []) as $l) { if ((string)($l['campaignId'] ?? '') === $campId) $leads[] = $l; $lt = strtotime((string)($l['createdAt'] ?? $l['createdTime'] ?? '')); if ($campSince && $lt && $lt < $campSince) $old = true; } if ($old) { $cur = null; break; } $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['cursor'] ?? null) : null; if (!$cur) break; }
                     $campCut = (bool)$cur; $next = null;
                 } else {
                 $r = ads_leads($z, $filters + ['limit' => 50, 'cursor' => $cursor ?: null]);
