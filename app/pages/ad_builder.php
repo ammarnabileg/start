@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $act = $_POST['action'] === 'ai_build' ? 'ai_plan' : $_POST['action']; $d = $b['data']; $p = (string)$d['platform']; $C = ab_caps($p);
     $in = json_decode((string)($_POST['input'] ?? '{}'), true) ?: [];
     $clip = function ($v, $n = 400) { return mb_substr(is_scalar($v) ? trim((string)$v) : json_encode($v, JSON_UNESCAPED_UNICODE), 0, $n); };
-    $capTxt = 'المنصة: ' . ab_platform_label($p) . '. الأهداف المسموحة: ' . implode(', ', $C['goals']) . '. أزرار الإجراء المسموحة: ' . implode(', ', array_slice($C['ctas'], 0, 30))
+    $capTxt = 'المنصة: ' . ab_platform_label($p) . '. الأهداف المسموحة: ' . implode(', ', ($d['campaign']['goal'] ?? '') === 'catalog_sales' ? ['catalog_sales'] : array_diff($C['goals'], ['catalog_sales'])) . '. أزرار الإجراء المسموحة: ' . implode(', ', array_slice($C['ctas'], 0, 30))
         . '. أقصى طول للعنوان: ' . $C['maxHeadline'] . ($C['maxBody'] ? '. أقصى طول للنص: ' . $C['maxBody'] : '') . '. ميزانية على مستوى الحملة متاحة: ' . ($C['cbo'] ? 'نعم' : 'لا')
         . '. إعلانات أكثر من واحد في المجموعة: ' . ($C['maxAdsPerSet'] === 1 ? 'لا (إعلان واحد فقط)' : 'نعم') . '. استهداف الاهتمامات متاح: ' . ($C['targeting']['interests'] ? 'نعم' : 'لا')
         . '. العملة: ' . $d['currency'] . '. دولة الشركة: ' . ws_country() . '.';
@@ -236,9 +236,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         if ($er = ab_errors($d)) $abJ(['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5))]);
         session_write_close(); $res = []; try { $d = ab_fix_audiences($z, $d); } catch (Throwable $ex) { $abJ(['ok' => false, 'error' => ads_err($ex)]); }
         foreach ($plan as $i => $step) {
-            if ($step['k'] === 'ad') continue;
-            try { if (isset($step['si'])) $d['adSets'][$step['si']] = ab_public_media($d['adSets'][$step['si']], $z, $wid, (int)$b['id']); $z->request('POST', $step['k'] === 'campaign' ? '/v1/ads/campaigns' : ab_create_path($d), [], ab_payload($d, $step, [], true)); $res[] = ['i' => $i, 'ok' => true]; }
-            catch (Throwable $ex) { $res[] = ['i' => $i, 'ok' => false, 'error' => ads_err($ex)]; }
+            // الفحص يقبل إعلانًا واحدًا في كل طلب، فنفحص إعلانات المجموعة واحدًا واحدًا
+            $out = ['i' => $i, 'ok' => true]; $ads = !isset($step['si']) ? [null] : (isset($step['ai']) ? [$step['ai']] : array_keys($d['adSets'][$step['si']]['ads']));
+            foreach ($ads as $ai) try {
+                $x = $d; $s1 = $step;
+                if ($ai !== null) {
+                    $set = $d['adSets'][$step['si']]; $ad = $set['ads'][$ai]; if ($d['platform'] === 'meta' && !ab_can_check($ad)) { $out['skip'] = true; continue; }
+                    $set['ads'] = [$ad]; $set['split'] = true; $x['adSets'][$step['si']] = ab_public_media($set, $z, $wid, (int)$b['id']); $s1 = ['k' => 'set', 'si' => $step['si'], 'ai' => 0];
+                }
+                $z->request('POST', $step['k'] === 'campaign' ? '/v1/ads/campaigns' : ab_create_path($d), [], ab_payload($x, $s1, [], true));
+            } catch (Throwable $ex) { $out = ['i' => $i, 'ok' => false, 'error' => ads_err($ex)]; break; }
+            $res[] = $out;
         }
         log_activity('ads.builder_validate', (string)$b['id']);
         echo json_encode(['ok' => true, 'results' => $res], JSON_UNESCAPED_UNICODE); exit;
@@ -252,6 +260,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 if (($_GET['ajax'] ?? '') === 'icp') { header('Content-Type: application/json; charset=utf-8'); echo json_encode(ab_icp_targeting(true), JSON_UNESCAPED_UNICODE); exit; }
 // ---- الجماهير المخصصة (قراءة بس)
 // النماذج والـ Pixel من الحساب نفسه: قراءة فقط
+// مجموعات منتجات الكتالوج: قراءة فقط، وميتا قد ترفضها لعدم وجود صلاحية الكتالوج فيبقى الإدخال اليدوي
+if (($_GET['ajax'] ?? '') === 'psets' && $z) {
+    header('Content-Type: application/json; charset=utf-8'); $b = ab_get($wid, (int)($_GET['id'] ?? 0)); $out = []; $er = ''; session_write_close();
+    if ($b && ab_allowed($b) && $b['data']['platform'] === 'meta') try {
+        $cn = (string)$b['data']['connId'];
+        foreach (array_slice((array)($z->request('GET', '/v1/ads/catalogs', ['accountId' => $cn, 'adAccountId' => (string)$b['data']['adAccountId']])['catalogs'] ?? []), 0, 10) as $ct)
+            foreach ((array)($z->request('GET', '/v1/ads/catalogs/' . rawurlencode((string)$ct['id']) . '/product-sets', ['accountId' => $cn])['productSets'] ?? []) as $x)
+                $out[] = ['id' => (string)$x['id'], 'name' => ($ct['name'] ?? '') . ' › ' . ($x['name'] ?? $x['id']) . (isset($x['productCount']) ? ' (' . (int)$x['productCount'] . ')' : '')];
+    } catch (Throwable $e) { $er = ads_err($e); }
+    echo json_encode(['items' => $out, 'error' => $er], JSON_UNESCAPED_UNICODE); exit;
+}
 if (in_array($_GET['ajax'] ?? '', ['forms', 'pixels'], true) && $z) {
     header('Content-Type: application/json; charset=utf-8'); $b = ab_get($wid, (int)($_GET['id'] ?? 0)); $out = []; $er = ''; session_write_close();
     if ($b && ab_allowed($b)) try {
@@ -376,7 +395,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     if (!$build): ?>
     <div class="space-y-5">
       <?php ab_mode_switch('ad_builder'); if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
-      <?php $gl = ab_strings()['goals'] ?? []; $goalIc = ['traffic' => 'pointer', 'engagement' => 'heart', 'awareness' => 'eye', 'video_views' => 'film', 'lead_generation' => 'users', 'conversions' => 'money', 'app_promotion' => 'zap', 'page_likes' => 'star', 'messages' => 'chat']; ?>
+      <?php $gl = ab_strings()['goals'] ?? []; $goalIc = ['traffic' => 'pointer', 'engagement' => 'heart', 'awareness' => 'eye', 'video_views' => 'film', 'lead_generation' => 'users', 'conversions' => 'money', 'app_promotion' => 'zap', 'page_likes' => 'star', 'messages' => 'chat', 'catalog_sales' => 'tag']; ?>
       <section class="card p-5">
         <div class="ui-head"><div><h2><?= e(t('حملة جديدة')) ?></h2>
           <p><?= e(t('ابني حملة فيها أكتر من مجموعة إعلانية، وفي كل مجموعة أكتر من إعلان. بيتحفظ لوحده، ومش بيتطلق غير بعد مراجعتك وموافقتك.')) ?></p></div></div>
