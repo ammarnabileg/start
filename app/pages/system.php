@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try { wa_agent_set_webhook(); $msg = t('حُفظت الإعدادات، والوكيل جاهز لاستقبال الرسائل.'); } catch (Throwable $ex) { error_log('wa hook: ' . $ex->getMessage()); $err = t('حُفظت القيم، لكن تعذّر الاتصال بخادم واتساب. راجع الرابط والمفتاح. التفاصيل في سجل أخطاء الخادم.'); }
             }
             break;
-        case 'stock_save': $sec = 'stock';
+        case 'stock_save': $sec = isset($_POST['stock_pexels']) ? 'pexels' : 'pixabay';
             foreach (['pixabay' => ['', ['per_page' => 3]], 'pexels' => ['v1/curated', ['per_page' => 1]]] as $sp => [$spath, $sq]) {
                 $v = in_str($_POST, 'stock_' . $sp, 200); if ($v === '') { if (!empty($_POST['stock_' . $sp . '_del'])) save_setting('stock_' . $sp . '_key', ''); continue; }
                 try { stock_get($sp, $spath, $sq, $v); save_setting('stock_' . $sp . '_key', encrypt_secret($v)); } catch (Throwable $ex) { $err = $err ?: $ex->getMessage(); } // لا يُحفظ مفتاح لا يعمل
@@ -69,6 +69,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (($id !== '' && !preg_match('/^[0-9a-f-]{36}$/i', $id)) || ($tn !== '' && !preg_match('/^[a-z0-9.-]+$/i', $tn))) { $err = t('معرّف التطبيق أو المستأجر غير صحيح. انسخه كما هو من Microsoft Entra.'); break; }
             save_setting('ms_client_id', $id); save_setting('ms_tenant', $tn); $secret('ms_client_secret', 'ms_client_secret');
             break;
+        case 'off': // إلغاء ربط خدمة: يمسح مفاتيحها فقط ويبقي بقية القيم لإعادة الربط
+            $sec = in_str($_POST, 'svc', 20); $offs = ['pixabay' => ['stock_pixabay_key'], 'pexels' => ['stock_pexels_key'], 'smtp' => ['smtp_host', 'smtp_pass'], 'wa-agent' => ['wa_agent_key'], 'ms' => ['ms_client_secret'], 'fx' => ['fx_render_url', 'fx_render_token']];
+            if (!$intg || !isset($offs[$sec])) { $err = t('إجراء غير معروف.'); break; }
+            foreach ($offs[$sec] as $k) save_setting($k, ''); $log = $sec; $msg = t('أُلغي ربط الخدمة.'); break;
         case 'fx_save': $sec = 'fx';
             $u = $link('fx_render_url', 'fx_render_url'); if ($err) break;
             save_setting('fx_render_url', $u); $secret('fx_render_token', 'fx_render_token'); break;
@@ -93,32 +97,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         default: $err = t('إجراء غير معروف.');
     }
     if (!$err || strpos($a, 'smtp') === 0 || strpos($a, 'wa_') === 0) log_activity('system.' . ($a === 'brand' ? 'update_settings' : ($a ?: 'unknown')), $log);
+    if ($intg) setting_json_edit('intg_st', function ($j) use ($sec) { $j = (array)$j; unset($j[$sec]); return $j; }); // تغيّرت القيم: نتيجة الفحص القديمة لا تصح
     flash($err ? 'error' : 'success', $err ?: $msg);
     redirect(url($here) . '#' . $sec);
 }
 
+if ($intg) return; // العرض في admin_integrations.php
 $wsList = db()->query('SELECT w.id, w.name FROM workspaces w WHERE ' . ws_access_where('w') . ' ORDER BY w.name')->fetchAll();
-render($intg ? t('تكاملات المنصة') : t('إعدادات المنصة'), $here, function () use ($wsList, $intg) {
-    $gc = grow_cfg(); $gs = grow_stats(); $wc = wa_agent_cfg(); $sm = smtp_platform_config(); $S = function (string $k, string $d = '') { return (string)setting($k, $d); };
+render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
+    $gc = grow_cfg(); $gs = grow_stats(); $S = function (string $k, string $d = '') { return (string)setting($k, $d); };
     $in = function (string $n, string $l, string $v, string $attr = '', string $hint = '') { return '<label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" value="' . e($v) . '" class="input" ' . $attr . '>' . ($hint !== '' ? '<span class="block text-xs text-ink-500 mt-1">' . e($hint) . '</span>' : '') . '</label>'; };
     $sec = function (string $n, string $l, bool $has) { return '<div><label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="' . e($has ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : t('غير محفوظ')) . '"></label>' . ($has ? '<label class="flex items-center gap-1.5 text-xs text-ink-500 mt-1"><input type="checkbox" name="' . $n . '_del" value="1"> ' . e(t('حذف القيمة المحفوظة')) . '</label>' : '') . '</div>'; };
     $open = function (string $id, string $title, string $p, string $extra = '') { echo '<form method="post" id="' . $id . '" class="card p-6 space-y-4 scroll-mt-24" aria-labelledby="' . $id . '-h" ' . $extra . '>' . csrf_field() . '<div><h2 id="' . $id . '-h" class="font-bold text-ink-900">' . e($title) . '</h2><p class="text-sm text-ink-500 mt-1">' . e($p) . '</p></div>'; };
     $save = function (string $a) { return '<button name="action" value="' . $a . '" class="btn-primary">' . e(t('حفظ')) . '</button>'; };
-    $secs = $intg ? ['stock' => t('الصور والفيديو'), 'smtp' => t('البريد'), 'wa-agent' => t('واتساب'), 'ms' => 'Microsoft', 'fx' => t('مؤثرات النص')]
-        : ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
-    $vidOn = (bool)stock_sources('video');
+    $secs = ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
     ?>
-    <?php if ($intg): ?>
-    <header class="ui-head"><div><h1><?= e(t('تكاملات المنصة')) ?></h1><p><?= e(t('خدمات تربطها مرة واحدة فتعمل لكل الشركات. لا ترى الشركات هذه الصفحة ولا أسماء المصادر.')) ?></p></div></header>
-    <div class="ig-grid"><?php foreach ([['stock', 'image', t('صور مجانية'), t('بحث وحفظ في المكتبة والمصمم.'), true, t('تعمل دون مفتاح')], ['stock', 'film', t('فيديوهات مجانية'), t('تظهر للشركات بعد إضافة مفتاح واحد مجاني.'), $vidOn, ''], ['smtp', 'mail', t('البريد'), t('التقارير والتنبيهات واستعادة كلمة المرور.'), (bool)$sm, ''], ['wa-agent', 'chat', t('واتساب'), t('الوكيل الذي يراسله العملاء.'), wa_agent_ready(), ''], ['ms', 'users', 'Microsoft', t('ربط بريد الموظفين بتسجيل الدخول.'), $S('ms_client_id') !== '' && $S('ms_client_secret') !== '', ''], ['fx', 'spark', t('مؤثرات النص'), t('عناوين بمؤثرات في المصمم.'), $S('fx_render_url') !== '', '']] as [$k, $ic, $l, $d, $on, $st]): ?>
-      <a href="#<?= $k ?>" class="ig-c <?= $on ? 'on' : '' ?>"><b><?= ui_icon($ic, 'w-5 h-5') ?><?= e($l) ?></b><p><?= e($d) ?></p><small><?= e($st ?: ($on ? t('مضبوط') : t('غير مضبوط'))) ?></small></a>
-    <?php endforeach; ?></div>
-    <?php else: ?>
     <header class="ui-head"><div><h1><?= e(t('إعدادات المنصة')) ?></h1><p><?= e(t('تسري على كل الشركات. لكل قسم زر حفظ خاص به.')) ?></p></div><div><a href="setup.php" class="btn-ghost"><?= e(t('صفحة تحديث المنصة')) ?></a></div></header>
-    <?php endif; ?>
     <nav class="ui-tabs mb-5" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach ($secs as $k => $l): ?><a href="#<?= $k ?>"><?= e($l) ?></a><?php endforeach; ?></nav>
     <div class="space-y-5 max-w-4xl">
-    <?php if (!$intg): ?>
     <?php $open('brand', t('الهوية والافتراضيات'), t('الاسم والأيقونة، وما يراه من لم يختر لغة أو مظهرًا بنفسه.'), 'enctype="multipart/form-data"'); ?>
       <?= $in('site_name', t('اسم المنصة'), $S('site_name'), 'required maxlength="100"') ?>
       <div class="flex items-center gap-4"><img src="<?= e(url('appicon', ['s' => 96, 'v' => $S('app_icon_v', '1')])) ?>" alt="<?= e(t('أيقونة التطبيق الحالية')) ?>" width="64" height="64" class="w-16 h-16 rounded-2xl border border-ink-200 object-cover">
@@ -139,33 +135,6 @@ render($intg ? t('تكاملات المنصة') : t('إعدادات المنصة
       <fieldset class="flex flex-wrap gap-4 text-sm"><legend class="label"><?= e(t('النوع')) ?></legend><?php foreach (['info' => t('معلومة'), 'warning' => t('تنبيه مهم')] as $k => $l): ?><label class="flex items-center gap-2"><input type="radio" name="announcement_type" value="<?= $k ?>" <?= $S('announcement_type', 'info') === $k ? 'checked' : '' ?>> <?= e($l) ?></label><?php endforeach; ?></fieldset>
       <?= $save('announce') ?></form>
 
-    <?php else: ?>
-    <?php $open('stock', t('مكتبة الصور والفيديو المجانية'), t('تظهر للشركات كميزة من المنصة في مكتبة الوسائط والمصمم، دون اسم المصدر. الصور تعمل دون مفتاح، والفيديو يحتاج مفتاحًا واحدًا على الأقل.')); ?>
-      <div class="grid sm:grid-cols-2 gap-3"><?= $sec('stock_pixabay', t('مفتاح %s', 'Pixabay'), stock_key('pixabay') !== '') . $sec('stock_pexels', t('مفتاح %s', 'Pexels'), stock_key('pexels') !== '') ?></div>
-      <p class="text-sm text-ink-600"><?= e(t('المفتاح مجاني من')) ?> <a class="link" dir="ltr" href="https://pixabay.com/api/docs/" target="_blank" rel="noopener">pixabay.com/api/docs</a>. <?= e(t('نجرّب المفتاح قبل حفظه.')) ?></p>
-      <p class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-2.5"><?= e(t('تنبيه: شروط Pixabay وPexels تطلب ذكر المصدر عند عرض نتائج البحث. الصور التي تعمل دون مفتاح من الملكية العامة ولا تتطلب ذلك.')) ?></p>
-      <?= $save('stock_save') ?></form>
-
-    <?php $open('smtp', t('إعدادات البريد (SMTP)'), $sm ? t('مضبوطة. تُستخدم لإرسال التقارير والتنبيهات وروابط استعادة كلمة المرور.') : t('غير مضبوطة: تُرسل الرسائل من الاستضافة مباشرة، وقد تصل إلى الرسائل غير المرغوبة.')); ?>
-      <div class="grid sm:grid-cols-2 gap-3">
-        <?= $in('smtp_host', t('خادم SMTP'), $S('smtp_host'), 'dir="ltr" maxlength="190" placeholder="smtp.example.com"') ?>
-        <div class="grid grid-cols-2 gap-3"><?= $in('smtp_port', t('المنفذ'), $S('smtp_port', '587'), 'type="number" min="1" max="65535" dir="ltr"') ?>
-          <label class="block"><span class="label"><?= e(t('التشفير')) ?></span><select name="smtp_secure" class="input" id="smtpSecure"><?php foreach (['tls' => 'TLS (587)', 'ssl' => 'SSL (465)', 'none' => t('بلا تشفير (25)')] as $k => $l): ?><option value="<?= $k ?>" <?= $S('smtp_secure', 'tls') === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label></div>
-        <?= $in('smtp_user', t('اسم المستخدم'), $S('smtp_user'), 'dir="ltr" autocomplete="off" maxlength="190"') . $sec('smtp_pass', t('كلمة المرور'), $S('smtp_pass') !== '') . $in('smtp_from', t('بريد المرسل'), $S('smtp_from'), 'type="email" dir="ltr" maxlength="190"') . $in('smtp_from_name', t('اسم المرسل'), $S('smtp_from_name'), 'maxlength="120" placeholder="' . e($S('site_name')) . '"') ?></div>
-      <details class="text-sm text-ink-600"><summary class="cursor-pointer"><?= e(t('من أين أحصل على هذه البيانات؟')) ?></summary><ul class="list-disc ps-5 mt-2 space-y-1"><li><?= e(t('بريد على الاستضافة نفسها: الخادم mail متبوعًا بنطاقك، والمنفذ 465 مع SSL، واسم المستخدم هو البريد كاملًا.')) ?></li><li><?= e(t('Google Workspace وGmail: الخادم smtp.gmail.com، والمنفذ 587 مع TLS، وكلمة مرور تطبيق (App Password) لا كلمة مرور الحساب.')) ?></li><li><?= e(t('Microsoft 365: الخادم smtp.office365.com، والمنفذ 587 مع TLS.')) ?></li></ul></details>
-      <div class="flex flex-wrap items-end gap-3 pt-3 border-t border-ink-100"><?= $save('smtp_save') . '<div class="flex-1 min-w-[14rem]">' . $in('test_to', t('إرسال رسالة تجربة إلى'), (string)(current_user()['email'] ?? ''), 'type="email" dir="ltr"') . '</div>' ?><button name="action" value="smtp_test" class="btn-ghost"><?= e(t('حفظ وإرسال تجربة')) ?></button></div></form>
-
-    <?php $open('wa-agent', t('وكيل المنصة على واتساب'), t('الرقم الذي يراسله العملاء ليتحدثوا مع الوكيل بالنص أو بالصوت، ويعمل عبر Evolution API.')); ?>
-      <div class="grid sm:grid-cols-2 gap-3"><?= $in('wa_url', t('رابط Evolution API'), $wc['url'], 'dir="ltr" maxlength="190" placeholder="https://"') . $in('wa_instance', t('اسم الجلسة (Instance)'), $wc['instance'], 'dir="ltr" maxlength="120"') . $sec('wa_key', t('مفتاح الجلسة'), $wc['key'] !== '') . $sec('wa_evo_global', t('المفتاح العام للخادم (لربط واتساب كل مستخدم)'), $S('wa_evo_global') !== '')
-        . $in('wa_number', t('رقم الدعم على واتساب'), $wc['number'], 'dir="ltr" inputmode="tel" maxlength="30" placeholder="9665XXXXXXXX"', t('مع رمز الدولة. يظهر أيضًا في صفحة حالة طلب الشركة.')) . $sec('wa_gemini', t('مفتاح Gemini لتحويل الصوت (اختياري)'), $S('wa_agent_gemini') !== '') . $in('wa_model', t('نموذج الذكاء الاصطناعي (OpenRouter)'), $S('wa_agent_model'), 'dir="ltr" maxlength="120"', t('اتركه فارغًا لاستخدام النموذج الافتراضي.')) ?></div>
-      <div class="block"><span class="label"><?= e(t('رابط استقبال الرسائل (سري)')) ?></span><button type="button" class="btn-ghost" data-copy="<?= e(wa_agent_hook_url()) ?>" data-done="<?= e(t('نُسخ')) ?>"><?= e(t('نسخ الرابط')) ?></button></div>
-      <div class="flex flex-wrap gap-3"><?= $save('wa_save') ?><button name="action" value="wa_hook" class="btn-ghost"><?= e(t('حفظ وربط الاستقبال')) ?></button></div></form>
-
-    <?php $open('ms', t('ربط بريد الموظفين بحساب Microsoft'), t('يتيح لكل موظف ربط بريده بتسجيل الدخول بدل كلمة المرور.')); ?>
-      <p class="text-sm text-ink-600"><?= e(t('عنوان إعادة التوجيه الذي تضعه في تطبيق Microsoft Entra:')) ?> <code dir="ltr" class="break-all"><?= e(uc_ms_redirect()) ?></code> <button type="button" class="link text-sm" data-copy="<?= e(uc_ms_redirect()) ?>" data-done="<?= e(t('نُسخ')) ?>"><?= e(t('نسخ')) ?></button></p>
-      <div class="grid sm:grid-cols-2 gap-3"><?= $in('ms_client_id', 'Application (client) ID', $S('ms_client_id'), 'dir="ltr" maxlength="80"') . $sec('ms_client_secret', 'Client secret (Value)', $S('ms_client_secret') !== '') . $in('ms_tenant', t('Tenant ID (اختياري)'), $S('ms_tenant'), 'dir="ltr" placeholder="common" maxlength="80"') ?></div><?= $save('ms_save') ?></form>
-
-    <?php endif; if (!$intg): ?>
     <?php $open('grow', t('أداة خطة النمو المجانية للزوار'), t('أداة عامة على الصفحة الرئيسية، ولها حدود يومية للتحكم في التكلفة.')); ?>
       <?= ui_kpis([[(int)$gs['runs'], t('تشغيلات اليوم')], [(int)$gs['visitors'], t('زوار اليوم')], [(int)$gs['ai'] . ' / ' . (int)$gc['ai_daily'], t('طلبات الذكاء الاصطناعي')], [(int)$gs['apollo'] . ' / ' . (int)$gc['apollo_daily'], t('عمليات بحث Apollo')]]) ?>
       <?php if ($S('grow_apollo_err') !== ''): ?><p class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3"><?= e(t('آخر مشكلة في بحث Apollo:')) ?> <?= e($S('grow_apollo_err')) ?></p><?php endif; ?>
@@ -175,13 +144,8 @@ render($intg ? t('تكاملات المنصة') : t('إعدادات المنصة
       <div class="grid sm:grid-cols-3 gap-3"><?= $in('grow_ai_daily', t('طلبات الذكاء الاصطناعي في اليوم'), (string)$gc['ai_daily'], 'type="number" min="0" max="100000" required dir="ltr"') . $in('grow_ip', t('محاولات كل زائر في اليوم'), (string)$gc['ip'], 'type="number" min="1" max="100" required dir="ltr"') . $in('grow_apollo_daily', t('عمليات بحث Apollo في اليوم'), (string)$gc['apollo_daily'], 'type="number" min="0" max="100000" required dir="ltr"') ?></div>
       <div class="flex gap-3"><?= $save('grow') ?><a href="<?= e(url('grow')) ?>" target="_blank" rel="noopener" class="btn-ghost"><?= e(t('فتح الأداة')) ?></a></div></form>
 
-    <?php else: ?>
-    <?php $open('fx', t('خدمة مؤثرات النص'), t('خادم يرسم عناوين التصاميم بمؤثرات مثل الذهبي والنيون. اتركه فارغًا لاستخدام الرسم الأساسي.')); ?>
-      <div class="grid sm:grid-cols-2 gap-3"><?= $in('fx_render_url', t('رابط الخدمة'), $S('fx_render_url'), 'dir="ltr" maxlength="190" placeholder="https://fx.example.com"') . $sec('fx_render_token', t('رمز الوصول'), $S('fx_render_token') !== '') ?></div><?= $save('fx_save') ?></form>
-    <?php endif; ?>
     </div>
     <script>
-      var ss = document.getElementById('smtpSecure'); if (ss) ss.addEventListener('change', function () { var p = this.form.smtp_port, m = { tls: '587', ssl: '465', none: '25' }; if (['587', '465', '25', ''].indexOf(p.value) > -1) p.value = m[this.value]; });
       (function () { var l = document.querySelectorAll('.ui-tabs a[href^="#"]'); function s() { l.forEach(function (a) { var on = a.hash === (location.hash || '#brand'); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); } addEventListener('hashchange', s); s(); })();
     </script>
     <?= adm_js() ?>
