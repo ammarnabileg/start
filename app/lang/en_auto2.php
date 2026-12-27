@@ -6543,4 +6543,8 @@ return [
     "يوتيوب يقبل الفيديو فقط (فيديو أو شورتس). منشورات «المجتمع» تُنشر من يوتيوب نفسه، لأنه لا يتيحها للتطبيقات." => "YouTube accepts videos only (videos or Shorts). Community posts are published from YouTube itself, because it doesn't open them to apps.",
     "القنوات المربوطة" => "Linked channels",
     "تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد. الروابط الخارجية (مثل ربط Claude) تُلغى من صفحة «الربط الخارجي»." => "Changing it signs every other device out, and you get an email alert. External connections (such as Claude) are revoked from the “External connections” page.",
+    "هذا المنشور غير متاح لك." => "This post isn't available to you.",
+    "لا يوجد اتصال بخدمة النشر." => "There is no connection to the publishing service.",
+    "صلاحيتك في تلك الشركة مقيّدة بحسابات معينة، فلا يمكن عرض مجموعها." => "Your access in that company is limited to certain accounts, so its totals can't be shown.",
+    "آخر %s أيام" => "Last %s days",
 ];
