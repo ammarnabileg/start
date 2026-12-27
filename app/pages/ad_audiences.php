@@ -141,6 +141,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ads_delete_audience($z, $id); try { aud_sync_off($id); } catch (Throwable $e) {}
             log_activity('ads.audience_delete', ($hit['name'] ?? '') . ' (' . $id . ')');
             flash('success', t('حُذف الجمهور «%s».', (string)($hit['name'] ?? $id)));
+        } elseif ($action === 'delete_many') {
+            $ids = array_values(array_unique(array_filter((array)($_POST['ids'] ?? []), 'is_string'))); if (!$ids || count($ids) > 20) throw new RuntimeException(t('اختر من جمهور واحد إلى 20 جمهورًا.'));
+            $hits = []; foreach (ads_audiences($z, $connId, $adAccId) as $a) if (in_array((string)($a['id'] ?? ''), $ids, true) && aud_del_why($a, $plat) === '') $hits[(string)$a['id']] = $a;
+            if (count($hits) !== count($ids)) throw new RuntimeException(t('بعض الجماهير المختارة لا يمكن حذفها أو لم تعد موجودة، فلم نحذف شيئًا. حدّث الصفحة واختر من جديد.'));
+            $okN = []; $bad = []; @set_time_limit(180);
+            foreach ($hits as $id => $a) { try { ads_delete_audience($z, (string)$id); $okN[] = (string)($a['name'] ?? $id); try { aud_sync_off((string)$id); } catch (Throwable $e) {} log_activity('ads.audience_delete', ($a['name'] ?? '') . ' (' . $id . ')'); } catch (ZernioException $ex) { $bad[] = '«' . ($a['name'] ?? $id) . '»: ' . ads_err($ex); if (count($bad) >= 3) break; } }
+            if ($okN) flash('success', t('حُذف %s من %s.', count($okN), count($hits)));
+            if ($bad) flash('error', t('تعذّر حذف:') . ' ' . implode(' ', $bad));
         } elseif ($action === 'add_people') {
             $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'customer_list') $hit = $a;
             if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
@@ -286,6 +294,7 @@ if ($z) {
         }
         $needAds = $current && !aud_ads_conn($current) && !ads_is_meta((string)($current['conn']['platform'] ?? ''));
         if ($current) $sel = $current['conn']['_id'] . '|' . $current['acc']['id'];
+        if ($current && !$needAds && method_exists($z, 'prefetch')) try { $z->prefetch([['/v1/accounts/' . rawurlencode((string)$current['conn']['_id']) . '/tracking-tags', ['adAccountId' => (string)$current['acc']['id']]], ['/v1/ads/audiences', ['accountId' => (string)$current['conn']['_id'], 'adAccountId' => (string)$current['acc']['id']]]]); } catch (Throwable $e) {} // معًا بدل واحد بعد الآخر
         if ($current && !$needAds) { try { $pixels = ads_pixels($z, $current['conn']['_id'], (string)$current['acc']['id']); } catch (ZernioException $ex) { $pixelErr = ads_err($ex); } }
         $fx = getenv('UI_FIXTURES') ? getenv('UI_FIXTURES') . '/ad_audiences.json' : '';
         if ($fx && is_file($fx)) {
@@ -410,6 +419,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
           <?php if ($audiences): ?>
           <input id="aud-q" type="search" class="input !py-1.5 w-52 text-sm" placeholder="<?= e(t('ابحث في الجماهير...')) ?>" aria-label="<?= e(t('ابحث في الجماهير...')) ?>">
           <details class="aud-more"><summary class="btn-ghost text-sm"><?= e(t('المزيد')) ?></summary><div>
+            <?php if (can('ads.spend') && count($audiences) > 1): ?><button type="button" id="aud-multi"><?= e(t('اختيار أكثر من جمهور')) ?></button><?php endif; ?>
             <button type="button" id="aud-csv"><?= e(t('تصدير القائمة')) ?></button>
             <?php if (can('ads.spend') && can('crm.manage')): ?><button type="button" aria-haspopup="dialog" onclick="document.getElementById('aud-erase').showModal()"><?= e(t('إزالة شخص من كل القوائم')) ?></button><?php endif; ?>
             <button type="button" id="aud-help" class="aud-kb"><?= e(t('اختصارات لوحة المفاتيح')) ?></button>
@@ -426,7 +436,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         <?php else: ?>
           <?php if ($audCut): ?><p class="px-4 py-2.5 text-sm bg-amber-50 text-amber-900" role="status"><?= e(t('تعرض Meta أول 1000 جمهور فقط، وفي هذا الحساب أكثر. البحث هنا لا يشمل الباقي.')) ?></p><?php endif; ?>
           <div class="divide-y divide-ink-100">
-            <?php $maxSize = max(array_map(function ($a) { return (float)($a['size'] ?? 0); }, $audiences ?: [['size' => 0]])) ?: 1; foreach ($audiences as $a): $ty = (string)($a['type'] ?? ''); $stt = (string)($a['status'] ?? ''); $dw = aud_del_why($a, $plat); ?>
+            <?php $maxSize = max(array_map(function ($a) { return (float)($a['size'] ?? 0); }, $audiences ?: [['size' => 0]])) ?: 1; $audOk = !empty(ab_caps(ab_platform_of($plat))['targeting']['audience']); foreach ($audiences as $a): $ty = (string)($a['type'] ?? ''); $stt = (string)($a['status'] ?? ''); $dw = aud_del_why($a, $plat); ?>
               <div class="aud-row p-4 flex flex-wrap items-center gap-3<?= $hl !== '' && $hl === (string)($a['id'] ?? '') ? ' aud-hl' : '' ?>" data-type="<?= e($ty) ?>" data-id="<?= e((string)($a['id'] ?? $a['platformAudienceId'] ?? '')) ?>" data-tl="<?= e($types[$ty] ?? t('نوع آخر')) ?>" data-q="<?= e(mb_strtolower(($a['name'] ?? '') . ' ' . ($types[$ty] ?? $ty))) ?>">
                 <div class="flex-1 min-w-0">
                   <div class="font-medium text-ink-900 flex flex-wrap items-center gap-2"><?= e($a['name'] ?? '') ?>
@@ -443,7 +453,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
                   <?php $ub = ($use[(string)($a['platformAudienceId'] ?? '')] ?? []) + ($use[(string)($a['id'] ?? '')] ?? []); if ($ub): ?><div class="text-xs text-ink-600 mt-1"><?= e(t('في حملاتك:')) ?> <?php $ui = 0; foreach ($ub as $bid => $u): if (++$ui > 3) break; ?><?= $ui > 1 ? (lang() === 'ar' ? '، ' : ', ') : '' ?><a class="link" href="<?= e(url('ad_builder', ['id' => $bid])) ?>"><?= e($u[0] !== '' ? $u[0] : '#' . $bid) ?></a><?= $u[1] ? ' (' . e(t('مستبعد')) . ')' : '' ?><?= $u[2] ? '' : ' (' . e(t('مسودة')) . ')' ?><?php endforeach; ?><?= count($ub) > 3 ? ' +' . (count($ub) - 3) : '' ?></div><?php endif; ?>
                   <?php if (can('ads.spend') && $dw !== ''): ?><div class="text-xs text-ink-500 mt-1"><?= e($dw) ?></div><?php endif; ?>
                 </div>
-                <?php if (can('ads.spend') && aud_can_target($a)): ?>
+                <?php if (can('ads.spend') && $audOk && aud_can_target($a)): ?>
                   <form method="post" data-no-ajax action="<?= e(url('ad_builder', ['new' => 1])) ?>" data-aud-camp>
                     <?= csrf_field() ?><input type="hidden" name="action" value="new"><input type="hidden" name="target" value="<?= e($sel) ?>"><input type="hidden" name="name" value="<?= e(mb_substr((string)($a['name'] ?? ''), 0, 200)) ?>"><input type="hidden" name="aud" value="<?= e((string)($a['id'] ?? $a['platformAudienceId'])) ?>">
                     <button class="aud-act"><?= ui_icon('megaphone', 'w-4 h-4') ?><?= e(t('حملة له')) ?></button>
@@ -465,6 +475,10 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
                 <?php endif; ?>
               </div>
             <?php endforeach; ?>
+            <?php if (can('ads.spend')): ?><div id="aud-bar" class="aud-selbar" hidden role="region" aria-label="<?= e(t('الجماهير المختارة')) ?>"><b role="status"></b>
+              <form method="post" data-no-ajax action="<?= e(url('ad_builder', ['new' => 1])) ?>" data-k="camp"><?= csrf_field() ?><input type="hidden" name="action" value="new"><input type="hidden" name="target" value="<?= e($sel) ?>"><input type="hidden" name="name" value="<?= e(t('مقارنة جماهير')) ?>"><span></span><button class="btn-primary text-sm"><?= e(t('حملة تقارن بينها')) ?></button></form>
+              <form method="post" data-fx-reload data-confirm="" data-k="del"><?= csrf_field() ?><input type="hidden" name="action" value="delete_many"><input type="hidden" name="t" value="<?= e($sel) ?>"><span></span><button class="btn-danger-ghost !text-sm"><?= e(t('حذف')) ?></button></form>
+              <button type="button" class="btn-ghost text-sm" data-off><?= e(t('إلغاء الاختيار')) ?></button><small></small></div><?php endif; ?>
             <p id="aud-empty" class="ds-empty" hidden><?= e(t('مفيش جماهير مطابقة')) ?></p>
           </div>
         <?php endif; ?>
@@ -618,7 +632,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         'csv' => [t('الاسم'), t('النوع'), t('الحالة'), t('الحجم'), t('رقم الجمهور')], 'csvN' => t('الجماهير'), 'pLoad' => t('جارٍ جلب الحملات…'), 'pNone' => t('لا توجد حملات على هذا الحساب بعد.'), 'pErr' => t('تعذّر جلب الحملات. اكتب الأرقام يدويًا.'), 'pQ' => t('ابحث في الحملات'), 'more' => t('عرض %s أخرى'), 'chk' => t('جارٍ التحقق…'), 'chkErr' => t('تعذّر التحقق. حاول مرة أخرى.'), 'sug' => ['customer_list' => t('عملاء الشركة'), 'website' => t('زوار الموقع'), 'website_retargeting' => t('زوار الموقع'), 'company_list' => t('شركات مستهدفة'), 'meta_engagement' => t('متفاعلون'), 'engagement' => t('متفاعلون'), 'tiktok_engagement' => t('متفاعلون'), 'pinterest_engagement' => t('متفاعلون'), 'lookalike' => t('جمهور مشابه')], 'sugD' => fmt_date(date('Y-m-d H:i:s'), 'm/Y'),
         'sortDef' => t('الترتيب الأصلي'), 'sortSize' => t('الأكبر الأول'), 'sortName' => t('بالاسم'),
         'ladT' => t('سلّم الجماهير'), 'ladD' => t('ابدأ بالناس اللي عرفوك، اعمل منهم مشابه، وبعدين وسّع.'), 'tWarm' => t('دافي'), 'tWarmD' => t('تفاعلوا أو زاروا أو عملاء'), 'tLook' => t('مشابه'), 'tLookD' => t('ناس شبه الدافيين'), 'tBroad' => t('واسع'), 'tBroadD' => t('استهداف محفوظ واهتمامات'),
-        'lookOk' => in_array('lookalike', $allowed, true), 'nWarmC' => t('الخطوة الأولى: أنشئ جمهورًا من عملائك المحفوظين.'), 'nWide' => t('لديك جمهور من يعرفونك. الجمهور المشابه غير متاح لهذه المنصة من هنا، فوسّع نطاقك بالاهتمامات والوظائف من منشئ الحملات.'), 'nHave' => t('%s جمهور'), 'none' => t('لسه مفيش'), 'nWarm' => t('أول خطوة: اعمل جمهور من الناس اللي اتفاعلوا معاك آخر 90 يوم.'), 'nLook' => t('الخطوة الجاية: اعمل جمهور مشابه 1% من «%s» عشان توصل لناس جديدة شبههم.'), 'nScale' => t('عندك دافي ومشابه. الواسع بيتعمل بالاهتمامات جوه منشئ الحملات: اعمل مجموعة لكل درجة عشان تقارن.'),
+        'lookOk' => in_array('lookalike', $allowed, true), 'nWarmC' => t('الخطوة الأولى: أنشئ جمهورًا من عملائك المحفوظين.'), 'mCamp' => $audOk ?? false, 'mPick' => t('اختيار «%s»'), 'mN' => t('اخترت %s'), 'mNone' => t('اختر من القائمة'), 'mDelQ' => t('حذف %s من المنصة نهائيًا؟ قد تتوقف الإعلانات التي تستهدفها: %s'), 'mCampNo' => t('للمقارنة اختر من 2 إلى 5 جماهير جاهزة.'), 'mDelNo' => t('بينها جمهور لا يُحذف من هنا.'), 'mDelMax' => t('الحذف 20 جمهورًا في المرة.'), 'nWide' => t('لديك جمهور من يعرفونك. الجمهور المشابه غير متاح لهذه المنصة من هنا، فوسّع نطاقك بالاهتمامات والوظائف من منشئ الحملات.'), 'nHave' => t('%s جمهور'), 'none' => t('لسه مفيش'), 'nWarm' => t('أول خطوة: اعمل جمهور من الناس اللي اتفاعلوا معاك آخر 90 يوم.'), 'nLook' => t('الخطوة الجاية: اعمل جمهور مشابه 1% من «%s» عشان توصل لناس جديدة شبههم.'), 'nScale' => t('عندك دافي ومشابه. الواسع بيتعمل بالاهتمامات جوه منشئ الحملات: اعمل مجموعة لكل درجة عشان تقارن.'),
         'doIt' => t('جهّزهولي'), 'toBuilder' => t('افتح منشئ الحملات'), 'warmName' => t('متفاعلين آخر 90 يوم'), 'dN' => t('%s يوم'), 'precise' => t('أدق'), 'wide' => t('أوسع'),
         'rTip1' => t('1-2%: أقرب ناس لجمهورك، الأفضل للمبيعات.'), 'rTip2' => t('3-5%: توازن بين الدقة والحجم.'), 'rTip3' => t('6-10%: وصول أكبر بدقة أقل، مناسب للانتشار.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
       <script src="assets/ad-aud-ui.js?v=<?= asset_v('assets/ad-aud-ui.js') ?>"></script>

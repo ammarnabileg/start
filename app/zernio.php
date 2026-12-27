@@ -180,6 +180,8 @@ class Zernio
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $raw = curl_multi_getcontent($ch);
                 if ($code === 0 && $raw === '' && (curl_getinfo($ch, CURLINFO_TOTAL_TIME) >= 14)) self::markSlow(); // اتأخر لحد الحد: الخدمة بطيئة، باقي الطلبات ماتستناش
                 // الأخطاء مابتتحفظش: الطلب العادي بعدين هيجربها ويتعامل مع الخطأ زي الأول
+                // إلا حسابًا مربوطًا للنشر فقط: ليس فيه حسابات إعلانات، فلا نسأل عنه مرتين (نفس قاعدة ads_ad_accounts)
+                if ($code === 422 && strpos((string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL), '/v1/ads/accounts?') !== false && preg_match('/ads\b.{0,20}not connected|connect .{0,30}\bads\b.{0,10}first/i', (string)$raw)) { $code = 200; $raw = '{"accounts":[]}'; }
                 if ($code >= 200 && $code < 300 && is_array($d = json_decode((string)$raw, true))) {
                     @mkdir(dirname($f), 0750, true); $tmp = $f . '.' . getmypid() . '.tmp';
                     if (@file_put_contents($tmp, json_encode($d, JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $f);
