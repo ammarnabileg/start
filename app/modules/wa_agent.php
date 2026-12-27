@@ -381,16 +381,12 @@ function wa_agent_handle(array $msg): void
     if (preg_match('/AIP-?\s*(\d{6})/i', $text, $cm)) {
         if (wa_agent_said($phone, 'الكود غير صحيح%', 60) >= 5) return; // خمس محاولات خاطئة في الساعة: يمنع التخمين والتكرار
         $r = wa_agent_claim($phone, 'AIP-' . $cm[1]);
+        if (!$r && !wa_agent_links_phone($phone)) return; // كود خاطئ من رقم غير مربوط: صمت
         wa_agent_send($phone, $r ? "✅ تم ربط رقمك بشركة *{$r['workspace']}*.\n\n" . wa_agent_help() : 'الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من صفحة التكاملات في المنصة.');
         return;
     }
     $links = wa_agent_links_phone($phone);
-    if (!$links) {
-        // رقم غير مربوط (صديق، متجر، ردّ آلي…): لا نردّ إلا إن ذكر المنصة أو الربط صراحةً، ومرة واحدة في اليوم
-        if (!preg_match('/aipush|ai push|ربط|\bاربط|كود/u', $norm) || wa_agent_said($phone, '%هذا رقم AIPush%', 1440) > 0) return;
-        wa_agent_send($phone, "مرحبًا 👋 هذا رقم AIPush.\nلربط حسابك: افتح المنصة ← التكاملات ← «AIPush على واتساب»، وأنشئ كود الربط، ثم أرسله هنا.");
-        return;
-    }
+    if (!$links) return; // رقم غير مربوط: لا ردّ إطلاقًا ولا ترحيب، وتبقى رسالته في صفحة المحادثات
     $active = null; foreach ($links as $l) if ((int)$l['active'] === 1) $active = $l; if (!$active) { $active = end($links); wa_agent_activate($phone, (int)$active['id']); }
 
     // أوامر
