@@ -133,7 +133,7 @@ function wa_template_status_badge(string $s): string
 function wa_category_label(string $c): string
 {
     $c = strtoupper($c);
-    $m = ['MARKETING' => t('تسويق'), 'UTILITY' => t('خدمي'), 'AUTHENTICATION' => t('تحقق (OTP)')];
+    $m = ['MARKETING' => t('تسويق'), 'UTILITY' => t('خدمي'), 'AUTHENTICATION' => t('تحقق (OTP)'), '' => t('بلا نوع')];
     return $m[$c] ?? $c;
 }
 

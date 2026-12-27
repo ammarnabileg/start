@@ -264,7 +264,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
     <?php if ($templates): $langs = array_values(array_unique(array_map(function ($x) { return (string)($x['language'] ?? ''); }, $templates))); $cats = array_values(array_unique(array_map(function ($x) { return strtoupper((string)($x['category'] ?? '')); }, $templates))); ?>
     <div class="flex flex-wrap items-center gap-2 mb-4" id="wa-tf">
       <div class="relative flex-1 min-w-[12rem] max-w-sm"><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="wa-q" class="input !mt-0 !h-10 !py-0 ps-9 text-sm" dir="auto" aria-label="<?= e(t('ابحث في القوالب...')) ?>" placeholder="<?= e(t('ابحث في القوالب...')) ?>"></div>
-      <div class="tb p-0.5 gap-0.5"><button type="button" data-cat="" aria-pressed="true" class="on h-8 px-3 rounded-lg text-xs bg-white shadow-sm text-ink-900 font-medium"><?= e(t('الكل')) ?></button><?php foreach ($cats as $c): ?><button type="button" data-cat="<?= e($c) ?>" aria-pressed="false" class="h-8 px-3 rounded-lg text-xs text-ink-600 hover:bg-ink-100"><?= e(wa_category_label($c)) ?></button><?php endforeach; ?></div>
+      <div class="tb p-0.5 gap-0.5"><button type="button" data-cat="" aria-pressed="true" class="on h-8 px-3 rounded-lg text-xs bg-white shadow-sm text-ink-900 font-medium"><?= e(t('الكل')) ?></button><?php foreach ($cats as $c): ?><button type="button" data-cat="<?= e($c ?: '-') ?>" aria-pressed="false" class="h-8 px-3 rounded-lg text-xs text-ink-600 hover:bg-ink-100"><?= e(wa_category_label($c)) ?></button><?php endforeach; ?></div>
       <?php if (count($langs) > 1): ?><select id="wa-lang" aria-label="<?= e(t('اللغة')) ?>" class="input !mt-0 !h-10 !py-0 !w-auto text-sm" dir="ltr"><option value=""><?= e(t('كل اللغات')) ?></option><?php foreach ($langs as $l): ?><option><?= e($l) ?></option><?php endforeach; ?></select><?php endif; ?>
       <span class="text-xs text-ink-500 tabular-nums" id="wa-tn" dir="ltr" aria-live="polite"></span>
     </div>
@@ -272,7 +272,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
     <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4" id="wa-tgrid">
       <?php foreach ($templates as $tpl):
         $h = wa_component($tpl, 'header'); $b = wa_component($tpl, 'body'); $f = wa_component($tpl, 'footer'); $bt = wa_component($tpl, 'buttons'); ?>
-        <div class="wa-tcard card p-4 flex flex-col transition hover:shadow-md" data-cat="<?= e(strtoupper((string)($tpl['category'] ?? ''))) ?>" data-lang="<?= e($tpl['language'] ?? '') ?>" data-q="<?= e(mb_strtolower(($tpl['name'] ?? '') . ' ' . ($b['text'] ?? ''))) ?>">
+        <div class="wa-tcard card p-4 flex flex-col transition hover:shadow-md" data-cat="<?= e(strtoupper((string)($tpl['category'] ?? '')) ?: '-') ?>" data-lang="<?= e($tpl['language'] ?? '') ?>" data-q="<?= e(mb_strtolower(($tpl['name'] ?? '') . ' ' . ($b['text'] ?? ''))) ?>">
           <div class="flex items-start justify-between gap-2 mb-2">
             <div class="min-w-0">
               <div class="font-mono font-semibold truncate" dir="ltr"><?= e($tpl['name'] ?? '') ?></div>
