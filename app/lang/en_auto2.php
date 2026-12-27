@@ -6640,4 +6640,5 @@ return [
     'أضف نشاط شركتك وخدماتها في «قاعدة المعرفة» أولًا، حتى تُحسب الدرجة على أساسها.' => 'Add your business and services in Knowledge first, so the score can be based on them.',
     'افتح حسابك على لينكدإن مرة واحدة أولًا، حتى تُقارن به.' => 'Open your own LinkedIn profile once first, so we can compare.',
     'لم تظهر رسائل في المحادثة المفتوحة.' => 'No messages are visible in the open conversation.',
+    "تعذّرت قراءة تقرير البحرين المصوّر (%s)." => "The scanned Bahrain report (%s) could not be read.",
 ];
