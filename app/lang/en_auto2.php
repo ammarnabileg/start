@@ -6968,4 +6968,10 @@ return [
     "تشترط كل منصة حدًا أدنى من المطابقات، فاجمع قائمة كبيرة قدر الإمكان." => "Every platform needs a minimum number of matches, so make the list as large as you can.",
     "أنشئه من مدير الإعلانات ثم حدّث الصفحة." => "Create it in the ads manager, then refresh the page.",
     "إغلاق النافذة؟ سيُفقد ما كتبته." => "Close this window? What you typed will be lost.",
+    "هذا الجمهور لا يصلح لحملة الآن. راجع حالته في صفحة الجماهير." => "This audience cannot be used in a campaign right now. Check its status on the audiences page.",
+    "لا يوجد من ألغى الاشتراك." => "No one has unsubscribed.",
+    "طلبنا من المنصة إزالة %s ممن ألغوا الاشتراك من «%s». قد يستغرق ذلك بعض الوقت، ومن ليس في القائمة يُتجاهل." => "We asked the platform to remove %s unsubscribed people from “%s”. This can take a while, and people not in the list are ignored.",
+    "حملة له" => "Campaign for it",
+    "إزالة %s ممن ألغوا الاشتراك من «%s» على المنصة؟" => "Remove %s unsubscribed people from “%s” on the platform?",
+    "إزالة من ألغى الاشتراك" => "Remove unsubscribed",
 ];

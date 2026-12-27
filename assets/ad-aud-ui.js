@@ -17,9 +17,10 @@
     r.insertAdjacentHTML('afterbegin', '<span class="aud-ic" style="--c:' + t[1] + '">' + ic(t[0]) + '</span>');
     var bar = r.querySelector('.aud-bar'); if (bar) { var pct = a.size > 0 ? Math.min(100, Math.max(4, Math.log10(a.size) / 7.5 * 100)) : 0; bar.dataset.w = pct; bar.style.width = pct + '%'; bar.parentNode.title = f(U.people, a.size.toLocaleString('en-US')); }
     var meta = r.querySelector('.flex-1'); if (meta && a.size) meta.insertAdjacentHTML('beforeend', '<span class="aud-fit ' + fz[0] + '">' + esc(short(a.size)) + ' · ' + esc(fz[1]) + '</span>');
-    var act = document.createElement('div'); act.className = 'flex items-center gap-1';
+    var act = document.createElement('div'); act.className = 'flex flex-wrap items-center gap-1';
     act.innerHTML = (U.canLook && a.type !== 'lookalike' && a.type !== 'saved_targeting' && ['too_small', 'error', 'expired'].indexOf(a.status) < 0 && a.id ? '<button type="button" class="aud-act" data-look="' + esc(a.id) + '">' + ic('layers', 'w-4 h-4') + esc(U.makeLook) + '</button>' : '') + (a.id ? '<button type="button" class="aud-act ghost" data-cp="' + esc(a.id) + '" title="' + esc(U.copyId) + '" aria-label="' + esc(U.copyId) + '">' + ic('copy', 'w-4 h-4') + '</button>' : '');
-    var del = r.querySelector('form'); if (del) { del.before(act); act.appendChild(del); var db = del.querySelector('button'); db.className = 'aud-act ghost danger'; db.innerHTML = ic('trash', 'w-4 h-4'); db.title = U.del; } else r.appendChild(act); });
+    ['[data-aud-unsub]', '[data-aud-camp]'].forEach(function (s) { var x = r.querySelector(s); if (x) act.prepend(x); });
+    var del = r.querySelector('[data-aud-del]'); if (del) { del.before(act); act.appendChild(del); var db = del.querySelector('button'); db.className = 'aud-act ghost danger'; db.innerHTML = ic('trash', 'w-4 h-4'); db.title = U.del; } else r.appendChild(act); });
   document.addEventListener('click', function (e) { if (!mk.isConnected) return; var b = e.target.closest('[data-cp]'); if (b) { var bad = function () { fxToast(f(U.copyErr, b0), 'error'); }, b0 = b.dataset.cp; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(b0).then(function () { fxToast(U.copied, 'success'); }, bad); else bad(); }
     b = e.target.closest('[data-look]'); if (b) prefill('lookalike', { source_audience: b.dataset.look, name: f(U.lookName, (A.filter(function (x) { return x.id === b.dataset.look; })[0] || {}).name || '') }); });
   // ترتيب

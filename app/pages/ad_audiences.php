@@ -24,6 +24,14 @@ function aud_url_match(): array { return ['CONTAINS' => t('يحتوي على'), 
 function aud_px_create(string $plat): bool { return ads_is_meta($plat) || in_array($plat, ['linkedinads', 'pinterestads', 'googleads', 'tiktokads', 'xads', 'twitterads'], true); }
 /** أقل عدد مطابقة قبل أن تعلن المنصة على القائمة. 0 = تشترط حدًا لا نذكره برقم */
 function aud_min_match(string $plat): int { return ['linkedinads' => 300, 'tiktokads' => 1000, 'redditads' => 1000][$plat] ?? 0; }
+/** من ألغى الاشتراك من عملاء الشركة، بالحقول التي تطابق بها المنصة */
+function aud_unsub_rows(string $plat): array
+{
+    $ph = ads_is_meta($plat) || $plat === 'googleads'; $o = [];
+    $st = db()->prepare('SELECT email, phone FROM crm_leads WHERE workspace_id = ? AND unsub = 1 ORDER BY id DESC LIMIT ' . AUD_CRM_MAX); $st->execute([(int)ws('id')]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $em = mb_strtolower(trim((string)$r['email'])); $x = array_filter(['email' => filter_var($em, FILTER_VALIDATE_EMAIL) ? $em : '', 'phone' => $ph && $r['phone'] ? ph_e164(crm_norm_phone((string)$r['phone'])) : '']); if ($x) $o[implode('|', $x)] = $x; }
+    return array_values($o);
+}
 /** سبب عدم إتاحة حذف الجمهور. فارغ = يُحذف */
 function aud_del_why(array $a, string $plat): string
 {
@@ -94,6 +102,8 @@ function aud_targets(Zernio $z, ?array &$errs = null): array
     foreach ($all as $t) { $k = (string)$t['acc']['id']; if (!isset($by[$k]) || (!aud_ads_conn($by[$k]) && aud_ads_conn($t))) $by[$k] = $t; }
     return array_values($by);
 }
+/** يصلح لاستهدافه في حملة الآن */
+function aud_can_target(array $a): bool { return ($a['type'] ?? '') !== 'saved_targeting' && in_array($a['status'] ?? '', ['', 'ready', 'populating'], true) && (string)($a['id'] ?? $a['platformAudienceId'] ?? '') !== ''; }
 /** يصلح مصدرًا للجمهور المشابه */
 function aud_is_seed(array $a): bool { return !in_array($a['type'] ?? '', ['saved_targeting', 'lookalike'], true) && !in_array($a['status'] ?? '', ['too_small', 'error', 'expired'], true); }
 function aud_ads_conn(array $t): bool { return (bool)preg_match('/ads$/', (string)($t['conn']['platform'] ?? '')); }
@@ -139,6 +149,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ads_delete_audience($z, $id);
             log_activity('ads.audience_delete', ($hit['name'] ?? '') . ' (' . $id . ')');
             flash('success', t('حُذف الجمهور «%s».', (string)($hit['name'] ?? $id)));
+        } elseif ($action === 'unsub_purge') {
+            if (!can('crm.manage')) throw new RuntimeException(t('استخدام بيانات عملاء الشركة يتطلب صلاحية إدارة العملاء.'));
+            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'customer_list') $hit = $a;
+            if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
+            $us = aud_unsub_rows($plat); if (!$us) throw new RuntimeException(t('لا يوجد من ألغى الاشتراك.'));
+            @set_time_limit(120); foreach (array_chunk($us, 10000) as $ch) $z->request('DELETE', '/v1/ads/audiences/' . rawurlencode($id) . '/users', [], ['users' => $ch]); // تكراره آمن: من ليس في القائمة يُتجاهل
+            log_activity('ads.audience_unsub', ($hit['name'] ?? '') . ' (' . count($us) . ')');
+            flash('success', t('طلبنا من المنصة إزالة %s ممن ألغوا الاشتراك من «%s». قد يستغرق ذلك بعض الوقت، ومن ليس في القائمة يُتجاهل.', ads_num(count($us)), (string)($hit['name'] ?? '')));
         } elseif ($action === 'create') {
             // القيم تُحفظ حتى لا تضيع إن رُفض الطلب
             $_SESSION['aud_old'] = ['w' => (int)ws('id'), 't' => $sel] + array_map(function ($v) { return mb_substr((string)$v, 0, 20000); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'type', 'days', 'pixel_id', 'event', 'url_contains', 'list', 'crm_stage', 'source', 'source_id', 'source_audience', 'country', 'ratio', 'size', 'li_source', 'li_trigger', 'li_days', 'tt_source', 'tt_event', 'tt_days', 'pin_by', 'eng_ids', 'companies', 'co_source', 'co_months', 'co_country', 'co_q', 'match_type', 'urls'])), 'is_scalar'));
@@ -279,6 +297,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
     $isMeta = $current && ads_is_meta($current['conn']['platform'] ?? '');
     $plat = (string)($current['conn']['platform'] ?? ''); $allowed = aud_types_for($plat);
     $crmN = 0; $crmW = 0; if (can('crm.manage')) try { $st = db()->prepare("SELECT COUNT(DISTINCT LOWER(TRIM(email))), COUNT(DISTINCT CASE WHEN stage = 'won' THEN LOWER(TRIM(email)) END) FROM crm_leads WHERE " . aud_crm_where()); $st->execute([(int)ws('id')]); [$crmN, $crmW] = array_map('intval', $st->fetch(PDO::FETCH_NUM)); } catch (Throwable $e) { error_log('aud crm count: ' . $e->getMessage()); }
+    $unN = 0; if (can('crm.manage') && can('ads.spend') && array_filter($audiences, function ($a) { return ($a['type'] ?? '') === 'customer_list'; })) $unN = count(aud_unsub_rows($plat));
     ?>
     <div class="space-y-5">
 
@@ -382,8 +401,20 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
                   <?php $hp = ['too_small' => t('العدد أقل من الحد الأدنى للمنصة. أضف أشخاصًا أكثر أو زد عدد الأيام.'), 'error' => t('رفضته المنصة. احذفه وأنشئه من جديد، أو راجعه في مدير الإعلانات.'), 'expired' => t('لم يُستخدم منذ مدة فأوقفته المنصة. أنشئه من جديد إن احتجت إليه.'), 'populating' => t('تجمع المنصة الأشخاص الآن. قد يستغرق ذلك 48 ساعة.')][$stt] ?? ''; if ($hp !== ''): ?><div class="text-xs <?= $stt === 'populating' ? 'text-ink-600' : 'text-amber-800' ?> mt-1"><?= e($hp) ?></div><?php endif; ?>
                   <?php if (can('ads.spend') && $dw !== ''): ?><div class="text-xs text-ink-500 mt-1"><?= e($dw) ?></div><?php endif; ?>
                 </div>
+                <?php if (can('ads.spend') && aud_can_target($a)): ?>
+                  <form method="post" data-no-ajax action="<?= e(url('ad_builder', ['new' => 1])) ?>" data-aud-camp>
+                    <?= csrf_field() ?><input type="hidden" name="action" value="new"><input type="hidden" name="target" value="<?= e($sel) ?>"><input type="hidden" name="name" value="<?= e(mb_substr((string)($a['name'] ?? ''), 0, 200)) ?>"><input type="hidden" name="aud" value="<?= e((string)($a['id'] ?? $a['platformAudienceId'])) ?>">
+                    <button class="aud-act"><?= ui_icon('megaphone', 'w-4 h-4') ?><?= e(t('حملة له')) ?></button>
+                  </form>
+                <?php endif; ?>
+                <?php if ($unN && $ty === 'customer_list' && !empty($a['id'])): ?>
+                  <form method="post" data-aud-unsub data-confirm="<?= e(t('إزالة %s ممن ألغوا الاشتراك من «%s» على المنصة؟', ads_num($unN), (string)($a['name'] ?? ''))) ?>">
+                    <?= csrf_field() ?><input type="hidden" name="action" value="unsub_purge"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e($a['id']) ?>">
+                    <button class="aud-act"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إزالة من ألغى الاشتراك')) ?></button>
+                  </form>
+                <?php endif; ?>
                 <?php if (can('ads.spend') && $dw === ''): ?>
-                  <form method="post" data-fx-reload data-confirm="<?= e(aud_del_text($a, $plat)) ?>">
+                  <form method="post" data-fx-reload data-aud-del data-confirm="<?= e(aud_del_text($a, $plat)) ?>">
                     <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e($a['id']) ?>">
                     <button class="btn-danger-ghost !py-1.5 !px-3 !text-sm" aria-label="<?= e(t('حذف «%s»', (string)($a['name'] ?? ''))) ?>"><?= e(t('حذف')) ?></button>
                   </form>
