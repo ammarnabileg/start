@@ -284,6 +284,7 @@ function mcp_tools(): array
             'time' => ['type' => 'string', 'description' => 'For schedule: local time YYYY-MM-DDTHH:MM:SS'],
         ]]],
         ['name' => 'launch_ad_campaign', 'description' => 'Launch a saved ad campaign so it goes live. This spends real money. It needs an admin token. Use list_ad_campaigns to find the id.', 'inputSchema' => ['type' => 'object', 'required' => ['campaign_id'], 'properties' => ['campaign_id' => ['type' => 'integer', 'description' => 'Ad build id']]]],
+        ['name' => 'list_ad_audiences', 'description' => 'List the custom audiences in the connected ad accounts: name, type, size, status, whether each one can be used in ads now, and the saved campaigns that use it. Read only: it returns no personal data and changes nothing.', 'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'description' => 'Optional text to find in the audience name']]]],
         ['name' => 'list_ad_campaigns', 'description' => 'List the ad campaigns saved in this workspace, with the id, name, platform, and state of each one.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'delete_post', 'description' => 'Permanently delete a post of any status by its id. A draft that waits for approval cannot be deleted here. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => ['post_id' => ['type' => 'string']]]],
         ['name' => 'delete_content_plan', 'description' => 'Permanently delete an AI content plan and its unsent drafts by its id. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['plan_id'], 'properties' => ['plan_id' => ['type' => 'integer']]]],
@@ -918,6 +919,10 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 'messages' => ['received' => (int)($R['cur']['inbox']['received'] ?? 0), 'sent' => (int)($R['cur']['inbox']['sent'] ?? 0)],
                 'top_posts' => $top, 'suggestions' => $sugg,
             ]);
+
+        case 'list_ad_audiences':
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            try { return $text(aud_tool_list($z, mb_substr(trim((string)($args['query'] ?? '')), 0, 100))); } catch (ZernioException $ex) { return $err(ads_err($ex)); }
 
         case 'ad_performance':
             if (!function_exists('ads_campaigns')) return $err('Ads module not available.');
@@ -1640,7 +1645,7 @@ function mcp_tool_perms(string $name): ?array
         '/^(list_competitors|analytics_summary|best_posting_times|goals_status)$/' => ['analytics.view'],
         '/^(add_competitor|remove_competitor|set_goal|get_settings|update_settings|update_company_info|add_knowledge_note)$/' => ['settings.manage'],
         '/^(launch_ad_campaign|auto_launch_ad_campaign|create_ad_campaign)$/' => ['ads.spend'],
-        '/^(list_ad_campaigns|ad_performance)$/' => ['ads.view'],
+        '/^(list_ad_campaigns|list_ad_audiences|ad_performance)$/' => ['ads.view'],
         '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => ['inbox.reply'],
         '/^(list_comments|reply_comment)$/' => ['comments.reply'],
         '/^(list_automations|toggle_automation|delete_automation)$/' => ['automations.manage'],

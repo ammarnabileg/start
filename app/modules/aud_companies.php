@@ -29,6 +29,12 @@ function aud_public_domain(string $d): bool
 {
     return (bool)preg_match('/(^|\.)(gmail|hotmail|outlook|yahoo|icloud|live|facebook|instagram|linkedin|twitter|x|tiktok|youtube|google|goo|bit|linktr|wa)\.(com|ly|ee|me|gl)$/', $d);
 }
+/** اسم الفائز كما يُنشر قد يضم وصفًا لا تعرفه LinkedIn: «تحالف بقيادة شركة كذا (تضامن)» */
+function aud_company_clean(string $n): string
+{
+    $x = trim((string)preg_replace(['/\s*[(（\[][^)）\]]*[)）\]]/u', '/^\s*(?:(?:تحالف|ائتلاف|ائتلاف شركات|تحالف شركات)\s+(?:بقيادة|برئاسة)|(?:a\s+)?(?:consortium|joint venture|jv)\s+led\s+by)\s*:?\s+/iu', '/\s{2,}/u'], ['', '', ' '], $n));
+    return mb_strlen($x) >= 2 ? $x : trim($n);
+}
 function aud_company_unique(array $rows): array
 {
     $seen = []; $out = [];
@@ -64,7 +70,7 @@ function aud_company_from(string $src, int $months = 12, string $country = '', s
         if (preg_match('/^[A-Z]{2}$/', $country)) { $w .= ' AND country = ?'; $p[] = $country; }
         if ($q !== '') { $w .= ' AND (title LIKE ? OR sector LIKE ?)'; $l = '%' . addcslashes($q, '%_\\') . '%'; $p[] = $l; $p[] = $l; }
         $st = db()->prepare("SELECT $col AS n, MAX(id) AS i FROM gcc_awards WHERE $w GROUP BY $col ORDER BY i DESC LIMIT " . $max); $st->execute($p);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) foreach (preg_split('/\s*[|\n;؛]\s*/u', html_entity_decode((string)$n, ENT_QUOTES | ENT_HTML5, 'UTF-8')) as $x) { $x = trim(preg_replace('/\s+/u', ' ', $x)); if (mb_strlen($x) > 2 && mb_strlen($x) <= 255) $rows[] = ['name' => $x]; }
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) foreach (preg_split('/\s*[|\n;؛]\s*/u', html_entity_decode((string)$n, ENT_QUOTES | ENT_HTML5, 'UTF-8')) as $x) { $x = aud_company_clean(preg_replace('/\s+/u', ' ', $x)); if (mb_strlen($x) > 2 && mb_strlen($x) <= 255) $rows[] = ['name' => $x]; }
     }
     return aud_company_unique($rows);
 }

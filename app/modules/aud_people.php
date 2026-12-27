@@ -15,15 +15,29 @@ function aud_types_for(string $plat): array
 function aud_unsub_rows(string $plat): array
 {
     $ph = aud_phone_ok($plat); $o = [];
-    $st = db()->prepare('SELECT email, phone FROM crm_leads WHERE workspace_id = ? AND unsub = 1 ORDER BY id DESC LIMIT ' . AUD_CRM_MAX); $st->execute([(int)ws('id')]);
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $em = mb_strtolower(trim((string)$r['email'])); $x = array_filter(['email' => filter_var($em, FILTER_VALIDATE_EMAIL) ? $em : '', 'phone' => $ph && $r['phone'] ? ph_e164(crm_norm_phone((string)$r['phone'])) : '']); if ($x) $o[implode('|', $x)] = $x; }
+    $st = db()->prepare('SELECT email, phone, country FROM crm_leads WHERE workspace_id = ? AND unsub = 1 ORDER BY id DESC LIMIT ' . AUD_CRM_MAX); $st->execute([(int)ws('id')]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $em = mb_strtolower(trim((string)$r['email'])); $x = array_filter(['email' => filter_var($em, FILTER_VALIDATE_EMAIL) ? $em : '', 'phone' => $ph && $r['phone'] ? aud_phone((string)$r['phone'], (string)$r['country']) : '']); if ($x) $o[implode('|', $x)] = $x; }
     return array_values($o);
 }
 /** المنصات التي تطابق برقم الجوال. البقية بالبريد وحده */
 function aud_phone_ok(string $plat): bool { return ads_is_meta($plat) || in_array($plat, ['googleads', 'snapchatads'], true); }
-function aud_phone(string $x): string { $p = ph_e164(crm_norm_phone($x)); return strlen($p) >= 9 ? $p : ''; }
+/** رقم بلا مفتاح: مفتاح دولة العميل إن عُرفت، وإلا دولة الشركة. الدولة الخطأ تعني إرسال رقم شخص آخر */
+function aud_phone(string $x, string $cc = ''): string { $p = ph_e164(crm_norm_phone($x, $cc)); return strlen($p) >= 9 ? $p : ''; }
 
 /** @param string[] $vals */
+/** القائمة الملصوقة إلى قيم. الرقم يُكتب بمسافات (+966 50 111 2223) وقد يسبقه اسم، فلا نقسم السطر عند كل مسافة. مثله في الصفحة: audSplit */
+function aud_people_split(string $t): array
+{
+    $o = [];
+    foreach (preg_split('/[\r\n\t,;،؛]+/u', $t, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $x) {
+        $x = trim((string)preg_replace('/[\x{00A0}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', ' ', $x)); if ($x === '') continue;
+        $w = preg_split('/\s+/u', $x, -1, PREG_SPLIT_NO_EMPTY) ?: []; $em = array_filter($w, function ($v) { return strpos($v, '@') !== false; });
+        $rest = array_diff_key($w, $em); foreach ($em as $v) $o[] = $v;
+        $num = array_filter($rest, function ($v) { return preg_match('/^[+(]?[\d٠-٩][\d٠-٩\-().]*$/u', $v); }); $n = preg_match_all('/[\d٠-٩]/u', implode('', $num));
+        if ($n >= 8 && $n <= 15) $o[] = implode('', $num); elseif ($n > 15) foreach ($num as $v) $o[] = $v; elseif (!$em) $o[] = $x;
+    }
+    return $o;
+}
 function aud_people_vals(array $vals, string $plat, array &$rows, array &$drop): void
 {
     foreach ($vals as $x) {
@@ -72,8 +86,8 @@ function aud_seg(array $in, string $plat): array
 /** أشخاص الشريحة بعد التنقية. $capped = تجاوزت الحد فأُخذ الأحدث */
 function aud_people_crm(array $in, string $plat, ?bool &$capped = null): array
 {
-    [$w, $p] = aud_seg($in, $plat); $st = db()->prepare("SELECT email, phone FROM crm_leads WHERE $w ORDER BY id DESC LIMIT " . (AUD_CRM_MAX + 1)); $st->execute($p); $o = []; $n = 0; $no = []; foreach (aud_unsub_rows($plat) as $u) foreach ($u as $v) $no[$v] = 1; // العميل المكرر: إلغاؤه في سجل يسري على بقية سجلاته
-    while ($r = $st->fetch(PDO::FETCH_ASSOC)) { if (++$n > AUD_CRM_MAX) { $capped = true; break; } $em = mb_strtolower(trim((string)$r['email'])); if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $em = ''; $ph = aud_phone_ok($plat) && $r['phone'] ? aud_phone((string)$r['phone']) : ''; if (($em !== '' || $ph !== '') && !isset($no[$em]) && !isset($no[$ph])) $o[$em ?: $ph] = array_filter(['email' => $em, 'phone' => $ph]); }
+    [$w, $p] = aud_seg($in, $plat); $st = db()->prepare("SELECT email, phone, country FROM crm_leads WHERE $w ORDER BY id DESC LIMIT " . (AUD_CRM_MAX + 1)); $st->execute($p); $o = []; $n = 0; $no = []; foreach (aud_unsub_rows($plat) as $u) foreach ($u as $v) $no[$v] = 1; // العميل المكرر: إلغاؤه في سجل يسري على بقية سجلاته
+    while ($r = $st->fetch(PDO::FETCH_ASSOC)) { if (++$n > AUD_CRM_MAX) { $capped = true; break; } $em = mb_strtolower(trim((string)$r['email'])); if (!filter_var($em, FILTER_VALIDATE_EMAIL)) $em = ''; $ph = aud_phone_ok($plat) && $r['phone'] ? aud_phone((string)$r['phone'], (string)$r['country']) : ''; if (($em !== '' || $ph !== '') && !isset($no[$em]) && !isset($no[$ph])) $o[$em ?: $ph] = array_filter(['email' => $em, 'phone' => $ph]); }
     return $o;
 }
 /** كل الأشخاص من النموذج: [الأشخاص، القيم المتروكة، عدد من ألغوا الاشتراك، تجاوز الحد] */
@@ -81,7 +95,7 @@ function aud_people_collect(array $in, array $files, string $plat): array
 {
     if (empty($in['consent'])) throw new RuntimeException(t('أكّد أن لديك الحق في استخدام بيانات هؤلاء العملاء في الإعلانات.'));
     $rows = []; $drop = []; $cap = false;
-    aud_people_vals(preg_split('/[\s,;،؛]+/u', is_string($in['list'] ?? null) ? $in['list'] : '', -1, PREG_SPLIT_NO_EMPTY) ?: [], $plat, $rows, $drop);
+    aud_people_vals(aud_people_split(is_string($in['list'] ?? null) ? $in['list'] : ''), $plat, $rows, $drop);
     if ((int)($files['list_file']['error'] ?? 4) !== 4) aud_people_file($files['list_file'], $plat, $rows, $drop);
     if (!empty($in['from_crm'])) { if (!can('crm.manage')) throw new RuntimeException(t('استخدام بيانات عملاء الشركة يتطلب صلاحية إدارة العملاء.')); $rows = aud_people_crm($in, $plat, $cap) + $rows; }
     // من ألغى الاشتراك لا يُرسل ولو كان في القائمة الملصقة أو الملف
@@ -135,4 +149,22 @@ function aud_sizes(string $accKey, array $list): array
     $o = []; $min = date('Y-m-d', strtotime('-35 days'));
     foreach ($now as $id => $n) foreach ($h as $d => $x) if ($d >= $min && $d < $day && !empty($x[$id])) { $dd = (int)round((strtotime($day) - strtotime($d)) / 86400); if ($dd >= 2) $o[$id] = [(int)round(($n / $x[$id] - 1) * 100), $dd]; break; }
     return $o;
+}
+/** جماهير كل حسابات الإعلانات لأداة الربط الخارجي: بلا أي بيانات أشخاص. تعذّر حساب لا يخفي الباقي */
+function aud_tool_list(Zernio $z, string $q = ''): array
+{
+    $use = aud_usage(); $rows = []; $bad = []; $n = 0; $seen = []; // فيسبوك وإنستغرام يشتركان في حساب الإعلانات، فلا نكرر الجمهور
+    foreach (ads_usable_accounts($z, ads_connections($z), false, $bad) as $t) {
+        $pl = (string)($t['conn']['platform'] ?? ''); $nm = (string)($t['acc']['name'] ?? $t['acc']['id']); $cut = false;
+        try { $l = ads_audiences($z, (string)$t['conn']['_id'], (string)$t['acc']['id'], $cut); } catch (ZernioException $ex) { $bad[] = $nm . ': ' . ads_err($ex); continue; }
+        if ($cut) $bad[] = $nm . ': only the first 1,000 audiences are listed.';
+        foreach ($l as $a) {
+            $k = $t['acc']['id'] . '|' . ($a['platformAudienceId'] ?? $a['id'] ?? ''); if (isset($seen[$k])) continue; $seen[$k] = 1;
+            if ($q !== '' && mb_stripos((string)($a['name'] ?? ''), $q) === false) continue; if (++$n > 200) continue;
+            $u = $use[(string)($a['platformAudienceId'] ?? '')] ?? [];
+            $rows[] = ['name' => (string)($a['name'] ?? ''), 'platform' => ads_platform_label($pl), 'ad_account' => $nm, 'type' => (string)($a['type'] ?? ''), 'size' => isset($a['size']) ? (int)$a['size'] : null, 'status' => (string)($a['status'] ?? ''), 'can_use_in_ads' => ($a['type'] ?? '') !== 'saved_targeting' && in_array($a['status'] ?? '', ['', 'ready', 'populating'], true),
+                'used_in' => array_values(array_map(function ($x) { return ['campaign' => $x[0], 'as' => $x[1] ? 'excluded' : 'targeted', 'draft' => !$x[2]]; }, array_slice($u, 0, 10)))];
+        }
+    }
+    return ['total' => $n, 'shown' => count($rows), 'audiences' => $rows, 'could_not_read' => $bad, 'page' => url('ad_audiences')];
 }

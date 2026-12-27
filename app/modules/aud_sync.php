@@ -32,7 +32,8 @@ function aud_sync_h(array $r): string { return md5(($r['email'] ?? '') . '|' . (
 function aud_sync_allowed(array $s): bool
 {
     $st = db()->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $st->execute([(int)$s['workspace_id'], (int)$s['created_by']]); $role = (string)$st->fetchColumn();
-    return $role !== '' && !array_diff(['ads.spend', 'crm.manage'], role_permissions($role, (int)$s['workspace_id']));
+    $src = (string)(json_decode((string)($s['seg'] ?? ''), true)['co_source'] ?? ''); $pg = ['competitors' => 'competitors', 'awards' => 'tender_awards', 'agencies' => 'tender_awards'][$src] ?? ''; // المهمة تعمل بدور المالك، فنفحص مصدر من فعّلها
+    return $role !== '' && !array_diff(array_merge(['ads.spend', 'crm.manage'], $pg !== '' ? [page_permission($pg) ?: 'ads.view'] : []), role_permissions($role, (int)$s['workspace_id']));
 }
 /** تشغيلة واحدة: [أُضيف، أُزيل] */
 function aud_sync_run(Zernio $z, array $s): array
@@ -52,7 +53,9 @@ function aud_sync_run(Zernio $z, array $s): array
             $z->request('DELETE', $path, [], ['users' => array_values($ch)]); $rem += count($ch);
             foreach (array_chunk(array_keys($ch), 500) as $hs) db()->prepare('DELETE FROM ad_aud_people WHERE sync_id = ? AND h IN (' . implode(',', array_fill(0, count($hs), '?')) . ')')->execute(array_merge([$sid], $hs));
             // من بقي في الشريحة ببريد المُزال أو جواله يُعاد إرساله
-            $gone = []; foreach ($ch as $r) foreach ($r as $v) $gone[$v] = 1; foreach ($want as $h => $r) foreach ($r as $v) if (isset($gone[$v])) $new[$h] = $r;
+            $gone = []; foreach ($ch as $r) foreach ($r as $v) $gone[$v] = 1; $back = []; foreach ($want as $h => $r) foreach ($r as $v) if (isset($gone[$v])) $back[$h] = $new[$h] = $r;
+            // ونمحو تسجيله الآن: إن فشلت الإضافة بعد هذا عاد غدًا كشخص جديد
+            foreach (array_chunk(array_keys($back), 500) as $hs) db()->prepare('DELETE FROM ad_aud_people WHERE sync_id = ? AND h IN (' . implode(',', array_fill(0, count($hs), '?')) . ')')->execute(array_merge([$sid], $hs));
         }
         foreach (array_chunk($new, 5000, true) as $ch) { $z->request('POST', $path, [], ['users' => array_values($ch)]); aud_sync_keep($sid, $ch); $add += count($ch); }
         db()->prepare('UPDATE ad_aud_sync SET last_at = NOW(), last_add = ?, last_rem = ?, fails = 0, last_err = NULL WHERE id = ?')->execute([$add, $rem, $sid]);
