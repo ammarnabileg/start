@@ -80,7 +80,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
             <label class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50">
               <input type="radio" name="period" value="<?= e($k) ?>" <?= $i === 0 ? 'checked' : '' ?> class="w-4 h-4 accent-brand-600">
               <span class="text-sm text-ink-800"><?= e($l) ?></span>
-              <span class="text-xs text-ink-500 ms-auto text-end"><bdi dir="ltr" data-n="<?= (int)$p['len'] ?>"><?= e($dmy($p['from']) . ' - ' . $dmy($p['to'])) ?></bdi><span class="block text-[11px] text-ink-400"><?= e(t('مقارنة بـ')) ?> <bdi dir="ltr"><?= e($p['cmp'] ? $dmy($p['cmp']['pfrom']) . ' - ' . $dmy($p['cmp']['pto']) : '-') ?></bdi></span></span>
+              <span class="text-xs text-ink-500 ms-auto text-end"><bdi dir="ltr" data-n="<?= (int)$p['len'] ?>"><?= e($dmy($p['from']) . ' - ' . $dmy($p['to'])) ?></bdi><span class="block text-[11px] text-ink-500"><?= e(t('مقارنة بـ')) ?> <bdi dir="ltr"><?= e($p['cmp'] ? $dmy($p['cmp']['pfrom']) . ' - ' . $dmy($p['cmp']['pto']) : '-') ?></bdi></span></span>
             </label>
           <?php endforeach; ?>
           <label class="flex flex-wrap items-center gap-3 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50">
@@ -88,7 +88,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
             <span class="text-sm text-ink-800"><?= e(t('فترة مخصصة')) ?></span>
             <span class="flex w-full sm:w-auto items-center gap-2 sm:ms-auto">
               <input type="date" name="from" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['from']) ?>" max="<?= e($cm['today']) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('من')) ?>">
-              <span class="text-ink-400">-</span>
+              <span class="text-ink-500">-</span>
               <input type="date" name="to" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['to']) ?>" max="<?= e($cm['today']) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('إلى')) ?>">
             </span>
           </label>
@@ -135,7 +135,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
               <input type="hidden" name="action" value="save_schedule">
               <label class="block"><span class="label"><?= e(t('المستلمين')) ?></span>
                 <input name="recipients" class="input" dir="ltr" value="<?= e((string)($oldRc ?? $sched['recipients'])) ?>" placeholder="name@company.com, boss@company.com">
-                <span class="text-xs text-ink-400"><?= e(t('افصل بين الإيميلات بفاصلة.')) ?></span></label>
+                <span class="text-xs text-ink-500"><?= e(t('افصل بين الإيميلات بفاصلة.')) ?></span></label>
               <div class="grid grid-cols-2 gap-3">
                 <label class="block"><span class="label"><?= e(t('كل قد إيه')) ?></span>
                   <select name="frequency" class="input">
@@ -202,7 +202,8 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
     (function () {
       var f = document.getElementById('rp-form'); if (!f) return;
       var from = f.querySelector('[name=from]'), to = f.querySelector('[name=to]'), cus = document.getElementById('rp-custom'), days = document.getElementById('rp-days');
-      var T = <?= json_encode(['days' => t('%s يوم'), 'name' => t('اسم للإعداد ده؟'), 'del' => t('امسح'), 'bad' => t('إيميل مش صحيح'), 'need' => t('اختر تاريخ البداية وتاريخ النهاية.'), 'order' => t('تاريخ النهاية يسبق تاريخ البداية.'), 'long' => t('أقصى فترة سنة واحدة.'), 'copied' => t('اتنسخ'), 'gone' => t('الحساب المحفوظ في هذا الإعداد لم يعد متاحًا.'), 'full' => t('تعذّر الحفظ على هذا المتصفح.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var say = function (m) { if (window.fxToast) fxToast(m, 'error'); };
+      var T = <?= json_encode(['save' => t('حفظ'), 'days' => t('%s يوم'), 'name' => t('اسم للإعداد ده؟'), 'del' => t('امسح'), 'bad' => t('إيميل مش صحيح'), 'need' => t('اختر تاريخ البداية وتاريخ النهاية.'), 'order' => t('تاريخ النهاية يسبق تاريخ البداية.'), 'long' => t('أقصى فترة سنة واحدة.'), 'copied' => t('اتنسخ'), 'gone' => t('الحساب المحفوظ في هذا الإعداد لم يعد متاحًا.'), 'full' => t('تعذّر الحفظ على هذا المتصفح.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       function count() {
         var r = f.querySelector('[name=period]:checked'), n = 0;
         if (r && r.value === 'custom') {
@@ -235,13 +236,13 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
         var x = L[+b.dataset.i]; if (!x) return;
         f.querySelectorAll('[name=period]').forEach(function (r) { r.checked = r.value === x.p; });
         if (x.p === 'custom') { var qb = x.q && f.querySelector('#rp-quick [data-q="' + String(x.q).replace(/\W/g, '') + '"]'); from.value = qb ? qb.dataset.f : x.f; to.value = qb ? qb.dataset.t : x.t; } // «آخر 7 أيام» المحفوظة تتحرك مع التاريخ
-        var sl = f.querySelector('[name=a]'); sl.value = x.a; if (sl.selectedIndex < 0) { sl.selectedIndex = 0; alert(T.gone); } count();
+        var sl = f.querySelector('[name=a]'); sl.value = x.a; if (sl.selectedIndex < 0) { sl.selectedIndex = 0; say(T.gone); } count();
       });
       var sv = document.getElementById('rp-save');
       if (sv) sv.onclick = function () {
-        var n = (prompt(T.name) || '').trim(); if (!n) return; var qa = f.querySelector('#rp-quick [aria-pressed=true]');
+        window.fxAsk(T.name, { input: '', ok: T.save }).then(function (n) { if (!n) return; n = String(n).trim(); if (!n) return; var qa = f.querySelector('#rp-quick [aria-pressed=true]');
         var L = load(); L = L.filter(function (x) { return x.n !== n.slice(0, 30); }); L.unshift({ n: n.slice(0, 30), q: qa ? qa.dataset.q : '', p: f.querySelector('[name=period]:checked').value, f: from.value, t: to.value, a: f.querySelector('[name=a]').value });
-        try { localStorage.setItem(KEY, JSON.stringify(L.slice(0, 8))); } catch (e) { alert(T.full); } paint();
+        try { localStorage.setItem(KEY, JSON.stringify(L.slice(0, 8))); } catch (e) { say(T.full); } paint(); });
       };
       paint();
       var cc = document.getElementById('rp-cron-copy');

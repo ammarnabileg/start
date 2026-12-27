@@ -11,7 +11,8 @@
   var num = function (n) { return (+n).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   function dialog(title, html, wide) {
     var d = document.createElement('dialog'); d.className = (wide ? 'w-[min(760px,96vw)]' : 'w-[min(440px,94vw)]') + ' p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-ink-900/40';
-    d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm">' + esc(title) + '</b><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="✕">✕</button></div><div class="p-5">' + html + '</div>';
+    d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm">' + esc(title) + '</b><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="' + esc(S.close) + '">✕</button></div><div class="p-5">' + html + '</div>';
+    d.setAttribute('aria-label', title);
     d.querySelector('.x').onclick = function () { d.close(); }; d.addEventListener('close', function () { d.remove(); }); d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
     document.body.appendChild(d); d.showModal(); return d;
   }
@@ -56,16 +57,22 @@
   });
   var at = $('#ads-attn');
   if (at) {
+    // بطاقة واحدة لكل حملة تجمع كل ملاحظاتها، والأهم أولًا، وأربع بطاقات ظاهرة والباقي بزر
+    var by = [], seen = {};
+    issues.forEach(function (x) { var k = D.indexOf(x[0]); if (!(k in seen)) { seen[k] = by.length; by.push({ d: x[0], red: false, t: [] }); } var g = by[seen[k]]; g.t.push(x[2]); if (x[1] === 'red') g.red = true; });
+    by.sort(function (a, b) { return (b.red - a.red) || (b.d.v[0] - a.d.v[0]); });
     at.classList.remove('hidden');
-    at.innerHTML = issues.length
-      ? '<div class="flex items-center gap-2 mb-3"><span class="w-2 h-2 rounded-full bg-amber-500"></span><b class="text-sm text-ink-900">' + esc(S.attn) + '</b><span class="text-xs text-ink-500">(' + issues.length + ')</span></div><div class="grid gap-2 md:grid-cols-2">'
-        + issues.map(function (x, i) { return '<button type="button" data-i="' + i + '" class="ads-iss text-start rounded-xl border px-3 py-2 text-sm hover:shadow-sm transition ' + (x[1] === 'red' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900') + '"><b class="block truncate">' + esc(x[0].name) + '</b><span class="text-xs">' + esc(x[2]) + '</span></button>'; }).join('') + '</div>'
+    at.innerHTML = by.length
+      ? '<div class="flex items-center gap-2 mb-3"><span class="w-2 h-2 rounded-full bg-amber-500"></span><h2 class="text-sm font-bold text-ink-900">' + esc(S.attn) + '</h2><span class="text-xs text-ink-500">(' + by.length + ')</span></div><div class="grid gap-2 md:grid-cols-2">'
+        + by.map(function (x, i) { return '<button type="button" data-i="' + i + '" class="ads-iss text-start rounded-xl border px-3 py-2 text-sm hover:shadow-sm transition ' + (i > 3 ? 'hidden ' : '') + (x.red ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900') + '"><b class="block truncate" dir="auto">' + esc(x.d.name) + '</b>' + x.t.map(function (m) { return '<span class="block text-xs mt-0.5">' + esc(m) + '</span>'; }).join('') + '</button>'; }).join('') + '</div>'
+        + (by.length > 4 ? '<button type="button" class="btn-ghost text-sm mt-2 ads-more">' + esc(fmt(S.showAll, by.length)) + '</button>' : '')
       : '<div class="flex items-center gap-2 text-sm text-lime-800"><span class="w-2 h-2 rounded-full bg-lime-500"></span>' + esc(S.attnNone) + '</div>';
-    at.addEventListener('click', function (e) { var b = e.target.closest('.ads-iss'); if (b) quick(issues[+b.dataset.i][0]); });
+    at.addEventListener('click', function (e) {
+      if (e.target.closest('.ads-more')) { $$('.ads-iss', at).forEach(function (x) { x.classList.remove('hidden'); }); e.target.closest('.ads-more').remove(); return; }
+      var b = e.target.closest('.ads-iss'); if (b) quick(by[+b.dataset.i].d); });
   }
 
   // ---- (16) اختيار جماعي + (4) مقارنة
-  if (at && issues.length > 12) at.querySelectorAll('.ads-iss').forEach(function (b, i) { if (i >= 12) b.remove(); });
   var bulk = $('#ads-bulk'), all = $('#ads-all');
   function sel() { return D.filter(function (d) { var c = $('.ads-sel', d.r); return c && c.checked; }); }
   function drawBulk() {
@@ -86,7 +93,7 @@
   bulk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-b]'); if (!b) return; var s = sel(), ids = s.map(function (d) { return d.id + '|' + d.pf; });
     if (b.dataset.b === 'clr') { $$('.ads-sel').forEach(function (c) { c.checked = false; }); drawBulk(); }
-    else if (b.dataset.b === 'pause') { fxOk(fmt(S.pauseQ, s.length), function () { postForm(C.bulkUrl, { action: 'bulk_status', to: 'paused', 'ids[]': ids }); }, { danger: true }); }
+    else if (b.dataset.b === 'pause') { fxOk(fmt(S.pauseQ, s.length), function () { postForm(C.bulkUrl, { action: 'bulk_status', to: 'paused', 'ids[]': ids }); }, { danger: true, ok: S.pause }); }
     else if (b.dataset.b === 'act') {
       var d = dialog(S.actTitle, '<ul class="text-sm text-ink-700 mb-3 space-y-1">' + s.map(function (x) { return '<li>• ' + esc(x.name) + (x.b ? ' <span class="text-ink-500">(' + esc(money(x.b[0], x.cur)) + ')</span>' : '') + '</li>'; }).join('') + '</ul>'
         + '<label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" class="cf mt-0.5"><span>' + esc(fmt(S.actConfirm, s.length)) + '</span></label>'
@@ -96,7 +103,7 @@
     } else if (b.dataset.b === 'cmp') compare(s);
   });
   function compare(s) {
-    if (s.length < 2 || s.length > 4) { (window.aiToast || alert)(S.cmpMax); return; }
+    if (s.length < 2 || s.length > 4) { if (window.fxToast) fxToast(S.cmpMax, 'info'); return; }
     var metrics = S.cols.map(function (l, i) { return [l, i]; }).concat([[S.costRes, 'cr']]);
     var val = function (d, i) { return i === 'cr' ? (d.v[5] ? d.v[0] / d.v[5] : null) : d.v[i]; };
     var lowerBetter = { 4: 1, cr: 1 }, show = function (d, i, x) { return x == null ? '-' : (i === 0 || i === 4 || i === 'cr') ? money(x, d.cur) : i === 3 ? num(x) + '%' : num(x); };
@@ -117,7 +124,7 @@
     drawer = document.createElement('aside');
     drawer.className = 'ads-drawer fixed inset-y-0 end-0 z-[90] w-[min(560px,100vw)] bg-white border-s border-ink-200 shadow-2xl flex flex-col';
     var opener = document.activeElement; drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-label', d.name);
-    drawer.innerHTML = '<div class="flex items-center gap-2 px-5 h-14 border-b border-ink-200"><div class="min-w-0 flex-1"><div class="text-[11px] text-ink-500">' + esc(S.quick) + '</div><b class="block truncate text-ink-900">' + esc(d.name) + '</b></div><a class="link text-sm" href="' + esc(d.href) + '">' + esc(S.open) + '</a><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="✕">✕</button></div>'
+    drawer.innerHTML = '<div class="flex items-center gap-2 px-5 h-14 border-b border-ink-200"><div class="min-w-0 flex-1"><div class="text-[11px] text-ink-500">' + esc(S.quick) + '</div><b class="block truncate text-ink-900">' + esc(d.name) + '</b></div><a class="link text-sm" href="' + esc(d.href) + '">' + esc(S.open) + '</a><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="' + esc(S.close) + '">✕</button></div>'
       + '<div class="flex-1 overflow-y-auto p-5 space-y-4"><button type="button" class="ai w-full rounded-xl border border-brand-200 bg-brand-50 text-brand-800 font-semibold text-sm py-2.5 hover:bg-brand-100">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(S.ai) + '</button><div class="aiout hidden rounded-xl border border-ink-200 p-4 text-sm leading-7 whitespace-pre-line"></div><div class="body text-sm text-ink-500">' + esc(S.loading) + '</div></div>';
     document.body.appendChild(drawer);
     if (window.adsDrawerActions) window.adsDrawerActions(drawer, d); // إيقاف/تشغيل وتعديل الميزانية من نفس النافذة
@@ -159,16 +166,19 @@
     };
   }
   D.forEach(function (d) {
-    d.r.addEventListener('click', function (e) { if (e.target.closest('a, button, input, form, details, label, .ads-budget')) return; quick(d); });
+    d.r.addEventListener('click', function (e) { if (e.target.closest('a, button, input, form, details, label, .ads-budget') || String(window.getSelection())) return; quick(d); });
   });
 
-  window.ADS2 = { D: D, avg: avg, money: money, num: num, esc: esc, fmt: fmt, dialog: dialog, postForm: postForm, quick: function (d) { quick(d); }, drawBulk: drawBulk };
+  // بعد أي تعديل من الصف أو النافذة: نحدّث نسخة الصفحة، وإلا حسبت «الميزانية ±%» من المبلغ القديم
+  function sync(r) { D.forEach(function (d) { if (d.r !== r) return; d.st = r.dataset.st; d.b = JSON.parse(r.dataset.b || 'null'); }); if (window.ADS2.redraw) window.ADS2.redraw(); }
+
+  window.ADS2 = { sync: sync, D: D, avg: avg, money: money, num: num, esc: esc, fmt: fmt, dialog: dialog, postForm: postForm, quick: function (d) { quick(d); }, drawBulk: drawBulk };
 
   // اختصارات إضافية
   if (window.ADX && window.ADX.keys) window.ADX.keys.splice(window.ADX.keys.length - 1, 0, ['x', S.kSel], ['Enter', S.kQuick]);
   var focusI = -1;
   document.addEventListener('keydown', function (e) {
-    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || (e.key === 'Enter' && e.target.closest('a, button, summary')) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
     var vis = D.filter(function (d) { return d.r.style.display !== 'none'; }); if (!vis.length) return;
     if (e.key === 'j' || e.key === 'k') { focusI = Math.max(0, Math.min(vis.length - 1, focusI + (e.key === 'j' ? 1 : -1))); vis.forEach(function (d, i) { d.r.classList.toggle('ring-2', i === focusI); d.r.classList.toggle('ring-brand-400', i === focusI); d.r.classList.toggle('ring-inset', i === focusI); }); vis[focusI].r.scrollIntoView({ block: 'nearest' }); }
     else if (e.key === 'x' && vis[focusI]) { var c = $('.ads-sel', vis[focusI].r); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); }

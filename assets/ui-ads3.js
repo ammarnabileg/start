@@ -45,7 +45,7 @@
 
   // ---- (7) اختيار الأعمدة
   var KEYS = ['sel', 'name', 'status', 'budget', 'spend', 'imp', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cpr', 'use', 'act'];
-  var heads = [].slice.call(headRow.children), hidden = store.get('colkeys', []); // بالاسم لا بالرقم، حتى لا يختفي عمود آخر إن تغيّر الترتيب
+  var heads = [].slice.call(headRow.children), hidden = store.get('colkeys', ['cpm', 'cpr', 'use']); // بالاسم لا بالرقم، حتى لا يختفي عمود آخر إن تغيّر الترتيب
   var colBox = $('#ads-cols');
   heads.forEach(function (th, i) { if (i < 2 || i === heads.length - 1) return; colBox.insertAdjacentHTML('beforeend', '<label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-ink-50"><input type="checkbox" data-col="' + KEYS[i] + '"' + (hidden.indexOf(KEYS[i]) < 0 ? ' checked' : '') + '> ' + esc(th.textContent.replace(/[↕↑↓]/g, '').trim()) + '</label>'); });
   function applyCols() { $$('tr', table).forEach(function (tr) { [].forEach.call(tr.children, function (c, i) { if (tr.classList.contains('ads-grow')) return; c.style.display = hidden.indexOf(KEYS[i]) >= 0 ? 'none' : ''; }); }); }
@@ -78,16 +78,18 @@
     cards.innerHTML = D.filter(function (d) { return d.r.style.display !== 'none'; }).map(function (d) {
       var i = D.indexOf(d), sel = $('.ads-sel', d.r).checked;
       return '<div class="ads-card rounded-2xl border ' + (sel ? 'border-brand-500 bg-brand-50' : 'border-ink-200') + ' p-4 cursor-pointer hover:shadow-md transition" data-i="' + i + '">'
-        + '<div class="flex items-start gap-2"><input type="checkbox" class="ads-csel mt-1" data-i="' + i + '"' + (sel ? ' checked' : '') + ' aria-label="' + esc(d.name) + '"><div class="min-w-0 flex-1"><b class="block truncate text-ink-900">' + esc(d.name) + '</b><div class="text-xs text-ink-500 truncate">' + esc(d.accn) + '</div></div>' + d.r.children[2].innerHTML + '</div>'
+        + '<div class="flex items-start gap-2"><input type="checkbox" class="ads-csel mt-1" data-i="' + i + '"' + (sel ? ' checked' : '') + ' aria-label="' + esc(d.name) + '"><div class="min-w-0 flex-1"><b class="block truncate text-ink-900">' + esc(d.name) + '</b><div class="text-xs text-ink-500 truncate">' + esc(d.accn) + '</div></div></div><div class="mt-2">' + d.r.children[2].innerHTML + '</div>'
         + '<div class="grid grid-cols-3 gap-2 mt-3 text-center"><div><div class="text-[11px] text-ink-500">' + esc(S.cols[0]) + '</div><b class="text-sm tabular-nums" dir="ltr">' + esc(money(d.v[0], d.cur)) + '</b></div><div><div class="text-[11px] text-ink-500">CTR</div><b class="text-sm tabular-nums" dir="ltr">' + num(d.v[3]) + '%</b></div><div><div class="text-[11px] text-ink-500">' + esc(S.cols[5]) + '</div><b class="text-sm tabular-nums">' + num(d.v[5]) + '</b></div></div>'
-        + '<div class="mt-3 flex items-center justify-between text-xs"><span class="text-ink-600">' + esc(d.r.children[3].textContent.trim()) + '</span>' + ($('.ads-score', d.r) ? $('.ads-score', d.r).outerHTML : '') + '</div></div>';
+        + '<div class="mt-3 flex items-center justify-between text-xs"><span class="text-ink-600">' + esc(($('.ads-budget', d.r) || d.r.children[3]).textContent.trim()) + (d.b && d.b[2] && C.canSpend ? ' <button type="button" data-bedit class="btn-ghost !py-1 !px-2 text-xs">' + esc(S.edit) + '</button>' : '') + '</span>' + ($('.ads-score', d.r) ? $('.ads-score', d.r).outerHTML : '') + '</div></div>';
     }).join('');
   }
   cards.addEventListener('click', function (e) {
     var cb = e.target.closest('.ads-csel'), c = e.target.closest('.ads-card'); if (!c) return; var d = D[+c.dataset.i];
+    if (e.target.closest('[data-rsw], [data-bedit]')) return; // يتولاهما ui-ads6
     if (cb) { $('.ads-sel', d.r).checked = cb.checked; $('.ads-sel', d.r).dispatchEvent(new Event('change', { bubbles: true })); drawCards(); return; }
     Z.quick(d);
   });
+  Z.redraw = function () { if (!cards.classList.contains('hidden')) drawCards(); };
   function setView(v) {
     store.set('view', v); var cv = v === 'cards';
     table.parentNode.classList.toggle('hidden', cv); cards.classList.toggle('hidden', !cv); grp.disabled = cv;
@@ -112,8 +114,8 @@
   // ---- (26) إيقاف طوارئ
   if ($('#ads-stop')) $('#ads-stop').onclick = function () {
     var d = Z.dialog(S.stopTitle, '<p class="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl p-3">' + esc(S.stopText) + '</p><input class="input mt-3 st" aria-label="STOP" dir="ltr" placeholder="STOP" autocomplete="off"><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="go rounded-xl bg-red-600 text-white font-semibold px-4 py-2 disabled:opacity-40" disabled>' + esc(S.stopAll) + '</button></div>');
-    var st = $('.st', d), go = $('.go', d); st.oninput = function () { go.disabled = st.value !== 'STOP'; }; $('.cn', d).onclick = function () { d.close(); }; st.focus();
-    go.onclick = function () { go.disabled = true; go.textContent = S.loading; Z.postForm(C.bulkUrl, { action: 'stop_all', confirm_text: st.value }); };
+    var st = $('.st', d), go = $('.go', d); st.oninput = function () { go.disabled = st.value.trim().toUpperCase() !== 'STOP'; }; $('.cn', d).onclick = function () { d.close(); }; st.focus();
+    go.onclick = function () { go.disabled = true; go.textContent = S.loading; Z.postForm(C.bulkUrl, { action: 'stop_all', confirm_text: 'STOP' }); };
   };
 
   // ---- (18) ميزانية جماعية بالنسبة - زرار في شريط الاختيار
@@ -138,7 +140,7 @@
     };
     $$('[data-p]', dg).forEach(function (b) { b.onclick = function () { pct = +b.dataset.p; draw(); }; });
     $('.cf', dg).onchange = function () { $('.go', dg).disabled = !this.checked || !ok.length; }; $('.cn', dg).onclick = function () { dg.close(); };
-    $('.go', dg).onclick = function () { this.disabled = true; Z.postForm(C.bulkUrl, { action: 'bulk_budget', confirm_spend: '1', 'items[]': ok.map(function (d) { return [d.id, d.pf, (d.b[0] * (1 + pct / 100)).toFixed(2), d.b[1]].join('|'); }) }); };
+    $('.go', dg).onclick = function () { this.disabled = true; Z.postForm(C.bulkUrl, { action: 'bulk_budget', confirm_spend: '1', 'items[]': ok.map(function (d) { return [d.id, d.pf, (d.b[0] * (1 + pct / 100)).toFixed(2), d.b[1], d.b[0]].join('|'); }) }); };
     draw();
   });
 

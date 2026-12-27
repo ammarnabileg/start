@@ -26,7 +26,7 @@
   // اختصارات
   function help() {
     var d = document.createElement('dialog'); d.className = 'w-[min(420px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40';
-    d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm text-ink-900"></b><button type="button" class="x p-1.5 rounded-lg text-ink-500 hover:bg-ink-100" aria-label="Esc">✕</button></div><div class="p-4 grid gap-1.5 text-sm"></div>';
+    d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm text-ink-900"></b><button type="button" class="x p-1.5 rounded-lg text-ink-500 hover:bg-ink-100" aria-label="' + esc(A.close || 'Esc') + '">✕</button></div><div class="p-4 grid gap-1.5 text-sm"></div>';
     d.querySelector('b').textContent = A.keysTitle; d.setAttribute('aria-label', A.keysTitle);
     A.keys.forEach(function (k) { var r = document.createElement('div'); r.className = 'flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-ink-50'; r.innerHTML = '<span class="text-ink-700"></span><kbd class="min-w-[1.6rem] text-center rounded-md border border-ink-300 border-b-2 bg-ink-50 px-1.5 py-0.5 text-[11px] font-mono text-ink-700">' + esc(k[0]) + '</kbd>'; r.querySelector('span').textContent = k[1]; d.querySelector('.grid').appendChild(r); });
     d.querySelector('.x').onclick = function () { d.close(); }; d.addEventListener('close', function () { d.remove(); }); document.body.appendChild(d); d.showModal();

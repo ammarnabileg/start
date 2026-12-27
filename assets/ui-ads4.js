@@ -27,7 +27,7 @@
     + '<button type="button" data-m="summary" class="btn-ghost text-sm">' + esc(S.advSum) + '</button>'
     + (C.canSpend ? '<button type="button" data-m="realloc" class="btn-ghost text-sm">' + esc(S.advRe) + '</button>' : '') + '</div>'
     + '<p class="text-[11px] text-ink-500 mt-2">' + esc(S.advHint) + '</p><div class="out mt-3 hidden"></div>';
-  anchor.insertAdjacentElement('afterend', box);
+  anchor.parentNode.appendChild(box); // في آخر الصفحة: التنبيهات والجدول أولًا
   var out = $('.out', box);
   var payload = function () { return D.map(function (d) { return { id: d.id, name: d.name, status: d.st, currency: d.cur, budget: d.b ? d.b[0] : '', budget_type: d.b ? d.b[1] : '', spend: d.v[0], impressions: d.v[1], clicks: d.v[2], ctr: d.v[3], cpc: d.v[4], results: d.v[5], prev_spend: d.p ? d.p[0] : '', prev_results: d.p ? d.p[5] : '', can_edit_budget: d.b && d.b[2] ? 1 : 0 }; }); };
   var byId = {}; D.forEach(function (d) { byId[d.id] = d; });

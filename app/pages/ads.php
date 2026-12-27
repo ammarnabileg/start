@@ -101,11 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // items[] = "id|platform|amount|type". مع transfer=1 يتولى ads_transfer الحملتين معًا
             $rows = []; $fail = [];
             foreach (array_slice(array_filter((array)($_POST['items'] ?? []), 'is_string'), 0, 50) as $it) {
-                [$cid, $cpf, $amt, $bt] = array_pad(explode('|', $it, 4), 4, ''); $bt = $bt === 'lifetime' ? 'lifetime' : 'daily';
+                [$cid, $cpf, $amt, $bt, $seen] = array_pad(explode('|', $it, 5), 5, ''); $bt = $bt === 'lifetime' ? 'lifetime' : 'daily';
                 if (!in_array($cpf, ads_campaign_platforms(), true) || !($k = ads_known($z, $cid, $cpf))) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
                 $n = $k['n'] ?: $cid;
                 if (!$k['cbo']) { $bad($fail, $n, $cid, t('ميزانيتها على مستوى المجموعات.')); continue; }
                 $why = null; $a = ads_amount($amt, $k['c'], $why); if ($a === null) { $bad($fail, $n, $cid, (string)$why); continue; }
+                // النسبة حُسبت من ميزانية معروضة: إن تغيّرت من نافذة أخرى فالمبلغ الناتج خاطئ
+                if ($seen !== '' && abs((float)$seen - (float)$k['b']) > 0.005) { $bad($fail, $n, $cid, t('تغيّرت ميزانيتها بعد فتح الصفحة. حدّث الصفحة ثم أعد التعديل.')); continue; }
                 $rows[$cid] = ['id' => $cid, 'pf' => $cpf, 'a' => $a, 't' => $bt, 'k' => $k, 'n' => $n, 'big' => ads_big_change($k['b'], $k['bt'], $a, $bt, $k['c'])];
             }
             $big = array_filter(array_map(function ($x) { return $x['big'] !== '' ? '«' . $x['n'] . '»: ' . $x['big'] : ''; }, $rows));
@@ -338,6 +340,9 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
       </nav>
       <?php endif; ?>
 
+      <!-- محتاج انتباهك -->
+      <section id="ads-attn" class="card p-4 hidden"></section>
+
       <!-- الحملات -->
       <section class="card overflow-hidden">
         <div id="ads-bulk" class="hidden sticky top-0 z-20 p-3 bg-brand-600 text-white flex flex-wrap items-center gap-2 text-sm"></div>
@@ -443,14 +448,11 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
       </details>
       <?php endif; ?>
 
-      <!-- محتاج انتباهك -->
-      <section id="ads-attn" class="card p-4 hidden"></section>
-
     </div>
     <script>window.ADX2 = <?= json_encode(['csrf' => csrf_token(), 'canSpend' => can('ads.spend'), 'range' => $range, 'period' => ads_date_presets()[$range] ?? '',
       'tot' => array_map(function ($x) { return ['s' => $x['spend'], 'i' => $x['impressions'], 'c' => $x['clicks']]; }, $totals) ?: new stdClass(), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
       'myCur' => countries()[ws_country()]['cur'] ?? 'USD', 'aiUrl' => url('ads'), 'bulkUrl' => url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range])), 'campUrl' => url('ad_campaign'),
-      's' => ['attn' => t('محتاج انتباهك'), 'attnNone' => t('كل الحملات تمام في الفترة دي'), 'rejected' => t('مرفوضة من المنصة'), 'review' => t('لسه تحت المراجعة'),
+      's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('محتاج انتباهك'), 'attnNone' => t('كل الحملات تمام في الفترة دي'), 'rejected' => t('مرفوضة من المنصة'), 'review' => t('لسه تحت المراجعة'),
         'lowCtr' => t('نسبة الضغط %s أقل من متوسط حساباتك %s'), 'highCpc' => t('تكلفة الضغطة %s أعلى من المتوسط بـ %s'), 'noRes' => t('صرفت %s من غير أي نتيجة'),
         'selected' => t('%s مختارة'), 'pause' => t('إيقاف'), 'activate' => t('تشغيل…'), 'compare' => t('قارن'), 'clear' => t('إلغاء الاختيار'),
         'pauseQ' => t('إيقاف %s حملة؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('موافق إن %s حملة هتبدأ تصرف فلوس فعلاً.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
@@ -477,15 +479,15 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
           'res' => t('النتايج: اللي الحملة اتعملت عشانه (تحويل أو تفاعل). إجمالي حملاتك: %s.'),
           'imp' => t('الظهور: عدد المرات اللي الإعلان ظهر فيها، حتى لو لنفس الشخص أكتر من مرة.')],
         'kSel' => t('اختيار الصف'), 'kQuick' => t('نظرة سريعة على الحملة')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script>window.ADX = <?= json_encode(['keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['/', t('البحث في الحملات')], ['n', t('حملة جديدة')], ['?', t('الاختصارات')]], 'create' => url('ad_builder'), 'best' => t('أعلى نسبة ضغط'), 'low' => t('نسبة ضغط ضعيفة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.ADX = <?= json_encode(['keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['/', t('البحث في الحملات')], ['n', t('حملة جديدة')], ['?', t('الاختصارات')]], 'create' => url('ad_builder', ['new' => 1]), 'close' => t('إغلاق'), 'best' => t('أعلى نسبة ضغط'), 'low' => t('نسبة ضغط ضعيفة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-ads.js?v=<?= asset_v('assets/ui-ads.js') ?>"></script>
     <script src="assets/ui-ads2.js?v=<?= asset_v('assets/ui-ads2.js') ?>"></script>
     <script src="assets/ui-ads3.js?v=<?= asset_v('assets/ui-ads3.js') ?>"></script>
     <script src="assets/ui-ads4.js?v=<?= asset_v('assets/ui-ads4.js') ?>"></script>
     <script>window.ADX5 = <?= json_encode(['pause' => t('إيقاف الحملة'), 'resume' => t('تشغيل الحملة'), 'ownerOnly' => t('التشغيل لصاحب الشركة بس'), 'budget' => t('الميزانية'), 'daily' => t('يومية'), 'lifetime' => t('إجمالية'), 'save' => t('حفظ'),
-      'confirm' => t('أوافق إن ده هيصرف فلوس من حساب الإعلانات'), 'needConf' => t('علّم على خانة الموافقة الأول'), 'busy' => t('بنبعت للمنصة…'), 'done' => t('اتعمل ✓'), 'err' => t('حصلت مشكلة. جرب تاني.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+      'confirm' => t('أوافق إن ده هيصرف فلوس من حساب الإعلانات'), 'needConf' => t('علّم على خانة الموافقة الأول'), 'busy' => t('بنبعت للمنصة…'), 'done' => t('اتعمل ✓'), 'err' => t('حصلت مشكلة. جرب تاني.'), 'badAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-ads5.js?v=<?= asset_v('assets/ui-ads5.js') ?>"></script>
-    <script>window.ADX6 = <?= json_encode(['csrf' => csrf_token(), 'api' => url('ad_campaign'), 'range' => $range, 'spend' => can('ads.spend'), 'T' => ['active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'unknown' => t('حالة غير معروفة'),
+    <script>window.ADX6 = <?= json_encode(['csrf' => csrf_token(), 'api' => url('ad_campaign'), 'range' => $range, 'spend' => can('ads.spend'), 'T' => ['close' => t('إغلاق'), 'active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'unknown' => t('حالة غير معروفة'),
       'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'), 'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'),
       'ownerOnly' => t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'), 'budgetT' => t('تعديل الميزانية'), 'budgetOk' => t('راجعت المبلغ الجديد وموافق إنه ممكن يزوّد الصرف.'),
       'daily' => t('يومي'), 'lifetime' => t('إجمالي'), 'perDay' => t('/يوم'), 'delta' => t('%s عن الحالية'), 'perMonth' => t('≈ %s في الشهر'), 'now' => t('الحالية: %s'), 'bySets' => t('الميزانية على مستوى المجموعات. عدّلها من التفاصيل.'),

@@ -227,7 +227,7 @@ window.adcAmt = function (s) {
   var first = form.querySelector('section');
   if (first && P.tpls) {
     var t = document.createElement('div'); t.className = 'card p-4'; t.id = 'adcTpls';
-    t.innerHTML = '<div class="text-xs font-semibold text-ink-500 mb-2">' + esc(P.tpl) + '</div><div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">' + P.tpls.map(function (x, i) { return '<button type="button" data-t="' + i + '" class="text-start rounded-xl border border-ink-200 p-3 hover:border-brand-400 hover:bg-brand-50 transition"><b class="block text-sm text-ink-900">' + esc(x[2]) + '</b><span class="text-xs text-ink-500">' + esc(x[3]) + '</span></button>'; }).join('') + '</div>';
+    t.innerHTML = '<div class="text-xs font-semibold text-ink-500 mb-2">' + esc(P.tpl) + '</div><div class="grid gap-2 grid-cols-2 lg:grid-cols-4">' + P.tpls.map(function (x, i) { return '<button type="button" data-t="' + i + '" class="text-start rounded-xl border border-ink-200 p-3 hover:border-brand-400 hover:bg-brand-50 transition"><b class="block text-sm text-ink-900">' + esc(x[2]) + '</b><span class="text-xs text-ink-500">' + esc(x[3]) + '</span></button>'; }).join('') + '</div>';
     first.parentNode.insertBefore(t, first);
     t.addEventListener('click', function (e) {
       var b = e.target.closest('[data-t]'); if (!b) return; var x = P.tpls[+b.dataset.t];
