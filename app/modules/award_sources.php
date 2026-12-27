@@ -330,13 +330,21 @@ function taws_bh_rows(array $pages): array
                 $am = null; $usd = false; foreach ($toks as $t) if ($t[0] < 156 && abs($t[1] - $y) < 5) { if ($t[2] === 'USD') $usd = true; elseif (preg_match('/^([\d,]+\.\d{1,3})(\*?)$/', $t[2], $m) && (!$am || $m[2])) $am = [(float)str_replace(',', '', $m[1]), $m[2]]; }
                 $nm = taws_bh_text(array_values(array_filter($box(125, 232), fn($t) => !preg_match('/^[\d,]+\.\d{1,3}\*?$/', $t[2]))));
                 if (mb_strlen($nm) < 3 || $cur['no'] === '' || $cur['client'] === '') continue;
-                $rows[] = $cur + ['winner' => $nm, 'bhd' => $am && (!$usd || $am[1]) ? $am[0] : 0.0];
+                $rows[] = ['client' => taws_bh_client($cur['client'])] + $cur + ['winner' => $nm, 'bhd' => $am && (!$usd || $am[1]) ? $am[0] : 0.0];
             }
         }
         $b = array_values(array_filter($toks, fn($t) => $t[0] > 380 && $t[0] < 545 && $t[1] < 80 && $t[1] < $low - 10 && preg_match('/\p{Arabic}/u', $t[2]))); // اسم الجهة في آخر الصفحة وجدولها في التالية
         $tail = $b && count(array_unique(array_map(fn($t) => (int)round($t[1]), $b))) === 1 ? taws_bh_text($b) : '';
     }
     return $rows;
+}
+
+/** اسم الجهة كما تكتبه بقية التقارير: بلا كلمات من رأس الجدول، وبالحروف التي سقطت في بعض الملفات */
+function taws_bh_client(string $c): string
+{
+    $c = trim((string)preg_replace(['/^(?:الفائز|م المناقصة)\s+/u', '/\s+(?:فائز|ع|رقم ال ?مناقصة)$/u', '/(^|\s)(ال|و) (?=\p{L}{3})/u'], ['', '', '$1$2'], $c));
+    return ['ران الخليج' => 'طيران الخليج', 'هيئة المعل الإلكترونية' => 'هيئة المعلومات والحكومة الإلكترونية', 'وزارة التنمية الاج' => 'وزارة التنمية الاجتماعية', 'مجلس التنمية الأقتصادية' => 'مجلس التنمية الاقتصادية',
+        'وزارة العدل والشئون والأوقاف' => 'وزارة العدل والشئون الإسلامية والأوقاف', 'بابكو للاستكشاف والانتاج' => 'بابكو للاستكشاف والإنتاج'][$c] ?? $c;
 }
 
 /** تقارير الأشهر من صفحة المجلس: [رابط الملف => آخر يوم في شهره] */
