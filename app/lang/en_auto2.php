@@ -6784,4 +6784,10 @@ return [
     'اعتمد الاستهداف على %s من عملائك الذين كسبتهم أو أبدوا اهتمامًا.' => 'Targeting is based on your won and interested customers: %s.',
     'اعتمد الاستهداف على كل عملائك (%s)، لأن من كسبتهم غير كافين بعد. راجعه قبل المتابعة.' => 'Targeting is based on all your customers (%s), because too few are won so far. Review it before you continue.',
     'فتح العملاء' => 'Open customers',
+    'لم نعرف دولة الدبوس «%s». احذفه وضعه من جديد على الخريطة.' => 'We could not tell which country the pin “%s” is in. Remove it and place it on the map again.',
+    'جوجل: تُجمع ميزانيات المجموعات في ميزانية يومية واحدة للحملة، ويوزعها جوجل على المجموعات.' => 'Google: ad set budgets are added into one daily campaign budget, which Google splits between the ad sets.',
+    'جمهور مخصص مختار في الحملة لم يعد متاحًا. اختر جمهورًا آخر من خطوة المجموعة.' => 'A custom audience used in this campaign is no longer available. Choose another one in the ad set step.',
+    'أُرسلت خطوة ولم يصل ردها. إن أعدت المحاولة خلال 24 ساعة دون تعديل الحملة فلن تُنشأ نسخة ثانية.' => 'A step was sent but its reply never arrived. If you retry within 24 hours without editing the campaign, no second copy is created.',
+    'الحد الأدنى اليومي على هذه المنصة نحو %s. قد ترفض المنصة مبلغًا أقل.' => 'The daily minimum on this platform is about %s. The platform may reject a lower amount.',
+    'قرّب الخريطة أقل لاختيار دولة كاملة، أو أضف دبوسًا لهذا المكان.' => 'Zoom out to pick a whole country, or add a pin for this place.',
 ];

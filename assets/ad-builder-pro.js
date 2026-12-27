@@ -99,6 +99,7 @@
     var top = root.firstElementChild; if (!top) return; var old = root.querySelector('.ab-steps'); if (old) old.outerHTML = steps(iss); else top.insertAdjacentHTML('afterend', steps(iss));
     root.classList.add('ab-wz'); root.dataset.cur = LV ? 'launch' : X.sel().t;
     var ed = document.getElementById('ab-editor'); if (ed && !(e.detail && e.detail.soft)) { var nb = root.querySelector('.ab-nav'); if (nb) nb.remove(); var oc = ed.querySelector('.ab-chips'); if (oc) oc.remove(); ed.insertAdjacentHTML('afterbegin', chips()); root.insertAdjacentHTML('beforeend', navBar()); }
+    var on = root.querySelector('.ab-steps [aria-current]'), bar = on && on.parentNode; if (bar && bar.scrollWidth > bar.clientWidth) { var a = on.getBoundingClientRect(), b = bar.getBoundingClientRect(); bar.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2; } // الخطوة الحالية ظاهرة على الجوال
     preview(); });
   X.rerender();
 })();

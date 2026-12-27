@@ -38,7 +38,7 @@
       return post({ action: 'ai_alt', input: retry }).then(function (j) { if (!j.ok) return out; return resolveTargeting(j.r || {}, true).then(function (o2) { Object.keys(o2.f).forEach(function (k) { var h = out.f[k] = out.f[k] || []; o2.f[k].forEach(function (x) { if (h.length < 8 && !h.some(function (y) { return y.id === x.id; })) h.push(x); }); }); return out; }); }).catch(function () { return out; }); });
   }
   function putFields(tg, f) { Object.keys(f).forEach(function (k) { if (k !== 'places') tg[k] = f[k].map(function (x) { return { id: x.id, name: x.name, size: x.size }; }); });
-    (f.places || []).forEach(function (x) { var city = /city/i.test(x.type), k = city ? 'cities' : 'regions'; if (!/city|region|state|province/i.test(x.type) || !T[k]) return; if (!(tg[k] = tg[k] || []).some(function (y) { return y.key === x.id; })) tg[k].push({ key: x.id, name: x.name + (x.cc ? ' (' + x.cc + ')' : ''), type: city ? 'city' : 'region', cc: x.cc }); tg.countries = tg.countries.filter(function (c) { return c !== x.cc; }); }); }
+    (f.places || []).forEach(function (x) { var city = /city/i.test(x.type), k = city ? 'cities' : 'regions'; if (!/^(city|region)$/i.test(x.type) || !T[k]) return; if (!(tg[k] = tg[k] || []).some(function (y) { return y.key === x.id; })) tg[k].push({ key: x.id, name: x.name + (x.cc ? ' (' + x.cc + ')' : ''), type: city ? 'city' : 'region', cc: x.cc }); }); } // التداخل بين المدينة ودولتها يُسأل عنه المستخدم في X.settle
   function fieldsHtml(f) { return Object.keys(f).map(function (k) { return f[k].map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-brand-50 text-brand-800 px-2.5 py-1 text-xs" dir="auto">✓ ' + esc(x.name) + (x.size ? ' <span class="opacity-60">' + esc((+x.size).toLocaleString('en-US')) + '</span>' : '') + '</span>'; }).join(' '); }).join(' '); }
   function toTargeting(t, base, keepPlaces) {
     var o = X.clone(base || D.adSets[0].targeting); DIMAP.forEach(function (d) { if (d[2] !== 'places') o[d[2]] = []; }); // لا يختلط الاقتراح الجديد باستهداف قديم
@@ -139,7 +139,7 @@
           putFields(st.targeting, tgs[i] || {});
           (s._ads || []).slice(0, C.maxAdsPerSet === 1 ? 1 : 7).forEach(function (a) { st.ads.push(toAd2(a)); }); if (!st.ads.length) st.ads.push(X.newAd());
           D.adSets.push(st); });
-        d.close(); X.save(true); X.go('campaign'); fxToast(I.applied, 'success'); if (missN) aiToast(fmt(P2.miss, missN)); }).catch(function () { btn.disabled = false; btn.textContent = I.apply; aiToast(I.netErr); });
+        d.close(); X.save(true); X.go('campaign'); fxToast(I.applied, 'success'); X.settle(D.adSets.map(function (x, i) { return i; })); if (missN) aiToast(fmt(P2.miss, missN)); }).catch(function () { btn.disabled = false; btn.textContent = I.apply; aiToast(I.netErr); });
     }; }
 
   // ---- (2) جمهور لمجموعة: نطابق الاقتراح مع المنصة قبل عرضه، فلا يُطبَّق إلا ما وُجد فعلًا

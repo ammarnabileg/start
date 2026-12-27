@@ -256,8 +256,11 @@ class Zernio
     private static function isSlow(): bool { if (self::$slow) return true; $f = self::slowFlag(); return is_file($f) && @filemtime($f) > time() - 60; }
     private static function markSlow(): void { self::$slow = true; @touch(self::slowFlag()); }
 
+    /** مفتاح يمنع تنفيذ الطلب التالي مرتين؛ يُستهلك مع أول إرسال */
+    public static string $idem = '';
     private function send(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
+        $idem = $method === 'GET' ? '' : self::$idem; if ($idem !== '') self::$idem = '';
         $read = $method === 'GET';
         // القراءة (اللي بتملا الصفحات) مابتستناش Zernio وهو بطيء؛ النشر والإرسال بيحاولوا دايمًا (فعل مقصود من المستخدم)
         if ($read && self::isSlow()) throw new ZernioException(t('تعذّر الاتصال بخدمة النشر (Zernio) الآن. غالبًا مشكلة مؤقتة؛ حاول مرة أخرى بعد دقائق.'), 503);
@@ -267,7 +270,7 @@ class Zernio
             $url .= '?' . http_build_query($query);
         }
 
-        $headers = ['Authorization: Bearer ' . $this->key, 'Accept: application/json'];
+        $headers = ['Authorization: Bearer ' . $this->key, 'Accept: application/json']; if ($idem !== '') $headers[] = 'Idempotency-Key: ' . $idem;
         $ch = net_curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,

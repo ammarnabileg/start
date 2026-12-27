@@ -49,7 +49,13 @@ window.abAmt = function (s) {
   var EU = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' ');
   function eu(t) { return (t.countries || []).concat((t.regions || []).concat(t.cities || [], t.pins || []).map(function (g) { return g.cc; })).some(function (c) { return EU.indexOf(c) >= 0; }); }
   /** بصمة المجموعة: الجمهور، ومعه الإعلانات إن طُلب. مثل ab_set_key في الخادم */
-  function twin(st, ads) { var t = st.targeting || {}, o = {}; Object.keys(t).sort().forEach(function (k) { var v = t[k]; if (Array.isArray(v)) { if (!v.length) return; v = v.map(function (x) { return x && typeof x === 'object' ? (x.id || x.key || x.lat + ',' + x.lng) + '|' + (x.radius || '') : String(x); }).sort(); } else if (v === '' || v == null || v === false) return; else v = String(v); o[k] = v; });
+  /** هل تصل المجموعتان إلى المكان نفسه؟ دولة مشتركة، أو مدينة داخل دولة الأخرى، أو دائرتان متقاطعتان */
+  function meet(a, b) { a = a.targeting || {}; b = b.targeting || {}; var pl = function (t) { return [].concat(t.regions || [], t.cities || []); }, has = function (t, c) { return c && (t.countries || []).indexOf(c) >= 0; };
+    if ((a.countries || []).some(function (c) { return has(b, c); })) return true; var all = function (t) { return pl(t).concat(t.pins || []); };
+    if (all(a).some(function (g) { return has(b, g.cc); }) || all(b).some(function (g) { return has(a, g.cc); })) return true;
+    if (pl(a).some(function (g) { return pl(b).some(function (h) { return h.key === g.key; }); })) return true;
+    return (a.pins || []).some(function (p) { return (b.pins || []).some(function (q) { var r = Math.PI / 180, x = (q.lng - p.lng) * r * Math.cos((p.lat + q.lat) / 2 * r), y = (q.lat - p.lat) * r; return Math.sqrt(x * x + y * y) * 6371 < (+p.radius || 0) + (+q.radius || 0); }); }); }
+  function twin(st, ads, geo) { var t = st.targeting || {}, o = {}; Object.keys(t).sort().forEach(function (k) { var v = t[k]; if (geo && ['countries', 'regions', 'cities', 'pins'].indexOf(k) >= 0) return; if (Array.isArray(v)) { if (!v.length) return; v = v.map(function (x) { return x && typeof x === 'object' ? (x.id || x.key || x.lat + ',' + x.lng) + '|' + (x.radius || '') : String(x); }).sort(); } else if (v === '' || v == null || v === false) return; else v = String(v); o[k] = v; });
     return JSON.stringify([o, ads ? (st.ads || []).map(function (a) { return JSON.stringify(Object.keys(a).sort().filter(function (k) { return ['id', 'name', 'art', 'angle'].indexOf(k) < 0; }).map(function (k) { return [k, a[k]]; })); }).sort() : 0]); }
   function norm(v) { return String(v).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه'); }
   // ---- الفحص (قواعد ثابتة + قدرات المنصة)
@@ -59,7 +65,8 @@ window.abAmt = function (s) {
     var add = function (lvl, msg, t, s, a) { out.push({ lvl: lvl, msg: msg, t: t, s: s, a: a }); };
     if (!String(c.name || '').trim()) add('err', S.iName, 'campaign');
     if (C.goals.indexOf(c.goal) < 0) add('err', S.iGoal, 'campaign');
-    var bud = function (b, m, t, s) { var n = abAmt(b.amount), mn = D.currency === 'USD' ? C.minDaily || 0 : 0; if (b.amount === '' || b.amount == null) add('err', m, t, s); else if (!(n > 0)) add('err', S.iAmt, t, s); else if (mn && (b.type === 'lifetime' ? n / span() : n) < mn) add('err', fmt(S.iMinDaily, money(mn, D.currency)), t, s); if (b.type === 'lifetime' && !c.endDate) add('err', S.iLifeEnd, t, s); };
+    var PEG = { SAR: 3.75, AED: 3.6725, QAR: 3.64, BHD: .376, OMR: .3845, JOD: .709 }[D.currency]; // عملات مثبتة على الدولار
+    var bud = function (b, m, t, s) { var n = abAmt(b.amount), mn = D.currency === 'USD' ? C.minDaily || 0 : 0; if (PEG && C.minDaily && n > 0 && (b.type === 'lifetime' ? n / span() : n) < C.minDaily * PEG) add('warn', fmt(S.iMinAbout, money(C.minDaily * PEG, D.currency)), t, s); if (b.amount === '' || b.amount == null) add('err', m, t, s); else if (!(n > 0)) add('err', S.iAmt, t, s); else if (mn && (b.type === 'lifetime' ? n / span() : n) < mn) add('err', fmt(S.iMinDaily, money(mn, D.currency)), t, s); if (b.type === 'lifetime' && !c.endDate) add('err', S.iLifeEnd, t, s); };
     if (cbo) bud(c.budget, S.iBudget, 'campaign');
     if (c.endDate && c.endDate <= A.now) add('err', S.iPast, 'campaign'); else if (c.startDate && c.endDate && c.endDate <= c.startDate) add('err', S.iDates, 'campaign');
     if ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') && !(abAmt(c.bidAmount) > 0)) add('err', S.iBid, 'campaign');
@@ -72,6 +79,7 @@ window.abAmt = function (s) {
       var tg = st.targeting;
       if (!cbo) bud(st.budget, S.iSetBudget, 'adset', si);
       if (!(tg.countries || []).length && !(tg.regions || []).length && !(tg.cities || []).length && !(C.targeting.pins && (tg.pins || []).length)) add('err', S.iGeo, 'adset', si);
+      if (C.targeting.pins) (tg.pins || []).filter(function (x) { return !x.cc; }).slice(0, 1).forEach(function (x) { add('err', fmt(S.iPinCc, x.name || '-'), 'adset', si); });
       if (+tg.ageMin > +tg.ageMax) add('err', S.iAges, 'adset', si); if (tg.advantage && C.targeting.advantage && (+tg.ageMin < 18 || +tg.ageMin > 25 || +tg.ageMax < 65)) add('err', S.iAdv, 'adset', si);
       if ((C.targeting.placements || []).length && tg.placementsMode === 'manual' && !(tg.placements || []).length) add('err', S.iPlace, 'adset', si); if (D.platform === 'meta' && eu(tg) && !String(c.beneficiary || '').trim()) add('err', S.iEu, 'campaign');
       if (+tg.ageMax - +tg.ageMin < 5) add('warn', S.iNarrowAge, 'adset', si);
@@ -85,7 +93,7 @@ window.abAmt = function (s) {
         if (ad.format === 'image' && !/^https:\/\//.test(ad.imageUrl || '')) add('err', S.iImg, 'ad', si, ai);
         if (ad.format === 'video' && !/^https:\/\//.test(ad.videoUrl || '')) add('err', S.iVid, 'ad', si, ai);
         if (ad.format === 'carousel' && (ad.cards || []).length < 2) add('err', S.iCards, 'ad', si, ai); else if (ad.format === 'carousel' && ad.cards.some(function (k) { return !/^https:\/\//.test(k.imageUrl || '') || (k.linkUrl && !/^https:\/\//.test(k.linkUrl)); })) add('err', S.iCardMedia, 'ad', si, ai);
-        var bare = ['page_likes', 'messages'].indexOf(c.goal) >= 0; if (c.goal === 'messages' && ad.format !== 'carousel' && !String(ad.headline || '').trim()) add('err', S.iHead, 'ad', si, ai);
+        var bare = ['page_likes', 'messages'].indexOf(c.goal) >= 0; if (['tiktok', 'x'].indexOf(D.platform) < 0 && c.goal !== 'page_likes' && ad.format !== 'carousel' && !String(ad.headline || '').trim()) add('err', S.iHead, 'ad', si, ai);
         var needLink = !bare && ['lead_generation', 'page_visits'].indexOf(c.goal) < 0 && ['WHATSAPP_MESSAGE', 'MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW', 'LIKE_PAGE'].indexOf(ad.cta) < 0 && !ad.leadGenFormId;
         if (!bare && (needLink || ad.linkUrl) && !/^https:\/\//.test(ad.linkUrl || '')) add('err', S.iLink, 'ad', si, ai);
         if (c.goal === 'lead_generation' && C.leadForm && !ad.leadGenFormId) add('err', S.iLeadForm, 'ad', si, ai);
@@ -94,7 +102,7 @@ window.abAmt = function (s) {
     });
     // تداخل الجماهير بين المجموعات (نفس الدول ونفس السن ومن غير اهتمامات مختلفة)
     for (var i = 0; i < D.adSets.length; i++) for (var j = i + 1; j < D.adSets.length; j++) {
-      if (twin(D.adSets[i], 1) === twin(D.adSets[j], 1)) add('err', fmt(S.iTwin, setName(i), setName(j)), 'adset', j); else if (twin(D.adSets[i]) === twin(D.adSets[j])) add('warn', fmt(S.iOverlap, setName(i), setName(j)), 'adset', j);
+      if (twin(D.adSets[i], 1) === twin(D.adSets[j], 1)) add('err', fmt(S.iTwin, setName(i), setName(j)), 'adset', j); else if (twin(D.adSets[i], 0, 1) === twin(D.adSets[j], 0, 1) && meet(D.adSets[i], D.adSets[j])) add('warn', fmt(S.iOverlap, setName(i), setName(j)), 'adset', j);
     }
     // ---- مستشار الحملة: قواعد مبنية على توصيات المنصات ودراسات حالة B2B (مش أخطاء: مابتمنعش الإطلاق)
     var A2 = S.adv || {}, pf = D.platform, tip = function (key, t, s2, a2) { if (A2[key]) add('tip', A2[key], t, s2, a2); };
@@ -314,7 +322,7 @@ window.abAmt = function (s) {
       } D.adSets.push(ns || { id: uid('s'), name: '', budget: { amount: '', type: 'daily' }, targeting: { countries: [A.myCountry], excludeCountries: [], regions: [], cities: [], pins: [], ageMin: 18, ageMax: 65, gender: 'all', languages: [], interests: [], behaviors: [], workPositions: [], workIndustries: [], workEmployers: [], industries: [], seniorities: [], jobFunctions: [], skills: [], companySizes: [], advantage: 0, audienceId: '', audienceExclude: [], placementsMode: 'auto', placements: [], userDevice: [], userOs: [] }, ads: [newAd()] }); sel = { t: 'adset', s: D.adSets.length - 1, a: 0 }; }
     else if (cmd === 'addad') { var si = +a[1]; var prev = D.adSets[si].ads[D.adSets[si].ads.length - 1]; var na = prev ? clone(prev) : newAd(); na.id = uid('a'); na.name = ''; delete na.art; delete na.angle; D.adSets[si].ads.push(na); sel = { t: 'ad', s: si, a: D.adSets[si].ads.length - 1 }; }
     else if (cmd === 'dup') { if (a[1] === 'adset') { var c2 = clone(D.adSets[+a[2]]); c2.id = uid('s'); c2.name = (c2.name || setName(+a[2])) + ' ' + S.copySuffix; c2.ads.forEach(function (q) { q.id = uid('a'); }); D.adSets.splice(+a[2] + 1, 0, c2); sel = { t: 'adset', s: +a[2] + 1, a: 0 }; } else { var c3 = clone(D.adSets[+a[2]].ads[+a[3]]); c3.id = uid('a'); c3.name = (c3.name || adName(+a[2], +a[3])) + ' ' + S.copySuffix; D.adSets[+a[2]].ads.splice(+a[3] + 1, 0, c3); sel = { t: 'ad', s: +a[2], a: +a[3] + 1 }; } }
-    else if (cmd === 'del') { if (!(window.fxRe ? fxRe : confirm)(S.delQ)) return; if (a[1] === 'adset') { D.adSets.splice(+a[2], 1); sel = { t: 'campaign', s: 0, a: 0 }; } else { D.adSets[+a[2]].ads.splice(+a[3], 1); sel = { t: 'adset', s: +a[2], a: 0 }; } }
+    else if (cmd === 'del') { if (!fxRe(S.delQ)) return; if (a[1] === 'adset') { D.adSets.splice(+a[2], 1); sel = { t: 'campaign', s: 0, a: 0 }; } else { D.adSets[+a[2]].ads.splice(+a[3], 1); sel = { t: 'adset', s: +a[2], a: 0 }; } }
     else if (cmd === 'rm') { var key = a[1], i = +a[2]; if (/\.targeting\.geo$/.test(key)) { var tgt = getP(key.replace(/\.geo$/, '')); var all = tgt.regions.concat(tgt.cities); var it = all[i]; tgt.regions = tgt.regions.filter(function (q) { return q !== it; }); tgt.cities = tgt.cities.filter(function (q) { return q !== it; }); } else getP(key).splice(i, 1); }
     else if (cmd === 'grp') { var t2 = D.adSets[+a[1]].targeting; return addCountries(+a[1], GROUPS[a[2]]); }
     else if (cmd === 'addcard') { D.adSets[+a[1]].ads[+a[2]].cards.push({ imageUrl: '', linkUrl: '', headline: '', description: '' }); }
@@ -336,6 +344,11 @@ window.abAmt = function (s) {
     var put = function (skip) { list.forEach(function (c) { if (t.countries.indexOf(c) < 0 && !(skip && ccs.indexOf(c) >= 0)) t.countries.push(c); }); save(); rerender(); };
     if (!inside.length) return put(); var uq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).join('، '); };
     choose(uq(inside.map(function (g) { return g.name.replace(/\s*\([A-Z]{2}\)$/, ''); })), uq(ccs.map(cname)), function (v) { if (!v) return; if (v === 'big') ['regions', 'cities', 'pins'].forEach(function (k) { t[k] = (t[k] || []).filter(function (g) { return ccs.indexOf(g.cc) < 0; }); }); put(v === 'small'); }); }
+  /** بعد اقتراح المساعد: مدينة ودولتها معًا مرفوضتان على المنصة، فنسأل مرة واحدة أيهما يبقى. الإلغاء يُبقي الدولة */
+  function settle(list) { var hit = [], uq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }); };
+    list.forEach(function (si) { var t = (D.adSets[si] || {}).targeting; if (t) ['regions', 'cities', 'pins'].forEach(function (k) { (t[k] || []).forEach(function (g) { if (g.cc && t.countries.indexOf(g.cc) >= 0) hit.push([t, g]); }); }); });
+    if (!hit.length) return; choose(uq(hit.map(function (h) { return h[1].name.replace(/\s*\([A-Z]{2}\)$/, ''); })).join('، '), uq(hit.map(function (h) { return cname(h[1].cc); })).join('، '), function (v) {
+      hit.forEach(function (h) { if (v === 'small') h[0].countries = h[0].countries.filter(function (c) { return c !== h[1].cc; }); else ['regions', 'cities', 'pins'].forEach(function (k) { h[0][k] = (h[0][k] || []).filter(function (g) { return g !== h[1]; }); }); }); save(); rerender(); }); }
   /** رقم من 0 إلى حد أقصى في نافذة صغيرة (بدل prompt) */
   function askNum(q, max, cb) {
     var d = document.createElement('dialog'); d.className = 'w-[min(420px,94vw)] p-5 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-ink-900/40'; d.setAttribute('aria-label', q);
@@ -363,7 +376,7 @@ window.abAmt = function (s) {
         dd.innerHTML = '<p class="p-3 text-xs text-ink-500">' + esc(S.searching) + '</p>'; dd.classList.remove('hidden');
         fetch(A.geoUrl + '&dim=' + encodeURIComponent(dim) + '&q=' + encodeURIComponent(el.value.trim()) + '&conn=' + encodeURIComponent(D.connId) + '&acc=' + encodeURIComponent(D.adAccountId), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
           if (my !== ddN) return; // رد بحث أقدم
-          var list = (j.results || []).slice(0, 25); el._res = list;
+          var list = (j.results || []).filter(function (r) { return dim !== 'geo' || /^(country|region|city)$/i.test(r.type); }).slice(0, 25); // الأحياء والرموز البريدية تحتاج حقولًا أخرى el._res = list;
           dd.innerHTML = j.error ? '<p class="p-3 text-xs text-red-700">' + esc(j.error) + '</p>' : list.length ? list.map(function (r, i) { return '<button type="button" data-rpick="' + i + '" class="block w-full text-start px-3 py-2 text-sm hover:bg-ink-50">' + esc(r.name) + ' <span class="text-ink-400 text-xs">' + esc([r.type, r.cc, r.path, r.size ? big(r.size) : ''].filter(Boolean).join(' · ')) + '</span></button>'; }).join('') : '<p class="p-3 text-xs text-ink-500">' + esc(S.noRes) + '</p>';
         }).catch(function () { if (my === ddN) dd.innerHTML = '<p class="p-3 text-xs text-red-700">' + esc(S.searchErr) + '</p>'; });
       }, 300);
@@ -404,8 +417,9 @@ window.abAmt = function (s) {
   });
 
   // ---- الجماهير المخصصة (قراءة بس)
-  if (C.targeting.audience) fetch(A.url + '&ajax=audiences&id=' + A.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { window.__abAud = j.audiences || []; window.__abAudErr = j.error || ''; if (sel.t === 'adset') rerender(); }).catch(function () { window.__abAudErr = S.searchErr; if (sel.t === 'adset') rerender(); });
+  if (C.targeting.audience) fetch(A.url + '&ajax=audiences&id=' + A.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { window.__abAud = j.audiences || []; if (!locked) { var ch = 0, mp = {}; window.__abAud.forEach(function (a) { if (a.zid) mp[a.zid] = a.id; }); // معرّفات قديمة
+      D.adSets.forEach(function (st) { var t = st.targeting; if (mp[t.audienceId]) { t.audienceId = mp[t.audienceId]; ch++; } (t.audienceExclude || []).forEach(function (x) { if (x && mp[x.id]) { x.id = mp[x.id]; ch++; } }); }); if (ch && !part()) save(); } window.__abAudErr = j.error || ''; if (sel.t === 'adset') rerender(); }).catch(function () { window.__abAudErr = S.searchErr; if (sel.t === 'adset') rerender(); });
 
-  window.ABX = { D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked, askPlace: askPlace, addCountries: addCountries };
+  window.ABX = { D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked, askPlace: askPlace, settle: settle, addCountries: addCountries };
   render(); if (oldDates) { save(true); window.addEventListener('load', function () { if (window.fxToast) fxToast(S.oldDates, 'success'); }); }
 })();
