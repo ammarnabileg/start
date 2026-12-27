@@ -196,12 +196,21 @@ function connector_registry(): array
             'logo' => 'P', 'color' => '#05A081',
             'description' => t('مكتبة صور مجانية للاستخدام التجاري جوه المصمم.'),
             'docs' => 'https://www.pexels.com/api/',
-            'help' => t('من pexels.com/api اعمل حساب واطلب API Key (مجاني). الصور مجانية للاستخدام التجاري.'),
+            'help' => t('أوقف Pexels إصدار مفاتيح جديدة مؤقتًا. إن كان لديك مفتاح سابق فاربطه، وإلا فالصور المجانية تعمل في المصمم دون ربط، أو اربط Pixabay.'),
             'fields' => [['key' => 'api_key', 'label' => 'API Key', 'secret' => true]],
             'test' => function (array $c): string {
                 $r = pexels_request($c, '/v1/curated', ['per_page' => 1]);
                 return t('المفتاح يعمل');
             },
+        ],
+        'pixabay' => [
+            'name' => 'Pixabay', 'category' => 'creative', 'single' => true,
+            'logo' => 'P', 'color' => '#2EC66D',
+            'description' => t('ملايين الصور المجانية للاستخدام التجاري داخل المصمم.'),
+            'docs' => 'https://pixabay.com/api/docs/',
+            'help' => t('سجّل مجانًا في pixabay.com ثم افتح pixabay.com/api/docs وأنت مسجّل: يظهر مفتاحك أمام key في جدول Parameters.'),
+            'fields' => [['key' => 'api_key', 'label' => 'API Key', 'secret' => true]],
+            'test' => function (array $c): string { stock_get('pixabay', $c, ['per_page' => 3, 'safesearch' => 'true']); return t('المفتاح يعمل'); },
         ],
     ];
 }
@@ -305,6 +314,57 @@ function hf_base(): string
 }
 
 /** طلب لـ Higgsfield. $path ممكن يبقى رابط كامل (status_url) بس لازم يكون على نفس الدومين */
+/** مصدر الصور المجانية في المصمم: المربوط أولًا، وإلا Openverse بلا مفتاح (صور الملكية العامة فقط، فلا تحتاج نسبة) */
+function stock_source(): array
+{
+    foreach (['pexels' => 'Pexels', 'pixabay' => 'Pixabay'] as $p => $n) if (($c = connector($p)) && trim((string)($c['credentials']['api_key'] ?? '')) !== '') return [$p, $n, $c['credentials']];
+    return ['openverse', 'Openverse', []];
+}
+
+/** طلب لـ Pixabay أو Openverse. النتيجة تُحفظ يومًا: كلاهما يحدّ عدد الطلبات */
+function stock_get(string $src, array $cred, array $q, string $path = ''): array
+{
+    $name = $src === 'pixabay' ? 'Pixabay' : 'Openverse';
+    $f = sys_get_temp_dir() . '/aipush_stock_' . md5(json_encode([$src, $q, $path, $cred ? hash('sha256', (string)$cred['api_key']) : ''])) . '.json';
+    if (is_file($f) && filemtime($f) > time() - 86400 && is_array($j = json_decode((string)@file_get_contents($f), true))) return $j;
+    if ($src === 'pixabay') $q = ['key' => (string)($cred['api_key'] ?? '')] + $q;
+    $ch = net_curl_init(($src === 'pixabay' ? 'https://pixabay.com/api/' : 'https://api.openverse.org/v1/images/') . $path . ($q ? '?' . http_build_query($q) : ''));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: Mozilla/5.0 (compatible; photo-search)']]);
+    $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+    if ($raw === false) throw new Exception(net_friendly($name, (string)$err));
+    if ($st === 429) throw new Exception(t('كثُر البحث في %s الآن. حاول بعد دقيقة.', $name));
+    if ($src === 'pixabay' && ($st === 401 || $st === 403 || ($st === 400 && stripos((string)$raw, 'api key') !== false))) throw new Exception(t('مفتاح %s غير صحيح أو ليس له صلاحية.', $name));
+    $j = json_decode((string)$raw, true);
+    if ($st >= 400 || !is_array($j)) throw new Exception(t('خطأ من %s (%s)', $name, $st));
+    @file_put_contents($f, $raw, LOCK_EX); return $j;
+}
+
+/** بحث في مصدر الصور. يعيد [العناصر، هل توجد صفحة تالية] */
+function stock_search(string $src, array $cred, string $q, int $page): array
+{
+    if ($src === 'pexels') {
+        $r = pexels_request($cred, $q !== '' ? '/v1/search' : '/v1/curated', ($q !== '' ? ['query' => $q] : []) + ['per_page' => 24, 'page' => $page]);
+        return [array_map(function ($p) { return ['id' => (string)(int)$p['id'], 'thumb' => (string)($p['src']['medium'] ?? ''), 'w' => (int)$p['width'], 'h' => (int)$p['height'], 'by' => (string)($p['photographer'] ?? ''), 'alt' => (string)($p['alt'] ?? '')]; }, (array)($r['photos'] ?? [])), !empty($r['next_page'])];
+    }
+    if ($src === 'pixabay') {
+        $r = stock_get($src, $cred, ($q !== '' ? ['q' => $q] : ['editors_choice' => 'true']) + ['image_type' => 'photo', 'safesearch' => 'true', 'per_page' => 24, 'page' => $page]);
+        return [array_map(function ($p) { return ['id' => (string)(int)$p['id'], 'thumb' => (string)($p['webformatURL'] ?? $p['previewURL'] ?? ''), 'w' => max(1, (int)($p['imageWidth'] ?? 1)), 'h' => max(1, (int)($p['imageHeight'] ?? 1)), 'by' => (string)($p['user'] ?? ''), 'alt' => (string)($p['tags'] ?? '')]; }, (array)($r['hits'] ?? [])), $page * 24 < (int)($r['totalHits'] ?? 0)];
+    }
+    if ($page > 12) return [[], false];
+    $r = stock_get($src, [], ['q' => $q !== '' ? $q : 'business office', 'license' => 'cc0,pdm', 'category' => 'photograph', 'size' => 'large,medium', 'page_size' => 20, 'page' => $page]);
+    $o = []; foreach ((array)($r['results'] ?? []) as $p) if (empty($p['mature']) && !empty($p['id'])) $o[] = ['id' => (string)$p['id'], 'thumb' => (string)($p['thumbnail'] ?? $p['url'] ?? ''), 'w' => max(1, (int)($p['width'] ?? 0) ?: 4), 'h' => max(1, (int)($p['height'] ?? 0) ?: 3), 'by' => (string)($p['creator'] ?? ''), 'alt' => (string)($p['title'] ?? '')];
+    return [$o, $page < min(12, (int)($r['page_count'] ?? 0))];
+}
+
+/** الصورة المختارة: [رابط التنزيل، المصوّر]. '' = لم تعد متاحة */
+function stock_photo(string $src, array $cred, string $id): array
+{
+    if ($src === 'pexels') { $p = pexels_request($cred, '/v1/photos/' . (int)$id); return [(string)($p['src']['large2x'] ?? $p['src']['large'] ?? ''), (string)($p['photographer'] ?? '')]; }
+    if ($src === 'pixabay') { $p = (array)(stock_get($src, $cred, ['id' => (int)$id])['hits'][0] ?? []); return [(string)($p['largeImageURL'] ?? ''), (string)($p['user'] ?? '')]; }
+    if (!preg_match('/^[0-9a-f-]{36}$/', $id)) return ['', ''];
+    $p = stock_get($src, [], [], $id . '/'); return in_array($p['license'] ?? '', ['cc0', 'pdm'], true) ? [(string)($p['url'] ?? ''), (string)($p['creator'] ?? '')] : ['', ''];
+}
+
 /** طلب لـ Pexels (في الاختبارات بس ممكن يتوجه لسيرفر محلي) */
 function pexels_request(array $c, string $path, array $q = []): array
 {
