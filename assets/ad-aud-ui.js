@@ -28,7 +28,7 @@
   var head = document.getElementById('aud-q'); if (head && rows.length > 1) { var so = document.createElement('select'); so.className = 'input !mt-0 !py-1.5 !h-9 text-sm !w-auto'; so.setAttribute('aria-label', U.sortL); so.innerHTML = '<option value="">' + esc(U.sortDef) + '</option><option value="size">' + esc(U.sortSize) + '</option><option value="name">' + esc(U.sortName) + '</option>'; head.before(so);
     so.addEventListener('change', function () { var list = rows.slice(), par = rows[0].parentNode, empty = document.getElementById('aud-empty');
       if (so.value === 'size') list.sort(function (x, y) { return ((y._a || {}).size || 0) - ((x._a || {}).size || 0); }); else if (so.value === 'name') list.sort(function (x, y) { return ((x._a || {}).name || '').localeCompare((y._a || {}).name || '', 'ar'); });
-      list.forEach(function (r) { par.insertBefore(r, empty); }); }); }
+      list.forEach(function (r) { par.insertBefore(r, empty); }); document.dispatchEvent(new Event('aud:sort')); }); }
 
   /* ---------- سلّم الجماهير ---------- */
   var host = document.querySelector('.aud-wrap');
@@ -56,6 +56,23 @@
       w2.innerHTML = '<div class="flex items-center justify-between text-xs text-ink-500 mb-1"><span>' + esc(U.precise) + '</span><b class="text-sm text-ink-900 tabular-nums"></b><span>' + esc(U.wide) + '</span></div><input type="range" min="1" max="' + U.maxRatio + '" aria-label="' + esc(U.ratioL) + '" value="' + (+ra.value || 1) + '" class="w-full accent-brand-600"><p class="text-[11px] text-ink-500 mt-1"></p>';
       var r2 = w2.querySelector('input'), b2 = w2.querySelector('b'), p2 = w2.querySelector('p'), s2 = function () { ra.value = r2.value; b2.textContent = r2.value + '%'; p2.textContent = +r2.value <= 2 ? U.rTip1 : +r2.value <= 5 ? U.rTip2 : +r2.value <= 10 ? U.rTip3 : U.rTip4; }; ra.addEventListener('change', function () { if (r2.value !== ra.value) { r2.value = ra.value; s2(); } });
       r2.addEventListener('input', s2); s2(); }
+  }
+  var api = function (v) { var fd = new FormData(); Object.keys(v).forEach(function (k) { fd.append(k, v[k]); }); fd.append('t', mk.dataset.t || ''); var k0 = document.querySelector('input[name=_csrf]'); if (k0) fd.append('_csrf', k0.value);
+    return fetch(location.pathname + '?p=ad_audiences', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }).then(function (r) { return r.json(); }); };
+  // تحقق من وصول الزيارات، ونسخ رقم البيكسل
+  mk.addEventListener('click', function (e) { var b = e.target.closest('[data-px-id]'); if (b) { var id = b.textContent.trim(), no = function () { fxToast(f(U.copyErr, id), 'error'); }; if (navigator.clipboard) navigator.clipboard.writeText(id).then(function () { fxToast(U.copied, 'success'); }, no); else no(); return; }
+    b = e.target.closest('[data-px-check]'); if (!b) return; var o = b.textContent, l = b.closest('[data-px]').querySelector('[data-px-last]'); b.disabled = true; b.textContent = U.chk; l.setAttribute('role', 'status');
+    api({ action: 'pixel_check', tag: b.dataset.pxCheck }).then(function (d) { if (d.ok) { l.textContent = d.text; l.classList.toggle('text-amber-700', !d.fired); } else fxToast(d.error, 'error'); }).catch(function () { fxToast(U.chkErr, 'error'); }).then(function () { b.disabled = false; b.textContent = o; }); });
+  if (form) {
+    // اسم مقترح يتغير مع النوع ما لم يكتب المستخدم اسمًا
+    var nm = form.elements.name, ty = form.elements.type, sg = '', suggest = function () { if (form.elements.action.value !== 'create' || (nm.value && nm.value !== sg)) return; var b = (U.sug || {})[ty.value]; if (!b) return; sg = nm.value = b + ' ' + U.sugD; }; ty.addEventListener('change', suggest); suggest();
+    // اختيار الحملات بالاسم بدل كتابة أرقامها
+    var pk = form.querySelector('[data-pick]'), box = form.querySelector('[data-pick-box]'), ta = form.elements.eng_ids, srcS = form.querySelector('[data-eng-src], [name=pin_by]'), camps = null;
+    if (pk && ta) { var needs = function () { return ['ORGANIZATION_PAGES', 'business_account', 'engagementDomains', 'pinIds'].indexOf(srcS.value) < 0; }, vis = function () { var y = needs(); pk.hidden = !y; if (!y) box.hidden = true; var nt = form.querySelector('[data-pick-not]'); if (nt) nt.hidden = y; }; srcS.addEventListener('change', function () { ta.value = ''; vis(); }); vis();
+      var have = function () { return ta.value.split(/[\s,;]+/).filter(Boolean); }, draw = function () { var h = have(); box.innerHTML = !camps.length ? '<p class="text-xs text-ink-600 mt-1">' + esc(U.pNone) + '</p>' : '<input type="search" class="input !py-1.5 text-sm mt-2" placeholder="' + esc(U.pQ) + '" aria-label="' + esc(U.pQ) + '"><div class="max-h-48 overflow-auto rounded-xl border border-ink-200 mt-2 divide-y divide-ink-100">' + camps.map(function (c) { return '<label class="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer"><input type="checkbox" value="' + esc(c[0]) + '"' + (h.indexOf(c[0]) >= 0 ? ' checked' : '') + '><span class="min-w-0 break-words" dir="auto">' + esc(c[1]) + '</span></label>'; }).join('') + '</div>'; };
+      pk.addEventListener('click', function () { box.hidden = !box.hidden; if (box.hidden) return; if (camps) return draw(); box.innerHTML = '<p class="text-xs text-ink-600 mt-1" role="status">' + esc(U.pLoad) + '</p>'; api({ action: 'camps' }).then(function (d) { if (!d.ok) throw new Error(d.error); camps = d.list; draw(); }).catch(function (x) { box.innerHTML = '<p class="text-xs text-amber-800 mt-1" role="alert">' + esc(U.pErr) + '</p>'; }); });
+      box.addEventListener('change', function (e) { if (e.target.type !== 'checkbox') return; var h = have().filter(function (x) { return x !== e.target.value; }); if (e.target.checked) h.push(e.target.value); ta.value = h.join('\n'); });
+      box.addEventListener('input', function (e) { if (e.target.type !== 'search') return; e.stopPropagation(); var v = e.target.value.toLowerCase(); box.querySelectorAll('label').forEach(function (l) { l.hidden = l.style.display = l.textContent.toLowerCase().indexOf(v) < 0 ? 'none' : ''; }); }); }
   }
   // بعد رفض الطلب: يعود النموذج بما كُتب فيه
   if (form && U.old && U.old.type) { var ov = {}; Object.keys(U.old).forEach(function (k) { if (['type', 't', 'w'].indexOf(k) < 0) ov[k] = U.old[k]; }); setTimeout(function () { prefill(U.old.type, ov); }, 0); }

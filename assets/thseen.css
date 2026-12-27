@@ -3146,6 +3146,7 @@ body:has(#ab-app.ab-wz>.ab-nav)>.fixed.bottom-4.pointer-events-none{bottom:92px}
 
 @media (max-width:640px){.ab-nav>*{min-width:0}.ab-nav>button{flex:0 1 auto;max-width:46%}.ab-nav>button .truncate{min-width:0;max-width:100%}.ab-chip button,[data-x^="rm|"]{min-width:32px;min-height:32px}}
 #ads-kpi .ui-kpi b{white-space:nowrap;font-size:clamp(1.05rem,4.6vw,1.6rem)}
+.aud-adding [data-aud-id]{display:none}
 .acp-kpi>small{padding-inline-end:2.4rem;margin-bottom:.35rem!important;display:block!important}.acp-kpi>b{white-space:nowrap;font-size:clamp(1rem,4.4vw,1.25rem)!important}
 .acp-dl{font-size:.72rem!important;color:rgb(var(--ink-600))!important}.acp-dl.up{color:rgb(var(--lime-700))!important}.acp-dl.dn{color:#b91c1c!important}.dark .acp-dl.dn{color:#fca5a5!important}
 .acp-lrn{font-size:.72rem;padding:.1rem .5rem;border-radius:99px;background:rgb(var(--ink-100));color:rgb(var(--ink-700))}.acp-lrn.w{background:#fef3c7;color:#92400e}
