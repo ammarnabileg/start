@@ -40,15 +40,16 @@
 
   /* ---------- سلّم الجماهير ---------- */
   var host = document.querySelector('.aud-wrap');
-  if (host && form) { var warm = A.filter(function (a) { return (TI[a.type] || [])[2] === 'warm' && a.status !== 'too_small'; }), look = A.filter(function (a) { return a.type === 'lookalike'; }), broad = A.filter(function (a) { return a.type === 'saved_targeting'; });
+  if (host && !A.length) host.addEventListener('click', function (e) { var b = e.target.closest('[data-start]'); if (b) prefill(b.dataset.start, {}); }); // حساب فارغ: بطاقة بداية واحدة بلا سلّم
+  if (host && form && A.length) { var warm = A.filter(function (a) { return (TI[a.type] || [])[2] === 'warm' && a.status !== 'too_small'; }), look = A.filter(function (a) { return a.type === 'lookalike'; }), broad = A.filter(function (a) { return a.type === 'saved_targeting'; });
     var big = warm.slice().sort(function (x, y) { return y.size - x.size; })[0], next;
-    if (!warm.length) next = [U.nWarm, 'warm']; else if (!look.length && U.canLook) next = [f(U.nLook, big.name), 'look', big.id]; else next = [look.length ? U.nScale : U.nWide, 'scale'];
+    if (!warm.length) next = [/engagement/.test(U.warmType) ? U.nWarm : U.nWarmC, 'warm']; else if (!look.length && U.canLook) next = [f(U.nLook, big.name), 'look', big.id]; else next = [look.length ? U.nScale : U.nWide, 'scale'];
     var tier = function (k, label, d, list, c) { return '<div class="aud-tier' + (list.length ? ' has' : '') + '" style="--c:' + c + '"><b>' + esc(label) + '</b><small>' + esc(d) + '</small><span>' + (list.length ? esc(document.documentElement.lang === 'ar' ? (list.length === 1 ? 'جمهور واحد' : list.length === 2 ? 'جمهوران' : list.length <= 10 ? list.length + ' جماهير' : list.length + ' جمهورًا') : list.length + (list.length === 1 ? ' audience' : ' audiences')) : esc(U.none)) + '</span></div>'; };
     var lad = document.createElement('section'); lad.className = 'aud-lad';
     lad.innerHTML = '<div class="flex flex-wrap items-center gap-2 mb-3"><b class="text-ink-900">' + ic('layers', 'w-4 h-4 inline') + ' ' + esc(U.ladT) + '</b><small class="text-xs text-ink-500">' + esc(U.ladD) + '</small></div><div class="aud-tiers">' +
       tier('warm', U.tWarm, U.tWarmD, warm, '#078A4C') + '<i aria-hidden="true">' + (document.documentElement.dir === 'rtl' ? '←' : '→') + '</i>' + (U.lookOk || look.length ? tier('look', U.tLook, U.tLookD, look, '#2563EB') + '<i aria-hidden="true">' + (document.documentElement.dir === 'rtl' ? '←' : '→') + '</i>' : '') + tier('broad', U.tBroad, U.tBroadD, broad, '#d97706') + '</div>' +
       '<div class="aud-next"><span>' + ic('spark', 'w-4 h-4') + '</span><p>' + esc(next[0]) + '</p>' + (next[1] === 'look' ? '<button type="button" class="btn-primary !py-1.5 !text-xs" data-look="' + esc(next[2]) + '">' + esc(U.doIt) + '</button>' : next[1] === 'warm' ? '<button type="button" class="btn-primary !py-1.5 !text-xs" data-warm>' + esc(U.doIt) + '</button>' : '<a class="btn-ghost !py-1.5 !text-xs" href="' + esc(U.builder) + '">' + esc(U.toBuilder) + '</a>') + '</div>';
-    if (A.length) host.after(lad); else host.before(lad); lad.addEventListener('click', function (e) { if (e.target.closest('[data-warm]')) prefill(U.warmType || (U.isMeta ? 'meta_engagement' : 'website'), { name: U.warmName, days: '90' }); }); }
+    host.after(lad); lad.addEventListener('click', function (e) { if (e.target.closest('[data-warm]')) prefill(U.warmType || (U.isMeta ? 'meta_engagement' : 'website'), /engagement/.test(U.warmType) ? { name: U.warmName, days: '90' } : {}); }); }
 
   /* ---------- الفورم ---------- */
   function prefill(type, vals) { if (!form) return; var t = form.querySelector('#audType'); if (![].some.call(t.options, function (o) { return o.value === type; })) return; t.value = type; fire(t);
