@@ -6218,4 +6218,8 @@ return [
     'لا يكشف واتساب رقم صاحب هذه المحادثة، فالرد عليها من هاتفك.' => 'WhatsApp does not reveal this person’s number, so reply from your phone.',
     'يخفي واتساب رقم صاحب هذه المحادثة. حين يُعرف تُضاف إلى محادثته تلقائيًا.' => 'WhatsApp hides this person’s number. Once it is known, this chat joins their conversation automatically.',
     "اكتبها بلغة واحدة. تصل إلى العميل بلغته تلقائيًا، وتبقى الأرقام والبريد كما كتبتها." => "Write it in one language. Customers get it in their own language automatically, with phone numbers and emails kept as you wrote them.",
+    "انتهى رصيد Apollo. اشحن الحساب أو اربط حسابًا آخر من التكاملات." => "Apollo credits have run out. Top up the account or connect another one from Integrations.",
+    "الحسابات تعمل معًا: يُستخدم الأول، وإذا انتهى رصيده أو رفض الطلب ينتقل النظام إلى التالي. حملات Apollo البريدية تبقى على الحساب الأول." => "Accounts work together: the first one is used, and if it runs out of credits or refuses a request, the system moves to the next. Apollo email sequences stay on the first account.",
+    "يُستخدم أولًا" => "Used first",
+    "ربط حساب آخر" => "Connect another account",
 ];

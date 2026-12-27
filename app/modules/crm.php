@@ -110,7 +110,7 @@ function crm_seniorities(): array
 
 function crm_has_key(): bool
 {
-    return crm_fake() !== null || connector_secret('apollo', 'api_key') !== '';
+    return crm_fake() !== null || (bool)crm_api_keys();
 }
 
 /**
@@ -126,8 +126,7 @@ function crm_key_status(): array
         if ($all) return ['ok' => false, 'code' => 'disabled', 'msg' => t('اتصال Apollo متوقف دلوقتي. فعّله من صفحة التكاملات.')];
         return ['ok' => false, 'code' => 'none', 'msg' => t('Apollo مش مربوط. اربطه من صفحة التكاملات عشان البحث والكشف يشتغلوا.')];
     }
-    $key = (string)($c['credentials']['api_key'] ?? '');
-    if ($key === '') return ['ok' => false, 'code' => 'broken', 'msg' => t('المفتاح متسجّل بس مش بيتقري صح (غالبًا محتاج إعادة ربط). افتح التكاملات واعمل Reconnect لـ Apollo.')];
+    if (!crm_api_keys()) return ['ok' => false, 'code' => 'broken', 'msg' => t('المفتاح متسجّل بس مش بيتقري صح (غالبًا محتاج إعادة ربط). افتح التكاملات واعمل Reconnect لـ Apollo.')];
     if ((string)setting('crm_plan_' . (int)ws('id'), '') === 'free') return ['ok' => true, 'code' => 'free', 'msg' => t('خطة Apollo بتاعتك مجانية: بحث الشركات محدود. للبحث الكامل فعّل Master Key أو رقّي الخطة من apollo.io/pricing.')];
     return ['ok' => true, 'code' => 'ok', 'msg' => ''];
 }
@@ -156,10 +155,46 @@ function crm_fake(): ?callable
     return $f;
 }
 
+/** مفاتيح حسابات Apollo المربوطة والمفعّلة، بترتيب ربطها وبلا تكرار */
+function crm_api_keys(): array
+{
+    $o = []; foreach (connections('apollo') as $c) { $k = trim((string)($c['credentials']['api_key'] ?? '')); if ($k !== '') $o[$k] = 1; }
+    return array_map('strval', array_keys($o));
+}
+
+/**
+ * طلب إلى Apollo. مع أكثر من حساب: إن رفض الحساب الطلب (رصيد انتهى، حد مؤقت، خطة لا تسمح، مفتاح ملغى) ينتقل إلى التالي.
+ * انقطاع الاتصال لا ينقل الطلب: قد يكون الحساب الأول نفّذه وخصم رصيده. والحساب المرفوض يُؤخَّر مدة حتى لا يُسأل أولًا في كل مرة.
+ */
 function crm_api(string $path, array $body, ?string $key = null, string $method = 'POST'): array
 {
     if ($fake = crm_fake()) return $fake($path, $body, $method);
-    $key = $key ?? connector_secret('apollo', 'api_key');
+    if ($key !== null) return crm_api_call($path, $body, $key, $method);
+    $keys = crm_api_keys();
+    if (!$keys) throw new CrmException(t('اربط حساب Apollo.io من التكاملات الأول.'));
+    // الحملات وجهات الاتصال وصناديق البريد محفوظة داخل حساب بعينه، ومعرّفاتها لا تعمل في غيره
+    if (count($keys) === 1 || preg_match('~^/(emailer_|contacts|email_accounts)~', $path)) return crm_api_call($path, $body, $keys[0], $method);
+    $sk = 'crm_ap_cool_' . (int)ws('id'); $cool = json_decode((string)setting($sk, ''), true) ?: []; $now = time(); $ep = preg_replace('~[?].*$|/[0-9a-f]{20,}~', '', $path);
+    $tag = function (string $k, string $x): string { return substr(hash('sha256', $k), 0, 12) . $x; };
+    $late = []; foreach ($keys as $i => $k) $late[$i] = (int)max($cool[$tag($k, '')] ?? 0, $cool[$tag($k, $ep)] ?? 0) > $now ? 1 : 0;
+    $order = array_keys($keys); usort($order, function ($a, $b) use ($late) { return [$late[$a], $a] <=> [$late[$b], $b]; });
+    $plan = $other = $auth = null;
+    foreach ($order as $i) {
+        try { return crm_api_call($path, $body, $keys[$i], $method); }
+        catch (CrmException $e) {
+            $c = $e->getCode(); $isPlan = $e instanceof CrmPlanException;
+            if (!$isPlan && !in_array($c, [401, 402, 429], true)) throw $e;
+            if ($isPlan) $plan = $plan ?? $e; elseif ($c === 401) $auth = $auth ?? $e; else $other = $other ?? $e;
+            $cool = array_filter(json_decode((string)setting($sk, ''), true) ?: [], function ($t) use ($now) { return (int)$t > $now; });
+            $cool[$tag($keys[$i], $isPlan ? $ep : '')] = $now + ($c === 429 ? 600 : 3600); save_setting($sk, json_encode(array_slice($cool, -60, null, true)));
+        }
+    }
+    throw $ep === '/mixed_companies/search' ? ($plan ?? $other ?? $auth) : ($other ?? $plan ?? $auth); // البحث عن الشركات له بديل يعمل عند رفض الخطة
+}
+
+/** طلب واحد بمفتاح واحد. رمز الاستثناء: 401 مفتاح مرفوض، 402 انتهى الرصيد، 429 حد مؤقت */
+function crm_api_call(string $path, array $body, string $key, string $method = 'POST'): array
+{
     if ($key === '') throw new CrmException(t('اربط حساب Apollo.io من التكاملات الأول.'));
     $ch = net_curl_init('https://api.apollo.io/api/v1' . $path . ($method === 'GET' && $body ? '?' . http_build_query($body) : ''));
     $opt = [
@@ -175,14 +210,15 @@ function crm_api(string $path, array $body, ?string $key = null, string $method 
     if ($raw === false) throw new CrmException(t('مش قادرين نوصل لـ Apollo: %s', $cerr));
     $j = json_decode((string)$raw, true);
     $msg = is_array($j) ? (string)($j['error'] ?? $j['message'] ?? '') : mb_substr((string)$raw, 0, 200);
-    if ($code === 401) throw new CrmException(t('مفتاح Apollo غلط أو اتلغى.'));
+    if ($code === 401) throw new CrmException(t('مفتاح Apollo غلط أو اتلغى.'), 401);
+    if ($code === 402 || ($code >= 400 && preg_match('/(insufficient|not enough|out of|exhausted|no (more|remaining)|exceeded)[^.]{0,40}credit|credits?[^.]{0,40}(insufficient|exhausted|exceeded|used up|limit)/i', $msg))) throw new CrmException(t('انتهى رصيد Apollo. اشحن الحساب أو اربط حسابًا آخر من التكاملات.'), 402);
     // 403 = المفتاح سليم لكن الخطة/الصلاحية مش بتسمح بالـ endpoint ده (مش سبب لرفض حفظ المفتاح).
     // Apollo غيّرت نص الرسالة أكتر من مرة ("not permitted to call this endpoint"، "ENDPOINT_ACCESS_DENIED"،
     // "only available to paid plans"، "not authorized to access") فبنعتمد على كود 403 نفسه بدل الكلمات.
     if ($code === 403 || ($code >= 400 && preg_match('/free plan|not accessible|not authorized to access|not permitted|API_INACCESSIBLE|ENDPOINT_ACCESS_DENIED|upgrade your plan|paid plan/i', $msg))) {
         throw new CrmPlanException(t('العملية دي مش متاحة في خطة/صلاحيات Apollo بتاعتك. جرّب Master Key من إعدادات Apollo أو رقّي الخطة. (%s)', $path));
     }
-    if ($code === 429) throw new CrmException(t('Apollo وقّف الطلبات مؤقتًا (كتير أو الكريديت خلص). جرب كمان شوية.'));
+    if ($code === 429) throw new CrmException(t('Apollo وقّف الطلبات مؤقتًا (كتير أو الكريديت خلص). جرب كمان شوية.'), 429);
     if ($code >= 400) throw new CrmException(t('Apollo رد بخطأ (%s): %s', $code, $msg));
     return is_array($j) ? $j : [];
 }
