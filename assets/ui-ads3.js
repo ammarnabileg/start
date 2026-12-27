@@ -140,7 +140,7 @@
     };
     $$('[data-p]', dg).forEach(function (b) { b.onclick = function () { pct = +b.dataset.p; draw(); }; });
     $('.cf', dg).onchange = function () { $('.go', dg).disabled = !this.checked || !ok.length; }; $('.cn', dg).onclick = function () { dg.close(); };
-    $('.go', dg).onclick = function () { this.disabled = true; Z.postForm(C.bulkUrl, { action: 'bulk_budget', confirm_spend: '1', 'items[]': ok.map(function (d) { return [d.id, d.pf, (d.b[0] * (1 + pct / 100)).toFixed(2), d.b[1], d.b[0]].join('|'); }) }); };
+    $('.go', dg).onclick = function () { this.disabled = true; Z.postForm(C.bulkUrl, { action: 'bulk_budget', confirm_spend: '1', 'items[]': ok.map(function (d) { return [d.id, d.pf, (d.b[0] * (1 + pct / 100)).toFixed(2), d.b[1], d.b[0], d.b[1]].join('|'); }) }); };
     draw();
   });
 

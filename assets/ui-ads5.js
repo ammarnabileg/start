@@ -26,7 +26,7 @@
       if ((a === 'resume' || a === 'budget') && !ok) { needConf(true); msg.textContent = L.needConf; msg.className = 'text-[11px] text-amber-700 ms-auto'; return; }
       if (a === 'budget' && !(amt(b.value) > 0)) { msg.textContent = L.badAmt; msg.className = 'text-[11px] text-red-600 ms-auto'; b.focus(); return; }
       x.disabled = true; msg.textContent = L.busy; msg.className = 'text-[11px] text-ink-500 ms-auto';
-      var req = a === 'budget' ? { action: 'bulk_budget', 'items[]': [d.id + '|' + d.pf + '|' + amt(b.value) + '|' + bt.value], confirm_spend: 1 } : { action: 'bulk_status', to: a === 'pause' ? 'paused' : 'active', 'ids[]': [d.id + '|' + d.pf], confirm_spend: ok ? 1 : '' };
+      var req = a === 'budget' ? { action: 'bulk_budget', 'items[]': [d.id + '|' + d.pf + '|' + amt(b.value) + '|' + bt.value + '|' + d.b[0] + '|' + d.b[1]], confirm_spend: 1 } : { action: 'bulk_status', to: a === 'pause' ? 'paused' : 'active', 'ids[]': [d.id + '|' + d.pf], confirm_spend: ok ? 1 : '' };
       var fire = function () { send(req).then(function (j) {
         if (j.need === 'big') { x.disabled = false; msg.textContent = ''; return fxOk(j.msg, function () { req.confirm_big = 1; x.disabled = true; msg.textContent = L.busy; fire(); }, { danger: true, ok: L.save }); }
         if (!j.ok) { x.disabled = false; msg.textContent = j.msg || L.err; msg.className = 'text-[11px] text-red-600 ms-auto'; return; } msg.textContent = L.done; msg.className = 'text-[11px] text-lime-700 ms-auto'; setTimeout(function () { location.reload(); }, 700); })
