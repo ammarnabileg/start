@@ -357,8 +357,58 @@ function taws_bh_reports(string $html): array
 }
 
 /** مرة في اليوم: كل تقرير جديد من آخر 12 شهرًا، ثلاثة في الجولة. التقرير المقروء لا يُعاد سحبه */
+/** حفظ ترسيات تقرير واحد وتسجيل أنه قُرئ. $scan: قُرئ من صور ممسوحة، فيُذكر ذلك في صفحة الترسية */
+function taws_bh_save(array $rows, string $u, bool $scan = false): int
+{
+    foreach ($rows as &$x) $x['value'] = $x['v'] > 0 ? rtrim(rtrim(number_format($x['v'], 3), '0'), '.') . ' دينار بحريني' : ''; unset($x); $n = 0;
+    if ($rows) { $n = (int)tnd_awards_ingest(array_values($rows), 'bahrain')['new']; $up = db()->prepare("UPDATE gcc_awards SET detail = ? WHERE src = 'bahrain' AND ext_id = ?"); foreach ($rows as $x) $up->execute([json_encode(['facts' => $scan ? [['طريقة القراءة', 'قراءة آلية من تقرير ممسوح ضوئيًّا. راجع التقرير الرسمي قبل الاعتماد عليها.']] : [], 'scope' => '', 'story' => [], 'sources' => [], 'ref' => $x['no']], JSON_UNESCAPED_UNICODE), $x['ext']]); }
+    $done = json_decode((string)setting('taws_bh_done', '[]'), true) ?: []; $done[$u] = count($rows); save_setting('taws_bh_done', json_encode($done, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); return $n;
+}
+
+/** صفوف القراءة الضوئية الموثوقة فقط: النوع مقروء، والجهة معروفة، ومجموع مبالغ الجهة يطابق المطبوع. يعيد [المقبول، عدد المحجوز] */
+function taws_bh_scan_rows(array $in, string $day, string $url): array
+{
+    $rows = []; $held = 0;
+    foreach ($in as $x) {
+        $ty = (string)($x['type'] ?? ''); if ($ty !== '' && !preg_match('/مناقص|ممارس/u', $ty)) continue; // تجديد أو تمديد أو مزايدة
+        $no = trim((string)$x['no']); $v = round((float)$x['bhd'], 3);
+        if ($ty === '' || empty($x['client_known']) || empty($x['ok']) || !empty($x['odd']) || $v <= 0 || !preg_match('/\d{2}/', $no) || strlen($no) < 5 || strlen($no) > 26 || mb_strlen((string)$x['title']) < 8 || !preg_match('/\p{L}{3}/u', (string)$x['winner'])) { $held++; continue; }
+        $e = (int)sprintf('%u', crc32($day . '|' . $no . '|' . $x['client'] . '|' . mb_strtolower($x['winner']))); if (isset($rows[$e])) { $rows[$e]['v'] += $v; continue; }
+        $rows[$e] = ['ext' => $e, 'v' => $v, 'country' => 'BH', 'title' => $x['title'], 'client' => $x['client'], 'winner' => $x['winner'], 'sector' => '', 'awarded' => $day, 'published' => $day, 'url' => $url, 'no' => $no];
+    }
+    return [$rows, $held];
+}
+
+function taws_bh_scan_dir(): string { return UPLOADS_DIR . '/cache/bh_scan'; }
+/** يبدأ قراءة تقرير مصوّر في الخلفية (نحو دقيقتين)، وتُحفظ النتيجة في التشغيل التالي. false إن لم تكن الأدوات مثبتة */
+function taws_bh_scan_start(string $pdf, string $u, string $day, string $url, int $try = 1): bool
+{
+    if (!function_exists('shell_exec') || in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true)) return false;
+    if (count(array_filter(explode("\n", (string)@shell_exec('which python3 tesseract pdfimages setsid 2>/dev/null')))) < 4) return false;
+    $d = taws_bh_scan_dir(); if (!is_dir($d) && !@mkdir($d, 0750, true)) return false; foreach (glob($d . '/*') ?: [] as $f) @unlink($f);
+    $k = ['clients' => [], 'winners' => []]; foreach (['client' => 'clients', 'winner' => 'winners'] as $c => $n) $k[$n] = db()->query("SELECT DISTINCT $c FROM gcc_awards WHERE src = 'bahrain' AND hidden = 0 AND $c <> '' AND (detail IS NULL OR detail NOT LIKE '%طريقة القراءة%') LIMIT 5000")->fetchAll(PDO::FETCH_COLUMN);
+    if (!file_put_contents("$d/r.pdf", $pdf) || !file_put_contents("$d/known.json", json_encode($k, JSON_UNESCAPED_UNICODE))) return false;
+    save_setting('taws_bh_scan', json_encode(['u' => $u, 'day' => $day, 'url' => $url, 'at' => time(), 'try' => $try], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    @shell_exec('cd ' . escapeshellarg($d) . ' && TMPDIR=' . escapeshellarg($d) . ' setsid nohup nice -n 15 timeout 1500 python3 -I ' . escapeshellarg(dirname(__DIR__) . '/tools/bh_scan.py') . ' r.pdf known.json out.json > log.txt 2>&1 < /dev/null &'); return true;
+}
+/** يحفظ نتيجة القراءة إن انتهت. يعيد null إن لم تكن هناك قراءة جارية */
+function taws_bh_scan_finish(): ?array
+{
+    $p = json_decode((string)setting('taws_bh_scan', ''), true); if (!$p) return null; $d = taws_bh_scan_dir(); $o = is_file("$d/out.json") ? json_decode((string)file_get_contents("$d/out.json"), true) : null;
+    if (!$o) {
+        if ($p['at'] > time() - 1800) return ['new' => 0, 'files' => 0, 'left' => 1]; // ما زالت تعمل
+        error_log('bahrain scan: ' . mb_substr((string)@file_get_contents("$d/log.txt"), -300)); $pdf = $p['try'] < 2 ? (string)@file_get_contents("$d/r.pdf") : '';
+        if ($pdf !== '' && taws_bh_scan_start($pdf, $p['u'], $p['day'], $p['url'], 2)) return ['new' => 0, 'files' => 0, 'left' => 1];
+        $o = ['rows' => []];
+    }
+    [$rows, $held] = taws_bh_scan_rows((array)$o['rows'], $p['day'], $p['url']); $n = taws_bh_save($rows, $p['u'], true);
+    save_setting('taws_bh_scan_last', json_encode(['day' => $p['day'], 'url' => $p['url'], 'n' => count($rows), 'held' => $held, 'at' => time()], JSON_UNESCAPED_SLASHES)); save_setting('taws_bh_scan', '');
+    foreach (glob($d . '/*') ?: [] as $f) if (is_file($f)) @unlink($f); return ['new' => $n, 'files' => 1, 'left' => 0];
+}
+
 function taws_bh_tick(int $max = 3, bool $now = false): array
 {
+    $sc = taws_bh_scan_finish(); if ($sc) return $sc;
     if (!$now && strtotime((string)setting('taws_bh_at', '2000-01-01')) > time() - 20 * 3600) return [];
     save_setting('taws_bh_at', gmdate('Y-m-d H:i:s')); $h = 'https://www.tenderboard.gov.bh'; $r = ['new' => 0, 'files' => 0, 'left' => 0];
     $l = taws_bh_reports((string)(tdx_multi(['l' => $h . '/Tenders/AwardedTenders/'], 25)['l'] ?? '')); $done = json_decode((string)setting('taws_bh_done', '[]'), true) ?: [];
@@ -375,9 +425,8 @@ function taws_bh_tick(int $max = 3, bool $now = false): array
                 $rows[$e] = ['ext' => $e, 'v' => $x['bhd'], 'country' => 'BH', 'title' => $x['title'] !== '' ? $x['title'] : 'منافسة رقم ' . $x['no'], 'client' => $x['client'], 'winner' => $x['winner'], 'sector' => $x['sector'], 'awarded' => $day, 'published' => $day, 'url' => $url, 'no' => $x['no']];
             }
         } catch (Throwable $e) { error_log('bahrain awards: ' . $e->getMessage()); $rows = []; }
-        foreach ($rows as &$x) $x['value'] = $x['v'] > 0 ? rtrim(rtrim(number_format($x['v'], 3), '0'), '.') . ' دينار بحريني' : ''; unset($x);
-        if ($rows) { $r['new'] += tnd_awards_ingest(array_values($rows), 'bahrain')['new']; $up = db()->prepare("UPDATE gcc_awards SET detail = ? WHERE src = 'bahrain' AND ext_id = ?"); foreach ($rows as $x) $up->execute([json_encode(['facts' => [], 'scope' => '', 'story' => [], 'sources' => [], 'ref' => $x['no']], JSON_UNESCAPED_UNICODE), $x['ext']]); }
-        $done[$u] = count($rows); save_setting('taws_bh_done', json_encode($done, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        if (!$rows && taws_bh_scan_start($b, $u, $day, $url)) { $r['left'] = 1; return $r; } // بلا نص: صفحات مصوّرة
+        $r['new'] += taws_bh_save($rows, $u);
     }
     $r['left'] = max(0, count($l) - $r['files']); return $r;
 }
