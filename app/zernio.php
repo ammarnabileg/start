@@ -14,6 +14,18 @@ class ZernioException extends Exception
     }
 }
 
+/** إرسال جزئي أو بلا رد مؤكد. الحالة 0 دائمًا: لا يُعاد الإرسال تلقائيًّا */
+class ZernioPartial extends ZernioException
+{
+    public $sent = [];     // منشورات أُنشئت فعلًا
+    public $split = false; // المنشور مقسّم على أكثر من اتصال
+    public function __construct(string $msg, array $sent = [], bool $split = false)
+    {
+        parent::__construct($msg, 0);
+        $this->sent = $sent; $this->split = $split;
+    }
+}
+
 class Zernio
 {
     const BASE = 'https://zernio.com/api';
@@ -757,15 +769,15 @@ class ZernioMulti extends Zernio
                 $maybe = $st === 0 || $st === 408 || $st >= 500; // لا رد مؤكد: ربما أُنشئ الجزء فعلًا
                 if ($maybe) $r = $this->findPart((int)$id, $b, $t0);
                 if ($r === null) {
-                    $who = self::partNames($pls); $left = [];
-                    foreach ($made as [$mid, $pid, $names]) {
+                    $who = self::partNames($pls); $left = []; $kept = []; $split = count($groups) > 1;
+                    foreach ($made as $mi => [$mid, $pid, $names]) {
                         if (!$maybe && empty($body['publishNow']) && $pid !== '') { try { $this->clients[$mid]->request('DELETE', '/v1/posts/' . rawurlencode($pid)); continue; } catch (Throwable $x) {} }
-                        $left[] = $names;
+                        $left[] = $names; $kept[] = (array)($results[$mi]['post'] ?? []);
                     }
                     // الحالة 0 تعني لكل من يستدعي الإنشاء: لا تُعد الإرسال تلقائيًّا
-                    if ($maybe) throw new ZernioException($left ? t('أُرسل المنشور إلى: %1$s، وقد يكون أُرسل إلى: %2$s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر.', implode('، ', $left), $who) : t('انقطع الاتصال أثناء الإرسال، وقد يكون المنشور أُرسل إلى: %s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر.', $who), 0);
+                    if ($maybe) throw new ZernioPartial($left ? t('أُرسل المنشور إلى: %1$s، وقد يكون أُرسل إلى: %2$s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر.', implode('، ', $left), $who) : t('انقطع الاتصال أثناء الإرسال، وقد يكون المنشور أُرسل إلى: %s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر.', $who), $kept, $split);
                     if (!$left) throw $e;
-                    throw new ZernioException(t('أُرسل المنشور إلى: %1$s، ولم يُرسل إلى الباقي. أزِل الحسابات التي أُرسل إليها قبل إعادة المحاولة حتى لا يتكرر. السبب: %2$s', implode('، ', $left), $e->getMessage()), 0);
+                    throw new ZernioPartial(t('أُرسل المنشور إلى: %1$s، ولم يُرسل إلى الباقي. أزِل الحسابات التي أُرسل إليها قبل إعادة المحاولة حتى لا يتكرر. السبب: %2$s', implode('، ', $left), $e->getMessage()), $kept, $split);
                 }
             }
             $results[] = $r;

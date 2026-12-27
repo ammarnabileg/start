@@ -196,6 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
             if ($c[0] === 'check') {
                 $lk = $send; if ($m['intent'] === 'publish_now') unset($lk['scheduledFor']);
                 try { $kn = db()->prepare("SELECT post_id FROM bulk_dedup WHERE workspace_id = ? AND post_id <> '' AND created_at >= NOW() - INTERVAL 2 DAY"); $kn->execute([$wid]); $tw = ps_twin($z, $lk, $c[1] - 60, array_flip($kn->fetchAll(PDO::FETCH_COLUMN))); }
+                catch (ZernioPartial $e) { $mark($m['key'], (string)($e->sent[0]['_id'] ?? '') ?: 'x'); $res[] = ['errors' => [$e->getMessage()]] + $row; continue; } // وصل بعضه: لا إعادة تلقائية
                 catch (Throwable $e) { db()->prepare("UPDATE bulk_dedup SET created_at = FROM_UNIXTIME(?) WHERE workspace_id = ? AND dkey = ? AND post_id = ''")->execute([$c[1], $wid, $m['key']]); $res[] = ['errors' => [$bkErrMsg($e)], 'retry' => true] + $row; continue; }
                 $npid = $tw ? (string)($tw['_id'] ?? '') : ''; if ($tw) $row['skipped'] = true;
             } else $tw = null;
@@ -214,7 +215,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
             $lg = &$logs[$mo]; $lg = $lg ?? ['n' => 0, 'plat' => [], 'text' => $m['payload']['content']]; $lg['n']++; foreach ($m['payload']['platforms'] as $p) $lg['plat'][$p['platform']] = 1; unset($lg);
         } catch (Throwable $ex) {
             $code = $ex instanceof ZernioException ? (int)$ex->status : -1;
-            if (!$sent || ps_sure_fail($ex)) { $release($m['key']); $row['errors'] = [$bkErrMsg($ex)]; if ($code === 429) { $busy = true; $row['retry'] = true; } }
+            if ($ex instanceof ZernioPartial && $ex->split) { $mark($m['key'], (string)($ex->sent[0]['_id'] ?? '') ?: 'x'); $row['errors'] = [$ex->getMessage()]; } // مقسّم على أكثر من اتصال: يراجعه المستخدم ولا يُعاد تلقائيًّا
+            elseif (!$sent || ps_sure_fail($ex)) { $release($m['key']); $row['errors'] = [$bkErrMsg($ex)]; if ($code === 429) { $busy = true; $row['retry'] = true; } }
             else { $row['errors'] = [t('لم يصل رد مؤكد من خدمة النشر. نتأكد من السطر قبل أي إعادة حتى لا يتكرر.')]; $row['retry'] = true; if (!$ex instanceof ZernioException) error_log('bulk create: ' . $ex->getMessage()); } // الحجز يبقى، والمحاولة التالية تبحث عن المنشور أولًا
         }
         $res[] = $row;

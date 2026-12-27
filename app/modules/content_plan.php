@@ -834,11 +834,12 @@ function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $
                     catch (Throwable $e) { if (!($e instanceof ZernioException) || (int)$e->status !== 404) throw new RuntimeException(t('تعذّر حذف المحاولة السابقة عند مزوّد النشر، فلم نُرسل المنشور مرة أخرى تجنبًا للتكرار.')); }
                     db()->prepare('UPDATE cp_items SET post_id = NULL WHERE id = ? AND workspace_id = ?')->execute([$id, (int)ws('id')]);
                 }
-                try { $c = $z->createPost($pay); } catch (ZernioException $e) { if ((int)$e->status === 0 || (int)$e->status >= 502) throw new RuntimeException(t('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.')); throw $e; }
+                try { $c = $z->createPost($pay); } catch (ZernioPartial $e) { throw new RuntimeException($e->getMessage()); } catch (ZernioException $e) { if ((int)$e->status === 0 || (int)$e->status >= 502) throw new RuntimeException(t('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.')); throw $e; }
                 $po = (array)($c['post'] ?? $c); $new = (string)($po['_id'] ?? $po['id'] ?? '');
-                $pl = array_filter((array)($po['platforms'] ?? []), 'is_array'); $bad = array_values(array_filter($pl, function ($x) { return ($x['status'] ?? '') === 'failed'; }));
+                $many = count((array)($c['posts'] ?? [])) > 1; $pl = (array)($po['platforms'] ?? []); if ($many) { $pl = []; foreach ($c['posts'] as $c1) $pl = array_merge($pl, (array)($c1['post']['platforms'] ?? [])); } // كل الأجزاء، لا الأول وحده
+                $pl = array_filter($pl, 'is_array'); $bad = array_values(array_filter($pl, function ($x) { return ($x['status'] ?? '') === 'failed'; }));
                 $why = implode(' | ', array_unique(array_filter(array_map(function ($x) { $m = (string)($x['errorMessage'] ?? $x['error'] ?? ''); return platform_label((string)($x['platform'] ?? '')) . ($m !== '' ? ': ' . pub_err_text($m) : ''); }, $bad))));
-                if (($po['status'] ?? '') === 'failed' || ($pl && count($bad) === count($pl))) { // المنصة رفضت: يفضل في المخزون بسبب الرفض، ورقمه محفوظ عشان المحاولة الجاية تمسحه
+                if ((!$many && ($po['status'] ?? '') === 'failed') || ($pl && count($bad) === count($pl))) { // المنصة رفضت: يفضل في المخزون بسبب الرفض، ورقمه محفوظ عشان المحاولة الجاية تمسحه
                     db()->prepare('UPDATE cp_items SET post_id = ? WHERE id = ? AND workspace_id = ?')->execute([$new !== '' ? $new : null, $id, (int)ws('id')]);
                     throw new RuntimeException(t('رفضت المنصة المنشور.') . ($why !== '' ? ' ' . $why : ''));
                 }

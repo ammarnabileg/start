@@ -91,7 +91,10 @@ $apApprove = function (array $r, ?string $content, array $custom = []) use ($z, 
         if ($ex instanceof ZernioException && $code >= 400 && $code < 500 && $code !== 408) { $free(); return [false, function_exists('pub_err_text') ? pub_err_text($ex->getMessage()) : $ex->getMessage(), false]; }
         // لا رد مؤكد: قد يكون المنشور أُنشئ. نبحث عنه قبل أي إعادة حتى لا يُنشر مرتين
         error_log('approvals create: ' . $ex->getMessage()); $post = null;
-        try { foreach ((array)($z->posts(['limit' => 20, 'page' => 1, 'sortBy' => 'created-desc', 'profileId' => zernio_profile()])['posts'] ?? []) as $x) if (($x['status'] ?? '') !== 'draft' && (string)($x['_id'] ?? '') !== (string)$r['draft_id'] && trim((string)($x['content'] ?? '')) === trim((string)($p['content'] ?? '')) && (int)strtotime((string)($x['createdAt'] ?? '')) >= $t0 - 60) { $post = $x; break; } } catch (Throwable $e2) {}
+        $ids = function ($a) { return array_values(array_unique(array_map(function ($x) { return pub_acc_id($x['accountId'] ?? ''); }, array_filter((array)$a, 'is_array')))); };
+        $need = $ids($p['platforms'] ?? []); $first = null; // لا يُعتمد إلا إذا وصل المنشور إلى كل حسابات الطلب
+        try { foreach ((array)($z->posts(['limit' => 20, 'page' => 1, 'sortBy' => 'created-desc', 'profileId' => zernio_profile()])['posts'] ?? []) as $x) if (($x['status'] ?? '') !== 'draft' && (string)($x['_id'] ?? '') !== (string)$r['draft_id'] && trim((string)($x['content'] ?? '')) === trim((string)($p['content'] ?? '')) && (int)strtotime((string)($x['createdAt'] ?? '')) >= $t0 - 60) { $first = $first ?? $x; $need = array_diff($need, $ids($x['platforms'] ?? [])); if (!$need) { $post = $first; break; } } } catch (Throwable $e2) {}
+        if ($post === null && $ex instanceof ZernioPartial && $ex->sent) return [false, $ex->getMessage() . ' ' . t('بقي الطلب «جارٍ الاعتماد» حتى تتأكد منه.'), true];
         if ($post === null) return [false, t('لم يصل رد مؤكد من خدمة النشر، فبقي الطلب «جارٍ الاعتماد» حتى لا يُنشر مرتين. تأكد من صفحة المنشورات، ثم اختر من بطاقة الطلب بعد 5 دقائق: «نُشر بالفعل» أو «أعده إلى الانتظار».'), true];
     }
     // من هنا المنشور موجود لدى خدمة النشر: أي خطأ لاحق يُذكر بلا إعادة الطلب إلى الانتظار

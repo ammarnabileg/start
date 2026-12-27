@@ -6483,4 +6483,6 @@ return [
     "القالب الأصلي يبدأ بصورة أو ملف، ولا تُنسخ هنا. النسخة الجديدة نصية فقط." => "The original template starts with an image or file, which is not copied. The new version is text only.",
     "أُرسل المنشور إلى: %1\$s، وقد يكون أُرسل إلى: %2\$s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر." => "The post was sent to: %1\$s, and may have been sent to: %2\$s. Check the Posts page before retrying, so it isn't duplicated.",
     "انقطع الاتصال أثناء الإرسال، وقد يكون المنشور أُرسل إلى: %s. راجع صفحة المنشورات قبل إعادة المحاولة حتى لا يتكرر." => "The connection dropped while sending, and the post may have been sent to: %s. Check the Posts page before retrying, so it isn't duplicated.",
+    "وصل المنشور إلى بعض الحسابات فقط. راجع صفحة المنشورات، ثم أرسله إلى الحسابات الباقية وحدها." => "The post reached only some of the accounts. Check the Posts page, then send it to the remaining accounts only.",
+    "بقي الطلب «جارٍ الاعتماد» حتى تتأكد منه." => "The request stays “Approving” until you check it.",
 ];
