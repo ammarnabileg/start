@@ -15,7 +15,18 @@
   function moneyTxt() { var s = X.spend(), o = []; if (s[0]) o.push(fmt(L.spDay, X.money(s[0], D.currency))); if (s[1]) o.push(fmt(L.spLife, X.money(s[1], D.currency))); return o.join(' + ') || '-'; }
   var lk = null, lkB = false, lkK = '', urls = function () { return JSON.stringify(D.adSets.map(function (s) { return s.ads.map(function (a) { return [a.linkUrl, (a.cards || []).map(function (c) { return c.linkUrl; })]; }); }).concat(D.campaign.pixelId || '')); };
   function links() { lkB = true; lk = null; var k = lkK = urls(); draw(); Promise.resolve(X.save(true)).then(function (ok) { if (ok === false) throw 0; return post({ action: 'links' }); }).then(function (j) { lkB = false; if (!j.ok) aiToast(j.error); else if (k === urls()) lk = j; draw(); }).catch(function () { lkB = false; aiToast(L.netErr); draw(); }); }
+  // محاكي النتائج: تكلفة الشركة السابقة × الميزانية الحالية، ويتغير مع كل تعديل
+  var past = null, pB = false, nf = function (n) { return X.num ? X.num(n) : Math.round(n).toLocaleString('en-US'); }, rd2 = function (n) { var p = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 1)); return Math.round(n / p) * p; };
+  function sim() { var sd = document.getElementById('ab-side'), old = document.getElementById('ab-sim'); if (old) old.remove(); if (!sd || !sd.firstElementChild || X.gk() || ['engagement', 'page_likes', 'page_visits'].indexOf(D.campaign.goal) >= 0 || (prog.done || []).length) return;
+    var s = X.spend(), days = D.campaign.endDate ? X.span() : 30, tot = s[0] * days + s[1], g = past && past[D.campaign.goal], h = '<b class="block text-sm text-ink-900 mb-2">' + esc(S.simT) + '</b>';
+    var line = function (t) { var one = function (c) { return t / c * (g.k === 'impressions' ? 1000 : 1); }, a = g.hi ? one(g.hi) : 0, b = g.lo ? one(g.lo) : 0; return (a && b && rd2(a) !== rd2(b) ? '<bdi>' + nf(rd2(a)) + '</bdi> - <bdi>' + nf(rd2(b)) + '</bdi>' : '≈ <bdi>' + nf(rd2(one(g.c))) + '</bdi>') + ' ' + esc(S.simK[g.k]); };
+    if (!past) h += '<button type="button" id="ab-sim-go" class="btn-ghost w-full text-sm"' + (pB ? ' disabled' : '') + '>' + esc(pB ? S.simBusy : S.simGo) + '</button>';
+    else if (!g) h += '<p class="text-xs text-ink-600">' + esc(S.simNo) + '</p>'; else if (!(tot > 0)) h += '<p class="text-xs text-ink-600">' + esc(S.simBud) + '</p>';
+    else h += '<p class="text-lg font-bold text-ink-900">' + line(tot) + '</p><p class="text-xs text-ink-600">' + esc(fmt(S.simD, days)) + '</p><div class="text-xs space-y-1 mt-3"><div class="flex justify-between gap-2"><span class="text-ink-600">' + esc(S.simC) + ' ' + esc(S.simCK[g.k]) + '</span><b dir="ltr">' + esc(X.money(g.c, D.currency)) + '</b></div><div class="flex justify-between gap-2"><span class="text-ink-600">' + esc(S.simUp) + '</span><b>' + line(tot * 1.2) + '</b></div></div><p class="text-xs text-ink-600 mt-3">' + esc(fmt(S.simN, g.n)) + '</p>';
+    var el = document.createElement('section'); el.id = 'ab-sim'; el.className = 'card p-4'; el.setAttribute('aria-live', 'polite'); el.innerHTML = h; sd.firstElementChild.after(el);
+    var bt = document.getElementById('ab-sim-go'); if (bt) bt.onclick = function () { pB = true; sim(); post({ action: 'past' }).then(function (j) { pB = false; if (j.ok) past = j.g; else aiToast(j.error); sim(); }).catch(function () { pB = false; aiToast(L.netErr); sim(); }); }; }
   function draw(iss) {
+    sim();
     if (lk && lkK !== urls()) lk = null; // تغيّر رابط بعد الفحص
     if (document.getElementById('ab-cf')) ticked = document.getElementById('ab-cf').checked && mark === moneyTxt();
     var box = document.getElementById('ab-launch'); if (!box) return;

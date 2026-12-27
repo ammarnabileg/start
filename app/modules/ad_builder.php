@@ -32,6 +32,29 @@ function ab_default_data(string $platform, string $connId, string $adAccountId, 
     ];
 }
 
+/** تكلفة النتيجة في حملات الحساب نفسه وبالهدف نفسه خلال 90 يومًا، ليُبنى التوقع على أرقام الشركة لا على متوسط عام.
+ *  يعيد لكل هدف: المقياس، والتكلفة (وللظهور تكلفة الألف)، والمدى الأوسط إن وُجدت 4 حملات فأكثر، وعدد الحملات. الهدف بلا بيانات كافية لا يظهر */
+function ab_past_costs(Zernio $z, array $d): array
+{
+    $acc = preg_replace('~^act_~', '', (string)($d['adAccountId'] ?? '')); $cur = (string)($d['currency'] ?? ''); if ($acc === '') return [];
+    $all = ads_campaigns_all($z, ['fromDate' => (new DateTime('-90 days'))->format('Y-m-d'), 'toDate' => (new DateTime())->format('Y-m-d')]);
+    $re = ['lead_generation' => '/LEAD/', 'conversions' => '/SALES|CONVERSION|PURCHASE|VALUE/', 'catalog_sales' => '/CATALOG|SALES|PURCHASE/', 'messages' => '/MESSAG|CONVERSATION/', 'app_promotion' => '/APP_|INSTALL/', 'traffic' => 'traffic', 'awareness' => 'aware', 'video_views' => 'aware'];
+    $o = [];
+    foreach ($re as $goal => $q) {
+        $k = $q === 'traffic' ? 'clicks' : ($q === 'aware' ? 'impressions' : 'conversions'); $sp = 0.0; $n = 0.0; $cs = []; $u = $k === 'impressions' ? 1000 : 1;
+        foreach ($all as $c) {
+            if (preg_replace('~^act_~', '', (string)($c['platformAdAccountId'] ?? '')) !== $acc || (string)($c['currency'] ?? '') !== $cur) continue;
+            if ($k !== 'conversions') { if (ads_goal_class($c) !== $q) continue; }
+            else { $og = $c['optimizationGoal'] ?? ''; $t = strtoupper((string)($c['platformObjective'] ?? '') . ' ' . (string)($c['goal'] ?? '') . ' ' . (is_array($og) ? implode(' ', array_filter($og, 'is_string')) : (string)$og)); if (!preg_match($q, $t) || $goal === 'conversions' && preg_match('/LEAD|MESSAG|CATALOG/', $t)) continue; }
+            $s = (float)($c['metrics']['spend'] ?? 0); $v = (float)($c['metrics'][$k] ?? 0); if ($s <= 0) continue;
+            $sp += $s; $n += $v; $cs[] = $v > 0 ? $s / $v * $u : INF; // حملة صرفت بلا نتيجة ترفع التكلفة ولا تُخفى
+        }
+        if ($n < ['conversions' => 20, 'clicks' => 100, 'impressions' => 5000][$k]) continue;
+        sort($cs); $x = count($cs); $hi = $x >= 4 ? $cs[(int)floor(($x - 1) * .75)] : INF;
+        $o[$goal] = ['k' => $k, 'c' => $sp / $n * $u, 'lo' => is_finite($hi) ? $cs[(int)floor(($x - 1) * .25)] : null, 'hi' => is_finite($hi) ? $hi : null, 'n' => $x];
+    }
+    return $o;
+}
 /** يفتح روابط الإعلانات قبل الإطلاق: هل تعمل، وكم تستغرق، وهل تناسب الجوال، وهل عليها بيكسل الحملة. لا يمنع الإطلاق */
 function ab_check_links(array $d): array
 {
@@ -645,6 +668,7 @@ function ab_strings(): array
         ],
         'back' => (is_rtl() ? '→ ' : '← ') . t('المشاريع'), 'untitled' => t('حملة بدون اسم'), 'lockedTag' => t('اتطلقت - للعرض بس'), 'autosave' => t('بيتحفظ لوحده'), 'saving' => t('بيحفظ...'), 'savedAt' => t('اتحفظ %s'), 'saveErr' => t('ما اتحفظش، هنجرب تاني'),
         'campaign' => t('الحملة'), 'adset' => t('المجموعة الإعلانية'), 'ad' => t('الإعلان'), 'setN' => t('مجموعة %s'), 'adN' => t('إعلان %s'), 'addSet' => t('مجموعة إعلانية'), 'addAd' => t('إعلان'), 'duplicate' => t('نسخ'), 'del' => t('امسح'),
+        'simT' => t('النتائج المتوقعة'), 'simGo' => t('احسب من حملاتي السابقة'), 'simBusy' => t('جارٍ الحساب...'), 'simNo' => t('لا توجد حملات سابقة كافية بهذا الهدف في هذا الحساب خلال 90 يومًا.'), 'simBud' => t('أدخل الميزانية لتظهر النتائج المتوقعة.'), 'simD' => t('خلال %s يوم'), 'simC' => t('متوسط تكلفتك'), 'simN' => t('من حملاتك السابقة بالهدف نفسه (%s) خلال 90 يومًا. تقدير لا وعد، ورفع الميزانية كثيرًا يرفع التكلفة عادةً.'), 'simK' => ['conversions' => t('نتيجة'), 'clicks' => t('نقرة'), 'impressions' => t('ظهور')], 'simCK' => ['conversions' => t('للنتيجة'), 'clicks' => t('للنقرة'), 'impressions' => t('لكل ألف ظهور')], 'simUp' => t('ميزانية أعلى 20%'),
         'seaT' => t('مواسم قريبة'), 'seaH' => t('نقترح البدء قبل الموسم بأسبوعين، ويمكنك تغيير التاريخين.'), 'seaA' => t('تاريخ تقريبي حسب الرؤية'), 'seaQ' => t('استبدال التاريخين الحاليين بموسم «%s»؟'), 'seaOk' => t('ضُبط الموعد على «%s».'), 'nameSug' => t('اسم مقترح'), 'nameSugH' => t('المنصة والهدف والدولة والشهر، ليسهل البحث والمقارنة لاحقًا.'),
         'adAll' => t('استخدمه في كل المجموعات'), 'adAllH' => t('ينسخ هذا الإعلان إلى المجموعات الأخرى. ما كتبته فيها يبقى.'), 'adAllOk' => t('نُسخ الإعلان إلى %s مجموعة.'), 'adAllNo' => t('الإعلان موجود في كل المجموعات.'),
         'delQ' => t('تمسح ده؟'), 'copySuffix' => t('(نسخة)'), 'campName' => t('اسم الحملة'), 'goal' => t('الهدف'), 'budgetBid' => t('الميزانية والمزايدة'), 'schedule' => t('المواعيد والفئات الخاصة'),
