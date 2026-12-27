@@ -57,7 +57,7 @@ $campMap = [];
 $meta = [];
 $next = null;
 $apiError = null;
-$campId = preg_match('/^[\w:.\-]{1,80}$/', $ldG('camp')) ? $ldG('camp') : ''; $campCut = false; $campSince = (int)strtotime($ldG('since')); // لا عملاء قبل بدء الحملة $formsError = null; $campErr = null; $accErrs = []; $partial = false;
+$campId = preg_match('/^[\w:.\-]{1,80}$/', $ldG('camp')) ? $ldG('camp') : ''; $campCut = false; $campSince = (int)strtotime($ldG('since')); /* لا عملاء قبل بدء الحملة */ $formsError = null; $campErr = null; $accErrs = []; $partial = false;
 $current = null;
 $adAccounts = [];
 $srcTree = [];
