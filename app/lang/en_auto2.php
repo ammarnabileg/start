@@ -7179,4 +7179,11 @@ return [
     'بعدها تنشئ جمهورًا يشبههم.' => 'Then create an audience that looks like them.',
     'الخطوة الأولى: أنشئ جمهورًا من عملائك المحفوظين.' => 'First step: create an audience from your saved customers.',
     'من فتحوا صفحات موقعك' => 'People who opened your website pages',
+    "تغيير المقارنة" => "Change comparison",
+    "قارن بفترة أخرى" => "Compare with another period",
+    "الفترة السابقة" => "Previous period",
+    "لا توجد أرقام كاملة للفترة %s، فلا مقارنة." => "No complete numbers for %s, so there is no comparison.",
+    "الفترتان مختلفتا الطول، فقارن نسبة النقر والتكلفة لا المجاميع." => "The two periods differ in length, so compare click rate and cost, not totals.",
+    "عن فترة المقارنة" => "vs comparison period",
+    "فترة المقارنة: %s" => "Comparison period: %s",
 ];
