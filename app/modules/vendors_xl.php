@@ -90,8 +90,7 @@ function vxl_digits(string $s): string
 /** الدومين كما تحفظه نافذة المورد. يعيد [الدومين، صحيح؟] */
 function vxl_domain(string $s): array
 {
-    $d = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', trim($s))));
-    return [$d, $d === '' || (bool)preg_match('~^[a-z0-9.-]+\.[a-z]{2,}$~', $d)];
+    $d = vendors_dom($s); return $d === null ? [mb_strtolower(trim($s), 'UTF-8'), false] : [$d, true]; // القاعدة نفسها في النافذة والاستيراد
 }
 
 /** نص للمقارنة: بلا رموز تحكّم وبأسطر موحّدة */
@@ -222,7 +221,7 @@ function vxl_export(int $wid): array
         ['9', $L(['قبل الحفظ نعرض لك معاينة بكل إضافة وتعديل وصف مرفوض وسببه، ولا يُحفظ شيء إلا بعد تأكيدك.', 'Before saving we show a preview of every addition, change and rejected row with its reason, and nothing is saved until you confirm.'])],
         ['', ''],
         [$L(['الحالات المقبولة', 'Accepted statuses']), implode(' · ', array_map($L, array_values($stl)))],
-        [$L(['تاريخ التصدير', 'Exported on']), gmdate('Y-m-d H:i') . ' UTC'],
+        [$L(['تاريخ التصدير', 'Exported on']), fmt_date(gmdate('Y-m-d H:i:s') . ' UTC', 'Y-m-d H:i')],
     ];
     $sheets = [
         ['name' => $L($def['c']['name']), 'cols' => $cols('c'), 'rows' => $cRows, 'filter' => true, 'valid' => $valid],
@@ -266,6 +265,8 @@ function vxl_map(array $head, string $kind): array
 function vxl_plan(int $wid, string $path): array
 {
     try { $sheets = xlsx_sheets($path, 20001, true); } catch (Throwable $e) { return ['ok' => false, 'error' => $e->getMessage()]; }
+    // القارئ يتوقف عند هذا العدد: نرفض الملف بدل أن نتجاهل بقيته دون علم المستخدم
+    if (array_sum(array_map(function ($s) { return count($s['rows']); }, $sheets)) > 20000) return ['ok' => false, 'error' => vxl_l(['في الملف أكثر من 20,000 صف. قسّمه إلى ملفات أصغر.', 'The file has more than 20,000 rows. Split it into smaller files.'])];
     $def = vxl_def(); $T = 'vxl_l';
     $F = ['name' => ['اسم الشركة', 'Company name'], 'domain' => ['الدومين', 'Domain'], 'email' => ['الإيميل', 'Email'], 'phone' => ['الهاتف', 'Phone'], 'country' => ['الدولة', 'Country'], 'city' => ['المدينة', 'City'], 'status' => ['الحالة', 'Status'], 'rating' => ['التقييم', 'Rating'], 'services' => ['الخدمات', 'Services'], 'notes' => ['ملاحظات', 'Notes'], 'pname' => ['الاسم', 'Name'], 'title' => ['المسمى الوظيفي', 'Job title'], 'linkedin' => ['لينكدإن', 'LinkedIn']];
 
@@ -289,6 +290,9 @@ function vxl_plan(int $wid, string $path): array
     $stMap = []; foreach (vxl_status() as $k => $ls) { $stMap[$k] = $k; foreach ($ls as $l) $stMap[vxl_key($l)] = $k; } $stMap += ['فعال' => 'active', 'نشط' => 'active', 'active' => 'active', 'عميل' => 'active', 'موقوف' => 'paused', 'inactive' => 'paused'];
 
     $co = []; $pe = []; $li = []; $rej = []; $found = [];
+    // بدايات أسماء الشركات المسجّلة (كلمة كلمة) للتنبيه إلى الاسم القريب دون المرور على كل الشركات لكل صف
+    $heads = []; $wordHeads = function (string $k): array { $o = []; $x = ''; foreach (explode(' ', $k) as $w) { $x .= ($x === '' ? '' : ' ') . $w; if (mb_strlen($x) >= 4) $o[] = $x; } return $o; };
+    foreach ($byName as $ek => $eid) foreach ($wordHeads((string)$ek) as $x) if (!isset($heads[$x])) $heads[$x] = $eid;
     $seenV = []; $newDom = []; $newName = []; $fileName = []; $domClaim = []; $nNew = 0;
     $rejAdd = function (string $kind, int $row, string $name, string $why) use (&$rej, $def, $T) { $rej[] = ['k' => $kind, 'sheet' => $T($def[$kind]['name']), 'row' => $row, 'name' => mb_substr($name, 0, 120), 'why' => $why]; };
     $cut = function ($v, int $n = 140) { $v = (string)$v; return mb_strlen($v) > $n ? mb_substr($v, 0, $n) . '…' : $v; };
@@ -359,7 +363,7 @@ function vxl_plan(int $wid, string $path): array
             if ($v === '-') { if ($old) $put($col, '', $old[$col], $F[$col]); continue; }
             if ($same($col, $v)) continue;
             $v = mb_substr($v, 0, $max);
-            if ($col === 'email') { $v = mb_strtolower($v, 'UTF-8'); if (!preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/u', $v)) { $bad = sprintf($T(['الإيميل «%s» غير صحيح.', 'The email "%s" is not valid.']), $cut($v, 60)); break; } }
+            if ($col === 'email') { $v = mb_strtolower($v, 'UTF-8'); if (!filter_var($v, FILTER_VALIDATE_EMAIL)) { $bad = sprintf($T(['الإيميل «%s» غير صحيح.', 'The email "%s" is not valid.']), $cut($v, 60)); break; } }
             if ($old) $put($col, $v, $old[$col], $F[$col], $col === 'email'); else $set[$col] = $v;
         }
         if ($bad === '' && isset($has['status']) && ($v = $g('status')) !== '' && $v !== '-') {
@@ -391,7 +395,8 @@ function vxl_plan(int $wid, string $path): array
         } else {
             if ($name === '') { $name = ucfirst((string)preg_replace('~\..*$~', '', $dom)); $set['name'] = $name; }
             $ref = 'n' . (++$nNew); if ($dom !== '') { $newDom[$dom] = [$ref, $rn]; $domClaim[$dom] = $rn; } $newName[vxl_key($name)] = [$ref, $rn];
-            $nk = vxl_key($name); if (mb_strlen($nk) >= 4) foreach ($byName as $ek => $eid) { if (mb_strlen($ek) >= 4 && (strpos($nk . ' ', $ek . ' ') === 0 || strpos($ek . ' ', $nk . ' ') === 0)) { $note = trim($note . ($note !== '' ? ' · ' : '') . sprintf($T(['في النظام اسم قريب: %1$s (%2$s). إن كانت الشركة نفسها فاكتب كودها في الصف.', 'A similar name exists: %1$s (%2$s). If it is the same company, put its code in the row.']), (string)$V[$eid]['name'], 'V-' . $eid)); break; } }
+            $nk = vxl_key($name); if (mb_strlen($nk) >= 4) { $eid = $heads[$nk] ?? 0; if (!$eid) foreach ($wordHeads($nk) as $x) if (isset($byName[$x])) { $eid = $byName[$x]; break; }
+                if ($eid) $note = trim($note . ($note !== '' ? ' · ' : '') . sprintf($T(['في النظام اسم قريب: %1$s (%2$s). إن كانت الشركة نفسها فاكتب كودها في الصف.', 'A similar name exists: %1$s (%2$s). If it is the same company, put its code in the row.']), (string)$V[$eid]['name'], 'V-' . $eid)); }
             $set += ['domain' => '', 'email' => '', 'phone' => '', 'country' => '', 'city' => '', 'notes' => '', 'status' => 'potential', 'rating' => 0, 'services' => '[]'];
             $co[] = ['ref' => $ref, 'id' => 0, 'op' => 'new', 'set' => $set, 'ch' => [], 'row' => $rn, 'name' => $name, 'sub' => $dom, 'how' => '', 'note' => $note, 'nsvc' => $newSvc];
         }
@@ -409,7 +414,8 @@ function vxl_plan(int $wid, string $path): array
         [$d, $ok] = vxl_domain($text); if ($ok && $d !== '') { if (isset($byDom[$d])) return $byDom[$d]; if (isset($newDom[$d])) return $newDom[$d][0]; }
         return null;
     };
-    $coName = function ($ref) use ($V, &$co) { if (is_int($ref)) return (string)($V[$ref]['name'] ?? ''); foreach ($co as $c) if ($c['ref'] === $ref) return (string)$c['name']; return ''; };
+    $refName = []; foreach ($co as $c) if (!is_int($c['ref'])) $refName[$c['ref']] = (string)$c['name'];
+    $coName = function ($ref) use ($V, $refName) { return is_int($ref) ? (string)($V[$ref]['name'] ?? '') : ($refName[$ref] ?? ''); };
     $samePhone = function (string $a, string $b) { $a = ltrim(preg_replace('/\D+/', '', vxl_digits($a)), '0'); $b = ltrim(preg_replace('/\D+/', '', vxl_digits($b)), '0'); if ($a === '' || $b === '') return false; return $a === $b || (strlen($a) >= 9 && strlen($b) >= 9 && substr($a, -9) === substr($b, -9)); };
 
     /* ---------- الأشخاص ---------- */
@@ -419,7 +425,7 @@ function vxl_plan(int $wid, string $path): array
         if (trim(implode('', $r)) === '') continue;
         $nm = mb_substr($g('name'), 0, 160); if ($nm === '-') $nm = '';
         $em = $g('email'); $ph = $g('phone'); $label = $nm !== '' ? $nm : ($em !== '' && $em !== '-' ? $em : ($ph !== '-' ? $ph : ''));
-        $emBad = false; if ($em !== '' && $em !== '-') { $em = mb_strtolower(mb_substr($em, 0, 190), 'UTF-8'); $emBad = !preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/u', $em); }
+        $emBad = false; if ($em !== '' && $em !== '-') { $em = mb_strtolower(mb_substr($em, 0, 190), 'UTF-8'); $emBad = !filter_var($em, FILTER_VALIDATE_EMAIL); }
         if ($ph !== '' && $ph !== '-') $ph = mb_substr($ph, 0, 40);
         $cref = $find($g('ccode'), $g('company'));
         $pid = 0; if (preg_match('/^p-?(\d+)$/i', $g('pcode'), $m) && isset($P[(int)$m[1]])) $pid = (int)$m[1];
@@ -440,7 +446,8 @@ function vxl_plan(int $wid, string $path): array
         }
         if ($emBad && !($pid && mb_strtolower(trim((string)$P[$pid]['email']), 'UTF-8') === $em)) { $rejAdd('p', $rn, $label, sprintf($T(['الإيميل «%s» غير صحيح.', 'The email "%s" is not valid.']), $cut($em, 60))); continue; } // المخزَّن كما هو لا يُرفض
         if ($pid && isset($seenP[$pid])) { $rejAdd('p', $rn, $label, sprintf($T(['مكرر في الملف: يطابق الشخص نفسه في الصف %d.', 'Duplicate in the file: it matches the same person as row %d.']), $seenP[$pid])); continue; }
-        $set = []; $ch = []; $old = $pid ? $P[$pid] : null;
+        $set = []; $ch = []; $old = $pid ? $P[$pid] : null; $lk = $g('linkedin');
+        if ($lk !== '' && $lk !== '-' && !preg_match('~^(https?://)?([a-z]+\.)?linkedin\.com/~i', $lk) && !($old && vxl_cmp($old['linkedin']) === $lk)) { $rejAdd('p', $rn, $label, $T(['اكتب رابط LinkedIn كاملًا، مثل linkedin.com/in/name', 'Enter the full LinkedIn link, such as linkedin.com/in/name'])); continue; }
         $put = function (string $col, $new, $oldVal, array $lab, bool $ci = false) use (&$set, &$ch, $T, $cut) {
             $a = vxl_cmp($oldVal); $b = vxl_cmp($new); if ($a === '-' && $col === 'name') $a = ''; if ($ci ? mb_strtolower($a, 'UTF-8') === mb_strtolower($b, 'UTF-8') : $a === $b) return;
             $set[$col] = $new; $ch[] = ['f' => $T($lab), 'a' => $cut($a), 'b' => $cut($b)];
@@ -546,10 +553,10 @@ function vxl_apply(int $wid, array $plan): array
             $s = array_intersect_key($p['set'], array_flip($pCols)); $vid = $rid($p['co']); if (!$vid) continue;
             if ($p['op'] === 'new') {
                 $pdo->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$vid, $wid, (string)($s['name'] ?? '-') ?: '-', $nul($s['title'] ?? ''), $nul($s['email'] ?? ''), $nul($s['phone'] ?? ''), $nul($s['linkedin'] ?? ''), $nul($s['notes'] ?? '')]);
+                    ->execute([$vid, $wid, (string)($s['name'] ?? '') !== '' ? (string)$s['name'] : '-', $nul($s['title'] ?? ''), $nul($s['email'] ?? ''), $nul($s['phone'] ?? ''), $nul($s['linkedin'] ?? ''), $nul($s['notes'] ?? '')]);
             } elseif ($p['op'] === 'upd' && $s) {
                 $sql = []; $args = [];
-                foreach ($s as $col => $v) { $sql[] = "$col = ?"; $args[] = $col === 'name' ? ((string)$v ?: '-') : $nul($v); }
+                foreach ($s as $col => $v) { $sql[] = "$col = ?"; $args[] = $col === 'name' ? ((string)$v !== '' ? (string)$v : '-') : $nul($v); }
                 $args[] = (int)$p['id']; $args[] = $vid;
                 $pdo->prepare('UPDATE vendor_contacts SET ' . implode(', ', $sql) . ' WHERE id = ? AND vendor_id = ?')->execute($args);
             }
@@ -558,8 +565,8 @@ function vxl_apply(int $wid, array $plan): array
             if ($l['op'] !== 'new') continue; $a = $rid($l['v']); $b = $rid($l['d']); if (!$a || !$b || $a === $b) continue;
             $pdo->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$a, $b]); $touch[] = $a; $touch[] = $b;
         }
+        foreach (array_unique($touch) as $id) vendors_roles_sync((int)$id); // داخل المعاملة: فشلها بعد الحفظ كان يقول «لم يُحفظ شيء»
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-    foreach (array_unique($touch) as $id) vendors_roles_sync((int)$id);
     return $plan['sum'];
 }

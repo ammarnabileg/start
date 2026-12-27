@@ -224,11 +224,11 @@ function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return ''; }
     $files = []; $tot = 0;
-    foreach ($atts as $a) { if (!$a || !is_file($a['path'])) continue; $sz = filesize($a['path']); if ($tot + $sz > 20 * 1024 * 1024) break; $tot += $sz; $files[] = $a + ['data' => (string)file_get_contents($a['path'])]; }
+    foreach ($atts as $a) { if (!$a || !is_file($a['path'])) continue; $sz = filesize($a['path']); if ($tot + $sz > 20 * 1024 * 1024) throw new MailException(t('مجموع المرفقات أكبر من 20 ميجابايت. أزل بعضها ثم أعد الإرسال.')); $tot += $sz; $files[] = $a + ['data' => (string)file_get_contents($a['path'])]; }
     if ($sender === 'personal' && ($mm = uc_mail_get($uid)) && ($mm['type'] ?? '') === 'ms') {
         $msg = ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $to), 'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $cc)];
         if ($inline) $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $inline['name'], 'contentType' => $inline['mime'], 'contentBytes' => base64_encode($inline['data']), 'isInline' => true, 'contentId' => $inline['cid']];
-        $gs = 0; foreach ($files as $f) { if ($gs + strlen($f['data']) > 3 * 1024 * 1024) break; $gs += strlen($f['data']); $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => $f['mime'], 'contentBytes' => base64_encode($f['data'])]; }
+        $gs = 0; foreach ($files as $f) { if ($gs + strlen($f['data']) > 3 * 1024 * 1024) throw new MailException(t('بريد Microsoft لا يرسل مرفقات مجموعها أكبر من 3 ميجابايت. صغّرها أو أرسل من إيميل الشركة.')); $gs += strlen($f['data']); $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => $f['mime'], 'contentBytes' => base64_encode($f['data'])]; }
         uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => $msg, 'saveToSentItems' => true]); return '';
     }
     $c = $sender === 'personal' ? uc_mail_config($uid) : smtp_config($wid);
@@ -246,7 +246,10 @@ function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $
         $body = "--$b\r\n" . $htmlPart;
         foreach ($files as $f) $body .= "--$b\r\nContent-Type: " . $f['mime'] . '; name="' . $enc($f['name']) . "\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"" . $enc($f['name']) . "\"\r\n\r\n" . chunk_split(base64_encode($f['data']));
         $body .= "--$b--\r\n"; }
-    foreach (array_values(array_unique(array_merge($to, $cc))) as $r) smtp_send($c, $from, $r, $h, $body);
+    // كل مستلم رسالة SMTP مستقلة: إن قبل الخادم بعضهم ورفض غيرهم فالرسالة أُرسلت فعلًا، ولا تُعاد لمن وصلته
+    $bad = []; $n = 0; $err = null; foreach (array_values(array_unique(array_merge($to, $cc))) as $r) { try { smtp_send($c, $from, $r, $h, $body); $n++; } catch (Throwable $e) { $bad[] = $r; $err = $e; if (!$n) break; } }
+    if (!$n && $err) throw $err;
+    $GLOBALS['rfq_mail_bad'] = $bad;
     return $mid;
 }
 
@@ -353,14 +356,44 @@ function vendors_q_list(int $wid, int $rid): array
 /** وصول عرض من شركة يحدّث ردّها في سجل الطلب (بنفس قواعد التسجيل اليدوي)، فتبقى المؤشرات وأقل سعر والتصدير صحيحة */
 function vendors_q_sync(int $wid, int $rid, int $cid, array $set = []): ?array
 {
-    $q = db()->prepare('SELECT results, status FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $row = $q->fetch(); if (!$row) return null;
-    $rs = json_decode((string)$row['results'], true) ?: []; $st = (string)$row['status']; $hit = false;
-    foreach ($rs as $k => $x) { if ((int)($x['id'] ?? 0) !== $cid) continue; $hit = true; $rs[$k]['reply'] = 'replied';
-        foreach (['price', 'cur', 'lead'] as $f) if (isset($set[$f]) && $set[$f] !== '') $rs[$k][$f] = $set[$f]; }
-    if (!$hit) return null;
-    if ($st === 'waiting') $st = 'quoted';
-    db()->prepare('UPDATE vendor_rfqs SET results = ?, status = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($rs, JSON_UNESCAPED_UNICODE), $st, $rid, $wid]);
-    return [$rs, $st];
+    return vendors_rfq_edit($wid, $rid, function (array &$rs, string &$st) use ($cid, $set) { $hit = false;
+        foreach ($rs as $k => $x) { if ((int)($x['id'] ?? 0) !== $cid) continue; $hit = true; $rs[$k]['reply'] = 'replied';
+            foreach (['price', 'cur', 'lead'] as $f) if (isset($set[$f]) && $set[$f] !== '') $rs[$k][$f] = $set[$f]; }
+        if ($hit && $st === 'waiting') $st = 'quoted';
+        return $hit; });
+}
+/**
+ * تعديل ردود الطلب وحالته داخل معاملة تحجز صفه: رسالتان تُرسلان معًا، أو رد يصل أثناء الإرسال، لا يمحو أحدهما الآخر.
+ * تأخذ $fn الردود والحالة بالمرجع وتعيد false لإلغاء التعديل. النتيجة [الردود، الحالة] أو null إن لم يوجد الطلب أو أُلغي.
+ */
+function vendors_rfq_edit(int $wid, int $rid, callable $fn): ?array
+{
+    $pdo = db(); $own = !$pdo->inTransaction(); if ($own) $pdo->beginTransaction();
+    try {
+        $q = $pdo->prepare("SELECT results, status, total_n FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND status <> 'draft' FOR UPDATE"); $q->execute([$rid, $wid]); $row = $q->fetch();
+        $rs = $row ? (json_decode((string)$row['results'], true) ?: []) : []; $st = (string)($row['status'] ?? '');
+        if (!$row || $fn($rs, $st) === false) { if ($own) $pdo->rollBack(); return null; }
+        $okN = count(array_filter($rs, function ($x) { return !empty($x['ok']); }));
+        $pdo->prepare('UPDATE vendor_rfqs SET results = ?, status = ?, sent_n = ?, total_n = GREATEST(total_n, ?) WHERE id = ? AND workspace_id = ?')->execute([json_encode($rs, JSON_UNESCAPED_UNICODE), $st, $okN, count($rs), $rid, $wid]);
+        if ($own) $pdo->commit(); return [$rs, $st];
+    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+}
+/** شركة يجري الإرسال إليها الآن (محاولة أقدم من 3 دقائق تُعد منقطعة) */
+function vendors_rfq_sending(array $x): bool { return empty($x['ok']) && (int)($x['sending'] ?? 0) > time() - 180; }
+/** الدومين بلا بروتوكول ولا www ولا مسار؛ null إن كان مكتوبًا بشكل غير صحيح */
+function vendors_dom($s): ?string
+{
+    $d = strtolower(preg_replace('~[/?#:].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', mb_substr(trim((string)$s), 0, 190))));
+    return $d === '' || preg_match('~^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$~', $d) ? $d : null;
+}
+/** بحث LIKE حرفي: علامات % و_ و\ في نص المستخدم تُطابق نفسها */
+function vendors_like(string $s): string { return '%' . addcslashes($s, '\\%_') . '%'; }
+/** معرّف نسخة المسودة: حفظ من نافذة قديمة لا يمحو ما حُفظ من نافذة أحدث */
+function vendors_rfq_rev(string $state): string { return substr(sha1($state), 0, 12); }
+/** أنواع ملفات طلب التسعير ومرفقاته */
+function vendors_rfq_ext_ok(string $name, bool $att = false): bool
+{
+    return in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), array_merge(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'png', 'jpg', 'jpeg'], $att ? ['webp', 'gif', 'ppt', 'pptx', 'zip', 'rar', '7z', 'dwg', 'dxf', 'eml', 'msg', 'rtf', 'odt', 'ods', 'xml', 'json'] : []), true);
 }
 /** نص ملف العرض دون أي ذكاء اصطناعي: الصور وملفات PDF الممسوحة ضوئيًّا تُحفظ ولا تُقرأ */
 function vendors_q_text(string $path, string $name): string

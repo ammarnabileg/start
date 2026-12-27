@@ -19,6 +19,10 @@ function cg_pending(int $cid): bool { $r = json_decode((string)setting('cg_run_'
 /** يبدأ: read = بيانات الفروع (+ المراجعات كل يومين)، find = البحث عن فروعه بالاسم */
 function cg_start(array $c, string $mode = 'read'): bool
 {
+    return (bool)comp_locked('cg', (int)$c['id'], function () use ($c, $mode) { comp_fresh('cg_run_' . (int)$c['id']); return cg_pending((int)$c['id']) ? true : cg_start_run($c, $mode); }, true);
+}
+function cg_start_run(array $c, string $mode = 'read'): bool
+{
     if (defined('DEMO_MODE') && DEMO_MODE) { demo_comp_fill($c); return false; }
     if (!cg_on()) return cg_free($c, $mode); $runs = [];
     if ($mode === 'find') {
@@ -43,6 +47,10 @@ function cg_start(array $c, string $mode = 'read'): bool
 /** يجمع اللي خلص. true = خلص */
 function cg_collect(array $c): bool
 {
+    return (bool)comp_locked('cgg', (int)$c['id'], function () use ($c) { comp_fresh('cg_run_' . (int)$c['id']); return cg_collect_run($c); }, false);
+}
+function cg_collect_run(array $c): bool
+{
     $key = 'cg_run_' . (int)$c['id']; $run = json_decode((string)setting($key, ''), true); if (empty($run['runs'])) return true;
     $items = []; $err = '';
     foreach ($run['runs'] as $k => $id) {
@@ -54,7 +62,7 @@ function cg_collect(array $c): bool
     save_setting($key, ''); save_setting('cg_err_' . (int)$c['id'], $err);
     if (isset($items['find'])) { cg_found($c, $items['find']); return true; }
     if (isset($items['places'])) cg_store_places($c, $items['places']);
-    if (isset($items['reviews'])) cg_store_reviews($c, $items['reviews']);
+    if (isset($items['reviews'])) { cg_store_reviews($c, $items['reviews']); db()->prepare('UPDATE competitor_places SET reviews_at = NOW() WHERE competitor_id = ?')->execute([(int)$c['id']]); } // حتى الفروع بلا مراجعات: وإلا أعدنا شراء القراءة كل مرة
     return true;
 }
 
@@ -73,7 +81,7 @@ function cg_found(array $c, array $items): int
     }
     db()->prepare('UPDATE competitors SET maps = ? WHERE id = ?')->execute([implode("\n", array_slice($links, 0, 30)) ?: null, (int)$c['id']]);
     save_setting('cg_found_' . (int)$c['id'], (string)$n);
-    if ($n) { $c2 = comp_get((int)$c['id']); if ($c2) { try { cg_start($c2, 'read'); } catch (Throwable $e) {} } }
+    if ($n && empty($GLOBALS['cg_no_start'])) { $c2 = comp_get((int)$c['id']); if ($c2) { try { cg_start($c2, 'read'); } catch (Throwable $e) {} } }
     return $n;
 }
 
@@ -94,7 +102,7 @@ function cg_store_places(array $c, array $items): void
         if ($rating !== null || $cnt !== null) $pdo->prepare('REPLACE INTO competitor_place_days (place_row, day, rating, reviews_count) VALUES (?, ?, ?, ?)')->execute([$rowId, date('Y-m-d'), $rating, $cnt]);
     }
     // فرع اتشال رابطه: بيتشال (بس لو القراءة رجّعت بيانات فعلًا)
-    if ($seen) { $all = $pdo->prepare('SELECT id, place_id FROM competitor_places WHERE competitor_id = ?'); $all->execute([$cid]); foreach ($all->fetchAll() as $r) if (!isset($seen[$r['place_id']])) $pdo->prepare('DELETE FROM competitor_places WHERE id = ?')->execute([(int)$r['id']]); }
+    if ($seen && count($seen) >= count(cg_links($c))) { $all = $pdo->prepare('SELECT id, place_id FROM competitor_places WHERE competitor_id = ?'); $all->execute([$cid]); foreach ($all->fetchAll() as $r) if (!isset($seen[$r['place_id']])) $pdo->prepare('DELETE FROM competitor_places WHERE id = ?')->execute([(int)$r['id']]); }
 }
 
 /** المراجعات: الجديدة تتضاف، والرد بيتحدّث، والسلبية الجديدة بتعمل تنبيه */
@@ -117,7 +125,7 @@ function cg_store_reviews(array $c, array $items): void
 }
 
 function cg_refresh(array $c): bool { if (cg_pending((int)$c['id'])) return true; return cg_start($c, 'read'); }
-function cg_poll(array $c): bool { if (!cg_pending((int)$c['id'])) return false; try { return !cg_collect($c); } catch (Throwable $e) { save_setting('cg_run_' . (int)$c['id'], ''); return false; } }
+function cg_poll(array $c): bool { if (!cg_pending((int)$c['id'])) return false; try { return !cg_collect($c); } catch (Throwable $e) { return true; } }
 
 /** التشغيل الدوري: يجمع اللي خلص، ويبدأ المنافسين اللي ليهم فروع ومر عليهم يوم (لحد $max) */
 function cg_tick(int $max = 3): int
@@ -203,9 +211,9 @@ function cg_free_search(string $q, string $gl = 'sa'): array
     $pb = '!4m12!1m3!1d200000!2d46.7!3d24.7!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!7i20!10b1!12m8!1m1!18b1!2m3!5m1!6e2!20e3!10b1!16b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m42!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e9!2b1!3e2!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!2b1!4b1!9b0!22m2!1sx!7e81!24m1!2b1';
     $url = 'https://www.google.com/search?tbm=map&hl=' . (lang() === 'ar' ? 'ar' : 'en') . '&gl=' . rawurlencode(strtolower($gl)) . '&q=' . rawurlencode($q) . '&pb=' . $pb;
     $ch = net_curl_init($url); if (!$ch) return [];
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36']);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36']);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-    if ($code !== 200 || strpos($raw, ")]}'") !== 0) throw new RuntimeException(t('جوجل رفض الطلب مؤقتًا (%s) — جرّب بعد شوية.', $code ?: '?'));
+    if ($code !== 200 || strpos($raw, ")]}'") !== 0) throw new RuntimeException(t('رفض جوجل الطلب مؤقتًا (%s). أعد المحاولة بعد قليل.', $code ?: '?'));
     $d = json_decode(substr($raw, 4), true); if (!is_array($d)) return [];
     $g = function ($o, ...$p) { foreach ($p as $i) { if (!is_array($o) || !array_key_exists($i, $o)) return null; $o = $o[$i]; } return $o; };
     $out = [];
@@ -224,7 +232,7 @@ function cg_free_search(string $q, string $gl = 'sa'): array
 /** نص بحث من رابط الفرع (بيفك الروابط المختصرة) */
 function cg_link_query(string $u): string
 {
-    if (preg_match('~maps\.app\.goo\.gl|goo\.gl/maps~i', $u)) { $ch = net_curl_init($u); if ($ch) { curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 15, CURLOPT_RETURNTRANSFER => true]); curl_exec($ch); $u = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL) ?: $u; curl_close($ch); } }
+    if (preg_match('~maps\.app\.goo\.gl|goo\.gl/maps~i', $u)) { $ch = net_curl_init($u); if ($ch) { curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_TIMEOUT => 8, CURLOPT_RETURNTRANSFER => true]); curl_exec($ch); $u = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL) ?: $u; curl_close($ch); } }
     $q = parse_url($u, PHP_URL_QUERY); parse_str((string)$q, $qs);
     if (!empty($qs['query'])) return (string)$qs['query']; if (!empty($qs['q'])) return (string)$qs['q'];
     if (preg_match('~/maps/place/([^/@?]+)~', $u, $m)) return str_replace('+', ' ', rawurldecode($m[1]));
@@ -236,15 +244,16 @@ function cg_free(array $c, string $mode): bool
     $cc = function_exists('ws_country') ? strtoupper((string)ws_country()) : 'SA';
     try {
         if ($mode === 'find') { $cn = countries()[$cc]['en'] ?? ''; cg_found($c, cg_free_search(trim($c['name'] . ' ' . $cn), $cc)); save_setting('cg_err_' . (int)$c['id'], ''); return false; }
-        $items = []; $seen = [];
+        $items = []; $seen = []; $t0 = microtime(true); $cut = false;
         foreach (array_slice(cg_links($c), 0, 15) as $u) {
+            if (microtime(true) - $t0 > 45) { $cut = true; break; } // الطلب ينتظره المستخدم: نعرض ما قُرئ
             $q = cg_link_query($u); if ($q === '') continue;
             $r = cg_free_search($q, $cc); if ($r && !isset($seen[$r[0]['placeId']])) { $seen[$r[0]['placeId']] = 1; $r[0]['url'] = $u; $items[] = $r[0]; }
             usleep(400000);
         }
         if ($items) cg_store_places($c, $items);
-        save_setting('cg_err_' . (int)$c['id'], $items ? '' : t('ماقدرناش نقرا الفروع من الروابط دي.'));
-    } catch (Throwable $e) { save_setting('cg_err_' . (int)$c['id'], $e->getMessage()); }
+        save_setting('cg_err_' . (int)$c['id'], $items ? ($cut ? t('قُرئت %s من الفروع فقط لأن القراءة طالت. أعد التحديث بعد قليل.', count($items)) : '') : t('تعذّرت قراءة الفروع من هذه الروابط.'));
+    } catch (Throwable $e) { save_setting('cg_err_' . (int)$c['id'], comp_err($e)); }
     return false;
 }
 

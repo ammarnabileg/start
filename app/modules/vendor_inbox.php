@@ -147,7 +147,7 @@ function vi_imap_fetch(array $c, array $box): array
     if (!function_exists('imap_open')) throw new RuntimeException(t('قراءة البريد غير متاحة على هذا الخادم.'));
     $hosts = vi_imap_hosts((string)$c['host']); if (!$hosts || $c['user'] === '' || $c['pass'] === '') throw new RuntimeException(t('بيانات البريد المربوط لا تكفي لقراءة الوارد.'));
     foreach ([IMAP_OPENTIMEOUT, IMAP_READTIMEOUT, IMAP_WRITETIMEOUT] as $tt) @imap_timeout($tt, 15);
-    $mb = false; foreach ($hosts as $h) { $mb = @imap_open('{' . $h . ':993/imap/ssl/readonly}INBOX', (string)$c['user'], (string)$c['pass'], OP_READONLY, 1); if ($mb) break; }
+    $mb = false; foreach ($hosts as $h) { foreach (@gethostbynamel($h) ?: ['0.0.0.0'] as $ip) if (!safe_fetch_public_ip($ip)) throw new RuntimeException(t('عنوان خادم البريد غير مقبول. استخدم خادمًا عامًا.')); $mb = @imap_open('{' . $h . ':993/imap/ssl/readonly}INBOX', (string)$c['user'], (string)$c['pass'], OP_READONLY, 1); if ($mb) break; }
     $err = (string)(imap_last_error() ?: ''); @imap_errors(); @imap_alerts();
     if (!$mb) throw new RuntimeException(t('تعذّر فتح صندوق الوارد: %s', mb_substr(preg_replace('/\{[^}]*\}/', '', $err) ?: 'IMAP', 0, 140)));
     $out = [];
@@ -203,11 +203,15 @@ function vi_box_how(int $wid, int $uid): array
  * فحص صناديق البريد التي أُرسلت منها طلبات ما زالت مفتوحة. لا طلبات مفتوحة = لا اتصال بأي بريد.
  * $force: زر «افحص البريد الآن»؛ من دونه لا يُفحص الصندوق أكثر من مرة كل 25 دقيقة.
  */
-function vi_tick(?int $wid = null, bool $force = false): array
+function vi_tick(?int $wid = null, bool $force = false, ?int $onlyUid = null): array
 {
     $sum = ['boxes' => 0, 'added' => 0, 'errors' => []];
     foreach (vi_open($wid) as $k => $box) {
+        if ($onlyUid !== null && (int)$box['uid'] !== $onlyUid) continue; // زر الفحص يفتح صندوق مرسِل هذا الطلب وحده، لا بريد بقية الأعضاء
         $sk = 'rfq_inbox_' . str_replace(':', '_', $k); $last = json_decode((string)setting($sk, ''), true) ?: [];
+        if ($force && !empty($last['ok']) && (int)($last['at'] ?? 0) > time() - 30) continue; // ضغطات متتالية
+        if (!ai_lock('vi_' . (int)$box['uid'], (int)$box['wid'])) continue; // الصندوق يُفحص الآن من الجدولة أو من نافذة أخرى
+        try {
         if (!$force && (int)($last['at'] ?? 0) > time() - 25 * 60) continue;
         if (!$force && !empty($last['err']) && (int)($last['at'] ?? 0) > time() - 86400) continue; // فشل الفتح (كلمة مرور مثلًا): لا نكرر المحاولة كل ساعة، بل مرة يوميًّا أو عند ضغط الزر
         $st = ['at' => time(), 'ok' => 0, 'n' => 0, 'err' => '', 'box' => ''];
@@ -218,12 +222,13 @@ function vi_tick(?int $wid = null, bool $force = false): array
             $by = []; foreach ($msgs as $m) { try { $n1 = vi_store($box['wid'], $m['hit'][0], $m['hit'][1], $m); $st['n'] += $n1; if ($n1) $by[$m['hit'][0]] = ($by[$m['hit'][0]] ?? 0) + 1; } catch (Throwable $e) {} }
             if (!$force) foreach ($by as $rid => $n1) { try { // إشعار لمرسل الطلب بأن ردًّا وصل
                 $rq = db()->prepare('SELECT user_id, title FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $rq->execute([$rid, $box['wid']]); $rq = $rq->fetch();
-                if ($rq && $rq['user_id']) db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, NULL, ?, ?)')->execute([$box['wid'], (int)$rq['user_id'], 'rfq', mb_substr(t('وصل رد من مورد على طلب التسعير: %s', (string)$rq['title'] ?: '#' . $rid), 0, 300)]);
+                if ($rq && $rq['user_id']) db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, NULL, ?, ?)')->execute([$box['wid'], (int)$rq['user_id'], 'rfq', mb_substr(with_lang((string)setting('ws_lang_' . (int)$box['wid'], '') ?: lang(), function () use ($rq, $rid) { return t('وصل رد من مورد على طلب التسعير: %s', (string)$rq['title'] ?: '#' . $rid); }), 0, 300)]);
             } catch (Throwable $e) {} }
             $st['ok'] = 1; $sum['boxes']++; $sum['added'] += $st['n'];
         } catch (Throwable $e) { $st['err'] = mb_substr($e->getMessage(), 0, 200); $sum['errors'][] = $st['err']; }
         if (!$st['n'] && !empty($last['n_last'])) $st['n_last'] = $last['n_last']; elseif ($st['n']) $st['n_last'] = ['n' => $st['n'], 'at' => time()];
         save_setting($sk, json_encode($st, JSON_UNESCAPED_UNICODE));
+        } finally { ai_unlock('vi_' . (int)$box['uid'], (int)$box['wid']); }
     }
     return $sum;
 }

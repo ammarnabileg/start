@@ -44,10 +44,23 @@ function taws_same(array $a, array $b): bool
 /** قيمة العقد رقمًا (للمقارنة فقط): «941.35 مليون ريال» = 941350000 */
 function taws_value_num(?string $v): float
 {
-    $v = (string)$v; if (!preg_match('/(\d[\d,\.]*)/u', $v, $m)) return 0.0;
+    $v = strtr((string)$v, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => ',']); if (!preg_match('/(\d[\d,\.]*)/u', $v, $m)) return 0.0;
     $n = (float)str_replace(',', '', rtrim($m[1], '.,'));
-    if (preg_match('/مليار|billion|\bbn\b/iu', $v)) $n *= 1e9; elseif (preg_match('/مليون|ملايين|million|\bmn\b/iu', $v)) $n *= 1e6; elseif (preg_match('/ألف|الف|thousand/iu', $v)) $n *= 1e3;
+    if (preg_match('/مليار|billion|(?<![a-z])bn\b/iu', $v)) $n *= 1e9; elseif (preg_match('/مليون|ملايين|million|(?<![a-z])mn?\b/iu', $v)) $n *= 1e6; elseif (preg_match('/ألف|الف|thousand/iu', $v)) $n *= 1e3;
     return $n;
+}
+
+/** قيمة العقد بالريال السعودي تقريبًا للترتيب والتصفية فقط. عملة لا نعرف سعرها الثابت = 0 (لا تُقارن) */
+function taws_value_sar(?string $v, string $country = ''): float
+{
+    $n = taws_value_num($v); if ($n <= 0) return 0.0; $v = ' ' . (string)$v . ' ';
+    static $m = ['/عماني|عُماني|omani|OMR|ر\.ع/iu' => 9.74, '/قطري|qatari|QAR|ر\.ق/iu' => 1.03, '/كويتي|kuwaiti|KWD|KD\b|د\.ك/iu' => 12.2, '/بحريني|bahraini|BHD|BD\b|د\.ب/iu' => 9.95,
+        '/ريال سعودي|saudi|SAR|SR\b|ر\.س|﷼/iu' => 1.0, '/درهم(?! مغربي)|dirham|AED|Dhs?\b|د\.إ/iu' => 1.02, '/جنيه|دينار (?:أردني|اردني|عراقي|جزائري|تونسي|ليبي)|درهم مغربي|ليرة|روبية|يورو|استرليني|يوان|EUR|GBP|EGP|INR|MAD|IQD|€|£|₹/iu' => 0.0, '/دولار|dollar|USD|US\$|\$/iu' => 3.75];
+    foreach ($m as $re => $r) if (preg_match($re, $v)) return $n * $r;
+    $co = strtoupper($country); if (preg_match('/ريال|riyal|rial/iu', $v) && !in_array($co, ['QA', 'OM'], true)) return $n; // «ريال» في خبر عن الكويت أو الإمارات: سعودي لا عملة البلد
+    if (preg_match('/دينار|dinar/iu', $v) && !in_array($co, ['KW', 'BH'], true)) return 0.0;
+    $d = ['SA' => 1.0, 'AE' => 1.02, 'QA' => 1.03, 'KW' => 12.2, 'BH' => 9.95, 'OM' => 9.74][$co] ?? 0.0; // «ريال» أو «دينار» دون تحديد: عملة بلد العقد
+    return $n * $d;
 }
 
 /** مفتاح الصفقة: الأخبار المختلفة عن الصفقة نفسها (الفائز نفسه والقيمة نفسها تقريبًا) تظهر مرة واحدة */

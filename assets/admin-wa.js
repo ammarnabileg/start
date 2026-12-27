@@ -5,7 +5,7 @@
   function msgs() { return $('wx-msgs'); }
   function atBottom() { var m = msgs(); return !m || m.scrollHeight - m.scrollTop - m.clientHeight < 90; }
   function toBottom() { var m = msgs(); if (m) m.scrollTop = m.scrollHeight; }
-  function filter() { var q = $('wx-q'), l = $('wx-list'); if (!q || !l) return; var v = q.value.trim().toLowerCase(); l.querySelectorAll('.wx-it').forEach(function (a) { a.hidden = !!v && a.dataset.k.indexOf(v) < 0; }); }
+  function filter() { var q = $('wx-q'), l = $('wx-list'); if (!q || !l) return; var v = q.value.trim().toLowerCase(), n = /^[\d\s+().-]+$/.test(v) ? v.replace(/\D/g, '').replace(/^0+/, '') : ''; l.querySelectorAll('.wx-it').forEach(function (a) { a.hidden = !!v && a.dataset.k.indexOf(v) < 0 && !(n && a.dataset.k.indexOf(n) >= 0); }); }
   var uid = $('wx').dataset.u || '0', drafts = {};
   function cmpPhone() { var f = $('wx-cmp'); return f ? f.elements.phone.value : ''; }
   function keepDraft() { var ta = document.querySelector('#wx-cmp textarea'); if (ta) drafts[cmpPhone()] = ta.value; }

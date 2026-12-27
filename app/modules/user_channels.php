@@ -149,7 +149,7 @@ function uc_wa_disconnect(int $uid): void
     foreach (glob(sys_get_temp_dir() . '/ucm/ucm_' . $inst . '_*') ?: [] as $f) @unlink($f); // ملفات المحادثات الشخصية لا تبقى بعد فصل الرقم
     try { uc_wa_api('DELETE', '/instance/logout/' . $inst); } catch (Throwable $e) {}
     try { uc_wa_api('DELETE', '/instance/delete/' . $inst); } catch (Throwable $e) { if ((int)$e->getCode() !== 404) throw $e; }
-    save_setting('uc_wa_num_' . $uid, '');
+    save_setting('uc_wa_num_' . $uid, ''); save_setting('uc_wa_lid_' . $uid, '');
 }
 
 function uc_wa_send(int $uid, string $phone, string $text): void
@@ -187,21 +187,77 @@ function uc_wa_lines(): array
     return $out;
 }
 
+/** رقم الهاتف من معرّف واتساب: «2010…:12@s.whatsapp.net» و«2010…@c.us» = الرقم نفسه. '' للمجموعات والمعرّف المخفي */
+function uc_wa_jid_phone(string $jid): string
+{
+    if (!preg_match('/^\+?(\d{6,15})(?::\d+)?@(?:s\.whatsapp\.net|c\.us)$/', $jid, $m)) return '';
+    return $m[1];
+}
+
+/** كل الأرقام الحقيقية المذكورة بجوار المعرّف داخل مفتاح الرسالة */
+function uc_wa_key_phone(array $k): string
+{
+    foreach (['remoteJidAlt', 'senderPn', 'previousRemoteJid'] as $f) if (is_string($k[$f] ?? null) && ($p = uc_wa_jid_phone($k[$f])) !== '') return $p;
+    return '';
+}
+
+/**
+ * محادثات الشخص الواحد في صف واحد. يحفظ واتساب الشخص نفسه بمعرّفين: رقمه (@s.whatsapp.net) ومعرّف مخفي (@lid)،
+ * فتنقسم رسائله بينهما. الدمج بالرقم المؤكد فقط، لا بالاسم: قد يحمل شخصان الاسم نفسه.
+ * $map: معرّف مخفي => رقم، ويتعلّم من كل محادثة. $lookup يسأل عن معرّف لم نعرف رقمه بعد.
+ */
+function uc_wa_merge_chats(array $rows, array &$map, ?callable $lookup = null): array
+{
+    foreach ($rows as $c) { if (!is_array($c)) continue; // التعلّم أولًا، فقد يأتي الدليل من صف لاحق
+        $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); $k = (array)($c['lastMessage']['key'] ?? []); $alt = (string)($k['remoteJidAlt'] ?? $c['remoteJidAlt'] ?? '');
+        if (substr($jid, -4) === '@lid') { if (($p = uc_wa_key_phone($k + ['remoteJidAlt' => $alt])) !== '') $map[$jid] = $p; }
+        elseif (substr($alt, -4) === '@lid' && ($p = uc_wa_jid_phone($jid)) !== '') $map[$alt] = $p;
+    }
+    $out = [];
+    foreach ($rows as $c) { if (!is_array($c)) continue;
+        $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); $hid = substr($jid, -4) === '@lid';
+        $ph = $hid ? (string)($map[$jid] ?? '') : uc_wa_jid_phone($jid);
+        if ($hid && $ph === '' && $lookup) $ph = (string)$lookup($jid);
+        if ($ph === '') continue;
+        $lm = (array)($c['lastMessage'] ?? []); $msg = $lm['message'] ?? null; $me = !empty($lm['key']['fromMe']);
+        $row = ['phone' => $ph, 'jids' => [$jid => 1], 'name' => $me && isset($c['lastMessage']['pushName']) && ($c['pushName'] ?? '') === $c['lastMessage']['pushName'] ? '' : trim((string)($c['pushName'] ?? $c['name'] ?? '')),
+            'body' => (string)($msg['conversation'] ?? $msg['extendedTextMessage']['text'] ?? ($msg !== null ? '📎' : '')), 'fromMe' => $me,
+            'ts' => (int)($lm['messageTimestamp'] ?? 0) ?: (strtotime((string)($c['updatedAt'] ?? '')) ?: 0), 'unread' => max(0, (int)($c['unreadCount'] ?? 0))];
+        if (!isset($out[$ph])) { $out[$ph] = $row; continue; }
+        $o = $out[$ph]; [$n, $old] = $row['ts'] > $o['ts'] ? [$row, $o] : [$o, $row]; // آخر رسالة من أي من المعرّفين
+        $n['jids'] = $o['jids'] + $row['jids']; $n['unread'] = $o['unread'] + $row['unread']; if ($n['name'] === '') $n['name'] = $old['name'];
+        $out[$ph] = $n;
+    }
+    foreach ($out as &$o) $o['jids'] = array_map('strval', array_keys($o['jids'])); unset($o);
+    $out = array_values($out); usort($out, function ($x, $y) { return $y['ts'] <=> $x['ts']; });
+    return $out;
+}
+
 function uc_wa_chats(int $uid, string $q = ''): array
 {
     try { $r = uc_wa_api('POST', '/chat/findChats/' . uc_wa_instance($uid), []); } catch (Throwable $e) { $GLOBALS['uc_wa_err'] = true; return []; }
-    $out = [];
-    foreach ($r as $c) { if (!is_array($c)) continue; $jid = (string)($c['remoteJid'] ?? $c['id'] ?? ''); $lm0 = $c['lastMessage']['key'] ?? [];
-        if (strpos($jid, '@lid') !== false) { $alt = (string)($lm0['remoteJidAlt'] ?? $c['remoteJidAlt'] ?? ''); if (strpos($alt, '@s.whatsapp.net') === false) continue; $ph = preg_replace('/\D+/', '', strstr($alt, '@', true)); }
-        elseif (strpos($jid, '@s.whatsapp.net') !== false) $ph = preg_replace('/\D+/', '', strstr($jid, '@', true)); else continue;
-        $nm = (string)($c['pushName'] ?? $c['name'] ?? '');
-        $lm = $c['lastMessage'] ?? []; $body = (string)($lm['message']['conversation'] ?? $lm['message']['extendedTextMessage']['text'] ?? (isset($lm['message']) ? '📎' : ''));
-        $ts = (int)($lm['messageTimestamp'] ?? 0) ?: strtotime((string)($c['updatedAt'] ?? 'now'));
-        if ($q !== '' && mb_stripos($ph . ' ' . $nm, $q) === false) continue;
-        $out[] = ['phone' => $ph, 'jid' => $jid, 'name' => $nm, 'body' => $body, 'fromMe' => !empty($lm['key']['fromMe']), 'ts' => $ts, 'unread' => (int)($c['unreadCount'] ?? 0)];
-    }
-    usort($out, function ($a, $b) { return $b['ts'] <=> $a['ts']; });
-    return array_slice($out, 0, 150);
+    $key = 'uc_wa_lid_' . $uid; $sv = json_decode((string)setting($key, ''), true) ?: []; $map = (array)($sv['map'] ?? []); $miss = (array)($sv['miss'] ?? []); $was = [$map, $miss]; $left = 4;
+    $rows = uc_wa_merge_chats($r, $map, function (string $jid) use ($uid, &$map, &$miss, &$left): string { // معرّف بلا رقم: نبحث في رسائله، 4 في كل مرة، ومرة كل يوم لمن لم نجده
+        if ($left < 1 || (int)($miss[$jid] ?? 0) > time() - 86400) return '';
+        $left--;
+        try { $f = uc_wa_api('POST', '/chat/findMessages/' . uc_wa_instance($uid), ['where' => ['key' => ['remoteJid' => $jid]], 'limit' => 30]); } catch (Throwable $e) { return ''; }
+        foreach ((array)($f['messages']['records'] ?? $f['records'] ?? (array_is_list($f) ? $f : [])) as $m) if (is_array($m) && ($p = uc_wa_key_phone((array)($m['key'] ?? []))) !== '') { unset($miss[$jid]); return $map[$jid] = $p; }
+        $miss[$jid] = time(); return '';
+    });
+    if ([$map, $miss] !== $was) save_setting($key, json_encode(['map' => array_slice($map, -3000, null, true), 'miss' => array_slice($miss, -500, null, true)]));
+    if ($q !== '') { $qd = preg_replace('/\D+/', '', $q); $qd = strpos($q, '00') === 0 ? substr($qd, 2) : ltrim($qd, '0'); // «010…» و«0020…» و«+20 10…» تجد الرقم نفسه
+        $rows = array_values(array_filter($rows, function ($c) use ($q, $qd) { return mb_stripos($c['name'], $q) !== false || ($qd !== '' && preg_match('/^[\d\s+().-]+$/', $q) && strpos($c['phone'], $qd) !== false); })); }
+    return array_slice($rows, 0, 150);
+}
+
+/** رسائل الشخص من كل معرّفاته، مرتبة وبلا تكرار */
+function uc_wa_messages_all($uid, array $jids): array
+{
+    $by = []; $n = 0;
+    foreach (array_slice(array_unique($jids), 0, 4) as $j) foreach (uc_wa_messages($uid, (string)$j) as $m) { $k = $m['id'] !== '' ? $m['id'] : '#' . $n++;
+        if (isset($by[$k])) $by[$k]['ack'] = max($by[$k]['ack'], $m['ack']); else $by[$k] = $m; }
+    $by = array_values($by); usort($by, function ($a, $b) { return $a['ts'] <=> $b['ts']; });
+    return $by;
 }
 
 function uc_wa_messages($uid, string $phone): array

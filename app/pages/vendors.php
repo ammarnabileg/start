@@ -2,15 +2,18 @@
 /** الموردون: شركات توفّر نفس خدمات/منتجات الشركة (من قاعدة المعرفة)، ولكل شركة أكثر من شخص تواصل */
 if (!can('crm.view')) redirect(url('dashboard'));
 $wid = (int)ws('id');
-$canEdit = can('crm.manage') || can('crm.view');
+$canEdit = true; // من يفتح الصفحة (crm.view) يضيف ويعدّل ويرسل طلبات التسعير
+$canManage = can('crm.manage'); $me = (int)(current_user()['id'] ?? 0); // الحذف والاستيراد والتصدير: لمن يدير العملاء، أو لصاحب السجل نفسه
+$mine = function ($owner) use ($canManage, $me) { return $canManage || ($me && (int)$owner === $me); };
 vendors_db12();
 
 // Excel: تنزيل ملف واحد فيه الشركات والأشخاص وروابط المورد بالموزّع وقائمة الخدمات
 if (($_GET['xl'] ?? '') === 'export') {
+    if (!$canManage) { flash('error', t('ليست لديك صلاحية تصدير بيانات الموردين.')); redirect(url('vendors')); }
     [$bin, $xc, $xp, $xl] = vxl_export($wid); log_activity('vendors.export', $xc . ' · ' . $xp . ' · ' . $xl);
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
-    header('Content-Disposition: attachment; filename="vendors-' . date('Y-m-d') . '.xlsx"'); header('Content-Length: ' . strlen($bin));
+    header('Content-Disposition: attachment; filename="vendors-' . fmt_date(gmdate('Y-m-d H:i:s') . ' UTC', 'Y-m-d') . '.xlsx"'); header('Content-Length: ' . strlen($bin));
     echo $bin; exit;
 }
 
@@ -22,11 +25,11 @@ $kbSvc = array_keys($kbSvc);
 $J = function (array $d, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
 $getV = function (int $id) use ($wid) { $st = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); return $st->fetch() ?: null; };
 $vpFill = function (int $vid) use ($wid) { // أرقام وصلت من Apollo قبل حفظ الشخص أو بعده
-    $st = db()->prepare('SELECT id, ext_id FROM vendor_contacts WHERE vendor_id = ? AND ext_id IS NOT NULL AND (phone IS NULL OR phone = \'\')'); $st->execute([$vid]);
+    $st = db()->prepare('SELECT id, ext_id FROM vendor_contacts WHERE vendor_id = ? AND workspace_id = ? AND ext_id IS NOT NULL AND (phone IS NULL OR phone = \'\')'); $st->execute([$vid, $wid]);
     foreach ($st->fetchAll() as $c) { $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute(['crm_ph_' . $wid . '_' . $c['ext_id']]); $ph = (string)$q->fetchColumn();
         if ($ph !== '') db()->prepare('UPDATE vendor_contacts SET phone = ? WHERE id = ?')->execute([$ph, (int)$c['id']]); }
 };
-$contacts = function (int $vid) { $st = db()->prepare('SELECT id, name, title, email, phone, linkedin, notes FROM vendor_contacts WHERE vendor_id = ? ORDER BY id'); $st->execute([$vid]); return $st->fetchAll(); };
+$contacts = function (int $vid) use ($wid) { $st = db()->prepare('SELECT id, name, title, email, phone, linkedin, notes FROM vendor_contacts WHERE vendor_id = ? AND workspace_id = ? ORDER BY id'); $st->execute([$vid, $wid]); return $st->fetchAll(); };
 $clean = function ($v, int $max = 255) { return mb_substr(trim((string)$v), 0, $max); };
 
 // التسعيرات السابقة: القائمة والتفاصيل وتنزيل الملف
@@ -34,7 +37,7 @@ if (isset($_GET['rfq_file'])) {
     $q = db()->prepare('SELECT file_path, file_name FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([(int)$_GET['rfq_file'], $wid]); $r = $q->fetch();
     if (!$r || !$r['file_path'] || !preg_match('#^\d+/[a-f0-9]{32}\.[a-z0-9]{1,5}$#', $r['file_path']) || !is_file(UPLOADS_DIR . '/rfq/' . $r['file_path'])) { http_response_code(404); exit(t('الملف غير موجود.')); }
     $nm = preg_replace('/[\r\n"]/', '', (string)$r['file_name']) ?: 'rfq';
-    header('Content-Type: application/octet-stream'); header('X-Content-Type-Options: nosniff'); header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode($nm));
+    header('Content-Type: application/octet-stream'); header('X-Content-Type-Options: nosniff'); header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode($nm)); header('Cache-Control: private, no-store'); header('Content-Length: ' . filesize(UPLOADS_DIR . '/rfq/' . $r['file_path']));
     readfile(UPLOADS_DIR . '/rfq/' . $r['file_path']); exit;
 }
 // أقل عرض سعر مسجّل في الطلب (بعملته)
@@ -64,14 +67,15 @@ if (isset($_GET['rfq_qfile'])) {
 }
 if (($_GET['ajax'] ?? '') === 'rfq') {
     $q = db()->prepare('SELECT r.*, u.name AS by_name FROM vendor_rfqs r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ? AND r.workspace_id = ?'); $q->execute([(int)($_GET['id'] ?? 0), $wid]); $r = $q->fetch();
-    if (!$r) $J(['ok' => false], 404);
-    $J(['ok' => true, 'r' => ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'client' => (string)$r['client'], 'deadline' => (string)$r['deadline'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'sender' => (string)$r['sender'], 'sent' => (int)$r['sent_n'], 'total' => (int)$r['total_n'], 'status' => (string)$r['status'], 'note' => (string)$r['note'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'],
-        'items' => json_decode((string)$r['items'], true) ?: [], 'results' => json_decode((string)$r['results'], true) ?: [], 'quotes' => vendors_q_list($wid, (int)$r['id']), 'inbox' => vi_status($wid, (int)$r['user_id'], (string)$r['sender']), 'dl' => url('vendors', ['rfq_file' => (int)$r['id']])]]);
+    if (!$r) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
+    $rib = vi_status($wid, (int)$r['user_id'], (string)$r['sender']); if ($r['sender'] === 'personal' && (int)$r['user_id'] !== $me) $rib['box'] = ''; // البريد الشخصي لعضو آخر لا يُعرض عنوانه
+    $J(['ok' => true, 'can_del' => $mine($r['user_id']), 'r' => ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'client' => (string)$r['client'], 'deadline' => (string)$r['deadline'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'sender' => (string)$r['sender'], 'sent' => (int)$r['sent_n'], 'total' => (int)$r['total_n'], 'status' => (string)$r['status'], 'note' => (string)$r['note'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'],
+        'items' => json_decode((string)$r['items'], true) ?: [], 'results' => json_decode((string)$r['results'], true) ?: [], 'quotes' => vendors_q_list($wid, (int)$r['id']), 'inbox' => $rib, 'dl' => url('vendors', ['rfq_file' => (int)$r['id']])]]);
 }
 
 // أهم الأشخاص في شركة المورد/الموزّع من Apollo (البحث لا يصرف رصيدًا، والكشف يصرف)
 if (($_GET['ajax'] ?? '') === 'apollo') {
-    $v = $getV((int)($_GET['id'] ?? 0)); if (!$v) $J(['ok' => false], 404);
+    $v = $getV((int)($_GET['id'] ?? 0)); if (!$v) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
     if (!crm_has_key()) $J(['ok' => true, 'noapollo' => 1]);
     if (empty($v['domain'])) $J(['ok' => true, 'nodomain' => 1]);
     try { $r = tg_people(['domain' => $v['domain'], 'ext_id' => 'dom:' . $v['domain']], max(1, (int)($_GET['page'] ?? 1))); }
@@ -83,12 +87,14 @@ if (($_GET['ajax'] ?? '') === 'apollo') {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
-    if (!$canEdit) $J(['ok' => false, 'error' => t('ليست لديك صلاحية التعديل.')], 403);
+    if (in_array($a, ['xl_preview', 'xl_apply'], true) && !$canManage) $J(['ok' => false, 'error' => t('استيراد الموردين متاح لمن يدير العملاء فقط.')], 403);
     if ($a === 'xl_preview' || $a === 'xl_apply') { // Excel: معاينة ملف الاستيراد، ثم حفظه بعد التأكيد
         $f = $_FILES['file'] ?? null; $fe = (int)($f['error'] ?? UPLOAD_ERR_NO_FILE);
         if (!$f || $fe !== UPLOAD_ERR_OK) $J(['ok' => false, 'error' => in_array($fe, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? t('حجم الملف أكبر من المسموح على الخادم.') : t('تعذّر رفع الملف.')]);
         if (!preg_match('/\.xlsx$/i', (string)$f['name'])) $J(['ok' => false, 'error' => t('ارفع الملف بصيغة Excel (xlsx). إن كان بصيغة أخرى فاحفظه من Excel بهذه الصيغة أولًا.')]);
         @set_time_limit(120);
+        // القفل قبل قراءة البيانات: حفظان معًا للملف نفسه كانا يجتازان فحص البصمة ويكرران الشركات. وقفل الدومين يمنع إضافة الشركة نفسها من النافذة أثناء الحفظ
+        if ($a === 'xl_apply' && (!ai_lock('vendors_xl', $wid) || !ai_lock('vendor_dom', $wid, 5))) $J(['ok' => false, 'error' => t('يوجد استيراد آخر يُحفظ الآن. انتظر لحظات ثم أعد المحاولة.')], 409);
         try { $plan = vxl_plan($wid, $f['tmp_name']); } catch (Throwable $e) { error_log('vxl_plan: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذّرت قراءة الملف. تأكد أنه ملف Excel سليم.')]); }
         if (empty($plan['ok'])) $J(['ok' => false, 'error' => (string)($plan['error'] ?? t('حدثت مشكلة.'))]);
         if ($a === 'xl_preview') $J(vxl_public($plan));
@@ -106,10 +112,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st0 = $row ? (json_decode((string)$row['state'], true) ?: []) : []; $tok = (string)($st0['J']['tok'] ?? ''); $sf = $row ? vendors_rfq_file($wid, $tok) : null;
             if (!$sf) $J(['ok' => false, 'error' => t('الملف لم يعد متاحًا. ارفعه من جديد.')]);
             $f = ['name' => (string)($st0['J']['file'] ?? $row['file_name']), 'type' => $sf['mime'], 'size' => (int)($st0['J']['size'] ?? @filesize($sf['path']))]; $ct = vendors_rfq_pin_base($wid, $tok) . '.txt'; $cl = is_file($ct) ? ['text' => (string)@file_get_contents($ct), 'method' => 'browser'] : null; $uid0 = (int)(current_user()['id'] ?? 0);
-            db()->prepare("UPDATE vendor_rfqs SET step = 'analyzing', created_at = NOW() WHERE id = ? AND workspace_id = ?")->execute([$did, $wid]);
+            $uq = db()->prepare("UPDATE vendor_rfqs SET step = 'analyzing', created_at = NOW() WHERE id = ? AND workspace_id = ? AND status = 'draft' AND step IN ('failed', 'items')"); $uq->execute([$did, $wid]); if (!$uq->rowCount()) $J(['ok' => false, 'error' => t('يُحلَّل هذا الملف الآن بالفعل.')], 409); // ضغطتان متتاليتان لا تصرفان تحليلين
         } else {
         $f = $_FILES['file'] ?? null; if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK) $J(['ok' => false, 'error' => t('تعذّر رفع الملف.')]);
+        if (!vendors_rfq_ext_ok((string)$f['name'])) $J(['ok' => false, 'error' => t('نوع الملف غير مدعوم. ارفع PDF أو Excel أو Word أو صورة.')]);
         if ((int)$f['size'] > 20 * 1024 * 1024) $J(['ok' => false, 'error' => t('حجم الملف أكبر من 20 ميجابايت.')]);
+        $bz = db()->prepare("SELECT COUNT(*) FROM vendor_rfqs WHERE workspace_id = ? AND status = 'draft' AND step = 'analyzing' AND created_at > NOW() - INTERVAL 7 MINUTE"); $bz->execute([$wid]); if ((int)$bz->fetchColumn() >= 3) $J(['ok' => false, 'error' => t('ثلاثة ملفات تُحلَّل الآن. انتظر انتهاء أحدها ثم أعد المحاولة.')], 429);
         $cl = isset($_POST['client_text']) ? ['text' => mb_substr((string)$_POST['client_text'], 0, 400000), 'method' => (string)($_POST['client_method'] ?? '')] : null; // نص استخرجه المتصفح (PDF.js / OCR) دون ذكاء اصطناعي
         // التحليل قد يتجاوز مهلة الخادم (60 ثانية): نحفظ الملف ونردّ فورًا برقم مهمة، ثم نحلّل في الخلفية والصفحة تسأل عن النتيجة
         $tok = vendors_rfq_store($wid, $f['tmp_name'], (string)$f['name'], (string)($f['type'] ?? '')); $sf = $tok ? vendors_rfq_file($wid, $tok) : null;
@@ -133,17 +141,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'rfq_dsave') { // حفظ المسودة تلقائيًا عند كل تعديل أو انتقال بين الخطوات
         $id = (int)($_POST['id'] ?? 0); $st = (string)($_POST['state'] ?? ''); $stp = in_array($_POST['step'] ?? '', ['items', 'prep'], true) ? $_POST['step'] : 'items';
-        if ($st === '' || strlen($st) > 3000000 || !is_array(json_decode($st, true))) $J(['ok' => false, 'error' => 'bad'], 422);
+        if ($st === '' || strlen($st) > 3000000 || !is_array(json_decode($st, true))) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 422);
         preg_match_all('/"tok":"([a-f0-9]{24})"/', $st, $m); foreach (array_unique($m[1]) as $t) vendors_rfq_pin($wid, $t);
         $its = []; foreach (array_slice((array)((json_decode($st, true) ?: [])['J']['items'] ?? []), 0, 200) as $it) if (is_array($it) && trim((string)($it['item'] ?? '')) !== '') $its[] = ['item' => mb_substr((string)$it['item'], 0, 300), 'qty' => mb_substr((string)($it['qty'] ?? ''), 0, 60), 'spec' => mb_substr((string)($it['spec'] ?? ''), 0, 600)];
-        $q = db()->prepare("UPDATE vendor_rfqs SET state = ?, step = ?, items = ?, title = ?, client = ?, deadline = ? WHERE id = ? AND workspace_id = ? AND status = 'draft' AND step <> 'analyzing'");
-        $q->execute([$st, $stp, json_encode($its, JSON_UNESCAPED_UNICODE), $clean($_POST['title'] ?? '', 255) ?: null, $clean($_POST['client'] ?? '', 190) ?: null, $clean($_POST['deadline'] ?? '', 60) ?: null, $id, $wid]);
-        $J(['ok' => true]);
+        $pd = db(); $pd->beginTransaction(); $cq = $pd->prepare("SELECT state, status, step FROM vendor_rfqs WHERE id = ? AND workspace_id = ? FOR UPDATE"); $cq->execute([$id, $wid]); $cr = $cq->fetch();
+        if (!$cr || $cr['status'] !== 'draft' || $cr['step'] === 'analyzing') { $pd->rollBack(); $J(['ok' => false, 'gone' => true, 'error' => t('هذه المسودة لم تعد متاحة.')], 409); }
+        $rv = (string)($_POST['rev'] ?? ''); if ($rv !== '' && !hash_equals(vendors_rfq_rev((string)$cr['state']), $rv)) { $pd->rollBack(); $J(['ok' => false, 'conflict' => true, 'error' => t('عُدّلت هذه المسودة من نافذة أخرى. أعد فتحها من «التسعيرات السابقة» لترى آخر نسخة.')], 409); }
+        $q = $pd->prepare("UPDATE vendor_rfqs SET state = ?, step = ?, items = ?, title = ?, client = ?, deadline = ? WHERE id = ? AND workspace_id = ? AND status = 'draft'");
+        $q->execute([$st, $stp, json_encode($its, JSON_UNESCAPED_UNICODE), $clean($_POST['title'] ?? '', 255) ?: null, $clean($_POST['client'] ?? '', 190) ?: null, $clean($_POST['deadline'] ?? '', 60) ?: null, $id, $wid]); $pd->commit();
+        $J(['ok' => true, 'rev' => vendors_rfq_rev($st)]);
     }
     if ($a === 'rfq_dnew') { // مسودة لطلب يدوي (دون ملف)
         $uid0 = (int)(current_user()['id'] ?? 0);
         db()->prepare("INSERT INTO vendor_rfqs (workspace_id, user_id, items, results, status, step, state) VALUES (?, ?, '[]', '[]', 'draft', 'items', '{}')")->execute([$wid, $uid0 ?: null]);
-        $J(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+        $J(['ok' => true, 'id' => (int)db()->lastInsertId(), 'rev' => vendors_rfq_rev('{}')]);
     }
     if ($a === 'rfq_dload') { // فتح مسودة للمتابعة
         db()->prepare("UPDATE vendor_rfqs SET step = 'failed' WHERE workspace_id = ? AND status = 'draft' AND step = 'analyzing' AND created_at < NOW() - INTERVAL 7 MINUTE")->execute([$wid]);
@@ -154,7 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         preg_match_all('/"tok":"([a-f0-9]{24})","name":"((?:[^"\\\\]|\\\\.)*)"/', (string)$r['state'], $m, PREG_SET_ORDER);
         foreach ($m as $x) if (!vendors_rfq_file($wid, $x[1])) $miss[$x[1]] = json_decode('"' . $x[2] . '"');
         if (!empty($stt['J']['tok']) && !vendors_rfq_file($wid, (string)$stt['J']['tok'])) $miss[(string)$stt['J']['tok']] = (string)($stt['J']['file'] ?? '');
-        $J(['ok' => true, 'id' => (int)$r['id'], 'step' => (string)$r['step'], 'state' => $sto, 'missing' => (object)$miss]);
+        $J(['ok' => true, 'id' => (int)$r['id'], 'step' => (string)$r['step'], 'state' => $sto, 'rev' => vendors_rfq_rev((string)$r['state']), 'missing' => (object)$miss]);
     }
     if ($a === 'rfq_job') { // نتيجة تحليل يعمل في الخلفية
         $tok = (string)($_POST['job'] ?? ''); if (!preg_match('/^[a-f0-9]{24}$/', $tok)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')]);
@@ -166,6 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'rfq_att') { // مرفق إضافي للطلب (للجميع أو لشركة واحدة)
         $f = $_FILES['file'] ?? null; if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK) $J(['ok' => false, 'error' => t('تعذّر رفع الملف.')]);
+        if (!vendors_rfq_ext_ok((string)$f['name'], true)) $J(['ok' => false, 'error' => t('لا يمكن إرفاق هذا النوع من الملفات.')]);
         if ((int)$f['size'] > 15 * 1024 * 1024) $J(['ok' => false, 'error' => t('حجم الملف أكبر من 15 ميجابايت.')]);
         $tok = vendors_rfq_store($wid, $f['tmp_name'], (string)$f['name'], (string)($f['type'] ?? '')); if ($tok === '') $J(['ok' => false, 'error' => t('تعذّر رفع الملف.')]);
         $J(['ok' => true, 'tok' => $tok, 'name' => (string)$f['name'], 'size' => (int)$f['size']]);
@@ -175,6 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $J($h !== '' ? ['ok' => true, 'h' => $h] : ['ok' => false, 'error' => t('تعذّر حفظ الشعار. جرّب صورة أخرى.')]);
     }
     if ($a === 'rfq_logo_def') { // اعتماد الشعار الحالي لكل الطلبات القادمة (أو الرجوع لشعار ملف الشركة)
+        if (!$canManage) $J(['ok' => false, 'error' => t('الشعار الافتراضي لكل الطلبات يغيّره من يدير العملاء فقط.')], 403);
         $c = vendors_rfq_lg_clean($wid, json_decode((string)($_POST['cfg'] ?? ''), true)); save_setting('rfq_logo_' . $wid, $c ? json_encode($c) : ''); $J(['ok' => true, 'def' => $c]);
     }
     if ($a === 'rfq_prep') { // إيميلات كل شركة مختارة + المرسِل المتاح
@@ -189,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($_POST['note'])) db()->prepare('UPDATE vendor_rfqs SET note = ? WHERE id = ? AND workspace_id = ?')->execute([$clean($_POST['note'], 2000) ?: null, $id, $wid]);
         $J(['ok' => true]); }
     if ($a === 'rfq_find') { // تسعير RFQ: اختيار أي شركة لبند، من تخصصه أو من خارجه (بالاسم أو الدومين أو التخصص)
-        $q0 = mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80); $qq = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q0) . '%';
+        $q0 = mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80); $qq = vendors_like($q0);
         $st = db()->prepare("SELECT v.id, v.name, v.domain, v.status, v.services, (v.email IS NOT NULL AND v.email <> '') OR EXISTS (SELECT 1 FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email <> '') reach FROM vendors v WHERE v.workspace_id = ? AND (v.name LIKE ? OR v.domain LIKE ? OR v.services LIKE ?) ORDER BY (v.name LIKE ? OR v.domain LIKE ?) DESC, reach DESC, FIELD(v.status, 'paused'), FIELD(v.status, 'active') DESC, v.name LIMIT 30");
         $st->execute([$wid, $qq, $qq, $qq, $qq, $qq]); $out = [];
         foreach ($st->fetchAll() as $v) $out[(int)$v['id']] = ['id' => (int)$v['id'], 'name' => $v['name'], 'domain' => (string)$v['domain'], 'status' => (string)$v['status'], 'reach' => (int)$v['reach'], 'brand' => false, 'dists' => [], 'svc' => vendors_svc_names($v['services'])];
@@ -205,10 +218,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'rfq_bysvc') $J(['ok' => true, 'items' => vendors_rfq_by_svc($wid, (array)($_POST['services'] ?? []))]); // الشركات التي تقدّم تخصص البند
     if ($a === 'rfq_addsvc') { // إضافة تخصص (خدمة) إلى شركة اختيرت من خارج تخصص البند، دون المساس ببقية بياناتها
-        $id = (int)($_POST['id'] ?? 0); $v = $getV($id); if (!$v) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+        $id = (int)($_POST['id'] ?? 0); db()->beginTransaction(); $vq = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ? FOR UPDATE'); $vq->execute([$id, $wid]); $v = $vq->fetch(); if (!$v) { db()->rollBack(); $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); }
         $cur = json_decode((string)$v['services'], true) ?: []; $have = array_map('mb_strtolower', vendors_svc_names($v['services'])); $add = [];
         foreach (array_slice((array)($_POST['services'] ?? []), 0, 10) as $x) { $x = is_scalar($x) ? mb_substr(trim((string)$x), 0, 80) : ''; if ($x === '' || in_array(mb_strtolower($x), $have, true)) continue; $have[] = mb_strtolower($x); $cur[] = $x; $add[] = $x; }
         if ($add) { db()->prepare('UPDATE vendors SET services = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode(array_values($cur), JSON_UNESCAPED_UNICODE), $id, $wid]); vendors_roles_sync($id); log_activity('vendors.save', (string)$id); }
+        db()->commit();
         $J(['ok' => true, 'added' => $add, 'svc' => vendors_svc_names(json_encode($cur))]);
     }
     // ===== استقبال عروض الأسعار =====
@@ -237,16 +251,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'rfq_inbox') { // «افحص البريد الآن»: يسحب ردود الموردين على طلبات هذه الشركة المفتوحة
         $id = (int)($_POST['id'] ?? 0); session_write_close(); @set_time_limit(120);
-        $q = db()->prepare('SELECT user_id, sender FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false], 404);
-        $sum = vi_tick($wid, true); $q = db()->prepare('SELECT results, status FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $n = $q->fetch();
-        $J(['ok' => true, 'added' => $sum['added'], 'quotes' => vendors_q_list($wid, $id), 'results' => json_decode((string)$n['results'], true) ?: [], 'status' => (string)$n['status'], 'inbox' => vi_status($wid, (int)$r['user_id'], (string)$r['sender'])]);
+        $q = db()->prepare('SELECT user_id, sender FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
+        $sum = vi_tick($wid, true, $r['sender'] === 'personal' ? (int)$r['user_id'] : 0); $q = db()->prepare('SELECT results, status FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $n = $q->fetch();
+        $J(['ok' => true, 'added' => $sum['added'], 'quotes' => vendors_q_list($wid, $id), 'results' => json_decode((string)$n['results'], true) ?: [], 'status' => (string)$n['status'], 'inbox' => ($r['sender'] === 'personal' && (int)$r['user_id'] !== $me ? ['box' => ''] : []) + vi_status($wid, (int)$r['user_id'], (string)$r['sender'])]);
     }
     if ($a === 'rfq_q_gclr') { // اعتماد القراءة المعلّقة أو تجاهلها يزيلها
         db()->prepare('UPDATE vendor_rfq_quotes SET guess = NULL WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ?')->execute([$wid, (int)($_POST['id'] ?? 0), (int)($_POST['cid'] ?? 0)]);
         $J(['ok' => true, 'quotes' => vendors_q_list($wid, (int)($_POST['id'] ?? 0))]);
     }
     if ($a === 'rfq_q_del') { // حذف ملف عرض مستلم (لا يغيّر ردّ الشركة ولا سعرها المسجّل)
-        $q = db()->prepare('SELECT id, rfq_id, vendor_id, file_path, total, cur, valid, `lead`, items, msg_id, part FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['qid'] ?? 0), $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false], 404);
+        $q = db()->prepare('SELECT id, rfq_id, vendor_id, file_path, total, cur, valid, `lead`, items, msg_id, part FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['qid'] ?? 0), $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false, 'error' => t('الملف غير موجود.')], 404);
         if ($r['msg_id'] && $r['part']) db()->prepare('INSERT IGNORE INTO vendor_rfq_mail_skip (workspace_id, rfq_id, msg_id, part) VALUES (?, ?, ?, ?)')->execute([$wid, (int)$r['rfq_id'], $r['msg_id'], $r['part']]); // لا يعيده السحب التالي
         if ($r['file_path'] && preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$r['file_path'])) @unlink(UPLOADS_DIR . '/rfq/' . $r['file_path']);
         // الأسعار المسجَّلة لا تُحذف مع الملف: إن كان هذا أحدث عرض للشركة تنتقل أسعاره إلى العرض الباقي، وإن لم يبقَ غيره يبقى سجلًّا يدويًّا بلا ملف
@@ -259,8 +273,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'rfq_co') { // ردّ شركة على الطلب: هل ردّت، وبكم، وهل رسا عليها
         $id = (int)($_POST['id'] ?? 0); $cid = (int)($_POST['cid'] ?? 0);
-        $q = db()->prepare('SELECT results, status FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $row = $q->fetch(); if (!$row) $J(['ok' => false], 404);
-        $rs = json_decode((string)$row['results'], true) ?: []; $st = (string)$row['status']; $hit = false;
+        $ed = vendors_rfq_edit($wid, $id, function (array &$rs, string &$st) use ($cid) { $hit = false;
         foreach ($rs as $k => $x) { if ((int)($x['id'] ?? 0) !== $cid) continue; $hit = true;
             if (isset($_POST['reply'])) $rs[$k]['reply'] = in_array($_POST['reply'], ['replied', 'declined'], true) ? $_POST['reply'] : '';
             if (isset($_POST['price'])) { $pr = preg_replace('/[^0-9.]/', '', str_replace([',', '٬', '،', '٫'], ['', '', '', '.'], strtr((string)$_POST['price'], ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']))); $rs[$k]['price'] = $pr === '' ? '' : (string)round((float)$pr, 2); if ($pr !== '' && ($rs[$k]['reply'] ?? '') === '') $rs[$k]['reply'] = 'replied'; }
@@ -268,19 +281,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (isset($_POST['lead'])) $rs[$k]['lead'] = mb_substr(trim((string)$_POST['lead']), 0, 40);
             if (isset($_POST['award'])) { $aw = (int)$_POST['award'] === 1; foreach ($rs as $k2 => $x2) $rs[$k2]['award'] = false; $rs[$k]['award'] = $aw; if ($aw) { $rs[$k]['reply'] = 'replied'; $st = 'won'; } elseif ($st === 'won') $st = 'quoted'; }
         }
-        if (!$hit) $J(['ok' => false], 404);
         if ($st === 'waiting' && array_filter($rs, function ($x) { return ($x['reply'] ?? '') === 'replied'; })) $st = 'quoted'; // أول عرض يصل: «وصلت عروض»
-        db()->prepare('UPDATE vendor_rfqs SET results = ?, status = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($rs, JSON_UNESCAPED_UNICODE), $st, $id, $wid]);
-        $J(['ok' => true, 'results' => $rs, 'status' => $st]);
+        return $hit; });
+        if (!$ed) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
+        if (isset($_POST['award'])) log_activity('vendors.rfq_award', '#' . $id . ' · ' . $cid . ' · ' . (int)$_POST['award']);
+        $J(['ok' => true, 'results' => $ed[0], 'status' => $ed[1]]);
     }
-    if ($a === 'rfq_del') { $q = db()->prepare('SELECT file_path, state FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['id'] ?? 0), $wid]); $dr = $q->fetch(); $fp = $dr ? $dr['file_path'] : false;
-        if ($fp === false) $J(['ok' => false], 404); if (!empty($dr['state'])) vendors_rfq_unpin($wid, (string)$dr['state']);
+    if ($a === 'rfq_del') { $q = db()->prepare('SELECT file_path, state, user_id, results FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['id'] ?? 0), $wid]); $dr = $q->fetch(); $fp = $dr ? $dr['file_path'] : false;
+        if ($fp === false) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
+        if (!$mine($dr['user_id'])) $J(['ok' => false, 'error' => t('يحذف الطلب من أرسله أو من يدير العملاء فقط.')], 403);
+        if (array_filter(json_decode((string)$dr['results'], true) ?: [], 'vendors_rfq_sending')) $J(['ok' => false, 'error' => t('رسائل هذا الطلب تُرسل الآن. انتظر انتهاءها ثم احذفه.')], 409); if (!empty($dr['state'])) vendors_rfq_unpin($wid, (string)$dr['state']);
         if ($fp && preg_match('#^\d+/[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$fp)) @unlink(UPLOADS_DIR . '/rfq/' . $fp);
         try { db()->prepare('DELETE FROM vendor_rfq_mail_skip WHERE rfq_id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); } catch (Throwable $e) {}
         try { $qf = db()->prepare('SELECT file_path FROM vendor_rfq_quotes WHERE rfq_id = ? AND workspace_id = ?'); $qf->execute([(int)($_POST['id'] ?? 0), $wid]); foreach ($qf->fetchAll(PDO::FETCH_COLUMN) as $p0) if ($p0 && preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$p0)) @unlink(UPLOADS_DIR . '/rfq/' . $p0); db()->prepare('DELETE FROM vendor_rfq_quotes WHERE rfq_id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); } catch (Throwable $e) {}
         db()->prepare('DELETE FROM vendor_rfqs WHERE id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); log_activity('vendors.rfq_del', (string)(int)$_POST['id']); $J(['ok' => true]); }
     if ($a === 'rfq_draft') { // صياغة نص الطلب بالذكاء الاصطناعي
-        @set_time_limit(90); $u = current_user();
+        @set_time_limit(90); $u = current_user(); if (!ai_lock('rfq_draft', $wid)) $J(['ok' => false, 'error' => t('تُصاغ رسالة أخرى الآن. انتظر لحظات ثم أعد المحاولة.')], 429);
         $sys = 'Write a short, professional Request for Quotation email to vendors/distributors on behalf of the sender company. Language: ' . 'English' . '. Do NOT list the items (a table of items is appended automatically). Mention the attached RFQ document, ask for unit prices, availability/lead time, warranty and validity, and give the deadline if known. Sign with the sender name and company. Reply with JSON only: {"subject":"","body":"plain text with line breaks"}';
         $ctx = 'Sender: ' . ($u['name'] ?? '') . ' — ' . ws('name') . "\nRFQ: " . mb_substr((string)($_POST['title'] ?? ''), 0, 200) . "\nClient: " . mb_substr((string)($_POST['client'] ?? ''), 0, 200) . "\nDeadline: " . mb_substr((string)($_POST['deadline'] ?? ''), 0, 100) . "\nItems: " . mb_substr((string)($_POST['items'] ?? ''), 0, 3000);
         $GLOBALS['__kb_skip'] = 1;
@@ -308,7 +324,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $its = array_values(array_map(function ($x) { return mb_substr((string)($x['item'] ?? ''), 0, 200); }, array_slice((array)($p['items'] ?? []), 0, 80)));
             $an = array_map(function ($x) { return $x['name']; }, $atts);
             $ref = vi_code(); // رمز مرجعي في العنوان يعود مع ردّ المورد فنعرف طلبه وشركته
-            try { $mid = vendors_rfq_mail($sender, $uid, $wid, $to, [], $subject . ' [' . $ref . ']', $html, $atts, $logo); return ['id' => (int)$v['id'], 'name' => $v['name'], 'ok' => true, 'to' => $to, 'atts' => count($atts), 'att_names' => $an, 'subject' => $subject, 'items' => $its, 'ref' => $ref, 'mid' => $mid]; }
+            $GLOBALS['rfq_mail_bad'] = []; try { $mid = vendors_rfq_mail($sender, $uid, $wid, $to, [], $subject . ' [' . $ref . ']', $html, $atts, $logo); $to = array_values(array_diff($to, $GLOBALS['rfq_mail_bad'])); return ['bad' => $GLOBALS['rfq_mail_bad'], 'id' => (int)$v['id'], 'name' => $v['name'], 'ok' => true, 'to' => $to, 'atts' => count($atts), 'att_names' => $an, 'subject' => $subject, 'items' => $its, 'ref' => $ref, 'mid' => $mid]; }
             catch (Throwable $e) { return ['id' => (int)$v['id'], 'name' => $v['name'], 'ok' => false, 'error' => mb_substr($e->getMessage(), 0, 200), 'to' => $to, 'subject' => $subject, 'items' => $its]; }
     };
     if ($a === 'rfq_send') $J(['ok' => false, 'error' => t('تحدّثت الصفحة. أعد تحميلها ثم أرسل مجددًا.')]); // تبويب مفتوح على النسخة القديمة
@@ -319,70 +335,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $did = (int)($_POST['draft_id'] ?? 0);
         if ($did) { $q = db()->prepare("UPDATE vendor_rfqs SET user_id = ?, title = ?, client = ?, deadline = ?, file_name = ?, file_path = COALESCE(file_path, ?), sender = ?, items = ?, results = '[]', sent_n = 0, total_n = ?, status = 'waiting', step = NULL, created_at = NOW() WHERE id = ? AND workspace_id = ? AND status = 'draft'");
             $q->execute([$uid ?: null, $clean($_POST['title'] ?? '', 255) ?: null, $clean($_POST['client'] ?? '', 190) ?: null, $clean($_POST['deadline'] ?? '', 60) ?: null, $fnm ?: null, $fp ?: null, $sender, json_encode($items, JSON_UNESCAPED_UNICODE), max(0, min(100, (int)($_POST['total'] ?? 0))), $did, $wid]);
-            if ($q->rowCount()) $J(['ok' => true, 'id' => $did]); }
+            if ($q->rowCount()) $J(['ok' => true, 'id' => $did]);
+            if ($fp) @unlink(UPLOADS_DIR . '/rfq/' . $fp); $J(['ok' => false, 'error' => t('أُرسل هذا الطلب أو حُذف من نافذة أخرى. راجعه في «التسعيرات السابقة».')], 409); }
         db()->prepare('INSERT INTO vendor_rfqs (workspace_id, user_id, title, client, deadline, file_name, file_path, sender, items, results, sent_n, total_n) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
             ->execute([$wid, $uid ?: null, $clean($_POST['title'] ?? '', 255) ?: null, $clean($_POST['client'] ?? '', 190) ?: null, $clean($_POST['deadline'] ?? '', 60) ?: null, $fnm ?: null, $fp ?: null, $sender, json_encode($items, JSON_UNESCAPED_UNICODE), '[]', max(0, min(100, (int)($_POST['total'] ?? 0)))]);
         $J(['ok' => true, 'id' => (int)db()->lastInsertId()]);
     }
     if ($a === 'rfq_send_one') {
         @set_time_limit(120); [$sender, $uid] = $rfqSender();
-        $rid = (int)($_POST['rfq_id'] ?? 0); $q = db()->prepare('SELECT results, total_n FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $row = $q->fetch();
-        if (!$row) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
-        $p = json_decode((string)($_POST['p'] ?? ''), true); if (!is_array($p)) $J(['ok' => false, 'error' => 'bad'], 422);
-        $cid = (int)($p['id'] ?? 0); $results = json_decode((string)$row['results'], true) ?: [];
-        foreach ($results as $x) if ((int)($x['id'] ?? 0) === $cid && !empty($x['ok'])) $J(['ok' => true, 'r' => $x, 'dup' => true]); // أُرسلت من قبل: لا نكرّر
-        if (count($results) >= 100) $J(['ok' => false, 'error' => t('الحد الأقصى 100 شركة في الطلب الواحد.')]);
-        $r = $rfqOne($p, $sender, $uid);
-        $done = false; foreach ($results as $k => $x) if ((int)($x['id'] ?? 0) === $cid) { $results[$k] = $r; $done = true; } if (!$done) $results[] = $r;
-        $okN = count(array_filter($results, function ($x) { return !empty($x['ok']); }));
-        db()->prepare('UPDATE vendor_rfqs SET results = ?, sent_n = ?, total_n = GREATEST(total_n, ?) WHERE id = ? AND workspace_id = ?')->execute([json_encode($results, JSON_UNESCAPED_UNICODE), $okN, count($results), $rid, $wid]);
+        $rid = (int)($_POST['rfq_id'] ?? 0);
+        $p = json_decode((string)($_POST['p'] ?? ''), true); if (!is_array($p)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 422);
+        $cid = (int)($p['id'] ?? 0); $cv = $getV($cid); if (!$cv) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+        // نحجز الشركة في سجل الطلب قبل الإرسال: نافذتان أو ضغطتان لا ترسلان الرسالة مرتين
+        $claim = ['id' => $cid, 'name' => (string)$cv['name'], 'ok' => false, 'sending' => time(), 'error' => t('لم تكتمل محاولة الإرسال. تأكد من صندوق المرسل قبل إعادتها.')]; $why = ''; $dup = null; $seen = false;
+        $ed = vendors_rfq_edit($wid, $rid, function (array &$rs) use ($cid, $claim, &$why, &$dup, &$seen) { $seen = true;
+            foreach ($rs as $k => $x) { if ((int)($x['id'] ?? 0) !== $cid) continue; if (!empty($x['ok'])) { $dup = $x; return false; } if (vendors_rfq_sending($x)) { $why = t('تُرسل رسالة هذه الشركة الآن من نافذة أخرى.'); return false; } $rs[$k] = $claim; return true; }
+            if (count($rs) >= 100) { $why = t('الحد الأقصى 100 شركة في الطلب الواحد.'); return false; }
+            $rs[] = $claim; return true; });
+        if ($dup) $J(['ok' => true, 'r' => $dup, 'dup' => true]); // أُرسلت من قبل: لا نكرّر
+        if (!$ed) $J(['ok' => false, 'error' => $why ?: t('الطلب غير موجود.')], $seen ? 409 : 404);
+        ignore_user_abort(true); // أُغلقت الصفحة أثناء الإرسال: نكمل ونسجّل النتيجة
+        try { $r = $rfqOne($p, $sender, $uid); } catch (Throwable $e) { error_log('rfq_send_one: ' . $e->getMessage()); $r = ['id' => $cid, 'name' => (string)$cv['name'], 'ok' => false, 'error' => t('تعذّر الإرسال')]; }
+        vendors_rfq_edit($wid, $rid, function (array &$rs) use ($cid, $r) { foreach ($rs as $k => $x) if ((int)($x['id'] ?? 0) === $cid) { $rs[$k] = $r + array_intersect_key($x, ['reply' => 1, 'price' => 1, 'cur' => 1, 'lead' => 1, 'award' => 1]); return true; } $rs[] = $r; return true; });
         $J(['ok' => true, 'r' => $r]);
     }
     if ($a === 'rfq_finish') { // لم تُرسل أي رسالة: لا نُبقي الطلب في السجل
-        $rid = (int)($_POST['rfq_id'] ?? 0); $q = db()->prepare('SELECT sent_n, total_n, file_path, state FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $row = $q->fetch();
+        $rid = (int)($_POST['rfq_id'] ?? 0); $q = db()->prepare("SELECT sent_n, total_n, file_path, state, results FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND status <> 'draft'"); $q->execute([$rid, $wid]); $row = $q->fetch();
+        if ($row && array_filter(json_decode((string)$row['results'], true) ?: [], 'vendors_rfq_sending')) $J(['ok' => true, 'kept' => true]); // نافذة أخرى ما زالت ترسل: لا نعيده مسودة ولا نحذفه
         // طلب بدأ من مسودة ولم تُرسل منه أي رسالة: يعود مسودة كما كان، ولا يضيع شيء مما أعدّه المستخدم
-        if ($row && (int)$row['sent_n'] === 0 && !empty($row['state'])) { db()->prepare("UPDATE vendor_rfqs SET status = 'draft', step = 'prep', results = '[]', sent_n = 0, total_n = 0 WHERE id = ? AND workspace_id = ?")->execute([$rid, $wid]); $J(['ok' => true, 'kept' => false, 'draft' => true]); }
+        if ($row && (int)$row['sent_n'] === 0 && !empty($row['state'])) { db()->prepare("UPDATE vendor_rfqs SET status = 'draft', step = 'prep', results = '[]', sent_n = 0, total_n = 0 WHERE id = ? AND workspace_id = ? AND sent_n = 0 AND results = ?")->execute([$rid, $wid, (string)$row['results']]); $J(['ok' => true, 'kept' => false, 'draft' => true]); }
         if ($row && (int)$row['sent_n'] > 0 && (int)$row['sent_n'] >= (int)$row['total_n'] && !empty($row['state'])) { /* أُرسل الكل: لا حاجة للملفات المثبّتة؛ عند إرسال جزئي تبقى لإعادة المحاولة */ vendors_rfq_unpin($wid, (string)$row['state']); db()->prepare('UPDATE vendor_rfqs SET state = NULL WHERE id = ? AND workspace_id = ?')->execute([$rid, $wid]); }
-        if ($row && (int)$row['sent_n'] === 0) { if ($row['file_path'] && preg_match('#^\\d+/[a-f0-9]{32}\\.[a-z0-9]{1,5}$#', (string)$row['file_path'])) @unlink(UPLOADS_DIR . '/rfq/' . $row['file_path']); db()->prepare('DELETE FROM vendor_rfqs WHERE id = ? AND workspace_id = ?')->execute([$rid, $wid]); $J(['ok' => true, 'kept' => false]); }
+        if ($row && (int)$row['sent_n'] === 0) { $dq = db()->prepare('DELETE FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND sent_n = 0 AND results = ?'); $dq->execute([$rid, $wid, (string)$row['results']]); if ($dq->rowCount() && $row['file_path'] && preg_match('#^\\d+/[a-f0-9]{32}\\.[a-z0-9]{1,5}$#', (string)$row['file_path'])) @unlink(UPLOADS_DIR . '/rfq/' . $row['file_path']); $J(['ok' => true, 'kept' => false]); }
         if ($row) log_activity('vendors.rfq_send', $row['sent_n'] . ' · #' . $rid);
         $J(['ok' => true, 'kept' => (bool)$row]);
     }
-    if ($a === 'get') { $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) $J(['ok' => false], 404); $v['services'] = json_decode((string)$v['services'], true) ?: []; $vpFill((int)$v['id']); $dq0 = db()->prepare('SELECT dist_id FROM vendor_links WHERE vendor_id = ?'); $dq0->execute([(int)$v['id']]); foreach ($dq0->fetchAll(PDO::FETCH_COLUMN) as $d0) $vpFill((int)$d0);
+    if ($a === 'get') { $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); $v['can_del'] = $mine($v['created_by']); $v['made'] = fmt_date((string)$v['created_at'], 'Y-m-d'); $v['services'] = json_decode((string)$v['services'], true) ?: []; $vpFill((int)$v['id']); $dq0 = db()->prepare('SELECT dist_id FROM vendor_links WHERE vendor_id = ?'); $dq0->execute([(int)$v['id']]); foreach ($dq0->fetchAll(PDO::FETCH_COLUMN) as $d0) $vpFill((int)$d0);
         $ds = db()->prepare('SELECT d.id, d.name, d.domain, d.email, d.phone, d.country, d.city, d.status, d.rating, d.notes, (SELECT COUNT(*) FROM vendor_links x WHERE x.dist_id = d.id) nv FROM vendor_links l JOIN vendors d ON d.id = l.dist_id WHERE l.vendor_id = ? AND d.workspace_id = ? ORDER BY d.name'); $ds->execute([(int)$v['id'], $wid]); $dist = $ds->fetchAll(); foreach ($dist as &$d) $d['contacts'] = $contacts((int)$d['id']); unset($d);
         $of = db()->prepare('SELECT v.id, v.name, v.domain, v.country, v.city, v.status, v.rating, v.services, v.email, v.phone, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl FROM vendor_links l JOIN vendors v ON v.id = l.vendor_id WHERE l.dist_id = ? AND v.workspace_id = ? ORDER BY v.name'); $of->execute([(int)$v['id'], $wid]);
         // طلبات التسعير التي وصلت هذه الشركة، ورّدها وسعرها
-        $rfq = []; try { $rq = db()->prepare('SELECT id, title, client, deadline, status, created_at, results FROM vendor_rfqs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 200'); $rq->execute([$wid]);
+        $rfq = []; try { $rq = db()->prepare('SELECT id, title, client, deadline, status, created_at, results FROM vendor_rfqs WHERE workspace_id = ? AND results LIKE ? ORDER BY created_at DESC LIMIT 200'); $rq->execute([$wid, '%"id":' . (int)$v['id'] . ',%']); // طلبات هذه الشركة فقط، لا آخر 200 طلب لكل الشركات
             foreach ($rq->fetchAll() as $x) foreach ((array)json_decode((string)$x['results'], true) as $c) { if ((int)($c['id'] ?? 0) !== (int)$v['id']) continue;
-                $rfq[] = ['id' => (int)$x['id'], 'title' => (string)$x['title'], 'client' => (string)$x['client'], 'deadline' => (string)$x['deadline'], 'status' => (string)$x['status'], 'at' => (string)$x['created_at'],
+                $rfq[] = ['id' => (int)$x['id'], 'title' => (string)$x['title'], 'client' => (string)$x['client'], 'deadline' => (string)$x['deadline'], 'status' => (string)$x['status'], 'at' => (string)$x['created_at'], 'day' => fmt_date((string)$x['created_at'], 'Y-m-d'),
                     'ok' => !empty($c['ok']), 'err' => (string)($c['error'] ?? ''), 'n' => count((array)($c['items'] ?? [])), 'items' => array_slice(array_map('strval', (array)($c['items'] ?? [])), 0, 6), 'reply' => (string)($c['reply'] ?? ''), 'price' => (string)($c['price'] ?? ''), 'cur' => (string)($c['cur'] ?? ''), 'lead' => (string)($c['lead'] ?? ''), 'award' => !empty($c['award'])]; break; } } catch (Throwable $e) {}
         $J(['ok' => true, 'v' => $v, 'contacts' => $contacts((int)$v['id']), 'dist' => $dist, 'of' => $of->fetchAll(), 'rfq' => $rfq]); }
     if ($a === 'dsearch') { // بحث عن موزّع موجود (أو مورد، من جهة الموزّع) لربطه
-        $me = $getV((int)($_POST['id'] ?? 0)); if (!$me) $J(['ok' => false], 404); $q = '%' . trim((string)($_POST['q'] ?? '')) . '%'; $wantDist = ($_POST['dir'] ?? 'dist') !== 'of';
+        $mev = $getV((int)($_POST['id'] ?? 0)); if (!$mev) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); $q = vendors_like(mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80)); $wantDist = ($_POST['dir'] ?? 'dist') !== 'of';
         $st = db()->prepare('SELECT id, name, domain, country FROM vendors WHERE workspace_id = ? AND ? >= 0 AND id <> ? AND (name LIKE ? OR domain LIKE ?) AND id NOT IN (SELECT ' . ($wantDist ? 'dist_id FROM vendor_links WHERE vendor_id' : 'vendor_id FROM vendor_links WHERE dist_id') . ' = ?) ORDER BY name LIMIT 12');
-        $st->execute([$wid, $wantDist ? 1 : 0, (int)$me['id'], $q, $q, (int)$me['id']]); $J(['ok' => true, 'items' => $st->fetchAll()]); }
-    if ($a === 'link' || $a === 'unlink') { $vv = $getV((int)($_POST['vendor_id'] ?? 0)); $dd = $getV((int)($_POST['dist_id'] ?? 0)); if (!$vv || !$dd) $J(['ok' => false], 404);
+        $st->execute([$wid, $wantDist ? 1 : 0, (int)$mev['id'], $q, $q, (int)$mev['id']]); $J(['ok' => true, 'items' => $st->fetchAll()]); }
+    if ($a === 'link' || $a === 'unlink') { $vv = $getV((int)($_POST['vendor_id'] ?? 0)); $dd = $getV((int)($_POST['dist_id'] ?? 0)); if (!$vv || !$dd) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); if ((int)$vv['id'] === (int)$dd['id']) $J(['ok' => false, 'error' => t('لا يمكن ربط الشركة بنفسها.')], 422);
         if ($a === 'link') { db()->prepare('UPDATE vendors SET is_dist = 1 WHERE id = ? AND workspace_id = ?')->execute([(int)$dd['id'], $wid]); db()->prepare('UPDATE vendors SET is_vendor = 1 WHERE id = ? AND workspace_id = ?')->execute([(int)$vv['id'], $wid]); db()->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([(int)$vv['id'], (int)$dd['id']]); }
         else db()->prepare('DELETE FROM vendor_links WHERE vendor_id = ? AND dist_id = ?')->execute([(int)$vv['id'], (int)$dd['id']]);
         vendors_roles_sync((int)$vv['id']); vendors_roles_sync((int)$dd['id']);
         log_activity('vendors.' . $a, $vv['name'] . ' ↔ ' . $dd['name']); $J(['ok' => true]); }
     if ($a === 'dist') { // موزّع (شركة تابعة للمورد)
-        $pid = (int)($_POST['parent_id'] ?? 0); if (!$getV($pid)) $J(['ok' => false], 404); $id = (int)($_POST['id'] ?? 0);
-        $name = $clean($_POST['name'] ?? '', 190); $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $clean($_POST['domain'] ?? '', 190))));
+        $pid = (int)($_POST['parent_id'] ?? 0); if (!$getV($pid)) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); $id = (int)($_POST['id'] ?? 0); if ($id && !$getV($id)) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+        $name = $clean($_POST['name'] ?? '', 190); $dom = vendors_dom($_POST['domain'] ?? ''); if ($dom === null) $J(['ok' => false, 'error' => t('اكتب الدومين بشكل صحيح، مثل company.com')], 422);
+        $em0 = mb_strtolower($clean($_POST['email'] ?? '', 190)); if ($em0 !== '' && !filter_var($em0, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('اكتب البريد الإلكتروني بشكل صحيح.')], 422);
         if ($name === '' && $dom === '') $J(['ok' => false, 'error' => t('اكتب اسم الشركة أو دومينها على الأقل.')], 422);
         if ($name === '') $name = ucfirst(preg_replace('~\..*$~', '', $dom));
         $stt = in_array($_POST['status'] ?? '', ['active', 'potential', 'paused'], true) ? $_POST['status'] : 'potential';
         $vals = [$name, $dom ?: null, mb_strtolower($clean($_POST['email'] ?? '', 190)) ?: null, $clean($_POST['phone'] ?? '', 40) ?: null, $clean($_POST['country'] ?? '', 80) ?: null, $stt, max(0, min(5, (int)($_POST['rating'] ?? 0))), $clean($_POST['notes'] ?? '', 3000) ?: null];
-        if ($id) { db()->prepare('UPDATE vendors SET name = ?, domain = ?, email = ?, phone = ?, country = ?, status = ?, rating = ?, notes = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid])); $J(['ok' => true]); }
+        if ($id) { db()->prepare('UPDATE vendors SET name = ?, domain = ?, email = ?, phone = ?, country = ?, status = ?, rating = ?, notes = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid])); log_activity('vendors.save', (string)$id); $J(['ok' => true]); }
+        ai_lock('vendor_dom', $wid, 5); // نافذتان لا تنشئان الشركة نفسها مرتين
         // نفس الدومين موجود؟ نربطه بدل إنشاء نسخة ثانية
         $ex = null; if ($dom !== '') { $q0 = db()->prepare('SELECT id FROM vendors WHERE workspace_id = ? AND domain = ? LIMIT 1'); $q0->execute([$wid, $dom]); $ex = $q0->fetchColumn() ?: null; }
-        if (!$ex) { db()->prepare("INSERT INTO vendors (workspace_id, is_vendor, is_dist, name, domain, email, phone, country, status, rating, notes, services) VALUES (?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, '[]')")->execute(array_merge([$wid], $vals)); $ex = (int)db()->lastInsertId(); }
+        if (!$ex) { db()->prepare("INSERT INTO vendors (workspace_id, is_vendor, is_dist, name, domain, email, phone, country, status, rating, notes, services, created_by) VALUES (?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?)")->execute(array_merge([$wid], $vals, [$me ?: null])); $ex = (int)db()->lastInsertId(); log_activity('vendors.save', (string)$ex); }
+        if ((int)$ex === $pid) $J(['ok' => false, 'error' => t('لا يمكن ربط الشركة بنفسها.')], 422);
         db()->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$pid, (int)$ex]); vendors_roles_sync((int)$pid); vendors_roles_sync((int)$ex);
         $J(['ok' => true, 'linked' => true]);
     }
     if ($a === 'save') {
         $id = (int)($_POST['id'] ?? 0); $name = $clean($_POST['name'] ?? '', 190);
-        $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $clean($_POST['domain'] ?? '', 190))));
-        if ($dom !== '' && !preg_match('~^[a-z0-9.-]+\.[a-z]{2,}$~', $dom)) $J(['ok' => false, 'error' => t('اكتب الدومين بشكل صحيح، مثل company.com')], 422);
+        $dom = vendors_dom($_POST['domain'] ?? ''); $em0 = mb_strtolower($clean($_POST['email'] ?? '', 190));
+        if ($em0 !== '' && !filter_var($em0, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('اكتب البريد الإلكتروني بشكل صحيح.')], 422);
+        if ($dom === null) $J(['ok' => false, 'error' => t('اكتب الدومين بشكل صحيح، مثل company.com')], 422);
         if ($name === '' && $dom === '') $J(['ok' => false, 'error' => t('اكتب اسم الشركة أو دومينها على الأقل.')], 422);
         if ($name === '') $name = ucfirst(preg_replace('~\..*$~', '', $dom));
         $sv0 = $_POST['services'] ?? []; if (is_string($sv0)) $sv0 = json_decode($sv0, true) ?: []; // قائمة فارغة تصل نصًّا "[]"
@@ -390,25 +416,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $st = in_array($_POST['status'] ?? '', ['active', 'potential', 'paused'], true) ? $_POST['status'] : 'potential';
         $vals = [$name, $dom ?: null, $clean($_POST['country'] ?? '', 80) ?: null, $clean($_POST['city'] ?? '', 80) ?: null, json_encode($svc, JSON_UNESCAPED_UNICODE), $st, max(0, min(5, (int)($_POST['rating'] ?? 0))), $clean($_POST['notes'] ?? '', 4000) ?: null, mb_strtolower($clean($_POST['email'] ?? '', 190)) ?: null, $clean($_POST['phone'] ?? '', 40) ?: null];
         $rv = isset($_POST['role_v']) ? (int)!empty($_POST['role_v']) : null; $rd = isset($_POST['role_d']) ? (int)!empty($_POST['role_d']) : null; if ($rv === 0 && $rd === 0) $rv = 1;
-        if ($id) { if (!$getV($id)) $J(['ok' => false], 404); db()->prepare('UPDATE vendors SET name = ?, domain = ?, country = ?, city = ?, services = ?, status = ?, rating = ?, notes = ?, email = ?, phone = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid]));
+        ai_lock('vendor_dom', $wid, 5); if ($dom !== '') { $q = db()->prepare('SELECT name FROM vendors WHERE workspace_id = ? AND domain = ? AND id <> ?'); $q->execute([$wid, $dom, $id]); $dn = $q->fetchColumn(); if ($dn !== false) $J(['ok' => false, 'error' => t('الدومين مسجّل بالفعل لشركة «%s».', (string)$dn)], 409); }
+        if ($id) { if (!$getV($id)) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); db()->prepare('UPDATE vendors SET name = ?, domain = ?, country = ?, city = ?, services = ?, status = ?, rating = ?, notes = ?, email = ?, phone = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid]));
             vendors_roles_sync($id); }
         else {
-            if ($dom) { $q = db()->prepare('SELECT id FROM vendors WHERE workspace_id = ? AND domain = ?'); $q->execute([$wid, $dom]); if ($q->fetchColumn()) $J(['ok' => false, 'error' => t('هذا المورد مضاف بالفعل.')], 409); }
             db()->prepare('INSERT INTO vendors (workspace_id, name, domain, country, city, services, status, rating, notes, email, phone, created_by, is_dist, is_vendor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$wid], $vals, [(int)(current_user()['id'] ?? 0) ?: null, $rd ?? (($_POST['kind'] ?? '') === 'dist' ? 1 : 0), $rv ?? (($_POST['kind'] ?? '') === 'dist' ? 0 : 1)]));
             $id = (int)db()->lastInsertId(); vendors_roles_sync($id);
         }
         log_activity('vendors.save', (string)$id);
         $J(['ok' => true, 'id' => $id]);
     }
-    if ($a === 'del') { $ids = array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? $_POST['id'] ?? '')))); foreach ($ids as $id) { if (!$getV($id)) continue; $pr = db()->prepare('SELECT vendor_id FROM vendor_links WHERE dist_id = ? UNION SELECT dist_id FROM vendor_links WHERE vendor_id = ?'); $pr->execute([$id, $id]); $partners = $pr->fetchAll(PDO::FETCH_COLUMN); db()->prepare('DELETE FROM vendor_links WHERE vendor_id = ? OR dist_id = ?')->execute([$id, $id]); foreach ($partners as $pp0) vendors_roles_sync((int)$pp0); db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); } $J(['ok' => true]); }
+    if ($a === 'del') { $ids = array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? $_POST['id'] ?? '')))); $done = 0; $names = []; $deny = 0; db()->beginTransaction(); foreach (array_slice(array_unique($ids), 0, 500) as $id) { $vd = $getV($id); if (!$vd) continue; if (!$mine($vd['created_by'])) { $deny++; continue; } $done++; $names[] = '#' . $id . ' ' . $vd['name']; $pr = db()->prepare('SELECT vendor_id FROM vendor_links WHERE dist_id = ? UNION SELECT dist_id FROM vendor_links WHERE vendor_id = ?'); $pr->execute([$id, $id]); $partners = $pr->fetchAll(PDO::FETCH_COLUMN); db()->prepare('DELETE FROM vendor_links WHERE vendor_id = ? OR dist_id = ?')->execute([$id, $id]); foreach ($partners as $pp0) vendors_roles_sync((int)$pp0); db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); } db()->commit(); if ($done) log_activity('vendors.del', mb_substr(implode(' · ', $names), 0, 480));
+        if (!$done) $J(['ok' => false, 'error' => $deny ? t('يحذف الشركة من أضافها أو من يدير العملاء فقط.') : t('الشركة غير موجودة.')], $deny ? 403 : 404);
+        $J(['ok' => true, 'n' => $done, 'denied' => $deny]); }
     if ($a === 'contact') {
-        $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false], 404);
+        $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+        $em0 = mb_strtolower($clean($_POST['email'] ?? '', 190)); if ($em0 !== '' && !filter_var($em0, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('اكتب البريد الإلكتروني بشكل صحيح.')], 422);
+        if (($_POST['linkedin'] ?? '') !== '' && !preg_match('~^(https?://)?([a-z]+\.)?linkedin\.com/~i', trim((string)$_POST['linkedin']))) $J(['ok' => false, 'error' => t('اكتب رابط LinkedIn كاملًا، مثل linkedin.com/in/name')], 422);
         $cid = (int)($_POST['id'] ?? 0); $n = $clean($_POST['name'] ?? '', 160);
         if (trim((string)($_POST['email'] ?? '')) === '' && trim((string)($_POST['phone'] ?? '')) === '') $J(['ok' => false, 'error' => t('أضف إيميل الشخص أو رقمه.')], 422);
         if ($n === '') $n = '-';
         $vals = [$n, $clean($_POST['title'] ?? '', 160) ?: null, mb_strtolower($clean($_POST['email'] ?? '', 190)) ?: null, $clean($_POST['phone'] ?? '', 40) ?: null, $clean($_POST['linkedin'] ?? '', 255) ?: null, $clean($_POST['notes'] ?? '', 1000) ?: null];
-        if ($cid) db()->prepare('UPDATE vendor_contacts SET name = ?, title = ?, email = ?, phone = ?, linkedin = ?, notes = ? WHERE id = ? AND vendor_id = ?')->execute(array_merge($vals, [$cid, $vid]));
-        else db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$vid, $wid], $vals));
+        if (!isset($_POST['notes'])) unset($vals[5]); // النموذج لا يعرض ملاحظات الشخص: لا نمسح ما استُورد من Excel
+        $vals = array_values($vals);
+        if ($cid) { $ck = db()->prepare('SELECT 1 FROM vendor_contacts WHERE id = ? AND vendor_id = ? AND workspace_id = ?'); $ck->execute([$cid, $vid, $wid]); if (!$ck->fetchColumn()) $J(['ok' => false, 'error' => t('هذا الشخص لم يعد موجودًا.')], 404);
+            db()->prepare('UPDATE vendor_contacts SET name = ?, title = ?, email = ?, phone = ?, linkedin = ?' . (count($vals) > 5 ? ', notes = ?' : '') . ' WHERE id = ? AND vendor_id = ?')->execute(array_merge($vals, [$cid, $vid])); }
+        else db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$vid, $wid], array_pad($vals, 6, null)));
+        log_activity('vendors.contact', '#' . $vid . ' · ' . $n);
         $J(['ok' => true, 'contacts' => $contacts($vid)]);
     }
     if ($a === 'reveal') {
@@ -416,6 +450,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $v = $getV((int)($_POST['id'] ?? 0)); $pid = (string)($_POST['pid'] ?? '');
         if (!$v || !preg_match('/^[\w.-]{1,64}$/', $pid)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         $prefs = crm_prefs(); $uid = (int)(current_user()['id'] ?? 0);
+        if (!ai_lock('vendor_reveal_' . $uid, $wid, 15)) $J(['ok' => false, 'error' => t('يُكشف شخص آخر الآن. انتظر لحظات.')], 429); // ضغطتان متتاليتان لا تصرفان رصيدًا مرتين
+        $hv = db()->prepare('SELECT 1 FROM vendor_contacts WHERE vendor_id = ? AND ext_id = ?'); $hv->execute([(int)$v['id'], $pid]); if ($hv->fetchColumn()) $J(['ok' => true, 'contacts' => $contacts((int)$v['id'])]);
         if ((int)$prefs['daily_limit'] - crm_reveals_today($uid) <= 0) $J(['ok' => false, 'error' => t('انتهى حد الكشف اليومي (%s). يتجدد غدًا.', (int)$prefs['daily_limit'])], 429);
         try { $p = (array)(crm_api('/people/match', ['id' => $pid, 'reveal_personal_emails' => false, 'reveal_phone_number' => true, 'webhook_url' => crm_hook_url($prefs)])['person'] ?? []); }
         catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()], 400); }
@@ -428,16 +464,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         log_activity('vendors.reveal', $pid);
         $J(['ok' => true, 'contacts' => $contacts((int)$v['id'])]);
     }
-    if ($a === 'contact_del') { $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false], 404); db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ?')->execute([(int)($_POST['id'] ?? 0), $vid]); $J(['ok' => true, 'contacts' => $contacts($vid)]); }
+    if ($a === 'contact_del') { $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); $dq = db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ? AND workspace_id = ?'); $dq->execute([(int)($_POST['id'] ?? 0), $vid, $wid]); if ($dq->rowCount()) log_activity('vendors.contact_del', '#' . $vid . ' · ' . (int)$_POST['id']); $J(['ok' => true, 'contacts' => $contacts($vid)]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
 $kind = ($_GET['k'] ?? '') === 'dist' ? 1 : 0; $allV = !in_array($_GET['k'] ?? '', ['dist', 'v'], true);
 $gaps = []; if ($kind) { $g = db()->prepare('SELECT v.id, v.name FROM vendors v WHERE v.workspace_id = ? AND v.is_vendor = 1 AND NOT EXISTS (SELECT 1 FROM vendor_links l WHERE l.vendor_id = v.id) ORDER BY v.name LIMIT 40'); $g->execute([$wid]); $gaps = $g->fetchAll(); }
-$st = db()->prepare('SELECT v.*, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id) ppl, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.phone IS NOT NULL) phones, (SELECT COUNT(*) FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email IS NOT NULL) emails, (SELECT COUNT(*) FROM vendor_links d WHERE d.vendor_id = v.id) dists, (SELECT GROUP_CONCAT(CONCAT(o.id, \':\', o.name) ORDER BY o.name SEPARATOR \'|\') FROM vendor_links lo JOIN vendors o ON o.id = lo.vendor_id WHERE lo.dist_id = v.id) dist_of FROM vendors v WHERE v.workspace_id = ? AND ' . ($allV ? '1' : ($kind ? 'v.is_dist' : 'v.is_vendor')) . ' = ? ORDER BY FIELD(v.status, \'active\', \'potential\', \'paused\'), v.name');
-$st->execute([$wid, 1]); $rows = $st->fetchAll();
+$st = db()->prepare('SELECT v.*, COALESCE(c.ppl, 0) ppl, COALESCE(c.phones, 0) phones, COALESCE(c.emails, 0) emails FROM vendors v LEFT JOIN (SELECT vendor_id, COUNT(*) ppl, SUM(phone <> \'\') phones, SUM(email <> \'\') emails FROM vendor_contacts WHERE workspace_id = ? GROUP BY vendor_id) c ON c.vendor_id = v.id WHERE v.workspace_id = ? AND ' . ($allV ? '1' : ($kind ? 'v.is_dist' : 'v.is_vendor')) . ' = ? ORDER BY FIELD(v.status, \'active\', \'potential\', \'paused\'), v.name');
+$st->execute([$wid, $wid, 1]); $rows = $st->fetchAll();
+// روابط المورد بالموزّع باستعلام واحد (أسماء الشركات قد تحوي | أو : أو تطول)
+$ofM = []; $dsN = []; $q = db()->prepare('SELECT l.vendor_id, l.dist_id, o.name FROM vendor_links l JOIN vendors o ON o.id = l.vendor_id WHERE o.workspace_id = ? ORDER BY o.name'); $q->execute([$wid]); foreach ($q->fetchAll() as $x) { $ofM[(int)$x['dist_id']][(int)$x['vendor_id']] = (string)$x['name']; $dsN[(int)$x['vendor_id']] = ($dsN[(int)$x['vendor_id']] ?? 0) + 1; }
 $nAll = (int)db()->query('SELECT COUNT(*) FROM vendors WHERE workspace_id = ' . (int)$wid)->fetchColumn(); $xlN = [$nAll, (int)db()->query('SELECT COUNT(*) FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id WHERE v.workspace_id = ' . (int)$wid)->fetchColumn(), (int)db()->query('SELECT COUNT(*) FROM vendor_links l JOIN vendors v ON v.id = l.vendor_id WHERE v.workspace_id = ' . (int)$wid)->fetchColumn()]; $nDist = (int)db()->query('SELECT COUNT(*) FROM vendors WHERE workspace_id = ' . (int)$wid . ' AND is_dist = 1')->fetchColumn(); $nVend = (int)db()->query('SELECT COUNT(*) FROM vendors WHERE workspace_id = ' . (int)$wid . ' AND is_vendor = 1')->fetchColumn();
-$svcCount = []; foreach ($rows as &$r) { $r['ofi'] = []; foreach (array_filter(explode('|', (string)($r['dist_of'] ?? ''))) as $x) { [$xi, $xn] = array_pad(explode(':', $x, 2), 2, ''); $r['ofi'][(int)$xi] = $xn; } $r['ofl'] = array_values($r['ofi']); $r['svc'] = $kind ? $r['ofl'] : array_values(array_filter((array)(json_decode((string)$r['services'], true) ?: []), function ($x) { return is_string($x) && trim($x) !== '' && $x !== '[]'; })); foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
+$svcCount = []; foreach ($rows as &$r) { $r['ofi'] = $ofM[(int)$r['id']] ?? []; $r['dists'] = $dsN[(int)$r['id']] ?? 0; $r['ofl'] = array_values($r['ofi']); $r['svc'] = $kind ? $r['ofl'] : array_values(array_filter((array)(json_decode((string)$r['services'], true) ?: []), function ($x) { return is_string($x) && trim($x) !== '' && $x !== '[]'; })); foreach ($r['svc'] as $s) $svcCount[$s] = ($svcCount[$s] ?? 0) + 1; } unset($r);
 $allSvc = array_values(array_unique(array_merge($kbSvc, array_keys($svcCount))));
 // سجل التسعير لكل شركة: كم طلبًا وصلها، وكم ردّت، وكم رُسّي عليها
 $rq = []; try { $q = db()->prepare('SELECT results, status, created_at FROM vendor_rfqs WHERE workspace_id = ?'); $q->execute([$wid]);
@@ -449,39 +487,39 @@ $stl = ['active' => [t('نتعامل معه'), 'bg-lime-50 text-lime-800'], 'pot
 $hasLoc = false; $hasPpl = false; $hasRq = false; $ctry = [];
 foreach ($rows as $r) { if (trim((string)$r['city'] . (string)$r['country']) !== '') $hasLoc = true; if ((int)$r['ppl']) $hasPpl = true; if (isset($rq[(int)$r['id']])) $hasRq = true; $c0 = trim((string)$r['country']); if ($c0 !== '') $ctry[$c0] = ($ctry[$c0] ?? 0) + 1; }
 arsort($ctry); $GLOBALS['vd_cols'] = [$hasLoc, $hasPpl, $hasRq, $ctry];
-render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '') === 'v' ? t('الموردون') : t('الموردون والموزعون')), 'vendors', function () use ($allV, $nAll, $gaps, $rows, $kbSvc, $allSvc, $svcCount, $n, $stl, $canEdit, $kind, $nDist, $nVend, $rq, $xlN) {
+render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '') === 'v' ? t('الموردون') : t('الموردون والموزعون')), 'vendors', function () use ($allV, $nAll, $gaps, $rows, $kbSvc, $allSvc, $svcCount, $n, $stl, $canEdit, $canManage, $mine, $kind, $nDist, $nVend, $rq, $xlN) {
     $cols = 'vd-grid'; [$hasLoc, $hasPpl, $hasRq, $ctry] = $GLOBALS['vd_cols'];
     $tpl = '22px minmax(0,1.7fr) minmax(0,' . ($hasLoc || $hasPpl || $hasRq ? '1.8' : '2.4') . 'fr)' . ($hasLoc ? ' minmax(0,.9fr)' : '') . ($hasPpl ? ' 100px' : '') . ($hasRq ? ' 120px' : '') . ' 110px 84px';
     $hide = []; foreach ([4 => $hasLoc, 5 => $hasPpl, 6 => $hasRq] as $ci => $on) if (!$on) $hide[] = '#vd:not(.vd-cards) .vd-grid>:nth-child(' . $ci . ')';
     ?>
     <style>@media (min-width:768px){#vd:not(.vd-cards) .mk-head.vd-grid,#vd:not(.vd-cards) .mk-row.vd-grid{grid-template-columns:<?= $tpl ?>}<?= $hide ? implode(',', $hide) . '{display:none!important}' : '' ?>}</style>
     <div id="vd" data-mk data-kind="<?= $kind ? 'dist' : 'vendor' ?>">
-    <p class="vd-intro"><?= e($allV ? t('كل الشركات في سجل واحد: الشركة تكون موردًا إن كانت لها خدمات، وموزّعًا إن رُبطت بمورد، أو الاثنين معًا.') : ($kind ? t('الشركات التي توزّع منتجات مورديك. سجّل الموزّع مرة واحدة واربطه بكل مورديه.') : t('الشركات التي تورّد خدماتك ومنتجاتك، مع أشخاص التواصل وموزعي كل مورد.'))) ?></p>
-    <nav class="vd-kind"><a href="<?= e(url('vendors')) ?>" class="<?= $allV ? 'on' : '' ?>"><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('كل الشركات')) ?><b><?= $nAll ?></b></a><a href="<?= e(url('vendors', ['k' => 'v'])) ?>" class="<?= $kind || $allV ? '' : 'on' ?>"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('الموردون')) ?><b><?= $nVend ?></b></a><a href="<?= e(url('vendors', ['k' => 'dist'])) ?>" class="<?= $kind ? 'on' : '' ?><?= $nDist ? '' : ' zero' ?>"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الموزعون')) ?><b><?= $nDist ?></b></a></nav>
-    <div class="mk-stats">
-      <button type="button" class="mk-stat mk-on vd-stat-all" data-mk-stat="_all" data-mk-test=""><span class="mk-ic bg-ink-100 text-ink-700"><?= ui_icon('layers', 'w-5 h-5') ?></span><span><b><?= count($rows) ?></b><small><?= e($allV ? t('كل الشركات') : ($kind ? t('كل الموزعين') : t('كل الموردين'))) ?></small></span></button>
-      <button type="button" class="mk-stat" data-mk-stat="active" data-mk-test="st=active"><span class="mk-ic bg-lime-50 text-lime-700"><?= ui_icon('check', 'w-5 h-5') ?></span><span><b><?= (int)$n['active'] ?></b><small><?= e(t('نتعامل معهم')) ?></small></span></button>
+    <div class="ui-head"><p><?= e($allV ? t('كل الشركات في سجل واحد: الشركة تكون موردًا إن كانت لها خدمات، وموزّعًا إن رُبطت بمورد، أو الاثنين معًا.') : ($kind ? t('الشركات التي توزّع منتجات مورديك. سجّل الموزّع مرة واحدة واربطه بكل مورديه.') : t('الشركات التي تورّد خدماتك ومنتجاتك، مع أشخاص التواصل وموزعي كل مورد.'))) ?></p></div>
+    <nav class="ui-tabs" aria-label="<?= e(t('نوع الشركات')) ?>"><a href="<?= e(url('vendors')) ?>"<?= $allV ? ' aria-current="page"' : '' ?>><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('كل الشركات')) ?><b><?= $nAll ?></b></a><a href="<?= e(url('vendors', ['k' => 'v'])) ?>" <?= $kind || $allV ? '' : 'aria-current="page"' ?>><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('الموردون')) ?><b><?= $nVend ?></b></a><a href="<?= e(url('vendors', ['k' => 'dist'])) ?>" <?= $kind ? 'aria-current="page"' : '' ?>><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الموزعون')) ?><b><?= $nDist ?></b></a></nav>
+    <div class="ui-kpis" role="group" aria-label="<?= e(t('تصفية سريعة')) ?>">
+      <button type="button" class="ui-kpi mk-on vd-stat-all" aria-pressed="true" data-mk-stat="_all" data-mk-test=""><b><?= count($rows) ?></b><span><?= e($allV ? t('كل الشركات') : ($kind ? t('كل الموزعين') : t('كل الموردين'))) ?></span></button>
+      <button type="button" class="ui-kpi" aria-pressed="false" data-mk-stat="active" data-mk-test="st=active"><b><?= (int)$n['active'] ?></b><span><?= e(t('نتعامل معهم')) ?></span></button>
       <?php if ($kind): ?>
-      <button type="button" class="mk-stat" data-mk-stat="multi" data-mk-test="multi=1"><span class="mk-ic bg-brand-50 text-brand-700"><?= ui_icon('share', 'w-5 h-5') ?></span><span><b><?= (int)$n['multi'] ?></b><small><?= e(t('يخدمون أكثر من مورد')) ?></small></span></button>
-      <button type="button" class="mk-stat" data-mk-stat="orphan" data-mk-test="of=0"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('link', 'w-5 h-5') ?></span><span><b><?= (int)$n['orphan'] ?></b><small><?= e(t('غير مربوطين بمورد')) ?></small></span></button>
+      <button type="button" class="ui-kpi" aria-pressed="false" data-mk-stat="multi" data-mk-test="multi=1"><b><?= (int)$n['multi'] ?></b><span><?= e(t('يخدمون أكثر من مورد')) ?></span></button>
+      <button type="button" class="ui-kpi" aria-pressed="false" data-mk-stat="orphan" data-mk-test="of=0"><b><?= (int)$n['orphan'] ?></b><span><?= e(t('غير مربوطين بمورد')) ?></span></button>
       <?php else: ?>
-      <button type="button" class="mk-stat" data-mk-stat="potential" data-mk-test="st=potential"><span class="mk-ic bg-amber-50 text-amber-700"><?= ui_icon('spark', 'w-5 h-5') ?></span><span><b><?= (int)$n['potential'] ?></b><small><?= e(t('محتملون')) ?></small></span></button><?php endif; ?>
-      <button type="button" class="mk-stat" data-mk-stat="none" data-mk-test="ppl=0"><span class="mk-ic bg-red-50 text-red-600"><?= ui_icon('alert', 'w-5 h-5') ?></span><span><b><?= (int)$n['none'] ?></b><small><?= e(t('دون أشخاص تواصل')) ?></small></span></button>
+      <button type="button" class="ui-kpi" aria-pressed="false" data-mk-stat="potential" data-mk-test="st=potential"><b><?= (int)$n['potential'] ?></b><span><?= e(t('محتملون')) ?></span></button><?php endif; ?>
+      <button type="button" class="ui-kpi" aria-pressed="false" data-mk-stat="none" data-mk-test="ppl=0"><b><?= (int)$n['none'] ?></b><span><?= e(t('دون أشخاص تواصل')) ?></span></button>
     </div>
+    <?php if ($n['none']): ?><div class="vd-nonehint" id="vd-nonehint" role="status" hidden><?= ui_icon('alert', 'w-4 h-4') ?><span><?= e($canManage ? t('هذه الشركات بلا شخص للتواصل. افتح الشركة وأضف شخصًا من تبويب «الأشخاص»، أو أضفهم دفعة واحدة من ملف Excel.') : t('هذه الشركات بلا شخص للتواصل. افتح الشركة وأضف شخصًا من تبويب «الأشخاص».')) ?></span><?php if ($canManage): ?><button type="button" class="btn-ghost !py-1.5 !text-xs" data-xl-open><?= e(t('إضافة من Excel')) ?></button><?php endif; ?></div><?php endif; ?>
     <?php if ($kbSvc && !$kind): $cov = count(array_filter($kbSvc, function ($x) use ($svcCount) { return !empty($svcCount[$x]); })); $pct = (int)round($cov * 100 / max(1, count($kbSvc))); ?>
-    <?php if ($n['none'] && $canEdit): ?><div class="vd-nonehint" id="vd-nonehint" hidden><?= ui_icon('alert', 'w-4 h-4') ?><span><?= e(t('هذه الشركات بلا شخص للتواصل. افتح الشركة وأضف شخصًا من تبويب «الأشخاص»، أو أضفهم دفعة واحدة من ملف Excel.')) ?></span><button type="button" class="btn-ghost !py-1.5 !text-xs" onclick="var b=document.getElementById('vd-xl-btn');if(b)b.click()"><?= e(t('إضافة من Excel')) ?></button></div><?php endif; ?>
     <details class="vd-cov" id="vd-cov">
       <summary><span class="vd-cov-ic"><?= ui_icon('layers', 'w-4 h-4') ?></span><span class="flex-1 min-w-0"><b><?= e(t('تغطية خدماتك ومنتجاتك')) ?></b><small><?= e(t('%s من %s خدمة لها مورد واحد على الأقل', $cov, count($kbSvc))) ?><?php $miss = array_values(array_filter($kbSvc, function ($x) use ($svcCount) { return empty($svcCount[$x]); })); if ($miss): ?><em class="vd-cov-miss" dir="auto"> · <?= e(t('بلا مورد:')) ?> <?= e(implode(lang() === 'en' ? ', ' : '، ', array_slice($miss, 0, 5))) ?><?= count($miss) > 5 ? ' +' . (count($miss) - 5) : '' ?></em><?php endif; ?></small></span>
         <span class="vd-cov-bar"><i style="width:<?= $pct ?>%"></i></span><b class="vd-cov-pct"><?= $pct ?>%</b><?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 vd-cov-chev') ?></summary>
       <div class="vd-cov-grid"><?php $ks = $kbSvc; usort($ks, function ($x, $y) use ($svcCount) { return ($svcCount[$x] ?? 0) <=> ($svcCount[$y] ?? 0); }); foreach ($ks as $sv): $c = (int)($svcCount[$sv] ?? 0); ?>
-        <button type="button" class="<?= $c ? '' : 'none' ?>" data-cov="<?= e(mb_strtolower($sv)) ?>"><span><?= e($sv) ?></span><b><?= $c ? e(t('%s مورد', $c)) : e(t('بلا مورد')) ?></b></button><?php endforeach; ?></div>
+        <button type="button" class="<?= $c ? '' : 'none' ?>" data-cov="<?= e(mb_strtolower($sv)) ?>"><span><?= e($sv) ?></span><b><?= $c ? e(lang() === 'en' ? ($c === 1 ? '1 vendor' : $c . ' vendors') : ($c === 1 ? 'مورد واحد' : ($c === 2 ? 'موردان' : ($c <= 10 ? $c . ' موردين' : $c . ' موردًا')))) : e(t('بلا مورد')) ?></b></button><?php endforeach; ?></div>
     </details>
     <?php endif; ?>
     <?php if ($kind && $gaps): ?><div class="vd-gap"><span class="vd-gap-t"><?= ui_icon('alert', 'w-4 h-4') ?><?= e(t('موردون بلا موزّع')) ?> <b><?= count($gaps) ?></b></span><span class="vd-gap-l"><?php foreach ($gaps as $g): ?><button type="button" data-vopen="<?= (int)$g['id'] ?>" data-vtab="dist"><?= e($g['name']) ?></button><?php endforeach; ?></span></div><?php endif; ?>
     <div class="mk-tools">
-      <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q placeholder="<?= e($kind ? t('ابحث بالاسم أو المورد أو الدولة أو الشخص…') : t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
+      <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q aria-label="<?= e(t('بحث')) ?>" placeholder="<?= e($kind ? t('ابحث بالاسم أو المورد أو الدولة أو الشخص…') : t('ابحث بالاسم أو الخدمة أو الدولة أو الشخص…')) ?>"><kbd>/</kbd></label>
       <?php if ($allSvc): usort($allSvc, function ($x, $y) use ($svcCount) { return ($svcCount[$y] ?? 0) <=> ($svcCount[$x] ?? 0) ?: strcmp($x, $y); }); ?>
-      <div class="relative" id="vd-ms"><button type="button" class="btn-ghost" id="vd-ms-btn"><?= ui_icon('filter', 'w-4 h-4') ?><span><?= e($kind ? t('الموردون') : t('الخدمات والمنتجات')) ?></span><span id="vd-ms-n" class="mk-pill bg-brand-600 text-white hidden"></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5') ?></button>
+      <div class="relative" id="vd-ms"><button type="button" class="btn-ghost" id="vd-ms-btn" aria-haspopup="true" aria-expanded="false" aria-controls="vd-ms-pop"><?= ui_icon('filter', 'w-4 h-4') ?><span><?= e($kind ? t('الموردون') : t('الخدمات والمنتجات')) ?></span><span id="vd-ms-n" class="mk-pill bg-brand-600 text-white hidden"></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5') ?></button>
         <div id="vd-ms-pop" class="vd-ms-pop hidden">
           <label class="vd-ms-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" placeholder="<?= e($kind ? t('ابحث في الموردين…') : t('ابحث في الخدمات…')) ?>" dir="auto"></label>
           <div class="vd-ms-list"><?php foreach ($allSvc as $sv): ?><label data-t="<?= e(mb_strtolower($sv)) ?>"><input type="checkbox" value="<?= e(mb_strtolower($sv)) ?>"><span><?= e($sv) ?></span><b><?= (int)($svcCount[$sv] ?? 0) ?></b></label><?php endforeach; ?></div>
@@ -492,7 +530,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
       <?php if (count($ctry) > 1): ?><label class="vd-fsel"><select id="vd-f-co" aria-label="<?= e(t('الدولة')) ?>"><option value=""><?= e(t('كل الدول')) ?></option><?php foreach ($ctry as $cn => $cc): ?><option value="<?= e(mb_strtolower($cn)) ?>"><?= e($cn) ?> (<?= $cc ?>)</option><?php endforeach; ?></select></label><?php endif; ?>
       <span class="text-xs text-ink-500 tabular-nums vd-shown"><?= e(t('المعروض')) ?> <span data-mk-shown></span></span>
       <span class="ms-auto"></span>
-      <div class="vd-view" role="group"><button type="button" class="on" data-view="table" title="<?= e(t('جدول')) ?>"><?= ui_icon('list', 'w-4 h-4') ?></button><button type="button" data-view="cards" title="<?= e(t('بطاقات')) ?>"><?= ui_icon('grid', 'w-4 h-4') ?></button></div>
+      <div class="vd-view" role="group" aria-label="<?= e(t('طريقة العرض')) ?>"><button type="button" class="on" data-view="table" aria-pressed="true" title="<?= e(t('جدول')) ?>" aria-label="<?= e(t('جدول')) ?>"><?= ui_icon('list', 'w-4 h-4') ?></button><button type="button" data-view="cards" aria-pressed="false" title="<?= e(t('بطاقات')) ?>" aria-label="<?= e(t('بطاقات')) ?>"><?= ui_icon('grid', 'w-4 h-4') ?></button></div>
       <?php if ($canEdit): ?><button type="button" id="vd-new" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><span><?= e($kind ? t('موزّع جديد') : ($allV ? t('شركة جديدة') : t('مورد جديد'))) ?></span></button><?php endif; ?>
     </div>
 
@@ -501,34 +539,34 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
         <span data-mk-sort="name"><?= e(t('الشركة')) ?></span><span<?= $kind ? ' data-mk-sort="of"' : '' ?>><?= e($kind ? t('يوزّع لـ') : t('الخدمات والمنتجات')) ?></span><span data-mk-sort="loc"><?= e(t('الدولة والمدينة')) ?></span>
         <span data-mk-sort="ppl"><?= e(t('الأشخاص')) ?></span><span data-mk-sort="rfq"><?= e(t('التسعير')) ?></span><span data-mk-sort="st"><?= e(t('الحالة')) ?></span><span></span></div>
       <div data-mk-body>
-      <?php foreach ($rows as $r): $loc = trim(implode('، ', array_filter([$r['city'], $r['country']]))); $ini = mb_strtoupper(mb_substr($r['name'], 0, 1)); $sk = $stl[$r['status']] ?? $stl['potential']; ?>
-        <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-st="<?= e($r['status']) ?>" data-ppl="<?= (int)$r['ppl'] ? 1 : 0 ?>" data-multi="<?= count($r['ofl']) > 1 ? 1 : 0 ?>" data-of="<?= count($r['ofl']) ? 1 : 0 ?>" data-s-of="<?= count($r['ofl']) ?>" data-svc="|<?= e(mb_strtolower(implode('|', $r['svc']))) ?>|"
+      <?php foreach ($rows as $r): $loc = trim(implode(lang() === 'en' ? ', ' : '، ', array_filter([$r['city'], $r['country']]))); $ini = mb_strtoupper(mb_substr($r['name'], 0, 1)); $sk = $stl[$r['status']] ?? $stl['potential']; ?>
+        <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-n="<?= e($r['name']) ?>" data-st="<?= e($r['status']) ?>" data-ppl="<?= (int)$r['ppl'] ? 1 : 0 ?>" data-multi="<?= count($r['ofl']) > 1 ? 1 : 0 ?>" data-of="<?= count($r['ofl']) ? 1 : 0 ?>" data-s-of="<?= count($r['ofl']) ?>" data-svc="|<?= e(mb_strtolower(implode('|', $r['svc']))) ?>|"
           data-q="<?= e(mb_strtolower(implode(' ', array_merge([$r['name'], (string)$r['domain'], (string)$r['email'], (string)$r['phone'], $loc, (string)$r['notes']], $r['svc'])))) ?>"
           data-s-name="<?= e(mb_strtolower($r['name'])) ?>" data-s-loc="<?= e(mb_strtolower($loc)) ?>" data-s-ppl="<?= (int)$r['ppl'] ?>" data-s-rfq="<?= (int)($rq[(int)$r['id']]['n'] ?? 0) ?>" data-s-st="<?= e($r['status']) ?>" data-em="<?= $r['email'] || (int)$r['emails'] ? 1 : 0 ?>" data-ph="<?= $r['phone'] || (int)$r['phones'] ? 1 : 0 ?>" data-co="<?= e(mb_strtolower(trim((string)$r['country']))) ?>">
-          <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد')) ?>">
+          <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد %s', $r['name'])) ?>">
           <span class="flex items-center gap-3 min-w-0">
-            <span class="mk-av"><?php if ($r['domain']): ?><img src="https://www.google.com/s2/favicons?sz=64&domain=<?= e(rawurlencode((string)$r['domain'])) ?>" alt="" class="w-full h-full object-contain bg-white p-1" loading="lazy" onerror="this.replaceWith(document.createTextNode(<?= e(json_encode($ini, JSON_UNESCAPED_UNICODE)) ?>))"><?php else: ?><?= e($ini) ?><?php endif; ?></span>
-            <span class="min-w-0"><b class="block text-ink-900 truncate"><?= e($r['name']) ?><?php if ($allV): ?><?php if ((int)$r['is_vendor'] && (int)$r['is_dist']): ?> <i class="vd-rl v"><?= e(t('مورد')) ?></i><?php endif; ?><?php if ((int)$r['is_dist']): ?> <i class="vd-rl d"><?= e(t('موزّع')) ?></i><?php endif; ?><?php elseif ((int)($r['is_vendor'] ?? 1) && (int)$r['is_dist']): ?> <i class="vd-both"><?= e(t('مورد وموزّع')) ?></i><?php endif; ?></b><?php $sub = array_filter([$r['domain'], $r['email'], $r['phone']]); if ($sub): ?><span class="block text-xs text-ink-500 truncate" dir="ltr"><?= e(implode(' · ', $sub)) ?></span><?php endif; ?>
-              <?php if ($allV && $r['ofl']): ?><span class="vd-of"><?= e(t('يوزّع لـ:')) ?> <?= e(implode('، ', $r['ofl'])) ?></span><?php endif; ?><?php if ($kind): ?><?php elseif (!$kind && (int)$r['dists']): ?><span class="vd-of"><?= e(t('%s موزّع', (int)$r['dists'])) ?></span><?php endif; ?></span>
+            <span class="mk-av" aria-hidden="true"><?= e($ini) ?></span>
+            <span class="min-w-0"><b class="block text-ink-900 truncate"><button type="button" class="vd-nm" data-vtab="info" data-vopen="<?= (int)$r['id'] ?>" dir="auto"><?= e($r['name']) ?></button><?php if ($allV): ?><?php if ((int)$r['is_vendor'] && (int)$r['is_dist']): ?> <i class="vd-rl v"><?= e(t('مورد')) ?></i><?php endif; ?><?php if ((int)$r['is_dist']): ?> <i class="vd-rl d"><?= e(t('موزّع')) ?></i><?php endif; ?><?php elseif ((int)($r['is_vendor'] ?? 1) && (int)$r['is_dist']): ?> <i class="vd-both"><?= e(t('مورد وموزّع')) ?></i><?php endif; ?></b><?php $sub = array_filter([$r['domain'], $r['email'], $r['phone']]); if ($sub): ?><span class="block text-xs text-ink-500 truncate" dir="ltr"><?= e(implode(' · ', $sub)) ?></span><?php endif; ?>
+              <?php if ($allV && $r['ofl']): ?><span class="vd-of"><?= e(t('يوزّع لـ:')) ?> <?= e(implode(lang() === 'en' ? ', ' : '، ', $r['ofl'])) ?></span><?php endif; ?><?php if ($kind): ?><?php elseif (!$kind && (int)$r['dists']): ?><span class="vd-of"><?= e(lang() === 'en' ? ((int)$r['dists'] === 1 ? '1 distributor' : (int)$r['dists'] . ' distributors') : ((int)$r['dists'] === 1 ? 'موزّع واحد' : ((int)$r['dists'] === 2 ? 'موزّعان' : ((int)$r['dists'] <= 10 ? (int)$r['dists'] . ' موزّعين' : (int)$r['dists'] . ' موزّعًا')))) ?></span><?php endif; ?></span>
           </span>
           <span class="vd-svc<?= $kind ? ' vd-ofc' : '' ?>"><?php foreach (array_slice($r['svc'], 0, 3) as $s): ?><i<?php if ($kind): $vid0 = array_search($s, $r['ofi'], true); ?> data-vopen="<?= (int)$vid0 ?>" data-mk-stop title="<?= e(t('فتح المورد')) ?>"<?php else: ?> title="<?= e($s) ?>"<?php endif; ?> dir="auto"><?php if ($kind): ?><b class="vd-ofa"><?= e(mb_strtoupper(mb_substr($s, 0, 1))) ?></b><?php endif; ?><?= e($s) ?></i><?php endforeach; ?><?php if (count($r['svc']) > 3): ?><i class="more">+<?= count($r['svc']) - 3 ?></i><?php endif; ?><?php if (!$r['svc']): ?><span class="<?= $kind ? 'vd-orph' : 'text-ink-300' ?>"><?= $kind ? e(t('غير مربوط')) : '-' ?></span><?php endif; ?></span>
           <span class="text-sm text-ink-600 truncate<?= $loc ? '' : ' vd-empty-c' ?>"><?= e($loc ?: '-') ?></span>
           <span class="text-sm flex items-center gap-1.5<?= (int)$r['ppl'] ? '' : ' vd-empty-c' ?>"><?php if ((int)$r['ppl']): ?><span class="vd-cl"><?= e(t('الأشخاص')) ?>:</span> <b class="text-ink-900 tabular-nums"><?= (int)$r['ppl'] ?></b>
             <?php if ((int)$r['phones']): ?><span class="text-lime-700"><?= ui_icon('phone', 'w-3.5 h-3.5') ?></span><?php endif; ?><?php if ((int)$r['emails']): ?><span class="text-brand-600"><?= ui_icon('mail', 'w-3.5 h-3.5') ?></span><?php endif; ?>
             <?php else: ?><span class="text-ink-300">-</span><?php endif; ?></span>
-          <?php $qx = $rq[(int)$r['id']] ?? null; ?><span class="vd-rq<?= $qx ? '' : ' vd-empty-c' ?>"><?php if ($qx): ?><button type="button" data-rfqv="<?= e($r['name']) ?>" data-mk-stop title="<?= e(t('عرض تسعيراتها')) ?>"><span class="vd-cl"><?= e(t('التسعير')) ?>:</span><b class="tabular-nums"><?= (int)$qx['n'] ?></b><small><?= e(lang() === 'en' ? ((int)$qx['n'] === 1 ? 'request' : 'requests') : (((int)$qx['n'] >= 3 && (int)$qx['n'] <= 10) ? 'طلبات' : 'طلب')) ?></small><span class="vd-rq-bar"><i style="width:<?= (int)round($qx['r'] * 100 / max(1, $qx['n'])) ?>%"></i></span><small class="vd-rq-s"><?= e(t('ردّت %s', (int)$qx['r'])) ?><?= $qx['w'] ? ' · 🏆 ' . (int)$qx['w'] : '' ?></small></button><?php else: ?><span class="text-ink-300">-</span><?php endif; ?></span>
-          <span><span class="mk-pill <?= $r['status'] === 'potential' ? 'vd-st-pot' : $sk[1] ?>"><?= e($sk[0]) ?></span><?php if ((int)$r['rating']): ?><span class="block text-[11px] text-amber-500 mt-0.5"><?= str_repeat('★', (int)$r['rating']) ?></span><?php endif; ?></span>
-          <span class="mk-acts"><?php $pp = preg_replace('/\D/', '', (string)$r['phone']); if ($r['email']): ?><a class="mk-act" href="mailto:<?= e($r['email']) ?>" data-mk-stop title="<?= e(t('إيميل')) ?>"><?= ui_icon('mail', 'w-4 h-4') ?></a><?php endif; ?><?php if (strlen($pp) >= 8): ?><a class="mk-act" href="https://wa.me/<?= e($pp) ?>" target="_blank" rel="noopener" data-mk-stop title="WhatsApp"><?= ui_icon('chat', 'w-4 h-4') ?></a><?php endif; ?><?php if ($r['domain']): ?><a class="mk-act" href="https://<?= e($r['domain']) ?>" target="_blank" rel="noopener" data-mk-stop title="<?= e(t('الموقع')) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a><?php endif; ?>
-            <?php if ($canEdit): ?><button type="button" class="mk-act" data-rm data-mk-stop title="<?= e(t('حذف')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?></span>
+          <?php $qx = $rq[(int)$r['id']] ?? null; ?><span class="vd-rq<?= $qx ? '' : ' vd-empty-c' ?>"><?php if ($qx): ?><button type="button" data-rfqv="<?= e($r['name']) ?>" data-mk-stop title="<?= e(t('عرض تسعيراتها')) ?>"><span class="vd-cl"><?= e(t('التسعير')) ?>:</span><b class="tabular-nums"><?= (int)$qx['n'] ?></b><small><?= e(lang() === 'en' ? ((int)$qx['n'] === 1 ? 'request' : 'requests') : (((int)$qx['n'] >= 3 && (int)$qx['n'] <= 10) ? 'طلبات' : 'طلب')) ?></small><span class="vd-rq-bar"><i style="width:<?= min(100, (int)round($qx['r'] * 100 / max(1, $qx['n']))) ?>%"></i></span><small class="vd-rq-s"><?= e(t('ردّت %s', (int)$qx['r'])) ?><?= $qx['w'] ? ' · 🏆 ' . (int)$qx['w'] : '' ?></small></button><?php else: ?><span class="text-ink-300">-</span><?php endif; ?></span>
+          <span><span class="mk-pill <?= $r['status'] === 'potential' ? 'vd-st-pot' : $sk[1] ?>"><?= e($sk[0]) ?></span><?php if ((int)$r['rating']): ?><span class="block text-[11px] text-amber-500 mt-0.5" role="img" aria-label="<?= e(t('التقييم %s من 5', (int)$r['rating'])) ?>"><?= str_repeat('★', (int)$r['rating']) ?></span><?php endif; ?></span>
+          <span class="mk-acts"><?php $pp = preg_replace('/\D/', '', (string)$r['phone']); if ($r['email']): ?><a class="mk-act" href="mailto:<?= e($r['email']) ?>" data-mk-stop title="<?= e(t('إيميل')) ?>" aria-label="<?= e(t('مراسلة %s بالبريد', $r['name'])) ?>"><?= ui_icon('mail', 'w-4 h-4') ?></a><?php endif; ?><?php if (strlen($pp) >= 8): ?><a class="mk-act" href="https://wa.me/<?= e($pp) ?>" target="_blank" rel="noopener" data-mk-stop title="WhatsApp" aria-label="<?= e(t('محادثة %s على واتساب', $r['name'])) ?>"><?= ui_icon('chat', 'w-4 h-4') ?></a><?php endif; ?><?php if ($r['domain']): ?><a class="mk-act" href="https://<?= e($r['domain']) ?>" target="_blank" rel="noopener" data-mk-stop title="<?= e(t('الموقع')) ?>" aria-label="<?= e(t('فتح موقع %s', $r['name'])) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a><?php endif; ?>
+            <?php if ($mine($r['created_by'])): ?><button type="button" class="mk-act" data-rm data-mk-stop title="<?= e(t('حذف')) ?>" aria-label="<?= e(t('حذف %s', $r['name'])) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?></span>
         </div>
       <?php endforeach; ?>
       </div>
-      <div data-mk-empty class="<?= $rows ? 'hidden ' : '' ?>vd-empty">
-        <span class="mk-ic bg-brand-50 text-brand-700 !w-14 !h-14"><?= ui_icon('users', 'w-7 h-7') ?></span>
-        <b><?= e($rows ? ($kind ? t('لا يوجد موزعون بهذه الفلاتر.') : t('لا يوجد موردون بهذه الفلاتر.')) : ($kind ? t('أضف أول موزّع') : t('أضف أول مورد'))) ?></b>
-        <?php if (!$rows && $kind): ?><small><?= e(t('سجّل الموزّع مرة واحدة، ثم اربطه بكل الموردين الذين يوزّع لهم. ويمكنك أيضًا إضافته من داخل نافذة أي مورد.')) ?></small>
+      <div data-mk-empty class="<?= $rows ? 'hidden ' : '' ?>ds-state">
+        <span class="ds-state-ico"><?= ui_icon('users', 'w-7 h-7') ?></span>
+        <b class="ds-state-title"><?= e($rows ? ($kind ? t('لا يوجد موزعون بهذه الفلاتر.') : t('لا يوجد موردون بهذه الفلاتر.')) : ($kind ? t('أضف أول موزّع') : t('أضف أول مورد'))) ?></b>
+        <?php if (!$rows && $kind): ?><small class="ds-state-text"><?= e(t('سجّل الموزّع مرة واحدة، ثم اربطه بكل الموردين الذين يوزّع لهم. ويمكنك أيضًا إضافته من داخل نافذة أي مورد.')) ?></small>
           <?php if ($canEdit): ?><button type="button" class="btn-primary mt-2" data-vd-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('موزّع جديد')) ?></button><?php endif; ?>
-        <?php elseif (!$rows): ?><small><?= e($kbSvc ? t('سجّل الشركات التي توفّر خدماتك ومنتجاتك، وأضف لكل شركة أكثر من شخص للتواصل.') : t('أضف خدماتك ومنتجاتك في قاعدة المعرفة أولًا، لتربط كل مورد بما يوفّره.')) ?></small>
+        <?php elseif (!$rows): ?><small class="ds-state-text"><?= e($kbSvc ? t('سجّل الشركات التي توفّر خدماتك ومنتجاتك، وأضف لكل شركة أكثر من شخص للتواصل.') : t('أضف خدماتك ومنتجاتك في قاعدة المعرفة أولًا، لتربط كل مورد بما يوفّره.')) ?></small>
           <?php if ($canEdit): ?><button type="button" class="btn-primary mt-2" data-vd-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('مورد جديد')) ?></button><?php endif; ?><?php endif; ?>
       </div>
     </div>
@@ -536,8 +574,8 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
     <div class="mk-bar" data-mk-bar>
       <span class="text-sm"><b data-mk-nsel>0</b> <?= e(t('محدد')) ?></span>
       <button type="button" id="vd-csv"><?= ui_icon('download', 'w-4 h-4 inline') ?> CSV</button>
-      <?php if ($canEdit): ?><button type="button" id="vd-rm-sel"><?= ui_icon('trash', 'w-4 h-4 inline') ?> <?= e(t('حذف')) ?></button><?php endif; ?>
-      <button type="button" data-mk-clear class="!px-2" title="<?= e(t('إلغاء التحديد')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button>
+      <?php if ($canManage): ?><button type="button" id="vd-rm-sel"><?= ui_icon('trash', 'w-4 h-4 inline') ?> <?= e(t('حذف')) ?></button><?php endif; ?>
+      <button type="button" data-mk-clear class="!px-2" title="<?= e(t('إلغاء التحديد')) ?>" aria-label="<?= e(t('إلغاء التحديد')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button>
     </div>
     </div>
 
@@ -560,7 +598,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
       <div class="rfq-hd"><span class="rfq-ic"><?= ui_icon('clock', 'w-5 h-5') ?></span><div class="min-w-0"><h2 id="rfqh-t"><?= e(t('التسعيرات السابقة')) ?></h2><p id="rfqh-sub"><?= e(t('كل طلبات التسعير التي أُرسلت للموردين والموزعين، وحالة كل طلب.')) ?></p></div><button type="button" class="rfq-x" data-rfqh-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="rfq-body" id="rfqh-body"></div>
     </dialog>
-    <?php if ($canEdit): ?>
+    <?php if ($canManage): ?>
     <dialog id="vd-xl" class="rfq-dlg rfq-wide xl-dlg" aria-labelledby="xl-t">
       <div class="rfq-hd"><span class="rfq-ic"><?= ui_icon('grid', 'w-5 h-5') ?></span><div class="min-w-0"><h2 id="xl-t"><?= e(t('تصدير واستيراد Excel')) ?></h2><p><?= e(t('نزّل الشركات وأشخاصها في ملف واحد، عدّله أو أضف إليه، ثم ارفعه ليتحدّث النظام دون تكرار.')) ?></p></div><button type="button" class="rfq-x" data-xl-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <ol class="rfq-steps" id="xl-steps"><li class="on"><span>1</span><b><?= e(t('الملف')) ?></b></li><li><span>2</span><b><?= e(t('مراجعة التغييرات')) ?></b></li><li><span>3</span><b><?= e(t('تم الحفظ')) ?></b></li></ol>
@@ -591,12 +629,12 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
       <div class="rfq-ft"><button type="button" class="btn-ghost" id="xl-back" hidden><?= e(t('ملف آخر')) ?></button><button type="button" class="btn-ghost" data-xl-close id="xl-cancel"><?= e(t('إغلاق')) ?></button><button type="button" class="btn-primary" id="xl-go" hidden></button></div>
     </dialog>
     <?php endif; ?>
-    <dialog id="vd-dlg" class="mk-dlg vd-drawer">
-      <div class="mk-dlg-head"><span class="vd-nav" id="vd-nav"><button type="button" data-nav="-1" title="<?= e(t('السابق')) ?> (Alt ↑)"><?= ui_icon('chevron-down', 'w-4 h-4 rotate-180') ?></button><button type="button" data-nav="1" title="<?= e(t('التالي')) ?> (Alt ↓)"><?= ui_icon('chevron-down', 'w-4 h-4') ?></button><small id="vd-pos"></small></span><span id="vd-av" class="mk-av !w-12 !h-12 !text-lg"></span><div class="flex-1 min-w-0"><b id="vd-t" class="block text-lg text-ink-900 truncate"></b><span id="vd-sub" class="text-sm text-ink-500"></span></div>
+    <dialog id="vd-dlg" class="mk-dlg vd-drawer" aria-labelledby="vd-t">
+      <div class="mk-dlg-head"><span class="vd-nav" id="vd-nav"><button type="button" data-nav="-1" title="<?= e(t('السابق')) ?> (Alt ↑)" aria-label="<?= e(t('السابق')) ?>"><?= ui_icon('chevron-down', 'w-4 h-4 rotate-180') ?></button><button type="button" data-nav="1" title="<?= e(t('التالي')) ?> (Alt ↓)" aria-label="<?= e(t('التالي')) ?>"><?= ui_icon('chevron-down', 'w-4 h-4') ?></button><small id="vd-pos"></small></span><span id="vd-av" class="mk-av !w-12 !h-12 !text-lg"></span><div class="flex-1 min-w-0"><b id="vd-t" class="block text-lg text-ink-900 truncate"></b><span id="vd-sub" class="text-sm text-ink-500"></span></div>
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="vd-kp" id="vd-kp" hidden></div>
       <div class="p-5 space-y-5">
-        <nav class="vd-tabs" id="vd-tabs"><button type="button" class="on" data-tab="info"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('بيانات الشركة')) ?></button><button type="button" data-tab="ppl" disabled><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الأشخاص')) ?> <b id="vd-ppl-n"></b></button><button type="button" data-tab="dist" disabled><?= ui_icon('layers', 'w-4 h-4') ?><span class="vd-tl"><?= e(t('الموزعون')) ?></span> <b id="vd-dist-n"></b></button><button type="button" data-tab="of" disabled><?= ui_icon('building', 'w-4 h-4') ?><span><?= e(t('الموردون')) ?></span> <b id="vd-of-n"></b></button><button type="button" data-tab="rfq" disabled><?= ui_icon('file', 'w-4 h-4') ?><span><?= e(t('التسعير')) ?></span> <b id="vd-rfq-n"></b></button></nav>
+        <nav class="vd-tabs" id="vd-tabs" role="tablist" aria-label="<?= e(t('أقسام الشركة')) ?>"><button type="button" role="tab" aria-selected="true" class="on" data-tab="info"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('بيانات الشركة')) ?></button><button type="button" role="tab" aria-selected="false" data-tab="ppl" disabled><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('الأشخاص')) ?> <b id="vd-ppl-n"></b></button><button type="button" role="tab" aria-selected="false" data-tab="dist" disabled><?= ui_icon('layers', 'w-4 h-4') ?><span class="vd-tl"><?= e(t('الموزعون')) ?></span> <b id="vd-dist-n"></b></button><button type="button" role="tab" aria-selected="false" data-tab="of" disabled><?= ui_icon('building', 'w-4 h-4') ?><span><?= e(t('الموردون')) ?></span> <b id="vd-of-n"></b></button><button type="button" role="tab" aria-selected="false" data-tab="rfq" disabled><?= ui_icon('file', 'w-4 h-4') ?><span><?= e(t('التسعير')) ?></span> <b id="vd-rfq-n"></b></button></nav>
         <div data-pane="info">
         <form id="vd-f" class="vd-form" data-no-ajax>
           <input type="hidden" name="id">
@@ -613,7 +651,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
           <section class="vd-sec"><h4><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('الخدمات والمنتجات')) ?></h4>
           <div><p class="vd-lbl"><?= e(t('ماذا يوفّر من خدماتك ومنتجاتك؟')) ?></p>
             <div class="relative" id="vd-pk">
-              <div class="vd-pk-box" id="vd-pk-box" tabindex="0"><span id="vd-pick" class="vd-pk-sel"></span><span class="vd-pk-ph"><?= e(t('اختر الخدمات والمنتجات…')) ?></span><?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 shrink-0') ?></div>
+              <div class="vd-pk-box" id="vd-pk-box" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false" aria-label="<?= e(t('اختر الخدمات والمنتجات…')) ?>"><span id="vd-pick" class="vd-pk-sel"></span><span class="vd-pk-ph"><?= e(t('اختر الخدمات والمنتجات…')) ?></span><?= ui_icon('chevron-down', 'w-4 h-4 text-ink-400 shrink-0') ?></div>
               <div id="vd-pk-pop" class="vd-ms-pop hidden !w-full">
                 <label class="vd-ms-q"><?= ui_icon('search', 'w-4 h-4') ?><input id="vd-svc-new" type="search" placeholder="<?= e(t('ابحث، أو اكتب خدمة جديدة واضغط Enter…')) ?>" dir="auto"></label>
                 <div class="vd-ms-list" id="vd-pk-list"></div>
@@ -622,12 +660,12 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
           <section class="vd-sec"><h4><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('التقييم والملاحظات')) ?></h4>
           <div class="grid sm:grid-cols-2 gap-3 items-start">
             <div><p class="vd-lbl"><?= e(t('الحالة')) ?></p><div class="vd-seg"><?php foreach ($stl as $k => $x): ?><label><input type="radio" name="status" value="<?= e($k) ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($x[0]) ?></span></label><?php endforeach; ?></div></div>
-            <div><p class="vd-lbl"><?= e(t('التقييم')) ?></p><div class="vd-stars" id="vd-stars"><?php for ($i = 1; $i <= 5; $i++): ?><button type="button" data-r="<?= $i ?>">★</button><?php endfor; ?><input type="hidden" name="rating" value="0"></div></div>
+            <div><p class="vd-lbl"><?= e(t('التقييم')) ?></p><div class="vd-stars" id="vd-stars"><?php for ($i = 1; $i <= 5; $i++): ?><button type="button" data-r="<?= $i ?>" aria-label="<?= e(t('التقييم %s من 5', $i)) ?>" aria-pressed="false">★</button><?php endfor; ?><input type="hidden" name="rating" value="0"></div></div>
           </div>
           <label class="pr-fl block w-full"><textarea name="notes" rows="3" class="w-full" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
           </section>
           <p class="vd-meta" id="vd-meta"></p>
-          <div class="vd-foot"><button class="btn-primary" title="Ctrl+S"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><span class="vd-dirty" id="vd-dirty" hidden><?= e(t('تغييرات غير محفوظة')) ?></span><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف الشركة')) ?></button></div>
+          <div class="vd-foot"><button class="btn-primary" title="Ctrl+S"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><span class="vd-dirty" id="vd-dirty" role="status" hidden><?= e(t('تغييرات غير محفوظة')) ?></span><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف الشركة')) ?></button></div>
         </form>
 
         </div>
@@ -644,7 +682,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
               <input name="country" class="input !mt-0 text-sm sm:col-span-2" placeholder="<?= e(t('الدولة')) ?>" dir="auto">
               <div class="sm:col-span-2 flex flex-wrap items-center gap-3"><span class="text-xs font-bold text-ink-600"><?= e(t('الحالة')) ?></span>
                 <div class="vd-dst"><?php foreach (['active' => t('نتعامل معه'), 'potential' => t('محتمل'), 'paused' => t('متوقف')] as $k => $lb): ?><label><input type="radio" name="status" value="<?= $k ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($lb) ?></span></label><?php endforeach; ?></div>
-                <span class="text-xs font-bold text-ink-600 ms-auto"><?= e(t('التقييم')) ?></span><div class="vd-drt"><?php for ($i = 5; $i >= 1; $i--): ?><input type="radio" name="rating" value="<?= $i ?>" id="vdr<?= $i ?>"><label for="vdr<?= $i ?>">★</label><?php endfor; ?></div></div>
+                <span class="text-xs font-bold text-ink-600 ms-auto"><?= e(t('التقييم')) ?></span><div class="vd-drt"><?php for ($i = 5; $i >= 1; $i--): ?><input type="radio" name="rating" value="<?= $i ?>" id="vdr<?= $i ?>"><label for="vdr<?= $i ?>" aria-label="<?= e(t('التقييم %s من 5', $i)) ?>">★</label><?php endfor; ?></div></div>
               <textarea name="notes" rows="2" class="input !mt-0 text-sm sm:col-span-2" dir="auto" placeholder="<?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?>"></textarea>
               <button class="btn-primary sm:col-span-2 !py-2 text-sm"><?= e(t('حفظ الموزّع')) ?></button></form></details>
           <div id="vd-dist" class="space-y-3 mt-4"></div>
@@ -660,7 +698,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
           'done' => t('تم حفظ التغييرات'), 'doneSub' => t('حدّث الصفحة لترى الجديد.'), 'added' => t('المضاف'), 'edited' => t('المعدَّل'), 'reload' => t('تحديث الصفحة'), 'stale' => t('تغيّرت البيانات في النظام منذ المعاينة. راجع المعاينة الجديدة ثم احفظ.'),
           'rejHint' => t('هذه الصفوف لن تُحفظ. أصلحها في الملف ثم ارفعه مرة أخرى.'), 'rejRest' => t('بقية التغييرات تُحفظ الآن بلا مشكلة.'), 'vend' => t('المورد'), 'dist' => t('الموزّع'), 'empty' => t('فارغ'), 'file' => t('الملف')],
         'L' => ['rq' => ['none' => t('لم يُرسَل لهذه الشركة أي طلب تسعير بعد.'), 'noneSub' => t('أرسل لها أول طلب من زر «تسعير RFQ»، وسيظهر هنا ردّها وسعرها.'), 'send' => t('أرسل طلب تسعير'), 'sent' => t('طلبات وصلتها'), 'replied' => t('ردّت'), 'rate' => t('نسبة الرد'), 'won' => t('رُسّي عليها'), 'last' => t('آخر طلب'), 'wait' => t('بانتظار الرد'), 'declined' => t('اعتذرت'), 'failed' => t('تعذّر الإرسال'), 'award' => t('رُسّي عليها 🏆'), 'lead' => t('مدة التوريد'), 'open' => t('افتح في التسعيرات السابقة'), 'items' => t('%s بنود'), 'item1' => t('بند واحد'), 'all' => t('كل تسعيراتها')],
-        'new' => t('مورد جديد'), 'saved' => t('تم الحفظ ✓'), 'err' => t('حدثت مشكلة.'), 'confirmRm' => t('حذف هذا المورد وكل أشخاصه؟'), 'confirmRmN' => t('حذف %s مورد؟'),
+        'new' => t('مورد جديد'), 'saved' => t('تم الحفظ ✓'), 'err' => t('حدثت مشكلة.'), 'net' => t('تعذّر الاتصال بالخادم. لم يُحفظ شيء، أعد المحاولة.'), 'unsavedQ' => t('لديك تغييرات غير محفوظة في بيانات الشركة. هل تغلق دون حفظها؟'), 'leave' => t('أغلق دون حفظ'), 'copied' => t('نُسخ'), 'rmSvc' => t('إزالة %s'), 'denied' => t('لم تُحذف %s شركة أضافها غيرك.'), 'sep' => lang() === 'en' ? ', ' : '، ', 'confirmRm' => t('حذف هذا المورد وكل أشخاصه؟'), 'confirmRmN' => t('حذف الشركات المحددة (%s) وكل أشخاصها؟'),
           'noPpl' => t('لا يوجد أشخاص بعد. أضف أول شخص للتواصل.'), 'confirmP' => t('حذف هذا الشخص؟'), 'edit' => t('تعديل'), 'del' => t('حذف'), 'saveFirst' => t('احفظ المورد أولًا، ثم أضف أشخاصه.'), 'st' => ['active' => t('نتعامل معه'), 'potential' => t('محتمل'), 'paused' => t('متوقف')], 'psum' => t('%1$s شخص · %2$s برقم جوال · %3$s بإيميل'), 'copy' => t('نسخ'), 'addedOn' => t('أُضيفت في %s'), 'noVend' => t('لا توجد شركات يوزّع لها بعد.'), 'addAsV' => t('أضف «%s» كمورد جديد'), 'addAsVS' => t('تُنشأ الشركة وتُربط فورًا، ثم تكمل بياناتها من نافذتها'), 'unlinkT' => t('يزيل الربط بين الشركتين فقط، وتبقى كل شركة محفوظة'), 'viaNone' => t('لم تُحدَّد خدمات لمورديه بعد.'), 'unsaved' => t('لديك تغييرات غير محفوظة. الانتقال دون حفظ؟'), 'both' => t('مورد وموزّع'), 'dmDist' => t('موزعوه'), 'dmOf' => t('يوزّع لـ'), 'linkBtn' => t('ربط'), 'addAs' => t('أضف «%s» كموزّع جديد'), 'addAsS' => t('تفتح خانات الموزّع لتكمل بياناته'), 'noCt' => t('لا توجد بيانات تواصل'), 'pplW' => t('شخص'), 'pFind' => t('ابحث في الأشخاص…'), 'cancel' => t('إلغاء'), 'kpD' => t('موزّع'), 'delD' => t('حذف الموزّع'), 'kpV' => t('مورد'), 'kpVend' => t('%s مورد'), 'kpDist' => t('%s موزّع'), 'kpPpl' => t('%s شخص'), 'via' => t('يوفّر عبر مورديه'), 'site' => t('الموقع'), 'ppl0' => t('دون أشخاص'), 'apShow' => t('عرض أهم الأشخاص في الشركة'), 'unlink' => t('فك الربط'), 'confirmUn' => t('فك ربط هذا الموزّع من المورد؟ يبقى الموزّع وأشخاصه محفوظين.'), 'confirmDd' => t('حذف هذا الموزّع نهائيًّا من كل الموردين وأشخاصه؟'), 'shared' => t('موزّع لـ %s موردين'), 'ofT' => t('يوزّع لهؤلاء الموردين'), 'vendorsTab' => t('الموردون'), 'distTab' => t('الموزعون'), 'linkV' => t('أضف موردًا موجودًا أو جديدًا: اكتب الاسم أو الدومين…'), 'linkD' => t('أضف موزّعًا موجودًا أو جديدًا: اكتب الاسم أو الدومين…'), 'noRes' => t('لا نتائج'), 'kind' => $kind ? 'dist' : 'vendor', 'noDist' => t('لا يوجد موزّعون بعد.'), 'addP' => t('+ أضف شخصًا'), 'pName' => t('الاسم (اختياري)'), 'pTitle' => t('المسمى الوظيفي'), 'pEmail' => t('الإيميل'), 'pPhone' => t('رقم الجوال أو واتساب'), 'pHint' => t('يكفي الإيميل أو الرقم.'), 'pSave' => t('حفظ الشخص'), 'confirmD' => t('حذف هذا الموزّع وأشخاصه؟'), 'apT' => t('أهم الأشخاص في الشركة'), 'apMore' => t('عرض 5 آخرين'), 'noApollo' => t('اربط Apollo من التكاملات لعرض أهم الأشخاص في الشركة.'), 'noDomain' => t('أضف دومين الشركة لعرض أهم الأشخاص فيها.'), 'nobody' => t('لم يجد Apollo أشخاصًا آخرين.'), 'reveal' => t('اكشف البيانات'), 'busy' => t('جارٍ الكشف…'), 'revealed' => t('تم كشف البيانات وإضافة الشخص ✓'), 'hasPhone' => t('فيه رقم'), 'hasEmail' => t('فيه إيميل'), 'people' => t('الأشخاص'), 'call' => t('اتصال'),
           'csv' => [t('الشركة'), t('الموقع'), t('الخدمات والمنتجات'), t('المكان'), t('الأشخاص'), t('الحالة')]]], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script>Object.assign(window.VD.R, <?= json_encode(['استلام عرض السعر' => t('استلام عرض السعر'), 'أسعار البنود' => t('أسعار البنود'), 'قرأنا من الملف' => t('قرأنا من الملف'), 'اعتمد' => t('اعتمد'), 'تجاهل' => t('تجاهل'), 'سعر الوحدة' => t('سعر الوحدة'), 'ملاحظة' => t('ملاحظة'), 'الإجمالي' => t('الإجمالي'), 'صلاحية العرض' => t('صلاحية العرض'), 'إجمالي العرض' => t('إجمالي العرض'), 'حفظ الأسعار' => t('حفظ الأسعار'), 'يُرفع الملف…' => t('يُرفع الملف…'), 'استُلم العرض' => t('استُلم العرض'), 'استُلم العرض. لم نستطع قراءة نصه، فأدخل الأسعار يدويًّا.' => t('استُلم العرض. لم نستطع قراءة نصه، فأدخل الأسعار يدويًّا.'), 'مقارنة أسعار البنود' => t('مقارنة أسعار البنود'), 'أقل سعر لكل بند مظلَّل. الإجمالي = سعر الوحدة × الكمية.' => t('أقل سعر لكل بند مظلَّل. الإجمالي = سعر الوحدة × الكمية.'), 'عملات العروض مختلفة، فلا نظلّل الأقل.' => t('عملات العروض مختلفة، فلا نظلّل الأقل.'), 'هل تحذف ملف العرض هذا؟' => t('هل تحذف ملف العرض هذا؟'), 'حُذف الملف' => t('حُذف الملف'), 'احذف' => t('احذف'), 'إلغاء' => t('إلغاء'), 'حذف' => t('حذف'), 'مدة التوريد' => t('مدة التوريد'), 'البند' => t('البند'), 'الكمية' => t('الكمية'), 'حُفظ' => t('حُفظ'), 'تعذّر الحفظ' => t('تعذّر الحفظ'), 'رد بالبريد' => t('رد بالبريد'), 'الرد بلا نص.' => t('الرد بلا نص.'), 'قرأنا من رد المورد' => t('قرأنا من رد المورد'), 'يُفحص البريد…' => t('يُفحص البريد…'), 'وصلت ردود جديدة' => t('وصلت ردود جديدة'), 'لا ردود جديدة في البريد' => t('لا ردود جديدة في البريد'), 'تعذّر فحص البريد' => t('تعذّر فحص البريد'), 'أُرسل هذا الطلب قبل تفعيل سحب الردود، فارفع عروضه يدويًّا.' => t('أُرسل هذا الطلب قبل تفعيل سحب الردود، فارفع عروضه يدويًّا.'), 'تُسحب ردود الموردين تلقائيًّا كل ساعة من' => t('تُسحب ردود الموردين تلقائيًّا كل ساعة من'), 'آخر فحص' => t('آخر فحص'), 'افحص البريد الآن' => t('افحص البريد الآن'), '__big' => t('تعذّر رفع الملف. الحد الأقصى لحجمه %s ميجابايت.', vendors_q_max_mb())], JSON_UNESCAPED_UNICODE) ?>); window.VD.maxUp = <?= vendors_q_max_mb() ?>;</script>
@@ -668,4 +706,4 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
     <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>
     <?php
-}, ['actions' => ($canEdit ? '<button type="button" class="btn-ghost" id="vd-xl-btn">' . ui_icon('grid', 'w-4 h-4') . '<span>' . e(t('تصدير واستيراد')) . '</span></button>' : '') . '<button type="button" class="btn-ghost" id="vd-rfqh-btn">' . ui_icon('clock', 'w-4 h-4') . e(t('التسعيرات السابقة')) . '</button><button type="button" class="btn-primary" id="vd-rfq-btn">' . ui_icon('file', 'w-4 h-4') . e(t('تسعير RFQ')) . '</button>']);
+}, ['actions' => ($canManage ? '<button type="button" class="btn-ghost" id="vd-xl-btn">' . ui_icon('grid', 'w-4 h-4') . '<span>' . e(t('تصدير واستيراد')) . '</span></button>' : '') . '<button type="button" class="btn-ghost" id="vd-rfqh-btn">' . ui_icon('clock', 'w-4 h-4') . e(t('التسعيرات السابقة')) . '</button><button type="button" class="btn-primary" id="vd-rfq-btn">' . ui_icon('file', 'w-4 h-4') . e(t('تسعير RFQ')) . '</button>']);

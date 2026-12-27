@@ -225,9 +225,13 @@ function tg_people(array $co, int $page = 1): array
 /** $nums = true: مفاتيح الصفوف هي أرقامها في Excel (لذكر رقم الصف في رسائل الخطأ) */
 function xlsx_sheets(string $path, int $max = 5000, bool $nums = false): array
 {
-    $z = new ZipArchive(); if ($z->open($path) !== true) throw new RuntimeException(t('الملف ده مش Excel (.xlsx).'));
+    $z = new ZipArchive(); if (!@filesize($path) || $z->open($path) !== true) throw new RuntimeException(t('الملف ده مش Excel (.xlsx).'));
     $shared = [];
-    if (($ss = $z->getFromName('xl/sharedStrings.xml')) !== false && preg_match_all('#<si>(.*?)</si>#s', $ss, $m)) {
+    // حماية الذاكرة: مجموع ما سيُفك من الملف، لا كل ورقة وحدها (ملف صغير مضغوط قد يصبح جيجابايتات)
+    $sum = 0; for ($zi = 0; $zi < min(2000, $z->numFiles); $zi++) { $zs = $z->statIndex($zi); if ($zs && preg_match('~^xl/.*\.(xml|rels)$~i', (string)$zs['name'])) $sum += (int)$zs['size']; }
+    if ($sum > 60 * 1048576) { $z->close(); throw new RuntimeException(t('الملف كبير جدًا. قسّمه إلى ملفات أصغر.')); }
+    // <si/> الفارغة تُعدّ أيضًا، وإلا انزاحت كل النصوص بعدها إلى خانات غير خاناتها
+    if (($ss = $z->getFromName('xl/sharedStrings.xml')) !== false && preg_match_all('#<si\b[^>]*?(?:/>|>(.*?)</si>)#s', $ss, $m)) {
         foreach ($m[1] as $si) { preg_match_all('#<t[^>]*>(.*?)</t>#s', $si, $tt); $shared[] = html_entity_decode(implode('', $tt[1]), ENT_QUOTES | ENT_XML1, 'UTF-8'); }
     }
     $list = []; $wb = $z->getFromName('xl/workbook.xml'); $rel = (string)$z->getFromName('xl/_rels/workbook.xml.rels');
@@ -251,7 +255,9 @@ function xlsx_sheets(string $path, int $max = 5000, bool $nums = false): array
                 if (preg_match('/r="([A-Z]+\d+)"/', $c[1], $ref)) $i = $col($ref[1]);
                 $in = $c[2] ?? ''; $v = '';
                 if (preg_match('#<v>(.*?)</v>#s', $in, $vm)) $v = $vm[1]; elseif (preg_match_all('#<t[^>]*>(.*?)</t>#s', $in, $tm)) $v = implode('', $tm[1]);
-                if (strpos($c[1], 't="s"') !== false) $v = $shared[(int)$v] ?? '';
+                if ($i > 16383) break; // آخر عمود في Excel؛ مرجع أبعد منه ملف مصنوع يستهلك الذاكرة
+                if (strpos($c[1], 't="e"') !== false) $v = ''; // خطأ صيغة (#REF! أو #N/A) ليس قيمة
+                elseif (strpos($c[1], 't="s"') !== false) $v = $shared[(int)$v] ?? '';
                 else { $v = html_entity_decode($v, ENT_QUOTES | ENT_XML1, 'UTF-8'); if (is_numeric($v) && stripos($v, 'e') !== false) $v = number_format((float)$v, 0, '.', ''); elseif (preg_match('/^\d+\.0+$/', $v)) $v = preg_replace('/\.0+$/', '', $v); }
                 $vals[$i] = trim((string)$v); $i++;
             }

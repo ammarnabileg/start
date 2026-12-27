@@ -19,6 +19,10 @@ function ca_pending(int $cid): bool { $r = json_decode((string)setting('ca_run_'
 /** يبدأ قراءة الإعلانات الشغالة (من غير ما يستنى) */
 function ca_start(array $c): bool
 {
+    return (bool)comp_locked('ca', (int)$c['id'], function () use ($c) { comp_fresh('ca_run_' . (int)$c['id']); return ca_pending((int)$c['id']) ? true : ca_start_run($c); }, true);
+}
+function ca_start_run(array $c): bool
+{
     if (defined('DEMO_MODE') && DEMO_MODE) { demo_comp_fill($c); return false; } // الديمو: بيانات اصطناعية فورًا
     $pg = ca_page($c); if (!$pg || !function_exists('cs_on') || !cs_on()) return false;
     $r = tnd_apify_req('POST', '/v2/acts/' . rawurlencode(ca_actor()) . '/runs?memory=1024', ['startUrls' => [['url' => $pg]], 'resultsLimit' => 150, 'activeStatus' => 'active', 'isDetailsPerAd' => false]);
@@ -30,12 +34,16 @@ function ca_start(array $c): bool
 /** يجمع النتيجة لو خلصت. true = خلصت (نجحت أو فشلت) */
 function ca_collect(array $c): bool
 {
+    return (bool)comp_locked('cag', (int)$c['id'], function () use ($c) { comp_fresh('ca_run_' . (int)$c['id']); return ca_collect_run($c); }, false);
+}
+function ca_collect_run(array $c): bool
+{
     $key = 'ca_run_' . (int)$c['id']; $run = json_decode((string)setting($key, ''), true); if (empty($run['id'])) return true;
     $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($run['id'])); $st = (string)($r['data']['status'] ?? '');
     if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return false;
-    save_setting($key, '');
-    if ($st !== 'SUCCEEDED') { save_setting('ca_err_' . (int)$c['id'], t('تعذّرت قراءة مكتبة الإعلانات (%s)', $st ?: '?')); return true; }
+    if ($st !== 'SUCCEEDED') { save_setting($key, ''); save_setting('ca_err_' . (int)$c['id'], t('تعذّرت قراءة مكتبة الإعلانات (%s)', $st ?: '?')); return true; }
     $items = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=300');
+    save_setting($key, ''); // بعد وصول النتيجة لا قبلها: انقطاع التنزيل كان يضيّع قراءة مدفوعة
     ca_store($c, $items); save_setting('ca_err_' . (int)$c['id'], '');
     return true;
 }
@@ -144,7 +152,7 @@ function ca_fetch_page(string $url): array
 
 /** تحديث يدوي */
 function ca_refresh(array $c): bool { if (ca_pending((int)$c['id'])) return true; return ca_start($c); }
-function ca_poll(array $c): bool { if (!ca_pending((int)$c['id'])) return false; try { return !ca_collect($c); } catch (Throwable $e) { save_setting('ca_run_' . (int)$c['id'], ''); return false; } }
+function ca_poll(array $c): bool { if (!ca_pending((int)$c['id'])) return false; try { return !ca_collect($c); } catch (Throwable $e) { return true; } }
 
 /** التشغيل الدوري: يجمع اللي خلص، ويبدأ المنافسين اللي عدّى عليهم يوم (لحد $max) */
 function ca_tick(int $max = 3): int

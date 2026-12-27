@@ -106,8 +106,9 @@ function tnl_queue(int $max = 400): array
 /** حد الساعة لكل شركة في طلبات الترجمة من الصفحة */
 function tnl_quota(): bool
 {
-    $k = 'tnl_rate_' . (int)ws('id'); $r = json_decode((string)setting($k, ''), true); $hr = gmdate('YmdH'); $n = is_array($r) && ($r[0] ?? '') === $hr ? (int)$r[1] : 0;
-    if ($n >= 150) return false; save_setting($k, json_encode([$hr, $n + 1])); return true;
+    $hr = gmdate('YmdH'); $ok = false;
+    setting_json_edit('tnl_rate_' . (int)ws('id'), function (array $r) use ($hr, &$ok) { $n = ($r[0] ?? '') === $hr ? (int)$r[1] : 0; $ok = $n < 150; return [$hr, $n + ($ok ? 1 : 0)]; });
+    return $ok;
 }
 
 /** بطاقات ظاهرة لم تُترجم بعد: الصفحة ترسل أرقام المنافسات فقط، والنصوص تُقرأ من القاعدة. [id => [العنوان, الجهة, الفرع, المنطقة, النشاط, النوع]] */

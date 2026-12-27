@@ -211,7 +211,7 @@ function tb_rows(int $tid): array
 function tb_view(array $t, bool $live = true): array
 {
     tb_db(); $closed = $t['deadline'] && strtotime((string)$t['deadline']) < time(); $src = (string)$t['src']; $can = in_array($src, ['etimad', 'bahrain'], true);
-    $off = false; if ($live && !(defined('DEMO_MODE') && DEMO_MODE) && tb_due($t)) { try { $off = tb_etimad($t) === -1; } catch (Throwable $e) { $off = true; } $s = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $s->execute([(int)$t['id']]); $t = $s->fetch(PDO::FETCH_ASSOC) ?: $t; }
+    $off = false; if ($live && !(defined('DEMO_MODE') && DEMO_MODE) && tb_due($t)) { if (ai_lock('tb', (int)$t['id'])) { try { $off = tb_etimad($t) === -1; } catch (Throwable $e) { $off = true; } finally { ai_unlock('tb', (int)$t['id']); } } $s = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $s->execute([(int)$t['id']]); $t = $s->fetch(PDO::FETCH_ASSOC) ?: $t; }
     $rows = tb_rows((int)$t['id']); $st = (int)($t['bids_st'] ?? 0);
     if (!$rows) {
         if ($off) return ['st' => $st, 'note' => t('تعذّر جلب نتيجة هذه المنافسة من اعتماد الآن. أعد فتحها بعد قليل.')];
@@ -249,7 +249,7 @@ function tb_history(array $keys, int $not = 0): array
 /** مشاركات شركة واحدة: أحدث المنافسات التي ظهرت فيها */
 function tb_company(string $key, int $limit = 12): array
 {
-    tb_db(); $st = db()->prepare('SELECT t.id, t.name, t.agency, t.deadline, t.src, MIN(b.amount) amount, MAX(b.awarded) awarded, MAX(b.win) win, MAX(b.cur) cur, MAX(b.company) company FROM tender_bids b JOIN tenders t ON t.id = b.tender_id WHERE b.ckey = ? GROUP BY t.id ORDER BY t.deadline DESC LIMIT ' . max(1, min(50, $limit)));
+    tb_db(); $st = db()->prepare('SELECT t.id, t.name, t.agency, t.deadline, t.src, COALESCE(MIN(IF(b.win = 1, b.amount, NULL)), MIN(b.amount)) amount, MAX(b.awarded) awarded, MAX(b.win) win, SUBSTRING_INDEX(GROUP_CONCAT(b.cur ORDER BY b.win DESC, b.amount), ",", 1) cur, MAX(b.company) company FROM tender_bids b JOIN tenders t ON t.id = b.tender_id WHERE b.ckey = ? GROUP BY t.id ORDER BY t.deadline DESC LIMIT ' . max(1, min(50, $limit)));
     $st->execute([$key]); return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
