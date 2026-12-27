@@ -48,6 +48,8 @@ try {
             $k = (int)ai_as_workspace($wid, function () use ($wid) { $z = zernio_or_null(); return ($z && acr_all($wid)) ? acr_tick($wid, $z) : 0; });
             if ($k) $line .= ' ai_rules+' . $k;
         } catch (Throwable $t) { $line .= ' ai_rules=error'; }
+        // سلة الوسائط: مسح نهائي بعد 30 يومًا حتى لو لم تُفتح صفحة الوسائط
+        try { $k = function_exists('media_purge_old') ? media_purge_old($wid) : 0; if ($k) $line .= ' media_purged+' . $k; } catch (Throwable $t) { $line .= ' media_purge=error'; }
         // leads الإعلانات ← الـ Leads الموحدة (قراءة بس، بيقف عند اللي اتسحب قبل كده)
         try {
             $n = (int)ai_as_workspace($wid, function () {
