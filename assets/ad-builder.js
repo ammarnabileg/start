@@ -11,8 +11,11 @@ window.abAmt = function (s) {
   var S = A.s, C = A.caps, D = A.data, locked = !(A.state === 'draft' || A.state === 'failed') || !!(A.progress && A.progress.inflight != null);
   /** أُنشئ على المنصة بالفعل؟ (إطلاق توقف في منتصفه: الباقي فقط يُصحَّح) */
   var part = function () { return ((A.progress || {}).done || []).length > 0; };
+  /** هل تُرسل إعلانات المجموعة دفعة واحدة؟ مطابقة لـ ab_bulk في الخادم */
+  function bulk(st) { var g = D.campaign.goal; if (C.multiAds !== 'creatives') return false; if (g === 'messages') return true; if (g === 'lead_generation' || g === 'page_likes') return false;
+    return !(st.ads || []).some(function (a) { return a.format === 'carousel' || a.leadGenFormId || (a.headlines || []).some(Boolean) || (a.bodies || []).some(Boolean); }); }
   function made(t, si, ai) { var d = (A.progress || {}).done || [], i = C.campaignsEndpoint ? 1 : 0, hit = false; if (!d.length) return false; if (t === 'campaign') return true;
-    D.adSets.forEach(function (st, s) { if (C.multiAds === 'creatives') { if (s === si) hit = d.indexOf(i) >= 0; i++; return; } st.ads.forEach(function (x, a) { if (C.multiAds === 'none' && a > 0) return; if (s === si && a === (t === 'ad' ? ai : 0)) hit = d.indexOf(i) >= 0; i++; }); }); return hit; }
+    D.adSets.forEach(function (st, s) { if (bulk(st)) { if (s === si) hit = d.indexOf(i) >= 0; i++; return; } st.ads.forEach(function (x, a) { if (C.multiAds === 'none' && a > 0) return; if (s === si && a === (t === 'ad' ? ai : 0)) hit = d.indexOf(i) >= 0; i++; }); }); return hit; }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var fmt = function (s) { var a = [].slice.call(arguments, 1); return String(s || '').replace(/%s/g, function () { return a.length ? a.shift() : ''; }); };
   var uid = function (p) { return p + Math.random().toString(16).slice(2, 8); };
@@ -48,6 +51,9 @@ window.abAmt = function (s) {
 
   var EU = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' ');
   function eu(t) { return (t.countries || []).concat((t.regions || []).concat(t.cities || [], t.pins || []).map(function (g) { return g.cc; })).some(function (c) { return EU.indexOf(c) >= 0; }); }
+  /** بصمة المجموعة: الجمهور، ومعه الإعلانات إن طُلب. مثل ab_set_key في الخادم */
+  function twin(st, ads) { var t = st.targeting || {}, o = {}; Object.keys(t).sort().forEach(function (k) { var v = t[k]; if (Array.isArray(v)) { if (!v.length) return; v = v.map(function (x) { return x && typeof x === 'object' ? (x.id || x.key || x.lat + ',' + x.lng) + '|' + (x.radius || '') : String(x); }).sort(); } else if (v === '' || v == null || v === false) return; else v = String(v); o[k] = v; });
+    return JSON.stringify([o, ads ? (st.ads || []).map(function (a) { return JSON.stringify(Object.keys(a).sort().filter(function (k) { return ['id', 'name', 'art', 'angle'].indexOf(k) < 0; }).map(function (k) { return [k, a[k]]; })); }).sort() : 0]); }
   function norm(v) { return String(v).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه'); }
   // ---- الفحص (قواعد ثابتة + قدرات المنصة)
   function issues() {
@@ -63,11 +69,13 @@ window.abAmt = function (s) {
     if (c.bidStrategy === 'LOWEST_COST_WITH_MIN_ROAS' && !(+c.roasFloor > 0)) add('err', S.iRoas, 'campaign');
     if (c.goal === 'conversions' && !c.pixelId) add('err', S.iPixel, 'campaign'); else if (c.goal === 'conversions' && D.platform === 'meta' && !c.event) add('err', S.iEvent, 'campaign');
     if (c.goal === 'app_promotion' && !(c.appId && /^https:\/\/./.test(c.appUrl || ''))) add('err', S.iApp, 'campaign');
+    if (c.goal === 'messages') { if (!S.dests[c.dest]) add('err', S.iDest, 'campaign'); if (c.dest === 'whatsapp' && String(c.waNumber || '').trim() && !/^(\+|00)[1-9]\d{7,14}$/.test(String(c.waNumber).replace(/[٠-٩]/g, function (x) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(x); }).replace(/[\s().-]/g, ''))) add('err', S.iWaNum, 'campaign'); if (!String(c.greet || '').trim() !== !String(c.prefill || '').trim()) add('err', S.iGreet, 'campaign'); }
     if (!D.adSets.length) add('err', S.iNoSets, 'campaign');
     D.adSets.forEach(function (st, si) {
       var tg = st.targeting;
       if (!cbo) bud(st.budget, S.iSetBudget, 'adset', si);
       if (!(tg.countries || []).length && !(tg.regions || []).length && !(tg.cities || []).length && !(C.targeting.pins && (tg.pins || []).length)) add('err', S.iGeo, 'adset', si);
+      if (C.targeting.pins && (tg.pins || []).some(function (x) { return !x.cc; })) add('err', S.iPinCc, 'adset', si);
       if (+tg.ageMin > +tg.ageMax) add('err', S.iAges, 'adset', si); if (tg.advantage && C.targeting.advantage && (+tg.ageMin < 18 || +tg.ageMin > 25 || +tg.ageMax < 65)) add('err', S.iAdv, 'adset', si);
       if ((C.targeting.placements || []).length && tg.placementsMode === 'manual' && !(tg.placements || []).length) add('err', S.iPlace, 'adset', si); if (D.platform === 'meta' && eu(tg) && !String(c.beneficiary || '').trim()) add('err', S.iEu, 'campaign');
       if (+tg.ageMax - +tg.ageMin < 5) add('warn', S.iNarrowAge, 'adset', si);
@@ -81,17 +89,16 @@ window.abAmt = function (s) {
         if (ad.format === 'image' && !/^https:\/\//.test(ad.imageUrl || '')) add('err', S.iImg, 'ad', si, ai);
         if (ad.format === 'video' && !/^https:\/\//.test(ad.videoUrl || '')) add('err', S.iVid, 'ad', si, ai);
         if (ad.format === 'carousel' && (ad.cards || []).length < 2) add('err', S.iCards, 'ad', si, ai); else if (ad.format === 'carousel' && ad.cards.some(function (k) { return !/^https:\/\//.test(k.imageUrl || '') || (k.linkUrl && !/^https:\/\//.test(k.linkUrl)); })) add('err', S.iCardMedia, 'ad', si, ai);
-        var needLink = ['lead_generation', 'page_visits'].indexOf(c.goal) < 0 && ['WHATSAPP_MESSAGE', 'MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW', 'LIKE_PAGE'].indexOf(ad.cta) < 0 && !ad.leadGenFormId;
-        if ((needLink || ad.linkUrl) && !/^https:\/\//.test(ad.linkUrl || '')) add('err', S.iLink, 'ad', si, ai);
+        var bare = ['page_likes', 'messages'].indexOf(c.goal) >= 0; if (c.goal !== 'page_likes' && D.platform !== 'tiktok' && ad.format !== 'carousel' && !String(ad.headline || '').trim()) add('err', S.iHead, 'ad', si, ai);
+        var needLink = !bare && ['lead_generation', 'page_visits'].indexOf(c.goal) < 0 && ['WHATSAPP_MESSAGE', 'MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW', 'LIKE_PAGE'].indexOf(ad.cta) < 0 && !ad.leadGenFormId;
+        if (!bare && (needLink || ad.linkUrl) && !/^https:\/\//.test(ad.linkUrl || '')) add('err', S.iLink, 'ad', si, ai);
         if (c.goal === 'lead_generation' && C.leadForm && !ad.leadGenFormId) add('err', S.iLeadForm, 'ad', si, ai);
-        if (ad.cta === 'WHATSAPP_MESSAGE' && !/^\+\d{8,15}$/.test(ad.whatsappPhoneNumber || '')) add('err', S.iWa, 'ad', si, ai);
         var rw = (S.riskWords || []).filter(function (w) { return norm(txt).indexOf(norm(w)) >= 0; })[0]; if (rw) add('warn', fmt(S.iRisk, rw), 'ad', si, ai);
       });
     });
     // تداخل الجماهير بين المجموعات (نفس الدول ونفس السن ومن غير اهتمامات مختلفة)
     for (var i = 0; i < D.adSets.length; i++) for (var j = i + 1; j < D.adSets.length; j++) {
-      var a = D.adSets[i].targeting, b = D.adSets[j].targeting, key = function (t) { return [t.countries.slice().sort().join(','), t.ageMin, t.ageMax, t.gender, (t.interests || []).map(function (x) { return x.id; }).sort().join(','), t.audienceId].join('|'); };
-      if (key(a) === key(b)) add('warn', fmt(S.iOverlap, setName(i), setName(j)), 'adset', j);
+      if (twin(D.adSets[i], 1) === twin(D.adSets[j], 1)) add('err', fmt(S.iTwin, setName(i), setName(j)), 'adset', j); else if (twin(D.adSets[i]) === twin(D.adSets[j])) add('warn', fmt(S.iOverlap, setName(i), setName(j)), 'adset', j);
     }
     // ---- مستشار الحملة: قواعد مبنية على توصيات المنصات ودراسات حالة B2B (مش أخطاء: مابتمنعش الإطلاق)
     var A2 = S.adv || {}, pf = D.platform, tip = function (key, t, s2, a2) { if (A2[key]) add('tip', A2[key], t, s2, a2); };
@@ -193,6 +200,7 @@ window.abAmt = function (s) {
     var ls = window.__abList || {}, px = ls.pixels, need = '';
     if (c.goal === 'conversions') { if (!px) loadList('pixels'); need = '<div class="grid gap-3 sm:grid-cols-2">' + (px && px.length ? field(S.pixel, '<select class="input" data-p="campaign.pixelId" data-seg="0"><option value="">' + esc(S.pixelNone) + '</option>' + (c.pixelId && !px.some(function (x) { return x.id === c.pixelId; }) ? '<option selected>' + esc(c.pixelId) + '</option>' : '') + px.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.pixelId ? ' selected' : '') + '>' + esc(x.name + ' · ' + x.id) + '</option>'; }).join('') + '</select>') : field(S.pixelId, inp('campaign.pixelId', c.pixelId, 'inputmode="numeric" dir="ltr" maxlength="60"'), px ? S.pixelEmpty : S.loadingL))
       + (D.platform === 'meta' ? field(S.event, selBox('campaign.event', c.event, [['', '-']].concat(Object.keys(S.events).map(function (k) { return [k, S.events[k]]; })))) : '') + '</div>'; }
+    if (c.goal === 'messages') need = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.dest, selBox('campaign.dest', c.dest, Object.keys(S.dests).map(function (k) { return [k, S.dests[k]]; }))) + (c.dest === 'whatsapp' ? field(S.waNum, inp('campaign.waNumber', c.waNumber, 'inputmode="tel" dir="ltr" maxlength="20" placeholder="+966501234567"'), S.waNumH) : '') + '</div><div class="grid gap-3 sm:grid-cols-2">' + field(S.greet, inp('campaign.greet', c.greet, 'maxlength="300" placeholder="' + esc(S.greetPh) + '"')) + field(S.prefill, inp('campaign.prefill', c.prefill, 'maxlength="300" placeholder="' + esc(S.prefillPh) + '"')) + '</div>';
     if (c.goal === 'app_promotion') need = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.appId, inp('campaign.appId', c.appId, 'dir="ltr" maxlength="60"')) + field(S.appUrl, inp('campaign.appUrl', c.appUrl, 'type="url" dir="ltr" placeholder="https://"')) + '</div>';
     if (D.platform === 'meta' && D.adSets.some(function (x) { return eu(x.targeting); })) special += field(S.beneficiary, inp('campaign.beneficiary', c.beneficiary, 'maxlength="200"'), S.beneficiaryH);
     goals += need;
@@ -203,7 +211,7 @@ window.abAmt = function (s) {
   function setEditor(si) {
     var st = D.adSets[si], tg = st.targeting, cbo = D.campaign.budgetLevel === 'campaign' && C.cbo, T = C.targeting, P = 'adSets.' + si;
     var head = card(S.adset, '<div class="grid gap-3 sm:grid-cols-2">' + field(S.setName, inp(P + '.name', st.name, 'maxlength="200" placeholder="' + esc(fmt(S.setN, si + 1)) + '"'))
-      + (cbo ? '<p class="text-xs text-ink-500 self-end">' + esc(S.usesCbo) + '</p>' : field(S.amount + ' (' + D.currency + ')', inp(P + '.budget.amount', st.budget.amount, 'type="text" inputmode="decimal" maxlength="20" dir="ltr"')) + field(S.budgetType, selBox(P + '.budget.type', st.budget.type, C.budgetTypes.map(function (t) { return [t, S[t]]; })))) + '</div>');
+      + (cbo ? '<p class="text-xs text-ink-500 self-end">' + esc(S.usesCbo) + '</p>' : field(S.amount + ' (' + D.currency + ')', inp(P + '.budget.amount', st.budget.amount, 'type="text" inputmode="decimal" maxlength="20" dir="ltr"')) + field(S.budgetType, selBox(P + '.budget.type', st.budget.type, C.budgetTypes.map(function (t) { return [t, S[t]]; })))) + '</div>' + (((C.opt || {})[D.campaign.goal] || []).length ? field(S.optL, selBox(P + '.optimizationGoal', st.optimizationGoal, [['', S.optDef]].concat(C.opt[D.campaign.goal].map(function (o) { return [o, S.opts[o]]; })))) : ''));
     // الأماكن
     var geo = '<div class="flex flex-wrap gap-1.5">' + Object.keys(GROUPS).map(function (g) { return '<button type="button" data-x="grp|' + si + '|' + g + '" class="rounded-full border border-dashed border-ink-300 text-xs px-2.5 py-1 hover:bg-ink-50">+ ' + esc(S.groups[g]) + '</button>'; }).join('') + '</div>'
       + '<div class="relative"><input class="input ab-cty" data-si="' + si + '" data-k="countries" placeholder="' + esc(S.searchCountry) + '" aria-label="' + esc(S.searchCountry) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>'
@@ -213,7 +221,7 @@ window.abAmt = function (s) {
       + '<div id="ab-map"></div>'
       + (T.excludeCountries ? '<details class="text-sm"><summary class="cursor-pointer text-ink-600">' + esc(S.exclude) + ' (' + tg.excludeCountries.length + ')</summary><div class="mt-2 space-y-2"><div class="relative"><input class="input ab-cty" data-si="' + si + '" data-k="excludeCountries" placeholder="' + esc(S.searchCountry) + '" aria-label="' + esc(S.searchCountry) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>' + chips(tg.excludeCountries.map(function (c) { return [flag(c) + ' ' + esc(cname(c))]; }), P + '.targeting.excludeCountries') + '</div></details>' : '');
     // الناس
-    var people = '<div class="grid gap-3 sm:grid-cols-3">' + field(S.ageMin, inp(P + '.targeting.ageMin', tg.ageMin, 'type="number" min="13" max="65"')) + field(S.ageMax, inp(P + '.targeting.ageMax', tg.ageMax, 'type="number" min="13" max="65"'))
+    var people = '<div class="grid gap-3 sm:grid-cols-3">' + field(S.ageMin, inp(P + '.targeting.ageMin', tg.ageMin, 'type="number" min="18" max="65"')) + field(S.ageMax, inp(P + '.targeting.ageMax', tg.ageMax, 'type="number" min="18" max="65"'))
       + field(S.gender, selBox(P + '.targeting.gender', tg.gender, [['all', S.gAll], ['male', S.gMale], ['female', S.gFemale]])) + '</div>'
       + (T.interests ? field(S.interests, '<div class="relative"><input class="input ab-int" data-si="' + si + '" data-dim="interest" placeholder="' + esc(S.searchInterest) + '" autocomplete="off"><div class="ab-dd hidden absolute z-30 inset-x-0 mt-1 card max-h-64 overflow-y-auto"></div></div>', S.interestHint) + chips(tg.interests.map(function (x) { return [esc(x.name) + (x.size ? ' <span class="opacity-60">' + big(x.size) + '</span>' : '')]; }), P + '.targeting.interests') : '')
 
@@ -254,8 +262,7 @@ window.abAmt = function (s) {
     };
     var copy = field(S.headline, inp(P + '.headline', ad.headline, 'maxlength="' + (C.maxHeadline || 255) + '"'), '')
       + field(S.body, '<textarea rows="4" class="input" data-ai="ad_copy,improve,shorten" data-p="' + P + '.body">' + esc(ad.body) + '</textarea>', S.bodyHint) + variants('headlines', S.moreHeadlines, C.maxHeadline) + variants('bodies', S.moreBodies);
-    var cta = '<div class="grid gap-3 sm:grid-cols-2">' + field(S.cta, selBox(P + '.cta', ad.cta, C.ctas.map(function (x) { return [x, S.ctas[x] || x]; }))) + field(S.linkUrl, inp(P + '.linkUrl', ad.linkUrl, 'type="url" dir="ltr" placeholder="https://"')) + '</div>' + (locked || D.adSets.reduce(function (n, x) { return n + x.ads.length; }, 0) < 2 ? '' : '<button type="button" class="text-xs font-semibold text-brand-700 underline min-h-[36px]" data-linkall="' + P + '">' + esc(S.linkAll) + '</button>')
-      + (ad.cta === 'WHATSAPP_MESSAGE' && C.whatsapp ? field(S.waNumber, inp(P + '.whatsappPhoneNumber', ad.whatsappPhoneNumber, 'dir="ltr" placeholder="+9665..."'), S.waHint) : '')
+    var bare = { messages: S.noCtaMsg, page_likes: S.noCtaLike }[D.campaign.goal], cta = bare ? '<p class="text-sm text-ink-600">' + esc(bare) + '</p>' : '<div class="grid gap-3 sm:grid-cols-2">' + field(S.cta, selBox(P + '.cta', ad.cta, C.ctas.map(function (x) { return [x, S.ctas[x] || x]; }))) + field(S.linkUrl, inp(P + '.linkUrl', ad.linkUrl, 'type="url" dir="ltr" placeholder="https://"')) + '</div>' + (locked || D.adSets.reduce(function (n, x) { return n + x.ads.length; }, 0) < 2 ? '' : '<button type="button" class="text-xs font-semibold text-brand-700 underline min-h-[36px]" data-linkall="' + P + '">' + esc(S.linkAll) + '</button>')
       + (C.leadForm && D.campaign.goal === 'lead_generation' ? leadField(P, ad) : '');
     return card(S.ad, '<div class="grid gap-3 sm:grid-cols-2">' + field(S.adName, inp(P + '.name', ad.name, 'maxlength="200" placeholder="' + esc(fmt(S.adN, ai + 1)) + '"')) + '<div><span class="label">' + esc(S.format) + '</span><div class="mt-1.5">' + fmts + '</div></div></div>')
       + card(S.media, media) + card(S.copy, copy) + card(S.ctaT, cta);
@@ -397,6 +404,6 @@ window.abAmt = function (s) {
   // ---- الجماهير المخصصة (قراءة بس)
   if (C.targeting.audience) fetch(A.url + '&ajax=audiences&id=' + A.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { window.__abAud = j.audiences || []; window.__abAudErr = j.error || ''; if (sel.t === 'adset') rerender(); }).catch(function () { window.__abAudErr = S.searchErr; if (sel.t === 'adset') rerender(); });
 
-  window.ABX = { D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked, askPlace: askPlace, addCountries: addCountries };
+  window.ABX = { bulk: bulk, D: D, A: A, S: S, C: C, save: save, rerender: rerender, issues: issues, sel: function () { return sel; }, go: function (t, s, a) { sel = { t: t, s: s || 0, a: a || 0 }; render(); }, esc: esc, fmt: fmt, money: money, clone: clone, uid: uid, newAd: newAd, spend: spend, span: span, cname: cname, flag: flag, locked: locked, askPlace: askPlace, addCountries: addCountries };
   render(); if (oldDates) { save(true); window.addEventListener('load', function () { if (window.fxToast) fxToast(S.oldDates, 'success'); }); }
 })();
