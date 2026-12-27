@@ -73,7 +73,7 @@ try {
     $st = db()->prepare("SELECT a.id, a.action, a.details, a.created_at, a.user_id, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $w ORDER BY a.id DESC LIMIT $per OFFSET " . (($pg - 1) * $per)); $st->execute($args); $rows = $st->fetchAll();
     if (!$mine) { $st = db()->prepare("SELECT DISTINCT u.id, u.name FROM activity_log a JOIN users u ON u.id = a.user_id WHERE $base ORDER BY u.name"); $st->execute($bArgs); $users = $st->fetchAll(); }
     // ملخص الفترة المختارة: كل ما أنشأ منشورًا، ومنه الرفع الجماعي والموافقات وإعادة النشر
-    $st = db()->prepare("SELECT a.action, a.details, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $base AND a.action IN ('post.create_pro','post.bulk_direct','post.bulk','post.approve','post.repost','post.copy_week','post.fill_gap','post.evergreen_run')" . ($F['d'] !== 'all' ? ' AND a.created_at >= NOW() - INTERVAL ' . (int)$F['d'] . ' DAY' : '') . ' ORDER BY a.id DESC LIMIT 20000'); $st->execute($bArgs);
+    $st = db()->prepare("SELECT a.action, a.details, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $base AND a.action IN ('post.create_pro','post.bulk_direct','post.bulk','post.approve','post.approved','post.repost','post.copy_week','post.fill_gap','post.evergreen_run')" . ($F['d'] !== 'all' ? ' AND a.created_at >= NOW() - INTERVAL ' . (int)$F['d'] . ' DAY' : '') . ' ORDER BY a.id DESC LIMIT 20000'); $st->execute($bArgs);
     while ($r = $st->fetch()) {
         $x = $parse((string)$r['action'], (string)$r['details']); $k = $x['x']; $m = $x['mode'];
         if (in_array($r['action'], ['post.bulk', 'post.bulk_direct'], true) && preg_match('/^(\d+)\/\d+/', (string)$r['details'], $mm)) { $k = (int)$mm[1]; if (!$k) continue; }
@@ -83,7 +83,15 @@ try {
     arsort($sum['by']);
 } catch (Throwable $e) { error_log('post_log: ' . $e->getMessage()); $dbErr = true; $pages = 1; }
 
-render(t('سجل النشر'), 'post_log', function () use ($rows, $users, $F, $labels, $modes, $kinds, $plats, $parse, $sum, $total, $pg, $pages, $dbErr, $mine) {
+// منشور حُذف بعد عمليته: رابطه يفتح صفحة خطأ
+$gone = [];
+if ($rows) { try {
+    $ids = []; foreach ($rows as $r) { $x = $parse((string)$r['action'], (string)$r['details']); if ($x['id'] !== '') $ids[$x['id']] = 1; }
+    if ($ids) { $ids = array_map('strval', array_keys($ids)); $st = db()->prepare("SELECT details FROM activity_log WHERE workspace_id = ? AND action = 'post.delete' AND details IN (" . implode(',', array_fill(0, count($ids), '?')) . ')'); $st->execute(array_merge([$wid], $ids)); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $g) $gone[(string)$g] = 1; }
+} catch (Throwable $e) { error_log('post_log gone: ' . $e->getMessage()); } }
+$may = function (string $p): bool { $pp = page_permission($p); return !$pp || can((string)$pp); };
+
+render(t('سجل النشر'), 'post_log', function () use ($gone, $may, $rows, $users, $F, $labels, $modes, $kinds, $plats, $parse, $sum, $total, $pg, $pages, $dbErr, $mine) {
     $tz = new DateTimeZone(site_timezone()); $today = (new DateTime('now', $tz))->format('Y-m-d'); $yest = (new DateTime('yesterday', $tz))->format('Y-m-d');
     $wd = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')];
     $n2 = function (int $n): string { return $n === 1 ? t('حساب واحد') : ($n === 2 ? t('حسابان') : ($n % 100 >= 3 && $n % 100 <= 10 ? t('%s حسابات', $n) : t('%s حسابًا', $n))); };
@@ -105,17 +113,22 @@ render(t('سجل النشر'), 'post_log', function () use ($rows, $users, $F, $
   </div>
 
   <form class="card p-3 mb-4 flex flex-wrap items-center gap-2 text-sm" id="pl-f" role="search"><input type="hidden" name="p" value="post_log"><?php if (is_embed()): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
-    <label class="mk-search !h-9 flex-1 min-w-[12rem]"><input type="search" name="q" maxlength="80" value="<?= e($F['q']) ?>" placeholder="<?= e(t('ابحث في نص المنشورات…')) ?>" aria-label="<?= e(t('ابحث في نص المنشورات…')) ?>"></label>
+    <label class="mk-search flex-1"><?= ui_icon('search') ?><input type="search" name="q" maxlength="80" value="<?= e($F['q']) ?>" placeholder="<?= e(t('ابحث في نص المنشورات…')) ?>" aria-label="<?= e(t('ابحث في نص المنشورات…')) ?>"></label>
+    <?php $fc = count(array_diff_key($qs, ['q' => 1])); ?>
+    <button type="button" class="btn-ghost adx-fb" aria-expanded="false" aria-controls="pl-more" data-adx><?= ui_icon('gear', 'w-4 h-4') ?><?= e(t('الفلاتر')) ?><?= $fc ? ' <span class="badge">' . $fc . '</span>' : '' ?></button>
+    <div class="adx-more" id="pl-more">
     <?php $sel('d', t('الفترة'), '', $periods);
     if (count($users) > 1) $sel('u', t('العضو'), t('كل الفريق'), array_column($users, 'name', 'id'));
     $sel('k', t('نوع العملية'), t('كل العمليات'), $kinds);
     $sel('m', t('طريقة النشر'), t('كل الطرق'), array_map(function ($x) { return $x[0]; }, $modes));
     $sel('pl', t('المنصة'), t('كل المنصات'), array_combine($plats, array_map('platform_label', $plats))); ?>
-    <button class="btn-ghost !py-1.5 text-sm"><?= e(t('بحث')) ?></button>
+    <button class="btn-ghost text-sm"><?= e(t('بحث')) ?></button>
+    </div>
     <?php if ($qs): ?><a href="<?= e(url('post_log')) ?>" class="link text-xs whitespace-nowrap"><?= e(t('مسح الفلاتر')) ?></a><?php endif; ?>
     <?php if (count($sum['by']) > 1): ?><div class="w-full flex flex-wrap gap-1.5 text-xs pt-1"><span class="text-ink-500"><?= e(t('منشورات كل عضو:')) ?></span><?php foreach (array_slice($sum['by'], 0, 8, true) as $n => $c): ?><span class="rounded-full bg-ink-100 px-2 py-0.5 text-ink-700"><?= e($n) ?> · <b><?= (int)$c ?></b></span><?php endforeach; ?></div><?php endif; ?>
   </form>
-  <script>document.getElementById('pl-f').addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') this.submit(); });</script>
+  <script>document.getElementById('pl-f').addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') this.submit(); });
+    document.querySelector('[data-adx]').addEventListener('click', function () { var on = document.getElementById('pl-more').classList.toggle('on'); this.setAttribute('aria-expanded', on ? 'true' : 'false'); });</script>
 
   <?php if (!$rows): ?>
     <div class="ds-state"><div class="ds-state-ico"><?= ui_icon('list', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($qs ? t('لا توجد عمليات مطابقة.') : t('لا توجد عمليات في هذه الفترة')) ?></div><div class="ds-state-text"><?= e($qs ? t('غيّر الفلاتر أو وسّع الفترة.') : t('تظهر هنا كل عملية نشر أو تعديل أو رد يقوم بها الفريق.')) ?></div>
@@ -124,7 +137,7 @@ render(t('سجل النشر'), 'post_log', function () use ($rows, $users, $F, $
   <div class="card overflow-hidden">
     <?php $lastDay = ''; foreach ($rows as $r): $act = (string)$r['action']; $x = $parse($act, (string)$r['details']); $day = fmt_date($r['created_at'], 'Y-m-d');
       if ($day !== $lastDay): $lastDay = $day; ?>
-        <h2 class="px-4 pt-3 pb-1.5 text-[11px] font-semibold text-ink-500 bg-ink-50/60 border-t border-ink-100 first:border-t-0"><?= e($day === $today ? t('اليوم') : ($day === $yest ? t('أمس') : $wd[(int)fmt_date($r['created_at'], 'w')] . ' ' . fmt_date($r['created_at'], 'd/m/Y'))) ?></h2>
+        <h2 class="adx-day"><?= e($day === $today ? t('اليوم') : ($day === $yest ? t('أمس') : $wd[(int)fmt_date($r['created_at'], 'w')] . ' ' . fmt_date($r['created_at'], 'd/m/Y'))) ?></h2>
       <?php endif; $m = $act === 'post.approval_request' ? '' : $x['mode']; $at = ''; if ($x['at'] !== '') { try { $at = (new DateTime($x['at'], $tz))->setTimezone($tz)->format('d/m/Y h:i A'); } catch (Throwable $e) {} }
       $who = $r['name'] ?: t('النظام'); ?>
       <div class="flex items-start gap-3 px-4 py-3 text-sm border-t border-ink-100">
@@ -143,14 +156,17 @@ render(t('سجل النشر'), 'post_log', function () use ($rows, $users, $F, $
         </div>
         <div class="flex flex-col items-end gap-1 shrink-0">
           <span class="text-xs text-ink-500 whitespace-nowrap" dir="ltr"><?= e(fmt_date($r['created_at'], 'h:i A')) ?></span>
-          <?php if ($x['id'] !== '' && strpos($act, 'post.') === 0 && $act !== 'post.delete'): ?><a href="<?= e(url('post_edit', ['id' => $x['id'], 'ret' => 'index.php?' . http_build_query(['p' => 'post_log'] + $qs + ($pg > 1 ? ['pg' => $pg] : []))])) ?>" class="text-xs link"><?= e(t('افتح المنشور')) ?></a>
-          <?php elseif (in_array($act, ['post.approval_request', 'post.reject', 'post.approval_withdrawn'], true)): ?><a href="<?= e(url('approvals')) ?>" class="text-xs link"><?= e(t('افتح الموافقات')) ?></a><?php endif; ?>
+          <?php if ($x['id'] !== '' && strpos($act, 'post.') === 0 && $act !== 'post.delete' && isset($gone[$x['id']])): ?><span class="text-xs text-ink-500"><?= e(t('المنشور محذوف')) ?></span>
+          <?php elseif ($x['id'] !== '' && strpos($act, 'post.') === 0 && $act !== 'post.delete'): ?><a href="<?= e(url('post_edit', ['id' => $x['id'], 'ret' => 'index.php?' . http_build_query(['p' => 'post_log'] + $qs + ($pg > 1 ? ['pg' => $pg] : []))])) ?>" class="text-xs link adx-sum"><?= e(t('افتح المنشور')) ?></a>
+          <?php elseif (in_array($act, ['post.approval_request', 'post.reject', 'post.approval_withdrawn'], true) && $may('approvals')): ?><a href="<?= e(url('approvals')) ?>" class="text-xs link adx-sum"><?= e(t('افتح الموافقات')) ?></a>
+          <?php elseif (strpos($act, 'comment.') === 0 && $may('comments')): ?><a href="<?= e(url('comments')) ?>" class="text-xs link adx-sum"><?= e(t('التعليقات')) ?></a>
+          <?php elseif (strpos($act, 'queue.') === 0 && $may('queue')): ?><a href="<?= e(url('queue')) ?>" class="text-xs link adx-sum"><?= e(t('الطوابير')) ?></a><?php endif; ?>
         </div>
       </div>
     <?php endforeach; ?>
   </div>
   <nav class="flex flex-wrap items-center justify-between gap-2 mt-3 text-sm" aria-label="<?= e(t('صفحات السجل')) ?>">
-    <span class="text-ink-500"><?= e(t('%s-%s من %s عملية', number_format(($pg - 1) * 50 + 1), number_format(($pg - 1) * 50 + count($rows)), number_format($total))) ?></span>
+    <span class="text-ink-500"><?= e(t('%s-%s من %s عملية', number_format(($pg - 1) * 50 + 1), number_format(($pg - 1) * 50 + count($rows)), number_format($total))) ?><?php if ($total > 10000): ?> · <?= e(t('يشمل التصدير أحدث %s سجل. ضيّق المدة لتصدير الأقدم.', number_format(10000))) ?><?php endif; ?></span>
     <?php if ($pages > 1): ?><span class="flex gap-2">
       <?php if ($pg > 1): ?><a class="btn-ghost !py-1.5 text-sm" rel="prev" href="<?= e(url('post_log', $qs + ['pg' => $pg - 1])) ?>"><?= e(t('السابق')) ?></a><?php endif; ?>
       <?php if ($pg < $pages): ?><a class="btn-ghost !py-1.5 text-sm" rel="next" href="<?= e(url('post_log', $qs + ['pg' => $pg + 1])) ?>"><?= e(t('التالي')) ?></a><?php endif; ?></span><?php endif; ?>

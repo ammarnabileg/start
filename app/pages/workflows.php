@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('workflow.create', $name);
             if (!empty($_POST['run']) && $newId !== '') {
                 try { ip_workflow_action($z, $newId, 'activate'); log_activity('workflow.activate', $name); flash('success', t('تم إنشاء المحادثة التلقائية وتشغيلها.')); }
-                catch (ZernioException $ex) { flash('success', t('حُفظت المحادثة التلقائية مسودةً، لكن تعذّر تشغيلها. %s', acr_error_text($ex))); } // حُفظت: لا نعرضها خطأً حتى لا تُنشأ مرتين
+                catch (ZernioException $ex) { flash('info', t('حُفظت المحادثة التلقائية مسودةً، لكن تعذّر تشغيلها. %s', acr_error_text($ex))); } // حُفظت: لا نعرضها خطأً حتى لا تُنشأ مرتين
                 redirect($to);
             }
             flash('success', t('حُفظت المحادثة التلقائية مسودةً. اضغط «تشغيل» لتبدأ العمل.')); redirect($to);
@@ -187,13 +187,21 @@ render(t('المحادثات التلقائية'), 'workflows', function () use 
     ?>
     <div class="ui-head">
       <div><p><?= e(t('محادثات تبدأ تلقائيًا عندما يرسل العميل رسالة خاصة، ومعها كل الردود على التعليقات في قائمة واحدة.')) ?></p></div>
-      <div class="flex flex-wrap gap-2"><?= $newBtn ?><a href="<?= e(url('automations', ['new' => 1])) ?>" class="btn-ghost"><?= e(t('رد تلقائي على التعليقات')) ?></a></div>
+      <?php if ($rows || $open || $apiErrors): ?><div class="<?= $open ? 'hidden lg:flex' : 'flex' ?> flex-wrap gap-2"><?= $newBtn ?><a href="<?= e(url('automations', ['new' => 1])) ?>" class="btn-ghost"><?= e(t('رد تلقائي على التعليقات')) ?></a></div><?php endif; ?>
     </div>
     <?php foreach (array_unique($apiErrors) as $er): ?><div class="mb-4"><?= au_state('alert', t('تعذّر تحميل جزء من الردود التلقائية'), $er, '<a class="btn-ghost" href="' . e(url('workflows', $viewId !== '' ? ['id' => $viewId] : [])) . '">' . e(t('إعادة المحاولة')) . '</a>', true) ?></div><?php endforeach; ?>
     <?php if ($missing && !$apiErrors): ?><div class="mb-4"><?= au_state('search', t('هذه المحادثة التلقائية غير موجودة'), t('ربما حُذفت، أو أن حسابها غير متاح لك. اختر من القائمة.'), '<a class="btn-ghost" href="' . e(url('workflows')) . '">' . e(t('كل الردود التلقائية')) . '</a>') ?></div><?php endif; ?>
     <?php if (!$open && $rows): ?><?= au_kpis([[$total, t('ردود تلقائية')], [$c['active'], t('تعمل الآن')], [$c['draft'], t('مسودات')], [(int)array_sum(array_column($rows, 'runs')), t('مرات التشغيل')]]) ?><?php endif; ?>
     <?php if ($rows): ?><div class="<?= $open ? 'hidden lg:block' : '' ?>"><?= au_kind_tabs($total - $msg, $msg) ?><?= au_toolbar(['all' => [t('الكل'), $total], 'active' => [t('تعمل'), $c['active']], 'paused' => [t('متوقفة'), $c['paused']], 'draft' => [t('مسودات'), $c['draft']]]) ?></div><?php endif; ?>
 
+    <?php if (!$rows && !$open): if (!$apiErrors): ?>
+      <div class="card p-6 sm:p-8" id="wf">
+        <?= au_state('chat', t('لا توجد محادثات تلقائية بعد'), t('مثال: عندما يرسل العميل كلمة «مرحبًا»، يصله رد ترحيب تلقائي.'), $newBtn . '<a href="' . e(url('automations', ['new' => 1])) . '" class="btn-ghost">' . e(t('رد تلقائي على التعليقات')) . '</a>') ?>
+        <h2 class="text-sm font-semibold text-ink-900 mt-8 mb-4 pt-6 border-t border-ink-100"><?= e(t('طريقة العمل')) ?></h2>
+        <ol class="adx-how"><?php foreach ([[t('اختر الحساب والكلمات'), t('مثل «السعر» أو «طلب». وإن تركتها فارغة عمل الرد على كل رسالة.')], [t('اكتب الرد وجرّبه'), t('تعرض المعاينة ما سيصل إلى العميل قبل التشغيل.')], [t('شغّله وتابع النتائج'), t('المسودة لا ترسل شيئًا إلى أن تشغّلها.')]] as $hi => [$ht, $hd]): ?><li><i aria-hidden="true"><?= $hi + 1 ?></i><span><b><?= e($ht) ?></b><?= e($hd) ?></span></li><?php endforeach; ?></ol>
+        <p class="text-xs text-ink-500 mt-5"><?= e(t('تسمح معظم المنصات بالرد خلال 24 ساعة من آخر رسالة للعميل.')) ?> <?= e(t('الفروع والشروط وانتظار الرد تُعدّ من لوحة التكامل، ثم تظهر هنا.')) ?></p>
+      </div>
+    <?php endif; else: ?>
     <div class="au-grid" id="wf">
       <!-- القائمة -->
       <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $open ? 'hidden lg:flex' : 'flex' ?>">
@@ -251,7 +259,7 @@ render(t('المحادثات التلقائية'), 'workflows', function () use 
           </form>
         <?php elseif ($viewing): $st = (string)($wf['status'] ?? ''); [$tree, $rest] = wf_tree($wf); $wid = (string)($wf['id'] ?? $viewId); ?>
           <div class="px-4 min-h-[3.5rem] py-2 border-b border-ink-200 flex flex-wrap items-center gap-3 shrink-0"><?= $backLink ?><?= platform_icon((string)($wf['platform'] ?? ''), 'w-5 h-5') ?>
-            <div class="min-w-0 flex-1"><h2 class="text-sm font-semibold text-ink-900 truncate" dir="auto"><?= e($wf['name'] ?? '') ?></h2><p class="text-xs text-ink-500 truncate"><span id="wf-stbadge"><?= wf_status_badge($st) ?></span> <bdi><?= e(platform_label((string)($wf['platform'] ?? '')) . (!empty($wf['accountName']) ? ' · ' . $wf['accountName'] : '') . (!empty($wf['description']) ? ' · ' . $wf['description'] : '')) ?></bdi></p></div>
+            <div class="min-w-0 flex-1 adx-tt"><h2 class="text-sm font-semibold text-ink-900 truncate" dir="auto"><?= e($wf['name'] ?? '') ?></h2><p class="text-xs text-ink-500 truncate"><span id="wf-stbadge"><?= wf_status_badge($st) ?></span> <bdi><?= e(platform_label((string)($wf['platform'] ?? '')) . (!empty($wf['accountName']) ? ' · ' . $wf['accountName'] : '') . (!empty($wf['description']) ? ' · ' . $wf['description'] : '')) ?></bdi></p></div>
             <button type="button" id="wf-run" data-id="<?= e($wid) ?>" data-st="<?= e($st) ?>" class="<?= $st === 'active' ? 'btn-ghost' : 'btn-primary' ?>"><?= e($st === 'active' ? t('إيقاف') : t('تشغيل')) ?></button>
             <?php if (wf_simple($wf)): ?><a class="btn-ghost" href="<?= e(url('workflows', ['new' => 1, 'from' => $wid])) ?>"><?= e(t('نسخ وتعديل')) ?></a><?php endif; ?>
             <form method="post" data-fx-reload data-confirm="<?= e(t('حذف «%s»؟ لا يمكن التراجع عن الحذف.', (string)($wf['name'] ?? ''))) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($wid) ?>"><button class="btn-danger-ghost"><?= e(t('حذف')) ?></button></form>
@@ -299,6 +307,7 @@ render(t('المحادثات التلقائية'), 'workflows', function () use 
         <?php endif; ?>
       </aside>
     </div>
+    <?php endif; ?>
     <script>window.WFX = <?= au_json(['id' => $viewing ? $viewId : '', 'st' => ['active' => wf_status_badge('active'), 'paused' => wf_status_badge('paused'), 'draft' => wf_status_badge('draft')], 'run' => t('تشغيل'), 'stop' => t('إيقاف'),
       'toggled_on' => t('تم تشغيل الرد التلقائي.'), 'toggled_off' => t('تم إيقاف الرد التلقائي.'), 'err' => t('تعذّر الاتصال. أعد المحاولة.'), 'kwN' => t('عدد الكلمات: %s. أي رسالة تحتوي إحداها تشغّل الرد.'), 'kwAny' => t('إذا تركتها فارغة، فسيعمل الرد على كل رسالة جديدة.'), 'kwMax' => t('الحد الأقصى 30 كلمة، و60 حرفًا للكلمة.'), 'rm' => t('حذف الكلمة %s'),
       'sugg' => lang() === 'en' ? ['price', 'order', 'hello', 'support', 'details', 'available'] : ['سعر', 'طلب', 'مرحبا', 'استفسار', 'تفاصيل', 'متاح'], 'match' => t('سيعمل: تطابق مع «%s»'), 'nomatch' => t('لن يعمل: لا توجد كلمة مطابقة'), 'any' => t('سيعمل: أي رسالة تشغّله'), 'sampleIn' => t('مرحبًا، أريد معرفة التفاصيل'), 'sampleName' => t('أحمد'), 'emptyOut' => t('(اكتب الرسالة)'),

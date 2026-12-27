@@ -6,7 +6,7 @@ if (current_user()) {
 $invRow = null;
 if (!empty($_SESSION['invite_token'])) {
     // دعوة شركة محذوفة أو موقوفة لا تفتح التسجيل المغلق
-    $ist = db()->prepare("SELECT i.email, w.name AS ws_name FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id AND COALESCE(w.status, 'active') = 'active' WHERE i.token = ? AND i.expires_at > NOW()");
+    $ist = db()->prepare("SELECT i.email, w.name AS ws_name FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id AND COALESCE(w.status, 'active') = 'active' WHERE i.token = ? AND i.expires_at > NOW() AND (i.email <> '' OR i.max_uses IS NULL OR i.uses < i.max_uses)");
     $ist->execute([(string)$_SESSION['invite_token']]); $invRow = $ist->fetch() ?: null;
     if (!$invRow) unset($_SESSION['invite_token']);
 }

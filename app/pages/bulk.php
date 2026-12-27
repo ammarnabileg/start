@@ -175,7 +175,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
     <?php if ($needAp): ?><div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 text-sky-900 text-sm p-3" role="status"><?= e(t('شركتك تشترط موافقة المدير: تُرسل منشوراتك إلى صفحة «الموافقات» ولا تُنشر قبل قبولها.')) ?></div><?php endif; ?>
     <ol id="bk-steps" class="flex items-center gap-2 mb-5 text-sm" aria-label="<?= e(t('الخطوات')) ?>">
       <?php foreach ($steps as $i => $st): ?>
-        <li class="bk-step flex items-center gap-2 <?= $i ? 'text-ink-400' : 'text-brand-700 font-semibold' ?>" data-s="<?= $i + 1 ?>">
+        <li class="bk-step flex items-center gap-2 <?= $i ? 'text-ink-500' : 'text-brand-700 font-semibold' ?>"<?= $i ? '' : ' aria-current="step"' ?> data-s="<?= $i + 1 ?>">
           <span class="bk-dot w-7 h-7 rounded-full grid place-items-center text-xs font-bold border <?= $i ? 'border-ink-200 bg-white' : 'border-brand-600 bg-brand-600 text-white' ?>"><?= $i + 1 ?></span>
           <span class="hidden sm:inline"><?= e($st) ?></span>
         </li>
@@ -197,7 +197,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
               <button type="button" id="bk-draft-go" class="btn-primary !py-1 text-xs ms-auto"><?= e(t('كمّل')) ?></button>
               <button type="button" id="bk-draft-x" class="btn-ghost !py-1 text-xs"><?= e(t('امسحه')) ?></button>
             </div>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4 adx-src">
               <label id="bk-drop" class="group flex flex-col items-center text-center gap-2 rounded-2xl border-2 border-dashed border-ink-200 hover:border-brand-400 hover:bg-brand-50/40 p-5 cursor-pointer transition focus-within:ring-2 ring-brand-300">
                 <span class="w-11 h-11 rounded-xl bg-brand-50 text-brand-600 grid place-items-center text-xl group-hover:scale-110 transition"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></svg></span>
                 <span class="font-semibold text-ink-900" id="bk-fn"><?= e(t('ارفع ملف')) ?></span>
@@ -240,7 +240,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
               <div class="flex gap-2 mt-2"><button type="button" id="bk-paste-go" class="btn-primary"><?= e(t('اعرض في الجدول')) ?></button><button type="button" id="bk-paste-x" class="btn-ghost"><?= e(t('إلغاء')) ?></button></div>
             </div>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-4 text-sm">
-              <a class="link" download="bulk-template.csv" href="<?= e(url('bulk', ['sample' => 1])) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg> <?= e(t('نزّل الملف الجاهز')) ?></a>
+              <a class="link adx-sum" download="bulk-template.csv" href="<?= e(url('bulk', ['sample' => 1])) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg> <?= e(t('نزّل الملف الجاهز')) ?></a>
               <span class="text-xs text-ink-500"><?= e(t('يمكن كتابة أسماء الأعمدة بالعربية: النص، الحسابات، الموعد، الصورة.')) ?></span>
             </div>
           </section>
@@ -309,21 +309,21 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                       <button type="button" class="bk-rnd px-2 py-0.5 rounded-md bg-ink-900 text-white" data-r="0"><?= e(t('كل')) ?></button>
                       <button type="button" class="bk-rnd px-2 py-0.5 rounded-md text-ink-600" data-r="1">🎲 <?= e(t('عشوائي بين')) ?></button>
                     </div>
-                    <input type="number" id="bk-sp-n" min="1" max="720" value="1" class="input !h-8 !py-0 text-xs !w-16">
-                    <span class="bk-rnd-on hidden">-</span><input type="number" id="bk-sp-n2" min="1" max="720" value="3" class="bk-rnd-on hidden input !h-8 !py-0 text-xs !w-16">
-                    <select id="bk-sp-u" class="input !h-8 !py-0 text-xs !w-auto"><option value="m"><?= e(t('دقيقة')) ?></option><option value="h"><?= e(t('ساعة')) ?></option><option value="d" selected><?= e(t('يوم/أيام')) ?></option><option value="w"><?= e(t('أسبوع')) ?></option></select>
+                    <input type="number" id="bk-sp-n" aria-label="<?= e(t('المدة بين منشورين')) ?>" min="1" max="720" value="1" class="input !h-8 !py-0 text-xs !w-16">
+                    <span class="bk-rnd-on hidden">-</span><input type="number" id="bk-sp-n2" aria-label="<?= e(t('أطول مدة بين منشورين')) ?>" min="1" max="720" value="3" class="bk-rnd-on hidden input !h-8 !py-0 text-xs !w-16">
+                    <select id="bk-sp-u" aria-label="<?= e(t('وحدة المدة')) ?>" class="input !h-8 !py-0 text-xs !w-auto"><option value="m"><?= e(t('دقيقة')) ?></option><option value="h"><?= e(t('ساعة')) ?></option><option value="d" selected><?= e(t('يوم/أيام')) ?></option><option value="w"><?= e(t('أسبوع')) ?></option></select>
                     <span class="text-ink-500"><?= e(t('بين كل منشور والذي يليه')) ?></span>
                   </div>
                   <div class="bk-gap text-[11px] text-ink-500 rounded-lg bg-ink-50 px-2 py-1.5" id="bk-sp-pv"></div>
                   <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">
                     <span><?= e(t('ساعات النشر')) ?></span>
-                    <select id="bk-sp-from" class="input !h-8 !py-0 text-xs !w-auto"><?php for ($h = 0; $h < 24; $h++): ?><option value="<?= $h ?>" <?= $h === 9 ? 'selected' : '' ?>><?= sprintf('%02d:00', $h) ?></option><?php endfor; ?></select>
+                    <select id="bk-sp-from" aria-label="<?= e(t('بداية ساعات النشر')) ?>" class="input !h-8 !py-0 text-xs !w-auto"><?php for ($h = 0; $h < 24; $h++): ?><option value="<?= $h ?>" <?= $h === 9 ? 'selected' : '' ?>><?= sprintf('%02d:00', $h) ?></option><?php endfor; ?></select>
                     <span>-</span>
-                    <select id="bk-sp-to" class="input !h-8 !py-0 text-xs !w-auto"><?php for ($h = 1; $h <= 24; $h++): ?><option value="<?= $h ?>" <?= $h === 23 ? 'selected' : '' ?>><?= sprintf('%02d:00', $h % 24) ?></option><?php endfor; ?></select>
+                    <select id="bk-sp-to" aria-label="<?= e(t('نهاية ساعات النشر')) ?>" class="input !h-8 !py-0 text-xs !w-auto"><?php for ($h = 1; $h <= 24; $h++): ?><option value="<?= $h ?>" <?= $h === 23 ? 'selected' : '' ?>><?= sprintf('%02d:00', $h % 24) ?></option><?php endfor; ?></select>
                   </div>
                   <div class="bk-best hidden text-[11px] text-violet-700" id="bk-best-txt"></div>
                   <div class="bk-q hidden space-y-1.5">
-                    <select id="bk-q-sel" class="input !h-8 !py-0 text-xs">
+                    <select id="bk-q-sel" aria-label="<?= e(t('الطابور')) ?>" class="input !h-8 !py-0 text-xs">
                       <?php foreach ($bqueues as $q): ?><option value="<?= e($q['id']) ?>" <?= $q['active'] ? '' : 'disabled' ?>><?= e($q['name']) ?> · <?= e(t('%s ميعاد في الأسبوع', $q['n'])) ?><?= $q['active'] ? '' : ' (' . e(t('متوقف')) . ')' ?></option><?php endforeach; ?>
                     </select>
                     <div class="text-[11px] text-ink-500"><?= e(t('بنحط مواعيد الطابور الجاية في السطور كمواعيد عادية، وتقدر تعدّل أي واحد منهم.')) ?> <a class="link" href="<?= e(url('queue')) ?>" data-modal="<?= e(url('queue')) ?>"><?= e(t('مواعيد الطابور')) ?></a></div>
@@ -337,12 +337,12 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <div class="flex flex-wrap items-center gap-2"><div class="text-xs font-semibold text-ink-700"><?= e(t('غيّر صياغة المنشورات')) ?></div>
                     <span class="text-[11px] text-ink-500"><?= e(t('حتى لا ترفض المنصة المنشورات المتكررة')) ?></span></div>
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span><?= e(t('الرموز')) ?></span><input id="bk-v-set" class="input !h-8 !py-0 text-xs !w-40 font-mono" dir="ltr" value=".,-/*^()#!~_=+:;">
-                    <span><?= e(t('الطول')) ?></span><input type="number" id="bk-v-min" min="1" max="20" value="4" class="input !h-8 !py-0 text-xs !w-14"><span>-</span><input type="number" id="bk-v-max" min="1" max="30" value="9" class="input !h-8 !py-0 text-xs !w-14">
+                    <span><?= e(t('الرموز')) ?></span><input id="bk-v-set" aria-label="<?= e(t('الرموز')) ?>" class="input !h-8 !py-0 text-xs !w-40 font-mono" dir="ltr" value=".,-/*^()#!~_=+:;">
+                    <span><?= e(t('الطول')) ?></span><input type="number" id="bk-v-min" aria-label="<?= e(t('أقل طول')) ?>" min="1" max="20" value="4" class="input !h-8 !py-0 text-xs !w-14"><span>-</span><input type="number" id="bk-v-max" aria-label="<?= e(t('أكبر طول')) ?>" min="1" max="30" value="9" class="input !h-8 !py-0 text-xs !w-14">
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
                     <span><?= e(t('المكان')) ?></span>
-                    <select id="bk-v-pos" class="input !h-8 !py-0 text-xs !w-auto"><option value="end"><?= e(t('آخر المنشور (سطر لوحده)')) ?></option><option value="tail"><?= e(t('آخر المنشور (نفس السطر)')) ?></option><option value="start"><?= e(t('أول المنشور')) ?></option></select>
+                    <select id="bk-v-pos" aria-label="<?= e(t('المكان')) ?>" class="input !h-8 !py-0 text-xs !w-auto"><option value="end"><?= e(t('آخر المنشور (سطر لوحده)')) ?></option><option value="tail"><?= e(t('آخر المنشور (نفس السطر)')) ?></option><option value="start"><?= e(t('أول المنشور')) ?></option></select>
                   </div>
                   <div class="rounded-lg bg-ink-50 px-2 py-1.5 text-[11px] text-ink-700 whitespace-pre-line" id="bk-v-pv" dir="auto"></div>
                   <div class="flex flex-wrap items-center gap-2">
@@ -495,7 +495,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
 
       <aside class="space-y-4 h-fit lg:sticky lg:top-20">
         <details class="card p-4" open>
-          <summary class="cursor-pointer font-semibold text-ink-900 text-sm"><?= e(t('دليل الأعمدة')) ?></summary>
+          <summary class="adx-sum text-ink-900 text-sm"><?= e(t('دليل الأعمدة')) ?></summary>
           <ul class="space-y-2 text-sm mt-3">
             <?php foreach ($cols as [$c, $desc, $req]): ?>
               <li><code class="badge" dir="ltr"><?= e($c) ?></code> <?php if ($req): ?><span class="text-xs text-red-600"><?= e(t('مطلوب')) ?></span><?php endif; ?>

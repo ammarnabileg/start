@@ -20,14 +20,14 @@
       lim.appendChild(chip(n > L ? 'bg-red-50 text-red-700' : n > L * 0.9 ? 'bg-amber-50 text-amber-700' : 'bg-ink-50 text-ink-600', X.names[p] || p, n + '/' + L)); });
     var tags = (t.match(/#[^\s#]+/g) || []).length, many = tags > 30 && per.instagram != null;
     if (tags) lim.appendChild(chip(many ? 'bg-red-50 text-red-700' : 'bg-ink-50 text-ink-600', many ? T.many : T.tags.replace('%s', tags)));
-    $('pe-prev').textContent = t;
-    var a = boxes()[0], nm = a ? a.dataset.nm : ''; $('pe-pnm').textContent = nm; $('pe-pav').textContent = nm ? Array.from(nm)[0] : '';
+    var a = boxes()[0]; $('pe-prev').textContent = (a && cust[a.value]) || t; // المعاينة لأول حساب: نصه الخاص هو ما يُنشر
+    var nm = a ? a.dataset.nm : ''; $('pe-pnm').textContent = nm; $('pe-pav').textContent = nm ? Array.from(nm)[0] : '';
     var d = WallClock.parse(when.value), txt = '', cls = 'text-ink-500';
     if (d) { var df = (d - WallClock.now(X.tz)) / 60000;
       if (df <= 0) { txt = T.past; cls = 'text-red-600 font-medium'; }
       else { df = Math.max(1, Math.round(df)); var dd = Math.floor(df / 1440), h = Math.floor(df % 1440 / 60), m = df % 60; txt = T['in'].replace('%s', (dd ? [dd + ' ' + T.d, h ? h + ' ' + T.h : ''] : [h ? h + ' ' + T.h : '', m ? m + ' ' + T.m : '']).filter(Boolean).join(' ')); } }
     rel.textContent = txt; rel.className = 'text-xs ms-auto ' + cls;
-    $('pe-pwhen').textContent = d ? when.value.replace('T', ' ') : T.none;
+    $('pe-pwhen').textContent = d ? d.toLocaleString(document.documentElement.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true }) : T.none;
   }
   f.querySelectorAll('[data-w]').forEach(function (b) {
     b.onclick = function () {

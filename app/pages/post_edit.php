@@ -223,7 +223,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
         <?php if ($editable): ?>
         <form method="post" class="card p-5 space-y-4" id="pe-form">
           <?= csrf_field() ?><input type="hidden" name="action" value="update"><input type="hidden" name="ver" value="<?= e($ver) ?>">
-          <h3 class="font-bold text-ink-900"><?= e(t('تعديل المنشور قبل نشره')) ?></h3>
+          <h2 class="font-bold text-ink-900"><?= e(t('تعديل المنشور قبل نشره')) ?></h2>
           <label class="block"><span class="label"><?= e(t('نص المنشور')) ?></span>
             <textarea <?= can('ai.use') ? 'data-ai="improve,hashtags,cta,hook,shorten,tone_formal,tone_friendly,tone_excited,tone_funny,translate_en,translate_ar,variants,three,thread,review,score,img_prompt"' : '' ?> name="content" id="pe-text" rows="7" maxlength="10000" class="input" dir="auto" aria-describedby="pe-lim"><?= e($content) ?></textarea></label>
           <div id="pe-lim" class="flex flex-wrap gap-1.5 -mt-2" aria-live="polite"></div>
@@ -250,12 +250,12 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
                 </label>
               <?php endforeach; ?>
             </div>
-            <?php if ($hidden): ?><p class="text-xs text-amber-800 mt-2"><?= e(t('حسابات في المنشور تحتاج إعادة ربط، وستبقى فيه كما هي: %s', implode('، ', $hidden))) ?></p><?php endif; ?>
+            <?php if ($hidden): ?><p class="text-xs text-amber-800 mt-2"><?= e(t('حسابات في المنشور تحتاج إعادة ربط، وستبقى فيه كما هي: %s', implode(is_rtl() ? '، ' : ', ', $hidden))) ?></p><?php endif; ?>
           </fieldset>
           <div class="flex items-center gap-3 pt-2 border-t border-ink-100"><span id="pe-dirty" class="text-xs text-amber-700 me-auto" style="display:none">● <?= e(t('توجد تعديلات غير محفوظة')) ?></span><button class="btn-primary ms-auto" id="pe-save"><?= e(t('احفظ التعديلات')) ?></button></div>
         </form>
         <div class="card p-5">
-          <div class="flex items-center justify-between mb-3"><h3 class="font-bold text-ink-900"><?= e(t('معاينة')) ?></h3><span class="text-[11px] text-ink-500"><?= e(t('تقريبية')) ?></span></div>
+          <div class="flex items-center justify-between mb-3"><h2 class="font-bold text-ink-900"><?= e(t('معاينة')) ?></h2><span class="text-[11px] text-ink-500"><?= e(t('تقريبية')) ?></span></div>
           <div class="max-w-md rounded-2xl border border-ink-200 overflow-hidden">
             <div class="flex items-center gap-2 p-3"><span id="pe-pav" class="w-9 h-9 rounded-full bg-brand-100 text-brand-700 font-bold flex items-center justify-center" aria-hidden="true"></span>
               <div><div class="text-sm font-semibold text-ink-900" id="pe-pnm"></div><div id="pe-pwhen" class="text-[11px] text-ink-500"></div></div></div>
@@ -265,7 +265,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
         </div>
         <?php else: ?>
         <div class="card p-5">
-          <h3 class="font-bold text-ink-900 mb-2"><?= e(t('نص المنشور')) ?></h3>
+          <h2 class="font-bold text-ink-900 mb-2"><?= e(t('نص المنشور')) ?></h2>
           <p class="text-sm text-ink-800 whitespace-pre-line break-words" dir="auto"><?= e($content !== '' ? $content : t('بلا نص')) ?></p>
           <?php if ($status === 'publishing'): ?><p class="text-sm text-amber-700 mt-3" role="status"><?= e(t('المنشور قيد النشر الآن. تتحدث الصفحة تلقائيًا حتى يكتمل.')) ?></p><?php endif; ?>
         </div>
@@ -273,7 +273,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
 
         <?php if ($media): ?>
         <div class="card p-5">
-          <h3 class="font-bold text-ink-900 mb-3"><?= e(t('الصور والفيديو')) ?> <span class="text-xs font-normal text-ink-500">(<?= count($media) ?>)</span></h3>
+          <h2 class="font-bold text-ink-900 mb-3"><?= e(t('الصور والفيديو')) ?> <span class="text-xs font-normal text-ink-500">(<?= count($media) ?>)</span></h2>
           <div class="flex flex-wrap gap-2">
             <?php foreach ($media as $m): $u = $http($m['url'] ?? ''); if ($u === '') continue; ?>
               <a href="<?= e($u) ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= e(t('افتح الملف في تبويب جديد')) ?>"><?= $thumb((array)$m, 'w-24 h-24 rounded-lg') ?></a>
@@ -284,12 +284,12 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
       </div>
 
       <div class="space-y-4">
-        <h3 class="font-bold text-ink-900"><?= e(t('الحالة على كل منصة')) ?></h3>
+        <h2 class="font-bold text-ink-900"><?= e(t('الحالة على كل منصة')) ?></h2>
         <?php foreach ((array)($post['platforms'] ?? []) as $pl):
             $plat = (string)($pl['platform'] ?? '');
             $accId = pub_acc_id($pl['accountId'] ?? '');
             $plStatus = (string)($pl['status'] ?? $status);
-            [$pLabel, $pCls] = status_label($plStatus);
+            [$pLabel, $pCls] = $plStatus === 'pending' ? ($status === 'scheduled' ? status_label('scheduled') : [t('قيد الانتظار'), 'bg-gray-100 text-gray-700']) : status_label($plStatus);
             $act = $plStatus === 'published' && can('posts.manage') && !$pend && $accId !== '' && acc_ok($accId);
             $link = $http($pl['platformPostUrl'] ?? '');
             ?>

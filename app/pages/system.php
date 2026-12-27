@@ -103,7 +103,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
     $gc = grow_cfg(); $gs = grow_stats(); $S = function (string $k, string $d = '') { return (string)setting($k, $d); };
     $in = function (string $n, string $l, string $v, string $attr = '', string $hint = '') { return '<label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" value="' . e($v) . '" class="input" ' . $attr . '>' . ($hint !== '' ? '<span class="block text-xs text-ink-500 mt-1">' . e($hint) . '</span>' : '') . '</label>'; };
     $sec = function (string $n, string $l, bool $has) { return '<div><label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="' . e($has ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : t('غير محفوظ')) . '"></label>' . ($has ? '<label class="flex items-center gap-1.5 text-xs text-ink-500 mt-1"><input type="checkbox" name="' . $n . '_del" value="1"> ' . e(t('حذف القيمة المحفوظة')) . '</label>' : '') . '</div>'; };
-    $open = function (string $id, string $title, string $p, string $extra = '') { echo '<form method="post" id="' . $id . '" class="card p-6 space-y-4 scroll-mt-24" aria-labelledby="' . $id . '-h" ' . $extra . '>' . csrf_field() . '<div><h2 id="' . $id . '-h" class="font-bold text-ink-900">' . e($title) . '</h2><p class="text-sm text-ink-500 mt-1">' . e($p) . '</p></div>'; };
+    $open = function (string $id, string $title, string $p, string $extra = '') { echo '<form method="post" id="' . $id . '" class="card p-6 space-y-4 scroll-mt-24 adx-f" aria-labelledby="' . $id . '-h" ' . $extra . '>' . csrf_field() . '<div><h2 id="' . $id . '-h" class="font-bold text-ink-900">' . e($title) . '</h2><p class="text-sm text-ink-500 mt-1">' . e($p) . '</p></div>'; };
     $save = function (string $a) { return '<button name="action" value="' . $a . '" class="btn-primary">' . e(t('حفظ')) . '</button>'; };
     $secs = ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
     ?>
@@ -141,7 +141,13 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
 
     </div>
     <script>
-      (function () { var l = document.querySelectorAll('.ui-tabs a[href^="#"]'); function s() { l.forEach(function (a) { var on = a.hash === (location.hash || '#brand'); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); } addEventListener('hashchange', s); s(); })();
+      (function () { var l = document.querySelectorAll('.ui-tabs a[href^="#"]'); function s() { l.forEach(function (a) { var on = a.hash === (location.hash || '#brand'); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); } addEventListener('hashchange', s); s();
+        // التبويب يتبع القسم الظاهر عند التمرير
+        if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) l.forEach(function (a) { var on = a.hash === '#' + x.target.id; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); }); }, { rootMargin: '-20% 0px -70% 0px' }); l.forEach(function (a) { var f = document.querySelector(a.hash); if (f) io.observe(f); }); }
+        // لكل قسم زر حفظ: حفظ قسم أو مغادرة الصفحة لا يضيّع تعديلات قسم آخر بصمت
+        var dirty = [], sent = null; document.querySelectorAll('form.card').forEach(function (f) { f.addEventListener('input', function () { if (dirty.indexOf(f) < 0) dirty.push(f); }); f.addEventListener('input', function () { sent = null; }); f.addEventListener('submit', function () { sent = f; }); });
+        addEventListener('beforeunload', function (e) { if (dirty.some(function (f) { return f !== sent; })) { e.preventDefault(); e.returnValue = ''; } });
+      })();
     </script>
     <?= adm_js() ?>
     <?php

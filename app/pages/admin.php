@@ -21,7 +21,10 @@ foreach ($st as $r) if (isset($days[$r['d']])) $days[$r['d']] = ['actions' => (i
 
 // أكتر الشركات نشاطاً
 $topWs = $pdo->query("SELECT w.id, w.name, COUNT(a.id) c FROM workspaces w JOIN activity_log a ON a.workspace_id = w.id AND a.created_at > NOW() - INTERVAL 30 DAY WHERE COALESCE(w.status, 'active') <> 'deleted' GROUP BY w.id, w.name ORDER BY c DESC, w.name LIMIT 6")->fetchAll();
-$recent = $pdo->query("SELECT a.*, u.name uname, w.name wname FROM activity_log a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN workspaces w ON w.id = a.workspace_id ORDER BY a.id DESC LIMIT 12")->fetchAll();
+$recent = $pdo->query("SELECT a.*, u.name uname, w.name wname FROM activity_log a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN workspaces w ON w.id = a.workspace_id ORDER BY a.id DESC LIMIT 40")->fetchAll();
+// العملية نفسها من الشخص نفسه متتالية: سطر واحد وعددها، بدل قائمة من «تسجيل دخول»
+$grp = []; foreach ($recent as $a) { $k = implode('|', [$a['action'], (string)$a['user_id'], (string)$a['workspace_id'], (string)$a['details']]); $l = count($grp) - 1; if ($l >= 0 && $grp[$l]['_k'] === $k) $grp[$l]['_n']++; elseif ($l >= 11) break; else $grp[] = $a + ['_k' => $k, '_n' => 1]; }
+$recent = $grp;
 
 // صحة السيرفر
 $dbSize = 0;
@@ -75,13 +78,13 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
     <div class="grid lg:grid-cols-3 gap-4 mb-6">
       <section class="card p-5 lg:col-span-2" aria-labelledby="ad-ch">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4"><h2 id="ad-ch" class="font-bold text-ink-900"><?= e(t('النشاط خلال 30 يومًا')) ?></h2>
-          <span class="text-xs text-ink-500 flex items-center gap-3"><span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-brand-500"></span><?= e(t('كل العمليات')) ?></span><span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span><?= e(t('منها تسجيلات الدخول')) ?></span></span></div>
+          <span class="text-xs text-ink-500 flex items-center gap-3"><span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-brand-500"></span><?= e(t('كل العمليات')) ?></span><span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm adx-login"></span><?= e(t('منها تسجيلات الدخول')) ?></span></span></div>
         <div class="flex items-end gap-1 h-40" dir="ltr" role="img" aria-label="<?= e(t('إجمالي العمليات خلال 30 يومًا: %s، وأعلى يوم: %s', array_sum(array_column($days, 'actions')), max(array_column($days, 'actions')))) ?>">
           <?php foreach ($days as $d => $v): $h = (int)round($v['actions'] / $max * 100); $hl = (int)round($v['logins'] / $max * 100); ?>
-            <div class="flex-1 h-full flex flex-col justify-end relative" title="<?= e(t('%s: %s عملية، منها %s دخول', adm_day($d), $v['actions'], $v['logins'])) ?>"><div class="w-full rounded-t bg-brand-500" style="height:<?= max($h, $v['actions'] ? 2 : 0) ?>%"></div><div class="absolute bottom-0 inset-x-0 rounded-t bg-amber-500" style="height:<?= max($hl, $v['logins'] ? 2 : 0) ?>%"></div></div>
+            <div class="flex-1 h-full flex flex-col justify-end relative" title="<?= e(t('%s: %s عملية، منها %s دخول', adm_day($d), $v['actions'], $v['logins'])) ?>"><div class="w-full rounded-t bg-brand-500" style="height:<?= max($h, $v['actions'] ? 2 : 0) ?>%"></div><div class="absolute bottom-0 inset-x-0 rounded-t adx-login" style="height:<?= max($hl, $v['logins'] ? 2 : 0) ?>%"></div></div>
           <?php endforeach; ?></div>
         <div class="flex justify-between text-xs text-ink-500 mt-2" dir="ltr"><span><?= e(adm_day((string)array_key_first($days))) ?></span><span><?= e(adm_day((string)array_key_last($days))) ?></span></div>
-        <details class="mt-3 text-xs"><summary class="cursor-pointer text-ink-600"><?= e(t('عرض الأرقام في جدول')) ?></summary><table class="w-full mt-2"><thead><tr><th scope="col" class="text-start p-1"><?= e(t('اليوم')) ?></th><th scope="col" class="text-start p-1"><?= e(t('العمليات')) ?></th><th scope="col" class="text-start p-1"><?= e(t('تسجيلات الدخول')) ?></th></tr></thead><tbody><?php foreach (array_reverse($days, true) as $d => $v): ?><tr class="border-t border-ink-100"><td class="p-1"><bdi><?= e(adm_day($d)) ?></bdi></td><td class="p-1"><?= $v['actions'] ?></td><td class="p-1"><?= $v['logins'] ?></td></tr><?php endforeach; ?></tbody></table></details>
+        <details class="mt-3 text-xs"><summary class="cursor-pointer text-ink-600 adx-sum"><?= e(t('عرض الأرقام في جدول')) ?></summary><table class="w-full mt-2" data-no-search><thead><tr><th scope="col" class="text-start p-1"><?= e(t('اليوم')) ?></th><th scope="col" class="text-start p-1"><?= e(t('العمليات')) ?></th><th scope="col" class="text-start p-1"><?= e(t('تسجيلات الدخول')) ?></th></tr></thead><tbody><?php foreach (array_reverse($days, true) as $d => $v): ?><tr class="border-t border-ink-100"><td class="p-1"><bdi><?= e(adm_day($d)) ?></bdi></td><td class="p-1"><?= $v['actions'] ?></td><td class="p-1"><?= $v['logins'] ?></td></tr><?php endforeach; ?></tbody></table></details>
       </section>
       <section class="card p-5"><h2 class="font-bold text-ink-900 mb-4"><?= e(t('أنشط الشركات (30 يومًا)')) ?></h2>
         <?php $tmax = max(1, (int)($topWs[0]['c'] ?? 1)); foreach ($topWs as $w): ?>
@@ -89,14 +92,14 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
         <?php endforeach; if (!$topWs) echo ui_empty(t('لا يوجد نشاط بعد'), '', 'chart'); ?></section>
     </div>
     <div class="grid lg:grid-cols-3 gap-4">
-      <section class="card lg:col-span-2"><div class="px-5 py-4 flex items-center justify-between"><h2 class="font-bold text-ink-900"><?= e(t('آخر النشاط')) ?></h2><a class="link text-sm" href="<?= e(url('admin_activity')) ?>"><?= e(t('عرض الكل')) ?></a></div>
+      <section class="card lg:col-span-2"><div class="px-5 py-4 flex items-center justify-between"><h2 class="font-bold text-ink-900"><?= e(t('آخر النشاط')) ?></h2><a class="link text-sm adx-sum" href="<?= e(url('admin_activity')) ?>"><?= e(t('عرض الكل')) ?></a></div>
         <?php foreach ($recent as $a): $al = act_label((string)$a['action']); $dt = act_detail((string)$a['action'], (string)$a['details']); ?>
           <div class="px-5 py-3 border-t border-ink-100 flex items-center gap-3 text-sm"><span class="text-ink-500 shrink-0"><?= ui_icon($al['ic'], 'w-4 h-4') ?></span>
-            <span class="flex-1 min-w-0"><b class="font-medium text-ink-900"><?= e($al['t']) ?></b><span class="block text-xs text-ink-500 truncate"><?= e(implode(' · ', array_filter([$a['uname'] ?? ($a['user_id'] ? t('حساب محذوف') : t('المنصة')), $a['wname'], $dt]))) ?></span></span>
+            <span class="flex-1 min-w-0"><b class="font-medium text-ink-900"><?= e($al['t']) ?></b><?php if ($a['_n'] > 1): ?> <span class="badge" title="<?= e(t('مرات متتالية: %s', $a['_n'])) ?>">×<?= (int)$a['_n'] ?></span><?php endif; ?><span class="block text-xs text-ink-500 truncate"><?= e(implode(' · ', array_filter([$a['uname'] ?? ($a['user_id'] ? t('حساب محذوف') : t('المنصة')), $a['wname'], $dt]))) ?></span></span>
             <span class="text-xs text-ink-500 whitespace-nowrap" title="<?= e(adm_time((string)$a['created_at'])) ?>"><?= e(act_ago((string)$a['created_at'])) ?></span></div>
         <?php endforeach; if (!$recent) echo ui_empty(t('لا يوجد نشاط بعد'), '', 'list'); ?></section>
       <section class="card p-5"><h2 class="font-bold text-ink-900 mb-1"><?= e(t('حالة الخادم')) ?></h2><p class="text-xs text-ink-500 mb-3"><?= e($bad ? t('عناصر تحتاج إلى مراجعة: %s', $bad) : t('كل شيء يعمل كما يجب.')) ?></p>
-        <dl><?php foreach ($health as [$l, $v, $ok]): ?><div class="flex items-center gap-2 py-1.5 text-sm"><dt class="flex-1 text-ink-600 flex items-center gap-2"><span class="<?= $ok ? 'text-brand-600' : 'text-amber-700' ?>"><?= ui_icon($ok ? 'check' : 'alert', 'w-4 h-4') ?><span class="sr-only"><?= e($ok ? t('سليم') : t('يحتاج مراجعة')) ?></span></span><?= e($l) ?></dt><dd class="text-ink-900 font-medium text-end"><bdi><?= e($v) ?></bdi></dd></div><?php endforeach; ?></dl>
+        <dl><?php foreach ($health as [$l, $v, $ok]): ?><div class="flex items-center gap-2 py-1.5 text-sm"><dt class="flex-1 text-ink-600 flex items-center gap-2"><span class="<?= $ok ? 'text-brand-600' : 'text-amber-700' ?>"><?= ui_icon($ok ? 'check' : 'alert', 'w-4 h-4') ?><span class="sr-only"><?= e($ok ? t('سليم') : t('يحتاج مراجعة')) ?></span></span><?= e($l) ?></dt><dd class="text-ink-900 font-medium text-end" style="max-width:60%;overflow-wrap:anywhere"><bdi><?= e($v) ?></bdi></dd></div><?php endforeach; ?></dl>
         <a href="setup.php" class="btn-ghost w-full mt-4"><?= e(t('صفحة تحديث المنصة')) ?></a></section>
     </div>
     <?php

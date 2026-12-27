@@ -35,7 +35,7 @@ render(t('الذكاء الاصطناعي'), 'assistant', function () use ($conn
     <div class="ui-head">
       <div><h1><?= e(t('الذكاء الاصطناعي')) ?></h1><p><?= e(t('اختر الموديلات والميزات، وشغّل الرد الذكي، وتابع الاستهلاك.')) ?></p></div>
       <div class="flex flex-wrap gap-2">
-        <?php if (can('integrations.manage')): ?><a href="<?= e(url('connectors')) ?>" class="btn-ghost border border-ink-200"><?= ui_icon('plug', 'w-4 h-4') ?><?= e(t('ربط المزودين')) ?></a><?php endif; ?>
+        <?php if ($connected && can('integrations.manage')): ?><a href="<?= e(url('connectors')) ?>" class="btn-ghost border border-ink-200"><?= ui_icon('plug', 'w-4 h-4') ?><?= e(t('ربط المزودين')) ?></a><?php endif; ?>
         <?php if ($connected && ai_feature_on('assistant')): ?><button type="button" data-cp-toggle class="btn-primary"><?= ai_icon('spark', 'w-4 h-4') ?><?= e(t('افتح المحادثة')) ?></button><?php endif; ?>
       </div>
     </div>
@@ -49,7 +49,7 @@ render(t('الذكاء الاصطناعي'), 'assistant', function () use ($conn
           <div class="ui-kpis">
             <button type="button" data-space="models" class="ui-kpi text-start"><b class="ax-prov"><?= $connected ? e($provName) : e(t('غير مربوط')) ?></b><span><?= e(t('المزود')) ?><?= $connected ? ' · ' . e(ai_mode() === 'manual' ? t('توجيه يدوي') : t('توجيه تلقائي')) : '' ?></span></button>
             <?php if ($kpi): ?><button type="button" data-space="usage" class="ui-kpi text-start"><b><bdi dir="ltr"><?= e(ai_money($spend)) ?></bdi></b><span><?= e(t('استهلاك الشهر')) ?><?= $budget > 0 ? ' · ' . e(t('الحد %s', "\u{2066}" . ai_money($budget) . "\u{2069}")) : '' ?></span></button><?php endif; ?>
-            <button type="button" data-space="features" class="ui-kpi text-start"><b><bdi dir="ltr"><?= (int)$ftOn ?> / <?= (int)$ftTotal ?></bdi></b><span><?= e(t('الميزات المفعّلة')) ?></span></button>
+            <button type="button" data-space="features" class="ui-kpi text-start"><b><bdi dir="ltr"><?= (int)$ftOn ?> / <?= (int)$ftTotal ?></bdi></b><span><?= e(t('الميزات المفعّلة')) ?><?= $connected ? '' : ' · ' . e(t('تعمل بعد ربط المزود')) ?></span></button>
             <?php if ($agent): ?><button type="button" data-space="agent" class="ui-kpi text-start"><b><?= e($replyOn ? t('يعمل') : t('متوقف')) ?></b><span><?= e(t('الرد الذكي')) ?></span></button><?php endif; ?>
           </div>
           <?php if ($connected && $kbEmpty): ?><div class="card p-4 flex flex-wrap items-center gap-3 border-amber-200 bg-amber-50/50"><p class="flex-1 min-w-[14rem] text-sm text-ink-700"><?= e(t('قاعدة المعرفة فارغة، فتأتي الردود عامة. أضف معلومات الشركة أولًا.')) ?></p><a class="btn-ghost border border-ink-200" href="<?= e(url('knowledge')) ?>"><?= e(t('افتح قاعدة المعرفة')) ?></a></div><?php endif; ?>
@@ -57,18 +57,23 @@ render(t('الذكاء الاصطناعي'), 'assistant', function () use ($conn
           <?php if (!$connected): ?>
           <div class="card p-6 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-start border-amber-200 bg-amber-50/50">
             <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center shrink-0"><?= ai_icon('spark', 'w-6 h-6') ?></div>
-            <div class="flex-1"><h3 class="font-semibold text-ink-900"><?= e(t('ابدأ بربط مزود ذكاء اصطناعي')) ?></h3><p class="text-sm text-ink-600 mt-0.5"><?= e(t('يوفر OpenRouter وGemini استخدامًا مجانيًا. يمكنك ضبط بقية الإعدادات من هنا الآن.')) ?></p></div>
+            <div class="flex-1"><h2 class="font-semibold text-ink-900"><?= e(t('ابدأ بربط مزود ذكاء اصطناعي')) ?></h2><p class="text-sm text-ink-600 mt-0.5"><?= e(t('يوفر OpenRouter وGemini استخدامًا مجانيًا. يمكنك ضبط بقية الإعدادات من هنا الآن.')) ?></p></div>
             <?php if (can('integrations.manage')): ?><a href="<?= e(url('connectors')) ?>" class="btn-primary shrink-0"><?= e(t('اربط الآن')) ?></a><?php else: ?><span class="text-xs text-ink-500 shrink-0"><?= e(t('اطلب من مالك الشركة ربط المزود.')) ?></span><?php endif; ?>
           </div>
           <?php endif; ?>
-          <div class="card p-5">
-            <h3 class="font-semibold text-ink-900 mb-1"><?= e(t('إجراءات سريعة')) ?></h3>
-            <p class="text-xs text-ink-500 mb-3"><?= e(t('أكثر ما تحتاجه، على بُعد نقرة.')) ?></p>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" data-space="models" class="btn-ghost !py-1.5 !text-sm"><?= e(t('اختيار الموديلات والتوجيه')) ?></button>
-              <button type="button" data-space="features" class="btn-ghost !py-1.5 !text-sm"><?= e(t('تشغيل/إيقاف الميزات')) ?></button>
-              <?php if ($agent): ?><button type="button" data-space="agent" class="btn-ghost !py-1.5 !text-sm"><?= e(t('إعداد الرد الذكي')) ?></button><?php endif; ?>
-              <a href="<?= e(url('knowledge')) ?>" class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('bulb', 'w-4 h-4') ?><?= e(t('قاعدة المعرفة')) ?></a>
+          <div>
+            <h2 class="font-semibold text-ink-900 mb-3"><?= e(t('إعدادات الذكاء الاصطناعي')) ?></h2>
+            <?php $kbp = page_permission('knowledge'); $mcpP = page_permission('connect_ai');
+            $cards = [
+              ['models', '', 'spark', t('الموديلات والتوجيه'), t('الموديل المستخدم في كل مهمة: الكتابة والردود والتحليل.'), $connected ? 'ok' : 'warn', $connected ? $provName . ' · ' . (ai_mode() === 'manual' ? t('توجيه يدوي') : t('توجيه تلقائي')) : t('بانتظار ربط مزود')],
+              ['features', '', 'zap', t('الميزات'), t('شغّل ما يحتاجه فريقك، وأوقف الباقي.'), '', t('%s من %s مفعّلة', $ftOn, $ftTotal)]];
+            if ($agent) $cards[] = ['agent', '', 'chat', t('الرد الذكي'), t('يرد على العملاء من معلومات شركتك، ويحوّل إلى الفريق عند الحاجة.'), $replyOn ? 'ok' : '', $replyOn ? t('يعمل') : t('متوقف')];
+            if (!$kbp || can((string)$kbp)) $cards[] = ['', url('knowledge'), 'bulb', t('قاعدة المعرفة'), t('معلومات شركتك التي تعتمد عليها الكتابة والردود.'), $kbEmpty ? 'warn' : 'ok', $kbEmpty ? t('فارغة') : t('جاهزة')];
+            $cards[] = ['usage', '', 'wallet', t('الاستهلاك والإعدادات'), t('حد الإنفاق الشهري وأسلوب الكتابة والتنبيهات.'), '', !$kpi ? '' : ($budget > 0 ? t('الحد %s', "\u{2066}" . ai_money($budget) . "\u{2069}") : t('بلا حد شهري'))];
+            if (!$mcpP || can((string)$mcpP)) $cards[] = ['', url('connect_ai'), 'plug', t('Claude وChatGPT'), t('اربط مساعدك المفضل ببيانات شركتك.'), '', '']; ?>
+            <div class="adx-cards">
+              <?php foreach ($cards as [$sp, $href, $ic, $tt, $ds, $cl, $stt]): $in = '<span>' . ui_icon($ic) . e($tt) . '</span><small>' . e($ds) . '</small>' . ($stt !== '' ? '<em class="' . $cl . '">' . e($stt) . '</em>' : '');
+                echo $sp !== '' ? '<button type="button" data-space="' . e($sp) . '" class="adx-card">' . $in . '</button>' : '<a href="' . e($href) . '" class="adx-card">' . $in . '</a>'; endforeach; ?>
             </div>
           </div>
         </section>

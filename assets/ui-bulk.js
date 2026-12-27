@@ -4,8 +4,8 @@
   var X = window.BKX; if (!X) return;
   var S = X.s, CHUNK = 25, LIM = X.lim || {};
   function now(tz) { return window.WallClock ? WallClock.now(tz || X.tz) : new Date(); }
-  function say(m) { if (window.fxToast) fxToast(m, 'error'); else alert(m); }
-  function ask(m, o) { return window.fxAsk ? fxAsk(m, o || { danger: false }) : Promise.resolve(confirm(m)); }
+  function say(m) { if (window.fxToast) fxToast(m, 'error'); }
+  function ask(m, o) { return window.fxAsk ? fxAsk(m, o || { danger: false }) : Promise.resolve(false); }
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function f(str) { var a = [].slice.call(arguments, 1), i = 0; return String(str).replace(/%s/g, function () { return a[i++]; }); }
@@ -199,7 +199,7 @@
   function step(n) {
     $$('#bk-steps .bk-step').forEach(function (li) {
       var s = +li.dataset.s, on = s === n, done = s < n, dot = $('.bk-dot', li);
-      li.className = 'bk-step flex items-center gap-2 ' + (on ? 'text-brand-700 font-semibold' : done ? 'text-lime-700' : 'text-ink-400');
+      li.className = 'bk-step flex items-center gap-2 ' + (on ? 'text-brand-700 font-semibold' : done ? 'text-lime-700' : 'text-ink-500');
       dot.className = 'bk-dot w-7 h-7 rounded-full grid place-items-center text-xs font-bold border ' + (on ? 'border-brand-600 bg-brand-600 text-white' : done ? 'border-lime-600 bg-lime-600 text-white' : 'border-ink-200 bg-white');
       dot.textContent = done ? '✓' : s;
       if (on) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');

@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($err === '' && !$adminCreate && $pend >= 3) $err = t('لديك 3 طلبات قيد المراجعة. انتظر الرد عليها أو ألغِ أحدها أولًا.');
         }
         if ($err !== '') {
-            $_SESSION['ws_add_old'] = array_map(function ($v) { return mb_substr((string)$v, 0, 160); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'admin_name', 'email', 'contact', 'country', 'biz_type'])), 'is_string'));
+            $_SESSION['ws_add_err'] = $err; $_SESSION['ws_add_old'] = array_map(function ($v) { return mb_substr((string)$v, 0, 160); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'admin_name', 'email', 'contact', 'country', 'biz_type'])), 'is_string'));
             flash('error', $err); redirect(url('workspaces', ['new' => 1]));
         }
         // التوقيت من متصفح المستخدم، ثم من الدولة: المنشورات المجدولة تعتمد عليه
@@ -203,17 +203,18 @@ $list = user_workspaces(true);
 $invites = pending_invites();
 $cur = current_workspace();
 // أعضاء كل شركة وربطها ودولتها: استعلام واحد لكل نوع بدل استعلام لكل بطاقة
-$members = []; $linkedW = []; $ccW = []; $people = 0;
+$members = []; $owners = []; $linkedW = []; $ccW = []; $people = 0;
 if ($list) {
     $in = implode(',', array_map(function ($w) { return (int)$w['id']; }, $list));
     foreach ($pdo->query("SELECT workspace_id, COUNT(*) n FROM workspace_users WHERE status = 'active' AND workspace_id IN ($in) GROUP BY workspace_id")->fetchAll() as $r) $members[(int)$r['workspace_id']] = (int)$r['n'];
+    foreach ($pdo->query("SELECT workspace_id, COUNT(*) n FROM workspace_users WHERE status = 'active' AND role = 'owner' AND workspace_id IN ($in) GROUP BY workspace_id")->fetchAll() as $r) $owners[(int)$r['workspace_id']] = (int)$r['n'];
     $people = (int)$pdo->query("SELECT COUNT(DISTINCT user_id) FROM workspace_users WHERE status = 'active' AND workspace_id IN ($in)")->fetchColumn();
     foreach ($list as $w) { $linkedW[(int)$w['id']] = (bool)connector('zernio', (int)$w['id']); $ccW[(int)$w['id']] = strtoupper((string)setting('country_' . (int)$w['id'], '')); }
 }
 $xq = $pdo->prepare("SELECT w.id, w.name FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id WHERE wu.user_id = ? AND wu.status = 'pending' AND wu.created_at <= NOW() - INTERVAL 30 DAY AND COALESCE(w.status, 'active') <> 'deleted' ORDER BY w.name"); $xq->execute([$me['id']]); $expired = $xq->fetchAll();
-$old = (array)($_SESSION['ws_add_old'] ?? []); unset($_SESSION['ws_add_old']);
+$old = (array)($_SESSION['ws_add_old'] ?? []); $oldErr = $old ? (string)($_SESSION['ws_add_err'] ?? '') : ''; unset($_SESSION['ws_add_old'], $_SESSION['ws_add_err']);
 
-render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expired, $cur, $members, $linkedW, $ccW, $people, $old) {
+render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expired, $cur, $members, $owners, $linkedW, $ccW, $people, $old, $oldErr) {
     $cs = countries(); $meU = current_user(); $isAdmin = is_admin(); $imp = !empty($_SESSION['impersonator']);
     $nOwn = count(array_filter($list, function ($w) { return $w['my_role'] === 'owner'; })); ?>
     <div class="ui-head">
@@ -296,7 +297,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
               <?php if (!$linked && can('integrations.manage')): ?><a class="btn-primary" href="<?= e(url('connectors')) ?>"><?= e(t('ربط خدمة النشر')) ?></a><?php endif; ?>
             <?php endif; ?>
             <?php if (!$imp): ?><span class="ms-auto flex items-center gap-1">
-              <form method="post" data-confirm="<?= e(t('هل تغادر شركة %s؟ ستفقد الوصول إليها، وتتوقف رموز الربط التي أنشأتها فيها.', $w['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="leave"><input type="hidden" name="id" value="<?= $wid ?>">
+              <?php $sole = $owner && ($owners[$wid] ?? 1) <= 1; // المالك الوحيد لا يغادر: يظهر له السبب مباشرة بلا تأكيد لا يؤدي إلى شيء ?><form method="post"<?php if (!$sole): ?> data-confirm="<?= e(t('هل تغادر شركة %s؟ ستفقد الوصول إليها، وتتوقف رموز الربط التي أنشأتها فيها.', $w['name'])) ?>"<?php else: ?> title="<?= e(t('أنت مالك الشركة الوحيد. عيّن مالكًا آخر أولًا، أو احذف الشركة.')) ?>"<?php endif; ?>><?= csrf_field() ?><input type="hidden" name="action" value="leave"><input type="hidden" name="id" value="<?= $wid ?>">
                 <button class="text-sm text-ink-600 hover:bg-ink-100 rounded-lg px-2.5 min-h-[40px]" aria-label="<?= e(t('مغادرة شركة %s', $w['name'])) ?>"><?= e(t('مغادرة')) ?></button></form>
               <?php if ($owner): ?><button type="button" class="text-sm text-red-700 hover:bg-red-50 rounded-lg px-2.5 min-h-[40px]" data-ws-del="<?= $wid ?>" data-name="<?= e(trim($w['name'])) ?>" aria-label="<?= e(t('حذف شركة %s', $w['name'])) ?>"><?= e(t('حذف')) ?></button><?php endif; ?></span><?php endif; ?>
           </div>
@@ -321,6 +322,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
       <?= csrf_field() ?><input type="hidden" name="action" value="add"><input type="hidden" name="tz" data-tz>
       <h2 id="wsx-h" class="font-bold text-ink-900"><?= e($isAdmin ? t('شركة جديدة') : t('طلب شركة جديدة')) ?></h2>
       <?php if (!$isAdmin): ?><p class="text-xs text-ink-500"><?= e(t('تراجع إدارة المنصة الطلب قبل تفعيله، ونجمع أقل قدر ممكن من البيانات.')) ?></p><?php endif; ?>
+      <?php if ($oldErr !== ''): // الرسالة العامة تختفي خلف النافذة ?><p class="text-sm rounded-xl bg-red-50 text-red-700 px-3 py-2" role="alert"><?= e($oldErr) ?></p><?php endif; ?>
       <label class="block"><span class="label"><?= e(t('اسم الشركة')) ?></span><input name="name" value="<?= e($old['name'] ?? '') ?>" required minlength="2" maxlength="120" class="input !mt-0"></label>
       <?php if (!$isAdmin): ?>
       <label class="block"><span class="label"><?= e(t('اسم المسؤول')) ?></span><input name="admin_name" value="<?= e($old['admin_name'] ?? $meU['name'] ?? '') ?>" maxlength="120" class="input !mt-0" autocomplete="name"></label>
