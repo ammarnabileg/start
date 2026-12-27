@@ -350,6 +350,23 @@ function wa_agent_help(): string
 }
 
 /** معالجة رسالة واردة كاملة (بعد إغلاق الاتصال مع Evolution) */
+/** كم مرة أرسلنا نصًّا معينًا إلى رقم خلال عدد من الدقائق */
+function wa_agent_said(string $phone, string $like, int $min): int
+{
+    $q = db()->prepare("SELECT COUNT(*) FROM wa_agent_msgs WHERE phone = ? AND role = 'agent' AND body LIKE ? AND created_at > NOW() - INTERVAL " . $min . ' MINUTE');
+    $q->execute([$phone, $like]); return (int)$q->fetchColumn();
+}
+
+/** حلقة ردود آلية؟ النص نفسه 3 مرات في 10 دقائق، أو 20 ردًّا منا في 10 دقائق. الصمت يُنهي الحلقة، ثم يعود الرد وحده */
+function wa_agent_looping(string $phone, string $text): bool
+{
+    if (mb_strlen($text) >= 12) {
+        $q = db()->prepare("SELECT COUNT(*) FROM wa_agent_msgs WHERE phone = ? AND role = 'user' AND body = ? AND created_at > NOW() - INTERVAL 10 MINUTE");
+        $q->execute([$phone, $text]); if ((int)$q->fetchColumn() >= 3) return true;
+    }
+    return wa_agent_said($phone, '%', 10) >= 20;
+}
+
 function wa_agent_handle(array $msg): void
 {
     wa_agent_tables();
@@ -358,14 +375,19 @@ function wa_agent_handle(array $msg): void
     $text = $msg['text'];
     $norm = mb_strtolower(trim(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
 
+    if (wa_agent_looping($phone, $text)) return; // ردّ آلي في الطرف الآخر: نصمت حتى لا تتبادل الآلتان الرسائل
+
     // كود ربط
     if (preg_match('/AIP-?\s*(\d{6})/i', $text, $cm)) {
+        if (wa_agent_said($phone, 'الكود غير صحيح%', 60) >= 5) return; // خمس محاولات خاطئة في الساعة: يمنع التخمين والتكرار
         $r = wa_agent_claim($phone, 'AIP-' . $cm[1]);
         wa_agent_send($phone, $r ? "✅ تم ربط رقمك بشركة *{$r['workspace']}*.\n\n" . wa_agent_help() : 'الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من صفحة التكاملات في المنصة.');
         return;
     }
     $links = wa_agent_links_phone($phone);
     if (!$links) {
+        // رقم غير مربوط (صديق، متجر، ردّ آلي…): لا نردّ إلا إن ذكر المنصة أو الربط صراحةً، ومرة واحدة في اليوم
+        if (!preg_match('/aipush|ai push|ربط|\bاربط|كود/u', $norm) || wa_agent_said($phone, '%هذا رقم AIPush%', 1440) > 0) return;
         wa_agent_send($phone, "مرحبًا 👋 هذا رقم AIPush.\nلربط حسابك: افتح المنصة ← التكاملات ← «AIPush على واتساب»، وأنشئ كود الربط، ثم أرسله هنا.");
         return;
     }
