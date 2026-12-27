@@ -69,13 +69,15 @@
       return l === '' ? '<div class="h-1"></div>' : '<p>' + l + '</p>';
     }).join('');
   }
+  // حالة الانتظار: نص واضح من لحظة الإرسال حتى أول كلمة، فلا تظهر فقاعة فارغة أبدًا
+  function waitHtml(st) { return '<p class="cp-st" role="status"><i></i>' + String(st || C.thinking || '').replace(/[&<>]/g, '') + '</p>'; }
   function streamInto(box, data) {
     var text = '', raf = 0;
-    box.innerHTML = '<div class="cp-md leading-relaxed space-y-1 break-words"></div>';
+    box.innerHTML = '<div class="cp-md leading-relaxed space-y-1 break-words">' + waitHtml() + '</div>';
     var md = box.firstChild;
     return postStream(data, function (d, st) {
-      if (st != null) { if (!text) { md.innerHTML = '<p class="cp-st"><i></i>' + String(st).replace(/[&<>]/g, '') + '</p>'; scroll(); } return; }
-      text += d;
+      if (st != null) { if (!text) { md.innerHTML = waitHtml(st); scroll(); } return; }
+      text += d; if (!text.trim()) return;
       if (!raf) raf = requestAnimationFrame(function () { raf = 0; md.innerHTML = liveMd(text) + '<span class="cp-caret inline-block w-1.5 h-4 align-middle bg-brand-500 animate-pulse ms-0.5"></span>'; scroll(); });
     }).then(function (d) { if (raf) cancelAnimationFrame(raf); fill(box, d); return d; })
       .catch(function (e) {
@@ -92,7 +94,7 @@
     b.firstChild.innerHTML = html; thread.appendChild(b); scroll(); return b;
   }
   function bubbleAI() {
-    var b = el('<div class="flex gap-2.5"><span class="w-7 h-7 shrink-0 rounded-lg bg-gradient-to-br from-brand-600 to-cyan-500 text-[#fff] flex items-center justify-center">' + (C.spark || '') + '</span><div class="cp-ai flex-1 min-w-0 rounded-2xl rounded-ss-md bg-ink-50 border border-ink-200 px-3.5 py-2.5 text-sm text-ink-800"><span class="inline-flex gap-1 py-1"><i class="w-1.5 h-1.5 rounded-full bg-ink-400 animate-bounce"></i><i class="w-1.5 h-1.5 rounded-full bg-ink-400 animate-bounce [animation-delay:.15s]"></i><i class="w-1.5 h-1.5 rounded-full bg-ink-400 animate-bounce [animation-delay:.3s]"></i></span></div></div>');
+    var b = el('<div class="flex gap-2.5"><span class="w-7 h-7 shrink-0 rounded-lg bg-gradient-to-br from-brand-600 to-cyan-500 text-[#fff] flex items-center justify-center">' + (C.spark || '') + '</span><div class="cp-ai flex-1 min-w-0 rounded-2xl rounded-ss-md bg-ink-50 border border-ink-200 px-3.5 py-2.5 text-sm text-ink-800">' + waitHtml() + '</div></div>');
     thread.appendChild(b); scroll(); return b.querySelector('.cp-ai');
   }
   function fill(box, d) {
