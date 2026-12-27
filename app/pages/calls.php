@@ -285,6 +285,9 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
         </div>
       <?php endif; ?>
     </div>
+    <?php if (!$numbers && !$calls): // لا رقم ولا سجل: حالة فارغة واحدة بلا تبويبات ?>
+      <?php ph_empty_numbers(); return; ?>
+    <?php endif; ?>
     <nav class="ui-tabs" aria-label="<?= e(t('اتجاه المكالمة')) ?>">
       <?php foreach (['' => t('الكل'), 'inbound' => t('واردة'), 'outbound' => t('صادرة')] as $k => $l): ?>
         <a <?= $direction === $k ? 'class="on" aria-current="page"' : '' ?> href="<?= e(url('calls', array_filter(['direction' => $k, 'channel' => $channel]))) ?>"><?= e($l) ?></a>
@@ -305,7 +308,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
     <?php endif; ?>
 
     <?php if ($showDial && $owner && $voice): ?>
-      <div class="card p-5 mb-6">
+      <div class="card p-5 mb-6" id="cl-dial">
         <h2 class="font-bold mb-1"><?= e(t('مكالمة صادرة')) ?></h2>
         <p class="text-xs text-ink-500 mb-3"><?= e(t('النظام هيتصل بالعميل من رقم الشركة، ولما يرد هيوصله بالرقم اللي تكتبه في "وصّلها على" (موبايلك مثلاً). المكالمة بتتحسب بالدقيقة.')) ?></p>
         <form method="get" class="grid sm:grid-cols-3 gap-3 items-end">
@@ -334,6 +337,8 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       <div class="card p-5 mb-6">
         <h2 class="font-bold mb-1"><?= e(t('إعدادات المكالمات لكل رقم')) ?></h2>
         <p class="text-xs text-ink-500 mb-3"><?= e(t('الحفظ بيفعّل المكالمات العادية على الرقم لو مش مفعلة. المكالمات الواردة بتتحول على رقم التحويل، ولو مفيش حد رد بتروح للبريد الصوتي.')) ?></p>
+        <?php $setN = array_filter($numbers, function ($n) { return ($n['status'] ?? '') === 'active' && (!isset($n['hostedByZernio']) || $n['hostedByZernio']); });
+        if (!$setN): ?><p class="text-sm text-ink-600"><?= e(t('لا يوجد رقم مفعّل يمكن ضبط مكالماته الآن. تظهر الإعدادات هنا بعد تفعيل الرقم.')) ?> <a class="link" href="<?= e(url('phone_numbers')) ?>"><?= e(t('أرقام الشركة')) ?></a></p><?php endif; ?>
         <?php foreach ($numbers as $n): if (($n['status'] ?? '') !== 'active' || (isset($n['hostedByZernio']) && !$n['hostedByZernio'])) continue; ?>
           <form method="post" id="n-<?= e((string)($n['_id'] ?? '')) ?>" class="border-t border-ink-100 pt-4 mt-4 grid sm:grid-cols-2 gap-3 scroll-mt-24">
             <?= csrf_field() ?><input type="hidden" name="action" value="settings"><input type="hidden" name="id" value="<?= e($n['_id'] ?? '') ?>">
@@ -407,8 +412,8 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       foreach ($calls as $c): $in = ($c['direction'] ?? '') === 'inbound'; $miss = $missed($c); $vm = !empty($c['isVoicemail']); $day = $dayOf($c['startedAt'] ?? '');
         if ($day !== $curDay): $curDay = $day; ?><div class="cl-day sticky top-0 z-[1] bg-ink-50 px-4 py-1.5 text-xs font-medium text-ink-600 border-b border-ink-100" data-k="<?= e($day) ?>"><?= e($day === '' ? t('بلا تاريخ') : ($day === $today ? t('النهارده') : ($day === $yest ? t('امبارح') : $wd[(int)date('w', strtotime($day))] . ' ' . date('d/m/Y', strtotime($day))))) ?></div><?php endif; $other = (string)($in ? ($c['from'] ?? '') : ($c['to'] ?? '')); $dur = (int)($c['durationSeconds'] ?? 0); ?>
         <div class="cl-row group flex flex-wrap items-center gap-3 px-4 py-3 border-b border-ink-100 last:border-0 hover:bg-ink-50"
-             data-k="<?= e($day) ?>" data-in="<?= $in ? 1 : 0 ?>" data-miss="<?= $miss && $in ? 1 : 0 ?>" data-vm="<?= empty($c['isVoicemail']) ? 0 : 1 ?>" data-rec="<?= empty($c['recordingUrl']) ? 0 : 1 ?>" data-dur="<?= $dur ?>"
-             data-q="<?= e(mb_strtolower(preg_replace('/\D/', '', $other) . ' ' . ($c['contactName'] ?? '') . ' ' . ($c['lastTranscriptSnippet'] ?? ''))) ?>">
+             data-k="<?= e($day) ?>" data-in="<?= $in ? 1 : 0 ?>" data-miss="<?= $miss && $in ? 1 : 0 ?>" data-vm="<?= empty($c['isVoicemail']) ? 0 : 1 ?>" data-rec="<?= empty($c['recordingUrl']) && empty($c['recordingEnabled']) ? 0 : 1 ?>" data-dur="<?= $dur ?>"
+             data-q="<?= e(mb_strtolower(preg_replace('/\D/', '', $other) . ' ' . preg_replace('/\D/', '', (string)($in ? ($c['to'] ?? '') : ($c['from'] ?? ''))) . ' ' . ($c['contactName'] ?? '') . ' ' . ($c['lastTranscriptSnippet'] ?? ''))) ?>">
           <span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center <?= $miss ? 'bg-red-50 text-red-600' : ($in ? 'bg-lime-50 text-lime-700' : 'bg-brand-50 text-brand-700') ?>" title="<?= e($in ? t('واردة') : t('صادرة')) ?>"><?= $ico($miss, $in) ?></span>
           <a href="<?= e(url('calls', ['id' => $c['_id'] ?? ''])) ?>" class="min-w-0" style="flex:1 1 11rem">
             <div class="font-medium text-ink-900 truncate <?= $miss ? '!text-red-700' : '' ?>"><?php if (!empty($c['contactName'])): ?><?= e($c['contactName']) ?> <span class="text-ink-500 font-normal text-sm" dir="ltr" style="unicode-bidi:isolate"><?= e($other) ?></span><?php else: ?><span dir="ltr" style="unicode-bidi:isolate"><?= e($other) ?></span><?php endif; ?></div>
@@ -416,7 +421,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
           </a>
           <div class="flex flex-wrap justify-end items-center gap-1">
             <?php if ($vm): ?><span class="rounded-full bg-amber-50 text-amber-700 text-[11px] px-2 py-0.5"><?= e(t('بريد صوتي')) ?></span><?php endif; ?>
-            <?php if (!empty($c['recordingUrl'])): ?><a href="<?= e(url('calls', ['rec' => $c['_id'] ?? ''])) ?>" target="_blank" rel="noopener noreferrer" class="rounded-full bg-ink-100 text-ink-700 text-[11px] px-2 py-0.5 hover:bg-ink-200"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg> <?= e(t('متسجلة')) ?></a><?php endif; ?>
+            <?php if (!empty($c['recordingUrl']) || !empty($c['recordingEnabled'])): ?><a href="<?= e(url('calls', ['rec' => $c['_id'] ?? ''])) ?>" target="_blank" rel="noopener noreferrer" class="rounded-full bg-ink-100 text-ink-700 text-[11px] px-2 py-0.5 hover:bg-ink-200"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg> <?= e(t('متسجلة')) ?></a><?php endif; ?>
           </div>
           <span class="w-14 text-end text-sm tabular-nums <?= $miss ? 'text-red-600' : 'text-ink-700' ?>" dir="ltr"><?= $miss && !$vm ? '-' : e(ph_duration($dur)) ?></span>
           <span class="mbx-tool flex items-center gap-1 transition">

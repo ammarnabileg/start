@@ -210,7 +210,7 @@ function wa_stat_bar(array $b): string
     $read = (int)($b['readCount'] ?? 0);
     $del = max(0, (int)($b['deliveredCount'] ?? 0) - $read);
     $sent = max(0, (int)($b['sentCount'] ?? 0) - $read - $del);
-    $vals = [[$read, 'bg-lime-500'], [$del, 'bg-cyan-500'], [$sent, 'bg-brand-500'], [(int)($b['failedCount'] ?? 0), 'bg-red-500']];
+    $vals = [[$read, 'msgx-g'], [$del, 'msgx-c'], [$sent, 'bg-brand-500'], [(int)($b['failedCount'] ?? 0), 'msgx-r']];
     $total = max($total, array_sum(array_column($vals, 0)));
     $h = '<div class="flex h-2 rounded-full overflow-hidden bg-ink-100 w-full" role="img" aria-label="' . e(t('قُرئت %s، ووصلت %s، وأُرسلت %s، وفشلت %s', $read, (int)($b['deliveredCount'] ?? 0), (int)($b['sentCount'] ?? 0), (int)($b['failedCount'] ?? 0))) . '">';
     foreach ($vals as [$v, $c]) if ($v > 0) $h .= '<div class="' . $c . '" style="width:' . round(100 * $v / $total, 2) . '%"></div>';
@@ -230,7 +230,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
         $st = (string)($b['status'] ?? '');
         $count = (int)($b['recipientCount'] ?? 0);
         $from = ''; $ba = wa_id($b['accountId'] ?? ''); foreach ($accounts as $a) if ((string)$a['_id'] === $ba) $from = wa_account_label($a);
-        $rl = ['pending' => t('بانتظار الإرسال'), 'sent' => t('أُرسلت'), 'delivered' => t('وصلت'), 'read' => t('قُرئت'), 'failed' => t('فشلت'), 'skipped' => t('تُخطّيت')];
+        $rl = ['pending' => t('بانتظار الإرسال'), 'sent' => t('أُرسلت'), 'delivered' => t('تم توصيلها'), 'read' => t('قُرئت'), 'failed' => t('فشلت'), 'skipped' => t('تُخطّيت')];
         ?>
         <?= wa_back(url('broadcasts', ['wa' => $acc]), t('كل الحملات')) ?>
         <div class="card p-5 mt-2 mb-4">
@@ -252,7 +252,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
               <?php endif; ?>
             </div><?php endif; ?>
           </div>
-          <?= wa_kpis([[$count, t('المستلمون')], [(int)($b['deliveredCount'] ?? 0), t('وصلت')], [(int)($b['readCount'] ?? 0), t('قُرئت')], [(int)($b['failedCount'] ?? 0), t('فشلت')]]) ?>
+          <?= wa_kpis([[$count, t('المستلمون')], [(int)($b['deliveredCount'] ?? 0), t('تم توصيلها')], [(int)($b['readCount'] ?? 0), t('قُرئت')], [(int)($b['failedCount'] ?? 0), t('فشلت')]]) ?>
           <?= wa_stat_bar($b) ?>
           <?php if ($st === 'sending'): ?><p class="text-sm text-ink-500 mt-3" role="status"><?= e(t('الإرسال جارٍ، وتتحدث الأرقام تلقائيًا كل نصف دقيقة.')) ?></p><script>setTimeout(function () { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', function () { location.reload(); }, { once: true }); }, 35000);</script><?php endif; ?>
         </div>
@@ -295,19 +295,20 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
         <div class="card overflow-hidden">
           <div class="p-4 border-b border-ink-200 flex flex-wrap gap-3 text-sm">
             <h3 class="font-semibold"><?= e(t('المستلمون')) ?></h3>
-            <?php foreach ($rl as $k => $l): if ($k === 'skipped' && empty($summary[$k])) continue; ?>
+            <?php if (!array_filter((array)$summary) && $recips && !$rskip && !$rMore) foreach ($recips as $r) { $k = (string)($r['status'] ?? ''); $summary[$k] = (int)($summary[$k] ?? 0) + 1; } // الخدمة لم ترسل ملخصًا والقائمة كاملة هنا
+            foreach (array_filter((array)$summary) ? $rl : [] as $k => $l): if ($k === 'skipped' && empty($summary[$k])) continue; ?>
               <span class="text-ink-500"><?= e($l) ?>: <span class="tabular-nums"><?= (int)($summary[$k] ?? 0) ?></span></span>
             <?php endforeach; ?>
           </div>
           <?php if (!$recips): ?><p class="p-5 text-sm text-ink-500"><?= e(t('لا يوجد مستلمون في هذه الصفحة.')) ?></p><?php else: ?>
-          <div class="overflow-x-auto"><table data-no-search class="w-full text-sm">
+          <div class="overflow-x-auto"><table data-no-search class="t-stack w-full text-sm">
             <thead class="text-ink-500 text-xs border-b border-ink-200"><tr><th scope="col" class="text-start p-3"><?= e(t('الاسم')) ?></th><th scope="col" class="text-start p-3"><?= e(t('الرقم')) ?></th><th scope="col" class="text-start p-3"><?= e(t('الحالة')) ?></th><th scope="col" class="text-start p-3"><?= e(t('سبب الفشل')) ?></th></tr></thead><tbody>
             <?php foreach ($recips as $r): $rs = (string)($r['status'] ?? ''); ?>
               <tr class="border-b border-ink-100 last:border-0">
-                <td class="p-3"><?= e(($r['contactName'] ?? '') ?: t('بلا اسم')) ?></td>
-                <td class="p-3 text-xs"><span dir="ltr"><?= e($r['platformIdentifier'] ?? '') ?></span></td>
-                <td class="p-3"><span class="badge <?= $rs === 'failed' ? 'badge-red' : (in_array($rs, ['delivered', 'read'], true) ? 'badge-green' : '') ?>"><?= e($rl[$rs] ?? $rs) ?></span></td>
-                <td class="p-3 text-xs text-red-600"><?= e(is_scalar($re = $r['errorExplanation'] ?? $r['error'] ?? '') ? (string)$re : t('خطأ غير معروف')) ?></td>
+                <td data-l="<?= e(t('الاسم')) ?>" class="p-3"><?= e(($r['contactName'] ?? '') ?: t('بلا اسم')) ?></td>
+                <td data-l="<?= e(t('الرقم')) ?>" class="p-3 text-xs"><span dir="ltr"><?= e($r['platformIdentifier'] ?? '') ?></span></td>
+                <td data-l="<?= e(t('الحالة')) ?>" class="p-3"><span class="badge <?= $rs === 'failed' ? 'badge-red' : (in_array($rs, ['delivered', 'read'], true) ? 'badge-green' : '') ?>"><?= e($rl[$rs] ?? $rs) ?></span></td>
+                <?php $re = $r['errorExplanation'] ?? $r['error'] ?? ''; $re = is_scalar($re) ? (string)$re : t('خطأ غير معروف'); ?><td data-l="<?= e(t('سبب الفشل')) ?>" class="p-3 text-xs text-red-600<?= $re === '' ? ' msgx-nophone' : '' ?>"><?= e($re) ?></td>
               </tr>
             <?php endforeach; ?>
           </tbody></table></div>
@@ -365,7 +366,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
         <script>document.querySelectorAll('#wa-new input[name=mode]').forEach(function (r) { r.addEventListener('change', function () { document.getElementById('modeTags').classList.toggle('hidden', r.value !== 'tags'); document.getElementById('modeContacts').classList.toggle('hidden', r.value !== 'contacts'); }); });</script>
         <?= wa_mapping_script() ?>
         <script>window.WAB = <?= json_encode(['more' => $cMore, 'contacts' => array_map(function ($c) { return ['id' => wa_id($c), 'name' => (string)($c['name'] ?? ''), 'phone' => (string)($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? ''), 'email' => (string)($c['email'] ?? ''), 'company' => (string)($c['company'] ?? ''), 'tags' => array_values(array_map('strval', (array)($c['tags'] ?? [])))]; }, $contacts),
-          'biz' => ws('name'), 'sample' => t('أحمد'), 'searchTpl' => t('ابحث في القوالب...'), 'searchC' => t('ابحث بالاسم أو الرقم...'), 'selAll' => t('تحديد الظاهر'), 'none' => t('لا أحد بعد'),
+          'biz' => ws('name'), 'sample' => t('أحمد'), 'noRes' => t('لا توجد نتائج. غيّر البحث.'), 'searchTpl' => t('ابحث في القوالب...'), 'searchC' => t('ابحث بالاسم أو الرقم...'), 'selAll' => t('تحديد الظاهر'), 'none' => t('لا أحد بعد'),
           'approx' => t('نحو %s شخص'), 'exact' => t('%s شخص'), 'allSubs' => t('كل المشتركين (%s)'), 'noTpl' => t('اختر قالبًا'), 'pickTpl' => t('اختر قالبًا لتظهر المعاينة'),
           'needTpl' => t('اختر قالبًا أولًا.'), 'needTo' => t('اختر مستلمًا واحدًا على الأقل.'),
           'sumName' => t('الحملة'), 'sumTpl' => t('القالب'), 'sumTo' => t('المستلمون'), 'note' => t('يُحسب العدد النهائي في الخطوة التالية قبل الإرسال.'), 'cat' => ['MARKETING' => t('تسويق'), 'UTILITY' => t('خدمي'), 'AUTHENTICATION' => t('تحقق')], 'tplCats' => array_combine(array_map(function ($t) { return ($t['name'] ?? '') . '|' . ($t['language'] ?? ''); }, $templates), array_map(function ($t) { return strtoupper((string)($t['category'] ?? '')); }, $templates)) ?: new stdClass()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>

@@ -25,6 +25,19 @@ if (!can('phone.spend')) {
       <div class="ds-state"><div class="ds-state-ico"><?= ui_icon('lock', 'w-7 h-7') ?></div><div class="ds-state-text"><?= e(t('شراء وإلغاء الأرقام بيكلف فلوس، فصاحب الشركة بس اللي يقدر يعمله.')) ?></div><div class="ds-state-actions"><a class="btn-ghost" href="<?= e(url('phone_numbers')) ?>"><?= e(t('← رجوع للأرقام')) ?></a></div></div>
     <?php });
 }
+if ($country === '' && $fix === '' && $_SERVER['REQUEST_METHOD'] !== 'POST') { // فتح الصفحة مباشرة: شرح وخطوة تالية بدل رسالة خطأ
+    $needFix = [];
+    try { foreach ($z && !$fx ? (array)(ph_numbers($z)['numbers'] ?? []) : [] as $n) if (is_array($n) && (($n['status'] ?? '') === 'regulatory_declined' || ($n['regulatoryInfoStatus'] ?? '') === 'action_required') && !empty($n['_id'])) $needFix[] = $n; } catch (ZernioException $ex) { error_log('kyc numbers: ' . $ex->getMessage()); }
+    render(t('بيانات الهوية للرقم'), 'phone_kyc', function () use ($needFix) { ?>
+      <?php if ($needFix): ?><section class="card p-5 mb-4"><h2 class="font-bold text-ink-900"><?= e(t('أرقام تنتظر تصحيح البيانات')) ?></h2>
+        <ul class="mt-3 divide-y divide-ink-100"><?php foreach ($needFix as $n): ?><li class="flex flex-wrap items-center justify-between gap-3 py-3"><span class="font-medium" dir="ltr"><?= e((string)($n['phoneNumber'] ?? '')) ?></span><a class="btn-primary" href="<?= e(url('phone_kyc', ['fix' => (string)$n['_id']])) ?>"><?= e(t('تصحيح البيانات')) ?></a></li><?php endforeach; ?></ul></section><?php endif; ?>
+      <div class="ds-state"><div class="ds-state-ico"><?= ui_icon('file', 'w-7 h-7') ?></div>
+        <div class="ds-state-title"><?= e(t('ابدأ باختيار الرقم')) ?></div>
+        <div class="ds-state-text"><?= e(t('تطلب بعض الدول بيانات هوية قبل تفعيل الرقم. اختر الدولة والرقم أولًا، ثم نعرض لك المستندات المطلوبة فقط.')) ?></div>
+        <div class="ds-state-actions"><a class="<?= $needFix ? 'btn-ghost' : 'btn-primary' ?>" href="<?= e(url('phone_numbers', ['buy' => 1])) ?>"><?= e(t('اختيار رقم')) ?></a><a class="btn-ghost" href="<?= e(url('phone_numbers')) ?>"><?= e(t('← رجوع للأرقام')) ?></a></div></div>
+    <?php });
+    exit;
+}
 if ($country === '' && $fix === '') { flash('error', t('اختر الدولة والرقم أولًا.')); redirect(url('phone_numbers', ['buy' => 1])); }
 
 /* ---------- المواصفات والسعر: من الخدمة، للعرض وللتحقق عند الإرسال ---------- */

@@ -177,21 +177,24 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
       <div class="ui-kpi"><b id="rv-k-rate"><?= $n ? $rate . '%' : '—' ?></b><span class="block"><?= e(t('نسبة الرد في المعروض (%s)', $n)) ?></span></div>
       <button type="button" class="ui-kpi text-start" data-f="un"><b id="rv-k-un" class="<?= $unreplied ? 'text-amber-700' : '' ?>"><?= $unreplied ?></b><span class="block"><?= e(t('تحتاج ردًا من المعروض')) ?></span></button>
     </div>
-    <div class="mb-4">
+    <?php if ($reviews): ?><div class="mb-4">
       <div class="card p-5">
         <p class="text-xs text-ink-500 mb-2"><?= e(t('توزيع النجوم (التقييمات المعروضة)')) ?></p>
         <?php foreach ($dist as $n => $c): ?>
-          <a href="<?= e(url('gmb_reviews', array_filter(['stars' => $n] + $keep, 'strlen'))) ?>" data-star="<?= $n ?>" aria-label="<?= e(t('%1$s نجوم: %2$s تقييم', $n, $c)) ?>" class="rv-bar flex items-center gap-2 text-xs mb-1 rounded hover:bg-ink-50 px-1 -mx-1">
+          <a href="<?= e(url('gmb_reviews', array_filter(['stars' => $n] + $keep, 'strlen'))) ?>" data-star="<?= $n ?>" aria-label="<?= e(t('%1$s نجوم: %2$s تقييم', $n, $c)) ?>" class="rv-bar flex items-center gap-2 text-xs min-h-[28px] rounded hover:bg-ink-50 px-1 -mx-1">
             <span class="w-4 text-end"><?= $n ?></span>
             <svg class="w-3 h-3 text-amber-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10 1.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L10 14.9l-5.3 2.7 1-5.8L1.5 7.7l5.9-.9z"/></svg>
-            <span class="flex-1 h-2 rounded-full bg-ink-100 overflow-hidden"><span class="block h-full bg-amber-500 rounded-full" style="width: <?= (int)round($c * 100 / $total) ?>%"></span></span>
+            <span class="flex-1 h-2 rounded-full bg-ink-100 overflow-hidden"><span class="block h-full msgx-a rounded-full" style="width: <?= (int)round($c * 100 / $total) ?>%"></span></span>
             <span class="w-8 text-end text-ink-500"><?= $c ?></span>
           </a>
         <?php endforeach; ?>
       </div>
-    </div>
+    </div><?php endif; ?>
 
-    <form method="get" class="flex flex-wrap items-end gap-3 mb-4 text-sm">
+    <?php $filtOn = ($stars ? 1 : 0) + ($replied !== '' ? 1 : 0) + ($platform !== '' ? 1 : 0); ?>
+    <details id="rv-filter" class="msgx-filter mb-3" <?= $filtOn ? 'open' : '' ?>>
+    <summary class="btn-ghost inline-flex items-center gap-1.5 text-sm"><?= ui_icon('filter', 'w-4 h-4') ?> <?= e(t('تصفية من السجل كله')) ?><?php if ($filtOn): ?> <span class="badge"><?= $filtOn ?></span><?php endif; ?></summary>
+    <form method="get" class="flex flex-wrap items-end gap-3 mt-3 text-sm">
       <input type="hidden" name="p" value="gmb_reviews">
       <?php if ($loc): ?><input type="hidden" name="loc" value="<?= e($loc['key']) ?>"><?php endif; ?>
       <label class="block"><span class="label"><?= e(t('النجوم')) ?></span>
@@ -219,6 +222,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
       <button class="btn-primary"><?= e(t('فلترة')) ?></button>
       <a href="<?= e(url('gmb_reviews', $loc ? ['loc' => $loc['key']] : [])) ?>" class="btn-ghost"><?= e(t('مسح الفلاتر')) ?></a>
     </form>
+    </details>
 
     <?php if ($cursor !== ''): ?><p class="mb-3"><a class="link text-sm" href="<?= e(url('gmb_reviews', array_filter($keep, 'strlen'))) ?>"><?= e(t('العودة إلى أحدث التقييمات')) ?></a></p><?php endif; ?>
     <div id="rv-tools"></div>
@@ -279,7 +283,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
               <form method="post" data-no-ajax id="<?= e($rid) ?>" class="rv-form mt-3 <?= !empty($rv['reply']) ? 'hidden' : '' ?>">
                 <?= $hid ?><input type="hidden" name="action" value="reply"><input type="hidden" name="had" value="<?= !empty($rv['reply']) ? '1' : '' ?>">
                 <div class="flex gap-2 items-end">
-                  <textarea data-ai="reply_review,polish_reply" name="message" rows="2" maxlength="4000" required dir="auto" class="input flex-1 !mt-0" aria-label="<?= e(t('ردك على تقييم %s', ($rv['reviewer']['name'] ?? '') ?: t('عميل'))) ?>" placeholder="<?= e(t('اكتب ردك على التقييم…')) ?>"><?= e($rv['reply']['text'] ?? '') ?></textarea>
+                  <textarea data-ai="reply_review,polish_reply" name="message" rows="1" maxlength="4000" required dir="auto" class="input flex-1 !mt-0" aria-label="<?= e(t('ردك على تقييم %s', ($rv['reviewer']['name'] ?? '') ?: t('عميل'))) ?>" placeholder="<?= e(t('اكتب ردك على التقييم…')) ?>"><?= e($rv['reply']['text'] ?? '') ?></textarea>
                   <button class="btn-primary"><?= e(!empty($rv['reply']) ? t('حفظ') : t('رد')) ?></button>
                 </div>
               </form><?php endif; ?>

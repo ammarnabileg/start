@@ -35,9 +35,9 @@
   /* فلترة */
   var q = $('#cl-q'), mode = '', dayF = '';
   function apply() {
-    var s = q ? q.value.trim().toLowerCase().replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[\s+()-]/g, '') : '', shown = {}, n = 0;
+    var s = q ? q.value.trim().toLowerCase().replace(/[٠-٩۰-۹]/g, function (d) { return d.charCodeAt(0) & 15; }).replace(/[\s+()-]/g, '') : '', shown = {}, n = 0;
     rows.forEach(function (r) {
-      var d = r.dataset, ok = (!dayF || d.k === dayF) && (!s || d.q.replace(/\s/g, '').indexOf(s) > -1 || d.q.indexOf(q.value.trim().toLowerCase()) > -1)
+      var d = r.dataset, ok = (!dayF || d.k === dayF) && (!s || d.q.split(' ').some(function (w) { return w.indexOf(s) > -1; }) || d.q.indexOf(q.value.trim().toLowerCase()) > -1)
         && (mode !== 'missed' || d.miss === '1') && (mode !== 'vm' || d.vm === '1') && (mode !== 'rec' || d.rec === '1') && (mode !== 'long' || +d.dur > 300);
       r.style.display = ok ? '' : 'none'; if (ok) { shown[d.k] = 1; n++; }
     });

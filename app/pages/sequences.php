@@ -194,7 +194,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
         foreach ($steps as $i => $s) $reach[$i] = count(array_filter($enrollments, function ($e) use ($i) { return (int)($e['stepsSent'] ?? 0) > $i; }));
         $nE = max(1, count($enrollments));
         $stLabel = ['active' => t('مستمر'), 'completed' => t('أكمل'), 'exited' => t('خرج'), 'paused' => t('متوقف'), 'pending' => t('بانتظار البدء'), 'failed' => t('تعذّر الإرسال')];
-        $stCls = ['active' => 'bg-lime-50 text-lime-700', 'completed' => 'bg-brand-50 text-brand-700', 'exited' => 'bg-ink-100 text-ink-600', 'paused' => 'bg-amber-50 text-amber-700'];
+        $stCls = ['active' => 'bg-lime-50 text-lime-700', 'completed' => 'bg-brand-50 text-brand-700', 'exited' => 'bg-ink-100 text-ink-600', 'paused' => 'bg-amber-50 text-amber-700', 'pending' => 'bg-amber-50 text-amber-700', 'failed' => 'bg-red-50 text-red-700'];
         ?>
         <?= wa_back(url('sequences', ['wa' => $acc]), t('كل السلاسل')) ?>
         <div class="card p-6 mt-3 mb-5">
@@ -220,7 +220,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
           <div class="mt-5"><?= wa_kpis([[$tot, t('سُجّلوا')], [$live, t('مستمرون')], [$done, t('أكملوا السلسلة')], [$exit, t('خرجوا (ردّوا أو ألغوا)')]]) ?></div>
           <?php if ($tot): ?>
           <div class="flex h-2 rounded-full overflow-hidden mt-3 bg-ink-100" title="<?= e(t('مستمرون، ثم أكملوا، ثم خرجوا')) ?>">
-            <span class="bg-lime-500" style="width:<?= $pct($live, $tot) ?>%"></span><span class="bg-brand-600" style="width:<?= $pct($done, $tot) ?>%"></span><span class="bg-ink-400" style="width:<?= $pct($exit, $tot) ?>%"></span>
+            <span class="msgx-g" style="width:<?= $pct($live, $tot) ?>%"></span><span class="bg-brand-600" style="width:<?= $pct($done, $tot) ?>%"></span><span class="bg-ink-400" style="width:<?= $pct($exit, $tot) ?>%"></span>
           </div>
           <?php endif; ?>
 
@@ -249,7 +249,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
             <div class="p-4 border-b border-ink-100 flex flex-wrap items-center gap-2">
               <span class="font-semibold text-ink-900 me-auto"><?= e(t('المسجلين')) ?></span>
               <div id="en-chips" class="flex gap-1 text-xs">
-                <?php foreach (['' => t('الكل'), 'active' => t('مستمر'), 'paused' => t('متوقف'), 'completed' => t('أكمل'), 'exited' => t('خرج')] as $k => $l): ?><button type="button" data-s="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>" class="rounded-full px-2.5 py-1 <?= $k === '' ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700 hover:bg-ink-100' ?>"><?= e($l) ?></button><?php endforeach; ?>
+                <?php foreach (['' => t('الكل'), 'active' => t('مستمر'), 'paused' => t('متوقف'), 'completed' => t('أكمل'), 'exited' => t('خرج')] + array_intersect_key($stLabel, array_flip(array_intersect(['pending', 'failed'], array_map(function ($x) { return (string)($x['status'] ?? ''); }, $enrollments)))) as $k => $l): ?><button type="button" data-s="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>" class="whitespace-nowrap rounded-full px-2.5 py-1 <?= $k === '' ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700 hover:bg-ink-100' ?>"><?= e($l) ?></button><?php endforeach; ?>
               </div>
               <input type="search" id="en-q" class="input !mt-0 !py-1.5 text-sm w-full" placeholder="<?= e(t('ابحث بالاسم أو الرقم')) ?>" aria-label="<?= e(t('ابحث بالاسم أو الرقم')) ?>">
             </div>
@@ -355,7 +355,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
           </aside>
         </form>
         <?= wa_mapping_script() ?>
-        <script>window.SQX = <?= json_encode(['new' => true, 'and' => t(' و'), 'max' => WA_SEQ_MAX_STEPS, 'u' => ['m' => t('دقيقة'), 'h' => t('ساعة'), 'd' => t('أيام')], 's' => ['now' => t('فورًا'), 'after' => t('بعد %s'), 'day' => t('يوم %s'), 'pick' => t('اختر قالبًا'), 'total' => t('عدد الخطوات: %s، والمدة: %s'), 'empty' => t('اختر قالبًا للخطوة الأولى لتظهر المعاينة.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        <script>window.SQX = <?= json_encode(['new' => true, 'and' => t(' و'), 'max' => WA_SEQ_MAX_STEPS, 'u' => ['m' => [t('دقيقة واحدة'), t('دقيقتين'), t('%s دقائق'), t('%s دقيقة')], 'h' => [t('ساعة واحدة'), t('ساعتين'), t('%s ساعات'), t('%s ساعة')], 'd' => [t('يوم واحد'), t('يومين'), t('%s أيام'), t('%s يومًا')]], 's' => ['now' => t('فورًا'), 'after' => t('بعد %s'), 'day' => t('يوم %s'), 'pick' => t('اختر قالبًا'), 'total' => t('عدد الخطوات: %s، والمدة: %s'), 'empty' => t('اختر قالبًا للخطوة الأولى لتظهر المعاينة.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
         <script src="assets/ui-sequences.js?v=<?= asset_v('assets/ui-sequences.js') ?>"></script>
         <?php
         return;
@@ -376,7 +376,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
           <div class="flex items-start gap-2 mb-3"><span class="font-bold text-ink-900 flex-1"><?= e($s['name'] ?? '') ?></span><?= wa_seq_badge((string)($s['status'] ?? '')) ?></div>
           <div class="flex items-center gap-1 mb-3"><?php for ($k = 0; $k < min(8, (int)($s['stepsCount'] ?? 0)); $k++): ?><span class="w-6 h-6 rounded-full bg-brand-50 text-brand-700 text-[10px] font-bold flex items-center justify-center"><?= $k + 1 ?></span><?php if ($k < min(8, (int)$s['stepsCount']) - 1): ?><span class="w-3 h-0.5 bg-brand-200"></span><?php endif; ?><?php endfor; ?>
             <span class="text-xs text-ink-500 ms-2 font-mono truncate" dir="ltr"><?= e($s['messagePreview'] ?? '') ?></span></div>
-          <div class="flex h-1.5 rounded-full overflow-hidden bg-ink-100"><span class="bg-lime-500" style="width:<?= $pct($live, $tot) ?>%"></span><span class="bg-brand-600" style="width:<?= $pct($done, $tot) ?>%"></span><span class="bg-ink-400" style="width:<?= $pct($exit, $tot) ?>%"></span></div>
+          <div class="flex h-1.5 rounded-full overflow-hidden bg-ink-100"><span class="msgx-g" style="width:<?= $pct($live, $tot) ?>%"></span><span class="bg-brand-600" style="width:<?= $pct($done, $tot) ?>%"></span><span class="bg-ink-400" style="width:<?= $pct($exit, $tot) ?>%"></span></div>
           <div class="flex justify-between text-xs text-ink-500 mt-2"><span><?= e(t('المسجلون: %s', $tot)) ?></span><span><?= e(t('أكملوا %s%%', $pct($done, $tot))) ?></span></div>
         </a>
       <?php endforeach; ?>

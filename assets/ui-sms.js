@@ -31,11 +31,11 @@
   var ta = $('#smsText'), to = $('#sms-to'), prev = $('#sms-prev'), cnt = $('#smsCount'), segs = $('#sms-segs'), uni = $('#sms-uni'), paid = $('#sms-paid'), opt = $('#sms-opt'), go = $('#sms-go'), nseg = 0;
   var GSM = /^[@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\\[~\]|€]*$/;
   function seg() {
-    var t = ta.value, isU = !GSM.test(t), n = isU ? t.length : t.length + (t.match(/[\^{}\\\[~\]|€]/g) || []).length;
+    var t = ta.value.trim(), isU = !GSM.test(t), n = isU ? t.length : t.length + (t.match(/[\^{}\\\[~\]|€]/g) || []).length;
     var single = isU ? 70 : 160, multi = isU ? 67 : 153, k = n === 0 ? 0 : (n <= single ? 1 : Math.ceil(n / multi));
     nseg = k; go.disabled = k > 10; ta.setAttribute('aria-invalid', k > 10);
     cnt.textContent = f(S.count, n, k);
-    segs.innerHTML = Array.from({ length: Math.max(1, Math.min(k, 10)) }, function (_, i) { var used = i < k - 1 ? 1 : (k ? (n - (k > 1 ? multi * (k - 1) : 0)) / (k > 1 ? multi : single) : 0); return '<span class="w-6 h-1.5 rounded-full bg-ink-100 overflow-hidden"><span class="block h-full ' + (k > 3 ? 'bg-amber-500' : 'bg-brand-500') + '" style="width:' + Math.min(100, used * 100) + '%"></span></span>'; }).join('');
+    segs.innerHTML = Array.from({ length: Math.max(1, Math.min(k, 10)) }, function (_, i) { var used = i < k - 1 ? 1 : (k ? (n - (k > 1 ? multi * (k - 1) : 0)) / (k > 1 ? multi : single) : 0); return '<span class="w-6 h-1.5 rounded-full bg-ink-100 overflow-hidden"><span class="block h-full ' + (k > 3 ? 'msgx-a' : 'bg-brand-500') + '" style="width:' + Math.min(100, used * 100) + '%"></span></span>'; }).join('');
     uni.style.display = (isU && n) || k > 1 ? '' : 'none'; uni.textContent = k > 10 ? S.long : ((isU ? S.uni : '') + (k > 1 ? ' ' + f(S.many, k) : ''));
     prev.textContent = t;
   }

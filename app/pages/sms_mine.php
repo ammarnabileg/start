@@ -84,7 +84,7 @@ render(t('رقمي'), 'sms_mine', function () use ($c, $owner, $threads, $msgs, 
             <li class="rounded-xl border border-ink-200 p-4 flex gap-3">
               <span class="w-8 h-8 shrink-0 rounded-full bg-lime-600 text-white font-bold flex items-center justify-center"><?= $i + 1 ?></span>
               <div><div class="font-medium text-ink-900"><?= e($s[0]) ?></div><p class="text-sm text-ink-600 mt-1"><?= e($s[1]) ?></p>
-                <?php if ($s[2] && ($s[4] ?? true)): ?><a class="link text-sm mt-2 inline-block" href="<?= e($s[2]) ?>" <?= strpos($s[2], 'http') === 0 ? 'target="_blank" rel="noopener noreferrer"' : '' ?>><?= e($s[3]) ?></a><?php endif; ?></div>
+                <?php if ($s[2] && ($s[4] ?? true)): ?><a class="link text-sm mt-2 inline-flex items-center min-h-[32px]" href="<?= e($s[2]) ?>" <?= strpos($s[2], 'http') === 0 ? 'target="_blank" rel="noopener noreferrer"' : '' ?>><?= e($s[3]) ?></a><?php endif; ?></div>
             </li>
           <?php endforeach; ?>
         </ol>
@@ -144,7 +144,7 @@ render(t('رقمي'), 'sms_mine', function () use ($c, $owner, $threads, $msgs, 
         <?php else: ?>
           <div class="card flex flex-col h-[70vh]">
             <div class="flex items-center gap-3 px-4 py-3 border-b border-ink-100">
-              <a class="lg:hidden btn-ghost !px-2" href="<?= e(url('sms_mine')) ?>" aria-label="<?= e(t('كل المحادثات')) ?>"><?= ui_icon('users', 'w-4 h-4') ?></a>
+              <a class="lg:hidden btn-ghost !px-2" href="<?= e(url('sms_mine')) ?>" aria-label="<?= e(t('كل المحادثات')) ?>"><svg class="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
               <span class="font-bold text-ink-900" dir="ltr" style="unicode-bidi:isolate"><?= e($phone) ?></span>
               <?php if ($opted): ?><span class="badge bg-amber-100 text-amber-800"><?= e(t('طلب إيقاف الرسائل')) ?></span><?php endif; ?>
               <span id="sm-live" role="status" class="text-[11px] text-ink-500 ms-auto"></span>

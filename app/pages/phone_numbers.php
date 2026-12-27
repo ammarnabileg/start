@@ -119,6 +119,7 @@ $searchError = null;
 if ($z) {
     try {
         $data = ph_numbers($z) + $data;
+        if ($link) foreach ((array)($data['numbers'] ?? []) as $n) if (is_array($n) && ($n['status'] ?? '') === 'active' && ph_e164((string)($n['phoneNumber'] ?? '')) === ph_e164((string)$link['n'])) { unset($_SESSION[$linkKey]); $link = null; break; } // تفعّل الرقم: لا حاجة لرابط الدفع
         if ($showBuy) {
             $countries = array_values(array_filter(ph_countries($z), function ($c) { return is_array($c) && preg_match('/^[A-Z]{2}$/', (string)($c['code'] ?? '')); }));
             $codes = array_column($countries, 'code');

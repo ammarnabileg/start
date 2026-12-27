@@ -145,7 +145,7 @@ $draft = (array)($_SESSION['sms_draft'] ?? []); if ((int)($draft['ws'] ?? 0) !==
 if (!$draft && isset($_GET['from'])) $draft = ['to' => '', 'text' => '', 'from' => ph_e164((string)$_GET['from'])];
 $convs = array_values(array_filter((array)$convs, function ($c) { return !function_exists('acc_ok') || empty($c['accountId']) || acc_ok((string)$c['accountId']); }));
 $imsg = array_values(array_filter((array)$imsg, function ($c) { return !function_exists('acc_ok') || empty($c['accountId']) || acc_ok((string)$c['accountId']); }));
-if (isset($_GET['to']) && ($draft['text'] ?? '') === '') $draft = ['to' => mb_substr(preg_replace('/[^\d+ ]/', '', ph_digits((string)$_GET['to'])), 0, 30), 'text' => '', 'from' => '']; // جاي من بطاقة العميل
+if (isset($_GET['to']) && ($draft['text'] ?? '') === '') $draft = ['to' => mb_substr(preg_replace('/[^\d+ ]/', '', ph_digits((string)$_GET['to'])), 0, 30), 'text' => '', 'from' => ph_e164((string)($_GET['from'] ?? ''))]; // جاي من بطاقة العميل
 unset($_SESSION['sms_draft']);
 
 render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $numbers, $smsNumbers, $convs, $imsg, $regs, $optOuts, $rcs, $partial, $failed, $draft, $mineThreads, $tplKey) {

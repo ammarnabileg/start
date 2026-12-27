@@ -360,9 +360,9 @@ function wa_enrollments(Zernio $z, string $id, int $limit = 50, int $skip = 0): 
 function wa_delay_label(int $min): string
 {
     if ($min <= 0) return t('فورًا');
-    if ($min % 1440 === 0) return t('بعد %s يوم', $min / 1440);
-    if ($min % 60 === 0) return t('بعد %s ساعة', $min / 60);
-    return t('بعد %s دقيقة', $min);
+    [$n, $w] = $min % 1440 === 0 ? [intdiv($min, 1440), [t('بعد يوم واحد'), t('بعد يومين'), 'بعد %s أيام', 'بعد %s يومًا']]
+        : ($min % 60 === 0 ? [intdiv($min, 60), [t('بعد ساعة واحدة'), t('بعد ساعتين'), 'بعد %s ساعات', 'بعد %s ساعة']] : [$min, [t('بعد دقيقة واحدة'), t('بعد دقيقتين'), 'بعد %s دقائق', 'بعد %s دقيقة']]);
+    return $n <= 2 ? $w[$n - 1] : t($n <= 10 ? $w[2] : $w[3], $n);
 }
 
 /* ---------- بروفايل الرقم ---------- */
