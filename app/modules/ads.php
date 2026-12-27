@@ -439,15 +439,15 @@ function ads_period_text(string $f, string $t): string
 }
 
 /** حملة واحدة بمجموعاتها وإعلاناتها، ومعاها أرقام يوم بيوم */
-function ads_campaign_tree(Zernio $z, string $campaignId, string $from, string $to, ?string $platform = null): ?array
+function ads_campaign_tree(Zernio $z, string $campaignId, string $from, string $to, ?string $platform = null, bool $prev = false): ?array
 {
     $r = $z->request('GET', '/v1/ads/tree', [
         'campaignId' => $campaignId, 'platform' => $platform, 'fromDate' => $from, 'toDate' => $to,
-        'timeIncrement' => 1, 'dailyLevel' => 'campaign', 'limit' => 1, 'profileId' => zernio_profile(),
+        'timeIncrement' => 1, 'dailyLevel' => 'campaign', 'limit' => 1, 'profileId' => zernio_profile(), 'compare' => $prev ? 'previous' : null,
     ]);
     foreach ($r['campaigns'] ?? [] as $c) {
         if ((string)($c['platformCampaignId'] ?? '') === $campaignId) {
-            return $c;
+            return $c + ['_prevRange' => (array)($r['previousRange'] ?? [])];
         }
     }
     return null; // لا نعرض حملة أخرى مكان المطلوبة
@@ -746,6 +746,8 @@ function ads_read(array $all): array
     foreach ($all as $c) {
         $m = $c['metrics'] ?? []; $f = ads_family((string)($c['platform'] ?? '')); $cur = (string)($c['currency'] ?? ''); $g = ads_goal_class($c); $st = strtolower((string)($c['status'] ?? ''));
         $i = (float)($m['impressions'] ?? 0); $k = (float)($m['clicks'] ?? 0); $s = (float)($m['spend'] ?? 0); $r = ads_results($m); $x = $F[$f]; $y = $M[$f . '|' . $cur];
+        // المتوسط لبقية حملات المنصة من دون الحملة نفسها، وإلا اقترب من الحملة الأكبر فأخفى ملاحظتها
+        if ($g !== 'aware') { if ($i > 0) { $x['i'] -= $i; $x['c'] -= $k; } if ($k > 0) { $y['s'] -= $s; $y['c'] -= $k; } } elseif ($i > 0) { $y['as'] -= $s; $y['ai'] -= $i; }
         $ctr = $i > 0 ? $k / $i * 100 : 0.0; $cpc = $k > 0 ? $s / $k : 0.0; $actr = $x['i'] > 0 ? $x['c'] / $x['i'] * 100 : 0.0; $acpc = $y['c'] > 0 ? $y['s'] / $y['c'] : 0.0;
         $cpm = $i > 0 ? $s / $i * 1000 : 0.0; $acpm = $y['ai'] > 0 ? $y['as'] / $y['ai'] * 1000 : 0.0; $iss = [];
         if ($st === 'rejected') $iss[] = [1, t('مرفوضة من المنصة')]; elseif ($st === 'error') $iss[] = [1, t('بها خطأ')]; elseif ($st === 'pending_review') $iss[] = [0, t('ما زالت قيد المراجعة')];
@@ -793,4 +795,58 @@ function ads_budget_min(string $pf, string $cur): float
 {
     if ($pf === 'openai') return 1.0;
     return $cur === 'USD' && function_exists('ab_caps') ? (float)(ab_caps(ads_family($pf))['minDaily'] ?? 0) : 0.0;
+}
+
+/** ملخص الجمهور كما وصل من المنصة: حقولنا الموحدة أو حقول Meta الخام. فارغ إن لم تُذكر */
+function ads_aud_text($t): string
+{
+    if (!is_array($t) || !$t) return '';
+    $g = (array)($t['geo_locations'] ?? []); $o = [];
+    $nm = function ($l): array { return array_values(array_filter(array_map(function ($x) { return is_array($x) ? (string)($x['name'] ?? $x['key'] ?? $x['id'] ?? '') : (string)$x; }, (array)$l), 'strlen')); };
+    $cut = function (array $l, int $n = 3): string { return implode(lang() === 'ar' ? '، ' : ', ', array_slice($l, 0, $n)) . (count($l) > $n ? ' +' . (count($l) - $n) : ''); };
+    $loc = array_merge(array_map('country_name', array_map('strtoupper', array_filter((array)($t['countries'] ?? $g['countries'] ?? []), 'is_string'))), $nm($t['regions'] ?? $g['regions'] ?? []), $nm($t['cities'] ?? $g['cities'] ?? []));
+    if ($loc) $o[] = $cut($loc);
+    $mn = (int)($t['ageMin'] ?? $t['age_min'] ?? 0); $mx = (int)($t['ageMax'] ?? $t['age_max'] ?? 0);
+    if ($mn && $mx) $o[] = t('من %s إلى %s سنة', $mn, $mx >= 65 ? '65+' : $mx); elseif ($mn) $o[] = t('من %s سنة', $mn);
+    $s = $t['gender'] ?? $t['genders'] ?? ''; $s = is_array($s) ? (count($s) === 1 ? (string)reset($s) : '') : (string)$s;
+    if (in_array(strtolower($s), ['1', 'male'], true)) $o[] = t('رجال'); elseif (in_array(strtolower($s), ['2', 'female'], true)) $o[] = t('نساء');
+    $in = $nm($t['interests'] ?? []); foreach ((array)($t['flexible_spec'] ?? []) as $f) if (is_array($f)) $in = array_merge($in, $nm($f['interests'] ?? [])); if ($in) $o[] = t('مهتمون بـ %s', $cut($in));
+    if (!empty($t['audienceId']) || !empty($t['custom_audiences'])) $o[] = t('جمهور مخصص');
+    return implode(' · ', $o);
+}
+
+/** شرح عربي مختصر لسبب رفض المنصة حسب كلماته. فارغ إن لم نعرفه */
+function ads_reject_help(string $why): string
+{
+    $w = mb_strtolower($why);
+    foreach ([
+        'personal attribute|personal_attribute' => t('يخاطب النص صفة شخصية في القارئ، مثل دينه أو صحته أو وضعه المالي. تحدث عن خدمتك بدلًا منها.'),
+        'landing page|destination|non-functional|broken|url|website' => t('المشكلة في صفحة الهبوط: لا تفتح، أو لا تطابق الإعلان. افتح الرابط من جوالك وتأكد منه ثم أعد الإرسال.'),
+        'mislead|decepti|false|unrealistic|sensational' => t('ترى المنصة في الإعلان وعدًا مبالغًا فيه. خفف الأرقام والوعود واذكر ما تستطيع إثباته.'),
+        'trademark|copyright|intellectual|third party|third-party' => t('في الإعلان علامة أو صورة أو موسيقى مملوكة لغيرك. استبدلها أو أرفق ما يثبت حقك فيها.'),
+        'housing|employment|credit|special ad' => t('الإعلان عن سكن أو توظيف أو تمويل، وله فئة خاصة يجب اختيارها عند إنشاء الحملة.'),
+        'alcohol|tobacco|drug|weapon|gambl|adult|nudity|sexual' => t('المنتج أو الصورة من الأصناف المقيدة على هذه المنصة. راجع سياستها قبل إعادة المحاولة.'),
+        'health|before and after|weight|medical' => t('للإعلانات الصحية قيود: لا صور قبل وبعد، ولا وعد بنتيجة علاجية.'),
+        'crypto|financial|loan|invest' => t('الإعلانات المالية تحتاج ترخيصًا أو موافقة مسبقة من المنصة.'),
+        'payment|billing' => t('السبب في حساب الإعلانات أو الدفع لا في الإعلان نفسه. راجعه في مدير الإعلانات.'),
+        'grammar|punctuation|capitaliz|symbol' => t('المشكلة في كتابة النص: رموز أو أحرف كبيرة أو علامات زائدة. اكتبه بصيغة عادية.'),
+    ] as $re => $m) if (preg_match('/' . $re . '/u', $w)) return $m;
+    return '';
+}
+
+/** رابط الحملة في مدير الإعلانات الأصلي. فارغ إن لم نعرف رابطًا ثابتًا للمنصة */
+function ads_manager_url(string $pf, string $acc, string $cid): string
+{
+    $n = preg_replace('/\D/', '', $acc); $c = preg_replace('/\D/', '', $cid);
+    switch (ads_family($pf)) {
+        case 'meta': return $n && $c ? 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=' . $n . '&selected_campaign_ids=' . $c : '';
+        case 'linkedin': return $n ? 'https://www.linkedin.com/campaignmanager/accounts/' . $n . '/campaign-groups' : '';
+        case 'tiktok': return $n ? 'https://ads.tiktok.com/i18n/perf/campaign?aadvid=' . $n : '';
+        case 'google': return 'https://ads.google.com/aw/campaigns';
+        case 'x': case 'twitter': return 'https://ads.x.com/';
+        case 'pinterest': return 'https://ads.pinterest.com/';
+        case 'reddit': return 'https://ads.reddit.com/';
+        case 'microsoft': return 'https://ads.microsoft.com/';
+    }
+    return '';
 }
