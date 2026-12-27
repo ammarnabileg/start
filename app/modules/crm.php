@@ -388,7 +388,7 @@ function crm_reveal(array $co, string $pid, array $prefs): array
     $j = crm_api('/people/match', ['id' => $pid, 'reveal_personal_emails' => false, 'reveal_phone_number' => true, 'webhook_url' => crm_hook_url($prefs)]);
     $p = (array)($j['person'] ?? []);
     if (!$p) throw new CrmException(t('Apollo مالقاش بيانات للشخص ده.'));
-    $uid = (int)(current_user()['id'] ?? 0);
+    $uid = crm_uid();
     db()->prepare('INSERT INTO crm_reveals (workspace_id, user_id, person_ext_id) VALUES (?, ?, ?)')->execute([(int)ws('id'), $uid ?: null, mb_substr($pid, 0, 64)]);
     $phone = crm_pick_phone($p);
     $email = (string)($p['email'] ?? '');
@@ -417,7 +417,7 @@ function crm_li_pull(string $url, bool $withPhone, array $prefs, bool $add = tru
     if ($withPhone) { $b['reveal_phone_number'] = true; $b['webhook_url'] = crm_hook_url($prefs); }
     $p = (array)(crm_api('/people/match', $b)['person'] ?? []);
     if (!$p) throw new CrmException(t('لم يجد Apollo بيانات لهذا الحساب.'));
-    $uid = (int)(current_user()['id'] ?? 0); $pid = (string)($p['id'] ?? '');
+    $uid = crm_uid(); $pid = (string)($p['id'] ?? '');
     db()->prepare('INSERT INTO crm_reveals (workspace_id, user_id, person_ext_id) VALUES (?, ?, ?)')->execute([(int)ws('id'), $uid ?: null, mb_substr($pid ?: 'li', 0, 64)]);
     $email = (string)($p['email'] ?? ''); if (stripos($email, 'not_unlocked') !== false) $email = '';
     $phone = $withPhone ? crm_pick_phone($p) : '';
@@ -446,8 +446,8 @@ function crm_li_pull(string $url, bool $withPhone, array $prefs, bool $add = tru
 /** إضافة شخص كُشف سابقًا (crm_li_pull بـ add=false) إلى العملاء */
 function crm_li_hold_add(string $pid): array
 {
-    $h = json_decode((string)setting('crm_hold_' . $pid, ''), true); if (!$h) throw new CrmException(t('انتهت صلاحية البيانات. أرسل الرابط من جديد.'));
-    $uid = (int)(current_user()['id'] ?? 0);
+    $h = crm_hold_get($pid); if (!$h) throw new CrmException(t('انتهت صلاحية البيانات. أرسل الرابط من جديد.'));
+    $uid = crm_uid();
     $lead = crm_lead_upsert(['source' => 'reveal', 'ext_id' => $pid, 'company_id' => 0, 'company' => $h['company'], 'name' => $h['name'] ?: '-', 'title' => $h['title'], 'email' => $h['email'], 'phone' => $h['phone'],
         'phone_pending' => (int)$h['pending'], 'linkedin' => $h['linkedin'], 'country' => $h['country'], 'owner_id' => $uid ?: null, 'respect_owner' => 1]);
     if (!empty($lead['locked'])) throw new CrmLockedException(t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.'));
@@ -1158,7 +1158,7 @@ function crm_lookalike(): array
 {
     $wid = (int)ws('id');
     $pick = function ($stages) use ($wid) {
-        $own = can('crm.manage') ? '' : ' AND (l.owner_id = ' . (int)(current_user()['id'] ?? 0) . ' OR l.owner_id IS NULL)';
+        $own = can('crm.manage') ? '' : ' AND (l.owner_id = ' . crm_uid() . ' OR l.owner_id IS NULL)';
         $st = db()->prepare("SELECT l.title, l.country, c.industry, c.employees FROM crm_leads l LEFT JOIN crm_companies c ON c.id = l.company_id WHERE l.workspace_id = ? AND l.stage IN (" . implode(',', array_fill(0, count($stages), '?')) . ")$own ORDER BY l.id DESC LIMIT 500");
         $st->execute(array_merge([$wid], $stages)); return $st->fetchAll();
     };
@@ -1217,7 +1217,7 @@ function crm_form_url(bool $regen = false): string
 /** أسماء القوايم (التاجات) الموجودة */
 function crm_tag_names(): array
 {
-    $own = can('crm.manage') ? '' : ' AND (owner_id = ' . (int)(current_user()['id'] ?? 0) . ' OR owner_id IS NULL)'; /* تاجات عملاء الزملاء لا تُعرض */
+    $own = can('crm.manage') ? '' : ' AND (owner_id = ' . crm_uid() . ' OR owner_id IS NULL)'; /* تاجات عملاء الزملاء لا تُعرض */
     $st = db()->prepare("SELECT tags FROM crm_leads WHERE workspace_id = ?$own AND tags IS NOT NULL AND tags <> '' ORDER BY id DESC LIMIT 3000"); $st->execute([(int)ws('id')]);
     $all = [];
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $t) foreach (explode(',', $t) as $x) { $x = trim($x); if ($x !== '') $all[$x] = ($all[$x] ?? 0) + 1; }
@@ -1351,13 +1351,13 @@ function crm_lead_upsert(array $d): array
         foreach ($f as $k => $v) { if ($v !== null && ($found[$k] === null || $found[$k] === '')) { $set[] = "$k = ?"; $vals[] = $v; } }
         if ($ext !== '' && !$found['ext_id']) { $set[] = 'ext_id = ?'; $vals[] = $ext; }
         if ($phone !== '') $set[] = 'phone_pending = 0';
-        $locked = !empty($d['public']) || (!empty($d['respect_owner']) && current_user() && !crm_can_edit($found)); // عميل زميل (أو رابط عام): مابنلمسش بياناته
+        $locked = !empty($d['public']) || (!empty($d['respect_owner']) && crm_uid() && !crm_can_edit($found)); // عميل زميل (أو رابط عام): مابنلمسش بياناته
         if ($set && !$locked) { $vals[] = (int)$found['id']; db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals); }
         return crm_lead((int)$found['id']) + ['merged' => true, 'locked' => $locked];
     }
     $src = isset(crm_sources()[$d['source'] ?? '']) ? $d['source'] : 'manual';
     $owner = array_key_exists('owner_id', $d) && $d['owner_id'] ? (int)$d['owner_id'] : (crm_route_owner($d + ['source' => $src]) ?? crm_next_owner());
-    $uid = (int)(current_user()['id'] ?? 0);
+    $uid = crm_uid();
     db()->prepare('INSERT INTO crm_leads (workspace_id, source, ext_id, company_id, company, name, title, email, phone, phone_pending, linkedin, country, owner_id, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([
         $wid, $src, $ext ?: null, $f['company_id'], $f['company'], mb_substr(trim((string)($d['name'] ?? '')), 0, 255) ?: '-',
@@ -1535,7 +1535,7 @@ function crm_act_add(int $leadId, string $kind, string $body = ''): void
 {
     if (!isset(crm_act_kinds()[$kind])) return;
     db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, ?, ?, ?)')
-        ->execute([(int)ws('id'), $leadId, (int)(current_user()['id'] ?? 0) ?: null, $kind, mb_substr(trim($body), 0, 2000) ?: null]);
+        ->execute([(int)ws('id'), $leadId, crm_uid() ?: null, $kind, mb_substr(trim($body), 0, 2000) ?: null]);
 }
 function crm_acts(int $leadId): array
 {
@@ -1562,11 +1562,20 @@ function crm_lead(int $id): array
     return $st->fetch() ?: [];
 }
 
+/** من يُنفَّذ العمل باسمه: صاحب رمز الربط أو رقم واتساب المربوط، وإلا فصاحب الجلسة */
+function crm_uid(): int { return (int)($GLOBALS['__mcp_uid'] ?? 0) ?: (int)(current_user()['id'] ?? 0); }
+/** بيانات كُشفت وحُفظت مؤقتًا: لا تُسلَّم إلا للشركة التي كشفتها */
+function crm_hold_get(string $pid): array
+{
+    if ($pid === '') return []; $q = db()->prepare('SELECT 1 FROM crm_reveals WHERE workspace_id = ? AND person_ext_id = ? LIMIT 1'); $q->execute([(int)ws('id'), mb_substr($pid, 0, 64)]);
+    $h = $q->fetchColumn() ? json_decode((string)setting('crm_hold_' . $pid, ''), true) : null; return is_array($h) ? $h : [];
+}
+
 /** يقدر يعدل الـ Lead ده؟ المدير الكل، والموظف بتوعه أو اللي من غير مسؤول */
 function crm_can_edit(array $l): bool
 {
     if (can('crm.manage')) return true;
-    $uid = (int)(current_user()['id'] ?? 0);
+    $uid = crm_uid();
     return can('crm.view') && ((int)$l['owner_id'] === $uid || !$l['owner_id']);
 }
 
