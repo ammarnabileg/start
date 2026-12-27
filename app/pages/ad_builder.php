@@ -249,7 +249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 }
 
 // ---- «اقترح من عملائي»: استهداف لينكدإن من ملف عملاء الـ CRM
-if (($_GET['ajax'] ?? '') === 'icp') { header('Content-Type: application/json; charset=utf-8'); echo json_encode(ab_icp_targeting(), JSON_UNESCAPED_UNICODE); exit; }
+if (($_GET['ajax'] ?? '') === 'icp') { header('Content-Type: application/json; charset=utf-8'); echo json_encode(ab_icp_targeting(true), JSON_UNESCAPED_UNICODE); exit; }
 // ---- الجماهير المخصصة (قراءة بس)
 // النماذج والـ Pixel من الحساب نفسه: قراءة فقط
 if (in_array($_GET['ajax'] ?? '', ['forms', 'pixels'], true) && $z) {

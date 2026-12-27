@@ -6779,4 +6779,9 @@ return [
     'الميزانية والجمهور' => 'Budget and audience',
     'هذا الهدف يحتاج إلى إعلان جديد، فاخترناه لك.' => 'This goal needs a new ad, so we selected it for you.',
     'لا يوجد فيديو للإعلان.' => 'The ad has no video.',
+    'لديك %s من العملاء المسجلين، ونحتاج إلى عميلين على الأقل لنستنتج منهم الاستهداف. أضف عملاءك أو اختر قالبًا جاهزًا.' => 'Customers on record: %s. At least two are needed to suggest targeting. Add your customers or pick a template.',
+    'راجعنا %s من عملائك، لكن بياناتهم بلا مسمى وظيفي ولا حجم شركة. أكملها أو اختر قالبًا جاهزًا.' => 'Customers checked: %s. None have a job title or company size we can use. Complete their details or pick a template.',
+    'اعتمد الاستهداف على %s من عملائك الذين كسبتهم أو أبدوا اهتمامًا.' => 'Targeting is based on your won and interested customers: %s.',
+    'اعتمد الاستهداف على كل عملائك (%s)، لأن من كسبتهم غير كافين بعد. راجعه قبل المتابعة.' => 'Targeting is based on all your customers (%s), because too few are won so far. Review it before you continue.',
+    'فتح العملاء' => 'Open customers',
 ];

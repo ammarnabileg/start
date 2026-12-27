@@ -478,14 +478,16 @@ function ab_li_presets(): array
 }
 
 /** «اقترح من عملائي»: ملف عملاء الشركة (crm_lookalike) → استهداف لينكدإن */
-function ab_icp_targeting(): array
+function ab_icp_targeting(bool $any = false): array
 {
     if (!function_exists('crm_lookalike')) return ['ok' => false];
-    $L = crm_lookalike(); if (empty($L['ok'])) return ['ok' => false, 'n' => (int)($L['n'] ?? 0)];
+    $L = crm_lookalike($any); if (empty($L['ok'])) return ['ok' => false, 'n' => (int)($L['n'] ?? 0)];
     $f = $L['filters']; $S = ab_li_seniority(); $F = ab_li_functions();
     $titles = mb_strtolower((string)($f['titles'] ?? ''));
-    $sen = []; foreach (['owner' => '10', 'founder' => '10', 'partner' => '9', 'ceo' => '8', 'chief' => '8', 'cxo' => '8', 'general manager' => '7', 'vp' => '7', 'vice' => '7', 'director' => '6', 'head' => '6', 'manager' => '5'] as $w => $id) if (mb_strpos($titles, $w) !== false) $sen[$id] = ['id' => 'urn:li:seniority:' . $id, 'name' => $S[$id]];
-    $fn = []; foreach (['marketing' => '15', 'sales' => '25', 'operation' => '18', 'it ' => '13', 'technology' => '13', 'hr' => '12', 'human' => '12', 'finance' => '10', 'procure' => '21', 'purchas' => '21', 'engineer' => '8', 'business development' => '4', 'product' => '19'] as $w => $id) if (mb_strpos($titles . ' ', $w) !== false) $fn[$id] = ['id' => 'urn:li:function:' . $id, 'name' => $F[$id]];
+    $sen = []; foreach (['owner' => '10', 'founder' => '10', 'partner' => '9', 'ceo' => '8', 'chief' => '8', 'cxo' => '8', 'general manager' => '7', 'vp' => '7', 'vice' => '7', 'director' => '6', 'head' => '6', 'manager' => '5',
+        'مالك' => '10', 'مؤسس' => '10', 'صاحب' => '10', 'شريك' => '9', 'رئيس تنفيذي' => '8', 'الرئيس التنفيذي' => '8', 'مدير عام' => '8', 'المدير العام' => '8', 'نائب' => '7', 'رئيس قسم' => '6', 'مدير' => '5'] as $w => $id) if (mb_strpos($titles, $w) !== false) $sen[$id] = ['id' => 'urn:li:seniority:' . $id, 'name' => $S[$id]];
+    $fn = []; foreach (['marketing' => '15', 'sales' => '25', 'operation' => '18', 'it ' => '13', 'technology' => '13', 'hr' => '12', 'human' => '12', 'finance' => '10', 'procure' => '21', 'purchas' => '21', 'engineer' => '8', 'business development' => '4', 'product' => '19',
+        'تسويق' => '15', 'مبيعات' => '25', 'عمليات' => '18', 'تقنية' => '13', 'موارد بشرية' => '12', 'الموارد البشرية' => '12', 'مالية' => '10', 'مالي' => '10', 'مشتريات' => '21', 'هندس' => '8', 'تطوير الأعمال' => '4'] as $w => $id) if (mb_strpos($titles . ' ', $w) !== false) $fn[$id] = ['id' => 'urn:li:function:' . $id, 'name' => $F[$id]];
     // حجم الشركة: نطاقات الـ CRM (من,إلى) → حروف لينكدإن
     $map = [[1, 1, 'A'], [2, 10, 'B'], [11, 50, 'C'], [51, 200, 'D'], [201, 500, 'E'], [501, 1000, 'F'], [1001, 5000, 'G'], [5001, 10000, 'H'], [10001, PHP_INT_MAX, 'I']];
     $sizes = []; foreach ((array)($f['sizes'] ?? []) as $k) { [$a, $b] = array_map('intval', explode(',', (string)$k) + [0, 0]); if (!$b) $b = PHP_INT_MAX; foreach ($map as [$x, $y, $c]) if ($x <= $b && $y >= $a) $sizes[$c] = $c; }
@@ -511,7 +513,8 @@ function ab_strings(): array
         'casesNote' => t('دراسات حالة منشورة من المنصات والوكالات. الأرقام كما أعلنها أصحابها.'),
         'stages' => ['target' => t('الاستهداف'), 'creative' => t('الإبداع'), 'budget' => t('الميزانية والمزايدة'), 'structure' => t('الهيكل والاختبار'), 'measure' => t('القياس')],
         'presets' => ab_li_presets(), 'presetsL' => t('قوالب جاهزة (بضغطة)'), 'presetHint' => t('القالب بيستبدل الأقدمية والوظيفة وحجم الشركة الحاليين. القاعدة: معيارين أو تلاتة بس، والجمهور 50 ألف أو أكتر.'),
-        'icpBtn' => t('اقترح من عملائي'), 'icpNone' => t('مفيش عملاء كفاية في الـ CRM (محتاج 5 على الأقل بمسمى أو حجم شركة).'), 'icpDone' => t('اتطبق من %d عميل'),
+        'icpBtn' => t('اقترح من عملائي'), 'icpFew' => t('لديك %s من العملاء المسجلين، ونحتاج إلى عميلين على الأقل لنستنتج منهم الاستهداف. أضف عملاءك أو اختر قالبًا جاهزًا.'), 'icpBare' => t('راجعنا %s من عملائك، لكن بياناتهم بلا مسمى وظيفي ولا حجم شركة. أكملها أو اختر قالبًا جاهزًا.'),
+        'icpWon' => t('اعتمد الاستهداف على %s من عملائك الذين كسبتهم أو أبدوا اهتمامًا.'), 'icpAll' => t('اعتمد الاستهداف على كل عملائك (%s)، لأن من كسبتهم غير كافين بعد. راجعه قبل المتابعة.'), 'icpOpen' => t('فتح العملاء'), 'icpUrl' => (!page_module('crm_leads') || module_enabled(page_module('crm_leads'))) && (!page_permission('crm_leads') || can(page_permission('crm_leads'))) ? url('crm_leads') : '', 
         'adv' => [
             'leadGoal' => t('لعملاء B2B: هدف «العملاء المحتملون» مع نموذج داخل المنصة يحوّل أفضل بكثير من الزيارات (لينكدإن: 13% للنماذج مقابل 2.35% لصفحات الهبوط).'),
             'consolidate' => t('أكثر من 3 مجموعات: Meta توصي بالدمج حتى تصل كل مجموعة إلى نحو 50 نتيجة أسبوعيًا وتخرج من مرحلة التعلّم.'),
