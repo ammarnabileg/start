@@ -1,7 +1,7 @@
 <?php
 
 /** خلية CSV آمنة: أي نص بيبدأ بـ = + - @ يتحول لنص عادي في الإكسل */
-function cmp_cell($v) { $v = (string)$v; return $v !== '' && strpos("=+-@\t\r", $v[0]) !== false && !is_numeric($v) ? "'" . $v : $v; }
+function cmp_cell($v) { $v = (string)$v; $x = ltrim($v, " \n\x0B\0"); return $x !== '' && strpos("=+-@\t\r", $x[0]) !== false && !is_numeric($v) ? "'" . $v : $v; }
 /**
  * المقارنة والتنبيهات (الأفكار 42-50، من غير ذكاء اصطناعي): «أنت قدامهم» بالترتيب، تنبيهات بقواعد (جرس + إيميل)،
  * ملخص أسبوعي، آخر نشاط، تقويم العروض، تصدير، المحفوظات، واكتشاف منافسين من خرائط جوجل.
@@ -15,13 +15,43 @@ function cmp_self(): ?array
 /** ينشئ صف «حساباتي» من ملف الشركة (الموقع وروابط السوشيال) */
 function cmp_self_create(): ?array
 {
-    if ($s = cmp_self()) return $s;
-    $wid = (int)ws('id'); $k = function_exists('kb_get') ? kb_get($wid) : [];
+    $wid = (int)ws('id'); return comp_locked('self', $wid, function () use ($wid) { return cmp_self_sync($wid); }, cmp_self());
+}
+/** بيانات صف الشركة من ملفها: يُنشأ مرة، ثم يتبع تغيّر الاسم أو الموقع */
+function cmp_self_sync(int $wid): ?array
+{
+    $s = cmp_self(); $k = function_exists('kb_get') ? kb_get($wid) : [];
     $url = trim((string)($k['contact']['website'] ?? '')); if ($url !== '' && !preg_match('~^https?://~i', $url)) $url = 'https://' . $url;
     $links = implode("\n", array_slice(array_values(array_filter(array_map('trim', preg_split('/\s+/', (string)($k['contact']['social'] ?? ''))), function ($x) { return (bool)preg_match('~^https?://~i', $x); })), 0, 8));
     $name = trim((string)($k['company']['name'] ?? '')) ?: (string)ws('name');
-    db()->prepare('INSERT INTO competitors (workspace_id, name, url, links, is_self) VALUES (?, ?, ?, ?, 1)')->execute([$wid, mb_substr($name, 0, 120), mb_substr($url ?: 'https://example.com', 0, 500), $links ?: null]);
+    $name = mb_substr($name, 0, 120); $url = mb_substr($url, 0, 500);
+    if ($s) {
+        $old = (string)$s['url'] === 'https://example.com' ? '' : (string)$s['url']; $nu = $url !== '' ? $url : $old; $nl = trim((string)$s['links']) !== '' ? (string)$s['links'] : ($links ?: null);
+        if ($nu !== (string)$s['url'] || $name !== (string)$s['name'] || (string)$nl !== (string)$s['links']) {
+            db()->prepare('UPDATE competitors SET name = ?, url = ?, links = ? WHERE id = ? AND workspace_id = ?')->execute([$name, $nu, $nl, (int)$s['id'], $wid]);
+            if (comp_site_key($nu) !== comp_site_key((string)$s['url'])) comp_reset_site((int)$s['id'], $wid);
+            return cmp_self();
+        }
+        return $s;
+    }
+    db()->prepare('INSERT INTO competitors (workspace_id, name, url, links, is_self) VALUES (?, ?, ?, ?, 1)')->execute([$wid, $name, $url, $links ?: null]);
     return cmp_self();
+}
+
+/** تغيّر موقع المنافس: القراءة السابقة لموقع آخر، ومقارنتها بالجديد تسجّل تغييرات لم تحدث */
+function comp_reset_site(int $cid, int $wid): void
+{
+    db()->prepare('UPDATE competitors SET snap = NULL, last_check = NULL, last_ok = 0 WHERE id = ? AND workspace_id = ?')->execute([$cid, $wid]);
+    foreach (['competitor_site', 'competitor_pages', 'competitor_site_days'] as $tb) db()->prepare("DELETE FROM $tb WHERE competitor_id = ?")->execute([$cid]);
+}
+/** آخر نشاط وعدد الإعلانات الشغالة لكل المنافسين في ثلاثة استعلامات (كانت عشرة لكل منافس عند كل فتح) */
+function cmp_cards_map(): array
+{
+    $w = (int)ws('id'); $o = []; $add = function ($rows, $f) use (&$o) { foreach ($rows as $r) { $i = (int)$r['c']; $o[$i] = $o[$i] ?? ['last' => 0, 'ads' => 0]; $o[$i]['last'] = max($o[$i]['last'], $r['m'] ? (int)strtotime((string)$r['m']) : 0); if ($f) $o[$i]['ads'] = (int)$r['n']; } };
+    foreach ([['SELECT s.competitor_id c, MAX(p.posted_at) m FROM competitor_posts p JOIN competitor_social s ON s.id = p.social_id WHERE s.workspace_id = ? GROUP BY s.competitor_id', false],
+        ['SELECT competitor_id c, MAX(COALESCE(started, DATE(first_seen))) m, SUM(active = 1) n FROM competitor_ads WHERE workspace_id = ? GROUP BY competitor_id', true],
+        ['SELECT competitor_id c, MAX(created_at) m FROM competitor_events WHERE workspace_id = ? AND kind NOT IN ("first", "down", "up") GROUP BY competitor_id', false]] as [$sql, $f]) { $q = db()->prepare($sql); $q->execute([$w]); $add($q->fetchAll(), $f); }
+    return $o;
 }
 
 /** أرقام المقارنة لمنافس واحد (استعلامات خفيفة، مش التقارير الكاملة) */
@@ -85,6 +115,11 @@ function cmp_rules(?int $wid = null): array
 /** يراجع الأحداث الجديدة من آخر مرة ويبعت تنبيه بالمطابق للقواعد. بيرجع عدد التنبيهات */
 function cmp_alert_tick(): int
 {
+    $wid = (int)ws('id'); // قفل: فحص يدوي مع التشغيل الدوري كان يرسل التنبيه مرتين. والنص بلغة الشركة لا بلغة من ضغط الزر
+    return (int)comp_locked('al', $wid, function () use ($wid) { comp_fresh('cmp_alert_last_' . $wid); return with_lang((string)setting('ws_lang_' . $wid, 'ar') ?: 'ar', 'cmp_alert_run'); }, 0);
+}
+function cmp_alert_run(): int
+{
     $wid = (int)ws('id'); $R = cmp_rules($wid); $key = 'cmp_alert_last_' . $wid; $lastId = (int)setting($key, '0'); $pdo = db();
     if ($lastId === 0) { save_setting($key, (string)(int)$pdo->query('SELECT COALESCE(MAX(id), 0) FROM competitor_events WHERE workspace_id = ' . $wid)->fetchColumn()); return 0; } // أول تشغيل: منبعتش التاريخ القديم
     $st = $pdo->prepare('SELECT e.*, c.name cname, c.is_self FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ? AND e.id > ? ORDER BY e.id LIMIT 300'); $st->execute([$wid, $lastId]); $ev = $st->fetchAll();
@@ -104,12 +139,12 @@ function cmp_alert_tick(): int
         $n = (int)$pdo->query('SELECT COUNT(*) FROM competitor_ads WHERE active = 1 AND competitor_id = ' . $cid)->fetchColumn(); $pk = 'cmp_ads_prev_' . $cid; $prev = setting($pk, null);
         if ($R['ads_start']['on'] && $prev !== null && (int)$prev === 0 && $n > 0) $out[] = ['c' => (string)$c['name'], 'cid' => $cid, 't' => t('بدأ يعلن: %s إعلان شغّال', $n), 'd' => ''];
         if ((string)$prev !== (string)$n) save_setting($pk, (string)$n);
-        if ($R['burst']['on']) { $today = date('Y-m-d'); $bk = 'cmp_burst_' . $cid; $b = (int)$pdo->query("SELECT COUNT(*) FROM competitor_posts p JOIN competitor_social s ON s.id = p.social_id WHERE s.competitor_id = $cid AND p.posted_at >= '$today 00:00:00'")->fetchColumn();
-            if ($b >= (int)$R['burst']['n'] && setting($bk, '') !== $today) { save_setting($bk, $today); $out[] = ['c' => (string)$c['name'], 'cid' => $cid, 't' => t('نشر %s منشورات اليوم', $b), 'd' => '']; } }
+        if ($R['burst']['on']) { $td = new DateTime('today', new DateTimeZone(site_timezone())); $today = $td->format('Y-m-d'); $from = $td->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'); $bk = 'cmp_burst_' . $cid; $b = (int)$pdo->query("SELECT COUNT(*) FROM competitor_posts p JOIN competitor_social s ON s.id = p.social_id WHERE s.competitor_id = $cid AND p.posted_at >= '$from'")->fetchColumn();
+            if ($b >= max(1, (int)$R['burst']['n']) && setting($bk, '') !== $today) { save_setting($bk, $today); $out[] = ['c' => (string)$c['name'], 'cid' => $cid, 't' => t('نشر %s منشورات اليوم', $b), 'd' => '']; } }
     }
     if (!$out) return 0;
     if (function_exists('crm_notify') && module_enabled('crm')) { $byC = []; foreach ($out as $o) $byC[$o['c']][] = $o['t']; foreach ($byC as $nm => $ts) crm_notify(null, null, 'competitor', '👀 ' . $nm . ': ' . $ts[0] . (count($ts) > 1 ? ' ' . t('و%s تنبيه آخر', count($ts) - 1) : '')); }
-    if ($R['email']['on']) { $html = '<div dir="rtl" style="font-family:Tahoma,sans-serif"><h3>' . e(t('تنبيهات المنافسين')) . '</h3><ul>' . implode('', array_map(function ($o) { return '<li><b>' . e($o['c']) . '</b>: ' . e($o['t']) . ($o['d'] !== '' ? ' <span style="color:#5C6862">(' . e(mb_substr($o['d'], 0, 160)) . ')</span>' : '') . '</li>'; }, array_slice($out, 0, 30))) . '</ul><p><a href="' . e(base_url() . '/' . url('competitors')) . '">' . e(t('افتح صفحة المنافسين')) . '</a></p></div>';
+    if ($R['email']['on']) { $html = '<div dir="' . (lang() === 'en' ? 'ltr' : 'rtl') . '" style="font-family:Tahoma,sans-serif"><h3>' . e(t('تنبيهات المنافسين')) . '</h3><ul>' . implode('', array_map(function ($o) { return '<li><b>' . e($o['c']) . '</b>: ' . e($o['t']) . ($o['d'] !== '' ? ' <span style="color:#5C6862">(' . e(mb_substr($o['d'], 0, 160)) . ')</span>' : '') . '</li>'; }, array_slice($out, 0, 30))) . '</ul><p><a href="' . e(base_url() . '/' . url('competitors')) . '">' . e(t('افتح صفحة المنافسين')) . '</a></p></div>';
         foreach (cmp_recipients() as $to) { try { send_mail($to, t('تنبيهات المنافسين: %s تنبيه', count($out)), $html, null, $wid); } catch (Throwable $e) {} } }
     return count($out);
 }
@@ -127,9 +162,14 @@ function cmp_digest_html(): string
         if ($ev) $rows .= '<ul style="margin:0;padding-inline-start:18px">' . implode('', array_map(function ($e) { return '<li>' . e(comp_ev_title($e['kind'], (string)$e['title'])) . ($e['detail'] ? ' <span style="color:#5C6862">' . e(mb_substr((string)$e['detail'], 0, 120)) . '</span>' : '') . '</li>'; }, array_slice($ev, 0, 6))) . (count($ev) > 6 ? '<li>' . e(t('و%s تغيير آخر', count($ev) - 6)) . '</li>' : '') . '</ul>';
     }
     if ($rows === '') return '';
-    return '<div dir="rtl" style="font-family:Tahoma,sans-serif;max-width:640px"><h2>' . e(t('ملخص المنافسين الأسبوعي')) . '</h2>' . $rows . '<p style="margin-top:18px"><a href="' . e(base_url() . '/' . url('competitors')) . '">' . e(t('افتح صفحة المنافسين')) . '</a></p></div>';
+    return '<div dir="' . (lang() === 'en' ? 'ltr' : 'rtl') . '" style="font-family:Tahoma,sans-serif;max-width:640px"><h2>' . e(t('ملخص المنافسين الأسبوعي')) . '</h2>' . $rows . '<p style="margin-top:18px"><a href="' . e(base_url() . '/' . url('competitors')) . '">' . e(t('افتح صفحة المنافسين')) . '</a></p></div>';
 }
 function cmp_digest_tick(bool $force = false): bool
+{
+    $wid = (int)ws('id');
+    return (bool)comp_locked('dg', $wid, function () use ($wid, $force) { foreach (['cmp_digest_at_', 'cmp_digest_manual_', 'cmp_digest_try_'] as $n) comp_fresh($n . $wid); return with_lang((string)setting('ws_lang_' . $wid, 'ar') ?: 'ar', function () use ($force) { return cmp_digest_run($force); }); }, false);
+}
+function cmp_digest_run(bool $force = false): bool
 {
     $wid = (int)ws('id'); $R = cmp_rules($wid); if (!$force && !$R['digest']['on']) return false;
     $k = 'cmp_digest_at_' . $wid; if (!$force && (int)setting($k, '0') > time() - 7 * 86400 + 3600) return false;
@@ -168,14 +208,14 @@ function cmp_saved(): array
 }
 function cmp_saved_ids(): array { try { $st = db()->prepare('SELECT kind, ref_id FROM competitor_saved WHERE workspace_id = ?'); $st->execute([(int)ws('id')]); $o = ['post' => [], 'ad' => []]; foreach ($st->fetchAll() as $r) $o[$r['kind']][] = (int)$r['ref_id']; return $o; } catch (Throwable $e) { return ['post' => [], 'ad' => []]; } }
 /** حفظ/إلغاء حفظ (بيتأكد إن العنصر تبع منافس من نفس الشركة) */
-function cmp_save_toggle(string $kind, int $ref): bool
+function cmp_save_toggle(string $kind, int $ref): ?bool
 {
     $wid = (int)ws('id'); $pdo = db();
     $q = $kind === 'post' ? $pdo->prepare('SELECT s.competitor_id FROM competitor_posts p JOIN competitor_social s ON s.id = p.social_id WHERE p.id = ? AND s.workspace_id = ?') : $pdo->prepare('SELECT competitor_id FROM competitor_ads WHERE id = ? AND workspace_id = ?');
-    $q->execute([$ref, $wid]); $cid = (int)$q->fetchColumn(); if (!$cid) return false;
+    $q->execute([$ref, $wid]); $cid = (int)$q->fetchColumn(); if (!$cid) return null;
     $ex = $pdo->prepare('DELETE FROM competitor_saved WHERE workspace_id = ? AND kind = ? AND ref_id = ?'); $ex->execute([$wid, $kind, $ref]);
     if ($ex->rowCount()) return false;
-    $pdo->prepare('INSERT INTO competitor_saved (workspace_id, competitor_id, kind, ref_id) VALUES (?, ?, ?, ?)')->execute([$wid, $cid, $kind, $ref]); return true;
+    $pdo->prepare('INSERT IGNORE INTO competitor_saved (workspace_id, competitor_id, kind, ref_id) VALUES (?, ?, ?, ?)')->execute([$wid, $cid, $kind, $ref]); return true;
 }
 
 /* ---------- 50: اكتشاف منافسين من خرائط جوجل (نفس نشاطك في مدينتك) ---------- */
@@ -193,6 +233,11 @@ function cmp_disc_skip_host(string $h): bool
 }
 function cmp_disc_start(string $q = '', string $mode = ''): bool
 {
+    $wid = (int)ws('id');
+    return (bool)comp_locked('ds', $wid, function () use ($wid, $q, $mode) { comp_fresh('cmp_disc_run_' . $wid); return cmp_disc_pending() ? true : cmp_disc_start_run($q, $mode); }, true);
+}
+function cmp_disc_start_run(string $q = '', string $mode = ''): bool
+{
     if (defined('DEMO_MODE') && DEMO_MODE) return false;
     if (in_array($mode, ['web', 'maps'], true)) save_setting('cmp_disc_mode_' . (int)ws('id'), $mode); $mode = cmp_disc_mode();
     $q = trim($q) ?: cmp_disc_query(); if ($q === '' || !function_exists('cs_on') || !cs_on()) return false;
@@ -208,10 +253,14 @@ function cmp_apify_auto(?int $wid = null): bool { $wid = $wid ?: (int)ws('id'); 
 function cmp_disc_pending(): bool { $r = json_decode((string)setting('cmp_disc_run_' . (int)ws('id'), ''), true); return !empty($r['id']) && (int)($r['at'] ?? 0) > time() - 1800; }
 function cmp_disc_collect(): void
 {
+    $wid = (int)ws('id'); comp_locked('dsg', $wid, function () use ($wid) { comp_fresh('cmp_disc_run_' . $wid); cmp_disc_collect_run(); });
+}
+function cmp_disc_collect_run(): void
+{
     $wid = (int)ws('id'); $key = 'cmp_disc_run_' . $wid; $run = json_decode((string)setting($key, ''), true); if (empty($run['id'])) return;
     $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($run['id'])); $st = (string)($r['data']['status'] ?? ''); if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return;
-    save_setting($key, ''); if ($st !== 'SUCCEEDED') return;
-    $items = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=60');
+    if ($st !== 'SUCCEEDED') { save_setting($key, ''); setting_json_edit('cmp_disc_' . $wid, function ($d) use ($st) { $d['err'] = $st ?: '?'; return $d; }); return; }
+    $items = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=60'); save_setting($key, '');
     $known = []; foreach (comp_list() as $c) { $known[cg_norm((string)$c['name'])] = 1; $h = preg_replace('/^www\./', '', strtolower((string)parse_url((string)$c['url'], PHP_URL_HOST))); if ($h) $known[$h] = 1; foreach (cg_links($c) as $u) $known[$u] = 1; }
     $mine = function_exists('cw_my_domain') ? cw_my_domain($wid) : ''; $out = [];
     if (($run['mode'] ?? 'maps') === 'web') {
@@ -224,16 +273,16 @@ function cmp_disc_collect(): void
             if (isset($known[cg_norm($t)])) continue;
             $out[] = ['name' => mb_substr($t, 0, 120), 'rating' => null, 'reviews' => null, 'web' => (string)(parse_url($u, PHP_URL_SCHEME) ?: 'https') . '://' . (string)parse_url($u, PHP_URL_HOST), 'maps' => '', 'address' => mb_substr(trim((string)($x['description'] ?? '')), 0, 160)];
         }
-        save_setting('cmp_disc_' . $wid, json_encode(['at' => date('Y-m-d H:i'), 'q' => $run['q'] ?? '', 'mode' => 'web', 'list' => array_slice($out, 0, 25)], JSON_UNESCAPED_UNICODE));
+        save_setting('cmp_disc_' . $wid, json_encode(['at' => gmdate('Y-m-d H:i:s') . ' UTC', 'q' => $run['q'] ?? '', 'mode' => 'web', 'list' => array_slice($out, 0, 25)], JSON_UNESCAPED_UNICODE));
         return;
     }
     foreach ($items as $x) { $t = trim((string)($x['title'] ?? '')); if ($t === '') continue; $web = (string)($x['website'] ?? ''); $h = preg_replace('/^www\./', '', strtolower((string)parse_url($web, PHP_URL_HOST)));
         if (isset($known[cg_norm($t)]) || ($h && (isset($known[$h]) || ($mine && cw_regdomain($h) === $mine))) || isset($known[(string)($x['url'] ?? '')])) continue;
         $out[] = ['name' => mb_substr($t, 0, 120), 'rating' => isset($x['totalScore']) ? (float)$x['totalScore'] : null, 'reviews' => isset($x['reviewsCount']) ? (int)$x['reviewsCount'] : null, 'web' => $web, 'maps' => (string)($x['url'] ?? ''), 'address' => (string)($x['address'] ?? ''), 'cat' => (string)($x['categoryName'] ?? '')]; }
     usort($out, function ($a, $b) { return ($b['reviews'] ?? 0) <=> ($a['reviews'] ?? 0); });
-    save_setting('cmp_disc_' . $wid, json_encode(['at' => date('Y-m-d H:i'), 'q' => $run['q'] ?? '', 'list' => array_slice($out, 0, 20)], JSON_UNESCAPED_UNICODE));
+    save_setting('cmp_disc_' . $wid, json_encode(['at' => gmdate('Y-m-d H:i:s') . ' UTC', 'q' => $run['q'] ?? '', 'list' => array_slice($out, 0, 20)], JSON_UNESCAPED_UNICODE));
 }
-function cmp_disc(): array { $d = json_decode((string)setting('cmp_disc_' . (int)ws('id'), ''), true) ?: []; return ['mode' => cmp_disc_mode(), 'q' => (string)($d['q'] ?? ''), 'at' => (string)($d['at'] ?? ''), 'list' => (array)($d['list'] ?? []), 'pending' => cmp_disc_pending(), 'suggest' => cmp_disc_query()]; }
+function cmp_disc(): array { $d = json_decode((string)setting('cmp_disc_' . (int)ws('id'), ''), true) ?: []; return ['mode' => cmp_disc_mode(), 'q' => (string)($d['q'] ?? ''), 'at' => !empty($d['at']) ? fmt_date((string)$d['at'], 'd/m/Y H:i') : '', 'err' => !empty($d['err']) ? t('لم يكتمل البحث الأخير (%s). أعد المحاولة.', (string)$d['err']) : '', 'list' => (array)($d['list'] ?? []), 'pending' => cmp_disc_pending(), 'suggest' => cmp_disc_query()]; }
 
 /** كل بيانات أقسام الصفحة الجديدة في طلب واحد */
 function cmp_overview(): array
@@ -251,6 +300,6 @@ function cmp_csv(): string
     fputcsv($f, array_map('cmp_cell', array_merge([t('خدمات هم أرخص فيها')], array_map(function ($c) { return $c['self'] ? '' : $c['cheaper']; }, $tb['cols']))));
     fputcsv($f, []); fputcsv($f, array_map('cmp_cell', [t('المنافس'), t('التاريخ'), t('التغيير'), t('التفاصيل')]));
     $st = db()->prepare('SELECT e.*, c.name cname FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ? AND e.kind <> "first" ORDER BY e.id DESC LIMIT 1000'); $st->execute([(int)ws('id')]);
-    foreach ($st->fetchAll() as $e) fputcsv($f, array_map('cmp_cell', [(string)$e['cname'], substr((string)$e['created_at'], 0, 16), comp_ev_title($e['kind'], (string)$e['title']), (string)$e['detail']]));
+    foreach ($st->fetchAll() as $e) fputcsv($f, array_map('cmp_cell', [(string)$e['cname'], fmt_date($e['created_at'], 'Y-m-d H:i'), comp_ev_title($e['kind'], (string)$e['title']), (string)$e['detail']]));
     rewind($f); $s = stream_get_contents($f); fclose($f); return $s;
 }

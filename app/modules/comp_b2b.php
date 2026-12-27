@@ -11,7 +11,7 @@ function cb_page_kinds(): array
     return [
         'clients' => '/(عملاؤنا|عملائنا|شركاؤنا|شركائنا|شركاء النجاح|من عملائنا|our[\s_-]*clients|clients|customers|partners|our[\s_-]*partners|trusted[\s_-]*by)/iu',
         'projects' => '/(مشاريعنا|مشروعاتنا|المشاريع|سابقة الأعمال|سابقة اعمال|أعمالنا|اعمالنا|projects|portfolio|case[\s_-]*stud|references|our[\s_-]*work)/iu',
-        'certs' => '/(الشهادات|شهاداتنا|الاعتمادات|اعتماداتنا|الجودة|الترخيص|certificat|accreditation|quality|iso|approvals|compliance)/iu',
+        'certs' => '/(الشهادات|شهاداتنا|الاعتمادات|اعتماداتنا|الجودة|الترخيص|certificat|accreditation|quality|\biso\b|approvals|compliance)/iu',
         'careers' => '/(الوظائف|وظائف|التوظيف|انضم إلينا|انضم الينا|اعمل معنا|careers?|jobs|vacanc|join[\s_-]*us|work[\s_-]*with[\s_-]*us|hiring)/iu',
     ];
 }
@@ -22,6 +22,7 @@ function cb_links(string $html, string $base): array
     $host = preg_replace('/^www\./', '', strtolower((string)parse_url($base, PHP_URL_HOST))); $out = [];
     if (!preg_match_all('~<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>~is', $html, $m, PREG_SET_ORDER)) return [];
     foreach ($m as $a) {
+        if (preg_match('~^\s*(?!https?:)[a-z][a-z0-9+.-]*:~i', $a[1])) continue; // mailto: وtel: وwhatsapp: ليست صفحات
         $u = function_exists('kbi_abs') ? kbi_abs(html_entity_decode($a[1]), $base) : $a[1]; if (!preg_match('~^https?://~i', $u)) continue;
         $h = preg_replace('/^www\./', '', strtolower((string)parse_url($u, PHP_URL_HOST)));
         $txt = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($a[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
@@ -105,8 +106,8 @@ function cb_certs(string $text): array
 /** اعتمادات المورّد عند جهات كبيرة (Aramco, SABIC, ...) */
 function cb_vendors(string $text): array
 {
-    $list = ['Saudi Aramco' => '/aramco|أرامكو|ارامكو/iu', 'SABIC' => '/(?<![A-Za-z0-9])sabic(?![A-Za-z0-9])|سابك/iu', 'NEOM' => '/(?<![A-Za-z0-9])neom(?![A-Za-z0-9])|نيوم/iu', 'Ma\'aden' => '/ma[\'’]?aden|معادن/iu', 'SEC' => '/saudi electricity|الشركة السعودية للكهرباء/iu',
-        'ROSHN' => '/(?<![A-Za-z0-9])roshn(?![A-Za-z0-9])|روشن/iu', 'Red Sea Global' => '/red sea global|البحر الأحمر الدولية/iu', 'ADNOC' => '/(?<![A-Za-z0-9])adnoc(?![A-Za-z0-9])|أدنوك|ادنوك/iu', 'Etimad' => '/etimad|منصة اعتماد/iu', 'Monshaat' => '/monsha[\'’]?at|منشآت/iu'];
+    $list = ['Saudi Aramco' => '/aramco|أرامكو|ارامكو/iu', 'SABIC' => '/(?<![A-Za-z0-9])sabic(?![A-Za-z0-9])|سابك/iu', 'NEOM' => '/(?<![A-Za-z0-9])neom(?![A-Za-z0-9])|نيوم/iu', 'Ma\'aden' => '/ma[\'’]?aden|شركة معادن|(?:لدى|في|مع) معادن(?!\p{L})/iu', 'SEC' => '/saudi electricity|الشركة السعودية للكهرباء/iu',
+        'ROSHN' => '/(?<![A-Za-z0-9])roshn(?![A-Za-z0-9])|روشن/iu', 'Red Sea Global' => '/red sea global|البحر الأحمر الدولية/iu', 'ADNOC' => '/(?<![A-Za-z0-9])adnoc(?![A-Za-z0-9])|أدنوك|ادنوك/iu', 'Etimad' => '/etimad|منصة اعتماد/iu', 'Monshaat' => '/monsha[\'’]?at|(?:هيئة|منصة|لدى|برنامج) ال?منشآت(?!\p{L})/iu'];
     $ctx = '/(approved|registered|qualified|vendor|supplier|contractor|معتمد|مورد|مقاول|مسجل|مؤهل)/iu'; $out = [];
     foreach ($list as $k => $re) if (preg_match_all($re, $text, $m, PREG_OFFSET_CAPTURE)) foreach ($m[0] as $hit) {
         $win = mb_strcut($text, max(0, $hit[1] - 160), 360, 'UTF-8'); if (preg_match($ctx, $win)) { $out[] = $k; break; } // mb_strcut: مايقطعش الحرف العربي من النص
@@ -129,10 +130,11 @@ function cb_check(string $homeHtml, string $homeUrl, array $old): array
 {
     $pages = cb_find_pages($homeHtml, $homeUrl); $allText = cb_text($homeHtml, true);
     $d = ['pages' => $pages, 'clients' => [], 'projects' => [], 'jobs' => [], 'certs' => [], 'vendors' => [], 'rfq' => false, 'profile' => '', 'cr' => false];
+    $miss = []; // صفحات لم تُقرأ هذه المرة
     $render = 2; // أقصى صفحتين بمتصفح حقيقي في الفحص الواحد (تكلفة Apify)
     $pull = function (string $k, string $h) { return $k === 'clients' ? cb_clients($h) : ($k === 'projects' ? cb_headings($h) : ($k === 'careers' ? cb_headings($h, 80) : [])); };
     foreach ($pages as $k => $u) {
-        $f = function_exists('kbi_fetch') ? kbi_fetch($u, 900000) : ['err' => 'no fetch']; if (!empty($f['err']) || empty($f['html'])) continue; $h = (string)$f['html'];
+        $f = function_exists('kbi_fetch') ? kbi_fetch($u, 900000) : ['err' => 'no fetch']; if (!empty($f['err']) || empty($f['html'])) { $miss[$k] = 1; continue; } $h = (string)$f['html'];
         $got = $pull($k, $h);
         // الصفحة طلعت فاضية وشكلها جافاسكريبت: نقراها مرة بمتصفح حقيقي (Apify)
         if (!$got && $k !== 'certs' && $render > 0 && cb_looks_js($h) && function_exists('cs_on') && cs_on() && function_exists('kbi_fetch_apify') && !empty($GLOBALS['net_quick'])) { $GLOBALS['net_quick_skipped'] = true; $render = 0; }
@@ -142,6 +144,7 @@ function cb_check(string $homeHtml, string $homeUrl, array $old): array
         if ($k === 'clients') $d['clients'] = $got;
         elseif ($k === 'projects') $d['projects'] = $got;
         elseif ($k === 'careers') $d['jobs'] = $got;
+        if (!$got && $k !== 'certs' && cb_looks_js($h)) $miss[$k] = 1;
         $allText .= ' ' . cb_text($h, true);
     }
     // لو مفيش صفحة عملاء: قسم «عملاؤنا» في الرئيسية نفسها
@@ -150,6 +153,9 @@ function cb_check(string $homeHtml, string $homeUrl, array $old): array
     $d['rfq'] = (bool)preg_match('/(request (a|for) (quote|quotation|proposal)|(?<![A-Za-z0-9])RFQ(?![A-Za-z0-9])|get a quote|طلب عرض سعر|اطلب عرض سعر|طلب تسعير|اطلب تسعيرة|عرض سعر)/iu', $allText);
     $d['cr'] = (bool)preg_match('/(سجل تجاري|السجل التجاري|(?<![A-Za-z0-9])C\.?R\.?\s?(No|Number)|commercial registration|الرقم الضريبي|(?<![A-Za-z0-9])VAT\s?(No|Number))/iu', $allText);
     foreach (cb_links($homeHtml, $homeUrl) as $l) if (preg_match('~\.pdf(\?|$)~i', $l['url']) && preg_match('/(profile|بروفايل|بروفايل|ملف الشركة|تعريف|catalog|كتالوج|brochure)/iu', $l['text'] . ' ' . $l['url'])) { $d['profile'] = $l['url']; break; }
+    // صفحة تعذّرت قراءتها ليست صفحة فرغت: نُبقي آخر ما قرأناه، وإلا ظهر كل عملائه «جددًا» عند عودتها
+    foreach (['clients' => 'clients', 'projects' => 'projects', 'careers' => 'jobs'] as $k => $f) if (isset($miss[$k]) && !$d[$f]) $d[$f] = (array)($old[$f] ?? []);
+    if ($miss) { foreach (['certs', 'vendors'] as $f) $d[$f] = array_values(array_unique(array_merge($d[$f], (array)($old[$f] ?? [])))); foreach (['rfq', 'cr'] as $f) $d[$f] = $d[$f] || !empty($old[$f]); }
     $d['jobsN'] = count($d['jobs']);
     // الأحداث: بالمقارنة بالقراءة اللي قبلها بس (أول قراءة مش «جديد»)
     $ev = [];

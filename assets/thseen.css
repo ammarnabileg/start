@@ -2717,3 +2717,26 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .aw-wrap .aw-chip.on em{color:rgb(var(--brand-700))}.dark .aw-wrap .aw-chip.on em{color:#6ee7b7}
 .awd-wrap .awd-win .av{color:#081510!important}
 .dark .tnd-st.mk-on .tnd-st-l,.dark .tnd-st.mk-on .tnd-st-n,.dark .t-card-acts .t-open,.dark .awd-wrap .awd-win .k{color:#6ee7b7!important}
+
+/* ---------- الموردون والمنافسون والتكاملات ---------- */
+.vd-nm{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;cursor:pointer}
+.vd-nm:hover{color:rgb(var(--brand-700));text-decoration:underline}
+.vd-nm:focus-visible,.intg-card:focus-visible,.cx-card:focus-visible,.cx-star:focus-visible,#cx [data-fk]:focus-visible,.cx-tabs button:focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
+button.ui-kpi{text-align:start;cursor:pointer;font:inherit}
+button.ui-kpi:hover{border-color:rgb(var(--brand-300))}
+button.ui-kpi[aria-pressed=true]{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50))}
+.ui-kpi.ix-bad b{color:rgb(var(--red-600,220 38 38))}
+#cx .cx-k5{grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))}
+#cx .ui-head .cx-addw{display:flex;align-items:center;gap:.75rem}
+#cx .cx-chl{display:inline-block}html[dir=ltr] #cx .cx-chl{transform:scaleX(-1)}
+/* من لا يدير الإعدادات يرى البيانات دون أزرار سيرفضها الخادم */
+#cx.cx-ro :is([data-open-add],[data-check],[data-edit],[data-del],[data-star],[data-srefresh],[data-arefresh],[data-grefresh],[data-wcheck],[data-seocrawl],[data-svdel],[data-dgo],[data-dadd],[data-rsave],[data-slsave],[data-gsave],[data-gfind],[data-wkwsave],[data-apidsave],.cs-links:has(textarea),form){display:none!important}
+#cx.cx-ro .cx-rules input{pointer-events:none}#cx.cx-ro [data-svnote]{pointer-events:none;border-color:transparent;background:none}
+.cn-guide{border:1px solid rgb(var(--ink-200));border-radius:.75rem;padding:.6rem .8rem;font-size:.8rem;line-height:1.7}
+.cn-guide summary{cursor:pointer;font-weight:600}.cn-guide ol{list-style:decimal;padding-inline-start:1.2rem;margin-top:.4rem}
+@media (max-width:640px){#cx .cx-k5{grid-template-columns:repeat(2,minmax(0,1fr))}#cx .ui-head .cx-addw{width:100%;justify-content:space-between}
+  #cx .cx-acts :is(button,.cx-lk),.cx-navb,.cx-x,.cxm-x{min-width:40px;min-height:40px}.vd-nm{min-height:32px}}
+@media (prefers-reduced-motion:reduce){.intg-drawer,.cx-sh aside{transition:none!important}}
+html:not(.dark) .cx-tabs button.on{color:rgb(var(--brand-700))}
+.intg-drawer [data-reveal]{background:rgb(var(--surface))}.intg-drawer input:has(+[data-reveal]){padding-inline-end:2.75rem}
+@media (max-width:760px){.ui-kpis>:last-child:nth-child(odd):not(:first-child){grid-column:1/-1}}

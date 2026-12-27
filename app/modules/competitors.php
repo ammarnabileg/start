@@ -5,6 +5,86 @@
  * من غير ذكاء اصطناعي ومن غير أي API مدفوع. السوشيال مش بيتقري (فيسبوك وإنستجرام مش بيسمحوا).
  */
 
+/** ينفّذ $fn مرة واحدة في الوقت نفسه لكل (عمل + رقم)؛ إن كان جاريًا في طلب آخر يعيد $busy فورًا */
+function comp_locked(string $what, int $id, callable $fn, $busy = false)
+{
+    if (!ai_lock('comp_' . $what, $id)) return $busy;
+    try { return $fn(); } finally { ai_unlock('comp_' . $what, $id); }
+}
+/** قيمة الإعداد من القاعدة الآن (setting() تحتفظ بنسخة طوال الطلب، فلا ترى ما بدأه طلب آخر) */
+function comp_fresh(string $name): void
+{
+    setting($name, ''); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$name]); $v = $q->fetchColumn();
+    if ($v === false) unset($GLOBALS['__settings'][$name]); else $GLOBALS['__settings'][$name] = (string)$v;
+}
+/** رسالة خطأ تصلح للعرض: بلا مفتاح Apify ولا تفاصيل داخلية */
+function comp_err(Throwable $e): string
+{
+    if ($e instanceof PDOException || $e instanceof Error) { error_log('competitors: ' . $e->getMessage()); return t('حدث خطأ غير متوقع. أعد المحاولة بعد قليل.'); }
+    $cr = function_exists('tnd_apify_conn') ? (array)(tnd_apify_conn()['credentials'] ?? []) : [];
+    return connector_err_clean($e->getMessage(), array_intersect_key($cr, ['api_key' => 1])) ?: t('حدث خطأ غير متوقع. أعد المحاولة بعد قليل.');
+}
+/** رابط الموقع كما كتبه المستخدم: يضاف https إن نقص. null إن لم يكن موقعًا (بروتوكول آخر، أو نطاق بلا نقطة) */
+function comp_url_in($u): ?string
+{
+    $u = trim((string)$u); if ($u !== '' && !preg_match('~^https?://~i', $u)) { if (preg_match('~^[a-z][a-z0-9+.-]*:(?!\d)~i', $u)) return null; $u = 'https://' . $u; }
+    $h = (string)parse_url($u, PHP_URL_HOST);
+    return filter_var($u, FILTER_VALIDATE_URL) && strpos(trim($h, '.'), '.') !== false && (string)parse_url($u, PHP_URL_USER) === '' ? mb_substr($u, 0, 500) : null;
+}
+/** إضافة منافس، من الصفحة ومن المساعد معًا: ['id' => …] أو ['err' => …, 'at' => المنافس المطابق] */
+function comp_add(int $wid, string $name, $url, string $links = '', string $note = ''): array
+{
+    $name = mb_substr(trim($name), 0, 120); $u = comp_url_in($url);
+    if ($name === '' || $u === null) return ['err' => t('اكتب اسم المنافس ورابط موقعه.')];
+    // القفل يبقى حتى الإضافة: ضغطتان لا تضيفان المنافس مرتين ولا تتخطيان الحد
+    if (!ai_lock('comp_add', $wid, 10)) return ['err' => t('تُنفَّذ إضافة أخرى الآن. أعد المحاولة بعد لحظات.')];
+    try {
+        $q = db()->prepare('SELECT id, name, url, is_self FROM competitors WHERE workspace_id = ?'); $q->execute([$wid]); $n = 0;
+        foreach ($q->fetchAll() as $x) {
+            if ((string)$x['url'] !== '' && comp_site_key((string)$x['url']) === comp_site_key($u)) return ['err' => !empty($x['is_self']) ? t('هذا موقع شركتك، وهو في المقارنة بالفعل.') : t('هذا الموقع مضاف بالفعل باسم «%s».', $x['name']), 'at' => (int)$x['id']];
+            if (empty($x['is_self'])) $n++;
+        }
+        if ($n >= 15) return ['err' => t('الحد الأقصى 15 منافسًا.')];
+        $links = implode("\n", array_slice(array_values(array_filter(array_map('trim', preg_split('/\s+/', $links) ?: []), function ($x) { return (bool)preg_match('~^https?://~i', $x); })), 0, 6));
+        db()->prepare('INSERT INTO competitors (workspace_id, name, url, links, note) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $name, $u, $links ?: null, mb_substr(trim($note), 0, 500) ?: null]);
+        $id = (int)db()->lastInsertId();
+    } finally { ai_unlock('comp_add', $wid); }
+    log_activity('competitor.add', $name); return ['id' => $id];
+}
+/** حذف منافس وبيانات متابعته داخل الشركة نفسها. نص الخطأ، أو فارغ عند النجاح */
+function comp_remove(int $wid, int $id): string
+{
+    $q = db()->prepare('SELECT name, is_self FROM competitors WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $c = $q->fetch();
+    if (!$c) return t('هذا المنافس لم يعد موجودًا. حدّث الصفحة.');
+    if (!empty($c['is_self'])) return t('صف شركتك أساس المقارنة ولا يُحذف. تُعدَّل بياناته من ملف الشركة.');
+    // حسابات التواصل تُحذف مع المنافس، فنأخذ أرقامها قبله؛ والإعدادات لا تُمس إلا بعد نجاح الحذف
+    $sids = []; try { $q = db()->prepare('SELECT id FROM competitor_social WHERE competitor_id = ?'); $q->execute([$id]); $sids = $q->fetchAll(PDO::FETCH_COLUMN); } catch (Throwable $e) {}
+    $d = db()->prepare('DELETE FROM competitors WHERE id = ? AND workspace_id = ? AND is_self = 0'); $d->execute([$id, $wid]);
+    if (!$d->rowCount()) return t('هذا المنافس لم يعد موجودًا. حدّث الصفحة.');
+    foreach ($sids as $s) cs_forget((int)$s);
+    foreach (['ca_run_', 'ca_err_', 'ca_empty_', 'cg_run_', 'cg_err_', 'cg_found_', 'ca_pid_', 'cmp_ads_prev_', 'cmp_burst_'] as $k) { try { db()->prepare('DELETE FROM settings WHERE name = ?')->execute([$k . $id]); } catch (Throwable $e) {} }
+    log_activity('competitor.del', (string)$c['name']); return '';
+}
+/** نطاق المنافس للمقارنة ومنع التكرار؛ روابط الخرائط والمنصات العامة تُقارن بالرابط كاملًا لا بالنطاق */
+function comp_site_key(string $u): string
+{
+    $h = preg_replace('/^www\./', '', strtolower((string)parse_url($u, PHP_URL_HOST)));
+    if (preg_match('~(^|\.)(google\.[a-z.]+|goo\.gl|facebook\.com|instagram\.com|tiktok\.com|linkedin\.com|x\.com|youtube\.com|salla\.sa|zid\.store|wixsite\.com|business\.site)$~', $h)) return $h . rtrim((string)parse_url($u, PHP_URL_PATH), '/') . '?' . (string)parse_url($u, PHP_URL_QUERY);
+    return $h;
+}
+/** عملة السعر إن كانت مكتوبة، وإلا نص فارغ */
+function comp_price_cur(string $p): string
+{
+    foreach (['SAR' => '/SAR|\bSR\b|ريال سعودي|ر\.?\s?س|⃁/iu', 'QAR' => '/QAR|ريال قطري|ر\.?\s?ق/iu', 'OMR' => '/OMR|ريال عماني/iu', 'EGP' => '/EGP|\bLE\b|L\.E|جنيه|ج\.?\s?م/iu', 'AED' => '/AED|درهم|د\.?\s?إ/iu', 'KWD' => '/KWD|د\.?\s?ك/iu', 'EUR' => '/EUR|€|يورو/iu', 'GBP' => '/GBP|£/iu', 'USD' => '/USD|\$|دولار/iu'] as $c => $re) if (preg_match($re, $p)) return $c;
+    return preg_match('/ريال|ريال/u', $p) ? 'RIAL' : ''; // «ريال» وحدها: سعودي أو قطري أو عماني
+}
+/** هل السعران بعملتين مختلفتين يقينًا؟ (عملة غير مكتوبة لا تمنع المقارنة) */
+function comp_cur_diff(string $a, string $b): bool
+{
+    $x = comp_price_cur($a); $y = comp_price_cur($b); if ($x === '' || $y === '' || $x === $y) return false;
+    $r = ['RIAL', 'SAR', 'QAR', 'OMR']; return !(($x === 'RIAL' || $y === 'RIAL') && in_array($x, $r, true) && in_array($y, $r, true));
+}
+
 function comp_list(): array
 {
     try { $st = db()->prepare('SELECT * FROM competitors WHERE workspace_id = ? ORDER BY name'); $st->execute([(int)ws('id')]); return $st->fetchAll(); } catch (Throwable $e) { return []; }
@@ -15,10 +95,10 @@ function comp_get(int $id): ?array
     $st = db()->prepare('SELECT * FROM competitors WHERE id = ? AND workspace_id = ?'); $st->execute([$id, (int)ws('id')]); return $st->fetch() ?: null;
 }
 
-function comp_events(?int $cid = null, int $limit = 40): array
+function comp_events(?int $cid = null, int $limit = 40, ?string $since = null): array
 {
-    $sql = 'SELECT e.*, c.name cname FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ?' . ($cid ? ' AND e.competitor_id = ?' : '') . ' ORDER BY e.id DESC LIMIT ' . max(1, min(200, $limit));
-    try { $st = db()->prepare($sql); $st->execute($cid ? [(int)ws('id'), $cid] : [(int)ws('id')]); return $st->fetchAll(); } catch (Throwable $e) { return []; }
+    $sql = 'SELECT e.*, c.name cname FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ?' . ($cid ? ' AND e.competitor_id = ?' : '') . ($since ? ' AND e.created_at >= ?' : '') . ' ORDER BY e.id DESC LIMIT ' . max(1, min(2000, $limit));
+    try { $st = db()->prepare($sql); $st->execute(array_merge([(int)ws('id')], $cid ? [$cid] : [], $since ? [$since] : [])); return $st->fetchAll(); } catch (Throwable $e) { return []; }
 }
 
 /** رقم السعر من نص زي "85 ريال" أو "SAR 1,250" (أرقام عربي كمان). null لو مفيش */
@@ -175,6 +255,14 @@ function comp_diff(array $old, array $new): array
 /** يقرا موقع منافس ويسجل التغييرات. بيرجع عدد الأحداث */
 function comp_check(array $c): int
 {
+    if (trim((string)$c['url']) === '') { db()->prepare('UPDATE competitors SET last_check = NOW() WHERE id = ? AND workspace_id = ?')->execute([(int)$c['id'], (int)$c['workspace_id']]); return 0; } // لا موقع مسجلًا (صف شركتك قبل كتابة موقعها)
+    return (int)comp_locked('chk', (int)$c['id'], function () use ($c) {
+        $q = db()->prepare('SELECT * FROM competitors WHERE id = ? AND workspace_id = ?'); $q->execute([(int)$c['id'], (int)$c['workspace_id']]); $r = $q->fetch(); // النسخة الحالية: فحص سبقنا ربما سجّل التغييرات نفسها
+        return $r ? comp_check_run($r) : 0;
+    }, 0);
+}
+function comp_check_run(array $c): int
+{
     $old = json_decode((string)($c['snap'] ?? ''), true) ?: [];
     $new = comp_snapshot((string)$c['url']);
     // لو الموقع مش بيفتح بنحتفظ بآخر نسخة سليمة عشان المقارنة الجاية تبقى مع آخر بيانات حقيقية
@@ -205,14 +293,20 @@ function comp_tick(int $max = 10): int
 function comp_price_table(array $comps): array
 {
     $kb = function_exists('kb_get') ? kb_get((int)ws('id')) : []; $rows = [];
+    $snaps = []; foreach ($comps as $c) $snaps[(int)$c['id']] = (array)((json_decode((string)($c['snap'] ?? ''), true) ?: [])['services'] ?? []);
+    $words = function (string $x): array { return array_values(array_unique(array_filter(explode(' ', $x), function ($w) { return mb_strlen($w) >= 2; }))); };
     foreach ((array)($kb['services']['rows'] ?? []) as $r) {
         $name = trim((string)($r['name'] ?? '')); if ($name === '') continue; $k = comp_norm($name);
         $row = ['name' => $name, 'mine' => trim((string)($r['price'] ?? '')), 'them' => []];
         foreach ($comps as $c) {
-            $snap = json_decode((string)($c['snap'] ?? ''), true) ?: []; $hit = null;
-            foreach ((array)($snap['services'] ?? []) as $sk => $s) {
-                if ($sk === $k || (mb_strlen($k) >= 4 && mb_strlen($sk) >= 4 && (mb_strpos($sk, $k) !== false || mb_strpos($k, $sk) !== false))) { $hit = $s; break; }
+            $S = $snaps[(int)$c['id']]; $hit = $S[$k] ?? null; $best = 0.0; $a = $words($k);
+            // اسم قريب: كل كلمات الاسم الأقصر موجودة كاملة في الأطول، ونأخذ الأقرب لا أول ما يصادفنا («نقل» لا تطابق «نقلة»)
+            if (!$hit && $a) foreach ($S as $sk => $s) {
+                $b = $words((string)$sk); if (!$b) continue; $common = count(array_intersect($a, $b)); if ($common < min(count($a), count($b))) continue;
+                $sc = $common / max(count($a), count($b)); if ($sc >= 0.5 && $sc > $best) { $best = $sc; $hit = $s; }
             }
+            // عملتان مختلفتان: المقارنة بالرقم وحده مضللة
+            if ($hit && comp_cur_diff($row['mine'], (string)($hit['price'] ?? ''))) $hit = null;
             $row['them'][(int)$c['id']] = $hit;
         }
         $rows[] = $row;

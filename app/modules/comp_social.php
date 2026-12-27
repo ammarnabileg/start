@@ -58,7 +58,7 @@ function cs_sync(array $c): array
     $pdo = db(); $have = [];
     $st = $pdo->prepare('SELECT * FROM competitor_social WHERE competitor_id = ?'); $st->execute([(int)$c['id']]);
     foreach ($st->fetchAll() as $r) $have[$r['platform']] = $r;
-    foreach ($have as $pl => $r) if (!isset($want[$pl]) || $want[$pl][1] !== $r['handle']) { $pdo->prepare('DELETE FROM competitor_social WHERE id = ?')->execute([(int)$r['id']]); cs_forget((int)$r['id']); unset($have[$pl]); }
+    foreach ($have as $pl => $r) if (!isset($want[$pl]) || ($pl === 'youtube' ? $want[$pl][1] !== $r['handle'] : mb_strtolower(mb_substr($want[$pl][1], 0, 190)) !== mb_strtolower((string)$r['handle']))) { $pdo->prepare('DELETE FROM competitor_social WHERE id = ?')->execute([(int)$r['id']]); cs_forget((int)$r['id']); unset($have[$pl]); }
     foreach ($want as $pl => $d) if (!isset($have[$pl])) $pdo->prepare('INSERT INTO competitor_social (workspace_id, competitor_id, platform, handle, url) VALUES (?, ?, ?, ?, ?)')->execute([(int)$c['workspace_id'], (int)$c['id'], $pl, mb_substr($d[1], 0, 190), mb_substr($d[2], 0, 500)]);
     $st->execute([(int)$c['id']]); return $st->fetchAll();
 }
@@ -100,6 +100,11 @@ function cs_input(string $actor, array $s): array
 /** يبدأ تشغيلات Apify لحساب (من غير ما يستنى) */
 function cs_start(array $s): bool
 {
+    // طلبان معًا كانا يشغّلان قراءتين مدفوعتين للحساب نفسه
+    return (bool)comp_locked('cs', (int)$s['id'], function () use ($s) { comp_fresh('cs_run_' . (int)$s['id']); return cs_pending((int)$s['id']) ? true : cs_start_run($s); }, true);
+}
+function cs_start_run(array $s): bool
+{
     if (defined('DEMO_MODE') && DEMO_MODE) { $dc = comp_get((int)$s['competitor_id']); if ($dc) demo_comp_fill($dc); return false; }
     $pl = cs_platforms()[$s['platform']] ?? null; if (!$pl || !cs_on()) return false;
     $runs = [];
@@ -118,6 +123,10 @@ function cs_pending(int $sid): bool { $r = json_decode((string)setting('cs_run_'
 
 /** يجمع نتايج التشغيلات اللي خلصت. true = اتجمع (أو فشل وخلص)، false = لسه */
 function cs_collect(array $s): bool
+{
+    return (bool)comp_locked('csg', (int)$s['id'], function () use ($s) { comp_fresh('cs_run_' . (int)$s['id']); return cs_collect_run($s); }, false);
+}
+function cs_collect_run(array $s): bool
 {
     $key = 'cs_run_' . (int)$s['id']; $run = json_decode((string)setting($key, ''), true); if (empty($run['runs'])) return true;
     $items = []; $fail = '';
@@ -233,7 +242,7 @@ function cs_store_comments(array $s, array $items): void
 /** تحديث كل حسابات منافس (يبدأ التشغيلات). بيرجع عدد الحسابات اللي بدأت */
 function cs_refresh(array $c): int
 {
-    $n = 0; foreach (cs_sync($c) as $s) { if (cs_pending((int)$s['id'])) { $n++; continue; } try { if (cs_start($s)) $n++; } catch (Throwable $e) { db()->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), (int)$s['id']]); } }
+    $n = 0; foreach (cs_sync($c) as $s) { if (cs_pending((int)$s['id'])) { $n++; continue; } try { if (cs_start($s)) $n++; } catch (Throwable $e) { db()->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([mb_substr(comp_err($e), 0, 300), (int)$s['id']]); } }
     return $n;
 }
 
@@ -241,7 +250,7 @@ function cs_refresh(array $c): int
 function cs_poll(int $cid): int
 {
     $st = db()->prepare('SELECT * FROM competitor_social WHERE competitor_id = ?'); $st->execute([$cid]); $left = 0;
-    foreach ($st->fetchAll() as $s) { if (!cs_pending((int)$s['id'])) continue; try { if (!cs_collect($s)) $left++; } catch (Throwable $e) { save_setting('cs_run_' . (int)$s['id'], ''); } }
+    foreach ($st->fetchAll() as $s) { if (!cs_pending((int)$s['id'])) continue; try { if (!cs_collect($s)) $left++; } catch (Throwable $e) { $left++; } } // خطأ عابر: التشغيلة مدفوعة، نعيد المحاولة حتى تنتهي مهلتها
     return $left;
 }
 

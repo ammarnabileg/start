@@ -716,16 +716,11 @@ function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): 
             return $u->rowCount() ? $text(['ok' => true]) : $err('Company not found.');
         case 'add_competitor':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
-            $name = mb_substr(trim((string)($args['name'] ?? '')), 0, 120); $u = trim((string)($args['url'] ?? '')); if ($u !== '' && !preg_match('~^https?://~i', $u)) $u = 'https://' . $u;
-            if ($name === '' || !filter_var($u, FILTER_VALIDATE_URL) || strpos((string)parse_url($u, PHP_URL_HOST), '.') === false) return $err('name and a valid url are required.');
-            if (function_exists('comp_list') && count(array_filter(comp_list(), function ($x) { return empty($x['is_self']); })) >= 15) return $err('Maximum 15 competitors.');
-            db()->prepare('INSERT INTO competitors (workspace_id, name, url, note) VALUES (?, ?, ?, ?)')->execute([(int)ws('id'), $name, mb_substr($u, 0, 500), mb_substr(trim((string)($args['note'] ?? '')), 0, 500) ?: null]);
-            return $text(['ok' => true, 'id' => (int)db()->lastInsertId(), 'note' => 'The site is read automatically in the background within minutes.']);
+            $ad = comp_add((int)ws('id'), (string)($args['name'] ?? ''), $args['url'] ?? '', '', (string)($args['note'] ?? '')); if (isset($ad['err'])) return $err($ad['err']);
+            return $text(['ok' => true, 'id' => $ad['id'], 'note' => 'The site is read automatically in the background within minutes.']);
         case 'remove_competitor':
-            if (!mcp_scope_allows($scopes, 'admin')) return $err('Removing needs an admin token.'); $cid = (int)($args['id'] ?? 0);
-            if (function_exists('cs_forget_comp')) { try { cs_forget_comp($cid); } catch (Throwable $ex) {} }
-            $d = db()->prepare('DELETE FROM competitors WHERE id = ? AND workspace_id = ?'); $d->execute([$cid, (int)ws('id')]);
-            return $d->rowCount() ? $text(['ok' => true]) : $err('Competitor not found.');
+            if (!mcp_scope_allows($scopes, 'admin')) return $err('Removing needs an admin token.'); $er = comp_remove((int)ws('id'), (int)($args['id'] ?? 0));
+            return $er === '' ? $text(['ok' => true]) : $err($er);
         case 'crm_update_lead':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); $lid = (int)($args['lead_id'] ?? 0); $set = []; $v = [];
             foreach (['name' => 160, 'title' => 160, 'company' => 160, 'email' => 190, 'phone' => 40, 'country' => 80, 'notes' => 4000] as $k => $mx) if (array_key_exists($k, $args)) { $set[] = ($k === 'notes' ? 'note' : $k) . ' = ?'; $v[] = mb_substr(trim((string)$args[$k]), 0, $mx) ?: null; }

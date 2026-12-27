@@ -215,6 +215,7 @@ function connections(string $provider, ?int $workspaceId = null, bool $includeDi
         return array_values(array_filter(connections($provider, $workspaceId, true), function ($c) { return empty($c['settings']['disabled']); }));
     }
     static $cache = [];
+    if (!empty($GLOBALS['conn_cache_drop'])) { $cache = []; $GLOBALS['conn_cache_drop'] = false; } // حُفظ اتصال في هذا الطلب: لا نقرأ نسخة قديمة
     $wid = $workspaceId ?? (int)ws('id');
     if (!$wid) {
         return [];
@@ -254,10 +255,37 @@ function connector_setting(string $provider, string $field)
     return $c['settings'][$field] ?? null;
 }
 
+/**
+ * تعديل إعدادات اتصال داخل معاملة تحجز صفه: اختبار تلقائي طويل لا يعيد إعدادًا غيّره عضو آخر أثناءه.
+ * تستقبل $fn الإعدادات الحالية من القاعدة وتعيدها معدّلة؛ و$cols أعمدة إضافية (info) تُحفظ معها.
+ */
+function connector_edit(int $wid, int $id, callable $fn, array $cols = []): ?array
+{
+    $GLOBALS['conn_cache_drop'] = true; $pdo = db(); $own = !$pdo->inTransaction(); if ($own) $pdo->beginTransaction();
+    try {
+        $q = $pdo->prepare('SELECT settings FROM connectors WHERE id = ? AND workspace_id = ? FOR UPDATE'); $q->execute([$id, $wid]); $row = $q->fetch();
+        if (!$row) { if ($own) $pdo->rollBack(); return null; }
+        $s = $fn(json_decode((string)$row['settings'], true) ?: []); $set = 'settings = ?'; $args = [json_encode($s, JSON_UNESCAPED_UNICODE)];
+        if (array_key_exists('info', $cols)) { $set .= ', info = ?'; $args[] = mb_substr((string)$cols['info'], 0, 255); }
+        if (!empty($cols['checked'])) $set .= ', checked_at = NOW()';
+        $pdo->prepare("UPDATE connectors SET $set WHERE id = ? AND workspace_id = ?")->execute(array_merge($args, [$id, $wid]));
+        if ($own) $pdo->commit(); return $s;
+    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+}
+
+/** رسالة المزوّد كما تُعرض أو تُخزَّن: بلا المفاتيح المرسلة إليه ولا ما يشبهها (بعض المزودين يكرر المفتاح في رسالة الخطأ) */
+function connector_err_clean(string $msg, array $creds = []): string
+{
+    foreach ($creds as $k => $v) { $v = (string)$v; if (strlen($v) >= 6 && !in_array($k, ['host', 'server', 'from_name', 'url', 'region'], true)) $msg = str_replace([$v, rawurlencode($v), base64_encode($v)], '••••', $msg); }
+    $msg = preg_replace('~(Bearer|Key|Basic)\s+[A-Za-z0-9._:/+=-]{8,}~i', '$1 ••••', $msg);
+    $msg = preg_replace('~\b(?:sk|pk|key|api|apify|AIza|or|xai|gsk)[-_][A-Za-z0-9*_-]{8,}|\bAIza[A-Za-z0-9_-]{10,}~', '••••', $msg);
+    return mb_substr(trim(strip_tags((string)$msg)), 0, 300);
+}
+
 /** يضيف اتصال جديد، أو يعدّل اتصال موجود لو اتبعت $id */
 function save_connector(PDO $pdo, int $wid, string $provider, array $credentials, array $settings = [], string $info = '', ?string $label = null, ?int $id = null): int
 {
-    $enc = encrypt_secret(json_encode($credentials));
+    $enc = encrypt_secret(json_encode($credentials)); $GLOBALS['conn_cache_drop'] = true;
     if ($id) {
         $pdo->prepare("UPDATE connectors SET credentials = ?, settings = ?, info = ?, label = COALESCE(?, label), checked_at = NOW() WHERE id = ? AND workspace_id = ?")
             ->execute([$enc, json_encode($settings), $info, $label, $id, $wid]);

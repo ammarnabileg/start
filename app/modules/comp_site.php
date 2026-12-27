@@ -20,6 +20,16 @@ function cw_signatures(): array
         ['Crisp', 'chat', '~client\.crisp\.chat~i'], ['Tidio', 'chat', '~code\.tidio\.co~i'], ['LiveChat', 'chat', '~cdn\.livechatinc\.com~i'], ['Freshchat', 'chat', '~wchat\.freshchat\.com~i'],
     ];
 }
+/** الصفحة بترميز UTF-8 سليم: مواقع windows-1256 كانت تُسقط الحفظ كله أو تُفرغ النص */
+function cw_utf8(string $html): string
+{
+    if (mb_check_encoding($html, 'UTF-8')) return $html;
+    $cs = preg_match('~charset\s*=\s*["\']?\s*([\w-]+)~i', substr($html, 0, 4096), $m) ? strtolower($m[1]) : 'windows-1256';
+    if ($cs !== 'utf-8' && $cs !== 'utf8') { $x = function_exists('iconv') ? @iconv($cs, 'UTF-8//IGNORE', $html) : false; if (is_string($x) && $x !== '') return mb_scrub($x, 'UTF-8'); }
+    return mb_scrub($html, 'UTF-8'); // UTF-8 قُطع في منتصف حرف عند حد الحجم
+}
+/** مسار الرابط للعرض، بلا بايتات تالفة */
+function cw_path(string $u): string { return mb_scrub(urldecode((string)parse_url($u, PHP_URL_PATH)), 'UTF-8'); }
 function cw_tech(string $html): array { $o = []; foreach (cw_signatures() as $s) if (preg_match($s[2], $html)) $o[$s[0]] = $s[1]; return $o; }
 
 /** وسائل الدفع والتوصيل الظاهرة في الصفحة (نص + أسماء الصور) */
@@ -52,7 +62,7 @@ function cw_codes(string $text): array
 function cw_seo(string $html, string $text, string $base = ''): array
 {
     $one = function ($re) use ($html) { return preg_match($re, $html, $m) ? mb_substr(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'))), 0, 300) : ''; };
-    $meta = function ($n) use ($html) { if (preg_match('~<meta[^>]+(?:name|property)=["\']' . $n . '["\'][^>]*content=["\']([^"\']*)~i', $html, $m) || preg_match('~<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:name|property)=["\']' . $n . '["\']~i', $html, $m)) return mb_substr(trim(html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8')), 0, 400); return ''; };
+    $meta = function ($n) use ($html) { if (preg_match('~<meta[^>]+(?:name|property)=["\']' . $n . '["\'][^>]*content=(["\'])(.*?)\1~is', $html, $m) || preg_match('~<meta[^>]+content=(["\'])((?:(?!\1)[^>])*)\1[^>]+(?:name|property)=["\']' . $n . '["\']~i', $html, $m)) return mb_substr(trim(html_entity_decode($m[2], ENT_QUOTES | ENT_HTML5, 'UTF-8')), 0, 400); return ''; };
     preg_match_all('~<h1[^>]*>(.*?)</h1>~is', $html, $h1); preg_match_all('~<h2[\s>]~i', $html, $h2); preg_match_all('~<h3[\s>]~i', $html, $h3);
     preg_match_all('~"@type"\s*:\s*"([A-Za-z]+)"~', $html, $ld); preg_match_all('~hreflang=["\']([\w-]+)~i', $html, $hl);
     // الصور: نسبة اللي ليها alt (مهم للـ SEO وللوصول)
@@ -103,12 +113,14 @@ function cw_sitemap(string $home): array
     $maps = [];
     $rb = safe_fetch($root . '/robots.txt', ['max' => 200000]); if (empty($rb['err']) && preg_match_all('~^\s*sitemap:\s*(\S+)~im', (string)($rb['body'] ?? ''), $m)) $maps = $m[1];
     if (!$maps) $maps = [$root . '/sitemap.xml', $root . '/sitemap_index.xml', $root . '/wp-sitemap.xml'];
-    $urls = []; $seen = []; $queue = array_slice($maps, 0, 4); $fetched = 0;
+    $reg = cw_regdomain((string)$p['host']); $urls = []; $seen = []; $queue = array_slice($maps, 0, 4); $fetched = 0;
     while ($queue && $fetched < 10 && count($urls) < 5000) {
         $u = array_shift($queue); if (isset($seen[$u])) continue; $seen[$u] = 1; $fetched++;
-        $r = safe_fetch($u, ['max' => 4000000]); if (!empty($r['err'])) continue; $x = (string)($r['body'] ?? ''); if (substr($x, 0, 2) === "\x1f\x8b") $x = (string)@gzdecode($x);
+        $r = safe_fetch($u, ['max' => 4000000]); if (!empty($r['err'])) continue; $x = (string)($r['body'] ?? ''); if (substr($x, 0, 2) === "\x1f\x8b") $x = (string)@gzdecode($x, 20000000); // حد لما يُفك: ملف صغير مضغوط قد يملأ الذاكرة
         if (stripos($x, '<sitemapindex') !== false) { preg_match_all('~<loc>\s*([^<\s]+)\s*</loc>~i', $x, $m); $kids = $m[1]; usort($kids, function ($a, $b) { $s = function ($v) { return preg_match('~product|page|post|service|collection|category~i', $v) ? 0 : 1; }; return $s($a) <=> $s($b); }); foreach (array_slice($kids, 0, 8) as $k) $queue[] = html_entity_decode($k); continue; }
-        if (preg_match_all('~<url>(.*?)</url>~is', $x, $m)) foreach ($m[1] as $blk) { if (!preg_match('~<loc>\s*([^<\s]+)\s*</loc>~i', $blk, $l)) continue; $lm = preg_match('~<lastmod>\s*([^<\s]+)~i', $blk, $q) ? substr($q[1], 0, 10) : null; $urls[html_entity_decode($l[1])] = $lm; if (count($urls) >= 5000) break; }
+        if (preg_match_all('~<url>(.*?)</url>~is', $x, $m)) foreach ($m[1] as $blk) { if (!preg_match('~<loc>\s*([^<\s]+)\s*</loc>~i', $blk, $l)) continue; $lm = preg_match('~<lastmod>\s*([^<\s]+)~i', $blk, $q) ? substr($q[1], 0, 10) : null; $lu = html_entity_decode($l[1]);
+            // صفحات الموقع نفسه فقط، وبطول يسعه الجدول (الأطول كان يُقص فلا يُطابق بصمته ويُعاد فحصه بلا نهاية)
+            if (!preg_match('~^https?://~i', $lu) || strlen($lu) > 700 || !mb_check_encoding($lu, 'UTF-8') || cw_regdomain((string)parse_url($lu, PHP_URL_HOST)) !== $reg) continue; $urls[$lu] = $lm; if (count($urls) >= 5000) break; }
     }
     return $urls;
 }
@@ -172,7 +184,7 @@ function cw_check(array $c, bool $force = false): int
     $pdo->prepare('REPLACE INTO competitor_site_days (competitor_id, day, ok, ms) VALUES (?, ?, ?, ?)')->execute([$cid, date('Y-m-d'), $ok ? 1 : 0, $ok && $ms !== null ? $ms : null]);
     $set = []; $had = !empty($old['checked_at']);
     if ($ok) {
-        $html = (string)$r['body']; $clean = preg_replace('~<(script|style|noscript|svg)[^>]*>.*?</\1>~is', ' ', $html);
+        $html = cw_utf8((string)$r['body']); $clean = preg_replace('~<(script|style|noscript|svg)[^>]*>.*?</\1>~is', ' ', $html);
         $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         $tech = cw_tech($html); $pay = cw_pay($clean, $text); $codes = cw_codes($text); $seo = cw_seo($html, $text, (string)$r['url']);
         if ($had) {
@@ -189,9 +201,12 @@ function cw_check(array $c, bool $force = false): int
         if ($force || empty($old['sitemap_at']) || strtotime((string)$old['sitemap_at']) < time() - 3 * 86400) {
             $urls = cw_sitemap((string)$r['url']);
             if ($urls) {
-                $first = !(int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid)->fetchColumn(); $ins = $pdo->prepare('INSERT IGNORE INTO competitor_pages (competitor_id, url_hash, url, lastmod) VALUES (?, ?, ?, ?)'); $new = [];
-                foreach ($urls as $u => $lm) { $ins->execute([$cid, md5($u), mb_substr($u, 0, 700), $lm && preg_match('/^\d{4}-\d{2}-\d{2}$/', $lm) ? $lm : null]); if ($ins->rowCount() && !$first) $new[] = $u; }
-                foreach (array_slice($new, 0, 8) as $u) $ev[] = ['page_new', urldecode((string)parse_url($u, PHP_URL_PATH)) ?: $u, $u];
+                // أول قراءة للخريطة ليست صفحات «جديدة»، حتى لو سبقها فحص SEO وسجّل الرئيسية؛ نعطيها تاريخ أول دفعة
+                $first = empty($old['pages_n']); $seen0 = $first ? $pdo->query('SELECT MIN(first_seen) FROM competitor_pages WHERE competitor_id = ' . $cid)->fetchColumn() : null; $fs = $seen0 ?: $pdo->query('SELECT NOW()')->fetchColumn();
+                $ins = $pdo->prepare('INSERT IGNORE INTO competitor_pages (competitor_id, url_hash, url, lastmod, first_seen) VALUES (?, ?, ?, ?, ?)'); $new = []; $tx = !$pdo->inTransaction() && $pdo->beginTransaction(); // دفعة واحدة: حتى 5000 صفحة
+                try { foreach ($urls as $u => $lm) { $ins->execute([$cid, md5($u), $u, $lm && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $lm, $dm) && checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]) ? $lm : null, $fs]); if ($ins->rowCount() && !$first) $new[] = $u; } if ($tx) $pdo->commit(); }
+                catch (Throwable $e) { if ($tx && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+                foreach (array_slice($new, 0, 8) as $u) $ev[] = ['page_new', cw_path($u) ?: $u, $u];
                 if (count($new) > 8) $ev[] = ['page_new', t('و%s صفحة أخرى', count($new) - 8), null];
                 $set['pages_n'] = count($urls);
             }
@@ -202,9 +217,9 @@ function cw_check(array $c, bool $force = false): int
             try { [$b2b, $evB] = cb_check($html, (string)$r['url'], json_decode((string)($old['b2b'] ?? ''), true) ?: []); $set['b2b'] = json_encode($b2b, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); $set['b2b_at'] = date('Y-m-d H:i:s'); $ev = array_merge($ev, $evB); } catch (Throwable $e) {}
         }
         // الدومين كل 30 يوم
-        if ($force || empty($old['domain_at']) || strtotime((string)$old['domain_at']) < time() - 30 * 86400) { $d = cw_domain((string)parse_url((string)$r['url'], PHP_URL_HOST)); if ($d) { $set['domain'] = json_encode($d, JSON_UNESCAPED_UNICODE); $set['domain_at'] = date('Y-m-d H:i:s'); } }
+        if ($force || empty($old['domain_at']) || strtotime((string)$old['domain_at']) < time() - 30 * 86400) { $d = cw_domain((string)parse_url((string)$r['url'], PHP_URL_HOST)); if ($d && !empty($d['err']) && !empty((json_decode((string)($old['domain'] ?? ''), true) ?: [])['created'])) $set['domain_at'] = date('Y-m-d H:i:s', time() - 27 * 86400); /* تعذّرت القراءة: نُبقي المعروف ونعيد بعد 3 أيام */ elseif ($d) { $set['domain'] = json_encode($d, JSON_UNESCAPED_UNICODE); $set['domain_at'] = date('Y-m-d H:i:s'); } }
         // السرعة كل 7 أيام
-        if (empty($GLOBALS['cw_no_psi']) && ($force || empty($old['psi_at']) || strtotime((string)$old['psi_at']) < time() - 7 * 86400) && $psiBudget > 0) { $psiBudget--; $p = cw_psi((string)$r['url']); if ($p) { $set['psi'] = json_encode($p); $set['psi_at'] = date('Y-m-d H:i:s'); } }
+        if (empty($GLOBALS['cw_no_psi']) && ($force || empty($old['psi_at']) || strtotime((string)$old['psi_at']) < time() - 7 * 86400) && $psiBudget > 0) { $psiBudget--; $p = cw_psi((string)$r['url']); if ($p && !empty($p['err']) && !empty((json_decode((string)($old['psi'] ?? ''), true) ?: [])['lcp'])) $set['psi_at'] = date('Y-m-d H:i:s', time() - 6 * 86400); /* فشل مؤقت: نُبقي آخر قياس ونعيد غدًا */ elseif ($p) { $set['psi'] = json_encode($p); $set['psi_at'] = date('Y-m-d H:i:s'); } }
     }
     if ($set) $pdo->prepare('UPDATE competitor_site SET ' . implode(', ', array_map(function ($k) { return $k . ' = ?'; }, array_keys($set))) . ' WHERE competitor_id = ?')->execute(array_merge(array_values($set), [$cid]));
     $ins = $pdo->prepare('INSERT INTO competitor_events (workspace_id, competitor_id, kind, title, detail) VALUES (?, ?, ?, ?, ?)');
@@ -217,6 +232,10 @@ function cw_kw(int $wid): array { $k = json_decode((string)setting('comp_kw_' . 
 function cw_rank_pending(int $wid): bool { $r = json_decode((string)setting('comp_rank_run_' . $wid, ''), true); return !empty($r['id']) && (int)($r['at'] ?? 0) > time() - 1800; }
 function cw_rank_start(int $wid): bool
 {
+    return (bool)comp_locked('rk', $wid, function () use ($wid) { comp_fresh('comp_rank_run_' . $wid); return cw_rank_pending($wid) ? true : cw_rank_start_run($wid); }, true);
+}
+function cw_rank_start_run(int $wid): bool
+{
     if (defined('DEMO_MODE') && DEMO_MODE) return false;
     $kw = cw_kw($wid); if (!$kw || !function_exists('cs_on') || !cs_on()) return false;
     $cc = strtolower((string)(function_exists('ws_country') ? ws_country($wid) : 'sa')) ?: 'sa';
@@ -226,11 +245,15 @@ function cw_rank_start(int $wid): bool
 }
 function cw_rank_collect(int $wid): bool
 {
+    return (bool)comp_locked('rkg', $wid, function () use ($wid) { comp_fresh('comp_rank_run_' . $wid); return cw_rank_collect_run($wid); }, false);
+}
+function cw_rank_collect_run(int $wid): bool
+{
     $key = 'comp_rank_run_' . $wid; $run = json_decode((string)setting($key, ''), true); if (empty($run['id'])) return true;
     $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($run['id'])); $st = (string)($r['data']['status'] ?? '');
     if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return false;
-    save_setting($key, ''); if ($st !== 'SUCCEEDED') return true;
-    $items = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=100');
+    if ($st !== 'SUCCEEDED') { save_setting($key, ''); return true; }
+    $items = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=100'); save_setting($key, '');
     $prev = json_decode((string)setting('comp_rank_' . $wid, ''), true) ?: []; $out = ['at' => date('Y-m-d'), 'kw' => [], 'prev' => $prev['kw'] ?? []];
     foreach ($items as $it) { $term = (string)($it['searchQuery']['term'] ?? ''); if ($term === '') continue; $hosts = [];
         foreach ((array)($it['organicResults'] ?? []) as $o) { $h = cw_regdomain((string)parse_url((string)($o['url'] ?? ''), PHP_URL_HOST)); if ($h !== '' && !isset($hosts[$h])) $hosts[$h] = (int)($o['position'] ?? 0); }
@@ -272,9 +295,9 @@ function cw_report(array $c): array
     $np = $pdo->prepare('SELECT url, lastmod, first_seen FROM competitor_pages WHERE competitor_id = ? AND first_seen >= ? ORDER BY first_seen DESC LIMIT 60'); $np->execute([$cid, date('Y-m-d', strtotime('-30 days'))]);
     // أول قراءة بتسجل كل الصفحات مرة واحدة: دي مش «جديدة»، فبنستبعد أول دفعة
     $firstPg = strtotime((string)$pdo->query('SELECT MIN(first_seen) FROM competitor_pages WHERE competitor_id = ' . $cid)->fetchColumn());
-    $newPages = []; foreach ($np->fetchAll() as $p) { if ($firstPg && strtotime((string)$p['first_seen']) <= $firstPg + 120) continue; $newPages[] = ['url' => $p['url'], 'path' => urldecode((string)parse_url($p['url'], PHP_URL_PATH)), 'at' => fmt_date($p['first_seen'], 'd/m')]; }
+    $newPages = []; foreach ($np->fetchAll() as $p) { if ($firstPg && strtotime((string)$p['first_seen']) <= $firstPg + 120) continue; $newPages[] = ['url' => $p['url'], 'path' => cw_path((string)$p['url']), 'at' => fmt_date($p['first_seen'], 'd/m')]; }
     $dom = json_decode((string)($r['domain'] ?? ''), true) ?: null;
-    if ($dom && !empty($dom['created'])) { $dt = new DateTime($dom['created']); $iv = $dt->diff(new DateTime('today')); $dom['years'] = $iv->y; $dom['months'] = $iv->m; }
+    if ($dom && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($dom['created'] ?? '')) && strtotime((string)$dom['created'])) { $dt = new DateTime($dom['created']); $iv = $dt->diff(new DateTime('today')); $dom['years'] = $iv->y; $dom['months'] = $iv->m; }
     $host = cw_regdomain((string)parse_url((string)$c['url'], PHP_URL_HOST)); $mine = cw_my_domain($wid);
     $rank = cw_rank_table($wid, array_values(array_filter([$host, $mine])));
     $tech = json_decode((string)($r['tech'] ?? ''), true) ?: []; $g = ['platform' => [], 'track' => [], 'chat' => []]; foreach ($tech as $k => $grp) $g[$grp][] = $k;
@@ -347,10 +370,18 @@ function cw_robots(string $home): array
     $r = safe_fetch($root . '/robots.txt', ['max' => 200000, 'timeout' => 8]);
     if (!empty($r['err'])) return ['ok' => true, 'has' => false];
     $body = (string)($r['body'] ?? '');
-    $dis = preg_match_all('~^\s*disallow:\s*(\S+)~im', $body, $m) ? array_values(array_unique($m[1])) : [];
+    // قواعد كل الزواحف (*) وGooglebot فقط: منع زاحف بعينه (AhrefsBot مثلًا) لا يحجب الموقع عن جوجل
+    $dis = []; $delay = null; $ag = []; $inR = false;
+    foreach (preg_split('/\R/', $body) ?: [] as $ln) {
+        $ln = trim((string)preg_replace('/#.*$/', '', $ln)); if (!preg_match('/^([a-z-]+)\s*:\s*(.*)$/i', $ln, $x)) continue; $f = strtolower($x[1]); $v = trim($x[2]);
+        if ($f === 'user-agent') { if ($inR) { $ag = []; $inR = false; } $ag[] = strtolower($v); continue; }
+        if (!in_array($f, ['disallow', 'allow', 'crawl-delay'], true)) continue; $inR = true;
+        if (!array_intersect($ag, ['*', 'googlebot'])) continue;
+        if ($f === 'disallow' && $v !== '') $dis[$v] = $v; elseif ($f === 'crawl-delay' && $delay === null && is_numeric($v)) $delay = (int)$v;
+    }
+    $dis = array_values($dis);
     $sm = preg_match_all('~^\s*sitemap:\s*(\S+)~im', $body, $m2) ? array_values(array_unique($m2[1])) : [];
     $blocksAll = (bool)array_filter($dis, function ($d) { return trim($d) === '/'; });
-    $delay = preg_match('~^\s*crawl-delay:\s*(\d+)~im', $body, $cd) ? (int)$cd[1] : null;
     return ['ok' => true, 'has' => true, 'disallow' => count($dis), 'list' => array_slice($dis, 0, 25), 'sitemaps' => array_slice($sm, 0, 10), 'blocksAll' => $blocksAll, 'delay' => $delay];
 }
 
@@ -359,13 +390,12 @@ function cw_seo_discover(array $c, string $root): int
 {
     $r = safe_fetch((string)$c['url'], ['max' => 900000, 'timeout' => 10]);
     if (!empty($r['err'])) return 0;
-    $html = (string)($r['body'] ?? ''); $base = (string)($r['url'] ?? $c['url']);
+    $html = cw_utf8((string)($r['body'] ?? '')); $base = (string)($r['url'] ?? $c['url']);
     $bhost = strtolower((string)parse_url($base, PHP_URL_HOST));
     preg_match_all('~<a\b[^>]+href\s*=\s*["\']([^"\']+)~i', $html, $m); $urls = [];
-    foreach ($m[1] as $hf) { $hf = trim($hf); if ($hf === '' || $hf[0] === '#') continue; if (preg_match('~^(mailto:|tel:|javascript:)~i', $hf)) continue;
-        if (preg_match('~^https?://~i', $hf)) { if (strtolower((string)parse_url($hf, PHP_URL_HOST)) !== $bhost) continue; $abs = $hf; }
-        elseif ($hf[0] === '/') $abs = rtrim($root, '/') . $hf; else $abs = rtrim($root, '/') . '/' . $hf;
-        $abs = strtok($abs, '#'); if ($abs === false || $abs === '') continue;
+    foreach ($m[1] as $hf) { $hf = trim($hf); if ($hf === '' || $hf[0] === '#') continue; if (preg_match('~^(?!https?:)[a-z][a-z0-9+.-]*:~i', $hf)) continue; // mailto وtel وwhatsapp وغيرها
+        $abs = kbi_abs(html_entity_decode($hf, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $base); if (preg_replace('/^www\./', '', strtolower((string)parse_url($abs, PHP_URL_HOST))) !== preg_replace('/^www\./', '', $bhost)) continue;
+        $abs = strtok($abs, '#'); if ($abs === false || $abs === '' || strlen($abs) > 700) continue;
         if (preg_match('~\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|css|js|ico|woff2?|xml)($|\?)~i', $abs)) continue;
         $urls[$abs] = 1; if (count($urls) >= 80) break; }
     $ins = db()->prepare('INSERT IGNORE INTO competitor_pages (competitor_id, url_hash, url) VALUES (?, ?, ?)'); $n = 0;
@@ -431,6 +461,13 @@ function cw_seo_aggregate(int $cid): array
 /** الزحف على دفعات: يدقّق حتى $max صفحة في النداء، ويعيد التقدم */
 function cw_seo_crawl(array $c, int $max = 8): array
 {
+    // نافذتان على المنافس نفسه: كانتا تفحصان الصفحات نفسها وتسجّلان العروض مرتين
+    $r = comp_locked('seo', (int)$c['id'], function () use ($c, $max) { return cw_seo_crawl_run($c, $max); }, null);
+    if ($r === null) throw new RuntimeException(t('يُفحص هذا الموقع الآن من نافذة أخرى. انتظر لحظات.'));
+    return $r;
+}
+function cw_seo_crawl_run(array $c, int $max): array
+{
     $pdo = db(); $cid = (int)$c['id']; $home = (string)$c['url'];
     $p = parse_url($home); $root = ($p['scheme'] ?? 'https') . '://' . ($p['host'] ?? '') . (isset($p['port']) ? ':' . $p['port'] : '') . '/';
     $pdo->prepare('INSERT IGNORE INTO competitor_pages (competitor_id, url_hash, url) VALUES (?, ?, ?)')->execute([$cid, md5($root), mb_substr($root, 0, 700)]);
@@ -446,11 +483,11 @@ function cw_seo_crawl(array $c, int $max = 8): array
         $r = safe_fetch($u, ['max' => 900000, 'timeout' => 10, 'accept' => '~html~i']);
         if (!empty($r['err'])) { $code = preg_match('/\((\d{3})\)/', (string)$r['err'], $mm) ? (int)$mm[1] : 0;
             $up->execute([$code ?: null, null, null, null, null, null, null, null, json_encode(['http' => $code, 'ok' => false], JSON_UNESCAPED_UNICODE), $cid, md5($u)]); $audited++; continue; }
-        $html = (string)($r['body'] ?? ''); $code = (int)($r['code'] ?? 200);
+        $html = cw_utf8((string)($r['body'] ?? '')); $code = (int)($r['code'] ?? 200);
         $clean = preg_replace('~<(script|style|noscript|svg)[^>]*>.*?</\1>~is', ' ', $html);
         $text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         $a = cw_page_audit($html, $text, (string)($r['url'] ?? $u), $code);
-        $up->execute([$code, mb_substr((string)$a['title'], 0, 300) ?: null, mb_substr((string)$a['desc'], 0, 390) ?: null, (int)$a['h1n'], (int)$a['words'], (int)$a['score'], !empty($a['noindex']) ? 1 : 0, mb_substr((string)$a['canonical'], 0, 390) ?: null, json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid, md5($u)]);
+        $up->execute([$code, mb_substr((string)$a['title'], 0, 300) ?: null, mb_substr((string)$a['desc'], 0, 390) ?: null, (int)$a['h1n'], (int)$a['words'], (int)$a['score'], !empty($a['noindex']) ? 1 : 0, mb_substr((string)$a['canonical'], 0, 390) ?: null, json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), $cid, md5($u)]);
         $audited++; usleep(120000);
     }
     $prevAgg = json_decode((string)($row['seo_crawl'] ?? ''), true) ?: [];
@@ -458,7 +495,8 @@ function cw_seo_crawl(array $c, int $max = 8): array
     // عروض/خصومات جديدة عبر الموقع كله: اللي ظهرت دلوقتي وماكانتش في آخر زحف → حدث + تنبيه
     try {
         $wid = (int)$c['workspace_id']; $prevOff = (array)($prevAgg['offers'] ?? []); $newOff = (array)($agg['offers'] ?? []);
-        if ($prevAgg) { // مش أول زحف
+        // نقارن بعد اكتمال أول زحف فقط: كل دفعة منه تقرأ صفحات قديمة لم نرها، وعروضها ليست جديدة
+        if (!empty($prevAgg['full'])) {
             $prevD = array_flip(array_map('intval', (array)($prevOff['disc'] ?? [])));
             $ins = $pdo->prepare('INSERT INTO competitor_events (workspace_id, competitor_id, kind, title, detail) VALUES (?, ?, ?, ?, ?)');
             foreach ((array)($newOff['disc'] ?? []) as $p) if (!isset($prevD[(int)$p])) $ins->execute([$wid, $cid, 'offer_new', t('خصم %s%% ظهر على موقعه', (int)$p), null]);
@@ -466,6 +504,8 @@ function cw_seo_crawl(array $c, int $max = 8): array
             $cntNew = 0; foreach ((array)($newOff['snips'] ?? []) as $s) { $k = mb_strtolower(trim((string)($s['t'] ?? ''))); if ($k !== '' && !isset($prevSn[$k]) && $cntNew < 5 && comp_offer_ok((string)($s['t'] ?? ''))) { $ins->execute([$wid, $cid, 'offer_new', '', mb_substr((string)$s['t'], 0, 160)]); $cntNew++; } }
         }
     } catch (Throwable $e) {}
+    $left = (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND audited_at IS NULL')->fetchColumn();
+    $agg['full'] = !empty($prevAgg['full']) || !$left;
     $pdo->prepare('UPDATE competitor_site SET seo_crawl = ?, seo_crawl_at = NOW() WHERE competitor_id = ?')->execute([json_encode($agg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cid]);
     $remaining = (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND (audited_at IS NULL OR audited_at < NOW() - INTERVAL 7 DAY)')->fetchColumn();
     return ['audited' => $audited, 'remaining' => $remaining, 'more' => ($audited > 0 && $remaining > 0), 'done' => (int)$pdo->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . $cid . ' AND audited_at IS NOT NULL')->fetchColumn()];
