@@ -6213,4 +6213,8 @@ return [
     'حدث خطأ غير متوقع. أعد المحاولة بعد قليل.' => 'An unexpected error occurred. Try again shortly.',
     'لم يُفحص بعد' => 'Not checked yet',
     'يُفحص هذا الموقع الآن من نافذة أخرى. انتظر لحظات.' => 'This website is being checked from another window. Wait a moment.',
+    'جهة اتصال بلا رقم' => 'Contact without a number',
+    'الرقم غير معروف' => 'Number unknown',
+    'لا يكشف واتساب رقم صاحب هذه المحادثة، فالرد عليها من هاتفك.' => 'WhatsApp does not reveal this person’s number, so reply from your phone.',
+    'يخفي واتساب رقم صاحب هذه المحادثة. حين يُعرف تُضاف إلى محادثته تلقائيًا.' => 'WhatsApp hides this person’s number. Once it is known, this chat joins their conversation automatically.',
 ];

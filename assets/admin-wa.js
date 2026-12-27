@@ -108,7 +108,8 @@
     var at = location.href; polling = true;
     fetch(at, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
       if (busy || location.href !== at || document.querySelector('.wx-b.pending')) return; // انتقل المستخدم إلى محادثة أخرى: لا نعرض رسائل شخص مكان شخص
-      var d = new DOMParser().parseFromString(h, 'text/html'), nw = d.getElementById('wx'); if (!nw || (nw.dataset.c || '') !== ($('wx').dataset.c || '')) return;
+      var d = new DOMParser().parseFromString(h, 'text/html'), nw = d.getElementById('wx'); if (!nw) return; var was = $('wx').dataset.c || '';
+      if ((nw.dataset.c || '') !== was) { if (was.indexOf('lid') === 0) setTimeout(function () { go(at, false); }, 0); return; } // عُرف رقم صاحبها: تُفتح محادثته الكاملة
       var nl = d.getElementById('wx-list'), nm = d.getElementById('wx-msgs'), l = $('wx-list'), m = msgs();
       if (nl && l && nl.textContent !== l.textContent) { var st = l.scrollTop; l.innerHTML = nl.innerHTML; l.scrollTop = st; filter(); }
       if (nm && m && nm.textContent !== m.textContent) { var b = atBottom(), bad = [].slice.call(m.querySelectorAll('.wx-b.fail')); if (bad.length && nm.querySelectorAll('.wx-b').length === m.querySelectorAll('.wx-b:not(.fail)').length) return; m.innerHTML = nm.innerHTML; bad.forEach(function (x) { m.insertBefore(x, $('end')); }); if (b) toBottom(); }
