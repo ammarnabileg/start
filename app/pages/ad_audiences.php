@@ -4,7 +4,7 @@
 function aud_types_for(string $plat): array
 {
     $m = ['metaads' => ['meta_engagement', 'website', 'customer_list', 'lookalike'], 'facebookads' => ['meta_engagement', 'website', 'customer_list', 'lookalike'], 'instagramads' => ['meta_engagement', 'website', 'customer_list', 'lookalike'],
-        'linkedinads' => ['engagement', 'customer_list'], 'tiktokads' => ['tiktok_engagement', 'website', 'customer_list', 'lookalike'], 'googleads' => ['website', 'customer_list', 'lookalike'],
+        'linkedinads' => ['engagement', 'company_list', 'website_retargeting', 'customer_list'], 'redditads' => ['website', 'customer_list'], 'microsoftads' => ['website', 'customer_list'], 'tiktokads' => ['tiktok_engagement', 'website', 'customer_list', 'lookalike'], 'googleads' => ['website', 'customer_list', 'lookalike'],
         'pinterestads' => ['pinterest_engagement', 'website', 'customer_list', 'lookalike'], 'xads' => ['customer_list'], 'twitterads' => ['customer_list']];
     if (isset($m[$plat])) return $m[$plat];
     return ads_is_meta($plat) ? $m['metaads'] : ['customer_list'];
@@ -14,6 +14,12 @@ function aud_tt_events(): array
 {
     return ['' => t('تصفح الصفحات'), 'PRODUCT DETAIL PAGE BROWSE' => t('شاهد منتج'), 'PIXEL ADD TO CART' => t('أضاف للسلة'), 'INITIATE CHECKOUT' => t('بدأ الدفع'), 'COMPLETE PAYMENT' => t('دفع'), 'PIXEL SUBMIT FORM' => t('أرسل نموذج'), 'CONTACT' => t('تواصل')];
 }
+/** أحداث Reddit المقبولة لجمهور الزوار */
+function aud_rd_events(): array
+{
+    return ['' => t('تصفح الصفحات'), 'VIEW_CONTENT' => t('شاهد منتج'), 'SEARCH' => t('بحث في الموقع'), 'ADD_TO_CART' => t('أضاف للسلة'), 'PURCHASE' => t('دفع'), 'LEAD' => t('أرسل نموذج'), 'SIGN_UP' => t('أنشأ حسابًا')];
+}
+function aud_url_match(): array { return ['CONTAINS' => t('يحتوي على'), 'STARTS_WITH' => t('يبدأ بـ'), 'EXACT' => t('يطابق تمامًا'), 'ENDS_WITH' => t('ينتهي بـ')]; }
 /** أقصى مدة يقبلها كل نوع على كل منصة */
 function aud_max_days(string $plat, string $type): int
 {
@@ -77,7 +83,7 @@ const AUD_CRM_MAX = 50000;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
-    $isCode = $action === 'pixel_code';
+    $isCode = in_array($action, ['pixel_code', 'companies'], true);
     $J = function (array $a) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode($a, JSON_UNESCAPED_UNICODE)); };
     $goTo = url('ad_audiences', ['t' => $sel]);
     try {
@@ -85,6 +91,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tgt = null; foreach (aud_targets($z) as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $tgt = $t0; // حساب يملكه العضو فعلًا، لا ما يرسله المتصفح
         if (!$tgt) throw new RuntimeException(t('اختر حساب إعلانات متاحًا لك.'));
         $connId = (string)$tgt['conn']['_id']; $adAccId = (string)$tgt['acc']['id']; $plat = (string)($tgt['conn']['platform'] ?? '');
+        if ($action === 'companies') {
+            if (!can('ads.spend')) throw new RuntimeException(t('إدارة الجماهير والبيكسل تتطلب صلاحية إدارة الإنفاق الإعلاني.'));
+            $co = aud_company_from((string)($_POST['co_source'] ?? ''), (int)($_POST['co_months'] ?? 12), (string)($_POST['co_country'] ?? ''), mb_substr(trim((string)($_POST['co_q'] ?? '')), 0, 80));
+            $J(['ok' => true, 'n' => count($co), 'dom' => count(array_filter($co, function ($r) { return isset($r['domain']) || isset($r['linkedinPageUrl']); })), 'names' => array_map(function ($r) { return $r['name'] ?? $r['domain'] ?? $r['linkedinPageUrl']; }, array_slice($co, 0, 8))]);
+        }
         if ($isCode) {
             $tag = (string)($_POST['tag'] ?? ''); if ($tag === '') throw new RuntimeException(t('اختر البيكسل.'));
             $tg = ads_pixel($z, $connId, $tag, $adAccId); $code = (string)($tg['code'] ?? '');
@@ -108,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', t('حُذف الجمهور «%s».', (string)($hit['name'] ?? $id)));
         } elseif ($action === 'create') {
             // القيم تُحفظ حتى لا تضيع إن رُفض الطلب
-            $_SESSION['aud_old'] = ['w' => (int)ws('id'), 't' => $sel] + array_map(function ($v) { return mb_substr((string)$v, 0, 20000); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'type', 'days', 'pixel_id', 'event', 'url_contains', 'list', 'crm_stage', 'source', 'source_id', 'source_audience', 'country', 'ratio', 'size', 'li_source', 'li_trigger', 'li_days', 'tt_source', 'tt_event', 'tt_days', 'pin_by', 'eng_ids'])), 'is_scalar'));
+            $_SESSION['aud_old'] = ['w' => (int)ws('id'), 't' => $sel] + array_map(function ($v) { return mb_substr((string)$v, 0, 20000); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'type', 'days', 'pixel_id', 'event', 'url_contains', 'list', 'crm_stage', 'source', 'source_id', 'source_audience', 'country', 'ratio', 'size', 'li_source', 'li_trigger', 'li_days', 'tt_source', 'tt_event', 'tt_days', 'pin_by', 'eng_ids', 'companies', 'co_source', 'co_months', 'co_country', 'co_q', 'match_type', 'urls'])), 'is_scalar'));
             $type = (string)($_POST['type'] ?? ''); $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 200); $isM = ads_is_meta($plat);
             $days = (int)($_POST['days'] ?? 30); $maxD = aud_max_days($plat, $type);
             $p = ['accountId' => $connId, 'adAccountId' => $adAccId, 'name' => $name, 'type' => $type];
@@ -127,12 +138,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $ok = [7, 14, 30, 60, 90, 180]; $best = 7; foreach ($ok as $o) if (abs($o - $days) < abs($best - $days)) $best = $o; $p['retentionDays'] = $best;
                     $ev = (string)($_POST['event'] ?? ''); if ($ev !== '') { if (isset(aud_tt_events()[$ev])) $p['event'] = $ev; else $bad = t('اختر حدثًا من القائمة.'); }
                 }
+                if ($plat === 'redditads') { $ev = (string)($_POST['event'] ?? ''); if ($ev !== '') { if (isset(aud_rd_events()[$ev])) $p['event'] = $ev; else $bad = t('اختر حدثًا من القائمة.'); } }
                 $u = mb_substr(trim((string)($_POST['url_contains'] ?? '')), 0, 300);
-                if ($u !== '' && $plat !== 'pinterestads') $p['urlContains'] = $u;
+                if ($u !== '' && !in_array($plat, ['pinterestads', 'redditads'], true)) $p['urlContains'] = $u;
+            } elseif ($type === 'company_list') {
+                $co = aud_company_lines((string)($_POST['companies'] ?? '')); $cs = (string)($_POST['co_source'] ?? '');
+                if ($cs !== '' && !isset(aud_company_sources()[$cs])) $bad = t('هذا المصدر غير متاح لك.');
+                elseif ($cs !== '') $co = aud_company_unique(array_merge($co, aud_company_from($cs, (int)($_POST['co_months'] ?? 12), (string)($_POST['co_country'] ?? ''), mb_substr(trim((string)($_POST['co_q'] ?? '')), 0, 80))));
+                if (!$bad && !$co) $bad = t('لا توجد شركات في القائمة. الصق أسماء أو نطاقات، أو اختر مصدرًا فيه شركات.');
+                $p['companies'] = $co;
+            } elseif ($type === 'website_retargeting') {
+                $mt = (string)($_POST['match_type'] ?? 'CONTAINS'); if (!isset(aud_url_match()[$mt])) $mt = 'CONTAINS';
+                foreach (array_slice(array_values(array_unique(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string)($_POST['urls'] ?? ''))), 'strlen'))), 0, 50) as $x) {
+                    if (in_array($mt, ['EXACT', 'STARTS_WITH'], true) && !preg_match('~^https?://[^/\s]+\.[^/\s]+~i', $x)) { $bad = t('اكتب الرابط كاملًا مع https في «%s».', mb_substr($x, 0, 60)); break; }
+                    if (preg_match('/\s/u', $x) || strlen($x) > 1000) { $bad = t('القيمة «%s» غير صحيحة.', mb_substr($x, 0, 60)); break; }
+                    $p['matchRules'][] = ['matchType' => $mt, 'matchValue' => $x];
+                }
+                if (!$bad && empty($p['matchRules'])) $bad = t('أدخل رابطًا واحدًا على الأقل من موقعك.');
             } elseif ($type === 'customer_list') {
                 foreach (preg_split('/[\s,;،؛]+/u', (string)($_POST['list'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $x) {
                     if (filter_var($x, FILTER_VALIDATE_EMAIL)) { $x = mb_strtolower($x); $rows[$x] = ['email' => $x]; }
-                    elseif ($isM && ($ph = ph_e164(crm_norm_phone($x))) !== '' && strlen($ph) >= 9) $rows[$ph] = ['phone' => $ph];
+                    elseif (($isM || $plat === 'googleads') && ($ph = ph_e164(crm_norm_phone($x))) !== '' && strlen($ph) >= 9) $rows[$ph] = ['phone' => $ph];
                     else $dropped++;
                 }
                 if (empty($_POST['consent'])) $bad = t('أكّد أن لديك الحق في استخدام بيانات هؤلاء العملاء في الإعلانات.');
@@ -141,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stg = (string)($_POST['crm_stage'] ?? '') === 'won' ? " AND stage = 'won'" : '';
                     $st = db()->prepare('SELECT email, phone FROM crm_leads WHERE ' . aud_crm_where() . $stg . ' ORDER BY id DESC LIMIT ' . (AUD_CRM_MAX + 1)); $st->execute([(int)ws('id')]); $crm = $st->fetchAll();
                     if (count($crm) > AUD_CRM_MAX) { array_pop($crm); flash('info', t('رُفع أحدث %s عميل فقط، وهو الحد لكل جمهور.', ads_num(AUD_CRM_MAX))); }
-                    foreach ($crm as $r) { $em = mb_strtolower(trim((string)$r['email'])); if (filter_var($em, FILTER_VALIDATE_EMAIL)) $rows[$em] = array_filter(['email' => $em, 'phone' => $isM ? ph_e164(crm_norm_phone((string)$r['phone'])) : '']); }
+                    foreach ($crm as $r) { $em = mb_strtolower(trim((string)$r['email'])); if (filter_var($em, FILTER_VALIDATE_EMAIL)) $rows[$em] = array_filter(['email' => $em, 'phone' => $isM || $plat === 'googleads' ? ph_e164(crm_norm_phone((string)$r['phone'])) : '']); }
                 }
                 if (!$bad && !$rows) $bad = t('لا توجد جهات اتصال صالحة. الصق قائمة أو اختر عملاء الشركة.');
             } elseif ($type === 'meta_engagement') {
@@ -166,7 +192,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             [$s0, $res] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $p) { return ads_create_audience($z, $p); });
             if ($s0 !== 'ok') throw new RuntimeException($s0 === 'unknown' ? t('لم نتأكد من نتيجة الإنشاء السابق. راجع القائمة قبل المحاولة مرة أخرى.') : ($s0 === 'bad' ? t('انتهت صلاحية هذا النموذج ولم يُرسل شيء. حدّث الصفحة ثم أعد الإرسال.') : t('أُرسل هذا الطلب من قبل. راجع القائمة.')));
             log_activity('ads.audience_create', $type . ': ' . $name . ($rows ? ' (' . count($rows) . ')' : ''));
-            if (!$rows) flash('success', t('أُنشئ الجمهور. قد يستغرق امتلاؤه بعض الوقت.'));
+            if (!empty($p['companies'])) flash('success', t('أُنشئ الجمهور وأُرسلت %s شركة. تستغرق المطابقة حتى 48 ساعة.', ads_num(count($p['companies']))) . (count($p['companies']) < 1000 ? ' ' . t('تنصح LinkedIn بألف شركة أو أكثر، فقد لا يكفي العدد لعرض الإعلان.') : ''));
+            elseif (!$rows) flash('success', t('أُنشئ الجمهور. قد يستغرق امتلاؤه بعض الوقت.'));
             else {
                 $aid = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? ''); $sent = 0;
                 if ($aid === '') throw new RuntimeException(t('أُنشئ الجمهور، لكن المنصة لم تُعد رقمه فلم تُرفع القائمة. حدّث الصفحة وراجعه.'));
@@ -297,7 +324,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
         <div id="px-codebox" class="hidden mt-3"><textarea readonly rows="7" aria-label="<?= e(t('كود التركيب')) ?>" class="input font-mono text-[11px]" dir="ltr" id="px-code"></textarea>
           <div class="flex items-center gap-2 mt-2"><button type="button" class="btn-primary !text-xs" id="px-copy"><?= e(t('انسخ الكود')) ?></button><span class="text-[11px] text-ink-500"><?= e(t('حطّه في <head> في كل صفحات موقعك.')) ?></span></div></div>
         <?php if (can('ads.spend')): ?>
-        <form method="post" id="px-newform" class="hidden mt-3 flex flex-wrap items-end gap-2" data-confirm="<?= e(t('البيكسل لا يمكن حذفه بعد إنشائه على أي منصة. تريد المتابعة؟')) ?>">
+        <form method="post" data-fx-reload id="px-newform" class="hidden mt-3 flex flex-wrap items-end gap-2" data-confirm="<?= e(t('البيكسل لا يمكن حذفه بعد إنشائه على أي منصة. تريد المتابعة؟')) ?>">
           <?= csrf_field() ?><input type="hidden" name="action" value="pixel_create"><input type="hidden" name="once" value="<?= bin2hex(random_bytes(12)) ?>"><input type="hidden" name="t" value="<?= e($sel) ?>">
           <div class="flex-1 min-w-[12rem]"><label class="label" for="px-name"><?= e(t('اسم البيكسل')) ?></label><input id="px-name" name="pixel_name" class="input" required minlength="3" maxlength="100" value="<?= e(ws('name') . ' - ' . t('الموقع')) ?>"></div>
           <button class="btn-primary"><?= e(t('إنشاء')) ?></button>
@@ -333,7 +360,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
 </div>
                 </div>
                 <?php if (can('ads.spend') && !empty($a['id'])): ?>
-                  <form method="post" data-confirm="<?= e(t('حذف الجمهور ده من المنصة نهائياً؟ أي إعلان بيستخدمه ممكن يتأثر.')) ?>">
+                  <form method="post" data-fx-reload data-confirm="<?= e(t('حذف الجمهور ده من المنصة نهائياً؟ أي إعلان بيستخدمه ممكن يتأثر.')) ?>">
                     <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="t" value="<?= e($sel) ?>"><input type="hidden" name="audience_id" value="<?= e($a['id']) ?>">
                     <button class="btn-danger-ghost !py-1.5 !px-3 !text-sm" aria-label="<?= e(t('حذف «%s»', (string)($a['name'] ?? ''))) ?>"><?= e(t('حذف')) ?></button>
                   </form>
@@ -348,14 +375,15 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       <?php if (can('ads.spend')): ?>
       <dialog id="aud-dlg" class="af-dlg aud-dlg" aria-label="<?= e(t('جمهور جديد')) ?>" onclick="if(event.target===this)this.close()"><section id="aud-new" class="af-form">
         <header class="af-head"><div><b><?= e(t('جمهور جديد')) ?></b><small><?= e(t('اختر النوع واملأ البيانات، وتُنشأ على المنصة مباشرة')) ?></small></div><button type="button" class="af-x" aria-label="<?= e(t('إغلاق')) ?>" onclick="this.closest('dialog').close()">✕</button></header><div class="af-body">
-        <form method="post" class="space-y-3" id="audForm">
+        <form method="post" class="space-y-3" id="audForm" data-fx-reload>
           <?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="once" value="<?= bin2hex(random_bytes(12)) ?>"><input type="hidden" name="t" value="<?= e($sel) ?>">
-          <div class="grid sm:grid-cols-2 gap-3">
+          <div class="space-y-3">
             <div><label class="label" for="aud-f1"><?= e(t('الاسم')) ?></label><input id="aud-f1" name="name" class="input" required minlength="3" maxlength="200"></div>
             <div><label class="label" for="audType"><?= e(t('النوع')) ?></label>
               <select name="type" class="input" id="audType">
                 <?php $lbl = ['meta_engagement' => t('ناس اتفاعلوا مع صفحتك / انستجرام'), 'engagement' => t('ناس اتفاعلوا مع صفحتك وإعلاناتك على لينكدإن'), 'tiktok_engagement' => t('ناس اتفاعلوا مع حسابك على تيك توك'), 'pinterest_engagement' => t('ناس اتفاعلوا مع حسابك على بنترست'),
-                  'customer_list' => t('قائمة عملائك (إيميلات من الـ CRM أو ملف)'), 'website' => $plat === 'googleads' ? t('زوار موقعك (Google tag)') : t('زوار موقعك (محتاج Pixel)'), 'lookalike' => t('جمهور مشابه لجمهور عندك')];
+                  'customer_list' => t('قائمة عملائك (إيميلات من الـ CRM أو ملف)'), 'website' => $plat === 'googleads' ? t('زوار موقعك (Google tag)') : t('زوار موقعك (محتاج Pixel)'), 'lookalike' => t('جمهور مشابه لجمهور عندك'),
+                  'company_list' => t('شركات محددة (بالاسم أو النطاق)'), 'website_retargeting' => t('زوار موقعك (Insight Tag)')];
                 foreach ($allowed as $ty0): if ($ty0 === 'lookalike' && !$audiences) continue; ?><option value="<?= e($ty0) ?>"><?= e($lbl[$ty0]) ?></option><?php endforeach; ?>
               </select></div>
           </div>
@@ -368,12 +396,12 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
             <label class="flex items-center gap-2 text-sm rounded-xl border border-ink-200 p-3 cursor-pointer"><input type="checkbox" name="from_crm" value="1" <?= $crmN && can('crm.manage') ? '' : 'disabled' ?>>
               <span class="flex-1"><?= e(t('ضيف عملاء الـ CRM اللي ليهم إيميل')) ?> <?php if (can('crm.manage')): ?><b class="text-brand-700">(<?= ads_num($crmN) ?>)</b><?php endif; ?></span><?php if (!can('crm.manage')): ?><span class="basis-full text-[11px] text-amber-700"><?= e(t('إضافة عملاء الـ CRM تحتاج صلاحية إدارة العملاء.')) ?></span><?php endif; ?>
               <select name="crm_stage" aria-label="<?= e(t('أي العملاء')) ?>" class="input !w-auto !py-1 text-xs"><option value=""><?= e(t('كلهم')) ?></option><option value="won"><?= e(t('اللي اشتروا بس (%s)', ads_num($crmW))) ?></option></select></label>
-            <div><label class="label" for="aud-f5"><?= e(t('أو الصق إيميلات (واحد في كل سطر)')) ?><?= $isMeta ? ' ' . e(t('أو أرقام موبايل بكود الدولة')) : '' ?></label>
+            <div><label class="label" for="aud-f5"><?= e(t('أو الصق إيميلات (واحد في كل سطر)')) ?><?= $isMeta || $plat === 'googleads' ? ' ' . e(t('أو أرقام موبايل بكود الدولة')) : '' ?></label>
               <textarea id="aud-f5" name="list" rows="4" class="input font-mono text-xs" dir="ltr" placeholder="name@company.com"></textarea>
               <p class="text-[11px] text-ink-500 mt-1"><span id="aud-lc">0</span> <?= e(t('صالح')) ?> · <?= e(t('بيتشفّر (SHA256) قبل ما يوصل للمنصة. المنصة محتاجة 300 مطابقة على الأقل عشان تقدر تعلن عليه.')) ?></p></div>
             <label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" name="consent" value="1" class="mt-0.5"><span><?= e(t('أؤكد أن لدي الحق في استخدام بيانات هؤلاء الأشخاص في الإعلانات. من ألغى الاشتراك لا يُرسَل.')) ?></span></label>
           </div>
-          <?php $ov = function (string $k, string $d = '') use ($old) { return (string)($old[$k] ?? $d); };
+          <?php $jt = function (string $x) { return json_encode($x, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); }; $ov = function (string $k, string $d = '') use ($old) { return (string)($old[$k] ?? $d); };
             $sel2 = function (string $id, string $nm, array $src, string $cur) { ?><select id="<?= e($id) ?>" name="<?= e($nm) ?>" class="input" data-eng-ev><?php foreach ($src as $sk => $sv) foreach ($sv[1] as $k => $v): ?><option value="<?= e($k) ?>" data-src="<?= e($sk) ?>" <?= $cur === (string)$k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select><?php };
             if ($plat === 'linkedinads'): ?>
           <div data-aud="engagement" data-eng="li" class="grid sm:grid-cols-2 gap-3">
@@ -381,6 +409,23 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
             <div><label class="label" for="aud-l2"><?= e(t('ماذا فعلوا')) ?></label><?php $sel2('aud-l2', 'li_trigger', aud_li_sources(), $ov('li_trigger')); ?></div>
             <div><label class="label" for="aud-l3"><?= e(t('خلال آخر')) ?></label><select id="aud-l3" name="li_days" class="input"><?php foreach ([30, 60, 90, 180, 365] as $k): ?><option value="<?= $k ?>" <?= (int)$ov('li_days', '90') === $k ? 'selected' : '' ?>><?= e(t('%s يوم', $k)) ?></option><?php endforeach; ?></select></div>
             <div><label class="label" for="aud-l4" data-eng-idl data-page="<?= e(t('رقم صفحة الشركة')) ?>" data-ads="<?= e(t('أرقام الحملات (رقم في كل سطر)')) ?>"><?= e(t('رقم صفحة الشركة')) ?></label><textarea id="aud-l4" name="eng_ids" rows="2" class="input font-mono text-xs" dir="ltr" placeholder="12345678"><?= e($ov('eng_ids')) ?></textarea><p class="text-[11px] text-ink-500 mt-1"><?= e(t('تجده في رابط إدارة الصفحة أو في مدير الحملات على LinkedIn.')) ?></p></div>
+          </div>
+          <div data-aud="company_list" class="space-y-3" id="aud-co">
+            <?php if ($cSrc = aud_company_sources()): ?>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div><label class="label" for="aud-c1"><?= e(t('شركات من بياناتك')) ?></label><select id="aud-c1" name="co_source" class="input"><option value=""><?= e(t('بدون')) ?></option><?php foreach ($cSrc as $k => $v): ?><option value="<?= e($k) ?>" <?= $ov('co_source') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
+              <div data-co-aw><label class="label" for="aud-c2"><?= e(t('خلال آخر')) ?></label><select id="aud-c2" name="co_months" class="input"><?php foreach ([3, 6, 12, 24] as $k): ?><option value="<?= $k ?>" <?= (int)$ov('co_months', '12') === $k ? 'selected' : '' ?>><?= e($k < 12 ? t('%s أشهر', $k) : t('%s شهرًا', $k)) ?></option><?php endforeach; ?></select></div>
+              <div data-co-aw><label class="label" for="aud-c3"><?= e(t('الدولة')) ?></label><select id="aud-c3" name="co_country" class="input"><option value=""><?= e(t('كل الدول')) ?></option><?php foreach (['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG'] as $k): ?><option value="<?= $k ?>" <?= $ov('co_country') === $k ? 'selected' : '' ?>><?= e(ads_country_name($k)) ?></option><?php endforeach; ?></select></div>
+              <div data-co-aw><label class="label" for="aud-c4"><?= e(t('كلمة في المنافسة (اختياري)')) ?></label><input id="aud-c4" name="co_q" class="input" maxlength="80" value="<?= e($ov('co_q')) ?>"></div>
+            </div>
+            <p class="text-sm rounded-xl bg-ink-50 border border-ink-200 px-3 py-2 text-ink-700" id="aud-co-n" role="status" hidden></p>
+            <?php endif; ?>
+            <div><label class="label" for="aud-c5"><?= e(t('أو الصق شركات (شركة في كل سطر)')) ?></label><textarea id="aud-c5" name="companies" rows="4" class="input text-sm" dir="auto" placeholder="company.com"><?= e($ov('companies')) ?></textarea>
+              <p class="text-[11px] text-ink-500 mt-1"><?= e(t('اسم الشركة أو نطاق موقعها أو رابط صفحتها على LinkedIn. النطاق والرابط أدق من الاسم.')) ?></p></div>
+          </div>
+          <div data-aud="website_retargeting" class="grid sm:grid-cols-2 gap-3">
+            <div><label class="label" for="aud-w1"><?= e(t('رابط الصفحة')) ?></label><select id="aud-w1" name="match_type" class="input"><?php foreach (aud_url_match() as $k => $v): ?><option value="<?= e($k) ?>" <?= $ov('match_type') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
+            <div><label class="label" for="aud-w2"><?= e(t('الروابط (رابط في كل سطر)')) ?></label><textarea id="aud-w2" name="urls" rows="2" class="input font-mono text-xs" dir="ltr" placeholder="/products"><?= e($ov('urls')) ?></textarea></div>
           </div>
           <?php elseif ($plat === 'tiktokads'): ?>
           <div data-aud="tiktok_engagement" data-eng="tt" class="grid sm:grid-cols-2 gap-3">
@@ -399,8 +444,8 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
             <?php if ($plat !== 'googleads'): ?><div><label class="label" for="aud-f6"><?= e(t('البيكسل')) ?></label>
               <?php if ($pixels): ?><select id="aud-f6" name="pixel_id" class="input"><?php foreach ($pixels as $px): ?><option value="<?= e((string)($px['id'] ?? '')) ?>"><?= e((string)($px['name'] ?? '') . ' · ' . ($px['id'] ?? '')) ?></option><?php endforeach; ?></select>
               <?php else: ?><p class="text-xs text-amber-700 rounded-lg bg-amber-50 p-2"><?= e(t('لا يوجد Pixel على الحساب ده.')) ?> <button type="button" class="link" data-px-new><?= e(t('أنشئ واحدًا')) ?></button></p><?php endif; ?></div><?php endif; ?>
-            <?php if ($plat === 'tiktokads'): ?><div><label class="label" for="aud-f7"><?= e(t('الحدث')) ?></label><select id="aud-f7" name="event" class="input"><?php foreach (aud_tt_events() as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></div><?php endif; ?>
-            <?php if ($plat !== 'pinterestads'): ?><div><label class="label" for="aud-f8"><?= e(t('الرابط بيحتوي على (اختياري)')) ?></label><input id="aud-f8" name="url_contains" class="input" dir="ltr" placeholder="/products"></div><?php endif; ?>
+            <?php if (in_array($plat, ['tiktokads', 'redditads'], true)): ?><div><label class="label" for="aud-f7"><?= e(t('الحدث')) ?></label><select id="aud-f7" name="event" class="input"><?php foreach ($plat === 'redditads' ? aud_rd_events() : aud_tt_events() as $k => $v): ?><option value="<?= e($k) ?>"><?= e($v) ?></option><?php endforeach; ?></select></div><?php endif; ?>
+            <?php if (!in_array($plat, ['pinterestads', 'redditads'], true)): ?><div><label class="label" for="aud-f8"><?= e(t('الرابط بيحتوي على (اختياري)')) ?></label><input id="aud-f8" name="url_contains" class="input" dir="ltr" placeholder="/products"></div><?php endif; ?>
           </div>
           <div data-aud="meta_engagement website">
             <label class="label" for="aud-f9"><?= e(t('آخر كام يوم')) ?></label><input id="aud-f9" name="days" type="number" min="1" max="<?= aud_max_days($plat, $allowed[0] ?? '') ?>" value="30" class="input !w-32">
@@ -428,6 +473,13 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               g.querySelectorAll('[data-eng-ids]').forEach(function (x) { x.style.display = x.dataset.engIds === src.value ? '' : 'none'; }); var l = g.querySelector('[data-eng-idl]'); if (l) l.textContent = src.value === 'ORGANIZATION_PAGES' ? l.dataset.page : l.dataset.ads; }
             src.addEventListener('change', go); go();
           });
+          // عدد الشركات المتاحة في المصدر قبل الإنشاء
+          var cb = document.getElementById('aud-co'), cs = cb && cb.querySelector('[name=co_source]'), cn = document.getElementById('aud-co-n'), seq = 0, tm;
+          if (cs) { var cf = cs.form, count = function () { var aw = cs.value === 'awards' || cs.value === 'agencies'; cb.querySelectorAll('[data-co-aw]').forEach(function (x) { x.style.display = aw ? '' : 'none'; });
+              var my = ++seq; if (!cs.value) { cn.hidden = true; return; } cn.hidden = false; cn.textContent = <?= $jt(t('جارٍ حساب الشركات…')) ?>; var fd = new FormData(); ['t', '_csrf', 'co_source', 'co_months', 'co_country', 'co_q'].forEach(function (k) { if (cf.elements[k]) fd.append(k, cf.elements[k].value); }); fd.append('action', 'companies');
+              fetch(location.pathname + '?p=ad_audiences', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) { if (my !== seq) return;
+                cn.textContent = !d.ok ? d.error : !d.n ? <?= $jt(t('لا توجد شركات بهذه الشروط.')) ?> : <?= $jt(t('الشركات: %s، منها %s بنطاق أو رابط.')) ?>.replace('%s', d.n.toLocaleString('en-US')).replace('%s', d.dom.toLocaleString('en-US')) + ' ' + d.names.join(<?= $jt(lang() === 'ar' ? '، ' : ', ') ?>) + (d.n > d.names.length ? '…' : ''); }).catch(function () { if (my === seq) cn.textContent = <?= $jt(t('تعذّر حساب العدد. يمكنك المتابعة.')) ?>; }); };
+            cb.addEventListener('change', function (e) { if (/^co_/.test(e.target.name)) count(); }); cf.elements.co_q.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(count, 500); }); count(); }
           var ta = document.querySelector('#audForm textarea[name=list]'), lc = document.getElementById('aud-lc');
           if (ta) ta.addEventListener('input', function () { lc.textContent = ta.value.split(/[\s,;]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x) || /^\+?\d{8,15}$/.test(x); }).length; });
         })();
@@ -437,7 +489,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       </div>
       <script>window.audOpen = function () { var d = document.getElementById('aud-dlg'); if (d && !d.open) d.showModal(); var f = document.querySelector('#audForm [name=name]'); if (f) f.focus(); };</script>
       <script>window.AUDX = <?= json_encode(['all' => t('الكل'), 'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الجماهير'), 'kNew' => t('جمهور جديد'),
-        'hints' => ['meta_engagement' => t('الأنسب للبداية: ناس عرفوك فعلًا، وغالبًا بيتحولوا أسرع.'), 'website' => t('محتاج Pixel متركّب على موقعك، وإلا الجمهور هيفضل فاضي.'), 'lookalike' => t('ابدأ بـ 1% لأدق تشابه، وكبّر الحجم لو عاوز وصول أكبر.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        'hints' => ['company_list' => t('يظهر إعلانك لموظفي هذه الشركات. أضف المسمى الوظيفي في الحملة لتصل إلى صاحب القرار.'), 'website_retargeting' => t('يحتاج تركيب Insight Tag في موقعك، ويبدأ الامتلاء بعد أول زيارة.'), 'meta_engagement' => t('الأنسب للبداية: ناس عرفوك فعلًا، وغالبًا بيتحولوا أسرع.'), 'website' => t('محتاج Pixel متركّب على موقعك، وإلا الجمهور هيفضل فاضي.'), 'lookalike' => t('ابدأ بـ 1% لأدق تشابه، وكبّر الحجم لو عاوز وصول أكبر.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
       <script src="assets/ui-ad_audiences.js?v=<?= asset_v('assets/ui-ad_audiences.js') ?>"></script>
       <script>window.AUDU = <?= json_encode(['old' => $old, 'copyErr' => t('تعذّر النسخ. انسخ الرقم يدويًا: %s'), 'sortL' => t('ترتيب الجماهير'), 'daysL' => t('عدد الأيام'), 'ratioL' => t('نسبة التشابه'), 'maxDays' => aud_max_days($plat, $allowed[0] ?? ''), 'maxBy' => ['website' => aud_max_days($plat, 'website'), 'meta_engagement' => 365], 'maxRatio' => $plat === 'pinterestads' ? 10 : 20, 'rTip4' => t('11-20%: أوسع وصول وأقل دقة.'), 'list' => array_map(function ($a) { return ['id' => (string)($a['id'] ?? $a['platformAudienceId'] ?? ''), 'name' => (string)($a['name'] ?? ''), 'type' => (string)($a['type'] ?? ''), 'size' => (float)($a['size'] ?? 0), 'status' => (string)($a['status'] ?? '')]; }, $audiences),
         'canLook' => $audiences && in_array('lookalike', $allowed, true), 'isMeta' => (bool)$isMeta, 'warmType' => array_values(array_intersect(['meta_engagement', 'engagement', 'tiktok_engagement', 'pinterest_engagement', 'customer_list', 'website'], $allowed))[0] ?? 'customer_list', 'builder' => url('ad_builder'), 'people' => t('حوالي %s شخص'),
