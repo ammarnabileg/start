@@ -60,7 +60,7 @@ function crm_stage_set(array $l, string $s, string $lost = ''): bool
 /** يفحص الحد اليومي ويكشف تحت قفل واحد لكل عضو، حتى لا يتجاوزه طلبان متزامنان */
 function crm_reveal_guard(array $prefs, callable $fn)
 {
-    $uid = (int)(current_user()['id'] ?? 0); $k = 'crv_' . (int)ws('id') . '_' . $uid; $got = null;
+    $uid = crm_uid(); $k = 'crv_' . (int)ws('id') . '_' . $uid; $got = null;
     try { $q = db()->prepare('SELECT GET_LOCK(?, 35)'); $q->execute([$k]); $got = $q->fetchColumn(); } catch (Throwable $e) { $got = null; }
     if ($got !== null && (string)$got === '0') throw new CrmException(t('هناك كشف آخر قيد التنفيذ. انتظر لحظات ثم حاول.'));
     try {
@@ -357,8 +357,8 @@ function crm_company_people(array $co, string $titles = ''): array
 
 function crm_reveals_today(int $uid): int
 {
-    $st = db()->prepare('SELECT COUNT(*) FROM crm_reveals WHERE workspace_id = ? AND user_id = ? AND created_at >= ?');
-    $st->execute([(int)ws('id'), $uid, date('Y-m-d 00:00:00')]);
+    $st = db()->prepare('SELECT COUNT(*) FROM crm_reveals WHERE workspace_id = ? AND user_id <=> ? AND created_at >= ?');
+    $st->execute([(int)ws('id'), $uid ?: null, date('Y-m-d 00:00:00')]);
     return (int)$st->fetchColumn();
 }
 
