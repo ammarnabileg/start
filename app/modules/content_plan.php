@@ -806,7 +806,7 @@ function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
     $p = ['content' => (string)$it['linkedin'], 'platforms' => $platforms, 'timezone' => site_timezone()];
     foreach ($it['media_ids'] as $mid) $p['mediaItems'][] = ['type' => media_kind((string)(media_get((int)ws('id'), $mid)['mime'] ?? '')) === 'video' ? 'video' : 'image', 'url' => media_public_url($z, (int)ws('id'), $mid, 'content_bank', (string)$it['id'])];
     if ($mode['type'] === 'now') $p['publishNow'] = true;
-    elseif ($mode['type'] === 'queue') $p['queuedFromProfile'] = current_profile_id($z);
+    elseif ($mode['type'] === 'queue') pub_queue_use($z, $p, current_profile_id($z));
     else $p['scheduledFor'] = $mode['at'];
     return $p;
 }
