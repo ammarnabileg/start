@@ -4,7 +4,7 @@ $mgr = is_ws_owner();
 $J = function (array $d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); };
 
 /** نصوص ترسية واحدة، لترجمتها عند التصفح بالإنجليزية (أسماء الشركات في اعتماد تبقى كما سُجّلت) */
-$awTexts = function (array $aw): array { $d = (array)($aw['detail_arr'] ?? []); $x = [$aw['title'], $aw['client'], $aw['sector'], $aw['value_text'], $d['scope'] ?? '']; if (($aw['src'] ?? '') !== 'etimad') $x[] = $aw['winner'];
+$awTexts = function (array $aw): array { $d = (array)($aw['detail_arr'] ?? []); $x = [$aw['title'], $aw['client'], $aw['sector'], $aw['value_text'], $d['scope'] ?? '']; if (!in_array($aw['src'] ?? '', ['etimad', 'bahrain'], true)) $x[] = $aw['winner'];
     foreach ((array)($d['facts'] ?? []) as $f) { $x[] = $f[0]; $x[] = $f[1]; } return array_values(array_filter(array_map('strval', array_merge($x, (array)($d['story'] ?? []), (array)($d['sources'] ?? []))), 'strlen')); };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -63,14 +63,14 @@ if ($aid > 0) {
         $m2 = tnl_get($x); $t2 = fn($s) => $m2[(string)$s] ?? (string)$s;
         foreach ($rel as $gi => $g) { if (isset($g['label'])) $rel[$gi]['label'] = $t2($g['label']);
             foreach ($g['items'] as $ri => $r) { foreach (['title', 'client', 'sector', 'name', 'agency'] as $k) if (isset($r[$k])) $rel[$gi]['items'][$ri][$k] = $t2($r[$k]);
-                if (isset($r['winner']) && ($r['src'] ?? '') !== 'etimad') $rel[$gi]['items'][$ri]['winner'] = $t2($r['winner']);
+                if (isset($r['winner']) && !in_array($r['src'] ?? '', ['etimad', 'bahrain'], true)) $rel[$gi]['items'][$ri]['winner'] = $t2($r['winner']);
                 if (isset($r['value_text'])) $rel[$gi]['items'][$ri]['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', $t2($r['value_text'])); } } }
     $tid = (int)($aw['detail_arr']['tid'] ?? 0); $bids = $tid ? tb_rows($tid) : []; $tdr = null; if ($tid) { $q = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $q->execute([$tid]); $tdr = $q->fetch(PDO::FETCH_ASSOC) ?: null; }
     render(mb_strimwidth((string)$aw['title'], 0, 70, '…'), 'tender_awards', function () use ($aw, $need, $bids, $tdr, $rel, $raw, $load) {
         $d = $aw['detail_arr']; $sk = (string)($aw['src'] ?? 'gcc'); $en = lang() === 'en'; $arr = $en ? '→' : '←';
-        $win = taws_blank($aw['winner']); $cli = taws_blank($aw['client']); $val = taws_blank($aw['value_text']); $ref = trim((string)($tdr['ref'] ?? ''));
-        $date = $aw['awarded_at'] ? fmt_date($aw['awarded_at'], 'd/m/Y') : '';
-        $kv = array_values(array_filter([[t('القيمة'), $val, 'money'], [t('الجهة'), $cli, 'building'], [$sk === 'etimad' ? t('أُغلق تقديم العروض') : ($sk === 'gnews' ? t('تاريخ الخبر') : t('تاريخ الترسية')), $date, 'calendar'], [t('الرقم المرجعي'), $ref, 'hash']], fn($x) => $x[1] !== ''));
+        $win = taws_blank($aw['winner']); $cli = taws_blank($aw['client']); $val = taws_blank($aw['value_text']); $ref = trim((string)($tdr['ref'] ?? $d['ref'] ?? ''));
+        $date = $aw['awarded_at'] ? fmt_date($aw['awarded_at'], $sk === 'bahrain' ? 'm/Y' : 'd/m/Y') : ''; // تقرير البحرين يذكر الشهر لا اليوم
+        $kv = array_values(array_filter([[t('القيمة'), $val, 'money'], [t('الجهة'), $cli, 'building'], [$sk === 'etimad' ? t('أُغلق تقديم العروض') : ($sk === 'gnews' ? t('تاريخ الخبر') : ($sk === 'bahrain' ? t('شهر الترسية') : t('تاريخ الترسية'))), $date, 'calendar'], [t('الرقم المرجعي'), $ref, 'hash']], fn($x) => $x[1] !== ''));
         // حقائق المصدر: بلا القيم الفارغة («لم يُعلن في المصدر») وبلا ما ظهر في الأعلى
         $top = array_map(fn($s) => preg_replace('/\s+/u', ' ', trim((string)$s)), [$win, $cli, $val]);
         $facts = array_values(array_filter((array)($d['facts'] ?? []), fn($f) => is_array($f) && taws_blank((string)($f[1] ?? '')) !== '' && !in_array(preg_replace('/\s+/u', ' ', trim((string)$f[1])), $top, true)));
@@ -154,7 +154,7 @@ if ($aid > 0) {
             <a class="awd-back" href="<?= e(url('tender_awards')) ?>"><?= $en ? '←' : '→' ?> <?= e(t('رجوع لكل الترسيات')) ?></a>
             <div class="awd-acts">
               <button type="button" class="awd-btn" id="awd-copy" data-done="<?= e(t('نُسخ الرابط')) ?>"><?= ui_icon('link', 'w-3.5 h-3.5') ?><span><?= e(t('نسخ الرابط')) ?></span></button>
-              <?php if ($sk !== 'gcc' && $aw['url']): ?><a class="awd-btn" href="<?= e((string)$aw['url']) ?>" target="_blank" rel="noopener"><?= e($sk === 'etimad' ? t('المنافسة على اعتماد') : t('الخبر في مصدره')) ?> ↗</a><?php endif; ?>
+              <?php if ($sk !== 'gcc' && $aw['url']): ?><a class="awd-btn" href="<?= e((string)$aw['url']) ?>" target="_blank" rel="noopener"><?= e($sk === 'etimad' ? t('المنافسة على اعتماد') : ($sk === 'bahrain' ? t('التقرير الرسمي') : t('الخبر في مصدره'))) ?> ↗</a><?php endif; ?>
             </div>
           </div>
           <div class="awd-grid<?= $rel ? '' : ' solo' ?>">
@@ -246,7 +246,7 @@ foreach ($rows as $i => $r) { foreach (['client', 'winner', 'value_text'] as $k)
 // ما يخص مجال الشركة: كلمات البحث ودول العمل نفسها المستخدمة في صفحة المنافسات
 $cfg = tnd_cfg(); $mine = 0; foreach ($rows as $i => $r) { $rows[$i]['mine'] = $cfg['words'] && tnd_hits(['name' => (string)$r['title'], 'activity' => $r['src'] === 'gnews' ? '' : (string)$r['sector'], 'country' => (string)$r['country']], $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']) ? 1 : 0; $mine += $rows[$i]['mine']; }
 if (lang() === 'en') { $x = []; foreach ($rows as $r) array_push($x, (string)$r['title'], (string)$r['client'], (string)$r['winner'], (string)$r['sector'], (string)$r['value_text']); $m = tnl_get($x);
-    foreach ($rows as $i => $r) { $rows[$i]['q0'] = $r['title'] . ' ' . $r['client'] . ' ' . $r['winner']; $rows[$i]['sec0'] = (string)$r['sector']; foreach (['title', 'client', 'sector', 'value_text', 'winner'] as $k) if (($k !== 'winner' || $r['src'] !== 'etimad') && isset($m[(string)$r[$k]])) $rows[$i][$k] = $m[(string)$r[$k]]; $rows[$i]['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', (string)$rows[$i]['value_text']); } unset($x, $m); }
+    foreach ($rows as $i => $r) { $rows[$i]['q0'] = $r['title'] . ' ' . $r['client'] . ' ' . $r['winner']; $rows[$i]['sec0'] = (string)$r['sector']; foreach (['title', 'client', 'sector', 'value_text', 'winner'] as $k) if (($k !== 'winner' || !in_array($r['src'], ['etimad', 'bahrain'], true)) && isset($m[(string)$r[$k]])) $rows[$i][$k] = $m[(string)$r[$k]]; $rows[$i]['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', (string)$rows[$i]['value_text']); } unset($x, $m); }
 
 render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $rows, $counts, $mgr, $mine, $S0, $cap) {
     $awAge = tnd_pull_age('awards_pulled_at');
@@ -254,7 +254,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
     $secs = $srcN = $wins = $coN = $flags = $D = []; $SRCL = taws_src_names();
     foreach ($rows as $r) { $sk = (string)$r['src']; $cc = strtoupper((string)$r['country']); $sx = $sk === 'gnews' ? '' : trim((string)$r['sector']); $wn = trim((string)$r['winner']); // في أخبار Google الخانة اسم الناشر لا القطاع
         if ($sx !== '') $secs[$sx] = ($secs[$sx] ?? 0) + 1; $srcN[$sk] = ($srcN[$sk] ?? 0) + 1; if ($wn !== '') $wins[$wn] = ($wins[$wn] ?? 0) + 1; if ($cc !== '') { $coN[$cc] = ($coN[$cc] ?? 0) + 1; $flags[$cc] ??= [tnd_flag_svg($cc, 'aw-fl'), tnd_country_name($cc, false)]; }
-        $dt = $r['awarded_at'] ?: $r['published_at']; $dx = $dt ? fmt_date($dt, 'd/m/Y') : '';
+        $dt = $r['awarded_at'] ?: $r['published_at']; $dx = $dt ? fmt_date($dt, $sk === 'bahrain' ? 'm/Y' : 'd/m/Y') : '';
         $D[] = [(int)$r['id'], (string)$r['title'], (string)$r['client'], $wn, (string)$r['value_text'], $cc, $sk, $sx, $sk === 'etimad' && $r['awarded_at'] ? t('أُغلق التقديم %s', $dx) : $dx, strtotime((string)($dt ?: $r['first_seen'])) ?: 0, (int)$r['sar'], (int)$r['mine'], (string)($r['q0'] ?? '')]; }
     arsort($secs); arsort($wins); arsort($coN); $wins = array_slice($wins, 0, 6, true); if ($S0['co'] !== '' && !isset($coN[$S0['co']])) $S0['co'] = '';
     foreach ($rows as $r) if ($S0['sec'] !== '' && ($r['sec0'] ?? '') === $S0['sec']) { $S0['sec'] = (string)$r['sector']; break; }

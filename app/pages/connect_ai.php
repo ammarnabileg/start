@@ -201,7 +201,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       <span class="cax-ext-ic"><?= ui_icon('download', 'w-5 h-5') ?></span>
       <div class="flex-1 min-w-0"><h2 class="font-bold"><?= e(t('إضافة AIPush لمتصفح كروم')) ?></h2>
         <p><?= e(t('ابحث عن بيانات التواصل المهنية من صفحة لينكدإن وأضفها إلى عملائك، وأضف الشركات مستهدفةً أو موردةً أو منافسةً بضغطة.')) ?></p>
-        <ol><li><?= e(t('نزّل الملف وفك ضغطه في مجلد.')) ?></li><li><?= e(t('افتح chrome://extensions وفعّل «وضع المطوّر» (Developer mode).')) ?></li><li><?= e(t('اضغط «تحميل إضافة غير مضغوطة» (Load unpacked) واختر المجلد.')) ?></li><li><?= e(t('أنشئ رمزًا بصلاحية «قراءة وإعداد خطط» من هذه الصفحة، والصقه في نافذة الإضافة.')) ?></li></ol></div>
+        <ol><li><?= e(t('نزّل الملف وفك ضغطه في مجلد ثابت، ولا تنقله أو تحذفه بعد التثبيت، لأن كروم يقرأ الإضافة منه.')) ?></li><li><?= e(t('افتح chrome://extensions وفعّل «وضع المطوّر» (Developer mode).')) ?></li><li><?= e(t('اضغط «تحميل إضافة غير مضغوطة» (Load unpacked) واختر المجلد.')) ?></li><li><?= e(t('أنشئ رمزًا بصلاحية «قراءة وإعداد خطط» من هذه الصفحة، والصقه في نافذة الإضافة.')) ?></li></ol></div>
       <a class="btn-primary shrink-0" href="<?= e(base_url() . '/assets/aipush-extension.zip?v=' . asset_v('assets/aipush-extension.zip')) ?>" download><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('تنزيل الإضافة')) ?></a>
     </div>
     <script>

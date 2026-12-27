@@ -125,7 +125,7 @@
     var msgs = [], c = mediaCount(), ps = sel().map(function (x) { return x.dataset.plat; }), md = $('.mode:checked');
     if (md && md.value === 'draft') { w.textContent = ''; return; }
     if (ps.indexOf('twitter') > -1 && c.all > 4) msgs.push(P.xMax);
-    if (ps.indexOf('youtube') > -1 && !c.vids) msgs.push(P.needVideo);
+    if (ps.indexOf('youtube') > -1 && !c.vids) msgs.push(c.all ? P.needVideo : P.ytVid);
     if (ps.indexOf('instagram') > -1 && !c.all) msgs.push(P.igMedia);
     if (ps.indexOf('tiktok') > -1 && c.vids > 1) msgs.push(P.ttOne);
     else if (ps.indexOf('tiktok') > -1 && c.vids === 1 && c.all > 1) msgs.push(P.ttAlone);
@@ -404,7 +404,7 @@
   function extras() { return $$('#cp-extra input').filter(function (i) { return i.value; }).length; }
   function steps(s, m, issues) {
     var okAcc = s.length > 0 || (m && m.value === 'draft'), okTxt = !!(content.value.trim() || files.length || $$('input[name="lib_media[]"],input[name="keep_media[]"],input[name="ai_media[]"]').length), okWhen = !(m && m.value === 'schedule' && wi && (!wi.value || new Date(wi.value) < nowC()));
-    var st = { acc: okAcc, txt: okTxt && !issues.some(function (x) { return x !== P.past && x !== P.emptyText; }), when: okWhen && okAcc && okTxt };
+    var st = { acc: okAcc, txt: okTxt && !issues.some(function (x) { return x !== P.past && x !== P.emptyText && x !== P.ytVid; }), when: okWhen && okAcc && okTxt };
     $$('#cp-steps .cp-st').forEach(function (b) {
       var ok = st[b.dataset.go];
       b.className = 'cp-st inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition ' + (ok ? 'border-lime-300 bg-lime-50 text-lime-800' : 'border-ink-200 text-ink-500 hover:border-brand-300');
@@ -426,18 +426,21 @@
     s.forEach(function (c) { var l = LIM[c.dataset.plat]; if (l && Array.from(textFor(c)).length > l) issues.push((P.plat[c.dataset.plat] || '') + ': ' + P.tooLong.replace('%s', Array.from(textFor(c)).length - l)); });
     // الصور/الفيديو من 3 أماكن: رفع من الجهاز، المكتبة، أو صور الذكاء الاصطناعي
     var mc = mediaCount(), hasMedia = mc.all || $$('input[name="keep_media[]"]').length;
-    if ((touched || s.length) && !content.value.trim() && !hasMedia) issues.push(P.emptyText);
+    var pub = m && m.value !== 'draft', empty = !content.value.trim() && !hasMedia, ytNo = pub && s.some(function (c) { return c.dataset.plat === 'youtube'; }) && !mc.vids && !$$('#libMedia [data-keep] video').length;
+    // رسالة واحدة تناسب الحسابات المختارة: لا نطلب نصًا أو صورة ممن اختار منصة لا تقبلهما
+    var needM = pub && s.some(function (c) { return ['instagram', 'tiktok', 'pinterest'].indexOf(c.dataset.plat) > -1; });
+    if ((touched || s.length) && empty && !ytNo && !needM) issues.push(P.emptyText);
     if (m && m.value !== 'draft') {
       var need = []; s.forEach(function (c) { var pn = P.plat[c.dataset.plat] || c.dataset.plat; if (['instagram', 'tiktok', 'pinterest'].indexOf(c.dataset.plat) > -1 && need.indexOf(pn) < 0) need.push(pn); });
-      if (need.length && !hasMedia) issues.push(P.needMediaFor.replace('%s', need.join('، '))); // رسالة تسمّي المنصة، لا رسالة الستوري
-      if (s.some(function (c) { return c.dataset.plat === 'youtube'; }) && !mc.vids && !$$('#libMedia [data-keep] video').length) issues.push(P.needVideo);
+      if (need.length && !hasMedia && !ytNo) issues.push(P.needMediaFor.replace('%s', need.join('، '))); // رسالة تسمّي المنصة، لا رسالة الستوري
+      if (ytNo) issues.push(hasMedia ? P.needVideo : P.ytVid);
     }
     if (m && m.value === 'schedule' && wi && new Date(wi.value) < nowC()) issues.push(P.past);
     if (m && m.value === 'schedule' && xDates().some(function (d) { return d < nowC(); })) issues.push(P.pastX);
     steps(s, m, issues);
     $$('#cp-extra .cp-x').forEach(function (r) { var i = $('input', r), l = $('.cp-x-l', r); if (!l) { l = document.createElement('span'); l.className = 'cp-x-l basis-full text-[11px]'; r.classList.add('flex-wrap'); r.appendChild(l); } var d = new Date(i.value), bad = i.value && (d < nowC() || isBlack(d)); l.textContent = i.value ? full(d) + (d < nowC() ? ' · ' + P.past : isBlack(d) ? ' · ' + P.cBlack : '') : ''; l.classList.toggle('text-red-600', !!bad); l.classList.toggle('text-ink-500', !bad); });
     var ex = m && m.value === 'schedule' ? extras() : 0;
-    sum.innerHTML = '<div class="flex items-center gap-1 flex-wrap"><b class="text-ink-900">' + esc(m && m.value === 'draft' ? P.draftOf.replace('%s', s.length) : s.length ? P.onN.replace('%s', s.length) : P.pickAcc) + '</b>' + s.map(function (c) { return P.icons[c.dataset.plat] || ''; }).join('') + (m && m.value !== 'draft' ? '<span class="text-ink-400 mx-1">·</span><span>' + esc(when() || P.modes[m.value] || '') + '</span>' : '') + (ex ? '<span class="rounded-full bg-brand-50 text-brand-700 px-1.5 text-[10px]">' + esc(P.extraN.replace('%s', ex)) + '</span>' : '') + '</div>' + issues.map(function (x) { return '<div class="text-red-600">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(x) + '</div>'; }).join('');
+    sum.innerHTML = '<div class="flex items-center gap-1 flex-wrap"><b class="text-ink-900">' + esc(m && m.value === 'draft' ? P.draftOf.replace('%s', s.length) : s.length ? P.onN.replace('%s', s.length) : P.pickAcc) + '</b>' + s.map(function (c) { return P.icons[c.dataset.plat] || ''; }).join('') + (m && m.value !== 'draft' ? '<span class="text-ink-400 mx-1">·</span><span>' + esc(when() || P.modes[m.value] || '') + '</span>' : '') + (ex ? '<span class="rounded-full bg-brand-50 text-brand-700 px-1.5 text-[10px]">' + esc(P.extraN.replace('%s', ex)) + '</span>' : '') + '</div>' + issues.map(function (x) { return '<div class="' + (!touched && empty ? 'text-ink-600' : 'text-red-600') + '">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(x) + '</div>'; }).join('');
   }
 
   /* ---------- 8) مسودة تلقائية + Ctrl+Enter + تحذير الخروج ---------- */

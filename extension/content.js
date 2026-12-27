@@ -18,7 +18,9 @@
   };
   let panel, tab, st = {}, lastUrl = '', held = null;
   const kind = () => { const p = location.pathname; if (/^\/in\/[^/]+\/?$/.test(p) || /^\/in\/[^/]+\/(overlay|details)?/.test(p) && !/\/recent-activity/.test(p)) return 'person'; if (/^\/company\/[^/]+\/people/.test(p)) return 'cpeople'; if (/^\/company\/[^/]+/.test(p)) return 'company'; if (/^\/search\/results\/people/.test(p)) return 'search'; return ''; };
-  const errText = e => e === 'NO_TOKEN' ? T('افتح أيقونة AIPush في شريط كروم وأدخل مفتاح الربط.', 'Open the AIPush icon in Chrome and paste your key.') : e === 'BAD_TOKEN' ? T('مفتاح الربط غير صحيح أو أُلغي.', 'Invalid or revoked key.') : e;
+  const errText = e => e === 'NO_TOKEN' ? T('الإضافة غير مربوطة بحسابك بعد.', 'The extension is not connected to your account yet.') : e === 'BAD_TOKEN' ? T('مفتاح الربط أُلغي أو غير صحيح. أنشئ مفتاحًا جديدًا.', 'Your connection key was revoked or is invalid. Create a new one.') : e;
+  // مشكلة المفتاح تُحل من هنا مباشرة: إنشاء مفتاح في المنصة، ثم لصقه في صفحة الإضافة (لا داخل لينكدإن)
+  const errBox = e => '<p class="ap-err">' + esc(errText(e)) + '</p>' + (e === 'NO_TOKEN' || e === 'BAD_TOKEN' ? '<div class="ap-actions"><button class="ap-btn" data-open="/index.php?p=connect_ai">' + I.ext + T('أنشئ مفتاحًا', 'Create a key') + '</button><button class="ap-btn pri" data-setup>' + I.check + T('أدخل المفتاح', 'Enter key') + '</button></div>' : '');
   const toast = (m, bad) => { const t = document.createElement('div'); t.className = 'ap-toast' + (bad ? ' bad' : ''); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.classList.add('in'), 10); setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 2600); };
   const copy = v => { navigator.clipboard.writeText(v).then(() => toast(T('تم النسخ', 'Copied'))); };
 
@@ -44,14 +46,14 @@
     const k = kind(); C(skel());
     if (k === 'person') return renderPerson();
     if (k === 'company' || k === 'cpeople') return renderCompany();
-    if (k === 'search') { const r = await ask('ext_status', {}); if (r.error) return C('<p class="ap-err">' + esc(errText(r.error)) + '</p>'); st = r.data; head(); return C('<div class="ap-empty">' + I.check + '<b>' + T('الكشف بالجملة', 'Bulk reveal') + '</b><p>' + T('حدّد الأشخاص من مربعات الاختيار بجانب النتائج، ثم اضغط «اكشف المحدد» في الشريط السفلي.', 'Tick people in the results, then press “Reveal selected” in the bottom bar.') + '</p></div>' + recent()); }
-    const r = await ask('ext_status', {}); if (r.error) return C('<p class="ap-err">' + esc(errText(r.error)) + '</p>'); st = r.data; head(); C('<div class="ap-empty">' + I.spark + '<b>' + T('افتح حساب شخص أو صفحة شركة', 'Open a profile or a company page') + '</b><p>' + T('وستظهر هنا بياناته وأدوات الكشف والإضافة.', 'Its data and tools will appear here.') + '</p></div>' + recent());
+    if (k === 'search') { const r = await ask('ext_status', {}); if (r.error) return C(errBox(r.error)); st = r.data; head(); return C('<div class="ap-empty">' + I.check + '<b>' + T('الكشف بالجملة', 'Bulk reveal') + '</b><p>' + T('حدّد الأشخاص من مربعات الاختيار بجانب النتائج، ثم اضغط «اكشف المحدد» في الشريط السفلي.', 'Tick people in the results, then press “Reveal selected” in the bottom bar.') + '</p></div>' + recent()); }
+    const r = await ask('ext_status', {}); if (r.error) return C(errBox(r.error)); st = r.data; head(); C('<div class="ap-empty">' + I.spark + '<b>' + T('افتح حساب شخص أو صفحة شركة', 'Open a profile or a company page') + '</b><p>' + T('وستظهر هنا بياناته وأدوات الكشف والإضافة.', 'Its data and tools will appear here.') + '</p></div>' + recent());
   }
   function recent() { if (!st.recent || !st.recent.length) return ''; return '<h4 class="ap-sec">' + T('آخر ما كشفته', 'Recently revealed') + '</h4><div class="ap-list">' + st.recent.map(r => '<a class="ap-li" data-open="/index.php?p=prospects&lead=' + r.id + '">' + avatar('', r.name) + '<span><b>' + esc(r.name) + '</b><small>' + esc([r.title, r.company].filter(Boolean).join(' · ')) + '</small></span>' + I.ext + '</a>').join('') + '</div>'; }
 
   async function renderPerson() {
     const name = pageName(), photo = pagePhoto(), hl = pageHeadline();
-    const r = await ask('ext_status', { url: location.href }); if (r.error) return C('<p class="ap-err">' + esc(errText(r.error)) + '</p>'); st = r.data; head();
+    const r = await ask('ext_status', { url: location.href }); if (r.error) return C(errBox(r.error)); st = r.data; head();
     let h = '<div class="ap-card ap-hero">' + avatar(photo, name) + '<div class="ap-hi"><b>' + esc(name || T('حساب لينكدإن', 'LinkedIn profile')) + '</b><small>' + esc(hl) + '</small>';
     const p = st.person;
     h += p ? (p.lead_id ? '<a class="ap-badge ok" data-open="/index.php?p=prospects&lead=' + p.lead_id + '">' + I.check + T('في عملائك · ', 'In your leads · ') + esc(p.stage || '') + '</a>' : '<a class="ap-badge ok" data-open="/index.php?p=vendors">' + I.check + T('من أشخاص المورد ', 'Vendor contact · ') + esc(p.vendor) + '</a>') : '<span class="ap-badge new">' + T('جديد — غير موجود عندك', 'New — not in your workspace') + '</span>';
@@ -83,7 +85,7 @@
   }
   async function renderCompany() {
     const name = pageName(), dom = pageDomain(), logo = pagePhoto();
-    const r = await ask('ext_status', { name, domain: dom }); if (r.error) return C('<p class="ap-err">' + esc(errText(r.error)) + '</p>'); st = r.data; head();
+    const r = await ask('ext_status', { name, domain: dom }); if (r.error) return C(errBox(r.error)); st = r.data; head();
     const co = st.company || {};
     const chip = (o, lbl, tool) => o ? '<a class="ap-chip on" data-open="' + esc(o.url.replace(/^https?:\/\/[^/]+/, '')) + '">' + I.check + lbl + '</a>' : '<button class="ap-chip" data-co="' + tool + '">+ ' + lbl + '</button>';
     let h = '<div class="ap-card ap-hero">' + avatar(logo, name) + '<div class="ap-hi"><b>' + esc(name) + '</b><small dir="ltr">' + esc(dom || T('لم يُعثر على الموقع — افتح تبويب «نبذة»', 'Website not found — open the About tab')) + '</small></div></div>';
@@ -95,6 +97,7 @@
   async function onClick(e) {
     const t = e.target.closest('button, a, [data-open]'); if (!t) return;
     if (t.matches('[data-close]')) return toggle(false);
+    if (t.dataset.setup != null) { try { chrome.runtime.sendMessage({ setup: 1 }); } catch (x) { toast(T('أعد تحميل الصفحة (حُدّثت الإضافة).', 'Reload the page (extension updated).'), 1); } return; }
     if (t.dataset.open) { e.preventDefault(); return openApp(t.dataset.open); }
     if (t.dataset.copy) return copy(t.dataset.copy);
     if (t.dataset.rev != null) { const box = document.getElementById('ap-res'); box.innerHTML = '<div class="ap-sk" style="height:120px"></div><p class="ap-hint">' + T('جارٍ الكشف من Apollo…', 'Revealing from Apollo…') + '</p>';

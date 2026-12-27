@@ -6615,4 +6615,12 @@ return [
     "دمج" => "Merge",
     "الرد إلى" => "Reply to",
     "عبر %s" => "Through %s",
+    "أضف فيديو: يوتيوب لا يقبل النص وحده ولا الصور." => "Add a video: YouTube doesn't accept text alone or images.",
+    "اعتماد ونحو 30 بوابة وموقعًا للمنافسات كل يوم، مطابقة مع نشاطك، ووصف كل منافسة وموعدها قبل أن يفوت." => "Etimad and about 30 tender portals and websites every day, matched to your business, with each tender's description and deadline before it passes.",
+    "من منصة اعتماد ونحو 30 بوابة وموقعًا للمنافسات في 22 دولة عربية، وتُحدَّث يوميًا." => "From Etimad and about 30 tender portals and websites across 22 Arab countries, updated daily.",
+    "من اعتماد ونحو 30 بوابة وموقعًا للمنافسات، مع آخر موعد للتقديم." => "From Etimad and about 30 tender portals and websites, with the submission deadline.",
+    "نزّل الملف وفك ضغطه في مجلد ثابت، ولا تنقله أو تحذفه بعد التثبيت، لأن كروم يقرأ الإضافة منه." => "Download the file and unzip it into a permanent folder. Don't move or delete it after installing, because Chrome reads the extension from it.",
+    "شهر الترسية" => "Award month",
+    "التقرير الرسمي" => "Official report",
+    "مجلس المناقصات (البحرين)" => "Tender Board (Bahrain)",
 ];
