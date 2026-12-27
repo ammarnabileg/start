@@ -111,7 +111,8 @@ $empty = !empty($R['cur']['errors']['all']);
       var cards = [].filter.call(root.querySelectorAll('td[style*="border-radius:10px"]'), function (td) { return td.offsetParent; }).map(function (td) { return td.innerText.replace(/\s*\n\s*/g, ' ').trim(); }).filter(Boolean);
       var hd = root.querySelector('tr'), nt = root.querySelector('#rp-note [contenteditable]');
       var txt = (hd ? hd.innerText.trim() + '\n' : '') + (nt && nt.innerText.trim() ? nt.innerText.trim() + '\n' : '') + cards.map(function (c) { return '• ' + c; }).join('\n');
-      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { var b = document.getElementById('rp-copy'), o = b.textContent; b.textContent = T.copied; setTimeout(function () { b.textContent = o; }, 1500); }, function () { prompt(T.copy, txt); });
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { var b = document.getElementById('rp-copy'), o = b.textContent; b.textContent = T.copied; setTimeout(function () { b.textContent = o; }, 1500); }, function () { // متصفح بلا حافظة: ننسخ بالطريقة القديمة، وإن فشلت نعرض النص محددًا
+        var a = document.createElement('textarea'); a.value = txt; a.setAttribute('aria-label', T.copy); a.style.cssText = 'width:100%;min-height:120px;font-size:13px;margin:0 0 12px'; root.parentNode.insertBefore(a, root); a.focus(); a.select(); if (document.execCommand('copy')) { a.remove(); document.getElementById('rp-copy').textContent = T.copied; } });
     };
   })();
   </script>

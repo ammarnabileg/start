@@ -8,11 +8,13 @@
   var toast = function (m, k) { (window.aiToast || function () {})(m, k); };
   var tone = { new: 'bg-brand-50 text-brand-700', contacted: 'bg-cyan-50 text-cyan-800', qualified: 'bg-amber-50 text-amber-800', converted: 'bg-lime-100 text-lime-800', lost: 'bg-ink-100 text-ink-500' };
 
+  var rtf = null; try { rtf = new Intl.RelativeTimeFormat(document.documentElement.lang === 'ar' ? 'ar-u-nu-latn' : 'en', { numeric: 'auto' }); } catch (e) {}
+  function ago(n, u, alt) { return rtf ? rtf.format(-n, u) : alt.replace('%s', n); } // «قبل 3 أيام» لا «3 يوم»
   // ---- وقت نسبي + "جديد النهارده"
   rows.forEach(function (r) {
-    var t = Date.parse(r.dataset.t); if (!t) return; var m = Math.max(0, Math.round((Date.now() - t) / 6e4)), s = m < 1 ? X.now : m < 60 ? X.ago.m.replace('%s', m) : m < 1440 ? X.ago.h.replace('%s', Math.round(m / 60)) : X.ago.d.replace('%s', Math.round(m / 1440));
-    var head = $('.text-xs.text-ink-500.flex', r) || r; head.insertAdjacentHTML('beforeend', '<span class="text-ink-400" title="' + esc(new Date(t).toLocaleString(document.documentElement.lang)) + '">' + esc(s) + '</span>');
-    if (m < 1440) $('.font-semibold', r).insertAdjacentHTML('beforeend', ' <span class="text-[11px] rounded bg-lime-100 text-lime-800 px-1.5 py-0.5 align-middle">' + esc(X.fresh) + '</span>');
+    var t = Date.parse(r.dataset.t); if (!t) return; var m = Math.max(0, Math.round((Date.now() - t) / 6e4)), s = m < 1 ? X.now : m < 60 ? ago(m, 'minute', X.ago.m) : m < 1440 ? ago(Math.round(m / 60), 'hour', X.ago.h) : ago(Math.round(m / 1440), 'day', X.ago.d);
+    var head = $('.text-xs.text-ink-500.flex', r) || r; head.insertAdjacentHTML('beforeend', '<span class="text-ink-500" title="' + esc(new Date(t).toLocaleString(document.documentElement.lang)) + '">' + esc(s) + '</span>');
+    if (m < 1440) $('.font-semibold', r).insertAdjacentHTML('beforeend', ' <span class="ld-new text-[11px] rounded bg-lime-100 text-lime-800 px-1.5 py-0.5 align-middle">' + esc(X.fresh) + '</span>');
   });
 
   // ---- تواصل سريع
@@ -27,7 +29,7 @@
     if (e164) {
       if (!land) h += btn('https://wa.me/' + e164.replace(/\D/g, ''), X.wa, '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .3-3.4-.7-2.9-1.2-4.7-4.1-4.8-4.3-.1-.2-1.2-1.6-1.2-3s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg>', 'target="_blank" rel="noopener"');
       h += btn('tel:' + e164, X.call, '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/></svg>');
-      h += '<button type="button" class="ld-copy tb h-9 px-2.5 text-xs" data-v="' + esc(e164) + '" title="' + esc(X.copy) + '" aria-label="' + esc(X.copy) + '">⧉</button>';
+      h += '<button type="button" class="ld-copy tb h-9 px-2.5 text-xs" data-v="' + esc(e164) + '" title="' + esc(X.copy) + '" aria-label="' + esc(X.copy) + '">' + (window.uic ? uic('copy', 'w-4 h-4') : '⧉') + '</button>';
       var ph = $('.ld-ph', r); if (ph && num) ph.textContent = num;
     }
     if (/@/.test(mail)) h += btn('mailto:' + mail.trim(), X.mail, '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>');
@@ -61,6 +63,7 @@
     $('.ld-stage', r).addEventListener('change', function () { paintStage(r); save(r, 0); if (this.value === 'converted') $('.ld-val', r).focus(); });
     $('.ld-val', r).addEventListener('input', function () { save(r); });
     $('.ld-note', r).addEventListener('input', function () { save(r); });
+    var an = $('.ld-addn', r); if (an) an.addEventListener('click', function () { var n = $('.ld-note', r); n.hidden = false; an.remove(); n.focus(); });
   });
 
   // ---- فلترة: بحث + حالة + حملة
@@ -74,7 +77,7 @@
   function drawChips() {
     if (!chips) return; var cnt = {}; rows.forEach(function (r) { cnt[r.dataset.stage] = (cnt[r.dataset.stage] || 0) + 1; });
     chips.innerHTML = [['', X.all, rows.length]].concat(Object.keys(X.stages).map(function (k) { return [k, X.stages[k], cnt[k] || 0]; })).map(function (c) {
-      return '<button type="button" aria-pressed="' + (c[0] === stage) + '" data-s="' + c[0] + '" class="rounded-full text-xs px-2.5 py-1 border ' + (c[0] === stage ? 'bg-brand-600 text-white border-brand-600' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '">' + esc(c[1]) + ' <span class="opacity-70">' + c[2] + '</span></button>';
+      return '<button type="button" aria-pressed="' + (c[0] === stage) + '" data-s="' + c[0] + '" class="ld-chip rounded-full text-xs px-2.5 py-1 border ' + (c[0] === stage ? 'bg-brand-600 text-white border-brand-600' : 'border-ink-200 text-ink-700 hover:bg-ink-50') + '">' + esc(c[1]) + ' <span class="opacity-70">' + c[2] + '</span></button>';
     }).join('') + (camp !== null ? '<span class="ms-auto inline-flex items-center gap-2 text-xs rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">' + esc(X.filterCamp) + ' <button type="button" id="ld-camp-x" class="font-semibold underline">' + esc(X.clear) + '</button></span>' : '');
   }
   if (chips) chips.addEventListener('click', function (e) { var b = e.target.closest('[data-s]'); if (b) { stage = b.dataset.s; drawChips(); apply(); } if (e.target.id === 'ld-camp-x') { camp = null; drawChips(); apply(); hl(); } });

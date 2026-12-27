@@ -139,9 +139,9 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
     <?php endif; ?>
     <div class="grid lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 space-y-3 glx-cards">
-        <?php if (!$goals): ?>
+        <?php if (!$goals && !$editable): ?>
           <div class="ds-state"><div class="ds-state-ico"><?= ui_icon('target', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('لا توجد أهداف لهذا الشهر')) ?></div>
-            <div class="ds-state-text"><?= e($editable ? t('اكتب الأرقام المستهدفة في نموذج أهداف الشهر.') : ($month < $thisMonth ? t('هذا الشهر انتهى دون أهداف محددة.') : t('يستطيع صاحب الشركة تحديد أهداف الشهر.'))) ?></div></div>
+            <div class="ds-state-text"><?= e($month < $thisMonth ? t('هذا الشهر انتهى دون أهداف محددة.') : t('يستطيع صاحب الشركة تحديد أهداف الشهر.')) ?></div></div>
         <?php endif; ?>
         <?php foreach ($metrics as $k => $mt): if (!isset($goals[$k])) continue;
             $target = (float)$goals[$k]['target'];
@@ -184,28 +184,30 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
             <?php endif; ?>
           </article>
         <?php endforeach; ?>
-      </div>
-
-      <div class="space-y-5">
         <?php if ($editable): ?>
+          <?php if ($goals): ?><details class="gl-edit"<?= $oldIn ? ' open' : '' ?>><summary class="btn-ghost cursor-pointer list-none"><?= ui_icon('pencil', 'w-4 h-4') ?> <?= e(t('تعديل أهداف الشهر')) ?></summary><?php endif; ?>
           <form method="post" class="card p-5 space-y-3 glx-form" id="gl-form" data-fx-reload>
             <?= csrf_field() ?>
             <input type="hidden" name="month" value="<?= e($month) ?>">
-            <h2 class="font-bold text-ink-900"><?= e(t('أهداف شهر %s', $mLabel($month))) ?></h2>
+            <div><h2 class="font-bold text-ink-900"><?= e(t('أهداف شهر %s', $mLabel($month))) ?></h2>
+              <?php if (!$goals): ?><p class="text-sm text-ink-500 mt-1"><?= e(t('اكتب رقمًا لمقياس واحد على الأقل، وسنعرض تقدّمك نحوه يومًا بيوم.')) ?></p><?php endif; ?></div>
             <?php if ($prevGoals): ?>
             <div class="flex flex-wrap gap-1.5">
               <button type="button" class="gl-up rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50" data-f="1"><?= e(t('مثل الشهر الماضي')) ?></button>
               <?php foreach ([10, 20] as $up): ?><button type="button" class="gl-up rounded-full border border-ink-200 px-3 py-1 text-xs hover:border-brand-400 hover:bg-brand-50" data-f="<?= 1 + $up / 100 ?>" title="<?= e(t('هدف الشهر الماضي أصعب بنسبة %s%%', $up)) ?>" aria-label="<?= e(t('هدف الشهر الماضي أصعب بنسبة %s%%', $up)) ?>"><bdi dir="ltr">+<?= $up ?>%</bdi></button><?php endforeach; ?>
             </div>
             <?php endif; ?>
+            <div class="grid sm:grid-cols-2 gap-x-4 gap-y-3">
             <?php foreach ($metrics as $k => $mt): $pg = $prevGoals[$k] ?? null; ?>
               <label class="block"><span class="label"><?= e($mt['label']) ?></span>
                 <input type="number" min="<?= $k === 'response' ? '0.1' : '1' ?>" max="1000000000000" step="<?= $k === 'response' ? '0.1' : '1' ?>" inputmode="<?= $k === 'response' ? 'decimal' : 'numeric' ?>" name="target[<?= e($k) ?>]" class="input gl-in" dir="ltr" data-prev="<?= $pg ? e($nf($pg['target'])) : '' ?>" data-lower="<?= $mt['lower'] ? 1 : 0 ?>" value="<?= e($oldIn[$k] ?? (isset($goals[$k]) ? $nf($goals[$k]['target']) : '')) ?>" placeholder="<?= e(t('بلا هدف')) ?>">
                 <?php if ($pg): ?><span class="text-[11px] text-ink-500"><?= e(t('الشهر الماضي: الهدف %s', $fmtVal($k, (float)$pg['target']))) ?><?= $pg['achieved'] !== null ? ' · ' . e(t('المُنجَز %s', $fmtVal($k, (float)$pg['achieved']))) : '' ?></span><?php endif; ?></label>
             <?php endforeach; ?>
+            </div>
             <p class="text-xs text-ink-500"><?= e(t('اترك الخانة فارغة إن لم ترد هدفًا لهذا المقياس.')) ?></p>
-            <button class="btn-primary w-full"><?= e(t('حفظ الأهداف')) ?></button>
+            <button class="btn-primary"><?= e(t('حفظ الأهداف')) ?></button>
           </form>
+          <?php if ($goals): ?></details><?php endif; ?>
           <script>
           (function () {
             var form = document.getElementById('gl-form'), ins = form.querySelectorAll('.gl-in'), dirty = false;
@@ -222,14 +224,16 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
             form.addEventListener('input', function () { dirty = true; });
             form.addEventListener('submit', function (e) {
               var gone = [].filter.call(ins, function (i) { return i.defaultValue && !i.value; });
-              if (gone.length && !e.defaultPrevented && !confirm(<?= json_encode(t('ستُحذف الأهداف التي أفرغتَ خانتها. متابعة؟'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>)) { e.preventDefault(); return; }
+              if (gone.length && !e.defaultPrevented && !fxGate(e, <?= json_encode(t('ستُحذف الأهداف التي أفرغتَ خانتها. متابعة؟'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, { danger: true })) return;
               dirty = false;
             });
             addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
           })();
           </script>
         <?php endif; ?>
+      </div>
 
+      <div class="space-y-5">
         <section class="card p-5">
           <h2 class="font-bold text-ink-900 mb-3"><?= e(t('الشهور السابقة')) ?></h2>
           <?php if (!$history): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد سجل بعد.')) ?></p><?php endif; ?>

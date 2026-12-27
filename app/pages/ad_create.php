@@ -382,7 +382,6 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           </div>
           <?php $refB = (float)($_SESSION['ads_budget_ref_' . (int)ws('id')][$cur] ?? 0); $dayB = $f['budget_type'] === 'daily' ? $f['budget'] : ($days ? $f['budget'] / $days : 0);
           if ($refB > 0 && $dayB >= $refB * 3): ?><p class="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl p-3" role="alert"><?= e(t('انتبه: الصرف اليومي هنا %s ضعف المعتاد في حملاتك (%s). تأكد من عدد الأصفار.', round($dayB / $refB, 1), ads_money($refB, $cur))) ?></p><?php endif; ?>
-          </div>
           <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
             <div><dt class="text-ink-500"><?= e(t('اسم الحملة')) ?></dt><dd class="font-medium text-ink-900"><?= e($f['name']) ?></dd></div>
             <div><dt class="text-ink-500"><?= e(t('حساب الإعلانات')) ?></dt><dd class="font-medium text-ink-900"><?= e($tgt ? (($tgt['acc']['name'] ?? '') . ' (' . $tgt['acc']['id'] . ')') : $payload['adAccountId']) ?></dd></div>
@@ -458,7 +457,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
             </div>
             <div data-mode="boost" class="space-y-3">
               <div>
-                <label class="label" for="adcPost"><?= e(t('اختار منشور اتنشر من هنا')) ?></label>
+                <label class="label" for="adcPost"><?= e(t('اختر من منشوراتك السابقة')) ?></label>
                 <select name="post" class="input" id="adcPost">
                   <option value=""><?= e($posts ? t('- اختار -') : t('مفيش منشورات منشورة على فيسبوك/انستجرام')) ?></option>
                   <?php foreach ($posts as $p): ?>
