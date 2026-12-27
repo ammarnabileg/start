@@ -53,5 +53,9 @@
   form.addEventListener('input', function () { dirty = true; });
   form.addEventListener('submit', function (e) { if (sending) { e.preventDefault(); return; } if (!Object.keys(set).length) { e.preventDefault(); fail(T.need); err.scrollIntoView({ block: 'center' }); return; } sending = true; var b = $('qs-save'); b.disabled = true; b.textContent = T.save; });
   window.addEventListener('beforeunload', function (e) { if (dirty && !sending) { e.preventDefault(); e.returnValue = ''; } });
-  paint(); grid.parentNode.scrollLeft = 0; // الشبكة تبدأ من أول ساعة حتى في الواجهة العربية
+  var ac = form.elements.active, dn = $('qs-defoff'); if (ac && dn) { var tg = function () { dn.hidden = ac.checked; }; ac.addEventListener('change', tg); tg(); }
+  paint();
+  // الجوال: الشبكة أعرض من الشاشة، فتبدأ من ساعات العمل أو أول موعد قبلها لا من منتصف الليل
+  var h0 = Object.keys(set).reduce(function (m, k) { return Math.min(m, +k.split('|')[1].split(':')[0]); }, 8), c0 = grid.querySelector('.qs-c[data-h="' + h0 + '"]'), nm0 = grid.querySelector('.qs-c');
+  grid.parentNode.scrollLeft = c0 && nm0 ? c0.offsetLeft - nm0.offsetLeft : 0;
 })();

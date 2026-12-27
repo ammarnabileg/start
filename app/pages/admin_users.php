@@ -136,7 +136,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
     <header class="ui-head"><div><h1><?= e(t('المستخدمين')) ?></h1><p><?= e(t('حسابات المنصة وصلاحياتها. كل إجراء هنا يُحفظ في سجل النشاط.')) ?></p></div>
       <div><button type="button" class="btn-primary" data-dlg="du-new"><?= ui_icon('plus', 'w-4 h-4') ?> <?= e(t('مستخدم جديد')) ?></button></div></header>
     <nav class="ui-tabs mb-4" aria-label="<?= e(t('تصفية المستخدمين')) ?>">
-      <?php foreach ($filters as $k => $l): ?><a class="<?= $f === $k ? 'on' : '' ?>" <?= $f === $k ? 'aria-current="page"' : '' ?> href="<?= e(url('admin_users', array_filter(['f' => $k, 'q' => $q]))) ?>"><?= e($l) ?> <bdi class="text-ink-400"><?= $counts[$k] ?></bdi></a><?php endforeach; ?>
+      <?php foreach ($filters as $k => $l): ?><a class="<?= $f === $k ? 'on' : '' ?>" <?= $f === $k ? 'aria-current="page"' : '' ?> href="<?= e(url('admin_users', array_filter(['f' => $k, 'q' => $q]))) ?>"><?= e($l) ?> <bdi class="text-ink-500"><?= $counts[$k] ?></bdi></a><?php endforeach; ?>
     </nav>
     <form method="get" class="flex gap-2 mb-4" role="search">
       <input type="hidden" name="p" value="admin_users"><?php if ($f): ?><input type="hidden" name="f" value="<?= e($f) ?>"><?php endif; ?>
@@ -146,7 +146,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
     <?php if ($q !== ''): ?><p class="text-sm text-ink-500 mb-3" role="status"><?= e(t('عدد النتائج: %s', $total)) ?> · <a class="text-brand-700 underline" href="<?= e(url('admin_users', array_filter(['f' => $f]))) ?>"><?= e(t('مسح البحث')) ?></a></p><?php endif; ?>
     <?php if (!$list): echo '<div class="card">' . ui_empty(t('لا توجد حسابات مطابقة'), $q !== '' ? t('جرّب اسمًا آخر أو امسح البحث.') : '', 'users') . '</div>'; else: ?>
     <div class="card">
-      <table class="w-full text-sm adm-tbl">
+      <table class="w-full text-sm adm-tbl" data-no-search>
         <caption class="sr-only"><?= e(t('المستخدمين')) ?></caption>
         <thead class="text-ink-500 text-xs border-b border-ink-200"><tr>
           <?php foreach ([t('المستخدم'), t('الشركات'), t('آخر دخول'), t('الحالة')] as $h): ?><th scope="col" class="text-start font-medium px-4 py-3"><?= e($h) ?></th><?php endforeach; ?>
@@ -158,7 +158,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
             <td class="px-4 py-3"><div class="flex items-center gap-3"><?= avatar(null, $u['name'], 'w-9 h-9') ?><div class="min-w-0">
               <div class="font-medium text-ink-900"><?= e($u['name']) ?><?= $self ? ' <span class="text-xs text-ink-500">' . e(t('(أنت)')) . '</span>' : '' ?><?php if ($adm): ?> <span class="badge"><?= e(t('مدير منصة')) ?></span><?php endif; ?></div>
               <div class="text-xs text-ink-500 break-all"><bdi dir="ltr"><?= e($u['email']) ?></bdi></div></div></div></td>
-            <td class="px-4 py-3 text-ink-700 text-xs" data-l="<?= e(t('الشركات')) ?>"><?php $wl = $wsOf[(int)$u['id']] ?? []; echo $wl ? implode('، ', array_map(function ($w) { return '<a class="hover:underline" href="' . e(url('admin_workspaces', ['tab' => 'all', 'q' => ws_request_no($w)])) . '">' . e($w['name']) . '</a>' . ($w['role'] === 'owner' ? ' <span class="text-ink-500">(' . e(t('مالك')) . ')</span>' : ''); }, array_slice($wl, 0, 5))) . (count($wl) > 5 ? ' +' . (count($wl) - 5) : '') : e(t('بلا شركة')); ?></td>
+            <td class="px-4 py-3 text-ink-700 text-xs" data-l="<?= e(t('الشركات')) ?>"><?php $wl = $wsOf[(int)$u['id']] ?? []; echo $wl ? implode(is_rtl() ? '، ' : ', ', array_map(function ($w) { return '<a class="hover:underline" href="' . e(url('admin_workspaces', ['tab' => 'all', 'q' => ws_request_no($w)])) . '">' . e($w['name']) . '</a>' . ($w['role'] === 'owner' ? ' <span class="text-ink-500">(' . e(t('مالك')) . ')</span>' : ''); }, array_slice($wl, 0, 5))) . (count($wl) > 5 ? ' +' . (count($wl) - 5) : '') : e(t('بلا شركة')); ?></td>
             <td class="px-4 py-3 text-ink-500 text-xs" data-l="<?= e(t('آخر دخول')) ?>"><?= e($u['last_login_at'] ? adm_time((string)$u['last_login_at']) : t('لم يدخل بعد')) ?></td>
             <td class="px-4 py-3" data-l="<?= e(t('الحالة')) ?>"><span class="ds-status <?= $susp ? 'ds-status--danger' : 'ds-status--ok' ?>"><?= e($susp ? t('موقوف') : t('نشط')) ?></span></td>
             <td class="px-4 py-3"><?php if (!$self): ?><div class="flex items-center justify-end gap-2">
@@ -183,8 +183,8 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
     $np = 'name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password" dir="ltr"';
     $opts = '<option value="0">' . e(t('بلا شركة')) . '</option>'; foreach ($workspaces as $w) $opts .= '<option value="' . (int)$w['id'] . '">' . e($w['name']) . '</option>';
     echo adm_dialog('du-new', t('مستخدم جديد'), 'create', $in('un-n', t('الاسم'), 'name="name" required maxlength="120" autocomplete="off"') . $in('un-e', t('البريد الإلكتروني'), 'name="email" type="email" required maxlength="190" autocomplete="off" dir="ltr"') . $in('un-p', t('كلمة المرور (8 أحرف على الأقل)'), $np)
-        . '<label class="block" for="un-w"><span class="label">' . e(t('إضافته إلى شركة (اختياري)')) . '</span><select id="un-w" name="workspace" class="input">' . $opts . '</select></label>'
-        . '<label class="block" for="un-r"><span class="label">' . e(t('دوره في الشركة')) . '</span><select id="un-r" name="ws_role" class="input"><option value="editor">' . e(t('محرر')) . '</option><option value="owner">' . e(t('مالك الشركة')) . '</option></select></label>'
+        . '<label class="block" for="un-w"><span class="label">' . e(t('إضافته إلى شركة (اختياري)')) . '</span><select id="un-w" name="workspace" class="input" onchange="document.getElementById(\'un-r\').disabled = this.value === \'0\'">' . $opts . '</select></label>'
+        . '<label class="block" for="un-r"><span class="label">' . e(t('دوره في الشركة')) . '</span><select id="un-r" name="ws_role" class="input" disabled title="' . e(t('اختر الشركة أولًا')) . '"><option value="editor">' . e(t('محرر')) . '</option><option value="owner">' . e(t('مالك الشركة')) . '</option></select></label>'
         . '<details><summary class="text-sm cursor-pointer text-ink-700">' . e(t('منحه صلاحية إدارة المنصة كلها')) . '</summary><div class="space-y-3 pt-3"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="admin" value="1"> ' . e(t('مدير منصة')) . '</label>' . str_replace(' required', '', admin_password_field('un-a')) . '</div></details>', t('إنشاء الحساب'));
     echo adm_dialog('du-imp', t('الدخول بحساب'), 'impersonate', $in('ui-r', t('سبب الدخول'), 'name="reason" required maxlength="200"'), t('دخول'), false, t('سترى المنصة كما يراها هذا المستخدم. يُحفظ دخولك وسببه في سجل النشاط.'));
     echo adm_dialog('du-pass', t('كلمة مرور جديدة لحساب'), 'password', $in('up-p', t('كلمة المرور الجديدة'), $np) . admin_password_field('up-a'), t('حفظ كلمة المرور'), false, t('سيخرج الحساب من كل الأجهزة، ويصل إلى صاحبه بريد يخبره بالتغيير.'));

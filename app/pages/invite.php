@@ -13,17 +13,28 @@ if (!$inv) {
     unset($_SESSION['invite_token']);
     auth_page(t('لينك الدعوة'), function () {
         echo '<div class="auth-alert auth-alert--warn" role="alert">' . ui_icon('alert', 'auth-alert-i') . t('<p class="text-center text-sm text-slate-600">اللينك ده منتهي أو اتلغى. اطلب لينك جديد من صاحب الشركة.</p>') . '</div>';
-        echo '<a href="' . e(url('dashboard')) . '" class="btn-ghost">' . e(t('للصفحة الرئيسية')) . '</a>';
+        echo '<a href="' . e(url(current_user() ? 'dashboard' : 'login')) . '" class="btn-ghost">' . e(current_user() ? t('للصفحة الرئيسية') : t('تسجيل الدخول')) . '</a>';
     });
 }
 
 $me = current_user();
+// رابط عام اكتمل عدده: يُقال قبل إنشاء حساب بلا فائدة، لا بعد الضغط على القبول
+if (empty($inv['email']) && $inv['max_uses'] !== null && (int)$inv['uses'] >= (int)$inv['max_uses']) {
+    $in = false; if ($me) { $st = $pdo->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $st->execute([$inv['workspace_id'], $me['id']]); $in = (bool)$st->fetchColumn(); }
+    if (!$in) {
+        unset($_SESSION['invite_token']);
+        auth_page(t('لينك الدعوة'), function () use ($me) {
+            echo '<div class="auth-alert auth-alert--warn" role="alert">' . ui_icon('alert', 'auth-alert-i') . '<p>' . e(t('اكتمل عدد المنضمين بهذا الرابط. اطلب رابطًا جديدًا.')) . '</p></div>';
+            echo '<a href="' . e(url($me ? 'dashboard' : 'login')) . '" class="btn-ghost">' . e($me ? t('للصفحة الرئيسية') : t('تسجيل الدخول')) . '</a>';
+        });
+    }
+}
 if (!$me) {
     // نفتكر اللينك لحد ما يسجل دخول أو يعمل حساب
     $_SESSION['invite_token'] = $token;
     auth_page(t('دعوة'), function () use ($inv) {
         ?>
-        <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b></p>
+        <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'], (int)$inv['workspace_id'])) ?></p>
         <a href="<?= e(url('register')) ?>" class="btn-primary"><?= e(t('اعمل حساب')) ?></a>
         <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('عندي حساب، سجل دخول')) ?></a>
         <?php
@@ -89,7 +100,7 @@ if ($status === 'active') {
 
 auth_page(t('دعوة'), function () use ($inv, $token) {
     ?>
-    <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'])) ?></p>
+    <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'], (int)$inv['workspace_id'])) ?></p>
     <form method="post">
       <?= csrf_field() ?><input type="hidden" name="t" value="<?= e($token) ?>">
       <button name="answer" value="accept" class="btn-primary"><?= e(t('موافق، انضم')) ?></button>

@@ -188,9 +188,10 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
     $byPlat = []; $badList = [];
     foreach ($accounts as $a) { $p0 = (string)($a['platform'] ?? ''); $byPlat[$p0] = ($byPlat[$p0] ?? 0) + 1; if (acc_is_bad($a)) $badList[] = $a; }
     $bad = count($badList);
-    $reForm = function (array $a) use ($multi, $connectable, $manage) { $pl = (string)($a['platform'] ?? ''); if (!$manage) return; if (!in_array($pl, $connectable, true)) return; ?>
-      <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($pl) ?>"><?php if ($multi && !empty($a['_connectionId'])): ?><input type="hidden" name="conn" value="<?= (int)$a['_connectionId'] ?>"><?php endif; ?>
-        <button class="btn-primary" aria-label="<?= e(t('إعادة ربط %s', acc_name($a))) ?>"><?= e(t('إعادة ربط')) ?></button></form><?php };
+    $reForm = function (array $a) use ($multi, $connectable, $manage) { $pl = (string)($a['platform'] ?? ''); if (!$manage) return; if (!in_array($pl, $connectable, true)) return; $it = connect_item($pl); $shop = ($it['field'] ?? '') === 'shop'; $key = ($it['mode'] ?? '') === 'apikey'; ?>
+      <form method="post" data-no-ajax<?= $shop || $key ? ' class="w-full flex gap-2"' : '' ?>><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($pl) ?>"><?php if ($multi && !empty($a['_connectionId'])): ?><input type="hidden" name="conn" value="<?= (int)$a['_connectionId'] ?>"><?php endif; ?>
+        <?php if ($shop): ?><input name="shop" class="input !mt-0 flex-1 min-w-0" dir="ltr" placeholder="mystore.myshopify.com" required maxlength="120" aria-label="<?= e(t('عنوان متجر Shopify')) ?>"><?php elseif ($key): ?><input name="api_key" type="password" class="input !mt-0 flex-1 min-w-0" dir="ltr" placeholder="API Key" required maxlength="400" autocomplete="off" aria-label="API Key"><?php endif; ?>
+        <button class="btn-primary shrink-0" aria-label="<?= e(t('إعادة ربط %s', acc_name($a))) ?>"><?= e(t('إعادة ربط')) ?></button></form><?php };
     $head(); ?>
     <?php if ($accounts): ?>
     <div class="ui-kpis" id="accKpi" role="group" aria-label="<?= e(t('تصفية حسب الحالة')) ?>" style="grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -204,6 +205,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
       <section class="rounded-2xl border border-red-200 bg-red-50 p-4 mb-5" aria-labelledby="accBadH">
         <h2 id="accBadH" class="font-bold text-red-800"><?= e(t('حسابات متوقفة: %s. لا يعمل عليها النشر ولا الرسائل.', $bad)) ?></h2>
         <p class="text-sm text-red-700 mt-1"><?= e(t('يحدث هذا عند تغيير كلمة المرور أو انتهاء الصلاحية. إعادة الربط لا تحذف شيئًا.')) ?><?= $manage ? '' : ' ' . e(t('اطلب إعادة ربطها ممن يدير الحسابات في شركتك.')) ?></p>
+        <?php if ($bad < count($accounts)): ?><button type="button" class="btn-ghost mt-3" data-badgo><?= e(t('اعرض المتوقفة فقط')) ?></button><?php endif; ?>
       </section>
     <?php endif; ?>
     <?php $missing = array_values(array_filter(['facebook', 'instagram', 'whatsapp', 'tiktok', 'googlebusiness', 'youtube', 'linkedin'], function ($p) use ($byPlat) { return empty($byPlat[$p]); }));
@@ -254,7 +256,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
               <?php if (isset($a['followersCount'])): ?><span class="badge"><?= e(t('المتابعون: %s', number_format((int)$a['followersCount']))) ?></span><?php endif; ?>
               <?php if ($multi && !empty($a['_connection'])): ?><span class="badge"><?= e($a['_connection']) ?></span><?php endif; ?>
             </div><?php endif; ?>
-            <?php if (!$b && $pl === 'linkedin'): ?><details class="mt-3 text-xs text-ink-600"><summary class="cursor-pointer font-semibold"><?= e(t('حدود لينكدإن')) ?></summary><p class="mt-1 leading-5"><?= e(t('لا يسمح لينكدإن لأي تطبيق خارجي بقراءة الرسائل الخاصة. وتصل التعليقات لصفحات الشركات فقط لا للحسابات الشخصية، وقد تتأخر 10 إلى 15 دقيقة.')) ?></p></details><?php endif; ?>
+            <?php if (!$b && $pl === 'linkedin'): ?><details class="mt-3 text-xs text-ink-600"><summary class="adx-sum"><?= e(t('حدود لينكدإن')) ?></summary><p class="mt-1 leading-5"><?= e(t('لا يسمح لينكدإن لأي تطبيق خارجي بقراءة الرسائل الخاصة. وتصل التعليقات لصفحات الشركات فقط لا للحسابات الشخصية، وقد تتأخر 10 إلى 15 دقيقة.')) ?></p></details><?php endif; ?>
             <div class="flex flex-wrap items-center gap-2 mt-auto pt-4">
               <?php if ($b): $reForm($a); else: ?>
               <?php if (in_array($pl, $social, true) && can('posts.create')): ?><a class="btn-ghost" href="<?= e(url('compose', ['dup_text' => '', 'dup_acc' => $aid])) ?>"><?= e(t('نشر')) ?></a><?php endif; ?>
@@ -296,7 +298,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
                 <?php if ($multi): ?><input type="hidden" name="conn" class="connField" value="<?= (int)$z->connectionIds()[0] ?>"><?php endif; ?>
                 <?php if ($needsInput): ?>
                   <details class="rounded-xl border border-ink-200">
-                    <summary class="flex flex-col items-center gap-2 py-4 text-sm text-ink-700 cursor-pointer list-none"><?= platform_icon($p, 'w-8 h-8') ?><span><?= e(platform_label($p)) ?></span></summary>
+                    <summary class="flex flex-col items-center gap-2 py-4 text-sm text-ink-700 cursor-pointer list-none"><?= platform_icon($p, 'w-8 h-8') ?><span><?= e(platform_label($p)) ?></span><?php if ($have): ?><span class="text-xs text-lime-700"><?= e(t('المربوط: %s', $have)) ?></span><?php endif; ?></summary>
                     <div class="px-3 pb-3 space-y-2">
                       <?php if (($it['field'] ?? '') === 'shop'): ?><input name="shop" class="input !mt-0" dir="ltr" placeholder="mystore.myshopify.com" required maxlength="120" aria-label="<?= e(t('عنوان متجر Shopify')) ?>">
                       <?php else: ?><input name="api_key" type="password" class="input !mt-0" dir="ltr" placeholder="API Key" required maxlength="400" autocomplete="off" aria-label="API Key"><?php endif; ?>
@@ -322,9 +324,14 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
     (function () {
       var $ = function (i) { return document.getElementById(i); }, all = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
       var q = $('accSearch'), st = '', pf = '';
+      function nz(s) { return String(s).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim(); } // «احمد» تجد «أحمد»
+      // نماذج الربط تنتقل إلى صفحة المنصة: ضغطة ثانية أثناء الانتظار تفتح طلبًا ثانيًا
+      document.addEventListener('submit', function (e) { var f = e.target; if (e.defaultPrevented || !f.matches('form[data-no-ajax]')) return; if (f.dataset.busy) { e.preventDefault(); return; } f.dataset.busy = '1'; var b = f.querySelector('button:not([type=button])'); if (b) { b.setAttribute('aria-busy', 'true'); b.style.opacity = '.6'; } });
+      window.addEventListener('pageshow', function () { all('form[data-busy]').forEach(function (f) { delete f.dataset.busy; var b = f.querySelector('[aria-busy]'); if (b) { b.removeAttribute('aria-busy'); b.style.opacity = ''; } }); });
+      var bg = document.querySelector('[data-badgo]'); if (bg) bg.addEventListener('click', function () { var k = document.querySelector('#accKpi [data-st=bad]'); k.click(); var c = document.querySelector('.acc-card:not(.hidden) .btn-primary'); if (c) { c.focus({ preventScroll: true }); $('accGrid').scrollIntoView({ block: 'nearest' }); } });
       function apply() {
-        var term = q ? q.value.trim().toLowerCase() : '', shown = 0, cards = all('.acc-card');
-        cards.forEach(function (c) { var ok = (!term || c.dataset.name.indexOf(term) > -1) && (!st || c.dataset.st === st) && (!pf || c.dataset.pf === pf); c.classList.toggle('hidden', !ok); if (ok) shown++; });
+        var term = q ? nz(q.value) : '', shown = 0, cards = all('.acc-card');
+        cards.forEach(function (c) { var ok = (!term || nz(c.dataset.name).indexOf(term) > -1) && (!st || c.dataset.st === st) && (!pf || c.dataset.pf === pf); c.classList.toggle('hidden', !ok); if (ok) shown++; });
         $('accNone').hidden = shown > 0 || !cards.length;
       }
       function press(list, b) { list.forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); }
@@ -337,8 +344,8 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
       var dl = $('addAcc'); if (!dl) return;
       var cq = $('connQ'), tabs = all('#connTabs [role=tab]'), cur = tabs[0];
       function show() {
-        var s = cq.value.trim().toLowerCase(), n = 0; $('connTabs').style.display = s ? 'none' : '';
-        all('.conn-panel').forEach(function (p) { var any = false; all('.conn-it', p).forEach(function (f) { var ok = !s || f.dataset.q.indexOf(s) > -1; f.classList.toggle('hidden', !ok); if (ok) { any = true; n++; } }); p.classList.toggle('hidden', s ? !any : p.id !== cur.getAttribute('aria-controls')); });
+        var s = nz(cq.value), n = 0; $('connTabs').style.display = s ? 'none' : '';
+        all('.conn-panel').forEach(function (p) { var any = false; all('.conn-it', p).forEach(function (f) { var ok = !s || nz(f.dataset.q).indexOf(s) > -1; f.classList.toggle('hidden', !ok); if (ok) { any = true; n++; } }); p.classList.toggle('hidden', s ? !any : p.id !== cur.getAttribute('aria-controls')); });
         $('connNone').hidden = n > 0;
       }
       function pick(b, focus) { cur = b; tabs.forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); x.tabIndex = x === b ? 0 : -1; }); show(); if (focus) b.focus(); }

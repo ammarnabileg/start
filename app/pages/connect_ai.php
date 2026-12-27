@@ -57,7 +57,7 @@ $tokens = mcp_tokens_list($wid);
 $mcpUrl = base_url() . '/index.php?p=mcp';
 
 render(t('المساعد الخارجي'), 'connect_ai', function () use ($tokens, $mcpUrl, $newToken, $recent, $SC, $maxScope, $myId, $isOwner, $imp) {
-    $when = function ($d) { return $d ? fmt_date($d . 'Z', 'Y-m-d H:i') : ''; };
+    $when = function ($d) { return $d ? "\u{2068}" . fmt_date($d . 'Z', 'd/m/Y h:i A') . "\u{2069}" : ''; };
     $step = function (int $n, string $title) { return '<div class="flex items-center gap-2 mb-3"><span class="w-7 h-7 rounded-full bg-brand-600 text-[#fff] grid place-items-center text-sm font-bold shrink-0">' . $n . '</span><b class="text-ink-900">' . e($title) . '</b></div>'; };
     ?>
     <?php $lastU = ''; foreach ($tokens as $tk0) if ($tk0['last_used_at'] && $tk0['last_used_at'] > $lastU) $lastU = (string)$tk0['last_used_at']; ?>
@@ -66,7 +66,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       <div><h1><?= e(t('المساعد الخارجي')) ?></h1><p><?= e(t('اربط ChatGPT أو Claude أو أي تطبيق يدعم MCP، فيقرأ حساباتك ومنشوراتك ويبدأ خطط المحتوى من داخل المحادثة.')) ?></p>
         <p role="status"><?= e($tokens ? ($lastU ? t('آخر استخدام: %s', $when($lastU)) : t('أُنشئ رمز ولم يُستخدم بعد.')) : t('غير مربوط بعد')) ?></p></div>
     </div>
-    <ol class="cax-prog mb-4" aria-label="<?= e(t('خطوات الربط')) ?>"><?php foreach ([1 => [t('إنشاء رمز'), $st1], [t('ربط التطبيق'), $st2], [t('أول عملية'), $st3]] as $i => [$l, $ok]): ?><li class="<?= $ok ? 'ok' : ($cur0 === $i ? 'cur' : '') ?>" <?= $cur0 === $i ? 'aria-current="step"' : '' ?>><i aria-hidden="true"><?= $ok ? '✓' : $i ?></i><?= e($l) ?><?php if ($ok): ?><span class="sr-only"> (<?= e(t('تم')) ?>)</span><?php endif; ?></li><?php endforeach; ?></ol>
+    <ol class="cax-prog adx-prog mb-4" aria-label="<?= e(t('خطوات الربط')) ?>"><?php foreach ([1 => [t('إنشاء رمز'), $st1], [t('ربط التطبيق'), $st2], [t('أول عملية'), $st3]] as $i => [$l, $ok]): ?><li class="<?= $ok ? 'ok' : ($cur0 === $i ? 'cur' : '') ?>" <?= $cur0 === $i ? 'aria-current="step"' : '' ?>><i aria-hidden="true"><?= $ok ? '✓' : $i ?></i><?= e($l) ?><?php if ($ok): ?><span class="sr-only"> (<?= e(t('تم')) ?>)</span><?php endif; ?></li><?php endforeach; ?></ol>
     <div class="cax-grid"><div class="cax-steps">
 
     <div class="space-y-4">
@@ -101,7 +101,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <p class="text-xs text-ink-500 mb-3"><?= e(t('القاعدة واحدة في كل التطبيقات: الصق الرابط أعلاه، وأضِف ترويسة مصادقة: Authorization بقيمة «Bearer» ثم مسافة ثم الرمز. التطبيقات التي تدعم MCP عبر رابط (Streamable HTTP):')) ?></p>
         <?php $APPS = [
             ['ChatGPT', t('الإعدادات ← Connectors ← Add custom MCP server. ChatGPT يوفّر «OAuth or no authentication» فقط (لا توجد خانة Bearer)، فضع الرمز في الرابط: في خانة Server URL الصق الرابط أعلاه وأضِف في آخره «&token=الرمز»، واترك Authentication على «No authentication». هذا الرابط سرّي مثل كلمة المرور، فلا تشاركه، ويكفي له رمز «قراءة فقط» إن لم تحتج إلى أكثر.')],
-            ['Claude', t('الإعدادات ← Connectors ← Add custom connector، الصق الرابط، والرمز بصيغة Bearer.')],
+            ['Claude', t('الإعدادات ← Connectors ← Add custom connector، ثم الصق الرابط الذي في الأسفل: ينتهي بالرمز، فهو سرّي مثل كلمة المرور. إن ظهرت لك خانة للترويسات فالصق الرابط الأصلي، وضع الرمز فيها بصيغة Bearer.')],
             [t('Claude Code (الطرفية)'), t('نفّذ: claude mcp add --transport http watad «الرابط» --header "Authorization: Bearer «الرمز»".')],
             ['Cursor', t('Settings ← MCP ← Add new server، النوع HTTP، الصق الرابط وأضِف ترويسة Authorization: Bearer «الرمز».')],
             ['Windsurf', t('Settings ← Cascade ← MCP Servers ← أضف خادمًا بالرابط وترويسة Authorization: Bearer «الرمز».')],
@@ -111,8 +111,10 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
             ['Raycast', t('Settings ← AI ← Model Context Protocol ← أضف خادمًا بالرابط والرمز (Bearer).')],
             ['n8n', t('عقدة MCP Client ← نوع الاتصال Streamable HTTP ← ضع الرابط وترويسة Authorization: Bearer «الرمز».')],
           ]; ?>
-        <div class="cax-apps" id="cax-apps" role="tablist" aria-label="<?= e(t('اختر تطبيقك')) ?>"><?php foreach ($APPS as $i => $row): ?><button type="button" role="tab" id="cax-t<?= $i ?>" aria-controls="cax-p<?= $i ?>" aria-selected="<?= $i ? 'false' : 'true' ?>" tabindex="<?= $i ? '-1' : '0' ?>" class="<?= $i ? '' : 'on' ?>" data-a="<?= $i ?>"><span aria-hidden="true"><?= e(mb_strtoupper(mb_substr($row[0], 0, 1))) ?></span><?= e($row[0]) ?></button><?php endforeach; ?></div>
-        <?php $TK = $newToken ?: 'YOUR_TOKEN'; $SNIP = [0 => $mcpUrl . '&token=' . $TK, 2 => 'claude mcp add --transport http watad "' . $mcpUrl . '" --header "Authorization: Bearer ' . $TK . '"',
+        <div class="cax-apps adx-apps" id="cax-apps" role="tablist" aria-label="<?= e(t('اختر تطبيقك')) ?>"><?php foreach ($APPS as $i => $row): ?><button type="button" role="tab" id="cax-t<?= $i ?>" aria-controls="cax-p<?= $i ?>" aria-selected="<?= $i ? 'false' : 'true' ?>" tabindex="<?= $i ? '-1' : '0' ?>" class="<?= $i ? '' : 'on' ?>" data-a="<?= $i ?>"><span aria-hidden="true"><?= e(mb_strtoupper(mb_substr($row[0], 0, 1))) ?></span><?= e($row[0]) ?></button><?php endforeach; ?></div>
+        <?php $TK = $newToken ?: 'YOUR_TOKEN'; $HD = ['Authorization' => 'Bearer ' . $TK]; $js = function (array $a) { return json_encode($a, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES); }; // لكل تطبيق صيغته: المفاتيح تختلف بينها
+          $SNIP = [0 => $mcpUrl . '&token=' . $TK, 1 => $mcpUrl . '&token=' . $TK, 4 => $js(['mcpServers' => ['watad' => ['serverUrl' => $mcpUrl, 'headers' => $HD]]]), 5 => $js(['servers' => ['watad' => ['type' => 'http', 'url' => $mcpUrl, 'headers' => $HD]]]),
+          6 => $js(['mcpServers' => ['watad' => ['type' => 'streamableHttp', 'url' => $mcpUrl, 'headers' => $HD]]]), 9 => $mcpUrl . "\nAuthorization: Bearer " . $TK, 2 => 'claude mcp add --transport http watad "' . $mcpUrl . '" --header "Authorization: Bearer ' . $TK . '"',
           7 => json_encode(['context_servers' => ['watad' => ['source' => 'custom', 'url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)];
           $SNIPD = json_encode(['mcpServers' => ['watad' => ['url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES); ?>
         <?php foreach ($APPS as $i => $row): $sn = $SNIP[$i] ?? $SNIPD; ?><div class="cax-how" role="tabpanel" id="cax-p<?= $i ?>" aria-labelledby="cax-t<?= $i ?>" data-ah="<?= $i ?>" <?= $i ? 'hidden' : '' ?>><p dir="auto"><?= e($row[1]) ?></p>
@@ -142,20 +144,20 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <?php $nMine = count(array_filter($tokens, function ($x) use ($myId) { return (int)$x['user_id'] === $myId; })); if (!$imp && ($isOwner ? $tokens : $nMine)): ?><form method="post" data-no-ajax data-confirm="<?= e($isOwner ? t('حذف كل رموز الشركة (%s)؟ يتوقف كل تطبيق مربوط بها فورًا، ومنها رموز بقية الأعضاء، ولا يمكن التراجع.', count($tokens)) : t('حذف كل رموزك (%s)؟ يتوقف كل تطبيق مربوط بها فورًا، ولا يمكن التراجع.', $nMine)) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_all"><button class="btn-ghost text-red-700"><?= e($isOwner ? t('حذف كل الرموز') : t('حذف رموزي')) ?></button></form><?php endif; ?>
       </div>
       <?php if (!$tokens): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد رموز بعد.')) ?></p><?php else: ?>
-      <?php $scopeLbl = $SC; ?>
+      <?php $scopeLbl = $SC; $sameN = array_count_values(array_map('strval', array_column($tokens, 'name'))); ?>
       <div class="divide-y divide-ink-100">
         <?php foreach ($tokens as $tk): $sid = (int)$tk['id']; $cur = isset($scopeLbl[$tk['scopes']]) ? $tk['scopes'] : 'read'; $mine = (int)$tk['user_id'] === $myId;
           $role0 = (int)$tk['user_id'] ? mcp_user_role((int)ws('id'), (int)$tk['user_id']) : 'owner'; $eff = $role0 === null ? null : mcp_cap_scope((int)ws('id'), $role0, $cur); $canT = !$imp && ($mine || $isOwner); ?>
         <div class="cax-tk">
           <span class="cax-tki <?= $tk['last_used_at'] ? 'on' : '' ?>"><?= ui_icon('key', 'w-4 h-4') ?></span>
           <div class="flex-1 min-w-0"><b class="block truncate text-ink-900"><?= e($tk['name']) ?></b>
-            <span class="text-xs text-ink-500"><span class="cax-scb s-<?= e($cur) ?>"><?= e($scopeLbl[$cur]) ?></span> <?= e($mine ? t('رمزك') : ($tk['user_name'] ?: t('عضو سابق'))) ?> · <?= e($tk['last_used_at'] ? t('آخر استخدام %s', $when($tk['last_used_at'])) : t('لم يُستخدم')) ?></span>
+            <span class="text-xs text-ink-500"><span class="cax-scb s-<?= e($cur) ?>"><?= e($scopeLbl[$cur]) ?></span> <?= e($mine ? t('رمزك') : ($tk['user_name'] ?: t('عضو سابق'))) ?> · <?= e($tk['last_used_at'] ? t('آخر استخدام %s', $when($tk['last_used_at'])) : t('لم يُستخدم')) ?><?php if (($sameN[$tk['name']] ?? 0) > 1): // رمزان بالاسم نفسه: التاريخ يميّزهما ?> · <?= e(t('أُنشئ')) ?> <bdi><?= e($when($tk['created_at'] ?? '')) ?></bdi><?php endif; ?></span>
             <?php if ($eff === null): ?><span class="block text-xs text-red-700"><?= e(t('لا يعمل: صاحبه لم يعد عضوًا في الشركة.')) ?></span><?php elseif ($eff !== $cur): ?><span class="block text-xs text-amber-700"><?= e(t('يعمل الآن بصلاحية «%s» فقط، بحسب دور صاحبه.', $SC[$eff])) ?></span><?php endif; ?></div>
           <?php if ($canT): ?><button type="button" class="btn-ghost" data-dlg="tkd-<?= $sid ?>" aria-label="<?= e(t('إدارة الرمز %s', $tk['name'])) ?>"><?= e(t('إدارة')) ?></button><?php endif; ?>
         </div>
         <?php if ($canT): ?><dialog id="tkd-<?= $sid ?>" class="wsx-dlg" aria-labelledby="tkh-<?= $sid ?>">
           <div class="flex items-center gap-2 px-5 py-3.5 border-b border-ink-100"><b class="flex-1 truncate" id="tkh-<?= $sid ?>"><?= e($tk['name']) ?></b>
-            <button type="button" class="text-ink-400 hover:text-ink-700 w-8 h-8 rounded-lg grid place-items-center text-xl leading-none" data-x aria-label="<?= e(t('إغلاق')) ?>">×</button></div>
+            <button type="button" class="text-ink-600 hover:text-ink-900 w-10 h-10 rounded-lg grid place-items-center text-xl leading-none" data-x aria-label="<?= e(t('إغلاق')) ?>">×</button></div>
           <div class="p-5 space-y-4 text-sm">
             <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
               <dt class="text-ink-500"><?= e(t('الصلاحية الحالية')) ?></dt><dd class="text-ink-800"><?= e($scopeLbl[$cur]) ?></dd>

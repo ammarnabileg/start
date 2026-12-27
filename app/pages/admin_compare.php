@@ -46,7 +46,8 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
       <div><button type="button" class="btn-ghost" id="cm-re"<?= $on ? '' : ' hidden' ?>><?= ui_icon('refresh', 'w-4 h-4') ?> <?= e(t('تحديث الأرقام')) ?></button></div></header>
     <?php if (!$rows) { echo '<div class="card">' . ui_empty(t('لا توجد شركات نشطة للمقارنة'), t('اعتمد شركة من صفحة الشركات، ثم ارجع إلى هنا.'), 'building') . '</div>'; return; } ?>
     <p id="cm-st" class="text-sm text-ink-500 mb-3" role="status"><?= e(t('عدد الشركات: %s · مربوطة بخدمة النشر: %s', count($rows), $on)) ?></p>
-    <div class="card overflow-x-auto" tabindex="0" role="region" aria-label="<?= e(t('جدول المقارنة')) ?>"><table class="t-stack w-full text-sm" id="cm">
+    <label class="adx-sort"><span class="shrink-0"><?= e(t('رتّب حسب')) ?></span><select class="input" id="cm-sort"><option value="name"><?= e(t('الشركة')) ?></option><?php foreach ($cols + ['last' => t('آخر نشاط')] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></label>
+    <div class="card overflow-x-auto" tabindex="0" role="region" aria-label="<?= e(t('جدول المقارنة')) ?>"><table class="t-stack adx-cm w-full text-sm" id="cm" data-no-search>
       <thead class="text-xs text-ink-500 border-b border-ink-200"><tr><th scope="col" class="text-start py-3 px-4" aria-sort="ascending"><button type="button" data-s="name"><?= e(t('الشركة')) ?></button></th>
         <?php foreach ($cols as $k => $l): ?><th scope="col" class="text-end py-3 px-3 whitespace-nowrap"><button type="button" data-s="<?= $k ?>"><?= e($l) ?></button></th><?php endforeach; ?><th scope="col" class="text-end py-3 px-4 whitespace-nowrap"><button type="button" data-s="last"><?= e(t('آخر نشاط')) ?></button></th></tr></thead>
       <tbody class="divide-y divide-ink-100"><?php foreach ($rows as $r): ?>
@@ -77,6 +78,8 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
         document.querySelectorAll('#cm thead th').forEach(function (x) { x.removeAttribute('aria-sort'); }); th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
         [].slice.call(tb.rows).sort(function (a, c) { var x = a.dataset[k], y = c.dataset[k]; if (k === 'name') return (up ? 1 : -1) * x.localeCompare(y); if (!x) return 1; if (!y) return -1; return (up ? 1 : -1) * (x - y); }).forEach(function (r) { tb.appendChild(r); }); // بلا بيانات تبقى آخرًا دائمًا
       }; });
+      document.getElementById('cm-sort').onchange = function () { // الجوال: رؤوس الأعمدة مخفية
+        document.querySelectorAll('#cm thead th').forEach(function (x) { x.removeAttribute('aria-sort'); }); document.querySelector('#cm [data-s="' + this.value + '"]').click(); };
       all(false);
     })();
     </script>

@@ -122,13 +122,14 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
       </div>
       <?php if (!$crmList): ?><p class="text-sm text-ink-500"><?= e($canCrm ? t('لا توجد تنبيهات للعملاء.') : t('لا توجد إشعارات.')) ?></p>
       <?php else: ?><ul class="divide-y divide-ink-100">
-        <?php foreach ($crmList as $n): ?>
-          <li class="py-2.5 flex gap-3 items-start <?= (int)$n['seen'] ? 'opacity-70' : '' ?>">
+        <?php $crmTop = $canAn ? max(5, min(10, $cu)) : 30; foreach (array_values($crmList) as $ci => $n): // الأداء والقواعد تحتها: القائمة الطويلة تُطوى ?>
+          <li class="py-2.5 flex gap-3 items-start <?= (int)$n['seen'] ? 'adx-read' : '' ?>"<?= $ci >= $crmTop ? ' data-xtra hidden' : '' ?>>
             <span class="w-2 h-2 mt-2 rounded-full shrink-0 <?= (int)$n['seen'] ? 'bg-ink-200' : 'bg-brand-600' ?>"></span>
             <div class="min-w-0 flex-1"><p class="text-sm text-ink-800 break-words <?= (int)$n['seen'] ? '' : 'font-semibold' ?>"><?= e($n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body']) ?></p>
               <p class="text-xs text-ink-500 mt-0.5"><?= e(fmt_date($n['created_at'], 'd/m h:i A')) ?><?php if (!empty($n['lead_id'])): ?> · <a class="link" href="<?= e(url('prospects', ['lead' => (int)$n['lead_id']])) ?>"><?= e(($n['name'] ?? '') ?: t('فتح العميل')) ?></a><?php elseif ($n['kind'] === 'approval' && can((string)page_permission('approvals'))): ?> · <a class="link" href="<?= e(url('approvals')) ?>"><?= e(t('الموافقات')) ?></a><?php elseif ($n['kind'] === 'settings' && can('settings.manage')): ?> · <a class="link" href="<?= e(url('settings')) ?>"><?= e(t('إعدادات الشركة')) ?></a><?php endif; ?></p></div>
           </li>
         <?php endforeach; ?></ul>
+        <?php if (count($crmList) > $crmTop): ?><button type="button" class="btn-ghost text-sm mt-3" onclick="document.querySelectorAll('#notifs [data-xtra]').forEach(function (x) { x.hidden = false; }); this.remove();"><?= e(t('عرض كل التنبيهات (%s)', count($crmList))) ?></button><?php endif; ?>
         <?php if ($crmMore): ?><p class="text-xs text-ink-500 mt-3"><?= e(t('المعروض أحدث 30 إشعارًا.')) ?></p><?php endif; ?>
       <?php endif; ?>
     </div>
@@ -172,14 +173,14 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
           <?= an_empty(t('مفيش تنبيهات'), t('أول ما حاجة من القواعد تحصل هتلاقيها هنا.'), 'bell') ?>
         <?php else: $cnt = []; foreach ($alerts as $a) $cnt[$a['rule']] = ($cnt[$a['rule']] ?? 0) + 1; ?>
           <div id="al-chips" class="flex flex-wrap gap-1.5 mb-3 text-xs" role="group" aria-label="<?= e(t('تصفية التنبيهات')) ?>">
-            <button type="button" data-r="" aria-pressed="true" class="rounded-full px-3 py-1 bg-brand-600 text-white"><?= e(t('الكل')) ?> <span class="opacity-70"><?= count($alerts) ?></span></button>
-            <button type="button" data-r="unseen" aria-pressed="false" class="rounded-full px-3 py-1 bg-ink-50 text-ink-700 hover:bg-ink-100"><?= e(t('مش مقروءة')) ?></button>
-            <?php foreach ($cnt as $rk => $n): ?><button type="button" data-r="<?= e($rk) ?>" aria-pressed="false" class="rounded-full px-3 py-1 bg-ink-50 text-ink-700 hover:bg-ink-100"><?= e(rp_alert_label($rk)) ?> <span class="opacity-70"><?= $n ?></span></button><?php endforeach; ?>
+            <button type="button" data-r="" aria-pressed="true" class="rounded-full px-3 py-1.5 bg-brand-600 text-white"><?= e(t('الكل')) ?> <span><?= count($alerts) ?></span></button>
+            <button type="button" data-r="unseen" aria-pressed="false" class="rounded-full px-3 py-1.5 bg-ink-50 text-ink-700 hover:bg-ink-100"><?= e(t('مش مقروءة')) ?></button>
+            <?php foreach ($cnt as $rk => $n): ?><button type="button" data-r="<?= e($rk) ?>" aria-pressed="false" class="rounded-full px-3 py-1.5 bg-ink-50 text-ink-700 hover:bg-ink-100"><?= e(rp_alert_label($rk)) ?> <span><?= $n ?></span></button><?php endforeach; ?>
           </div>
-          <ul class="divide-y divide-ink-100" id="al-list">
+          <ul class="divide-y divide-ink-100<?= count($alerts) > 14 ? ' adx-cap' : '' ?>" id="al-list">
             <?php $lastDay = ''; foreach ($alerts as $a): $d = $a['d']; $lk = $look[$a['rule']] ?? ['bell', 'bg-ink-100 text-ink-600', url('dashboard')]; $day = fmt_date($a['created_at'] . 'Z', 'Y-m-d'); ?>
-              <?php if ($day !== $lastDay): $lastDay = $day; ?><li class="al-day pt-3 pb-1 text-[11px] font-semibold text-ink-400" data-day="<?= e($day) ?>"><?= e($day === fmt_date(gmdate('c'), 'Y-m-d') ? t('النهارده') : ($day === fmt_date(gmdate('c', time() - 86400), 'Y-m-d') ? t('امبارح') : fmt_date($a['created_at'] . 'Z', 'd/m/Y'))) ?></li><?php endif; ?>
-              <li class="al py-3 flex gap-3 <?= $a['seen'] ? 'opacity-70' : '' ?>" data-r="<?= e($a['rule']) ?>" data-seen="<?= $a['seen'] ? 1 : 0 ?>" data-day="<?= e($day) ?>">
+              <?php if ($day !== $lastDay): $lastDay = $day; ?><li class="al-day pt-3 pb-1 text-xs font-semibold text-ink-600" data-day="<?= e($day) ?>"><?= e($day === fmt_date(gmdate('c'), 'Y-m-d') ? t('النهارده') : ($day === fmt_date(gmdate('c', time() - 86400), 'Y-m-d') ? t('امبارح') : fmt_date($a['created_at'] . 'Z', 'd/m/Y'))) ?></li><?php endif; ?>
+              <li class="al py-3 flex gap-3 <?= $a['seen'] ? 'adx-read' : '' ?>" data-r="<?= e($a['rule']) ?>" data-seen="<?= $a['seen'] ? 1 : 0 ?>" data-day="<?= e($day) ?>">
                 <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center <?= $lk[1] ?>"><?= ui_icon($lk[0], 'w-[18px] h-[18px]') ?></span>
                 <div class="min-w-0 flex-1">
                   <p class="text-sm text-ink-800 <?= $a['seen'] ? '' : 'font-semibold' ?> break-words"><?= e(rp_alert_text((string)$a['rule'], $d)) ?></p>
@@ -189,11 +190,13 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
                 </div>
                 <?php if (!$a['seen']): ?>
                   <form method="post" class="al-seen shrink-0"><?= csrf_field() ?><input type="hidden" name="action" value="seen"><input type="hidden" name="id" value="<?= (int)$a['id'] ?>">
-                    <button class="text-xs rounded-full border border-ink-200 px-3 py-1.5 hover:bg-ink-50"><?= e(t('اتشاف')) ?></button></form>
+                    <button class="text-xs rounded-full border border-ink-200 px-3 min-h-[40px] hover:bg-ink-50"><?= e(t('اتشاف')) ?></button></form>
                 <?php endif; ?>
               </li>
             <?php endforeach; ?>
           </ul>
+          <?php if (count($alerts) > 14): // القائمة الطويلة تدفع «القواعد» إلى أسفل الصفحة ?><button type="button" class="btn-ghost text-sm mt-3" id="al-all"><?= e(t('عرض كل التنبيهات (%s)', count($alerts))) ?></button>
+          <script>(function () { var b = document.getElementById('al-all'), l = document.getElementById('al-list'), o = function () { l.classList.remove('adx-cap'); b.hidden = true; }; b.onclick = o; b.closest('.card').addEventListener('click', function (e) { if (e.target.closest('[data-r][aria-pressed],[data-u]')) o(); }); })();</script><?php endif; ?>
           <p id="al-none" class="text-sm text-ink-500 py-6 text-center" hidden><?= e(t('لا توجد تنبيهات بهذه التصفية.')) ?></p>
           <?php if ($alMore): ?><p class="text-xs text-ink-500 mt-3"><?= e(t('المعروض أحدث 100 تنبيه، والأعداد أعلى القائمة تخصها وحدها.')) ?></p><?php endif; ?>
           <?php if ($canManage && array_filter($alerts, function ($a) { return (int)$a['seen']; })): ?>
@@ -218,7 +221,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
                 <span class="text-sm font-semibold text-ink-800 flex-1"><?= e($r['label']) ?></span>
               </label>
               <p class="text-xs text-ink-500 mt-1"><?= e($r['hint']) ?></p>
-              <p class="text-[11px] mt-1 <?= $sx && $sx['n'] > 20 ? 'text-amber-700' : 'text-ink-400' ?>"><?= e($sx ? t('عدد المرات في 30 يومًا: %s · آخر مرة %s', (int)$sx['n'], fmt_date($sx['last_at'] . 'Z', 'd/m')) . ($sx['n'] > 20 ? ($r['unit'] !== '' ? ' - ' . t('كتير؟ ارفع الحد') : '') : '') : t('ما اشتغلتش في آخر 30 يوم')) ?></p>
+              <p class="text-[11px] mt-1 <?= $sx && $sx['n'] > 20 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e($sx ? t('عدد المرات في 30 يومًا: %s · آخر مرة %s', (int)$sx['n'], fmt_date($sx['last_at'] . 'Z', 'd/m')) . ($sx['n'] > 20 ? ($r['unit'] !== '' ? ' - ' . t('كتير؟ ارفع الحد') : '') : '') : t('ما اشتغلتش في آخر 30 يوم')) ?></p>
               <?php if ($r['unit'] !== ''): ?>
                 <div class="flex items-center gap-2 mt-2">
                   <input type="number" min="<?= (int)$r['min'] ?>" max="<?= (int)$r['max'] ?>" step="1" required name="threshold[<?= e($k) ?>]" value="<?= e(rtrim(rtrim(number_format($cur['threshold'], 2, '.', ''), '0'), '.')) ?>" class="input py-1.5 w-24" dir="ltr" <?= $canManage ? '' : 'disabled' ?> aria-label="<?= e($r['label'] . ' - ' . $r['unit']) ?>">
@@ -247,7 +250,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
       }
       document.getElementById('al-chips').addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) return; mode = b.dataset.r;
-        this.querySelectorAll('button').forEach(function (x) { x.className = 'rounded-full px-3 py-1 ' + (x === b ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700 hover:bg-ink-100'); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        this.querySelectorAll('button').forEach(function (x) { x.className = 'rounded-full px-3 py-1.5 ' + (x === b ? 'bg-brand-600 text-white' : 'bg-ink-50 text-ink-700 hover:bg-ink-100'); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
         filt();
       });
       // "اتشاف" من غير ما الصفحة تتحمل تاني
@@ -255,7 +258,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
         var f = e.target.closest('.al-seen'); if (!f) return; e.preventDefault();
         var fd = new FormData(f); fd.append('ajax', '1');
         fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-          var li = f.closest('.al'); li.dataset.seen = '1'; li.classList.add('opacity-70'); li.querySelector('p').classList.remove('font-semibold'); f.remove();
+          var li = f.closest('.al'); li.dataset.seen = '1'; li.classList.add('adx-read'); li.querySelector('p').classList.remove('font-semibold'); f.remove();
           if (U) { U.textContent = d.unseen; if (!d.unseen) U.classList.remove('!text-red-600'); } var hb = document.getElementById('al-hb'); if (hb) { if (d.unseen) hb.textContent = d.unseen; else hb.remove(); }
           var badge = document.querySelector('[data-bell-badge]'); if (badge && d.unseen != null) { var n = (+badge.dataset.other || 0) + (+d.unseen || 0); if (n > 0) badge.textContent = n; else badge.remove(); }
           filt();

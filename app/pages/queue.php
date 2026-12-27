@@ -114,7 +114,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
     <div class="ui-head">
       <div class="min-w-0"><h1><?= e($editing ? t('تعديل الطابور') : ($isNew ? t('طابور جديد') : t('طوابير النشر'))) ?></h1>
         <p><?= e(t('الطابور مواعيد ثابتة كل أسبوع. حين تختار «أضف إلى الطابور» يُوضع المنشور تلقائيًا في أقرب موعد فارغ.')) ?></p></div>
-      <?php if (!$editing && !$isNew): ?><a href="<?= e(url('queue', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?> <?= e(t('طابور جديد')) ?></a>
+      <?php if (!$editing && !$isNew && !$queues): elseif (!$editing && !$isNew): ?><a href="<?= e(url('queue', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?> <?= e(t('طابور جديد')) ?></a>
       <?php else: ?><a href="<?= e(url('queue')) ?>" class="btn-ghost"><?= e(t('كل الطوابير')) ?></a><?php endif; ?>
     </div>
     <?php if ($editId !== '' && !$editing): ?><div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-3" role="status"><?= e(t('هذا الطابور غير موجود في شركتك، أو حُذف.')) ?></div><?php endif; ?>
@@ -125,7 +125,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
       <div class="card p-4 mb-4 flex flex-wrap items-center gap-3">
         <div class="flex-1 min-w-[14rem]"><b class="text-ink-900 text-sm"><?= e(t('مواعيد مقترحة من أعلى أوقات التفاعل')) ?></b>
         <div class="flex flex-wrap gap-2 mt-2">
-          <?php foreach ($suggested as $s): ?><span class="rounded-full bg-ink-50 px-2.5 py-1 text-xs text-ink-700"><?= e($days[(int)$s['dow']] ?? '') ?> · <bdi dir="ltr"><?= sprintf('%02d:00', $s['hour']) ?></bdi></span><?php endforeach; ?>
+          <?php foreach ($suggested as $s): ?><span class="rounded-full bg-ink-50 px-2.5 py-1 text-xs text-ink-700"><?= e($days[(int)$s['dow']] ?? '') ?> · <bdi><?= e((new DateTime(sprintf('2026-01-01 %02d:00', $s['hour'])))->format('h:i A')) ?></bdi></span><?php endforeach; ?>
         </div></div>
         <a href="<?= e(url('queue', ['new' => 1, 'suggest' => 1])) ?>" class="btn-ghost text-sm"><?= e(t('أنشئ طابورًا بهذه المواعيد')) ?></a>
       </div>
@@ -168,6 +168,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <div id="qs-inputs"></div>
         </div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" value="1" <?= ($old['active'] ?? $editing['active'] ?? true) ? 'checked' : '' ?>> <span><?= e(t('الطابور مفعّل')) ?> <span class="text-xs text-ink-500"><?= e(t('المتوقف لا يستقبل منشورات جديدة.')) ?></span></span></label>
+        <?php if (!empty($editing['isDefault'])): ?><p id="qs-defoff" class="text-xs text-amber-800 !mt-1" role="status" hidden><?= e(t('هذا هو الطابور الأساسي. إن أوقفته فلن تُضاف المنشورات إلى الطابور إلا باختيار طابور آخر.')) ?></p><?php endif; ?>
         <?php if ($editing): ?>
           <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="reshuffle" value="1" class="mt-1"> <span><?= e(t('أعد توزيع المنشورات الموجودة في الطابور على المواعيد الجديدة')) ?> <span class="block text-xs text-ink-500"><?= e(t('تتغير مواعيد نشرها. وإن لم تختره بقيت على مواعيدها الحالية.')) ?></span></span></label>
           <?php if (empty($editing['isDefault'])): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="setDefault" value="1"> <?= e(t('اجعله الطابور الأساسي')) ?></label><?php endif; ?>
@@ -205,7 +206,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
             <?php foreach ($byD as $d => $ts): sort($ts); ?>
               <div class="rounded-lg <?= $ts ? 'bg-brand-50' : 'bg-ink-50' ?> p-1 min-h-[3.5rem]">
                 <div class="text-[10px] font-semibold <?= $ts ? 'text-brand-700' : 'text-ink-500' ?>"><?= e(is_rtl() ? preg_replace('/^ال/u', '', $days[$d]) : mb_substr($days[$d], 0, 3)) ?></div>
-                <?php foreach (array_slice($ts, 0, 6) as $tm): ?><div class="text-[10px] text-ink-700 mt-0.5" dir="ltr"><?= e($tm) ?></div><?php endforeach; ?>
+                <?php foreach (array_slice($ts, 0, 6) as $tm): ?><div class="text-[11px] text-ink-700 mt-0.5" dir="ltr"><?= e($tm) ?></div><?php endforeach; ?>
                 <?php if (count($ts) > 6): ?><div class="text-[10px] text-ink-500" title="<?= e(implode(' ', $ts)) ?>">+<?= count($ts) - 6 ?></div><?php endif; ?>
               </div>
             <?php endforeach; ?>
