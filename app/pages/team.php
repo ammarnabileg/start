@@ -195,6 +195,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->beginTransaction();
             try {
+                owners_lock_count($wid); // يحجز صفوف المالكين: طلبا نقل متزامنان لا ينتجان مالكَين
+                $ow = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE"); $ow->execute([$wid, (int)$me['id']]);
+                if ($ow->fetchColumn() !== 'owner') throw new RuntimeException('not owner anymore');
                 $tk = $pdo->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active' FOR UPDATE"); $tk->execute([$wid, $uid]);
                 if ($tk->fetchColumn() === false) throw new RuntimeException('target gone'); // أُزيل العضو في الأثناء: لا تبقَ الشركة بلا مالك
                 $pdo->prepare("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = ? AND user_id = ? AND status = 'active'")->execute([$wid, $uid]);

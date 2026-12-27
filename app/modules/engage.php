@@ -14,6 +14,21 @@ function acc_allowed(?int $uid = null): ?array
     $m = acc_perm_map();
     return isset($m[$uid]) && is_array($m[$uid]) && $m[$uid] ? array_values(array_map('strval', $m[$uid])) : null;
 }
+/** شرط SQL يستبعد طلبات الموافقة التي كل حساباتها خارج حسابات العضو المقيَّد. طلباته هو تبقى ظاهرة */
+function acc_approvals_sql(int $wid, string $col = 'id'): string
+{
+    $al = acc_allowed(); if ($al === null) return '';
+    $hide = []; $me = (int)(current_user()['id'] ?? 0);
+    try {
+        $st = db()->prepare('SELECT id, user_id, payload FROM post_approvals WHERE workspace_id = ?'); $st->execute([$wid]);
+        while ($r = $st->fetch()) {
+            if ((int)$r['user_id'] === $me) continue;
+            $ids = []; foreach ((array)((json_decode((string)$r['payload'], true) ?: [])['platforms'] ?? []) as $pl) if (is_array($pl)) $ids[] = pub_acc_id($pl['accountId'] ?? '');
+            if ($ids && !array_intersect($ids, $al)) $hide[] = (int)$r['id'];
+        }
+    } catch (Throwable $e) { return ' AND 0'; }
+    return $hide ? ' AND ' . $col . ' NOT IN (' . implode(',', $hide) . ')' : '';
+}
 function acc_filter(array $accounts): array
 {
     $al = acc_allowed(); if ($al === null) return $accounts;

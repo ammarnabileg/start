@@ -106,7 +106,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   <?php
     $alertsN = ($curWs && function_exists('alerts_unseen_count') && can('analytics.view') && module_enabled('analytics')) ? alerts_unseen_count((int)$curWs['id']) : 0;
     $crmN = ($curWs && function_exists('crm_notifs_unseen') && module_enabled('crm') && can('crm.view')) ? crm_notifs_unseen((int)$curWs['id'], (int)(current_user()['id'] ?? 0)) : (($curWs && function_exists('sys_notifs_unseen')) ? sys_notifs_unseen((int)$curWs['id'], (int)(current_user()['id'] ?? 0)) : 0);
-    $apN = 0; if ($curWs && can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')"); $aq->execute([(int)$curWs['id']]); $apN = (int)$aq->fetchColumn(); } catch (Throwable $e) {} } // منشورات مستنية موافقتك
+    $apN = 0; if ($curWs && can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . acc_approvals_sql((int)$curWs['id'])); $aq->execute([(int)$curWs['id']]); $apN = (int)$aq->fetchColumn(); } catch (Throwable $e) {} } // منشورات مستنية موافقتك
     $bellN = count($invites) + $alertsN + $crmN + $apN;
     // وجهة الجرس: الموافقات المستنية أولًا (محتاجة قرارك)، وإلا مركز التنبيهات، وإلا الدعوات، ومن غير ما يودّي لصفحة مش مفتوحة
     $hasAlerts = can('analytics.view') && module_enabled('analytics'); $hasCrm = can('crm.view') && module_enabled('crm');
