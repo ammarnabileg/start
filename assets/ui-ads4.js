@@ -5,7 +5,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
   // ---- (41) شرح المصطلحات على رؤوس الأعمدة
-  var G = S.gl || {}, gI = 0, gC = 0, gR = 0; Object.keys(Z.avg).forEach(function (k) { gI += Z.avg[k].i; gC += Z.avg[k].c; }); D.forEach(function (d) { gR += d.v[5]; });
+  var G = S.gl || {}, gI = 0, gC = 0, gR = 0; Object.keys(Z.avg).forEach(function (k) { gI += Z.avg[k].i; gC += Z.avg[k].c; }); Object.keys(C.tot || {}).forEach(function (k) { gR += +C.tot[k].r || 0; });
   var cpcTxt = Object.keys(Z.avg).filter(Boolean).map(function (c) { return c + ' ' + money(Z.avg[c].cpc, c); }).join('، ');
   var tips = { 7: fmt(G.ctr, (gI ? (gC / gI * 100).toFixed(2) : 0) + '%'), 8: fmt(G.cpc, '', cpcTxt || '-'), 5: G.imp, 9: fmt(G.res, num(gR)) };
   var heads = $$('#ads-table thead th');
@@ -26,16 +26,18 @@
   box.innerHTML = '<div class="flex flex-wrap items-center gap-2"><b class="text-sm text-ink-900 me-auto">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(S.adv) + '</b>'
     + '<button type="button" data-m="summary" class="btn-ghost text-sm">' + esc(S.advSum) + '</button>'
     + (C.canSpend ? '<button type="button" data-m="realloc" class="btn-ghost text-sm">' + esc(S.advRe) + '</button>' : '') + '</div>'
-    + '<p class="text-[11px] text-ink-500 mt-2">' + esc(S.advHint) + '</p><div class="out mt-3 hidden"></div>';
+    + '<p class="text-[11px] text-ink-500 mt-2">' + esc(S.advHint) + (C.n > (C.adv || []).length ? ' ' + esc(fmt(S.advPart, C.n, C.adv.length)) : '') + '</p><div class="out mt-3 hidden"></div>';
   anchor.parentNode.appendChild(box); // في آخر الصفحة: التنبيهات والجدول أولًا
   var out = $('.out', box);
-  var payload = function () { return D.map(function (d) { return { id: d.id, name: d.name, status: d.st, currency: d.cur, budget: d.b ? d.b[0] : '', budget_type: d.b ? d.b[1] : '', spend: d.v[0], impressions: d.v[1], clicks: d.v[2], ctr: d.v[3], cpc: d.v[4], results: d.v[5], prev_spend: d.p ? d.p[0] : '', prev_results: d.p ? d.p[5] : '', can_edit_budget: d.b && d.b[2] ? 1 : 0 }; }); };
-  var byId = {}; D.forEach(function (d) { byId[d.id] = d; });
+  // الصفوف من الخادم (أعلى 40 إنفاقًا من كل الحملات). وحملة في هذه الصفحة نأخذ نسختها الحالية بعد أي تعديل
+  var byId = {}; (C.adv || []).forEach(function (r) { byId[r.id] = { id: r.id, pf: r.platform, name: r.name, st: r.status, cur: r.currency, b: r.budget !== '' ? [+r.budget, r.budget_type, !!r.can_edit_budget] : null, v: [r.spend, r.impressions, r.clicks, r.ctr, r.cpc, r.results] }; });
+  D.forEach(function (d) { if (byId[d.id]) byId[d.id] = d; });
+  var payload = function () { return (C.adv || []).map(function (r) { var d = byId[r.id]; r.status = d.st; r.budget = d.b ? d.b[0] : ''; r.budget_type = d.b ? d.b[1] : ''; r.can_edit_budget = d.b && d.b[2] ? 1 : 0; return r; }); };
   box.addEventListener('click', function (e) {
     var b = e.target.closest('[data-m]'); if (!b) return; var mode = b.dataset.m;
     $$('[data-m]', box).forEach(function (x) { x.disabled = true; });
     out.classList.remove('hidden'); out.innerHTML = '<p class="text-sm text-ink-500">' + esc(S.advWait) + '</p>';
-    var fd = new FormData(); fd.append('_csrf', C.csrf); fd.append('action', 'ai_advisor'); fd.append('mode', mode); fd.append('period', C.period); fd.append('data', JSON.stringify(payload()));
+    var fd = new FormData(); fd.append('_csrf', C.csrf); fd.append('action', 'ai_advisor'); fd.append('mode', mode); fd.append('period', C.period); fd.append('data', JSON.stringify(payload())); (C.advTot || []).forEach(function (x) { fd.append('totals[]', x); });
     fetch(C.aiUrl, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
       $$('[data-m]', box).forEach(function (x) { x.disabled = false; });
       if (!j.ok) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(S.aiErr + ': ' + (j.error || '')) + '</p>'; return; }

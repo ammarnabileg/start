@@ -701,3 +701,96 @@ function ads_boost_url(string $platform, string $accountId, string $platformPost
     if (!function_exists('can') || !can('ads.spend') || !module_enabled('ads')) return null;
     return url('ad_create', ['boost_post' => $platformPostId, 'boost_acc' => $accountId]);
 }
+
+/* ---------- قراءة أداء الحملات (كل الحملات المطابقة، لا الصفحة المعروضة) ---------- */
+
+/** فيسبوك وإنستجرام منصة إعلان واحدة. غيرها يُقارن بنفسه فقط */
+function ads_family(string $pf): string { return in_array($pf, ['facebook', 'instagram'], true) ? 'meta' : $pf; }
+
+/** ما الذي تُقاس به الحملة: aware وعي ومشاهدات، traffic زيارات، result نتائج، '' غير معروف */
+function ads_goal_class(array $c): string
+{
+    $og = $c['optimizationGoal'] ?? ''; $og = strtoupper(is_array($og) ? implode(' ', array_filter($og, 'is_string')) : (string)$og);
+    $ob = strtoupper((string)($c['platformObjective'] ?? '') . ' ' . (string)($c['goal'] ?? ''));
+    foreach ([$ob, $og] as $i => $s) {
+        if (trim($s) === '') continue;
+        if (preg_match('/SALES|LEAD|CONVERSION|PURCHASE|APP_|INSTALL|MESSAG|CATALOG|VALUE/', $s)) return 'result';
+        if (preg_match('/AWARENESS|REACH|VIDEO|THRUPLAY|IMPRESSION|RECALL/', $s)) return 'aware';
+        if (preg_match('/TRAFFIC|VISIT|CLICK|LANDING/', $s)) return 'traffic';
+        if (strpos($s, 'ENGAGEMENT') !== false) return $i === 0 && preg_match('/VIDEO|THRUPLAY/', $og) ? 'aware' : 'result';
+    }
+    return '';
+}
+
+/** إنفاق الفترة هو إنفاق الحملة كله فقط إن بدأت داخل الفترة، وإلا فنسبة «من الميزانية الإجمالية» خاطئة */
+function ads_whole_life(array $c, string $from): bool
+{
+    $d = (string)($c['createdTime'] ?? $c['earliestAd'] ?? ''); $ts = $d !== '' ? strtotime($d) : false;
+    return $ts !== false && gmdate('Y-m-d', $ts) >= $from;
+}
+
+/** لكل حملة: درجة، وملاحظات، ومتوسط منصتها، وهل هي أعلى أو أقل نسبة نقر بين حملات منصتها */
+function ads_read(array $all): array
+{
+    $key = function ($c) { return (string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? ''); };
+    $F = []; $M = [];
+    foreach ($all as $c) {
+        $m = $c['metrics'] ?? []; $f = ads_family((string)($c['platform'] ?? '')); $cur = (string)($c['currency'] ?? ''); $g = ads_goal_class($c);
+        $i = (float)($m['impressions'] ?? 0); $k = (float)($m['clicks'] ?? 0); $s = (float)($m['spend'] ?? 0);
+        $x = $F[$f] ?? ['i' => 0.0, 'c' => 0.0, 'n' => 0]; if ($i > 0 && $g !== 'aware') { $x['i'] += $i; $x['c'] += $k; $x['n']++; } $F[$f] = $x; // نسبة نقر حملات الوعي منخفضة بطبيعتها
+        $y = $M[$f . '|' . $cur] ?? ['s' => 0.0, 'c' => 0.0, 'n' => 0, 'as' => 0.0, 'ai' => 0.0, 'an' => 0];
+        if ($g === 'aware') { if ($i > 0) { $y['as'] += $s; $y['ai'] += $i; $y['an']++; } } elseif ($k > 0) { $y['s'] += $s; $y['c'] += $k; $y['n']++; }
+        $M[$f . '|' . $cur] = $y;
+    }
+    $R = []; $ct = [];
+    foreach ($all as $c) {
+        $m = $c['metrics'] ?? []; $f = ads_family((string)($c['platform'] ?? '')); $cur = (string)($c['currency'] ?? ''); $g = ads_goal_class($c); $st = strtolower((string)($c['status'] ?? ''));
+        $i = (float)($m['impressions'] ?? 0); $k = (float)($m['clicks'] ?? 0); $s = (float)($m['spend'] ?? 0); $r = ads_results($m); $x = $F[$f]; $y = $M[$f . '|' . $cur];
+        $ctr = $i > 0 ? $k / $i * 100 : 0.0; $cpc = $k > 0 ? $s / $k : 0.0; $actr = $x['i'] > 0 ? $x['c'] / $x['i'] * 100 : 0.0; $acpc = $y['c'] > 0 ? $y['s'] / $y['c'] : 0.0;
+        $cpm = $i > 0 ? $s / $i * 1000 : 0.0; $acpm = $y['ai'] > 0 ? $y['as'] / $y['ai'] * 1000 : 0.0; $iss = [];
+        if ($st === 'rejected') $iss[] = [1, t('مرفوضة من المنصة')]; elseif ($st === 'error') $iss[] = [1, t('بها خطأ')]; elseif ($st === 'pending_review') $iss[] = [0, t('ما زالت قيد المراجعة')];
+        if ($g !== 'aware') {
+            if ($i >= 1000 && $x['n'] > 1 && $actr > 0 && $ctr < $actr * 0.6) $iss[] = [0, t('نسبة النقر %s أقل من متوسط حملات %s (%s)', number_format($ctr, 2) . '%', ads_family_label($f), number_format($actr, 2) . '%')];
+            if ($k >= 20 && $y['n'] > 1 && $acpc > 0 && $cpc > $acpc * 1.5) $iss[] = [0, t('تكلفة النقرة %s أعلى من متوسط حملات %s بنسبة %s', ads_money($cpc, $cur ?: null), ads_family_label($f), round(($cpc / $acpc - 1) * 100) . '%')];
+            // حملة الزيارات نتيجتها النقرة نفسها، والهدف المجهول لا نحكم عليه إلا إن لم يأتِ بنقرة ولا نتيجة
+            if ($s > 0 && $i >= 1000 && !$r && ($g === 'result' || !$k) && $st !== 'rejected') $iss[] = [1, t('أنفقت %s من غير أي نتيجة', ads_money($s, $cur ?: null))];
+        }
+        $sc = null;
+        if (in_array($st, ['rejected', 'error'], true)) $sc = 0;
+        elseif ($i >= 500) {
+            $sc = 60.0;
+            if ($g === 'aware') { if ($y['an'] > 1 && $acpm > 0 && $cpm > 0) $sc += max(-30, min(30, (1 - $cpm / $acpm) * 40)); }
+            else {
+                if ($x['n'] > 1 && $actr > 0) $sc += max(-25, min(20, ($ctr / $actr - 1) * 40));
+                if ($y['n'] > 1 && $acpc > 0 && $cpc > 0) $sc += max(-20, min(15, (1 - $cpc / $acpc) * 30));
+                if ($r > 0) $sc += 10; elseif ($g === 'result') $sc -= 20;
+            }
+            $sc = (int)round(max(0, min(100, $sc)));
+        }
+        $R[$key($c)] = ['g' => $g, 'score' => $sc, 'iss' => $iss, 'ctr' => round($actr, 2), 'cpc' => round($acpc, 2), 'hl' => ''];
+        if ($i >= 1000 && $ctr > 0 && $g !== 'aware') $ct[$f][$key($c)] = round($ctr, 4);
+    }
+    foreach ($ct as $l) if (count($l) > 1) { // تعادل على القمة أو القاع: لا فائز
+        $hi = array_keys($l, max($l)); $lo = array_keys($l, min($l)); if (max($l) <= min($l)) continue;
+        if (count($hi) === 1) $R[$hi[0]]['hl'] = 'hi'; if (count($lo) === 1) $R[$lo[0]]['hl'] = 'lo';
+    }
+    return $R;
+}
+function ads_family_label(string $f): string { return $f === 'meta' ? 'Meta' : ads_platform_label($f); }
+
+/** أنواع ميزانية الحملة التي يمكن التحويل إليها من نوعها الحالي. فارغة: المنصة لا تسمح بتعديلها من خارجها */
+function ads_budget_types(string $pf, string $now): array
+{
+    $now = $now === 'lifetime' ? 'lifetime' : 'daily';
+    if (ads_family($pf) === 'meta') return ['daily', 'lifetime'];
+    if ($pf === 'google') return $now === 'daily' ? ['daily'] : [];
+    if ($pf === 'openai') return $now === 'lifetime' ? ['daily', 'lifetime'] : ['daily'];
+    return in_array($pf, ['reddit', 'pinterest', 'amazon'], true) ? [$now] : [];
+}
+
+/** أقل ميزانية معروفة لنا: بالدولار للمنصات، و1 بأي عملة في OpenAI. صفر: لا نعرفها، والمنصة تقرر */
+function ads_budget_min(string $pf, string $cur): float
+{
+    if ($pf === 'openai') return 1.0;
+    return $cur === 'USD' && function_exists('ab_caps') ? (float)(ab_caps(ads_family($pf))['minDaily'] ?? 0) : 0.0;
+}

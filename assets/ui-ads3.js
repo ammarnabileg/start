@@ -6,19 +6,9 @@
   var store = { get: function (k, d) { try { var v = localStorage.getItem('ads_' + C.ws + '_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: function (k, v) { try { localStorage.setItem('ads_' + C.ws + '_' + k, JSON.stringify(v)); } catch (e) {} } };
   var table = $('#ads-table'), tb = table.tBodies[0], headRow = table.tHead.rows[0];
 
-  // ---- (2) درجة الصحة - نسبة الضغط مقارنة بكل الحملات (مش مرتبطة بالعملة)، وتكلفة الضغطة بنفس العملة بس
-  var gI = 0, gC = 0; Object.keys(Z.avg).forEach(function (k) { gI += Z.avg[k].i; gC += Z.avg[k].c; }); var gCtr = gI ? gC / gI * 100 : 0;
+  // ---- (2) درجة الصحة: من الخادم، بمقارنة الحملة بحملات منصتها وحسب هدفها
   D.forEach(function (d) {
-    var a = Z.avg[d.cur], sc, same = D.filter(function (x) { return x.cur === d.cur && x.v[2] > 0; }).length;
-    if (d.st === 'rejected' || d.st === 'error') sc = 0;
-    else if (d.v[1] < 500) sc = null; // بيانات قليلة
-    else {
-      sc = 60;
-      if (gCtr) sc += Math.max(-25, Math.min(20, (d.v[3] / gCtr - 1) * 40));
-      if (same > 1 && a.cpc && d.v[4]) sc += Math.max(-20, Math.min(15, (1 - d.v[4] / a.cpc) * 30));
-      sc += d.v[5] > 0 ? 10 : -20;
-      sc = Math.round(Math.max(0, Math.min(100, sc)));
-    }
+    var sc = d.x.score == null ? null : d.x.score;
     d.score = sc;
     var cls = sc == null ? 'bg-ink-100 text-ink-500' : sc >= 70 ? 'bg-lime-100 text-lime-800' : sc >= 45 ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700';
     d.r.children[1].insertAdjacentHTML('beforeend', '<span class="ads-score inline-block mt-1 text-[11px] font-semibold rounded px-1.5 py-0.5 tabular-nums ' + cls + '" title="' + esc(S.scoreTip) + '">' + esc(S.score) + ': ' + (sc == null ? '-' : sc) + '</span>');
@@ -26,11 +16,12 @@
 
   // ---- (8) أعمدة محسوبة
   var extra = [[S.cpm, function (d) { return d.v[1] ? d.v[0] / d.v[1] * 1000 : null; }, 1], [S.cpr, function (d) { return d.v[5] ? d.v[0] / d.v[5] : null; }, 1],
-    [S.use, function (d) { return d.b && d.b[1] === 'lifetime' && d.b[0] ? d.v[0] / d.b[0] * 100 : null; }, 0]];
+    [S.use, function (d) { return d.b && d.b[1] === 'lifetime' && d.b[0] && d.x.life ? d.v[0] / d.b[0] * 100 : null; }, 0]];
   var actTh = headRow.lastElementChild;
   extra.forEach(function (x, k) {
     var th = document.createElement('th'); th.className = 'text-end p-3 whitespace-nowrap'; th.textContent = x[0]; headRow.insertBefore(th, actTh);
     D.forEach(function (d) { var v = x[1](d), td = document.createElement('td'); td.className = 'p-3 text-end whitespace-nowrap tabular-nums'; td.dir = 'ltr'; td.style.textAlign = 'end';
+      if (k === 2 && v == null && d.b && d.b[1] === 'lifetime') td.title = S.useNo;
       td.textContent = v == null ? '-' : x[2] ? money(v, d.cur) : Math.round(v) + '%'; d['x' + k] = v; d.r.insertBefore(td, d.r.lastElementChild); });
   });
 
@@ -41,7 +32,8 @@
     + '<div class="inline-flex rounded-lg border border-ink-200 overflow-hidden" role="group" aria-label="' + esc(S.view) + '"><button type="button" data-view="table" class="px-3 h-8">' + esc(S.vTable) + '</button><button type="button" data-view="cards" class="px-3 h-8 border-s border-ink-200">' + esc(S.vCards) + '</button></div>'
     + '<div class="relative"><button type="button" id="ads-colbtn" aria-expanded="false" class="btn-ghost !h-8 !py-0 text-sm">' + esc(S.colsBtn) + ' ▾</button><div id="ads-cols" class="hidden absolute z-30 mt-1 w-56 card p-2 space-y-1"></div></div>'
     + '<button type="button" id="ads-csv" class="btn-ghost !h-8 !py-0 text-sm">⤓ ' + esc(S.csv) + '</button>'
-    + (!C.canSpend ? '' : '<button type="button" id="ads-stop" class="ms-auto rounded-lg border border-red-300 text-red-700 hover:bg-red-50 px-3 h-8 text-sm font-semibold">■ ' + esc(S.stopAll) + '</button>');
+    + (!C.canSpend ? '' : '<details class="ads-moremenu relative ms-auto"><summary class="btn-ghost !h-8 !py-0 text-sm cursor-pointer list-none">' + esc(S.moreMenu) + ' ▾</summary><div class="absolute end-0 z-30 mt-1 w-56 card p-2"><button type="button" id="ads-stop" class="w-full text-start rounded-lg text-red-700 hover:bg-red-50 px-3 h-10 text-sm font-semibold">■ ' + esc(S.stopAll) + '</button></div></details>');
+  document.addEventListener('click', function (e) { var m = $('.ads-moremenu', bar); if (m && !m.contains(e.target)) m.open = false; });
 
   // ---- (7) اختيار الأعمدة
   var KEYS = ['sel', 'name', 'status', 'budget', 'spend', 'imp', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cpr', 'use', 'act'];
@@ -64,9 +56,9 @@
     var groups = {}, order = [];
     $$('.ads-row', tb).forEach(function (r) { var d = D.filter(function (x) { return x.r === r; })[0]; var key = k === 'st' ? stLabel(d) : k === 'pf' ? (d.r.children[1].querySelector('.text-xs') || {}).textContent.split('·')[0].trim() : (d.accn || '-'); if (!groups[key]) { groups[key] = []; order.push(key); } groups[key].push(d); });
     order.forEach(function (key) {
-      var ds = groups[key], tot = {}; ds.forEach(function (d) { tot[d.cur] = (tot[d.cur] || 0) + d.v[0]; });
+      var ds = groups[key], f = grp.value, G = ((C.grp || {})[f] || {})[f === 'accn' ? ds[0].accn : ds[0][f]] || { n: ds.length, t: {} }, tot = G.t; // إجمالي المجموعة في كل الصفحات
       var tr = document.createElement('tr'); tr.className = 'ads-grow bg-ink-50/70';
-      tr.innerHTML = '<td colspan="' + headRow.children.length + '" class="px-3 py-2 text-xs font-semibold text-ink-700">' + esc(key) + ' <span class="text-ink-500 font-normal">· ' + ds.length + ' · ' + Object.keys(tot).map(function (c) { return esc(money(tot[c], c)); }).join(' + ') + '</span></td>';
+      tr.innerHTML = '<td colspan="' + headRow.children.length + '" class="px-3 py-2 text-xs font-semibold text-ink-700">' + esc(key) + ' <span class="text-ink-500 font-normal">· ' + esc(fmt(S.grpN, G.n) + (G.n > ds.length ? ' (' + fmt(S.grpHere, ds.length) + ')' : '')) + ' · ' + Object.keys(tot).map(function (c) { return esc(money(tot[c], c)); }).join(' + ') + '</span></td>';
       tb.appendChild(tr); ds.forEach(function (d) { tb.appendChild(d.r); });
     });
   }
@@ -102,14 +94,7 @@
 
   // ---- (11) تصدير CSV للي ظاهر
   $('#ads-csv').onclick = function () {
-    if (C.pages > 1) { var u = new URL(C.csvUrl, location.href), qv = q ? q.value.trim() : ''; if (qv) u.searchParams.set('q', qv); location.href = u.href; return; } // أكثر من صفحة: الخادم يصدّر كل الحملات المطابقة
-    var cols = ['name', 'account', 'platform', 'status', 'currency', 'budget', 'budget_type', 'spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cost_per_result', 'health_score'];
-    var rows = D.filter(function (d) { return d.r.style.display !== 'none'; }).map(function (d) {
-      return [d.name, d.accn, d.pf, d.st, d.cur, d.b ? d.b[0] : '', d.b ? d.b[1] : '', d.v[0], d.v[1], d.v[2], d.v[3], d.v[4], d.v[5], d.x0 == null ? '' : d.x0.toFixed(2), d.x1 == null ? '' : d.x1.toFixed(2), d.score == null ? '' : d.score];
-    });
-    var csv = '﻿' + [cols].concat(rows).map(function (r) { return r.map(function (v) { v = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v); // نص يبدأ بـ = لا يُنفَّذ كمعادلة في Excel
-      return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n');
-    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'campaigns-' + C.today + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    var u = new URL(C.csvUrl, location.href), qv = q ? q.value.trim() : ''; if (qv) u.searchParams.set('q', qv); location.href = u.href; // الخادم يصدّر كل الحملات المطابقة بالأعمدة نفسها دائمًا
   };
 
   // ---- (26) إيقاف طوارئ

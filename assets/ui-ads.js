@@ -14,11 +14,8 @@
   });
 
   // أعلى وأضعف نسبة ضغط (بين الحملات اللي ليها ظهور)
-  var ctrs = $$('.ads-ctr').filter(function (s) { var r = s.closest('tr'), v = r ? JSON.parse(r.dataset.v) : []; return +s.dataset.ctr > 0 && v[1] >= 500; }); // ظهور قليل لا يصلح للحكم
-  if (ctrs.length > 1) {
-    var vals = ctrs.map(function (s) { return +s.dataset.ctr; }), mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals);
-    ctrs.forEach(function (s) { var v = +s.dataset.ctr; if (v === mx) { s.classList.add('bg-lime-100', 'text-lime-700', 'font-semibold'); s.title = A.best; } else if (v === mn) { s.classList.add('bg-red-50', 'text-red-600'); s.title = A.low; } });
-  }
+  // الخادم يحددهما من كل الحملات لا من هذه الصفحة، وداخل المنصة الواحدة، ولا فائز عند التعادل
+  rows.forEach(function (r) { var s = $('.ads-ctr', r), h = s && JSON.parse(r.dataset.x || '{}').hl; if (h === 'hi') { s.classList.add('bg-lime-100', 'text-lime-700', 'font-semibold'); s.title = A.best; } else if (h === 'lo') { s.classList.add('bg-red-50', 'text-red-600'); s.title = A.low; } });
 
   // ظل لشريط الفلاتر وهو ثابت
   var bar = $('#ads-bar'); if (bar) { var sh = function () { bar.firstElementChild.classList.toggle('shadow-lg', scrollY > 120); }; addEventListener('scroll', sh, { passive: true }); }
@@ -35,7 +32,7 @@
   document.addEventListener('keydown', function (e) {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
     if (e.key === '/' && q) { e.preventDefault(); q.focus(); }
-    else if (e.key === 'n') location.href = A.create;
+    else if (e.key === 'n' && A.create) location.href = A.create;
     else if (e.key === '?') { e.preventDefault(); help(); }
   });
 })();

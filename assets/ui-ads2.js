@@ -6,7 +6,7 @@
   var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var fmt = function (s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.length ? a.shift() : ''; }); };
   var rows = $$('.ads-row'); if (!rows.length) return;
-  var D = rows.map(function (r) { return { r: r, id: r.dataset.id, pf: r.dataset.pf, st: r.dataset.st, cur: r.dataset.cur, name: r.dataset.name, accn: r.dataset.accn, v: JSON.parse(r.dataset.v), p: JSON.parse(r.dataset.p || 'null'), b: JSON.parse(r.dataset.b || 'null'), href: r.dataset.href }; });
+  var D = rows.map(function (r) { return { r: r, id: r.dataset.id, pf: r.dataset.pf, st: r.dataset.st, cur: r.dataset.cur, name: r.dataset.name, accn: r.dataset.accn, v: JSON.parse(r.dataset.v), p: JSON.parse(r.dataset.p || 'null'), b: JSON.parse(r.dataset.b || 'null'), x: JSON.parse(r.dataset.x || '{}'), href: r.dataset.href }; });
   var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: 2 }).format(n); } catch (e) { return (+n).toFixed(2) + ' ' + (cur || ''); } };
   var num = function (n) { return (+n).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   function dialog(title, html, wide) {
@@ -33,7 +33,7 @@
   // ---- (3) نصيب الصرف + (10) مقارنة بالفترة اللي قبلها
   D.forEach(function (d) {
     var tds = d.r.children, a = avg[d.cur], pct = a.s ? Math.round(d.v[0] / a.s * 100) : 0, spendTd = tds[4];
-    if (spendTd && d.v[0] > 0 && a.n > 1) {
+    if (spendTd && d.v[0] > 0 && pct < 100) {
       spendTd.insertAdjacentHTML('beforeend', '<div class="mt-1.5 h-1 rounded-full bg-ink-100 overflow-hidden ms-auto w-20" title="' + esc(fmt(S.share, pct + '%', d.cur)) + '"><div class="h-full bg-brand-500 rounded-full ads-shr" style="width:0" data-w="' + pct + '"></div></div>');
     }
     if (d.p) [0, 1, 2, 5].forEach(function (i, k) {
@@ -45,31 +45,18 @@
   });
   requestAnimationFrame(function () { $$('.ads-shr').forEach(function (b) { b.style.transition = 'width .6s'; b.style.width = b.dataset.w + '%'; }); });
 
-  // ---- (1) محتاج انتباهك
-  var issues = [];
-  D.forEach(function (d) {
-    var a = avg[d.cur];
-    if (d.st === 'rejected') issues.push([d, 'red', S.rejected]);
-    else if (d.st === 'pending_review') issues.push([d, 'amber', S.review]);
-    if (d.v[1] >= 1000 && a.ctr && d.v[3] < a.ctr * 0.6) issues.push([d, 'amber', fmt(S.lowCtr, num(d.v[3]) + '%', num(a.ctr) + '%')]);
-    if (d.v[2] >= 20 && a.cpc && d.v[4] > a.cpc * 1.5) issues.push([d, 'amber', fmt(S.highCpc, money(d.v[4], d.cur), Math.round((d.v[4] / a.cpc - 1) * 100) + '%')]);
-    if (d.v[0] > 0 && d.v[1] >= 1000 && !d.v[5] && d.st !== 'rejected') issues.push([d, 'red', fmt(S.noRes, money(d.v[0], d.cur))]);
-  });
-  var at = $('#ads-attn');
+  // ---- (1) محتاج انتباهك: يحسبها الخادم من كل الحملات، والأهم أولًا، وأربع ظاهرة والباقي بزر
+  var at = $('#ads-attn'), by = C.attn || [];
   if (at) {
-    // بطاقة واحدة لكل حملة تجمع كل ملاحظاتها، والأهم أولًا، وأربع بطاقات ظاهرة والباقي بزر
-    var by = [], seen = {};
-    issues.forEach(function (x) { var k = D.indexOf(x[0]); if (!(k in seen)) { seen[k] = by.length; by.push({ d: x[0], red: false, t: [] }); } var g = by[seen[k]]; g.t.push(x[2]); if (x[1] === 'red') g.red = true; });
-    by.sort(function (a, b) { return (b.red - a.red) || (b.d.v[0] - a.d.v[0]); });
     at.classList.remove('hidden');
     at.innerHTML = by.length
-      ? '<div class="flex items-center gap-2 mb-3"><span class="w-2 h-2 rounded-full bg-amber-500"></span><h2 class="text-sm font-bold text-ink-900">' + esc(S.attn) + '</h2><span class="text-xs text-ink-500">(' + by.length + ')</span></div><div class="grid gap-2 md:grid-cols-2">'
-        + by.map(function (x, i) { return '<button type="button" data-i="' + i + '" class="ads-iss text-start rounded-xl border px-3 py-2 text-sm hover:shadow-sm transition ' + (i > 3 ? 'hidden ' : '') + (x.red ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900') + '"><b class="block truncate" dir="auto">' + esc(x.d.name) + '</b>' + x.t.map(function (m) { return '<span class="block text-xs mt-0.5">' + esc(m) + '</span>'; }).join('') + '</button>'; }).join('') + '</div>'
+      ? '<div class="flex items-center gap-2 mb-3"><span class="w-2 h-2 rounded-full bg-amber-500"></span><h2 class="text-sm font-bold text-ink-900">' + esc(S.attn) + '</h2><span class="text-xs text-ink-500">(' + (C.attnN > by.length ? esc(fmt(S.attnCut, by.length, C.attnN)) : by.length) + ')</span></div><div class="grid gap-2 md:grid-cols-2">'
+        + by.map(function (x, i) { return '<a href="' + esc(x.h) + '" data-id="' + esc(x.id) + '" class="ads-iss block text-start rounded-xl border px-3 py-2 text-sm hover:shadow-sm transition ' + (i > 3 ? 'hidden ' : '') + (x.red ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900') + '"><b class="block truncate" dir="auto">' + esc(x.n) + '</b>' + x.t.map(function (m) { return '<span class="block text-xs mt-0.5">' + esc(m) + '</span>'; }).join('') + '</a>'; }).join('') + '</div>'
         + (by.length > 4 ? '<button type="button" class="btn-ghost text-sm mt-2 ads-more">' + esc(fmt(S.showAll, by.length)) + '</button>' : '')
-      : '<div class="flex items-center gap-2 text-sm text-lime-800"><span class="w-2 h-2 rounded-full bg-lime-500"></span>' + esc(S.attnNone) + '</div>';
+      : '<div class="flex items-center gap-2 text-sm ' + (C.sure ? 'text-lime-800"><span class="w-2 h-2 rounded-full bg-lime-500">' : 'text-ink-600"><span class="w-2 h-2 rounded-full bg-amber-500">') + '</span>' + esc(C.sure ? S.attnNone : S.attnPart) + '</div>';
     at.addEventListener('click', function (e) {
       if (e.target.closest('.ads-more')) { $$('.ads-iss', at).forEach(function (x) { x.classList.remove('hidden'); }); e.target.closest('.ads-more').remove(); return; }
-      var b = e.target.closest('.ads-iss'); if (b) quick(by[+b.dataset.i].d); });
+      var b = e.target.closest('.ads-iss'); if (!b || e.ctrlKey || e.metaKey) return; var d = D.filter(function (x) { return x.id === b.dataset.id; })[0]; if (d) { e.preventDefault(); quick(d); } }); // حملة في صفحة أخرى: الرابط يفتح تفاصيلها
   }
 
   // ---- (16) اختيار جماعي + (4) مقارنة
@@ -156,8 +143,8 @@
       box.innerHTML = grid + (extra ? '<div class="space-y-2">' + extra + '</div>' : '');
     })();
     $('.ai', drawer).onclick = function () {
-      var b = this, out = $('.aiout', drawer), a = avg[d.cur]; b.disabled = true; out.classList.remove('hidden'); out.textContent = S.aiWait;
-      var data = { name: d.name, platform: d.pf, status: d.st, currency: d.cur, budget: d.b ? d.b[0] + ' ' + d.b[1] : '', spend: d.v[0], impressions: d.v[1], clicks: d.v[2], ctr: d.v[3], cpc: d.v[4], results: d.v[5], account_avg_ctr: a.ctr.toFixed(2), account_avg_cpc: a.cpc.toFixed(2), period: C.period };
+      var b = this, out = $('.aiout', drawer); b.disabled = true; out.classList.remove('hidden'); out.textContent = S.aiWait;
+      var data = { name: d.name, platform: d.pf, status: d.st, currency: d.cur, budget: d.b ? d.b[0] + ' ' + d.b[1] : '', spend: d.v[0], impressions: d.v[1], clicks: d.v[2], ctr: d.v[3], cpc: d.v[4], results: d.v[5], account_avg_ctr: d.x.ctr || '', account_avg_cpc: d.x.cpc || '', period: C.period };
       if (d.p) { data.prev_spend = d.p[0]; data.prev_clicks = d.p[2]; data.prev_results = d.p[5]; }
       var fd = new FormData(); fd.append('_csrf', C.csrf); fd.append('action', 'ai_analyze'); fd.append('data', JSON.stringify(data));
       fetch(C.aiUrl, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {

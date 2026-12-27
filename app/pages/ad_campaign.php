@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('ads.ad_' . $toS, $k['n'] . ' / ' . $kid['a'][$aid] . ' (' . $aid . ')');
             $say(true, !empty($r['skipped']) ? t('الإعلان في هذه الحالة أصلًا.') : ($toS === 'active' ? t('تم تشغيل الإعلان.') : t('تم إيقاف الإعلان.')));
         } else {
-            $why = null; $amount = ads_amount($_POST['amount'] ?? '', $k['c'], $why); $type = ($_POST['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily';
+            $type = ($_POST['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily'; $why = null; $amount = ads_amount($_POST['amount'] ?? '', $k['c'], $why, ads_budget_min((string)$k['p'], (string)$k['c']));
             // تعديلان في اللحظة نفسها (أو نقل ميزانية): الثاني ينتظر الأول ثم يقارن بنتيجته. القفل يُفك مع نهاية الطلب
             if (!ai_lock('adtransfer', (int)ws('id'), 20)) throw new RuntimeException(t('تعديل آخر للميزانية قيد التنفيذ الآن. انتظر لحظات ثم راجعها.'));
             // المقارنة بميزانية المنصة الآن: قد يكون زميل غيّرها بعد فتح الصفحة
@@ -71,6 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($amount === null) $say(false, (string)$why);
             elseif ($sid === '' && !$k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى المجموعات. عدّلها من المجموعة.'));
             elseif ($sid !== '' && $k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى الحملة. عدّلها من أعلى الصفحة.'));
+            elseif (!in_array($type, $sid !== '' ? (ads_family((string)$k['p']) === 'meta' ? ['daily', 'lifetime'] : [(string)$old['bt'] === 'lifetime' ? 'lifetime' : 'daily']) : ads_budget_types((string)$k['p'], (string)$old['bt']), true)) $say(false, $sid === '' && !ads_budget_types((string)$k['p'], (string)$old['bt']) ? t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.') : t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'));
             elseif (($big !== '' || $moved !== '') && empty($_POST['confirm_big'])) $say(false, trim($moved . ' ' . $big), ['need' => 'big']);
             else {
                 if ($sid !== '') { ads_update_adset_budget($z, $sid, $k['p'], $amount, $type); $_SESSION['ads_kids_' . (int)ws('id')][$cid]['s'][$sid] = ['b' => $amount, 'bt' => $type, 'n' => $old['n']]; }
@@ -187,11 +188,11 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
     <dialog id="acp-prev" aria-label="<?= e(t('معاينة الإعلان')) ?>" class="mk-dlg !w-[min(820px,96vw)] !p-0"></dialog>
     <script>window.ACP = <?= json_encode(['csrf' => csrf_token(), 'url' => url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $range])), 'back' => $back, 'platform' => $platform, 'cur' => $cur, 'cbo' => (bool)$isCbo,
         'budget' => $cBudget, 'status' => (string)($camp['status'] ?? ''), 'm' => $camp['metrics'] ?? [], 'daily' => $camp['daily'] ?? [], 'sets' => $sets, 'spend' => can('ads.spend'), 'acc' => (string)($camp['platformAdAccountName'] ?? ''),
-        'days' => max(1, (int)round((strtotime($to) - strtotime($from)) / 86400) + 1),
+        'life' => ads_whole_life($camp, $from), 'min' => ads_budget_min($platform, $cur), 'types' => ads_budget_types($platform, (string)($cBudget['type'] ?? 'daily')), 'meta' => ads_family($platform) === 'meta',
         'T' => ['active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'ended' => t('انتهت'), 'all' => t('الكل'),
           'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'reach' => t('الوصول'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpm' => t('تكلفة الألف ظهور'), 'cpr' => t('تكلفة النتيجة'), 'freq' => t('التكرار'),
           'daily' => t('يومي'), 'lifetime' => t('إجمالي'), 'perDay' => t('/يوم'), 'byAdsets' => t('على مستوى المجموعات'), 'noBudget' => t('من غير ميزانية'),
-          'pace' => t('متوسط الصرف اليومي %s من ميزانية %s'), 'paceLife' => t('اتصرف %s من %s'), 'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'),
+          'pace' => t('متوسط الصرف اليومي %s من ميزانية %s'), 'paceLife' => t('أنفقت %s من %s'), 'paceTot' => t('الميزانية الإجمالية %s. بدأت الحملة قبل هذه الفترة، فلا تُحسب النسبة من إنفاق الفترة وحده.'), 'undo' => t('تراجع'), 'noType' => t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'), 'noEdit' => t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.'), 'lifeWarn' => t('الميزانية الإجمالية تحتاج تاريخ نهاية للحملة. إن لم يكن لها تاريخ نهاية فسترفضها المنصة.'), 'min' => t('أقل مبلغ: %s'), 'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'),
           'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'), 'ownerOnly' => t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.'), 'unknown' => t('حالة غير معروفة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'eng' => t('التفاعلات'), 'conv' => t('التحويلات'), 'cpe' => t('تكلفة التفاعل'), 'noData' => t('لا توجد أرقام في هذه الفترة.'), 'close' => t('إغلاق'), 'fold' => t('طي المجموعة'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'),
           'budgetT' => t('تعديل الميزانية'), 'budgetOk' => t('راجعت المبلغ الجديد وموافق إنه ممكن يزوّد الصرف.'), 'delta' => t('%s عن الحالية'), 'perMonth' => t('≈ %s في الشهر'), 'now' => t('الحالية: %s'),
           'ads' => t('%s إعلان'), 'share' => t('%s من صرف الحملة'), 'best' => t('الأفضل'), 'worst' => t('الأضعف'), 'noAds' => t('مفيش إعلانات مطابقة'), 'noSets' => t('مفيش مجموعات.'), 'preview' => t('معاينة'),

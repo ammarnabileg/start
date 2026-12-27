@@ -33,6 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_ad
         $lines[] = implode(' | ', array_map(function ($k) use ($r) { return $k . '=' . mb_substr(is_scalar($r[$k] ?? '') ? (string)($r[$k] ?? '') : '', 0, 80); }, ['id', 'name', 'status', 'currency', 'budget', 'budget_type', 'spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results', 'prev_spend', 'prev_results', 'can_edit_budget']));
     }
     $period = mb_substr((string)($_POST['period'] ?? ''), 0, 40);
+    $tl = []; foreach (array_slice(is_array($_POST['totals'] ?? null) ? $_POST['totals'] : [], 0, 12) as $x) if (is_string($x)) $tl[] = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $x)), 0, 200);
+    if ($tl) array_unshift($lines, "إجماليات كل الحملات (استخدمها للمجموع، فالصفوف أدناه قد لا تشمل كل الحملات):\n" . implode("\n", $tl) . "\nالحملات الأعلى إنفاقًا:");
     if ($mode === 'summary') {
         $sys = 'أنت مستشار إعلانات ممولة يكتب ملخصًا لصاحب شركة غير متخصص. استخدم الأرقام المعطاة فقط ولا تخترع أرقامًا. اكتب بالعربية الفصحى المبسطة، بهذا الترتيب وباختصار شديد: '
             . '1) سطر واحد: كم صرف وكم نتيجة جاء بها في الفترة، ومقارنة بالفترة السابقة إن وُجدت. 2) أفضل حملة ولماذا (بالأرقام). 3) أسوأ حملة ولماذا. 4) قرار واحد مقترح هذا الأسبوع. '
@@ -110,7 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($confirmed && empty($_POST['transfer'])) { @set_time_limit(60); $k = ads_live($z, $cid, $cpf); if (!$k) { $bad($fail, $was['n'] ?: $cid, $cid, t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.')); continue; } }
                 $n = $k['n'] ?: $cid;
                 if (!$k['cbo']) { $bad($fail, $n, $cid, t('ميزانيتها على مستوى المجموعات.')); continue; }
-                $why = null; $a = ads_amount($amt, $k['c'], $why); if ($a === null) { $bad($fail, $n, $cid, (string)$why); continue; }
+                if (!in_array($bt, ads_budget_types($cpf, (string)$k['bt']), true)) { $bad($fail, $n, $cid, ads_budget_types($cpf, (string)$k['bt']) ? t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.') : t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.')); continue; }
+                $why = null; $a = ads_amount($amt, $k['c'], $why, ads_budget_min($cpf, (string)$k['c'])); if ($a === null) { $bad($fail, $n, $cid, (string)$why); continue; }
                 $sb = $seen !== '' ? (float)$seen : (float)$was['b']; $st0 = $seenT !== '' ? $seenT : $was['bt']; // ما رآه العضو حين قرر
                 if (abs($sb - (float)$k['b']) > 0.005 || ($st0 === 'lifetime') !== ($k['bt'] === 'lifetime')) { $bad($fail, $n, $cid, t('تغيّرت ميزانيتها بعد فتح الصفحة. حدّث الصفحة ثم أعد التعديل.')); continue; }
                 $rows[$cid] = ['id' => $cid, 'pf' => $cpf, 'a' => $a, 't' => $bt, 'k' => $k, 'n' => $n, 'big' => ads_big_change($k['b'], $k['bt'], $a, $bt, $k['c'])];
@@ -234,42 +237,62 @@ if ($z) {
 // النسب تُحسب من الأرقام نفسها، فلا تعتمد على طريقة تقريب كل منصة
 foreach ($all as &$c) { $m = $c['metrics'] ?? []; $im = (float)($m['impressions'] ?? 0); $ck = (float)($m['clicks'] ?? 0); $m['ctr'] = $im > 0 ? $ck / $im * 100 : 0; $m['cpc'] = $ck > 0 ? (float)($m['spend'] ?? 0) / $ck : 0; $c['metrics'] = $m; } unset($c);
 
-$wk = (int)ws('id'); $ref = []; $cpmAgg = []; $totals = []; $stc = ['' => count($all)];
-foreach ($all as $c) {
-    $m = $c['metrics']; $cur = (string)($c['currency'] ?? ''); $b = $c['campaignBudget'] ?? $c['budget'] ?? null; $sx = strtolower((string)($c['status'] ?? '')); $stc[$sx] = ($stc[$sx] ?? 0) + 1;
-    if ($b && ($b['type'] ?? '') === 'daily' && (float)($b['amount'] ?? 0) > 0) $ref[$cur][] = (float)$b['amount'];
-    $x = $totals[$cur] ?? ['spend' => 0.0, 'impressions' => 0, 'clicks' => 0, 'conversions' => 0.0, 'engagement' => 0.0, 'prev' => 0.0];
+$wk = (int)ws('id'); $ref = []; $read = ads_read($all);
+$sumOf = function (array $l) use ($prev): array { $T = []; foreach ($l as $c) {
+    $m = $c['metrics']; $cur = (string)($c['currency'] ?? '');
+    $x = $T[$cur] ?? ['spend' => 0.0, 'impressions' => 0, 'clicks' => 0, 'conversions' => 0.0, 'engagement' => 0.0, 'prev' => 0.0];
     $x['spend'] += (float)($m['spend'] ?? 0); $x['impressions'] += (int)($m['impressions'] ?? 0); $x['clicks'] += (int)($m['clicks'] ?? 0);
     $x['conversions'] += (float)($m['conversions'] ?? 0); $x['engagement'] += (float)($m['engagement'] ?? 0); // نوعان لا يُجمعان
     $x['prev'] += (float)($prev[(string)($c['platformCampaignId'] ?? '')]['spend'] ?? 0);
-    $totals[$cur] = $x;
-}
+    $T[$cur] = $x;
+} return $T; };
+foreach ($all as $c) { $b = $c['campaignBudget'] ?? $c['budget'] ?? null; if ($b && ($b['type'] ?? '') === 'daily' && (float)($b['amount'] ?? 0) > 0) $ref[(string)($c['currency'] ?? '')][] = (float)$b['amount']; }
+$totals = $sumOf($all);
 foreach ($ref as $k => $arr) { sort($arr); $_SESSION['ads_budget_ref_' . $wk][$k] = $arr[intdiv(count($arr), 2)]; }
 foreach ($totals as $k => $x) if ($x['impressions'] >= 1000 && $x['spend'] > 0) $_SESSION['ads_cpm_ref_' . $wk][$k] = round($x['spend'] / $x['impressions'] * 1000, 2);
 
 // الحالة والبحث والترتيب ثم الصفحة
-$list = array_values(array_filter($all, function ($c) use ($status, $sq) {
-    return ($status === '' || strtolower((string)($c['status'] ?? '')) === $status) && ($sq === '' || mb_stripos(($c['campaignName'] ?? '') . ' ' . ($c['platformAdAccountName'] ?? '') . ' ' . ($c['platformCampaignId'] ?? ''), $sq) !== false);
-}));
+$found = $sq === '' ? $all : array_values(array_filter($all, function ($c) use ($sq) { return mb_stripos(($c['campaignName'] ?? '') . ' ' . ($c['platformAdAccountName'] ?? '') . ' ' . ($c['platformCampaignId'] ?? ''), $sq) !== false; }));
+$stc = ['' => count($found)]; foreach ($found as $c) { $sx = strtolower((string)($c['status'] ?? '')); $stc[$sx] = ($stc[$sx] ?? 0) + 1; } // الأعداد داخل البحث كما في الجدول
+$list = $status === '' ? $found : array_values(array_filter($found, function ($c) use ($status) { return strtolower((string)($c['status'] ?? '')) === $status; }));
+if (count($list) !== count($all)) $totals = $sumOf($list); // البطاقات والجدول يعرضان الحملات نفسها
 if ($sort !== '') usort($list, function ($x, $y) use ($sort, $asc) { $v = function ($c) use ($sort) { return $sort === 'results' ? ads_results($c['metrics']) : (float)($c['metrics'][$sort] ?? 0); }; return ($v($x) <=> $v($y)) * ($asc ? 1 : -1); });
 if (($_GET['csv'] ?? '') === '1' && $z && !$apiError) { // كل الحملات المطابقة للتصفية، لا الصفحة المعروضة وحدها
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="campaigns-' . fmt_date('now', 'Y-m-d') . '.csv"'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
     $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); $safe = function ($s) { return is_string($s) && preg_match('/^[=+\-@\t\r]/', $s) ? "'" . $s : $s; };
-    fputcsv($o, ['name', 'account', 'platform', 'status', 'currency', 'budget', 'budget_type', 'spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cost_per_result'], ',', '"', '');
+    fputcsv($o, ['name', 'account', 'platform', 'status', 'currency', 'budget', 'budget_type', 'spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cost_per_result', 'health_score'], ',', '"', '');
     foreach ($list as $c) { $m = $c['metrics']; $b = $c['campaignBudget'] ?? $c['budget'] ?? []; $sp = (float)($m['spend'] ?? 0); $im = (int)($m['impressions'] ?? 0); $rs = (float)ads_results($m); $ba = (float)($b['amount'] ?? 0);
         fputcsv($o, array_map($safe, [(string)($c['campaignName'] ?? $c['platformCampaignId'] ?? ''), (string)($c['platformAdAccountName'] ?? $c['platformAdAccountId'] ?? ''), (string)($c['platform'] ?? ''), (string)($c['status'] ?? ''), (string)($c['currency'] ?? ''), $ba > 0 ? $ba : '', $ba > 0 ? (string)($b['type'] ?? 'daily') : '',
-            round($sp, 2), $im, (int)($m['clicks'] ?? 0), round((float)$m['ctr'], 4), round((float)$m['cpc'], 4), $rs, $im ? round($sp / $im * 1000, 2) : '', $rs > 0 ? round($sp / $rs, 2) : '']), ',', '"', ''); }
+            round($sp, 2), $im, (int)($m['clicks'] ?? 0), round((float)$m['ctr'], 4), round((float)$m['cpc'], 4), $rs, $im ? round($sp / $im * 1000, 2) : '', $rs > 0 ? round($sp / $rs, 2) : '', $read[(string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? '')]['score'] ?? '']), ',', '"', ''); }
     fclose($o); exit;
 }
 $perPage = 50; $pages = max(1, (int)ceil(count($list) / $perPage)); $pg = min($pg, $pages);
 $campaigns = array_slice($list, ($pg - 1) * $perPage, $perPage);
 $pagination = ['total' => count($list), 'pages' => $pages];
+
+// ما تحتاجه الواجهة عن كل الحملات المطابقة: التنبيهات، والتوزيع، والتجميع، وصفوف المستشار
+$href = function ($c) use ($range, $back) { return url('ad_campaign', ['id' => (string)($c['platformCampaignId'] ?? ''), 'pf' => (string)($c['platform'] ?? ''), 'r' => $range, 'ret' => $back]); };
+$attn = []; foreach ($all as $c) { $k = (string)($c['platform'] ?? '') . '|' . (string)($c['platformCampaignId'] ?? ''); if (empty($read[$k]['iss'])) continue; $red = 0; foreach ($read[$k]['iss'] as $x) $red = max($red, $x[0]);
+    $attn[] = ['id' => (string)($c['platformCampaignId'] ?? ''), 'n' => (string)($c['campaignName'] ?? $c['platformCampaignId'] ?? ''), 'red' => $red, 's' => (float)($c['metrics']['spend'] ?? 0), 't' => array_column($read[$k]['iss'], 1), 'h' => $href($c)]; }
+usort($attn, function ($x, $y) { return [$y['red'], $y['s']] <=> [$x['red'], $x['s']]; }); $attnN = count($attn); $attn = array_slice($attn, 0, 40);
+$dist = []; $kindC = array_sum(array_column($totals, 'conversions')) > 0 ? 'conversions' : 'engagement'; // نوع نتيجة واحد لا يُخلط بغيره
+foreach (count($totals) === 1 ? ['spend', 'clicks', $kindC] : ['clicks', $kindC] as $mk) {
+    $x = []; foreach ($list as $c) if (($v = (float)($c['metrics'][$mk] ?? 0)) > 0) $x[] = [(string)($c['platformCampaignId'] ?? ''), (string)($c['campaignName'] ?? $c['platformCampaignId'] ?? ''), $v, $href($c)];
+    usort($x, function ($a, $b) { return $b[2] <=> $a[2]; }); $dist[$mk] = ['tot' => array_sum(array_column($x, 2)), 'n' => count($x), 'top' => array_slice($x, 0, 5)];
+}
+$grpT = []; foreach ($list as $c) foreach (['accn' => (string)($c['platformAdAccountName'] ?? ''), 'pf' => (string)($c['platform'] ?? ''), 'st' => (string)($c['status'] ?? '')] as $gk => $gv) {
+    $cu = (string)($c['currency'] ?? ''); $grpT[$gk][$gv]['n'] = ($grpT[$gk][$gv]['n'] ?? 0) + 1; $grpT[$gk][$gv]['t'][$cu] = round(($grpT[$gk][$gv]['t'][$cu] ?? 0) + (float)($c['metrics']['spend'] ?? 0), 2); }
+$byS = $list; usort($byS, function ($x, $y) { return (float)($y['metrics']['spend'] ?? 0) <=> (float)($x['metrics']['spend'] ?? 0); });
+$advRows = array_map(function ($c) use ($prev) { $m = $c['metrics']; $b = $c['campaignBudget'] ?? $c['budget'] ?? null; $ba = (float)($b['amount'] ?? 0); $id = (string)($c['platformCampaignId'] ?? ''); $pm = $prev[$id] ?? null; $bt = ($b['type'] ?? 'daily') === 'lifetime' ? 'lifetime' : 'daily';
+    return ['id' => $id, 'name' => (string)($c['campaignName'] ?? $id), 'platform' => (string)($c['platform'] ?? ''), 'status' => (string)($c['status'] ?? ''), 'currency' => (string)($c['currency'] ?? ''), 'budget' => $ba > 0 ? $ba : '', 'budget_type' => $ba > 0 ? $bt : '', 'spend' => round((float)($m['spend'] ?? 0), 2), 'impressions' => (int)($m['impressions'] ?? 0), 'clicks' => (int)($m['clicks'] ?? 0),
+        'ctr' => round((float)$m['ctr'], 2), 'cpc' => round((float)$m['cpc'], 2), 'results' => ads_results($m), 'prev_spend' => $pm ? round((float)($pm['spend'] ?? 0), 2) : '', 'prev_results' => $pm ? ads_results($pm) : '', 'can_edit_budget' => !empty($c['campaignBudget']) && $ba > 0 && ads_budget_types((string)($c['platform'] ?? ''), $bt) ? 1 : 0]; }, array_slice($byS, 0, 40));
+$advTot = ['campaigns=' . count($list) . ($more ? ' (partial)' : '')]; foreach ($totals as $cu => $x) $advTot[] = 'currency=' . $cu . ' | spend=' . round($x['spend'], 2) . ($prevOk && !$prevMore ? ' | prev_spend=' . round($x['prev'], 2) : '') . ' | impressions=' . $x['impressions'] . ' | clicks=' . $x['clicks'] . ' | conversions=' . $x['conversions'] . ' | engagement=' . $x['engagement'];
 $usableCount = 0;
 foreach ($adAccounts as $row) {
     foreach ($row['accounts'] as $a) if (ads_account_usable($a)) $usableCount++;
 }
 
-render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all) {
+render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot) {
     if (!$z) { no_api_box(); return; }
     $q = function (array $over = []) use ($platform, $adAcc, $status, $range, $sq, $sort, $asc) {
         return url('ad_builder', array_filter($over + ['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'q' => $sq, 'sort' => $sort, 'dir' => $asc && $sort !== '' ? 'asc' : null], function ($v) { return $v !== '' && $v !== null; }));
@@ -338,9 +361,10 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
         $sum = ['impressions' => 0, 'clicks' => 0, 'conversions' => 0, 'engagement' => 0]; foreach ($totals as $tt) foreach ($sum as $k => $_) $sum[$k] += $tt[$k];
         $ctr = $sum['impressions'] > 0 ? 100 * $sum['clicks'] / $sum['impressions'] : 0; ?>
       <?php if ($more): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(t('لديك أكثر من %s حملة، والأرقام أدناه لأولها فقط. اختر حسابًا أو منصة لأرقام كاملة.', count($all))) ?></p><?php endif; ?>
+      <?php if (count($list) !== count($all)): ?><p class="text-xs text-ink-500" role="status"><?= e(t('الأرقام للحملات المطابقة فقط: %s من %s.', count($list), count($all))) ?></p><?php endif; ?>
       <div class="ui-kpis" id="ads-kpi">
         <div class="ui-kpi"><span><?= e(t('الإنفاق')) ?></span>
-          <?php foreach ($byCur as $cur => $tt): // كل عملة في سطر: لا تُجمع ولا تُخفى ?><b dir="ltr" class="text-start" <?= count($byCur) > 1 ? 'style="font-size:1.1rem"' : '' ?>><?= e(ads_money($tt['spend'], $cur ?: null)) ?></b><?php endforeach; ?>
+          <?php foreach ($byCur as $cur => $tt): // كل عملة في سطر: لا تُجمع ولا تُخفى ?><b dir="ltr" class="text-start" <?= count($byCur) > 1 ? 'style="font-size:1.1rem"' : '' ?>><?= e(ads_money($tt['spend'], $cur ?: null)) ?></b><?php endforeach; if (!$byCur): ?><b>0</b><?php endif; ?>
           <?php if ($prevOk && !$prevMore && !$more && count($byCur) === 1): $tt = reset($byCur); ?><span><?= e(t('الفترة السابقة: %s', ads_money($tt['prev'], (string)key($byCur)))) ?></span><?php endif; ?></div>
         <div class="ui-kpi"><span><?= e(t('مرات الظهور')) ?></span><b><?= e(ads_num($sum['impressions'])) ?></b></div>
         <div class="ui-kpi"><span><?= e(t('النقرات')) ?></span><b><?= e(ads_num($sum['clicks'])) ?></b><span><?= e(t('نسبة النقر')) ?> <bdi dir="ltr"><?= e(number_format($ctr, 2)) ?>%</bdi></span></div>
@@ -396,10 +420,10 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
                 $st = (string)($c['status'] ?? '');
                 $detail = url('ad_campaign', ['id' => $cid, 'pf' => $cpf, 'r' => $range, 'ret' => $q(['pg' => $pg > 1 ? $pg : null])]);
                 ?>
-                <?php $pm = $prev[$cid] ?? null; $bAmt = (float)($budget['amount'] ?? 0); ?>
+                <?php $pm = $prev[$cid] ?? null; $bAmt = (float)($budget['amount'] ?? 0); $bT = ($budget['type'] ?? 'daily') === 'lifetime' ? 'lifetime' : 'daily'; $bTs = ads_budget_types($cpf, $bT); $rd = $read[$cpf . '|' . $cid] ?? ['g' => '', 'score' => null, 'ctr' => 0, 'cpc' => 0, 'hl' => '']; ?>
                 <tr class="ads-row align-top hover:bg-ink-50 transition cursor-pointer" data-id="<?= e($cid) ?>" data-pf="<?= e($cpf) ?>" data-st="<?= e($st) ?>" data-cur="<?= e((string)$cur) ?>" data-name="<?= e($c['campaignName'] ?? $cid) ?>" data-acc="<?= e((string)($c['platformAdAccountId'] ?? '')) ?>" data-kind="<?= e(ads_result_kind($m)) ?>" data-accn="<?= e((string)($c['platformAdAccountName'] ?? '')) ?>"
                   data-m="<?= e(json_encode([(float)($m['spend'] ?? 0), (int)($m['impressions'] ?? 0), (int)($m['clicks'] ?? 0), (float)($m['ctr'] ?? 0), (float)($m['cpc'] ?? 0), (float)ads_results($m)])) ?>" data-detail="<?= e($detail) ?>"
-                  data-b="<?= e(json_encode($budget && $bAmt > 0 ? [$bAmt, ($budget['type'] ?? 'daily') === 'lifetime' ? 'lifetime' : 'daily', !empty($c['campaignBudget'])] : null)) ?>" data-p="<?= e(json_encode($pm ? [(float)($pm['spend'] ?? 0), (int)($pm['impressions'] ?? 0), (int)($pm['clicks'] ?? 0), (float)($pm['ctr'] ?? 0), (float)($pm['cpc'] ?? 0), ads_results($pm)] : null)) ?>" data-href="<?= e($detail) ?>" data-q="<?= e(mb_strtolower(($c['campaignName'] ?? '') . ' ' . ($c['platformAdAccountName'] ?? ''))) ?>" data-v="<?= e(json_encode([(float)($m['spend'] ?? 0), (int)($m['impressions'] ?? 0), (int)($m['clicks'] ?? 0), (float)($m['ctr'] ?? 0), (float)($m['cpc'] ?? 0), ads_results($m)])) ?>">
+                  data-b="<?= e(json_encode($budget && $bAmt > 0 ? [$bAmt, $bT, !empty($c['campaignBudget']) && $bTs, $bTs, ads_budget_min($cpf, (string)$cur), !empty($c['campaignBudget'])] : null)) ?>" data-x="<?= e(json_encode(['score' => $rd['score'], 'ctr' => $rd['ctr'], 'cpc' => $rd['cpc'], 'hl' => $rd['hl'], 'g' => $rd['g'], 'life' => ads_whole_life($c, $from)])) ?>" data-p="<?= e(json_encode($pm ? [(float)($pm['spend'] ?? 0), (int)($pm['impressions'] ?? 0), (int)($pm['clicks'] ?? 0), (float)($pm['ctr'] ?? 0), (float)($pm['cpc'] ?? 0), ads_results($pm)] : null)) ?>" data-href="<?= e($detail) ?>" data-q="<?= e(mb_strtolower(($c['campaignName'] ?? '') . ' ' . ($c['platformAdAccountName'] ?? ''))) ?>" data-v="<?= e(json_encode([(float)($m['spend'] ?? 0), (int)($m['impressions'] ?? 0), (int)($m['clicks'] ?? 0), (float)($m['ctr'] ?? 0), (float)($m['cpc'] ?? 0), ads_results($m)])) ?>">
                   <td class="p-3"><input type="checkbox" class="ads-sel" value="<?= e($cid . '|' . $cpf) ?>" aria-label="<?= e(t('اختر %s', $c['campaignName'] ?? $cid)) ?>"></td>
                   <td class="p-3 min-w-[14rem]">
                     <a href="<?= e($detail) ?>" class="font-semibold text-ink-900 hover:underline"><?= e($c['campaignName'] ?? $cid) ?></a>
@@ -464,10 +488,10 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
 
     </div>
     <script>window.ADX2 = <?= json_encode(['pages' => (int)($pagination['pages'] ?? 1), 'csvUrl' => $q(['csv' => 1, 'pg' => null]), 'csrf' => csrf_token(), 'canSpend' => can('ads.spend'), 'range' => $range, 'period' => ads_date_presets()[$range] ?? '',
-      'tot' => array_map(function ($x) { return ['s' => $x['spend'], 'i' => $x['impressions'], 'c' => $x['clicks']]; }, $totals) ?: new stdClass(), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
+      'tot' => array_map(function ($x) { return ['s' => $x['spend'], 'i' => $x['impressions'], 'c' => $x['clicks'], 'r' => $x['conversions'] ?: $x['engagement']]; }, $totals) ?: new stdClass(),
+      'attn' => $attn, 'attnN' => $attnN, 'allN' => count($all), 'sure' => !$more && !$apiError && !array_filter(array_column($adAccounts, 'error')), 'grp' => $grpT ?: new stdClass(), 'adv' => $advRows, 'advTot' => $advTot, 'n' => count($list), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
       'myCur' => countries()[ws_country()]['cur'] ?? 'USD', 'aiUrl' => url('ads'), 'bulkUrl' => url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range])), 'campUrl' => url('ad_campaign'),
-      's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('محتاج انتباهك'), 'attnNone' => t('كل الحملات تمام في الفترة دي'), 'rejected' => t('مرفوضة من المنصة'), 'review' => t('لسه تحت المراجعة'),
-        'lowCtr' => t('نسبة الضغط %s أقل من متوسط حساباتك %s'), 'highCpc' => t('تكلفة الضغطة %s أعلى من المتوسط بـ %s'), 'noRes' => t('صرفت %s من غير أي نتيجة'),
+      's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('محتاج انتباهك'), 'attnNone' => t('لا ملاحظات على حملاتك (%s) في هذه الفترة', count($all)), 'attnPart' => t('لا ملاحظات على الحملات التي وصلتنا (%s). بعض الحملات لم تُجلب.', count($all)), 'attnCut' => t('أهم %s من %s'), 'grpN' => t('%s حملة'), 'grpHere' => t('%s في هذه الصفحة'), 'advPart' => t('الإجماليات لكل الحملات (%s)، والتفاصيل لأعلى %s إنفاقًا.'), 'useNo' => t('بدأت الحملة قبل هذه الفترة، فإنفاق الفترة وحده لا يكفي لحساب النسبة.'),
         'selected' => t('%s مختارة'), 'pause' => t('إيقاف'), 'activate' => t('تشغيل…'), 'compare' => t('قارن'), 'clear' => t('إلغاء الاختيار'),
         'pauseQ' => t('إيقاف %s حملة؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('موافق إن %s حملة هتبدأ تصرف فلوس فعلاً.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
         'cmpTitle' => t('مقارنة الحملات'), 'cmpMax' => t('اختار من 2 لـ 4 حملات للمقارنة'), 'metric' => t('المؤشر'),
@@ -476,12 +500,12 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
         'quick' => t('نظرة سريعة'), 'open' => t('افتح التفاصيل كاملة'), 'loading' => t('بيحمّل...'), 'loadErr' => t('ما قدرناش نحمّل التفاصيل'),
         'ai' => t('حلّل الحملة دي بالذكاء الاصطناعي'), 'aiWait' => t('بيحلل الأرقام...'), 'aiErr' => t('التحليل فشل'),
         'budget' => t('الميزانية'), 'daily' => t('يوميًا'), 'lifetime' => t('إجمالي'), 'save' => t('حفظ'), 'editLater' => t('متابعة'),
-        'score' => t('درجة الصحة'), 'scoreTip' => t('محسوبة من نسبة الضغط وتكلفة الضغطة مقارنة بمتوسط حساباتك، ووجود نتايج، والحالة'),
+        'score' => t('درجة الصحة'), 'scoreTip' => t('محسوبة بمقارنة الحملة بحملاتك على المنصة نفسها: نسبة النقر وتكلفة النقرة ووجود نتائج. وحملات الوعي والمشاهدات تُقاس بتكلفة الألف ظهور.'),
         'group' => t('تجميع'), 'gNone' => t('من غير تجميع'), 'gAcc' => t('بالحساب'), 'gPf' => t('بالمنصة'), 'gSt' => t('بالحالة'),
         'view' => t('العرض'), 'vTable' => t('جدول'), 'vCards' => t('كروت'), 'colsBtn' => t('الأعمدة'), 'csv' => t('تصدير CSV'),
         'cpm' => t('تكلفة الألف ظهور'), 'cpr' => t('تكلفة النتيجة'), 'use' => t('المصروف من الميزانية'),
         'bBudget' => t('الميزانية ±%'), 'bBudTitle' => t('تعديل ميزانية الحملات المختارة'), 'bBudSkip' => t('%s حملة ميزانيتها على مستوى المجموعات واتشالت'), 'bBudConfirm' => t('موافق على تعديل ميزانية %s حملة.'),
-        'stopAll' => t('وقّف كل الحملات'), 'stopTitle' => t('إيقاف طوارئ'), 'stopText' => t('ده هيوقف كل الحملات الشغالة في كل حسابات الإعلانات، مش بس اللي ظاهرة هنا. اكتب STOP للتأكيد.'),
+        'moreMenu' => t('المزيد'), 'stopAll' => t('وقّف كل الحملات'), 'stopTitle' => t('إيقاف طوارئ'), 'stopText' => t('ده هيوقف كل الحملات الشغالة في كل حسابات الإعلانات، مش بس اللي ظاهرة هنا. اكتب STOP للتأكيد.'),
         'fxTitle' => t('الإجمالي بعملة واحدة'), 'fxRate' => t('1 %s = كام %s؟'), 'fxTotal' => t('إجمالي الصرف تقريبًا'), 'fxNote' => t('بسعر الصرف اللي كتبته، مش سعر السوق'),
         'adv' => t('مستشار الإعلانات'), 'advSum' => t('لخّص أداء الفترة دي'), 'advRe' => t('أعيد توزيع الميزانية إزاي؟'), 'advWait' => t('بيحلل حملاتك...'),
         'advGone' => t('إحدى الحملتين لم تعد متاحة أو حالتها لا تسمح'), 'advType' => t('إحداهما يومية والأخرى إجمالية'), 'noCbo' => t('الميزانية على مستوى المجموعات'), 'advNone' => t('مفيش نقل منطقي دلوقتي'), 'advData' => t('بيانات قليلة (أقل من 1000 ظهور)'), 'advApply' => t('طبّق النقلة دي'), 'advMove' => t('انقل %s من "%s" لـ "%s"'), 'advBad' => t('الاقتراح ده مخالف للقواعد واتشال: %s'),
@@ -493,20 +517,21 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($z, $apiE
           'res' => t('النتايج: اللي الحملة اتعملت عشانه (تحويل أو تفاعل). إجمالي حملاتك: %s.'),
           'imp' => t('الظهور: عدد المرات اللي الإعلان ظهر فيها، حتى لو لنفس الشخص أكتر من مرة.')],
         'kSel' => t('اختيار الصف'), 'kQuick' => t('نظرة سريعة على الحملة')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script>window.ADX = <?= json_encode(['keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['/', t('البحث في الحملات')], ['n', t('حملة جديدة')], ['?', t('الاختصارات')]], 'create' => url('ad_builder', ['new' => 1]), 'close' => t('إغلاق'), 'best' => t('أعلى نسبة ضغط'), 'low' => t('نسبة ضغط ضعيفة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.ADX = <?= json_encode(['keysTitle' => t('اختصارات الكيبورد'), 'keys' => array_merge([['/', t('البحث في الحملات')]], can('ads.spend') ? [['n', t('حملة جديدة')]] : [], [['?', t('الاختصارات')]]), 'create' => can('ads.spend') ? url('ad_builder', ['new' => 1]) : '', 'close' => t('إغلاق'), 'best' => t('أعلى نسبة نقر بين حملات المنصة نفسها'), 'low' => t('أقل نسبة نقر بين حملات المنصة نفسها')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-ads.js?v=<?= asset_v('assets/ui-ads.js') ?>"></script>
     <script src="assets/ui-ads2.js?v=<?= asset_v('assets/ui-ads2.js') ?>"></script>
     <script src="assets/ui-ads3.js?v=<?= asset_v('assets/ui-ads3.js') ?>"></script>
     <script src="assets/ui-ads4.js?v=<?= asset_v('assets/ui-ads4.js') ?>"></script>
-    <script>window.ADX5 = <?= json_encode(['pause' => t('إيقاف الحملة'), 'resume' => t('تشغيل الحملة'), 'ownerOnly' => t('التشغيل لصاحب الشركة بس'), 'budget' => t('الميزانية'), 'daily' => t('يومية'), 'lifetime' => t('إجمالية'), 'save' => t('حفظ'),
+    <script>window.ADX5 = <?= json_encode(['pause' => t('إيقاف الحملة'), 'resume' => t('تشغيل الحملة'), 'ownerOnly' => t('التشغيل لصاحب الشركة بس'), 'type' => t('نوع الميزانية'), 'lifeWarn' => t('الميزانية الإجمالية تحتاج تاريخ نهاية للحملة. إن لم يكن لها تاريخ نهاية فسترفضها المنصة.'), 'budget' => t('الميزانية'), 'daily' => t('يومية'), 'lifetime' => t('إجمالية'), 'save' => t('حفظ'),
       'confirm' => t('أوافق إن ده هيصرف فلوس من حساب الإعلانات'), 'needConf' => t('علّم على خانة الموافقة الأول'), 'busy' => t('بنبعت للمنصة…'), 'done' => t('اتعمل ✓'), 'err' => t('حصلت مشكلة. جرب تاني.'), 'badAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-ads5.js?v=<?= asset_v('assets/ui-ads5.js') ?>"></script>
-    <script>window.ADX6 = <?= json_encode(['csrf' => csrf_token(), 'api' => url('ad_campaign'), 'range' => $range, 'spend' => can('ads.spend'), 'T' => ['close' => t('إغلاق'), 'active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'unknown' => t('حالة غير معروفة'),
+    <script>window.ADX6 = <?= json_encode(['dist' => $dist, 'cur' => count($totals) === 1 ? (string)key($totals) : '', 'csrf' => csrf_token(), 'api' => url('ad_campaign'), 'range' => $range, 'spend' => can('ads.spend'), 'T' => ['close' => t('إغلاق'), 'active' => t('شغالة'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'unknown' => t('حالة غير معروفة'),
       'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'), 'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'),
       'ownerOnly' => t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'), 'budgetT' => t('تعديل الميزانية'), 'budgetOk' => t('راجعت المبلغ الجديد وموافق إنه ممكن يزوّد الصرف.'),
       'daily' => t('يومي'), 'lifetime' => t('إجمالي'), 'perDay' => t('/يوم'), 'delta' => t('%s عن الحالية'), 'perMonth' => t('≈ %s في الشهر'), 'now' => t('الحالية: %s'), 'bySets' => t('الميزانية على مستوى المجموعات. عدّلها من التفاصيل.'),
       'saved' => t('اتحفظ ✓'), 'err' => t('حصلت مشكلة.'), 'loading' => t('جاري التنفيذ…'), 'details' => t('التفاصيل'), 'dup' => t('كرر'), 'more' => t('خيارات'), 'pausedMsg' => t('اتوقفت الحملة ✓'),
-      'share' => t('توزيع الإنفاق'), 'shareHint' => t('اضغط على أي حملة عشان توصلها في الجدول.'), 'otherCur' => t('+ %s حملة بعملات تانية'), 'others' => t('الباقي'),
+      'dm' => ['spend' => t('الإنفاق'), 'clicks' => t('النقرات'), 'conversions' => t('التحويلات'), 'engagement' => t('التفاعلات')], 'shareAll' => t('لكل الحملات المطابقة (%s)', count($list)), 'undo' => t('تراجع'), 'noType' => t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'), 'noEdit' => t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.'), 'lifeWarn' => t('الميزانية الإجمالية تحتاج تاريخ نهاية للحملة. إن لم يكن لها تاريخ نهاية فسترفضها المنصة.'), 'min' => t('أقل مبلغ: %s'),
+      'share' => t('توزيع الأداء'), 'shareHint' => t('اضغط على أي حملة لتصل إليها.'), 'otherCur' => t('+ %s حملة بعملات تانية'), 'others' => t('الباقي'),
       'compare' => t('قارن'), 'compareT' => t('مقارنة الحملات'), 'pick2' => t('اختار من 2 لـ 4 حملات للمقارنة.'), 'winner' => t('الأفضل'),
       'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpr' => t('تكلفة النتيجة'), 'mixed' => t('العملات مختلفة، فالمقارنة بالأرقام مش بالفلوس.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-ads6.js?v=<?= asset_v('assets/ui-ads6.js') ?>"></script>
