@@ -508,7 +508,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             </div>
             <p class="text-xs text-ink-400"><?= e($def['help']) ?></p>
             <?php foreach ((isset($def['guide']['title']) ? [$def['guide']] : ($def['guide'] ?? [])) as $gd): ?>
-            <details class="cn-guide">
+            <details class="cn-guide"<?= !empty($gd['open']) ? ' open' : '' ?>>
               <summary><?= e($gd['title']) ?></summary>
               <ol>
               <?php foreach ($gd['steps'] as $st): ?><li><?= $st ?></li><?php endforeach; ?>

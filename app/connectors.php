@@ -43,6 +43,28 @@ function connector_registry(): array
                 return t('متصل · %s موبايل', is_array($d) ? count($d) : 0);
             },
         ],
+        'microsoft' => [
+            'name' => 'Microsoft 365', 'category' => 'email', 'single' => true,
+            'logo' => 'M', 'color' => '#0F6CBD',
+            'description' => t('يربط كل موظف بريده في Outlook بضغطة واحدة من «حسابي»، دون كلمة مرور.'),
+            'docs' => 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
+            'help' => t('تُضبط مرة واحدة لشركتك. تحتاج إلى حساب عمل في Microsoft 365 يُسمح له بتسجيل التطبيقات، أو أرسل الخطوات إلى مسؤول البريد.'),
+            'fields' => [
+                ['key' => 'client_id', 'label' => 'Application (client) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000'],
+                ['key' => 'tenant', 'label' => 'Directory (tenant) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000'],
+                ['key' => 'client_secret', 'label' => 'Client secret (Value)', 'secret' => true],
+            ],
+            'guide' => [['title' => t('خطوات الربط'), 'open' => true, 'steps' => [
+                e(t('افتح صفحة تسجيل التطبيقات واضغط New registration.')) . ' <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener" class="underline">Microsoft Entra</a>',
+                e(t('اكتب اسمًا، واترك نوع الحسابات على مؤسستك فقط (this organizational directory only).')),
+                e(t('في Redirect URI اختر Web والصق هذا العنوان، ثم اضغط Register:')) . ' <code dir="ltr" style="user-select:all;overflow-wrap:anywhere">' . e(function_exists('uc_ms_redirect') ? uc_ms_redirect() : '') . '</code>',
+                e(t('من صفحة Overview انسخ Application (client) ID وDirectory (tenant) ID إلى الخانات هنا.')),
+                e(t('من Certificates & secrets اضغط New client secret، وانسخ خانة Value فورًا لأنها تظهر مرة واحدة.')),
+                e(t('من API permissions اختر Microsoft Graph ثم Delegated permissions، وأضف:')) . ' <code dir="ltr">Mail.Send, Mail.Read, User.Read, offline_access</code>',
+                e(t('اضغط «اختبار وربط» هنا. بعدها يفتح كل موظف «حسابي» ويضغط «تسجيل الدخول بحساب Microsoft».')),
+            ]]],
+            'test' => function (array $c): string { return uc_ms_test($c); },
+        ],
         'apollo' => [
             'name' => 'Apollo.io', 'category' => 'sales', 'pool_note' => t('الحسابات تعمل معًا: يُستخدم الأول، وإذا انتهى رصيده أو رفض الطلب ينتقل النظام إلى التالي. حملات Apollo البريدية تبقى على الحساب الأول.'), 'owner_only' => true,
             'logo' => 'A', 'color' => '#4F46E5',
