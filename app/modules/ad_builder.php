@@ -74,6 +74,38 @@ function ab_date($s): ?DateTime
     try { return new DateTime($s, new DateTimeZone(site_timezone())); } catch (Throwable $e) { return null; }
 }
 
+/**
+ * إعادة ربط الحساب من صفحة التكاملات تعطيه معرّفًا جديدًا، فتبقى الحملة على معرّف ملغى ويرد كل بحث بـ 404.
+ * يرجع '' إن كان الربط سليمًا، 'fixed' إن وُجد حساب الإعلانات نفسه تحت اتصال آخر وحُفظ، و'lost' إن لم يعد متاحًا.
+ */
+function ab_relink(int $wid, array &$b, array $targets): string
+{
+    $d = $b['data']; if (ads_target($targets, (string)$d['connId'], (string)$d['adAccountId'])) return '';
+    if (ab_started($b)) return 'lost'; // حملة بدأ إطلاقها: لا نغيّر حسابها من تلقاء أنفسنا
+    foreach ($targets as $t) {
+        if ((string)($t['acc']['id'] ?? '') !== (string)$d['adAccountId'] || ab_platform_of((string)($t['conn']['platform'] ?? '')) !== (string)$d['platform']) continue;
+        $d['connId'] = (string)$t['conn']['_id']; $rv = ab_save($wid, (int)$b['id'], $d); if ($rv === '') return 'lost';
+        $b['data'] = $d; $b['rev'] = $rv; return 'fixed';
+    }
+    return 'lost';
+}
+
+/** موقع الشركة كرابط https للإعلانات الجديدة، أو فارغ */
+function ab_site(): string
+{
+    $u = function_exists('kb_get') ? trim((string)(kb_get((int)ws('id'))['contact']['website'] ?? '')) : ''; if ($u === '') return '';
+    $u = preg_match('~^https?://~i', $u) ? preg_replace('~^http://~i', 'https://', $u) : 'https://' . $u;
+    return filter_var($u, FILTER_VALIDATE_URL) ? $u : '';
+}
+
+/** اسم توقيت الشركة كما يُعرض: «الرياض (UTC+3)» */
+function ab_tz_label(): string
+{
+    $z = site_timezone(); $n = ['Asia/Riyadh' => t('الرياض'), 'Africa/Cairo' => t('القاهرة'), 'Asia/Dubai' => t('دبي'), 'Asia/Kuwait' => t('الكويت'), 'Asia/Qatar' => t('الدوحة')][$z] ?? str_replace('_', ' ', (string)substr(strrchr('/' . $z, '/'), 1));
+    $o = (new DateTime('now', new DateTimeZone($z)))->getOffset(); $h = intdiv(abs($o), 3600); $m = intdiv(abs($o) % 3600, 60);
+    return $n . ' (UTC' . ($o < 0 ? '-' : '+') . $h . ($m ? ':' . sprintf('%02d', $m) : '') . ')';
+}
+
 /** مدة الحملة بالأيام. 0 = بلا نهاية */
 function ab_days(array $d): int
 {
@@ -186,6 +218,7 @@ function ab_errors(array $d, ?array $only = null): array
     if ($cbo) $bud($c['budget'], '');
     $now = new DateTime('now', new DateTimeZone(site_timezone())); $s = ab_date($c['startDate']); $e = ab_date($c['endDate']);
     if (($c['startDate'] !== '' && !$s) || ($c['endDate'] !== '' && !$e)) $E[] = t('صيغة التاريخ غير صحيحة.');
+    if ($s && $s < (clone $now)->modify('-10 minutes')) $E[] = t('تاريخ البداية مضى. اختر تاريخًا قادمًا أو اتركه فارغًا.');
     if ($e && $e <= $now) $E[] = t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'); elseif ($e && $s && $e <= $s) $E[] = $S['iDates'];
     if (in_array($c['bidStrategy'], ['LOWEST_COST_WITH_BID_CAP', 'COST_CAP'], true) && ads_amount($c['bidAmount'], $cur) === null) $E[] = $S['iBid'];
     if ($c['bidStrategy'] === 'LOWEST_COST_WITH_MIN_ROAS' && !((float)$c['roasFloor'] > 0)) $E[] = $S['iRoas'];
@@ -197,11 +230,14 @@ function ab_errors(array $d, ?array $only = null): array
         if (!$cbo) $bud($st['budget'], $w);
         if (empty($tg['countries']) && empty($tg['regions']) && empty($tg['cities'])) $E[] = $w . $S['iGeo'];
         if (array_diff((array)($tg['countries'] ?? []), ads_iso())) $E[] = $w . $S['iGeo'];
+        if ((int)($tg['ageMin'] ?? 18) > (int)($tg['ageMax'] ?? 65)) $E[] = $w . t('أصغر سن أكبر من أكبر سن.');
+        if (!empty($C['targeting']['placements']) && ($tg['placementsMode'] ?? 'auto') === 'manual' && empty($tg['placements'])) $E[] = $w . t('اختر موضع ظهور واحدًا على الأقل، أو اجعلها تلقائية.');
         if (!$st['ads']) $E[] = $w . $S['iNoAds'];
         if ($C['multiAds'] === 'creatives' && $C['maxAdsPerSet'] && count($st['ads']) > $C['maxAdsPerSet']) $E[] = $w . t('المنصة دي بتقبل %s إعلان بس في المجموعة', $C['maxAdsPerSet']);
         foreach (array_slice($st['ads'], 0, $C['multiAds'] === 'none' ? 1 : 50) as $ai => $ad) {
             $x = $w . (trim((string)$ad['name']) ?: t('إعلان %s', $ai + 1)) . ': ';
-            if (trim((string)$ad['body']) === '' && !array_filter((array)$ad['bodies'])) $E[] = $x . $S['iBody'];
+            if (trim((string)$ad['body']) === '') $E[] = $x . $S['iBody'];
+            if (!in_array($ad['cta'], $C['ctas'], true)) $E[] = $x . t('زر الإجراء غير مدعوم على هذه المنصة.');
             foreach (array_merge([$ad['headline']], (array)$ad['headlines']) as $h) if (mb_strlen((string)$h) > $C['maxHeadline']) { $E[] = $x . t('العنوان أطول من %s حرف', $C['maxHeadline']); break; }
             if ($C['maxBody'] && mb_strlen((string)$ad['body']) > $C['maxBody']) $E[] = $x . t('النص أطول من %s حرف', $C['maxBody']);
             if (!in_array($ad['format'], $C['formats'], true)) $E[] = $x . t('شكل الإعلان غير مدعوم على هذه المنصة');
@@ -468,7 +504,7 @@ function ab_strings(): array
             'app_promotion' => [t('تحميل تطبيق'), t('تثبيت تطبيقك')], 'page_likes' => [t('إعجابات الصفحة'), t('متابعين للصفحة')]],
         'setName' => t('اسم المجموعة'), 'locations' => t('الأماكن'), 'people' => t('الجمهور'), 'searchCountry' => t('ابحث عن دولة...'), 'exclude' => t('استبعد دول'),
         'groups' => ['gulf' => t('الخليج'), 'mena' => t('الشرق الأوسط وشمال أفريقيا'), 'levant' => t('الشام والعراق'), 'maghreb' => t('المغرب العربي'), 'eu' => t('أوروبا'), 'na' => t('أمريكا الشمالية')],
-        'regionsCities' => t('مناطق ومدن'), 'searchGeo' => t('اكتب اسم مدينة أو منطقة...'), 'geoHint' => t('لو حطيت مدينة، شيل دولتها من فوق عشان المنصة بترفض التداخل.'), 'city' => t('مدينة'), 'region' => t('منطقة'),
+        'regionsCities' => t('مناطق ومدن'), 'searchGeo' => t('اكتب اسم مدينة أو منطقة...'), 'geoHint' => t('عند إضافة مدينة تُزال دولتها تلقائيًا، فيظهر الإعلان في المدينة فقط.'), 'city' => t('مدينة'), 'region' => t('منطقة'),
         'radiusQ' => t('نصف قطر حوالين المدينة بالكيلو (0 = المدينة نفسها، حتى 80):'), 'ageMin' => t('من سن'), 'ageMax' => t('لحد سن'), 'gender' => t('النوع'), 'gAll' => t('الكل'), 'gMale' => t('رجالة'), 'gFemale' => t('ستات'),
         'interests' => t('الاهتمامات'), 'searchInterest' => t('اكتب اهتمام وابحث (بالإنجليزي غالبًا أدق)...'), 'interestHint' => t('الاهتمامات بتتجاب من المنصة نفسها، والرقم جنبها حجم الجمهور.'),
         'workPositions' => t('المسميات الوظيفية'), 'searchWork' => t('مثلاً: Marketing Manager'), 'customAud' => t('جمهور مخصص'), 'audHint' => t('من صفحة الجماهير.'), 'none' => t('مفيش'),
@@ -487,7 +523,7 @@ function ab_strings(): array
             'VIEW_QUOTE' => t('شوف العرض'), 'APPLY' => t('قدّم'), 'WATCH_NOW' => t('شاهد الآن')],
         'summary' => t('الملخص'), 'structure' => t('الهيكل'), 'structTxt' => t('%s مجموعة · %s إعلان'), 'dailyTotal' => t('الميزانية اليومية'), 'monthly' => t('تقريبًا في الشهر'),
         'checks' => t('الفحص'), 'nErr' => t('%s لازم يتصلح'), 'allOk' => t('جاهزة'), 'noIssues' => t('مفيش ملاحظات.'), 'noRes' => t('مفيش نتايج'), 'searching' => t('بيدوّر...'), 'searchErr' => t('البحث فشل'),
-        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'iPast' => t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'), 'iMinDaily' => t('أقل ميزانية يومية على هذه المنصة %s'), 'iAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'), 'iBodyLen' => t('النص أطول من %s حرف'), 'iCardMedia' => t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'), 'lifeTotal' => t('الإجمالي الثابت'), 'forDays' => t('خلال %s يوم'), 'partOnly' => t('أُنشئ جزء من هذه الحملة على المنصة. يمكنك تصحيح المجموعات والإعلانات الباقية فقط، دون إضافة أو حذف.'), 'conflict' => t('عُدّلت هذه الحملة من نافذة أخرى. حدّث الصفحة لترى آخر نسخة، ولن نحفظ فوقها.'), 'audErr' => t('تعذّر جلب الجماهير المخصصة'), 'kept' => t('جمهور محفوظ'), 'ok' => t('تم'), 'cancel' => t('إلغاء'), 'iDates' => t('تاريخ النهاية قبل البداية'),
+        'iName' => t('اكتب اسم للحملة'), 'iGoal' => t('اختار هدف تدعمه المنصة'), 'iBudget' => t('حط ميزانية للحملة'), 'iLifeEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'geoNarrow' => t('أُزيلت %s من الدول، فالإعلان سيظهر في %s فقط.'), 'linkAll' => t('استخدم هذا الرابط في كل الإعلانات'), 'linkDone' => t('وُضع الرابط في %s إعلان.'), 'oldDates' => t('أُزيلت مواعيد قديمة من هذه الحملة. اختر مواعيد جديدة إن أردت.'), 'iPast' => t('تاريخ النهاية مضى. اختر تاريخًا قادمًا.'), 'iMinDaily' => t('أقل ميزانية يومية على هذه المنصة %s'), 'iAmt' => t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'), 'iBodyLen' => t('النص أطول من %s حرف'), 'iCardMedia' => t('كل كارت يحتاج صورة ورابطًا يبدآن بـ https://'), 'lifeTotal' => t('الإجمالي الثابت'), 'forDays' => t('خلال %s يوم'), 'partOnly' => t('أُنشئ جزء من هذه الحملة على المنصة. يمكنك تصحيح المجموعات والإعلانات الباقية فقط، دون إضافة أو حذف.'), 'conflict' => t('عُدّلت هذه الحملة من نافذة أخرى. حدّث الصفحة لترى آخر نسخة، ولن نحفظ فوقها.'), 'audErr' => t('تعذّر جلب الجماهير المخصصة'), 'kept' => t('جمهور محفوظ'), 'ok' => t('تم'), 'cancel' => t('إلغاء'), 'iDates' => t('تاريخ النهاية قبل البداية'),
         'iBid' => t('حط المبلغ المستهدف للمزايدة'), 'iRoas' => t('حط أقل عائد مقبول'), 'iNoSets' => t('ضيف مجموعة إعلانية واحدة على الأقل'), 'iSetBudget' => t('حط ميزانية للمجموعة'), 'iGeo' => t('اختار دولة أو مدينة'),
         'iNarrowAge' => t('السن ضيق جدًا، الإعلان ممكن ما يوصلش'), 'iNoAds' => t('ضيف إعلان واحد على الأقل'), 'iMaxAds' => t('المنصة دي بتقبل %s إعلان بس في المجموعة'), 'iBody' => t('اكتب نص الإعلان'),
         'iHeadLen' => t('العنوان أطول من %s حرف'), 'iImg' => t('حط رابط صورة يبدأ بـ https'), 'iVid' => t('حط رابط الفيديو'), 'iCards' => t('الكاروسيل محتاج كارتين على الأقل'), 'iLink' => t('حط رابط يبدأ بـ https://'),
@@ -561,8 +597,8 @@ function ab_normalize_targeting(array $t): array
     $amin = max(13, min(65, $amin ?: 18)); $amax = max(13, min(65, $amax ?: 65)); if ($amax < $amin) $amax = 65;
     $t['ageMin'] = $amin; $t['ageMax'] = $amax;
     $t['gender'] = in_array($t['gender'] ?? '', ['all', 'male', 'female'], true) ? $t['gender'] : 'all';
-    foreach (['interestQueries', 'industryQueries', 'seniorityQueries', 'jobFunctionQueries', 'skillQueries', 'workQueries'] as $qk) {
-        $t[$qk] = array_slice(array_values(array_filter(array_map(function ($q) { return trim((string)$q); }, (array)($t[$qk] ?? [])), function ($q) { return $q !== ''; })), 0, 6);
+    foreach (['interestQueries', 'behaviorQueries', 'industryQueries', 'seniorityQueries', 'jobFunctionQueries', 'skillQueries', 'workQueries', 'placeQueries'] as $qk) {
+        $t[$qk] = array_slice(array_values(array_filter(array_map(function ($q) { return trim((string)$q); }, (array)($t[$qk] ?? [])), function ($q) { return $q !== ''; })), 0, 8);
     }
     return $t;
 }
