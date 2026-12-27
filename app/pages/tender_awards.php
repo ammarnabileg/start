@@ -54,6 +54,7 @@ if ($aid > 0) {
     $core = fn($s) => trim((string)preg_replace('/^(?:شركة|مؤسسة)\s+/u', '', trim((string)preg_replace('/\s*[\(（][^()（）]*[\)）]\s*$/u', '', (string)$s)))); // للبحث في قائمة الترسيات
     $raw = ['winner' => $core(taws_blank($aw['winner'])), 'client' => $core(taws_blank($aw['client'])), 'agency' => ''];
     foreach ($rel as $g) if ($g['k'] === 'tenders' && $g['items']) $raw['agency'] = (string)$g['items'][0]['agency'];
+    foreach ((array)($aw['detail_arr']['facts'] ?? []) as $i => $f) if (($f[0] ?? '') === 'طريقة القراءة') $aw['detail_arr']['facts'][$i] = [t('طريقة القراءة'), t('قراءة آلية من تقرير ممسوح ضوئيًّا. راجع التقرير الرسمي قبل الاعتماد عليها.')];
     $need = false;
     if (lang() === 'en') { $x = $awTexts($aw); $m = tnl_get($x); foreach ($x as $s) if (tnl_need($s) && !isset($m[$s])) $need = tnd_ai_on(); $tr = fn($s) => is_string($s) ? ($m[$s] ?? $s) : $s; $orig = (string)$aw['title'];
         foreach (['title', 'client', 'winner', 'sector'] as $k) $aw[$k] = $tr($aw[$k]); $aw['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', (string)$tr($aw['value_text'])); $d = $aw['detail_arr']; $d['scope'] = $tr($d['scope'] ?? '');
@@ -316,6 +317,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
       <div class="ui-head"><p><?= e(t('آخر ترسيات العقود في دول الخليج والمنطقة: من فاز بالعقد، وبكم، ومع أي جهة.')) ?></p>
         <div class="flex items-center gap-2 flex-wrap">
           <span class="aw-upd"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span><?= e($awAge === null ? t('لم تصل بيانات بعد') : t('آخر تحديث %s', $ago($awAge))) ?></span></span>
+          <?php $bhS = is_admin() ? json_decode((string)setting('taws_bh_scan_last', ''), true) : null; if ($bhS && $bhS['held'] > 0 && $bhS['at'] > time() - 30 * 86400): ?><span class="aw-upd"><span><?= e(t('تقرير البحرين المصوّر (%1$s): أُضيف %2$s، وتُرك %3$s لم يُقرأ بثقة كافية.', substr((string)$bhS['day'], 0, 7), (int)$bhS['n'], (int)$bhS['held'])) ?> <a class="link" href="<?= e((string)$bhS['url']) ?>" target="_blank" rel="noopener"><?= e(t('التقرير الرسمي')) ?></a></span></span><?php endif; ?>
           <?php if ($mgr): ?><button type="button" class="btn-primary !py-2 js-aw-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
         </div></div>
       <div id="aw-news" role="status"></div>
