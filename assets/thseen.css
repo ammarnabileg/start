@@ -2685,3 +2685,35 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 
 /* نص قارئات الشاشة داخل جدول قابل للتمرير: يبقى داخل خليته ولا يمدّ عرض الصفحة */
 :where(.overflow-x-auto *,.overflow-auto *,.mk-list *):where(:has(> .sr-only)){position:relative}
+
+.tnd-ix{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 .8rem;padding:.6rem .8rem;border-radius:12px;background:rgb(var(--brand-50));color:rgb(var(--ink-900));font-size:.84rem;line-height:1.6}.tnd-ix small{display:block;font-size:.74rem;color:rgb(var(--ink-600))}.tnd-ix button{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:9px;color:rgb(var(--ink-700))}.tnd-ix button:hover{background:rgb(var(--ink-900)/.07)}
+/* المنافسات: بطاقات الأرقام والتبويبات من طبقة ui-* */
+#tnd-kpis .ui-kpi{text-align:start;cursor:pointer;transition:border-color .15s}#tnd-kpis .ui-kpi:hover{border-color:rgb(var(--brand-500)/.5)}#tnd-kpis .ui-kpi.on{border-color:rgb(var(--brand-600));background:rgb(var(--brand-500)/.06)}
+@media (max-width:860px){#tnd-kpis{display:flex;overflow-x:auto;scrollbar-width:none}#tnd-kpis .ui-kpi{flex:0 0 auto;min-width:138px}}
+.kwp .kwp-tabs{background:none;padding:0;border-radius:0;gap:0;margin-bottom:.7rem}.kwp .kwp-tabs button,.dark .kwp .kwp-tabs button{flex:0 0 auto;border-radius:0;box-shadow:none;background:none;font-size:.82rem;padding:.5rem .7rem}.kwp .kwp-tabs button.on,.dark .kwp .kwp-tabs button.on{background:none;box-shadow:none;color:rgb(var(--brand-700));border-bottom-color:rgb(var(--brand-600))}.kwp .kwp-tabs i{font-size:.72rem;opacity:1}
+.kwp{font-size:.85rem}.kwp-note,.kwp-empty,.kwp-zero summary,.kwp-kb,.kwc-tg,.kwc-acts,.kwc-acts button,.kwp-cfg label,.kwp-cfg small,.kwp-ai{font-size:.78rem!important}.kwp-n,.kwp-co i,.kwc-it i{font-size:.74rem!important}.kwp .kw-n{font-size:.72rem}
+.kwp-ai{background:rgb(var(--brand-50))!important}.kwc-acts button:hover{background:rgb(var(--ink-200))!important}.kwp-x{width:2.25rem!important;height:2.25rem!important}.kwp-add input,.kwp-add button{height:2.5rem!important}.kwp-add button{width:2.5rem!important}.kwc-bar input[type=search]{height:2.5rem!important}
+.kwp-add button:hover,.tnd-srcp-all:hover,.kwp-sv:hover,.kwc-save button:hover{background:rgb(var(--brand-700))!important}
+.kw,.kw.mine{border-color:rgb(var(--brand-200));background:rgb(var(--brand-50));color:rgb(var(--ink-800))}.kw.off{border-color:rgb(var(--ink-300));color:rgb(var(--ink-500))}
+.t-name[role=button]{cursor:pointer}.t-name:focus-visible,.t-act:focus-visible,.t-open:focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px;border-radius:8px}
+@media (hover:none){.t-card-sel{opacity:1!important}.t-act{min-width:40px;min-height:40px}.tnd-srcp-x,.tnd-fac-clear{min-width:40px;min-height:40px}}
+@media (max-width:640px){.mk-bar{max-width:calc(100vw - 1.5rem)!important;flex-wrap:wrap;justify-content:center}.mk-bar button{min-height:40px}.tnd-hbtn,.tnd-sort-b{min-height:40px}}
+.tnd-shown.is-part{color:rgb(185 28 28)}.dark .tnd-shown.is-part{color:rgb(252 165 165)}
+.tnd-cards [data-mk-empty]{grid-column:1/-1}
+/* الترسيات */
+.aw-newsb{display:flex;align-items:center;gap:.75rem;padding:.7rem 1rem;font-size:.88rem}.aw-newsb span{flex:1}.aw-wrap .ui-head,.aw-wrap .ui-kpis{margin-bottom:0}
+.aw-ttl a:focus-visible,.aw-chip:focus-visible,.aw-w:focus-visible,.aw-pager button:focus-visible,.aw-src:focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
+.aw-chip{min-height:36px}.aw-av{color:#081510!important}
+@media (max-width:640px){.aw-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.aw-bar>*{flex:0 0 auto}.aw-chip{min-height:40px}}
+/* تمييز الكلمات والبحث والتباين الليلي */
+.t-card mark,#tnd-dlg mark{background:rgb(var(--amber-100,254 243 199));color:inherit;border-radius:4px;padding:0 .12em}.dark .t-card mark,.dark #tnd-dlg mark{background:rgb(251 191 36/.28);color:inherit}
+.aw-q input[type=search],.tnd-search input[type=search]{background:transparent!important;box-shadow:none!important}
+.dark .tnd-st.mk-on,.dark .tnd-st.mk-on .tnd-st-n,.dark .t-src,.dark .t-co{color:#6ee7b7}
+.aw-wrap .aw-chip{white-space:nowrap}
+@media (max-width:640px){.aw-wrap #aw-co,.aw-wrap #aw-srcs,.aw-wrap .aw-top6{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.aw-wrap .aw-bar>*,.aw-wrap .aw-top6>*{flex:0 0 auto}}
+@media (hover:none){.t-card .t-card-sel{top:auto;bottom:4.1rem}}
+/* تباين النصوص الثانوية */
+.aw-wrap .aw-r .k,.aw-wrap .aw-date,.aw-wrap .aw-pager span,.awd-wrap .m .dt,.tnd-search kbd{color:rgb(var(--ink-500))!important}
+.aw-wrap .aw-chip.on em{color:rgb(var(--brand-700))}.dark .aw-wrap .aw-chip.on em{color:#6ee7b7}
+.awd-wrap .awd-win .av{color:#081510!important}
+.dark .tnd-st.mk-on .tnd-st-l,.dark .tnd-st.mk-on .tnd-st-n,.dark .t-card-acts .t-open,.dark .awd-wrap .awd-win .k{color:#6ee7b7!important}

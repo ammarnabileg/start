@@ -27,8 +27,10 @@
   var dlg = document.getElementById('tnd-dlg'), cur = null, SEP = C.en ? ', ' : '، ';
   // فلاتر متعددة (زي المواقع الكبيرة): النشاط، النوع، الجهة، الموعد — بتتركّب فوق كروت الأرقام والبحث
   var F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
+  var ixEl = document.getElementById('tnd-ix'), IX = null; if (ixEl) { IX = {}; ixEl.dataset.ids.split(',').forEach(function (i) { IX[i] = 1; }); }
   function facetOk(r) {
     var d = r.dataset;
+    if (IX && !IX[d.id]) return false;
     if (F.src && (d.fSrc || '') !== F.src) return false;
     if (F.co && (d.fCo || 'SA') !== F.co) return false;
     if (F.rg && d.fRg !== F.rg) return false;
@@ -43,11 +45,14 @@
   }
   var mk = MKList(root, { onOpen: open, extra: facetOk, pageSize: 24 });
   var clearBtn = root.querySelector('[data-f-clear]');
-  function syncClear() { var any = F.src || F.co || F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
+  function syncClear() { var any = IX || F.src || F.co || F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
   root.querySelectorAll('[data-f]').forEach(function (s) {
     s.addEventListener('change', function () { F[s.dataset.f] = s.value; if (s.value) s.setAttribute('data-on', '1'); else s.removeAttribute('data-on'); syncClear(); mk.apply(); recount(); });
   });
+  function ixOff() { if (!IX) return; IX = null; ixEl.remove(); history.replaceState(history.state, '', C.url); if (!root.querySelector('[data-mk-stat].mk-on')) { var al = root.querySelector('[data-mk-stat="all"]'); if (al) al.click(); } }
+  if (ixEl) ixEl.querySelector('[data-ix-x]').addEventListener('click', function () { ixOff(); syncClear(); mk.apply(); recount(); });
   if (clearBtn) clearBtn.addEventListener('click', function () {
+    ixOff();
     F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
     root.querySelectorAll('[data-f]').forEach(function (s) { s.value = ''; s.removeAttribute('data-on'); });
     syncClear(); mk.apply(); recount();
@@ -99,7 +104,8 @@
   var nm = mk.rows().filter(function (r) { return r.dataset.match === '1'; }).length; // الافتراضي: تناسبك، ولو فاضية: كل النشطة
   var first = root.querySelector('[data-mk-stat="' + (nm ? 'match' : 'all') + '"]'); if (first) { root.querySelectorAll('[data-mk-stat]').forEach(function (x) { x.classList.remove('mk-on'); }); first.click(); } root.classList.add('tnd-ready');
   // روابط جاهزة من مركز المؤشرات: ?co=&rg=&all=1 تفتح القائمة مفلترة
-  (function () { var P = new URLSearchParams(location.search), hit = P.get('all') === '1'; ['co', 'rg'].forEach(function (k) { var v = P.get(k), s = v && root.querySelector('select[data-f="' + k + '"]'); if (!s) return; s.value = v; if (s.value !== v) { s.value = ''; return; } F[k] = v; s.setAttribute('data-on', '1'); hit = true; }); if (!hit) return;
+  (function () { var P = new URLSearchParams(location.search), hit = P.get('all') === '1' || !!IX; if (!IX) ['co', 'rg'].forEach(function (k) { var v = P.get(k), s = v && root.querySelector('select[data-f="' + k + '"]'); if (!s) return; s.value = v; if (s.value !== v) { s.value = ''; return; } F[k] = v; s.setAttribute('data-on', '1'); hit = true; }); if (!hit) return;
+    if (IX) { var on = root.querySelector('[data-mk-stat].mk-on'); if (on) on.click(); syncClear(); mk.apply(); return; } // بلا حالة مختارة: يظهر كل ما يتكوّن منه الرقم، حتى ما أخفاه المستخدم
     var al = root.querySelector('[data-mk-stat="all"]'); if (al && !al.classList.contains('mk-on')) al.click(); syncClear(); mk.apply(); })();
   // روابط من صفحة الترسيات: ?q= تبحث في كل المنافسات، و?open= تفتح نافذة منافسة بعينها
   (function () { var P = new URLSearchParams(location.search), qv = (P.get('q') || '').trim(), op = P.get('open'), qi = root.querySelector('[data-mk-q]');

@@ -11,7 +11,7 @@
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
 const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
-const MI_V = 10;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 13;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -44,25 +44,25 @@ function mi_sector(string $name, string $act = '', string $agency = ''): string
             'edu' => 'تعليم|تدريب', 'media' => 'نشر|طباعه|دعايه|اعلام|اعلان|معارض|موتمرات|فعاليات|تسويق|سياح|رياض',
             'food' => 'غذاي|مطاعم|تموين|ضيافه|زراع|مواشي|ايواء', 'supply' => 'اثاث|كماليات|ملابس|ملبوسات|منسوجات|مكتبي|قرطاس|اواني|هدايا|ورش|تاجير|تجاريه|خدمات',
         ];
-        // أسماء المنافسات بلا نشاط: الأخص أولًا
+        // أسماء المنافسات بلا نشاط: الأخص أولًا. تُضاف إليها في آخر القوائم كلمات لا تلتبس
         $N = [
-            'cons' => ['consultan|consulting|advisory|feasibility|auditor|audit services|legal|terms of reference|individual contractor|recrut|recruitment|expert|supervision of|design (?:and|&) supervision|study|studies|survey|assessment|evaluation|insurance|translation|human resourc|staffing|manpower', 'استشار|دراسه|دراسات|اشراف|تدقيق|تامين طبي|توظيف|مراجعه حسابات'],
-            'edu' => ['training|school (?:book|kit|curricul)|e-learning|scholarship|curriculum|workshop for|capacity build', 'تدريب|مناهج|تعليميه|دوره|دورات'],
-            'health' => ['medical|physiother|medicine|surg|pharma|drug|vaccin|nurs|dent|periodon|catheter|reagent|elisa|endoscop|resuscitat|breathing|patient|clinic|implant|x-ray|ultrasound|syringe|laborator|lab |diagnos|hospital (?:bed|equipment|furniture)|ambulance|orthop|anesth|dialysis|tablets? \d|blood|antibod|steril|ventilator|health|nutrition', 'طبي|طبيه|ادويه|دواء|مستلزمات طب|جراح|اشعه|تحاليل|مختبر|صحي|علاج|اسنان|لقاح'],
-            'it' => ['software|licen[sc]e|cyber|network|server|laptop|computer|macbook|ipad|tablet pc|tablets|printer|toner|ink |inks|data |database|cloud|digital|\bit\b|\bict\b|website|web ?portal|application|aws|\bsap\b|\berp\b|e-?services|telecom|fibre|fiber optic|wi-?fi|firewall|storage|\bai\b|artificial|programmer|platform|system support|radio|satellite|proxy|subscription|developer|outsourcing|space program|call cent', 'برنامج|برمج|حاسب|شبكه|شبكات|خوادم|رخص|سيبران|نظام الكتروني|منصه|تطبيق|بيانات|تقنيه|طابعات|احبار|اتصالات|رقمي'],
-            'sec' => ['cctv|surveillance|camera|(?<!social )security|guard|fire ?fight|fire alarm|fire protect|fire suppress|weapon|ammunition|militar|defen[cs]e|safety|electronic lock|criminal|access control', 'كاميرات|مراقبه|امنيه|حراسه|حريق|سلامه|اطفاء|عسكري'],
+            'cons' => ['consultan|consulting|advisory|feasibility|auditor|audit services|legal|terms of reference|individual contractor|recrut|recruitment|expert|supervision of|design (?:and|&) supervision|study|studies|survey|assessment|evaluation|insurance|translation|human resourc|staffing|manpower|quality control|quality assurance|strategy|roster|preparation of|business continuity|change management|audit technique|certification|inspection services|budget|public financial|helpdesk|contr[ôo]le|\bguide\b|implementation and consolidation|\blops\b|r&d', 'استشار|دراسه|دراسات|اشراف|تدقيق|تامين طبي|توظيف|مراجعه حسابات'],
+            'edu' => ['training|school (?:book|kit|curricul)|e-learning|scholarship|curriculum|workshop for|capacity build|library|p[ée]dagogi|play kits?', 'تدريب|مناهج|تعليميه|دوره|دورات'],
+            'health' => ['medical|physiother|medicine|surg|pharma|drug|vaccin|nurs|dent|periodon|catheter|reagent|elisa|endoscop|resuscitat|breathing|patient|clinic|implant|x-ray|ultrasound|syringe|laborator|lab |diagnos|hospital (?:bed|equipment|furniture)|ambulance|orthop|anesth|dialysis|tablets? \d|blood|antibod|steril|ventilator|health|nutrition|biopsy|needle|\biv\b admin|infusion|vascular|gowns?\b|face masks?|disinfect|electrotherap|autoclave|consumables|hygiene kit|chemo', 'طبي|طبيه|ادويه|دواء|مستلزمات طب|جراح|اشعه|تحاليل|مختبر|صحي|علاج|اسنان|لقاح'],
+            'it' => ['software|licen[sc]e|cyber|network|server|laptop|computer|macbook|ipad|tablet pc|tablets|printer|toner|ink |inks|data |database|cloud|digital|\bit\b|\bict\b|website|web ?portal|application|aws|\bsap\b|\berp\b|e-?services|telecom|fibre|fiber optic|wi-?fi|firewall|storage|\bai\b|artificial|programmer|platform|system support|radio|satellite|proxy|subscription|developer|outsourcing|space program|call cent|manageengine|\bpam\b|privileged access|\bsoc\b|\bsiem\b|device as a service|\bdaas\b|cryptograph|\bvapt\b|disaster recovery|correspondence management|\becms\b|operating system|ip telephon|telephone|\bgps\b|entry portal|equipements? informati|logiciel', 'برنامج|برمج|حاسب|شبكه|شبكات|خوادم|رخص|سيبران|نظام الكتروني|منصه|تطبيق|بيانات|تقنيه|طابعات|احبار|اتصالات|رقمي'],
+            'sec' => ['cctv|surveillance|camera|(?<!social )security|guard|fire ?fight|fire alarm|fire protect|fire suppress|weapon|ammunition|militar|defen[cs]e|safety|electronic lock|criminal|access control', 'كاميرات|مراقبه|امنيه|حراسه|حريق|سلامه|اطفاء|عسكري|باتريوت|دفاع جوي'],
             'oil' => ['\boil\b|\bgas\b|drill|wellhead|\bwells?\b|refiner|petrol|offshore|\brig\b|flowline|crude|\blng\b|(?<!water )(?<!seawater )(?<!transmission )pipeline|casing|tubing|flare|esp pump|downhole|chemical inject|gasplant', 'نفط|بترول|ابار|انابيب الغاز|حفر الابار|مصفاه'],
-            'om' => ['maintenance|maintain|repair|cleaning|janitor|overhaul|refurbish|pest control|landscap|irrigation|waste|air[- ]?condition|\bac units?\b|chiller|hvac|facilit(?:y|ies) manag|operation of|operation and|servicing|upkeep|calibration|entretien', 'صيانه|تشغيل|نظافه|اصلاح|تكييف|مكافحه|تشجير|نفايات|مكيفات'],
-            'energy' => ['transformer|substation|power|electri|generator|solar|photovolt|cable|switchgear|circuit breaker|water|sewage|sewer|wastewater|desalin|\bups\b|batter|lighting|energy|hydro|kv\b|kva|mva|\beau\b|(?:water|energy|electric|smart|prepaid) ?meter', 'كهرب|محولات|مولد|طاقه|شمسي|مياه|صرف صحي|تحليه|كابلات|اناره|عدادات|ابار مياه'],
-            'build' => ['construct|building|renovat|road|bridge|civil work|infrastructure|rehabilit|demoli|tile|roof|concrete|asphalt|cement|excavat|paving|fence|fencing|painting|interior|fit-?out|shed|warehouse(?! stock)|villa|housing|mosque|tower|drainage|steel structure|works at|works for|works of|remaining works|aluminium|travaux|réhabilitation|construction|design and build|walkway|parking|playground|installation works|\bworks\b', 'انشاء|بناء|مباني|مبني|طرق|طريق|جسر|ترميم|تاهيل|مقاول|رصف|اسفلت|اعمال مدنيه|هدم|تشييد|خرسان|سور|مشروع تطوير'],
-            'trans' => ['vehicle|\bcars?\b|truck|\bbus(?:es)?\b|transport|freight|shipping|pickup|aircraft|aviation|airport|marine|vessel|boat|\btug|logistic|tyre|tire|fuel|customs|courier|cargo|railway|mail service|forklift|crane|trailer|driver', 'مركبات|سيارات|سياره|نقل|شحن|حافلات|اطارات|وقود|طايرات|قوارب|رافعه|شاحن'],
+            'om' => ['maintenance|maintain|repair|cleaning|janitor|overhaul|refurbish|pest control|landscap|irrigation|waste|air[- ]?condition|\bac units?\b|chiller|hvac|facilit(?:y|ies) manag|operation of|operation and|servicing|upkeep|calibration|entretien|hygiene services|pest[- ]control|coating|refurbis|inspection of|integrity inspection|annual mainten|comprehensive annual|\bpm of|refilling|refill|removal|afforestation|upgradation|nettoyage', 'صيانه|تشغيل|نظافه|اصلاح|تكييف|مكافحه|تشجير|نفايات|مكيفات'],
+            'energy' => ['transformer|substation|power|electri|generator|solar|photovolt|cable|switchgear|circuit breaker|water|sewage|sewer|wastewater|desalin|\bups\b|batter|lighting|energy|hydro|kv\b|kva|mva|\beau\b|(?:water|energy|electric|smart|prepaid) ?meter|street ?light|falaj|hydraulic infra|desal\b|\bpv\b|\bgt \d|decarboni|cooling solution', 'كهرب|محولات|مولد|طاقه|شمسي|مياه|صرف صحي|تحليه|كابلات|اناره|عدادات|ابار مياه'],
+            'build' => ['construct|building|renovat|road|bridge|civil work|infrastructure|rehabilit|demoli|tile|roof|concrete|asphalt|cement|excavat|paving|fence|fencing|painting|interior|fit-?out|shed|warehouse(?! stock)|villa|housing|mosque|tower|drainage|steel structure|works at|works for|works of|remaining works|aluminium|travaux|réhabilitation|construction|design and build|walkway|parking|playground|installation works|\bworks\b|reconstruction|highway|debris|entrance|modifications (?:&|and) additions|island connection|canop|epc contractor|\btravail\b|b[âa]timent', 'انشاء|بناء|مباني|مبني|طرق|طريق|جسر|ترميم|تاهيل|مقاول|رصف|اسفلت|اعمال مدنيه|هدم|تشييد|خرسان|سور|مشروع تطوير|استكمال|انشايي|عقاري|سكني|مجتمع سكني|مجتمعها|فيلا|ابراج|تطوير عقار|وحده لوجستيه|لوجستيه في حي|انشايي|عقاري|سكني|فيلا|ابراج|لوجستيه|بحريه|فنادق'],
+            'trans' => ['vehicle|\bcars?\b|truck|\bbus(?:es)?\b|transport|freight|shipping|pickup|aircraft|aviation|airport|marine|vessel|boat|\btug|logistic|tyre|tire|fuel|customs|courier|cargo|railway|mail service|forklift|crane|trailer|driver|v[ée]hicule|moving\b', 'مركبات|سيارات|سياره|نقل|شحن|حافلات|اطارات|وقود|طايرات|قوارب|رافعه|شاحن'],
             'food' => ['food|catering|cafeteria|canteen|meal|restaurant|agricultur|seeds?\b|fertili|fisher|fish|veterin|livestock|hospitality|hotel|poultry|palm|crop|vegetable|farm|animal|milk|tea and coffee|beverage', 'غذاي|تغذيه|اعاشه|ضيافه|زراع|بذور|اعلاف|اسماك|بيطري|وجبات|مقصف|نخيل|فندق'],
-            'media' => ['print|event|exhibition|media|video|advert|marketing|conference|broadcast|publication|promot|branding|photograph|festival|campaign|forum|trophy|trophies|gifts?|sport|retreat|book fair|content|ceremony|grandstand|signage|design of|screens?', 'طباعه|فعالي|معرض|اعلام|اعلان|موتمر|مهرجان|تصوير|حمله|دعايه|هدايا|لوحات'],
-            'ind' => ['spare|valve|pump|bearing|equipment|\btools?\b|machin|instrument|probe|elbow|pipe|fitting|gasket|filter|compressor|motor|seal|flange|bolt|\bnut\b|hose|sensor|actuator|control system|turbine|heat exchanger|welding|abrasive|chemical|lubric|grease|conveyor|cylinder|plate|rod|wire|steel|\bkit\b|assembly|\bea\b|part no|coupling|gauge|transmitter|boiler|resin|catalyst|roller', 'قطع غيار|معدات|مضخ|صمام|الات|ادوات|مواد كيم|عدد وادوات|ماكين|فلاتر'],
-            'supply' => ['furniture|stationery|uniform|cloth|carpet|curtain|office|cushion|blanket|paper|bags?\b|shoes|footwear|household|toys|tent|supply|supplies|supplying|purchase|procurement|provision|material|lease|rent|general affairs|purchasing', 'اثاث|قرطاس|ملابس|زي |سجاد|ستاير|مكتبيه|توريد|شراء|تامين|تجهيز|استيجار|مواد'],
+            'media' => ['print|event|exhibition|media|video|advert|marketing|conference|broadcast|publication|promot|branding|photograph|festival|campaign|forum|trophy|trophies|gifts?|sport|retreat|book fair|content|ceremony|grandstand|signage|design of|screens?|illustration|awareness|gathering|competition|creative agency|spectator|bowling|cultural|\bcup\b', 'طباعه|فعالي|معرض|اعلام|اعلان|موتمر|مهرجان|تصوير|حمله|دعايه|هدايا|لوحات|احتفالي|مسابق'],
+            'ind' => ['spare|valve|pump|bearing|equipment|\btools?\b|machin|instrument|probe|elbow|pipe|fitting|gasket|filter|compressor|motor|seal|flange|bolt|\bnut\b|hose|sensor|actuator|control system|turbine|heat exchanger|welding|abrasive|chemical|lubric|grease|conveyor|cylinder|plate|rod|wire|steel|\bkit\b|assembly|\bea\b|part no|coupling|gauge|transmitter|boiler|resin|catalyst|roller|thermocoupl|relay|electrode|elctrd|hydraulic|manifold|flame|\bfans?\b|blade|tanks?\b|agitator|reactor|hook|\bbush|switch|desiccant|dryer|crankcase|capacitor|heater|carbon|demulsifier|pressuri[sz]ation|varnish|nitrogen|\bn2\b|fabricat|manufactur|float|guillotine|analy[sz]er|insulation|\bswl\b', 'قطع غيار|معدات|مضخ|صمام|الات|ادوات|مواد كيم|عدد وادوات|ماكين|فلاتر'],
+            'supply' => ['furniture|stationery|uniform|cloth|carpet|curtain|office|cushion|blanket|paper|bags?\b|shoes|footwear|household|toys|tent|supply|supplies|supplying|purchase|procurement|provision|material|lease|rent|general affairs|purchasing|winter jacket|jacket|pedal bins?|\bsale\b|sale of|sale and|miscellaneous items|suppliers and service|logs\b|replenishment|bird net', 'اثاث|قرطاس|ملابس|زي |سجاد|ستاير|مكتبيه|توريد|شراء|تامين|تجهيز|استيجار|مواد|مزايده|استغلال موقع|بيع'],
         ];
     }
-    $k = $act . '|' . ($act === '' ? $name : ''); if (isset($memo[$k])) return $memo[$k];
+    $k = $act . '|' . ($act === '' || strpos($act, 'الأخرى') !== false ? $name . '|' . $agency : ''); if (isset($memo[$k])) return $memo[$k];
     $act = trim($act); $r = '';
     if ($act !== '') {
         $n = tnd_norm($act);
@@ -80,6 +80,7 @@ function mi_sector(string $name, string $act = '', string $agency = ''): string
         foreach ($N as $s => [$e, $a]) if (!($goods && $s === 'cons') && ($isEn && preg_match('/(?:^|[^a-z])(?:' . $e . ')/u', $en)) || ($isAr && preg_match('/ (?:[وبفلك]|ال|وال|بال|لل)?(?:' . $a . ')/u', $ar))) { $r = $s; break; }
         if ($r === 'supply' || $r === '') { // توريد عام: صاحب الجهة قد يحسمها (مستشفى حمد مثلًا)
             if (preg_match('/hospital|h\.?m\.?c\.?\b|hmc|medical corp|health|مستشف|صحه|الصحي/iu', $name . ' ' . $agency)) $r = 'health';
+            elseif ($r === '' && $agency !== '' && preg_match('/electric|\bwater\b|كهرباء|كهرماء|تحليه|تحلية/iu', $agency)) $r = 'energy'; // طلب مقتضب من جهة كهرباء ومياه
             elseif ($r === '') $r = $r0 !== '' ? $r0 : 'other';
         }
     }
@@ -87,51 +88,123 @@ function mi_sector(string $name, string $act = '', string $agency = ''): string
 }
 
 /** قطاع الترسية من تصنيف المصدر */
-function mi_award_sector(string $s): string
+function mi_award_sector(string $s, string $title = '', string $client = ''): string
 {
     $s = trim(explode('،', $s)[0]);
     $m = ['النفط والغاز' => 'oil', 'العقارات والسياحة' => 'build', 'البنية التحتية' => 'build', 'الطاقة والمياه' => 'energy', 'الطاقة المتجددة' => 'energy', 'النقل' => 'trans', 'التقنية' => 'it', 'الرعاية الصحية' => 'health', 'الصناعة' => 'ind'];
-    return $m[$s] ?? 'other';
+    return $m[$s] ?? mi_sector($title, '', $client);
 }
 
-/** سعر الدولار مقابل الوحدة (ربط رسمي؛ الدينار الكويتي واليورو والفرنك تقريبية) */
-function mi_rates(): array { return ['SAR' => 1 / 3.75, 'AED' => 1 / 3.6725, 'QAR' => 1 / 3.64, 'OMR' => 2.6008, 'BHD' => 2.6596, 'KWD' => 3.25, 'USD' => 1.0, 'EUR' => 1.16, 'CHF' => 1.24]; }
+/** سعر الدولار مقابل الوحدة. ربط رسمي لعملات الخليج والأردن، وبقية العملات تقريبية. عملة بلا سعر مستقر (اليمن والسودان وسوريا ولبنان) لا نحوّلها */
+function mi_rates(): array
+{
+    return ['SAR' => 1 / 3.75, 'AED' => 1 / 3.6725, 'QAR' => 1 / 3.64, 'OMR' => 2.6008, 'BHD' => 2.6596, 'KWD' => 3.25, 'JOD' => 1.4104, 'USD' => 1.0, 'EUR' => 1.16, 'GBP' => 1.33, 'CHF' => 1.24,
+        'EGP' => 0.021, 'MAD' => 0.108, 'TND' => 0.34, 'DZD' => 0.0077, 'LYD' => 0.18, 'IQD' => 0.00076];
+}
+/** عملة الدولة الرسمية */
+function mi_country_cur(string $co): string
+{
+    return ['SA' => 'SAR', 'AE' => 'AED', 'QA' => 'QAR', 'OM' => 'OMR', 'BH' => 'BHD', 'KW' => 'KWD', 'JO' => 'JOD', 'EG' => 'EGP', 'MA' => 'MAD', 'TN' => 'TND', 'DZ' => 'DZD', 'LY' => 'LYD', 'IQ' => 'IQD', 'YE' => 'YER', 'SD' => 'SDG', 'SY' => 'SYP', 'LB' => 'LBP'][$co] ?? '';
+}
+/** المركز للأسواق العربية: ما سواها لا يدخل في أي رقم */
+function mi_arab(string $co): bool { return mi_country_cur($co) !== '' || in_array($co, ['PS', 'DJ', 'MR', 'SO', 'KM'], true); }
+/** رمز العملة من اسمها وصفتها، ثم من الدولة. ترجع '' إذا لم تُعرف العملة: لا نخمّن */
+function mi_currency(string $c, string $adj, string $co): string
+{
+    $c = mb_strtolower($c); $adj = preg_replace('/^ال|[\x{064B}-\x{0652}]/u', '', mb_strtolower($adj));
+    if (preg_match('/^(دولار|usd|dollar|us\$|\$)/u', $c)) return 'USD'; if (preg_match('/^(يورو|eur|€)/u', $c)) return 'EUR'; if (preg_match('/^(sterling|gbp|pound|£)/u', $c) && ($adj === '' || $adj === 'sterling')) return 'GBP';
+    if (preg_match('/^(sar|aed|qar|omr|bhd|kwd|jod|egp|mad|tnd|dzd|lyd|iqd|chf)$/', $c)) return strtoupper($c); if ($c === 'ro' || $c === 'r.o.') return 'OMR'; if ($c === 'sr') return 'SAR'; if ($c === 'dh' || $c === 'dhs') return $co === 'MA' ? 'MAD' : 'AED'; if ($c === 'bd') return 'BHD'; if ($c === 'kd') return 'KWD'; if ($c === 'qr') return 'QAR';
+    $by = ['ريال' => ['سعودي' => 'SAR', 'قطري' => 'QAR', 'عماني' => 'OMR', 'يمني' => 'YER'], 'درهم' => ['إماراتي' => 'AED', 'اماراتي' => 'AED', 'مغربي' => 'MAD'], 'دينار' => ['كويتي' => 'KWD', 'بحريني' => 'BHD', 'أردني' => 'JOD', 'اردني' => 'JOD', 'عراقي' => 'IQD', 'تونسي' => 'TND', 'جزائري' => 'DZD', 'ليبي' => 'LYD'], 'جنيه' => ['مصري' => 'EGP', 'سوداني' => 'SDG', 'إسترليني' => 'GBP', 'استرليني' => 'GBP'], 'ليرة' => [], 'فرنك' => ['سويسري' => 'CHF']];
+    $own = ['ريال' => ['SAR', 'QAR', 'OMR', 'YER'], 'درهم' => ['AED', 'MAD'], 'دينار' => ['KWD', 'BHD', 'JOD', 'IQD', 'TND', 'DZD', 'LYD'], 'جنيه' => ['EGP', 'SDG'], 'ليرة' => ['SYP', 'LBP'], 'فرنك' => []];
+    $k = preg_match('/^(?:ريال|riyal|rial)/u', $c) ? 'ريال' : (preg_match('/^(?:در|dirham)/u', $c) ? 'درهم' : (preg_match('/^(?:دين|دنان|dinar)/u', $c) ? 'دينار' : (preg_match('/^(?:جني|pound)/u', $c) ? 'جنيه' : (preg_match('/^لير/u', $c) ? 'ليرة' : (preg_match('/^فرنك/u', $c) ? 'فرنك' : '')))));
+    if ($k === '') return ''; if ($adj !== '') return $by[$k][$adj] ?? '';
+    $own1 = mi_country_cur($co); return in_array($own1, $own[$k], true) ? $own1 : '';
+}
 
 /**
- * قيمة العقد بالدولار من نص المصدر الحر. ترجع [usd, multi, est] أو null إذا لم تكن قيمة عقد (غير معلنة، استثمار، نطاق…).
- * multi = مجموع عدة عقود (لا يدخل في أكبر عقد ولا في الوسيط). est = تقدير صحفي أو سقف اتفاقية إطارية.
+ * قيمة العقد بالدولار من نص المصدر الحر. ترجع [usd, multi, est, cond] أو null إذا لم تكن قيمة عقد (غير معلنة، استثمار، نطاق، عملة مجهولة…).
+ * multi = مجموع عدة عقود. est = تقدير صحفي أو سقف اتفاقية إطارية. cond = ترسية مشروطة. الثلاثة لا تدخل في أكبر عقد ولا في الوسيط.
  */
-function mi_value(?string $txt, string $co = ''): ?array
+function mi_value(?string $txt, string $co = '', string $title = ''): ?array
 {
     $s = trim((string)$txt); if ($s === '') return null;
-    $s = strtr($s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => ',']);
-    if (preg_match('/لم يُ?علن|غير معلن|ليست? قيمة عقد|استثمار|تكلفة تقديرية|نطاق|تصنيف|الحجم التراكمي|تراكمي|مناقصة|شمال أفريقيا/u', $s)) return null;
-    $cur = '(ريالا?ً?|ريالات|درهما?ً?|دراهم|دينارا?ً?|دنانير|دولارا?ً?|دولارات|يورو|فرنك)\s*(سعودي|إماراتي|قطري|عُ?ماني|بحريني|كويتي|أمريكي|سويسري)?';
-    $unit = '(مليارات?|مليارا?ً?|ملياري|ملايين|مليونا?ً?|مليوني|ألفا?ً?|آلاف)';
-    if (preg_match('/([\d][\d,]*(?:\.\d+)?)\s*' . $unit . '?\s*' . $cur . '/u', $s, $m)) { $n = (float)str_replace(',', '', $m[1]); $u = $m[2]; $c = $m[3]; $a = $m[4] ?? ''; }
-    elseif (preg_match('/(?<![\p{L}\d])' . $unit . '\s*' . $cur . '/u', $s, $m)) { $u = $m[1]; $n = in_array($u, ['ملياري', 'مليوني'], true) ? 2.0 : 1.0; $c = $m[2]; $a = $m[3] ?? ''; }
-    else return null;
-    $mul = strpos($u, 'مليار') === 0 ? 1e9 : (preg_match('/^(مليون|ملايين)/u', $u) ? 1e6 : (preg_match('/^(ألف|آلاف)/u', $u) ? 1e3 : 1));
-    $byAdj = ['سعودي' => 'SAR', 'إماراتي' => 'AED', 'قطري' => 'QAR', 'عماني' => 'OMR', 'عُماني' => 'OMR', 'بحريني' => 'BHD', 'كويتي' => 'KWD', 'أمريكي' => 'USD', 'سويسري' => 'CHF'];
-    if (strpos($c, 'دولار') === 0) $k = 'USD'; elseif ($c === 'يورو') $k = 'EUR'; elseif ($c === 'فرنك') $k = 'CHF';
-    elseif ($a !== '' && isset($byAdj[$a])) $k = $byAdj[$a];
-    elseif (strpos($c, 'در') === 0) $k = 'AED'; elseif (strpos($c, 'د') === 0) $k = $co === 'BH' ? 'BHD' : 'KWD';
-    else $k = ['QA' => 'QAR', 'OM' => 'OMR'][$co] ?? 'SAR';
-    $usd = $n * $mul * mi_rates()[$k]; if ($usd < 10000) return null; // رقم ليس مبلغ عقد
-    return [$usd, (bool)preg_match('/لمجموع|إجمالي|للعقدين|لعقدين|العقدين|عقود|عقدا?ً?ن|للحزم|حزم|لثلاث|الثلاث|الاتفاقيات|لاتفاقيتين|مجتمعة|معاً|لمشروعين|ثلاثة مشاريع/u', $s), (bool)preg_match('/تقدير|تقريبي|بحسب|قيمة المشروع|تكلفة المشروع|حد أعلى|حد أقصى|سقف|حتى /u', $s)];
+    $s = strtr($s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => ',', 'ًا' => 'اً']); $s = preg_replace('/[\x{064C}-\x{0650}\x{0652}\x{0640}]/u', '', $s);
+    if (preg_match('/لم يعل[نّ]|غير معلن|ليست? قيمة عقد|استثمار|تكلفة تقديرية|نطاق|تصنيف|الحجم التراكمي|تراكمي|مناقصة|شمال أفريقيا/u', $s)) return null;
+    $adjs = '(?:\s*(سعودي|إماراتي|اماراتي|قطري|عماني|بحريني|كويتي|أمريكي|سويسري|أردني|اردني|عراقي|تونسي|جزائري|ليبي|مغربي|مصري|سوداني|إسترليني|استرليني|يمني|سوري|لبناني)[ةاً]*)?';
+    $cur = '(ريالا?ً?|ريالات|درهما?ً?|دراهم|دينارا?ً?|دنانير|دولارا?ً?|دولارات|يورو|فرنكا?ً?|جنيها?ً?|جنيهات|ليرة|ليرات)' . $adjs;
+    $unit = '(مليارات|ملياري|مليارا?ً?|ملايين|مليوني|مليونا?ً?|آلاف|ألفي|ألفا?ً?)'; $n = 0.0; $u = ''; $c = ''; $a = '';
+    $num = function (string $x) { return preg_match('/^\d{1,3}(,\d{3})+(\.\d+)?$/', $x) || strpos($x, ',') === false ? (float)str_replace(',', '', $x) : (float)str_replace(',', '.', $x); };
+    if (preg_match('/([\d][\d,]*(?:\.\d+)?)\s*(?:' . $unit . '(?!\p{L}))?\s*' . $cur . '/u', $s, $m)) { $n = $num(rtrim($m[1], ',')); $u = $m[2]; $c = $m[3]; $a = $m[4] ?? ''; }
+    elseif (preg_match('/(?<![\p{L}\d])' . $unit . '\s*' . $cur . '/u', $s, $m)) { $u = $m[1]; $n = in_array($u, ['ملياري', 'مليارا', 'مليوني', 'مليونا', 'ألفي', 'ألفا'], true) ? 2.0 : 1.0; $c = $m[2]; $a = $m[3] ?? ''; } // «مليارا ريال» مثنى، و«مليارًا» بالتنوين مفرد
+    else {
+        $eu = '(billion|million|thousand|bn|mn|m|b|k)'; $ec = '(sar|aed|qar|omr|bhd|kwd|jod|egp|mad|tnd|dzd|lyd|iqd|usd|eur|gbp|chf|us\$|\$|€|£|riyals?|rials?|dirhams?|dinars?|dollars?|euros?|pounds?|ro|sr|dhs?|bd|kd|qr)'; $adjE = '(?:(saudi|emirati|uae|qatari|omani|bahraini|kuwaiti|us|jordanian|iraqi|tunisian|algerian|libyan|moroccan|egyptian|yemeni)\s+)?';
+        if (preg_match('/([\d][\d,]*(?:\.\d+)?)\s*' . $eu . '?\s*' . $adjE . $ec . '(?![a-z])/iu', $s, $m)) { $n = $num(rtrim($m[1], ',')); $u = $m[2]; $a = $m[3]; $c = $m[4]; }
+        elseif (preg_match('/(?<![a-z])' . $ec . '\s*([\d][\d,]*(?:\.\d+)?)\s*' . $eu . '?(?![a-z])/iu', $s, $m)) { $c = $m[1]; $n = $num(rtrim($m[2], ',')); $u = $m[3] ?? ''; }
+        else return null;
+        $a = ['saudi' => 'سعودي', 'emirati' => 'إماراتي', 'uae' => 'إماراتي', 'qatari' => 'قطري', 'omani' => 'عماني', 'bahraini' => 'بحريني', 'kuwaiti' => 'كويتي', 'jordanian' => 'أردني', 'iraqi' => 'عراقي', 'tunisian' => 'تونسي', 'algerian' => 'جزائري', 'libyan' => 'ليبي', 'moroccan' => 'مغربي', 'egyptian' => 'مصري', 'yemeni' => 'يمني'][strtolower($a)] ?? '';
+    }
+    $ul = mb_strtolower($u); $mul = preg_match('/^(مليار|b)/u', $ul) ? 1e9 : (preg_match('/^(مليون|ملايين|m)/u', $ul) ? 1e6 : (preg_match('/^(ألف|آلاف|thou|k)/u', $ul) ? 1e3 : 1));
+    $rate = mi_rates()[mi_currency($c, $a, $co)] ?? 0; if (!$rate) return null;
+    $usd = $n * $mul * $rate; if ($usd < 10000) return null; // رقم ليس مبلغ عقد
+    $x = $s . ' ' . $title;
+    return [$usd,
+        (bool)preg_match('/لمجموع|إجمالي|العقدين|لعقدين|عقدا?ً?ن|حزم|لثلاث|الثلاث|الاتفاقيات|لاتفاقيتين|مجتمعة|معا/u', $s) || (bool)preg_match('/(?<!\p{L})(?:[وبفل]?ال|[وبفل])?(?:عقود(?:ا|ًا)?|عقدين|عقدان|مشاريع|مشروعين|مناقصات|اتفاقيات)(?!\p{L})|\b(?:contracts|projects|tenders|deals)\b/iu', $x),
+        (bool)preg_match('/تقدير|تقريبي|قيمة المشروع|تكلفة المشروع|حد أعلى|حد أقصى|سقف|حتى |إطاري|تصل قيمت|up to|estimated|framework/iu', $x), (bool)preg_match('/مشروط|conditional/iu', $x)];
 }
 
 /** اسم موحّد للجهات والشركات: نفس الجهة تُكتب بعدة صيغ */
-function mi_org(string $s): array
+function mi_org(string $s, string $co = '', bool $award = false): array
 {
     $s = strtr($s, ['ی' => 'ي', 'ک' => 'ك', 'ھ' => 'ه']); $s = trim(mb_scrub(html_entity_decode($s, ENT_QUOTES), 'UTF-8')); if ($s === '' || preg_match('/لم يُ?علن|^غير /u', $s)) return ['', ''];
-    static $al = ['المعمر|إم آي إس|\bMIS\b' => 'المعمر لأنظمة المعلومات (MIS)', 'ا?أرامكو|الزيت العربية' => 'أرامكو السعودية', 'أشغال|هيئة الأشغال العامة' => 'هيئة الأشغال العامة (أشغال)', 'نفط الكويت' => 'شركة نفط الكويت', 'البترول الوطنية الكويتية' => 'شركة البترول الوطنية الكويتية', 'مؤسسة البترول الكويتية' => 'مؤسسة البترول الكويتية', 'سدايا|للبيانات والذكاء' => 'سدايا', 'كهرماء' => 'كهرماء', 'أدنوك للحفر' => 'أدنوك للحفر', 'أدنوك البرية' => 'أدنوك البرية',
+    // مجلس المناقصات والحكومة ككل ليسا جهة مشترية: يرسيان عقود غيرهما
+    if ($award && preg_match('/^(?:ال)?(?:مجلس|إدارة|لجنة|هيئة|جهاز|الجهاز|اللجنة|الأمانة العامة لمجلس)\s?(?:ال)?(?:مركزي(?:ة)?\s)?(?:ل|ال)?مناقصات|^(?:ال)?حكومة|^سلطنة|^(?:عُ?مان|Oman|قطر|الكويت|البحرين|السعودية|الإمارات)$|Tender Board|^Government/u', $s)) return ['', ''];
+    if ($co === 'QA' && preg_match('/هيئة الأشغال العامة|^«?أشغال|Public Works Authority|Ashghal/iu', $s)) return ['qa ashghal', 'هيئة الأشغال العامة (أشغال)'];
+    static $al = ['المعمر|[إا]م [آأا]ي [إا]س|إم إيه إس|\bMIS\b' => 'المعمر لأنظمة المعلومات (MIS)', 'ا?أرامكو|الزيت العربية' => 'أرامكو السعودية', 'نفط الكويت' => 'شركة نفط الكويت', 'البترول الوطنية الكويتية' => 'شركة البترول الوطنية الكويتية', 'مؤسسة البترول الكويتية' => 'مؤسسة البترول الكويتية', 'سدايا|للبيانات والذكاء' => 'سدايا', 'كهرماء' => 'كهرماء', 'أدنوك للحفر' => 'أدنوك للحفر', 'أدنوك البرية' => 'أدنوك البرية',
         'نسما' => 'نسما وشركاهم', 'الحفر العربية' => 'الحفر العربية', 'الأشغال الميسرة' => 'الأشغال الميسرة', 'دار المعدات' => 'دار المعدات الطبية والعلمية', 'المجموعة المشتركة' => 'المجموعة المشتركة للمقاولات', 'إنشاءات الخصوصية' => 'إنشاءات الخصوصية', 'لارسن آند توبرو|إل آند تي' => 'لارسن آند توبرو', 'سينومي' => 'سينومي سنترز', 'نخيل' => 'نخيل', 'مِ?راس' => 'مِراس', 'الدرعية' => 'شركة الدرعية', 'تنمية نفط عُ?مان' => 'تنمية نفط عُمان', 'تكنيب' => 'تكنيب إنرجيز', '«?أنابيب»?\)|أنابيب السعودية|العربية للأنابيب' => 'الشركة العربية للأنابيب', 'أنابيب الشرق' => 'أنابيب الشرق المتكاملة', 'اليمامة للصناعات|اليمامة للحديد' => 'اليمامة للصناعات الحديدية', 'النقل والاتصالات وتقنية المعلومات.*عُ?مان' => 'وزارة النقل والاتصالات (عُمان)', 'الهيئة الملكية لمدينة الرياض' => 'الهيئة الملكية لمدينة الرياض', 'السعودية للطاقة|السعودية للكهرباء' => 'السعودية للطاقة'];
-    foreach ($al as $re => $n) if (preg_match('/' . $re . '/u', $s)) return [tnd_key($n), $n];
-    $d = preg_replace(['/^\d{6,}\s*(?=\p{L})|\s*[؛].*$/u', '/،\s*(التابعة|المطوّر|بحسب|إحدى|المشتري|عبر|قطر|بالتعاون|يضم|مع).*$/u', '/\s*[(（][^)）]*[)）]/u', '/\s*[–—].*$/u', '/[«»"“”]/u', '/\s+ذ\.م\.م\.?/u'], ['', '', '', '', '', ''], $s);
+    // الوزارات والهيئات تتشابه أسماؤها بين الدول: المفتاح يحمل الدولة
+    $gov = $co !== '' && preg_match('/وزارة|هيئة|أمانة|بلدية|جامعة|مستشفى|مجلس|ديوان|بنك|Ministry|Authority|Municipality|Universit|Hospital|Council|Department|Agency/iu', $s) ? strtolower($co) . ' ' : '';
+    $s = preg_replace(['/^(?:ال)?(?:تحالف|ائتلاف|اتحاد)\s+(?:بقيادة|تقوده|يقوده|يضم|مرتبط ب|تشارك فيه|من)\s*/u', '/^(?:وحدة|شركة)\s+تابعة\s+ل(?=\p{L})/u'], ['تحالف ', ''], $s);
+    foreach ($al as $re => $n) if (preg_match('/' . $re . '/u', $s)) return [$gov . tnd_key($n), $n];
+    $d = preg_replace(['/^\d{6,}\s*(?=\p{L})|\s*[؛].*$/u', '/،\s*(التابعة|المطوّر|بحسب|إحدى|المشتري|عبر|قطر|بالتعاون|يضم|مع).*$/u', '/\s*[(（][^)）]*[)）]/u', '/\s*[–—].*$/u', '/[«»"“”]/u', '/\s+ذ\.م\.م\.?/u', '/(?<=\p{L})\s+(?:و?يضم|بالتعاون|بالشراكة)\s.*$/u'], ['', '', '', '', '', '', ''], $s);
     $d = trim(preg_replace('/^[\s.،-]+|[\s.،-]+$/u', '', preg_replace('/\s+/u', ' ', $d))); if ($d === '') $d = $s;
     $k = tnd_key(preg_replace('/^(شركة|مجموعة|مؤسسة)\s+/u', '', $d));
-    return [$k === '' ? tnd_key($s) : $k, mb_strimwidth($d, 0, 90, '…')];
+    return [$gov . ($k === '' ? tnd_key($s) : $k), mb_strimwidth($d, 0, 90, '…')];
+}
+
+/** كلمات تميّز العقد: بلا كلمات الأخبار المتكررة ولا الأرقام */
+function mi_tokens(string $s): array
+{
+    static $stop = null; if ($stop === null) $stop = array_flip(explode(' ', 'تعلن اعلن اعلان ترسيه ترسي تفوز فوز يفوز فازت مشروع مشاريع مشروعين عقد عقدا عقود عقدين قيمه مليون ملايين مليار مليارات ريال ريالات دولار دولارا درهم دينار سعوديه سعودي امارات اماراتي اماراتيه قطر قطري كويت كويتي عمان عماني بحرين مصر رياض دبي جده شركه مجموعه مع من الى على في عن بعد قبل خلال عام لمده سنوات سنه اشهر توقع توقيع يوقع تمنح يمنح منح تحصل تحصد تسند جديد جديده اكبر اول ثاني ثالث رئيسي رئيسيه تنفيذ انشاء لتنفيذ اعمال ضمن بحسب امريكي نحو تقارب تتجاوز لم تعلن معلن خاص تابع تابعه يضم بقياده تحالف خدمات توريد لتوريد تفاصيل قدرها اجمالي اجماليه مجال قطاع هذا هذه التي الذي the and for with from contract contracts award awards awarded wins win signs sign saudi million billion sar aed usd riyal dirham worth project projects group company main its over new gulf uae qatar oman kuwait bahrain dubai riyadh value combined exceeding services مشروط مشروطه خطاب مرحله منطقه عبر غير متعدد'));
+    $s = preg_replace(['/المعمر|[إا]م [آأا]ي [إا]س|إم إيه إس|\bMIS\b/u', '/[إا]يرث/u'], ['معمرميس', 'إرث'], $s); // أسماء تُكتب بعدة صيغ
+    $o = []; foreach (explode(' ', tnd_key($s)) as $w) { $w = preg_replace('/^(?:[وبفك]|لل)(?=\p{Arabic}{4})/u', '', $w); $w = preg_replace('/^ال(?=\p{L}{3})/u', '', $w); if (mb_strlen($w) < 3 || preg_match('/\d/', $w) || isset($stop[$w])) continue; $o[$w] = 1; }
+    return $o;
+}
+/** هل الخبران عن العقد نفسه؟ القيمة وحدها لا تكفي: لا بد من اسم أو كلمات مشتركة */
+function mi_same_deal(array $a, array $b): bool
+{
+    if ($a['co'] !== $b['co'] || abs($a['d'] - $b['d']) > ($a['usd'] && $b['usd'] ? 45 : 14)) return false;
+    $cm = count(array_intersect_key($a['tk'], $b['tk'])); $org = ($a['wk'] !== '' && $a['wk'] === $b['wk']) || ($a['ck'] !== '' && $a['ck'] === $b['ck']) || array_intersect_key($a['wt'], $b['tk']) || array_intersect_key($b['wt'], $a['tk']);
+    if ($a['usd'] && $b['usd']) { $r = abs($a['usd'] / $b['usd'] - 1); $id = ($a['wk'] !== '' && $a['wk'] === $b['wk']) || ($a['ck'] !== '' && $a['ck'] === $b['ck']);
+        return ($r < .012 && ($org || $cm >= 2)) || ($r < .03 && $id && $cm >= 2) || ($r < .003 && $a['usd'] >= 1e8 && $cm >= 1 && abs($a['d'] - $b['d']) <= 14) || ($r < .03 && $a['usd'] >= 5e8 && $cm >= 2 && abs($a['d'] - $b['d']) <= 7); } // خبران بعملتين: يختلف المبلغ قليلًا بالتقريب
+    return $cm >= 3 && $cm >= .6 * min(count($a['tk']), count($b['tk']));
+}
+
+/** دمج الأخبار المكررة: نعيد المرور حتى لا يبقى تطابق، لأن خبرًا ثالثًا قد يربط خبرين لا كلمة مشتركة بينهما */
+function mi_merge_deals(array $aw): array
+{
+    do {
+        $ch = false; $out = [];
+        foreach ($aw as $x) {
+            foreach ($out as &$o) if (mi_same_deal($o, $x)) {
+                if (!$o['usd'] && $x['usd']) foreach (['usd', 'multi', 'est', 'vt'] as $k) $o[$k] = $x[$k];
+                foreach ([['ck', 'cn'], ['wk', 'wn']] as [$k, $n]) if ($o[$k] === '' && $x[$k] !== '') { $o[$k] = $x[$k]; $o[$n] = $x[$n]; }
+                $o['cond'] |= $x['cond']; $o['multi'] |= $x['multi']; $o['wt'] += $x['wt']; $o['tk'] += $x['tk']; if ($o['sec'] === 'other') $o['sec'] = $x['sec']; $ch = true; unset($o); continue 2;
+            }
+            unset($o); $out[] = $x;
+        }
+        $aw = $out;
+    } while ($ch);
+    return $aw;
 }
 
 /** اسم جامع إعلانات وليس جهة مشترية */
@@ -191,52 +264,100 @@ function mi_rows(): array
         $ag = []; $agN = []; $rows = []; $seen = []; $src = []; $cs = []; $seenDay = mi_day(strtotime(MI_SEEN_SINCE)); $now = time(); $today = mi_day($now); $last = 0;
         $q = db()->query("SELECT id, src, country, name, agency, type, activity, booklet, published_at, deadline, first_seen, last_seen, region FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC");
         while ($t = $q->fetch(PDO::FETCH_ASSOC)) {
-            $s = (string)$t['src']; $co = strtoupper((string)$t['country']); if ($co === '' || preg_match('/do not bid|\btest \d{3,}|^[\d\s-]*test\b\s*-/i', (string)$t['name'])) continue; // إعلانات تجريبية
+            $s = (string)$t['src']; $co = strtoupper((string)$t['country']); if (!mi_arab($co) || preg_match('/do not bid|\btest \d{3,}|^[\d\s-]*test\b\s*-/i', (string)$t['name'])) continue; // إعلانات تجريبية
             $sg = isset($offic[$s]) ? $s : (strpos($s, 'f_') === 0 ? 'feeds' : $s); if (!isset($src[$sg])) $src[$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'co' => [], 'last' => ''];
             if (!isset($cs[$co][$sg])) $cs[$co][$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'last' => ''];
             $dl = $t['deadline'] ? strtotime($t['deadline']) : 0; $open = $dl > $now;
             // نفس الإعلان في أكثر من مصدر: نعدّه مرة واحدة (المصدر الرسمي أولًا)
-            $key = $co . '|' . mb_substr(tnd_key((string)$t['name']), 0, 90); $dup = isset($seen[$key]) && $seen[$key] !== $s; if (!isset($seen[$key])) $seen[$key] = $s;
+            $key = $co . '|' . md5(tnd_key((string)$t['name'])); $dup = false; $dd = $dl ? (int)floor($dl / 86400) : 0; // الاسم كاملًا، وموعد الإغلاق نفسه إن أُعلن في المصدرين
+            foreach ($seen[$key] ?? [] as [$s1, $d1]) if ($s1 !== $s && (!$dd || !$d1 || abs($dd - $d1) <= 2)) { $dup = true; break; } if (!$dup) $seen[$key][] = [$s, $dd];
             $src[$sg]['n']++; $src[$sg]['co'][$co] = 1; if ($open) $src[$sg]['open']++; if ($t['published_at']) $src[$sg]['pub']++; if ((string)$t['last_seen'] > $src[$sg]['last']) $src[$sg]['last'] = (string)$t['last_seen'];
             $cs[$co][$sg]['n']++; if ($open) $cs[$co][$sg]['open']++; if ($t['published_at']) $cs[$co][$sg]['pub']++; if ((string)$t['last_seen'] > $cs[$co][$sg]['last']) $cs[$co][$sg]['last'] = (string)$t['last_seen'];
             if ($dup) continue;
             // تاريخ المنافسة: تاريخ طرحها المعلن إن وُجد، وإلا يوم رصدنا لها بعد بداية الرصد
             $p = $t['published_at'] ? 1 : 0; $d = 0; if ($p) $d = mi_day(strtotime($t['published_at'])); else { $f = mi_day(strtotime($t['first_seen'])); if ($f >= $seenDay) $d = $f; }
             if ($d > $last && $d <= $today) $last = $d;
-            $ai = -1; $a = trim((string)$t['agency']); if (!mi_is_feed($s, $a)) { [$k, $n] = mi_org($a); if ($k !== '') { if (!isset($ag[$k])) { $ag[$k] = count($agN); $agN[] = $n; } $ai = $ag[$k]; } }
+            $ai = -1; $a = trim((string)$t['agency']); if (!mi_is_feed($s, $a)) { [$k, $n] = mi_org($a, $co); if ($k !== '') { if (!isset($ag[$k])) { $ag[$k] = count($agN); $agN[] = $n; } $ai = $ag[$k]; } }
             $ty = (string)$t['type']; $kind = strpos($ty, 'شراء مباشر') !== false ? 1 : ($ty === '' ? 0 : 2);
             $rows[] = [(int)$t['id'], $co, mi_sector((string)$t['name'], (string)$t['activity'], $a), $d, $dl, $ai, trim((string)$t['region']), $t['booklet'] !== null ? (float)$t['booklet'] : 0, $kind, $p];
         }
         foreach ($src as &$x) $x['co'] = array_keys($x['co']); unset($x);
-        $aw = []; $off = []; $gn = 0; $tk = [];
+        $aw = []; $off = []; $gn = 0;
         tnd_awards_ensure();
         foreach (db()->query("SELECT id, src, country, title, client, winner, sector, value_text, COALESCE(awarded_at, published_at) d, last_seen FROM gcc_awards WHERE hidden = 0 ORDER BY (src = 'gcc') DESC, id")->fetchAll(PDO::FETCH_ASSOC) as $a) {
-            $co = strtoupper((string)$a['country']); $d = $a['d'] ? mi_day(strtotime($a['d'])) : 0; $c1 = mi_org((string)$a['client']); $w1 = mi_org((string)$a['winner']);
+            $co = strtoupper((string)$a['country']); if ($co !== '' && !mi_arab($co)) continue; $d = $a['d'] ? mi_day(strtotime($a['d'])) : 0; $c1 = mi_org((string)$a['client'], $co, true); $w1 = mi_org((string)$a['winner'], $co, true);
             if ($a['src'] !== 'gcc' && $a['src'] !== 'gnews') { // ترسية رسمية من بوابة حكومية: مشتريات صغيرة في أغلبها، تُعرض داخل دولتها منفصلة ولا تدخل قيمة العقود المعلنة
                 if ($co === '') continue; $n = (float)str_replace(',', '', (string)preg_replace('/[^\d.,]/u', '', strtr((string)$a['value_text'], ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => ','])));
-                $off[$co][] = [(int)$a['id'], $d, round($n * (mi_rates()[['QA' => 'QAR', 'OM' => 'OMR', 'AE' => 'AED', 'KW' => 'KWD', 'BH' => 'BHD'][$co] ?? 'SAR'] ?? 0), 2), $c1[0], $c1[1], $w1[0], $w1[1], mi_sector((string)$a['title'], (string)$a['sector'], (string)$a['client'])];
+                $off[$co][] = [(int)$a['id'], $d, round($n * (mi_rates()[mi_country_cur($co)] ?? 0), 2), $c1[0], $c1[1], $w1[0], $w1[1], mi_sector((string)$a['title'], (string)$a['sector'], (string)$a['client'])];
                 continue;
             }
             $news = $a['src'] === 'gnews'; if ($news) $gn++;
             // خبر يجمع عقود سوق أو سنة كاملة ليس عقدًا واحدًا: يبقى في العدّ بلا قيمة
-            $v = $news && preg_match('/في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|عقود المنطقة|الشرق الأوسط وشمال|إجمالي (?:ال)?(?:عقود|ترسيات|مشاريع)/u', (string)$a['title']) ? null : mi_value($a['value_text'], $co);
-            if ($v) foreach ($aw as $o) if ($o[1] === $co && $o[4] && abs($o[4] / $v[0] - 1) < .005 && abs($o[3] - $d) < 45) continue 2; // نفس العقد نُشر مرتين
-            $k = $co . '|' . mb_substr(tnd_key((string)$a['title']), 0, 70); if (isset($tk[$k])) continue; $tk[$k] = 1; // الخبر نفسه من ناشرين
-            $aw[] = [(int)$a['id'], $co, $news ? mi_sector((string)$a['title'], '', (string)$a['client']) : mi_award_sector((string)$a['sector']), $d, $v ? round($v[0]) : 0, $v && $v[1] ? 1 : 0, $v && $v[2] ? 1 : 0, $c1[0], $c1[1], $w1[0], $w1[1], (string)$a['title'], (string)$a['value_text']];
+            $ti = (string)$a['title'];
+            $v = preg_match('/في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|المناقصات الحكومية|\d+ مناقصة|في اجتماعه|عقود المنطقة|الشرق الأوسط وشمال|إجمالي (?:ال)?(?:عقود|ترسيات|مشاريع)|ترفع عقود|government tenders|awards? \d+ tenders/iu', $ti) ? null : mi_value($a['value_text'], $co, $ti);
+            $cl = (string)$a['client']; $wi = (string)$a['winner'];
+            $x = ['id' => (int)$a['id'], 'co' => $co, 'sec' => $news ? mi_sector($ti, '', $cl) : mi_award_sector((string)$a['sector'], $ti, $cl), 'd' => $d, 'usd' => $v ? round($v[0]) : 0, 'multi' => $v && $v[1] ? 1 : 0, 'est' => $v && $v[2] ? 1 : 0, 'cond' => $v ? (int)$v[3] : (int)preg_match('/مشروط|conditional/iu', $ti), 'ck' => $c1[0], 'cn' => $c1[1], 'wk' => $w1[0], 'wn' => $w1[1], 'ti' => $ti, 'vt' => (string)$a['value_text'], 'tk' => mi_tokens($ti . ' ' . $cl . ' ' . $wi . ' ' . $w1[1] . ' ' . $c1[1]), 'wt' => $w1[0] === '' ? [] : mi_tokens($wi . ' ' . $w1[1])];
+            $aw[] = $x;
         }
+        $aw = mi_merge_deals($aw);
+        $aw = array_map(function ($o) { return [$o['id'], $o['co'], $o['sec'], $o['d'], $o['usd'], $o['multi'], $o['est'], $o['ck'], $o['cn'], $o['wk'], $o['wn'], $o['ti'], $o['vt'], $o['cond']]; }, $aw);
         $R = ['st' => $st, 'at' => $now, 'last' => $last, 'rows' => $rows, 'ag' => $agN, 'aw' => $aw, 'off' => $off, 'src' => $src, 'cs' => $cs, 'gn' => $gn];
         mi_cache_put('rows', $R);
     } finally { if ($lock) try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_mi'))"); } catch (Throwable $e) {} }
     return $R;
 }
 
+/** الوسيط: متوسط القيمتين الوسطيين إذا كان العدد زوجيًا */
+function mi_median(array $a): float { sort($a); $n = count($a); return $n ? ($n % 2 ? (float)$a[$n >> 1] : ($a[$n / 2 - 1] + $a[$n / 2]) / 2) : 0.0; }
+
 function mi_periods(): array { return ['7' => t('آخر 7 أيام'), '30' => t('آخر 30 يومًا'), '90' => t('آخر 90 يومًا'), 'q' => t('الربع الحالي'), 'all' => t('كل الفترة المرصودة')]; }
+
+/** عملات العرض: [الاسم، الاسم القصير بالعربية، مضاعف الدولار]. كلها مربوطة رسميًّا بالدولار ما عدا الكويتي */
+function mi_curs(): array
+{
+    $r = mi_rates(); $o = []; foreach (['sar' => [t('ريال سعودي'), 'ريال'], 'usd' => [t('دولار أمريكي'), 'دولار'], 'aed' => [t('درهم إماراتي'), 'درهم'], 'qar' => [t('ريال قطري'), 'ريال قطري'], 'omr' => [t('ريال عُماني'), 'ريال عُماني'], 'bhd' => [t('دينار بحريني'), 'دينار بحريني'], 'kwd' => [t('دينار كويتي'), 'دينار كويتي']] as $k => $x) $o[$k] = [$x[0], $x[1], 1 / $r[strtoupper($k)]];
+    return $o;
+}
+/** اسم عملة الدولة كما تُكتب بعد المبلغ */
+function mi_cur_label(string $co): string
+{
+    return ['SA' => t('ريال'), 'AE' => t('درهم إماراتي'), 'QA' => t('ريال قطري'), 'OM' => t('ريال عُماني'), 'BH' => t('دينار بحريني'), 'KW' => t('دينار كويتي'), 'JO' => t('دينار أردني'), 'EG' => t('جنيه مصري'), 'MA' => t('درهم مغربي'), 'TN' => t('دينار تونسي'), 'DZ' => t('دينار جزائري'), 'LY' => t('دينار ليبي'), 'IQ' => t('دينار عراقي'), 'YE' => t('ريال يمني'), 'SD' => t('جنيه سوداني'), 'SY' => t('ليرة سورية'), 'LB' => t('ليرة لبنانية')][$co] ?? '';
+}
+/** أسماء عربية لجهات تنشر اسمها بالإنجليزية فقط */
+function mi_org_ar(string $n): string
+{
+    static $m = ['dubai electricity and water authority' => 'هيئة كهرباء ومياه دبي', 'saudi irrigation organization' => 'المؤسسة العامة للري', 'national agency for persons with disabilities' => 'الوكالة الوطنية للأشخاص ذوي الإعاقة', 'ministry of municipalities and h' => 'وزارة البلديات والإسكان', 'al-ahsa development authority' => 'هيئة تطوير الأحساء', 'samra electric power' => 'شركة السمرا لتوليد الكهرباء', 'irbid district electricity' => 'شركة كهرباء محافظة إربد', 'jordan valley authority' => 'سلطة وادي الأردن', 'egyptair holding' => 'الشركة القابضة لمصر للطيران', 'bapco refining' => 'بابكو للتكرير', 'saudi press agency' => 'وكالة الأنباء السعودية', 'hamad medical corporation' => 'مؤسسة حمد الطبية', 'general electricity company' => 'الشركة العامة للكهرباء', 'yemen mobile' => 'يمن موبايل', 'kuwait petroleum corporation' => 'مؤسسة البترول الكويتية', 'qatar foundation' => 'مؤسسة قطر', 'ministry of sports and youth' => 'وزارة الرياضة والشباب', 'saudi fund for development' => 'الصندوق السعودي للتنمية', 'al ain city municipality' => 'بلدية مدينة العين', 'emirates research and development council' => 'مجلس الإمارات للبحث والتطوير', 'ministry of health and community protection' => 'وزارة الصحة ووقاية المجتمع', 'ministry of finance' => 'وزارة المالية', 'ministry of health' => 'وزارة الصحة', 'ministry of national defense' => 'وزارة الدفاع الوطني', 'ministry of transport communications' => 'وزارة النقل والاتصالات وتقنية المعلومات', 'food and agriculture organization' => 'منظمة الأغذية والزراعة', 'united nations development programme' => 'برنامج الأمم المتحدة الإنمائي', 'undp' => 'برنامج الأمم المتحدة الإنمائي', 'united nations office for project' => 'مكتب الأمم المتحدة لخدمات المشاريع', 'united nations childrens' => 'منظمة اليونيسف', 'international organization for migration' => 'المنظمة الدولية للهجرة', 'save the children' => 'منظمة إنقاذ الطفل', 'oman properties' => 'أومان بروبرتيز', 'federal government of somalia' => 'الحكومة الاتحادية الصومالية'];
+    if (preg_match('/\p{Arabic}/u', $n)) return $n; $k = trim(preg_replace('/^entity name\s*:\s*/', '', mb_strtolower($n)));
+    foreach ($m as $e => $a) if (strpos($k, $e) === 0) return $a; return $n;
+}
+
+/** المنافسات أو العقود التي يتكوّن منها رقم في الصفحة: يفتحها الرابط بالعدد نفسه. ترجع [أرقام الصفوف، وصف المرشح] أو null */
+function mi_ix_tenders(array $in): ?array
+{
+    if (($in['ix'] ?? '') !== '1') return null; $f = mi_filters($in); $R = mi_rows(); $now = time(); $ag = (string)($in['ag'] ?? ''); $rg = (string)($in['ixrg'] ?? ''); $dl = (string)($in['dl'] ?? ''); $S = mi_sectors(); $ids = [];
+    $rng = ['0' => [0, 3, t('خلال 3 أيام')], '1' => [3, 7, t('4 إلى 7 أيام')], '2' => [7, 14, t('8 إلى 14 يومًا')], '3' => [14, 30, t('15 إلى 30 يومًا')], '4' => [30, 1e6, t('أكثر من 30 يومًا')], 'w' => [0, 7, t('تُغلق خلال 7 أيام')]][$dl] ?? null;
+    foreach ($R['rows'] as $r) {
+        if ($r[4] <= $now || ($f['co'] !== '' && $r[1] !== $f['co']) || ($f['sec'] !== '' && $r[2] !== $f['sec']) || ($rg !== '' && $r[6] !== $rg)) continue;
+        if ($ag !== '' && ($r[5] < 0 || $R['ag'][$r[5]] !== $ag)) continue; $l = ($r[4] - $now) / 86400; if ($rng && ($l > $rng[1] || ($rng[0] && $l <= $rng[0]))) continue; $ids[] = $r[0];
+    }
+    $lb = array_filter([$f['co'] ? tnd_country_name($f['co'], false) : '', $f['sec'] ? $S[$f['sec']][0] : '', $ag !== '' ? mi_name($ag) : '', $rg !== '' ? t($rg) : '', $rng ? $rng[2] : '']);
+    return [$ids, implode(' · ', $lb) ?: t('كل المنافسات المفتوحة')];
+}
+function mi_ix_awards(array $in): ?array
+{
+    if (($in['ix'] ?? '') !== '1') return null; $f = mi_filters($in); $D = mi_data($f); $S = mi_sectors(); $cl = (string)($in['cl'] ?? ''); $wn = (string)($in['win'] ?? ''); $nm = '';
+    if (!empty($in['off'])) $ids = $D['off']['ids'] ?? []; else { $ids = []; foreach ($D['aw'] as $a) { if (($cl !== '' && $a['ck'] !== $cl) || ($wn !== '' && $a['wk'] !== $wn)) continue; $ids[] = $a['id']; if ($nm === '') $nm = $cl !== '' ? $a['cl'] : ($wn !== '' ? $a['win'] : ''); } }
+    $lb = array_filter([$f['co'] ? tnd_country_name($f['co'], false) : '', $f['sec'] ? $S[$f['sec']][0] : '', $nm !== '' ? mi_name($nm) : '', mi_date($D['from']) . ' – ' . mi_date($D['to'], true)]);
+    return [$ids, implode(' · ', $lb)];
+}
+/** اسم جهة أو شركة بلغة العرض إن توفرت ترجمته */
+function mi_name(string $n): string { if (lang() !== 'en') return mi_org_ar($n); return preg_match('/\p{Arabic}/u', $n) ? (tnl_get([$n])[$n] ?? $n) : $n; }
 
 /** ينظّف مرشحات الصفحة من الرابط */
 function mi_filters(array $in): array
 {
     $co = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($in['co'] ?? ''))); $sec = preg_replace('/[^a-z]/', '', (string)($in['sec'] ?? '')); $per = (string)($in['per'] ?? '30');
-    return ['co' => strlen($co) === 2 ? $co : '', 'sec' => isset(mi_sectors()[$sec]) ? $sec : '', 'per' => isset(mi_periods()[$per]) ? $per : '30', 'cur' => ($in['cur'] ?? '') === 'usd' ? 'usd' : 'sar'];
+    return ['co' => mi_arab($co) ? $co : '', 'sec' => isset(mi_sectors()[$sec]) ? $sec : '', 'per' => isset(mi_periods()[$per]) ? $per : '30', 'cur' => isset(mi_curs()[(string)($in['cur'] ?? '')]) ? (string)$in['cur'] : 'sar'];
 }
 
 /** كل المؤشرات لمرشحات معينة */
@@ -279,9 +400,10 @@ function mi_data(array $f): array
         if ($base && $pre) $D['prev']++;
         if ($p && $d >= $wkFrom && $d <= $to) $D['wd'][($d + 4) % 7]++;
     }
-    if ($lead) { sort($lead); $D['lead'] = (int)round($lead[count($lead) >> 1]); }
+    if ($lead) { $D['lead'] = (int)round(mi_median($lead)); }
     arsort($D['rg']); arsort($D['bk']); $D['bk'] = array_slice($D['bk'], 0, 14, true); unset($D['co']['']); uasort($D['co'], function ($a, $b) { return [$b['open'], $b['val']] <=> [$a['open'], $a['val']]; });
     uasort($D['buy'], function ($a, $b) { return [$b['open'], $b['new']] <=> [$a['open'], $a['new']]; }); $D['buyN'] = count(array_filter($D['buy'], function ($b) { return $b['open'] > 0; }));
+    $D['buyAll'] = array_values($D['buy']);
     // في الصورة العامة: أبرز جهتين في كل سوق، حتى لا يملأ القائمة سوق واحد ينشر أسماء جهاته أكثر من غيره
     if ($co === '') { $per = []; $D['buy'] = array_filter($D['buy'], function ($b) use (&$per) { $per[$b['co']] = ($per[$b['co']] ?? 0) + 1; return $per[$b['co']] <= 2 && $b['open'] > 0; }); }
     $D['buy'] = array_slice(array_values($D['buy']), 0, 10);
@@ -291,31 +413,31 @@ function mi_data(array $f): array
     // العقود المعلنة في الأخبار
     $D += ['val' => 0.0, 'vn' => 0, 'an' => 0, 'med' => null, 'max' => null, 'aw' => [], 'cl' => [], 'win' => [], 'vdays' => []]; $single = [];
     foreach ($R['aw'] as $a) {
-        [$id, $c, $s, $d, $usd, $multi, $est, $ck, $cn, $wk, $wn, $title, $vt] = $a; if ($d < $from || $d > $today) continue;
+        [$id, $c, $s, $d, $usd, $multi, $est, $ck, $cn, $wk, $wn, $title, $vt, $cond] = $a; if ($d < $from || $d > $to) continue; $one = $usd && !$multi && !$est && !$cond;
         $inC = $co === '' || $c === $co; $inS = $sec === '' || $s === $sec;
         if ($inS && $usd && $c !== '') { if (!isset($D['co'][$c])) $D['co'][$c] = $coZ; $D['co'][$c]['val'] += $usd; $D['co'][$c]['vn']++; }
         if ($inC && $usd) { $D['sec'][$s]['val'] += $usd; $D['sec'][$s]['vn']++; }
         if (!$inC || !$inS) continue;
-        $D['an']++; if ($usd) { $D['val'] += $usd; $D['vn']++; $D['vdays'][min($d, $to)] = ($D['vdays'][min($d, $to)] ?? 0) + $usd; if (!$multi) $single[] = $usd; }
-        $row = ['id' => $id, 'co' => $c, 'sec' => $s, 'd' => $d, 'usd' => $usd, 'multi' => $multi, 'est' => $est, 'cl' => $cn, 'win' => $wn, 't' => $title, 'vt' => $vt]; $D['aw'][] = $row;
-        if ($usd && !$multi && (!$D['max'] || $usd > $D['max']['usd'])) $D['max'] = $row;
+        $D['an']++; if ($usd) { $D['val'] += $usd; $D['vn']++; $D['vdays'][$d] = ($D['vdays'][$d] ?? 0) + $usd; if ($one) $single[] = $usd; }
+        $row = ['id' => $id, 'co' => $c, 'sec' => $s, 'd' => $d, 'usd' => $usd, 'multi' => $multi, 'est' => $est, 'cond' => $cond, 'ck' => $ck, 'wk' => $wk, 'cl' => $cn, 'win' => $wn, 't' => $title, 'vt' => $vt]; $D['aw'][] = $row;
+        if ($one && (!$D['max'] || $usd > $D['max']['usd'])) $D['max'] = $row;
         if ($ck !== '' && $usd) { $D['cl'][$ck] = $D['cl'][$ck] ?? ['n' => $cn, 'co' => $c, 'v' => 0, 'c' => 0]; $D['cl'][$ck]['v'] += $usd; $D['cl'][$ck]['c']++; }
         if ($wk !== '' && isset($D['win'][$wk]) && $usd > ($D['win'][$wk]['top'] ?? 0)) { $D['win'][$wk]['co'] = $c; $D['win'][$wk]['top'] = $usd; }
         if ($wk !== '') { $D['win'][$wk] = $D['win'][$wk] ?? ['n' => $wn, 'co' => $c, 'v' => 0, 'c' => 0, 'top' => $usd]; $D['win'][$wk]['v'] += $usd; $D['win'][$wk]['c']++; }
     }
-    if (count($single) >= 3) { sort($single); $D['med'] = $single[count($single) >> 1]; }
-    $by = function ($a, $b) { return [$b['v'], $b['c']] <=> [$a['v'], $a['c']]; }; uasort($D['cl'], $by); uasort($D['win'], $by); $D['cl'] = array_slice(array_values($D['cl']), 0, 8); $D['win'] = array_slice(array_values($D['win']), 0, 8);
+    if (count($single) >= 3) { $D['med'] = mi_median($single); }
+    $by = function ($a, $b) { return [$b['v'], $b['c']] <=> [$a['v'], $a['c']]; }; uasort($D['cl'], $by); uasort($D['win'], $by); foreach (['cl', 'win'] as $g) { foreach ($D[$g] as $k => $x) $D[$g][$k]['k'] = (string)$k; $D[$g . 'All'] = array_values($D[$g]); } $D['cl'] = array_slice(array_values($D['cl']), 0, 8); $D['win'] = array_slice(array_values($D['win']), 0, 8);
     usort($D['aw'], function ($a, $b) { return $b['usd'] <=> $a['usd']; });
 
     // الترسيات الرسمية من بوابة الدولة المختارة: عدّ وترتيب، منفصلة عن عقود الأخبار لأنها مشتريات صغيرة في أغلبها
     $D['off'] = null;
     if ($co !== '' && !empty($R['off'][$co])) {
-        $o = ['n' => 0, 'val' => 0.0, 'vn' => 0, 'med' => null, 'win' => [], 'cl' => [], 'last' => 0]; $vals = [];
+        $o = ['n' => 0, 'val' => 0.0, 'vn' => 0, 'med' => null, 'win' => [], 'cl' => [], 'last' => 0, 'ids' => []]; $vals = [];
         foreach ($R['off'][$co] as [$id, $d, $usd, $ck, $cn, $wk, $wn, $s]) {
-            if ($d < $from || $d > $today || ($sec !== '' && $s !== $sec)) continue; $o['n']++; if ($usd > 0) { $o['val'] += $usd; $o['vn']++; $vals[] = $usd; } if ($d > $o['last']) $o['last'] = $d;
+            if ($d < $from || $d > $to || ($sec !== '' && $s !== $sec)) continue; $o['n']++; $o['ids'][] = $id; if ($usd > 0) { $o['val'] += $usd; $o['vn']++; $vals[] = $usd; } if ($d > $o['last']) $o['last'] = $d;
             foreach ([['win', $wk, $wn], ['cl', $ck, $cn]] as [$g, $k, $n]) if ($k !== '') { $o[$g][$k] = $o[$g][$k] ?? ['n' => $n, 'c' => 0, 'v' => 0]; $o[$g][$k]['c']++; $o[$g][$k]['v'] += $usd; }
         }
-        if ($o['n']) { if (count($vals) >= 3) { sort($vals); $o['med'] = $vals[count($vals) >> 1]; } $by2 = function ($a, $b) { return [$b['c'], $b['v']] <=> [$a['c'], $a['v']]; }; foreach (['win', 'cl'] as $g) { uasort($o[$g], $by2); $o[$g . 'N'] = count($o[$g]); $o[$g] = array_slice(array_values($o[$g]), 0, 5); } $D['off'] = $o; }
+        if ($o['n']) { if (count($vals) >= 3) { $o['med'] = mi_median($vals); } $by2 = function ($a, $b) { return [$b['c'], $b['v']] <=> [$a['c'], $a['v']]; }; foreach (['win', 'cl'] as $g) { uasort($o[$g], $by2); $o[$g . 'N'] = count($o[$g]); $o[$g] = array_slice(array_values($o[$g]), 0, 5); } $D['off'] = $o; }
     }
 
     // نمو القطاعات والزخم
@@ -330,8 +452,8 @@ function mi_data(array $f): array
 
     // أعمدة الرسم: يومي حتى 31 يومًا، وأسبوعي (من الأحد) لما زاد. ما يُعدّ بيوم الرصد أسبوعي دائمًا لأن السحب لا يقع كل يوم بالقدر نفسه
     $D['wk'] = $len > 31 || (!$pub && $len > 7); $D['ser'] = []; $a0 = $newFrom; for ($d = $a0; $d <= $to; $d++) { $k = $D['wk'] ? $d - (($d + 4) % 7) : $d; if (!isset($D['ser'][$k])) $D['ser'][$k] = ['d' => max($k, $a0), 'e' => $d, 'n' => 0]; $D['ser'][$k]['e'] = $d; $D['ser'][$k]['n'] += $D['days'][$d] ?? 0; }
-    $D['ser'] = array_values($D['ser']); $D['serOk'] = $pub || count($D['ser']) >= 3; // أقل من ثلاثة أعمدة بيوم الرصد لا يصنع اتجاهًا
-    $D['vser'] = []; for ($d = $from; $d <= $to; $d++) { $k = $D['wk'] ? $d - (($d + 4) % 7) : $d; if (!isset($D['vser'][$k])) $D['vser'][$k] = ['d' => max($k, $from), 'e' => $d, 'n' => 0]; $D['vser'][$k]['e'] = $d; $D['vser'][$k]['n'] += $D['vdays'][$d] ?? 0; } $D['vser'] = array_values($D['vser']);
+    foreach ($D['ser'] as &$x) $x['p'] = $D['wk'] && $x['e'] - $x['d'] < 6; unset($x); $D['ser'] = array_values($D['ser']); $D['serOk'] = $pub || count($D['ser']) >= 3; // أقل من ثلاثة أعمدة بيوم الرصد لا يصنع اتجاهًا
+    $D['vser'] = []; for ($d = $from; $d <= $to; $d++) { $k = $D['wk'] ? $d - (($d + 4) % 7) : $d; if (!isset($D['vser'][$k])) $D['vser'][$k] = ['d' => max($k, $from), 'e' => $d, 'n' => 0]; $D['vser'][$k]['e'] = $d; $D['vser'][$k]['n'] += $D['vdays'][$d] ?? 0; } foreach ($D['vser'] as &$x) $x['p'] = $D['wk'] && $x['e'] - $x['d'] < 6; unset($x); $D['vser'] = array_values($D['vser']);
     unset($D['days'], $D['vdays']);
     return $D;
 }
@@ -342,7 +464,7 @@ function mi_match(): array
     $cfg = tnd_cfg(); $k = 'm' . (int)ws('id') . '.' . substr(md5(json_encode([$cfg['words'], $cfg['not'], $cfg['min_days'], $cfg['co']]) . mi_stamp()), 0, 10);
     $c = mi_cache_get($k, 3600); if ($c !== null) return $c;
     $o = ['words' => count($cfg['words']), 'n' => 0, 'sec' => [], 'co' => [], 'ids' => []];
-    if ($cfg['words']) foreach (tnd_list(false, 1000) as $t) { if (!$t['hits']) continue; $o['n']++; $s = mi_sector((string)$t['name'], (string)$t['activity'], (string)$t['agency']); $o['sec'][$s] = ($o['sec'][$s] ?? 0) + 1; $c1 = strtoupper((string)$t['country']); $o['co'][$c1] = ($o['co'][$c1] ?? 0) + 1; $o['ids'][] = [(int)$t['id'], $s, $c1]; }
+    if ($cfg['words']) foreach (tnd_list(false, 20000) as $t) { if (!$t['hits']) continue; $o['n']++; $s = mi_sector((string)$t['name'], (string)$t['activity'], (string)$t['agency']); $o['sec'][$s] = ($o['sec'][$s] ?? 0) + 1; $c1 = strtoupper((string)$t['country']); $o['co'][$c1] = ($o['co'][$c1] ?? 0) + 1; $o['ids'][] = [(int)$t['id'], $s, $c1]; }
     arsort($o['sec']); arsort($o['co']); try { db()->prepare("DELETE FROM mi_cache WHERE k LIKE ? AND k <> 'rows'")->execute(['m' . (int)ws('id') . '.%']); } catch (Throwable $e) {}
     mi_cache_put($k, $o); return $o;
 }
@@ -358,10 +480,12 @@ function mi_tenders(array $ids): array
 /** مبلغ مختصر بعملة العرض */
 function mi_money(float $usd, string $cur = 'sar'): string
 {
-    $v = $cur === 'usd' ? $usd : $usd * 3.75; if ($v <= 0) return '—';
-    [$n, $u] = $v >= 1e9 ? [$v / 1e9, 'b'] : ($v >= 1e6 ? [$v / 1e6, 'm'] : [$v / 1e3, 'k']); $n = $n >= 100 ? number_format($n) : rtrim(rtrim(number_format($n, $u === 'b' ? 2 : 1), '0'), '.');
-    if (lang() === 'en') return ($cur === 'usd' ? '$' : 'SAR ') . $n . strtoupper($u);
-    return $n . ' ' . ['b' => 'مليار', 'm' => 'مليون', 'k' => 'ألف'][$u] . ' ' . ($cur === 'usd' ? 'دولار' : 'ريال');
+    $c = mi_curs()[$cur] ?? mi_curs()['sar']; $v = $usd * $c[2]; if ($v <= 0) return '—'; $en = lang() === 'en'; $cn = $en ? ($cur === 'usd' ? '$' : strtoupper($cur) . ' ') : $c[1];
+    if ($v < 1000) { $n = number_format($v, $v < 10 ? 1 : 0); return $en ? $cn . $n : $n . ' ' . $cn; }
+    [$n, $u] = $v >= 999.5e6 ? [$v / 1e9, 'b'] : ($v >= 999.5e3 ? [$v / 1e6, 'm'] : [$v / 1e3, 'k']); $r = round($n, $n >= 100 ? 0 : ($u === 'b' ? 2 : 1)); $n = $n >= 100 ? number_format($n) : rtrim(rtrim(number_format($n, $u === 'b' ? 2 : 1), '0'), '.');
+    if ($en) return $cn . $n . strtoupper($u);
+    $pl = $r >= 3 && $r <= 10 && $r == floor($r); // «5 ملايين» لا «5 مليون»
+    return $n . ' ' . ($pl ? ['b' => 'مليارات', 'm' => 'ملايين', 'k' => 'آلاف'] : ['b' => 'مليار', 'm' => 'مليون', 'k' => 'ألف'])[$u] . ' ' . $cn;
 }
 function mi_date(int $dn, bool $y = false): string
 {
@@ -386,14 +510,15 @@ function mi_insights(array $D): array
         $top = []; foreach ($D['co'] as $k => $c) { if (!$c['open']) continue; $pc = $c['open'] / $D['open'] * 100; $top[] = tnd_country_name($k, false) . ' ' . ($pc < 1 ? '<1' : round($pc)) . '%'; if (count($top) === 3) break; }
         $o[] = ['globe', t('عدد المنافسات المفتوحة الآن: %s، في أسواق عددها %s. أكبرها: %s.', $n($D['open']), $n($D['cos']), implode(lang() === 'en' ? ', ' : '، ', $top))];
     }
-    if ($D['g'] !== null) $o[] = [$D['g'] >= 0 ? 'trend_up' : 'trend_down', $D['g'] >= 0
-        ? t('المنافسات الجديدة من %s إلى %s: %s، بزيادة %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), abs($D['g']) . '%')
-        : t('المنافسات الجديدة من %s إلى %s: %s، بانخفاض %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), abs($D['g']) . '%')];
-    elseif ($D['new'] && $D['newOk']) $o[] = ['file', $D['pub'] ? t('المنافسات المطروحة من %s إلى %s: %s.', mi_date($D['newFrom']), mi_date($D['to']), $n($D['new'])) : t('المنافسات الجديدة التي رصدناها من %s إلى %s: %s.', mi_date($D['newFrom']), mi_date($D['to']), $n($D['new']))];
-    if ($D['f']['sec'] === '' && $D['best'] !== null) { $g = $D['sec'][$D['best']]['g']; $o[] = ['fire', $g > 0 ? t('أسرع القطاعات نموًا: %s بزيادة %s.', $S[$D['best']][0], $g . '%') : t('أقل القطاعات تراجعًا: %s بنسبة %s.', $S[$D['best']][0], abs($g) . '%')]; }
-    elseif ($D['f']['sec'] === '' && $D['act'] !== null && $D['open']) $o[] = ['fire', t('أنشط القطاعات: %s، وفيه %s من المنافسات المفتوحة.', $S[$D['act']][0], max(1, round($D['sec'][$D['act']]['open'] / $D['open'] * 100)) . '%')];
-    if ($D['open']) $o[] = ['timer', t('تُغلق خلال 7 أيام %s من المنافسات المفتوحة، وعددها %s.', $n($D['c7']), $n($D['open']))];
-    if ($D['max']) $o[] = ['trophy', $D['max']['win'] === '' || (lang() === 'en' && preg_match('/\p{Arabic}/u', $D['max']['win'])) ? t('أكبر عقد منفرد معلن: %s في %s، قطاع %s.', mi_money($D['max']['usd'], $D['f']['cur']), tnd_country_name($D['max']['co'], false), $S[$D['max']['sec']][0]) : t('أكبر عقد منفرد معلن: %s، فازت به %s.', mi_money($D['max']['usd'], $D['f']['cur']), $D['max']['win'])];
+    // ما لا تقوله البطاقات: التركّز والاستعجال ومصدر القيمة
+    if ($D['g'] !== null && $D['g'] != 0) $o[] = $D['g'] > 0
+        ? ['trend_up', t('المنافسات الجديدة من %s إلى %s: %s، بزيادة %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), $D['g'] . '%')]
+        : ['trend_down', t('المنافسات الجديدة من %s إلى %s: %s، بانخفاض %s عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']), abs($D['g']) . '%')];
+    elseif ($D['g'] !== null) $o[] = ['chevron-right', t('المنافسات الجديدة من %s إلى %s: %s، دون تغيّر عن الفترة المماثلة قبلها.', mi_date($D['from']), mi_date($D['to']), $n($D['new']))];
+    if ($D['f']['sec'] === '' && $D['open'] >= 20) { $s3 = []; foreach ($D['sec'] as $k => $s) if ($k !== 'other' && $s['open']) $s3[$k] = $s['open']; arsort($s3); $s3 = array_slice($s3, 0, 3, true); if (count($s3) === 3) $o[] = ['layers', t('أكبر ثلاثة قطاعات (%s) تضم %s من المنافسات المفتوحة.', implode(lang() === 'en' ? ', ' : '، ', array_map(function ($k) use ($S) { return $S[$k][0]; }, array_keys($s3))), round(array_sum($s3) / $D['open'] * 100) . '%')]; }
+    if ($co === '') { $b = null; foreach ($D['co'] as $k => $c) if ($c['open'] >= 20 && ($b === null || $c['c7'] / $c['open'] > $b[1])) $b = [$k, $c['c7'] / $c['open']]; if ($b && $b[1] > 0) $o[] = ['timer', t('أكثر الأسواق استعجالًا: %s، إذ يُغلق %s من منافساته خلال 7 أيام.', tnd_country_name($b[0], false), round($b[1] * 100) . '%')]; }
+    elseif ($D['open'] >= 5) $o[] = ['timer', t('يُغلق خلال 7 أيام %s من المنافسات المفتوحة.', round($D['c7'] / $D['open'] * 100) . '%')];
+    if ($D['vn'] >= 5) { $v3 = array_sum(array_column(array_slice($D['aw'], 0, 3), 'usd')); $o[] = ['trophy', t('أكبر ثلاثة إعلانات ترسية تمثل %s من القيمة المعلنة في الفترة.', round($v3 / $D['val'] * 100) . '%')]; }
     return array_slice($o, 0, 4);
 }
 
@@ -407,9 +532,9 @@ function mi_src_names(): array
 /** التقارير الجاهزة: كل تقرير مرشحات ثابتة فوق نفس الحساب */
 function mi_reports(): array
 {
-    $y = gmdate('Y'); $q = intdiv((int)gmdate('n') - 1, 3) + 1;
+    $dy = time() - 86400; $y = gmdate('Y', $dy); $q = intdiv((int)gmdate('n', $dy) - 1, 3) + 1; // آخر يوم مكتمل، كما تحسب الصفحة
     $r = [
-        'quarter' => [t('مؤشر المشتريات العربية: الربع %s من %s', lang() === 'en' ? $q : ['الأول', 'الثاني', 'الثالث', 'الرابع'][$q - 1], $y), t('الحجم والقيمة المعلنة، وترتيب القطاعات والجهات والدول.'), t('فصلي'), ['per' => 'q'], 'chart'],
+        'quarter' => [t('مؤشر المشتريات العربية: الربع %s من %s', lang() === 'en' ? $q : ['الأول', 'الثاني', 'الثالث', 'الرابع'][$q - 1], $y), t('الحجم والقيمة المعلنة، وترتيب القطاعات والجهات والدول، حتى آخر يوم مكتمل.'), t('فصلي'), ['per' => 'q'], 'chart'],
         'health' => [t('اتجاهات مشتريات الرعاية الصحية'), t('أكثر الجهات الصحية طرحًا، والفرص المفتوحة، والعقود المعلنة.'), t('قطاعي'), ['sec' => 'health', 'per' => '90'], 'heart'],
         'build' => [t('آفاق المقاولات والبنية التحتية'), t('مسار المشاريع الكبرى، والطلب المفتوح، وتركّز قيمة العقود.'), t('قطاعي'), ['sec' => 'build', 'per' => '90'], 'building'],
         'it' => [t('الإنفاق الحكومي على التقنية والتحول الرقمي'), t('الحوسبة السحابية والأمن السيبراني والأنظمة والاتصالات.'), t('قطاعي'), ['sec' => 'it', 'per' => '90'], 'layers'],
@@ -417,9 +542,9 @@ function mi_reports(): array
         'oil' => [t('عقود النفط والغاز'), t('أكبر المشترين والفائزين في المنطقة.'), t('قطاعي'), ['sec' => 'oil', 'per' => '90'], 'fire'],
         'om' => [t('سوق التشغيل والصيانة'), t('الأكثر طرحًا في الجهات الحكومية، ومتى تُغلق منافساته.'), t('قطاعي'), ['sec' => 'om', 'per' => '90'], 'gear'],
     ];
-    // تقرير لكل سوق من أكبر الأسواق بعدد المنافسات المفتوحة الآن
+    // تقرير لكل سوق فيه منافسات مفتوحة الآن
     $n = []; $now = time(); foreach (mi_rows()['rows'] as $x) if ($x[4] > $now) $n[$x[1]] = ($n[$x[1]] ?? 0) + 1; arsort($n);
-    foreach (array_slice(array_keys($n), 0, 6) as $c) $r[$c === 'SA' ? 'sa' : 'c' . strtolower($c)] = [t('سوق %s: القطاعات والجهات والعقود', tnd_country_name($c, false)), t('المنافسات المفتوحة ومواعيد إغلاقها، وأنشط القطاعات، والعقود المعلنة.'), t('دولة'), ['co' => $c, 'per' => '30'], 'globe'];
+    foreach (array_keys($n) as $c) $r[$c === 'SA' ? 'sa' : 'c' . strtolower($c)] = [t('سوق %s: القطاعات والجهات والعقود', tnd_country_name($c, false)), t('المنافسات المفتوحة ومواعيد إغلاقها، وأنشط القطاعات، والعقود المعلنة.'), t('دولة'), ['co' => $c, 'per' => '30'], 'globe'];
     return $r;
 }
 
