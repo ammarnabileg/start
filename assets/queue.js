@@ -5,10 +5,12 @@
   var grid = $('qs-grid'), list = $('qs-list'), inputs = $('qs-inputs'), err = $('qs-err');
   X.init.forEach(function (s) { set[s[0] + '|' + s[1]] = 1; });
   var pad = function (n) { return ('0' + n).slice(-2); };
+  var AR = document.documentElement.lang === 'ar', ap = function (h) { return AR ? (h < 12 ? 'ص' : 'م') : (h < 12 ? 'AM' : 'PM'); };
+  function t12(v) { var p = v.split(':'), h = +p[0]; return (h % 12 || 12) + ':' + p[1] + ' ' + ap(h); } // المحفوظ 24 ساعة، والمعروض 12 ككل الصفحات
   function el(tag, cls, txt) { var x = document.createElement(tag); x.className = cls; if (txt != null) x.textContent = txt; return x; }
   function build() {
     var top = el('div', 'flex gap-0.5 mb-1 text-[10px] text-ink-500'); top.style.paddingLeft = '4.5rem';
-    for (var h = 0; h < 24; h++) top.appendChild(el('div', 'flex-1 text-center', pad(h)));
+    for (var h = 0; h < 24; h++) top.appendChild(el('div', 'flex-1 text-center leading-tight whitespace-pre-line', (h % 12 || 12) + '\n' + ap(h)));
     grid.appendChild(top);
     X.days.forEach(function (dn, d) {
       var row = el('div', 'flex gap-0.5 mb-0.5 items-center'), nm = el('div', 'shrink-0 text-xs text-ink-600 pe-1 text-end', dn); nm.style.cssText = 'width:4.5rem;position:sticky;left:0;z-index:1;background:rgb(var(--surface))'; nm.dir = 'auto'; row.appendChild(nm);
@@ -21,10 +23,10 @@
   function paint() {
     grid.querySelectorAll('.qs-c').forEach(function (c) { var d = +c.dataset.d, h = +c.dataset.h, k = at(d, h), on = k.length > 0, tx = k.map(function (x) { return x.split('|')[1]; }).join(' ');
       c.className = 'qs-c flex-1 h-7 rounded-md transition text-[9px] ' + (on ? 'bg-brand-600 hover:bg-brand-700 text-white' : 'bg-ink-100 hover:bg-brand-200');
-      c.textContent = on && !/^\d\d:00$/.test(tx) ? (k.length > 1 ? k.length : ':' + tx.slice(3)) : ''; c.setAttribute('aria-pressed', on); c.setAttribute('aria-label', X.days[d] + ' ' + (tx || pad(h) + ':00')); });
+      c.textContent = on && !/^\d\d:00$/.test(tx) ? (k.length > 1 ? k.length : ':' + tx.slice(3)) : ''; c.setAttribute('aria-pressed', on); c.setAttribute('aria-label', X.days[d] + ' ' + (tx ? k.map(function (x) { return t12(x.split('|')[1]); }).join(AR ? '، ' : ', ') : t12(pad(h) + ':00'))); });
     var keys = Object.keys(set).sort(); list.textContent = ''; inputs.textContent = '';
-    keys.forEach(function (k) { var p = k.split('|'), nm = X.days[p[0]] + ' ' + p[1], s = el('span', 'inline-flex items-center gap-1 rounded-full bg-ink-50 ps-2.5 pe-1 py-0.5 text-xs', X.days[p[0]] + ' · '), b = el('b', '', p[1]), x = el('button', 'w-6 h-6 rounded-full hover:bg-red-50 hover:text-red-600', '×');
-      b.dir = 'ltr'; x.type = 'button'; x.dataset.k = k; x.setAttribute('aria-label', T.del.replace('%s', nm)); s.appendChild(b); s.appendChild(x); list.appendChild(s);
+    keys.forEach(function (k) { var p = k.split('|'), nm = X.days[p[0]] + ' ' + t12(p[1]), s = el('span', 'inline-flex items-center gap-1 rounded-full bg-ink-50 ps-2.5 pe-1 py-0.5 text-xs', X.days[p[0]] + ' · '), b = el('b', '', t12(p[1])), x = el('button', 'w-6 h-6 rounded-full hover:bg-red-50 hover:text-red-600', '×');
+      b.dir = AR ? 'rtl' : 'ltr'; x.type = 'button'; x.dataset.k = k; x.setAttribute('aria-label', T.del.replace('%s', nm)); s.appendChild(b); s.appendChild(x); list.appendChild(s);
       [['slot_day[]', p[0]], ['slot_time[]', p[1]]].forEach(function (v) { var i = document.createElement('input'); i.type = 'hidden'; i.name = v[0]; i.value = v[1]; inputs.appendChild(i); }); });
     $('qs-n').textContent = T.n.replace('%s', keys.length); $('qs-undo').classList.toggle('hidden', !undo); if (keys.length) fail('');
   }

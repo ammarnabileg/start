@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($t !== 'multi' && !is_scalar($raw)) $raw = ''; $s1 = is_scalar($raw) ? trim((string)$raw) : '';
         if ($t === 'multi') $v = implode('، ', array_values(array_intersect($qq['o'], array_map('strval', array_filter((array)$raw, 'is_scalar')))));
         elseif (in_array($t, ['choice', 'select'], true)) $v = in_array($s1, $qq['o'], true) ? $s1 : '';
-        elseif ($t === 'bool') $v = $s1 === 'yes' ? t('نعم') : ($s1 === 'no' ? t('لا') : '');
+        elseif ($t === 'bool') { $en = (string)setting('ws_lang_' . $wid, '') === 'en'; $v = $s1 === 'yes' ? ($en ? 'Yes' : 'نعم') : ($s1 === 'no' ? ($en ? 'No' : 'لا') : ''); } // تُحفظ بلغة الشركة لا بلغة الزائر، فلا تختلط في السجل
         elseif ($t === 'number') { $nv = strtr($s1, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => '', ',' => '']); if ($s1 !== '' && (!is_numeric($nv) || strlen($nv) > 30 || !is_finite((float)$nv))) $fail(422, t('اكتب رقمًا صحيحًا في: %s', $qq['q'])); $v = $s1 === '' ? '' : $nv; }
         elseif ($t === 'date') { $v = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s1, $dm) && checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]) ? $s1 : ''; if ($s1 !== '' && $v === '') $fail(422, t('التاريخ غير صحيح في: %s', $qq['q'])); }
         elseif ($t === 'email') { $v = filter_var($s1, FILTER_VALIDATE_EMAIL) ? mb_strtolower($s1) : ''; if ($s1 !== '' && $v === '') $fail(422, t('البريد الإلكتروني غير صحيح في: %s', $qq['q'])); if ($email === '') $email = $v; }

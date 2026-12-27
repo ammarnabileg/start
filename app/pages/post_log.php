@@ -73,7 +73,7 @@ try {
     $st = db()->prepare("SELECT a.id, a.action, a.details, a.created_at, a.user_id, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $w ORDER BY a.id DESC LIMIT $per OFFSET " . (($pg - 1) * $per)); $st->execute($args); $rows = $st->fetchAll();
     if (!$mine) { $st = db()->prepare("SELECT DISTINCT u.id, u.name FROM activity_log a JOIN users u ON u.id = a.user_id WHERE $base ORDER BY u.name"); $st->execute($bArgs); $users = $st->fetchAll(); }
     // ملخص الفترة المختارة: كل ما أنشأ منشورًا، ومنه الرفع الجماعي والموافقات وإعادة النشر
-    $st = db()->prepare("SELECT a.action, a.details, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $base AND a.action IN ('post.create_pro','post.bulk_direct','post.bulk','post.approve','post.approved','post.repost','post.copy_week','post.fill_gap','post.evergreen_run')" . ($F['d'] !== 'all' ? ' AND a.created_at >= NOW() - INTERVAL ' . (int)$F['d'] . ' DAY' : '') . ' ORDER BY a.id DESC LIMIT 20000'); $st->execute($bArgs);
+    $st = db()->prepare("SELECT a.action, a.details, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $w AND a.action IN ('post.create_pro','post.bulk_direct','post.bulk','post.approve','post.approved','post.repost','post.copy_week','post.fill_gap','post.evergreen_run') ORDER BY a.id DESC LIMIT 20000"); $st->execute($args);
     while ($r = $st->fetch()) {
         $x = $parse((string)$r['action'], (string)$r['details']); $k = $x['x']; $m = $x['mode'];
         if (in_array($r['action'], ['post.bulk', 'post.bulk_direct'], true) && preg_match('/^(\d+)\/\d+/', (string)$r['details'], $mm)) { $k = (int)$mm[1]; if (!$k) continue; }

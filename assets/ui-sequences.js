@@ -37,6 +37,9 @@
     if (m) parts.push(w(m, X.u.m));
     return parts.join(X.and);
   }
+  // {{1}} في المعاينة: النص الثابت الذي كتبته، أو اسم الحقل المختار
+  function fillVars(st, body) { var F = st.querySelectorAll('.wa-field'), K = st.querySelectorAll('.wa-custom');
+    return body.replace(/\{\{\s*(\d+)\s*\}\}/g, function (all, n) { var s = F[n - 1], c = K[n - 1]; if (!s) return all; if (c && !c.hidden && !c.classList.contains('hidden')) return c.value.trim() || all; var o = s.options[s.selectedIndex]; return o && s.value ? '[' + o.textContent.trim() + ']' : all; }); }
   function paint() {
     var cum = 0, out = [], used = 0;
     steps.forEach(function (s, i) { var on = s.style.display !== 'none'; $('.sq-on', s).value = on ? '1' : ''; $('select.wa-tpl', s).required = on; $('.sq-d', s).min = i && $('.sq-u', s).value === 'm' ? 5 : (i ? 1 : 0); });
@@ -47,7 +50,7 @@
       if (opt && opt.value) used++;
       out.push('<div class="text-center"><span class="inline-block rounded-full bg-white/80 text-[10px] text-ink-600 px-2 py-0.5">' + esc(i === 0 && cum === 0 ? S.now : f(S.after, human(cum))) + '</span></div>'
         + '<div class="flex justify-end"><div class="max-w-[85%] rounded-xl rounded-se-sm px-3 py-2 text-[13px] shadow-sm ' + (body ? 'bg-[#d9fdd3] text-ink-900' : 'bg-white/60 text-ink-400 italic') + ' whitespace-pre-line" dir="auto">'
-        + esc(body || S.pick) + '<div class="text-[9px] text-ink-400 text-end mt-0.5">' + (i + 1) + ' ✓✓</div></div></div>');
+        + esc(body ? fillVars(st, body) : S.pick) + '<div class="text-[9px] text-ink-400 text-end mt-0.5">' + (i + 1) + ' ✓✓</div></div></div>');
     });
     tl.innerHTML = used ? out.join('') : '<p class="text-xs text-ink-600 text-center py-6">' + esc(S.empty) + '</p>';
     tot.textContent = used ? f(S.total, used, human(cum)) : '';

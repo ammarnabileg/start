@@ -164,7 +164,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     <div class="ui-head"><div><h2><?= e($loc ? explode(' · ', $loc['label'], 2)[0] : t('كل الحسابات والفروع')) ?></h2><p><?= e($canReply ? t('اقرأ تقييمات عملائك وردّ عليها من مكان واحد.') : t('تشاهد التقييمات فقط. الرد يحتاج صلاحية إدارة Google Business.')) ?></p></div></div>
     <?php
     gmb_options_note($options);
-    gmb_location_picker($options, $loc, 'gmb_reviews', true, ['stars' => $keep['stars'], 'replied' => $replied]);
+    gmb_location_picker($options, $loc, 'gmb_reviews', true, ['stars' => $keep['stars'], 'replied' => $replied, 'platform' => $platform]);
     if ($apiError) { ph_error_state($apiError); return; }
     foreach ($failed as $fa): ?>
       <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4"><?= e(t('تعذر جلب تقييمات حساب: %s', (string)($fa['accountUsername'] ?? t('حساب غير معروف')))) ?></div>
@@ -210,6 +210,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
           <option value="yes" <?= $replied === 'yes' ? 'selected' : '' ?>><?= e(t('اترد عليها')) ?></option>
         </select>
       </label>
+      <?php if ($loc && $platform !== ''): ?><input type="hidden" name="platform" value="<?= e($platform) ?>"><?php endif; ?>
       <?php if (!$loc): ?>
       <label class="block"><span class="label"><?= e(t('المنصة')) ?></span>
         <select name="platform" class="input !w-auto">

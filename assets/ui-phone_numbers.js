@@ -27,6 +27,10 @@
   var S = B.s;
   function money(c) { return c == null ? '—' : '$' + (c / 100).toFixed(2); }
 
+  // البحث يعيد تحميل الصفحة: زر البحث يقول إن الطلب جارٍ
+  var sform = $('#ph-search'); if (sform) sform.addEventListener('submit', function () { var b = $('button.btn-primary', sform); if (!b) return; b.dataset.l = b.textContent; b.textContent = document.documentElement.lang === 'ar' ? 'جارٍ البحث…' : 'Searching…'; b.setAttribute('aria-busy', 'true'); setTimeout(function () { b.disabled = true; }, 0); });
+  window.addEventListener('pageshow', function (e) { var b = sform && $('button.btn-primary', sform); if (e.persisted && b && b.dataset.l) { b.textContent = b.dataset.l; b.disabled = false; b.removeAttribute('aria-busy'); } });
+
   /* ---------- الدولة: بحث ---------- */
   var cq = $('#ph-cq');
   if (cq) cq.addEventListener('input', function () {

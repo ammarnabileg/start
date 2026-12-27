@@ -102,6 +102,7 @@
 
   // ---- (11) تصدير CSV للي ظاهر
   $('#ads-csv').onclick = function () {
+    if (C.pages > 1) { var u = new URL(C.csvUrl, location.href), qv = q ? q.value.trim() : ''; if (qv) u.searchParams.set('q', qv); location.href = u.href; return; } // أكثر من صفحة: الخادم يصدّر كل الحملات المطابقة
     var cols = ['name', 'account', 'platform', 'status', 'currency', 'budget', 'budget_type', 'spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results', 'cpm', 'cost_per_result', 'health_score'];
     var rows = D.filter(function (d) { return d.r.style.display !== 'none'; }).map(function (d) {
       return [d.name, d.accn, d.pf, d.st, d.cur, d.b ? d.b[0] : '', d.b ? d.b[1] : '', d.v[0], d.v[1], d.v[2], d.v[3], d.v[4], d.v[5], d.x0 == null ? '' : d.x0.toFixed(2), d.x1 == null ? '' : d.x1.toFixed(2), d.score == null ? '' : d.score];

@@ -62,7 +62,8 @@
   /* لوحة تُعاد رسمها: عنصر جديد حتى لا تتكرر المستمعات */
   function fresh(body) { var n = body.cloneNode(false); body.replaceWith(n); return n; }
   /* ---------- رسائل واتساب الجاهزة ---------- */
-  B.tpl = function (body) { var list = JSON.parse(JSON.stringify(X.tpl || [])), cur = 0, V = T.vars || {}; body = fresh(body);
+  B.tpl = function (body) { var list, cur = 0, V = T.vars || {}; body = fresh(body);
+    function load() { list = (X.tpl || []).map(function (t, i) { return { n: t.n, b: t.b, o: i }; }); } load(); // o = مكانه في المحفوظ، وغيابه يعني قالبًا لم يُحفظ بعد
     function fill(t) { return String(t || '').split('{name}').join(T.sampleName).split('{company}').join(T.sampleCo).split('{me}').join(T.sampleMe).split('{book}').join('https://…/book'); }
     function warn(x) { return x && String(x.b).indexOf('{book}') >= 0 && !X.bookOn ? '<p class="hx-note">' + ic('alert') + ' ' + esc(T.bookOffV) + '</p>' : ''; }
     function paint() { var x = list[cur];
@@ -77,9 +78,14 @@
       if (e.target.closest('[data-new]')) { list.push({ n: '', b: T.tplNew }); cur = list.length - 1; paint(); body.querySelector('[data-n]').focus(); B.dirty = true; return; }
       if ((b = e.target.closest('[data-v]'))) { var ta = body.querySelector('[data-b]'), s = ta.selectionStart, n = ta.selectionEnd; ta.setRangeText(b.dataset.v, s, n, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); return; }
       if ((b = e.target.closest('[data-rmt]'))) { if (list.length < 2) return toast(T.tplLast, 'error'); var i = cur;
-        return ask(f(T.tplDelQ, list[i].n || T.untitled), { danger: true }).then(function (ok) { if (ok) persist(b, list.filter(function (_, k) { return k !== i; }), 0); }); }
+        return ask(f(T.tplDelQ, list[i].n || T.untitled), { danger: true }).then(function (ok) { if (!ok) return; var o = list[i].o;
+          var drop = function () { list.splice(i, 1); cur = Math.max(0, i - 1); paint(); B.dirty = list.some(function (x) { var s = x.o == null ? null : X.tpl[x.o]; return !s || s.n !== x.n || s.b !== x.b; }); };
+          if (o == null) return drop(); // لم يُحفظ أصلًا
+          if (X.tpl.length < 2) return toast(T.tplLast, 'error');
+          var next = X.tpl.filter(function (_, k) { return k !== o; }); // من المحفوظ لا من الشاشة: تعديلات القوالب الأخرى تبقى أمامك بلا حفظ
+          save(b, function () { return api({ action: 'tpl_save', tpl: JSON.stringify(next) }); }, function (j) { X.tpl = j.tpl || next; list.forEach(function (x) { if (x.o != null && x.o > o) x.o--; }); drop(); }); }); }
       if ((b = e.target.closest('[data-save]'))) persist(b, list, cur); });
-    function persist(btn, next, at) { save(btn, function () { return api({ action: 'tpl_save', tpl: JSON.stringify(next) }); }, function (j) { X.tpl = j.tpl || next; list = JSON.parse(JSON.stringify(X.tpl)); cur = Math.min(at, list.length - 1); paint(); }); } };
+    function persist(btn, next, at) { save(btn, function () { return api({ action: 'tpl_save', tpl: JSON.stringify(next) }); }, function (j) { X.tpl = j.tpl || next; load(); cur = Math.min(at, list.length - 1); paint(); }); } };
   /* ---------- سرعة الرد والتوزيع ---------- */
   B.sla = function (body) { var s = X.sla || {}, rules = (X.routes || []).map(function (r) { return Object.assign({}, r); }), F = T.routeF || {}, ss = X.slStat || {}, ST = Object.keys(X.stages || {}).filter(function (k) { return k !== 'won' && k !== 'lost'; });
     var opt = function (v, l, cur) { return '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + esc(l) + '</option>'; };

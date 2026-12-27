@@ -18,6 +18,8 @@
   function stamp(k, on) { try { var d = JSON.parse(localStorage.getItem('ibx_dts_' + U.ws) || '{}'); if (on) d[k] = Date.now(); else delete d[k]; localStorage.setItem('ibx_dts_' + U.ws, JSON.stringify(d)); } catch (e) {} }
 
   /* ---------- 1) مسودة لكل محادثة: بتتحفظ وانت بتكتب، وبتظهر في القايمة ---------- */
+  if (window.matchMedia && matchMedia('(hover:none),(pointer:coarse)').matches) document.addEventListener('click', function (e) { var m = e.target.closest && e.target.closest('[data-mid]'); if (!m || e.target.closest('a,button,input,textarea,summary,audio,video,label')) return;
+    var on = !m.classList.contains('tp'); $$('[data-mid].tp').forEach(function (x) { x.classList.remove('tp'); }); m.classList.toggle('tp', on); });
   var DK = 'ibx_draft_' + (U.ws || '') + '_';
   // نافذة إيموجي واحدة ومستمع واحد للصفحة كلها (لا مستمع جديد مع كل محادثة)
   var pop = null, popBtn = null, EMOJI = '😊 😂 😍 🙏 👍 👌 🙌 👏 ❤️ 🔥 ✨ 🎉 ✅ ⭐ 💯 🤝 😅 😉 🤔 😢 😮 👋 📦 🚚 💳 📍 ⏰ 📞 🎁 🛒 💬 ☕'.split(' ');
