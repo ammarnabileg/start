@@ -251,6 +251,39 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
 }
 
 /** تعريفات الأدوات (الشكل اللي MCP بيطلبه) */
+/** ما يُعلَن للتطبيقات: بلا مفاتيح داخلية، ومعه تلميحات القراءة والحذف. بدونها يعامل ChatGPT وClaude كل أداة كأنها تعدّل البيانات، فيطلبان تأكيدًا أو يمنعانها */
+function mcp_tools_public(array $tools): array
+{
+    $ro = '/^(list_|get_|read_|tender_|crm_list_|crm_get_)|^(analytics_summary|best_posting_times|workspace_overview|daily_brief|sales_report|goals_status|ad_performance|crm_pipeline|market_index|ext_status)$/';
+    $clean = function ($s) use (&$clean) { // خيار فارغ في enum ترفضه بعض التطبيقات
+        if (!is_array($s)) return $s;
+        if (isset($s['enum']) && is_array($s['enum'])) $s['enum'] = array_values(array_filter($s['enum'], function ($x) { return $x !== ''; }));
+        foreach ($s as $k => $v) if ($k !== 'enum' && is_array($v)) $s[$k] = $clean($v);
+        return $s;
+    };
+    return array_map(function ($t) use ($ro, $clean) {
+        $n = (string)$t['name']; $r = (bool)preg_match($ro, $n);
+        $s = $clean($t['inputSchema'] ?? []); if (empty($s['properties'])) $s = ['type' => 'object', 'properties' => new stdClass()];
+        return ['name' => $n, 'title' => ucfirst(str_replace('_', ' ', $n)), 'description' => (string)$t['description'], 'inputSchema' => $s,
+            'annotations' => $r ? ['readOnlyHint' => true, 'openWorldHint' => false] : ['readOnlyHint' => false, 'destructiveHint' => (bool)preg_match('/delete|remove|launch|publish|manage_design|cancel/', $n), 'idempotentHint' => false, 'openWorldHint' => (bool)preg_match('/launch|publish|schedule|reply|message|linkedin/', $n)]];
+    }, $tools);
+}
+
+/** صورة بحجم تقبله تطبيقات المحادثة: الأصل قد يبلغ ميجابايتات فيُرفض الرد كله. null = تعذّر التصغير */
+function mcp_image(string $raw, string $mime): ?array
+{
+    $ok = in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true);
+    if (!$ok || strlen($raw) > 300000) {
+        $i = function_exists('imagecreatefromstring') ? @getimagesizefromstring($raw) : false;
+        if (!$i || $i[0] * $i[1] > 40000000 || !($im = @imagecreatefromstring($raw))) return null;
+        $k = min(1, 1200 / max($i[0], $i[1])); $w = max(1, (int)round($i[0] * $k)); $h = max(1, (int)round($i[1] * $k));
+        $o = imagecreatetruecolor($w, $h); imagefill($o, 0, 0, imagecolorallocate($o, 255, 255, 255)); imagecopyresampled($o, $im, 0, 0, 0, 0, $w, $h, $i[0], $i[1]);
+        foreach ([82, 65, 45] as $q) { ob_start(); imagejpeg($o, null, $q); $raw = (string)ob_get_clean(); if (strlen($raw) <= 300000) break; }
+        imagedestroy($im); imagedestroy($o); $mime = 'image/jpeg'; if ($raw === '') return null;
+    }
+    return ['type' => 'image', 'data' => base64_encode($raw), 'mimeType' => $mime];
+}
+
 function mcp_tools(): array
 {
     return [
@@ -573,7 +606,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             // صورة صغيرة → inline للعرض؛ فيديو أو ملف كبير → رابط مباشر (base64 مايصلحش لفيديو مئات الميجا)
             if (strpos($mime, 'image/') === 0 && function_exists('media_file_path')) {
                 $path = media_file_path((int)ws('id'), $m);
-                if (is_file($path) && filesize($path) <= 8 * 1048576) return ['content' => [['type' => 'image', 'data' => base64_encode((string)file_get_contents($path)), 'mimeType' => $mime]]];
+                if (is_file($path) && filesize($path) <= 25 * 1048576 && ($img = mcp_image((string)file_get_contents($path), $mime))) return ['content' => [$img, ['type' => 'text', 'text' => json_encode(['id' => $mid, 'name' => (string)$m['name'], 'mime' => $mime, 'size' => (int)$m['size'], 'width' => (int)($m['width'] ?? 0), 'height' => (int)($m['height'] ?? 0), 'note' => 'Preview, may be reduced. Use media_ids with this id to publish the original.'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]]];
             }
             $row = media_row($m);
             return $text(['id' => (int)$row['id'], 'name' => (string)$row['name'], 'kind' => (string)$row['kind'], 'mime' => $mime, 'size' => (int)$row['size'], 'url' => (string)($row['public'] ?: base_url() . '/' . $row['url'])]);
@@ -1175,7 +1208,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if ($raw === false || $code >= 400 || $raw === '') return $handoff('http ' . ($code ?: 'network'));
             if (strlen($raw) > 15 * 1048576) return $text(['fetched' => false, 'url' => $u, 'reason' => 'too_large', 'size' => strlen($raw), 'note' => 'Attachment is ' . round(strlen($raw) / 1048576) . 'MB, too large to return inline. Fetch the url directly if you can.']);
             $mime = strtok($ctype, ';') ?: 'application/octet-stream';
-            if (strpos($mime, 'image/') === 0) return ['content' => [['type' => 'image', 'data' => base64_encode($raw), 'mimeType' => $mime]]];
+            if (strpos($mime, 'image/') === 0) return ($img = mcp_image($raw, $mime)) ? ['content' => [$img]] : $text(['fetched' => false, 'url' => $u, 'reason' => 'unsupported_image', 'mime' => $mime, 'size' => strlen($raw)]);
             // صوت/فيديو/غيره: مش صورة - للصوت استخدم transcribe_audio
             return $text(['fetched' => true, 'kind' => (strpos($mime, 'audio/') === 0 ? 'audio' : (strpos($mime, 'video/') === 0 ? 'video' : 'file')), 'mime' => $mime, 'size' => strlen($raw), 'url' => $u, 'note' => 'Not an image. For audio use transcribe_audio. Video is not transcribed.']);
         case 'transcribe_audio':
