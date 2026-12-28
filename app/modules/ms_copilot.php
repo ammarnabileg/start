@@ -33,9 +33,16 @@ function mc_access(int $uid): string
     $m = mc_get($uid); if (!$m) throw new RuntimeException(t('فعّل Copilot أولًا.'));
     if ((int)$m['exp'] > time()) return $m['access'];
     try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']], (int)$m['ws']); }
-    catch (Throwable $e) { throw new RuntimeException(preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage()) ? t('انتهى ربط Copilot. أوقفه من هذه الصفحة ثم فعّله من جديد.') : t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
+    catch (Throwable $e) { throw new RuntimeException(preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage()) ? t('انتهى ربط Copilot. أوقفه من أعلى النافذة ثم فعّله من جديد.') : t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
     unset($GLOBALS['__settings']); if (!mc_get($uid)) throw new RuntimeException(t('فعّل Copilot أولًا.')); // أُلغي الربط أثناء التجديد
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token'] ?? $m['refresh']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120; mc_put($uid, $m); return $m['access'];
+}
+/** هل رخصة Copilot المدفوعة مخصصة لصاحب الرمز؟ null إن تعذّر السؤال */
+function mc_licensed(string $tok): ?bool
+{
+    try { $l = (array)(uc_ms_graph('GET', '/me/licenseDetails', $tok)['value'] ?? []); } catch (Throwable $e) { return null; }
+    foreach ($l as $x) { if (preg_match('/copilot/i', (string)($x['skuPartNumber'] ?? ''))) return true; foreach ((array)($x['servicePlans'] ?? []) as $p) if (preg_match('/^M365_COPILOT/i', (string)($p['servicePlanName'] ?? ''))) return true; }
+    return false;
 }
 function mc_api(string $path, string $tok, array $body): array
 {
@@ -44,7 +51,8 @@ function mc_api(string $path, string $tok, array $body): array
     $raw = (string)curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $eno = curl_errno($ch); curl_close($ch); $j = json_decode($raw, true) ?: [];
     if ($st >= 200 && $st < 300) return $j;
     $code = (string)($j['error']['code'] ?? ''); error_log('ms_copilot ' . $st . ' ' . mb_substr($code, 0, 60) . ' curl ' . $eno); // الرمز فقط، بلا نص السؤال أو الرد
-    if ($st === 401) throw new RuntimeException(t('انتهى ربط Copilot. أوقفه من هذه الصفحة ثم فعّله من جديد.'));
+    if ($st === 401) throw new RuntimeException(t('انتهى ربط Copilot. أوقفه من أعلى النافذة ثم فعّله من جديد.'));
+    if (in_array($st, [402, 403], true) && mc_licensed($tok) === false) throw new RuntimeException(t('لا توجد رخصة Microsoft 365 Copilot على حسابك. اطلب من مسؤول Microsoft 365 تخصيصها لك، ثم أعد المحاولة.'));
     if (in_array($st, [402, 403], true)) throw new RuntimeException(t('رفضت Microsoft السؤال. تأكد أن رخصة Microsoft 365 Copilot مخصصة لحسابك أنت، وأن المسؤول وافق على الصلاحيات.'));
     if ($st === 404 && $path !== '') throw new RuntimeException(t('انتهت هذه المحادثة لدى Microsoft. ابدأ محادثة جديدة.'));
     if ($st === 429) throw new RuntimeException(t('وصلت إلى حد الأسئلة لدى Microsoft. انتظر قليلًا ثم حاول مرة أخرى.'));

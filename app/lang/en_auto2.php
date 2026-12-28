@@ -9048,4 +9048,11 @@ Here is your quote: %s
     'تعذّرت قراءة نص الملف. قد يكون صورة ممسوحة أو تالفًا.' => 'Couldn\'t read the file\'s text. It may be a scanned image or damaged.',
     'الملف أكبر من الحد المسموح به للقراءة.' => 'The file is too large to read.',
     'هناك مقارنة جارية الآن. انتظر انتهاءها.' => 'A comparison is already running. Wait for it to finish.',
+    "من يجيب؟" => "Who answers?",
+    "مساعد المنصة" => "Platform assistant",
+    "يتوقف Copilot في المنصة فقط، ويبقى بريدك مربوطًا. تستطيع تفعيله مرة أخرى بضغطة." => "Copilot stops on this platform only and your email stays connected. You can turn it back on with one click.",
+    "ستُمسح هذه المحادثة. هل تريد البدء من جديد؟" => "This chat will be cleared. Start over?",
+    "قد يخطئ Copilot، فراجع المصادر. لا نحفظ المحادثة في المنصة، وتبقى في متصفحك حتى تغلق هذا التبويب أو تسجّل الخروج." => "Copilot can make mistakes, so check the sources. We don't store the chat on the platform. It stays in your browser until you close this tab or sign out.",
+    "لا توجد رخصة Microsoft 365 Copilot على حسابك. اطلب من مسؤول Microsoft 365 تخصيصها لك، ثم أعد المحاولة." => "Your account has no Microsoft 365 Copilot license. Ask your Microsoft 365 admin to assign one to you, then try again.",
+    "انتهى ربط Copilot. أوقفه من أعلى النافذة ثم فعّله من جديد." => "Your Copilot connection has expired. Turn it off at the top of this panel, then turn it on again.",
 ];

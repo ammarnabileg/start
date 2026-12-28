@@ -199,7 +199,7 @@
     if (main) { main.classList.toggle('lg:pe-[26rem]', on && !wide); main.classList.toggle('lg:pe-14', !on && !!rail); }
     document.querySelectorAll('.cp-spark').forEach(function (b) { b.classList.toggle('ring-4', on); b.classList.toggle('ring-brand-500/25', on); });
     store.set('cp-open', on ? '1' : '');
-    if (on) { load(); setTimeout(function () { if (input && innerWidth >= 1024) input.focus(); }, 300); }
+    if (on) { if (C.ai) load(); setTimeout(function () { if (input && innerWidth >= 1024 && !input.closest('.hidden')) input.focus(); }, 300); }
   }
   function isOpen() { return !panel.classList.contains('pointer-events-none'); }
   function setWide(w) {
@@ -324,6 +324,29 @@
   window.addEventListener('resize', applyW);
   var _setOpen = setOpen; setOpen = function (on) { _setOpen(on); if (main) main.classList.remove('lg:pe-[29.5rem]', 'lg:pe-[26rem]'); applyW(); };
   var _setWide = setWide; setWide = function (w) { _setWide(w); if (main) main.classList.remove('lg:pe-[29.5rem]'); applyW(); };
+
+  // Copilot: المحادثة نفسها في هذه النافذة، ببيانات Microsoft 365 ودون رصيد المنصة
+  var MS = document.getElementById('cp-ms'), ms = null, msOn = false, msQ = null;
+  function msLoad() {
+    ms = null; MS.innerHTML = '<p class="cp-st" role="status"><i></i>' + (C.load || '') + '</p>';
+    fetch(MS.dataset.u, { headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { if (!r.ok || r.redirected) throw 0; return r.text(); }).then(function (h) {
+      if (h.indexOf('id="mcp"') < 0) throw 0; MS.innerHTML = h; ms = window.msCopilot(MS.querySelector('#mcp'), msLoad); if (msQ && ms.fill) ms.fill(msQ); else if (msOn && isOpen() && ms.focus && innerWidth >= 1024) ms.focus(); msQ = null;
+    }).catch(function () { MS.innerHTML = '<div class="p-4"><p></p><button type="button" class="btn-ghost mt-2"></button></div>'; MS.querySelector('p').textContent = C.err; var b = MS.querySelector('button'); b.textContent = C.again; b.onclick = msLoad; });
+  }
+  function mode(on) {
+    if (!MS) return; msOn = on; if (C.ai) store.set('cp-mode', on ? 'ms' : ''); var ov = panel.querySelector('.cp-hov'); if (ov) ov.remove();
+    MS.classList.toggle('hidden', !on); thread.classList.toggle('hidden', on); if (form) form.classList.toggle('hidden', on); jump.classList.add('hidden'); if (hb) hb.classList.toggle('hidden', on);
+    panel.querySelectorAll('[data-cpm]').forEach(function (b) { b.setAttribute('aria-pressed', (b.dataset.cpm === 'ms') === on ? 'true' : 'false'); });
+    if (on && isOpen() && !MS.firstChild) msLoad();
+  }
+  if (MS) {
+    panel.querySelectorAll('[data-cpm]').forEach(function (b) { b.onclick = function () { mode(b.dataset.cpm === 'ms'); if (!msOn && input) input.focus(); if (msOn && ms && ms.focus) ms.focus(); }; });
+    var cl = document.getElementById('cp-clear'), cl0 = cl.onclick; cl.onclick = function (e) { if (!msOn) return cl0.call(cl, e); if (ms && ms.fresh) ms.fresh(); };
+    var _so = setOpen; setOpen = function (on) { _so(on); if (on && msOn && !MS.firstChild) msLoad(); };
+    mode(!C.ai || store.get('cp-mode') === 'ms');
+    var hash = function () { var h = /^#copilot(?:=(.*))?$/.exec(location.hash); if (!h) return; try { msQ = h[1] ? decodeURIComponent(h[1]) : null; } catch (e) { msQ = null; } history.replaceState(null, '', location.pathname + location.search); mode(true); if (!isOpen()) setOpen(true); if (ms && msQ && ms.fill) { ms.fill(msQ); msQ = null; } };
+    window.addEventListener('hashchange', hash); setTimeout(hash, 0);
+  }
 
   setWide(wide);
   if (store.get('cp-open') === '1' && innerWidth >= 1024) setOpen(true);
