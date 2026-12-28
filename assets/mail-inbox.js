@@ -11,7 +11,7 @@
   function fail(el, m, fn) { el.innerHTML = '<div class="ds-state" role="alert"><div class="ds-state-text">' + e(m) + '</div><button type="button" class="btn-ghost mt-3">' + e(T.retry) + '</button></div>'; el.querySelector('button').onclick = fn; }
   function row(m) {
     var h = ''; if (r === 'week' && m.d !== days) { days = m.d; h = '<h3 class="mi-day">' + e(m.d) + '</h3>'; }
-    return h + '<button type="button" class="mi-row' + (m.u ? ' un' : '') + '" data-id="' + e(m.id) + '"><span class="mi-top"><b dir="auto">' + e(m.f.n) + '</b>' + (m.u ? '<i class="mi-dot"><span class="sr-only">' + e(T.unread) + '</span></i>' : '') + '<time>' + e(m.t) + '</time></span><span class="mi-s" dir="auto">' + e(m.s || T.nosub) + '</span><span class="mi-p" dir="auto">' + e(m.p) + '</span>' + (m.a ? '<span class="mi-a">' + e(T.att) + '</span>' : '') + '</button>';
+    return h + '<button type="button" class="mi-row' + (m.u ? ' un' : '') + '" data-ck="' + m.ck + '" data-id="' + e(m.id) + '"><span class="mi-top"><b dir="auto">' + e(m.f.n) + '</b>' + (m.u ? '<i class="mi-dot"><span class="sr-only">' + e(T.unread) + '</span></i>' : '') + '<time>' + e(m.t) + '</time></span><span class="mi-s" dir="auto">' + e(m.s || T.nosub) + '</span><span class="mi-p" dir="auto">' + e(m.p) + '</span>' + (m.a ? '<span class="mi-a">' + e(T.att) + '</span>' : '') + (m.nc ? '<span class="mi-a" data-nc="' + m.ck + '">' + e(T.nn.replace('%s', m.nc)) + '</span>' : '') + '</button>';
   }
   function load(skip) {
     var s = ++seq; L.setAttribute('aria-busy', 'true');
@@ -38,14 +38,48 @@
     get({ ajax: 'open', id: id }).then(function (m) {
       if (s !== oseq || !D.open) return; H.textContent = m.s || T.nosub; H.dir = 'auto';
       var ext = /\bsrcset\s*=|(<img\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\/)|url\(\s*["']?(https?:)?\/\//i.test(m.b);
-      I.innerHTML = '<div class="mi-meta"><p><b dir="auto">' + e(m.f.n) + '</b> <bdi dir="ltr">' + e(m.f.e) + '</bdi></p><p><time>' + e(m.d) + '</time></p>' + ppl(T.to, m.to) + ppl(T.cc, m.cc) + '</div>' +
+      I.innerHTML = '<div class="mi-meta"><p><b dir="auto">' + e(m.f.n) + '</b> <bdi dir="ltr">' + e(m.f.e) + '</bdi></p><p><time><bdi dir="ltr">' + e(m.d) + '</bdi></time></p>' + ppl(T.to, m.to) + ppl(T.cc, m.cc) + '</div>' +
         (m.at.length ? '<div class="mi-at"><b>' + e(T.att) + '</b>' + m.at.map(function (a) { return '<span><bdi>' + e(a.n) + '</bdi> · ' + a.k + ' ' + e(T.kb) + '</span>'; }).join('') + '</div>' : '') +
         (ext ? '<div class="mi-img"><span>' + e(T.img) + '</span><button type="button" class="btn-ghost">' + e(T.show) + '</button></div>' : '') +
         '<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="' + e(T.body) + '"></iframe>' + (m.w ? '<p class="mi-w"><a class="btn-ghost" target="_blank" rel="noopener noreferrer" href="' + e(m.w) + '">' + e(T.outlook) + '</a></p>' : '');
       I.querySelector('.mi-meta').insertAdjacentHTML('afterend', '<div class="mi-act"><button type="button" class="btn-primary" data-re="0">' + e(T.reply) + '</button>' + (m.to.length + m.cc.length > 1 ? '<button type="button" class="btn-ghost" data-re="1">' + e(T.all) + '</button>' : '') + '</div>');
       I.querySelectorAll('[data-re]').forEach(function (b) { b.onclick = function () { var a = b.dataset.re === '1'; D.close(); compose({ re: id, all: a, title: a ? T.reall : T.re.replace('%s', function () { return m.f.n; }) }); }; });
-      frame(m.b, false); var g = I.querySelector('.mi-img button'); if (g) g.onclick = function () { frame(m.b, true); I.querySelector('.mi-img').remove(); };
+      side(m); frame(m.b, false); var g = I.querySelector('.mi-img button'); if (g) g.onclick = function () { frame(m.b, true); I.querySelector('.mi-img').remove(); };
     }).catch(function (x) { if (s === oseq) fail(I, x.message, function () { open(id); }); });
+  }
+  function post(d) { var f = new FormData(); d.box = box; for (var k in d) f.append(k, d[k]); return fetch(W.dataset.u, { method: 'POST', body: f, headers: { Accept: 'application/json', 'X-CSRF-Token': T.csrf, 'X-WS-ID': T.ws } }).then(function (x) { return x.json(); }).catch(function () { return { error: T.err }; }); }
+  function say(m, k) { if (window.fxToast) fxToast(m, k || 'success'); else N.textContent = m; }
+  // ملف العميل والملاحظات بجانب الرسالة
+  function side(m) {
+    var c = document.createElement('div'); c.className = 'mi-side'; c.innerHTML = '<section class="mi-ld"></section><section class="mi-nt"></section>'; var fr = I.querySelector('iframe'), two = document.createElement('div'); two.className = 'mi-two'; fr.parentNode.insertBefore(two, fr); two.appendChild(fr); two.appendChild(c);
+    var A = c.firstChild, B = c.lastChild;
+    function lead(l) {
+      if (!l && !m.sig) { A.remove(); return; }
+      if (l && l.locked) { A.innerHTML = '<h3>' + e(T.lt) + '</h3><p class="mi-mu">' + e(T.ll) + '</p>'; return; }
+      if (!l) { A.innerHTML = '<h3>' + e(T.lt) + '</h3><p class="mi-mu">' + e(T.ln) + '</p><button type="button" class="btn-ghost" data-la>' + e(T.la) + '</button>'; A.querySelector('[data-la]').onclick = add; return; }
+      var w = l.ph.replace(/\D/g, '');
+      A.innerHTML = '<h3>' + e(T.lt) + '</h3><p class="mi-nm"><b dir="auto">' + e(l.n) + '</b><span class="badge">' + e(l.st) + '</span></p>' + (l.c ? '<p class="mi-mu" dir="auto">' + e(l.c) + '</p>' : '') + (l.o ? '<p class="mi-mu">' + e(T.lw) + ': <bdi>' + e(l.o) + '</bdi></p>' : '') + (l.nx ? '<p class="mi-mu">' + e(T.lx) + ': ' + e(l.nx) + '</p>' : '') +
+        (l.dl.length ? '<h4>' + e(T.ld) + '</h4><ul>' + l.dl.map(function (d) { return '<li><span dir="auto">' + e(d.t) + '</span><small>' + e([d.v, d.s].filter(Boolean).join(' · ')) + '</small></li>'; }).join('') + '</ul>' : '') +
+        (l.a.length ? '<h4>' + e(T.lh) + '</h4><ul>' + l.a.map(function (a) { return '<li><span dir="auto">' + e([a.k, a.b].filter(Boolean).join(': ')) + '</span><small>' + e(a.d) + '</small></li>'; }).join('') + '</ul>' : '') +
+        '<p class="mi-ln"><a class="btn-ghost" href="' + e(l.u) + '">' + e(T.lo) + '</a>' + (w.length > 7 ? '<a class="btn-ghost" target="_blank" rel="noopener noreferrer" href="https://wa.me/' + w + '">' + e(T.wa) + '</a>' : '') + '</p>';
+    }
+    function add() {
+      A.innerHTML = '<h3>' + e(T.la) + '</h3><p class="mi-mu">' + e(T.ls) + '</p><form data-no-ajax novalidate>' + Object.keys(T.f).map(function (k) { return '<label class="block"><span class="label">' + e(T.f[k]) + '</span><input class="input" name="' + k + '" maxlength="190" dir="' + (k === 'email' || k === 'phone' ? 'ltr' : 'auto') + '"' + (k === 'email' ? ' readonly' : '') + ' value="' + e(m.sig[k]) + '"></label>'; }).join('') + '<p class="mi-er" role="alert" hidden></p><p class="mi-ln"><button class="btn-primary">' + e(T.lv) + '</button><button type="button" class="btn-ghost">' + e(T.cancel) + '</button></p></form>';
+      var f = A.querySelector('form'), g = f.querySelector('.btn-primary'), x = f.querySelector('.mi-er'); f.elements.name.focus(); f.querySelector('.btn-ghost').onclick = function () { lead(null); };
+      f.onsubmit = function (ev) { ev.preventDefault(); ev.stopPropagation(); if (g.disabled) return; g.disabled = true; x.hidden = true; var d = { action: 'lead_add' }; Object.keys(T.f).forEach(function (k) { d[k] = f.elements[k].value; });
+        post(d).then(function (j) { g.disabled = false; if (!j.ok) { x.textContent = j.error || T.err; x.hidden = false; return; } lead(j.lead); say(j.merged ? T.lm : T.lok); }); };
+    }
+    function notes(l, keep) {
+      B.innerHTML = '<h3>' + e(T.nt) + '</h3><p class="mi-mu">' + e(T.nd) + '</p>' + (l.length ? '<ul>' + l.map(function (n) { return '<li><span dir="auto">' + e(n.b) + '</span><small><bdi>' + e(n.n) + '</bdi> · <bdi dir="ltr">' + e(n.d) + '</bdi>' + (n.del ? ' <button type="button" data-nx="' + n.id + '" aria-label="' + e(T.nx) + '">' + e(T.nx) + '</button>' : '') + '</small></li>'; }).join('') + '</ul>' : '') +
+        '<form data-no-ajax><textarea class="input" name="body" rows="2" maxlength="2000" dir="auto" required aria-label="' + e(T.np) + '" placeholder="' + e(T.np) + '"></textarea><p class="mi-er" role="alert" hidden></p><button class="btn-ghost">' + e(T.na) + '</button></form>';
+      var f = B.querySelector('form'), g = f.querySelector('button'), x = f.querySelector('.mi-er');
+      if (keep) f.elements.body.value = keep;
+      function done(j, sent) { if (!j.ok) { x.textContent = j.error || T.err; x.hidden = false; return; } notes(j.notes, sent ? '' : f.elements.body.value); mark(j.notes.length); }
+      f.onsubmit = function (ev) { ev.preventDefault(); ev.stopPropagation(); if (g.disabled) return; g.disabled = true; x.hidden = true; post({ action: 'note_add', ck: m.ck, body: f.elements.body.value }).then(function (j) { g.disabled = false; done(j, true); }); };
+      B.querySelectorAll('[data-nx]').forEach(function (b) { b.onclick = function () { (window.fxAsk ? fxAsk(T.nq, { danger: true }) : Promise.resolve(confirm(T.nq))).then(function (ok) { if (ok) post({ action: 'note_del', ck: m.ck, id: b.dataset.nx }).then(function (j) { done(j); }); }); }; });
+    }
+    function mark(n) { L.querySelectorAll('.mi-row').forEach(function (r) { if (r.dataset.ck !== m.ck) return; var b = r.querySelector('[data-nc]'); if (b) b.remove(); if (n) r.insertAdjacentHTML('beforeend', '<span class="mi-a" data-nc="' + m.ck + '">' + e(T.nn.replace('%s', n)) + '</span>'); }); }
+    lead(m.lead); if (m.ck) notes(m.notes); else B.remove(); if (!c.children.length) { c.remove(); two.classList.remove('mi-two'); }
   }
   // كتابة رسالة أو رد
   var cur = {}, nonce = '', busy = false;
@@ -74,4 +108,6 @@
   var bx = W.querySelector('.mi-box'); if (bx) bx.onchange = function () { box = bx.value; var u = new URL(location.href); u.searchParams.set('box', box); location.href = u; };
   document.querySelector('[data-mi-re]').onclick = function () { load(0); };
   load(0);
+  // رسالة جاهزة من صفحة أخرى: تأتي بعد # فلا تصل إلى سجلات الخادم، ولا تُرسل إلا بضغطة
+  if (location.hash.indexOf('#new=') === 0) { try { var pre = JSON.parse(decodeURIComponent(location.hash.slice(5))); compose({}); ['to', 'subject', 'body'].forEach(function (k) { if (typeof pre[k] === 'string') F.elements[k].value = pre[k].slice(0, 20000); }); } catch (x) {} history.replaceState(null, '', location.pathname + location.search); }
 })();

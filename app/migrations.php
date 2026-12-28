@@ -5,6 +5,19 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '111_mail_notes' => [ // ملاحظات الفريق على محادثات البريد: box_id سالب للمشترك وموجب لصاحبه، وconv بصمة المحادثة
+        "CREATE TABLE IF NOT EXISTS mail_notes (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            box_id INT NOT NULL,
+            conv CHAR(40) NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            body VARCHAR(2000) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX ws_conv (workspace_id, box_id, conv, id),
+            FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '110_user_phones' => [ // أرقام واتساب أثبت المستخدم ملكيتها
         "CREATE TABLE IF NOT EXISTS user_phones (
             user_id INT UNSIGNED NOT NULL,
