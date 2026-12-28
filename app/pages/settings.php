@@ -198,20 +198,48 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       })();
       </script>
       <div class="grid sm:grid-cols-[minmax(0,1fr)_auto] gap-4 items-end mt-5 pt-5 border-t border-ink-100">
-        <label class="block"><span class="label"><?= e(t('المنطقة الزمنية')) ?></span>
-          <select name="timezone" class="input">
+        <div class="block"><label class="label" for="st-tz"><?= e(t('المنطقة الزمنية')) ?></label>
+          <span class="tzq"><input type="search" id="tz-q" class="input" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="tz-list" aria-label="<?= e(t('ابحث عن منطقة زمنية')) ?>" placeholder="<?= e(t('ابحث باسم المدينة أو الدولة أو الفارق، مثل ‎+3')) ?>"><span id="tz-list" role="listbox" aria-label="<?= e(t('نتائج البحث')) ?>" hidden></span></span>
+          <select name="timezone" id="st-tz" class="input">
             <?php if ($tzBad): ?><option value="<?= e($tzStored) ?>" data-eff="<?= e($cur) ?>" selected><?= e(t('%s (غير معتمدة، والمستخدم فعليًّا %s)', $tzStored, $cur)) ?></option><?php endif; ?>
             <?php $zg = ['mine' => [], 'arab' => [], 'rest' => []]; foreach ($zones as $z => $zo) { $zcc = $zoneOf[$z] ?? ''; $zg[$zcc !== '' && $zcc === $cur_c0 ? 'mine' : (in_array($cs[$zcc]['region'] ?? '', ['gulf', 'nile', 'levant', 'maghreb', 'arab'], true) ? 'arab' : 'rest')][$z] = $zo; }
             foreach (['mine' => t('توقيت دولتك'), 'arab' => t('الدول العربية'), 'rest' => t('بقية العالم')] as $gk => $gl): if (!$zg[$gk]) continue; ?><optgroup label="<?= e($gl) ?>">
-            <?php foreach ($zg[$gk] as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" <?= $z === $cur && !$tzBad ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?>
+            <?php foreach ($zg[$gk] as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" data-k="<?= e($zc ? $zc['ar'] . ' ' . $zc['en'] . ' ' . ($zc['city_ar'] ?? '') : '') ?>" <?= $z === $cur && !$tzBad ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?>
           </select>
-          <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة.')) ?></span><?php if ($tzBad): ?><span class="block text-xs text-amber-700 mt-1"><?= e(t('المنطقة المحفوظة لا تعتمدها المنصة. اختر منطقة من القائمة ثم احفظ.')) ?></span><?php endif; ?></label>
+          <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة.')) ?></span><?php if ($tzBad): ?><span class="block text-xs text-amber-700 mt-1"><?= e(t('المنطقة المحفوظة لا تعتمدها المنصة. اختر منطقة من القائمة ثم احفظ.')) ?></span><?php endif; ?></div>
         <div class="rounded-2xl bg-ink-900 text-white px-5 py-3 text-center min-w-[10rem]">
           <div class="text-[11px] opacity-70"><?= e(t('الساعة الآن لديكم')) ?></div>
           <div id="st-clock" class="text-2xl font-bold tabular-nums" dir="ltr">--:--</div>
           <div id="st-date" class="text-[11px] opacity-70"></div>
         </div>
       </div>
+      <script>
+      (function () { // البحث لا يمس القائمة نفسها: لا تتغير المنطقة إلا باختيار نتيجة
+        var q = document.getElementById('tz-q'), box = document.getElementById('tz-list'), s = document.querySelector('select[name=timezone]'), at = -1, NONE = <?= json_encode(t('لا توجد منطقة بهذا الاسم.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+        if (!q || !s) return;
+        var nz = function (x) { return x.toLowerCase().replace(/[\u064b-\u0652\u0640\u200e\u200f]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/_/g, ' ').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).trim(); };
+        var all = [].map.call(s.querySelectorAll('optgroup option'), function (o) { return { v: o.value, t: o.textContent.trim(), k: nz(o.textContent + ' ' + (o.dataset.k || '')), off: (o.textContent.match(/UTC([+-])0?(\d+):(\d\d)/) || []) }; });
+        function close() { box.hidden = true; at = -1; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); }
+        function pick(v) { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); s.dispatchEvent(new Event('input', { bubbles: true })); q.value = ''; close(); s.focus(); }
+        function mark(i) { var b = box.querySelectorAll('button'); if (!b.length) return; at = (i + b.length) % b.length; [].forEach.call(b, function (x, j) { x.setAttribute('aria-selected', j === at ? 'true' : 'false'); }); b[at].scrollIntoView({ block: 'nearest' }); q.setAttribute('aria-activedescendant', b[at].id); }
+        function draw() {
+          var w = nz(q.value); if (!w) return close();
+          var m = w.match(/^(?:utc|gmt)?\s*([+-])\s*0?(\d{1,2})(?::(\d\d))?$/), ws = w.split(/\s+/);
+          var r = all.filter(function (o) { return m ? o.off[1] === m[1] && +o.off[2] === +m[2] && (m[3] ? o.off[3] === m[3] : true) : ws.every(function (x) { return o.k.indexOf(x) > -1; }); }).slice(0, 30);
+          box.textContent = '';
+          r.forEach(function (o, i) { var b = document.createElement('button'); b.type = 'button'; b.id = 'tz-o' + i; b.tabIndex = -1; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', 'false'); b.textContent = o.t; b.onmousedown = function (e) { e.preventDefault(); }; b.onclick = function (e) { e.preventDefault(); pick(o.v); }; box.appendChild(b); });
+          if (!r.length) { var p = document.createElement('p'); p.textContent = NONE; box.appendChild(p); }
+          box.hidden = false; at = -1; q.setAttribute('aria-expanded', 'true');
+        }
+        q.addEventListener('input', function (e) { e.stopPropagation(); draw(); }); q.addEventListener('change', function (e) { e.stopPropagation(); }); // نص البحث ليس تغييرًا في الإعدادات
+        q.addEventListener('focus', draw); q.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== q) close(); }, 120); });
+        q.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark(at + (e.key === 'ArrowDown' ? 1 : (at < 0 ? 0 : -1))); }
+          else if (e.key === 'Enter') { e.preventDefault(); var b = box.querySelectorAll('button'); if (!box.hidden && b.length) b[at < 0 ? 0 : at].click(); }
+          else if (e.key === 'Escape') { if (!box.hidden) { e.preventDefault(); e.stopPropagation(); } close(); }
+        });
+      })();
+      </script>
       </section>
       <section class="card p-6 stx-sec" id="stx-mod">
         <div class="flex flex-wrap items-center gap-2 mb-1"><h2 class="font-bold text-ink-900 me-auto"><?= e(t('الأقسام')) ?></h2>

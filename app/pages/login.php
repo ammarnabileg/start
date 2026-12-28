@@ -4,6 +4,41 @@ if (current_user()) {
 }
 
 $maint = setting('maintenance', '0') === '1';
+
+// الخطوة الثانية: كلمة المرور صحيحة وننتظر الرمز. لا uid في الجلسة حتى الآن، فكل الصفحات الأخرى مغلقة
+if (!empty($_SESSION['tfa'])) {
+    $w = (array)$_SESSION['tfa']; $st = db()->prepare('SELECT id, email, password_hash, role, status FROM users WHERE id = ?'); $st->execute([(int)$w['uid']]); $tu = $st->fetch() ?: null;
+    $gone = !$tu || time() - (int)$w['at'] > TFA_WAIT || !hash_equals((string)$w['fp'], hash('sha256', (string)$tu['password_hash'])) || ($tu['status'] ?? 'active') !== 'active' || ($maint && $tu['role'] !== 'admin');
+    $act = $_SERVER['REQUEST_METHOD'] === 'POST' ? in_str($_POST, 'step', 10) : '';
+    if ($gone || $act === 'back' || ($act === '' && $_SERVER['REQUEST_METHOD'] === 'POST')) {
+        unset($_SESSION['tfa']); if ($tu) $_SESSION['login_email'] = (string)$tu['email'];
+        if ($gone) flash('info', t('انتهت مهلة كتابة الرمز. سجّل دخولك مرة أخرى.'));
+        redirect(url('login'));
+    }
+    if ($act === 'code') {
+        $er = null; $how = tfa_verify((int)$tu['id'], strtolower((string)$tu['email']), in_str($_POST, 'code', 40), $er);
+        if ($how === null) { flash('error', (string)$er); redirect(url('login')); }
+        unset($_SESSION['tfa']); login_finish((int)$tu['id'], strtolower((string)$tu['email']));
+        if ($how === 'code') { // رمز احتياطي استُهلك: تذكير بالباقي
+            $left = count((array)json_decode((string)(tfa_row((int)$tu['id'])['codes'] ?? '[]'), true));
+            db()->prepare("INSERT INTO activity_log (user_id, action, details) VALUES (?, 'account.tfa_code', ?)")->execute([(int)$tu['id'], (string)$left]);
+            flash('info', t('دخلت برمز احتياطي، والباقي %s. يمكنك إنشاء رموز جديدة من صفحة حسابي.', $left));
+        }
+        after_login_redirect();
+    }
+    auth_page(t('التحقق بخطوتين'), function () {
+        ?>
+        <form method="post">
+          <?= csrf_field() ?><input type="hidden" name="step" value="code">
+          <?= auth_input('code', t('رمز التحقق'), 'text', '', true, ['autocomplete' => 'one-time-code']) ?>
+          <p class="auth-alt"><?= e(t('فقدت هاتفك؟ اكتب هنا أحد رموزك الاحتياطية.')) ?></p>
+          <button type="submit" class="btn-primary"><?= e(t('تأكيد')) ?></button>
+        </form>
+        <form method="post" class="auth-alt"><?= csrf_field() ?><input type="hidden" name="step" value="back"><button class="auth-link"><?= e(t('العودة إلى تسجيل الدخول')) ?></button></form>
+        <?php
+    }, ['sub' => t('افتح تطبيق المصادقة في هاتفك واكتب الرمز المكوّن من 6 أرقام.')]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pdo = db();
     $email = strtolower(in_str($_POST, 'email', 190));
@@ -29,16 +64,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($maint && $u['role'] !== 'admin') {
             flash('error', (string)setting('maintenance_message', '') ?: t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.'));
         } else {
-            clear_attempts($pdo); throttle_clear('acc', $email);
+            clear_attempts($pdo);
             if (password_needs_rehash((string)$u['password_hash'], PASSWORD_DEFAULT)) {
-                $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $u['id'], $u['password_hash']]);
+                $nh = password_hash($pass, PASSWORD_DEFAULT);
+                $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?')->execute([$nh, $u['id'], $u['password_hash']]); $u['password_hash'] = $nh;
             }
-            session_login((int)$u['id']); device_remember($email);
-            try {
-                $pdo->prepare("UPDATE users SET last_login_at = NOW() WHERE id = ?")->execute([$u['id']]);
-                // مباشرة بالـ id، لأن current_user() متخزن قبل الدخول
-                $pdo->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'login')")->execute([$u['id']]);
-            } catch (Throwable $e) { error_log('login log: ' . $e->getMessage()); } // تعذّر السجل لا يمنع الدخول
+            if (tfa_on((int)$u['id'])) { // كلمة المرور صحيحة، ولا دخول قبل رمز الخطوة الثانية
+                session_regenerate_id(true); $_SESSION['tfa'] = ['uid' => (int)$u['id'], 'at' => time(), 'fp' => hash('sha256', (string)$u['password_hash'])];
+                redirect(url('login'));
+            }
+            login_finish((int)$u['id'], $email);
             after_login_redirect();
         }
     }

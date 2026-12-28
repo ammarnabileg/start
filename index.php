@@ -91,6 +91,9 @@ if (!in_array($page, $public, true) && !current_user()) {
     redirect(url('login'));
 }
 
+// جلسة فُتحت قبل ميزة الأجهزة، أو عاد بها المدير من حساب آخر: تُسجَّل جهازًا مفتوحًا دون إخراج صاحبها
+if (empty($_SESSION['sk']) && empty($_SESSION['impersonator']) && !in_array($page, $public, true) && ($cu = current_user())) sess_open((int)$cu['id']);
+
 // لوحة إدارة النظام لمدير النظام بس
 $adminPages = ['system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'admin_wa'];
 if (in_array($page, $adminPages, true) && !is_admin()) {

@@ -15,6 +15,7 @@ function act_label(string $a): array
         'login' => ['تسجيل دخول', 'Signed in', 'user'], 'logout' => ['تسجيل خروج', 'Signed out', 'lock'],
         'security.reset_link_sent' => ['أُرسل رابط تعيين كلمة مرور جديدة', 'A password reset link was sent', 'lock'],
         'account.password' => ['تغيير كلمة المرور', 'Changed the password', 'lock'], 'account.profile' => ['تعديل بياناتك الشخصية', 'Updated your profile', 'user'],
+        'account.tfa_on' => ['تفعيل التحقق بخطوتين', 'Turned on two-step verification', 'lock'], 'account.tfa_off' => ['إيقاف التحقق بخطوتين', 'Turned off two-step verification', 'lock'], 'account.tfa_code' => ['دخول برمز احتياطي', 'Signed in with a backup code', 'lock'], 'account.tfa_codes' => ['إنشاء رموز احتياطية جديدة', 'Created new backup codes', 'lock'], 'account.session_end' => ['إخراج جهاز من حسابك', 'Signed out a device', 'lock'], 'admin.user_tfa_off' => ['إيقاف التحقق بخطوتين لمستخدم', 'Turned off a user\'s two-step verification', 'lock'],
         'account.others_out' => ['إخراج بقية الأجهزة من حسابك', 'Signed out your other devices', 'lock'],
         'account.mail_main' => ['غيّرت بريدك الرئيسي', 'Changed your primary email', 'mail'], 'my_wa.join' => ['دمجت محادثتين في واتساب', 'Merged two WhatsApp chats', 'chat'], 'my_wa.split' => ['فصلت محادثة في واتساب', 'Separated a WhatsApp chat', 'chat'], 'account.wa_main' => ['غيّرت رقم واتساب الرئيسي', 'Changed your primary WhatsApp number', 'chat'],
         'account.mail_connect' => ['ربط بريدك الشخصي', 'Connected your personal email', 'mail'], 'account.connect' => ['ربط حساب', 'Connected an account', 'plug'], 'account.disconnect' => ['فصل حساب', 'Disconnected an account', 'plug'],
@@ -52,7 +53,7 @@ function act_label(string $a): array
         'schedule' => ['جدولة', 'Scheduled'], 'import' => ['استيراد', 'Imported'], 'export' => ['تصدير', 'Exported'], 'duplicate' => ['نسخ', 'Duplicated'], 'cancel' => ['إلغاء', 'Canceled'], 'toggle' => ['تشغيل أو إيقاف', 'Toggled'], 'connect' => ['ربط', 'Connected'], 'restore' => ['استعادة', 'Restored'], 'run' => ['تشغيل', 'Ran'], 'hide' => ['إخفاء', 'Hid'],
     ];
     $ar = lang() !== 'en';
-    $sec = in_array(strtok($a, '.'), ['login', 'logout', 'security', 'account', 'mcp'], true) || in_array($a, ['team.role', 'team.remove', 'team.transfer_ownership', 'admin.impersonate', 'admin.user_password'], true);
+    $sec = in_array(strtok($a, '.'), ['login', 'logout', 'security', 'account', 'mcp'], true) || in_array($a, ['team.role', 'team.remove', 'team.transfer_ownership', 'admin.impersonate', 'admin.user_password', 'admin.user_tfa_off'], true);
     if (isset($full[$a])) return ['t' => $full[$a][$ar ? 0 : 1], 'ic' => $full[$a][2], 'g' => $sec ? 'sec' : 'work'];
     $p = explode('.', $a, 2); $n = $noun[$p[0]] ?? null;
     if (!$n) return ['t' => $ar ? 'إجراء في النظام' : 'System action', 'ic' => 'list', 'g' => 'work'];

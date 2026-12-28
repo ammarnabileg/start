@@ -84,11 +84,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($ae = admin_password_error()) { flash('error', $ae); break; }
             if ($pwe = password_rule_error(in_pass('password'))) { flash('error', $pwe); break; }
             $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([password_hash(in_pass('password'), PASSWORD_DEFAULT), $id]);
-            $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$id]);
+            $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$id]); sess_end($id);
             throttle_clear('acc', strtolower((string)$u['email']));
             log_activity('admin.user_password', $u['email']);
             mail_after_response([(string)$u['email']], t('تم تغيير كلمة مرور حسابك'), '<p dir="auto">' . e(t('غيّر مدير المنصة كلمة مرور حسابك، وخرج حسابك من كل الأجهزة. إن لم تطلب ذلك فاطلب رابط استعادة من صفحة الدخول.')) . '</p>');
             flash('success', t('تغيّرت كلمة مرور %s، وخرج حسابه من كل الأجهزة.', $u['name']));
+            break;
+        case 'tfa_off':
+            if ($self) { flash('error', t('أوقف التحقق بخطوتين من صفحة حسابك.')); break; }
+            if ($ae = admin_password_error()) { flash('error', $ae); break; }
+            if (!tfa_disable($id)) { flash('info', t('التحقق بخطوتين غير مفعّل على هذا الحساب.')); break; }
+            log_activity('admin.user_tfa_off', $u['email']);
+            sec_mail($u, t('أُوقف التحقق بخطوتين في حسابك'), t('أوقف مدير المنصة التحقق بخطوتين في حسابك. إن لم تطلب ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+            flash('success', t('أُوقف التحقق بخطوتين لحساب %s. يدخل الآن بكلمة المرور وحدها.', $u['name']));
             break;
         case 'impersonate':
             if ($self) { flash('error', t('هذا حسابك أنت.')); break; }
@@ -98,9 +106,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($why === '') { flash('error', t('اكتب سبب الدخول. يُحفظ في سجل النشاط.')); break; }
             log_activity('admin.impersonate', $u['email'] . ' - ' . $why);
             $ifp = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $ifp->execute([(int)$me['id']]); $fp = substr(hash('sha256', (string)$ifp->fetchColumn()), 0, 16);
-            session_regenerate_id(true);
+            $isk = (string)($_SESSION['sk'] ?? ''); session_regenerate_id(true);
             // جلسة جديدة تمامًا: لا وصول دعم ولا بصمة كلمة مرور من جلسة المدير
-            $_SESSION = ['uid' => (int)$u['id'], 'impersonator' => (int)$me['id'], 'imp_pwfp' => $fp]; // تغيّر كلمة مرور المدير يُغلق الجلسة
+            $_SESSION = ['uid' => (int)$u['id'], 'impersonator' => (int)$me['id'], 'imp_pwfp' => $fp, 'imp_sk' => $isk]; // تغيّر كلمة مرور المدير يُغلق الجلسة
             redirect(url('dashboard'));
             break;
         case 'delete':
@@ -108,6 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (strcasecmp(in_str($_POST, 'confirm', 200), (string)$u['email']) !== 0) { flash('error', t('اكتب البريد الإلكتروني للحساب كما هو لتأكيد الحذف.')); break; }
             if ($ae = admin_password_error()) { flash('error', $ae); break; }
             if ($de = user_delete($id)) { flash('error', $de); break; }
+            sec_forget($id);
             log_activity('admin.user_delete', $label);
             flash('success', t('حُذف حساب %s.', $u['email']));
             break;
@@ -126,11 +135,11 @@ $st = $pdo->prepare("SELECT COUNT(*) FROM users u WHERE $where"); $st->execute($
 [$n, $pages, $off] = pager($total, 50);
 $st = $pdo->prepare("SELECT u.id, u.name, u.email, u.role, u.status, u.last_login_at, u.created_at FROM users u WHERE $where ORDER BY u.created_at DESC, u.id DESC LIMIT 50 OFFSET $off");
 $st->execute($args); $list = $st->fetchAll();
-$wsOf = [];
+$wsOf = []; $tfaIds = array_flip((array)sec_try(function () { return db()->query('SELECT user_id FROM user_2fa')->fetchAll(PDO::FETCH_COLUMN); }, []));
 if ($list) foreach ($pdo->query("SELECT wu.user_id, wu.role, w.id, w.name FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id AND COALESCE(w.status, 'active') <> 'deleted' WHERE wu.status = 'active' AND wu.user_id IN (" . implode(',', array_map('intval', array_column($list, 'id'))) . ') ORDER BY w.name')->fetchAll() as $r) $wsOf[(int)$r['user_id']][] = $r;
 $workspaces = $pdo->query("SELECT id, name FROM workspaces WHERE COALESCE(status, 'active') <> 'deleted' ORDER BY name")->fetchAll();
 
-render(t('المستخدمين'), 'admin_users', function () use ($list, $workspaces, $q, $f, $me, $counts, $wsOf, $total, $n, $pages) {
+render(t('المستخدمين'), 'admin_users', function () use ($list, $workspaces, $q, $f, $me, $counts, $wsOf, $total, $n, $pages, $tfaIds) {
     $filters = ['' => t('الكل'), 'admin' => t('مديرو المنصة'), 'suspended' => t('الموقوفون'), 'inactive' => t('لم يدخلوا منذ 30 يومًا')];
     ?>
     <header class="ui-head"><div><h1><?= e(t('المستخدمين')) ?></h1><p><?= e(t('حسابات المنصة وصلاحياتها. كل إجراء هنا يُحفظ في سجل النشاط.')) ?></p></div>
@@ -166,6 +175,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
                 <div class="menu end-0 mt-2 !w-64 p-2">
                   <?php if (!$susp && !$adm): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-imp" <?= $d ?>><?= e(t('الدخول بحسابه')) ?></button><?php endif; ?>
                   <button type="button" class="menu-item w-full text-start" data-dlg="du-pass" <?= $d ?>><?= e(t('تعيين كلمة مرور جديدة')) ?></button>
+                  <?php if (isset($tfaIds[(int)$u['id']])): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-tfa" <?= $d ?>><?= e(t('إيقاف التحقق بخطوتين')) ?></button><?php endif; ?>
                   <button type="button" class="menu-item w-full text-start" data-dlg="<?= $adm ? 'du-unadm' : 'du-adm' ?>" <?= $d ?>><?= e($adm ? t('إزالة صلاحية مدير المنصة') : t('منح صلاحية مدير المنصة')) ?></button>
                   <?php if (!$adm): ?>
                   <form method="post" data-confirm="<?= e($susp ? t('إعادة تشغيل حساب %s؟', $u['name']) : t('إيقاف حساب %s؟ سيخرج من المنصة فورًا، وتتوقف رموز المساعد الخارجي الخاصة به.', $u['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $susp ? 'activate' : 'suspend' ?>"><input type="hidden" name="id" value="<?= (int)$u['id'] ?>">
@@ -188,6 +198,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
         . '<details><summary class="text-sm cursor-pointer text-ink-700">' . e(t('منحه صلاحية إدارة المنصة كلها')) . '</summary><div class="space-y-3 pt-3"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="admin" value="1"> ' . e(t('مدير منصة')) . '</label>' . str_replace(' required', '', admin_password_field('un-a')) . '</div></details>', t('إنشاء الحساب'));
     echo adm_dialog('du-imp', t('الدخول بحساب'), 'impersonate', $in('ui-r', t('سبب الدخول'), 'name="reason" required maxlength="200"'), t('دخول'), false, t('سترى المنصة كما يراها هذا المستخدم. يُحفظ دخولك وسببه في سجل النشاط.'));
     echo adm_dialog('du-pass', t('كلمة مرور جديدة لحساب'), 'password', $in('up-p', t('كلمة المرور الجديدة'), $np) . admin_password_field('up-a'), t('حفظ كلمة المرور'), false, t('سيخرج الحساب من كل الأجهزة، ويصل إلى صاحبه بريد يخبره بالتغيير.'));
+    echo adm_dialog('du-tfa', t('إيقاف التحقق بخطوتين لحساب'), 'tfa_off', admin_password_field('ut-a'), t('إيقاف التحقق بخطوتين'), true, t('استخدمه فقط إذا فقد صاحب الحساب هاتفه ورموزه الاحتياطية، وبعد أن تتأكد من هويته. يصله بريد بذلك.'));
     echo adm_dialog('du-adm', t('منح صلاحية الإدارة إلى'), 'admin', admin_password_field('ua-a'), t('منح الصلاحية'), false, t('سيتمكن من رؤية كل الشركات والمستخدمين وتغيير إعدادات المنصة كلها.'));
     echo adm_dialog('du-unadm', t('إزالة صلاحية الإدارة من'), 'unadmin', admin_password_field('ux-a'), t('إزالة الصلاحية'), true);
     echo adm_dialog('du-del', t('حذف حساب'), 'delete', '<p class="text-sm">' . e(t('اكتب هذا البريد للتأكيد:')) . ' <bdi dir="ltr" class="font-semibold" data-t="email"></bdi></p>' . $in('ud-c', t('البريد الإلكتروني للحساب'), 'name="confirm" required autocomplete="off" dir="ltr"') . admin_password_field('ud-a'), t('حذف الحساب نهائيًا'), true, t('لا يمكن التراجع. يخرج من كل الشركات، وتبقى المنشورات والبيانات التي أضافها في شركاتها.'));

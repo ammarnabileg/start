@@ -28,6 +28,7 @@ if ($row && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$uid]);
                 $pdo->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'auth.password_reset')")->execute([$uid]);
                 $done = true;
+                sess_end($uid);
             }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('reset: ' . $e->getMessage()); flash('error', t('تعذّر حفظ كلمة المرور. الرابط ما زال صالحًا، حاول مرة أخرى.')); }

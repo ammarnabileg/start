@@ -321,6 +321,9 @@ function current_user(): ?array
                 if (!isset($_SESSION['pwfp'])) $_SESSION['pwfp'] = $fp;
                 elseif (!hash_equals((string)$_SESSION['pwfp'], $fp) && empty($_SESSION['impersonator'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp']); return null; }
                 if (!empty($_SESSION['impersonator']) && isset($_SESSION['imp_pwfp'])) { $ip = db()->prepare('SELECT password_hash, role, status FROM users WHERE id = ?'); $ip->execute([(int)$_SESSION['impersonator']]); $ir = $ip->fetch() ?: []; if (($ir['role'] ?? '') !== 'admin' || ($ir['status'] ?? 'active') !== 'active' || !hash_equals((string)$_SESSION['imp_pwfp'], substr(hash('sha256', (string)($ir['password_hash'] ?? '')), 0, 16))) { $user = null; unset($_SESSION['uid'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['pwfp']); return null; } }
+                // جهاز أنهاه صاحب الحساب من صفحة «حسابي». أثناء الدخول بحساب آخر تُفحص جلسة المدير نفسه. جلسة بلا رمز تمر كما هي
+                $imp = !empty($_SESSION['impersonator']); $sk = (string)($_SESSION[$imp ? 'imp_sk' : 'sk'] ?? '');
+                if ($sk !== '' && function_exists('sess_alive') && !sess_alive($sk, (int)$_SESSION[$imp ? 'impersonator' : 'uid'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp'], $_SESSION['sk'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['imp_sk']); return null; }
                 unset($user['password_hash']);
                 // حساب موقوف: يخرج فوراً
                 if (($user['status'] ?? 'active') !== 'active') {

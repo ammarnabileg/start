@@ -1,0 +1,184 @@
+<?php
+/**
+ * أمان حساب المستخدم: الأجهزة المفتوحة وسجل الدخول، والتحقق بخطوتين (TOTP، RFC 6238).
+ * كل جدول يُنشأ عند أول استخدام، والقراءة قبل إنشائه تعني «لا يوجد» دون خطأ.
+ */
+
+const SESS_LIVE = 28800; // عمر الجلسة من آخر نشاط، كما في start_session
+const TFA_WAIT = 300;    // مهلة كتابة الرمز بعد كلمة المرور
+
+/** يشغّل $fn، وإن كان الجدول غير موجود يرجع $none. أي خطأ آخر يمر كما هو: لا نتجاوز التحقق بسبب عطل */
+function sec_try(callable $fn, $none = null)
+{
+    try { return $fn(); } catch (PDOException $e) { if ((string)$e->getCode() === '42S02') return $none; throw $e; }
+}
+
+/* ---------- الأجهزة وسجل الدخول ---------- */
+
+function sess_table(): void
+{
+    if (sec_try(function () { db()->query('SELECT 1 FROM user_sessions LIMIT 1'); return true; }, false)) return;
+    db()->exec('CREATE TABLE IF NOT EXISTS user_sessions (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, tok CHAR(64) NOT NULL, ua VARCHAR(255) NOT NULL DEFAULT \'\', ip VARCHAR(64) NOT NULL DEFAULT \'\', created_at DATETIME NOT NULL, last_seen DATETIME NOT NULL, ended_at DATETIME NULL, UNIQUE KEY tok (tok), KEY usr (user_id, last_seen)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+}
+
+/** يسجّل الجلسة الحالية جهازًا مفتوحًا. المفتاح رمز عشوائي داخل الجلسة، ولا يُحفظ منه إلا بصمته */
+function sess_open(int $uid): void
+{
+    if ($uid < 1 || (defined('DEMO_MODE') && DEMO_MODE) || !empty($_SESSION['impersonator'])) return;
+    try {
+        sess_table(); $sk = bin2hex(random_bytes(24)); $n = gmdate('Y-m-d H:i:s');
+        $ua = mb_scrub(mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255), 'UTF-8');
+        db()->prepare('INSERT INTO user_sessions (user_id, tok, ua, ip, created_at, last_seen) VALUES (?,?,?,?,?,?)')->execute([$uid, hash('sha256', $sk), $ua, client_ip(), $n, $n]);
+        $_SESSION['sk'] = $sk;
+        db()->prepare('DELETE FROM user_sessions WHERE user_id = ? AND last_seen < ?')->execute([$uid, gmdate('Y-m-d H:i:s', time() - 90 * 86400)]);
+    } catch (Throwable $e) { error_log('sess_open: ' . $e->getMessage()); } // تعذّر السجل لا يمنع الدخول
+}
+
+/** هل ما زالت هذه الجلسة مفتوحة؟ جلسة بلا رمز (أُنشئت قبل هذه الميزة) تمر كما هي */
+function sess_alive(string $sk, int $uid): bool
+{
+    return (bool)sec_try(function () use ($sk, $uid) {
+        $h = hash('sha256', $sk);
+        $st = db()->prepare('SELECT id, last_seen, ended_at FROM user_sessions WHERE tok = ? AND user_id = ?'); $st->execute([$h, $uid]); $r = $st->fetch();
+        if (!$r || $r['ended_at'] !== null) return false;
+        if (strtotime($r['last_seen'] . ' UTC') < time() - 300) db()->prepare('UPDATE user_sessions SET last_seen = ?, ip = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s'), client_ip(), $r['id']]);
+        return true;
+    }, true);
+}
+
+/** يُنهي جلسات المستخدم: واحدة برقمها، أو كلها عدا المستثناة برمزها. يرجع العدد */
+function sess_end(int $uid, ?int $id = null, string $exceptSk = ''): int
+{
+    return (int)sec_try(function () use ($uid, $id, $exceptSk) {
+        $sql = 'UPDATE user_sessions SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL'; $p = [gmdate('Y-m-d H:i:s'), $uid];
+        if ($id !== null) { $sql .= ' AND id = ?'; $p[] = $id; }
+        if ($exceptSk !== '') { $sql .= ' AND tok <> ?'; $p[] = hash('sha256', $exceptSk); }
+        $st = db()->prepare($sql); $st->execute($p); return $st->rowCount();
+    }, 0);
+}
+
+function sess_end_token(int $uid, string $sk): void { try { db()->prepare('UPDATE user_sessions SET ended_at = ? WHERE user_id = ? AND tok = ? AND ended_at IS NULL')->execute([gmdate('Y-m-d H:i:s'), $uid, hash('sha256', $sk)]); } catch (Throwable $e) {} }
+
+/** أجهزة المستخدم: المفتوحة الآن، ثم الدخول السابق */
+function sess_list(int $uid): array
+{
+    $rows = (array)sec_try(function () use ($uid) { $st = db()->prepare('SELECT * FROM user_sessions WHERE user_id = ? ORDER BY last_seen DESC, id DESC LIMIT 60'); $st->execute([$uid]); return $st->fetchAll(); }, []);
+    $me = !empty($_SESSION['sk']) && empty($_SESSION['impersonator']) ? hash('sha256', (string)$_SESSION['sk']) : ''; $o = ['on' => [], 'past' => []];
+    foreach ($rows as $r) {
+        $r['me'] = $me !== '' && hash_equals($me, (string)$r['tok']); unset($r['tok']);
+        $r['dev'] = ua_label((string)$r['ua']);
+        $live = $r['me'] || ($r['ended_at'] === null && strtotime($r['last_seen'] . ' UTC') > time() - SESS_LIVE);
+        if ($r['me']) array_unshift($o['on'], $r); elseif ($live) $o['on'][] = $r; else $o['past'][] = $r;
+    }
+    return $o;
+}
+
+/** «Chrome على Windows» من ترويسة المتصفح: [الاسم، هاتف؟] */
+function ua_label(string $ua): array
+{
+    $b = ''; foreach (['Edg' => 'Edge', 'OPR/' => 'Opera', 'SamsungBrowser' => 'Samsung Internet', 'Firefox|FxiOS' => 'Firefox', 'Chrome|CriOS' => 'Chrome', 'Safari' => 'Safari'] as $re => $n) if (preg_match('#' . $re . '#', $ua)) { $b = $n; break; }
+    $s = ''; foreach (['iPhone' => 'iPhone', 'iPad' => 'iPad', 'Android' => 'Android', 'Windows' => 'Windows', 'Macintosh|Mac OS' => 'Mac', 'CrOS' => 'ChromeOS', 'Linux' => 'Linux'] as $re => $n) if (preg_match('#' . $re . '#', $ua)) { $s = $n; break; }
+    $mob = (bool)preg_match('#iPhone|Android|Mobile#', $ua);
+    return [$b !== '' && $s !== '' ? t('%s على %s', $b, $s) : ($b ?: ($s ?: t('جهاز غير معروف'))), $mob];
+}
+
+/** حذف بيانات الأمان مع حذف الحساب */
+function sec_forget(int $uid): void { foreach (['user_sessions', 'user_2fa'] as $tb) sec_try(function () use ($tb, $uid) { db()->prepare("DELETE FROM $tb WHERE user_id = ?")->execute([$uid]); }); }
+
+/* ---------- إتمام الدخول ---------- */
+
+/** آخر خطوة في كل دخول: جلسة جديدة، والجهاز، والسجل */
+function login_finish(int $uid, string $email): void
+{
+    throttle_clear('acc', $email);
+    session_login($uid); device_remember($email); sess_open($uid);
+    try {
+        db()->prepare('UPDATE users SET last_login_at = NOW() WHERE id = ?')->execute([$uid]);
+        db()->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'login')")->execute([$uid]); // مباشرة بالمعرّف: current_user() محفوظ من قبل الدخول
+    } catch (Throwable $e) { error_log('login log: ' . $e->getMessage()); }
+}
+
+/* ---------- التحقق بخطوتين ---------- */
+
+function b32_enc(string $s): string
+{
+    $a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; $bits = ''; foreach (str_split($s) as $c) $bits .= sprintf('%08b', ord($c));
+    $o = ''; foreach (str_split($bits, 5) as $x) $o .= $a[bindec(str_pad($x, 5, '0'))]; return $o;
+}
+function b32_dec(string $s): string
+{
+    $a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; $bits = ''; foreach (str_split(strtoupper((string)preg_replace('/[\s=-]/', '', $s))) as $c) { $i = $c === '' ? false : strpos($a, $c); if ($i === false) return ''; $bits .= sprintf('%05b', $i); }
+    $o = ''; foreach (str_split($bits, 8) as $x) if (strlen($x) === 8) $o .= chr(bindec($x)); return $o;
+}
+function totp_at(string $key, int $step, int $digits = 6): string
+{
+    $h = hash_hmac('sha1', pack('J', $step), $key, true); $p = ord($h[19]) & 15;
+    return str_pad((string)(((unpack('N', substr($h, $p, 4))[1]) & 0x7fffffff) % (10 ** $digits)), $digits, '0', STR_PAD_LEFT);
+}
+/** الخطوة الزمنية التي يطابقها الرمز (الحالية أو السابقة أو التالية)، أو 0 */
+function totp_match(string $b32, string $code, ?int $now = null): int
+{
+    $k = b32_dec($b32); if (strlen($k) < 16 || !preg_match('/^\d{6}$/', $code)) return 0;
+    $s = intdiv($now ?? time(), 30); $hit = 0; foreach ([$s - 1, $s, $s + 1] as $x) if (hash_equals(totp_at($k, $x), $code)) $hit = $x;
+    return $hit;
+}
+/** أرقام عربية وفراغات وشرطات تُقبل كما يكتبها المستخدم */
+function tfa_clean(string $s): string
+{
+    $s = strtr($s, array_combine(['٠','١','٢','٣','٤','٥','٦','٧','٨','٩','۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'], array_map('strval', array_merge(range(0, 9), range(0, 9)))));
+    return strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $s));
+}
+function tfa_row(int $uid): ?array { return sec_try(function () use ($uid) { $st = db()->prepare('SELECT * FROM user_2fa WHERE user_id = ?'); $st->execute([$uid]); return $st->fetch() ?: null; }); }
+function tfa_on(int $uid): bool { return tfa_row($uid) !== null; }
+/** لمديري المنصة وملاك الشركات، ومن فعّلها يستطيع إيقافها ولو تغيّر دوره */
+function tfa_allowed(array $u): bool
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) return false;
+    if (($u['role'] ?? '') === 'admin') return true;
+    foreach (user_workspaces() as $w) if ($w['my_role'] === 'owner') return true;
+    return tfa_on((int)$u['id']);
+}
+function tfa_code_hash(int $uid, string $c): string { return hash('sha256', 'rc|' . $uid . '|' . $c); }
+/** ثمانية رموز احتياطية جديدة: [نصوص تُعرض مرة واحدة، بصماتها] */
+function tfa_new_codes(int $uid): array
+{
+    $t = []; $h = []; for ($i = 0; $i < 8; $i++) { $c = substr(b32_enc(random_bytes(10)), 0, 12); $t[] = implode('-', str_split($c, 4)); $h[] = tfa_code_hash($uid, $c); }
+    return [$t, $h];
+}
+function tfa_enable(int $uid, string $secret, int $step): array
+{
+    if (!sec_try(function () { db()->query('SELECT 1 FROM user_2fa LIMIT 1'); return true; }, false))
+        db()->exec('CREATE TABLE IF NOT EXISTS user_2fa (user_id INT UNSIGNED PRIMARY KEY, secret TEXT NOT NULL, last_step BIGINT NOT NULL DEFAULT 0, codes TEXT NOT NULL, created_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    [$t, $h] = tfa_new_codes($uid);
+    db()->prepare('INSERT INTO user_2fa (user_id, secret, last_step, codes, created_at) VALUES (?,?,?,?,?)')->execute([$uid, encrypt_secret($secret), $step, json_encode($h), gmdate('Y-m-d H:i:s')]);
+    return $t;
+}
+function tfa_disable(int $uid): bool { return (bool)sec_try(function () use ($uid) { $st = db()->prepare('DELETE FROM user_2fa WHERE user_id = ?'); $st->execute([$uid]); return $st->rowCount() > 0; }, false); }
+
+/**
+ * يتحقق من رمز التطبيق أو رمز احتياطي ويستهلكه. يرجع 'app' أو 'code' عند النجاح، وإلا null مع سبب في $err.
+ * الحد على الحساب لا على العنوان. جهاز دخل منه صاحب الحساب من قبل له عدّاد مستقل، فلا يقفله غيره.
+ */
+function tfa_verify(int $uid, string $email, string $raw, ?string &$err = null): ?string
+{
+    $key = $uid . '|' . (device_known($email) ? 'k' : 'n');
+    if (throttle_count('tfa', $key, 15) >= 5 || throttle_count('tfa', $key, 1440) >= 25) { $err = t('محاولات كثيرة برمز خاطئ. انتظر 15 دقيقة ثم حاول مرة أخرى.'); return null; }
+    $row = tfa_row($uid); $c = tfa_clean($raw); $ok = null;
+    if ($row) {
+        if (strlen($c) === 6 && ctype_digit($c)) {
+            $sec = ''; try { $sec = decrypt_secret((string)$row['secret']); } catch (Throwable $e) { error_log('tfa: ' . $e->getMessage()); }
+            // الرمز يُقبل مرة واحدة: لا يمر رمز من خطوة استُخدمت أو أقدم منها، ولو وصل طلبان معًا
+            if ($sec !== '' && ($s = totp_match($sec, $c))) { $st = db()->prepare('UPDATE user_2fa SET last_step = ? WHERE user_id = ? AND last_step < ?'); $st->execute([$s, $uid, $s]); if ($st->rowCount() === 1) $ok = 'app'; }
+        } elseif (strlen($c) === 12) {
+            $old = (string)$row['codes']; $l = (array)json_decode($old, true); $h = tfa_code_hash($uid, $c); $left = array_values(array_filter($l, function ($x) use ($h) { return !hash_equals((string)$x, $h); }));
+            if (count($left) < count($l)) { $st = db()->prepare('UPDATE user_2fa SET codes = ? WHERE user_id = ? AND codes = ?'); $st->execute([json_encode($left), $uid, $old]); if ($st->rowCount() === 1) $ok = 'code'; }
+        }
+    }
+    if ($ok) { throttle_clear('tfa', $key); return $ok; }
+    throttle_hit('tfa', $key); $err = t('الرمز غير صحيح أو استُخدم من قبل. اكتب الرمز الظاهر الآن في التطبيق.'); return null;
+}
+/** بريد لصاحب الحساب عند تغيير إعداد أمني */
+function sec_mail(array $u, string $sub, string $line): void
+{
+    mail_after_response([(string)$u['email']], $sub, '<div dir="' . (is_rtl() ? 'rtl' : 'ltr') . '" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#1f2937"><p>' . e($line) . '</p></div>');
+}

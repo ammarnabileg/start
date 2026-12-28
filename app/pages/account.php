@@ -86,9 +86,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($er = $pwCheck($cur)) flash('error', $er);
         else {
             $nh = password_hash($cur, PASSWORD_DEFAULT); $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([$nh, $me['id']]);
-            session_regenerate_id(true); $_SESSION['pwfp'] = substr(hash('sha256', $nh), 0, 16);
+            session_regenerate_id(true); $_SESSION['pwfp'] = substr(hash('sha256', $nh), 0, 16); sess_end((int)$me['id'], null, (string)($_SESSION['sk'] ?? ''));
             log_activity('account.others_out'); flash('success', t('أُخرجت كل الأجهزة الأخرى من حسابك.'));
         }
+    } elseif ($action === 'sess_end') {
+        $id = (int)in_str($_POST, 'id', 12); $mineNow = array_filter(sess_list((int)$me['id'])['on'], function ($r) use ($id) { return (int)$r['id'] === $id; }); $r = reset($mineNow);
+        if (!$r) flash('info', t('هذا الجهاز خرج من حسابك من قبل.'));
+        elseif ($r['me']) flash('error', t('هذا جهازك الحالي. استخدم «تسجيل الخروج» للخروج منه.'));
+        elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
+        else { sess_end((int)$me['id'], $id); log_activity('account.session_end', $r['dev'][0]); flash('success', t('خرج هذا الجهاز من حسابك: %s', $r['dev'][0])); }
+        redirect(url('account') . '#acx-dev');
+    } elseif (strpos($action, 'tfa_') === 0) {
+        $uid = (int)$me['id']; $on = tfa_on($uid); $er = null; $set = (array)($_SESSION['tfa_set'] ?? []);
+        if (!tfa_allowed($me)) flash('error', t('التحقق بخطوتين متاح لملاك الشركات ومديري المنصة.'));
+        elseif ($action === 'tfa_drop') unset($_SESSION['tfa_set']);
+        elseif ($action === 'tfa_start') {
+            if ($on) flash('info', t('التحقق بخطوتين مفعّل بالفعل.'));
+            elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
+            else $_SESSION['tfa_set'] = ['s' => encrypt_secret(b32_enc(random_bytes(20))), 'at' => time()];
+        } elseif ($action === 'tfa_enable') {
+            $sec = $set && time() - (int)$set['at'] < 900 ? decrypt_secret((string)$set['s']) : '';
+            if ($on || $sec === '') { unset($_SESSION['tfa_set']); flash('info', $on ? t('التحقق بخطوتين مفعّل بالفعل.') : t('انتهت مهلة التفعيل. ابدأ من جديد.')); }
+            elseif (throttle_count('tfaset', (string)$uid, 15) >= 10) flash('error', t('محاولات كثيرة برمز خاطئ. انتظر 15 دقيقة ثم حاول مرة أخرى.'));
+            elseif (!($s = totp_match($sec, tfa_clean(in_str($_POST, 'code', 40))))) { throttle_hit('tfaset', (string)$uid); flash('error', t('الرمز غير صحيح. تأكد أن ساعة هاتفك مضبوطة تلقائيًا، ثم اكتب الرمز الظاهر الآن.')); }
+            else {
+                $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s); unset($_SESSION['tfa_set']);
+                log_activity('account.tfa_on'); flash('success', t('فُعّل التحقق بخطوتين. احفظ الرموز الاحتياطية الآن.'));
+                sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+            }
+        } elseif ($action === 'tfa_off' || $action === 'tfa_codes') {
+            if (!$on) flash('info', t('التحقق بخطوتين غير مفعّل.'));
+            elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
+            elseif (!tfa_verify($uid, strtolower((string)$me['email']), in_str($_POST, 'code', 40), $er)) flash('error', (string)$er);
+            elseif ($action === 'tfa_off') {
+                tfa_disable($uid); log_activity('account.tfa_off'); flash('success', t('أُوقف التحقق بخطوتين. يكفي الآن بريدك وكلمة مرورك للدخول.'));
+                sec_mail($me, t('أُوقف التحقق بخطوتين في حسابك'), t('أُوقف التحقق بخطوتين في حسابك. إن لم تكن أنت من أوقفه فغيّر كلمة مرورك فورًا وتواصل مع إدارة المنصة.'));
+            } else {
+                [$ct, $ch] = tfa_new_codes($uid); $pdo->prepare('UPDATE user_2fa SET codes = ? WHERE user_id = ?')->execute([json_encode($ch), $uid]); $_SESSION['tfa_codes'] = $ct;
+                log_activity('account.tfa_codes'); flash('success', t('أُنشئت رموز احتياطية جديدة، وتوقفت القديمة عن العمل.'));
+            }
+        }
+        redirect(url('account') . '#acx-2fa');
     } elseif ($action === 'password') {
         $cur = (string)($_POST['current'] ?? ''); $new = (string)($_POST['new'] ?? ''); $new2 = (string)($_POST['new2'] ?? '');
         if (mb_strlen($new) < 8) flash('error', t('كلمة المرور الجديدة 8 أحرف على الأقل.'));
@@ -100,6 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $nh = password_hash($new, PASSWORD_DEFAULT); $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([$nh, $me['id']]); try { $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([$me['id']]); } catch (Throwable $e) {}
             session_regenerate_id(true); $_SESSION['pwfp'] = substr(hash('sha256', $nh), 0, 16); // تبقى هذه الجلسة ويخرج الباقي
+            sess_end((int)$me['id'], null, (string)($_SESSION['sk'] ?? ''));
             log_activity('account.password');
             flash('success', t('تغيّرت كلمة المرور، وخرجت كل الأجهزة الأخرى من حسابك.'));
             // تنبيه بالبريد بعد إرسال الصفحة: من لم يغيّرها بنفسه يعرف فورًا
@@ -128,8 +167,11 @@ $one = function (string $sql, array $p) use ($pdo) { try { $q = $pdo->prepare($s
 $prevLogin = $one("SELECT created_at FROM activity_log WHERE user_id = ? AND action = 'login' ORDER BY id DESC LIMIT 1 OFFSET 1", [$me['id']]);
 $pwAt = $one("SELECT MAX(created_at) FROM activity_log WHERE user_id = ? AND action IN ('account.password', 'auth.password_reset')", [$me['id']]);
 $mine = user_workspaces(true);
+$devs = sess_list((int)$me['id']); $tfaRow = tfa_row((int)$me['id']); $tfaCan = !$imp && tfa_allowed($me);
+$tfaSet = ''; if (!$imp && !$tfaRow && !empty($_SESSION['tfa_set']) && time() - (int)$_SESSION['tfa_set']['at'] < 900) $tfaSet = decrypt_secret((string)$_SESSION['tfa_set']['s']); else unset($_SESSION['tfa_set']);
+$tfaCodes = $imp ? [] : (array)($_SESSION['tfa_codes'] ?? []); unset($_SESSION['tfa_codes']); // تُعرض مرة واحدة
 
-render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwAt, $mine, $imp) {
+render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwAt, $mine, $imp, $devs, $tfaRow, $tfaCan, $tfaSet, $tfaCodes) {
     ?>
     <script src="<?= e(base_url() . '/assets/user-channels.js?v=' . asset_v('assets/user-channels.js')) ?>" defer></script>
     <?php
@@ -209,6 +251,8 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
           </ul>
           <footer><button class="btn-primary disabled:opacity-50" id="ac-go" disabled><?= e(t('غيّر كلمة المرور')) ?></button></footer>
         </form>
+
+        <?php require __DIR__ . '/../views/account_security.php'; ?>
 
         <section class="card acx-c acx-wide" id="acx-ws">
           <header><span><?= ui_icon('building', 'w-5 h-5') ?></span><div><h3><?= e(t('شركاتك')) ?></h3><p><?= e(t('دورك في كل شركة، والانتقال إليها بضغطة واحدة.')) ?></p></div><a href="<?= e(url('workspaces')) ?>" class="btn-ghost !py-1.5 text-sm"><?= e(t('إدارة الشركات')) ?></a></header>
