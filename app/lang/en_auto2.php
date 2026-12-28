@@ -7505,4 +7505,7 @@ return [
     "لا نقرة بعد %s ظهور. جرّب صورة أو عنوانًا مختلفًا." => "No clicks after %s impressions. Try a different image or headline.",
     "الإعلانات الحالية مستمرة، لكن لن تُقبل إعلانات جديدة حتى تضيف وسيلة دفع." => "Current ads keep running, but new ads won't be accepted until you add a payment method.",
     "لا تفاعل بعد %s ظهور. جرّب صورة أو نصًّا مختلفًا." => "No engagement after %s impressions. Try a different image or text.",
+    "مكتبة Meta لا ترد الآن. حاول بعد قليل، أو ابحث في موقعها." => "Meta's library is not responding right now. Try again shortly, or search on its website.",
+    "أوروبا وبريطانيا" => "Europe and the UK",
+    "%s نسخ من هذا الإعلان" => "%s versions of this ad",
 ];
