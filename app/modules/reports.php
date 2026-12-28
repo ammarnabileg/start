@@ -626,7 +626,7 @@ function rp_month_actuals(int $wid, string $month, ?array $only = null): array
     $crm = rp_month_crm($wid, $month); $only = $only === null ? null : array_diff($only, array_keys($crm));
     if ($only === [] || !rp_clients($wid)) return ['values' => ['impressions' => null, 'engagement' => null, 'followers' => null, 'posts' => null, 'response' => null] + $crm, 'errors' => []];
     $r = rp_month_social($wid, $month); $r['values'] += $crm;
-    if ($month === (new DateTime('now', new DateTimeZone(rp_tz($wid))))->format('Y-m')) mi_cache_put('goal.' . $wid . '.' . $month, $r['values']); // تقرؤها الرئيسية بلا طلب إلى المنصات
+    if ($month === (new DateTime('now', new DateTimeZone(rp_tz($wid))))->format('Y-m')) { $k = 'goal.' . $wid . '.' . $month; $ok = array_filter($r['values'], fn($v) => $v !== null); if ($ok) mi_cache_put($k, $ok + (mi_cache_get($k, 3 * 86400) ?: [])); } // ما فشلت قراءته يبقى على آخر رقم سليم. // تقرؤها الرئيسية بلا طلب إلى المنصات
     return $r;
 }
 /** صفقات رابحة وعملاء جدد (بلا المستورد من ملف) في شهر بتوقيت الشركة. شهر لم يبدأ = بلا رقم */

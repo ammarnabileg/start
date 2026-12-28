@@ -91,8 +91,9 @@ function home_pulse_html(callable $go): string
         $N[] = [t('عملاء جدد'), number_format((int)$r[0]), (float)$r[0], $old ? (float)$r[1] : null, $go('prospects'), true]; $N[] = [t('صفقات رابحة'), number_format((int)$r[2]), (float)$r[2], $old ? (float)$r[3] : null, $go('prospects'), true];
     } catch (Throwable $e) { error_log('home pulse: ' . $e->getMessage()); }
     if (can('ads.view') && module_enabled('ads') && acc_allowed() === null) {
-        $v = mi_cache_get('adsp.' . $wid, 90 * 86400) ?: []; $last = $v ? array_key_last($v) : ''; $cur = $v[$last]['s'] ?? [];
-        if ($last >= date('Y-m-d', strtotime($day . ' -1 day')) && count($cur) === 1) { $c = (string)array_key_first($cur); $pv = $v[date('Y-m-d', strtotime($last . ' -7 day'))]['s'] ?? null; $N[] = [t('إنفاق الإعلانات'), ads_money((float)$cur[$c], $c ?: null), (float)$cur[$c], $pv === null ? null : (float)($pv[$c] ?? 0), $go('ad_builder'), false]; }
+        $v = mi_cache_get('adsp.' . $wid, 90 * 86400) ?: []; $last = $v ? array_key_last($v) : ''; $cur = $v[$last]['s'] ?? []; $pv = $last !== '' ? ($v[date('Y-m-d', strtotime($last . ' -7 day'))]['s'] ?? null) : null;
+        if (!$cur && $pv && count($pv) === 1 && reset($pv) > 0) $cur = [array_key_first($pv) => 0.0]; // توقّف الإنفاق بعد أسبوع فيه إنفاق
+        if ($last >= date('Y-m-d', strtotime($day . ' -1 day')) && count($cur) === 1) { $c = (string)array_key_first($cur); $N[] = [t('إنفاق الإعلانات'), ads_money((float)$cur[$c], $c ?: null), (float)$cur[$c], $pv === null ? null : (float)($pv[$c] ?? 0), $go('ad_builder'), false]; }
     }
     $G = []; $gSet = false; $canG = can('analytics.view') && module_enabled('analytics') && $go('goals') !== ''; $m = (new DateTime('now', new DateTimeZone(rp_tz($wid))));
     if ($canG) { $mt = rp_goal_metrics(); $gs = array_intersect_key(rp_goals($wid, $m->format('Y-m')), $mt); $gSet = (bool)$gs; $val = rp_month_crm($wid, $m->format('Y-m')) + (mi_cache_get('goal.' . $wid . '.' . $m->format('Y-m'), 3 * 86400) ?: []);
