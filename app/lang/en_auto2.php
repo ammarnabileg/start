@@ -9865,4 +9865,6 @@ Here is your quote: %s
     "اسحب لتدوير الخريطة. كلما ارتفع العمود زادت المنافسات المفتوحة." => "Drag to rotate the map. The taller the column, the more open tenders.",
     "لا توجد منافسات مفتوحة الآن" => "No open tenders right now",
     "اسحب لتدوير الخريطة، واضغط على دولة لعرض مؤشراتها." => "Drag to rotate the map, and select a country to see its figures.",
+    "رابط الموقع" => "Website link",
+    "إضافة تاج" => "Add tag",
 ];
