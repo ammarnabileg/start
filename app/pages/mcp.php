@@ -48,7 +48,8 @@ switch ($method) {
         break;
     case 'tools/call':
         $name = (string)($params['name'] ?? ''); $args = (array)($params['arguments'] ?? []);
-        $tid = (int)$tok['id']; $GLOBALS['__mcp_uid'] = (int)($tok['user_id'] ?? 0); if (!empty($tok['user_id']) && session_status() === PHP_SESSION_ACTIVE) $_SESSION['uid'] = (int)$tok['user_id'];
+        $tid = (int)$tok['id']; $GLOBALS['__mcp_uid'] = (int)($tok['user_id'] ?? 0); 
+        if (session_status() === PHP_SESSION_ACTIVE) session_abort(); $_SESSION = !empty($tok['user_id']) ? ['uid' => (int)$tok['user_id']] : []; // هوية لهذا الطلب وحده: الرمز لا يفتح جلسة متصفح أبدًا
         if (!mcp_user_tool_ok($wid, (int)($tok['user_id'] ?? 0), $name)) $rpc($id, ['content' => [['type' => 'text', 'text' => 'Your role in this company does not allow this tool.']], 'isError' => true]);
         if (setting('mcp_used_' . $wid, '') === '') save_setting('mcp_used_' . $wid, gmdate('Y-m-d H:i:s')); // خطوة «أول عملية»: القراءة تكفي
         // الرد الذكي قد يتجاوز 30 ثانية، وكروم يقطع طلب الإضافة إن لم يصله شيء قبلها: نبدأ الرد بمسافات (لا تؤثر في JSON)

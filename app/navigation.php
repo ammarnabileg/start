@@ -171,7 +171,7 @@ function nav_items(): array
     ];
     if (is_admin()) {
         $items[] = ['key' => 'admin', 'label' => t('إدارة المنصة'), 'section' => t('النظام'),
-            'tabs' => ['admin' => t('نظرة عامة'), 'admin_workspaces' => t('الشركات'), 'admin_users' => t('المستخدمين'), 'admin_activity' => t('سجل النشاط'), 'admin_compare' => t('مقارنة الشركات'), 'admin_wa' => t('محادثات واتساب'), 'admin_integrations' => t('تكاملات المنصة'), 'admin_partners' => t('الشركاء'), 'styleguide' => t('نظام التصميم'), 'system' => t('إعدادات المنصة')]];
+            'tabs' => ['admin' => t('نظرة عامة'), 'admin_workspaces' => t('الشركات'), 'admin_users' => t('المستخدمين'), 'admin_activity' => t('سجل النشاط'), 'admin_compare' => t('مقارنة الشركات'), 'admin_wa' => t('محادثات واتساب'), 'admin_integrations' => t('تكاملات المنصة'), 'admin_links' => t('دخول الشركات'), 'admin_partners' => t('الشركاء'), 'styleguide' => t('نظام التصميم'), 'system' => t('إعدادات المنصة')]];
     }
     $out = [];
     foreach ($items as $i) { if (!empty($i['mine_wa']) && !$myWa) continue;

@@ -428,7 +428,7 @@ function wa_agent_handle(array $msg): void
     $liNeed = function (string $tool) use ($active, $phone, $wid, $perms) {
         if (!ai_as_workspace($wid, function () { return module_enabled('crm'); })) { wa_agent_send($phone, 'قسم إدارة العملاء متوقف في إعدادات الشركة.'); return false; }
         if (!mcp_perms_allow($tool, $perms)) { wa_agent_send($phone, 'دورك في الشركة لا يسمح بهذا الإجراء. اطلب الصلاحية من مالك الشركة.'); return false; }
-        if (mcp_scope_allows((string)$active['scopes'], 'write')) { if (!empty($active['user_id'])) $_SESSION['uid'] = (int)$active['user_id']; return true; }
+        if (mcp_scope_allows((string)$active['scopes'], 'write')) { if (!empty($active['user_id'])) { if (session_status() === PHP_SESSION_ACTIVE) session_abort(); $_SESSION = ['uid' => (int)$active['user_id']]; } return true; }
         wa_agent_send($phone, 'هذا يحتاج صلاحية «قراءة وتعديل» لهذا الربط. أنشئ كود ربط جديدًا بهذه الصلاحية من صفحة التكاملات.'); return false; };
     if ($liChoice === 'other') { save_setting($liKey, json_encode(['url' => $liPend['url'], 't' => time(), 'step' => 'free'])); wa_agent_send($phone, 'اكتب ما تريد أن أفعله بهذا الرابط.'); return; }
     // بعد عرض البيانات: «أضف» لإضافته إلى العملاء

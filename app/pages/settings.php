@@ -7,6 +7,11 @@ $st0 = ws_settings_norm($w, (string)setting('country_' . $wid, ''), (string)sett
 $stLang = $st0['lang']; $stHash = ws_settings_hash($st0);
 $tzStored = (string)$w['timezone']; $tzBad = $tzStored !== '' && !in_array($tzStored, $allZ, true); // اسم قديم لا تعتمده المنصة: يُستعمل بدله توقيت افتراضي
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos(in_str($_POST, 'action', 20), 'xl_') === 0) { // دخول الشركة من نظام آخر: للمالك وحده
+    $xa = in_str($_POST, 'action', 20);
+    $xe = !is_ws_owner() ? t('ليست لديك صلاحية.') : ($xa === 'xl_request' ? xl_owner_request($wid, (int)current_user()['id'], (int)in_str($_POST, 'system', 12), in_str($_POST, 'role', 20)) : xl_owner_act($wid, (int)current_user()['id'], $xa, (int)in_str($_POST, 'id', 12)));
+    flash($xe ? 'error' : 'success', $xe ?: ($xa === 'xl_request' ? t('أُرسل الطلب. يبدأ الربط بعد موافقة إدارة المنصة.') : t('تم الحفظ.'))); redirect(url('settings') . '#stx-xl');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errs = [];
     $name = trim(preg_replace('/\s+/u', ' ', (string)($_POST['ws_name'] ?? '')));
@@ -80,7 +85,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       <a href="#stx-id" class="on"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('هوية الشركة')) ?></a>
       <a href="#stx-geo"><?= ui_icon('globe', 'w-4 h-4') ?><?= e(t('الدولة والتوقيت')) ?></a>
       <a href="#stx-mod"><?= ui_icon('grid', 'w-4 h-4') ?><?= e(t('الأقسام')) ?></a>
-      <?php if (is_ws_owner()): ?><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
+      <?php if (is_ws_owner()): ?><a href="#stx-xl"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('الدخول من نظام آخر')) ?></a><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
     </nav>
     <form method="post" id="st-form" data-fx-reload class="stx-main space-y-5 pb-24">
       <?= csrf_field() ?>
@@ -273,7 +278,9 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         </div>
       </div>
       <noscript><button class="btn-primary"><?= e(t('حفظ')) ?></button></noscript>
-    </form></div>
+    </form>
+    <?php if (is_ws_owner()) require __DIR__ . '/../views/xl_settings.php'; ?>
+    </div>
     <script>
     (function () {
       var nav = document.getElementById('stx-nav'), L = [].slice.call(nav.querySelectorAll('a'));

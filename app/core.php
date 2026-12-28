@@ -400,6 +400,7 @@ function user_workspaces(bool $fresh = false): array
             WHERE wu.user_id = ? AND wu.status = 'active' AND COALESCE(w.status, 'active') <> 'deleted' ORDER BY w.name");
         $st->execute([$u['id']]);
         $list = $st->fetchAll();
+        if (!empty($_SESSION['xl'])) $list = array_values(array_filter($list, function ($w) { return (int)$w['id'] === (int)$_SESSION['xl']['wid']; })); // قادم من نظام خارجي: شركته وحدها
     }
     return $list;
 }
