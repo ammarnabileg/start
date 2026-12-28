@@ -22,7 +22,7 @@ $forms = frm_all($wid); $fid = ''; $has = false;
 foreach (array_merge(array_values(array_filter($forms, function ($f) use ($g) { return (string)($f['id'] ?? '') === $g('form', 20); })), $forms) as $f) { $f = frm_norm($f); if (ai_as_workspace($wid, function () use ($wid, $f) { return frm_closed_reason($wid, $f); }) === '') { $fid = (string)$f['id']; $has = true; break; } }
 if (!$forms && setting('crm_form_on_' . $wid, '1') === '1') $has = true;
 $q = ['p' => 'lead_form', 'w' => $wid, 't' => $tok, 'emb' => 1, 'utm_source' => 'landing', 'utm_campaign' => $slug] + ($fid !== '' ? ['f' => $fid] : []);
-foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $u) if (($v = pub_str($_GET, $u, 60)) !== '') $q[$u] = $v;
+foreach (['utm_source', 'utm_medium', 'utm_campaign', 'utm_id'] as $u) if (($v = pub_str($_GET, $u, 60)) !== '') $q[$u] = $v;
 $form = base_url() . '/index.php?' . http_build_query($q);
 $wa = preg_replace('/\D/', '', $g('wa', 30)); if (strlen($wa) < 8 || strlen($wa) > 15) $wa = '';
 $waUrl = $wa === '' ? '' : ($g('wa_url', 600) !== '' && strpos($g('wa_url', 600), base_url() . '/') === 0 ? $g('wa_url', 600) : 'https://wa.me/' . $wa . '?text=' . rawurlencode($g('title', 160)));
