@@ -226,6 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $connections = [];
 $adAccounts = [];   // [ ['conn'=>..., 'accounts'=>[...], 'error'=>?] ]
 $campaigns = [];
+if (($_GET['view'] ?? '') === 'library') { adlib_render($z, $err); return; } // مكتبة إعلانات المنافسين
 if (($_GET['view'] ?? '') === 'ads') { ad_gallery_render($z, $err, ['pf' => $platform, 'acc' => $accList, 'st' => $status, 'r' => $range]); return; } // معرض الإعلانات
 $prev = [];
 $pagination = [];
@@ -345,6 +346,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($tag, $ta
         <p class="!mt-0"><?= e(t('كل حملاتك على المنصات المربوطة: الإنفاق والنتائج والحالة في مكان واحد.')) ?></p>
         <div class="flex flex-wrap gap-2">
           <?php if ($all): ?><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
+          <a href="<?= e(url('ad_builder', ['view' => 'library'])) ?>" class="btn-ghost"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('إعلانات المنافسين')) ?></a>
           <button type="button" data-cp-toggle class="btn-ghost cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
           <a href="<?= e(url('leads')) ?>" class="btn-ghost"><?= e(t('العملاء المحتملون من الإعلانات')) ?></a>
           <?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?>
