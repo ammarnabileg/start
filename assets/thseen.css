@@ -3319,3 +3319,37 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 .cw{display:flex;align-items:flex-start;gap:.75rem}.cw b{display:block;font-size:.9rem;color:rgb(var(--ink-900))}.cw small{display:block;font-size:.78rem;line-height:1.6;color:rgb(var(--ink-600))}.cw-b{position:relative;flex:none;width:44px;height:26px;border-radius:99px;background:rgb(var(--ink-300));border:0;cursor:pointer;margin-top:2px}.cw-b::after{content:"";position:absolute;inset:-9px 0}.cw-b i{position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:inset-inline-start .15s}.cw-b[aria-checked=true]{background:rgb(var(--brand-600))}.cw-b[aria-checked=true] i{inset-inline-start:21px}.cw-b[aria-disabled=true]{opacity:.45;cursor:not-allowed}
 .wq-k .ui-kpi b,.wq-k .ui-kpi span{display:block;width:100%;text-align:center!important}
 .glx-line{margin:.9rem 0 0}.glx-line svg{display:block;width:100%;height:auto;direction:ltr}.glx-line .ax{stroke:rgb(var(--ink-200))}.glx-line .tg{stroke:rgb(var(--ink-500));stroke-width:1.5;stroke-dasharray:5 4}.glx-line .ac{fill:none;stroke:rgb(var(--brand-600));stroke-width:2;stroke-linejoin:round}.glx-line .pt{fill:rgb(var(--brand-600));stroke:rgb(var(--surface));stroke-width:2}.glx-line figcaption{display:flex;gap:1rem;font-size:.72rem;color:rgb(var(--ink-600));margin-top:.3rem}.glx-line figcaption span{display:inline-flex;align-items:center;gap:.35rem}.glx-line figcaption i{width:16px;height:0;border-top:2px solid rgb(var(--brand-600))}.glx-line figcaption i.tg{border-top:2px dashed rgb(var(--ink-500))}
+
+/* قاعدة المعرفة: المراجعة والأسئلة، ومصادر رد التجربة */
+.kbc [hidden]{display:none!important}
+.kbc-b{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid rgb(var(--ink-100))}
+.kbc-b h4{font-weight:600;font-size:.9rem;color:rgb(var(--ink-900));display:flex;align-items:center;gap:.5rem}
+.kbc-h{font-size:.75rem;color:rgb(var(--ink-500));margin:.25rem 0 .75rem;line-height:1.7}
+.kbc-e{font-size:.8rem;color:rgb(var(--ink-500));padding:.5rem 0}
+.kbc-ask,.kbc-x{border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.75rem .9rem;margin-bottom:.6rem;display:grid;gap:.5rem;justify-items:start}
+.kbc-ask>*,.kbc-x>.kbc-q,.kbc-2{width:100%;min-width:0}
+.kbc-q{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.kbc-q b{font-size:.875rem;color:rgb(var(--ink-900));overflow-wrap:anywhere;font-weight:600}
+.kbc small{font-size:.72rem;color:rgb(var(--ink-500))}
+.kbc-f{display:grid;gap:.6rem}
+.kbc-r{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;padding:.55rem 0;border-bottom:1px solid rgb(var(--ink-100));min-height:3.1rem}
+.kbc-r>button:first-child{flex:1 1 11rem;text-align:start;font-size:.85rem;color:rgb(var(--ink-800))}
+.kbc-r>button:first-child:hover{text-decoration:underline}
+.kbc-sw{display:flex;gap:.5rem;align-items:flex-start;font-size:.8rem;color:rgb(var(--ink-700));margin-top:.9rem;cursor:pointer}
+.kbc-sw input{margin-top:.2rem}
+.kbc-2{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+@media(max-width:560px){.kbc-2{grid-template-columns:1fr}}
+.kbc-2 button,.kbc-src button{display:block;width:100%;text-align:start;border:1px solid rgb(var(--ink-200));background:rgb(var(--ink-50));border-radius:10px;padding:.55rem .7rem;min-width:0}
+.kbc-2 button:hover,.kbc-src button:hover{border-color:rgb(var(--brand-300))}
+.kbc-2 b{display:block;font-size:.72rem;color:rgb(var(--ink-500));font-weight:500}
+.kbc-2 span{font-size:.8rem;color:rgb(var(--ink-800));overflow-wrap:anywhere}
+.kbc-src{margin-top:.9rem;display:grid;gap:.4rem;font-size:.8rem}
+.kbc-src>b{color:rgb(var(--ink-900))}
+.kbc-src small{color:rgb(var(--ink-600));font-size:.72rem}
+.kbc-src button span{display:flex;gap:.5rem;align-items:center}
+.kbc-src button b{font-weight:600;color:rgb(var(--ink-800));overflow-wrap:anywhere}
+.kbc-src button i{font-style:normal;font-size:.68rem;color:rgb(var(--brand-700));background:rgb(var(--brand-50));border-radius:99px;padding:.05rem .5rem;white-space:nowrap}
+.kbc-src button em{font-style:normal;color:rgb(var(--ink-600));display:block;margin-top:.15rem;overflow-wrap:anywhere}
+.kbc-src button.near{border-color:rgb(var(--brand-300))}
+.kbc-u summary{display:flex;gap:.75rem;padding:.35rem 0;cursor:pointer}
+#kb-samples .chip{white-space:normal;text-align:start;height:auto}

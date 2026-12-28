@@ -53,12 +53,13 @@
         return ask(K.conflictQ).then(function (ok) { form.__asking = false; if (ok) doSave(form, true); else mark(form, K.notSaved, true); }); }
       if (d.error) { mark(form, K.notSaved, true); say(d.error); return; }
       if (d.rev != null) form.dataset.rev = d.rev;
-      if (!form.__again && !pending[form.dataset.section]) form.__dirty = false;
+      if (!form.__again && !pending[form.dataset.section]) { form.__dirty = false; (form.__saved || []).splice(0).forEach(function (f) { f(); }); }
       var nw = new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
       if (d.soft) mark(form, d.soft, true); else mark(form, K.savedAt.replace('%s', p2(nw.getHours()) + ':' + p2(nw.getMinutes())), false); if (d.note) say(d.note);
       dot(form.dataset.section, !!d.filled);
     }).catch(function () { dec(); form.__busy = false; if ((tries || 0) < 2) { mark(form, K.retrying, true); pending[form.dataset.section] = form; setTimeout(function () { doSave(form, force, (tries || 0) + 1); }, 3000); } else { mark(form, K.notSaved, true); say(K.err); } });
   }
+  K.saveNow = function (form, cb) { (form.__saved = form.__saved || []).push(cb); form.__dirty = true; doSave(form); };
   function save(form) {
     var sec = form.dataset.section; clearTimeout(timers[sec]); pending[sec] = form; form.__dirty = true;
     timers[sec] = setTimeout(function () { doSave(form); }, 700);
@@ -570,6 +571,9 @@
       out.querySelector('.kb-conf').textContent = K.conf + ': ' + Math.round((d.confidence || 0) * 100) + '%';
       out.querySelector('.kb-reason').textContent = d.reason ? K.reason + ': ' + d.reason : '';
       out.querySelector('.kb-reply').textContent = d.reply || '-';
+      if (d.src) { var sb = document.createElement('div'); sb.className = 'kbc-src';
+        sb.innerHTML = '<b>' + esc(K.srcT) + '</b><small>' + esc(d.src.length ? K.srcH : K.srcNone) + '</small>' + d.src.map(function (s) { return '<button type="button" data-kb-go="' + esc(s.k) + '" class="' + (s.near ? 'near' : '') + '"><span><b dir="auto">' + esc(s.label) + '</b>' + (s.near ? '<i>' + esc(K.srcNear) + '</i>' : '') + '</span><em dir="auto">' + esc(s.text) + '</em></button>'; }).join('')
+          + ((d.rules || []).length ? '<small>' + esc(K.srcRules) + ' ' + esc(d.rules.join('، ')) + '</small>' : ''); out.firstChild.appendChild(sb); }
       out.querySelector('.kb-meta').textContent = (d.model || '') + (d.cost != null ? ' · $' + (+d.cost).toFixed(5) : '');
     }).catch(function () { out.textContent = K.err; }).finally(function () { run.disabled = false; });
   });

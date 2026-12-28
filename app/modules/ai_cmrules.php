@@ -249,10 +249,10 @@ function acr_handoff(int $wid, array $rule, string $who, string $in, string $rea
 }
 
 /** نص يكتبه الذكاء الاصطناعي: [النص، يحتاج إنسانًا؟، السبب] */
-function acr_ai_text(int $wid, array $cfg, string $tx, string $channel, string $ins, string $hist = ''): array
+function acr_ai_text(int $wid, array $cfg, string $tx, string $channel, string $ins, string $hist = '', ?string $logAcc = null): array
 {
     $ctx = trim($ins) !== '' ? t('تعليمات صاحب الصفحة للرد: %s', trim($ins)) : '';
-    $d = ai_decide($wid, $cfg, $tx, $channel, trim($ctx . "\n" . $hist));
+    $d = ai_decide($wid, $cfg, $tx, $channel, trim($ctx . "\n" . $hist)); if ($logAcc !== null) kbq_log($wid, $tx, $logAcc, $d, $channel);
     $x = trim((string)($d['reply'] ?? ''), " \n\"'«»");
     if ($channel === 'comment' && ($d['src'] ?? '') === 'skip') return ['', false, (string)($d['reason'] ?? ''), true]; // منشن أو بلا نص: لا رد ولا تنبيه للفريق
     if (($d['action'] ?? '') === 'handoff' || $x === '') return ['', true, (string)($d['reason'] ?? '')];
@@ -392,7 +392,7 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
                 // النصوص أولًا، ثم الحجز، ثم الإرسال: انقطاع التشغيل بعد الحجز لا يكرر الرد
                 $hand = false; $why = ''; $tag = false;
                 if (($rule['mode'] ?? 'ai') === 'fixed') $rt = trim((string)($rule['reply'] ?? ''));
-                else { $ar = acr_ai_text($wid, $cfg, $tx, 'comment', (string)($rule['ins'] ?? '')); [$rt, $hand, $why] = $ar; $tag = !empty($ar[3]); if (!empty($ar[4])) { $rt = ''; $hand = true; $why = $ar[4]; } }
+                else { $ar = acr_ai_text($wid, $cfg, $tx, 'comment', (string)($rule['ins'] ?? ''), '', $acc); [$rt, $hand, $why] = $ar; $tag = !empty($ar[3]); if (!empty($ar[4])) { $rt = ''; $hand = true; $why = $ar[4]; } }
                 $dt = ''; $dmode = (string)($rule['dmode'] ?? 'none');
                 if (!$hand && !$tag && !$pmDone && ip_automation_dm_platform((string)($rule['plat'] ?? ''))) {
                     if ($dmode === 'fixed') $dt = trim((string)($rule['dtext'] ?? ''));
@@ -475,7 +475,7 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
             if ($stop !== '') { $hit([$rule], 'team'); if (!isset($done['hs:' . $k])) { $done['hs:' . $k] = 1; $save(); acr_note($wid, $rid, $who, $id, $m, $stop, 'paused'); } continue; } // بلا حجز: بعد انتهاء المدة يُرد عليها إن بقيت آخر رسالة
             $hand = false; $why = ''; $guard = '';
             if ($fixed) $rt = trim((string)($rule['text'] ?? ''));
-            else { $ar = acr_ai_text($wid, $cfg, $m, 'message', (string)($rule['ins'] ?? ''), implode("\n", array_slice($hist, -7, 6))); [$rt, $hand, $why] = $ar; $guard = (string)($ar[4] ?? ''); }
+            else { $ar = acr_ai_text($wid, $cfg, $m, 'message', (string)($rule['ins'] ?? ''), implode("\n", array_slice($hist, -7, 6)), $acc); [$rt, $hand, $why] = $ar; $guard = (string)($ar[4] ?? ''); }
             $mark(); $save();
             if (!empty($rule['sug']) && $rt !== '') { acr_sug_add($wid, $rule, ['kind' => 'dm', 'key' => 'dm:' . $id, 'conv' => $id, 'acc' => $acc, 'who' => $who, 'contact' => $id, 'in' => mb_substr($m, 0, 600), 'rt' => $rt, 'dt' => '', 'why' => $guard, 'mt' => (int)$lt]); if ($fixed) { $done['q:' . $rid . ':' . $id] = time(); $save(); } acr_note($wid, $rid, $who, $id, $m, $rt, 'suggested'); $n++; continue; }
             if ($guard !== '') { // لم يجتز فحص السلامة: مسودة للمراجعة وتنبيه للفريق، كالرد العام

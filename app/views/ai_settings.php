@@ -125,6 +125,11 @@ function ai_settings_render(string $tab): void
           $st->execute([(int)ws('id'), ai_month_start()]); $byTask = $st->fetchAll();
           $st = db()->prepare("SELECT provider, model, COUNT(*) n, COALESCE(SUM(cost),0) c, SUM(cost IS NULL) unk FROM ai_usage WHERE workspace_id = ? AND created_at >= ? GROUP BY provider, model ORDER BY c DESC, n DESC LIMIT 8");
           $st->execute([(int)ws('id'), ai_month_start()]); $byModel = $st->fetchAll();
+          // حسب العضو: بلا مستخدم = ما يعمل في الخلفية (الرد التلقائي والتشغيل الدوري)
+          $st = db()->prepare("SELECT u.user_id, m.name, COALESCE(u.task, '') task, COUNT(*) n, COALESCE(SUM(u.cost),0) c FROM ai_usage u LEFT JOIN users m ON m.id = u.user_id WHERE u.workspace_id = ? AND u.created_at >= ? GROUP BY u.user_id, m.name, u.task ORDER BY c DESC, n DESC");
+          $st->execute([(int)ws('id'), ai_month_start()]); $byUser = [];
+          foreach ($st->fetchAll() as $r) { $k = (int)$r['user_id']; if (!isset($byUser[$k])) $byUser[$k] = ['name' => $k ? (trim((string)$r['name']) ?: t('عضو سابق')) : t('تلقائي في الخلفية'), 'n' => 0, 'c' => 0.0, 't' => []]; $byUser[$k]['n'] += (int)$r['n']; $byUser[$k]['c'] += (float)$r['c']; $byUser[$k]['t'][] = $r; }
+          uasort($byUser, function ($a, $b) { return ($b['c'] <=> $a['c']) ?: ($b['n'] <=> $a['n']); });
           $calls = array_sum(array_column($byTask, 'n')); $pct = $budget > 0 ? min(100, $spend / $budget * 100) : 0;
           $money = function ($v) { return ai_money((float)$v); };
         ?>
@@ -240,6 +245,16 @@ function ai_settings_render(string $tab): void
               <?php foreach ($byTask as $r): $w = $spend > 0 ? (float)$r['c'] / $spend * 100 : 0; ?>
                 <div class="text-xs"><div class="flex justify-between"><span class="text-ink-700"><?= e(ai_tasks()[$r['task']]['name'] ?? $r['task']) ?> <span class="text-ink-400">· <?= (int)$r['n'] ?></span></span><span class="text-ink-900 font-medium" dir="ltr"><?= e($money((float)$r['c'])) ?></span></div>
                   <div class="mt-1 h-1.5 rounded-full bg-ink-100"><div class="h-full rounded-full bg-brand-500" style="width:<?= round($w, 1) ?>%"></div></div></div>
+              <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+            <?php if ($byUser): ?>
+            <div class="pt-4 border-t border-ink-100" data-by-user>
+              <div class="text-xs font-medium text-ink-500 mb-2"><?= e(t('حسب العضو')) ?></div>
+              <?php foreach ($byUser as $u): ?>
+              <details class="kbc-u text-xs"><summary><span class="flex-1 min-w-0 truncate text-ink-700"><bdi><?= e($u['name']) ?></bdi> <span class="text-ink-400">· <?= (int)$u['n'] ?></span></span><span class="text-ink-900 font-medium" dir="ltr"><?= e($money($u['c'])) ?></span></summary>
+                <?php foreach ($u['t'] as $r): ?><div class="flex justify-between py-0.5 ps-4 text-ink-500"><span><?= e(ai_tasks()[$r['task']]['name'] ?? $r['task']) ?> · <?= (int)$r['n'] ?></span><span dir="ltr"><?= e($money((float)$r['c'])) ?></span></div><?php endforeach; ?>
+              </details>
               <?php endforeach; ?>
             </div>
             <?php endif; ?>

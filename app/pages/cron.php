@@ -66,6 +66,8 @@ try {
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('adr_tick') ? adr_tick() : 0; }); if ($n) $line .= ' ad_report+' . $n; } catch (Throwable $t) { $line .= ' ad_report=error'; }
         // تنبيه التقييم المنخفض ومهام المكالمات الفائتة: مغلقان حتى يفعّلهما صاحب الصلاحية
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cw_tick') ? cw_tick($wid) : 0; }); if ($n) $line .= ' watch+' . $n; } catch (Throwable $t) { $line .= ' watch=error'; }
+        // تذكير داخل المنصة بأقسام قاعدة المعرفة التي مضى على مراجعتها 90 يومًا
+        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return kbr_tick($wid); }); if ($n) $line .= ' kb_review+' . $n; } catch (Throwable $t) { $line .= ' kb_review=error'; }
         // العملاء المستهدفين: كل اللي اتعاملوا معانا (رسائل، تعليقات، واتساب، إعلانات)، كل ساعتين
         try {
             if (strtotime(explode('|', (string)setting('tg_sync_' . $wid, ''))[0] ?: '2000-01-01') < time() - 2 * 3600) {
