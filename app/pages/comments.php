@@ -162,7 +162,7 @@ if ($isPost) {
 }
 
 // فتح الصفحة من المتصفح: الهيكل فورًا، ثم تأتي القائمة بطلب ثانٍ (الخدمة تحتاج ثواني)
-if ($z && $postId === '' && $cursor === '' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate') $GLOBALS['cm_shell'] = $shell = true;
+if ($z && $postId === '' && $cursor === '' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate') Zernio::$onMiss = function () { throw new ZernioCold(); }; // إن وُجدت نسخة محفوظة صالحة تظهر القائمة مباشرة بلا وميض
 $posts = [];
 $next = null;
 $comments = [];
@@ -175,9 +175,11 @@ if ($z && empty($shell)) {
         $posts = array_values(array_filter((array)($r['data'] ?? []), function ($p) { return !empty($p['id']) && acc_ok((string)($p['accountId'] ?? '')); }));
         $next = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null;
         foreach ($posts as $p) if ((string)$p['id'] === $postId) $current = $p;
+    } catch (ZernioCold $ex) { $GLOBALS['cm_shell'] = $shell = true;
     } catch (Throwable $ex) {
         $apiError = msg_err($ex);
     }
+    Zernio::$onMiss = null;
     // تعطّل القائمة لا يمنع عرض التعليقات، والعكس
     if ($postId !== '' && $accId !== '') {
         try {

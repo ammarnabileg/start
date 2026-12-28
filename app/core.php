@@ -557,6 +557,7 @@ function flash(string $type, string $msg): void
 
 function take_flashes(): array
 {
+    if (!empty($GLOBALS['__keep_flash'])) return [];
     $f = $_SESSION['flash'] ?? [];
     unset($_SESSION['flash']);
     // منع تكرار نفس الرسالة: لو اتضافت أكتر من مرة في نفس الطلب، أو علقت من طلب سابق (مثلاً انتهاء جلسة أثناء رفع)

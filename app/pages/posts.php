@@ -119,7 +119,7 @@ function ps_cal_scheduled(Zernio $z, int $from, int $to, ?array $fixture = null)
         // نكمّل لحد ما الصفحة تفضى أو كل اللي فيها بعد نهاية الفترة
         if (!$list) break;
         $minT = PHP_INT_MAX; foreach ($list as $p) { $t = strtotime((string)($p['scheduledFor'] ?? '')); if ($t && $t < $minT) $minT = $t; }
-        if ($minT > $to) break;
+        if ($minT > $to || (count($list) < 100 && !(method_exists($z, 'isMulti') && $z->isMulti()))) break; // اتصال واحد: صفحة ناقصة = آخر صفحة
     }
     return $out;
 }
@@ -448,6 +448,7 @@ if ($z && $fixture && is_file($fixture)) {
     $psPer = (int)($fx['per_page'] ?? 0);
     if ($view === 'list' && !$sort && ($per = $psPer) > 0) { $pages = (int)ceil($total / $per); $posts = array_slice($posts, ($pageNo - 1) * $per, $per); } // اختبار الصفحات
 } elseif ($z) {
+    require_once __DIR__ . '/../views/wait.php'; page_wait_on(t('المنشورات'), 'posts', 'posts');
     // كل طلبات الصفحة لـ Zernio مع بعض (كانت 7 طلبات ورا بعض = ثواني كتير)
     if (method_exists($z, 'prefetch')) { try {
         $pf = zernio_profile(); $ckV = method_exists($z, 'dataVersion') ? $z->dataVersion() : '';
@@ -461,6 +462,10 @@ if ($z && $fixture && is_file($fixture)) {
             $cntFresh ? null : ['/v1/posts', ['status' => 'draft', 'limit' => 1, 'page' => 1, 'profileId' => $pf]],
             $cntFresh ? null : ['/v1/posts', ['status' => 'published', 'limit' => 1, 'page' => 1, 'profileId' => $pf]],
             $cntFresh ? null : ['/v1/posts', ['status' => 'partial', 'limit' => 1, 'page' => 1, 'profileId' => $pf]],
+            $cntFresh ? null : ['/v1/posts', ['status' => 'cancelled', 'limit' => 1, 'page' => 1, 'profileId' => $pf]],
+            $view === 'cal' ? ['/v1/posts', ['status' => 'scheduled', 'limit' => 100, 'page' => 1, 'sortBy' => 'scheduled-asc', 'profileId' => $pf]] : null,
+            $view === 'cal' && $status !== 'scheduled' ? ['/v1/posts', ['status' => $status ?: null, 'limit' => 100, 'page' => 1, 'sortBy' => 'created-desc', 'profileId' => $pf]] : null,
+            $full ? ['/v1/posts', ['status' => $status ?: null, 'page' => 1, 'limit' => 100, 'sortBy' => $status === 'scheduled' ? 'scheduled-asc' : 'created-desc', 'profileId' => $pf]] : null,
             ($mtFresh || !module_enabled('analytics') || !can('analytics.view')) ? null : ['/v1/analytics', ['limit' => 100, 'page' => 1, 'sortBy' => 'date', 'order' => 'desc', 'profileId' => $pf]],
         ])));
     } catch (Throwable $e) {} }
@@ -555,6 +560,7 @@ if ($z && $fixture && is_file($fixture)) {
     }
 }
 
+if ($z && function_exists('page_wait_done')) page_wait_done('posts', $apiError);
 if ($openP !== '' && $z && $view === 'list' && !in_array($openP, array_column($posts, '_id'), true)) { try { array_unshift($posts, ps_own($z, $openP, false)); } catch (Throwable $e) { flash('error', ps_err($e)); $openP = ''; } } // فتح منشور من إشعار ولو لم يكن في هذه الصفحة
 render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $pages, $pageNo, $status, $view, $total, $apiError, $accounts, $counts, $metrics, $tagsMap, $sort, $q, $deep, $capped, $noNums, $topCut, $calPartial, $egMap) {
     $may = function (string $pg) { $pr = page_permission($pg); return $pr === null || can($pr); }; $mk = can('posts.create');

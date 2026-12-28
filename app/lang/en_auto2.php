@@ -8473,4 +8473,5 @@ return [
     "كتب إليكم: %s" => "Wrote to you: %s",
     "ملاحظة صوتية" => "Voice note",
     "تعذّر تحميل القائمة." => "Could not load the list.",
+    "تعذّر التحميل. تحقق من اتصالك ثم أعد المحاولة." => "Could not load. Check your connection, then try again.",
 ];

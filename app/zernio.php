@@ -54,6 +54,9 @@ class Zernio
 
     /** تقدر تقفل الكاش لطلب معين (مثلاً زرار "تحديث") */
     public static $noCache = false;
+    /** تُستدعى قبل أول قراءة تحتاج انتظار الخدمة: تعرض الصفحة هيكلها فورًا بدل أن ينتظر المستخدم صفحة بيضاء */
+    public static $onMiss = null;
+    private static function miss(): void { if (self::$onMiss) { $f = self::$onMiss; self::$onMiss = null; $f(); } }
     public static $oldest = 0; // أقدم نسخة محفوظة استُخدمت في هذا الطلب، لعرض «آخر تحديث»
 
     /** آخر طلب GET اترجّع من نسخة قديمة بسبب 429/5xx (مش بيانات طازة). بيتصفّر مع كل طلب GET مكاش. */
@@ -133,6 +136,7 @@ class Zernio
                 if (is_array($hit)) { if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $hit; }
             }
         }
+        if ($method === 'GET' && $ttl > 0) self::miss();
         try {
             $data = $this->send($method, $path, $query, $body, $multipart);
         } catch (ZernioException $ex) {
@@ -171,6 +175,7 @@ class Zernio
             $h = sha1($this->key . '|' . $this->cacheGen() . '|' . $path . '?' . http_build_query($q));
             $f = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
             if (is_file($f) && filemtime($f) > time() - $ttl) continue; // جاهز في الكاش
+            self::miss();
             $ch = net_curl_init(self::base() . $path . ($q ? '?' . http_build_query($q) : ''));
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
                 CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
@@ -621,6 +626,9 @@ function zernio_or_null(?string &$error = null): ?Zernio
  * - طلب قراءة عام (زي قائمة الحسابات أو الرسائل) بيتبعت لكل الاتصالات والنتايج بتتجمع.
  * - أي حاجة تانية بتروح للاتصال الأساسي (الأول).
  */
+/** لا نسخة محفوظة: تعرض الصفحة هيكلها ثم تجلب. ليس ZernioException حتى لا يُحسب فشلًا في الخدمة */
+class ZernioCold extends Error {}
+
 class ZernioMulti extends Zernio
 {
     /** @var Zernio[] */
