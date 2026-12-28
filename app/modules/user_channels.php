@@ -81,7 +81,7 @@ function uc_mail_main(int $uid, string $em): bool
 }
 function uc_mail_rm(int $uid, string $em): bool
 {
-    $hit = false; uc_mail_edit($uid, function ($l) use ($em, &$hit) { return array_filter($l, function ($x) use ($em, &$hit) { $k = strcasecmp((string)$x['email'], $em) !== 0; if (!$k) $hit = true; return $k; }); }); if ($hit && function_exists('mc_get') && strcasecmp((string)(mc_get($uid)['email'] ?? ''), $em) === 0) mc_forget($uid); /* Copilot يعمل بربط هذا الحساب نفسه */ return $hit;
+    $hit = false; uc_mail_edit($uid, function ($l) use ($em, &$hit) { return array_filter($l, function ($x) use ($em, &$hit) { $k = strcasecmp((string)$x['email'], $em) !== 0; if (!$k) $hit = true; return $k; }); }); if ($hit) try { db()->prepare('DELETE FROM mail_marks WHERE box_id = ? AND box = ?')->execute([$uid, $em]); } catch (Throwable $e) { error_log('mail_marks rm: ' . $e->getMessage()); } if ($hit && function_exists('mc_get') && strcasecmp((string)(mc_get($uid)['email'] ?? ''), $em) === 0) mc_forget($uid); /* Copilot يعمل بربط هذا الحساب نفسه */ return $hit;
 }
 
 /* ---------- Microsoft 365 (OAuth + Graph) ---------- */
