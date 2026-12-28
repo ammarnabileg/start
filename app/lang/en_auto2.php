@@ -8114,4 +8114,7 @@ return [
     "تعذّر التنفيذ. حاول مرة أخرى." => "That didn't work. Try again.",
     "أقسام في قاعدة المعرفة لم تُراجع منذ 90 يومًا: %s" => "Knowledge base sections not reviewed for 90 days: %s",
     "افتح المراجعة" => "Open review",
+    "ملخص الإدارة يعرض أرقام العملاء، واختياره يحتاج صلاحية عرض العملاء." => "The management summary shows customer numbers, so choosing it needs permission to view customers.",
+    "لم يُحفظ شيء. التقرير الدوري مضبوط على ملخص الإدارة، وتغيير مستلميه يحتاج صلاحية عرض العملاء." => "Nothing was saved. The scheduled report is set to the management summary, and changing its recipients needs permission to view customers.",
+    "اختيار المحتوى يحتاج صلاحية عرض العملاء، لأن ملخص الإدارة يعرض أرقامهم." => "Choosing the content needs permission to view customers, because the management summary shows their numbers.",
 ];

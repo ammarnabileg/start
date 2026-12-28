@@ -544,7 +544,7 @@ function rp_result_text(string $raw): string
 function rp_mail_view(int $wid): string { return setting('rp_view_' . $wid, '') === 'exec' ? 'exec' : 'full'; }
 
 /** يبعت التقرير لكل المستلمين. بيرجع [عدد اللي اتبعتلهم, عدد اللي فشل] */
-function rp_send_report(int $wid, array $recipients, string $kind, string $lang): array
+function rp_send_report(int $wid, array $recipients, string $kind, string $lang, ?string $view = null): array
 {
     $oldLang = $_COOKIE['lang'] ?? null;
     $_COOKIE['lang'] = $lang === 'ar' ? 'ar' : 'en';
@@ -556,7 +556,7 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang)
         $subject = t('%s: تقرير الأداء %s', $R['ws'], date('d/m/Y', strtotime($per['from'])) . ' - ' . date('d/m/Y', strtotime($per['to'])));
         $html = '<!doctype html><html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>'
             . '<body style="margin:0;padding:16px;background:#F0F4F1"><div style="max-width:720px;margin:0 auto;background:#ffffff;border-radius:12px;padding:20px">'
-            . (rp_mail_view($wid) === 'exec' ? rpx_exec($wid, $R, true) : rp_render($R, true)) . '</div></body></html>';
+            . (($view ?? rp_mail_view($wid)) === 'exec' ? rpx_exec($wid, $R, true) : rp_render($R, true)) . '</div></body></html>';
     } finally {
         if ($oldLang === null) unset($_COOKIE['lang']); else $_COOKIE['lang'] = $oldLang;
     }

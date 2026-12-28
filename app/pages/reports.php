@@ -23,8 +23,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اكتب إيميل واحد على الأقل.'));
             redirect(url('reports'));
         }
+        // ملخص الإدارة فيه أرقام العملاء والصفقات: لا يختاره ولا يغيّر مستلميه إلا من يرى العملاء
+        $view = ($_POST['view'] ?? '') === 'exec' ? 'exec' : 'full'; $cur = rp_mail_view($wid);
+        if (!can('crm.view')) {
+            if ($cur !== 'exec' && $view === 'exec') { flash('error', t('ملخص الإدارة يعرض أرقام العملاء، واختياره يحتاج صلاحية عرض العملاء.')); redirect(url('reports')); }
+            $norm = function (array $l) { $l = array_map('mb_strtolower', $l); sort($l); return array_values(array_unique($l)); };
+            if ($cur === 'exec' && $norm($emails) !== $norm(rp_parse_emails((string)rp_schedule($wid)['recipients'])[0])) { flash('error', t('لم يُحفظ شيء. التقرير الدوري مضبوط على ملخص الإدارة، وتغيير مستلميه يحتاج صلاحية عرض العملاء.')); redirect(url('reports')); }
+            $view = $cur;
+        }
         rp_save_schedule($wid, implode(', ', $emails), $freq, $lang);
-        save_setting('rp_view_' . $wid, ($_POST['view'] ?? '') === 'exec' ? 'exec' : 'full');
+        save_setting('rp_view_' . $wid, $view);
         log_activity('reports.schedule', $freq . ' ' . implode(',', $emails));
         flash('success', $freq === 'off' ? t('حُفظت الإعدادات. الإرسال الدوري متوقف.') : t('حُفظت إعدادات التقرير الدوري.'));
     } elseif ($action === 'send_test') {
@@ -35,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ((int)setting('rp_test_' . $wid, 0) > time() - 60) { flash('error', t('أُرسلت تجربة قبل أقل من دقيقة. انتظر قليلًا ثم أعد المحاولة.')); redirect(url('reports')); }
         save_setting('rp_test_' . $wid, (string)time());
         $kind = $s['frequency'] === 'monthly' ? 'last_month' : 'last_week';
-        [$ok, $fail] = rp_send_report($wid, $emails, $kind, (string)$s['lang']);
+        [$ok, $fail] = rp_send_report($wid, $emails, $kind, (string)$s['lang'], can('crm.view') ? null : 'full'); // التجربة لا تكشف أرقام العملاء لمن لا يراها
         rp_mark_sent($wid, gmdate('Y-m-d H:i') . ' test ok=' . $ok . ' fail=' . $fail, false);
         log_activity('reports.test_email', 'ok=' . $ok . ' fail=' . $fail);
         if ($fail === 0) {
@@ -163,8 +171,8 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
                   </select></label>
               </div>
               <label class="block"><span class="label"><?= e(t('المحتوى')) ?></span>
-                <select name="view" class="input"><option value="full"><?= e(t('التقرير الكامل')) ?></option><option value="exec" <?= rp_mail_view($wid) === 'exec' ? 'selected' : '' ?>><?= e(t('ملخص الإدارة')) ?></option></select>
-                <span class="text-xs text-ink-500"><?= e(t('ملخص الإدارة يعرض للمستلمين أيضًا الأهداف وعدد العملاء الجدد والصفقات الرابحة.')) ?></span></label>
+                <select name="view" class="input" <?= can('crm.view') ? '' : 'disabled' ?>><option value="full"><?= e(t('التقرير الكامل')) ?></option><option value="exec" <?= rp_mail_view($wid) === 'exec' ? 'selected' : '' ?>><?= e(t('ملخص الإدارة')) ?></option></select>
+                <span class="text-xs text-ink-500"><?= e(can('crm.view') ? t('ملخص الإدارة يعرض للمستلمين أيضًا الأهداف وعدد العملاء الجدد والصفقات الرابحة.') : t('اختيار المحتوى يحتاج صلاحية عرض العملاء، لأن ملخص الإدارة يعرض أرقامهم.')) ?></span></label>
               <?php
               $nx = rp_next_send($sched, $tz); $dueNow = (bool)rp_due($sched, $tz);
               ?>
