@@ -116,7 +116,7 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
 function rp_collect(int $wid, string $from, string $to, string $acc = '', array $parts = ['daily', 'followers', 'top', 'inbox', 'response']): array
 {
     $R = [
-        'daily' => [], 'totals' => ['impressions' => 0, 'reach' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'saves' => 0, 'clicks' => 0, 'views' => 0, 'postCount' => 0],
+        'daily' => [], 'pf' => [], 'totals' => ['impressions' => 0, 'reach' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0, 'saves' => 0, 'clicks' => 0, 'views' => 0, 'postCount' => 0],
         'fol' => ['gain' => 0.0, 'accounts' => []], 'top' => [],
         'inbox' => ['received' => 0, 'sent' => 0, 'conversations' => 0], 'resp' => ['sample' => 0, 'median' => null, 'mean' => null],
         'errors' => [],
@@ -147,6 +147,7 @@ function rp_collect(int $wid, string $from, string $to, string $acc = '', array 
                 }
             }
         }
+        if (in_array('daily', $parts, true)) foreach ((array)($d['platformBreakdown'] ?? []) as $row) foreach (['impressions', 'postCount'] as $k) { $pk = (string)($row['platform'] ?? ''); $R['pf'][$pk][$k] = ($R['pf'][$pk][$k] ?? 0) + (float)($row[$k] ?? 0); }
         if (in_array('followers', $parts, true)) {
             $q = ['profileId' => $c['pid'], 'accountIds' => $acc ?: null, 'fromDate' => $from, 'toDate' => $to, 'granularity' => 'daily'];
             [$f, $err] = an_try(function () use ($z, $q) { return an_follower_stats($z, $q); });
@@ -657,6 +658,7 @@ function rp_month_social(int $wid, string $month): array
             'posts' => $d ? (float)$R['totals']['postCount'] : null,
             'response' => $R['resp']['median'] !== null ? round($R['resp']['median'] / 60, 1) : null,
         ],
+        'daily' => $d ? $R['daily'] : [], // لرسم المتراكم مقابل خط الهدف
         'errors' => $R['errors'],
     ];
 }

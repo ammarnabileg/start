@@ -114,6 +114,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
         <?php else: ?>
           <div class="flex flex-wrap items-center gap-2">
             <button class="btn-primary"><?= e(t('إنشاء التقرير')) ?></button>
+            <button class="btn-ghost" name="view" value="exec" title="<?= e(t('الأرقام الرئيسية وسبب تغيّرها والأهداف والمبيعات في صفحة A4 واحدة')) ?>"><?= e(t('ملخص الإدارة (صفحة واحدة)')) ?></button>
             <button type="button" id="rp-save" class="btn-ghost" title="<?= e(t('محفوظ على هذا المتصفح فقط')) ?>"><?= e(t('احفظ الإعداد ده')) ?></button>
             <span class="text-xs text-ink-500"><?= e(t('بيفتح في تبويب جديد.')) ?> · <?= e(t('الإعدادات المحفوظة على هذا المتصفح فقط.')) ?></span>
           </div>
@@ -122,6 +123,17 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
       </form>
 
       <div class="lg:col-span-2 space-y-5">
+        <?php if (rp_clients($wid) && $accounts): $sel = function (string $n, int $on) use ($accounts, $limited) { $o = '<select name="' . $n . '" class="input" aria-label="' . e(t('الحساب')) . '">' . ($limited ? '' : '<option value="">' . e(t('كل الحسابات')) . '</option>'); foreach (array_values($accounts) as $i => $a) $o .= '<option value="' . e((string)($a['_id'] ?? '')) . '"' . ($i === $on ? ' selected' : '') . '>' . e(rp_acc_name($a) . ' · ' . platform_label((string)($a['platform'] ?? ''))) . '</option>'; return $o . '</select>'; }; ?>
+        <form method="get" action="index.php" target="_blank" rel="noopener" class="card p-6 space-y-4" id="rp-cmp">
+          <input type="hidden" name="p" value="report_print"><input type="hidden" name="view" value="cmp"><input type="hidden" name="period" value="custom">
+          <div><h2 class="font-bold text-ink-900"><?= e(t('قارن حسابين أو فترتين')) ?></h2><p class="text-sm text-ink-500 mt-1"><?= e(t('اختر الحساب نفسه بتاريخين مختلفين، أو حسابين في الفترة نفسها.')) ?></p></div>
+          <?php foreach ([['', t('الأول'), $m['from'], $m['to'], 0], ['2', t('الثاني'), $m['pfrom'], $m['pto'], 0]] as [$sx, $sl, $sf, $st, $so]): ?>
+          <fieldset class="space-y-2"><legend class="label"><?= e($sl) ?></legend><?= $sel('a' . $sx, $so) ?>
+            <span class="flex items-center gap-2"><input type="date" required name="from<?= $sx ?>" class="input min-w-0 flex-1" value="<?= e($sf) ?>" max="<?= e($cm['today']) ?>" aria-label="<?= e($sl . ': ' . t('من')) ?>"><span class="text-ink-500">-</span><input type="date" required name="to<?= $sx ?>" class="input min-w-0 flex-1" value="<?= e($st) ?>" max="<?= e($cm['today']) ?>" aria-label="<?= e($sl . ': ' . t('إلى')) ?>"></span></fieldset>
+          <?php endforeach; ?>
+          <button class="btn-primary"><?= e(t('قارن')) ?></button>
+        </form>
+        <?php endif; ?>
         <div class="card p-6">
           <h2 class="font-bold text-ink-900"><?= e(t('التقرير بالإيميل')) ?></h2>
           <?php if (!$canManage): ?>
