@@ -5,6 +5,9 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '115_media_share_files' => [ // رابط تنزيل لملفات بعينها من البريد، لا لمجلد كامل
+        "ALTER TABLE media_shares ADD COLUMN files VARCHAR(300) NOT NULL DEFAULT ''",
+    ],
     '114_mail_marks' => [ // متابعة البريد: تأجيل وتذكير وإسناد، بلا عنوان الرسالة ولا نصها
         "CREATE TABLE IF NOT EXISTS mail_marks (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
