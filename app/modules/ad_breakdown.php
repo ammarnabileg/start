@@ -45,7 +45,7 @@ function adb_rows(Zernio $z, string $cid, string $pf, string $from, string $to, 
 
 function adb_html(string $platform): string
 {
-    $d = adb_dims($platform);
+    $d = add_dims($platform) + adb_dims($platform);
     return '<section class="card p-5" id="adb"><div class="flex flex-wrap items-center gap-2 mb-1"><b class="text-ink-900 me-auto">' . e(t('تفصيل الأرقام')) . '</b></div><div class="ui-tabs !my-2" role="group" aria-label="' . e(t('التقسيم')) . '"><button type="button" data-dim="" aria-pressed="true">' . e(t('أيام الأسبوع')) . '</button>'
         . implode('', array_map(function ($k, $l) { return '<button type="button" data-dim="' . e($k) . '" aria-pressed="false">' . e($l) . '</button>'; }, array_keys($d), $d)) . '</div>'
         . '<div id="adb-t" class="overflow-x-auto" aria-live="polite"></div><p class="text-xs text-ink-500 mt-2" id="adb-n"></p>' . ($d ? '' : '<p class="text-xs text-ink-500 mt-1">' . e(t('لا تتيح هذه المنصة تقسيم الأرقام حسب الجمهور من هنا.')) . '</p>') . '</section>'

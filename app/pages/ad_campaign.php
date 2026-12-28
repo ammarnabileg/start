@@ -32,8 +32,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'breakdown') { // قراءة فقط
             $dim = is_string($_POST['dim'] ?? null) ? $_POST['dim'] : '';
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
-            elseif (!isset(adb_dims((string)$k['p'])[$dim])) $say(false, t('لا تتيح هذه المنصة هذا التقسيم.'));
-            else { session_write_close(); [$bf, $bt] = ads_date_range($range); try { $say(true, '', ['bd' => adb_rows($z, $cid, (string)$k['p'], $bf, $bt, $dim)]); } catch (Exception $e) { $say(false, ads_err($e), ['fixed' => $e->getCode() === 1 && !$e instanceof ZernioException]); } }
+            elseif (!isset((adb_dims((string)$k['p']) + add_dims((string)$k['p']))[$dim])) $say(false, t('لا تتيح هذه المنصة هذا التقسيم.'));
+            else { session_write_close(); [$bf, $bt] = ads_date_range($range); try { $say(true, '', ['bd' => $dim === '_hour' ? add_hours($z, $cid, $k, $bf, $bt) : ($dim === '_video' ? add_video($z, $cid, $k, $bf, $bt) : adb_rows($z, $cid, (string)$k['p'], $bf, $bt, $dim))]); } catch (Exception $e) { $say(false, ads_err($e), ['fixed' => $e->getCode() === 1 && !$e instanceof ZernioException]); } }
+        } elseif ($action === 'ad_fix') { // اقتراح نص: لا يصل شيء إلى المنصة
+            if (!can('ads.spend')) $say(false, t('إنشاء الحملات يتطلب صلاحية إدارة الإنفاق الإعلاني.'));
+            elseif (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            elseif (!isset($kid['a'][$aid])) $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
+            elseif (!ai_lock('adfix', (int)ws('id'), 1)) $say(false, t('يُكتب نص آخر الآن. انتظر لحظات.'));
+            else { [$rf, $rt] = ads_date_range($range); $fa = null; foreach ((array)(ads_campaign_tree($z, $cid, $rf, $rt, $pf ?: null)['adSets'] ?? []) as $x) foreach ((array)($x['ads'] ?? []) as $xa) if ((string)($xa['_id'] ?? '') === $aid) $fa = $xa;
+                session_write_close(); if (!$fa) $say(false, t('لم نجد هذا الإعلان على المنصة الآن. حدّث الصفحة.')); else $say(true, '', ['fix' => add_fix($fa, (string)$k['p'])]); }
+        } elseif ($action === 'sched_get' || $action === 'sched_put') {
+            if (!can('ads.spend')) $say(false, t('تعديل مواعيد الظهور يتطلب صلاحية إدارة الإنفاق الإعلاني.'));
+            elseif (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            elseif ($k['p'] !== 'google') $say(false, t('لا تتيح هذه المنصة تعديل مواعيد الظهور من هنا.'));
+            elseif ($action === 'sched_get') { session_write_close(); $say(true, '', ['sched' => add_sched_get($z, $cid)]); }
+            else { session_write_close(); $sw = add_sched_put($z, $cid, is_string($_POST['sched'] ?? null) ? $_POST['sched'] : ''); log_activity('ads.campaign_schedule', ($k['n'] ?: $cid) . ' (' . $cid . '): ' . $sw); $say(true, t('حُفظت مواعيد الظهور.')); }
         } elseif ($action === 'tree') { // قراءة فقط: هيكل الحملة لقائمة الحملات
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             else { session_write_close(); [$tf, $tt] = ads_date_range($range); $dt = is_string($_POST['detail'] ?? null) && preg_match('~^/?(index\.php)?\?p=ad_campaign&~', $_POST['detail']) ? $_POST['detail'] : $back;
@@ -269,6 +282,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
     <script src="assets/ui-ad_campaign.js?v=<?= asset_v('assets/ui-ad_campaign.js') ?>"></script>
     <script>window.ADM = <?= json_encode(['reuse' => can('ads.spend') && ab_platform_of($platform) !== '', 'comments' => adm_comments_ok($platform), 'T' => ['reuse' => t('حملة جديدة من هذا الإعلان'), 'making' => t('تُجهَّز المسودة…'), 'comments' => t('تعليقات الإعلان'), 'load' => t('تُحمّل التعليقات…'), 'none' => $platform === 'tiktok' ? t('لا توجد تعليقات في آخر 30 يومًا.') : t('لا توجد تعليقات على هذا الإعلان.'), 'more' => t('تعليقات أكثر'), 'err' => t('تعذّر التحميل. حاول مرة أخرى.'), 'anon' => t('مستخدم'), 'own' => t('صاحب الإعلان'), 'likes' => t('الإعجابات: %s'), 'media' => t('تعليق بلا نص'), 'open' => t('فتح على المنصة')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <?= add_js($platform, $cid) ?>
     <script src="assets/ad-more.js?v=<?= asset_v('assets/ad-more.js') ?>"></script>
     <script src="assets/ad-breakdown.js?v=<?= asset_v('assets/ad-breakdown.js') ?>"></script>
     <script src="assets/ad-team.js?v=<?= asset_v('assets/ad-team.js') ?>"></script>

@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') !== 'new')
 }
 
 // ---- الذكاء الاصطناعي: بناء الحملة، جمهور مجموعة، نسخ إعلان، مراجعة الهيكل
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['ai_build', 'ai_plan', 'ai_ads', 'ai_audience', 'ai_copy', 'ai_review'], true)) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['ai_build', 'ai_plan', 'ai_ads', 'ai_audience', 'ai_copy', 'ai_review', 'ai_tr'], true)) {
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use')) { echo json_encode(['ok' => false, 'error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE); exit; }
     if (!ai_connection()) { echo json_encode(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا من التكاملات.'), 'connect' => url('connectors')], JSON_UNESCAPED_UNICODE); exit; }
@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     if (!$b) { echo json_encode(['ok' => false, 'error' => t('المشروع مش موجود')]); exit; }
     $act = $_POST['action'] === 'ai_build' ? 'ai_plan' : $_POST['action']; $d = $b['data']; $p = (string)$d['platform']; $C = ab_caps($p);
     $in = json_decode((string)($_POST['input'] ?? '{}'), true) ?: [];
+    $trA = $act === 'ai_tr' ? ($d['adSets'][(int)($in['set'] ?? 0) - 1]['ads'][(int)($in['ad'] ?? 0) - 1] ?? null) : null; if ($act === 'ai_tr') { if (!$trA || trim($trA['headline'] . $trA['body']) === '') $abJ(['ok' => false, 'error' => t('اكتب نص الإعلان أولًا.')]); $in['lang'] = ($in['lang'] ?? '') === 'en' ? 'en' : 'ar'; }
     $clip = function ($v, $n = 400) { return mb_substr(is_scalar($v) ? trim((string)$v) : json_encode($v, JSON_UNESCAPED_UNICODE), 0, $n); };
     $capTxt = 'المنصة: ' . ab_platform_label($p) . '. الأهداف المسموحة: ' . implode(', ', ($d['campaign']['goal'] ?? '') === 'catalog_sales' ? ['catalog_sales'] : array_diff($C['goals'], ['catalog_sales'])) . '. أزرار الإجراء المسموحة: ' . implode(', ', array_slice($C['ctas'], 0, 30))
         . '. أقصى طول للعنوان: ' . $C['maxHeadline'] . ($C['maxBody'] ? '. أقصى طول للنص: ' . $C['maxBody'] : '') . '. ميزانية على مستوى الحملة متاحة: ' . ($C['cbo'] ? 'نعم' : 'لا')
@@ -63,6 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             . 'السن يناسب الشريحة ولا يضيق بلا سبب. احترم أماكن المجموعة الحالية إن وُجدت. ولا تذكر في why أن عنصرًا موجود في المنصة أو أرقام وصول. اكتب name وwhy بلغة الواجهة: ' . (lang() === 'ar' ? 'العربية الفصحى' : 'English') . '. '
             . 'الشكل: {"name":"اسم قصير للجمهور","why":"سطران","targeting":{"countries":["ISO2"],"ageMin":18,"ageMax":65,"gender":"all|male|female"' . $tgShape . '}}', 900],
         'ai_copy' => ['أنت كاتب إعلانات ممولة وخبير علم نفس البيع. اكتب 3 نسخ مختلفة الزاوية لهذا الإعلان تناسب جمهور مجموعته. الشكل: {"variants":[{"angle":"","headline":"","body":"","headlines":["بديلان"],"bodies":["بديل"],"cta":""}]}', 1400],
+        'ai_tr' => ['أنت كاتب إعلانات ثنائي اللغة. أعد كتابة الإعلان الأصلي باللغة المطلوبة كما يكتبه كاتب محلي، لا ترجمة حرفية. احتفظ بالعرض نفسه والأرقام وأسماء العلامات والمنتجات والروابط كما هي، ولا تضف وعدًا أو معلومة غير موجودة. اكتب نسختين: الأولى قريبة من الأصل، والثانية أقصر. الشكل: {"variants":[{"angle":"وصف قصير للنسخة","headline":"","body":"","headlines":[],"bodies":[]}]}', 1400],
         'ai_review' => ['أنت ميديا باير كبير تراجع حملة قبل إطلاقها لعميل. انتقدها بصراحة: تداخل الجماهير، ميزانية غير كافية لعدد المجموعات (القاعدة: كل مجموعة تحتاج ميزانية تكفي 50 نتيجة في الأسبوع تقريبًا لتخرج من مرحلة التعلم)، جماهير ضيقة أو واسعة جدًا، تشابه الإعلانات داخل المجموعة، ضعف الهوك في أول سطر، زر إجراء لا يناسب الهدف، الهدف لا يناسب الغاية. '
             . 'الشكل: {"score":رقم من 100,"verdict":"سطر","findings":[{"level":"high|medium|low","where":"campaign|set:رقم|ad:رقم المجموعة.رقم الإعلان","msg":"المشكلة بالأرقام","fix":"التصحيح المقترح"}]}. رتب حسب الخطورة، ولا تتجاوز 10 ملاحظات.', 1500],
     ];
@@ -81,9 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $user = "طلب المستخدم: " . $clip($in['brief'] ?? '', 1200) . (!empty($in['nSets']) ? "\nعدد المجموعات المطلوب: " . max(3, min(5, (int)$in['nSets'])) : '') . (!empty($in['nAds']) ? "\nعدد الإعلانات في كل مجموعة: " . max(3, min(7, (int)$in['nAds'])) : '') . (!empty($in['markets']) ? "\nالأسواق/الأماكن المطلوبة: " . $clip($in['markets'], 200) : '') . "\nالمنتج/الخدمة: " . $clip($in['product'] ?? '', 300) . "\nالميزانية اليومية المتاحة: " . $clip($in['budget'] ?? '', 30) . ' ' . $d['currency']
         . ($act === 'ai_ads' ? "\nالاستراتيجية: " . $clip($in['strategy'] ?? '', 1500) . "\nالمجموعة المطلوب كتابة إعلاناتها: " . $clip($in['setPlan'] ?? '', 2500) . (($vdna = ab_brand_visual()) !== '' ? "\nهوية الشركة البصرية (استخدم ألوانها وأسلوبها في حقل prompt): " . $vdna : '') : '')
         . (in_array($act, ['ai_plan', 'ai_audience'], true) && ($icp = ab_icp_targeting()) && !empty($icp['ok']) ? "\nعملاء الشركة الفعليون من الـ CRM (استند إليهم في الاستهداف): المسميات: " . $clip($icp['titles'] ?? '', 300) . ' | المجال: ' . $clip($icp['industry'] ?? '', 200) . ' | الدول: ' . implode(',', (array)($icp['countries'] ?? [])) . ' | أحجام الشركات: ' . implode(',', (array)($icp['companySizes'] ?? [])) : '')
+        . ($trA ? "\nالإعلان الأصلي: " . json_encode(array_intersect_key($trA, array_flip(['headline', 'body', 'headlines', 'bodies'])), JSON_UNESCAPED_UNICODE) : '')
         . "\nالمجموعة المقصودة: " . $clip($in['set'] ?? '', 10) . "\nالإعلان المقصود: " . $clip($in['ad'] ?? '', 10) . "\nالحملة الحالية: " . json_encode($sum, JSON_UNESCAPED_UNICODE);
     // المستخدم ينتظر أمام النافذة: نموذج بديل إن تأخر الأول
-    if (in_array($act, ['ai_audience', 'ai_copy', 'ai_review'], true)) { $GLOBALS['ai_race'] = 3; $GLOBALS['ai_race_t'] = 75; $GLOBALS['ai_race_gap'] = 10.0; $GLOBALS['ai_race_ok'] = function ($t) { return ab_json((string)$t) !== null; }; }
+    if (in_array($act, ['ai_audience', 'ai_copy', 'ai_review', 'ai_tr'], true)) { $GLOBALS['ai_race'] = 3; $GLOBALS['ai_race_t'] = 75; $GLOBALS['ai_race_gap'] = 10.0; $GLOBALS['ai_race_ok'] = function ($t) { return ab_json((string)$t) !== null; }; }
     try {
         $msgs = [['role' => 'system', 'content' => $sys . ' ' . $capTxt . $rules], ['role' => 'user', 'content' => $user]];
         // بناء الحملة طويل: نعرض ما يُكتب أولًا بأول بدل شاشة انتظار صامتة
@@ -404,6 +407,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'new')
             $data['adSets'][] = $s1; }
         $mNote = t('أنشأنا مجموعة إعلانية لكل جمهور. جهّز الإعلان في الأولى، ثم انسخه إلى الباقي بزر «استخدمه في كل المجموعات».');
     }
+    if (empty($_POST['aud']) && empty($_POST['auds']) && is_string($_POST['tpl'] ?? null) && isset(abp_templates()[$_POST['tpl']])) { $data = abp_apply($data, $_POST['tpl']); $mNote = t('أضفنا نصوص القالب. أكمل ما بين القوسين [ ] بمعلومات شركتك قبل الإطلاق.'); }
     $nid = ab_create($wid, $data, $data['campaign']['name']);
     $aNote = trim(($mNote ?? '') . ' ' . (!empty($aCo) ? t('حددنا أصحاب القرار في شركات القائمة: مدير إدارة فأعلى. غيّر المستويات من خطوة الجمهور إن أردت.') : '')); if ($aNote !== '') flash('info', $aNote);
     redirect(url('ad_builder', array_filter(['id' => $nid, 'ai' => !empty($_POST['ai']) ? 1 : null])));
@@ -418,6 +422,7 @@ if ($z && (!$id || can('ads.spend'))) {
 }
 $build = $id ? ab_get($wid, $id) : null;
 if ($id && (!$build || !ab_allowed($build))) { flash('error', t('المشروع مش موجود')); redirect(url('ad_builder')); }
+if ($build && !empty($_GET['brief'])) { abp_brief($build); return; } // موجز للطباعة والاعتماد
 $list = $id ? [] : ab_list($wid);
 
 $abLink = $build && $targets ? ab_relink($wid, $build, $targets) : '';
@@ -452,6 +457,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
             <?php endforeach; ?></div></div>
           <div data-wz-step="3"><b class="flex items-center gap-2 text-sm text-ink-900 mb-2"><span class="ab-n">3</span><?= e(t('اسم الحملة')) ?></b>
             <div class="flex flex-wrap items-center gap-3"><input name="name" class="input !mt-0 flex-1 min-w-[240px]" maxlength="200" placeholder="<?= e(t('مثلاً: عرض نوفمبر')) ?>" aria-label="<?= e(t('اسم الحملة')) ?>">
+              <select name="tpl" class="input !mt-0 !w-auto min-w-[200px]" aria-label="<?= e(t('قالب حسب النشاط')) ?>"><option value=""><?= e(t('بلا قالب')) ?></option><?php foreach (abp_templates() as $k => $tp): ?><option value="<?= e($k) ?>"><?= e(t('قالب: %s', $tp[0])) ?></option><?php endforeach; ?></select>
               <label class="ab-aitg"><input type="checkbox" name="ai" value="1"><span class="ab-aitg-ic"><?= ui_icon('spark', 'w-5 h-5') ?><i></i><i></i><i></i></span><span class="ab-aitg-tx"><b><?= e(t('ابنيها بالذكاء الاصطناعي من ملف الشركة')) ?></b><small><?= e(t('جمهور ونصوص وإعلانات جاهزة في دقيقة')) ?></small></span><span class="ab-aitg-sw"><i></i></span></label>
               <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?> <?= is_rtl() ? '←' : '→' ?></button></div></div>
         </form>
@@ -578,7 +584,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     <script>window.AB = <?= json_encode(['mt' => ['partial' => t('توقفت في المنتصف: ستُستكمل'), 'badBudget' => t('ميزانية إحدى النسخ لم تُحفظ. صحّحها أولًا.'), 'pick' => t('اختار حساب واحد على الأقل.'), 'cur' => t('العملة %s: راجع الميزانية'), 'stripped' => t('اتشال الجمهور المخصص/النموذج'), 'ready' => t('جاهزة'), 'open' => t('افتح'), 'confirm' => t('أوافق على إنشاء %s حملات متوقفة على حساباتها، بميزانيات: %s'), 'unknown' => t('لم يصل الرد: راجع الحملات قبل الإعادة'), 'net' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'noBudget' => t('اكتب ميزانية كل نسخة أولًا.'), 'launchAll' => t('أطلق الكل'), 'launching' => t('بيتطلق…'), 'launched' => t('اتطلقت'), 'failed' => t('فشل الإطلاق'), 'done' => t('خلصت كلها ✓'), 'doneErr' => t('خلصت، و%s فشلت: افتحها وصلّحها'), 'budget' => t('الميزانية'), 'saved' => t('اتحفظت'), 'skipped' => t('فيه نسخة بالفعل على: %s'), 'existing' => t('النسخ الموجودة'), 'launchedAlready' => t('اتطلقت قبل كده')], 
         'id' => (int)$build['id'], 'state' => $build['state'], 'progress' => $build['progress'], 'data' => $d, 'rev' => $build['rev'], 'now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'),
         'seasons' => ab_seasons(), 'caps' => ab_caps($d['platform']), 'plan' => ab_plan($d), 'campUrl' => url('ad_campaign', ['id' => '__ID__'] + ($d['platform'] === 'meta' ? [] : ['pf' => $d['platform'] === 'x' ? 'twitter' : $d['platform']])), 'campaignsUrl' => url('ad_builder', ['refresh' => 1]), 'platformLabel' => ab_platform_label($d['platform']),
-        'csrf' => csrf_token(), 'url' => url('ad_builder'), 'listUrl' => url('ad_builder'),
+        'brief' => url('ad_builder', ['id' => (int)$build['id'], 'brief' => 1]), 'csrf' => csrf_token(), 'url' => url('ad_builder'), 'listUrl' => url('ad_builder'),
         'logoUrl' => ($abLg = function_exists('kb_logo') ? kb_logo((int)ws('id')) : null) ? url('media', ['file' => $abLg['id']]) : '', 'logoOpts' => ab_logo_opts($d),
         'imgProvider' => function_exists('img_provider') ? img_provider() : '',
         'geoUrl' => url('ad_create', ['ajax' => 1, 'pf' => (string)$d['platform']]), 'site' => ab_site(), 'lost' => $abLink === 'lost' && !ab_started($build), 'map' => ['js' => 'assets/leaflet/leaflet.js?v=' . asset_v('assets/leaflet/leaflet.js'), 'css' => 'assets/leaflet/leaflet.css?v=' . asset_v('assets/leaflet/leaflet.css'), 'geo' => 'assets/leaflet/countries.json?v=' . asset_v('assets/leaflet/countries.json'),
