@@ -74,7 +74,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   function png(label) {
     var h = document.createElement('div'); h.style.cssText = 'position:fixed;left:-9999px;top:0;width:1200px;height:600px'; document.body.appendChild(h);
     try {
-      var c = echarts.init(h, null, { renderer: 'canvas' }), o = ec.getOption(), nm = ((document.querySelector('h1') || {}).textContent || '').trim(); o.animation = false; o.tooltip = undefined; o.series[0].showSymbol = false;
+      var c = echarts.init(h, null, { renderer: 'canvas' }), o = ec.getOption(), nm = (($('acp-name') || document.querySelector('h1') || {}).textContent || '').trim(); o.animation = false; o.tooltip = undefined; o.series[0].showSymbol = D.length < 20;
       o.title = [{ text: nm.length > 70 ? nm.slice(0, 70) + '…' : nm, subtext: label, left: 'center', top: 12, textStyle: { color: dark() ? '#F2F5F3' : '#081510', fontSize: 20 }, subtextStyle: { color: dark() ? '#8C9992' : '#5C6862', fontSize: 14 } }]; o.grid = [{ left: 30, right: 30, top: 90, bottom: 30, containLabel: true }];
       c.setOption(o); var a = document.createElement('a'); a.href = c.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: dark() ? '#081510' : '#ffffff' }); a.download = 'chart-' + metric + '.png'; document.body.appendChild(a); a.click(); a.remove(); c.dispose();
     } finally { h.remove(); }

@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $utm = []; $q = []; parse_str((string)parse_url($page, PHP_URL_QUERY), $q);
     foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $u) { $v = pub_str($in, $u, 60) ?: pub_str($q, $u, 60) ?: pub_str($_GET, $u, 60); if ($v !== '') $utm[] = $u . '=' . $v; }
-    $adc = adi_camp(pub_str($in, 'utm_id', 60) ?: pub_str($q, 'utm_id', 60) ?: pub_str($_GET, 'utm_id', 60)); // رقم حملة Meta من رابط الإعلان
+    $adc = adi_known((int)$wid, adi_camp(pub_str($in, 'utm_id', 60) ?: pub_str($q, 'utm_id', 60) ?: pub_str($_GET, 'utm_id', 60))); // رقم حملة Meta من رابط الإعلان
     if (strpos($page, 'p=lead_form') !== false || preg_match('~^[^?#]*/lead_form(\?|$)~', $page)) $page = ''; // النموذج فُتح لوحده: لا نسجّل رابطه لأن فيه الرمز
     // الإجابات: نتحقق من كلها أولًا، ولا نحفظ أي ملف قبل قبول الطلب كله
     $ans = []; $files = []; $fv = []; $pick1 = [];
@@ -132,8 +132,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($F) frm_db(); // قبل المعاملة
         $err1 = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, $stored) {
             if ($F && !$stored) { // إعادة إرسال الرد نفسه بعد انقطاع الشبكة: لا نسجله مرتين
-                $dq = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ? AND created_at > ? ORDER BY id DESC LIMIT 5'); $dq->execute([$wid, (string)$F['id'], date('Y-m-d H:i:s', time() - 120)]);
-                if (($np0 = $phone . $email) !== '') foreach ($dq->fetchAll(PDO::FETCH_COLUMN) as $a0) if ($a0 === json_encode($resp + ['_k' => $keys], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) return '';
+                $dq = db()->prepare('SELECT r.answers, r.lead_id, l.phone, l.email FROM frm_responses r LEFT JOIN crm_leads l ON l.id = r.lead_id AND l.workspace_id = r.workspace_id WHERE r.workspace_id = ? AND r.form_id = ? AND r.created_at > ? ORDER BY r.id DESC LIMIT 5'); $dq->execute([$wid, (string)$F['id'], date('Y-m-d H:i:s', time() - 120)]);
+                $np0 = $phone !== '' ? crm_norm_phone($phone) : '';
+                if ($phone . $email !== '') foreach ($dq->fetchAll(PDO::FETCH_ASSOC) as $a0) {
+                    if ($a0['answers'] !== json_encode($resp + ['_k' => $keys], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) continue;
+                    // شخصان قد يختاران الإجابات نفسها: الرد مكرر فقط إن كان من الرقم أو البريد نفسه
+                    if (!$a0['lead_id'] || ($np0 !== '' && crm_norm_phone((string)$a0['phone']) === $np0) || ($email !== '' && mb_strtolower((string)$a0['email']) === $email)) return '';
+                }
             }
             $nLid = 0; $save = function (int $bid = 0, string $start = '') use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, &$nLid) {
                 $lid = 0;
