@@ -314,7 +314,7 @@
   function hx(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length; }
   function full() { return own() || pics().length || ED.querySelector('table') || SU.value.trim() && !cur.re || ['to', 'cc', 'bcc'].some(function (k) { return ch[k].length || chips(k).querySelector('input').value.trim(); }); }
   function drop() { clearTimeout(svT); try { localStorage.removeItem(dk()); } catch (x) {} SV.textContent = ''; }
-  function save() { clearTimeout(svT); if (!K.open || window.noDraft) return; try { if (!full()) return drop(); localStorage.setItem(dk(), JSON.stringify({ t: Date.now(), c: ch, s: SU.value, h: noimg(ED), b: cb, d: ED.dir, i: $q('[data-imp]').value })); SV.textContent = T.saved; } catch (x) {} }
+  function save(f) { clearTimeout(svT); if ((!K.open && f !== 1) || window.noDraft) return; try { if (!full()) return drop(); localStorage.setItem(dk(), JSON.stringify({ t: Date.now(), c: ch, s: SU.value, h: noimg(ED), b: cb, d: ED.dir, i: $q('[data-imp]').value })); SV.textContent = T.saved; } catch (x) {} }
   function keep() { SV.textContent = ''; clearTimeout(svT); svT = setTimeout(save, 700); }
   try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) { var v = JSON.parse(localStorage.getItem(k) || '{}'); if (!v.t || Date.now() - v.t > 6048e5) localStorage.removeItem(k); } }); } catch (x) {}
   // وسوم المسودة المحفوظة تُنظَّف قبل وضعها في الصفحة
@@ -362,7 +362,7 @@
     if (!sep) { var v = list[0] || {}; return push(build(at, fill(ED.innerHTML, v, true), fill(SU.value, v))).then(function (j) { if (j.ok) return end(); busy = false; N.textContent = ''; if (j.maybe) nonce = rnd(); /* حُذّر المستخدم: ضغطه من جديد إرسال مقصود */ back(j.error || T.err); }); }
     (function next() {
       if (n >= list.length) return end(); var v = list[n]; N.textContent = T.sending + ' ' + (n + 1) + ' / ' + list.length;
-      push(build(at, fill(ED.innerHTML, v, true), fill(SU.value, v), v.e)).then(function (j) { if (j.ok) { n++; ch.to = ch.to.filter(function (x) { return x !== v.e; }); draw('to'); return next(); } busy = false; N.textContent = ''; save(); back(T.fx.part.replace('%1$s', n).replace('%2$s', list.length).replace('%3$s', function () { return j.error || T.err; })); });
+      push(build(at, fill(ED.innerHTML, v, true), fill(SU.value, v), v.e)).then(function (j) { if (j.ok) { n++; ch.to = ch.to.filter(function (x) { return x !== v.e; }); draw('to'); save(1); /* لا يبقى في المسودة من وصلته */ return next(); } busy = false; N.textContent = ''; save(1); back(T.fx.part.replace('%1$s', n).replace('%2$s', list.length).replace('%3$s', function () { return j.error || T.err; })); });
     })();
   }
   // ---- القوالب والخانات
@@ -397,7 +397,7 @@
   function ready() { // المستلمون بقيم خاناتهم، أو خطأ يمنع الإرسال
     var rp = cur.re && !cur.fwd, sep = !cur.re && $q('[data-sep]').checked, to = rp ? (cur.all ? [] : cur.who.slice(0, 1)) : ch.to.slice(), raw = ED.innerHTML + ' ' + (cur.re ? '' : SU.value), per = /\{\{(name|company)\}\}/.test(raw);
     if (sep && (ch.cc.length || ch.bcc.length)) return Promise.reject(new Error(T.fx.only)); if (sep && to.length > 20) return Promise.reject(new Error(T.fx.max)); if (per && !sep && to.length !== 1) return Promise.reject(new Error(T.fx.many));
-    return Promise.all((sep ? to : to.slice(0, 1)).map(function (a) { return info(a).then(function (i) { return { e: a, n: i.n, c: i.c, sep: sep }; }); })).then(function (l) { l.forEach(function (v) { var m = /\{\{(\w+)\}\}/.exec(fill(raw, v).replace(TKR, function (x) { return x; })); if (m && T.fx[m[1]] && hit(TKR, m[0])) throw new Error(T.fx.no.replace('%1$s', '«' + T.fx[m[1]] + '»').replace('%2$s', function () { return v.e; })); }); return l; });
+    return Promise.all((sep ? to : to.slice(0, 1)).map(function (a) { return info(a).then(function (i) { return { e: a, n: i.n, c: i.c, sep: sep }; }); })).then(function (l) { l.forEach(function (v) { var x = document.createElement('div'); x.innerHTML = safe(fill(ED.innerHTML, v, true)); var m = /\{\{\s*([\p{L}\p{N}_ -]{1,40}?)\s*\}\}/u.exec(x.textContent + ' ' + (cur.re ? '' : fill(SU.value, v))); if (m) throw new Error(T.fx.no.replace('%1$s', function () { return '«' + ({ name: T.fx.name, company: T.fx.company, me: T.fx.me, mycompany: T.fx.mycompany }[m[1]] || m[1]) + '»'; }).replace('%2$s', function () { return v.e; })); }); return l; });
   }
   function warns(l) {
     var o = [], t = own(), g = /^\s*(?:dear|hi|hello|مرحبًا|مرحبا|أهلًا|أهلا|عزيزي|عزيزتي|السيد|السيدة|الأستاذ|الأستاذة)\s+(?:mr\.?|mrs\.?|ms\.?|dr\.?|eng\.?|أ\.|د\.|م\.)?\s*([\p{L}'-]{3,})/iu.exec(t), mine = dom(mail0()), who = cur.re && !cur.fwd ? (cur.all ? cur.who : cur.who.slice(0, 1)) : ch.to.concat(ch.cc, ch.bcc);

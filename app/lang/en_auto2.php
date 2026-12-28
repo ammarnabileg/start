@@ -9251,4 +9251,5 @@ Here is your quote: %s
     'لم يسمح المتصفح باستخدام الميكروفون. فعّله من إعدادات الموقع في المتصفح.' => 'The browser blocked the microphone. Allow it in the browser\'s site settings.',
     'توقف الإملاء. حاول مرة أخرى.' => 'Dictation stopped. Try again.',
     'حُفظ القالب بلا الصور، لأن القوالب لا تحفظ الصور.' => 'Template saved without the images, because templates can\'t store images.',
+    'إنهاء الإملاء' => 'Stop dictation',
 ];
