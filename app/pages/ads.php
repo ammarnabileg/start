@@ -5,15 +5,15 @@ if (($_GET['p'] ?? '') === 'ads' && $_SERVER['REQUEST_METHOD'] !== 'POST' && emp
 $err = null;
 $z = zernio_or_null($err);
 
-$platform = (string)($_GET['pf'] ?? '');
+$platform = is_string($_GET['pf'] ?? null) ? $_GET['pf'] : '';
 if ($platform !== '' && !in_array($platform, ads_campaign_platforms(), true)) $platform = '';
 $accRaw = $_GET['acc'] ?? '';
 $accList = array_values(array_unique(array_filter(array_map('trim', is_array($accRaw) ? array_map('strval', $accRaw) : explode(',', (string)$accRaw)), 'strlen')));
 $adAcc = implode(',', $accList);
 $accOne = count($accList) === 1 ? $accList[0] : '';
-$status = (string)($_GET['st'] ?? '');
+$status = is_string($_GET['st'] ?? null) ? $_GET['st'] : '';
 if ($status !== '' && !in_array($status, ['active', 'paused', 'pending_review', 'rejected', 'completed', 'error'], true)) $status = '';
-$range = (string)($_GET['r'] ?? '30');
+$range = is_string($_GET['r'] ?? null) ? $_GET['r'] : '30';
 if (!ads_range_ok($range)) $range = '30';
 $cmp = is_string($_GET['c'] ?? null) && ads_custom_range($_GET['c']) ? $_GET['c'] : ''; // فترة المقارنة التي اختارها العضو
 $pg = max(1, (int)($_GET['pg'] ?? 1));
@@ -223,6 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect($back);
 }
 
+if (($_GET['syncs'] ?? '') === '1') { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); $o = []; try { if ($z) foreach (adw_syncs($z) as $k => $v) $o[$k] = $v ? t('آخر وصول للأرقام: %s', fmt_date('@' . $v, 'j/n H:i')) : t('لا توجد إعلانات في هذا الحساب'); } catch (ZernioException $e) {} echo json_encode((object)$o, JSON_UNESCAPED_UNICODE); exit; } // حالة الربط: وقت آخر مزامنة
 $connections = [];
 $adAccounts = [];   // [ ['conn'=>..., 'accounts'=>[...], 'error'=>?] ]
 $campaigns = [];
@@ -320,12 +321,14 @@ $advRows = array_map(function ($c) use ($prev) { $m = $c['metrics']; $b = $c['ca
     return ['id' => $id, 'name' => (string)($c['campaignName'] ?? $id), 'platform' => (string)($c['platform'] ?? ''), 'status' => (string)($c['status'] ?? ''), 'currency' => (string)($c['currency'] ?? ''), 'budget' => $ba > 0 ? $ba : '', 'budget_type' => $ba > 0 ? $bt : '', 'spend' => round((float)($m['spend'] ?? 0), 2), 'impressions' => (int)($m['impressions'] ?? 0), 'clicks' => (int)($m['clicks'] ?? 0),
         'ctr' => round((float)$m['ctr'], 2), 'cpc' => round((float)$m['cpc'], 2), 'results' => ads_results($m), 'prev_spend' => $pm ? round((float)($pm['spend'] ?? 0), 2) : '', 'prev_results' => $pm ? ads_results($pm) : '', 'can_edit_budget' => !empty($c['campaignBudget']) && $ba > 0 && ads_budget_types((string)($c['platform'] ?? ''), $bt) ? 1 : 0]; }, array_slice($byS, 0, 40));
 $advTot = ['campaigns=' . count($list) . ($more ? ' (partial)' : '')]; foreach ($totals as $cu => $x) $advTot[] = 'currency=' . $cu . ' | spend=' . round($x['spend'], 2) . ($prevOk && !$prevMore ? ' | prev_spend=' . round($x['prev'], 2) : '') . ' | impressions=' . $x['impressions'] . ' | clicks=' . $x['clicks'] . ' | conversions=' . $x['conversions'] . ' | engagement=' . $x['engagement'];
+$since = $z && !$apiError ? adw_since($all) : null;
+$bad = 0; $alw0 = $adAccounts && $z ? ads_allowed_ids($z) : null; $hRows = $adAccounts; foreach ($hRows as &$hr) { $hr['accounts'] = array_values(array_filter((array)$hr['accounts'], function ($a) use ($alw0) { return $alw0 === null || in_array((string)($a['id'] ?? ''), $alw0, true); })); if ($hr['error']) $bad++; foreach ($hr['accounts'] as $a) if (adw_state($a)[0]) $bad++; } unset($hr);
 $usableCount = 0;
 foreach ($adAccounts as $row) {
     foreach ($row['accounts'] as $a) if (ads_account_usable($a)) $usableCount++;
 }
 
-render(t('الحملات الإعلانية'), 'ads', function () use ($tag, $tagL, $mine, $mineN, $z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot, $dataAt, $pins, $back) {
+render(t('الحملات الإعلانية'), 'ads', function () use ($since, $bad, $hRows, $href, $tag, $tagL, $mine, $mineN, $z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot, $dataAt, $pins, $back) {
     if (!$z) { no_api_box(); return; }
     $q = function (array $over = []) use ($platform, $adAcc, $status, $range, $cmp, $sq, $sort, $asc, $mine, $tag) {
         return url('ad_builder', array_filter($over + ['mine' => $mine ? 1 : null, 'tag' => $tag, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'q' => $sq, 'sort' => $sort, 'dir' => $asc && $sort !== '' ? 'asc' : null], function ($v) { return $v !== '' && $v !== null; }));
@@ -399,10 +402,13 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($tag, $ta
           </div></details><?php endif; ?>
           <span class="text-xs text-ink-500 ms-auto"><?= e(ads_period_text($from, $to)) ?></span>
           <span class="text-xs text-ink-500 inline-flex items-center gap-1" id="ads-upd" data-at="<?= (int)$dataAt ?>"><span><?= e(t('آخر تحديث: %s', fmt_date('@' . (int)$dataAt, 'H:i'))) ?></span><a href="<?= e($q(['refresh' => 1, 'pg' => $pg > 1 ? $pg : null])) ?>" class="inline-grid place-items-center w-8 h-8 rounded-lg hover:bg-ink-100" title="<?= e(t('تحديث الأرقام الآن')) ?>" aria-label="<?= e(t('تحديث الأرقام الآن')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></a></span>
+          <?php if ($hRows): ?><button type="button" class="tb h-9 px-3 text-xs inline-flex items-center gap-1.5" id="adw-o" data-u="<?= e(url('ad_builder', ['syncs' => 1])) ?>" data-err="<?= e(t('لم نعرف وقت آخر وصول')) ?>"><?= ui_icon($bad ? 'alert' : 'plug', 'w-4 h-4' . ($bad ? ' text-amber-700' : '')) ?><?= e(t('حالة الربط')) ?><?php if ($bad): ?> <b class="tabular-nums"><?= (int)$bad ?></b><?php endif; ?></button><?php endif; ?>
           <button type="button" id="ads-help" class="tb !hidden lg:!inline-flex w-9 h-9 justify-center text-sm font-semibold text-ink-500" aria-label="<?= e(t('اختصارات لوحة المفاتيح')) ?>" title="<?= e(t('اختصارات لوحة المفاتيح')) ?> (?)">?</button>
         </div>
       </div>
 
+      <?php if ($hRows) adw_dialog($hRows, $q); ?>
+      <?= adw_since_html($since, $href) ?>
       <!-- أرقام الفترة لكل الحملات المطابقة للحساب والمنصة، ثم التصفية بالحالة -->
       <?php if ($all):
         $byCur = $totals; uasort($byCur, function ($x, $y) { return $y['spend'] <=> $x['spend']; });

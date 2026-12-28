@@ -129,3 +129,13 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
           return '<div class="adx-crow"><span class="adx-cbar"><i style="--w:' + (v / mx * 100) + '%;background:' + COL[i] + '"></i></span><b dir="ltr">' + (k[0] === 'ctr' ? num(v, 2) + '%' : k[3] ? money(v, mixed ? '' : x.r.dataset.cur) : num(v)) + '</b>' + (i === best ? '<em>★ ' + esc(T.winner) + '</em>' : '<em></em>') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
     pop.showModal(); requestAnimationFrame(function () { pop.querySelectorAll('.adx-cbar i').forEach(function (i) { i.classList.add('go'); }); }); };
 })();
+
+/* حالة ربط الحسابات: وقت آخر وصول للأرقام يُجلب عند فتح النافذة فقط */
+(function () {
+  var b = document.getElementById('adw-o'), d = document.getElementById('adw'), done = false; if (!b || !d) return;
+  b.addEventListener('click', function () {
+    d.showModal(); if (done) return; done = true; var S = d.querySelectorAll('[data-adw]'); S.forEach(function (s) { s.textContent = '…'; });
+    fetch(b.dataset.u, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).catch(function () { done = false; return {}; }).then(function (j) { S.forEach(function (s) { s.textContent = j[s.dataset.adw] || b.dataset.err; }); });
+  });
+  var down = null; d.addEventListener('mousedown', function (e) { down = e.target; }); d.addEventListener('click', function (e) { if (e.target === d && down === d) d.close(); });
+})();

@@ -307,8 +307,10 @@ function ads_account_usable(array $a): bool
         return (bool)$a['selectable'];
     }
     if (isset($a['accountStatus'])) {
-        return (int)$a['accountStatus'] === 1;
+        $s = $a['accountStatus']; if (is_numeric($s)) return in_array((int)$s, [1, 3, 9], true); // 3 رصيد غير مسدد و9 مهلة: ما زال يعمل
+        return !is_string($s) || !preg_match('/DISABLE|SUSPEND|CANCEL|CLOSE|REJECT|DENY|LIMIT|FROZEN|PUNISH|PENDING|UNDER_REVIEW|WAIT|INACTIVE|DELETED|FAIL|UNAUDITED/i', $s); // Google وTikTok ترسلان كلمة مثل ENABLED لا رقمًا
     }
+    if (isset($a['approvalStatus'])) return is_string($a['approvalStatus']) && in_array(strtoupper($a['approvalStatus']), ['ACCEPTED', 'APPROVED'], true); // قيمة لا نعرفها = غير صالح
     if (isset($a['status'])) {
         return strtoupper((string)$a['status']) === 'ACTIVE';
     }
