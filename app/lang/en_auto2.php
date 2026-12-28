@@ -8493,4 +8493,12 @@ return [
     "الميزانية على مستوى الحملة" => "Budget set at campaign level",
     "لا توجد إعلانات في هذه المجموعة." => "This ad set has no ads.",
     "عرض كل الإعلانات (%s)" => "Show all ads (%s)",
+    'الروابط المختصرة مفعّلة الآن في كل الصفحات.' => 'Short links are now on for every page.',
+    'عادت الروابط إلى الشكل الأصلي. الروابط المختصرة التي شاركتها تبقى تعمل.' => 'Links are back to the original format. Short links you already shared keep working.',
+    'شكل الروابط' => 'Link format',
+    'يظهر في شريط العنوان وفي كل الروابط التي ينسخها المستخدمون.' => 'Shown in the address bar and in every link users copy.',
+    'إزالة %s من الروابط' => 'Remove %s from links',
+    'الروابط القديمة تبقى تعمل، ولا تتغير عناوين الربط مع الخدمات الخارجية.' => 'Old links keep working, and addresses used by external services do not change.',
+    'خادمك لا يقبل الروابط المختصرة، فلم يُفعَّل الخيار. فعّل mod_rewrite وملف .htaccess ثم أعد المحاولة.' => 'Your server does not accept short links, so the option stayed off. Enable mod_rewrite and .htaccess, then try again.',
+    'الروابط' => 'Links',
 ];

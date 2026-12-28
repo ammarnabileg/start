@@ -18,7 +18,7 @@
       '<div class="msg-grid">' + cats.map(function (c) { var l = live.filter(c[4]); return '<button type="button" class="msg-k' + (l.length ? '' : ' zero') + '" style="--c:' + c[3] + '" data-go="' + esc(l[0] ? href(l[0]) : '') + '"' + (l.length ? '' : ' disabled') + '><span>' + ic(c[2], 'w-4 h-4') + '</span><b>' + l.length + '</b><small>' + esc(c[1]) + '</small></button>'; }).join('') + '</div>' +
       (best && rank(best) ? '<a class="btn-primary mt-4" href="' + esc(href(best)) + '">' + ic('chevron-left', 'w-4 h-4') + esc(U.start) + '<small class="opacity-80 ms-1">· ' + esc((best.querySelector('.truncate') || {}).textContent || '') + '</small></a>' : '<p class="text-sm text-lime-700 mt-4">✓ ' + esc(U.clear) + '</p>') +
       '<p class="text-[11px] text-ink-500 mt-4"><kbd class="msg-kbd">J</kbd> <kbd class="msg-kbd">K</kbd> ' + esc(U.nav) + '</p></div>';
-    ie.addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (!b || !b.dataset.go) return; var l = document.querySelector('.ibx-item a[href="' + CSS.escape(b.dataset.go) + '"]') || [].filter.call(document.querySelectorAll('.ibx-item a'), function (a) { return a.href === b.dataset.go; })[0]; l ? l.click() : location.href = b.dataset.go; }); }
+    ie.addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (!b || !b.dataset.go) return; var N = function (u) { u = new URL(u, location.href).href; return window.cleanUrl ? cleanUrl(u) : u; }, g = N(b.dataset.go), l = [].filter.call(document.querySelectorAll('.ibx-item a'), function (a) { return N(a.href) === g; })[0]; l ? l.click() : location.href = b.dataset.go; }); }
 
   /* ---------- التعليقات: الشاشة الفاضية ---------- */
   var ce = document.getElementById('cm-empty');

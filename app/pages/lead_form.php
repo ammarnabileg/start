@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $utm = []; $q = []; parse_str((string)parse_url($page, PHP_URL_QUERY), $q);
     foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $u) { $v = pub_str($in, $u, 60) ?: pub_str($q, $u, 60) ?: pub_str($_GET, $u, 60); if ($v !== '') $utm[] = $u . '=' . $v; }
-    if (strpos($page, 'p=lead_form') !== false) $page = ''; // النموذج فُتح لوحده: لا نسجّل رابطه لأن فيه الرمز
+    if (strpos($page, 'p=lead_form') !== false || preg_match('~^[^?#]*/lead_form(\?|$)~', $page)) $page = ''; // النموذج فُتح لوحده: لا نسجّل رابطه لأن فيه الرمز
     // الإجابات: نتحقق من كلها أولًا، ولا نحفظ أي ملف قبل قبول الطلب كله
     $ans = []; $files = []; $fv = []; $pick1 = [];
     foreach ($questions as $qi => $qq) {

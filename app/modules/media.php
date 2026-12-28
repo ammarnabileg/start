@@ -442,7 +442,7 @@ function media_share_create(int $wid, string $folder, int $days, bool $download)
         ->execute([$wid, $tok, $folder, $days > 0 ? date('Y-m-d H:i:s', time() + $days * 86400) : null, $download ? 1 : 0, (int)(current_user()['id'] ?? 0) ?: null]);
     return ['token' => $tok, 'url' => media_share_url($tok)];
 }
-function media_share_url(string $tok): string { return rtrim(base_url(), '/') . '/' . url('share', ['t' => $tok]); }
+function media_share_url(string $tok): string { return clean_url(rtrim(base_url(), '/') . '/' . url('share', ['t' => $tok])); }
 function media_shares(int $wid, string $folder): array
 {
     $st = db()->prepare('SELECT id, token, expires_at, allow_download, views, created_at FROM media_shares WHERE workspace_id = ? AND BINARY folder = ? ORDER BY id DESC'); $st->execute([$wid, $folder]);

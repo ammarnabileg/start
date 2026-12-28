@@ -84,6 +84,7 @@ function send_mail_now(string $to, string $subject, string $html, ?array $config
     $from = $c && ($c['from'] ?? '') !== '' ? $c['from'] : mail_from_address();
     $name = $c['from_name'] ?? (string)setting('site_name', '');
     $enc = function ($s) { return '=?UTF-8?B?' . base64_encode($s) . '?='; };
+    $html = clean_links($html);
     $body = chunk_split(base64_encode($html));
     $headers = [
         'MIME-Version: 1.0',

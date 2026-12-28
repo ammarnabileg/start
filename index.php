@@ -45,14 +45,10 @@ if (setting('app_version') !== APP_VERSION) {
 // البيئة التجريبية: قاعدة منفصلة + توجيه خاص (بيقف بأمان لو قاعدة الديمو مش متاحة، ومفيش رجوع للإنتاج أبدًا)
 if (DEMO_MODE) { require __DIR__ . '/app/demo/engine.php'; demo_route(); }
 
-// أي فتح للصفحة من المتصفح بالشكل القديم index.php?p=x ← تحويل دائم للرابط النضيف /x
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && false && preg_match('#^/index\.php\?(.*)$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $um)) {
-    parse_str($um[1], $uq); $pg = (string)($uq['p'] ?? ''); unset($uq['p']);
-    if ($pg === '' || preg_match('/^[a-z0-9_]+$/', $pg)) { header('Location: /' . $pg . ($uq ? '?' . http_build_query($uq) : ''), true, 301); exit; }
-}
-// ob_start('clean_links'); // اترجّع عن الروابط النضيفة بطلب المالك
 $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
 if (!isset($_GET['p']) && !current_user() && empty($_COOKIE['zin'])) $page = 'home'; // الزائر الجديد يشوف الصفحة الرئيسية
+if (clean_on() && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && in_array($page, ['home', 'tender', 'analyze', 'grow', 'lead_form', 'lp', 'crm_book', 'share', 'ad_share', 'post_view', 'crm_doc', 'crm_t', 'report_print'], true)) ob_start('clean_page');
+if ($page === 'clean_check') { header('Content-Type: text/plain'); header('Cache-Control: no-store'); exit(isset($_GET['k']) && !preg_match('/index\.php/', (string)($_SERVER['REQUEST_URI'] ?? '')) ? 'clean-ok' : 'no'); } // هل يقبل الخادم الروابط المختصرة؟
 // حماية من تضمين صفحات المنصة جوه موقع تاني لخداع المستخدم (clickjacking). الصفحات العامة (الفورم، الحجز، صفحة الهبوط، روابط التتبع) مستثناة عشان العملاء يقدروا يضمّنوها في مواقعهم
 if (!headers_sent()) {
     header('Referrer-Policy: strict-origin-when-cross-origin');

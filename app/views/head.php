@@ -11,6 +11,7 @@ function page_head(string $title): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="<?= theme() ?>">
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
+<?= clean_script() ?>
 <meta name="ws-id" content="<?= (int)(function_exists('ws') && current_workspace() ? ws('id') : 0) ?>">
 <script>/* كل حفظ بيبعت رقم الشركة اللي الصفحة اتفتحت عليها: لو اتغيرت من تبويب تاني السيرفر بيرفض بدل ما يحفظ في الشركة الغلط */
 (function () { var W = (document.querySelector('meta[name=ws-id]') || {}).content || ''; if (!W || W === '0') return;
@@ -36,7 +37,7 @@ html.dark{--ink-50:8 14 11;--ink-100:13 22 18;--ink-200:26 38 32;--ink-300:40 55
 <link rel="stylesheet" href="assets/thseen.css?v=<?= asset_v('assets/thseen.css') ?>-<?= @filemtime(__DIR__ . "/../../assets/thseen.css") ?>">
 <?php $appName = trim((string)setting('site_name', '')) ?: t('لوحة النشر'); ?><meta name="application-name" content="<?= e($appName) ?>"><meta name="apple-mobile-web-app-title" content="<?= e($appName) ?>"><link rel="icon" type="image/png" sizes="192x192" href="index.php?p=appicon&amp;s=192&amp;v=<?= e(APP_VERSION) ?>"><link rel="icon" type="image/png" sizes="512x512" href="index.php?p=appicon&amp;s=512&amp;v=<?= e(APP_VERSION) ?>"><link rel="manifest" href="index.php?p=manifest"><meta name="theme-color" content="#2557e0"><link rel="apple-touch-icon" href="index.php?p=appicon&amp;s=192&amp;v=<?= e(APP_VERSION) ?>"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <?php // تنقّل أسرع: الصفحة بتتجاب في الخلفية لما الماوس يقف على اللينك (Chrome/Edge). الصفحات اللي ليها أثر (تصدير، خروج…) مستبعدة ?>
-<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*\\?p=*"},{"not":{"href_matches":"/*\\?*(export|ajax|logout|pref|switch|refresh|impersonate|download|img_proxy|voice|go&|crm_t|crm_go)*"}},{"not":{"selector_matches":"[data-modal],[download],[target=_blank],.no-prefetch"}}]},"eagerness":"moderate"}]}</script>
+<script type="speculationrules">{"prefetch":[{"where":{"and":[{"or":[{"href_matches":"/*\\?p=*"}<?= clean_on() ? ',{"and":[{"or":[{"href_matches":"/:pg([a-z_]+)"},{"href_matches":"/:pg([a-z_]+)\\\\?*"}]},{"not":{"href_matches":"/(logout|pref|switch|impersonate|impersonate_stop|preview_exit|go|crm_t|crm_go|media)*"}}]}' : '' ?>]},{"not":{"href_matches":"/*\\?*(export|ajax|logout|pref|switch|refresh|impersonate|download|img_proxy|voice|go&|crm_t|crm_go)*"}},{"not":{"selector_matches":"[data-modal],[download],[target=_blank],.no-prefetch"}}]},"eagerness":"moderate"}]}</script>
 <script>window.T = <?= json_encode([
     'saved' => t('اتحفظ ✓'), 'working' => t('جاري التنفيذ...'), 'comment' => t('تعليق'), 'copied' => t('اتنسخ ✓'),
     'schedule' => t('جدولة المنشور'), 'now' => t('انشر دلوقتي'), 'draft' => t('حفظ المسودة'), 'queue' => t('ضيف للطابور'), 'sending' => t('جاري الإرسال...'), 'notSent' => t('ما اتبعتتش · اتأكد من النت وجرب تاني'), 'liveFailed' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
@@ -77,7 +78,7 @@ window.mediaPick = function (o) { return new Promise(function (res) { window.med
 (function () { // أي input فيه data-media="image|video|any" بياخد زرار "من المكتبة"
   var scan = function () { [].forEach.call(document.querySelectorAll('input[data-media]:not([data-media-on])'), function (inp) {
     inp.setAttribute('data-media-on', '1'); var b = document.createElement('button'); b.type = 'button'; b.className = 'media-btn mt-1.5 inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2.5 py-1 text-xs text-ink-700 hover:bg-ink-50'; b.textContent = window.MEDIA.s.pick;
-    b.onclick = function () { if (inp.disabled) return; window.mediaPick({ accept: inp.getAttribute('data-media') || 'image', public: true, ctx: ({ ad_builder: 'builder', ad_create: 'ad', wa_profile: 'wa_profile' })[(location.search.match(/[?&]p=([a-z_]+)/) || [])[1]] || 'link', ref: document.title }).then(function (f) { if (!f || !f[0]) return; inp.value = f[0].public || f[0].url; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }); };
+    b.onclick = function () { if (inp.disabled) return; window.mediaPick({ accept: inp.getAttribute('data-media') || 'image', public: true, ctx: ({ ad_builder: 'builder', ad_create: 'ad', wa_profile: 'wa_profile' })[pgOf()] || 'link', ref: document.title }).then(function (f) { if (!f || !f[0]) return; inp.value = f[0].public || f[0].url; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }); };
     inp.insertAdjacentElement('afterend', b); }); };
   var scanFiles = function () { [].forEach.call(document.querySelectorAll('input[type=file][data-lib]:not([data-lib-on])'), function (inp) { // خانة رفع ملف: + اختيار من المكتبة
     inp.setAttribute('data-lib-on', '1'); var form = inp.form, req = inp.required, inline = inp.hasAttribute('data-lib-inline');

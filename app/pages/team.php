@@ -39,7 +39,7 @@ function role_public_ok(string $role, int $wid): bool
 
 function invite_url(string $token): string
 {
-    return base_url() . '/' . url('invite', ['t' => $token]);
+    return clean_url(base_url() . '/' . url('invite', ['t' => $token]));
 }
 
 function make_invite(PDO $pdo, int $wid, ?string $email, string $role, int $by, int $days, ?int $max = null): string

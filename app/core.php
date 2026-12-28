@@ -548,26 +548,62 @@ function url(string $page, array $params = []): string
     if (is_embed() && !isset($params['embed'])) {
         $params['embed'] = 1; // الروابط جوه النافذة المنبثقة تفضل جواها
     }
-    return 'index.php?' . http_build_query($params);
-    $pg = (string)$params['p']; unset($params['p']);
-    if (!preg_match('/^[a-z_]+$/', $pg)) return 'index.php?' . http_build_query(['p' => $pg] + $params);
-    $q = http_build_query($params);
-    return '/' . $pg . ($q !== '' ? '?' . $q : ''); // روابط نضيفة (القاعدة في .htaccess)
+    return 'index.php?' . http_build_query($params); // الشكل الداخلي ثابت دائمًا، والروابط المختصرة تُطبَّق عند العرض فقط (clean_links)
 }
 
-/** يحوّل أي index.php?p=x باقي في الـ HTML/JSON المطبوع لرابط نضيف /x */
+/**
+ * الروابط المختصرة: /tenders بدل index.php?p=tenders (مفتاح في إعدادات المنصة).
+ * تُطبَّق عند الحدود فقط: روابط الصفحة وشريط العنوان والتحويلات والرسائل. أما url() والبيانات المحفوظة وJSON
+ * وعناوين الربط الخارجي (ويب هوك وOAuth وMCP) فتبقى بالشكل الأصلي، وهو يعمل دائمًا سواء كان المفتاح مفتوحًا أو مغلقًا.
+ */
+function clean_on(): bool
+{
+    static $on = null; if ($on !== null) return $on;
+    if (defined('DEMO_MODE') && DEMO_MODE) return $on = false;
+    try { return $on = setting('clean_urls', '0') === '1'; } catch (Throwable $e) { return false; }
+}
+
+/** عناوين مسجّلة عند خدمات خارجية أو تستدعيها برامج: لا يتغير شكلها أبدًا */
+const CLEAN_SKIP = 'mcp|cron|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
+
+/** رابط واحد: نسبي (index.php?p=x) أو مطلق على موقعنا */
+function clean_url(string $u): string
+{
+    if (!clean_on() || strpos($u, 'index.php?p=') === false) return $u;
+    $own = array_filter([rtrim((string)setting('site_base', ''), '/'), base_url()]);
+    $pre = '/?'; foreach ($own as $o) $pre .= '|' . preg_quote($o . '/', '#');
+    return preg_replace_callback('#^(' . $pre . ')index\.php\?p=(?!(?:' . CLEAN_SKIP . ')(?:[&\#]|$))([a-z_]+)(&amp;|&|(?=\#)|$)#', function ($m) { return $m[1] . $m[2] . ($m[3] === '&' || $m[3] === '&amp;' ? '?' : ''); }, $u) ?? $u;
+}
+
+/** كل روابط href="..." في صفحة أو رسالة HTML. لا يمس data-href ولا src ولا action ولا JSON */
 function clean_links(string $s): string
 {
-    if (strpos($s, 'index.php?p=') === false) return $s;
-    $s = preg_replace_callback('#(https?://[A-Za-z0-9.\-:]+)/index\.php\?p=([a-z_]+)(&amp;|&|(?=[^a-z_]))?#', function ($m) { $sep = $m[3] ?? ''; return $m[1] . '/' . $m[2] . ($sep === '&amp;' || $sep === '&' ? '?' : ''); }, $s);
-    return preg_replace_callback('#(?<![\w/.])(?:/)?index\.php\?p=([a-z_]+)(&amp;|&|(?=[^a-z_]))?#', function ($m) {
-        $sep = $m[2] ?? ''; return '/' . $m[1] . ($sep === '&amp;' || $sep === '&' ? '?' : '');
-    }, $s);
+    if (!clean_on() || strpos($s, 'index.php?p=') === false) return $s;
+    return preg_replace_callback('#(?<=\shref=")[^"\s<>]*index\.php\?p=[^"<>]*(?=")#', function ($m) { return clean_url($m[0]); }, $s) ?? $s;
+}
+
+/** الجزء الذي يعمل في المتصفح: عنوان الصفحة، والروابط التي تبنيها السكربتات */
+function clean_script(): string
+{
+    return '<script>window.pgOf=function(u){try{var x=new URL(u==null?location.href:u,location.href);return x.searchParams.get("p")||x.pathname.split("/").pop().split("&")[0].replace(/^index\.php$/,"")||"dashboard"}catch(e){return ""}};'
+        . (!clean_on() ? '' : '(function(){var K=/^(' . CLEAN_SKIP . ')$/;function C(u){try{var x=new URL(u,location.href),p=x.searchParams.get("p");if(x.origin!==location.origin||!p||!/^[a-z_]+$/.test(p)||K.test(p)||!/\/(index\.php|[a-z_]+)?$/.test(x.pathname))return u;'
+        . 'var q=x.search.slice(1).split("&").filter(function(s){return s&&!/^p=/.test(s)}).join("&");return x.origin+x.pathname.replace(/[^\/]*$/,"")+p+(q?"?"+q:"")+x.hash}catch(e){return u}}window.cleanUrl=C;'
+        . '["pushState","replaceState"].forEach(function(n){var f=history[n];history[n]=function(s,t,u){return u==null?f.call(this,s,t):f.call(this,s,t,C(String(u)))}});'
+        . 'try{if(/[?&]p=/.test(location.search)&&C(location.href)!==location.href)history.replaceState(history.state,"",location.href)}catch(e){}'
+        . 'function L(e){var a=e.target&&e.target.closest&&e.target.closest("a[href*=\"p=\"]");if(!a)return;var h=a.getAttribute("href");if(!/^([^#]*\/)?(index\.php)?\?p=/.test(h))return;var c=C(a.href);if(c!==a.href)a.setAttribute("href",c)}'
+        . '["pointerover","focusin","touchstart","mousedown","contextmenu"].forEach(function(n){document.addEventListener(n,L,{capture:true,passive:true})})})();') . '</script>';
+}
+
+/** الصفحات العامة المستقلة عن تصميم المنصة (نموذج، حجز، صفحة هبوط…) */
+function clean_page(string $h): string
+{
+    if (!clean_on() || stripos($h, '<head') === false || strpos($h, 'window.pgOf=') !== false) return $h; // حُقن من قالب الرأس
+    return preg_replace('#<head[^>]*>#i', '$0' . str_replace(['\\', '$'], ['\\\\', '\\$'], clean_script()), clean_links($h), 1) ?? $h;
 }
 
 function redirect(string $to): void
 {
-    header('Location: ' . $to);
+    header('Location: ' . clean_url($to));
     exit;
 }
 

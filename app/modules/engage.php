@@ -234,7 +234,7 @@ function lp_list(?int $wid = null): array
 function lp_url(string $slug): string
 {
     $wid = (int)ws('id'); crm_form_url();
-    return base_url() . '/index.php?' . http_build_query(['p' => 'lp', 'w' => $wid, 's' => $slug]);
+    return clean_url(base_url() . '/index.php?' . http_build_query(['p' => 'lp', 'w' => $wid, 's' => $slug]));
 }
 
 /* ---------- #57 رابط واتساب متتبع ---------- */
