@@ -9043,4 +9043,6 @@ Here is your quote: %s
     'قرأنا الأرقام من الملفات آليًا ولم نحفظها. راجع الضريبة والكميات في الملف قبل القرار.' => 'Figures were read automatically and not stored. Check tax and quantities in the file before you decide.',
     'تحديد عرض %s' => 'Select quote from %s',
     'قارن العروض المحددة' => 'Compare selected',
+    'أُضيف تلقائيًا من توقيع رسالة بريد. تأكد من الرقم قبل استخدامه.' => 'Added automatically from an email signature. Check the number before using it.',
+    'أُضيف المرسل إلى أشخاص الشركة من توقيعه. تأكد من الرقم قبل استخدامه.' => 'Sender added to company contacts from their signature. Check the number before using it.',
 ];

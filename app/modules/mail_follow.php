@@ -94,6 +94,7 @@ function mf_scan(int $uid, string $em): array
     $Q = [];
     foreach ($q as $cv => $x) { // أي رد لاحق من أحد المستلمين، ولو في رسالة منفصلة، يُسقط العرض من القائمة
         $last = max([$x['t'], ...$x['sent']]); if ($now - $last < 3 * 86400 || ($cin[$cv] ?? 0) > $x['t']) continue; foreach ($x['to'] as $a => $w) if (isset($in[$a]) && max($in[$a]) > $x['t']) continue 2;
+        if (!array_filter(array_keys($x['to']), function ($a) { return !ms_vendor((string)$a); })) continue; // كل المستلمين موردون: ليس عرضًا لعميل
         $k = substr(sha1('q|' . mb_strtolower($em) . '|' . $cv . '|' . $x['t']), 0, 24); if (isset($skip[$k])) continue; $w = reset($x['to']); $ss = $sub($x['s']) ?: t('(بلا عنوان)'); $d = intdiv($now - $x['t'], 86400);
         $Q[] = ['k' => $k, 'id' => $x['id'], 'n' => $w['n'], 'e' => $w['e'], 'more' => count($x['to']) - 1, 's' => $ss, 'ago' => mf_ago($d), 'x' => $x['sent'] ? t('متابعات بلا رد: %s', (string)count($x['sent'])) : t('لم تتابعه بعد'), 'd' => $d, 'pre' => ['to' => implode(',', array_column($x['to'], 'e')), 'subject' => 'RE: ' . $ss, 'body' => mf_text('quote', count($x['to']) === 1 ? $w['n'] : '', $ss, $x['ar'])]];
     }
