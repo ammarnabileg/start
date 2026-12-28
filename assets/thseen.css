@@ -3506,4 +3506,5 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 .msh h4{font-size:.92rem;font-weight:800;color:rgb(var(--ink-900))}.msh p,.msh small{font-size:.8rem;line-height:1.7;color:rgb(var(--ink-500))}
 .msh ul{border:1px solid rgb(var(--ink-200));border-radius:12px;overflow:hidden}
 .msh li{display:flex;align-items:center;gap:.5rem;padding:.4rem .5rem .4rem .8rem;padding-inline:.8rem .5rem;font-size:.86rem;color:rgb(var(--ink-900))}.msh li+li{border-top:1px solid rgb(var(--ink-200))}
-.msh li bdi{flex:1;min-width:0;overflow-wrap:anywhere}
+.msh li>span{flex:1;min-width:0;overflow-wrap:anywhere}.msh li small{display:block}
+.msh-via summary{cursor:pointer;font-size:.84rem;font-weight:600;color:rgb(var(--brand-700))}.msh-via form{display:grid;gap:.6rem;justify-items:start;margin-top:.6rem}.msh-via label{width:100%}.msh-via p{margin-top:.5rem}

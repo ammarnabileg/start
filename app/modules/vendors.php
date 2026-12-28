@@ -232,7 +232,7 @@ function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $
         $msg = ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $to), 'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $cc)];
         if ($inline) $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $inline['name'], 'contentType' => $inline['mime'], 'contentBytes' => base64_encode($inline['data']), 'isInline' => true, 'contentId' => $inline['cid']];
         $gs = 0; foreach ($files as $f) { if ($gs + strlen($f['data']) > 3 * 1024 * 1024) throw new MailException(t('بريد Microsoft لا يرسل مرفقات مجموعها أكبر من 3 ميجابايت. صغّرها أو أرسل من إيميل الشركة.')); $gs += strlen($f['data']); $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => $f['mime'], 'contentBytes' => base64_encode($f['data'])]; }
-        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($mu, $shared), ['message' => $msg, 'saveToSentItems' => true]); return '';
+        uc_ms_graph('POST', uc_ms_root($mm) . '/sendMail', uc_ms_access($mu, $shared), ['message' => $msg + uc_ms_from($mm), 'saveToSentItems' => true]); return '';
     }
     $c = $sender === 'personal' ? uc_mail_config($uid) : smtp_config($wid);
     if (!$c || ($sender === 'company' && ($c['scope'] ?? '') !== 'workspace')) throw new MailException($sender === 'personal' ? t('اربط إيميلك من «حسابي» أولًا.') : t('اربط إيميل الشركة من التكاملات أولًا.'));

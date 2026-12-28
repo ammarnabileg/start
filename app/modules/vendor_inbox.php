@@ -170,7 +170,7 @@ function vi_imap_fetch(array $c, array $box): array
 function vi_ms_fetch(int $uid, array $box): array
 {
     $m = vi_box_mail($uid, (string)($box['em'] ?? '')); if (!$m || stripos((string)($m['scope'] ?? ''), 'Mail.Read') === false) throw new RuntimeException(t('أعد ربط بريد Microsoft من «حسابي» للسماح بقراءة الردود.'));
-    $tok = uc_ms_access($uid, (string)$m['email']); $out = []; $path = '/me/mailFolders/inbox/messages?$top=50&$orderby=receivedDateTime%20desc&$select=id,subject,from,internetMessageId,receivedDateTime,hasAttachments,body,internetMessageHeaders&$filter=' . rawurlencode('receivedDateTime ge ' . gmdate('Y-m-d\TH:i:s\Z', $box['since'] - 86400));
+    $tok = uc_ms_access($uid, (string)$m['email']); $out = []; $root = uc_ms_root($m); $path = $root . '/mailFolders/inbox/messages?$top=50&$orderby=receivedDateTime%20desc&$select=id,subject,from,internetMessageId,receivedDateTime,hasAttachments,body,internetMessageHeaders&$filter=' . rawurlencode('receivedDateTime ge ' . gmdate('Y-m-d\TH:i:s\Z', $box['since'] - 86400));
     for ($pg = 0; $pg < 6 && $path; $pg++) {
         $j = uc_ms_graph('GET', $path, $tok); $path = isset($j['@odata.nextLink']) ? (string)preg_replace('#^https://graph\.microsoft\.com/v1\.0#', '', (string)$j['@odata.nextLink']) : '';
         foreach ((array)($j['value'] ?? []) as $x) {
@@ -178,7 +178,7 @@ function vi_ms_fetch(int $uid, array $box): array
             foreach ((array)($x['internetMessageHeaders'] ?? []) as $h) { $hd .= $h['name'] . ': ' . $h['value'] . "\n"; if (in_array(strtolower((string)$h['name']), ['in-reply-to', 'references'], true)) $refs .= ' ' . $h['value']; }
             $hit = vi_match($box, $subj, $refs); if (!$hit) continue; $from = (string)($x['from']['emailAddress']['address'] ?? '');
             if (vi_is_auto($from, $subj, $hd)) continue; $atts = [];
-            if (!empty($x['hasAttachments'])) foreach ((array)(uc_ms_graph('GET', '/me/messages/' . rawurlencode((string)$x['id']) . '/attachments?$top=20', $tok)['value'] ?? []) as $a) {
+            if (!empty($x['hasAttachments'])) foreach ((array)(uc_ms_graph('GET', $root . '/messages/' . rawurlencode((string)$x['id']) . '/attachments?$top=20', $tok)['value'] ?? []) as $a) {
                 if (($a['@odata.type'] ?? '') !== '#microsoft.graph.fileAttachment' || !empty($a['isInline']) || (int)($a['size'] ?? 0) > 14 * 1048576 || count($atts) >= 8) continue;
                 $atts[] = ['name' => (string)($a['name'] ?? ''), 'part' => substr(sha1((string)($a['id'] ?? '')), 0, 20), 'data' => (string)base64_decode((string)($a['contentBytes'] ?? ''))];
             }
