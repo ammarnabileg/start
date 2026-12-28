@@ -64,7 +64,7 @@ function mi_list(int $uid, string $em, array $f, string $skip): array
     $a = mi_bound($g('from'), false); $b = mi_bound($g('to'), true); if ($a !== '' && $b !== '' && $a >= $b) throw new RuntimeException(t('تاريخ البداية بعد تاريخ النهاية.')); if ($a === '' && $b === '' && $q === '' && $r !== 'all') [$a, $b] = mi_range($r);
     $root = uc_ms_root(uc_mail_get($uid, $em)); $sel = '$top=' . MI_PAGE . '&$select=id,subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,isDraft,hasAttachments,conversationId';
     if ($q !== '') { // Microsoft لا تجمع البحث مع التصفية أو الترتيب، فتُكتب الشروط داخل البحث نفسه وتأتي النتائج الأحدث أولًا
-        $k = $q . ($at ? ' hasattachments:true' : '') . ($g('from') !== '' ? ' received>=' . $g('from') : '') . ($g('to') !== '' ? ' received<=' . $g('to') : '');
+        $k = $q . ($at ? ' hasattachments:true' : '') . ($g('from') !== '' ? ' received>=' . date('Y-m-d', strtotime($g('from') . ' -1 day')) : '') . ($g('to') !== '' ? ' received<=' . date('Y-m-d', strtotime($g('to') . ' +1 day')) : '');
         $path = $root . ($g('fo') === 'any' ? '' : '/mailFolders/' . $fo) . '/messages?' . $sel . '&$search=' . rawurlencode('"' . $k . '"') . (strlen($skip) > 1 && strlen($skip) < 3000 && $skip[0] === 't' ? '&$skiptoken=' . rawurlencode(substr($skip, 1)) : '');
     } else {
         $w = []; if ($a !== '' || $u || $at || $b !== '') $w[] = 'receivedDateTime ge ' . ($a ?: '1970-01-01T00:00:00Z'); if ($b !== '') $w[] = 'receivedDateTime lt ' . $b; if ($u) $w[] = 'isRead eq false'; if ($at) $w[] = 'hasAttachments eq true';
@@ -72,7 +72,7 @@ function mi_list(int $uid, string $em, array $f, string $skip): array
     }
     $j = mi_get($uid, $em, $path); $o = [];
     foreach ((array)($j['value'] ?? []) as $x) {
-        $d = (string)($x['receivedDateTime'] ?? ''); if ($q !== '' && (($u && !empty($x['isRead'])) || ($at && empty($x['hasAttachments'])) || ($a !== '' && $d < $a) || ($b !== '' && $d >= $b))) continue; // البحث لا يعرف حالة القراءة، وحدود اليوم فيه ليست بتوقيت الشركة
+        $d = (string)($x['receivedDateTime'] ?? ''); if ($q !== '' && (($u && !empty($x['isRead'])) || ($at && empty($x['hasAttachments'])) || ($a !== '' && $d < $a) || ($b !== '' && $d >= $b))) continue; // البحث لا يعرف حالة القراءة، وحدود اليوم فيه ليست بتوقيت الشركة، فنطلب يومًا زائدًا من كل طرف ونقصّه هنا
         $to = array_map('mi_who', (array)($x['toRecipients'] ?? [])); $fr = mi_who((array)($x['from'] ?? [])); $mine = $out || !empty($x['isDraft']) || strcasecmp($fr['e'], $em) === 0; $f1 = $mine && $to ? ['n' => implode('، ', array_column(array_slice($to, 0, 3), 'n')) . (count($to) > 3 ? ' +' . (count($to) - 3) : ''), 'e' => $to[0]['e']] : $fr;
         $o[] = ['id' => (string)$x['id'], 'ck' => ms_key($em, (string)($x['conversationId'] ?? '')), 's' => (string)($x['subject'] ?? ''), 'f' => $f1, 'to' => $mine && $to ? 1 : 0, 'dr' => !empty($x['isDraft']), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments'])];
     }

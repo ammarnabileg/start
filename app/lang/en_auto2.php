@@ -9190,4 +9190,5 @@ Here is your quote: %s
     'اقتراح 3 عناوين' => 'Suggest 3 subjects',
     'يُرسل النص إلى Microsoft Copilot بحسابك عند الضغط فقط.' => 'Text is sent to Microsoft Copilot with your account only when you press a button.',
     'يُرسل النص إلى مزود الذكاء الاصطناعي المربوط عند الضغط فقط، وقد يستهلك من الرصيد.' => 'Text is sent to the connected AI provider only when you press a button, and may use credit.',
+    'وصلت إلى حد مساعد الكتابة اليوم: %s مرة. يعود غدًا.' => 'You\'ve reached today\'s writing assistant limit: %s uses. It resets tomorrow.',
 ];
