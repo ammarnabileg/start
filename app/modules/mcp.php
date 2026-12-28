@@ -202,7 +202,7 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
         // Zernio بيطلب platform + accountId لكل حساب. نجيب نوع كل حساب (وده كمان بيتأكد إن الحساب بتاع الشركة)
         $pmap = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $pmap[(string)$a['_id']] = (string)($a['platform'] ?? '');
         $platforms = [];
-        foreach ($accs as $id) { $plat = $pmap[(string)$id] ?? ''; if ($plat === '') throw new RuntimeException(t('حساب غير معروف أو مش بتاع الشركة: %s', $id)); $it0 = ['platform' => $plat, 'accountId' => (string)$id];
+        foreach ($accs as $id) { $plat = $pmap[(string)$id] ?? ''; if ($plat === '') throw new RuntimeException(t('الحساب غير معروف أو لا يتبع هذه الشركة: %s', $id)); $it0 = ['platform' => $plat, 'accountId' => (string)$id];
             // الإعدادات التي تبنيها صفحة «منشور جديد» لكل منصة، وبدونها ترفض المنصة المنشور
             if ($plat === 'tiktok') $it0['platformSpecificData'] = ['privacyLevel' => 'PUBLIC_TO_EVERYONE', 'allowComment' => true, 'allowDuet' => true, 'allowStitch' => true, 'contentPreviewConfirmed' => true, 'expressConsentGiven' => true];
             elseif ($plat === 'youtube') $it0['platformSpecificData'] = ['title' => mb_substr(trim((string)strtok($text, "\n")), 0, 100), 'visibility' => 'public', 'madeForKids' => false];
@@ -214,7 +214,7 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
         if ($mids && function_exists('media_get') && function_exists('media_public_url')) {
             $items = [];
             foreach ($mids as $mid) {
-                $m = media_get($wid, $mid); if (!$m || !empty($m['deleted_at'])) throw new RuntimeException(t('ملف المكتبة %s مش موجود.', $mid));
+                $m = media_get($wid, $mid); if (!$m || !empty($m['deleted_at'])) throw new RuntimeException(t('ملف المكتبة %s غير موجود.', $mid));
                 $kind = function_exists('media_kind') ? media_kind((string)($m['mime'] ?? '')) : 'image';
                 $type = $kind === 'video' ? 'video' : ($kind === 'image' ? 'image' : 'document');
                 $items[] = ['type' => $type, 'url' => media_public_url($z, $wid, $mid, 'mcp_post', mb_substr($text, 0, 80))];
