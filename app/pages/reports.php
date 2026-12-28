@@ -232,7 +232,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
         var r = f.querySelector('[name=period]:checked'), n = 0;
         if (r && r.value === 'custom') {
           var a = Date.parse(from.value), b = Date.parse(to.value); n = a && b ? Math.round((b - a) / 864e5) + 1 : 0;
-          var msg = !a || !b ? T.need : (n < 1 ? T.order : (n > 366 ? T.long : '')); to.setCustomValidity(msg); days.textContent = msg || T.days.replace('%s', n); days.classList.toggle('text-red-600', !!msg);
+          var msg = !a || !b ? T.need : (n < 1 ? T.order : (n > 366 ? T.long : '')); to.setCustomValidity(msg); days.textContent = msg || (window.en1 || String)(T.days.replace('%s', n)); days.classList.toggle('text-red-600', !!msg);
         } else { to.setCustomValidity(''); var sp = r && r.closest('label').querySelector('[data-n]'); days.classList.remove('text-red-600'); days.textContent = sp ? T.days.replace('%s', sp.dataset.n) : ''; }
         f.querySelectorAll('#rp-quick [data-q]').forEach(function (x) { var on = !!r && r.value === 'custom' && x.dataset.f === from.value && x.dataset.t === to.value; x.classList.toggle('bg-brand-600', on); x.classList.toggle('text-white', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       }

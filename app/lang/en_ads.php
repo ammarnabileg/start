@@ -9,7 +9,7 @@ return [
     '%s إجمالي' => '%s lifetime',
     '%s إعلان' => '%s ads',
     '%s حملة' => '%s campaigns',
-    '%s ضغطة' => '%s clicks',
+    '%s ضغطة' => 'Clicks: %s',
     '%s يومياً' => '%s / day',
     '(بدون نص)' => '(no text)',
     '+ حملة جديدة' => '+ New campaign',
