@@ -105,7 +105,8 @@ function uc_ms_test(array $c): string
     foreach (['AADSTS7000215' => t('الرمز السري غير صحيح. انسخ خانة Value وليس Secret ID.'), 'AADSTS7000222' => t('انتهت صلاحية الرمز السري. أنشئ رمزًا جديدًا.'), 'AADSTS700016' => t('رقم المؤسسة صحيح، لكن لا يوجد فيها تطبيق بهذا الرقم. افتح تطبيقك، ومن صفحة Overview انسخ Application (client) ID وليس Object ID.'), 'AADSTS90002' => t('لا توجد مؤسسة بهذا الرقم. انسخ Directory (tenant) ID من صفحة Overview.')] as $k => $m) if (strpos($d, $k) !== false && ($GLOBALS['conn_bad_field'] = ['AADSTS700016' => 'client_id', 'AADSTS90002' => 'tenant'][$k] ?? 'client_secret')) throw new MailException($m);
     throw new MailException(mb_substr((string)strtok($d !== '' ? $d : (string)($j['error'] ?? 'unknown'), "\r\n"), 0, 200));
 }
-function uc_ms_redirect(): string { return base_url() . '/index.php?p=ms_oauth'; }
+/** عنوان الرجوع المسجّل عند Microsoft: ثابت مهما تغيّر شكل الروابط، ويجب أن يطابق المسجّل حرفيًّا */
+function uc_ms_redirect(): string { return base_url() . '/ms_oauth'; }
 function uc_ms_auth_url(int $uid): string
 {
     $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();

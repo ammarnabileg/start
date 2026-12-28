@@ -97,7 +97,7 @@ function wa_sched_tell(string $bid, string $why, callable $text, bool $mail = tr
         $st = db()->prepare("SELECT u.id, u.email FROM workspace_users m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND u.id = ? AND m.status = 'active'");
         $st->execute([(int)ws('id'), $uid]); $u = $st->fetch() ?: null;
         crm_notify($u ? (int)$u['id'] : null, null, is_array($body) ? 'bc' : 'team', $body); // المصفوفة: [النص، القيم...، رقم الحملة للرابط]
-        if ($mail && $u) send_mail((string)$u['email'], mb_substr($body, 0, 90), '<p dir="auto">' . e($body) . '</p><p><a href="' . e(base_url() . '/index.php?p=broadcasts&id=' . rawurlencode($bid)) . '">' . e((string)ws('name')) . '</a></p>', null, (int)ws('id'));
+        if ($mail && $u) send_mail((string)$u['email'], mb_substr($body, 0, 90), '<p dir="auto">' . e($body) . '</p><p><a href="' . e(clean_url(base_url() . '/index.php?p=broadcasts&id=') . rawurlencode($bid)) . '">' . e((string)ws('name')) . '</a></p>', null, (int)ws('id'));
     } catch (Throwable $t) { error_log('wa_sched notify: ' . $t->getMessage()); }
 }
 

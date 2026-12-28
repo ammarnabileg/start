@@ -628,12 +628,12 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $wid = (int)ws('id'); $uid = mcp_actor_id(); $out = ['ws' => (string)ws('name'), 'base' => base_url()];
             if (function_exists('crm_prefs')) { $pf = crm_prefs(); $out['reveals_left'] = max(0, (int)$pf['daily_limit'] - crm_reveals_today($uid)); $out['daily_limit'] = (int)$pf['daily_limit']; $out['apollo'] = crm_has_key(); }
             $rq = db()->prepare("SELECT id, name, title, company, email, phone FROM crm_leads WHERE workspace_id = ? AND source = 'reveal'" . ($uid ? ' AND owner_id = ' . $uid : '') . ' ORDER BY id DESC LIMIT 5'); $rq->execute([$wid]);
-            $out['recent'] = array_map(function ($r) { $r['url'] = base_url() . '/index.php?p=prospects&lead=' . $r['id']; return $r; }, $rq->fetchAll());
+            $out['recent'] = array_map(function ($r) { $r['url'] = clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']; return $r; }, $rq->fetchAll());
             $slugOf = function ($u) { return preg_match('~/in/([^/?#]+)~i', (string)$u, $m) ? strtolower(rawurldecode($m[1])) : ''; };
             $find = function ($slug) use ($wid) { if ($slug === '') return null; $q = db()->prepare("SELECT id, name, stage, pipeline, owner_id FROM crm_leads WHERE workspace_id = ? AND LOWER(linkedin) LIKE ? LIMIT 1"); $q->execute([$wid, '%/in/' . $slug . '%']); $r = $q->fetch(); $lu = mcp_lead_uid();
                 if ($r && $lu && $r['owner_id'] && (int)$r['owner_id'] !== $lu) return ['lead_id' => (int)$r['id'], 'name' => '', 'stage' => t('مسجّل لزميل آخر'), 'locked' => true, 'url' => ''];
-                if ($r) return ['lead_id' => (int)$r['id'], 'name' => $r['name'], 'stage' => (crm_stages()[$r['stage']] ?? $r['stage']), 'url' => base_url() . '/index.php?p=prospects&lead=' . $r['id']];
-                try { $q = db()->prepare("SELECT c.name, v.name vn, v.id vid FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id WHERE c.workspace_id = ? AND LOWER(c.linkedin) LIKE ? LIMIT 1"); $q->execute([$wid, '%/in/' . $slug . '%']); $r = $q->fetch(); if ($r) return ['vendor' => $r['vn'], 'name' => $r['name'], 'url' => base_url() . '/index.php?p=vendors']; } catch (Throwable $e) {}
+                if ($r) return ['lead_id' => (int)$r['id'], 'name' => $r['name'], 'stage' => (crm_stages()[$r['stage']] ?? $r['stage']), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']];
+                try { $q = db()->prepare("SELECT c.name, v.name vn, v.id vid FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id WHERE c.workspace_id = ? AND LOWER(c.linkedin) LIKE ? LIMIT 1"); $q->execute([$wid, '%/in/' . $slug . '%']); $r = $q->fetch(); if ($r) return ['vendor' => $r['vn'], 'name' => $r['name'], 'url' => clean_url(base_url() . '/index.php?p=vendors')]; } catch (Throwable $e) {}
                 return null; };
             if (!empty($args['url'])) $out['person'] = $find($slugOf($args['url']));
             if (!empty($args['urls'])) { $out['people'] = []; foreach (array_slice((array)$args['urls'], 0, 60) as $u) { $sl = $slugOf($u); if ($sl !== '') $out['people'][$sl] = $find($sl); } }
@@ -641,7 +641,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if ($dom !== '' || $nm !== '') { $co = ['target' => null, 'competitor' => null, 'vendor' => null, 'leads' => 0, 'last_contact' => null];
                 $q = db()->prepare("SELECT id, name FROM crm_companies WHERE workspace_id = ? AND (hidden IS NULL OR hidden = 0) AND ((? <> '' AND domain = ?) OR (? <> '' AND LOWER(name) = LOWER(?))) LIMIT 1"); try { $q->execute([$wid, $dom, $dom, $nm, $nm]); $r = $q->fetch(); if ($r) $co['target'] = ['id' => (int)$r['id'], 'url' => base_url() . '/index.php?p=crm&open=' . $r['id']]; } catch (Throwable $e) {}
                 foreach (comp_list() as $c) { $h = strtolower(preg_replace('~^www\.~', '', (string)parse_url((string)$c['url'], PHP_URL_HOST))); if (($dom !== '' && $h === $dom) || ($nm !== '' && mb_strtolower($c['name']) === mb_strtolower($nm))) { $co['competitor'] = ['id' => (int)$c['id'], 'url' => base_url() . '/index.php?p=competitors']; break; } }
-                try { $q = db()->prepare("SELECT id FROM vendors WHERE workspace_id = ? AND ((? <> '' AND domain = ?) OR (? <> '' AND LOWER(name) = LOWER(?))) LIMIT 1"); $q->execute([$wid, $dom, $dom, $nm, $nm]); $v = $q->fetchColumn(); if ($v) $co['vendor'] = ['id' => (int)$v, 'url' => base_url() . '/index.php?p=vendors']; } catch (Throwable $e) {}
+                try { $q = db()->prepare("SELECT id FROM vendors WHERE workspace_id = ? AND ((? <> '' AND domain = ?) OR (? <> '' AND LOWER(name) = LOWER(?))) LIMIT 1"); $q->execute([$wid, $dom, $dom, $nm, $nm]); $v = $q->fetchColumn(); if ($v) $co['vendor'] = ['id' => (int)$v, 'url' => clean_url(base_url() . '/index.php?p=vendors')]; } catch (Throwable $e) {}
                 $q = db()->prepare("SELECT COUNT(*) n, MAX(last_contact_at) lc FROM crm_leads WHERE workspace_id = ? AND ((? <> '' AND (email LIKE ? OR src_url LIKE ?)) OR (? <> '' AND LOWER(company) = LOWER(?)))" . mcp_lead_sql()); $q->execute([$wid, $dom, '%@' . $dom, '%' . $dom . '%', $nm, $nm]); $r = $q->fetch(); $co['leads'] = (int)$r['n']; $co['last_contact'] = $r['lc'];
                 $out['company'] = $co; }
             $out['pipelines'] = crm_pipelines(); $out['stages'] = crm_stages();
@@ -675,7 +675,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!empty($args['vendor_id']) && function_exists('vendors_db4')) { vendors_db7(); $h = crm_hold_get((string)($args['pid'] ?? '')); if (!$h) return $err('Expired. Reveal again.');
                 $vq = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $vq->execute([(int)$args['vendor_id'], (int)ws('id')]); if (!$vq->fetchColumn()) return $err('Vendor not found.');
                 db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, ext_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)$args['vendor_id'], (int)ws('id'), $h['name'] ?: '-', $h['title'] ?: null, $h['email'] ?: null, $h['phone'] ?: null, $h['linkedin'] ?: null, (string)$args['pid']]);
-                return $text(json_encode(['ok' => true, 'vendor' => 1, 'url' => base_url() . '/index.php?p=vendors'], JSON_UNESCAPED_SLASHES)); }
+                return $text(json_encode(['ok' => true, 'vendor' => 1, 'url' => clean_url(base_url() . '/index.php?p=vendors')], JSON_UNESCAPED_SLASHES)); }
             try { $l = crm_li_hold_add((string)($args['pid'] ?? '')); } catch (Throwable $e) { return $err($e->getMessage()); }
             $lid = (int)($l['id'] ?? 0);
             if ($lid) { $set = []; $vals = [];
@@ -684,7 +684,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 if (!empty($args['next_at']) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d$/', (string)$args['next_at'])) { $set[] = 'next_at = ?'; $vals[] = str_replace('T', ' ', (string)$args['next_at']) . ':00'; }
                 if ($set) { $vals[] = $lid; $vals[] = (int)ws('id'); try { db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ? AND workspace_id = ?')->execute($vals); } catch (Throwable $e) {} }
                 if (trim((string)($args['note'] ?? '')) !== '' && function_exists('crm_act_add')) { try { crm_act_add($lid, 'note', mb_substr(trim((string)$args['note']), 0, 2000)); } catch (Throwable $e) {} } }
-            return $text(json_encode(['ok' => true, 'lead_id' => (int)($l['id'] ?? 0), 'url' => base_url() . '/index.php?p=prospects&lead=' . (int)($l['id'] ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            return $text(json_encode(['ok' => true, 'lead_id' => (int)($l['id'] ?? 0), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . (int)($l['id'] ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'list_rfq_quotes':
             if (!function_exists('vendors_db10')) return $err('Not available.'); vendors_db10(); $wid = (int)ws('id'); $rid = (int)($args['rfq_id'] ?? 0);
             $st = db()->prepare("SELECT id, title, client, deadline, status, items, results, created_at FROM vendor_rfqs WHERE workspace_id = ? AND status <> 'draft'" . ($rid ? ' AND id = ?' : '') . ' ORDER BY id DESC LIMIT 30'); $st->execute($rid ? [$wid, $rid] : [$wid]); $out = [];
@@ -693,7 +693,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                     foreach ($q ? $q['items'] : [] as $x) if (isset($items[$x['i']])) $ln[] = ['item' => (string)$items[$x['i']]['item'], 'qty' => (string)($items[$x['i']]['qty'] ?? ''), 'unit_price' => $x['p'], 'note' => $x['n']];
                     $cos[] = ['vendor_id' => (int)$c['id'], 'company' => (string)$c['name'], 'reply' => (string)($c['reply'] ?? '') ?: 'no_reply', 'total' => (string)($c['price'] ?? ''), 'currency' => (string)($c['cur'] ?? ''), 'lead_time' => (string)($c['lead'] ?? ''), 'validity' => $q ? $q['valid'] : '', 'quote_file' => $q ? $q['file'] : '', 'awarded' => !empty($c['award']), 'item_prices' => $ln]; }
                 $out[] = ['rfq_id' => (int)$r['id'], 'title' => (string)$r['title'], 'client' => (string)$r['client'], 'deadline' => (string)$r['deadline'], 'status' => (string)$r['status'], 'sent_at' => (string)$r['created_at'], 'items' => array_map(function ($i) { return ['item' => (string)($i['item'] ?? ''), 'qty' => (string)($i['qty'] ?? '')]; }, $items), 'companies' => $cos]; }
-            return $text(['rfqs' => $out, 'url' => base_url() . '/index.php?p=vendors']);
+            return $text(['rfqs' => $out, 'url' => clean_url(base_url() . '/index.php?p=vendors')]);
         case 'record_rfq_quote':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('vendors_db10')) return $err('Not available.'); vendors_db10(); $wid = (int)ws('id');
             $rid = (int)($args['rfq_id'] ?? 0); $cid = (int)($args['vendor_id'] ?? 0); $ln = [];
@@ -701,7 +701,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (isset($args['item_prices']) && is_array($args['item_prices'])) { foreach ($args['item_prices'] as $x) $ln[] = ['i' => (int)($x['item_index'] ?? -1), 'p' => (string)($x['unit_price'] ?? ''), 'n' => (string)($x['note'] ?? '')]; } else $ln = json_decode((string)($pv['items'] ?? ''), true) ?: [];
             $sy = vendors_q_save($wid, $rid, $cid, ['total' => $args['total'] ?? ($pv['total'] ?? ''), 'cur' => $args['currency'] ?? ($pv['cur'] ?? ''), 'valid' => $args['validity'] ?? ($pv['valid'] ?? ''), 'lead' => $args['lead_time'] ?? ($pv['lead'] ?? ''), 'items' => $ln]);
             if (!$sy) return $err('RFQ or company not found.');
-            return $text(['ok' => true, 'rfq_status' => $sy[1], 'url' => base_url() . '/index.php?p=vendors']);
+            return $text(['ok' => true, 'rfq_status' => $sy[1], 'url' => clean_url(base_url() . '/index.php?p=vendors')]);
         case 'list_vendors':
             if (!function_exists('vendors_db3')) return $err('Not available.'); vendors_db7(); $wid = (int)ws('id');
             $st = db()->prepare('SELECT id, is_vendor, is_dist, (SELECT GROUP_CONCAT(l.vendor_id) FROM vendor_links l WHERE l.dist_id = vendors.id) AS distributor_of_vendor_ids, name, domain, email, phone, country, city, services, status, rating, notes FROM vendors WHERE workspace_id = ? ORDER BY name'); $st->execute([$wid]); $vs = $st->fetchAll();
@@ -709,7 +709,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $cq = db()->prepare('SELECT id, name, title, email, phone, linkedin FROM vendor_contacts WHERE vendor_id = ?'); $out = [];
             foreach ($vs as $v) { $v['services'] = json_decode((string)$v['services'], true) ?: []; $cq->execute([$v['id']]); $v['contacts'] = $cq->fetchAll();
                 if ($q !== '' && mb_strpos(mb_strtolower(json_encode($v, JSON_UNESCAPED_UNICODE)), $q) === false) continue; $out[] = $v; }
-            return $text(['vendors' => $out, 'url' => base_url() . '/index.php?p=vendors']);
+            return $text(['vendors' => $out, 'url' => clean_url(base_url() . '/index.php?p=vendors')]);
         case 'save_vendor':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db7(); $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0);
             $cur = null; if ($id) { $g = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$id, $wid]); $cur = $g->fetch(); if (!$cur) return $err('Vendor not found.'); }
@@ -783,14 +783,14 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (array_key_exists('on', $args)) $f['on'] = !empty($args['on']) ? 1 : 0; if (array_key_exists('limit', $args)) $f['limit'] = max(0, (int)$args['limit']);
             if (array_key_exists('questions', $args)) $f['q'] = (array)$args['questions'];
             if (trim((string)($f['title'] ?? '')) === '') return $err('title is required.');
-            $f = frm_put($wid, $f); return $text(['ok' => true, 'form_id' => $f['id'], 'questions' => count($f['q']), 'link' => frm_url($wid, $f['id']), 'edit' => base_url() . '/index.php?p=forms&id=' . rawurlencode($f['id'])]);
+            $f = frm_put($wid, $f); return $text(['ok' => true, 'form_id' => $f['id'], 'questions' => count($f['q']), 'link' => frm_url($wid, $f['id']), 'edit' => clean_url(base_url() . '/index.php?p=forms&id=') . rawurlencode($f['id'])]);
         case 'delete_form':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); $wid = (int)ws('id');
             if (!($f = frm_get($wid, (string)($args['form_id'] ?? '')))) return $err('Form not found.'); if (!mcp_form_editable($f)) return $err('Only the form owner or someone who manages leads can delete this form.'); frm_delete($wid, (string)$args['form_id']); return $text(['ok' => true]);
         case 'manage_design':
             $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0); $ac = (string)($args['action'] ?? '');
             $g = db()->prepare('SELECT * FROM designs WHERE id = ? AND workspace_id = ?'); $g->execute([$id, $wid]); $r = $g->fetch(); if (!$r) return $err('Design not found.');
-            $link = function ($i) { return base_url() . '/index.php?p=designer&open=' . (int)$i; };
+            $link = function ($i) { return clean_url(base_url() . '/index.php?p=designer&open=') . (int)$i; };
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
             if ($ac !== 'duplicate' && !mcp_scope_allows($scopes, 'publish') && (int)$r['user_id'] !== mcp_actor_id()) return $err('You can only change your own designs.'); // نفس قاعدة الصفحة
             if ($ac === 'delete') { if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); db()->prepare('DELETE FROM designs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); log_activity('designer.delete', (string)$r['name']); return $text(['ok' => true]); }
@@ -888,12 +888,12 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text($tm);
         case 'list_designs':
             $st = db()->prepare("SELECT id, name, w, h, pages, updated_at FROM designs WHERE workspace_id = ? ORDER BY updated_at DESC, id DESC LIMIT " . max(1, min(100, (int)($args['limit'] ?? 30)))); $st->execute([(int)ws('id')]);
-            return $text(array_map(function ($r) { return $r + ['open' => base_url() . '/index.php?p=designer&open=' . (int)$r['id']]; }, $st->fetchAll(PDO::FETCH_ASSOC)));
+            return $text(array_map(function ($r) { return $r + ['open' => clean_url(base_url() . '/index.php?p=designer&open=') . (int)$r['id']]; }, $st->fetchAll(PDO::FETCH_ASSOC)));
         case 'list_site_pages':
             $b = base_url() . '/index.php?p=';
             $pg = ['waiting' => 'Messages and comments waiting for a reply, longest first (list_waiting_replies)', 'dashboard' => 'Home: today\'s team activity, KPIs (workspace_overview)', 'crm_brief' => 'Daily brief (daily_brief)', 'market_index' => 'Market indicators centre: open tenders, announced contract value, growth, countries, sectors, buyers, winners, ready reports (market_index)', 'tenders' => 'Government tenders (list_tenders, tender_details, tender_bidders, mark_tender)', 'tender_awards' => 'Contract awards (list_tender_awards)', 'competitors' => 'Competitors (list_competitors, add_competitor, remove_competitor)', 'vendors' => 'Vendors (list_vendors, save_vendor, save_vendor_contact, delete_vendor)', 'crm' => 'Target companies (list_target_companies)', 'prospects' => 'Customers / leads (crm_list_leads, crm_get_lead, crm_add_lead, crm_move_stage, crm_log_activity)', 'crm_capture' => 'Lead sources & settings (crm_pipeline)', 'forms' => 'Forms (list_forms, list_form_responses)', 'crm_reports' => 'Sales reports (sales_report)', 'content_plan' => 'Content creation (list_content_plans, create_content_plan, generate_plan_media)', 'content_bank' => 'Content bank (list_content_bank, publish_content_bank_item, schedule_content_bank)', 'designer' => 'Designer (list_designs)', 'compose' => 'New post (schedule_post)', 'posts' => 'Posts & calendar (list_posts, delete_post)', 'ad_builder' => 'Ad campaigns (list_ad_campaigns, create_ad_campaign, launch_ad_campaign, ad_performance)', 'inbox' => 'Messages (list_conversations, read_conversation, reply_message)', 'comments' => 'Comments (list_comments, reply_comment)', 'automations' => 'Auto replies (list_automations, toggle_automation)', 'analytics' => 'Analytics (analytics_summary, best_posting_times)', 'goals' => 'Goals (goals_status, set_goal)', 'knowledge' => 'Knowledge base (get_knowledge, update_company_info, add_knowledge_note, get_company_brief)', 'media' => 'Media library (list_media, get_media)', 'accounts' => 'Social accounts (list_social_accounts)', 'connectors' => 'Integrations (list_integrations)', 'settings' => 'Company settings & team (list_team)'];
             $offPg = function_exists('disabled_pages') ? disabled_pages() : [];
-            $out = []; foreach ($pg as $k => $d) { if (in_array($k, $offPg, true)) continue; $out[] = ['page' => $k, 'url' => $b . $k, 'what' => $d]; } return $text($out);
+            $out = []; foreach ($pg as $k => $d) { if (in_array($k, $offPg, true)) continue; $out[] = ['page' => $k, 'url' => clean_url($b . $k), 'what' => $d]; } return $text($out);
         case 'analytics_summary':
             if (!function_exists('rp_build')) return $err('Analytics not available.');
             $wid = (int)ws('id'); $tz = rp_tz($wid);
