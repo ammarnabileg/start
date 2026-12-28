@@ -62,7 +62,7 @@ function csg_run(): array
             if (count($out) >= 6 || microtime(true) - $t0 > 40) break; if (!is_array($x)) continue;
             $name = ext_clip($x['name'] ?? '', 120); $url = comp_url_in(is_string($x['url'] ?? null) ? $x['url'] : ''); if ($name === '' || !$url) continue;
             $reg = csg_reg($url); if ($reg === '' || isset($seen[$reg]) || isset($kn[$reg]) || isset($kn['n:' . cg_norm($name)]) || in_array($reg, (array)($d['no'] ?? []), true) || cmp_disc_skip_host($reg)) continue; $seen[$reg] = 1;
-            $f = safe_fetch((string)parse_url($url, PHP_URL_SCHEME) . '://' . parse_url($url, PHP_URL_HOST) . '/', ['max' => 400000, 'timeout' => 7, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36']);
+            $f = safe_fetch((string)parse_url($url, PHP_URL_SCHEME) . '://' . parse_url($url, PHP_URL_HOST) . '/', ['max' => 400000, 'timeout' => 7, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (compatible; link-check)']);
             if (!empty($f['err'])) continue;
             $fr = csg_reg((string)$f['url']); if (isset($kn[$fr]) || ($fr !== $reg && isset($seen[$fr])) || cmp_disc_skip_host($fr)) continue; $seen[$fr] = 1;
             $html = cw_utf8((string)$f['body']); $ti = preg_match('~<title[^>]*>(.*?)</title>~is', $html, $m) ? html_entity_decode(trim(strip_tags($m[1])), ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';

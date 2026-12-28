@@ -577,7 +577,7 @@
       .catch(function () { cxmGo(fm, 2); bt.disabled = false; fm.querySelector('.cx-wait').classList.add('hidden'); toast(T.err, 'error'); }); });
   root.addEventListener('toggle', function (e) { if (e.target.matches && e.target.matches('[data-rules]')) ovOpen.rules = e.target.open; }, true);
   root.classList.toggle('cx-ro', !X.can);
-  paint(); ovLoad(); if (X.can && D.sug && !D.sug.at && D.sug.ready && D.sug.ai && D.comps.length) sugRun(true);
+  paint(); ovLoad();
   }
   boot();
   document.addEventListener('live:swapped', boot);
