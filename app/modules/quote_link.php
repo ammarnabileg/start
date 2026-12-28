@@ -53,6 +53,27 @@ function ql_calc(array $s, ?array $pick = null): array
     return ['on' => $on, 'q' => $q, 'sub' => $sub, 'tax' => $tv, 'total' => round($sub + $tv, $dp)];
 }
 
+/* ---------- اعتماد العروض الكبيرة ---------- */
+function ql_boss(): bool { return can('crm.manage') || is_ws_owner(); }
+function ql_limit(): float { return max(0.0, (float)setting('ql_limit_' . (int)ws('id'), '0')); }
+/** أعلى إجمالي قد يصل إليه العميل: كل البنود بأقصى كمياتها. وإلا تجاوز الحد باختياره بعد الاعتماد */
+function ql_top(array $s): float
+{
+    $q = []; $on = []; foreach ($s['items'] as $i => $x) { $neg = (float)$x['p'] < 0; $q[$i] = $neg ? 0 : max((float)$x['q'], (float)$x['max']); if (!$neg) $on[] = $i; } // الخصم الاختياري قد يلغيه العميل، فلا يُحسب
+    return (float)ql_calc($s, ['on' => $on, 'q' => $q])['total'];
+}
+/** اعتماد العرض أو إعادته. رقم النسخة يمنع اعتماد نسخة لم يرها المدير */
+function ql_decide(array $d, bool $ok, int $rev, string $why): void
+{
+    if (!ql_boss()) throw new RuntimeException(t('اعتماد العروض لمن يدير العملاء في شركتك.')); $l = ql_get((int)$d['id']); $w = (int)ws('id'); $by = (string)(current_user()['name'] ?? '');
+    if (!$l || !(int)$l['hold']) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); $s = json_decode((string)$l['data'], true); $to = (int)$l['hold']; $why = ql_txt($why, 300);
+    if ($ok) { $u = db()->prepare('UPDATE quote_links SET hold = 0 WHERE id = ? AND workspace_id = ? AND rev = ? AND hold > 0 AND revoked_at IS NULL'); $u->execute([(int)$l['id'], $w, $rev]); if (!$u->rowCount()) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); }
+    elseif ((int)$l['rev'] !== $rev) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.'));
+    elseif (mb_strlen($why) < 3) throw new RuntimeException(t('اكتب ما يجب تعديله.'));
+    ql_event((int)$l['id'], $ok ? 'pass' : 'back', $ok ? $by : $by . "\n" . $why); log_activity($ok ? 'crm.quote_pass' : 'crm.quote_back', (string)$s['no']);
+    if ($to !== crm_uid()) crm_notify($to, (int)$d['lead_id'], 'quote', $ok ? ['اعتمد %s عرض السعر %s. أرسل الرابط إلى العميل.', $by, (string)$s['no'], '#' . (int)$d['id']] : ['أعاد %s عرض السعر %s للتعديل: %s', $by, (string)$s['no'], $why, '#' . (int)$d['id']]);
+}
+
 /** ينشئ الرابط أو يحدّث نسخته. الرابط نفسه يبقى بعد التحديث، والعرض الموافَق عليه لا يتغير */
 function ql_save(array $d, array $p): array
 {
@@ -73,17 +94,18 @@ function ql_save(array $d, array $p): array
     if (!$e || $e->format('Y-m-d') !== ($p['until'] ?? '') || $e < $td || $e > (clone $td)->modify('+1 year')) throw new RuntimeException(t('اختر تاريخ صلاحية من اليوم وحتى سنة.')); $e->setTime(23, 59, 59);
     $s = ['title' => $ttl, 'intro' => ql_txt($p['intro'] ?? '', 1500), 'items' => $it, 'steps' => $pair('st', 'sd', 6), 'faq' => $pair('fq', 'fa', 8), 'tax' => $doc['tax'], 'cur' => $doc['cur'], 'no' => ql_txt($doc['no'], 60), 'from' => ql_txt($doc['from'], 1000),
         'co' => (string)ws('name'), 'by' => (string)($me['name'] ?? ''), 'col' => $doc['col'], 'logo' => $doc['logo'], 'tz' => site_timezone(), 'lang' => ($p['lang'] ?? '') === 'en' ? 'en' : 'ar', 'date' => time()];
-    $js = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); $w = (int)ws('id');
+    $js = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); $w = (int)ws('id'); $lim = ql_limit(); $hold = $lim > 0 && !ql_boss() && ql_top($s) >= $lim ? (int)$me['id'] : 0;
     if ($l) {
-        $u = db()->prepare('UPDATE quote_links SET data = ?, rev = rev + 1, pick = NULL, last_total = NULL, expires_at = FROM_UNIXTIME(?) WHERE id = ? AND workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL'); $u->execute([$js, $e->getTimestamp(), $l['id'], $w]);
+        $u = db()->prepare('UPDATE quote_links SET data = ?, rev = rev + 1, hold = ?, pick = NULL, last_total = NULL, expires_at = FROM_UNIXTIME(?) WHERE id = ? AND workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL'); $u->execute([$js, $hold, $e->getTimestamp(), $l['id'], $w]);
         if (!$u->rowCount()) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); ql_event((int)$l['id'], 'updated'); log_activity('crm.quote_update', $s['no']);
     } else {
         $k = db()->prepare('SELECT GET_LOCK(?, 5)'); $k->execute(['qlink_' . $w . '_' . (int)$d['id']]); $k->fetchColumn(); if (ql_get((int)$d['id'])) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); // ضغطتان معًا: رابط واحد
         $tok = bin2hex(random_bytes(32));
-        db()->prepare('INSERT INTO quote_links (workspace_id, deal_id, token_hash, token_enc, data, expires_at, created_by) VALUES (?, ?, ?, ?, ?, FROM_UNIXTIME(?), ?)')->execute([$w, (int)$d['id'], hash('sha256', $tok), encrypt_secret($tok), $js, $e->getTimestamp(), (int)$me['id']]);
+        db()->prepare('INSERT INTO quote_links (workspace_id, deal_id, token_hash, token_enc, data, expires_at, created_by, hold) VALUES (?, ?, ?, ?, ?, FROM_UNIXTIME(?), ?, ?)')->execute([$w, (int)$d['id'], hash('sha256', $tok), encrypt_secret($tok), $js, $e->getTimestamp(), (int)$me['id'], $hold]);
         ql_event((int)db()->lastInsertId(), 'created'); log_activity('crm.quote_link', $s['no']); crm_act_add((int)$d['lead_id'], 'note', t('أُنشئ رابط عرض السعر: %s', $s['no']));
     }
-    return ql_get((int)$d['id']);
+    $l = ql_get((int)$d['id']); if ($hold && $l) { ql_event((int)$l['id'], 'hold', (string)$me['name']); foreach (ws_can_users('crm.manage') as $bu) crm_notify((int)$bu, (int)$d['lead_id'], 'quote', ['ينتظر اعتمادك عرض السعر %s من %s. أعلى إجمالي: %s', $s['no'], (string)$me['name'], ql_money(ql_top($s), $s['cur']), '#' . (int)$d['id']]); }
+    return $l;
 }
 
 function ql_revoke(array $d): void
@@ -104,6 +126,7 @@ function ql_event_text(array $e): string
     switch ($e['kind']) {
         case 'created': return t('أنشأت الرابط'); case 'updated': return t('حدّثت العرض'); case 'first': return t('فُتح العرض أول مرة'); case 'open': return t('فُتح العرض مرة أخرى'); case 'device': return t('فُتح العرض من جهاز آخر');
         case 'off': return t('أوقف العميل بند «%s»', $b); case 'on': return t('أضاف العميل بند «%s»', $b); case 'qty': [$x, $y] = array_pad(explode("\n", $b), 2, ''); return t('غيّر العميل كمية «%s» إلى %s', $x, $y);
+        case 'hold': return t('أرسله %s للاعتماد', $b); case 'pass': return t('اعتمده %s', $b); case 'back': [$x, $y] = array_pad(explode("\n", $b, 2), 2, ''); return t('أعاده %s للتعديل: %s', $x, $y);
         case 'ask': return t('سؤال من العميل: %s', $b); case 'accept': return t('وافق على العرض: %s', $b);
     }
     return '';
@@ -168,7 +191,7 @@ function ql_accept(array $l, array $p): array
     $s = json_decode((string)$l['data'], true); $c = ql_calc($s, $pk);
     if (!is_numeric($p['total'] ?? null) || abs((float)$p['total'] - $c['total']) > 0.0001) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.')); // ما وافق عليه هو ما رآه
     if (!$c['on']) throw new RuntimeException(t('اختر بندًا واحدًا على الأقل.'));
-    $u = db()->prepare('UPDATE quote_links SET accepted_at = NOW(), accepted_name = ?, last_total = ?, pick = ? WHERE id = ? AND rev = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW()');
+    $u = db()->prepare('UPDATE quote_links SET accepted_at = NOW(), accepted_name = ?, last_total = ?, pick = ? WHERE id = ? AND rev = ? AND hold = 0 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW()');
     $u->execute([$n, $c['total'], json_encode(['on' => $c['on'], 'q' => (object)$c['q']]), (int)$l['id'], (int)($p['rev'] ?? 0)]);
     if (!$u->rowCount()) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.'));
     $m = ql_money($c['total'], (string)$s['cur']); ql_event((int)$l['id'], 'accept', $n . ' · ' . $m); ql_note($l, t('وافق %s على عرض السعر %s. الإجمالي: %s', $n, (string)$s['no'], $m)); ql_tell($l, 'quote', ['وافق %s على عرض السعر. الإجمالي: %s', $n, $m]); return $c;

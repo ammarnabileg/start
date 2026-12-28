@@ -8,7 +8,8 @@ header('Referrer-Policy: no-referrer'); header('X-Content-Type-Options: nosniff'
 if (!$sh) { throttle_hit('sh', client_ip()); media_msg_page(404, t('هذا الرابط غير موجود أو انتهت صلاحيته. اطلب رابطًا جديدًا ممن أرسله.')); }
 pref_here('share', ['t' => $tok]);
 $wid = (int)$sh['workspace_id']; $wst = db()->prepare('SELECT name, status FROM workspaces WHERE id = ?'); $wst->execute([$wid]); $wsRow = $wst->fetch(); if (ws_closed($wid) || !$wsRow || ($wsRow['status'] ?? 'active') !== 'active') media_msg_page(410, t('هذا الرابط لم يعد متاحًا.')); /* الشركة محذوفة أو موقوفة */ $base = (string)$sh['folder'];
-$inShare = function (array $r) use ($base) { return empty($r['deleted_at']) && ($base === '' || $r['folder'] === $base || strpos((string)$r['folder'], $base . '/') === 0); };
+$only = $base === MEDIA_SHARE_FILES ? array_map('intval', array_filter(explode(',', (string)($sh['files'] ?? '')))) : null;
+$inShare = function (array $r) use ($base, $only) { if ($only !== null) return empty($r['deleted_at']) && in_array((int)$r['id'], $only, true); return empty($r['deleted_at']) && ($base === '' || $r['folder'] === $base || strpos((string)$r['folder'], $base . '/') === 0); };
 
 // ملف واحد
 if (isset($_GET['file'])) {
@@ -23,6 +24,7 @@ if (isset($_GET['file'])) {
 }
 
 $where = "workspace_id = ? AND deleted_at IS NULL AND (? = '' OR BINARY folder = ? OR BINARY folder LIKE ?)"; $args = [$wid, $base, $base, addcslashes((string)$base, '%_\\') . '/%']; // _ و % في الاسم مايبقوش wildcard
+if ($only !== null) { $where = 'workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', $only ?: [0]) . ')'; $args = [$wid]; $base = ''; }
 $st = db()->prepare("SELECT COUNT(*) n, COALESCE(SUM(size),0) s FROM media_files WHERE $where"); $st->execute($args); $sum = $st->fetch(); $total = (int)$sum['n'];
 $zipMax = 2048 * 1048576; $canZip = $sh['allow_download'] && $total > 0 && class_exists('ZipArchive') && (int)$sum['s'] <= $zipMax;
 
@@ -43,7 +45,7 @@ if (empty($_SESSION['share_seen'][$sh['id']])) { $_SESSION['share_seen'][$sh['id
 $wsName = (string)$wsRow['name'];
 $title = $base !== '' ? basename($base) : t('ملفات مشتركة');
 $u = function (array $q) use ($tok) { return url('share', ['t' => $tok] + $q); };
-$groups = []; foreach ($files as $r) { $rel = $base !== '' ? ltrim(substr((string)$r['folder'], strlen($base)), '/') : (string)$r['folder']; $groups[$rel][] = $r; }
+$groups = []; foreach ($files as $r) { $rel = $only !== null ? '' : ($base !== '' ? ltrim(substr((string)$r['folder'], strlen($base)), '/') : (string)$r['folder']); $groups[$rel][] = $r; }
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <?= html_open() ?>

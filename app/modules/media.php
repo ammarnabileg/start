@@ -442,6 +442,15 @@ function media_share_create(int $wid, string $folder, int $days, bool $download)
         ->execute([$wid, $tok, $folder, $days > 0 ? date('Y-m-d H:i:s', time() + $days * 86400) : null, $download ? 1 : 0, (int)(current_user()['id'] ?? 0) ?: null]);
     return ['token' => $tok, 'url' => media_share_url($tok)];
 }
+/** رابط لملفات محددة (حتى 20) من رسالة بريد. اسم المجلد لا يمكن أن يوجد، فلا يفتح الرابط غير ملفاته في أي مسار قديم */
+const MEDIA_SHARE_FILES = "\u{1}files";
+function media_share_files(int $wid, array $ids, int $days): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids)))); if (!$ids || count($ids) > 20) throw new RuntimeException(t('اختر من ملف واحد إلى 20 ملفًا.'));
+    $f = []; foreach ($ids as $i) { $r = media_get($wid, $i); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود')); $f[] = $r; }
+    $x = media_share_create($wid, MEDIA_SHARE_FILES, $days, true); db()->prepare('UPDATE media_shares SET files = ? WHERE token = ? AND workspace_id = ?')->execute([implode(',', $ids), $x['token'], $wid]);
+    return $x + ['n' => count($f), 'name' => (string)$f[0]['name'], 'size' => media_fmt_size((int)array_sum(array_column($f, 'size')))];
+}
 function media_share_url(string $tok): string { return clean_url(rtrim(base_url(), '/') . '/' . url('share', ['t' => $tok])); }
 function media_shares(int $wid, string $folder): array
 {
