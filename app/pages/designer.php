@@ -132,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $J(['ok' => true, 'id' => $nid]);
     }
     if ($act === 'dlist') {
-        $q = mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80); $off = max(0, (int)($_POST['offset'] ?? 0)); $per = 24;
+        $q = mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80); $off = max(0, (int)($_POST['offset'] ?? 0)); $per = !empty($_POST['tpl']) ? 60 : 24; // حد القوالب 60: تُعرض كلها
         $tIds = $tplIds(); $isT = !empty($_POST['tpl']); if ($isT && !$tIds) $J(['ok' => true, 'total' => 0, 'more' => false, 'items' => []]);
         $wq = 'd.workspace_id = ?' . ($tIds ? ' AND d.id ' . ($isT ? '' : 'NOT ') . 'IN (' . implode(',', $tIds) . ')' : '') . ($q !== '' ? ' AND d.name LIKE ?' : ''); $wa = $q !== '' ? [$wid, '%' . addcslashes($q, '%_\\') . '%'] : [$wid];
         $tc = db()->prepare("SELECT COUNT(*) FROM designs d WHERE $wq"); $tc->execute($wa); $total = (int)$tc->fetchColumn();
