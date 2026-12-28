@@ -8463,4 +8463,9 @@ return [
     "تقدّم %s · خسرنا %s" => "Moved forward %s · Lost %s",
     "لم يُتواصل معه بعد" => "Not contacted yet",
     "بلا موعد متابعة" => "No follow-up date",
+    "ضُبط النص، وعدد الحسابات: %s. راجعه في «النص على كل حساب»." => "Text adjusted. Accounts: %s. Review it in “Text for each account”.",
+    "الملفات المكررة" => "Duplicate files",
+    "نسخ متطابقة" => "Identical copies",
+    "غير مستخدم" => "Not used",
+    "لا توجد ملفات مكررة." => "No duplicate files.",
 ];

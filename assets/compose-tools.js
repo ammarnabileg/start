@@ -135,9 +135,13 @@
   function putC(a, v) { var c = accC(a); if (!c) return false; c.value = v.trim() === ta.value.trim() ? '' : v; c.dispatchEvent(new Event('input', { bubbles: true })); return true; }
   function bad(a) { var t = eff(a), n = Array.from(t.trim()).length, g = (t.match(/#[^\s#]+/g) || []).length; return (LIM[a.pf] && n > LIM[a.pf]) || (a.pf === 'instagram' && (g > 30 || /https?:\/\//.test(t))) || ((a.pf === 'facebook' || a.pf === 'linkedin') && g > 5); }
   /* فرق الكلمات بين الأساسي والخاص */
-  function diff(a, b) { var A = a.split(/(\s+)/).filter(Boolean).slice(0, 500), B = b.split(/(\s+)/).filter(Boolean).slice(0, 500), m = A.length, n = B.length, L = [], i, j, h = '';
+  function diff(a, b) { var A = a.split(/(\s+)/).filter(Boolean).slice(0, 500), B = b.split(/(\s+)/).filter(Boolean).slice(0, 500), m = A.length, n = B.length, L = [], i, j, h = '', O = [];
     for (i = m; i >= 0; i--) { L[i] = []; for (j = n; j >= 0; j--) L[i][j] = i === m || j === n ? 0 : A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); }
-    for (i = 0, j = 0; i < m || j < n;) { if (i < m && j < n && A[i] === B[j]) { h += esc(A[i]); i++; j++; } else if (i < m && (j >= n || L[i + 1][j] >= L[i][j + 1])) { h += /\S/.test(A[i]) ? '<del>' + esc(A[i]) + '</del> ' : ''; i++; } else { h += /\S/.test(B[j]) ? '<ins>' + esc(B[j]) + '</ins>' : esc(B[j]); j++; } }
+    for (i = 0, j = 0; i < m || j < n;) { if (i < m && j < n && A[i] === B[j]) { O.push(['', A[i]]); i++; j++; } else if (i < m && (j >= n || L[i + 1][j] >= L[i][j + 1])) { O.push(['del', A[i]]); i++; } else { O.push(['ins', B[j]]); j++; } }
+    for (i = 0; i < O.length; i = j) { for (j = i; j < O.length && O[j][0] === O[i][0]; j++); // المتطابق الطويل يُطوى وتبقى حوله كلمات قليلة
+      var g = O[i][0], w = O.slice(i, j).map(function (x) { return x[1]; }), k = 8, a0 = i ? k : 0, b0 = j < O.length ? k : 0, s = w.join('');
+      if (!g) h += esc(w.length > a0 + b0 + 4 ? w.slice(0, a0).join('') + ' … ' + (b0 ? w.slice(-b0).join('') : '') : s);
+      else h += /\S/.test(s) ? (i && O[i - 1][0] ? ' ' : '') + '<' + g + '>' + esc(s) + '</' + g + '>' : ' '; }
     return h; }
   document.addEventListener('change', function (e) { if (e.target.id === 'cpt-sig-a') document.getElementById('cpt-sig').value = e.target.value ? (X.sigs[e.target.value] || '') : (X.sig || ''); });
   function sidePane() {
