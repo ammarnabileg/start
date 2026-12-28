@@ -646,7 +646,8 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
       order.sort(function (a, x) { return (C[x].to.length ? 1 : 0) - (C[a].to.length ? 1 : 0); });
       var s = senders, opt = function (k, name, mail, ck, url) { return mail ? '<label class="rfq-snd"><input type="radio" name="rfq-snd" value="' + k + '"' + (ck ? ' checked' : '') + '><span><b>' + esc(name) + '</b><small dir="ltr">' + esc(mail) + '</small></span></label>'
           : '<div class="rfq-snd rfq-snd-off"><input type="radio" disabled><span><b>' + esc(name) + '</b><small>' + esc(T('غير مربوط')) + ' · <a href="' + esc(url) + '">' + esc(T('اربطه')) + '</a></small></span></div>'; };
-      var opts = (s.company || s.personal) ? opt('company', T('إيميل الشركة'), s.company, !s.personal, j.connect) + opt('personal', T('إيميلي الشخصي'), s.personal, !!s.personal, j.account) : '';
+      var sh = Object.keys(s).filter(function (k) { return k.indexOf('m:') === 0; });
+      var opts = (s.company || s.personal || sh.length) ? (s.company || !sh.length ? opt('company', T('إيميل الشركة'), s.company, !s.personal, j.connect) : '') + sh.map(function (k, i) { return opt(k, T('بريد مشترك'), s[k], !s.personal && !s.company && !i); }).join('') + opt('personal', T('إيميلي الشخصي'), s.personal, !!s.personal, j.account) : '';
       var noMail = order.filter(function (id) { return !C[id].to.length; }).length;
       var h = '<div class="rfq-sec"><h3>' + esc(T('الإرسال من')) + '</h3>' + (opts ? '<div class="rfq-snds">' + opts + '</div>' : '<div class="rfq-err">' + esc(T('لا يوجد إيميل مربوط للإرسال.')) + ' <a href="' + esc(j.connect) + '">' + esc(T('اربط إيميل الشركة من التكاملات')) + '</a> · <a href="' + esc(j.account) + '">' + esc(T('أو إيميلك من «حسابي»')) + '</a></div>') + '</div>';
       h += '<div class="rfq-lg" id="rfq-lg"></div>';
