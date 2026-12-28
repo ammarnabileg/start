@@ -5,6 +5,15 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '110_user_phones' => [ // أرقام واتساب أثبت المستخدم ملكيتها
+        "CREATE TABLE IF NOT EXISTS user_phones (
+            user_id INT UNSIGNED NOT NULL,
+            phone VARCHAR(32) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, phone),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '109_wa_resets' => [ // أكواد استعادة كلمة المرور عبر واتساب
         "CREATE TABLE IF NOT EXISTS wa_resets (
             code VARCHAR(16) PRIMARY KEY,
