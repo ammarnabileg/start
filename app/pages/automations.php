@@ -314,7 +314,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
           </div>
           <div class="p-4">
             <div class="flex items-center gap-2"><h3 class="text-sm font-semibold text-ink-900 flex-1"><?= e(t('آخر التشغيلات')) ?></h3><?php if ($bad): ?><button type="button" id="au-onlyfail" aria-pressed="false" class="au-tag bg-red-50 text-red-700"><?= e(t('الفاشلة فقط (%s)', $bad)) ?></button><?php endif; ?></div>
-            <?php if (!$logs): ?><p class="text-xs text-ink-500 mt-2"><?= e(t('لم يعمل هذا الرد بعد.')) ?></p><?php endif; ?>
+            <?php if (!$logs): ?><p class="text-xs text-ink-500 mt-2"><?= e(t('لم يعمل هذا الرد بعد.')) ?></p><?php endif; ?><?php if (!empty($current['local'])): ?><p class="text-xs text-ink-600 mt-2"><?= e(acr_seen_text(acr_seen((int)ws('id'))[$current['id']] ?? [], ($current['trigger'] ?? '') === 'dm')) ?></p><?php endif; ?>
             <ul class="mt-2 space-y-2"><?php foreach (array_slice($logs, 0, 30) as $l) echo au_log_html($l); ?></ul>
           </div>
         <?php elseif (!$editing): ?>

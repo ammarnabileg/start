@@ -7715,4 +7715,6 @@ return [
     "الوظيفة المطلوبة" => "Position applied for",
     "سنوات الخبرة" => "Years of experience",
     "السيرة الذاتية" => "CV",
+    "موظف ردّ من المنصة خلال آخر %s دقيقة" => "A team member replied from the platform in the last %s minutes",
+    "موظف ردّ من التطبيق خلال آخر %s دقيقة" => "A team member replied from the app in the last %s minutes",
 ];
