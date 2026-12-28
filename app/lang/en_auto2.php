@@ -9474,4 +9474,5 @@ Here is your quote: %s
     'ترجمة الرسالة' => 'Translate',
     'عدد الردود: %s' => 'Replies: %s',
     "في هذه الرسالة صورة أو ملف أو اقتباس. عدّلها من Teams حتى لا يُحذف." => "This message has a picture, file or quote. Edit it in Teams so nothing is lost.",
+    'ابحث عن فريق أو قناة' => 'Search for a team or channel',
 ];
