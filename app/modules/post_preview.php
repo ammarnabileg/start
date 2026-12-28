@@ -26,7 +26,7 @@ function ppv_create(array $snap, string $id, int $days, int $uid): string
     if ((int)$st->fetchColumn() >= 10) throw new RuntimeException(t('لهذا المنشور 10 روابط سارية. ألغِ رابطًا قديمًا أولًا.'));
     $tok = bin2hex(random_bytes(32));
     db()->prepare('INSERT INTO post_links (workspace_id, post_id, token_hash, snap, snap_at, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)ws('id'), $id, hash('sha256', $tok), ppv_enc($snap), date('Y-m-d H:i:s'), $uid, date('Y-m-d H:i:s'), date('Y-m-d H:i:s', time() + $days * 86400)]);
-    return rtrim(base_url(), '/') . '/' . url('post_view', ['t' => $tok]);
+    return clean_url(rtrim(base_url(), '/') . '/' . url('post_view', ['t' => $tok]));
 }
 /** الروابط السارية لمنشور. الإلغاء لمن أنشأ الرابط أو لمدير المنشورات */
 function ppv_list(string $id, array $snap): array

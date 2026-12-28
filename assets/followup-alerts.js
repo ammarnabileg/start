@@ -8,7 +8,7 @@
   function bell(n) { var b = document.getElementById('tb-bell'); if (!b) return; var s = b.querySelector('span.absolute');
     if (!n) { if (s) s.remove(); return; } if (!s) { s = document.createElement('span'); s.className = 'absolute -top-1.5 -end-1.5 bg-rose-600 text-[#fff] text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center ring-2 ring-white'; b.appendChild(s); } s.textContent = n; }
   // أكتر من تنبيه في نفس الوقت = كارت واحد مجمّع بدل كروت فوق بعض
-  var items = [], tmr = null, wait = [], wt = null, home = /^(|dashboard)$/.test(new URLSearchParams(location.search).get('p') || '');
+  var items = [], tmr = null, wait = [], wt = null, home = pgOf() === 'dashboard';
   // لا تقاطع من يكتب أو من فتح نافذة: ننتظر حتى يفرغ
   function busyUi() { var a = document.activeElement; if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|range|color|file|hidden)$/.test(a.type)))) return true;
     return [].some.call(document.querySelectorAll('dialog[open],[aria-modal="true"]'), function (d) { return d.getClientRects().length > 0; }); }

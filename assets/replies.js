@@ -3,7 +3,7 @@
   var R = window.SAVED_REPLIES; if (!R) return;
   var csrf = function () { return (document.querySelector('meta[name=csrf-token]') || {}).content || ''; };
   var menu = null, ta = null, idx = 0, list = [], start = -1;
-  function post(data) { var fd = new FormData(); for (var k in data) fd.append(k, data[k]); return fetch(location.pathname + '?p=' + encodeURIComponent(new URLSearchParams(location.search).get('p') || 'inbox'), { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }); }
+  function post(data) { var fd = new FormData(); for (var k in data) fd.append(k, data[k]); return fetch(location.pathname + '?p=' + encodeURIComponent(window.pgOf ? pgOf() : 'inbox'), { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }); }
   function say(m) { if (window.fxToast) fxToast(m, 'error'); else alert(m); }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function close() { if (menu) menu.remove(); menu = null; start = -1; }

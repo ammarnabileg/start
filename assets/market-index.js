@@ -17,7 +17,7 @@
       var ky = keyOf(document.activeElement); root.innerHTML = n.innerHTML; root.classList.remove('busy'); ['say', 'st'].forEach(function (k) { root.dataset[k] = n.dataset[k] || ''; }); live.textContent = root.dataset.say || ''; back(ky); if (push) history.pushState({ mx: 1 }, '', u); spy();
     }).catch(function (e) { if (e && e.name === 'AbortError') return; location.href = u; });
   }
-  window.addEventListener('popstate', function () { if (document.getElementById('mx') === root && /p=market_index/.test(location.search)) go(location.href, false); });
+  window.addEventListener('popstate', function () { if (document.getElementById('mx') === root && pgOf() === 'market_index') go(location.href, false); });
   root.addEventListener('change', function (e) {
     var f = e.target.closest('[data-f]'); if (!f) return; var q = new URLSearchParams();
     new FormData(f).forEach(function (v, k) { if (v && !(k === 'per' && v === '30') && !(k === 'cur' && v === 'sar')) q.append(k, v); }); go('index.php?' + q, true);

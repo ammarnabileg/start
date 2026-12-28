@@ -1168,7 +1168,7 @@ function crm_link_make(string $url, string $label = ''): array
     db()->prepare('INSERT INTO crm_links (workspace_id, code, url, label) VALUES (?, ?, ?, ?)')->execute([$wid, $code, mb_substr($url, 0, 600), mb_substr($label, 0, 160) ?: null]);
     return ['code' => $code, 'url' => $url, 'label' => $label, 'clicks' => 0];
 }
-function crm_link_short(string $code): string { return base_url() . '/index.php?p=go&c=' . rawurlencode($code); }
+function crm_link_short(string $code): string { return clean_url(base_url() . '/index.php?p=go&c=' . rawurlencode($code)); }
 function crm_links_report(): array
 {
     $st = db()->prepare("SELECT l.code, l.url, l.label, l.clicks, l.last_click, l.created_at, (SELECT COUNT(*) FROM crm_leads x WHERE x.workspace_id = l.workspace_id AND x.link_code = l.code) leads,
@@ -1273,7 +1273,7 @@ function crm_book_cfg(): array
     $c = json_decode((string)setting('crm_book_cfg_' . (int)ws('id'), ''), true) ?: [];
     return $c + ['title' => '', 'days' => [0, 1, 2, 3, 4], 'from' => '10:00', 'to' => '17:00', 'len' => 30, 'ahead' => 14, 'notice' => 3, 'color' => '#078A4C'];
 }
-function crm_book_url(): string { crm_form_url(); $wid = (int)ws('id'); return base_url() . '/index.php?' . http_build_query(['p' => 'crm_book', 'w' => $wid, 't' => (string)setting('crm_form_token_' . $wid, '')]); }
+function crm_book_url(): string { crm_form_url(); $wid = (int)ws('id'); return clean_url(base_url() . '/index.php?' . http_build_query(['p' => 'crm_book', 'w' => $wid, 't' => (string)setting('crm_form_token_' . $wid, '')])); }
 /** المواعيد الفاضية: [Y-m-d => ['Y-m-d H:i', ...]] بتوقيت الشركة، من غير المحجوز ومن غير اللي قرّب أوي */
 function crm_book_slots(array $c): array
 {
@@ -1305,7 +1305,7 @@ function crm_form_url(bool $regen = false): string
 {
     $wid = (int)ws('id'); $t = (string)setting('crm_form_token_' . $wid, '');
     if ($t === '' || $regen) { $t = bin2hex(random_bytes(16)); save_setting('crm_form_token_' . $wid, $t); }
-    return base_url() . '/index.php?' . http_build_query(['p' => 'lead_form', 'w' => $wid, 't' => $t]);
+    return clean_url(base_url() . '/index.php?' . http_build_query(['p' => 'lead_form', 'w' => $wid, 't' => $t]));
 }
 /** أسماء القوايم (التاجات) الموجودة */
 function crm_tag_names(): array

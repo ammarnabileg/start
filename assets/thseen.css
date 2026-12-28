@@ -3424,3 +3424,10 @@ dialog .dlg-title{font-size:1.125rem!important;font-weight:700!important;line-he
 .adt-none{margin:0;padding:.6rem .8rem;font-size:.82rem;color:rgb(var(--ink-600))}.adt-more{display:block;padding:.6rem 1.6rem;font-size:.8rem}.adt-spin{display:inline-block;width:14px;height:14px;margin-inline-end:.5rem;border:2px solid rgb(var(--ink-200));border-top-color:rgb(var(--brand-600));border-radius:50%;vertical-align:-2px;animation:adtspin .8s linear infinite}@keyframes adtspin{to{transform:rotate(360deg)}}
 .ads-card.adt-open{grid-column:1/-1}.ads-card .adt-m,.adt-row .adt-m{flex:0 1 auto}.ads-card .adt-m{flex:1 1 100%;grid-template-columns:repeat(auto-fit,minmax(4.6rem,1fr))}@media (min-width:768px){.ads-card .adt-m{flex:0 1 auto;grid-template-columns:repeat(5,minmax(4.2rem,auto))}}@media (max-width:640px){.adt-ads{margin-inline-start:.6rem}}
 @media (max-width:767px){.adt-n{flex-basis:calc(100% - 4.2rem)}}
+
+/* مفتاح تشغيل وإيقاف */
+input.ui-switch{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:46px;height:26px;margin:0;border:0;border-radius:999px;background:rgb(var(--ink-400));cursor:pointer;transition:background .15s}
+input.ui-switch::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.25);transition:inset-inline-start .15s}
+input.ui-switch:checked{background:#078A4C}input.ui-switch:checked::after{inset-inline-start:23px}
+input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){input.ui-switch,input.ui-switch::after{transition:none}}

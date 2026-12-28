@@ -29,7 +29,7 @@ $waUrl = $wa === '' ? '' : ($g('wa_url', 600) !== '' && strpos($g('wa_url', 600)
 $img = filter_var($g('img', 600), FILTER_VALIDATE_URL) && preg_match('~^https://~i', $g('img', 600)) ? $g('img', 600) : '';
 $st = db()->prepare('SELECT name FROM workspaces WHERE id = ?'); $st->execute([$wid]); $co = (string)$st->fetchColumn();
 $title = $g('title', 160) ?: ($co ?: t('سجّل اهتمامك')); $sub = $g('sub', 300); $desc = mb_substr($sub !== '' ? $sub : (string)preg_replace('/\s+/u', ' ', $g('body')), 0, 160);
-$canon = base_url() . '/index.php?' . http_build_query(['p' => 'lp', 'w' => $wid, 's' => $slug]); $rtl = is_rtl();
+$canon = clean_url(base_url() . '/index.php?' . http_build_query(['p' => 'lp', 'w' => $wid, 's' => $slug])); $rtl = is_rtl();
 pub_headers(true); header("Content-Security-Policy: default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <html lang="<?= $rtl ? 'ar' : 'en' ?>" dir="<?= $rtl ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
