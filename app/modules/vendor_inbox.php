@@ -35,8 +35,8 @@ function vi_open(?int $wid = null): array
         $k0 = (int)$r['workspace_id'] . ':' . ($r['sender'] === 'personal' ? 'u' . (int)$r['user_id'] : 'co');
         foreach (json_decode((string)$r['results'], true) ?: [] as $c) {
             if (empty($c['ok']) || empty($c['ref'])) continue; $t = [(int)$r['id'], (int)$c['id']];
-            $bx = $r['sender'] === 'personal' ? (string)($c['box'] ?? '') : ''; $k = $k0 . ($bx !== '' ? ':' . $bx : ''); // لكل صندوق شخصي أُرسل منه فحصه
-            $boxes[$k] = $boxes[$k] ?? ['em' => $bx, 'wid' => (int)$r['workspace_id'], 'uid' => $r['sender'] === 'personal' ? (int)$r['user_id'] : 0, 'since' => strtotime((string)$r['created_at']), 'codes' => [], 'mids' => []];
+            $bx = (string)($c['box'] ?? ''); $k = $k0 . ($bx !== '' ? ':' . $bx : ''); // لكل صندوق شخصي أُرسل منه فحصه
+            $boxes[$k] = $boxes[$k] ?? ['em' => $bx, 'wid' => (int)$r['workspace_id'], 'uid' => $r['sender'] === 'personal' ? (int)$r['user_id'] : ($bx !== '' ? uc_shared_id((int)$r['workspace_id']) : 0), 'since' => strtotime((string)$r['created_at']), 'codes' => [], 'mids' => []];
             $boxes[$k]['since'] = min($boxes[$k]['since'], strtotime((string)$r['created_at'])); $boxes[$k]['codes'][strtoupper((string)$c['ref'])] = $t;
             if (!empty($c['mid'])) $boxes[$k]['mids'][vi_mid((string)$c['mid'])] = $t;
         }
@@ -170,7 +170,7 @@ function vi_imap_fetch(array $c, array $box): array
 function vi_ms_fetch(int $uid, array $box): array
 {
     $m = vi_box_mail($uid, (string)($box['em'] ?? '')); if (!$m || stripos((string)($m['scope'] ?? ''), 'Mail.Read') === false) throw new RuntimeException(t('أعد ربط بريد Microsoft من «حسابي» للسماح بقراءة الردود.'));
-    $tok = uc_ms_access($uid, (string)$m['email']); $out = []; $path = '/me/mailFolders/inbox/messages?$top=50&$orderby=receivedDateTime%20desc&$select=id,subject,from,internetMessageId,receivedDateTime,hasAttachments,body,internetMessageHeaders&$filter=' . rawurlencode('receivedDateTime ge ' . gmdate('Y-m-d\TH:i:s\Z', $box['since'] - 86400));
+    $tok = uc_ms_access($uid, (string)$m['email']); $out = []; $root = uc_ms_root($m); $path = $root . '/mailFolders/inbox/messages?$top=50&$orderby=receivedDateTime%20desc&$select=id,subject,from,internetMessageId,receivedDateTime,hasAttachments,body,internetMessageHeaders&$filter=' . rawurlencode('receivedDateTime ge ' . gmdate('Y-m-d\TH:i:s\Z', $box['since'] - 86400));
     for ($pg = 0; $pg < 6 && $path; $pg++) {
         $j = uc_ms_graph('GET', $path, $tok); $path = isset($j['@odata.nextLink']) ? (string)preg_replace('#^https://graph\.microsoft\.com/v1\.0#', '', (string)$j['@odata.nextLink']) : '';
         foreach ((array)($j['value'] ?? []) as $x) {
@@ -178,7 +178,7 @@ function vi_ms_fetch(int $uid, array $box): array
             foreach ((array)($x['internetMessageHeaders'] ?? []) as $h) { $hd .= $h['name'] . ': ' . $h['value'] . "\n"; if (in_array(strtolower((string)$h['name']), ['in-reply-to', 'references'], true)) $refs .= ' ' . $h['value']; }
             $hit = vi_match($box, $subj, $refs); if (!$hit) continue; $from = (string)($x['from']['emailAddress']['address'] ?? '');
             if (vi_is_auto($from, $subj, $hd)) continue; $atts = [];
-            if (!empty($x['hasAttachments'])) foreach ((array)(uc_ms_graph('GET', '/me/messages/' . rawurlencode((string)$x['id']) . '/attachments?$top=20', $tok)['value'] ?? []) as $a) {
+            if (!empty($x['hasAttachments'])) foreach ((array)(uc_ms_graph('GET', $root . '/messages/' . rawurlencode((string)$x['id']) . '/attachments?$top=20', $tok)['value'] ?? []) as $a) {
                 if (($a['@odata.type'] ?? '') !== '#microsoft.graph.fileAttachment' || !empty($a['isInline']) || (int)($a['size'] ?? 0) > 14 * 1048576 || count($atts) >= 8) continue;
                 $atts[] = ['name' => (string)($a['name'] ?? ''), 'part' => substr(sha1((string)($a['id'] ?? '')), 0, 20), 'data' => (string)base64_decode((string)($a['contentBytes'] ?? ''))];
             }
@@ -199,7 +199,7 @@ function vi_box_mail(int $uid, string $em): ?array
 /** هل يمكن قراءة ردود هذا الصندوق؟ يعيد [type, cfg|null, label, سبب التعذّر] */
 function vi_box_how(int $wid, int $uid, string $em = ''): array
 {
-    if ($uid) { $m = vi_box_mail($uid, $em); if (!$m) return ['', null, '', $em !== '' && uc_mail_get($uid) ? t('أُلغي ربط البريد الذي أُرسل منه هذا الطلب. أعد ربطه من «حسابي».') : t('لا يوجد بريد شخصي مربوط.')];
+    if ($uid) { $m = vi_box_mail($uid, $em); if (!$m && $uid < 0) return ['', null, '', t('لم يعد البريد الذي أُرسل منه هذا الطلب مشتركًا في شركتك.')]; if (!$m) return ['', null, '', $em !== '' && uc_mail_get($uid) ? t('أُلغي ربط البريد الذي أُرسل منه هذا الطلب. أعد ربطه من «حسابي».') : t('لا يوجد بريد شخصي مربوط.')];
         if (($m['type'] ?? '') === 'ms') return ['ms', null, (string)$m['email'], stripos((string)($m['scope'] ?? ''), 'Mail.Read') === false ? t('أعد ربط بريد Microsoft من «حسابي» للسماح بقراءة الردود.') : ''];
         return ['imap', ['host' => (string)$m['host'], 'user' => (string)$m['user'], 'pass' => (string)$m['pass']], (string)($m['email'] ?? $m['user']), '']; }
     $w = function_exists('connector') ? connector('smtp', $wid) : null; $cr = $w['credentials'] ?? [];
@@ -242,7 +242,7 @@ function vi_tick(?int $wid = null, bool $force = false, ?int $onlyUid = null): a
 /** حالة آخر فحص لصندوق طلب معيّن، لعرضها في نافذة الطلب */
 function vi_status(int $wid, int $uid, string $sender, string $em = ''): array
 {
-    $u = $sender === 'personal' ? $uid : 0; [$type, , $label, $why] = vi_box_how($wid, $u, $u ? $em : '');
-    $last = json_decode((string)setting('rfq_inbox_' . $wid . '_' . ($u ? 'u' . $u . ($em !== '' ? '_' . $em : '') : 'co'), ''), true) ?: [];
+    $u = $sender === 'personal' ? $uid : ($em !== '' ? uc_shared_id($wid) : 0); [$type, , $label, $why] = vi_box_how($wid, $u, $u ? $em : '');
+    $last = json_decode((string)setting('rfq_inbox_' . $wid . '_' . ($u ? ($u < 0 ? 'co' : 'u' . $u) . ($em !== '' ? '_' . $em : '') : 'co'), ''), true) ?: [];
     return ['can' => $type !== '' && $why === '', 'box' => $label, 'why' => $why, 'at' => (int)($last['at'] ?? 0), 'ok' => (int)($last['ok'] ?? 0), 'err' => (string)($last['err'] ?? '')];
 }

@@ -182,7 +182,8 @@ function vendors_rfq_senders(int $wid, int $uid): array
 {
     $co = null; if (function_exists('connector') && ($w = connector('smtp', $wid)) && trim((string)($w['credentials']['host'] ?? '')) !== '') { $c = smtp_config($wid); $co = ($c['from'] ?? '') ?: ($c['user'] ?? ''); }
     $pe = null; if (function_exists('uc_mail_get') && ($m = uc_mail_get($uid))) $pe = (string)($m['email'] ?? ($m['user'] ?? '')) ?: t('إيميلك الشخصي');
-    return ['company' => $co ?: null, 'personal' => $pe ?: null];
+    $o = ['company' => $co ?: null, 'personal' => $pe ?: null]; foreach (uc_mail_all(uc_shared_id($wid)) as $m) $o['m:' . uc_mail_key((string)$m['email'])] = (string)$m['email']; // بريد Microsoft المشترك
+    return $o;
 }
 /** إرسال رسالة واحدة لعدة مستلمين مع نسخة ومرفق */
 /** شعار الشركة من ملف الشركة، لإدراجه داخل رسائل التسعير (صورة مضمّنة cid) */
@@ -220,16 +221,18 @@ function vendors_rfq_lg_clean(int $wid, $c): ?array
 }
 
 /** يعيد معرّف الرسالة (Message-ID) إن عُرف، ليُطابَق به ردّ المورد */
-function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, array $atts = [], ?array $inline = null): string
+function vendors_rfq_mail(string $sender, int $uid, int $wid, array $to, array $cc, string $subject, string $html, array $atts = [], ?array $inline = null, string $shared = ''): string
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return ''; }
     $files = []; $tot = 0;
     foreach ($atts as $a) { if (!$a || !is_file($a['path'])) continue; $sz = filesize($a['path']); if ($tot + $sz > 20 * 1024 * 1024) throw new MailException(t('مجموع المرفقات أكبر من 20 ميجابايت. أزل بعضها ثم أعد الإرسال.')); $tot += $sz; $files[] = $a + ['data' => (string)file_get_contents($a['path'])]; }
-    if ($sender === 'personal' && ($mm = uc_mail_get($uid)) && ($mm['type'] ?? '') === 'ms') {
+    $mu = $shared !== '' ? uc_shared_id($wid) : $uid; // $shared: بصمة البريد المشترك المختار
+    if ($shared !== '' && !uc_mail_get($mu, $shared)) throw new MailException(t('لم يعد هذا البريد مشتركًا في شركتك.'));
+    if (($shared !== '' || $sender === 'personal') && ($mm = uc_mail_get($mu, $shared)) && ($mm['type'] ?? '') === 'ms') {
         $msg = ['subject' => $subject, 'body' => ['contentType' => 'HTML', 'content' => $html], 'toRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $to), 'ccRecipients' => array_map(function ($e) { return ['emailAddress' => ['address' => $e]]; }, $cc)];
         if ($inline) $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $inline['name'], 'contentType' => $inline['mime'], 'contentBytes' => base64_encode($inline['data']), 'isInline' => true, 'contentId' => $inline['cid']];
         $gs = 0; foreach ($files as $f) { if ($gs + strlen($f['data']) > 3 * 1024 * 1024) throw new MailException(t('بريد Microsoft لا يرسل مرفقات مجموعها أكبر من 3 ميجابايت. صغّرها أو أرسل من إيميل الشركة.')); $gs += strlen($f['data']); $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => $f['mime'], 'contentBytes' => base64_encode($f['data'])]; }
-        uc_ms_graph('POST', '/me/sendMail', uc_ms_access($uid), ['message' => $msg, 'saveToSentItems' => true]); return '';
+        uc_ms_graph('POST', uc_ms_root($mm) . '/sendMail', uc_ms_access($mu, $shared), ['message' => $msg + uc_ms_from($mm), 'saveToSentItems' => true]); return '';
     }
     $c = $sender === 'personal' ? uc_mail_config($uid) : smtp_config($wid);
     if (!$c || ($sender === 'company' && ($c['scope'] ?? '') !== 'workspace')) throw new MailException($sender === 'personal' ? t('اربط إيميلك من «حسابي» أولًا.') : t('اربط إيميل الشركة من التكاملات أولًا.'));

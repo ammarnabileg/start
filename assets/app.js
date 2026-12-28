@@ -314,7 +314,7 @@ document.addEventListener('click', function (e) {
     });
   }
   init(document);
-  new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) init(n.matches && n.matches('textarea,input') ? n.parentNode : n); }); }); }).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1 && n.isConnected) init(n.matches && n.matches('textarea,input') ? n.parentNode : n); }); }); }).observe(document.body, { childList: true, subtree: true });
 })();
 
 
