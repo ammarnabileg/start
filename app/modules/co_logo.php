@@ -34,7 +34,7 @@ function co_logo_get(string $dom, bool $wait = false): ?string
 function co_logo_send(string $dom): void
 {
     $f = $dom !== '' ? co_logo_get($dom) : null; while (ob_get_level()) ob_end_clean();
-    if (!$f) { http_response_code(404); header('Cache-Control: ' . (empty($GLOBALS['co_logo_busy']) ? 'private, max-age=86400' : 'no-store')); exit; }
+    if (!$f) { http_response_code(204); header('Cache-Control: ' . (empty($GLOBALS['co_logo_busy']) ? 'private, max-age=86400' : 'no-store')); exit; }
     $b = (string)file_get_contents($f); header('Content-Type: ' . (co_logo_type($b) ?: 'application/octet-stream')); header('X-Content-Type-Options: nosniff');
     header('Content-Length: ' . strlen($b)); header('Cache-Control: private, max-age=2592000'); echo $b; exit;
 }
