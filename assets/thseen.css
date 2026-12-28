@@ -3500,3 +3500,10 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 .mi-img{padding:.6rem .8rem;border-radius:12px;background:rgb(var(--ink-50));justify-content:space-between}
 .mi-in iframe{display:block;width:100%;height:min(56vh,620px);margin-top:.9rem;border:1px solid rgb(var(--ink-200));border-radius:12px;background:#fff}.mi-w{margin-top:.8rem}
 [dir=rtl] .mi-s,[dir=rtl] .mi-p,[dir=rtl] .mi-top b{text-align:right}
+.mi-act{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}.mi-cmp{width:min(680px,calc(100vw - 1.5rem))}.mi-cmp .mi-in,.mi-new{display:grid;gap:.85rem}.mi-new[hidden]{display:none}.mi-from{font-size:.86rem;color:rgb(var(--ink-600));overflow-wrap:anywhere}.mi-er{padding:.6rem .8rem;border-radius:12px;font-size:.86rem;color:#b42318;background:rgb(180 35 24/.08)}.mi-cmp .mi-in>button{justify-self:start}
+/* البريد المشترك في تكامل Microsoft */
+.msh{padding-top:1rem;border-top:1px solid rgb(var(--ink-200));display:grid;gap:.6rem}
+.msh h4{font-size:.92rem;font-weight:800;color:rgb(var(--ink-900))}.msh p,.msh small{font-size:.8rem;line-height:1.7;color:rgb(var(--ink-500))}
+.msh ul{border:1px solid rgb(var(--ink-200));border-radius:12px;overflow:hidden}
+.msh li{display:flex;align-items:center;gap:.5rem;padding:.4rem .5rem .4rem .8rem;padding-inline:.8rem .5rem;font-size:.86rem;color:rgb(var(--ink-900))}.msh li+li{border-top:1px solid rgb(var(--ink-200))}
+.msh li bdi{flex:1;min-width:0;overflow-wrap:anywhere}

@@ -121,14 +121,14 @@ function nav_items(): array
     // القايمة مقسمة على رحلة المنصة: السوق ← المحتوى ← النشر ← التواصل مع العملاء ← النتائج، والإدارة في الآخر
     $s2 = t('السوق والفرص'); $sC = t('المحتوى'); $s3 = t('الوصول'); $s4 = t('التواصل مع العملاء'); $s6 = t('النتائج');
     $myWa = false; $uidN = (int)(current_user()['id'] ?? 0); if ($uidN && function_exists('uc_wa_ready') && uc_wa_ready() && uc_wa_mine($uidN)) $myWa = true;
-    $myMail = $uidN && empty($_SESSION['impersonator']) && function_exists('mi_boxes') && mi_boxes($uidN); // لصاحب البريد وحده
+    $myMail = $uidN && empty($_SESSION['impersonator']) && function_exists('mi_all') && mi_all($uidN, (int)ws('id')); // بريده الشخصي أو بريد مشترك في شركته
     $items = [
         ['key' => 'dashboard', 'label' => t('الرئيسية'), 'section' => ''],
         ['key' => 'crm_brief', 'label' => t('البريفنج اليومي'), 'section' => $s2, 'module' => 'crm'],
         ['key' => 'market_index', 'module' => 'tenders', 'label' => t('مركز المؤشرات'), 'section' => $s2],
         ['key' => 'tenders', 'module' => 'tenders', 'label' => t('المنافسات'), 'section' => $s2],
         ['key' => 'tender_awards', 'module' => 'tenders', 'label' => t('ترسيات العقود'), 'section' => $s2],
-        ['key' => 'vendors', 'module' => 'crm', 'label' => t('الموردون والموزعون'), 'section' => $s2],
+        ['key' => 'vendors', 'module' => 'crm', 'label' => t('الموردون'), 'section' => $s2],
         ['key' => 'competitors', 'module' => 'competitors', 'label' => t('المنافسين'), 'section' => $s2],
         ['key' => 'crm', 'label' => t('الشركات المستهدفة'), 'section' => $s2, 'module' => 'crm'],
         ['key' => 'prospects', 'label' => t('العملاء'), 'section' => $s2, 'module' => 'crm', 'also' => ['crm_doc', 'crm_leads', 'crm_find'] + (module_enabled('analytics') ? [] : [3 => 'alerts'])],
@@ -149,7 +149,7 @@ function nav_items(): array
         ['key' => 'waiting', 'module' => 'inbox', 'label' => t('بانتظار ردّنا'), 'section' => $s4],
         ['key' => 'inbox', 'module' => 'inbox', 'label' => t('الرسائل'), 'section' => $s4],
         ['key' => 'comments', 'module' => 'inbox', 'label' => t('التعليقات'), 'section' => $s4],
-        ...($myMail ? [['key' => 'mail', 'label' => t('بريدي'), 'section' => $s4]] : []),
+        ...($myMail ? [['key' => 'mail', 'label' => t('البريد'), 'section' => $s4]] : []),
         ['key' => 'automations', 'label' => t('الردود التلقائية'), 'section' => $s4, 'module' => 'automations', 'also' => ['workflows']],
         ['key' => 'gmb', 'label' => 'Google Business', 'section' => $s4, 'module' => 'gmb',
             'tabs' => ['gmb_reviews' => t('التقييمات'), 'gmb_location' => t('بيانات الفرع'), 'gmb_media' => t('الصور')]],

@@ -28,6 +28,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', t('هذا الاتصال يعدّله مالك الشركة فقط.'));
         redirect(url('connectors') . '#' . $provider);
     }
+    if ($provider === 'microsoft' && in_array($action, ['ms_share', 'ms_unshare'], true)) { // صناديق مشتركة لكل أعضاء الشركة
+        $back = url('connectors') . '#microsoft';
+        if (!empty($_SESSION['impersonator'])) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect($back); }
+        if ($action === 'ms_share') {
+            if (!uc_ms_ready($wid)) { flash('error', t('لم تفعّل شركتك تكامل Microsoft بعد.')); redirect($back); }
+            redirect(uc_ms_auth_url((int)current_user()['id'], true));
+        }
+        $em = (string)($_POST['email'] ?? ''); if (uc_mail_rm(uc_shared_id($wid), $em)) { log_activity('mail.unshare', $em); flash('success', t('لم يعد %s متاحًا لأعضاء الشركة.', $em)); }
+        redirect($back);
+    }
     $aj = $action === 'save' && !empty($_POST['ajax']); // الربط من النافذة: النتيجة تظهر داخلها بلا إعادة تحميل
     $jx = function (array $a) { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
     $bad = function (string $m) use ($aj, $jx, $provider) { if ($aj) $jx(['ok' => false, 'error' => $m, 'field' => (string)($GLOBALS['conn_bad_field'] ?? '')]); flash('error', $m); redirect(url('connectors') . '#' . $provider); };
@@ -473,6 +483,15 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
               </form>
             <?php endif; ?>
 
+            <?php if ($key === 'microsoft' && !$locked): $shm = uc_mail_all(uc_shared_id((int)ws('id'))); ?>
+              <section class="msh"><h4><?= e(t('بريد مشترك لكل أعضاء الشركة')) ?></h4>
+                <p><?= e(t('يقرأ كل عضو في الشركة رسائل هذا البريد من صفحة «البريد»، ويرسل منه الرسائل وطلبات التسعير. لا تربط هنا بريدًا شخصيًا.')) ?></p>
+                <?php if ($shm): ?><ul><?php foreach ($shm as $sm): ?><li><bdi dir="ltr"><?= e((string)$sm['email']) ?></bdi>
+                  <form method="post" data-no-ajax data-confirm="<?= e(t('إلغاء إتاحة %s؟ لن يراه أعضاء الشركة بعد الآن، ولا يُحذف شيء من البريد نفسه.', (string)$sm['email'])) ?>"><?= csrf_field() ?><input type="hidden" name="provider" value="microsoft"><input type="hidden" name="action" value="ms_unshare"><input type="hidden" name="email" value="<?= e((string)$sm['email']) ?>"><button class="btn !py-1.5 !px-3 !text-xs text-red-600 hover:bg-red-50"><?= e(t('إزالة')) ?></button></form></li><?php endforeach; ?></ul><?php endif; ?>
+                <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="provider" value="microsoft"><input type="hidden" name="action" value="ms_share"><button class="btn-primary !text-sm"<?= empty($c['settings']['disabled']) ? '' : ' disabled' ?>><?= e($shm ? t('إضافة بريد آخر') : t('إضافة بريد مشترك')) ?></button></form>
+                <small><?= e(t('ستنتقل إلى Microsoft: سجّل الدخول بالبريد الذي تريد مشاركته، وليس ببريدك.')) ?></small>
+              </section>
+            <?php endif; ?>
             <?php if ($d['profiles']): ?>
               <form method="post">
                 <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="profile">

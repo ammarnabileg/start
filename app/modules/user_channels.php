@@ -34,6 +34,8 @@ function uc_smtp_ip(string $host, int $port): string
 }
 
 const UC_MAX = 5; // أقصى عدد من صناديق البريد أو أرقام واتساب للمستخدم الواحد
+/** صناديق الشركة المشتركة تُحفظ بالدوال نفسها تحت رقم سالب (‎-رقم الشركة)، فلا تختلط بصناديق الأعضاء الشخصية */
+function uc_shared_id(int $wid): int { return -$wid; }
 /** كل صناديق المستخدم، والرئيسي أولًا. الرئيسي محفوظ في uc_mail_{uid} والبقية في uc_mails_{uid} */
 function uc_mail_all(int $uid): array
 {
@@ -65,9 +67,9 @@ function uc_mail_edit(int $uid, callable $fn): array
 /** حفظ صندوق: يحل محل $was إن عُدّل، أو محل العنوان نفسه، وإلا يُضاف */
 function uc_mail_put(int $uid, array $m, string $was = ''): void
 {
-    uc_mail_edit($uid, function ($l) use ($m, $was) {
+    uc_mail_edit($uid, function ($l) use ($m, $was, $uid) {
         $at = -1; foreach ($l as $i => $x) if (strcasecmp((string)$x['email'], $was !== '' ? $was : (string)$m['email']) === 0) $at = $i;
-        if ($at < 0 && count($l) >= UC_MAX) throw new RuntimeException(t('يمكنك ربط %s كحد أقصى. ألغِ ربط أحدها أولًا.', UC_MAX));
+        $max = $uid < 0 ? 20 : UC_MAX; if ($at < 0 && count($l) >= $max) throw new RuntimeException(t('يمكنك ربط %s كحد أقصى. ألغِ ربط أحدها أولًا.', $max));
         if ($at < 0) $l[] = $m; else $l[$at] = $m;
         foreach ($l as $i => $x) if ($i !== ($at < 0 ? count($l) - 1 : $at) && strcasecmp((string)$x['email'], (string)$m['email']) === 0) unset($l[$i]);
         return $l;
@@ -107,9 +109,10 @@ function uc_ms_test(array $c): string
 }
 /** عنوان الرجوع المسجّل عند Microsoft: ثابت مهما تغيّر شكل الروابط، ويجب أن يطابق المسجّل حرفيًّا */
 function uc_ms_redirect(): string { return base_url() . '/ms_oauth'; }
-function uc_ms_auth_url(int $uid): string
+/** $share: الصندوق الذي سيُسجَّل الدخول به يصبح مشتركًا لكل أعضاء الشركة المفتوحة */
+function uc_ms_auth_url(int $uid, bool $share = false): string
 {
-    $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();
+    $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_share'] = $share ? 1 : 0; $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
         'response_mode' => 'query', 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
@@ -138,7 +141,7 @@ function uc_ms_save(int $uid, array $tok, int $wid): array
 }
 function uc_ms_access(int $uid, string $which = ''): string
 {
-    $m = uc_mail_get($uid, $which); if (!$m || ($m['type'] ?? '') !== 'ms') throw new MailException(t('اربط إيميلك من «حسابي» أولًا.'));
+    $m = uc_mail_get($uid, $which); if (!$m || ($m['type'] ?? '') !== 'ms') throw new MailException($uid < 0 ? t('لم يعد هذا البريد مشتركًا في شركتك.') : t('اربط إيميلك من «حسابي» أولًا.'));
     if ((int)$m['exp'] > time()) return $m['access'];
     $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']], (int)($m['ws'] ?? 0)); if (empty($t['refresh_token'])) $t['refresh_token'] = $m['refresh'];
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120;
