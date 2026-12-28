@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $say = function (bool $ok, string $m, array $more = []) use (&$out, $ajax) { $out = ['ok' => $ok, 'msg' => $m] + $more; if (!$ajax) flash($ok ? 'success' : 'error', $m); };
     // نتيجة جماعية: كم نجح، وأي الحملات لم تتغيّر ولماذا
     $sum = function (int $ok, array $fail, string $okText) use ($say) {
-        $m = $ok ? $okText : ''; if ($fail) { $x = []; foreach (array_slice($fail, 0, 5, true) as $n => $why) $x[] = '«' . $n . '»: ' . $why; $m = trim($m . ' ' . t('لم تتغيّر %s حملة. %s', count($fail), implode(' ', $x))); }
+        $m = $ok ? $okText : ''; if ($fail) { $x = []; foreach (array_slice($fail, 0, 5, true) as $n => $why) $x[] = '«' . $n . '»: ' . $why; $m = trim($m . ' ' . t('حملات لم تتغيّر: %s. %s', count($fail), implode(' ', $x))); }
         $say(!$fail && $ok > 0, $m !== '' ? $m : t('لم تتغيّر أي حملة.'));
     };
     $bad = function (array &$fail, string $n, string $id, string $why) { $fail[isset($fail[$n]) ? $n . ' (' . $id . ')' : $n] = $why; }; // حملتان بالاسم نفسه لا تُحسبان واحدة
@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         log_activity('ads.budget', $x['n'] . ' (' . $x['id'] . '): ' . ads_money($x['k']['b'], $x['k']['c']) . ' ' . $x['k']['bt'] . ' => ' . ads_money($x['a'], $x['k']['c']) . ' ' . $x['t']); $_SESSION['ads_done'][] = $x['id'] . '|' . $x['pf'];
                     } catch (ZernioException $ex) { $bad($fail, $x['n'], $x['id'], ads_err($ex, true)); }
                 }
-                $sum($ok, $fail, t('عُدّلت ميزانية %s حملة.', $ok));
+                $sum($ok, $fail, t('حملات عُدّلت ميزانيتها: %s.', $ok));
             }
         } elseif ($action === 'stop_all') {
             // طوارئ: إيقاف كل الحملات النشطة في كل الحسابات المتاحة لهذا العضو، لا الصفحة الحالية وحدها
@@ -143,8 +143,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$ex) $ok++; else $bad($fail, (string)($c['campaignName'] ?? $c['platformCampaignId'] ?? '-'), (string)$c['platformCampaignId'], ads_err($ex, true));
                 }
                 log_activity('ads.stop_all', $ok . ' / ' . ($ok + count($fail)) . ($miss ? ' (incomplete)' : ''));
-                if ($miss) { $n5 = []; foreach (array_slice($fail, 0, 5, true) as $n => $why) $n5[] = '«' . $n . '»: ' . $why; $say(false, trim(t('أُوقفت %s حملة، لكن قد تبقى حملات تعمل لأننا لم نستطع جلبها كلها. %s أعد المحاولة أو أوقفها من مدير الإعلانات.', $ok, implode(' ', $miss)) . ($fail ? ' ' . t('لم تتغيّر %s حملة. %s', count($fail), implode(' ', $n5)) : ''))); }
-                elseif (!$ok && !$fail) $say(true, t('لا توجد حملات نشطة لإيقافها.')); else $sum($ok, $fail, t('أُوقفت %s حملة.', $ok));
+                if ($miss) { $n5 = []; foreach (array_slice($fail, 0, 5, true) as $n => $why) $n5[] = '«' . $n . '»: ' . $why; $say(false, trim(t('حملات أُوقفت: %s. قد تبقى حملات تعمل لأننا لم نستطع جلبها كلها. %s أعد المحاولة أو أوقفها من مدير الإعلانات.', $ok, implode(' ', $miss)) . ($fail ? ' ' . t('حملات لم تتغيّر: %s. %s', count($fail), implode(' ', $n5)) : ''))); }
+                elseif (!$ok && !$fail) $say(true, t('لا توجد حملات نشطة لإيقافها.')); else $sum($ok, $fail, t('حملات أُوقفت: %s.', $ok));
             }
         } elseif ($action === 'bulk_status' || $action === 'status') {
             $toS = in_array($_POST['to'] ?? '', ['active', 'paused'], true) ? $_POST['to'] : '';
@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     try { ads_set_campaign_status($z, $cid, $cpf, $toS); log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; $_SESSION['ads_done'][] = $cid . '|' . $cpf; }
                     catch (ZernioException $ex) { $bad($fail, $k['n'] ?: $cid, $cid, ads_err($ex, true)); }
                 }
-                $sum($ok, $fail, $toS === 'active' ? t('شُغّلت %s حملة.', $ok) : t('أُوقفت %s حملة.', $ok));
+                $sum($ok, $fail, $toS === 'active' ? t('حملات شُغّلت: %s.', $ok) : t('حملات أُوقفت: %s.', $ok));
             }
         } elseif ($action === 'connect') {
             $pfm = (string)($_POST['platform'] ?? ''); $aid = (string)($_POST['account_id'] ?? '');
@@ -518,9 +518,9 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
       'tot' => array_map(function ($x) use ($kindC) { return ['s' => $x['spend'], 'i' => $x['impressions'], 'c' => $x['clicks'], 'r' => $x[$kindC]]; }, $totals) ?: new stdClass(),
       'attn' => $attn, 'attnN' => $attnN, 'allN' => count($all), 'sure' => !$more && !$apiError && !array_filter(array_column($adAccounts, 'error')), 'grp' => $grpT ?: new stdClass(), 'n' => count($list), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
       'myCur' => countries()[ws_country()]['cur'] ?? 'USD', 'aiUrl' => url('ads'), 'repUrl' => url('ad_report', ['r' => $range]), 'bulkUrl' => url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp])), 'campUrl' => url('ad_campaign'),
-      's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('ابدأ بهذه الحملات'), 'attnNone' => $all && !array_filter($all, function ($c) { return ($c['metrics']['impressions'] ?? 0) > 0 || strtolower((string)($c['status'] ?? '')) === 'active'; }) ? t('حملاتك متوقفة ولم تظهر لأحد في هذه الفترة. افتح الحملة لمراجعتها ثم شغّلها.') : t('لا ملاحظات على حملاتك (%s) في هذه الفترة', count($all)), 'attnPart' => t('لا ملاحظات على الحملات التي وصلتنا (%s). بعض الحملات لم تُجلب.', count($all)), 'attnCut' => t('أهم %s من %s'), 'grpN' => t('%s حملة'), 'grpHere' => t('%s في هذه الصفحة'), 'useNo' => t('بدأت الحملة قبل هذه الفترة، فإنفاق الفترة وحده لا يكفي لحساب النسبة.'),
+      's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('ابدأ بهذه الحملات'), 'attnNone' => $all && !array_filter($all, function ($c) { return ($c['metrics']['impressions'] ?? 0) > 0 || strtolower((string)($c['status'] ?? '')) === 'active'; }) ? t('حملاتك متوقفة ولم تظهر لأحد في هذه الفترة. افتح الحملة لمراجعتها ثم شغّلها.') : t('لا ملاحظات على حملاتك (%s) في هذه الفترة', count($all)), 'attnPart' => t('لا ملاحظات على الحملات التي وصلتنا (%s). بعض الحملات لم تُجلب.', count($all)), 'attnCut' => t('أهم %s من %s'), 'grpN' => t('عدد الحملات: %s'), 'grpHere' => t('%s في هذه الصفحة'), 'useNo' => t('بدأت الحملة قبل هذه الفترة، فإنفاق الفترة وحده لا يكفي لحساب النسبة.'),
         'selected' => t('%s مختارة'), 'selPage' => t('اخترت حملات هذه الصفحة (%s من %s). انتقل بين الصفحات لتضيف غيرها، فالاختيار يبقى.'), 'selOther' => t('منها %s في صفحات أخرى'), 'selMax' => t('الحد 50 حملة في المرة الواحدة.'), 'moreCards' => t('عرض المزيد (%s)'), 'isNew' => t('جديد'), 'updAgo' => t('آخر تحديث قبل %s دقيقة'), 'updNow' => t('آخر تحديث الآن'), 'fxShared' => t('السعر محفوظ لكل أعضاء شركتك.'), 'pause' => t('إيقاف'), 'activate' => t('تشغيل…'), 'compare' => t('قارن'), 'clear' => t('إلغاء الاختيار'),
-        'pauseOff' => t('خارج الصفحة الحالية:'), 'pauseQ' => t('إيقاف %s حملة؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('موافق إن %s حملة هتبدأ تصرف فلوس فعلاً.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
+        'pauseOff' => t('خارج الصفحة الحالية:'), 'pauseQ' => t('إيقاف الحملات المختارة (%s)؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('أوافق على أن تبدأ الحملات المختارة (%s) الإنفاق فعليًا.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
         'cmpTitle' => t('مقارنة الحملات'), 'cmpMax' => t('اختار من 2 لـ 4 حملات للمقارنة'), 'metric' => t('المؤشر'),
         'cols' => [t('الصرف'), t('الظهور'), t('النقرات'), t('نسبة النقر'), t('تكلفة النقرة'), t('النتائج')], 'costRes' => t('تكلفة النتيجة'),
         'vsPrev' => $cmp !== '' ? t('عن فترة المقارنة') : t('مقارنة بالفترة اللي قبلها'), 'share' => t('%s من صرف حملات %s'),
@@ -531,7 +531,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
         'group' => t('تجميع'), 'gNone' => t('من غير تجميع'), 'gAcc' => t('بالحساب'), 'gPf' => t('بالمنصة'), 'gSt' => t('بالحالة'),
         'view' => t('العرض'), 'vTable' => t('جدول'), 'vCards' => t('كروت'), 'colsBtn' => t('الأعمدة'), 'csv' => t('تصدير CSV'),
         'cpm' => t('تكلفة الألف ظهور'), 'cpr' => t('تكلفة النتيجة'), 'use' => t('المصروف من الميزانية'),
-        'bBudget' => t('الميزانية ±%'), 'bBudTitle' => t('تعديل ميزانية الحملات المختارة'), 'bBudSkip' => t('%s حملة ميزانيتها على مستوى المجموعات واتشالت'), 'bBudConfirm' => t('موافق على تعديل ميزانية %s حملة.'),
+        'bBudget' => t('الميزانية ±%'), 'bBudTitle' => t('تعديل ميزانية الحملات المختارة'), 'bBudSkip' => t('حملات لم تشملها لأن ميزانيتها على مستوى المجموعات: %s'), 'bBudConfirm' => t('أوافق على تعديل ميزانية الحملات المختارة (%s).'),
         'moreMenu' => t('المزيد'), 'stopAll' => t('وقّف كل الحملات'), 'stopTitle' => t('إيقاف طوارئ'), 'stopText' => t('ده هيوقف كل الحملات الشغالة في كل حسابات الإعلانات، مش بس اللي ظاهرة هنا. اكتب STOP للتأكيد.'),
         'fxTitle' => t('الإجمالي بعملة واحدة'), 'fxRate' => t('1 %s = كام %s؟'), 'fxTotal' => t('إجمالي الصرف تقريبًا'), 'fxNote' => t('بسعر الصرف اللي كتبته، مش سعر السوق'),
         
