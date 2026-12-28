@@ -106,3 +106,42 @@ function adlib_render(?Zernio $z, ?string $err): void
     </div>
     <?php }, ['full' => true]);
 }
+
+/** هل المعلن هو المنافس نفسه؟ الاسم كلمات كاملة، أو الإعلان يوجّه إلى موقعه. البحث بالاسم يعيد معلنين آخرين */
+function adlib_same(array $a, array $names, string $host): bool
+{
+    $n = function ($x) { return ' ' . trim((string)preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower((string)$x))) . ' '; };
+    $h = preg_replace('/^www\./', '', strtolower((string)parse_url((string)$a['dest'], PHP_URL_HOST))); if ($host !== '' && ($h === $host || substr($h, -strlen($host) - 1) === '.' . $host)) return true;
+    $w = $n($a['who']); if (trim($w) === '') return false;
+    foreach ($names as $x) { $k = $n($x); if (trim($k) !== '' && ($w === $k || (mb_strlen(trim($k)) >= 4 && strpos($w, $k) === 0))) return true; }
+    return false;
+}
+/** إعلانات منافس من مكتبتي Meta وLinkedIn كما في صفحة مكتبة الإعلانات. تُحفظ 12 ساعة، ولا تقرأ لوحة أخرى رصيدًا */
+function adlib_competitor(array $c, bool $force = false): array
+{
+    $cid = (int)$c['id']; $key = 'ca_libr_' . $cid; $old = json_decode((string)setting($key, ''), true) ?: null; $pid = (string)setting('ca_pid_' . $cid, '');
+    $st = db()->prepare("SELECT page_name FROM competitor_ads WHERE competitor_id = ? AND page_name <> '' ORDER BY id DESC LIMIT 1"); $st->execute([$cid]);
+    $names = array_values(array_unique(array_filter([(string)$st->fetchColumn(), trim((string)$c['name'])], 'strlen'))); $sig = md5(json_encode([$pid, $names, (string)$c['url']]));
+    if ($old && ($old['sig'] ?? '') === $sig && ($old['at'] ?? 0) > time() - ($force ? (($old['linkedin']['err'] ?? '') === 'noacc' ? 0 : 600) : 43200)) return $old;
+    $w = (int)ws('id'); $host = preg_replace('/^www\./', '', strtolower((string)parse_url((string)$c['url'], PHP_URL_HOST))); $o = ['at' => time(), 'sig' => $sig, 'day' => fmt_date('now', 'd/m h:i A'), 'meta' => ['rows' => [], 'err' => ''], 'linkedin' => ['rows' => [], 'err' => '']]; $bad = false;
+    $err = null; $z = zernio_or_null($err); if (!$z) { foreach (['meta', 'linkedin'] as $k) $o[$k]['err'] = $err ?: t('مكتبة الإعلانات غير متاحة لهذا الحساب الآن.'); return $o; }
+    if (throttle_count('adlib', (string)$w, 60) >= 15) { if ($old) return $old; foreach (['meta', 'linkedin'] as $k) $o[$k]['err'] = t('بحثت الشركة 15 مرة في الساعة الأخيرة، وهذا هو الحد. حاول بعد قليل.'); return $o; }
+    $acc = ''; try { foreach (ads_connections($z) as $x) if (in_array($x['platform'] ?? '', ['linkedin', 'linkedinads'], true)) { $acc = (string)$x['_id']; break; } } catch (Throwable $e) { $bad = true; }
+    $ask = ['meta' => ['platform' => 'meta', 'status' => 'ALL', 'includeMedia' => 'true', 'countries' => implode(',', adlib_eu())] + ($pid !== '' ? ['pageIds' => $pid] : ['q' => $names[0] ?? '', 'searchType' => 'KEYWORD_EXACT_PHRASE'])];
+    if ($acc !== '') $ask['linkedin'] = ['accountId' => $acc, 'advertiser' => $names[0] ?? '']; else $o['linkedin']['err'] = $bad ? t('ربط الحساب يحتاج إلى تجديد. أعد ربطه من التكاملات.') : 'noacc';
+    foreach ($ask as $k => $q) {
+        throttle_hit('adlib', (string)$w);
+        try { $rows = adlib_unique(array_map(function ($a) use ($k) { return adlib_row($a, $k); }, array_values(array_filter((array)($z->request('GET', '/v1/ads/library', $q + ['limit' => 24])['data'] ?? []), 'is_array'))));
+            if ($k !== 'meta' || $pid === '') $rows = array_filter($rows, function ($a) use ($names, $host) { return adlib_same($a, $names, $host); });
+            $o[$k]['rows'] = array_values(array_map(function ($a) { $a['body'] = mb_substr($a['body'], 0, 600); $a['host'] = preg_replace('/^www\./', '', (string)parse_url($a['dest'], PHP_URL_HOST)); return $a; }, $rows)); }
+        catch (Throwable $e) { $bad = true; error_log('adlib competitor ' . $k . ': ' . $e->getMessage()); $o[$k]['err'] = $e instanceof ZernioException && (int)($e->status ?? 0) === 429 ? t('مكتبة الإعلانات عليها طلبات كثيرة الآن. حاول بعد ساعة.') : t('لم ترد المكتبة الآن. حاول بعد قليل.'); if ($old && !empty($old[$k]['rows'])) $o[$k]['rows'] = $old[$k]['rows']; }
+    }
+    if (!$bad) save_setting($key, json_encode($o, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    return $o;
+}
+/** للعرض: أسماء الأنواع والرسائل بلغة المستخدم الحالي لا بلغة من بحث أولًا */
+function adlib_competitor_view(array $o): array
+{
+    foreach (['meta', 'linkedin'] as $k) { if ($o[$k]['err'] === 'noacc') $o[$k]['err'] = t('البحث في مكتبة LinkedIn يحتاج إلى حساب LinkedIn مربوط بهذه الشركة.'); foreach ($o[$k]['rows'] as &$a) $a['kind'] = adlib_type($a['type']); unset($a); }
+    unset($o['sig']); return $o;
+}

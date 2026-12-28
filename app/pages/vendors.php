@@ -45,6 +45,7 @@ $rfqBest = function (array $rs) { $b = null; $curs = []; foreach ($rs as $x) { i
 // طلبات الصفحة (التحليل بالذكاء الاصطناعي، والإرسال، والبحث) لا تكتب في الجلسة: نحرّرها فورًا
 // حتى لا تنتظر بقية صفحات المستخدم وطلباته حتى تنتهي عملية طويلة (كتحليل ملف قد يستغرق دقيقة)
 if (($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax']) || isset($_GET['rfq_file']) || isset($_GET['rfq_qfile'])) && session_status() === PHP_SESSION_ACTIVE) { csrf_token(); session_write_close(); }
+if (($_GET['ajax'] ?? '') === 'logo') { $lv = $getV((int)($_GET['id'] ?? 0)); co_logo_send($lv ? tg_domain((string)$lv['domain']) : ''); } // شعار الشركة من نطاقها
 if (($_GET['ajax'] ?? '') === 'rfq_logo') { // صورة شعار معدّل أو مرفوع لرسائل التسعير
     $lf = vendors_rfq_lg_path($wid, (string)($_GET['h'] ?? '')); if (!$lf || !is_file($lf)) { http_response_code(404); exit; }
     header('Content-Type: image/png'); header('Content-Length: ' . filesize($lf)); header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, max-age=2592000, immutable'); readfile($lf); exit;
@@ -486,7 +487,8 @@ $rq = []; try { $q = db()->prepare('SELECT results, status, created_at FROM vend
 $n = ['active' => 0, 'potential' => 0, 'none' => 0, 'multi' => 0, 'orphan' => 0]; foreach ($rows as $r) { if (isset($n[$r['status']])) $n[$r['status']]++; if (!(int)$r['ppl']) $n['none']++; if (count($r['ofl']) > 1) $n['multi']++; if (!$r['ofl']) $n['orphan']++; }
 $stl = ['active' => [t('نتعامل معه'), 'bg-lime-50 text-lime-800'], 'potential' => [t('محتمل'), 'bg-amber-50 text-amber-800'], 'paused' => [t('متوقف'), 'bg-ink-100 text-ink-600']];
 
-$hasLoc = false; $hasPpl = false; $hasRq = false; $ctry = [];
+$hasLoc = false; $hasPpl = (bool)$rows && crm_has_key(); // زر «ابحث» يبقى ظاهرًا حتى قبل إضافة أول شخص
+ $hasRq = false; $ctry = [];
 foreach ($rows as $r) { if (trim((string)$r['city'] . (string)$r['country']) !== '') $hasLoc = true; if ((int)$r['ppl']) $hasPpl = true; if (isset($rq[(int)$r['id']])) $hasRq = true; $c0 = trim((string)$r['country']); if ($c0 !== '') $ctry[$c0] = ($ctry[$c0] ?? 0) + 1; }
 arsort($ctry); $GLOBALS['vd_cols'] = [$hasLoc, $hasPpl, $hasRq, $ctry];
 if (($_GET['ajax'] ?? '') === 'rows') { header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: private, no-store'); header('X-Rows: ' . count($rows)); $cols = 'vd-grid'; $vRows = array_slice($rows, 50); include __DIR__ . '/../views/vendor_rows.php'; exit; }
@@ -509,7 +511,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
       <button type="button" class="ui-kpi" aria-pressed="false" data-mk-stat="potential" data-mk-test="st=potential"><b><?= (int)$n['potential'] ?></b><span><?= e(t('محتملون')) ?></span></button><?php endif; ?>
       <button type="button" class="ui-kpi" aria-pressed="false" data-mk-stat="none" data-mk-test="ppl=0"><b><?= (int)$n['none'] ?></b><span><?= e(t('دون أشخاص تواصل')) ?></span><?php if ((int)$n['none']): ?><small class="vd-kgo"><?= e(t('ابحث عن جهات تواصل')) ?></small><?php endif; ?></button>
     </div>
-    <?php if ($n['none']): ?><div class="vd-nonehint" id="vd-nonehint" role="status" hidden><?= ui_icon('alert', 'w-4 h-4') ?><span><?= e($canManage ? t('هذه الشركات بلا شخص للتواصل. افتح الشركة وأضف شخصًا من تبويب «الأشخاص»، أو أضفهم دفعة واحدة من ملف Excel.') : t('هذه الشركات بلا شخص للتواصل. افتح الشركة وأضف شخصًا من تبويب «الأشخاص».')) ?></span><?php if ($canManage): ?><button type="button" class="btn-ghost !py-1.5 !text-xs" data-xl-open><?= e(t('إضافة من Excel')) ?></button><?php endif; ?></div><?php endif; ?>
+    <?php if ($n['none']): ?><div class="vd-nonehint" id="vd-nonehint" role="status" hidden><?= ui_icon('alert', 'w-4 h-4') ?><span><?= e($canManage ? t('هذه الشركات بلا شخص للتواصل. اضغط «ابحث» بجانب الشركة لعرض أهم الأشخاص فيها، أو أضفهم دفعة واحدة من ملف Excel.') : t('هذه الشركات بلا شخص للتواصل. اضغط «ابحث» بجانب الشركة لعرض أهم الأشخاص فيها.')) ?></span><?php if ($canManage): ?><button type="button" class="btn-ghost !py-1.5 !text-xs" data-xl-open><?= e(t('إضافة من Excel')) ?></button><?php endif; ?></div><?php endif; ?>
     <?php if ($kbSvc && !$kind): $cov = count(array_filter($kbSvc, function ($x) use ($svcCount) { return !empty($svcCount[$x]); })); $pct = (int)round($cov * 100 / max(1, count($kbSvc))); ?>
     <details class="vd-cov" id="vd-cov">
       <summary><span class="vd-cov-ic"><?= ui_icon('layers', 'w-4 h-4') ?></span><span class="flex-1 min-w-0"><b><?= e(t('تغطية خدماتك ومنتجاتك')) ?></b><small><?= e(t('%s من %s خدمة لها مورد واحد على الأقل', $cov, count($kbSvc))) ?><?php $miss = array_values(array_filter($kbSvc, function ($x) use ($svcCount) { return empty($svcCount[$x]); })); if ($miss): ?><em class="vd-cov-miss"> · <?= e(lang() === 'en' ? count($miss) . (count($miss) === 1 ? ' service' : ' services') . ' without a vendor' : (count($miss) === 1 ? 'خدمة واحدة' : (count($miss) === 2 ? 'خدمتان' : count($miss) . ' ' . (count($miss) % 100 >= 3 && count($miss) % 100 <= 10 ? 'خدمات' : 'خدمة'))) . ' بلا مورد') ?></em><?php endif; ?></small></span>
