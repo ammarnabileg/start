@@ -105,6 +105,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
     redirect($back);
 }
 
+if (isset($_GET['rlink'])) { // رابط كتابة تقييم للفرع المختار، من Google نفسه
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); $o = [];
+    if (!$z || !$loc) $o['error'] = $apiError ?: t('اختر الفرع أولًا.');
+    else try { $u = ph_https(gmb_location_details($z, $loc['account'], $loc['location'])['location']['reviewUrl'] ?? ''); $o = $u !== '' ? ['url' => $u] : ['error' => t('لم تعطِ Google رابط تقييم لهذا الفرع. يظهر عادةً بعد توثيق الفرع.')]; }
+    catch (ZernioException $ex) { $o['error'] = gmb_err($ex); }
+    exit(json_encode($o, JSON_UNESCAPED_UNICODE));
+}
 $reviews = [];
 $next = null;
 $summary = ['total' => 0, 'avg' => null];
@@ -163,6 +170,22 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     ?>
     <div class="ui-head"><div><h2><?= e($loc ? explode(' · ', $loc['label'], 2)[0] : t('كل الحسابات والفروع')) ?></h2><p><?= e($canReply ? t('اقرأ تقييمات عملائك وردّ عليها من مكان واحد.') : t('تشاهد التقييمات فقط. الرد يحتاج صلاحية إدارة Google Business.')) ?></p></div></div>
     <?php
+    if ($options): ?>
+    <div class="mb-3"><button type="button" id="grl-open" class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('رابط كتابة تقييم ورمز QR')) ?></button></div>
+    <dialog id="grl" class="grl" aria-labelledby="grl-t"><div class="p-5 space-y-3">
+      <div class="flex items-start justify-between gap-3"><h3 id="grl-t" class="font-semibold text-lg"><?= e(t('اطلب تقييمًا على Google')) ?></h3><button type="button" id="grl-x" class="btn-ghost !p-2" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
+      <label class="block"><span class="label"><?= e(t('الفرع')) ?></span><select id="grl-loc" class="input"><?php if (count($options) > 1 && !$loc): ?><option value=""><?= e(t('اختر الفرع')) ?></option><?php endif; foreach ($options as $o): ?><option value="<?= e($o['key']) ?>" <?= ($loc['key'] ?? '') === $o['key'] ? 'selected' : '' ?>><?= e($o['label']) ?></option><?php endforeach; ?></select></label>
+      <p id="grl-st" class="text-sm text-ink-600" role="status"></p>
+      <div id="grl-box" class="space-y-3" hidden>
+        <div id="grl-qr" class="grl-qr" role="img" aria-label="<?= e(t('رمز QR لكتابة تقييم')) ?>"></div>
+        <input id="grl-url" class="input" dir="ltr" readonly aria-label="<?= e(t('رابط كتابة تقييم ورمز QR')) ?>">
+        <div class="flex flex-wrap gap-2"><button type="button" id="grl-copy" class="btn-primary !text-sm"><?= e(t('نسخ الرابط')) ?></button><button type="button" id="grl-png" class="btn-ghost !text-sm"><?= e(t('تنزيل الرمز')) ?></button><button type="button" id="grl-print" class="btn-ghost !text-sm"><?= e(t('طباعة')) ?></button><a id="grl-go" class="btn-ghost !text-sm" target="_blank" rel="noopener"><?= e(t('تجربة الرابط')) ?></a></div>
+        <p class="text-xs text-ink-500"><?= e(t('اطلب التقييم من كل العملاء بلا مقابل، فسياسة Google تمنع مكافأة التقييم أو طلبه من الراضين فقط.')) ?></p>
+      </div>
+    </div></dialog>
+    <script>window.GRL = <?= json_encode(['load' => t('نقرأ الرابط من Google...'), 'pick' => t('اختر الفرع أولًا.'), 'err' => t('تعذّر جلب الرابط. أعد المحاولة.'), 'ok' => t('نُسخ'), 'no' => t('تعذّر النسخ'), 'ask' => t('امسح الرمز وشاركنا رأيك على Google')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script src="assets/vendor/qrcode-generator-1.4.4.js"></script><script src="assets/gmb-rlink.js?v=<?= asset_v('assets/gmb-rlink.js') ?>"></script>
+    <?php endif;
     gmb_options_note($options);
     gmb_location_picker($options, $loc, 'gmb_reviews', true, ['stars' => $keep['stars'], 'replied' => $replied, 'platform' => $platform]);
     if ($apiError) { ph_error_state($apiError); return; }

@@ -17,7 +17,7 @@ render(t('بانتظار ردّنا'), 'waiting', function () use ($z, $dm, $cm)
     if (!$z) { no_api_box(); return; } ?>
   <div id="wq" class="wq">
     <p class="text-sm text-ink-600 mb-4"><?= e(t('كل رسالة وتعليق ينتظر ردّكم، والأطول انتظارًا أولًا. نفحص آخر 100 محادثة و30 منشورًا خلال %s يومًا.', wq_days())) ?></p>
-    <div class="ui-kpis"><?php foreach (['n' => t('ينتظر الرد'), 'dm' => t('رسائل'), 'cm' => t('تعليقات'), 'old' => t('أكثر من 24 ساعة')] as $k => $l): if (($k === 'dm' && !$dm) || ($k === 'cm' && !$cm)) continue; ?><div class="ui-kpi"><b data-n="<?= $k ?>">…</b><span><?= e($l) ?></span></div><?php endforeach; ?></div>
+    <div class="ui-kpis wq-k"><?php foreach (['n' => t('ينتظر الرد'), 'dm' => t('رسائل'), 'cm' => t('تعليقات'), 'old' => t('أكثر من 24 ساعة')] as $k => $l): if (($k === 'dm' && !$dm) || ($k === 'cm' && !$cm)) continue; ?><div class="ui-kpi"><b data-n="<?= $k ?>">…</b><span><?= e($l) ?></span></div><?php endforeach; ?></div>
     <div class="flex flex-wrap items-center gap-2 mb-3">
       <div class="wq-tabs" role="group" aria-label="<?= e(t('النوع')) ?>"><?php foreach (['' => t('الكل')] + ($dm ? ['dm' => t('رسائل')] : []) + ($cm ? ['cm' => t('تعليقات')] : []) + ['old' => t('أكثر من 24 ساعة')] as $k => $l): ?><button type="button" data-f="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>"><?= e($l) ?></button><?php endforeach; ?></div>
       <select id="wq-pf" class="input !w-auto !py-1.5 !mt-0 text-sm hidden" aria-label="<?= e(t('المنصة')) ?>"><option value=""><?= e(t('كل المنصات')) ?></option></select>
@@ -29,6 +29,6 @@ render(t('بانتظار ردّنا'), 'waiting', function () use ($z, $dm, $cm)
   </div>
   <script>window.WQ = <?= json_encode(['csrf' => csrf_token(), 'dm' => t('رسالة'), 'cm' => t('تعليق'), 'on' => t('على: %s'), 'open' => t('ردّ الآن'), 'skip' => t('لا يحتاج ردًّا'), 'undo' => t('تراجع'), 'skipped' => t('أُزيل من القائمة. يعود إن كتب العميل من جديد.'), 'sug' => t('رد مقترح جاهز'),
       'late' => t('مرّت 24 ساعة: قد ترفض المنصة الرد الحر'), 'to' => t('مسندة إلى %s'), 'nt' => t('(بلا نص، مثل صورة أو ملصق)'), 'none' => t('لا شيء ينتظر الرد. أحسنتم.'), 'noneF' => t('لا نتائج بهذا الفلتر.'), 'load' => t('نفحص المحادثات والتعليقات...'), 'left' => t('بقي %s للفحص...'),
-      'bad' => t('تعذّر فحص %s منها.'), 'plus' => t('توجد عناصر أقدم خارج هذا النطاق.'), 'err' => t('تعذّر التحميل. تحقق من اتصالك ثم اضغط «تحديث».')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+      'bad' => t('تعذّر فحص %s منها.'), 'plus' => t('قد توجد عناصر أقدم خارج هذا النطاق.'), 'err' => t('تعذّر التحميل. تحقق من اتصالك ثم اضغط «تحديث».')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/waiting.js?v=<?= asset_v('assets/waiting.js') ?>"></script>
 <?php });

@@ -62,7 +62,7 @@
     var cond = f.getAttribute('data-confirm-if'); if (cond && !f.querySelector(cond)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     var danger = (b && b.hasAttribute('data-confirm-danger')) || f.hasAttribute('data-confirm-danger') || /حذف|إزالة|delete|remove|فصل|إلغاء/i.test(m);
-    window.fxAsk(m, { danger: danger }).then(function (ok) { if (!ok) return; f.dataset.confirmed = '1'; if (f.requestSubmit) f.requestSubmit(b || undefined); else f.submit(); });
+    window.fxAsk(m, { danger: danger, ok: (b && b.getAttribute('data-confirm-ok')) || f.getAttribute('data-confirm-ok') || undefined }).then(function (ok) { if (!ok) return; f.dataset.confirmed = '1'; if (f.requestSubmit) f.requestSubmit(b || undefined); else f.submit(); });
   }, true);
 
   // الوحدة: أي alert قديم في المنصة يطلع بنفس رسالة المنصة بدل نافذة المتصفح

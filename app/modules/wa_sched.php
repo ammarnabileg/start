@@ -36,7 +36,7 @@ function wa_broadcast_people(Zernio $z, array $b): array
             $ids[wa_id($c)] = 1; $d = wa_digits(wa_contact_phone($c)); if ($d !== '') $ph[$d] = 1;
             if ((strtotime((string)($c['updatedAt'] ?? '')) ?: PHP_INT_MAX) >= $made) $late++;
         }
-        $p = ['keep' => [], 'bad' => 0, 'dup' => 0, 'gone' => 0, 'noid' => 0, 'started' => (int)($b['sentCount'] ?? 0) > 0, 'risk' => $late > 0 || $outs]; $seen = [];
+        $p = ['keep' => [], 'bad' => 0, 'dup' => 0, 'gone' => 0, 'noid' => 0, 'started' => wa_bc_nums($b)['out'] > 0, 'risk' => $late > 0 || $outs]; $seen = [];
         foreach ($rec['rows'] as $r) {
             $d = wa_digits((string)($r['platformIdentifier'] ?? '')); $cid = wa_id($r['contactId'] ?? '');
             if (!in_array((string)($r['status'] ?? ''), ['', 'pending', 'queued', 'cancelled', 'canceled', 'skipped'], true)) $p['started'] = true;

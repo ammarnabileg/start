@@ -9,10 +9,10 @@ const WA_MAX_VARS = 10;
 /** قراءة طازجة تتجاهل النسخة المحفوظة (الحالة والعدد قبل الإرسال لا يؤخذان من نسخة قديمة) */
 function wa_fresh(callable $fn)
 {
-    $was = Zernio::$noCache; Zernio::$noCache = true; Zernio::$lastStale = false;
+    $was = Zernio::$noCache; Zernio::$noCache = true; $n0 = Zernio::$staleN;
     try {
         $r = $fn();
-        if (Zernio::$lastStale) throw new ZernioException(t('تعذّرت قراءة أحدث حالة من واتساب. لم يُرسل شيء؛ أعد المحاولة بعد دقيقة.'), 503);
+        if (Zernio::$staleN > $n0) throw new ZernioException(t('تعذّرت قراءة أحدث حالة من واتساب. لم يُرسل شيء؛ أعد المحاولة بعد دقيقة.'), 503);
         return $r;
     } finally { Zernio::$noCache = $was; }
 }

@@ -145,7 +145,7 @@
     th.addEventListener('scroll', function () { if (near()) unseen = 0; paint(); });
     if (window.ResizeObserver) new ResizeObserver(paint).observe(th);
     jump.onclick = function () { th.scrollTo({ top: th.scrollHeight, behavior: 'smooth' }); unseen = 0; paint(); };
-    // من صفحة «بلا رد»: يذهب إلى التعليق المطلوب ويفتح الرد عليه مرة واحدة
+    // من صفحة «بانتظار ردّنا»: يذهب إلى التعليق المطلوب ويفتح الرد عليه مرة واحدة
     var want = new URLSearchParams(location.search).get('c'), wi = want && !document.__cmWant && $$('.cm-item', th).filter(function (x) { return x.dataset.id === want; })[0];
     if (wi) { document.__cmWant = 1; setTimeout(function () { wi.scrollIntoView({ block: 'center' }); var wb = wi.querySelector('[data-reply-to]'); if (wb) wb.click(); }, 150); }
     lastCount = $$('.cm-item', th).length;

@@ -1,4 +1,4 @@
-/* صفحة «بلا رد»: تحمّل على دفعات، وتفلتر في مكانها */
+/* صفحة «بانتظار ردّنا»: تحمّل على دفعات، وتفلتر في مكانها */
 (function () {
   var S = window.WQ, root = document.getElementById('wq'); if (!S || !root) return;
   var $ = function (i) { return document.getElementById(i); }, L = $('wq-l'), st = $('wq-st'), er = $('wq-er'), sel = $('wq-pf'), items = [], gone = {}, f = '', run = 0, done = false;
@@ -32,7 +32,7 @@
       fetch('index.php?p=waiting&data=1', { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) {
         if (my !== run) return; if (j.error) throw j.error; items = j.items; if (j.errs.length) { er.textContent = j.errs.join(' · '); er.classList.remove('hidden'); }
         if (j.more && j.more < prev) { prev = j.more; st.textContent = say(S.left, j.more); draw(); step(); return; }
-        end([j.bad ? say(S.bad, j.bad) : '', j.plus ? S.plus : ''].join(' ').trim());
+        end([j.bad ? say(S.bad, j.bad) : '', j.plus && items.length ? S.plus : ''].join(' ').trim());
       }).catch(function (e) { if (my !== run) return; er.textContent = typeof e === 'string' ? e : S.err; er.classList.remove('hidden'); end(''); });
     }
     step();

@@ -58,6 +58,8 @@ class Zernio
 
     /** آخر طلب GET اترجّع من نسخة قديمة بسبب 429/5xx (مش بيانات طازة). بيتصفّر مع كل طلب GET مكاش. */
     public static $lastStale = false;
+    /** عدد مرات استعمال نسخة قديمة منذ بداية الطلب: lastStale يخص آخر قراءة فقط */
+    public static $staleN = 0;
 
     /** مدة الحفظ المؤقت بالثواني لكل نوع بيانات (القراءة بس) */
     private static function ttl(string $path): int
@@ -138,7 +140,7 @@ class Zernio
             // كتر الطلبات أو مشكلة مؤقتة: نرجّع آخر نسخة محفوظة بدل الخطأ
             if ($cacheFile && in_array($ex->status, [429, 500, 502, 503, 504], true) && is_file($cacheFile)) {
                 $stale = json_decode((string)@file_get_contents($cacheFile), true);
-                if (is_array($stale)) { self::$lastStale = true; if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $stale; }
+                if (is_array($stale)) { self::$lastStale = true; self::$staleN++; if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $stale; }
             }
             throw $ex;
         }
