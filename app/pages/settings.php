@@ -201,7 +201,9 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         <label class="block"><span class="label"><?= e(t('المنطقة الزمنية')) ?></span>
           <select name="timezone" class="input">
             <?php if ($tzBad): ?><option value="<?= e($tzStored) ?>" data-eff="<?= e($cur) ?>" selected><?= e(t('%s (غير معتمدة، والمستخدم فعليًّا %s)', $tzStored, $cur)) ?></option><?php endif; ?>
-            <?php foreach ($zones as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" <?= $z === $cur && !$tzBad ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?>
+            <?php $zg = ['mine' => [], 'arab' => [], 'rest' => []]; foreach ($zones as $z => $zo) { $zcc = $zoneOf[$z] ?? ''; $zg[$zcc !== '' && $zcc === $cur_c0 ? 'mine' : (in_array($cs[$zcc]['region'] ?? '', ['gulf', 'nile', 'levant', 'maghreb', 'arab'], true) ? 'arab' : 'rest')][$z] = $zo; }
+            foreach (['mine' => t('توقيت دولتك'), 'arab' => t('الدول العربية'), 'rest' => t('بقية العالم')] as $gk => $gl): if (!$zg[$gk]) continue; ?><optgroup label="<?= e($gl) ?>">
+            <?php foreach ($zg[$gk] as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" <?= $z === $cur && !$tzBad ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?>
           </select>
           <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة.')) ?></span><?php if ($tzBad): ?><span class="block text-xs text-amber-700 mt-1"><?= e(t('المنطقة المحفوظة لا تعتمدها المنصة. اختر منطقة من القائمة ثم احفظ.')) ?></span><?php endif; ?></label>
         <div class="rounded-2xl bg-ink-900 text-white px-5 py-3 text-center min-w-[10rem]">

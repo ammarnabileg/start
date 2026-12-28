@@ -309,7 +309,7 @@ function rp_render(array $R, bool $email = false): string
         . '<div style="font-size:14px;color:#2C3A33">' . e($title) . '</div></td>'
         . '<td style="padding-bottom:10px;text-align:' . $ar . ';font-size:12px;color:#424E48;vertical-align:bottom">'
         . '<div><bdi dir="ltr">' . e($dmy($per['from']) . ' - ' . $dmy($per['to'])) . '</bdi></div>'
-        . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($cmp ? $dmy($cmp['pfrom']) . ' - ' . $dmy($cmp['pto']) : '-') . '</bdi>' . ($cmp && $cmp['partial'] ? ' (' . e(t('دون اليوم الجاري')) . ')' : '') . '</div>'
+        . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($cmp ? $dmy($cmp['pfrom']) . ' - ' . $dmy($cmp['pto']) : '-') . '</bdi>' . ($cmp && $cmp['partial'] ? ' (' . e(t('المقارَن: حتى أمس')) . ')' : '') . '</div>'
         . (!empty($R['accName']) ? '<div>' . e(t('الحساب: %s', $R['accName'])) . '</div>' : '')
         . '</td></tr></table>';
 

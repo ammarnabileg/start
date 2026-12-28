@@ -73,6 +73,22 @@ function an_fan(Zernio $z, string $path, array $q): array
     return $out;
 }
 
+/** جلب متوازٍ إلى الكاش بنفس توجيه an_fan: زمن الصفحة = أبطأ طلب لا مجموع الطلبات. $reqs = [[path, query], ...] */
+function an_prefetch(Zernio $z, array $reqs): void
+{
+    if (!method_exists($z, 'prefetch')) return;
+    try {
+        if (!($z instanceof ZernioMulti) || !$z->isMulti()) { $z->prefetch($reqs); return; }
+        $by = [];
+        foreach ($reqs as [$path, $q]) {
+            $acc = (string)($q['accountId'] ?? $q['accountIds'] ?? ''); $ids = $z->connectionIds();
+            if ($acc !== '' && strpos($acc, ',') === false && ($cid = $z->connectionOf($acc)) !== null) $ids = [$cid];
+            foreach ($ids as $id) { $qq = $q; if (empty($qq['profileId'])) $qq['profileId'] = $z->profileOf($id); $by[$id][] = [$path, $qq]; }
+        }
+        foreach ($by as $id => $list) $z->client($id)->prefetch($list);
+    } catch (Throwable $e) {} // تسريع فقط: الطلبات العادية تتولى الخطأ
+}
+
 /** معدل تفاعل منشور = التفاعل ÷ مرات الظهور. null لو لا توجد أرقام بعد (وليس صفرًا) */
 function an_post_rate(array $an): ?float
 {

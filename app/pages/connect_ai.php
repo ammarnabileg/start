@@ -61,7 +61,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
     $step = function (int $n, string $title) { return '<div class="flex items-center gap-2 mb-3"><span class="w-7 h-7 rounded-full bg-brand-600 text-[#fff] grid place-items-center text-sm font-bold shrink-0">' . $n . '</span><b class="text-ink-900">' . e($title) . '</b></div>'; };
     ?>
     <?php $lastU = ''; foreach ($tokens as $tk0) if ($tk0['last_used_at'] && $tk0['last_used_at'] > $lastU) $lastU = (string)$tk0['last_used_at']; ?>
-    <?php $st1 = (bool)$tokens; $st2 = $lastU !== ''; $st3 = (bool)$recent; $cur0 = !$st1 ? 1 : (!$st2 ? 2 : (!$st3 ? 3 : 0)); ?>
+    <?php $st1 = (bool)$tokens; $st2 = $lastU !== ''; $st3 = $recent || setting('mcp_used_' . (int)ws('id'), '') !== ''; $cur0 = !$st1 ? 1 : (!$st2 ? 2 : (!$st3 ? 3 : 0)); ?>
     <div class="ui-head">
       <div><h1><?= e(t('المساعد الخارجي')) ?></h1><p><?= e(t('اربط ChatGPT أو Claude أو أي تطبيق يدعم MCP، فيقرأ حساباتك ومنشوراتك ويبدأ خطط المحتوى من داخل المحادثة.')) ?></p>
         <p role="status"><?= e($tokens ? ($lastU ? t('آخر استخدام: %s', $when($lastU)) : t('أُنشئ رمز ولم يُستخدم بعد.')) : t('غير مربوط بعد')) ?></p></div>
@@ -151,7 +151,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <div class="cax-tk">
           <span class="cax-tki <?= $tk['last_used_at'] ? 'on' : '' ?>"><?= ui_icon('key', 'w-4 h-4') ?></span>
           <div class="flex-1 min-w-0"><b class="block truncate text-ink-900"><?= e($tk['name']) ?></b>
-            <span class="text-xs text-ink-500"><span class="cax-scb s-<?= e($cur) ?>"><?= e($scopeLbl[$cur]) ?></span> <?= e($mine ? t('رمزك') : ($tk['user_name'] ?: t('عضو سابق'))) ?> · <?= e($tk['last_used_at'] ? t('آخر استخدام %s', $when($tk['last_used_at'])) : t('لم يُستخدم')) ?><?php if (($sameN[$tk['name']] ?? 0) > 1): // رمزان بالاسم نفسه: التاريخ يميّزهما ?> · <?= e(t('أُنشئ')) ?> <bdi><?= e($when($tk['created_at'] ?? '')) ?></bdi><?php endif; ?></span>
+            <span class="text-xs text-ink-500"><span class="cax-scb s-<?= e($cur) ?>"><?= e($scopeLbl[$cur]) ?></span> <?= e($mine ? t('رمزك') : ($tk['user_name'] ?: t('عضو سابق'))) ?> · <?= e($tk['last_used_at'] ? t('آخر استخدام %s', $when($tk['last_used_at'])) : t('لم يُستخدم')) ?><?php if (strtotime(($tk['last_used_at'] ?: ($tk['created_at'] ?: 'now')) . ' UTC') < time() - 30 * 86400): ?><span class="block text-amber-700"><?= e(t('لم يُستخدم منذ أكثر من 30 يومًا. إن لم تعد تحتاجه فاحذفه.')) ?></span><?php endif; ?><?php if (($sameN[$tk['name']] ?? 0) > 1): // رمزان بالاسم نفسه: التاريخ يميّزهما ?> · <?= e(t('أُنشئ')) ?> <bdi><?= e($when($tk['created_at'] ?? '')) ?></bdi><?php endif; ?></span>
             <?php if ($eff === null): ?><span class="block text-xs text-red-700"><?= e(t('لا يعمل: صاحبه لم يعد عضوًا في الشركة.')) ?></span><?php elseif ($eff !== $cur): ?><span class="block text-xs text-amber-700"><?= e(t('يعمل الآن بصلاحية «%s» فقط، بحسب دور صاحبه.', $SC[$eff])) ?></span><?php endif; ?></div>
           <?php if ($canT): ?><button type="button" class="btn-ghost" data-dlg="tkd-<?= $sid ?>" aria-label="<?= e(t('إدارة الرمز %s', $tk['name'])) ?>"><?= e(t('إدارة')) ?></button><?php endif; ?>
         </div>
@@ -184,7 +184,8 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
     </div>
 
     <div class="card p-5">
-      <h2 class="font-bold text-ink-900 mb-3"><?= e(t('سجل عمليات المساعد')) ?></h2>
+      <h2 class="font-bold text-ink-900"><?= e(t('سجل عمليات المساعد')) ?></h2>
+      <p class="text-xs text-ink-500 mb-3"><?= e(t('يُسجَّل هنا ما يغيّر البيانات فقط، مثل النشر والتعديل والحذف. القراءة لا تُسجَّل.')) ?></p>
       <?php if (!$recent): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد عمليات بعد.')) ?></p><?php else: ?>
       <div class="divide-y divide-ink-100 text-sm">
         <?php foreach ($recent as $ac): [$stL, $stC] = ['done' => [t('نُفذت'), 'text-lime-700'], 'pending' => [t('بانتظار موافقتك'), 'text-amber-700'], 'approved' => [t('جارٍ التنفيذ'), 'text-amber-700'], 'rejected' => [t('رُفضت'), 'text-ink-500'], 'failed' => [t('فشلت'), 'text-red-700']][$ac['status']] ?? [(string)$ac['status'], 'text-ink-500']; ?>

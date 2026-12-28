@@ -192,11 +192,14 @@ function kbc_page_text(array $c, int $pid): ?array
     return ['url' => (string)$r['url'], 'title' => (string)$r['title'], 'text' => $r['txt'] !== null ? (string)@gzuncompress((string)$r['txt']) : ''];
 }
 
+/** نطاق ملف الموقع من اسمه المولّد بأي لغة، أو فارغ إن غيّر المستخدم الاسم */
+function kbc_host_of(string $name): string { return preg_match('/^(?:الموقع|Website): ?(\S+)$/u', trim($name), $m) ? mb_strtolower($m[1]) : ''; }
+
 /** نص صفحات الموقع المقروءة يتحفظ كملف من ملفات الشركة (يستخدمه الذكاء الاصطناعي في الردود). ملف واحد لكل موقع، بيتبدل لو اتقرا تاني */
 function kbc_to_kb(array $c): int
 {
     $wid = (int)$c['workspace_id']; $name = mb_substr(t('الموقع: %s', $c['host']), 0, 190);
-    $old = db()->prepare("SELECT id FROM kb_files WHERE workspace_id = ? AND method = 'site' AND name = ?"); $old->execute([$wid, $name]);
+    $old = db()->prepare("SELECT id FROM kb_files WHERE workspace_id = ? AND method = 'site' AND name IN (?, ?, ?)"); $old->execute([$wid, $name, mb_substr('الموقع: ' . $c['host'], 0, 190), mb_substr('Website: ' . $c['host'], 0, 190)]); // بأي لغة حُفظ
     foreach ($old->fetchAll(PDO::FETCH_COLUMN) as $oid) { db()->prepare('DELETE FROM kb_chunks WHERE file_id = ?')->execute([(int)$oid]); db()->prepare('DELETE FROM kb_files WHERE id = ?')->execute([(int)$oid]); }
     db()->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, read_state, chunked) VALUES (?, ?, 'text/html', 0, 'site', '', 'done', 1)")->execute([$wid, $name]);
     $fid = (int)db()->lastInsertId(); $seq = 0; $chars = 0; $preview = '';

@@ -3239,3 +3239,8 @@ html[dir=rtl] .adt-l p{text-align:right}html[dir=ltr] .adt-l p{text-align:left}.
 .fx-sk{background:rgb(var(--ink-100));animation:fxsk 1.3s ease-in-out infinite}@keyframes fxsk{50%{opacity:.45}}@media(prefers-reduced-motion:reduce){.fx-sk{animation:none}}
 .wa-sbx>summary{list-style:none}.wa-sbx>summary::-webkit-details-marker{display:none}
 @media(min-width:1024px) and (max-width:1500px){#pr .mk-tools{flex-wrap:nowrap;gap:.4rem}#pr .mk-tools .mk-search{min-width:9rem}#pr .mk-tools .pr-shown{display:none}#pr .mk-tools .pr-view span{display:none}#pr .mk-tools>*{flex-shrink:0;white-space:nowrap}#pr .mk-tools .mk-search{flex-shrink:1}}
+.stx-main>.stx-sec:first-of-type{margin-top:0}
+main .text-\[11px\],main .text-\[10px\],dialog .text-\[11px\],dialog .text-\[10px\]{font-size:.75rem}
+.anx-shut .anx-body{display:none}
+@media(max-width:767px){.anx-sec>.anx-h{cursor:pointer}.anx-sec>.anx-h::after{content:"";width:.5rem;height:.5rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(225deg);margin-inline-start:auto;flex:none}.anx-shut>.anx-h::after{transform:rotate(45deg)}.anx-sec .anx-h small,.anx-sec .anx-open{display:none}}
+main :is(.kb-cnt-pill,.t-chip,.t-dl small,.t-co,.t-open,.tnd-ai span,.tnd-hbtn em,.msg-k small,.msg-top small,.msg-top b,.cap-ch-t small,.hub2-i em,.hub2-gt,.sl-src em,.dz-tpl span,.dz-chips button,.aw-tag,.aw-srcb,.aw-w em,.aw-sec,.aw-tags span,.vd-of,.vd-svc i,.vd-rl,.mk-pill,.cp-ok,.cp-ic,.tmx-tabs em){font-size:.75rem!important}

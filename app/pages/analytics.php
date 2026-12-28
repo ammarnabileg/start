@@ -125,6 +125,10 @@ $collectPosts = function (int $maxPages = 3) use ($z, $base) {
 
 if ($z) {
     if ($tab === 'overview') {
+        $folPrevQ = ['fromDate' => $per['pfrom'], 'toDate' => $per['pto']] + $folQ;
+        an_prefetch($z, [['/v1/analytics/daily-metrics', $base], ['/v1/analytics/daily-metrics', $prevBase], ['/v1/accounts/follower-stats', $folQ], ['/v1/accounts/follower-stats', $folPrevQ],
+            ['/v1/analytics', $base + ['limit' => 10, 'page' => 1, 'sortBy' => 'engagement', 'order' => 'desc']], ['/v1/analytics', $base + ['limit' => 100, 'page' => 1, 'sortBy' => 'date', 'order' => 'desc']],
+            ['/v1/analytics', $base + ['limit' => 30, 'page' => 1, 'sortBy' => 'engagement', 'order' => 'asc']], ['/v1/analytics/posting-frequency', ['profileId' => $pid, 'accountId' => $acc ?: null]]]);
         [$D['cur'], $E['cur']] = an_try(function () use ($z, $base) { return an_daily_full($z, $base); });
         [$D['prev'], $E['prev']] = an_try(function () use ($z, $prevBase) { return an_daily_full($z, $prevBase); });
         [$D['fol'], $E['fol']] = an_try(function () use ($z, $folQ) { return an_follower_stats($z, $folQ); });
@@ -338,7 +342,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php endforeach; ?>
             </div>
           </details>
-          <?php $cmp = $per['cmp']; ?><span class="text-[11px] text-ink-500 ms-auto" <?= $cmp && $cmp['partial'] ? 'title="' . e(t('اليوم لم يكتمل بعد، لذلك تُستبعد أرقامه من نسب التغيير.')) . '"' : '' ?>><?php if ($cmp): ?><?= e(t('بنقارن بالفترة اللي قبلها:')) ?> <bdi dir="ltr"><?= e($dmy($cmp['pfrom']) . ' - ' . $dmy($cmp['pto'])) ?></bdi><?php if ($cmp['partial']): ?> · <?= e(t('دون اليوم الجاري')) ?><?php endif; ?><?php else: ?><?= e(t('اليوم لم يكتمل بعد، فلا توجد مقارنة.')) ?><?php endif; ?></span>
+          <?php $cmp = $per['cmp']; ?><span class="text-[11px] text-ink-500 ms-auto" <?= $cmp && $cmp['partial'] ? 'title="' . e(t('اليوم لم يكتمل بعد، لذلك تُستبعد أرقامه من نسب التغيير.')) . '"' : '' ?>><?php if ($cmp): ?><?= e(t('المقارنة:')) ?> <bdi dir="ltr"><?= e($dmy($cmp['from']) . ' - ' . $dmy($cmp['to'])) ?></bdi> <?= e(t('مع')) ?> <bdi dir="ltr"><?= e($dmy($cmp['pfrom']) . ' - ' . $dmy($cmp['pto'])) ?></bdi><?php else: ?><?= e(t('اليوم لم يكتمل بعد، فلا توجد مقارنة.')) ?><?php endif; ?></span>
           <button type="button" id="an-help" class="tb w-9 h-9 justify-center text-sm font-semibold text-ink-500" title="<?= e(t('اختصارات الكيبورد')) ?> (?)" aria-label="<?= e(t('اختصارات الكيبورد')) ?>">?</button>
         </div>
       </div>
@@ -404,7 +408,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           $drops = ($E['cur'] || $E['prev'] || !$cmp) ? [] : an_drop_signals_from($cc, $cp, $E['fol'] ? [] : $folNow, $E['folPrev'] ? [] : $folBefore);
           $dropNames = ['impressions' => t('مرات الظهور'), 'followers' => t('المتابعون'), 'followers_gained' => t('المتابعين الجداد')];
           $hs = $health['score'];
-          $hc = $hs === null ? 'ink' : ($hs >= 70 ? 'lime' : ($hs >= 40 ? 'amber' : 'red'));
+          $dip = $hs !== null && $hs >= 70 && $drops; // درجة عالية تحت إنذار انخفاض: لا نقول «ممتازة»
+          $hc = $hs === null ? 'ink' : ($dip ? 'amber' : ($hs >= 70 ? 'lime' : ($hs >= 40 ? 'amber' : 'red')));
           $partNames = ['growth' => t('نمو المتابعين'), 'engagement' => t('معدل التفاعل مقارنة بالفترة السابقة'), 'consistency' => t('انتظام النشر'), 'connection' => t('حالة ربط الحسابات')];
           $partHint = function ($p) {
               switch ($p[0]) {
@@ -438,7 +443,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <div>
                 <h2 class="font-bold text-ink-900"><?= e(t('صحة الحساب')) ?></h2>
                 <p class="text-xs text-ink-500"><?= e($curAcc ? $accName($curAcc) : t('كل الحسابات')) ?></p>
-                <p class="text-sm font-semibold text-<?= $hc ?>-700 mt-1"><?= e($hs === null ? t('البيانات غير كافية لحساب الدرجة') : ($hs >= 70 ? t('ممتازة') : ($hs >= 40 ? t('محتاجة اهتمام') : t('ضعيفة')))) ?></p>
+                <p class="text-sm font-semibold text-<?= $hc ?>-700 mt-1"><?= e($hs === null ? t('البيانات غير كافية لحساب الدرجة') : ($dip ? t('منتظم، مع انخفاض مفاجئ') : ($hs >= 70 ? t('ممتازة') : ($hs >= 40 ? t('محتاجة اهتمام') : t('ضعيفة'))))) ?></p>
+                <p class="text-xs text-ink-500 mt-0.5 max-w-[16rem]"><?= e(t('الدرجة لا تشمل عدد مرات الظهور ولا الوصول.')) ?></p>
               </div>
             </div>
             <details class="flex-1 min-w-0" open>
@@ -1707,7 +1713,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       var nav = document.createElement('div'); nav.className = 'anx-nav';
       nav.innerHTML = <?= json_encode(implode('', array_map(function ($k) use ($tabs) { return '<a href="#an-s-' . $k . '" data-k="' . $k . '">' . e($tabs[$k]) . '</a>'; }, array_keys($tabs))), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       document.getElementById('an-bar').appendChild(nav);
-      nav.addEventListener('click', function (e) { var a = e.target.closest('a'); if (!a) return; e.preventDefault(); var t = document.querySelector(a.getAttribute('href')); if (t) { load(t); window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 150, behavior: 'smooth' }); } });
+      nav.addEventListener('click', function (e) { var a = e.target.closest('a'); if (!a) return; e.preventDefault(); var t = document.querySelector(a.getAttribute('href')); if (t) { if (t.classList.contains('anx-shut')) t.querySelector('.anx-h').click(); load(t); window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 150, behavior: 'smooth' }); } });
       function runScripts(box) {
         var list = [].filter.call(box.querySelectorAll('script'), function (x) { return !x.type || /javascript|module/.test(x.type); }), i = 0; // بيانات JSON ليست سكربتًا: تشغيلها كان يوقف جدول المنشورات في الصفحة الموحدة
         (function next() { if (i >= list.length) return; var o = list[i++], n = document.createElement('script');
@@ -1729,11 +1735,15 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           p.appendChild(x); b.appendChild(p); cb();
         });
       }
-      var secs = [].slice.call(document.querySelectorAll('.anx-sec'));
+      var secs = [].slice.call(document.querySelectorAll('.anx-sec')), mob = matchMedia('(max-width:767px)').matches;
+      // الجوال: الأقسام مطويّة ويُحمَّل ما يُفتح فقط، بدل صفحة بطول 12 ألف بكسل
+      if (mob) secs.forEach(function (s) { var h = s.querySelector('.anx-h'); s.classList.add('anx-shut'); h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', 'false');
+        var tg = function () { var on = s.classList.toggle('anx-shut'); h.setAttribute('aria-expanded', String(!on)); if (!on) load(s); };
+        h.addEventListener('click', function (e) { if (!e.target.closest('a')) tg(); }); h.addEventListener('keydown', function (e) { if (e.target === h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tg(); } }); });
       var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) load(x.target); }); }, { rootMargin: '800px 0px' });
-      secs.forEach(function (s) { io.observe(s); });
+      if (!mob) secs.forEach(function (s) { io.observe(s); });
       // تحميل مسبق: بعد اكتمال الصفحة نطلب كل الأقسام (اثنان في كل مرة) قبل أن يصل إليها المستخدم
-      (function pre() { var q = secs.slice(), run = 0;
+      if (!mob) (function pre() { var q = secs.slice(), run = 0;
         function go() { while (run < 3 && q.length) { var s = q.shift(); if (s.dataset.st) continue; run++; load(s, function () { run--; go(); }); } }
         if (document.readyState === 'complete') setTimeout(go, 300); else addEventListener('load', function () { setTimeout(go, 300); }); })();
       var all = [document.getElementById('an-s-overview')].concat(secs);
