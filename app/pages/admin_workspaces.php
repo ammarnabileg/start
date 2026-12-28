@@ -178,7 +178,7 @@ if ($list) {
 }
 
 render(t('الشركات والطلبات'), 'admin_workspaces', function () use ($list, $owners, $q, $tab, $counts, $decisions, $subLabels, $ver, $total, $n, $pages) {
-    $cs = countries(); $hasCap = function_exists('apify_cap');
+    $cs = countries(); $hasCap = function_exists('apify_cap') && tnd_apify_on();
     $tabs = ['requests' => t('طلبات جديدة'), 'active' => t('نشطة'), 'idle' => t('بلا نشاط منذ %s يومًا', PO_IDLE_DAYS), 'suspended' => t('متوقفة أو منتهية'), 'rejected' => t('مرفوضة'), 'all' => t('الكل')];
     $acts = ['approve' => t('اعتماد الطلب'), 'reject' => t('رفض'), 'suspend' => t('إيقاف'), 'activate' => t('إعادة تشغيل'), 'billing' => t('تعديل الاشتراك'), 'extend' => t('تمديد الاشتراك'), 'enter' => t('دخول مؤقت للدعم'), 'admin_create' => t('إنشاء من الإدارة'), 'rename' => t('تغيير الاسم'), 'owner' => t('إضافة مالك'), 'delete' => t('حذف'), 'apify_cap' => t('تغيير حد البحث')];
     $states = $subLabels + ['approved' => t('معتمدة'), 'rejected' => t('مرفوضة'), 'pending_review' => t('قيد المراجعة'), 'suspended' => t('موقوفة'), 'deleted' => t('محذوفة'), 'owner' => t('مالك')];

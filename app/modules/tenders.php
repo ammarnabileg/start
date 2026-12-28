@@ -478,7 +478,8 @@ function tnd_apify_conn(): ?array
     return $c;
 }
 function tnd_apify_actor(): string { $a = (string)(tnd_apify_conn()['credentials']['actor'] ?? ''); return isset(tnd_apify_actors()[$a]) ? $a : 'publicmoney~etimad-tender-scraper'; }
-function tnd_apify_on(): bool { if (defined('DEMO_MODE') && DEMO_MODE) return true; return (string)(tnd_apify_conn()['credentials']['api_key'] ?? '') !== ''; }
+/** قرار المالك (28/12/2026): لا شيء في المنصة يعمل عبر Apify. كل ما يعتمد عليه يتوقف من هنا، ويبقى ما جُمع محفوظًا */
+function tnd_apify_on(): bool { return false; }
 
 /**
  * حد تشغيلات Apify لكل شركة في الشهر: مفتاح Apify واحد للمنصة كلها، فمن غير حد شركة واحدة ممكن تصرف فاتورة المنصة.
@@ -504,6 +505,7 @@ function apify_charge(): void
 
 function tnd_apify_req(string $method, string $path, ?array $body = null, ?string $tok = null): array
 {
+    if (!tnd_apify_on()) throw new RuntimeException(t('أوقفنا Apify في المنصة، ولم يعد أي شيء يعمل عبره.'));
     $isLaunch = $method === 'POST' && preg_match('~/runs(\?|$)|/run-sync~', $path);
     if ($isLaunch && strpos($path, '/acts/' . rawurlencode(tnd_apify_actor()) . '/') === false) apify_charge(); // تشغيلة مدفوعة (سحب المناقصات على مستوى المنصة مابيتحسبش على شركة)
     $tok = $tok ?? (string)(tnd_apify_conn()['credentials']['api_key'] ?? ''); if ($tok === '') throw new RuntimeException(t('اربط Apify من التكاملات الأول.'));

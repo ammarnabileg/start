@@ -2,7 +2,7 @@
 /** التكاملات: ربط الشركة بالخدمات الخارجية. الخدمة الواحدة ممكن يبقى ليها أكتر من اتصال. (لصاحب الشركة) */
 $pdo = db();
 $wid = (int)ws('id');
-$registry = connector_registry();
+$registry = connector_registry(); if (!connections('apify')) unset($registry['apify']); // متوقف: يظهر فقط لمن ربطه من قبل، ليحذفه
 
 // وكيل AIPush على واتساب: توليد كود ربط / إلغاء ربط رقم
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['wa_code', 'wa_unlink'], true)) {
