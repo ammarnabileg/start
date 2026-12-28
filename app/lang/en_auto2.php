@@ -9868,4 +9868,5 @@ Here is your quote: %s
     "رابط الموقع" => "Website link",
     "إضافة تاج" => "Add tag",
     "ألوان باردة" => "Cool",
+    "الإعدادات ← Connectors ← Add custom MCP server، والصق الرابط الذي في الأسفل كما هو: ينتهي بالرمز، فاختر «No authentication». هذا الرابط سرّي مثل كلمة المرور، فلا تشاركه، ويكفي له رمز «قراءة فقط» إن لم تحتج إلى أكثر." => "Settings → Connectors → Add custom MCP server, then paste the link below as it is: it ends with your token, so choose “No authentication”. This link is as secret as a password, so do not share it, and a “Read only” token is enough if you need nothing more.",
 ];
