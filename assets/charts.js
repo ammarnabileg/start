@@ -56,10 +56,15 @@
     s.onload = s.onerror = function () { var q = libQ; libQ = window.echarts ? null : 0; q.forEach(function (f) { try { f(); } catch (e) { setTimeout(function () { throw e; }); } }); };
     document.head.appendChild(s);
   }
+  // الطباعة تنتظر الرسوم التي لم تُرسم بعد: زر الطباعة وCtrl+P يحمّلان المكتبة ويرسمان ثم تُفتح نافذة الطباعة
+  var pend = [], nativePrint = window.print.bind(window);
+  window.print = function () { if (!pend.length) return nativePrint(); pend.splice(0).forEach(function (f) { f(); }); lib(function () { setTimeout(nativePrint, 650); }); };
+  addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyP' && pend.length) { e.preventDefault(); window.print(); } });
   function near(el, cb) {
     if (window.echarts || !window.IntersectionObserver) return lib(cb);
-    var o = new IntersectionObserver(function (L) { if (L.some(function (x) { return x.isIntersecting; })) { o.disconnect(); lib(cb); } }, { rootMargin: '300px' }); o.observe(el);
-    addEventListener('beforeprint', function () { o.disconnect(); lib(cb); }, { once: true });
+    var go = function () { var i = pend.indexOf(go); if (i >= 0) pend.splice(i, 1); o.disconnect(); lib(cb); };
+    var o = new IntersectionObserver(function (L) { if (L.some(function (x) { return x.isIntersecting; })) go(); }, { rootMargin: '300px' }); o.observe(el); pend.push(go);
+    addEventListener('beforeprint', go, { once: true });
   }
   function line(el, cfg) {
     if (window.echarts) return line0(el, cfg);
