@@ -322,7 +322,7 @@ function mi_rows(): array
     if (!$lock && $c) return $R = $c; // طلب آخر يبنيها الآن: اعرض السابقة
     if (!$c) { $c2 = mi_cache_get('rows', 21600); if ($c2 && ($c2['st'] ?? '') === $st) { if ($lock) try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_mi'))"); } catch (Throwable $e) {} return $R = $c2; } }
     try {
-        $offic = []; if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (($ff['type'] ?? '') === 'table') $offic[$fk] = 1; // البوابات الرسمية تظهر باسمها، وبقية المصادر العامة مجمّعة
+        $offic = []; if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (($ff['type'] ?? '') === 'table' && empty($ff['cut'])) $offic[$fk] = 1; // البوابات الرسمية تظهر باسمها، وبقية المصادر العامة مجمّعة
         $MG = tnd_merge(); $ag = []; $agN = []; $rows = []; $src = []; $cs = []; $seenDay = mi_day(strtotime(MI_SEEN_SINCE)); $now = time(); $today = mi_day($now); $last = 0;
         $q = db()->query("SELECT id, src, country, name, agency, type, activity, booklet, published_at, deadline, first_seen, last_seen, region FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC");
         while ($t = $q->fetch(PDO::FETCH_ASSOC)) {
