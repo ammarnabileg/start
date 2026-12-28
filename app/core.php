@@ -251,10 +251,11 @@ function sess_resume(bool $paused): void
 {
     if (!$paused || session_status() === PHP_SESSION_ACTIVE || headers_sent()) return;
     // خرج المستخدم أو تغيّر رقم جلسته أثناء الانتظار: لا نعيد إنشاء الجلسة القديمة
-    $sp = session_save_path(); if ($sp !== '' && $sp[0] === '/' && !is_file($sp . '/sess_' . session_id())) return;
+    clearstatcache(); $sp = session_save_path(); if ($sp !== '' && $sp[0] === '/' && !is_file($sp . '/sess_' . session_id())) return;
     $old = $_SESSION;
     @session_start();
-    if (!empty($old['uid']) && (int)($_SESSION['uid'] ?? 0) !== (int)$old['uid']) { session_abort(); $_SESSION = $old; }
+    // تغيّر الحساب أو الشركة أو المعاينة من تبويب آخر أثناء الانتظار: تكمل الصفحة بهويتها الأولى في الذاكرة ولا تكتب في الجلسة، فلا تختلط شركتان في صفحة واحدة
+    foreach (['uid', 'ws', 'impersonator', 'pv', 'admin_enter'] as $k) if (($_SESSION[$k] ?? null) != ($old[$k] ?? null)) { session_abort(); $_SESSION = $old; return; }
 }
 
 function csrf_token(): string

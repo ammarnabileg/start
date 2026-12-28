@@ -28,7 +28,7 @@ function page_wait_done(string $key, ?string $error): void
 {
     Zernio::$onMiss = null;
     if (($_SERVER['HTTP_X_WARM'] ?? '') === '') return;
-    if ($error === null) { session_start(); $_SESSION['warm_' . $key . '_' . (int)ws('id')] = time(); session_write_close(); }
+    if ($error === null) { $k = 'warm_' . $key . '_' . (int)ws('id'); session_start(); $_SESSION[$k] = time(); session_write_close(); } // المفتاح قبل فتح الجلسة: قد تكون الشركة تبدّلت
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     exit(json_encode($error === null ? ['ok' => true] : ['ok' => false, 'error' => $error], JSON_UNESCAPED_UNICODE));
 }
