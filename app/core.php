@@ -597,7 +597,7 @@ function clean_script(): string
 /** الصفحات العامة المستقلة عن تصميم المنصة (نموذج، حجز، صفحة هبوط…) */
 function clean_page(string $h): string
 {
-    if (!clean_on() || stripos($h, '<head') === false) return $h;
+    if (!clean_on() || stripos($h, '<head') === false || strpos($h, 'window.pgOf=') !== false) return $h; // حُقن من قالب الرأس
     return preg_replace('#<head[^>]*>#i', '$0' . str_replace(['\\', '$'], ['\\\\', '\\$'], clean_script()), clean_links($h), 1) ?? $h;
 }
 

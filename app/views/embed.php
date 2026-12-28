@@ -6,6 +6,7 @@
 <?php page_head($title); ?>
 </head>
 <body class="min-h-screen">
+<script>window.UIC = <?= json_encode(ui_icon_paths()) ?>; window.uic = function (n, c) { return '<svg class="' + (c || 'w-4 h-4') + ' shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (window.UIC[n] || window.UIC.chart) + '"/></svg>'; };</script>
 <main class="px-5 py-5">
   <?php foreach (take_flashes() as $f):
     $cls = $f['type'] === 'error' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'; ?>
