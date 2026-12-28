@@ -283,7 +283,8 @@ function wa_agent_tts_cloud(string $t, bool $en): string
     return '';
 }
 
-function wa_agent_tts(string $text): string
+/** $google = false لنص خاص: لا يُرسل إلى خدمة القراءة العامة، ويعود '' إن لم يتوفر صوت آخر */
+function wa_agent_tts(string $text, bool $google = true): string
 {
     $dir = (string)setting('wa_agent_piper', '') ?: dirname(__DIR__, 3) . '/piper';
     $bin = $dir . '/piper/piper';
@@ -291,7 +292,7 @@ function wa_agent_tts(string $text): string
     $model = $dir . ($en ? '/en.onnx' : '/ar.onnx');
     $clean = trim(mb_substr(preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u'], ['', ''], $text), 0, 1500));
     if ($clean !== '' && ($cloud = wa_agent_tts_cloud($clean, $en)) !== '') return $cloud;
-    if (!is_file($bin) || !is_file($model) || !function_exists('proc_open')) return wa_agent_tts_google($text, $en ? 'en' : 'ar');
+    if (!is_file($bin) || !is_file($model) || !function_exists('proc_open')) return $google ? wa_agent_tts_google($text, $en ? 'en' : 'ar') : '';
     // نص صالح للنطق: بلا رموز واتساب ولا روابط
     $t = preg_replace(['~https?://\S+~', '/[*_~`#>•]+/u', '/\n{2,}/'], ['', '', "\n"], $text);
     $t = mb_substr(trim($t), 0, 900);
@@ -310,7 +311,7 @@ function wa_agent_tts(string $text): string
     if (!is_resource($p)) return '';
     fwrite($pipes[0], str_replace("\n", ' ', $t)); fclose($pipes[0]); stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); proc_close($p); if (!is_file($out) || filesize($out) < 1000) error_log('wa_agent piper: ' . mb_substr((string)$err, -300));
     $wav = is_file($out) ? (string)file_get_contents($out) : ''; @unlink($out);
-    return strlen($wav) > 1000 ? $wav : wa_agent_tts_google($text, $en ? 'en' : 'ar');
+    return strlen($wav) > 1000 ? $wav : ($google ? wa_agent_tts_google($text, $en ? 'en' : 'ar') : '');
 }
 
 /** صوت مجاني بلا تثبيت: قراءة Google الصوتية (MP3)، تُقسَّم الجمل إلى مقاطع قصيرة ثم تُدمج */
@@ -392,6 +393,8 @@ function wa_agent_handle(array $msg): void
     $links = wa_agent_links_phone($phone);
     if (!$links) return; // رقم غير مربوط: لا ردّ إطلاقًا ولا ترحيب، وتبقى رسالته في صفحة المحادثات
     $active = null; foreach ($links as $l) if ((int)$l['active'] === 1) $active = $l; if (!$active) { $active = end($links); wa_agent_activate($phone, (int)$active['id']); }
+
+    if (mv_ack($phone, $norm)) return; // رد على ملخص البريد الصباحي
 
     // أوامر
     if (in_array($norm, ['مساعده', 'help', 'الاوامر', 'اوامر', 'start', '/start'], true)) { wa_agent_send($phone, wa_agent_help()); return; }
