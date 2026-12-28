@@ -12,7 +12,7 @@ if (!ai_as_workspace((int)$w['id'], function () use ($l, $w) { return module_ena
 $html = adr_html($s, (string)$l['title'], (string)$w['name']); // خارج سياق الشركة: لغة الزائر لا لغتها
 if (empty($_SESSION['arl_seen'][$l['id']])) { $_SESSION['arl_seen'][$l['id']] = 1; db()->prepare('UPDATE ad_report_links SET views = views + 1 WHERE id = ?')->execute([$l['id']]); }
 db()->prepare('UPDATE ad_report_links SET last_view_at = NOW() WHERE id = ?')->execute([$l['id']]);
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <?= html_open() ?>
 <head><meta name="robots" content="noindex,nofollow">

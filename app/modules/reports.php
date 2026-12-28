@@ -314,7 +314,7 @@ function rp_render(array $R, bool $email = false): string
     // الرأس: اسم الشركة والفترة بس (من غير شعارات)
     $title = $per['kind'] === 'this_month' ? t('تقرير الشهر الحالي') : ($per['kind'] === 'this_week' ? t('تقرير الأسبوع الحالي') : ($per['kind'] === 'last_month' ? t('التقرير الشهري') : ($per['kind'] === 'last_week' ? t('التقرير الأسبوعي') : t('تقرير الأداء'))));
     $o .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid #081510;margin-bottom:14px"><tr>'
-        . '<td style="padding-bottom:10px;text-align:' . $al . '"><div style="font-size:22px;font-weight:800">' . e($R['ws']) . '</div>'
+        . '<td style="padding-bottom:10px;text-align:' . $al . '"><div role="heading" aria-level="1" style="font-size:22px;font-weight:800">' . e($R['ws']) . '</div>'
         . '<div style="font-size:14px;color:#2C3A33">' . e($title) . '</div></td>'
         . '<td style="padding-bottom:10px;text-align:' . $ar . ';font-size:12px;color:#424E48;vertical-align:bottom">'
         . '<div><bdi dir="ltr">' . e($dmy($per['from']) . ' - ' . $dmy($per['to'])) . '</bdi></div>'

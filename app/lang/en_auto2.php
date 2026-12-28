@@ -8423,4 +8423,6 @@ return [
     "قبل تعديل %s" => "Before %s's edit",
     "غيّر توقيع الشركة" => "Changed the company signature",
     "تظهر المقارنة من 5 منشورات" => "Comparison starts at 5 posts",
+    "يتكرر كل" => "Repeats every",
+    "وحدة التكرار" => "Repeat unit",
 ];

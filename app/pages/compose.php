@@ -1285,8 +1285,8 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <p class="text-xs text-ink-500"><?= e(t('بعد النشر، المنشور هيتنشر تاني كل فترة. مش متاح ليوتيوب وتيك توك.')) ?></p>
           <div class="flex gap-2 items-center text-sm">
             <span><?= e(t('كل')) ?></span>
-            <input type="number" min="1" max="52" name="rec[gap]" value="<?= e($old['rec']['gap'] ?? '1') ?>" class="input !mt-0 w-20">
-            <select name="rec[freq]" class="input !mt-0 w-28">
+            <input type="number" min="1" max="52" aria-label="<?= e(t('يتكرر كل')) ?>" name="rec[gap]" value="<?= e($old['rec']['gap'] ?? '1') ?>" class="input !mt-0 w-20">
+            <select aria-label="<?= e(t('وحدة التكرار')) ?>" name="rec[freq]" class="input !mt-0 w-28">
               <option value="week" <?= ($old['rec']['freq'] ?? '') === 'week' ? 'selected' : '' ?>><?= e(t('أسبوع')) ?></option>
               <option value="month" <?= ($old['rec']['freq'] ?? 'month') === 'month' ? 'selected' : '' ?>><?= e(t('شهر')) ?></option>
             </select>

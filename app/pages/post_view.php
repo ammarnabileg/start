@@ -19,7 +19,7 @@ if (empty($_SESSION['ppv_seen'][$l['id']]) && !preg_match('~bot|crawl|spider|pre
 $ft = function (string $x, bool $wd) use ($s): string { try { $d = new DateTime($x); $d->setTimezone(new DateTimeZone((string)($s['tz'] ?? 'UTC'))); return ($wd ? weekday_name((int)$d->format('w')) . ' ' : '') . $d->format('d/m/Y h:i ') . ($d->format('A') === 'AM' ? t('ص') : t('م')); } catch (Throwable $e) { return ''; } }; // توقيت الشركة صاحبة المنشور
 $at = !empty($s['at']) ? $ft((string)$s['at'], true) : '';
 $v = []; foreach ((array)$s['p'] as $xi => $x) { $tx = $x['c'] !== '' ? $x['c'] : (string)$s['x']; $k = md5($tx); $v[$k] = $v[$k] ?? ['x' => $tx, 'p' => []]; $v[$k]['p'][] = [$x['p'], $x['n'], $x['i'] !== '' ? 'a' . $xi : '']; } if (!$v) $v[] = ['x' => (string)$s['x'], 'p' => []]; // المنصات ذات النص الواحد في بطاقة واحدة
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; media-src 'self' https:; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; media-src 'self' https:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <?= html_open() ?>
 <head><meta name="robots" content="noindex,nofollow">

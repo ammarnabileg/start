@@ -223,9 +223,8 @@ if ($kitOut['logo'] === '' && function_exists('kb_logo') && ($kl = kb_logo($wid)
 $kitOut['fonts'] = array_map(function ($f) { return ['name' => (string)$f['name'], 'url' => url('designer', ['font' => (string)$f['file']])]; }, array_filter((array)$kitOut['fonts'], function ($f) { return is_array($f) && !empty($f['file']); }));
 render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, $kitOut, $cpItem, $cpPlan, $fonts) {
     ?>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <script>/* خطوط اللوحة: تُحمَّل دون حجب رسم الصفحة، والمصمم ينتظرها 5 ثوانٍ بحد أقصى */
-  window.dzFontCss = new Promise(function (done) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Tajawal:wght@400;700;900&family=Almarai:wght@400;700;800&family=Changa:wght@400;700&family=El+Messiri:wght@400;700&family=Lalezar&family=Amiri:wght@400;700&family=Reem+Kufi:wght@400;700&family=Inter:wght@400;700;900&family=Poppins:wght@400;700;900&family=Playfair+Display:wght@400;700&display=swap'; l.onload = l.onerror = done; setTimeout(done, 5000); document.head.appendChild(l); });</script>
+  window.dzFontCss = new Promise(function (done) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>'; l.onload = l.onerror = done; setTimeout(done, 5000); document.head.appendChild(l); });</script>
   <div id="dz" class="dz-shell">
     <!-- شريط أعلى -->
     <div class="dz-top">

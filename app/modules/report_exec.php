@@ -73,7 +73,7 @@ function rpx_crm(int $wid, string $from, string $to, bool $email = false): ?arra
 function rpx_head(string $ws, string $title, string $line, string $sub = ''): string
 {
     $rtl = is_rtl();
-    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid #081510;margin-bottom:12px"><tr><td style="padding-bottom:8px"><div style="font-size:21px;font-weight:800">' . e($ws) . '</div><div style="font-size:14px;color:#2C3A33">' . e($title) . '</div></td>'
+    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:2px solid #081510;margin-bottom:12px"><tr><td style="padding-bottom:8px"><div role="heading" aria-level="1" style="font-size:21px;font-weight:800">' . e($ws) . '</div><div style="font-size:14px;color:#2C3A33">' . e($title) . '</div></td>'
         . '<td style="padding-bottom:8px;text-align:' . ($rtl ? 'left' : 'right') . ';font-size:12px;color:#424E48;vertical-align:bottom"><div>' . $line . '</div>' . $sub . '</td></tr></table>';
 }
 function rpx_wrap(string $h): string { return '<div dir="' . (is_rtl() ? 'rtl' : 'ltr') . '" style="font-family:\'Segoe UI\',Tahoma,Arial,sans-serif;color:#081510;font-size:13px;line-height:1.5;text-align:' . (is_rtl() ? 'right' : 'left') . '">' . $h . '</div>'; }

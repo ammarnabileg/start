@@ -3379,3 +3379,6 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 .cpt-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;max-height:62vh;overflow-y:auto;padding:2px}
 .cpt-sd{border:1px solid rgb(var(--ink-200));border-radius:16px;padding:10px;min-width:0;display:block}.cpt-sd.is-base{background:rgb(var(--ink-50))}
 .cpt-sd-h{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:13px;min-width:0}.cpt-sd-h small{margin-inline-start:auto;color:rgb(var(--ink-500));font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr}.cpt-sd-h small.is-over{color:#dc2626;font-weight:700}
+
+/* مساحة لمس أكبر دون تغيير الشكل */
+@media (pointer:coarse){.dz-pg-d,.dz-pg-x{overflow:visible}.dz-pg-d::after,.dz-pg-x::after{content:"";position:absolute;inset:-6px}.cx-rule{min-height:32px}.t-touch{padding-block:8px;margin-block:-8px}.cs-cols{gap:14px}.cs-cols button{position:relative}.cs-cols button::after{content:"";position:absolute;inset:-7px}}
