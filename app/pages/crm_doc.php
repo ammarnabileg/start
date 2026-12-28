@@ -88,7 +88,7 @@ dialog{border:0;border-radius:16px;padding:22px;max-width:min(380px,calc(100vw -
       <?php if (!$isInv): ?><div class="muted"><?= e(t('صالح حتى')) ?>: <span contenteditable="true" data-k="valid"><?= e($xv('valid', $valid->format('d/m/Y'))) ?></span></div><?php endif; ?></div>
   </div>
   <div class="two">
-    <div class="box"><b><?= e($isInv ? t('الفاتورة إلى') : t('مقدم إلى')) ?></b><span contenteditable="true" data-k="to"><?= e($xv('to', (string)$d['lname'])) ?></span><br><span class="muted" contenteditable="true" data-k="to2"><?= e($xv('to2', trim((string)$d['lcompany'] . ' · ' . (string)($d['lemail'] ?: $d['lphone']), ' ·'))) ?></span></div>
+    <div class="box"><b><?= e($isInv ? t('الفاتورة إلى') : t('مقدم إلى')) ?></b><span contenteditable="true" data-k="to"><?= e($xv('to', (string)$d['lname'])) ?></span><br><span class="muted" contenteditable="true" data-k="to2"><?= e($xv('to2', utrim((string)$d['lcompany'] . ' · ' . (string)($d['lemail'] ?: $d['lphone']), ' ·'))) ?></span></div>
     <div class="box"><b><?= e(t('بخصوص')) ?></b><span contenteditable="true" data-k="about"><?= e($xv('about', (string)$d['title'])) ?></span></div>
   </div>
   <table id="items"><thead><tr><th style="width:50%"><?= e(t('البند')) ?></th><th class="num"><?= e(t('الكمية')) ?></th><th class="num"><?= e(t('السعر')) ?></th><th class="num"><?= e(t('الإجمالي')) ?></th><th style="width:28px" aria-label="<?= e(t('حذف')) ?>"></th></tr></thead>

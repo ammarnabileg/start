@@ -670,7 +670,7 @@ function kb_handoff_text(int $wid, string $msg, string $customer, string $histor
         $key = 'kb_handoff_tr_' . $wid; $hash = md5($msg); $c = json_decode((string)setting($key, ''), true) ?: []; if (($c['h'] ?? '') !== $hash) $c = ['h' => $hash, 't' => []];
         if (!empty($c['t'][$to])) return (string)$c['t'][$to];
         $r = ai_chat([['role' => 'system', 'content' => 'Translate this customer-service message into the language with ISO 639-1 code "' . $to . '". Keep the meaning, tone and line breaks. Copy phone numbers, email addresses, links and names exactly. Add nothing. Return only the translation, without quotes.'], ['role' => 'user', 'content' => $msg]], 500, 'reply_route');
-        $x = trim((string)$r['text'], " \n\r\t\"«»"); $bare = function (string $z): string { return (string)preg_replace('/[^\d]+/', '', strtr($z, array_combine(preg_split('//u', '٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY), range(0, 9)))); };
+        $x = utrim((string)$r['text'], " \n\r\t\"«»"); $bare = function (string $z): string { return (string)preg_replace('/[^\d]+/', '', strtr($z, array_combine(preg_split('//u', '٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY), range(0, 9)))); };
         if ($x === '' || ($r['finish'] ?? '') === 'length' || mb_strlen($x) > 4 * mb_strlen($msg) + 80 || $bare($x) !== $bare($msg)) return $msg;
         if (preg_match_all('~https?://[^\s،,]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+~u', $msg, $m)) foreach ($m[0] as $k) if (mb_stripos($x, rtrim($k, '.')) === false) return $msg;
         if (($to === 'ar' && kb_lang_guess($x) !== 'ar') || ($to === 'en' && preg_match('/\p{Arabic}{3}/u', $x) && kb_lang_guess($x) === 'ar')) return $msg;

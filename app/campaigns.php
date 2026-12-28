@@ -56,7 +56,7 @@ function camp_render(array $camp, array $item): string
         ['role' => 'system', 'content' => 'Rewrite this campaign message for ONE customer so it feels personal: use their first name if given, and lightly connect to their last message if relevant. Keep the offer, facts, links and length the same. Same language/dialect as the message. Return ONLY the message.'],
         ['role' => 'user', 'content' => "Message:\n" . $msg . "\n\nCustomer name: " . $item['name'] . "\nTheir last message: " . $item['last_text']],
     ], 400, 'compose');
-    return trim($r['text'], " \n\"'«»") ?: $msg;
+    return utrim($r['text'], " \n\"'«»") ?: $msg;
 }
 
 /**

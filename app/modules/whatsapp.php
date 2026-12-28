@@ -41,7 +41,7 @@ function wa_account_label(array $a): string
     $n = trim((string)($a['displayName'] ?? $a['username'] ?? ''));
     if (!empty($a['metadata']['isSandbox'])) $n = t('رقم تجريبي'); // من غير اسم مزود الخدمة
     $phone = (string)($a['metadata']['displayPhoneNumber'] ?? $a['phoneNumber'] ?? '');
-    $label = $phone && strpos($n, $phone) === false ? trim($n . ' · ' . $phone, ' ·') : ($n ?: (string)($a['_id'] ?? ''));
+    $label = $phone && strpos($n, $phone) === false ? utrim($n . ' · ' . $phone, ' ·') : ($n ?: (string)($a['_id'] ?? ''));
     return !empty($a['metadata']['isSandbox']) ? t('%s (تجريبي)', $label) : $label;
 }
 

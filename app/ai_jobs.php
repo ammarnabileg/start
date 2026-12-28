@@ -284,7 +284,7 @@ function ai_decide(int $wid, array $cfg, string $msg, string $channel, string $h
     if (!$test && $cfg['save']['cache'] && trim($history) === '' && $d['action'] === 'reply' && trim((string)$d['reply']) !== '') {
         $qw = ai_words(ai_norm_q($msg));
         // بنحفظ الأسئلة العامة بس (مش لو المحادثة فيها سياق خاص)
-        if (count($qw) >= 2 && count($qw) <= 12) { $cc = json_decode((string)setting('ai_cache_' . $wid, ''), true) ?: []; $cc[($channel === 'comment' ? 'cm2' : $channel) . ':' . implode(' ', $qw)] = ['r' => trim((string)$d['reply'], " \n\"'«»"), 't' => time()]; save_setting('ai_cache_' . $wid, json_encode(array_slice($cc, -400, null, true), JSON_UNESCAPED_UNICODE)); }
+        if (count($qw) >= 2 && count($qw) <= 12) { $cc = json_decode((string)setting('ai_cache_' . $wid, ''), true) ?: []; $cc[($channel === 'comment' ? 'cm2' : $channel) . ':' . implode(' ', $qw)] = ['r' => utrim((string)$d['reply'], " \n\"'«»"), 't' => time()]; save_setting('ai_cache_' . $wid, json_encode(array_slice($cc, -400, null, true), JSON_UNESCAPED_UNICODE)); }
     }
     return $d + ['src' => 'ai'];
 }
@@ -483,7 +483,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
             elseif ($ms && $lastDir === 'outgoing') continue;
             if ($human && $human > $now - $pause && $human > $res) { ai_agent_pause_set($wid, 'c:' . $id, $human + $pause, ['name' => $who, 'platform' => $plat, 'kind' => 'msg']); if ($fresh) ai_skip($wid, $who, $plat, $m, 'توقف %s دقيقة لأن ردًّا من الفريق ظهر في المحادثة', [$cfg['pause']], 'c:' . $id); continue; } // البشري رد من أقل من مدة الإيقاف
             $d = ai_decide($wid, $cfg, $m, 'message', implode("\n", array_slice($hist, -7, 6))); kbq_log($wid, $m, $acc, $d, 'message');
-            $text = ai_sign($cfg, trim($d['reply'], " \n\"'«»"));
+            $text = ai_sign($cfg, utrim($d['reply'], " \n\"'«»"));
             if ($d['action'] === 'handoff') {
                 kb_handoff_email($wid, (string)($c['participantName'] ?? ''), (string)($c['platform'] ?? ''), $m, $d['reason'], base_url() . '/' . url('inbox', ['c' => $id, 'a' => $acc]));
                 log_activity('ai.handoff', $id . ' ' . $d['reason']);
@@ -504,7 +504,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
         if ($cfg['comments'] && $cfg['mode'] === 'send' && $pid !== '' && $acc !== '' && $cid !== '' && $tx !== '' && !isset($done[$k]) && ai_platform_on($cfg, (string)$hookCmt['platform'])
             && !(ai_human_recent($wid, 'p:' . $pid, $cfg['pause']) && ai_agent_resumed($wid, 'p:' . $pid) < time() - 5)) {
             try {
-                $d = ai_decide($wid, $cfg, $tx, 'comment'); kbq_log($wid, $tx, $acc, $d, 'comment'); $rt = ai_sign($cfg, trim($d['reply'], " \n\"'«»"));
+                $d = ai_decide($wid, $cfg, $tx, 'comment'); kbq_log($wid, $tx, $acc, $d, 'comment'); $rt = ai_sign($cfg, utrim($d['reply'], " \n\"'«»"));
                 if ($d['action'] === 'handoff') { kb_handoff_email($wid, (string)$hookCmt['name'], (string)$hookCmt['platform'], $tx, $d['reason'], base_url() . '/' . url('comments', ['post' => $pid])); }
                 if ($rt !== '') { $z->replyComment($pid, $acc, $rt, $cid); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }
                 ai_agent_log_add($wid, ['kind' => 'comment', 'who' => (string)$hookCmt['name'], 'platform' => (string)$hookCmt['platform'], 'in' => mb_substr($tx, 0, 300), 'out' => mb_substr($rt, 0, 400), 'handoff' => $d['action'] === 'handoff', 'reason' => (string)$d['reason'], 'link' => url('comments', ['post' => $pid])]);
@@ -540,7 +540,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
                 if (ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null) < $now - 3 * 86400) { $done[$k] = 1; continue; } // قديم: مانردش
                 try {
                     $d = ai_decide($wid, $cfg, $tx, 'comment'); kbq_log($wid, $tx, (string)($p['accountId'] ?? ''), $d, 'comment');
-                    $rt = ai_sign($cfg, trim($d['reply'], " \n\"'«»"));
+                    $rt = ai_sign($cfg, utrim($d['reply'], " \n\"'«»"));
                     if ($d['action'] === 'handoff') { kb_handoff_email($wid, (string)($c['from']['name'] ?? ''), (string)($p['platform'] ?? ''), $tx, $d['reason'], base_url() . '/' . url('comments', ['post' => $pid])); log_activity('ai.handoff', 'comment ' . $cid . ' ' . $d['reason']); }
                     if ($rt !== '') { $z->replyComment($pid, $acc, $rt, $cid); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }
                     if ($rt !== '' || $d['action'] === 'handoff') ai_agent_log_add($wid, ['kind' => 'comment', 'who' => (string)($c['from']['name'] ?? ''), 'platform' => (string)($p['platform'] ?? ''), 'in' => mb_substr($tx, 0, 300), 'out' => mb_substr($rt, 0, 400), 'handoff' => $d['action'] === 'handoff', 'reason' => (string)$d['reason'], 'link' => url('comments', ['post' => $pid])]);
