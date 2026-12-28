@@ -3616,4 +3616,4 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 body:has(#tm.ta) .fu-box{bottom:auto;top:76px}
 main:has(#tm.ta) .ver{display:none}
 @media(max-width:899px){.ta.on{position:fixed;z-index:20;inset:64px 0 0;height:auto!important;margin:0;border:0;border-radius:0}.ta.on .ta-v form{padding-bottom:calc(.6rem + env(safe-area-inset-bottom))}}
-body:has(#tm.ta) .fixed.bottom-4.inset-x-0{bottom:auto;top:76px}
+body:has(#tm.ta) .fixed.bottom-4.inset-x-0{bottom:auto;top:140px}
