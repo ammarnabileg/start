@@ -138,6 +138,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                 log_activity('broadcast.schedule', $label . ' ' . $iso);
                 flash('success', t('جُدولت الحملة إلى %s بتوقيت الشركة.', fmt_date($iso, 'd/m/Y h:i A')));
             }
+        } elseif ($action === 'test') {
+            if ($st !== 'draft') throw new ZernioException(t('التجربة متاحة للمسودات فقط.'), 409);
+            if (!wa_once_take()) throw new ZernioException(t('نُفّذ هذا الطلب من قبل. حدّث الصفحة لإرسال تجربة أخرى.'), 409);
+            try { wa_test_send($z, $b, $accounts); log_activity('broadcast.test', $label); flash('success', t('أُرسلت التجربة إلى رقمك. إن لم تصل خلال دقائق فراجع حالة القالب.')); }
+            catch (ZernioException $ex) { if (wa_definite_fail($ex)) throw $ex; throw new ZernioException(t('انقطع الاتصال، وربما وصلت التجربة. راجع هاتفك قبل إعادة المحاولة.'), 504); }
         } elseif ($action === 'rebuild') {
             if (!wa_once_take()) throw new ZernioException(t('نُفّذ هذا الطلب من قبل. راجع قائمة المسودات.'), 409);
             if ($st !== 'draft' && !wa_is_cancelled($st)) throw new ZernioException(t('هذه الحملة أُرسلت أو جُدولت من قبل، ولم تُرسل مرة أخرى.'), 409);
@@ -307,6 +312,9 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
             <p class="text-sm text-ink-600"><?= e(t('الإرسال يتطلب صلاحية إدارة واتساب. اطلبها من مالك الشركة.')) ?></p>
           <?php else: $f = csrf_field() . '<input type="hidden" name="wa" value="' . e($acc) . '"><input type="hidden" name="id" value="' . e($id) . '"><input type="hidden" name="expected" value="' . $count . '">';
             $chk = '<label class="flex items-start gap-2 text-sm font-medium min-h-[44px]"><input type="checkbox" name="confirm" value="1" required class="mt-1"><span>' . e(t('راجعت الرسالة والعدد، وأوافق على إرسالها إلى %s شخص بتكلفتها.', $count)) . '</span></label>'; ?>
+          <?php $tn = wa_test_number(); if ($tn !== ''): ?>
+            <form method="post" data-no-ajax class="flex flex-wrap items-center gap-3" data-confirm="<?= e(t('إرسال رسالة تجربة واحدة إلى رقمك %s؟ تحاسبك Meta عليها.', "\u{2066}+" . $tn . "\u{2069}")) ?>" data-confirm-ok="<?= e(t('إرسال التجربة')) ?>"><?= csrf_field() . wa_once_field() ?><input type="hidden" name="wa" value="<?= e($acc) ?>"><input type="hidden" name="id" value="<?= e($id) ?>"><input type="hidden" name="action" value="test"><button class="btn-ghost"><?= e(t('جرّبها على رقمي أولًا')) ?></button><span class="text-sm text-ink-600"><?= e(t('تُرسل إلى رقمك المربوط فقط:')) ?> <bdi dir="ltr">+<?= e($tn) ?></bdi></span></form>
+          <?php else: ?><p class="text-sm text-ink-600"><?= e(t('لتجربة الرسالة على هاتفك أولًا، اربط رقمك في')) ?> <a class="link" href="<?= e(url('account')) ?>"><?= e(t('حسابي')) ?></a>.</p><?php endif; ?>
           <div class="grid md:grid-cols-2 gap-4">
             <form method="post" data-no-ajax class="rounded-xl border border-ink-200 p-4 space-y-3" data-confirm="<?= e(t('إرسال الرسالة الآن إلى %s شخص؟ لا يمكن التراجع.', $count)) ?>" data-confirm-danger data-confirm-ok="<?= e(t('إرسال الآن')) ?>"><?= $f ?><input type="hidden" name="action" value="send">
               <h4 class="font-semibold"><?= e(t('إرسال الآن')) ?></h4><?= $chk ?><button class="btn-danger"><?= e(t('إرسال إلى %s شخص الآن', $count)) ?></button></form>

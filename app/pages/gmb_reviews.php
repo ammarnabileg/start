@@ -74,6 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
         if ($full) $J(['ok' => false, 'error' => t('وصلت إلى الحد الأقصى: 30 ردًا جاهزًا. احذف ردًا لا تستخدمه.')], 422);
         $J(['ok' => true, 'tpls' => array_values(array_filter($list, function ($x) { return isset($x['t']); }))]);
     }
+    if ($action === 'cw_set') { cw_set((int)ws('id'), 'rv', !empty($_POST['on'])); log_activity('gmb.low_alert', !empty($_POST['on']) ? 'on' : 'off'); flash('success', !empty($_POST['on']) ? t('فُعّل التنبيه. يصلكم في الجرس عن كل تقييم جديد من الآن.') : t('أُوقف التنبيه.')); redirect(url('gmb_reviews')); }
     $reviewId = is_string($_POST['review_id'] ?? null) ? $_POST['review_id'] : '';
     $accId = is_string($_POST['account_id'] ?? null) ? $_POST['account_id'] : '';
     $isGmb = !empty($_POST['gmb']);
@@ -172,6 +173,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     <?php
     if ($options): ?>
     <div class="mb-3"><button type="button" id="grl-open" class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('رابط كتابة تقييم ورمز QR')) ?></button></div>
+    <?php if ($canReply): ?><div class="mb-4"><?= cw_switch('rv', t('نبّهنا عند تقييم أقل من 3 نجوم'), t('إشعار في الجرس لمن يملك صلاحية الرد. لا يُرسل شيء للعميل.')) ?></div><?php endif; ?>
     <dialog id="grl" class="grl" aria-labelledby="grl-t"><div class="p-5 space-y-3">
       <div class="flex items-start justify-between gap-3"><h3 id="grl-t" class="font-semibold text-lg"><?= e(t('اطلب تقييمًا على Google')) ?></h3><button type="button" id="grl-x" class="btn-ghost !p-2" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
       <label class="block"><span class="label"><?= e(t('الفرع')) ?></span><select id="grl-loc" class="input"><?php if (count($options) > 1 && !$loc): ?><option value=""><?= e(t('اختر الفرع')) ?></option><?php endif; foreach ($options as $o): ?><option value="<?= e($o['key']) ?>" <?= ($loc['key'] ?? '') === $o['key'] ? 'selected' : '' ?>><?= e($o['label']) ?></option><?php endforeach; ?></select></label>

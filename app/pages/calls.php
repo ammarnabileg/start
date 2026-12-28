@@ -105,6 +105,10 @@ $place = function () use ($z, $fx, $leadBy, &$leadId): ?string {
 $leadId = 0;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
+    if ($action === 'cw_set') {
+        if (!can('phone.spend') || !module_enabled('crm')) { flash('error', t('لا تملك صلاحية تغيير هذا الإعداد.')); redirect(url('calls')); }
+        cw_set((int)ws('id'), 'call', !empty($_POST['on'])); log_activity('call.missed_task', !empty($_POST['on']) ? 'on' : 'off'); flash('success', !empty($_POST['on']) ? t('فُعّلت المتابعة. تُضاف مهمة لكل مكالمة فائتة جديدة من الآن.') : t('أُوقفت المتابعة.')); redirect(url('calls'));
+    }
     if ($action === 'call_json') {
         $at = gmdate('Y-m-d\TH:i:s\Z'); $e1 = $place();
         $cj($e1 === null ? ['ok' => true, 'at' => $at, 'lead' => $leadId] : ['ok' => false, 'error' => $e1], $e1 !== null && !can('phone.spend') ? 403 : 200);
@@ -395,6 +399,8 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
     <div id="cl-chart" class="card p-5 mb-5"></div>
     <?php endif; ?>
 
+    <?php if ($owner && module_enabled('crm')): ?><div class="card p-4 mb-5 space-y-3"><?= cw_switch('call', t('أضف مهمة معاودة اتصال لكل مكالمة فائتة'), t('تُسند إلى مسؤول العميل، أو إلى أول من يملك صلاحية المكالمات. لا يُنشأ عميل جديد من رقم مجهول.')) ?>
+      <div class="cw"><span class="cw-b" role="switch" aria-checked="false" aria-disabled="true" aria-label="<?= e(t('رسالة اعتذار نصية بعد المكالمة الفائتة')) ?>"><i></i></span><span><b><?= e(t('رسالة اعتذار نصية بعد المكالمة الفائتة')) ?></b><small><?= e(t('غير متاحة: كل رسالة لها تكلفة وتصل إلى عميل حقيقي، ولا تُفعّل قبل موافقة مالك الشركة على نصها وحدّها اليومي.')) ?></small></span></div></div><?php endif; ?>
     <div class="card cl-card">
       <?php if ($calls): ?>
       <div class="flex flex-wrap items-center gap-2 p-3 border-b border-ink-100">
