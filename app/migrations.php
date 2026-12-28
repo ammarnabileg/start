@@ -5,6 +5,20 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '113_mail_templates' => [ // قوالب البريد المشتركة لأعضاء الشركة
+        "CREATE TABLE IF NOT EXISTS mail_templates (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL DEFAULT 0,
+            name VARCHAR(80) NOT NULL,
+            code VARCHAR(30) NOT NULL DEFAULT '',
+            subject VARCHAR(250) NOT NULL DEFAULT '',
+            body MEDIUMTEXT NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX ws_code (workspace_id, code),
+            FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '112_quote_links' => [ // عرض السعر التفاعلي: نسخة ثابتة برابط سري، وما حدث عليها
         "CREATE TABLE IF NOT EXISTS quote_links (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
