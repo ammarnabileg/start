@@ -33,7 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!empty($_SESSION['impersonator'])) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect($back); }
         if ($action === 'ms_share') {
             if (!uc_ms_ready($wid)) { flash('error', t('لم تفعّل شركتك تكامل Microsoft بعد.')); redirect($back); }
-            redirect(uc_ms_auth_url((int)current_user()['id'], true));
+            $via = ''; if (isset($_POST['via'])) { $via = mb_strtolower(trim((string)$_POST['via'])); if (!filter_var($via, FILTER_VALIDATE_EMAIL)) { flash('error', t('اكتب عنوان البريد المشترك كاملًا، مثل info@company.com.')); redirect($back); } }
+            redirect(uc_ms_auth_url((int)current_user()['id'], true, $via));
         }
         $em = (string)($_POST['email'] ?? ''); if (uc_mail_rm(uc_shared_id($wid), $em)) { log_activity('mail.unshare', $em); flash('success', t('لم يعد %s متاحًا لأعضاء الشركة.', $em)); }
         redirect($back);
@@ -486,10 +487,14 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <?php if ($key === 'microsoft' && !$locked): $shm = uc_mail_all(uc_shared_id((int)ws('id'))); ?>
               <section class="msh"><h4><?= e(t('بريد مشترك لكل أعضاء الشركة')) ?></h4>
                 <p><?= e(t('يقرأ كل عضو في الشركة رسائل هذا البريد من صفحة «البريد»، ويرسل منه الرسائل وطلبات التسعير. لا تربط هنا بريدًا شخصيًا.')) ?></p>
-                <?php if ($shm): ?><ul><?php foreach ($shm as $sm): ?><li><bdi dir="ltr"><?= e((string)$sm['email']) ?></bdi>
+                <?php if ($shm): ?><ul><?php foreach ($shm as $sm): ?><li><span><bdi dir="ltr"><?= e((string)$sm['email']) ?></bdi><?php if (!empty($sm['via'])): ?><small><?= e(t('يُفتح بحساب %s', (string)$sm['via'])) ?></small><?php endif; ?></span>
                   <form method="post" data-no-ajax data-confirm="<?= e(t('إلغاء إتاحة %s؟ لن يراه أعضاء الشركة بعد الآن، ولا يُحذف شيء من البريد نفسه.', (string)$sm['email'])) ?>"><?= csrf_field() ?><input type="hidden" name="provider" value="microsoft"><input type="hidden" name="action" value="ms_unshare"><input type="hidden" name="email" value="<?= e((string)$sm['email']) ?>"><button class="btn !py-1.5 !px-3 !text-xs text-red-600 hover:bg-red-50"><?= e(t('إزالة')) ?></button></form></li><?php endforeach; ?></ul><?php endif; ?>
                 <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="provider" value="microsoft"><input type="hidden" name="action" value="ms_share"><button class="btn-primary !text-sm"<?= empty($c['settings']['disabled']) ? '' : ' disabled' ?>><?= e($shm ? t('إضافة بريد آخر') : t('إضافة بريد مشترك')) ?></button></form>
                 <small><?= e(t('ستنتقل إلى Microsoft: سجّل الدخول بالبريد الذي تريد مشاركته، وليس ببريدك.')) ?></small>
+                <details class="msh-via"><summary><?= e(t('البريد بلا كلمة مرور (Shared mailbox)؟')) ?></summary>
+                  <p><?= e(t('اكتب عنوانه، ثم سجّل الدخول بحسابك في Microsoft. يجب أن يملك حسابك صلاحيتي Read and manage وSend as على هذا الصندوق، ويمنحهما مسؤول Microsoft 365 من Shared mailboxes.')) ?></p>
+                  <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="provider" value="microsoft"><input type="hidden" name="action" value="ms_share"><label class="block"><span class="label"><?= e(t('عنوان البريد المشترك')) ?></span><input class="input" type="email" name="via" dir="ltr" required autocomplete="off" placeholder="info@company.com"></label><button class="btn-ghost"<?= empty($c['settings']['disabled']) ? '' : ' disabled' ?>><?= e(t('المتابعة إلى Microsoft')) ?></button></form>
+                </details>
               </section>
             <?php endif; ?>
             <?php if ($d['profiles']): ?>

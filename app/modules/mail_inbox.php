@@ -48,7 +48,7 @@ function mi_who(array $x): array
 function mi_list(int $uid, string $em, string $r, int $skip): array
 {
     [$a, $b] = mi_range($r);
-    $j = mi_get($uid, $em, '/me/mailFolders/inbox/messages?$count=true&$top=' . MI_PAGE . '&$skip=' . $skip . '&$orderby=receivedDateTime%20desc&$select=id,subject,from,receivedDateTime,bodyPreview,isRead,hasAttachments&$filter=' . rawurlencode("receivedDateTime ge $a and receivedDateTime lt $b"));
+    $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/mailFolders/inbox/messages?$count=true&$top=' . MI_PAGE . '&$skip=' . $skip . '&$orderby=receivedDateTime%20desc&$select=id,subject,from,receivedDateTime,bodyPreview,isRead,hasAttachments&$filter=' . rawurlencode("receivedDateTime ge $a and receivedDateTime lt $b"));
     $o = [];
     foreach ((array)($j['value'] ?? []) as $x) {
         $d = (string)($x['receivedDateTime'] ?? '');
@@ -68,7 +68,7 @@ function mi_clean(string $h): string
 function mi_open(int $uid, string $em, string $id): array
 {
     if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $id)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
-    $p = '/me/messages/' . rawurlencode($id);
+    $p = uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode($id);
     $x = mi_get($uid, $em, $p . '?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink'); $at = [];
     if (!empty($x['hasAttachments'])) foreach ((array)(mi_get($uid, $em, $p . '/attachments?$select=name,size,isInline&$top=30')['value'] ?? []) as $f) if (empty($f['isInline'])) $at[] = ['n' => (string)($f['name'] ?? ''), 'k' => max(1, (int)round(((int)($f['size'] ?? 0)) / 1024))];
     $html = strtolower((string)($x['body']['contentType'] ?? '')) === 'html'; $b = (string)($x['body']['content'] ?? '');
@@ -93,12 +93,17 @@ function mi_send(int $uid, string $em, array $p, array $files): void
     $rc = function (array $l) { return array_map(function ($a) { return ['emailAddress' => ['address' => $a]]; }, $l); };
     if ($txt === '' && !$files) throw new RuntimeException(t('اكتب نص الرسالة.'));
     if (mb_strlen($txt) > 50000) throw new RuntimeException(t('نص الرسالة طويل جدًا.'));
-    $html = '<div dir="auto" style="font-family:Arial,Tahoma,sans-serif;font-size:14px;line-height:1.7">' . nl2br(e($txt), false) . '</div>'; $msg = []; $path = '/me/sendMail';
+    $html = '<div dir="auto" style="font-family:Arial,Tahoma,sans-serif;font-size:14px;line-height:1.7">' . nl2br(e($txt), false) . '</div>'; $box = uc_mail_get($uid, $em); $root = uc_ms_root($box); $msg = []; $path = $root . '/sendMail'; $alt = null;
     if ($re !== '') {
         if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $re)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
-        $path = '/me/messages/' . rawurlencode($re); $x = mi_get($uid, $em, $path . '?$select=from,receivedDateTime,body'); $f = mi_who((array)($x['from'] ?? [])); $b = (string)($x['body']['content'] ?? '');
+        $path = $root . '/messages/' . rawurlencode($re); $x = mi_get($uid, $em, $path . '?$select=subject,from,replyTo,toRecipients,ccRecipients,receivedDateTime,body'); $f = mi_who((array)($x['from'] ?? [])); $b = (string)($x['body']['content'] ?? '');
         $b = strtolower((string)($x['body']['contentType'] ?? '')) === 'html' ? (string)preg_replace('#</?(html|head|body)\b[^>]*>#i', '', mi_clean($b)) : nl2br(e($b), false);
         $html .= '<br><div dir="auto" style="color:#555;font-size:13px">' . e($f['n'] . ' <' . $f['e'] . '> · ' . fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A')) . '</div><blockquote style="margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid #ccc">' . $b . '</blockquote>'; // Microsoft لا تضيف الرسالة الأصلية حين نرسل النص بأنفسنا
+        if (!empty($box['via'])) { // إن رفضت Microsoft «الرد» على Shared mailbox أرسلناه رسالةً عادية إلى المستلمين أنفسهم
+            $ad = function ($l) use ($em) { $o = []; foreach ((array)$l as $a) { $e = mi_who((array)$a)['e']; if (filter_var($e, FILTER_VALIDATE_EMAIL) && strcasecmp($e, $em) !== 0) $o[mb_strtolower($e)] = $e; } return $o; };
+            $t1 = $ad($x['replyTo'] ?? []) ?: $ad([$x['from'] ?? []]); $c1 = empty($p['all']) ? [] : array_diff_key($ad($x['toRecipients'] ?? []) + $ad($x['ccRecipients'] ?? []), $t1); $s0 = (string)($x['subject'] ?? '');
+            if ($t1) $alt = ['subject' => preg_match('/^\s*(re|رد)\s*:/iu', $s0) ? $s0 : 'RE: ' . $s0, 'toRecipients' => $rc(array_values($t1)), 'ccRecipients' => $rc(array_values($c1))];
+        }
         $path .= empty($p['all']) ? '/reply' : '/replyAll';
     } else {
         $to = mi_addrs((string)($p['to'] ?? '')); $cc = array_values(array_udiff(mi_addrs((string)($p['cc'] ?? '')), $to, 'strcasecmp'));
@@ -111,11 +116,15 @@ function mi_send(int $uid, string $em, array $p, array $files): void
         if (($n += (int)$f['size']) > MI_ATT) throw new RuntimeException(t('مجموع المرفقات أكبر من 3 ميجابايت. أزل بعضها ثم أعد الإرسال.'));
         $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => 'application/octet-stream', 'contentBytes' => base64_encode((string)file_get_contents($f['tmp']))];
     }
-    $tok = uc_ms_access($uid, $em);
-    try { uc_ms_graph('POST', $path, $tok, $re !== '' ? ['message' => $msg] : ['message' => $msg, 'saveToSentItems' => true]); }
+    $tok = uc_ms_access($uid, $em); $msg += uc_ms_from($box);
+    try {
+        try { uc_ms_graph('POST', $path, $tok, $re !== '' ? ['message' => $msg] : ['message' => $msg, 'saveToSentItems' => true]); }
+        catch (Throwable $e) { if (!$alt || !preg_match('/^Microsoft (400|403)/', $e->getMessage())) throw $e; uc_ms_graph('POST', $root . '/sendMail', $tok, ['message' => $alt + $msg, 'saveToSentItems' => true]); } // رفض صريح: لم تُرسل بعد
+    }
     catch (Throwable $e) {
         $m = $e->getMessage(); $c = preg_match('/^Microsoft (\d+)/', $m, $k) ? (int)$k[1] : -1; error_log('mi_send: Microsoft ' . $c);
         if ($c === 0 || $c >= 500) throw new RuntimeException(t('انقطع الاتصال أثناء الإرسال، وقد تكون الرسالة أُرسلت. راجع «العناصر المرسلة» في Outlook قبل أن تعيد الإرسال.'), 1);
+        if ($c === 403 && !empty($box['via'])) throw new RuntimeException(t('الحساب %s لا يملك صلاحية Send as على هذا البريد. اطلبها من مسؤول Microsoft 365.', (string)$box['via']));
         if ($c === 401 || $c === 403) throw new RuntimeException(t('لا تسمح Microsoft بالإرسال من هذا البريد. أعد ربطه ثم حاول مرة أخرى.'));
         if ($c === 429) throw new RuntimeException(t('طلبات كثيرة على Microsoft. انتظر دقيقة ثم حاول مرة أخرى.'));
         if ($c > 0) throw new RuntimeException(t('رفضت Microsoft الرسالة. راجع العناوين والمرفقات ثم حاول مرة أخرى.')); throw $e;

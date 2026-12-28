@@ -8680,4 +8680,12 @@ return [
     'الحد الأقصى 50 مستلمًا في الرسالة.' => 'An email can have up to 50 recipients.',
     'لم يكتمل رفع مرفق. حاول مرة أخرى.' => 'An attachment didn\'t finish uploading. Try again.',
     'أرسلت رسائل كثيرة خلال ساعة. انتظر قليلًا ثم حاول مرة أخرى.' => 'You\'ve sent many emails this hour. Wait a while and try again.',
+    'الحساب %s لا يستطيع فتح %s. اطلب من مسؤول Microsoft 365 منحه صلاحيتي Read and manage وSend as على هذا الصندوق، ثم حاول بعد ساعة.' => '%s can\'t open %s. Ask your Microsoft 365 admin to give it Read and manage and Send as permissions on this mailbox, then try again in an hour.',
+    'اكتب عنوان البريد المشترك كاملًا، مثل info@company.com.' => 'Enter the full shared email address, like info@company.com.',
+    'البريد بلا كلمة مرور (Shared mailbox)؟' => 'No password for this email (Shared mailbox)?',
+    'اكتب عنوانه، ثم سجّل الدخول بحسابك في Microsoft. يجب أن يملك حسابك صلاحيتي Read and manage وSend as على هذا الصندوق، ويمنحهما مسؤول Microsoft 365 من Shared mailboxes.' => 'Enter its address, then sign in with your own Microsoft account. Your account needs Read and manage and Send as permissions on this mailbox, which a Microsoft 365 admin grants under Shared mailboxes.',
+    'عنوان البريد المشترك' => 'Shared email address',
+    'المتابعة إلى Microsoft' => 'Continue to Microsoft',
+    'يُفتح بحساب %s' => 'Opened with %s',
+    'الحساب %s لا يملك صلاحية Send as على هذا البريد. اطلبها من مسؤول Microsoft 365.' => '%s doesn\'t have Send as permission on this email. Ask your Microsoft 365 admin for it.',
 ];
