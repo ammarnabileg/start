@@ -20,9 +20,9 @@
   function other(inp) { var q = inp.dataset.dpFrom; return q ? parse((document.querySelector(q) || {}).value) : 0; }
 
   function enhance(root) { (root || document).querySelectorAll('input[data-dp]').forEach(function (inp) { if (inp._dp) return; inp._dp = 1;
-    var dt = inp.type === 'datetime-local', end = inp.dataset.dp === 'end', b = el('button', 'dp-btn'), lab = inp.labels && inp.labels[0], nm = lab ? ((lab.querySelector('.label') || lab).textContent.trim()) : (end ? T.end : T.start);
+    var dt = inp.type === 'datetime-local', end = inp.dataset.dp === 'end', b = el('button', 'dp-btn'), lab = inp.labels && inp.labels[0], nm = lab ? ((lab.querySelector('.label') || lab).textContent.trim()) : inp.getAttribute('aria-label') || (end ? T.end : T.start);
     b.innerHTML = '<span></span>' + (window.uic ? uic('calendar', 'w-5 h-5') : ''); b.setAttribute('aria-haspopup', 'dialog'); inp.classList.add('abx-hide'); inp.tabIndex = -1; inp.after(b);
-    var paint = function () { var t = parse(inp.value), past = inp.dataset.dpPast != null, bad = t && (past ? t > now() : dt ? t <= now() : t < day(now())); b.firstChild.textContent = t ? show(t, dt) : past ? T.pick : end ? T.none : T.now; b.classList.toggle('empty', !t); b.classList.toggle('bad', !!bad); b.disabled = inp.disabled; b.setAttribute('aria-label', nm + ': ' + b.firstChild.textContent); };
+    var paint = function () { var t = parse(inp.value), past = inp.dataset.dpPast != null, bad = t && (past ? t > now() : dt ? t <= now() : t < day(now())); b.firstChild.textContent = t ? show(t, dt) : inp.dataset.dpEmpty || (past ? T.pick : end ? T.none : T.now); b.classList.toggle('empty', !t); b.classList.toggle('bad', !!bad); b.disabled = inp.disabled; b.setAttribute('aria-label', nm + ': ' + b.firstChild.textContent); };
     inp.addEventListener('change', paint); inp.addEventListener('input', paint); inp._dpPaint = paint; paint();
     if (lab) lab.addEventListener('click', function (e) { if (!b.contains(e.target)) { e.preventDefault(); if (!b.disabled) b.focus(); } });
     b.addEventListener('click', function (e) { e.preventDefault(); open(inp, b, dt, end); }); }); }
@@ -34,7 +34,7 @@
     var cur = day(sel), view = month(sel);
     function month(t) { var d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); }
     function add(t, n) { var d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1); }
-    var d = el('dialog', 'dp'); d.setAttribute('aria-label', past ? (end ? T.endP : T.startP) : end ? T.end : T.start);
+    var d = el('dialog', 'dp'); d.setAttribute('aria-label', inp.dataset.dpEmpty ? inp.getAttribute('aria-label') : past ? (end ? T.endP : T.startP) : end ? T.end : T.start);
     var side = el('div', 'dp-quick'), head = el('div', 'dp-head'), prev = el('button', 'dp-nav', rtl ? '›' : '‹'), next = el('button', 'dp-nav', rtl ? '‹' : '›'), ttl = el('b'), grid = el('div', 'dp-grid'), foot = el('div', 'dp-foot'), info = el('p', 'dp-info'), msg = el('p', 'dp-msg');
     prev.setAttribute('aria-label', T.prev); next.setAttribute('aria-label', T.next); ttl.setAttribute('aria-live', 'polite'); info.setAttribute('role', 'status'); msg.setAttribute('role', 'alert'); head.append(prev, ttl, next);
     var tod = sel % DAY, tm = null, hS, mS, pS;
@@ -67,7 +67,7 @@
       if (dt && sel <= lo && cur === day(lo)) { var nx = Math.ceil((lo + 6e4) / 9e5) * 9e5; if (day(nx) === cur) { setT(nx); paint(true); return; } } paint(true); };
     grid.onkeydown = function (e) { var k = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[e.key]; if (!k) return; e.preventDefault(); cur = Math.min(maxDay, Math.max(minDay, cur + k * DAY)); view = month(cur); paint(true); };
     var ok = el('button', 'btn-primary', T.ok), no = el('button', 'btn-ghost', T.cancel); ok.onclick = function () { if (!err()) put(out(sel, dt)); else paint(); }; no.onclick = function () { d.close(); };
-    foot.append(info, msg, no, ok); var main = el('div', 'dp-main'); main.append(head, grid); if (tm) main.append(tm);
+    foot.append(info, msg); if (inp.dataset.dpEmpty && inp.value) { var clr = el('button', 'btn-ghost', inp.dataset.dpEmpty); clr.onclick = function () { put(''); }; foot.append(clr); } foot.append(no, ok); var main = el('div', 'dp-main'); main.append(head, grid); if (tm) main.append(tm);
     main.append(el('p', 'dp-tz', (end && from ? T.from.replace('%s', show(from, dt)) + ' · ' : '') + (C.tz ? T.tz.replace('%s', C.tz) : ''))); var bd = el('div', 'dp-bd'); bd.append(side, main); d.append(bd, foot);
     document.body.append(d); d.addEventListener('click', function (e) { if (e.target === d) d.close(); }); d.addEventListener('close', function () { d.remove(); var b = document.contains(btn) ? btn : (document.querySelector('[data-p="' + inp.dataset.p + '"]') || {}).nextElementSibling; if (b && b.focus) b.focus(); });
     paint(); d.showModal(); place(); addEventListener('resize', place); d.addEventListener('close', function () { removeEventListener('resize', place); });

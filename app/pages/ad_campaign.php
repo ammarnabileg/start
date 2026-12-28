@@ -26,6 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $k = null; $sid = (string)($_POST['adset_id'] ?? ''); $aid = (string)($_POST['ad_id'] ?? '');
         if (!$z) {
             $say(false, $err ?: t('خدمة الربط غير متاحة الآن.'));
+        } elseif ($action === 'team') { // داخلي لا يصل إلى المنصة، فلا يتطلب صلاحية الإنفاق (إلا تعيين المسؤول)
+            if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            else { $tm = adt_do($z, $k, $cid, $_POST); $say(true, $tm, ['team' => adt_data($cid)]); }
         } elseif (!in_array($action, ['campaign_status', 'adset_status', 'ad_status', 'budget', 'copy'], true) || (!in_array($action, ['budget', 'copy'], true) && $toS === '')) {
             $say(false, t('طلب غير صحيح.'));
         } elseif (!can('ads.spend')) { // الإيقاف أيضًا يغيّر الحملة
@@ -213,6 +216,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
         <div id="acp-sets" class="space-y-3"></div>
       </section>
       <?php $chg = ads_changes(array_merge([$cid], array_column($sets, 'id'), ...array_map(function ($x) { return array_column($x['ads'], 'id'); }, $sets))); ?>
+      <?= adt_html($cid) ?>
       <details class="card p-4 acp-chg" <?= $chg ? '' : 'hidden' ?>><summary class="cursor-pointer font-bold text-ink-900"><?= e(t('سجل التغييرات')) ?> <span class="text-xs font-normal text-ink-500"><?= count($chg) ?></span></summary>
         <p class="text-xs text-ink-500 mt-2"><?= e(t('ما غيّره فريقك من هنا خلال آخر ستة أشهر. التعديلات من مدير الإعلانات لا تظهر.')) ?></p>
         <ul class="mt-2"><?php foreach ($chg as $x): ?><li><b><?= e($x['w']) ?></b><?php if ($x['n'] !== '' && $x['n'] !== $cname): ?><span dir="auto"><?= e($x['n']) ?></span><?php endif; ?><?php if ($x['v'] !== ''): ?><span><?= e($x['v']) ?></span><?php endif; ?><span class="text-ink-600" dir="auto"><?= e($x['by']) ?></span><time><?= e(fmt_date($x['at'], 'Y-m-d h:i A')) ?></time></li><?php endforeach; ?></ul>
@@ -221,11 +225,11 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
 
     <dialog id="acp-pop" class="acp-pop" aria-label="<?= e(t('تعديل الحملة')) ?>"></dialog>
     <dialog id="acp-prev" aria-label="<?= e(t('معاينة الإعلان')) ?>" class="mk-dlg !w-[min(820px,96vw)] !p-0"></dialog>
-    <script>window.ACP = <?= json_encode(['days' => 1 + (int)(new DateTime($from))->diff(new DateTime($to))->days, 'csrf' => csrf_token(), 'url' => url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $range])), 'back' => $back, 'platform' => $platform, 'cur' => $cur, 'cbo' => (bool)$isCbo,
+    <script>window.ACP = <?= json_encode(['chg' => array_map(function ($x) use ($cname) { return ['d' => fmt_date($x['at'], 'Y-m-d'), 't' => $x['w'] . ($x['n'] !== '' && $x['n'] !== $cname ? ' · ' . $x['n'] : '') . ($x['v'] !== '' ? ': ' . $x['v'] : '')]; }, $chg), 'days' => 1 + (int)(new DateTime($from))->diff(new DateTime($to))->days, 'csrf' => csrf_token(), 'url' => url('ad_campaign', array_filter(['id' => $cid, 'pf' => $pf, 'r' => $range])), 'back' => $back, 'platform' => $platform, 'cur' => $cur, 'cbo' => (bool)$isCbo,
         'budget' => $cBudget, 'status' => (string)($camp['status'] ?? ''), 'm' => $camp['metrics'] ?? [], 'pm' => $camp['previousMetrics'] ?? null, 'daily' => $camp['daily'] ?? [], 'sets' => $sets, 'spend' => can('ads.spend'), 'acc' => (string)($camp['platformAdAccountName'] ?? ''),
         'life' => ads_whole_life($camp, $from), 'min' => ads_budget_min($platform, $cur), 'types' => ads_budget_types($platform, (string)($cBudget['type'] ?? 'daily')), 'meta' => ads_family($platform) === 'meta',
         'T' => ['active' => t('نشطة'), 'new' => t('جديد'), 'vsPrev' => t('عن الفترة السابقة'), 'learnS' => t('في مرحلة التعلم'), 'learnF' => t('تعلّم محدود'), 'learnFH' => ads_family($platform) === 'meta' ? t('لم تجمع المجموعة نتائج كافية (نحو 50 في الأسبوع)، فقد تبقى التكلفة أعلى. دمج المجموعات أو توسيع الجمهور يساعد.') : t('لم تجمع المجموعة نتائج كافية للتعلم، فقد تبقى التكلفة أعلى. دمج المجموعات الصغيرة يساعد.'), 'lockSt' => t('لا يمكن تشغيل الحملة أو إيقافها من هنا وهي في هذه الحالة.'), 'aud' => t('الجمهور'), 'iFreq' => t('يرى الشخص الواحد الإعلان %s مرات في المتوسط. قد يمل الجمهور منه. جدّد الصورة أو وسّع الجمهور.'), 'doSets' => t('عرض المجموعات'), 'doWeak' => t('عرض الأضعف'), 'paused' => t('متوقفة'), 'pending_review' => t('قيد المراجعة'), 'rejected' => t('مرفوضة'), 'ended' => t('انتهت'), 'all' => t('الكل'),
-          'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'reach' => t('الوصول'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpm' => t('تكلفة الألف ظهور'), 'cpr' => t('تكلفة النتيجة'), 'freq' => t('التكرار'),
+          'evN' => t('ملاحظة'), 'evC' => t('تغيير'), 'evL' => t('الخطوط الرأسية: ملاحظات الفريق وتغييراته. مرّر على اليوم لقراءتها.'), 'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'reach' => t('الوصول'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpm' => t('تكلفة الألف ظهور'), 'cpr' => t('تكلفة النتيجة'), 'freq' => t('التكرار'),
           'daily' => t('يومي'), 'lifetime' => t('إجمالي'), 'perDay' => t('/يوم'), 'byAdsets' => t('على مستوى المجموعات'), 'noBudget' => t('من غير ميزانية'),
           'pace' => t('متوسط الصرف اليومي %s من ميزانية %s'), 'paceLife' => t('أنفقت %s من %s'), 'paceTot' => t('الميزانية الإجمالية %s. بدأت الحملة قبل هذه الفترة، فلا تُحسب النسبة من إنفاق الفترة وحده.'), 'undo' => t('تراجع'), 'undoB' => t('إعادة الميزانية إلى %s؟'), 'copyQ' => t('نسخ «%s» بمجموعاتها وإعلاناتها وجمهورها؟ تُنشأ النسخة متوقفة ولا تنفق حتى تشغّلها. قد يستغرق النسخ دقائق.'), 'copyB' => t('نسخ'), 'copyU' => t('لم يصلنا تأكيد من المنصة، وقد تكون النسخة أُنشئت. راجع قائمة الحملات بعد دقائق قبل أن تنسخ مرة أخرى.'), 'noType' => t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'), 'noEdit' => t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.'), 'lifeWarn' => t('الميزانية الإجمالية تحتاج تاريخ نهاية للحملة. إن لم يكن لها تاريخ نهاية فسترفضها المنصة.'), 'min' => t('أقل مبلغ: %s'), 'pauseQ' => t('توقف «%s»؟'), 'pauseHint' => t('الإعلانات هتقف عن الظهور فورًا، وتقدر ترجعها في أي وقت.'), 'pause' => t('إيقاف'), 'resume' => t('تشغيل'),
           'resumeQ' => t('تشغيل «%s»'), 'spendOk' => t('موافق إن ده هيبدأ يصرف فلوس فعلًا. الميزانية: %s'), 'ownerOnly' => t('التشغيل وتعديل الميزانية متاحان لمن لديه صلاحية الإنفاق.'), 'unknown' => t('حالة غير معروفة'), 'completed' => t('منتهية'), 'error' => t('بها خطأ'), 'eng' => t('التفاعلات'), 'conv' => t('التحويلات'), 'cpe' => t('تكلفة التفاعل'), 'noData' => t('لا توجد أرقام في هذه الفترة.'), 'close' => t('إغلاق'), 'fold' => t('طي المجموعة'), 'cancel' => t('إلغاء'), 'save' => t('حفظ الميزانية'),
@@ -238,6 +242,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
           'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الإعلانات'), 'kBack' => t('رجوع للحملات'), 'kMetric' => t('غيّر مقياس الرسم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
     <script src="assets/ui-ad_campaign.js?v=<?= asset_v('assets/ui-ad_campaign.js') ?>"></script>
+    <script src="assets/ad-team.js?v=<?= asset_v('assets/ad-team.js') ?>"></script>
     <?php endif; ?>
     <?php
 }, ['full' => true]);

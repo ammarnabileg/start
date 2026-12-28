@@ -67,19 +67,24 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   /* ---------- الرسم ---------- */
   var MT = [['spend', T.spend, '#078A4C'], ['clicks', T.clicks, '#D97706'], ['impressions', T.imp, '#2563EB'], ['cpc', T.cpc, '#ea580c'], ['ctr', T.ctr, '#147A4D'], [KIND, T.res, '#147A4D']].filter(function (x) { return has(x[0]); });
   var metric = MT[0] ? MT[0][0] : 'spend', ec = null;
+  // ما حدث في يوم من المنحنى: ملاحظات الفريق وتغييراته
+  function evs(i) { var d = String((D[i] || {}).date || '').slice(0, 10); return (A.notes || []).filter(function (x) { return x.d === d; }).map(function (x) { return { n: 1, t: x.t }; }).concat((A.chg || []).filter(function (x) { return x.d === d; })); }
+  document.addEventListener('acp-ev', function () { if (D.length) chart(); });
   function chart() { var box = $('acp-chart'), none = !D.length || !MT.length || !window.echarts; box.classList.toggle('h-64', !none); $('acp-mt').classList.toggle('hidden', none || MT.length < 2); $('acp-mt').innerHTML = MT.map(function (x, i) { return '<button type="button" data-m="' + x[0] + '" class="' + (x[0] === metric ? 'on' : '') + '" title="' + (i + 1) + '">' + esc(x[1]) + '</button>'; }).join('');
     $('acp-kpi').querySelectorAll('[data-metric]').forEach(function (b) { b.classList.toggle('sel', b.dataset.metric === metric); });
+    var evl = $('acp-evl'); if (evl) { evl.textContent = T.evL; evl.classList.toggle('hidden', none || !D.some(function (d, i) { return evs(i).length; })); }
     if (none) { box.innerHTML = '<p class="text-sm text-ink-600 text-center py-6">' + esc(T.noData) + '</p>'; return; }
     var mt = MT.filter(function (x) { return x[0] === metric; })[0] || MT[0], v = series(mt[0]), avg = mt[0] === 'ctr' ? ctr(M) || 0 : mt[0] === 'cpc' ? cpc(M) || 0 : v.reduce(function (a, b) { return a + b; }, 0) / (v.length || 1), tc = dark() ? '#8C9992' : '#5C6862', gc = dark() ? '#1B2A24' : '#F0F4F1';
     var money1 = /spend|cpc/.test(mt[0]), fm = function (x) { return money1 ? money(x) : mt[0] === 'ctr' ? num(x, 2) + '%' : num(x); };
     ec = ec || echarts.init(box, null, { renderer: 'svg' });
     ec.setOption({ animationDuration: 600, grid: { left: 8, right: 8, top: 16, bottom: 24, containLabel: true },
-      tooltip: { trigger: 'axis', backgroundColor: dark() ? '#081510' : '#fff', borderColor: dark() ? '#2C3A33' : '#DDE5E0', textStyle: { color: dark() ? '#DDE5E0' : '#081510' }, formatter: function (p) { return p[0].axisValue + '<br><b>' + fm(p[0].value) + '</b>'; } },
+      tooltip: { trigger: 'axis', backgroundColor: dark() ? '#081510' : '#fff', borderColor: dark() ? '#2C3A33' : '#DDE5E0', textStyle: { color: dark() ? '#DDE5E0' : '#081510' }, confine: true, extraCssText: 'max-width:280px;white-space:normal', formatter: function (p) { return p[0].axisValue + '<br><b>' + fm(p[0].value) + '</b>' + evs(p[0].dataIndex).slice(0, 5).map(function (x) { return '<div style="margin-top:4px;overflow-wrap:anywhere" dir="auto">' + esc(x.n ? T.evN : T.evC) + ': ' + esc(x.t.slice(0, 140)) + '</div>'; }).join(''); } },
       xAxis: { type: 'category', data: D.map(function (d) { return String(d.date || '').slice(5); }), axisLine: { lineStyle: { color: gc } }, axisLabel: { color: tc, fontSize: 10 }, axisTick: { show: false } },
       yAxis: { type: 'value', splitLine: { lineStyle: { color: gc } }, axisLabel: { color: tc, fontSize: 10, formatter: function (x) { return num(x, 0); } } },
       series: [{ type: 'line', smooth: true, symbol: 'circle', symbolSize: 7, showSymbol: v.length < 20, data: v, lineStyle: { width: 3, color: mt[2] }, itemStyle: { color: mt[2] },
         areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: mt[2] + '55' }, { offset: 1, color: mt[2] + '00' }]) },
-        markLine: { silent: true, symbol: 'none', label: { color: tc, fontSize: 10, position: 'insideStartTop', distance: 4, formatter: function () { return '⌀ ' + fm(avg); } }, lineStyle: { type: 'dashed', color: tc }, data: [{ yAxis: avg }] } }] }, true); }
+        markLine: { silent: true, symbol: 'none', label: { color: tc, fontSize: 10, position: 'insideStartTop', distance: 4, formatter: function () { return '⌀ ' + fm(avg); } }, lineStyle: { type: 'dashed', color: tc }, data: [{ yAxis: avg }].concat(D.map(function (d, i) { var x = evs(i); if (!x.length) return null; var n = x.some(function (y) { return y.n; }); return { xAxis: i, label: { show: false }, lineStyle: { type: 'solid', width: n ? 2 : 1, color: n ? '#D97706' : tc } }; }).filter(Boolean)) } }] }, true); }
+  $('acp-chart').insertAdjacentHTML('afterend', '<p id="acp-evl" class="text-xs text-ink-500 mt-2 hidden"></p>');
   $('acp-mt').addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (b) { metric = b.dataset.m; chart(); } });
   window.addEventListener('resize', function () { if (ec) ec.resize(); });
 
