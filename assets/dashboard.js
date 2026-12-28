@@ -46,6 +46,18 @@
   function applyLayout() {
     if (grid && lay.order.length) lay.order.forEach(function (id) { var w = grid.querySelector(':scope > [data-w="' + id + '"]'); if (w) grid.appendChild(w); });
     $$('main [data-w]').forEach(function (w) { w.classList.toggle('dash-off', lay.hidden.indexOf(w.dataset.w) > -1); });
+    fill();
+  }
+  // البطاقة الأخيرة تملأ بقية صفها، فلا يبقى فراغ بجانبها
+  function fill() {
+    if (!grid) return; var c = $$(':scope > [data-w]:not(.dash-off)', grid), occ = {}, r = 0, x = 0, free = function (y, a, n) { for (var i = 0; i < n; i++) if (a + i > 2 || occ[y + '-' + (a + i)]) return false; return true; };
+    c.forEach(function (w, i) {
+      w.classList.remove('dg2', 'dg3', 'dgr'); var n = w.classList.contains('lg:col-span-2') ? 2 : 1, last = i === c.length - 1, tall = w.dataset.w === 'ads' && !last;
+      while (!free(r, x, n)) { if (++x > 2) { x = 0; r++; } }
+      if (last) { var m = n; while (m < 3 && free(r, x, m + 1)) m++; if (m > n) w.classList.add('dg' + m); n = m; }
+      if (tall) w.classList.add('dgr'); // الإعلانات أطول من جاراتها: تمتد صفين فلا يبقى فراغ تحت البطاقة المجاورة
+      for (var k = 0; k < n; k++) { occ[r + '-' + (x + k)] = 1; if (tall) occ[(r + 1) + '-' + (x + k)] = 1; }
+    });
   }
   var css = document.createElement('style');
   css.textContent = '.dash-off{display:none!important}body.dash-editing .dash-off{display:block!important;opacity:.35;filter:grayscale(1)}body.dash-editing .dash-off.grid{display:grid!important}'
@@ -54,7 +66,7 @@
     + 'body.dash-editing #dash-grid>[data-w]{cursor:grab}body.dash-editing #dash-grid>[data-w].dragging{opacity:.4}'
     + '.dash-tg{position:absolute;top:-.9rem;inset-inline-end:-.6rem;z-index:20}';
   document.head.appendChild(css);
-  applyLayout();
+  applyLayout(); if (grid && window.MutationObserver) new MutationObserver(function () { fill(); }).observe(grid, { childList: true });
   // الحفظ في الحساب، والمتصفح نسخة احتياطية
   var pt = null;
   function push(clear) { clearTimeout(pt); var f = new FormData(); f.append('_csrf', D.csrf); f.append('lay', clear ? '' : JSON.stringify(lay));
@@ -112,6 +124,23 @@
   function finish() { editOn(false); hidNote(); push().then(function (ok) { if (ok && lay.hidden.indexOf('comments') < 0 && !D.cm && $('main [data-w=comments]')) location.reload(); }); }
   hidNote();
   if (!D.lay && store.get(KK)) push(); // تخصيص محفوظ في هذا المتصفح من قبل: يُنقل إلى الحساب
+
+  /* ---------- ما يحتاجك الآن: تم، أو غدًا، مع تراجع ---------- */
+  var td = $('#home-todo');
+  if (td) {
+    var left = function () { return $$('li[data-k]:not(.gone)', td); };
+    var show = function () { var l = left(); l.forEach(function (x, i) { x.hidden = i >= +td.dataset.n; }); var c = $('.ht-c', td); c.textContent = l.length; c.hidden = !l.length; $('.ht-e', td).hidden = l.length > 0 || !!$('.ht-ur', td); };
+    var send = function (k, act) { var f = new FormData(); f.append('_csrf', D.csrf); f.append('k', k); f.append('act', act); return fetch(D.todoUrl, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw 0; }); };
+    td.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ht]'); if (!b) return; var li = b.closest('li'), act = b.dataset.ht, k = li.dataset.k, back = function () { li.classList.remove('gone'); li.hidden = false; u.remove(); show(); };
+      var u = document.createElement('li'); u.className = 'ht-ur'; u.innerHTML = '<span class="ht-u" role="status"></span><button type="button" class="link text-sm"></button>'; u.firstChild.textContent = act === 'later' ? D.tmr : D.hid; u.lastChild.textContent = D.undo;
+      li.classList.add('gone'); li.hidden = true; li.after(u); show(); u.lastChild.focus();
+      var tm = setTimeout(function () { u.remove(); show(); }, 8000);
+      u.lastChild.onclick = function () { clearTimeout(tm); send(k, 'undo').then(back, function () { if (window.fxToast) fxToast(D.saveErr, false); }); };
+      send(k, act).catch(function () { clearTimeout(tm); back(); if (window.fxToast) fxToast(D.saveErr, false); });
+    });
+  }
+  var tm0 = $('.dh-team'); if (tm0) tm0.addEventListener('toggle', function () { if (innerWidth < 768) store.set('dash_team_open', tm0.open ? '1' : ''); });
 
   /* ---------- تحديث: مؤشر انشغال ومنع الضغط المتكرر ---------- */
   var rf = $('#dash-refresh');

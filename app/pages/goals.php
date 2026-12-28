@@ -119,9 +119,8 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
     ?>
     <div class="glx">
     <nav class="glx-bar" aria-label="<?= e(t('اختيار الشهر')) ?>">
-      <?php if ($prevM >= $minMonth): ?><a class="btn-ghost" href="<?= e(url('goals', ['m' => $prevM])) ?>" aria-label="<?= e(t('الشهر السابق')) ?>"><?= is_rtl() ? '→' : '←' ?></a><?php endif; ?>
-      <h2 class="glx-m"><?= e($mLabel($month)) ?></h2>
-      <?php if ($nextM <= $maxMonth): ?><a class="btn-ghost" href="<?= e(url('goals', ['m' => $nextM])) ?>" aria-label="<?= e(t('الشهر التالي')) ?>"><?= is_rtl() ? '←' : '→' ?></a><?php endif; ?>
+      <?php $gA = function (string $to, string $l, bool $on, bool $fwd): string { $i = '<span style="display:grid' . ($fwd === is_rtl() ? ';transform:rotate(180deg)' : '') . '">' . ui_icon('chevron', 'w-4 h-4') . '</span>'; return $on ? '<a class="btn-ghost" href="' . e(url('goals', ['m' => $to])) . '" aria-label="' . e($l) . '" title="' . e($l) . '">' . $i . '</a>' : '<span class="btn-ghost" aria-disabled="true" style="opacity:.35">' . $i . '</span>'; }; ?>
+      <?= $gA($prevM, t('الشهر السابق'), $prevM >= $minMonth, false) ?><h2 class="glx-m"><?= e($mLabel($month)) ?></h2><?= $gA($nextM, t('الشهر التالي'), $nextM <= $maxMonth, true) ?>
       <?php if ($month !== $thisMonth): ?><a class="glx-now" href="<?= e(url('goals')) ?>"><?= e(t('الشهر الحالي')) ?></a>
       <?php else: ?><span class="glx-day"><?= e(t('اليوم %s من %s', $day, $daysIn)) ?><i style="width:<?= (int)round($elapsed * 100) ?>%"></i></span><?php endif; ?>
     </nav>

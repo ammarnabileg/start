@@ -357,6 +357,7 @@ function agent_today_card(int $wid): string
 
     <?php if ($canEdit): ?><div class="at-box at-agent">
       <h3><?= e(t('وكيل المحتوى')) ?> <span class="at-status<?= $cfg['content_on'] ? ' on' : '' ?>"><?= e($cfg['content_on'] ? t('شغّال · كل %s', $days[$cfg['content_day']]) : t('متوقف')) ?></span></h3>
+      <details class="at-set"><summary class="btn-ghost"><?= ui_icon('sliders', 'w-4 h-4') ?><?= e(t('إعداد')) ?></summary>
       <form method="post" class="at-agent">
         <?= csrf_field() ?><input type="hidden" name="action" value="agent_content">
         <label class="at-sw"><input type="checkbox" name="content_on" value="1" <?= $cfg['content_on'] ? 'checked' : '' ?>><i></i><?= e(t('يكتب خطة محتوى كل أسبوع لوحده')) ?></label>
@@ -369,7 +370,7 @@ function agent_today_card(int $wid): string
           <button name="run_now" value="1" class="btn-ghost" data-ctpl="<?= e(t('ستُكتب الآن خطة من %s منشورات بالذكاء الاصطناعي، وتُخصم تكلفتها من رصيدك. هل تتابع؟')) ?>" data-confirm="<?= e(t('ستُكتب الآن خطة من %s منشورات بالذكاء الاصطناعي، وتُخصم تكلفتها من رصيدك. هل تتابع؟', (int)$cfg['content_count'])) ?>"><?= e(t('اكتب خطة دلوقتي')) ?></button>
         </div>
         <p class="at-note"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></p>
-      </form>
+      </form></details>
     </div><?php endif; ?>
   </div>
 </section>
@@ -440,6 +441,27 @@ function dash_v2_style(): string
 
 /* شريط «لم يتم الربط» */
 .no-api-wrap>*{border-radius:20px!important}
+
+/* ما يحتاجك الآن */
+.ht{border-radius:20px!important;padding:18px 22px!important;box-shadow:none!important}
+.ht>header{display:flex;align-items:center;gap:8px;margin-bottom:6px}.ht>header b{font-size:17px;font-weight:800;color:rgb(var(--ink-900))}
+.ht-c{min-width:24px;text-align:center;border-radius:999px;background:rgb(var(--ink-100));color:rgb(var(--ink-700));font-size:12px;font-weight:700;padding:2px 8px}
+.ht li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgb(var(--ink-100))}.ht li[hidden]{display:none}.ht li:first-child{border-top:0}
+.ht-i{flex:none;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:rgb(var(--ink-100));color:rgb(var(--ink-600))}.ht-i.red{background:rgb(var(--red-500)/.12);color:rgb(var(--red-600))}
+.ht-t{flex:1;min-width:0}.ht-t b{display:block;font-size:14px;font-weight:600;color:rgb(var(--ink-900));overflow-wrap:anywhere;text-align:start}.ht-t small{display:block;font-size:12.5px;color:rgb(var(--ink-500));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
+.ht-b{display:flex;align-items:center;gap:6px;flex:none}.ht-b a{padding:7px 14px!important;font-size:13px}.ht-b button{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:rgb(var(--ink-500))}.ht-b button:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}
+.ht-e{display:flex;align-items:center;gap:8px;font-size:14px;color:rgb(var(--lime-700));padding:6px 0}.ht-e[hidden]{display:none}
+.ht-u{flex:1;font-size:13px;color:rgb(var(--ink-500))}
+@media(max-width:640px){.ht{padding:16px!important}.ht li{flex-wrap:wrap;gap:8px 12px}.ht-t{flex-basis:calc(100% - 48px)}.ht-t small{white-space:normal}.ht-b{width:100%;padding-inline-start:48px}.ht-b a{margin-inline-end:auto}.ht-b button{width:40px;height:40px}}
+/* فريق الوكلاء: مطوي على الجوال */
+.dh-team>summary{display:none;list-style:none}.dh-team>summary::-webkit-details-marker{display:none}
+@media(max-width:767px){.dh-team>summary{display:flex;align-items:center;gap:8px;padding:14px 16px;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));cursor:pointer;margin-bottom:12px}.dh-ch{margin-inline-start:auto;transform:rotate(90deg);transition:transform .2s}.dh-team[open] .dh-ch{transform:rotate(-90deg)}}
+.at-set>summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;list-style:none;width:fit-content}.at-set>summary::-webkit-details-marker{display:none}.at-set[open]>summary{margin-bottom:12px}
+.dash-am{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}.dash-am>div>div:last-child{overflow-wrap:anywhere}
+@media(min-width:1024px){#dash-grid>.dg2{grid-column:span 2}#dash-grid>.dg3{grid-column:span 3}#dash-grid>.dgr{grid-row:span 2}}
+@media(max-width:640px){[data-w=journey] a .items-baseline{flex-direction:column;align-items:flex-start!important;gap:0!important}[data-w=myday] .divide-y>a,[data-w=myday] .grid>div>a{padding-inline:8px!important;flex-wrap:wrap}[data-w=myday] .divide-y>a>.truncate{white-space:normal}}
+/* لا نص أصغر من 12 بكسل في الرئيسية */
+main .text-\[10px\],main .text-\[11px\],#agent-today .at-kpi span,#agent-today .at-log time,#agent-today .at-status,#ai-workforce .aw-tag,#ai-workforce .aw-tst{font-size:12px!important}
 </style>
 CSS;
 }

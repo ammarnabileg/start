@@ -987,6 +987,7 @@ function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
     db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $leadId, $kind, mb_substr((string)$body, 0, 300)]);
 }
 /** نص كل إشعار بلغة القارئ، والمتطابق غير المقروء في سطر واحد مع عدده */
+function notif_text(array $r): string { $a = isset($r['args']) ? json_decode((string)$r['args'], true) : null; return is_array($a) ? t((string)$r['body'], ...array_map(function ($v) { return crm_note_tr((string)$v); }, $a)) : (string)$r['body']; }
 function notif_rows(array $rows, int $limit): array
 {
     $o = []; $at = [];
@@ -994,7 +995,7 @@ function notif_rows(array $rows, int $limit): array
         $k = $r['kind'] . '|' . ($r['lead_id'] ?? '') . '|' . $r['body'] . '|' . ($r['args'] ?? '');
         if (!(int)$r['seen'] && isset($at[$k])) { $o[$at[$k]]['n']++; continue; }
         if (!(int)$r['seen']) $at[$k] = count($o);
-        $a = isset($r['args']) ? json_decode((string)$r['args'], true) : null; if (is_array($a)) $r['body'] = t((string)$r['body'], ...array_map('strval', $a));
+        $r['body'] = notif_text($r);
         $r['n'] = 1; $o[] = $r;
     }
     return array_slice($o, 0, $limit);
@@ -2039,6 +2040,7 @@ function crm_signals(array $l, bool $fetch): array
 
 // نصوص متخزّنة بالعربي وقت الإنشاء (زي ملاحظة المنافسة) — تتعرض بلغة المستخدم الحالية
 function crm_note_tr($s) {
+    if (strpos($s, 'Offers deadline ') === 0) return t('آخر موعد لتقديم العروض %s', substr($s, 16)); // حُفظت والواجهة إنجليزية
     foreach (['آخر موعد لتقديم العروض %s'] as $k) { $p = str_replace('%s', '', $k); if (strpos($s, $p) === 0) return t($k, substr($s, strlen($p))); }
     return $s;
 }
