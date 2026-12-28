@@ -48,7 +48,8 @@ function ada_block(int $wid, array $b): string
 {
     if (!ada_on($wid) || ada_owner($wid)) return '';
     try {
-        if (ada_state(ada_last($wid, (int)$b['id']), ada_fp($b['data'])) === 'approved') return '';
+        $r = ada_last($wid, (int)$b['id']); $s = ada_state($r, ada_fp($b['data'])); if ($s === 'approved') return '';
+        if ($s === 'rejected') return trim(t('أُعيدت هذه الحملة إليك للتعديل. عدّلها ثم اطلب الاعتماد.') . ((string)$r['note'] !== '' ? ' ' . t('الملاحظة: %s', (string)$r['note']) : '')); // المحتوى المرفوض نفسه لا يفتح طلبًا ثانيًا
         ada_request($wid, $b);
     } catch (Throwable $e) { error_log('ad approval: ' . $e->getMessage()); return t('تعذّر التحقق من اعتماد الحملة الآن. حاول بعد قليل.'); }
     return t('تحتاج هذه الحملة إلى اعتماد قبل الإطلاق. أُرسل طلبك، وسيصلك إشعار بالقرار.');
@@ -97,7 +98,7 @@ function ada_do(int $wid, array $p): array
     if ($op === 'ask') {
         if (!ada_on($wid)) return [false, t('الاعتماد غير مفعّل في هذه الشركة.')]; if (!can('ads.spend')) return [false, t('طلب الإطلاق يحتاج إلى صلاحية إدارة الإنفاق الإعلاني.')];
         if ($er = ab_errors($b['data'])) return [false, t('أكمل الحملة أولًا: %s', $er[0])];
-        if (ada_state(ada_last($wid, (int)$b['id']), ada_fp($b['data'])) === 'approved') return [false, t('هذه الحملة معتمدة من قبل.')];
+        $st = ada_state(ada_last($wid, (int)$b['id']), ada_fp($b['data'])); if ($st === 'approved') return [false, t('هذه الحملة معتمدة من قبل.')]; if ($st === 'rejected') return [false, ada_block($wid, $b) ?: t('عدّل الحملة أولًا.')];
         ada_request($wid, $b); return [true, t('أُرسل طلب الاعتماد.')];
     }
     if ($op === 'approve' || $op === 'reject') {
@@ -121,7 +122,7 @@ function ada_render(): void
     if ($on) foreach (ab_list($wid) as $x) {
         if ($x['state'] === 'launched') continue; $b = ab_get($wid, (int)$x['id']); if (!$b) continue;
         $fp = ada_fp($b['data']); $r = ada_last($wid, (int)$b['id']); $s = ada_state($r, $fp); if ($own && $s === '') continue; $can = ada_can($wid, $r);
-        $rows[] = ['b' => $b, 'fp' => $fp, 'r' => $r, 's' => $s, 'can' => $can];
+        $rows[] = ['b' => $b, 'fp' => $fp, 'r' => $r, 's' => $s, 'can' => $can, 'er' => $s === '' || $s === 'stale' ? (string)(ab_errors($b['data'])[0] ?? '') : ''];
     }
     usort($rows, function ($a, $b) { $o = ['pending' => 0, 'rejected' => 1, 'stale' => 1, '' => 2, 'approved' => 3]; return $o[$a['s']] <=> $o[$b['s']]; });
     foreach (function_exists('adt_members') ? adt_members() : [] as $u => $m) $names[(int)$u] = (string)$m['n'];
@@ -142,16 +143,18 @@ function ada_render(): void
       <?php foreach ($rows as $x): $b = $x['b']; $d = $b['data']; $r = $x['r']; $s = $x['s']; $ads = 0; foreach ((array)($d['adSets'] ?? []) as $st) $ads += count((array)($st['ads'] ?? [])); $main = ab_main_budget($d); ?>
       <article class="card p-5 space-y-3">
         <div class="flex flex-wrap items-start gap-3"><div class="min-w-0" style="flex:1 1 15rem"><h2 class="font-bold text-ink-900 break-words" dir="auto"><?= e($b['name']) ?></h2>
-          <p class="text-sm text-ink-600 mt-1"><?= e(implode(' · ', array_filter([ab_platform_label((string)$d['platform']), (string)($d['accName'] ?? ''), $main > 0 ? t('%s في اليوم', ads_money($main, (string)$d['currency'])) : t('بلا ميزانية بعد'), ads_count($ads)]))) ?></p>
+          <p class="text-sm text-ink-600 mt-1"><?= e(implode(' · ', array_filter([ab_platform_label((string)($d['platform'] ?? '')), (string)($d['accName'] ?? ''), $main > 0 ? t('%s في اليوم', ads_money($main, (string)($d['currency'] ?? ''))) : t('بلا ميزانية بعد'), ads_count($ads)]))) ?></p>
           <?php if ($r): ?><p class="text-xs text-ink-600 mt-1"><?= e(t('طلبها %s في %s', $names[(int)$r['asked_by']] ?? t('المساعد الذكي'), fmt_date($r['created_at'] . 'Z', 'Y-m-d H:i'))) ?></p><?php endif; ?>
           <?php if ($s === 'rejected' && (string)$r['note'] !== ''): ?><p class="text-sm text-red-800 mt-2" dir="auto"><?= e($r['note']) ?></p><?php endif; ?></div>
           <span class="rounded-full px-3 py-1 text-xs font-semibold <?= $L[$s][0] ?>"><?= e($L[$s][1]) ?></span></div>
-        <div class="flex flex-wrap items-end gap-2">
+        <div class="flex flex-wrap items-start gap-2 ada-a">
           <a class="btn-ghost" href="<?= e(url('ad_builder', ['id' => (int)$b['id']])) ?>"><?= ui_icon('eye', 'w-4 h-4') ?><?= e(t('مراجعة الحملة')) ?></a>
           <?php if ($x['can'] && $s === 'pending'): ?>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="op" value="approve"><input type="hidden" name="id" value="<?= (int)$b['id'] ?>"><input type="hidden" name="fp" value="<?= e($x['fp']) ?>"><button class="btn-primary"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('اعتماد الحملة')) ?></button></form>
           <details class="w-full sm:w-auto"><summary class="btn-ghost cursor-pointer list-none"><?= e(t('إعادة للتعديل')) ?></summary><form method="post" class="mt-2 flex flex-wrap items-end gap-2"><?= csrf_field() ?><input type="hidden" name="op" value="reject"><input type="hidden" name="id" value="<?= (int)$b['id'] ?>"><input type="hidden" name="fp" value="<?= e($x['fp']) ?>"><label class="min-w-0" style="flex:1 1 15rem"><span class="label"><?= e(t('ما المطلوب تعديله؟')) ?></span><input name="note" class="input" maxlength="300" dir="auto"></label><button class="btn-ghost"><?= e(t('إرسال')) ?></button></form></details>
-          <?php elseif (!$own && in_array($s, ['', 'rejected', 'stale'], true) && can('ads.spend')): ?>
+          <?php elseif (!$own && in_array($s, ['', 'stale'], true) && can('ads.spend') && $x['er']): ?><p class="text-sm text-ink-600 self-center"><?= e(t('أكمل الحملة أولًا: %s', $x['er'])) ?></p>
+          <?php elseif (!$own && $s === 'rejected'): ?><p class="text-sm text-ink-600 self-center"><?= e(t('عدّلها ثم اطلب الاعتماد من جديد.')) ?></p>
+          <?php elseif (!$own && in_array($s, ['', 'stale'], true) && can('ads.spend')): ?>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="op" value="ask"><input type="hidden" name="id" value="<?= (int)$b['id'] ?>"><button class="btn-primary"><?= e(t('طلب الاعتماد')) ?></button></form><?php endif; ?>
         </div>
       </article><?php endforeach; ?>

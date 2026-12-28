@@ -236,7 +236,7 @@ function ab_formats(string $goal, array $C): array
 }
 function ab_clean(array $in, array $old): array
 {
-    $def = ab_default_data((string)$old['platform'], '', '', '', ''); $str = function ($v, int $n = 5000) { return is_scalar($v) ? mb_substr(trim((string)$v), 0, $n) : ''; };
+    $def = ab_default_data((string)($old['platform'] ?? 'meta'), '', '', '', ''); $str = function ($v, int $n = 5000) { return is_scalar($v) ? mb_substr(trim((string)$v), 0, $n) : ''; };
     $bud = function ($b) use ($str) { return ['amount' => is_scalar($b['amount'] ?? '') ? (is_string($b['amount'] ?? '') ? $str($b['amount'] ?? '', 30) : $b['amount']) : '', 'type' => ($b['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily']; };
     $c = array_intersect_key((array)($in['campaign'] ?? []), $def['campaign']) + $def['campaign'];
     foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'status' => 10, 'pixelId' => 60, 'event' => 60, 'appId' => 60, 'appUrl' => 500, 'dest' => 20, 'waNumber' => 20, 'greet' => 300, 'prefill' => 300, 'beneficiary' => 200, 'productSetId' => 40, 'productSetName' => 200, 'kind' => 20] as $k => $n) $c[$k] = $str($c[$k], $n);

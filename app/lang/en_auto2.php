@@ -7607,4 +7607,8 @@ return [
     "عند التفعيل يحتاج غير المالك إلى اعتماد قبل إطلاق حملة جديدة. ورفع ميزانية حملة قائمة أو تشغيلها للمالك وحده. الإيقاف وخفض الميزانية ونقلها بين حملتين متاحة دون اعتماد." => "When on, anyone but the owner needs approval before launching a new campaign. Only the owner can raise an existing campaign's budget or turn it on. Pausing, lowering a budget and moving budget between two campaigns need no approval.",
     "من يعتمد معك؟" => "Who else can approve?",
     "يظهر هنا أصحاب صلاحية الإنفاق الإعلاني. لا يعتمد أحد منهم طلبه بنفسه." => "People with ad spending permission appear here. None of them can approve their own request.",
+    "أُعيدت هذه الحملة إليك للتعديل. عدّلها ثم اطلب الاعتماد." => "This campaign was sent back to you for changes. Edit it, then ask for approval.",
+    "الملاحظة: %s" => "Note: %s",
+    "عدّل الحملة أولًا." => "Edit the campaign first.",
+    "عدّلها ثم اطلب الاعتماد من جديد." => "Edit it, then ask for approval again.",
 ];
