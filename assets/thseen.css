@@ -540,10 +540,10 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .fm-h{font-size:20px;font-weight:700;color:rgb(var(--ink-900))}.fm-sub{font-size:13px;color:rgb(var(--ink-500));margin-top:2px}
 .fm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
 .fm-card{border:1px solid rgb(var(--ink-200));border-radius:18px;background:rgb(var(--surface));overflow:hidden;display:flex;flex-direction:column}
-.fm-cover{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:110px;padding:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--fc) 18%,#fff),color-mix(in srgb,var(--fc) 6%,#fff));border-bottom:1px solid rgb(var(--ink-200))}
+.fm-cover{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:12px 16px;background:linear-gradient(135deg,color-mix(in srgb,var(--fc) 18%,#fff),color-mix(in srgb,var(--fc) 6%,#fff));border-bottom:1px solid rgb(var(--ink-200))}
 .dark .fm-cover{background:color-mix(in srgb,var(--fc) 16%,rgb(var(--surface)))}
 .fm-cover b{font-size:16px;color:rgb(var(--ink-900))}.fm-cover span{font-size:12px;color:rgb(var(--ink-500))}
-.fm-meta{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 4px}
+.fm-meta{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 2px}
 .fm-st{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:rgb(var(--ink-500))}.fm-st i{width:8px;height:8px;border-radius:9px;background:rgb(var(--ink-300))}.fm-st.on{color:rgb(var(--brand-700))}.fm-st.on i{background:rgb(var(--brand-500))}
 .fm-n{font-size:18px;color:rgb(var(--ink-900))}.fm-n small{font-size:11px;font-weight:500;color:rgb(var(--ink-500))}
 .fm-acts{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 14px}.fm-acts form{display:inline}
@@ -608,7 +608,7 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 .fb-forms{display:flex;flex-direction:column;gap:8px}.fb-fd{font-size:13px;color:rgb(var(--ink-600))}.fb-frow{display:flex;align-items:center;gap:10px;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:10px 12px}.fb-fi{flex:1;min-width:0}.fb-fi b{display:block;font-size:14px;color:rgb(var(--ink-900))}.fb-fi small{font-size:11px;color:rgb(var(--ink-500))}.fb-fnew{align-self:flex-start}
 
 /* forms: owner, QR, share, booking */
-.fm-own{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid rgb(var(--ink-100))}
+.fm-own{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid rgb(var(--ink-100))}
 .fm-own>div{display:flex;flex-direction:column;line-height:1.35;min-width:0}.fm-own small{font-size:11px;color:rgb(var(--ink-500))}.fm-own b{font-size:13px;color:rgb(var(--ink-900));font-weight:600}
 .fm-qr{display:inline-flex;background:#fff;border:1px solid rgb(var(--ink-200));border-radius:8px;padding:2px;flex:none}.fm-qr svg{display:block;width:52px;height:52px}
 .fm-qr-lg svg{width:116px;height:116px}
@@ -3220,3 +3220,15 @@ html[dir=rtl] .adt-l p{text-align:right}html[dir=ltr] .adt-l p{text-align:left}.
 .adm-b{margin-top:12px;border-top:1px solid rgb(var(--ink-200));padding-top:12px}.adm-s{display:flex;gap:8px;margin-bottom:10px}.adm-s button{min-height:36px;padding:0 14px;border-radius:99px;border:1px solid rgb(var(--ink-200));font-size:13px;color:rgb(var(--ink-700))}.adm-s button[aria-pressed=true]{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}
 .adm-l{max-height:320px;overflow:auto}.adm-c{padding:10px 0;border-bottom:1px solid rgb(var(--ink-100))}.adm-r{margin-top:8px;padding-inline-start:12px;border-inline-start:2px solid rgb(var(--ink-200))}.adm-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12px;color:rgb(var(--ink-600))}.adm-h b{font-size:13px;color:rgb(var(--ink-900))}.adm-h em{font-style:normal;color:rgb(var(--brand-700))}.adm-t{font-size:14px;color:rgb(var(--ink-800));white-space:pre-line;overflow-wrap:anywhere;margin-top:2px}.adm-w{font-size:14px;color:rgb(var(--ink-600));padding:12px 0;text-align:center}.adm-m{margin-top:10px;width:100%;justify-content:center}
 .ada-a>form,.ada-a>details{margin:0!important}
+
+.dp-btn.dp-any{min-height:42px;font-weight:500;white-space:nowrap}.dp-btn.dp-fl{width:auto;flex:1 1 9.5rem;min-width:9.5rem}.dp-btn.dp-any.sm{min-height:36px;padding:4px 10px;font-size:12px}.dp-btn.hidden{display:none}.dp-y{height:34px;border:1px solid rgb(var(--ink-200));border-radius:9px;background:rgb(var(--surface));color:inherit;font-size:14px;padding:0 6px}.dp-head>b{flex:1;text-align:center}
+.aa-more{display:none}@media(max-width:639px){.aa-t:not(.all) tbody tr:nth-child(n+16){display:none}.aa-more{display:block}.aa-t tbody td{padding-top:4px!important;padding-bottom:4px!important}}
+/* صف العميل مختصر: نموذج المتابعة يفتح بزره */
+#pr .pr-ufbtn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;width:100%;min-height:36px;border:1px solid rgb(var(--ink-200));border-radius:10px;background:rgb(var(--surface));font-size:.82rem;font-weight:700}#pr .pr-ufbtn:hover{background:rgb(var(--ink-50))}
+#pr [data-mk-row]:not(.uf-open) .pr-uf{display:none}#pr .uf-open .pr-ufbtn{margin-bottom:.4rem}
+#pr .pr-uf .dp-btn{background:rgb(var(--surface))!important;color:rgb(var(--ink-800))!important;border:1px solid rgb(var(--ink-200))!important;box-shadow:none;min-width:0;height:auto;min-height:34px;padding:4px 8px;font-size:.8rem;border-radius:9px}#pr .pr-uf .dp-btn>span{overflow:hidden;text-overflow:ellipsis}#pr .pr-uf .dp-btn svg{width:16px;height:16px;flex:none}
+@media(max-width:639px){.dp-foot .dp-info{flex-basis:100%}.dp-foot button{flex:1}}
+.pr-ufw{display:block;min-width:0}@media(max-width:1023px){#pr .pr-ufw{grid-column:1/-1}}
+.fu-box{position:fixed;z-index:95;inset-inline-end:1rem;bottom:calc(6rem + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:.5rem;width:min(360px,calc(100vw - 32px))}
+.ui-head .fm-menu{bottom:auto;top:calc(100% + 6px)}.ui-head .fm-more summary{display:inline-flex;align-items:center;gap:.4rem;height:auto}
+@media(max-width:640px){.ui-head .fm-menu{inset-inline-end:auto;inset-inline-start:0}}

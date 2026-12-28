@@ -60,7 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         return '';
     };
     $isAjax = $isJson || !empty($in['_ajax']); $isCall = ($in['_mode'] ?? '') === 'call';
-    if (pub_str($in, 'website_url', 200) !== '') { if ($isAjax) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => true, 'message' => t('شكرًا لك. وصلنا ردك.')], JSON_UNESCAPED_UNICODE)); } pub_notice(200, t('شكرًا لك. وصلنا ردك.')); } // خانة الفخ: لا نخبر الروبوت أنه كُشف
+    // خانة الفخ: لا نخبر الروبوت أنه كُشف، ونحفظ الرد «مشتبه به» لأن إضافة متصفح قد تملؤها لزائر حقيقي. أدوات الربط (JSON) لا ترى الخانة فلا تنطبق عليها
+    $trap = !$isJson && pub_str($in, 'website_url', 200) !== ''; $trapEnd = function () use ($isAjax) { if ($isAjax) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => true, 'message' => t('شكرًا لك. وصلنا ردك.')], JSON_UNESCAPED_UNICODE)); } pub_notice(200, t('شكرًا لك. وصلنا ردك.')); };
     if (isset($in['_ts']) && pub_ts_bad($wid, pub_str($in, '_ts', 40)) === 'fast') $fail(429, t('أُرسل النموذج بسرعة كبيرة. انتظر ثانيتين وأرسله مرة أخرى.'));
     $clean = function ($v, $m) { return mb_substr(trim((string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string)$v)), 0, $m); };
     $name = $clean($pick(['name', 'fullname', 'الاسم', 'اسم']), 255);
@@ -109,6 +110,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($slot !== '' && ai_as_workspace($wid, function () use ($wid, $np, $email) { return pub_upcoming($wid, $np, $email); }) >= 2) $fail(422, t('لديك موعدان قادمان بالفعل. تواصل معنا إن أردت تغيير أحدهما.'));
     if (!$F && !$ans && !$fv && $phone === '' && $email === '') $fail(422, t('النموذج فارغ.'));
     if (pub_rate($wid, $isJson ? [] : [$np, $email], $isJson ? 60 : 8)) $fail(429, t('وصلتنا طلبات كثيرة من جهتك. حاول مرة أخرى بعد ساعة.')); // أدوات الربط ترسل كل ردودها من عنوان واحد
+    if ($trap) {
+        $a = $k = []; foreach ($fv as $qi => $v) { $qq = $questions[$qi]; $ty = $qq['t'] ?? ''; $a[$qq['q']] = $ty === 'slot' ? pub_when(new DateTime($v)) : ($ty === 'file' ? t('ملف لم يُحفظ') : $v); $k[$qq['q']] = $qq['k'] ?? ''; }
+        ai_as_workspace($wid, function () use ($wid, $F, $name, $phone, $email, $company, $msg, $slot, $a, $k) { frm_spam_add($wid, $F ? (string)$F['id'] : '', ['name' => $name, 'phone' => $phone, 'email' => $email, 'company' => $company, 'note' => $msg, 'slot' => $slot, 'a' => $a, 'k' => $k]); }); $trapEnd();
+    }
     // حد الردود: القفل يمنع تجاوز العدد عند إرسال نموذجين معًا
     $flk = $F && (int)$F['limit'] > 0 ? substr('frm_' . $wid . '_' . $F['id'], 0, 60) : '';
     if ($flk !== '') { try { $g = db()->prepare('SELECT GET_LOCK(?, 8)'); $g->execute([$flk]); $g->fetchColumn(); } catch (Throwable $e) {} $c2 = ai_as_workspace($wid, function () use ($wid, $F) { return frm_closed_reason($wid, $F); }); if ($c2 !== '') $fail(410, $c2); }

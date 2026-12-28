@@ -4,12 +4,17 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  var box = document.createElement('div'); box.id = 'fu-box'; box.className = 'fixed top-20 end-4 z-[95] flex flex-col gap-2 w-[min(360px,calc(100vw-32px))]'; document.body.appendChild(box);
+  var box = document.createElement('div'); box.id = 'fu-box'; box.className = 'fu-box'; document.body.appendChild(box);
   function bell(n) { var b = document.getElementById('tb-bell'); if (!b) return; var s = b.querySelector('span.absolute');
     if (!n) { if (s) s.remove(); return; } if (!s) { s = document.createElement('span'); s.className = 'absolute -top-1.5 -end-1.5 bg-rose-600 text-[#fff] text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center ring-2 ring-white'; b.appendChild(s); } s.textContent = n; }
   // أكتر من تنبيه في نفس الوقت = كارت واحد مجمّع بدل كروت فوق بعض
-  var items = [], tmr = null;
-  function card(it) { items.push(it); items = items.slice(-20); render(); clearTimeout(tmr); tmr = setTimeout(function () { var c = box.querySelector('.fu-card'); if (c) { c.style.transition = 'opacity .4s'; c.style.opacity = '0'; setTimeout(function () { items = []; render(); }, 400); } }, 25000); } // بتختفي لوحدها، والتنبيه بيفضل في الجرس
+  var items = [], tmr = null, wait = [], wt = null, home = /^(|dashboard)$/.test(new URLSearchParams(location.search).get('p') || '');
+  // لا تقاطع من يكتب أو من فتح نافذة: ننتظر حتى يفرغ
+  function busyUi() { var a = document.activeElement; if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|range|color|file|hidden)$/.test(a.type)))) return true;
+    return [].some.call(document.querySelectorAll('dialog[open],[aria-modal="true"]'), function (d) { return d.getClientRects().length > 0; }); }
+  function flush() { if (!wait.length) { clearInterval(wt); wt = null; return; } if (busyUi()) return; var w = wait; wait = []; clearInterval(wt); wt = null; w.forEach(show); }
+  function card(it) { if (home) return; wait.push(it); flush(); if (wait.length && !wt) wt = setInterval(flush, 2000); } // الرئيسية تعرضه في «ما يحتاجك الآن»
+  function show(it) { items.push(it); items = items.slice(-20); render(); clearTimeout(tmr); tmr = setTimeout(function () { var c = box.querySelector('.fu-card'); if (c) { c.style.transition = 'opacity .4s'; c.style.opacity = '0'; setTimeout(function () { items = []; render(); }, 400); } }, 25000); } // بتختفي لوحدها، والتنبيه بيفضل في الجرس
   function render() { box.querySelectorAll('.fu-card').forEach(function (x) { x.remove(); }); if (!items.length) return;
     var one = items.length === 1, it = items[items.length - 1], el = document.createElement('div'); el.className = 'fu-card rounded-2xl border border-ink-200 bg-white shadow-2xl p-4 flex gap-3 items-start'; el.setAttribute('role', 'alert');
     var body = one ? '<p class="fu-b text-xs text-ink-600 mt-0.5 break-words">' + esc(it.body) + '</p>' : '<p class="fu-b text-xs text-ink-600 mt-0.5">' + esc(items.slice(-3).reverse().map(function (x) { return x.who || x.body; }).join('، ')) + (items.length > 3 ? ' …' : '') + '</p>';

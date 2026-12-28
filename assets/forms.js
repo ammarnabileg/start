@@ -86,14 +86,15 @@
   var busy = false, sb = document.getElementById('fm-save'), rev = document.getElementById('fm-rev');
   function save(force) {
     if (busy) return; busy = true; sb.disabled = true; sb.setAttribute('aria-busy', 'true');
-    Q.forEach(function (x) { if (!(x.q || '').trim()) x.q = L.untitled; x.o = (x.o || []).filter(function (o) { return (o || '').trim(); }); }); sync();
+    Q.forEach(function (x) { x.o = (x.o || []).filter(function (o) { return (o || '').trim(); }); }); sync();
     var my = ver, fd = new FormData(form); fd.append('_ajax', '1'); if (force) fd.append('force', '1'); saved.textContent = L.saving; saved.className = 'fm-saved';
     var end = function () { busy = false; sb.disabled = false; sb.removeAttribute('aria-busy'); };
     var bad = function (m) { saved.textContent = L.unsaved; saved.className = 'fm-saved warn'; fxToast(m, 'error'); };
     fetch(location.href.split('#')[0], { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (r) {
       end();
       if (r.conflict) { bad(r.error); fxAsk(L.conf, { ok: L.confOk }).then(function (ok) { if (ok) save(true); }); return; }
-      if (!r.ok) { bad(r.error || L.fail); return; }
+      if (!r.ok) { bad(r.error || L.fail); if (r.badQ != null) { var tb = document.querySelector('[data-tab="fm-qs"]'); if (tb) tb.click(); focusQ(r.badQ); } return; }
+      if (r.live && form.elements.on) { form.elements.on.checked = true; fxToast(r.message, 'success'); }
       rev.value = r.rev; var pl = document.querySelector('.fs-pill'), on = form.elements.on && form.elements.on.checked; if (pl) { pl.classList.toggle('on', on); pl.lastElementChild.textContent = on ? pl.dataset.on : pl.dataset.off; } // الشارة كانت تبقى على حالتها القديمة بعد الحفظ
       var h = document.getElementById('fm-h1'); if (h) h.textContent = form.elements.title.value;
       if (my === ver) { dirty = false; saved.textContent = L.saved; saved.className = 'fm-saved ok'; var inBox = box.contains(document.activeElement); if (Array.isArray(r.q)) { if (inBox) r.q.forEach(function (n, i) { if (Q[i]) Q[i].k = n.k; }); else { Q = r.q; draw(); } sync(); } }

@@ -98,7 +98,7 @@
   $('pd-stage-pill').addEventListener('click', function () { var v = $('pd-stage').value;
     hmOpen(this, '<b>' + esc(L.hStage) + '</b>' + Object.keys(C.stages).map(function (k) { return '<button type="button" data-hs="' + k + '" class="' + (k === v ? 'on' : '') + '">' + esc(C.stages[k]) + '</button>'; }).join('')); });
   function nextMenu(anchor) { var nb = $('pd-next-b');
-    hmOpen(anchor, '<b>' + esc(L.hNext) + '</b>' + [].map.call(nb.querySelectorAll('[data-when]'), function (x) { return '<button type="button" data-hw="' + esc(x.dataset.when) + '">' + esc(x.textContent) + '</button>'; }).join('') + '<label>' + esc(L.hAt) + '<input type="datetime-local" data-hat></label>'); }
+    hmOpen(anchor, '<b>' + esc(L.hNext) + '</b>' + [].map.call(nb.querySelectorAll('[data-when]'), function (x) { return '<button type="button" data-hw="' + esc(x.dataset.when) + '">' + esc(x.textContent) + '</button>'; }).join('') + '<label>' + esc(L.hAt) + '<input type="datetime-local" data-dp-now data-hat></label>'); }
   $('pd-due-pill').addEventListener('click', function () { nextMenu(this); });
   hm.addEventListener('click', function (e) { var b = e.target.closest('[data-hs]'); if (b) { hmClose(); var s2 = document.querySelector('#pd-stages [data-stg="' + b.dataset.hs + '"]'); if (s2) s2.click(); return; }
     b = e.target.closest('[data-hw]'); if (b) { hmClose(); var w2 = document.querySelector('#pd-next-b [data-when="' + b.dataset.hw + '"]'); if (w2) w2.click(); } });

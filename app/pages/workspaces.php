@@ -296,10 +296,10 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
               <?php if (can('settings.manage')): ?><a class="btn-ghost" href="<?= e(url('settings')) ?>"><?= e(t('الإعدادات')) ?></a><?php else: ?><a class="btn-ghost" href="<?= e(url('dashboard')) ?>"><?= e(t('لوحة التحكم')) ?></a><?php endif; ?>
               <?php if (!$linked && can('integrations.manage')): ?><a class="btn-primary" href="<?= e(url('connectors')) ?>"><?= e(t('ربط خدمة النشر')) ?></a><?php endif; ?>
             <?php endif; ?>
-            <?php if (!$imp): ?><span class="ms-auto flex items-center gap-1">
+            <?php if (!$imp): ?><details class="relative ms-auto" data-dropdown><summary class="btn-ghost cursor-pointer" aria-label="<?= e(t('إجراءات أخرى لشركة %s', $w['name'])) ?>">⋯</summary><div class="menu end-0 mt-2 !w-56 p-2">
               <?php $sole = $owner && ($owners[$wid] ?? 1) <= 1; // المالك الوحيد لا يغادر: يظهر له السبب مباشرة بلا تأكيد لا يؤدي إلى شيء ?><form method="post"<?php if (!$sole): ?> data-confirm="<?= e(t('هل تغادر شركة %s؟ ستفقد الوصول إليها، وتتوقف رموز الربط التي أنشأتها فيها.', $w['name'])) ?>"<?php else: ?> title="<?= e(t('أنت مالك الشركة الوحيد. عيّن مالكًا آخر أولًا، أو احذف الشركة.')) ?>"<?php endif; ?>><?= csrf_field() ?><input type="hidden" name="action" value="leave"><input type="hidden" name="id" value="<?= $wid ?>">
-                <button class="text-sm text-ink-600 hover:bg-ink-100 rounded-lg px-2.5 min-h-[40px]" aria-label="<?= e(t('مغادرة شركة %s', $w['name'])) ?>"><?= e(t('مغادرة')) ?></button></form>
-              <?php if ($owner): ?><button type="button" class="text-sm text-red-700 hover:bg-red-50 rounded-lg px-2.5 min-h-[40px]" data-ws-del="<?= $wid ?>" data-name="<?= e(trim($w['name'])) ?>" aria-label="<?= e(t('حذف شركة %s', $w['name'])) ?>"><?= e(t('حذف')) ?></button><?php endif; ?></span><?php endif; ?>
+                <button class="menu-item w-full text-start" aria-label="<?= e(t('مغادرة شركة %s', $w['name'])) ?>"><?= e(t('مغادرة')) ?></button></form>
+              <?php if ($owner): ?><button type="button" class="menu-item w-full text-start text-red-700" data-ws-del="<?= $wid ?>" data-name="<?= e(trim($w['name'])) ?>" aria-label="<?= e(t('حذف شركة %s', $w['name'])) ?>"><?= e(t('حذف')) ?></button><?php endif; ?></div></details><?php endif; ?>
           </div>
         </article>
       <?php endforeach; ?>
