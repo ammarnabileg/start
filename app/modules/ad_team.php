@@ -45,7 +45,7 @@ function adt_data(string $cid): array
         if ($r['kind'] === 'owner') { $o['owner'] = (int)$r['user_id']; continue; }
         if ($r['kind'] === 'tag') { array_unshift($o['tags'], (string)$r['body']); continue; }
         $mine = (int)$r['created_by'] === $me; $x = ['id' => (int)$r['id'], 'body' => (string)$r['body'], 'by' => (string)($r['author'] ?? ''), 'at' => fmt_date((string)$r['created_at'], 'Y-m-d'), 'day' => (string)($r['day'] ?? ''), 'del' => $mine || $mgr];
-        if ($r['kind'] === 'note') $o['notes'][] = $x;
+        if ($r['kind'] === 'note') $o['notes'][] = $x + ['who' => (string)($r['who'] ?? '')];
         else $o['tasks'][] = $x + ['who' => (string)($r['who'] ?? ''), 'done' => !empty($r['done_at']), 'late' => empty($r['done_at']) && $r['day'] && $r['day'] < $today, 'tick' => $mine || $mgr || !(int)$r['user_id'] || (int)$r['user_id'] === $me];
     }
     usort($o['tasks'], function ($a, $b) { return ($a['done'] <=> $b['done']) ?: (($a['day'] ?: '9999') <=> ($b['day'] ?: '9999')) ?: ($b['id'] <=> $a['id']); });
@@ -113,10 +113,10 @@ function adt_do(Zernio $z, array $k, string $cid, array $p): string
         $b = mb_substr($s('body'), 0, 1000); if ($b === '') throw new RuntimeException($op === 'note' ? t('اكتب الملاحظة أولًا.') : t('اكتب المهمة أولًا.'));
         $d = $s('day'); $dt = $d === '' ? null : DateTime::createFromFormat('!Y-m-d', $d); if ($d !== '' && (!$dt || $dt->format('Y-m-d') !== $d)) throw new RuntimeException(t('التاريخ غير صحيح.'));
         if ($d !== '' && $op === 'note' && $d > adt_today()) throw new RuntimeException(t('اختر اليوم أو تاريخًا سابقًا.')); if ($d !== '' && $op === 'task' && $d < adt_today()) throw new RuntimeException(t('اختر موعدًا من اليوم فصاعدًا.'));
-        $u = $op === 'task' ? $user() : 0; $st = db()->prepare("SELECT COUNT(*) FROM ad_camp_items WHERE workspace_id = ? AND cid = ? AND kind IN ('note','task')"); $st->execute([$w, $cid]);
+        $u = $user(); $st = db()->prepare("SELECT COUNT(*) FROM ad_camp_items WHERE workspace_id = ? AND cid = ? AND kind IN ('note','task')"); $st->execute([$w, $cid]);
         if ((int)$st->fetchColumn() >= 250) throw new RuntimeException(t('بلغت الحملة 250 ملاحظة ومهمة. احذف القديم أولًا.'));
         db()->prepare('INSERT INTO ad_camp_items (workspace_id, cid, kind, day, user_id, body, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$w, $cid, $op, $d ?: null, $u ?: null, $b, $me]);
-        if ($u && $u !== $me) crm_notify($u, null, 'ads', ['أسند إليك %s مهمة على الحملة «%s»: %s', $my, $name, $b]);
+        if ($u && $u !== $me) crm_notify($u, null, 'ads', [$op === 'task' ? 'أسند إليك %s مهمة على الحملة «%s»: %s' : 'ذكرك %s في ملاحظة على الحملة «%s»: %s', $my, $name, $b]);
         return $op === 'note' ? t('أُضيفت الملاحظة.') : t('أُضيفت المهمة.');
     }
     if (!in_array($op, ['done', 'open', 'del'], true)) throw new RuntimeException(t('طلب غير صحيح.'));
@@ -147,12 +147,12 @@ function adt_html(string $cid): string
           <ul class="adt-l" id="adt-t"></ul></div>
         <div><h3 class="text-sm font-bold text-ink-900 mb-2"><?= e(t('الملاحظات')) ?></h3>
           <form class="adt-f" data-op="note"><input name="body" class="input" maxlength="1000" required aria-label="<?= e(t('الملاحظة')) ?>" placeholder="<?= e(t('مثال: بدأ عرض نهاية الأسبوع')) ?>">
-            <div class="adt-r"><input type="date" name="day" class="input" id="adt-day" data-dp="start" data-dp-empty="<?= e(t('بلا يوم محدد')) ?>" data-dp-past max="<?= e($now) ?>" aria-label="<?= e(t('اليوم الذي تخصه الملاحظة')) ?>"><button class="btn-primary"><?= e(t('أضف')) ?></button></div>
+            <div class="adt-r"><select name="user" class="input" aria-label="<?= e(t('نبّه زميلًا')) ?>"><?= $opt(0, t('نبّه زميلًا')) ?></select><input type="date" name="day" class="input" id="adt-day" data-dp="start" data-dp-empty="<?= e(t('بلا يوم محدد')) ?>" data-dp-past max="<?= e($now) ?>" aria-label="<?= e(t('اليوم الذي تخصه الملاحظة')) ?>"><button class="btn-primary"><?= e(t('أضف')) ?></button></div>
             <p class="text-xs text-ink-500"><?= e(t('إن اخترت يومًا ظهرت الملاحظة علامةً على الرسم اليومي.')) ?></p></form>
           <ul class="adt-l" id="adt-n"></ul></div>
       </div>
     </section>
-    <script>window.ADT = <?= json_encode(['d' => $d, 'T' => ['untag' => t('أزل الوسم «%s»'), 'noT' => t('لا مهام على هذه الحملة.'), 'noN' => t('لا ملاحظات بعد.'), 'late' => t('متأخرة'), 'due' => t('حتى %s'), 'del' => t('حذف'), 'delQ' => t('حذف «%s»؟'), 'done' => t('أنهِ المهمة'), 'open' => t('أعد فتح المهمة'), 'on' => t('على يوم %s'), 'err' => t('تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+    <script>window.ADT = <?= json_encode(['d' => $d, 'T' => ['untag' => t('أزل الوسم «%s»'), 'noT' => t('لا مهام على هذه الحملة.'), 'noN' => t('لا ملاحظات بعد.'), 'late' => t('متأخرة'), 'due' => t('حتى %s'), 'to' => t('إلى %s'), 'del' => t('حذف'), 'delQ' => t('حذف «%s»؟'), 'done' => t('أنهِ المهمة'), 'open' => t('أعد فتح المهمة'), 'on' => t('على يوم %s'), 'err' => t('تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
     window.DPICK = window.DPICK || <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
     <?php return (string)ob_get_clean();

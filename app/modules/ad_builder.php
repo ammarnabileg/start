@@ -27,7 +27,7 @@ function ab_default_data(string $platform, string $connId, string $adAccountId, 
     return [
         'v' => 1, 'platform' => $platform, 'connId' => $connId, 'adAccountId' => $adAccountId, 'currency' => $currency, 'accName' => $accName,
         'campaign' => ['name' => '', 'goal' => 'traffic', 'budgetLevel' => 'adset', 'budget' => ['amount' => '', 'type' => 'daily'], 'bidStrategy' => 'LOWEST_COST_WITHOUT_CAP',
-            'bidAmount' => '', 'roasFloor' => '', 'startDate' => '', 'endDate' => '', 'specialAdCategories' => [], 'pixelId' => '', 'event' => '', 'appId' => '', 'appUrl' => '', 'dest' => 'whatsapp', 'waNumber' => '', 'greet' => '', 'prefill' => '', 'beneficiary' => '', 'productSetId' => '', 'productSetName' => '', 'kind' => '', 'status' => 'PAUSED'],
+            'bidAmount' => '', 'roasFloor' => '', 'startDate' => '', 'endDate' => '', 'offerEnd' => '', 'specialAdCategories' => [], 'pixelId' => '', 'event' => '', 'appId' => '', 'appUrl' => '', 'dest' => 'whatsapp', 'waNumber' => '', 'greet' => '', 'prefill' => '', 'beneficiary' => '', 'productSetId' => '', 'productSetName' => '', 'kind' => '', 'status' => 'PAUSED'],
         'adSets' => [$set],
     ];
 }
@@ -239,7 +239,7 @@ function ab_clean(array $in, array $old): array
     $def = ab_default_data((string)($old['platform'] ?? 'meta'), '', '', '', ''); $str = function ($v, int $n = 5000) { return is_scalar($v) ? mb_substr(trim((string)$v), 0, $n) : ''; };
     $bud = function ($b) use ($str) { return ['amount' => is_scalar($b['amount'] ?? '') ? (is_string($b['amount'] ?? '') ? $str($b['amount'] ?? '', 30) : $b['amount']) : '', 'type' => ($b['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily']; };
     $c = array_intersect_key((array)($in['campaign'] ?? []), $def['campaign']) + $def['campaign'];
-    foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'status' => 10, 'pixelId' => 60, 'event' => 60, 'appId' => 60, 'appUrl' => 500, 'dest' => 20, 'waNumber' => 20, 'greet' => 300, 'prefill' => 300, 'beneficiary' => 200, 'productSetId' => 40, 'productSetName' => 200, 'kind' => 20] as $k => $n) $c[$k] = $str($c[$k], $n);
+    foreach (['name' => 200, 'goal' => 40, 'budgetLevel' => 20, 'bidStrategy' => 60, 'bidAmount' => 30, 'roasFloor' => 30, 'startDate' => 20, 'endDate' => 20, 'offerEnd' => 10, 'status' => 10, 'pixelId' => 60, 'event' => 60, 'appId' => 60, 'appUrl' => 500, 'dest' => 20, 'waNumber' => 20, 'greet' => 300, 'prefill' => 300, 'beneficiary' => 200, 'productSetId' => 40, 'productSetName' => 200, 'kind' => 20] as $k => $n) $c[$k] = $str($c[$k], $n);
     $c['budget'] = $bud((array)$c['budget']); $c['specialAdCategories'] = array_values(array_filter((array)$c['specialAdCategories'], 'is_string'));
     $sets = []; $dt = $def['adSets'][0]['targeting'];
     foreach (array_slice(array_values(array_filter((array)($in['adSets'] ?? []), 'is_array')), 0, 50) as $s) {
@@ -679,7 +679,7 @@ function ab_strings(): array
         'bids' => ['LOWEST_COST_WITHOUT_CAP' => t('أقل تكلفة (تلقائي)'), 'LOWEST_COST_WITH_BID_CAP' => t('حد أقصى للمزايدة'), 'COST_CAP' => t('حد أقصى للتكلفة'), 'LOWEST_COST_WITH_MIN_ROAS' => t('حد أدنى للعائد')],
         'bidHints' => ['LOWEST_COST_WITHOUT_CAP' => t('الأسهل والأسرع في التعلّم. ابدأ بيه لو مش متأكد.'), 'LOWEST_COST_WITH_BID_CAP' => t('بيحدد أقصى مبلغ في المزاد. ممكن يقلل الوصول لو الحد قليل.'),
             'COST_CAP' => t('بيحاول يخلي متوسط تكلفة النتيجة تحت الرقم ده.'), 'LOWEST_COST_WITH_MIN_ROAS' => t('للمبيعات: بيصرف بس لما العائد المتوقع فوق الرقم ده. محتاج Pixel ومبيعات مسجلة.')],
-        'start' => t('البداية (اختياري)'), 'end' => t('النهاية (مطلوبة للميزانية الإجمالية)'), 'special' => t('فئات خاصة'), 'specialHint' => t('لازم تختارها لو إعلانك عن سكن أو وظائف أو قروض أو سياسة، وإلا المنصة هترفضه.'),
+        'offerEnd' => t('آخر يوم في العرض (اختياري)'), 'offerEndH' => t('إن كان الإعلان عن عرض مؤقت، نبهناك إن بقيت الحملة تعمل بعده.'), 'offerFix' => t('أنهِ الحملة مع العرض'), 'iOffer' => t('ينتهي العرض يوم %s والحملة مستمرة بعده. حدّد تاريخ نهاية الحملة.'), 'iOfferPast' => t('انتهى العرض يوم %s. حدّث الإعلان أو التاريخ.'), 'start' => t('البداية (اختياري)'), 'end' => t('النهاية (مطلوبة للميزانية الإجمالية)'), 'special' => t('فئات خاصة'), 'specialHint' => t('لازم تختارها لو إعلانك عن سكن أو وظائف أو قروض أو سياسة، وإلا المنصة هترفضه.'),
         'specials' => ['HOUSING' => t('سكن وعقارات'), 'EMPLOYMENT' => t('وظائف'), 'CREDIT' => t('قروض وتمويل'), 'ISSUES_ELECTIONS_POLITICS' => t('سياسة وانتخابات')],
         'goals' => ['traffic' => [t('زيارات'), t('ناس تدخل موقعك')], 'engagement' => [t('تفاعل'), t('لايكات وتعليقات ومشاركات')], 'awareness' => [t('انتشار'), t('أكبر عدد يشوف إعلانك')],
             'video_views' => [t('مشاهدات فيديو'), t('ناس تتفرج على الفيديو')], 'lead_generation' => [t('عملاء محتملين'), t('فورم جوه المنصة')], 'conversions' => [t('مبيعات وتحويلات'), t('محتاج Pixel على موقعك')],

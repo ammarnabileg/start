@@ -235,7 +235,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
 
       <div class="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
         <section class="card p-5">
-          <div class="flex flex-wrap items-center gap-2 mb-3"><b class="text-ink-900"><?= e(t('الأداء اليومي')) ?></b><div id="acp-mt" class="acp-seg ms-auto !p-0.5"></div></div>
+          <div class="flex flex-wrap items-center gap-2 mb-3"><b class="text-ink-900"><?= e(t('الأداء اليومي')) ?></b><div id="acp-mt" class="acp-seg ms-auto !p-0.5"></div><button type="button" id="acp-png" class="btn-ghost !text-sm hidden"><?= e(t('تنزيل الرسم صورة')) ?></button></div>
           <div id="acp-chart" class="h-64" role="img" aria-label="<?= e(t('الأداء اليومي')) ?>"></div>
         </section>
         <section class="card p-5"><b class="block text-ink-900 mb-3"><?= e(t('القمع')) ?></b><div id="acp-funnel" class="space-y-2"></div></section>
