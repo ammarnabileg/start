@@ -25,6 +25,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', t('هذا الشهر انتهى، ولا يمكن تعديل أهدافه.'));
         redirect(url('goals', ['m' => $m]));
     }
+    if (($_POST['action'] ?? '') === 'copy') { // أهداف هذا الشهر إلى التالي: ما حُدد هناك من قبل يبقى كما هو
+        $to = date('Y-m', strtotime($m . '-01 +1 month')); $src = array_intersect_key(rp_goals($wid, $m), $metrics);
+        if ($to > $maxMonth || !$src) { flash('error', t('لا توجد أهداف لنسخها.')); redirect(url('goals', ['m' => $m])); }
+        $n = 0; $q = db()->prepare('INSERT IGNORE INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, ?, NOW())'); foreach ($src as $k => $g) { $q->execute([$wid, $to, $k, $g['target']]); $n += $q->rowCount(); }
+        if ($n) log_activity('goals.copy', $m . ' → ' . $to);
+        flash($n ? 'success' : 'info', $n ? t('نُسخت الأهداف إلى الشهر التالي: %s', $n) : t('أهداف الشهر التالي محددة من قبل، ولم يتغيّر شيء.')); redirect(url('goals', ['m' => $to]));
+    }
     // نتحقق من كل الخانات أولًا: قيمة خاطئة كانت تحذف الهدف بصمت
     $in = (array)($_POST['target'] ?? []); $new = []; $bad = [];
     foreach ($metrics as $k => $mt) {
@@ -65,9 +72,9 @@ $goals = array_intersect_key(rp_goals($wid, $month), $metrics); // مقياس غ
 $hasApi = (bool)rp_clients($wid);
 $act = null;
 $fxd = getenv('UI_FIXTURES'); $fx = $fxd && is_file($fxd . '/goals.json') ? json_decode((string)file_get_contents($fxd . '/goals.json'), true) : null;
-if ($fx && $month === $thisMonth) { $hasApi = true; $act = ['values' => $fx['values'], 'errors' => []]; }
-elseif ($hasApi && $month <= $thisMonth && $goals) {
-    $act = rp_month_actuals($wid, $month);
+if ($fx && $month === $thisMonth) { $hasApi = true; $act = ['values' => $fx['values'] + rp_month_crm($wid, $month), 'errors' => []]; }
+elseif ($month <= $thisMonth && $goals) {
+    $act = rp_month_actuals($wid, $month, array_keys($goals));
 }
 // شهر سابق تعذّر جلب أرقامه الآن: نستعمل النتيجة المحفوظة
 foreach ($goals as $k => $g) if (($act['values'][$k] ?? null) === null && $g['achieved'] !== null && $month < $thisMonth) $act['values'][$k] = (float)$g['achieved'];
@@ -87,9 +94,9 @@ foreach (array_slice($hMonths, 0, 6) as $hm) {
     $g = array_intersect_key(rp_goals($wid, $hm), $metrics);
     $missing = array_filter($g, function ($r) { return $r['achieved'] === null; });
     $settled = strtotime($now->format('Y-m-d')) >= strtotime($hm . '-01 +1 month') + 3 * 86400;
-    if ($missing && $hasApi && $settled && $fetches < 2) { // شهران كحد أقصى في الفتحة الواحدة حتى لا تتأخر الصفحة
+    if ($missing && $settled && $fetches < 2) { // شهران كحد أقصى في الفتحة الواحدة حتى لا تتأخر الصفحة
         $fetches++;
-        $a = $hm === $month && $act && empty($act['errors']) ? $act : rp_month_actuals($wid, $hm);
+        $a = $hm === $month && $act && empty($act['errors']) ? $act : rp_month_actuals($wid, $hm, array_keys($missing));
         foreach ($missing as $k => $r) if (($v = $a['values'][$k] ?? null) !== null) { $upd->execute([$v, $wid, $hm, $k]); $g[$k]['achieved'] = $v; }
     }
     if ($g) $history[$hm] = ['g' => $g, 'settled' => $settled];
@@ -206,7 +213,7 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
             <p class="text-xs text-ink-500"><?= e(t('اترك الخانة فارغة إن لم ترد هدفًا لهذا المقياس.')) ?></p>
             <button class="btn-primary"><?= e(t('حفظ الأهداف')) ?></button>
           </form>
-          <?php if ($goals): ?></details><?php endif; ?>
+          <?php if ($goals): ?></details><?php if ($nextM <= $maxMonth): ?><form method="post" class="mt-2" data-fx-reload><?= csrf_field() ?><input type="hidden" name="action" value="copy"><input type="hidden" name="month" value="<?= e($month) ?>"><button class="btn-ghost"><?= ui_icon('copy', 'w-4 h-4') ?> <?= e(t('انسخ الأهداف إلى %s', $mLabel($nextM))) ?></button></form><?php endif; ?><?php endif; ?>
           <script>
           (function () {
             var form = document.getElementById('gl-form'), ins = form.querySelectorAll('.gl-in'), dirty = false;

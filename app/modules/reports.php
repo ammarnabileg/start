@@ -593,7 +593,7 @@ function rp_goal_metrics(): array
         'followers' => ['label' => t('متابعين جداد'), 'lower' => false],
         'posts' => ['label' => t('منشورات اتنشرت'), 'lower' => false],
         'response' => ['label' => t('وقت الرد المعتاد (بالدقائق)'), 'lower' => true],
-    ];
+    ] + (module_enabled('crm') ? ['won' => ['label' => t('صفقات رابحة'), 'lower' => false], 'leads_new' => ['label' => t('عملاء جدد'), 'lower' => false]] : []);
 }
 
 function rp_goals(int $wid, string $month): array
@@ -620,7 +620,24 @@ function rp_goal_state(bool $lower, float $target, ?float $val, float $elapsed):
 }
 
 /** الأرقام الفعلية لشهر (Y-m) لحد النهارده */
-function rp_month_actuals(int $wid, string $month): array
+function rp_month_actuals(int $wid, string $month, ?array $only = null): array
+{
+    // مقاييس العملاء من قاعدة البيانات، ولا تنتظر المنصات ولا تتأثر بتعطلها
+    $crm = rp_month_crm($wid, $month); $only = $only === null ? null : array_diff($only, array_keys($crm));
+    if ($only === [] || !rp_clients($wid)) return ['values' => ['impressions' => null, 'engagement' => null, 'followers' => null, 'posts' => null, 'response' => null] + $crm, 'errors' => []];
+    $r = rp_month_social($wid, $month); $r['values'] += $crm;
+    if ($month === (new DateTime('now', new DateTimeZone(rp_tz($wid))))->format('Y-m')) mi_cache_put('goal.' . $wid . '.' . $month, $r['values']); // تقرؤها الرئيسية بلا طلب إلى المنصات
+    return $r;
+}
+/** صفقات رابحة وعملاء جدد (بلا المستورد من ملف) في شهر بتوقيت الشركة. شهر لم يبدأ = بلا رقم */
+function rp_month_crm(int $wid, string $month): array
+{
+    if (!module_enabled('crm')) return [];
+    $db = new DateTimeZone(date_default_timezone_get()); $a = new DateTime($month . '-01 00:00:00', new DateTimeZone(rp_tz($wid))); if ($a->getTimestamp() > time()) return ['won' => null, 'leads_new' => null];
+    $f = (clone $a)->setTimezone($db)->format('Y-m-d H:i:s'); $t = (clone $a)->modify('+1 month')->setTimezone($db)->format('Y-m-d H:i:s');
+    try { $q = db()->prepare("SELECT SUM(stage = 'won' AND won_at >= ? AND won_at < ?), SUM(created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import') FROM crm_leads WHERE workspace_id = ?"); $q->execute([$f, $t, $f, $t, $wid]); $r = $q->fetch(PDO::FETCH_NUM); return ['won' => (float)$r[0], 'leads_new' => (float)$r[1]]; } catch (Throwable $e) { return ['won' => null, 'leads_new' => null]; }
+}
+function rp_month_social(int $wid, string $month): array
 {
     $tz = rp_tz($wid);
     $from = $month . '-01';

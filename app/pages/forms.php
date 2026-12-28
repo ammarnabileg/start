@@ -107,6 +107,7 @@ if ($cur) {
 render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp, $st4, $counts, $mgr, $wid, $names, $me) {
     $IC = function ($n) { return ui_icon($n, 'w-4 h-4'); };
     $TYPES = ['name' => t('الاسم'), 'phone' => t('رقم الجوال'), 'slot' => t('موعد'), 'text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('قيمة رقمية'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'file' => t('رفع ملف')];
+    if ($cur) echo '<i hidden data-last="' . e((string)($cur['title'] ?? '') ?: t('نموذج')) . '" data-last-u="' . e(url('forms', ['id' => (string)$cur['id']])) . '" data-last-g="form"></i>';
     if (!$cur): ?>
   <header class="ui-head">
     <div><p><?= e(t('أنشئ نماذج بأي أسئلة، وشارك رابطها، واستقبل الردود هنا وفي سجل العملاء.')) ?></p></div>

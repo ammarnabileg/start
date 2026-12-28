@@ -141,6 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $plan = $pid ? cpl_plan($pid) : null;
 render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_plan', function () use ($plan, $wid) {
+    if ($plan) echo '<i hidden data-last="' . e((string)$plan['name']) . '" data-last-u="' . e(url('content_plan', ['plan' => (int)$plan['id']])) . '" data-last-g="plan"></i>';
     $T = [
         'stVisual' => t('تحليل الصور المرجعية…'), 'stOutline' => t('تخطيط المواضيع…'), 'stPosts' => t('كتابة المنشورات: %s من %s'), 'stHuman' => t('مراجعة الأسلوب: %s من %s'), 'human' => t('مكتوب بالـ Humanizer'), 'stReview' => t('جاهزة للمراجعة'), 'stPaused' => t('توقف التوليد بعد أكثر من محاولة فاشلة.'),
         'stTopics' => t('راجع الأفكار (%s) واحذف ما لا تريده، ثم ولّد النصوص'), 'genPosts' => t('ولّد النصوص للأفكار المعتمدة (%s)'), 'topicsHint' => t('هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).'), 'rejectTopic' => t('رفض الفكرة'),

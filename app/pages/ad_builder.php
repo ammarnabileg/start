@@ -420,6 +420,7 @@ $abLink = $build && $targets ? ab_relink($wid, $build, $targets) : '';
 if ($build && $abLink === '' && $z && !$apiError) { try { if (!in_array((string)$build['data']['connId'], array_map(function ($c) { return (string)($c['_id'] ?? ''); }, ads_connections($z)), true)) $abLink = 'lost'; } catch (Throwable $ex) {} }
 render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiError, $accErrs, $targets, $build, $list, $abLink) {
     if (!$z) { no_api_box(); return; }
+    if (!empty($build['id'])) echo '<i hidden data-last="' . e((string)($build['name'] ?? '') ?: t('حملة بلا اسم')) . '" data-last-u="' . e(url('ad_builder', ['id' => (int)$build['id']])) . '" data-last-g="camp"></i>';
     if (!$build): ?>
     <div class="space-y-5">
       <?php ab_mode_switch('ad_builder'); if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>

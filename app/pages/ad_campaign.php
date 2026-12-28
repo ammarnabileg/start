@@ -161,7 +161,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
     $safe = function ($u) { return is_string($u) && preg_match('~^https?://~i', $u) ? $u : ''; }; // روابط المنصة لا تُستعمل إلا إن كانت http(s)
     $issue = function ($x) { if (is_string($x) && ($j = json_decode($x, true)) && is_array($j)) $x = $j; if (is_string($x)) return $x; if (!is_array($x)) return ''; foreach (['error_summary', 'error_message', 'message', 'summary', 'reason'] as $k) if (!empty($x[$k]) && is_string($x[$k])) return $x[$k]; $v = array_filter($x, 'is_string'); return $v ? implode(' · ', array_slice($v, 0, 4)) : t('رفضت المنصة الإعلان دون ذكر سبب. راجعه في مدير الإعلانات.'); };
     $cname = (string)($camp['campaignName'] ?? $cid); ?>
-    <div class="acp space-y-5">
+    <div class="acp space-y-5"<?php if ($camp): ?> data-last="<?= e($cname) ?>" data-last-u="<?= e(url('ad_campaign', ['id' => $cid, 'pf' => $pf])) ?>" data-last-g="camp"<?php endif; ?>>
       <nav class="flex items-center gap-1.5 text-sm" aria-label="<?= e(t('مسار الصفحة')) ?>">
         <a href="<?= e($back) ?>" class="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-ink-100 text-ink-700 font-medium hover:bg-ink-200 transition"><?= ui_icon(is_rtl() ? 'chevron-right' : 'chevron-left', 'w-4 h-4') ?><?= e(t('الحملات')) ?></a>
       </nav>

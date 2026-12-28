@@ -43,6 +43,11 @@
   if (lay && (!Array.isArray(lay.order) || !Array.isArray(lay.hidden))) lay = null;
   // الافتراضي أخف: الأرقام الأربعة (مكررة مع «اليوم») وتعليقات المنشورات مخفية، وتترجع من «تخصيص»
   lay = lay || { order: [], hidden: ['comments'] };
+  // آخر ما عملت عليه
+  var lb = $('#home-last'), lr = []; try { lr = JSON.parse(store.get('last-open-' + D.ws + '-' + D.uid) || '[]') || []; } catch (e) {}
+  if (lb && lr.length) { lr.forEach(function (x) { if (!/^index\.php\?/.test(x.u)) return; var a = document.createElement('a'), s = document.createElement('span'), g = document.createElement('small'); a.href = x.u; s.textContent = x.l; s.dir = 'auto'; g.textContent = D.kinds[x.g] || ''; a.append(s, g); lb.appendChild(a); }); lb.hidden = false; } else if (lb) lb.remove();
+  // من عمله في قسم واحد يبدأ به: العملاء، أو التقويم، أو الحملات. التخصيص المحفوظ يلغي ذلك
+  if (!lay && D.lead) { var tdo = $('#home-todo'), fw = $('main [data-w="' + D.lead + '"]'); if (fw && grid && grid.contains(fw)) { grid.prepend(fw); fw = grid; } if (tdo && fw) tdo.after(fw); }
   function applyLayout() {
     if (grid && lay.order.length) lay.order.forEach(function (id) { var w = grid.querySelector(':scope > [data-w="' + id + '"]'); if (w) grid.appendChild(w); });
     $$('main [data-w]').forEach(function (w) { w.classList.toggle('dash-off', lay.hidden.indexOf(w.dataset.w) > -1); });
@@ -100,6 +105,7 @@
           w.appendChild(mv); } else if (!on && mv) mv.remove(); }
     });
   }
+  document.addEventListener('click', function (e) { var q = $('.dqa[open]'); if (q && !q.contains(e.target)) q.open = false; });
   // السحب والإفلات جوه الشبكة
   if (grid) {
     var drag = null;

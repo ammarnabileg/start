@@ -18,7 +18,7 @@ $try = function (callable $fn) {
 
 // تخصيص الرئيسية: محفوظ لكل مستخدم في كل شركة، فيظهر نفسه على كل أجهزته
 $layK = 'dash_lay_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0);
-$layIds = ['todo', 'aiteam', 'journey', 'myday', 'brief', 'kpis', 'inbox', 'ads', 'upcoming', 'comments', 'accounts', 'activity'];
+$layIds = ['pulse', 'tenders', 'last', 'todo', 'aiteam', 'journey', 'myday', 'brief', 'kpis', 'inbox', 'ads', 'upcoming', 'comments', 'accounts', 'activity'];
 if (($_GET['ajax'] ?? '') === 'layout' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf(); header('Content-Type: application/json; charset=utf-8');
     $in = json_decode((string)($_POST['lay'] ?? ''), true); $cl = function ($v) use ($layIds) { return array_values(array_unique(array_intersect(array_filter((array)$v, 'is_string'), $layIds))); };
@@ -53,6 +53,7 @@ if (($_GET['ajax'] ?? '') === 'ads') {
     $camps = $wk['campaigns'] ?? []; if (!$fx) ads_names_put($camps);
     $sum = function (array $list, string $k) { $o = []; foreach ($list as $c) { $cur = (string)($c['currency'] ?? ''); $o[$cur] = ($o[$cur] ?? 0) + (float)($c['metrics'][$k] ?? 0); } return array_filter($o); };
     $todaySpend = $sum($td['campaigns'] ?? [], 'spend'); $weekSpend = $sum($camps, 'spend');
+    if (!$fx) home_spend_snap($weekSpend, (int)array_sum(array_map(function ($c) { return ads_results($c['metrics'] ?? []); }, $camps)));
     $active = count(array_filter($camps, function ($c) { return ($c['status'] ?? '') === 'active'; }));
     $res = 0; foreach ($camps as $c) $res += ads_results($c['metrics'] ?? []);
     // محتاجة انتباهك (نفس قواعد صفحة الحملات)
@@ -312,7 +313,9 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900 mt-1"><?= e(t('%s، %s', $greet, $firstName)) ?></h1>
       </div>
       <div class="flex flex-wrap gap-2">
-        <?php if (can('posts.create')): ?><a href="<?= e(url('compose')) ?>" class="btn-primary"><?= e(t('+ منشور جديد')) ?></a><?php endif; ?>
+        <?php $qa = array_filter([[t('منشور'), 'pencil', $go('compose')], [t('عميل'), 'user', ($u0 = $go('prospects')) !== '' ? $u0 . '#add' : ''], [t('حملة إعلانية'), 'target', can('ads.spend') ? $go('ad_builder', ['new' => 1]) : ''], [t('نموذج'), 'file', $go('forms')]], function ($x) { return $x[2] !== ''; });
+        if (count($qa) === 1): $q1 = reset($qa); ?><a href="<?= e($q1[2]) ?>" class="btn-primary">+ <?= e($q1[0]) ?></a>
+        <?php elseif ($qa): ?><details class="dqa"><summary class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إضافة')) ?></summary><div><?php foreach ($qa as [$ql, $qi, $qu]): ?><a href="<?= e($qu) ?>"><?= ui_icon($qi, 'w-4 h-4') ?><?= e($ql) ?></a><?php endforeach; ?></div></details><?php endif; ?>
         <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" id="dash-refresh" class="tb px-3 gap-1.5 text-sm" title="<?= e($ageM ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', $ageM) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
         <?php if ($z && $ageM): ?><span class="self-center text-[11px] text-ink-500"><?= e(t('محدّثة منذ %s د', $ageM)) ?></span><?php endif; ?>
         <button type="button" id="dash-edit" class="tb px-3 gap-1.5 text-sm" title="<?= e(t('تخصيص الرئيسية')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="hidden sm:inline"><?= e(t('تخصيص')) ?></span></button>
@@ -415,6 +418,8 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       <?php endforeach; ?>
     </div>
     <?php endif; ?>
+
+    <?= home_pulse_html($go) ?>
 
     <?php if (module_enabled('crm') && can('crm.view') && function_exists('crm_my_day')): $md = crm_my_day((int)(current_user()['id'] ?? 0), can('crm.manage')); if ($md['due'] || $md['new'] || $md['meet']): ?>
     <div class="card p-5 mb-6" data-w="myday">
@@ -550,6 +555,9 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       </div>
       <?php endif; ?>
 
+      <?= $go('tenders') !== '' ? home_tenders_html() : '' ?>
+      <div class="card" data-w="last" id="home-last" hidden><div class="px-5 py-4"><b class="text-ink-900"><?= e(t('آخر ما عملت عليه')) ?></b></div></div>
+
       <!-- نشاط الفريق -->
       <div class="card" data-w="activity">
         <div class="px-5 py-4 flex items-center justify-between"><b class="text-ink-900"><?= e(t('نشاط الفريق')) ?></b><?php if (can('team.manage')): ?><a class="link text-sm" href="<?= e(url('team')) ?>#sec"><?= e(t('سجل تغييرات الفريق')) ?></a><?php endif; ?></div>
@@ -631,11 +639,11 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       })();
       </script>
     <?php endif; ?>
-    <script>window.DSX = <?= json_encode(['ws' => (int)ws('id'), 'lay' => $lay, 'cm' => $wantCm, 'layUrl' => url('dashboard', ['ajax' => 'layout']), 'csrf' => csrf_token(), 'hidN' => t('أقسام مخفية: %s'), 'show' => t('إظهارها'), 'saveErr' => t('تعذر حفظ التخصيص. تحقق من الاتصال ثم حاول.'), 'tzOff' => (new DateTime('now', $tz))->getOffset(),
+    <script>window.DSX = <?= json_encode(['uid' => (int)(current_user()['id'] ?? 0), 'lead' => can('crm.view') && !can('ads.view') && !can('posts.view') ? 'myday' : (can('ads.view') && !can('crm.view') && !can('posts.view') ? 'ads' : (can('posts.view') && !can('crm.view') && !can('ads.view') ? 'brief' : '')), 'ws' => (int)ws('id'), 'lay' => $lay, 'cm' => $wantCm, 'layUrl' => url('dashboard', ['ajax' => 'layout']), 'csrf' => csrf_token(), 'hidN' => t('أقسام مخفية: %s'), 'show' => t('إظهارها'), 'saveErr' => t('تعذر حفظ التخصيص. تحقق من الاتصال ثم حاول.'), 'tzOff' => (new DateTime('now', $tz))->getOffset(),
       'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'ar' => lang() === 'ar', 'up' => t('تحريك لأعلى'), 'down' => t('تحريك لأسفل'), 'now' => t('دلوقتي'), 'chars' => t('حرف'),
       'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم. رتّب البطاقات السفلية بالسحب أو بأزرار الأسهم.'),
-      'todoUrl' => url('dashboard', ['ajax' => 'todo']), 'hid' => t('أُخفي البند.'), 'tmr' => t('سيعود غدًا.'), 'undo' => t('تراجع'),
-      'names' => ['todo' => t('ما يحتاجك الآن'), 'aiteam' => t('فريق الوكلاء'), 'journey' => t('رحلة شركتك'), 'myday' => t('شغلك النهارده في العملاء'), 'ads' => t('الإعلانات'), 'brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
+      'kinds' => ['lead' => t('عميل'), 'camp' => t('حملة'), 'tender' => t('منافسة'), 'form' => t('نموذج'), 'plan' => t('خطة محتوى')], 'todoUrl' => url('dashboard', ['ajax' => 'todo']), 'hid' => t('أُخفي البند.'), 'tmr' => t('سيعود غدًا.'), 'undo' => t('تراجع'),
+      'names' => ['pulse' => t('أسبوعك وأهدافك'), 'tenders' => t('منافسات تناسبك'), 'last' => t('آخر ما عملت عليه'), 'todo' => t('ما يحتاجك الآن'), 'aiteam' => t('فريق الوكلاء'), 'journey' => t('رحلة شركتك'), 'myday' => t('شغلك النهارده في العملاء'), 'ads' => t('الإعلانات'), 'brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/dashboard.js?v=<?= asset_v('assets/dashboard.js') ?>"></script>
     <?php
 }, ['hideTitle' => true, 'full' => true]);
