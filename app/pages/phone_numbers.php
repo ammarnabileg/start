@@ -194,7 +194,7 @@ render(t('أرقام التليفون'), 'phone_numbers', function () use ($z, $
     <div class="ui-head"><div><p><?= e(t('الأرقام اللي الشركة بتستخدمها في المكالمات والـ SMS وواتساب.')) ?></p></div><div class="flex flex-wrap gap-2">
       <a class="btn-ghost" href="<?= e(url('calls')) ?>"><?= e(t('المكالمات')) ?></a>
       <a class="btn-ghost" href="<?= e(url('sms')) ?>"><?= e(t('رسايل SMS')) ?></a>
-      <?php if (!$showBuy && $owner): ?><a class="btn-primary" href="<?= e(url('phone_numbers', ['buy' => 1])) ?>"><?= e(t('+ اشتري رقم')) ?></a><?php endif; ?>
+      <?php if (!$showBuy && $owner && $numbers): ?><a class="btn-primary" href="<?= e(url('phone_numbers', ['buy' => 1])) ?>"><?= e(t('+ اشتري رقم')) ?></a><?php endif; ?>
     </div></div>
 
     <?php if ($numbers): ?>

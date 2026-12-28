@@ -261,6 +261,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
     <?php if (!$templates): ?>
       <?php wa_state_box('file', $status !== '' ? t('لا توجد قوالب بهذه الحالة') : t('لا توجد قوالب بعد'), $status !== '' ? t('اختر حالة أخرى من الأعلى.') : t('أنشئ أول قالب، وبعد موافقة Meta تستخدمه في رسائلك الجماعية.'), $status !== '' ? '<a class="btn-ghost" href="' . e(url('wa_templates', ['wa' => $acc])) . '">' . e(t('كل القوالب')) . '</a>' : $newBtn); ?>
     <?php endif; ?>
+    <?php if ($sb && $templates): ?><details class="wa-sbx"><summary class="btn-ghost cursor-pointer inline-flex mb-4"><?= e(t('عرض قوالب الرقم التجريبي (%s)', count($templates))) ?></summary><?php endif; ?>
     <?php if ($templates): $langs = array_values(array_unique(array_map(function ($x) { return (string)($x['language'] ?? ''); }, $templates))); $cats = array_values(array_unique(array_map(function ($x) { return strtoupper((string)($x['category'] ?? '')); }, $templates))); ?>
     <div class="flex flex-wrap items-center gap-2 mb-4" id="wa-tf">
       <div class="relative flex-1 min-w-[12rem] max-w-sm"><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="wa-q" class="input !mt-0 !h-10 !py-0 ps-9 text-sm" dir="auto" aria-label="<?= e(t('ابحث في القوالب...')) ?>" placeholder="<?= e(t('ابحث في القوالب...')) ?>"></div>
@@ -275,7 +276,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
         <div class="wa-tcard card p-4 flex flex-col transition hover:shadow-md" data-cat="<?= e(strtoupper((string)($tpl['category'] ?? '')) ?: '-') ?>" data-lang="<?= e($tpl['language'] ?? '') ?>" data-q="<?= e(mb_strtolower(($tpl['name'] ?? '') . ' ' . ($b['text'] ?? ''))) ?>">
           <div class="flex items-start justify-between gap-2 mb-2">
             <div class="min-w-0">
-              <div class="font-mono font-semibold truncate" dir="ltr"><?= e($tpl['name'] ?? '') ?></div>
+              <div class="font-mono font-semibold line-clamp-2 break-all" dir="ltr" title="<?= e($tpl['name'] ?? '') ?>"><?= e($tpl['name'] ?? '') ?></div>
               <div class="text-xs text-ink-500"><?= e(wa_category_label((string)($tpl['category'] ?? ''))) ?> · <span dir="ltr"><?= e($tpl['language'] ?? '') ?></span></div>
             </div>
             <?= wa_template_status_badge((string)($tpl['status'] ?? '')) ?>
@@ -305,16 +306,19 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
         </div>
       <?php endforeach; ?>
     </div>
+    <div class="text-center mt-4"><button type="button" id="wa-more" class="btn-ghost" hidden><?= e(t('عرض المزيد')) ?></button></div>
     <div id="wa-tempty" class="hidden card p-8 text-center text-sm text-ink-500"><?= e(t('لا توجد نتائج. غيّر البحث أو التصفية.')) ?></div>
+    <?php if ($sb && $templates): ?></details><?php endif; ?>
     <script>
     (function () {
       var CP = <?= json_encode([t('نُسخ'), t('تعذّر النسخ')], JSON_UNESCAPED_UNICODE) ?>;
-      var q = document.getElementById('wa-q'), lang = document.getElementById('wa-lang'), cat = '', cards = [].slice.call(document.querySelectorAll('.wa-tcard'));
-      function apply() { var v = q ? q.value.trim().toLowerCase() : '', l = lang ? lang.value : '', n = 0; cards.forEach(function (c) { var hit = (!v || c.dataset.q.indexOf(v) > -1) && (!cat || c.dataset.cat === cat) && (!l || c.dataset.lang === l); c.style.display = hit ? '' : 'none'; if (hit) n++; }); var tn = document.getElementById('wa-tn'); if (tn) tn.textContent = n + ' / ' + cards.length; var em = document.getElementById('wa-tempty'); if (em) em.classList.toggle('hidden', n > 0 || !cards.length); }
+      var q = document.getElementById('wa-q'), lang = document.getElementById('wa-lang'), lim = 12, cat = '', cards = [].slice.call(document.querySelectorAll('.wa-tcard'));
+      function apply() { var v = q ? q.value.trim().toLowerCase() : '', l = lang ? lang.value : '', n = 0; var mb = document.getElementById('wa-more'); cards.forEach(function (c) { var hit = (!v || c.dataset.q.indexOf(v) > -1) && (!cat || c.dataset.cat === cat) && (!l || c.dataset.lang === l); if (hit) n++; c.style.display = hit && n <= lim ? '' : 'none'; }); if (mb) mb.hidden = n <= lim; var tn = document.getElementById('wa-tn'); if (tn) tn.textContent = n + ' / ' + cards.length; var em = document.getElementById('wa-tempty'); if (em) em.classList.toggle('hidden', n > 0 || !cards.length); }
       if (q) q.addEventListener('input', apply); if (lang) lang.addEventListener('change', apply);
       document.querySelectorAll('#wa-tf [data-cat]').forEach(function (b) { b.addEventListener('click', function () { cat = b.dataset.cat; document.querySelectorAll('#wa-tf [data-cat]').forEach(function (x) { var on = x === b; ['on', 'bg-white', 'shadow-sm', 'text-ink-900', 'font-medium'].forEach(function (k) { x.classList.toggle(k, on); }); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); apply(); }); });
       document.addEventListener('click', function (e) { var b = e.target.closest('.wa-copy'); if (!b) return; var t = b.closest('.wa-tcard').querySelector('.wa-body'); if (b.dataset.l) return; b.dataset.l = b.textContent; var done = function (m) { b.textContent = m; setTimeout(function () { b.textContent = b.dataset.l; delete b.dataset.l; }, 1400); }; if (!navigator.clipboard) return done(CP[1]); navigator.clipboard.writeText(t ? t.textContent : '').then(function () { done(CP[0]); }, function () { done(CP[1]); }); });
       document.addEventListener('keydown', function (e) { if (e.key === '/' && q && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); q.focus(); } });
+      var mo = document.getElementById('wa-more'); if (mo) mo.addEventListener('click', function () { lim += 24; apply(); });
       apply();
     })();
     </script>

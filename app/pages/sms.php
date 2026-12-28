@@ -153,7 +153,7 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
     if ($apiError && !$gate) { ph_error_state($apiError); return; }
     if ($apiError) $partial[] = $apiError; // خط الموبايل شغال من غير Zernio
     foreach (array_unique($partial) as $p) { echo '<div class="mb-3" role="alert">'; error_box($p); echo '</div>'; }
-    if (!$numbers && !$gate) { ph_empty_numbers(); return; }
+    if (!$numbers && !$gate) { ph_empty_numbers('sms'); return; }
     $owner = can('phone.spend');
     $approved = count(array_filter($smsNumbers, function ($n) { return !empty($n['smsSendApproved']); }));
     $unread = array_sum(array_map(function ($t) { return (int)$t['unread']; }, $mineThreads));

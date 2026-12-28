@@ -286,7 +286,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       <?php endif; ?>
     </div>
     <?php if (!$numbers && !$calls): // لا رقم ولا سجل: حالة فارغة واحدة بلا تبويبات ?>
-      <?php ph_empty_numbers(); return; ?>
+      <?php ph_empty_numbers('calls'); return; ?>
     <?php endif; ?>
     <nav class="ui-tabs" aria-label="<?= e(t('اتجاه المكالمة')) ?>">
       <?php foreach (['' => t('الكل'), 'inbound' => t('واردة'), 'outbound' => t('صادرة')] as $k => $l): ?>
@@ -301,7 +301,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       </span>
     </nav>
 
-    <?php if (!$numbers): ?><div class="mb-6"><?php ph_empty_numbers(); ?></div><?php endif; ?>
+    <?php if (!$numbers): ?><div class="mb-6"><?php ph_empty_numbers('calls'); ?></div><?php endif; ?>
     <?php if ($numbers && !$voice): ?>
       <p class="text-sm text-amber-700 mb-4"><?= e(t('المكالمات العادية مش مفعلة على أي رقم. صاحب الشركة يقدر يفعلها من "إعدادات الأرقام".')) ?>
         <?php if ($owner): ?><a class="link" href="<?= e(url('calls', ['settings' => 1])) ?>"><?= e(t('افتح الإعدادات')) ?></a><?php endif; ?></p>

@@ -30,7 +30,7 @@
   function decorateCompose() {
     var t = box(); if (!t || t.__ux) return; t.__ux = true; var pid = post();
     var d = pid && store.get(DK + pid); if (d && !t.value) { t.value = d; grow(t); }
-    var meta = document.createElement('div'); meta.className = 'flex items-center gap-3 px-5 -mt-1 pb-2 text-[10px] text-ink-400';
+    var meta = document.createElement('div'); meta.className = 'flex items-center gap-3 px-5 -mt-1 pb-2 text-xs text-ink-400';
     meta.innerHTML = '<span class="cm-dr hidden text-amber-600"></span><span class="cm-len ms-auto tabular-nums"></span>';
     t.closest('form').after(meta);
     function upd() {
@@ -58,7 +58,7 @@
   function markDrafts() {
     postLinks().forEach(function (a) {
       var id = new URL(a.href, location.href).searchParams.get('post') || '', has = !!store.get(DK + id), tag = a.querySelector('.cm-drtag');
-      if (has && !tag) { var row = a.querySelector('.flex.items-center.gap-2.mt-1\\.5'); if (row) { tag = document.createElement('span'); tag.className = 'cm-drtag rounded-md bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-medium'; tag.textContent = U.draft; row.appendChild(tag); } }
+      if (has && !tag) { var row = a.querySelector('.flex.items-center.gap-2.mt-1\\.5'); if (row) { tag = document.createElement('span'); tag.className = 'cm-drtag rounded-md bg-amber-100 text-amber-800 px-1.5 py-0.5 text-xs font-medium'; tag.textContent = U.draft; row.appendChild(tag); } }
       if (!has && tag) tag.remove();
     });
   }
@@ -69,7 +69,7 @@
   function setupList() {
     var lst = $('[data-live="list"]'), listHead = lst && lst.previousElementSibling; if (!listHead || $('#cm-q')) { q = $('#cm-q'); return; }
     var wrap = document.createElement('div'); wrap.className = 'px-3 py-2 border-b border-ink-100 shrink-0';
-    wrap.innerHTML = '<div class="relative"><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="cm-q" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" dir="auto"></div><p id="cm-qhint" class="hidden text-[11px] text-ink-500 mt-1.5"></p>';
+    wrap.innerHTML = '<div class="relative"><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="cm-q" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" dir="auto"></div><p id="cm-qhint" class="hidden text-xs text-ink-500 mt-1.5"></p>';
     listHead.after(wrap); q = $('#cm-q'); q.placeholder = U.searchPosts + ' (/)'; q.setAttribute('aria-label', U.searchPosts); $('#cm-qhint').setAttribute('role', 'status'); q.value = qVal;
     q.addEventListener('input', function () { qVal = q.value; instant(); });
     var hb = document.createElement('button'); hb.type = 'button'; hb.className = 'shrink-0 w-7 h-7 rounded-lg text-xs font-semibold text-ink-500 hover:bg-ink-100'; hb.title = U.keysTitle + ' (?)'; hb.setAttribute('aria-label', U.keysTitle); hb.textContent = '?'; hb.onclick = help;
@@ -116,8 +116,8 @@
     var all = $$('.cm-item[data-mine="0"]'), c = { unanswered: all.filter(function (x) { return x.dataset.answered === '0' && x.dataset.hidden !== '1'; }).length, intent: all.filter(function (x) { return x.dataset.intent === '1'; }).length, bad: all.filter(function (x) { return x.dataset.bad === '1'; }).length };
     $$('[data-cm-filter]').forEach(function (b) {
       var n = c[b.dataset.cmFilter]; if (n == null) return; var s = b.querySelector('.cm-cnt');
-      if (!s) { s = document.createElement('span'); s.className = 'cm-cnt ms-1 rounded-full px-1.5 text-[10px] tabular-nums'; b.appendChild(s); }
-      var tx = String(n); if (s.textContent !== tx) s.textContent = tx; s.className = 'cm-cnt ms-1 rounded-full px-1.5 text-[10px] tabular-nums ' + (n ? (b.dataset.cmFilter === 'bad' ? 'bg-red-100 text-red-700' : b.dataset.cmFilter === 'intent' ? 'bg-lime-100 text-lime-700' : 'bg-brand-100 text-brand-700') : 'bg-ink-100 text-ink-400');
+      if (!s) { s = document.createElement('span'); s.className = 'cm-cnt ms-1 rounded-full px-1.5 text-xs tabular-nums'; b.appendChild(s); }
+      var tx = String(n); if (s.textContent !== tx) s.textContent = tx; s.className = 'cm-cnt ms-1 rounded-full px-1.5 text-xs tabular-nums ' + (n ? (b.dataset.cmFilter === 'bad' ? 'bg-red-100 text-red-700' : b.dataset.cmFilter === 'intent' ? 'bg-lime-100 text-lime-700' : 'bg-brand-100 text-brand-700') : 'bg-ink-100 text-ink-400');
     });
   }
   var ui = -1;
@@ -182,7 +182,7 @@
     if (!th) return;
     if (!finder) {
       var b = document.createElement('div'); b.className = 'absolute top-[4.5rem] end-3 z-20 flex items-center gap-1 rounded-xl border border-ink-200 bg-white shadow-lg p-1';
-      b.innerHTML = '<input class="input !mt-0 !h-8 !py-0 text-xs w-44" dir="auto"><span class="cnt text-[11px] text-ink-500 tabular-nums w-10 text-center"></span><button type="button" data-f="up" aria-label="' + esc(U.prev) + '" class="w-7 h-7 rounded-lg hover:bg-ink-100 text-ink-500">↑</button><button type="button" data-f="dn" aria-label="' + esc(U.nextHit) + '" class="w-7 h-7 rounded-lg hover:bg-ink-100 text-ink-500">↓</button><button type="button" data-f="x" aria-label="' + esc(U.close) + '" class="w-7 h-7 rounded-lg hover:bg-ink-100 text-ink-500">✕</button>';
+      b.innerHTML = '<input class="input !mt-0 !h-8 !py-0 text-xs w-44" dir="auto"><span class="cnt text-xs text-ink-500 tabular-nums w-10 text-center"></span><button type="button" data-f="up" aria-label="' + esc(U.prev) + '" class="w-7 h-7 rounded-lg hover:bg-ink-100 text-ink-500">↑</button><button type="button" data-f="dn" aria-label="' + esc(U.nextHit) + '" class="w-7 h-7 rounded-lg hover:bg-ink-100 text-ink-500">↓</button><button type="button" data-f="x" aria-label="' + esc(U.close) + '" class="w-7 h-7 rounded-lg hover:bg-ink-100 text-ink-500">✕</button>';
       th.parentNode.appendChild(b);
       finder = { box: b, inp: b.querySelector('input'), cnt: b.querySelector('.cnt'), hits: [], i: 0, v: '' }; finder.inp.placeholder = U.findPh; finder.inp.setAttribute('aria-label', U.findPh); finder.cnt.setAttribute('role', 'status');
       finder.inp.addEventListener('input', function () { find(finder.inp.value.trim()); });
@@ -200,7 +200,7 @@
     var d = document.createElement('dialog'); d.className = 'w-[min(440px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40';
     d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm text-ink-900"></b><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100">✕</button></div><div class="p-4 grid gap-1.5 text-sm"></div>';
     d.querySelector('b').textContent = U.keysTitle;
-    U.keys.forEach(function (k) { var r = document.createElement('div'); r.className = 'flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-ink-50'; r.innerHTML = '<span class="text-ink-700"></span><span class="flex gap-1">' + k[0].split(' ').map(function (x) { return '<kbd class="min-w-[1.6rem] text-center rounded-md border border-ink-300 border-b-2 bg-ink-50 px-1.5 py-0.5 text-[11px] font-mono text-ink-700">' + esc(x) + '</kbd>'; }).join('') + '</span>'; r.querySelector('span').textContent = k[1]; d.querySelector('.grid').appendChild(r); });
+    U.keys.forEach(function (k) { var r = document.createElement('div'); r.className = 'flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-ink-50'; r.innerHTML = '<span class="text-ink-700"></span><span class="flex gap-1">' + k[0].split(' ').map(function (x) { return '<kbd class="min-w-[1.6rem] text-center rounded-md border border-ink-300 border-b-2 bg-ink-50 px-1.5 py-0.5 text-xs font-mono text-ink-700">' + esc(x) + '</kbd>'; }).join('') + '</span>'; r.querySelector('span').textContent = k[1]; d.querySelector('.grid').appendChild(r); });
     d.setAttribute('aria-label', U.keysTitle); d.querySelector('.x').setAttribute('aria-label', U.close); d.querySelector('.x').onclick = function () { d.close(); }; d.addEventListener('close', function () { d.remove(); }); document.body.appendChild(d); d.showModal();
   }
   document.addEventListener('keydown', function (e) {

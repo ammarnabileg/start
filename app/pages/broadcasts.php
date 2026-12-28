@@ -322,7 +322,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
     }
 
     wa_account_picker($accounts, $acc, 'broadcasts');
-    if ($isTest) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4">' . e(t('أنت على الرقم التجريبي المشترك. الرسائل منه تجربة فقط، ولا تظهر باسم شركتك.')) . '</div>';
+    if ($isTest) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4">' . e(t('أنت على الرقم التجريبي المشترك. الرسائل منه تجربة فقط، ولا تظهر باسم شركتك.')) . wa_link_btn() . '</div>';
 
     /* ---------- حملة جديدة ---------- */
     if ($showNew) {

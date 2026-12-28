@@ -116,7 +116,8 @@ if ($isPost && strpos($act, 'c_') === 0) {
 }
 
 $pf = preg_replace('/[^a-z]/', '', msg_in($_GET, 'pf'));
-$here = array_filter(['pf' => $pf, 'cursor' => $cursor], 'strlen'); // فتح منشور من صفحة قديمة لا يعيد القائمة لأولها
+$showAll = ($_GET['all'] ?? '') === '1'; // كل المنشورات، ومنها ما لا تعليق عليه
+$here = array_filter(['pf' => $pf, 'cursor' => $cursor, 'all' => $showAll ? '1' : ''], 'strlen'); // فتح منشور من صفحة قديمة لا يعيد القائمة لأولها
 if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('comments')); }
 if ($isPost) {
     $commentId = msg_in($_POST, 'comment_id');
@@ -158,13 +159,15 @@ if ($isPost) {
     redirect($back);
 }
 
+// فتح الصفحة من المتصفح: الهيكل فورًا، ثم تأتي القائمة بطلب ثانٍ (الخدمة تحتاج ثواني)
+if ($z && $postId === '' && $cursor === '' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate') $GLOBALS['cm_shell'] = $shell = true;
 $posts = [];
 $next = null;
 $comments = [];
 $current = null;
 $apiError = null;
 $threadError = null;
-if ($z) {
+if ($z && empty($shell)) {
     try {
         $r = $z->commentedPosts(['limit' => 30, 'cursor' => $cursor ?: null, 'profileId' => zernio_profile(), 'accountId' => $accAllowed !== null && count($accAllowed) === 1 ? $accAllowed[0] : null]);
         $posts = array_values(array_filter((array)($r['data'] ?? []), function ($p) { return !empty($p['id']) && acc_ok((string)($p['accountId'] ?? '')); }));
@@ -205,20 +208,20 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
       <?= $pfc !== '' && !$isReply ? '<div class="shrink-0 self-start">' . avatar_with_platform($from['picture'] ?? null, $nm, $pfc, 'w-9 h-9') . '</div>' : avatar($from['picture'] ?? null, $nm, 'w-8 h-8') ?>
       <div class="flex-1 min-w-0">
         <div class="inline-block max-w-full rounded-2xl rounded-ss-md px-3.5 py-2 shadow-sm <?= $mine ? 'bg-brand-50 border border-brand-200' : 'bg-white border border-ink-200' ?> <?= !empty($c['isHidden']) ? 'opacity-50' : '' ?>">
-          <div class="flex items-center gap-2 text-xs"><b class="text-ink-900"><?= e($nm) ?></b><?php if ($mine): ?><span class="rounded-md bg-brand-600 text-[#fff] px-1.5 text-[10px]"><?= e(t('أنت')) ?></span><?php endif; ?><span class="text-ink-400"><?= e(fmt_date($c['createdTime'] ?? null, 'd/m h:i A')) ?></span></div>
+          <div class="flex items-center gap-2 text-xs"><b class="text-ink-900"><?= e($nm) ?></b><?php if ($mine): ?><span class="rounded-md bg-brand-600 text-[#fff] px-1.5 text-xs"><?= e(t('أنت')) ?></span><?php endif; ?><span class="text-ink-400"><?= e(fmt_date($c['createdTime'] ?? null, 'd/m h:i A')) ?></span></div>
           <p class="text-sm text-ink-800 whitespace-pre-line break-words mt-0.5" dir="auto"><?= ($c['message'] ?? '') !== '' ? e($c['message']) : '<span class="text-ink-500">' . e(t('(تعليق بلا نص، مثل صورة أو ملصق)')) . '</span>' ?></p>
         </div>
         <?php if ($lb || !empty($c['isHidden'])): ?>
           <div class="flex flex-wrap gap-1 mt-1.5 ps-1" title="<?= e($lb['summary'] ?? '') ?>">
-            <?php if (!empty($c['isHidden'])): ?><span class="rounded-md bg-ink-100 text-ink-500 px-1.5 py-0.5 text-[10px]"><?= e(t('مخفي')) ?></span><?php endif; ?>
+            <?php if (!empty($c['isHidden'])): ?><span class="rounded-md bg-ink-100 text-ink-500 px-1.5 py-0.5 text-xs"><?= e(t('مخفي')) ?></span><?php endif; ?>
             <?php if ($lb): ?>
-              <?php if ($lb['intent']): ?><span class="rounded-md bg-lime-100 text-lime-700 px-1.5 py-0.5 text-[10px] font-medium"><?= e(t('نية شراء')) ?></span><?php endif; ?>
-              <span class="rounded-md px-1.5 py-0.5 text-[10px] <?= $lb['category'] === 'spam' ? 'bg-red-100 text-red-700' : ($lb['category'] === 'complaint' ? 'bg-amber-100 text-amber-700' : 'bg-ink-100 text-ink-600') ?>"><?= e($catL[$lb['category']] ?? $lb['category']) ?></span>
-              <?php if (in_array($lb['sentiment'], ['angry', 'upset'], true)): ?><span class="rounded-md bg-amber-100 text-amber-700 px-1.5 py-0.5 text-[10px]"><?= $lb['sentiment'] === 'angry' ? e(t('غاضب')) : e(t('متضايق')) ?></span><?php endif; ?>
+              <?php if ($lb['intent']): ?><span class="rounded-md bg-lime-100 text-lime-700 px-1.5 py-0.5 text-xs font-medium"><?= e(t('نية شراء')) ?></span><?php endif; ?>
+              <span class="rounded-md px-1.5 py-0.5 text-xs <?= $lb['category'] === 'spam' ? 'bg-red-100 text-red-700' : ($lb['category'] === 'complaint' ? 'bg-amber-100 text-amber-700' : 'bg-ink-100 text-ink-600') ?>"><?= e($catL[$lb['category']] ?? $lb['category']) ?></span>
+              <?php if (in_array($lb['sentiment'], ['angry', 'upset'], true)): ?><span class="rounded-md bg-amber-100 text-amber-700 px-1.5 py-0.5 text-xs"><?= $lb['sentiment'] === 'angry' ? e(t('غاضب')) : e(t('متضايق')) ?></span><?php endif; ?>
             <?php endif; ?>
           </div>
         <?php endif; ?>
-        <div class="cm-acts flex flex-wrap items-center gap-3 text-[11px] text-ink-500 mt-1.5 ps-1 transition">
+        <div class="cm-acts flex flex-wrap items-center gap-3 text-xs text-ink-500 mt-1.5 ps-1 transition">
           <?php if (!$isReply && ($c['canReply'] ?? true)): ?><button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold hover:bg-brand-100" data-reply-to="<?= e($c['id']) ?>" data-reply-name="<?= e($from['name'] ?? '') ?>"><?= e(t('رد')) ?></button><?php endif; ?>
           <?php if (!empty($c['canHide']) && empty($c['isHidden'])): ?>
             <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="hide"><input type="hidden" name="comment_id" value="<?= e($c['id']) ?>"><button class="px-1.5 py-1 hover:text-ink-900"><?= e(t('إخفاء')) ?></button></form>
@@ -238,15 +241,17 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
     <?php
 }
 
-render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $here, $cursor) {
+render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $here, $cursor, $showAll) {
+    $shell = !empty($GLOBALS['cm_shell']);
     if (!$z) { no_api_box(); return; }
-    if ($apiError) { echo '<div role="alert" class="mb-3">'; error_box($apiError); echo '</div>'; }
     $retry = '<a class="btn-ghost !py-1.5 !text-xs" href="' . e(url('comments', $here + ['post' => $postId, 'a' => $accId])) . '">' . e(t('إعادة المحاولة')) . '</a>';
     $aiOn = ai_connection() && can('ai.use');
     $labels = ($aiOn && ai_feature_on('classify_btn')) ? ai_labels((int)ws('id')) : [];
     $plats = [];
     foreach ($posts as $pp) { $k = (string)($pp['platform'] ?? ''); if ($k !== '') $plats[$k] = ($plats[$k] ?? 0) + (int)($pp['commentCount'] ?? 0); }
     if ($pf !== '') $posts = array_values(array_filter($posts, function ($pp) use ($pf) { return ($pp['platform'] ?? '') === $pf; }));
+    $withC = count(array_filter($posts, function ($pp) { return (int)($pp['commentCount'] ?? 0) > 0; })); $allN = count($posts); $none = $allN - $withC;
+    if (!$showAll && $withC) $posts = array_values(array_filter($posts, function ($pp) use ($postId) { return (int)($pp['commentCount'] ?? 0) > 0 || (string)$pp['id'] === $postId; }));
     $count = function ($list) use (&$count) { $n = 0; foreach ($list as $c) { $n++; $n += $count($c['replies'] ?? []); } return $n; };
     $totalC = $count($comments);
     $hiddenC = 0; $hw = function ($list) use (&$hw, &$hiddenC) { foreach ($list as $c) { if (!empty($c['isHidden'])) $hiddenC++; $hw($c['replies'] ?? []); } }; $hw($comments); // والردود أيضًا
@@ -269,6 +274,15 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
     $cx = ['pf' => $curPf, 'leads' => $leads, 'crm' => $crmOn, 'del' => can('inbox.manage')];
     ?>
     <div data-live-root data-live-poll="60000"<?= $apiError ? ' data-live-error' : '' ?>>
+    <?php if ($shell): ?>
+      <div class="grid lg:grid-cols-[23rem_1fr] gap-4" id="cm-shell" aria-busy="true"><div class="card p-3 space-y-3"><?php for ($i = 0; $i < 6; $i++): ?><div class="flex gap-3"><span class="fx-sk w-14 h-14 rounded-xl"></span><span class="flex-1 space-y-2 pt-1"><span class="fx-sk block h-3 rounded"></span><span class="fx-sk block h-3 w-1/2 rounded"></span></span></div><?php endfor; ?></div>
+        <div class="card hidden lg:flex items-center justify-center p-8 text-sm text-ink-600" role="status"><?= e(t('نحمّل المنشورات وتعليقاتها...')) ?></div></div>
+      <script>(function () { var r = document.querySelector('[data-live-root]'), T = <?= json_encode([t('تعذّر تحميل المنشورات. تحقق من اتصالك ثم أعد المحاولة.'), t('إعادة المحاولة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+        function go() { fetch(location.href, { credentials: 'same-origin' }).then(function (x) { return x.text(); }).then(function (h) { var n = new DOMParser().parseFromString(h, 'text/html').querySelector('[data-live-root]'); if (!document.getElementById('cm-shell')) return; if (!n || n.querySelector('#cm-shell')) throw 0; document.querySelectorAll('[data-cm-lateerr]').forEach(function (x) { x.remove(); }); r.innerHTML = n.innerHTML; document.dispatchEvent(new CustomEvent('live:swapped')); })
+          .catch(function () { var s = document.getElementById('cm-shell'); if (!s) return; s.innerHTML = '<div class="card p-8 text-center lg:col-span-2" role="alert"><p class="text-sm text-ink-700 mb-3"></p><button type="button" class="btn-ghost"></button></div>'; s.querySelector('p').textContent = T[0]; var b = s.querySelector('button'); b.textContent = T[1]; b.onclick = function () { b.disabled = true; go(); }; }); }
+        go(); })();</script>
+    <?php else: ?>
+    <?php if ($apiError): ?><div role="alert" class="mb-3"><?php error_box($apiError); ?></div><?php endif; ?>
     <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx">
       <!-- المنشورات -->
       <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId ? 'hidden lg:flex' : 'flex' ?>">
@@ -276,11 +290,14 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
           <b class="text-sm text-ink-900"><?= e(t('المنشورات')) ?></b><span class="text-xs text-ink-500"><?= count($posts) . ($next ? '+' : '') ?></span>
           <?php if (count($plats) > 1 || $pf !== ''): ?>
             <div class="ms-auto flex gap-1 overflow-x-auto" style="scrollbar-width:none">
-              <a href="<?= e(url('comments', array_filter(['cursor' => $cursor, 'post' => $postId, 'a' => $accId], 'strlen'))) ?>" class="h-8 px-2.5 rounded-lg text-xs flex items-center whitespace-nowrap <?= $pf === '' ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('الكل')) ?></a>
-              <?php foreach ($plats as $k => $cnt): ?><a href="<?= e(url('comments', array_filter(['pf' => $k, 'cursor' => $cursor, 'post' => $postId, 'a' => $accId], 'strlen'))) ?>" class="h-8 px-2 rounded-lg flex items-center gap-1 text-xs <?= $pf === $k ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>" title="<?= e(platform_label($k)) ?>" aria-label="<?= e(platform_label($k)) ?>"<?= $pf === $k ? ' aria-current="true"' : '' ?>><?= platform_icon($k, 'w-4 h-4') ?><span><?= (int)$cnt ?></span></a><?php endforeach; ?>
+              <a href="<?= e(url('comments', array_filter(['all' => $showAll ? '1' : '', 'cursor' => $cursor, 'post' => $postId, 'a' => $accId], 'strlen'))) ?>" class="h-8 px-2.5 rounded-lg text-xs flex items-center whitespace-nowrap <?= $pf === '' ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('الكل')) ?></a>
+              <?php foreach ($plats as $k => $cnt): ?><a href="<?= e(url('comments', array_filter(['pf' => $k, 'all' => $showAll ? '1' : '', 'cursor' => $cursor, 'post' => $postId, 'a' => $accId], 'strlen'))) ?>" class="h-8 px-2 rounded-lg flex items-center gap-1 text-xs <?= $pf === $k ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>" title="<?= e(platform_label($k)) ?>" aria-label="<?= e(platform_label($k)) ?>"<?= $pf === $k ? ' aria-current="true"' : '' ?>><?= platform_icon($k, 'w-4 h-4') ?><span><?= (int)$cnt ?></span></a><?php endforeach; ?>
             </div>
           <?php endif; ?>
         </div>
+        <?php if ($none && $withC): $fu = function (bool $all) use ($here, $postId, $accId) { $x = $here; unset($x['all']); return url('comments', array_filter($x + ['post' => $postId, 'a' => $accId, 'all' => $all ? '1' : ''], 'strlen')); }; ?>
+        <nav class="flex gap-1 px-3 py-2 border-b border-ink-100 shrink-0" aria-label="<?= e(t('تصفية المنشورات')) ?>"><?php foreach ([[false, t('عليها تعليقات'), $withC], [true, t('الكل'), $allN]] as [$al, $lb0, $n0]): ?><a href="<?= e($fu($al)) ?>"<?= $al === $showAll ? ' aria-current="true"' : '' ?> class="h-8 px-2.5 rounded-lg text-xs flex items-center gap-1 <?= $al === $showAll ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($lb0) ?> <span><?= $n0 ?></span></a><?php endforeach; ?></nav>
+        <?php endif; ?>
         <div data-live="list" class="flex-1 min-h-0 overflow-y-auto">
           <?php if ($cursor !== ''): ?><a href="<?= e(url('comments', array_filter(['pf' => $pf]))) ?>" class="block text-center p-3 text-sm link border-b border-ink-100"><?= e(t('العودة إلى الأحدث')) ?></a><?php endif; ?>
           <?php if (!$posts && !$apiError): ?><div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e($pf !== '' ? t('لا توجد منشورات من هذه المنصة في هذه الصفحة.') : t('لا توجد منشورات عليها تعليقات.')) ?></div></div><?php endif; ?>
@@ -294,7 +311,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               </span>
               <div class="flex-1 min-w-0">
                 <p class="text-sm line-clamp-2 <?= $on ? 'text-ink-900 font-medium' : 'text-ink-800' ?>" dir="auto"><?= ($p['content'] ?? '') !== '' ? e(mb_substr((string)$p['content'], 0, 140)) : '<span class="text-ink-400">' . e(t('(منشور بدون نص)')) . '</span>' ?></p>
-                <div class="flex items-center gap-2 mt-1.5 text-[11px] text-ink-500">
+                <div class="flex items-center gap-2 mt-1.5 text-xs text-ink-500">
                   <span class="inline-flex items-center gap-1 rounded-md bg-ink-100 px-1.5 py-0.5 text-ink-700 font-medium"><?= ui_icon('chat', 'w-3 h-3') ?><?= $cc ?></span>
                   <?php if ($ln): ?><span class="rounded-md bg-lime-100 text-lime-800 px-1.5 py-0.5 font-semibold" title="<?= e(t('عملاء محتملون جاؤوا من هذا المنشور')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= $ln ?></span><?php endif; ?>
                   <span><?= e(fmt_date($p['createdTime'] ?? null, 'd/m/Y')) ?></span>
@@ -302,7 +319,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               </div>
             </a>
           <?php endforeach; ?>
-          <?php if ($next): ?><a href="<?= e(url('comments', array_filter(['cursor' => $next, 'pf' => $pf]))) ?>" class="block text-center p-3 text-sm link"><?= e(t('أقدم')) ?></a><?php endif; ?>
+          <?php if ($next): ?><a href="<?= e(url('comments', array_filter(['cursor' => $next, 'pf' => $pf, 'all' => $showAll ? '1' : ''], 'strlen'))) ?>" class="block text-center p-3 text-sm link"><?= e(t('أقدم')) ?></a><?php endif; ?>
         </div>
       </div>
 
@@ -317,7 +334,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
             <a href="<?= e(url('comments', $here)) ?>" class="lg:hidden p-2 -ms-2 rounded-lg hover:bg-ink-100" aria-label="<?= e(t('رجوع')) ?>"><svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></a>
             <?php if (preg_match('#^https?://#i', (string)($current['picture'] ?? ''))): ?><img src="<?= e($current['picture']) ?>" class="w-10 h-10 rounded-lg object-cover bg-ink-100" referrerpolicy="no-referrer" alt=""><?php endif; ?>
             <div class="min-w-0 flex-1"><p class="text-sm font-medium text-ink-900 line-clamp-1" dir="auto"><?= e(mb_substr((string)($current['content'] ?? ''), 0, 160) ?: (!empty($current['partial']) || !$current ? t('منشور من صفحة أقدم') : t('(منشور بدون نص)'))) ?></p>
-              <p class="text-[11px] text-ink-500"><?= e(platform_label((string)($current['platform'] ?? ''))) ?> · <?= e($partC ? t('يظهر %s من %s تعليق', $totalC, $realC) : t('%s تعليق', $totalC)) ?><?php if ($priceN): ?> · <span class="rounded-md bg-lime-100 text-lime-800 px-1.5 font-semibold" title="<?= e(t('تعليقات بتسأل عن السعر')) ?>"><?= ui_icon('money', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('%s سألوا عن السعر', $priceN)) ?></span><?php endif; ?></p></div>
+              <p class="text-xs text-ink-500"><?= e(platform_label((string)($current['platform'] ?? ''))) ?> · <?= e($partC ? t('يظهر %s من %s تعليق', $totalC, $realC) : t('%s تعليق', $totalC)) ?><?php if ($priceN): ?> · <span class="rounded-md bg-lime-100 text-lime-800 px-1.5 font-semibold" title="<?= e(t('تعليقات بتسأل عن السعر')) ?>"><?= ui_icon('money', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('%s سألوا عن السعر', $priceN)) ?></span><?php endif; ?></p></div>
             <div class="flex items-center gap-1">
               <?php foreach (['rep' => ['chat', t('ردود المنشور')], 'fans' => ['star', t('الأكثر تفاعلًا')], 'give' => ['trophy', t('سحب على هدية')]] + ($canSpam ? ['spam' => ['ban', t('إخفاء تلقائي')]] : []) as $tk => [$ti, $tl]): ?>
                 <button type="button" popovertarget="cmp-<?= $tk ?>" class="tb w-9 !h-9 justify-center <?= $tk === 'spam' && !empty($spam['on']) ? '!text-lime-700 !border-lime-300' : '' ?>" title="<?= e($tl) ?>" aria-label="<?= e($tl) ?>"><?= ui_icon($ti, 'w-4 h-4') ?></button>
@@ -329,21 +346,21 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
           <script type="application/json" id="cmt-json"><?= json_encode(['preps' => $preps, 'pool' => array_values($pool), 'post' => $postId, 'a' => $accId, 'part' => $partC, 'loaded' => $totalC], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
           <div id="cmp-rep" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('chat', 'w-4 h-4') ?></span><?= e(t('ردود المنشور')) ?></div>
-            <p class="text-[11px] text-ink-500"><?= e(t('ردود جاهزة لهذا المنشور فقط (السعر، العنوان، طريقة الطلب). اضغط على الرد ليوضع في خانة الكتابة.')) ?></p>
+            <p class="text-xs text-ink-500"><?= e(t('ردود جاهزة لهذا المنشور فقط (السعر، العنوان، طريقة الطلب). اضغط على الرد ليوضع في خانة الكتابة.')) ?></p>
                 <div id="cm-preps" class="flex flex-wrap gap-1.5"></div>
                 <div class="flex gap-1.5"><input id="cm-prep-in" maxlength="1000" aria-label="<?= e(t('رد جديد لهذا المنشور…')) ?>" class="input !mt-0 !py-1.5 text-sm flex-1" placeholder="<?= e(t('رد جديد لهذا المنشور…')) ?>" dir="auto"><button type="button" id="cm-prep-add" class="btn-ghost !py-1.5 !text-xs">+ <?= e(t('إضافة')) ?></button></div></div>
           <div id="cmp-fans" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('star', 'w-4 h-4') ?></span><?= e(t('الأكثر تفاعلًا')) ?></div>
-            <p class="text-[11px] text-ink-500"><?= e(t('من آخر 8 منشورات عليها تعليقات: مين علّق أكتر، على كام منشور، وسأل عن السعر كام مرة.')) ?></p>
+            <p class="text-xs text-ink-500"><?= e(t('من آخر 8 منشورات عليها تعليقات: مين علّق أكتر، على كام منشور، وسأل عن السعر كام مرة.')) ?></p>
                 <button type="button" id="cm-fans-go" class="btn-ghost !py-1.5 !text-xs"><?= e(t('اعرض القائمة')) ?></button><div id="cm-fans" class="divide-y divide-ink-100"></div></div>
           <div id="cmp-give" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('trophy', 'w-4 h-4') ?></span><?= e(t('سحب على هدية')) ?></div>
-            <p class="text-[11px] text-ink-500"><?= e(t('سحب عشوائي عادل بين من علّقوا هنا (لكل شخص فرصة واحدة مهما علّق). يمكنك اشتراط كلمة أو إشارة.')) ?></p>
+            <p class="text-xs text-ink-500"><?= e(t('سحب عشوائي عادل بين من علّقوا هنا (لكل شخص فرصة واحدة مهما علّق). يمكنك اشتراط كلمة أو إشارة.')) ?></p>
                 <div class="flex flex-wrap items-center gap-2 text-xs"><input id="gv-kw" aria-label="<?= e(t('لازم التعليق يكون فيه… (اختياري)')) ?>" class="input !mt-0 !py-1.5 !w-44 text-xs" placeholder="<?= e(t('لازم التعليق يكون فيه… (اختياري)')) ?>" dir="auto"><label class="flex items-center gap-1"><input type="checkbox" id="gv-tag"> <?= e(t('لازم يعمل منشن لحد')) ?></label><label class="flex items-center gap-1"><?= e(t('عدد الفايزين')) ?> <input type="number" id="gv-n" min="1" max="20" value="1" class="input !mt-0 !py-1 !w-16 text-xs"></label><button type="button" id="gv-go" class="btn-primary !py-1.5 !text-xs"><?= ui_icon('trophy', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('اسحب')) ?></button></div>
                 <div id="gv-out" role="status" class="text-sm"></div></div>
           <?php if ($canSpam): ?><div id="cmp-spam" popover class="m-0 w-[min(440px,94vw)] max-h-[70vh] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl text-sm space-y-2">
             <div class="flex items-center gap-2 font-semibold text-ink-900"><span class="w-7 h-7 rounded-lg bg-brand-600 text-[#fff] grid place-items-center"><?= ui_icon('ban', 'w-4 h-4') ?></span><?= e(t('إخفاء تلقائي')) ?></div>
-            <p class="text-[11px] text-ink-500"><?= e(t('كل ساعة نراجع أحدث المنشورات ونخفي التعليقات التي فيها شتائم أو روابط مزعجة. يُخفى التعليق ولا يُحذف، ويمكنك إظهاره من المنصة.')) ?></p>
+            <p class="text-xs text-ink-500"><?= e(t('كل ساعة نراجع أحدث المنشورات ونخفي التعليقات التي فيها شتائم أو روابط مزعجة. يُخفى التعليق ولا يُحذف، ويمكنك إظهاره من المنصة.')) ?></p>
                 <label class="flex items-center gap-2"><input type="checkbox" id="sp-on" <?= !empty($spam['on']) ? 'checked' : '' ?>> <b><?= e(t('تفعيل الإخفاء التلقائي')) ?></b></label>
                 <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="sp-links" <?= !empty($spam['links']) ? 'checked' : '' ?>> <?= e(t('إخفاء التعليقات التي فيها روابط (تيليجرام، واتساب، bit.ly…)')) ?></label>
                 <details class="text-xs text-ink-600"><summary class="cursor-pointer"><?= e(t('الكلمات الأساسية المشمولة دائمًا')) ?></summary><p class="mt-1 leading-relaxed" dir="auto"><?= e(implode('، ', cm_spam_base())) ?></p></details>
@@ -389,14 +406,14 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <?php if ($postId && $current): ?>
           <?php if (preg_match('#^https?://#i', (string)($current['picture'] ?? ''))): ?><img src="<?= e($current['picture']) ?>" class="w-full aspect-video object-cover bg-ink-100" referrerpolicy="no-referrer" alt=""><?php endif; ?>
           <div class="p-4 space-y-4 text-sm">
-            <div class="inline-flex items-center gap-1.5 rounded-full bg-ink-100 px-2.5 py-1 text-[11px] text-ink-600"><?= platform_icon((string)($current['platform'] ?? ''), 'w-3.5 h-3.5') ?><?= e(platform_label((string)($current['platform'] ?? ''))) ?> · <?= e(fmt_date($current['createdTime'] ?? null, 'd/m/Y')) ?></div>
+            <div class="inline-flex items-center gap-1.5 rounded-full bg-ink-100 px-2.5 py-1 text-xs text-ink-600"><?= platform_icon((string)($current['platform'] ?? ''), 'w-3.5 h-3.5') ?><?= e(platform_label((string)($current['platform'] ?? ''))) ?> · <?= e(fmt_date($current['createdTime'] ?? null, 'd/m/Y')) ?></div>
             <p class="text-ink-800 whitespace-pre-line leading-relaxed line-clamp-[10]" dir="auto"><?= e((string)($current['content'] ?? '')) ?></p>
             <div class="grid grid-cols-2 gap-2">
-              <div class="rounded-xl bg-ink-50 border border-ink-200 p-2.5"><div class="text-[10px] text-ink-500"><?= e(t('التعليقات')) ?></div><div class="font-semibold text-ink-900"><?= $realC ?></div></div>
-              <div class="rounded-xl bg-ink-50 border border-ink-200 p-2.5"><div class="text-[10px] text-ink-500"><?= e(t('مخفي')) ?></div><div class="font-semibold text-ink-900"><?= $hiddenC ?></div></div>
+              <div class="rounded-xl bg-ink-50 border border-ink-200 p-2.5"><div class="text-xs text-ink-500"><?= e(t('التعليقات')) ?></div><div class="font-semibold text-ink-900"><?= $realC ?></div></div>
+              <div class="rounded-xl bg-ink-50 border border-ink-200 p-2.5"><div class="text-xs text-ink-500"><?= e(t('مخفي')) ?></div><div class="font-semibold text-ink-900"><?= $hiddenC ?></div></div>
               <?php if ($stats['done']): ?>
-                <div class="rounded-xl bg-lime-50 border border-lime-200 p-2.5"><div class="text-[10px] text-lime-700"><?= e(t('نية شراء')) ?></div><div class="font-semibold text-lime-800"><?= $stats['intent'] ?></div></div>
-                <div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5"><div class="text-[10px] text-amber-700"><?= e(t('شكاوي وسبام')) ?></div><div class="font-semibold text-amber-800"><?= $stats['complaint'] + $stats['spam'] ?></div></div>
+                <div class="rounded-xl bg-lime-50 border border-lime-200 p-2.5"><div class="text-xs text-lime-700"><?= e(t('نية شراء')) ?></div><div class="font-semibold text-lime-800"><?= $stats['intent'] ?></div></div>
+                <div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5"><div class="text-xs text-amber-700"><?= e(t('شكاوي وسبام')) ?></div><div class="font-semibold text-amber-800"><?= $stats['complaint'] + $stats['spam'] ?></div></div>
               <?php endif; ?>
             </div>
             <?php if (!$stats['done'] && $comments && $aiOn): ?><p class="text-xs text-ink-400"><?= e(t('حدّد التعليقات واضغط "تصنيف" لترى نية الشراء والشكاوى.')) ?></p><?php endif; ?>
@@ -412,6 +429,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <?php endif; ?>
       </aside>
     </div>
+    <?php endif; ?>
     </div>
 
     <!-- رد على المحدد -->
@@ -420,7 +438,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <div class="flex items-center px-5 h-14 border-b border-ink-200"><b id="cm-dt" class="flex-1 text-ink-900"><?= e(t('رد على المحدد')) ?> (<span id="cm-dn">0</span>)</b><button type="button" data-cm-close class="p-2 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
         <div class="p-5 space-y-3">
           <textarea name="message" data-saved-replies data-ai="improve,shorten,tone_friendly" rows="4" required maxlength="1900" dir="auto" class="input text-sm" placeholder="<?= e(t('أهلًا {name}، شكرًا لتعليقك! بعتنالك التفاصيل في الخاص.')) ?>"></textarea>
-          <p class="text-[11px] text-ink-500 -mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
+          <p class="text-xs text-ink-500 -mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
           <?php if ($aiOn): ?><label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="vary" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('صياغة مختلفة لكل تعليق')) ?></b><span class="block text-xs text-ink-500"><?= e(t('حتى لا تبدو الردود آلية ولا يعدّها فيسبوك رسائل مزعجة. يستهلك طلبًا لكل تعليق.')) ?></span></span></label><?php endif; ?>
           <div id="cm-prog" class="hidden"><div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-brand-600 to-lime-500 transition-all" style="width:0"></div></div><p class="text-xs text-ink-500 mt-1.5" role="status"></p></div>
         </div>

@@ -126,12 +126,15 @@ if ($z) {
     $wfs = array_values(array_filter($wfs, function ($i) { return acr_acc_ok(acr_item_acc((array)$i)); }));
     $accounts = array_values(array_filter($accounts, function ($a) { return acr_acc_ok((string)($a['_id'] ?? '')); }));
     if ($current && !acr_acc_ok(acr_item_acc($current))) { $current = null; $logs = []; }
+    // بلا اختيار: يُفتح أول رد في القائمة على الشاشات الواسعة بدل عمود فارغ
+    if ($editId === '' && !$isNew && $list && !empty($list[0]['local'])) { $GLOBALS['au_auto'] = true; $current = $list[0]; $editId = (string)$current['id']; $logs = $current['recentLogs'] ?? []; }
     $missing = $editId !== '' && !$current;
     $logs = array_map(function ($l) { $l = (array)$l; return isset($l['st']) ? ['st' => (string)$l['st'], 'who' => (string)($l['who'] ?? ''), 'in' => (string)($l['in'] ?? ''), 'out' => (string)($l['out'] ?? ''), 'at' => !empty($l['at']) ? gmdate('c', (int)$l['at']) : null]
         : ['st' => (string)($l['status'] ?? ''), 'who' => (string)($l['commenterName'] ?? $l['commenterUsername'] ?? ''), 'in' => (string)($l['commentText'] ?? ''), 'out' => (string)($l['error'] ?? ''), 'at' => $l['createdAt'] ?? null]; }, (array)$logs);
 }
 
 render(t('الردود التلقائية'), 'automations', function () use ($z, $list, $wfs, $accounts, $current, $logs, $editId, $isNew, $apiErrors, $missing) {
+    $auto = !empty($GLOBALS['au_auto']); // فُتح تلقائيًا: الجوال يبقى على القائمة
     if (!$z) { no_api_box(); return; }
     $rows = array_merge(array_map(function ($i) use ($editId) { return au_row_rule((array)$i, $editId); }, $list), array_map(function ($w) { return au_row_flow((array)$w); }, $wfs));
     $total = count($rows); $st = array_count_values(array_column($rows, 'st')); $on = $st['active'] ?? 0; $draft = $st['draft'] ?? 0; $msg = array_count_values(array_column($rows, 'kind'))['msg'] ?? 0;
@@ -153,15 +156,17 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
     ?>
     <div class="ui-head">
       <div><p><?= e(t('ردّ تلقائيًا على التعليقات والرسائل الخاصة حسب الكلمات التي يكتبها العميل، بنص ثابت أو بالذكاء الاصطناعي.')) ?></p></div>
-      <?= $newBtn ?>
+      <div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" popovertarget="au-how"><?= ui_icon('bulb', 'w-4 h-4') ?><?= e(t('طريقة العمل')) ?></button><?= $newBtn ?></div>
+      <div id="au-how" popover class="m-auto w-[min(440px,94vw)] rounded-2xl border border-ink-200 bg-white p-5 shadow-2xl text-sm text-ink-700 space-y-2"><h2 class="font-semibold text-ink-900"><?= e(t('طريقة العمل')) ?></h2>
+        <p><?= e(t('تختار الحساب والكلمات والرد. وعندما يكتب عميل إحدى الكلمات، يصله الرد خلال دقائق.')) ?></p><p><?= e(t('كل تعليق يُرَدّ عليه مرة واحدة. وفي الرسائل الخاصة لا يتجاوز الرد التلقائي 10 ردود للمحادثة في الساعة.')) ?></p><p><?= e(t('لا يشمل الرد ما كُتب قبل تشغيله.')) ?></p></div>
     </div>
     <?php foreach (array_unique($apiErrors) as $er): ?><div class="mb-4"><?= au_state('alert', t('تعذّر تحميل جزء من الردود التلقائية'), $er, '<a class="btn-ghost" href="' . e(url('automations', $editId !== '' ? ['id' => $editId] : [])) . '">' . e(t('إعادة المحاولة')) . '</a>', true) ?></div><?php endforeach; ?>
     <?php if ($missing && !$apiErrors): ?><div class="mb-4"><?= au_state('search', t('هذا الرد التلقائي غير موجود'), t('ربما حُذف، أو أن حسابه غير متاح لك. اختر ردًا آخر من القائمة.'), '<a class="btn-ghost" href="' . e(url('automations')) . '">' . e(t('كل الردود التلقائية')) . '</a>') ?></div><?php endif; ?>
-    <?php if (!$editing && $rows): ?>
+    <?php if ((!$editing || $auto) && $rows): ?>
       <?= au_kpis([[$total, t('ردود تلقائية')], [$on, t('تعمل الآن')], [(int)array_sum(array_column($rows, 'runs')), t('مرات التشغيل')], [(int)array_sum(array_column($rows, 'fails')), t('رسائل خاصة فشلت')]]) ?>
     <?php endif; ?>
     <?php if ($rows): ?>
-    <div class="<?= $editing ? 'hidden lg:block' : '' ?>">
+    <div class="<?= $editing && !$auto ? 'hidden lg:block' : '' ?>">
       <?= au_kind_tabs($total - $msg, $msg) ?>
       <?= au_toolbar(['all' => [t('الكل'), $total], 'active' => [t('تعمل'), $on], 'paused' => [t('متوقفة'), $total - $on - $draft]] + ($draft ? ['draft' => [t('مسودات'), $draft]] : [])) ?>
     </div>
@@ -169,7 +174,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
 
     <div class="au-grid" id="au">
       <!-- القائمة -->
-      <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $editing ? 'hidden lg:flex' : 'flex' ?>">
+      <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $editing && !$auto ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex items-center gap-2 px-4 h-12 border-b border-ink-200 shrink-0"><h2 class="text-sm font-semibold text-ink-900"><?= e(t('الردود التلقائية')) ?></h2><span class="text-xs text-ink-500 tabular-nums" id="au-vis" dir="ltr" aria-live="polite"></span></div>
         <div class="flex-1 min-h-0 overflow-y-auto" id="au-list">
           <?php if (!$rows && !$apiErrors): ?><div class="p-4"><?= au_state('zap', t('لا توجد ردود تلقائية بعد'), t('أنشئ أول رد تلقائي: كلمة مثل "بكم" في تعليق = رد تلقائي في الرسائل الخاصة.'), $isNew ? '' : $newBtn) ?></div><?php endif; ?>
@@ -179,7 +184,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       </div>
 
       <!-- المحرر -->
-      <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $editing ? 'flex' : 'hidden lg:flex' ?>">
+      <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $editing && !$auto ? 'flex' : 'hidden lg:flex' ?>">
         <?php if (!$editing): ?>
           <div class="flex-1 flex flex-col items-center justify-center p-6"><?= au_state('zap', t('اختر ردًا تلقائيًا لتعديله، أو أنشئ ردًا جديدًا'), t('عندما يكتب شخص كلمة معيّنة في تعليق أو رسالة، يصله رد تلقائي. الرسالة الخاصة لصاحب التعليق متاحة على إنستجرام وفيسبوك فقط.'), $newBtn) ?></div>
         <?php else: ?>
@@ -282,7 +287,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       </div>
 
       <!-- التجربة والمعاينة والأرقام -->
-      <aside class="card au-side flex flex-col min-h-0 overflow-y-auto" aria-label="<?= e($editing ? t('التجربة والمعاينة') : t('طريقة العمل')) ?>">
+      <aside class="card au-side <?= $auto ? 'hidden lg:flex' : 'flex' ?> flex-col min-h-0 overflow-y-auto" aria-label="<?= e($editing ? t('التجربة والمعاينة') : t('طريقة العمل')) ?>">
         <?php if ($editing): ?>
           <div class="p-4 border-b border-ink-100">
             <label class="text-sm font-semibold text-ink-900" for="au-try" <?= $sw(t('جرّب تعليقًا'), t('جرّب رسالة')) ?></label>
