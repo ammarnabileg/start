@@ -23,45 +23,6 @@ $sort = in_array($_GET['sort'] ?? '', $sortKeys, true) ? (string)$_GET['sort'] :
 $mine = !empty($_GET['mine']); $tag = mb_substr(trim(is_string($_GET['tag'] ?? null) ? $_GET['tag'] : ''), 0, 30); // المسندة إليّ، والوسم
 $back = url('ad_builder', array_filter(['mine' => $mine ? 1 : null, 'tag' => $tag, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'pg' => $pg > 1 ? $pg : null, 'q' => $sq, 'sort' => $sort, 'dir' => $asc ? 'asc' : null]));
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_advisor') {
-    header('Content-Type: application/json; charset=utf-8');
-    if (!can('ai.use')) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE));
-    if (!ai_connection()) exit(json_encode(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا من التكاملات.'), 'connect' => url('connectors')], JSON_UNESCAPED_UNICODE));
-    $mode = ($_POST['mode'] ?? '') === 'realloc' ? 'realloc' : 'summary';
-    $rows = array_slice((array)(json_decode((string)($_POST['data'] ?? '[]'), true) ?: []), 0, 40);
-    $lines = [];
-    foreach ($rows as $r) {
-        if (!is_array($r)) continue;
-        $lines[] = implode(' | ', array_map(function ($k) use ($r) { return $k . '=' . mb_substr(is_scalar($r[$k] ?? '') ? (string)($r[$k] ?? '') : '', 0, 80); }, ['id', 'name', 'status', 'currency', 'budget', 'budget_type', 'spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results', 'prev_spend', 'prev_results', 'can_edit_budget']));
-    }
-    $period = mb_substr((string)($_POST['period'] ?? ''), 0, 40);
-    $tl = []; foreach (array_slice(is_array($_POST['totals'] ?? null) ? $_POST['totals'] : [], 0, 12) as $x) if (is_string($x)) $tl[] = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $x)), 0, 200);
-    if ($tl) array_unshift($lines, "إجماليات كل الحملات (استخدمها للمجموع، فالصفوف أدناه قد لا تشمل كل الحملات):\n" . implode("\n", $tl) . "\nالحملات الأعلى إنفاقًا:");
-    if ($mode === 'summary') {
-        $sys = 'أنت مستشار إعلانات ممولة يكتب ملخصًا لصاحب شركة غير متخصص. استخدم الأرقام المعطاة فقط ولا تخترع أرقامًا. اكتب بالعربية الفصحى المبسطة، بهذا الترتيب وباختصار شديد: '
-            . '1) سطر واحد: كم صرف وكم نتيجة جاء بها في الفترة، ومقارنة بالفترة السابقة إن وُجدت. 2) أفضل حملة ولماذا (بالأرقام). 3) أسوأ حملة ولماذا. 4) قرار واحد مقترح هذا الأسبوع. '
-            . 'لا تجمع مبالغ بعملات مختلفة معًا. إذا كانت البيانات قليلة جدًا للحكم فقل ذلك.';
-        $max = 600;
-    } else {
-        $sys = 'أنت خبير توزيع ميزانيات إعلانات. اقترح نقل ميزانية يومية من الحملات الأضعف إلى الأقوى، اعتمادًا على تكلفة النتيجة ونسبة الضغط. قواعد صارمة: '
-            . 'انقل فقط بين حملتين بنفس العملة، وفقط الحملات التي can_edit_budget=1 والحالة active أو paused للمستقبِل. لا تنقل أكثر من 30% من ميزانية الحملة المصدر. '
-            . 'لا تقترح نقلًا إذا كانت البيانات غير كافية (أقل من 1000 ظهور). المبالغ بنفس وحدة budget. '
-            . 'أعد JSON فقط بدون شرح: {"moves":[{"from":"id","to":"id","amount":رقم,"why":"سطر بالعربية بالأرقام"}],"note":"سطر بالعربية"}. إذا لم يكن هناك نقل منطقي أعد moves فارغة واشرح السبب في note.';
-        $max = 700;
-    }
-    try {
-        $r = ai_chat([['role' => 'system', 'content' => $sys . ai_country_note() . (lang() === 'en' ? ' Write every sentence of your answer in English, including the JSON text values.' : '')], ['role' => 'user', 'content' => "الفترة: $period\n" . implode("\n", $lines)]], $max, 'ads_advisor');
-        if ($mode === 'summary') { echo json_encode(['ok' => true, 'text' => $r['text']], JSON_UNESCAPED_UNICODE); exit; }
-        $txt = (string)$r['text']; if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
-        $j = json_decode($txt, true);
-        if (!is_array($j)) throw new RuntimeException(t('الرد مكانش بالشكل المتوقع، جرّب تاني.'));
-        echo json_encode(['ok' => true, 'moves' => array_values(array_filter((array)($j['moves'] ?? []), 'is_array')), 'note' => (string)($j['note'] ?? '')], JSON_UNESCAPED_UNICODE);
-    } catch (Throwable $ex) {
-        echo json_encode(['ok' => false, 'error' => ads_err($ex)], JSON_UNESCAPED_UNICODE);
-    }
-    exit;
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_analyze') {
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use')) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE));
@@ -320,11 +281,6 @@ foreach (count($totals) === 1 ? ['spend', 'clicks', $kindC] : ['clicks', $kindC]
 }
 $grpT = []; foreach ($list as $c) foreach (['accn' => (string)($c['platformAdAccountName'] ?? ''), 'pf' => (string)($c['platform'] ?? ''), 'st' => (string)($c['status'] ?? '')] as $gk => $gv) {
     $cu = (string)($c['currency'] ?? ''); $grpT[$gk][$gv]['n'] = ($grpT[$gk][$gv]['n'] ?? 0) + 1; $grpT[$gk][$gv]['t'][$cu] = round(($grpT[$gk][$gv]['t'][$cu] ?? 0) + (float)($c['metrics']['spend'] ?? 0), 2); }
-$byS = $list; usort($byS, function ($x, $y) { return (float)($y['metrics']['spend'] ?? 0) <=> (float)($x['metrics']['spend'] ?? 0); });
-$advRows = array_map(function ($c) use ($prev) { $m = $c['metrics']; $b = $c['campaignBudget'] ?? $c['budget'] ?? null; $ba = (float)($b['amount'] ?? 0); $id = (string)($c['platformCampaignId'] ?? ''); $pm = $prev[$id] ?? null; $bt = ($b['type'] ?? 'daily') === 'lifetime' ? 'lifetime' : 'daily';
-    return ['id' => $id, 'name' => (string)($c['campaignName'] ?? $id), 'platform' => (string)($c['platform'] ?? ''), 'status' => (string)($c['status'] ?? ''), 'currency' => (string)($c['currency'] ?? ''), 'budget' => $ba > 0 ? $ba : '', 'budget_type' => $ba > 0 ? $bt : '', 'spend' => round((float)($m['spend'] ?? 0), 2), 'impressions' => (int)($m['impressions'] ?? 0), 'clicks' => (int)($m['clicks'] ?? 0),
-        'ctr' => round((float)$m['ctr'], 2), 'cpc' => round((float)$m['cpc'], 2), 'results' => ads_results($m), 'prev_spend' => $pm ? round((float)($pm['spend'] ?? 0), 2) : '', 'prev_results' => $pm ? ads_results($pm) : '', 'can_edit_budget' => !empty($c['campaignBudget']) && $ba > 0 && ads_budget_types((string)($c['platform'] ?? ''), $bt) ? 1 : 0]; }, array_slice($byS, 0, 40));
-$advTot = ['campaigns=' . count($list) . ($more ? ' (partial)' : '')]; foreach ($totals as $cu => $x) $advTot[] = 'currency=' . $cu . ' | spend=' . round($x['spend'], 2) . ($prevOk && !$prevMore ? ' | prev_spend=' . round($x['prev'], 2) : '') . ' | impressions=' . $x['impressions'] . ' | clicks=' . $x['clicks'] . ' | conversions=' . $x['conversions'] . ' | engagement=' . $x['engagement'];
 if ($z && !$apiError) ads_names_put($all); $since = $z && !$apiError ? adw_since($all) : null;
 $bad = 0; $alw0 = $adAccounts && $z ? ads_allowed_ids($z) : null; $hRows = $adAccounts; foreach ($hRows as &$hr) { $hr['accounts'] = array_values(array_filter((array)$hr['accounts'], function ($a) use ($alw0) { return $alw0 === null || in_array((string)($a['id'] ?? ''), $alw0, true); })); if ($hr['error']) $bad++; foreach ($hr['accounts'] as $a) if (adw_state($a)[0]) $bad++; } unset($hr);
 $usableCount = 0;
@@ -332,7 +288,7 @@ foreach ($adAccounts as $row) {
     foreach ($row['accounts'] as $a) if (ads_account_usable($a)) $usableCount++;
 }
 
-render(t('الحملات الإعلانية'), 'ads', function () use ($since, $bad, $hRows, $href, $tag, $tagL, $mine, $mineN, $z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot, $dataAt, $pins, $back) {
+render(t('الحملات الإعلانية'), 'ads', function () use ($since, $bad, $hRows, $href, $tag, $tagL, $mine, $mineN, $z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $dataAt, $pins, $back) {
     if (!$z) { no_api_box(); return; }
     $q = function (array $over = []) use ($platform, $adAcc, $status, $range, $cmp, $sq, $sort, $asc, $mine, $tag) {
         return url('ad_builder', array_filter($over + ['mine' => $mine ? 1 : null, 'tag' => $tag, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'q' => $sq, 'sort' => $sort, 'dir' => $asc && $sort !== '' ? 'asc' : null], function ($v) { return $v !== '' && $v !== null; }));
@@ -560,9 +516,9 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
     </div>
     <script><?php $dn = (array)($_SESSION['ads_done'] ?? []); unset($_SESSION['ads_done']); ?>window.ADX2 = <?= json_encode(['done' => $dn, 'pages' => (int)($pagination['pages'] ?? 1), 'csvUrl' => $q(['csv' => 1, 'pg' => null]), 'csrf' => csrf_token(), 'canSpend' => can('ads.spend'), 'ui' => json_decode((string)setting('ads_ui_' . (int)($_SESSION['uid'] ?? 0), ''), true) ?: null, 'fx' => (json_decode((string)setting('ads_fx_' . (int)ws('id'), ''), true) ?: [])['r'] ?? null, 'pageN' => count($campaigns), 'range' => $range, 'period' => ads_date_presets()[$range] ?? ads_period_text($from, $to),
       'tot' => array_map(function ($x) use ($kindC) { return ['s' => $x['spend'], 'i' => $x['impressions'], 'c' => $x['clicks'], 'r' => $x[$kindC]]; }, $totals) ?: new stdClass(),
-      'attn' => $attn, 'attnN' => $attnN, 'allN' => count($all), 'sure' => !$more && !$apiError && !array_filter(array_column($adAccounts, 'error')), 'grp' => $grpT ?: new stdClass(), 'adv' => $advRows, 'advTot' => $advTot, 'n' => count($list), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
+      'attn' => $attn, 'attnN' => $attnN, 'allN' => count($all), 'sure' => !$more && !$apiError && !array_filter(array_column($adAccounts, 'error')), 'grp' => $grpT ?: new stdClass(), 'n' => count($list), 'ws' => (int)ws('id'), 'today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'pages' => (int)$pagination['pages'],
       'myCur' => countries()[ws_country()]['cur'] ?? 'USD', 'aiUrl' => url('ads'), 'repUrl' => url('ad_report', ['r' => $range]), 'bulkUrl' => url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp])), 'campUrl' => url('ad_campaign'),
-      's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('ابدأ بهذه الحملات'), 'attnNone' => $all && !array_filter($all, function ($c) { return ($c['metrics']['impressions'] ?? 0) > 0 || strtolower((string)($c['status'] ?? '')) === 'active'; }) ? t('حملاتك متوقفة ولم تظهر لأحد في هذه الفترة. افتح الحملة لمراجعتها ثم شغّلها.') : t('لا ملاحظات على حملاتك (%s) في هذه الفترة', count($all)), 'attnPart' => t('لا ملاحظات على الحملات التي وصلتنا (%s). بعض الحملات لم تُجلب.', count($all)), 'attnCut' => t('أهم %s من %s'), 'grpN' => t('%s حملة'), 'grpHere' => t('%s في هذه الصفحة'), 'advPart' => t('الإجماليات لكل الحملات (%s)، والتفاصيل لأعلى %s إنفاقًا.'), 'useNo' => t('بدأت الحملة قبل هذه الفترة، فإنفاق الفترة وحده لا يكفي لحساب النسبة.'),
+      's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('ابدأ بهذه الحملات'), 'attnNone' => $all && !array_filter($all, function ($c) { return ($c['metrics']['impressions'] ?? 0) > 0 || strtolower((string)($c['status'] ?? '')) === 'active'; }) ? t('حملاتك متوقفة ولم تظهر لأحد في هذه الفترة. افتح الحملة لمراجعتها ثم شغّلها.') : t('لا ملاحظات على حملاتك (%s) في هذه الفترة', count($all)), 'attnPart' => t('لا ملاحظات على الحملات التي وصلتنا (%s). بعض الحملات لم تُجلب.', count($all)), 'attnCut' => t('أهم %s من %s'), 'grpN' => t('%s حملة'), 'grpHere' => t('%s في هذه الصفحة'), 'useNo' => t('بدأت الحملة قبل هذه الفترة، فإنفاق الفترة وحده لا يكفي لحساب النسبة.'),
         'selected' => t('%s مختارة'), 'selPage' => t('اخترت حملات هذه الصفحة (%s من %s). انتقل بين الصفحات لتضيف غيرها، فالاختيار يبقى.'), 'selOther' => t('منها %s في صفحات أخرى'), 'selMax' => t('الحد 50 حملة في المرة الواحدة.'), 'moreCards' => t('عرض المزيد (%s)'), 'isNew' => t('جديد'), 'updAgo' => t('آخر تحديث قبل %s دقيقة'), 'updNow' => t('آخر تحديث الآن'), 'fxShared' => t('السعر محفوظ لكل أعضاء شركتك.'), 'pause' => t('إيقاف'), 'activate' => t('تشغيل…'), 'compare' => t('قارن'), 'clear' => t('إلغاء الاختيار'),
         'pauseOff' => t('خارج الصفحة الحالية:'), 'pauseQ' => t('إيقاف %s حملة؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('موافق إن %s حملة هتبدأ تصرف فلوس فعلاً.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
         'cmpTitle' => t('مقارنة الحملات'), 'cmpMax' => t('اختار من 2 لـ 4 حملات للمقارنة'), 'metric' => t('المؤشر'),
@@ -578,9 +534,9 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
         'bBudget' => t('الميزانية ±%'), 'bBudTitle' => t('تعديل ميزانية الحملات المختارة'), 'bBudSkip' => t('%s حملة ميزانيتها على مستوى المجموعات واتشالت'), 'bBudConfirm' => t('موافق على تعديل ميزانية %s حملة.'),
         'moreMenu' => t('المزيد'), 'stopAll' => t('وقّف كل الحملات'), 'stopTitle' => t('إيقاف طوارئ'), 'stopText' => t('ده هيوقف كل الحملات الشغالة في كل حسابات الإعلانات، مش بس اللي ظاهرة هنا. اكتب STOP للتأكيد.'),
         'fxTitle' => t('الإجمالي بعملة واحدة'), 'fxRate' => t('1 %s = كام %s؟'), 'fxTotal' => t('إجمالي الصرف تقريبًا'), 'fxNote' => t('بسعر الصرف اللي كتبته، مش سعر السوق'),
-        'adv' => t('مستشار الإعلانات'), 'advSum' => t('لخّص أداء الفترة دي'), 'advRe' => t('أعيد توزيع الميزانية إزاي؟'), 'advWait' => t('بيحلل حملاتك...'),
-        'advGone' => t('إحدى الحملتين لم تعد متاحة أو حالتها لا تسمح'), 'advType' => t('إحداهما يومية والأخرى إجمالية'), 'noCbo' => t('الميزانية على مستوى المجموعات'), 'advNone' => t('مفيش نقل منطقي دلوقتي'), 'advData' => t('بيانات قليلة (أقل من 1000 ظهور)'), 'advApply' => t('طبّق النقلة دي'), 'advMove' => t('انقل %s من "%s" لـ "%s"'), 'advBad' => t('الاقتراح ده مخالف للقواعد واتشال: %s'),
-        'advTitle' => t('نقل ميزانية'), 'advConfirm' => t('موافق على تعديل ميزانية الحملتين: %s ← %s، و %s ← %s.'), 'advHint' => t('الاقتراحات من الذكاء الاصطناعي ولازم توافق على كل نقلة. مفيش حاجة بتتنفذ لوحدها.'),
+        
+        'noCbo' => t('الميزانية على مستوى المجموعات'), 
+        
         'gl' => ['ctr' => t('نسبة النقر (CTR): كم مرة نُقر إعلانك من كل 100 ظهور. متوسط حملاتك: %s. كلما ارتفعت كان إعلانك أكثر جذبًا.'),
           'cpc' => t('تكلفة النقرة (CPC): متوسط ما تدفعه مقابل كل نقرة. متوسط حملاتك بعملة %s: %s. الأقل أفضل.'),
           'cpm' => t('تكلفة الألف ظهور (CPM): بتدفع كام عشان إعلانك يظهر 1000 مرة. بتقيس غلاء الجمهور، مش جودة الإعلان.'),
@@ -606,5 +562,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
       'report' => t('تقرير'), 'compare' => t('قارن'), 'compareT' => t('مقارنة الحملات'), 'pick2' => t('اختار من 2 لـ 4 حملات للمقارنة.'), 'winner' => t('الأفضل'),
       'spend' => t('الإنفاق'), 'imp' => t('مرات الظهور'), 'clicks' => t('النقرات'), 'ctr' => t('نسبة النقر'), 'cpc' => t('تكلفة النقرة'), 'res' => t('النتائج'), 'cpr' => t('تكلفة النتيجة'), 'vH' => t('هل الفرق حقيقي أم صدفة؟'), 'vCtr' => t('نسبة النقر:'), 'vCr' => t('نسبة التحويل من النقرات:'), 'vYes' => t('الأرجح أن الفرق حقيقي لصالح «%s»، بثقة 95%.'), 'vNo' => t('قد يكون الفرق صدفة، فلا تعتمد عليه في قرارك بعد.'), 'vNeed' => t('تحتاج كل حملة إلى نحو %s ظهور لحسمه.'), 'vNeedC' => t('تحتاج كل حملة إلى نحو %s نقرة لحسمه.'), 'vFew' => t('الأرقام قليلة للحكم: أقل حملة لديها %s، والمطلوب 30 على الأقل لكل حملة.'), 'vNote' => t('هذه مقارنة لا اختبار A/B كامل: قد يختلف الجمهور والتوقيت والميزانية بين الحملات. الاختبار الذي يقسم الجمهور عشوائيًا يُنشأ من مدير إعلانات Meta نفسه.'), 'mixed' => t('العملات مختلفة، فالمقارنة بالأرقام مش بالفلوس.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-ads6.js?v=<?= asset_v('assets/ui-ads6.js') ?>"></script>
+    <script>window.ADTREE = <?= json_encode(['api' => url('ad_campaign'), 'range' => $range, 'csrf' => csrf_token(), 'T' => ['show' => t('المجموعات والإعلانات'), 'load' => t('تُجلب المجموعات والإعلانات…'), 'err' => t('تعذّر جلب هيكل الحملة.'), 'retry' => t('إعادة المحاولة')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script src="assets/ad-tree.js?v=<?= asset_v('assets/ad-tree.js') ?>"></script>
     <?php
 }, ['full' => true]);

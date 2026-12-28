@@ -434,8 +434,15 @@ function ads_date_range(string $preset): array
 function ads_campaigns(Zernio $z, array $filters): array
 {
     $r = $z->request('GET', '/v1/ads/campaigns', $filters + ['profileId' => zernio_profile()]);
-    if (is_array($r['campaigns'] ?? null)) { $r['_n'] = count($r['campaigns']); $r['campaigns'] = ads_unique($r['campaigns']); }
+    if (is_array($r['campaigns'] ?? null)) { $r['_n'] = count($r['campaigns']); $r['campaigns'] = array_values(array_filter(ads_unique($r['campaigns']), 'ads_shown')); }
     return $r;
+}
+
+/** حملة محذوفة لم تُنفق ولم تظهر لأحد: يبقيها المزوّد في القائمة بحالة «ملغاة»، ولا معنى لعرضها. ما له أرقام يبقى حتى تصحّ الإجماليات */
+function ads_shown($c): bool
+{
+    if (!is_array($c) || !in_array(strtolower((string)($c['status'] ?? '')), ['cancelled', 'canceled', 'deleted'], true)) return true;
+    $m = (array)($c['metrics'] ?? []); return (float)($m['spend'] ?? 0) > 0 || (int)($m['impressions'] ?? 0) > 0;
 }
 
 /** حساب إعلانات مربوط عبر اتصالين يعيد حملاته مرتين: تُحسب كل حملة مرة واحدة.
