@@ -399,7 +399,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     <div class="tmx-hero"><div><p><?= e(t('أدر أعضاء فريقك وأدوارهم وصلاحياتهم ودعواتهم من مكان واحد.')) ?></p></div>
       <button type="button" class="btn-primary" data-tmx-inv><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('دعوة عضو')) ?></button></div>
     <div class="wsx-kpis">
-      <?php foreach ([[t('أعضاء'), $activeN, ''], [t('بانتظار الموافقة'), $pendN, $pendN ? 'text-amber-700' : ''], [t('نشطون آخر 7 أيام'), $live7 . ' / ' . $activeN, ''], [t('روابط دعوة فعّالة'), count($links), count(array_filter($links, function ($l) { return !$l['email']; })) ? 'text-amber-700' : '']] as [$l, $v, $c]): ?>
+      <?php $invT = implode('، ', array_filter([$pendN ? t('طلبات انضمام: %s', $pendN) : '', $links ? t('روابط: %s', count($links)) : ''])); foreach ([[t('أعضاء'), $activeN, ''], [t('نشطون آخر 7 أيام'), $live7 . ' / ' . $activeN, ''], [t('دعوات مفتوحة') . ($invT !== '' ? ' (' . $invT . ')' : ''), count($links) + count($pend), $pendN || count(array_filter($links, function ($l) { return !$l['email']; })) ? 'text-amber-700' : '']] as [$l, $v, $c]): ?>
         <div class="wsx-k"><b class="<?= $c ?>"><bdi dir="ltr"><?= e((string)$v) ?></bdi></b><span><?= e($l) ?></span></div>
       <?php endforeach; ?>
     </div>
@@ -427,7 +427,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 <div class="font-semibold text-ink-900"><?= e($m['name']) ?> <?= $self ? '<span class="text-xs text-ink-400">' . e(t('(أنت)')) . '</span>' : '' ?>
                   <?php if ($m['role'] === 'owner'): ?><span class="ms-1 rounded-full bg-amber-50 text-amber-700 text-[11px] px-2 py-0.5"><?= e(t('المالك')) ?></span><?php endif; ?></div>
                 <div class="text-xs text-ink-500" dir="ltr" style="text-align:start"><?= e($m['email']) ?></div>
-                <div class="text-[11px] text-ink-500 mt-0.5"><?= e($ago($a['last_at'] ?? null)) ?><?php if (!empty($a['n7'])): ?> · <?= e(t('%s في 7 أيام', $plu((int)$a['n7'], ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية', 'action', 'actions']))) ?><?php endif; ?> · <?= e(!empty($m['last_login_at']) ? t('آخر دخول: %s', fmt_date($m['last_login_at'] . ' UTC', 'Y-m-d')) : t('لم يسجّل الدخول بعد')) ?></div>
+                <div class="text-[11px] text-ink-500 mt-0.5"><?= e($ago($a['last_at'] ?? null)) ?><?php if (!empty($a['n7'])): ?> · <?= e(t('%s في 7 أيام', $plu((int)$a['n7'], ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية', 'action', 'actions']))) ?><?php endif; ?> · <?= e(!empty($m['last_login_at']) ? t('آخر دخول: %s', fmt_date($m['last_login_at'] . ' UTC', 'd/m/Y')) : t('لم يسجّل الدخول بعد')) ?></div>
               </div>
                 <form method="post" class="flex gap-1"><?= csrf_field() ?><input type="hidden" name="action" value="role"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">
                   <select name="role" data-rsel data-prev="<?= e($m['role']) ?>" data-n="<?= e($m['name']) ?>" data-self="<?= $self ? 1 : 0 ?>" aria-label="<?= e(t('دور %s', $m['name'])) ?>" class="input !mt-0 !py-1.5 text-sm" <?= $aboveV((string)$m['role']) ? 'disabled title="' . e(t('دور هذا العضو أعلى من دورك، فلا تستطيع تعديله.')) . '"' : '' ?>>
@@ -502,7 +502,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
               if (in_array($lg['action'], ['team.role', 'team.invite_link'], true)) $det = preg_replace_callback('/(?<![\w@.])(r\d+|owner|editor)(?![\w@.])/', function ($x) { return role_label($x[1]); }, $det); ?>
             <div class="px-5 py-2.5 border-b last:border-0 border-ink-100 flex flex-wrap items-center gap-2 text-sm">
               <b class="text-ink-900"><?= e($tl[$lg['action']] ?? $lg['action']) ?></b><span class="text-ink-600" dir="auto"><?= e(mb_substr($det, 0, 90)) ?></span>
-              <span class="ms-auto text-xs text-ink-500"><?= e((string)($lg['name'] ?: t('النظام'))) ?> · <span dir="ltr"><?= e(fmt_date($lg['created_at'] . ' UTC', 'Y-m-d H:i')) ?></span></span>
+              <span class="ms-auto text-xs text-ink-500"><?= e((string)($lg['name'] ?: t('النظام'))) ?> · <span dir="ltr"><?= e(fmt_date($lg['created_at'] . ' UTC', 'd/m/Y H:i')) ?></span></span>
             </div>
           <?php endforeach; ?>
         </div>
@@ -649,7 +649,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <div class="px-5 py-3 border-b last:border-0 border-slate-100 flex flex-wrap items-center gap-2 text-sm">
               <div class="flex-1 min-w-[180px]">
                 <?= $l['email'] ? t('لـ <span dir="ltr">') . e($l['email']) . '</span>' : t('رابط عام (لأي شخص لديه الرابط)') ?> · <?= e(role_label($l['role'])) ?>
-                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('متبقٍّ %s', $plu($dl, ['يوم واحد', 'يومان', 'أيام', 'يومًا', 'day', 'days']))) ?> · <?= e(fmt_date($l['expires_at'] . ' UTC', 'Y-m-d')) ?><?php if (!$l['email']): ?> · <?= e($l['max_uses'] ? t('انضم %s من %s', (int)$l['uses'], (int)$l['max_uses']) : t('انضم %s · بلا حد', (int)$l['uses'])) ?> · <span class="text-amber-700"><?= e(t('يدخل أي شخص لديه الرابط')) ?></span><?php endif; ?></div>
+                <div class="text-xs <?= $dl <= 1 ? 'text-amber-700' : 'text-ink-500' ?>"><?= e(t('متبقٍّ %s', $plu($dl, ['يوم واحد', 'يومان', 'أيام', 'يومًا', 'day', 'days']))) ?> · <?= e(fmt_date($l['expires_at'] . ' UTC', 'd/m/Y')) ?><?php if (!$l['email']): ?> · <?= e($l['max_uses'] ? t('انضم %s من %s', (int)$l['uses'], (int)$l['max_uses']) : t('انضم %s · بلا حد', (int)$l['uses'])) ?> · <span class="text-amber-700"><?= e(t('يدخل أي شخص لديه الرابط')) ?></span><?php endif; ?></div>
               </div>
               <?php $lOk = is_ws_owner() || ($l['role'] !== 'owner' && !array_diff(role_permissions((string)$l['role'], (int)ws('id')), array_filter(all_permissions(), 'can'))); if (!$lOk): ?><span class="text-xs text-ink-500"><?= e(t('دور هذا الرابط أعلى من دورك، فلا يظهر لك.')) ?></span></div><?php continue; endif; ?>
               <input type="hidden" id="<?= $id ?>" value="<?= e(invite_url($l['token'])) ?>">

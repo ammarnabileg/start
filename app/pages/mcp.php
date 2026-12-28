@@ -50,6 +50,7 @@ switch ($method) {
         $name = (string)($params['name'] ?? ''); $args = (array)($params['arguments'] ?? []);
         $tid = (int)$tok['id']; $GLOBALS['__mcp_uid'] = (int)($tok['user_id'] ?? 0); if (!empty($tok['user_id']) && session_status() === PHP_SESSION_ACTIVE) $_SESSION['uid'] = (int)$tok['user_id'];
         if (!mcp_user_tool_ok($wid, (int)($tok['user_id'] ?? 0), $name)) $rpc($id, ['content' => [['type' => 'text', 'text' => 'Your role in this company does not allow this tool.']], 'isError' => true]);
+        if (setting('mcp_used_' . $wid, '') === '') save_setting('mcp_used_' . $wid, gmdate('Y-m-d H:i:s')); // خطوة «أول عملية»: القراءة تكفي
         // الرد الذكي قد يتجاوز 30 ثانية، وكروم يقطع طلب الإضافة إن لم يصله شيء قبلها: نبدأ الرد بمسافات (لا تؤثر في JSON)
         if ($name === 'ext_insight') { header('X-Accel-Buffering: no'); echo str_repeat(' ', 4096); while (ob_get_level() > 0) @ob_end_flush(); flush(); }
         $res = ai_as_workspace($wid, function () use ($name, $args, $scopes, $tid) { return mcp_call($name, $args, $scopes, $tid); });

@@ -254,7 +254,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
             </div>
             <?php if (isset($a['followersCount']) || ($multi && !empty($a['_connection']))): ?><div class="flex flex-wrap gap-2 mt-4 text-xs text-ink-500">
               <?php if (isset($a['followersCount'])): ?><span class="badge"><?= e(t('المتابعون: %s', number_format((int)$a['followersCount']))) ?></span><?php endif; ?>
-              <?php if ($multi && !empty($a['_connection'])): ?><span class="badge"><?= e($a['_connection']) ?></span><?php endif; ?>
+              <?php if ($multi && !empty($a['_connection'])): ?><span class="badge"><?= e(strpos((string)$a['_connection'], '@') === false ? $a['_connection'] : t('اتصال: %s', strstr((string)$a['_connection'], '@', true))) ?></span><?php endif; ?>
             </div><?php endif; ?>
             <?php if (!$b && $pl === 'linkedin'): ?><details class="mt-3 text-xs text-ink-600"><summary class="adx-sum"><?= e(t('حدود لينكدإن')) ?></summary><p class="mt-1 leading-5"><?= e(t('لا يسمح لينكدإن لأي تطبيق خارجي بقراءة الرسائل الخاصة. وتصل التعليقات لصفحات الشركات فقط لا للحسابات الشخصية، وقد تتأخر 10 إلى 15 دقيقة.')) ?></p></details><?php endif; ?>
             <div class="flex flex-wrap items-center gap-2 mt-auto pt-4">
