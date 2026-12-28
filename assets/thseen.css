@@ -3678,3 +3678,20 @@ body:has(#tm.ta) .fixed.bottom-4.inset-x-0 *{pointer-events:none}
 @media (max-width:900px){.stx-xl{grid-column:1}}
 [dir=rtl] .xl-u>span:first-child>span[dir=ltr]{text-align:right}
 .xl-sys>summary{display:flex;align-items:center;gap:.5rem;list-style:none}.xl-sys>summary::after{content:"+";margin-inline-start:auto;font-size:1.2rem;color:rgb(var(--ink-500))}.xl-sys[open]>summary::after{content:"−"}
+/* بناء الحملة بالذكاء الاصطناعي: خطوات أفقية ثابتة فوق، محتوى يتمرّر وحده، وأزرار ثابتة تحت */
+dialog.ai-run[open]{display:flex;flex-direction:column;width:min(980px,96vw);height:min(820px,92vh);max-height:92vh;overflow:hidden}
+.ai-run>.bd{flex:1;min-height:0;max-height:none}
+.ai-run>.ai-pg{position:static;flex:none;border:0;border-bottom:1px solid rgb(var(--ink-200));border-radius:0;box-shadow:none;padding:12px 20px;background:rgb(var(--surface))}
+.ai-run .ai-bar{height:4px}
+.ai-run .ai-live{margin-top:10px}
+.ai-run .ai-live ol{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.ai-run .ai-live li{gap:7px;font-size:.75rem;line-height:1.5}
+.ai-run .ai-live li i{width:14px;height:14px;margin-top:2px}
+.ai-run .ai-live li small{font-size:.6875rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ai-run .ai-now{min-height:0;margin-top:8px;padding:6px 10px;font-size:.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-run .ai-hint{margin-top:6px}.ai-run .ai-hint:empty{display:none}
+.ai-run .ai-plan{margin-top:0}.ai-wait{display:grid;gap:12px}
+.ai-run>.ai-foot{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 20px;border-top:1px solid rgb(var(--ink-200));background:rgb(var(--surface))}
+.ai-foot>p{flex:1 1 220px;margin:0}.ai-foot>.ai-err{flex-basis:100%}.ai-acts{display:flex;gap:8px;margin-inline-start:auto}
+@media (max-width:640px){.ai-run>.ai-pg,.ai-run>.ai-foot{padding:10px 14px}.ai-run>.bd{padding:14px}.ai-run .ai-live ol{display:block}.ai-run .ai-live li:not(.on){display:none}.ai-acts{width:100%}.ai-acts>button{flex:1}}
+.dark .ai-run .ai-live li small,.dark .ai-run .ai-hint{color:rgb(var(--ink-500))}
