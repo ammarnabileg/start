@@ -122,6 +122,7 @@
     var cn = document.getElementById('cb-cnt'); if (cn) cn.textContent = fmt(T.cnt, v.length); kpi(); bars(); }
   function ids() { return Object.keys(sel).sort(function (a, b) { return sel[a] - sel[b]; }).map(Number); }
   function bars() { var n = ids().length; bar.classList.toggle('hidden', !n); $('#cb-n').textContent = fmt(T.sel, n); $('#cb-go').textContent = fmt(T.confirm, n); if (!n) $('#cb-sch').classList.add('hidden'); var ab = document.getElementById('cb-all'); if (ab) { var tot = vis().length, v = vis().slice(0, lim); ab.textContent = (v.length && v.every(function (x) { return sel[x.id]; })) ? T.clearSel : tot > lim ? fmt(T.allShown, v.length) : T.all; } }
+  if (/^#q=/.test(location.hash) && $('#cb-q')) { try { $('#cb-q').value = decodeURIComponent(location.hash.slice(3)); } catch (e) {} setTimeout(paint, 0); } // قادم من البحث السريع
   ['cb-plan', 'cb-q', 'cb-type', 'cb-sort'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener(id === 'cb-q' ? 'input' : 'change', function () { lim = 30; paint(); }); });
   if (!C.canBack) $$('[data-do=back]', bar).forEach(function (b) { b.style.display = 'none'; });
   if (!C.canEdit) { var bl = $('#cb-bulk'); if (bl) bl.closest('label').style.display = 'none'; }

@@ -573,7 +573,7 @@ function crm_mentions(string $body, int $leadId): int
     $lead = crm_lead($leadId);
     foreach (crm_members() as $m) {
         $first = preg_split('/\s+/u', trim((string)$m['name']))[0] ?? ''; if ($first === '' || (int)$m['id'] === $me) continue;
-        if (preg_match('/@' . preg_quote($first, '/') . '(?![\p{L}\d_])/u', $body)) { crm_notify((int)$m['id'], $leadId, 'mention', t('%s عمل لك منشن على %s: %s', (string)(current_user()['name'] ?? ''), (string)($lead['name'] ?? ''), mb_substr($body, 0, 160))); $n++; }
+        if (preg_match('/@' . preg_quote($first, '/') . '(?![\p{L}\d_])/u', $body)) { crm_notify((int)$m['id'], $leadId, 'mention', ['%s عمل لك منشن على %s: %s', (string)(current_user()['name'] ?? ''), (string)($lead['name'] ?? ''), mb_substr($body, 0, 160)]); $n++; }
     }
     return $n;
 }

@@ -229,7 +229,7 @@ function vi_tick(?int $wid = null, bool $force = false, ?int $onlyUid = null): a
             $by = []; foreach ($msgs as $m) { try { $n1 = vi_store($box['wid'], $m['hit'][0], $m['hit'][1], $m); $st['n'] += $n1; if ($n1) $by[$m['hit'][0]] = ($by[$m['hit'][0]] ?? 0) + 1; } catch (Throwable $e) {} }
             if (!$force) foreach ($by as $rid => $n1) { try { // إشعار لمرسل الطلب بأن ردًّا وصل
                 $rq = db()->prepare('SELECT user_id, title FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $rq->execute([$rid, $box['wid']]); $rq = $rq->fetch();
-                if ($rq && $rq['user_id']) db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, NULL, ?, ?)')->execute([$box['wid'], (int)$rq['user_id'], 'rfq', mb_substr(with_lang((string)setting('ws_lang_' . (int)$box['wid'], '') ?: lang(), function () use ($rq, $rid) { return t('وصل رد من مورد على طلب التسعير: %s', (string)$rq['title'] ?: '#' . $rid); }), 0, 300)]);
+                if ($rq && $rq['user_id']) notif_add((int)$box['wid'], (int)$rq['user_id'], null, 'rfq', ['وصل رد من مورد على طلب التسعير: %s', (string)$rq['title'] !== '' ? $rq['title'] : '#' . $rid]);
             } catch (Throwable $e) {} }
             $st['ok'] = 1; $sum['boxes']++; $sum['added'] += $st['n'];
         } catch (Throwable $e) { $st['err'] = mb_substr($e->getMessage(), 0, 200); $sum['errors'][] = $st['err']; }

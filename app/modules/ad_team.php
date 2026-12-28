@@ -98,7 +98,7 @@ function adt_do(Zernio $z, array $k, string $cid, array $p): string
             if ($u) $pdo->prepare("INSERT INTO ad_camp_items (workspace_id, cid, kind, user_id, created_by) VALUES (?, ?, 'owner', ?, ?)")->execute([$w, $cid, $u, $me]);
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
-        if ($u !== $was) { log_activity('ads.owner', $name . ' (' . $cid . '): ' . ($u ? adt_members()[$u]['n'] : '-')); if ($u && $u !== $me) crm_notify($u, null, 'ads', t('عيّنك %s مسؤولًا عن الحملة «%s»', $my, $name)); }
+        if ($u !== $was) { log_activity('ads.owner', $name . ' (' . $cid . '): ' . ($u ? adt_members()[$u]['n'] : '-')); if ($u && $u !== $me) crm_notify($u, null, 'ads', ['عيّنك %s مسؤولًا عن الحملة «%s»', $my, $name]); }
         return $u ? t('أصبح %s مسؤولًا عن الحملة.', adt_members()[$u]['n']) : t('لم يعد للحملة مسؤول.');
     }
     if ($op === 'tag' || $op === 'untag') {
@@ -116,7 +116,7 @@ function adt_do(Zernio $z, array $k, string $cid, array $p): string
         $u = $op === 'task' ? $user() : 0; $st = db()->prepare("SELECT COUNT(*) FROM ad_camp_items WHERE workspace_id = ? AND cid = ? AND kind IN ('note','task')"); $st->execute([$w, $cid]);
         if ((int)$st->fetchColumn() >= 250) throw new RuntimeException(t('بلغت الحملة 250 ملاحظة ومهمة. احذف القديم أولًا.'));
         db()->prepare('INSERT INTO ad_camp_items (workspace_id, cid, kind, day, user_id, body, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$w, $cid, $op, $d ?: null, $u ?: null, $b, $me]);
-        if ($u && $u !== $me) crm_notify($u, null, 'ads', t('أسند إليك %s مهمة على الحملة «%s»: %s', $my, $name, $b));
+        if ($u && $u !== $me) crm_notify($u, null, 'ads', ['أسند إليك %s مهمة على الحملة «%s»: %s', $my, $name, $b]);
         return $op === 'note' ? t('أُضيفت الملاحظة.') : t('أُضيفت المهمة.');
     }
     if (!in_array($op, ['done', 'open', 'del'], true)) throw new RuntimeException(t('طلب غير صحيح.'));
@@ -125,7 +125,7 @@ function adt_do(Zernio $z, array $k, string $cid, array $p): string
     if ($op === 'del') { if (!$own) throw new RuntimeException(t('يحذفها من كتبها أو مدير الفريق.')); db()->prepare('DELETE FROM ad_camp_items WHERE id = ? AND workspace_id = ?')->execute([(int)$r['id'], $w]); return t('حُذفت.'); }
     if ($r['kind'] !== 'task' || (!$own && (int)$r['user_id'] && (int)$r['user_id'] !== $me)) throw new RuntimeException(t('ينهيها من أُسندت إليه أو من كتبها.'));
     db()->prepare('UPDATE ad_camp_items SET done_at = ' . ($op === 'done' ? 'NOW()' : 'NULL') . ' WHERE id = ? AND workspace_id = ?')->execute([(int)$r['id'], $w]);
-    if ($op === 'done' && empty($r['done_at']) && (int)$r['created_by'] && (int)$r['created_by'] !== $me) crm_notify((int)$r['created_by'], null, 'ads', t('أنهى %s مهمة على الحملة «%s»: %s', $my, $name, (string)$r['body']));
+    if ($op === 'done' && empty($r['done_at']) && (int)$r['created_by'] && (int)$r['created_by'] !== $me) crm_notify((int)$r['created_by'], null, 'ads', ['أنهى %s مهمة على الحملة «%s»: %s', $my, $name, (string)$r['body']]);
     return $op === 'done' ? t('أُنهيت المهمة.') : t('أُعيد فتح المهمة.');
 }
 

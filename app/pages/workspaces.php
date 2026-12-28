@@ -135,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $wsLog($id, 'invite.accept', (string)$me['email']);
         setting_json_edit('ws_removed_' . $id, function (array $r) use ($me) { unset($r[(string)$me['id']]); return $r; });
         $_SESSION['ws'] = $id; unset($_SESSION['mcp_new_token'], $_SESSION['acc_before']); user_workspaces(true); // القائمة كانت مخزنة قبل الإضافة
-        if ((int)$inv['invited_by'] > 0) with_lang((string)setting('ws_lang_' . $id, '') ?: lang(), function () use ($inv, $me) { try { crm_notify((int)$inv['invited_by'], null, 'team', t('قبل %s دعوتك وانضم إلى الشركة.', $me['name'])); } catch (Throwable $e) {} });
+        if ((int)$inv['invited_by'] > 0) with_lang((string)setting('ws_lang_' . $id, '') ?: lang(), function () use ($inv, $me) { try { crm_notify((int)$inv['invited_by'], null, 'team', ['قبل %s دعوتك وانضم إلى الشركة.', $me['name']]); } catch (Throwable $e) {} });
         flash('success', t('انضممت إلى شركة %s.', $inv['name']));
         redirect(url('dashboard'));
     }

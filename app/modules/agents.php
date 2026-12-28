@@ -169,14 +169,13 @@ function agent_today(int $wid): array
         $q->execute([$wid, $sinceSql, $sinceSql]);
         $st = $q->fetchAll(PDO::FETCH_KEY_PAIR);
         $add('content', 'كتب %s منشور', (int)($st['draft'] ?? 0) + (int)($st['approved'] ?? 0));
-        $add('publishing', 'جدول %s منشور', (int)($st['scheduled'] ?? 0) + (int)($st['queued'] ?? 0));
         $add('publishing', 'نشر %s منشور', (int)($st['published'] ?? 0));
     } catch (Throwable $e) {
     }
 
-    // العملاء: عملاء جداد النهارده
+    // العملاء: ما جمعه النظام وحده من الرسائل والتعليقات والنماذج، لا ما أضافه عضو بيده
     try {
-        $q = db()->prepare('SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ?');
+        $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_by IS NULL AND source NOT IN ('manual','import')");
         $q->execute([$wid, $sinceSql]);
         $add('crm', 'ضاف %s عميل محتمل جديد', (int)$q->fetchColumn());
     } catch (Throwable $e) {
@@ -192,12 +191,13 @@ function agent_today(int $wid): array
     } catch (Throwable $e) {
     }
 
-    // باقي الوكلاء (الإعلانات، التحليلات، الأتمتة): من سجل النشاط
+    // الإعلانات والأتمتة: ما سُجّل بلا عضو فقط (نفّذه النظام). ما فعله عضو بنفسه ليس إنجاز وكيل
     try {
         $map = function_exists('ai_team_action_map') ? ai_team_action_map() : [];
-        $q = db()->prepare('SELECT action, COUNT(*) AS n FROM activity_log WHERE workspace_id = ? AND created_at >= ? GROUP BY action');
+        $q = db()->prepare('SELECT action, COUNT(*) AS n FROM activity_log WHERE workspace_id = ? AND created_at >= ? AND user_id IS NULL GROUP BY action');
         $q->execute([$wid, $sinceSql]);
         $acts = ['ads' => 0, 'analytics' => 0, 'automation' => 0];
+        $qa = db()->prepare('SELECT COUNT(*) FROM alerts WHERE workspace_id = ? AND created_at >= ?'); $qa->execute([$wid, gmdate('Y-m-d H:i:s', $since)]); $acts['analytics'] = (int)$qa->fetchColumn();
         foreach ($q->fetchAll() as $r) {
             if (ai_team_passive((string)$r['action'])) continue; // فتح صفحة أو حفظ إعداد ليس عملًا
             foreach ($acts as $k => $_) {
@@ -338,7 +338,7 @@ function agent_today_card(int $wid): string
   </div>
 
   <?php if ($idleN): ?><p class="at-idle"><?= e(t('وكلاء بلا مهام اليوم: %s', $idleN)) ?></p><?php endif; ?>
-  <div class="at-bottom">
+  <div class="at-bottom"<?= $canEdit ? '' : ' style="grid-template-columns:minmax(0,1fr)"' ?>>
     <div class="at-box">
       <h3><?= e(t('آخر حاجات عملها الوكلاء لوحدهم')) ?></h3>
       <?php if ($log): ?>
@@ -351,13 +351,12 @@ function agent_today_card(int $wid): string
         <?php endforeach; ?>
       </ul>
       <?php else: ?>
-      <p class="at-empty"><?= e(t('لسه الوكلاء معملوش حاجة لوحدهم. شغّل وكيل المحتوى وهيبدأ يكتب لك كل أسبوع.')) ?></p>
+      <p class="at-empty"><?= e($canEdit ? t('لسه الوكلاء معملوش حاجة لوحدهم. شغّل وكيل المحتوى وهيبدأ يكتب لك كل أسبوع.') : t('لم ينفّذ الوكلاء شيئًا وحدهم في آخر 7 أيام.')) ?></p>
       <?php endif; ?>
     </div>
 
-    <div class="at-box at-agent">
+    <?php if ($canEdit): ?><div class="at-box at-agent">
       <h3><?= e(t('وكيل المحتوى')) ?> <span class="at-status<?= $cfg['content_on'] ? ' on' : '' ?>"><?= e($cfg['content_on'] ? t('شغّال · كل %s', $days[$cfg['content_day']]) : t('متوقف')) ?></span></h3>
-      <?php if ($canEdit): ?>
       <form method="post" class="at-agent">
         <?= csrf_field() ?><input type="hidden" name="action" value="agent_content">
         <label class="at-sw"><input type="checkbox" name="content_on" value="1" <?= $cfg['content_on'] ? 'checked' : '' ?>><i></i><?= e(t('يكتب خطة محتوى كل أسبوع لوحده')) ?></label>
@@ -371,10 +370,7 @@ function agent_today_card(int $wid): string
         </div>
         <p class="at-note"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></p>
       </form>
-      <?php else: ?>
-      <p class="at-note"><?= e(t('الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.')) ?></p>
-      <?php endif; ?>
-    </div>
+    </div><?php endif; ?>
   </div>
 </section>
 <?php
