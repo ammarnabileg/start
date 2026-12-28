@@ -1574,6 +1574,14 @@ return [
             INDEX pa (partner_id, created_at),
             INDEX po (company_id, post_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS partner_accounts (
+            company_id INT UNSIGNED NOT NULL,
+            account_id VARCHAR(64) NOT NULL,
+            seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            confirmed_at DATETIME NULL,
+            PRIMARY KEY (company_id, account_id),
+            FOREIGN KEY (company_id) REFERENCES partner_companies(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS partner_media (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             company_id INT UNSIGNED NOT NULL,

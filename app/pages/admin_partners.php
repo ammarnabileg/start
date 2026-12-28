@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($id && !$p) { flash('error', t('الشريك غير موجود.')); redirect($back); }
     if ($act === 'save') {
         $name = in_str($_POST, 'name', 120); $hosts = [];
-        foreach (preg_split('/[\s,]+/', strtolower(in_str($_POST, 'return_hosts', 500)), -1, PREG_SPLIT_NO_EMPTY) as $h) { if (!preg_match('/^(?=.{4,190}$)([a-z0-9-]+\.)+[a-z]{2,}$/', $h)) { flash('error', t('اكتب نطاقات العودة مثل kuw1.com بلا https.')); redirect($back); } $hosts[] = $h; }
+        foreach (preg_split('/[\s,]+/', strtolower(in_str($_POST, 'return_hosts', 500)), -1, PREG_SPLIT_NO_EMPTY) as $h) { if (!preg_match('/^(?=.{4,190}$)(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/', $h)) { flash('error', t('اكتب نطاقات العودة مثل kuw1.com بلا https.')); redirect($back); } $hosts[] = $h; }
         $c = $p ? partner_creds($p) : []; $prov = in_str($_POST, 'ai_provider', 20);
         foreach (['zernio_key', 'ai_key'] as $k) if (($v = trim(in_pass($k))) !== '') { if (!preg_match('/^[\x21-\x7E]{16,400}$/', $v)) { flash('error', t('مفتاح الـ API غير صحيح. انسخه كاملًا دون مسافات.')); redirect($back); } $c[$k] = $v; }
         $c['ai_provider'] = in_array($prov, ai_provider_keys(), true) ? $prov : ''; $c['ai_model'] = in_str($_POST, 'ai_model', 120);

@@ -13,7 +13,7 @@ $err = function (array $r) { return $r['error']['code'] ?? 'ok'; };
 $state = function () use ($mock) { return json_decode(file_get_contents($mock), true); };
 
 db()->exec("INSERT IGNORE INTO users (id, name, email, password_hash, role) VALUES (1, 'Admin', 'admin@example.com', 'x', 'admin')");
-$mk = function (string $name, int $on) { $k = partner_new_key('partner'); db()->prepare('INSERT INTO partners (name, key_hash, credentials, return_hosts, active, created_by) VALUES (?, ?, ?, ?, ?, 1)')->execute([$name, hash('sha256', $k), encrypt_secret(json_encode(['zernio_key' => 'ZERNIOSECRET1234567', 'ai_provider' => 'anthropic', 'ai_key' => 'AISECRET123456789', 'ai_model' => 'mock'])), 'kuw1.com', $on]); return $k; };
+$mk = function (string $name, int $on) { $k = partner_new_key('partner'); db()->prepare('INSERT INTO partners (name, key_hash, credentials, return_hosts, active, created_by) VALUES (?, ?, ?, ?, ?, 1)')->execute([$name, hash('sha256', $k), encrypt_secret(json_encode(['zernio_key' => 'ZERNIOSECRET1234567', 'ai_provider' => 'anthropic', 'ai_key' => 'AISECRET123456789', 'ai_model' => 'mock'])), 'kuw1.com,*.kuw1.com', $on]); return $k; };
 $P = $mk('KUW1', 1); $P2 = $mk('Other', 1); $off = $mk('Off', 0);
 $new = ['name' => 'صالون أ', 'timezone' => 'Asia/Kuwait', 'max_accounts' => 1, 'max_posts' => 3, 'max_ai' => 1];
 
@@ -27,13 +27,23 @@ $is('no secrets copied to the company', (int)db()->query('SELECT COUNT(*) FROM c
 $is('company key cannot create', $err($call($A, 'company.create', ['ref' => 't9'] + $new)), 'wrong_key'); $is('partner key cannot post', $err($call($P, 'posts.list')), 'wrong_key'); $is('unknown op', $err($call($A, 'nope')), 'op_unknown');
 $is('other partner', $err($call($P2, 'company.set', ['ref' => 't1', 'active' => false])), 'company_unknown');
 
-foreach (['https://evil.com/x', 'http://kuw1.com/x', 'https://kuw1.com@evil.com/', 'https://kuw1.com.evil.com/', 'javascript:alert(1)'] as $u) $is("return $u", $err($call($A, 'accounts.connect', ['platform' => 'instagram', 'return_url' => $u])), 'bad_return_url');
+foreach (['https://evil.com/x', 'http://kuw1.com/x', 'https://kuw1.com@evil.com/', 'https://kuw1.com.evil.com/', 'https://a.b.kuw1.com/', 'https://evilkuw1.com/', 'javascript:alert(1)'] as $u) $is("return $u", $err($call($A, 'accounts.connect', ['platform' => 'instagram', 'return_url' => $u])), 'bad_return_url');
 $is('platform', $err($call($A, 'accounts.connect', ['platform' => '../x', 'return_url' => 'https://kuw1.com/x'])), 'bad_platform');
 $is('connect a', $call($A, 'accounts.connect', ['platform' => 'facebook', 'return_url' => 'https://kuw1.com/social'])['data']['url'] ?? '', 'https://example.com/oauth');
 $is('connect b', $err($call($B, 'accounts.connect', ['platform' => 'instagram', 'return_url' => 'https://kuw1.com/social'])), 'ok');
+// الحساب الجديد مخفي ومقفول حتى يعود المتصفح برقمه
+$ids = array_keys($state()['accounts']); $is('hidden before confirming', count($call($A, 'accounts.list')['data']['accounts']), 0);
+$is('unusable before confirming', $err($call($A, 'posts.create', ['request_id' => 'c0', 'text' => 'x', 'account_ids' => [$ids[0]], 'when' => 'now'])), 'account_unknown');
+$is('confirm of another company', $err($call($B, 'accounts.confirm', ['account_id' => $ids[0]])), 'account_unknown');
+$is('confirm a', $call($A, 'accounts.confirm', ['account_id' => $ids[0]])['data']['account']['id'] ?? '', $ids[0]); $is('confirm again', $err($call($A, 'accounts.confirm', ['account_id' => $ids[0]])), 'ok'); $is('confirm b', $err($call($B, 'accounts.confirm', ['account_id' => $ids[1]])), 'ok');
 $la = $call($A, 'accounts.list')['data']['accounts']; $lb = $call($B, 'accounts.list')['data']['accounts']; $is('a sees one', count($la), 1); $is('b sees one', count($lb), 1); $ia = $la[0]['id']; $ib = $lb[0]['id']; $is('not the same', $ia !== $ib, true);
 $is('accounts limit', $err($call($A, 'accounts.connect', ['platform' => 'instagram', 'return_url' => 'https://kuw1.com/social'])), 'accounts_limit');
 $is('cannot disconnect b', $err($call($A, 'accounts.disconnect', ['account_id' => $ib])), 'account_unknown');
+
+// حساب لم يؤكده أحد: يُفصل بعد المهلة، ولا يمس المؤكَّد
+$call($B, 'accounts.connect', ['platform' => 'facebook', 'return_url' => 'https://salon.kuw1.com/dashboard/social']); $call($B, 'accounts.list'); $is('three at the provider', count($state()['accounts']), 3);
+db()->exec('UPDATE partner_accounts SET seen_at = DATE_SUB(NOW(), INTERVAL 5 HOUR)'); $is('still one', count($call($B, 'accounts.list')['data']['accounts']), 1); $is('stranger dropped', array_keys($state()['accounts']), $ids);
+for ($i = 0; $i < 10; $i++) $call($B, 'accounts.confirm', ['account_id' => 'guess' . $i]); $is('guessing stops', $err($call($B, 'accounts.confirm', ['account_id' => 'guess'])), 'too_many');
 
 $post = ['text' => 'عرض اليوم', 'account_ids' => [$ia], 'when' => 'now'];
 $is('post to b account', $err($call($A, 'posts.create', ['request_id' => 'r0', 'account_ids' => [$ib]] + $post)), 'account_unknown');
@@ -57,6 +67,14 @@ $s1 = $call($B, 'posts.create', ['request_id' => 's1', 'time' => gmdate('Y-m-d\T
 $is('ai', $call($A, 'ai.write', ['idea' => 'خصم'])['data']['text'] ?? '', 'منشور جاهز'); $is('ai limit', $err($call($A, 'ai.write', ['idea' => 'خصم'])), 'ai_limit');
 $set = $call($P, 'company.set', ['ref' => 't1', 'active' => false]); $is('switched off', $set['data']['active'] ?? null, false); $is('off is off', $err($call($A, 'accounts.list')), 'company_off');
 $all = $a['raw'] . $set['raw'] . $r1['raw']; $is('no secrets in answers', strpos($all, 'SECRET'), false);
+// الإيقاف يلغي المجدول، ومنه ما ضاع رده، ولا يمس شركة أخرى أو ما نُشر
+$call($P, 'company.set', ['ref' => 't1', 'active' => true]); $at = gmdate('Y-m-d\TH:i:s\Z', time() + 7200); $soon = ['account_ids' => [$ia], 'when' => 'schedule', 'time' => $at];
+$call($A, 'posts.create', ['request_id' => 'z1', 'text' => 'one'] + $soon); $is('lost', $err($call($A, 'posts.create', ['request_id' => 'z2', 'text' => 'LOST two'] + $soon)), 'unconfirmed');
+$is('b plans', $err($call($B, 'posts.create', ['request_id' => 'z3', 'text' => 'b', 'media_ids' => [$mid], 'account_ids' => [$ib], 'when' => 'schedule', 'time' => $at])), 'ok');
+$pub = count(array_filter($state()['posts'], function ($p) { return $p['status'] === 'published'; }));
+$is('both cancelled', $call($P, 'company.set', ['ref' => 't1', 'active' => false])['data']['cancelled_posts'] ?? null, 2); $is('again: none', $call($P, 'company.set', ['ref' => 't1', 'active' => false])['data']['cancelled_posts'] ?? null, 0);
+$left = array_values(array_filter($state()['posts'], function ($p) { return $p['status'] === 'scheduled'; })); $is('b keeps its post', array_column($left, 'content'), ['b']);
+$is('published untouched', count(array_filter($state()['posts'], function ($p) { return $p['status'] === 'published'; })), $pub);
 $cb = (int)db()->query("SELECT id FROM partner_companies WHERE ref = 't2'")->fetchColumn(); db()->exec("UPDATE partner_companies SET profile_id = '' WHERE id = $cb"); $is('no profile, no answer', $err($call($B, 'accounts.list')), 'not_ready');
 for ($i = 0; $i < 61; $i++) $last = $call($B, 'status'); $is('rate limit', $last['http'], 429);
 echo ($bad ? "$bad failed of $n\n" : "OK: $n checks\n"); exit($bad ? 1 : 0);

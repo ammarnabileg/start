@@ -10,7 +10,7 @@ elseif ($u === '/v1/accounts') $r = ['accounts' => array_values($s['accounts'])]
 elseif (preg_match('#^/v1/accounts/(\w+)$#', $u, $q)) { unset($s['accounts'][$q[1]]); }
 elseif (preg_match('#^/v1/connect/(\w+)$#', $u, $q)) { $a = $id('acc'); $s['accounts'][$a] = ['_id' => $a, 'platform' => $q[1], 'displayName' => 'Shop ' . $a, 'username' => $a, 'isActive' => true, 'profileId' => ['_id' => $_GET['profileId']]]; $r = ['authUrl' => 'https://example.com/oauth']; }
 elseif ($u === '/v1/media/presign') $r = ['uploadUrl' => 'http://' . $_SERVER['HTTP_HOST'] . '/put', 'publicUrl' => 'https://media.example.com/' . $id('m') . '.png'];
-elseif ($u === '/v1/posts' && $m === 'GET') $r = ['posts' => array_values($s['posts'])];
+elseif ($u === '/v1/posts' && $m === 'GET') $r = ['posts' => array_slice(array_values(array_filter($s['posts'], function ($p) { return empty($_GET['status']) || $p['status'] === $_GET['status']; })), 0, 100)];
 elseif ($u === '/v1/posts') {
     $s['sent']++;
     if (strpos($b['content'], 'REJECT') !== false) { $code = 422; $r = ['error' => 'caption not allowed']; }

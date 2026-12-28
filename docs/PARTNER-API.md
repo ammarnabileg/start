@@ -11,10 +11,11 @@ Off by default: nothing answers until a platform admin adds a partner in **Platf
 | Key | `op` | Fields | Data |
 |---|---|---|---|
 | Partner | `company.create` | `ref`, `name`, `timezone`, optional `max_accounts`, `max_posts`, `max_ai` | company + `company_key` |
-| Partner | `company.set` | `ref`, optional `active` and the three limits | company |
+| Partner | `company.set` | `ref`, optional `active` and the three limits | company + `cancelled_posts` |
 | Company | `status` | | company, limits, used this month (UTC), `platforms` |
 | Company | `accounts.list` | | `accounts` |
 | Company | `accounts.connect` | `platform`, `return_url` (https, on one of the partner's return domains) | `url` to open in the browser |
+| Company | `accounts.confirm` | `account_id`, as it came back to the browser | `account` |
 | Company | `accounts.disconnect` | `account_id` | |
 | Company | `ai.write` | `idea`, optional `business`, `language` (`ar`, `en`), `tone` (`friendly`, `formal`, `short`) | `text` |
 | Company | `media.upload` | `data`: base64 JPG, PNG or WebP, up to 8 MB | `id`, `url` |
@@ -23,6 +24,8 @@ Off by default: nothing answers until a platform admin adds a partner in **Platf
 | Company | `posts.delete` | `post_id` (not yet published) | |
 
 ## Rules
+- **A new account must be confirmed.** Someone other than the person who asked may open a connect link, and their account would land in this company. So a new account is hidden and unusable until `accounts.confirm` is called with the `accountId` that the provider adds to `return_url` in the browser that approved. Call it only from the signed-in session that asked. An account nobody confirms is disconnected after 4 hours, at the next call that reads accounts. Ten wrong ids an hour stop further attempts.
+- **`company.set` with `active: false` cancels the posts still scheduled.** They do not come back when the company is switched on again. On `provider_error` the company is already off; call again to finish cancelling.
 - **`posts.create` never publishes twice.** The same `request_id` returns the first answer. `unconfirmed` (409) means the answer was lost and the post may be live: show the list, do not send it again under a new id without asking the person.
 - `post_rejected` and other clear refusals free the `request_id`.
 - 60 calls a minute per company. Every call is a row in `partner_calls` (operation, result, time), without the text of failed posts.
