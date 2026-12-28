@@ -3199,3 +3199,4 @@ form.busy #ads-q{opacity:.6}
 .ads-vw>div{position:absolute;inset-inline-start:0;top:calc(100% + .4rem);z-index:45;display:grid;gap:.4rem;width:17rem;max-width:calc(100vw - 3rem);max-height:60vh;overflow:auto;padding:.8rem;border:1px solid rgb(var(--ink-200));border-radius:1rem;background:rgb(var(--surface));box-shadow:0 18px 40px rgb(0 0 0/.16)}
 @media (max-width:640px){.ads-vw{position:static}.ads-vw>div{inset-inline:12px;top:auto;width:auto;max-width:none;margin-top:.4rem}}
 @media (min-width:1024px){.cp-inline{display:none!important}}body:not(:has(#cp-fab)) .cp-inline{display:none!important}body:has(.cp-inline) #cp-fab{display:none}
+@media (hover:none),(max-width:767px){.ads-pin{width:40px;height:40px;margin-block:-10px}}
