@@ -15,26 +15,27 @@ function wa_bc_people_rows(Zernio $z, string $id, int $max = 10000): array
 }
 
 /**
- * من وصلته رسالة جماعية خلال الأيام الماضية من أي رقم للشركة: مفاتيح بالرقم و«c:معرّف الجهة».
+ * من وصلته رسالة جماعية خلال الأيام الماضية من أي رقم للشركة، ومعه ($soon) من تنتظره حملة مجدولة خلال المدة نفسها: مفاتيح بالرقم و«c:معرّف الجهة».
  * يرمي خطأ إن تعذّرت القراءة كاملة: لا نستبعد بقائمة ناقصة ونقول إننا استبعدنا.
  */
-function wa_recent_to(Zernio $z, array $accounts, int $days, string $except = ''): array
+function wa_recent_to(Zernio $z, array $accounts, int $days, string $except = '', bool $soon = true): array
 {
     if ($days < 1) return [];
-    return wa_fresh(function () use ($z, $accounts, $days, $except) {
+    return wa_fresh(function () use ($z, $accounts, $days, $except, $soon) {
         $cut = time() - $days * 86400; $o = []; $k = 0;
-        $fail = function () use ($days) { throw new ZernioException(t('تعذّرت قراءة كل من راسلتموهم خلال آخر %s يومًا، فلم يُنفَّذ شيء. اختر مدة أقصر أو أعد المحاولة.', $days), 503); };
+        $fail = function () use ($days) { throw new ZernioException(t('تعذّرت قراءة كل من راسلتموهم خلال المدة المختارة (%s)، فلم يُنفَّذ شيء. اختر مدة أقصر أو أعد المحاولة.', wa_days($days)), 503); };
         $all = wa_pages(function ($l, $s) use ($z) { return wa_broadcasts($z, ['limit' => $l, 'skip' => $s ?: null]); }, 'broadcasts', 1000, 50); if (!$all['complete']) $fail();
         foreach ($all['rows'] as $b) {
             $id = wa_id($b['id'] ?? $b['_id'] ?? ''); $st = (string)($b['status'] ?? '');
-            if ($id === '' || $id === $except || in_array($st, ['draft', 'scheduled'], true) || !wa_owned($b, $accounts)) continue;
+            if ($id === '' || $id === $except || $st === 'draft' || !wa_owned($b, $accounts)) continue;
+            $wait = $st === 'scheduled'; if ($wait && (!$soon || (strtotime((string)($b['scheduledAt'] ?? '')) ?: 0) > time() + $days * 86400)) continue;
             $end = strtotime((string)($b['completedAt'] ?? '')) ?: 0; if ($st !== 'sending' && $end && $end < $cut) continue;
-            if (!$end && $st !== 'sending' && !wa_bc_nums($b)['out']) continue; // أُلغيت أو فشلت قبل أن تصل إلى أحد
+            if (!$end && $st !== 'sending' && !$wait && !wa_bc_nums($b)['out']) continue; // أُلغيت أو فشلت قبل أن تصل إلى أحد
             if (++$k > 30) $fail();
             $rec = wa_bc_people_rows($z, $id); if (!$rec['complete']) $fail();
             foreach ($rec['rows'] as $r) {
                 $rs = (string)($r['status'] ?? ''); $at = strtotime((string)($r['sentAt'] ?? '')) ?: ($end ?: time());
-                if (!(in_array($rs, ['sent', 'delivered', 'read'], true) && $at >= $cut) && !($st === 'sending' && $rs !== 'failed')) continue;
+                if (!(in_array($rs, ['sent', 'delivered', 'read'], true) && $at >= $cut) && !(($st === 'sending' || $wait) && $rs !== 'failed')) continue;
                 if (($d = wa_digits((string)($r['platformIdentifier'] ?? ''))) !== '') $o[$d] = 1;
                 if (($c = wa_id($r['contactId'] ?? '')) !== '') $o['c:' . $c] = 1;
             }
@@ -42,6 +43,8 @@ function wa_recent_to(Zernio $z, array $accounts, int $days, string $except = ''
         return $o;
     });
 }
+/** «يوم واحد» و«7 أيام» و«14 يومًا» */
+function wa_days(int $n): string { return $n === 1 ? t('يوم واحد') : ($n <= 10 ? t('%s أيام', $n) : t('%s يومًا', $n)); }
 function wa_recent_hit(array $recent, string $contactId, string $phone): bool { $d = wa_digits($phone); return isset($recent['c:' . $contactId]) || ($d !== '' && isset($recent[$d])); }
 
 /** نص الرسالة كما تصل إلى جهة محددة. miss: متغيرات لا تملؤها بيانات الجهة */
@@ -80,7 +83,7 @@ function wa_bc_excluded(array $x): string
     $l = [];
     if (!empty($x['out'])) $l[] = t('%s ألغوا الاشتراك أو حُظروا', (int)$x['out']);
     if (!empty($x['dup'])) $l[] = t('%s رقمًا مكررًا', (int)$x['dup']);
-    if (!empty($x['near'])) $l[] = t('%s وصلتهم رسالة جماعية خلال آخر %s يومًا', (int)$x['near'], (int)($x['gap'] ?? 0));
+    if (!empty($x['near'])) $l[] = t('%s وصلتهم رسالة جماعية أو جُدولت لهم خلال المدة المختارة (%s)', (int)$x['near'], wa_days((int)($x['gap'] ?? 0)));
     if (!empty($x['drop'])) $l[] = t('%s لا يمكن مراسلتهم', (int)$x['drop']);
     return $l ? t('استُبعد من القائمة: %s.', wa_join($l)) : '';
 }

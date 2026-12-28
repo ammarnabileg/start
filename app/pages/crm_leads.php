@@ -171,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $json(['ok' => $ok > 0 || $err === null, 'done' => $ok, 'skip' => $skip, 'over' => $over, 'error' => $err]);
     }
     if ($action === 'notifs_seen') {
-        db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind NOT IN ('team','settings','approval','ads','adapp','ai','review')")->execute([$wid, $uid]);
+        db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind NOT IN ('team','settings','approval','ads','adapp','ai','review','bc')")->execute([$wid, $uid]);
         $json(['ok' => true]);
     }
     /* إجراءات الإعدادات للمدير: رسالة صلاحية واضحة بدل «بيانات ناقصة» */

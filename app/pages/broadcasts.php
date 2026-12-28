@@ -66,10 +66,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             if ($gap) {
                 $rt = wa_recent_to($z, $accounts, $gap); $n0 = count($pick);
                 $pick = array_filter($pick, function ($c) use ($rt) { return !wa_recent_hit($rt, wa_id($c), wa_contact_phone($c)); }); $near = $n0 - count($pick);
-                if ($near && !$pick) throw new ZernioException(t('كل من اخترتهم وصلتهم رسالة جماعية خلال آخر %s يومًا، فلم تُنشأ حملة.', $gap), 422);
+                if ($near && !$pick) throw new ZernioException(t('كل من اخترتهم وصلتهم رسالة جماعية أو جُدولت لهم خلال المدة المختارة (%s)، فلم تُنشأ حملة.', wa_days($gap)), 422);
             }
             // قائمة صريحة بالجهات كلما أمكن قراءتها كاملة: هكذا يُستبعد المحظور والمكرر ومن ألغى الاشتراك. القائمة الناقصة لا تُستخدم إلا بالفلتر.
             $useSeg = $mode !== 'contacts' && !$all['complete'];
+            if ($useSeg && $gap && !$blocked && !$dups && !$outs) throw new ZernioException(t('قائمة جهات الاتصال كبيرة جدًا، فلا يمكن استبعاد من وصلتهم رسالة قريبًا بالكامل. اختر وسمًا أصغر أو جهات محددة، أو اختر «لا تستبعد».'), 422);
             if ($useSeg && ($blocked || $dups || $outs || $gap)) throw new ZernioException(t('قائمة جهات الاتصال كبيرة جدًا ولا يمكن استبعاد من ألغوا الاشتراك بالكامل. اختر وسمًا أصغر أو جهات محددة.'), 422);
             if (!$useSeg && !$pick) throw new ZernioException(t('لا أحد من الجهات المختارة يمكن مراسلته: ألغوا الاشتراك أو حُظروا.'), 422);
 
@@ -98,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             log_activity('broadcast.create', $name . ($mode === 'tags' ? ' (' . wa_join($tags) . ')' : ''));
             $msg = t('أُنشئت المسودة وفيها %s مستلم. راجعها قبل الإرسال.', $added);
             if ($skipped + $dropped + $dups > 0) $msg .= ' ' . t('استُبعد %s: مكرر أو ألغى الاشتراك أو محظور.', $skipped + $dropped + $dups);
-            if ($near) $msg .= ' ' . t('واستُبعد %s وصلتهم رسالة جماعية خلال آخر %s يومًا.', $near, $gap);
+            if ($near) $msg .= ' ' . t('واستُبعد %s وصلتهم رسالة جماعية أو جُدولت لهم خلال المدة المختارة (%s).', $near, wa_days($gap));
             flash('success', $msg);
             if ($miss = wa_missing_fields($pick, $map)) flash('error', t('%s من المستلمين ينقصهم حقل مستخدم في الرسالة، وقد لا تصل إليهم. أكمل بياناتهم أو استخدم قيمة ثابتة.', $miss));
             redirect(url('broadcasts', ['id' => $newId, 'wa' => $acc]));
@@ -124,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             if (($gp = (int)(wa_sched_note($bid)['ex']['gap'] ?? 0)) && ($rt = wa_recent_to($z, $accounts, $gp, $bid))) { // أُرسلت حملة أخرى بعد إنشاء هذه المسودة
                 $pr = wa_fresh(function () use ($z, $bid) { return wa_bc_people_rows($z, $bid); }); if (!$pr['complete']) throw new ZernioException(t('تعذّرت قراءة قائمة الحملة كاملة، فلم يُرسل شيء. أعد المحاولة بعد قليل.'), 503);
                 $hit = count(array_filter($pr['rows'], function ($x) use ($rt) { return wa_recent_hit($rt, wa_id($x['contactId'] ?? ''), (string)($x['platformIdentifier'] ?? '')); }));
-                if ($hit) throw new ZernioException(t('لم يُرسل شيء: %s من المستلمين وصلتهم رسالة جماعية بعد إنشاء هذه المسودة. أنشئ حملة جديدة لتستبعدهم.', $hit), 409);
+                if ($hit) throw new ZernioException(t('لم يُرسل شيء: %s من المستلمين وصلتهم رسالة جماعية أو جُدولت لهم بعد إنشاء هذه المسودة. أنشئ حملة جديدة لتستبعدهم.', $hit), 409);
             }
             if (!wa_send_claim($bid)) throw new ZernioException(t('بدأ إرسال هذه الحملة قبل قليل. راجع حالتها ولا تكرر الإرسال.'), 409);
             $claimed = true;
@@ -154,6 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                 if (!$p || $p['started'] || !empty(wa_sched_note($bid)['stage'])) throw new ZernioException(t('تغيّرت حالة الحملة بعد أن فتحت الصفحة. راجعها أولًا.'), 409);
                 $jn = wa_sched_note($bid); if (!empty($jn['by']) || !empty($jn['new'])) throw new ZernioException(t('حلّت مسودة أحدث محل هذه المسودة. احذف هذه وأرسل الأحدث.'), 409);
                 $r = wa_broadcast_rebuild($z, $b, $p);
+                if ($gx = (int)($jn['ex']['gap'] ?? 0)) wa_sched_note($r['id'], ['ex' => ['gap' => $gx]]); // تبقى مدة الاستبعاد مع النسخة الجديدة
                 wa_sched_note($bid, ['by' => $r['id']]); // القديمة لا تُرسل بعد الآن حتى لو تعذّر حذفها
             } finally { if (!$r) wa_send_release($bid); }
             $kept = false; if ($st === 'draft') try { wa_delete_broadcast($z, $bid); } catch (ZernioException $ex2) { $kept = true; }

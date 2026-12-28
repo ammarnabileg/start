@@ -8022,4 +8022,13 @@ return [
     "أرسلت 5 تجارب خلال ساعة. حاول لاحقًا." => "5 tests were sent within an hour. Try later.",
     "تقييم منخفض (%s من 5) من %s ينتظر ردكم: %s" => "Low review (%s of 5) from %s needs your reply: %s",
     "مكالمة فائتة من %s. أُضيفت لك مهمة لمعاودة الاتصال." => "Missed call from %s. A call-back task was added for you.",
+    "كل من اخترتهم وصلتهم رسالة جماعية أو جُدولت لهم خلال المدة المختارة (%s)، فلم تُنشأ حملة." => "Everyone you picked got a bulk message, or has one scheduled, within the chosen period (%s), so no campaign was created.",
+    "قائمة جهات الاتصال كبيرة جدًا، فلا يمكن استبعاد من وصلتهم رسالة قريبًا بالكامل. اختر وسمًا أصغر أو جهات محددة، أو اختر «لا تستبعد»." => "The contact list is too large to leave out everyone who got a recent message. Choose a smaller tag or specific contacts, or choose \"Do not leave out\".",
+    "واستُبعد %s وصلتهم رسالة جماعية أو جُدولت لهم خلال المدة المختارة (%s)." => "%s who got a bulk message, or have one scheduled, within the chosen period (%s) were left out.",
+    "لم يُرسل شيء: %s من المستلمين وصلتهم رسالة جماعية أو جُدولت لهم بعد إنشاء هذه المسودة. أنشئ حملة جديدة لتستبعدهم." => "Nothing was sent: %s recipients got a bulk message, or had one scheduled, after this draft was made. Create a new campaign to leave them out.",
+    "تعذّرت قراءة كل من راسلتموهم خلال المدة المختارة (%s)، فلم يُنفَّذ شيء. اختر مدة أقصر أو أعد المحاولة." => "Could not read everyone you messaged within the chosen period (%s), so nothing was done. Choose a shorter period or try again.",
+    "%s وصلتهم رسالة جماعية أو جُدولت لهم خلال المدة المختارة (%s)" => "%s got a bulk message or have one scheduled within the chosen period (%s)",
+    "تعذّر التأكد من أن مستلمي الحملة المجدولة «%s» لم تصلهم رسالة جماعية قريبًا. راجعها قبل موعدها." => "Could not confirm that recipients of the scheduled campaign \"%s\" have not had a recent bulk message. Review it before it goes out.",
+    "%s من مستلمي الحملة المجدولة «%s» وصلتهم رسالة جماعية بعد جدولتها. لم نلغِها؛ راجعها قبل موعدها إن أردت." => "%s recipients of the scheduled campaign \"%s\" got a bulk message after it was scheduled. It was not cancelled; review it before it goes out if you wish.",
+    "فتح التقييمات" => "Open reviews",
 ];
