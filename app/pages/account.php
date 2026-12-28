@@ -153,11 +153,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('account'));
 }
 
-$st = $pdo->prepare("SELECT a.action, a.details, a.created_at, w.name ws FROM activity_log a LEFT JOIN workspaces w ON w.id = a.workspace_id WHERE a.user_id = ? ORDER BY a.id DESC LIMIT 150");
+$st = $pdo->prepare("SELECT a.action, a.details, a.created_at, a.workspace_id, w.name ws FROM activity_log a LEFT JOIN workspaces w ON w.id = a.workspace_id WHERE a.user_id = ? ORDER BY a.id DESC LIMIT 150");
 $st->execute([$me['id']]);
 $acts = [];
 foreach ($st->fetchAll() as $r) { // الإجراءات المتتالية المتطابقة في اليوم نفسه تُجمع في سطر واحد
-    $l = act_label((string)$r['action']); $d = act_detail((string)$r['action'], (string)$r['details']); $day = fmt_date($r['created_at'] . 'Z', 'Y-m-d');
+    $l = act_label((string)$r['action']); $d = act_detail((string)$r['action'], (string)$r['details'], (int)$r['workspace_id'] ?: null); $day = fmt_date($r['created_at'] . 'Z', 'Y-m-d');
     $k = $day . '|' . $l['t'] . '|' . $d . '|' . $r['ws']; $n = count($acts);
     if ($n && $acts[$n - 1]['k'] === $k) { $acts[$n - 1]['n']++; continue; }
     $acts[] = ['k' => $k, 'day' => $day, 'l' => $l, 'd' => $d, 'ws' => (string)$r['ws'], 'at' => fmt_date($r['created_at'] . 'Z', 'h:i A'), 'n' => 1];

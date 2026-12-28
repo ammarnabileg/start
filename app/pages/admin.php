@@ -104,7 +104,7 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
     <?php include __DIR__ . '/../views/admin_ops.php'; ?>
     <div class="grid lg:grid-cols-3 gap-4">
       <section class="card lg:col-span-2"><div class="px-5 py-4 flex items-center justify-between"><h2 class="font-bold text-ink-900"><?= e(t('آخر النشاط')) ?></h2><a class="link text-sm adx-sum" href="<?= e(url('admin_activity')) ?>"><?= e(t('عرض الكل')) ?></a></div>
-        <?php foreach ($recent as $a): $al = act_label((string)$a['action']); $dt = act_detail((string)$a['action'], (string)$a['details']); ?>
+        <?php foreach ($recent as $a): $al = act_label((string)$a['action']); $dt = act_detail((string)$a['action'], (string)$a['details'], (int)$a['workspace_id'] ?: null); ?>
           <div class="px-5 py-3 border-t border-ink-100 flex items-center gap-3 text-sm"><span class="text-ink-500 shrink-0"><?= ui_icon($al['ic'], 'w-4 h-4') ?></span>
             <span class="flex-1 min-w-0"><b class="font-medium text-ink-900"><?= e($al['t']) ?></b><?php if ($a['_n'] > 1): ?> <span class="badge" title="<?= e(t('مرات متتالية: %s', $a['_n'])) ?>">×<?= (int)$a['_n'] ?></span><?php endif; ?><span class="block text-xs text-ink-500 truncate"><?= e(implode(' · ', array_filter([$a['uname'] ?? ($a['user_id'] ? t('حساب محذوف') : t('المنصة')), $a['wname'], $dt]))) ?></span></span>
             <span class="text-xs text-ink-500 whitespace-nowrap" title="<?= e(adm_time((string)$a['created_at'])) ?>"><?= e(act_ago((string)$a['created_at'])) ?></span></div>

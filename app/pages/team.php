@@ -401,12 +401,13 @@ try {
 
 $zAccs = []; if (can('team.manage')) { try { $zt = zernio_or_null(); if ($zt) $zAccs = $zt->accounts(zernio_profile()); } catch (Throwable $e) {} }
 render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, $me, $newLink, $w, $act, $zAccs, $tlog) {
-    $select = function (bool $noOwner = false, bool $pub = false) { // المالك لا يُدعى، والرابط العام لا يحمل دورًا إداريًّا
+    $myPermsV = array_filter(all_permissions(), 'can'); $myRtV = is_ws_owner() ? null : (rt_map((int)$w['id'])[(int)$me['id']] ?? null); if ($myRtV) $myPermsV = array_intersect($myPermsV, role_permissions((string)$myRtV['role_back']));
+    $select = function (bool $noOwner = false, bool $pub = false) use ($myPermsV) { // المالك لا يُدعى، والرابط العام لا يحمل دورًا إداريًّا
         $h = '<select name="role" class="input" aria-label="' . e(t('الدور')) . '">';
         foreach (role_options() as $k => $l) {
             if ($k === 'owner' && ($noOwner || $pub || !is_ws_owner())) continue;
             if ($pub && !role_public_ok((string)$k, (int)ws('id'))) continue;
-            if (!is_ws_owner() && array_diff(role_permissions((string)$k), array_filter(all_permissions(), 'can'))) continue; // دور أعلى من صلاحياتي: الخادم يرفضه
+            if (!is_ws_owner() && array_diff(role_permissions((string)$k), $myPermsV)) continue; // دور أعلى من صلاحياتي: الخادم يرفضه
             $h .= '<option value="' . e($k) . '"' . ($k === 'editor' ? ' selected' : '') . '>' . e($l) . '</option>';
         }
         return $h . '</select>';
@@ -428,7 +429,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     $pend = array_values(array_filter($members, function ($m) { return $m['status'] !== 'active'; }));
     $mailInv = count(array_filter($links, function ($l) { return (bool)$l['email']; }));
     $pendN = count(array_filter($pend, function ($m) { return strtotime((string)$m['joined_at']) > time() - 30 * 86400; })) + $mailInv;
-    $myPermsV = array_filter(all_permissions(), 'can'); $myRtV = is_ws_owner() ? null : (rt_map((int)$w['id'])[(int)$me['id']] ?? null); if ($myRtV) $myPermsV = array_intersect($myPermsV, role_permissions((string)$myRtV['role_back']));
+    $noRole = t('لا يوجد دور تستطيع منحه: كل الأدوار تتضمن صلاحيات ليست في دورك الأصلي. اطلب الدعوة من صاحب الشركة.');
     $aboveV = function (string $r) use ($myPermsV) { return !is_ws_owner() && ($r === 'owner' || array_diff(role_permissions($r), $myPermsV)); };
     $live7 = count(array_filter($members, function ($m) use ($act) { return !empty($act[(int)$m['id']]['n7']); }));
     $plu = function (int $n, array $f) { // [مفرد، مثنى، جمع قلة، جمع كثرة، en one، en many]
@@ -730,15 +731,15 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <form method="post" class="space-y-3" data-i="e" data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_email">
           <input name="email" type="email" required placeholder="<?= e(t('البريد الإلكتروني')) ?>" aria-label="<?= e(t('البريد الإلكتروني')) ?>" class="input" dir="ltr">
-          <?= $select(true) ?>
+          <?php if (strpos($sl = $select(true), '<option') === false): ?><p class="text-sm text-ink-600" role="note"><?= e($noRole) ?></p><?php else: echo $sl; ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <button class="btn-primary w-full"><?= e(t('إرسال الدعوة')) ?></button>
-          <p class="text-xs text-ink-500"><?= e(t('نرسل إليه الدعوة بالبريد، وتتابعها من تبويب «الدعوات».')) ?></p>
+          <p class="text-xs text-ink-500"><?= e(t('نرسل إليه الدعوة بالبريد، وتتابعها من تبويب «الدعوات».')) ?></p><?php endif; ?>
         </form>
 
         <form method="post" class="space-y-3" data-i="l" hidden data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
-          <?= $select(true, true) ?>
+          <?php if (strpos($sl = $select(true, true), '<option') === false): ?><p class="text-sm text-ink-600" role="note"><?= e(strpos($select(true), '<option') === false ? $noRole : t('لا يوجد دور يصلح لرابط عام: كلها تتضمن صلاحيات إدارية. ادعُ العضو بالبريد.')) ?></p><?php else: echo $sl; ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <select name="days" class="input" aria-label="<?= e(t('مدة صلاحية الرابط')) ?>">
             <option value="1"><?= e(t('صالح يوم واحد')) ?></option><option value="3"><?= e(t('صالح 3 أيام')) ?></option><option value="7" selected><?= e(t('صالح أسبوع')) ?></option><option value="14"><?= e(t('صالح أسبوعين')) ?></option><option value="30"><?= e(t('صالح شهر')) ?></option>
@@ -747,7 +748,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <?php foreach ([1, 5, 10, 25, 100] as $mx): ?><option value="<?= $mx ?>" <?= $mx === 10 ? 'selected' : '' ?>><?= e(t('أقصى عدد: %s', $plu($mx, ['منضم واحد', 'منضمان', 'منضمين', 'منضمًّا', 'person', 'people']))) ?></option><?php endforeach; ?>
           </select>
           <button class="btn-ghost w-full"><?= e(t('إنشاء الرابط')) ?></button>
-          <p class="text-xs text-ink-500"><?= e(t('يستطيع أي شخص لديه الرابط الانضمام إلى الشركة، فأرسله لمن تثق بهم فقط وألغِه عند الانتهاء.')) ?></p>
+          <p class="text-xs text-ink-500"><?= e(t('يستطيع أي شخص لديه الرابط الانضمام إلى الشركة، فأرسله لمن تثق بهم فقط وألغِه عند الانتهاء.')) ?></p><?php endif; ?>
         </form>
       </div></dialog>
     </div>

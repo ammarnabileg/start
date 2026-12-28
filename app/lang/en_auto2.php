@@ -8312,4 +8312,7 @@ return [
     "القائمة ليست فارغة." => "The list is not empty.",
     "هذه المهمة لم تعد موجودة." => "This task no longer exists.",
     "أصبحتَ المسؤول عن منافسة: %s" => "You are now responsible for a tender: %s",
+    "لا يوجد دور تستطيع منحه: كل الأدوار تتضمن صلاحيات ليست في دورك الأصلي. اطلب الدعوة من صاحب الشركة." => "There is no role you can give: every role has permissions your original role does not have. Ask the company owner to send the invitation.",
+    "لا يوجد دور يصلح لرابط عام: كلها تتضمن صلاحيات إدارية. ادعُ العضو بالبريد." => "No role is suitable for a public link: all of them have admin permissions. Invite the member by email.",
+    "عضو محذوف" => "Deleted member",
 ];
