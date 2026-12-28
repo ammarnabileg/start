@@ -341,14 +341,17 @@ function partner_tick(): string
             OR EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'accounts.connect' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS look,
             c.active = 0 AND EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'posts.create' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS stopped
         FROM partner_companies c WHERE c.profile_id <> '' HAVING look OR stopped ORDER BY c.id")->fetchAll();
-    $n = 0; $bad = 0; $partners = [];
+    $n = 0; $bad = 0; $partners = []; $on = db()->prepare('SELECT active FROM partner_companies WHERE id = ?');
     foreach ($rows as $c) {
+        @set_time_limit(120); // آخر خطوات الكرون الطويل: وقتها لا يعتمد على ما استهلكه قبلها
         try {
             $pid = (int)$c['partner_id'];
             if (!isset($partners[$pid])) { $st = db()->prepare('SELECT * FROM partners WHERE id = ?'); $st->execute([$pid]); $partners[$pid] = $st->fetch(); }
             $z = partner_zernio($partners[$pid]);
             if ($c['look']) partner_accounts($z, $c);
-            if ($c['stopped']) $n += partner_cancel_scheduled($z, $c);
+            if ($c['stopped']) { // تُقرأ الحالة من جديد: قد تكون عادت للعمل منذ بداية المرور
+                $on->execute([(int)$c['id']]); if (!(int)$on->fetchColumn()) $n += partner_cancel_scheduled($z, $c);
+            }
         } catch (Throwable $e) { $bad++; error_log('partner tick: company ' . (int)$c['id'] . ' ' . get_class($e)); } // المرة القادمة تكمل
     }
     return $n || $bad ? 'partners cancelled=' . $n . ' errors=' . $bad : '';
