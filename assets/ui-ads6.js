@@ -107,13 +107,13 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
       r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('adx-flash'); setTimeout(function () { r.classList.remove('adx-flash'); }, 1600); }); }
 
   /* ---------- المقارنة ---------- */
-  // هل الفرق حقيقي أم صدفة؟ الأفضل مقابل التالي له، باختبار نسبتين (ثقة 95%، وأشد إن زادت الحملات). k: نجاحات، n: محاولات
+  // هل الفرق حقيقي أم صدفة؟ الأفضل مقابل التالي له، باختبار نسبتين (ثقة 95%). k: نجاحات، n: محاولات
   function verdict(ps, what, k, n, needT) {
     var a = ps.map(function (d) { return { nm: d.name, k: +k(d) || 0, n: +n(d) || 0 }; }); if (a.some(function (x) { return x.n <= 0 || x.k > x.n; })) return '';
     var few = a.filter(function (x) { return x.k < 30; }); a.sort(function (x, y) { return y.k / y.n - x.k / x.n; }); var A = a[0], B = a[1], h = '<b class="text-ink-900">' + esc(what) + '</b> ', li = function (c, t) { return '<li class="' + c + '">' + h + t + '</li>'; };
     if (few.length) return li('few', esc(T.vFew.replace('%s', num(Math.min.apply(null, few.map(function (x) { return x.k; }))))));
     var p = (A.k + B.k) / (A.n + B.n), se = Math.sqrt(p * (1 - p) * (1 / A.n + 1 / B.n)), d = A.k / A.n - B.k / B.n, z = se > 0 ? d / se : 0;
-    var zc = [0, 0, 1.96, 2.39, 2.64][a.length]; if (z >= zc) return li('yes', T.vYes.split('%s').map(esc).join('<bdi>' + esc(A.nm) + '</bdi>'));
+    var zc = 1.96; if (z >= zc) return li('yes', T.vYes.split('%s').map(esc).join('<bdi>' + esc(A.nm) + '</bdi>'));
     var need = d > 0 ? Math.ceil(2 * Math.pow(zc + .84, 2) * p * (1 - p) / (d * d)) : Infinity; return li('no', esc(T.vNo) + (need < 1e7 && need > Math.min(A.n, B.n) ? ' ' + esc(needT.replace('%s', num(+need.toPrecision(2)))) : '')); }
   window.adsCompare = function (list) { pop.setAttribute('aria-label', T.compareT); var ps = list.slice(0, 4), mixed = ps.some(function (d) { return d.cur !== ps[0].cur; });
     var M = ps.map(function (d) { var m = d.v; return { r: { dataset: { name: d.name, cur: d.cur } }, v: { spend: m[0], imp: m[1], clicks: m[2], ctr: m[3], cpc: m[4], res: m[5], cpr: m[5] ? m[0] / m[5] : 0 } }; });
