@@ -3695,3 +3695,15 @@ dialog.ai-run[open]{display:flex;flex-direction:column;width:min(980px,96vw);hei
 .ai-foot>p{flex:1 1 220px;margin:0}.ai-foot>.ai-err{flex-basis:100%}.ai-acts{display:flex;gap:8px;margin-inline-start:auto}
 @media (max-width:640px){.ai-run>.ai-pg,.ai-run>.ai-foot{padding:10px 14px}.ai-run>.bd{padding:14px}.ai-run .ai-live ol{display:block}.ai-run .ai-live li:not(.on){display:none}.ai-acts{width:100%}.ai-acts>button{flex:1}}
 .dark .ai-run .ai-live li small,.dark .ai-run .ai-hint{color:rgb(var(--ink-500))}
+/* وضوح النصوص: تباين كافٍ في الوضعين */
+html:not(.dark) .vd-kbd{color:#5B7568}
+html:not(.dark) .cs-sub,html:not(.dark) .hub2-gt,html:not(.dark) .hub2-h small,html:not(.dark) .hub2-i em,html:not(.dark) th.me,html:not(.dark) th.me small{color:#4A6B5B}
+html.dark .hub2-h small,html.dark .hub2-i em,html.dark th.me,html.dark th.me small,html.dark kbd{color:rgb(var(--ink-600))}
+.acp-st{color:color-mix(in srgb,var(--c) 68%,rgb(var(--ink-900)))}
+html:not(.dark) .at-status.on,html:not(.dark) .aw-chip.on,html:not(.dark) .aw-chip.on em,html:not(.dark) .tnd-st.mk-on .tnd-st-l,html:not(.dark) .tnd-st.mk-on .tnd-st-n,html:not(.dark) .t-co,html:not(.dark) .tnd-sort-b{color:rgb(var(--brand-800,6 95 54))}
+html.dark .bg-brand-600,html.dark .t-tag-new,html.dark .mk-pager button.on,html.dark .bk-dot.bg-brand-600{background-color:#0A7D45}
+html.dark .cx-you{background:#0A7D45!important}
+html.dark .bg-indigo-100.text-indigo-700,html.dark .bg-violet-100{color:#6ee7b7!important}
+html.dark .cx-st.bad,html.dark .text-red-600{color:#ff8080}
+.text-ink-300:not(svg){color:rgb(var(--ink-500))}
+.at-status.on{color:color-mix(in srgb,rgb(var(--brand-600)) 55%,rgb(var(--ink-900)))!important}

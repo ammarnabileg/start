@@ -120,7 +120,7 @@ function waa_time(string $dt): string
 function waa_av(?string $name, string $phone): string
 {
     $n = trim((string)$name); $ch = $n !== '' ? mb_substr($n, 0, 1) : (strpos($phone, 'lid') === 0 ? '؟' : mb_substr($phone, -2));
-    $pal = ['#22c55e', '#0ea5e9', '#f59e0b', '#14b8a6', '#8b5cf6', '#ef4444']; $c = $pal[crc32($phone) % count($pal)];
+    $pal = ['#15803d', '#0369a1', '#b45309', '#0f766e', '#6d28d9', '#b91c1c']; $c = $pal[crc32($phone) % count($pal)];
     return '<span class="waa-av" style="background:' . $c . '">' . e($ch) . '</span>';
 }
 
