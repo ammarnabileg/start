@@ -9291,4 +9291,6 @@ Here is your quote: %s
     'عدد المتابعات: %s' => 'Follow-ups: %s',
     'متابعة: %s' => 'Follow-up: %s',
     'نحفظ رقم الرسالة وموعد المتابعة وعنوان من تنتظر رده فقط، ونحذفها عند إنهاء المتابعة أو فصل البريد.' => 'We only keep the message ID, the follow-up time and the address you are waiting on. We delete them when you finish the follow-up or disconnect the mailbox.',
+    "استبدال النص يزيل تنسيقه وما فيه من صور وجداول." => "Replacing the text removes its formatting, images and tables.",
+    "الحد الأقصى 20 ملفًا وصورة في الرسالة. أزل بعضها ثم أعد الإرسال." => "An email can have up to 20 files and images. Remove some, then send again.",
 ];
