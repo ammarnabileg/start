@@ -6,7 +6,7 @@ $z = zernio_or_null($err);
 $wid = (int)ws('id');
 $id = (int)($_GET['id'] ?? 0);
 // صفحة واحدة للإعلانات: بدون مشروع ولا «حملة جديدة» → قائمة كل الحملات مع الفلاتر
-if (!$id && $_SERVER['REQUEST_METHOD'] !== 'POST' && empty($_GET['new']) && empty($_GET['ajax'])) { require __DIR__ . '/ads.php'; return; }
+if (!$id && ($_SERVER['REQUEST_METHOD'] !== 'POST' || ($_GET['view'] ?? '') === 'approvals') && empty($_GET['new']) && empty($_GET['ajax'])) { require __DIR__ . '/ads.php'; return; }
 if (!can('ads.spend')) { if ($_SERVER['REQUEST_METHOD'] === 'POST' || !empty($_GET['ajax'])) $abJ(['ok' => false, 'error' => t('إنشاء الحملات يتطلب صلاحية إدارة الإنفاق الإعلاني.')], 403); flash('error', t('إنشاء الحملات يتطلب صلاحية إدارة الإنفاق الإعلاني.')); redirect(url('ad_builder')); }
 
 // المشروع المطلوب موجود، ولحساب مسموح لهذا العضو: تحقق واحد لكل الطلبات

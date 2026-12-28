@@ -112,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif ($sid === '' && !$k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى المجموعات. عدّلها من المجموعة.'));
             elseif ($sid !== '' && $k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى الحملة. عدّلها من أعلى الصفحة.'));
             elseif (!in_array($type, $sid !== '' ? (ads_family((string)$k['p']) === 'meta' ? ['daily', 'lifetime'] : [(string)$old['bt'] === 'lifetime' ? 'lifetime' : 'daily']) : ads_budget_types((string)$k['p'], (string)$old['bt']), true)) $say(false, $sid === '' && !ads_budget_types((string)$k['p'], (string)$old['bt']) ? t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.') : t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'));
+            elseif (($ab = ada_block_raise((int)ws('id'), (float)$old['b'], (string)$old['bt'], $amount, $type)) !== '') $say(false, $ab);
             elseif (($big !== '' || $moved !== '') && empty($_POST['confirm_big'])) $say(false, trim($moved . ' ' . $big), ['need' => 'big']);
             else {
                 if ($sid !== '') { ads_update_adset_budget($z, $sid, $k['p'], $amount, $type); $_SESSION['ads_kids_' . (int)ws('id')][$cid]['s'][$sid] = ['b' => $amount, 'bt' => $type, 'n' => $old['n']]; }

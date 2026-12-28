@@ -6,6 +6,16 @@ function ada_on(int $wid): bool { return setting('ads_approval_' . $wid, '') ===
 /** المالك الحقيقي لا الدور المستعار: ai_as_workspace يضع دور المالك لكل أداة */
 function ada_owner(int $wid): bool { $u = mcp_actor_id(); return $u > 0 && mcp_user_role($wid, $u) === 'owner'; }
 
+/** من عيّنهم المالك للاعتماد، ما داموا أعضاء نشطين يملكون صلاحية الإنفاق. @return int[] */
+function ada_approvers(int $wid): array
+{
+    $o = []; foreach (array_slice((array)json_decode((string)setting('ads_approvers_' . $wid, '[]'), true), 0, 30) as $u) { $r = mcp_user_role($wid, (int)$u); if ($r !== null && $r !== 'owner' && in_array('ads.spend', role_permissions($r, $wid), true)) $o[] = (int)$u; }
+    return $o;
+}
+
+/** هل يعتمد المستخدم الحالي هذا الطلب؟ المالك دائمًا، والمعيَّن لطلبات غيره فقط */
+function ada_can(int $wid, ?array $r): bool { if (ada_owner($wid)) return true; $u = mcp_actor_id(); return $u > 0 && $r && (int)$r['asked_by'] !== $u && in_array($u, ada_approvers($wid), true); }
+
 /** بصمة محتوى الحملة، لا تتأثر بترتيب الحقول */
 function ada_fp(array $data): string
 {
@@ -30,7 +40,7 @@ function ada_request(int $wid, array $b): void
     log_activity('ads.approval_ask', $b['name'] . ' (#' . (int)$b['id'] . ')');
     $q = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $q->execute([$wid]);
     $who = trim((string)(current_user()['name'] ?? '')) ?: t('المساعد الذكي');
-    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $o) if ((int)$o !== $me) crm_notify((int)$o, null, 'ads', t('طلب %s اعتمادك لإطلاق الحملة «%s».', $who, (string)$b['name']));
+    foreach (array_unique(array_merge($q->fetchAll(PDO::FETCH_COLUMN), ada_approvers($wid))) as $o) if ((int)$o !== $me) crm_notify((int)$o, null, 'ads', t('طلب %s اعتمادك لإطلاق الحملة «%s».', $who, (string)$b['name']));
 }
 
 /** يُستدعى قبل كل خطوة إطلاق. يعيد سبب المنع، أو '' إن كان الإطلاق مسموحًا */
@@ -41,7 +51,7 @@ function ada_block(int $wid, array $b): string
         if (ada_state(ada_last($wid, (int)$b['id']), ada_fp($b['data'])) === 'approved') return '';
         ada_request($wid, $b);
     } catch (Throwable $e) { error_log('ad approval: ' . $e->getMessage()); return t('تعذّر التحقق من اعتماد الحملة الآن. حاول بعد قليل.'); }
-    return t('تحتاج هذه الحملة إلى اعتماد المالك قبل الإطلاق. وصله طلبك الآن، وسيصلك إشعار بقراره.');
+    return t('تحتاج هذه الحملة إلى اعتماد قبل الإطلاق. أُرسل طلبك، وسيصلك إشعار بالقرار.');
 }
 
 /** تشغيل حملة أو إنشاؤها نشطة: للمالك، أو لحملة أُطلقت من مشروع معتمد */
@@ -54,6 +64,13 @@ function ada_block_run(int $wid, string $cid = ''): string
         foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $p) if ((string)(json_decode((string)$p, true)['ids']['campaign'] ?? '') === $cid) return '';
     } catch (Throwable $e) { error_log('ad approval: ' . $e->getMessage()); return t('تعذّر التحقق من اعتماد الحملة الآن. حاول بعد قليل.'); }
     return t('تشغيل الحملات يحتاج إلى المالك، لأنه فعّل الاعتماد قبل الإطلاق. الإيقاف متاح لك.');
+}
+
+/** رفع ميزانية قائمة أو تغيير نوعها: للمالك. الخفض متاح دائمًا، والنقل بين حملتين لا يزيد المجموع */
+function ada_block_raise(int $wid, float $old, string $oldT, float $new, string $newT): string
+{
+    if (!ada_on($wid) || ada_owner($wid) || ($new <= $old + 0.004 && ($oldT === 'lifetime') === ($newT === 'lifetime'))) return '';
+    return t('رفع الميزانية أو تغيير نوعها يحتاج إلى المالك، لأنه فعّل الاعتماد. الخفض متاح لك.');
 }
 
 function ada_pending(int $wid): int
@@ -70,23 +87,27 @@ function ada_do(int $wid, array $p): array
         $on = $s('on') === '1'; save_setting('ads_approval_' . $wid, $on ? '1' : ''); log_activity('ads.approval_' . ($on ? 'on' : 'off'), '');
         return [true, $on ? t('فُعّل الاعتماد قبل الإطلاق.') : t('أُلغي الاعتماد قبل الإطلاق.')];
     }
+    if ($op === 'approvers') {
+        if (!$own) return [false, t('تعيين المعتمِدين للمالك فقط.')];
+        $ids = array_values(array_unique(array_map('intval', array_filter((array)($p['who'] ?? []), 'is_scalar')))); save_setting('ads_approvers_' . $wid, json_encode(array_slice($ids, 0, 30))); $ok = ada_approvers($wid); save_setting('ads_approvers_' . $wid, json_encode($ok));
+        log_activity('ads.approvers', implode(', ', $ok)); return [true, t('حُفظ من يعتمد الحملات.')];
+    }
     $b = ab_get($wid, (int)$s('id')); if (!$b || !ab_allowed($b)) return [false, t('هذه الحملة غير متاحة لك.')];
     if ($b['state'] === 'launched') return [false, t('أُطلقت هذه الحملة من قبل.')];
     if ($op === 'ask') {
         if (!ada_on($wid)) return [false, t('الاعتماد غير مفعّل في هذه الشركة.')]; if (!can('ads.spend')) return [false, t('طلب الإطلاق يحتاج إلى صلاحية إدارة الإنفاق الإعلاني.')];
         if ($er = ab_errors($b['data'])) return [false, t('أكمل الحملة أولًا: %s', $er[0])];
         if (ada_state(ada_last($wid, (int)$b['id']), ada_fp($b['data'])) === 'approved') return [false, t('هذه الحملة معتمدة من قبل.')];
-        ada_request($wid, $b); return [true, t('وصل طلبك إلى المالك.')];
+        ada_request($wid, $b); return [true, t('أُرسل طلب الاعتماد.')];
     }
     if ($op === 'approve' || $op === 'reject') {
-        if (!$own) return [false, t('الاعتماد للمالك فقط.')];
-        $r = ada_last($wid, (int)$b['id']); if (!$r || $r['state'] !== 'pending') return [false, t('لا يوجد طلب معلّق لهذه الحملة. حدّث الصفحة.')];
+        $r = ada_last($wid, (int)$b['id']); if (!ada_can($wid, $r)) return [false, $r && (int)$r['asked_by'] === mcp_actor_id() ? t('لا يمكنك اعتماد طلبك بنفسك.') : t('الاعتماد للمالك ومن يعيّنه.')]; if (!$r || $r['state'] !== 'pending') return [false, t('لا يوجد طلب معلّق لهذه الحملة. حدّث الصفحة.')];
         $fp = ada_fp($b['data']); if (!hash_equals($fp, $s('fp'))) return [false, t('تغيّرت الحملة بعد أن فتحت الصفحة. راجعها من جديد ثم قرّر.')];
         $note = mb_substr(trim($s('note')), 0, 300); $st = $op === 'approve' ? 'approved' : 'rejected';
         $u = db()->prepare("UPDATE ad_approvals SET state = ?, fp = ?, note = ?, decided_by = ?, decided_at = UTC_TIMESTAMP() WHERE id = ? AND state = 'pending'"); $u->execute([$st, $fp, $note, mcp_actor_id(), (int)$r['id']]);
-        if (!$u->rowCount()) return [false, t('قرر مالك آخر في هذا الطلب قبلك. حدّث الصفحة.')];
+        if (!$u->rowCount()) return [false, t('قرر غيرك في هذا الطلب قبلك. حدّث الصفحة.')];
         log_activity('ads.approval_' . $st, $b['name'] . ' (#' . (int)$b['id'] . ')');
-        if ((int)$r['asked_by'] && (int)$r['asked_by'] !== mcp_actor_id()) crm_notify((int)$r['asked_by'], null, 'ads', $op === 'approve' ? t('اعتمد المالك الحملة «%s». يمكنك إطلاقها الآن.', (string)$b['name']) : t('لم يعتمد المالك الحملة «%s».', (string)$b['name']) . ($note !== '' ? ' ' . $note : ''));
+        if ((int)$r['asked_by'] && (int)$r['asked_by'] !== mcp_actor_id()) crm_notify((int)$r['asked_by'], null, 'ads', $op === 'approve' ? t('اعتُمدت حملتك «%s». يمكنك إطلاقها الآن.', (string)$b['name']) : t('لم تُعتمد حملتك «%s».', (string)$b['name']) . ($note !== '' ? ' ' . $note : ''));
         return [true, $op === 'approve' ? t('اعتُمدت الحملة. تُطلق عندما يضغط صاحبها «إطلاق».') : t('أُعيدت الحملة إلى صاحبها.')];
     }
     return [false, t('طلب غير صحيح.')];
@@ -99,21 +120,24 @@ function ada_render(): void
     $own = ada_owner($wid); $on = ada_on($wid); $rows = []; $names = [];
     if ($on) foreach (ab_list($wid) as $x) {
         if ($x['state'] === 'launched') continue; $b = ab_get($wid, (int)$x['id']); if (!$b) continue;
-        $fp = ada_fp($b['data']); $r = ada_last($wid, (int)$b['id']); $s = ada_state($r, $fp); if ($own && $s === '') continue;
-        $rows[] = ['b' => $b, 'fp' => $fp, 'r' => $r, 's' => $s];
+        $fp = ada_fp($b['data']); $r = ada_last($wid, (int)$b['id']); $s = ada_state($r, $fp); if ($own && $s === '') continue; $can = ada_can($wid, $r);
+        $rows[] = ['b' => $b, 'fp' => $fp, 'r' => $r, 's' => $s, 'can' => $can];
     }
     usort($rows, function ($a, $b) { $o = ['pending' => 0, 'rejected' => 1, 'stale' => 1, '' => 2, 'approved' => 3]; return $o[$a['s']] <=> $o[$b['s']]; });
     foreach (function_exists('adt_members') ? adt_members() : [] as $u => $m) $names[(int)$u] = (string)$m['n'];
-    $L = ['' => ['bg-ink-100 text-ink-700', t('لم يُطلب اعتمادها')], 'pending' => ['bg-amber-100 text-amber-900', t('بانتظار المالك')], 'approved' => ['bg-brand-50 text-brand-700', t('معتمدة')], 'rejected' => ['bg-red-50 text-red-800', t('لم تُعتمد')], 'stale' => ['bg-amber-100 text-amber-900', t('تغيّرت بعد القرار')]];
-    render(t('اعتماد الحملات'), 'ads', function () use ($own, $on, $rows, $names, $L) { ?>
+    $apv = $on ? ada_approvers($wid) : []; $team = []; if ($on && $own) { $q = db()->prepare("SELECT u.id, u.name, wu.role FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' AND wu.role <> 'owner' ORDER BY u.name"); $q->execute([$wid]); foreach ($q->fetchAll() as $m) if (in_array('ads.spend', role_permissions((string)$m['role'], $wid), true)) $team[(int)$m['id']] = (string)$m['name']; }
+    $L = ['' => ['bg-ink-100 text-ink-700', t('لم يُطلب اعتمادها')], 'pending' => ['bg-amber-100 text-amber-900', t('بانتظار الاعتماد')], 'approved' => ['bg-brand-50 text-brand-700', t('معتمدة')], 'rejected' => ['bg-red-50 text-red-800', t('لم تُعتمد')], 'stale' => ['bg-amber-100 text-amber-900', t('تغيّرت بعد القرار')]];
+    render(t('اعتماد الحملات'), 'ads', function () use ($own, $on, $rows, $names, $L, $apv, $team) { ?>
     <div class="space-y-5">
-      <div class="ui-head"><p class="!mt-0"><?= e(t('لا تُطلق حملة يجهّزها الفريق قبل أن يوافق المالك على محتواها وميزانيتها.')) ?></p><a class="btn-ghost" href="<?= e(url('ad_builder')) ?>"><?= ui_icon('megaphone', 'w-4 h-4') ?><?= e(t('عرض الحملات')) ?></a></div>
+      <div class="ui-head"><p class="!mt-0"><?= e(t('لا تُطلق حملة يجهّزها الفريق قبل أن يوافق المالك، أو من يعيّنه، على محتواها وميزانيتها.')) ?></p><a class="btn-ghost" href="<?= e(url('ad_builder')) ?>"><?= ui_icon('megaphone', 'w-4 h-4') ?><?= e(t('عرض الحملات')) ?></a></div>
       <section class="card p-5 flex flex-wrap items-center gap-4">
         <div class="min-w-0" style="flex:1 1 16rem"><h2 class="font-bold text-ink-900"><?= e($on ? t('الاعتماد مفعّل') : t('الاعتماد غير مفعّل')) ?></h2>
-          <p class="text-sm text-ink-600 mt-1"><?= e(t('عند التفعيل يحتاج غير المالك إلى اعتماد قبل إطلاق حملة جديدة أو تشغيل حملة متوقفة. لا يشمل ذلك الإيقاف ولا تعديل ميزانية حملة قائمة.')) ?></p></div>
+          <p class="text-sm text-ink-600 mt-1"><?= e(t('عند التفعيل يحتاج غير المالك إلى اعتماد قبل إطلاق حملة جديدة. ورفع ميزانية حملة قائمة أو تشغيلها للمالك وحده. الإيقاف وخفض الميزانية ونقلها بين حملتين متاحة دون اعتماد.')) ?></p></div>
         <?php if ($own): ?><form method="post"<?= $on ? ' data-confirm="' . e(t('سيتمكن أصحاب صلاحية الإنفاق من الإطلاق دون موافقتك. هل تلغي الاعتماد؟')) . '"' : '' ?>><?= csrf_field() ?><input type="hidden" name="op" value="toggle"><input type="hidden" name="on" value="<?= $on ? 0 : 1 ?>"><button class="<?= $on ? 'btn-ghost' : 'btn-primary' ?>"><?= e($on ? t('إلغاء الاعتماد') : t('تفعيل الاعتماد')) ?></button></form>
         <?php elseif (!$on): ?><p class="text-sm text-ink-600"><?= e(t('يفعّله المالك من هذه الصفحة.')) ?></p><?php endif; ?>
       </section>
+      <?php if ($on && $own && $team): ?><section class="card p-5"><h2 class="font-bold text-ink-900"><?= e(t('من يعتمد معك؟')) ?></h2><p class="text-sm text-ink-600 mt-1"><?= e(t('يظهر هنا أصحاب صلاحية الإنفاق الإعلاني. لا يعتمد أحد منهم طلبه بنفسه.')) ?></p>
+        <form method="post" class="mt-3 flex flex-wrap items-center gap-3"><?= csrf_field() ?><input type="hidden" name="op" value="approvers"><?php foreach ($team as $u => $n): ?><label class="flex items-center gap-2 text-sm text-ink-800" style="min-height:36px"><input type="checkbox" name="who[]" value="<?= (int)$u ?>"<?= in_array((int)$u, $apv, true) ? ' checked' : '' ?>><span dir="auto"><?= e($n) ?></span></label><?php endforeach; ?><button class="btn-ghost"><?= e(t('حفظ')) ?></button></form></section><?php endif; ?>
       <?php if ($on && !$rows): ?><?= ui_empty($own ? t('لا توجد طلبات اعتماد') : t('لا توجد حملات تنتظر الإطلاق'), $own ? t('عندما يطلب أحد الفريق إطلاق حملة تظهر هنا.') : t('أنشئ حملة ثم اطلب اعتمادها من هنا.'), 'check') ?><?php endif; ?>
       <?php foreach ($rows as $x): $b = $x['b']; $d = $b['data']; $r = $x['r']; $s = $x['s']; $ads = 0; foreach ((array)($d['adSets'] ?? []) as $st) $ads += count((array)($st['ads'] ?? [])); $main = ab_main_budget($d); ?>
       <article class="card p-5 space-y-3">
@@ -124,7 +148,7 @@ function ada_render(): void
           <span class="rounded-full px-3 py-1 text-xs font-semibold <?= $L[$s][0] ?>"><?= e($L[$s][1]) ?></span></div>
         <div class="flex flex-wrap items-end gap-2">
           <a class="btn-ghost" href="<?= e(url('ad_builder', ['id' => (int)$b['id']])) ?>"><?= ui_icon('eye', 'w-4 h-4') ?><?= e(t('مراجعة الحملة')) ?></a>
-          <?php if ($own && $s === 'pending'): ?>
+          <?php if ($x['can'] && $s === 'pending'): ?>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="op" value="approve"><input type="hidden" name="id" value="<?= (int)$b['id'] ?>"><input type="hidden" name="fp" value="<?= e($x['fp']) ?>"><button class="btn-primary"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('اعتماد الحملة')) ?></button></form>
           <details class="w-full sm:w-auto"><summary class="btn-ghost cursor-pointer list-none"><?= e(t('إعادة للتعديل')) ?></summary><form method="post" class="mt-2 flex flex-wrap items-end gap-2"><?= csrf_field() ?><input type="hidden" name="op" value="reject"><input type="hidden" name="id" value="<?= (int)$b['id'] ?>"><input type="hidden" name="fp" value="<?= e($x['fp']) ?>"><label class="min-w-0" style="flex:1 1 15rem"><span class="label"><?= e(t('ما المطلوب تعديله؟')) ?></span><input name="note" class="input" maxlength="300" dir="auto"></label><button class="btn-ghost"><?= e(t('إرسال')) ?></button></form></details>
           <?php elseif (!$own && in_array($s, ['', 'rejected', 'stale'], true) && can('ads.spend')): ?>

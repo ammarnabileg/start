@@ -141,6 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $why = null; $a = ads_amount($amt, $k['c'], $why, ads_budget_min($cpf, (string)$k['c'])); if ($a === null) { $bad($fail, $n, $cid, (string)$why); continue; }
                 $sb = $seen !== '' ? (float)$seen : (float)$was['b']; $st0 = $seenT !== '' ? $seenT : $was['bt']; // ما رآه العضو حين قرر
                 if (abs($sb - (float)$k['b']) > 0.005 || ($st0 === 'lifetime') !== ($k['bt'] === 'lifetime')) { $bad($fail, $n, $cid, t('تغيّرت ميزانيتها بعد فتح الصفحة. حدّث الصفحة ثم أعد التعديل.')); continue; }
+                if (empty($_POST['transfer']) && ($ab = ada_block_raise((int)ws('id'), (float)$k['b'], (string)$k['bt'], $a, $bt)) !== '') { $bad($fail, $n, $cid, $ab); continue; }
                 $rows[$cid] = ['id' => $cid, 'pf' => $cpf, 'a' => $a, 't' => $bt, 'k' => $k, 'n' => $n, 'big' => ads_big_change($k['b'], $k['bt'], $a, $bt, $k['c'])];
             }
             $big = array_filter(array_map(function ($x) { return $x['big'] !== '' ? '«' . $x['n'] . '»: ' . $x['big'] : ''; }, $rows));
