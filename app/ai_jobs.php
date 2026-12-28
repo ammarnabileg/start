@@ -362,7 +362,7 @@ function ai_sent_mark(int $wid, string $text, string $conv = ''): void
 /** الرسالة الصادرة دي بتاعتنا؟ بالنص (بعد التوحيد)، أو لأنها خرجت في نفس المحادثة خلال 3 دقايق من إرسالنا */
 function ai_sent_is(int $wid, string $text, string $conv = '', int $ts = 0): bool
 {
-    static $c = []; if (!isset($c[$wid])) $c[$wid] = array_flip(json_decode((string)setting('ai_sent_' . $wid, ''), true) ?: []);
+    static $c = [], $raw = []; $now = (string)setting('ai_sent_' . $wid, ''); if (($raw[$wid] ?? null) !== $now) { $raw[$wid] = $now; $c[$wid] = array_flip(json_decode($now, true) ?: []); } // ما أُرسل في التشغيل نفسه يُرى فورًا
     if (isset($c[$wid][md5(trim($text))]) || isset($c[$wid]['n' . md5(ai_sent_norm($text))])) return true;
     // نص مقصوص من المنصة: بداية واحدة من ردودنا
     if ($conv !== '' && $ts > 0) { $cv = json_decode((string)setting('ai_sent_conv_' . $wid, ''), true) ?: []; foreach ((array)($cv[$conv] ?? []) as $t) if ($ts >= $t - 60 && $ts <= $t + 180) return true; }
