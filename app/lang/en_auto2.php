@@ -7611,4 +7611,7 @@ return [
     "الملاحظة: %s" => "Note: %s",
     "عدّل الحملة أولًا." => "Edit the campaign first.",
     "عدّلها ثم اطلب الاعتماد من جديد." => "Edit it, then ask for approval again.",
+    "تغيّرت الحملة بعد الطلب. يلزم طلب جديد." => "The campaign changed after the request. A new request is needed.",
+    "النقل من حملة غير نشطة يرفع الإنفاق الفعلي، فيحتاج إلى المالك لأنه فعّل الاعتماد." => "Moving budget from a campaign that isn't running raises actual spend, so it needs the owner because approval is on.",
+    "عند التفعيل يحتاج غير المالك إلى اعتماد قبل إطلاق حملة جديدة. ورفع ميزانية حملة قائمة أو تشغيلها للمالك وحده. الإيقاف وخفض الميزانية ونقلها من حملة نشطة إلى أخرى متاحة دون اعتماد." => "When on, anyone but the owner needs approval before launching a new campaign. Only the owner can raise an existing campaign's budget or turn it on. Pausing, lowering a budget and moving budget from one active campaign to another need no approval.",
 ];
