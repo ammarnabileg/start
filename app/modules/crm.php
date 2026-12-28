@@ -975,7 +975,7 @@ function crm_my_day(int $uid, bool $manager): array
 
 /* ---------- تنبيهات العملاء (الجرس) + #69 سرعة الرد + #70 إعادة التوزيع ---------- */
 /** أنواع إشعارات النظام: تظهر لكل عضو ولو كان قسم العملاء متوقفًا */
-function sys_notif_kinds(): string { return "'team','settings','approval','handoff','ads','adapp'"; }
+function sys_notif_kinds(): string { return "'team','settings','approval','handoff','ads','adapp','ai'"; }
 /** يحفظ إشعارًا واحدًا. $body نص جاهز، أو [النص الأصلي، القيم...] فيُترجم عند العرض بلغة من يقرأ */
 function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
 {
