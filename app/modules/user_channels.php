@@ -94,6 +94,7 @@ function uc_ms_ready(?int $wid = null): bool { $c = uc_ms_cfg($wid); return $c['
 function uc_ms_test(array $c): string
 {
     $id = trim((string)($c['client_id'] ?? '')); $tn = trim((string)($c['tenant'] ?? '')); $g = '/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i';
+    if (!preg_match($g, $id)) $GLOBALS['conn_bad_field'] = 'client_id'; elseif (!preg_match($g, $tn) && !preg_match('/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i', $tn)) $GLOBALS['conn_bad_field'] = 'tenant';
     if (!preg_match($g, $id)) throw new MailException(t('معرّف التطبيق غير صحيح. انسخ Application (client) ID من صفحة Overview.'));
     if (!preg_match($g, $tn) && !preg_match('/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i', $tn)) throw new MailException(t('معرّف المؤسسة غير صحيح. انسخ Directory (tenant) ID من صفحة Overview.'));
     $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($tn) . '/oauth2/v2.0/token');
@@ -101,7 +102,7 @@ function uc_ms_test(array $c): string
     $raw = curl_exec($ch); curl_close($ch); if ($raw === false) throw new MailException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.'));
     $j = json_decode((string)$raw, true) ?: []; if (!empty($j['access_token'])) return t('بيانات التطبيق صحيحة');
     $d = (string)($j['error_description'] ?? '');
-    foreach (['AADSTS7000215' => t('الرمز السري غير صحيح. انسخ خانة Value وليس Secret ID.'), 'AADSTS7000222' => t('انتهت صلاحية الرمز السري. أنشئ رمزًا جديدًا.'), 'AADSTS700016' => t('التطبيق غير موجود في هذه المؤسسة. راجع معرّف التطبيق ومعرّف المؤسسة.'), 'AADSTS90002' => t('المؤسسة غير موجودة. راجع Directory (tenant) ID.')] as $k => $m) if (strpos($d, $k) !== false) throw new MailException($m);
+    foreach (['AADSTS7000215' => t('الرمز السري غير صحيح. انسخ خانة Value وليس Secret ID.'), 'AADSTS7000222' => t('انتهت صلاحية الرمز السري. أنشئ رمزًا جديدًا.'), 'AADSTS700016' => t('رقم المؤسسة صحيح، لكن لا يوجد فيها تطبيق بهذا الرقم. افتح تطبيقك، ومن صفحة Overview انسخ Application (client) ID وليس Object ID.'), 'AADSTS90002' => t('لا توجد مؤسسة بهذا الرقم. انسخ Directory (tenant) ID من صفحة Overview.')] as $k => $m) if (strpos($d, $k) !== false && ($GLOBALS['conn_bad_field'] = ['AADSTS700016' => 'client_id', 'AADSTS90002' => 'tenant'][$k] ?? 'client_secret')) throw new MailException($m);
     throw new MailException(mb_substr((string)strtok($d !== '' ? $d : (string)($j['error'] ?? 'unknown'), "\r\n"), 0, 200));
 }
 function uc_ms_redirect(): string { return base_url() . '/index.php?p=ms_oauth'; }

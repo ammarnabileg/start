@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $aj = $action === 'save' && !empty($_POST['ajax']); // الربط من النافذة: النتيجة تظهر داخلها بلا إعادة تحميل
     $jx = function (array $a) { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
-    $bad = function (string $m) use ($aj, $jx, $provider) { if ($aj) $jx(['ok' => false, 'error' => $m]); flash('error', $m); redirect(url('connectors') . '#' . $provider); };
+    $bad = function (string $m) use ($aj, $jx, $provider) { if ($aj) $jx(['ok' => false, 'error' => $m, 'field' => (string)($GLOBALS['conn_bad_field'] ?? '')]); flash('error', $m); redirect(url('connectors') . '#' . $provider); };
     $existing = null;
     foreach (connections($provider, null, true) as $c) {
         if ((int)$c['id'] === $cid) $existing = $c;
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $info = (string)$def['test']($creds);
             }
         } catch (Throwable $ex) {
-            $bad(t('لم يقبل %s بيانات الربط، ولم يُحفظ شيء: %s', $def['name'], connector_err_clean($ex->getMessage(), $creds)));
+            $bad(!empty($GLOBALS['conn_bad_field']) ? connector_err_clean($ex->getMessage(), $creds) : t('لم يقبل %s بيانات الربط، ولم يُحفظ شيء: %s', $def['name'], connector_err_clean($ex->getMessage(), $creds)));
         }
         // إعدادات الاتصال كما هي الآن في القاعدة: الاختبار قد يستغرق ثواني غيّر خلالها عضو آخر شيئًا
         if ($existing) { $fq = $pdo->prepare('SELECT settings FROM connectors WHERE id = ? AND workspace_id = ?'); $fq->execute([(int)$existing['id'], $wid]); $fr = $fq->fetchColumn(); if ($fr === false) { $bad(t('هذا الاتصال حُذف أو لم يعد متاحًا. حدّث الصفحة.')); } $existing['settings'] = json_decode((string)$fr, true) ?: []; }
@@ -513,12 +513,13 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
             <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="action" value="save">
             <?php if ($conns && !empty($def['pool_note'])): ?><p class="cnd-note"><?= e($def['pool_note']) ?></p><?php endif; ?>
             <ol class="cnd-steps">
-              <li><b><?= e($def['docs'] ? t('احصل على المفتاح') : t('جهّز بيانات الربط')) ?></b><p><?= e($def['help']) ?></p>
-                <?php if ($def['docs']): ?><a class="btn-ghost" href="<?= e($def['docs']) ?>" target="_blank" rel="noopener"><?= e(t('فتح صفحة %s', $def['name'])) ?> <span aria-hidden="true">↗</span></a><?php endif; ?>
+              <li><b><?= e($def['step1'] ?? ($def['docs'] ? t('احصل على المفتاح') : t('جهّز بيانات الربط'))) ?></b><p><?= e($def['help']) ?></p>
+                <?php if ($def['docs']): ?><a class="btn-ghost" href="<?= e($def['docs']) ?>" target="_blank" rel="noopener"><?= e($def['open_label'] ?? t('فتح صفحة %s', $def['name'])) ?> <span aria-hidden="true">↗</span></a><?php endif; ?>
+                <?php if (!empty($def['steps_open'])): ?><ul class="cnd-sub"><?php foreach ($def['steps_open'] as [$sh, $sb]): ?><li><b><?= e($sh) ?></b><div><?= $sb ?></div></li><?php endforeach; ?></ul><?php endif; ?>
                 <?php foreach ($gds as $gd): ?><details class="cn-guide"<?= !empty($gd['open']) ? ' open' : '' ?>><summary><?= e($gd['title']) ?></summary><ol><?php foreach ($gd['steps'] as $st): ?><li><?= $st ?></li><?php endforeach; ?></ol></details><?php endforeach; ?></li>
               <li><b><?= e(count($req) > 1 ? t('أدخل البيانات') : t('الصق المفتاح هنا')) ?></b>
                 <?php if ($key === 'smtp'): ?><div class="cnd-ps" role="group" aria-label="<?= e(t('مزوّد البريد')) ?>"><?php foreach ([['Gmail', 'smtp.gmail.com', 465, 'ssl'], ['Microsoft 365', 'smtp.office365.com', 587, 'tls'], ['Zoho', 'smtp.zoho.com', 465, 'ssl'], [t('استضافة أخرى'), '', 465, 'ssl']] as [$pl, $ph, $pp, $ps]): ?><button type="button" aria-pressed="false" data-ps="<?= e(json_encode(['host' => $ph, 'port' => $pp, 'secure' => $ps])) ?>"><?= e($pl) ?></button><?php endforeach; ?></div><?php endif; ?>
-                <?php foreach ($req as $f): ?><label class="block"><span class="label"><?= e($f['label']) ?></span><?= connector_field($f, null, true) ?></label><?php endforeach; ?>
+                <?php $fn = 0; foreach ($req as $f): $fn++; echo $f['pic'] ?? ''; ?><label class="block" data-fld="<?= e($f['key']) ?>"<?= !empty($f['guid']) ? ' data-guid' : '' ?><?= !empty($f['notguid']) ? ' data-notguid="' . e($f['notguid']) . '"' : '' ?>><span class="label"><?php if (!empty($def['steps_open'])): ?><i class="cnd-n"><?= $fn ?></i><?php endif; ?><bdi><?= e($f['label']) ?></bdi></span><?= connector_field($f, null, true) ?></label><?php endforeach; ?>
                 <div class="cnd-hint" data-hint role="status" hidden></div>
                 <details class="cnd-opt"><summary><?= e(t('خيارات إضافية')) ?></summary>
                   <label class="block"><span class="label"><?= e(t('اسم الاتصال')) ?></span><input name="label" class="input" maxlength="120" placeholder="<?= e(t('مثال: الحساب الرئيسي')) ?>"></label>
@@ -590,7 +591,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
       document.querySelectorAll('.intg-drawer form').forEach(function (f) { if (f.hasAttribute('data-cn-save')) return; f.addEventListener('submit', function () {
         var b = f.querySelector('button:not([type=button])'); if (b && b.hasAttribute('data-switch')) { b.classList.toggle('bg-lime-500'); b.classList.toggle('bg-ink-300'); var k = b.id === 'ai-auto' ? '6' : '5'; b.firstElementChild.classList.toggle('translate-x-' + k); b.firstElementChild.classList.toggle('rtl:-translate-x-' + k); return; } if (b && b.name === 'mode') return; if (b && !b.disabled) { setTimeout(function () { b.disabled = true; b.innerHTML = '<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/><path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>' + (window.T ? T.working : ''); }, 0); } }); });
       /* ---------- الربط داخل النافذة ---------- */
-      var D = <?= json_encode(['names' => array_map(function ($d) { return $d['name']; }, $registry), 'uses' => array_map(function ($d) { return $d['uses'] ?? []; }, $registry), 'con' => t('متصل'), 'req' => t('هذه الخانة مطلوبة.'), 'ing' => t('جارٍ اختبار الاتصال…'), 'bad' => t('لم يكتمل الربط'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'ok' => t('تم ربط %s'), 'saved' => t('حُفظ الاتصال.'), 'now' => t('يعمل الآن:'), 'done' => t('تم'), 'other' => t('هذا يبدو مفتاح %s.'), 'go' => t('افتح %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var D = <?= json_encode(['names' => array_map(function ($d) { return $d['name']; }, $registry), 'uses' => array_map(function ($d) { return $d['uses'] ?? []; }, $registry), 'con' => t('متصل'), 'req' => t('هذه الخانة مطلوبة.'), 'ing' => t('جارٍ اختبار الاتصال…'), 'bad' => t('لم يكتمل الربط'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'ok' => t('تم ربط %s'), 'saved' => t('حُفظ الاتصال.'), 'now' => t('يعمل الآن:'), 'done' => t('تم'), 'guid' => t('الرقم غير مكتمل. انسخه كاملًا: 36 حرفًا بينها شرطات.'), 'same' => t('الرقمان متطابقان. كل خانة لها رقم مختلف.'), 'okv' => t('الشكل صحيح'), 'copied' => t('نُسخ'), 'other' => t('هذا يبدو مفتاح %s.'), 'go' => t('افتح %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var es = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, dirtyClose = false;
       var PF = [['anthropic', /^sk-ant-/], ['openrouter', /^sk-or-/], ['gemini', /^AIza/], ['zernio', /^sk_/], ['openai', /^sk-(?!an-)/]];
       document.querySelectorAll('[data-cn-save]').forEach(function (f) {
@@ -601,13 +602,23 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         f.addEventListener('click', function (e) {
           var sw = e.target.closest('[data-swap]'); if (sw) { var t = document.querySelector('#cnf-' + sw.dataset.swap), v = key.value; key.value = ''; hint.hidden = true; open(sw.dataset.swap); if (t && t.elements['f[api_key]']) { var ad = t.closest('.cnd-add'); if (ad) ad.open = true; t.elements['f[api_key]'].value = v; } return; }
           var ps = e.target.closest('[data-ps]'); if (ps) { var o = JSON.parse(ps.dataset.ps); f.querySelectorAll('[data-ps]').forEach(function (x) { x.classList.toggle('on', x === ps); x.setAttribute('aria-pressed', String(x === ps)); }); Object.keys(o).forEach(function (k) { f.elements['f[' + k + ']'].value = o[k]; }); f.elements[o.host ? 'f[user]' : 'f[host]'].focus(); } });
+        // خانات الأرقام التعريفية: ننبّه إلى الرقم الخطأ قبل الاختبار
+        var GU = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+        function note(l, t, ok) { var x = l.querySelector('.cnd-req,.cnd-good'), i = l.querySelector('input'); if (x) x.remove(); if (ok) i.removeAttribute('aria-invalid'); else if (t) i.setAttribute('aria-invalid', 'true'); if (t) l.insertAdjacentHTML('beforeend', '<span class="' + (ok ? 'cnd-good' : 'cnd-req') + '">' + es(t) + '</span>'); }
+        function chk(l) { var v = l.querySelector('input').value.trim(); if (!v) { note(l); return true; }
+          if (l.dataset.notguid) { var b = GU.test(v); note(l, b ? l.dataset.notguid : ''); return !b; }
+          if (!GU.test(v) && !(l.dataset.fld === 'tenant' && /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(v))) { note(l, D.guid); return false; }
+          var dup = [].some.call(f.querySelectorAll('[data-guid]'), function (o) { return o !== l && o.querySelector('input').value.trim().toLowerCase() === v.toLowerCase(); }); note(l, dup ? D.same : D.okv, !dup); return !dup; }
+        var ck = f.querySelectorAll('[data-guid],[data-notguid]');
+        ck.forEach(function (l) { var i = l.querySelector('input'); i.addEventListener('change', function () { ck.forEach(chk); }); i.addEventListener('paste', function () { setTimeout(function () { i.value = i.value.trim(); ck.forEach(chk); }, 0); }); });
         f.addEventListener('submit', function (e) { e.preventDefault(); if (btn.disabled) return; say();
           var miss = [].filter.call(f.querySelectorAll('[required]'), function (x) { return !x.value.trim(); }); f.querySelectorAll('.cnd-req').forEach(function (x) { x.remove(); });
           if (miss.length) { miss.forEach(function (x) { x.setAttribute('aria-invalid', 'true'); x.closest('label').insertAdjacentHTML('beforeend', '<span class="cnd-req">' + es(D.req) + '</span>'); }); miss[0].focus(); return; }
+          var wr = [].filter.call(ck, function (l) { return !chk(l); }); if (wr.length) { wr[0].querySelector('input').focus(); return; }
           var fd = new FormData(f); fd.append('ajax', '1'); btn.disabled = true; btn.innerHTML = '<i class="ucm-spin"></i> ' + es(D.ing);
           var back = function (m) { btn.disabled = false; btn.textContent = txt; say('bad', '<b>' + es(D.bad) + '</b><span><bdi>' + es(m) + '</bdi></span>'); msg.scrollIntoView({ block: 'nearest' }); };
           fetch(location.href.split('#')[0], { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
-            if (!j.ok) return back(j.error || D.net); dirtyClose = true; var f0 = f.closest('.intg-drawer'); btn.disabled = false; btn.textContent = txt;
+            if (!j.ok) { var bl = j.field && f.querySelector('[data-fld="' + j.field + '"]'); if (bl) { btn.disabled = false; btn.textContent = txt; note(bl, j.error); bl.querySelector('input').focus({ preventScroll: true }); bl.scrollIntoView({ block: 'center' }); return; } return back(j.error || D.net); } dirtyClose = true; var f0 = f.closest('.intg-drawer'); btn.disabled = false; btn.textContent = txt;
             var bd = f.closest('.intg-drawer').querySelector('.overflow-y-auto'), u = D.uses[pv] || [];
             bd.innerHTML = '<div class="cnd-ok" role="status" tabindex="-1"><i><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><h4>' + es(j.edit ? D.saved : D.ok.replace('%s', D.names[pv])) + '</h4>' + (j.info ? '<p><bdi>' + es(j.info) + '</bdi></p>' : '') + (!j.edit && u.length ? '<div class="cnx-uses"><b>' + es(D.now) + '</b><ul>' + u.map(function (x) { return '<li>✓ ' + es(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<button type="button" class="btn-primary" data-fin>' + es(D.done) + '</button></div>';
             var hs = f0.querySelector('.cnd-hd .cnx-s'); if (hs && !j.edit) { hs.className = 'cnx-s ok'; hs.textContent = D.con; }
@@ -615,6 +626,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
           }).catch(function () { back(D.net); }); });
       });
 
+      document.addEventListener('click', function (e) { var c = e.target.closest('[data-cpy]'); if (!c) return; var o = c.textContent, done = function () { c.textContent = D.copied; setTimeout(function () { c.textContent = o; }, 1500); }, sel = function () { var r = document.createRange(); r.selectNodeContents(c.parentNode.querySelector('code')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }; if (navigator.clipboard) navigator.clipboard.writeText(c.dataset.cpy).then(done, sel); else sel(); });
       if (location.hash.length > 1) open(decodeURIComponent(location.hash.slice(1)), false);
       window.addEventListener('hashchange', function () { if (location.hash.length > 1) open(location.hash.slice(1), false); });
     })();

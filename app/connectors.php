@@ -51,21 +51,22 @@ function connector_registry(): array
             'ic' => 'microsoft', 'logo' => 'M', 'color' => '#0F6CBD',
             'description' => t('يربط كل موظف بريده في Outlook بضغطة واحدة من «حسابي»، دون كلمة مرور.'),
             'docs' => 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
-            'help' => t('تُضبط مرة واحدة لشركتك. تحتاج إلى حساب عمل في Microsoft 365 يُسمح له بتسجيل التطبيقات، أو أرسل الخطوات إلى مسؤول البريد.'),
-            'fields' => [
-                ['key' => 'client_id', 'label' => 'Application (client) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000'],
-                ['key' => 'tenant', 'label' => 'Directory (tenant) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000'],
-                ['key' => 'client_secret', 'label' => 'Client secret (Value)', 'secret' => true],
+            'help' => t('مرة واحدة لشركتك كلها. تحتاج إلى حساب عمل يُسمح له بتسجيل التطبيقات، أو أرسل هذه الصفحة إلى مسؤول البريد.'),
+            'step1' => t('سجّل تطبيقًا في Microsoft'), 'open_label' => t('افتح صفحة التطبيقات في Microsoft'),
+            'steps_open' => [
+                [t('أنشئ التطبيق'), e(t('اضغط New registration واكتب أي اسم. في نوع الحسابات اختر مؤسستك فقط (Single tenant).'))],
+                [t('الصق عنوان الرجوع'), e(t('في Redirect URI اختر Web، والصق هذا العنوان، ثم اضغط Register.')) . connector_copy(function_exists('uc_ms_redirect') ? uc_ms_redirect() : '')],
+                [t('أضف الصلاحيات'), e(t('من API permissions اضغط Add a permission، ثم Microsoft Graph، ثم Delegated permissions. ابحث عن كل اسم وأضفه:')) . '<span class="cnd-perm" dir="ltr"><code>Mail.Send</code><code>Mail.Read</code><code>User.Read</code><code>offline_access</code></span>'],
             ],
-            'guide' => [['title' => t('خطوات الربط'), 'open' => true, 'steps' => [
-                e(t('افتح صفحة تسجيل التطبيقات واضغط New registration.')) . ' <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener" class="underline">Microsoft Entra</a>',
-                e(t('اكتب اسمًا، واترك نوع الحسابات على مؤسستك فقط (this organizational directory only).')),
-                e(t('في Redirect URI اختر Web والصق هذا العنوان، ثم اضغط Register:')) . ' <code dir="ltr" style="user-select:all;overflow-wrap:anywhere">' . e(function_exists('uc_ms_redirect') ? uc_ms_redirect() : '') . '</code>',
-                e(t('من صفحة Overview انسخ Application (client) ID وDirectory (tenant) ID إلى الخانات هنا.')),
-                e(t('من Certificates & secrets اضغط New client secret، وانسخ خانة Value فورًا لأنها تظهر مرة واحدة.')),
-                e(t('من API permissions اختر Microsoft Graph ثم Delegated permissions، وأضف:')) . ' <code dir="ltr">Mail.Send, Mail.Read, User.Read, offline_access</code>',
-                e(t('اضغط «اختبار وربط» هنا. بعدها يفتح كل موظف «حسابي» ويضغط «تسجيل الدخول بحساب Microsoft».')),
-            ]]],
+            'fields' => [
+                ['key' => 'client_id', 'label' => 'Application (client) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000', 'guid' => true,
+                    'pic' => '<div class="cnd-pic" role="img" aria-label="' . e(t('في صفحة Overview: انسخ Application (client) ID وDirectory (tenant) ID، واترك Object ID.')) . '"><b>' . e(t('هكذا تبدو صفحة Overview للتطبيق')) . '</b><div dir="ltr">'
+                        . '<p><span>Display name</span><i></i></p><p class="y"><span>Application (client) ID</span><em>' . e(t('انسخه: الخانة 1')) . '</em></p><p class="n"><span>Object ID</span><em>' . e(t('ليس هذا')) . '</em></p><p class="y"><span>Directory (tenant) ID</span><em>' . e(t('انسخه: الخانة 2')) . '</em></p></div></div>'],
+                ['key' => 'tenant', 'label' => 'Directory (tenant) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000', 'guid' => true],
+                ['key' => 'client_secret', 'label' => 'Client secret (Value)', 'secret' => true, 'notguid' => t('هذا يبدو Secret ID. انسخ عمود Value الذي بجانبه.'),
+                    'pic' => '<div class="cnd-pic" role="img" aria-label="' . e(t('في صفحة Certificates & secrets: انسخ عمود Value، وليس Secret ID.')) . '"><b>' . e(t('من Certificates & secrets اضغط New client secret، ثم انسخ Value فورًا لأنه يظهر مرة واحدة')) . '</b><div dir="ltr">'
+                        . '<p class="y"><span>Value</span><em>' . e(t('انسخه: الخانة 3')) . '</em></p><p class="n"><span>Secret ID</span><em>' . e(t('ليس هذا')) . '</em></p></div></div>'],
+            ],
             'test' => function (array $c): string { return uc_ms_test($c); },
         ],
         'apollo' => [
@@ -378,4 +379,10 @@ function hf_lib_list(int $wid, int $limit = 24): array
 function hf_lib_valid(string $name): bool
 {
     return (bool)preg_match('/^\d{8}-\d{6}-[a-f0-9]{10}\.(png|jpg|webp|mp4)$/', $name);
+}
+
+/** سطر نص مع زر نسخ داخل خطوات الربط */
+function connector_copy(string $v): string
+{
+    return '<span class="cnd-copy"><code dir="ltr">' . e($v) . '</code><button type="button" data-cpy="' . e($v) . '">' . e(t('نسخ')) . '</button></span>';
 }
