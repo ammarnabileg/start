@@ -107,19 +107,21 @@
     $('.ai-pg', d).appendChild(el); var t0 = Date.now(), last = Date.now();
     L = d._lv = { el: el, order: ['ctx', 'think', 'camp', 'sets', 'ads'], cur: '', miss: 0,
       go: function (k, note) { var n = L.order.indexOf(k), c = L.order.indexOf(L.cur); if (n >= c) { L.cur = k; $$('li', el).forEach(function (li, i) { li.className = i < n ? 'ok' : i === n ? 'on' : ''; }); } if (note != null) L.note(k, note); },
-      note: function (k, t) { $('[data-k="' + k + '"] small', el).textContent = t; },
+      note: function (k, t) { var sm = $('[data-k="' + k + '"] small', el); sm.textContent = t; sm.title = t; },
       now: function (w) { last = Date.now(); var p = $('.ai-now', el), lb = w && LV.k[w[0]]; if (!lb || !w[1]) { if (++L.miss > 2) p.hidden = true; return; } L.miss = 0; p.hidden = false; $('b', p).textContent = LV.now + ' · ' + lb + ': '; $('span', p).textContent = w[1]; },
       beat: function () { last = Date.now(); }, hint: function (t) { $('.ai-hint', el).textContent = t; },
       end: function (ok) { clearInterval(L.tm); $('.ai-now', el).hidden = true; L.hint(''); if (ok) $$('li', el).forEach(function (li) { li.className = 'ok'; }); } };
     L.tm = setInterval(function () { if (!d.isConnected) return clearInterval(L.tm); var s = Math.floor((Date.now() - t0) / 1000), q = Date.now() - last; $('.ai-pn', d).textContent = fmt(LV.el, Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2)); if (L.cur === 'think') L.hint(q > 75000 ? LV.slow : LV.thinkH); else if (q > 45000) L.hint(LV.slow); else if ($('.ai-hint', el).textContent === LV.slow) L.hint(''); }, 1000);
     L.hint(LV.thinkH); return L; }
+  // شريط التقدّم فوق المحتوى والأزرار تحته، خارج منطقة التمرير: لا يغطي أي منهما النص
+  function unrun(d) { ['.ai-pg', '.ai-foot'].forEach(function (s) { var x = $(s, d); if (x) x.remove(); }); d.classList.remove('ai-run'); $('.out', d).innerHTML = ''; }
   function pct(d, v) { v = Math.max(d._pc || 0, Math.min(100, v)); d._pc = v; $('.ai-bar i', d).style.width = v + '%'; }
-  function stage(d, step, total, txt) { var out = $('.out', d), pg = $('.ai-pg', d);
-    if (!pg) { out.insertAdjacentHTML('afterbegin', '<div class="ai-stage"><div class="ab-aiov-core sm"><span></span><span></span><span></span><b>✦</b></div></div><div class="ai-pg"><div class="flex items-center gap-2 text-sm"><span class="ai-spin"></span><b class="ai-pt"></b><span class="ms-auto text-xs text-ink-500 tabular-nums ai-pn"></span></div><div class="ai-bar"><i></i></div></div>'); pg = $('.ai-pg', d); }
-    $('.ai-pt', pg).textContent = txt; pct(d, step / total * 100); pg.classList.toggle('done', step >= total); var stg = $('.ai-stage', d); if (stg) stg.classList.toggle('done', step >= total); }
+  function stage(d, step, total, txt) { var pg = $('.ai-pg', d);
+    if (!pg) { d.classList.add('ai-run'); $('.bd', d).insertAdjacentHTML('beforebegin', '<div class="ai-pg"><div class="flex items-center gap-2 text-sm"><span class="ai-spin"></span><b class="ai-pt"></b><span class="ms-auto text-xs text-ink-500 tabular-nums ai-pn"></span></div><div class="ai-bar"><i></i></div></div>'); pg = $('.ai-pg', d); }
+    $('.ai-pt', pg).textContent = txt; pct(d, step / total * 100); pg.classList.toggle('done', step >= total); }
   function runBuild(d, inp) {
-    var out = $('.out', d); if (d._lv) clearInterval(d._lv.tm); d._lv = null; d._pc = 0; out.innerHTML = ''; stage(d, 0, 1, P2.planning);
-    var L = liveBox(d), units = inp.nSets + 1, drawn = ''; L.go('ctx');
+    var out = $('.out', d); if (d._lv) clearInterval(d._lv.tm); d._lv = null; d._pc = 0; unrun(d); stage(d, 0, 1, P2.planning);
+    var L = liveBox(d), units = inp.nSets + 1, drawn = ''; L.go('ctx'); out.innerHTML = '<div class="ai-wait"><div class="ai-sk"></div><div class="ai-sk"></div><div class="ai-sk"></div></div>';
     aiS('ai_plan', inp, function (e) { if (e.s === 'beat') return; L.beat();
       if (e.s === 'ctx') { L.go('ctx', (e.kb ? LV.kbY : LV.kbN) + ' · ' + (e.crm ? fmt(LV.crmY, e.crm) : LV.crmN)); pct(d, 2); return; }
       if (e.s === 'think') { L.go('think'); pct(d, 4); return; }
@@ -128,11 +130,11 @@
       if (!e.p) return; L.now(e.now); var ps = (e.p.adSets || []).filter(function (x) { return x && x.name; }).slice(0, 5);
       if (e.p.campaign && e.p.campaign.name) L.note('camp', e.p.campaign.name); if (ps.length) L.go('sets', fmt(LV.of, ps.length, inp.nSets));
       pct(d, (ps.length ? 25 + 75 * Math.min(1, (ps.length - .5) / inp.nSets) : 12) / units);
-      var key = JSON.stringify([e.p.campaign, ps]); if (key === drawn || !(e.p.campaign || {}).name) return; drawn = key; var o = $('.ai-plan', out); if (o) o.remove(); out.insertAdjacentHTML('beforeend', planHtml({ campaign: e.p.campaign }, ps, inp, true));
+      var key = JSON.stringify([e.p.campaign, ps]); if (key === drawn || !(e.p.campaign || {}).name) return; drawn = key; var o = $('.ai-plan, .ai-wait', out); if (o) o.remove(); out.insertAdjacentHTML('beforeend', planHtml({ campaign: e.p.campaign }, ps, inp, true));
     }).then(function (j) {
-      if (!d.isConnected) return; var pv = $('.ai-plan', out); if (pv) pv.remove(); if (!j.ok || !((j.r || {}).adSets || []).length) L.end();
-      if (!j.ok) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(j.error) + '</p><button type="button" class="btn-ghost mt-2 back">' + esc(I.again) + '</button>'; $('.back', d).onclick = function () { out.innerHTML = ''; $('.ai-in', d).classList.remove('hidden'); }; return; }
-      var plan = j.r || {}, sets = (plan.adSets || []).slice(0, 5); if (!sets.length) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(P2.empty) + '</p>'; return; }
+      if (!d.isConnected) return; var pv = $('.ai-plan, .ai-wait', out); if (pv) pv.remove(); if (!j.ok || !((j.r || {}).adSets || []).length) L.end();
+      if (!j.ok) { unrun(d); out.innerHTML = '<p class="text-sm text-red-700" role="alert">' + esc(j.error) + '</p><button type="button" class="btn-ghost mt-2 back">' + esc(I.again) + '</button>'; $('.back', d).onclick = function () { out.innerHTML = ''; $('.ai-in', d).classList.remove('hidden'); }; return; }
+      var plan = j.r || {}, sets = (plan.adSets || []).slice(0, 5); if (!sets.length) { unrun(d); $('.ai-in', d).classList.remove('hidden'); out.innerHTML = '<p class="text-sm text-red-700">' + esc(P2.empty) + '</p>'; return; }
       var total = sets.length + 1; stage(d, 1, total, fmt(P2.writing, 1, sets.length)); L.note('camp', (plan.campaign || {}).name || ''); L.note('sets', fmt(LV.of, sets.length, sets.length)); L.hint('');
       out.insertAdjacentHTML('beforeend', planHtml(plan, sets, inp));
       var strategy = JSON.stringify({ campaign: plan.campaign, sets: sets.map(function (s) { return { name: s.name, persona: s.persona, stage: s.stage }; }) });
@@ -156,14 +158,14 @@
         return '<div class="ai-set" data-set="' + i + '"><div class="flex flex-wrap items-center gap-2"><span class="ai-n">' + (i + 1) + '</span><b class="text-ink-900">' + esc(s.name || fmt(S.setN, i + 1)) + '</b>' + (s.stage ? '<span class="ai-tag ' + (s.stage === 'warm' ? 'w' : '') + '">' + esc(s.stage === 'warm' ? P2.warm : P2.cold) + '</span>' : '') + (amt ? '<span class="ms-auto text-xs font-bold text-ink-700" dir="ltr">' + esc(X.money(amt, D.currency)) + '/' + esc(I.day) + '</span>' : '') + '</div>'
           + (s.persona ? '<p class="ai-per">👤 ' + esc(s.persona) + '</p>' : '') + (s.targetingWhy ? '<p class="text-[11px] text-brand-700 mt-1">🎯 ' + esc(s.targetingWhy) + '</p>' : '') + '<p class="text-[11px] text-ink-500 mt-1">' + esc([(t.countries || []).map(function (c2) { return X.flag(c2) + ' ' + X.cname(c2); }).join('، '), (t.ageMin || 18) + '-' + (t.ageMax || 65), t.gender && t.gender !== 'all' ? S['g' + t.gender.charAt(0).toUpperCase() + t.gender.slice(1)] : '', (t.interestQueries || []).join(', ')].filter(Boolean).join(' · ')) + '</p>'
           + '<div class="ai-ads mt-2"></div></div>'; }).join('')
-      + (live && sets.length < inp.nSets ? '<div class="ai-sk"></div>' : '') + ((plan.tips || []).length ? '<div class="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-[#2a1d05] dark:text-[#fcd34d]"><b>' + esc(I.tips) + '</b><ul class="list-disc ps-5 mt-1 space-y-0.5">' + plan.tips.slice(0, 6).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') + '<div class="ai-foot"></div></div>'; }
+      + (live && sets.length < inp.nSets ? '<div class="ai-sk"></div>' : '') + ((plan.tips || []).length ? '<div class="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-[#2a1d05] dark:text-[#fcd34d]"><b>' + esc(I.tips) + '</b><ul class="list-disc ps-5 mt-1 space-y-0.5">' + plan.tips.slice(0, 6).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') + '</div>'; }
   function adsHtml(ads) { return '<div class="grid gap-2 md:grid-cols-2">' + ads.map(function (a) { var art = a.art || {};
     return '<div class="ai-ad"><div class="flex items-center gap-2"><span class="ai-fmt">' + esc((S.formats || {})[a.format] || a.format || '') + '</span><span class="text-[11px] font-semibold text-brand-700 truncate">' + esc(a.angle || '') + '</span></div><b class="block text-sm text-ink-900 mt-1" dir="auto">' + esc(a.headline || '') + '</b><p class="text-xs text-ink-700 mt-0.5 whitespace-pre-line line-clamp-4" dir="auto">' + esc(a.body || '') + '</p>'
       + (art.concept ? '<p class="ai-art">🎨 ' + esc(art.concept) + (art.overlay ? ' · <b>"' + esc(art.overlay) + '"</b>' : '') + '</p>' : '') + '</div>'; }).join('') + '</div>'; }
-  function finish(d, plan, sets, inp) { var foot = $('.ai-foot', d), c = plan.campaign || {}, goal = C.goals.indexOf(c.goal) >= 0 ? c.goal : D.campaign.goal, daily = abAmt(inp.budget) || abAmt(c.dailyBudget), cbo = C.cbo && c.budgetLevel === 'campaign', share = sets.reduce(function (n, s) { return n + (+s.budgetShare || 0); }, 0) || 100;
+  function finish(d, plan, sets, inp) { var foot = $('.ai-foot', d); if (!foot) { foot = document.createElement('div'); foot.className = 'ai-foot'; $('.bd', d).after(foot); } var c = plan.campaign || {}, goal = C.goals.indexOf(c.goal) >= 0 ? c.goal : D.campaign.goal, daily = abAmt(inp.budget) || abAmt(c.dailyBudget), cbo = C.cbo && c.budgetLevel === 'campaign', share = sets.reduce(function (n, s) { return n + (+s.budgetShare || 0); }, 0) || 100;
     var nAds = sets.reduce(function (n, s) { return n + (s._ads || []).length; }, 0);
-    foot.innerHTML = '<p class="text-[11px] text-ink-500">' + esc(fmt(P2.summary, sets.length, nAds)) + ' · ' + esc(I.applyNote) + '</p><div class="flex justify-end gap-2 mt-2"><button type="button" class="btn-ghost again">' + esc(I.again) + '</button><button type="button" class="btn-primary apply">' + esc(I.apply) + '</button></div>';
-    $('.again', d).onclick = function () { $('.out', d).innerHTML = ''; $('.ai-in', d).classList.remove('hidden'); };
+    foot.innerHTML = '<p class="text-[11px] text-ink-500">' + esc(fmt(P2.summary, sets.length, nAds)) + ' · ' + esc(I.applyNote) + '</p><div class="ai-acts"><button type="button" class="btn-ghost again">' + esc(I.again) + '</button><button type="button" class="btn-primary apply">' + esc(I.apply) + '</button></div>';
+    $('.again', d).onclick = function () { unrun(d); $('.ai-in', d).classList.remove('hidden'); };
     $('.apply', d).onclick = function () {
       if (D.adSets.some(function (s) { return s.ads.some(function (a) { return a.body; }); }) && !(window.fxRe ? fxRe : confirm)(I.replaceQ)) return;
       var btn = this; btn.disabled = true; btn.textContent = I.resolving;
