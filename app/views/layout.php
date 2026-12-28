@@ -316,6 +316,8 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   <iframe id="modalFrame" class="w-full h-[calc(100%-3.5rem)] bg-ink-50" title=""></iframe>
 </dialog>
 <script src="assets/app.js?v=<?= asset_v('assets/app.js') ?>"></script>
+<script>window.DPICK = window.DPICK || <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => function_exists('ab_tz_label') ? ab_tz_label() : site_timezone()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
 <script src="assets/fx.js?v=<?= asset_v('assets/fx.js') ?>" defer></script>
 <script src="assets/fx-forms.js?v=<?= asset_v('assets/fx-forms.js') ?>" defer></script>
 <?php if ($curWs && in_array($active, ['inbox', 'comments', 'crm_leads', 'automations', 'wa_templates', 'broadcasts'], true) && function_exists('kb_profile_snips') && ($kbp = kb_profile_snips())): ?>

@@ -52,6 +52,9 @@ $cl = (string)setting('cron_last_run', ''); $cAge = $cl !== '' ? time() - strtot
 $health[] = [t('المهام المجدولة (Cron)'), $cAge === null ? t('لم تعمل بعد') : ($cAge < 7200 ? t('تعمل، آخرها قبل %s دقيقة', max(1, (int)round($cAge / 60))) : t('متوقفة منذ %s ساعة', (int)round($cAge / 3600))), $cAge !== null && $cAge < 7200];
 $smc = smtp_platform_config(); // بريد المنصة، لا بريد الشركة المفتوحة
 $health[] = [t('إرسال الإيميل (SMTP)'), $smc ? (string)$smc['host'] : t('من الاستضافة مباشرة، وقد يصل إلى الرسائل غير المرغوبة'), (bool)$smc];
+if ($ml = mail_last_status()) $health[] = [t('آخر رسالة من بريد المنصة'), $ml[1], $ml[0]];
+$adn = (int)db()->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND COALESCE(status, 'active') = 'active'")->fetchColumn();
+if ($adn < 2) $health[] = [t('مدير واحد للمنصة'), t('إن فُقد حسابه تعذّر الدخول إلى الإدارة. عيّن مديرًا ثانيًا تثق به.'), false];
 $up = dirname(__DIR__, 2) . '/uploads';
 $health[] = [t('مجلد الرفع قابل للكتابة'), is_writable($up) ? t('نعم') : t('لا'), is_writable($up)];
 $free = @disk_free_space(dirname(__DIR__, 2));
@@ -69,6 +72,10 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
         <span class="min-w-0 flex-1"><b class="block text-amber-900"><?= e(t('طلبات شركات بانتظار المراجعة: %s', $stats['ws_pending'])) ?></b><span class="text-xs text-amber-800"><?= e(t('راجع الطلبات واعتمدها أو ارفضها من إدارة الشركات.')) ?></span></span>
         <span class="btn-ghost"><?= e(t('مراجعة الطلبات')) ?></span></a>
     <?php endif; ?>
+    <?php $fixU = [t('إرسال الإيميل (SMTP)') => [url('admin_integrations') . '#smtp', t('ربط البريد')], t('آخر رسالة من بريد المنصة') => [url('admin_integrations') . '#smtp', t('إرسال رسالة تجربة')], t('مدير واحد للمنصة') => [url('admin_users'), t('المستخدمون')]]; if ($bad): ?>
+    <section class="card p-4 mb-6 border border-amber-200" aria-label="<?= e(t('عناصر تحتاج إلى مراجعة: %s', $bad)) ?>"><b class="block text-ink-900 mb-1"><?= e(t('عناصر تحتاج إلى مراجعة: %s', $bad)) ?></b>
+      <?php foreach ($health as [$l, $v, $ok]) if (!$ok): ?><div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm border-t border-ink-100 first-of-type:border-0"><span class="text-amber-700"><?= ui_icon('alert', 'w-4 h-4') ?></span><span class="flex-1" style="min-width:220px"><b class="font-medium text-ink-900"><?= e($l) ?></b> <span class="text-ink-600"><bdi><?= e($v) ?></bdi></span></span><?php if (isset($fixU[$l])): ?><a class="btn-ghost !py-1.5 text-xs" href="<?= e($fixU[$l][0]) ?>"><?= e($fixU[$l][1]) ?></a><?php endif; ?></div><?php endif; ?>
+    </section><?php endif; ?>
     <?= ui_kpis([
         [number_format($stats['users']), t('المستخدمون'), url('admin_users'), t('نشط خلال 7 أيام: %s · موقوف: %s', $stats['active7'], $stats['users_suspended'])],
         [number_format($stats['workspaces']), t('الشركات'), url('admin_workspaces', ['tab' => 'all']), t('بلا تكاملات: %s · موقوفة: %s', $stats['workspaces'] - $stats['ws_connected'], $stats['ws_suspended'])],

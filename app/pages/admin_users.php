@@ -157,14 +157,14 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
           <tr class="border-b border-ink-100 last:border-0 align-top">
             <td class="px-4 py-3"><div class="flex items-center gap-3"><?= avatar(null, $u['name'], 'w-9 h-9') ?><div class="min-w-0">
               <div class="font-medium text-ink-900"><?= e($u['name']) ?><?= $self ? ' <span class="text-xs text-ink-500">' . e(t('(أنت)')) . '</span>' : '' ?><?php if ($adm): ?> <span class="badge"><?= e(t('مدير منصة')) ?></span><?php endif; ?></div>
-              <div class="text-xs text-ink-500 break-all"><bdi dir="ltr"><?= e($u['email']) ?></bdi></div></div></div></td>
+              <div class="text-xs text-ink-500 " style="overflow-wrap:anywhere"><bdi dir="ltr"><?= str_replace('@', '<wbr>@', e($u['email'])) ?></bdi></div></div></div></td>
             <td class="px-4 py-3 text-ink-700 text-xs" data-l="<?= e(t('الشركات')) ?>"><?php $wl = $wsOf[(int)$u['id']] ?? []; echo $wl ? implode(is_rtl() ? '، ' : ', ', array_map(function ($w) { return '<a class="hover:underline" href="' . e(url('admin_workspaces', ['tab' => 'all', 'q' => ws_request_no($w)])) . '">' . e($w['name']) . '</a>' . ($w['role'] === 'owner' ? ' <span class="text-ink-500">(' . e(t('مالك')) . ')</span>' : ''); }, array_slice($wl, 0, 5))) . (count($wl) > 5 ? ' +' . (count($wl) - 5) : '') : e(t('بلا شركة')); ?></td>
             <td class="px-4 py-3 text-ink-500 text-xs" data-l="<?= e(t('آخر دخول')) ?>"><?= e($u['last_login_at'] ? adm_time((string)$u['last_login_at']) : t('لم يدخل بعد')) ?></td>
             <td class="px-4 py-3" data-l="<?= e(t('الحالة')) ?>"><span class="ds-status <?= $susp ? 'ds-status--danger' : 'ds-status--ok' ?>"><?= e($susp ? t('موقوف') : t('نشط')) ?></span></td>
             <td class="px-4 py-3"><?php if (!$self): ?><div class="flex items-center justify-end gap-2">
-              <?php if (!$susp && !$adm): ?><button type="button" class="btn-ghost !py-1 text-xs" data-dlg="du-imp" <?= $d ?>><?= e(t('الدخول بحسابه')) ?></button><?php endif; ?>
               <details class="relative" data-dropdown><summary class="btn-ghost !py-1 text-xs cursor-pointer" aria-label="<?= e(t('إجراءات %s', $u['name'])) ?>">⋯</summary>
                 <div class="menu end-0 mt-2 !w-64 p-2">
+                  <?php if (!$susp && !$adm): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-imp" <?= $d ?>><?= e(t('الدخول بحسابه')) ?></button><?php endif; ?>
                   <button type="button" class="menu-item w-full text-start" data-dlg="du-pass" <?= $d ?>><?= e(t('تعيين كلمة مرور جديدة')) ?></button>
                   <button type="button" class="menu-item w-full text-start" data-dlg="<?= $adm ? 'du-unadm' : 'du-adm' ?>" <?= $d ?>><?= e($adm ? t('إزالة صلاحية مدير المنصة') : t('منح صلاحية مدير المنصة')) ?></button>
                   <?php if (!$adm): ?>

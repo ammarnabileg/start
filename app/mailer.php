@@ -62,6 +62,22 @@ function mail_from_address(): string
 /** بيبعت إيميل HTML لمستلم واحد. بيرمي MailException لو فشل. */
 function send_mail(string $to, string $subject, string $html, ?array $config = null, ?int $workspaceId = null): void
 {
+    // بريد المنصة وحده: تُحفظ نتيجة آخر رسالة بلا عنوان المستلم ولا نصها، لتظهر في إدارة المنصة
+    $c = $config ?? smtp_config($workspaceId); $plat = !$c || ($c['scope'] ?? '') === 'platform';
+    $note = function (string $err) use ($plat, $c) { if ($plat && !(defined('DEMO_MODE') && DEMO_MODE)) try { save_setting('mail_last', json_encode(['at' => time(), 'via' => $c ? 'smtp' : 'host', 'err' => mb_substr($err, 0, 300)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); } catch (Throwable $x) {} };
+    try { send_mail_now($to, $subject, $html, $config, $workspaceId); $note(''); }
+    catch (Throwable $e) { if (filter_var($to, FILTER_VALIDATE_EMAIL)) $note(trim(str_replace($to, '…', $e->getMessage()))); throw $e; }
+}
+/** آخر رسالة خرجت من بريد المنصة: [سليم؟، النص]، أو null إن لم تُرسل واحدة منذ بدء التسجيل */
+function mail_last_status(): ?array
+{
+    $m = json_decode((string)setting('mail_last', ''), true); if (!is_array($m) || empty($m['at'])) return null;
+    $w = (new DateTime('@' . (int)$m['at']))->setTimezone(new DateTimeZone(site_timezone()))->format('d/m/Y H:i');
+    if (($m['err'] ?? '') !== '') return [false, t('فشلت آخر رسالة (%s): %s', $w, $m['err'])];
+    return [true, ($m['via'] ?? '') === 'smtp' ? t('قبل الخادم آخر رسالة (%s)', $w) : t('سلّمت الاستضافة آخر رسالة للإرسال (%s)، ولا يعني ذلك أنها وصلت', $w)];
+}
+function send_mail_now(string $to, string $subject, string $html, ?array $config = null, ?int $workspaceId = null): void
+{
     if (defined('DEMO_MODE') && DEMO_MODE) { demo_sim_log('email', $subject); return; } // الديمو: مفيش إيميل بيطلع
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) throw new MailException(t('الإيميل مش صحيح: %s', $to));
     $c = $config ?? smtp_config($workspaceId);
