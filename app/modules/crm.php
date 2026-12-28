@@ -1031,7 +1031,8 @@ function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
     db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $leadId, $kind, mb_substr((string)$body, 0, 300)]);
 }
 /** نص كل إشعار بلغة القارئ، والمتطابق غير المقروء في سطر واحد مع عدده */
-function notif_text(array $r): string { $a = isset($r['args']) ? json_decode((string)$r['args'], true) : null; return is_array($a) ? t((string)$r['body'], ...array_map(function ($v) { return crm_note_tr((string)$v); }, $a)) : (string)$r['body']; }
+function notif_text(array $r): string { return (string)preg_replace('/^(?:[\x{2190}-\x{2BFF}\x{1F000}-\x{1FAFF}]\x{FE0F}?\s*)+/u', '', notif_text_raw($r)); } // الرموز في أول النص تُحذف عند العرض، فيشمل القديم
+function notif_text_raw(array $r): string { $a = isset($r['args']) ? json_decode((string)$r['args'], true) : null; return is_array($a) ? t((string)$r['body'], ...array_map(function ($v) { return crm_note_tr((string)$v); }, $a)) : (string)$r['body']; }
 function notif_rows(array $rows, int $limit): array
 {
     $o = []; $at = [];

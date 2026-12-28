@@ -113,11 +113,11 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       <div class="min-w-0"><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من وصفها بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
       <div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div>
     </header>
-    <div class="wsx-kpis mb-4">
-      <div class="wsx-k"><span><?= e(t('جاهز في المخزون')) ?></span><b id="cb-k1"><?= max($cbN['approved'], count($items)) ?></b></div>
-      <div class="wsx-k"><span><?= e(t('بلا صورة أو فيديو')) ?></span><b id="cb-k2"><?= $cbNoM ?></b></div>
-      <div class="wsx-k"><span><?= e(t('مجدول أو في الطابور')) ?></span><b id="cb-k3"><?= $cbN['scheduled'] + $cbN['queued'] ?></b></div>
-      <div class="wsx-k"><span><?= e(t('تم النشر')) ?></span><b id="cb-k4"><?= $cbN['published'] ?></b></div>
+    <div class="ui-kpis mb-4">
+      <div class="ui-kpi ui-st"><span><?= e(t('جاهز في المخزون')) ?></span><b id="cb-k1"><?= max($cbN['approved'], count($items)) ?></b></div>
+      <div class="ui-kpi ui-st"><span><?= e(t('بلا صورة أو فيديو')) ?></span><b id="cb-k2"><?= $cbNoM ?></b></div>
+      <div class="ui-kpi ui-st"><span><?= e(t('مجدول أو في الطابور')) ?></span><b id="cb-k3"><?= $cbN['scheduled'] + $cbN['queued'] ?></b></div>
+      <div class="ui-kpi ui-st"><span><?= e(t('تم النشر')) ?></span><b id="cb-k4"><?= $cbN['published'] ?></b></div>
     </div>
     <?php $hfo = hfw_orgs($wid); $hfp = (int)setting('hfw_plan_' . $wid, '0'); $hfat = (int)setting('hfw_at_' . $wid, '0'); ?>
     <?php $hfS = can('posts.manage'); $hfR = can('ai.use'); if (($hfS || $hfR) && ($hfo || isset($_GET['hf']))): ?>

@@ -3391,3 +3391,13 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 .pr-wait{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;font-weight:600;color:rgb(180 83 9);background:rgb(245 158 11/.12);border-radius:999px;padding:.05rem .5rem;white-space:nowrap}.dark .pr-wait{color:#fbbf24}
 :where(main,dialog) small{font-size:max(12px,80%)}
 @media (min-width:1024px){.mx-tb{flex-wrap:nowrap}.mx-tb>*{flex-shrink:0}.mx-tb>.flex-1{flex:1 1 9rem;min-width:9rem}.mx-tb>.mx-q{flex:0 1 10rem;min-width:7rem}.mx-tb>.w-px{margin-inline:0}}@media (min-width:1024px) and (max-width:1439px){.mx-tb :is(.mx-upl,.mx-stk) span{display:none}}
+/* شكل واحد: التبويبات، ومكان الزر الرئيسي بجانب عنوان الصفحة، وبطاقات الأرقام */
+.ui-tabs.ui-tabs>*,.tmx-tabs.tmx-tabs>*,.ap-tabs .ap-tab{background:none!important}
+.mb-6:has(.pg-t)+:is(.psx-hero,.tmx-hero),.mb-6:has(.pg-t)~:is(#cx,#pr,#tg,.aw-wrap,.space-y-5)>.ui-head:first-child{margin-top:-1.15rem}
+@media (min-width:1024px){.mb-6:has(.pg-t)+:is(.ui-head,.psx-hero,.tmx-hero),.mb-6:has(.pg-t)~:is(#cx,#pr,#tg,.aw-wrap)>.ui-head:first-child{position:relative}
+.mb-6:has(.pg-t)+:is(.ui-head,.psx-hero,.tmx-hero)>:last-child:not(:first-child),.mb-6:has(.pg-t)~:is(#cx,#pr,#tg,.aw-wrap)>.ui-head:first-child>:last-child:not(:first-child){position:absolute;inset-inline-end:0;top:-2.75rem;margin:0}}
+@media (min-width:1024px){.mb-6:has(.pg-t)~.space-y-5>.ui-head:first-child{position:relative}.mb-6:has(.pg-t)~.space-y-5>.ui-head:first-child>:last-child:not(:first-child)>.btn-primary{position:absolute;inset-inline-end:0;top:-2.75rem}}
+.ui-kpi.ui-st{cursor:default}.ui-kpi.ui-st:hover{border-color:var(--ui-line)}.an-kpi.ui-st[data-metric]{cursor:pointer}.an-kpi.ui-kpi>p:nth-of-type(2){order:-1;margin-top:0}
+@media (min-width:641px){.ui-kpis:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}.ui-kpis:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}.ui-kpis:has(>:nth-child(3):last-child)>*,.ui-kpis:has(>:nth-child(5):last-child)>*{grid-column:auto}}
+[dir=rtl] .rfq-in[dir=auto]:placeholder-shown{direction:rtl;text-align:right}
+.anx-nav.anx-nav{border:0;border-bottom:1px solid var(--ui-line);border-radius:0;background:rgb(var(--surface));padding:0;gap:.25rem}.anp .anx-nav.anx-nav a{border-radius:0!important}.anx-nav.anx-nav a{min-height:44px;display:inline-flex;align-items:center;padding:.6rem .9rem;border-radius:0;background:none!important;border-bottom:2px solid transparent;font-weight:600}.anx-nav.anx-nav a.on{color:rgb(var(--brand-700))!important;border-bottom-color:rgb(var(--brand-600))}

@@ -345,9 +345,6 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
     };
     ?>
     <div class="space-y-5">
-      <?php if ($apiError) error_box($apiError); ?>
-      <?php foreach ($adAccounts as $row) if ($row['error']): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(($row['conn']['displayName'] ?? $row['conn']['username'] ?? ads_platform_label((string)$row['conn']['platform'])) . ': ' . $row['error']) ?></p><?php endif; ?>
-
       <div class="ui-head">
         <p class="!mt-0"><?= e(t('كل حملاتك على المنصات المربوطة: الإنفاق والنتائج والحالة في مكان واحد.')) ?></p>
         <div class="flex flex-wrap gap-2">
@@ -359,6 +356,9 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
           <?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?>
         </div>
       </div>
+      <?php if ($apiError) error_box($apiError); ?>
+      <?php foreach ($adAccounts as $row) if ($row['error']): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(($row['conn']['displayName'] ?? $row['conn']['username'] ?? ads_platform_label((string)$row['conn']['platform'])) . ': ' . $row['error']) ?></p><?php endif; ?>
+
 
       <?php if (!$all && !$apiError && !$usableCount) { ads_empty_state($connections); if (!$adAccounts || !$platform && !$accList) { echo '</div>'; return; } } ?>
 
