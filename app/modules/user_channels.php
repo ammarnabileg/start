@@ -123,6 +123,8 @@ function uc_ms_auth_url(int $uid, bool $share = false, string $via = ''): string
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
         'response_mode' => 'query', 'scope' => $via !== '' ? UC_MS_VIA : 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
+/** خطأ في تطبيق الشركة نفسه (السر أو المعرّف)، لا في ربط العضو. '' = ليس كذلك */
+function uc_ms_why(Throwable $e): string { return preg_match('/invalid_client|AADSTS(7000215|7000222|700016)\b/', $e->getMessage()) ? t('تكامل Microsoft في شركتك يحتاج إلى تحديث بياناته من «التكاملات». لا حاجة إلى إعادة ربط حسابك.') : ''; }
 function uc_ms_token(array $post, ?int $wid = null): array
 {
     $c = uc_ms_cfg($wid); if ($c['id'] === '' || $c['tenant'] === '') throw new MailException(t('ألغت الشركة تكامل Microsoft الذي رُبط به بريدك. أعد ربط بريدك من «حسابي».')); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
