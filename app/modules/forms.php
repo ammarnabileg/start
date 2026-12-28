@@ -321,7 +321,7 @@ function frm_store_file(int $wid, array $fl): string
     if (!is_file($base . '/.htaccess')) @file_put_contents($base . '/.htaccess', "Require all denied\nDeny from all\n");
     $nm = bin2hex(random_bytes(16)) . '.' . $ext;
     if (!move_uploaded_file((string)$fl['tmp_name'], $dir . '/' . $nm)) return '!' . t('تعذّر حفظ الملف. حاول مرة أخرى.');
-    return $orig . ' — ' . clean_url(base_url() . '/index.php?p=forms&file=') . $wid . '/' . $nm;
+    return $orig . ' — ' . base_url() . '/index.php?p=forms&file=' . $wid . '/' . $nm;
 }
 /** الرد الذي يحوي هذا الملف (لمعرفة من يحق له تنزيله) */
 function frm_file_row(int $wid, string $name): ?array
