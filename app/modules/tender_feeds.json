@@ -579,7 +579,8 @@
   "name": "TenderUAE",
   "url": "https://www.tenderuae.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "tc_om",
@@ -587,7 +588,8 @@
   "name": "TenderOman",
   "url": "https://www.tenderoman.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "tc_iq",
@@ -595,7 +597,8 @@
   "name": "TenderIraq",
   "url": "https://www.tenderiraq.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "tc_qa",
@@ -603,7 +606,8 @@
   "name": "TenderQatar",
   "url": "https://www.tenderqatar.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "undp",
