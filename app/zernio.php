@@ -666,6 +666,23 @@ class ZernioMulti extends Zernio
         if (!isset($this->clients[$id])) throw new ZernioException(t('الاتصال ده مش موجود.'));
         return $this->clients[$id];
     }
+    /** كل المنشورات المجدولة لكل اتصال على حدة، من المصدر مباشرة: [رقم الاتصال => منشورات] */
+    public function scheduledByConnection(): array
+    {
+        $was = Zernio::$noCache; Zernio::$noCache = true; $out = [];
+        try {
+            foreach ($this->clients as $id => $c) { $out[$id] = [];
+                for ($pg = 1; $pg <= 5; $pg++) {
+                    $l = (array)($c->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);
+                    foreach ($l as $p) if (!empty($p['_id']) && !empty($p['scheduledFor'])) $out[$id][(string)$p['_id']] = $p;
+                    if (count($l) < 100) break;
+                }
+            }
+        } finally { Zernio::$noCache = $was; }
+        return $out;
+    }
+    /** الاتصال صاحب هذا البروفايل (وطوابيره) */
+    public function connectionOfProfile(string $profileId): int { $o = array_search($profileId, $this->profiles, true); return $o === false ? $this->firstId() : (int)$o; }
     public function profileOf(int $id): ?string { return $this->profiles[$id] ?? null; }
 
     /** الاتصال اللي الحساب ده تبعه */
