@@ -222,9 +222,9 @@ function tnd_fit(array $t, array $d): array
     // العلاقة بالجهة (5)
     $ag = trim((string)$t['agency']);
     if ($ag !== '') { try {
-        $st = db()->prepare("SELECT COUNT(*) FROM tender_marks m JOIN tenders z ON z.id = m.tender_id WHERE m.workspace_id = ? AND z.agency = ? AND z.id <> ? AND (m.status = 'applied' OR m.lead_id IS NOT NULL)"); $st->execute([(int)ws('id'), $ag, (int)$t['id']]); $c = (int)$st->fetchColumn();
+        $st = db()->prepare("SELECT COUNT(*) FROM tender_marks m JOIN tenders z ON z.id = m.tender_id WHERE m.workspace_id = ? AND z.agency = ? AND z.id <> ? AND (m.status IN ('applied','won','lost') OR m.lead_id IS NOT NULL)"); $st->execute([(int)ws('id'), $ag, (int)$t['id']]); $c = (int)$st->fetchColumn();
         if ($c) { $s += 5; $why[] = sprintf(t('سبق أن عملتَ على %s من منافسات هذه الجهة.'), $c); }
-        $st = db()->prepare('SELECT COUNT(*) FROM tenders WHERE agency = ? AND first_seen > NOW() - INTERVAL 90 DAY'); $st->execute([$ag]); $c = (int)$st->fetchColumn();
+        static $agN = []; if (!isset($agN[$ag])) { $st = db()->prepare('SELECT COUNT(*) FROM tenders WHERE agency = ? AND first_seen > NOW() - INTERVAL 90 DAY'); $st->execute([$ag]); $agN[$ag] = (int)$st->fetchColumn(); } $c = $agN[$ag];
         if ($c >= 5) $why[] = sprintf(t('جهة نشطة: طرحت %s منافسة خلال آخر 90 يومًا.'), $c);
     } catch (Throwable $e) {} }
     if (!$closed && !empty($x['inq_to'])) { $iq = strtotime($x['inq_to']); if ($iq && $iq > $now && $iq < $now + 5 * 86400) $warn[] = sprintf(t('آخر موعد للاستفسارات قريب: %s.'), $fmt($x['inq_to'])); elseif ($iq && $iq + 86400 < $now) $warn[] = t('انتهى موعد استقبال الاستفسارات.'); }

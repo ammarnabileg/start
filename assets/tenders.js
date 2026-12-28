@@ -24,6 +24,7 @@
     n.innerHTML = '<span class="flex-1">' + esc(txt) + '</span><button type="button" class="btn-primary !py-1.5 !text-xs">' + esc(L.show) + '</button>'; n.querySelector('button').onclick = function () { location.reload(); }; }
   function jd(r) { try { return JSON.parse(r.dataset.j); } catch (e) { return {}; } }
   function post(a, id) { var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', a); d.append('id', id); return fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+  var W = { st: document.getElementById('tw-stage'), ow: document.getElementById('tw-own'), du: document.getElementById('tw-due'), l: document.getElementById('tw-l'), n: document.getElementById('tw-n'), tp: document.getElementById('tw-tpl'), f: document.getElementById('tw-f'), can: false };
   var dlg = document.getElementById('tnd-dlg'), cur = null, SEP = C.en ? ', ' : '، ';
   // فلاتر متعددة (زي المواقع الكبيرة): النشاط، النوع، الجهة، الموعد — بتتركّب فوق كروت الأرقام والبحث
   var F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
@@ -120,15 +121,16 @@
         .catch(function () { if (tries++ < 2) setTimeout(next, 1500); else done(false); }); }
     setTimeout(next, 200); })();
   // الأرقام فوق بتتحدث مع كل تغيير
-  function recount() { if (root.classList.contains('tnd-loading')) return; var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, nodl: 0, eval: 0, res: 0, hidden: 0 };
-    mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'hidden') n.hidden++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.nodl === '1') n.nodl++; if (d.ev === '1') n.eval++; if (d.res === '1') n.res++; });
+  function recount() { if (root.classList.contains('tnd-loading')) return; var n = { work: 0, fin: 0, match: 0, soon: 0, fav: 0, applied: 0, all: 0, nodl: 0, eval: 0, res: 0, hidden: 0 };
+    mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'hidden') n.hidden++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.mark === 'study' || d.mark === 'prep') n.work++; if (d.mark === 'won' || d.mark === 'lost') n.fin++; if (d.act === '1') n.all++; if (d.nodl === '1') n.nodl++; if (d.ev === '1') n.eval++; if (d.res === '1') n.res++; });
     Object.keys(n).forEach(function (k) { var b = root.querySelector('[data-cnt="' + k + '"]'); if (!b) return; if (k === 'eval') { if (b._x === undefined) b._x = Math.max(0, +b.dataset.n0 - n.eval); n.eval += b._x; } b.textContent = n[k].toLocaleString(); }); }
   var J = {}; try { J = JSON.parse(document.getElementById('tnd-data').textContent).c.L; } catch (e) {}
   function setMark(r, m, many) {
     var hid = m === 'hidden'; r.dataset.mark = m || '';
     if (r._b) Object.keys(r._b).forEach(function (k) { r.dataset[k] = hid ? '0' : String(r._b[k]); });
-    r.querySelectorAll('.t-act[data-a]').forEach(function (b) { var on = b.dataset.a === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (b.dataset.a === 'hidden') { b.title = on ? J.unhide : J.hidden; b.setAttribute('aria-label', b.title); } });
-    var p = r.querySelector('[data-mark-pill]'); if (p) { p.textContent = C.marks[m] || ''; p.classList.toggle('hidden', !(m === 'fav' || m === 'applied')); }
+    r.querySelectorAll('.t-act[data-a]').forEach(function (b) { var on = b.dataset.a === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (b.dataset.a === 'fav') b.hidden = /^(study|prep|won|lost)$/.test(m); if (b.dataset.a === 'applied') b.hidden = /^(won|lost)$/.test(m); if (b.dataset.a === 'hidden') { b.title = on ? J.unhide : J.hidden; b.setAttribute('aria-label', b.title); } });
+    var p = r.querySelector('[data-mark-pill]'); if (p) { p.textContent = C.marks[m] || ''; p.classList.toggle('hidden', !m || m === 'hidden'); }
+    if (r === cur) wkStage();
     if (!many) { recount(); mk.apply(); }
   }
   function act(r, a) {
@@ -165,15 +167,29 @@
     document.getElementById('td-cp').onclick = function () { copy(pub, function () { toast(L.copied); }, function () { toast(L.copyErr, 'error'); }); };
     var lead = document.getElementById('td-lead'), bid = document.getElementById('td-bid'); lead.classList.toggle('hidden', !d.lead); if (bid) bid.classList.toggle('hidden', !!d.lead); if (d.lead) lead.href = d.lead;
     var more = document.getElementById('td-more'), rid = d.id; more.innerHTML = '<p class="text-ink-400">' + esc(L.ld) + '</p>';
+    wkPaint({ owner: 0, due: '', tasks: [], done: 0, n: 0 }, false); wkStage(); wk('');
     paint(); dlg.showModal();
     var load = function (tr) { var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'detail'); f.append('id', rid); if (tr) f.append('tr', '1');
-      return fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!cur || jd(cur).id !== rid) return; if (!j || !j.ok) throw 0; var x = (j && j.d) || {}, h = view(x, d); if (j && j.m) head(d, j.m);
+      return fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!cur || jd(cur).id !== rid) return; if (!j || !j.ok) throw 0; var x = (j && j.d) || {}, h = view(x, d); var fb = cur.querySelector('.t-fit'); if (fb && x.fit && x.fit.pct) { fb.className = 't-fit l-' + x.fit.level; fb.lastChild.textContent = x.fit.pct + '%'; cur.dataset.sFit = 100 - x.fit.pct; } if (j && j.m) head(d, j.m);
         if (x.sources && x.sources.length) h += '<p class="text-xs text-ink-500">' + esc(L.srcs) + ': ' + x.sources.filter(function (s) { return /^https?:/i.test(s[1]); }).map(function (s) { return '<a class="link" target="_blank" rel="noopener" href="' + esc(s[1]) + '">' + esc(s[0]) + '</a>'; }).join(SEP) + '</p>';
         if (x.locked) h += '<p class="text-xs text-ink-500">' + esc(L.locked) + '</p>';
         if (!tr && j && j.more) h = '<p class="td-tr"><i></i>' + esc(C.trB) + '</p>' + h;
         more.innerHTML = h; dlg.classList.toggle('tv-has', !!x.groups && !!x.groups.length); if (!tr && j && j.more) load(1).catch(function () { var w = more.querySelector('.td-tr'); if (w) w.remove(); }); }); };
     var go = function () { load(0).catch(function () { if (!cur || jd(cur).id !== rid) return; more.innerHTML = '<div class="tnd-note" role="alert"><span class="flex-1">' + esc(L.detErr) + '</span><button type="button" class="btn-ghost !py-1.5 !text-xs">' + esc(L.retry) + '</button></div>'; more.querySelector('button').onclick = function () { more.innerHTML = '<p class="text-ink-400">' + esc(L.ld) + '</p>'; go(); }; }); }; go();
   }
+  /* متابعة العمل: المرحلة والمسؤول والموعد والمهام */
+  function wkStage() { if (!cur) return; var m = cur.dataset.mark || ''; W.st.value = m === 'hidden' ? '' : m; }
+  function wkPaint(w, can) { W.can = can; W.ow.value = String(w.owner || 0); W.du.value = w.due || ''; W.du.setAttribute('value', w.due || ''); W.du.disabled = W.st.disabled = !can; W.n.textContent = w.n ? w.done + '/' + w.n : ''; W.tp.hidden = !can || !!w.n; W.f.hidden = !can;
+    W.l.innerHTML = w.tasks.map(function (x) { return '<li><label><input type="checkbox" data-tk="' + esc(x.i) + '"' + (x.d ? ' checked' : '') + (can ? '' : ' disabled') + '><span dir="auto">' + esc(x.t) + (x.d && x.by ? '<small>' + esc(x.by) + '</small>' : '') + '</span></label>' + (can ? '<button type="button" data-tx="' + esc(x.i) + '" aria-label="' + esc(L.delT) + '" title="' + esc(L.delT) + '">×</button>' : '') + '</li>'; }).join(''); }
+  function wk(op, v) { var r = cur, id = r.dataset.id, f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'work'); f.append('id', id); if (op) { f.append('op', op); f.append('v', v); }
+    return req(f).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); if (op) wk(''); return false; } if (cur === r) wkPaint(j.w, j.can); if (op) { var b = r.querySelector('[data-wk]'); if (b) b.innerHTML = tndWk(j.c); else if (r._t) r._t[31] = j.c; } return true; }).catch(function () { toast(L.err, 'error'); return false; }); }
+  W.st.addEventListener('change', function () { var r = cur, m = W.st.value; post(m || 'clear', r.dataset.id).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); wkStage(); return; } setMark(r, j.status || ''); paint(); toast(L.saved); }).catch(function () { toast(L.err, 'error'); wkStage(); }); });
+  W.ow.addEventListener('change', function () { wk('owner', W.ow.value).then(function (ok) { if (ok) toast(L.saved); }); });
+  W.du.addEventListener('change', function () { wk('due', W.du.value).then(function (ok) { if (ok) toast(L.saved); }); });
+  W.tp.addEventListener('click', function () { wk('tpl', ''); });
+  W.f.addEventListener('submit', function (e) { e.preventDefault(); var i = W.f.querySelector('input'), v = i.value.trim(); if (!v || W.f.busy) return; W.f.busy = 1; wk('add', v).then(function (ok) { W.f.busy = 0; if (ok) { i.value = ''; i.focus(); } }); });
+  W.l.addEventListener('change', function (e) { var k = e.target.dataset.tk; if (k) wk(e.target.checked ? 'tick' : 'untick', k); });
+  W.l.addEventListener('click', function (e) { var b = e.target.closest('[data-tx]'); if (b) wk('del', b.dataset.tx); });
   /* نافذة التفاصيل: الملاءمة، اكتمال البيانات، الأسباب، ثم الحقائق مجمّعة */
   function ring(p, c) { var r = 26, l = 2 * Math.PI * r; return '<svg viewBox="0 0 64 64" class="tv-ring ' + c + '" aria-hidden="true"><circle cx="32" cy="32" r="' + r + '"/><circle cx="32" cy="32" r="' + r + '" class="v" stroke-dasharray="' + (l * p / 100).toFixed(1) + ' ' + l.toFixed(1) + '" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">' + p + '%</text></svg>'; }
   function view(x, d) {

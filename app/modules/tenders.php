@@ -327,7 +327,7 @@ function tnd_hits(array $t, array $words, array $not, array $co = [], array $noE
 {
     if (!$words || ($co && !in_array(strtoupper((string)($t['country'] ?? 'SA')) ?: 'SA', $co, true))) return [];
     static $c = []; $M = [];
-    foreach ([$words, $not] as $i => $l) { if (!isset($c[$i]) || $c[$i][0] !== $l || $c[$i][1] !== $noEn) $c[$i] = [$l, $noEn, $l ? tnd_matcher($l, $noEn) : null]; $M[$i] = $c[$i][2]; }
+    foreach ([$words, $not] as $i => $l) { $g = null; foreach ($c as $x) if ($x[0] === $l && $x[1] === $noEn) { $g = $x; break; } if (!$g) { $g = [$l, $noEn, $l ? tnd_matcher($l, $noEn) : null]; array_unshift($c, $g); $c = array_slice($c, 0, 6); } $M[$i] = $g[2]; }
     [$k, $n, $e] = tnd_hay($t['name'] . ' ' . ($t['activity'] ?? ''));
     $any = function ($m) use ($k, $n, $e) { return $m && (($m['K'] !== '' && preg_match($m['K'], $k)) || ($m['N'] !== '' && preg_match($m['N'], $n)) || ($e !== '' && $m['E'] !== '' && preg_match($m['E'], $e))); };
     if (!$any($M[0]) || $any($M[1])) return [];

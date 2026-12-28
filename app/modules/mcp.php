@@ -395,9 +395,9 @@ function mcp_tools(): array
         ['name' => 'tender_details', 'description' => 'Everything about one tender: estimated fit % for this company with reasons and warnings, data completeness, official dates, entry terms, scope, contacts, and the companies that applied with their bid amounts and the announced winner. Use the id from list_tenders. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['tender_id' => ['type' => 'integer']], 'required' => ['tender_id']]],
         ['name' => 'tender_bidders', 'description' => 'Who applies to tenders (official results from Etimad and Bahrain Tender Board). Pass company to see its participations, bid amounts and wins; or leave it empty to list recent tenders in this company\'s field whose bidders are known. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['company' => ['type' => 'string', 'description' => 'Company name or part of it'], 'limit' => ['type' => 'integer', 'description' => 'Max (1-50, default 15)']]]],
         ['name' => 'list_tender_awards', 'description' => 'List awarded tenders (who won, which agency, value in SAR) - useful competitive intel. Optional search term. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'description' => 'Max (1-100, default 30)']]]],
-        ['name' => 'mark_tender', 'description' => 'Mark a tender to follow it: watch (favorite), applied (we submitted), hidden (dismiss), or none (clear). Optionally add a note or link it to a lead. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['tender_id', 'status'], 'properties' => [
+        ['name' => 'mark_tender', 'description' => 'Mark a tender to follow it: watch (favorite), studying, preparing (writing our offer), applied (we submitted), won, lost, hidden (dismiss), or none (clear). Optionally add a note or link it to a lead. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['tender_id', 'status'], 'properties' => [
             'tender_id' => ['type' => 'integer', 'description' => 'Tender id (from list_tenders)'],
-            'status' => ['type' => 'string', 'enum' => ['watch', 'applied', 'hidden', 'none']],
+            'status' => ['type' => 'string', 'enum' => ['watch', 'studying', 'preparing', 'applied', 'won', 'lost', 'hidden', 'none']],
             'note' => ['type' => 'string'], 'lead_id' => ['type' => 'integer', 'description' => 'Optional lead to link this tender to'],
         ]]],
         ['name' => 'backfill_tender_regions', 'description' => 'Maintenance: derive and fill the Saudi region for every tender that is missing one (older rows whose region was never computed). Runs a full rescan now and returns how many were filled. Needs a write token. Run this once if list_tenders shows empty regions.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
@@ -1108,8 +1108,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!mcp_scope_allows($scopes, 'write')) return $err('Marking a tender needs a token with "write" permission.');
             if (!function_exists('tnd_mark')) return $err('Tenders not available.');
             $tid = (int)($args['tender_id'] ?? 0); if (!$tid) return $err('tender_id is required.');
-            $map = ['watch' => 'fav', 'applied' => 'applied', 'hidden' => 'hidden', 'none' => '']; $sIn = (string)($args['status'] ?? 'watch');
-            if (!isset($map[$sIn])) return $err('status must be one of: watch, applied, hidden, none.');
+            $map = ['watch' => 'fav', 'studying' => 'study', 'preparing' => 'prep', 'won' => 'won', 'lost' => 'lost', 'applied' => 'applied', 'hidden' => 'hidden', 'none' => '']; $sIn = (string)($args['status'] ?? 'watch');
+            if (!isset($map[$sIn])) return $err('status must be one of: ' . implode(', ', array_keys($map)) . '.');
             try { tnd_mark($tid, $map[$sIn], ($note = trim((string)($args['note'] ?? ''))) !== '' ? $note : null, !empty($args['lead_id']) ? (int)$args['lead_id'] : null); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $text('Tender ' . $tid . ' marked: ' . $sIn . '.');
