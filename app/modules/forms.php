@@ -72,10 +72,11 @@ function frm_purge(int $wid, string $id): int
 function frm_norm(array $f): array
 {
     $f += ['id' => 'f' . bin2hex(random_bytes(4)), 'title' => '', 'desc' => '', 'color' => '#078A4C', 'thanks' => '', 'on' => 1,
-        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
+        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'nt' => [], 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
     if (!preg_match('/^[A-Za-z0-9]{1,20}$/', (string)$f['id'])) $f['id'] = 'f' . bin2hex(random_bytes(4)); // المعرّف يدخل في الروابط والاستعلامات
     if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078A4C';
     if (!in_array($f['contact'], ['req', 'opt', 'off'], true)) $f['contact'] = 'req';
+    $f['nt'] = array_values(array_unique(array_filter(array_map('intval', array_filter((array)$f['nt'], 'is_scalar')))));
     $f['q'] = cap_questions(['questions' => (array)$f['q']]);
     if (!empty($f['book'])) { // الحجز القديم كمفتاح يتحول إلى سؤال «موعد»
         $has = false; foreach ($f['q'] as $qq) if ($qq['t'] === 'slot') $has = true;
@@ -107,6 +108,14 @@ function frm_add_response(int $wid, string $fid, ?int $leadId, array $answers, a
     frm_db(); if ($keys) $answers['_k'] = $keys;
     db()->prepare('INSERT INTO frm_responses (workspace_id, form_id, lead_id, answers) VALUES (?, ?, ?, ?)')->execute([$wid, $fid, $leadId ?: null, json_encode($answers, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
     return (int)db()->lastInsertId();
+}
+
+/** تنبيه في الجرس لمن اختارهم صاحب النموذج (لا أحد افتراضيًا). بلا إجابات، ولمن ما زال يرى قسم العملاء فقط. فشله لا يُسقط الرد */
+function frm_notify(array $f, int $leadId): void
+{
+    if (empty($f['nt'])) return;
+    try { $ok = array_map('intval', array_column(crm_members(), 'id')); foreach (array_intersect($f['nt'], $ok) as $u) crm_notify((int)$u, $leadId ?: null, 'form', ['رد جديد على النموذج «%s»', (string)$f['title']]); }
+    catch (Throwable $e) { error_log('frm notify: ' . $e->getMessage()); }
 }
 
 function frm_count(int $wid, string $fid): int

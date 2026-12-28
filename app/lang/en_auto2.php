@@ -7844,4 +7844,9 @@ return [
     "ظهور السؤال" => "Question visibility",
     "أي من هذه الإجابات" => "Any of these answers",
     "أُزيل شرط ظهور السؤال «%s» لأن السؤال أو الخيار المرتبط به تغيّر." => "The condition on “%s” was removed because the linked question or option changed.",
+    "عرض سعر للطباعة أو PDF" => "Quote to print or save as PDF",
+    "فاتورة للطباعة أو PDF" => "Invoice to print or save as PDF",
+    "تنبيه عند وصول رد" => "Alert when a response arrives",
+    "يصل التنبيه إلى الجرس داخل المنصة لمن تختاره. اتركه فارغًا إن لم ترد تنبيهًا." => "The alert goes to the in-app bell of the people you pick. Leave empty for no alert.",
+    "رد جديد على النموذج «%s»" => "New response to the form “%s”",
 ];

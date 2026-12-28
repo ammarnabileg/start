@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $dq = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ? AND created_at > ? ORDER BY id DESC LIMIT 5'); $dq->execute([$wid, (string)$F['id'], date('Y-m-d H:i:s', time() - 120)]);
                 if (($np0 = $phone . $email) !== '') foreach ($dq->fetchAll(PDO::FETCH_COLUMN) as $a0) if ($a0 === json_encode($resp + ['_k' => $keys], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) return '';
             }
-            $save = function (int $bid = 0, string $start = '') use ($name, $phone, $email, $company, $msg, $page, $utm, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys) {
+            $nLid = 0; $save = function (int $bid = 0, string $start = '') use ($name, $phone, $email, $company, $msg, $page, $utm, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, &$nLid) {
                 $lid = 0;
                 if (!$noLead) {
                     $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => $name !== '' ? $name : ($email ?: $phone), 'phone' => $phone, 'email' => $email, 'company' => $company, 'owner_id' => null]);
@@ -151,10 +151,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($bid) pub_book_lead($wid, $bid, $l, $start, new DateTime($slot, new DateTimeZone($bk['tz'])), (int)$bk['cfg']['len']);
                     crm_act_add($lid, 'note', trim('🌐 ' . t('نموذج الموقع') . ($msg !== '' ? ': “' . $msg . '”' : '') . ($page !== '' ? "\n" . $page : '') . ($utm ? "\n" . implode(' · ', $utm) : '')));
                 }
-                if ($F) frm_add_response($wid, (string)$F['id'], $lid, $resp, $keys);
+                if ($F) frm_add_response($wid, (string)$F['id'], $lid, $resp, $keys); $nLid = $lid;
             };
-            if ($slot !== '') return pub_reserve($wid, $bk['cfg'], $slot, $save) ? '' : 'slot';
+            if ($slot !== '') { if (!pub_reserve($wid, $bk['cfg'], $slot, $save)) return 'slot'; if ($F) frm_notify($F, $nLid); return ''; }
             db()->beginTransaction(); try { $save(); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+            if ($F) frm_notify($F, $nLid);
             return '';
         });
     } catch (Throwable $e) { $undo(); error_log('lead_form: ' . $e->getMessage()); $fail(500, t('تعذّر حفظ ردك الآن. لم يُرسل شيء، حاول مرة أخرى.')); }

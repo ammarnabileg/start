@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($ns && empty($P['lead'])) $out(false, t('حجز الموعد يحتاج تفعيل «إضافة المُرسِل إلى العملاء».'), $back);
         $f['title'] = mb_substr(trim((string)($P['title'] ?? '')), 0, 150) ?: t('نموذج بدون عنوان');
         $f['desc'] = mb_substr(trim((string)($P['desc'] ?? '')), 0, 1500); $f['thanks'] = mb_substr(trim((string)($P['thanks'] ?? '')), 0, 500);
-        $f['color'] = (string)($P['color'] ?? '#078A4C'); $f['on'] = !empty($P['on']) ? 1 : 0; $f['lead'] = !empty($P['lead']) ? 1 : 0;
+        $f['color'] = (string)($P['color'] ?? '#078A4C'); $f['on'] = !empty($P['on']) ? 1 : 0; $f['lead'] = !empty($P['lead']) ? 1 : 0; $f['nt'] = array_values(array_intersect(array_map('intval', array_filter((array)($_POST['nt'] ?? []), 'is_scalar')), array_map('intval', array_column(crm_members(), 'id'))));
         if ($mgr && isset($P['owner'])) { $ow = (int)$P['owner']; if ($ow && !isset(frm_user_names()[$ow])) $out(false, t('هذا الشخص لم يعد عضوًا في الفريق.'), $back); $f['owner'] = $ow; }
         $f['limit'] = max(0, min(100000, (int)($P['limit'] ?? 0)));
         $cl = (string)($P['close_at'] ?? ''); if ($cl !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $cl, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]))) $out(false, t('تاريخ الإغلاق غير صحيح.'), $back); $f['close_at'] = $cl;
@@ -218,6 +218,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
         <div class="fs-card">
           <div class="fs-hd"><span class="fs-ic"><?= $SV('<path d="M20 6L9 17l-5-5"/>') ?></span><div><b><?= e(t('بعد الإرسال')) ?></b><small><?= e(t('ماذا يحدث عندما يرسل أحدهم النموذج.')) ?></small></div></div>
           <?= $sw('lead', $f['lead'], t('إضافة المُرسِل إلى العملاء'), t('يُنشأ عميل من أسئلة الاسم والجوال والبريد، وتُحفظ إجاباته في سجله.')) ?>
+          <fieldset class="fs-f fs-nt"><legend><?= e(t('تنبيه عند وصول رد')) ?></legend><div class="fq-ifv"><?php foreach (crm_members() as $mb): ?><label><input type="checkbox" name="nt[]" value="<?= (int)$mb['id'] ?>" <?= in_array((int)$mb['id'], $f['nt'], true) ? 'checked' : '' ?>><span><bdi><?= e((string)$mb['name']) ?></bdi></span></label><?php endforeach; ?></div><small><?= e(t('يصل التنبيه إلى الجرس داخل المنصة لمن تختاره. اتركه فارغًا إن لم ترد تنبيهًا.')) ?></small></fieldset>
           <label class="fs-f"><span><?= e(t('رسالة الشكر')) ?></span><textarea name="thanks" class="input" rows="2" dir="auto" maxlength="500" placeholder="<?= e(t('شكرًا! سنتواصل معك قريبًا.')) ?>"><?= e($f['thanks']) ?></textarea></label>
         </div>
       </section>
