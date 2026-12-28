@@ -3322,7 +3322,7 @@ return [
     '%s بريد إلكتروني غير صحيح تُرك فارغًا.' => '%s invalid emails were left blank.',
     '%s بلا اسم' => '%s without a name',
     '%s رقم غير صحيح أو بلا مفتاح دولة (الأسطر: %s)' => '%s with an invalid number or no country code (lines: %s)',
-    '%s شخص سيستلمون هذه الرسالة' => '%s people will receive this message',
+    'عدد من ستصلهم الرسالة: %s' => 'People who will receive this message: %s',
     '%s مستلم · وصلت %s · قُرئت %s · فشلت %s' => '%s recipients · %s delivered · %s read · %s failed',
     '%s مكرر داخل الملف' => '%s repeated in the file',
     '%s من المستلمين ينقصهم حقل مستخدم في الرسالة، وقد لا تصل إليهم. أكمل بياناتهم أو استخدم قيمة ثابتة.' => '%s recipients are missing a field used in the message and may not receive it. Complete their details or use a fixed value.',
