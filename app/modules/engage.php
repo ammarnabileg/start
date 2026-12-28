@@ -416,11 +416,13 @@ function crm_auto_tag(array $l): array
 function crm_merge_leads(int $keep, int $drop, array $pick): bool
 {
     $wid = (int)ws('id'); $a = crm_lead($keep); $b = crm_lead($drop); if (!$a || !$b || $keep === $drop) return false;
-    $set = []; $vals = [];
+    $set = []; $vals = []; $lost = [];
     foreach (['name', 'company', 'title', 'email', 'phone', 'linkedin', 'country', 'stage', 'deal_value', 'owner_id', 'note', 'pipeline'] as $f) {
         if (!array_key_exists($f, $a)) continue;
         $use = ($pick[$f] ?? '') === 'drop' ? $b[$f] : ($a[$f] === null || $a[$f] === '' ? $b[$f] : $a[$f]);
         if ($use !== $a[$f]) { $set[] = "$f = ?"; $vals[] = $use; }
+        $lose = $use === $a[$f] ? $b[$f] : $a[$f]; // ما لن يبقى في البطاقة يُكتب في السجل بدل أن يضيع
+        if (!in_array($f, ['phone', 'email', 'pipeline'], true) && $lose !== null && trim((string)$lose) !== '' && (string)$lose !== (string)$use && !($f === 'deal_value' && (float)$lose == 0)) $lost[] = ['name' => t('الاسم'), 'company' => t('الشركة'), 'title' => t('المسمى الوظيفي'), 'linkedin' => 'LinkedIn', 'country' => t('الدولة'), 'stage' => t('المرحلة'), 'deal_value' => t('القيمة'), 'owner_id' => t('المسؤول'), 'note' => t('ملاحظة')][$f] . ': ' . ($f === 'stage' ? (crm_stages()[$lose] ?? $lose) : ($f === 'owner_id' ? (array_column(crm_members(), 'name', 'id')[(int)$lose] ?? '#' . (int)$lose) : $lose));
     }
     if (array_key_exists('unsub', $a) && !empty($b['unsub']) && empty($a['unsub'])) $set[] = 'unsub = 1'; // اللي لغى الاشتراك يفضل لاغيه
     // الأرقام والإيميلات: مفيش حاجة بتضيع في الدمج، اللي مش أساسي بيروح للإضافي
@@ -444,7 +446,7 @@ function crm_merge_leads(int $keep, int $drop, array $pick): bool
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
     if (function_exists('crm_sync_next_from_tasks')) { try { crm_sync_next_from_tasks($keep); } catch (Throwable $e) {} }
-    crm_act_add($keep, 'note', '🔗 ' . t('اتدمج معاه: %s', (string)$b['name']));
+    crm_act_add($keep, 'note', '🔗 ' . t('اتدمج معاه: %s', (string)$b['name']) . ($lost ? "\n" . t('قيم لم تُنقل إلى البطاقة:') . "\n" . implode("\n", $lost) : ''));
     if (function_exists('crm_deals_rollup')) crm_deals_rollup($keep);
     return true;
 }

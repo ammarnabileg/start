@@ -52,7 +52,7 @@ function crm_stage_set(array $l, string $s, string $lost = ''): bool
 {
     $stages = crm_stages(); if (!isset($stages[$s]) || $s === (string)$l['stage']) return false;
     db()->prepare("UPDATE crm_leads SET stage = ?, lost_reason = IF(? = 'lost', lost_reason, NULL) WHERE id = ? AND workspace_id = ?")->execute([$s, $s, (int)$l['id'], (int)ws('id')]);
-    crm_act_add((int)$l['id'], 'stage', ($stages[$l['stage']] ?? $l['stage']) . (is_rtl() ? ' ← ' : ' → ') . $stages[$s]);
+    crm_act_stage((int)$l['id'], (string)$l['stage'], $s);
     if ($s === 'lost') crm_set_lost_reason((int)$l['id'], $lost);
     crm_push_ad_stage(crm_lead((int)$l['id']));
     return true;
@@ -583,7 +583,7 @@ function crm_add_to_sequence(array $l, string $seq, string $acc, string $seqName
     if (empty($c['id'])) throw new CrmException(t('Apollo ماقبلش يضيف العميل كجهة اتصال.'));
     crm_api('/emailer_campaigns/' . rawurlencode($seq) . '/add_contact_ids', ['emailer_campaign_id' => $seq, 'contact_ids' => [(string)$c['id']], 'send_email_from_email_account_id' => $acc]);
     crm_act_add((int)$l['id'], 'email', t('اتضاف لـ Sequence: %s', $seqName ?: $seq));
-    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); $sn = crm_stages(); crm_act_add((int)$l['id'], 'stage', $sn['new'] . (is_rtl() ? ' ← ' : ' → ') . $sn['contacted']); }
+    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
     log_activity('crm.sequence', $l['id'] . ' ' . $seq);
 }
 
@@ -720,7 +720,7 @@ function crm_send_email(array $l, string $subject, string $text, string $via = '
     if (!$sent) throw ($err ?: new CrmException(t('العميل ده مالوش إيميل.')));
     crm_act_add((int)$l['id'], 'email', ($via !== '' ? $via . ' ' : '') . '“' . $subject . '”' . "\n" . mb_substr($text, 0, 1500));
     db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]);
-    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); $sn = crm_stages(); crm_act_add((int)$l['id'], 'stage', $sn['new'] . (is_rtl() ? ' ← ' : ' → ') . $sn['contacted']); }
+    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
     return ['token' => $tok, 'sent' => $sent];
 }
 /** #72 قالب HTML للإيميل (لوجو ولون وتوقيع) + #73 رابط إلغاء الاشتراك في كل إيميل */
@@ -922,9 +922,9 @@ function crm_forecast_months(?int $uid = null, int $n = 4): array
     $p = crm_stage_probs(); $p['won'] = $p['proposal']; $own = $uid === null ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')';
     $now = new DateTime('first day of this month', new DateTimeZone(site_timezone())); $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
     $o = ['late' => ['n' => 0, 'v' => 0.0, 'w' => 0.0]]; for ($i = 0; $i < $n; $i++) $o[(clone $now)->modify("+$i month")->format('Y-m')] = $o['late'];
-    $o['later'] = $o['none'] = $o['late'];
+    $o['later'] = $o['none'] = $o['lostlead'] = $o['late']; // lostlead: صفقة ما زالت مفتوحة لعميل خسرناه، خارج الجدول
     $st = db()->prepare("SELECT d.value, d.close_at, l.stage FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'open'$own"); $st->execute([(int)ws('id')]);
-    while ($r = $st->fetch()) { $c = (string)$r['close_at']; $m = substr($c, 0, 7); $k = $c === '' ? 'none' : ($c < $today ? 'late' : (isset($o[$m]) ? $m : 'later')); $v = (float)$r['value'];
+    while ($r = $st->fetch()) { if ($r['stage'] === 'lost') { $o['lostlead']['n']++; continue; } $c = (string)$r['close_at']; $m = substr($c, 0, 7); $k = $c === '' ? 'none' : ($c < $today ? 'late' : (isset($o[$m]) ? $m : 'later')); $v = (float)$r['value'];
         $o[$k]['n']++; $o[$k]['v'] += $v; $o[$k]['w'] += $v * ($p[(string)$r['stage']] ?? 0) / 100; }
     return $o;
 }
@@ -934,11 +934,11 @@ function crm_stage_days(string $from, string $to, ?int $uid = null): array
 {
     $map = []; foreach (['ar', 'en'] as $lg) foreach (crm_stage_defaults($lg) + crm_stages($lg) as $k => $v) $map[$v] = $k; foreach (['ar', 'en'] as $lg) foreach (crm_stages($lg) as $k => $v) $map[$v] = $k;
     $own = $uid === null ? '' : ' AND l.owner_id = ' . $uid;
-    $st = db()->prepare("SELECT a.lead_id, a.body, a.created_at, l.created_at born FROM crm_acts a JOIN crm_leads l ON l.id = a.lead_id AND l.workspace_id = a.workspace_id WHERE a.workspace_id = ? AND a.kind = 'stage' AND a.created_at < ?$own ORDER BY a.lead_id, a.id"); $st->execute([(int)ws('id'), $to]);
+    $st = db()->prepare("SELECT a.*, l.created_at born FROM crm_acts a JOIN crm_leads l ON l.id = a.lead_id AND l.workspace_id = a.workspace_id WHERE a.workspace_id = ? AND a.kind = 'stage' AND a.created_at < ?$own ORDER BY a.lead_id, a.id"); $st->execute([(int)ws('id'), $to]);
     $o = []; $lid = 0; $cur = null; $at = 0;
     while ($r = $st->fetch()) {
         if ($lid !== (int)$r['lead_id']) { $lid = (int)$r['lead_id']; $cur = 'new'; $at = strtotime((string)$r['born']); }
-        $x = preg_split('/\s*[←→]\s*/u', (string)$r['body']); $a = $map[trim((string)($x[0] ?? ''))] ?? null; $b = count($x) === 2 ? ($map[trim((string)$x[1])] ?? null) : null; $t = strtotime((string)$r['created_at']);
+        if (strpos((string)($r['st'] ?? ''), '>')) [$a, $b] = explode('>', (string)$r['st'], 2); else { $x = preg_split('/\s*[←→]\s*/u', (string)$r['body']); $a = $map[trim((string)($x[0] ?? ''))] ?? null; $b = count($x) === 2 ? ($map[trim((string)$x[1])] ?? null) : null; } $t = strtotime((string)$r['created_at']);
         if ($a !== null && $a === $cur && (string)$r['created_at'] >= $from) { $o[$a]['n'] = ($o[$a]['n'] ?? 0) + 1; $o[$a]['s'] = ($o[$a]['s'] ?? 0) + max(0, $t - $at); }
         $cur = $b; $at = $t;
     }
@@ -1611,6 +1611,13 @@ function crm_act_add(int $leadId, string $kind, string $body = ''): void
     if (!isset(crm_act_kinds()[$kind])) return;
     db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, ?, ?, ?)')
         ->execute([(int)ws('id'), $leadId, crm_uid() ?: null, $kind, mb_substr(trim($body), 0, 2000) ?: null]);
+}
+/** انتقال بين مرحلتين: النص للقراءة، والمفتاحان للحساب */
+function crm_act_stage(int $leadId, string $from, string $to): void
+{
+    $n = crm_stages(); $b = mb_substr(($n[$from] ?? $from) . (is_rtl() ? ' ← ' : ' → ') . ($n[$to] ?? $to), 0, 2000);
+    try { db()->prepare("INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body, st) VALUES (?, ?, ?, 'stage', ?, ?)")->execute([(int)ws('id'), $leadId, crm_uid() ?: null, $b, $from . '>' . $to]); }
+    catch (PDOException $e) { if (strpos($e->getMessage(), '42S22') === false) throw $e; crm_act_add($leadId, 'stage', $b); } // العمود لم يُضف بعد (بين النشر وأول طلب)
 }
 function crm_acts(int $leadId): array
 {

@@ -1067,7 +1067,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!function_exists('crm_lead') || !function_exists('crm_stages')) return $err('CRM not available.');
             $lid = (int)($args['lead_id'] ?? 0); if (!mcp_lead($lid)) return $err('Lead not found.');
             $stage = (string)($args['stage'] ?? ''); if (!isset(crm_stages()[$stage])) return $err('Unknown stage. Call crm_pipeline for valid stage keys.');
-            $was = (string)(crm_lead($lid)['stage'] ?? ''); try { db()->prepare('UPDATE crm_leads SET stage = ? WHERE id = ? AND workspace_id = ?')->execute([$stage, $lid, (int)ws('id')]); if (function_exists('crm_act_add') && $was !== $stage) crm_act_add($lid, 'stage', (crm_stages()[$was] ?? $was) . (is_rtl() ? ' ← ' : ' → ') . crm_stages()[$stage]); }
+            $was = (string)(crm_lead($lid)['stage'] ?? ''); try { db()->prepare('UPDATE crm_leads SET stage = ? WHERE id = ? AND workspace_id = ?')->execute([$stage, $lid, (int)ws('id')]); if (function_exists('crm_act_stage') && $was !== $stage) crm_act_stage($lid, $was, $stage); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $text('Lead ' . $lid . ' moved to "' . crm_stages()[$stage] . '".');
 
