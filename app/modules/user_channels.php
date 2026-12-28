@@ -81,7 +81,7 @@ function uc_mail_main(int $uid, string $em): bool
 }
 function uc_mail_rm(int $uid, string $em): bool
 {
-    $hit = false; uc_mail_edit($uid, function ($l) use ($em, &$hit) { return array_filter($l, function ($x) use ($em, &$hit) { $k = strcasecmp((string)$x['email'], $em) !== 0; if (!$k) $hit = true; return $k; }); }); return $hit;
+    $hit = false; uc_mail_edit($uid, function ($l) use ($em, &$hit) { return array_filter($l, function ($x) use ($em, &$hit) { $k = strcasecmp((string)$x['email'], $em) !== 0; if (!$k) $hit = true; return $k; }); }); if ($hit && function_exists('mc_get') && strcasecmp((string)(mc_get($uid)['email'] ?? ''), $em) === 0) mc_forget($uid); /* Copilot يعمل بربط هذا الحساب نفسه */ return $hit;
 }
 
 /* ---------- Microsoft 365 (OAuth + Graph) ---------- */
@@ -117,7 +117,7 @@ function uc_ms_from(?array $m): array { return !empty($m['via']) ? ['from' => ['
 /** $share: الصندوق الذي سيُسجَّل الدخول به يصبح مشتركًا لكل أعضاء الشركة المفتوحة */
 function uc_ms_auth_url(int $uid, bool $share = false, string $via = ''): string
 {
-    $_SESSION['ms_oauth_via'] = $via; // عنوان Shared mailbox يُفتح بحساب عضو له صلاحية عليه
+    unset($_SESSION['ms_cop']); $_SESSION['ms_oauth_via'] = $via; // عنوان Shared mailbox يُفتح بحساب عضو له صلاحية عليه
     $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_share'] = $share ? 1 : 0; $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
         'response_mode' => 'query', 'scope' => $via !== '' ? UC_MS_VIA : 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
