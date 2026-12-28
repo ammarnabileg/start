@@ -83,7 +83,7 @@ $accounts = [];
 $accK = 'cb_acc_' . $wid; $accC = $_SESSION[$accK] ?? null;
 if ($z && is_array($accC) && !empty($accC[1]) && ($accC[0] ?? 0) > time() - 60 && !isset($_GET['fresh'])) $accounts = $accC[1];
 elseif ($z) { try { foreach (acc_filter($z->accounts(zernio_profile())) as $a) $accounts[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; if (session_status() === PHP_SESSION_ACTIVE) $_SESSION[$accK] = [time(), $accounts]; } catch (Throwable $e) { $zerr = pub_err_text($e->getMessage()); } }
-render(t('مخزون المحتوى'), 'content_bank', function () use ($items, $plans, $accounts, $zerr, $wid) {
+render(t('مخزون المحتوى'), 'content_bank', function () use ($items, $plans, $accounts, $zerr, $wid, $z) {
     $allM = []; foreach ($items as $it0) foreach ($it0['media_ids'] as $m0) $allM[(int)$m0] = 1; $mime = [];
     if ($allM) { try { foreach (array_chunk(array_keys($allM), 500) as $ch) { $q = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_merge([$wid], $ch)); foreach ($q->fetchAll() as $r0) $mime[(int)$r0['id']] = (string)$r0['mime']; } } catch (Throwable $e) { $mime = null; } }
     foreach ($items as &$it) { $it['media'] = cb_thumbs($it['media_ids'], $mime); if (trim((string)($it['pub_error'] ?? '')) !== '') { $qe = CB_QUEUE_ERR; if (in_array(mb_strtolower(trim((string)$it['pub_error'])), cpl_words($qe), true)) $it['pub_error'] = t($qe); /* الخطأ محفوظ بلغة من نشر؛ يُعرض بلغة القارئ */ } } unset($it);
