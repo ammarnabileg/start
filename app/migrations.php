@@ -1702,4 +1702,8 @@ return [
             FOREIGN KEY (company_id) REFERENCES partner_companies(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // مفتاح خدمة النشر الخاص بكل شركة شريك، مشفّر ومحدود بملفها
+    '117_partner_company_keys' => [
+        "ALTER TABLE partner_companies ADD COLUMN zernio_key VARCHAR(600) NOT NULL DEFAULT '' AFTER profile_id",
+    ],
 ];

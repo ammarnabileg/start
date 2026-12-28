@@ -28,7 +28,7 @@ $rows = db()->query('SELECT p.*, (SELECT COUNT(*) FROM partner_companies c WHERE
 $new = (string)($_SESSION['partner_key'] ?? ''); unset($_SESSION['partner_key']);
 render(t('الشركاء'), 'admin_partners', function () use ($rows, $new) {
     $in = function (string $n, string $l, string $v = '', string $type = 'text', string $ph = '') { return '<label class="block"><span class="label">' . e($l) . '</span><input class="input" dir="auto" name="' . $n . '" type="' . $type . '" value="' . e($v) . '" placeholder="' . e($ph) . '" autocomplete="' . ($type === 'password' ? 'new-password' : 'off') . '"></label>'; };
-    echo '<p class="text-sm text-ink-600 mb-4">' . e(t('الشريك نظام خارجي يفتح شركات لعملائه ويشغّل النشر من شاشاته. كل شركة لها مفتاحها وحدودها، وكلها على حساب Zernio المسجّل هنا.')) . '</p>';
+    echo '<p class="text-sm text-ink-600 mb-4">' . e(t('الشريك نظام خارجي يفتح شركات لعملائه ويشغّل النشر من شاشاته. كل شركة لها مفتاحها وحدودها، ومفتاح Zernio محدود بملفها وحدها يصدر تلقائيًّا من المفتاح المسجّل هنا، فيلزم أن يكون كامل الصلاحية.')) . '</p>';
     if ($new !== '') echo '<div class="card p-4 mb-4"><b>' . e(t('مفتاح الشريك. انسخه الآن، فلن يظهر مرة أخرى:')) . '</b><code dir="ltr" class="block break-all text-sm mt-2">' . e($new) . '</code></div>';
     foreach (array_merge($rows, [null]) as $p) {
         $c = $p ? partner_creds($p) : []; $id = (int)($p['id'] ?? 0); $saved = t('محفوظ. اتركه فارغًا ليبقى كما هو');

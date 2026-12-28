@@ -8,6 +8,7 @@
  */
 
 const PARTNER_PLATFORMS = ['instagram', 'facebook', 'tiktok', 'snapchat', 'threads', 'linkedin']; // يوتيوب يحتاج فيديو، والرفع هنا للصور فقط
+const PARTNER_KEY_WITHOUT = ['engagement', 'messages', 'contacts', 'analytics', 'ads', 'telephony', 'billing', 'webhooks', 'commerce', 'creator_campaigns', 'money', 'calendar', 'files']; // مفتاح الشركة للحسابات والنشر فقط
 const PARTNER_PER_MINUTE = 60;
 const PARTNER_IMAGE_BYTES = 8388608;
 const PARTNER_CONFIRM_MINUTES = 240;  // رابط الربط يعمل حتى 3 ساعات
@@ -53,11 +54,40 @@ function partner_int(array $a, string $k, int $min, int $max, int $def): int
     return $a[$k];
 }
 
-function partner_zernio(array $partner): Zernio
+/** مفتاح الحساب كله. لفتح ملف الشركة وإصدار مفتاحها وحذفه فقط، ولا يُستعمل لعمل أي شركة */
+function partner_zernio_main(array $partner): Zernio
 {
     $k = (string)(partner_creds($partner)['zernio_key'] ?? ''); if ($k === '') throw new PartnerError('not_configured', 503);
     return new Zernio($k);
 }
+/** مفتاح محدود بملف هذه الشركة: خدمة النشر نفسها ترفض به أي شركة أخرى. بلا مفتاح لا عمل، ولا رجوع إلى مفتاح الحساب كله */
+function partner_zernio(array $company): Zernio
+{
+    $k = partner_company_secret($company); if ($k === '') throw new PartnerError('not_ready', 503);
+    return new Zernio($k);
+}
+function partner_company_secret(array $company): string { return (string)($company['zernio_key'] ?? '') === '' ? '' : (string)decrypt_secret((string)$company['zernio_key']); }
+
+/** يحذف مفاتيح هذه الشركة عند الخدمة، ومنها ما صدر وانقطع رده فلم يُحفظ */
+function partner_drop_keys(Zernio $main, string $label): void
+{
+    $r = partner_fresh(function () use ($main) { return $main->request('GET', '/v1/api-keys'); });
+    foreach ((array)($r['apiKeys'] ?? []) as $k) if (($k['name'] ?? '') === $label && ($k['scope'] ?? '') === 'profiles' && !empty($k['id'])) $main->request('DELETE', '/v1/api-keys/' . rawurlencode((string)$k['id']));
+}
+
+/** يصدر مفتاح الشركة ويحفظه مشفّرًا. لا يُقبل مفتاح أوسع من ملفها */
+function partner_issue_key(Zernio $main, string $label, string $pid): string
+{
+    partner_drop_keys($main, $label);
+    $r = $main->request('POST', '/v1/api-keys', [], ['name' => $label, 'scope' => 'profiles', 'profileIds' => [$pid], 'permission' => 'read-write', 'disabledResourceGroups' => PARTNER_KEY_WITHOUT]);
+    $k = (array)($r['apiKey'] ?? []); $ids = array_map(function ($x) { return (string)(is_array($x) ? ($x['_id'] ?? $x['id'] ?? '') : $x); }, (array)($k['profileIds'] ?? []));
+    if (($k['scope'] ?? '') !== 'profiles' || $ids !== [$pid] || !is_string($k['key'] ?? null) || strlen($k['key']) < 16) {
+        if (!empty($k['id'])) $main->request('DELETE', '/v1/api-keys/' . rawurlencode((string)$k['id']));
+        error_log('partner: company key is not limited to its profile'); throw new PartnerError('provider_error', 502);
+    }
+    return encrypt_secret($k['key']);
+}
+
 function partner_profile(array $company): string
 {
     $p = (string)$company['profile_id']; if ($p === '') throw new PartnerError('not_ready', 503); // لا نسأل الخدمة أبدًا بلا ملف: كانت ستعيد حسابات كل الشركات
@@ -134,12 +164,14 @@ function partner_company_out(array $c): array
 }
 
 /** يفتح الشركة، أو يكمل فتحًا انقطع. كل نداء يصدر مفتاحًا جديدًا ويلغي السابق، فلا يُحفظ المفتاح هنا بنصه */
+function partner_label(array $partner, string $ref): string { return 'p' . (int)$partner['id'] . '-' . $ref; }
+
 function partner_op_company_create(array $partner, array $a): array
 {
     $ref = partner_str($a, 'ref', 64); if (!preg_match('/^[A-Za-z0-9._:-]+$/', $ref)) throw new PartnerError('bad_ref');
     $name = partner_str($a, 'name', 100); $tz = partner_str($a, 'timezone', 64);
     if (!in_array($tz, timezone_identifiers_list(), true)) throw new PartnerError('bad_timezone');
-    $z = partner_zernio($partner); $pdo = db(); $c = partner_company_by_ref((int)$partner['id'], $ref); $key = partner_new_key('company');
+    $z = partner_zernio_main($partner); $pdo = db(); $c = partner_company_by_ref((int)$partner['id'], $ref); $key = partner_new_key('company');
     if (!$c) {
         $lim = partner_limits($a, ['max_accounts' => 3, 'max_posts' => 60, 'max_ai' => 100]);
         $pdo->beginTransaction();
@@ -155,8 +187,9 @@ function partner_op_company_create(array $partner, array $a): array
         $c = partner_company_by_ref((int)$partner['id'], $ref);
     }
     $first = $c['profile_id'] === ''; // شركة أُوقفت لا يعيدها هذا النداء: company.set وحده يشغّلها
+    $label = partner_label($partner, $ref);
     if ($first) { // الاسم فريد لكل شركة: لو أُنشئ الملف وانقطع الرد نجده بدل إنشاء ثانٍ
-        $label = 'p' . (int)$partner['id'] . '-' . $ref; $find = function () use ($z, $label) {
+        $find = function () use ($z, $label) {
             $old = Zernio::$noCache; Zernio::$noCache = true;
             try { foreach ($z->profiles() as $p) if (($p['name'] ?? '') === $label && !empty($p['_id'])) return (string)$p['_id']; } finally { Zernio::$noCache = $old; }
             return '';
@@ -166,7 +199,12 @@ function partner_op_company_create(array $partner, array $a): array
         if ($pid === '') throw new PartnerError('provider_error', 502);
         $c['profile_id'] = $pid;
     }
-    $pdo->prepare('UPDATE partner_companies SET profile_id = ?, key_hash = ?, active = ? WHERE id = ?')->execute([$c['profile_id'], hash('sha256', $key), $first ? 1 : (int)$c['active'], (int)$c['id']]);
+    $has = partner_company_secret($c) !== '';
+    if ($has) { // حُذف المفتاح من لوحة الخدمة: يصدر غيره
+        try { partner_accounts_all(partner_zernio($c), $c); } catch (ZernioException $e) { if ((int)$e->status !== 401) throw $e; $has = false; }
+    }
+    if (!$has) $c['zernio_key'] = partner_issue_key($z, $label, $c['profile_id']);
+    $pdo->prepare('UPDATE partner_companies SET profile_id = ?, zernio_key = ?, key_hash = ?, active = ? WHERE id = ?')->execute([$c['profile_id'], $c['zernio_key'], hash('sha256', $key), $first ? 1 : (int)$c['active'], (int)$c['id']]);
     return partner_company_out(partner_company_by_ref((int)$partner['id'], $ref)) + ['company_key' => $key];
 }
 
@@ -176,7 +214,7 @@ function partner_op_company_set(array $partner, array $a): array
     $l = partner_limits($a, $c); $on = $a['active'] ?? (bool)$c['active']; if (!is_bool($on)) throw new PartnerError('bad_active');
     db()->prepare('UPDATE partner_companies SET active = ?, max_accounts = ?, max_posts = ?, max_ai = ? WHERE id = ?')->execute([$on ? 1 : 0, $l['max_accounts'], $l['max_posts'], $l['max_ai'], (int)$c['id']]);
     // الإيقاف يلغي ما جُدول: يُوقَف أولًا فلا يُجدول جديد، ثم نلغي. لو تعطلت الخدمة يعود خطأ، والنداء نفسه مرة أخرى يكمل
-    $n = !$on && $c['profile_id'] !== '' ? partner_cancel_scheduled(partner_zernio($partner), $c) : 0;
+    $n = !$on && $c['profile_id'] !== '' && $c['zernio_key'] !== '' ? partner_cancel_scheduled(partner_zernio($c), $c) : 0; // بلا مفتاح: أُغلقت أو لم تكتمل، فلا شيء مجدول
     return partner_company_out(partner_company_by_ref((int)$partner['id'], $c['ref'])) + ['cancelled_posts' => $n];
 }
 
@@ -200,7 +238,8 @@ function partner_cancel_scheduled(Zernio $z, array $c): int
 function partner_op_company_close(array $partner, array $a): array
 {
     $out = partner_op_company_set($partner, ['ref' => $a['ref'] ?? null, 'active' => false]); $c = partner_company_by_ref((int)$partner['id'], $out['ref']); $n = 0;
-    if ($c['profile_id'] !== '') { $z = partner_zernio($partner); foreach (array_keys(partner_accounts_all($z, $c)) as $id) { $z->disconnect((string)$id); $n++; } }
+    if ($c['profile_id'] !== '' && $c['zernio_key'] !== '') { $z = partner_zernio($c); foreach (array_keys(partner_accounts_all($z, $c)) as $id) { $z->disconnect((string)$id); $n++; } }
+    partner_drop_keys(partner_zernio_main($partner), partner_label($partner, $c['ref'])); db()->prepare("UPDATE partner_companies SET zernio_key = '' WHERE id = ?")->execute([(int)$c['id']]);
     db()->prepare('DELETE FROM partner_accounts WHERE company_id = ?')->execute([(int)$c['id']]);
     return $out + ['disconnected' => $n];
 }
@@ -220,7 +259,7 @@ function partner_op_accounts_connect(array $partner, array $c, array $a): array
     $back = partner_str($a, 'return_url', 500); $u = parse_url($back) ?: [];
     $hosts = array_filter(array_map('trim', explode(',', strtolower((string)$partner['return_hosts']))));
     if (($u['scheme'] ?? '') !== 'https' || isset($u['user']) || isset($u['pass']) || isset($u['port']) || !partner_host_ok(strtolower((string)($u['host'] ?? '')), $hosts)) throw new PartnerError('bad_return_url');
-    $z = partner_zernio($partner); $have = partner_accounts($z, $c);
+    $z = partner_zernio($c); $have = partner_accounts($z, $c);
     $fix = array_filter($have, function ($x) use ($pf) { return ($x['platform'] ?? '') === $pf && partner_account_out($x)['needs_reconnect']; });
     if (count($have) >= (int)$c['max_accounts'] && !$fix) throw new PartnerError('accounts_limit');
     $url = $z->connectUrl($pf, partner_profile($c), $back);
@@ -234,7 +273,7 @@ function partner_op_accounts_confirm(array $partner, array $c, array $a): array
     $id = partner_str($a, 'account_id', 64); $pf = partner_str($a, 'platform', 30); $cid = (int)$c['id'];
     $st = db()->prepare("SELECT COUNT(*) FROM partner_calls WHERE company_id = ? AND op = 'accounts.confirm' AND code = 'account_unknown' AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)"); $st->execute([$cid]);
     if ((int)$st->fetchColumn() >= PARTNER_WRONG_CONFIRMS) throw new PartnerError('too_many', 429);
-    $z = partner_zernio($partner); $have = partner_accounts($z, $c); if (isset($have[$id]) && ($have[$id]['platform'] ?? '') === $pf) return ['account' => partner_account_out($have[$id])];
+    $z = partner_zernio($c); $have = partner_accounts($z, $c); if (isset($have[$id]) && ($have[$id]['platform'] ?? '') === $pf) return ['account' => partner_account_out($have[$id])];
     $all = partner_accounts_all($z, $c); if (!isset($all[$id]) || ($all[$id]['platform'] ?? '') !== $pf) throw new PartnerError('account_unknown', 404);
     if (count($have) >= (int)$c['max_accounts']) { $z->disconnect($id); throw new PartnerError('accounts_limit'); }
     db()->prepare('INSERT INTO partner_accounts (company_id, account_id, confirmed_at) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE confirmed_at = NOW()')->execute([$cid, $id]);
@@ -243,7 +282,7 @@ function partner_op_accounts_confirm(array $partner, array $c, array $a): array
 
 function partner_op_accounts_disconnect(array $partner, array $c, array $a): array
 {
-    $id = partner_str($a, 'account_id', 64); $z = partner_zernio($partner);
+    $id = partner_str($a, 'account_id', 64); $z = partner_zernio($c);
     if (!isset(partner_accounts($z, $c)[$id])) throw new PartnerError('account_unknown', 404);
     $z->disconnect($id); db()->prepare('DELETE FROM partner_accounts WHERE company_id = ? AND account_id = ?')->execute([(int)$c['id'], $id]); return ['ok' => true];
 }
@@ -275,7 +314,7 @@ function partner_op_media_upload(array $partner, array $c, array $a): array
     try {
         $mime = (string)finfo_file(finfo_open(FILEINFO_MIME_TYPE), $tmp);
         if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) || !@getimagesize($tmp)) throw new PartnerError('bad_image');
-        $url = partner_zernio($partner)->uploadFile($tmp, 'post-' . bin2hex(random_bytes(6)), $mime);
+        $url = partner_zernio($c)->uploadFile($tmp, 'post-' . bin2hex(random_bytes(6)), $mime);
     } finally { @unlink($tmp); }
     db()->prepare('INSERT INTO partner_media (company_id, url) VALUES (?, ?)')->execute([(int)$c['id'], $url]);
     return ['id' => (int)db()->lastInsertId(), 'url' => $url];
@@ -311,7 +350,7 @@ function partner_op_posts_create(array $partner, array $c, array $a): array
         if (!$dt || $dt->format('Y-m-d\TH:i:s\Z') !== $at || $dt->getTimestamp() < time() + 60 || $dt->getTimestamp() > time() + 366 * 86400) throw new PartnerError('bad_time');
         $p['scheduledFor'] = $dt->format('Y-m-d\TH:i:s');
     }
-    $z = partner_zernio($partner); $have = partner_accounts($z, $c); $p['platforms'] = [];
+    $z = partner_zernio($c); $have = partner_accounts($z, $c); $p['platforms'] = [];
     if (count($have) > (int)$c['max_accounts']) throw new PartnerError('accounts_limit'); // خُفّض الحد: يفصل العميل الزائد أولًا
     foreach ($ids as $id) {
         if (!isset($have[$id])) throw new PartnerError('account_unknown', 404);
@@ -341,14 +380,12 @@ function partner_tick(): string
             OR EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'accounts.connect' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS look,
             c.active = 0 AND EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'posts.create' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS stopped,
             c.active = 1 AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = c.workspace_id AND " . ws_access_where('w') . ") AS shut
-        FROM partner_companies c WHERE c.profile_id <> '' HAVING look OR stopped OR shut ORDER BY c.id")->fetchAll();
-    $n = 0; $bad = 0; $partners = []; $on = db()->prepare('SELECT active FROM partner_companies WHERE id = ?');
+        FROM partner_companies c WHERE c.profile_id <> '' AND c.zernio_key <> '' HAVING look OR stopped OR shut ORDER BY c.id")->fetchAll();
+    $n = 0; $bad = 0; $on = db()->prepare('SELECT active FROM partner_companies WHERE id = ?');
     foreach ($rows as $c) {
         @set_time_limit(120); // آخر خطوات الكرون الطويل: وقتها لا يعتمد على ما استهلكه قبلها
         try {
-            $pid = (int)$c['partner_id'];
-            if (!isset($partners[$pid])) { $st = db()->prepare('SELECT * FROM partners WHERE id = ?'); $st->execute([$pid]); $partners[$pid] = $st->fetch(); }
-            $z = partner_zernio($partners[$pid]);
+            $z = partner_zernio($c);
             if ($c['look']) partner_accounts($z, $c);
             if ($c['shut']) { // أوقفتها إدارة المنصة أو حذفتها: الـ API مقفول من لحظتها. يُلغى المجدول ثم تُوقف هنا، فلا يعيدها إلا company.set
                 $n += partner_cancel_scheduled($z, $c); db()->prepare('UPDATE partner_companies SET active = 0 WHERE id = ?')->execute([(int)$c['id']]);
@@ -364,7 +401,7 @@ function partner_tick(): string
 function partner_op_posts_list(array $partner, array $c, array $a): array
 {
     $mine = partner_post_ids((int)$c['id']); if (!$mine) return ['posts' => []];
-    $r = partner_zernio($partner)->posts(['limit' => 100, 'profileId' => partner_profile($c)]); $out = [];
+    $r = partner_zernio($c)->posts(['limit' => 100, 'profileId' => partner_profile($c)]); $out = [];
     foreach ((array)($r['posts'] ?? []) as $p) if (isset($mine[(string)($p['_id'] ?? '')])) $out[] = partner_post_out($p);
     return ['posts' => $out];
 }
@@ -372,7 +409,7 @@ function partner_op_posts_list(array $partner, array $c, array $a): array
 function partner_op_posts_delete(array $partner, array $c, array $a): array
 {
     $id = partner_str($a, 'post_id', 64); if (!isset(partner_post_ids((int)$c['id'])[$id])) throw new PartnerError('post_unknown', 404);
-    $z = partner_zernio($partner); $p = partner_fresh(function () use ($z, $id) { return $z->request('GET', '/v1/posts/' . rawurlencode($id)); });
+    $z = partner_zernio($c); $p = partner_fresh(function () use ($z, $id) { return $z->request('GET', '/v1/posts/' . rawurlencode($id)); });
     $st = (string)($p['post']['status'] ?? $p['status'] ?? '');
     if (!in_array($st, ['scheduled', 'draft', 'failed'], true)) throw new PartnerError('post_published'); // المنشور على المنصة لا يُحذف من هنا
     $z->deletePost($id); return ['ok' => true];
@@ -422,16 +459,17 @@ function partner_run(array $who, string $op, array $a): array
             $pdo->prepare('UPDATE partner_calls SET state = ?, code = ?, post_id = ?, response = ?' . ($state === 'failed' ? ', request_id = NULL' : '') . ' WHERE id = ?')
                 ->execute([$state, substr($code, 0, 40), $res['post']['id'] ?? null, $rid !== null && $res ? json_encode($res, JSON_UNESCAPED_UNICODE) : null, $call]);
         };
+        $hide = partner_creds($partner) + ['company_key' => $c ? partner_company_secret($c) : ''];
         try {
             if (!$c) $res = $partnerOps[$op]($partner, $a);
             elseif ($op === 'status') $res = partner_company_out($c) + ['platforms' => PARTNER_PLATFORMS];
-            elseif ($op === 'accounts.list') $res = ['accounts' => array_values(array_map('partner_account_out', partner_accounts(partner_zernio($partner), $c)))];
+            elseif ($op === 'accounts.list') $res = ['accounts' => array_values(array_map('partner_account_out', partner_accounts(partner_zernio($c), $c)))];
             else $res = $ops[$op]($partner, $c, $a);
         } catch (PartnerError $e) { $end('failed', $e->slug); throw $e;
         } catch (ZernioException $e) {
-            error_log('partner ' . $op . ': ' . connector_err_clean($e->getMessage(), partner_creds($partner)));
+            error_log('partner ' . $op . ': ' . connector_err_clean($e->getMessage(), $hide));
             if ($op === 'posts.create' && !ps_sure_fail($e)) { $end('unknown', 'unconfirmed'); throw new PartnerError('unconfirmed', 409); }
-            if ($op === 'posts.create') { $end('failed', 'post_rejected'); throw new PartnerError('post_rejected', 422, connector_err_clean($e->getMessage(), partner_creds($partner))); }
+            if ($op === 'posts.create') { $end('failed', 'post_rejected'); throw new PartnerError('post_rejected', 422, connector_err_clean($e->getMessage(), $hide)); }
             $end('failed', 'provider_error'); throw new PartnerError('provider_error', 502);
         } catch (Throwable $e) { $end($op === 'posts.create' ? 'unknown' : 'failed', 'server_error'); throw $e; }
         $end('done', '', $res); return $res;

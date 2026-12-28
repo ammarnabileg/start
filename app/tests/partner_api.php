@@ -23,6 +23,13 @@ $a = $call($P, 'company.create', ['ref' => 't1'] + $new); $is('create a', $err($
 $A = $a['data']['company_key']; $B = $b['data']['company_key'];
 $again = $call($P, 'company.create', ['ref' => 't1'] + $new); $is('old key stops', $call($A, 'status')['http'], 401); $A = $again['data']['company_key'];
 $is('one profile each', count($state()['profiles']), 2); $is('one workspace each', (int)db()->query('SELECT COUNT(*) FROM partner_companies')->fetchColumn(), 2);
+// لكل شركة مفتاح محدود بملفها، مشفّر عندنا، ومفتاح الحساب كله لا يعمل لأي شركة
+$ks = array_values($state()['keys']); $is('one key each', count($ks), 2); $is('limited to one profile', array_map(function ($k) { return [$k['scope'], count($k['profileIds'])]; }, $ks), [['profiles', 1], ['profiles', 1]]); $is('different profiles', $ks[0]['profileIds'][0]['_id'] === $ks[1]['profileIds'][0]['_id'], false);
+$is('no other rights', array_intersect(['publishing', 'accounts'], $ks[0]['disabledResourceGroups']), []); $enc = db()->query("SELECT zernio_key FROM partner_companies WHERE ref = 't1'")->fetchColumn(); $is('kept encrypted', strpos($enc, 'zrk_') === false && decrypt_secret($enc) === $ks[0]['key'], true); $is('never sent', strpos($a['raw'] . $again['raw'], 'zrk_'), false);
+$is('too wide: refused', $err($call($P, 'company.create', ['ref' => 'wide'] + $new)), 'provider_error'); $is('and removed', count($state()['keys']), 2);
+$is('answer lost', $err($call($P, 'company.create', ['ref' => 'lostkey'] + $new)), 'provider_error'); $is('again', $err($call($P, 'company.create', ['ref' => 'lostkey'] + $new)), 'ok'); $is('no key left over', count($state()['keys']), 3);
+$call($P, 'company.close', ['ref' => 'lostkey']); $is('closed: key removed', count($state()['keys']), 2); db()->exec("DELETE FROM partner_companies WHERE ref IN ('wide', 'lostkey')");
+$other = new Zernio($ks[1]['key']); try { $other->connectUrl('facebook', $ks[0]['profileIds'][0]['_id'], 'https://kuw1.com/x'); $got = 200; } catch (ZernioException $e) { $got = $e->status; } $is('the service itself refuses another company', $got, 403);
 $is('no secrets copied to the company', (int)db()->query('SELECT COUNT(*) FROM connectors')->fetchColumn(), 0);
 $is('company key cannot create', $err($call($A, 'company.create', ['ref' => 't9'] + $new)), 'wrong_key'); $is('partner key cannot post', $err($call($P, 'posts.list')), 'wrong_key'); $is('unknown op', $err($call($A, 'nope')), 'op_unknown');
 $is('other partner', $err($call($P2, 'company.set', ['ref' => 't1', 'active' => false])), 'company_unknown');
@@ -96,12 +103,17 @@ $is('b still planned', in_array('b', array_column($state()['posts'], 'content'),
 // حساب لم يؤكده أحد: يفصله الكرون وحده بعد المهلة، ويبقى المؤكد
 $was = array_keys($state()['accounts']); $call($P, 'company.set', ['ref' => 't2', 'max_accounts' => 5]); $is('new link', $err($call($B, 'accounts.connect', $go)), 'ok'); $nw = array_values(array_diff(array_keys($state()['accounts']), $was))[0]; partner_tick();
 $is('in time it stays', isset($state()['accounts'][$nw]), true); db()->exec("UPDATE partner_accounts SET seen_at = DATE_SUB(NOW(), INTERVAL 5 HOUR)"); partner_tick(); $is('late: disconnected', array_keys($state()['accounts']), $was);
-file_put_contents($mock . '.down', '1'); $is('job survives an outage', partner_tick(), 'partners cancelled=0 errors=3'); unlink($mock . '.down');
+file_put_contents($mock . '.down', '1'); $is('job survives an outage', partner_tick(), 'partners cancelled=0 errors=2'); unlink($mock . '.down');
 // إيقاف الشركة من إدارة المنصة يلغي ما جُدول قبله بأيام، ولا يعيدها وحده
 $cb = (int)db()->query("SELECT id FROM partner_companies WHERE ref = 't2'")->fetchColumn(); db()->exec("UPDATE partner_calls SET created_at = DATE_SUB(NOW(), INTERVAL 9 DAY) WHERE op = 'posts.create'");
 $set2 = function (string $s) use ($cb) { db()->exec("UPDATE workspaces SET status = '$s' WHERE id = (SELECT workspace_id FROM partner_companies WHERE id = $cb)"); };
 $set2('suspended'); $is('platform stop', $err($call($B, 'accounts.list')), 'company_off'); $is('platform stop cancels', partner_tick(), 'partners cancelled=1 errors=0'); $is('b gone', in_array('b', array_column($state()['posts'], 'content'), true), false); $is('platform stop again', partner_tick(), '');
 $set2('active'); $is('stays off', $err($call($B, 'accounts.list')), 'company_off'); $call($P, 'company.set', ['ref' => 't2', 'active' => true]); $is('partner switches on', $err($call($B, 'accounts.list')), 'ok');
  db()->exec("UPDATE partner_companies SET profile_id = '' WHERE id = $cb"); $is('no profile, no answer', $err($call($B, 'accounts.list')), 'not_ready');
+// المفتاح حُذف من لوحة الخدمة: لا رجوع إلى مفتاح الحساب، و company.create تصدر غيره
+$is('main key only opens companies', array_values(array_diff(array_unique($state()['main']), ['GET /v1/profiles', 'POST /v1/profiles', 'GET /v1/api-keys', 'POST /v1/api-keys', 'DELETE /v1/api-keys/x'])), []);
+db()->exec("UPDATE partner_companies SET profile_id = '" . $ks[1]['profileIds'][0]['_id'] . "' WHERE id = $cb"); $st = $state(); unset($st['keys'][$ks[1]['id']]); file_put_contents($mock, json_encode($st));
+$is('key gone', $err($call($B, 'accounts.list')), 'provider_error'); $B = $call($P, 'company.create', ['ref' => 't2'] + $new)['data']['company_key'] ?? ''; $is('new key works', $err($call($B, 'accounts.list')), 'ok');
+db()->exec("UPDATE partner_companies SET zernio_key = '' WHERE id = $cb"); $is('no key, no work', $err($call($B, 'accounts.list')), 'not_ready');
 for ($i = 0; $i < 61; $i++) $last = $call($B, 'status'); $is('rate limit', $last['http'], 429);
 echo ($bad ? "$bad failed of $n\n" : "OK: $n checks\n"); exit($bad ? 1 : 0);
