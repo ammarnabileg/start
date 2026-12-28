@@ -147,14 +147,15 @@ function mi_addrs(string $s): array
 }
 
 /** تنسيق الرسالة من المحرر: وسوم وخصائص مسموحة فقط، وما عداها يُحذف ويبقى نصه */
-function mi_html_out(string $h): string
+/** $ext: 1 يسمح بالجداول، 2 يسمح أيضًا بصور داخل النص (cid فقط، لا روابط خارجية) */
+function mi_html_out(string $h, int $ext = 0): string
 {
     $h = trim(mb_scrub($h, 'UTF-8')); if ($h === '') return '';
-    $ok = ['div', 'p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'ul', 'ol', 'li', 'a', 'blockquote', 'span', 'font', 'hr']; $kill = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'math', 'template', 'noscript', 'head', 'title', 'meta', 'link', 'base'];
+    $ok = ['div', 'p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'ul', 'ol', 'li', 'a', 'blockquote', 'span', 'font', 'hr']; if ($ext) array_push($ok, 'table', 'tbody', 'tr', 'td', 'th'); if ($ext > 1) $ok[] = 'img'; $kill = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'math', 'template', 'noscript', 'head', 'title', 'meta', 'link', 'base'];
     $d = new DOMDocument(); $was = libxml_use_internal_errors(true); $d->loadHTML('<?xml encoding="UTF-8"?><html><body><div id="r">' . $h . '</div></body></html>', LIBXML_NONET); libxml_clear_errors(); libxml_use_internal_errors($was);
     $root = $d->getElementsByTagName('body')->item(0); if (!$root) return '';
     $css = function (string $v): string { $o = []; foreach (explode(';', $v) as $x) if (preg_match('/^\s*(color|background-color|text-align|direction|font-weight|font-style|text-decoration(?:-line)?|font-size)\s*:\s*([a-z0-9#%.,() -]{1,60})\s*$/i', $x, $m) && !preg_match('/url|expression|var/i', $m[2])) $o[] = strtolower($m[1]) . ':' . $m[2]; return implode(';', $o); };
-    $walk = function (DOMNode $n) use (&$walk, $ok, $kill, $css) {
+    $walk = function (DOMNode $n) use (&$walk, $ok, $kill, $css, $ext) {
         foreach (iterator_to_array($n->childNodes) as $c) {
             if ($c instanceof DOMText) continue; if (!$c instanceof DOMElement) { $n->removeChild($c); continue; }
             $t = strtolower($c->tagName); if (in_array($t, $kill, true)) { $n->removeChild($c); continue; }
@@ -162,6 +163,9 @@ function mi_html_out(string $h): string
             $at = []; foreach ($c->attributes as $a) $at[strtolower($a->name)] = $a->value; foreach (array_keys($at) as $k) $c->removeAttribute($k);
             if (isset($at['style']) && ($v = $css($at['style'])) !== '') $c->setAttribute('style', $v); if (in_array($at['dir'] ?? '', ['rtl', 'ltr', 'auto'], true)) $c->setAttribute('dir', $at['dir']);
             if ($t === 'font' && preg_match('/^#[0-9a-f]{6}$/i', $at['color'] ?? '')) $c->setAttribute('color', $at['color']); if ($t === 'a' && preg_match('~^(https?://|mailto:)[^\s"\'<>]+$~i', $at['href'] ?? '')) $c->setAttribute('href', $at['href']);
+            if ($t === 'img') { if ($ext < 2 || !preg_match('/^cid:ci-[a-z0-9]{6,20}$/', $at['src'] ?? '')) { $n->removeChild($c); continue; } $c->setAttribute('src', $at['src']); $c->setAttribute('alt', mb_substr($at['alt'] ?? '', 0, 200)); $w = max(20, min(1600, (int)($at['width'] ?? 600))); $c->setAttribute('width', (string)$w); $c->setAttribute('style', 'max-width:100%;height:auto'); }
+            elseif ($t === 'table') { $c->setAttribute('cellspacing', '0'); $c->setAttribute('style', 'border-collapse:collapse;width:100%;margin:8px 0'); } // Outlook لا يقرأ إلا التنسيق المكتوب على الخانة نفسها
+            elseif ($t === 'td' || $t === 'th') $c->setAttribute('style', 'border:1px solid #c9d1cd;padding:6px 10px;vertical-align:top' . ($t === 'th' ? ';background-color:#f2f5f3;font-weight:bold' : '') . (($s = $c->getAttribute('style')) !== '' ? ';' . $s : ''));
         }
     };
     $walk($root); $o = ''; foreach ($root->childNodes as $c) $o .= $d->saveHTML($c); return $o;
@@ -189,13 +193,13 @@ function mi_when(string $v): string
 }
 
 /** إرسال رسالة جديدة، أو رد على $re (وللجميع إن كان $all) */
-function mi_send(int $uid, string $em, array $p, array $files): void
+function mi_send(int $uid, string $em, array $p, array $files, array $inl = []): void
 {
     foreach (['re', 'body', 'html', 'subject', 'to', 'cc', 'bcc', 'rto', 'at', 'imp'] as $k) if (isset($p[$k]) && !is_string($p[$k])) throw new RuntimeException(t('طلب غير صحيح.'));
     $re = (string)($p['re'] ?? ''); $fwd = $re !== '' && !empty($p['fwd']); $when = $re === '' ? mi_when((string)($p['at'] ?? '')) : ''; if (strlen((string)($p['html'] ?? '')) > 400000) throw new RuntimeException(t('نص الرسالة طويل جدًا.'));
-    $rich = mi_html_out((string)($p['html'] ?? '')); $txt = $rich !== '' ? trim(html_entity_decode(strip_tags($rich), ENT_QUOTES, 'UTF-8'), " \n\r\t\u{a0}") : trim(str_replace("\r", '', (string)($p['body'] ?? ''))); $sub = trim((string)preg_replace('/\s+/u', ' ', (string)($p['subject'] ?? '')));
+    $rich = mi_html_out((string)($p['html'] ?? ''), 2); $txt = $rich !== '' ? trim(html_entity_decode(strip_tags($rich), ENT_QUOTES, 'UTF-8'), " \n\r\t\u{a0}") : trim(str_replace("\r", '', (string)($p['body'] ?? ''))); $sub = trim((string)preg_replace('/\s+/u', ' ', (string)($p['subject'] ?? '')));
     $rc = function (array $l) { return array_map(function ($a) { return ['emailAddress' => ['address' => $a]]; }, $l); };
-    if ($txt === '' && !$files && !$fwd) throw new RuntimeException(t('اكتب نص الرسالة.'));
+    if ($txt === '' && !$files && !$inl && !$fwd) throw new RuntimeException(t('اكتب نص الرسالة.'));
     if (mb_strlen($txt) > 50000) throw new RuntimeException(t('نص الرسالة طويل جدًا.'));
     $html = '<div dir="auto" style="font-family:Arial,Tahoma,sans-serif;font-size:14px;line-height:1.7">' . ($rich !== '' ? $rich : nl2br(e($txt), false)) . '</div>'; $box = uc_mail_get($uid, $em); $root = uc_ms_root($box); $msg = []; $path = $root . '/sendMail'; $alt = null;
     $who = function () use ($p, $rc) { // المستلمون بلا تكرار بين الخانات
@@ -226,6 +230,13 @@ function mi_send(int $uid, string $em, array $p, array $files): void
         if (($n += (int)$f['size']) > MI_ATT) throw new RuntimeException(t('مجموع المرفقات أكبر من 3 ميجابايت. أزل بعضها ثم أعد الإرسال.'));
         $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'], 'contentType' => 'application/octet-stream', 'contentBytes' => base64_encode((string)file_get_contents($f['tmp']))];
     }
+    $ids = []; foreach ($inl as $f) { // صور داخل النص: نتحقق من محتواها لا من اسمها، ولا نرسل صورة لا يشير إليها النص
+        if (!preg_match('/^ci-[a-z0-9]{6,20}$/', $f['name']) || isset($ids[$f['name']])) throw new RuntimeException(t('طلب غير صحيح.')); $ids[$f['name']] = 1; if (strpos($rich, '"cid:' . $f['name'] . '"') === false) continue;
+        $g = @getimagesize($f['tmp']); $x = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif'][$g[2] ?? 0] ?? ''; if ($x === '') throw new RuntimeException(t('إحدى الصور داخل الرسالة غير صالحة. احذفها ثم أضفها من جديد.'));
+        if (($n += (int)$f['size']) > MI_ATT) throw new RuntimeException(t('مجموع المرفقات أكبر من 3 ميجابايت. أزل بعضها ثم أعد الإرسال.'));
+        $msg['attachments'][] = ['@odata.type' => '#microsoft.graph.fileAttachment', 'name' => $f['name'] . '.' . $x, 'contentType' => $g['mime'], 'contentId' => $f['name'], 'isInline' => true, 'contentBytes' => base64_encode((string)file_get_contents($f['tmp']))];
+    }
+    if (preg_match_all('/"cid:(ci-[a-z0-9]+)"/', $rich, $m) && array_diff($m[1], array_keys($ids))) throw new RuntimeException(t('إحدى الصور داخل الرسالة غير صالحة. احذفها ثم أضفها من جديد.'));
     $tok = uc_ms_access($uid, $em); $msg += uc_ms_from($box);
     try {
         try { uc_ms_graph('POST', $path, $tok, $re !== '' ? ['message' => $msg] : ['message' => $msg, 'saveToSentItems' => true]); }
