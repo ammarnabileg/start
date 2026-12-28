@@ -7641,4 +7641,5 @@ return [
     "لا شيء عاجل." => "Nothing urgent.",
     "منشورات فشل نشرها: %s" => "Posts that failed to publish: %s",
     "عرض المنشورات" => "View posts",
+    "سجل اليوم: %s" => "Today's log: %s",
 ];

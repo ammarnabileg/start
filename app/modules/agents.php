@@ -351,7 +351,7 @@ function agent_today_card(int $wid): string
         <?php endforeach; ?>
       </ul>
       <?php else: ?>
-      <p class="at-empty"><?= e($canEdit ? t('لسه الوكلاء معملوش حاجة لوحدهم. شغّل وكيل المحتوى وهيبدأ يكتب لك كل أسبوع.') : t('لم ينفّذ الوكلاء شيئًا وحدهم في آخر 7 أيام.')) ?></p>
+      <p class="at-empty"><?= e($total ? t('سجل اليوم: %s', implode(' · ', array_map(function ($l) { return t($l['text'], $l['n']); }, array_slice(array_values(array_filter($today['lines'], function ($l) use ($meta) { return isset($meta[$l['agent']]); })), 0, 4)))) : ($canEdit ? t('لسه الوكلاء معملوش حاجة لوحدهم. شغّل وكيل المحتوى وهيبدأ يكتب لك كل أسبوع.') : t('لم ينفّذ الوكلاء شيئًا وحدهم في آخر 7 أيام.'))) ?></p>
       <?php endif; ?>
     </div>
 
