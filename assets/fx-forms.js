@@ -47,7 +47,7 @@
       d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl'; d.dataset.ownGuard = '1';
       d.innerHTML = '<form method="dialog" class="p-6"><div class="flex items-start gap-4"><span class="shrink-0 w-11 h-11 rounded-2xl grid place-items-center text-lg font-black ' + (o.danger ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600') + '">' + (o.icon || (o.danger ? '!' : '?')) + '</span><div class="flex-1 min-w-0">'
         + (o.title ? '<h3 class="text-base font-bold text-ink-900 mb-1">' + es(o.title) + '</h3>' : '') + '<p class="text-sm text-ink-600 leading-7" style="white-space:pre-line">' + es(msg) + '</p>'
-        + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="80" value="' + es(o.input) + '">' : '') + '</div></div>'
+        + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="' + (o.max || 80) + '"' + (o.ltr ? ' dir="ltr"' : '') + ' value="' + es(o.input) + '">' : '') + '</div></div>'
         + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || (AR ? 'إلغاء' : 'Cancel')) + '</button><button type="submit" class="btn-primary' + (o.danger ? ' !bg-none !bg-red-600 hover:!bg-red-700 !border-red-600' : '') + '" data-ok>' + es(o.ok || (o.danger ? (AR ? 'حذف' : 'Delete') : (AR ? 'تأكيد' : 'OK'))) + '</button></div></form>';
       document.body.appendChild(d);
       d.querySelector('[data-x]').onclick = function () { d.close(); };
@@ -55,6 +55,8 @@
       d.addEventListener('close', function () { d.remove(); res(out); });
       d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector('[data-ok]'); setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
   if (!window.dzAsk) window.dzAsk = window.fxAsk;
+  // مسودات البريد لا تبقى على الجهاز بعد تسجيل الخروج
+  document.addEventListener('submit', function (e) { if (/[?&\/](p=)?logout(&|$)/.test(e.target.getAttribute('action') || '')) try { window.noDraft = 1; Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) localStorage.removeItem(k); }); } catch (x) {} }, true);
   // النوافذ: اسم مقروء عند الفتح، وسؤال قبل إغلاق نافذة فيها نص لم يُحفظ (إلا ما له سؤاله الخاص)
   (function () {
     var OWN = '#vd-dlg,#vd-rfq,#aud-dlg,#modal,[data-own-guard]', pass = null;
