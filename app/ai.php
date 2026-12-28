@@ -673,7 +673,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
         if (!empty($c['settings']['or_model'])) $bodies = [$mk($models, true), $mk($models, true)];
         else {
             $paid = array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return empty($m['free']) && (!$vision || !empty($m['vision'])); }), 'id');
-            foreach (['#deepseek#i', '#qwen#i'] as $rx) { $g = array_slice(preg_grep($rx, $paid), 0, 3); if ($g) $bodies[] = $mk($g, false); }
+            foreach (['#deepseek#i', '#qwen#i'] as $rx) { $g = array_slice(array_values(array_filter(preg_grep($rx, $paid), function ($m) { return !ai_skipped((string)$m); })), 0, 3); if ($g) $bodies[] = $mk($g, false); }
             if (!$bodies) $first = 3; // المستوى المجاني فقط: نطلق ثلاث مجموعات معًا
             $rest = array_values(array_filter($models, function ($id) { return !preg_match('#deepseek|qwen#i', $id); }));
             foreach (array_slice(array_chunk($rest, 3), 0, 6 - count($bodies)) as $g) $bodies[] = $mk($g, true);
@@ -705,7 +705,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
         }
     }
     $code = $last ? $last->getCode() : 0;
-    if ($code === 402) throw new AiException(t('رصيد OpenRouter خلص. اشحن الرصيد أو خلّي المستوى "مجاني بس".'));
+    if ($code === 402) throw new AiException(t('رصيد OpenRouter خلص. اشحن الرصيد أو خلّي المستوى "مجاني بس".'), 402);
     if ($code === 429) throw new AiException(t('الموديلات المجانية زحمة دلوقتي. جرب بعد دقيقة، أو اسمح بالموديلات الرخيصة.'));
     if ($code === 401 || $code === 403) throw $last; // رسالة المفتاح نفسها أوضح
     throw new AiException(t('المساعد مش قادر يرد دلوقتي: %s', $last ? $last->getMessage() : ''));
