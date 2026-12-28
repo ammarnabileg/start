@@ -375,7 +375,14 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     return '<label class="rfq-row' + (dist ? ' rfq-sub' : '') + (on ? ' on' : '') + (v.mine ? ' rfq-mine' : '') + '"><input type="checkbox" data-it="' + i + '" data-cid="' + v.id + '"' + (on ? ' checked' : '') + '><i class="' + st[0] + '" title="' + esc(T(st[1])) + '"></i><b>' + esc(v.name) + '</b>'
       + (dist ? '<small class="rfq-k">' + esc(T('موزّع')) + '</small>' : '') + (v.brand ? '<small class="rfq-bd">' + esc(T('مذكور في الملف')) + '</small>' : '')
       + (v.out ? '<button type="button" class="rfq-fo" data-asvc="' + v.id + '" data-u="' + i + '" title="' + esc(T('أضف التخصص إلى الشركة')) + '">' + esc(T('خارج التخصص')) + ' +</button>' : '')
-      + (v.reach ? '' : '<small class="rfq-ne">' + esc(T('لا يوجد إيميل')) + '</small>') + '<a data-open="' + v.id + '" title="' + esc(T('فتح')) + '">↗</a></label>'; }
+      + ppChip(i, v.id) + (v.reach ? '' : '<small class="rfq-ne">' + esc(T('لا يوجد إيميل')) + '</small>') + '<a data-open="' + v.id + '" title="' + esc(T('فتح')) + '">↗</a></label>'; }
+  /* آخر سعر وحدة قدّمته الشركة للبند نفسه أو لبند مشابه، من عروض الأسعار المسجّلة */
+  var PP = {}, ppT = null;
+  function ppChip(u, id) { var it = byU(u), x = it && PP[it.item] && PP[it.item][id]; if (!x) return '';
+    return '<small class="rfq-pp' + (x[3] ? ' sim' : '') + '" title="' + esc([x[3], x[4]].filter(Boolean).join(' · ')) + '">' + esc(T(x[3] ? 'سعر بند مشابه' : 'آخر سعر للوحدة')) + ' <bdi dir="ltr">' + esc((+x[0]).toLocaleString('en-US') + (x[1] ? ' ' + x[1] : '')) + '</bdi> · <bdi dir="ltr">' + esc(x[2]) + '</bdi></small>'; }
+  function ppLoad() { clearTimeout(ppT); ppT = setTimeout(function () { if (!J) return; var n = {}; J.items.forEach(function (it) { if (it.item && !it.edit && !PP[it.item]) n[it.item] = 1; }); n = Object.keys(n); if (!n.length) return;
+    post({ action: 'rfq_prev', names: JSON.stringify(n) }).then(function (j) { if (!j || !j.ok) return; n.forEach(function (x) { PP[x] = (j.p || {})[x] || {}; });
+      res.querySelectorAll('.rfq-row input[data-cid]').forEach(function (b) { var r = b.parentNode, h = ppChip(b.dataset.it, +b.dataset.cid); if (h && !r.querySelector('.rfq-pp')) r.querySelector('b').insertAdjacentHTML('afterend', h); }); }).catch(function () {}); }, 60); }
   function list(it, i, all) { var vs = it.vendors, show = all ? vs : vs.filter(function (v, k) { return k < 6 || v.mine || (sel[i] && (sel[i][v.id] || (v.dists || []).some(function (x) { return sel[i][x.id]; }))); });
     return show.map(function (v) { return row(v, i) + (v.dists || []).map(function (x) { return row(x, i, true); }).join(''); }).join('') + (vs.length > show.length ? '<button type="button" class="rfq-more" data-more="' + i + '">' + esc(T('عرض كل الشركات')) + ' (+' + (vs.length - show.length) + ')</button>' : ''); }
   /* اختيار تخصص البند: شرائح + بحث، ومنه تُعرض الشركات التي تقدّمه */
@@ -425,10 +432,10 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
       + (j.dl0 && !j.deadline ? '<p class="rfq-hint">' + esc(T('الموعد في الملف')) + ': <span dir="auto">' + esc(j.dl0) + '</span></p>' : '')
       + '<p class="rfq-hint">' + esc(T('اختر لكل بند الشركات التي سيصلها الطلب. كل شركة تصلها رسالة مستقلة بالبنود المطلوبة منها فقط.')) + '</p>';
     h += '<ol class="rfq-items">' + j.items.map(itemHtml).join('') + '</ol><button type="button" class="rfq-additem" data-iadd>+ ' + esc(T('أضف بندًا')) + '</button>';
-    res.innerHTML = h; nx.hidden = true; go.hidden = false; back.hidden = false; back.textContent = j.file ? T('ملف آخر') : T('ابدأ من جديد'); setStep(1); updGo(); mine();
+    res.innerHTML = h; nx.hidden = true; go.hidden = false; back.hidden = false; back.textContent = j.file ? T('ملف آخر') : T('ابدأ من جديد'); setStep(1); updGo(); mine(); ppLoad();
     var e1 = res.querySelector('.rfq-ed input'); if (e1) e1.focus();
   }
-  function redrawItem(u) { var it = byU(u), li = res.querySelector('[data-item="' + u + '"]'); if (!it || !li) return drawItems(); li.outerHTML = itemHtml(it, J.items.indexOf(it)); updGo(); }
+  function redrawItem(u) { var it = byU(u), li = res.querySelector('[data-item="' + u + '"]'); if (!it || !li) return drawItems(); li.outerHTML = itemHtml(it, J.items.indexOf(it)); updGo(); ppLoad(); }
   /* هل تخصص الشركة ضمن خدمات البند؟ */
   function fits(it, v) { var h = {}; (v.svc || []).forEach(function (x) { h[String(x).toLowerCase()] = 1; }); return (it.services || []).some(function (x) { return h[String(x).toLowerCase()]; }); }
   function askSvc(it, v) { /* سؤال بعد اختيار شركة من خارج التخصص: نضيف التخصص إليها أم نكمل دونه */

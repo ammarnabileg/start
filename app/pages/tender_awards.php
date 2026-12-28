@@ -157,6 +157,7 @@ if ($aid > 0) {
             <a class="awd-back" href="<?= e(url('tender_awards')) ?>"><?= $en ? '←' : '→' ?> <?= e(t('رجوع لكل الترسيات')) ?></a>
             <div class="awd-acts">
               <button type="button" class="awd-btn" id="awd-copy" data-done="<?= e(t('نُسخ الرابط')) ?>"><?= ui_icon('link', 'w-3.5 h-3.5') ?><span><?= e(t('نسخ الرابط')) ?></span></button>
+              <?php if ($tdr && $sk === 'etimad'): ?><a class="awd-btn" href="<?= e(url('tenders', ['all' => 1, 'open' => (int)$tdr['id']])) ?>"><?= ui_icon('target', 'w-3.5 h-3.5') ?><?= e(t('المنافسة الأصلية')) ?></a><?php endif; ?>
               <?php if ($sk !== 'gcc' && $aw['url']): ?><a class="awd-btn" href="<?= e((string)$aw['url']) ?>" target="_blank" rel="noopener"><?= e($sk === 'etimad' ? t('المنافسة على اعتماد') : ($sk === 'bahrain' ? t('التقرير الرسمي') : t('الخبر في مصدره'))) ?> ↗</a><?php endif; ?>
             </div>
           </div>

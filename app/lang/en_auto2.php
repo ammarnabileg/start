@@ -8353,4 +8353,8 @@ return [
     "آخر موعد للتقديم: %s" => "Submission deadline: %s",
     "الموعد الداخلي: %s" => "Internal date: %s",
     "فتح المنافسات" => "Open tenders",
+    "المنافسة الأصلية" => "Original tender",
+    "صفحة الترسية" => "Award page",
+    "آخر سعر للوحدة" => "Last unit price",
+    "سعر بند مشابه" => "Similar item price",
 ];
