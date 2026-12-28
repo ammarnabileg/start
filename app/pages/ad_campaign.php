@@ -34,6 +34,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             elseif (!isset(adb_dims((string)$k['p'])[$dim])) $say(false, t('لا تتيح هذه المنصة هذا التقسيم.'));
             else { session_write_close(); [$bf, $bt] = ads_date_range($range); try { $say(true, '', ['bd' => adb_rows($z, $cid, (string)$k['p'], $bf, $bt, $dim)]); } catch (Exception $e) { $say(false, ads_err($e), ['fixed' => $e->getCode() === 1 && !$e instanceof ZernioException]); } }
+        } elseif ($action === 'ad_comments') { // قراءة فقط
+            if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            elseif (!isset($kid['a'][$aid])) $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
+            elseif (!adm_comments_ok((string)$k['p'])) $say(false, t('قراءة التعليقات غير متاحة لك هنا.'));
+            else { session_write_close(); try { $say(true, '', ['cm' => adm_comments($z, $aid, (string)$k['p'], is_string($_POST['side'] ?? null) ? $_POST['side'] : '', is_string($_POST['cursor'] ?? null) ? mb_substr($_POST['cursor'], 0, 4000) : '')]); } catch (Exception $e) { $say(false, ads_err($e)); } }
+        } elseif ($action === 'ad_reuse') { // مسودة محلية: لا يصل شيء إلى المنصة
+            if (!can('ads.spend')) $say(false, t('إنشاء الحملات يتطلب صلاحية إدارة الإنفاق الإعلاني.'));
+            elseif (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            elseif (!isset($kid['a'][$aid])) $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
+            elseif (!ai_lock('adreuse', (int)ws('id'), 1)) $say(false, t('تُجهَّز مسودة أخرى الآن. انتظر لحظات.'));
+            else { [$rf, $rt] = ads_date_range($range); $src = ads_campaign_tree($z, $cid, $rf, $rt, $pf ?: null); $ad1 = null; foreach ((array)($src['adSets'] ?? []) as $x) foreach ((array)($x['ads'] ?? []) as $xa) if ((string)($xa['_id'] ?? '') === $aid) $ad1 = $xa;
+                if (!$ad1) $say(false, t('لم نجد هذا الإعلان على المنصة الآن. حدّث الصفحة.')); else { @set_time_limit(180); ads_usable_accounts($z, ads_connections($z)); session_write_close(); [$nid, $nm] = adm_reuse($z, $src, $ad1); @session_start(); flash('success', $nm); $say(true, $nm, ['url' => url('ad_builder', ['id' => $nid])]); } }
         } elseif (!in_array($action, ['campaign_status', 'adset_status', 'ad_status', 'budget', 'copy'], true) || (!in_array($action, ['budget', 'copy'], true) && $toS === '')) {
             $say(false, t('طلب غير صحيح.'));
         } elseif (!can('ads.spend')) { // الإيقاف أيضًا يغيّر الحملة
@@ -46,6 +58,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $say(false, t('هذه المجموعة ليست ضمن الحملة المعروضة. حدّث الصفحة.')); // معرّف فارغ كان يُطبَّق على الحملة كلها
         } elseif ($action === 'ad_status' && !isset($kid['a'][$aid])) {
             $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
+        } elseif ($toS === 'active' && $action !== 'budget' && $action !== 'copy' && ($ab = ada_block_run((int)ws('id'), $cid)) !== '') {
+            $say(false, $ab);
         } elseif ($action === 'copy') {
             if (!ads_can_copy((string)$k['p'])) throw new RuntimeException(t('لا تتيح هذه المنصة نسخ الحملات من هنا.'));
             $ck = 'ads_copy_' . (int)ws('id') . '_' . substr(md5($k['p'] . $cid), 0, 16); $msgU = t('لم يصلنا تأكيد من المنصة، وقد تكون النسخة أُنشئت. راجع قائمة الحملات بعد دقائق قبل أن تنسخ مرة أخرى.');
@@ -98,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif ($sid === '' && !$k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى المجموعات. عدّلها من المجموعة.'));
             elseif ($sid !== '' && $k['cbo']) $say(false, t('ميزانية هذه الحملة على مستوى الحملة. عدّلها من أعلى الصفحة.'));
             elseif (!in_array($type, $sid !== '' ? (ads_family((string)$k['p']) === 'meta' ? ['daily', 'lifetime'] : [(string)$old['bt'] === 'lifetime' ? 'lifetime' : 'daily']) : ads_budget_types((string)$k['p'], (string)$old['bt']), true)) $say(false, $sid === '' && !ads_budget_types((string)$k['p'], (string)$old['bt']) ? t('هذه المنصة لا تتيح تعديل ميزانية الحملة من هنا. عدّلها من مدير الإعلانات.') : t('هذه المنصة لا تسمح بتغيير نوع الميزانية بعد إنشاء الحملة.'));
+            elseif (($ab = ada_block_raise((int)ws('id'), (float)$old['b'], (string)$old['bt'], $amount, $type)) !== '') $say(false, $ab);
             elseif (($big !== '' || $moved !== '') && empty($_POST['confirm_big'])) $say(false, trim($moved . ' ' . $big), ['need' => 'big']);
             else {
                 if ($sid !== '') { ads_update_adset_budget($z, $sid, $k['p'], $amount, $type); $_SESSION['ads_kids_' . (int)ws('id')][$cid]['s'][$sid] = ['b' => $amount, 'bt' => $type, 'n' => $old['n']]; }
@@ -166,7 +181,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
                 'adsN' => ads_count(count((array)($set['ads'] ?? []))), 'ads' => array_map(function ($ad) use ($safe, $issue) { $cr = $ad['creative'] ?? [];
                     return ['id' => (string)($ad['_id'] ?? ''), 'name' => (string)($ad['name'] ?? ''), 'status' => (string)($ad['status'] ?? ''), 'm' => $ad['metrics'] ?? [],
                         'img' => $safe($cr['thumbnailUrl'] ?? $cr['imageUrl'] ?? ($cr['mediaUrls'][0] ?? '')), 'head' => (string)($cr['headline'] ?? ''), 'body' => (string)($cr['body'] ?? ''), 'link' => $safe($cr['linkUrl'] ?? ''),
-                        'post' => $safe($cr['instagramPermalinkUrl'] ?? ''), 'cta' => (string)($cr['callToActionType'] ?? ''), 'video' => !empty($cr['videoId']) || !empty($cr['videoUrl']),
+                        'post' => $safe($cr['instagramPermalinkUrl'] ?? ''), 'cta' => (string)($cr['callToAction'] ?? $cr['callToActionType'] ?? ''), 'video' => !empty($cr['videoId']) || !empty($cr['videoUrl']),
                         'reject' => ($rj = empty($ad['rejectionReason']) ? '' : $issue($ad['rejectionReason'])), 'rejectH' => $rj === '' ? '' : ads_reject_help($rj)]; }, $set['ads'] ?? [])];
         }, $camp['adSets'] ?? []); ?>
       <?php $obj = ['OUTCOME_TRAFFIC' => t('الزيارات'), 'OUTCOME_LEADS' => t('العملاء المحتملون'), 'OUTCOME_SALES' => t('المبيعات'), 'OUTCOME_ENGAGEMENT' => t('التفاعل'), 'OUTCOME_AWARENESS' => t('الوعي بالعلامة'), 'OUTCOME_APP_PROMOTION' => t('التطبيقات'), 'LEAD_GENERATION' => t('العملاء المحتملون'), 'WEBSITE_VISIT' => t('الزيارات'), 'WEBSITE_CONVERSION' => t('التحويلات'), 'WEBSITE_VISITS' => t('الزيارات'), 'WEBSITE_CONVERSIONS' => t('التحويلات'), 'BRAND_AWARENESS' => t('الوعي بالعلامة'), 'ENGAGEMENT' => t('التفاعل'), 'VIDEO_VIEWS' => t('مشاهدات الفيديو'), 'VIDEO_VIEW' => t('مشاهدات الفيديو'), 'TRAFFIC' => t('الزيارات'), 'CONVERSIONS' => t('التحويلات'), 'REACH' => t('الوصول')];
@@ -249,6 +264,8 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
           'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الإعلانات'), 'kBack' => t('رجوع للحملات'), 'kMetric' => t('غيّر مقياس الرسم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
     <script src="assets/ui-ad_campaign.js?v=<?= asset_v('assets/ui-ad_campaign.js') ?>"></script>
+    <script>window.ADM = <?= json_encode(['reuse' => can('ads.spend') && ab_platform_of($platform) !== '', 'comments' => adm_comments_ok($platform), 'T' => ['reuse' => t('حملة جديدة من هذا الإعلان'), 'making' => t('تُجهَّز المسودة…'), 'comments' => t('تعليقات الإعلان'), 'load' => t('تُحمّل التعليقات…'), 'none' => $platform === 'tiktok' ? t('لا توجد تعليقات في آخر 30 يومًا.') : t('لا توجد تعليقات على هذا الإعلان.'), 'more' => t('تعليقات أكثر'), 'err' => t('تعذّر التحميل. حاول مرة أخرى.'), 'anon' => t('مستخدم'), 'own' => t('صاحب الإعلان'), 'likes' => t('الإعجابات: %s'), 'media' => t('تعليق بلا نص'), 'open' => t('فتح على المنصة')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script src="assets/ad-more.js?v=<?= asset_v('assets/ad-more.js') ?>"></script>
     <script src="assets/ad-breakdown.js?v=<?= asset_v('assets/ad-breakdown.js') ?>"></script>
     <script src="assets/ad-team.js?v=<?= asset_v('assets/ad-team.js') ?>"></script>
     <?php endif; ?>

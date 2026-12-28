@@ -657,7 +657,7 @@ function rp_alert_rules(): array
         'post_below' => ['label' => t('منشور أداؤه ضعيف'), 'unit' => t('% تحت المتوسط'), 'default' => 50, 'min' => 5, 'max' => 100, 'hint' => t('منشور مضى عليه من يوم إلى 3 أيام وظهوره أقل من متوسط منشورات المنصة نفسها بهذه النسبة. فرصة لتعديله أو دعمه بإعلان.')],
         'post_failed' => ['label' => t('النشر فشل'), 'unit' => '', 'default' => 0, 'min' => 0, 'max' => 0, 'hint' => t('منشور ماتنشرش في آخر يومين، ومعاه السبب والحل المقترح.')],
         'unread_old' => ['label' => t('رسائل مستنية رد'), 'unit' => t('ساعة من غير قراءة'), 'default' => 24, 'min' => 1, 'max' => 720, 'hint' => t('محادثة فيها رسائل مش مقروءة بقالها أكتر من عدد الساعات ده.')],
-    ];
+    ] + (module_enabled('ads') ? adu_rules() : []);
 }
 
 /** اسم نوع التنبيه، ومنه تنبيهات المساعد الذكي التي ليست قاعدة قابلة للضبط */
@@ -676,18 +676,18 @@ function rp_alert_visible(array $d, ?array $allowed): bool
 /** أحدث التنبيهات الظاهرة للمستخدم الحالي، ومعها البيانات مفكوكة في d */
 function rp_alerts_list(int $wid, int $limit = 100): array
 {
-    $al = function_exists('acc_allowed') ? acc_allowed() : null;
-    $st = db()->prepare("SELECT * FROM alerts WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT " . ($al === null ? max(1, $limit) : 500));
+    $al = function_exists('acc_allowed') ? acc_allowed() : null; $ads = can('ads.view') && module_enabled('ads'); // تنبيهات الحملات لمن يرى الحملات
+    $st = db()->prepare("SELECT * FROM alerts WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT " . ($al === null && $ads ? max(1, $limit) : 500));
     $st->execute([$wid]);
     $out = [];
-    foreach ($st->fetchAll() as $a) { $a['d'] = json_decode((string)$a['data'], true) ?: []; if (rp_alert_visible($a['d'], $al)) $out[] = $a; }
+    foreach ($st->fetchAll() as $a) { $a['d'] = json_decode((string)$a['data'], true) ?: []; if (rp_alert_visible($a['d'], $al) && ($ads || strpos((string)$a['rule'], 'ad_') !== 0)) $out[] = $a; }
     return array_slice($out, 0, $limit);
 }
 
 function rp_rules_for(int $wid): array
 {
     $out = [];
-    foreach (rp_alert_rules() as $k => $r) $out[$k] = ['enabled' => 1, 'threshold' => (float)$r['default']];
+    foreach (rp_alert_rules() as $k => $r) $out[$k] = ['enabled' => empty($r['off']) ? 1 : 0, 'threshold' => (float)$r['default']];
     try {
         $st = db()->prepare("SELECT rule, enabled, threshold FROM alert_rules WHERE workspace_id = ?");
         $st->execute([$wid]);
@@ -724,7 +724,7 @@ function rp_evaluate_alerts(int $wid, bool $force = false, ?array &$errors = nul
     try {
         save_setting($key, (string)time());
         $new = 0;
-        foreach ($clients as $c) $new += rp_evaluate_client($wid, $c, rp_rules_for($wid), $errors);
+        foreach ($clients as $c) { $rl = rp_rules_for($wid); $new += rp_evaluate_client($wid, $c, $rl, $errors) + adu_evaluate($wid, $c, $rl, $errors, $force && current_user()); }
         if (!$errors) save_setting('alerts_ok_' . $wid, (string)time());
         return $new;
     } finally {
@@ -846,6 +846,7 @@ function rp_evaluate_client(int $wid, array $c, array $rules, array &$errors): i
 function rp_alert_text(string $rule, array $d): string
 {
     switch ($rule) {
+        case 'ad_cost_up': case 'ad_ctr_drop': case 'ad_no_result': case 'ad_rejected': return adu_text($rule, $d);
         case 'ai_anomaly':
             return (string)($d['title'] ?? '') . ((string)($d['detail'] ?? '') !== '' ? ' - ' . $d['detail'] : '');
         case 'post_above':
@@ -877,7 +878,7 @@ function alerts_unseen_count(int $workspaceId, bool $fresh = false): int
     if (!isset($cache[$workspaceId])) {
         try {
             $al = function_exists('acc_allowed') && (int)ws('id') === $workspaceId ? acc_allowed() : null;
-            if ($al === null) {
+            if ($al === null && ((int)ws('id') !== $workspaceId || can('ads.view') && module_enabled('ads'))) {
                 $st = db()->prepare("SELECT COUNT(*) FROM alerts WHERE workspace_id = ? AND seen = 0");
                 $st->execute([$workspaceId]);
                 $cache[$workspaceId] = (int)$st->fetchColumn();

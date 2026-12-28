@@ -702,7 +702,7 @@ function crm_bshift_apply(array $changes, string $kind = 'apply', ?array $now = 
     foreach ($changes as $ch) {
         $cur = (string)$ch['cur']; $up = $ch['to'] > $ch['from'];
         if ($now !== null && (!isset($now[$ch['id']]) || abs($now[$ch['id']] - $ch['from']) > 0.01)) { $fail[] = $ch['name'] . ': ' . t('تغيّرت ميزانيتها منذ ذلك الوقت'); continue; }
-        if ($kind === 'apply' && $up) { $add = min($ch['to'] - $ch['from'], $free[$cur] ?? 0); if ($add < 0.5) { $fail[] = $ch['name'] . ': ' . t('لم تُخفَّض حملة أخرى بما يكفي لزيادتها'); continue; } $ch['to'] = round($ch['from'] + $add, 2); }
+        if ($up && ($kind === 'apply' || (ada_on($wid) && !ada_owner($wid)))) { $add = min($ch['to'] - $ch['from'], $free[$cur] ?? 0); if ($add < 0.5) { $fail[] = $ch['name'] . ': ' . t('لم تُخفَّض حملة أخرى بما يكفي لزيادتها'); continue; } $ch['to'] = round($ch['from'] + $add, 2); }
         try {
             if ($fxd) file_put_contents($fxd . '/../budget_calls.log', date('c') . ' PUT ' . $ch['id'] . ' ' . $ch['pf'] . ' ' . $ch['to'] . "\n", FILE_APPEND);
             else ads_update_campaign_budget($z, (string)$ch['id'], (string)$ch['pf'], (float)$ch['to'], 'daily');

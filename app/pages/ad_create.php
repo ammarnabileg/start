@@ -330,6 +330,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$f, $errors] = adc_read_form($form, $goals, $ctas, $okTargets);
         if ($errors) { foreach ($errors as $m) flash('error', $m); redirect($toEdit); }
         if ($f['launch'] === 'active' && empty($_POST['confirm_spend'])) { flash('error', t('ضع علامة على خانة التأكيد، فالحملة ستبدأ الصرف فورًا.')); redirect($toReview); }
+        if ($f['launch'] === 'active' && ($ab = ada_block_run((int)ws('id'))) !== '') { flash('error', $ab . ' ' . t('اختر إنشاءها متوقفة.')); redirect($toEdit); }
         try {
             $payload = adc_payload($f);
             [$st, $r] = ads_once($tok, function () use ($z, $f, $payload) { return $f['goal'] === 'messages' ? ads_messaging($z, $payload) : ($f['mode'] === 'boost' ? ads_boost($z, $payload) : ads_create($z, $payload)); });

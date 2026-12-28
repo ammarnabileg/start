@@ -85,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_an
     exit;
 }
 
+if (($_GET['view'] ?? '') === 'approvals') { ada_render(); return; } // اعتماد الحملات قبل الإطلاق
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? ''); $ajax = !empty($_POST['ajax']); $out = ['ok' => false, 'msg' => t('طلب غير صحيح.')];
     $say = function (bool $ok, string $m, array $more = []) use (&$out, $ajax) { $out = ['ok' => $ok, 'msg' => $m] + $more; if (!$ajax) flash($ok ? 'success' : 'error', $m); };
@@ -140,6 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $why = null; $a = ads_amount($amt, $k['c'], $why, ads_budget_min($cpf, (string)$k['c'])); if ($a === null) { $bad($fail, $n, $cid, (string)$why); continue; }
                 $sb = $seen !== '' ? (float)$seen : (float)$was['b']; $st0 = $seenT !== '' ? $seenT : $was['bt']; // ما رآه العضو حين قرر
                 if (abs($sb - (float)$k['b']) > 0.005 || ($st0 === 'lifetime') !== ($k['bt'] === 'lifetime')) { $bad($fail, $n, $cid, t('تغيّرت ميزانيتها بعد فتح الصفحة. حدّث الصفحة ثم أعد التعديل.')); continue; }
+                if (empty($_POST['transfer']) && ($ab = ada_block_raise((int)ws('id'), (float)$k['b'], (string)$k['bt'], $a, $bt)) !== '') { $bad($fail, $n, $cid, $ab); continue; }
                 $rows[$cid] = ['id' => $cid, 'pf' => $cpf, 'a' => $a, 't' => $bt, 'k' => $k, 'n' => $n, 'big' => ads_big_change($k['b'], $k['bt'], $a, $bt, $k['c'])];
             }
             $big = array_filter(array_map(function ($x) { return $x['big'] !== '' ? '«' . $x['n'] . '»: ' . $x['big'] : ''; }, $rows));
@@ -193,6 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach ($ids as $pair) {
                     [$cid, $cpf] = array_pad(explode('|', $pair, 2), 2, '');
                     if (!in_array($cpf, ads_campaign_platforms(), true) || !($k = ads_known($z, $cid, $cpf))) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
+                    if ($toS === 'active' && ($ab = ada_block_run((int)ws('id'), $cid)) !== '') { $bad($fail, $k['n'] ?: $cid, $cid, $ab); continue; }
                     try { ads_set_campaign_status($z, $cid, $cpf, $toS); log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; $_SESSION['ads_done'][] = $cid . '|' . $cpf; }
                     catch (ZernioException $ex) { $bad($fail, $k['n'] ?: $cid, $cid, ads_err($ex, true)); }
                 }
@@ -349,6 +352,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
         <p class="!mt-0"><?= e(t('كل حملاتك على المنصات المربوطة: الإنفاق والنتائج والحالة في مكان واحد.')) ?></p>
         <div class="flex flex-wrap gap-2">
           <?php if ($all): ?><a href="<?= e(url('ad_report', ['r' => $range])) ?>" class="btn-ghost"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('تقرير')) ?></a><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
+          <?php if (ada_on((int)ws('id')) || ada_owner((int)ws('id'))): $apN = ada_on((int)ws('id')) ? ada_pending((int)ws('id')) : 0; ?><a href="<?= e(url('ad_builder', ['view' => 'approvals'])) ?>" class="btn-ghost"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('اعتماد الحملات')) ?><?php if ($apN): ?> <b class="rounded-full bg-amber-100 text-amber-900 px-2 text-xs"><?= $apN ?></b><?php endif; ?></a><?php endif; ?>
           <a href="<?= e(url('ad_builder', ['view' => 'library'])) ?>" class="btn-ghost"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('إعلانات المنافسين')) ?></a>
           <button type="button" data-cp-toggle class="btn-ghost cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
           <a href="<?= e(url('leads')) ?>" class="btn-ghost"><?= e(t('العملاء المحتملون من الإعلانات')) ?></a>

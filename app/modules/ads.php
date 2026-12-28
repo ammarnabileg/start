@@ -156,6 +156,7 @@ function ads_transfer(Zernio $z, array $rows): array
         if (!$eq($lx['b'], $x['k']['b']) || !$eq($ly['b'], $y['k']['b'])) return $no(t('تغيّرت الميزانية بعد أن فتحت الصفحة. حدّثها ثم أعد النقل.'));
         if (($x['a'] - $lx['b']) * ($y['a'] - $ly['b']) >= 0 || $x['a'] + $y['a'] > $lx['b'] + $ly['b'] + 0.011) return $no(t('النقل يخفض حملة ويرفع الأخرى دون أن يزيد المجموع.'));
         if ($x['a'] > $lx['b']) [$x, $y] = [$y, $x]; // $x تُخفض و$y تُرفع
+        if (($ab = ada_block_move($wid, $x['l']['st'])) !== '') return $no($ab);
         $before = $lx['b'] + $ly['b'];
         $log = function (array $c, float $from, float $to) use ($cur) { ads_known_budget($c['id'], $to, $c['t']); log_activity('ads.budget', $c['n'] . ' (' . $c['id'] . '): ' . ads_money($from, $cur) . ' ' . $c['t'] . ' => ' . ads_money($to, $cur) . ' ' . $c['t']); };
         $end = function (string $m) use ($z, $x, $y, $before) { [$n, $s] = ads_transfer_now($z, $x, $y); return [false, $m . ' ' . $n . ($s !== null && $s > $before + 0.011 ? ' ' . t('المجموع أعلى مما كان قبل النقل. عدّله الآن.') : '')]; };
@@ -181,7 +182,7 @@ function ads_rec(array $c): array
 {
     $b = $c['campaignBudget'] ?? $c['budget'] ?? null;
     return ['a' => (string)($c['platformAdAccountId'] ?? ''), 'p' => (string)($c['platform'] ?? ''), 'c' => (string)($c['currency'] ?? ''), 'n' => mb_substr((string)($c['campaignName'] ?? ''), 0, 120),
-        'b' => (float)($b['amount'] ?? 0), 'bt' => (string)($b['type'] ?? 'daily'), 'cbo' => !empty($c['campaignBudget']) || ($c['budgetLevel'] ?? '') === 'campaign'];
+        'st' => is_scalar($c['status'] ?? '') ? (string)($c['status'] ?? '') : '', 'b' => (float)($b['amount'] ?? 0), 'bt' => (string)($b['type'] ?? 'daily'), 'cbo' => !empty($c['campaignBudget']) || ($c['budgetLevel'] ?? '') === 'campaign'];
 }
 
 /** يحفظ في الجلسة الحملات التي ظهرت لهذا العضو في هذه الشركة (الحساب والعملة والميزانية)، للتحقق عند التعديل دون طلب إضافي لكل حملة */
