@@ -14,7 +14,7 @@
     return h + '<button type="button" class="mi-row' + (m.u ? ' un' : '') + '" data-ck="' + m.ck + '" data-id="' + e(m.id) + '"><span class="mi-top"><b dir="auto">' + e(m.f.n) + '</b>' + (m.u ? '<i class="mi-dot"><span class="sr-only">' + e(T.unread) + '</span></i>' : '') + '<time>' + e(m.t) + '</time></span><span class="mi-s" dir="auto">' + e(m.s || T.nosub) + '</span><span class="mi-p" dir="auto">' + e(m.p) + '</span>' + (m.a ? '<span class="mi-a">' + e(T.att) + '</span>' : '') + (m.nc ? '<span class="mi-a" data-nc="' + m.ck + '">' + e(T.nn.replace('%s', m.nc)) + '</span>' : '') + '</button>';
   }
   function press(b) { W.querySelectorAll('[data-r],[data-f]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); }
-  // متابعات: عروض بلا رد وعملاء توقفوا، بمراجعة واحدة للقائمتين
+  // متابعات: مراجعة واحدة لكل القوائم
   var fv = '', fd = null;
   function follow() {
     var s = ++seq; N.textContent = ''; L.setAttribute('aria-busy', 'true');
@@ -23,15 +23,26 @@
     get({ ajax: 'follow' }).then(function (j) { fd = j; if (s === seq) paint(); }).catch(function (x) { if (s !== seq) return; L.setAttribute('aria-busy', 'false'); fail(L, x.message, follow); });
   }
   function paint() {
-    var q = fv === 'quote', l = fd[fv], n = q ? fd.nq : fd.nv; L.setAttribute('aria-busy', 'false'); N.textContent = T.fn.replace('%s', n);
-    L.innerHTML = (l.length ? '<p class="mf-h">' + e(q ? T.fq : T.fv) + (n > l.length ? ' ' + e(T.f100) : '') + '</p>' : '<div class="ds-state"><div class="ds-state-text">' + e(q ? T.fq0 : T.fv0) + '</div></div>') + l.map(function (x, i) {
-      return '<article class="mf" data-i="' + i + '"><div class="mi-top"><b dir="auto">' + e(x.n) + '</b>' + (x.more > 0 ? '<small>' + e(T.fm.replace('%s', x.more)) + '</small>' : '') + (x.lead ? '<a class="mi-a" href="' + e(x.lead.u) + '"><bdi>' + e(T.fc.replace('%s', function () { return x.lead.n; })) + '</bdi></a>' : '') + '<time>' + e(x.ago) + '</time></div><span class="mi-s" dir="auto">' + e(x.s) + '</span><span class="mi-p"><bdi dir="ltr">' + e(x.e) + '</bdi> · ' + e(x.x) + '</span><div class="mi-ln"><button type="button" class="btn-primary" data-w>' + e(T.fw) + '</button>' + (x.id ? '<button type="button" class="btn-ghost" data-o>' + e(T.fo) + '</button>' : '') + '<button type="button" class="btn-ghost" data-s>' + e(T.fs) + '</button></div></article>'; }).join('') + '<p class="mf-h mf-e">' + e(fd.foot) + '</p>';
+    var H = { quote: [T.fq, T.fq0], gone: [T.fv, T.fv0], miss: [T.fm1, T.fm0], due: [T.fd1, T.fd0], offer: [T.co1, T.co0] }[fv], l = fd[fv], n = fd.n[fv]; L.setAttribute('aria-busy', 'false'); N.textContent = T.fn.replace('%s', n);
+    L.innerHTML = (l.length ? '<p class="mf-h">' + e(H[0]) + (n > l.length ? ' ' + e(T.f100) : '') + '</p>' : '<div class="ds-state"><div class="ds-state-text">' + e(H[1]) + '</div></div>') + l.map(function (x, i) {
+      return '<article class="mf" data-i="' + i + '"><div class="mi-top">' + (fv === 'offer' ? '<input type="checkbox" data-c aria-label="' + e(T.cp.replace('%s', function () { return x.n; })) + '">' : '') + '<b dir="auto">' + e(x.n) + '</b>' + (x.more > 0 ? '<small>' + e(T.fm.replace('%s', x.more)) + '</small>' : '') + (x.lead ? '<a class="mi-a" href="' + e(x.lead.u) + '"><bdi>' + e(T.fc.replace('%s', function () { return x.lead.n; })) + '</bdi></a>' : '') + '<time' + (x.hot ? ' class="mf-hot"' : '') + '>' + e(x.ago) + '</time></div><span class="mi-s" dir="auto">' + e(x.s) + '</span><span class="mi-p"><bdi dir="ltr">' + e(x.e) + '</bdi> · ' + e(x.x) + '</span><div class="mi-ln">' + (x.pre ? '<button type="button" class="btn-primary" data-w>' + e(fv === 'miss' ? T.fr : T.fw) + '</button>' : '') + (x.id ? '<button type="button" class="btn-ghost" data-o>' + e(T.fo) + '</button>' : '') + '<button type="button" class="btn-ghost" data-s>' + e(T.fs) + '</button></div></article>'; }).join('') + '<p class="mf-h mf-e">' + e(fd.foot) + '</p>';
+    if (fv === 'offer' && l.length) { L.insertAdjacentHTML('afterbegin', '<div class="mf-c"><div class="mi-ln"><button type="button" class="btn-primary" data-k disabled>' + e(T.cb) + '</button><span role="status"></span></div><div class="mf-r" tabindex="-1"></div></div>'); picks(); }
+  }
+  // مقارنة عروض الموردين المحددة
+  function picks() { var n = L.querySelectorAll('.mf:not(.off) [data-c]:checked').length, k = L.querySelector('[data-k]'); if (!k) return n; k.disabled = n < 2 || n > 8 || k.dataset.busy === '1'; L.querySelector('.mf-c [role=status]').textContent = T.cs.replace('%s', n); return n; }
+  L.addEventListener('change', function (ev) { if (ev.target.matches('[data-c]')) picks(); });
+  function compare(k) {
+    var R = L.querySelector('.mf-r'), ids = [].map.call(L.querySelectorAll('.mf:not(.off) [data-c]:checked'), function (c) { return fd.offer[+c.closest('.mf').dataset.i].id; }); k.dataset.busy = '1'; k.disabled = true; R.innerHTML = '<p role="status">' + e(T.cl) + '</p><div class="mi-sk"></div>';
+    post({ action: 'cmp', ids: JSON.stringify(ids) }).then(function (j) { if (!R.isConnected) return; k.dataset.busy = ''; picks(); if (!j.ok) { R.innerHTML = '<p class="mi-er" role="alert">' + e(j.error || T.err) + '</p>'; return; }
+      var H = T.ch, no = '<span class="mi-mu">' + e(T.cno) + '</span>';
+      R.innerHTML = '<table><thead><tr>' + H.map(function (h) { return '<th scope="col">' + e(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + j.rows.map(function (x) { return '<tr><td data-l="' + e(H[0]) + '"><b dir="auto">' + e(x.n) + '</b></td><td data-l="' + e(H[1]) + '">' + (x.amt ? '<b><bdi dir="ltr">' + e(x.amt) + '</bdi></b>' + (x.low ? ' <span class="badge">' + e(T.clo) + '</span>' : '') : '<span class="mi-mu">' + e(x.why) + '</span>') + '</td><td data-l="' + e(H[2]) + '">' + (x.lead ? '<bdi>' + e(x.lead) + '</bdi>' + (x.fast ? ' <span class="badge">' + e(T.cfa) + '</span>' : '') : no) + '</td><td data-l="' + e(H[3]) + '">' + (x.valid ? '<bdi>' + e(x.valid) + '</bdi>' : no) + '</td><td data-l="' + e(H[4]) + '"><button type="button" class="btn-ghost" data-co="' + e(x.id) + '"><bdi>' + e(x.file || T.fo) + '</bdi></button></td></tr>'; }).join('') + '</tbody></table><p class="mi-mu">' + (j.mix ? e(T.cmx) + ' ' : '') + e(T.cnt) + '</p>'; R.focus(); });
   }
   L.addEventListener('click', function (ev) {
+    var kb = ev.target.closest('[data-k]'), cob = ev.target.closest('[data-co]'); if (kb) return compare(kb); if (cob) return open(cob.dataset.co);
     var a = ev.target.closest('.mf'), b = ev.target.closest('button'); if (!a || !b) return; var x = fd[fv][+a.dataset.i], v = fv;
     if (b.matches('[data-w]')) return compose({ pre: x.pre }); if (b.matches('[data-o]')) return open(x.id);
     var on = b.matches('[data-s]'); b.disabled = true;
-    post({ action: 'skip', k: x.k, on: on ? 1 : 0 }).then(function (j) { b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || T.err, 'error'); return; } fd[v === 'quote' ? 'nq' : 'nv'] += on ? -1 : 1; if (fv === v) N.textContent = T.fn.replace('%s', fd[v === 'quote' ? 'nq' : 'nv']); if (!on) { a.classList.remove('off'); a.querySelector('.mf-u').remove(); a.querySelector('[data-s]').focus(); return; } a.classList.add('off'); a.insertAdjacentHTML('beforeend', '<div class="mi-ln mf-u" role="status"><span>' + e(T.fu) + '</span><button type="button" class="btn-ghost" data-z>' + e(T.fun) + '</button></div>'); a.querySelector('[data-z]').focus(); });
+    post({ action: 'skip', k: x.k, on: on ? 1 : 0 }).then(function (j) { b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || T.err, 'error'); return; } fd.n[v] += on ? -1 : 1; if (fv === v) N.textContent = T.fn.replace('%s', fd.n[v]); if (!on) { a.classList.remove('off'); a.querySelector('.mf-u').remove(); a.querySelector('[data-s]').focus(); picks(); return; } a.classList.add('off'); a.insertAdjacentHTML('beforeend', '<div class="mi-ln mf-u" role="status"><span>' + e(T.fu) + '</span><button type="button" class="btn-ghost" data-z>' + e(T.fun) + '</button></div>'); a.querySelector('[data-z]').focus(); picks(); });
   });
   W.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { fv = b.dataset.f; press(b); follow(); }; });
   function load(skip) {
@@ -108,7 +119,7 @@
       B.querySelectorAll('[data-nx]').forEach(function (b) { b.onclick = function () { (window.fxAsk ? fxAsk(T.nq, { danger: true }) : Promise.resolve(confirm(T.nq))).then(function (ok) { if (ok) post({ action: 'note_del', ck: m.ck, id: b.dataset.nx }).then(function (j) { done(j); }); }); }; });
     }
     function mark(n) { L.querySelectorAll('.mi-row').forEach(function (r) { if (r.dataset.ck !== m.ck) return; var b = r.querySelector('[data-nc]'); if (b) b.remove(); if (n) r.insertAdjacentHTML('beforeend', '<span class="mi-a" data-nc="' + m.ck + '">' + e(T.nn.replace('%s', n)) + '</span>'); }); }
-    lead(m.lead); if (m.v) { vend(m.v); if (m.v.auto) post({ action: 'vc_add', auto: 1, name: m.sig.name, title: m.sig.title, email: m.sig.email, phone: m.sig.phone }).then(function (j) { if (j.ok && c.isConnected && !c.querySelector('.mi-vn form')) vend(j.v, j.did ? T.vk : ''); }); } if (m.ck) notes(m.notes); else B.remove(); if (!c.children.length) { c.remove(); two.classList.remove('mi-two'); }
+    lead(m.lead); if (m.v) { vend(m.v); if (m.v.auto) post({ action: 'vc_add', auto: 1, name: m.sig.name, title: m.sig.title, email: m.sig.email, phone: m.sig.phone }).then(function (j) { if (j.ok && j.did && c.isConnected && !c.querySelector('.mi-vn form')) vend(j.v, T.vka); }); } if (m.ck) notes(m.notes); else B.remove(); if (!c.children.length) { c.remove(); two.classList.remove('mi-two'); }
   }
   // كتابة رسالة أو رد
   var cur = {}, nonce = '', busy = false, fs = [], ch = {}, cb = box, unT = null, svT = null, seen = {}, sgT = null, sq = 0, ED = F.querySelector('.mc-ed'), SU = F.querySelector('#mc-su'), FR = F.querySelector('#mc-from'), SG = F.querySelector('.mc-sug'), SV = F.querySelector('.mc-sv'), OP = F.querySelector('.mc-op'), SB = F.querySelector('.mc-sg'), FI = F.querySelector('footer [type=file]'), AT = F.querySelector('.mc-at'), UN = W.querySelector('.mc-un'), $q = function (x) { return F.querySelector(x); };
@@ -220,7 +231,7 @@
     busy = true; N.textContent = T.sending;
     fetch(W.dataset.u, { method: 'POST', body: d, headers: { Accept: 'application/json', 'X-CSRF-Token': T.csrf, 'X-WS-ID': T.ws } }).then(function (x) { return x.text(); }).then(function (t) { var j; try { j = JSON.parse(t); } catch (x) { throw 0; } return j; }).catch(function () { return { error: T.unsure }; }).then(function (j) {
       busy = false; N.textContent = ''; if (!j.ok) { if (j.maybe) nonce = rnd(); /* حُذّر المستخدم: ضغطه من جديد إرسال مقصود */ if (D.open) D.close(); if (!K.open) K.showModal(); return err(j.error || T.err); }
-      if (cur.pre && fd) ['quote', 'gone'].forEach(function (k) { var n = fd[k].length; fd[k] = fd[k].filter(function (x) { return x.pre !== cur.pre; }); if (fd[k].length < n) { fd[k === 'quote' ? 'nq' : 'nv']--; if (fv === k) paint(); } });
+      if (cur.pre && fd) ['quote', 'gone', 'miss', 'due', 'offer'].forEach(function (k) { var n = fd[k].length; fd[k] = fd[k].filter(function (x) { return x.pre !== cur.pre; }); if (fd[k].length < n) { fd.n[k]--; if (fv === k) paint(); } });
       drop(); fs = []; say(at ? T.sch : T.sent);
     });
   }
