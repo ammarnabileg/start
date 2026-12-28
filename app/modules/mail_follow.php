@@ -129,8 +129,10 @@ function mf_scan(int $uid, string $em): array
     $L = mf_leads(array_merge(array_column($Q, 'e'), array_column($V, 'e'), array_column($M, 'e'), array_column($D, 'e'))); foreach ([&$Q, &$V, &$M, &$D] as &$l) foreach ($l as &$x) { $x['lead'] = $L[mb_strtolower($x['e'])] ?? null; unset($x); } unset($l);
     usort($Q, function ($a, $b) { return [$b['lead'] ? 1 : 0, $a['d']] <=> [$a['lead'] ? 1 : 0, $b['d']]; }); usort($V, function ($a, $b) { return [$b['lead'] ? 1 : 0, $b['w']] <=> [$a['lead'] ? 1 : 0, $a['w']]; });
     usort($M, function ($a, $b) { return [$b['lead'] ? 1 : 0, $a['d']] <=> [$a['lead'] ? 1 : 0, $b['d']]; });
+    $au = []; // جمهور إعلاني: للبريد المشترك فقط، ومراسلة متبادلة فقط، بلا موردين
+    if ($uid < 0 && module_enabled('ads') && can('ads.spend') && can('crm.manage')) foreach ($in as $a => $l) if (!empty($out[$a]) && !ms_vendor((string)$a)) $au[] = (string)$a;
     $old = $ms ? (string)end($ms)['receivedDateTime'] : ''; $f = t('راجعنا %s رسالة من آخر سنة. لم نحفظ شيئًا منها.', number_format(count($ms))); if ($cut) $f = t('راجعنا أحدث %s رسالة فقط، حتى %s. لم نحفظ شيئًا منها.', number_format(count($ms)), fmt_date($old, 'd/m/Y'));
-    return ['quote' => array_slice($Q, 0, 100), 'gone' => array_slice($V, 0, 100), 'miss' => array_slice($M, 0, 100), 'due' => array_slice($D, 0, 100), 'offer' => array_slice($O, 0, 100), 'n' => ['offer' => count($O)] + ['quote' => count($Q), 'gone' => count($V), 'miss' => count($M), 'due' => count($D)], 'foot' => $f . ($skd ? ' ' . t('رسائل تجديد لم نقرأ نصها كاملًا: %s', (string)$skd) : '')];
+    return ['aud' => array_slice($au, 0, 5000), 'quote' => array_slice($Q, 0, 100), 'gone' => array_slice($V, 0, 100), 'miss' => array_slice($M, 0, 100), 'due' => array_slice($D, 0, 100), 'offer' => array_slice($O, 0, 100), 'n' => ['offer' => count($O)] + ['quote' => count($Q), 'gone' => count($V), 'miss' => count($M), 'due' => count($D)], 'foot' => $f . ($skd ? ' ' . t('رسائل تجديد لم نقرأ نصها كاملًا: %s', (string)$skd) : '')];
 }
 
 /** أيام التوريد من نصه: «2-3 weeks» = 21. الحد الأعلى، لأن المقارنة على أسوأ موعد. null إن لم يُفهم */
