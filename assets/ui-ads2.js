@@ -80,6 +80,7 @@
       + (C.canSpend ? '<button type="button" data-b="pause" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5">' + esc(S.pause) + '</button>' : '')
       + (C.canSpend ? '<button type="button" data-b="act" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5">' + esc(S.activate) + '</button>' : '')
       + '<button type="button" data-b="cmp" class="rounded-lg bg-white text-brand-700 font-semibold px-3 py-1.5">' + esc(S.compare) + '</button>'
+      + '<button type="button" data-b="rep" class="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5">' + esc(S.report) + '</button>'
       + '<button type="button" data-b="clr" class="rounded-lg px-2 py-1.5 hover:bg-white/15">' + esc(S.clear) + '</button>';
   }
   document.addEventListener('change', function (e) {
@@ -89,6 +90,7 @@
   bulk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-b]'); if (!b) return; var s = sel(), ids = s.map(function (d) { return d.id + '|' + d.pf; });
     if (s.length > 50 && b.dataset.b !== 'clr') { if (window.fxToast) fxToast(S.selMax, 'info'); return; }
+    if (b.dataset.b === 'rep') { location.href = C.repUrl + '&ids=' + encodeURIComponent(ids.join(',')); return; }
     if (b.dataset.b === 'clr') { endSel(); $$('.ads-sel').forEach(function (c) { c.checked = false; }); drawBulk(); }
     else if (b.dataset.b === 'pause') { var hr = here(), off = s.filter(function (x) { return hr.indexOf(x) < 0; }), li = function (x) { return '<li dir="auto">• ' + esc(x.name) + '</li>'; }, ul = '<ul class="text-sm text-ink-700 space-y-1">';
       var pd = dialog(fmt(S.pauseQ, s.length), '<div class="max-h-[50vh] overflow-y-auto">' + (hr.length ? ul + hr.map(li).join('') + '</ul>' : '') + (off.length ? '<p class="text-sm font-semibold text-amber-800 mt-3 mb-1">' + esc(S.pauseOff) + '</p>' + ul + off.map(li).join('') + '</ul>' : '') + '</div><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="btn-primary go">' + esc(S.pause) + '</button></div>');
