@@ -38,7 +38,7 @@
     get({ ajax: 'open', id: id }).then(function (m) {
       if (s !== oseq || !D.open) return; H.textContent = m.s || T.nosub; H.dir = 'auto';
       var ext = /\bsrcset\s*=|(<img\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\/)|url\(\s*["']?(https?:)?\/\//i.test(m.b);
-      I.innerHTML = '<div class="mi-meta"><p><b dir="auto">' + e(m.f.n) + '</b> <bdi dir="ltr">' + e(m.f.e) + '</bdi></p><p><time>' + e(m.d) + '</time></p>' + ppl(T.to, m.to) + ppl(T.cc, m.cc) + '</div>' +
+      I.innerHTML = '<div class="mi-meta"><p><b dir="auto">' + e(m.f.n) + '</b> <bdi dir="ltr">' + e(m.f.e) + '</bdi></p><p><time><bdi dir="ltr">' + e(m.d) + '</bdi></time></p>' + ppl(T.to, m.to) + ppl(T.cc, m.cc) + '</div>' +
         (m.at.length ? '<div class="mi-at"><b>' + e(T.att) + '</b>' + m.at.map(function (a) { return '<span><bdi>' + e(a.n) + '</bdi> · ' + a.k + ' ' + e(T.kb) + '</span>'; }).join('') + '</div>' : '') +
         (ext ? '<div class="mi-img"><span>' + e(T.img) + '</span><button type="button" class="btn-ghost">' + e(T.show) + '</button></div>' : '') +
         '<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="' + e(T.body) + '"></iframe>' + (m.w ? '<p class="mi-w"><a class="btn-ghost" target="_blank" rel="noopener noreferrer" href="' + e(m.w) + '">' + e(T.outlook) + '</a></p>' : '');
@@ -69,13 +69,14 @@
       f.onsubmit = function (ev) { ev.preventDefault(); ev.stopPropagation(); if (g.disabled) return; g.disabled = true; x.hidden = true; var d = { action: 'lead_add' }; Object.keys(T.f).forEach(function (k) { d[k] = f.elements[k].value; });
         post(d).then(function (j) { g.disabled = false; if (!j.ok) { x.textContent = j.error || T.err; x.hidden = false; return; } lead(j.lead); say(j.merged ? T.lm : T.lok); }); };
     }
-    function notes(l) {
-      B.innerHTML = '<h3>' + e(T.nt) + '</h3><p class="mi-mu">' + e(T.nd) + '</p>' + (l.length ? '<ul>' + l.map(function (n) { return '<li><span dir="auto">' + e(n.b) + '</span><small><bdi>' + e(n.n) + '</bdi> · ' + e(n.d) + (n.del ? ' <button type="button" data-nx="' + n.id + '" aria-label="' + e(T.nx) + '">' + e(T.nx) + '</button>' : '') + '</small></li>'; }).join('') + '</ul>' : '') +
+    function notes(l, keep) {
+      B.innerHTML = '<h3>' + e(T.nt) + '</h3><p class="mi-mu">' + e(T.nd) + '</p>' + (l.length ? '<ul>' + l.map(function (n) { return '<li><span dir="auto">' + e(n.b) + '</span><small><bdi>' + e(n.n) + '</bdi> · <bdi dir="ltr">' + e(n.d) + '</bdi>' + (n.del ? ' <button type="button" data-nx="' + n.id + '" aria-label="' + e(T.nx) + '">' + e(T.nx) + '</button>' : '') + '</small></li>'; }).join('') + '</ul>' : '') +
         '<form data-no-ajax><textarea class="input" name="body" rows="2" maxlength="2000" dir="auto" required aria-label="' + e(T.np) + '" placeholder="' + e(T.np) + '"></textarea><p class="mi-er" role="alert" hidden></p><button class="btn-ghost">' + e(T.na) + '</button></form>';
       var f = B.querySelector('form'), g = f.querySelector('button'), x = f.querySelector('.mi-er');
-      function done(j) { if (!j.ok) { x.textContent = j.error || T.err; x.hidden = false; return; } notes(j.notes); mark(j.notes.length); }
-      f.onsubmit = function (ev) { ev.preventDefault(); ev.stopPropagation(); if (g.disabled) return; g.disabled = true; x.hidden = true; post({ action: 'note_add', ck: m.ck, body: f.elements.body.value }).then(function (j) { g.disabled = false; done(j); }); };
-      B.querySelectorAll('[data-nx]').forEach(function (b) { b.onclick = function () { (window.fxAsk ? fxAsk(T.nq, { danger: true }) : Promise.resolve(confirm(T.nq))).then(function (ok) { if (ok) post({ action: 'note_del', ck: m.ck, id: b.dataset.nx }).then(done); }); }; });
+      if (keep) f.elements.body.value = keep;
+      function done(j, sent) { if (!j.ok) { x.textContent = j.error || T.err; x.hidden = false; return; } notes(j.notes, sent ? '' : f.elements.body.value); mark(j.notes.length); }
+      f.onsubmit = function (ev) { ev.preventDefault(); ev.stopPropagation(); if (g.disabled) return; g.disabled = true; x.hidden = true; post({ action: 'note_add', ck: m.ck, body: f.elements.body.value }).then(function (j) { g.disabled = false; done(j, true); }); };
+      B.querySelectorAll('[data-nx]').forEach(function (b) { b.onclick = function () { (window.fxAsk ? fxAsk(T.nq, { danger: true }) : Promise.resolve(confirm(T.nq))).then(function (ok) { if (ok) post({ action: 'note_del', ck: m.ck, id: b.dataset.nx }).then(function (j) { done(j); }); }); }; });
     }
     function mark(n) { L.querySelectorAll('.mi-row').forEach(function (r) { if (r.dataset.ck !== m.ck) return; var b = r.querySelector('[data-nc]'); if (b) b.remove(); if (n) r.insertAdjacentHTML('beforeend', '<span class="mi-a" data-nc="' + m.ck + '">' + e(T.nn.replace('%s', n)) + '</span>'); }); }
     lead(m.lead); if (m.ck) notes(m.notes); else B.remove(); if (!c.children.length) { c.remove(); two.classList.remove('mi-two'); }
@@ -107,4 +108,6 @@
   var bx = W.querySelector('.mi-box'); if (bx) bx.onchange = function () { box = bx.value; var u = new URL(location.href); u.searchParams.set('box', box); location.href = u; };
   document.querySelector('[data-mi-re]').onclick = function () { load(0); };
   load(0);
+  // رسالة جاهزة من صفحة أخرى: تأتي بعد # فلا تصل إلى سجلات الخادم، ولا تُرسل إلا بضغطة
+  if (location.hash.indexOf('#new=') === 0) { try { var pre = JSON.parse(decodeURIComponent(location.hash.slice(5))); compose({}); ['to', 'subject', 'body'].forEach(function (k) { if (typeof pre[k] === 'string') F.elements[k].value = pre[k].slice(0, 20000); }); } catch (x) {} history.replaceState(null, '', location.pathname + location.search); }
 })();

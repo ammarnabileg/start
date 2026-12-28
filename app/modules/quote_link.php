@@ -1,0 +1,200 @@
+<?php
+/** عرض السعر التفاعلي: نسخة من مستند الصفقة برابط سري، يختار العميل بنودها ويوافق، ويرى العضو متى فُتحت. النسخة لا تضم إلا ما يجوز أن يراه العميل */
+
+const QL_SECS = ['intro', 'items', 'steps', 'faq', 'sum'];
+const QL_NOW = 30; // ثانية: من آخر نبضة ليُعد العميل مشاهدًا الآن
+
+function ql_dp(string $cur): int { return preg_match('/^(KWD|BHD|OMR|JOD|TND|LYD|IQD|د\.?ك|د\.?ب|ر\.?ع)/iu', trim($cur)) ? 3 : 2; }
+function ql_money(float $v, string $cur): string { $d = ql_dp($cur); return trim(number_format($v, abs($v - round($v)) < 0.0005 ? 0 : $d) . ' ' . $cur); }
+function ql_dur(int $s): string { return $s >= 60 ? t('%s د %s ث', (string)intdiv($s, 60), (string)($s % 60)) : t('%s ث', (string)$s); }
+function ql_txt($v, int $m): string { return mb_substr(trim((string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', is_scalar($v) ? mb_scrub((string)$v, 'UTF-8') : '')), 0, $m); }
+
+/** الصفقة إن كان للعضو حق فتح مستندها */
+function ql_deal(int $id): ?array
+{
+    $st = db()->prepare('SELECT d.*, l.name lname, l.company lcompany, l.email lemail, l.phone lphone, l.owner_id lowner FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.id = ? AND d.workspace_id = ?');
+    $st->execute([$id, (int)ws('id')]); $d = $st->fetch();
+    return $d && (can('crm.manage') || is_ws_owner() || (can('crm.view') && (!(int)$d['lowner'] || (int)$d['lowner'] === crm_uid()))) ? $d : null;
+}
+
+/** بنود المستند المحفوظ وضريبته وعملته، كما تعرضها صفحة المستند */
+function ql_doc(array $d): array
+{
+    $w = (int)ws('id'); $S = json_decode((string)setting('crm_doc_' . (int)$d['id'], ''), true); $x = is_array($S) ? (array)($S['t']['q'] ?? []) : [];
+    if (is_array($S) && !empty($S['rows'])) { $rows = array_map(function ($r) { return [(string)$r[0], (float)$r[1], (float)$r[2]]; }, $S['rows']); $tax = (float)$S['tax']; $cur = (string)$S['cur']; }
+    else {
+        $it = array_values(array_filter(json_decode((string)setting('crm_deal_items_' . (int)$d['id'], ''), true) ?: [], 'is_array')) ?: [['t' => (string)$d['title'], 'q' => 1, 'p' => (float)$d['value']]];
+        $rows = array_map(function ($r) { return [(string)($r['t'] ?? ''), (float)($r['q'] ?? 1), (float)($r['p'] ?? 0)]; }, $it); $tax = min(100.0, max(0.0, (float)setting('crm_tax_' . $w, '0'))); $cur = (string)setting('crm_currency_' . $w, '');
+    }
+    $no = 'Q-' . fmt_date((string)$d['created_at'], 'Y') . '-' . str_pad((string)$d['id'], 4, '0', STR_PAD_LEFT); $mt = crm_mail_tpl();
+    return ['rows' => $rows, 'tax' => $tax, 'cur' => $cur, 'no' => (string)($x['no'] ?? '') ?: $no, 'about' => (string)($x['about'] ?? '') ?: (string)$d['title'], 'from' => (string)($x['from'] ?? $mt['footer'] ?? ''), 'valid' => (string)($x['valid'] ?? ''),
+        'col' => preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? (string)$mt['color'] : '#078A4C', 'logo' => preg_match('~^https://[^\s"\'<>]+$~i', (string)$mt['logo']) ? (string)$mt['logo'] : '', 'h' => sha1(json_encode([$rows, $tax, $cur]))];
+}
+
+/** آخر رابط غير ملغى للصفقة */
+function ql_get(int $deal): ?array
+{
+    $st = db()->prepare('SELECT q.*, UNIX_TIMESTAMP(q.expires_at) exp, UNIX_TIMESTAMP(q.last_seen_at) seen, UNIX_TIMESTAMP() now FROM quote_links q WHERE q.deal_id = ? AND q.workspace_id = ? AND q.revoked_at IS NULL ORDER BY q.id DESC LIMIT 1');
+    $st->execute([$deal, (int)ws('id')]); return $st->fetch() ?: null;
+}
+
+function ql_url(array $l): string { $t = decrypt_secret((string)$l['token_enc']); return $t === '' ? '' : clean_url(rtrim(base_url(), '/') . '/' . url('quote_view', ['t' => $t])); }
+
+/** الإجماليات من النسخة المحفوظة واختيار العميل. المتصفح يرسل الاختيار فقط ولا يرسل أسعارًا */
+function ql_calc(array $s, ?array $pick = null): array
+{
+    $dp = ql_dp((string)$s['cur']); $sub = 0.0; $on = []; $q = []; $pon = is_array($pick) ? array_map('intval', array_filter((array)($pick['on'] ?? []), 'is_numeric')) : null;
+    foreach ($s['items'] as $i => $x) {
+        $k = $x['m'] === 'req' || ($pon === null ? $x['m'] === 'on' : in_array($i, $pon, true)); $n = (float)$x['q'];
+        if (!empty($x['max']) && isset($pick['q'][$i]) && is_numeric($pick['q'][$i])) $n = round(min((float)$x['max'], max(min(1.0, (float)$x['q']), (float)$pick['q'][$i])), 3);
+        $q[$i] = $n; if ($k) { $on[] = $i; $sub = round($sub + round($n * (float)$x['p'], $dp), $dp); }
+    }
+    $tv = round($sub * (float)$s['tax'] / 100, $dp);
+    return ['on' => $on, 'q' => $q, 'sub' => $sub, 'tax' => $tv, 'total' => round($sub + $tv, $dp)];
+}
+
+/** ينشئ الرابط أو يحدّث نسخته. الرابط نفسه يبقى بعد التحديث، والعرض الموافَق عليه لا يتغير */
+function ql_save(array $d, array $p): array
+{
+    $doc = ql_doc($d); $l = ql_get((int)$d['id']); $me = current_user();
+    if ($l && $l['accepted_at']) throw new RuntimeException(t('وافق العميل على هذا العرض، فلا يمكن تعديله. أوقف الرابط ثم أنشئ عرضًا جديدًا.'));
+    if (!hash_equals($doc['h'], (string)($p['h'] ?? ''))) throw new RuntimeException(t('تغيّرت بنود المستند بعد فتح هذه الصفحة. حدّث الصفحة وراجعها.'));
+    if (count($doc['rows']) > 100) throw new RuntimeException(t('الرابط التفاعلي يعرض 100 بند كحد أقصى.'));
+    $ttl = ql_txt($p['title'] ?? '', 160); if ($ttl === '') throw new RuntimeException(t('اكتب عنوان العرض.'));
+    $it = []; $m = (array)($p['m'] ?? []); $ds = (array)($p['d'] ?? []); $mx = (array)($p['max'] ?? []);
+    foreach ($doc['rows'] as $i => $r) {
+        $n = ql_txt($r[0], 1000); if ($n === '') throw new RuntimeException(t('في المستند بند بلا وصف. اكتب وصفه أولًا.')); $mode = in_array($m[$i] ?? '', ['req', 'on', 'off'], true) ? $m[$i] : 'req'; $x = trim(ql_txt($mx[$i] ?? '', 12)); $max = 0.0;
+        if ($x !== '') { $v = crm_num($x); if ($v === false || (float)$v < $r[1] || (float)$v > 1000000) throw new RuntimeException(t('أقصى كمية للبند «%s» يجب ألا تقل عن كميته في العرض.', mb_substr($n, 0, 60))); $max = (float)$v; }
+        $it[] = ['t' => $n, 'd' => ql_txt($ds[$i] ?? '', 300), 'q' => $r[1], 'p' => $r[2], 'm' => $mode, 'max' => $max];
+    }
+    $pair = function (string $a, string $b, int $lim) use ($p) { $o = []; $B = (array)($p[$b] ?? []); foreach (array_values((array)($p[$a] ?? [])) as $i => $v) { $x = ql_txt($v, 160); $y = ql_txt(array_values($B)[$i] ?? '', 800); if ($x === '' && $y === '') continue; if ($x === '') throw new RuntimeException(t('اكتب عنوانًا لكل مرحلة ونصًا لكل سؤال.')); $o[] = [$x, $y]; } return array_slice($o, 0, $lim); };
+    $z = new DateTimeZone(site_timezone()); $e = DateTime::createFromFormat('!Y-m-d', ql_txt($p['until'] ?? '', 10), $z); $td = new DateTime('today', $z);
+    if (!$e || $e->format('Y-m-d') !== ($p['until'] ?? '') || $e < $td || $e > (clone $td)->modify('+1 year')) throw new RuntimeException(t('اختر تاريخ صلاحية من اليوم وحتى سنة.')); $e->setTime(23, 59, 59);
+    $s = ['title' => $ttl, 'intro' => ql_txt($p['intro'] ?? '', 1500), 'items' => $it, 'steps' => $pair('st', 'sd', 6), 'faq' => $pair('fq', 'fa', 8), 'tax' => $doc['tax'], 'cur' => $doc['cur'], 'no' => ql_txt($doc['no'], 60), 'from' => ql_txt($doc['from'], 1000),
+        'co' => (string)ws('name'), 'by' => (string)($me['name'] ?? ''), 'col' => $doc['col'], 'logo' => $doc['logo'], 'tz' => site_timezone(), 'lang' => ($p['lang'] ?? '') === 'en' ? 'en' : 'ar', 'date' => time()];
+    $js = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); $w = (int)ws('id');
+    if ($l) {
+        $u = db()->prepare('UPDATE quote_links SET data = ?, rev = rev + 1, pick = NULL, last_total = NULL, expires_at = FROM_UNIXTIME(?) WHERE id = ? AND workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL'); $u->execute([$js, $e->getTimestamp(), $l['id'], $w]);
+        if (!$u->rowCount()) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); ql_event((int)$l['id'], 'updated'); log_activity('crm.quote_update', $s['no']);
+    } else {
+        $k = db()->prepare('SELECT GET_LOCK(?, 5)'); $k->execute(['qlink_' . $w . '_' . (int)$d['id']]); $k->fetchColumn(); if (ql_get((int)$d['id'])) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); // ضغطتان معًا: رابط واحد
+        $tok = bin2hex(random_bytes(32));
+        db()->prepare('INSERT INTO quote_links (workspace_id, deal_id, token_hash, token_enc, data, expires_at, created_by) VALUES (?, ?, ?, ?, ?, FROM_UNIXTIME(?), ?)')->execute([$w, (int)$d['id'], hash('sha256', $tok), encrypt_secret($tok), $js, $e->getTimestamp(), (int)$me['id']]);
+        ql_event((int)db()->lastInsertId(), 'created'); log_activity('crm.quote_link', $s['no']); crm_act_add((int)$d['lead_id'], 'note', t('أُنشئ رابط عرض السعر: %s', $s['no']));
+    }
+    return ql_get((int)$d['id']);
+}
+
+function ql_revoke(array $d): void
+{
+    $st = db()->prepare('UPDATE quote_links SET revoked_at = NOW() WHERE deal_id = ? AND workspace_id = ? AND revoked_at IS NULL'); $st->execute([(int)$d['id'], (int)ws('id')]);
+    if ($st->rowCount()) log_activity('crm.quote_off', (string)$d['title']);
+}
+
+function ql_event(int $id, string $kind, string $a = ''): void
+{
+    $c = db()->prepare('SELECT COUNT(*) FROM quote_events WHERE link_id = ?'); $c->execute([$id]); if ((int)$c->fetchColumn() >= 500 && $kind !== 'accept') return;
+    db()->prepare('INSERT INTO quote_events (link_id, kind, body) VALUES (?, ?, ?)')->execute([$id, $kind, mb_substr($a, 0, 1000)]);
+}
+
+function ql_event_text(array $e): string
+{
+    $b = (string)$e['body'];
+    switch ($e['kind']) {
+        case 'created': return t('أنشأت الرابط'); case 'updated': return t('حدّثت العرض'); case 'first': return t('فُتح العرض أول مرة'); case 'open': return t('فُتح العرض مرة أخرى'); case 'device': return t('فُتح العرض من جهاز آخر');
+        case 'off': return t('أوقف العميل بند «%s»', $b); case 'on': return t('أضاف العميل بند «%s»', $b); case 'qty': [$x, $y] = array_pad(explode("\n", $b), 2, ''); return t('غيّر العميل كمية «%s» إلى %s', $x, $y);
+        case 'ask': return t('سؤال من العميل: %s', $b); case 'accept': return t('وافق على العرض: %s', $b);
+    }
+    return '';
+}
+
+/* ---------- جهة العميل ---------- */
+
+function ql_public(string $tok): ?array
+{
+    if (!preg_match('/^[a-f0-9]{64}$/', $tok)) return null;
+    $st = db()->prepare('SELECT q.*, UNIX_TIMESTAMP(q.expires_at) exp, d.lead_id, l.owner_id lowner, l.name lname FROM quote_links q JOIN crm_deals d ON d.id = q.deal_id AND d.workspace_id = q.workspace_id JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE q.token_hash = ? AND q.revoked_at IS NULL');
+    $st->execute([hash('sha256', $tok)]); return $st->fetch() ?: null;
+}
+
+/** عضو الشركة الذي يعاين رابطه: لا تُسجَّل زيارته ولا يستطيع الموافقة */
+function ql_member(int $wid): bool
+{
+    if (!empty($_SESSION['impersonator'])) return true; $u = (int)(current_user()['id'] ?? 0); if (!$u) return false;
+    $st = db()->prepare('SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ?'); $st->execute([$wid, $u]); return (bool)$st->fetchColumn();
+}
+
+/** إشعار لمنشئ الرابط إن بقي عضوًا، وإلا لمسؤول العميل، وإلا للمديرين */
+function ql_tell(array $l, string $kind, array $body): void
+{
+    ai_as_workspace((int)$l['workspace_id'], function () use ($l, $kind, $body) {
+        $to = null; $st = db()->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'");
+        foreach ([(int)$l['created_by'], (int)$l['lowner']] as $u) { if (!$u) continue; $st->execute([(int)$l['workspace_id'], $u]); if ($st->fetchColumn()) { $to = $u; break; } }
+        crm_notify($to, (int)$l['lead_id'], $kind, $body);
+    });
+}
+
+function ql_note(array $l, string $body): void { db()->prepare("INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, NULL, 'note', ?)")->execute([(int)$l['workspace_id'], (int)$l['lead_id'], mb_substr($body, 0, 2000)]); }
+
+/** نبضة القراءة كل بضع ثوان: الوقت لكل قسم، والاختيار الحالي. الوقت محدود بما مر فعلًا منذ آخر نبضة للجهاز */
+function ql_beat(array $l, array $p): void
+{
+    $v = ql_txt($p['v'] ?? '', 40); if (!preg_match('/^[a-f0-9]{16,40}$/', $v)) return; $h = substr(hash('sha256', $l['id'] . '|' . $v), 0, 12); $D = db(); $D->beginTransaction(); $tell = false;
+    try {
+        $st = $D->prepare('SELECT *, UNIX_TIMESTAMP() now FROM quote_links WHERE id = ? AND revoked_at IS NULL FOR UPDATE'); $st->execute([(int)$l['id']]); $r = $st->fetch(); if (!$r) { $D->rollBack(); return; }
+        $now = (int)$r['now']; $dv = (array)json_decode((string)$r['devices'], true); $sec = (array)json_decode((string)$r['secs'], true); $last = (int)($dv[$h] ?? 0); $opens = (int)$r['opens'];
+        if (!$last || $now - $last > 600) { if ($last || count($dv) < 50) { $k = !$opens ? 'first' : ($last ? 'open' : 'device'); $opens++; ql_event((int)$r['id'], $k); $tell = $k === 'first'; } $gap = 15; } else $gap = min(20, $now - $last + 2);
+        if ($last || count($dv) < 50) $dv[$h] = $now;
+        $in = json_decode(ql_txt($p['s'] ?? '', 400), true); foreach (is_array($in) ? $in : [] as $k => $n) if (in_array($k, QL_SECS, true) && is_numeric($n) && $n > 0 && $gap > 0) { $n = (int)min($gap, round((float)$n)); $gap -= $n; $sec[$k] = (int)($sec[$k] ?? 0) + $n; }
+        $pick = $r['pick']; $tot = $r['last_total']; $new = json_decode(ql_txt($p['pick'] ?? '', 6000), true);
+        if (is_array($new) && !$r['accepted_at'] && (int)($p['rev'] ?? 0) === (int)$r['rev']) {
+            $s = json_decode((string)$r['data'], true); $a = ql_calc($s, json_decode((string)$pick, true) ?: null); $b = ql_calc($s, $new); $tot = $b['total']; $pick = json_encode(['on' => $b['on'], 'q' => (object)$b['q']]);
+            foreach ($s['items'] as $i => $x) { $n = mb_substr($x['t'], 0, 80); $o1 = in_array($i, $a['on'], true); $o2 = in_array($i, $b['on'], true); if ($o1 !== $o2) ql_event((int)$r['id'], $o2 ? 'on' : 'off', $n); elseif ($o2 && $a['q'][$i] != $b['q'][$i]) ql_event((int)$r['id'], 'qty', $n . "\n" . rtrim(rtrim(number_format($b['q'][$i], 3, '.', ''), '0'), '.')); }
+        }
+        $D->prepare('UPDATE quote_links SET opens = ?, devices = ?, secs = ?, pick = ?, last_total = ?, last_sec = ?, last_seen_at = ' . (!empty($p['bye']) ? 'NOW() - INTERVAL ' . QL_NOW . ' SECOND' : 'NOW()') . ' WHERE id = ?')
+            ->execute([$opens, json_encode($dv), json_encode($sec), $pick, $tot, in_array($p['at'] ?? '', QL_SECS, true) ? $p['at'] : null, (int)$r['id']]);
+        $D->commit();
+    } catch (Throwable $e) { if ($D->inTransaction()) $D->rollBack(); throw $e; }
+    if ($tell) ql_tell($l, 'quote', ['فتح العميل %s عرض السعر الآن.', (string)$l['lname']]);
+}
+
+function ql_accept(array $l, array $p): array
+{
+    $n = trim((string)preg_replace('/\s+/u', ' ', ql_txt($p['name'] ?? '', 120))); if (mb_strlen($n) < 3) throw new RuntimeException(t('اكتب اسمك الكامل.'));
+    $pk = json_decode(ql_txt($p['pick'] ?? '', 6000), true); if (!is_array($pk)) throw new RuntimeException(t('طلب غير صحيح.'));
+    $s = json_decode((string)$l['data'], true); $c = ql_calc($s, $pk);
+    if (!is_numeric($p['total'] ?? null) || abs((float)$p['total'] - $c['total']) > 0.0001) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.')); // ما وافق عليه هو ما رآه
+    if (!$c['on']) throw new RuntimeException(t('اختر بندًا واحدًا على الأقل.'));
+    $u = db()->prepare('UPDATE quote_links SET accepted_at = NOW(), accepted_name = ?, last_total = ?, pick = ? WHERE id = ? AND rev = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW()');
+    $u->execute([$n, $c['total'], json_encode(['on' => $c['on'], 'q' => (object)$c['q']]), (int)$l['id'], (int)($p['rev'] ?? 0)]);
+    if (!$u->rowCount()) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.'));
+    $m = ql_money($c['total'], (string)$s['cur']); ql_event((int)$l['id'], 'accept', $n . ' · ' . $m); ql_note($l, t('وافق %s على عرض السعر %s. الإجمالي: %s', $n, (string)$s['no'], $m)); ql_tell($l, 'quote', ['وافق %s على عرض السعر. الإجمالي: %s', $n, $m]); return $c;
+}
+
+function ql_ask(array $l, array $p): void
+{
+    $q = ql_txt($p['q'] ?? '', 1000); if (mb_strlen($q) < 3) throw new RuntimeException(t('اكتب سؤالك أولًا.'));
+    $c = db()->prepare("SELECT COUNT(*) FROM quote_events WHERE link_id = ? AND kind = 'ask' AND created_at > NOW() - INTERVAL 1 HOUR"); $c->execute([(int)$l['id']]); if ((int)$c->fetchColumn() >= 10) throw new RuntimeException(t('وصلت أسئلتك. انتظر الرد قبل إرسال المزيد.'));
+    ql_event((int)$l['id'], 'ask', $q); ql_note($l, t('سؤال عن عرض السعر: %s', $q)); ql_tell($l, 'quote', ['سؤال من %s عن عرض السعر: %s', (string)$l['lname'], $q]);
+}
+
+/* ---------- متابعة العضو ---------- */
+
+function ql_track_html(array $l, array $d): string
+{
+    $s = json_decode((string)$l['data'], true); $sec = array_map('intval', (array)json_decode((string)$l['secs'], true)); $N = ['intro' => t('المقدمة'), 'items' => t('البنود والأسعار'), 'steps' => t('مراحل التنفيذ'), 'faq' => t('الأسئلة'), 'sum' => t('الإجمالي والموافقة')];
+    $live = $l['seen'] && (int)$l['now'] - (int)$l['seen'] < QL_NOW; $max = max(1, ...array_values($sec ?: [1])); $wa = crm_wa_digits((string)$d['lphone']); $ph = strlen($wa) > 7 ? $wa : '';
+    $ev = db()->prepare('SELECT * FROM quote_events WHERE link_id = ? ORDER BY id DESC LIMIT 60'); $ev->execute([(int)$l['id']]); $E = $ev->fetchAll();
+    $of = []; foreach ($E as $x) if ($x['kind'] === 'off') $of[$x['body']] = ($of[$x['body']] ?? 0) + 1; arsort($of); $pk = json_decode((string)$l['pick'], true); $tip = '';
+    if (!$l['accepted_at'] && $of && reset($of) > 1) { $k = (string)key($of); foreach ($s['items'] as $i => $x) if (mb_substr($x['t'], 0, 80) === $k && is_array($pk) && !in_array($i, (array)$pk['on'], true)) $tip = $k; }
+    ob_start(); ?>
+    <?php if ($l['accepted_at']): ?><div class="ql-st ok"><?= ui_icon('check', 'w-5 h-5') ?><div><b><?= t('وافق %s على العرض', '<bdi>' . e((string)$l['accepted_name']) . '</bdi>') ?></b><span><bdi dir="ltr"><?= e(fmt_date((string)$l['accepted_at'], 'd/m/Y h:i A')) ?></bdi></span></div></div>
+    <?php elseif ($live): ?><div class="ql-st on"><i></i><div><b><?= e(t('العميل يشاهد العرض الآن')) ?></b><?php if (isset($N[$l['last_sec']])): ?><span><?= e(t('وصل إلى قسم: %s', $N[$l['last_sec']])) ?></span><?php endif; ?></div><?php if ($ph): ?><a target="_blank" rel="noopener noreferrer" href="https://wa.me/<?= e($ph) ?>"><?= e(t('راسله على واتساب')) ?></a><?php endif; ?></div>
+    <?php elseif (!$l['opens']): ?><div class="ql-st"><?= ui_icon('clock', 'w-5 h-5') ?><div><b><?= e(t('لم يفتح العميل العرض بعد')) ?></b><span><?= e(t('سيصلك إشعار عند أول فتح.')) ?></span></div></div><?php endif; ?>
+    <?php if ((int)$l['exp'] < (int)$l['now'] && !$l['accepted_at']): ?><div class="ql-st bad"><?= ui_icon('alert', 'w-5 h-5') ?><div><b><?= e(t('انتهت صلاحية العرض')) ?></b><span><?= e(t('اختر تاريخًا جديدًا واحفظ ليعمل الرابط نفسه.')) ?></span></div></div><?php endif; ?>
+    <dl class="ql-k card"><div><dt><?= e(t('مرات الفتح')) ?></dt><dd><?= (int)$l['opens'] ?></dd></div><div><dt><?= e(t('وقت القراءة')) ?></dt><dd><?= e(ql_dur(array_sum($sec))) ?></dd></div><div><dt><?= e(t('الأجهزة')) ?></dt><dd><?= count((array)json_decode((string)$l['devices'], true)) ?></dd></div><div><dt><?= e($l['accepted_at'] ? t('الإجمالي الموافَق عليه') : t('آخر إجمالي اختاره')) ?></dt><dd><bdi><?= e($l['last_total'] === null ? '-' : ql_money((float)$l['last_total'], (string)$s['cur'])) ?></bdi></dd></div></dl>
+    <?php if ($tip !== ''): ?><p class="ql-tip"><?= e(t('أوقف العميل بند «%s» أكثر من مرة. قد يناسبه سعر أقل أو بديل أصغر.', $tip)) ?></p><?php endif; ?>
+    <div class="ql-2"><section class="card"><h2><?= e(t('وقت القراءة في كل قسم')) ?></h2><?php if (!array_sum($sec)): ?><p class="mi-mu"><?= e(t('يظهر هنا بعد أن يفتح العميل العرض.')) ?></p><?php endif; ?><?php foreach ($N as $k => $n) if (!empty($sec[$k])): ?><div class="ql-b"><span><?= e($n) ?></span><i style="--w:<?= round($sec[$k] / $max * 100) ?>%"></i><b><?= e(ql_dur($sec[$k])) ?></b></div><?php endif; ?></section>
+    <section class="card"><h2><?= e(t('ما حدث')) ?></h2><ul class="ql-l"><?php foreach ($E as $x): ?><li><span dir="auto"><?= e(ql_event_text($x)) ?></span><time><bdi dir="ltr"><?= e(fmt_date((string)$x['created_at'], 'd/m/Y h:i A')) ?></bdi></time></li><?php endforeach; ?></ul></section></div>
+    <?php return (string)ob_get_clean();
+}

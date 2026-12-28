@@ -3,6 +3,9 @@
 
 const MS_FREE = '/^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|gmx|mail|yandex|zoho)\./i';
 
+/** كلمات المسميات الوظيفية: السطر التالي للاسم قد يكون شكرًا أو عنوانًا */
+const MS_ROLE = '/\b(manager|director|engineer|officer|head|lead|leader|president|vp|ceo|cfo|cto|coo|cmo|chief|founder|owner|partner|consultant|specialist|coordinator|executive|representative|supervisor|analyst|developer|designer|accountant|assistant|associate|administrator|architect|buyer|agent|advisor|adviser|technician|secretary|sales|procurement|purchasing|marketing|recruiter|lawyer|counsel|doctor|professor)\b|مدير|رئيس|مهندس|مسؤول|مسئول|مشرف|أخصائي|اخصائي|منسق|محاسب|مستشار|مندوب|ممثل|مؤسس|شريك|مالك|موظف|محلل|مطور|مصمم|سكرتير|مساعد|فني|محامي|دكتور|نائب/iu';
+
 /** مفتاح المحادثة: ملاحظات البريد المشترك لأعضاء الشركة، وملاحظات البريد الشخصي لصاحبه وحده */
 function ms_key(string $em, string $conv): string { return $conv === '' ? '' : sha1(mb_strtolower($em) . '|' . $conv); }
 
@@ -33,9 +36,9 @@ function ms_note_add(int $wid, int $boxId, string $key, string $body): void
 
 function ms_note_del(int $wid, int $boxId, int $id): void
 {
-    $mgr = is_ws_owner() || can('team.manage'); $a = [$id, $wid, $boxId]; if (!$mgr) $a[] = (int)current_user()['id'];
+    $mgr = is_ws_owner() || can('team.manage'); $me = (int)current_user()['id']; $q = db()->prepare('SELECT user_id FROM mail_notes WHERE id = ? AND workspace_id = ? AND box_id = ?'); $q->execute([$id, $wid, $boxId]); $by = (int)$q->fetchColumn(); $a = [$id, $wid, $boxId]; if (!$mgr) $a[] = (int)current_user()['id'];
     $st = db()->prepare('DELETE FROM mail_notes WHERE id = ? AND workspace_id = ? AND box_id = ?' . ($mgr ? '' : ' AND user_id = ?')); $st->execute($a);
-    if (!$st->rowCount()) throw new RuntimeException(t('لم نجد هذه الملاحظة. ربما حُذفت.'));
+    if (!$st->rowCount()) throw new RuntimeException(t('لم نجد هذه الملاحظة. ربما حُذفت.')); if ($by !== $me) log_activity('mail.note_del', '#' . $id); // حذف ملاحظة زميل يُسجَّل، بلا نصها
 }
 
 /** بيانات المرسل من توقيعه: قواعد ثابتة بلا ذكاء اصطناعي، والمستخدم يراجعها قبل الحفظ */
@@ -48,16 +51,19 @@ function ms_sig(string $name, string $em, string $text): array
         if ($o['company'] === '' && mb_strlen($x) <= 80 && !preg_match('/[@:]|https?/', $x) && preg_match('/\b(LLC|Ltd|Inc|Co|Corp|Company|Group|Est|GmbH)\b\.?|^(شركة|مؤسسة|مجموعة) /iu', $x)) $o['company'] = $x;
     }
     $fn = mb_strtolower((string)(preg_split('/\s+/u', $o['name'])[0] ?? ''));
-    if (mb_strlen($fn) > 1) for ($i = count($l) - 2; $i >= 0; $i--) if (mb_strlen($l[$i]) <= 60 && mb_strpos(mb_strtolower($l[$i]), $fn) === 0) { $x = $l[$i + 1]; if (mb_strlen($x) <= 70 && $x !== $o['company'] && !preg_match('/[@\d]|https?|www\./i', $x) && !preg_match('/[.!؟?،,]$/u', $x)) $o['title'] = $x; break; }
+    if (mb_strlen($fn) > 1) for ($i = count($l) - 2; $i >= 0; $i--) if (mb_strlen($l[$i]) <= 60 && mb_strpos(mb_strtolower($l[$i]), $fn) === 0) { $x = $l[$i + 1]; if (mb_strlen($x) <= 70 && $x !== $o['company'] && preg_match(MS_ROLE, $x) && !preg_match('/[@\d]|https?|www\./i', $x) && !preg_match('/[.!؟?،,]$/u', $x)) $o['title'] = $x; break; }
     $d = (string)substr((string)strrchr($em, '@'), 1);
     if ($o['company'] === '' && $d !== '' && !preg_match(MS_FREE, $d)) { $p = explode('.', $d); $n = count($p); $c = $n > 2 && preg_match('/^(com|co|net|org|gov|edu)$/', $p[$n - 2]) ? $p[$n - 3] : $p[max(0, $n - 2)]; $o['company'] = mb_convert_case($c, MB_CASE_TITLE); }
     return $o;
 }
 
+/** قسم العملاء مفعّل للشركة ومتاح للعضو */
+function ms_crm(): bool { return module_enabled('crm') && can('crm.view'); }
+
 /** ملف العميل صاحب الرسالة. عميل زميل يظهر أنه مسجّل دون بياناته */
 function ms_lead(string $em): ?array
 {
-    if (!can('crm.view') || !filter_var($em, FILTER_VALIDATE_EMAIL) || !($l = crm_dup_lead(0, '', $em))) return null;
+    if (!ms_crm() || !filter_var($em, FILTER_VALIDATE_EMAIL) || !($l = crm_dup_lead(0, '', $em))) return null;
     if (!crm_can_edit($l)) return ['locked' => true];
     $wid = (int)ws('id'); $id = (int)$l['id'];
     $d = db()->prepare("SELECT title, value, status FROM crm_deals WHERE workspace_id = ? AND lead_id = ? ORDER BY status = 'open' DESC, id DESC LIMIT 4"); $d->execute([$wid, $id]);
@@ -71,10 +77,12 @@ function ms_lead(string $em): ?array
 
 function ms_lead_add(array $p): array
 {
-    if (!can('crm.view')) throw new RuntimeException(t('لا تملك صلاحية إضافة عملاء.'));
+    if (!ms_crm()) throw new RuntimeException(t('لا تملك صلاحية إضافة عملاء.'));
     $v = function (string $k) use ($p) { return trim((string)preg_replace('/\s+/u', ' ', is_scalar($p[$k] ?? '') ? (string)($p[$k] ?? '') : '')); };
     if ($v('name') === '') throw new RuntimeException(t('اكتب اسم العميل.')); if (!filter_var($v('email'), FILTER_VALIDATE_EMAIL)) throw new RuntimeException(t('هذا العنوان غير صحيح: %s', mb_substr($v('email'), 0, 80)));
     if ($v('phone') !== '' && crm_norm_phone($v('phone')) === '') throw new RuntimeException(t('رقم الهاتف غير صحيح. اكتبه مع رمز الدولة، أو اتركه فارغًا.'));
+    if (($ph = crm_norm_phone($v('phone'))) !== '' && !crm_dup_lead(0, '', $v('email')) && ($o = crm_dup_lead(0, $ph, ''))) throw new RuntimeException(crm_can_edit($o) // الهاتف وحده لا يكفي للدمج: قد يكون رقم الشركة
+        ? t('هذا الرقم مسجّل للعميل «%s». امسح الرقم لإضافة المرسل عميلًا جديدًا، أو افتح ملف «%s» وأضف إليه هذا البريد.', (string)$o['name'], (string)$o['name']) : t('هذا الرقم مسجّل لعميل لدى زميل آخر. امسح الرقم لإضافة المرسل عميلًا جديدًا.'));
     $l = crm_lead_upsert(['name' => $v('name'), 'company' => $v('company'), 'title' => $v('title'), 'email' => $v('email'), 'phone' => $v('phone'), 'owner_id' => crm_uid() ?: null, 'respect_owner' => 1]);
     if (!empty($l['locked'])) throw new RuntimeException(t('هذه البيانات مسجّلة بالفعل لعميل لدى زميل آخر.'));
     if (empty($l['merged'])) crm_act_add((int)$l['id'], 'note', t('أُضيف من رسالة بريد')); return $l;
