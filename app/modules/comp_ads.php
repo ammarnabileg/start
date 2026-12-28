@@ -170,6 +170,32 @@ function ca_tick(int $max = 3): int
     return $n;
 }
 
+/** يوميًا ومجانًا: يقرأ مكتبتي Meta وLinkedIn الرسميتين لمن مضى على قراءته يوم، ويسجّل الإعلان الجديد. لا يمس إعلانات القراءة القديمة ولا يعدّ غيابها توقفًا */
+function ca_lib_tick(int $max = 2): int
+{
+    if ((defined('DEMO_MODE') && DEMO_MODE) || !function_exists('adlib_competitor')) return 0;
+    $n = 0; $ev = db()->prepare("INSERT INTO competitor_events (workspace_id, competitor_id, kind, title, detail) VALUES (?, ?, 'ad_new', ?, ?)");
+    foreach (comp_list() as $c) {
+        if ($n >= $max) break;
+        if (!empty($c['is_self'])) continue;
+        $key = 'ca_libr_' . (int)$c['id']; $try = 'ca_libt_' . (int)$c['id']; $old = json_decode((string)setting($key, ''), true) ?: [];
+        if (max((int)($old['at'] ?? 0), (int)setting($try, '0')) > time() - 20 * 3600) continue;
+        $n++; save_setting($try, (string)time()); // محاولة واحدة في اليوم حتى لو لم ترد المكتبة
+        try { $r = adlib_competitor($c); } catch (Throwable $e) { error_log('adlib tick: ' . $e->getMessage()); continue; }
+        if (!$old || ($old['sig'] ?? '') !== ($r['sig'] ?? '')) continue; // أول قراءة ليست إعلانات جديدة
+        foreach (['meta', 'linkedin'] as $k) {
+            if (($old[$k]['err'] ?? '') !== '' || ($r[$k]['err'] ?? '') !== '') continue;
+            $was = array_flip(array_filter(array_column((array)($old[$k]['rows'] ?? []), 'url'), 'strlen')); $i = 0;
+            foreach ((array)($r[$k]['rows'] ?? []) as $a) {
+                // نتيجة المكتبة صفحة واحدة: إعلان قديم قد يظهر لأول مرة، فالجديد ما بدأ خلال أسبوع
+                if ($a['url'] === '' || isset($was[$a['url']]) || $a['from'] === '' || strtotime($a['from']) < strtotime('-7 days') || $i >= 5) continue;
+                $i++; $ev->execute([(int)$c['workspace_id'], (int)$c['id'], mb_substr($a['head'] ?: ($a['body'] ?: $a['who']), 0, 80), mb_substr($a['body'] !== '' ? $a['body'] : $a['url'], 0, 500)]);
+            }
+        }
+    }
+    return $n;
+}
+
 /** أرقام تبويب الإعلانات */
 function ca_report(array $c): array
 {
