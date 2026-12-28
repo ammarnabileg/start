@@ -45,17 +45,75 @@ function mi_who(array $x): array
     return ['n' => (string)($a['name'] ?? '') ?: $e, 'e' => $e];
 }
 
-function mi_list(int $uid, string $em, string $r, int $skip): array
+const MI_FOLDERS = ['inbox', 'sentitems', 'drafts', 'archive', 'junkemail', 'deleteditems'];
+const MI_IDRX = '~^[A-Za-z0-9_\-=+/]{10,800}$~';
+
+/** يوم من حقل التاريخ إلى بداية اليوم أو نهايته بتوقيت الشركة */
+function mi_bound(string $v, bool $end): string
 {
-    [$a, $b] = mi_range($r);
-    $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/mailFolders/inbox/messages?$count=true&$top=' . MI_PAGE . '&$skip=' . $skip . '&$orderby=receivedDateTime%20desc&$select=id,subject,from,receivedDateTime,bodyPreview,isRead,hasAttachments,conversationId&$filter=' . rawurlencode("receivedDateTime ge $a and receivedDateTime lt $b"));
-    $o = [];
-    foreach ((array)($j['value'] ?? []) as $x) {
-        $d = (string)($x['receivedDateTime'] ?? '');
-        $o[] = ['id' => (string)$x['id'], 'ck' => ms_key($em, (string)($x['conversationId'] ?? '')), 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments'])];
+    if ($v === '') return ''; $d = DateTime::createFromFormat('!Y-m-d', $v, new DateTimeZone(site_timezone())); if (!$d || $d->format('Y-m-d') !== $v) throw new RuntimeException(t('اختر تاريخًا صحيحًا.'));
+    if ($end) $d->modify('+1 day'); return $d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+}
+
+/** قائمة مجلد أو نتيجة بحث. $f: r الفترة، fo المجلد، q البحث، from وto التاريخ، u غير المقروء، a بمرفقات */
+function mi_list(int $uid, string $em, array $f, string $skip): array
+{
+    $g = function (string $k, int $n = 120) use ($f): string { return is_string($f[$k] ?? null) ? trim(mb_substr($f[$k], 0, $n)) : ''; };
+    $fo = in_array($g('fo'), MI_FOLDERS, true) ? $g('fo') : 'inbox'; $out = in_array($fo, ['sentitems', 'drafts'], true); $r = in_array($g('r'), ['yesterday', 'week', 'all'], true) ? $g('r') : 'today'; $u = $g('u') === '1'; $at = $g('a') === '1';
+    $q = trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/["\\\\:()<>=*]|\b(AND|OR|NOT|NEAR)\b/u', ' ', $g('q')))); if ($g('q') !== '' && mb_strlen($q) < 2) throw new RuntimeException(t('اكتب حرفين على الأقل للبحث.'));
+    $a = mi_bound($g('from'), false); $b = mi_bound($g('to'), true); if ($a !== '' && $b !== '' && $a >= $b) throw new RuntimeException(t('تاريخ البداية بعد تاريخ النهاية.')); if ($a === '' && $b === '' && $q === '' && $r !== 'all') [$a, $b] = mi_range($r);
+    $root = uc_ms_root(uc_mail_get($uid, $em)); $sel = '$top=' . MI_PAGE . '&$select=id,subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,isDraft,hasAttachments,conversationId';
+    if ($q !== '') { // Microsoft لا تجمع البحث مع التصفية أو الترتيب، فتُكتب الشروط داخل البحث نفسه وتأتي النتائج الأحدث أولًا
+        $k = $q . ($at ? ' hasattachments:true' : '') . ($g('from') !== '' ? ' received>=' . $g('from') : '') . ($g('to') !== '' ? ' received<=' . $g('to') : '');
+        $path = $root . ($g('fo') === 'any' ? '' : '/mailFolders/' . $fo) . '/messages?' . $sel . '&$search=' . rawurlencode('"' . $k . '"') . (strlen($skip) > 1 && strlen($skip) < 3000 && $skip[0] === 't' ? '&$skiptoken=' . rawurlencode(substr($skip, 1)) : '');
+    } else {
+        $w = []; if ($a !== '' || $u || $at || $b !== '') $w[] = 'receivedDateTime ge ' . ($a ?: '1970-01-01T00:00:00Z'); if ($b !== '') $w[] = 'receivedDateTime lt ' . $b; if ($u) $w[] = 'isRead eq false'; if ($at) $w[] = 'hasAttachments eq true';
+        $path = $root . '/mailFolders/' . $fo . '/messages?$count=true&' . $sel . '&$skip=' . max(0, min(5000, (int)$skip)) . '&$orderby=receivedDateTime%20desc' . ($w ? '&$filter=' . rawurlencode(implode(' and ', $w)) : '');
     }
-    $nc = ms_counts((int)ws('id'), $uid, array_column($o, 'ck')); foreach ($o as $i => $x) { $o[$i]['nc'] = $nc[$x['ck']] ?? 0; }
-    return ['items' => $o, 'total' => max((int)($j['@odata.count'] ?? 0), $skip + count($o)), 'next' => isset($j['@odata.nextLink']) ? $skip + MI_PAGE : 0];
+    $j = mi_get($uid, $em, $path); $o = [];
+    foreach ((array)($j['value'] ?? []) as $x) {
+        $d = (string)($x['receivedDateTime'] ?? ''); if ($q !== '' && (($u && !empty($x['isRead'])) || ($at && empty($x['hasAttachments'])) || ($a !== '' && $d < $a) || ($b !== '' && $d >= $b))) continue; // البحث لا يعرف حالة القراءة، وحدود اليوم فيه ليست بتوقيت الشركة
+        $to = array_map('mi_who', (array)($x['toRecipients'] ?? [])); $fr = mi_who((array)($x['from'] ?? [])); $mine = $out || !empty($x['isDraft']) || strcasecmp($fr['e'], $em) === 0; $f1 = $mine && $to ? ['n' => implode('، ', array_column(array_slice($to, 0, 3), 'n')) . (count($to) > 3 ? ' +' . (count($to) - 3) : ''), 'e' => $to[0]['e']] : $fr;
+        $o[] = ['id' => (string)$x['id'], 'ck' => ms_key($em, (string)($x['conversationId'] ?? '')), 's' => (string)($x['subject'] ?? ''), 'f' => $f1, 'to' => $mine && $to ? 1 : 0, 'dr' => !empty($x['isDraft']), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments'])];
+    }
+    $nc = ms_counts((int)ws('id'), $uid, array_column($o, 'ck')); $kd = mi_kinds(array_column(array_column($o, 'f'), 'e')); foreach ($o as $i => $x) { $o[$i]['nc'] = $nc[$x['ck']] ?? 0; $o[$i]['k'] = $kd[mb_strtolower($x['f']['e'])] ?? ''; }
+    $nx = (string)($j['@odata.nextLink'] ?? ''); $tk = $q !== '' && preg_match('/[?&](?:\$|%24)skiptoken=([^&]+)/i', $nx, $m) ? 't' . rawurldecode($m[1]) : '';
+    return ['items' => $o, 'total' => $q !== '' ? null : max((int)($j['@odata.count'] ?? 0), (int)$skip + count($o)), 'next' => $q !== '' ? $tk : ($nx !== '' ? (string)((int)$skip + MI_PAGE) : '')];
+}
+
+/** تصنيف العناوين: v مورد، c عميل يحق للعضو رؤيته */
+function mi_kinds(array $l): array
+{
+    $l = array_values(array_unique(array_filter(array_map('mb_strtolower', $l)))); if (!$l || !ms_crm()) return []; $o = []; $me = (int)(current_user()['id'] ?? 0); $mg = can('crm.manage');
+    $q = db()->prepare('SELECT email FROM crm_leads WHERE workspace_id = ? AND email IN (' . implode(',', array_fill(0, count($l), '?')) . ')' . ($mg ? '' : ' AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)')); $q->execute(array_merge([(int)ws('id')], $l, $mg ? [] : [$me])); foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $e) $o[mb_strtolower((string)$e)] = 'c';
+    foreach ($l as $e) if (ms_vendor($e)) $o[$e] = 'v'; return $o;
+}
+
+/** بقية رسائل المحادثة نفسها من كل المجلدات، الأقدم أولًا */
+function mi_thread(int $uid, string $em, string $cv, string $not): array
+{
+    if (!preg_match(MI_IDRX, $cv)) return ['items' => []];
+    $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/messages?$top=50&$select=id,from,receivedDateTime,bodyPreview,isDraft&$filter=' . rawurlencode("conversationId eq '$cv'")); $o = []; $l = (array)($j['value'] ?? []);
+    usort($l, function ($a, $b) { return strcmp((string)($a['receivedDateTime'] ?? ''), (string)($b['receivedDateTime'] ?? '')); });
+    foreach ($l as $x) if (empty($x['isDraft']) && (string)$x['id'] !== $not) $o[] = ['id' => (string)$x['id'], 'n' => mi_who((array)($x['from'] ?? []))['n'], 'd' => fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A'), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 160)];
+    return ['items' => $o];
+}
+
+/** مرفق واحد للمعاينة أو التنزيل. الأنواع الآمنة وحدها تُعرض، وما عداها يُنزَّل */
+function mi_attachment(int $uid, string $em, string $id, string $aid): void
+{
+    if (!preg_match(MI_IDRX, $id) || !preg_match(MI_IDRX, $aid)) throw new RuntimeException(t('لم نجد هذا المرفق.')); $p = uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode($id) . '/attachments/' . rawurlencode($aid);
+    $h = mi_get($uid, $em, $p . '?$select=name,size,contentType'); if ((int)($h['size'] ?? 0) > 20 * 1048576) throw new RuntimeException(t('المرفق أكبر من 20 ميجابايت. افتحه في Outlook.'));
+    @ini_set('memory_limit', '256M'); $x = mi_get($uid, $em, $p); if (!isset($x['contentBytes'])) throw new RuntimeException(t('هذا المرفق رسالة أو رابط. افتحه في Outlook.')); $b = (string)base64_decode((string)$x['contentBytes']); unset($x);
+    $n = trim((string)preg_replace('/[\x00-\x1f\x7f"\\\\\/]+/', ' ', (string)($h['name'] ?? ''))) ?: 'file'; $ty = mi_att_type($n, $b); $dl = $ty === '' || ($_GET['dl'] ?? '') === '1';
+    header('Content-Type: ' . ($ty ?: 'application/octet-stream')); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store, private'); header('Content-Length: ' . strlen($b));
+    header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'self'"); header('Content-Disposition: ' . ($dl ? 'attachment' : 'inline') . "; filename*=UTF-8''" . rawurlencode($n)); echo $b;
+}
+/** النوع من محتوى الملف لا من اسمه وحده. '' = يُنزَّل فقط */
+function mi_att_type(string $n, ?string $b = null): string
+{
+    $x = strtolower(pathinfo($n, PATHINFO_EXTENSION)); $t = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp', 'pdf' => 'application/pdf', 'txt' => 'text/plain; charset=utf-8', 'csv' => 'text/plain; charset=utf-8'][$x] ?? '';
+    if ($t === '' || $b === null) return $t; if ($x === 'pdf') return strpos(substr($b, 0, 1024), '%PDF-') !== false ? $t : ''; if (strpos($t, 'image/') === 0) return ((@getimagesizefromstring($b) ?: [])['mime'] ?? '') === $t ? $t : ''; return $t;
 }
 
 /** نص الرسالة كما هو: يُعرض في إطار معزول بلا سكربتات. نحذف ما قد ينقل الإطار إلى موقع آخر */
@@ -71,11 +129,11 @@ function mi_open(int $uid, string $em, string $id): array
     if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $id)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
     $p = uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode($id);
     $x = mi_get($uid, $em, $p . '?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink,conversationId'); $at = [];
-    if (!empty($x['hasAttachments'])) foreach ((array)(mi_get($uid, $em, $p . '/attachments?$select=name,size,isInline&$top=30')['value'] ?? []) as $f) if (empty($f['isInline'])) $at[] = ['n' => (string)($f['name'] ?? ''), 'k' => max(1, (int)round(((int)($f['size'] ?? 0)) / 1024))];
+    if (!empty($x['hasAttachments'])) foreach ((array)(mi_get($uid, $em, $p . '/attachments?$select=id,name,size,isInline&$top=30')['value'] ?? []) as $f) if (empty($f['isInline'])) $at[] = ['i' => (string)($f['id'] ?? ''), 'v' => (int)(mi_att_type((string)($f['name'] ?? '')) !== ''), 'n' => (string)($f['name'] ?? ''), 'k' => max(1, (int)round(((int)($f['size'] ?? 0)) / 1024))];
     $html = strtolower((string)($x['body']['contentType'] ?? '')) === 'html'; $b = (string)($x['body']['content'] ?? '');
     $w = (string)($x['webLink'] ?? ''); $fr = mi_who((array)($x['from'] ?? [])); $ck = ms_key($em, (string)($x['conversationId'] ?? '')); $ld = strcasecmp($fr['e'], $em) === 0 ? null : ms_lead($fr['e']);
     $ex = strcasecmp($fr['e'], $em) !== 0 && filter_var($fr['e'], FILTER_VALIDATE_EMAIL) && ms_crm(); $sg = $ex ? ms_sig($fr['n'], $fr['e'], $html ? vi_html_text($b) : $b) : null; $vc = $ex ? ms_vendor_card($fr['e'], $em, $sg) : null;
-    return ['v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
+    return ['cv' => (string)($x['conversationId'] ?? ''), 'v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
         'd' => fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A'), 'b' => $html ? mi_clean($b) : '<div style="white-space:pre-wrap">' . e($b) . '</div>', 'at' => $at, 'w' => preg_match('~^https://outlook\.(office|office365|live)\.com/~', $w) ? $w : ''];
 }
 
