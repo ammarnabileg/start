@@ -55,7 +55,7 @@
   if (fm) { var pvBox = $('#mt-pv');
     function mail() { if (!pvBox) return; var on = fm.on.checked, col = /^#[0-9a-f]{6}$/i.test(fm.color.value) ? fm.color.value : '#078A4C', lg = fm.logo.value.trim(), sig = fm.sig.value.trim(), ft2 = fm.footer.value.trim();
       var body = '<div style="font-size:15px;line-height:1.8">' + esc(T.mailBody).replace(/\n/g, '<br>') + '</div>', un = '<a style="color:rgb(var(--ink-600))">' + esc(T.unsub) + '</a>';
-      pvBox.innerHTML = !on ? '<div style="padding:20px;font-family:Tahoma,Arial,sans-serif">' + body + '<p style="font-size:11px;color:rgb(var(--ink-600));margin-top:24px">' + un + '</p></div>' :
+      pvBox.innerHTML = !on ? '<div style="padding:20px;font-family:Tahoma,Arial,sans-serif">' + body + '<p style="font-size:12px;color:rgb(var(--ink-600));margin-top:24px">' + un + '</p></div>' :
         '<div style="background:rgb(var(--ink-100));padding:20px 12px"><div style="max-width:600px;margin:0 auto;background:rgb(var(--surface));border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif;box-shadow:0 8px 24px -12px rgb(0 0 0/.2)">' +
         '<div style="background:' + col + ';padding:18px 24px;transition:background .3s">' + (/^https?:\/\//i.test(lg) ? '<img src="' + esc(lg) + '" alt="" style="max-height:44px;max-width:180px">' : '<b style="font-size:18px;color:#fff">' + esc(C.ws) + '</b>') + '</div>' +
         '<div style="padding:24px;color:rgb(var(--ink-900))">' + body + (sig ? '<div style="margin-top:20px;padding-top:14px;border-top:1px solid rgb(var(--ink-200));color:rgb(var(--ink-600));font-size:14px">' + esc(sig).replace(/\n/g, '<br>') + '</div>' : '') +

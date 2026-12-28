@@ -137,7 +137,7 @@ function ps_cal_other(Zernio $z, int $from, int $to, string $status = '', bool $
             $t = strtotime((string)($p['scheduledFor'] ?? $p['publishedAt'] ?? $p['createdAt'] ?? ''));
             if (($t && $t >= $from && $t <= $to) || ($keepFirst && $pg === 1)) $out[] = $p; // الأولى كاملة: منها مسودات «جدولة الأيام الخالية»
         }
-        if ($maxT && $maxT < $from - 45 * 86400) break;
+        if (count($list) < 100 || ($maxT && $maxT < $from - 45 * 86400)) break; // آخر صفحة، أو تجاوزنا بداية الفترة
         if ($pg === 6) $partial = true;
     }
     return [$out, $partial];
@@ -581,12 +581,11 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         <?php if ($mk): ?><a href="<?= e(url('compose')) ?>" class="btn-primary !h-10"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('منشور جديد')) ?></a><?php endif; ?>
       </div>
     </header>
-    <nav class="psx-st flex gap-1.5 mb-3 overflow-x-auto pb-1 -mx-1 px-1" aria-label="<?= e(t('الحالة')) ?>">
+    <nav class="psx-st mb-3" aria-label="<?= e(t('الحالة')) ?>">
       <?php foreach ($stMeta as $k => [$lbl, $ic, $col]): $n = $k === '' ? $allN : ($counts[$k] ?? null); $on = $status === $k; $bad = $k === 'failed' && (int)$n > 0; ?>
         <a href="<?= e(url('posts', array_filter(['status' => $k, 'view' => $view === 'cal' ? 'cal' : '', 'q' => $q]))) ?>" <?= $on ? 'aria-current="page"' : '' ?>
-           class="group flex-1 min-w-[120px] rounded-2xl border px-3.5 py-2.5 transition hover:-translate-y-0.5 hover:shadow-md <?= $on ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-500/15' : ($bad ? 'border-red-200 bg-red-50/70' : 'border-ink-200 bg-white') ?>">
-          <span class="flex items-center gap-1.5 text-xs <?= $on ? 'text-brand-700 font-semibold' : 'text-ink-500' ?>"><?= ui_icon($ic, 'w-4 h-4') ?><?= e($lbl) ?></span>
-          <span class="flex flex-wrap items-baseline gap-x-2 mt-0.5"><b data-cnt="<?= e($k === '' ? 'all' : $k) ?>" class="text-xl tabular-nums <?= $bad ? 'text-red-600' : $col ?>"><?= $n === null ? '-' : (int)$n ?></b><?php if ($bad && !$on): ?><span class="text-[11px] font-semibold text-red-700"><?= e(t('اعرضها وأصلحها')) ?></span><?php endif; ?></span>
+           class="ui-kpi<?= $on ? ' on' : '' ?><?= $bad ? ' ix-bad' : '' ?>">
+          <b data-cnt="<?= e($k === '' ? 'all' : $k) ?>"><?= $n === null ? '-' : (int)$n ?></b><span class="flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4 shrink-0') ?><?= e($lbl) ?></span><?php if ($bad && !$on): ?><span class="psx-fix"><?= e(t('اعرضها وأصلحها')) ?></span><?php endif; ?>
         </a>
       <?php endforeach; ?>
     </nav>
@@ -859,6 +858,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
           </div>
         </div>
         <div id="cal-seasons" class="hidden flex flex-wrap items-center gap-2 px-4 py-2 border-b border-ink-100 text-xs"></div>
+        <p id="cal-part" class="hidden px-4 py-2 border-b border-ink-100 text-xs text-ink-500" role="status"><?= e(t('هذه الفترة قديمة، وقد لا تظهر كل منشوراتها المنشورة.')) ?></p>
         <div id="cal-health" class="hidden flex flex-wrap items-center gap-2 px-4 py-2 border-b border-ink-100 text-xs"></div>
         <div class="grid grid-cols-7 border-b border-ink-100 bg-ink-50 text-[11px] font-medium text-ink-500" id="cal-dow"></div>
         <div class="grid grid-cols-7" id="cal-grid"></div>
@@ -903,7 +903,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         'weekOf' => t('أسبوع %s'), 'calV' => ['month' => t('شهر'), 'week' => t('أسبوع')],
         'calLoading' => t('جارٍ جلب منشورات هذه الفترة…'),
         'bzT' => t('حد الازدحام اليومي'), 'bzHint' => t('يُعدّ اليوم مزدحمًا إذا زادت منشورات حساب واحد فيه على هذا العدد.'), 'bzSave' => t('حفظ'), 'failT' => t('منشورات لم تُنفَّذ عليها العملية'), 'close' => t('إغلاق'),
-        'calFail' => t('تعذّر جلب منشورات هذه الفترة. اضغط لإعادة المحاولة.'), 'calPartial' => t('هذه الفترة قديمة، وقد لا تظهر كل منشوراتها المنشورة.'),
+        'calFail' => t('تعذّر جلب منشورات هذه الفترة. اضغط لإعادة المحاولة.'),
         'sIn' => t('بعد %s'), 'cwDup' => t('نُسخ هذا الأسبوع من قبل؛ لا يوجد ما يُنسخ.'), 'mvAsk' => t('نقل المنشور إلى %s؟'), 'less' => t('طيّ'),
         'pT' => t('تأجيل منشورات فترة'), 'pFromL' => t('من يوم'), 'pToL' => t('إلى يوم'), 'pDaysL' => t('عدد أيام التأجيل'), 'pCount' => t('المنشورات المجدولة في هذه الفترة: %s'), 'pGo' => t('أجّل المنشورات'), 'cancel' => t('إلغاء'),
         'gT2' => t('جدولة المسودات في الأيام الخالية'), 'gHint2' => t('عدّل أي موعد أو أزل العلامة عمّا لا تريد جدولته.'), 'gGo' => t('جدول المحدد'), 'prog' => t('جارٍ التنفيذ %s'),

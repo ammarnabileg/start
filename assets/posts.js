@@ -150,7 +150,7 @@
       fetch(X.calUrl + '&from=' + from + '&to=' + to, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
         loading = false; if (!j.ok) return calFail();
         var got = {}; j.items.forEach(function (p) { got[p.id] = 1; }); X.data = X.data.filter(function (p) { return !got[p.id]; });
-        if (j.partial && !calFail.told) { calFail.told = 1; toast(X.q.calPartial); }
+        if (j.partial && j.to > calPart) calPart = j.to;
         var byId = {}; X.data.forEach(function (p, i) { byId[p.id] = i; });
         // المجدول في الفترة دي بيتبدّل باللي جاي من Zernio (الأحدث)
         X.data = X.data.filter(function (p) { if (p.st !== 'scheduled') return true; var k = siteDT(new Date(p.at)).slice(0, 10); return k < j.from || k > j.to; }).concat(j.items);
@@ -160,8 +160,11 @@
     }
     function gbEl() { var gb = $('#cal-gaps'); if (!gb) { gb = document.createElement('span'); gb.id = 'cal-gaps'; gb.className = 'text-[11px] rounded-full px-2 py-0.5'; $('#cal-title').after(gb); } return gb; }
     function calFail() { var gb = gbEl(); gb.textContent = X.q.calFail; gb.className = 'text-[11px] rounded-full px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 cursor-pointer'; gb.onclick = function () { gb.onclick = null; draw(); }; }
+    // فترة سابقة لم تصل كل منشوراتها: معلومة هادئة داخل التقويم، لا للشهر الحالي
+    var calPart = '';
+    function partNote() { var n = need(), m = siteDT(new Date()).slice(0, 7), past = calV === 'week' ? n[1].slice(0, 7) < m : ymd(cur).slice(0, 7) < m, el = $('#cal-part'); if (el) el.classList.toggle('hidden', !(past && calPart && n[0] <= calPart)); }
     function draw() {
-      ensure();
+      ensure(); partNote();
       $$('.cal-v').forEach(function (b) { var on = b.dataset.calv === calV; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('font-medium', on); b.setAttribute('aria-pressed', on); });
       var w = calV === 'week' && weekBox; grid.classList.toggle('hidden', w); dow.classList.toggle('hidden', w); if (weekBox) weekBox.classList.toggle('hidden', !w);
       return w ? drawWeek() : drawMonth();
@@ -258,10 +261,10 @@
       var today = siteDT(new Date()).slice(0, 10), soon = list.filter(function (s) { return s.d >= today; }).slice(0, 4);
       var dupUrl = function (s) { return X.q.compose + (X.q.compose.indexOf('?') > -1 ? '&' : '?') + 'dup_text=' + encodeURIComponent(s.idea); };
       box.classList.remove('hidden');
-      box.innerHTML = '<span class="font-semibold text-ink-700">' + esc(X.q.sSoon) + ':</span>' + soon.map(function (s) {
+      box.innerHTML = '<span class="font-semibold text-ink-700">' + esc(X.q.sSoon) + ':</span><div class="cal-sl">' + soon.map(function (s) {
         var days = Math.round((new Date(s.d) - new Date(today)) / 864e5);
         return '<a ' + (X.compose ? 'href="' + esc(dupUrl(s)) + '" ' : '') + 'class="rounded-full border px-2.5 py-0.5 hover:bg-brand-50 hover:border-brand-300 ' + (days <= 14 ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-ink-200 text-ink-600') + '" title="' + esc(X.q.sPrep + (s.approx ? ' · ' + X.q.sApprox : '')) + '">' + esc(s.n) + ' · ' + esc(s.d.slice(5).split('-').reverse().join('/')) + (days > 0 ? ' · ' + esc(X.q.sIn.replace('%s', dayStr(days))) : days === 0 ? ' · ' + esc(X.q.today) : '') + '</a>';
-      }).join('') + (X.q.canIdeas ? '<button type="button" id="cal-ideas" class="ms-auto btn-ghost !py-1 !text-xs">' + uic('bulb', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(X.q.ideas) + '</button>' : '');
+      }).join('') + '</div>' + (X.q.canIdeas ? '<button type="button" id="cal-ideas" class="ms-auto btn-ghost !py-1 !text-xs">' + uic('bulb', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(X.q.ideas) + '</button>' : '');
       var ib = $('#cal-ideas'); if (ib) ib.onclick = weekIdeas;
       $$('#cal-grid [data-day]').forEach(function (c) {
         var pr = c.dataset.day.split('-'), k = pr[0] + '-' + pad(+pr[1]) + '-' + pad(+pr[2]);
