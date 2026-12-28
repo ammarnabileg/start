@@ -135,6 +135,65 @@ function frm_responses(int $wid, string $fid, int $limit = 500, int $before = 0)
     return $rows;
 }
 
+/* ---------- مشتبه به: امتلأت خانة الفخ. يُحفظ بلا عميل ولا إشعار ولا موعد، ويُحذف بعد 30 يومًا ---------- */
+function frm_spam_db(): void
+{
+    static $ok = false; if ($ok) return;
+    try { db()->query('SELECT 1 FROM frm_spam LIMIT 1'); } catch (Throwable $e) {
+        db()->exec('CREATE TABLE IF NOT EXISTS frm_spam (id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL DEFAULT "", data MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workspace_id, created_at)) DEFAULT CHARSET=utf8mb4');
+    }
+    db()->exec('DELETE FROM frm_spam WHERE created_at < NOW() - INTERVAL 30 DAY'); $ok = true;
+}
+/** $d: name, phone, email, company, note, slot, a (إجابات), k (معرّفات الأسئلة) */
+function frm_spam_add(int $wid, string $fid, array $d): void
+{
+    try {
+        frm_spam_db(); $s = db()->prepare('SELECT COUNT(*) FROM frm_spam WHERE workspace_id = ? AND created_at > NOW() - INTERVAL 1 DAY'); $s->execute([$wid]); if ((int)$s->fetchColumn() >= 200) return; // روبوت نشيط لا يملأ القاعدة
+        db()->prepare('INSERT INTO frm_spam (workspace_id, form_id, data) VALUES (?, ?, ?)')->execute([$wid, $fid, json_encode(array_filter($d), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
+    } catch (Throwable $e) { error_log('frm spam: ' . $e->getMessage()); }
+}
+function frm_spam_list(int $wid): array
+{
+    try { frm_spam_db(); $s = db()->prepare('SELECT * FROM frm_spam WHERE workspace_id = ? ORDER BY id DESC LIMIT 200'); $s->execute([$wid]); return array_map(function ($r) { $r['d'] = json_decode((string)$r['data'], true) ?: []; return $r; }, $s->fetchAll(PDO::FETCH_ASSOC)); }
+    catch (Throwable $e) { error_log('frm spam: ' . $e->getMessage()); return []; }
+}
+/** من يراه: مدير العملاء يرى الكل، ومالك النموذج يرى ما وصل إلى نموذجه */
+function frm_spam_can(int $wid, array $r): bool
+{
+    if (can('crm.manage') || is_ws_owner()) return true;
+    $f = (string)$r['form_id'] !== '' ? frm_get($wid, (string)$r['form_id']) : null; return $f && frm_can_edit($f);
+}
+/** «ليس مزعجًا»: يصير ردًا عاديًا ويُنشأ العميل إن كان النموذج يضيف العملاء. الموعد المطلوب يُكتب في الملاحظة ولا يُحجز */
+function frm_spam_ok(int $wid, array $r): void
+{
+    $d = $r['d']; $f = (string)$r['form_id'] !== '' ? frm_get($wid, (string)$r['form_id']) : null; if ($f) frm_db();
+    db()->beginTransaction();
+    try {
+        $x = db()->prepare('DELETE FROM frm_spam WHERE id = ? AND workspace_id = ?'); $x->execute([(int)$r['id'], $wid]); if (!$x->rowCount()) { db()->rollBack(); return; } // ضغطتان: مرة واحدة
+        $lid = 0; $ph = (string)($d['phone'] ?? ''); $em = (string)($d['email'] ?? '');
+        if (($ph !== '' || $em !== '') && (!$f || !empty($f['lead']))) {
+            $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => (string)($d['name'] ?? '') ?: ($em ?: $ph), 'phone' => $ph, 'email' => $em, 'company' => (string)($d['company'] ?? ''), 'owner_id' => null]); $lid = (int)($l['id'] ?? 0);
+            $n = array_filter([$f ? (string)$f['title'] : t('طلب حجز موعد'), !empty($d['slot']) ? t('الموعد المطلوب (لم يُحجز): %s', $d['slot']) : '', (string)($d['note'] ?? '')]); foreach ((array)($d['a'] ?? []) as $q => $v) $n[] = $q . ': ' . $v;
+            if ($lid) crm_act_add($lid, 'note', implode("\n", $n));
+        }
+        if ($f) frm_add_response($wid, (string)$f['id'], $lid, (array)($d['a'] ?? []), (array)($d['k'] ?? []));
+        db()->commit();
+    } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+}
+
+/** قوالب البداية: [العنوان، الأسئلة]. '' = نموذج فارغ بالاسم والجوال */
+function frm_templates(): array
+{
+    $n = ['q' => t('الاسم'), 't' => 'name', 'r' => true]; $p = ['q' => t('رقم الجوال'), 't' => 'phone', 'r' => true]; $m = ['q' => t('البريد الإلكتروني'), 't' => 'email', 'r' => false];
+    $c = function (string $q, array $o, bool $r = true, string $ty = 'choice') { return ['q' => $q, 't' => $ty, 'o' => $o, 'r' => $r]; }; $x = function (string $q, string $ty = 'text', bool $r = false) { return ['q' => $q, 't' => $ty, 'r' => $r]; };
+    return ['' => [t('نموذج فارغ'), [$n, $p]],
+        'quote' => [t('طلب عرض سعر'), [$n, $p, $m, $x(t('اسم الشركة')), $x(t('ما الخدمة أو المنتج المطلوب؟'), 'para', true), $x(t('الكمية')), $x(t('متى تحتاجه؟'), 'date'), $x(t('ملف المواصفات'), 'file')]],
+        'book' => [t('حجز موعد'), [$n, $p, $x(t('اختر الموعد'), 'slot', true), $x(t('موضوع الموعد'), 'para')]],
+        'rate' => [t('تقييم الخدمة'), [$c(t('كيف تقيّم الخدمة؟'), [t('ممتازة'), t('جيدة'), t('مقبولة'), t('ضعيفة')]), $x(t('هل تنصح بنا غيرك؟'), 'bool'), $x(t('ما الذي يمكن تحسينه؟'), 'para'), ['r' => false] + $n, ['r' => false] + $p]],
+        'event' => [t('تسجيل في فعالية'), [$n, $p, $m, $x(t('جهة العمل')), $x(t('عدد الحضور'), 'number', true)]],
+        'job' => [t('طلب توظيف'), [$n, $p, $m, $x(t('الوظيفة المطلوبة'), 'text', true), $x(t('سنوات الخبرة'), 'number'), $x(t('السيرة الذاتية'), 'file', true)]]];
+}
+
 /** هل النموذج مفتوح لاستقبال ردود؟ يرجع سبب الإغلاق أو ''. يوم الإغلاق بتوقيت الشركة */
 function frm_closed_reason(int $wid, array $f): string
 {

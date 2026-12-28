@@ -28,7 +28,6 @@ ai_as_workspace($wid, function () use ($wid, $tok) {
         $in['name'] = trim((string)preg_replace('/\s+/u', ' ', $in['name'])); $in['email'] = mb_strtolower($in['email']);
         $ph = $in['phone'] !== '' ? crm_norm_phone($in['phone']) : ''; $okMail = $in['email'] !== '' && filter_var($in['email'], FILTER_VALIDATE_EMAIL);
         $ts = pub_ts_bad($wid, pub_str($_POST, '_ts', 40));
-        if (pub_str($_POST, 'website_url', 200) !== '') pub_notice(200, t('شكرًا لك'), t('وصلنا طلبك.')); // روبوت: لا نخبره أنه كُشف
         if ($in['name'] === '') [$err, $bad] = [t('اكتب اسمك.'), 'name'];
         elseif (preg_match('~https?://|www\.|[<>]~iu', $in['name'])) [$err, $bad] = [t('اكتب اسمك فقط، بلا روابط.'), 'name'];
         elseif ($in['phone'] === '' && $in['email'] === '') [$err, $bad] = [t('اكتب رقم جوالك أو بريدك لنتواصل معك.'), 'phone'];
@@ -40,6 +39,7 @@ ai_as_workspace($wid, function () use ($wid, $tok) {
         elseif ($ts === 'fast') $err = t('أُرسل الطلب بسرعة كبيرة. انتظر ثانيتين واضغط «احجز» مرة أخرى.');
         elseif (pub_upcoming($wid, $ph, $okMail ? $in['email'] : '') >= 2) $err = t('لديك موعدان قادمان بالفعل. تواصل معنا إن أردت تغيير أحدهما.');
         elseif (pub_rate($wid, [$ph, $okMail ? $in['email'] : ''])) $err = t('وصلتنا طلبات كثيرة من جهتك. حاول مرة أخرى بعد ساعة.');
+        elseif (pub_str($_POST, 'website_url', 200) !== '') { frm_spam_add($wid, '', ['name' => $in['name'], 'phone' => $in['phone'], 'email' => $in['email'], 'note' => $in['note'], 'slot' => $in['slot']]); pub_notice(200, t('شكرًا لك'), t('وصلنا طلبك.')); } // روبوت أو إضافة متصفح: لا نخبره أنه كُشف، ولا نحجز
         else {
             try {
                 $bid = pub_reserve($wid, $cfg, $in['slot'], function (int $bid, string $start) use ($wid, $in, $ph, $tz, $len, $camp) {
