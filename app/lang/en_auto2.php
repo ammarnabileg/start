@@ -8425,4 +8425,11 @@ return [
     "تظهر المقارنة من 5 منشورات" => "Comparison starts at 5 posts",
     "يتكرر كل" => "Repeats every",
     "وحدة التكرار" => "Repeat unit",
+    "لا تملك صلاحية هذا الحساب." => "You don't have access to this account.",
+    "الشركة: كل الحسابات" => "Company: all accounts",
+    "التوقيع لـ" => "Signature for",
+    "أصلح النص لكل منصة" => "Fix the text for each platform",
+    "ضُبط نص %s حساب. راجعه في «النصوص جنبًا إلى جنب»." => "Text adjusted for %s account(s). Review it in “Texts side by side”.",
+    "الفرق عن النص الأساسي" => "Difference from the main text",
+    "اكتب هدف المحتوى." => "Enter the content goal.",
 ];

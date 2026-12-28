@@ -89,7 +89,7 @@
       (sets.length ? '<div class="grid sm:grid-cols-2 gap-3 max-h-[46vh] overflow-y-auto p-0.5">' + cards + '</div>' : '<div class="text-center py-8 text-sm text-ink-500">' + esc(T.noTags) + '</div>') +
       '<div class="mt-4 rounded-2xl border border-dashed border-ink-300 p-3"><div class="text-xs font-semibold text-ink-700 mb-2">' + esc(T.newSet) + '</div><div class="flex flex-wrap gap-2"><input id="cpt-tn" class="input !py-1.5 text-sm !mt-0 w-40" maxlength="30" placeholder="' + esc(T.tagName) + '"><input id="cpt-tv" class="input !py-1.5 text-sm !mt-0 flex-1 min-w-[200px]" dir="auto" placeholder="#عروض #خصومات" value="' + esc(cur) + '"><button type="button" class="btn-primary !py-1.5 !text-sm" data-x="savetags">' + esc(T.save) + '</button></div>' +
       '<p class="text-[11px] text-ink-400 mt-2">' + esc(T.tagsHint) + '</p></div>' +
-      '<div class="mt-4 rounded-2xl border border-ink-200 p-3"><label for="cpt-sig" class="text-xs font-semibold text-ink-800">' + esc(T.sigT) + '</label><p class="text-[11px] text-ink-500 mt-1">' + esc(T.sigH) + '</p><textarea id="cpt-sig" rows="2" maxlength="600" dir="auto" class="input !mt-2 text-sm" placeholder="' + esc(T.sigPh) + '">' + esc(X.sig || '') + '</textarea><div class="flex justify-end gap-2 mt-2"><button type="button" class="btn-ghost !py-1.5 !text-sm" data-x="sigsave">' + esc(T.save) + '</button><button type="button" class="btn-primary !py-1.5 !text-sm" data-x="sigadd">' + esc(T.sigAdd) + '</button></div></div>', 'tags');
+      '<div class="mt-4 rounded-2xl border border-ink-200 p-3"><label for="cpt-sig" class="text-xs font-semibold text-ink-800">' + esc(T.sigT) + '</label><p class="text-[11px] text-ink-500 mt-1">' + esc(T.sigH) + '</p><select id="cpt-sig-a" aria-label="' + esc(T.sigFor) + '" class="input !mt-2 text-sm"><option value="">' + esc(T.sigAll) + '</option>' + selPlats().map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(accName(a)) + '</option>'; }).join('') + '</select><textarea id="cpt-sig" rows="2" maxlength="600" dir="auto" class="input !mt-2 text-sm" placeholder="' + esc(T.sigPh) + '">' + esc(X.sig || '') + '</textarea><div class="flex justify-end gap-2 mt-2"><button type="button" class="btn-ghost !py-1.5 !text-sm" data-x="sigsave">' + esc(T.save) + '</button><button type="button" class="btn-primary !py-1.5 !text-sm" data-x="sigadd">' + esc(T.sigAdd) + '</button></div></div>', 'tags');
   }
   // الحفظ يرسل نسخة القائمة التي حُمّلت: لو غيّرها زميل يرفض الخادم بدل الكتابة فوقه
   function cptSave(kind, list) { var d = { action: 'cpt_save', kind: kind, data: JSON.stringify(list) }; if (X.ver && X.ver[kind]) d.base = X.ver[kind]; return post(d).then(function (r) { if (r && r.ok && r.ver && X.ver) X.ver[kind] = r.ver; else if (r && !r.ok && r.error) toast(r.error, 'error'); return r; }); }
@@ -128,15 +128,27 @@
   }
 
   /* النصوص جنبًا إلى جنب: كل خانة مربوطة بخانة «نص خاص» نفسها في إعدادات الحساب */
+  function accP(a) { return document.querySelector('.panel[data-acc="' + a.id + '"]'); }
+  function accC(a) { var p = accP(a); return p && p.querySelector('textarea[name$="[custom]"]'); }
+  function accName(a) { var p = accP(a); return p ? (p.querySelector('summary b') || {}).textContent + ' · ' + ((p.querySelector('summary .badge') || {}).textContent || a.pf) : a.pf; }
+  function eff(a) { var c = accC(a); return c && c.value.trim() ? c.value : ta.value; } // النص الذي سيُنشر على الحساب
+  function putC(a, v) { var c = accC(a); if (!c) return false; c.value = v.trim() === ta.value.trim() ? '' : v; c.dispatchEvent(new Event('input', { bubbles: true })); return true; }
+  function bad(a) { var t = eff(a), n = Array.from(t.trim()).length, g = (t.match(/#[^\s#]+/g) || []).length; return (LIM[a.pf] && n > LIM[a.pf]) || (a.pf === 'instagram' && (g > 30 || /https?:\/\//.test(t))) || ((a.pf === 'facebook' || a.pf === 'linkedin') && g > 5); }
+  /* فرق الكلمات بين الأساسي والخاص */
+  function diff(a, b) { var A = a.split(/(\s+)/).filter(Boolean).slice(0, 500), B = b.split(/(\s+)/).filter(Boolean).slice(0, 500), m = A.length, n = B.length, L = [], i, j, h = '';
+    for (i = m; i >= 0; i--) { L[i] = []; for (j = n; j >= 0; j--) L[i][j] = i === m || j === n ? 0 : A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); }
+    for (i = 0, j = 0; i < m || j < n;) { if (i < m && j < n && A[i] === B[j]) { h += esc(A[i]); i++; j++; } else if (i < m && (j >= n || L[i + 1][j] >= L[i][j + 1])) { h += /\S/.test(A[i]) ? '<del>' + esc(A[i]) + '</del> ' : ''; i++; } else { h += /\S/.test(B[j]) ? '<ins>' + esc(B[j]) + '</ins>' : esc(B[j]); j++; } }
+    return h; }
+  document.addEventListener('change', function (e) { if (e.target.id === 'cpt-sig-a') document.getElementById('cpt-sig').value = e.target.value ? (X.sigs[e.target.value] || '') : (X.sig || ''); });
   function sidePane() {
     var s = selPlats().map(function (a) { var p = document.querySelector('.panel[data-acc="' + a.id + '"]'), c = p && p.querySelector('textarea[name$="[custom]"]'); return c ? { a: a, p: p, c: c } : null; }).filter(Boolean); if (!s.length) return toast(T.pickAcc);
     show(head('layers', T.sdT) + '<p class="text-xs text-ink-500 -mt-2 mb-3">' + esc(T.sdH) + '</p><div class="cpt-side"><label class="cpt-sd is-base"><span class="cpt-sd-h"><b>' + esc(T.sdBase) + '</b><small data-n="b"></small></span><textarea class="input !mt-0 text-sm" rows="9" dir="auto" data-sd="b"></textarea></label>' +
-      s.map(function (o, i) { return '<div class="cpt-sd"><div class="cpt-sd-h"><b class="truncate"><bdi>' + esc((o.p.querySelector('summary b') || {}).textContent || '') + '</bdi></b><span class="badge">' + esc((o.p.querySelector('summary .badge') || {}).textContent || o.a.pf) + '</span><small data-n="' + i + '"></small></div><textarea class="input !mt-0 text-sm" rows="9" dir="auto" data-sd="' + i + '" aria-label="' + esc(T.sdOwn) + '"></textarea><div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs"><span data-st="' + i + '" class="text-ink-500 flex-1"></span><button type="button" class="link" data-fit="' + i + '">' + esc(T.sdFit) + '</button><button type="button" class="link" data-rs="' + i + '">' + esc(T.sdReset) + '</button></div></div>'; }).join('') +
+      s.map(function (o, i) { return '<div class="cpt-sd"><div class="cpt-sd-h"><b class="truncate"><bdi>' + esc((o.p.querySelector('summary b') || {}).textContent || '') + '</bdi></b><span class="badge">' + esc((o.p.querySelector('summary .badge') || {}).textContent || o.a.pf) + '</span><small data-n="' + i + '"></small></div><textarea class="input !mt-0 text-sm" rows="9" dir="auto" data-sd="' + i + '" aria-label="' + esc(T.sdOwn) + '"></textarea><div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs"><span data-st="' + i + '" class="text-ink-500 flex-1"></span><button type="button" class="link" data-fit="' + i + '">' + esc(T.sdFit) + '</button><button type="button" class="link" data-rs="' + i + '">' + esc(T.sdReset) + '</button></div><details class="cpt-df" data-df="' + i + '" hidden><summary>' + esc(T.sdDiff) + '</summary><p dir="auto"></p></details></div>'; }).join('') +
       '</div><div class="flex justify-end mt-4"><button type="button" class="btn-primary" data-x="close">' + esc(T.sdDone) + '</button></div>', 'side');
     var root = pane.querySelector('.cpt-side'), q = function (x) { return root.querySelector(x); };
     var set = function (el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
     var draw = function (skip) { if (skip !== 'b') q('[data-sd="b"]').value = ta.value; q('[data-n="b"]').textContent = Array.from(ta.value).length;
-      s.forEach(function (o, i) { var own = o.c.value.trim() !== '', v = own ? o.c.value : ta.value, n = Array.from(v).length, l = LIM[o.a.pf] || 0, b = q('[data-n="' + i + '"]'); if (String(i) !== skip) q('[data-sd="' + i + '"]').value = v; b.textContent = n + (l ? ' / ' + l : ''); b.classList.toggle('is-over', !!l && n > l); q('[data-st="' + i + '"]').textContent = own ? T.sdOwn : T.sdSame; q('[data-rs="' + i + '"]').hidden = !own; }); };
+      s.forEach(function (o, i) { var own = o.c.value.trim() !== '', v = own ? o.c.value : ta.value, n = Array.from(v).length, l = LIM[o.a.pf] || 0, b = q('[data-n="' + i + '"]'); if (String(i) !== skip) q('[data-sd="' + i + '"]').value = v; b.textContent = n + (l ? ' / ' + l : ''); b.classList.toggle('is-over', !!l && n > l); q('[data-st="' + i + '"]').textContent = own ? T.sdOwn : T.sdSame; q('[data-rs="' + i + '"]').hidden = !own; var df = q('[data-df="' + i + '"]'); df.hidden = !own || !ta.value.trim(); if (own) df.lastChild.innerHTML = diff(ta.value.trim(), o.c.value.trim()); }); };
     root.addEventListener('input', function (e) { var k = e.target.dataset.sd; if (k === undefined) return; if (k === 'b') set(ta, e.target.value); else set(s[+k].c, e.target.value === ta.value ? '' : e.target.value); draw(k); });
     root.addEventListener('focusout', function (e) { if (e.target.dataset.sd !== undefined) draw(); }); // خانة فارغة تعود إلى النص الأساسي
     root.addEventListener('click', function (e) { var f = e.target.closest('[data-fit]'), r = e.target.closest('[data-rs]'); if (r) set(s[+r.dataset.rs].c, ''); else if (f) { if (!ta.value.trim()) return toast(T.empty); var o = s[+f.dataset.fit], src = o.c.value.trim() || ta.value, v = adapt(src, o.a.pf); set(o.c, v === ta.value.trim() ? '' : v); } else return; draw(); });
@@ -151,11 +163,12 @@
     var len = Array.from(txt.trim()).length, tags = (txt.match(/#[^\s#]+/g) || []).length, links = txt.match(/https?:\/\/\S+/g) || [];
     var hasMedia = !!(document.querySelector('#mediaPreview *') || document.querySelector('#libMedia *'));
     if (!len && !hasMedia) { chk.innerHTML = ''; return; }
-    pfs.forEach(function (pf) { var lim = LIM[pf]; if (lim && len > lim) issues.push(T.cLong.replace('%s', pf).replace('%s', len).replace('%s', lim)); });
+    s.forEach(function (a) { var lim = LIM[a.pf], n = Array.from(eff(a).trim()).length; if (lim && n > lim) issues.push(T.cLong.replace('%s', (accName(a).split(' · ')[1] || a.pf)).replace('%s', n).replace('%s', lim)); });
+    var mx = function (ps) { return s.reduce(function (m, a) { return ps.indexOf(a.pf) > -1 ? Math.max(m, (eff(a).match(/#[^\s#]+/g) || []).length) : m; }, 0); };
     if ((pfs.indexOf('instagram') > -1 || pfs.indexOf('tiktok') > -1 || pfs.indexOf('pinterest') > -1) && !hasMedia) issues.push(T.cMedia);
-    if (pfs.indexOf('instagram') > -1 && tags > 30) issues.push(T.cTagsIg);
-    if ((pfs.indexOf('facebook') > -1 || pfs.indexOf('linkedin') > -1) && tags > 5) issues.push(T.cTags.replace('%s', tags));
-    if (links.length && pfs.indexOf('instagram') > -1) issues.push(T.cIgLink);
+    if (mx(['instagram']) > 30) issues.push(T.cTagsIg);
+    if (mx(['facebook', 'linkedin']) > 5) issues.push(T.cTags.replace('%s', mx(['facebook', 'linkedin'])));
+    if (s.some(function (a) { return a.pf === 'instagram' && /https?:\/\//.test(eff(a)); })) issues.push(T.cIgLink);
     links.forEach(function (l) { if (!/^https?:\/\/[^\s/]+\.[^\s/]+/.test(l) || /[)\].,،]$/.test(l)) issues.push(T.cBadLink.replace('%s', l.slice(0, 40))); });
     if (/[A-Z]{12,}/.test(txt)) issues.push(T.cCaps);
     if (/(.)\1{5,}/u.test(txt)) issues.push(T.cRepeat);
@@ -166,8 +179,9 @@
     if (wi && wi.value && (!md || md.value === 'schedule') && (X.black || []).length) { var wd = new Date(wi.value), dw = wd.getDay(), hm = wi.value.slice(11, 16); if ((X.black || []).some(function (b) { return b.days.indexOf(dw) > -1 && hm >= b.from && hm < b.to; })) issues.push(T.cBlack); }
     if (!issues.length && document.querySelector('input[name="accounts[]"]:checked')) ok.push(T.cOk);
     chk.innerHTML = issues.map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 px-2 py-0.5">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(x) + '</span>'; }).join('') +
-      ok.map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-lime-50 border border-lime-200 text-lime-800 px-2 py-0.5">✓ ' + esc(x) + '</span>'; }).join('');
+      ok.map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-lime-50 border border-lime-200 text-lime-800 px-2 py-0.5">✓ ' + esc(x) + '</span>'; }).join('') + (s.some(bad) ? '<button type="button" class="link" data-fixall>' + esc(T.fixT) + '</button>' : '');
   }
+  if (chk) chk.addEventListener('click', function (e) { if (!e.target.closest('[data-fixall]')) return; var n = 0; selPlats().forEach(function (a) { if (bad(a) && putC(a, adapt(eff(a), a.pf))) n++; }); toast(T.fixOk.replace('%s', n)); check(); });
   var ct = null; function later() { clearTimeout(ct); ct = setTimeout(check, 250); }
   ta.addEventListener('input', later); document.addEventListener('change', function (e) { if (e.target.name === 'accounts[]' || e.target.type === 'file' || e.target.id === 'whenInput' || e.target.classList.contains('mode')) later(); }); document.addEventListener('input', function (e) { if (e.target.id === 'whenInput') later(); });
   new MutationObserver(later).observe(document.getElementById('mediaPreview') || document.body, { childList: true, subtree: true });
@@ -319,9 +333,10 @@
       ta.dispatchEvent(new Event('input', { bubbles: true })); return tagsPane(); }
     if (x.dataset.deltags !== undefined) { if (!(window.fxRe ? fxRe : confirm)(T.delQ)) return; X.tags.splice(+x.dataset.deltags, 1); return saveTags(T.deleted); }
     if (x.dataset.x === 'sigsave' || x.dataset.x === 'sigadd') { var sg = document.getElementById('cpt-sig').value.trim(), add = x.dataset.x === 'sigadd'; if (add && !sg) return document.getElementById('cpt-sig').focus();
-      if (add && ta.value.indexOf(sg) >= 0) return toast(T.sigIn, 'error');
+      var sa = document.getElementById('cpt-sig-a').value, so = sa && selPlats().filter(function (a) { return a.id === sa; })[0]; if (add && (so ? eff(so) : ta.value).indexOf(sg) >= 0) return toast(T.sigIn, 'error');
+      if (add && so) { putC(so, eff(so).replace(/\s+$/, '') + (eff(so).trim() ? '\n\n' : '') + sg); hide(); return toast(T.sdDone); }
       if (add) { hide(); return setText(ta.value.replace(/\s+$/, '') + (ta.value.trim() ? '\n\n' : '') + sg); }
-      x.disabled = true; return void post({ action: 'cpt_save', kind: 'sig', data: sg }).then(function (r) { x.disabled = false; if (!r.ok) return toast(r.error, 'error'); X.sig = r.sig; toast(T.saved); }).catch(function () { x.disabled = false; toast(T.err || '✕', 'error'); }); }
+      x.disabled = true; return void post({ action: 'cpt_save', kind: 'sig', acc: sa, data: sg }).then(function (r) { x.disabled = false; if (!r.ok) return toast(r.error, 'error'); if (sa) X.sigs[sa] = r.sig; else X.sig = r.sig; toast(T.saved); }).catch(function () { x.disabled = false; toast(T.err || '✕', 'error'); }); }
     if (x.dataset.x === 'savetags') {
       var nm = document.getElementById('cpt-tn').value.trim(), tv = (document.getElementById('cpt-tv').value.match(/#[^\s#]+/g) || []).join(' ');
       if (!nm || !tv) return toast(T.tagNeed);
