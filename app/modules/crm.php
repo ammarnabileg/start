@@ -937,14 +937,14 @@ function crm_stage_days(string $from, string $to, ?int $uid = null): array
     $map = []; foreach (['ar', 'en'] as $lg) foreach (crm_stage_defaults($lg) + crm_stages($lg) as $k => $v) $map[$v] = $k; foreach (['ar', 'en'] as $lg) foreach (crm_stages($lg) as $k => $v) $map[$v] = $k;
     $own = $uid === null ? '' : ' AND l.owner_id = ' . $uid;
     $st = db()->prepare("SELECT a.*, l.created_at born FROM crm_acts a JOIN crm_leads l ON l.id = a.lead_id AND l.workspace_id = a.workspace_id WHERE a.workspace_id = ? AND a.kind = 'stage' AND a.created_at < ?$own ORDER BY a.lead_id, a.id"); $st->execute([(int)ws('id'), $to]);
-    $o = []; $lid = 0; $cur = null; $at = 0;
+    $o = []; $lid = 0; $cur = null; $at = 0; $ord = array_flip(array_keys(crm_stages())); // إلى أين ذهبوا: مرحلة لاحقة أو خسارة أو رجوع
     while ($r = $st->fetch()) {
         if ($lid !== (int)$r['lead_id']) { $lid = (int)$r['lead_id']; $cur = 'new'; $at = strtotime((string)$r['born']); }
         if (strpos((string)($r['st'] ?? ''), '>')) [$a, $b] = explode('>', (string)$r['st'], 2); else { $x = preg_split('/\s*[←→]\s*/u', (string)$r['body']); $a = $map[trim((string)($x[0] ?? ''))] ?? null; $b = count($x) === 2 ? ($map[trim((string)$x[1])] ?? null) : null; } $t = strtotime((string)$r['created_at']);
-        if ($a !== null && $a === $cur && (string)$r['created_at'] >= $from) { $o[$a]['n'] = ($o[$a]['n'] ?? 0) + 1; $o[$a]['s'] = ($o[$a]['s'] ?? 0) + max(0, $t - $at); }
+        if ($a !== null && $a === $cur && (string)$r['created_at'] >= $from) { $o[$a]['n'] = ($o[$a]['n'] ?? 0) + 1; $o[$a]['s'] = ($o[$a]['s'] ?? 0) + max(0, $t - $at); $w = $b === 'lost' ? 'lost' : ($b !== null && isset($ord[$b], $ord[$a]) && $ord[$b] > $ord[$a] ? 'fw' : 'back'); $o[$a][$w] = ($o[$a][$w] ?? 0) + 1; }
         $cur = $b; $at = $t;
     }
-    $out = []; foreach ($o as $k => $x) $out[$k] = ['n' => $x['n'], 'days' => $x['s'] / $x['n'] / 86400];
+    $out = []; foreach ($o as $k => $x) $out[$k] = ['n' => $x['n'], 'days' => $x['s'] / $x['n'] / 86400, 'fw' => $x['fw'] ?? 0, 'lost' => $x['lost'] ?? 0];
     return $out;
 }
 

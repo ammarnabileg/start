@@ -8458,4 +8458,9 @@ return [
     "لا توجد قواعد." => "No rules.",
     "%s بلا تواصل. المدة بالأيام: %s" => "No contact with %s. Days: %s",
     "%s من العملاء بلا تواصل. المدة بالأيام: %s. أولهم: %s" => "%s leads with no contact. Days: %s. First: %s",
+    "قمع المراحل ومدة البقاء" => "Stage funnel and time in stage",
+    "لمن غادروا كل مرحلة خلال الفترة: كم منهم تقدّم وكم خسرناه، ومتوسط أيام بقائهم فيها." => "For leads who left each stage in this period: how many moved forward, how many were lost, and their average days in it.",
+    "تقدّم %s · خسرنا %s" => "Moved forward %s · Lost %s",
+    "لم يُتواصل معه بعد" => "Not contacted yet",
+    "بلا موعد متابعة" => "No follow-up date",
 ];
