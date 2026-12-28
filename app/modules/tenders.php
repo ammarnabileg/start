@@ -349,17 +349,25 @@ function tnd_merge(): array
 {
     static $M = null; if ($M !== null) return $M; $st = mi_stamp(); $c = mi_cache_get('tmerge', 21600); if ($c && ($c['st'] ?? '') === $st) return $M = $c;
     $R = ['st' => $st, 'to' => [], 'also' => [], 'dl' => [], 'skip' => []]; $seen = []; $url = [];
-    foreach (db()->query("SELECT id, src, country, name, deadline, IF(src = 'bahrain', url, '') u FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC") as $t) {
+    foreach (db()->query("SELECT id, src, country, name, agency, ref, deadline, IF(src = 'bahrain', url, '') u FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC") as $t) {
         $id = (int)$t['id']; $s = (string)$t['src']; $co = strtoupper((string)$t['country']) ?: 'SA';
         if (!mi_arab($co) || preg_match('/do not bid|\btest \d{3,}|^[\d\s-]*test\b\s*-/i', (string)$t['name'])) { $R['skip'][$id] = 1; continue; }
         if ($t['u'] !== '') { if (isset($url[$t['u']])) { $R['to'][$id] = $url[$t['u']]; continue; } $url[$t['u']] = $id; }
         $dd = $t['deadline'] ? (int)floor(strtotime($t['deadline']) / 86400) : 0; $k = $co . '|' . md5(tnd_key((string)$t['name'])); $p = 0;
-        foreach ($seen[$k] ?? [] as $i => [$s1, $d1, $id1]) if ($s1 !== $s && (!$dd || !$d1 || abs($dd - $d1) <= 2)) { $p = $id1; if (!$d1 && $dd) { $R['dl'][$id1] = $t['deadline']; $seen[$k][$i][1] = $dd; } break; } // الاسم كاملًا، وموعد الإغلاق نفسه إن أُعلن في المصدرين
-        if (!$p) { $seen[$k][] = [$s, $dd, $id]; continue; }
+        $ag = tnd_agency_key((string)$t['agency']); $rf = mb_strtolower(trim((string)$t['ref'])); $long = mb_strlen((string)$t['name']) >= 30 && count(array_unique(explode(' ', tnd_key((string)$t['name'])))) >= 5;
+        foreach ($seen[$k] ?? [] as $i => [$s1, $d1, $id1, $a1, $r1]) if ($s1 !== $s && (!$dd || !$d1 || abs($dd - $d1) <= 2) && ((strlen($rf) >= 5 && $rf === $r1) || tnd_same_agency($ag, $a1) || ($dd && $d1 && $long))) { $p = $id1; if (!$d1 && $dd) { $R['dl'][$id1] = $t['deadline']; $seen[$k][$i][1] = $dd; } break; } // الاسم كاملًا وموعد لا يتعارض، ومعهما الرقم المرجعي أو الجهة نفسها أو موعد معلن في الاثنين مع اسم طويل. عند الشك لا دمج
+        if (!$p) { $seen[$k][] = [$s, $dd, $id, $ag, $rf]; continue; }
         $R['to'][$id] = $p; if (!in_array($s, $R['also'][$p] ?? [], true)) $R['also'][$p][] = $s;
     }
     mi_cache_put('tmerge', $R); return $M = $R;
 }
+/** كلمات الجهة المميزة، بلا «وزارة» و«الوطنية» وأمثالها */
+function tnd_agency_key(string $s): array
+{
+    $g = array_flip(['وزاره', 'هييه', 'هيئه', 'شركه', 'موسسه', 'مؤسسه', 'اداره', 'امانه', 'بلديه', 'مديريه', 'مجموعه', 'مركز', 'عامه', 'عام', 'وطنيه', 'سعوديه', 'سعودي', 'مملكه', 'دوله', 'حكومه', 'في', 'و', 'of', 'the', 'and', 'for', 'ministry', 'authority', 'company', 'co', 'general', 'national', 'department', 'government', 'saudi', 'ltd', 'llc']);
+    return array_values(array_unique(array_filter(explode(' ', mb_strtolower(tnd_key($s))), function ($w) use ($g) { return mb_strlen($w) > 1 && !isset($g[$w]); })));
+}
+function tnd_same_agency(array $a, array $b): bool { return $a && $b && !(count($a) <= count($b) ? array_diff($a, $b) : array_diff($b, $a)); }
 /** يطبّق الدمج على صفوف القائمة: يحذف المكرر، وينقل علامة الشركة إلى الأصل */
 function tnd_merge_rows(array $rows): array
 {

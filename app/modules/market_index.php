@@ -11,7 +11,7 @@
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
 const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
-const MI_V = 19;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 20;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -355,7 +355,7 @@ function mi_rows(): array
             $news = $a['src'] === 'gnews'; if ($news) $gn++;
             // خبر يجمع عقود سوق أو سنة كاملة ليس عقدًا واحدًا: يبقى في العدّ بلا قيمة
             $ti = (string)$a['title'];
-            $agg = (bool)preg_match('/في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|المناقصات الحكومية|\d+ مناقصة|في اجتماعه|عقود المنطقة|الشرق الأوسط وشمال|إجمالي (?:ال)?(?:عقود|ترسيات|مشاريع)|ترفع عقود|government tenders|awards? \d+ tenders|project awards|contracts in \d{4}/iu', $ti); $v = $agg ? null : mi_value($a['value_text'], $co, $ti);
+            $agg = taws_agg($ti); $v = $agg ? null : mi_value($a['value_text'], $co, $ti);
             $cl = (string)$a['client']; $wi = (string)$a['winner'];
             $x = ['id' => (int)$a['id'], 'agg' => $agg, 'co' => $co, 'sec' => $news ? mi_sector($ti, '', $cl) : mi_award_sector((string)$a['sector'], $ti, $cl), 'd' => $d, 'usd' => $v ? round($v[0]) : 0, 'multi' => $v && $v[1] ? 1 : 0, 'est' => $v && $v[2] ? 1 : 0, 'cond' => $v ? (int)$v[3] : (int)preg_match('/مشروط|conditional/iu', $ti), 'ck' => $c1[0], 'cn' => $c1[1], 'wk' => $w1[0], 'wn' => $w1[1], 'ti' => $ti, 'vt' => (string)$a['value_text'], 'tk' => mi_tokens($ti . ' ' . $cl . ' ' . $wi . ' ' . $w1[1] . ' ' . $c1[1]), 'wt' => $w1[0] === '' ? [] : mi_tokens($wi . ' ' . $w1[1])];
             $aw[] = $x;
