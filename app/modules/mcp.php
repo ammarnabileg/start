@@ -649,8 +649,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text(json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'ext_message':
             $brief = function_exists('ai_kb_brief_text') ? mb_substr(ai_kb_brief_text((int)ws('id')), 0, 2500) : ''; $ch = ($args['channel'] ?? '') === 'email' ? 'email' : 'whatsapp'; $lg = ($args['lang'] ?? 'ar') === 'en' ? 'English' : 'Modern Standard Arabic';
-            try { $r = ai_chat([['role' => 'system', 'content' => 'You write short, warm, specific B2B first-outreach messages in ' . $lg . '. ' . ($ch === 'email' ? 'Return "Subject: ..." on the first line, then a body under 90 words.' : 'Return one WhatsApp message under 60 words, no subject.') . ' No placeholders, no emojis overload, end with a soft question. Sender company profile: ' . $brief],
-                ['role' => 'user', 'content' => 'Recipient: ' . (string)$args['name'] . ' — ' . (string)($args['title'] ?? '') . ' at ' . (string)($args['company'] ?? '')]], 400, 'assistant'); }
+            try { $ms = [['role' => 'system', 'content' => 'You write short, warm, specific B2B first-outreach messages in ' . $lg . '. ' . ($ch === 'email' ? 'Return "Subject: ..." on the first line, then a body under 90 words.' : 'Return one WhatsApp message under 60 words, no subject.') . ' No placeholders, no emojis overload, end with a soft question. Sender company profile: ' . $brief],
+                ['role' => 'user', 'content' => 'Recipient: ' . (string)$args['name'] . ' — ' . (string)($args['title'] ?? '') . ' at ' . (string)($args['company'] ?? '')]]; $ai = fn() => ai_chat($ms, 400, 'assistant'); $r = $ch === 'email' ? mc_chat(mcp_actor_id(), $ms, 'assistant', $ai) : $ai(); }
             catch (Throwable $e) { return $err($e->getMessage()); }
             return $text(trim((string)($r['text'] ?? $r['content'] ?? '')));
         case 'ext_insight': case 'ext_company':
