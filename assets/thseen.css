@@ -3707,3 +3707,5 @@ html.dark .bg-indigo-100.text-indigo-700,html.dark .bg-violet-100{color:#6ee7b7!
 html.dark .cx-st.bad,html.dark .text-red-600{color:#ff8080}
 .text-ink-300:not(svg){color:rgb(var(--ink-500))}
 .at-status.on{color:color-mix(in srgb,rgb(var(--brand-600)) 55%,rgb(var(--ink-900)))!important}
+.btn-primary.fx-dg,.btn-primary.fx-dg:hover{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important}
+.btn-primary.fx-dg:hover{background:#b91c1c!important}

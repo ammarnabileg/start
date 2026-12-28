@@ -9860,4 +9860,6 @@ Here is your quote: %s
     "نمط التكرار" => "Repeat pattern",
     "كل كم يوم" => "Every how many days",
     "عدد مرات النشر" => "Number of times to publish",
+    "صلاحية إدارة كاملة" => "Full admin permission",
+    "حفظ الصلاحية" => "Save permission",
 ];
