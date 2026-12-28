@@ -247,6 +247,17 @@
   W.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { r = b.dataset.r; fv = ''; press(b); load(0); }; });
   var bx = W.querySelector('.mi-box'); if (bx) bx.onchange = function () { box = bx.value; var u = new URL(location.href); u.searchParams.set('box', box); location.href = u; };
   document.querySelector('[data-mi-re]').onclick = function () { fd = null; if (fv) follow(); else load(0); };
+  // ملخص الصباح على واتساب
+  (function () {
+    var M = W.querySelector('.mv-d'), f = M.querySelector('form'), st = M.querySelector('[data-mvn]'), v = T.mv;
+    document.querySelector('[data-mv]').onclick = function () { M.showModal(); }; M.querySelector('[data-x]').onclick = function () { M.close(); };
+    function show() { if (st) { var m = v.on ? (T.mvn[v.note] ? T.mvn[v.note] + ' ' : '') + T.mvo.replace('%s', v.left) : T.mvn[v.note] || ''; st.textContent = m; st.hidden = !m; } if (f) { f.querySelector('.btn-primary').textContent = T.mvb[v.on ? 1 : 0]; f.querySelector('[data-mvx]').hidden = !v.on; } }
+    show(); if (!f) return; var er = f.querySelector('.mi-er'), P = f.querySelector('.mv-p'), go = f.querySelector('.btn-primary');
+    function save(on) { if (go.disabled) return; go.disabled = true; er.hidden = true; var was = v.on; post({ action: 'voice', on: on, mbox: f.elements.mbox.value, hour: f.elements.hour.value, consent: f.elements.consent.checked ? 1 : 0 }).then(function (j) { go.disabled = false; if (!j.ok) { er.textContent = j.error || T.err; er.hidden = false; return; } v = j.v; if (!on) f.elements.consent.checked = false; show(); say(on ? (was ? T.mvu : T.mvs) : T.mvx); if (on) M.close(); }); }
+    f.onsubmit = function (ev) { ev.preventDefault(); ev.stopPropagation(); save(1); }; f.querySelector('[data-mvx]').onclick = function () { save(0); };
+    f.elements.mbox.onchange = function () { P.hidden = true; };
+    f.querySelector('[data-mvp]').onclick = function () { var b = this, u = new URL(W.dataset.u, location.href); u.searchParams.set('ajax', 'voice'); u.searchParams.set('box', f.elements.mbox.value); b.disabled = true; P.hidden = false; P.textContent = T.mvw; fetch(u, { cache: 'no-store' }).then(function (x) { return x.json(); }).catch(function () { return { error: T.err }; }).then(function (j) { b.disabled = false; P.textContent = j.error || j.text; }); };
+  })();
   load(0);
   // رسالة جاهزة من صفحة أخرى: تأتي بعد # فلا تصل إلى سجلات الخادم، ولا تُرسل إلا بضغطة
   if (location.hash.indexOf('#new=') === 0) { try { var pre = JSON.parse(decodeURIComponent(location.hash.slice(5))); ['to', 'subject', 'body'].forEach(function (k) { pre[k] = typeof pre[k] === 'string' ? pre[k].slice(0, 20000) : ''; }); compose({ pre: pre }); } catch (x) {} history.replaceState(null, '', location.pathname + location.search); }
