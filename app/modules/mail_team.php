@@ -35,8 +35,8 @@ function mk_act(int $wid, int $uid, array $bx, array $p): array
     if ($op === 'snooze') { $w = mi_when(is_string($p['at'] ?? null) ? $p['at'] : ''); if ($w === '') throw new RuntimeException(t('اختر موعد عودة الرسالة.')); mk_room($wid, $uid, count($ids)); foreach ($ids as $c => $i) mk_put($wid, $bx, 'snooze', $uid, $uid, $c, $i, (int)strtotime($w)); return []; }
     if ($op === 'assign') {
         if (!$bx['sh']) throw new RuntimeException(t('الإسناد متاح في البريد المشترك فقط.')); $to = (int)(is_string($p['to'] ?? null) ? $p['to'] : 0); if (!in_array($to, array_column(mk_members($wid), 'id'), true)) throw new RuntimeException(t('اختر عضوًا من الشركة.')); mk_room($wid, $to, count($ids));
-        $h = db()->prepare("SELECT conv, user_id, by_id FROM mail_marks WHERE workspace_id = ? AND box_id = ? AND kind = 'assign' AND conv IN (" . implode(',', array_fill(0, count($ids), '?')) . ')'); $h->execute(array_merge([$wid, $bx['id']], array_keys($ids)));
-        if (!can('team.manage')) foreach ($h->fetchAll() as $r) if ((int)$r['user_id'] !== $uid && (int)$r['by_id'] !== $uid) throw new RuntimeException(t('إحدى الرسائل مسندة إلى عضو آخر. ينقلها هو أو من أسندها أو مدير الشركة.'));
+        $h = db()->prepare("SELECT m.conv, m.user_id, m.by_id FROM mail_marks m JOIN workspace_users w ON w.workspace_id = m.workspace_id AND w.user_id = m.user_id AND w.status = 'active' WHERE m.workspace_id = ? AND m.box_id = ? AND m.kind = 'assign' AND m.conv IN (" . implode(',', array_fill(0, count($ids), '?')) . ')'); $h->execute(array_merge([$wid, $bx['id']], array_keys($ids)));
+        /* من غادر الشركة لا يحجز الرسالة */ if (!can('team.manage')) foreach ($h->fetchAll() as $r) if ((int)$r['user_id'] !== $uid && (int)$r['by_id'] !== $uid) throw new RuntimeException(t('إحدى الرسائل مسندة إلى عضو آخر. ينقلها هو أو من أسندها أو مدير الشركة.'));
         foreach ($ids as $c => $i) mk_put($wid, $bx, 'assign', $to, 0, $c, $i, 0);
         if ($to !== $uid) notif_add($wid, $to, null, 'mail', ['أسند إليك %1$s رسائل من البريد المشترك %2$s. العدد: %3$s', (string)(current_user()['name'] ?? ''), $bx['em'], (string)count($ids)]); return [];
     }

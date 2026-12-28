@@ -70,7 +70,7 @@ function ql_decide(array $d, bool $ok, int $rev, string $why): void
     elseif ((int)$l['rev'] !== $rev) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.'));
     elseif (mb_strlen($why) < 3) throw new RuntimeException(t('اكتب ما يجب تعديله.'));
     ql_event((int)$l['id'], $ok ? 'pass' : 'back', $ok ? $by : $by . "\n" . $why); log_activity($ok ? 'crm.quote_pass' : 'crm.quote_back', (string)$s['no']);
-    if ($to !== crm_uid()) crm_notify($to, (int)$d['lead_id'], 'quote', $ok ? ['اعتمد %s عرض السعر %s. أرسل الرابط إلى العميل.', $by, (string)$s['no']] : ['أعاد %s عرض السعر %s للتعديل: %s', $by, (string)$s['no'], $why]);
+    if ($to !== crm_uid()) crm_notify($to, (int)$d['lead_id'], 'quote', $ok ? ['اعتمد %s عرض السعر %s. أرسل الرابط إلى العميل.', $by, (string)$s['no'], '#' . (int)$d['id']] : ['أعاد %s عرض السعر %s للتعديل: %s', $by, (string)$s['no'], $why, '#' . (int)$d['id']]);
 }
 
 /** ينشئ الرابط أو يحدّث نسخته. الرابط نفسه يبقى بعد التحديث، والعرض الموافَق عليه لا يتغير */
@@ -103,7 +103,7 @@ function ql_save(array $d, array $p): array
         db()->prepare('INSERT INTO quote_links (workspace_id, deal_id, token_hash, token_enc, data, expires_at, created_by, hold) VALUES (?, ?, ?, ?, ?, FROM_UNIXTIME(?), ?, ?)')->execute([$w, (int)$d['id'], hash('sha256', $tok), encrypt_secret($tok), $js, $e->getTimestamp(), (int)$me['id'], $hold]);
         ql_event((int)db()->lastInsertId(), 'created'); log_activity('crm.quote_link', $s['no']); crm_act_add((int)$d['lead_id'], 'note', t('أُنشئ رابط عرض السعر: %s', $s['no']));
     }
-    $l = ql_get((int)$d['id']); if ($hold && $l) { ql_event((int)$l['id'], 'hold', (string)$me['name']); crm_notify(null, (int)$d['lead_id'], 'quote', ['ينتظر اعتمادك عرض السعر %s من %s. أعلى إجمالي: %s', $s['no'], (string)$me['name'], ql_money(ql_top($s), $s['cur'])]); }
+    $l = ql_get((int)$d['id']); if ($hold && $l) { ql_event((int)$l['id'], 'hold', (string)$me['name']); foreach (ws_can_users('crm.manage') as $bu) crm_notify((int)$bu, (int)$d['lead_id'], 'quote', ['ينتظر اعتمادك عرض السعر %s من %s. أعلى إجمالي: %s', $s['no'], (string)$me['name'], ql_money(ql_top($s), $s['cur']), '#' . (int)$d['id']]); }
     return $l;
 }
 

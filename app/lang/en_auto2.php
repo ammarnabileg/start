@@ -9274,7 +9274,6 @@ Here is your quote: %s
     'اجتماع في Outlook' => 'Meeting in Outlook',
     'مؤجلة حتى %s' => 'Snoozed until %s',
     'مسندة إليك' => 'Assigned to you',
-    'تختفي الرسالة من قائمتك وننبهك في الموعد. وتعود فورًا إن وصل رد جديد.' => 'The message leaves your list and we notify you when it\'s due. It comes back right away if a new reply arrives.',
     'يصل تنبيه إلى العضو، ويظهر اسمه على الرسالة لكل أعضاء الشركة.' => 'The member gets a notification, and everyone in the company sees their name on the message.',
     'موعد العودة' => 'Come back at',
     'أُجّلت الرسالة.' => 'Snoozed.',
@@ -9334,4 +9333,7 @@ Here is your quote: %s
     'حد الاعتماد' => 'Approval limit',
     'ما الذي يجب تعديله؟' => 'What needs to change?',
     'إرسال الملاحظة' => 'Send note',
+    "فتح البريد" => "Open Email",
+    'تختفي الرسالة من قائمتك، ويصلك تنبيه خلال ساعة من الموعد. وتعود فورًا إن وصل رد جديد.' => 'The message leaves your list, and you get a notification within an hour of the time you choose. It comes back right away if a new reply arrives.',
+    'فتح العرض' => 'Open quote',
 ];
