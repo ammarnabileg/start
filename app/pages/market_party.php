@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     else flash('error', t('مالكش صلاحية.'));
     redirect(mp_url($k, $name));
 }
-session_write_close(); $D = mp_data($k, $name);
+$D = mp_data($k, $name);
 $x = [$name]; foreach ($D['aw'] as $r) array_push($x, (string)$r['title'], (string)$r['client'], (string)$r['winner'], (string)$r['value_text']); foreach (array_merge($D['open'], $D['bids']) as $r) array_push($x, (string)$r['name'], (string)($r['agency'] ?? '')); foreach ($D['win'] as $w) $x[] = $w[0]; $x = array_merge($x, array_map('strval', array_keys($D['act'])));
 $m = lang() === 'en' ? tnl_get(array_values(array_filter($x, 'strlen'))) : []; $T = fn($s) => $m[(string)$s] ?? (string)$s; // المترجم من قبل فقط، بلا طلب جديد
 $known = false; if ($canT) { $st = db()->prepare('SELECT 1 FROM crm_companies WHERE workspace_id = ? AND hidden = 0 AND LOWER(name) = LOWER(?) LIMIT 1'); $st->execute([(int)ws('id'), $name]); $known = (bool)$st->fetchColumn(); }
