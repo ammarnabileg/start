@@ -3539,3 +3539,4 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 .mi-cmp .mc-r select:disabled{background:none!important;color:rgb(var(--ink-900))!important;opacity:1;padding-inline-start:.25rem}
 .ql-i legend{float:inline-start;width:100%;padding:.5rem 0 .15rem;margin:0}.ql-i legend+*{clear:both}
 .mc-b>*{flex-shrink:0}[dir=rtl] .mc-ed.mt:not([dir=ltr]){direction:rtl}
+.ql-i legend{float:inline-start;width:100%;padding:.5rem 0 .15rem;margin:0}.ql-i legend+*{clear:both}

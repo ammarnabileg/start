@@ -8912,4 +8912,9 @@ Here is your quote: %s
     'تحديد العملة' => 'Set currency',
     "إضافة الرابط" => "Add link",
     "انتظر حتى تُرسل الرسالة السابقة، ثم أعد المحاولة." => "Wait until the previous email is sent, then try again.",
+    'حدد عملة العرض في مستند الصفقة أولًا.' => 'Set the quote currency in the deal document first.',
+    'مثال: عرض سعر لتجهيز شبكة المكتب' => 'Example: Quote for office network setup',
+    'يراه العميل أعلى العرض.' => 'Your customer sees this at the top of the quote.',
+    'لا توجد عملة في مستند الصفقة، ولا يمكن إنشاء الرابط بدونها.' => 'The deal document has no currency, so the link can\'t be created yet.',
+    'تحديد العملة' => 'Set currency',
 ];
