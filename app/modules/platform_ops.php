@@ -10,7 +10,7 @@ function po_job_groups(): array
         'alerts' => [t('تنبيهات الأداء'), ['alerts', 'ai_alerts', 'watch']],
         'reply' => [t('الردود التلقائية وإخفاء التعليقات'), ['ai_reply', 'ai_rules', 'autohide']],
         'msg' => [t('حملات الرسائل المجدولة'), ['wa_sched', 'campaigns']],
-        'crm' => [t('العملاء والمتابعات'), ['ad_leads', 'prospects', 'followups', 'targets_enrich', 'auto_leads', 'sheet', 'meet', 'seq', 'sla', 'apollo_saved', 'jobchange', 'digest']],
+        'crm' => [t('العملاء والمتابعات'), ['ad_leads', 'prospects', 'followups', 'targets_enrich', 'auto_leads', 'sheet', 'meet', 'seq', 'sla', 'apollo_saved', 'jobchange', 'quote', 'digest']],
         'content' => [t('المحتوى والوسائط وقاعدة المعرفة'), ['evergreen', 'hf', 'agent_content', 'cplan', 'crawl', 'media_purge', 'kb_review']],
         'reports' => [t('التقارير المجدولة'), ['report', 'monthly', 'ad_report', 'aud_sync']],
         'tenders' => [t('المنافسات'), ['tenders', 'tenders_etimad', 'tenders_apify', 'tenders_bahrain', 'tenders_tanafos', 'tenders_forsah', 'tenders_uae', 'tenders_qatar', 'tenders_kuwait', 'tenders_oman', 'tenders_gcc', 'tenders_feeds', 'tenders_translate']],

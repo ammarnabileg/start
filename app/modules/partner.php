@@ -327,7 +327,34 @@ function partner_op_posts_create(array $partner, array $c, array $a): array
     if ($bad) throw new PartnerError('media_rules', 422, implode(' ', $bad));
     $r = $z->createPost($p); $post = (array)($r['post'] ?? []); $id = (string)($post['_id'] ?? '');
     if ($id === '') throw new ZernioException('no post id', 0); // أُرسل بلا رقم: حالته غير مؤكدة، فلا يُعاد
-    return ['post' => partner_post_out($post + ['content' => $text])];
+    $out = partner_post_out($post + ['content' => $text]);
+    // أُوقفت الشركة أثناء الإرسال: قد يكون الإلغاء مرّ قبل ظهور هذا المنشور، فنلغيه هنا
+    $st = db()->prepare('SELECT active FROM partner_companies WHERE id = ?'); $st->execute([(int)$c['id']]);
+    if ($out['status'] === 'scheduled' && !(int)$st->fetchColumn()) { $z->deletePost($id); throw new PartnerError('company_off', 403); }
+    return ['post' => $out];
+}
+
+/** مع الكرون: يفصل الحسابات التي لم تُؤكَّد، ويكمل إلغاء المجدول لشركة أُوقفت. فقط لمن طلب ربطًا أو جدولة في آخر يومين */
+function partner_tick(): string
+{
+    $rows = db()->query("SELECT c.*, EXISTS (SELECT 1 FROM partner_accounts a WHERE a.company_id = c.id AND a.confirmed_at IS NULL)
+            OR EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'accounts.connect' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS look,
+            c.active = 0 AND EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'posts.create' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS stopped
+        FROM partner_companies c WHERE c.profile_id <> '' HAVING look OR stopped ORDER BY c.id")->fetchAll();
+    $n = 0; $bad = 0; $partners = []; $on = db()->prepare('SELECT active FROM partner_companies WHERE id = ?');
+    foreach ($rows as $c) {
+        @set_time_limit(120); // آخر خطوات الكرون الطويل: وقتها لا يعتمد على ما استهلكه قبلها
+        try {
+            $pid = (int)$c['partner_id'];
+            if (!isset($partners[$pid])) { $st = db()->prepare('SELECT * FROM partners WHERE id = ?'); $st->execute([$pid]); $partners[$pid] = $st->fetch(); }
+            $z = partner_zernio($partners[$pid]);
+            if ($c['look']) partner_accounts($z, $c);
+            if ($c['stopped']) { // تُقرأ الحالة من جديد: قد تكون عادت للعمل منذ بداية المرور
+                $on->execute([(int)$c['id']]); if (!(int)$on->fetchColumn()) $n += partner_cancel_scheduled($z, $c);
+            }
+        } catch (Throwable $e) { $bad++; error_log('partner tick: company ' . (int)$c['id'] . ' ' . get_class($e)); } // المرة القادمة تكمل
+    }
+    return $n || $bad ? 'partners cancelled=' . $n . ' errors=' . $bad : '';
 }
 
 function partner_op_posts_list(array $partner, array $c, array $a): array

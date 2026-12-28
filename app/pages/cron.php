@@ -286,6 +286,7 @@ try {
             catch (Throwable $t) { $out[] = 'ws ' . (int)$cw . ': competitors=error'; }
         }
     } catch (Throwable $t) {}
+    try { $pt = function_exists('partner_tick') ? partner_tick() : ''; if ($pt !== '') $out[] = $pt; } catch (Throwable $t) { $out[] = 'partners=error'; }
     save_setting('cron_last_run', gmdate('Y-m-d H:i:s'));
     if (function_exists('po_jobs_record')) po_jobs_record($out, (int)(microtime(true) - $GLOBALS['cron_t0']));
 } finally {

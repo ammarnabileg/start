@@ -5,6 +5,42 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '112_quote_links' => [ // عرض السعر التفاعلي: نسخة ثابتة برابط سري، وما حدث عليها
+        "CREATE TABLE IF NOT EXISTS quote_links (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            deal_id INT UNSIGNED NOT NULL,
+            token_hash CHAR(64) NOT NULL,
+            token_enc VARCHAR(400) NOT NULL,
+            data MEDIUMTEXT NOT NULL,
+            rev INT UNSIGNED NOT NULL DEFAULT 1,
+            created_by INT UNSIGNED NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            expires_at DATETIME NOT NULL,
+            revoked_at DATETIME NULL,
+            opens INT UNSIGNED NOT NULL DEFAULT 0,
+            devices TEXT NULL,
+            secs VARCHAR(500) NULL,
+            pick MEDIUMTEXT NULL,
+            last_total DECIMAL(20,3) NULL,
+            last_sec VARCHAR(10) NULL,
+            last_seen_at DATETIME NULL,
+            accepted_at DATETIME NULL,
+            accepted_name VARCHAR(120) NULL,
+            UNIQUE KEY tok (token_hash),
+            INDEX ws_deal (workspace_id, deal_id),
+            FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS quote_events (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            link_id INT UNSIGNED NOT NULL,
+            kind VARCHAR(12) NOT NULL,
+            body VARCHAR(1000) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX link (link_id, id),
+            FOREIGN KEY (link_id) REFERENCES quote_links(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '111_mail_notes' => [ // ملاحظات الفريق على محادثات البريد: box_id سالب للمشترك وموجب لصاحبه، وconv بصمة المحادثة
         "CREATE TABLE IF NOT EXISTS mail_notes (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

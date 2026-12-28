@@ -73,6 +73,7 @@ dialog{border:0;border-radius:16px;padding:22px;max-width:min(380px,calc(100vw -
   <label><?= e(t('الضريبة %')) ?> <input id="tax" value="<?= e($nf($tax)) ?>" inputmode="decimal" maxlength="6" dir="ltr"></label>
   <label><?= e(t('العملة')) ?> <input id="cur" value="<?= e($cur) ?>" maxlength="8" placeholder="SAR"></label>
   <a href="<?= e(url('crm_doc', ['deal' => (int)$d['id'], 't' => $isInv ? 'quote' : 'invoice'])) ?>"><?= e($isInv ? t('اعرضه كعرض سعر') : t('اعرضه كفاتورة')) ?></a>
+  <?php if (!$isInv): ?><a href="<?= e(url('quote', ['deal' => (int)$d['id']])) ?>"><?= e(t('رابط تفاعلي للعميل')) ?></a><?php endif; ?>
   <button type="button" id="save"><?= e(t('حفظ مع الصفقة')) ?></button><?php if ($canSave): ?><button type="button" id="defs"><?= e(t('اجعل الضريبة والعملة افتراضيتين')) ?></button><?php endif; ?>
   <button type="button" id="reset" hidden><?= e(t('تراجع عن غير المحفوظ')) ?></button>
   <span class="muted" style="color:#B4C0BA"><?= e(t('اضغط على أي نص في الورقة لتعديله، ثم احفظ ليراها زملاؤك.')) ?> <span id="st"><?= e($S ? t('آخر حفظ: %s، %s', (string)$S['by'], fmt_date((string)$S['at'], 'd/m/Y H:i')) : t('لم يُحفظ بعد. يثبت التاريخ ومدة الصلاحية عند أول حفظ.')) ?></span></span><?php if ($isInv): ?><b style="color:#FCD34D"><?= e(t('هذا مستند داخلي، وليس فاتورة ضريبية إلكترونية معتمدة.')) ?></b><?php endif; ?><span id="msg" role="status" aria-live="polite"></span>
