@@ -316,7 +316,7 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
       <a href="<?= e(url('workspaces')) ?>" class="block mb-4 bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-4 py-3 text-sm"><?= e(t('عندك')) ?> <?= count($invites) ?> <?= e(t('دعوة لشركة مستنية ردك ←')) ?></a>
     <?php endif; ?>
     <?= $content ?>
-    <p class="mt-12 text-xs text-ink-400"><?= e(t('الإصدار')) ?> <?= e(APP_VERSION) ?></p>
+    <p class="mt-12 text-xs text-ink-400 ver"><?= e(t('الإصدار')) ?> <?= e(APP_VERSION) ?></p>
   </div>
 </main>
 <dialog id="modal" aria-labelledby="modalTitle" class="w-[min(960px,95vw)] h-[min(760px,90vh)] p-0 rounded-2xl border border-ink-200 bg-ink-50 shadow-2xl backdrop:bg-black/50">
