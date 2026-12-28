@@ -29,6 +29,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'team') { // داخلي لا يصل إلى المنصة، فلا يتطلب صلاحية الإنفاق (إلا تعيين المسؤول)
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             else { $tm = adt_do($z, $k, $cid, $_POST); $say(true, $tm, ['team' => adt_data($cid)]); }
+        } elseif ($action === 'breakdown') { // قراءة فقط
+            $dim = is_string($_POST['dim'] ?? null) ? $_POST['dim'] : '';
+            if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            elseif (!isset(adb_dims((string)$k['p'])[$dim])) $say(false, t('لا تتيح هذه المنصة هذا التقسيم.'));
+            else { session_write_close(); [$bf, $bt] = ads_date_range($range); try { $say(true, '', ['bd' => adb_rows($z, $cid, (string)$k['p'], $bf, $bt, $dim)]); } catch (Exception $e) { $say(false, ads_err($e), ['fixed' => $e->getCode() === 1 && !$e instanceof ZernioException]); } }
         } elseif (!in_array($action, ['campaign_status', 'adset_status', 'ad_status', 'budget', 'copy'], true) || (!in_array($action, ['budget', 'copy'], true) && $toS === '')) {
             $say(false, t('طلب غير صحيح.'));
         } elseif (!can('ads.spend')) { // الإيقاف أيضًا يغيّر الحملة
@@ -203,6 +208,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
         <section class="card p-5"><b class="block text-ink-900 mb-3"><?= e(t('القمع')) ?></b><div id="acp-funnel" class="space-y-2"></div></section>
       </div>
 
+      <?= adb_html($platform) ?>
       <section id="acp-ins" class="acp-ins hidden"></section>
       <?php if (ads_sales_ok()) echo ads_sales_html($cid, (array)($camp['metrics'] ?? []), $cur, $from, $to); ?>
 
@@ -242,6 +248,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
           'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الإعلانات'), 'kBack' => t('رجوع للحملات'), 'kMetric' => t('غيّر مقياس الرسم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
     <script src="assets/ui-ad_campaign.js?v=<?= asset_v('assets/ui-ad_campaign.js') ?>"></script>
+    <script src="assets/ad-breakdown.js?v=<?= asset_v('assets/ad-breakdown.js') ?>"></script>
     <script src="assets/ad-team.js?v=<?= asset_v('assets/ad-team.js') ?>"></script>
     <?php endif; ?>
     <?php

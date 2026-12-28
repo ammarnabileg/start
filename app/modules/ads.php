@@ -49,6 +49,7 @@ function ads_err(Throwable $ex, bool $write = false): string
     // عند الإنشاء: «حدّث الصفحة» لا تفيد، والسبب الحقيقي في رد المنصة
     if ($st === 404 && $write) { $m = trim((string)$ex->getMessage()); error_log('ads write 404: ' . $m); return t('لم تجد المنصة عنصرًا يحتاجه هذا الطلب، مثل الحساب أو الحملة أو النموذج. ردّها: %s', mb_substr($m, 0, 300)); }
     if ($st === 404) return t('لم نجد هذا العنصر في المنصة. ربما حُذف. حدّث الصفحة.');
+    if (!$write && $st >= 500) { error_log('ads read ' . $st . ': ' . $ex->getMessage()); return t('المنصة لا تستجيب الآن. حاول بعد قليل.'); }
     return $ex->getMessage();
 }
 
