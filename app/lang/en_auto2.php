@@ -7410,4 +7410,13 @@ return [
     "الأرقام كما أبلغت بها المنصات. آخر تحديث: %s" => "Numbers as reported by the platforms. Last updated: %s",
     "إنشاء رابط للعميل يتطلب عضوية في الشركة وصلاحية إدارة الإنفاق الإعلاني." => "Creating a client link requires company membership and permission to manage ad spend.",
     "لديك 50 رابطًا ساريًا. ألغِ رابطًا لا تحتاجه أولًا." => "You have 50 active links. Revoke one you no longer need first.",
+    "هل الفرق حقيقي أم صدفة؟" => "Is the difference real or chance?",
+    "نسبة النقر:" => "CTR:",
+    "نسبة التحويل من النقرات:" => "Conversion rate from clicks:",
+    "الأرجح أن الفرق حقيقي لصالح «%s»، بثقة 95%." => "The difference is most likely real, in favour of “%s”, at 95% confidence.",
+    "قد يكون الفرق صدفة، فلا تعتمد عليه في قرارك بعد." => "The difference may be chance, so do not base a decision on it yet.",
+    "تحتاج كل حملة إلى نحو %s ظهور لحسمه." => "Each campaign needs about %s impressions to settle it.",
+    "تحتاج كل حملة إلى نحو %s نقرة لحسمه." => "Each campaign needs about %s clicks to settle it.",
+    "الأرقام قليلة للحكم: أقل حملة لديها %s، والمطلوب 30 على الأقل لكل حملة." => "Too little data to judge: the lowest campaign has %s, and each needs at least 30.",
+    "هذه مقارنة لا اختبار A/B كامل: قد يختلف الجمهور والتوقيت والميزانية بين الحملات. الاختبار الذي يقسم الجمهور عشوائيًا يُنشأ من مدير إعلانات Meta نفسه." => "This is a comparison, not a full A/B test: audience, timing and budget may differ between campaigns. A test that splits the audience randomly is created in Meta Ads Manager itself.",
 ];

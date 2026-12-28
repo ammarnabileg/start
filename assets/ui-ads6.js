@@ -107,13 +107,24 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
       r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('adx-flash'); setTimeout(function () { r.classList.remove('adx-flash'); }, 1600); }); }
 
   /* ---------- المقارنة ---------- */
+  // هل الفرق حقيقي أم صدفة؟ الأفضل مقابل التالي له، باختبار نسبتين (ثقة 95%، وأشد إن زادت الحملات). k: نجاحات، n: محاولات
+  function verdict(ps, what, k, n, needT) {
+    var a = ps.map(function (d) { return { nm: d.name, k: +k(d) || 0, n: +n(d) || 0 }; }); if (a.some(function (x) { return x.n <= 0 || x.k > x.n; })) return '';
+    var few = a.filter(function (x) { return x.k < 30; }); a.sort(function (x, y) { return y.k / y.n - x.k / x.n; }); var A = a[0], B = a[1], h = '<b class="text-ink-900">' + esc(what) + '</b> ', li = function (c, t) { return '<li class="' + c + '">' + h + t + '</li>'; };
+    if (few.length) return li('few', esc(T.vFew.replace('%s', num(Math.min.apply(null, few.map(function (x) { return x.k; }))))));
+    var p = (A.k + B.k) / (A.n + B.n), se = Math.sqrt(p * (1 - p) * (1 / A.n + 1 / B.n)), d = A.k / A.n - B.k / B.n, z = se > 0 ? d / se : 0;
+    var zc = [0, 0, 1.96, 2.39, 2.64][a.length]; if (z >= zc) return li('yes', T.vYes.split('%s').map(esc).join('<bdi>' + esc(A.nm) + '</bdi>'));
+    var need = d > 0 ? Math.ceil(2 * Math.pow(zc + .84, 2) * p * (1 - p) / (d * d)) : Infinity; return li('no', esc(T.vNo) + (need < 1e7 && need > Math.min(A.n, B.n) ? ' ' + esc(needT.replace('%s', num(+need.toPrecision(2)))) : '')); }
   window.adsCompare = function (list) { pop.setAttribute('aria-label', T.compareT); var ps = list.slice(0, 4), mixed = ps.some(function (d) { return d.cur !== ps[0].cur; });
     var M = ps.map(function (d) { var m = d.v; return { r: { dataset: { name: d.name, cur: d.cur } }, v: { spend: m[0], imp: m[1], clicks: m[2], ctr: m[3], cpc: m[4], res: m[5], cpr: m[5] ? m[0] / m[5] : 0 } }; });
     var K = [['spend', T.spend, 0, 1], ['imp', T.imp, 1, 0], ['clicks', T.clicks, 1, 0], ['ctr', T.ctr, 1, 0], ['cpc', T.cpc, -1, 1], ['res', T.res, 1, 0], ['cpr', T.cpr, -1, 1]], COL = ['#078A4C', '#2563EB', '#D97706', '#9333EA'];
     pop.innerHTML = '<div class="p-5 w-[min(720px,94vw)] space-y-4"><div class="flex items-center gap-2"><b class="text-lg text-ink-900 me-auto">' + esc(T.compareT) + '</b><button type="button" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100" data-x aria-label="' + esc(T.close) + '">' + ic('x', 'w-5 h-5') + '</button></div>' +
       '<div class="flex flex-wrap gap-2">' + M.map(function (x, i) { return '<span class="adx-cl"><i style="background:' + COL[i] + '"></i><span dir="auto">' + esc(x.r.dataset.name) + '</span></span>'; }).join('') + '</div>' + (mixed ? '<p class="text-xs text-amber-700">' + esc(T.mixed) + '</p>' : '') +
+      (function () { var g = ps.every(function (d) { return d.x && d.x.g === 'result'; }), v = verdict(ps, T.vCtr, function (d) { return d.v[2]; }, function (d) { return d.v[1]; }, T.vNeed), w = g ? verdict(ps, T.vCr, function (d) { return d.v[5]; }, function (d) { return d.v[2]; }, T.vNeedC) : '';
+        return v || w ? '<section class="adx-vd"><h3>' + esc(T.vH) + '</h3><ul>' + v + w + '</ul><p>' + esc(T.vNote) + '</p></section>' : ''; })() +
       '<div class="space-y-3">' + K.map(function (k) { var vals = M.map(function (x) { return x.v[k[0]] || 0; }), mx = Math.max.apply(null, vals) || 1, valid = vals.filter(function (v) { return v > 0; }),
           best = k[2] === 0 || !valid.length || (mixed && k[3]) ? -1 : vals.indexOf(k[2] > 0 ? Math.max.apply(null, valid) : Math.min.apply(null, valid));
+        if (best >= 0 && vals.filter(function (v) { return v === vals[best]; }).length > 1) best = -1; // تعادل: لا أفضل
         return '<div><small class="block text-xs font-semibold text-ink-500 mb-1">' + esc(k[1]) + '</small>' + M.map(function (x, i) { var v = vals[i];
           return '<div class="adx-crow"><span class="adx-cbar"><i style="--w:' + (v / mx * 100) + '%;background:' + COL[i] + '"></i></span><b dir="ltr">' + (k[0] === 'ctr' ? num(v, 2) + '%' : k[3] ? money(v, mixed ? '' : x.r.dataset.cur) : num(v)) + '</b>' + (i === best ? '<em>★ ' + esc(T.winner) + '</em>' : '<em></em>') + '</div>'; }).join('') + '</div>'; }).join('') + '</div></div>';
     pop.showModal(); requestAnimationFrame(function () { pop.querySelectorAll('.adx-cbar i').forEach(function (i) { i.classList.add('go'); }); }); };
