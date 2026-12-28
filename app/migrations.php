@@ -5,6 +5,16 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '109_wa_resets' => [ // أكواد استعادة كلمة المرور عبر واتساب
+        "CREATE TABLE IF NOT EXISTS wa_resets (
+            code VARCHAR(16) PRIMARY KEY,
+            user_id INT UNSIGNED NULL,
+            state VARCHAR(10) NOT NULL DEFAULT 'wait',
+            expires_at DATETIME NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX (expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     // حذف شركة الديمو وكل بياناتها نهائيًا
     '092_drop_demo' => [
         function (PDO $pdo) {
