@@ -24,7 +24,7 @@
     return tpl.replace(/%s(?: (منشور|نسخة|مسودة|يوم)(?![\u0600-\u06FF]))?/, function (m, w) { if (!w) return n; var f = NOUN[w], r = n % 100; return n === 1 ? f[0] : n === 2 ? f[gen ? 2 : 1] : r >= 3 && r <= 10 ? n + ' ' + f[3] : r >= 11 ? n + ' ' + f[4] : n + ' ' + w; });
   }
   // نافذة مفتوحة: الاختصارات تتوقف خلفها
-  function modalOpen() { return !!document.querySelector('dialog[open], #ps-dr:not(.hidden), #ps-rep:not(.hidden), #cal-dups:not(.hidden)'); }
+  function modalOpen() { return !!document.querySelector('dialog[open], #ps-dr:not(.hidden), #cal-dups:not(.hidden)'); }
 
   /* ---------- وقت نسبي ---------- */
   function rel(at) {
@@ -779,16 +779,16 @@
         $('#ps-rep-info').textContent = !f ? '' : hit.length ? Q.repInfo.replace('%s', hit.length).replace('%s', ids.length) : Q.repNone;
         $('#ps-rep-go').disabled = !hit.length; return hit;
       };
-      var rClose = function () { rm.classList.add('hidden'); rm.setAttribute('aria-hidden', 'true'); };
+      var rClose = function () { rm.close(); };
       $$('[data-close]', rm).forEach(function (x) { x.onclick = rClose; });
-      rb.onclick = function () { if (!picked().length) return toast(Q.noSel); rm.classList.remove('hidden'); rm.setAttribute('aria-hidden', 'false'); $('#ps-rep-f').focus(); rInfo(); };
+      rb.onclick = function () { if (!picked().length) return toast(Q.noSel); rm.showModal(); $('#ps-rep-f').focus(); rInfo(); };
+      rm.querySelector('form').onsubmit = function (e) { e.preventDefault(); }; // زر الاستبدال ينفّذ عند الضغط أو Enter
       $('#ps-rep-f').addEventListener('input', rInfo);
       $('#ps-rep-go').onclick = function () {
         var hit = rInfo(); if (!hit.length || !(window.fxRe ? fxRe : confirm)(fm(Q.repQ, hit.length, 1))) return;
         var go = this; go.disabled = true;
         quick('replace', hit, { find: $('#ps-rep-f').value, repl: $('#ps-rep-r').value }).then(function (d) { go.disabled = false; rClose(); report(d, Q.replaced); }).catch(function (er) { go.disabled = false; toast(er.message || X.err); });
       };
-      document.addEventListener('keydown', function (e) { if (rm.classList.contains('hidden') || document.querySelector('dialog[open]')) return; if (e.key === 'Escape') rClose(); else if (e.key === 'Tab') trap(e, rm); });
     }
     var rpAt = $('#ps-rp-at'), rpB = $('#ps-rp-go');
     if (rpAt && rpB) {
