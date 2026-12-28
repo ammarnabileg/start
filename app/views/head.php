@@ -124,19 +124,27 @@ function html_open(): string
     return '<html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '" class="' . (theme() === 'dark' ? 'dark' : '') . '">';
 }
 
+/** صفحة عامة بلا Referer: تغيير اللغة أو المظهر من رابطها هي، ثم العودة إلى العنوان نفسه بلا المعامل */
+function pref_here(string $page, array $q): void
+{
+    $l = $_GET['lang'] ?? null; $m = $_GET['theme'] ?? null; if ($l === null && $m === null) return;
+    if (in_array($l, ['ar', 'en'], true)) set_pref('lang', $l); if (in_array($m, ['light', 'dark'], true)) set_pref('theme', $m);
+    redirect(url($page, $q));
+}
+
 /** زرارين اللغة والوضع: تبديل الوضع فوري من غير تحميل، واللغة بمؤشر بيتحرك */
-function pref_switch(): string
+function pref_switch(string $page = 'pref', array $q = []): string
 {
     $l = lang(); $dark = theme() === 'dark';
     $sun = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
     $moon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>';
     $lang = '<div class="lang-seg tb relative p-[3px] text-xs font-semibold" role="radiogroup" aria-label="Language">'
         . '<span class="lang-pill absolute top-[3px] bottom-[3px] w-[38px] rounded-lg bg-brand-600 shadow-sm shadow-brand-600/30" data-on="' . $l . '"></span>'
-        . '<a href="' . e(url('pref', ['lang' => 'en'])) . '" data-lang="en" role="radio" aria-checked="' . ($l === 'en' ? 'true' : 'false') . '" class="relative z-10 w-[38px] h-8 flex items-center justify-center rounded-lg transition-colors ' . ($l === 'en' ? 'text-[#fff]' : 'text-ink-500 hover:text-ink-900') . '">EN</a>'
-        . '<a href="' . e(url('pref', ['lang' => 'ar'])) . '" data-lang="ar" role="radio" aria-checked="' . ($l === 'ar' ? 'true' : 'false') . '" class="relative z-10 w-[38px] h-8 flex items-center justify-center rounded-lg transition-colors text-sm ' . ($l === 'ar' ? 'text-[#fff]' : 'text-ink-500 hover:text-ink-900') . '">' . t('ع') . '</a>'
+        . '<a href="' . e(url($page, $q + ['lang' => 'en'])) . '" data-lang="en" role="radio" aria-checked="' . ($l === 'en' ? 'true' : 'false') . '" class="relative z-10 w-[38px] h-8 flex items-center justify-center rounded-lg transition-colors ' . ($l === 'en' ? 'text-[#fff]' : 'text-ink-500 hover:text-ink-900') . '">EN</a>'
+        . '<a href="' . e(url($page, $q + ['lang' => 'ar'])) . '" data-lang="ar" role="radio" aria-checked="' . ($l === 'ar' ? 'true' : 'false') . '" class="relative z-10 w-[38px] h-8 flex items-center justify-center rounded-lg transition-colors text-sm ' . ($l === 'ar' ? 'text-[#fff]' : 'text-ink-500 hover:text-ink-900') . '">' . t('ع') . '</a>'
         . '</div>';
-    $theme = '<button type="button" data-theme-toggle role="switch" aria-checked="' . ($dark ? 'true' : 'false') . '" aria-label="Dark mode" title="' . e(t('الوضع الداكن')) . '"'
-        . ' data-url-light="' . e(url('pref', ['theme' => 'light'])) . '" data-url-dark="' . e(url('pref', ['theme' => 'dark'])) . '"'
+    $theme = '<button type="button" data-theme-toggle' . ($page === 'pref' ? '' : ' onclick="location.href=document.documentElement.classList.contains(\'dark\')?this.dataset.urlLight:this.dataset.urlDark"') . ' role="switch" aria-checked="' . ($dark ? 'true' : 'false') . '" aria-label="Dark mode" title="' . e(t('الوضع الداكن')) . '"'
+        . ' data-url-light="' . e(url($page, $q + ['theme' => 'light'])) . '" data-url-dark="' . e(url($page, $q + ['theme' => 'dark'])) . '"'
         . ' class="tt tb relative w-[68px] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20">'
         . '<span class="absolute inset-y-0 start-[11px] flex items-center text-ink-400">' . $sun . '</span>'
         . '<span class="absolute inset-y-0 end-[11px] flex items-center text-ink-400">' . $moon . '</span>'

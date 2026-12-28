@@ -4,6 +4,7 @@ $tok = in_str($_GET, 't', 80);
 header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
 if (throttle_count('arl', client_ip(), 15) >= 30) { header('Retry-After: 900'); media_msg_page(429, t('محاولات كثيرة. حاول بعد 15 دقيقة.')); }
 $l = adr_link($tok); if (!$l) { throttle_hit('arl', client_ip()); media_msg_page(404, t('هذا الرابط غير موجود أو انتهت صلاحيته. اطلب رابطًا جديدًا ممن أرسله.')); }
+pref_here('ad_share', ['t' => $tok]);
 $wst = db()->prepare('SELECT * FROM workspaces WHERE id = ?'); $wst->execute([(int)$l['workspace_id']]); $w = $wst->fetch();
 $gone = function () { media_msg_page(410, t('هذا الرابط لم يعد متاحًا. اطلب رابطًا جديدًا ممن أرسله.')); };
 if (!$w || ws_closed((int)$l['workspace_id']) || ($w['status'] ?? 'active') !== 'active' || $l['blocked'] || !($s = json_decode((string)$l['snap'], true))) $gone();
@@ -18,6 +19,6 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-
 <?php page_head($l['title'] . ' · ' . $w['name']); ?>
 </head>
 <body class="font-sans bg-ink-50 min-h-screen">
-  <main class="max-w-5xl mx-auto px-4 py-6"><div class="flex items-center justify-end gap-2 mb-4"><?= pref_switch() ?><button type="button" class="btn-ghost" onclick="window.print()"><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button></div><h1 class="sr-only"><?= e($l['title']) ?></h1><?= $html ?></main>
+  <main class="max-w-5xl mx-auto px-4 py-6"><div class="flex items-center justify-end gap-2 mb-4"><?= pref_switch('ad_share', ['t' => $tok]) ?><button type="button" class="btn-ghost" onclick="window.print()"><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button></div><h1 class="sr-only"><?= e($l['title']) ?></h1><?= $html ?></main>
 </body></html>
 <?php exit;

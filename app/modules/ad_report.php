@@ -4,6 +4,7 @@
 /** لقطة التقرير: ما يجوز أن يراه العميل فقط. $ids = [[id, platform]] أو فارغة = كل الحملات المسموحة. الإنفاق لا يُحفظ أصلًا إن أُخفي */
 function adr_build(Zernio $z, array $ids, string $range, bool $spend, ?callable $okAcc = null): array
 {
+    Zernio::$oldest = 0; // وقت أقدم رد مستعمل في هذه اللقطة وحدها
     [$f, $t] = ads_date_range($range); [$pf, $pt] = ads_prev_range($range); $want = []; foreach ($ids as $x) $want[$x[0] . '|' . $x[1]] = true;
     $fx = getenv('UI_FIXTURES') ? (json_decode((string)@file_get_contents(getenv('UI_FIXTURES') . '/ads.json'), true)['campaigns'] ?? null) : null;
     $get = function ($a, $b, &$more) use ($z, $want, $okAcc, $fx) { return array_values(array_filter($fx ?? ads_campaigns_all($z, ['fromDate' => $a, 'toDate' => $b], $more, 10), function ($c) use ($want, $okAcc) {
@@ -11,7 +12,7 @@ function adr_build(Zernio $z, array $ids, string $range, bool $spend, ?callable 
     $more = false; $all = $get($f, $t, $more); usort($all, function ($a, $b) { return ((float)($b['metrics']['impressions'] ?? 0)) <=> ((float)($a['metrics']['impressions'] ?? 0)); }); $n = count($all); $all = array_slice($all, 0, 50);
     $old = []; try { $pm = false; foreach ($get($pf, $pt, $pm) as $c) $old[($c['platformCampaignId'] ?? '') . '|' . ($c['platform'] ?? '')] = (array)($c['metrics'] ?? []); if ($pm) $old = []; } catch (ZernioException $e) { $old = []; } // المقارنة اختيارية
     $num = function (array $m) use ($spend) { $o = ['i' => (int)($m['impressions'] ?? 0), 'c' => (int)($m['clicks'] ?? 0), 'v' => (float)($m['conversions'] ?? 0), 'g' => (float)($m['engagement'] ?? 0)]; if ($spend) $o['s'] = round((float)($m['spend'] ?? 0), 2); return $o; };
-    return ['f' => $f, 't' => $t, 'pf' => $pf, 'pt' => $pt, 'at' => time(), 'tz' => site_timezone(), 'spend' => $spend, 'n' => $n, 'more' => (bool)$more, 'rows' => array_map(function ($c) use ($num, $old, $spend) {
+    return ['f' => $f, 't' => $t, 'pf' => $pf, 'pt' => $pt, 'at' => Zernio::$oldest ?: time(), 'tz' => site_timezone(), 'spend' => $spend, 'n' => $n, 'more' => (bool)$more, 'rows' => array_map(function ($c) use ($num, $old, $spend) {
         return ['n' => mb_substr((string)($c['campaignName'] ?? '') ?: t('حملة بلا اسم'), 0, 120), 'p' => (string)($c['platform'] ?? ''), 'st' => (string)($c['status'] ?? ''), 'cur' => $spend ? (string)($c['currency'] ?? '') : '', 'm' => $num((array)($c['metrics'] ?? [])), 'o' => isset($old[($c['platformCampaignId'] ?? '') . '|' . ($c['platform'] ?? '')]) ? $num($old[$c['platformCampaignId'] . '|' . $c['platform']]) : null];
     }, $all)];
 }
@@ -44,7 +45,7 @@ function adr_html(array $s, string $title, string $company): string
         <?php foreach ($rows as $r): $m = $r['m']; $rk = $m['v'] > 0 ? 'v' : ($m['g'] > 0 ? 'g' : ''); ?>
           <tr><th scope="row"><bdi><?= e($r['n']) ?></bdi><span class="block text-xs font-normal text-ink-600 mt-1"><?= e(ads_platform_label($r['p'])) ?> · <?= ads_status_badge($r['st']) ?></span></th>
             <?php if ($sp): ?><td><bdi><?= e(ads_money($m['s'] ?? 0, $r['cur'])) ?></bdi></td><?php endif; ?><td><?= ads_num($m['i']) ?></td><td><?= ads_num($m['c']) ?></td><td><?= $m['i'] ? number_format($m['c'] / $m['i'] * 100, 2) . '%' : '-' ?></td>
-            <td><?= $rk ? ads_num($m[$rk]) . '<span class="block text-xs text-ink-600">' . e($rk === 'v' ? t('تحويلات') : t('تفاعلات')) . '</span>' : '0' ?></td><?php if ($sp): ?><td><bdi><?= $rk && ($m['s'] ?? 0) > 0 ? e(ads_money($m['s'] / $m[$rk], $r['cur'])) : '-' ?></bdi></td><?php endif; ?></tr>
+            <td><?= $rk ? ads_num($m[$rk]) . '<span class="block text-xs text-ink-600">' . e($rk === 'v' ? t('التحويلات') : t('التفاعلات')) . '</span>' : '0' ?></td><?php if ($sp): ?><td><bdi><?= $rk && ($m['s'] ?? 0) > 0 ? e(ads_money($m['s'] / $m[$rk], $r['cur'])) : '-' ?></bdi></td><?php endif; ?></tr>
         <?php endforeach; ?></tbody></table></div><?php endif; ?>
       <footer class="text-xs text-ink-600 mt-5"><?php if (!empty($s['more'])): ?><p><?= e(t('الحملات كثيرة جدًا، فقد لا يشملها التقرير كلها.')) ?></p><?php elseif (($s['n'] ?? 0) > count($rows)): ?><p><?= e(t('يعرض التقرير أكثر 50 حملة ظهورًا من %s.', number_format((int)$s['n']))) ?></p><?php endif; ?>
         <p><?= t('الأرقام كما أبلغت بها المنصات. آخر تحديث: %s', '<bdi>' . e((new DateTime('@' . (int)$s['at']))->setTimezone(new DateTimeZone((string)($s['tz'] ?? site_timezone())))->format('Y-m-d H:i')) . '</bdi>') ?></p></footer>
@@ -75,7 +76,7 @@ function adr_create(Zernio $z, array $ids, string $range, string $title, int $da
     if (!in_array($days, [7, 30, 90], true)) $days = 30; if (count(adr_links()) >= 50) throw new RuntimeException(t('لديك 50 رابطًا ساريًا. ألغِ رابطًا لا تحتاجه أولًا.'));
     $al = ads_allowed_ids($z); $all = []; [$f, $t] = ads_date_range($range); $want = []; foreach ($ids as $x) $want[$x[0] . '|' . $x[1]] = true; $more = false;
     $fx = getenv('UI_FIXTURES') ? (json_decode((string)@file_get_contents(getenv('UI_FIXTURES') . '/ads.json'), true)['campaigns'] ?? null) : null;
-    foreach ($fx ?? ads_campaigns_all($z, ['fromDate' => $f, 'toDate' => $t], $more, 10) as $c) { $k = [(string)($c['platformCampaignId'] ?? ''), (string)($c['platform'] ?? '')]; if ($k[0] !== '' && (!$want || isset($want[$k[0] . '|' . $k[1]])) && ($al === null || in_array((string)($c['platformAdAccountId'] ?? ''), $al, true))) $all[] = [$k, (float)($c['metrics']['impressions'] ?? 0)]; }
+    foreach ($fx ?? ads_campaigns_all($z, ['fromDate' => $f, 'toDate' => $t], $more, 10) as $c) { $k = [(string)($c['platformCampaignId'] ?? ''), (string)($c['platform'] ?? '')]; if ($k[0] !== '' && (!$want || isset($want[$k[0] . '|' . $k[1]])) && ($al === null || in_array((string)($c['platformAdAccountId'] ?? ''), $al, true))) $all[] = [[$k[0], $k[1], (string)($c['platformAdAccountId'] ?? '')], (float)($c['metrics']['impressions'] ?? 0)]; }
     usort($all, function ($a, $b) { return $b[1] <=> $a[1]; }); $fix = array_column(array_slice($all, 0, 50), 0); if (!$fix) throw new RuntimeException(t('لا توجد حملات لها أرقام في هذه الفترة.')); // القائمة ثابتة: حملة جديدة لا تظهر للعميل وحدها
     $snap = adr_build($z, $fix, $range, $spend, $al === null ? null : function ($a) use ($al) { return in_array($a, $al, true); });
     $tok = bin2hex(random_bytes(32));
@@ -92,6 +93,12 @@ function adr_revoke(int $id): bool
     if ($st->rowCount()) log_activity('ads.report_link_off', '#' . $id); return $st->rowCount() > 0;
 }
 
+/** تغيّرت حسابات العضو: تُفحص روابطه في أول تشغيل دوري */
+function adr_recheck(int $uid): void
+{
+    try { db()->prepare('UPDATE ad_report_links SET tried_at = NULL, due = 1 WHERE workspace_id = ? AND created_by = ? AND revoked_at IS NULL')->execute([(int)ws('id'), $uid]); } catch (PDOException $e) { }
+}
+
 /** صف الرابط من رمزه، أو null إن كان غير صحيح أو منتهيًا أو ملغى */
 function adr_link(string $tok): ?array
 {
@@ -104,13 +111,14 @@ function adr_link(string $tok): ?array
 function adr_tick(): int
 {
     $w = (int)ws('id'); $n = 0; $z = null;
-    try { $st = db()->prepare('SELECT * FROM ad_report_links WHERE workspace_id = ? AND revoked_at IS NULL AND expires_at > NOW() AND (tried_at IS NULL OR tried_at < NOW() - INTERVAL 50 MINUTE) AND (snap_at < NOW() - INTERVAL 1 DAY OR (last_view_at > NOW() - INTERVAL 2 DAY AND snap_at < NOW() - INTERVAL 50 MINUTE)) ORDER BY tried_at LIMIT 5'); $st->execute([$w]); $L = $st->fetchAll(); } catch (PDOException $e) { return 0; }
+    try { db()->prepare('UPDATE ad_report_links SET snap = NULL WHERE workspace_id = ? AND snap IS NOT NULL AND expires_at <= NOW()')->execute([$w]); } catch (PDOException $e) { return 0; } // لا نحتفظ بأرقام رابط انتهى
+    try { $st = db()->prepare('SELECT * FROM ad_report_links WHERE workspace_id = ? AND revoked_at IS NULL AND expires_at > NOW() AND (tried_at IS NULL OR tried_at < NOW() - INTERVAL 50 MINUTE) AND (due = 1 OR snap_at < NOW() - INTERVAL 1 DAY OR (last_view_at > NOW() - INTERVAL 2 DAY AND snap_at < NOW() - INTERVAL 50 MINUTE)) ORDER BY tried_at LIMIT 5'); $st->execute([$w]); $L = $st->fetchAll(); } catch (PDOException $e) { return 0; }
     foreach ($L as $l) {
-        $lock = db()->prepare('UPDATE ad_report_links SET tried_at = NOW() WHERE id = ? AND (tried_at IS NULL OR tried_at < NOW() - INTERVAL 50 MINUTE)'); $lock->execute([$l['id']]); if (!$lock->rowCount()) continue;
+        $lock = db()->prepare('UPDATE ad_report_links SET tried_at = NOW(), due = 0 WHERE id = ? AND (tried_at IS NULL OR tried_at < NOW() - INTERVAL 50 MINUTE)'); $lock->execute([$l['id']]); if (!$lock->rowCount()) continue;
         try {
             if (!adr_creator_ok((int)$l['created_by'])) { $s = null; }
-            else { $z = $z ?? ZernioMulti::forWorkspace(); $memo = []; $uid = (int)$l['created_by'];
-                $s = adr_build($z, (array)json_decode((string)$l['ids'], true), (string)$l['rng'], (bool)$l['spend'], function ($a) use ($z, $uid, &$memo) { return $memo[$a] = $memo[$a] ?? adt_can_see($z, $uid, $a); }); if (!$s['rows']) $s = null; }
+            else { $z = $z ?? ZernioMulti::forWorkspace(); $ids = (array)json_decode((string)$l['ids'], true); $ok = adt_reach($z, (int)$l['created_by'], array_unique(array_column($ids, 2))); if (!$ok) $s = null; else {
+                $s = adr_build($z, $ids, (string)$l['rng'], (bool)$l['spend'], function ($a) use ($ok) { return isset($ok[$a]); }); if (!$s['rows']) { db()->prepare('UPDATE ad_report_links SET blocked = 0 WHERE id = ?')->execute([$l['id']]); continue; } } } // رد فارغ مع بقاء الوصول: تبقى آخر لقطة ووقتها
             if ($s) { db()->prepare('UPDATE ad_report_links SET snap = ?, snap_at = NOW(), blocked = 0 WHERE id = ? AND revoked_at IS NULL')->execute([json_encode($s, JSON_UNESCAPED_UNICODE), $l['id']]); $n++; }
             else db()->prepare('UPDATE ad_report_links SET blocked = 1 WHERE id = ?')->execute([$l['id']]); // يعود إن عاد الوصول في تحديث لاحق
         } catch (Throwable $e) { error_log('ad report link ' . $l['id'] . ': ' . $e->getMessage()); } // تبقى آخر لقطة مع وقتها

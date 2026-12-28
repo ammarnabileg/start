@@ -6,6 +6,7 @@ $sh = media_share_get($tok);
 header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: no-referrer'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
 if (!$sh) { throttle_hit('sh', client_ip()); media_msg_page(404, t('هذا الرابط غير موجود أو انتهت صلاحيته. اطلب رابطًا جديدًا ممن أرسله.')); }
+pref_here('share', ['t' => $tok]);
 $wid = (int)$sh['workspace_id']; $wst = db()->prepare('SELECT name, status FROM workspaces WHERE id = ?'); $wst->execute([$wid]); $wsRow = $wst->fetch(); if (ws_closed($wid) || !$wsRow || ($wsRow['status'] ?? 'active') !== 'active') media_msg_page(410, t('هذا الرابط لم يعد متاحًا.')); /* الشركة محذوفة أو موقوفة */ $base = (string)$sh['folder'];
 $inShare = function (array $r) use ($base) { return empty($r['deleted_at']) && ($base === '' || $r['folder'] === $base || strpos((string)$r['folder'], $base . '/') === 0); };
 
@@ -52,7 +53,7 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style
 <body class="font-sans bg-ink-50 min-h-screen">
   <main class="max-w-6xl mx-auto px-4 py-6">
     <header class="ui-head"><div class="min-w-0"><h1 class="break-words" dir="auto"><?= e($title) ?></h1><p><?= e(t('من %s · عدد الملفات: %s · %s', $wsName, $total, "\u{2068}" . ($total ? media_fmt_size((int)$sum['s']) : '0 KB') . "\u{2069}")) ?><?php if ($sh['expires_at']): ?> · <?= e(t('الرابط صالح حتى %s', fmt_date($sh['expires_at'] . 'Z', 'd/m/Y'))) ?><?php endif; ?></p></div>
-      <div class="flex items-center gap-2"><?= pref_switch() ?><?php if ($canZip): ?><a href="<?= e($u(['zip' => 1])) ?>" class="btn-primary"><?= ui_icon('download', 'w-4 h-4') ?> <?= e(t('تحميل الكل (ZIP)')) ?></a><?php endif; ?></div></header>
+      <div class="flex items-center gap-2"><?= pref_switch('share', ['t' => $tok]) ?><?php if ($canZip): ?><a href="<?= e($u(['zip' => 1])) ?>" class="btn-primary"><?= ui_icon('download', 'w-4 h-4') ?> <?= e(t('تحميل الكل (ZIP)')) ?></a><?php endif; ?></div></header>
     <?php if ($sh['allow_download'] && !$canZip && $total): ?><p class="text-sm text-ink-600 mb-4"><?= e(t('حجم الملفات أكبر من أن يُحمّل دفعة واحدة. حمّل كل ملف وحده.')) ?></p><?php endif; ?>
     <?php if (!$files) echo '<div class="card">' . ui_empty(t('لا توجد ملفات في هذا المجلد'), t('قد يكون صاحب الرابط نقلها أو حذفها.'), 'folder') . '</div>'; ?>
     <?php foreach ($groups as $rel => $list): ?>
