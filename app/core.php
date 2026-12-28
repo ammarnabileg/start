@@ -591,7 +591,10 @@ function clean_script(): string
         . '["pushState","replaceState"].forEach(function(n){var f=history[n];history[n]=function(s,t,u){return u==null?f.call(this,s,t):f.call(this,s,t,C(String(u)))}});'
         . 'try{if(/[?&]p=/.test(location.search)&&C(location.href)!==location.href)history.replaceState(history.state,"",location.href)}catch(e){}'
         . 'function L(e){var a=e.target&&e.target.closest&&e.target.closest("a[href*=\"p=\"]");if(!a)return;var h=a.getAttribute("href");if(!/^([^#]*\/)?(index\.php)?\?p=/.test(h))return;var c=C(a.href);if(c!==a.href)a.setAttribute("href",c)}'
-        . '["pointerover","focusin","touchstart","mousedown","contextmenu"].forEach(function(n){document.addEventListener(n,L,{capture:true,passive:true})})})();') . '</script>';
+        . '["pointerover","focusin","touchstart","mousedown","contextmenu"].forEach(function(n){document.addEventListener(n,L,{capture:true,passive:true})});'
+        // الروابط التي تضيفها السكربتات بعد التحميل: تُصحَّح دفعة واحدة بعد كل رسم
+        . 'var P=[],W=0;function R(){W=0;var n=P;P=[];n.forEach(function(r){var l=[].slice.call(r.querySelectorAll("a[href*=\"index.php?p=\"]"));if(r.matches("a[href*=\"index.php?p=\"]"))l.push(r);l.forEach(function(a){L({target:a})})})}'
+        . 'new MutationObserver(function(m){m.forEach(function(x){x.addedNodes.forEach(function(n){if(n.nodeType===1)P.push(n)})});if(P.length&&!W)W=setTimeout(R,60)}).observe(document.documentElement,{childList:true,subtree:true})})();') . '</script>';
 }
 
 /** الصفحات العامة المستقلة عن تصميم المنصة (نموذج، حجز، صفحة هبوط…) */

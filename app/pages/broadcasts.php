@@ -301,7 +301,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
         <section class="card p-5 mb-4 border-2 !border-amber-300 space-y-4">
           <h3 class="font-semibold text-lg"><?= e(t('مراجعة وإرسال')) ?></h3>
           <div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-4">
-            <p class="text-2xl font-bold"><?= e(t('%s شخص سيستلمون هذه الرسالة', $count)) ?></p>
+            <p class="text-2xl font-bold"><?= e(t('عدد من ستصلهم الرسالة: %s', $count)) ?></p>
             <p class="text-sm mt-1"><?= e(t('تحاسبك Meta على كل رسالة حسب نوع القالب وبلد المستلم. لا يمكن سحب الرسائل بعد إرسالها.')) ?></p>
           </div>
           <?php if (($xs = wa_bc_excluded((array)(wa_sched_note($id)['ex'] ?? []))) !== ''): ?><p class="text-sm text-ink-700"><?= e($xs) ?></p><?php endif; ?>
