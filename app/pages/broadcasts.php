@@ -416,7 +416,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
     /* ---------- القائمة ---------- */
     $newBtn = $canSend ? '<a href="' . e(url('broadcasts', ['new' => 1, 'wa' => $acc])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('حملة جديدة')) . '</a>' : '';
     ?>
-    <div class="ui-head"><div><p><?= e(t('رسالة واحدة بقالب معتمد إلى مجموعة من المشتركين. تراجع العدد والتكلفة قبل الإرسال.')) ?></p></div><?php if ($newBtn): ?><div><?= $newBtn ?></div><?php endif; ?></div>
+    <div class="ui-head"><div><p><?= e(t('رسالة واحدة بقالب معتمد إلى مجموعة من المشتركين. تراجع العدد والتكلفة قبل الإرسال.')) ?></p></div><?php pa_start(); ?><?= $newBtn ?><?php pa_end(); ?></div>
     <nav class="ui-tabs" aria-label="<?= e(t('حالة الحملات')) ?>">
       <?php foreach ($tabs as $k => $l): ?><a <?= $status === $k ? 'class="on" aria-current="page"' : '' ?> href="<?= e(url('broadcasts', array_filter(['status' => $k, 'wa' => $acc]))) ?>"><?= e($l) ?></a><?php endforeach; ?>
     </nav>

@@ -120,7 +120,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $t
     <div id="tg" data-mk<?= $rows ? '' : ' class="sl-none"' ?>>
     <header class="ui-head">
       <div><p><?= e(t('الشركات التي تريد البيع لها أو التي تواصلت معك، وأشخاص كل شركة.')) ?></p></div>
-      <?php if ($canManage): ?><button type="button" id="tg-ai" class="btn-primary" <?= $aiOn ? '' : 'data-off="1"' ?>><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('اقترح شركات')) ?></span></button><?php endif; ?>
+      <?php pa_start(); ?><?php if ($canManage): ?><button type="button" id="tg-ai" class="btn-primary" <?= $aiOn ? '' : 'data-off="1"' ?>><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('اقترح شركات')) ?></span></button><?php endif; ?><?php pa_end(); ?>
     </header>
     <?= crm_key_banner() ?>
     <div class="ui-kpis"><?php foreach (['_all' => [count($rows), t('كل الشركات'), ''], 'warm' => [$nWarm, t('مهتمة أو عملاء'), 'st=warm|st=won'], 'reach' => [$nReach, t('لديك أرقام أشخاصها أو بريدهم'), 'reach=1'], 'bare' => [$nBare, t('بياناتها ناقصة'), 'bare=1']] as $k => [$n, $l, $test]): ?>

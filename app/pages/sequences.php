@@ -367,7 +367,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
     $totC = array_sum(array_map(function ($s) { return (int)($s['totalCompleted'] ?? 0); }, $list));
     ?>
     <?php $newBtn = $canEdit ? '<a href="' . e(url('sequences', ['new' => 1, 'wa' => $acc])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('سلسلة جديدة')) . '</a>' : ''; ?>
-    <div class="ui-head"><div><p><?= e(t('رسائل واتساب تُرسل وحدها على مراحل إلى كل من تسجّله.')) ?></p></div><?php if ($newBtn): ?><div><?= $newBtn ?></div><?php endif; ?></div>
+    <div class="ui-head"><div><p><?= e(t('رسائل واتساب تُرسل وحدها على مراحل إلى كل من تسجّله.')) ?></p></div><?php pa_start(); ?><?= $newBtn ?><?php pa_end(); ?></div>
     <?php if ($list): ?><?= wa_kpis([[count($list), t('السلاسل')], [$act, t('تعمل الآن')], [$totE, t('إجمالي المسجلين')], [$pct($totC, $totE) . '%', t('أكملوا السلسلة')]]) ?>
     <?php else: wa_state_box('timer', t('لا توجد سلاسل بعد'), t('ابدأ بسلسلة ترحيب: رسالة فورية، ثم تذكير بعد يوم، ثم عرض بعد 3 أيام.'), $newBtn); endif; ?>
     <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4">

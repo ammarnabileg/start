@@ -173,7 +173,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
     ?>
     <div class="ui-head">
       <div><p><?= e(t('ردّ تلقائيًا على التعليقات والرسائل الخاصة حسب الكلمات التي يكتبها العميل، بنص ثابت أو بالذكاء الاصطناعي.')) ?></p></div>
-      <div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" popovertarget="au-how"><?= ui_icon('bulb', 'w-4 h-4') ?><?= e(t('طريقة العمل')) ?></button><?= $newBtn ?></div>
+      <?php pa_start(); ?><div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" popovertarget="au-how"><?= ui_icon('bulb', 'w-4 h-4') ?><?= e(t('طريقة العمل')) ?></button><?= $newBtn ?></div><?php pa_end(); ?>
       <div id="au-how" popover class="m-auto w-[min(440px,94vw)] rounded-2xl border border-ink-200 bg-white p-5 shadow-2xl text-sm text-ink-700 space-y-2"><h2 class="font-semibold text-ink-900"><?= e(t('طريقة العمل')) ?></h2>
         <p><?= e(t('تختار الحساب والكلمات والرد. وعندما يكتب عميل إحدى الكلمات، يصله الرد خلال دقائق.')) ?></p><p><?= e(t('كل تعليق يُرَدّ عليه مرة واحدة. وفي الرسائل الخاصة لا يتجاوز الرد التلقائي 10 ردود للمحادثة في الساعة.')) ?></p><p><?= e(t('لا يشمل الرد ما كُتب قبل تشغيله.')) ?></p></div>
     </div>

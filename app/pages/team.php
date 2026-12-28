@@ -445,7 +445,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     };
     ?>
     <div class="tmx-hero"><div><p><?= e(t('أدر أعضاء فريقك وأدوارهم وصلاحياتهم ودعواتهم من مكان واحد.')) ?></p></div>
-      <button type="button" class="btn-primary" data-tmx-inv><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('دعوة عضو')) ?></button></div>
+      <?php pa_start(); ?><button type="button" class="btn-primary" data-tmx-inv><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('دعوة عضو')) ?></button><?php pa_end(); ?></div>
     <div class="ui-kpis">
       <?php $invT = implode('، ', array_filter([$pendN ? t('طلبات انضمام: %s', $pendN) : '', $links ? t('روابط: %s', count($links)) : ''])); foreach ([[t('أعضاء'), $activeN, ''], [t('نشطون آخر 7 أيام'), $live7 . ' / ' . $activeN, ''], [t('دعوات مفتوحة') . ($invT !== '' ? ' (' . $invT . ')' : ''), count($links) + count($pend), $pendN || count(array_filter($links, function ($l) { return !$l['email']; })) ? 'text-amber-700' : '']] as [$l, $v, $c]): ?>
         <div class="ui-kpi ui-st"><b class="<?= $c ?>"><bdi dir="ltr"><?= e((string)$v) ?></bdi></b><span><?= e($l) ?></span></div>

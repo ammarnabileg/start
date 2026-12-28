@@ -353,7 +353,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
           <a href="<?= e(url('ad_builder', ['view' => 'library'])) ?>" class="btn-ghost"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('إعلانات المنافسين')) ?></a>
           <button type="button" data-cp-toggle class="btn-ghost cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
           <a href="<?= e(url('leads')) ?>" class="btn-ghost"><?= e(t('العملاء المحتملون من الإعلانات')) ?></a>
-          <?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?>
+          <?php pa_start(); ?><?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?><?php pa_end(); ?>
         </div>
       </div>
       <?php if ($apiError) error_box($apiError); ?>

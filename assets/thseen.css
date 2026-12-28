@@ -3389,10 +3389,9 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 @media (min-width:1024px){.mx-tb{flex-wrap:nowrap}.mx-tb>*{flex-shrink:0}.mx-tb>.flex-1{flex:1 1 9rem;min-width:9rem}.mx-tb>.mx-q{flex:0 1 10rem;min-width:7rem}.mx-tb>.w-px{margin-inline:0}}@media (min-width:1024px) and (max-width:1439px){.mx-tb :is(.mx-upl,.mx-stk) span{display:none}}
 /* شكل واحد: التبويبات، ومكان الزر الرئيسي بجانب عنوان الصفحة، وبطاقات الأرقام */
 .ui-tabs.ui-tabs>*,.tmx-tabs.tmx-tabs>*,.ap-tabs .ap-tab{background:none!important}
-.mb-6:has(.pg-t)+:is(.psx-hero,.tmx-hero),.mb-6:has(.pg-t)~:is(#cx,#pr,#tg,.aw-wrap,.space-y-5)>.ui-head:first-child{margin-top:-1.15rem}
-@media (min-width:1024px){.mb-6:has(.pg-t)+:is(.ui-head,.psx-hero,.tmx-hero),.mb-6:has(.pg-t)~:is(#cx,#pr,#tg,.aw-wrap)>.ui-head:first-child{position:relative}
-.mb-6:has(.pg-t)+:is(.ui-head,.psx-hero,.tmx-hero)>:last-child:not(:first-child),.mb-6:has(.pg-t)~:is(#cx,#pr,#tg,.aw-wrap)>.ui-head:first-child>:last-child:not(:first-child){position:absolute;inset-inline-end:0;top:-2.75rem;margin:0}}
-@media (min-width:1024px){.mb-6:has(.pg-t)~.space-y-5>.ui-head:first-child{position:relative}.mb-6:has(.pg-t)~.space-y-5>.ui-head:first-child>:last-child:not(:first-child)>.btn-primary{position:absolute;inset-inline-end:0;top:-2.75rem}}
+.pg-acts{margin-inline-start:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.pg-acts:empty{display:none}.pg-acts .psx-acts{margin:0;width:auto;display:contents}.pg-acts .fm-menu{bottom:auto;top:calc(100% + 6px)}.pg-acts .fm-more summary{display:inline-flex;align-items:center;gap:.4rem;height:auto}.pg-acts .cx-addw{display:flex;align-items:center;gap:.75rem}
+.pg-head+:is(.psx-hero,.tmx-hero),.pg-head+:is(#cx,#pr,#tg,.aw-wrap,.space-y-5)>.ui-head:first-child{margin-top:-1.15rem}
+@media (max-width:640px){.pg-acts{margin-inline-start:0;flex:1 0 100%}.pg-acts .fm-menu{inset-inline-end:auto;inset-inline-start:0}}
 .ui-kpi.ui-st{cursor:default}.ui-kpi.ui-st:hover{border-color:var(--ui-line)}.an-kpi.ui-st[data-metric]{cursor:pointer}.an-kpi.ui-kpi>p:nth-of-type(2){order:-1;margin-top:0}
 @media (min-width:641px){.ui-kpis:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}.ui-kpis:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}.ui-kpis:has(>:nth-child(3):last-child)>*,.ui-kpis:has(>:nth-child(5):last-child)>*{grid-column:auto}}
 [dir=rtl] .rfq-in[dir=auto]:placeholder-shown{direction:rtl;text-align:right}

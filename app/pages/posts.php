@@ -576,11 +576,11 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
     <header class="psx-hero">
       <div class="psx-hi"><?= ui_icon('calendar', 'w-6 h-6') ?></div>
       <div class="min-w-0"><p><?= e(t('كل منشوراتك المجدولة والمنشورة والمسودات في مكان واحد، بالقائمة أو بالتقويم.')) ?></p></div>
-      <div class="psx-acts">
+      <?php pa_start(); ?><div class="psx-acts">
         <?php if ($may('content_plan')): ?><a href="<?= e(url('content_plan')) ?>" class="btn-ghost !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a><?php endif; ?>
         <?php if ($mk): ?><a href="<?= e(url('compose')) ?>" class="btn-primary !h-10"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('منشور جديد')) ?></a><?php endif; ?>
       </div>
-    </header>
+<?php pa_end(); ?>    </header>
     <nav class="psx-st mb-3" aria-label="<?= e(t('الحالة')) ?>">
       <?php foreach ($stMeta as $k => [$lbl, $ic, $col]): $n = $k === '' ? $allN : ($counts[$k] ?? null); $on = $status === $k; $bad = $k === 'failed' && (int)$n > 0; ?>
         <a href="<?= e(url('posts', array_filter(['status' => $k, 'view' => $view === 'cal' ? 'cal' : '', 'q' => $q]))) ?>" <?= $on ? 'aria-current="page"' : '' ?>

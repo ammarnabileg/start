@@ -171,7 +171,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
     $o = function ($k, $d = '') use ($old) { return is_string($old[$k] ?? $d) ? (string)($old[$k] ?? $d) : (string)$d; };
     $newBtn = $canEdit && !$sb ? '<a href="' . e(url('wa_templates', ['wa' => $acc, 'new' => 1])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('قالب جديد')) . '</a>' : '';
     ?>
-    <div class="ui-head"><div><p><?= e(t('نصوص معتمدة من Meta تبدأ بها المحادثة مع العميل. تُستخدم في الرسائل الجماعية والمتتابعة.')) ?></p></div><?php if ($newBtn): ?><div><?= $newBtn ?></div><?php endif; ?></div>
+    <div class="ui-head"><div><p><?= e(t('نصوص معتمدة من Meta تبدأ بها المحادثة مع العميل. تُستخدم في الرسائل الجماعية والمتتابعة.')) ?></p></div><?php pa_start(); ?><?= $newBtn ?><?php pa_end(); ?></div>
     <?php if (!$showNew): ?><nav class="ui-tabs" aria-label="<?= e(t('حالة القوالب')) ?>">
       <?php foreach ($tabs as $k => $l): ?><a <?= $status === $k ? 'class="on" aria-current="page"' : '' ?> href="<?= e(url('wa_templates', array_filter(['wa' => $acc, 'status' => $k]))) ?>"><?= e($l) ?></a><?php endforeach; ?>
     </nav><?php endif; ?>

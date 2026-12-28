@@ -111,7 +111,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     <header class="psx-hero">
       <div class="psx-hi"><?= ui_icon('layers', 'w-6 h-6') ?></div>
       <div class="min-w-0"><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من وصفها بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
-      <div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div>
+      <?php pa_start(); ?><div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div><?php pa_end(); ?>
     </header>
     <div class="ui-kpis mb-4">
       <div class="ui-kpi ui-st"><span><?= e(t('جاهز في المخزون')) ?></span><b id="cb-k1"><?= max($cbN['approved'], count($items)) ?></b></div>

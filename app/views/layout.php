@@ -259,7 +259,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
         'crm_find' => t('دوّر على صناع القرار'), 'ads' => t('حملاتك الشغالة'), 'ad_builder' => t('حملة خطوة بخطوة'), 'ad_create' => t('حملة في دقيقة'), 'ad_audiences' => t('جماهير محفوظة')];
     ?>
     <?php if (empty($hideTitle)): ?>
-    <div class="flex items-center gap-2 mb-6 min-w-0">
+    <div class="pg-head flex flex-wrap items-center gap-2 mb-6 min-w-0">
       <?php if ($hasPop): ?>
         <button type="button" id="pg-sw-btn" popovertarget="pg-sw" class="group flex items-center gap-2 min-w-0 rounded-xl -ms-2 px-2 py-1 hover:bg-ink-100 transition text-start" aria-haspopup="menu">
           <span class="min-w-0"><?php if ($sibs && ($navActive['label'] ?? '') !== $title): ?><span class="block text-xs text-ink-500"><?= e($navActive['label']) ?></span><?php endif; ?>
@@ -283,7 +283,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <?php else: ?>
         <h1 class="pg-t"><?= e($title) ?></h1>
       <?php endif; ?>
-      <?php if (!empty($opts['actions'])): ?><div class="ms-auto flex items-center gap-2 shrink-0"><?= $opts['actions'] ?></div><?php endif; ?>
+      <div class="pg-acts" id="pg-acts"><?= ($opts['actions'] ?? '') . trim((string)($GLOBALS['__pa'] ?? '')) ?></div>
     </div>
     <?php endif; ?>
     <?php foreach (take_flashes() as $f):

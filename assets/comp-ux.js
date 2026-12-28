@@ -66,7 +66,7 @@
   root.addEventListener('submit', function (e) { var fm = e.target.closest && e.target.closest('.cxm'); if (fm && fm.url.value.trim()) cxmGo(fm, 3); }, true);
 
   function paint() { var cs = D.comps;
-    if (!cs.length) { root.innerHTML = '<div class="ds-state"><span class="ds-state-ico">' + ic('eye', 'w-7 h-7') + '</span><h2 class="ds-state-title">' + esc(T.emptyT) + '</h2><p class="ds-state-text">' + esc(T.emptyD) + '</p><div class="ds-state-actions"><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.first) + '</button></div></div>' + '<div class="cx-pop hidden" data-pop>' + addForm() + '</div>'; return; }
+    if (!cs.length) { headActs(null); root.innerHTML = '<div class="ds-state"><span class="ds-state-ico">' + ic('eye', 'w-7 h-7') + '</span><h2 class="ds-state-title">' + esc(T.emptyT) + '</h2><p class="ds-state-text">' + esc(T.emptyD) + '</p><div class="ds-state-actions"><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.first) + '</button></div></div>' + '<div class="cx-pop hidden" data-pop>' + addForm() + '</div>'; return; }
     var k = D.k;
     var h = '<div class="ui-head"><p>' + esc(T.intro) + '</p><div class="cx-addw"><span class="cx-cap tabular-nums" title="' + esc(f(T.capT, 15)) + '">' + esc(f(T.cap, cs.filter(function (c) { return !c.self; }).length, 15)) + '</span><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.add) + '</button></div></div><div class="ui-kpis cx-k5">' + [[k.n, pl(k.n, 'kN', ''), '#078A4C', 'eye'], [k.changes, pl(k.changes, 'kCh', ''), '#078A4C', 'refresh'], [k.up, T.kUp, '#dc2626', 'trend_up'], [k.down, T.kDown, '#147A4D', 'trend_down'], [k.cheaper, T.kCheap, '#ea580c', 'tag']].filter(function (x, i) { return i < 2 || (k.up + k.down + k.cheaper) > 0; }).map(function (x) {
       return '<div class="ui-kpi"><b>' + num(x[0]) + '</b><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div><div class="cx-pop hidden" data-pop>' + addForm() + '</div>';
@@ -106,7 +106,9 @@
         (lone.length ? '<details class="cx-lone"><summary>' + esc(f(T.lone, lone.length)) + '</summary><p>' + lone.map(function (r) { return esc(r.name) + ' <span dir="auto">(' + esc(r.mine || '-') + ')</span>'; }).join(T.sep) + '</p></details>' : '') +
         '<p class="cx-leg"><span class="ch">●</span> ' + esc(T.cheap) + ' <span class="ex">●</span> ' + esc(T.exp) + '</p>'; }
     h += '</section>'; if (!anyMatch) h = h.slice(0, hCmp).replace('<div class="cx-grid">', '<div class="cx-grid one">'); // مفيش أسعار تتقارن (الشائع في B2B): القسم كله ملوش لازمة
-    root.innerHTML = h + '</div>' + ovH + sheetHtml(); }
+    root.innerHTML = h + '</div>' + ovH + sheetHtml(); headActs(root.querySelector('.cx-addw')); }
+  // زر الإضافة في صف العنوان، فوق كل التنبيهات
+  function headActs(el) { var s = document.getElementById('pg-acts'); if (!s) return; s.innerHTML = ''; if (!el) return; s.appendChild(el); el.querySelector('[data-open-add]').onclick = function () { cxmOpen(null); }; }
 
   /* لوحة المنافس */
   var openId = null, sTab = 'ch', sq = '';

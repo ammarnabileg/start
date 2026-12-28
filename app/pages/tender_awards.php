@@ -322,10 +322,10 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
           <span class="aw-upd"><?= ui_icon('timer', 'w-3.5 h-3.5') ?><span><?= e($awAge === null ? t('لم تصل بيانات بعد') : t('آخر تحديث %s', $ago($awAge))) ?></span></span>
           <?php $bhS = is_admin() ? json_decode((string)setting('taws_bh_scan_last', ''), true) : null; if ($bhS && ($bhS['held'] > 0 || !empty($bhS['fail'])) && $bhS['at'] > time() - 30 * 86400): ?><span class="aw-upd"><span><?= e(!empty($bhS['fail']) ? t('تعذّرت قراءة تقرير البحرين المصوّر (%s).', substr((string)$bhS['day'], 0, 7)) : t('تقرير البحرين المصوّر (%1$s): أُضيف %2$s، وتُرك %3$s لم يُقرأ بثقة كافية.', substr((string)$bhS['day'], 0, 7), (int)$bhS['n'], (int)$bhS['held'])) ?> <a class="link" href="<?= e((string)$bhS['url']) ?>" target="_blank" rel="noopener"><?= e(t('التقرير الرسمي')) ?></a></span></span><?php endif; ?>
         </div></div>
-        <div class="flex items-center gap-2 flex-wrap">
+        <?php pa_start(); ?><div class="flex items-center gap-2 flex-wrap">
           <?php if ($rows && module_enabled('ads') && can('ads.spend')): ?><a class="btn-ghost !py-2" href="<?= e(url('ad_audiences', ['co' => 'awards'])) ?>" title="<?= e(t('يظهر إعلانك على LinkedIn لموظفي الشركات التي فازت بعقود.')) ?>"><?= ui_icon('megaphone', 'w-4 h-4') ?><span><?= e(t('أعلن للشركات الفائزة')) ?></span></a><?php endif; ?>
           <?php if ($mgr): ?><button type="button" class="btn-primary !py-2 js-aw-pull"><?= ui_icon('refresh', 'w-4 h-4') ?><span><?= e(t('تحديث')) ?></span></button><?php endif; ?>
-        </div></div>
+        </div><?php pa_end(); ?></div>
       <div id="aw-news" role="status"></div>
 
       <div class="ui-kpis">
