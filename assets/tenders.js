@@ -140,7 +140,7 @@
     if (r._b) Object.keys(r._b).forEach(function (k) { r.dataset[k] = hid ? '0' : String(r._b[k]); });
     r.querySelectorAll('.t-act[data-a]').forEach(function (b) { var on = b.dataset.a === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (b.dataset.a === 'fav') b.hidden = /^(study|prep|won|lost)$/.test(m); if (b.dataset.a === 'applied') b.hidden = /^(won|lost)$/.test(m); if (b.dataset.a === 'hidden') { b.title = on ? J.unhide : J.hidden; b.setAttribute('aria-label', b.title); } });
     var p = r.querySelector('[data-mark-pill]'); if (p) { p.textContent = C.marks[m] || ''; p.classList.toggle('hidden', !m || m === 'hidden'); }
-    if (r === cur) wkStage();
+    var wb = r.querySelector('[data-wk]'); if (wb) wb.innerHTML = tndWk(r._w, m); if (r === cur) wkStage();
     if (!many) { recount(); mk.apply(); }
   }
   function act(r, a) {
@@ -194,7 +194,7 @@
   function wkPaint(w, can) { W.can = can; W.ow.value = String(w.owner || 0); W.du.value = w.due || ''; W.du.setAttribute('value', w.due || ''); W.du.disabled = W.st.disabled = !can; W.n.textContent = w.n ? w.done + '/' + w.n : ''; W.tp.hidden = !can || !!w.n; W.f.hidden = !can;
     W.l.innerHTML = w.tasks.map(function (x) { return '<li><label><input type="checkbox" data-tk="' + esc(x.i) + '"' + (x.d ? ' checked' : '') + (can ? '' : ' disabled') + '><span dir="auto">' + esc(x.t) + (x.d && x.by ? '<small>' + esc(x.by) + '</small>' : '') + '</span></label>' + (can ? '<button type="button" data-tx="' + esc(x.i) + '" aria-label="' + esc(L.delT) + '" title="' + esc(L.delT) + '">×</button>' : '') + '</li>'; }).join(''); }
   function wk(op, v) { var r = cur, id = r.dataset.id, f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'work'); f.append('id', id); if (op) { f.append('op', op); f.append('v', v); }
-    return req(f).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); if (op) wk(''); return false; } if (cur === r) wkPaint(j.w, j.can); if (op) { var b = r.querySelector('[data-wk]'); if (b) b.innerHTML = tndWk(j.c); else if (r._t) r._t[31] = j.c; } return true; }).catch(function () { toast(L.err, 'error'); return false; }); }
+    return req(f).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); if (op) wk(''); return false; } if (cur === r) wkPaint(j.w, j.can); if (op) { r._w = j.c; var b = r.querySelector('[data-wk]'); if (b) b.innerHTML = tndWk(j.c, r.dataset.mark); } return true; }).catch(function () { toast(L.err, 'error'); return false; }); }
   W.st.addEventListener('change', function () { var r = cur, m = W.st.value; post(m || 'clear', r.dataset.id).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); wkStage(); return; } setMark(r, j.status || ''); paint(); toast(L.saved); }).catch(function () { toast(L.err, 'error'); wkStage(); }); });
   W.ow.addEventListener('change', function () { wk('owner', W.ow.value).then(function (ok) { if (ok) toast(L.saved); }); });
   W.du.addEventListener('change', function () { wk('due', W.du.value).then(function (ok) { if (ok) toast(L.saved); }); });

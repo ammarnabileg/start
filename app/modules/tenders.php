@@ -451,7 +451,7 @@ function tnd_tick(): int
     $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); }));
     save_setting('tnd_seen_' . $wid, $now);
     if (!$hit) return 0;
-    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120)] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100)]);
+    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120), '#' . (int)$hit[0]['id']] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100)]);
     return count($hit);
 }
 

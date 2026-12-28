@@ -8352,4 +8352,5 @@ return [
     "بعض المرشحات لم تعد متاحة، فطبّقنا الباقي." => "Some filters are no longer available, so we applied the rest.",
     "آخر موعد للتقديم: %s" => "Submission deadline: %s",
     "الموعد الداخلي: %s" => "Internal date: %s",
+    "فتح المنافسات" => "Open tenders",
 ];

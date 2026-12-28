@@ -1017,7 +1017,9 @@ function crm_my_day(int $uid, bool $manager): array
 
 /* ---------- تنبيهات العملاء (الجرس) + #69 سرعة الرد + #70 إعادة التوزيع ---------- */
 /** أنواع إشعارات النظام: تظهر لكل عضو ولو كان قسم العملاء متوقفًا */
-function sys_notif_kinds(): string { return "'team','settings','approval','handoff','ads','adapp','ai','review','bc','kb'"; }
+function sys_notif_kinds(): string { return "'team','settings','approval','handoff','ads','adapp','ai','review','bc','kb','tender'"; }
+/** رابط إشعار المنافسة: نافذة المنافسة نفسها إن حُفظ رقمها، وإلا القائمة */
+function notif_tender_url(array $n): string { if (!can('crm.view') || !module_enabled('tenders')) return url('alerts'); $a = (array)json_decode((string)($n['args'] ?? ''), true); $x = (string)end($a); return url('tenders', preg_match('/^#(\d+)$/', $x, $m) ? ['all' => 1, 'open' => (int)$m[1]] : []); }
 /** يحفظ إشعارًا واحدًا. $body نص جاهز، أو [النص الأصلي، القيم...] فيُترجم عند العرض بلغة من يقرأ */
 function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
 {

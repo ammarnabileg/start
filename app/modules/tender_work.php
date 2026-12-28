@@ -54,7 +54,7 @@ function tw_edit(int $tid, string $op, string $v, bool $mgr): array
         if ($er === '') { $r['tasks'] = $tk ? json_encode(array_values($tk), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) : null; $pdo->prepare('UPDATE tender_work SET owner_id = ?, due = ?, tasks = ? WHERE workspace_id = ? AND tender_id = ?')->execute([$r['owner_id'], $r['due'], $r['tasks'], $wid, $tid]); }
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-    if ($er === '' && $new) { $st = db()->prepare('SELECT name FROM tenders WHERE id = ?'); $st->execute([$tid]); notif_add($wid, $new, null, 'team', ['أصبحتَ المسؤول عن منافسة: %s', mb_substr((string)$st->fetchColumn(), 0, 140)]); }
+    if ($er === '' && $new) { $st = db()->prepare('SELECT name FROM tenders WHERE id = ?'); $st->execute([$tid]); notif_add($wid, $new, null, 'tender', ['أصبحتَ المسؤول عن منافسة: %s', mb_substr((string)$st->fetchColumn(), 0, 140), '#' . $tid]); }
     return [$er, tw_shape($er === '' ? $r : ($r ?? []))];
 }
 
